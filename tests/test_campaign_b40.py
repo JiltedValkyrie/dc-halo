@@ -61,7 +61,7 @@ class ModuleTests(unittest.TestCase):
     def test_runtime_names_the_thirteen_bsps(self):
         text = (ROOT / "src/campaign.c").read_text(encoding="utf-8")
         self.assertIn("if (map==4) return bsp<13 ? b40[bsp] : NULL;", text)
-        self.assertIn("map>=1 && map<=4 ? 1 : 0", text)
+        self.assertIn("(map>=1 && map<=4) || map==7 || map==8 ? 1 : 0", text)
         names = ["b40_a", "b40_b", "b40_c", "b40_a1", "b40_a2", "b40_a3", "b40_b1", "b40_b2", "b40_b3", "b40_b4", "b40_b5", "b40_c1", "b40_c2"]
         self.assertIn("b40[]={" + ",".join(f'"{n}"' for n in names) + "}", text)
 

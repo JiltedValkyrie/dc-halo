@@ -44,6 +44,7 @@ static ai_data_t ai_data;
 %(corpse_state)s
 static void populate_actors(void);
 %(burst)s
+%(spawn_actor)s
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %%s:%%d: %%s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
@@ -236,6 +237,66 @@ static void pool_and_spawn_rule(void) {
     CHECK(campaign_dynamic_spawn(&campaign, 0, feet, 0.0f) < 0);
 }
 
+/* ai_spawn_actor (ai_script.c:3013 -> encounters.c:1846): a runtime row CLONED from one of the squad's package rows (campaign.h CAMPAIGN_DYN_CLONE), its model / kind its own parent's,
+ * kept through a revert / save rebuild; a platoon reference takes the platoon's first squad, an encounter reference places nothing; a package with only an ai_spawn_actor event
+ * (no carrier) gets the runtime rows too. */
+static void spawn_actor_rows(void) {
+    build(4, 2, 1, 1);
+    const uint32_t base = campaign_package_spawns(&campaign);
+    int row = campaign_dynamic_spawn_actor(&campaign, REF_SQUAD(4, 2));
+    CHECK(row == (int)base);
+    if (row < 0) return;
+    uint32_t parent = campaign_dynamic_parent(&campaign, (uint32_t)row);
+    CHECK(parent < base && campaign.spawns[row].kind == campaign.spawns[parent].kind && campaign.spawns[row].model_tag == campaign.spawns[parent].model_tag);
+    CHECK(campaign.spawns[row].encounter == 4 && campaign.spawns[row].squad == 2 && campaign_spawn_alive(&campaign, (uint32_t)row));
+    CHECK(campaign.state.spawn_original_count[row] == (((parent + 1u) << CAMPAIGN_DYN_PARENT_SHIFT) | CAMPAIGN_DYN_CLONE | 1u));
+    CHECK(living_in_squad(4, 2) == 2);   /* the carrier and the new unit */
+    /* the revert / save rebuild keeps a clone a clone (a carrier's clone is a carrier, not an infection form) */
+    campaign_snapshot_t copy = campaign.state;
+    campaign.spawns[row].kind = 99; campaign.spawns[row].model_tag = 0;
+    campaign_dynamic_rebuild(&campaign, &copy);
+    CHECK(campaign.spawns[row].kind == campaign.spawns[parent].kind && campaign.spawns[row].model_tag == campaign.spawns[parent].model_tag);
+    /* a carrier's form row stays a form */
+    float feet[3] = { 1, 2, 3 };
+    int form = campaign_dynamic_spawn(&campaign, 0, feet, 0.0f);
+    CHECK(form == (int)base + 1 && form >= 0 && campaign.spawns[form].kind == GP_INFECTION && !(campaign.state.spawn_original_count[form] & CAMPAIGN_DYN_CLONE));
+    /* platoon 0 of encounter 4: its first squad, 2 */
+    CHECK(campaign_dynamic_spawn_actor(&campaign, (1u << 30) | 4u) == (int)base + 2);
+    /* an encounter reference, a squad with no row, a platoon with no row: nothing */
+    CHECK(campaign_dynamic_spawn_actor(&campaign, REF_ENCOUNTER(4)) < 0);
+    CHECK(campaign_dynamic_spawn_actor(&campaign, REF_SQUAD(4, 3)) < 0);
+    CHECK(campaign_dynamic_spawn_actor(&campaign, (1u << 30) | (5u << 16) | 4u) < 0);
+    /* the generation count of a clone row is what the predicates read (ai_living_fraction's original count): 1 */
+    CHECK(campaign_dynamic_parent(&campaign, 0) == CAMPAIGN_NONE && campaign_dynamic_parent(&campaign, campaign.spawn_count - 1) == CAMPAIGN_NONE);
+    /* no carrier, but an ai_spawn_actor event in the code: the runtime rows exist (campaign_dynamic_enable) */
+    free(campaign.storage);
+    memset(&campaign, 0, sizeof(campaign));
+    campaign.storage = calloc(1, sizeof(campaign_spawn_t) + sizeof(campaign_instruction_t) + 64);
+    campaign.spawns = campaign.storage;
+    campaign.spawn_count = 1;
+    campaign.instructions = (campaign_instruction_t *)(campaign.spawns + 1);
+    campaign.instructions[0] = (campaign_instruction_t){ CAMP_OP_EVENT, CAMP_AI, REF_SQUAD(6, 0), 0, (float)CAMP_AI_OP_SPAWN_ACTOR };
+    campaign.instruction_count = 1;
+    campaign.groups = (campaign_group_t *)(campaign.instructions + 1);
+    campaign.spawns[0] = (campaign_spawn_t){ .id = 0, .encounter = 6, .squad = 0, .platoon = 0, .bsp = 0, .kind = GP_ELITE, .faction = GP_COVENANT, .model_tag = 4242u };
+    CHECK(campaign_dynamic_enable(&campaign) == CAMPAIGN_DYNAMIC_SPAWNS);
+    CHECK(campaign.instructions[0].a == CAMP_AI && campaign.instructions[0].value == (float)CAMP_AI_OP_SPAWN_ACTOR);   /* moved with the storage */
+    row = campaign_dynamic_spawn_actor(&campaign, REF_SQUAD(6, 0));
+    CHECK(row == 1 && campaign.spawns[1].kind == GP_ELITE && campaign.spawns[1].model_tag == 4242u);
+    CHECK(campaign_dynamic_spawn(&campaign, 0, feet, 0.0f) < 0);   /* no infection form template: a carrier pop would make nothing */
+    /* level.c script_spawn_actor: the unit gets its squad's unit state; with every runtime row alive nothing is made and nothing is left behind */
+    gameplay_init(&gameplay, 1, 3);
+    ai_reset(&ai_state, &campaign, &ai_data);
+    corpse_init(&corpse_pool);
+    memset(corpse_vis, 0, sizeof(corpse_vis));
+    script_spawn_actor(REF_SQUAD(6, 0));
+    CHECK(campaign_spawn_alive(&campaign, 2) && campaign.spawns[2].encounter == 6 && campaign.spawns[2].squad == 0 && campaign.spawns[2].model_tag == 4242u);   /* no ai.bin here: ai_place_clone is not reached */
+    for (unsigned k = 3; k < campaign.spawn_count; k++) script_spawn_actor(REF_SQUAD(6, 0));
+    CHECK(campaign_dynamic_spawn_actor(&campaign, REF_SQUAD(6, 0)) < 0);   /* the pool is full of living units */
+    script_spawn_actor(REF_SQUAD(6, 0));                                     /* logs, makes nothing */
+    script_spawn_actor(REF_ENCOUNTER(6));                                    /* an encounter reference: nothing */
+}
+
 static void revert_and_save(unsigned seed) {
     build(2, 1, 1, 1);
     unsigned base = campaign_package_spawns(&campaign);
@@ -360,6 +421,7 @@ int main(void) {
         for (uint32_t i = campaign_package_spawns(&campaign); i < campaign.spawn_count; i++) CHECK(campaign.state.spawn_original_count[i] == 0);
     }
     for (unsigned seed = 3; seed < 9; seed++) revert_and_save(seed * 40503u);
+    spawn_actor_rows();
     if (fails) return 1;
     puts("carrier burst: ok");
     return 0;
@@ -416,6 +478,7 @@ class CarrierBurstHarness(unittest.TestCase):
         harness = HARNESS % {
             "corpse_state": sliced(source, "static corpse_pool_t corpse_pool;", "/* The weapon overlay an actor shows"),
             "burst": sliced(source, "_Static_assert(GP_INFECTION==CAMPAIGN_KIND_INFECTION", "static void combat_event("),
+            "spawn_actor": sliced(source, "/* ai_spawn_actor (ai_script.c:3013 -> encounters.c:1846", "static int campaign_events(float dt) {"),
         }
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / "carrier_burst.c"

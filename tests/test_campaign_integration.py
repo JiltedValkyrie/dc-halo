@@ -125,6 +125,7 @@ static void vehicle_player_clear(void) {}   /* P-B4: the player's seat; the harn
 static int vehicle_moving_near_player(void) { return 0; }   /* P-B5: game_safe_to_save's vehicle rule; no vehicles here */
 static int vehicle_campaign_query(void *user, uint32_t kind, uint32_t name, uint32_t code, float point[3]) { (void)user; (void)kind; (void)name; (void)code; (void)point; return 0; }
 static void vehicle_script_event(const campaign_event_t *e) { (void)e; }
+static void script_spawn_actor(uint32_t ref) { (void)ref; }   /* ai_spawn_actor (c40 / d20): a10 compiles none */
 static unsigned char cryo_hatch_open[CAMPAIGN_MAX_OBJECTS], cryo_exit_active[CAMPAIGN_MAX_OBJECTS], cryo_seated[CAMPAIGN_MAX_OBJECTS];   /* the a10 cryotube choreography (level.c): not under test here */
 static void cryo_choreo_stop_exits(void) {}
 static const campaign_volume_t *section_volume;   /* level.c: the level select start volume, settled once the collision is loaded; not under test here */

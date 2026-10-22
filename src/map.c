@@ -15,9 +15,9 @@ static const map_info_t maps[MAP_COUNT] = {
     { "c10", "343 GUILTY SPARK", 2, 1, 6,
       { "c10_exteriora", "c10_interiora", "c10_interiorb", "c10_interiorc", "c10_interiord", "c10_exteriorb" } },
     { "c20", "THE LIBRARY", 2, 1, 4, { "c20_1", "c20_2", "c20_3", "c20_4" } },
-    { "c40", "TWO BETRAYALS", 2, 1, 13,
+    { "c40", "TWO BETRAYALS", 2, 0, 13,   /* disc 2 bring-up: a compiled campaign (campaign_maps/c40.py) */
       { "c40_a", "c40_b", "c40_c", "c40_a1", "c40_a2", "c40_a3", "c40_b1", "c40_b2", "c40_b3", "c40_b4", "c40_b5", "c40_c1", "c40_c2" } },
-    { "d20", "KEYES", 2, 1, 5, { "d20_start", "d20_exterior", "d20_muster", "d20_hangar", "d20_control" } },
+    { "d20", "KEYES", 2, 0, 5, { "d20_start", "d20_exterior", "d20_muster", "d20_hangar", "d20_control" } },   /* disc 2 bring-up: a compiled campaign (campaign_maps/d20.py) */
     { "d40", "THE MAW", 2, 1, 9,   /* d40_space (BSP 9) has no surfaces: the final cutscene's set, not converted */
       { "d40a", "d40b", "d40c", "d40d", "d40e", "d40f", "d40g", "d40h", "d40_terrain" } },
 };
@@ -98,9 +98,9 @@ const char *map_bsp_name(unsigned bsp) {
     return m->bsps[bsp];
 }
 
-/* A compiled campaign's package has a __start_<bsp> point for each BSP the scenario gives a player starting location (a50's muster has none: a script
- * switches to it). Bit n set: BSP n is no start point. */
-static unsigned no_start_mask(unsigned map) { return map == 2 ? 1u << 1 : 0; }
+/* A compiled campaign's package has a __start_<bsp> point for each BSP the scenario gives a player starting location or a bsp switch volume leads to (a50's muster
+ * and d20's exterior have neither: a script switches to them). Bit n set: BSP n is no start point. */
+static unsigned no_start_mask(unsigned map) { return map == 2 || map == 8 ? 1u << 1 : 0; }
 
 unsigned map_start_count(unsigned map) {
     const map_info_t *m = map_info(map);

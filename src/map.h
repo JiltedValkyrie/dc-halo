@@ -16,7 +16,7 @@
 typedef struct {
     const char *id, *title;
     unsigned char disc;        /* release disc (1: a10-b40, 2: c10-d40); the dev image holds every map */
-    unsigned char alpha;       /* 1: the map loads and is walkable, but has no AI, scripts, vehicles or cutscenes yet; 0: a compiled campaign (a10, a30, a50, b30, b40) */
+    unsigned char alpha;       /* 1: the map loads and is walkable, but has no AI, scripts, vehicles or cutscenes yet; 0: a compiled campaign (a10, a30, a50, b30, b40, c40, d20) */
     unsigned char bsp_count;
     const char *bsps[MAP_MAX_BSPS];   /* scenario structure bsps, in order */
 } map_info_t;

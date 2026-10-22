@@ -73,7 +73,7 @@ uint32_t campaign_package_spawns(const campaign_t *c) { return c->spawn_count - 
 
 static uint32_t original_of(const campaign_t *c, uint32_t i) {   /* generations placed: a runtime row keeps its parent above the low bits */
     uint32_t v=c->state.spawn_original_count[i];
-    return i>=campaign_package_spawns(c) ? (v&((1u<<CAMPAIGN_DYN_PARENT_SHIFT)-1u)) : v;
+    return i>=campaign_package_spawns(c) ? (v&((1u<<CAMPAIGN_DYN_PARENT_SHIFT)-1u)&~CAMPAIGN_DYN_CLONE) : v;
 }
 
 const campaign_spawn_t *campaign_dynamic_template(const campaign_t *c, const campaign_spawn_t *parent) {
@@ -92,9 +92,9 @@ static void dynamic_blank(campaign_spawn_t *r, uint32_t id) {
     r->id=id; r->encounter=r->squad=r->platoon=r->bsp=CAMPAIGN_NONE; r->kind=CAMPAIGN_KIND_INFECTION;
 }
 
-static int dynamic_fill(const campaign_t *c, campaign_spawn_t *r, uint32_t id, uint32_t parent) {
+static int dynamic_fill(const campaign_t *c, campaign_spawn_t *r, uint32_t id, uint32_t parent, int clone) {
     if (parent>=campaign_package_spawns(c)) return 0;
-    const campaign_spawn_t *p=c->spawns+parent, *t=campaign_dynamic_template(c,p);
+    const campaign_spawn_t *p=c->spawns+parent, *t=clone ? p : campaign_dynamic_template(c,p);
     if (!t || p->encounter>=CAMPAIGN_MAX_ENCOUNTERS || p->squad==CAMPAIGN_NONE) return 0;
     memset(r,0,sizeof(*r));
     r->id=id; r->encounter=p->encounter; r->squad=p->squad; r->platoon=p->platoon; r->bsp=p->bsp;
@@ -107,7 +107,7 @@ static int dynamic_fill(const campaign_t *c, campaign_spawn_t *r, uint32_t id, u
 void campaign_dynamic_rebuild(campaign_t *c, campaign_snapshot_t *state) {
     for (uint32_t d=campaign_package_spawns(c);d<c->spawn_count;++d) {
         uint32_t parent=(uint32_t)(state->spawn_original_count[d]>>CAMPAIGN_DYN_PARENT_SHIFT);
-        if (parent && dynamic_fill(c,c->spawns+d,d,parent-1u)) continue;
+        if (parent && dynamic_fill(c,c->spawns+d,d,parent-1u,(state->spawn_original_count[d]&CAMPAIGN_DYN_CLONE)!=0)) continue;
         dynamic_blank(c->spawns+d,d);
         state->spawn_original_count[d]=0;
         bit_set(state->spawn_active,d,0); bit_set(state->spawn_dead,d,0);
@@ -117,9 +117,11 @@ void campaign_dynamic_rebuild(campaign_t *c, campaign_snapshot_t *state) {
 
 uint32_t campaign_dynamic_enable(campaign_t *c) {
     if (!c->storage || c->dynamic_count || !c->spawn_count || c->spawn_count>=CAMPAIGN_MAX_SPAWNS) return 0;
-    int carrier=0, form=0;
+    int carrier=0, form=0, spawn_actor=0;
     for (uint32_t i=0;i<c->spawn_count;++i) { carrier|=c->spawns[i].kind==CAMPAIGN_KIND_CARRIER; form|=c->spawns[i].kind==CAMPAIGN_KIND_INFECTION; }
-    if (!carrier || !form) return 0;
+    for (uint32_t i=0;i<c->instruction_count && !spawn_actor;++i)
+        spawn_actor=c->instructions[i].op==CAMP_OP_EVENT && c->instructions[i].a==CAMP_AI && c->instructions[i].value==(float)CAMP_AI_OP_SPAWN_ACTOR;
+    if ((!carrier || !form) && !spawn_actor) return 0;
     uint32_t n=CAMPAIGN_DYNAMIC_SPAWNS;
     if (n>CAMPAIGN_MAX_SPAWNS-c->spawn_count) n=CAMPAIGN_MAX_SPAWNS-c->spawn_count;
     char *old=(char *)c->storage;
@@ -138,17 +140,40 @@ uint32_t campaign_dynamic_enable(campaign_t *c) {
     return n;
 }
 
-int campaign_dynamic_spawn(campaign_t *c, uint32_t parent, const float feet[3], float yaw) {
+static int dynamic_spawn(campaign_t *c, uint32_t parent, const float feet[3], float yaw, int clone) {
     uint32_t base=campaign_package_spawns(c), d, found=CAMPAIGN_NONE;
     if (!c->dynamic_count || parent>=base || !finite_float(yaw) || !finite_float(feet[0]) || !finite_float(feet[1]) || !finite_float(feet[2])) return -1;
     for (d=base;d<c->spawn_count;++d) if (!(c->state.spawn_original_count[d]>>CAMPAIGN_DYN_PARENT_SHIFT)) { found=d; break; }   /* unused first */
     for (d=base;d<c->spawn_count && found==CAMPAIGN_NONE;++d) if (!campaign_spawn_alive(c,d)) found=d;                      /* then a dead or erased unit's row */
-    if (found==CAMPAIGN_NONE || !dynamic_fill(c,c->spawns+found,found,parent)) return -1;
+    if (found==CAMPAIGN_NONE || !dynamic_fill(c,c->spawns+found,found,parent,clone)) return -1;
     memcpy(c->spawns[found].pos,feet,sizeof(c->spawns[found].pos)); c->spawns[found].yaw=yaw;
-    c->state.spawn_original_count[found]=(uint16_t)(((parent+1u)<<CAMPAIGN_DYN_PARENT_SHIFT)|1u);   /* encounter_attach_unit: original_count++ (encounters.c:2138) */
+    c->state.spawn_original_count[found]=(uint16_t)(((parent+1u)<<CAMPAIGN_DYN_PARENT_SHIFT)|(clone ? CAMPAIGN_DYN_CLONE : 0u)|1u);   /* encounter_attach_unit: original_count++ (encounters.c:2138) */
     bit_set(c->state.spawn_active,found,1); bit_set(c->state.spawn_dead,found,0);
     c->state.spawn_body_vitality[found]=1.0f; c->state.spawn_flags[found]=0; c->state.spawn_health[found]=0.0f; c->landing[found]=0;
     return (int)found;
+}
+
+int campaign_dynamic_spawn(campaign_t *c, uint32_t parent, const float feet[3], float yaw) { return dynamic_spawn(c,parent,feet,yaw,0); }
+
+int campaign_dynamic_spawn_actor(campaign_t *c, uint32_t ref) {
+    const uint32_t kind=ref>>30, encounter=ref&0xffffu, child=(ref>>16)&0xffu, base=campaign_package_spawns(c);
+    uint32_t squad=CAMPAIGN_NONE, count=0, i;
+    if (!c->dynamic_count || (kind!=1 && kind!=2)) return -1;   /* ai_script.c:3027: an encounter reference has no squad (squad_index NONE): nothing is placed */
+    if (kind==2) squad=child;
+    else for (i=0;i<base;++i)   /* :3030-3052: the first squad (in index order) of the platoon */
+        if (c->spawns[i].encounter==encounter && c->spawns[i].platoon==child && c->spawns[i].squad<squad) squad=c->spawns[i].squad;
+    for (i=0;i<base;++i) count+=c->spawns[i].encounter==encounter && c->spawns[i].squad==squad;
+    if (!count) return -1;
+    c->state.random_seed=c->state.random_seed*1664525u+1013904223u;   /* encounters.c:1520: a starting location drawn at random */
+    uint32_t pick=(c->state.random_seed>>16)%count;
+    for (i=0;i<base;++i) if (c->spawns[i].encounter==encounter && c->spawns[i].squad==squad && pick--==0) break;
+    return dynamic_spawn(c,i,c->spawns[i].pos,c->spawns[i].yaw,1);
+}
+
+uint32_t campaign_dynamic_parent(const campaign_t *c, uint32_t row) {
+    if (row<campaign_package_spawns(c) || row>=c->spawn_count) return CAMPAIGN_NONE;
+    uint32_t parent=(uint32_t)(c->state.spawn_original_count[row]>>CAMPAIGN_DYN_PARENT_SHIFT);
+    return parent ? parent-1u : CAMPAIGN_NONE;
 }
 
 void campaign_dynamic_release(campaign_t *c, uint32_t id) {
@@ -216,6 +241,17 @@ static float living_count(const campaign_t *c, uint32_t datum) {
     uint32_t i, alive=0;
     for (i=0; i<c->spawn_count; ++i) {
         if (!campaign_spawn_matches(c->spawns+i, datum) || !bit_get(c->state.spawn_active,i)) continue;
+        if (!bit_get(c->state.spawn_dead,i)) ++alive;
+    }
+    return (float)alive;
+}
+
+/* ai_scripting_nonswarm_count (ai_script.c:2014 -> :4656 FLOOR(current_count - current_swarm_count, 0)): encounters.c:960-989 adds every living unit to current_count and a swarm
+ * actor's units to current_swarm_count as well, so the difference is the living units that are not infection forms. */
+static float nonswarm_count(const campaign_t *c, uint32_t datum) {
+    uint32_t i, alive=0;
+    for (i=0; i<c->spawn_count; ++i) {
+        if (c->spawns[i].kind==CAMPAIGN_KIND_INFECTION || !campaign_spawn_matches(c->spawns+i, datum) || !bit_get(c->state.spawn_active,i)) continue;
         if (!bit_get(c->state.spawn_dead,i)) ++alive;
     }
     return (float)alive;
@@ -308,7 +344,7 @@ static int validate_expression(const campaign_t *c, uint32_t start, uint32_t cou
     if (!count || start > c->predicate_count || count > c->predicate_count-start) return 0;
     for (i=start; i<start+count; ++i) {
         const campaign_predicate_t *p=c->predicates+i;
-        if (p->op > CAMP_P_AI_STATUS || !finite_float(p->value)) return 0;
+        if (p->op > CAMP_P_DIV || !finite_float(p->value)) return 0;
         if (p->op == CAMP_P_CONV_STATUS && p->arg >= CAMPAIGN_MAX_CONVERSATIONS) return 0;
         if (p->op == CAMP_P_CAN_SEE && (p->arg & 0xff000000u) == CAMP_SEE_FLAG && (p->arg & 0xffffu) >= c->point_count) return 0;
         if (p->op == CAMP_P_ACTORS_VOLUME && (((uint32_t)p->value>>1)&255u) >= c->volume_count) return 0;
@@ -320,7 +356,7 @@ static int validate_expression(const campaign_t *c, uint32_t start, uint32_t cou
         if (p->op == CAMP_P_VEH_SEAT_TEST && ((uint32_t)p->value >> 16) > 0) return 0;   /* the only unit list is the players */
         if (p->op == CAMP_P_DEVICE && p->arg >= CAMPAIGN_MAX_OBJECTS) return 0;
         if (p->op == CAMP_P_NOT) { if (depth<1) return 0; }
-        else if ((p->op >= CAMP_P_AND && p->op <= CAMP_P_MAX) || p->op == CAMP_P_RANDOM_RANGE || p->op == CAMP_P_RANDOM_INT) {
+        else if ((p->op >= CAMP_P_AND && p->op <= CAMP_P_MAX) || p->op == CAMP_P_RANDOM_RANGE || p->op == CAMP_P_RANDOM_INT || p->op == CAMP_P_DIV) {
             if (depth<2) return 0;
             --depth;
         }
@@ -336,7 +372,7 @@ static float evaluate(campaign_t *c, uint32_t start, uint32_t count) {
     for (i=start; i<start+count; ++i) {
         const campaign_predicate_t *p=c->predicates+i;
         float a,b;
-        if ((p->op >= CAMP_P_AND && p->op <= CAMP_P_MAX) || p->op == CAMP_P_RANDOM_RANGE) {
+        if ((p->op >= CAMP_P_AND && p->op <= CAMP_P_MAX) || p->op == CAMP_P_RANDOM_RANGE || p->op == CAMP_P_DIV) {
             b=stack[--depth]; a=stack[depth-1];
             switch (p->op) {
             case CAMP_P_AND: a=(a!=0.0f && b!=0.0f); break;
@@ -347,6 +383,7 @@ static float evaluate(campaign_t *c, uint32_t start, uint32_t count) {
             case CAMP_P_LE: a=(a<=b); break;
             case CAMP_P_GT: a=(a>b); break;
             case CAMP_P_GE: a=(a>=b); break;
+            case CAMP_P_DIV: a=a/b; break;
             case CAMP_P_ADD: a+=b; break;
             case CAMP_P_SUB: a-=b; break;
             case CAMP_P_MUL: a*=b; break;
@@ -373,6 +410,7 @@ static float evaluate(campaign_t *c, uint32_t start, uint32_t count) {
             case CAMP_P_VOLUME: a=(float)(!c->player_absent && campaign_contains(c->volumes+p->arg,c->position)); break;
             case CAMP_P_BSP: a=(float)c->state.bsp; break;
             case CAMP_P_LIVING: a=living_count(c,p->arg); break;
+            case CAMP_P_NONSWARM: a=nonswarm_count(c,p->arg); break;
             case CAMP_P_ACTORS_VOLUME: a=actors_in_volume(c,p->arg,(uint32_t)p->value); break;
             case CAMP_P_CAN_SEE: a=can_see(c,p->arg,(uint32_t)p->value); break;
             case CAMP_P_QUIET: a=(float)!c->busy; break;
@@ -910,15 +948,19 @@ const char *campaign_bsp_name(unsigned map, unsigned bsp) {
     static const char *a50[]={"a50_exterior","a50_muster","a50_hangar","a50_control"};   /* work item J1: the scenario's four structure BSPs in index order */
     static const char *b30[]={"b30a","b30b"};   /* work item K1: the scenario's two structure BSPs in index order */
     static const char *b40[]={"b40_a","b40_b","b40_c","b40_a1","b40_a2","b40_a3","b40_b1","b40_b2","b40_b3","b40_b4","b40_b5","b40_c1","b40_c2"};   /* work item L1: the scenario's 13 structure BSPs in index order (src/map.c) */
+    static const char *c40[]={"c40_a","c40_b","c40_c","c40_a1","c40_a2","c40_a3","c40_b1","c40_b2","c40_b3","c40_b4","c40_b5","c40_c1","c40_c2"};   /* disc 2 bring-up: the scenario's 13 structure BSPs in index order (src/map.c) */
+    static const char *d20[]={"d20_start","d20_exterior","d20_muster","d20_hangar","d20_control"};
     if (map==0) return bsp<7 ? a10[bsp] : NULL;
     if (map==1) return bsp<2 ? a30[bsp] : NULL;
     if (map==2) return bsp<4 ? a50[bsp] : NULL;
     if (map==3) return bsp<2 ? b30[bsp] : NULL;
     if (map==4) return bsp<13 ? b40[bsp] : NULL;
+    if (map==7) return bsp<13 ? c40[bsp] : NULL;
+    if (map==8) return bsp<5 ? d20[bsp] : NULL;
     return NULL;
 }
 
-unsigned campaign_section_count(unsigned map) { return map==0 ? CAMPAIGN_SECTIONS : map>=1 && map<=4 ? 1 : 0; }
+unsigned campaign_section_count(unsigned map) { return map==0 ? CAMPAIGN_SECTIONS : (map>=1 && map<=4) || map==7 || map==8 ? 1 : 0; }
 
 /* flag: the point at the middle of the first trigger volume the segment's mission thread waits on (a10.py SECTION_TRIGGERS; the scenario's cheat_* flags lie
  * 4 to 23 wu past it); volume: that volume's name, which level.c settles the player's feet inside (the middle can be a wall). */
