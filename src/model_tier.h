@@ -4,8 +4,9 @@
  *   Fidelity high, Xtreme super high (since 2026-10-22 a hand cut of it, tools/assets/blender_cut_chief.py); lod1 is super low. The far switch is OpenCE's (models.c:1046-1051 render_model: below the near slot's
  *   detail_cutoff_pixels the next lower geometry; render_cameras.c:340-354 the projected diameter; render_objects.c:454-469 a movie star in a
  *   cinematic gets REAL_MAX). Dreamcast departure: OBJECT DETAIL fixes the near slot instead of OpenCE walking all five by pixels (SH4 vertex cost).
- *   In a cinematic at OBJECT DETAIL Balanced and up (user ruling 2026-10-21) the Chief takes OpenCE's own pick instead: the movie star Halo's
- *   super high, any other cinematic Chief the detail_cutoff_pixels ladder (model_tier_cinematic). Performance keeps lod0 there too.
+ *   In a cinematic at OBJECT DETAIL Balanced and up (user rulings 2026-10-21, capped 2026-10-22) the Chief takes OpenCE's own pick, never above the
+ *   setting: the movie star the highest slot the setting allows, any other cinematic Chief the detail_cutoff_pixels ladder (model_tier_cinematic).
+ *   Balanced stops at medium, Fidelity at high, only Xtreme reaches super high. Performance keeps lod0 there too.
  * - HERO_TIERS, the first person hands (user ruling 2026-10-20): Balanced 0.8 of the source, Fidelity the whole source (OpenCE
  *   first_person_weapons.c:583-596: 0 pixels over all-zero cutoffs), Performance lod0 (the halved hands). Xtreme takes the last tier, Fidelity.
  *
@@ -84,19 +85,19 @@ static inline int model_tier_far(const model_tier_t *t, float focal, float scale
     return focal * 2.0f * t->radius * scale < t->far_pixels * z;
 }
 
-/* The near tier of the Chief in a cinematic. OBJECT DETAIL Performance (and a table without Halo LODs) keeps `setting`. Else OpenCE:
- * render_objects.c:454-465 object_get_level_of_detail_pixels gives a movie star REAL_MAX, so the highest slot (super high); any other object
- * walks models.c:1046-1050 from the highest slot down while the projected diameter is below the slot's detail_cutoff_pixels (the cyborg:
- * super high 400, high 250, medium 120 px), below the medium cutoff Halo's low (lod0); model_tier_far still drops to super low below
- * far_pixels. A table without the ladder (an older pak) keeps `setting` for a non-star. Same diameter as model_tier_far. */
+/* The near tier of the Chief in a cinematic. OBJECT DETAIL Performance (and a table without Halo LODs) keeps `setting`. Else OpenCE's pick,
+ * capped at `setting` (user ruling 2026-10-22, Dreamcast vertex cost: Balanced cutscenes use Halo's medium, high is Fidelity's and super high
+ * Xtreme's only): render_objects.c:454-465 object_get_level_of_detail_pixels gives a movie star REAL_MAX, so the highest slot (super high);
+ * any other object walks models.c:1046-1050 from the highest slot down while the projected diameter is below the slot's detail_cutoff_pixels
+ * (the cyborg: super high 400, high 250, medium 120 px), below the medium cutoff Halo's low (lod0); model_tier_far still drops to super low
+ * below far_pixels. A table without the ladder (an older pak) keeps `setting` for a non-star. Same diameter as model_tier_far. */
 static inline unsigned model_tier_cinematic(const model_tier_t *t, unsigned setting, float focal, float scale, float depth, int movie_star) {
     if (setting < MODEL_TIER_BALANCED || setting > MODEL_TIER_XTREME || !t->rows || t->words != MODEL_TIER_MAX_WORDS) return setting;
-    if (movie_star) return MODEL_TIER_XTREME;
-    if (!(t->ladder[0] > 0.0f)) return setting;
+    if (movie_star || !(t->ladder[0] > 0.0f)) return setting;   /* the star's REAL_MAX is the highest slot the setting allows */
     float z = depth < 0.0f ? -depth : depth;
     if (z < 0.1f) z = 0.1f;
     const float diameter_z = focal * 2.0f * t->radius * scale;   /* the projected diameter times the depth */
-    for (unsigned tier = MODEL_TIER_XTREME; tier >= MODEL_TIER_BALANCED; tier--)
+    for (unsigned tier = setting; tier >= MODEL_TIER_BALANCED; tier--)
         if (diameter_z >= t->ladder[tier - 1] * z) return tier;
     return MODEL_TIER_PERFORMANCE;
 }
