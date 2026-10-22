@@ -87,7 +87,75 @@ class AnimationTests(unittest.TestCase):
         self.assertIn("build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, NULL);", pas)
         self.assertIn("jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL);", pas)
         self.assertIn("IN PLACE", function("gallery_controls_draw"))
+        self.assertIn("RIGHT STICK TURNS THE MODEL", function("gallery_controls_draw"))
+        self.assertIn("gallery_turn += lx * GALLERY_TURN_RATE * dt;", g)
+        self.assertIn("gallery_place();", function("gallery_frame") + g)
         self.assertIn("free(gallery_clips);", function("gallery_close_map"))
+
+
+class CortanaAnimationTests(unittest.TestCase):
+    """User bug 2026-10-22: the viewer said Cortana had no animations. Her model, her rig row and her graph are in the pak of all four maps that hold her;
+    the viewer could not reach them because only load_models opened anims.pak."""
+    def test_her_animations_exist_on_every_map(self):
+        cases = {"a10": "characters\cortana\cortana", "b40": "characters\cortana\halo_enhanced\halo_enhanced",
+                 "c40": "characters\cortana\halo_enhanced\halo_enhanced", "d40": "characters\cortana\cortana"}
+        seen = 0
+        for m, tag_name in cases.items():
+            base = ROOT / "assets_build" / m
+            if not (base / "anims.pak").is_file():
+                continue
+            seen += 1
+            ti = (base / "tagindex.bin").read_bytes()
+            md = (base / "models.pak").read_bytes()
+            ap = (base / "anims.pak").read_bytes()
+            rows = {}
+            for i in range(struct.unpack_from("<I", ap, 4)[0]):
+                k, o, s = struct.unpack_from("<III", ap, 8 + i * 12)
+                rows[k] = (o, s)
+            found = False
+            for k in range(struct.unpack_from("<I", md, 4)[0]):
+                tag, off, size = struct.unpack_from("<III", md, 8 + k * 12)
+                o = struct.unpack_from("<I", ti, 8 + tag * 12 + 4)[0]
+                if ti[o:ti.index(b"\x00", o)].decode() != tag_name:
+                    continue
+                found = True
+                nodes = struct.unpack_from("<H", md, off + 4)[0]
+                self.assertIn(tag, rows, f"{m}: no rig row for the model")
+                ro, rs = rows[tag]
+                rig = ap[ro:ro + rs]
+                self.assertEqual(rig[:4], b"DCAR")
+                antr = struct.unpack_from("<I", rig, 4)[0]
+                self.assertEqual(struct.unpack_from("<H", rig, 8)[0], nodes, f"{m}: rig nodes")
+                self.assertIn(0x80000000 | antr, rows, f"{m}: no graph for antr {antr}")
+                go, gs = rows[0x80000000 | antr]
+                graph = ap[go:go + gs]
+                self.assertEqual(graph[:4], b"DCN2")
+                gnodes, clips = struct.unpack_from("<HH", graph, 4)
+                self.assertEqual(gnodes, nodes)
+                table = 64 + ((gnodes * 2 + 3) & ~3)
+                base_clips = sum(1 for c in range(clips) if struct.unpack_from("<H", graph, table + c * 48 + 38)[0] == 0)
+                self.assertGreaterEqual(base_clips, 1, f"{m}: no base clip to play")
+            self.assertTrue(found, f"{m}: {tag_name} not in models.pak")
+        if not seen:
+            self.skipTest("no built maps")
+
+    def test_the_gallery_opens_the_animation_pack(self):
+        load = function("gallery_load_entry")
+        self.assertIn("open_anims();", load)
+        self.assertLess(load.index("unload_models();"), load.index("open_anims();"))   # unload_models closes it with the graphs
+        self.assertLess(load.index("open_anims();"), load.index("load_slot("))
+
+
+class WordingTests(unittest.TestCase):
+    def test_no_jargon_on_screen(self):
+        hud = function("gallery_controls_draw") + function("gallery_picker_draw")
+        for word in ("GRAPH", "DCN2", "RIG ", "ANTR"):
+            self.assertNotIn(word, hud, word)
+        self.assertIn("NO ANIMATIONS FOR THIS MODEL", hud)
+        for doc in ("README.md", "docs/CONTROLS.md"):
+            text = (ROOT / doc).read_text(encoding="utf-8")
+            start = text.index("DREAMCAST MAGIC")
+            self.assertNotIn("animation graph", text[start:start + 6000], doc)
 
 
 class CatalogTests(unittest.TestCase):
@@ -212,8 +280,8 @@ class WiringTests(unittest.TestCase):
 
     def test_vmu_text_and_buttons(self):
         g = function("level_gallery")
-        self.assertIn('"PUSH BUTTON", "TO TOGGLE", "HUD"', g)
-        for text in ("vmu_text_show(vmu_lines, 3);", "vmu_buttons_begin();"):
+        self.assertIn('"PUSH Y", "TO TOGGLE", "HUD"', g)
+        for text in ("vmu_gallery_show(vmu_lines, 3);", "vmu_buttons_begin();"):
             self.assertIn(text, g)
         tail = g[g.rindex("for (;;)"):]
         for text in ("vmu_buttons_end();", "vmu_text_restore();"):
@@ -222,7 +290,8 @@ class WiringTests(unittest.TestCase):
         vmu_c = (ROOT / "src/vmu.c").read_text(encoding="utf-8")
         self.assertIn("vmu_set_buttons_enabled(true);", vmu_c)
         self.assertIn("vmu_set_buttons_enabled(vmu_buttons_prev_enabled != 0);", vmu_c)
-        for ch in "PUSHBTONGLED":   # every letter of the text is in the LCD font
+        self.assertIn("gallery_vmu_role(i) == GALLERY_VMU_TEXT ? text : logo", vmu_c)
+        for ch in "PUSYTOGLEDH":   # every letter of the text is in the LCD font
             self.assertIn("{'%s', {" % ch, vmu_c, ch)
 
     def test_menu_row(self):

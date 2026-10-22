@@ -4,6 +4,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "vmu.h"
 #include "vmu_icon.h"
+#include "gallery.h"   /* gallery_vmu_role */
 
 #define LCD_W 48
 #define LCD_H 32
@@ -134,14 +135,15 @@ void vmu_screens_clear(void) {
     showing_valid = 1;
 }
 
-void vmu_text_show(const char *const *lines, int count) {
-    static uint8_t bmp[LCD_BYTES] __attribute__((aligned(4)));
-    memset(bmp, 0, LCD_BYTES);
+void vmu_gallery_show(const char *const *lines, int count) {
+    static uint8_t text[LCD_BYTES] __attribute__((aligned(4))), logo[LCD_BYTES] __attribute__((aligned(4)));
+    memset(text, 0, LCD_BYTES);
     const int top = (LCD_H - (count * 7 - 2)) / 2;
-    for (int k = 0; k < count; k++) put_centred(bmp, top + k * 7, lines[k]);
+    for (int k = 0; k < count; k++) put_centred(text, top + k * 7, lines[k]);
+    memcpy(logo, vmu_icon_halo, LCD_BYTES);
     maple_device_t *dev;
-    for (int i = 0; (dev = maple_enum_type(i, MAPLE_FUNC_LCD)) != NULL; ++i)
-        vmu_draw_lcd_rotated(dev, bmp);   /* not kept: vmu_text_restore puts back what was there before */
+    for (int i = 0; (dev = maple_enum_type(i, MAPLE_FUNC_LCD)) != NULL; ++i)   /* an absent VMU is simply not enumerated */
+        vmu_draw_lcd_rotated(dev, gallery_vmu_role(i) == GALLERY_VMU_TEXT ? text : logo);   /* not kept: vmu_text_restore puts back what was there before */
     memset(showing, -1, sizeof(showing));   /* the next vmu_screens_show redraws even the logo */
     showing_valid = 1;
 }

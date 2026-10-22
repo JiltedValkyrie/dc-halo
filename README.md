@@ -193,14 +193,17 @@ playing when you go back to the menu.
 - The camera gets as close as you like: zoom stops about 5 cm (0.015 wu) from the surface in the middle of the screen,
   then narrows the lens from 70 to 5 degrees. The near plane follows the nearest surface (down to 0.002 wu), so a
   surface in front of the camera is never cut away. The readout shows the lens, the pivot and surface distances.
-- Animation: the model's own animation graph (the one the game uses): hold L + R to pick a clip (every clip of the graph, the
+- Animation: the model's own animations (the ones the game plays): hold L + R to pick one (every animation the model has, the
   stand idle first when it has one), pause or play it, step one frame back or forward, and play it at 1x, 0.5x or 0.25x. The
   HUD shows the clip's name, frame and speed. The clip plays IN PLACE: nothing walks off camera (the game's walk, run and turn
   clips already stay put; vehicle enter / exit, dives and machine clips lose their root travel and net turn, keeping their
-  height). A model with no graph shows NO ANIMATION. Orbit, move the pivot and zoom keep working while paused. Lighting is the fixed sun.
+  height). A model with none shows NO ANIMATIONS FOR THIS MODEL.
+  While L + R are held the right stick also turns the model and the left stick slides it a little (it eases back), so Cortana's
+  chest motion, which answers the model's own movement, can be watched without a clip. Orbit, move the pivot and zoom keep working while paused. Lighting is the fixed sun.
 - Backdrops: GREY, PILLAR OF AUTUMN SPACE (models loaded from a10) or MAP SKY (the first sky of the map the model comes from).
-- The VMU screen reads PUSH BUTTON TO TOGGLE HUD; its A or B button (when you can reach it: not on a VMU docked in a
-  standard pad) hides or shows the on-screen text, as does the SWITCH WEAPON button. The VMU screen comes back as it was.
+- VMU 1 reads PUSH Y TO TOGGLE HUD and any other VMU shows the Halo screen; the SWITCH WEAPON button (Y) hides or shows the on-screen
+  text, and so does the VMU's own A or B button when you can reach it (not on a VMU docked in a standard pad). Each VMU shows what it
+  showed before when you leave.
 - Cost: no extra disc space (it reads the maps' own model and texture files); one model is in memory at a time.
 
 Controls: [CONTROLS.md](docs/CONTROLS.md#dreamcast-magic-controls).
