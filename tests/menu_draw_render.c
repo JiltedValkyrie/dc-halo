@@ -78,7 +78,7 @@ int main(int argc, char **argv) {
     static menu_t m;
     char name[64];
     static const char help[] = "RESTORE THE POWER\nFind the three power cells and carry them to the lift.\n\nPress X to use a device.\nPress Y to switch weapons.\nHold the left trigger to zoom the rifle.\nThe motion tracker shows moving things near you.\nShields recharge when you are not hit.\nHealth packs heal the Chief.\nGrenades: L throws, B switches.\nMelee with the right trigger up close.\nA checkpoint saves your place.\nFind cover and breathe.";
-    for (int n = 0; n < 15; n++) {
+    for (int n = 0; n < 23; n++) {
         menu_init(&m);
         m.controls.look_sens = 5;
         info.level_paused = 0;
@@ -98,7 +98,13 @@ int main(int argc, char **argv) {
             case 11: m.page = PAGE_GUIDE; label = "guide"; break;
             case 12: m.page = PAGE_CREDITS; label = "credits"; break;
             case 13: m.page = PAGE_MAIN; m.main_row = 0; info.level_paused = 1; info.controller = 0; label = "main_nopad"; break;
-            default: m.page = PAGE_CAMPAIGN; m.campaign_row = 1; label = "level_start"; break;
+            case 14: m.page = PAGE_CAMPAIGN; m.campaign_row = 1; label = "level_start"; break;
+            case 15: case 16: case 17: case 18: case 19:   /* VIDEO: one scenario per tab */
+                m.page = PAGE_VIDEO; video_apply_preset(&m.video, 1); m.video_tab = n - 15; m.video_row = n == 16 ? 1 : 0;
+                label = n == 15 ? "video_display" : n == 16 ? "video_world" : n == 17 ? "video_objects" : n == 18 ? "video_reflections" : "video_effects"; break;
+            case 20: m.page = PAGE_REMAP; m.remap_row = 9; label = "remap"; break;
+            case 21: m.page = PAGE_REMAP; m.remap_row = 3; m.remap_slot = 1; m.remap_capture = 1; label = "remap_capture"; break;
+            default: m.page = PAGE_REMAP; m.remap_row = ACT_COUNT; label = "remap_restore"; break;
         }
         memcpy(frame, back, sizeof(frame));
         if (logo) {

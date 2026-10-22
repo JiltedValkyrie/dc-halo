@@ -40,6 +40,13 @@ builds the sink (frame, or HUD quads for the in-game pause menu, or the BIOS fon
 `tests/menu_draw_render.c` + `tools/menu_screens.py` draw every page on the host through the same files (screenshots, 16:9 = the picture stretched
 to 854x480 as a TV does). No CPU / VRAM dots in the card: those numbers do not exist in the code, only the note wording.
 
+VIDEO: the five tabs are `mw_draw_tabs` (the L / R chips are in the help strip); the rows keep their value words and notes (`menu_draw.c video_row_text`,
+moved from main.c), and the card adds every choice of the rows that have a few as chips (`video_chips`: quality, widescreen, resolution, HUD margin,
+the three distances, object detail, lighting, armour detail, chest motion, wall shine in its LEFT / RIGHT order, vehicle and armour shine, particles,
+flashlight, anti-aliasing); DRAW DISTANCE, OBJECT SHADOWS and REFLECTION DISTANCE have too many values for chips. REMAP: nine action rows in a window
+(`mw_window_first`) with the progress bar, the card holds slot 1 and slot 2 (the active one lit, chevrons), the capture prompt and the strip's
+WAITING FOR AN INPUT.
+
 WIDESCREEN only flags the TV (the 640x480 picture is stretched); the menu keeps the 4:3 layout.
 
 ## OpenCE trace (unchanged)

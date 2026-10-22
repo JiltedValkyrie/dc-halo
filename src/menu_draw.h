@@ -22,7 +22,7 @@ typedef struct {
     const char *(*section_name)(unsigned);   /* campaign.h campaign_section_name, a callback so the host renderer needs no campaign.c */
 } menu_draw_info_t;
 
-/* Draws the page m->page. Returns 1 when this file draws it, 0 for a page it does not (the caller's older code draws it). */
+/* Draws the page m->page. Returns 1 when it is a menu page (every menu_page_t value is). */
 int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info);
 
 /* Layout constants the callers share (menu pixels). */

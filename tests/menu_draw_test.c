@@ -90,10 +90,28 @@ int main(int argc, char **argv) {
                     if (level == 0 && variant == 0) CHECK(draw(&m, 0) == 0);   /* no pad: the strip says so */
                 }
             }
-    /* a page the file does not draw yet says so: main.c's older code keeps it */
-    menu_init(&m);
-    m.page = PAGE_REMAP;
-    CHECK(draw(&m, 1) == -1 || draw(&m, 1) == 0);
+    /* VIDEO: every row of every tab at every preset (the value words and notes change with the preset) */
+    for (int preset = 0; preset <= VIDEO_PRESETS; preset++)
+        for (int tab = 0; tab < VIDEO_TABS; tab++)
+            for (int row = 0; row < video_tab_row_count[tab]; row++) {
+                menu_init(&m);
+                m.page = PAGE_VIDEO;
+                if (preset < VIDEO_PRESETS) video_apply_preset(&m.video, preset);
+                else { video_apply_preset(&m.video, 3); m.video.object_shadows = VIDEO_SHADOW_COUNT - 1; m.video.reflection_environment = 4; m.video.reflection_armour = 3; }
+                m.video_tab = tab; m.video_row = row;
+                g_page = PAGE_VIDEO; g_row = tab * 10 + row;
+                CHECK(draw(&m, 1) == 0);
+            }
+    /* REMAP: every action, both slots, capture on and off, every scheme */
+    for (int scheme = 0; scheme < CONTROLS_SCHEMES; scheme++)
+        for (int row = 0; row < REMAP_ROWS; row++)
+            for (int flag = 0; flag < 4; flag++) {
+                menu_init(&m);
+                m.page = PAGE_REMAP;
+                m.controls.scheme = scheme; m.remap_row = row; m.remap_slot = flag & 1; m.remap_capture = flag >> 1;
+                g_page = PAGE_REMAP; g_row = row;
+                CHECK(draw(&m, 1) == 0);
+            }
 
     puts("menu_draw_test: ok");
     return 0;
