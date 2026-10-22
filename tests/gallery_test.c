@@ -151,6 +151,26 @@ int main(void) {
     CHECK(gallery_back_step(GALLERY_BACK_GREY, 1, 1u << GALLERY_BACK_SKY) == GALLERY_BACK_SKY, "skip space");
     CHECK(gallery_back_step(GALLERY_BACK_GREY, -1, 1u << GALLERY_BACK_SPACE) == GALLERY_BACK_SPACE, "back to space");
 
+    /* the texture rule: the largest picture of a tag wins, the hero512 twin is an alternative of index 0 only, a tie goes to the longer mip chain */
+    {
+        const gallery_tex_t pak[] = {
+            { 7, 0, 8, 128, 0 },                                   /* 0: the chief's baked map */
+            { 7, GALLERY_ALT_DATA_INDEX, 10, 512, 0 },             /* 1: its 512 px twin */
+            { 7, 0x90, 9, 1024, 0 },                               /* 2: a derived picture of the tag (not an alternative) */
+            { 8, 0, 1, 512, 128 },                                 /* 3: a rectangle */
+            { 8, 0, 1, 256, 256 },                                 /* 4: the same pixel count (65536) and mips as 3: the first stays */
+            { 9, 0, 1, 256, 0 }, { 9, 0, 6, 256, 0 },              /* 5, 6: a tie in size, the longer chain */
+            { 10, 3, 4, 64, 0 }, { 10, GALLERY_ALT_DATA_INDEX, 7, 512, 0 },   /* 7, 8: index 3 is its own picture: the twin is not its alternative */
+        };
+        unsigned alts = 0;
+        CHECK(gallery_best_texture(pak, 9, 7, 0, &alts) == 1 && alts == 2, "512 twin beats the baked map (%u candidates)", alts);
+        CHECK(gallery_best_texture(pak, 9, 8, 0, &alts) == 3 && alts == 2, "equal pixels: the first");
+        CHECK(gallery_best_texture(pak, 9, 9, 0, &alts) == 6 && alts == 2, "a tie: the longer mip chain");
+        CHECK(gallery_best_texture(pak, 9, 10, 3, &alts) == 7 && alts == 1, "a numbered bitmap keeps its own index");
+        CHECK(gallery_best_texture(pak, 9, 99, 0, &alts) == -1 && alts == 0, "no such tag");
+        CHECK(gallery_best_texture(pak, 9, 7, 0x90, &alts) == 2, "a derived index selects itself");
+    }
+
     /* the HUD toggle: a VMU button or the action flips it, nothing keeps it */
     CHECK(gallery_hud_toggle(1, 0, 0) == 1 && gallery_hud_toggle(1, 0x10u, 0) == 0 && gallery_hud_toggle(0, 0x20u, 0) == 1 && gallery_hud_toggle(1, 0, 1) == 0,
           "hud toggle");

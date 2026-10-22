@@ -18531,6 +18531,44 @@ static void gallery_backdrops_load(void) {
     }
 }
 
+/* The best bitmaps.pak entry for (tag, data_index) under gallery.h's rule; -1 when the pak has none. *alternatives: how many candidates. */
+static int gallery_best_entry(uint32_t tag, int data_index, unsigned *alternatives) {
+    int best = -1;
+    gallery_tex_t bt = { 0 };
+    unsigned count = 0;
+    for (uint32_t i = 0; i < entry_count; i++) {
+        const pak_texture *e = &entries[i];
+        gallery_tex_t t = { e->tag, e->data_index, e->mips, e->side, e->height };
+        if (!gallery_tex_candidate(&t, tag, data_index)) continue;
+        count++;
+        if (best < 0 || gallery_tex_better(&t, &bt)) { best = (int)i; bt = t; }
+    }
+    if (alternatives) *alternatives = count;
+    return best;
+}
+
+/* Points every shader of the model (its base map and its detail map) at the largest entry of the pak (gallery.h), uploads them, and prints one serial
+ * row per shader: the entry the model named, the one it uses, how many candidates there were, and whether the pool took it. */
+static void gallery_choose_textures(model_t *m, const char *label) {
+    for (unsigned k = 0; k < m->shaders; k++) {
+        gallery_music_tick();
+        for (int layer = 0; layer < 2; layer++) {
+            int *slot = layer ? (m->detail ? &m->detail[k].tex : NULL) : &m->tex[k];
+            if (!slot || *slot < 0 || (uint32_t)*slot >= entry_count) continue;
+            const int named = *slot;
+            unsigned alternatives = 0;
+            const int best = gallery_best_entry(entries[named].tag, entries[named].data_index, &alternatives);
+            if (best >= 0) *slot = best;
+            gpu_texture *t = texture_for(*slot);
+            const pak_texture *was = &entries[named], *now = &entries[*slot];
+            printf("GALLERY tex %s shader %u %s: %ux%u -> %ux%u (%u entries of the tag), %lu KB, %u mips, %s\n", label, k, layer ? "detail" : "base",
+                   was->side, was->height ? was->height : was->side, now->side, now->height ? now->height : now->side, alternatives,
+                   (unsigned long)(now->size / 1024), now->mips, t ? "in VRAM" : "NOT IN VRAM (pool full)");
+            if (!t) snprintf(gallery_note, sizeof(gallery_note), "%s: a map did not fit in VRAM", label);
+        }
+    }
+}
+
 /* Loads catalog entry `index` as the one placement, centred on the origin. 0 ok, -1 (gallery_note says why). */
 static int gallery_load_entry(unsigned index) {
     const gallery_entry_t *e = &gallery_catalog[index];
@@ -18578,11 +18616,10 @@ static int gallery_load_entry(unsigned index) {
     gallery_radius = 0.5f * shz_sqrtf(shz_vec3_dot(span, span));
     gallery_vehicle = !strncmp(tag, "vehicles\\", 9);
     trim_scene_textures();   /* keeps this model's maps and the backdrop's, frees the last model's */
-    for (unsigned k = 0; k < m->shaders; k++) {   /* uploaded now, behind the loading screen, not on the first frame */
+    gallery_choose_textures(m, e->label);   /* the largest entry of each map, uploaded now behind the loading screen, not on the first frame */
+    for (unsigned k = 0; k < m->shaders; k++) {
         gallery_music_tick();   /* texture_for reads with read_at, not loading_read: the music is fed here between maps */
-        texture_for(m->tex[k]);
-        if (m->detail && m->detail[k].tex >= 0) texture_for(m->detail[k].tex);
-        if (m->env) { const int env = env_texture(&m->env[k], ENV_LEVEL_FULL); if (env >= 0) texture_for(env); }
+        if (m->env) { const int env = env_texture(&m->env[k], ENV_LEVEL_FULL); if (env >= 0) texture_for(env); }   /* the sphere maps: one size by design (env_probe.h) */
     }
     gallery_music_tick();
     gallery_backdrops_load();
