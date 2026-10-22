@@ -82,15 +82,22 @@ EFFECT = 28
 # CREATE of a synthetic object (PART_OBJECT_BASE + n) with its model at the event's location, then VELOCITY (arg the object, value[0..2] wu per SECOND)
 # that src/cinematic.c integrates every tick: the part's velocity along the location's forward (effect_random_translational_velocity :2512-2560, the
 # lower bound: no random here) plus a projectile's initial velocity (projectiles.c :584-592; initial = final: no deceleration :824). DESTROY when it has
-# flown the projectile's maximum range.
+# flown the projectile's maximum range. value[3..5] of the VELOCITY row: the detonation effe tags of the struck metals (DETONATION_MATERIALS, 0 none).
 VELOCITY = 29
 PART_OBJECT_BASE = 0x7000
 _effect_sound_cache = {}
 _effect_object_cache = {}
 
 
+# The projectile stops where it hits the structure (projectiles.c projectile_collision :1501-1640): the material response of the struck material type
+# (projectile.material_responses[material_type]) is `detonate` for every material of the covenant blast bolt, with a detonation effect for the three
+# metals (material types 5 metal hollow, 6 metal thin, 7 metal thick: the Autumn's hull). The runtime (level.c cinematic_projectiles) traces the
+# bolt against the scene BSP's collision, hides it at the hit and starts the detonation effect there.
+DETONATION_MATERIALS = (5, 6, 7)
+
+
 def effect_object_parts(tag_index):
-    """[(start seconds, model tag, speed wu/tick, range wu)] of the object (proj) parts of an effe tag's events, events timed by their lower bounds."""
+    """[(start seconds, model tag, speed wu/tick, range wu, detonation effe tags of DETONATION_MATERIALS (0 none))] of the object (proj) parts of an effe tag's events, events timed by their lower bounds."""
     if tag_index not in _effect_object_cache:
         if not getattr(effect_sound_tags, "tags", None):
             effect_sound_tags.tags = ht.load_map("a10").tags
@@ -108,7 +115,11 @@ def effect_object_parts(tag_index):
                     if not model:
                         continue
                     speed = float(part["velocity bounds"][0]) + float(proj["initial velocity"])
-                    out.append((at, model.tag.index, speed, float(proj["maximum range"])))
+                    responses = list(proj["projectile material response"])
+                    detonation = tuple(
+                        responses[m]["detonation effect"].tag.index if m < len(responses) and responses[m]["detonation effect"] else 0
+                        for m in DETONATION_MATERIALS)
+                    out.append((at, model.tag.index, speed, float(proj["maximum range"]), detonation))
                 at += float(ev["duration bounds"][0])
         _effect_object_cache[tag_index] = out
     return _effect_object_cache[tag_index]
@@ -642,7 +653,7 @@ class Compiler:
                     self.emit(SFX, sound, 0)
                 yaw, pitch = map(float, flag["facing"])
                 forward = (math.cos(pitch) * math.cos(yaw), math.cos(pitch) * math.sin(yaw), math.sin(pitch))
-                for start, model, speed, max_range in effect_object_parts(effect):
+                for start, model, speed, max_range, detonation in effect_object_parts(effect):
                     if model not in self.model_tags:
                         self.approximations["effect_object_model_missing"] += 1
                         continue
@@ -650,7 +661,10 @@ class Compiler:
                     self.part_objects = (self.part_objects + 1) % 0x1000
                     tick = self.tick + round(start * 30)
                     self.emit_at(tick, CREATE, index, model, (*map(float, flag["position"]), yaw, pitch, 0.0, 1.0, 0.0))
-                    self.emit_at(tick, VELOCITY, index, 0, tuple(v * speed * 30.0 for v in forward))
+                    self.emit_at(tick, VELOCITY, index, 0, (*(v * speed * 30.0 for v in forward), *map(float, detonation)))
+                    for effect_tag in dict.fromkeys(detonation):   # the detonation effect's sounds go into the scene preload too (volume 0 rows, as effect_new's)
+                        for sound in effect_sound_tags(effect_tag) if effect_tag else ():
+                            self.emit_at(tick, SFX, sound, 0)
                     if speed > 0 and max_range > 0:
                         self.emit_at(tick + max(1, round(max_range / speed)), DESTROY, index)
         elif name == "object_teleport":

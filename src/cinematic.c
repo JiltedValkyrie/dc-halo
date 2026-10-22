@@ -602,11 +602,13 @@ static int apply(const event_t *e) {
         actor->mouth_aperture = 0.0f;
         actor->vpath = -1; actor->vpath_start = 0;
         actor->velocity_start = -1.0f;
+        actor->detonate[0] = actor->detonate[1] = actor->detonate[2] = 0;
         break;
     case OP_VELOCITY:
         actor = find_actor(e->arg);
         if (actor) {
             memcpy(actor->velocity, e->value, 12);
+            for (int k = 0; k < 3; k++) actor->detonate[k] = e->value[3 + k] >= 0.0f && e->value[3 + k] < 65536.0f ? (uint32_t)e->value[3 + k] : 0;
             memcpy(actor->velocity_origin, actor->position, 12);
             actor->velocity_start = (float)e->tick;
         }
@@ -888,6 +890,17 @@ int cinematic_update(float dt) {
 }
 
 const cinematic_frame_t *cinematic_frame(void) { return &frame; }
+void cinematic_projectile_stop(uint32_t object, const float pos[3], uint32_t effect, float yaw, float pitch) {
+    cinematic_actor_t *actor = find_actor(object);
+    if (!actor) return;
+    actor->velocity_start = -1.0f;   /* cinematic_update stops moving it */
+    memcpy(actor->position, pos, 12);
+    actor->hidden = 1;
+    if (!effect) return;
+    if (pending_write - pending_read >= 64) pending_read++;
+    pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_EFFECT, effect, UINT32_MAX, 0, { pos[0], pos[1], pos[2] }, yaw, pitch};
+}
+
 int cinematic_pop_event(cinematic_event_t *event) {
     if (!event || pending_read == pending_write) return 0;
     *event = pending[pending_read++ % 64];

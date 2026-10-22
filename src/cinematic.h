@@ -42,6 +42,10 @@ typedef struct {
     /* OP_VELOCITY (an effect part's object, x30's blast bolts: effects.c object_new with a translational velocity): position = velocity_origin + velocity
      * (wu/s) x the scene time since velocity_start (ticks). velocity_start < 0: not moving. CREATE resets it. */
     float velocity[3], velocity_origin[3], velocity_start;
+    /* The projectile's detonation effe tags for the struck material types 5, 6, 7 (metal hollow, thin, thick; 0 none): projectiles.c projectile_collision
+     * picks the material response's detonation effect. level.c cinematic_projectiles traces the flight against the scene BSP's collision and calls
+     * cinematic_projectile_stop where it hits. */
+    uint32_t detonate[3];
 } cinematic_actor_t;
 typedef struct {
     uint32_t bsp;
@@ -91,6 +95,9 @@ int cinematic_start(unsigned scene); /* 0 x10, 1 x20, 2 x30. -1 missing/invalid 
 int cinematic_update(float dt); /* 1 playing, 0 done, -1 invalid runtime event */
 const cinematic_frame_t *cinematic_frame(void);
 int cinematic_pop_event(cinematic_event_t *event);
+/* A projectile (an OP_VELOCITY object) detonated at `pos` (OpenCE projectile_detonate: the object is deleted, its detonation effect starts at the hit facing along the
+ * surface normal): it stops, is never drawn again, and `effect` (an effe tag, 0 none) is queued as a CINEMATIC_EFFECT facing (yaw, pitch). CREATE of the same object starts anew. */
+void cinematic_projectile_stop(uint32_t object, const float pos[3], uint32_t effect, float yaw, float pitch);
 void cinematic_stop(void); /* clear actors/events for skipped + watched paths */
 size_t cinematic_sfx_tags(unsigned bsp, uint32_t *out, size_t capacity);
 size_t cinematic_scene_sfx_tags(unsigned scene, uint32_t *out, size_t capacity);

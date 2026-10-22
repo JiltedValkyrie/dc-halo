@@ -153,6 +153,22 @@ def hide_fixture():
     return header + b"".join(struct.pack("<4I", i * 8, 8, 10, 0) for i in range(3)) + events * 3
 
 
+def velocity_fixture():
+    """Effect part objects (op 29): actor 0x7000 created at (10, 0, 0) with a velocity of 30 wu/s along +x from tick 3 and detonation effe tags 111, 222, 333
+    for the struck material types 5, 6, 7; actor 0x7001 the same with no tags. Both move; the runtime stops them where level.c finds the hull."""
+    def event(tick, op, arg=0, aux=0, values=()):
+        return struct.pack("<4I8f", tick, op, arg, aux, *values, *([0] * (8 - len(values))))
+    events = b"".join([
+        event(0, 2, values=(0, 0, 0, 0, 0, 0, 1.2, 0)),
+        event(3, 3, 0x7000, 42, (10, 0, 0, 0, 0, 0, 1, 0)),
+        event(3, 29, 0x7000, 0, (30, 0, 0, 111, 222, 333)),
+        event(3, 3, 0x7001, 42, (10, 5, 0, 0, 0, 0, 1, 0)),
+        event(3, 29, 0x7001, 0, (30, 0, 0)),
+    ])
+    header = struct.pack("<4s5I", b"DCCI", 1, 3, 15, 48, 0)
+    return header + b"".join(struct.pack("<4I", i * 5, 5, 30, 0) for i in range(3)) + events * 3
+
+
 def offset_fixture():
     """Editor OFFSET (op 26): actor 5 moved (1.5, -2, 0.5) and turned 0.7 rad, actor 6 not; actor 5 re-created at tick 2 (CREATE
     resets it to no offset)."""
@@ -531,6 +547,8 @@ class CinematicTests(unittest.TestCase):
                 struct.pack_into("<f" if isinstance(value, float) else "<I", damaged, 72 + event * 48 + field, value)
                 path.write_bytes(damaged)
                 subprocess.run([str(exe), str(path), "reject"], check=True)
+            path.write_bytes(velocity_fixture())
+            subprocess.run([str(exe), str(path), "velocity"], check=True)
             timeline, sidecar = path_fixture()
             path.write_bytes(timeline)
             (tmp / "cinematic_paths.bin").write_bytes(sidecar)
