@@ -349,6 +349,7 @@ class Compiler:
                 self.dialogue_tags.add(e["tag"])
         self.templates = {}
         self.animation_end, self.animation_name = {}, {}   # per scene (compile_scene resets them); here for callers that create without a scene
+        self.game_skips, self.stop_origin = [], {}
         self.profile = profile or {"schema": 2, "id": "", "name": "Source", "actors": [], "placements": []}
         self.animations = animations
         self.recordings = recordings or []
@@ -855,6 +856,26 @@ class Compiler:
                 self.emit(ANIMATION, index, clip, (float(frames),))
                 self.animation_end[index] = self.tick + frames - 1
                 self.animation_name[index] = (animation, self.tick)   # a recording started under it waits for its end (simulate_recording)
+        elif name in ("unit_open", "unit_close") and self.animations:
+            # units.c:5436 unit_open / :5448 unit_close: unit_animation_set_state(_unit_state_opening / _closing), the clip "<unit label> opening" / "closing" of the unit's own graph
+            # (a10 x30's lifepod_docked graph: stand opening, stand closing, stand fixed idle); it plays once and holds its last frame like any user animation
+            index = val(0)
+            found = self.unit_state_clip(index, "opening" if name == "unit_open" else "closing") if index in self.templates else None
+            if found:
+                graph, animation = found
+                model = self.active_models.get(index, self.templates[index][0])
+                clip, frames = self.animations.request(self.scene_index, model, graph, animation)
+                self.emit(ANIMATION, index, clip, (float(frames),))
+                self.animation_end[index] = self.tick + frames - 1
+                self.animation_name[index] = (animation, self.tick)
+            else:
+                self.approximations[name + "_without_clip"] += 1
+        elif name == "game_skip_ticks":
+            # main.c:1639 main_skip -> :2045 main_skip_private: game_time_update runs `ticks` more times at the end of this tick, so game time (every script's sleep) is `ticks`
+            # ahead of the world (animations, recordings, camera moves); main_skip refuses more than 15. compile_scene maps the events after this tick earlier by it.
+            ticks = int(val(0))
+            if 0 < ticks <= 15:
+                self.game_skips.append((self.tick, ticks))
         elif name in ("scenery_animation_start", "scenery_animation_start_at_frame") and self.animations:
             # OpenCE objects/scenery.c:215 scenery_animation_start_private: the named animation of the graph from frame_index (clamped to 0 .. frame_count - 1), played
             # once (scenery_update :143 holds the last frame); an animation the graph does not have is a console warning and changes nothing. ANIMATION value[1]: the start frame
@@ -975,6 +996,7 @@ class Compiler:
                     raise ValueError(f"required cinematic audio missing: tag {tag}")
                 end_tick = self.tick + self.durations[tag]
                 self.sound_end[tag] = end_tick
+                self.stop_origin[len(self.events)] = self.tick   # apply_game_skips: the stop follows the start, not the script clock
                 self.emit_at(end_tick, SOUND_STOP, tag)
         elif name == "sound_looping_stop":
             self.emit(MUSIC_STOP, val(0))
@@ -1035,6 +1057,33 @@ class Compiler:
             self.approximations["held_weapon"] += 1
         return out
 
+    def unit_state_clip(self, index, state):
+        """(antr tag index, clip name) of an animation state of a unit object ("opening" / "closing"): the clip named "<first unit label> <state>" of its animation graph, None without."""
+        if self.markers is None:
+            from cinematic_markers import Markers
+            self.markers = Markers(self.inventory, MAP)
+        try:
+            graph = self.markers.object_tag(index).node["animation graph"].tag
+            label = graph.node["units"][0]["label"]
+            wanted = f"{label} {state}".lower()
+            return (graph.index, next(a["name"] for a in graph.node["animations"] if a["name"].lower() == wanted))
+        except (KeyError, IndexError, AttributeError, StopIteration):
+            return None
+
+    def apply_game_skips(self):
+        """game_skip_ticks: an event the scripts make after a skip happens that many world ticks earlier than the script clock says (see the hs handler). Sound stops keep the
+        sound's own length (the audio runs on world time): their start moves, the end follows it."""
+        skips = self.game_skips
+        if not skips:
+            return
+        shift = lambda t: t - sum(n for at, n in skips if at < t)   # noqa: E731
+        events = []
+        for i, e in enumerate(self.events):
+            origin = self.stop_origin.get(i)
+            events.append(((shift(origin) + e[0] - origin) if origin is not None else shift(e[0]), *e[1:]))
+        self.events = events
+        self.tick = shift(self.tick)
+
     def device_sounds(self, index):
         """The snd! tags of a machine's device effects (open, close, opened, closed, depowered, repowered, delay: the same rows as campaign/devfx.bin), none for anything else."""
         names = self.inventory.get("object names", [])
@@ -1092,10 +1141,12 @@ class Compiler:
         self.recording_end, self.next_recording_token = {}, 0
         self.teleported, self.live_vehicle = {}, {}
         self.approximations, self.visited, self.peak = Counter(), set(), 0
+        self.game_skips, self.stop_origin = [], {}
         if "tail" in options:
             self.handover(script, options["tail"], options["player_camera"])
         else:
             self.call_script(script, 0)
+        self.apply_game_skips()
         cameras = [e for e in self.events if e[1] == CAMERA]
         if not cameras:
             raise ValueError(f"scene {name} has no source camera")

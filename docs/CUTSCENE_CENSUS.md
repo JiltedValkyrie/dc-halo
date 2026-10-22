@@ -4,6 +4,8 @@ Every cutscene of the two story maps, ranked by how many players see it and for 
 `inspect_campaign.expression_text`), `cinematics_report.json`, `runtime_audit.json` and the sources named in the last column. OpenCE (`D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`)
 is the rule; every difference below is a gap to close or a named Dreamcast departure. Nothing here was booted.
 
+Per-statement tables of every baked scene (script statement, tick, OpenCE source, port rows, CONFIRMED / DEPARTURE / HYPOTHESIS / MISSING, boot checklist): [cutscenes/](cutscenes/) (`tools/assets/cinematic_table.py`). Audio of the scenes: [AUDIO.md](AUDIO.md) "Cutscene audio" and the generated per-event tables in [CUTSCENE_AUDIO.md](CUTSCENE_AUDIO.md).
+
 ## How OpenCE skips (CONFIRMED, from the scripts and the C sources already traced in the port)
 
 * `(if (cinematic_skip_start) (body))` then `(cinematic_skip_stop)`. The static `cinematic_skip_start` is `(begin (cinematic_skip_start_internal) (game_save_totally_unsafe)
@@ -40,12 +42,27 @@ Other scripted camera uses (not cutscenes): a10 `title_*` and a30 `cinematic_set
 | C2 (done 2026-10-22) | x20 handover | `cinematic_x20` after `(cinematic_skip_stop)` compiled as a scene of its own (a10.py `CINEMATIC_SCENES` row `x20_handover`, option `tail`): the unit's own camera at `chief_basea10` (eye +0.62 wu, fov 1.2217 rad, both from the cyborg bipd tag), Keyes (`keyesa10`) and the pistol (`pistola10`) from the scenario, the `give_weapon` clip baked for the captain graph, Keyes's line, 186 ticks. Locked (not skippable), as OpenCE has it outside the skip window. The `dc_bridge` track plays it right after the teleport (`movie 3`) | `cinematic_x20` (a10 scenario script), `objects.c:1979` (a missing marker is node 0) | host: `tests/test_cutscene_handover.py`, `tests/cinematic_test.c` (4 scenes, scene 3 locked) |
 | C3 (done 2026-10-22) | a30 bridge | `cutscene_bridge` (a30 scenario script) as scene 0 of a30's cinematics.bin (a30.py `CINEMATIC_SCENES` row `bridge`, bsp 0 = a30_a, options `vm` / `movie_at`): `convert_campaign.scene_with_vm` keeps the campaign statements around the movie (ai, input, player teleports, `wake save_cave_bridge`); DEVICE row (hs `device_set_position`, `devices.c` desired position) so the bridge slides out during the shots: `level.c` `cinema_devices` poses and runs the machines on the scene clock on any map but a10 | `cutscene_bridge` and `mission_cave` (a30), `hs/hs.c:7568`, `devices/devices.c` | host: `tests/test_cinematic.py` (op 32), `tests/cinematic_test.c`, `tests/test_campaign_a30.py`, `tests/test_ship_presentation.py`; fidelity table `docs/cutscenes/a30_bridge.md` |
 | C5 | a30 opening | the pilot and the pod's airbrake clip | `cutscene_intro` | the pilot's x30 cinematic clips in `anims.pak` (asset budget) |
-| C6 | x10, x20 | seat clips, `unit_set_emotion`, held weapons | `units.c` `unit_scripting_set_emotion`, `unit_animation_set_state` | cinematic graph clips |
+| C6 | x10, x20 | `unit_set_seat` (the 'alert' idle stance of Keyes, Johnson, the hangar marines and grunts: 24 + 2 statements; `units.c:3639` sets `magic_seat_index`, `:10269` plays '<seat> <weapon> idle'; 'combat' is no base seat, the default) and `unit_set_emotion` (5 + 11: the face overlay, `units.c:4051`). The first reading of this row ("8 seats without a clip") was `vehicle_load_magic` seat poses of the bridge chair crew, which the older seat_pose guess misses (their clip is a custom animation `pchair-driver unarmed idle%0`) | `units.c` `unit_scripting_set_seat`, `unit_set_emotion`, `unit_animation_update` | a looping clip override per actor in cinematic.c (PATH rows cannot loop past 1024 ticks), an animation overlay layer for the face |
 | C7 | x10, extractions | vehicle wheels, steering, riders' seat clips | `vehicle_physics` and the recorded unit controls | the `DCCV` sidecar, new animation state |
 
 Out of this list (owned elsewhere): the screen filters of `cinematic_screen_effect_*` (b1); x70 of d40 and the credits (66).
 
+## Fidelity queue (counts of the tracer, `cinematic_table.py --map a10`)
+
+| scene | MISSING before | now | CONFIRMED | DEPARTURE | HYPOTHESIS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| x10 | 82 | 38 | 680 | 34 | 68 |
+| x20 | 23 | 18 | 286 | 11 | 0 |
+| x30 | 10 | 5 | 368 | 12 | 0 |
+| x20 handover | 0 | 0 | 17 | 2 | 0 |
+
+What the first pass changed: the tracer baked no vehicle paths, so 21 vehicle recordings read MISSING (they replay through the baked vehicle physics: now HYPOTHESIS); `unit_open` / `unit_close` of x30's five lifepod door calls play the graph's `stand opening` / `stand closing` clips (`units.c:5436`, `:5448`); `game_skip_ticks` is applied (`main.c:2045`: x10's two calls of 5 ticks make every later script event 5, then 10, ticks earlier than the script clock, the sound stops keep their sounds' length); the invisible statements (resource prefetch `object_type_predict` / `objects_predict`, `object_pvs_set_camera`, `rasterizer_lights_reset_for_new_map`, `ai_detach`) are DEPARTURE with the reason; a repeated `object_create` is CONFIRMED (keeps the object); the two idle Scorpion recordings are DEPARTURE.
+
+Left, by what a player sees and hears: (1) the idle stance of ~26 actors (`unit_set_seat`, C6) and the faces (`unit_set_emotion`, 16: Keyes and Cortana in the bridge close-ups); (2) `effect_new_on_object_marker` (x20, the chip insertion flash at the Chief's left hand, 1); (3) `render_lights` (x10 hangar, 2: only matters at OBJECT LIGHTING 'ROOM + ALL LAMPS'); (4) `sound_class_set_gain` (x10 2, x20 1: audio, session 4d); (5) the screen filters (x10 5, x20 3, x30 5: session b1). The 68 HYPOTHESIS rows of x10 are the recorded unit controls of bipeds (47: `recorded_paths.simulate_biped` walks the unit's own clips along the recording) and vehicles (21): verifying them against OpenCE's biped and vehicle physics is a separate project.
+
 ## Unbooted
+
+* **Fidelity pass 1 (x30 doors, x10 timing).** x30: the lifeboat hatch opens at the start (`into_the_breach`, tick 0, 18 frames) and closes at 8.3 s, 14.1 s (`launch`), 28.2 s and 46.6 s; if it stays shut or open throughout, the clip did not play. x10 hangar_2 (from 2:22): everything the scripts do after the two `game_skip_ticks 5` (2:22.1 and 2:36.5) is 5 / 10 ticks earlier than the table's tick column; the hangar's dialogue and cuts should land with their animations, not 0.17 to 0.33 s late.
 
 * **C3 (a30 bridge cutscene).** In the cave, use the bridge control: a white fade, then 23.5 s of cameras round the holo showcase (the Chief with the holo object in his right hand, tick 15), the music from 4.5 s, the torpedo bridge sliding out over the gap from 4.5 s while the cameras follow it (it must NOT be retracted at the start of the shots nor snap to extended), a white fade out at 23 s, then you stand beside the control with the bridge fully extended and a checkpoint is written. Watch for: the cave BSP loading twice (once for the scene, once back in play; a30 memory/VRAM with the cyborg model is unmeasured), no input during the scene, the Chief's pose against the clip, and that the pistol-less holo object is in his hand. Timestamps: docs/cutscenes/a30_bridge.md. The `save_cave_bridge` checkpoint is the `game_save_totally_unsafe` of OpenCE.
 

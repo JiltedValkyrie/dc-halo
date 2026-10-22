@@ -53,13 +53,21 @@ NOT_EMITTED = {
     "sound_class_set_gain": ("MISSING", "the port has no per-class gain in a scene"),
     "rasterizer_model_ambient_reflection_tint": ("MISSING", "the model ambient / reflection tint is not in the port's scene renderer"),
     "device_set_power": ("MISSING", "devices do not run inside a baked scene"),
-    "unit_set_emotion": ("MISSING", "facial emotion clips are not played (the mouth follows the voice)"),
+    "unit_set_emotion": ("MISSING", "the face keeps its neutral pose (OpenCE units.c:4051 unit_set_emotion starts the unit's emotion animation overlay on the face nodes; the port has no animation overlay layer): the mouth follows the voice only"),
+    "unit_set_seat": ("MISSING", "the unit keeps its default idle: OpenCE units.c:3639 unit_scripting_set_seat sets magic_seat_index to a base seat label (asleep, alert, stand, crouch, flee, flaming; 'combat' is none of them: the default), and units.c:10269 then plays '<seat> <weapon> idle'; a scene needs a looping clip override for that"),
     "cinematic_suppress_bsp_object_creation": ("MISSING", "the port still draws the placed objects of each BSP the scene loads (OpenCE creates none while suppressed): to verify on the boot"),
     "effect_new_on_object_marker": ("MISSING", "an effect on a marker of a scene actor is not baked"),
     "object_set_permutation": ("MISSING", "region permutations are not switched in a scene"),
     "numeric_countdown_timer_set": ("MISSING", "the numeric countdown display is not drawn in a scene"),
     "numeric_countdown_timer_stop": ("MISSING", "the numeric countdown display is not drawn in a scene"),
     "unit_custom_animation_at_frame": ("MISSING", "not compiled yet (scenery_animation_start_at_frame is)"),
+    "object_type_predict": ("DEPARTURE", "a resource prefetch only (objects.c:628 object_definition_predict -> predicted_resources_precache): no visible effect; the port loads the scene's models before the scene starts (preload_scene_models)"),
+    "objects_predict": ("DEPARTURE", "a resource prefetch only (hs_library_external.c:684 hs_objects_predict -> objects.c:640 object_predict): no visible effect; the port loads the scene's models before the scene starts"),
+    "game_skip_ticks": ("CONFIRMED", "main.c:1639 main_skip -> :2045 main_skip_private: game time runs N ticks ahead of the world, so every later script event is N ticks earlier (build_cinematics apply_game_skips); the tick column is script time"),
+    "object_pvs_set_camera": ("DEPARTURE", "the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach)"),
+    "rasterizer_lights_reset_for_new_map": ("DEPARTURE", "clears OpenCE's rasterizer light list for the new map; the port builds the scene's lights again at every BSP load"),
+    "render_lights": ("MISSING", "object lights (objects/object_lights.c:843 lights_enable) are not switched by the scene: the port's dynamic lights exist only at OBJECT LIGHTING 'ROOM + ALL LAMPS' and stay on there"),
+    "ai_detach": ("DEPARTURE", "no AI in a baked scene (ai_script.c ai_scripting_detach_unit): the unit is a posed actor"),
     "time_code_show": ("CONFIRMED", "a debug time code: off in OpenCE release builds"),
     "time_code_start": ("CONFIRMED", "a debug time code: off in OpenCE release builds"),
     "ai_command_list_by_unit": ("MISSING", "the unit is not a biped the walk simulator can drive (or its list has no go to)"),
@@ -69,6 +77,7 @@ APPROXIMATED = {   # approximation counters of a statement that did emit rows ->
     "command_list_walk_clip_of_another_weapon": ("DEPARTURE", "the unit has no walk clip of its own weapon class: the pistol walk"),
     "recorded_biped_root_motion_replayed": ("HYPOTHESIS", "the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips)"),
     "recorded_vehicle_path_replayed": ("HYPOTHESIS", "the recorded controls run through the vehicle physics offline"),
+    "recorded_ground_vehicle_idle_not_baked": ("DEPARTURE", "a recording of zero controls: the vehicle stands where it was teleported (OpenCE lets the vehicle physics settle its suspension on the floor; the port draws the placed pose)"),
     "recorded_unit_controls_not_replayed": ("MISSING", "the recording is not replayed: the unit holds its pose"),
     "held_weapon": ("CONFIRMED", ""),
 }
@@ -134,7 +143,7 @@ class Tracer(bc.Compiler):
         name = self.inventory["scripts"][r["index_union"]]["name"] if r["flags"] & 2 else child.get("text", "")
         if r["flags"] & 2 or name in STRUCTURE or name in PREDICATES:
             return super().eval(datum, depth)
-        tick, before, approximations = self.tick, len(self.events), Counter(self.approximations)
+        tick, before, approximations, unreplayed = self.tick, len(self.events), Counter(self.approximations), len(self.unreplayed)
         row = dict(tick=tick, thread=self.thread[-1] if self.thread else "?", name=name, datum=datum,
                    text=readable(expression_text(datum, self.nodes, self.inventory), self.inventory, self.tag_paths))
         self.rows.append(row)
@@ -142,6 +151,7 @@ class Tracer(bc.Compiler):
         row["ops"] = [OP_NAMES.get(e[1], str(e[1])) for e in self.events[before:]]
         row["delta"] = sorted((Counter(self.approximations) - approximations).keys())
         row["end"] = self.tick
+        row["unreplayed"] = self.unreplayed[unreplayed:]   # "<object>: <recording> (tick n)" of the recordings this statement did not replay
         return result
 
 
@@ -155,11 +165,15 @@ def status(row, vm=()):
         return "CONFIRMED", f"waits {row['end'] - row['tick']} ticks (hs_runtime.c {name}: the scene clock)", ""
     if name == "wake":
         return ("CONFIRMED", "the woken script runs inline from this tick (its rows follow, thread = its name)", "") if row.get("inline") else ("MISSING", "the woken script is not played in the scene", "")
+    if "recorded_unit_controls_not_replayed" in delta and row.get("unreplayed") and all("idle" in u.split(":", 1)[1].lower() for u in row["unreplayed"]):
+        return "DEPARTURE", "an idle recording (zero controls): the vehicle stands where it was teleported (OpenCE lets the vehicle physics settle its suspension on the floor; the port draws the placed pose)", ""
     for key in delta:
         if key in APPROXIMATED and APPROXIMATED[key][0] != "CONFIRMED":
             return APPROXIMATED[key][0], APPROXIMATED[key][1], ""
     if ops:
         return "CONFIRMED", "", ""
+    if name == "object_create" and "object_without_renderable_model" not in delta:
+        return "CONFIRMED", "the object already exists: hs_object_create keeps it (hs_library_external.c:446 hs_object_create, a console warning)", ""
     if name in NOT_EMITTED:
         return NOT_EMITTED[name][0], NOT_EMITTED[name][1], ""
     if name in ("sound_impulse_start", "sound_looping_start"):
@@ -207,8 +221,14 @@ def main(argv=None):
     if a.map == "a10":
         from cutscene_profiles import load_selected_build_profile, upgrade_profile
         profile = upgrade_profile(load_selected_build_profile(assets))
+    baker = None   # the vehicles' recorded controls are run through the vehicle physics as in build_cinematics.main: without it every vehicle recording would read as not replayed
+    try:
+        import cinematic_vehicles as cv
+        baker = cv.Baker(assets)
+    except (ImportError, OSError, RuntimeError, KeyError, ValueError) as error:
+        print(f"WARNING: vehicle recordings are not baked ({error}): their rows read MISSING", flush=True)
     c = Tracer(inventory, scripts, audio, bc.object_models(assets), Catalog(assets, a.map), recordings, profile,
-               model_names={int(r["tag"]): r["name"] for r in models}, bounding_offsets=bc.object_bounding_offsets(assets), scenes=scenes, map_name=a.map)
+               model_names={int(r["tag"]): r["name"] for r in models}, bounding_offsets=bc.object_bounding_offsets(assets), scenes=scenes, map_name=a.map, baker=baker)
     c.model_tags = {int(r["tag"]) for r in models}
     c.tag_paths = {t: v.path for t, v in bc.map_tags().items()}
     names = {int(r["tag"]): r["name"] for r in models}

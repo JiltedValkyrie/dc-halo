@@ -98,7 +98,8 @@ class X10ShotList(unittest.TestCase):
         cls.end = hsc.run("x10", 0, cls.source, stop=("switch_bsp", [1]))
         data = (CAMPAIGN / "cinematics.bin").read_bytes()
         first, count = struct.unpack_from("<2I", data, 24)
-        cls.events = [struct.unpack_from("<4I8f", data, 72 + i * 48) for i in range(first, first + count)]
+        base = 24 + 16 * struct.unpack_from("<I", data, 8)[0]   # the scene table has as many rows as the header says (a10 has four since the handover scene)
+        cls.events = [struct.unpack_from("<4I8f", data, base + i * 48) for i in range(first, first + count)]
         cls.camera_ticks = staticmethod(camera_transition_ticks)
         cls.report = json.loads((CAMPAIGN / "cinematics_report.json").read_text(encoding="utf-8"))
 
