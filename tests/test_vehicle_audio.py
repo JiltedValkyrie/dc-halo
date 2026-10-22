@@ -384,7 +384,12 @@ class WiringTests(unittest.TestCase):
         self.assertFalse(bm.disc_file(Path("assets_build/a30/sfx/play_blocks_vehsfx.json")))
         self.assertFalse(bm.disc_file(Path("assets_build/a30/vehicle_audio/vehicle_audio_report.json")))
         src = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
-        self.assertIn('(src / "sfx").glob("*.bin")', src)                         # vehsfx.bin and sfx_play.bin ride on the sfx glob
+        self.assertIn('disc_sfx_files(src / "sfx")', src)                         # vehsfx.bin and sfx_play.bin ride on the sfx/*.bin of disc_sfx_files
+        with tempfile.TemporaryDirectory() as tmp:
+            sfx = Path(tmp)
+            for name in ("vehsfx.bin", "sfx_play.bin", "weapon_charge.bin", "play_blocks_vehsfx.json"):
+                (sfx / name).write_bytes(b"x")
+            self.assertEqual({f.name for f in bm.disc_sfx_files(sfx)}, {"vehsfx.bin", "sfx_play.bin"})
 
     def test_the_level_runs_the_module_beside_the_ambient_loops(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace")
