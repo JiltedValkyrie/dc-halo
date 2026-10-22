@@ -2713,6 +2713,29 @@ __attribute__((noinline)) static void scream_attached(gameplay_t *g, const gamep
     emit(g, world, GP_EVENT_ACTOR_SCREAM, a->id, a->pos, info);
 }
 
+/* Dreamcast departure (the user, 2026-10-22: "If grenade falls through just give it back to the player ... fix later high priority";
+ * docs/ROADMAP.md). The player once saw a thrown grenade fall under an a10 floor and never go off; the host probes (60000 throws on the a10
+ * collision, enemies and a busy trace budget included) could not reproduce it, so the cause is still open. OpenCE has no such rule. A player's
+ * grenade falling fast with no ground within GP_GRENADE_LOST_DEPTH below it (the open void under the level, or a point already inside solid,
+ * where the BSP point trace reports nothing) is out of the world: it goes back to the player. One trace every 15 ticks while it falls. */
+#define GP_GRENADE_LOST_FALL 0.15f    /* wu per tick downward (4.5 wu/s: about a second of free fall) */
+#define GP_GRENADE_LOST_DEPTH 60.0f   /* no ground this far below: out of the world (no campaign room is that deep) */
+static int grenade_lost(gameplay_t *g, const gameplay_projectile_t *p, const gameplay_world_t *world) {
+    if (p->owner != -1 || (p->flags & (GP_PF_ATTACHED | GP_PF_AT_REST)) || p->vel[2] > -GP_GRENADE_LOST_FALL || (g->tick + p->serial) % 15u)
+        return 0;
+    float below[3] = { p->pos[0], p->pos[1], p->pos[2] - GP_GRENADE_LOST_DEPTH };
+    return trace(world, p->pos, below, 0.0f) >= 1.0f;
+}
+
+static void return_grenade(gameplay_t *g, gameplay_projectile_t *p, const gameplay_world_t *world) {
+    unsigned type = p->def == grenade_defs[1] ? 1u : 0u;
+    uint8_t *count = type ? &g->player.plasma_grenades : &g->player.grenades;
+    if (*count < GP_GRENADE_MAX) (*count)++;
+    float info[3] = { (float)type, (float)p->hit_material, 0.0f };
+    emit(g, world, GP_EVENT_GRENADE_RETURNED, p->def, p->pos, info);
+    remove_projectile(g, p);
+}
+
 /* One tick of one projectile: projectile_update :665. `budget` is the world traces left this tick; `detonations` the area scans. */
 __attribute__((noinline)) static void update_projectile(gameplay_t *g, gameplay_projectile_t *p, const gameplay_world_t *world, unsigned *budget, unsigned *detonations) {
     const wpn_projectile_def_t *d = pdef(p->def);
@@ -2777,6 +2800,10 @@ __attribute__((noinline)) static void update_projectile(gameplay_t *g, gameplay_
         if (p->flags & GP_PF_ATTACHED) break;
     }
     p->deferred = 0;
+    if (p->action == GP_PA_NONE && d->render_class == WPN_RENDER_GRENADE && grenade_lost(g, p, world)) {
+        return_grenade(g, p, world);
+        return;
+    }
     if (p->action == GP_PA_DETONATE) {
         if (d->arming_delta != 0.0f && p->arming < 1.0f) return;   /* :1084 it goes off once armed */
         if (*detonations >= GP_MAX_DETONATIONS_PER_TICK) return;   /* the rest wait for the next tick */
