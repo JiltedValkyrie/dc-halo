@@ -360,7 +360,7 @@ class SourceRuleTests(unittest.TestCase):
         self.assertIn("KEY_SPACE", frame)
         self.assertIn("accept && !skip_accept_prev", frame)                          # an edge: a button held through the title screen does not skip
         self.assertIn("accept_edge && skip_window && skip_saved && checkpoint_valid && !gameplay.player.dead", frame)
-        self.assertIn("{ paused=5;break; }", frame)                                     # the death revert's path
+        self.assertIn("goto resident_revert;paused=5;break; }", frame)                                     # the death revert's path
         self.assertIn("else if(e.aux==CAMP_CAMERA_SKIP) { skip_window=(uint8_t)(e.arg!=0);skip_saved=0;campaign.reverted=0; }", LEVEL)
         self.assertIn("if(skip_window) skip_saved=1;", LEVEL)
         self.assertIn("campaign.saving=autosave.saving || autosave.completed;", LEVEL)   # game_saving holds until the write, so the saved thread waits at the wait
