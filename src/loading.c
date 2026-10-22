@@ -156,6 +156,9 @@ static void progress_draw(size_t done,size_t total,int known) {
 
 void loading_set_banner(const char *text) { snprintf(banner,sizeof(banner),"%s",text ? text : ""); }
 
+const char *loading_last_stage(void) { return current_stage; }
+const char *loading_last_asset(void) { return current_asset; }
+
 void loading_show(const char *stage,const char *asset) {
     snprintf(current_stage,sizeof(current_stage),"%s",stage ? stage : "Loading");
     snprintf(current_asset,sizeof(current_asset),"%s",asset ? asset : "");
