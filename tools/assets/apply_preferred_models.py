@@ -23,6 +23,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import custom_models as cm  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
+# (target path, material) whose texture also gets the cutscene-only 512 px entry (src/hero512.h, convert_bitmaps.encode_hero512): Cortana's H2 map, 512 px in her
+# package; the 128 px gameplay entry (custom_models.MAX_SIDE) is unchanged. The rain tile and every other package texture stay as they are.
+HERO512_PREFERRED = {("characters\\cortana\\cortana", "cortana")}
 PREFER = ROOT / "import" / "prefer"
 
 
@@ -172,19 +175,24 @@ def apply(root: Path) -> dict:
                 bitmap_tag = len(tagindex)
                 tagindex.append((b"mtib", name, 1))
             encoded = cm.encode_image(image)
+            hero = cbm.encode_hero512(image) if (path, material) in HERO512_PREFERRED else None
             bitmap_of[material] = bitmap_tag
-            entries.append((bitmap_tag, material, encoded))
+            entries.append((bitmap_tag, material, encoded, hero))
         skin = skin_rule(pkg, path)
         blob, stats = build(model_rows[tag], pkg, groups, materials, bitmap_of, skin)
         model_rows[tag] = blob
-        for bitmap_tag, material, encoded in entries:
+        for bitmap_tag, material, encoded, hero in entries:
             bitmap_rows.append((bitmap_tag, 0, encoded["ow"], encoded["oh"], encoded["side"], encoded["fmt"], encoded["flags"],
                                 encoded["mips"], encoded["blob"]))
+            if hero:   # the cutscene-only 512 px map, a second entry of the same bitmap tag
+                bitmap_rows.append((bitmap_tag, cbm.HERO512_DATA_INDEX, hero["ow"], hero["oh"], hero["side"], hero["fmt"], hero["flags"],
+                                    hero["mips"], hero["blob"]))
             bitmap_infos.append({"tag": bitmap_tag, "name": f"preferred\\{path}\\{cm.clean(material)}", "type": "2d textures",
                                  "usage": "default", "sequences": [], "preferred": True,
                                  "data": [{"w": encoded["ow"], "h": encoded["oh"], "format": "a8r8g8b8", "side": encoded["side"],
                                            "fmt": encoded["fmt"], "flags": encoded["flags"], "mips": encoded["mips"],
-                                           "bytes": len(encoded["blob"]), "cat": "default"}]})
+                                           "bytes": len(encoded["blob"]), "cat": "default"}],
+                                 **({"hero512": {"data index": cbm.HERO512_DATA_INDEX, "side": hero["side"], "bytes": len(hero["blob"])}} if hero else {})})
         for i, row in enumerate(infos):
             if row.get("tag") == tag:
                 infos[i] = dict(stats, tag=tag, name=path, shaders=[], preferred=here, preferred_skin=signature(package, skin))

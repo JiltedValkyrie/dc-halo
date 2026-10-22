@@ -15,7 +15,9 @@
 
 /* No upload is ever wider than this, whatever the preset or what it is for (the user's ruling 2026-10-20: no 512x512 anything; the pool is
  * ~1.8 MB at 640x480). Applies to every mipped square map: skies, vehicles, hands, weapons, scenery, effects. A rectangle or a map without a
- * mip chain (the 1024x128 panel strip, the 512x256 sky horizons and threshold, the 512x128 galaxy, the 512x64 clouds) cannot be halved here. */
+ * mip chain (the 1024x128 panel strip, the 512x256 sky horizons and threshold, the 512x128 galaxy, the 512x64 clouds) cannot be halved here.
+ * One exception since the user's ruling 2026-10-22: the Chief's and Cortana's base maps have a second, 512 px pak entry for cutscenes (hero512.h). It never goes
+ * through texcap_limit or texture_for_scope, so this limit and the performance cap above stay exactly as they were for every texture and every gameplay frame. */
 #define TEXCAP_MAX_SIDE 256
 
 enum { TEXCAP_SCOPE_NONE = 0, TEXCAP_SCOPE_ACTOR, TEXCAP_SCOPE_LANDSCAPE };

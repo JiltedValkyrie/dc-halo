@@ -63,6 +63,13 @@ HIRES_BITMAPS = {
     "levels\\a10\\bitmaps\\tech rack plate",
 }
 
+# Cutscene-only 512 px base maps of the Chief and Cortana (user rulings 2026-10-22, src/hero512.h). The 256 px (Chief) / 128 px (Cortana) gameplay entries above and in
+# custom_models.encode_image stay byte for byte what they were; the 512 px map is a SECOND entry of the same tag at HERO512_DATA_INDEX with its own VQ codebook, which
+# only level.c hero512_pick selects, in a cutscene, Balanced and up, while the character is within 1 wu of the camera. Full mip chain, ~89 KB.
+HERO512_DATA_INDEX = 0xB0   # src/hero512.h HERO512_DATA_INDEX (0x80+ sky composites, 0x90 ripple, 0xA0 self-illum, 0xF0 sheen)
+HERO512_SIDE = 512
+HERO512_BITMAPS = {"characters\\cyborg\\bitmaps\\cyborg"}   # Cortana's H2 map is baked by apply_preferred_models.py (HERO512_PREFERRED) from her package
+
 # `panel strip` is a 4:1 Xbox wall trim (1024 x 256), not a square material.  Square-resampling it to 256 x 256 threw away
 # three quarters of the horizontal panel detail and changed its aspect.  The PVR supports a twiddled rectangle as a row of
 # 128 x 128 tiles, so preserve all 1024 horizontal texels and halve only the vertical axis for its Dreamcast budget.  Rectangles
@@ -769,6 +776,42 @@ def convert_tag(m, tag):
     return info, entries
 
 
+def encode_hero512(img):
+    """A PIL RGBA image of at least 512 px as the cutscene-only 512 px entry: square, full mip chain, VQ with its own codebook, the colour format the gameplay
+    entries choose by alpha. -> dict(ow, oh, side, fmt, flags, mips, blob), or None when the source is under 512 px (nothing to add)."""
+    img = img.convert("RGBA")
+    if min(img.width, img.height) < HERO512_SIDE:
+        return None
+    side = side_for(img.width, img.height, HERO512_SIDE)
+    a = np.asarray(img)[..., 3]
+    if a.min() >= 250:
+        fmt = FMT_565
+    elif ((a < 8) | (a > 247)).mean() > 0.98:
+        fmt = FMT_1555
+    else:
+        fmt = FMT_4444
+    levels = mip_chain(img, side)
+    blob = vq_encode([pack_pixels(np.asarray(lv), fmt) for lv in levels], fmt, None, VQ_KMEANS_ITERS)
+    return dict(ow=img.width, oh=img.height, side=side, fmt=fmt, flags=F_TWIDDLE | F_MIPS | F_VQ, mips=len(levels), blob=blob)
+
+
+def hero512_entry(m, tag):
+    """The Chief's cutscene-only 512 px base map: the same image the gameplay entry is made from (decoded, the import override, the change colour tint), at 512.
+    -> (ow, oh, side, height, fmt, flags, mips, blob) or None."""
+    bd = tag.node["bitmap data"][0]
+    img = decode(m, bd)
+    if img is None:
+        return None
+    if USE_IMPORT:
+        img = apply_texture_override(tag, img)
+    if tag.index in TINT:
+        img = apply_tint(m, img, TINT[tag.index])
+    e = encode_hero512(img)
+    if e is None:
+        return None
+    return e["ow"], e["oh"], e["side"], 0, e["fmt"], e["flags"], e["mips"], e["blob"]
+
+
 def sheen_mask_entry(tag):
     """The derived ring sheen mask of a bitmap tag (ring_sheen.py): grey RGB565, square, mipmapped (the ring tiles six times in x10), VQ.
     -> (ow, oh, side, height, fmt, flags, mips, blob) or None."""
@@ -1004,6 +1047,15 @@ def main(argv):
                 rows.append((t.index, SELF_ILLUM_DATA_INDEX, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
                 blobs += blob
                 info["self_illum"] = {"data index": SELF_ILLUM_DATA_INDEX, "side": side, "bytes": len(blob)}
+        if t.path.lower() in HERO512_BITMAPS:
+            e = hero512_entry(m, t)
+            if e is not None:
+                ow, oh, side, height, fmt, flags, mips, blob = e
+                while len(blobs) % 32:
+                    blobs.append(0)
+                rows.append((t.index, HERO512_DATA_INDEX, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
+                blobs += blob
+                info["hero512"] = {"data index": HERO512_DATA_INDEX, "side": side, "bytes": len(blob)}
         for data_index, (mask, scale) in sorted(SKY_COMPOSITES.get(t.index, {}).items()):
             e = sky_composite_entry(m, t, mask, scale)
             if e is not None:
