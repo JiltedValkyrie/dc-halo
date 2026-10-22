@@ -202,7 +202,7 @@ static int level_view(const char *name,const controls_t *controls,const video_t 
     }
     return 1; /* pause at first gameplay handoff */
 }
-static void campaign_thanks(const char *title) { (void)title; ++thanks_calls; }
+static void campaign_credits(int music_volume) { (void)music_volume; ++thanks_calls; }
 #define campaign_load load_package
 static size_t resource_peak_ram, resource_peak_vram;static uint32_t resource_peak_audio;
 static int door_collision_load(const char *path) { (void)path;return 0; }

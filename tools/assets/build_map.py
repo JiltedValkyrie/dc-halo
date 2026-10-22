@@ -39,6 +39,7 @@ T = "tools/assets/"
 # OpenCE main/main.c:712 scenario_paths, and the release disc of each (docs/MAPS.md)
 MAPS = {"a10": 1, "a30": 1, "a50": 1, "b30": 1, "b40": 1, "c10": 2, "c20": 2, "c40": 2, "d20": 2, "d40": 2}
 CAMPAIGN = {"a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"}   # compiled campaigns (campaign_maps/): scripts, AI, checkpoints. map.bin flag alpha 0, src/map.c alpha 0
+CREDITS_MAP = "d40"   # past it main_roll_credits (OpenCE main.c:1923): audio/credits.dcm (export_credits_audio.py) rides on its folder, disc 2
 PREVIEW_MARKER = "vehicle_preview.flag"   # DC_VEHICLE_PREVIEW=1 at staging time; src/level.c vehicle_defs_load
 BUILT_BY_A10 = {"a10"}      # build_a10.py builds and stages these (dialogue, music, cinematics, the editor profile)
 DIALOGUE_MAPS = {"a30", "a50", "b30", "b40"}     # maps that stream campaign dialogue and music (F4): all audio categories, stitched music, dialogue_index.bin, staged audio/ (src/map.c map_has_dialogue)
@@ -125,6 +126,8 @@ def steps(name):
         table["dialogue"] = [T + "build_dialogue.py", "--audio", f"assets_build/{name}/audio"]
         order[at:at] = ["stitch-music", "dialogue"]
         table = {k: table[k] for k in order}
+    if name == CREDITS_MAP:   # the credits roll's music (src/credits.h): the last campaign map ends on it
+        table["credits-audio"] = [T + "export_credits_audio.py", *m]
     return table
 
 
@@ -225,6 +228,8 @@ def stage_map(name, disc):
     if (src / "audio" / "dialogue_index.bin").exists():   # the streamed campaign audio (a30, F4); aivox.bin and the manifest stay on the PC
         for f in ("dialogue_index.bin", "music.bin", "dialog.bin", "cutscene.bin"):
             copy(src / "audio" / f, dst / "audio" / f)
+    if (src / "audio" / "credits.dcm").exists():
+        copy(src / "audio" / "credits.dcm", dst / "audio" / "credits.dcm")
     if has_vehicles(name) and os.environ.get("DC_VEHICLE_PREVIEW") == "1":
         # DEV PREVIEW (vehicles spec P-B3): a30's Warthogs are all script-created, so a dev image could not show one. With this empty marker the
         # runtime creates the Warthogs of each BSP at load (src/level.c vehicle_preview). Written only on request, and every restage removes it.

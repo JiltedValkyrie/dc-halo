@@ -1,0 +1,47 @@
+/* The credits roll's timeline and table (src/credits.c, src/credits_text.c). Run by tests/test_credits.py. */
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include "credits.h"
+
+static int near(float a, float b, float e) { return a - b < e && b - a < e; }
+
+int main(void) {
+    /* the table: the port's credits first, the movie's after them, no line longer than the 64 columns credits_play.c draws, ASCII only */
+    assert(credits_line_count > 200);
+    assert(credits_lines[0].kind == CREDITS_HEADER && !strcmp(credits_lines[0].text, "Dreamcast Port"));
+    assert(credits_lines[1].kind == CREDITS_NAME && !strcmp(credits_lines[1].text, "Jilted Valkyrie (X@JiltedValkyrie)"));
+    int port_end = -1, project_lead = -1, coffee = -1;
+    for (unsigned i = 0; i < credits_line_count; i++) {
+        const credits_line_t *l = &credits_lines[i];
+        assert(l->text && strlen(l->text) <= 64);
+        for (const char *c = l->text; *c; c++) assert(*c >= 32 && *c < 127);
+        assert((l->kind == CREDITS_BLANK) == (l->text[0] == 0));
+        if (!strcmp(l->text, "Coffee")) coffee = (int)i;
+        if (!strcmp(l->text, "Project Lead") && project_lead < 0) project_lead = (int)i;
+        if (i && l->kind == CREDITS_HEADER) assert(credits_lines[i - 1].kind == CREDITS_BLANK);   /* a gap before every heading */
+    }
+    port_end = coffee;
+    assert(coffee > 0 && project_lead > coffee && project_lead - port_end == 4);   /* three blank lines between the port and the movie */
+    assert(!strcmp(credits_lines[credits_line_count - 1].text, "B. Wallace - Milo, Castle Argh"));
+
+    /* the scroll: the movie's 37.5 px a second, a little faster for the port's lines */
+    float v = credits_speed();
+    assert(v > 37.5f && v < 45.0f);
+    assert(near(credits_line_y(0, CREDITS_TEXT_IN), CREDITS_BOTTOM, 0.01f));            /* the first line enters at the bottom at 2.55 s */
+    assert(near(credits_line_y(credits_line_count - 1, CREDITS_TEXT_OUT), CREDITS_TOP - CREDITS_PITCH, 0.05f));   /* the last leaves the top at 151 s */
+    assert(credits_line_y(5, 50.0f) < credits_line_y(5, 49.0f));
+
+    /* the layers */
+    credits_frame_t f;
+    credits_frame(0.0f, &f);   assert(f.background == 0.0f && !f.done);
+    credits_frame(60.0f, &f);  assert(f.background == 1.0f && f.stars == 0.0f && f.logo == 0.0f);
+    credits_frame(155.0f, &f); assert(f.background == 0.0f && f.stars == 0.0f);   /* the gap of black between the text and the stars */
+    credits_frame(160.0f, &f); assert(f.stars == 1.0f && f.flash == 0.0f);
+    credits_frame(166.0f, &f); assert(f.flash == 1.0f && f.stars == 0.0f);
+    credits_frame(170.0f, &f); assert(f.logo == 1.0f && f.flash == 0.0f);
+    credits_frame(174.0f, &f); assert(f.logo > 0.0f && f.logo < 1.0f && !f.done);
+    credits_frame(175.0f, &f); assert(f.logo == 0.0f && f.done);
+    printf("credits: %u lines, %.2f px/s\n", credits_line_count, (double)v);
+    return 0;
+}
