@@ -1180,9 +1180,9 @@ def ai_fire_record(variant, firing, unit_path, body):
         combat_cwu = min(65535, max(0, int(round(float(pair(f["desired combat range"])[1]) * 100.0))))
     except (KeyError, TypeError):
         combat_cwu = 0
-    berserk = berserk_bytes(actor.tag.node if actor else None, f, gp_kind)   # H2: (threshold %, grenade %, amount per mille, range lo, range hi in 0.1 wu)
-    packed = struct.pack(AIFIRE, firing.index, body_index, combat_cwu, gp_kind, enum(f, "special fire mode"), berserk[0], berserk[1], *floats,
-                         0xFF, berserk[2], berserk[3], berserk[4])   # v7 defense row: none (variant_records sets an actor's)
+    berserk_b = berserk_bytes(actor.tag.node if actor else None, f, gp_kind)   # H2: (threshold %, grenade %, amount per mille, range lo, range hi in 0.1 wu)
+    packed = struct.pack(AIFIRE, firing.index, body_index, combat_cwu, gp_kind, enum(f, "special fire mode"), berserk_b[0], berserk_b[1], *floats,
+                         0xFF, berserk_b[2], berserk_b[3], berserk_b[4])   # v7 defense row: none (variant_records sets an actor's)
     info = dict(tag=variant.index, path=variant.path, firing_tag=firing.index, firing_path=firing.path,
                 firing_from_weapon=firing.index != variant.index, body=body_index, gp_kind=gp_kind,
                 special_fire_mode=enum(f, "special fire mode"),
@@ -1192,7 +1192,7 @@ def ai_fire_record(variant, firing, unit_path, body):
                 weapon_damage_modifier=floats[10], damage_per_second=floats[11], special_damage_modifier=floats[12],
                 special_projectile_error=floats[13], burst_origin_radius=floats[14], burst_origin_angle=floats[15], burst_return_length=ret,
                 burst_return_angle=floats[18], burst_duration=dur, burst_separation=sep, burst_max_angular_velocity=floats[23],
-                new_target=new_target, moving=moving, berserk=berserk, melee_range=floats[36], melee_abort_range=floats[37],
+                new_target=new_target, moving=moving, berserk=berserk, berserk_bytes=berserk_b, melee_range=floats[36], melee_abort_range=floats[37],
                 berserk_melee_range=floats[38], berserk_melee_abort_range=floats[39], melee_attack_delay=melee_delay,
                 grenade_chance=floats[41], grenade_check_time=floats[42], encounter_grenade_timeout=floats[43])
     return packed, info
