@@ -21,6 +21,8 @@ Remove from game (can_delete / delete / restore): the profile 'disabled' flag of
 for what the mission scripts or cutscenes need.
 Hide in cutscene (set_cutscene_hidden): the profile 'cutscene_hidden' flag of cutscene actors and placements. A cutscene does
 not draw it (the object still exists); gameplay still draws a placement. A cutscene's static props are clickable for this.
+A placement a cutscene creates by its scenario object name (casket_1 in x10) is that cutscene's actor there: its hide shows and
+sets the actor rows too (cutscene_twins), so the Props panel and the cutscene agree.
 
 Runtime policy these overrides feed (tools/assets/cutscene_baking.py, src/impostor.c, src/level.c): Default is the model
 for every kind, vehicles included (OpenCE; Halo-64 draws vehicles as models too); a Card request that cannot be satisfied
@@ -557,6 +559,7 @@ class EditorState:
         self._saved_cache = None
         self._movie_cache = {}           # scene -> object indices a cutscene makes a movie star (object_beautify)
         self._script_names = None        # object name -> why a mission script / cutscene needs it
+        self._twin_names = None          # scenario object name -> the cutscene actor keys a cutscene creates under it
         self._lod_levels = {}            # model tag -> 1 | 2 detail levels
         self.profile = self._load_initial()
         self.scenes = scene_list(catalog)
@@ -603,6 +606,7 @@ class EditorState:
         self._issue_cache = None
         self._movie_cache.clear()
         self._script_names = None
+        self._twin_names = None
         self._lod_levels.clear()
         if hasattr(self.catalog, "reload"):
             self.catalog.reload()
@@ -717,6 +721,8 @@ class EditorState:
         e.override = cp.normalize_representation(row.get("representation")) if row else None
         e.lod = _row_lod(row)
         e.cutscene_hidden = bool(row.get("cutscene_hidden")) if row and e.source != "gameplay" else False
+        if e.source == "placement" and not e.cutscene_hidden:
+            e.cutscene_hidden = any(self._row(k).get("cutscene_hidden") for k in self.cutscene_twins(e))
         if row and e.source != "gameplay":
             e.offset, e.yaw_offset = cp.row_offset(row)
             if any(e.offset) or e.yaw_offset:     # the drawn pose, as src/level.c adds it; the unresolved entity keeps the scenario pose
@@ -801,6 +807,25 @@ class EditorState:
                         out[name] = f"cutscene {scene} uses it"
             self._script_names = out
         return self._script_names
+
+    def cutscene_twins(self, e) -> list:
+        """The cutscene actor keys that are this placement: a cutscene that creates the scenario object by name (casket_1 in
+        x10) draws it as its actor, so the actor row's 'Hide in cutscene' is what hides it there."""
+        if e is None or e.source != "placement" or not e.label:
+            return []
+        if self._twin_names is None:
+            out = {}
+            for scene in getattr(self.catalog, "scenes", ()):
+                try:
+                    actors = self.catalog.timeline(scene).actors
+                except Exception:   # noqa: BLE001
+                    continue
+                for a in actors:
+                    name = getattr(a, "name", None)
+                    if name:
+                        out.setdefault(name, []).append(cp.actor_key(scene, a.object_index))
+            self._twin_names = out
+        return self._twin_names.get(e.label, [])
 
     def script_use(self, e) -> str:
         """Why a mission script or cutscene needs this placement ('' when nothing is known). A placement whose label is its
@@ -1321,16 +1346,24 @@ class EditorState:
             if why:
                 result.skipped.append((key, why))
                 continue
-            before = self._row_copy(key)
-            rep = cp.normalize_representation((before or {}).get("representation"))
-            if e.source == "cutscene":
-                after = self._make_row(key, rep, (before or {}).get("model_tag"), (before or {}).get("variant"), before, hidden=on)
-            else:
-                after = self._make_row(key, rep, None, None, before, hidden=on)
-            if after == before:
+            changed = False
+            for k in [key] + self.cutscene_twins(e):   # a placement's cutscene actors hide with it
+                if k in changes:
+                    continue
+                before = self._row_copy(k)
+                rep = cp.normalize_representation((before or {}).get("representation"))
+                if k != key and self._entity(k) is None:
+                    continue
+                if self._entity(k).source == "cutscene":
+                    after = self._make_row(k, rep, (before or {}).get("model_tag"), (before or {}).get("variant"), before, hidden=on)
+                else:
+                    after = self._make_row(k, rep, None, None, before, hidden=on)
+                if after != before:
+                    changes[k] = (before, after)
+                    changed = True
+            if not changed:
                 result.skipped.append((key, "already " + ("hidden" if on else "shown") + " in cutscenes"))
                 continue
-            changes[key] = (before, after)
             result.changed.append(key)
         self._apply_changes(result.label, changes)
         return result
