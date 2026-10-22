@@ -21,19 +21,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import halotags as ht  # noqa: E402
 from xiso import XIso  # noqa: E402
 
-RATE = 22050
+RATE = 22050            # the default: the quality raise to 44100 (the movie's own rate) is the --rate flag, off until the user says (+15.4 MB on disc 2)
+CREDITS_RATES = (22050, 44100)
 
 
-def dcm1(pcm):
+def dcm1(pcm, rate=RATE):
     if not pcm or len(pcm) % 4:
         raise ValueError("credits audio needs nonempty stereo PCM")
-    return struct.pack("<4sIII", b"DCM1", RATE, 0, len(pcm)) + pcm
+    return struct.pack("<4sIII", b"DCM1", rate, 0, len(pcm)) + pcm
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--map", default="d40")
     parser.add_argument("--source", type=Path, help="a local copy of credits.bik (default: read from HALO_XISO)")
+    parser.add_argument("--rate", type=int, default=RATE, choices=CREDITS_RATES, help="sample rate of credits.dcm (default 22050; 44100 = the movie's rate, twice the size)")
     args = parser.parse_args(argv)
     cfg = ht.config()
     ffmpeg = cfg.get("FFMPEG") or shutil.which("ffmpeg") or sys.exit("ffmpeg not found")
@@ -50,12 +52,12 @@ def main(argv=None):
             finally:
                 disc.f.close()
         pcm = t / "credits.pcm"
-        subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(src), "-vn", "-ar", str(RATE), "-ac", "2", "-f", "s16le", str(pcm)], check=True)
-        data = dcm1(pcm.read_bytes())
+        subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(src), "-vn", "-ar", str(args.rate), "-ac", "2", "-f", "s16le", str(pcm)], check=True)
+        data = dcm1(pcm.read_bytes(), args.rate)
         tmp = t / "credits.dcm"
         tmp.write_bytes(data)
         os.replace(tmp, out / "credits.dcm")
-    print(f"{args.map}: audio/credits.dcm {len(data)} bytes ({(len(data) - 16) / (RATE * 4):.1f} s)")
+    print(f"{args.map}: audio/credits.dcm {len(data)} bytes ({(len(data) - 16) / (args.rate * 4):.1f} s)")
 
 
 if __name__ == "__main__":

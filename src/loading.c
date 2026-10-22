@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "loading.h"
+#include "assets.h"
 #include "hud.h"
 #include "font.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
@@ -13,7 +14,7 @@ static void *art_pixels;
 static int art_checked;
 static void (*loading_tick)(void);
 
-void loading_set_tick(void (*tick)(void)) { loading_tick=tick; }
+void loading_set_tick(void (*tick)(void)) { loading_tick=tick; asset_set_read_tick(tick); }   /* the tagindex read (assets.c) is one 200 KB read: it ticks too */
 
 static void load_art(void) {
     if(art_checked) return;

@@ -7,8 +7,9 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "credits.h"
 #include "hud.h"
+#include "musicstream.h"
 
-/* ---- music: DCM1 = 'DCM1', 22050, loop byte, payload bytes, then stereo signed 16-bit PCM (tools/assets/export_credits_audio.py); played once ---- */
+/* ---- music: a DCM file (src/musicstream.h; tools/assets/export_credits_audio.py writes DCM1 at 22050 Hz, or 44100 Hz with --rate 44100): stereo signed 16-bit PCM, played once ---- */
 #define CREDITS_BUFFER (64 * 1024)
 static int16_t pcm[CREDITS_BUFFER] __attribute__((aligned(32)));
 static FILE *music;
@@ -26,15 +27,15 @@ static void *fill(snd_stream_hnd_t handle, int requested, int *received) {
     return pcm;
 }
 static snd_stream_hnd_t music_start(const char *path, int volume) {
-    uint32_t header[4];
+    dcm_info_t info;
     music = path ? fopen(path, "rb") : NULL;
     if (!music) return SND_STREAM_INVALID;
-    if (fread(header, 1, 16, music) != 16 || memcmp(header, "DCM1", 4) || header[1] != 22050 || (header[3] & 3)) { fclose(music); music = NULL; return SND_STREAM_INVALID; }
-    payload = header[3]; played = 0;
+    if (music_probe(music, &info) != DCM_OK || fseek(music, (long)info.data_offset, SEEK_SET)) { fclose(music); music = NULL; return SND_STREAM_INVALID; }
+    payload = info.payload_bytes; played = 0;
     if (snd_stream_init_ex(2, CREDITS_BUFFER) < 0) { fclose(music); music = NULL; return SND_STREAM_INVALID; }
     snd_stream_hnd_t s = snd_stream_alloc(fill, CREDITS_BUFFER);
     if (s == SND_STREAM_INVALID) { snd_stream_shutdown(); fclose(music); music = NULL; return s; }
-    snd_stream_start(s, 22050, 1);
+    snd_stream_start(s, info.rate, 1);   /* the file's rate: 64 KB per channel is bytes, 0.37 s at 44100 Hz, 0.74 s at 22050 Hz; nothing else reads the disc during the roll */
     snd_stream_volume(s, volume);
     return s;
 }

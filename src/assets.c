@@ -6,6 +6,11 @@
 
 static uint8_t *tag_index;
 static uint32_t tag_index_size, tag_total;
+static void (*read_tick)(void);
+
+/* The tick of a long read (loading.c loading_set_tick passes its own): asset_tagindex_open reads in 64 KB chunks and calls it after each, so the music
+ * stream (audio.c) is fed during the ~200 KB tagindex read (0.3 s with the seek, as long as the 64 KB per channel the title music rides out). */
+void asset_set_read_tick(void (*tick)(void)) { read_tick = tick; }
 
 static int read_at(FILE *f, uint32_t offset, void *dst, size_t size) {
     return fseek(f, (long)offset, SEEK_SET) == 0 && fread(dst, 1, size, f) == size;
@@ -95,7 +100,16 @@ int asset_tagindex_open(const char *path) {
     fseek(f, 0, SEEK_SET);
     free(tag_index);
     tag_index = malloc((size_t)n);
-    if (!tag_index || n < 8 || fread(tag_index, 1, (size_t)n, f) != (size_t)n || memcmp(tag_index, "DCTI", 4)) {
+    size_t done = 0;
+    while (tag_index && n >= 8 && done < (size_t)n) {   /* the same bytes as one fread: 64 KB chunks (a whole number of sectors, each starts on one), a tick after each */
+        size_t chunk = 64 * 1024;
+        if (chunk > (size_t)n - done) chunk = (size_t)n - done;
+        const size_t got = fread(tag_index + done, 1, chunk, f);
+        done += got;
+        if (read_tick) read_tick();
+        if (got != chunk) break;
+    }
+    if (!tag_index || n < 8 || done != (size_t)n || memcmp(tag_index, "DCTI", 4)) {
         free(tag_index);
         tag_index = NULL;
         fclose(f);

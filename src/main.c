@@ -635,6 +635,7 @@ int main(int argc, char **argv) {
                 return 1;
             }
             if(action!=6) audio_init();   /* ... and it was never stopped */
+            else if(!audio_music_ready()) { audio_shutdown(); audio_init(); }   /* unless the stream died in the viewer (a read error): start it again */
         }
     }
 }

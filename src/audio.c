@@ -1,46 +1,72 @@
-/* Title music stays on CD. AICA and SH4 buffers stay bounded. */
+/* Title music stays on CD. AICA and SH4 buffers stay bounded.
+ * The music is a DCM file (src/musicstream.h) read through a 256 KB read-ahead in main RAM, so a CD that is busy with something else for a while (the model viewer
+ * loading a pak) does not starve the AICA buffer; tracks (the title theme, the viewer's songs) play on the one stream. docs/AUDIO.md "Music streaming for the model viewer". */
 #include <kos.h>
 #include <dc/sound/stream.h>
 #include <dc/sound/sfxmgr.h>
+#include <malloc.h>
 #include <stdio.h>
 #include <string.h>
 #include "audio.h"
+#include "musicstream.h"
 
-#define BUFFER_BYTES (64 * 1024)
-static int16_t samples[BUFFER_BYTES] __attribute__((aligned(32)));
+#define BUFFER_BYTES (MUSIC_BUFFER_KB * 1024)   /* per channel; KOS asks for at most this many bytes in one fill (both channels) */
+static uint8_t samples[BUFFER_BYTES] __attribute__((aligned(32)));
 static snd_stream_hnd_t stream = SND_STREAM_INVALID;
-static FILE *music;
-static uint32_t payload_bytes, loop_byte, position;
-static int failed, ready, last_volume = -1;
+static music_t cur;
+static music_stats_t stats;
+static uint8_t *ring_mem;
+static uint32_t stream_rate;
+static int failed, ready, have_music, last_volume = -1, want_volume = 204;
 static sfxhnd_t effects[3];
+
+/* The tracks of the one stream. 0 is the title music (assets_build/menu/music.dat, both discs); 1 is the viewer's song (menu/gallery_night.dcm), present only when the
+ * disc has it. */
+#define TRACKS 2
+static const struct { const char *name, *path; } tracks[TRACKS] = {
+    { "TITLE THEME", "/cd/music.dat" },
+    { "UNDER COVER OF NIGHT", "/cd/gallery_night.dcm" },
+};
+static uint8_t track_present[TRACKS];
+static int tracks_scanned, track_now;
+
+static char stats_label[16] = "MUSIC";
+static unsigned underrun_lines;
 
 static void *fill(snd_stream_hnd_t handle, int requested, int *received) {
     (void)handle;
     /* Installed KOS snd_stream_fill passes BYTES (its header says samples). */
-    if (requested < 0 || (requested & 3) || (size_t)requested > sizeof(samples)) {
+    if (!have_music || requested < 0 || (requested & 3) || (size_t)requested > sizeof(samples)) {
         failed = 1;
         *received = 0;
         return NULL;
     }
-    size_t bytes = (size_t)requested, done = 0;
-    while (done < bytes && !failed) {
-        if (position == payload_bytes) {
-            if (fseek(music, 16 + loop_byte, SEEK_SET)) {
-                failed = 1;
-                break;
-            }
-            position = loop_byte;
-        }
-        size_t count = payload_bytes - position;
-        if (count > bytes - done) count = bytes - done;
-        size_t got = fread((char *)samples + done, 1, count, music);
-        position += got;
-        done += got;
-        if (got != count) failed = 1;
-    }
-    if (done < bytes) memset((char *)samples + done, 0, bytes - done);
+    if (music_read(&cur, samples, (size_t)requested) != (size_t)requested) failed = 1;   /* the rest of the buffer is silence */
     *received = requested;
     return samples;
+}
+
+static void set_timing(uint32_t rate) {
+    stream_rate = rate;
+    stats.half_ms = music_half_ms(BUFFER_BYTES, rate);
+    stats.full_ms = 2 * stats.half_ms;
+}
+
+static int stream_begin(void) {
+    stream = snd_stream_alloc(fill, BUFFER_BYTES);
+    if (stream == SND_STREAM_INVALID) return -1;
+    snd_stream_start(stream, stream_rate, 1);
+    snd_stream_volume(stream, want_volume);
+    last_volume = want_volume;
+    return 0;
+}
+
+static void stream_end(void) {
+    if (stream != SND_STREAM_INVALID) {
+        snd_stream_stop(stream);
+        snd_stream_destroy(stream);
+        stream = SND_STREAM_INVALID;
+    }
 }
 
 void audio_init(void) {
@@ -49,40 +75,38 @@ void audio_init(void) {
     for (int i = 0; i < 3; ++i)
         effects[i] = snd_sfx_load_ex(paths[i], 22050, 16, 1);
 
-    music = fopen("/cd/music.dat", "rb");
-    if (!music) return;
-    uint32_t header[4];
-    /* header[1] is the stream's sample rate: 44100 since 2026-10-22 (tools/extract-menu-audio.py MUSIC_RATE, the retail rate), 22050 in a file made before. The buffers need
-     * no change at the higher rate: BUFFER_BYTES per channel is bytes, not time (64 KB per channel = 0.37 s of 44100 Hz stereo PCM16, 176 KB/s, refilled by audio_update every frame). */
-    if (fread(header, 1, 16, music) != 16 || memcmp(header, "DCM1", 4) ||
-        (header[1] != 22050 && header[1] != 32000 && header[1] != 44100) || header[2] >= header[3] ||
-        (header[2] & 3) || (header[3] & 3) || header[3] > 100 * 1024 * 1024u)
-        goto invalid;
-    if (fseek(music, 0, SEEK_END) || ftell(music) != (long)header[3] + 16 ||
-        fseek(music, 16, SEEK_SET)) goto invalid;
-    loop_byte = header[2];
-    payload_bytes = header[3];
-    stream = snd_stream_alloc(fill, BUFFER_BYTES);
-    if (stream == SND_STREAM_INVALID) goto invalid;
-    snd_stream_start(stream, header[1], 1);
-    snd_stream_volume(stream, 204);
+    tracks_scanned = 0;
+    track_now = 0;
+    memset(track_present, 0, sizeof(track_present));
+    memset(&stats, 0, sizeof(stats));
+    snprintf(stats_label, sizeof(stats_label), "MUSIC");
+    underrun_lines = 0;
+    /* The read-ahead: 256 KB of main RAM while the music runs (freed in audio_shutdown, so a campaign does not carry it). No memory: reads go straight to the buffer. */
+    ring_mem = MUSIC_READAHEAD ? memalign(32, MUSIC_RING_BYTES) : NULL;
+    /* The DCM header's rate: 44100 since 2026-10-22 (tools/extract-menu-audio.py MUSIC_RATE, the retail rate), 22050 in a file made before. The AICA buffer is bytes, not
+     * time (64 KB per channel = 0.37 s of 44100 Hz stereo PCM16, 176 KB/s, refilled by every pump). */
+    if (music_open(&cur, fopen(tracks[0].path, "rb"), ring_mem, &stats) != DCM_OK) goto invalid;
+    have_music = 1;
+    track_present[0] = 1;
+    set_timing(cur.info.rate);
+    if (music_prefill(&cur) || failed) goto invalid;
+    if (stream_begin() < 0) goto invalid;
+    music_stats_skip(&stats);
     ready = !failed;
     return;
 invalid:
-    fclose(music);
-    music = NULL;
+    music_close(&cur);
+    have_music = 0;
+    free(ring_mem);
+    ring_mem = NULL;
 }
 
 void audio_shutdown(void) {
-    if (stream != SND_STREAM_INVALID) {
-        snd_stream_stop(stream);
-        snd_stream_destroy(stream);
-        stream = SND_STREAM_INVALID;
-    }
-    if (music) {
-        fclose(music);
-        music = NULL;
-    }
+    stream_end();
+    music_close(&cur);
+    have_music = 0;
+    free(ring_mem);
+    ring_mem = NULL;
     for (int i = 0; i < 3; ++i)
         if (effects[i]) {
             snd_sfx_unload(effects[i]);
@@ -92,37 +116,125 @@ void audio_shutdown(void) {
     ready = 0;
     failed = 0;
     last_volume = -1;
-    position = 0;
+    tracks_scanned = 0;
 }
 
-void audio_update(const menu_t *menu, menu_sound_t event) {
+static void drop_music(void) {
     if (stream != SND_STREAM_INVALID) {
-        int volume = menu->music_enabled ? menu->music_volume * 255 / 10 : 0;
-        if (volume != last_volume) {
-            snd_stream_volume(stream, volume);
-            last_volume = volume;
-        }
-        if (snd_stream_poll(stream) < 0 || failed) {
-            snd_stream_destroy(stream);
-            stream = SND_STREAM_INVALID;
-            fclose(music);
-            music = NULL;
-            ready = 0;
-        }
+        snd_stream_destroy(stream);
+        stream = SND_STREAM_INVALID;
     }
+    music_close(&cur);
+    have_music = 0;
+    ready = 0;
+}
+
+/* One pump of the stream. loading: the pump a model load makes after every 64 KB it read (loading_set_tick), 128 KB top-ups. */
+static void pump(int loading) {
+    if (stream == SND_STREAM_INVALID) return;
+    uint32_t gap = 0;
+    const int verdict = music_stats_poll(&stats, timer_ms_gettime64(), &gap);
+    if (verdict && underrun_lines++ < 24)
+        printf("%s music underrun: poll gap %u ms, the stream rides out %u ms%s\n", stats_label, (unsigned)gap, (unsigned)stats.half_ms,
+               verdict == 2 ? " (the buffer ran dry)" : " (possibly)");
+    if (want_volume != last_volume) {
+        snd_stream_volume(stream, want_volume);
+        last_volume = want_volume;
+    }
+    if (snd_stream_poll(stream) < 0 || failed) {
+        drop_music();
+        return;
+    }
+    if (cur.mem) {   /* the AICA took what it wanted from the ring: read the slots it left empty */
+        const uint64_t t0 = timer_ms_gettime64();
+        if (loading ? music_topup(&cur, 2, 2) : music_topup(&cur, 1, 1)) music_stats_gulp(&stats, (uint32_t)(timer_ms_gettime64() - t0));
+        if (cur.failed) drop_music();
+    }
+}
+
+void audio_music_set_volume(int volume) { want_volume = volume < 0 ? 0 : volume > 255 ? 255 : volume; }
+int audio_music_menu_volume(const menu_t *menu) { return menu->music_enabled ? menu->music_volume * 255 / 10 : 0; }
+
+void audio_update(const menu_t *menu, menu_sound_t event) {
+    audio_music_set_volume(audio_music_menu_volume(menu));
+    pump(0);
     if (menu->effects_enabled && event >= MENU_MOVE && event <= MENU_BACK && effects[event])
         snd_sfx_play(effects[event], 180, 128);
 }
 
-/* Keeps the music stream fed outside the menu loop (level viewer). */
-void audio_poll(void) {
-    if (stream != SND_STREAM_INVALID && (snd_stream_poll(stream) < 0 || failed)) {
-        snd_stream_destroy(stream);
-        stream = SND_STREAM_INVALID;
-        fclose(music);
-        music = NULL;
-        ready = 0;
+/* Keeps the music stream fed outside the menu loop (level viewer, the model viewer's frames). */
+void audio_poll(void) { pump(0); }
+void audio_music_loading_tick(void) { pump(1); }
+
+int audio_music_ready(void) { return ready; }
+
+/* ---- tracks ---- */
+
+static void scan_tracks(void) {
+    if (tracks_scanned) return;
+    tracks_scanned = 1;
+    for (int i = 0; i < TRACKS; ++i) {
+        if (i == track_now) { track_present[i] = 1; continue; }
+        FILE *f = fopen(tracks[i].path, "rb");
+        dcm_info_t info;
+        track_present[i] = f && music_probe(f, &info) == DCM_OK;
+        if (f) fclose(f);
     }
 }
 
-int audio_music_ready(void) { return ready; }
+int audio_music_track_count(void) {
+    if (!have_music) return 0;
+    scan_tracks();
+    int n = 0;
+    for (int i = 0; i < TRACKS; ++i) n += track_present[i];
+    return n;
+}
+
+int audio_music_track(void) { return track_now; }
+const char *audio_music_track_name(int track) { return track >= 0 && track < TRACKS ? tracks[track].name : NULL; }
+
+int audio_music_cycle(void) {
+    if (stream == SND_STREAM_INVALID || !have_music) return -1;
+    scan_tracks();
+    const int next = music_track_next(track_present, TRACKS, track_now);
+    if (next < 0) return -1;
+    music_t fresh;
+    if (music_open(&fresh, fopen(tracks[next].path, "rb"), ring_mem, &stats) != DCM_OK) {
+        track_present[next] = 0;
+        return -1;
+    }
+    music_close(&cur);   /* the old track's bytes already in the AICA buffer play out; nothing else reads the ring until the next fill */
+    cur = fresh;
+    track_now = next;
+    if (music_prefill(&cur)) { drop_music(); return -1; }
+    if (cur.info.rate != stream_rate) {   /* a file of another rate (the old 22050 Hz title music): the stream restarts at the new rate */
+        stream_end();
+        set_timing(cur.info.rate);
+        if (stream_begin() < 0) { drop_music(); return -1; }
+    }
+    music_stats_skip(&stats);   /* the prefill was a wait the caller asked for, not a hole */
+    return track_now;
+}
+
+/* ---- the margin rows ---- */
+
+void audio_music_stats_reset(const char *label) {
+    snprintf(stats_label, sizeof(stats_label), "%s", label ? label : "MUSIC");
+    underrun_lines = 0;
+    const uint32_t half = stats.half_ms, full = stats.full_ms;
+    music_stats_reset(&stats, half, full);
+}
+
+void audio_music_stats(audio_music_stats_t *out) {
+    out->max_gap_ms = stats.max_gap_ms;
+    out->late_polls = stats.late_polls;
+    out->dry_polls = stats.dry_polls;
+    out->ring_misses = stats.ring_misses;
+    out->reads = stats.reads;
+    out->unaligned_reads = stats.unaligned_reads;
+    out->gulps = stats.gulps;
+    out->max_gulp_ms = stats.max_gulp_ms;
+    out->half_ms = stats.half_ms;
+}
+
+size_t audio_music_stats_line(char *out, size_t size) { return music_stats_format(&stats, out, size); }
