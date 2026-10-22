@@ -18,7 +18,9 @@ import zlib
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "launcher"))
+sys.path.insert(0, str(ROOT / "tools" / "assets"))
 from launcher import load
+import dcmfile
 
 
 MUSIC_RATE = 44100   # the retail rate of sound\music\title1 (44100 Hz stereo); the title music was resampled to 22050 Hz until 2026-10-22. The three menu sounds stay 22050 Hz mono.
@@ -197,9 +199,9 @@ def extract(source, output, ffmpeg):
             return pcm
         intro = convert(r"sound\music\title1\in", rate=MUSIC_RATE)
         theme = convert(r"sound\music\title1\loops", "halo_orig_title", rate=MUSIC_RATE)
-        # DCM1: stereo signed LE PCM16 at MUSIC_RATE Hz (the u32 after the magic; src/audio.c reads it, 22050 in a file from before 2026-10-22), byte offsets relative to payload.
-        files = {"music.dat": struct.pack("<4sIII", b"DCM1", MUSIC_RATE, len(intro),
-                                         len(intro) + len(theme)) + intro + theme}
+        # DCM2 (tools/assets/dcmfile.py, src/musicstream.h): stereo signed LE PCM16 at MUSIC_RATE Hz, the payload on a disc sector; the intro once, then the theme from the
+        # loop byte for ever. A DCM1 file made before 2026-10-22 (16 byte header, 22050 Hz before that) still plays.
+        files = {"music.dat": dcmfile.pack(intro + theme, MUSIC_RATE, loop_byte=len(intro))}
         for name in ("cursor", "forward", "back"):
             files[name + ".pcm"] = convert("sound\\sfx\\ui\\" + name, stereo=False)
         for name, data in files.items():

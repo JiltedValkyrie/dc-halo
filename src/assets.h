@@ -29,6 +29,7 @@ void *asset_pak_load(const asset_pak *pak, const asset_entry *entry);
 /* tagindex.bin */
 void asset_tagindex_close(void);   /* a map change: the next open reads the new map's index */
 int asset_tagindex_open(const char *path);
+void asset_set_read_tick(void (*tick)(void));   /* called after each 64 KB chunk of the tagindex read (loading_set_tick sets it) */
 const char *asset_tag_name(uint32_t tag_index);
 const char *asset_tag_class(uint32_t tag_index);   /* 4 chars, not NUL terminated; NULL if out of range */
 uint32_t asset_tag_count(void);
