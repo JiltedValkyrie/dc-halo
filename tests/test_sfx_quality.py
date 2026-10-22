@@ -245,6 +245,15 @@ class Gate(unittest.TestCase):
         self.assertEqual(self.sa.quality_status(plan, None, None, digest), "ok")                                   # a manifest from before the tiers
         self.assertEqual(self.sa.quality_status(dict(over=True, rates={}), {}, digest, digest), "over")
 
+    def test_the_penalty_grows_only_when_audio_at_the_planned_rates_is_over(self):
+        planned = {"weapon fire": 16538}
+        line = 1632 * 1024
+        self.assertEqual(self.sa.next_penalty(0, planned, planned, line + 5000, line), 5000 + 1024)             # the model missed: keep clear of it
+        self.assertEqual(self.sa.next_penalty(0, {"weapon fire": 22050}, planned, line + 300 * 1024, line), 0)   # a first pass at other rates: its overflow is what the plan removes
+        self.assertEqual(self.sa.next_penalty(0, None, planned, line + 5000, line), 0)                          # a manifest from before the tiers
+        self.assertEqual(self.sa.next_penalty(2048, planned, planned, line - 1, line), 2048)                    # fits: the penalty stays, it does not grow
+        self.assertEqual(self.sa.next_penalty(2048, planned, planned, line + 1000, line), 2048 + 1000 + 1024)
+
     def test_weapon_and_hud_sounds_are_resident(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

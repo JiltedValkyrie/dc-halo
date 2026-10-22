@@ -416,6 +416,15 @@ def rates_sizer(tiers, class_rates, base_rate):
     return size_of
 
 
+def next_penalty(penalty, encoded, planned, worst_exact, line):
+    """The penalty after this run: it grows only when the audio already has the planned class rates (so the plan was meant to fit, its estimate is exact
+    there) and the exact total is still over the line. Audio converted at other rates (the first pass at every step, or a record that changed) says
+    nothing about the estimate: its overflow is what the plan is about to remove."""
+    if encoded is not None and encoded == planned and worst_exact > line:
+        return penalty + worst_exact - line + 1024
+    return penalty
+
+
 def quality_status(plan, encoded, encoded_digest, digest):
     """over: not even the flat rates fit; ok: the audio already has the planned class rates (or is a manifest from before the tiers: nothing to
     compare); re-encode: convert_audio must run again (it reads sfx_quality.json)."""
@@ -575,18 +584,23 @@ def main(argv):
     report["runtime_budget_bytes"] = budget
     report["runtime"] = runtime_report(groups, areas, play, resident_tags, budget)
     report["runtime_over_budget"] = [k for k, v in report["runtime"].items() if v["total"] > budget]
-    # Sound effect quality (docs/AUDIO.md): the steps of tools/audio/sfx_tiers.json that fit every BSP under the budget minus the margin. The estimate of the
-    # class rates the audio already has is exact; when the exact total is over the line (the weapons + HUD list is a model of what level.c pins) the overflow
-    # is recorded as a penalty and the next plan keeps that much further away.
+    # Sound effect quality (docs/AUDIO.md): the steps of tools/audio/sfx_tiers.json that fit every BSP under the budget minus the margin. The size estimate at
+    # the class rates the audio already has is exact, at other rates it is scaled; when audio converted at the planned rates still exceeds the line (the scaling
+    # missed) the overflow is recorded as a penalty and the next plan keeps that much further away (next_penalty).
     line = budget - tiers["margin_kb"] * 1024
     old = sfxq.read_record(sfx_dir, tiers) or {}
     penalty = old.get("penalty_bytes", 0)
     worst_exact = max((v["total"] for v in report["runtime"].values()), default=0)
-    if worst_exact > line:
-        penalty = max(penalty, worst_exact - line + 1024)
-    plan = sfxq.plan_quality(tiers, lambda rates: {k: v["total"] for k, v in runtime_report(groups, areas, play, resident_tags, budget,
-                                                                                            rates_sizer(tiers, rates, base_rate), metas).items()}, line - penalty - ESTIMATE_SLACK)
     encoded = encoding.get("sfx_classes")
+
+    def plan_with(extra):
+        return sfxq.plan_quality(tiers, lambda rates: {k: v["total"] for k, v in runtime_report(groups, areas, play, resident_tags, budget,
+                                                                                                rates_sizer(tiers, rates, base_rate), metas).items()},
+                                 line - extra - ESTIMATE_SLACK)
+    plan = plan_with(penalty)
+    grown = next_penalty(penalty, encoded, plan["rates"], worst_exact, line)
+    if grown != penalty:
+        penalty, plan = grown, plan_with(grown)
     status = quality_status(plan, encoded, encoding.get("sfx_tiers"), tiers["digest"])
     quality = dict(tiers_digest=tiers["digest"], status=status, class_rates=plan["rates"], encoded_classes=encoded, penalty_bytes=penalty,
                    line_bytes=line, margin_kb=tiers["margin_kb"], budget_bytes=budget, worst_bytes=plan["worst"], flat_worst_bytes=plan["flat_worst"],
