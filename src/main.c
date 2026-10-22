@@ -382,13 +382,14 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
         hint="A / START: SELECT   B: RESUME";
     } else if (m->page == PAGE_MAIN) {
         heading(64, 140, "MAIN MENU", dim);
-        static const char *labels[] = {"CAMPAIGN", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS"};
+        static const char *labels[] = {"CAMPAIGN", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS", "DREAMCAST MAGIC"};
         for (int i = 0; i < MAIN_ROWS; ++i) item(184 + i * 34, i == 0 && (level_paused || resident_menu) ? "RESUME" : labels[i], i == m->main_row, now);
         static const char *descriptions[] = {
             "Campaign: choose any level.", "Audio, debug info, VMU screens.",
-            "Resolution, draw distance, detail.", "Dreamcast controller guide.", "The people behind Halo."
+            "Resolution, draw distance, detail.", "Dreamcast controller guide.", "The people behind Halo.",
+            "Model viewer: heroes, enemies, vehicles, weapons."
         };
-        small(64, 356, descriptions[m->main_row], dim);
+        small(64, 356, m->main_row == 5 && m->campaign_active ? "Quit the campaign first." : descriptions[m->main_row], dim);
     } else if (m->page == PAGE_SETTINGS) {
         char volume[32];
         snprintf(volume, sizeof(volume), "< %d%% >", m->music_volume * 10);
@@ -613,6 +614,10 @@ int main(int argc, char **argv) {
             audio_shutdown();
             title_buffers_shutdown();
             level_set_debug_info(menu.debug_info);
+            if(action==6) {   /* DREAMCAST MAGIC (src/gallery.h): its own mode, back to the main menu; no save, no setting changes */
+                level_gallery(&menu.controls,&menu.video);
+                menu.page=PAGE_MAIN;
+            } else {
             level_set_god_mode(menu.god_mode);
             if(action==1) level_set_map((unsigned)menu.level);   /* resume / checkpoint keep the running map; continue takes the save's */
             level_set_start_section(menu.start_section);
@@ -621,6 +626,7 @@ int main(int argc, char **argv) {
             level_paused=level_campaign_active();menu.campaign_active=level_paused;menu.campaign_row=0;
             menu.save_present = level_save_peek((unsigned *)&menu.save_map, (unsigned *)&menu.save_difficulty, &menu.save_won);   /* a quit or a win wrote one */
             menu.page=level_paused?PAGE_PAUSE:PAGE_TITLE;menu.pause_row=0;
+            }
             menu.previous=~0u;menu.direction=0; /* Release START/B before a new menu action. */
             /* The title overlay needs its VRAM texture before scene_render(). */
             if (title_buffers_init() < 0 || scene_init() < 0) {

@@ -170,6 +170,24 @@ Autumn the interior fades to black from 1 wu to fully black at 120 wu; on a30 th
 half density at 160 wu, the interiors toward purple up to 80% at 120 wu. Draw distance under 100% adds the fade to the far
 clip described above.
 
+## DREAMCAST MAGIC (extras: model viewer)
+
+MAIN MENU > DREAMCAST MAGIC shows one model at a time on its own, outside any game. It is an extra, not part of Halo
+(a departure from OpenCE): it changes no setting and writes nothing to the VMU. While a campaign is in progress the row
+says "Quit the campaign first." The menu music stops while it is open and comes back with the menu.
+
+- Tabs: HEROES (the Chief, Cortana's Halo 2 model, Keyes, Johnson, 343 Guilty Spark, the Halo ring), HUMANS, ENEMY
+  (COVENANT / FLOOD / FORERUNNER), VEHICLES, WEAPONS, PROPS. 58 models; an entry from the other disc reads OTHER DISC.
+- Quality in this version: the model as the game draws it at OBJECT DETAIL Xtreme (Halo's own LODs for the Chief and the
+  vehicles, Halo's high cut for the other characters), base maps at the size they are built (256 px for almost all),
+  detail maps and the full reflection on. Halo's super high meshes and 512 px maps come in a later update.
+- Bind pose (no idle animation yet). Lighting is the fixed sun; there is no room around the model.
+- Backdrops: GREY, PILLAR OF AUTUMN SPACE (models loaded from a10) or MAP SKY (the first sky of the map the model comes from).
+- It opens at 640x480 whatever RESOLUTION says, with your ANTI-ALIASING setting.
+- Cost: no extra disc space (it reads the maps' own model and texture files); one model is in memory at a time.
+
+Controls: [CONTROLS.md](docs/CONTROLS.md#dreamcast-magic-controls).
+
 ## dce-map-editor
 
 ![dce-map-editor: a cutscene open with an actor selected, the Outliner, Details and Budget & Issues panels](docs/images/dce-map-editor.png)

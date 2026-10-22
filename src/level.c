@@ -79,6 +79,8 @@
 #include "model_bounds.h"
 #include "asset_stats.h"
 #include "vehicle.h"
+#include "gallery.h"
+#include "font.h"
 #include "vehweapon.h"
 #include "body_mesh.h"
 #include "actor_tint.h"
@@ -579,14 +581,22 @@ static int glass_refl = 1;
 static const env_probe_t *env_probe_for(int entry);   /* the matcap's reflection map copies (defined with the world reflection) */
 static float matcap_cap = 1e30f;   /* the wall matcap pass's reach the vertex budget allows (draw_world_reflections) */
 
+/* DREAMCAST MAGIC (gallery.h, level_gallery): both are set only while the gallery runs and are 0 in every game and cutscene frame. gallery_on lifts
+ * the texture side limit (texture_for_scope); gallery_bias, when not 0, is the mip D-adjust (TSP bits 11:8, KOS pvr.h PVR_TA_PM2_MIPBIAS) every
+ * header through here takes for this frame. */
+static int gallery_on;
+static uint8_t gallery_bias;
+#define GALLERY_SIDE_LIMIT 1024u   /* the PVR's largest texture side */
+
 /* A world or model header with this frame's atmospheric fog: OpenCE fogs the BSP and models (structure_render_fog, the model fog constant).
  * The PVR applies the table per pixel when the header's fog type is TABLE (mode2 bits 22-23, value 0). Additive headers (blend dst ONE: add,
  * add_full, the space engine glow) stay unfogged: the PVR would add the fog colour with them. The sky, backdrop, FX, decals, detail and
  * reflection layers never come here. */
 static inline void prim_world(const pvr_poly_hdr_t *h) {
     const int fog = fog_on && ((h->mode2 >> 26) & 7u) != PVR_BLEND_ONE && ((h->mode2 >> 29) & 7u) != PVR_BLEND_DESTCOLOR;   /* multiply: fog would tint the factor */
-    if (fog || prim_mod_cmd) {
+    if (fog || prim_mod_cmd || gallery_bias) {
         pvr_poly_hdr_t f = *h;
+        if (gallery_bias) f.mode2 = (f.mode2 & ~(0xFu << 8)) | ((uint32_t)(gallery_bias & 0xFu) << 8);
         if (fog) f.mode2 &= ~(3u << 22);   /* PVR_FOG_TABLE */
         if (fog && ship_vfog) {   /* an enemy ship: PVR_FOG_VERTEX, the factor in each vertex's offset alpha (offset colour on, rgb 0 adds nothing) */
             f.mode2 |= (uint32_t)PVR_FOG_VERTEX << 22;
@@ -954,7 +964,7 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
         t->tried = 1;
         pak_texture *e = &entries[entry];
         uint32_t baked = e->size;
-        const unsigned side_limit = texcap_limit(tex_cap_on, scope);
+        const unsigned side_limit = gallery_on ? GALLERY_SIDE_LIMIT : texcap_limit(tex_cap_on, scope);   /* the gallery: every map at its baked size */
         texcap_prepare_limit(&e->size, &e->side, &e->mips, &e->pad[0], e->flags, e->height, side_limit);
         if (e->size != baked)
             tex_cap_stats.capped++;
@@ -1193,6 +1203,41 @@ static void load_phase(const char *label) {
     load_disc_prev = disc_stats;
     load_screen_prev = screen;
 }
+/* a10's space backdrop: the two sky meshes and its own tag numbers (load_assets for a BSP with a sky, level_gallery for its PILLAR OF AUTUMN SPACE
+ * backdrop). Needs models.pak open (load_sky_mesh) and space_exterior set (the nebula is the exterior's). */
+static void space_backdrop_load(void) {
+    loading_show("Loading space backdrop", "sky\\sky_x10\\sky_x10");
+    load_sky_mesh(0, "sky\\space\\space");
+    load_sky_mesh(1, "sky\\sky_x10\\sky_x10");
+    space_stars = find_entry(5, 0);   /* sky\space\bitmaps\stars */
+    space_threshold = find_entry(7, 0); /* sky\planets\threshold space */
+    space_basis = find_entry(9, 0);     /* sky\planets\basis space */
+    space_galaxy = find_entry(11, 0); /* sky\sky_x10\bitmaps\galaxy */
+    space_nebula = space_exterior ? find_entry(17, 0) : -1; /* sky\sky_x10\bitmaps\space */
+    if (space_nebula >= 0) {
+        loading_show("Loading space backdrop", "sky\\sky_x10\\bitmaps\\space");
+        if (!texture_for(space_nebula)) space_nebula = -1;
+    }
+    if (space_stars >= 0) {
+        loading_show("Loading space backdrop", "sky\\space\\bitmaps\\stars");
+        if (texture_for(space_stars)) make_space_additive(&space_stars_header, space_stars);
+        else space_stars = -1;
+    }
+    if (space_galaxy >= 0) {
+        loading_show("Loading space backdrop", "sky\\sky_x10\\bitmaps\\galaxy");
+        if (texture_for(space_galaxy)) make_space_additive(&space_galaxy_header, space_galaxy);
+        else space_galaxy = -1;
+    }
+    if (space_threshold >= 0) {
+        loading_show("Loading space planet", "sky\\planets\\threshold space");
+        if (!texture_for(space_threshold)) space_threshold = -1;
+    }
+    if (space_basis >= 0) {
+        loading_show("Loading space planet", "sky\\planets\\basis space");
+        if (!texture_for(space_basis)) space_basis = -1;
+    }
+}
+
 static int load_assets(const char *name) {
     char path[96];
     snprintf(path, sizeof(path), "%s/bsp/%s.dcb", map_root(), name);
@@ -1526,38 +1571,7 @@ static int load_assets(const char *name) {
     /* Both interior window clusters and exterior shots reference scenario skies. */
     space_stars = space_galaxy = space_nebula = -1;
     space_threshold = space_basis = -1;
-    if (sky_available && map_current() == MAP_A10) {   /* a10's space backdrop: its own tag numbers */
-        loading_show("Loading space backdrop", "sky\\sky_x10\\sky_x10");
-        load_sky_mesh(0, "sky\\space\\space");
-        load_sky_mesh(1, "sky\\sky_x10\\sky_x10");
-        space_stars = find_entry(5, 0);   /* sky\space\bitmaps\stars */
-        space_threshold = find_entry(7, 0); /* sky\planets\threshold space */
-        space_basis = find_entry(9, 0);     /* sky\planets\basis space */
-        space_galaxy = find_entry(11, 0); /* sky\sky_x10\bitmaps\galaxy */
-        space_nebula = space_exterior ? find_entry(17, 0) : -1; /* sky\sky_x10\bitmaps\space */
-        if (space_nebula >= 0) {
-            loading_show("Loading space backdrop", "sky\\sky_x10\\bitmaps\\space");
-            if (!texture_for(space_nebula)) space_nebula = -1;
-        }
-        if (space_stars >= 0) {
-            loading_show("Loading space backdrop", "sky\\space\\bitmaps\\stars");
-            if (texture_for(space_stars)) make_space_additive(&space_stars_header, space_stars);
-            else space_stars = -1;
-        }
-        if (space_galaxy >= 0) {
-            loading_show("Loading space backdrop", "sky\\sky_x10\\bitmaps\\galaxy");
-            if (texture_for(space_galaxy)) make_space_additive(&space_galaxy_header, space_galaxy);
-            else space_galaxy = -1;
-        }
-        if (space_threshold >= 0) {
-            loading_show("Loading space planet", "sky\\planets\\threshold space");
-            if (!texture_for(space_threshold)) space_threshold = -1;
-        }
-        if (space_basis >= 0) {
-            loading_show("Loading space planet", "sky\\planets\\basis space");
-            if (!texture_for(space_basis)) space_basis = -1;
-        }
-    }
+    if (sky_available && map_current() == MAP_A10) space_backdrop_load();   /* a10's space backdrop: its own tag numbers */
     if (!cinema_mode) {
         preload_model_textures(0);   /* before the cards take VRAM: these would otherwise upload when first seen */
         load_cards();
@@ -18241,4 +18255,464 @@ done:
         campaign_valid=checkpoint_valid=0;
     }
     return result;
+}
+
+/* ---- DREAMCAST MAGIC: the extras model viewer (src/gallery.h, docs/plans/DREAMCAST_MAGIC.md) ----
+ * DEPARTURE, not OpenCE (OpenCE has no model viewer; the user asked for one, 2026-10-22, the lead approved it as an EXTRAS mode). Its own mode from the
+ * main menu: no BSP, no level_view, no gameplay state, nothing written to a save or the settings. One model at a time, from the models.pak of a map on
+ * this disc, drawn by the game's own path: load_slot (models_f.pak's tier, as OBJECT DETAIL Xtreme loads it), build_ctx + draw_regions at the Xtreme
+ * tier, the full reflection pass, draw_detail's object detail. The two departures from a game frame are gallery_on (every map at its baked size, not
+ * the 256 px cap) and gallery_bias (the mip D-adjust by the nearest surface, gallery.h); both are 0 again before level_gallery returns. */
+static gallery_cam_t gallery_cam;
+static uint16_t gallery_disc;              /* maps whose models.pak opens on this disc */
+static int gallery_back_map = -1;          /* the map whose backdrops are loaded */
+static unsigned gallery_usable;            /* GALLERY_BACK_* bits that map offers */
+static int gallery_vehicle;                /* the model is a vehicle (its glass and reflection follow the vehicle rules) */
+static float gallery_radius;               /* the model's bounding radius about its centre */
+static char gallery_note[96];              /* the last load's failure, shown by the picker */
+static pvr_poly_hdr_t gallery_grey_header; /* the grey ramp: untextured, opaque */
+
+/* The width of a hud_small_text line (the menu font's, main.c text_width). */
+static float gallery_small_width(const char *s) { return font_ready() ? (float)font_width(FONT_SMALL, s) : 8.0f * (float)strlen(s); }
+
+/* Frees what the gallery holds of the open map (models, textures, the pak index, the backdrops). */
+static void gallery_close_map(void) {
+    render_drain();   /* the TA may still read the textures */
+    unload_assets();
+    gallery_back_map = -1;
+    gallery_usable = 0;
+}
+
+/* The map's tag index, bitmaps.pak index and skies (map.bin). level_set_map drops another map's tables first, as a level select does. */
+static int gallery_open_map(unsigned map) {
+    if (pak && map == map_current()) return 0;
+    gallery_close_map();
+    memset(counts, 0, sizeof(counts));   /* no BSP: trim_scene_textures and the detail pass walk counts[0] materials */
+    level_set_map(map);
+    if (!asset_tag_count() && asset_tagindex_open(map_file("tagindex.bin")) < 0) return -1;
+    if (!map_data()->loaded) map_data_load();   /* the skies of MAP SKY; without map.bin there is none */
+    uint32_t head[2];
+    pak = fopen(map_file("bitmaps.pak"), "rb");
+    if (!pak || !read_at(pak, 0, head, 8) || memcmp(head, "DCBM", 4)) return -1;
+    entry_count = head[1];
+    entry_epoch++;   /* find_entry's cache describes the old array */
+    entries = malloc(entry_count * sizeof(pak_texture));
+    textures = calloc(entry_count, sizeof(gpu_texture));
+    if (!entries || !textures || !loading_read(pak, 8, entries, entry_count * sizeof(pak_texture))) return -1;
+    make_glass_header();
+    return 0;
+}
+
+/* The backdrops of the open map, once: a10's space (its sky meshes and tags) or the map's first sky model (gsky). */
+static void gallery_backdrops_load(void) {
+    const int map = (int)map_current();
+    if (gallery_back_map == map) return;
+    gallery_back_map = map;
+    gallery_usable = 0;
+    space_stars = space_galaxy = space_nebula = -1;
+    space_threshold = space_basis = -1;
+    if (map == MAP_A10) {
+        space_backdrop_load();
+        if (sky_mesh_ready[1] || space_nebula >= 0 || space_stars >= 0) gallery_usable |= 1u << GALLERY_BACK_SPACE;
+    } else if (map_data()->sky_count) {
+        gsky_load(0);
+        if (gsky.nv) gallery_usable |= 1u << GALLERY_BACK_SKY;
+    }
+}
+
+/* Loads catalog entry `index` as the one placement, centred on the origin. 0 ok, -1 (gallery_note says why). */
+static int gallery_load_entry(unsigned index) {
+    const gallery_entry_t *e = &gallery_catalog[index];
+    int alt = 0;
+    const int map = gallery_pick_map(e, gallery_disc, pak ? (int)map_current() : -1, &alt);
+    gallery_note[0] = 0;
+    if (map < 0) { snprintf(gallery_note, sizeof(gallery_note), "%s is on the other disc", e->label); return -1; }
+    loading_show("Loading model", e->label);
+    if (gallery_open_map((unsigned)map) < 0) {
+        snprintf(gallery_note, sizeof(gallery_note), "%s: the paks of %s did not open", e->label, map_info((unsigned)map)->id);
+        gallery_close_map();
+        return -1;
+    }
+    render_drain();
+    unload_models();   /* the last entry's model, its graphs, the model index and the tier pak */
+    uint32_t head[2];
+    model_pak = fopen(map_file("models.pak"), "rb");
+    if (!model_pak || !read_at(model_pak, 0, head, 8) || memcmp(head, "DCMP", 4) || head[1] > 1024 ||
+        !(model_index = malloc((size_t)head[1] * 12 + 4)) || !loading_read(model_pak, 8, model_index, head[1] * 12)) {
+        snprintf(gallery_note, sizeof(gallery_note), "%s: models.pak did not open", e->label);
+        unload_models();
+        return -1;
+    }
+    model_index_count = head[1];
+    tier_pak_open();   /* hero_tier is Xtreme here: models_f.pak, the map's top tier */
+    model_capacity = 1;
+    models = calloc(model_capacity, sizeof(model_t));
+    placements = calloc(1, sizeof(placement_t));
+    const char *tag = alt ? e->alt : e->tag;
+    const uint32_t slot = find_tag(model_index, model_index_count, tag);
+    model_t *m = models && placements && slot < model_index_count ? load_slot(model_pak, model_index, slot, model_index[slot * 3]) : NULL;
+    if (!m) {
+        snprintf(gallery_note, sizeof(gallery_note), "%s did not load from %s", e->label, map_info((unsigned)map)->id);
+        unload_models();
+        return -1;
+    }
+    placement_capacity = placement_count = static_placement_count = 1;
+    placement_t *pl = &placements[0];
+    pl->model = 0; pl->cluster = -1; pl->device = -1; pl->actor = -1; pl->script_name = -1;
+    pl->scale = 1.0f;
+    pl->r[0] = pl->r[4] = pl->r[8] = 1.0f;
+    pl->anim.anim = -1;   /* the bind pose (slice 1; the stand idle is slice 2) */
+    for (int k = 0; k < 3; k++) pl->pos[k] = -0.5f * (m->lo[k] + m->hi[k]);
+    const shz_vec3_t span = shz_vec3_init(m->hi[0] - m->lo[0], m->hi[1] - m->lo[1], m->hi[2] - m->lo[2]);
+    gallery_radius = 0.5f * shz_sqrtf(shz_vec3_dot(span, span));
+    gallery_vehicle = !strncmp(tag, "vehicles\\", 9);
+    trim_scene_textures();   /* keeps this model's maps and the backdrop's, frees the last model's */
+    for (unsigned k = 0; k < m->shaders; k++) {   /* uploaded now, behind the loading screen, not on the first frame */
+        texture_for(m->tex[k]);
+        if (m->detail && m->detail[k].tex >= 0) texture_for(m->detail[k].tex);
+        if (m->env) { const int env = env_texture(&m->env[k], ENV_LEVEL_FULL); if (env >= 0) texture_for(env); }
+    }
+    gallery_backdrops_load();
+    free(xf); free(xf_out); free(xf_argb); free(xf_scr);   /* draw_part's transform buffers, sized for this model (load_assets sizes them for a BSP) */
+    const uint32_t nv = max_part_vertices ? max_part_vertices : 1;
+    xf = memalign(32, (size_t)nv * XF_STRIDE * sizeof(float));
+    xf_out = malloc(nv);
+    xf_argb = memalign(32, (size_t)nv * sizeof(uint32_t));
+    xf_scr = memalign(32, (size_t)nv * 4 * sizeof(float));
+    if (!xf || !xf_out || !xf_argb || !xf_scr) {
+        snprintf(gallery_note, sizeof(gallery_note), "%s: no RAM for its vertices", e->label);
+        unload_models();
+        return -1;
+    }
+    gallery_cam_reset(&gallery_cam, gallery_radius, 240.0f / focal);
+    printf("GALLERY %s from %s (%s): %u shaders, radius %.2f wu, %lu KB VRAM free, %lu KB RAM free\n", e->label, map_info((unsigned)map)->id, tag,
+           m->shaders, (double)gallery_radius, (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(sys_free_ram() / 1024));
+    return 0;
+}
+
+/* The placement in one list, as draw_models' per placement tail draws a near mesh: the bind pose, the fixed sun (no light grid without a BSP), the
+ * Xtreme tier, the full reflection level, and the object detail queued for draw_detail. */
+static void gallery_model_pass(int translucent) {
+    if (!models || !placement_count || !xf) return;
+    const placement_t *pl = &placements[0];
+    const model_t *m = &models[pl->model];
+    if (translucent ? !(m->has_translucent || m->has_env || m->has_glass) : !m->has_opaque) return;
+    const float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], dz = pl->pos[2] - cam[2];
+    const float dist2 = shz_vec3_dot(shz_vec3_init(dx, dy, dz), shz_vec3_init(dx, dy, dz));
+    draw_matcap = draw_veh_matcap = 0;
+    build_ctx(m, pl, NULL, NULL);
+    draw_fade = 0.0f;
+    draw_no_far = 1;
+    draw_seed = 0;
+    draw_glass_vehicle = gallery_vehicle;
+    draw_glass_near = 0.0f;
+    const int pose_skip = pose_cull_setup(m, pl);
+    if (m->has_env) {
+        draw_env_distance = shz_vec3_dot(shz_vec3_init(dx, dy, dz), shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
+        draw_env_vehicle = gallery_vehicle;
+        draw_env_on = 1;
+        draw_env_level = ENV_LEVEL_FULL;
+        env_light_update(m, pl, NULL);
+    }
+    draw_tier = MODEL_TIER_XTREME;
+    if (!pose_skip) draw_regions(m, 0, translucent, pl->variant);
+    draw_tier = hero_tier;
+    pose_cull.on = 0;
+    draw_no_far = 0;
+    draw_env_on = 0;
+#if DETAIL_PASS
+    if (!translucent && m->detail && verts_left > 6 && !pose_skip && model_detail_count < MODEL_DETAIL_MAX) {
+        const float d = shz_sqrtf(dist2) - gallery_radius;
+        model_detail_queue_t *q = &model_detail_queue[model_detail_count++];
+        q->placement = 0; q->lod = 0; q->tier = MODEL_TIER_XTREME; q->skin = 0;
+        q->near_sq = d > 0.0f ? d * d : 0.0f;
+    }
+#else
+    (void)dist2;
+#endif
+}
+
+/* The backdrop: its opaque part (translucent 0) and its additive layers (1). */
+static void gallery_backdrop_draw(int back, int translucent) {
+    if (back == GALLERY_BACK_SPACE && map_current() == MAP_A10) {
+        sky_index = 1;   /* sky_x10, the exterior's */
+        if (!translucent) draw_space_backdrop();
+        else { draw_space_detail(); draw_space_planets(); }
+        return;
+    }
+    if (back == GALLERY_BACK_SKY && map_current() != MAP_A10) {
+        sky_index = 0;   /* gsky_draw(0 / 1): any map but a10 */
+        if (!translucent) draw_space_backdrop(); else draw_space_detail();
+        return;
+    }
+    sky_index = -1;
+    if (translucent) return;
+    const float w = 640.0f * rscale_x, h = 480.0f * rscale;   /* the grey ramp: light at the top, dark at the floor */
+    pvr_vertex_t v = { 0 };
+    v.z = 1e-6f;
+    pvr_prim(&gallery_grey_header, sizeof(gallery_grey_header));
+    v.flags = PVR_CMD_VERTEX; v.argb = 0xff8a9096; v.x = 0; v.y = 0; pvr_prim(&v, sizeof(v));
+    v.x = w; pvr_prim(&v, sizeof(v));
+    v.argb = 0xff23272b; v.x = 0; v.y = h; pvr_prim(&v, sizeof(v));
+    v.flags = PVR_CMD_VERTEX_EOL; v.x = w; pvr_prim(&v, sizeof(v));
+}
+
+/* "LS LEFT / LS RIGHT": the bindings of an action pair of the player's scheme. */
+static void gallery_binding_pair(const controls_map_t *map, int a, int b, char *out, size_t cap) {
+    char x[40], y[40];
+    controls_binding_text(map, a, x, sizeof(x));
+    controls_binding_text(map, b, y, sizeof(y));
+    snprintf(out, cap, "%s / %s", x, y);
+}
+
+/* The picker over the frame, in the translucent list. */
+static void gallery_picker_draw(unsigned tab, unsigned sub, const uint16_t *list, unsigned count, unsigned row, uint64_t now) {
+    char line[128];
+    rect(40, 40, 300, 404, 0xc0081420);
+    rect(40, 40, 3, 404, 0xff78cdf5);
+    hud_text(56, 50, "DREAMCAST MAGIC", 0.7f, 40, 0xffe8f6ff);
+    float x = 56;
+    for (unsigned t = 0; t < GALLERY_TABS; t++) {   /* the tab strip: L / R */
+        const float w = gallery_small_width(gallery_tab_names[t]);
+        hud_small_text(x, 84, gallery_tab_names[t], t == tab ? 0xffffffff : 0xff6e91aa);
+        if (t == tab) rect(x - 2, 100, w + 4, 2, 0xff78cdf5);
+        x += w + 10;
+    }
+    int y = 112;
+    if (tab == GALLERY_TAB_ENEMY) {   /* the sub-tabs: LEFT / RIGHT */
+        x = 56;
+        for (unsigned s = 0; s < GALLERY_SUBS; s++) {
+            snprintf(line, sizeof(line), s == sub ? "< %s >" : "%s", gallery_sub_names[s]);
+            hud_small_text(x, (float)y, line, s == sub ? 0xffffffff : 0xff6e91aa);
+            x += gallery_small_width(line) + 12;
+        }
+        y += 22;
+    }
+    const unsigned first = row > 7 ? row - 7 : 0;
+    for (unsigned i = first; i < count && i < first + 11; i++, y += 22) {
+        const gallery_entry_t *e = &gallery_catalog[list[i]];
+        int alt;
+        const int here = gallery_pick_map(e, gallery_disc, -1, &alt) >= 0;
+        if (i == row) {
+            const unsigned glow = (unsigned)(now / 8 % 100), g = glow > 50 ? 100 - glow : glow;
+            rect(50, (float)y - 3, 284, 21, 0xff000000u | (15u << 16) | ((38u + g / 4) << 8) | (62u + g / 3));
+        }
+        snprintf(line, sizeof(line), here ? "%s" : "%s  (OTHER DISC)", e->label);
+        hud_small_text(64, (float)y, line, !here ? 0xff4c6070 : i == row ? 0xffffffff : 0xff8cafc3);
+    }
+    if (gallery_note[0]) hud_small_text(56, 372, gallery_note, 0xffffd796);
+    hud_small_text(56, 390, "As the game draws it: top built tier, baked maps.", 0xff8cafc3);
+    hud_small_text(56, 404, "Xbox super high + 512 px maps: next update.", 0xff8cafc3);
+    hud_small_text(56, 424, "L / R: TAB   A / START: VIEW   B: EXIT", 0xffc8dcea);
+    if (show_stats >= 2) {   /* VERBOSE: what is free now (the enter / leave rows go to the serial line) */
+        snprintf(line, sizeof(line), "GALLERY RAM free %lu KB  VRAM free %lu KB", (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
+        hud_small_text(360, 456, line, 0xffffffff);
+    }
+}
+
+/* The viewer's controls text (Y on DUAL STICK hides it): the player's own bindings, about the size of the ammo counter. */
+static void gallery_controls_draw(const char *label, int back, const controls_map_t *map) {
+    char line[160], a[96];
+    float y = 340;
+    rect(30, y - 8, 480, 116, 0x90000000);
+    hud_small_text(40, y, label, 0xffffffff); y += 18;
+    gallery_binding_pair(map, ACT_LOOK_LEFT, ACT_LOOK_RIGHT, a, sizeof(a));
+    snprintf(line, sizeof(line), "ORBIT: %s", a); hud_small_text(40, y, line, 0xffe8f6ff); y += 16;
+    gallery_binding_pair(map, ACT_STRAFE_LEFT, ACT_STRAFE_RIGHT, a, sizeof(a));
+    snprintf(line, sizeof(line), "PAN: %s", a); hud_small_text(40, y, line, 0xffe8f6ff); y += 16;
+    gallery_binding_pair(map, ACT_FIRE, ACT_ZOOM, a, sizeof(a));
+    snprintf(line, sizeof(line), "ZOOM IN / OUT: %s", a); hud_small_text(40, y, line, 0xffe8f6ff); y += 16;
+    snprintf(line, sizeof(line), "D-PAD LEFT / RIGHT: BACKDROP (%s)", gallery_back_names[back]); hud_small_text(40, y, line, 0xffe8f6ff); y += 16;
+    controls_binding_text(map, ACT_SWITCH_WEAPON, a, sizeof(a));
+    snprintf(line, sizeof(line), "%s: HIDE THIS TEXT   START: MODELS", a); hud_small_text(40, y, line, 0xffe8f6ff);
+}
+
+/* One gallery frame from gallery_cam: the camera, the backdrop, the model's passes, its detail, then the picker or the controls text. */
+static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t *list, unsigned count, unsigned row, int back, int show_text,
+                          const char *label, const controls_map_t *map) {
+    const gallery_cam_t *c = &gallery_cam;
+    yaw = c->yaw; pitch = c->pitch; camera_roll = 0.0f;
+    cam[0] = cam[1] = cam[2] = 0.0f;
+    set_camera();   /* the axes of this yaw and pitch */
+    for (int k = 0; k < 3; k++) cam[k] = right_axis[k] * c->pan_x + up_axis[k] * c->pan_y - fwd_axis[k] * c->dist;   /* the model's centre is the origin */
+    set_camera();
+    screen_consts();
+    near_z = world_near_z = NEAR_Z_WORLD;
+    frame_far_z = c->dist + 2.0f * c->radius + 16.0f;
+    const float nearest = c->dist - c->radius;   /* to the bounding sphere: the nearest surface it can have */
+    pvr_free_valid = 0;
+    light_frame++;
+    model_detail_count = model_detail_skin_used = 0;
+    gsky_xf_frame = 0;
+    frame_counters_reset();
+    pvr_wait_ready();
+    pvr_scene_begin();
+    pvr_list_begin(PVR_LIST_OP_POLY);
+    verts_left = LIST_VERTEX_BUDGET;
+    update_glow_time();
+    ta_model = NULL;
+    gallery_backdrop_draw(back, 0);
+    gallery_bias = (uint8_t)gallery_mip_bias(nearest > 0.0f ? nearest : 0.0f);
+    gallery_model_pass(0);
+    gallery_bias = 0;
+    pvr_list_finish();
+    pvr_list_begin(PVR_LIST_TR_POLY);
+    verts_left = LIST_VERTEX_BUDGET;
+    glass_left = GLASS_VERTEX_BUDGET;
+    glass_fade = detail_fade_init(reflection_reach);
+    gallery_backdrop_draw(back, 1);
+    gallery_bias = (uint8_t)gallery_mip_bias(nearest > 0.0f ? nearest : 0.0f);
+    gallery_model_pass(1);
+    gallery_bias = 0;
+#if DETAIL_PASS
+    draw_detail();   /* the object detail the opaque pass queued (the Chief's ARMOUR DETAIL, the rest within DETAIL DISTANCE) */
+#endif
+    if (picker) gallery_picker_draw(tab, sub, list, count, row, timer_ms_gettime64());
+    else if (show_text) gallery_controls_draw(label, back, map);
+    pvr_list_finish();
+    pvr_scene_finish();
+}
+
+/* The maps whose models.pak opens: the inserted disc (a10-b40 / c10-d40; the dev image holds all ten). */
+static uint16_t gallery_disc_maps(void) {
+    uint16_t mask = 0;
+    for (unsigned m = 0; m < MAP_COUNT; m++) {
+        char path[48];
+        snprintf(path, sizeof(path), "/cd/%s/models.pak", map_info(m)->id);
+        FILE *f = fopen(path, "rb");
+        if (f) { mask |= (uint16_t)(1u << m); fclose(f); }
+    }
+    return mask;
+}
+
+int level_gallery(const controls_t *controls, const video_t *video) {
+    if (!GALLERY_MODE) return 0;
+    printf("GALLERY enter: %lu KB RAM free, %lu KB VRAM free\n", (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
+    static controls_t default_controls;
+    static int default_controls_ready;
+    if (!default_controls_ready) {
+        default_controls.scheme = SCHEME_CLASSIC; default_controls.look_sens = 5;
+        for (int k = 0; k < CONTROLS_SCHEMES; k++) controls_scheme_defaults(&default_controls.maps[k], k);
+        default_controls_ready = 1;
+    }
+    const controls_t *ctl = controls ? controls : &default_controls;
+    const controls_map_t *map = &ctl->maps[ctl->scheme];
+    const unsigned entry_map = map_current();   /* put back on the way out */
+    /* The player's video options, but 640x480, no modifier list (no shadows to draw), Xtreme's tier and the full reflection and detail levels. Only
+     * this mode's copy: the menu's settings are untouched. */
+    video_t vg = video ? *video : (video_t){ 0 };
+    if (!video) video_apply_preset(&vg, VIDEO_PRESET_XTREME);
+    vg.res_index = VIDEO_RES_DEFAULT;
+    vg.object_shadows = 0;
+    vg.object_detail = MODEL_TIER_XTREME;
+    vg.reflection_vehicles = vg.reflection_armour = VIDEO_REFL_FULL;
+    vg.armour_detail = 1;
+    vg.detail_distance = VIDEO_DETAIL_DISTANCE_COUNT - 1;
+    vg.object_lighting = VIDEO_LIGHTING_SIMPLE;
+    level_pvr_start(&vg);
+    video_setup(&vg);
+    gallery_close_map();   /* nothing of a level that ran before stays (a quit campaign has already freed it) */
+    memset(counts, 0, sizeof(counts));
+    tex_cap_on = 0;
+    gallery_on = 1;
+    gallery_bias = 0;
+    fog_on = 0;
+    space_exterior = 1;   /* a10's nebula is the exterior's (space_backdrop_load) */
+    reflection_reach = 1e4f;   /* glass in reach whatever the zoom */
+    {
+        pvr_poly_cxt_t c;
+        pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
+        c.gen.culling = PVR_CULLING_NONE;
+        c.depth.write = PVR_DEPTHWRITE_DISABLE;
+        pvr_poly_compile(&flat_header, &c);   /* rect() */
+        pvr_poly_cxt_col(&c, PVR_LIST_OP_POLY);
+        c.gen.culling = PVR_CULLING_NONE;
+        pvr_poly_compile(&gallery_grey_header, &c);
+    }
+    pvr_set_bg_color(0.0f, 0.0f, 0.0f);
+    hud_init();
+    shz_sincos_t half = shz_sincosf(BASE_HALF_FOV);
+    focal = 320.0f * half.cos * shz_invf(half.sin);
+    gallery_disc = gallery_disc_maps();
+    gallery_note[0] = 0;
+    unsigned tab = GALLERY_TAB_HEROES, sub = GALLERY_SUB_COVENANT, row = 0;
+    uint16_t list[GALLERY_TAB_MAX];
+    unsigned count = gallery_tab_entries(tab, sub, list, GALLERY_TAB_MAX);
+    int picker = 1, back = GALLERY_BACK_GREY, show_text = 1;
+    const char *label = "";
+    if (gallery_load_entry(list[0]) == 0) label = gallery_catalog[list[0]].label;
+    controls_state_t cstate;
+    controls_state_reset(&cstate);
+    unsigned prev_menu = ~0u, prev_pad = ~0u;   /* everything held on entry counts as pressed before: no edge until it is let go */
+    int prev_start = 1;
+    uint64_t last = timer_ms_gettime64(), repeat_at = 0;
+    for (;;) {
+        const uint64_t now = timer_ms_gettime64();
+        float dt = (float)(now - last) * 0.001f;
+        last = now;
+        if (dt > 0.1f) dt = 0.1f;
+        int have = 0;
+        const unsigned menu_in = controls_dc_menu_input(&have);
+        controls_input_t cin;
+        controls_dc_poll(&cin, dt);
+        controls_out_t co;
+        controls_eval(map, ctl->scheme == SCHEME_KEY_MOUSE ? controls_key_mouse_pad_map() : NULL, &cin, &cstate, dt, &co);
+        unsigned menu_edge = menu_in & ~prev_menu;
+        if (menu_in && menu_in == prev_menu && now >= repeat_at) { menu_edge = menu_in & (INPUT_UP | INPUT_DOWN); repeat_at = now + 110; }
+        else if (menu_edge) repeat_at = now + 380;
+        prev_menu = menu_in;
+        const unsigned pad_edge = cin.pad & ~prev_pad;
+        prev_pad = cin.pad;
+        const int start_edge = cin.start && !prev_start;
+        prev_start = cin.start;
+        if (picker) {
+            if (menu_edge & INPUT_BACK) break;   /* B / ESC: back to the main menu */
+            unsigned new_tab = tab, new_sub = sub;
+            if (menu_edge & INPUT_TAB_PREV) new_tab = (tab + GALLERY_TABS - 1) % GALLERY_TABS;
+            if (menu_edge & INPUT_TAB_NEXT) new_tab = (tab + 1) % GALLERY_TABS;
+            if (tab == GALLERY_TAB_ENEMY && (menu_edge & INPUT_LEFT)) new_sub = (sub + GALLERY_SUBS - 1) % GALLERY_SUBS;
+            if (tab == GALLERY_TAB_ENEMY && (menu_edge & INPUT_RIGHT)) new_sub = (sub + 1) % GALLERY_SUBS;
+            if (new_tab != tab || new_sub != sub) {
+                tab = new_tab; sub = new_sub; row = 0;
+                count = gallery_tab_entries(tab, sub, list, GALLERY_TAB_MAX);
+            }
+            if (count && (menu_edge & INPUT_UP)) row = (row + count - 1) % count;
+            if (count && (menu_edge & INPUT_DOWN)) row = (row + 1) % count;
+            if (count && (menu_edge & INPUT_ACCEPT)) {   /* A / START: view it */
+                if (gallery_load_entry(list[row]) == 0) {
+                    label = gallery_catalog[list[row]].label;
+                    picker = 0;
+                    back = gallery_back_step(back, 0, gallery_usable);   /* a backdrop the new map lacks falls back to grey */
+                    if (!(gallery_usable >> back & 1u)) back = GALLERY_BACK_GREY;
+                } else label = "";
+                prev_start = 1;   /* the START that chose it is not the viewer's START */
+                controls_state_reset(&cstate);
+                last = timer_ms_gettime64();
+            }
+        } else {
+            if (start_edge) { picker = 1; prev_menu = ~0u; }   /* START: the models list */
+            if (pad_edge & (1u << PAD_DLEFT)) back = gallery_back_step(back, -1, gallery_usable);
+            if (pad_edge & (1u << PAD_DRIGHT)) back = gallery_back_step(back, 1, gallery_usable);
+            if (co.pressed & (1u << ACT_SWITCH_WEAPON)) show_text = !show_text;
+            float lx = co.value[ACT_LOOK_RIGHT] - co.value[ACT_LOOK_LEFT] + co.mouse_look[0] * 0.01f;
+            float ly = co.value[ACT_LOOK_UP] - co.value[ACT_LOOK_DOWN] - co.mouse_look[1] * 0.01f;
+            if (ctl->invert_y) ly = -ly;
+            const float mx = co.value[ACT_STRAFE_RIGHT] - co.value[ACT_STRAFE_LEFT], my = co.value[ACT_FORWARD] - co.value[ACT_BACK];
+            const int zoom = (co.held & (1u << ACT_FIRE) ? 1 : 0) - (co.held & (1u << ACT_ZOOM) ? 1 : 0);
+            gallery_cam_step(&gallery_cam, lx, ly, mx, my, zoom, dt, frustum_x, frustum_y);
+        }
+        gallery_frame(picker, tab, sub, list, count, row, back, show_text, label, map);
+    }
+    /* Leave as the menu found it: every texture, model and index freed, the flags back to 0, the menu's PVR set-up. */
+    gallery_on = 0;
+    gallery_bias = 0;
+    space_exterior = 0;
+    sky_index = -1;
+    gallery_close_map();
+    level_set_map(entry_map);   /* the menu's map again; another map's tables go, as a level select drops them */
+    asset_tagindex_close();     /* reopened by the next load (load_assets, level_campaign): every leave ends in the same state */
+    hud_shutdown();
+    menu_pvr_start();
+    printf("GALLERY leave: %lu KB RAM free, %lu KB VRAM free\n", (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
+    return 0;
 }

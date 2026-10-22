@@ -13,6 +13,9 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
  * Quitting to the title, abandoning and winning write the last checkpoint to the VMU (docs/SAVEGAME.md).
  * Returns 1 paused, 0 complete/quit, -1 required asset/runtime failure. */
 int level_campaign(int action, unsigned difficulty, const controls_t *controls, const video_t *video, int music_volume);
+/* DREAMCAST MAGIC (src/gallery.h): the extras model viewer, from the main menu only (never with a campaign in progress). Leaves the menu's PVR
+ * set-up, every texture and model freed and the settings untouched; the current map may be another one (level_set_map). Returns 0. */
+int level_gallery(const controls_t *controls, const video_t *video);
 void level_set_god_mode(int enabled);
 void level_set_debug_info(int enabled);
 /* CAMPAIGN_SECTIONS index (campaign.h) a new campaign begins at; 0 is the very beginning. Call before level_campaign(1, ...). */
