@@ -19,7 +19,7 @@ OPENCE_ZERO_COUNT = True
 INLINE_DORMANT = ()
 MOVIES = ()
 # No dialogue stream is built for b40 (as a50 and b30): ai_conversation lines are timed from the snd! source length, only the voice is missing.
-SILENT_CONVERSATIONS = True
+# SILENT_CONVERSATIONS is gone: the dialogue stream is built (docs/AUDIO.md "Dialogue, music and unit vocals on a50, b30, b40")
 SKIPPED_STATICS = {}
 strict_starts = False
 SCOPE = "Dreamcast gameplay adaptation of b40 through the generic compiler (bring-up); unsupported operations are skipped and logged, not complete HSC emulation"

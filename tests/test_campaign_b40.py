@@ -39,7 +39,7 @@ class ModuleTests(unittest.TestCase):
         self.assertFalse(m.VEHICLES)     # the palette is not simulated: vehicle ops are skipped and logged, nothing is baked
         self.assertEqual(0, m.FLAGS)
         self.assertTrue(m.PRUNE_UNUSED_GLOBALS)
-        self.assertTrue(m.SILENT_CONVERSATIONS)
+        self.assertFalse(getattr(m, "SILENT_CONVERSATIONS", False))   # the dialogue stream is built
         self.assertTrue(m.OPENCE_ZERO_COUNT)
         self.assertEqual({}, dict(m.SKIPPED_STATICS))
         self.assertIsNone(m.point_bsp("anything"))
@@ -56,7 +56,7 @@ class ModuleTests(unittest.TestCase):
         self.assertIn("c10", build_map.CAMPAIGN)          # the disc 2 bring-up compiled c10 too: b40's win begins it
         self.assertFalse(build_map.has_vehicles("b40"))
         self.assertTrue(re.search(r'\{ "b40", "ASSAULT ON THE CONTROL ROOM", 1, 0, 13,', (ROOT / "src/map.c").read_text(encoding="utf-8")))   # alpha 0
-        self.assertIn("b40", aivox.NO_VOCALS_YET)
+        self.assertNotIn("b40", aivox.NO_VOCALS_YET)   # unit vocals built (docs/AUDIO.md "Dialogue, music and unit vocals on a50, b30, b40")
 
     def test_runtime_names_the_thirteen_bsps(self):
         text = (ROOT / "src/campaign.c").read_text(encoding="utf-8")
@@ -155,7 +155,7 @@ class RealB40Tests(unittest.TestCase):
         comp = self.report["compiler"]
         wins = [t[3] for t in comp.tracks if any(i[0] == cc.OPS["event"] and i[1] == cc.EVENT["win"] for i in comp.code[t[0]:t[0] + t[1]])]
         self.assertEqual(["game_win_script"], wins)
-        self.assertEqual(61, len(self.report["audit"]["silent_sound_tags"]))
+        self.assertNotIn("silent_sound_tags", self.report["audit"])   # the dialogue stream is built
 
     def test_built_package_is_the_compile(self):
         p = cc.read_package(SOURCE / "b40.dccp")

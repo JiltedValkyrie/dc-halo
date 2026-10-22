@@ -47,7 +47,7 @@ FLAGS = 0
 MOVIES = ()
 # b30 has no dialogue stream built (as a50, work item J2a): its ai_conversation lines are timed from the snd! source length (convert_campaign.py silent_conversation_durations),
 # so the scripts wait as in OpenCE (ai_communication.c: a line ends when its sound has played, then its line delay) and only the voice is missing.
-SILENT_CONVERSATIONS = True
+# SILENT_CONVERSATIONS is gone: the dialogue stream is built (docs/AUDIO.md "Dialogue, music and unit vocals on a50, b30, b40")
 SKIPPED_STATICS = {}
 strict_starts = False
 SCOPE = "Dreamcast gameplay adaptation of b30 through the generic compiler (bring-up); unsupported operations are skipped and logged, not complete HSC emulation"
