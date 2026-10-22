@@ -125,7 +125,7 @@ class A30DataTests(unittest.TestCase):
         self.assertTrue(per_bsp and max(per_bsp.values()) <= 500 * 1024, per_bsp)
         self.assertEqual(report["runtime_budget_bytes"], 1728 * 1024)       # a30 reserves the two dialogue streams (sfx_areas.CAMPAIGN_MAPS)
         self.assertFalse(report["runtime_over_budget"])
-        self.assertTrue(all(row["total"] < 1100 * 1024 for row in report["runtime"].values()))   # footsteps, ambience, vehicles and vocals: 1.0 MB
+        self.assertTrue(all(row["total"] < 1200 * 1024 for row in report["runtime"].values()))   # footsteps, ambience, vehicles, machine loops and vocals: 1.16 MB (a30_a: 1159 KB, of which the machines 95 KB)
 
 
 if __name__ == "__main__":

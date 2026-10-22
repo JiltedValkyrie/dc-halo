@@ -465,8 +465,88 @@ static void test_markers(const char *d) {
     sfx_shutdown();
 }
 
+/* ---- machines and controls (DCVF version 3: tests/test_vehicle_audio.py machine_model) ---- */
+static vehsnd_source_t mk_machine(uint32_t object, unsigned type, float x) {
+    vehsnd_source_t s;
+    memset(&s, 0, sizeof(s));
+    s.serial = 0x80000000u | object; s.type = (uint16_t)type;
+    s.origin[0] = x; s.r[0] = s.r[4] = s.r[8] = 1.0f;
+    s.in.dev_power = 1.0f;
+    return s;
+}
+
+static int started_since(int mark, int first) {   /* a loop of that clip (first byte) was started after event `mark` */
+    for (int i = mark; i < nev; i++)
+        if (ev[i].type == E_LOOPPLAY && hn[ev[i].b].first == (uint8_t)first) return 1;
+    return 0;
+}
+
+static void test_machines(const char *d) {
+    begin(d, "bspA", "vehsfx_mach.bin");
+    assert(vehsound_load(bank, NULL, NULL) == 0);
+    assert(vehsound_machine_count() == 2 && vehsound_machine_type(900) == 5 && vehsound_machine_type(901) == 6 && vehsound_machine_type(902) == -1);
+    const float cam[3] = {0, 0, 0}, in_reach[3] = {12.5f, 0, 0}, out_of_reach[3] = {13.5f, 0, 0};
+    assert(vehsound_machine_reach(5, cam, in_reach) && !vehsound_machine_reach(5, cam, out_of_reach) && !vehsound_machine_reach(99, cam, in_reach));   /* max distance 5 + 8 */
+    vehsnd_in_t in;
+    memset(&in, 0, sizeof(in));
+    in.dev_power = 1.0f; in.dev_position = 0.4f; in.dev_position_change = 2.0f; in.dev_delay = 0.25f;
+    assert(near_f(vehsound_device_mode_value(VEHSND_DEV_POWER, &in), 1.0f, 1e-6f) && near_f(vehsound_device_mode_value(VEHSND_DEV_POSITION, &in), 0.4f, 1e-6f));
+    assert(near_f(vehsound_device_mode_value(VEHSND_DEV_CHANGE_IN_POSITION, &in), 1.0f, 1e-6f));      /* clamped to 0..1 */
+    assert(near_f(vehsound_device_mode_value(VEHSND_DEV_LOCKED, &in), 0.0f, 1e-6f) && near_f(vehsound_device_mode_value(VEHSND_DEV_DELAY, &in), 0.25f, 1e-6f));
+
+    /* an airlock door at 2 wu: silent while it rests, its loop (clip B, gain = the change in position x the distance law) while it moves, off with its fade when it stops */
+    vehsnd_source_t door = mk_machine(1, 5, 2.0f);
+    run(&door, 1, 6);
+    assert(vehsound_voice_count() == 0);                                                              /* b in = 0: the function is below its lower bound, inactive */
+    door.in.dev_position = 0.3f; door.in.dev_position_change = 0.6f;
+    run(&door, 1, 4);
+    int ch = chan_of(CLIP_B);
+    assert(ch >= 0 && vehsound_voice_count() == 1);
+    run(&door, 1, 30);                                                                                /* the loop volume ramps 4 a tick */
+    assert(near_i(chan_vol[ch], 69, 6));                                                              /* 0.6 x 0.9 / 2 = 0.27 */
+    float out[4];
+    assert(vehsound_function_outputs(0x80000001u, out) && near_f(out[1], 0.6f, 1e-4f));
+    door.in.dev_power = 0.0f;                                                                         /* depowered: the chain turns off with function 2 (c in = power) */
+    run(&door, 1, 40);
+    assert(vehsound_voice_count() == 0 && !chan_live(ch));
+    door.in.dev_power = 1.0f; door.in.dev_position_change = 0.0f;
+    run(&door, 1, 40);
+    assert(vehsound_voice_count() == 0);
+    /* out of reach: no state at all */
+    vehsnd_source_t far_door = mk_machine(2, 5, 40.0f);
+    far_door.in.dev_position_change = 1.0f;
+    run(&far_door, 1, 10);
+    assert(vehsound_voice_count() == 0 && !vehsound_function_outputs(0x80000002u, out));
+    vehsound_shutdown();
+    sfx_shutdown();
+
+    /* the class priority decides before the gain (sound_manager.c sound_preempts_sound): two vehicle sounds (tier 3) keep both voices against a louder door (tier 2) */
+    begin(d, "bspA", "vehsfx_mach.bin");
+    assert(vehsound_load(bank, NULL, NULL) == 0);
+    vehsnd_source_t mix[3] = { mk(31, 2, 190.0f, 0.0f, 0.0f), mk(32, 2, 190.0f, 5.0f, 0.0f), mk_machine(3, 5, 1.0f) };
+    mix[2].in.dev_position_change = 1.0f;
+    run(mix, 2, 100);                                                                                 /* the pods fade in (2 s) and hold both voices */
+    assert(vehsound_voice_count() == 2 && chan_of(CLIP_A) >= 0);
+    int mark = nev;
+    run(mix, 3, 40);                                                                                  /* a door at 1 wu, 3.4 times louder, joins: tier 2 < 3 */
+    assert(vehsound_voice_count() == 2 && !started_since(mark, CLIP_B));
+    run(&mix[2], 1, 20);                                                                              /* the pods are gone: the door takes a voice */
+    assert(started_since(mark, CLIP_B) && vehsound_voice_count() == 1);
+    /* the door (tier 2) against a klaxon (tier 1) and a second door: the doors win both voices, the louder klaxon waits */
+    vehsnd_source_t pair[3] = { mk_machine(4, 5, 1.0f), mk_machine(5, 5, 3.0f), mk_machine(6, 6, 0.9f) };
+    for (int i = 0; i < 3; i++) pair[i].in.dev_position_change = 1.0f;
+    pair[2].in.dev_power = 1.0f;
+    run(pair, 3, 60);
+    assert(vehsound_voice_count() == 2 && chan_of(CLIP_C) < 0);
+    pair[0].in.dev_position_change = 0.0f; pair[1].in.dev_position_change = 0.0f;                     /* both doors stop: the klaxon gets its voice */
+    run(pair, 3, 60);
+    assert(chan_of(CLIP_C) >= 0 && vehsound_voice_count() == 1);
+    vehsound_shutdown();
+    sfx_shutdown();
+}
+
 static void test_refusals(const char *d) {
-    const char *bad[] = { "vehsfx_trunc.bin", "vehsfx_magic.bin", "vehsfx_loop.bin", "vehsfx_align.bin", "vehsfx_att.bin", "no_such_file.bin" };
+    const char *bad[] = { "vehsfx_trunc.bin", "vehsfx_magic.bin", "vehsfx_loop.bin", "vehsfx_align.bin", "vehsfx_att.bin", "vehsfx_machbad.bin", "no_such_file.bin" };
     for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
         begin(d, "bspA", bad[i]);
         assert(vehsound_load(bank, NULL, NULL) == -1);
@@ -501,6 +581,7 @@ int main(int argc, char **argv) {
     test_sample();
     test_runtime(argv[1]);
     test_markers(argv[1]);
+    test_machines(argv[1]);
     test_refusals(argv[1]);
     for (uint32_t h = 1; h < next_handle; h++) assert(!hn[h].live);   /* nothing leaked */
     puts("vehsound_test: ok");

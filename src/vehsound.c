@@ -33,8 +33,11 @@
  *    traced. The transition curves are analytic (OpenCE samples 8 bit tables). */
 
 #define NONE16 0xFFFFu
-#define MAX_STATES VEHICLE_MAX
-#define MAX_CAND (VEHICLE_MAX * VEHSND_MAX_ATT)
+#define MAX_STATES VEHSND_MAX_SOURCES
+#define MAX_CAND (VEHSND_MAX_SOURCES * VEHSND_MAX_ATT)
+#define MACHINE_REACH_MARGIN 8.0f     /* a machine farther than its loops' maximum distance + this keeps no state this frame */
+#define TIER_WEIGHT 64.0f             /* a tier outranks any gain (gains stay far below it) */
+#define OLD_TIER 3                    /* a version 1 or 2 file: every attachment is a vehicle engine (sound_classes.c priority 3) */
 #define TICK_MS (1000.0f / 30.0f)
 #define MAX_STEPS 4
 #define RANGE_FADE_IN_TICKS 15.0f     /* 0.5 s: back into hearing (sound_inaudible_fade_back_in_time) */
@@ -50,7 +53,7 @@
 #define HOVER_STEP 0.05f              /* vehicles.c :1522 interpolate_scalar(&hover, factor * seat_power, 0.05) */
 
 _Static_assert(sizeof(vehsnd_header_t) == 36 && sizeof(vehsnd_type_t) == 20 && sizeof(vehsnd_fn_t) == 24 && sizeof(vehsnd_att_t) == 56 &&
-               sizeof(vehsnd_loop_t) == 8 && sizeof(vehsnd_shot_t) == 24, "DCVF row sizes");
+               sizeof(vehsnd_loop_t) == 8 && sizeof(vehsnd_shot_t) == 24 && sizeof(vehsnd_mach_t) == 8, "DCVF row sizes");
 
 typedef struct {
     float act, range;            /* function active fade, hearing range fade */
@@ -73,6 +76,7 @@ typedef struct { int chan; uint32_t serial; int att; } voice_t;
 
 typedef struct {
     int src, att;                /* source index in this frame's list, attachment within the type */
+    int tier;
     uint32_t serial;
     int entry;                   /* sfx entry id of the loop clip */
     float eff;                   /* gain before ducking: track x scale x distance x fades */
@@ -87,13 +91,21 @@ static const vehsnd_fn_t *vs_fns;
 static const vehsnd_loop_t *vs_loops;
 static uint32_t vs_type_rows, vs_att_rows, vs_loop_rows, vs_block_rows;
 static const vehsnd_shot_t *vs_shots;           /* version 2: two rows per type (suspension, crash), NULL in a version 1 file */
+static const vehsnd_mach_t *vs_machs;           /* version 3: the placed machines with a sound */
+static uint32_t vs_mach_rows;
+static int vs_old_tiers;                        /* a version 1 or 2 file */
 static uint32_t vs_block_first[64];            /* first sfx entry of a bank block, ~0u not resident */
 static float vs_marker_pos[VEHSND_MAX_TYPES][VEHSND_MAX_ATT][3];
 static vstate_t vs_states[MAX_STATES];
+static cand_t vs_cand[MAX_CAND];                /* static: 336 rows are too many for the Dreamcast stack */
 /* chan -1 = free. A zero-filled table would read as "channel 0 is mine" and vehsound_shutdown / vehsound_voice_count would act on it before any load. */
 static voice_t vs_voices[VEHSND_VOICES] = {{-1, 0, -1}, {-1, 0, -1}};
 static float vs_acc, vs_duck, vs_mute, vs_mute_goal;
 static int vs_paused, vs_ready;
+
+/* Machines and controls (DCVF version 3, docs/AUDIO.md "Machine and control loops"): the same attachments_new and function chain, the incoming values from
+ * devices.c device_export_function_values :273-345; they share the 2 voices with the vehicles, ranked by the class priority first (sound_manager.c :2138-2166).
+ * The marker offset of a machine's attachment is not applied (the loop sits at the placement origin). */
 
 /* ---- the pieces ------------------------------------------------------------------------------------------------------------------------------ */
 /* math/periodic_functions.c transition_function_build_table :357-415 (analytic here; OpenCE samples these into 8 bit tables). */
@@ -186,6 +198,19 @@ float vehsound_mode_value(int mode, const vehsnd_in_t *in) {
     return shz_clampf(r, 0.0f, 1.0f);
 }
 
+float vehsound_device_mode_value(int mode, const vehsnd_in_t *in) {
+    float r = 0.0f;
+    switch (mode) {
+    case VEHSND_DEV_POWER: r = in->dev_power; break;
+    case VEHSND_DEV_CHANGE_IN_POWER: r = in->dev_power_change; break;
+    case VEHSND_DEV_POSITION: r = in->dev_position; break;
+    case VEHSND_DEV_CHANGE_IN_POSITION: r = in->dev_position_change; break;
+    case VEHSND_DEV_DELAY: r = in->dev_delay; break;
+    default: break;                                     /* locked and none: 0 (the baker refuses a chain that reads locked) */
+    }
+    return shz_clampf(r, 0.0f, 1.0f);
+}
+
 void vehsound_sample(const dcvh_type_t *t, const vehicle_t *v, vehsnd_in_t *o) {
     memset(o, 0, sizeof(*o));
     o->max_fwd = t->max_fwd < 0.0f ? -t->max_fwd : t->max_fwd;
@@ -256,6 +281,10 @@ static void vs_state_tick(vstate_t *st, const vehsnd_type_t *ty, const vehsnd_in
     float incoming[4];
     for (int i = 0; i < 4; i++) {                       /* object, unit, vehicle write the same slot; the vehicle's wins (nothing here sets two) */
         float v = 0.0f;
+        if (ty->vehicle_type == VEHSND_VT_MACHINE) {    /* a device: its own mode of incoming value i (devices.c device_export_function_values) */
+            incoming[i] = vehsound_device_mode_value(ty->modes[i][2], &in);
+            continue;
+        }
         if (ty->modes[i][1] == VEHSND_UNIT_DRIVER_SEAT_POWER) v = in.seat_power[0];
         else if (ty->modes[i][1] == VEHSND_UNIT_GUNNER_SEAT_POWER) v = in.seat_power[1];
         if (ty->modes[i][2]) v = vehsound_mode_value(ty->modes[i][2], &in);
@@ -321,9 +350,31 @@ static void vs_voice_release(voice_t *v) {
 static void vs_free_tables(void) {
     free(vs_blob);
     vs_blob = NULL;
-    vs_types = NULL; vs_atts = NULL; vs_fns = NULL; vs_loops = NULL; vs_shots = NULL;
-    vs_type_rows = vs_att_rows = vs_loop_rows = vs_block_rows = 0;
+    vs_types = NULL; vs_atts = NULL; vs_fns = NULL; vs_loops = NULL; vs_shots = NULL; vs_machs = NULL;
+    vs_type_rows = vs_att_rows = vs_loop_rows = vs_block_rows = vs_mach_rows = 0;
 }
+
+unsigned vehsound_machine_count(void) { return vs_ready ? vs_mach_rows : 0; }
+
+int vehsound_machine_type(uint32_t tag) {
+    if (!vs_ready) return -1;
+    for (uint32_t i = 0; i < vs_mach_rows; i++)
+        if (vs_machs[i].object == tag) return vs_machs[i].type;
+    return -1;
+}
+
+int vehsound_machine_reach(unsigned type, const float cam[3], const float pos[3]) {
+    if (!vs_ready || type >= vs_type_rows) return 0;
+    const vehsnd_type_t *ty = &vs_types[type];
+    float reach = 0.0f;
+    for (unsigned a = 0; a < ty->att_count; a++) {
+        const vehsnd_att_t *at = &vs_atts[ty->att_first + a];
+        if (at->loop >= 0 && at->max_dist > reach) reach = at->max_dist;
+    }
+    return distance3(cam, pos) <= reach + MACHINE_REACH_MARGIN;
+}
+
+static int vs_tier(const vehsnd_att_t *at) { return vs_old_tiers ? OLD_TIER : at->tier; }
 
 void vehsound_shutdown(void) {
     for (int i = 0; i < VEHSND_VOICES; i++) {
@@ -359,12 +410,19 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
     if (!ok) goto fail;
     vehsnd_header_t h;
     memcpy(&h, vs_blob, sizeof(h));
-    if (memcmp(h.magic, "DCVF", 4) || (h.version != 1 && h.version != 2) || h.type_count > VEHSND_MAX_TYPES || h.block_count > 64) goto fail;
-    uint32_t off_shots = 0;
-    if (h.version == 2) {   /* the sixth offset follows the version 1 header */
-        if ((size_t)size < sizeof(h) + 4) goto fail;
+    if (memcmp(h.magic, "DCVF", 4) || h.version < 1 || h.version > 3 || h.type_count > VEHSND_MAX_TYPES || h.block_count > 64) goto fail;
+    uint32_t off_shots = 0, off_mach = 0, mach_count = 0;
+    vs_old_tiers = h.version < 3;
+    if (h.version >= 2) {   /* the sixth offset follows the version 1 header; version 3 adds the machine table (offset, count) */
+        const size_t head = sizeof(h) + (h.version == 3 ? 12 : 4);
+        if ((size_t)size < head) goto fail;
         memcpy(&off_shots, vs_blob + sizeof(h), 4);
-        if (off_shots < sizeof(h) + 4 || !vs_section_ok((size_t)size, off_shots, 2u * h.type_count, sizeof(vehsnd_shot_t))) goto fail;
+        if (off_shots < head || !vs_section_ok((size_t)size, off_shots, 2u * h.type_count, sizeof(vehsnd_shot_t))) goto fail;
+        if (h.version == 3) {
+            memcpy(&off_mach, vs_blob + sizeof(h) + 4, 4);
+            memcpy(&mach_count, vs_blob + sizeof(h) + 8, 4);
+            if (off_mach < head || mach_count > 4096 || !vs_section_ok((size_t)size, off_mach, mach_count, sizeof(vehsnd_mach_t))) goto fail;
+        }
     }
     if (!vs_section_ok((size_t)size, h.off_types, h.type_count, sizeof(vehsnd_type_t)) || !vs_section_ok((size_t)size, h.off_atts, h.att_count, sizeof(vehsnd_att_t)) ||
         !vs_section_ok((size_t)size, h.off_fns, h.fn_count, sizeof(vehsnd_fn_t)) || !vs_section_ok((size_t)size, h.off_loops, h.loop_count, sizeof(vehsnd_loop_t)) ||
@@ -375,6 +433,10 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
     vs_fns = (const vehsnd_fn_t *)(vs_blob + h.off_fns);
     vs_loops = (const vehsnd_loop_t *)(vs_blob + h.off_loops);
     vs_shots = off_shots ? (const vehsnd_shot_t *)(vs_blob + off_shots) : NULL;
+    vs_machs = off_mach ? (const vehsnd_mach_t *)(vs_blob + off_mach) : NULL;
+    vs_mach_rows = mach_count;
+    for (uint32_t i = 0; i < mach_count; i++)
+        if (vs_machs[i].type >= h.type_count || ((const vehsnd_type_t *)(vs_blob + h.off_types))[vs_machs[i].type].vehicle_type != VEHSND_VT_MACHINE) goto fail;
     vs_type_rows = h.type_count; vs_att_rows = h.att_count; vs_loop_rows = h.loop_count; vs_block_rows = h.block_count;
     for (uint32_t i = 0; i < vs_type_rows; i++) {
         const vehsnd_type_t *t = &vs_types[i];
@@ -476,13 +538,14 @@ void vehsound_update(float dt, const ambient_view_t *view, const vehsnd_source_t
     vs_mute = approach(vs_mute, vs_mute_goal, MUTE_STEP * (float)steps);
 
     for (int i = 0; i < MAX_STATES; i++) vs_states[i].used = 0;
-    cand_t cand[MAX_CAND];
+    cand_t *cand = vs_cand;
     int n = 0;
-    for (int si = 0; si < count && si < VEHICLE_MAX; si++) {
+    for (int si = 0; si < count && si < VEHSND_MAX_SOURCES; si++) {
         const vehsnd_source_t *s = &src[si];
         if (s->type >= vs_type_rows) continue;
         const vehsnd_type_t *ty = &vs_types[s->type];
         if (!ty->att_count) continue;
+        if (ty->vehicle_type == VEHSND_VT_MACHINE && !vehsound_machine_reach(s->type, view->cam, s->origin)) continue;   /* out of every loop's reach: no state this frame */
         vstate_t *st = vs_state_for(s->serial);
         if (!st) continue;
         st->used = 1;
@@ -512,7 +575,7 @@ void vehsound_update(float dt, const ambient_view_t *view, const vehsnd_source_t
             if (g < 0.0f) g = 0.0f;
             g *= distance_law(d[a], at->min_dist) * as->act * as->range;
             cand_t *c = &cand[n++];
-            c->src = si; c->att = (int)a; c->serial = s->serial; c->entry = entry; c->eff = g;
+            c->src = si; c->att = (int)a; c->serial = s->serial; c->entry = entry; c->eff = g; c->tier = vs_tier(at);
             memcpy(c->pos, pos[a], sizeof(c->pos));
             c->pan = pan_toward(view->cam, view->right, pos[a], at->min_dist);
             const int q = (int)(as->pitch * shz_invf(at->natural_pitch) * (float)SFX_PITCH_ONE + 0.5f);
@@ -522,10 +585,10 @@ void vehsound_update(float dt, const ambient_view_t *view, const vehsnd_source_t
     for (int i = 0; i < MAX_STATES; i++)                // a vehicle that is gone (destroyed, erased, a BSP switch) takes its state with it
         if (vs_states[i].inuse && !vs_states[i].used) memset(&vs_states[i], 0, sizeof(vs_states[i]));
 
-    /* the best VEHSND_VOICES by gain; a pair that already sounds counts 30% more so two near-equal ones do not swap */
+    /* the best VEHSND_VOICES: the higher tier (sound class priority, sound_manager.c sound_preempts_sound), then by gain; a pair that already sounds counts 30% more so two near-equal ones do not swap */
     int pick[VEHSND_VOICES], picked = 0;
     float score[MAX_CAND];
-    for (int i = 0; i < n; i++) score[i] = cand[i].eff * (vs_voice_of(cand[i].serial, cand[i].att) ? HYSTERESIS : 1.0f);
+    for (int i = 0; i < n; i++) score[i] = (float)cand[i].tier * TIER_WEIGHT + cand[i].eff * (vs_voice_of(cand[i].serial, cand[i].att) ? HYSTERESIS : 1.0f);
     for (int k = 0; k < VEHSND_VOICES; k++) {
         int best = -1;
         for (int i = 0; i < n; i++) {

@@ -12401,8 +12401,8 @@ static int vehicle_sound_marker(void *user, unsigned type, int marker_index, flo
 /* Once per frame: every created vehicle at its pose, with what its sound functions read, and the listener. The listener is the scripted camera while
  * a cutscene holds it (OpenCE hears from the observer), else the player's view. */
 static void vehicle_sound_frame(float dt) {
-    if (!vehicle_ready) { vehicle_sound_events_clear(); return; }
-    vehsnd_source_t src[VEHICLE_MAX];
+    if (!vehicle_ready && !vehsound_machine_count()) { vehicle_sound_events_clear(); return; }
+    static vehsnd_source_t src[VEHSND_MAX_SOURCES];   /* the vehicles, then the machines in earshot (docs/AUDIO.md "Machine and control loops") */
     int count = 0;
     for (int slot = 0; slot < VEHICLE_MAX; slot++) {
         const vehicle_t *v = &vehicles.v[slot];
@@ -12428,6 +12428,23 @@ static void vehicle_sound_frame(float dt) {
     }
     view.cluster = view.bg_palette = view.sound_env = -1;
     view.dialogue = dialogue_busy();
+    if (vehsound_machine_count()) {   /* the machines and controls with a lsnd attachment, bound into this BSP, whose loops reach the listener; the inputs are the device datum (devices.c device_export_function_values) */
+        for (unsigned i = 0, n = device_fx_count(); i < n && count < VEHSND_MAX_SOURCES; i++) {
+            uint32_t object, tag;
+            float in[5];
+            vehsnd_source_t *s = &src[count];
+            if (!device_fx_row(i, &object, &tag) || devices.dev[object].absent) continue;
+            int type = vehsound_machine_type(tag);
+            if (type < 0 || !devices_frame(&devices, object, s->origin, s->r) || !vehsound_machine_reach((unsigned)type, view.cam, s->origin) ||
+                !devices_function_inputs(&devices, object, in))
+                continue;
+            s->serial = 0x80000000u | object;
+            s->type = (uint16_t)type;
+            memset(&s->in, 0, sizeof(s->in));
+            s->in.dev_power = in[0]; s->in.dev_power_change = in[1]; s->in.dev_position = in[2]; s->in.dev_position_change = in[3]; s->in.dev_delay = in[4];
+            count++;
+        }
+    }
     vehsound_update(dt, &view, src, count);
     /* the solver's one-shots of this frame's ticks: suspension slam and crash (vehicles.c update_suspension :1729, create_crashing_effects :1795),
      * object_impulse_sound_new on the vehicle: its bounding centre */
@@ -16132,7 +16149,7 @@ resident_fallback:
         ambient_init(name, map_file("sfx/ambient.bin"), cluster_at);
         /* vehicle sound (docs/AUDIO.md "Vehicle sound"): the lsnd attachments of the gameplay vehicles; the loop clips of this BSP's vehicles in one read
          * each. After ambient: a map that overfills the sound budget loses vehicle sound before gunfire, footsteps and ambience. No table = silent ships. */
-        if (vehicle_ready) {
+        if (vehicle_ready || campaign_mode) {   /* a map without gameplay vehicles (a10) still has the loops of its machines */
             loading_show("Loading vehicle sound","vehsfx.bin");
             vehsound_load(map_file("sfx/vehsfx.bin"), vehicle_sound_marker, NULL);
         }

@@ -92,6 +92,7 @@ STEPS = {
     "matfx": ["tools/assets/export_matfx.py"],   # sfx/matfx.bin: material effects (water splashes, tyre slip); needs bitmaps + footsteps
     "ambient": ["tools/assets/ambient_bank.py"],   # background sounds + sound scenery loops: play blocks and sfx/ambient.bin; before sfx
     "weapon-audio": ["tools/assets/weapon_audio.py"],
+    "vehicle-audio": ["tools/assets/vehicle_audio.py", "--map", "a10"],   # sfx/vehsfx.bin + the play blocks vehl<n>: the looping sounds of a10's machines (doors, klaxons, the shield generator); no gameplay vehicles. After ambient, before sfx
     "sfx": ["tools/assets/sfx_areas.py"],
 }
 # Explicit groups for --only. Order matters: placements/cinematics read the frozen pin, scripted clips follow the cinematic graphs.

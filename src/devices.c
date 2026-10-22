@@ -11,7 +11,8 @@
 static float clamp01(float x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
 
 /* ---- device sounds (devices.h) ---- */
-static struct { uint32_t id, tag[DEVICE_FX_KINDS]; } fx_rows[DEVICE_FX_MAX];
+static struct { uint32_t id, tag[DEVICE_FX_KINDS], machine; } fx_rows[DEVICE_FX_MAX];
+static float bind_frame[DEVICE_NAMES][12];        /* devices_bind's origin and rotation (a placement frame); not in devices_t: a checkpoint copies that */
 static unsigned fx_count;
 static uint16_t fx_index[DEVICE_NAMES];           /* object name -> row + 1, 0 none (zero at start: no table, no sounds) */
 static struct { uint16_t id; uint8_t kind; } fx_queue[DEVICE_FX_QUEUE];
@@ -24,7 +25,7 @@ static void fx_reset(void) {
 
 int device_fx_load(const void *blob, size_t size) {
     const uint8_t *b = blob;
-    const size_t row = 4 * (1 + DEVICE_FX_KINDS);
+    const size_t row = 4 * (2 + DEVICE_FX_KINDS);
     uint32_t count;
     fx_reset();
     if (!b || size < 8 || memcmp(b, "DCDX", 4)) return -1;
@@ -34,11 +35,21 @@ int device_fx_load(const void *blob, size_t size) {
         const uint8_t *r = b + 8 + (size_t)i * row;
         memcpy(&fx_rows[i].id, r, 4);
         for (int k = 0; k < DEVICE_FX_KINDS; k++) memcpy(&fx_rows[i].tag[k], r + 4 + 4 * k, 4);
+        memcpy(&fx_rows[i].machine, r + 4 + 4 * DEVICE_FX_KINDS, 4);
         if (fx_rows[i].id >= DEVICE_NAMES) { fx_reset(); return -1; }
         fx_index[fx_rows[i].id] = (uint16_t)(i + 1);
     }
     fx_count = count;
     return 0;
+}
+
+unsigned device_fx_count(void) { return fx_count; }
+
+int device_fx_row(unsigned i, uint32_t *object, uint32_t *tag) {
+    if (i >= fx_count) return 0;
+    *object = fx_rows[i].id;
+    *tag = fx_rows[i].machine;
+    return 1;
 }
 
 unsigned device_fx_tags(uint32_t *out, unsigned max) {
@@ -152,7 +163,27 @@ int devices_bind(devices_t *d, unsigned id, const float pos[3], const float rota
         dev->centre[k] = pos[k] + shz_vec3_dot(shz_vec3_init(rotation[k * 3], rotation[k * 3 + 1], rotation[k * 3 + 2]), off);
     dev->forward[0] = rotation[0]; dev->forward[1] = rotation[3]; dev->forward[2] = rotation[6];   /* column 0 */
     dev->bound = 1;
+    memcpy(bind_frame[id], pos, 12);
+    memcpy(bind_frame[id] + 3, rotation, 36);
     return 0;
+}
+
+int devices_frame(const devices_t *d, unsigned id, float origin[3], float r[9]) {
+    if (id >= DEVICE_NAMES || !d->dev[id].valid || !d->dev[id].bound) return 0;
+    memcpy(origin, bind_frame[id], 12);
+    memcpy(r, bind_frame[id] + 3, 36);
+    return 1;
+}
+
+int devices_function_inputs(const devices_t *d, unsigned id, float out[5]) {   /* devices.c device_export_function_values :273-345 */
+    if (id >= DEVICE_NAMES || !d->dev[id].valid) return 0;
+    const device_t *dev = &d->dev[id];
+    out[0] = dev->power;
+    out[1] = dev->power_velocity != 0.0f && dev->v_pow > 0.0f ? clamp01(fabsf(dev->power_velocity) / dev->v_pow) : 0.0f;
+    out[2] = dev->position;
+    out[3] = dev->position_velocity != 0.0f && dev->v_pos > 0.0f ? clamp01(fabsf(dev->position_velocity) / dev->v_pos) : 0.0f;
+    out[4] = dev->delay_max <= 0.0f || (float)dev->delay_ticks == dev->delay_max ? 0.0f : clamp01((float)dev->delay_ticks / dev->delay_max);
+    return 1;
 }
 
 /* World bounds of lo..hi: through skin (node bind space -> model space, 3x4 row major) when given, then the placement. */

@@ -1,12 +1,14 @@
-/* Vehicle sound: the looping sounds OpenCE attaches to vehicles (engines, the dropship, the Pelican's wind and jets, the Banshee, the lifepod).
+/* Vehicle sound: the looping sounds OpenCE attaches to vehicles (engines, the dropship, the Pelican's wind and jets, the Banshee, the lifepod) and,
+ * since DCVF version 3, to machines, controls and light fixtures (doors, klaxons, holo displays: docs/AUDIO.md "Machine and control loops"), which
+ * share the same voices.
  * Data: sfx/vehsfx.bin 'DCVF' (tools/assets/vehicle_audio.py), clips: the sfx index's "play" blocks vehl<n> (loops) and vehs0 (one-shots).
  * OpenCE: objects/objects.c attachments_new :3272-3370 + object_compute_function_values :5144-5290 + object_get_function_value :1548-1580,
  * sound/game_sound.c game_looping_sound_new :357-395 + update_potentially_audible_looping_sound :1183-1300, sound/sound_manager.c
  * update_channel_for_looping_sound :2882-3080 + limit_pitch :1648; docs/AUDIO.md "Vehicle sound".
  *
  * Portable: no KOS, no PVR. The level samples each vehicle (vehsound_sample) and hands the poses to vehsound_update once per frame.
- * Dreamcast adaptation: the AICA has SFX_MAX_LOOPS (9) loop voices, ambient.c keeps 6 and the held weapon charge 1, so the vehicles share VEHSND_VOICES (2): the loudest
- * (vehicle, attachment) pairs win. */
+ * Dreamcast adaptation: the AICA has SFX_MAX_LOOPS (9) loop voices, ambient.c keeps 6 and the held weapon charge 1, so vehicles and machines share VEHSND_VOICES (2): the
+ * higher sound class priority first (sound_manager.c sound_preempts_sound: the attachment's `tier`), then the loudest (source, attachment) pairs win. */
 #ifndef HALO_VEHSOUND_H
 #define HALO_VEHSOUND_H
 
@@ -17,7 +19,10 @@
 #define VEHSND_VOICES 2          /* loop voices left by SFX_MAX_LOOPS 9 - ambient 6 - weapon charge 1 */
 #define VEHSND_MAX_ATT 4         /* sound attachments simulated per vehicle (the Pelican has three) */
 #define VEHSND_MAX_FN 4          /* NUMBER_OF_OUTGOING_OBJECT_FUNCTIONS */
-#define VEHSND_MAX_TYPES 12      /* level.c VEHICLE_TYPES_MAX (CE fidelity G0: d40 has 11 palette types) */
+#define VEHSND_MAX_TYPES 32      /* the vehicle palette rows (level.c VEHICLE_TYPES_MAX 12: d40 has 11) then the machine types of the map (at most 8 on the Alpha maps) */
+#define VEHSND_MAX_MACHINE_SRC 48   /* machines handed to vehsound_update in one frame (the a50 holo room has 34 within earshot) */
+#define VEHSND_MAX_SOURCES (VEHICLE_MAX + VEHSND_MAX_MACHINE_SRC)
+#define VEHSND_VT_MACHINE 0xFF   /* vehsnd_type_t.vehicle_type of a machine type: modes[i][2] is the device mode of incoming value i (VEHSND_DEV_*) */
 
 /* ---- vehsfx.bin rows (little endian; sizes asserted in vehsound.c and tests/test_vehicle_audio.py) ---- */
 typedef struct { char magic[4]; uint16_t version, type_count, att_count, fn_count, loop_count, block_count; uint32_t off_types, off_atts, off_fns, off_loops, off_blocks; } vehsnd_header_t;   /* 36 */
@@ -28,10 +33,12 @@ typedef struct {
     int16_t loop, marker;
     int8_t function;
     uint8_t track_flags;
-    uint16_t pad;
+    uint8_t tier, pad2;          /* tier: the sound class priority (sound_classes.c: vehicle_engine 3, device_door 2, device_machinery / computers 1); a version 1 or 2 file has none: 3 */
     float gain, zero_gain, one_gain, natural_pitch, zero_pitch, one_pitch, min_dist, max_dist, fade_in, fade_out, max_bend;
 } vehsnd_att_t;                                                                                                                                                                   /* 56 */
 typedef struct { uint16_t block, entry, rate, pad; } vehsnd_loop_t;
+/* version 3: one row per placed machine, control or light fixture with a sound: its object name (the devices.h id) and the type row that holds its attachments */
+typedef struct { uint32_t object; uint16_t type, pad; } vehsnd_mach_t;
 /* version 2: two per type, [2 type] the vehi suspension sound, [2 type + 1] its crash sound (vehicles.c update_suspension :1729, create_crashing_effects :1795) */
 typedef struct { uint32_t tag; float gain, zero_gain, one_gain, min_dist, max_dist; } vehsnd_shot_t;                                                                                                              /* 8 */
 
@@ -39,6 +46,8 @@ enum { VEHSND_FN_INVERT = 1, VEHSND_FN_ADDITIVE = 2, VEHSND_FN_ALWAYS_ACTIVE = 4
 enum { VEHSND_TRACK_FADE_IN = 1, VEHSND_TRACK_FADE_OUT = 2 };
 
 /* The mode enums of the tags (halotags UnitFunctionIn / VehicleFunctionIn); the baker refuses a sound function that reads any other. */
+/* The tag enum DeviceIn (devices/devices.c device_export_function_values :273-345); the baker refuses a chain that reads `locked`. */
+enum { VEHSND_DEV_NONE = 0, VEHSND_DEV_POWER = 1, VEHSND_DEV_CHANGE_IN_POWER = 2, VEHSND_DEV_POSITION = 3, VEHSND_DEV_CHANGE_IN_POSITION = 4, VEHSND_DEV_LOCKED = 5, VEHSND_DEV_DELAY = 6 };
 enum { VEHSND_UNIT_NONE = 0, VEHSND_UNIT_DRIVER_SEAT_POWER = 1, VEHSND_UNIT_GUNNER_SEAT_POWER = 2 };
 enum { VEHSND_VEH_NONE = 0, VEHSND_VEH_SPEED_ABSOLUTE = 1, VEHSND_VEH_SPEED_FORWARD = 2, VEHSND_VEH_SPEED_BACKWARD = 3, VEHSND_VEH_CROUCH = 11, VEHSND_VEH_JUMP = 12,
        VEHSND_VEH_HOVER = 33, VEHSND_VEH_THRUST = 34, VEHSND_VEH_ENGINE_HACK = 35, VEHSND_VEH_BOOST = 36 };
@@ -57,6 +66,7 @@ typedef struct {
     uint8_t vehicle_type;        /* Invader order: 1 jeep, 3 plane, 5 fighter */
     uint8_t kinematic;           /* moved by a baked path, not by the solver: hover / thrust / seat power are derived from its motion */
     uint8_t pad;
+    float dev_power, dev_power_change, dev_position, dev_position_change, dev_delay;   /* a machine: the device datum (devices.h devices_function_inputs), each 0..1 */
 } vehsnd_in_t;
 
 /* One live vehicle for one frame. serial (vehicle_t.serial) is the identity of its sound state across frames. */
@@ -74,6 +84,13 @@ typedef int (*vehsound_marker_fn)(void *user, unsigned type, int marker_index, f
 /* Reads the table and preloads this BSP's loop blocks (sfx_preload_block, after sfx_enter_area). 0 on success, -1 when there is no table, it is
  * refused, or it names no sound for this BSP (silence; every other call is then a no-op). */
 int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user);
+/* The machine and control tags that have a sound (version 3): how many, the type row of a tag (the tag index campaign/devfx.bin rows carry; -1 none), and whether a
+ * machine of that type at `pos` can reach the listener at `cam` with any loop (the level hands only those: the room of 34 holo displays costs only its near ones). */
+unsigned vehsound_machine_count(void);
+int vehsound_machine_type(uint32_t tag);
+int vehsound_machine_reach(unsigned type, const float cam[3], const float pos[3]);
+/* devices.c device_export_function_values for one DeviceIn mode; `locked` reads 0 (no chain of a shipped tag reads it, the baker refuses one). */
+float vehsound_device_mode_value(int mode, const vehsnd_in_t *in);
 /* Stops every loop at once and frees the table. Call before sfx_shutdown. Safe without load and twice. */
 void vehsound_shutdown(void);
 /* A one-shot of a vehicle (vehicle_pop_sound_event): kind VEHICLE_SOUND_SUSPENSION / _CRASH of the type, impulse scale 0..1, at pos (the vehicle's
@@ -81,7 +98,8 @@ void vehsound_shutdown(void);
 void vehsound_play_shot(unsigned type, int kind, float scale, const float pos[3], const ambient_view_t *view);
 /* Pause: every voice silent now (the loops keep their phase), back with a short ramp on resume. */
 void vehsound_set_paused(int paused);
-/* Once per frame: dt real seconds, the listener (cam, right, dialogue), the live vehicles. Runs the 30 Hz state for the time that has passed
+/* Once per frame: dt real seconds, the listener (cam, right, dialogue), the live vehicles and the machines in earshot (count <= VEHSND_MAX_SOURCES; a machine
+ * source has a machine type row, serial 0x80000000 | object, origin and r of the placement). Runs the 30 Hz state for the time that has passed
  * (at most 4 ticks), picks the voices, sends the loop updates. */
 void vehsound_update(float dt, const ambient_view_t *view, const vehsnd_source_t *src, int count);
 

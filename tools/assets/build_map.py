@@ -118,6 +118,11 @@ def steps(name):
             order.insert(order.index("campaign") + 1, "vehicle-paths")
             table["vehicle-paths"] = [T + "recorded_paths.py", *m, "--pack"]
         table = {k: table[k] for k in order}
+    else:   # no gameplay vehicles: the looping sounds of the machines and controls still need their play blocks (DCVF version 3, docs/AUDIO.md "Machine and control loops")
+        order = list(table)
+        order.insert(order.index("sfx"), "vehicle-audio")
+        table["vehicle-audio"] = [T + "vehicle_audio.py", *m]
+        table = {k: table[k] for k in order}
     if name in DIALOGUE_MAPS:   # F4: every audio category (the default), the music chunk chains joined to whole streams, the bounded stream index
         order = list(table)
         at = order.index("audio") + 1
