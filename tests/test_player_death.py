@@ -48,7 +48,7 @@ class PlayerDeathWiring(unittest.TestCase):
         loop = source[source.index("main.c:2169 main_lost_map_private / main_death_timer_expired"):]
         self.assertIn("death_timer_start(&death_clock,gameplay.tick)", loop[:1200])
         self.assertIn("death_timer_expired(&death_clock,gameplay.tick,!pause_active)", loop[:1200])
-        self.assertIn("{ paused=5;break; }", loop[:1400])   # the revert: status 5
+        self.assertIn("if(level_resident_ok(video)) goto resident_revert;paused=5;break; }", loop[:1800])   # the revert: status 5 (the quick in place retry first when LEVEL_RESIDENT_RETRY allows it)
 
     def test_a_revert_without_a_checkpoint_resets_the_map(self):
         source = level_source()
