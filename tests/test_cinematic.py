@@ -169,6 +169,22 @@ def velocity_fixture():
     return header + b"".join(struct.pack("<4I", i * 5, 5, 30, 0) for i in range(3)) + events * 3
 
 
+def player_effect_fixture():
+    """Scripted player effects (ops 30 SHAKE, 31 RUMBLE): translation at tick 2, rotation at 2, the two motors at 3, start at 4, stop at 9."""
+    def event(tick, op, arg=0, aux=0, values=()):
+        return struct.pack("<4I8f", tick, op, arg, aux, *values, *([0] * (8 - len(values))))
+    events = b"".join([
+        event(0, 2, values=(0, 0, 0, 0, 0, 0, 1.2, 0)),
+        event(2, 30, 0, 0, (0.01, 0.02, 0.03)),
+        event(2, 30, 0, 1, (1.5, 2.5, 3.5)),
+        event(3, 31, 0, 0, (0.5, 0.25)),
+        event(4, 31, 0, 1, (0.8, 2.0)),
+        event(9, 31, 0, 2, (1.5,)),
+    ])
+    header = struct.pack("<4s5I", b"DCCI", 1, 3, 18, 48, 0)
+    return header + b"".join(struct.pack("<4I", i * 6, 6, 60, 0) for i in range(3)) + events * 3
+
+
 def offset_fixture():
     """Editor OFFSET (op 26): actor 5 moved (1.5, -2, 0.5) and turned 0.7 rad, actor 6 not; actor 5 re-created at tick 2 (CREATE
     resets it to no offset)."""
@@ -238,6 +254,31 @@ class CinematicTests(unittest.TestCase):
         self.assertEqual(e[:5], (3968, NEAR, 0, 0, 0.0))                  # cinematics.c:257 resets the near clip
         self.assertEqual((NEAR, FADE), (23, 24))
 
+    def test_player_effects_compile(self):
+        """hs player_effect_* (OpenCE effects/player_effects.c scripted_player_effect_*) are SHAKE / RUMBLE rows, not omitted approximations."""
+        sys.path.insert(0, str(ROOT / "tools/assets"))
+        from build_cinematics import Compiler, RUMBLE, SHAKE
+        compiler = Compiler.__new__(Compiler)
+        compiler.inventory = {"scripts": []}
+        compiler.events, compiler.tick = [], 4100
+        compiler.approximations = __import__("collections").Counter()
+        def run(name, args):
+            compiler.nodes = self.call_nodes(name, args)
+            compiler.eval(0)
+            return compiler.events[-1]
+        e = run("player_effect_set_max_translation", [(6, 0.01), (6, 0.02), (6, 0.03)])
+        self.assertEqual(e[:4], (4100, SHAKE, 0, 0)); self.assertEqual([round(v, 4) for v in e[4:7]], [0.01, 0.02, 0.03])
+        e = run("player_effect_set_max_rotation", [(6, 1.5), (6, 2.5), (6, 3.5)])
+        self.assertEqual(e[:4], (4100, SHAKE, 0, 1)); self.assertEqual(e[4:7], (1.5, 2.5, 3.5))   # degrees: level.c converts like scripted_player_effect_set_rotation
+        e = run("player_effect_set_max_rumble", [(6, 0.5), (6, 0.25)])
+        self.assertEqual(e[:4], (4100, RUMBLE, 0, 0)); self.assertEqual(e[4:6], (0.5, 0.25))
+        e = run("player_effect_start", [(6, 0.8), (6, 2.0)])
+        self.assertEqual(e[:4], (4100, RUMBLE, 0, 1)); self.assertEqual(e[4:6], (0.800000011920929, 2.0))
+        e = run("player_effect_stop", [(6, 1.5)])
+        self.assertEqual(e[:4], (4100, RUMBLE, 0, 2)); self.assertEqual(e[4], 1.5)
+        self.assertEqual((SHAKE, RUMBLE), (30, 31))
+        self.assertFalse([k for k in compiler.approximations if k.startswith("player_effect")])
+
     def test_camera_transitions_run_in_whole_seconds(self):
         """camera_scripting.c:283 camera_time = (short)transition_time / TICKS_PER_SECOND (integer, cseries.h:34): 200 ticks take 180."""
         sys.path.insert(0, str(ROOT / "tools/assets"))
@@ -258,9 +299,9 @@ class CinematicTests(unittest.TestCase):
         if real.exists():
             data = real.read_bytes()
             for i in range(struct.unpack_from("<I", data, 12)[0]):
-                tick, op, *_ = struct.unpack_from("<4I", data, 72 + i * 48)
+                tick, op, *_ = struct.unpack_from("<4I", data, 24 + 16 * struct.unpack_from("<I", data, 8)[0] + i * 48)
                 if op == CAMERA:
-                    self.assertEqual(struct.unpack_from("<f", data, 72 + i * 48 + 44)[0] % 30, 0, tick)
+                    self.assertEqual(struct.unpack_from("<f", data, 24 + 16 * struct.unpack_from("<I", data, 8)[0] + i * 48 + 44)[0] % 30, 0, tick)
 
     def test_x10_creates_the_machines(self):
         """build_cinematics KINDS: the inventory calls a machine 'device machine' (the old key 'machine' never matched): space_display (autumn_glory_2,
@@ -278,7 +319,7 @@ class CinematicTests(unittest.TestCase):
         first, count = struct.unpack_from("<2I", data, 24)
         creates = {}
         for i in range(first, first + count):
-            tick, op, arg, aux, *values = struct.unpack_from("<4I8f", data, 72 + i * 48)
+            tick, op, arg, aux, *values = struct.unpack_from("<4I8f", data, 24 + 16 * struct.unpack_from("<I", data, 8)[0] + i * 48)
             if op == 3 and arg < 0x8000:   # 0x8000 +: a weapon a biped holds
                 creates.setdefault(names[arg], []).append((tick, aux, int(values[7]) & 15))
         self.assertEqual(creates["space_display"][0], (690, 1704, 5))
@@ -439,7 +480,7 @@ class CinematicTests(unittest.TestCase):
                                 "--profile", str(pin), *flags], check=True, capture_output=True)
                 blob = (scratch / "campaign/cinematics.bin").read_bytes()
                 count = struct.unpack_from("<I", blob, 12)[0]
-                out[label] = [struct.unpack_from("<4I8f", blob, 72 + i * 48) for i in range(count)]
+                out[label] = [struct.unpack_from("<4I8f", blob, 24 + 16 * struct.unpack_from("<I", blob, 8)[0] + i * 48) for i in range(count)]
                 out[label + "_report"] = json.loads((scratch / "campaign/cinematics_report.json").read_text())
         dropped = [e for e in out["legacy"] if e not in out["default"]]
         # only REPRESENTATION events that repeat the object's default are dropped: Model (1), the default for every model,
@@ -468,7 +509,7 @@ class CinematicTests(unittest.TestCase):
             first, count, _, _ = struct.unpack_from("<4I", timeline, 24 + scene * 16)
             actors, recording_tokens, clips = {}, {}, 0
             for i in range(first, first + count):
-                _, op, actor, aux, *_ = struct.unpack_from("<4I8f", timeline, 72 + i * 48)
+                _, op, actor, aux, *_ = struct.unpack_from("<4I8f", timeline, 24 + 16 * struct.unpack_from("<I", timeline, 8)[0] + i * 48)
                 if op == 3:
                     actors[actor] = aux
                     recording_tokens[actor] = 0
@@ -549,6 +590,13 @@ class CinematicTests(unittest.TestCase):
                 subprocess.run([str(exe), str(path), "reject"], check=True)
             path.write_bytes(velocity_fixture())
             subprocess.run([str(exe), str(path), "velocity"], check=True)
+            path.write_bytes(player_effect_fixture())
+            subprocess.run([str(exe), str(path), "playereffect"], check=True)
+            for event, field, value in ((1, 8, 1), (1, 12, 2), (4, 8, 1), (4, 12, 3), (1, 4, 32)):   # SHAKE aux 0..1, RUMBLE aux 0..2, arg 0, ops past 31 refused
+                damaged = bytearray(player_effect_fixture())
+                struct.pack_into("<I", damaged, 72 + event * 48 + field, value)
+                path.write_bytes(damaged)
+                subprocess.run([str(exe), str(path), "reject"], check=True)
             timeline, sidecar = path_fixture()
             path.write_bytes(timeline)
             (tmp / "cinematic_paths.bin").write_bytes(sidecar)
@@ -585,6 +633,23 @@ class CinematicTests(unittest.TestCase):
                 subprocess.run([str(exe), str(real), "source"], check=True)
                 if (real.parent / "cinematic_paths.bin").exists():
                     subprocess.run([str(exe), str(real), "keyes"], check=True)
+
+    def test_scene_tables_agree(self):
+        """One scene table per map (campaign_maps CINEMATIC_SCENES): the editor's copies of a10's names, the option checks, LOCKED for a scene with no skip window."""
+        sys.path.insert(0, str(ROOT / "tools/assets"))
+        sys.path.insert(0, str(ROOT / "tools"))
+        import campaign_maps
+        import cutscene_profiles as cp
+        from mapeditor import formats
+        rows = campaign_maps.cinematic_scenes(campaign_maps.load("a10"))
+        self.assertEqual(tuple(r[0] for r in rows), cp.SCENES)
+        self.assertEqual(cp.SCENES, formats.SCENES)
+        self.assertEqual(cp.SCENES[:3], ("x10", "x20", "x30"))   # the testers' a10 scene ids stay 0 / 1 / 2
+        self.assertEqual([bool(r[2].get("skippable")) for r in rows], [True, True, True, False])
+        with self.assertRaises(ValueError):
+            campaign_maps.cinematic_scenes(type("M", (), {"CINEMATIC_SCENES": (("a", "a", {"colour": 1}),)}))
+        self.assertEqual(campaign_maps.cinematic_scenes(type("M", (), {"MOVIES": ("x", )})), (("x", "x", {"skippable": True}),))
+        self.assertEqual(campaign_maps.cinematic_scenes(type("M", (), {})), ())
 
 
 if __name__ == "__main__":

@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Compile a reduced in-engine x10/x20/x30 timeline from inspected owned assets.
+"""Compile the reduced in-engine scenes of a map (a10: x10/x20/x30) from inspected owned assets.
+
+  python tools/assets/build_cinematics.py [--map a10]
+
+The scenes are the map module's CINEMATIC_SCENES (tools/assets/campaign_maps/__init__.py cinematic_scenes): scene index = the row, its
+static script, options bsp (the first camera's BSP before any switch_bsp), skippable, difficulty (game_difficulty_get_real folded to that
+value), tail (only the statements after that call: a10's x20 handover), player_camera (a tail scene's shot: the unit camera at that flag).
 
 Camera keys, BSP changes, object creates/flags and dialogue use original source.
 Selected actor animations use original compressed clips, decoded offline.
@@ -49,7 +55,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import halotags as ht
 import recorded_paths as rp
-from convert_campaign import scripted_sound_durations
+from convert_campaign import scripted_sound_durations, silent_conversation_durations
 from cutscene_profiles import normalize_representation, lod_code, row_offset
 
 NONE = 0xFFFFFFFF
@@ -84,9 +90,28 @@ EFFECT = 28
 # lower bound: no random here) plus a projectile's initial velocity (projectiles.c :584-592; initial = final: no deceleration :824). DESTROY when it has
 # flown the projectile's maximum range. value[3..5] of the VELOCITY row: the detonation effe tags of the struck metals (DETONATION_MATERIALS, 0 none).
 VELOCITY = 29
+# hs player_effect_* (OpenCE effects/player_effects.c): the scripted camera shake and rumble the scenes drive. SHAKE: aux 0 player_effect_set_max_translation
+# (value[0..2] horizontal, vertical, depth in wu: scripted_player_effect_set_translation :672), aux 1 player_effect_set_max_rotation (value[0..2] yaw, pitch, roll in
+# DEGREES: :397 stores DEGREES_TO_RADIANS). RUMBLE: aux 0 player_effect_set_max_rumble (value[0..1] the two motors, rumble_player_set_scripted_values), aux 1
+# player_effect_start (value[0] maximum intensity, value[1] attack time in SECONDS as the script gives it: :687 ticks = attack_time * 30), aux 2 player_effect_stop (value[0]
+# duration, :711). src/cinematic.c hands them to level.c as CINEMATIC_PLAYER_EFFECT, where the same code as the in-level scripted effect runs (shake in set_camera, rumble.c).
+SHAKE, RUMBLE = 30, 31
+# a10's in-level handover after x20 (docs/CUTSCENE_CENSUS.md C2) is its own scene (campaign_maps/a10.py row "x20_handover", option tail), so that the skip window of x20
+# ends before it; its shot is the unit's camera at the row's player_camera flag
+HANDOVER_EYE_HEIGHT = 0.62   # characters\cyborg\cyborg 'standing camera height'
+HANDOVER_FOV = 1.2217304706573486   # the same tag's 'camera field of view' (70 degrees)
+# cinematic_x20 statements the baked scene does not run: wake (title_escape: the dc_bridge track wakes it), ai_place / vehicle_load_magic / ai_attach_free (AI actors: the pilot crewman,
+# Keyes after the scene), the players' input and camera (campaign events), object_teleport of the players is -1 in eval already.
+HANDOVER_NOT_COMPILED = ("wake", "ai_place", "ai_erase", "vehicle_load_magic", "ai_attach_free", "player_enable_input", "player_camera_control")
 PART_OBJECT_BASE = 0x7000
+SCENE_NAMES = ("x10", "x20", "x30", "x20_handover")   # a10's (campaign_maps/a10.py CINEMATIC_SCENES); a Compiler reads its map's table
+SCENE_LOCKED = 0x100   # src/cinematic.h CINEMATIC_SCENE_LOCKED: the scene's bsp word, a scene START does not skip
+# hs function -> (opcode, aux, argument count)
+PLAYER_EFFECTS = {"player_effect_set_max_translation": (SHAKE, 0, 3), "player_effect_set_max_rotation": (SHAKE, 1, 3), "player_effect_set_max_rumble": (RUMBLE, 0, 2),
+                  "player_effect_start": (RUMBLE, 1, 2), "player_effect_stop": (RUMBLE, 2, 1)}
 _effect_sound_cache = {}
 _effect_object_cache = {}
+MAP = "a10"   # the map whose tags the helpers below read (main --map)
 
 
 # The projectile stops where it hits the structure (projectiles.c projectile_collision :1501-1640): the material response of the struck material type
@@ -100,7 +125,7 @@ def effect_object_parts(tag_index):
     """[(start seconds, model tag, speed wu/tick, range wu, detonation effe tags of DETONATION_MATERIALS (0 none))] of the object (proj) parts of an effe tag's events, events timed by their lower bounds."""
     if tag_index not in _effect_object_cache:
         if not getattr(effect_sound_tags, "tags", None):
-            effect_sound_tags.tags = ht.load_map("a10").tags
+            effect_sound_tags.tags = ht.load_map(MAP).tags
         tags = effect_sound_tags.tags
         out, at = [], 0.0
         if 0 <= tag_index < len(tags) and tags[tag_index].cls == "effe":
@@ -129,7 +154,7 @@ def effect_sound_tags(tag_index):
     """snd! tag indices of every event part of an effe tag (the map's tags)."""
     if tag_index not in _effect_sound_cache:
         if not getattr(effect_sound_tags, "tags", None):
-            effect_sound_tags.tags = ht.load_map("a10").tags
+            effect_sound_tags.tags = ht.load_map(MAP).tags
         tags = effect_sound_tags.tags
         out = []
         if 0 <= tag_index < len(tags) and tags[tag_index].cls == "effe":
@@ -146,7 +171,8 @@ MAX_PATHS = 64
 MAX_PATH_TICKS = 1024   # src/cinematic.c CINE_PATH_TICKS: the hangar marines' walks are 613 and 637 ticks
 MAX_VPATHS = 48         # src/cinematic.c CINE_VPATH_COUNT
 MAX_VPATH_TICKS = 2048  # src/cinematic.c CINE_VPATH_TICKS
-# Scripts `wake`d in parallel with the cutscene thread that the compiler plays inline from their wake tick (the woken thread never advances the camera thread):
+# Scripts `wake`d in parallel with the cutscene thread that the compiler plays inline from their wake tick (the woken thread never advances the camera thread); a10's,
+# another map lists its own in its module's CINEMATIC_WAKE_INLINE:
 # the bridge crew, the hangar's Warthog / Scorpion / Pelican runs and the marines running past (hangar_1, hangar_2: OpenCE hs_wake starts a thread beside the caller)
 # x30 (2026-10-21): the Autumn's pyro and the Covenant fire (autumn_ext wakes heavy_fire_1 / _2 and pass_pyro, minimum_safe_distance safe_pyro, buck_up
 # approach_setup): their effect_new calls are the explosions and the space beams the scene shows
@@ -166,9 +192,9 @@ HELD_BASE = 0x8000   # src/cinematic.h CINEMATIC_HELD_BASE: object index of the 
 _held_cache = {}
 
 
-def a10_tags():
+def map_tags():
     if not hasattr(biped_motion, "tags"):
-        biped_motion.tags = {t.index: t for t in ht.load_map("a10").tags}
+        biped_motion.tags = {t.index: t for t in ht.load_map(MAP).tags}
     return biped_motion.tags
 
 
@@ -182,7 +208,7 @@ def held_weapon(tag):
         return _held_cache[tag]
     result = None
     try:
-        node = a10_tags()[tag].node
+        node = map_tags()[tag].node
         graph = node["animation graph"]
         for entry in node["weapons"]:
             weapon = entry["weapon"]
@@ -219,7 +245,7 @@ def biped_motion(tag, catalog):
     result = None
     try:
         if not hasattr(biped_motion, "tags"):
-            biped_motion.tags = {t.index: t for t in ht.load_map("a10").tags}
+            biped_motion.tags = {t.index: t for t in ht.load_map(MAP).tags}
         node = biped_motion.tags[tag].node
         graph = node["animation graph"]
         _, animations = catalog.graph(graph.id & 0xFFFF)
@@ -229,7 +255,7 @@ def biped_motion(tag, catalog):
         real = held[1] if held else "unarmed"   # the unit's real weapon label (unit_get_current_weapon_label); the others stay as fallbacks
         label = next((l for l in (real, "pistol", "rifle", "unarmed")
                       if rp.find_clip(clips, f"stand {l} idle") or rp.find_clip(clips, f"alert {l} idle")), None)
-        if label and rp.find_clip(clips, f"stand {label} idle"):
+        if label:   # an idle of either base seat: recorded_paths.simulate_biped clip_for falls back stand -> alert (cyborg_unarmed has "alert unarmed idle" only)
             result = clips, label, float(node["moving turning speed"]), float(node["cosine stationary turning threshold"])
     except (KeyError, ValueError, AttributeError):
         result = None
@@ -274,9 +300,20 @@ def object_models(root):
 
 
 class Compiler:
+    # a10's scene table and woken scripts until __init__ reads the map's (a Compiler made with __new__ in the tests is a10's)
+    scene_names = SCENE_NAMES
+    wake_inline = WAKE_INLINE
+    scene_options, difficulty = {}, 1
+
     def __init__(self, inventory, scripts, audio, models, animations=None, recordings=None, profile=None,
-                 model_names=None, emit_redundant_representation=False, baker=None, bounding_offsets=None):
+                 model_names=None, emit_redundant_representation=False, baker=None, bounding_offsets=None, scenes=None, map_name="a10"):
+        import campaign_maps
         self.inventory = inventory
+        # the map module's CINEMATIC_WAKE_INLINE (script name prefixes), else a10's WAKE_INLINE
+        self.wake_inline = tuple(getattr(campaign_maps.load(map_name), "CINEMATIC_WAKE_INLINE", WAKE_INLINE))
+        self.scenes = scenes if scenes is not None else campaign_maps.cinematic_scenes(campaign_maps.load(map_name))
+        self.scene_names = [row[0] for row in self.scenes]
+        self.scene_options, self.difficulty = {}, 1
         self.bounding_offsets = bounding_offsets or {}   # object_bounding_offsets: camera_set_relative's focus
         self.part_objects = 0                             # effect part objects made so far (PART_OBJECT_BASE + n)
         self.baker = baker   # cinematic_vehicles.Baker, or None: vehicle recordings are not replayed
@@ -296,7 +333,8 @@ class Compiler:
         # milliseconds, truncated to 30 Hz ticks. Playback samples can be
         # shorter (or one of several permutations), so do not time HSC waits
         # from converted AICA sample counts.
-        self.durations = scripted_sound_durations(audio, "a10")
+        # a sound the console has no clip for (a map whose dialogue stream is not built yet: d40) keeps its source length: the scene's timing is OpenCE's, only the voice is missing
+        self.durations = {**silent_conversation_durations(audio), **scripted_sound_durations(audio, map_name)}
         self.streamed = set()
         self.dialogue_tags = set()
         for e in audio["entries"]:
@@ -352,7 +390,7 @@ class Compiler:
         template = self.templates.get(index)
         if template:
             model, values, variant = template
-            scene = ("x10", "x20", "x30")[self.scene_index]
+            scene = self.scene_names[self.scene_index]
             override = next((row for row in self.profile.get("actors", [])
                              if row.get("scene") == scene and row.get("object_index") == index), {})
             model = int(override.get("model_tag", model))
@@ -448,6 +486,86 @@ class Compiler:
         end[1] += rows[-1][1] / 1024.0
         end[3] = rows[-1][2] * math.pi / 32768.0
         return self.path_keys[key], start
+
+    def command_list_walk(self, index, number):
+        """hs ai_command_list_by_unit on a biped of the scene (an ai_attach_free actor: d40 x70's marching and running Flood) -> [(tick offset, path number, start pose)]
+        (a long walk is cut into consecutive paths: a DCRP path holds at most MAX_PATH_TICKS ticks within 32 wu of its start), or None.
+        OpenCE (ai/ai_script.c ai_command_list_by_unit -> actor command list, ai/actions.c command list atoms) has the actor walk to each "go to" point, then
+        "wait". The baked scene has no AI: each go to becomes forward throttle facing the point for the ticks the unit's own move-front clip needs to cover the
+        distance (its root motion per frame), "wait" with a time stands that long; a wait without one, a loop, or any other atom ends the walk. The ticks are
+        then walked by recorded_paths.simulate_biped, as a recording is (turning at the biped's own turn speed). Approximation (counted): no pathfinding, the
+        set radius is not honoured, the AI's speed is the clip's."""
+        lists = self.inventory.get("command lists") or []
+        template = self.templates.get(index)
+        if not 0 <= number < len(lists) or not template or template[1][7] != 1.0 or self.animations is None:
+            return None
+        motion = biped_motion(self.object_tags.get(index), self.animations)
+        if not motion:
+            return None
+        clips, label, turn_speed, cosine = motion
+        walk = rp.find_clip(clips, f"stand {label} move-front") or rp.find_clip(clips, f"alert {label} move-front")
+        if walk is None:   # floodcombat_human has no unarmed move clip: the first weapon class that walks (pistol), an approximation (counted)
+            label = next((l for l in ("pistol", "rifle") if rp.find_clip(clips, f"stand {l} move-front") and rp.find_clip(clips, f"stand {l} idle")), label)
+            walk = rp.find_clip(clips, f"stand {label} move-front")
+            if walk is not None: self.approximations["command_list_walk_clip_of_another_weapon"] += 1
+        step = sum(r[0] for r in walk.rows) / max(1, len(walk.rows)) if walk and walk.rows else 0.0
+        if step <= 1e-4:
+            return None
+        pose = self.active.get(index) or template[1]
+        points = lists[number].get("points", [])
+        x, y, controls = pose[0], pose[1], []
+
+        def control(throttle, facing):
+            c = rp.Controls()
+            c.state = c.aiming_speed = c.flags = c.weapon = 0
+            c.throttle, c.facing = throttle, facing
+            c.aiming = c.looking = facing
+            return c
+        for atom in lists[number].get("commands", []):
+            kind, p = atom.get("atom type"), atom.get("point 1", -1)
+            if kind == "go to" and 0 <= p < len(points):
+                tx, ty = points[p]["position"][0], points[p]["position"][1]
+                distance = math.hypot(tx - x, ty - y)
+                if distance > 1e-3:
+                    facing = ((tx - x) / distance, (ty - y) / distance, 0.0)
+                    controls += [control((1.0, 0.0), facing)] * max(1, math.ceil(distance / step))
+                    x, y = tx, ty
+            elif kind == "wait" and atom.get("parameter1", 0) > 0 and controls:
+                controls += [control((0.0, 0.0), controls[-1].facing)] * round(atom["parameter1"] * 30)
+            elif kind in ("animation mode", "set radius", "crouch", "look", "look object", "look player"):
+                continue   # posture and gaze: not baked
+            else:
+                break
+        if len(controls) < 2:
+            return None
+        controls.append(control((0.0, 0.0), controls[-1].facing))
+        samples = rp.simulate_biped(controls, 0.0, 0.0, pose[3], clips, label, turn_speed, cosine)
+        if not samples:
+            return None
+        out, first = [], 0
+        while first < len(samples):   # segments: at most MAX_PATH_TICKS ticks, every sample within 31 wu of the segment's first
+            ox, oy = samples[first][0], samples[first][1]
+            last = first + 1
+            while last < len(samples) and last - first < MAX_PATH_TICKS and abs(samples[last][0] - ox) < 31 and abs(samples[last][1] - oy) < 31:
+                last += 1
+            segment = samples[first:last]
+            key = ("command list", number, self.object_tags[index], round(pose[0], 3), round(pose[1], 3), round(pose[3], 3), first)
+            if key not in self.path_keys:
+                if len(self.paths) >= MAX_PATHS: return out or None
+                names = []
+                for *_, clip, _ in segment:
+                    if clip not in names: names.append(clip)
+                if len(names) > 12 or any(len(n.encode()) >= PATH_NAME for n in names): return out or None
+                q = lambda v, s: max(-32767, min(32767, int(round(v * s))))   # noqa: E731
+                rows = [(q(sx - ox, 1024), q(sy - oy, 1024), q(rp._wrap_angle(yaw) / math.pi, 32768), names.index(clip), min(frame, 255))
+                        for sx, sy, yaw, clip, frame in (segment if len(segment) > 1 else segment * 2)]
+                self.path_keys[key] = len(self.paths)
+                self.paths.append((names, rows))
+            out.append((first, self.path_keys[key], (pose[0] + ox, pose[1] + oy, pose[2], samples[first][2])))
+            first = last
+        end = self.active.setdefault(index, list(template[1]))
+        end[0], end[1], end[3] = pose[0] + samples[-1][0], pose[1] + samples[-1][1], samples[-1][2]
+        return out
 
     def seat_pose(self, child, seat_label):
         """vehicle_load_magic -> unit_enter_seat (units.c :3050): a seated biped plays the seat's idle clip of its own graph ("W-driver unarmed idle", "W-passenger
@@ -571,7 +689,7 @@ class Compiler:
             self.globals[self.nodes[args[0]]["data"] & 0xFFFF] = value
             return value
         if name == "game_difficulty_get_real":
-            return 1  # normal speech branch; gameplay difficulty remains separate
+            return self.difficulty  # the scene's row option "difficulty" (its first value), else 1: the normal speech branch
         if name in ("=", "!=", ">", "<", ">=", "<="):
             a, b = val(0), val(1)
             return {"=": a == b, "!=": a != b, ">": a > b, "<": a < b, ">=": a >= b, "<=": a <= b}[name]
@@ -591,6 +709,12 @@ class Compiler:
                     self.exists.discard(index)
                     self.active.pop(index, None)
                     self.active_models.pop(index, None)
+            return 0
+        if name == "sleep_until":   # hs_evaluate_sleep_until: polled every tick (a script may name a poll interval as arg 1; the scene clock is in whole ticks anyway)
+            for _ in range(108000):
+                if val(0):
+                    break
+                self.tick += 1
             return 0
         if name == "camera_time":
             return max(0, self.camera_end - self.tick)
@@ -696,14 +820,14 @@ class Compiler:
             if parent in self.templates and child in self.templates:
                 if self.markers is None:
                     from cinematic_markers import Markers
-                    self.markers = Markers(self.inventory)
+                    self.markers = Markers(self.inventory, MAP)
                 parent_marker = val(1)
                 child_marker = val(3) if name == "objects_attach" else ""
                 seat_label = None
                 if name == "vehicle_load_magic":
                     seat = self.markers.seat_row(parent, parent_marker)
                     seat_label, parent_marker = seat['label'] or '', seat['marker name']
-                self.emit(ATTACH, child, parent, self.markers.attachment(parent, parent_marker, child, child_marker))
+                self.emit(ATTACH, child, parent, self.markers.attachment(parent, parent_marker, child, child_marker, absent_ok=name == "objects_attach" and "tail" in self.scene_options))
                 if seat_label is not None:
                     self.seat_pose(child, seat_label)
         elif name == "objects_detach":
@@ -726,6 +850,25 @@ class Compiler:
                 self.emit(ANIMATION, index, clip, (float(frames),))
                 self.animation_end[index] = self.tick + frames - 1
                 self.animation_name[index] = (animation, self.tick)   # a recording started under it waits for its end (simulate_recording)
+        elif name in ("scenery_animation_start", "scenery_animation_start_at_frame") and self.animations:
+            # OpenCE objects/scenery.c:215 scenery_animation_start_private: the named animation of the graph from frame_index (clamped to 0 .. frame_count - 1), played
+            # once (scenery_update :143 holds the last frame); an animation the graph does not have is a console warning and changes nothing. ANIMATION value[1]: the start frame
+            index, graph, animation = val(0), val(1), val(2)
+            start = max(0, int(val(3))) if name == "scenery_animation_start_at_frame" else 0
+            if index in self.templates and graph != -1:
+                model = self.active_models.get(index, self.templates[index][0])
+                try:
+                    clip, frames = self.animations.request(self.scene_index, model, graph, animation)
+                except ValueError:
+                    self.approximations["scenery_animation_missing_in_graph"] += 1
+                    return 0
+                start = min(start, frames - 1)
+                self.emit(ANIMATION, index, clip, (float(frames), float(start)))
+                self.animation_end[index] = self.tick + frames - start - 1
+                self.animation_name[index] = (animation, self.tick - start)
+        elif name == "scenery_get_animation_time":
+            # scenery.c:166: frame_count - frame_index - 2, at least 0
+            return max(0, self.animation_end.get(val(0), self.tick) - self.tick - 1)
         elif name == "unit_stop_custom_animation" and self.animations:
             index = val(0)
             if index != -1:
@@ -774,6 +917,15 @@ class Compiler:
                 row = self.recordings[recording]
                 self.unreplayed.append(f"{self.inventory['object names'][index]['name']}: {row[5] if len(row) > 5 else recording} (tick {self.tick})")
             return True
+        elif name == "ai_command_list_by_unit" and self.animations:
+            index, number = val(0), val(1)
+            walk = self.command_list_walk(index, number) if index != -1 else None
+            if walk:
+                for offset, path, start in walk:
+                    self.emit_at(self.tick + offset, PATH, index, path, start)
+                self.approximations["command_list_walked_without_ai"] += 1
+            else:
+                self.approximations[name] += 1
         elif name == "recording_kill":
             index = val(0)
             self.recording_end.pop(index, None)
@@ -784,7 +936,7 @@ class Compiler:
             script = self.inventory["scripts"][val(0)]["name"]
             # Original bridge crew salutes and panic gestures run concurrently.
             # Keep their source start times without advancing the camera thread.
-            if script.startswith(WAKE_INLINE):
+            if script.startswith(self.wake_inline):
                 saved = (self.tick, self.camera_end, self.bsp, self.active, self.active_models, self.exists,
                          self.sound_end, self.animation_end, self.recording_end, self.globals, self.teleported, self.live_vehicle,
                          self.animation_name)
@@ -829,6 +981,10 @@ class Compiler:
             # player_effect_screen_fade_in / _out (player_effects.c:432-460): colour, short ticks, from now
             rgb = [min(1.0, max(0.0, float(val(i)))) for i in range(3)]
             self.emit(FADE, int(name == "fade_out"), max(0, min(32767, round(val(3)))), rgb)
+        elif name in PLAYER_EFFECTS:
+            # player_effects.c scripted_player_effect_*: the arguments are constants of the script (val); level.c runs them on the scene clock like the in-level ones
+            op, aux, count = PLAYER_EFFECTS[name]
+            self.emit(op, 0, aux, tuple(float(val(i)) for i in range(count)))
         elif name == "cinematic_stop":
             # cinematics.c:257: cinematic_stop resets the near clip distance; its letterbox / input / screen effect resets are not compiled
             self.emit(NEAR, values=(0.0,))
@@ -857,9 +1013,9 @@ class Compiler:
                 continue
             if self.markers is None:
                 from cinematic_markers import Markers
-                self.markers = Markers(self.inventory)
+                self.markers = Markers(self.inventory, MAP)
             try:
-                attachment = self.markers.attachment_models(a10_tags()[self.object_tags[arg]].node["model"].tag, held[2], held[0], "")
+                attachment = self.markers.attachment_models(map_tags()[self.object_tags[arg]].node["model"].tag, held[2], held[0], "")
             except (KeyError, ValueError, AttributeError):
                 self.approximations["held_weapon_marker_missing"] += 1
                 continue
@@ -869,9 +1025,43 @@ class Compiler:
             self.approximations["held_weapon"] += 1
         return out
 
+    def statement_name(self, datum):
+        """The function a statement calls: its call node's text, or the script it runs."""
+        r = self.nodes[datum]
+        if r["flags"] & 1:
+            return ""
+        return self.inventory["scripts"][r["index_union"]]["name"] if r["flags"] & 2 else self.nodes[r["child"]].get("text", "")
+
+    def handover(self, script, tail_after, camera_flag):
+        """A tail scene (row option "tail"): a10's in-level scene after the x20 movie (cinematic_x20, the statements after `(cinematic_skip_stop)`): Keyes hands the Chief the pistol. OpenCE disables the
+        player's input and camera (player_enable_input / player_camera_control false), so the player's view is a still shot from the unit's camera at chief_basea10 (option player_camera)
+        (standing camera height 0.62 wu above the unit's origin, the cyborg's camera field of view 1.2217 rad, units.c / bipeds.c camera). Compiled as a scene of its own
+        (it is outside the skip window: cinematic_skip_start covers only `(x20)`), from the script's own statements. What a baked scene cannot be is left out and counted:
+        the AI actors (ai_place of the pilot, ai_attach_free of Keyes), the wake of title_escape (the campaign track wakes it), the players' teleport and input (campaign events)."""
+        root = self.nodes[self.scripts[script]["root"]]
+        statements, next_ = [], self.nodes[root["child"]]["next"]
+        while next_ != NONE:
+            statements.append(next_)
+            next_ = self.nodes[next_]["next"]
+        names = [self.statement_name(s) for s in statements]
+        tail = statements[names.index(tail_after) + 1:]
+        flags = {f["name"]: f for f in self.inventory["cutscene flags"]}
+        flag = flags[camera_flag]
+        eye = (*(float(v) for v in flag["position"][:2]), float(flag["position"][2]) + HANDOVER_EYE_HEIGHT)
+        self.emit(CAMERA, 0xFFFF, self.bsp, (*eye, float(flag["facing"][0]), float(flag["facing"][1]), 0.0, HANDOVER_FOV, 0.0))
+        for datum in tail:
+            name = self.statement_name(datum)
+            if name in HANDOVER_NOT_COMPILED:
+                self.approximations["handover_" + name] += 1
+                continue
+            self.eval(datum)
+
     def compile_scene(self, name):
-        self.scene_index = ("x10", "x20", "x30").index(name)
-        self.events, self.tick, self.camera_end, self.bsp = [], 0, 0, 7 if name == "x10" else 1 if name == "x20" else 6
+        self.scene_index = self.scene_names.index(name)
+        _, script, options = self.scenes[self.scene_index]
+        self.scene_options = options
+        self.difficulty = tuple(options.get("difficulty", (1,)))[0]
+        self.events, self.tick, self.camera_end, self.bsp = [], 0, 0, int(options.get("bsp", 0))
         self.sound_end, self.active, self.active_models, self.globals = {}, {}, {}, {}
         self.speakers = set()
         self.exists = set()
@@ -879,7 +1069,10 @@ class Compiler:
         self.recording_end, self.next_recording_token = {}, 0
         self.teleported, self.live_vehicle = {}, {}
         self.approximations, self.visited, self.peak = Counter(), set(), 0
-        self.call_script(name, 0)
+        if "tail" in options:
+            self.handover(script, options["tail"], options["player_camera"])
+        else:
+            self.call_script(script, 0)
         cameras = [e for e in self.events if e[1] == CAMERA]
         if not cameras:
             raise ValueError(f"scene {name} has no source camera")
@@ -930,14 +1123,24 @@ class Compiler:
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--assets", type=Path, default=ROOT / "assets_build/a10")
-    parser.add_argument("--audio", type=Path, default=ROOT / "assets_build/audio/audio_manifest.json")
+    parser.add_argument("--map", default="a10", help="the campaign map whose CINEMATIC_SCENES are compiled")
+    parser.add_argument("--assets", type=Path, help="default assets_build/<map>")
+    parser.add_argument("--audio", type=Path, help="default: a10 assets_build/audio/audio_manifest.json, else assets_build/<map>/audio/audio_manifest.json")
     parser.add_argument("--profile", type=Path, help="frozen cutscene editor profile snapshot")
     parser.add_argument("--emit-redundant-representation", action="store_true",
                         help="emit REPRESENTATION for every non-default choice, even ones equal to the runtime default")
     parser.add_argument("--no-vehicle-paths", action="store_true",
                         help="do not bake the recorded vehicle paths (cinematic_vpaths.bin); the vehicles hold their pose")
     args = parser.parse_args(argv)
+    global MAP
+    import campaign_maps
+    module = campaign_maps.load(args.map)
+    scene_rows = campaign_maps.cinematic_scenes(module) if module else ()
+    if not scene_rows:
+        raise SystemExit(f"build_cinematics: {args.map} has no CINEMATIC_SCENES")
+    MAP = args.map
+    args.assets = args.assets or ROOT / "assets_build" / args.map
+    args.audio = args.audio or (ROOT / "assets_build/audio/audio_manifest.json" if args.map == "a10" else args.assets / "audio" / "audio_manifest.json")
     campaign = args.assets / "campaign"
     profile = None
     if args.profile:
@@ -967,7 +1170,7 @@ def main(argv=None):
         issues = []
     from cinematic_anims import Catalog
     from inspect_campaign import load_scenario
-    animation_catalog = Catalog(args.assets)
+    animation_catalog = Catalog(args.assets, args.map)
     scenario, _, _ = load_scenario(args.assets)
     recordings = [(row["length of animation"], row["version"], row["recorded animation event stream"].size,
                    row["unit control data version"], row["recorded animation event stream"].bytes(), row["name"])
@@ -976,7 +1179,7 @@ def main(argv=None):
     if not args.no_vehicle_paths:
         try:
             import cinematic_vehicles as cv
-            baker = cv.Baker(args.assets)
+            baker = cv.Baker(args.assets, args.map)
         except (ImportError, OSError, RuntimeError, KeyError, ValueError) as error:
             print(f"  WARNING: vehicle recordings are not baked ({error}); the cutscene vehicles hold their pose", flush=True)
     compiler = Compiler(inventory,
@@ -984,14 +1187,15 @@ def main(argv=None):
                         json.loads(args.audio.read_text()), object_models(args.assets), animation_catalog, recordings,
                         profile, model_names={int(row["tag"]): row["name"] for row in model_rows},
                         emit_redundant_representation=args.emit_redundant_representation, baker=baker,
-                        bounding_offsets=object_bounding_offsets(args.assets))
+                        bounding_offsets=object_bounding_offsets(args.assets), scenes=scene_rows, map_name=args.map)
     compiler.model_tags = {int(row["tag"]) for row in model_rows}
     events, scenes, reports = [], [], []
-    for name in ("x10", "x20", "x30"):
+    for name, _, options in scene_rows:
         rows, duration, bsp, report = compiler.compile_scene(name)
-        scenes.append((len(events), len(rows), duration, bsp))
+        # src/cinematic.h: the scene's first BSP, CINEMATIC_SCENE_LOCKED when OpenCE has no skip window around it
+        scenes.append((len(events), len(rows), duration, bsp | (0 if options.get("skippable") else SCENE_LOCKED)))
         events.extend(rows); reports.append(report)
-    blob = struct.pack("<4s5I", b"DCCI", 1, 3, len(events), EVENT.size, 0)
+    blob = struct.pack("<4s5I", b"DCCI", 1, len(scenes), len(events), EVENT.size, 0)
     blob += b"".join(struct.pack("<4I", *scene) for scene in scenes)
     blob += b"".join(EVENT.pack(*event) for event in events)
     # campaign/cinematic_paths.bin 'DCRP': version, path count; per path the samples, the clip count, the clip names, one record per tick

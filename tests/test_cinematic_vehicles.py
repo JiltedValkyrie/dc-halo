@@ -485,8 +485,9 @@ class HangarCompileTests(unittest.TestCase):
         campaign = cls.scratch / "campaign"
         blob = (campaign / "cinematics.bin").read_bytes()
         count = struct.unpack_from("<I", blob, 12)[0]
-        cls.scenes = [struct.unpack_from("<4I", blob, 24 + 16 * i) for i in range(3)]
-        cls.events = [struct.unpack_from("<4I8f", blob, 72 + i * 48) for i in range(count)]
+        scene_count = struct.unpack_from("<I", blob, 8)[0]
+        cls.scenes = [struct.unpack_from("<4I", blob, 24 + 16 * i) for i in range(scene_count)]
+        cls.events = [struct.unpack_from("<4I8f", blob, 24 + 16 * scene_count + i * 48) for i in range(count)]
         cls.x10 = cls.events[cls.scenes[0][0]:cls.scenes[0][0] + cls.scenes[0][1]]
         cls.report = json.loads((campaign / "cinematics_report.json").read_text())
         cls.vpaths = cv.unpack_vpaths((campaign / "cinematic_vpaths.bin").read_bytes())

@@ -7,7 +7,11 @@ NAME = "a10"
 PLAYABLE = True
 STRICT = True   # an unsupported REQUIRED operation fails the conversion (it must not deadlock a mission)
 FLAGS = 1       # src/campaign.h CAMPAIGN_FLAG_A10_STAGES: the cryo and bridge stages hold BSP switches
-MOVIES = ("x10", "x20", "x30")
+# the three movies (build_cinematics.py): scene 0 x10 starts in a10_space (BSP 7), 1 x20 on the bridge (a10b, 1), 2 x30 in a10g (6); OpenCE wraps
+# each in cinematic_skip_start
+CINEMATIC_SCENES = (("x10", "x10", {"bsp": 7, "skippable": True}), ("x20", "x20", {"bsp": 1, "skippable": True}), ("x30", "x30", {"bsp": 6, "skippable": True}),
+                    # the in-level handover after x20 (docs/CUTSCENE_CENSUS.md C2): outside the skip window, the unit's camera at chief_basea10
+                    ("x20_handover", "cinematic_x20", {"bsp": 1, "tail": "cinematic_skip_stop", "player_camera": "chief_basea10"}))
 SKIPPED_STATICS = {}
 strict_starts = True
 SCOPE = "Dreamcast gameplay adaptation of full a10, not complete HSC emulation"
@@ -137,6 +141,7 @@ def startup_tracks(c, k, start_point):
         c.event("movie", 1)
         points = c.inv["cutscene flags"]
         c.event("teleport", next(i for i,p in enumerate(points) if p["name"]=="chief_basea10"))
+        c.event("movie", [row[0] for row in CINEMATIC_SCENES].index("x20_handover"))   # cinematic_x20 after the skip window: Keyes hands the Chief the pistol (docs/CUTSCENE_CENSUS.md C2), not skippable
         c.set_constant(c.globals["mark_bridge_cutscene"], 1)
         c.set_constant(c.globals["play_music_a10_03"], 1)
         c.set_constant(k.STAGE_GLOBAL, 2)

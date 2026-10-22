@@ -797,7 +797,8 @@ OP_LOD = 21         # aux 1 high / 2 low: the actor's character LOD (src/cinemat
 OP_NEAR = 23         # cinematic_set_near_clip_distance: v0 the distance, 0 = default (no actor state; timeline.screen_events)
 OP_FADE = 24         # fade_in (arg 0) / fade_out (arg 1): aux ticks, v0..v2 the colour (no actor state; timeline.screen_events)
 NONE = 0xFFFFFFFF
-SCENES = ("x10", "x20", "x30")
+SCENES = ("x10", "x20", "x30", "x20_handover")   # = cutscene_profiles.SCENES, a10's CINEMATIC_SCENES (tests/test_cinematic.py pins it)
+EDITOR_SCENES = SCENES[:3]   # the scenes the editor lists: a10's movies; the x20 handover (a tail scene, a 6 s still shot) is compiled, not edited
 
 
 @dataclass
@@ -809,9 +810,10 @@ class Dcci:
 
 def parse_dcci(data):
     magic, version, scene_count, event_count, event_size, zero = struct.unpack_from("<4s5I", data, 0)
-    if magic != b"DCCI" or event_size != 48 or scene_count != 3:
-        raise ValueError("cinematics.bin is not a DCCI v1 file with 3 scenes")
-    scenes = [struct.unpack_from("<4I", data, 24 + 16 * i) for i in range(scene_count)]
+    if magic != b"DCCI" or event_size != 48 or not 1 <= scene_count <= 8:
+        raise ValueError("cinematics.bin is not a DCCI v1 file with 1 .. 8 scenes")
+    # the scene's bsp word: its first BSP in the low byte, flags above (src/cinematic.h CINEMATIC_SCENE_BSP / _LOCKED)
+    scenes = [(*struct.unpack_from("<3I", data, 24 + 16 * i), struct.unpack_from("<I", data, 36 + 16 * i)[0] & 0xFF) for i in range(scene_count)]
     events = np.frombuffer(data, CCI_EVENT, event_count, 24 + 16 * scene_count)
     return Dcci(scenes, events, version)
 

@@ -217,6 +217,28 @@ int main(int argc, char **argv) {
         cinematic_unload();
         return 0;
     }
+    if (argc == 3 && !strcmp(argv[2], "playereffect")) {
+        /* tests/test_cinematic.py player_effect_fixture: OP_SHAKE / OP_RUMBLE (player_effects.c scripted_player_effect_*) reach level.c as CINEMATIC_PLAYER_EFFECT, in tick order */
+        cinematic_event_t ev;
+        assert(cinematic_start(0) == 0);
+        assert(!cinematic_pop_event(&ev));                                   /* nothing before tick 2 */
+        assert(cinematic_update(2.01f / 30.0f) == 1);
+        assert(cinematic_pop_event(&ev) && ev.type == CINEMATIC_PLAYER_EFFECT && ev.tag == CINEMATIC_FX_TRANSLATION);
+        assert(fabsf(ev.pos[0] - 0.01f) < 1e-6f && fabsf(ev.pos[1] - 0.02f) < 1e-6f && fabsf(ev.pos[2] - 0.03f) < 1e-6f);
+        assert(cinematic_pop_event(&ev) && ev.type == CINEMATIC_PLAYER_EFFECT && ev.tag == CINEMATIC_FX_ROTATION);
+        assert(ev.pos[0] == 1.5f && ev.pos[1] == 2.5f && ev.pos[2] == 3.5f);   /* degrees, as the script gives them */
+        assert(!cinematic_pop_event(&ev));
+        assert(cinematic_update(1.0f / 30.0f) == 1);                         /* tick 3 */
+        assert(cinematic_pop_event(&ev) && ev.type == CINEMATIC_PLAYER_EFFECT && ev.tag == CINEMATIC_FX_RUMBLE_SET && ev.pos[0] == 0.5f && ev.pos[1] == 0.25f);
+        assert(cinematic_update(1.0f / 30.0f) == 1);                         /* tick 4 */
+        assert(cinematic_pop_event(&ev) && ev.type == CINEMATIC_PLAYER_EFFECT && ev.tag == CINEMATIC_FX_RUMBLE_START && fabsf(ev.pos[0] - 0.8f) < 1e-6f && ev.pos[1] == 2.0f);
+        assert(!cinematic_pop_event(&ev));
+        assert(cinematic_update(5.0f / 30.0f) == 1);                         /* tick 9 */
+        assert(cinematic_pop_event(&ev) && ev.type == CINEMATIC_PLAYER_EFFECT && ev.tag == CINEMATIC_FX_RUMBLE_STOP && ev.pos[0] == 1.5f);
+        assert(!cinematic_pop_event(&ev));
+        cinematic_unload();
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[2], "lod")) {
         /* tests/test_cinematic.py lod_fixture: OP_LOD sets the actor's editor LOD; CREATE resets it to auto */
         assert(cinematic_start(0) == 0);
@@ -382,7 +404,19 @@ int main(int argc, char **argv) {
             printf("scene %u source playback: %u audio events, %u peak actors\n", scene, audio_count, max_actors);
         }
     }
-    assert(cinematic_start(3) == -1 && !cinematic_frame()->actor_count);
+    if (cinematic_scene_count() > 3) {
+        /* docs/CUTSCENE_CENSUS.md C2: a10's scene 3 is the in-level handover after x20 (tools/assets/campaign_maps/a10.py "x20_handover"), outside the skip window; the three movies are skippable */
+        assert(cinematic_scene_count() == 4);
+        assert(cinematic_scene_skippable(0) && cinematic_scene_skippable(1) && cinematic_scene_skippable(2) && !cinematic_scene_skippable(3));
+        assert(cinematic_start(3) == 0 && cinematic_frame()->bsp == 1 && cinematic_frame()->duration > 5.0f && cinematic_frame()->duration < 8.0f);
+        unsigned seen_actors = 0, status = 1;
+        while (status == 1) {
+            status = (unsigned)cinematic_update(1.0f / 30.0f);
+            seen_actors = cinematic_frame()->actor_count > seen_actors ? cinematic_frame()->actor_count : seen_actors;
+        }
+        assert(status == 0 && seen_actors == 3);   /* Keyes, the pistol, the pilot's chair */
+    }
+    assert(cinematic_start(cinematic_scene_count()) == -1 && !cinematic_frame()->actor_count);
     cinematic_unload(); cinematic_unload();
     assert(cinematic_start(0) == -1);
     puts("cinematic timeline, skip/restart and camera interpolation checks passed");

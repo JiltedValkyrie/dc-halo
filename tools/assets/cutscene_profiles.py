@@ -76,7 +76,8 @@ NEVER_DISABLE_KINDS = ("machine", "control")
 # meshes: the editor refuses Card for them, a profile that holds one is corrected when it loads (upgrade_profile), and the .pl
 # writer stores Model for every such placement (convert_placements.py), src/level.c ignores a card request for them as well.
 NEVER_CARD_KINDS = NEVER_DISABLE_KINDS
-SCENES = ("x10", "x20", "x30")
+import campaign_maps   # noqa: E402
+SCENES = tuple(row[0] for row in campaign_maps.cinematic_scenes(campaign_maps.load("a10")))   # a10's scene table (campaign_maps/a10.py CINEMATIC_SCENES)
 IDENTITY_FILES = ("campaign/inventory.json", "campaign/scripts.json")
 LEGACY_FILES = ("campaign/inventory.json", "campaign/scripts.json", "models.json", "bitmaps.json", "impostors.json")
 SOURCE_FILES = IDENTITY_FILES   # kept name: what source_fingerprint hashes
@@ -811,7 +812,8 @@ def read_cinematics(path: Path):
     magic, version, scene_count, count, size, _ = struct.unpack_from("<4s5I", data)
     if magic != b"DCCI" or size != 48 or len(data) != 24 + scene_count * 16 + count * 48:
         raise ValueError(f"{path}: not a DCCI pack")
-    scenes = [struct.unpack_from("<4I", data, 24 + i * 16) for i in range(scene_count)]
+    # the scene's bsp word: its first BSP in the low byte, flags above (src/cinematic.h CINEMATIC_SCENE_BSP / _LOCKED)
+    scenes = [(*struct.unpack_from("<3I", data, 24 + i * 16), struct.unpack_from("<I", data, 36 + i * 16)[0] & 0xFF) for i in range(scene_count)]
     base = 24 + scene_count * 16
     events = [struct.unpack_from("<4I8f", data, base + i * 48) for i in range(count)]
     return {"scenes": scenes, "events": events}
