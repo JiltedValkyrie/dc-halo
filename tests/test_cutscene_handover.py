@@ -101,7 +101,7 @@ class HandoverTests(unittest.TestCase):
 
     def test_the_movie_is_unchanged(self):
         rows, duration, bsp, report = self.compiler.compile_scene("x20")
-        self.assertEqual((len(rows), duration, bsp), (254, 4186, 1))                    # C4 added 10 rows to the 244 of the older build; the handover adds none
+        self.assertEqual((len(rows), duration, bsp), (259, 4186, 1))                    # C4 added 10 rows to the 244 of the older build; the 5 unit_set_seat "alert" idle loops of the fidelity queue; the handover adds none
 
 
 @needs_a10
@@ -144,6 +144,46 @@ class SceneStatementTests(unittest.TestCase):
                 self.assertEqual(shift, 0 if a <= 4262 else 5 if a <= 4696 else 10, (key[:3], a, b))
                 moved[shift] += 1
         self.assertTrue(all(moved.values()), moved)           # some events before, between and after the two calls
+
+    def test_unit_set_seat_loops_the_seats_idle_and_the_recording_takes_the_pose_over(self):
+        # units.c:3639 unit_scripting_set_seat -> magic_seat_index, :10269 the desired base seat, :8151 '<seat> <weapon> idle' (the idle state loops, :8038): ANIMATION value[2] = 1
+        rows, duration, _, report = self.compiler.compile_scene("x10")
+        names = [n["name"] for n in self.inventory["object names"]]
+        anim = lambda who: [(r[0], r[3] == self.bc.NONE, r[6]) for r in rows if r[1] == self.bc.ANIMATION and r[2] == names.index(who)]   # noqa: E731
+        self.assertEqual(anim("keyes_x10_space"), [(690, False, 1.0)])                  # "alert" at 2:23: his alert idle for the rest of the shot
+        johnson = anim("johnson")
+        self.assertEqual(johnson[:3], [(4262, False, 1.0), (4262, True, 0.0)] + johnson[2:3])   # set_seat, then recording_play at once: the loop ends
+        self.assertTrue(johnson[2][1] is False and johnson[2][2] == 0.0)                  # the custom animation that follows is played once
+        # no loop runs under a recording: a RECORDING start (aux = token, value[0] = recording number) ends it first
+        looping = set()
+        for r in rows:
+            if r[1] == self.bc.ANIMATION:
+                (looping.add if r[3] != self.bc.NONE and r[6] == 1.0 else looping.discard)(r[2])
+            elif r[1] == self.bc.RECORDING and r[3] != 0:
+                self.assertNotIn(r[2], looping, (r[0], names[r[2]] if r[2] < len(names) else r[2]))
+        # johnson's walk (recording "static blue band vert", started in the same tick) is in the alert clip family
+        path = next(r for r in rows if r[1] == self.bc.PATH and r[2] == names.index("johnson") and r[0] == 4262)
+        clips = self.compiler.paths[path[3]][0]
+        self.assertTrue(clips and all(c.startswith("alert") for c in clips), clips)
+        counted = report["approximations"]
+        self.assertGreater(counted["unit_set_seat_idle_loop"], 0)
+        self.assertNotIn("unit_set_seat_without_clip", counted)
+
+    def test_unit_set_seat_alert_family_is_the_walk_of_a_recording_with_the_seat(self):
+        # recorded_paths.simulate_biped magic_seat: the clip family of the magic seat, the force alert control bit still wins (units.c:10273)
+        import recorded_paths as rp
+        clip = lambda name: rp.Clip(name, 4, 0, [(0.0, 0.0, 0.0)] * 4)   # noqa: E731
+        clips = {n: clip(n) for n in ("stand pistol idle", "alert pistol idle")}
+        controls = []
+        for flags in (0, 0, rp.CONTROL_FORCE_ALERT):
+            c = rp.Controls()
+            c.state, c.aiming_speed, c.flags, c.weapon = 0, 0, flags, 0
+            c.throttle, c.facing, c.aiming, c.looking = (0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 0.0, 0.0)
+            controls.append(c)
+        plain = rp.simulate_biped(controls, 0.0, 0.0, 0.0, clips, "pistol", 3.0, 0.9)
+        seated = rp.simulate_biped(controls, 0.0, 0.0, 0.0, clips, "pistol", 3.0, 0.9, magic_seat="alert")
+        self.assertEqual([c[3] for c in plain], ["stand pistol idle"] * 2 + ["alert pistol idle"])   # the third tick forces alert whatever the seat
+        self.assertEqual({c[3] for c in seated}, {"alert pistol idle"})
 
 
 if __name__ == "__main__":

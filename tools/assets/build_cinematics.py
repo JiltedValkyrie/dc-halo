@@ -193,6 +193,7 @@ KINDS = {"scenery": ("scenery", "scenery palette", 0), "biped": ("bipeds", "bipe
 
 
 _motion_cache = {}
+BASE_SEATS = ("asleep", "alert", "stand", "crouch", "flee", "flaming")   # OpenCE units.c:7770 base_seat_labels; any other label makes magic_seat_index NONE (:7779 seat_label_to_base_seat_index)
 HELD_BASE = 0x8000   # src/cinematic.h CINEMATIC_HELD_BASE: object index of the weapon a biped holds = this + the biped's (cinematic.c destroys it with the holder)
 _held_cache = {}
 
@@ -349,6 +350,7 @@ class Compiler:
                 self.dialogue_tags.add(e["tag"])
         self.templates = {}
         self.animation_end, self.animation_name = {}, {}   # per scene (compile_scene resets them); here for callers that create without a scene
+        self.seats, self.seat_loop = {}, {}
         self.game_skips, self.stop_origin = [], {}
         self.profile = profile or {"schema": 2, "id": "", "name": "Source", "actors": [], "placements": []}
         self.animations = animations
@@ -393,6 +395,8 @@ class Compiler:
         self.exists.add(index)
         for table in (getattr(self, "animation_end", {}), getattr(self, "animation_name", {})):
             table.pop(index, None)   # a new object plays no user animation
+        for table in (getattr(self, "seats", {}), getattr(self, "seat_loop", {})):
+            table.pop(index, None)   # nor has it a magic seat (units.c:2554 unit_new: magic_seat_index NONE)
         template = self.templates.get(index)
         if template:
             model, values, variant = template
@@ -468,11 +472,12 @@ class Compiler:
             self.approximations["recorded_biped_held_by_custom_animation"] += 1
             if user is None:
                 self.approximations["recorded_biped_custom_animation_without_root_motion"] += 1
-        key = (recording, self.object_tags[index], round(pose[3], 3), skip, held, user.name if user else None, user_frame)
+        seat = self.seats.get(index)   # unit_set_seat: the base seat of the clip family the controls play in (units.c:10269)
+        key = (recording, self.object_tags[index], round(pose[3], 3), skip, held, user.name if user else None, user_frame, seat)
         if key not in self.path_keys:
             if len(self.paths) >= MAX_PATHS: return None
             samples = rp.simulate_biped(controls, 0.0, 0.0, pose[3], clips, label, turn_speed, cosine,
-                                        held=held, user=user, user_frame=user_frame or 0)
+                                        held=held, user=user, user_frame=user_frame or 0, magic_seat=seat)
             if not samples or len(samples) > MAX_PATH_TICKS: return None
             names = []
             for _, _, _, clip, _ in samples:
@@ -595,6 +600,58 @@ class Compiler:
         pose = self.active.get(child) or template[1]
         self.emit(PATH, child, self.path_keys[key], (pose[0], pose[1], pose[2], pose[3]))
         self.approximations["seated_unit_seat_clip"] += 1
+
+    def seat_idle(self, index):
+        """-> the ANIMATION loop row's clip and frame count for a unit whose magic seat (unit_set_seat) is not the default, else None.
+        OpenCE units.c:10269 unit_update_animation: magic_seat_index replaces the desired base seat, units.c:8151 unit_set_or_test_seat_and_weapon_label then
+        plays '<seat> <weapon> idle' (the weapon label is unit_get_current_weapon_label, :10163) and the idle state loops (:8038 unit_animation_state_loops).
+        The weapon falls back as biped_motion does (the unit's real class, pistol, rifle, unarmed); a permutation of the name is the first one (the port has
+        no random permutation choice here: the captain's 'alert unarmed idle%1' / '%2' are both an alert stance)."""
+        seat = self.seats.get(index)
+        template = self.templates.get(index)
+        if seat in (None, "stand") or not template or template[1][7] != 1.0 or self.animations is None or self.object_tags.get(index) is None:
+            return None
+        motion = biped_motion(self.object_tags.get(index), self.animations)
+        if not motion:
+            return None
+        clips = motion[0]
+        held = held_weapon(self.object_tags[index])
+        for label in dict.fromkeys((held[1] if held else "unarmed", "pistol", "rifle", "unarmed")):
+            clip = rp.find_clip(clips, f"{seat} {label} idle")
+            if clip is not None:
+                break
+        else:
+            return None
+        if self.markers is None:
+            from cinematic_markers import Markers
+            self.markers = Markers(self.inventory, MAP)
+        try:
+            graph = self.markers.object_tag(index).node["animation graph"].tag.index
+            model = self.active_models.get(index, template[0])
+            return self.animations.request(self.scene_index, model, graph, clip.name)
+        except (KeyError, AttributeError, ValueError):
+            return None
+
+    def busy_with_clip(self, index):
+        """A custom animation or a recording owns the unit's pose now (units.c:8013 unit_animation_state_interruptable refuses a state change out of a user animation)."""
+        return self.animation_end.get(index, -1) > self.tick or self.recording_end.get(index, (0, 0, False))[0] > self.tick
+
+    def apply_seat(self, index):
+        """Start (or end) the looping idle of the unit's magic seat on the scene clock: ANIMATION value[2] = 1 loops the clip (src/cinematic.c OP_ANIMATION)."""
+        found = self.seat_idle(index)
+        if found:
+            clip, frames = found
+            self.emit(ANIMATION, index, clip, (float(frames), 0.0, 1.0))
+            self.seat_loop[index] = self.seats[index]
+            self.approximations["unit_set_seat_idle_loop"] += 1
+        elif index in self.seat_loop:
+            self.emit(ANIMATION, index, NONE)   # the default idle again
+            self.seat_loop.pop(index)
+            self.approximations["unit_set_seat_default_idle"] += 1
+        elif self.seats.get(index) not in (None, "stand"):
+            self.approximations["unit_set_seat_without_clip"] += 1
+        else:
+            self.approximations["unit_set_seat_default_idle"] += 1
 
     def bsp_name(self):
         """The collision BSP of the shot: structure bsps[self.bsp], e.g. levels\\a10\\x10hangar -> x10hangar."""
@@ -856,6 +913,7 @@ class Compiler:
                 self.emit(ANIMATION, index, clip, (float(frames),))
                 self.animation_end[index] = self.tick + frames - 1
                 self.animation_name[index] = (animation, self.tick)   # a recording started under it waits for its end (simulate_recording)
+                self.seat_loop.pop(index, None)
         elif name in ("unit_open", "unit_close") and self.animations:
             # units.c:5436 unit_open / :5448 unit_close: unit_animation_set_state(_unit_state_opening / _closing), the clip "<unit label> opening" / "closing" of the unit's own graph
             # (a10 x30's lifepod_docked graph: stand opening, stand closing, stand fixed idle); it plays once and holds its last frame like any user animation
@@ -868,8 +926,23 @@ class Compiler:
                 self.emit(ANIMATION, index, clip, (float(frames),))
                 self.animation_end[index] = self.tick + frames - 1
                 self.animation_name[index] = (animation, self.tick)
+                self.seat_loop.pop(index, None)
             else:
                 self.approximations[name + "_without_clip"] += 1
+        elif name == "unit_set_seat":
+            # units.c:3639 unit_scripting_set_seat: magic_seat_index = the base seat of the label (any label that is none of asleep, alert, stand, crouch, flee, flaming
+            # clears it, :7779). A recording or custom animation in progress decides the pose until it ends: the recording's walk is simulated in the seat's clip family
+            # (simulate_recording), a custom animation holds its last frame as before.
+            index, label = val(0), str(val(1)).lower()
+            if index in self.templates and index in self.exists:
+                if label in BASE_SEATS:
+                    self.seats[index] = label
+                else:
+                    self.seats.pop(index, None)
+                if self.busy_with_clip(index):
+                    self.approximations["unit_set_seat_while_clip_plays"] += 1
+                else:
+                    self.apply_seat(index)
         elif name == "game_skip_ticks":
             # main.c:1639 main_skip -> :2045 main_skip_private: game_time_update runs `ticks` more times at the end of this tick, so game time (every script's sleep) is `ticks`
             # ahead of the world (animations, recordings, camera moves); main_skip refuses more than 15. compile_scene maps the events after this tick earlier by it.
@@ -901,6 +974,9 @@ class Compiler:
                 self.emit(ANIMATION, index, NONE)
                 self.animation_end.pop(index, None)
                 self.animation_name.pop(index, None)
+                self.seat_loop.pop(index, None)
+                if self.seat_idle(index) and not self.busy_with_clip(index):
+                    self.apply_seat(index)   # the unit is back in its desired state: the magic seat's idle
         elif name in ("recording_play", "recording_play_and_delete", "recording_play_and_hover"):
             index, recording = val(0), val(1)
             if index == -1:
@@ -918,6 +994,8 @@ class Compiler:
             token = self.next_recording_token
             self.recording_end[index] = (self.tick + length, token,
                                          name == "recording_play_and_delete")
+            if self.seat_loop.pop(index, None) is not None:
+                self.emit(ANIMATION, index, NONE)   # the recording's clips (path) take the pose over from the seat's idle loop
             self.emit(RECORDING, index, token, (float(recording),))
             self.live_vehicle.pop(index, None)
             path = self.simulate_recording(index, recording)
@@ -1073,16 +1151,18 @@ class Compiler:
     def apply_game_skips(self):
         """game_skip_ticks: an event the scripts make after a skip happens that many world ticks earlier than the script clock says (see the hs handler). Sound stops keep the
         sound's own length (the audio runs on world time): their start moves, the end follows it."""
-        skips = self.game_skips
-        if not skips:
+        if not self.game_skips:
             return
-        shift = lambda t: t - sum(n for at, n in skips if at < t)   # noqa: E731
         events = []
         for i, e in enumerate(self.events):
-            origin = self.stop_origin.get(i)
-            events.append(((shift(origin) + e[0] - origin) if origin is not None else shift(e[0]), *e[1:]))
+            events.append((self.skipped_tick(e[0], self.stop_origin.get(i)), *e[1:]))
         self.events = events
-        self.tick = shift(self.tick)
+        self.tick = self.skipped_tick(self.tick)
+
+    def skipped_tick(self, tick, origin=None):
+        """The scene tick of a row emitted at script `tick` after the game_skip_ticks calls; origin: a sound stop's start tick (it keeps its distance from the start)."""
+        shift = lambda t: t - sum(n for at, n in self.game_skips if at < t)   # noqa: E731
+        return (shift(origin) + tick - origin) if origin is not None else shift(tick)
 
     def device_sounds(self, index):
         """The snd! tags of a machine's device effects (open, close, opened, closed, depowered, repowered, delay: the same rows as campaign/devfx.bin), none for anything else."""
@@ -1138,6 +1218,7 @@ class Compiler:
         self.speakers = set()
         self.exists = set()
         self.animation_end, self.animation_name = {}, {}
+        self.seats, self.seat_loop = {}, {}
         self.recording_end, self.next_recording_token = {}, 0
         self.teleported, self.live_vehicle = {}, {}
         self.approximations, self.visited, self.peak = Counter(), set(), 0

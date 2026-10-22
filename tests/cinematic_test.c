@@ -123,15 +123,21 @@ int main(int argc, char **argv) {
         assert(actor_of(5)->animation_index == 4);
         assert(cinematic_update(1.0f / 30.0f) == 1);   /* tick 51.5 */
         assert(actor_of(5)->animation_index == -1 && actor_of(6)->animation_index == 3);
+        assert(!actor_of(5)->animation_loops && !actor_of(6)->animation_loops);
+        assert(cinematic_update(4.0f / 30.0f) == 1);   /* tick 55.5: a looping clip (ANIMATION value[2] = 1) replaces actor 6's held one and never ends */
+        assert(actor_of(6)->animation_index == 5 && actor_of(6)->animation_loops && actor_of(6)->animation_end > 1.0e30f);
+        assert(cinematic_update(4.0f / 30.0f) == 1);   /* tick 59.6 */
+        assert(actor_of(6)->animation_index == 5 && actor_of(6)->animation_loops && actor_of(5)->animation_index == -1);
         cinematic_unload();
         return 0;
     }
     if (argc == 3 && !strcmp(argv[2], "keyes")) {
-        /* the real x10 pack: KEYES (actor 206) plays how_did_they (clip 0, 184 frames) from tick 1510, his recording keyes_walk_1 starts at 1706;
+        /* the real x10 pack: KEYES (actor 206) loops his magic seat's alert idle (clip 0) from tick 1305 (unit_set_seat "alert"), plays how_did_they (clip 1, 184 frames, once)
+         * from tick 1510, his recording keyes_walk_1 starts at 1706;
          * OpenCE leaves the user animation at 1693, so from 1706 he walks in his own move clip, not as the held last frame */
         assert(cinematic_start(0) == 0);
         while (cinematic_frame()->elapsed * 30.0f < 1690.0f) assert(cinematic_update(1.0f / 30.0f) == 1);
-        assert(actor_of(206) && actor_of(206)->animation_index == 0);
+        assert(actor_of(206) && actor_of(206)->animation_index == 1 && !actor_of(206)->animation_loops);
         while (cinematic_frame()->elapsed * 30.0f < 1800.0f) assert(cinematic_update(1.0f / 30.0f) == 1);
         const cinematic_actor_t *k = actor_of(206);
         assert(k && k->path >= 0 && k->animation_index == -1 && k->locomotion_clip);

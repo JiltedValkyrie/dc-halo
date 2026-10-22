@@ -39,6 +39,9 @@ typedef struct {
      * applies the desired state (:10491 unit_animation_set_state), so a unit under a recording walks on in its move clip. Only an actor with a path
      * (path >= 0) leaves its clip there (cinematic.c end_custom_animations); the others hold the last frame (docs/CAMPAIGN_PRESENTATION.md). */
     float animation_end;
+    /* ANIMATION value[2] = 1: the clip loops (a unit's idle in its magic seat, units.c:10269 with :8038 unit_animation_state_loops: the idle state loops). animation_end is then
+     * never reached and level.c wraps the frame; 0: a user animation, played once and held. */
+    uint8_t animation_loops;
     /* OP_VELOCITY (an effect part's object, x30's blast bolts: effects.c object_new with a translational velocity): position = velocity_origin + velocity
      * (wu/s) x the scene time since velocity_start (ticks). velocity_start < 0: not moving. CREATE resets it. */
     float velocity[3], velocity_origin[3], velocity_start;

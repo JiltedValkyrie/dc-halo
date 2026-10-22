@@ -54,7 +54,7 @@ NOT_EMITTED = {
     "rasterizer_model_ambient_reflection_tint": ("MISSING", "the model ambient / reflection tint is not in the port's scene renderer"),
     "device_set_power": ("MISSING", "devices do not run inside a baked scene"),
     "unit_set_emotion": ("MISSING", "the face keeps its neutral pose (OpenCE units.c:4051 unit_set_emotion starts the unit's emotion animation overlay on the face nodes; the port has no animation overlay layer): the mouth follows the voice only"),
-    "unit_set_seat": ("MISSING", "the unit keeps its default idle: OpenCE units.c:3639 unit_scripting_set_seat sets magic_seat_index to a base seat label (asleep, alert, stand, crouch, flee, flaming; 'combat' is none of them: the default), and units.c:10269 then plays '<seat> <weapon> idle'; a scene needs a looping clip override for that"),
+    "unit_set_seat": ("MISSING", "not compiled: the object is not a biped actor of the scene"),
     "cinematic_suppress_bsp_object_creation": ("MISSING", "the port still draws the placed objects of each BSP the scene loads (OpenCE creates none while suppressed): to verify on the boot"),
     "effect_new_on_object_marker": ("MISSING", "an effect on a marker of a scene actor is not baked"),
     "object_set_permutation": ("MISSING", "region permutations are not switched in a scene"),
@@ -80,6 +80,10 @@ APPROXIMATED = {   # approximation counters of a statement that did emit rows ->
     "recorded_ground_vehicle_idle_not_baked": ("DEPARTURE", "a recording of zero controls: the vehicle stands where it was teleported (OpenCE lets the vehicle physics settle its suspension on the floor; the port draws the placed pose)"),
     "recorded_unit_controls_not_replayed": ("MISSING", "the recording is not replayed: the unit holds its pose"),
     "held_weapon": ("CONFIRMED", ""),
+    "unit_set_seat_idle_loop": ("CONFIRMED", "units.c:3639 unit_scripting_set_seat -> magic_seat_index, :10269 the desired base seat, :8151 '<seat> <weapon> idle' looping (ANIMATION value[2] = 1)"),
+    "unit_set_seat_default_idle": ("CONFIRMED", "units.c:3639: the seat is the default stand (or none: 'combat' is not a base seat label, :7779), so the unit keeps / returns to its stand idle"),
+    "unit_set_seat_without_clip": ("DEPARTURE", "the unit's graph has no '<seat> <weapon> idle' clip for it: the unit keeps its stand idle (not verified against OpenCE's unit_set_or_test_seat_and_weapon_label for a label the graph lacks)"),
+    "unit_set_seat_while_clip_plays": ("DEPARTURE", "a recording or custom animation owns the pose: a recording is walked in the seat's clip family (recorded_paths.simulate_biped magic_seat); a custom animation holds its last frame and the seat idle does not resume (OpenCE returns to the seat's idle at its end)"),
 }
 
 
@@ -168,7 +172,7 @@ def status(row, vm=()):
     if "recorded_unit_controls_not_replayed" in delta and row.get("unreplayed") and all("idle" in u.split(":", 1)[1].lower() for u in row["unreplayed"]):
         return "DEPARTURE", "an idle recording (zero controls): the vehicle stands where it was teleported (OpenCE lets the vehicle physics settle its suspension on the floor; the port draws the placed pose)", ""
     for key in delta:
-        if key in APPROXIMATED and APPROXIMATED[key][0] != "CONFIRMED":
+        if key in APPROXIMATED and (APPROXIMATED[key][0] != "CONFIRMED" or not ops):
             return APPROXIMATED[key][0], APPROXIMATED[key][1], ""
     if ops:
         return "CONFIRMED", "", ""
