@@ -14,7 +14,10 @@
 #define CAMPAIGN_TRACK_GATE_MASK 0xffu   /* campaign_track_t.gate: the stage the track starts at (0..2) ... */
 #define CAMPAIGN_TRACK_DORMANT 0x100u    /* ... and bit 8: a dormant script, not running until a CAMP_WAKE of it (hs_runtime.c script type dormant) */
 #define CAMPAIGN_MAX_GLOBALS 128
-#define CAMPAIGN_MAX_ENCOUNTERS 64
+#define CAMPAIGN_MAX_ENCOUNTERS 96   /* c40 has 67 scenario encounters, c20 81 (64 until the disc 2 bring-up; a multiple of 32: the blind / deaf bit arrays) */
+#define CAMPAIGN_DISC1_ENCOUNTERS 64 /* the encounter limit of the maps before c10 (map index < CAMPAIGN_DISC2_MAP, convert_campaign.py enforces it): their save files keep the
+                                     * 64 encounter wide blind / deaf arrays of SAVE_VERSION 6 (savegame.c save_encounter_words), byte for byte the v0.3.0 layout */
+#define CAMPAIGN_DISC2_MAP 5         /* map.h index of c10, the first map of disc 2 */
 #define CAMPAIGN_MAX_OBJECTS 640   /* a10 needs 522, b40 491; level.c DEVICE_NAMES must equal this */
 #define CAMPAIGN_MAX_GROUPS 32     /* scenario device groups (a50 has 26) */
 #define CAMPAIGN_MAX_SPAWNS 768   /* a10 296 rows, a30 391, a50 689 (one per placed starting location, tools/assets/convert_campaign.py MAX_SPAWNS); a multiple of 32 (the spawn bit arrays) */

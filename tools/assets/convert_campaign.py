@@ -28,6 +28,9 @@ from inspect_campaign import PackedMap, plain, cstring, span
 NONE = 0xFFFFFFFF
 STAGE_GLOBAL = 127
 MAX_SPAWNS = 768   # src/campaign.h CAMPAIGN_MAX_SPAWNS
+MAX_ENCOUNTERS = 96   # src/campaign.h CAMPAIGN_MAX_ENCOUNTERS: campaign.c validate refuses a spawn row of a higher encounter (c40 has 67 encounters, c20 81)
+DISC1_ENCOUNTERS = 64   # src/campaign.h CAMPAIGN_DISC1_ENCOUNTERS: a map before c10 keeps the 64 encounter save layout (savegame.c save_encounter_words)
+DISC1_MAPS = ("a10", "a30", "a50", "b30", "b40")   # map.h index < CAMPAIGN_DISC2_MAP
 OPS = {n: i for i, n in enumerate(("end", "wait", "delay", "set", "event", "branch", "jump"))}
 PRED = {n: i for i, n in enumerate(("const", "global", "volume", "bsp", "living", "device", "difficulty",
                                  "not", "and", "or", "=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "max", "strength", "sound_time",
@@ -2098,6 +2101,8 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
         spawn_manifest.append({"id": sid, "encounter": encounter["name"], "squad": squad["name"], "unit": pack.tags[unit].path, "model": model, "bsp": bsp, "disabled": False,
                                "model_original": model, "named": nb["object"]})
     if len(spawns) > MAX_SPAWNS: raise ValueError(f"too many spawn records ({len(spawns)} > {MAX_SPAWNS}, src/campaign.h CAMPAIGN_MAX_SPAWNS)")
+    if spawn_keys and max(k[0] for k in spawn_keys) >= MAX_ENCOUNTERS:
+        raise ValueError(f"a spawn row of encounter {max(k[0] for k in spawn_keys)} (>= {MAX_ENCOUNTERS}, src/campaign.h CAMPAIGN_MAX_ENCOUNTERS): campaign_load would refuse the package")
     # Preserve script object-name IDs; unnamed machines take spare ids above the object names. Every machine placement
     # gets a row (OpenCE ticks every machine, not only doors): a gear or light is not a collider but still has a position.
     doors = []
@@ -2149,6 +2154,9 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
     for number, (volume_name, flag_name, bsp) in sorted(getattr(module, "SECTION_TRIGGERS", {}).items()):
         points.append(struct.pack("<32s5fI", name32(f"__section_{number}"), *section_start(inv, volume_name, flag_name), bsp))
     compiler.build(start_point)
+    if directory.name in DISC1_MAPS:   # the save of a map before c10 holds 64 encounters of blind / deaf bits (savegame.c save_encounter_words); b40's encounters 64..74 are empty
+        senses = [i[2] & 0xffff for i in compiler.code if i[0] == OPS["event"] and i[1] == EVENT["ai"] and i[-1] in (AI_OPS["ai_set_blind"], AI_OPS["ai_set_deaf"]) and i[2] >> 30 != 3]
+        if senses and max(senses) >= DISC1_ENCOUNTERS: raise ValueError(f"ai_set_blind / ai_set_deaf of encounter {max(senses)} on a disc 1 map (>= {DISC1_ENCOUNTERS}): its save would lose the bit")
     parts = [
         [volume_record(v) for v in inv["trigger volumes"]],
         [struct.pack("<3I", s["trigger volume"], s["source"], s["destination"]) for s in inv["bsp switch trigger volumes"]],

@@ -96,6 +96,10 @@ static void get_spawns(reader_t *r, campaign_snapshot_t *c) {
     }
 }
 
+/* The blind / deaf words a file holds: CAMPAIGN_DISC1_ENCOUNTERS wide for a map before c10, so those files are the SAVE_VERSION 6 layout of v0.3.0 (the map index is in the header,
+ * read before the body); CAMPAIGN_MAX_ENCOUNTERS wide for c10 onward. */
+static unsigned save_encounter_words(unsigned map) { return (map < CAMPAIGN_DISC2_MAP ? CAMPAIGN_DISC1_ENCOUNTERS : CAMPAIGN_MAX_ENCOUNTERS) / 32; }
+
 static void put_body(writer_t *w, const save_t *s, unsigned actors) {
     const campaign_snapshot_t *c = &s->script;
     unsigned i;
@@ -163,7 +167,7 @@ static void put_body(writer_t *w, const save_t *s, unsigned actors) {
     }
     put8(w, s->board_count);
     for (i = 0; i < s->board_count; ++i) { put16(w, s->board[i].spawn); put8(w, s->board[i].vehicle); put8(w, s->board[i].seat); }
-    put_bits(w, s->blind, CAMPAIGN_MAX_ENCOUNTERS / 32); put_bits(w, s->deaf, CAMPAIGN_MAX_ENCOUNTERS / 32);   /* SAVE_VERSION 6: ai_set_blind / ai_set_deaf */
+    put_bits(w, s->blind, save_encounter_words(s->map)); put_bits(w, s->deaf, save_encounter_words(s->map));   /* SAVE_VERSION 6: ai_set_blind / ai_set_deaf */
 }
 
 /* Removes the last vehicle row that may go: ridden 0 = nobody rides it and nothing rides on it as cargo, 1 = any row the player does not ride. The
@@ -339,7 +343,7 @@ int save_unpack(save_t *s, const uint8_t *data, size_t size) {
         b->spawn = (uint16_t)get16(&r); b->vehicle = (uint8_t)get8(&r); b->seat = (uint8_t)get8(&r);
         if (!b->spawn || b->vehicle >= SAVE_MAX_VEHICLES || b->seat >= SAVE_MAX_RIDERS) r.bad = 1;
     }
-    get_bits(&r, s->blind, CAMPAIGN_MAX_ENCOUNTERS / 32); get_bits(&r, s->deaf, CAMPAIGN_MAX_ENCOUNTERS / 32);
+    get_bits(&r, s->blind, save_encounter_words(s->map)); get_bits(&r, s->deaf, save_encounter_words(s->map));   /* the words a file does not hold stay 0 (memset above) */
     if (r.bad || r.at != size || s->weapon_kind >= WPN_TYPES) return SAVE_CORRUPT;
     return SAVE_OK;
 }

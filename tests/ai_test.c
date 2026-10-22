@@ -836,9 +836,10 @@ int main(int argc, char **argv) {
         ai_op(&state, &d, &campaign, &game, AI_OP_SET_DEAF, 0x00000000u, 0, 1);
         CHECK(state.encounter[0].senses == (AI_SENSE_BLIND | AI_SENSE_DEAF) && (game.actors[0].ai_flags & GP_AI_DEAF));
         {
-            uint32_t blind[2], deaf[2], blind2[2] = { 0xffffffffu, 0xffffffffu }, deaf2[2] = { 0, 0 };
+            uint32_t blind[CAMPAIGN_MAX_ENCOUNTERS / 32], deaf[CAMPAIGN_MAX_ENCOUNTERS / 32], blind2[CAMPAIGN_MAX_ENCOUNTERS / 32], deaf2[CAMPAIGN_MAX_ENCOUNTERS / 32] = { 0 };
+            for (unsigned k = 0; k < CAMPAIGN_MAX_ENCOUNTERS / 32; k++) blind2[k] = 0xffffffffu;
             ai_senses_get(&state, blind, deaf);
-            CHECK(blind[0] == 1u && blind[1] == 0 && deaf[0] == 1u && deaf[1] == 0);
+            CHECK(blind[0] == 1u && blind[1] == 0 && blind[2] == 0 && deaf[0] == 1u && deaf[1] == 0 && deaf[2] == 0);
             ai_reset(&state, &campaign, &d);
             CHECK(state.encounter[0].senses == 0);                                      /* a fresh state sees and hears */
             ai_senses_set(&state, blind, deaf);
@@ -846,7 +847,7 @@ int main(int argc, char **argv) {
             ai_senses_set(&state, blind2, deaf2);
             CHECK(state.encounter[0].senses == AI_SENSE_BLIND && state.encounter[CAMPAIGN_MAX_ENCOUNTERS - 1].senses == AI_SENSE_BLIND && state.encounter[5].senses == AI_SENSE_BLIND);
             ai_senses_get(&state, blind, deaf);
-            CHECK(blind[0] == 0xffffffffu && blind[1] == 0xffffffffu && deaf[0] == 0 && deaf[1] == 0);
+            CHECK(blind[0] == 0xffffffffu && blind[1] == 0xffffffffu && blind[2] == 0xffffffffu && deaf[0] == 0 && deaf[1] == 0 && deaf[2] == 0);   /* 96 encounters (disc 2) */
         }
         setup();
         ai_reset(&state, &campaign, &d);
