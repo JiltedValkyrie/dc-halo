@@ -58,11 +58,12 @@ OPENCE_ZERO_COUNT = True
 COLLIDING_MACHINES = ("levels\\a30\\devices\\torpedo_bridge\\torpedo_bridge",)
 FLAGS = 0
 MOVIES = ()
-# Work item F. The in-level cutscene bodies the player may skip: `(if (cinematic_skip_start) (cutscene_intro))` of mission_a30. OpenCE skips by reverting the game to the save that
-# cinematic_skip_start makes (player_control.c:1804 -> main.c:2013 main_skip_cinematic -> game_state_revert; game_reverted then makes the `if` false). The three extraction bodies
-# (mission_extraction_*_skip, which end the map) are NOT listed: their revert would restore a Pelican in flight with the player seated, which nothing here has exercised; they stay
-# unskippable (the approximated-true predicate) until a dev image has judged the intro's.
-SKIPPABLE_BODIES = ("cutscene_intro",)
+# Work item F. The in-level cutscene bodies the player may skip: `(if (cinematic_skip_start) (body))` of mission_a30 and of the three extractions. OpenCE skips by reverting the game to the save that
+# cinematic_skip_start makes (player_control.c:1804 -> main.c:2013 main_skip_cinematic -> game_state_revert; game_reverted then makes the `if` false), and the script goes on to
+# cinematic_skip_stop and, in an extraction, game_won. docs/CUTSCENE_CENSUS.md piece C1: the three extraction bodies (mission_extraction_*_skip, which end the map) are skippable too. The revert puts back
+# the state of the save, the Pelican in flight with the player seated (vehicle_load_magic runs before the window opens): it is restored the way a death in the extraction is
+# (tests/pelican_route_test.c test_extraction_revert) and the script ends the map at once, so nothing of that world is ever shown.
+SKIPPABLE_BODIES = ("cutscene_intro", "mission_extraction_cliff_skip", "mission_extraction_rubble_skip", "mission_extraction_river_skip")
 SKIPPED_STATICS = {
     "cutscene_bridge": "in-level cutscene (spec D3b): camera_set, custom_animation and recorded unit control are not in the port; follow-up F3",
 }
