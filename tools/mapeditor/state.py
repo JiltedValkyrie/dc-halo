@@ -57,6 +57,7 @@ ACTOR_LOW_DISTANCE = 12.0        # src/level.c ACTOR_LOW_DISTANCE: Automatic low
 WU_METERS = 3.048                # one Halo world unit is 10 feet
 HERO_TEXT = "The game always shows heroes in full detail."
 SINGLE_LOD_TEXT = "This model has only one detail level."
+TIER_NAMES = ("super low", "low", "medium", "high", "super high")   # the model detail tiers the Detail list shows (Catalog.model_tiers)
 CUTSCENE_REMOVE_TEXT = "Cutscene people can't be removed - make them a flat picture or change their model."
 MARKER_REMOVE_TEXT = "Can't remove: triggers, script events and start points belong to the mission script."
 DEVICE_REMOVE_TEXT = {"machine": "Can't remove: the mission script uses this door.",
@@ -319,6 +320,7 @@ class SharedFields:
     lod: Field = field(default_factory=lambda: Field(False))       # detail: None Auto / 'high' / 'low' / MIXED (disabled: why not)
     hidden: Field = field(default_factory=lambda: Field(False))    # actors / placements: hidden in cutscenes (True/False/MIXED)
     offset: Field = field(default_factory=lambda: Field(False))    # actors / placements: ((dx, dy, dz, yaw) per axis or MIXED) in wu / degrees
+    lod_tiers: tuple = ()            # ((tier name, 'all' | 'some' | 'none'), ...) for TIER_NAMES over the selection's models; () unknown
 
     @property
     def visible_controls(self) -> set:
@@ -561,6 +563,7 @@ class EditorState:
         self._script_names = None        # object name -> why a mission script / cutscene needs it
         self._twin_names = None          # scenario object name -> the cutscene actor keys a cutscene creates under it
         self._lod_levels = {}            # model tag -> 1 | 2 detail levels
+        self._model_tiers = {}           # model tag -> frozenset of TIER_NAMES
         self.profile = self._load_initial()
         self.scenes = scene_list(catalog)
         self._scene_by_id = {s.id: s for s in self.scenes}
@@ -608,6 +611,7 @@ class EditorState:
         self._script_names = None
         self._twin_names = None
         self._lod_levels.clear()
+        self._model_tiers.clear()
         if hasattr(self.catalog, "reload"):
             self.catalog.reload()
         if self.scene is not None:
@@ -769,6 +773,28 @@ class EditorState:
                         stars.add(int(ev[2]))
             self._movie_cache[scene] = frozenset(stars)
         return self._movie_cache[scene]
+
+    def model_tiers(self, tag) -> frozenset:
+        """The detail tiers a model holds (Catalog.model_tiers); empty when the catalog cannot say."""
+        if tag is None:
+            return frozenset()
+        tag = int(tag)
+        if tag not in self._model_tiers:
+            fn = getattr(self.catalog, "model_tiers", None)
+            try:
+                self._model_tiers[tag] = frozenset(fn(tag)) if fn is not None else frozenset()
+            except Exception:   # noqa: BLE001 - unreadable model: show no tiers
+                self._model_tiers[tag] = frozenset()
+        return self._model_tiers[tag]
+
+    def _tier_rows(self, ents) -> tuple:
+        """((tier, 'all' | 'some' | 'none'), ...) over the distinct models of `ents`; () when no model's tiers are known."""
+        sets = [self.model_tiers(t) for t in dict.fromkeys(e.model_tag for e in ents if e is not None and e.model_tag is not None)]
+        sets = [t for t in sets if t]
+        if not sets:
+            return ()
+        return tuple((name, "all" if all(name in t for t in sets) else "some" if any(name in t for t in sets) else "none")
+                     for name in TIER_NAMES)
 
     def lod_levels(self, tag) -> int:
         """How many different detail levels (near / far geometry) a model has: 2, or 1 when its far version is missing or the
@@ -1652,7 +1678,8 @@ class EditorState:
                 notes.append("Gameplay markers are what the Dreamcast package holds (campaign/<map>.dccp); they are read only here. "
                              "Removing a spawn is your choice, not OpenCE's (scripts see the squad member as never placed).")
             return SharedFields(n, header, sources, mixed_sources, info, [], Field(False), shown, model_f, Field(False),
-                                [], Field(False), notes, Field(False), enabled_f, lod_f)
+                                [], Field(False), notes, Field(False), enabled_f, lod_f,
+                                lod_tiers=self._tier_rows(ents) if lod_f.visible else ())
         info = [("What", common(category_of(e) for e in ents)), ("Name", common(e.label for e in ents)),
                 ("Kind", common(e.kind for e in ents)), ("Model", common(short_name(e.model_name) or "(no model)" for e in ents))]
         if all(e.source == "cutscene" for e in ents):
@@ -1755,7 +1782,8 @@ class EditorState:
             if blocked:
                 bake_all = Field(True, False, 0, blocked[0].reason)
         return SharedFields(n, header, sources, mixed_sources, info, extras, representation, shown, model_f, variant_f,
-                            cards, bake_all, notes, cull_f, enabled_f, lod_f, hidden_f, offset_f)
+                            cards, bake_all, notes, cull_f, enabled_f, lod_f, hidden_f, offset_f,
+                            lod_tiers=self._tier_rows(ents) if lod_f.visible else ())
 
     # ------------------------------------------------------------------------------------------------ outliner
     def outliner_items(self) -> list:

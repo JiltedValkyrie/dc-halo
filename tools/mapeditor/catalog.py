@@ -467,6 +467,7 @@ class Catalog:
         self._gameplay = None
         self._script_objects = None
         self._lod_levels = {}
+        self._model_tiers = {}
         self._bsp_boxes = {}
         self._trees = None
         self._bsp_names = None
@@ -654,6 +655,21 @@ class Catalog:
             d = F.parse_dcmd_blob(pak[tag])
             hit = 2 if any(p[2] >= 0 and p[2] != p[1] for p in d.perms) else 1
             self._lod_levels[tag] = hit
+        return hit
+
+    def model_tiers(self, tag):
+        """The detail tiers the model holds, as a frozenset of S.TIER_NAMES ('super low' .. 'super high'). A model with the Halo LOD
+        ladder (DCMD @92 three geometries per row, src/model_tier.h HALO_LODS, the Chief): lod1 super low, lod0 low, the tier rows'
+        balanced / fidelity / xtreme geometries medium / high / super high. Any other model: lod0 high, lod1 low (the per-instance
+        Always high / Always low), when lod1 is a different geometry. The game's OBJECT DETAIL setting picks among the tiers."""
+        tag = int(tag)
+        hit = self._model_tiers.get(tag)
+        if hit is None:
+            pak = self.model_pak
+            if pak is None or tag not in pak:
+                raise KeyError(f"model tag {tag} is not in models.pak")
+            hit = F.dcmd_tiers(pak[tag])
+            self._model_tiers[tag] = hit
         return hit
 
     # -- reflections (per material, build-time opt-out: tools/assets/reflection_materials.py) --------------------

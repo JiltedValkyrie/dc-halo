@@ -57,6 +57,17 @@ def pump(ms=0):
         time.sleep(0.005)
 
 
+def choose(combo, data):
+    """Pick the entry holding `data` the way a user does (activated fires, as for a click in the list)."""
+    index = combo.findData(data)
+    combo.setCurrentIndex(index)
+    combo.activated.emit(index)
+
+
+def tip(combo, data):
+    return combo.itemData(combo.findData(data), Qt.ToolTipRole)
+
+
 class ScriptedDialogs(A.DialogProvider):
     """Records every dialog and answers from a script instead of blocking."""
 
@@ -293,18 +304,19 @@ class SelectionAndDetails(WindowCase):
         w, d = self.w, self.w.details
         self.pick_in_viewport(self.key(0), self.key(4))          # two crewmen: characters
         self.assertTrue(d.lod.isVisibleTo(d) and d.lod_title.isVisibleTo(d))
-        self.assertTrue(d.lod.buttons["auto"].isChecked())
-        d.lod.buttons["low"].click()
+        self.assertEqual(d.lod.currentData(), "auto")
+        choose(d.lod, "low")
         pump(20)
         self.assertEqual([r.get("lod") for r in w.state.profile["actors"]], ["low", "low"])
-        self.assertTrue(d.lod.buttons["low"].isChecked())
+        self.assertEqual(d.lod.currentData(), "low")
         self.assertTrue(w.a_undo.isEnabled())
         w.state.set_lod([self.key(4)], "high")
         self.pick_in_viewport(self.key(0))
         self.pick_in_viewport(self.key(0), self.key(4))
-        self.assertFalse(any(b.isChecked() for b in d.lod.buttons.values()))   # mixed: no checked segment
+        self.assertEqual(d.lod.currentIndex(), -1)                   # mixed: no entry chosen
+        self.assertEqual(d.lod.currentText(), "")
         self.assertIn("disagrees", d.lod_note.text())
-        self.assertEqual(d.lod.buttons["high"].text().strip(), "Always high")
+        self.assertEqual(d.lod.itemText(d.lod.findData("high")), "Always high")
         self.pick_in_viewport(self.key(1))                        # the bomber: vehicles take a detail choice too now
         self.assertTrue(d.lod.isVisibleTo(d) and d.lod.isEnabled())
         self.pick_in_viewport(self.key(3))                        # the captain: a hero, always full detail
@@ -313,10 +325,10 @@ class SelectionAndDetails(WindowCase):
         self.assertIn("always shows heroes in full detail", d.lod_note.text())
         self.pick_in_viewport(self.key(5))                        # the box: one detail level only
         self.assertIn("only one detail level", d.lod_note.text())
-        self.assertEqual(d.lod.buttons["auto"].toolTip(), "This model has only one detail level.")   # disabled: says why
+        self.assertEqual(tip(d.lod, "auto"), "This model has only one detail level.")   # disabled: says why
         self.pick_in_viewport(self.key(0))
-        self.assertNotIn("9 wu", d.lod.buttons["auto"].toolTip())  # bug 3: the runtime line is 12 world units
-        self.assertIn("12 world units", d.lod.buttons["auto"].toolTip())
+        self.assertNotIn("9 wu", tip(d.lod, "auto"))  # bug 3: the runtime line is 12 world units
+        self.assertIn("12 world units", tip(d.lod, "auto"))
 
     def test_move_controls_nudge_undo_and_show_mixed(self):
         w, d = self.w, self.w.details
@@ -2231,6 +2243,244 @@ class Reflections(MapPickerAnd3D):
         w = self.rf_window()
         self.bitmaps = {"visor\a": 4}
         self.assertEqual(w.details.bitmap_for("visor\a"), 4)
+
+
+
+# ---- input boxes and the Detail dropdown (user request 2026-10-22) ----
+def wheel(widget, dy=-120):
+    """One wheel notch over `widget` (dy < 0: towards the user, a spin box steps down, a scroll area scrolls down)."""
+    from PySide6.QtCore import QPoint, QPointF
+    from PySide6.QtGui import QWheelEvent
+    pos = QPointF(widget.width() / 2, widget.height() / 2)
+    event = QWheelEvent(pos, QPointF(widget.mapToGlobal(pos.toPoint())), QPoint(0, 0), QPoint(0, dy), Qt.NoButton, Qt.NoModifier,
+                        Qt.NoScrollPhase, False)
+    QApplication.sendEvent(widget, event)
+
+
+def drag(widget, dx, modifiers=None):
+    """Press at the middle of `widget`, move `dx` px sideways in 5 px steps, release (all with `modifiers`)."""
+    from PySide6.QtCore import QEvent, QPointF
+    from PySide6.QtGui import QMouseEvent
+    mods = modifiers if modifiers is not None else Qt.NoModifier
+    local = QPointF(widget.width() / 2, widget.height() / 2)
+    glob = QPointF(widget.mapToGlobal(local.toPoint()))
+
+    def send(kind, x, button, buttons):
+        e = QMouseEvent(kind, QPointF(local.x() + x, local.y()), QPointF(glob.x() + x, glob.y()), button, buttons, mods)
+        QApplication.sendEvent(widget, e)
+
+    send(QEvent.MouseButtonPress, 0, Qt.LeftButton, Qt.LeftButton)
+    step = 5 if dx >= 0 else -5
+    for x in range(step, dx + step, step):
+        send(QEvent.MouseMove, x, Qt.NoButton, Qt.LeftButton)
+    send(QEvent.MouseButtonRelease, dx, Qt.LeftButton, Qt.NoButton)
+
+
+@unittest.skipUnless(HAVE_QT, "PySide6 not installed")
+class InputBoxes(unittest.TestCase):
+    """The wheel acts on a combo or spin box only once it has focus (else the panel scrolls); drag scrubbing commits once."""
+
+    def setUp(self):
+        from PySide6.QtWidgets import QScrollArea, QVBoxLayout, QWidget
+        qapp()
+        self.area = QScrollArea()
+        self.area.setWidgetResizable(True)
+        inner = QWidget()
+        lay = QVBoxLayout(inner)
+        self.spin = A.ScrubDoubleSpinBox()
+        self.spin.setRange(-100.1, 100.0)
+        self.spin.setDecimals(1)
+        self.spin.setSingleStep(0.1)
+        self.spin.setSpecialValueText("mixed")
+        self.combo = A.NoWheelComboBox()
+        self.combo.addItems(["a", "b", "c"])
+        self.combo.setCurrentIndex(1)
+        self.label = A.make_label("X", "dim")
+        self.spin.attach_scrub_label(self.label)
+        lay.addWidget(self.label)
+        lay.addWidget(self.spin)
+        lay.addWidget(self.combo)
+        lay.addSpacing(3000)                      # a tall panel: the scroll area can scroll
+        self.area.setWidget(inner)
+        self.area.resize(300, 300)
+        self.area.show()
+        self.area.activateWindow()
+        pump(20)
+        self.spin.setValue(1.0)
+        self.emitted = []
+        self.spin.valueChanged.connect(self.emitted.append)
+
+    def tearDown(self):
+        self.area.close()
+        self.area.deleteLater()
+        pump(5)
+
+    def test_unfocused_boxes_leave_the_wheel_to_the_panel(self):
+        bar = self.area.verticalScrollBar()
+        self.spin.clearFocus()                    # activating the window focused the first box; the user has clicked elsewhere
+        self.combo.clearFocus()
+        pump(5)
+        self.assertEqual(self.spin.focusPolicy(), Qt.StrongFocus)
+        self.assertEqual(self.combo.focusPolicy(), Qt.StrongFocus)
+        wheel(self.spin)
+        self.assertEqual(self.spin.value(), 1.0)
+        self.assertFalse(self.spin.hasFocus())   # the wheel no longer grabs focus (Qt's default WheelFocus did)
+        self.assertGreater(bar.value(), 0)        # the panel scrolled instead
+        before = bar.value()
+        wheel(self.combo)
+        self.assertEqual(self.combo.currentIndex(), 1)
+        self.assertGreater(bar.value(), before)
+        self.assertEqual(self.emitted, [])
+
+    def test_focused_boxes_take_the_wheel(self):
+        bar = self.area.verticalScrollBar()
+        self.spin.setFocus()
+        pump(5)
+        if not self.spin.hasFocus():
+            self.skipTest("the offscreen platform gave no focus")
+        wheel(self.spin, dy=120)
+        self.assertAlmostEqual(self.spin.value(), 1.1)
+        self.assertEqual(bar.value(), 0)
+        self.combo.setFocus()
+        pump(5)
+        wheel(self.combo, dy=-120)
+        self.assertEqual(self.combo.currentIndex(), 2)
+
+    def test_alt_drag_scrubs_and_commits_once(self):
+        drag(self.spin.lineEdit(), 50, Qt.AltModifier)                         # 5 steps of 0.1 to the right
+        self.assertAlmostEqual(self.spin.value(), 1.5)
+        self.assertEqual(len(self.emitted), 1)
+        drag(self.spin.lineEdit(), -200, Qt.AltModifier | Qt.ShiftModifier)  # Shift: 10x finer, 2 steps down
+        self.assertAlmostEqual(self.spin.value(), 1.3)
+        drag(self.spin.lineEdit(), 20, Qt.AltModifier | Qt.ControlModifier)  # Ctrl: 10 steps at a time
+        self.assertAlmostEqual(self.spin.value(), 3.3)
+        self.assertEqual(len(self.emitted), 3)                                 # one valueChanged per drag
+
+    def test_plain_drag_in_the_box_keeps_text_selection(self):
+        drag(self.spin.lineEdit(), 50)
+        self.assertEqual(self.spin.value(), 1.0)
+        self.assertEqual(self.emitted, [])
+
+    def test_label_drag_scrubs_and_never_reaches_the_mixed_step(self):
+        drag(self.label, 30)
+        self.assertAlmostEqual(self.spin.value(), 1.3)
+        self.spin.setValue(-99.9)
+        self.emitted.clear()
+        drag(self.label, -100)
+        self.assertAlmostEqual(self.spin.value(), -100.0)                     # the lowest real value, not "mixed"
+        self.assertNotEqual(self.spin.text(), "mixed")
+        self.assertEqual(len(self.emitted), 1)
+
+    def test_a_drag_that_ends_where_it_started_emits_nothing(self):
+        drag(self.label, 4)
+        self.assertEqual(self.spin.value(), 1.0)
+        self.assertEqual(self.emitted, [])
+
+
+class EditorBoxesAndDetail(WindowCase):
+    def setUp(self):
+        super().setUp()
+        self.w = self.fake_window(scene="x10")
+        self.w.state.set_tick(150)
+        pump(20)
+
+    def pick_in_viewport(self, *keys):
+        self.w.viewport.selectionChanged.emit(set(keys))
+        pump(10)
+
+    def test_every_box_of_the_editor_is_wheel_safe(self):
+        from PySide6.QtWidgets import QAbstractSpinBox, QComboBox
+        spins = self.w.findChildren(QAbstractSpinBox)
+        combos = self.w.findChildren(QComboBox)
+        self.assertTrue(spins and combos)
+        for box in spins:
+            self.assertIsInstance(box, (A.ScrubSpinBox, A.ScrubDoubleSpinBox), box.objectName() or box)
+            self.assertEqual(box.focusPolicy(), Qt.StrongFocus)
+        for box in combos:
+            self.assertIsInstance(box, A.NoWheelComboBox, box.objectName() or box)
+            self.assertEqual(box.focusPolicy(), Qt.StrongFocus)
+
+    def test_offset_scrub_is_one_undo_step(self):
+        d = self.w.details
+        self.pick_in_viewport(self.key(0))
+        spin = d.offset_spins["z"]
+        undo = len(self.w.state._undo)
+        drag(spin.lineEdit(), 40, Qt.AltModifier)
+        pump(10)
+        self.assertAlmostEqual(spin.value(), 0.4)
+        self.assertEqual(len(self.w.state._undo), undo + 1)
+        self.assertAlmostEqual(self.w.state.profile["actors"][0]["offset"][2], 0.4)
+
+    def test_detail_dropdown_writes_what_the_buttons_wrote(self):
+        d, s = self.w.details, self.w.state
+        self.pick_in_viewport(self.key(0))
+        self.assertIsInstance(d.lod, A.LodCombo)
+        self.assertEqual([d.lod.itemData(i) for i in range(3)], ["auto", "high", "low"])   # the three choices, in the old order
+        for oid, saved in (("high", "high"), ("low", "low"), ("auto", None)):
+            choose(d.lod, oid)
+            pump(10)
+            rows = s.profile.get("actors", [])
+            row = rows[0] if rows else {}                                       # Automatic on an untouched actor drops its row
+            self.assertEqual(row.get("lod"), saved)
+            self.assertEqual("lod" in row, saved is not None)                   # Automatic leaves no key, as before
+            self.assertEqual(s.lookup(self.key(0)).lod, S.LOD_IDS[oid])
+        wheel(d.lod)                                                            # unfocused: no change
+        self.assertEqual(d.lod.currentData(), "auto")
+
+    def test_tier_rows_are_greyed_information_in_stable_places(self):
+        d, s = self.w.details, self.w.state
+        self.pick_in_viewport(self.key(0))
+        rows = [d.lod._tier_rows[name] for name in S.TIER_NAMES]
+        self.assertTrue(all(d.lod.view().isRowHidden(r) for r in rows))       # the fake catalog says nothing about tiers
+        tiers = {self.w.state.lookup(self.key(0)).model_tag: frozenset({"low", "high"})}
+        s.catalog.model_tiers = lambda tag: tiers.get(int(tag), frozenset())
+        s._model_tiers.clear()
+        self.pick_in_viewport(self.key(4))
+        self.pick_in_viewport(self.key(0))
+        self.assertEqual(rows, [d.lod._tier_rows[name] for name in S.TIER_NAMES])   # same places
+        texts = [d.lod.itemText(r) for r in rows]
+        self.assertEqual(texts, ["Super low: not in this model", "Low: in this model", "Medium: not in this model",
+                                 "High: in this model", "Super high: not in this model"])
+        for r in rows:
+            self.assertFalse(d.lod.model().item(r).isEnabled())               # information, never a choice
+            self.assertFalse(d.lod.view().isRowHidden(r))
+        self.assertEqual(d.lod.itemData(rows[2], Qt.ToolTipRole), "This model has no medium version.")
+        self.assertIn("OBJECT DETAIL", d.lod.itemData(rows[3], Qt.ToolTipRole))
+
+
+class DcmdTiers(unittest.TestCase):
+    """formats.dcmd_tiers on synthetic DCMD blobs (the src/model_tier.h layout)."""
+
+    @staticmethod
+    def blob(perms, tiers=None, ladder=True):
+        import struct
+        head = bytearray(96)
+        head[:4] = b"DCMD"
+        struct.pack_into("<8H", head, 4, 0, 0, 0, len(perms), 0, 0, 0, 1)
+        table = b"".join(b"p".ljust(32, b"\0") + struct.pack("<hhHHIh2x", lod0, lod1, 0, 0, 0, 0) for lod0, lod1 in perms)
+        struct.pack_into("<9I", head, 36, 96, 96, 96, 96 + len(table), 96 + len(table), 96 + len(table), 96 + len(table),
+                         96 + len(table), 96 + len(table))
+        body = bytes(head) + table
+        if tiers is not None:
+            off = len(body)
+            head_bytes = 20 if ladder else 8
+            rows = b"".join(struct.pack("<3h", *t) for t in tiers)
+            body = bytearray(body + bytes(head_bytes) + rows)
+            struct.pack_into("<II", body, 88, off, len(perms) | ((3 | (0x100 if ladder else 0)) << 16))
+            body = bytes(body)
+        return body
+
+    def test_plain_model(self):
+        F = A.S.F if hasattr(A.S, "F") else __import__("tools.mapeditor.formats", fromlist=["x"])
+        self.assertEqual(F.dcmd_tiers(self.blob([(0, 1)])), frozenset({"high", "low"}))
+        self.assertEqual(F.dcmd_tiers(self.blob([(0, 0)])), frozenset({"high"}))     # far = near: one level
+        self.assertEqual(F.dcmd_tiers(self.blob([(0, -1)])), frozenset({"high"}))
+
+    def test_halo_ladder(self):
+        from tools.mapeditor import formats as F
+        self.assertEqual(F.dcmd_tiers(self.blob([(0, 1)], tiers=[(2, 3, 4)])), frozenset(S.TIER_NAMES))
+        self.assertEqual(F.dcmd_tiers(self.blob([(0, 1), (5, 6)], tiers=[(2, -1, -1), (-1, -1, -1)])),
+                         frozenset({"super low", "low", "medium"}))
 
 
 if __name__ == "__main__":

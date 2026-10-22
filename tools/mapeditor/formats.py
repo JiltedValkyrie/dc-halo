@@ -185,6 +185,29 @@ class Dcmd:
     details: list = field(default_factory=list)   # v2, one per shader: (bitmap_tag, su, sv, far_sq, func, mask, flags)
 
 
+def dcmd_tiers(b):
+    """The detail tiers of a DCMD blob (see Catalog.model_tiers): a frozenset of 'super low', 'low', 'medium', 'high', 'super high'.
+    The tier table is src/model_tier.h model_tier_table: @88 offset, @92 rows (low 16 bits, = permutations) | geometries per row (bits
+    16-23, 0 = the two of a hands row) | MODEL_TIER_LADDER (0x100 << 16: a 20 byte head, else 8 with geometries); per row s16 each."""
+    d = parse_dcmd_blob(b)
+    near = any(p[1] >= 0 for p in d.perms)
+    far = any(p[2] >= 0 and p[2] != p[1] for p in d.perms)
+    tiers = set()
+    if len(b) >= 96:
+        off, count = struct.unpack_from("<II", b, 88)
+        rows, flags = count & 0xFFFF, count >> 16
+        words = flags & 0xFF
+        head = (20 if flags & 0x100 else 8) if words else 0
+        if words == 3 and rows == len(d.perms) and off >= 96 and off + head + 6 * rows <= len(b):
+            for r in range(rows):
+                balanced, fidelity, xtreme = struct.unpack_from("<3h", b, off + head + 6 * r)
+                tiers.update(name for name, g in (("medium", balanced), ("high", fidelity), ("super high", xtreme)) if g >= 0)
+            tiers.update(name for name, ok in (("super low", far), ("low", near)) if ok)
+            return frozenset(tiers)
+    tiers.update(name for name, ok in (("high", near), ("low", far)) if ok)
+    return frozenset(tiers)
+
+
 DCMD_DETAIL = struct.Struct("<I3fBBH")   # convert_models.DETAIL_ENTRY
 DCMD_DETAIL_ELIGIBLE = 1
 
