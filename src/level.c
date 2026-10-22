@@ -340,6 +340,10 @@ typedef struct {
  * no multitexture, so each layer is its own TR-list pass over the chunk with the base pass's exact positions (same z). DCBS v5
  * side blob (convert_bsp.py): per material 2 layers, 0 = primary or secondary detail, 1 = micro detail. */
 #define DETAIL_PASS 1                /* 0 drops the pass (A/B profiling) */
+/* An object detail layer (boulders, pine trunks, the Chief's armour) is a GEQUAL no-z-write TR pass over the object's own opaque pass. The base pass sends strips (mstrip) and the layer
+ * separate triangles, and the rasteriser's plane setup differs by rounding between the two, so at exactly equal depth half the pixels lost the test: stripes that shimmer as the camera
+ * moves (user, a30 boulders). Dreamcast departure: the layer is drawn 0.03% nearer (the same nudge as ENV_Z_BIAS for the reflection pass), far below anything visible. */
+#define OBJECT_DETAIL_Z_BIAS 1.0003f
 #define DETAIL_FAR 12.0f             /* world units: default detail distance (menu.h video_detail_distance default) */
 /* VIDEO MORE detail distance (video_apply_options; 0 = off), a Dreamcast fill-rate option on top of the converter's grey-mip
  * distance: draw_detail stops here, and the layer fades to neutral over its last 30% (detail_fade.h). Native bump has its own
@@ -1790,6 +1794,9 @@ static inline __attribute__((always_inline)) void ta_vertex(const pvr_vertex_t *
     pvr_dr_commit(d);
 }
 
+/* The depth every emitted vertex is scaled by (1/w, so above 1 is nearer). 1 except for an object detail layer (draw_regions detail_mode, OBJECT_DETAIL_Z_BIAS). */
+static float emit_z_scale = 1.0f;
+
 static void emit(const float *a, const float *b, const float *c) {
     const float *v[3] = { a, b, c };
     for (int i = 0; i < 3; i++) {
@@ -1800,7 +1807,7 @@ static void emit(const float *a, const float *b, const float *c) {
         out->oargb = bump_parameters ? bump_parameters : detail_offset_n > 0.0f ? detail_fade_offset(v[i][5], detail_offset_n) : ship_fog_oargb;
         out->x = scr_cx + v[i][0] * inv * scr_sx;
         out->y = scr_cy - v[i][1] * inv * scr_sy;
-        out->z = inv;
+        out->z = inv * emit_z_scale;
         out->u = v[i][3];
         out->v = v[i][4];
         pvr_dr_commit(out);
@@ -6879,7 +6886,9 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 const pvr_poly_hdr_t *header = dt->func == DETAIL_FUNC_MUL ? &dtex->detail_mul : &dtex->detail_mul2;
                 detail_offset_n = dt->func == DETAIL_FUNC_MUL ? DETAIL_NEUTRAL_MUL : DETAIL_NEUTRAL_MUL2;
                 pvr_prim(header, sizeof(*header));
+                emit_z_scale = OBJECT_DETAIL_Z_BIAS;
                 draw_part(m, part, 0, m->cull[shader]);
+                emit_z_scale = 1.0f;
                 continue;
             }
             uint8_t kind = m->kind[shader];

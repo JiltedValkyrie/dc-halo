@@ -56,6 +56,19 @@ class DetailFadeTests(unittest.TestCase):
         self.assertIn("chunk_oargb(i, v)", self.body(text, "static inline __attribute__((always_inline)) void strip_send("))   # chunk_strips sends the strips (generic mode = the detail passes)
         self.assertIn("detail_fade_colour(detail_fade_at(detail_fade_p,", self.body(text, "static void draw_chunk("))
 
+    def test_object_detail_layer_is_nudged_nearer_than_its_base_pass(self):
+        # user, a30 boulders: stripes that shimmer. The layer is a GEQUAL no-z-write pass at the base pass's depth, but the base pass sends strips and the layer
+        # separate triangles, so equal depth lost half the pixels to the rasteriser's rounding. Only the object layer is scaled (the BSP's and the reflection pass's own bias are unchanged).
+        text = self.level()
+        self.assertIn("out->z = inv * emit_z_scale;", self.body(text, "static void emit("))
+        regions = self.body(text, "static void draw_regions(")
+        layer = regions.index("detail_mode) {   /* object detail")
+        scaled = regions.index("emit_z_scale = OBJECT_DETAIL_Z_BIAS;", layer)
+        self.assertLess(scaled, regions.index("draw_part(m, part, 0, m->cull[shader]);", scaled))
+        self.assertLess(regions.index("draw_part(m, part, 0, m->cull[shader]);", scaled), regions.index("emit_z_scale = 1.0f;", scaled))
+        self.assertEqual(text.count("emit_z_scale = OBJECT_DETAIL_Z_BIAS;"), 1)
+        self.assertRegex(text, r"#define OBJECT_DETAIL_Z_BIAS 1\.0003f")
+
     def test_specular_only_on_detail_headers(self):
         body = self.body(self.level(), "static void make_headers(")
         spec = body.rindex("c.gen.specular = PVR_SPECULAR_ENABLE")

@@ -314,6 +314,12 @@ Departures (Dreamcast):
 - Equal z depends on both passes running the same instructions: one noinline `draw_part`; the build has
   `-ffp-contract=fast` and `-O2` does not unswitch loops. Not verified on hardware: look for z-fighting or detail
   floating on boulders and trunks.
+- **Object layer depth nudge (user boot, a30 boulders: "texture shimmer / stripes").** Equal z was not enough: the base pass sends model strips
+  (`mstrip`) and the layer separate triangles (`emit`), and the rasteriser's plane setup differs by rounding between the two, so GEQUAL lost
+  about half the pixels. `level.c draw_regions` (detail mode) now draws the layer with `emit_z_scale = OBJECT_DETAIL_Z_BIAS` (1.0003: 0.03% nearer in 1/w,
+  the same nudge as `ENV_Z_BIAS` for the reflection pass, under a millimetre at 2 wu). It covers boulders, trunks and the Chief's armour and hands
+  (all go through that branch); the BSP's world layers are unchanged (nobody reported stripes there). Not OpenCE: its detail pass is one
+  multitexture pass with ZFUNC EQUAL, there is nothing to fight. Not booted: look at a30 boulders from 1 to 12 wu (the layer's range) while moving the camera.
 
 ## The Chief (VIDEO OBJECTS ARMOUR DETAIL)
 
