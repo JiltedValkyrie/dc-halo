@@ -100,6 +100,20 @@ class B40(AlphaMapAnims, unittest.TestCase):
     units = ("jackal\jackal", "hunter\hunter", "elite\elite_special\elite_special")
 
 
+@unittest.skipUnless(built("c40"), "c40 not built")
+class C40(AlphaMapAnims, unittest.TestCase):
+    name = "c40"   # disc 2 bring-up: the Flood forms, sentinels and the covenant; the floor tool's worst BSP is checked against the shared tripwire
+    units = ("jackal\\jackal", "hunter\\hunter", "flood_infection\\flood_infection", "floodcarrier\\floodcarrier", "floodcombat elite\\floodcombat elite",
+             "floodcombat_human\\floodcombat_human")
+
+
+@unittest.skipUnless(built("d20"), "d20 not built")
+class D20(AlphaMapAnims, unittest.TestCase):
+    name = "d20"   # disc 2 bring-up: worst BSP d20_hangar 10.87 MiB (floor tool), 0.13 MiB under the shared tripwire
+    units = ("jackal\\jackal", "hunter\\hunter", "flood_infection\\flood_infection", "floodcarrier\\floodcarrier", "floodcombat elite\\floodcombat elite",
+             "floodcombat_human\\floodcombat_human", "elite\\elite_special\\elite_special")
+
+
 class FloorHelper(unittest.TestCase):
     def test_graph_keys_of_follows_the_rig_map(self):
         import io

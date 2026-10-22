@@ -165,12 +165,16 @@ enum { AI_OP_MAGIC_SEE, AI_OP_MAGIC_SEE_PLAYERS, AI_OP_TRY_FIGHT, AI_OP_TRY_FIGH
        AI_OP_ALLOW_DORMANT,     /* ai_allow_dormant (ai_script.c:1363): extra 0 / 1, squad->disable_dormant = !extra for the squads of the reference (work item J2a) */
        AI_OP_SET_BLIND,         /* ai_set_blind (ai_script.c:1707 -> encounters.c:1097 encounter_set_blind): extra 0 / 1, the reference's ENCOUNTER (ai_reference & 0xffff, a squad or platoon reference means its encounter) cannot see */
        AI_OP_SET_DEAF,          /* ai_set_deaf (ai_script.c:1681 -> encounters.c:1107 encounter_set_deaf): extra 0 / 1, the encounter hears nothing */
+       AI_OP_SPAWN_ACTOR,       /* ai_spawn_actor (ai_script.c:3013): one more unit in the reference's squad; the level makes it (campaign_dynamic_spawn_actor, ai_place_clone), ai_op ignores it */
        AI_OP_COUNT };   /* tools/assets/convert_campaign.py AI_OPS */
 /* ai_place made unit `spawn` (a campaign spawn row) anew: its scenario squad, platoon and starting command list, and its squad delay. */
 void ai_place_unit(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t spawn);
 /* A unit made by another unit's destruction (campaign.h runtime rows; OpenCE actors.c:2866 actors_spawn_from_unit -> actor_create_for_unit into the carrier's encounter and squad):
  * the squad's start state, no command list and no squad delay (those belong to a starting location placed by ai_place). */
 void ai_place_spawned(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t spawn);
+/* The unit state of a runtime row ai_spawn_actor cloned from package row `parent`: encounters.c:3128 encounter_place_actor -> actor_place at that starting location, so the squad's
+ * initial state and the location's command list (as ai_place_unit gives the parent), no squad delay (the delay belongs to encounter_create). */
+void ai_place_clone(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t spawn, uint32_t parent);
 /* a and b are ai references (campaign.h encoding), `extra` an on/off flag, a command list, or (list | (n + 1) << 16) for _UNIT. */
 /* AI_OP_LAND: every living member of the ai reference goes to the landing spot of the cutscene flag (campaign_spawn_start_pos): a resident actor, a
  * suspended one (its persistent record) and, through c->landing, one that is not resident yet. Writes c->landing, so it is not part of ai_op (c is const there). */

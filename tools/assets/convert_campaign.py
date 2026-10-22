@@ -36,7 +36,7 @@ PRED = {n: i for i, n in enumerate(("const", "global", "volume", "bsp", "living"
                                  "not", "and", "or", "=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "max", "strength", "sound_time",
                                  "random_range", "actors_volume", "can_see", "quiet", "action", "grenades", "saving", "cl_status", "shield", "random_int", "conv_status", "look_inverted", "joystick_normal",
                                  "group", "safe_save", "safe_speak", "living_fraction", "game_time",
-                                 "veh_seat_test", "veh_in_volume", "veh_rec_time", "camera_time", "weapon_readied", "night_vision", "veh_going", "reverted", "ai_status"))}   # reverted: CAMP_P_REVERTED (work item F); veh_going: CAMP_P_VEH_GOING (work item E); the nine before it: src/campaign.h CAMP_P_GROUP .. CAMP_P_GAME_TIME (P-A4), CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME (P-B5), CAMP_P_VEH_REC_TIME, CAMP_P_CAMERA_TIME (P-C2)
+                                 "veh_seat_test", "veh_in_volume", "veh_rec_time", "camera_time", "weapon_readied", "night_vision", "veh_going", "reverted", "ai_status", "nonswarm", "/"))}   # nonswarm: CAMP_P_NONSWARM (c40 / d20); /: CAMP_P_DIV; reverted: CAMP_P_REVERTED (work item F); veh_going: CAMP_P_VEH_GOING (work item E); the nine before it: src/campaign.h CAMP_P_GROUP .. CAMP_P_GAME_TIME (P-A4), CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME (P-B5), CAMP_P_VEH_REC_TIME, CAMP_P_CAMERA_TIME (P-C2)
 WEAPON_KINDS = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle", "weapons\\plasma pistol\\plasma pistol", "weapons\\plasma rifle\\plasma rifle", "weapons\\sniper rifle\\sniper rifle", "weapons\\shotgun\\shotgun", "weapons\\rocket launcher\\rocket launcher", "weapons\\needler\\needler")   # WPN_* order (src/weapon.h, export_weapons.py ORDER)
 EVENT = {n: i for i, n in enumerate(("movie", "spawn", "erase", "checkpoint", "objective", "equipment",
                                    "teleport", "door", "dialogue", "win", "bsp", "tutorial", "kill", "music",
@@ -140,7 +140,8 @@ AI_OPS = {"ai_magically_see_encounter": 0, "ai_magically_see_players": 1, "ai_tr
           "ai_renew": 23,           # 23: AI_OP_RENEW (ai_script.c:3353): full vitality for the living actors of the reference
           "ai_allow_dormant": 24,
           "ai_set_blind": 25,       # 25: AI_OP_SET_BLIND (ai_script.c:1707 -> encounter_set_blind): extra 0 / 1, the reference's encounter
-          "ai_set_deaf": 26}        # 26: AI_OP_SET_DEAF (ai_script.c:1681 -> encounter_set_deaf)   # 24: AI_OP_ALLOW_DORMANT (ai_script.c:1363): extra 0 / 1 (allow), squad->disable_dormant = !allow
+          "ai_set_deaf": 26,        # 26: AI_OP_SET_DEAF (ai_script.c:1681 -> encounter_set_deaf)
+          "ai_spawn_actor": 27}     # 27: AI_OP_SPAWN_ACTOR (ai_script.c:3013 -> encounters.c:1846 encounter_spawn_actor): one more unit in the squad; the level clones a squad row (c40 / d20)   # 24: AI_OP_ALLOW_DORMANT (ai_script.c:1363): extra 0 / 1 (allow), squad->disable_dormant = !allow
 AI_REF_ARG2 = {"ai_magically_see_encounter", "ai_try_to_fight", "ai_migrate", "ai_migrate_and_speak"}
 AI_FLAG_ARG2 = {"ai_braindead", "ai_playfight", "ai_force_active", "ai_maneuver_enable", "ai_automatic_migration_target", "ai_allow_dormant", "ai_set_blind", "ai_set_deaf"}
 THREAD_NAMES = {name for name, _ in THREADS}
@@ -406,6 +407,7 @@ class Compiler:
             if name == "+": return sum(values)
             if name == "-": return values[0] - values[1]
             if name == "max": return max(values)
+            if name == "/": return values[0] / values[1]
             raise ValueError(f"{self.owner}: nonconstant {name}")
         kind, v = n["type_id"], n["data"]
         if kind == 6: return struct.unpack("<f", struct.pack("<I", v))[0]
@@ -720,7 +722,7 @@ class Compiler:
     def condition_value(self, start, length):
         """The value of a predicate range made only of constants and logic / arithmetic, or None when it reads the world."""
         names = {i: n for n, i in PRED.items()}
-        binary = ("and", "or", "=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "max")
+        binary = ("and", "or", "=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "max", "/")
         stack = []
         for op, arg, value in self.pred[start:start + length]:
             name = names[op]
@@ -730,7 +732,7 @@ class Compiler:
                 b, a = stack.pop(), stack.pop()
                 stack.append({"and": float(bool(a) and bool(b)), "or": float(bool(a) or bool(b)), "=": float(a == b), "!=": float(a != b),
                               "<": float(a < b), "<=": float(a <= b), ">": float(a > b), ">=": float(a >= b), "+": a + b, "-": a - b,
-                              "*": a * b, "max": max(a, b)}[name])
+                              "*": a * b, "max": max(a, b), "/": a / b if b else math.copysign(math.inf, a) if a else math.nan}[name])
             else: return None
         return stack[-1] if len(stack) == 1 else None
 
@@ -813,7 +815,7 @@ class Compiler:
         if name is None:
             if n["flags"] & 4: self.token("global", self.gslot_map[n["data"] & 0xffff])
             else: self.token("const", value=self.constant(datum))
-        elif name in ("and", "or", "=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "max"):
+        elif name in ("and", "or", "=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "max", "/"):
             self.npc_real += name == "or"
             self.expression(args[0])
             for arg in args[1:]:
@@ -873,6 +875,7 @@ class Compiler:
         elif name == "structure_bsp_index": self.token("bsp")
         elif name == "game_difficulty_get": self.token("difficulty")
         elif name == "ai_living_count": self.token("living", self.nodes[args[0]]["data"])
+        elif name == "ai_nonswarm_count": self.token("nonswarm", self.nodes[args[0]]["data"])   # ai_script.c:2014: the living units that are not infection forms (CAMP_P_NONSWARM)
         elif name == "ai_strength": self.token("strength", self.nodes[args[0]]["data"])
         elif name == "device_get_position": self.token("device", self.nodes[args[0]]["data"] & 0xffff)
         elif name == "device_set_position":

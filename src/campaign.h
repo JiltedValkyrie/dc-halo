@@ -177,7 +177,12 @@ enum { CAMP_P_CONST, CAMP_P_GLOBAL, CAMP_P_VOLUME, CAMP_P_BSP, CAMP_P_LIVING,
        CAMP_P_VEH_GOING,         /* ai_going_to_vehicle (ai_script.c :2078): the units whose action is the vehicle action toward the vehicle named by arg (the level answers, CAMP_VQ_GOING) */
        CAMP_P_REVERTED,          /* game_reverted (game_state.c game_state_reverted): the game state has just been reverted to a checkpoint, campaign_t.reverted, set by the level and cleared by the window's close */    /* unit_solo_player_integrated_night_vision_is_active (units.c:2432): zoomed with a weapon that enables integrated night vision, campaign_t.night_vision, set by the level each frame */     /* camera_time (camera/camera_scripting.c scripted_camera_time = timer * 30): the ticks the scripted camera's transition has left, campaign_t.camera_ticks, set by the level each frame; 0 when never set */
        /* appended for a50 (work item J2a) */
-       CAMP_P_AI_STATUS };       /* ai_status (ai_script.c:2988 ai_scripting_status): the highest status (0..6) of the living units of an ai reference, campaign_t.ai_status (the level answers, src/ai.c ai_status) */
+       CAMP_P_AI_STATUS,         /* ai_status (ai_script.c:2988 ai_scripting_status): the highest status (0..6) of the living units of an ai reference, campaign_t.ai_status (the level answers, src/ai.c ai_status) */
+       /* appended for c40 / d20 (disc 2 bring-up) */
+       CAMP_P_NONSWARM };        /* ai_nonswarm_count (ai_script.c:2014, :4656): current_count - current_swarm_count, the living units of an ai reference that are not swarm units; only the
+                                  * infection type is a swarm (actor_type_infection.c:164 swarm TRUE, every other actor_type_definition FALSE), so the spawns of kind CAMPAIGN_KIND_INFECTION are left out */
+#define CAMP_P_DIV (CAMP_P_NONSWARM + 1)   /* binary `/` (hs_runtime.c:2286 *result = *result/argument: the float quotient, as written; d20's enc1_5_spawner); appended after the enum so the
+                                          * older values never move */
 
 /* CAMP_CHECKPOINT aux (autosave.h): 0 game_save, 1 game_save_no_timeout, 2 game_save_totally_unsafe, 3 game_save_cancel */
 /* CAMP_P_CAN_SEE targets: an ai reference (arg < 0xC0000000, the nth living unit of value >> 10, 0 = the first), or a tagged id */
@@ -333,6 +338,11 @@ typedef struct {
  * saved game brings back exactly the rows it had and nothing else. The save header keeps campaign_package_spawns(): a save of a package without spare rows is byte identical. */
 #define CAMPAIGN_DYNAMIC_SPAWNS 24u
 #define CAMPAIGN_DYN_PARENT_SHIFT 6u
+/* Bit 5 of a runtime row's spawn_original_count: the row is a unit ai_spawn_actor placed in its parent's squad (a CLONE of the parent row: its model, variant, kind and faction are the
+ * parent's own), not a carrier's infection form (campaign_dynamic_template). The generations placed are the low 5 bits. A save written before this bit existed never has it. */
+#define CAMPAIGN_DYN_CLONE (1u << 5)
+/* The CAMP_AI value of ai_spawn_actor, equal to ai.h AI_OP_SPAWN_ACTOR (ai.c asserts it): the level makes the unit (campaign_dynamic_spawn_actor), ai.c is not called. */
+#define CAMP_AI_OP_SPAWN_ACTOR 27
 #define CAMPAIGN_KIND_INFECTION 7u   /* gameplay.h GP_INFECTION and GP_CARRIER (level.c asserts both) */
 #define CAMPAIGN_KIND_CARRIER 8u
 
@@ -361,7 +371,8 @@ void campaign_set_body_vitality(campaign_t *c, uint32_t spawn_id, float fraction
 int campaign_spawn_alive(const campaign_t *c, uint32_t spawn_id);
 /* The number of rows the package itself has (spawn_count without the runtime rows): what a save keeps in its header. */
 uint32_t campaign_package_spawns(const campaign_t *c);
-/* Appends the runtime rows (above) when the package has a carrier and an infection form and the 768 row limit leaves room; call once after campaign_load. Returns the rows added. */
+/* Appends the runtime rows (above) when the package has a carrier and an infection form, or an ai_spawn_actor event (CAMP_AI_OP_SPAWN_ACTOR), and the row limit leaves room; call
+ * once after campaign_load. Returns the rows added. */
 uint32_t campaign_dynamic_enable(campaign_t *c);
 /* Makes one unit in the encounter and squad of spawn row `parent` at `feet`: the row id, or -1 (no runtime rows, parent without an encounter and a squad (actors.c:2897), no
  * template, or no unused / dead row left). A row whose unit is dead or erased is reused when none is unused (the pool is bounded: DREAMCAST ADAPTATION). The unit is alive (active,
@@ -369,6 +380,14 @@ uint32_t campaign_dynamic_enable(campaign_t *c);
 int campaign_dynamic_spawn(campaign_t *c, uint32_t parent, const float feet[3], float yaw);
 /* The row a unit born from spawn row `parent` copies its model, variant, kind and faction from (NULL: none, no unit is born). */
 const campaign_spawn_t *campaign_dynamic_template(const campaign_t *c, const campaign_spawn_t *parent);
+/* ai_spawn_actor (ai_script.c:3013 ai_scripting_spawn_actor -> encounters.c:1846 encounter_spawn_actor -> :3128 encounter_place_actor(spawning TRUE)): one more unit in the squad of a
+ * squad reference, or in the first squad (lowest index) of a platoon reference's platoon; an encounter reference places nothing (squad_index NONE). OpenCE draws an unused starting
+ * location of the squad at random (:1520 encounter_get_actor_starting_location); the port draws one of the squad's package rows (its starting locations up to the squad count) with
+ * the campaign's random seed and clones it into a runtime row (CAMPAIGN_DYN_CLONE) at that row's start position: the row id, or -1 (no runtime rows, no row of that squad, or no
+ * unused / dead row left). The unit is alive, one placement counted; the caller makes the actor. */
+int campaign_dynamic_spawn_actor(campaign_t *c, uint32_t ref);
+/* The package row a runtime row was made from (its carrier, or the squad row it clones), CAMPAIGN_NONE when the row is not a used runtime row. */
+uint32_t campaign_dynamic_parent(const campaign_t *c, uint32_t row);
 /* The unit could not be made: the row is unused again. */
 void campaign_dynamic_release(campaign_t *c, uint32_t spawn_id);
 /* Rebuilds every runtime row from `state` (the rule above); a row whose parent is not a package row is unused and loses its active / dead bits in `state`. */

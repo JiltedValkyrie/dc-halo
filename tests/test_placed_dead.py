@@ -291,7 +291,7 @@ class PlacedBodiesSourceTests(unittest.TestCase):
         self.assertNotIn("--skip-not-automatic", build_map.steps("a50")["placements"])   # a50 (J1) is a compiled campaign too
         self.assertNotIn("--skip-not-automatic", b30["placements"])      # b30 (K1) is a compiled campaign too
         self.assertIn("--skip-not-automatic", build_map.steps("c10")["placements"])   # an Alpha map runs no script
-        self.assertEqual({"a10", "a30", "a50", "b30", "b40"}, set(build_map.CAMPAIGN))
+        self.assertEqual({"a10", "a30", "a50", "b30", "b40", "c40", "d20"}, set(build_map.CAMPAIGN))
 
     def test_only_a30_owns_a_bodies_file(self):
         self.assertTrue(campaign_maps.load("a30").PLACED_DEAD_OBJECTS)

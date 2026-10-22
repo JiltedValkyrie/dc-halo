@@ -906,6 +906,9 @@ static void setup_erased_but_counted(campaign_t *c) {   /* all three placed once
     c->state.spawn_original_count[0]=c->state.spawn_original_count[1]=c->state.spawn_original_count[2]=1;
 }
 static void setup_ticks(campaign_t *c) { c->game_ticks=100; }
+static void setup_two_of_three_swarm(campaign_t *c) {   /* as setup_two_of_three, and the living spawn 0 is an infection form (the one swarm actor type) */
+    setup_two_of_three(c);c->spawns[0].kind=CAMPAIGN_KIND_INFECTION;
+}
 static void setup_camera_100(campaign_t *c) { c->camera_ticks=100.7f; }
 static void setup_camera_negative(campaign_t *c) { c->camera_ticks=-3.0f; }
 /* `(sleep_until (<op> <predicate> <value>))`: does the wait pass at once? */
@@ -943,6 +946,10 @@ static void test_a30_predicates(void) {
     CHECK(!new_predicate_fires((campaign_predicate_t){CAMP_P_LIVING_FRACTION,1u,0},CAMP_P_GT,0.7f,setup_two_of_three));
     CHECK(new_predicate_fires((campaign_predicate_t){CAMP_P_LIVING_FRACTION,1u,0},CAMP_P_EQ,0.0f,setup_none));      /* nothing placed */
     CHECK(new_predicate_fires((campaign_predicate_t){CAMP_P_LIVING_FRACTION,1u,0},CAMP_P_EQ,0.0f,setup_erased_but_counted));
+    /* ai_script.c:4656 current_count - current_swarm_count: two living, one of them an infection form */
+    CHECK(new_predicate_fires((campaign_predicate_t){CAMP_P_NONSWARM,1u,0},CAMP_P_EQ,2.0f,setup_two_of_three));
+    CHECK(new_predicate_fires((campaign_predicate_t){CAMP_P_NONSWARM,1u,0},CAMP_P_EQ,1.0f,setup_two_of_three_swarm));
+    CHECK(new_predicate_fires((campaign_predicate_t){CAMP_P_LIVING,1u,0},CAMP_P_EQ,2.0f,setup_two_of_three_swarm));   /* ai_living_count still counts it */
     CHECK(new_predicate_fires((campaign_predicate_t){CAMP_P_CAMERA_TIME,0,0},CAMP_P_EQ,0.0f,setup_none));          /* camera_time: nothing published, 0 */
     CHECK(new_predicate_fires((campaign_predicate_t){CAMP_P_CAMERA_TIME,0,0},CAMP_P_EQ,100.0f,setup_camera_100));  /* the ticks left, a whole number as scripted_camera_time returns a short */
     CHECK(new_predicate_fires((campaign_predicate_t){CAMP_P_CAMERA_TIME,0,0},CAMP_P_EQ,0.0f,setup_camera_negative));
@@ -1064,7 +1071,11 @@ static void test_a30_predicates_are_validated(void) {
     CHECK(load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
     p[0]=(campaign_predicate_t){CAMP_P_AI_STATUS,0x80000001u,0};      /* work item J2a: ai_status of squad 0 of encounter 1 */
     CHECK(load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
-    p[0]=(campaign_predicate_t){CAMP_P_AI_STATUS+1,0,0};               /* an op past the table */
+    p[0]=(campaign_predicate_t){CAMP_P_NONSWARM,0x80000001u,0};       /* c40 / d20: ai_nonswarm_count */
+    CHECK(load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
+    p[0]=(campaign_predicate_t){CAMP_P_DIV,0,0};                       /* c40 / d20: `/` */
+    CHECK(load_package(&c,one,1,code,3,p,1)==-1);campaign_free(&c);   /* binary: one operand on the stack is malformed */
+    p[0]=(campaign_predicate_t){CAMP_P_DIV+1,0,0};                     /* an op past the table */
     CHECK(load_package(&c,one,1,code,3,p,1)==-1);campaign_free(&c);
     p[0]=(campaign_predicate_t){CAMP_P_VEH_GOING,12,0};                /* work item E: ai_going_to_vehicle of object 12 */
     CHECK(load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);

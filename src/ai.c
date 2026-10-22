@@ -924,6 +924,7 @@ void ai_op(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g
 }
 
 _Static_assert(AI_OP_LAND == CAMP_AI_OP_LAND, "campaign.h CAMP_AI_OP_LAND must equal AI_OP_LAND");
+_Static_assert(AI_OP_SPAWN_ACTOR == CAMP_AI_OP_SPAWN_ACTOR, "campaign.h CAMP_AI_OP_SPAWN_ACTOR must equal AI_OP_SPAWN_ACTOR");
 
 void ai_land(const ai_state_t *s, campaign_t *c, gameplay_t *g, uint32_t ref, uint32_t flag) {
     if (flag >= c->point_count || flag >= 0xffffu) return;
@@ -969,6 +970,12 @@ void ai_place_spawned(ai_state_t *s, const ai_data_t *d, const campaign_t *c, ui
     const ai_squad_t *q = squad_of(d, &fresh);
     if (q) fresh.state = q->initial;
     s->unit[spawn] = fresh;
+}
+
+void ai_place_clone(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t spawn, uint32_t parent) {
+    ai_place_spawned(s, d, c, spawn);
+    if (spawn >= c->spawn_count || spawn >= CAMPAIGN_MAX_SPAWNS) return;
+    if (parent < d->spawn_list_count && d->spawn_lists[parent] >= 0) start_list(&s->unit[spawn].cl, d->spawn_lists[parent]);   /* the starting location's command list */
 }
 
 int ai_command_list_status(const ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t ref) {

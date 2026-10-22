@@ -1,0 +1,227 @@
+"""c40 (Two Betrayals) and d20 (Keyes) as campaign maps, disc 2 bring-up (same method as b40, work item L1): their modules, their pins in the runtime tables, and a dry run of each
+through the generic compiler.
+
+The data tests need `assets_build/<map>`; they skip (never pass) without it. Nothing here writes a file: every compile is an in-memory dry run.
+The skip tables are the EXPECTED sets of the packages: a new skipped op, or one that stops being skipped, is a decision and edits them.
+c10, c20 and d40 stay Alpha maps: their spawn rows (1196, 847, 947) do not fit CAMPAIGN_MAX_SPAWNS 768 until the spawn tables are sized at load (docs/CAMPAIGN_RUNTIME.md).
+"""
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools/assets"))
+import campaign_maps
+import convert_campaign as cc
+
+
+def needs(name):
+    d = ROOT / "assets_build" / name
+    return unittest.skipUnless((d / "campaign/inventory.json").is_file() and (d / "campaign/scripts.json").is_file() and (d / "tags.pak").is_file()
+                               and (d / "audio/audio_manifest.json").is_file(), f"assets_build/{name} not built")
+
+
+class ModuleTests(unittest.TestCase):
+    def test_contracts(self):
+        for name in ("c40", "d20"):
+            m = campaign_maps.load(name)
+            self.assertEqual(name, m.NAME)
+            self.assertTrue(m.PLAYABLE)
+            self.assertFalse(m.STRICT)
+            self.assertFalse(m.VEHICLES)     # the palettes are not simulated: vehicle ops are skipped and logged, nothing is baked
+            self.assertEqual(0, m.FLAGS)
+            self.assertTrue(m.PRUNE_UNUSED_GLOBALS)
+            self.assertTrue(m.SILENT_CONVERSATIONS)
+            self.assertTrue(m.OPENCE_ZERO_COUNT)
+            self.assertEqual((), tuple(m.INLINE_DORMANT))
+            self.assertIsNone(m.point_bsp("anything"))
+            for attr in ("NAME", "STRICT", "PLAYABLE", "FLAGS", "MOVIES", "SKIPPED_STATICS", "SCOPE", "LIMITATIONS", "bsp_names", "threads", "point_bsp", "strict_starts", "startup_tracks"):
+                self.assertTrue(hasattr(m, attr), (name, attr))
+        # c40: the four scenes of the opening cinematic (the free monitor's command lists); d20 skips none
+        self.assertEqual({"return", "handoff", "chill_woman", "revelation"}, set(campaign_maps.load("c40").SKIPPED_STATICS))
+        self.assertEqual({}, dict(campaign_maps.load("d20").SKIPPED_STATICS))
+
+    def test_compiled_in_every_table(self):
+        import aivox
+        import build_map
+        import export_map_info
+        for name in ("c40", "d20"):
+            self.assertIn(name, campaign_maps.AVAILABLE)
+            self.assertIn(name, build_map.CAMPAIGN)
+            self.assertIn(name, export_map_info.CAMPAIGN)
+            self.assertFalse(build_map.has_vehicles(name))
+            self.assertIn(name, aivox.NO_VOCALS_YET)
+        for name in ("c10", "c20", "d40"):   # Alpha until the spawn tables are sized at load
+            self.assertNotIn(name, campaign_maps.AVAILABLE)
+            self.assertNotIn(name, build_map.CAMPAIGN)
+        text = (ROOT / "src/map.c").read_text(encoding="utf-8")
+        self.assertTrue(re.search(r'\{ "c40", "TWO BETRAYALS", 2, 0, 13,', text))
+        self.assertTrue(re.search(r'\{ "d20", "KEYES", 2, 0, 5,', text))
+        self.assertIn("return map == 2 || map == 8 ? 1u << 1 : 0;", text)   # d20's exterior has no start point
+
+    def test_runtime_names_the_bsps(self):
+        text = (ROOT / "src/campaign.c").read_text(encoding="utf-8")
+        self.assertIn("if (map==7) return bsp<13 ? c40[bsp] : NULL;", text)
+        self.assertIn("if (map==8) return bsp<5 ? d20[bsp] : NULL;", text)
+        self.assertIn("(map>=1 && map<=4) || map==7 || map==8 ? 1 : 0", text)
+        c40 = ["c40_a", "c40_b", "c40_c", "c40_a1", "c40_a2", "c40_a3", "c40_b1", "c40_b2", "c40_b3", "c40_b4", "c40_b5", "c40_c1", "c40_c2"]
+        self.assertIn("c40[]={" + ",".join(f'"{n}"' for n in c40) + "}", text)
+        self.assertIn('d20[]={"d20_start","d20_exterior","d20_muster","d20_hangar","d20_control"}', text)
+
+    def test_new_ops_are_appended(self):
+        """CAMP_P_NONSWARM and CAMP_P_DIV come after every older predicate value; AI_OP_SPAWN_ACTOR after every older AI op (packages of a10 .. b40 do not move)."""
+        names = list(cc.PRED)
+        self.assertEqual(["ai_status", "nonswarm", "/"], names[-3:])
+        self.assertEqual(27, cc.AI_OPS["ai_spawn_actor"])
+        self.assertEqual(27, max(cc.AI_OPS.values()))
+        h = (ROOT / "src/campaign.h").read_text(encoding="utf-8")
+        self.assertIn("#define CAMP_AI_OP_SPAWN_ACTOR 27", h)
+        self.assertIn("#define CAMP_P_DIV (CAMP_P_NONSWARM + 1)", h)
+        ai_h = (ROOT / "src/ai.h").read_text(encoding="utf-8")
+        ops = re.search(r"enum \{ (AI_OP_MAGIC_SEE.*?)AI_OP_COUNT \}", ai_h, re.S).group(1)
+        self.assertEqual(27, len(re.findall(r"\bAI_OP_[A-Z_]+", ops)) - 1)   # AI_OP_SPAWN_ACTOR is the 28th value, 27
+
+
+class _MapCase:
+    NAME = None
+    TRACKS = AUTO = DORMANT = SPAWNS = GLOBALS = PRUNED = GATED = SILENT = SPAWN_ACTOR = NONSWARM = DIV = 0
+    WINS = ()
+    BSPS = ()
+    UNITS = {}
+    EXPECTED_SKIPS = {}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = ROOT / "assets_build" / cls.NAME
+        cls.source = cls.dir / "campaign"
+        cls.inv = json.loads((cls.source / "inventory.json").read_text())
+        cls.report = {}
+        cls.before = {p.name: p.stat().st_mtime_ns for p in cls.source.iterdir()}
+        cc.package(cls.dir, None, campaign_maps.load(cls.NAME), dry_run=True, report=cls.report)
+
+    def test_a_dry_run_writes_nothing(self):
+        self.assertEqual(self.before, {p.name: p.stat().st_mtime_ns for p in self.source.iterdir()})
+
+    def test_tracks(self):
+        comp = self.report["compiler"]
+        self.assertEqual(self.AUTO, sum(1 for t in comp.tracks if t[3] in {n for n, _ in comp.threads}))
+        self.assertEqual(self.TRACKS, len(comp.tracks))
+        self.assertLessEqual(len(comp.tracks), cc.MAX_TRACKS)
+        self.assertEqual(0, self.report["audit"]["tracks_past_the_table"])
+        self.assertEqual(self.DORMANT, len(comp.dormant_names))
+
+    def test_bsps(self):
+        self.assertEqual([f"levels\\{self.NAME}\\{b}" for b in self.BSPS], [s["structure bsp"]["path"] for s in self.inv["structure bsps"]])
+
+    def test_spawns_fit_the_tables(self):
+        """One row per placed starting location (OpenCE zero-count squads place nothing) against CAMPAIGN_MAX_SPAWNS; the runtime rows (carrier forms, ai_spawn_actor) fit beside them."""
+        self.assertEqual(self.SPAWNS, self.report["counts"][3])
+        self.assertLessEqual(self.SPAWNS + 24, cc.MAX_SPAWNS)   # campaign.h CAMPAIGN_DYNAMIC_SPAWNS
+        self.assertEqual([], self.report["audit"]["unresolved_spawns"])
+        units = {}
+        for s in self.report["audit"]["spawns"]:
+            units[s["unit"]] = units.get(s["unit"], 0) + 1
+        self.assertEqual(self.UNITS, units)
+
+    def test_globals(self):
+        comp = self.report["compiler"]
+        self.assertEqual(self.GLOBALS, comp.global_count)
+        self.assertEqual(self.PRUNED, len(comp.pruned_globals))
+        self.assertLessEqual(comp.global_count, cc.SHAKE_TEMP)
+
+    def test_the_skip_census(self):
+        folded = {}
+        for row in self.report["audit"]["skipped"]:
+            folded[row["op"]] = folded.get(row["op"], 0) + row["count"]
+        self.assertEqual(self.EXPECTED_SKIPS, folded)
+
+    def test_no_wait_can_deadlock(self):
+        gated = self.report["audit"]["gated_waits"]
+        self.assertEqual(self.GATED, len(gated))
+        self.assertEqual(0, sum(g["deadlock_risk"] for g in gated))
+
+    def test_new_ops_compile(self):
+        """ai_spawn_actor (CAMP_AI value 27), ai_nonswarm_count (CAMP_P_NONSWARM) and `/` (CAMP_P_DIV) are real ops now, none is skipped."""
+        comp = self.report["compiler"]
+        self.assertEqual(self.SPAWN_ACTOR, sum(1 for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["ai"] and i[-1] == cc.AI_OPS["ai_spawn_actor"]))
+        self.assertEqual(self.NONSWARM, sum(1 for p in comp.pred if p[0] == cc.PRED["nonswarm"]))
+        self.assertEqual(self.DIV, sum(1 for p in comp.pred if p[0] == cc.PRED["/"]))
+        for op in ("ai_spawn_actor", "ai_nonswarm_count", "/"):
+            self.assertNotIn(op, self.EXPECTED_SKIPS)
+
+    def test_game_won_is_reachable(self):
+        comp = self.report["compiler"]
+        wins = [t[3] for t in comp.tracks if any(i[0] == cc.OPS["event"] and i[1] == cc.EVENT["win"] for i in comp.code[t[0]:t[0] + t[1]])]
+        self.assertEqual(list(self.WINS), wins)
+        self.assertEqual(self.SILENT, len(self.report["audit"]["silent_sound_tags"]))
+
+    def test_built_package_is_the_compile(self):
+        p = cc.read_package(self.source / f"{self.NAME}.dccp")
+        self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"])), (cc.VERSION, 0, self.SPAWNS, self.TRACKS))
+        self.assertEqual(sum(1 for t in p["tracks"] if t[2] & cc.TRACK_DORMANT), self.DORMANT)
+        names = [r[0].split(b"\0")[0] for r in p["points"]]
+        self.assertEqual([n for n in names if n.startswith(b"__start_")], [f"__start_{i}".encode() for i in self.STARTS])
+
+    def test_save_fits_the_vmu_cap(self):
+        """tests/savegame_disc2_test.c: every track asleep, every spawn placed, every device changed, 200 units asked: the late game save fits the 14208 byte cap."""
+        compiler = shutil.which("gcc") or shutil.which("cc")
+        if not compiler:
+            self.skipTest("no host compiler")
+        p = cc.read_package(self.source / f"{self.NAME}.dccp")
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / ("sg.exe" if os.name == "nt" else "sg")
+            subprocess.run([compiler, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/sh4zam/include", "-Dmemalign(a,n)=malloc(n)",
+                            "tests/savegame_disc2_test.c", "src/savegame.c", "-lm", "-o", str(exe)], cwd=ROOT, check=True)
+            out = subprocess.run([str(exe), str(self.MAP_INDEX), str(len(p["tracks"])), str(len(p["spawns"]) + 24), str(len(p["doors"]))],
+                                 cwd=ROOT, check=True, capture_output=True, text=True).stdout
+        self.assertIn("passed", out)
+
+
+@needs("c40")
+class RealC40Tests(_MapCase, unittest.TestCase):
+    NAME, MAP_INDEX = "c40", 7
+    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 93, 5, 87, 686, 33, 8, 5, 26
+    SPAWN_ACTOR, NONSWARM, DIV = 2, 5, 0
+    WINS = ("end",)
+    BSPS = ("c40_a", "c40_b", "c40_c", "c40_a1", "c40_a2", "c40_a3", "c40_b1", "c40_b2", "c40_b3", "c40_b4", "c40_b5", "c40_c1", "c40_c2")
+    STARTS = tuple(range(13))
+    UNITS = {"characters\\elite\\elite": 61, "characters\\elite\\elite special": 12, "characters\\flood_infection\\flood_infection": 211, "characters\\floodcarrier\\floodcarrier": 24,
+             "characters\\floodcombat elite\\floodcombat elite": 125, "characters\\floodcombat_human\\floodcombat_human": 84, "characters\\grunt\\grunt": 87,
+             "characters\\grunt\\grunt specops": 9, "characters\\hunter\\hunter": 4, "characters\\jackal\\jackal": 49, "characters\\sentinel\\sentinel": 20}
+    EXPECTED_SKIPS = {
+        "ai_go_to_vehicle": 2, "ai_prefer_target": 7, "ai_vehicle_encounter": 12, "ai_vehicle_enterable_actor_type": 9, "ai_vehicle_enterable_distance": 11, "chill_woman": 1,
+        "custom_animation": 3, "damage_object": 5, "device_set_never_appears_locked": 4, "handoff": 1, "object_set_scale": 1, "object_teleport": 1, "objects_attach": 1,
+        "rasterizer_model_ambient_reflection_tint": 4, "return": 1, "revelation": 1, "sound_class_set_gain": 3, "unit_get_health": 2, "unit_set_enterable_by_player": 6,
+        "unit_stop_custom_animation": 1, "vehicle_test_seat_list": 9,
+    }
+
+
+@needs("d20")
+class RealD20Tests(_MapCase, unittest.TestCase):
+    NAME, MAP_INDEX = "d20", 8
+    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 83, 20, 62, 581, 50, 8, 2, 24
+    SPAWN_ACTOR, NONSWARM, DIV = 19, 10, 1
+    WINS = ("enc7_2",)
+    BSPS = ("d20_start", "d20_exterior", "d20_muster", "d20_hangar", "d20_control")
+    STARTS = (0, 2, 3, 4)   # the exterior (1) has no player start and no switch volume leads to it: a script switches there
+    UNITS = {"characters\\elite\\elite": 34, "characters\\elite\\elite special": 19, "characters\\flood_infection\\flood_infection": 222, "characters\\floodcarrier\\floodcarrier": 54,
+             "characters\\floodcombat elite\\floodcombat elite": 79, "characters\\floodcombat_human\\floodcombat_human": 77, "characters\\grunt\\grunt": 60,
+             "characters\\grunt\\grunt specops": 32, "characters\\hunter\\hunter": 4}
+    EXPECTED_SKIPS = {
+        "ai_go_to_vehicle": 1, "ai_link_activation": 7, "ai_maneuver": 3, "ai_vehicle_enterable_distance": 2, "cinematic_set_title": 3, "custom_animation": 5,
+        "effect_new_on_object_marker": 1, "garbage_collect_now": 5, "object_can_take_damage": 1, "object_cannot_take_damage": 4, "object_create_containing": 2,
+        "object_destroy_containing": 3, "object_pvs_set_camera": 9, "object_set_melee_attack_inhibited": 1, "object_set_permutation": 10, "object_set_scale": 2,
+        "object_teleport": 15, "objects_attach": 5, "objects_detach": 1, "rasterizer_model_ambient_reflection_tint": 2, "recording_kill": 1, "recording_play": 6,
+        "recording_play_and_hover": 3, "recording_time": 9, "sound_class_set_gain": 15, "unit_get_custom_animation_time": 1, "unit_suspended": 4, "vehicle_hover": 1,
+        "vehicle_test_seat_list": 3, "vehicle_unload": 6, "volume_test_objects": 2,
+    }
+
+
+if __name__ == "__main__":
+    unittest.main()

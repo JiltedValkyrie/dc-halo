@@ -15324,6 +15324,20 @@ static void scripted_effect(const float pos[3],uint32_t sound,float radius) {
 
 /* Return to the outer owner for asset transitions. Keep pending event unacked
  * until its new assets/scene have completed successfully. */
+/* ai_spawn_actor (ai_script.c:3013 -> encounters.c:1846 encounter_spawn_actor): one more unit of the squad, at once, as a runtime row cloned from one of the squad's rows (campaign.h
+ * campaign_dynamic_spawn_actor), with the unit state of that starting location (ai_place_clone). DREAMCAST ADAPTATION: the rows come from the bounded runtime pool the carriers'
+ * forms share (CAMPAIGN_DYNAMIC_SPAWNS); with no row or no persistent record left the unit is not made (OpenCE can fail to place an actor too, encounter_place_actor returns FALSE).
+ * Not done: encounter_spawn_actor's respawn counters (respawn_actors_left, respawn_delay_ticks: the port has no squad respawn). */
+static void script_spawn_actor(uint32_t ref) {
+    int row=campaign_dynamic_spawn_actor(&campaign,ref);
+    if(row<0) { printf("ai_spawn_actor %08lx: no unit made (no squad row, or the runtime rows are all alive)\n",(unsigned long)ref);return; }
+    gameplay_forget_actor(&gameplay,(uint32_t)row);   /* a reused row: the old unit's record and slot go */
+    int cs=corpse_find_by_actor(&corpse_pool,(uint32_t)row);
+    if(cs>=0) { corpse_remove(&corpse_pool,cs);corpse_vis[cs].valid=0; }
+    if(!burst_record_room()) { campaign_dynamic_release(&campaign,(uint32_t)row);return; }
+    if(ai_data.storage) ai_place_clone(&ai_state,&ai_data,&campaign,(uint32_t)row,campaign_dynamic_parent(&campaign,(uint32_t)row));
+}
+
 static int campaign_events(float dt) {
     for(int budget=0;budget<24;budget++) {
         const campaign_event_t *event=campaign_event(&campaign);
@@ -15465,6 +15479,7 @@ static int campaign_events(float dt) {
         else if(e.type==CAMP_ACTOR && e.aux!=CAMP_ACTOR_DESTROY) apply_actor_op(&e);
         if(e.type==CAMP_AI && ai_data.storage) {
             if((int)e.value==AI_OP_LAND) ai_land(&ai_state,&campaign,&gameplay,e.arg,e.aux);   /* the dropship interim (P-A5) */
+            else if((int)e.value==AI_OP_SPAWN_ACTOR) script_spawn_actor(e.arg);
             else ai_op(&ai_state,&ai_data,&campaign,&gameplay,(int)e.value,e.arg,e.aux,e.aux);
         }
         if(e.type==CAMP_VEHICLE) vehicle_script_event(&e);
