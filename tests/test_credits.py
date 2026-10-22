@@ -35,6 +35,34 @@ class CreditsTest(unittest.TestCase):
         self.assertIn("credits-audio", build_map.steps("d40"))
         self.assertNotIn("credits-audio", build_map.steps("d20"))
         self.assertTrue(build_map.disc_file("audio/credits.dcm"))
+        self.assertIn("credits-art", build_map.steps("d40"))   # the picture carousel (build_credits_art.py)
+        self.assertNotIn("credits-art", build_map.steps("d20"))
+        self.assertTrue(build_map.disc_file("credits_art.pak"))
+
+    def test_art_pack_staged_to_the_root(self):
+        """credits_art.pak goes to the disc ROOT beside credits.dcm; either alone stages, neither stages nothing."""
+        import build_map
+        with tempfile.TemporaryDirectory() as t:
+            fake = Path(t) / "built"
+            (fake / build_map.CREDITS_MAP).mkdir(parents=True)
+            (fake / build_map.CREDITS_MAP / "credits_art.pak").write_bytes(b"DCCA" + b"y" * 60)
+            old = build_map.B
+            build_map.B = fake
+            try:
+                disc = Path(t) / "disc"
+                disc.mkdir()
+                self.assertEqual(build_map.stage_credits(disc), 64)   # the pack alone: the music is missing, the roll plays the pictures silent
+                self.assertEqual((disc / "credits_art.pak").read_bytes()[:4], b"DCCA")
+                self.assertFalse((disc / build_map.CREDITS_MAP).exists())
+                (fake / build_map.CREDITS_MAP / "audio").mkdir()
+                (fake / build_map.CREDITS_MAP / "audio" / "credits.dcm").write_bytes(b"DCM1" + b"x" * 12)
+                self.assertEqual(build_map.stage_credits(Path(t) / "both"), 80)
+                self.assertTrue((Path(t) / "both" / "credits.dcm").exists() and (Path(t) / "both" / "credits_art.pak").exists())
+            finally:
+                build_map.B = old
+        sys.path.insert(0, str(ROOT / "tools"))
+        import disc_sort
+        self.assertIn("credits_art.pak", disc_sort.ROOT_STREAMS)
 
     def test_staged_to_the_root_of_every_disc(self):
         """credits.dcm is in the ROOT of the disc folder (whichever maps are staged), moved out of d40/audio: disc 1 plays the roll's music from the menu too."""
