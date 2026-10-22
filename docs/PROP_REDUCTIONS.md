@@ -108,6 +108,55 @@ source first (1340 triangles), but it has no 3D back vents.
 
 The Chief's blob shrinks from 254362 to 246234 bytes (the player body: 1033142 of its 1 MiB).
 
+## The Chief's high: the new top (phase 2, DESIGN NOTE, 2026-10-22, nothing cut yet)
+
+The user's ruling (relayed by ce): after the characters, no super high anywhere: "We need to hand cut those too for new benchmark. Dreamcast struggles with
+framerate everywhere with them." Only a vehicle the player ENTERS is exempt (the Pelican and lifepod interiors are already as low as they go). For the
+Chief that retires the 1767 triangle super high cut above (6c, commit 23b4dc1): **Fidelity and Xtreme both draw one hand cut high, Balanced Halo's medium,
+Performance Halo's low.** The cutscene Chief stays capped at the setting (`model_tier.h model_tier_cinematic`, 2484c61), so it now tops out at this high too.
+
+**Source.** Not Halo's high: it has no 3D back vents (the user's "most important" feature, `The Chief's super high` above). The cut starts from the
+existing hand cut (1767 / 1982: back vents, symmetric, visor rim locked, surface error p99 5 mm) and cuts it further, same tool and same locks
+(`blender_cut_chief.py` MODE "preview" / "render" / "export", `blender_sealed_qem.sealed_cut`).
+
+**Kept** (the user's list): the visor and its 2 cm rim (visor mesh untouched), shoulder pads, the 3D back vents (the 115 locked back faces; the chest vents may
+go, as before), helmet and its rim, symmetry (mirror twins collapse together), the skin (blended vertices never move), no open edge, no hole. **Taken first:**
+flat runs, the belly and thigh plates' interior detail, the greebles; the silhouette stays inside `maxerr` of the 1767 cut.
+
+**Target** (armour parts only; the visor, light shield and generator stay whole). Game triangles / vertices per tier, now and proposed:
+
+| Tier | Now | Proposed |
+| --- | ---: | ---: |
+| Performance (Halo's low) | 653 / (low) | unchanged |
+| Balanced (Halo's medium) | 1134 / 940 | unchanged |
+| Fidelity (Halo's high) | 1605 / 1686 | **about 1400 / 1500**, the new high |
+| Xtreme (the 1767 hand cut) | 1767 / 1982 | the same geometry as Fidelity |
+
+So Xtreme is 21% fewer triangles and 24% fewer vertices than today, Fidelity 13% / 11% fewer. The size is a proposal: the Blender renders (MODE "render":
+the cut beside Halo's high and the 1767 cut from the front, back, side and head, textured) decide, and the user signs off the cut live before anything is
+exported. A harder variant (about 1250) is rendered beside it for comparison. The cost to beat: the ARMOUR DETAIL pass and the REFLECTION passes draw the Chief
+a second and third time (DETAIL_MAPS.md "The Chief"), so every vertex saved here is saved up to three times.
+
+**Bytes.** The Chief blob is 246234 B in every map that carries him (all ten). It holds two near geometries of about 1605 and 1767 triangles besides the
+low and medium ones; one 1400 triangle geometry replaces both, so the blob should shrink by about 90 to 100 KB (about 45 B per triangle from the blob's
+size over its triangles: an ESTIMATE, measured with `campaign_floor.py` after the build). The worst floor today is `c40_b` 10.98 MiB against the 11.0 MiB
+tripwire, so this adds headroom (about 0.09 MiB), it cannot add risk. models.pak shrinks by the same per map.
+
+**What changes in the code and the text** (none of it before the user signs off the cut; the loader piece waits for ce's OBJECT DETAIL tier loader patch,
+`blender_cut_character.py` is ce's, nothing there is touched):
+- `tools/assets/blender_cut_chief.py` CUT / OVERRIDE: the target above; the 1767 cut's `import/3d/**/cyborg.obj` is replaced by the new one and the Xtreme tier
+  row of the DCMD tier table points at the Fidelity geometry (convert_models `HALO_LODS`, the Chief's slots; the super high slot stops being written).
+- `src/model_tier.h`: the Chief's tiers (a header comment and the cutscene ladder: Xtreme and Fidelity now pick the same geometry, so the 400 px super high
+  step of the ladder is the high); `tests/model_tier_test.c`.
+- README `Video settings`: the Master Chief model rows (README:75, :79, :134 and the Object detail row), `docs/CONTROLS.md` Object detail paragraph, the
+  in-game hint (`src/main.c level_notes`: Xtreme "Halo's super high, hand cut (Chief 1767)" becomes the high cut's own number), `docs/DETAIL_MAPS.md`.
+  The setting name SUPER HIGH stays for Xtreme (it still means super high for the vehicles and props until c5 and the character cuts retire it there).
+- Not touched: the first person arms, Cortana, the far model (Halo's super low, 313 triangles), the visor tessellation levels (ARMOUR REFLECTIONS).
+
+**Open questions.** (1) Xtreme and Fidelity draw the same Chief: is that intended, or should Xtreme keep a slightly richer cut? The note assumes the ruling's
+"both use it". (2) The cutscene ladder's super high step (400 px) and the movie star both reach the high: no other change. (3) Boot check after the build:
+the x10 / a10 cutscene Chief at Fidelity and Xtreme (frame rate against the 1767 build), the Warthog seat and third person, the back vents from behind.
+
 ## Looked at and left whole (no cut, measure on a boot first)
 
 Props between 1500 and 3000 triangles, Halo's own mesh: `c_dropship_crashed` 2916 (c10), `halo_destroyed` 2672 (d40), `fighterbomber` as scenery 2514
