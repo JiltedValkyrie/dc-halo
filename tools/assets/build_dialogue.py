@@ -6,6 +6,9 @@ loop (NONE when the looping sound has no alternate), then source mouth-aperture 
 Entry: <IIIIHBBHHII (32 bytes): tag, offset, bytes, samples/channel, rate,
 channels, pak (music=0/dialog=1/cutscene=2), gain/256, skip/65535,
 mouth-offset, mouth-bytes. Mouth offsets are relative to the curve tail.
+gain = the permutation gain x the snd!'s gain modifier ("random gain modifier" in the tag, `gain_modifier` of the OpenCE struct): sound/sound_manager.c
+update_channel_for_impulse_sound :2359 / :2383 and update_channel_for_looping_sound play `permutation gain x gain modifier x the scale and class gain`; the
+runtime (src/dialogue.c) multiplies the entry gain by the loop track's gain. Dialogue snd!s carry 0.85, the cutscene foley loops 0.5, music 1.0.
 Loop: <IIIIHHI (24 bytes): tag, start, loop, stop, gain/256, once, flags.
 once = 1: the lsnd has the "not a loop" flag (OpenCE _looping_sound_fake_impulse_sound_bit, sound_manager.c:3037): after its start sound the
 loop sound plays ONCE and the track ends (a10_cryoexit_foley, the cstrng stinger, the cutscene foley and music).
@@ -37,6 +40,25 @@ def skip(value):
     if not math.isfinite(value) or not 0 <= value <= 1:
         raise ValueError("invalid source permutation skip fraction")
     return round(value * 65535)
+
+
+def source_gain_modifiers(manifest):
+    """{snd! tag: gain modifier} of the streamed sounds of the manifest, from the retail snd! tags (sound_definitions.h gain_modifier, 0..1 on every map)."""
+    import halotags as ht
+    source = ht.load_map(manifest["map"])
+    out = {}
+    for entry in manifest["entries"]:
+        tag = entry["tag"]
+        if entry["pak"] not in PAKS or tag in out:
+            continue
+        if tag >= len(source.tags) or source.tags[tag].cls != "snd!":
+            raise ValueError(f"sound {tag} does not bind to source snd! tag")
+        value = source.tags[tag].node["random gain modifier"]
+        value = float(value[0] if isinstance(value, (tuple, list)) else value)
+        if not 0.0 <= value <= 1.0:
+            raise ValueError(f"sound {tag}: gain modifier {value} outside 0..1 (the index stores gain/256, at most 1)")
+        out[tag] = value
+    return out
 
 
 def fill_source_skips(manifest):
@@ -93,11 +115,16 @@ def source_mouth_curves(manifest):
     return curves
 
 
-def build_index(manifest, pak_sizes, mouths=None):
+def build_index(manifest, pak_sizes, mouths=None, modifiers=None):
     """mouths: {(tag, permutation name): the OpenCE 30 Hz mouth bytes}; None reads them from the source map (source_mouth_curves).
-    A permutation without a curve gets an empty one (no mouth movement)."""
+    A permutation without a curve gets an empty one (no mouth movement).
+    modifiers: {tag: the snd!'s gain modifier} multiplied into the entry gain; None reads them from the source map (source_gain_modifiers) unless the
+    caller gave its own mouths (a test fixture without a source map): then every modifier is 1."""
     if mouths is None:
         mouths = source_mouth_curves(manifest)
+        if modifiers is None:
+            modifiers = source_gain_modifiers(manifest)
+    modifiers = modifiers or {}
     rows = []
     mouth_blob = bytearray()
     for entry in manifest["entries"]:
@@ -115,7 +142,7 @@ def build_index(manifest, pak_sizes, mouths=None):
         mouth_offset = len(mouth_blob)
         mouth_blob += mouth
         rows.append((tag, offset, size, samples, rate, channels, PAKS.index(entry["pak"]),
-                     gain(entry.get("gain", 1)), skip(entry.get("skip", 0)), mouth_offset, len(mouth)))
+                     gain(float(entry.get("gain", 1)) * modifiers.get(tag, 1.0)), skip(entry.get("skip", 0)), mouth_offset, len(mouth)))
     rows.sort(key=lambda row: (row[0], row[1]))
     for i, row in enumerate(rows):
         if i >= 32 and row[0] == rows[i - 32][0]:
