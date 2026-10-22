@@ -3319,6 +3319,7 @@ typedef struct {
     uint8_t hand_ok, hand_node; /* an actor variant's hand marker resolved on this model: its node and bind[node] * marker */
     anim_mat_t hand_local;
     int16_t stance_idle[WPN_TYPES + 1], stance_move[WPN_TYPES + 1];   /* per weapon kind, [WPN_TYPES] unarmed; -1: idle/move */
+    int16_t stance_crouch[WPN_TYPES + 1];   /* J2a: the crouch seat's idle of that weapon class (anim_find_in_seat "crouch"), -1 none: the defensive crouch pose */
     int16_t stance_air[WPN_TYPES + 1];   /* the weapon class airborne clip (units.c:10599), -1: none (a10's DCWC has no column: the actor keeps its walk pose in the air) */
     /* WP7b: the move-back / move-left / move-right clips in the same seat and weapon class (anim_find_related on the stance idle, units.c
      * unit_animation_set_state), [0] back, [1] left, [2] right; -1: the actor keeps move-front. stance_dir per weapon kind like stance_move. */
@@ -3797,7 +3798,7 @@ static void load_anims_graph(model_t *m, uint32_t key, uint32_t graph_tag) {
     uint8_t map[ANIM_MAX_NODES + 12];
     m->idle = m->move = -1;
     m->device_position_anim = m->device_power_anim = m->mouth_anim = -1;
-    for (int k = 0; k <= WPN_TYPES; k++) { m->stance_idle[k] = m->stance_move[k] = m->stance_air[k] = -1; for (int d = 0; d < 3; d++) m->stance_dir[k][d] = -1; }
+    for (int k = 0; k <= WPN_TYPES; k++) { m->stance_idle[k] = m->stance_move[k] = m->stance_air[k] = m->stance_crouch[k] = -1; for (int d = 0; d < 3; d++) m->stance_dir[k][d] = -1; }
     for (int d = 0; d < 3; d++) m->move_dir_clip[d] = -1;
     if (!anim_entry(key, &size, &offset) || size > sizeof(map) || !read_at(anim_pak, offset, map, size) || memcmp(map, "DCAR", 4))
         return;
@@ -3845,8 +3846,10 @@ static void load_anims_graph(model_t *m, uint32_t key, uint32_t graph_tag) {
         if (air >= 0 && air < g->set.anim_count) m->stance_air[k] = air;
         if (idle >= 0 && idle < g->set.anim_count) m->stance_idle[k] = idle;
         if (move >= 0 && move < g->set.anim_count) m->stance_move[k] = move;
-        if (idle >= 0 && idle < g->set.anim_count)
+        if (idle >= 0 && idle < g->set.anim_count) {
             for (int d = 0; d < 3; d++) m->stance_dir[k][d] = (int16_t)anim_find_related(&g->set, idle, d == 0 ? "move-back" : d == 1 ? "move-left" : "move-right");
+            m->stance_crouch[k] = (int16_t)anim_find_in_seat(&g->set, idle, "crouch");   /* J2a: units.c crouch seat, the same weapon class (jackal: crouch pistol idle) */
+        }
     }
 }
 
@@ -13445,6 +13448,7 @@ static int actor_move_clip(const gameplay_actor_t *a, const model_t *m) {
 static void actor_locomotion(const gameplay_actor_t *a, const model_t *m, int *idle, int *move) {
     int stance = a->weapon < WPN_TYPES ? (int)a->weapon : a->weapon == GP_NO_WEAPON ? WPN_TYPES : -1;   /* the weapon class */
     *idle = stance >= 0 && m->stance_idle[stance] >= 0 ? m->stance_idle[stance] : m->idle;
+    if ((a->dcrouch & GP_DCROUCH_DOWN) && stance >= 0 && m->stance_crouch[stance] >= 0) *idle = m->stance_crouch[stance];   /* J2a: crouched behind the shield (actor_moving.c:3451) */
     *move = actor_move_clip(a, m);
 }
 
@@ -16789,6 +16793,7 @@ after_input:
             gameplay.player.god_mode=(uint8_t)god_mode;
             PROFILE_JOB(FP_PHYSICS, vehicles_frame(dt,feet));   /* P-B3, vehicles spec D11: after the devices, before gameplay_update */
             PROFILE_JOB(FP_AI, ai_frame(dt));
+            gameplay_set_player_aim(&gameplay,fwd_axis);   /* J2a: the player's aiming vector (the enemies' `visible facing me` threat) */
             PROFILE_JOB(FP_AI, gameplay_update(&gameplay,dt,feet,&combat_world));
             PROFILE_JOB(FP_AI, carrier_burst_flush());   /* the infection forms of the carriers that burst in this update */
             PROFILE_JOB(FP_PHYSICS, actor_settle());   /* the actors in the air that did not walk: gravity (OpenCE steps every biped's physics every tick) */

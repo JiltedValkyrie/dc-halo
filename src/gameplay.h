@@ -180,9 +180,11 @@ typedef struct {
     uint8_t flags;         /* GP_ACTOR_*: scripted object flags, mirrored from the campaign by level.c */
     uint16_t ai_flags;     /* GP_AI_* (16 bits since CAMPAIGN_VERSION 6 / SAVE_VERSION 6: the bits 8 and 9 are the encounter's blind and deaf) */
     uint8_t goal_valid;    /* goal_valid: `goal` is where src/ai.c sends the unit (before chasing and its own waypoints) */
+    uint8_t dcrouch;       /* J2a: GP_DCROUCH_* the defensive crouch (docs/ENEMY_BEHAVIOUR.md); this byte and dcrouch_timer / dcrouch_yaw fill old padding */
     int16_t prefer;        /* encounter whose units this one prefers to shoot (ai_try_to_fight), GP_PREFER_PLAYER, GP_PREFER_NONE */
     float goal[3];
     uint16_t ai_trigger;   /* weapons.bin trigger the actor shoots (weapon_trigger_at), WPN_NO_TRIGGER: the flat hitscan fallback ray (8, elite 12, hunter 45 damage), aimed by the same burst model */
+    uint16_t dcrouch_timer;   /* J2a: emotions.defensive_crouch_timer, ticks (actor_perception.c:3581-3585) */
     float waypoints[GP_MAX_WAYPOINTS][3], last_target[3];
     /* body / shield damage fractions (damage.c:1295 object_damage_body, :988 object_damage_shield; decay in object_damage_update :2129).
      * The decay timers count ticks since the last hit, -1: not decaying (damage.c body_damage_decay_timer NONE). */
@@ -195,6 +197,7 @@ typedef struct {
     /* the kill (set before GP_EVENT_ACTOR_DEAD): units.c unit_ping_animation killed branch */
     float death_dir[3];
     uint8_t death_part, death_kind, death_side, death_hard, death_flags;   /* GP_PART_*, GP_HIT_*, GP_SIDE_*, hard kill, GP_HITF_* */
+    uint8_t dcrouch_yaw;   /* J2a: control.fixed_stationary_facing_vector as a yaw, 256 steps a turn (actor_looking.c:1868-1876) */
     int16_t death_source;
     /* the last accepted ping (GP_EVENT_ACTOR_PING); ping_kind stays until gameplay_ping_finished. *_age: ticks since a soft / hard ping
      * began, 255 when none runs (the interrupt gates read them). */
@@ -332,6 +335,13 @@ typedef struct {
  * velocity and an airborne flag per actor, so it must know WHICH actor, which gameplay_world_t.move does not say. Same contract as move (pos is the feet, returns 1 when the move
  * was blocked). Registered like the projectile tables (below): a callback does not belong in the snapshot and a new gameplay_world_t member would break every positional
  * initialiser. Used instead of world->move (with the same world->user) whenever the world has a move at all; NULL (the default): world->move. */
+/* J2a, the defensive crouch (docs/ENEMY_BEHAVIOUR.md "J2a"): gameplay_actor_t.dcrouch bits. WANT = emotions.defensive_crouch (actor_perception.c:3581-3680);
+ * DOWN = control.crouching, the body is crouched (actor_moving.c:3173-3182, :3431-3451): level.c plays the crouch idle and the hit capsule is the crouching
+ * height; FIXED = control.fixed_stationary_facing (actor_looking.c:1868-1919), the yaw in dcrouch_yaw. */
+#define GP_DCROUCH_WANT 1u
+#define GP_DCROUCH_DOWN 2u
+#define GP_DCROUCH_FIXED 4u
+
 typedef int (*gameplay_move_actor_fn)(void *user, int slot, float pos[3], const float delta[3]);
 void gameplay_set_move_actor(gameplay_move_actor_fn fn);
 
@@ -385,6 +395,7 @@ typedef struct {
     gameplay_pickup_save_t pickup_save[GP_MAX_PICKUP_SAVE];
     float player_pos[3], accumulator;
     float player_vel[3];   /* per tick, clamped: the lead of shots at the player */
+    float player_aim[3];   /* J2a: the player's aiming vector (unit, level.c sets it from the view each update): the facing of the player's prop (actor_perception.c:3956) */
     uint32_t rng, tick, events, dropped_ticks, projectile_serial;
     uint16_t persistent_count, pickup_save_count, persistent_cap;
     uint8_t difficulty, friendly_fire, sense_cursor;
@@ -401,6 +412,7 @@ typedef struct { unsigned kind, amount; uint32_t id; unsigned loaded, age_q; } g
 typedef struct { unsigned ammo[GP_WEAPON_KINDS], weapon[GP_WEAPON_KINDS]; uint8_t carried[GP_WEAPON_KINDS]; } gameplay_inventory_room_t;
 
 void gameplay_init(gameplay_t *g, unsigned difficulty, uint32_t seed);
+void gameplay_set_player_aim(gameplay_t *g, const float aim[3]);   /* J2a: the player's aiming vector this update (any length; zero keeps the last) */
 /* Team relations (game/game_allegiance.c game_team_is_enemy :192, game_allegiance_create :477 / game_allegiance_remove :555, the hs ops
  * ai_allegiance / ai_allegiance_remove). CONFIRMED: after game_allegiance_initialize_for_new_map only a team's own diagonal is friendly, so
  * covenant, flood, sentinel and human are enemies of each other until a script makes an allegiance. The port has no player team apart from

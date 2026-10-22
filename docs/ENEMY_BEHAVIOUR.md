@@ -159,3 +159,53 @@ hits in a tick reach the hook, the stats roll over (4 + 2), a returned material 
 
 **Unbooted.** Everything above: shots on Jackals and Hunters in a30 / a50 / b30 / b40 (head shots, a broken shield, Hunter belly / neck), the
 VERBOSE `body` counter under a firefight, PEAK RAM on c40_b (0.035 MiB under the asset tripwire).
+
+## J2a implemented (2026-10-22): the Jackal defensive crouch
+
+Split approved by the lead: J2a crouch, J2b cover + cower, J2c panic flee. Only the actr crouch type `hide behind shield` (3) is
+modelled; in the ten maps only the two Jackal actrs (minor, major) use it. Kill switch: `-DJACKAL_CROUCH=0` (default 1) and the actors
+stand as before whatever the data says.
+
+**Rules and their OpenCE source** (CONFIRMED = the code says so; HYPOTHESIS = a port reading):
+
+| Rule | OpenCE | Port |
+|---|---|---|
+| Crouch wanted when shield vitality > attacking threshold (0.01) and a visible threat faces me | `actor_perception.c:3581-3680` (`hide_behind_shield`, `cumulative_threats[visible_facing_me]`) | `gameplay.c defensive_crouch_update`, every tick (actor_emotion_update runs every tick, `actors.c:4212-4234`) |
+| Facing me: `facing = -aim . actor_to_prop` > 0.5, or > 0 with miss distance under 1.5 wu | `actor_perception.c:3956-3988`, `:1625-1690` | `threat_facing_me`; the player's aim is the view vector (`gameplay_set_player_aim`, level.c each update), an actor target's is its yaw |
+| Min crouch 1 s (minor) / 3 s (major), min stand 0.01 s -> `(short)0.3` = 0 ticks; 45 ticks when a time is 0 | `actor_perception.c:3581-3680` | `dcrouch_timer`, ticks x 30 |
+| A fighting unit crouches only standing still (`moving_crouch` FALSE) | `action_fight.c:107-120`, `actor_moving.c:3173-3182, :3431-3451` | `GP_DCROUCH_DOWN` = wanted and not moving; the crouch seat idle of the weapon class (`anim_find_in_seat`, "crouch pistol idle") |
+| Fires while crouched | `action_fight.c:107-120` (fight control at status >= 5) | the fire model runs unchanged |
+| `crouch try not to move`: halt unless moving with no visible facing threat and the target beyond the combat range, or already at the firing position | `action_fight.c:142-193` | `crouch_halts` before the goal walk in `move_actor`; combat range = the firing actv's `desired combat range` upper bound (weapons.bin v7 `combat_range_cwu`) |
+| Fixed crouch facing: fixed where the body faces once aligned (cos > 0.9); the aim leaving the cone (30° minor / 45° major) abandons it and stands for `change facing stand time` (5 s / 2 s) | `actor_looking.c:1868-1919`, `actor_stimulus.c:1099-1124` | `GP_DCROUCH_FIXED`, `dcrouch_yaw` quantised to 256 steps; `face_target` holds the fixed yaw |
+| Crouched body: the crouching height of the collision body (sight eye, shot eye, hit capsule, band fraction) | `bipeds.c` pill follows the unit crouch | `actor_height_now` (height x crouching / standing) |
+| Jackals never throw grenades nor go berserk | `actor_type_jackal.c:55-163` has no handler; the variants carry no grenades | pinned by `gameplay_test.c jackal_crouch` |
+
+**HYPOTHESIS / Dreamcast departures.**
+- One target, not every acknowledged prop: the port perceives one target per actor (RAM / CPU, 32 slots).
+- `visible` = seen at the latest sense pass: `last_seen > GP_SIGHT_FRESH` (2 s minus one sense period + 1 tick). A hit may also refresh `last_seen`.
+- The defending threshold is not used (no `currently_defending` emotion in the port; both Jackal thresholds are 0.01 anyway).
+- Abandoning the fixed facing does not raise `perceived_danger` (no danger emotion in the port).
+- `actor_nearby_firing_positions` is taken as true; the near-the-firing-position tolerance is 0.25 wu (`actor_destination_tolerance` not traced).
+- The halt holds the body for the tick; src/ai.c keeps its firing position (OpenCE discards it and picks again).
+- The stand fire overlay is kept while crouched (no crouch fire overlay looked up).
+- The band hit fraction uses the crouched height (bands baked standing).
+
+**Data.** weapons.bin v7 (`tools/assets/export_weapons.py`): header 112 -> 120 B (`defense_off` u32, `defense_count` u16), a defense
+block of up to 4 rows of 76 B (`wpn_defense_t`: crouch type, flags from actr bits 5 / 28 / 29 / 23, 18 floats incl. the J2b/J2c fields
+read now: hide / emerge shield fractions, hide behind cover and cowering times, panic thresholds and chances, cover damage threshold, max
+seek cover distance), the AI fire row's spare words become `combat_range_cwu` (u16) and `defense` (u8, 0xFF none). A loader refuses v6,
+a defense index past the table, non-finite rows. Sizes (B, before -> after): a10 21532 -> 21540, a30 28376 -> 28536, a50 28840 -> 29000,
+b30 29900 -> 30060, b40 36532 -> 36692, c10 34780 -> 34940, c20 27220 -> 27228, c40 44060 -> 44220, d20 39504 -> 39664, d40 35428 -> 35436.
+weapons.bin is not on the per-map floor; the `body_mesh.fit` refit after the rebuild leaves every bodymesh.bin unchanged (c40_b 10.999 floor
+check passes, nothing dropped).
+
+**RAM.** `gameplay_actor_t` stays 424 B (static assert): `dcrouch` (u8, offset 89), `dcrouch_timer` (u16, 106), `dcrouch_yaw` (u8, 265)
+sit in former padding. `gameplay_t` +12 B (`player_aim`), twice (live + checkpoint copy) = 24 B. weapon.c static: the defense table 304 B
++ the load buffer. No VMU save change (`save_actor_t` untouched).
+
+**Tests.** `tests/gameplay_test.c jackal_crouch` (b30 rows): the row matches the actr; crouch + fixed facing; the minor's 1 s hold and the
+major's 3 s; stands when the threat looks away; no crouch at shield 0; the halt keeps the position; leaving the 30° cone stands it 5 s; an
+Elite never crouches; no grenades; the `JACKAL_CROUCH=0` build never crouches. `tests/test_weapons.py` (v7 reader), `tests/weapon_test.c`
+(v6 / v8 refused, bad defense index refused).
+
+**Unbooted.** Crouch pose and timing on a30 / a50 / b30 Jackals, the halt in a firefight, the shots over a crouched Jackal.
