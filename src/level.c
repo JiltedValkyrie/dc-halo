@@ -1116,6 +1116,8 @@ static size_t sys_free_ram(void) {
 #define LEVEL_RESIDENT_RETRY 1
 #endif
 static int resident_reload;   /* 1 from the start of an in-place revert's reload to its first frame: load_models keeps the first person models, level_view keeps sfx_init and the area */
+static unsigned resident_base_upfail;   /* UPFAIL (texture uploads that failed) of the last full load: a resident reload that fails more has no room for what the first load had, and does the full reload */
+static int resident_fallback_note;      /* 1: the loading screen says why this load is the full one (a resident reload ran short of texture memory) */
 static int sfx_up;            /* sfx_init succeeded in the load this level_view started with (a resident reload does not run it again) */
 static uint64_t load_phase_start, load_phase_prev;
 static void load_phase(const char *label) {
@@ -15287,6 +15289,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
     float look_scale = 0.4f + 0.12f * ctl->look_sens, pitch_sign = ctl->invert_y ? -1.0f : 1.0f;
     load_phase(NULL);
     resident_reload=0;
+full_start:
     level_pvr_start(video);
     stats_previous_end=0;stats_valid=0;
     {
@@ -15301,6 +15304,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
     load_phase("video setup");
     memset(&tex_cap_stats, 0, sizeof(tex_cap_stats));
     hud_init();
+    if (resident_fallback_note) { resident_fallback_note=0;loading_show("Reloading everything","texture memory ran short on the quick retry"); }
 reload_scene:   /* level_resident_revert comes back here: the PVR, the video options, the HUD fonts and sprites and everything the load keeps are as they were */
     fall_speed=campaign_mode?player_fall:0;grounded=campaign_mode?player_grounded:0;
     controls_state_reset(&cstate);previous_start=1;
@@ -15311,6 +15315,19 @@ reload_scene:   /* level_resident_revert comes back here: the PVR, the video opt
         menu_pvr_start();
         return -1;
     }
+    if (resident_reload && prof_upload_fails > resident_base_upfail) {
+        /* The kept VRAM left less room than a fresh PVR: a texture the first load had failed to upload. Before any frame shows, do the full load instead. */
+        printf("RETRY: %lu texture uploads failed (the full load had %lu): full reload\n", (unsigned long)prof_upload_fails, (unsigned long)resident_base_upfail);
+        loading_show("Reloading everything","texture memory ran short on the quick retry");
+        render_drain();
+        sfx_shutdown();   /* the clips stay otherwise, and the full load runs sfx_init again */
+        unload_assets();
+        hud_shutdown();
+        resident_reload = 0;
+        resident_fallback_note = 1;
+        goto full_start;
+    }
+    if (!resident_reload) resident_base_upfail = (unsigned)prof_upload_fails;
     if (tex_cap_on)
         printf("TEXCAP: performance cap, %lu textures halved (%lu KB saved), %lu over 128 px kept (no mip chain)\n", (unsigned long)tex_cap_stats.capped,
                (unsigned long)(tex_cap_stats.saved_bytes / 1024), (unsigned long)tex_cap_stats.kept_no_mips);

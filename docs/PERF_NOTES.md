@@ -2026,3 +2026,8 @@ cinematic can be skipped); (4) die twice in a row, then play 2 minutes: VERBOSE 
 (5) change RESOLUTION in the pause video page and RETRY: the full path must run (no `RETRY: resident revert` serial line); (6) an actor with a carried weapon the checkpoint
 did not have at load (pick up a plasma rifle, checkpoint, die): its held model and first person gun are still there; (7) a door that was open at the checkpoint is open and solid
 correctly after the revert.
+
+**UPFAIL guard (user ruling 2026-10-21).** A resident reload counts its failed texture uploads (`prof_upload_fails`, per load). If it exceeds the count of the last full load
+(`resident_base_upfail`), the kept VRAM is too full: before any frame shows, `level_view` prints `RETRY: n texture uploads failed (...): full reload`, shows "Reloading
+everything / texture memory ran short on the quick retry" on the loading screen, frees everything (`sfx_shutdown`, `unload_assets`, `hud_shutdown`) and jumps to `full_start`
+(PVR restart and the whole load, `resident_reload` 0). Boot check: force it by retrying with a low-VRAM setting; the serial line and the loading text must appear.

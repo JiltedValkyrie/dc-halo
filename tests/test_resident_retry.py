@@ -70,7 +70,16 @@ class ResidentRetryTests(unittest.TestCase):
         self.assertIn("if (!resident_reload) {", view)
         self.assertIn("sfx_up = sfx_init() == 0;", view)
         self.assertIn("if (sfx_up) {", view)
-        self.assertEqual(view.count("resident_reload=0;") + view.count("resident_reload = 0;"), 3, "entry, after the sound block, cleanup")
+        self.assertEqual(view.count("resident_reload=0;") + view.count("resident_reload = 0;"), 4, "entry, the UPFAIL fallback, after the sound block, cleanup")
+
+    def test_upfail_on_reload_does_the_full_load_before_the_game_shows(self):
+        view = body("level_view")
+        check = view[view.index("if (resident_reload && prof_upload_fails > resident_base_upfail)"):]
+        check = check[:check.index("goto full_start;")]
+        for step in ("loading_show(", "sfx_shutdown();", "unload_assets();", "hud_shutdown();", "resident_reload = 0;", "resident_fallback_note = 1;"):
+            self.assertIn(step, check)
+        self.assertLess(view.index("full_start:"), view.index("level_pvr_start(video);"))
+        self.assertIn("if (!resident_reload) resident_base_upfail", view)
 
     def test_sfx_silence_does_not_unload(self):
         silence = body("sfx_silence", SFX)
