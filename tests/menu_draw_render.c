@@ -1,0 +1,115 @@
+/* Host screenshot renderer for the menu pages: tests/menu_draw_render <fonts.pak> <logo.argb or -> <outdir> [now_ms]
+ * Draws every page through menu_draw.c and menu_sink_frame.c (the same files the Dreamcast runs) onto the title backdrop and writes one
+ * PPM per scenario; tools/menu_screens.py turns them into PNG sheets. Pure host code. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "font.h"
+#include "menu.h"
+#include "menu_draw.h"
+#include "menu_sink_frame.h"
+
+#define W 640
+#define H 480
+
+static uint16_t rgb(unsigned r, unsigned g, unsigned b) { return 0xf000 | ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4); }
+
+/* main.c background(), copied: gradient, stars, the tilted ring */
+static void backdrop(uint16_t *px) {
+    unsigned seed = 42;
+    for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) px[y * W + x] = rgb(3 + y / 80, 8 + y / 40, 18 + y / 18);
+    for (int i = 0; i < 360; ++i) {
+        seed = seed * 1664525u + 1013904223u; unsigned x = (seed >> 8) % W;
+        seed = seed * 1664525u + 1013904223u; unsigned y = (seed >> 8) % H;
+        px[y * W + x] = rgb(90, 130, 155);
+    }
+    for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
+        float dx = x - 445.0f, dy = y - 235.0f, u = dx * 0.91f + dy * 0.415f, v = -dx * 0.415f + dy * 0.91f;
+        float r = u * u / (112.0f * 112.0f) + v * v / (268.0f * 268.0f);
+        if (r > 0.83f && r < 1.0f) { unsigned light = 65 + (unsigned)((1.0f - r) * 600); px[y * W + x] = rgb(light / 2, light, light + 35); }
+    }
+}
+
+/* the logo as scene.c draws it: 200x80 from (40, 8) on every page but the title (260x104 / 400x160 before the list + card layout) */
+static void draw_logo(uint16_t *px, const uint16_t *logo, int x0, int y0, int w, int h) {
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+        uint16_t c = logo[(y * 256 / h) * 512 + x * 512 / w];
+        unsigned a = (c >> 12) * 17;
+        if (!a) continue;
+        uint16_t *d = px + (y0 + y) * W + x0 + x;
+        unsigned dr = ((*d >> 8) & 15) * 17, dg = ((*d >> 4) & 15) * 17, db = (*d & 15) * 17;
+        unsigned r = (dr * (255 - a) + ((c >> 8) & 15) * 17 * a) / 255, g = (dg * (255 - a) + ((c >> 4) & 15) * 17 * a) / 255, b = (db * (255 - a) + (c & 15) * 17 * a) / 255;
+        *d = rgb(r, g, b);
+    }
+}
+
+static const char *section_name(unsigned s) {
+    static const char *const names[] = { "BEGINNING", "LIFEPOD", "CRYO", "BRIDGE", "ESCAPE", "FINAL" };
+    return s < 6 ? names[s] : "?";
+}
+
+static void save_ppm(const char *dir, const char *name, const uint16_t *px) {
+    char path[512];
+    snprintf(path, sizeof(path), "%s/%s.ppm", dir, name);
+    FILE *f = fopen(path, "wb");
+    if (!f) { fprintf(stderr, "cannot write %s\n", path); exit(1); }
+    fprintf(f, "P6\n%d %d\n255\n", W, H);
+    for (int i = 0; i < W * H; i++) { unsigned c = px[i]; fputc(((c >> 8) & 15) * 17, f); fputc(((c >> 4) & 15) * 17, f); fputc((c & 15) * 17, f); }
+    fclose(f);
+}
+
+int main(int argc, char **argv) {
+    if (argc < 4) { fprintf(stderr, "usage: menu_draw_render fonts.pak logo.argb|- outdir [now_ms]\n"); return 2; }
+    if (font_load(argv[1]) != 0) { fprintf(stderr, "fonts.pak not loaded\n"); return 1; }
+    uint16_t *logo = NULL;
+    if (strcmp(argv[2], "-")) {
+        logo = malloc(512 * 256 * 2);
+        FILE *f = fopen(argv[2], "rb");
+        if (!f || fread(logo, 2, 512 * 256, f) != 512 * 256) { fprintf(stderr, "logo not read\n"); return 1; }
+        fclose(f);
+    }
+    uint64_t now = argc > 4 ? strtoull(argv[4], NULL, 10) : 400;
+    static uint16_t frame[W * H], back[W * H];
+    backdrop(back);
+    mw_sink_t sink;
+    menu_frame_t fr = { frame, W, H };
+    menu_frame_sink(&sink, &fr);
+    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, now, "0.3.6  b412  25f0f40", "", "", section_name };
+    static menu_t m;
+    char name[64];
+    static const char help[] = "RESTORE THE POWER\nFind the three power cells and carry them to the lift.\n\nPress X to use a device.\nPress Y to switch weapons.\nHold the left trigger to zoom the rifle.\nThe motion tracker shows moving things near you.\nShields recharge when you are not hit.\nHealth packs heal the Chief.\nGrenades: L throws, B switches.\nMelee with the right trigger up close.\nA checkpoint saves your place.\nFind cover and breathe.";
+    for (int n = 0; n < 15; n++) {
+        menu_init(&m);
+        m.controls.look_sens = 5;
+        info.level_paused = 0;
+        const char *label = "main";
+        switch (n) {
+            case 0: m.page = PAGE_TITLE; label = "title"; break;
+            case 1: m.page = PAGE_MAIN; m.main_row = 5; label = "main"; break;
+            case 2: m.page = PAGE_CAMPAIGN; m.campaign_row = 2 + 1; m.save_present = 1; m.save_map = 3; m.level = 2; m.difficulty = 1; label = "level"; break;
+            case 3: m.page = PAGE_CAMPAIGN; m.campaign_active = 1; m.campaign_row = 3; m.level = 8; label = "level_active"; break;
+            case 4: m.page = PAGE_SETTINGS; m.settings_row = 3; m.debug_info = 2; label = "settings"; break;
+            case 5: m.page = PAGE_VMU; m.vmu_row = 1; label = "vmu"; break;
+            case 6: m.page = PAGE_CONTROLS; m.controls_row = 0; label = "controls"; break;
+            case 7: m.page = PAGE_PAUSE; m.pause_row = 0; strcpy(m.objective, "Get to the bridge. Find Captain Keyes. Cortana is waiting for you."); label = "pause"; break;
+            case 8: m.page = PAGE_PAUSE; m.pause_row = 3; m.debug_info = 1; strcpy(m.objective, "Get to the bridge."); label = "pause_debug"; break;
+            case 9: m.page = PAGE_VIDEO_CONFIRM; label = "confirm"; break;
+            case 10: m.page = PAGE_HELP; snprintf(m.help, sizeof(m.help), "%s", help); m.help_scroll = 2; label = "help"; break;
+            case 11: m.page = PAGE_GUIDE; label = "guide"; break;
+            case 12: m.page = PAGE_CREDITS; label = "credits"; break;
+            case 13: m.page = PAGE_MAIN; m.main_row = 0; info.level_paused = 1; info.controller = 0; label = "main_nopad"; break;
+            default: m.page = PAGE_CAMPAIGN; m.campaign_row = 1; label = "level_start"; break;
+        }
+        memcpy(frame, back, sizeof(frame));
+        if (logo) {
+            if (m.page == PAGE_TITLE) draw_logo(frame, logo, 52, 55, 400, 160);
+            else draw_logo(frame, logo, 40, 8, 200, 80);
+        }
+        info.controller = n != 13;
+        if (!menu_draw_page(&sink, &m, &info)) { fprintf(stderr, "page %d not drawn\n", n); return 1; }
+        snprintf(name, sizeof(name), "%02d_%s", n, label);
+        save_ppm(argv[3], name, frame);
+    }
+    puts("menu_draw_render: ok");
+    return 0;
+}

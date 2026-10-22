@@ -1,0 +1,35 @@
+#ifndef DCE_MENU_DRAW_H
+#define DCE_MENU_DRAW_H
+#include <stdint.h>
+#include "menu.h"
+#include "menu_widgets.h"
+
+/* The menu pages in the list + card layout (docs/MENU_LAYOUT.md): a left list (232 px), a card with the selected row's name, current value,
+ * its options, a note and the cost; headers INTERSTATE at 150 %, a full-width help strip. Drawn through a menu_widgets sink, so main.c's title
+ * menu (CPU frame), the resident pause menu (HUD quads) and the host screenshot renderer (tests/menu_draw_render.c) run the same code.
+ * Behaviour (focus, back, sounds) is menu.c's; this file only draws menu_t. */
+typedef struct {
+    int controller;                  /* a pad is connected (else the strip says so) */
+    int resident;                    /* the in-game pause menu over the world: no logo or title art is expected behind it */
+    int level_paused;                /* a level was left with START: main menu row 0 reads RESUME, the campaign page header PAUSED */
+    int saved_ok;                    /* a VMU is present: settings pages say whether they save */
+    int music_ready;
+    int music_muted;                 /* music is off or its volume is 0 */
+    uint64_t now;                    /* ms: the selected row's glow */
+    const char *version;             /* halo_version_string(), shown on the title and pause pages */
+    const char *save_message;        /* level_save_message(): the VMU save's last result, or "" */
+    const char *campaign_error;      /* level_campaign_error(), or "" */
+    const char *(*section_name)(unsigned);   /* campaign.h campaign_section_name, a callback so the host renderer needs no campaign.c */
+} menu_draw_info_t;
+
+/* Draws the page m->page. Returns 1 when this file draws it, 0 for a page it does not (the caller's older code draws it). */
+int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info);
+
+/* Layout constants the callers share (menu pixels). */
+#define MD_LIST_X 40
+#define MD_LIST_W 232
+#define MD_CARD_X 298
+#define MD_CARD_R 604
+#define MD_STRIP_Y 408          /* the help strip: chips on baseline 432, one status line on 454 (inside the 456 action safe line) */
+
+#endif

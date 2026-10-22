@@ -1,0 +1,100 @@
+/* Layout bounds of the list + card pages with the real fonts: tests/menu_draw_test <fonts.pak>
+ * Every page, with the longest strings the menus can show (all ten level titles, every control scheme, long help), is drawn into a recording
+ * sink. Nothing may leave the 640x480 surface or the action safe area, list text stays in the list column, card text in the card, and nothing
+ * but the help strip's own text lands between the card and the strip. */
+#include <stdio.h>
+#include <string.h>
+#include "font.h"
+#include "map.h"
+#include "menu.h"
+#include "menu_draw.h"
+
+#define CHECK(condition) do { \
+    if (!(condition)) { \
+        fprintf(stderr, "menu_draw check failed at line %d (page %d, row %d, text \"%s\"): %s\n", __LINE__, g_page, g_row, g_text, #condition); \
+        return 2; \
+    } \
+} while (0)
+
+static int g_page, g_row, g_fail, g_card;   /* g_card: the page has a list column and a card */
+static char g_text[96] = "";
+static const font_id_t font_of[3] = { FONT_INTERSTATE, FONT_LARGE, FONT_SMALL };
+
+static int rect_count, text_count;
+static void rec_rect(void *u, int x, int y, int w, int h, uint32_t argb) {
+    (void)u; (void)argb;
+    rect_count++;
+    if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 640 || y + h > 480) { snprintf(g_text, sizeof(g_text), "rect %d,%d %dx%d", x, y, w, h); g_fail = 1; }
+}
+static int rec_width(void *u, mw_font_t f, const char *s, int pct) { (void)u; return font_width_scaled(font_of[f], s, pct); }
+static void rec_text(void *u, mw_font_t f, int x, int baseline, const char *s, uint32_t argb, int pct) {
+    (void)u; (void)argb;
+    text_count++;
+    if (g_fail) return;   /* keep the first offender in g_text */
+    const int w = rec_width(NULL, f, s, pct);
+    snprintf(g_text, sizeof(g_text), "%.90s", s);
+    if (x < 0 || x + w > 608 || baseline < 8 || baseline > 466) { g_fail = 1; return; }   /* the right safe edge: 608 (a 5 % margin) */
+    if (baseline > 404 && baseline < 428) { g_fail = 1; return; }                          /* between the card and the strip: nothing */
+    if (g_card && baseline < 428 && baseline > 120 && x < MD_CARD_X - 10 && x + w > MD_LIST_X + MD_LIST_W + 4 && !(f == MW_FONT_SMALL && baseline > 400)) {
+        g_fail = 1; return;                                                                  /* list text must stop before the card */
+    }
+    if (g_card && baseline < 428 && baseline > 120 && x >= MD_CARD_X - 10 && x + w > MD_CARD_R + 4) g_fail = 1;   /* card text must stop at the card's edge (chevrons aside) */
+}
+static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width };
+
+static const char *section_name(unsigned s) { return s == 0 ? "BEGINNING" : "THE LONGEST SECTION NAME"; }
+
+static int draw(const menu_t *m, int controller) {
+    menu_draw_info_t info = { controller, 0, 0, 1, 1, 0, 1234, "0.3.7  b430  25f0f40-dirty", "SAVED TO VMU A1", "", section_name };
+    g_card = m->page != PAGE_TITLE && m->page != PAGE_HELP && m->page != PAGE_GUIDE && m->page != PAGE_CREDITS;
+    g_fail = 0; g_text[0] = 0; rect_count = text_count = 0;
+    if (!menu_draw_page(&sink, m, &info)) return -1;
+    if (g_fail) return 1;
+    if (rect_count < 1 || text_count < 3) return 2;
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    if (argc < 2) { fprintf(stderr, "usage: menu_draw_test fonts.pak\n"); return 2; }
+    if (font_load(argv[1]) != 0) { fprintf(stderr, "fonts.pak not loaded\n"); return 1; }
+    static menu_t m;
+
+    /* every page, every row of the page */
+    static const struct { menu_page_t page; int rows; } pages[] = {
+        { PAGE_TITLE, 1 }, { PAGE_MAIN, MAIN_ROWS }, { PAGE_SETTINGS, SETTINGS_ROWS }, { PAGE_CONTROLS, CONTROLS_ROWS }, { PAGE_VMU, VMU_ROWS },
+        { PAGE_PAUSE, 5 }, { PAGE_CAMPAIGN, 7 }, { PAGE_VIDEO_CONFIRM, 1 }, { PAGE_HELP, 1 }, { PAGE_GUIDE, 1 }, { PAGE_CREDITS, 1 },
+    };
+    for (unsigned p = 0; p < sizeof(pages) / sizeof(pages[0]); p++)
+        for (int row = 0; row < pages[p].rows; row++)
+            for (int variant = 0; variant < 4; variant++) {
+                menu_init(&m);
+                m.page = pages[p].page;
+                g_page = (int)m.page; g_row = row;
+                m.main_row = m.settings_row = m.controls_row = m.pause_row = m.campaign_row = m.vmu_row = row;
+                m.debug_info = row & 3;
+                m.music_volume = 10;
+                m.controls.scheme = variant;
+                m.campaign_active = variant & 1;
+                m.save_present = variant >> 1;
+                m.save_map = 4; m.save_won = variant & 1; m.save_difficulty = 3;
+                m.difficulty = 3;
+                m.video_confirm_choice = row & 1;
+                snprintf(m.objective, sizeof(m.objective), "Return to the bridge, find Captain Keyes, then meet the marines at the hangar now.");
+                snprintf(m.help, sizeof(m.help), "RESTORE THE POWER\nFind the three power cells and carry them to the lift, then ride it to the top of the shaft and wait for the doors.\n\nPress X to use a device.\nHold the left trigger to zoom the rifle.\nThe motion tracker shows moving things near you.\nShields recharge when you are not hit.\nHealth packs heal the Chief.\nGrenades: L throws, B switches.\nMelee with the right trigger up close.\nA checkpoint saves your place.\nFind cover and breathe.\nOne more line.\nAnd one more.");
+                m.help_scroll = row;
+                for (int level = 0; level < MAP_COUNT; level++) {
+                    m.level = level;
+                    m.start_section = 0;
+                    int r = draw(&m, 1);
+                    CHECK(r == 0);
+                    if (level == 0 && variant == 0) CHECK(draw(&m, 0) == 0);   /* no pad: the strip says so */
+                }
+            }
+    /* a page the file does not draw yet says so: main.c's older code keeps it */
+    menu_init(&m);
+    m.page = PAGE_REMAP;
+    CHECK(draw(&m, 1) == -1 || draw(&m, 1) == 0);
+
+    puts("menu_draw_test: ok");
+    return 0;
+}
