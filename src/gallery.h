@@ -1,4 +1,4 @@
-/* DREAMCAST MAGIC: the extras model viewer (docs/plans/DREAMCAST_MAGIC.md). Portable (no KOS, no SH4ZAM), host tested by tests/gallery_test.c;
+/* DREAMCAST MAGIC: the extras model viewer (docs/plans/DREAMCAST_MAGIC.md). Portable (no KOS; SH4ZAM for the math), host tested by tests/gallery_test.c;
  * level.c level_gallery draws it.
  *
  * DEPARTURE, not OpenCE: OpenCE has no model viewer. The user asked for one (2026-10-22); the lead approved it as an EXTRAS mode reached from the
@@ -14,7 +14,9 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
+#include <sh4zam/shz_sh4zam.h>
 #include "menu.h"   /* GALLERY_MODE, the kill switch */
 
 enum { GALLERY_TAB_HEROES, GALLERY_TAB_HUMANS, GALLERY_TAB_ENEMY, GALLERY_TAB_VEHICLES, GALLERY_TAB_WEAPONS, GALLERY_TAB_PROPS, GALLERY_TABS };
@@ -114,64 +116,195 @@ static inline int gallery_pick_map(const gallery_entry_t *e, uint16_t on_disc, i
     return -1;
 }
 
-/* ---- the camera: orbit (look actions), pan (move actions), zoom (fire / zoom actions) ---- */
+/* ---- the camera (user 2026-10-22: "let user get up extreme close", "zoom into other parts too") ----
+ * The eye orbits a PIVOT: look actions turn the view about it, move actions slide it in the view plane (clamped to the model's box plus a margin,
+ * so the model never leaves the screen for good), FOCUS (a ray from the screen centre into the model) or RESET (the model's centre) glide it to a
+ * new point in GALLERY_GLIDE seconds with the eye held still. Zoom dollies the eye toward the pivot at a speed proportional to the surface under
+ * the reticle, stops GALLERY_SURFACE_MIN from it (never into the mesh), then keeps zooming by narrowing the field of view to GALLERY_FOV_NARROW;
+ * zooming out widens it back first. Everything is in the model's frame: its bounding box centre is the origin. SH4ZAM for the vector math. */
 #define GALLERY_ORBIT_RATE 2.2f      /* radians a second at full stick */
 #define GALLERY_PITCH_MAX 1.45f      /* radians: never over the pole */
-#define GALLERY_ZOOM_RATE 1.1f       /* the distance shrinks or grows by this fraction a second while the trigger is held (LT / RT are digital) */
-#define GALLERY_ZOOM_NEAR 0.3f       /* nearest: this fraction of the bounding radius from the centre (close enough to read a base map) */
-#define GALLERY_ZOOM_FAR 6.0f        /* farthest: radii */
+#define GALLERY_ZOOM_RATE 1.2f       /* per second: the dolly moves this fraction of the surface distance, the FOV narrows by this fraction */
+#define GALLERY_SURFACE_MIN 0.015f   /* wu: the dolly stops this far from the surface under the reticle (about 5 cm) */
+#define GALLERY_DIST_MIN 0.015f      /* wu: and never nearer the pivot than this */
+#define GALLERY_DIST_FAR 6.0f        /* radii: farthest */
+#define GALLERY_FOV_WIDE 1.2217305f  /* 70 degrees horizontal: the game's on-foot field (level.c BASE_HALF_FOV x 2) */
+#define GALLERY_FOV_NARROW 0.0872665f   /* 5 degrees */
 #define GALLERY_PAN_RATE 0.8f        /* the screen's half height a second at full stick */
-#define GALLERY_PAN_KEEP 0.8f        /* the model's centre never leaves the middle 80% of the screen */
-#define GALLERY_NEAR_MIN 0.08f       /* wu: the nearest the zoom goes whatever the model's size */
+#define GALLERY_PIVOT_MARGIN 0.1f    /* the pivot stays inside the model's box grown by this fraction of its radius */
+#define GALLERY_GLIDE 0.25f          /* seconds: a focus or a reset */
+#define GALLERY_NEAR_FRACTION 0.5f   /* the near plane: this fraction of the nearest surface ... */
+#define GALLERY_NEAR_MIN 0.002f      /* ... never under 0.002 wu (about 6 mm): 1/w = 500, far inside the PVR's float depth */
+#define GALLERY_NEAR_MAX 0.0625f     /* ... never over the game's near plane (level.c NEAR_Z_WORLD) */
 
 typedef struct {
-    float yaw, pitch;      /* the view direction (level.c set_camera's yaw / pitch) */
-    float dist;            /* eye to the orbit target, wu */
-    float pan_x, pan_y;    /* the target's offset from the model's centre along the view's right / up axes, wu */
-    float radius;          /* the model's bounding radius */
+    float yaw, pitch;       /* the view direction (level.c set_camera's yaw / pitch) */
+    float dist;             /* eye to the pivot, wu */
+    float pivot[3];         /* the orbit point */
+    float fov;              /* the horizontal field of view, radians */
+    float radius;           /* the model's bounding radius about its centre */
+    float lo[3], hi[3];     /* the model's box about its centre */
+    float glide_from[3], glide_to[3], glide_t;   /* a pivot glide in progress while glide_t < GALLERY_GLIDE */
+    float eye[3];           /* held still during a glide */
 } gallery_cam_t;
 
 static inline float gallery_clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 
-static inline float gallery_dist_min(const gallery_cam_t *c) {
-    const float d = c->radius * GALLERY_ZOOM_NEAR;
-    return d > GALLERY_NEAR_MIN ? d : GALLERY_NEAR_MIN;
+static inline shz_vec3_t gallery_forward(const gallery_cam_t *c) {
+    const shz_sincos_t y = shz_sincosf(c->yaw), p = shz_sincosf(c->pitch);
+    return shz_vec3_init(p.cos * y.cos, p.cos * y.sin, p.sin);
 }
-static inline float gallery_dist_max(const gallery_cam_t *c) {
-    const float d = c->radius * GALLERY_ZOOM_FAR;
-    return d > gallery_dist_min(c) ? d : gallery_dist_min(c);
+static inline shz_vec3_t gallery_right(const gallery_cam_t *c) {
+    const shz_sincos_t y = shz_sincosf(c->yaw);
+    return shz_vec3_init(y.sin, -y.cos, 0.0f);
+}
+static inline shz_vec3_t gallery_up(const gallery_cam_t *c) {
+    const shz_sincos_t y = shz_sincosf(c->yaw), p = shz_sincosf(c->pitch);
+    return shz_vec3_init(-p.sin * y.cos, -p.sin * y.sin, p.cos);
+}
+/* The eye: pivot - forward x dist. */
+static inline shz_vec3_t gallery_eye(const gallery_cam_t *c) {
+    return shz_vec3_sub(shz_vec3_init(c->pivot[0], c->pivot[1], c->pivot[2]), shz_vec3_scale(gallery_forward(c), c->dist));
+}
+/* tan of the half fields of view: horizontal (x / z at the screen edge) and vertical (4:3). */
+static inline float gallery_half_tan(const gallery_cam_t *c) { return shz_tanf(c->fov * 0.5f); }
+static inline float gallery_half_tan_v(const gallery_cam_t *c) { return gallery_half_tan(c) * 0.75f; }
+
+static inline float gallery_dist_max(const gallery_cam_t *c) { return c->radius * GALLERY_DIST_FAR > 1.0f ? c->radius * GALLERY_DIST_FAR : 1.0f; }
+
+static inline void gallery_pivot_clamp(gallery_cam_t *c) {
+    const float m = c->radius * GALLERY_PIVOT_MARGIN;
+    for (int k = 0; k < 3; k++) c->pivot[k] = gallery_clampf(c->pivot[k], c->lo[k] - m, c->hi[k] + m);
 }
 
-/* The opening view: from the model's front left, a little above, the whole model in the frame. half_tan: tan of the smaller half field of
- * view (the vertical one, 240 / focal). */
-static inline void gallery_cam_reset(gallery_cam_t *c, float radius, float half_tan) {
-    c->radius = radius > 0.01f ? radius : 0.01f;
+/* Aims the view from eye e at the pivot (dist, yaw, pitch from the two points). SH4ZAM's shz_atan2f / shz_asinf are approximations (host SW backend:
+ * up to 0.010 / 0.005 rad), so the pivot is put back on the view line through e afterwards: the eye stays exactly where it was and the pivot moves
+ * by at most that angle times dist (about 1.6 cm at 3 wu), which nothing on screen shows. */
+static inline void gallery_look_from(gallery_cam_t *c, shz_vec3_t e) {
+    const shz_vec3_t d = shz_vec3_sub(shz_vec3_init(c->pivot[0], c->pivot[1], c->pivot[2]), e);
+    const float len = shz_vec3_magnitude(d);
+    if (len < 1e-6f) return;
+    c->dist = len;
+    c->yaw = shz_atan2f(d.y, d.x);
+    c->pitch = gallery_clampf(shz_asinf(gallery_clampf(d.z / len, -1.0f, 1.0f)), -GALLERY_PITCH_MAX, GALLERY_PITCH_MAX);
+    const shz_vec3_t p = shz_vec3_add(e, shz_vec3_scale(gallery_forward(c), len));
+    c->pivot[0] = p.x; c->pivot[1] = p.y; c->pivot[2] = p.z;
+}
+
+/* The opening view: the pivot at the centre, from the model's front left, a little above, the whole model in the frame. lo / hi: its box
+ * about its centre. */
+static inline void gallery_cam_reset(gallery_cam_t *c, const float lo[3], const float hi[3]) {
+    memset(c, 0, sizeof(*c));
+    float r2 = 0.0f;
+    for (int k = 0; k < 3; k++) { c->lo[k] = lo[k]; c->hi[k] = hi[k]; r2 += 0.25f * (hi[k] - lo[k]) * (hi[k] - lo[k]); }
+    c->radius = shz_sqrtf(r2) > 0.01f ? shz_sqrtf(r2) : 0.01f;
+    c->fov = GALLERY_FOV_WIDE;
     c->yaw = 3.14159265f + 0.6f;   /* looking back along -x at the model's front (+x) */
     c->pitch = -0.25f;
-    c->dist = gallery_clampf(c->radius * 1.15f / (half_tan > 0.05f ? half_tan : 0.05f), gallery_dist_min(c), gallery_dist_max(c));
-    c->pan_x = c->pan_y = 0.0f;
+    c->dist = gallery_clampf(c->radius * 1.15f / gallery_half_tan_v(c), GALLERY_DIST_MIN, gallery_dist_max(c));
+    c->glide_t = GALLERY_GLIDE;
 }
 
-/* The pan limit: the centre is seen at -pan / dist of the view (x / z), kept inside GALLERY_PAN_KEEP of the frustum's half extents fx, fy
- * (level.c frustum_x / frustum_y: x / z and y / z at the screen edge). */
-static inline void gallery_pan_clamp(gallery_cam_t *c, float fx, float fy) {
-    const float lx = GALLERY_PAN_KEEP * fx * c->dist, ly = GALLERY_PAN_KEEP * fy * c->dist;
-    c->pan_x = gallery_clampf(c->pan_x, -lx, lx);
-    c->pan_y = gallery_clampf(c->pan_y, -ly, ly);
+/* Starts a glide of the pivot to p, the eye held still (FOCUS: p on the view line, the direction does not change; RESET: the view turns to it). */
+static inline void gallery_glide_to(gallery_cam_t *c, const float p[3]) {
+    const shz_vec3_t e = gallery_eye(c);
+    c->eye[0] = e.x; c->eye[1] = e.y; c->eye[2] = e.z;
+    for (int k = 0; k < 3; k++) { c->glide_from[k] = c->pivot[k]; c->glide_to[k] = p[k]; }
+    c->glide_t = 0.0f;
 }
 
-/* One frame. look_x / look_y: right / up, -1..1 (the caller applies INVERT LOOK Y); move_x / move_y: strafe right / forward, -1..1;
- * zoom: +1 in, -1 out, 0 none. */
-static inline void gallery_cam_step(gallery_cam_t *c, float look_x, float look_y, float move_x, float move_y, int zoom, float dt, float fx, float fy) {
+/* One frame. look_x / look_y: right / up, -1..1 (the caller applies INVERT LOOK Y); move_x / move_y: strafe right / forward, -1..1; zoom: +1 in,
+ * -1 out, 0 none; surface: the distance along the view to the model under the reticle, < 0 when the ray misses. */
+static inline void gallery_cam_step(gallery_cam_t *c, float look_x, float look_y, float move_x, float move_y, int zoom, float surface, float dt) {
     if (dt > 0.1f) dt = 0.1f;
-    c->yaw -= look_x * GALLERY_ORBIT_RATE * dt;
-    c->pitch = gallery_clampf(c->pitch + look_y * GALLERY_ORBIT_RATE * dt, -GALLERY_PITCH_MAX, GALLERY_PITCH_MAX);
-    if (zoom > 0) c->dist *= 1.0f - GALLERY_ZOOM_RATE * dt;
-    else if (zoom < 0) c->dist *= 1.0f + GALLERY_ZOOM_RATE * dt;
-    c->dist = gallery_clampf(c->dist, gallery_dist_min(c), gallery_dist_max(c));
-    c->pan_x += move_x * GALLERY_PAN_RATE * fy * c->dist * dt;   /* the screen's half height in wu at the target is fy * dist */
-    c->pan_y += move_y * GALLERY_PAN_RATE * fy * c->dist * dt;
-    gallery_pan_clamp(c, fx, fy);
+    if (c->glide_t < GALLERY_GLIDE) {   /* a glide owns the camera: the eye stays, the pivot moves, the view follows it */
+        c->glide_t += dt;
+        const float s = gallery_clampf(c->glide_t / GALLERY_GLIDE, 0.0f, 1.0f), e = s * s * (3.0f - 2.0f * s);   /* smoothstep */
+        for (int k = 0; k < 3; k++) c->pivot[k] = c->glide_from[k] + (c->glide_to[k] - c->glide_from[k]) * e;
+        gallery_look_from(c, shz_vec3_init(c->eye[0], c->eye[1], c->eye[2]));
+        return;
+    }
+    const float zoom_scale = c->fov / GALLERY_FOV_WIDE;   /* a narrow view turns and pans slower, as a long lens does */
+    c->yaw -= look_x * GALLERY_ORBIT_RATE * zoom_scale * dt;
+    if (c->yaw > 6.2831853f) c->yaw -= 6.2831853f;
+    else if (c->yaw < 0.0f) c->yaw += 6.2831853f;
+    c->pitch = gallery_clampf(c->pitch + look_y * GALLERY_ORBIT_RATE * zoom_scale * dt, -GALLERY_PITCH_MAX, GALLERY_PITCH_MAX);
+    if (zoom > 0) {
+        const float room = surface >= 0.0f ? surface - GALLERY_SURFACE_MIN : c->dist - GALLERY_DIST_MIN;   /* how far the eye may still go */
+        const float want = GALLERY_ZOOM_RATE * dt * (surface >= 0.0f ? surface : c->dist);
+        const float step = gallery_clampf(want, 0.0f, room > 0.0f ? room : 0.0f);
+        if (step > 1e-5f && c->dist - step >= GALLERY_DIST_MIN) c->dist -= step;
+        else c->fov = gallery_clampf(c->fov * (1.0f - GALLERY_ZOOM_RATE * dt), GALLERY_FOV_NARROW, GALLERY_FOV_WIDE);   /* at the surface: the lens */
+    } else if (zoom < 0) {
+        if (c->fov < GALLERY_FOV_WIDE) c->fov = gallery_clampf(c->fov * (1.0f + GALLERY_ZOOM_RATE * dt), GALLERY_FOV_NARROW, GALLERY_FOV_WIDE);
+        else c->dist = gallery_clampf(c->dist + GALLERY_ZOOM_RATE * dt * (surface >= 0.0f && surface > 0.05f ? surface : c->dist > 0.05f ? c->dist : 0.05f),
+                                      GALLERY_DIST_MIN, gallery_dist_max(c));
+    }
+    if (move_x != 0.0f || move_y != 0.0f) {   /* the pivot slides in the view plane: the screen's half height at the pivot is dist x tan(half v) */
+        const float s = GALLERY_PAN_RATE * c->dist * gallery_half_tan_v(c) * dt;
+        const shz_vec3_t d = shz_vec3_add(shz_vec3_scale(gallery_right(c), move_x * s), shz_vec3_scale(gallery_up(c), move_y * s));
+        c->pivot[0] += d.x; c->pivot[1] += d.y; c->pivot[2] += d.z;
+        gallery_pivot_clamp(c);
+    }
+}
+
+/* The near plane for a frame: GALLERY_NEAR_FRACTION of the nearest surface (the nearest vertex or the surface under the reticle, whichever is
+ * nearer, < 0 unknown), clamped to [GALLERY_NEAR_MIN, GALLERY_NEAR_MAX]. A triangle crossing it is clipped (level.c clip_emit), not dropped;
+ * the fraction keeps a big triangle whose middle is nearer than its corners in front of it. */
+static inline float gallery_near_plane(float nearest) {
+    if (nearest < 0.0f) return GALLERY_NEAR_MAX;
+    return gallery_clampf(nearest * GALLERY_NEAR_FRACTION, GALLERY_NEAR_MIN, GALLERY_NEAR_MAX);
+}
+
+/* Moller-Trumbore: the distance t > 0 along d (unit) from o to triangle abc, both faces, or -1. */
+static inline float gallery_ray_triangle(shz_vec3_t o, shz_vec3_t d, shz_vec3_t a, shz_vec3_t b, shz_vec3_t c) {
+    const shz_vec3_t e1 = shz_vec3_sub(b, a), e2 = shz_vec3_sub(c, a);
+    const shz_vec3_t p = shz_vec3_cross(d, e2);
+    const float det = shz_vec3_dot(e1, p);
+    if (det > -1e-12f && det < 1e-12f) return -1.0f;
+    const float inv = 1.0f / det;
+    const shz_vec3_t s = shz_vec3_sub(o, a);
+    const float u = shz_vec3_dot(s, p) * inv;
+    if (u < 0.0f || u > 1.0f) return -1.0f;
+    const shz_vec3_t q = shz_vec3_cross(s, e1);
+    const float v = shz_vec3_dot(d, q) * inv;
+    if (v < 0.0f || u + v > 1.0f) return -1.0f;
+    const float t = shz_vec3_dot(e2, q) * inv;
+    return t > 1e-6f ? t : -1.0f;
+}
+
+/* The HUD toggle (user 2026-10-22: "VMU say push button to toggle hud"): the VMU's A or B, or the SWITCH WEAPON action, flips it. */
+static inline int gallery_hud_toggle(int shown, unsigned vmu_pressed, int action_pressed) {
+    return (vmu_pressed || action_pressed) ? !shown : shown;
+}
+
+/* ---- the gallery video profile (user 2026-10-22: "Xtreme settings for everything... ultra max everything", "like the Shenmue Passport") ----
+ * The gallery runs on its own copy of video_t: every quality knob of the VIDEO tabs at its top value, whatever the player chose; the player's
+ * settings are never written. Kept from the player: WIDESCREEN and HUD MARGIN, which describe the TV, not a quality. tests/test_gallery.py
+ * fails when menu.h video_t gains a field this function does not name. Where a knob draws nothing in the gallery yet (no BSP: no light grid,
+ * no lamps, no floor for a shadow), level_gallery says so in its serial row. */
+static inline void gallery_video_profile(video_t *out, const video_t *player) {
+    video_t v;
+    memset(&v, 0, sizeof(v));
+    v.widescreen = player ? player->widescreen : 0;                          /* DISPLAY: the player's TV */
+    v.hud_margin = player ? player->hud_margin : HUD_MARGIN_DEFAULT;          /* DISPLAY: the player's TV */
+    v.res_index = VIDEO_RES_COUNT - 1;                                        /* DISPLAY: 640x480 */
+    v.anti_aliasing = VIDEO_AA_COUNT - 1;                                     /* EFFECTS: 2X */
+    v.draw_distance = VIDEO_DRAW_COUNT - 1;                                   /* WORLD: 100% */
+    v.detail_distance = VIDEO_DETAIL_DISTANCE_COUNT - 1;                      /* WORLD: 24 wu */
+    v.bump_distance = VIDEO_BUMP_DISTANCE_COUNT - 1;                          /* WORLD: 24 wu */
+    v.object_distance = VIDEO_OBJECT_DISTANCE_FAR;                            /* WORLD: FAR */
+    v.object_detail = VIDEO_DETAIL_LEVELS - 1;                                /* OBJECTS: XTREME (Halo's best LOD the paks hold) */
+    v.object_lighting = VIDEO_LIGHTING_COUNT - 1;                             /* OBJECTS: ROOM + ALL LAMPS */
+    v.object_shadows = VIDEO_SHADOW_COUNT - 1;                                /* OBJECTS: WORLD SERIES */
+    v.armour_detail = 1;                                                      /* OBJECTS: ON */
+    v.reflection_environment = video_wall_order[VIDEO_WALL_COUNT - 1];       /* REFLECTIONS: REAL MAP (the costliest, video_wall_order) */
+    v.reflection_distance = VIDEO_REFLECTION_DISTANCE_COUNT - 1;              /* REFLECTIONS: 32 wu */
+    v.reflection_vehicles = VIDEO_REFL_LEVELS - 1;                            /* REFLECTIONS: REAL, ALL */
+    v.reflection_armour = VIDEO_REFL_LEVELS - 1;                              /* REFLECTIONS: FULL ARMOUR */
+    v.particles = VIDEO_PARTICLE_COUNT - 1;                                   /* EFFECTS: 256, ALL EMITTERS */
+    v.flash_objects = 1;                                                      /* EFFECTS: ON */
+    *out = v;
 }
 
 /* ---- the mip bias (the PVR's TSP D-adjust, KOS pvr.h PVR_TA_PM2_MIPBIAS bits 11:8, in quarters: 4 = 1.00 = PVR_MIPBIAS_NORMAL) ----

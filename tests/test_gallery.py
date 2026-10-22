@@ -34,7 +34,24 @@ def model_names(m):
 
 class HostTests(unittest.TestCase):
     def test_policy(self):
-        self.assertIn("gallery_test: ok", build_and_run("gallery_test.c", []))
+        self.assertIn("gallery_test: ok", build_and_run("gallery_test.c", ["menu.c", "controls.c", "map.c"]))
+
+    def test_profile_names_every_video_knob(self):
+        # a new video_t field must be put at its top value (or kept as the player's display) by gallery_video_profile
+        menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
+        body = menu_h[menu_h.index("typedef struct {\n    int widescreen;"):]
+        body = body[:body.index("} video_t;")]
+        names = [n.strip() for group in re.findall(r"\bint ([a-z_, ]+);", body) for n in group.split(",")]
+        self.assertGreaterEqual(len(names), 18)
+        src = (ROOT / "src/gallery.h").read_text(encoding="utf-8")
+        profile = src[src.index("static inline void gallery_video_profile("):]
+        profile = profile[:profile.index("\n}\n")]
+        for n in names:
+            self.assertIn("v.%s = " % n, profile, n)
+        g = function("level_gallery")
+        self.assertIn("gallery_video_profile(&vg, video);", g)
+        self.assertIn("GALLERY profile:", g)
+        self.assertIn("gallery_ss = 1;", g)
 
 
 class CatalogTests(unittest.TestCase):
@@ -68,7 +85,7 @@ class WiringTests(unittest.TestCase):
     def test_gameplay_paths_unchanged_when_off(self):
         prim = function("prim_world")
         self.assertIn("if (fog || prim_mod_cmd || gallery_bias)", prim)
-        self.assertIn("if (gallery_bias) f.mode2 = (f.mode2 & ~(0xFu << 8)) | ((uint32_t)(gallery_bias & 0xFu) << 8);", prim)
+        self.assertIn("if (gallery_bias) f.mode2 = (f.mode2 & ~(0xFu << 8)) | ((uint32_t)(gallery_bias & 0xFu) << 8) | ((uint32_t)gallery_ss << 12);", prim)
         self.assertIn("gallery_on ? GALLERY_SIDE_LIMIT : texcap_limit(tex_cap_on, scope)", function("texture_for_scope"))
         for name in ("draw_models", "draw_regions", "render_world", "level_view", "level_campaign", "load_assets", "load_models"):
             self.assertNotIn("gallery", function(name), name)
@@ -90,10 +107,12 @@ class WiringTests(unittest.TestCase):
         self.assertIn("GALLERY enter", gallery)
         self.assertIn("unload_assets();", function("gallery_close_map"))
         self.assertIn("render_drain();", function("gallery_close_map"))
-        for text in ("settings_save", "save_write", "save_vmu", "->dirty", "vmu_"):
+        for text in ("settings_save", "save_write", "save_vmu", "->dirty", "vmufs", "vmu_pkg"):   # no save and no settings write (the VMU LCD and buttons are not storage)
             self.assertNotIn(text, gallery)
             self.assertNotIn(text, function("gallery_load_entry"))
-        self.assertIn("video_t vg = video ? *video : (video_t){ 0 };", gallery)   # a copy: the menu's options are untouched
+        self.assertIn("video_t vg;", gallery)   # this mode's own copy: the menu's options are untouched
+        self.assertNotIn("*video =", gallery)
+        self.assertIn("gallery_ss = 0;", gallery[gallery.rindex("for (;;)"):])
 
     def test_same_render_path(self):
         p = function("gallery_model_pass")
@@ -111,6 +130,52 @@ class WiringTests(unittest.TestCase):
             self.assertIn(act, g)
         self.assertIn("ctl->invert_y", g)
         self.assertIn("controls_eval(map,", g)
+        for act in ("ACT_RELOAD", "ACT_MELEE", "ACT_GRENADE", "ACT_SWITCH_GRENADE"):   # focus, centre, backdrops: actions, never raw pad bits
+            self.assertIn(act, g)
+            self.assertIn(act, function("gallery_controls_draw"))   # the HUD lists the player's binding of each
+        self.assertNotIn("PAD_DLEFT", g)
+        self.assertNotIn("PAD_DRIGHT", g)
+
+    def test_near_plane_and_lens_gallery_only(self):
+        frame = function("gallery_frame")
+        self.assertIn("near_z = world_near_z = gallery_near_plane(nearest);", frame)
+        self.assertIn("focal = 320.0f * shz_invf(gallery_half_tan(c));", frame)
+        self.assertEqual(len(re.findall(r"gallery_near_plane\(", LEVEL)), 1)   # the one call: in the gallery's frame
+        self.assertIn("#define NEAR_Z_WORLD 0.0625f", LEVEL)   # the game's near plane is unchanged
+        self.assertIn("gallery_probe(gallery_eye(&gallery_cam), gallery_forward(&gallery_cam));", function("level_gallery"))
+        probe = function("gallery_probe")
+        self.assertIn("model_tier_geom(&m->tier, perm, MODEL_TIER_XTREME, g, m->geoms)", probe)   # the geometry draw_regions draws
+        self.assertIn("PART_CINEMATIC_ONLY", probe)
+
+    def test_music_keeps_looping(self):
+        main_c = (ROOT / "src/main.c").read_text(encoding="utf-8")
+        self.assertIn("if(action!=6) audio_shutdown();", main_c)
+        self.assertIn("if(action!=6) audio_init();", main_c)
+        g = function("level_gallery")
+        self.assertIn("loading_set_tick(gallery_music_tick);", g)
+        self.assertIn("loading_set_tick(NULL);", g[g.rindex("for (;;)"):])
+        self.assertIn("audio_poll();", function("gallery_music_tick"))
+        self.assertIn("GALLERY music underrun", function("gallery_music_tick"))
+        for name in ("gallery_load_entry", "gallery_open_map", "gallery_disc_maps"):   # the reads that do not go through loading_read feed it too
+            self.assertIn("gallery_music_tick();", function(name), name)
+        for name in ("level_gallery", "gallery_load_entry", "gallery_open_map", "gallery_close_map"):
+            self.assertNotIn("audio_shutdown", function(name), name)
+            self.assertNotIn("audio_init", function(name), name)
+
+    def test_vmu_text_and_buttons(self):
+        g = function("level_gallery")
+        self.assertIn('"PUSH BUTTON", "TO TOGGLE", "HUD"', g)
+        for text in ("vmu_text_show(vmu_lines, 3);", "vmu_buttons_begin();"):
+            self.assertIn(text, g)
+        tail = g[g.rindex("for (;;)"):]
+        for text in ("vmu_buttons_end();", "vmu_text_restore();"):
+            self.assertIn(text, tail)
+        self.assertIn("gallery_hud_toggle(show_text, vmu_pressed,", g)
+        vmu_c = (ROOT / "src/vmu.c").read_text(encoding="utf-8")
+        self.assertIn("vmu_set_buttons_enabled(true);", vmu_c)
+        self.assertIn("vmu_set_buttons_enabled(vmu_buttons_prev_enabled != 0);", vmu_c)
+        for ch in "PUSHBTONGLED":   # every letter of the text is in the LCD font
+            self.assertIn("{'%s', {" % ch, vmu_c, ch)
 
     def test_menu_row(self):
         menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")

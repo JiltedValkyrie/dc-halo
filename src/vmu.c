@@ -13,9 +13,9 @@
 static const struct { char c; uint8_t r[5]; } font[] = {
     {'0', {7,5,5,5,7}}, {'1', {2,6,2,2,7}}, {'2', {7,1,7,4,7}}, {'3', {7,1,7,1,7}}, {'4', {5,5,7,1,1}},
     {'5', {7,4,7,1,7}}, {'6', {7,4,7,5,7}}, {'7', {7,1,1,1,1}}, {'8', {7,5,7,5,7}}, {'9', {7,5,7,1,7}},
-    {'A', {2,5,7,5,5}}, {'C', {7,4,4,4,7}}, {'D', {6,5,5,5,6}}, {'E', {7,4,6,4,7}}, {'F', {7,4,6,4,4}},
+    {'A', {2,5,7,5,5}}, {'B', {6,5,6,5,6}}, {'C', {7,4,4,4,7}}, {'D', {6,5,5,5,6}}, {'E', {7,4,6,4,7}}, {'F', {7,4,6,4,4}},
     {'G', {7,4,5,5,7}}, {'H', {5,5,7,5,5}}, {'I', {7,2,2,2,7}}, {'L', {4,4,4,4,7}}, {'M', {5,7,7,5,5}},
-    {'O', {7,5,5,5,7}}, {'P', {7,5,7,4,4}}, {'R', {6,5,6,5,5}}, {'S', {7,4,7,1,7}}, {'T', {7,2,2,2,2}},
+    {'N', {5,7,7,7,5}}, {'O', {7,5,5,5,7}}, {'P', {7,5,7,4,4}}, {'R', {6,5,6,5,5}}, {'S', {7,4,7,1,7}}, {'T', {7,2,2,2,2}},
     {'U', {5,5,5,5,7}}, {'V', {5,5,5,5,2}}, {'X', {5,5,2,5,5}}, {'Y', {5,5,2,2,2}}, {'Z', {7,1,2,4,7}},
     {'%', {5,1,2,4,5}}, {'.', {0,0,0,0,2}}, {'-', {0,0,7,0,0}}, {':', {0,2,0,2,0}}, {'i', {2,0,2,2,2}},
 };
@@ -94,6 +94,15 @@ static void render(int screen, const vmu_stats_t *st, uint8_t bmp[LCD_BYTES]) {
 
 static int showing[VMU_SLOTS * 2];   /* what each LCD last drew, -1 unknown (two VMUs per controller slot at most matter: logo past 4) */
 static int showing_valid;
+/* What each LCD shows now, for vmu_text_restore (DREAMCAST MAGIC puts its own text up and gives the screen back on leaving). */
+#define LCD_KEPT (VMU_SLOTS * 2)
+static uint8_t kept[LCD_KEPT][LCD_BYTES] __attribute__((aligned(4)));
+static uint8_t kept_valid[LCD_KEPT];
+static void keep(int i, const uint8_t *bmp) {
+    if (i < 0 || i >= LCD_KEPT) return;
+    memcpy(kept[i], bmp, LCD_BYTES);
+    kept_valid[i] = 1;
+}
 
 void vmu_screens_show(const int *screens, const vmu_stats_t *stats) {
     static uint8_t bmp[LCD_BYTES] __attribute__((aligned(4)));   /* vmu_draw_lcd_rotated: byte 0 = top-left; 4-byte aligned */
@@ -109,6 +118,7 @@ void vmu_screens_show(const int *screens, const vmu_stats_t *stats) {
         if (screen == VMU_SCREEN_LOGO && remembered && showing[i] == VMU_SCREEN_LOGO) continue;   /* static: already there */
         render(screen, stats, bmp);
         vmu_draw_lcd_rotated(dev, bmp);
+        keep(i, bmp);
         if (remembered) showing[i] = screen;
     }
 }
@@ -116,8 +126,55 @@ void vmu_screens_show(const int *screens, const vmu_stats_t *stats) {
 void vmu_screens_clear(void) {
     static uint8_t blank[LCD_BYTES] __attribute__((aligned(4)));
     maple_device_t *dev;
-    for (int i = 0; (dev = maple_enum_type(i, MAPLE_FUNC_LCD)) != NULL; ++i)
+    for (int i = 0; (dev = maple_enum_type(i, MAPLE_FUNC_LCD)) != NULL; ++i) {
         vmu_draw_lcd_rotated(dev, blank);
+        keep(i, blank);
+    }
     memset(showing, -1, sizeof(showing));
     showing_valid = 1;
+}
+
+void vmu_text_show(const char *const *lines, int count) {
+    static uint8_t bmp[LCD_BYTES] __attribute__((aligned(4)));
+    memset(bmp, 0, LCD_BYTES);
+    const int top = (LCD_H - (count * 7 - 2)) / 2;
+    for (int k = 0; k < count; k++) put_centred(bmp, top + k * 7, lines[k]);
+    maple_device_t *dev;
+    for (int i = 0; (dev = maple_enum_type(i, MAPLE_FUNC_LCD)) != NULL; ++i)
+        vmu_draw_lcd_rotated(dev, bmp);   /* not kept: vmu_text_restore puts back what was there before */
+    memset(showing, -1, sizeof(showing));   /* the next vmu_screens_show redraws even the logo */
+    showing_valid = 1;
+}
+
+void vmu_text_restore(void) {
+    static uint8_t blank[LCD_BYTES] __attribute__((aligned(4)));
+    maple_device_t *dev;
+    for (int i = 0; (dev = maple_enum_type(i, MAPLE_FUNC_LCD)) != NULL; ++i)
+        vmu_draw_lcd_rotated(dev, i < LCD_KEPT && kept_valid[i] ? kept[i] : blank);
+}
+
+/* KOS kernel/arch/dreamcast/hardware/maple/vmu.c:184 vmu_set_buttons_enabled adds a GETCOND poll of each controller's front VMU (unit 1,
+ * vmu.c:143-158); the state is the device status, vmu_state_t (include/dc/maple/vmu.h:563-588; MODE and SLEEP are not pollable, vmu.h:538). */
+static uint8_t vmu_buttons_was;
+static int vmu_buttons_prev_enabled = -1;
+void vmu_buttons_begin(void) {
+    vmu_buttons_prev_enabled = vmu_get_buttons_enabled();
+    vmu_set_buttons_enabled(true);
+    vmu_buttons_was = 0xFF;   /* a button already down on entry is not a press */
+}
+void vmu_buttons_end(void) {
+    if (vmu_buttons_prev_enabled >= 0) vmu_set_buttons_enabled(vmu_buttons_prev_enabled != 0);
+    vmu_buttons_prev_enabled = -1;
+}
+unsigned vmu_buttons_pressed(void) {
+    uint8_t now = 0;
+    maple_device_t *dev;
+    for (int i = 0; (dev = maple_enum_type(i, MAPLE_FUNC_CLOCK)) != NULL; ++i) {
+        if (dev->unit != 1) continue;   /* only the front VMU is polled */
+        const vmu_state_t *st = (const vmu_state_t *)maple_dev_status(dev);
+        if (st) now |= st->buttons.current.raw;
+    }
+    const unsigned pressed = now & (uint8_t)~vmu_buttons_was;
+    vmu_buttons_was = now;
+    return pressed;
 }

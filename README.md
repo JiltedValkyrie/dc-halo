@@ -173,17 +173,27 @@ clip described above.
 ## DREAMCAST MAGIC (extras: model viewer)
 
 MAIN MENU > DREAMCAST MAGIC shows one model at a time on its own, outside any game. It is an extra, not part of Halo
-(a departure from OpenCE): it changes no setting and writes nothing to the VMU. While a campaign is in progress the row
-says "Quit the campaign first." The menu music stops while it is open and comes back with the menu.
+(a departure from OpenCE): it changes no setting and writes nothing to the VMU's memory. While a campaign is in progress the
+row says "Quit the campaign first." The title music keeps looping the whole time, through every model load, and is still
+playing when you go back to the menu.
 
 - Tabs: HEROES (the Chief, Cortana's Halo 2 model, Keyes, Johnson, 343 Guilty Spark, the Halo ring), HUMANS, ENEMY
   (COVENANT / FLOOD / FORERUNNER), VEHICLES, WEAPONS, PROPS. 58 models; an entry from the other disc reads OTHER DISC.
-- Quality in this version: the model as the game draws it at OBJECT DETAIL Xtreme (Halo's own LODs for the Chief and the
-  vehicles, Halo's high cut for the other characters), base maps at the size they are built (256 px for almost all),
-  detail maps and the full reflection on. Halo's super high meshes and 512 px maps come in a later update.
-- Bind pose (no idle animation yet). Lighting is the fixed sun; there is no room around the model.
+- Its own video settings, whatever the VIDEO tabs say (yours are not changed): every option at its top value, 640x480,
+  ANTI-ALIASING 2X, DRAW DISTANCE 100%, DETAIL and BUMP 24 wu, OBJECT DETAIL XTREME, every reflection at its real map,
+  REFLECTION DISTANCE 32 wu, ARMOUR DETAIL on, PARTICLES 256, no texture cap, plus the graphics chip's super-sampled
+  texture filter. Only WIDESCREEN and HUD MARGIN are yours (they describe your TV). OBJECT LIGHTING and OBJECT SHADOWS
+  read their top values but draw nothing yet: there is no room, lamp or floor around the model (a later update adds them).
+- Quality in this version: the model as the game draws it at Xtreme (Halo's own LODs for the Chief and the vehicles,
+  Halo's high cut for the other characters), base maps at the size they are built (256 px for almost all), detail maps
+  and the full reflection on. Halo's super high meshes, the Xbox's full-size maps and animations come in a later update.
+- The camera gets as close as you like: zoom stops about 5 cm (0.015 wu) from the surface in the middle of the screen,
+  then narrows the lens from 70 to 5 degrees. The near plane follows the nearest surface (down to 0.002 wu), so a
+  surface in front of the camera is never cut away. The readout shows the lens, the pivot and surface distances.
+- Bind pose (no idle animation yet). Lighting is the fixed sun.
 - Backdrops: GREY, PILLAR OF AUTUMN SPACE (models loaded from a10) or MAP SKY (the first sky of the map the model comes from).
-- It opens at 640x480 whatever RESOLUTION says, with your ANTI-ALIASING setting.
+- The VMU screen reads PUSH BUTTON TO TOGGLE HUD; its A or B button (when you can reach it: not on a VMU docked in a
+  standard pad) hides or shows the on-screen text, as does the SWITCH WEAPON button. The VMU screen comes back as it was.
 - Cost: no extra disc space (it reads the maps' own model and texture files); one model is in memory at a time.
 
 Controls: [CONTROLS.md](docs/CONTROLS.md#dreamcast-magic-controls).

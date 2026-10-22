@@ -1,6 +1,6 @@
 # Dreamcast Magic (extras model viewer + main menu restyle)
 
-Status: G0 design + census 2026-10-22 (session dc-halo-40), approved by the lead (dc-halo-3d) as an EXTRAS mode. Slice 1 coded 2026-10-22 (src/gallery.h, level.c level_gallery): the menu row, picker, viewer, grey / a10 space / map sky backdrops, mip bias, texcap exemption; it shows what the built paks hold (models_f top tier, baked maps). Slice 2 = G1 pak (super high + 512 + backdrops) and idle poses; slice 3 = G5 menu restyle.
+Status: G0 design + census 2026-10-22 (session dc-halo-40), approved by the lead (dc-halo-3d) as an EXTRAS mode. Slice 1 coded 2026-10-22 (src/gallery.h, level.c level_gallery): the menu row, picker, viewer, grey / a10 space / map sky backdrops, mip bias, texcap exemption; it shows what the built paks hold (models_f top tier, baked maps). Slice 1b (2026-10-22): the gallery video profile (every VIDEO knob at max), the pivot camera (focus ray, lens to 5 deg, adaptive near plane), the VMU text and button toggle, the title music looping through every load. Slice 2 = G1 pak (super high + 512 + backdrops) and idle poses; slice 3 = G5 menu restyle.
 
 **DEPARTURE, not OpenCE.** OpenCE has no model viewer and no MCC/Infinite style menu. The user asked for both (2026-10-22). It is a separate
 mode reached from the main menu. It never runs during a game, it writes nothing to saves, and gameplay stays byte for byte the same
