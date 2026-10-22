@@ -32,4 +32,10 @@ typedef enum { FONT_RGB565, FONT_ARGB4444 } font_fmt_t;
 int font_draw(font_id_t id, font_fmt_t fmt, uint16_t *dst, int stride, int clip_w, int clip_h, int x, int y,
               uint16_t color, const char *text);
 
+/* The same pen model at scale_pct percent (100 = font_draw; 150 = a page header): each glyph is resampled bilinearly from its 8-bit coverage, so a
+ * header costs only its own pixels. font_width_scaled is the advance font_draw_scaled walks (a glyph's advance times scale_pct, summed, then / 100). */
+int font_draw_scaled(font_id_t id, font_fmt_t fmt, uint16_t *dst, int stride, int clip_w, int clip_h, int x, int y,
+                     uint16_t color, const char *text, int scale_pct);
+int font_width_scaled(font_id_t id, const char *text, int scale_pct);
+
 #endif

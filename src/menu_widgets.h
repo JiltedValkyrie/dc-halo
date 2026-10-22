@@ -1,0 +1,78 @@
+#ifndef DCE_MENU_WIDGETS_H
+#define DCE_MENU_WIDGETS_H
+#include <stdint.h>
+
+/* Menu widgets of the list + card layout (docs/MENU_LAYOUT.md): chevrons, the windowed tab strip, a scrollbar that is only a progress
+ * indicator, controller button chips, the full-width help strip, word wrap, the selected-row bar and the card. They draw through a small
+ * sink (rect, text, width), so the title menu (CPU frame), the resident pause menu and the gallery (HUD quads) share one set and the host
+ * tests run them without a screen. No dependency on menu state. All coordinates are 640x480 menu pixels; text y is a BASELINE.
+ * Colours are 0xAARRGGBB. Nothing here is OpenCE behaviour (focus, back and sounds stay in menu.c); this is a port layout. */
+
+typedef enum { MW_FONT_HEADER, MW_FONT_ITEM, MW_FONT_SMALL } mw_font_t;   /* INTERSTATE, LARGE, SMALL (font.h) */
+
+typedef struct {
+    void *user;
+    void (*rect)(void *user, int x, int y, int w, int h, uint32_t argb);                                 /* blended fill */
+    void (*text)(void *user, mw_font_t font, int x, int baseline, const char *s, uint32_t argb, int scale_pct);
+    int (*width)(void *user, mw_font_t font, const char *s, int scale_pct);
+} mw_sink_t;
+
+/* palette (menu_layout: Halo blue on near black) */
+#define MW_ACCENT   0xff78cdf5u
+#define MW_HEAD     0xffafe4fcu
+#define MW_WHITE    0xfff0faffu
+#define MW_BODY     0xffbed6e6u
+#define MW_ITEM     0xffa5c3d6u
+#define MW_MUTE     0xff708ea4u
+#define MW_FAINT    0xff50697du
+#define MW_VALUE    0xff8cdcffu
+#define MW_WARN     0xffffd796u
+#define MW_SCRIM    0xcc040c18u   /* list scrim and strips */
+#define MW_CARD     0xb8061020u
+#define MW_RULE     0xff3c6482u
+#define MW_HEADER_SCALE 150       /* page headers: INTERSTATE at 150 % */
+
+/* Text metrics every layout shares (menu pixels): line heights of the three fonts at their drawn scale, and the row pitches. */
+#define MW_PITCH_ITEM 28          /* a list row */
+#define MW_PITCH_COMPACT 24       /* a small-font list row (the gallery) */
+#define MW_ITEM_SCALE 90          /* LARGE at 90 % in the list column */
+
+/* ---- chevrons: five pixels wide, h tall, drawn as one rect per column */
+typedef enum { MW_LEFT, MW_RIGHT, MW_UP, MW_DOWN } mw_dir_t;
+void mw_chevron(const mw_sink_t *s, int x, int y, int h, mw_dir_t dir, uint32_t argb);
+
+/* ---- tab strip: the window of tabs that fits [x0, x1], always holding sel; an accent chevron at an edge says tabs hide beyond it */
+void mw_tab_window(const int *widths, int count, int sel, int room, int gap, int *lo, int *hi);
+void mw_draw_tabs(const mw_sink_t *s, const char *const *names, int count, int sel, int x0, int x1, int baseline, int *lo, int *hi);
+
+/* ---- scrollbar: progress only. Geometry kept apart so a later mouse patch can hit-test it (track + thumb + the two triangles). */
+typedef struct {
+    int x, y, w, h;               /* the track */
+    int thumb_y, thumb_h;
+    int first, visible, total;
+    int more_up, more_down;
+} mw_scrollbar_t;
+typedef enum { MW_HIT_NONE, MW_HIT_UP, MW_HIT_DOWN, MW_HIT_THUMB, MW_HIT_TRACK } mw_hit_t;
+void mw_scrollbar_layout(mw_scrollbar_t *bar, int x, int y, int h, int first, int visible, int total);
+void mw_scrollbar_draw(const mw_sink_t *s, const mw_scrollbar_t *bar);
+mw_hit_t mw_scrollbar_hit(const mw_scrollbar_t *bar, int mx, int my);
+int mw_scrollbar_first_at(const mw_scrollbar_t *bar, int my);   /* the first row that puts the thumb's middle at my (mouse drag), clamped */
+int mw_window_first(int selected, int visible, int total);       /* first row of a window of `visible` rows holding `selected` (centred, clamped) */
+
+/* ---- controller buttons and the help strip */
+typedef enum { MW_BTN_A, MW_BTN_B, MW_BTN_X, MW_BTN_Y, MW_BTN_L, MW_BTN_R, MW_BTN_START, MW_BTN_UPDOWN, MW_BTN_LEFTRIGHT, MW_BTN_COUNT } mw_button_t;
+typedef struct { mw_button_t button; const char *label; } mw_hint_t;
+int mw_chip(const mw_sink_t *s, mw_button_t button, int x, int baseline);               /* draws a chip, returns its width */
+int mw_chip_width(const mw_sink_t *s, mw_button_t button);
+void mw_help_strip(const mw_sink_t *s, const mw_hint_t *hints, int count, int x0, int x1, int baseline, int strip_y, int screen_w);
+
+/* ---- text */
+int mw_wrap(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_w, int lead, int max_lines, int scale_pct);   /* lines drawn */
+int mw_wrap_lines(const mw_sink_t *s, mw_font_t font, const char *text, int max_w, int scale_pct);                                                       /* lines it needs */
+void mw_text_right(const mw_sink_t *s, mw_font_t font, int right, int baseline, const char *text, uint32_t argb, int scale_pct);
+
+/* ---- surfaces */
+void mw_selected_bar(const mw_sink_t *s, int x, int y, int w, int h, int pulse);   /* pulse 0..50: the accent glow of today's menu */
+void mw_card(const mw_sink_t *s, int x, int y, int w, int h);
+
+#endif
