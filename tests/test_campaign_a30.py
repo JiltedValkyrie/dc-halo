@@ -36,11 +36,15 @@ class ModuleTests(unittest.TestCase):
         self.assertTrue(m.PLAYABLE)     # P-A4: main() writes the full package
         self.assertEqual(0, m.FLAGS)    # no stage gates on BSP switches
         self.assertEqual((), tuple(m.MOVIES))
-        self.assertEqual({"cutscene_bridge"}, set(m.SKIPPED_STATICS))   # P-C5 (F3): cutscene_intro plays
+        self.assertEqual(set(), set(m.SKIPPED_STATICS))   # docs/CUTSCENE_CENSUS.md C3: cutscene_bridge is a baked scene now
+        scenes = campaign_maps.cinematic_scenes(m)
+        self.assertEqual([("bridge", "cutscene_bridge")], [(n, s) for n, s, _ in scenes])
+        self.assertEqual(0, scenes[0][2]["bsp"])                        # the cave: a30_a
+        self.assertNotIn("skippable", scenes[0][2])                     # OpenCE has no cinematic_skip_start there
         self.assertIsNone(m.point_bsp("chief_basea10"))   # a10's hand-placed points are not a30's
 
     def test_both_modules_say_the_same_things(self):
-        for name in ("NAME", "STRICT", "PLAYABLE", "FLAGS", "MOVIES", "SKIPPED_STATICS", "SCOPE", "LIMITATIONS", "bsp_names", "threads",
+        for name in ("NAME", "STRICT", "PLAYABLE", "FLAGS", "SKIPPED_STATICS", "SCOPE", "LIMITATIONS", "bsp_names", "threads",
                      "point_bsp", "strict_starts"):
             for m in ("a10", "a30"):
                 self.assertTrue(hasattr(campaign_maps.load(m), name), (m, name))
@@ -82,7 +86,7 @@ class RealA30Tests(unittest.TestCase):
     def test_dry_run_compiles_every_track(self):
         comp = self.report["compiler"]
         self.assertEqual(18, sum(1 for t in comp.tracks if t[3] in {n for n, _ in comp.threads}))
-        self.assertEqual(104, len(comp.tracks))           # dc_initial_encounters + 18 automatic + 85 woken dormant scripts reached from them
+        self.assertEqual(105, len(comp.tracks))           # dc_initial_encounters + 18 automatic + 86 woken dormant scripts reached from them (save_cave_bridge since C3)
         self.assertEqual("dc_initial_encounters", comp.tracks[0][3])
         self.assertEqual(comp.skipped_rows(), self.report["audit"]["skipped"])
         self.assertEqual(comp.gated, self.report["audit"]["gated_waits"])
@@ -117,7 +121,6 @@ class RealA30Tests(unittest.TestCase):
         # cutscene and presentation scripts (D3b). setup_dead's 4 objects_attach, 4 custom_animation and 4 ai_disregard on the placed-dead bodies are baked into
         # campaign/bodies.bin (work item B, placed_bodies.py), so only cutscene_intro's/mission_a30's remain
         ("custom_animation", "action"): 3, ("objects_attach", "action"): 2,
-        ("cutscene_bridge", "action"): 1,
         # skip and log by decision (D3): beam emitters never die, no alliances or attachments, tutorial_sniper help only
         ("ai_allegiance", "action"): 1,
         # tutorial_sniper's unit_has_weapon_readied and night vision predicates are real (CAMP_P_WEAPON_READIED, CAMP_P_NIGHT_VISION): 112 -> 108
@@ -129,7 +132,7 @@ class RealA30Tests(unittest.TestCase):
         for k in comp.skips:
             totals[(k["op"], k["kind"])] = totals.get((k["op"], k["kind"]), 0) + 1
         self.assertEqual(self.EXPECTED_SKIPS, totals)
-        self.assertEqual(8, len(comp.skips))
+        self.assertEqual(7, len(comp.skips))
         # compiled for real since P-A4 (D3 "implement now"): none of these is skipped any more
         for op in ("device_group_get", "game_safe_to_save", "game_safe_to_speak", "ai_living_fraction", "game_time", "ai_maneuver_enable",
                    "ai_free_units", "ai_erase_all", "volume_teleport_players_not_inside", "begin_random", "music_a30_01", "player_count",
@@ -169,12 +172,12 @@ class RealA30Tests(unittest.TestCase):
                 by_aux[row[3]] = by_aux.get(row[3], 0) + 1
         # game_save 14, game_save_no_timeout 17, game_save_totally_unsafe 1. The census counts 14 + 22 + 3 = 39 call nodes: the other 7 are the five save_*
         # scripts that NOTHING wakes in the scenario (save_rubble_arrival, save_rubble_wave_1, save_river_wave_1/3/4), save_cave_bridge (woken only by the
-        # skipped cutscene_bridge) and the totally-unsafe save inside the static `cinematic_skip_start` (the approximated-true predicate, D3b)
+        # cutscene_bridge: since C3 it is woken by the scene's campaign side and compiled) and the totally-unsafe save inside the static `cinematic_skip_start` (the approximated-true predicate, D3b)
         # work item F: mission_a30's `(if (cinematic_skip_start) (cutscene_intro))` is the real static script now, so its game_save_totally_unsafe is compiled; cutscene census piece C1 adds the
-        # three extraction bodies (one totally unsafe save each): 2 + 3 = 5
-        self.assertEqual({0: 14, 1: 17, 2: 5}, by_aux)
+        # three extraction bodies (one totally unsafe save each) and C3 save_cave_bridge: 2 + 3 + 1 = 6
+        self.assertEqual({0: 14, 1: 17, 2: 6}, by_aux)
         compiled = {t[3] for t in comp.tracks}
-        for orphan in ("save_rubble_arrival", "save_rubble_wave_1", "save_river_wave_1", "save_river_wave_3", "save_river_wave_4", "save_cave_bridge"):
+        for orphan in ("save_rubble_arrival", "save_rubble_wave_1", "save_river_wave_1", "save_river_wave_3", "save_river_wave_4"):
             self.assertNotIn(orphan, compiled, orphan)
 
     def nav_events(self):
@@ -346,7 +349,7 @@ class RealA30Tests(unittest.TestCase):
     def test_the_capacity_phase_p_a3_lifted_and_the_audio_of_p_a4(self):
         comp = self.report["compiler"]
         self.assertEqual(0, comp.track_overflow)
-        self.assertEqual((104, 85), (len(comp.tracks), len(comp.dormant_names)))   # 1 startup track + 18 entry points + 85 woken dormant scripts, 160 fit
+        self.assertEqual((105, 86), (len(comp.tracks), len(comp.dormant_names)))   # 1 startup track + 18 entry points + 86 woken dormant scripts, 160 fit
         self.assertLessEqual(len(comp.tracks), cc.MAX_TRACKS)
         self.assertNotIn("wake_slots_past_the_table", self.report["audit"])
         # the audio manifest is a30's own since P-A4 (halotags.audio_dir): real sound lengths, not the fake 30 ticks of a dry run without one
@@ -358,7 +361,7 @@ class RealA30Tests(unittest.TestCase):
         comp = self.report["compiler"]
         wakes = [row for row in comp.code if row[0] == cc.OPS["event"] and row[1] == cc.EVENT["wake"]]
         dormant = {i for i, t in enumerate(comp.tracks) if t[2] & cc.TRACK_DORMANT}
-        self.assertEqual(85, len(dormant))
+        self.assertEqual(86, len(dormant))
         self.assertTrue(all(row[2] in dormant for row in wakes))                   # patched, in range, never an automatic entry point
         self.assertEqual(dormant, {row[2] for row in wakes})                       # a dormant track nobody wakes would waste a slot
         self.assertTrue(all(t[2] == 0 for i, t in enumerate(comp.tracks) if i not in dormant))
@@ -425,7 +428,7 @@ class RealA30Tests(unittest.TestCase):
         rows = report["audit"]["dropship_squads"]
         self.assertEqual([], self.ai_land_events(comp))                               # P-C3: the squad rides the ship, no landing order even with the flag on
         self.assertTrue(all("rides the c_dropship" in r["behaviour"] for r in rows))
-        self.assertEqual(8, len(comp.skips))
+        self.assertEqual(7, len(comp.skips))
         self.assertEqual(self.report["counts"][3], report["counts"][3])               # the spawn table is untouched
         self.assertEqual(self.report["files"]["a30.dccp"], report["files"]["a30.dccp"])   # and so is every byte of the package
         # off again: the default compile is byte-identical to the one this class started from

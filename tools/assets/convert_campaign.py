@@ -827,6 +827,34 @@ class Compiler:
             else: return None
         return stack[-1] if len(stack) == 1 else None
 
+    def scene_with_vm(self, name, options, datum):
+        """A scene whose script also carries campaign effects (a30 cutscene_bridge: the AI and the player's input are switched off, the players are teleported to the scene's base and
+        back, the checkpoint script is woken). options["vm"] names the functions of the script's top level statements the campaign VM still runs, in the script's order; the
+        statements before options["movie_at"] run, the scene plays where that statement stands (the camera, the cast, the fades, the sounds and the sleeps are in the scene), the
+        ones after run. A teleport counts only when it moves a player (object_teleport (player0) ...): the cast's teleports are the scene's."""
+        keep = set(options["vm"])
+        _, statements, _ = self.parse(self.roots[name]["root"])
+        played, taken = False, []
+        self.inline_stack.append(name)
+        try:
+            for a in statements:
+                function, arguments, _ = self.parse(a)
+                if function == options["movie_at"] and not played:
+                    self.movie_settle()
+                    self.movie_events(name)
+                    played = True
+                if function not in keep:
+                    continue
+                if function == "object_teleport" and self.parse(arguments[0])[0] not in ("player0", "player1"):
+                    continue
+                self.statement(a)
+                taken.append(function)
+        finally:
+            self.inline_stack.pop()
+        if not played:
+            raise ValueError(f"{self.owner}: scene script {name} has no {options['movie_at']} statement")
+        self.note(datum, f"{name}: scene delegated to the in-engine cinematic, the campaign runs {', '.join(taken)} around it")
+
     def inline_static(self, name, datum, value=False):
         """A call of a static script runs its body in the caller's thread (hs_runtime.c: a static script is a procedure): compiled again at every
         call site. `value`: the call is a predicate (a script that returns a value). Recursion and bodies nested deeper than
@@ -835,6 +863,10 @@ class Compiler:
             raise MapSkip(f"{self.owner}: static script {name} is skipped by the map: {self.map.SKIPPED_STATICS[name]}")
         if not value and name in [script for _, script, options in campaign_maps.cinematic_scenes(self.map) if "tail" not in options]:
             # a static script that is a baked scene (CINEMATIC_SCENES): the body plays as the in-engine scene, the thread waits for it (d40 x70_finale)
+            options = next(options for _, script, options in campaign_maps.cinematic_scenes(self.map) if script == name and "tail" not in options)
+            if "vm" in options:
+                self.scene_with_vm(name, options, datum)
+                return
             self.movie_settle()
             self.movie_events(name)
             self.note(datum, f"{name} body delegated to acknowledged in-engine cinematic")

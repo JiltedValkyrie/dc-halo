@@ -64,9 +64,11 @@ MOVIES = ()
 # the state of the save, the Pelican in flight with the player seated (vehicle_load_magic runs before the window opens): it is restored the way a death in the extraction is
 # (tests/pelican_route_test.c test_extraction_revert) and the script ends the map at once, so nothing of that world is ever shown.
 SKIPPABLE_BODIES = ("cutscene_intro", "mission_extraction_cliff_skip", "mission_extraction_rubble_skip", "mission_extraction_river_skip")
-SKIPPED_STATICS = {
-    "cutscene_bridge": "in-level cutscene (spec D3b): camera_set, custom_animation and recorded unit control are not in the port; follow-up F3",
-}
+SKIPPED_STATICS = {}
+# docs/CUTSCENE_CENSUS.md C3: mission_cave's `(cutscene_bridge)` (the holo showcase of the torpedo bridge) is a baked scene of the cave BSP a30_a (index 0). OpenCE has no
+# cinematic_skip_start there, so it is not skippable. The campaign keeps what is not picture and sound: the AI and the player's input are switched off, the players are teleported
+# to player0_bridge_base before and to player0_bridge_done after, save_cave_bridge is woken (game_save_totally_unsafe), the input and the AI come back.
+CINEMATIC_SCENES = (("bridge", "cutscene_bridge", {"bsp": 0, "vm": ("ai", "player_enable_input", "object_teleport", "wake"), "movie_at": "cinematic_start"}),)
 strict_starts = False
 SCOPE = "Dreamcast gameplay adaptation of a30 through the generic compiler; unsupported operations are skipped and logged, not complete HSC emulation"
 LIMITATIONS = [

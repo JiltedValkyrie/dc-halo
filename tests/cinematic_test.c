@@ -233,7 +233,13 @@ int main(int argc, char **argv) {
         assert(cinematic_update(1.0f / 30.0f) == 1);                         /* tick 4 */
         assert(cinematic_pop_event(&ev) && ev.type == CINEMATIC_PLAYER_EFFECT && ev.tag == CINEMATIC_FX_RUMBLE_START && fabsf(ev.pos[0] - 0.8f) < 1e-6f && ev.pos[1] == 2.0f);
         assert(!cinematic_pop_event(&ev));
-        assert(cinematic_update(5.0f / 30.0f) == 1);                         /* tick 9 */
+        assert(cinematic_update(1.0f / 30.0f) == 1);                         /* tick 5: device_set_position of machine 10 to 1 (OP_DEVICE) */
+        assert(cinematic_pop_event(&ev) && ev.type == CINEMATIC_DEVICE && ev.tag == 10 && ev.volume == 0 && ev.pos[0] == 1.0f);
+        assert(!cinematic_pop_event(&ev));
+        assert(cinematic_update(1.0f / 30.0f) == 1);                         /* tick 6: device_set_power of machine 11 to 0 (OP_DEVICE aux 1) */
+        assert(cinematic_pop_event(&ev) && ev.type == CINEMATIC_DEVICE && ev.tag == 11 && ev.volume == 1 && ev.pos[0] == 0.0f);
+        assert(!cinematic_pop_event(&ev));
+        assert(cinematic_update(3.0f / 30.0f) == 1);                         /* tick 9 */
         assert(cinematic_pop_event(&ev) && ev.type == CINEMATIC_PLAYER_EFFECT && ev.tag == CINEMATIC_FX_RUMBLE_STOP && ev.pos[0] == 1.5f);
         assert(!cinematic_pop_event(&ev));
         cinematic_unload();

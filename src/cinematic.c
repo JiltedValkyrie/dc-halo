@@ -22,6 +22,7 @@ enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
                          * handed to level.c as CINEMATIC_EFFECT (its scripted effect instance, src/fx.h owner_kind 2) */
        OP_VELOCITY = 29, /* an effect part's object moves at value[0..2] wu/s from this tick (arg the object; build_cinematics.py VELOCITY) */
        OP_SHAKE = 30,   /* player_effect_set_max_translation (aux 0) / _rotation (aux 1, degrees): value[0..2]; handed to level.c as CINEMATIC_PLAYER_EFFECT */
+       OP_DEVICE = 32,  /* device_set_position (aux 0) / device_set_power (aux 1): arg the machine's scenario object name index, value[0] the target 0..1; handed to level.c as CINEMATIC_DEVICE (volume = aux) */
        OP_RUMBLE = 31,  /* player_effect_set_max_rumble (aux 0, value[0..1]) / _start (aux 1, value[0] intensity, value[1] attack) / _stop (aux 2, value[0] duration) */
        OP_FOCUS = 27 }; /* hs camera_set_relative, just before its CAMERA at the same tick: arg the object (UINT32_MAX none), value[0..2] the
                          * object tag's bounding offset. The camera point is then an offset from the object's bounding sphere centre every tick
@@ -319,7 +320,8 @@ size_t cinematic_mesh_model_tags(unsigned scene, unsigned bsp, uint32_t *out, si
 static int validate_event(const event_t *e) {
     if ((e->op == OP_ATTACH || e->op == OP_DETACH || e->op == OP_VARIANT) && (e->arg >= 65536 || e->aux >= 65536)) return 0;
 
-    if (e->op < OP_BSP || e->op > OP_RUMBLE || e->tick > 108000) return 0;
+    if (e->op < OP_BSP || e->op > OP_DEVICE || e->tick > 108000) return 0;
+    if (e->op == OP_DEVICE && (e->arg >= 65536 || e->aux > 1 || e->value[0] < 0 || e->value[0] > 1)) return 0;
     if (e->op == OP_SHAKE && (e->arg || e->aux > 1)) return 0;
     if (e->op == OP_RUMBLE && (e->arg || e->aux > 2)) return 0;
     if (e->op == OP_VELOCITY && (e->arg >= 65536 || e->aux)) return 0;
@@ -729,6 +731,10 @@ static int apply(const event_t *e) {
     case OP_SOUND_STOP:
         if (pending_write - pending_read >= 64) pending_read++;
         pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_SOUND_STOP, e->arg, UINT32_MAX, 0, { 0, 0, 0 }, 0, 0};
+        break;
+    case OP_DEVICE:   /* device_set_position: the level sets the campaign device's desired position (devices.c device_set_desired_position) */
+        if (pending_write - pending_read >= 64) pending_read++;
+        pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_DEVICE, e->arg, UINT32_MAX, (int)e->aux, { e->value[0], 0, 0 }, 0, 0};
         break;
     case OP_SHAKE: case OP_RUMBLE:   /* the scripted player effect: level.c applies the shake in set_camera and the rumble through rumble.c, as for an in-level script */
         if (pending_write - pending_read >= 64) pending_read++;
