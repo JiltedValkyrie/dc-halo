@@ -262,6 +262,32 @@ typedef struct {
 } wpn_defense_t;
 const wpn_defense_t *wpn_defense_of(const wpn_ai_fire_t *fire);   /* the AI fire row's defense row, NULL none */
 
+/* ---- weapons.bin v8: the actors' change colours and shader tints (docs/ENEMY_BEHAVIOUR.md "Jackal shield colour, P2") ----
+ * OpenCE: objects.c:2977-3031 object_choose_random_change_colors (the unit's change colour permutations) and actors.c:2415-2437 (the actv's change
+ * colours replace them); rasterizer_xbox_transparent_geometry.c:2328-2378 (a sotr stage's constant colour 0 = lerp(lower, upper, f) x the object's
+ * change colour [source - 1], f = A out when the stage flag "A out controls color0 animation" is set) and shader_transparent_generic_preprocessor.c:560
+ * (constant colour 1 = the stage's color1); objects.c:5154-5289 (A out from the unit's function 0). A tint row is one such stage of a unit model's
+ * additive sotr whose combiner is (1 - c0.a) x c0 + c0.a x c1 (the Jackal shield: change colour C, flashing to color1 by recent shield damage). */
+#define WPN_CHANGE_COLORS 4
+#define WPN_NO_TINT 0xFFu
+#define WPN_MAX_TINTS 4
+enum { WPN_TINT_IN_CONSTANT, WPN_TINT_IN_SHIELD_DAMAGE, WPN_TINT_IN_SHIELD_VITALITY, WPN_TINT_IN_BODY_DAMAGE, WPN_TINT_IN_BODY_VITALITY };
+enum { WPN_TINT_BOUNDS_CLIP, WPN_TINT_BOUNDS_NORMALIZE, WPN_TINT_BOUNDS_FIT };
+typedef struct {
+    uint8_t change_color[WPN_CHANGE_COLORS][3];   /* rgb888: the actv's (lower + upper) / 2, else the unit's first permutation's, else white */
+    uint8_t tint_first, tint_count, pad[2];       /* the unit model's tint rows (WPN_NO_TINT / 0: none) */
+} wpn_appear_t;
+typedef struct {
+    uint32_t model_tag;                    /* the unit's render model (the runtime refuses another) */
+    uint8_t shader, source, input, map;    /* model shader index; change colour 0-3; WPN_TINT_IN_*; transition function (periodic_functions.c: linear,
+                                            * early, very early, late, very late, cosine) */
+    uint8_t bounds, pad[3];                /* WPN_TINT_BOUNDS_* (the function's bounds mode) */
+    float lower[4], upper[4], color1[4];   /* the stage's constant colours, a r g b */
+    float fn_lower, fn_upper, fn_scale;    /* the unit function's bounds and `scale by` (0: none) */
+} wpn_tint_t;
+const wpn_appear_t *wpn_appear_at(unsigned variant_index);   /* parallel to the variants; NULL when absent */
+const wpn_tint_t *wpn_tint_at(unsigned index);               /* NULL when absent */
+
 /* One damage effect (jpt!) a projectile uses. material_modifier[type] scales the SHIELD part by the unit's shield material type
  * (damage.c:918) and the BODY part by the struck collision material's type (:1222); a type past WPN_MAT_COUNT has none. */
 typedef struct {

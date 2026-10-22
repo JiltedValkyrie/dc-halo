@@ -437,3 +437,63 @@ c20 27228, c40 44220, d20 39664, d40 35436. The floors are unchanged.
 - `tests/test_weapons.py test_hunter_berserk_bytes`.
 
 **Unbooted.** b30 / b40 / c10 / d20 Hunters going berserk under fire or with a grenade stuck on them.
+
+## Jackal shield colour, P2 (2026-10-22): blue / gold, flashing red when hit
+
+User report (from X): the Jackals' shields look grey.
+- `convert_bsp.base_map` draws a sotr as its first map, which for the shield is `shield noise`, a pure grey noise (mean 0.59, r = g = b).
+- `level.c draw_part` then colours an additive part with the body's lit grey shade.
+- OpenCE colours the shield with the unit's change colour C and flashes it red on a hit.
+
+**OpenCE** (CONFIRMED; tags read on all ten maps):
+- `jackal shield` is a sotr, framebuffer blend add. Stage 3 has `color0 source` C and flag 4 ("A out controls color0 animation").
+  - Its colours: lower (a 0, 1, 1, 1), upper (a 1, 1, 1, 1), color1 (a 0, **1, 0, 0**).
+  - Its combiner: A = 1 - constant alpha 0, B = constant colour 0, C = constant alpha 0, D = constant colour 1, sum.
+- `rasterizer_xbox_transparent_geometry.c:2328-2378`: constant colour 0 = lerp(lower, upper, A out), and its rgb is multiplied by the
+  object's change colour [source - 1]. `shader_transparent_generic_preprocessor.c:560`: constant colour 1 = color1.
+- So stage 3 = (1 - A) x change colour C + A x red.
+- Change colour C:
+  - biped `jackal` = (0.129, 0.212, 1.0), blue; biped `jackal major` = (1.0, 0.678, 0.102), gold;
+  - the actv overrides only colour A, the skin (`objects.c:2977-3031`, `actors.c:2415-2437`).
+- A out is the biped's function 0, `shield hit flash`: one x `a in` = recent shield damage, mapped very early (x^0.25), clip and
+  normalize 0.5..1 (`objects.c:5154-5289`, `periodic_functions.c:356-400`).
+  - The input is `current_shield_damage` (`objects.c:2344-2346`): 1.0 after a non-depleting shield hit, then -1/60 a tick
+    (`damage.c:983-988`, `:2149-2167`).
+  - The flash: full red at the hit, back to the change colour after about 56 ticks (damage 1/16).
+- Census (`tools/assets/export_weapons.py` Tints): on every map, the only actor-model sotr stage with a change colour source is this
+  one (a30, a50, b30, b40, c10, c40, d20; a10, c20, d40 have no Jackals).
+
+**Port.**
+- weapons.bin **v8** (`export_weapons.py`): header 120 -> 132 B (`appear_off`, `tint_off` u32, `tint_count` u16).
+  - Per variant a 16 B `wpn_appear_t` (the four change colours rgb888: the actv's (lower + upper) / 2, else the unit's first
+    permutation's; the unit model's tint rows).
+  - Then up to 4 x 72 B `wpn_tint_t`. Today one row on the seven Jackal maps, shared by the minor and the major.
+  - A stage, function or change colour the runtime cannot evaluate gives no row and is printed.
+  - Every v7 block is byte-identical; disc +236 (a10) to +724 B (c40) per map.
+- `src/actor_tint.h` (portable) evaluates the row: the unit function exactly (sqrt, x^2, SH4ZAM `shz_cosf`) and the stage colour.
+- `level.c actor_tint_prepare` (from `build_ctx`) does this for a live, linked actor. `draw_regions` hands `draw_part` the colour of the
+  tinted additive shader, which draws it flat and unlit instead of the lit grey.
+- Kill switch: `JACKAL_SHIELD_VISUAL 0` (the same switch as P1).
+- RAM: weapon.c's table + its load buffer +2.6 KB static (64 appearance rows + 4 tints, twice); level.c +60 B. CPU: a few multiplies
+  per drawn Jackal.
+
+**Dreamcast departures (labelled).**
+- One flat colour over the part, the additive noise map under it. The second scrolling noise map, the mask map's own colour and the
+  view-angle fade (vertex colour 1, fade perpendicular) of stages 0-2 and 4-6 are not drawn (single-pass PVR).
+- Change colours are the (lower + upper) / 2 of OpenCE's random pick (the Jackals' colour C has lower = upper: exact).
+- The transition is evaluated exactly, not from OpenCE's 256-entry byte table (under 1/255 apart).
+- Cutscene actors and corpses keep the old colour: no variant (a dead Jackal's shield is `~shield_off` anyway, P1).
+- The emitter's self-illumination glow (`jackal arms` soso, colour source B = change colour B scaled by shield strength) is not modelled.
+
+**Tests.**
+- `tests/actor_tint_test.c` (`test_actor_tint.py`): the b30 row at rest (minor blue, major gold), just hit (red), half way, the end of the
+  flash at damage 1/16, input clamps, the constant / clip / scale-to-fit / scale-by modes, all six transitions.
+- `tests/test_weapons.py`:
+  - `test_jackal_shield_tint` (every built map: one row, its numbers, minor blue and major gold, no other variant tinted);
+  - header 132, version 8.
+- `tests/weapon_test.c`:
+  - synthetic v8 rows read back and neutral after a reset;
+  - refusals: a fifth change colour, a transition past cosine, a colour past 1, a NaN bound, appearance rows past the table, the tint count;
+  - v7 / v9 refused; the real file's appearance / tint corruption.
+
+**Unbooted.** In a30 / a50 / b30 / b40, a Jackal minor's shield is blue, a major's gold. A hit flashes it red, fading back over about 2 s.

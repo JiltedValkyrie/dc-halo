@@ -81,6 +81,7 @@
 #include "vehicle.h"
 #include "vehweapon.h"
 #include "body_mesh.h"
+#include "actor_tint.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 #define NEAR_Z_WORLD 0.0625f   /* rasterizer_global_defaults.near_clip_distance */
@@ -5684,6 +5685,43 @@ static const texanim_rec_t *texanim_part(const model_t *m, const uint8_t *part, 
 static struct { const model_t *m; uint8_t count, region[BODY_MESH_MAX_REGIONS], perm[BODY_MESH_MAX_REGIONS]; } shield_swap;
 static void shield_swap_prepare(const model_t *m, const placement_t *pl);   /* after the body meshes (J0 / J1 / H1 below) */
 
+/* The tinted additive shaders of the actor build_ctx draws next (P2, src/actor_tint.h; weapons.bin v8): OpenCE colours the Jackal shield's sotr
+ * with its unit's change colour C (rasterizer_xbox_transparent_geometry.c:2362-2378: blue on a minor, gold on a major) and flashes it to the
+ * stage's color1 by A out, the recent shield damage (objects.c:2344-2346, :5154-5289). Live, linked actors only (a corpse's Jackal shield is
+ * ~shield_off); the part is drawn flat, unlit, with that colour (draw_part). JACKAL_SHIELD_VISUAL 0: the old grey. */
+static struct { const model_t *m; uint8_t count, shader[WPN_MAX_TINTS]; float rgb[WPN_MAX_TINTS][3]; } actor_tint;
+static const float *draw_tint;   /* draw_part: the flat colour of the tinted part being drawn (draw_regions), NULL none */
+
+static void actor_tint_prepare(const model_t *m, const placement_t *pl) {
+    actor_tint.m = NULL;
+    actor_tint.count = 0;
+    if (!JACKAL_SHIELD_VISUAL || !m || !pl || pl->corpse || pl->actor < 0 || pl->actor >= GP_MAX_ACTORS) return;
+    const gameplay_actor_t *a = &gameplay.actors[pl->actor];
+    if (a->vlink != GP_VLINK_LINKED) return;
+    const wpn_appear_t *ap = wpn_appear_at(a->variant);
+    if (!ap || ap->tint_first == WPN_NO_TINT) return;
+    for (unsigned k = 0; k < ap->tint_count && actor_tint.count < WPN_MAX_TINTS; k++) {
+        const wpn_tint_t *t = wpn_tint_at(ap->tint_first + k);
+        if (!t || t->model_tag != m->tag || t->shader >= m->shaders) continue;   /* another model (a swap): no tint */
+        float input = 0.0f;   /* objects.c:2340-2353 the function inputs */
+        if (t->input == WPN_TINT_IN_SHIELD_DAMAGE) input = a->current_shield_damage;
+        else if (t->input == WPN_TINT_IN_SHIELD_VITALITY) input = a->max_shield > 0.0f ? a->shield / a->max_shield : 0.0f;
+        else if (t->input == WPN_TINT_IN_BODY_DAMAGE) input = a->current_body_damage;
+        else if (t->input == WPN_TINT_IN_BODY_VITALITY) input = a->max_body > 0.0f ? a->health / a->max_body : 0.0f;
+        actor_tint.shader[actor_tint.count] = t->shader;
+        actor_tint_colour(t, ap->change_color[t->source], input, actor_tint.rgb[actor_tint.count]);
+        actor_tint.count++;
+    }
+    if (actor_tint.count) actor_tint.m = m;
+}
+
+static const float *actor_tint_of(const model_t *m, unsigned shader) {
+    if (m != actor_tint.m) return NULL;
+    for (unsigned i = 0; i < actor_tint.count; i++)
+        if (actor_tint.shader[i] == shader) return actor_tint.rgb[i];
+    return NULL;
+}
+
 /* The permutation draw_regions shows for region `region` (first .. first + count - 1, `perm` the variant's): the shield swap's, else `perm`. */
 static unsigned shield_swap_permutation(const model_t *m, unsigned region, unsigned first, unsigned count, unsigned perm) {
     if (m != shield_swap.m) return perm;
@@ -5696,6 +5734,7 @@ static unsigned shield_swap_permutation(const model_t *m, unsigned region, unsig
  * travels (objlight.h objlight_vertex_colour), so the per-vertex dot products take -dir. */
 static void build_ctx(const model_t *m, const placement_t *pl, const anim_mat_t *skin, const objlight_lighting_t *L) {
     shield_swap_prepare(m, pl);
+    actor_tint_prepare(m, pl);
     anim_mat_t place, base;
     placement_matrix(pl, &place);
     anim_mat_mul(&view_mat, &place, &base);
@@ -6442,6 +6481,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         if (draw_kind == 4) { fr = glass_rgb[0]; fg = glass_rgb[1]; fb = glass_rgb[2]; }   /* glass: the record's tint pass colour, else the old wash */
         else if (m->cortana && draw_kind == 2) fr = fg = fb = brightness * cortana_level;
         else if (m->holo && draw_kind == 2) fr = fg = fb = brightness * holo_flicker;
+        else if (draw_tint) { fr = brightness * draw_tint[0]; fg = brightness * draw_tint[1]; fb = brightness * draw_tint[2]; }   /* P2: unlit, the shader's tint */
         else if (draw_unlit) fr = fg = fb = brightness * SCREEN_GLOW;   /* an unlit sotr / schi screen (shader_unlit_screen) */
         else if (use_nrm && draw_kind != KIND_MULTIPLY) {   /* multiply stays flat white: the texel alone scales the frame */
             /* Space shots have no local lightmap. Lift the ship's ambient term so its dark Xbox texture remains visible against the sky. */
@@ -7601,8 +7641,10 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 }
             }
             draw_unlit = use_lighting && kind != 0 && kind != 4 && kind != KIND_MULTIPLY && shader_unlit_screen(m, shader);   /* B3: an unlit screen */
+            draw_tint = kind == 2 ? actor_tint_of(m, (unsigned)shader) : NULL;   /* P2: the actor's tinted additive shader */
             draw_part(m, part, use_lighting, m->cull[shader]);
             draw_unlit = 0;
+            draw_tint = NULL;
             rain_hdr = NULL;
             if (screen) glass_rgb_reset();
             if (glass)
