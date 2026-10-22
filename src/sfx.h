@@ -7,7 +7,7 @@
 #include <stdint.h>
 
 /* AICA sound RAM is 2048 KB; the KOS driver image takes the first 192 KB (AICA_RAM_START 0x30000). The runtime budget is
- * the pool minus the dialogue streams dialogue_init reserved (dialogue_aica_reserved_bytes: 64 KB on a campaign map (three mono streams use 48), 0 on an
+ * the pool minus the dialogue streams dialogue_init reserved (dialogue_aica_reserved_bytes: 64 KB on a campaign map (four mono streams use all of it), 0 on an
  * Alpha map) minus a margin for the allocator. tools/assets/sfx_areas.py computes the same numbers. */
 #define SFX_AICA_POOL_BYTES (1856 * 1024)
 #define SFX_MARGIN_BYTES (64 * 1024)

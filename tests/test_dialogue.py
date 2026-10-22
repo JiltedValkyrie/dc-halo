@@ -19,9 +19,9 @@ MOUTHS = {(12, "0"): bytes([0, 204])}
 
 def fixture():
     entries = [dict(tag=tag, perm="0", offset=i * 416, size=400, samples=800, rate=8000,
-                    channels=1, gain=1, pak="dialog") for i, tag in enumerate((12, 13, 14))]
+                    channels=1, gain=1, pak="dialog", **({"priority": 4} if tag == 13 else {})) for i, tag in enumerate((12, 13, 14))]   # tag 13: a sound class of priority 4
     entries.append(dict(tag=15, perm="0", offset=1248, size=400, samples=400, rate=8000,
-                        channels=2, gain=1, pak="dialog", dialogue_class=True))   # a scripted dialogue class sound: pak bit 7, it ducks the others
+                        channels=2, gain=1, pak="dialog", dialogue_class=True, priority=6))   # a scripted dialogue class sound: pak bit 7, it ducks the others; class priority 6
     return dict(entries=entries, loops=[dict(tag=20, name="levels\\a10\\music\\a10_01",
                 tracks=[dict(start=12, loop=13, stop=14, gain=1)]),
                 dict(tag=21, name="levels/a10/music/alt", tracks=[dict(start=None, loop=12, stop=None, gain=1, alt_loop=13, alt_stop=14)]),
@@ -67,6 +67,35 @@ class DialogueTests(unittest.TestCase):
             manifest["entries"].append(dict(tag=2, pak="music"))
             with self.assertRaisesRegex(ValueError, "outside 0..1"):
                 module.source_gain_modifiers(manifest)
+
+    def test_the_sound_class_priority_is_in_pak_bits_4_to_6(self):
+        """Piece E (2026-10-22): sound_manager.c sound_preempts_sound ranks by the class priority (sound_classes.c) when the four pooled streams are all busy; the entry's pak
+        byte holds it in bits 4-6 beside the pak (0-3) and the dialogue class flag (7)."""
+        blob = module.build_index(fixture(), dict(dialog=1648), MOUTHS)
+        _, _, entries, _, entry_size, _ = struct.unpack_from("<4s5I", blob)
+        paks = {r[0]: r[6] for r in (module.ENTRY.unpack_from(blob, 24 + entry_size * i) for i in range(entries))}
+        self.assertEqual({tag: (pak & 15, pak >> 4 & 7, pak >> 7) for tag, pak in paks.items()}, {12: (1, 0, 0), 13: (1, 4, 0), 14: (1, 0, 0), 15: (1, 6, 1)})
+        self.assertEqual(module.CLASS_PRIORITY["scripted dialog player"], 6)
+        self.assertEqual((module.CLASS_PRIORITY["music"], module.CLASS_PRIORITY["ambient machinery"], module.CLASS_PRIORITY["scripted effect"]), (2, 1, 3))
+        import sys
+        sys.path.insert(0, str(ROOT / "tools" / "assets"))
+        import vehicle_audio   # the vehicle and machine sounds' table of the same sound_classes.c: no class may differ
+        for name, priority in vehicle_audio.SOUND_CLASS_PRIORITY.items():
+            self.assertEqual(module.CLASS_PRIORITY[name], priority, name)
+
+    def test_the_priorities_come_from_the_snd_tags(self):
+        import sys
+        import types
+        from unittest import mock
+        node = lambda name: types.SimpleNamespace(cls="snd!", node={"sound class": name})   # noqa: E731
+        manifest = dict(map="x", entries=[dict(tag=0, pak="dialog"), dict(tag=1, pak="cutscene"), dict(tag=2, pak="sfx")])
+        with mock.patch.dict(sys.modules, {"halotags": types.SimpleNamespace(load_map=lambda name: types.SimpleNamespace(tags=[node("scripted_dialog_player"), node("ambient_machinery"), node("music")]))}):
+            self.assertEqual(module.source_sound_priorities(manifest), {0: 6, 1: 1})
+            manifest["entries"].append(dict(tag=2, pak="music"))
+            self.assertEqual(module.source_sound_priorities(manifest)[2], 2)
+        with mock.patch.dict(sys.modules, {"halotags": types.SimpleNamespace(load_map=lambda name: types.SimpleNamespace(tags=[node("scripted_nonsense")]))}):
+            with self.assertRaisesRegex(ValueError, "no priority"):
+                module.source_sound_priorities(dict(map="x", entries=[dict(tag=0, pak="dialog")]))
 
     def test_not_a_loop_flag_reaches_the_loop_record(self):
         blob = module.build_index(fixture(), dict(dialog=1648), MOUTHS)

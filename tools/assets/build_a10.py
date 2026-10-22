@@ -246,7 +246,7 @@ def audio_dependencies(staged, sounds, music, sfx):
         entry_format = "<IIIIHBBHHII" if version == 4 else "<IIIIHBBHH"
         for row in struct.iter_unpack(entry_format, data[24:24 + rows * entry_size]):
             tag, offset, size, _, _, _, pak, _, skip = row[:9]
-            pak &= 0x7f   # bit 7: a scripted dialogue class sound (src/dialogue.c PAK_DIALOGUE)
+            pak &= 0x0f   # bits 4-6: the sound class priority, bit 7: a scripted dialogue class sound (src/dialogue.c PAK_PRIO_SHIFT, PAK_DIALOGUE)
             if pak >= len(sizes) or offset > sizes[pak] or size > sizes[pak] - offset:
                 raise ValueError(f"streamed sound {tag} outside staged audio pak")
             if version == 1 and skip:

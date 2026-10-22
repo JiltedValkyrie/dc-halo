@@ -27,6 +27,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "tools" / "audio"))
 
 import build_cinematics as bc  # noqa: E402
+import build_dialogue as bd  # noqa: E402
 import halotags as ht  # noqa: E402
 
 SOUND_CALLS = ("sound_impulse_start", "sound_looping_start", "sound_looping_stop", "sound_impulse_stop", "sound_looping_set_alternate", "effect_new")
@@ -303,12 +304,55 @@ def row_end(row):
     return row["tick"] + (row.get("len_ticks") or 0)
 
 
+STREAMS = 4   # src/dialogue.c: the pooled KOS streams (voice and looping sounds alike)
+
+
+def sound_priority(row):
+    """The sound class priority of a row's snd! (sound/sound_classes.c, build_dialogue.CLASS_PRIORITY); 1 when the class is not known."""
+    return bd.CLASS_PRIORITY.get(row.get("facts", {}).get("cls", ""), 1)
+
+
+def simulate_pool(scene, music, findings):
+    """The four pooled streams of dialogue.c against the scene's streamed rows (dialogue_play_over, dialogue_music_start): the same sound again replaces itself
+    (game_sound.c scripted_sound_new :537-540, scripted_looping_sound_start :758-794); a newcomer takes a free stream, else the lowest priority sound it
+    strictly outranks (the oldest of those: sound_manager.c sound_preempts_sound :2139-2165), else it is not played. OpenCE's mixer has more channels, so each
+    eviction and each refusal is a DEPARTURE with the ticks lost."""
+    items = []
+    for r in scene["rows"]:
+        if r["op"] == bc.SOUND and r["aux"] > 0 and r.get("len_ticks") is not None:
+            items.append((r["tick"], r, "voice", row_end(r)))
+        elif r["op"] == bc.MUSIC and r.get("stream") and r.get("end") is not None:
+            items.append((r["tick"], r, "loop", r["end"]))
+    live, peak = [], 0
+    for tick, r, kind, end in sorted(items, key=lambda i: i[0]):
+        name = r["path"].split(chr(92))[-1]
+        live = [x for x in live if x["end"] > tick and not (x["arg"] == r["arg"] and x["kind"] == kind)]
+        entry = dict(row=r, arg=r["arg"], kind=kind, prio=sound_priority(r), end=end, born=tick)
+        if len(live) >= STREAMS:
+            victims = [x for x in live if x["prio"] < entry["prio"]]
+            if not victims:
+                r["status"] = "DEPARTURE"
+                r["notes"].append(f"not played: all {STREAMS} streams busy and none of lower priority (OpenCE has more channels)")
+                findings["dropped"] += 1
+                continue
+            v = min(victims, key=lambda x: (x["prio"], x["born"]))
+            live.remove(v)
+            lost = v["end"] - tick
+            v["row"]["status"] = "DEPARTURE"
+            v["row"]["notes"].append(f"evicted {lost} ticks before its end by {name} at {tick}: {STREAMS} pooled streams, the lowest priority sound goes (OpenCE mixes more)")
+            findings["cut" if v["kind"] == "voice" else "slots"] += 1
+            findings["cut_ticks" if v["kind"] == "voice" else "slot_ticks_lost"] += lost
+        live.append(entry)
+        peak = max(peak, len(live))
+    return peak
+
+
 def classify(scene, tags, streams):
     """Add the port behaviour (src/level.c play_campaign_scene) and the findings of every row of one scene; returns the scene's counters.
 
-    The port has ONE voice stream (dialogue.c): every `sound_impulse_start` row of a streamed sound is dialogue_stop() + dialogue_play(), so a later row cuts
-    the one that is still playing; OpenCE keeps every impulse of a different definition playing (game_sound.c scripted_sound_new stops only the previous
-    instance of the SAME definition, :537-540)."""
+    The port has four pooled streams (dialogue.c, piece E): every `sound_impulse_start` row of a streamed sound is dialogue_play_over, every looping sound starts
+    on a free stream or replaces the lowest priority sound it outranks; OpenCE keeps every impulse of a different definition playing (game_sound.c
+    scripted_sound_new stops only the previous instance of the SAME definition, :537-540) on a mixer with more channels (simulate_pool)."""
     findings = Counter()
     rows = scene["rows"]
     for r in rows:
@@ -327,8 +371,7 @@ def classify(scene, tags, streams):
             r["attrs"].add("E")
             r["notes"].append(f"{len(sounds)} sound part(s) ({', '.join(s.split(chr(92))[-1] for s in sounds)}) at the flag")
             findings["effect_gain_law"] += 1
-    # the one voice stream
-    current = None
+    # the voice rows
     for r in sorted((r for r in rows if r["op"] == bc.SOUND), key=lambda r: r["tick"]):   # sorted is stable: the compiler's order inside a tick stays
         if r["aux"] == 0:
             r["status"] = "DEPARTURE"
@@ -354,13 +397,6 @@ def classify(scene, tags, streams):
         if f and abs(f.get("gain", 1.0) - 1.0) > 1e-6 and not f.get("gain_applied"):
             r["attrs"].add("G")
             findings["gain_modifier_rows"] += 1
-        if current is not None and row_end(current) > r["tick"] and current["arg"] != r["arg"]:
-            lost = row_end(current) - r["tick"]
-            current["status"] = "DEPARTURE"
-            current["notes"].append(f"cut {lost} of {current.get('len_ticks')} ticks by the next row at {r['tick']} ({r['path'].split(chr(92))[-1]}): one voice stream; OpenCE lets both play")
-            findings["cut_ticks"] += lost
-            findings["cut"] += 1
-        current = r
     for r in rows:
         if r["op"] == bc.SOUND and r["aux"] > 0 and row_end(r) > scene["duration"]:
             r["status"] = "DEPARTURE"
@@ -389,22 +425,7 @@ def classify(scene, tags, streams):
             r["status"] = "DEPARTURE"
             r["notes"].append(f"the stream runs {end_lo - scene['duration']}..{end_hi - scene['duration']} ticks past the scene end: the port stops it with the scene (dialogue_music_kill), OpenCE lets it play on")
             findings["music_past_end"] += 1
-    # the two looping slots of dialogue.c (dialogue_music_start: the slot already playing that tag, else a free one, else the oldest): who is evicted, and how much of it is lost
-    slots = []
-    for r in music:
-        if not r.get("stream"):
-            continue
-        slots = [s for s in slots if s["end"] > r["tick"] and not any(a == s["arg"] and r["tick"] >= t0 for a, t0 in stops if t0 >= s["tick"])]
-        slots = [s for s in slots if s["arg"] != r["arg"]]
-        if len(slots) >= 2:
-            victim = min(slots, key=lambda s: s["tick"])
-            slots.remove(victim)
-            lost = victim["end"] - r["tick"]
-            victim["status"] = "DEPARTURE"
-            victim["notes"].append(f"evicted {lost} ticks before its end by the start of {r['path'].split(chr(92))[-1]} at {r['tick']}: dialogue.c has 2 looping slots, OpenCE mixes any number")
-            findings["slots"] += 1
-            findings["slot_ticks_lost"] += lost
-        slots.append(r)
+    scene["streams"] = dict(peak=simulate_pool(scene, music, findings))   # most streams in use at once (the same sound again replaces itself)
     # ducking (sound_manager.c refresh_sounds :3355-3366, :3429-3443): while a scripted dialogue sound plays, every other class is scaled toward 0.7
     dialogue = [(r["tick"], row_end(r)) for r in rows if r["op"] == bc.SOUND and r["aux"] > 0 and r.get("facts", {}).get("cls", "").startswith("scripted dialog")]
     other = [(r["tick"], r["tick"] + r["stream"][1]) for r in music if r.get("stream")] + [(r["tick"], row_end(r)) for r in rows
@@ -422,20 +443,12 @@ def classify(scene, tags, streams):
     scene["ducking"] = dict(dialogue_ticks=sum(b - a for a, b in d_union), ducked_ticks=ducked, applied=bool(scene.get("dialogue_flagged")))
     if ducked and not scene["ducking"]["applied"]:
         findings["unducked_ticks"] += ducked
+    unranked = sum(1 for r in rows if r["op"] in (bc.SOUND, bc.MUSIC) and r.get("facts") and not r["facts"].get("priority_applied", True))
+    if unranked:   # an index built before piece E: dialogue.c falls back to dialogue 6, music 2, other 1
+        findings["priority_rows"] += unranked
     silent = sum(len(f["events"]) for f in scene["footsteps"] if f.get("opence_foot") and not f.get("port_foot"))   # level.c cinematic_footsteps (piece C)
     if silent:
         findings["silent_foot_events"] += silent
-    # streams at once: every streamed row (the port: the voice stream and the 2 music slots of dialogue.c)
-    spans = [(r["tick"], row_end(r)) for r in rows if r["op"] == bc.SOUND and r["aux"] > 0] + [(r["tick"], r["tick"] + r["stream"][1]) for r in music if r.get("stream")]
-    events = sorted([(a, 1) for a, b in spans] + [(b, -1) for a, b in spans], key=lambda e: (e[0], e[1]))
-    live = peak = over = last = 0
-    for tick, delta in events:
-        if live > 3:
-            over += tick - last
-        live += delta
-        last = tick
-        peak = max(peak, live)
-    scene["streams"] = dict(peak=peak, ticks_over_three=over)
     return findings
 
 
@@ -470,6 +483,17 @@ def index_dialogue_flags(map_name):
             if struct.unpack_from("<IIIIHBBHHII", data, 24 + entry_size * i)[6] & 0x80}
 
 
+def index_priorities(map_name):
+    """{snd! tag: the sound class priority} of the shipped dialogue_index.bin (pak bits 4-6, src/dialogue.c PAK_PRIO_SHIFT); 0 for an index built before piece E."""
+    import struct
+    path = ROOT / "assets_build" / "audio" / "dialogue_index.bin" if map_name == "a10" else ROOT / "assets_build" / map_name / "audio" / "dialogue_index.bin"
+    if not path.exists():
+        return {}
+    data = path.read_bytes()
+    _, _, count, _, entry_size, _ = struct.unpack_from("<4s5I", data, 0)
+    return {struct.unpack_from("<IIIIHBBHHII", data, 24 + entry_size * i)[0]: struct.unpack_from("<IIIIHBBHHII", data, 24 + entry_size * i)[6] >> 4 & 7 for i in range(count)}
+
+
 def analyze(map_name):
     """audit() + the port rules of classify(): the rows with their events, attributes and notes, and the per-scene findings."""
     data = audit(map_name)
@@ -491,6 +515,13 @@ def analyze(map_name):
             if f and r["op"] in (bc.SOUND, bc.MUSIC):
                 snd = r["arg"] if r["op"] == bc.SOUND else loop_snd.get(r["arg"])
                 f["gain_applied"] = snd in ratios and abs(ratios[snd] - f["gain"]) < 0.02
+    prios = index_priorities(map_name)
+    for scene in data["scenes"]:
+        for r in scene["rows"]:
+            f = r.get("facts")
+            if f and r["op"] in (bc.SOUND, bc.MUSIC):
+                snd = r["arg"] if r["op"] == bc.SOUND else loop_snd.get(r["arg"])
+                f["priority_applied"] = prios.get(snd) == bd.CLASS_PRIORITY.get(f["cls"], 1)   # the index holds the class priority the pool ranks by
     flags = index_dialogue_flags(map_name)
     for scene in data["scenes"]:
         scene["dialogue_flagged"] = bool(flags) and all(r["arg"] in flags for r in scene["rows"]
@@ -560,7 +591,7 @@ def render(data, tags):
                    f"{d['ducked_ticks']} ticks of other streamed sound under it. "
                    + ("dialogue.c ducks the loop and voice streams of every other class (index pak bit 7 marks the dialogue ones) and the scene's effect clips; CONFIRMED rule, rates from the source." if d["applied"]
                       else "The shipped dialogue index has no dialogue-class flag: the port does not duck: DEPARTURE."))
-        out.append(f"* Streams at once (every streamed row, lengths from the tags): peak {st['peak']}; {st['ticks_over_three']} ticks with more than 3 (the port has the voice stream and 2 music slots).")
+        out.append(f"* Streams at once (every streamed row, lengths from the tags): peak {st['peak']} of the {STREAMS} pooled streams (voice and looping sounds alike; the same sound again replaces itself).")
         a = scene["animation_sounds"]
         out.append(f"* Animation sounds (model_animations.c animation_update_internal :481-520; units.c unit_animation_update :10137-10158): {a['used']} custom animations played, "
                    f"{len(a['with_sound'])} with a sound reference, {len(a['with_feet'])} with foot frames: " + ("; ".join(f"{n} -> {p.split(chr(92))[-1]} at frame {f}" for n, p, f in a["with_sound"]) or "none") + ".")

@@ -13,7 +13,9 @@
 
 #define CHANNEL_BYTES (16 * 1024)
 #define NO_TAG UINT32_MAX
-#define PAK_MASK 0x7f
+#define PAK_MASK 0x0f       /* entry_t.pak bits 0-3: the pak (music, dialog, cutscene) */
+#define PAK_PRIO_SHIFT 4    /* bits 4-6: the snd!'s sound class priority (sound/sound_classes.c, 0 = the index has none: prio_of falls back to dialogue 6, music 2, ambient 1) */
+#define PAK_PRIO_MASK 7
 #define PAK_DIALOGUE 0x80   /* entry_t.pak bit 7: the snd! is of a scripted dialogue class (tools/assets/build_dialogue.py), the sounds that duck the others */
 /* sound_manager.c :729 sound_gain_under_dialog and :3429-3443: while a dialogue class sound plays, the gain of every other class moves toward 0.7 by
  * 0.03 per game tick, and back toward 1.0 by 0.007 per tick (sound_manager_master_gain :1146-1160 multiplies it into each non-dialogue sound). */
@@ -43,31 +45,38 @@ typedef struct {
     uint32_t position;
     uint64_t start, end;
     int active, failed, volume, track_gain;
+    uint8_t kind;               /* CH_VOICE: a plain sound the scripts or the voice queue started; CH_LOOP: a looping sound (or its tail); CH_FREE when idle */
+    int prio;                   /* the sound class priority of what plays (sound_preempts_sound) */
+    uint64_t born;              /* when the sound (not each loop restart) started: the oldest of equal priority is the one a newcomer replaces */
     uint8_t buffer[CHANNEL_BYTES * 2] __attribute__((aligned(32)));
 } channel_t;
+enum { CH_FREE = 0, CH_VOICE, CH_LOOP };
 _Static_assert(sizeof(entry_t) == 32, "DCDL entry layout");
 _Static_assert(sizeof(loop_t) == 24, "DCDL loop layout");
-/* Streams: 0 the voice, 1 and 2 two looping sounds at once (MUSIC_SLOTS). OpenCE plays every looping sound a script starts independently
- * (sound/game_sound.c looping_sound_new per lsnd): a cutscene layers its foley over its music (x10_music01 + x10_foley1 from tick 2176, x30_music +
- * x30_foley2), and one music stream cut the music at every foley start, in every cutscene (2026-10-21). */
-#define STREAMS 3
-#define MUSIC_SLOTS 2
+/* Four pooled streams (KOS SND_STREAM_MAX 4 = 4 x 16 KB = the 64 KB reserve): any of them plays a voice sound or a looping sound. OpenCE plays every
+ * sound a script starts on its own channel (sound/game_sound.c scripted_sound_new / looping_sound_new): a cutscene layers its foley over its music
+ * (x10_music01 + x10_foley1 from tick 2176, x30_music + x30_foley2) and lines overlap (x20 bigboom under keyes03, cor04, flightofficer01, cor05). When all
+ * four are busy a newcomer replaces the lowest priority sound it outranks (sound_manager.c sound_find_best_channel :2169-2214, sound_preempts_sound
+ * :2139-2165, priorities from sound_classes.c) or is not played. Before 2026-10-22: a voice stream and two loop slots (x10 cut 3 lines and evicted 3
+ * loops, x20 cut 5 lines, docs/AUDIO.md "Cutscene audio"). */
+#define STREAMS 4
 static channel_t channels[STREAMS];
 static void *index_blob;
 static entry_t *entries;
 static loop_t *loops;
 typedef struct { uint32_t alt_loop, alt_stop; } alt_t;
 static alt_t *alts;           /* per loop (DCDL v4): alternate loop and stop (sound_looping_set_alternate) */
-static int music_alternate[MUSIC_SLOTS];   /* the slot's looping sound is on its alternate */
+static int music_alternate[STREAMS];   /* the channel's looping sound is on its alternate */
 static selection_t *selections;
 static uint32_t entry_count, loop_count, selection_count, rng;
 static uint8_t *mouth_data;
 static uint32_t mouth_bytes;
-static const loop_t *music_loop[MUSIC_SLOTS];   /* slot k streams on channels[1 + k]; NULL: a plain sound tag or nothing */
-static uint32_t music_tag[MUSIC_SLOTS] = { 0xFFFFFFFFu, 0xFFFFFFFFu };   /* what the slot was started with (an lsnd or a plain sound), NO_TAG free */
-static uint64_t music_started[MUSIC_SLOTS];
+static const loop_t *music_loop[STREAMS];   /* the lsnd channel k plays; NULL: a plain sound tag, a tail or nothing */
+static uint32_t music_tag[STREAMS] = { 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu };   /* what channel k was started with (an lsnd or a plain sound), NO_TAG none */
 #define LOOP_ONCE 1u                /* loop_t.reserved bit 0: the lsnd is "not a loop" (_looping_sound_fake_impulse_sound_bit): its loop sound plays once */
 static uint32_t music_finished = 0xFFFFFFFFu;   /* the lsnd that played out its single loop since dialogue_music_take_finished */
+static int last_voice = -1;      /* the channel the newest voice sound started on */
+static uint64_t last_voice_born;
 static int initialized, last_error, voice_master = 255, music_master = 255;
 static float duck = 1.0f;     /* nondialog_gain */
 static uint64_t duck_at;      /* when it was last moved (ms), 0 none */
@@ -127,6 +136,7 @@ static const entry_t *find_entry(uint32_t tag, int randomize) {
 static void stop_channel(channel_t *channel) {
     if (channel->active) snd_stream_stop(channel->handle);
     channel->active = 0;
+    channel->kind = CH_FREE;
     channel->entry = NULL;
     channel->start = 0;
     channel->end = 0;
@@ -137,7 +147,7 @@ static void stop_channel(channel_t *channel) {
 static void apply_volume(unsigned channel) {
     channel_t *c = &channels[channel];
     if (c->active) {
-        int master = channel ? music_master : voice_master;
+        int master = c->kind == CH_LOOP ? music_master : voice_master;
         int volume = c->volume * master / 255;
         volume = volume * c->entry->gain / 256;
         volume = volume * c->track_gain / 256;
@@ -169,7 +179,7 @@ float dialogue_duck_gain(void) { return duck; }
 static void *fill(snd_stream_hnd_t handle, int bytes, int *received) {
     channel_t *c = &channels[0];
     for (unsigned i = 1; i < STREAMS; ++i)
-        if (channels[i].handle == handle) c = &channels[i];
+        if (channels[i].handle == handle) c = &channels[i];   /* any pooled stream */
     if (!c->entry || !c->file || bytes <= 0 || (bytes & 3) ||
         (size_t)bytes * c->entry->channels > sizeof(c->buffer)) {
         c->failed = 1;
@@ -207,7 +217,13 @@ static uint32_t duration(const entry_t *entry) {
     return entry ? (uint32_t)(((uint64_t)entry->samples * 1000 + entry->rate - 1) / entry->rate) : 0;
 }
 
-static int start_channel(unsigned channel, uint32_t tag, int volume, int track_gain) {
+/* The priority of a sound (sound_classes.c): the index's class priority, else dialogue 6, music 2, ambient 1 (an index built before the priority bits). */
+static int prio_of(const entry_t *e, unsigned kind) {
+    int p = (e->pak >> PAK_PRIO_SHIFT) & PAK_PRIO_MASK;
+    return p ? p : (e->pak & PAK_DIALOGUE) ? 6 : kind == CH_LOOP ? 2 : 1;
+}
+
+static int start_channel(unsigned channel, uint32_t tag, int volume, int track_gain, unsigned kind, int fresh) {
     channel_t *c = &channels[channel];
     const entry_t *entry = find_entry(tag, 1);
     if (!entry) return last_error = DIALOGUE_MISSING;
@@ -229,11 +245,14 @@ static int start_channel(unsigned channel, uint32_t tag, int volume, int track_g
     c->failed = 0;
     c->volume = clamp_volume(volume);
     c->track_gain = track_gain;
+    c->kind = (uint8_t)kind;
+    c->prio = prio_of(entry, kind);
     c->active = 1;
     snd_stream_queue_enable(c->handle);
     snd_stream_start_adpcm(c->handle, entry->rate, 0);
     apply_volume(channel);
     c->start = timer_ms_gettime64();
+    if (fresh) c->born = c->start;
     c->end = c->start + duration(entry);
     snd_stream_queue_go(c->handle);
     if (c->failed) { stop_channel(c); return last_error = DIALOGUE_IO_ERROR; }
@@ -312,7 +331,8 @@ int dialogue_init(const char *base_dir) {
         i = j;
     }
     /* KOS snd_stream_init_ex(channels PER STREAM, buffer): every stream plays mono (fill takes the left nibbles of a stereo clip), so 1. It was 2,
-     * which gave each stream a stereo AICA buffer and a second hardware voice it never used; three mono streams fit the 64 KB two stereo ones took */
+     * which gave each stream a stereo AICA buffer and a second hardware voice it never used; four mono streams (KOS SND_STREAM_MAX) fit the 64 KB two
+     * stereo ones took. Each stream holds its AICA channel from snd_stream_alloc on (snd_sfx_chn_alloc), idle or not: 4 of the 64. */
     if (snd_stream_init_ex(1, CHANNEL_BYTES) < 0) {
         dialogue_shutdown(); return last_error = DIALOGUE_RESOURCE;
     }
@@ -328,6 +348,7 @@ int dialogue_init(const char *base_dir) {
     voice_master = music_master = 255;
     duck = 1.0f;
     duck_at = 0;
+    last_voice = -1;
     return last_error = DIALOGUE_OK;
 }
 
@@ -344,26 +365,69 @@ void dialogue_shutdown(void) {
     free(index_blob);
     free(selections);
     index_blob = NULL; entries = NULL; loops = NULL; alts = NULL; mouth_data = NULL; mouth_bytes = 0; music_finished = NO_TAG;
-    for (unsigned k = 0; k < MUSIC_SLOTS; ++k) { music_loop[k] = NULL; music_alternate[k] = 0; music_tag[k] = NO_TAG; }
+    for (unsigned k = 0; k < STREAMS; ++k) { music_loop[k] = NULL; music_alternate[k] = 0; music_tag[k] = NO_TAG; }
     selections = NULL;
     initialized = 0; entry_count = loop_count = selection_count = 0;
     queue_read = queue_write = 0;
 }
 
+static void clear_loop(unsigned k) { music_loop[k] = NULL; music_tag[k] = NO_TAG; music_alternate[k] = 0; }
+
+static int voice_busy(void) {
+    for (unsigned i = 0; i < STREAMS; ++i)
+        if (channels[i].active && channels[i].kind == CH_VOICE) return 1;
+    return 0;
+}
+
+/* The channel a new sound of `priority` plays on (sound_manager.c sound_find_best_channel :2169-2214): a free one (voice sounds from channel 0 up, looping sounds from 3 down), else the one whose sound it outranks
+ * (sound_preempts_sound :2139-2165: a higher class priority; equal priority wins only when nearer, and every scene and dialogue sound here is unspatialized,
+ * distance 0, so never) with the lowest priority, the oldest among those (OpenCE takes the first channel it finds: its channel order is not kept here,
+ * HYPOTHESIS). -1: nothing is outranked and the sound is not played, as OpenCE drops it. */
+static int channel_for(int priority, int from_top) {
+    int victim = -1;
+    for (unsigned n = 0; n < STREAMS; ++n) {
+        const unsigned i = from_top ? STREAMS - 1 - n : n;   /* voice sounds fill from channel 0 up, looping sounds from the top down: gameplay keeps its voice on 0 and its music on 3, 2 */
+        if (!channels[i].active) return (int)i;
+    }
+    for (unsigned i = 0; i < STREAMS; ++i) {
+        if (channels[i].prio >= priority) continue;
+        if (victim < 0 || channels[i].prio < channels[victim].prio || (channels[i].prio == channels[victim].prio && channels[i].born < channels[victim].born))
+            victim = (int)i;
+    }
+    return victim;
+}
+
+/* sound_impulse_start (game_sound.c scripted_sound_new :525-583): the previous instance of the same sound definition stops, the new one takes a free
+ * channel, else the lowest priority one it outranks. Lines may overlap; the mouth follows the newest. */
+int dialogue_play_over(uint32_t tag, int volume) {
+    if (!initialized) return last_error = DIALOGUE_MISSING;
+    const entry_t *first = find_entry(tag, 0);
+    if (!first) return last_error = DIALOGUE_MISSING;
+    for (unsigned i = 0; i < STREAMS; ++i)
+        if (channels[i].active && channels[i].kind == CH_VOICE && channels[i].entry && channels[i].entry->tag == tag) stop_channel(&channels[i]);
+    int channel = channel_for(prio_of(first, CH_VOICE), 0);
+    if (channel < 0) return last_error = DIALOGUE_BUSY;
+    clear_loop((unsigned)channel);
+    int result = start_channel((unsigned)channel, tag, volume, 256, CH_VOICE, 1);
+    if (result == DIALOGUE_OK) { last_voice = channel; last_voice_born = channels[channel].born; }
+    return result;
+}
+
 int dialogue_play(uint32_t tag, int volume) {
     if (!initialized) return last_error = DIALOGUE_MISSING;
-    if (channels[0].active) return last_error = DIALOGUE_BUSY;
-    return start_channel(0, tag, volume, 256);
+    if (voice_busy()) return last_error = DIALOGUE_BUSY;
+    return dialogue_play_over(tag, volume);
 }
 
 void dialogue_stop_tag(uint32_t tag) {
-    if (initialized && channels[0].active && channels[0].entry && find_entry(tag, 0) == channels[0].entry)
-        stop_channel(&channels[0]);
+    if (!initialized) return;
+    for (unsigned i = 0; i < STREAMS; ++i)
+        if (channels[i].active && channels[i].kind == CH_VOICE && channels[i].entry && channels[i].entry->tag == tag) stop_channel(&channels[i]);
 }
 
 int dialogue_enqueue(uint32_t tag, int volume) {
     if (!initialized || !find_entry(tag, 0)) return last_error = DIALOGUE_MISSING;
-    if (!channels[0].active && queue_read == queue_write) return dialogue_play(tag, volume);
+    if (!voice_busy() && queue_read == queue_write) return dialogue_play(tag, volume);
     if (queue_write - queue_read >= 16) return last_error = DIALOGUE_BUSY;
     unsigned slot = queue_write++ % 16;
     voice_queue[slot].tag = tag; voice_queue[slot].volume = clamp_volume(volume);
@@ -371,50 +435,50 @@ int dialogue_enqueue(uint32_t tag, int volume) {
 }
 
 void dialogue_stop(void) {
-    if (initialized) stop_channel(&channels[0]);
+    if (initialized)
+        for (unsigned i = 0; i < STREAMS; ++i)
+            if (channels[i].kind == CH_VOICE) stop_channel(&channels[i]);
     queue_read = queue_write = 0;
 }
-int dialogue_busy(void) { return initialized && channels[0].active; }
+int dialogue_busy(void) { return initialized && voice_busy(); }
 uint32_t dialogue_remaining_ms(void) {
-    uint64_t now = timer_ms_gettime64();
-    return dialogue_busy() && channels[0].end > now ? (uint32_t)(channels[0].end - now) : 0;
+    uint64_t now = timer_ms_gettime64(), end = 0;
+    for (unsigned i = 0; i < STREAMS; ++i)
+        if (channels[i].active && channels[i].kind == CH_VOICE && channels[i].end > end) end = channels[i].end;
+    return initialized && end > now ? (uint32_t)(end - now) : 0;
 }
 uint32_t dialogue_duration_ms(uint32_t tag) { return duration(find_entry(tag, 0)); }
 
+/* The mouth follows the voice sound that started last (the scene's current speaker), and is shut once that one ends even if an older line still plays */
 float dialogue_mouth_aperture(void) {
-    const channel_t *c = &channels[0];
-    if (!initialized || !c->active || !c->entry || !c->entry->mouth_count || !mouth_data) return 0.0f;
+    const channel_t *c = last_voice >= 0 ? &channels[last_voice] : NULL;
+    if (!initialized || !c || !c->active || c->kind != CH_VOICE || c->born != last_voice_born || !c->entry || !c->entry->mouth_count || !mouth_data) return 0.0f;
     uint64_t now = timer_ms_gettime64();
     uint32_t tick = (uint32_t)(((now > c->start ? now - c->start : 0) * 30) / 1000);
     if (tick >= c->entry->mouth_count) tick = c->entry->mouth_count - 1;
     return mouth_data[c->entry->mouth_offset + tick] * (1.0f / 255.0f);
 }
 
-/* The slot a looping sound starts in: the one already playing that tag (sound_looping_start again restarts it), else a free one, else the oldest. */
-static unsigned music_slot_for(uint32_t tag) {
-    for (unsigned k = 0; k < MUSIC_SLOTS; ++k)
-        if (music_tag[k] == tag) return k;
-    for (unsigned k = 0; k < MUSIC_SLOTS; ++k)
-        if (music_tag[k] == NO_TAG && !channels[1 + k].active) return k;
-    unsigned oldest = 0;
-    for (unsigned k = 1; k < MUSIC_SLOTS; ++k)
-        if (music_started[k] < music_started[oldest]) oldest = k;
-    return oldest;
-}
-
+/* sound_looping_start (game_sound.c scripted_looping_sound_start :758-794): starting the looping sound that already plays restarts it in its channel;
+ * a new one takes a free channel, else the lowest priority sound it outranks, else it is not played (music class priority 2: a dialogue line outranks it). */
 int dialogue_music_start(uint32_t tag, int volume) {
     if (!initialized) return last_error = DIALOGUE_MISSING;
     const loop_t *selected = NULL;
     for (uint32_t i = 0; i < loop_count; ++i)
         if (loops[i].tag == tag) { selected = &loops[i]; break; }
     uint32_t sound = selected ? (selected->start == NO_TAG ? selected->loop : selected->start) : tag;
-    unsigned k = music_slot_for(tag);
-    music_loop[k] = NULL; music_tag[k] = NO_TAG;
-    int result = start_channel(1 + k, sound, volume, selected ? selected->gain : 256);
-    if (result == DIALOGUE_OK) {
-        music_loop[k] = selected; music_alternate[k] = 0; music_tag[k] = tag;
-        music_started[k] = timer_ms_gettime64();
+    int k = -1;
+    for (unsigned i = 0; i < STREAMS && k < 0; ++i)
+        if (music_tag[i] == tag) k = (int)i;
+    if (k < 0) {
+        const entry_t *first = find_entry(sound, 0);
+        if (!first) return last_error = DIALOGUE_MISSING;
+        k = channel_for(prio_of(first, CH_LOOP), 1);
+        if (k < 0) return last_error = DIALOGUE_BUSY;
     }
+    clear_loop((unsigned)k);
+    int result = start_channel((unsigned)k, sound, volume, selected ? selected->gain : 256, CH_LOOP, 1);
+    if (result == DIALOGUE_OK) { music_loop[k] = selected; music_alternate[k] = 0; music_tag[k] = tag; }
     return result;
 }
 
@@ -431,18 +495,18 @@ static uint32_t current_stop_sound(unsigned k, const loop_t *l) {
 
 void dialogue_music_set_alternate(uint32_t tag, int on) {
     if (!initialized) return;
-    for (unsigned k = 0; k < MUSIC_SLOTS; ++k) {
+    for (unsigned k = 0; k < STREAMS; ++k) {
         if (!music_loop[k] || music_loop[k]->tag != tag) continue;
         on = on != 0;
         if (on == music_alternate[k]) return;
         const alt_t *a = alts ? &alts[music_loop[k] - loops] : NULL;
         if (!a || a->alt_loop == NO_TAG) return;   /* this sound has no alternate */
         music_alternate[k] = on;
-        channel_t *c = &channels[1 + k];
+        channel_t *c = &channels[k];
         if (c->active) {   /* OpenCE crossfades; one stream per sound here, so the swap is a cut at once */
             int volume = c->volume;
             stop_channel(c);
-            if (start_channel(1 + k, current_loop_sound(k), volume, music_loop[k]->gain) < 0) { music_loop[k] = NULL; music_tag[k] = NO_TAG; }
+            if (start_channel(k, current_loop_sound(k), volume, music_loop[k]->gain, CH_LOOP, 0) < 0) { music_loop[k] = NULL; music_tag[k] = NO_TAG; }
         }
         return;
     }
@@ -454,33 +518,35 @@ uint32_t dialogue_music_take_finished(void) {
     return tag;
 }
 
-/* sound_looping_stop of slot k: its tail (the stop track) plays in the slot, then it is free */
+/* sound_looping_stop of channel k: its tail (the stop track) plays in the channel, then it is free */
 static void music_stop_slot(unsigned k) {
     const loop_t *old = music_loop[k];
     uint32_t stop = old ? current_stop_sound(k, old) : NO_TAG;
     music_loop[k] = NULL;
     music_tag[k] = NO_TAG;
-    int volume = channels[1 + k].volume;
-    stop_channel(&channels[1 + k]);
+    int volume = channels[k].volume;
+    stop_channel(&channels[k]);
     music_alternate[k] = 0;
-    if (old && stop != NO_TAG) start_channel(1 + k, stop, volume, old->gain);
+    if (old && stop != NO_TAG) start_channel(k, stop, volume, old->gain, CH_LOOP, 0);
 }
 
 void dialogue_music_stop(void) {
     if (!initialized) return;
-    for (unsigned k = 0; k < MUSIC_SLOTS; ++k) music_stop_slot(k);
+    for (unsigned k = 0; k < STREAMS; ++k)
+        if (channels[k].kind == CH_LOOP) music_stop_slot(k);
 }
 
 void dialogue_music_stop_tag(uint32_t tag) {
     if (!initialized) return;
-    for (unsigned k = 0; k < MUSIC_SLOTS; ++k)
+    for (unsigned k = 0; k < STREAMS; ++k)
         if (music_tag[k] == tag) music_stop_slot(k);
 }
 
 void dialogue_music_kill(void) {
-    for (unsigned k = 0; k < MUSIC_SLOTS; ++k) { music_loop[k] = NULL; music_tag[k] = NO_TAG; music_alternate[k] = 0; }
-    if (initialized)
-        for (unsigned i = 1; i < STREAMS; ++i) stop_channel(&channels[i]);
+    for (unsigned k = 0; k < STREAMS; ++k) {
+        clear_loop(k);
+        if (initialized && channels[k].kind == CH_LOOP) stop_channel(&channels[k]);
+    }
 }
 
 void dialogue_set_volumes(int voice, int music) {
@@ -494,16 +560,17 @@ void dialogue_poll(void) {
     update_duck(now);
     for (unsigned i = 0; i < STREAMS; ++i) {
         channel_t *c = &channels[i];
-        const unsigned k = i ? i - 1 : 0;
+        const unsigned k = i;
         if (!c->active) {
-            if (i && !music_loop[k]) music_tag[k] = NO_TAG;   /* a plain sound or a tail played out: the slot is free */
+            if (!music_loop[k]) music_tag[k] = NO_TAG;   /* a plain sound or a tail played out: the channel is free */
             continue;
         }
         if (now >= c->end) {
             int volume = c->volume;
             const entry_t *ended = c->entry;
+            const unsigned kind = c->kind;
             stop_channel(c);
-            if (i && music_loop[k]) {
+            if (kind == CH_LOOP && music_loop[k]) {
                 uint32_t next = current_loop_sound(k);
                 /* sound_manager.c:3037: a "not a loop" looping sound ends when its loop sound has played (its start sound first, if it has
                  * one); every other one restarts the loop. Without this the cryo exit foley, the combat stinger and the cutscene music
@@ -513,30 +580,30 @@ void dialogue_poll(void) {
                     music_loop[k] = NULL;
                     music_tag[k] = NO_TAG;
                     music_alternate[k] = 0;
-                } else if (start_channel(i, next, volume, music_loop[k]->gain) < 0) {
+                } else if (start_channel(i, next, volume, music_loop[k]->gain, CH_LOOP, 0) < 0) {
                     music_loop[k] = NULL;
                     music_tag[k] = NO_TAG;
                 }
             }
         } else if (snd_stream_poll(c->handle) < 0 || c->failed) {
             /* Diagnosis only (x10 cutscene music dropout): why a stream died, and how far into its clip. */
-            printf("Dialogue: %s stream stopped early (failed %d) tag %lu at %lu of %lu ms\n", i ? "music" : "voice", c->failed,
+            printf("Dialogue: %s stream stopped early (failed %d) tag %lu at %lu of %lu ms\n", c->kind == CH_LOOP ? "music" : "voice", c->failed,
                    (unsigned long)(c->entry ? c->entry->tag : 0), (unsigned long)(now - c->start), (unsigned long)(c->end - c->start));
             stop_channel(c);
-            if (i) { music_loop[k] = NULL; music_tag[k] = NO_TAG; }
+            clear_loop(k);
             last_error = DIALOGUE_IO_ERROR;
         }
     }
-    if (!channels[0].active && queue_read != queue_write) {
+    if (!voice_busy() && queue_read != queue_write) {
         unsigned slot = queue_read++ % 16;
-        if (start_channel(0, voice_queue[slot].tag, voice_queue[slot].volume, 256) < 0)
+        if (dialogue_play_over(voice_queue[slot].tag, voice_queue[slot].volume) < 0)
             queue_read = queue_write; /* explicit error; do not stall forever on missing data */
     }
 }
 
 int dialogue_last_error(void) { return last_error; }
 uint32_t dialogue_aica_reserved_bytes(void) {
-    /* three mono streams use STREAMS x CHANNEL_BYTES = 48 KB; the reservation stays the 64 KB the sfx build budgets (tools/assets/sfx_areas.py
+    /* four mono streams use STREAMS x CHANNEL_BYTES = 64 KB, exactly the reservation the sfx build budgets (tools/assets/sfx_areas.py
      * DIALOGUE_STREAMS, sfx_budget_bytes), so every map's preload lists stay valid */
     _Static_assert(STREAMS * CHANNEL_BYTES <= 2u * 2u * CHANNEL_BYTES, "the streams fit the budgeted reservation");
     return initialized ? 2u * 2u * CHANNEL_BYTES : 0;

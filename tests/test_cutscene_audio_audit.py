@@ -33,11 +33,27 @@ class ClassifyTests(unittest.TestCase):
     def scene(self, rows, duration=1000):
         return dict(name="t", duration=duration, rows=rows, not_played=[], footsteps=[], animation_sounds=dict(used=0, with_sound=[], with_feet=[]))
 
-    def test_a_later_line_cuts_the_one_playing_because_the_port_has_one_voice_stream(self):
-        rows = [self.row(0, self.bc.SOUND, 1, length=100), self.row(60, self.bc.SOUND, 2, length=50), self.row(200, self.bc.SOUND, 3, length=10)]
+    def test_lines_overlap_on_the_four_pooled_streams(self):
+        """Piece E (2026-10-22): dialogue.c plays a later line beside the one playing (dialogue_play_over), as OpenCE does; only a fifth sound at once is refused."""
+        rows = [self.row(0, self.bc.SOUND, 1, length=100), self.row(60, self.bc.SOUND, 2, length=50), self.row(70, self.bc.SOUND, 3, length=50), self.row(80, self.bc.SOUND, 4, length=50)]
         findings = self.au.classify(self.scene(rows), None, {})
-        self.assertEqual((rows[0]["status"], rows[1]["status"], rows[2]["status"]), ("DEPARTURE", "CONFIRMED", "CONFIRMED"))
-        self.assertEqual((findings["cut"], findings["cut_ticks"]), (1, 40))
+        self.assertEqual([r["status"] for r in rows], ["CONFIRMED"] * 4)
+        self.assertEqual((findings["cut"], findings["dropped"]), (0, 0))
+        rows.append(self.row(90, self.bc.SOUND, 5, length=50))
+        findings = self.au.classify(self.scene(rows), None, {})
+        self.assertEqual((rows[4]["status"], findings["dropped"], findings["cut"]), ("DEPARTURE", 1, 0))   # equal priority, no distance: nothing is outranked
+        self.assertIn("none of lower priority", rows[4]["notes"][0])
+
+    def test_a_dialogue_line_takes_the_lowest_priority_stream_and_the_loss_is_counted(self):
+        loops = [self.row(0, self.bc.MUSIC, 10 + i, cls="music") for i in range(3)]
+        for r in loops:
+            r["path"] = f"m{r['arg']}"
+        foley = self.row(10, self.bc.SOUND, 20, length=500, cls="ambient machinery")
+        line = self.row(100, self.bc.SOUND, 21, length=50)                              # scripted dialog player: priority 6
+        streams = {10: [500], 11: [500], 12: [500]}
+        findings = self.au.classify(self.scene(loops + [foley, line], 2000), None, streams)
+        self.assertEqual((foley["status"], line["status"]), ("DEPARTURE", "CONFIRMED"))   # the ambient machinery foley (1) is the lowest of the four
+        self.assertEqual((findings["cut"], findings["cut_ticks"], findings["slots"]), (1, 410, 0))
 
     def test_the_same_sound_again_replaces_itself_in_both(self):
         rows = [self.row(0, self.bc.SOUND, 1, length=100, source=5), self.row(60, self.bc.SOUND, 1, length=100, source=6)]
@@ -62,14 +78,19 @@ class ClassifyTests(unittest.TestCase):
         self.au.classify(self.scene(rows), None, {})
         self.assertEqual((rows[0]["status"], rows[0]["attrs"]), ("CONFIRMED", {"G"}))
 
-    def test_a_third_looping_sound_evicts_the_oldest_of_the_two_slots(self):
-        rows = [self.row(0, self.bc.MUSIC, 10), self.row(100, self.bc.MUSIC, 11), self.row(200, self.bc.MUSIC, 12)]
+    def test_loops_share_the_pool_and_an_equal_priority_loop_is_refused_when_it_is_full(self):
+        rows = [self.row(100 * i, self.bc.MUSIC, 10 + i, cls="music") for i in range(5)]
         for r in rows:
             r["path"] = f"m{r['arg']}"
-        streams = {10: [500], 11: [500], 12: [500]}
-        findings = self.au.classify(self.scene(rows, 2000), None, streams)
-        self.assertEqual((rows[0]["status"], rows[1]["status"], rows[2]["status"]), ("DEPARTURE", "CONFIRMED", "CONFIRMED"))
-        self.assertEqual((findings["slots"], findings["slot_ticks_lost"]), (1, 300))
+        streams = {10 + i: [5000] for i in range(5)}
+        findings = self.au.classify(self.scene(rows, 9000), None, streams)
+        self.assertEqual([r["status"] for r in rows], ["CONFIRMED"] * 4 + ["DEPARTURE"])
+        self.assertEqual((findings["slots"], findings["dropped"]), (0, 1))
+        dialogue = self.row(450, self.bc.SOUND, 30, length=40)                           # a dialogue line (6) outranks a loop (2): the oldest loop is evicted
+        for r in rows:
+            r["status"], r["notes"] = "CONFIRMED", []
+        findings = self.au.classify(self.scene(rows[:4] + [dialogue], 9000), None, streams)
+        self.assertEqual((rows[0]["status"], findings["slots"], findings["slot_ticks_lost"], findings["dropped"]), ("DEPARTURE", 1, 4550, 0))
 
 
 @unittest.skipUnless(BUILT, "a10 not built (assets_build/a10/campaign, assets_build/audio)")
@@ -117,6 +138,13 @@ class A10Tests(unittest.TestCase):
         for name, summary in self.data["summary"].items():
             self.assertNotIn("unducked_ticks", summary, name)
         self.assertTrue(all(s["ducking"]["applied"] for s in self.data["scenes"]))
+
+    def test_the_pooled_streams_lose_nothing_in_a_scene(self):
+        """Piece E (2026-10-22): four pooled streams (dialogue.c); the peak of x10 / x20 / x30 is 4, so no line is cut, no loop evicted, none refused, and the index carries the class priorities."""
+        for name, summary in self.data["summary"].items():
+            for key in ("cut", "cut_ticks", "slots", "slot_ticks_lost", "dropped", "priority_rows"):
+                self.assertNotIn(key, summary, name)
+        self.assertTrue(all(s["streams"]["peak"] <= 4 for s in self.data["scenes"]))
 
     def test_the_port_plays_the_recorded_bipeds_footsteps(self):
         """Piece C (2026-10-22): level.c cinematic_footsteps replays the foot frames of every recorded-biped path through footstep.c; only a biped OpenCE gives no footsteps

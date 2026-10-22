@@ -159,7 +159,7 @@ missing when the family has no matching action.
 
 No spoken subtitle transcript found in extracted a10 scenario/string tags. Scene labels are titles, not subtitles. HUD help strings exist; no invented spoken text added.
 
-Dialogue is converted at 11025 Hz (docs/AUDIO.md). Only one voice stream plus one background stream. Concurrent music/foley replace each other. First loop track supported; alternate/multiple tracks not mixed. ADPCM clips restart decoder at loop boundaries; small scheduling gaps possible. Streamed versions now use the source played mask and skip fractions (DCDL v2); exact source pitch selection and random seed still differ. Real hardware audio timing still needs checking.
+Dialogue is converted at 11025 Hz (docs/AUDIO.md). Four pooled voice / loop streams (docs/AUDIO.md "Cutscene audio" item 1, 2026-10-22): lines and looping sounds overlap as in OpenCE; when all four are busy the lowest priority class goes. First loop track supported; alternate/multiple tracks not mixed. ADPCM clips restart decoder at loop boundaries; small scheduling gaps possible. Streamed versions now use the source played mask and skip fractions (DCDL v2); exact source pitch selection and random seed still differ. Real hardware audio timing still needs checking.
 
 ## Asset and runtime contract
 
@@ -176,7 +176,7 @@ No JSON parsing or full sound loading during gameplay.
 Current audio index (DCDL v2): 4,730 clips, 24 background loops, 114,120 bytes.
 Current cinematic binary: 69,480 bytes (`cinematics.bin`), plus the sidecars `cinematic_paths.bin` (DCRP, 92,164 bytes) and `cinematic_vpaths.bin` (DCCV, 51,000 bytes).
 
-Hard limits: 8,192 audio entries, 256 loops; two 16 KB/channel streams, 64 KB AICA reservation total. Main RAM includes 64 KB stream callback storage plus KOS stereo separation buffers and compact index. Optional `dialogue_enqueue()` FIFO holds 16 pending lines. Root campaign queue separately owns pause/resume policy.
+Hard limits: 8,192 audio entries, 256 loops; four 16 KB mono streams, 64 KB AICA reservation total. Main RAM includes 64 KB stream callback storage plus KOS stereo separation buffers and compact index. Optional `dialogue_enqueue()` FIFO holds 16 pending lines. Root campaign queue separately owns pause/resume policy.
 
 Cinematics: 8,192 total events, 128 active named actors, 64 pending sound events. Malformed data rejected. Elapsed time is bounded by scene end; the oldest queued cue drops if one frame crosses more than 64 cues. The scene clock holds through every BSP load (the first restarts it before audio, later ones resume it after the switch tick's cues; see "Scene clock across a BSP load" below). Bounds include scene ranges, increasing event times, finite camera data and valid references, and the `OP_NEAR` / `OP_FADE` ranges.
 
