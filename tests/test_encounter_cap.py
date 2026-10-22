@@ -56,7 +56,8 @@ class EncounterCap(unittest.TestCase):
             out = subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.split()
         # 58664, 19680, 57396, 17192 after this change (57896, 19552, 57388, 17192 with 64 encounters); the spawn tables sized at load (tests/test_spawn_tables.py) then took
         # ai_state_t's unit tables to the heap and grew the snapshot to 1216 rows: today 2624, 25616, 62436, 22232. The encounter part of each is unchanged: 32 x 24 B, 128 B, 8 B, 0.
-        self.assertEqual([2624, 25616, 62436, 22232], [int(x) for x in out])
+        # + the d40 HUD timer in the snapshot (16 B; campaign_t and save_t hold one snapshot each): 2624, 25632, 62452, 22248
+        self.assertEqual([2624, 25632, 62452, 22248], [int(x) for x in out])
 
     def test_v030_saves_are_byte_identical_and_load(self):
         cc_ = gcc()

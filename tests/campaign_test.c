@@ -1075,7 +1075,9 @@ static void test_a30_predicates_are_validated(void) {
     CHECK(load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
     p[0]=(campaign_predicate_t){CAMP_P_DIV,0,0};                       /* c40 / d20: `/` */
     CHECK(load_package(&c,one,1,code,3,p,1)==-1);campaign_free(&c);   /* binary: one operand on the stack is malformed */
-    p[0]=(campaign_predicate_t){CAMP_P_DIV+1,0,0};                     /* an op past the table */
+    p[0]=(campaign_predicate_t){CAMP_P_HUD_TIMER,0,0};                 /* d40: hud_get_timer_ticks */
+    CHECK(CAMP_P_HUD_TIMER==CAMP_P_DIV+1 && load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
+    p[0]=(campaign_predicate_t){CAMP_P_HUD_TIMER+1,0,0};               /* an op past the table */
     CHECK(load_package(&c,one,1,code,3,p,1)==-1);campaign_free(&c);
     p[0]=(campaign_predicate_t){CAMP_P_VEH_GOING,12,0};                /* work item E: ai_going_to_vehicle of object 12 */
     CHECK(load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
@@ -1536,6 +1538,49 @@ static void test_wait_period(void) {
     campaign_free(&c);
 }
 
+/* The scripted HUD timer (interface/hud_messaging.c :696-910), driven by CAMP_HUD_TIMER events the way the scripts do it on d40: set, warn, show, pause, the read and the
+ * state hud_render_timer writes (flash below the cutoff, NONE once out). */
+static void timer_event(campaign_t *c, uint32_t aux, uint32_t arg, float value) {
+    static uint32_t id = 900;
+    c->pending.id = ++id; c->pending.type = CAMP_HUD_TIMER; c->pending.arg = arg; c->pending.aux = aux; c->pending.value = value;
+    c->pending_valid = 1; c->pending_track = CAMPAIGN_NONE;
+    CHECK(campaign_ack(c, id) == 0);
+}
+static void test_hud_timer(void) {
+    campaign_t c;
+    int ticks, flash, up;
+    fixture(&c);
+    CHECK(campaign_hud_timer_ticks(&c) == 0 && !campaign_hud_timer_frame(&c, &ticks, &flash, &up));   /* a new map: no timer (csmemset) */
+    c.game_ticks = 100;
+    c.state.globals[2] = 1.0f; c.state.globals[3] = 0.0f;                 /* minutes, seconds */
+    timer_event(&c, CAMP_TIMER_SET, 2, 0.0f);                             /* hud_set_timer_time 1 0 */
+    CHECK(c.state.timer_enabled && !c.state.timer_paused && c.state.timer_reference == 100 && campaign_hud_timer_ticks(&c) == 1800);
+    c.game_ticks = 400;
+    CHECK(campaign_hud_timer_ticks(&c) == 1500);
+    timer_event(&c, CAMP_TIMER_PAUSE, 0, 1.0f);                           /* pause_hud_timer true: the ticks keep what is left */
+    c.game_ticks = 1000;
+    CHECK(campaign_hud_timer_ticks(&c) == 1500);
+    timer_event(&c, CAMP_TIMER_PAUSE, 0, 0.0f);                           /* and run on from there */
+    CHECK(campaign_hud_timer_ticks(&c) == 1500);
+    c.game_ticks = 1300;
+    CHECK(campaign_hud_timer_ticks(&c) == 1200);
+    c.state.globals[2] = 0.0f; c.state.globals[3] = 30.0f;
+    timer_event(&c, CAMP_TIMER_WARNING, 2, 0.0f);                         /* hud_set_timer_warning_time 0 30 */
+    CHECK(campaign_hud_timer_frame(&c, &ticks, &flash, &up) == 1 && ticks == 1200 && !flash && !up);
+    c.game_ticks = 1600;                                                  /* 900 left = the cutoff: flashing, rebased on it (hud_messaging.c :883-893, applied the frame it crosses) */
+    CHECK(campaign_hud_timer_frame(&c, &ticks, &flash, &up) == 1 && ticks == 900 && flash && !up && c.state.timer_ticks == 900 && c.state.timer_reference == 1600);
+    c.game_ticks = 1700;
+    CHECK(campaign_hud_timer_frame(&c, &ticks, &flash, &up) == 1 && ticks == 800 && flash && !up && campaign_hud_timer_ticks(&c) == 800);
+    c.game_ticks = 2600;                                                  /* out: the time-up colour, ticks NONE, the read is -1 from then on */
+    CHECK(campaign_hud_timer_ticks(&c) <= 0);
+    CHECK(campaign_hud_timer_frame(&c, &ticks, &flash, &up) == 1 && ticks == 0 && up && flash && c.state.timer_ticks == -1 && campaign_hud_timer_ticks(&c) == -1);
+    timer_event(&c, CAMP_TIMER_POSITION, (uint32_t)(uint16_t)20 | (uint32_t)(uint16_t)(int16_t)-8 << 16, 9.0f);   /* a corner past 4 is pinned */
+    CHECK(c.state.timer_x == 20 && c.state.timer_y == -8 && c.state.timer_corner == 4);
+    timer_event(&c, CAMP_TIMER_SHOW, 0, 0.0f);
+    CHECK(campaign_hud_timer_ticks(&c) == 0 && !campaign_hud_timer_frame(&c, &ticks, &flash, &up));
+    campaign_free(&c);
+}
+
 int main(int argc,char **argv) {
     test_wait_period();
     test_volume();
@@ -1567,6 +1612,7 @@ int main(int argc,char **argv) {
     test_skip_window_and_damage();
     test_named_spawns();
     test_dropship_landing();
+    test_hud_timer();
     if(argc>1) {
         campaign_t c={0};
         int result=campaign_load(&c,argv[1]);

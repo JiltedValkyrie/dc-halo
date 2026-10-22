@@ -286,6 +286,9 @@ void hud_nav_place(const hud_nav_view_t *view, const hud_nav_point_t *p, float h
                    hud_nav_place_t *out);
 /* hud_render_nav_points :900 for the points the caller resolved. */
 void hud_nav_render(const hud_sink_t *sink, uint32_t hudg, uint32_t digits_tag, const hud_nav_view_t *view, const hud_nav_point_t *points, int count);
+/* The scripted HUD timer (interface/hud_messaging.c hud_render_timer :837-910): minutes, seconds and hundredths, two digits each with leading zeros, scale 2, at `corner` + (x, y),
+ * in hudg's timer colour (time_up_color once out), flashing from `reference`. Draws with the HUD digits bitmap the counters already use (no other texture). */
+void hud_timer_render(const hud_sink_t *sink, uint32_t hudg, uint32_t digits_tag, int ticks, int flash, int time_up, int corner, int x, int y, int32_t reference, int32_t now);
 
 /* ---- hud message text (hmt tag): a named message as text and icon runs ---- */
 typedef struct { int icon; const uint16_t *text; int length; } hud_run_t;   /* icon < 0: a text run of `length` UTF-16 units */

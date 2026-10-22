@@ -53,7 +53,7 @@ class CompilerTests(unittest.TestCase):
 
     def test_the_event_type_is_the_next_one_after_vehicle(self):
         self.assertEqual(cc.EVENT["allegiance"], 32)
-        self.assertEqual(list(cc.EVENT)[-2:], ["vehicle", "allegiance"])
+        self.assertEqual(list(cc.EVENT)[31:33], ["vehicle", "allegiance"])   # d40 appended hud_timer and lost after it
         self.assertEqual(cc.TEAM_FACTION, {1: GP_HUMAN, 2: GP_HUMAN, 3: GP_COVENANT, 4: GP_FLOOD, 5: GP_SENTINEL, 6: GP_UNUSED6})
 
     def test_a_pair_of_two_real_factions_is_an_event(self):
@@ -116,7 +116,7 @@ class HeaderTests(unittest.TestCase):
         body = text[text.index("enum { CAMP_MOVIE"):]
         body = body[:body.index("};")]
         names = re.findall(r"\bCAMP_[A-Z_]+\b", body)
-        self.assertEqual(names[-2:], ["CAMP_VEHICLE", "CAMP_ALLEGIANCE"])
+        self.assertEqual(names[31:33], ["CAMP_VEHICLE", "CAMP_ALLEGIANCE"])
         self.assertEqual(names.index("CAMP_ALLEGIANCE"), cc.EVENT["allegiance"])
         self.assertEqual(len(names), len(cc.EVENT))
         self.assertEqual([n[len("CAMP_"):].lower() for n in names], list(cc.EVENT))
@@ -126,7 +126,7 @@ class HeaderTests(unittest.TestCase):
 
     def test_the_package_validator_knows_the_new_type(self):
         source = read("src/campaign.c")
-        self.assertIn("if (in->a>CAMP_ALLEGIANCE) return 0;", source)
+        self.assertIn("if (in->a>CAMP_LOST) return 0;", source)   # the last event type (d40: CAMP_HUD_TIMER, CAMP_LOST after CAMP_ALLEGIANCE)
         self.assertNotIn("in->a>CAMP_VEHICLE", source)
         self.assertIn("in->a==CAMP_ALLEGIANCE && (in->b>=CAMPAIGN_GAME_TEAMS || in->c>=CAMPAIGN_GAME_TEAMS", source)
 

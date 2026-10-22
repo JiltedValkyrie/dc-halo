@@ -13,7 +13,7 @@ typedef char check_spawn_size[sizeof(campaign_spawn_t) == 156 ? 1 : -1];   /* ve
 typedef char check_door_size[sizeof(campaign_door_t) == 128 ? 1 : -1];   /* version 4 */
 typedef char check_group_size[sizeof(campaign_group_t) == 40 ? 1 : -1];
 typedef char check_track_size[sizeof(campaign_track_t) == 44 ? 1 : -1];
-typedef char check_snapshot_size[sizeof(campaign_snapshot_t) == 22232 ? 1 : -1];   /* 1216 spawns (disc 2): 22232; 768 spawns: 17192 (the save of a disc 1 map still writes 768 rows, savegame.c); version 6: 192 tracks (16804 with 160), version 5: 160 tracks, 64 conversations, dormant bits, 768 spawns (CAMPAIGN_MAX_SPAWNS was 512: 13924; host and SH4 agree: 4 byte members only) */
+typedef char check_snapshot_size[sizeof(campaign_snapshot_t) == 22248 ? 1 : -1];   /* + the HUD timer: 22248; 1216 spawns (disc 2): 22232; 768 spawns: 17192 (the save of a disc 1 map still writes 768 rows, savegame.c); version 6: 192 tracks (16804 with 160), version 5: 160 tracks, 64 conversations, dormant bits, 768 spawns (CAMPAIGN_MAX_SPAWNS was 512: 13924; host and SH4 agree: 4 byte members only) */
 
 static int finite_float(float value) {
     union { float f; uint32_t u; } bits;
@@ -344,7 +344,7 @@ static int validate_expression(const campaign_t *c, uint32_t start, uint32_t cou
     if (!count || start > c->predicate_count || count > c->predicate_count-start) return 0;
     for (i=start; i<start+count; ++i) {
         const campaign_predicate_t *p=c->predicates+i;
-        if (p->op > CAMP_P_DIV || !finite_float(p->value)) return 0;
+        if (p->op > CAMP_P_HUD_TIMER || !finite_float(p->value)) return 0;
         if (p->op == CAMP_P_CONV_STATUS && p->arg >= CAMPAIGN_MAX_CONVERSATIONS) return 0;
         if (p->op == CAMP_P_CAN_SEE && (p->arg & 0xff000000u) == CAMP_SEE_FLAG && (p->arg & 0xffffu) >= c->point_count) return 0;
         if (p->op == CAMP_P_ACTORS_VOLUME && (((uint32_t)p->value>>1)&255u) >= c->volume_count) return 0;
@@ -410,6 +410,7 @@ static float evaluate(campaign_t *c, uint32_t start, uint32_t count) {
             case CAMP_P_VOLUME: a=(float)(!c->player_absent && campaign_contains(c->volumes+p->arg,c->position)); break;
             case CAMP_P_BSP: a=(float)c->state.bsp; break;
             case CAMP_P_LIVING: a=living_count(c,p->arg); break;
+            case CAMP_P_HUD_TIMER: a=(float)campaign_hud_timer_ticks(c); break;
             case CAMP_P_NONSWARM: a=nonswarm_count(c,p->arg); break;
             case CAMP_P_ACTORS_VOLUME: a=actors_in_volume(c,p->arg,(uint32_t)p->value); break;
             case CAMP_P_CAN_SEE: a=can_see(c,p->arg,(uint32_t)p->value); break;
@@ -522,7 +523,9 @@ static int validate(campaign_t *c) {
             if (in->op==CAMP_OP_BRANCH && (in->c<t->start || in->c>=t->start+t->count)) return 0;
             if (in->op==CAMP_OP_JUMP && (in->a<t->start || in->a>=t->start+t->count)) return 0;
             if (in->op==CAMP_OP_EVENT) {
-                if (in->a>CAMP_ALLEGIANCE) return 0;
+                if (in->a>CAMP_LOST) return 0;
+                if (in->a==CAMP_HUD_TIMER && (in->c>CAMP_TIMER_PAUSE || ((in->c==CAMP_TIMER_SET || in->c==CAMP_TIMER_WARNING) && in->b+1u>=c->global_count) ||
+                                              ((in->c==CAMP_TIMER_SHOW || in->c==CAMP_TIMER_PAUSE) && in->value!=0.0f && in->value!=1.0f))) return 0;
                 if (in->a==CAMP_ALLEGIANCE && (in->b>=CAMPAIGN_GAME_TEAMS || in->c>=CAMPAIGN_GAME_TEAMS || (in->value!=0.0f && in->value!=1.0f))) return 0;   /* two game teams, create or remove */
                 if (in->a==CAMP_WAKE && in->b>=c->track_count) return 0;
                 if (in->a==CAMP_BSP && in->b>=CAMPAIGN_MAX_BSPS) return 0;   /* a script's switch_bsp */
@@ -623,6 +626,32 @@ int campaign_load(campaign_t *c, const char *path) {
     if (!validate(c)) { campaign_free(c); return failure(c,"Campaign invalid instruction or geometry"); }
     campaign_start(c,1);
     return 0;
+}
+
+int campaign_hud_timer_ticks(const campaign_t *c) {   /* hud_messaging.c:808 */
+    const campaign_snapshot_t *s=&c->state;
+    if (!s->timer_enabled) return 0;
+    if (s->timer_ticks==-1) return -1;
+    if (s->timer_paused) return s->timer_ticks;
+    return (int16_t)(s->timer_ticks+s->timer_reference-(int32_t)c->game_ticks);
+}
+
+int campaign_hud_timer_frame(campaign_t *c, int *ticks, int *flash, int *time_up) {   /* hud_render_timer :853-910, the state it writes */
+    campaign_snapshot_t *s=&c->state;
+    if (!s->timer_enabled) return 0;
+    const int left=campaign_hud_timer_ticks(c);
+    *flash=0; *time_up=0;
+    if (left>0) {
+        if (left<=s->timer_flash_cutoff) {
+            *flash=1;
+            if (s->timer_ticks>s->timer_flash_cutoff) { s->timer_ticks=s->timer_flash_cutoff; s->timer_reference=s->timer_flash_cutoff-left+(int32_t)c->game_ticks; }
+        }
+    } else {
+        s->timer_ticks=-1; *time_up=1; *flash=1;
+        if (s->timer_reference==-1) s->timer_reference=(int32_t)c->game_ticks;
+    }
+    *ticks=left>0 ? left : 0;
+    return 1;
 }
 
 void campaign_start(campaign_t *c, unsigned difficulty) {
@@ -782,6 +811,29 @@ int campaign_ack(campaign_t *c, uint32_t id) {
             if (c->state.nav[i].used && c->state.nav[i].flag==event->arg) memset(&c->state.nav[i],0,sizeof(c->state.nav[i]));
         break;
     case CAMP_WIN: c->state.status=CAMP_FINISHED; c->state.stage=3; break;
+    case CAMP_HUD_TIMER: {   /* interface/hud_messaging.c :696-806 */
+        campaign_snapshot_t *s=&c->state;
+        const int16_t now=(int16_t)c->game_ticks;
+        const int16_t timer_value=event->aux<=CAMP_TIMER_WARNING ? (int16_t)(30*(60*(int16_t)s->globals[event->arg]+(uint16_t)s->globals[event->arg+1])) : 0;   /* 30 * (60 * minutes + seconds) */
+        switch (event->aux) {
+        case CAMP_TIMER_SET:   /* scripted_hud_set_timer_time */
+            s->timer_ticks=timer_value; s->timer_paused=0; s->timer_enabled=1; s->timer_reference=(int32_t)c->game_ticks;
+            s->timer_corner=(int16_t)(s->timer_corner<0 ? 0 : s->timer_corner>4 ? 4 : s->timer_corner);
+            break;
+        case CAMP_TIMER_WARNING: s->timer_flash_cutoff=timer_value; break;   /* scripted_hud_set_timer_warning_cutoff */
+        case CAMP_TIMER_POSITION: {   /* scripted_hud_set_timer_position */
+            int corner=(int)event->value;
+            s->timer_x=(int16_t)(event->arg&0xffffu); s->timer_y=(int16_t)(event->arg>>16); s->timer_corner=(int16_t)(corner<0 ? 0 : corner>4 ? 4 : corner);
+            break;
+        }
+        case CAMP_TIMER_SHOW: s->timer_enabled=(uint8_t)(event->value!=0.0f); break;   /* scripted_hud_show_timer */
+        case CAMP_TIMER_PAUSE:   /* scripted_hud_pause_timer: the ticks absorb the time that passed, so the count stops (or goes on) where it was */
+            s->timer_paused=(uint8_t)(event->value!=0.0f);
+            if (s->timer_ticks>0) s->timer_ticks=(int16_t)(s->timer_ticks+(s->timer_paused ? (int16_t)(s->timer_reference-now) : (int16_t)(now-s->timer_reference)));
+            break;
+        }
+        break;
+    }
     case CAMP_WAKE: {
         /* hs_runtime.c hs_wake: a thread whose sleep_until is not NONE gets sleep_until = 0, which starts a dormant script (sleep_until NONE-1) and
          * ends the sleep or sleep_until it is in (the top frame is popped when it is a sleep_until call, :1488-1503). A thread that is not sleeping

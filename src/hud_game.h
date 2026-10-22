@@ -61,6 +61,9 @@ void hud_game_release(void);
 void hud_game_each_texture(void (*fn)(uint32_t tag, unsigned data_index, void *user), void *user);
 /* Updates the OpenCE HUD state and queues its quads. Call inside the translucent list. */
 void hud_game_frame(const hud_frame_t *frame);
+/* The scripted HUD timer over the frame (interface.c:384 interface_draw_fullscreen_overlays -> hud_render_timer: drawn whether the HUD is shown or not); the level calls it only
+ * while campaign_hud_timer_frame says the timer is shown (a10 .. b40 never set one). */
+void hud_game_timer(int ticks, int flash, int time_up, int corner, int x, int y, int reference, int now);
 /* Diagnosis: microseconds per hud_game_frame section and in the meter pips, and the pips drawn, since the last call (then zeroed). */
 enum { HUD_PROF_UPDATE, HUD_PROF_WEAPON, HUD_PROF_UNIT, HUD_PROF_SENSOR, HUD_PROF_NAV, HUD_PROF_MESSAGES, HUD_PROF_SCREEN, HUD_PROF_PIPS, HUD_PROF_SLOTS };
 void hud_game_profile(uint32_t us[HUD_PROF_SLOTS], uint32_t *pips);

@@ -37,11 +37,11 @@ PRED = {n: i for i, n in enumerate(("const", "global", "volume", "bsp", "living"
                                  "not", "and", "or", "=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "max", "strength", "sound_time",
                                  "random_range", "actors_volume", "can_see", "quiet", "action", "grenades", "saving", "cl_status", "shield", "random_int", "conv_status", "look_inverted", "joystick_normal",
                                  "group", "safe_save", "safe_speak", "living_fraction", "game_time",
-                                 "veh_seat_test", "veh_in_volume", "veh_rec_time", "camera_time", "weapon_readied", "night_vision", "veh_going", "reverted", "ai_status", "nonswarm", "/"))}   # nonswarm: CAMP_P_NONSWARM (c40 / d20); /: CAMP_P_DIV; reverted: CAMP_P_REVERTED (work item F); veh_going: CAMP_P_VEH_GOING (work item E); the nine before it: src/campaign.h CAMP_P_GROUP .. CAMP_P_GAME_TIME (P-A4), CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME (P-B5), CAMP_P_VEH_REC_TIME, CAMP_P_CAMERA_TIME (P-C2)
+                                 "veh_seat_test", "veh_in_volume", "veh_rec_time", "camera_time", "weapon_readied", "night_vision", "veh_going", "reverted", "ai_status", "nonswarm", "/", "hud_timer"))}   # nonswarm: CAMP_P_NONSWARM (c40 / d20); /: CAMP_P_DIV; reverted: CAMP_P_REVERTED (work item F); veh_going: CAMP_P_VEH_GOING (work item E); the nine before it: src/campaign.h CAMP_P_GROUP .. CAMP_P_GAME_TIME (P-A4), CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME (P-B5), CAMP_P_VEH_REC_TIME, CAMP_P_CAMERA_TIME (P-C2)
 WEAPON_KINDS = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle", "weapons\\plasma pistol\\plasma pistol", "weapons\\plasma rifle\\plasma rifle", "weapons\\sniper rifle\\sniper rifle", "weapons\\shotgun\\shotgun", "weapons\\rocket launcher\\rocket launcher", "weapons\\needler\\needler")   # WPN_* order (src/weapon.h, export_weapons.py ORDER)
 EVENT = {n: i for i, n in enumerate(("movie", "spawn", "erase", "checkpoint", "objective", "equipment",
                                    "teleport", "door", "dialogue", "win", "bsp", "tutorial", "kill", "music",
-                                   "rumble_set", "rumble_start", "rumble_stop", "nav_on", "nav_off", "effect", "actor", "help", "object", "ai", "conversation", "screen", "shake", "player", "camera", "wake", "choreo", "vehicle", "allegiance"))}   # allegiance: CAMP_ALLEGIANCE (lane B, wave 2)
+                                   "rumble_set", "rumble_start", "rumble_stop", "nav_on", "nav_off", "effect", "actor", "help", "object", "ai", "conversation", "screen", "shake", "player", "camera", "wake", "choreo", "vehicle", "allegiance", "hud_timer", "lost"))}   # allegiance: CAMP_ALLEGIANCE (lane B, wave 2); hud_timer: CAMP_HUD_TIMER (d40)
 PLAYER_AUX = {"input": 0, "hud_show": 1, "hud_blink": 2, "max": 3, "current": 4, "invert_pitch": 5, "rumble": 6, "damage": 7}   # src/campaign.h CAMP_PLAYER_*
 HUD_PIECES = {"crosshair": 0, "health": 1, "shield": 2, "motion_sensor": 3}                                         # CAMP_HUD_*
 VEH_OPS = {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 10,                                 # src/campaign.h CAMP_VEH_* (P-B5)
@@ -82,6 +82,8 @@ STAGING_NOTES = {
     "cinematic_screen_effect_set_convolution": "The screen filters (desaturation tint, convolution) need a post effect pass the console cannot afford",
 }
 SHAKE_TEMP = 116   # six scratch globals: max translation (3) then max rotation (3) of a player effect
+TIMER_TEMP = 122   # two scratch globals: the minutes and seconds of hud_set_timer_time / hud_set_timer_warning_time (CAMP_HUD_TIMER reads them at the event)
+TIMER_OPS = {"hud_set_timer_time": 0, "hud_set_timer_warning_time": 1, "hud_set_timer_position": 2, "show_hud_timer": 3, "pause_hud_timer": 4}   # src/campaign.h CAMP_TIMER_*
 RUMBLE_TEMP_LOW, RUMBLE_TEMP_HIGH = 125, 126
 RANDOM_DRAW = 124          # begin_random: the draw of the entry being dispatched (read at once, never across a yield, so every site shares it)
 RANDOM_MASKS = (122, 123)  # begin_random: one 'children already run' bit mask per site (kept across the children's waits)
@@ -903,6 +905,7 @@ class Compiler:
         elif name == "structure_bsp_index": self.token("bsp")
         elif name == "game_difficulty_get": self.token("difficulty")
         elif name == "ai_living_count": self.token("living", self.nodes[args[0]]["data"])
+        elif name == "hud_get_timer_ticks": self.token("hud_timer")   # hud_messaging.c:808 scripted_hud_get_timer_ticks (CAMP_P_HUD_TIMER)
         elif name == "ai_nonswarm_count": self.token("nonswarm", self.nodes[args[0]]["data"])   # ai_script.c:2014: the living units that are not infection forms (CAMP_P_NONSWARM)
         elif name == "ai_strength": self.token("strength", self.nodes[args[0]]["data"])
         elif name == "device_get_position": self.token("device", self.nodes[args[0]]["data"] & 0xffff)
@@ -1142,6 +1145,20 @@ class Compiler:
         elif name == "sound_looping_start": self.event("music",self.sound_tag(args[0],True),0,self.constant(args[2]))
         elif name == "sound_looping_stop": self.event("music",self.sound_tag(args[0],True),1)
         elif name == "sound_looping_set_alternate": self.event("music",self.sound_tag(args[0],True),2,float(self.constant(args[1]) != 0))
+        elif name == "game_lost" and getattr(self.map, "GAME_LOST", False):
+            self.event("lost")   # hs.c:10273 main_lost_map_evaluate: the revert 92 game ticks later (main.c:2169); the map module opts in (d40's timer)
+        elif name in TIMER_OPS:
+            # interface/hud_messaging.c :696 / :715 / :723 / :736 / :784, the scripted HUD timer (d40's escape): CAMP_HUD_TIMER, applied to the snapshot by campaign_ack
+            op = TIMER_OPS[name]
+            if op <= 1:   # minutes and seconds may be globals (d40: the difficulty's time): set into two scratch globals, read by the event
+                if self.global_count > TIMER_TEMP: raise ValueError(f"{self.owner}: {name} needs the timer scratch globals {TIMER_TEMP}..{TIMER_TEMP + 1}, which {self.global_count} scenario globals overlap")
+                for k in range(2): self.set_expression(TIMER_TEMP + k, args[k])
+                self.event("hud_timer", TIMER_TEMP, op)
+            elif op == 2:
+                x, y, corner = (int(self.constant(a)) for a in args[:3])
+                self.event("hud_timer", (x & 0xffff) | (y & 0xffff) << 16, op, float(corner))
+            else:
+                self.event("hud_timer", 0, op, float(self.constant(args[0]) != 0))
         elif name in ("player_effect_set_max_translation", "player_effect_set_max_rotation"):
             # player_effects.c:672 / :397: horizontal, vertical, depth (units) / yaw, pitch, roll (degrees); the shake is scaled by the effect ramp
             base = SHAKE_TEMP + (3 if name.endswith("rotation") else 0)
