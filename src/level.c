@@ -16887,6 +16887,56 @@ static int cinematic_models(const cinematic_frame_t *frame) {
     return 0;
 }
 
+/* hs effect_new_on_object_marker (OpenCE hs_library_external.c:748 hs_effect_new_from_object_marker: objects.c object_get_marker_by_name, then effects.c
+ * effect_new_attached_from_markers at the marker's world position and forward): the marker is resolved on the posed actor of this frame (node world matrix of the
+ * animated skeleton times the marker's own matrix, as cinematic_mount does for an attachment) and the effect is started there once. Dreamcast departure: the effect
+ * does not follow the node afterwards (OpenCE attaches it to the marker for its lifetime); a one-shot flash at a hand is short. Queued by the event loop, started
+ * after cinematic_models so that the pose is this frame's. */
+typedef struct { uint32_t tag, object; int node; float pos[3], quat[4]; } cine_marker_fx_t;
+static cine_marker_fx_t cine_marker_fx[8];
+static unsigned cine_marker_fx_count;
+
+static void cinematic_marker_effects(const cinematic_frame_t *frame) {
+    for(unsigned n=0;n<cine_marker_fx_count;n++) {
+        const cine_marker_fx_t *fx=&cine_marker_fx[n];
+        unsigned i=0;
+        while(i<frame->actor_count && frame->actors[i].object_index!=fx->object) i++;
+        if(i>=frame->actor_count || static_placement_count+i>=placement_count) continue;   /* the actor is gone: OpenCE's object_index would be NONE */
+        const placement_t *parent=&placements[static_placement_count+i];
+        const model_t *m=&models[parent->model];
+        if(fx->node<0 || fx->node>=m->nodes) continue;
+        anim_mat_t place,local,node_world,aligned,result;
+        shz_mat3x3_t *place_axes=(shz_mat3x3_t *)place.elem;
+        shz_mat3x3_transpose((const shz_mat3x3_t *)parent->r,place_axes);
+        shz_mat3x3_scale(place_axes,place_axes,parent->scale>0.0f?parent->scale:1.0f);
+        memcpy(place.elem+9,parent->pos,12);
+        anim_mat_t bind[ANIM_MAX_NODES];
+        for(unsigned k=0;k<m->nodes;k++) {
+            const uint8_t *nd=m->data+m->off[0]+44*k;
+            int16_t ancestor;memcpy(&ancestor,nd,2);
+            float q[4],t[3];memcpy(t,nd+8,12);memcpy(q,nd+20,16);
+            anim_mat_from(q,t,&local);
+            if(ancestor>=0 && ancestor<(int)k) anim_mat_mul(&bind[ancestor],&local,&bind[k]);
+            else bind[k]=local;
+        }
+        node_world=bind[fx->node];
+        if(parent->anim.anim>=0 && (parent->cinema_anim?m->cinema_rig!=NULL:m->rig && m->graph)) {
+            anim_mat_t skin[ANIM_MAX_NODES];
+            PROFILE_JOB(FP_ANIMATION, pose_placement(m,&parent->anim,parent->cinema_anim,parent->mouth_aperture,skin));
+            anim_mat_mul(&skin[fx->node],&bind[fx->node],&node_world);
+        }
+        anim_mat_from(fx->quat,fx->pos,&local);
+        anim_mat_mul(&node_world,&local,&aligned);
+        anim_mat_mul(&place,&aligned,&result);
+        /* the effect faces along the marker's forward (the first column of the matrix, as a cutscene flag's facing: forward = (cos p cos y, cos p sin y, sin p)) */
+        float fl=shz_sqrtf(result.elem[0]*result.elem[0]+result.elem[1]*result.elem[1]+result.elem[2]*result.elem[2]);
+        if(fl<1.0e-6f) continue;
+        float pitch=shz_asinf(fmaxf(-1,fminf(1,result.elem[2]/fl))),yaw=shz_atan2f(result.elem[1],result.elem[0]);
+        att_effect_start(fx->tag,result.elem+9,yaw,pitch);
+    }
+    cine_marker_fx_count=0;
+}
+
 /* A cutscene projectile (an effect part's object, OP_VELOCITY: x30's covenant blast bolts) flies on a straight line until it hits the structure, as OpenCE's projectile:
  * projectiles.c projectile_update :849-1089 tests the move with collision_test_line (_collision_test_for_projectiles_flags; the bolt's collision radius is 0, so the thin
  * line) and projectile_collision :1501-1640 takes the struck material's material response; the covenant blast bolt answers `detonate` to every material, and for the
@@ -17269,6 +17319,9 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
             else if(event.type==CINEMATIC_MUSIC_STOP) dialogue_music_stop_tag(event.tag);   /* sound_looping_stop of that sound: the music under the foley plays on */
             else if(event.type==CINEMATIC_SFX && event.volume>0) PROFILE_JOB(FP_AUDIO, sfx_play(event.tag,(int)((float)event.volume*dialogue_duck_gain()),128));
             else if(event.type==CINEMATIC_EFFECT) att_effect_start(event.tag,event.pos,event.yaw,event.pitch);   /* hs effect_new at a cutscene flag */
+            else if(event.type==CINEMATIC_EFFECT_MARKER) {   /* hs effect_new_on_object_marker: started below, once the actors are posed */
+                if(cine_marker_fx_count<8) cine_marker_fx[cine_marker_fx_count++]=(cine_marker_fx_t){event.tag,event.source_object,event.volume,{event.pos[0],event.pos[1],event.pos[2]},{event.quat[0],event.quat[1],event.quat[2],event.quat[3]}};
+            }
             else if(event.type==CINEMATIC_DEVICE) {   /* hs device_set_position / device_set_power (devices.c device_set_desired_position, device_set_power): the CAMP_DOOR events of a script */
                 if(cinema_devices) { if(event.volume) devices_set_power(&devices,event.tag,event.pos[0]); else devices_set_desired_position(&devices,event.tag,event.pos[0]); }
             }
@@ -17292,6 +17345,8 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         }
         cinematic_set_mouth_aperture(mouth_speaker, dialogue_mouth_aperture());
         int model_result;PROFILE_JOB(FP_ACTORS, model_result=cinematic_models(frame));
+        if(model_result>=0) cinematic_marker_effects(frame);
+        else cine_marker_fx_count=0;
         PROFILE_JOB(FP_FX, FX_TIMED(4, att_update(dt)));   /* the effects of the scene (scripted effect_new) and the placed objects' attachments, as gameplay */
         PROFILE_JOB(FP_FX, FX_TIMED(0, fx_update(&fx_pool, dt)));
         if(model_result<0) { result=-1;break; }

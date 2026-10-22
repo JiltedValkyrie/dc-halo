@@ -55,7 +55,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import halotags as ht
 import recorded_paths as rp
-from convert_campaign import scripted_sound_durations, device_effect_sound, DEVFX_KEYS, silent_conversation_durations
+from convert_campaign import scripted_sound_durations, DEVFX_KEYS, silent_conversation_durations
 from cutscene_profiles import normalize_representation, lod_code, row_offset
 
 NONE = 0xFFFFFFFF
@@ -101,6 +101,11 @@ SHAKE, RUMBLE = 30, 31
 # src/cinematic.c hands it to level.c as CINEMATIC_DEVICE, which sets the campaign device's desired position and runs devices_update on the scene clock, so a machine that moves in
 # the shot (a30's torpedo bridge in cutscene_bridge) is posed by the same code as in play. Only on a map that is not a10 (a10's movies draw machines at their bind pose).
 DEVICE = 32
+# hs effect_new_on_object_marker <effect> <object> <marker> (OpenCE hs_library_external.c:748 hs_effect_new_from_object_marker -> objects.c object_get_marker_by_name, effects.c
+# effect_new_attached_from_markers): arg the effe tag index, aux the object, value[0..7] the marker in its node as Markers.attachment_models gives it (local xyz, quaternion xyzw, node
+# index; a missing marker is node 0, objects.c:1979). src/cinematic.c hands it to level.c as CINEMATIC_EFFECT_MARKER, which resolves the marker on the posed actor and starts the effect
+# there (att_effect_start). The effect's sounds ride along as the volume 0 preload rows of effect_new.
+MARKER_EFFECT = 33
 # a10's in-level handover after x20 (docs/CUTSCENE_CENSUS.md C2) is its own scene (campaign_maps/a10.py row "x20_handover", option tail), so that the skip window of x20
 # ends before it; its shot is the unit's camera at the row's player_camera flag
 HANDOVER_EYE_HEIGHT = 0.62   # characters\cyborg\cyborg 'standing camera height'
@@ -170,6 +175,23 @@ def effect_sound_tags(tag_index):
                         out.append(dep.tag.index)
         _effect_sound_cache[tag_index] = out
     return _effect_sound_cache[tag_index]
+
+
+def device_effect_sound(node, key):
+    """convert_campaign.device_effect_sound over a halotags node (its references are Tag objects, not the DCTG pack's dense indices): the snd! a device effect plays
+    (devices.c device_effect_new :929-970), the dependency itself, else the first snd! part of the effe; NONE without."""
+    try:
+        ref = node[key]
+    except KeyError:
+        return NONE
+    if not ref:
+        return NONE
+    if ref.cls == "snd!":
+        return ref.tag.index
+    sounds = effect_sound_tags(ref.tag.index) if ref.cls == "effe" else ()
+    return sounds[0] if sounds else NONE
+
+
 PATH_SAMPLE = struct.Struct("<3h2B")   # x and y from the start in 1/1024 wu, yaw in pi / 32768, clip number, frame
 PATH_NAME = 48
 MAX_PATHS = 64
@@ -940,6 +962,19 @@ class Compiler:
                             self.emit_at(tick, SFX, sound, 0)
                     if speed > 0 and max_range > 0:
                         self.emit_at(tick + max(1, round(max_range / speed)), DESTROY, index)
+        elif name == "effect_new_on_object_marker":
+            effect, index, marker = val(0) & 0xFFFF, val(1), val(2)
+            if index in self.templates and index in self.exists:
+                if self.markers is None:
+                    from cinematic_markers import Markers
+                    self.markers = Markers(self.inventory, MAP)
+                model = self.markers.object_tag(index).node["model"].tag
+                self.emit(MARKER_EFFECT, effect, index, tuple(float(v) for v in self.markers.attachment_models(model, marker, model, "", absent_ok=True)))
+                for sound in effect_sound_tags(effect):
+                    self.emit(SFX, sound, 0)
+                self.approximations["effect_on_marker_not_followed"] += 1
+                if effect_object_parts(effect):
+                    self.approximations["effect_on_marker_object_parts_not_made"] += 1
         elif name == "object_teleport":
             index = val(0)
             if index != -1:
@@ -1267,7 +1302,7 @@ class Compiler:
             self.markers = Markers(self.inventory, MAP)
         placement = self.inventory["machines"][names[index]["object index"]]
         tag = self.markers.tags[self.inventory["machine palette"][placement["type"]]["name"]["tag_index"] & 0xFFFF]
-        sounds = (device_effect_sound(self.markers.map, tag.node, key) for key in DEVFX_KEYS)
+        sounds = (device_effect_sound(tag.node, key) for key in DEVFX_KEYS)
         return tuple(dict.fromkeys(s for s in sounds if s != NONE))
 
     def statement_name(self, datum):

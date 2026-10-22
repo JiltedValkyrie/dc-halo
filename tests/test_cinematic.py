@@ -172,7 +172,7 @@ def velocity_fixture():
 
 
 def player_effect_fixture():
-    """Scripted player effects (ops 30 SHAKE, 31 RUMBLE): translation at tick 2, rotation at 2, the two motors at 3, start at 4, stop at 9; op 32 DEVICE (machine 10 to position 1) at tick 5."""
+    """Scripted player effects (ops 30 SHAKE, 31 RUMBLE): translation at tick 2, rotation at 2, the two motors at 3, start at 4, stop at 9; op 32 DEVICE (machine 10 to position 1) at tick 5; op 33 MARKER_EFFECT (effect 1870 on object 5, node 17) at tick 7."""
     def event(tick, op, arg=0, aux=0, values=()):
         return struct.pack("<4I8f", tick, op, arg, aux, *values, *([0] * (8 - len(values))))
     events = b"".join([
@@ -183,10 +183,11 @@ def player_effect_fixture():
         event(4, 31, 0, 1, (0.8, 2.0)),
         event(5, 32, 10, 0, (1.0,)),
         event(6, 32, 11, 1, (0.0,)),
+        event(7, 33, 1870, 5, (0.1, 0.2, 0.3, 0.0, 0.0, 0.0, 1.0, 17)),
         event(9, 31, 0, 2, (1.5,)),
     ])
-    header = struct.pack("<4s5I", b"DCCI", 1, 3, 24, 48, 0)
-    return header + b"".join(struct.pack("<4I", i * 8, 8, 60, 0) for i in range(3)) + events * 3
+    header = struct.pack("<4s5I", b"DCCI", 1, 3, 27, 48, 0)
+    return header + b"".join(struct.pack("<4I", i * 9, 9, 60, 0) for i in range(3)) + events * 3
 
 
 def offset_fixture():
@@ -617,7 +618,7 @@ class CinematicTests(unittest.TestCase):
             subprocess.run([str(exe), str(path), "velocity"], check=True)
             path.write_bytes(player_effect_fixture())
             subprocess.run([str(exe), str(path), "playereffect"], check=True)
-            for event, field, value in ((1, 8, 1), (1, 12, 2), (4, 8, 1), (4, 12, 3), (1, 4, 33), (5, 8, 65536), (5, 12, 2)):   # SHAKE aux 0..1, RUMBLE aux 0..2, arg 0, DEVICE arg < 65536 aux 0..1, ops past 32 refused
+            for event, field, value in ((1, 8, 1), (1, 12, 2), (4, 8, 1), (4, 12, 3), (1, 4, 34), (5, 8, 65536), (5, 12, 2), (7, 8, 65536), (7, 12, 65536)):   # SHAKE aux 0..1, RUMBLE aux 0..2, arg 0, DEVICE arg < 65536 aux 0..1, MARKER_EFFECT arg and object < 65536, ops past 33 refused
                 damaged = bytearray(player_effect_fixture())
                 struct.pack_into("<I", damaged, 72 + event * 48 + field, value)
                 path.write_bytes(damaged)
@@ -626,6 +627,11 @@ class CinematicTests(unittest.TestCase):
             struct.pack_into("<f", damaged, 72 + 5 * 48 + 16, 2.0)   # DEVICE: a position past 1
             path.write_bytes(damaged)
             subprocess.run([str(exe), str(path), "reject"], check=True)
+            for value in (-1.0, 64.0, 17.5):   # MARKER_EFFECT value[7] is a node index 0..63
+                damaged = bytearray(player_effect_fixture())
+                struct.pack_into("<f", damaged, 72 + 7 * 48 + 16 + 28, value)
+                path.write_bytes(damaged)
+                subprocess.run([str(exe), str(path), "reject"], check=True)
             timeline, sidecar = path_fixture()
             path.write_bytes(timeline)
             (tmp / "cinematic_paths.bin").write_bytes(sidecar)

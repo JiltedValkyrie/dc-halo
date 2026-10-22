@@ -253,7 +253,11 @@ int main(int argc, char **argv) {
         assert(cinematic_update(1.0f / 30.0f) == 1);                         /* tick 6: device_set_power of machine 11 to 0 (OP_DEVICE aux 1) */
         assert(cinematic_pop_event(&ev) && ev.type == CINEMATIC_DEVICE && ev.tag == 11 && ev.volume == 1 && ev.pos[0] == 0.0f);
         assert(!cinematic_pop_event(&ev));
-        assert(cinematic_update(3.0f / 30.0f) == 1);                         /* tick 9 */
+        assert(cinematic_update(1.0f / 30.0f) == 1);                         /* tick 7: effect_new_on_object_marker (OP_MARKER_EFFECT): effect 1870 on actor 5, node 17 */
+        assert(cinematic_pop_event(&ev) && ev.type == CINEMATIC_EFFECT_MARKER && ev.tag == 1870 && ev.source_object == 5 && ev.volume == 17);
+        assert(fabsf(ev.pos[0] - 0.1f) < 1e-6f && fabsf(ev.pos[1] - 0.2f) < 1e-6f && fabsf(ev.pos[2] - 0.3f) < 1e-6f && ev.quat[3] == 1.0f && ev.quat[0] == 0.0f);
+        assert(!cinematic_pop_event(&ev));
+        assert(cinematic_update(2.0f / 30.0f) == 1);                         /* tick 9 */
         assert(cinematic_pop_event(&ev) && ev.type == CINEMATIC_PLAYER_EFFECT && ev.tag == CINEMATIC_FX_RUMBLE_STOP && ev.pos[0] == 1.5f);
         assert(!cinematic_pop_event(&ev));
         cinematic_unload();

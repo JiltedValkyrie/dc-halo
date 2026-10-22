@@ -101,7 +101,7 @@ class HandoverTests(unittest.TestCase):
 
     def test_the_movie_is_unchanged(self):
         rows, duration, bsp, report = self.compiler.compile_scene("x20")
-        self.assertEqual((len(rows), duration, bsp), (259, 4186, 1))                    # C4 added 10 rows to the 244 of the older build; the 5 unit_set_seat "alert" idle loops of the fidelity queue; the handover adds none
+        self.assertEqual((len(rows), duration, bsp), (261, 4186, 1))                    # C4 added 10 rows to the 244 of the older build; the 5 unit_set_seat "alert" idle loops and the 2 rows of the chip insertion effect (MARKER_EFFECT + its sound preload) of the fidelity queue; the handover adds none
 
 
 @needs_a10
@@ -184,6 +184,25 @@ class SceneStatementTests(unittest.TestCase):
         seated = rp.simulate_biped(controls, 0.0, 0.0, 0.0, clips, "pistol", 3.0, 0.9, magic_seat="alert")
         self.assertEqual([c[3] for c in plain], ["stand pistol idle"] * 2 + ["alert pistol idle"])   # the third tick forces alert whatever the seat
         self.assertEqual({c[3] for c in seated}, {"alert pistol idle"})
+
+    def test_x20_chip_insertion_effect_is_on_the_chiefs_left_hand_marker(self):
+        # hs effect_new_on_object_marker (hs_library_external.c:748): the effect on the marker 'left hand' of the cyborg model (node 17, characters\cyborg\cyborg), with the effect's sound as the preload row
+        rows, duration, _, report = self.compiler.compile_scene("x20")
+        names = [n["name"] for n in self.inventory["object names"]]
+        marker = [r for r in rows if r[1] == self.bc.MARKER_EFFECT]
+        self.assertEqual([(r[0], r[3]) for r in marker], [(3983, names.index("chief"))])
+        self.assertEqual(marker[0][11], 17.0)                                       # the node of 'left hand'
+        self.assertAlmostEqual(sum(v * v for v in marker[0][7:11]), 1.0, 4)           # a unit quaternion
+        self.assertEqual(report["approximations"]["effect_on_marker_not_followed"], 1)
+        self.assertTrue(any(r[1] == self.bc.SFX and r[2] == self.bc.effect_sound_tags(marker[0][2])[0] for r in rows))
+
+    def test_a_machines_device_effect_sounds_are_found_through_the_halotags_references(self):
+        # convert_campaign.device_effect_sound indexes the DCTG pack's dense tag indices; the compiler's references are halotags Tag objects (IndexError for any machine with an effect, c10 x50)
+        names = [n["name"] for n in self.inventory["object names"]]
+        sounds = self.compiler.device_sounds(names.index("cryo_door_1"))
+        self.assertTrue(sounds and all(isinstance(s, int) and s != self.bc.NONE for s in sounds), sounds)
+        self.assertEqual(self.compiler.device_sounds(names.index("x20_display")), ())     # a machine whose tag has no device effects
+        self.assertEqual(self.compiler.device_sounds(0), ())                              # not a machine
 
 
 if __name__ == "__main__":
