@@ -400,7 +400,12 @@ class Wiring(unittest.TestCase):
         self.assertFalse(build_map.disc_file(Path("assets_build/a10/sfx/play_blocks_aivox.json")))
         self.assertFalse(build_map.disc_file(Path("assets_build/a10/aivox/plan.json")))
         text = (ROOT / "tools" / "assets" / "build_a10.py").read_text(encoding="utf-8")
-        self.assertIn("(a / \"sfx\").glob(\"*.bin\")", text, "staging copies sfx/*.bin only: clips.dat lives in aivox/ and stays on the PC")
+        self.assertIn("build_map.disc_sfx_files(a / \"sfx\")", text, "staging copies the sfx/*.bin of disc_sfx_files only: clips.dat lives in aivox/ and stays on the PC")
+        with tempfile.TemporaryDirectory() as tmp:   # what that function takes: the paks, not the json side files and not the PC-only charge loop
+            sfx = Path(tmp)
+            for name in ("aivox.bin", "sfx_play.bin", "sfx_common.bin", "weapon_charge.bin", "play_blocks_aivox.json"):
+                (sfx / name).write_bytes(b"x")
+            self.assertEqual({f.name for f in build_map.disc_sfx_files(sfx)}, {"aivox.bin", "sfx_play.bin", "sfx_common.bin"})
 
     def test_audio_dependencies_still_reject_a_missing_scripted_sound(self):
         build_a10 = load("build_a10")
