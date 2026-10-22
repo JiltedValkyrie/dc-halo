@@ -679,7 +679,7 @@ class Compiler:
             del self.inline_stack[stack:]
             self.npc_real = npc
             gating = gate_in is not None and gate_in[1]
-            value = float(gate_in[0] == 0) if gating else SKIP_CONSTANTS.get(name, 0.0)
+            value = float(gate_in[0] == 0) if gating else getattr(self.map, "SKIP_VALUES", {}).get(name, SKIP_CONSTANTS.get(name, 0.0))   # a map module may say what its skipped predicate reads (d40)
             self.skipped_nodes.add(datum)
             polarity = ("gate-odd" if gate_in[0] else "gate-even") if gating else "value"
             self.skip("predicate", datum, error, f"constant {value:g}", polarity)

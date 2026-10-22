@@ -114,6 +114,32 @@ class D20(AlphaMapAnims, unittest.TestCase):
              "floodcombat_human\\floodcombat_human", "elite\\elite_special\\elite_special")
 
 
+@unittest.skipUnless(built("c10"), "c10 not built")
+class C10(AlphaMapAnims, unittest.TestCase):
+    name = "c10"   # disc 2 bring-up (spawn tables sized at load): worst BSP c10_interiord 9.53 MiB (floor tool)
+    units = ("jackal\\jackal", "flood_infection\\flood_infection", "floodcombat elite\\floodcombat elite", "floodcombat_human\\floodcombat_human", "monitor\\monitor",
+             "sentinel\\sentinel", "marine\\marine")
+
+
+class NoJackal:
+    def test_jackal_graph_rows(self):   # no jackal on this map: no graph of one to check
+        self.assertNotIn("graph characters\\jackal\\jackal", self.report)
+
+
+@unittest.skipUnless(built("c20"), "c20 not built")
+class C20(NoJackal, AlphaMapAnims, unittest.TestCase):
+    name = "c20"   # disc 2 bring-up: worst BSP c20_3 9.12 MiB (floor tool)
+    units = ("flood_infection\\flood_infection", "floodcarrier\\floodcarrier", "floodcombat elite\\floodcombat elite", "floodcombat_human\\floodcombat_human", "monitor\\monitor",
+             "sentinel\\sentinel")
+
+
+@unittest.skipUnless(built("d40"), "d40 not built")
+class D40(NoJackal, AlphaMapAnims, unittest.TestCase):
+    name = "d40"   # disc 2 bring-up: worst BSP d40b 10.37 MiB (floor tool)
+    units = ("hunter\\hunter", "flood_infection\\flood_infection", "floodcarrier\\floodcarrier", "floodcombat elite\\floodcombat elite", "floodcombat_human\\floodcombat_human",
+             "elite\\elite_special\\elite_special", "sentinel\\sentinel")
+
+
 class FloorHelper(unittest.TestCase):
     def test_graph_keys_of_follows_the_rig_map(self):
         import io

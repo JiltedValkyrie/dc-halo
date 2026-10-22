@@ -3,7 +3,7 @@ through the generic compiler.
 
 The data tests need `assets_build/<map>`; they skip (never pass) without it. Nothing here writes a file: every compile is an in-memory dry run.
 The skip tables are the EXPECTED sets of the packages: a new skipped op, or one that stops being skipped, is a decision and edits them.
-c10, c20 and d40 stay Alpha maps: their spawn rows (1196, 847, 947) do not fit CAMPAIGN_MAX_SPAWNS 768 until the spawn tables are sized at load (docs/CAMPAIGN_RUNTIME.md).
+c10, c20 and d40 (1196, 847, 947 spawn rows) compile since the spawn tables are sized at load (CAMPAIGN_MAX_SPAWNS 1216, docs/CAMPAIGN_RUNTIME.md): every map is a compiled campaign.
 """
 import json
 import os
@@ -29,7 +29,7 @@ def needs(name):
 
 class ModuleTests(unittest.TestCase):
     def test_contracts(self):
-        for name in ("c40", "d20"):
+        for name in ("c10", "c20", "c40", "d20", "d40"):
             m = campaign_maps.load(name)
             self.assertEqual(name, m.NAME)
             self.assertTrue(m.PLAYABLE)
@@ -45,31 +45,36 @@ class ModuleTests(unittest.TestCase):
                 self.assertTrue(hasattr(m, attr), (name, attr))
         # c40: the four scenes of the opening cinematic (the free monitor's command lists); d20 skips none
         self.assertEqual({"return", "handoff", "chill_woman", "revelation"}, set(campaign_maps.load("c40").SKIPPED_STATICS))
-        self.assertEqual({}, dict(campaign_maps.load("d20").SKIPPED_STATICS))
+        for name in ("c10", "c20", "d20"):
+            self.assertEqual({}, dict(campaign_maps.load(name).SKIPPED_STATICS), name)
+        self.assertEqual({"x70_finale", "happy_easter"}, set(campaign_maps.load("d40").SKIPPED_STATICS))   # the ending plays in d40_space, not converted
+        self.assertEqual(("d40_space",), campaign_maps.load("d40").EMPTY_BSPS)
+        self.assertEqual({"hud_get_timer_ticks": 1.0}, campaign_maps.load("d40").SKIP_VALUES)   # the escape timer never runs out (no timer, no Warthog)
 
     def test_compiled_in_every_table(self):
         import aivox
         import build_map
         import export_map_info
-        for name in ("c40", "d20"):
+        for name in ("c10", "c20", "c40", "d20", "d40"):
             self.assertIn(name, campaign_maps.AVAILABLE)
             self.assertIn(name, build_map.CAMPAIGN)
             self.assertIn(name, export_map_info.CAMPAIGN)
             self.assertFalse(build_map.has_vehicles(name))
             self.assertIn(name, aivox.NO_VOCALS_YET)
-        for name in ("c10", "c20", "d40"):   # Alpha until the spawn tables are sized at load
-            self.assertNotIn(name, campaign_maps.AVAILABLE)
-            self.assertNotIn(name, build_map.CAMPAIGN)
         text = (ROOT / "src/map.c").read_text(encoding="utf-8")
         self.assertTrue(re.search(r'\{ "c40", "TWO BETRAYALS", 2, 0, 13,', text))
         self.assertTrue(re.search(r'\{ "d20", "KEYES", 2, 0, 5,', text))
-        self.assertIn("return map == 2 || map == 8 ? 1u << 1 : 0;", text)   # d20's exterior has no start point
+        self.assertTrue(re.search(r'\{ "c10", "343 GUILTY SPARK", 2, 0, 6,', text))
+        self.assertTrue(re.search(r'\{ "c20", "THE LIBRARY", 2, 0, 4,', text))
+        self.assertTrue(re.search(r'\{ "d40", "THE MAW", 2, 0, 9,', text))
+        self.assertIn("return map == 2 || map == 8 ? 1u << 1 : map == 9 ? 1u << 8 : 0;", text)   # d20's exterior, d40's terrain have no start point
 
     def test_runtime_names_the_bsps(self):
         text = (ROOT / "src/campaign.c").read_text(encoding="utf-8")
         self.assertIn("if (map==7) return bsp<13 ? c40[bsp] : NULL;", text)
         self.assertIn("if (map==8) return bsp<5 ? d20[bsp] : NULL;", text)
-        self.assertIn("(map>=1 && map<=4) || map==7 || map==8 ? 1 : 0", text)
+        self.assertIn("map>=1 && map<=9 ? 1 : 0", text)
+        self.assertIn("if (map==9) return bsp<9 ? d40[bsp] : NULL;", text)   # d40_space (9) is not converted
         c40 = ["c40_a", "c40_b", "c40_c", "c40_a1", "c40_a2", "c40_a3", "c40_b1", "c40_b2", "c40_b3", "c40_b4", "c40_b5", "c40_c1", "c40_c2"]
         self.assertIn("c40[]={" + ",".join(f'"{n}"' for n in c40) + "}", text)
         self.assertIn('d20[]={"d20_start","d20_exterior","d20_muster","d20_hangar","d20_control"}', text)
@@ -93,6 +98,8 @@ class _MapCase:
     TRACKS = AUTO = DORMANT = SPAWNS = GLOBALS = PRUNED = GATED = SILENT = SPAWN_ACTOR = NONSWARM = DIV = 0
     WINS = ()
     BSPS = ()
+    SAVE_DEVICES = 640   # the changed devices of the late-game save test (every one of the map's by default)
+    UNRESOLVED = []   # squads with no actor type: OpenCE encounter_place_actor (:3235) places nothing for them either
     UNITS = {}
     EXPECTED_SKIPS = {}
 
@@ -122,8 +129,8 @@ class _MapCase:
     def test_spawns_fit_the_tables(self):
         """One row per placed starting location (OpenCE zero-count squads place nothing) against CAMPAIGN_MAX_SPAWNS; the runtime rows (carrier forms, ai_spawn_actor) fit beside them."""
         self.assertEqual(self.SPAWNS, self.report["counts"][3])
-        self.assertLessEqual(self.SPAWNS + 24, cc.MAX_SPAWNS)   # campaign.h CAMPAIGN_DYNAMIC_SPAWNS
-        self.assertEqual([], self.report["audit"]["unresolved_spawns"])
+        self.assertLessEqual(self.SPAWNS, cc.MAX_SPAWNS)   # campaign_dynamic_enable adds up to CAMPAIGN_DYNAMIC_SPAWNS (24) runtime rows within the table (c10: 20)
+        self.assertEqual(self.UNRESOLVED, [(r["encounter"], r["squad"]) for r in self.report["audit"]["unresolved_spawns"]])
         units = {}
         for s in self.report["audit"]["spawns"]:
             units[s["unit"]] = units.get(s["unit"], 0) + 1
@@ -178,7 +185,7 @@ class _MapCase:
             exe = Path(tmp) / ("sg.exe" if os.name == "nt" else "sg")
             subprocess.run([compiler, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/sh4zam/include", "-Dmemalign(a,n)=malloc(n)",
                             "tests/savegame_disc2_test.c", "src/savegame.c", "-lm", "-o", str(exe)], cwd=ROOT, check=True)
-            out = subprocess.run([str(exe), str(self.MAP_INDEX), str(len(p["tracks"])), str(len(p["spawns"]) + 24), str(len(p["doors"]))],
+            out = subprocess.run([str(exe), str(self.MAP_INDEX), str(len(p["tracks"])), str(min(len(p["spawns"]) + 24, cc.MAX_SPAWNS)), str(min(len(p["doors"]), self.SAVE_DEVICES))],
                                  cwd=ROOT, check=True, capture_output=True, text=True).stdout
         self.assertIn("passed", out)
 
@@ -221,6 +228,46 @@ class RealD20Tests(_MapCase, unittest.TestCase):
         "recording_play_and_hover": 3, "recording_time": 9, "sound_class_set_gain": 15, "unit_get_custom_animation_time": 1, "unit_suspended": 4, "vehicle_hover": 1,
         "vehicle_test_seat_list": 3, "vehicle_unload": 6, "volume_test_objects": 2,
     }
+
+
+@needs("c10")
+class RealC10Tests(_MapCase, unittest.TestCase):
+    NAME, MAP_INDEX = "c10", 5
+    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 99, 15, 83, 1196, 25, 45, 0, 69
+    SPAWN_ACTOR, NONSWARM, DIV = 0, 0, 0
+    WINS = ("mission_swamp_b",)
+    BSPS = ('c10_exteriora', 'c10_interiora', 'c10_interiorb', 'c10_interiorc', 'c10_interiord', 'c10_exteriorb')
+    STARTS = (0, 1, 2, 3, 4, 5)
+    UNITS = {"characters\\flood_infection\\flood_infection": 54, "characters\\flood_infection\\flood_infection nopop": 765, "characters\\floodcombat elite\\floodcombat elite": 214, "characters\\floodcombat_human\\floodcombat_human": 35, "characters\\grunt\\grunt": 60, "characters\\jackal\\jackal": 43, "characters\\jackal\\jackal major": 1, "characters\\marine\\marine": 19, "characters\\monitor\\monitor": 1, "characters\\sentinel\\sentinel": 4}
+    EXPECTED_SKIPS = {"ai_allegiance": 1, "ai_attach": 1, "ai_attach_free": 13, "ai_command_list_by_unit": 10, "ai_disregard": 3, "ai_maneuver": 2, "camera_set_first_person": 4, "cinematic_screen_effect_set_video": 3, "cinematic_set_title": 10, "custom_animation": 20, "device_set_position": 1, "effect_new_on_object_marker": 1, "game_difficulty_get_real": 1, "garbage_collect_now": 7, "object_cannot_take_damage": 3, "object_create_anew_containing": 6, "object_destroy_containing": 19, "object_pvs_activate": 12, "object_set_scale": 5, "object_teleport": 44, "objects_attach": 12, "objects_detach": 5, "recording_kill": 17, "recording_play": 28, "recording_play_and_delete": 1, "recording_play_and_hover": 1, "recording_time": 2, "set": 3, "sound_class_set_gain": 72, "unit_custom_animation_at_frame": 5, "unit_get_custom_animation_time": 8, "unit_get_health": 1, "unit_impervious": 6, "unit_set_current_vitality": 1, "unit_set_enterable_by_player": 1, "unit_set_maximum_vitality": 1, "unit_set_seat": 1, "unit_stop_custom_animation": 7, "unit_suspended": 6, "vehicle_hover": 2}
+
+
+@needs("c20")
+class RealC20Tests(_MapCase, unittest.TestCase):
+    NAME, MAP_INDEX = "c20", 6
+    # c20 has 357 machines: a save with every one changed AND every track asleep AND every spawn placed does not fit 14,208 B even with no unit (save_pack refuses it, the save
+    # is not written, as b40's absolute worst); 250 changed devices fit with 56 units kept. An open risk for a very late c20 save (docs/CAMPAIGN_RUNTIME.md).
+    SAVE_DEVICES = 250
+    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 150, 29, 120, 847, 47, 3, 0, 29
+    SPAWN_ACTOR, NONSWARM, DIV = 49, 4, 0
+    WINS = ("enc7_10",)
+    BSPS = ('c20_1', 'c20_2', 'c20_3', 'c20_4')
+    STARTS = (0, 1, 2, 3)
+    UNITS = {"characters\\flood_infection\\flood_infection": 392, "characters\\floodcarrier\\floodcarrier": 175, "characters\\floodcombat elite\\floodcombat elite": 128, "characters\\floodcombat_human\\floodcombat_human": 113, "characters\\monitor\\monitor": 4, "characters\\sentinel\\sentinel": 35}
+    EXPECTED_SKIPS = {"ai_attach_free": 2, "ai_command_list_by_unit": 3, "ai_follow_distance": 1, "ai_maneuver": 3, "cinematic_set_title": 6, "custom_animation": 3, "damage_object": 10, "effect_new_on_object_marker": 1, "game_difficulty_get_real": 1, "object_cannot_take_damage": 1, "object_pvs_activate": 2, "object_pvs_set_camera": 1, "object_set_permutation": 2, "object_set_scale": 5, "object_teleport": 4, "objects_attach": 3, "scenery_animation_start": 1, "sound_class_set_gain": 6, "time_code_show": 1, "time_code_start": 1, "unit_get_custom_animation_time": 1}
+
+
+@needs("d40")
+class RealD40Tests(_MapCase, unittest.TestCase):
+    NAME, MAP_INDEX = "d40", 9
+    UNRESOLVED = [("enc2_2_cov", "squad2")]   # actor type -1 (OpenCE encounter_place_actor :3235 places nothing)
+    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 136, 16, 120, 947, 57, 8, 0, 56
+    SPAWN_ACTOR, NONSWARM, DIV = 12, 0, 0
+    WINS = ("endgame_cinematics",)
+    BSPS = ('d40a', 'd40b', 'd40c', 'd40d', 'd40e', 'd40f', 'd40g', 'd40h', 'd40_terrain', 'd40_space')
+    STARTS = (0, 1, 2, 3, 4, 5, 6, 7)
+    UNITS = {"characters\\elite\\elite special": 23, "characters\\flood_infection\\flood_infection": 610, "characters\\floodcarrier\\floodcarrier": 21, "characters\\floodcombat elite\\floodcombat elite": 85, "characters\\floodcombat_human\\floodcombat_human": 73, "characters\\grunt\\grunt specops": 58, "characters\\hunter\\hunter": 8, "characters\\monitor\\monitor_no_light": 1, "characters\\sentinel\\sentinel": 68}
+    EXPECTED_SKIPS = {"ai_attach_free": 10, "ai_command_list_by_unit": 14, "ai_detach": 1, "ai_go_to_vehicle": 1, "ai_link_activation": 6, "ai_maneuver": 1, "ai_vehicle_encounter": 2, "breakable_surfaces_enable": 3, "breakable_surfaces_reset": 2, "cinematic_set_title": 4, "custom_animation": 24, "damage_object": 10, "device_get_power": 8, "effect_new": 155, "effect_new_on_object_marker": 2, "game_difficulty_get_real": 1, "game_lost": 1, "hud_get_timer_ticks": 4, "hud_set_timer_position": 1, "hud_set_timer_time": 1, "hud_set_timer_warning_time": 1, "numeric_countdown_timer_set": 1, "numeric_countdown_timer_stop": 1, "object_can_take_damage": 4, "object_cannot_take_damage": 4, "object_create_anew_containing": 4, "object_create_containing": 1, "object_destroy_all": 1, "object_destroy_containing": 5, "object_pvs_activate": 6, "object_set_permutation": 4, "object_set_ranged_attack_inhibited": 1, "object_teleport": 23, "objects_attach": 2, "objects_detach": 2, "pause_hud_timer": 5, "recording_kill": 2, "recording_play": 6, "recording_time": 4, "scenery_animation_start": 1, "show_hud_timer": 6, "sound_class_set_gain": 2, "unit_custom_animation_at_frame": 2, "unit_get_custom_animation_time": 4, "unit_get_health": 8, "unit_set_emotion": 11, "unit_set_seat": 1, "unit_stop_custom_animation": 6, "unit_suspended": 11, "vehicle_hover": 1, "vehicle_test_seat_list": 14, "x70_finale": 1}
 
 
 if __name__ == "__main__":

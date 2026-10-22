@@ -49,7 +49,7 @@ class ModuleTests(unittest.TestCase):
         text = (ROOT / "src/campaign.c").read_text(encoding="utf-8")
         self.assertIn('b30[]={"b30a","b30b"}', text)
         self.assertIn("if (map==3) return bsp<2 ? b30[bsp] : NULL;", text)
-        self.assertIn("(map>=1 && map<=4) || map==7 || map==8 ? 1 : 0", text)
+        self.assertIn("map>=1 && map<=9 ? 1 : 0", text)
 
 
 @needs_b30

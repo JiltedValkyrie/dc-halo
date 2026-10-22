@@ -1,0 +1,58 @@
+"""d40 as a campaign map: disc 2 bring-up module of the generic compiler (same method as b40, work item L1).
+
+d40 in OpenCE main.c scenario_paths (:712). Nothing is hand-built: the tracks are the automatic entry points of the scenario scripts.
+Unsupported operations are skipped and logged (spec D1). VEHICLES is False: the palette (Banshee, banshee_oldplayback, Ghost, c_dropship, covenant gun turret) is not simulated, so
+every vehicle op is skipped and logged and the vehicles are not baked (docs/CAMPAIGN_RUNTIME.md "c40 and d20 as compiled campaigns").
+"""
+NAME = "d40"
+PLAYABLE = True
+STRICT = False
+PRUNE_UNUSED_GLOBALS = True
+VEHICLES = False
+FLAGS = 0
+# OpenCE encounters.c:2158 encounter_create places min_count actors (Easy, Normal), the average (Hard) or max_count (Impossible): a squad whose counts are both 0 places nothing (as b40).
+OPENCE_ZERO_COUNT = True
+INLINE_DORMANT = ()
+MOVIES = ()
+# No dialogue stream is built for d40 (as a50, b30, b40): ai_conversation lines are timed from the snd! source length, only the voice is missing.
+SILENT_CONVERSATIONS = True
+# The ending cinematic (x70) and its easter egg switch to d40_space (BSP 9), which has no surfaces and is never converted (EMPTY_BSPS): endgame_cinematics calls
+# (cinematic_finale) -> (x70_finale) then (game_won), so the skip keeps the win. DREAMCAST ADAPTATION (spec D3b): the ending is not shown.
+SKIPPED_STATICS = {
+    "x70_finale": "the ending cinematic (spec D3b): it plays in d40_space (BSP 9), which has no surfaces and is not converted; game_won follows it in endgame_cinematics",
+    "happy_easter": "the ending cinematic's easter egg: it switches to d40_space (BSP 9), not converted",
+}
+strict_starts = False
+# The escape's HUD timer (show_hud_timer, hud_set_timer_time, pause_hud_timer, hud_get_timer_ticks) is not in the port, so every timer op is skipped. endgame_cinematics reads
+# (<= (hud_get_timer_ticks) 0): with the skip's default 0 the end would always be cinematic_time_up (the lost ending) and game_won would never run. The skipped read is
+# one tick left instead: the timer never runs out. DREAMCAST ADAPTATION (and a necessity until vehicles: the Warthog run is VEHICLES False here, so the escape is on foot): no time limit.
+SKIP_VALUES = {"hud_get_timer_ticks": 1.0}
+# d40_space (scenario BSP 9) has no surfaces: the final cutscene's set, never converted (src/map.c lists the nine others). It owns no device and has no start point.
+EMPTY_BSPS = ("d40_space",)
+SCOPE = "Dreamcast gameplay adaptation of d40 through the generic compiler (disc 2 bring-up); unsupported operations are skipped and logged, not complete HSC emulation"
+LIMITATIONS = [
+    "Unsupported operations are skipped and listed under `skipped`; a skipped predicate takes the proceed value of its call site (spec D1)",
+    "Disc 2 bring-up: vehicles (Banshee, Ghost, c_dropship, gun turret) and the scripted spawners' ai_spawn_actor are not supported yet; in-level cutscenes compile as far as the port has their ops",
+]
+
+
+def bsp_names(pack, scn):
+    return [pack.tags[pack.dep(e, "structure bsp")].path.split("\\")[-1] for e in scn["structure bsps"]]
+
+
+def threads(inventory, scripts):
+    return tuple((inventory["scripts"][k]["name"], 0) for k in scripts["automatic_entrypoints"])
+
+
+def startup_tracks(c, k, start_point):
+    initial = [i for i, e in enumerate(c.inv.get("encounters", [])) if not e["flags"] & 1 and any(s["starting locations"] for s in e["squads"])]
+    if initial:
+        c.track("dc_initial_encounters", 0, lambda: [c.event("spawn", i) for i in initial], loop=False)
+
+
+def initial_encounters(inventory):
+    return [e["name"] for e in inventory.get("encounters", []) if not e["flags"] & 1 and any(s["starting locations"] for s in e["squads"])]
+
+
+def point_bsp(name):
+    return None
