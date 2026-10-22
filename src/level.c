@@ -17390,6 +17390,10 @@ static void cinematic_ambience_enter(unsigned scene,const char *bsp_name) {
     for(size_t i=0;i<count;i++) sfx_preload(tags[i]);
     if(footstep_loaded()) footstep_preload();
     ambient_init(bsp_name,map_file("sfx/ambient.bin"),cluster_at);
+    if(cinema_devices) {   /* a scene that runs the campaign's machines plays their lsnd loops too (a30's torpedo bridge and beam emitters; docs/AUDIO.md "Machine and control loops") */
+        vehsound_shutdown();
+        vehsound_load(map_file("sfx/vehsfx.bin"),vehicle_sound_marker,NULL);
+    }
 }
 
 /* OpenCE game_sound.c scripted_sound_new :546-565: a sound with a source object plays at the "head" marker's node (objects.c object_get_marker_by_name,
@@ -17619,12 +17623,15 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         if(first_frame) loading_show("Drawing first scene frame",bsp_name);
         PROFILE_JOB(FP_AUDIO, cinematic_footsteps(frame,dt));
         PROFILE_JOB(FP_AUDIO, cinematic_dialogue_space(frame));
-        if(sfx_loaded) PROFILE_JOB(FP_AUDIO, ambient_frame(dt));   /* game_sound_update: the camera's cluster, from the camera of the shot */
+        if(sfx_loaded) {
+            PROFILE_JOB(FP_AUDIO, ambient_frame(dt));   /* game_sound_update: the camera's cluster, from the camera of the shot */
+            if(cinema_devices) PROFILE_JOB(FP_AUDIO, vehicle_sound_frame(dt));   /* the machines' loops: devices_update above moved them on the scene clock */
+        }
         PROFILE_JOB(FP_AUDIO, dialogue_poll());render();
     }
     if(loaded) { render_drain();unload_assets();hud_shutdown(); }
     close_scene_animations();
-    if(sfx_loaded) { ambient_shutdown();footstep_free();sfx_shutdown(); }
+    if(sfx_loaded) { ambient_shutdown();vehsound_shutdown();footstep_free();sfx_shutdown(); }
     menu_pvr_start();
     cinematic_stop();dialogue_stop();dialogue_music_kill();
     cinema_devices=0;
