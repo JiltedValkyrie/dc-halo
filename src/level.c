@@ -13598,10 +13598,69 @@ static int level_board_dest(void *user,uint32_t spawn,float dest[3]) {
     if(vehicle_board_dest(&vehicles,spawn,dest)) return 1;
     return vehicle_board_find(&vehicles,spawn)>=0 ? 2 : 0;
 }
+/* Marines hop into the vehicle the player drives (ai/actions.c :3787 actor_action_handle_vehicle_entry, the helps_players_in_vehicles branch; actor_type_marine.c :74 runs it).
+ * The actr flag is set on characters\marine\marine only (tools/assets/probe_actor_kinds.py a30 b30: elite, grunt, jackal have it clear), so the port keys it on GP_MARINE.
+ * OpenCE: every 45 ticks per actor (:3815); a friendly player prop who is the DRIVER of its vehicle, vehicle origin within 10 wu of the body (:3851); not while obeying a command
+ * list (:3808) or fleeing in panic; action_vehicle_setup_impromptu (action_vehicle.c :942): vehicle alive, upright (up.k >= 0.5), not moving (|v|^2 <= 1/3600 wu/tick, :238),
+ * attempt distance 8, continue distance 10; action_vehicle_find_impromptu_seat :643: the best weight 10 / (d + 1) + 3.5 for a gunner seat (:400, marine variants have no
+ * prefer_passenger_seat). Port: one sweep every 45 ticks over all marines (not staggered per actor); props = resident friendly actors within the radius (no perception
+ * state); the gunner seat goes to the nearest marine, the other free seats to the next (the weight's seat distance term is dropped: the seats of one hog are within 2 wu);
+ * the walk is the scripted boarding walk (vehicle_board_step), dropped when the vehicle gets more than 8 wu from the unit (action_vehicle_perform :801: desirable with
+ * already_attempting_entry uses attempt_start_distance). Seated, the gunner fires through gameplay.c gunner_attack; nothing makes it leave when the player gets out (OpenCE
+ * actor_action_handle_vehicle_exit :4185 exits only for an enemy player in the vehicle, eviction or a stuck grenade). */
+static void vehicle_help_player_tick(void) {
+    enum { HELP_VEHICLE_PERIOD = 45 };                    /* :3815 last_vehicle_check_time + 45 */
+    const float HELP_VEHICLE_START2 = 100.0f, HELP_VEHICLE_ATTEMPT = 8.0f;   /* :3851 distance_squared < 100; :3858 attempt_distance */
+    static uint8_t help_board[(CAMPAIGN_MAX_SPAWNS + 7) / 8];   /* spawns whose walk this rule started (impromptu), so only those get the 8 wu rule */
+    for(uint32_t id=0;id<CAMPAIGN_MAX_SPAWNS;id++) {
+        if(!(help_board[id>>3]>>(id&7)&1)) continue;
+        const int r=vehicle_board_find(&vehicles,id);
+        int drop=r<0;
+        if(!drop) {
+            const vehicle_t *v=&vehicles.v[vehicles.board[r].vehicle];
+            float pos[3];
+            if(board_actor(NULL,id,pos)>0) {
+                const float dx=v->com[0]-pos[0],dy=v->com[1]-pos[1],dz=v->com[2]-pos[2];
+                if(dx*dx+dy*dy+dz*dz>=HELP_VEHICLE_ATTEMPT*HELP_VEHICLE_ATTEMPT) { vehicle_board_cancel(&vehicles,id);ai_set_boarding(&ai_state,id,0);drop=1; }
+            }
+        }
+        if(drop) help_board[id>>3]&=(uint8_t)~(1u<<(id&7));
+    }
+    if(vehicles.tick%HELP_VEHICLE_PERIOD || player_vehicle<0 || gameplay.player.dead || !ai_data.storage) return;
+    const int vi=player_vehicle;
+    const vehicle_t *v=&vehicles.v[vi];
+    if(!v->created || v->driver!=0 || (v->flags&VEH_F_DEAD) || v->up[2]<0.5f || v->type>=vehicle_defs.type_count) return;
+    if(v->vel[0]*v->vel[0]+v->vel[1]*v->vel[1]+v->vel[2]*v->vel[2]>1.0f/3600.0f) return;
+    vehicle_board_cand_t cands[GP_MAX_ACTORS];
+    int n=0;
+    for(int k=0;k<GP_MAX_ACTORS;k++) {
+        const gameplay_actor_t *a=&gameplay.actors[k];
+        if(!a->occupied || a->state==GP_DEAD || a->kind!=GP_MARINE || a->id>=campaign.spawn_count || a->id>=CAMPAIGN_MAX_SPAWNS || !campaign_spawn_alive(&campaign,a->id) ||
+           (a->ai_flags&(GP_AI_SEATED|GP_AI_OBEY|GP_AI_BRAINDEAD)) || gameplay_factions_hostile(&gameplay,a->faction,GP_HUMAN) || vehicle_board_find(&vehicles,a->id)>=0) continue;
+        const float dx=v->com[0]-a->pos[0],dy=v->com[1]-a->pos[1],dz=v->com[2]-a->pos[2];
+        const float d2=dx*dx+dy*dy+dz*dz;
+        if(d2>=HELP_VEHICLE_START2) continue;
+        cands[n].spawn=(uint16_t)a->id;cands[n].dist2=d2;n++;
+    }
+    if(!n) return;
+    const dcvh_type_t *t=&vehicle_defs.types[v->type];
+    unsigned gun=0,rest=0;
+    for(unsigned s=0;s<t->seat_count && s<VEHICLE_MAX_SEATS;s++) {
+        const uint32_t f=vehicle_defs.seats[t->first_seat+s].flags;
+        if(f&(DCVH_SEAT_DRIVER|DCVH_SEAT_NOT_ENTERABLE)) continue;
+        if(f&DCVH_SEAT_GUNNER) gun|=1u<<s; else rest|=1u<<s;
+    }
+    if(gun) vehicle_board_order(&vehicles,&vehicle_defs,vi,gun,cands,n,0);
+    if(rest) vehicle_board_order(&vehicles,&vehicle_defs,vi,rest,cands,n,0);
+    for(int k=0;k<n;k++)
+        if(vehicle_board_find(&vehicles,cands[k].spawn)>=0) { ai_set_boarding(&ai_state,cands[k].spawn,1);help_board[cands[k].spawn>>3]|=(uint8_t)(1u<<(cands[k].spawn&7)); }
+}
+
 /* One 30 Hz tick of action_vehicle_perform for every unit that was sent to a seat (before the AI tick that steers it). */
 static void vehicle_boarding_tick(void) {
     static const vehicle_board_ops_t ops={board_actor,board_floor,board_done};
     if(!vehicle_ready) return;
+    vehicle_help_player_tick();
     vehicle_board_step(&vehicles,&vehicle_defs,&ops,NULL);
 }
 
@@ -14594,12 +14653,28 @@ static void vg_fire(void *user, int slot, int pull, const float aim[3], float er
 static const gameplay_gunner_ops_t vehicle_gunner_glue = { vg_weapon_of, vg_fire };
 static void vehicle_gun_register(void) { gameplay_set_gunner_ops(&vehicle_gunner_glue); }
 
+/* The shots of a vehicle gun. The visuals follow fire_player_shot: the trigger's firing effect (weapons.c :2373 at the effect object = the vehicle, :1885) is the
+ * fx muzzle flash beside its sound; a hitscan round leaves the impact particles and decal and, when its projectile has a contrail (the Warthog bullet, W7), a
+ * tracer streak from the muzzle marker to the hit. The port has no shell casings for any weapon. */
 static void vehicle_gun_shots(const vehweapon_shot_t *s, int n, int owner, int target) {
     for (int i = 0; i < n; i++) {
-        if (s[i].fire_sound != WPN_NONE) world_sound(s[i].origin, s[i].fire_sound, 200);   /* the trigger's firing effect sound, at the muzzle */
+        if (s[i].fire_sound != WPN_NONE) {
+            world_sound(s[i].origin, s[i].fire_sound, 200);   /* the trigger's firing effect sound, at the muzzle */
+            fx_muzzle(&fx_pool, s[i].origin, !s[i].hitscan);
+        }
         if (s[i].projectile_def == WPN_NO_PROJECTILE) continue;
-        if (s[i].hitscan) gameplay_hitscan_def(&gameplay, s[i].projectile_def, s[i].origin, s[i].dir, owner, &combat_world, NULL);
-        else gameplay_fire_projectile(&gameplay, s[i].projectile_def, s[i].origin, s[i].dir, owner, target);
+        if (s[i].hitscan) {
+            gameplay_shot_t shot;
+            gameplay_hitscan_def(&gameplay, s[i].projectile_def, s[i].origin, s[i].dir, owner, &combat_world, &shot);
+            if (shot.hit_world) fx_impact_ex(&fx_pool, shot.point, shot.normal, !fx_on_vehicle_hull(shot.point));
+            const wpn_projectile_def_t *pd = weapon_projectile(s[i].projectile_def);
+            if (pd && pd->contrail_tag != WPN_NONE) {
+                float range = pd->max_range > 0 ? pd->max_range : 60.0f, end[3];
+                if (shot.hit_world || shot.bodies) memcpy(end, shot.point, 12);
+                else for (int k = 0; k < 3; k++) end[k] = s[i].origin[k] + s[i].dir[k] * range;
+                add_tracer(s[i].origin, end, 0.07f, 0.012f, 0xffffe0a0u);
+            }
+        } else gameplay_fire_projectile(&gameplay, s[i].projectile_def, s[i].origin, s[i].dir, owner, target);
     }
 }
 
