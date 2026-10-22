@@ -1,8 +1,11 @@
-"""Hand cut LODs of the Covenant vehicles Halo CE ships with ONE geometry in every LOD slot (the dropship, the Wraith).
+"""Hand cut LODs of the vehicles whose Halo CE LOD slots give the port no usable far mesh: the Covenant ships with ONE geometry in every slot
+(the dropship, the Wraith) and the human Scorpion and Pelican, whose super low slot is their low geometry again (2026-10-21).
 
 Two halves in one file:
   host:     python tools/assets/blender_cut_vehicle.py --map a30 --key vehicles/c_dropship
             writes export/3d/<map>/<KEY>/<name>_nodes.json (the node of every source vertex, by part), after export_3d.py wrote <name>.obj.
+            A key with a cut of "source": "low" also gets <name>_low.obj / .mtl: the geometries of every permutation's Halo low slot
+            (convert_models HALO_VEHICLE_LODS), which export_3d's best-LOD <name>.obj does not hold; the Blender half cuts that file.
   Blender:  MAP, KEY, LOD, MODE = "a30", "vehicles/c_dropship", "near", "preview"
             exec(open(r"<repo>/tools/assets/blender_cut_vehicle.py", encoding="utf-8").read())
             Works in a scene of its own (SCENE), never the user's: collections dcveh_src_<name> (the untouched source) and dcveh_<lod>_<name> (the cut).
@@ -41,11 +44,25 @@ VEHICLE_CUTS = {
                                      "piece_floor": 0.1, "piece_min": 4, "merge_dot": 0.6, "snap_uv": 0.06, "merge_uv": 0.03},
     ("vehicles/wraith", "far"): {"parts": ("G0_P0", "G0_P1"), "ratio": 0.38, "maxerr": 0.5, "uv_tol": 0.5, "reproject": True, "area_tol": 0.3,
                                  "piece_floor": 0.1, "piece_min": 4, "merge_dot": 0.6, "snap_uv": 0.06, "merge_uv": 0.03},
+    # source "low": the cut starts from Halo's low slot (<name>_low.obj, host half), not export_3d's best LOD. Scorpion: tank G4 (hull reflective P0,
+    # hull P1, headlight P2, darkened P3) and treads G5 (whole); nodes 8 turret, 9 aiming gun, 10 cannon. Pelican: G2 (hull P0, thruster glows P1
+    # P2 and lights P3 P4 whole: transparent, every edge open); nodes 3-6 engines, 7 chin gun, 8-11 flaps.
+    ("vehicles/scorpion", "near"): {"source": "low", "parts": ("G4_P0", "G4_P1", "G4_P3"), "keep_nodes": (9, 10), "ratio": 0.3, "maxerr": 0.35,
+                                    "uv_tol": 0.03, "area_tol": 0.8, "piece_floor": 0.1, "piece_min": 4},
+    ("vehicles/scorpion", "far"): {"source": "low", "parts": ("G4_P0", "G4_P1", "G4_P3"), "keep_nodes": (8, 9, 10), "cross_parts": True,
+                                   "ratio": 0.1, "maxerr": 0.6, "uv_tol": 0.5, "reproject": True, "area_tol": 1.0, "piece_floor": 0.0,
+                                   "piece_min": 2, "merge_dot": 0.6, "snap_uv": 0.06, "merge_uv": 0.03},
+    ("vehicles/pelican", "far"): {"source": "low", "parts": ("G2_P0",), "keep_nodes": (3, 4, 5, 6, 8, 9, 10, 11), "ratio": 0.1, "maxerr": 1.0,
+                                  "area_tol": 0.1, "uv_tol": 0.5, "reproject": True, "piece_floor": 0.25, "piece_min": 8, "merge_dot": 0.6,
+                                  "snap_uv": 0.06, "merge_uv": 0.03,
+                                  "passes": ({"keep_nodes": (0, 1, 2, 7, 8, 9, 10, 11), "maxerr": 0.5},)},   # then the engines, gently
 }
 # Every map whose models.pak carries the model (assets_build/*/models.json, 2026-10-21); the source geometry is the same tag data in each.
 VEHICLE_MAPS = {
     "vehicles/c_dropship": ("a30", "a50", "b30", "b40", "c40", "d20", "d40"),
     "vehicles/wraith": ("a50", "b40", "c40", "d20"),
+    "vehicles/scorpion": ("a10", "b40"),
+    "vehicles/pelican": ("a10", "a30", "a50", "b30", "b40", "c10", "d40"),
 }
 WELD = 1e-4
 MERGE_DOT = 0.99   # cos 8 degrees: corner_keys
@@ -83,6 +100,12 @@ def host_nodes(map_id, key):
     path = i3.export_root(map_id) / key / f"{key.split('/')[-1]}_nodes.json"
     path.write_text(json.dumps(out))
     print(f"wrote {path}: {', '.join(f'{k} {len(v)}' for k, v in out.items())}")
+    if any(k == key and spec.get("source") == "low" for (k, _), spec in VEHICLE_CUTS.items()):
+        import export_3d as e3
+        slot = cm.HALO_VEHICLE_LODS[0]
+        low = sorted({p[slot] for r in tag.node["regions"] for p in r["permutations"] if 0 <= p[slot] < len(tag.node["geometries"])})
+        tris, verts = e3.export_model(m, tag, key, i3.export_root(map_id), geoms_only=low, stem=f"{key.split('/')[-1]}_low")
+        print(f"wrote {path.with_name(key.split('/')[-1] + '_low.obj')}: Halo {slot} slot geometries {low}, {tris} triangles, {verts} vertices")
 
 
 try:
@@ -111,7 +134,7 @@ else:
     LOD = globals().get("LOD", "near")
     SPEC = dict(VEHICLE_CUTS[(KEY, LOD)], **globals().get("OVERRIDE_CUT", {}))
     NAME = KEY.split("/")[-1]
-    SRC = ROOT / "export" / "3d" / ("" if MAP == "a10" else MAP) / KEY / f"{NAME}.obj"
+    SRC = ROOT / "export" / "3d" / ("" if MAP == "a10" else MAP) / KEY / (f"{NAME}_low.obj" if SPEC.get("source") == "low" else f"{NAME}.obj")
     NODES = SRC.with_name(f"{NAME}_nodes.json")
     SCENE = globals().get("SCENE", "dcveh")
     RENDER_DIR = Path(globals().get("RENDER_DIR", ROOT / "export" / "cuts"))
@@ -135,7 +158,7 @@ else:
 
     def load_source():
         """The source OBJ, Halo axes kept (Z up), into dcveh_src_<name>; reused while it exists."""
-        name = f"dcveh_src_{NAME}"
+        name = f"dcveh_src_{NAME}{'_low' if SPEC.get('source') == 'low' else ''}"
         have = bpy.data.collections.get(name)
         if have and have.objects:
             return have, sorted(have.objects, key=lambda o: o.name)
@@ -301,7 +324,9 @@ else:
         path.write_text("\n".join(lines) + "\n")
         mtl = SRC.with_suffix(".mtl")
         if mtl.exists():
-            text = mtl.read_text().replace("../../textures/", "../../../../../export/3d/" + MAP + "/textures/")
+            # the source map's export textures, relative to this map's import folder (a10's has one level less: import/3d/<KEY>)
+            rel = os.path.relpath(SRC.parents[2] / "textures", path.parent).replace("\\", "/")
+            text = mtl.read_text().replace("../../textures/", rel + "/")
             path.with_name(f"{NAME}.mtl").write_text(text)
 
     src_coll, src = load_source()
@@ -309,7 +334,9 @@ else:
     cut_name = f"dcveh_{LOD}_{NAME}"
     drop(cut_name)
     cut_coll = collection(cut_name)
-    geometry = {p.split("_")[0] for p in SPEC["parts"]}
+    # the geometries shown and welded: those of the cut parts; a "low" source is the Halo low slot whole (the Scorpion's treads, G5, ride along
+    # uncut, so the renders show the model as drawn)
+    geometry = {part_of(o).split("_")[0] for o in src} if SPEC.get("source") == "low" else {p.split("_")[0] for p in SPEC["parts"]}
     objs = []
     for o in src:
         if part_of(o).split("_")[0] not in geometry:
@@ -330,9 +357,26 @@ else:
             src_corners[(v, fgrp[fi])].add((tuple(fuv[fi][j]), tuple(fnrm[fi][j])))
     # decimate edits the lists in place; the facing of a triangle is its corner normals' sum (Halo's winding is not reliable: convert_models.orient)
     src_tris = [(list(f), [tuple(u) for u in fuv[fi]], fgrp[fi], Vector(np.sum(np.array(fnrm[fi]), axis=0)).normalized()) for fi, f in enumerate(faces)]
-    cut_flags = [part_of(objs[oi]) in SPEC["parts"] for oi, _ in groups]
-    alive, t0, t1 = sq.decimate(P, faces, fuv, fgrp, fnrm, cut_flags, SPEC["ratio"], SPEC["maxerr"], SPEC.get("sliver", 1e-4),
-                                SPEC.get("uv_tol", 0.5 / 256), stats, **{k: SPEC[k] for k in ("piece_floor", "piece_min", "piece_small", "area_tol") if k in SPEC})
+    # keep_nodes: node indices whose faces stay whole inside a cut part (the Scorpion's cannon and gun: a thin barrel is cheap in triangles and
+    # the first thing a collapse breaks). cross_parts (far cuts): the collapse sees one group per node over all the cut parts, so a shader border
+    # (the Scorpion's reflective / plain / darkened hull panels, interleaved) is no fixed line; each face still writes back to its own part and
+    # shader, the border moves by at most the collapse error. passes: the cut again with these entries changed, on what the pass before left
+    # (the Pelican: the hull hard first with the engines and wings whole, then the engines gently), so each region has its own error stop.
+    touched = [False] * len(groups)
+    for spec in [SPEC] + [dict(SPEC, **ps) for ps in SPEC.get("passes", ())]:
+        cut_flags = [part_of(objs[oi]) in spec["parts"] and node not in spec.get("keep_nodes", ()) for oi, node in groups]
+        touched = [a or b for a, b in zip(touched, cut_flags)]
+        dec_key = {}
+        dec_grp = [dec_key.setdefault(("node", groups[g][1]) if spec.get("cross_parts") and cut_flags[g] else ("group", g), len(dec_key)) for g in fgrp]
+        dec_cut = [k[0] == "node" or cut_flags[k[1]] for k in sorted(dec_key, key=dec_key.get)]
+        alive, t0, t1 = sq.decimate(P, faces, fuv, dec_grp, fnrm, dec_cut, spec["ratio"], spec["maxerr"], spec.get("sliver", 1e-4),
+                                    spec.get("uv_tol", 0.5 / 256), stats,
+                                    **{k: spec[k] for k in ("piece_floor", "piece_min", "piece_small", "area_tol") if k in spec})
+        keep = [fi for fi in range(len(faces)) if alive[fi]]
+        for lst in (faces, fuv, fgrp, fnrm):
+            lst[:] = [lst[fi] for fi in keep]
+        alive = [True] * len(faces)
+    cut_flags = touched   # the groups some pass cut: their faces take the re-projected UVs below, a kept node keeps its own
     # Back onto the source's corners: each moved face took its own UV extension and a removed face's normal, so neighbours sharing a vertex
     # disagree and the game would store a vertex per face (import_3d.weld makes one per distinct position, uv, normal). Every kept vertex is a
     # source position, so a corner takes the source corner there (same group) nearest in UV (tiling wrap) whose normal is within SNAP_DOT,

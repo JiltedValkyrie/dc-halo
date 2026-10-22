@@ -96,13 +96,17 @@ import blender_cut_vehicle as bcv  # noqa: E402  (its Blender half needs bpy; im
 import export_vehicles as ev  # noqa: E402
 
 DROPSHIP, WRAITH = "vehicles\\c_dropship\\c_dropship", "vehicles\\wraith\\wraith"
-# (KEY, LOD) -> (CE triangles, CE vertices, game triangles, game vertices) as docs/PROP_REDUCTIONS.md "Vehicle hand cuts" lists them
+SCORPION, PELICAN = "vehicles\\scorpion\\scorpion", "vehicles\\pelican\\pelican"
+# (KEY, LOD) -> (CE triangles, CE vertices, game triangles, game vertices) as docs/PROP_REDUCTIONS.md "Vehicle hand cuts" lists them (the Scorpion
+# and the Pelican: their Halo low slot, every region as drawn; the Scorpion's treads ride along whole)
 VEHICLE_ROWS = {("vehicles/c_dropship", "near"): (2956, 3056, 1504, 1737), ("vehicles/c_dropship", "far"): (2956, 3056, 537, 786),
-                ("vehicles/wraith", "far"): (1086, 1200, 415, 581)}
+                ("vehicles/wraith", "far"): (1086, 1200, 415, 581), ("vehicles/scorpion", "near"): (575, 1023, 423, 735),
+                ("vehicles/scorpion", "far"): (575, 1023, 331, 538), ("vehicles/pelican", "far"): (972, 1409, 670, 1010)}
 
 
 class VehicleCutTests(unittest.TestCase):
-    """The c_dropship and the Wraith (one Halo geometry in every LOD slot): hand cuts from blender_cut_vehicle.py, the user's 2026-10-21 request."""
+    """The c_dropship and the Wraith (one Halo geometry in every LOD slot), the Scorpion and the Pelican (super low = low): hand cuts from
+    blender_cut_vehicle.py, the user's 2026-10-21 requests."""
 
     def test_the_cut_table_and_the_list_agree(self):
         self.assertEqual(set(bcv.VEHICLE_CUTS), set(VEHICLE_ROWS))
@@ -115,17 +119,34 @@ class VehicleCutTests(unittest.TestCase):
         for key, _ in VEHICLE_ROWS:
             self.assertTrue(set(bcv.VEHICLE_MAPS[key]))
 
+    def test_the_low_slot_cuts(self):
+        """The Scorpion and the Pelican are cut from Halo's low slot geometry (<name>_low.obj from export_3d geoms_only), not the best LOD:
+        Scorpion tank G4 (treads G5 whole), Pelican G2; the barrel, gun and (far) turret bones stay whole."""
+        import inspect
+        import export_3d as e3
+        self.assertIn("geoms_only", inspect.signature(e3.export_model).parameters)
+        low = {k: s for k, s in bcv.VEHICLE_CUTS.items() if s.get("source") == "low"}
+        self.assertEqual(set(low), {("vehicles/scorpion", "near"), ("vehicles/scorpion", "far"), ("vehicles/pelican", "far")})
+        for (key, lod), spec in low.items():
+            self.assertEqual({p.split("_")[0] for p in spec["parts"]}, {"G4"} if key == "vehicles/scorpion" else {"G2"}, (key, lod))
+        self.assertTrue({9, 10} <= set(low[("vehicles/scorpion", "near")]["keep_nodes"]))
+        self.assertTrue({8, 9, 10} <= set(low[("vehicles/scorpion", "far")]["keep_nodes"]))
+
     def test_the_converter_reads_a_far_cut_for_exactly_these_models(self):
-        self.assertEqual(cm.VEHICLE_FAR_CUTS, {DROPSHIP, WRAITH})
-        self.assertEqual({k.replace("/", "\\") for k, lod in bcv.VEHICLE_CUTS if lod == "far"}, {"vehicles\\c_dropship", "vehicles\\wraith"})
-        self.assertIsNotNone(cm.halo_lods_of(DROPSHIP))   # still Halo's slots: the cuts replace the geometry, not the LOD rule
+        self.assertEqual(cm.VEHICLE_FAR_CUTS, {DROPSHIP, WRAITH, SCORPION, PELICAN})
+        self.assertEqual({k.replace("/", "\\") for k, lod in bcv.VEHICLE_CUTS if lod == "far"},
+                         {"vehicles\\c_dropship", "vehicles\\wraith", "vehicles\\scorpion", "vehicles\\pelican"})
+        for path in (DROPSHIP, SCORPION, PELICAN):
+            self.assertIsNotNone(cm.halo_lods_of(path))   # still Halo's slots: the cuts replace the geometry, not the LOD rule
         text = (ROOT / "tools/assets/convert_models.py").read_text(encoding="utf-8")
         self.assertIn("FAR_OVERRIDE.update(i3.model_overrides(m, t, names, name, far=True))", text)
         self.assertIn("not has_far_cut(gi) and", text)    # a far cut is never aliased to the near geometry
 
     def test_the_invented_far_switch(self):
         """Dreamcast departure: both tags have all-zero detail_cutoff_pixels (OpenCE never leaves the near slot); lod_cutoff[1] is invented."""
-        self.assertEqual(ev.INVENTED_FAR_PIXELS, {DROPSHIP: 100.0, WRAITH: 60.0})
+        self.assertEqual(ev.INVENTED_FAR_PIXELS, {DROPSHIP: 100.0, WRAITH: 60.0, PELICAN: 115.0})
+        self.assertEqual(ev.invented_far_cutoff(PELICAN, (0.0, 0.0, 0.0, 175.0, 300.0)), (0.0, 115.0, 0.0, 175.0, 300.0))   # the Pelican tag's own
+        self.assertEqual(ev.invented_far_cutoff(SCORPION, (0.0, 20.0, 50.0, 100.0, 200.0)), (0.0, 20.0, 50.0, 100.0, 200.0))   # OpenCE's 20 px kept
         self.assertEqual(ev.invented_far_cutoff(DROPSHIP, (0.0,) * 5), (0.0, 100.0, 0.0, 0.0, 0.0))
         self.assertEqual(ev.invented_far_cutoff(WRAITH, (0.0,) * 5), (0.0, 60.0, 0.0, 0.0, 0.0))
         self.assertEqual(ev.invented_far_cutoff(DROPSHIP, (0.0, 40.0, 0.0, 0.0, 0.0)), (0.0, 40.0, 0.0, 0.0, 0.0))   # a tag cutoff wins
@@ -133,7 +154,10 @@ class VehicleCutTests(unittest.TestCase):
 
     def test_the_built_maps_carry_the_cuts(self):
         """models.json "triangles" / "vertices" are lod0 + lod1; the tier table repeats the near geometry. Skips a map whose import/3d lacks the cut."""
-        want = {DROPSHIP: ("vehicles/c_dropship", (1504, 1737), (537, 786)), WRAITH: ("vehicles/wraith", (1086, 1200), (415, 581))}
+        # far: what lod1 adds to the pak. The Scorpion's far is 331 / 538 as drawn, but its treads (G5, 44 / 52) are one geometry near and far
+        # (aliased), so lod1 adds 287 / 486; the Pelican's near (the tier row's Balanced = medium = its low slot) is Halo's own 972 / 1409.
+        want = {DROPSHIP: ("vehicles/c_dropship", (1504, 1737), (537, 786)), WRAITH: ("vehicles/wraith", (1086, 1200), (415, 581)),
+                SCORPION: ("vehicles/scorpion", (423, 735), (287, 486)), PELICAN: ("vehicles/pelican", (972, 1409), (670, 1010))}
         seen = 0
         for name, models in built_models():
             for m in models:
@@ -146,8 +170,9 @@ class VehicleCutTests(unittest.TestCase):
                 tier = m["tiers"][0]
                 self.assertEqual((tier["triangles"], tier["vertices"]), near, f"{name} {m['name']}")
                 self.assertEqual((m["triangles"] - near[0], m["vertices"] - near[1]), far, f"{name} {m['name']}")
-                if "vehicle_lod" in m:
-                    self.assertEqual((m["vehicle_lod"]["near_tris"], m["vehicle_lod"]["far_tris"]), (near[0], far[0]))
+                if "vehicle_lod" in m:   # the report counts the far as drawn (every region): the Scorpion 287 + its treads 44
+                    drawn_far = 331 if m["name"] == SCORPION else far[0]
+                    self.assertEqual((m["vehicle_lod"]["near_tris"], m["vehicle_lod"]["far_tris"]), (near[0], drawn_far))
         if not seen:
             self.skipTest("no built map with a cut in import/3d")
 
@@ -159,7 +184,7 @@ class VehicleCutTests(unittest.TestCase):
                     seen += 1
                     self.assertAlmostEqual(t["lod_cutoff"][1], ev.INVENTED_FAR_PIXELS[t["path"]], places=3, msg=str(path))
         if not seen:
-            self.skipTest("no vehicles.json with a dropship or Wraith type")
+            self.skipTest("no vehicles.json with a dropship, Wraith or Pelican type")
 
 
 @unittest.skipUnless((BUILD / "a10" / "models.json").exists(), "a10 models.json not built")

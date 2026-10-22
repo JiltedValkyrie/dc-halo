@@ -119,7 +119,10 @@ REQUIRED_ENTERABLE = {"vehicles\\warthog\\warthog": ("w-driver", "w-passenger", 
 # (vehicle.c vehicle_lod, pixels of a 640 wide frame, focal 457). Picked per model radius so the far cut's worst surface error stays near 3 px
 # at the switch: dropship radius 5.4 wu, 100 px at about 49 wu (far cut max error 0.36 wu = 3.3 px, p99 2.6 px); Wraith radius 1.7 wu, 60 px at
 # about 26 wu (max 0.13 wu = 2.3 px). Only applied while the tag's own cutoff for the slot is 0 (a model with Halo cutoffs keeps them).
-INVENTED_FAR_PIXELS = {"vehicles\\c_dropship\\c_dropship": 100.0, "vehicles\\wraith\\wraith": 60.0}
+# Pelican (2026-10-21): low cutoff 0 too (tag (0, 0, 0, 175, 300)) and super low = low, so OpenCE never switches; radius 5.6 wu, 115 px at about
+# 45 wu (far cut max 0.29 wu = 3.0 px, p99 2.5 px). The Scorpion is not here: its tag has a low cutoff of 20 px (OpenCE's own switch, kept;
+# the far cut's worst error there is 0.31 wu = 1.4 px).
+INVENTED_FAR_PIXELS = {"vehicles\\c_dropship\\c_dropship": 100.0, "vehicles\\wraith\\wraith": 60.0, "vehicles\\pelican\\pelican": 115.0}
 VEHICLE_NEAR_SLOT = 1   # src/vehicle.h VEHICLE_NEAR_SLOT: lod_cutoff index the near mesh starts at
 # Build-time thresholds of the spec's "Disc, RAM and VRAM budget" table
 LIMIT_FILE = 64 * 1024
