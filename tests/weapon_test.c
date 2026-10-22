@@ -198,7 +198,7 @@ static void v3_tables(void) {
 }
 
 /* A blob the loader must refuse and leave the table alone: wrong version, a stray material response index, a trigger naming a
- * projectile that is not there. Offsets: header 120 B (projectile_off at 40, trigger_off at 20, aifire_off at 52), projectile record 200 B with
+ * projectile that is not there. Offsets: header 132 B (projectile_off at 40, trigger_off at 20, aifire_off at 52, tint_off at 124), projectile record 200 B with
  * response_index at +164, trigger record 192 B with projectile_def at +80. */
 static void refuses_bad_v3(const char *path) {
     static uint8_t blob[65536];
@@ -211,7 +211,9 @@ static void refuses_bad_v3(const char *path) {
     memcpy(&projectile_off, blob + 40, 4);
     memcpy(&trigger_off, blob + 20, 4);
     memcpy(&aifire_off, blob + 52, 4);
-    CHECK(blob[4] == 7 && weapon_defs_load(blob, (uint32_t)n) == 0, "the file is version 7 and loads again");
+    CHECK(blob[4] == 8 && weapon_defs_load(blob, (uint32_t)n) == 0, "the file is version 8 and loads again");
+    blob[4] = 7;
+    CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 7 is refused (no change colours or tints, a 120 byte header)");
     blob[4] = 6;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 6 is refused (no defense block, a 112 byte header)");
     blob[4] = 5;
@@ -222,13 +224,35 @@ static void refuses_bad_v3(const char *path) {
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 3 is refused (this file's blocks are v6: the old reader would misread them)");
     blob[4] = 2;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 2 is refused");
-    blob[4] = 8;
+    blob[4] = 9;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "a future version is refused");
-    blob[4] = 7;
+    blob[4] = 8;
     uint8_t defense = blob[aifire_off + 188];   /* v7: the first AI fire row's defense index */
     blob[aifire_off + 188] = 200;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "an AI fire row naming a defense row past the table is refused");
     blob[aifire_off + 188] = defense;
+    uint32_t appear_off, tint_off;   /* v8 */
+    uint16_t tint_count;
+    memcpy(&appear_off, blob + 120, 4);
+    memcpy(&tint_off, blob + 124, 4);
+    memcpy(&tint_count, blob + 128, 2);
+    const uint8_t first = blob[appear_off + 12], count = blob[appear_off + 13];
+    blob[appear_off + 12] = 0; blob[appear_off + 13] = (uint8_t)(tint_count + 1);
+    CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "a variant naming tint rows past the table is refused");
+    blob[appear_off + 12] = WPN_NO_TINT; blob[appear_off + 13] = 1;
+    CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "no tint with a count is refused");
+    blob[appear_off + 12] = first; blob[appear_off + 13] = count;
+    if (tint_count) {
+        const uint8_t source = blob[tint_off + 5];
+        blob[tint_off + 5] = WPN_CHANGE_COLORS;
+        CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "a tint naming a fifth change colour is refused");
+        blob[tint_off + 5] = source;
+        float c, big = 2.0f;
+        memcpy(&c, blob + tint_off + 12, 4);
+        memcpy(blob + tint_off + 12, &big, 4);
+        CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "a tint colour past 1 is refused");
+        memcpy(blob + tint_off + 12, &c, 4);
+    }
     blob[projectile_off + 164] = 255;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "a material response index past the table is refused");
     blob[projectile_off + 160] = 0;
@@ -484,23 +508,24 @@ static void v4_c40(const char *path) {
 #define SYN_DAMAGES 3
 #define SYN_TRIGGERS 1   /* v6: the one vehicle weapon's trigger */
 static uint8_t syn[9216];
-static uint32_t syn_off[17];
+static uint32_t syn_off[19];
 
 static void put16(uint32_t at, uint16_t v) { memcpy(syn + at, &v, 2); }
 static void put32(uint32_t at, uint32_t v) { memcpy(syn + at, &v, 4); }
 
 static uint32_t build_synthetic(void) {
     memset(syn, 0, sizeof(syn));
-    const uint32_t sizes[17] = { 9 * sizeof(wpn_def_t), SYN_TRIGGERS * sizeof(wpn_trigger_def_t), 0, SYN_VARIANTS * sizeof(wpn_variant_t), 0,
+    const uint32_t sizes[19] = { 9 * sizeof(wpn_def_t), SYN_TRIGGERS * sizeof(wpn_trigger_def_t), 0, SYN_VARIANTS * sizeof(wpn_variant_t), 0,
                                  SYN_PROJECTILES * sizeof(wpn_projectile_def_t),
                                  sizeof(wpn_response_t), sizeof(wpn_difficulty_t), SYN_VARIANTS * sizeof(wpn_ai_fire_t), SYN_DAMAGES * sizeof(wpn_damage_def_t),
                                  SYN_PROJECTILES * sizeof(wpn_projectile_damage_t), SYN_BODIES * sizeof(wpn_body_t),
                                  8 * sizeof(wpn_melee_t) + WPN_MAT_COUNT * 4,
-                                 sizeof(wpn_ai_fire_t), sizeof(wpn_mount_t), 4u * (SYN_TRIGGERS + SYN_PROJECTILES), 0 };   /* v6: vfire, mounts, sounds; v7: no defense rows */
-    uint32_t at = 120;
-    for (int i = 0; i < 17; i++) { syn_off[i] = at; at += sizes[i]; }
+                                 sizeof(wpn_ai_fire_t), sizeof(wpn_mount_t), 4u * (SYN_TRIGGERS + SYN_PROJECTILES), 0,   /* v6: vfire, mounts, sounds; v7: no defense rows */
+                                 SYN_VARIANTS * sizeof(wpn_appear_t), sizeof(wpn_tint_t) };   /* v8: the appearance rows, one tint */
+    uint32_t at = 132;
+    for (int i = 0; i < 19; i++) { syn_off[i] = at; at += sizes[i]; }
     memcpy(syn, "DCWP", 4);
-    put16(4, 7); put16(6, 9); put16(8, SYN_TRIGGERS); put16(10, 0); put16(12, SYN_VARIANTS); put16(14, 0);
+    put16(4, 8); put16(6, 9); put16(8, SYN_TRIGGERS); put16(10, 0); put16(12, SYN_VARIANTS); put16(14, 0);
     put32(16, syn_off[0]); put32(20, syn_off[1]); put32(24, syn_off[2]); put32(28, syn_off[3]); put32(32, syn_off[4]);
     put16(36, SYN_PROJECTILES); put16(38, 1); put32(40, syn_off[5]); put32(44, syn_off[6]);
     put32(48, syn_off[7]); put32(52, syn_off[8]); put32(56, syn_off[9]); put32(60, syn_off[10]); put32(64, syn_off[11]);
@@ -508,6 +533,19 @@ static uint32_t build_synthetic(void) {
     put16(80, 1); put16(82, 1); put32(84, syn_off[13]); put32(88, syn_off[14]); put32(92, syn_off[15]);   /* v6: one vehicle weapon, one mount */
     put16(96, 2); put16(98, 0); put32(100, 0x447A0000u); put32(104, 0x447A0000u); put32(108, 0x447A0000u);   /* v6: the run-over damage: damage effect 2, 1000 */
     put32(112, syn_off[16]); put16(116, 0); put16(118, 0);   /* v7: the defense block, empty */
+    put32(120, syn_off[17]); put32(124, syn_off[18]); put16(128, 1); put16(130, 0);   /* v8: variant 0 has the one tint (the Jackal shield's numbers) */
+    for (int k = 0; k < SYN_VARIANTS; k++) {
+        wpn_appear_t ap; memset(&ap, 0xFF, sizeof(ap));
+        ap.change_color[2][0] = 33; ap.change_color[2][1] = 54; ap.change_color[2][2] = 255;
+        ap.tint_first = k == 0 ? 0 : WPN_NO_TINT; ap.tint_count = k == 0 ? 1 : 0; ap.pad[0] = ap.pad[1] = 0;
+        memcpy(syn + syn_off[17] + k * sizeof(ap), &ap, sizeof(ap));
+    }
+    {
+        wpn_tint_t t; memset(&t, 0, sizeof(t));
+        t.model_tag = 2628; t.shader = 6; t.source = 2; t.input = WPN_TINT_IN_SHIELD_DAMAGE; t.map = 2; t.bounds = WPN_TINT_BOUNDS_NORMALIZE;
+        t.lower[1] = t.lower[2] = t.lower[3] = 1.0f; t.upper[0] = t.upper[1] = t.upper[2] = t.upper[3] = 1.0f; t.color1[1] = 1.0f; t.fn_lower = 0.5f; t.fn_upper = 1.0f;
+        memcpy(syn + syn_off[18], &t, sizeof(t));
+    }
     {   /* the vehicle weapon (record 8): one trigger (index 0) on projectile 1, chamber 9 ticks, a charge sound; its gunner fire row; a turret mount */
         wpn_def_t w; memset(&w, 0, sizeof(w)); w.tag = 900; w.trigger_count = 1; w.first_trigger = 0; w.chamber_ticks = 9; w.charge_sound = 4321;
         w.rounds_loaded_maximum = 10; w.rounds_reloaded = 10; w.rounds_total_initial = 50;
@@ -605,6 +643,13 @@ static void synthetic(void) {
         CHECK(wpn_vehicle_collision(vc) == wpn_damage_at(2) && NEAR(vc[1], 1000.0f), "the run-over damage effect and amounts");
     }
     CHECK(wpn_variant_count() == 2 && wpn_body_count() == 2 && wpn_player_body() == wpn_body_at(1), "synthetic counts, player body 1");
+    {   /* v8: the appearance rows and the tint */
+        const wpn_appear_t *a0 = wpn_appear_at(0), *a1 = wpn_appear_at(1);
+        const wpn_tint_t *t = wpn_tint_at(0);
+        CHECK(a0 && a1 && wpn_appear_at(2) == NULL && a0->tint_first == 0 && a0->tint_count == 1 && a1->tint_first == WPN_NO_TINT &&
+              a0->change_color[2][2] == 255 && a0->change_color[0][0] == 255, "v8 appearance rows read back");
+        CHECK(t && t->model_tag == 2628 && t->shader == 6 && t->source == 2 && NEAR(t->fn_lower, 0.5f) && wpn_tint_at(1) == NULL, "v8 tint row reads back");
+    }
     {
         const wpn_melee_t *m = weapon_melee(3);
         CHECK(m->damage_sound == 77 && m->anim_sound == 78 && NEAR(m->damage_lo, 50.0f) && NEAR(m->response_hi, 2.0f) && m->damage == 2 && m->response == 1 &&
@@ -635,7 +680,7 @@ static void synthetic(void) {
 
     /* every break below must be refused, the good table kept */
     struct { const char *what; uint32_t at; uint32_t value; int bytes; } breaks[] = {
-        { "version 3", 4, 3, 2 }, { "version 4", 4, 4, 2 }, { "version 5", 4, 5, 2 }, { "version 6", 4, 6, 2 }, { "version 8", 4, 8, 2 }, { "magic", 0, 0x58585858u, 4 },
+        { "version 3", 4, 3, 2 }, { "version 4", 4, 4, 2 }, { "version 5", 4, 5, 2 }, { "version 6", 4, 6, 2 }, { "version 7", 4, 7, 2 }, { "version 9", 4, 9, 2 }, { "magic", 0, 0x58585858u, 4 },
         { "weapon count not 8 + the vehicle weapons", 6, 8, 2 }, { "vehicle weapon count past the table", 80, 9, 2 },
         { "mount count past the table", 82, 13, 2 }, { "vfire block moved", 84, 96, 4 },
         { "mount names a player kind", syn_off[14] + offsetof(wpn_mount_t, weapon), 3, 2 },
@@ -668,6 +713,12 @@ static void synthetic(void) {
         { "player body past the bodies", 72, 2, 2 },
         { "damage count past the table", 68, 33, 2 }, { "body count past the table", 70, 17, 2 },
         { "difficulty block moved", 48, 0, 4 },
+        { "v8 tint: a fifth change colour", syn_off[18] + offsetof(wpn_tint_t, source), 4, 1 },
+        { "v8 tint: a transition past cosine", syn_off[18] + offsetof(wpn_tint_t, map), 6, 1 },
+        { "v8 tint: a colour past 1", syn_off[18] + offsetof(wpn_tint_t, lower) + 4, 0x40000000u, 4 },
+        { "v8 tint: NaN bound", syn_off[18] + offsetof(wpn_tint_t, fn_upper), 0x7FC00000u, 4 },
+        { "v8 appearance: tint rows past the table", syn_off[17] + offsetof(wpn_appear_t, tint_count), 2, 1 },
+        { "v8 tint count past the table", 128, WPN_MAX_TINTS + 1, 2 },
     };
     for (unsigned k = 0; k < sizeof(breaks) / sizeof(breaks[0]); k++) {
         uint8_t saved[4];
@@ -939,7 +990,7 @@ int main(int argc, char **argv) {
         synthetic();
         weapon_defs_reset();
         CHECK(!weapon_defs_loaded() && NEAR(wpn_difficulty(WPN_DIFF_ENEMY_DAMAGE, 3), 1.0f) && wpn_difficulty_row(0) == NULL && wpn_variant_ai_fire(10) == NULL &&
-              wpn_player_body() == NULL && wpn_body_at(0) == NULL && wpn_body_count() == 0 && wpn_variant_count() == 0 && wpn_ai_fire_at(0) == NULL,
+              wpn_player_body() == NULL && wpn_body_at(0) == NULL && wpn_body_count() == 0 && wpn_variant_count() == 0 && wpn_ai_fire_at(0) == NULL && wpn_appear_at(0) == NULL && wpn_tint_at(0) == NULL,
               "after a reset the v4 readers are neutral (difficulty 1.0, everything else NULL)");
     } else printf("SKIP weapons.bin tests: no file given\n");
     printf("%d checks\n", checks);

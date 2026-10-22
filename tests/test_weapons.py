@@ -51,14 +51,14 @@ class HostTests(unittest.TestCase):
 
 
 class Bin:
-    """weapons.bin v7 split into its blocks (tools/assets/export_weapons.py)."""
+    """weapons.bin v8 split into its blocks (tools/assets/export_weapons.py)."""
 
     def __init__(self, path):
         self.data = path.read_bytes()
         h = struct.unpack_from(ex.HEADER, self.data, 0)
         self.header = h
         (magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io, npj, nr, po, ro, dfo, afo, dmo, pdo, bdo, ndm, nbd, player, _, mo,
-         nvw, nmt, vfo, mto, so, vc, _pad, vc0, vc1, vc2, dfn_off, ndef, _pad3) = h
+         nvw, nmt, vfo, mto, so, vc, _pad, vc0, vc1, vc2, dfn_off, ndef, _pad3, appear_off, tint_off, ntint, _pad4) = h
         self.vehicle_collision, self.vehicle_collision_damage = vc, (vc0, vc1, vc2)
         self.player_body = player
         d = self.data
@@ -87,7 +87,10 @@ class Bin:
         self.super_sounds = struct.unpack_from("<%dI" % npj, d, so + 4 * nt)
         assert dfn_off == so + 4 * (nt + npj)   # v7: the defense block follows the sounds
         self.defenses = [struct.unpack_from(ex.DEFENSE, d, dfn_off + 76 * i) for i in range(ndef)]
-        self.end = dfn_off + 76 * ndef
+        assert appear_off == dfn_off + 76 * ndef and tint_off == appear_off + 16 * nv   # v8: appear (per variant), then the tints
+        self.appear = [struct.unpack_from(ex.APPEAR, d, appear_off + 16 * i) for i in range(nv)]
+        self.tints = [struct.unpack_from(ex.TINT, d, tint_off + 72 * i) for i in range(ntint)]
+        self.end = tint_off + 72 * ntint
         self.variant_tags = sorted(self.variants)   # the variant block is sorted by tag; aifire[i] is variant_tags[i]
 
     def trigger(self, weapon, index=0):
@@ -165,9 +168,9 @@ class WeaponsBinTests(unittest.TestCase):
 
     def test_layout(self):
         magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io, npj, nr, po, ro = self.header[:16]
-        self.assertEqual((magic, version, nw, ng), (b"DCWP", 7, 10, 2))          # v6: + the hog gun and the scorpion cannon of the cinematic vehicles; v7: defenses
+        self.assertEqual((magic, version, nw, ng), (b"DCWP", 8, 10, 2))          # v6: + the hog gun and the scorpion cannon of the cinematic vehicles; v7: defenses; v8: tints
         self.assertEqual(len(self.data), self.bin.end)                           # the sixteen blocks follow each other exactly
-        self.assertEqual(wo, 120)
+        self.assertEqual(wo, 132)
         self.assertEqual([w[0] for w in self.weapons], [2136, 1164, 2747, 2512, NONE, NONE, NONE, NONE])   # record index = WPN_* kind
         self.assertNotIn(1485, [w[0] for w in self.weapons])                     # vehicle weapons stay out
         self.assertEqual(sorted(self.variants), list(self.variants))
@@ -333,11 +336,11 @@ class WeaponsBinV4Tests(unittest.TestCase):
 
     def test_header_and_sizes(self):
         b = self.bin
-        self.assertEqual(struct.calcsize(ex.HEADER), 120)
+        self.assertEqual(struct.calcsize(ex.HEADER), 132)
         self.assertEqual([struct.calcsize(f) for f in (ex.DIFFICULTY, ex.AIFIRE, ex.DAMAGE, ex.PROJDMG, ex.BODY)], [320, 192, 144, 4, 512])
         self.assertEqual((len(b.aifire), len(b.variants), len(b.projdmg), len(b.projectiles)), (14, 14, 10, 10))
         self.assertEqual((len(b.damages), len(b.bodies), b.player_body), (20, 6, 5))   # 8 of the projectiles, 8 more: the melee jpt!s, 3 the vehicle projectiles and the run-over (v6)
-        self.assertEqual(ex.VERSION, 7)
+        self.assertEqual(ex.VERSION, 8)
         self.assertEqual([struct.calcsize(f) for f in (ex.MELEE, ex.MELEE_MATERIALS)], [40, 132])
 
     def test_difficulty_rows(self):
@@ -693,6 +696,34 @@ class AllMapsTests(unittest.TestCase):
             for row in Bin(path).defenses:
                 self.assertIn(row[2], (0, 4 + 1), path.parent.name)
 
+    def test_jackal_shield_tint(self):
+        """P2 (docs/ENEMY_BEHAVIOUR.md "Jackal shield colour, P2"): every map with Jackals has one tint row, the `jackal shield` sotr stage 3 of
+        the Jackal model (change colour C, A out = recent shield damage, very early, clip and normalize 0.5..1, flashing to color1 red), shared by
+        the minor (blue) and the major (gold); no other variant has a tint (rasterizer_xbox_transparent_geometry.c:2328-2378)."""
+        self.assertEqual([struct.calcsize(f) for f in (ex.APPEAR, ex.TINT)], [16, 72])
+        paths = sorted(p for p in (ROOT / "assets_build").glob("*/weapons.bin"))
+        if not paths:
+            self.skipTest("no weapons.bin built")
+        for path in paths:
+            b, name = Bin(path), path.parent.name
+            self.assertLessEqual(len(b.tints), ex.MAX_TINTS, name)
+            for tag, ap in zip(b.variant_tags, b.appear):
+                first, count = ap[12], ap[13]
+                self.assertTrue((first == 0xFF and count == 0) or first + count <= len(b.tints), (name, tag))
+            jackals = [(tag, ap) for tag, ap in zip(b.variant_tags, b.appear) if ap[13]]
+            if not b.tints:
+                self.assertEqual(jackals, [], name)
+                continue
+            self.assertEqual(len(b.tints), 1, name)
+            t = b.tints[0]
+            self.assertEqual(t[1:6], (6, 2, 1, 2, 1), name)                      # shader 6, change colour C, shield damage, very early, normalize
+            self.assertEqual(t[6:10], (0.0, 1.0, 1.0, 1.0), name)              # lower a r g b
+            self.assertEqual(t[10:14], (1.0, 1.0, 1.0, 1.0), name)             # upper
+            self.assertEqual(t[14:18], (0.0, 1.0, 0.0, 0.0), name)             # color1: red
+            self.assertEqual(t[18:21], (0.5, 1.0, 0.0), name)                  # the function's bounds, no scale
+            colours = sorted(tuple(ap[6:9]) for _, ap in jackals)
+            self.assertEqual(colours, [(33, 54, 255), (255, 173, 26)], name)   # change colour C: minor blue, major gold
+
     def test_every_map(self):
         paths = sorted(p for p in (ROOT / "assets_build").glob("*/weapons.bin"))
         if not paths:
@@ -701,7 +732,7 @@ class AllMapsTests(unittest.TestCase):
         for path in paths:
             b = Bin(path)
             name = path.parent.name
-            self.assertEqual(b.header[1], 7, name)
+            self.assertEqual(b.header[1], 8, name)
             self.assertEqual(b.header[2], 8 + len(b.vehicle_weapons), name)
             self.assertEqual(len(b.data), b.end, name)
             self.assertEqual([w[0] != NONE for w in b.weapons[:4]], [True] * 4, name)
