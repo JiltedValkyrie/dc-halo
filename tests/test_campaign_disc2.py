@@ -84,13 +84,13 @@ class ModuleTests(unittest.TestCase):
         names = list(cc.PRED)
         self.assertEqual(["ai_status", "nonswarm", "/"], names[-3:])
         self.assertEqual(27, cc.AI_OPS["ai_spawn_actor"])
-        self.assertEqual(27, max(cc.AI_OPS.values()))
+        self.assertEqual(28, max(cc.AI_OPS.values()))   # 28: AI_OP_TELEPORT (free actors) after it
         h = (ROOT / "src/campaign.h").read_text(encoding="utf-8")
         self.assertIn("#define CAMP_AI_OP_SPAWN_ACTOR 27", h)
         self.assertIn("#define CAMP_P_DIV (CAMP_P_NONSWARM + 1)", h)
         ai_h = (ROOT / "src/ai.h").read_text(encoding="utf-8")
         ops = re.search(r"enum \{ (AI_OP_MAGIC_SEE.*?)AI_OP_COUNT \}", ai_h, re.S).group(1)
-        self.assertEqual(27, len(re.findall(r"\bAI_OP_[A-Z_]+", ops)) - 1)   # AI_OP_SPAWN_ACTOR is the 28th value, 27
+        self.assertEqual(28, len(re.findall(r"\bAI_OP_[A-Z_]+", ops)) - 1)   # AI_OP_SPAWN_ACTOR 27, AI_OP_TELEPORT 28 (the last values)
 
 
 class _MapCase:
@@ -233,13 +233,13 @@ class RealD20Tests(_MapCase, unittest.TestCase):
 @needs("c10")
 class RealC10Tests(_MapCase, unittest.TestCase):
     NAME, MAP_INDEX = "c10", 5
-    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 99, 15, 83, 1196, 25, 45, 0, 69
+    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 99, 15, 83, 1209, 25, 45, 0, 69
     SPAWN_ACTOR, NONSWARM, DIV = 0, 0, 0
     WINS = ("mission_swamp_b",)
     BSPS = ('c10_exteriora', 'c10_interiora', 'c10_interiorb', 'c10_interiorc', 'c10_interiord', 'c10_exteriorb')
     STARTS = (0, 1, 2, 3, 4, 5)
-    UNITS = {"characters\\flood_infection\\flood_infection": 54, "characters\\flood_infection\\flood_infection nopop": 765, "characters\\floodcombat elite\\floodcombat elite": 214, "characters\\floodcombat_human\\floodcombat_human": 35, "characters\\grunt\\grunt": 60, "characters\\jackal\\jackal": 43, "characters\\jackal\\jackal major": 1, "characters\\marine\\marine": 19, "characters\\monitor\\monitor": 1, "characters\\sentinel\\sentinel": 4}
-    EXPECTED_SKIPS = {"ai_allegiance": 1, "ai_attach": 1, "ai_attach_free": 13, "ai_command_list_by_unit": 10, "ai_disregard": 3, "ai_maneuver": 2, "camera_set_first_person": 4, "cinematic_screen_effect_set_video": 3, "cinematic_set_title": 10, "custom_animation": 20, "device_set_position": 1, "effect_new_on_object_marker": 1, "game_difficulty_get_real": 1, "garbage_collect_now": 7, "object_cannot_take_damage": 3, "object_create_anew_containing": 6, "object_destroy_containing": 19, "object_pvs_activate": 12, "object_set_scale": 5, "object_teleport": 44, "objects_attach": 12, "objects_detach": 5, "recording_kill": 17, "recording_play": 28, "recording_play_and_delete": 1, "recording_play_and_hover": 1, "recording_time": 2, "set": 3, "sound_class_set_gain": 72, "unit_custom_animation_at_frame": 5, "unit_get_custom_animation_time": 8, "unit_get_health": 1, "unit_impervious": 6, "unit_set_current_vitality": 1, "unit_set_enterable_by_player": 1, "unit_set_maximum_vitality": 1, "unit_set_seat": 1, "unit_stop_custom_animation": 7, "unit_suspended": 6, "vehicle_hover": 2}
+    UNITS = {"characters\\flood_infection\\flood_infection": 63, "characters\\flood_infection\\flood_infection nopop": 765, "characters\\floodcombat elite\\floodcombat elite": 214, "characters\\floodcombat_human\\floodcombat_human": 35, "characters\\grunt\\grunt": 60, "characters\\jackal\\jackal": 43, "characters\\jackal\\jackal major": 1, "characters\\marine\\marine": 22, "characters\\monitor\\monitor": 2, "characters\\sentinel\\sentinel": 4}
+    EXPECTED_SKIPS = {"ai_allegiance": 1, "ai_attach": 1, "ai_disregard": 3, "ai_maneuver": 2, "camera_set_first_person": 4, "cinematic_screen_effect_set_video": 3, "cinematic_set_title": 10, "custom_animation": 20, "device_set_position": 1, "effect_new_on_object_marker": 1, "game_difficulty_get_real": 1, "garbage_collect_now": 7, "object_cannot_take_damage": 3, "object_create_anew_containing": 5, "object_destroy_containing": 8, "object_pvs_activate": 12, "object_set_scale": 5, "object_teleport": 22, "objects_attach": 12, "objects_detach": 5, "recording_kill": 17, "recording_play": 28, "recording_play_and_delete": 1, "recording_play_and_hover": 1, "recording_time": 2, "set": 3, "sound_class_set_gain": 72, "unit_custom_animation_at_frame": 5, "unit_get_custom_animation_time": 8, "unit_get_health": 1, "unit_impervious": 6, "unit_set_current_vitality": 1, "unit_set_enterable_by_player": 1, "unit_set_maximum_vitality": 1, "unit_set_seat": 1, "unit_stop_custom_animation": 7, "unit_suspended": 6, "vehicle_hover": 2}
 
 
 @needs("c20")
@@ -261,13 +261,13 @@ class RealC20Tests(_MapCase, unittest.TestCase):
 class RealD40Tests(_MapCase, unittest.TestCase):
     NAME, MAP_INDEX = "d40", 9
     UNRESOLVED = [("enc2_2_cov", "squad2")]   # actor type -1 (OpenCE encounter_place_actor :3235 places nothing)
-    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 136, 16, 120, 947, 57, 8, 0, 56
+    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 136, 16, 120, 982, 57, 8, 0, 56
     SPAWN_ACTOR, NONSWARM, DIV = 12, 0, 0
     WINS = ("endgame_cinematics",)
     BSPS = ('d40a', 'd40b', 'd40c', 'd40d', 'd40e', 'd40f', 'd40g', 'd40h', 'd40_terrain', 'd40_space')
     STARTS = (0, 1, 2, 3, 4, 5, 6, 7)
-    UNITS = {"characters\\elite\\elite special": 23, "characters\\flood_infection\\flood_infection": 610, "characters\\floodcarrier\\floodcarrier": 21, "characters\\floodcombat elite\\floodcombat elite": 85, "characters\\floodcombat_human\\floodcombat_human": 73, "characters\\grunt\\grunt specops": 58, "characters\\hunter\\hunter": 8, "characters\\monitor\\monitor_no_light": 1, "characters\\sentinel\\sentinel": 68}
-    EXPECTED_SKIPS = {"ai_attach_free": 10, "ai_command_list_by_unit": 14, "ai_detach": 1, "ai_go_to_vehicle": 1, "ai_link_activation": 6, "ai_maneuver": 1, "ai_vehicle_encounter": 2, "breakable_surfaces_enable": 3, "breakable_surfaces_reset": 2, "cinematic_set_title": 4, "custom_animation": 24, "damage_object": 10, "device_get_power": 8, "effect_new": 155, "effect_new_on_object_marker": 2, "game_difficulty_get_real": 1, "game_lost": 1, "hud_get_timer_ticks": 4, "hud_set_timer_position": 1, "hud_set_timer_time": 1, "hud_set_timer_warning_time": 1, "numeric_countdown_timer_set": 1, "numeric_countdown_timer_stop": 1, "object_can_take_damage": 4, "object_cannot_take_damage": 4, "object_create_anew_containing": 4, "object_create_containing": 1, "object_destroy_all": 1, "object_destroy_containing": 5, "object_pvs_activate": 6, "object_set_permutation": 4, "object_set_ranged_attack_inhibited": 1, "object_teleport": 23, "objects_attach": 2, "objects_detach": 2, "pause_hud_timer": 5, "recording_kill": 2, "recording_play": 6, "recording_time": 4, "scenery_animation_start": 1, "show_hud_timer": 6, "sound_class_set_gain": 2, "unit_custom_animation_at_frame": 2, "unit_get_custom_animation_time": 4, "unit_get_health": 8, "unit_set_emotion": 11, "unit_set_seat": 1, "unit_stop_custom_animation": 6, "unit_suspended": 11, "vehicle_hover": 1, "x70_finale": 1}
+    UNITS = {"characters\\elite\\elite special": 23, "characters\\flood_infection\\flood_infection": 610, "characters\\floodcarrier\\floodcarrier": 23, "characters\\floodcombat elite\\floodcombat elite": 99, "characters\\floodcombat_human\\floodcombat_human": 82, "characters\\grunt\\grunt specops": 59, "characters\\hunter\\hunter": 8, "characters\\monitor\\monitor": 1, "characters\\monitor\\monitor_no_light": 1, "characters\\sentinel\\sentinel": 76}
+    EXPECTED_SKIPS = {"ai_detach": 1, "ai_go_to_vehicle": 1, "ai_link_activation": 6, "ai_maneuver": 1, "ai_vehicle_encounter": 2, "breakable_surfaces_enable": 3, "breakable_surfaces_reset": 2, "cinematic_set_title": 4, "custom_animation": 24, "damage_object": 10, "device_get_power": 8, "effect_new": 155, "effect_new_on_object_marker": 2, "game_difficulty_get_real": 1, "game_lost": 1, "hud_get_timer_ticks": 4, "hud_set_timer_position": 1, "hud_set_timer_time": 1, "hud_set_timer_warning_time": 1, "numeric_countdown_timer_set": 1, "numeric_countdown_timer_stop": 1, "object_can_take_damage": 4, "object_cannot_take_damage": 4, "object_create_anew_containing": 1, "object_create_containing": 1, "object_destroy_all": 1, "object_pvs_activate": 6, "object_set_permutation": 4, "object_set_ranged_attack_inhibited": 1, "object_teleport": 12, "objects_attach": 2, "objects_detach": 2, "pause_hud_timer": 5, "recording_kill": 2, "recording_play": 6, "recording_time": 4, "scenery_animation_start": 1, "show_hud_timer": 6, "sound_class_set_gain": 2, "unit_custom_animation_at_frame": 2, "unit_get_custom_animation_time": 4, "unit_get_health": 8, "unit_set_emotion": 11, "unit_set_seat": 1, "unit_stop_custom_animation": 6, "unit_suspended": 11, "vehicle_hover": 1, "x70_finale": 1}
 
 
 if __name__ == "__main__":
@@ -296,3 +296,35 @@ class D40Warthog(unittest.TestCase):
         self.assertEqual(14, sum(1 for p in comp.pred if p[0] == cc.PRED["veh_seat_test"]))
         logged = [k for k in comp.skips if "does not simulate" in str(k["reason"])]
         self.assertEqual({"ai_go_to_vehicle", "recording_play", "recording_time", "vehicle_hover"}, {k["op"] for k in logged})
+
+
+class FreeActors(unittest.TestCase):
+    """ai_attach_free (ai_script.c:3513: actor_create_for_unit with no encounter) on c10 (Jenkins' infection forms, the cinematic marines, the monitor) and d40 (the engine / bridge
+    sentinels, the hangar and launch Flood, the monitor): each biped is a named spawn row in encounter FREE = the scenario's encounter count (no scenario reference matches it), with
+    the biped's own unit (actors.c keeps it) and the call's variant; object_create(_anew)(_containing) makes it, object_teleport puts it on its flag (AI_OP_TELEPORT 28),
+    object_destroy_containing deletes it. Only c10 and d40 set FREE_ACTORS (the a10 .. b40 packages do not move)."""
+    EXPECT = {"c10": (13, 22), "d40": (35, 11)}   # free rows, compiled teleports
+
+    def test_only_c10_and_d40(self):
+        for name in campaign_maps.AVAILABLE:
+            self.assertEqual(name in ("c10", "d40"), bool(getattr(campaign_maps.load(name), "FREE_ACTORS", False)), name)
+        self.assertEqual(28, cc.AI_OPS["ai_teleport"])
+        self.assertIn("#define CAMP_AI_OP_TELEPORT 28", (ROOT / "src/campaign.h").read_text(encoding="utf-8"))
+
+    def test_rows_and_ops(self):
+        for name, (rows, teleports) in self.EXPECT.items():
+            if not (ROOT / f"assets_build/{name}/campaign/inventory.json").is_file():
+                self.skipTest(f"assets_build/{name} not built")
+            report = {}
+            cc.package(ROOT / "assets_build" / name, None, campaign_maps.load(name), dry_run=True, report=report)
+            inv = json.loads((ROOT / f"assets_build/{name}/campaign/inventory.json").read_text())
+            free = [s for s in report["audit"]["spawns"] if s.get("named") and s["encounter"] == "(free)"]
+            self.assertEqual(rows, len(free), name)
+            comp = report["compiler"]
+            self.assertEqual(teleports, sum(1 for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["ai"] and i[-1] == cc.AI_OPS["ai_teleport"]), name)
+            for op in ("ai_attach_free", "ai_command_list_by_unit"):
+                self.assertFalse([k for k in comp.skips if k["op"] == op], (name, op))
+            p = cc.read_package(ROOT / f"assets_build/{name}/campaign/{name}.dccp")
+            for s in free:
+                row = p["spawns"][s["id"]]
+                self.assertEqual(len(inv["encounters"]), row[1], s["named"])   # encounter FREE

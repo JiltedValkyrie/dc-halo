@@ -955,6 +955,7 @@ void ai_op(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g
 
 _Static_assert(AI_OP_LAND == CAMP_AI_OP_LAND, "campaign.h CAMP_AI_OP_LAND must equal AI_OP_LAND");
 _Static_assert(AI_OP_SPAWN_ACTOR == CAMP_AI_OP_SPAWN_ACTOR, "campaign.h CAMP_AI_OP_SPAWN_ACTOR must equal AI_OP_SPAWN_ACTOR");
+_Static_assert(AI_OP_TELEPORT == CAMP_AI_OP_TELEPORT, "campaign.h CAMP_AI_OP_TELEPORT must equal AI_OP_TELEPORT");
 
 void ai_land(const ai_state_t *s, campaign_t *c, gameplay_t *g, uint32_t ref, uint32_t flag) {
     if (flag >= c->point_count || flag >= 0xffffu) return;
@@ -967,6 +968,19 @@ void ai_land(const ai_state_t *s, campaign_t *c, gameplay_t *g, uint32_t ref, ui
         if (a) { memcpy(a->pos, at, sizeof(at)); memset(a->vel, 0, sizeof(a->vel)); }
         for (unsigned k = 0; k < g->persistent_count; k++)
             if (g->persistent[k].id == i) memcpy(g->persistent[k].pos, at, sizeof(at));
+    }
+}
+
+void ai_teleport(const ai_state_t *s, campaign_t *c, gameplay_t *g, uint32_t ref, uint32_t flag) {
+    if (flag >= c->point_count) return;
+    const campaign_point_t *p = &c->points[flag];
+    for (uint32_t i = 0; i < c->spawn_count && i < s->rows; i++) {
+        if (!campaign_spawn_alive(c, i) || !member_of(s, c, i, ref)) continue;
+        memcpy(c->spawns[i].pos, p->pos, sizeof(p->pos)); c->spawns[i].yaw = p->yaw; c->landing[i] = 0;
+        gameplay_actor_t *a = actor_of(g, i);
+        if (a) { memcpy(a->pos, p->pos, sizeof(p->pos)); a->yaw = p->yaw; memset(a->vel, 0, sizeof(a->vel)); }
+        for (unsigned k = 0; k < g->persistent_count; k++)
+            if (g->persistent[k].id == i) { memcpy(g->persistent[k].pos, p->pos, sizeof(p->pos)); g->persistent[k].yaw = p->yaw; }
     }
 }
 
