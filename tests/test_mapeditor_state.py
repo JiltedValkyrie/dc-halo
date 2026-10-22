@@ -686,6 +686,26 @@ class LodEdits(StateCase):
         self.assertEqual(s.set_cutscene_hidden(["pl:biped:0"], True).skipped[0][1], S.NOT_IN_CAMPAIGN_TEXT)
         self.assertEqual(s.set_cutscene_hidden(["gp:spawn:0"], True).changed, [])
 
+    def test_hide_on_a_placement_follows_the_cutscene_actor_it_is(self):
+        """casket_1: x10 creates the placement by name and draws it as its actor, so the Props panel shows and sets that row."""
+        s = self.state
+        for a in self.catalog.timeline("x10").actors:
+            a.name = self.catalog.inv["object names"][a.object_index]["name"]
+        self.cut("level:a10b")
+        s.set_cutscene_hidden([self.key(5)], True)                                 # box_1 hidden on its x10 actor row only
+        self.assertTrue(s.lookup("pl:scenery:0").cutscene_hidden)
+        self.assertIs(s.shared_fields(["pl:scenery:0"]).hidden.value, True)
+        self.assertFalse(s.lookup("pl:scenery:1").cutscene_hidden)                 # no name: no cutscene actor
+        self.assertEqual(s.set_cutscene_hidden(["pl:scenery:0"], False).changed, ["pl:scenery:0"])
+        self.assertEqual(cp.actor_override(s.profile, "x10", 5), {})
+        self.assertFalse(s.lookup("pl:scenery:0").cutscene_hidden)
+        s.set_cutscene_hidden(["pl:scenery:0"], True)
+        self.assertTrue(cp.actor_override(s.profile, "x10", 5)["cutscene_hidden"])
+        self.assertTrue(cp.placement_override(s.profile, "scenery", 0)["cutscene_hidden"])
+        s.undo()                                                                   # one step for both rows
+        self.assertEqual(cp.actor_override(s.profile, "x10", 5), {})
+        self.assertEqual(cp.placement_override(s.profile, "scenery", 0), {})
+
     def test_offset_moves_the_drawn_actor_keeps_the_scenario_pose_and_undoes(self):
         self.cut()
         s = self.state
