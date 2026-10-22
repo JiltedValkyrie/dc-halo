@@ -723,6 +723,23 @@ class Compiler:
         start = len(self.pred); self.token("const", value=12)
         self.emit("delay", start, 1)
 
+    def movie_events(self, script):
+        """The `movie` event of every scene of `script` (campaign_maps CINEMATIC_SCENES); a scene with "difficulty" plays only when
+        game_difficulty_get_real is one of them (the script's own branches on it are folded per scene by build_cinematics.py)."""
+        for index, (_, name, options) in enumerate(campaign_maps.cinematic_scenes(self.map)):
+            if name != script or "tail" in options: continue
+            levels = tuple(options.get("difficulty", ()))
+            if not levels:
+                self.event("movie", index)
+                continue
+            start = len(self.pred)
+            for n, level in enumerate(levels):
+                self.token("difficulty"); self.token("const", value=level); self.token("=")
+                if n: self.token("or")
+            branch = self.emit("branch", start, len(self.pred) - start)
+            self.event("movie", index)
+            self.code[branch][3] = len(self.code)
+
     def token(self, op, arg=0, value=0.0):
         self.pred.append([PRED[op], arg, float(value)])
 
@@ -808,6 +825,12 @@ class Compiler:
         MAX_INLINE_DEPTH fail (skip-and-log mode records them)."""
         if name in self.map.SKIPPED_STATICS:
             raise MapSkip(f"{self.owner}: static script {name} is skipped by the map: {self.map.SKIPPED_STATICS[name]}")
+        if not value and name in [script for _, script, options in campaign_maps.cinematic_scenes(self.map) if "tail" not in options]:
+            # a static script that is a baked scene (CINEMATIC_SCENES): the body plays as the in-engine scene, the thread waits for it (d40 x70_finale)
+            self.movie_settle()
+            self.movie_events(name)
+            self.note(datum, f"{name} body delegated to acknowledged in-engine cinematic")
+            return
         info = self.statics.get(name, {})
         if info.get("parameters"):
             raise ValueError(f"{self.owner}: static script {name} has parameters (MISSING: no a10 or a30 script passes any)")
@@ -1090,13 +1113,14 @@ class Compiler:
             self.note(datum, "OpenCE cinematic_skip_start: the skip window, the save, the wait for it and the revert test are compiled (the body is skipped after a revert)")
         elif name == "if":
             # Movie replacement executes once regardless of watched/skipped path.
-            if self.parse(args[0])[0] == "cinematic_skip_start" and self.map.MOVIES:
-                movie = self.parse(args[1])[0]
-                if movie not in self.map.MOVIES:
-                    raise ValueError("unexpected cinematic body")
+            scenes = campaign_maps.cinematic_scenes(self.map)
+            movie = self.parse(args[1])[0] if len(args) > 1 else None
+            if self.parse(args[0])[0] == "cinematic_skip_start" and scenes and self.map.NAME == "a10" and movie not in [script for _, script, _ in scenes]:
+                raise ValueError("unexpected cinematic body")   # a10 (STRICT): every skip window is one of its three movies
+            if self.parse(args[0])[0] == "cinematic_skip_start" and movie in [script for _, script, options in scenes if "tail" not in options]:
                 if movie != "x10": self.event("checkpoint", 0, SAVE_AUX["game_save_totally_unsafe"])   # cinematic_skip_start (a10 script): save before the scene
                 if movie != "x10": self.movie_settle()
-                self.event("movie", self.map.MOVIES.index(movie))
+                self.movie_events(movie)
                 self.note(datum, f"{movie} body delegated to acknowledged in-engine cinematic")
                 return
             start, length = self.expr_range(args[0])

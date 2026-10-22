@@ -197,12 +197,13 @@ def cinematic_dependencies(path):
     if len(data) < 24:
         raise ValueError("truncated cinematics.bin")
     magic, version, scene_count, event_count, event_size, _ = struct.unpack_from("<4s5I", data)
-    if (magic != b"DCCI" or version != 1 or scene_count != 3 or event_size != 48 or
+    if (magic != b"DCCI" or version != 1 or not 1 <= scene_count <= 8 or event_size != 48 or
             len(data) != 24 + scene_count * 16 + event_count * event_size):
         raise ValueError("invalid cinematics.bin")
     models, sounds, music, sfx = {}, set(), set(), set()
     for scene in range(scene_count):
         start, count, _, bsp = struct.unpack_from("<4I", data, 24 + scene * 16)
+        bsp &= 0xFF   # src/cinematic.h CINEMATIC_SCENE_BSP: the word's high bits are flags (CINEMATIC_SCENE_LOCKED)
         if start > event_count or count > event_count - start:
             raise ValueError("invalid cinematic scene event range")
         active = {}

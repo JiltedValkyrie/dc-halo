@@ -17113,8 +17113,8 @@ static cam_observer_t cine_obs;   /* the baked cutscene's camera (OpenCE observe
 static uint32_t cine_obs_serial;
 static float cine_obs_elapsed;
 static int play_campaign_scene(unsigned scene,const video_t *video) {
-    static const char *const names[]={"a10a","a10b","a10c","a10d","a10e","a10f","a10g","a10_space","x10hangar"};
     if(cinematic_start(scene)<0) return -1;
+    const int skippable=cinematic_scene_skippable(scene);   /* a scene without cinematic_skip_start in OpenCE (d40's x70) plays to its end */
     open_scene_animations(scene);
     float saved[3],saved_yaw=yaw,saved_pitch=pitch;memcpy(saved,cam,12);
     stats_scene=scene;stats_previous_end=0;stats_valid=0;
@@ -17122,17 +17122,19 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     cinema_mode=1;unsigned current=CAMPAIGN_NONE,previous=~0u;uint32_t mouth_speaker=UINT32_MAX;int result=0,loaded=0,sfx_checked=0,sfx_loaded=0,loaded_once=0;
     cam_observer_reset(&cine_obs);cine_obs_serial=0;cine_obs_elapsed=0.0f;float frame_fov=1.22173048f;
     uint64_t last=timer_ms_gettime64();
+    float effect_elapsed=0.0f;   /* the scene time rumble.c (the scripted player effect's ramp) has been advanced to */
     for(;;) {
         uint64_t now=timer_ms_gettime64();float dt=(now-last)*.001f;last=now;
         maple_device_t *pad=maple_enum_type(0,MAPLE_FUNC_CONTROLLER);
         cont_state_t *st=pad?maple_dev_status(pad):NULL;
-        if(st && (st->buttons&~previous&CONT_START)) break;
+        if(skippable && st && (st->buttons&~previous&CONT_START)) break;
         previous=st?st->buttons:0;
         int playing;PROFILE_JOB(FP_SCRIPT, playing=cinematic_update(dt));
         if(playing<0) { result=-1;break; }
         if(!playing) break;
         const cinematic_frame_t *frame=cinematic_frame();
-        if(!frame || frame->bsp>=9) { result=-1;break; }
+        const char *bsp_name=frame ? map_bsp_name(frame->bsp) : NULL;   /* the scene's BSP indexes the map's own BSP list */
+        if(!bsp_name) { result=-1;break; }
         int first_frame = frame->bsp != current;
         if(frame->bsp!=current) {
             /* OpenCE scenario_switch_structure_bsp unloads the old structure
@@ -17146,14 +17148,14 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
             pvr_poly_cxt_t ctx;pvr_poly_cxt_col(&ctx,PVR_LIST_TR_POLY);ctx.gen.culling=PVR_CULLING_NONE;
             ctx.depth.write=PVR_DEPTHWRITE_DISABLE;pvr_poly_compile(&flat_header,&ctx);
             loading_bsp=(int)frame->bsp;loaded=1;
-            if(load_assets(names[frame->bsp])<0) {
-                snprintf(campaign_error,sizeof(campaign_error),"Cutscene %s assets failed",names[frame->bsp]);
+            if(load_assets(bsp_name)<0) {
+                snprintf(campaign_error,sizeof(campaign_error),"Cutscene %s assets failed",bsp_name);
                 result=-1;break;
             }
-            loading_show("Preparing cutscene actors", names[frame->bsp]);
+            loading_show("Preparing cutscene actors", bsp_name);
             if(preload_scene_models(scene,frame->bsp)<0) {
                 if(!campaign_error[0])
-                    snprintf(campaign_error,sizeof(campaign_error),"Cutscene %s actor load failed",names[frame->bsp]);
+                    snprintf(campaign_error,sizeof(campaign_error),"Cutscene %s actor load failed",bsp_name);
                 result=-1;break;
             }
             apply_scripted_objects();   /* OpenCE objects.c object_new_from_scenario: a not automatic placement does not exist until a script creates it (the scene's own events do, or x10_post later) */
@@ -17179,7 +17181,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
             if(current==CAMPAIGN_NONE) diag_cut_late_total=0;
             current=frame->bsp;
         }
-        if(first_frame) loading_show("Preparing scene models",names[frame->bsp]);
+        if(first_frame) loading_show("Preparing scene models",bsp_name);
         cinematic_projectiles(frame);   /* a bolt that reached the hull detonates before this frame's events are drained */
         cinematic_event_t event;
         while(cinematic_pop_event(&event)) {
@@ -17205,6 +17207,18 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
             else if(event.type==CINEMATIC_MUSIC_STOP) dialogue_music_stop_tag(event.tag);   /* sound_looping_stop of that sound: the music under the foley plays on */
             else if(event.type==CINEMATIC_SFX && event.volume>0) PROFILE_JOB(FP_AUDIO, sfx_play(event.tag,event.volume,128));
             else if(event.type==CINEMATIC_EFFECT) att_effect_start(event.tag,event.pos,event.yaw,event.pitch);   /* hs effect_new at a cutscene flag */
+            else if(event.type==CINEMATIC_PLAYER_EFFECT) {   /* hs player_effect_*: the scripted camera shake (set_camera) and rumble, the in-level script's own code (CAMP_SHAKE / CAMP_RUMBLE_*) */
+                if(event.tag==CINEMATIC_FX_TRANSLATION) memcpy(shake_translation,event.pos,sizeof(shake_translation));
+                else if(event.tag==CINEMATIC_FX_ROTATION) for(int k=0;k<3;k++) shake_rotation[k]=event.pos[k]*(3.14159265f/180.0f);   /* scripted_player_effect_set_rotation: DEGREES_TO_RADIANS */
+                else if(event.tag==CINEMATIC_FX_RUMBLE_SET) rumble_scripted_values(event.pos[0],event.pos[1]);
+                else if(event.tag==CINEMATIC_FX_RUMBLE_START) rumble_scripted_start(event.pos[0],event.pos[1]);
+                else if(event.tag==CINEMATIC_FX_RUMBLE_STOP) rumble_scripted_stop(event.pos[0]);
+            }
+        }
+        {   /* player_effect_get_camera_effect_matrix: the ramp runs on game time (the scene clock, held through a BSP load) */
+            float step=frame->elapsed-effect_elapsed;
+            effect_elapsed=frame->elapsed;
+            rumble_update(step>0.0f ? step : 0.0f);
         }
         cinematic_set_mouth_aperture(mouth_speaker, dialogue_mouth_aperture());
         int model_result;PROFILE_JOB(FP_ACTORS, model_result=cinematic_models(frame));
@@ -17219,7 +17233,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
          * switch (x10 1305 / 3382 / 5854, x30 483); a music loop already playing runs on through the load. */
         if(first_frame) {
             uint64_t resumed=timer_ms_gettime64();
-            printf("Cinematic BSP %s load: %lu ms, scene clock held at tick %lu\n",names[frame->bsp],
+            printf("Cinematic BSP %s load: %lu ms, scene clock held at tick %lu\n",bsp_name,
                    (unsigned long)(resumed-last),(unsigned long)(frame->elapsed*30.0f));
             if(!loaded_once) diag_cut_start_ms=resumed-(uint64_t)(frame->elapsed*1000);
             else diag_cut_start_ms+=resumed-last;
@@ -17234,7 +17248,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
          * bounding sphere centre every tick; gone, the camera holds (OpenCE breaks out). The observer runs on the scene clock (held through a BSP load).
          * USER RULING 2026-10-21 (departure, no Dreamcast reason): only x10's opening flyby (scene 0 while the BSP is a10_space, 7) runs on the observer;
          * from the Autumn's interior on, and in every other cutscene, the camera is cinematic.c's pre-observer pose (frame eye / yaw / pitch / roll / fov). */
-        if(!(scene==0 && frame->bsp==7)) {
+        if(!(map_current()==MAP_A10 && scene==0 && frame->bsp==7)) {
             cam_observer_reset(&cine_obs);
             if(frame->focus_object==UINT32_MAX) memcpy(cam,frame->eye,12);
             else {   /* hs camera_set_relative: the point follows the object's bounding sphere centre (cinematic.h focus_object); gone, the eye holds */
@@ -17268,7 +17282,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         }
         float fov=frame_fov;if(fov<.2f || fov>2.8f) fov=1.22173048f;
         focal=cutscene_focal(fov);   /* OpenCE's 0.85 adjusted field of view tangent (render_cameras.c:298) */
-        if(first_frame) loading_show("Drawing first scene frame",names[frame->bsp]);
+        if(first_frame) loading_show("Drawing first scene frame",bsp_name);
         PROFILE_JOB(FP_AUDIO, dialogue_poll());render();
     }
     if(loaded) { render_drain();unload_assets();hud_shutdown(); }
@@ -17276,6 +17290,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     if(sfx_loaded) { ambient_shutdown();sfx_shutdown(); }
     menu_pvr_start();
     cinematic_stop();dialogue_stop();dialogue_music_kill();
+    rumble_clear();memset(shake_translation,0,sizeof(shake_translation));memset(shake_rotation,0,sizeof(shake_rotation));   /* a skipped scene ends mid shake: the scripted effect is the scene's own */
     world_near_z=near_z=NEAR_Z_WORLD;   /* cinematics.c:257 cinematic_stop: rasterizer_set_near_clip_distance(0) */
     cinema_mode=0;camera_roll=0;focal=320.0f/.70020753821f;
     memcpy(cam,saved,12);yaw=saved_yaw;pitch=saved_pitch;
@@ -17525,7 +17540,8 @@ begin_map:
             unsigned scene=event->arg;uint32_t event_id=event->id;
             voice_read=voice_write=0;voice_started=0;dialogue_stop();
             if(play_campaign_scene(scene,video)<0) goto done;
-            if(scene==1) { campaign_armed=1;weapon_give(&weapon,WPN_PISTOL,60); }
+            if(map_current()!=MAP_A10) cinematic_unload();
+            if(map_current()==MAP_A10 && scene==1) { campaign_armed=1;weapon_give(&weapon,WPN_PISTOL,60); }
             if(campaign_ack(&campaign,event_id)<0) goto done;
             continue;
         }

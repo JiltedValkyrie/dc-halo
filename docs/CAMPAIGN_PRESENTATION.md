@@ -134,7 +134,7 @@ What a boot has to judge (nothing here was booted): the Pelicans' approach and d
 Recorded unit control streams of **bipeds** and (WP6) of **vehicles** are replayed (the two sections above): 68 of the 70 plays in x10 (47 biped plays, Keyes' four since 2026-10-19; 21 vehicle plays that share 18 paths baked offline
 through the vehicles' own physics). Only the two idle `scorpion_idle` Scorpions (never teleported, so on their scenario placement) hold a pose.
 What stays different for the vehicles: no wheel, steering or suspension animation, no engine sound or dust, riders in their idle clip, no collision with the placed hangar scenery,
-and the P-C1 ground adapter hypothesis behind the Pelicans (see "Recorded vehicle movement"). Relative cameras use a static actor transform. Some async cosmetic threads and the cinematic screen effects (convolution blur, desaturation filter) remain omitted; the near clip distance and the screen fades are played (2026-10-19, see the section at the end).
+and the P-C1 ground adapter hypothesis behind the Pelicans (see "Recorded vehicle movement"). Relative cameras use a static actor transform. The scripted camera shake and rumble (`player_effect_*`) are played since 2026-10-22 (docs/CUTSCENE_CENSUS.md C4). Some async cosmetic threads and the cinematic screen effects (convolution blur, desaturation filter) remain omitted; the near clip distance and the screen fades are played (2026-10-19, see the section at the end).
 Ship flight, lip movement and some interactions remain incomplete.
 `cinematics_report.json` records omitted operations and model dependencies by
 BSP. The older 30-tick recording wait fallback is removed; selected custom

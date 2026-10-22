@@ -21,6 +21,8 @@ enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
        OP_EFFECT = 28,  /* hs effect_new at a cutscene flag: arg the effe tag index, value[0..2] the flag position, value[3..4] its facing (yaw, pitch);
                          * handed to level.c as CINEMATIC_EFFECT (its scripted effect instance, src/fx.h owner_kind 2) */
        OP_VELOCITY = 29, /* an effect part's object moves at value[0..2] wu/s from this tick (arg the object; build_cinematics.py VELOCITY) */
+       OP_SHAKE = 30,   /* player_effect_set_max_translation (aux 0) / _rotation (aux 1, degrees): value[0..2]; handed to level.c as CINEMATIC_PLAYER_EFFECT */
+       OP_RUMBLE = 31,  /* player_effect_set_max_rumble (aux 0, value[0..1]) / _start (aux 1, value[0] intensity, value[1] attack) / _stop (aux 2, value[0] duration) */
        OP_FOCUS = 27 }; /* hs camera_set_relative, just before its CAMERA at the same tick: arg the object (UINT32_MAX none), value[0..2] the
                          * object tag's bounding offset. The camera point is then an offset from the object's bounding sphere centre every tick
                          * (OpenCE camera_scripting.c scripted_camera_update; level.c cinematic_focus resolves the centre on the posed actor) */
@@ -46,7 +48,8 @@ static uint32_t path_count;
 typedef struct { uint32_t ticks, stride, keys; float (*pos)[3]; int16_t (*q)[4]; } vpath_t;
 static vpath_t vpaths[CINE_VPATH_COUNT];
 static uint32_t vpath_count;
-static scene_t scenes[3];
+static scene_t scenes[CINEMATIC_MAX_SCENES];
+static uint32_t scene_count;
 static event_t *events;
 static uint32_t event_count, next_event, end_event;
 static cinematic_actor_t actors[CINEMATIC_MAX_ACTORS];
@@ -91,13 +94,14 @@ void cinematic_unload(void) {
     memset(vpaths, 0, sizeof(vpaths)); vpath_count = 0;
     free(events); events = NULL; event_count = 0;
     memset(scenes, 0, sizeof(scenes));
+    scene_count = 0;
 }
 
 size_t cinematic_sfx_tags(unsigned bsp, uint32_t *out, size_t capacity) {
     if (!events || !out) return 0;
     size_t count = 0;
-    for (unsigned scene = 0; scene < 3; scene++) {
-        unsigned current = scenes[scene].bsp;
+    for (unsigned scene = 0; scene < scene_count; scene++) {
+        unsigned current = scenes[scene].bsp & CINEMATIC_SCENE_BSP;
         uint32_t end = scenes[scene].first + scenes[scene].count;
         for (uint32_t i = scenes[scene].first; i < end; i++) {
             const event_t *e = &events[i];
@@ -113,7 +117,7 @@ size_t cinematic_sfx_tags(unsigned bsp, uint32_t *out, size_t capacity) {
 
 /* Gather a scene's entire effect set before playback, including later BSPs. */
 size_t cinematic_scene_sfx_tags(unsigned scene, uint32_t *out, size_t capacity) {
-    if (!events || !out || scene >= 3) return 0;
+    if (!events || !out || scene >= scene_count) return 0;
     size_t count = 0;
     uint32_t end = scenes[scene].first + scenes[scene].count;
     for (uint32_t i = scenes[scene].first; i < end; ++i) {
@@ -135,9 +139,9 @@ static void add_model(uint32_t tag, uint32_t *out, size_t capacity, size_t *coun
 /* Include actors carried across BSP switches, not only ones created there.
  * The opening keeps fighterbombers alive when it switches from space to a10a. */
 size_t cinematic_model_tags(unsigned scene, unsigned bsp, uint32_t *out, size_t capacity) {
-    if (!events || !out || scene >= 3) return 0;
+    if (!events || !out || scene >= scene_count) return 0;
     size_t count = 0;
-    unsigned current = scenes[scene].bsp;
+    unsigned current = scenes[scene].bsp & CINEMATIC_SCENE_BSP;
     struct { uint32_t object, model, recording_token; } active[CINEMATIC_MAX_ACTORS];
     size_t active_count = 0;
     uint32_t end = scenes[scene].first + scenes[scene].count;
@@ -181,7 +185,7 @@ size_t cinematic_model_tags(unsigned scene, unsigned bsp, uint32_t *out, size_t 
  * texture VRAM for every model that becomes a movie star anywhere in this scene;
  * the renderer still chooses mesh per actor, so other instances can use cards. */
 size_t cinematic_movie_star_models(unsigned scene, uint32_t *out, size_t capacity) {
-    if (!events || !out || scene >= 3) return 0;
+    if (!events || !out || scene >= scene_count) return 0;
     size_t count = 0, active_count = 0;
     struct { uint32_t object, model, recording_token; } active[CINEMATIC_MAX_ACTORS];
     uint32_t end = scenes[scene].first + scenes[scene].count;
@@ -234,11 +238,11 @@ static void add_use(uint32_t tag, unsigned flags, cinematic_model_use_t *out, si
 }
 
 size_t cinematic_model_uses(unsigned scene, unsigned bsp, cinematic_model_use_t *out, size_t capacity) {
-    if (!events || !out || scene >= 3) return 0;
+    if (!events || !out || scene >= scene_count) return 0;
     size_t count = 0, active_count = 0;
     struct { uint32_t object, model, recording_token; uint8_t card, mesh_forced, hidden; } active[CINEMATIC_MAX_ACTORS];
     uint32_t end = scenes[scene].first + scenes[scene].count;
-    unsigned current = scenes[scene].bsp;
+    unsigned current = scenes[scene].bsp & CINEMATIC_SCENE_BSP;
     uint32_t i = scenes[scene].first;
     while (i < end) {
         uint32_t tick = events[i].tick;
@@ -315,15 +319,17 @@ size_t cinematic_mesh_model_tags(unsigned scene, unsigned bsp, uint32_t *out, si
 static int validate_event(const event_t *e) {
     if ((e->op == OP_ATTACH || e->op == OP_DETACH || e->op == OP_VARIANT) && (e->arg >= 65536 || e->aux >= 65536)) return 0;
 
-    if (e->op < OP_BSP || e->op > OP_VELOCITY || e->tick > 108000) return 0;
+    if (e->op < OP_BSP || e->op > OP_RUMBLE || e->tick > 108000) return 0;
+    if (e->op == OP_SHAKE && (e->arg || e->aux > 1)) return 0;
+    if (e->op == OP_RUMBLE && (e->arg || e->aux > 2)) return 0;
     if (e->op == OP_VELOCITY && (e->arg >= 65536 || e->aux)) return 0;
     if (e->op == OP_EFFECT && (e->arg >= 65536 || e->aux || e->value[3] < -100 || e->value[3] > 100 || e->value[4] < -100 || e->value[4] > 100)) return 0;
     if (e->op == OP_FOCUS && e->arg >= 65536 && e->arg != UINT32_MAX) return 0;
     for (int i = 0; i < 8; ++i)
         if (!finite_value(e->value[i]) || e->value[i] < -1000000 || e->value[i] > 1000000) return 0;
     if (e->op == OP_ATTACH && (e->value[7] < -1 || e->value[7] >= 64 || e->value[7] != (int)e->value[7])) return 0;
-    if (e->op == OP_BSP && e->arg > 8) return 0;
-    if (e->op == OP_CAMERA && (e->aux > 8 || e->value[6] < 0.05f || e->value[6] > 3.14f ||
+    if (e->op == OP_BSP && e->arg >= MAP_MAX_BSPS) return 0;
+    if (e->op == OP_CAMERA && (e->aux >= MAP_MAX_BSPS || e->value[6] < 0.05f || e->value[6] > 3.14f ||
                              e->value[7] < 0 || e->value[7] > 108000)) return 0;
     if ((e->op == OP_CAMERA || e->op == OP_CREATE || e->op == OP_MOVE) &&
         (e->value[3] < -100 || e->value[3] > 100 || e->value[4] < -100 || e->value[4] > 100 ||
@@ -333,7 +339,7 @@ static int validate_event(const event_t *e) {
                               (int)e->value[7] != e->value[7] || ((int)e->value[7] & 8))) return 0;
     if (e->op == OP_SCALE && (e->value[0] < 0 || e->value[0] > 10000)) return 0;
     if (e->op == OP_ANIMATION && (e->arg >= 65536 ||
-        (e->aux != UINT32_MAX && (e->aux >= 4096 || e->value[0] < 1 || e->value[0] > 65535)))) return 0;
+        (e->aux != UINT32_MAX && (e->aux >= 4096 || e->value[0] < 1 || e->value[0] > 65535 || !(e->value[1] >= 0) || e->value[1] >= e->value[0])))) return 0;
     if (e->op == OP_RECORDING && (e->arg >= 65536 || e->aux > 8192 ||
                                   e->value[0] < 0 || e->value[0] > 1024)) return 0;
     if (e->op == OP_DESTROY && e->aux > 8192) return 0;
@@ -469,8 +475,9 @@ int cinematic_load(const char *path) {
     if (!file) return -1;
     uint32_t head[6];
     if (fread(head, 1, sizeof(head), file) != sizeof(head) || memcmp(head, "DCCI", 4) ||
-        head[1] != 1 || head[2] != 3 || !head[3] || head[3] > 8192 || head[4] != 48 || head[5] ||
-        fread(scenes, 1, sizeof(scenes), file) != sizeof(scenes)) goto invalid;
+        head[1] != 1 || !head[2] || head[2] > CINEMATIC_MAX_SCENES || !head[3] || head[3] > 8192 || head[4] != 48 || head[5] ||
+        fread(scenes, sizeof(scene_t), head[2], file) != head[2]) goto invalid;
+    scene_count = head[2];
     event_count = head[3];
     events = malloc(event_count * sizeof(event_t));
     if (!events || fread(events, sizeof(event_t), event_count, file) != event_count ||
@@ -483,10 +490,11 @@ int cinematic_load(const char *path) {
             cinematic_camera_angles(e->value[3], e->value[4], e->value[5], e->value + 3);
     }
     uint32_t expected_first = 0;
-    for (unsigned i = 0; i < 3; ++i) {
+    for (unsigned i = 0; i < scene_count; ++i) {
         const scene_t *scene = &scenes[i];
         if (scene->first != expected_first || !scene->count || scene->first > event_count ||
-            scene->count > event_count - scene->first || !scene->ticks || scene->ticks > 108000 || scene->bsp > 8)
+            scene->count > event_count - scene->first || !scene->ticks || scene->ticks > 108000 || (scene->bsp & CINEMATIC_SCENE_BSP) >= MAP_MAX_BSPS ||
+            (scene->bsp & ~(CINEMATIC_SCENE_BSP | CINEMATIC_SCENE_LOCKED)))
             goto invalid;
         expected_first += scene->count;
         int camera_seen = 0;
@@ -700,8 +708,9 @@ static int apply(const event_t *e) {
         actor = find_actor(e->arg);
         if (actor) {
             actor->animation_index = e->aux == UINT32_MAX ? -1 : (int32_t)e->aux;
-            actor->animation_start = (float)e->tick / 30.0f;
-            actor->animation_end = e->aux == UINT32_MAX ? 0.0f : (float)e->tick + e->value[0] - 1.0f;   /* value[0]: frames, 1..65535 (validate_event) */
+            /* value[0]: frames, 1..65535; value[1]: the start frame (scenery_animation_start_at_frame, OpenCE scenery.c:215), 0 .. frames - 1 (validate_event) */
+            actor->animation_start = ((float)e->tick - e->value[1]) / 30.0f;
+            actor->animation_end = e->aux == UINT32_MAX ? 0.0f : (float)e->tick + e->value[0] - e->value[1] - 1.0f;
         }
         break;
     case OP_SOUND: case OP_MUSIC: case OP_MUSIC_STOP: case OP_SFX:
@@ -721,6 +730,12 @@ static int apply(const event_t *e) {
         if (pending_write - pending_read >= 64) pending_read++;
         pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_SOUND_STOP, e->arg, UINT32_MAX, 0, { 0, 0, 0 }, 0, 0};
         break;
+    case OP_SHAKE: case OP_RUMBLE:   /* the scripted player effect: level.c applies the shake in set_camera and the rumble through rumble.c, as for an in-level script */
+        if (pending_write - pending_read >= 64) pending_read++;
+        pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_PLAYER_EFFECT,
+                                                           e->op == OP_SHAKE ? (e->aux ? CINEMATIC_FX_ROTATION : CINEMATIC_FX_TRANSLATION) : CINEMATIC_FX_RUMBLE_SET + e->aux,
+                                                           UINT32_MAX, 0, { e->value[0], e->value[1], e->value[2] }, 0, 0};
+        break;
     case OP_NEAR: frame.near_clip = e->value[0]; break;   /* rasterizer_set_near_clip_distance; 0 restores the default */
     case OP_FADE:   /* player_effect_screen_fade_in / _out: colour, ticks, direction, start = now */
         memcpy(fade.rgb, e->value, sizeof(fade.rgb));
@@ -731,14 +746,18 @@ static int apply(const event_t *e) {
     return 0;
 }
 
+unsigned cinematic_scene_count(void) { return events ? scene_count : 0; }
+int cinematic_scene_skippable(unsigned scene) { return events && scene < scene_count && !(scenes[scene].bsp & CINEMATIC_SCENE_LOCKED); }
+
 int cinematic_start(unsigned scene) {
     cinematic_stop();
-    if (!events || scene >= 3) return -1;
-    frame.bsp = scenes[scene].bsp;
+    if (!events || scene >= scene_count) return -1;
+    const int a10 = map_current() == MAP_A10;   /* a10's three movies: their chapter titles, x10's presentation counter */
+    frame.bsp = scenes[scene].bsp & CINEMATIC_SCENE_BSP;
     frame.duration = (float)scenes[scene].ticks / 30.0f;
-    frame.title = titles[scene];
+    frame.title = a10 && scene < 3 ? titles[scene] : "";
     next_event = scenes[scene].first; end_event = next_event + scenes[scene].count;
-    if (scene == 0) {
+    if (a10 && scene == 0) {
         for (uint32_t i = next_event; i < end_event; ++i)
             if (events[i].op == OP_CAMERA && events[i].value[7] > 0) {
                 motion_start_ticks = (float)events[i].tick;

@@ -17,8 +17,9 @@ import halotags as ht
 
 
 class Catalog:
-    def __init__(self, root):
+    def __init__(self, root, map_name="a10"):
         self.root = root
+        self.map_name = map_name   # whose tags (the model nodes) write() reads; the imported actor library is a10's (custom_models)
         self.tags = read_pak(root)
         self.graphs = {}
         self.requested = {}
@@ -43,13 +44,13 @@ class Catalog:
         return clips.index(key), source.frames
 
     def write(self, path):
-        source_map = ht.load_map("a10")
+        source_map = ht.load_map(self.map_name)
         tags = {t.index: t for t in source_map.tags}
         rows, blobs, report = [], bytearray(), []
         import custom_models as custom
-        library = custom.Library()
+        library = custom.Library() if self.map_name == "a10" else None   # its tag numbers follow a10's retail tags
         for (scene, model), requests in sorted(self.requested.items()):
-            donor = library.donor_of(model) if library.exists() else None   # an imported actor has the donor's nodes
+            donor = library.donor_of(model) if library and library.exists() else None   # an imported actor has the donor's nodes
             nodes = tags[donor if donor is not None else model].node["nodes"]
             hierarchy = [(n["name"], n["parent node index"]) for n in nodes]
             clips = []

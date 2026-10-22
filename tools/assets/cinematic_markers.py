@@ -45,7 +45,7 @@ class Markers:
         p = self.inventory[plural][row['object index']]
         return self.tags[self.inventory[kind+' palette'][p['type']]['name']['tag_index'] & 65535]
 
-    def marker(self, model, name):
+    def marker(self, model, name, absent_ok=False):
         if not name:
             return -1, np.eye(4)
         for marker in model.node['markers']:
@@ -57,17 +57,19 @@ class Markers:
                 for mk in perm['markers']:
                     if mk['name'] == name:
                         return mk['node index'], matrix(mk['rotation'], mk['translation'])
+        if absent_ok:   # objects.c:1979 object_get_marker_by_name: no such marker -> node 0, identity node matrix, the object's own node 0 frame
+            return 0, np.eye(4)
         raise ValueError(f'{model.path}: attachment marker {name!r} absent')
 
-    def attachment(self, parent, parent_name, child, child_name):
+    def attachment(self, parent, parent_name, child, child_name, absent_ok=False):
         pm = self.object_tag(parent).node['model'].tag
         cm = self.object_tag(child).node['model'].tag
-        return self.attachment_models(pm, parent_name, cm, child_name)
+        return self.attachment_models(pm, parent_name, cm, child_name, absent_ok)
 
-    def attachment_models(self, pm, parent_name, cm, child_name):
+    def attachment_models(self, pm, parent_name, cm, child_name, absent_ok=False):
         """attachment() from the two model tags (a held weapon is no named scenario object)."""
-        node, local = self.marker(pm, parent_name)
-        child_node, child_matrix = self.marker(cm, child_name)
+        node, local = self.marker(pm, parent_name, absent_ok)
+        child_node, child_matrix = self.marker(cm, child_name, absent_ok)
         if child_node >= 0:
             world = []
             for n in cm.node['nodes']:

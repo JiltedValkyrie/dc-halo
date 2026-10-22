@@ -1352,7 +1352,7 @@ class Catalog:
         """The cutscenes: none when the map has no campaign/cinematics.bin (a30, a50: only the BSP levels list)."""
         if not self.paths.file("campaign/cinematics.bin").exists():
             return []
-        return list(F.SCENES)
+        return list(F.EDITOR_SCENES)
 
     @_locked
     def timeline(self, scene, source_defaults=True):

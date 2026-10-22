@@ -76,12 +76,16 @@ typedef struct {
 void cinematic_note_eye(const float eye[3]);
 typedef enum { CINEMATIC_SOUND = 1, CINEMATIC_MUSIC = 2, CINEMATIC_MUSIC_STOP = 3,
                CINEMATIC_SFX = 4, CINEMATIC_SOUND_STOP = 5,
-               CINEMATIC_EFFECT = 6 /* hs effect_new: tag = the effe tag index, at pos facing (yaw, pitch) */ } cinematic_event_type_t;
+               CINEMATIC_EFFECT = 6, /* hs effect_new: tag = the effe tag index, at pos facing (yaw, pitch) */
+               /* hs player_effect_*: tag = CINEMATIC_FX_*, pos = the arguments (translation: horizontal, vertical, depth wu; rotation: yaw, pitch, roll degrees; rumble set:
+                * the two motors; rumble start: pos[0] maximum intensity, pos[1] attack seconds; rumble stop: pos[0] duration seconds) */
+               CINEMATIC_PLAYER_EFFECT = 7 } cinematic_event_type_t;
+enum { CINEMATIC_FX_TRANSLATION, CINEMATIC_FX_ROTATION, CINEMATIC_FX_RUMBLE_SET, CINEMATIC_FX_RUMBLE_START, CINEMATIC_FX_RUMBLE_STOP };
 typedef struct { cinematic_event_type_t type; uint32_t tag, source_object; int volume; float pos[3], yaw, pitch; } cinematic_event_t;
 
 /* Reduced in-engine source timeline. Camera/flags/audio/custom animations remain
  * from the owned scenario; cinematic_anims.pak is keyed (scene << 16) | model_tag.
- * load(NULL) reads /cd/a10/campaign/cinematics.bin. No GPU/audio ownership here. */
+ * load(NULL) reads <map>/campaign/cinematics.bin of the current map. No GPU/audio ownership here. */
 void cinematic_actor_pose(uint32_t object, const float position[3], float yaw, float pitch, float roll);
 void cinematic_set_mouth_aperture(uint32_t source_object, float aperture);
 /* A cutscene camera point stores OpenCE's (yaw, pitch, roll): camera_scripting.c:288 scripted_camera_set builds forward and up with
@@ -91,7 +95,15 @@ void cinematic_set_mouth_aperture(uint32_t source_object, float aperture);
 void cinematic_camera_angles(float yaw, float pitch, float roll, float out[3]);
 int cinematic_load(const char *path);
 void cinematic_unload(void);
-int cinematic_start(unsigned scene); /* 0 x10, 1 x20, 2 x30. -1 missing/invalid */
+/* The scenes of the map's cinematics.bin (DCCI header word 2, 1..CINEMATIC_MAX_SCENES): the index into its campaign_maps module's CINEMATIC_SCENES
+ * (a10: 0 x10, 1 x20, 2 x30; d40: 0 x70, 1 x70 on Legendary). A scene's bsp word holds its first BSP (CINEMATIC_SCENE_BSP, an index into the map's
+ * own BSP list, map_bsp_name) and CINEMATIC_SCENE_LOCKED for a scene OpenCE does not let the player skip (no cinematic_skip_start around it). */
+#define CINEMATIC_MAX_SCENES 8
+#define CINEMATIC_SCENE_BSP 0xffu
+#define CINEMATIC_SCENE_LOCKED 0x100u
+unsigned cinematic_scene_count(void);
+int cinematic_scene_skippable(unsigned scene);
+int cinematic_start(unsigned scene); /* the scene index; -1 missing/invalid */
 int cinematic_update(float dt); /* 1 playing, 0 done, -1 invalid runtime event */
 const cinematic_frame_t *cinematic_frame(void);
 int cinematic_pop_event(cinematic_event_t *event);
