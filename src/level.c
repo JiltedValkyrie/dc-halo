@@ -14090,7 +14090,6 @@ static void fire_player_shot(const float aim[3]) {
 #define SWAP_HOLD_TICKS 7
 #define SWAP_REACH 0.9f
 static int swap_slot=-1;
-static int wall_kit;   /* 1: a wall health/shield kit is in action range (OpenCE action/reload) */
 static uint8_t crouch_latched;   /* dedicated crouch button (dual-stick D-pad down): tap toggles */
 static float reload_hold;
 static uint8_t swap_latched;
@@ -14100,7 +14099,6 @@ static int reload_command(int held,float dt) {
     int tap=0;
     if(held) reload_hold+=dt;
     else { tap=reload_hold>0 && reload_hold<SWAP_HOLD_TICKS*GP_STEP; reload_hold=0;swap_latched=0; }
-    if(wall_kit) return 0;   /* the action button uses the kit this frame; it does not reload */
     return swap_slot>=0 ? tap : held;
 }
 
@@ -15984,11 +15982,6 @@ after_input:
         set_camera();
         update_placement_anims(dt);
         if (walk_mode && player_vehicle<0 && (!campaign_mode || (campaign_armed && !gameplay.player.dead))) {
-            if(campaign_mode && campaign_armed) {
-                float peek_feet[3]={cam[0],cam[1],cam[2]-coll_eye_offset(player_head)-COLL_RADIUS};
-                gameplay_collected_t kit;
-                wall_kit=gameplay_wall_kit(&gameplay,peek_feet,0,&kit,&combat_world);
-            } else wall_kit=0;
             int mag_before = weapon.mag;
             int fire_held = (co.held >> ACT_FIRE) & 1u;
             hud_trigger = fire_held;
@@ -16012,7 +16005,7 @@ after_input:
                 gameplay.player.dead=0;
                 weapon_refill(&weapon);   /* every carried weapon full (the player holds two); god mode no longer adds a rifle */
             }
-            int ev = weapon_update(&weapon, dt, fire_held, reload_command(((co.held >> ACT_RELOAD) & 1) && vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch && !wall_kit, dt), cam, fire_dir);
+            int ev = weapon_update(&weapon, dt, fire_held, reload_command(((co.held >> ACT_RELOAD) & 1) && vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch, dt), cam, fire_dir);
             int melee_ev = weapon_melee_update(&weapon, dt);
             if (melee_ev & WPN_MELEE_SOUND) { uint32_t swing = weapon_melee(weapon.kind)->anim_sound; if (swing != WPN_NONE) sfx_play(swing, 200, 128); }
             if (melee_ev & WPN_MELEE_HIT) player_melee_blow();
@@ -16138,20 +16131,6 @@ after_input:
             vehicle_offer_update(dt,feet);   /* players.c player_examine_nearby_objects: the seat on offer first, it outranks the weapon actions */
             control_offer_update();          /* ... and a control (touch_device) outranks the seat */
             update_weapon_swap(feet);
-            wall_kit=0;
-            if(vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && swap_slot<0 && campaign_armed && player_vehicle<0) {
-                gameplay_collected_t kit;
-                if(gameplay_wall_kit(&gameplay,feet,0,&kit,&combat_world)) {
-                    wall_kit=1;
-                    hud_game_swap_prompt(kit.kind==GP_PICKUP_HEALTH?36:38);   /* Press/hold action: OpenCE X / _button_action_reload */
-                    if((co.pressed>>ACT_RELOAD)&1) {
-                        if(gameplay_wall_kit(&gameplay,feet,1,&kit,&combat_world)) {
-                            int ticks=(int)(timer_ms_gettime64()*30/1000);
-                            hud_game_item(kit.kind==GP_PICKUP_HEALTH?36:38,0,ticks);
-                        }
-                    }
-                }
-            }
             /* main.c:2169 main_lost_map_private / main_death_timer_expired: 92 GAME ticks after the death (gameplay.tick, started by player_died
              * on the death tick, never real seconds) the game state reverts: status 5 restores the checkpoint, or resets the map when none
              * was saved (level_campaign), never a no-op. A pause extends it (advance 0; the modal pause never ticks the game anyway). */

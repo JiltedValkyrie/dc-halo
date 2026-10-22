@@ -517,7 +517,6 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
                                 gameplay_collected_t *out, const gameplay_world_t *world);
 /* A wall health/shield kit (above the walk-over band). take 0: report the nearest in reach. take 1: apply it
  * (OpenCE player_handle_action / _button_action_reload). 0 if none. */
-int gameplay_wall_kit(gameplay_t *g, const float pos[3], int take, gameplay_collected_t *out, const gameplay_world_t *world);
 /* ---- projectiles (docs/plans/weapons/SPEC.md W4; items/projectiles.c) ----
  * The tables come from weapons.bin (weapon.h) and are not copied: set them when a map loads (the pointers must outlive the game). */
 void gameplay_set_projectile_defs(const wpn_projectile_def_t *defs, unsigned def_count, const wpn_response_t *responses, unsigned response_count);

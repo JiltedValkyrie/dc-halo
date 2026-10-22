@@ -227,11 +227,14 @@ static void pickups_and_grenades(void) {
     game.player.health = 30;
     CHECK(gameplay_collect(&game, player, 100, &got, NULL) && game.player.health == 80, "health pickup works");
     {
-        float wall[3] = { player[0], player[1], player[2] + 0.8f };
+        /* players.c player_examine_nearby_objects: the kit sphere (0.17) touching the cyborg's (0.45 about the pelvis, 0.35 over the sole) */
+        float high[3] = { player[0], player[1], player[2] + 1.0f };
+        gameplay_spawn_pickup(&game, 91, 1, GP_PICKUP_HEALTH, 20, high);
+        CHECK(!gameplay_collect(&game, player, 100, &got, NULL), "a kit 0.65 over the pelvis is out of reach");
+        float wall[3] = { player[0] + 0.3f, player[1], player[2] + 0.8f };
         gameplay_spawn_pickup(&game, 90, 1, GP_PICKUP_HEALTH, 20, wall);
-        CHECK(!gameplay_collect(&game, player, 100, &got, NULL), "wall kit is not a walk-over");
-        CHECK(gameplay_wall_kit(&game, player, 0, &got, NULL) && got.kind == GP_PICKUP_HEALTH, "wall kit offered");
-        CHECK(gameplay_wall_kit(&game, player, 1, &got, NULL) && game.player.health == 100, "action takes the wall kit");
+        CHECK(gameplay_collect(&game, player, 100, &got, NULL) && got.kind == GP_PICKUP_HEALTH && game.player.health == 100,
+              "walking up to a wall kit takes it, no button and no jump");
     }
     gameplay_spawn_pickup(&game, 2, 1, GP_PICKUP_AMMO, 30, player);
     CHECK(gameplay_collect(&game, player, 12, &got, NULL) && got.amount == 12, "partial ammo pickup");
