@@ -62,6 +62,9 @@ class ControlsTests(unittest.TestCase):
     def test_settings_blob(self):
         self.run_c("settings_test.c", ["settings.c", "menu.c", "controls.c", "map.c"])
 
+    def test_menu_widgets(self):
+        self.assertIn("menu_widgets_test: ok", self.run_c("menu_widgets_test.c", ["menu_widgets.c"]))
+
 
 class HudSoundAssetTests(unittest.TestCase):
     """The five warning-sound tags the HUD plays must be in the sfx build, or the HUD is silent with no error."""

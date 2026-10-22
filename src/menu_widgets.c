@@ -1,0 +1,210 @@
+#include "menu_widgets.h"
+#include <string.h>
+
+static int text_w(const mw_sink_t *s, mw_font_t font, const char *t, int scale_pct) { return s->width(s->user, font, t, scale_pct); }
+
+/* ---- chevrons: a triangle from one rect per column (left / right) or per row (up / down) */
+void mw_chevron(const mw_sink_t *s, int x, int y, int h, mw_dir_t dir, uint32_t argb) {
+    if (dir == MW_LEFT || dir == MW_RIGHT) {   /* 5 wide, h tall, apex on the far side */
+        for (int i = 0; i < 5; i++) {
+            int col = dir == MW_RIGHT ? i : 4 - i;
+            int hh = h * (5 - i) / 5;
+            if (hh < 1) hh = 1;
+            s->rect(s->user, x + col, y + (h - hh) / 2, 1, hh, argb);
+        }
+    } else {                                   /* h wide, 5 tall, apex up or down */
+        for (int j = 0; j < 5; j++) {
+            int row = dir == MW_UP ? j : 4 - j;
+            int ww = h * (j + 1) / 5;
+            if (ww < 1) ww = 1;
+            s->rect(s->user, x + (h - ww) / 2, y + row, ww, 1, argb);
+        }
+    }
+}
+
+/* ---- tab strip */
+#define TAB_GAP 14
+void mw_tab_window(const int *widths, int count, int sel, int room, int gap, int *lo, int *hi) {
+    int a = sel, b = sel;
+    if (count <= 0) { *lo = *hi = 0; return; }
+    if (sel < 0) sel = a = b = 0;
+    if (sel >= count) sel = a = b = count - 1;
+    int used = widths[sel];
+    for (;;) {
+        int grew = 0;
+        if (b + 1 < count && used + gap + widths[b + 1] <= room) { used += gap + widths[b + 1]; b++; grew = 1; }
+        if (a - 1 >= 0 && used + gap + widths[a - 1] <= room) { used += gap + widths[a - 1]; a--; grew = 1; }
+        if (!grew) break;
+    }
+    *lo = a; *hi = b;
+}
+
+void mw_draw_tabs(const mw_sink_t *s, const char *const *names, int count, int sel, int x0, int x1, int baseline, int *lo_out, int *hi_out) {
+    int widths[16], lo, hi;
+    if (count > 16) count = 16;
+    for (int i = 0; i < count; i++) widths[i] = text_w(s, MW_FONT_SMALL, names[i], 100);
+    mw_tab_window(widths, count, sel, x1 - x0 - 24, TAB_GAP, &lo, &hi);
+    int x = x0 + (lo > 0 ? 12 : 0);
+    if (lo > 0) mw_chevron(s, x0, baseline - 9, 9, MW_LEFT, MW_ACCENT);
+    for (int i = lo; i <= hi; i++) {
+        s->text(s->user, MW_FONT_SMALL, x, baseline, names[i], i == sel ? MW_WHITE : MW_MUTE, 100);
+        if (i == sel) s->rect(s->user, x - 2, baseline + 6, widths[i] + 4, 2, MW_ACCENT);
+        x += widths[i] + TAB_GAP;
+    }
+    if (hi < count - 1) mw_chevron(s, x1 - 5, baseline - 9, 9, MW_RIGHT, MW_ACCENT);
+    if (lo_out) *lo_out = lo;
+    if (hi_out) *hi_out = hi;
+}
+
+/* ---- scrollbar */
+#define SB_W 3
+#define SB_TRI_W 7
+void mw_scrollbar_layout(mw_scrollbar_t *bar, int x, int y, int h, int first, int visible, int total) {
+    if (total < 1) total = 1;
+    if (visible > total) visible = total;
+    if (first < 0) first = 0;
+    if (first > total - visible) first = total - visible;
+    bar->x = x; bar->y = y; bar->w = SB_W; bar->h = h;
+    bar->first = first; bar->visible = visible; bar->total = total;
+    int thumb = h * visible / total;
+    if (thumb < 14) thumb = 14;
+    if (thumb > h) thumb = h;
+    bar->thumb_h = thumb;
+    bar->thumb_y = total > visible ? y + (h - thumb) * first / (total - visible) : y;
+    bar->more_up = first > 0;
+    bar->more_down = first + visible < total;
+}
+
+void mw_scrollbar_draw(const mw_sink_t *s, const mw_scrollbar_t *bar) {
+    if (bar->total <= bar->visible) return;   /* nothing hidden: no bar */
+    s->rect(s->user, bar->x, bar->y, bar->w, bar->h, 0x733c5a73u);
+    s->rect(s->user, bar->x, bar->thumb_y, bar->w, bar->thumb_h, MW_ACCENT);
+    if (bar->more_up) mw_chevron(s, bar->x + SB_W / 2 - SB_TRI_W / 2, bar->y - 10, SB_TRI_W, MW_UP, MW_ACCENT);
+    if (bar->more_down) mw_chevron(s, bar->x + SB_W / 2 - SB_TRI_W / 2, bar->y + bar->h + 5, SB_TRI_W, MW_DOWN, MW_ACCENT);
+}
+
+mw_hit_t mw_scrollbar_hit(const mw_scrollbar_t *bar, int mx, int my) {
+    if (bar->total <= bar->visible) return MW_HIT_NONE;
+    int cx = bar->x + SB_W / 2;
+    if (mx < cx - SB_TRI_W / 2 || mx > cx + SB_TRI_W / 2) return MW_HIT_NONE;
+    if (bar->more_up && my >= bar->y - 10 && my < bar->y - 5) return MW_HIT_UP;
+    if (bar->more_down && my >= bar->y + bar->h + 5 && my < bar->y + bar->h + 10) return MW_HIT_DOWN;
+    if (my < bar->y || my >= bar->y + bar->h) return MW_HIT_NONE;
+    return my >= bar->thumb_y && my < bar->thumb_y + bar->thumb_h ? MW_HIT_THUMB : MW_HIT_TRACK;
+}
+
+int mw_scrollbar_first_at(const mw_scrollbar_t *bar, int my) {
+    int range = bar->h - bar->thumb_h, span = bar->total - bar->visible;
+    if (span <= 0 || range <= 0) return 0;
+    int top = my - bar->thumb_h / 2 - bar->y;
+    if (top < 0) top = 0;
+    if (top > range) top = range;
+    return (top * span + range / 2) / range;
+}
+
+int mw_window_first(int selected, int visible, int total) {
+    if (total <= visible) return 0;
+    int first = selected - visible / 2;
+    if (first < 0) first = 0;
+    if (first > total - visible) first = total - visible;
+    return first;
+}
+
+/* ---- buttons */
+static const struct { const char *label; uint32_t colour; } buttons[MW_BTN_COUNT] = {
+    { "A", 0xffd73c3cu }, { "B", 0xffe1be32u }, { "X", 0xff3c78dcu }, { "Y", 0xff46b45au },   /* the Dreamcast pad's own button colours */
+    { "L", 0xff96a0afu }, { "R", 0xff96a0afu }, { "START", 0xffc8cdd7u }, { "UP/DN", 0xff96a0afu }, { "LR", 0xff96a0afu }
+};
+#define CHIP_H 16
+#define CHIP_R 8
+
+static int isqrt(int v) { int r = 0; while ((r + 1) * (r + 1) <= v) r++; return r; }
+
+int mw_chip_width(const mw_sink_t *s, mw_button_t b) {
+    if (b <= MW_BTN_Y) return 2 * CHIP_R;
+    int w = text_w(s, MW_FONT_SMALL, buttons[b].label, 100) + 8;
+    return w < 14 ? 14 : w;
+}
+
+int mw_chip(const mw_sink_t *s, mw_button_t b, int x, int baseline) {
+    int w = mw_chip_width(s, b), top = baseline - 12;
+    if (b <= MW_BTN_Y) {   /* a disc: one rect per row */
+        for (int dy = 0; dy < CHIP_H; dy++) {
+            int d = 2 * dy - (CHIP_H - 1), hw = isqrt((4 * CHIP_R * CHIP_R - d * d) / 4);
+            s->rect(s->user, x + CHIP_R - hw, top + dy, 2 * hw, 1, buttons[b].colour);
+        }
+        s->text(s->user, MW_FONT_SMALL, x + (w - text_w(s, MW_FONT_SMALL, buttons[b].label, 100)) / 2, baseline, buttons[b].label, 0xff0a0e14u, 100);
+    } else {               /* a plate with the colour on its top edge */
+        s->rect(s->user, x, top, w, CHIP_H, 0xff283a4eu);
+        s->rect(s->user, x, top, w, 1, buttons[b].colour);
+        s->text(s->user, MW_FONT_SMALL, x + (w - text_w(s, MW_FONT_SMALL, buttons[b].label, 100)) / 2, baseline, buttons[b].label, 0xffd7e8f4u, 100);
+    }
+    return w;
+}
+
+void mw_help_strip(const mw_sink_t *s, const mw_hint_t *hints, int count, int x0, int x1, int baseline, int strip_y, int screen_w) {
+    s->rect(s->user, 0, strip_y, screen_w, 480 - strip_y, MW_SCRIM);
+    s->rect(s->user, x0, strip_y, x1 - x0, 1, MW_RULE);
+    int x = x0;
+    for (int i = 0; i < count; i++) {
+        x += mw_chip(s, hints[i].button, x, baseline) + 5;
+        s->text(s->user, MW_FONT_SMALL, x, baseline, hints[i].label, MW_BODY, 100);
+        x += text_w(s, MW_FONT_SMALL, hints[i].label, 100) + 18;
+    }
+}
+
+/* ---- text */
+static int wrap(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_w, int lead, int max_lines, int scale_pct, int draw) {
+    char line[160];
+    int lines = 0, n = 0;
+    line[0] = 0;
+    while (*text && lines < max_lines) {
+        while (*text == ' ') text++;
+        if (!*text) break;
+        const char *end = text;
+        while (*end && *end != ' ') end++;
+        size_t len = (size_t)(end - text);
+        if (len > sizeof(line) - 2) len = sizeof(line) - 2;
+        char trial[160];
+        if (n) { memcpy(trial, line, (size_t)n); trial[n] = ' '; memcpy(trial + n + 1, text, len); trial[n + 1 + (int)len] = 0; }
+        else { memcpy(trial, text, len); trial[len] = 0; }
+        if (n && text_w(s, font, trial, scale_pct) > max_w) {   /* the word does not fit: flush the line, retry the word on the next */
+            if (draw) s->text(s->user, font, x, baseline + lines * lead, line, argb, scale_pct);
+            lines++; n = 0; line[0] = 0;
+            continue;
+        }
+        memcpy(line, trial, strlen(trial) + 1);
+        n = (int)strlen(line);
+        text = end;
+    }
+    if (n && lines < max_lines) {
+        if (draw) s->text(s->user, font, x, baseline + lines * lead, line, argb, scale_pct);
+        lines++;
+    }
+    return lines;
+}
+
+int mw_wrap(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_w, int lead, int max_lines, int scale_pct) {
+    return wrap(s, font, x, baseline, text, argb, max_w, lead, max_lines, scale_pct, 1);
+}
+
+int mw_wrap_lines(const mw_sink_t *s, mw_font_t font, const char *text, int max_w, int scale_pct) {
+    return wrap(s, font, 0, 0, text, 0, max_w, 0, 64, scale_pct, 0);
+}
+
+void mw_text_right(const mw_sink_t *s, mw_font_t font, int right, int baseline, const char *text, uint32_t argb, int scale_pct) {
+    s->text(s->user, font, right - text_w(s, font, text, scale_pct), baseline, text, argb, scale_pct);
+}
+
+/* ---- surfaces */
+void mw_selected_bar(const mw_sink_t *s, int x, int y, int w, int h, int pulse) {
+    if (pulse < 0) pulse = 0;
+    if (pulse > 50) pulse = 50;
+    s->rect(s->user, x, y, w, h, ((uint32_t)(0x38 + pulse / 3) << 24) | 0x0078cdf5u);
+    s->rect(s->user, x, y, 3, h, MW_ACCENT);
+}
+
+void mw_card(const mw_sink_t *s, int x, int y, int w, int h) {
+    s->rect(s->user, x, y, w, h, MW_CARD);
+    s->rect(s->user, x, y, w, 2, 0xe678cdf5u);
+}

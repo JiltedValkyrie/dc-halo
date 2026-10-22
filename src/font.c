@@ -157,3 +157,56 @@ int font_draw(font_id_t id, font_fmt_t fmt, uint16_t *dst, int stride, int clip_
     }
     return pen - x;
 }
+
+/* Scaled text (menu headers). Coverage resampling has no SH4ZAM equivalent (it is not vector or matrix math): 16.16 fixed point, bilinear, the
+ * glyph's outside counts as empty so its edge fades the way a PVR bilinear quad does. */
+int font_width_scaled(font_id_t id, const char *text, int scale_pct) {
+    int best = 0, run = 0;
+    for (; text && *text; text++) {
+        if (*text == '\n') { run = 0; continue; }
+        const font_glyph_t *g = font_glyph(id, (unsigned char)*text, NULL, NULL);
+        run += g ? g->advance * scale_pct : 0;
+        if (run > best) best = run;
+    }
+    return best / 100;
+}
+
+static unsigned coverage_at(const uint8_t *atlas, int atlas_w, const font_glyph_t *g, int sx, int sy) {
+    if (sx < 0 || sy < 0 || sx >= g->w || sy >= g->h) return 0;
+    return atlas[(g->y + sy) * atlas_w + g->x + sx];
+}
+
+int font_draw_scaled(font_id_t id, font_fmt_t fmt, uint16_t *dst, int stride, int clip_w, int clip_h, int x, int y,
+                     uint16_t color, const char *text, int scale_pct) {
+    if (!ready || id >= FONT_COUNT || !dst || !text || scale_pct < 25 || scale_pct > 400) return 0;
+    const font_t *f = &fonts[id];
+    const int step = (100 << 16) / scale_pct;            /* source pixels per destination pixel, 16.16 */
+    int pen = x * 100, baseline = y + f->ascent * scale_pct / 100;
+    for (; *text; text++) {
+        if (*text == '\n') { pen = x * 100; baseline += f->line * scale_pct / 100; continue; }
+        const uint8_t *atlas;
+        int atlas_w;
+        const font_glyph_t *g = font_glyph(id, (unsigned char)*text, &atlas, &atlas_w);
+        if (!g) continue;
+        const int left = (pen - g->origin_x * scale_pct) / 100, top = baseline - g->origin_y * scale_pct / 100;
+        const int dw = (g->w * scale_pct + 99) / 100 + 1, dh = (g->h * scale_pct + 99) / 100 + 1;
+        for (int row = 0; row < dh; row++) {
+            int py = top + row;
+            if (py < 0 || py >= clip_h) continue;
+            int fy = row * step + (step >> 1) - (1 << 15), y0 = fy >> 16, wy = (fy & 0xffff) >> 8;   /* 0..255 */
+            for (int col = 0; col < dw; col++) {
+                int px = left + col;
+                if (px < 0 || px >= clip_w) continue;
+                int fx = col * step + (step >> 1) - (1 << 15), x0 = fx >> 16, wx = (fx & 0xffff) >> 8;
+                unsigned top_row = (coverage_at(atlas, atlas_w, g, x0, y0) * (256 - wx) + coverage_at(atlas, atlas_w, g, x0 + 1, y0) * wx) >> 8;
+                unsigned bot_row = (coverage_at(atlas, atlas_w, g, x0, y0 + 1) * (256 - wx) + coverage_at(atlas, atlas_w, g, x0 + 1, y0 + 1) * wx) >> 8;
+                unsigned a = (top_row * (256 - wy) + bot_row * wy) >> 8;
+                if (!a) continue;
+                uint16_t *d = dst + py * stride + px;
+                *d = a >= 255 ? color : fmt == FONT_ARGB4444 ? blend4444(*d, color, a) : blend(*d, color, a);
+            }
+        }
+        pen += g->advance * scale_pct;
+    }
+    return pen / 100 - x;
+}

@@ -46,6 +46,27 @@ int main(int argc, char **argv) {
     for (unsigned i = 0; i < 64 * 32; i++) { solid += px[i] >> 12 == 15; soft += px[i] && px[i] >> 12 != 15; }
     CHECK(solid > 0 && soft > 0);
 
+
+    /* scaled text (page headers): 100 % is font_draw's width, 150 % is about one and a half times, ink stays inside the clip, bad scales draw nothing */
+    for (int id = 0; id < FONT_COUNT; id++) {
+        CHECK(font_width_scaled(id, "OBJECT DETAIL", 100) == font_width(id, "OBJECT DETAIL"));
+        int w150 = font_width_scaled(id, "OBJECT DETAIL", 150), w100 = font_width(id, "OBJECT DETAIL");
+        CHECK(w150 >= w100 * 3 / 2 - 14 && w150 <= w100 * 3 / 2 + 14);
+    }
+    static uint16_t big[160 * 48], small[160 * 48];
+    memset(big, 0, sizeof(big)); memset(small, 0, sizeof(small));
+    int adv = font_draw_scaled(FONT_INTERSTATE, FONT_ARGB4444, big, 160, 160, 48, 4, 4, 0xf8c4, "MAIN MENU", 150);
+    font_draw(FONT_INTERSTATE, FONT_ARGB4444, small, 160, 160, 48, 4, 4, 0xf8c4, "MAIN MENU");
+    CHECK(adv == font_width_scaled(FONT_INTERSTATE, "MAIN MENU", 150));
+    int big_ink = 0, small_ink = 0, big_solid = 0;
+    for (unsigned i = 0; i < 160 * 48; i++) { big_ink += big[i] != 0; small_ink += small[i] != 0; big_solid += big[i] >> 12 == 15; }
+    CHECK(big_ink > small_ink * 2 && big_solid > 0);   /* about 2.25 times the area */
+    memset(big, 0, sizeof(big));
+    font_draw_scaled(FONT_LARGE, FONT_RGB565, big, 160, 160, 48, 140, 30, 0xffff, "WWWWWWWW", 150);   /* mostly off the surface: must not crash */
+    font_draw_scaled(FONT_LARGE, FONT_RGB565, big, 160, 160, 48, -20, -20, 0xffff, "WW", 150);
+    CHECK(font_draw_scaled(FONT_LARGE, FONT_RGB565, big, 160, 160, 48, 0, 0, 0xffff, "A", 5) == 0);
+    CHECK(font_draw_scaled(FONT_LARGE, FONT_RGB565, big, 160, 160, 48, 0, 0, 0xffff, "A", 9000) == 0);
+
     if (argc >= 3) {
         enum { W = 512, H = 320 };
         uint16_t *sheet = calloc(W * H, 2);
