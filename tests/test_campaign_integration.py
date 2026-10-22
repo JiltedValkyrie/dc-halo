@@ -151,6 +151,7 @@ static void dialogue_shutdown(void) { if(audio_live>0) --audio_live; }   /* a ma
 static void dialogue_stop(void) { ++stop_calls; }
 static uint32_t dialogue_duration_ms(uint32_t tag) { return tag==42 ? 100 : 0; }
 static void dialogue_music_stop(void) {}
+static void dialogue_music_stop_tag(uint32_t tag) { (void)tag; }
 static void dialogue_music_set_alternate(uint32_t tag,int on) { (void)tag;(void)on; }
 static int campaign_music_alt;
 static void dialogue_music_kill(void) {}

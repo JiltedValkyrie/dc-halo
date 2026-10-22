@@ -63,6 +63,11 @@ typedef struct {
      * and reports the eye back with cinematic_note_eye (the next shot's transition starts there). The object gone: the eye holds (OpenCE breaks out). */
     uint32_t focus_object;
     float focus_offset[3], focus_point[3], focus_from[3], focus_t;
+    /* The camera command of the last CAMERA event (camera_scripting.c scripted_camera_set): camera_serial counts them, camera_target is the point
+     * (x y z, set_camera's yaw pitch roll, fov; a relative point's x y z is its offset from the focus), camera_seconds the transition. level.c runs
+     * OpenCE's observer on it (src/cam_observer.h); eye / yaw / pitch / roll / fov above are the old straight interpolation, kept for the tools. */
+    uint32_t camera_serial;
+    float camera_target[7], camera_seconds;
 } cinematic_frame_t;
 void cinematic_note_eye(const float eye[3]);
 typedef enum { CINEMATIC_SOUND = 1, CINEMATIC_MUSIC = 2, CINEMATIC_MUSIC_STOP = 3,

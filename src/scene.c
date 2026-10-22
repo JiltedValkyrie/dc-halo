@@ -7,6 +7,7 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "scene.h"
+#include "cam_observer.h"
 
 typedef struct { float x,y,z,u,v; } vertex_t;
 typedef struct { pvr_ptr_t data; uint32_t w,h; } texture_t;
@@ -154,35 +155,41 @@ void scene_shutdown(void) {
 int scene_ready(void) { return loaded; }
 int scene_logo_ready(void) { return logo.data!=NULL; }
 
-static float angle_delta(float a, float b) {
-    float d=b-a;
-    while (d>3.14159265f) d-=6.2831853f;
-    while (d<-3.14159265f) d+=6.2831853f;
-    return d;
+/* The ring_loop script's camera_set / sleep pairs through OpenCE's observer (src/cam_observer.h, camera/observer.c): each camera_set is a command the
+ * camera eases to from where it is and how fast it moves, never from rest (the per-step smoothstep stalled at every keyframe). The transition is in
+ * whole seconds (camera_scripting.c :283 camera_time = (short)ticks / 30). Angles are the point's, read with set_camera's convention as before. */
+static cam_observer_t title_obs;
+static uint64_t title_last;
+
+static void title_command(const float p[7], float seconds) {
+    cam_obs_params_t t;
+    memset(&t,0,sizeof(t));
+    memcpy(t.focus,p,12);t.fov=p[6];
+    cam_obs_axes(p[3],p[4],p[5],t.forward,t.up);
+    cam_observer_command(&title_obs,&t,floorf(seconds),0);
 }
 
 static void update_camera(uint64_t now) {
-    if (!timing_started) { step_started=now; timing_started=1; }
+    if (!timing_started) {
+        step_started=now; timing_started=1; title_last=now; step_index=0;
+        cam_observer_reset(&title_obs);
+        title_command(start,0.0f);                       /* the uicam point: the first command jumps */
+        title_command(steps[0].camera,steps[0].duration);
+    }
     float elapsed=(now-step_started)*0.001f;
     step_t *step=&steps[step_index];
-    while (elapsed>=step->delay) {
-        float t=fminf(1,step->delay*shz_invf_fsrra(step->duration));
-        t=t*t*(3-2*t);
-        for (int i=0;i<7;++i) {
-            float d=(i>=3 && i<=5) ? angle_delta(start[i],step->camera[i]) : step->camera[i]-start[i];
-            start[i]+=d*t;
-        }
+    while (elapsed>=step->delay) {   /* the sleep ran out: the next camera_set */
         step_started+=(uint64_t)(step->delay*1000);
         step_index=(step_index+1)%step_count;
         step=&steps[step_index];
+        title_command(step->camera,step->duration);
         elapsed=(now-step_started)*0.001f;
     }
-    float t=fminf(1,elapsed*shz_invf_fsrra(step->duration));
-    t=t*t*(3-2*t);
-    for (int i=0;i<7;++i) {
-        float d=(i>=3 && i<=5) ? angle_delta(start[i],step->camera[i]) : step->camera[i]-start[i];
-        current[i]=start[i]+d*t;
-    }
+    cam_observer_update(&title_obs,(now-title_last)*0.001f);
+    title_last=now;
+    float f[3],u[3];
+    cam_observer_result(&title_obs,current,f,u,&current[6]);
+    cam_obs_angles(f,u,&current[3],&current[4],&current[5]);
 }
 
 static float right_axis[3],up_axis[3],forward_axis[3],focal;

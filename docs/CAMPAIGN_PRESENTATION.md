@@ -1389,3 +1389,18 @@ Not made yet (listed in the tables): light parts and light attachments of cutsce
 decals, damage, debris objects (`garb`). Gameplay `effect_new` (CAMP_EFFECT) still draws the old fireball approximation.
 Boot checks: x30 lifepod launch blast, the Autumn's explosions and sparks (`autumn_ext`, `minimum_safe_distance`), the blue bolts at 1575-1755,
 Cortana's on/off effect in x10 / x20, the FX ms of the VERBOSE rows in x10's hangar.
+
+# Camera motion: OpenCE's observer (2026-10-21, boot pending)
+
+User report: the camera jitters between keyframes (the lifepod landing, the title screen's ring). Cause: every camera path restarted its ease from
+rest at each new camera_set (baked cutscenes: a straight lerp; in-level scripted cameras: a quintic from rest; the title: a smoothstep per step), so
+the camera stalled and re-accelerated at every keyframe. OpenCE (`camera/observer.c`) re-plans a quintic every update from the camera's current
+displacement, velocity and acceleration (`observer_update_polynomial`), turns the orientation about one axis (`observer_rotational_displacement`),
+caps each parameter's acceleration (over it the parameter jumps), and a scripted camera's command is force-timed (a cut jumps and ends at rest).
+`src/cam_observer.c` ports that (focus position, focus offset, distance, field of view, orientation); `level.c` drives it for the baked cutscenes
+(`cine_obs`, from the frame's `camera_serial` / `camera_target` / `camera_seconds`, on the scene clock; a relative point follows its object's
+centre on a position timer of 0) and for `camera_set` (`scam_obs`; after a relative / first person / dead camera it starts from that pose);
+`scene.c` for the title's `ring_loop` (whole-second transitions, as `camera_scripting.c :283`). The angle conversions use libm (SH4ZAM's fast
+trig is off by up to 0.01 rad, which would leave a camera at rest off its point). Departures: no `observer_check_penetration` on the baked
+cutscenes' relative points, no water skin nudge, the focus velocity term (0 for scripted cameras) not kept. Host test: `tests/cam_observer_test.c`.
+Boot checks: the a30 lifepod landing, the title ring, x10's moving shots (bridge, hangar), x30's relative shots.
