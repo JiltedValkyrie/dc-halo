@@ -9,13 +9,13 @@
 typedef int snd_stream_hnd_t;
 #define SND_STREAM_INVALID (-1)
 typedef void *(*callback_t)(int, int, int *);
-static callback_t callbacks[2];
+static callback_t callbacks[3];
 static uint64_t clock_ms;
-static int allocated, live, starts[2], stopped[2], volumes[2];
+static int allocated, live, starts[3], stopped[3], volumes[3];
 static uint64_t timer_ms_gettime64(void) { return clock_ms; }
-static int snd_stream_init_ex(int channels, size_t bytes) { assert(channels == 2 && bytes == 16384); ++live; return 0; }
+static int snd_stream_init_ex(int channels, size_t bytes) { assert(channels == 1 && bytes == 16384); ++live; return 0; }   /* channels PER STREAM: mono */
 static int snd_stream_alloc(callback_t callback, int bytes) { assert(bytes == 16384); callbacks[allocated] = callback; return allocated++; }
-static void snd_stream_destroy(int handle) { assert(handle >= 0 && handle < 2); }
+static void snd_stream_destroy(int handle) { assert(handle >= 0 && handle < 3); }
 static void snd_stream_shutdown(void) { --live; allocated = 0; }
 static void snd_stream_stop(int handle) { ++stopped[handle]; }
 static void snd_stream_volume(int handle, int volume) { assert(volume >= 0 && volume <= 255); volumes[handle] = volume; }
@@ -65,15 +65,15 @@ int main(int argc, char **argv) {
     clock_ms = 400; dialogue_poll();
     assert(starts[1] == 4 && !channels[1].active);
     /* sound_looping_set_alternate: the alternate loop plays at once, comes back at each loop end, and the tail is the alternate's */
-    assert(dialogue_music_start(21, 255) == DIALOGUE_OK && channels[1].entry->tag == 12 && !music_alternate);
+    assert(dialogue_music_start(21, 255) == DIALOGUE_OK && channels[1].entry->tag == 12 && !music_alternate[0]);
     dialogue_music_set_alternate(20, 1);   /* another looping sound, or none: nothing happens */
-    assert(channels[1].entry->tag == 12 && !music_alternate);
+    assert(channels[1].entry->tag == 12 && !music_alternate[0]);
     dialogue_music_set_alternate(21, 1);
-    assert(channels[1].entry->tag == 13 && music_alternate);
+    assert(channels[1].entry->tag == 13 && music_alternate[0]);
     clock_ms += 200; dialogue_poll();
     assert(channels[1].entry->tag == 13);
     dialogue_music_stop();
-    assert(channels[1].entry->tag == 14 && !music_alternate);
+    assert(channels[1].entry->tag == 14 && !music_alternate[0]);
     clock_ms += 200; dialogue_poll();
     assert(!channels[1].active);
     /* a "not a loop" lsnd plays its start sound, then its loop sound ONCE, and the track ends (sound_manager.c:3037) */
@@ -83,7 +83,7 @@ int main(int argc, char **argv) {
     clock_ms += 100; dialogue_poll();
     assert(channels[1].active && channels[1].entry->tag == 13 && starts[1] == before + 2 && dialogue_music_take_finished() == 0xFFFFFFFFu);   /* start -> loop sound */
     clock_ms += 100; dialogue_poll();
-    assert(!channels[1].active && starts[1] == before + 2 && music_loop == NULL);   /* played once: no restart */
+    assert(!channels[1].active && starts[1] == before + 2 && music_loop[0] == NULL);   /* played once: no restart */
     assert(dialogue_music_take_finished() == 22 && dialogue_music_take_finished() == 0xFFFFFFFFu);
     clock_ms += 500; dialogue_poll();
     assert(!channels[1].active && starts[1] == before + 2);   /* and it stays ended */
@@ -94,6 +94,22 @@ int main(int argc, char **argv) {
     assert(dialogue_music_start(23, 255) == DIALOGUE_OK);
     dialogue_music_stop();   /* stopped while playing: not reported as finished */
     assert(!channels[1].active && dialogue_music_take_finished() == 0xFFFFFFFFu);
+    /* two looping sounds at once (a cutscene's music and its foley, OpenCE game_sound.c): the second takes the other stream, a tagged stop
+     * ends only its own; starting a third replaces the oldest */
+    clock_ms += 1000; dialogue_poll();
+    assert(dialogue_music_start(20, 255) == DIALOGUE_OK && channels[1].active && !channels[2].active);
+    clock_ms += 10;
+    assert(dialogue_music_start(21, 255) == DIALOGUE_OK && channels[1].active && channels[2].active && channels[2].entry->tag == 12);
+    dialogue_music_stop_tag(21);
+    assert(channels[1].active && music_tag[0] == 20 && music_tag[1] == 0xFFFFFFFFu);   /* 21 stopped (its tail, if any, plays), 20 plays on */
+    clock_ms += 200; dialogue_poll();
+    assert(channels[1].active && !channels[2].active);
+    clock_ms += 10;
+    assert(dialogue_music_start(21, 255) == DIALOGUE_OK && channels[2].active);
+    clock_ms += 10;
+    assert(dialogue_music_start(23, 255) == DIALOGUE_OK && music_tag[0] == 23 && music_tag[1] == 21);   /* the oldest (20) made room */
+    dialogue_music_kill();
+    assert(!channels[1].active && !channels[2].active && music_tag[0] == 0xFFFFFFFFu && music_tag[1] == 0xFFFFFFFFu);
     assert(dialogue_init(argv[1]) == DIALOGUE_OK && live == 1);
     assert(dialogue_play(12, 255) == DIALOGUE_OK);
     for (int i = 0; i < 16; ++i) assert(dialogue_enqueue(13, 200) == DIALOGUE_OK);
