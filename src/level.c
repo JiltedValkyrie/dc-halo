@@ -3222,6 +3222,11 @@ static uint32_t static_placement_count;
 static chunk_key_t *placement_order;   /* this pass's candidate objects, nearest first */
 static uint16_t *card_queue;           /* this frame's objects drawn as cards (opaque pass decides, translucent list draws) */
 static uint8_t *placement_card;        /* per placement: a card this frame, so the translucent pass skips its mesh parts */
+/* per placement with a reflection (m->has_env): the mesh the opaque pass drew, PLACEMENT_DREW_NEAR / _FAR, 0 none. The translucent pass takes the same
+ * mesh, so the GEQUAL reflection pass (draw_env_part) lands on its own base pass: the LOD rules read verts_left, which differs between the passes, and a
+ * near reflection over a far base (or the reflection lost under a near base) flickered on vehicles and the Chief as the list filled. */
+enum { PLACEMENT_DREW_NEAR = 1, PLACEMENT_DREW_FAR = 2 };
+static uint8_t *placement_drew;
 /* per placement: the opaque pass drew its near mesh and it takes the enemy matcap (draw_models): 1..MATCAP_SKIN_SLOTS its pose in matcap_skin (the
  * translucent pass copies it, no second pose_actor), MATCAP_POSE_AGAIN posed again, 0 no matcap pass */
 #define MATCAP_SKIN_SLOTS 8
@@ -3420,8 +3425,8 @@ static void unload_models(void) {
     free(model_index);
     model_pak = NULL; model_index = NULL; model_index_count = 0;
     graph_count = 0;
-    free(models); free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_matcap); free(placement_light);
-    models = NULL; placements = NULL; placement_order = NULL; card_queue = NULL; placement_card = NULL; placement_matcap = NULL; placement_light = NULL;
+    free(models); free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_matcap); free(placement_light);
+    models = NULL; placements = NULL; placement_order = NULL; card_queue = NULL; placement_card = NULL; placement_drew = NULL; placement_matcap = NULL; placement_light = NULL;
     card_count = 0;
     model_detail_count = model_detail_skin_used = 0;
     fp_arms_detail = 0;
@@ -5083,7 +5088,7 @@ static int load_models(const char *name) {
         models = calloc(model_capacity, sizeof(model_t));
         if (!table || !models || !loading_read(pakf, 8, table, mcount * 12)) goto fail;
     }
-    free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_matcap); free(placement_light);
+    free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_matcap); free(placement_light);
     placement_light = NULL;
     placement_count = static_placement_count = 0;
     card_count = 0;
@@ -5096,6 +5101,7 @@ static int load_models(const char *name) {
     placement_order = malloc(placement_capacity * sizeof(chunk_key_t));
     card_queue = malloc(placement_capacity * sizeof(uint16_t));
     placement_card = calloc(placement_capacity, 1);
+    placement_drew = calloc(placement_capacity, 1);   /* NULL: each pass picks its own mesh (as before) */
     placement_matcap = calloc(placement_capacity, 1);   /* NULL: no enemy matcap, nothing else */
     placement_light = calloc(placement_capacity, sizeof(placement_light_t));   /* zeroed: not primed, no ray */
     loaded_as = malloc((mcount ? mcount : 1) * sizeof(int16_t));
@@ -7322,6 +7328,7 @@ static void draw_models(int translucent) {
         pfog_model_count = pfog_skin_used = 0;
         frame_card_missing = 0;
         if (placement_card) memset(placement_card, 0, placement_count);
+        if (placement_drew) memset(placement_drew, 0, placement_count);
         if (placement_matcap) memset(placement_matcap, 0, placement_count);
         matcap_skin_used = 0;
     } else
@@ -7512,6 +7519,11 @@ static void draw_models(int translucent) {
             if (!translucent && choice.force_card && !choice.has_card) frame_card_missing++;
             continue;
         }
+        const uint8_t drew = placement_drew && m->has_env ? placement_drew[placement_order[k].i] : 0;
+        if (!translucent && placement_drew && m->has_env)
+            placement_drew[placement_order[k].i] = mode == IMPOSTOR_DRAW_NEAR ? PLACEMENT_DREW_NEAR : PLACEMENT_DREW_FAR;
+        else if (translucent && drew && fade >= 1.0f)
+            mode = drew == PLACEMENT_DREW_NEAR ? IMPOSTOR_DRAW_NEAR : IMPOSTOR_DRAW_FAR;   /* the opaque pass's mesh (placement_drew) */
         const uint8_t mc_mark = placement_matcap ? placement_matcap[placement_order[k].i] : 0;   /* the enemy matcap (below) */
         if (translucent && mc_mark && mode == IMPOSTOR_DRAW_FAR)
             mode = IMPOSTOR_DRAW_NEAR;   /* the opaque pass drew the near mesh: the matcap goes over that one */
@@ -7582,6 +7594,8 @@ static void draw_models(int translucent) {
                 ? !draw_veh_matcap && (vehicle_refl == VIDEO_REFL_FULL || (vehicle_refl != VIDEO_REFL_OFF && (int)pl->vehicle - 1 == player_vehicle) ||
                   (vehicle_refl == VIDEO_REFL_MEDIUM && dist2 <= reflection_reach * reflection_reach))
                 : armour_refl != VIDEO_REFL_OFF;
+            if (translucent && placement_drew && fade >= 1.0f && !drew)
+                draw_env_on = 0;   /* the opaque pass drew no mesh of it (the list was full): no base pass for GEQUAL to land on */
             draw_env_level = draw_env_vehicle ? ENV_LEVEL_FULL : env_level_for(env_level, cinema_mode, pl->seated);
             env_light_update(m, pl, light);
         }
@@ -8229,6 +8243,16 @@ static void viewmodel_place(placement_t *pl) {
         pl->r[i * 3 + 2] = up_axis[i];
     }
 }
+/* The rig's reflection pass state (draw_env_part reads it; draw_models sets it per placement). Without this the hands took the last world object's: its
+ * on / off, mesh level and lightmap tint changed with the draw order, the hands' flicker under ARMOUR REFLECTIONS FULL. camera_distance (OpenCE
+ * rasterizer_xbox_models.c:1736, the centroid along the camera forward): the rig box's middle along rig x, which is the forward (viewmodel_place). */
+static void viewmodel_env(const model_t *m, const placement_t *pl, const objlight_lighting_t *light) {
+    draw_env_vehicle = 0;
+    draw_env_on = armour_refl != VIDEO_REFL_OFF;
+    draw_env_level = env_level_for(env_level, 0, 0);
+    draw_env_distance = 0.5f * (m->lo[0] + m->hi[0]);
+    if (m->has_env) env_light_update(m, pl, light);
+}
 static void draw_viewmodel(int translucent) {
     if (!translucent) fp_arms_detail = 0;
     /* dead: the first person weapon is gone the tick the unit dies (first_person_weapons.c:654 render_update shows it only when the
@@ -8263,9 +8287,11 @@ static void draw_viewmodel(int translucent) {
             if (arms) rig_skin(armsmodel->rig, fp_world, fp_skin_arms);
             fp_skin_ready = 1;
         }
+        viewmodel_env(viewmodel, &pl, light);
         build_ctx(viewmodel, &pl, fp_skin_gun, light);
         draw_regions(viewmodel, 0, translucent, 0);
         if (arms) {
+            viewmodel_env(armsmodel, &pl, light);
             build_ctx(armsmodel, &pl, fp_skin_arms, light);
             draw_regions(armsmodel, 0, translucent, 0);
             if (!translucent) fp_arms_detail = armsmodel->detail && armour_detail && verts_left > 6;   /* drawn whole: draw_hero_detail lays them again */
@@ -8274,6 +8300,7 @@ static void draw_viewmodel(int translucent) {
         pl.scale = 1.5f;
         for (int i = 0; i < 3; i++)
             pl.pos[i] = cam[i] + fwd_axis[i] * 0.30f + right_axis[i] * 0.11f - up_axis[i] * 0.085f;
+        viewmodel_env(viewmodel, &pl, light);
         build_ctx(viewmodel, &pl, NULL, light);
         draw_regions(viewmodel, 0, translucent, 0);
     }
