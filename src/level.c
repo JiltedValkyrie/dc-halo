@@ -872,6 +872,20 @@ static void vram_report(void) {
     }
 }
 
+/* Change colours, step 2 (docs/ENEMY_BEHAVIOUR.md "Change colours, step 2"): the Elite / Grunt armour draws a tinted copy of its base map per
+ * palette row (convert_bitmaps.py cc_copies, data index CC_COPY_DATA_INDEX + the weapons.bin v9 row). Dreamcast departure (VRAM): OpenCE tints in
+ * the pixel shader; the copies cost one base map each. The VRAM guard: the copies are drawn only when, after the level's own load and fit
+ * (fit_room(FIT_SLACK)), the pool keeps at least CC_COPY_MARGIN plus every copy's bytes free, and each lazy upload leaves CC_COPY_MARGIN free:
+ * the weapons' FIT_SLACK is never spent on colour, the HUD reserve and the load's fit are untouched. Else the actor keeps the base map (grey)
+ * and the VERBOSE TEX rows say why. CHANGE_COLOUR_MAPS 0: never. */
+#ifndef CHANGE_COLOUR_MAPS
+#define CHANGE_COLOUR_MAPS 1
+#endif
+#define CC_COPY_DATA_INDEX 0xC0   /* convert_bitmaps.py CC_COPY_DATA_INDEX, rows 0..CC_COPY_ROWS - 1 */
+#define CC_COPY_ROWS 0x30
+#define CC_COPY_MARGIN FIT_SLACK
+static struct { uint8_t on, decided; uint32_t free_kb, need_kb, denied; } cc_copies;
+
 /* The last failed uploads, for the VERBOSE VRAM rows (the serial line above is out of reach without a console). */
 static uint32_t fit_levels, fit_saved;   /* fit_shrink_one: levels dropped and bytes saved this load */
 static char fail_recent[3][40];
@@ -900,7 +914,8 @@ static int vram_rows(char out[][96]) {
              hud / 1024, bump / 1024, other / 1024, (unsigned long)(card_vram / 1024), (unsigned long)(pvr_mem_available() / 1024),
              (unsigned long)fit_levels, (unsigned long)(fit_saved / 1024));
     (void)top;   /* the three largest residents are in the serial VRAM report; the screen keeps the rows for what is drawn (VIS, HOT) */
-    snprintf(out[n++], 96, "  failed: %.40s | %.40s | %.40s", fail_recent[0], fail_recent[1], fail_recent[2]);
+    snprintf(out[n++], 96, "CC %s %lu/%luK x%lu  failed: %.20s | %.20s | %.20s", !cc_copies.decided ? "-" : cc_copies.on ? "on" : "off",
+             (unsigned long)cc_copies.free_kb, (unsigned long)cc_copies.need_kb, (unsigned long)cc_copies.denied, fail_recent[0], fail_recent[1], fail_recent[2]);   /* CC: step 2's guard, free / needed after the load, lazy uploads refused */
     return n;
 }
 
@@ -911,6 +926,7 @@ static int vram_rows(char out[][96]) {
  * below 64 px, nothing without a mip chain, never a HUD sheet, bump or sky map. Counted for the VERBOSE TEX row. */
 #define FIT_MIN_SIDE 64
 #define FIT_SLACK (192u * 1024u)   /* left free at the end of a load: weapons picked up later upload lazily */
+
 static void render_drain(void);
 static int fit_shrink_one(void) {
     int pick = -1;
@@ -1002,6 +1018,34 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
 }
 
 static gpu_texture *texture_for(int entry) { return texture_for_scope(entry, TEXCAP_SCOPE_NONE); }
+
+/* Step 2's guard (above): after the load, are the copies affordable? Every copy entry of the pak counts (a map holds only its own). */
+static void cc_copies_decide(void) {
+    uint32_t need = CC_COPY_MARGIN;
+    for (uint32_t i = 0; i < entry_count; i++)
+        if (entries[i].data_index >= CC_COPY_DATA_INDEX && entries[i].data_index < CC_COPY_DATA_INDEX + CC_COPY_ROWS) need += (entries[i].size + 31u) & ~31u;
+    const size_t avail = pvr_mem_available();
+    cc_copies.on = CHANGE_COLOUR_MAPS && !cinema_mode && avail >= need && need > CC_COPY_MARGIN;
+    cc_copies.free_kb = (uint32_t)(avail / 1024u);
+    cc_copies.need_kb = need / 1024u;
+    cc_copies.denied = 0;
+    cc_copies.decided = 1;
+    if (need > CC_COPY_MARGIN)
+        printf("Change colour maps %s: %lu KB VRAM free after the load, %lu KB needed (the copies + %lu KB kept free)\n", cc_copies.on ? "on" : "OFF (armour keeps the base map)",
+               (unsigned long)cc_copies.free_kb, (unsigned long)cc_copies.need_kb, (unsigned long)(CC_COPY_MARGIN / 1024u));
+}
+
+/* The tinted copy of base entry `base` for palette row `row`: drawn only while the guard allows it; NULL keeps the base map. */
+static gpu_texture *cc_copy_texture(int base, unsigned row, int scope) {
+    if (!cc_copies.on || base < 0 || row >= CC_COPY_ROWS) return NULL;
+    const int e = find_entry(entries[base].tag, (int)(CC_COPY_DATA_INDEX + row));
+    if (e < 0) return NULL;
+    if (!textures[e].mem) {   /* a lazy upload: never into the weapons' slack */
+        if (textures[e].tried && !textures[e].mem && vram_free_now() <= textures[e].fail_free) return NULL;
+        if (vram_free_now() < ((entries[e].size + 31u) & ~31u) + CC_COPY_MARGIN) { cc_copies.denied++; return NULL; }
+    }
+    return texture_for_scope(e, scope);
+}
 static gpu_texture *texture_land(int entry) { return texture_for_scope(entry, TEXCAP_SCOPE_LANDSCAPE); }
 
 /* HUD bitmaps (hud_game.c): the bitmaps.pak texture of (tag, bitmap data index), uploaded on first use. add is OpenCE's
@@ -1580,6 +1624,7 @@ static int load_assets(const char *name) {
     load_phase("model tex/cards");
     if (!cinema_mode) fit_room(FIT_SLACK);   /* weapons and effects picked up or fired later upload lazily, mid-game, and nothing may free then */
     loading_textures = 0;
+    cc_copies_decide();
     load_phase("fit room");
 
     if (max_part_vertices > max_chunk_vertices)
@@ -3261,6 +3306,8 @@ typedef struct motion_card {
  * extras). Cortana only: draw_part sends her additive parts a second time under it (rain_replay). Bits 0 / 1: two sided / numeric digits. */
 #define MODEL_SHADER_RAIN 4u
 #define MODEL_SHADER_CC 8u          /* convert_models.py SHADER_CC: the vertex pad carries the change colour mask, the change colour index in bits 16..17 */
+#define MODEL_SHADER_CC_MAP 16u     /* convert_models.py SHADER_CC_MAP: the base map has tinted copies per palette row (step 2), the index in bits 16..17 */
+#define MODEL_CC_MAP 0x10u          /* model_t.cc: a step 2 shader (low nibble 1 + the change colour index) */
 #define MODEL_DETAIL_ENTRY 20          /* "<I3fBBH": tag, su, sv, far_sq, func, mask, flags */
 #define MODEL_DETAIL_ELIGIBLE 1        /* flags bit 0 */
 #define MODEL_DETAIL_MASK_RED_INVERSE 1   /* ShaderModelDetailMask "reflection mask inverse": 1 - RED */
@@ -3284,8 +3331,9 @@ typedef struct {
     uint8_t *kind;              /* per shader: 0 opaque, else blended */
     uint8_t *cull;              /* per shader: back faces culled (model version 1 and the shader not two sided) */
     uint8_t *num_limit;         /* per shader: numeric counter limit of a digit display (weapon ammo / compass), 0 none */
-    uint8_t *cc;                /* per shader: 1 + the change colour index of a vertex-masked change colour shader (MODEL_SHADER_CC), 0 none */
-    uint8_t has_cc;             /* some shader has it */
+    uint8_t *cc;                /* per shader: 1 + the change colour index of a vertex-masked change colour shader (MODEL_SHADER_CC), with MODEL_CC_MAP
+                                 * of a step 2 shader (tinted base map copies, MODEL_SHADER_CC_MAP), 0 none */
+    uint8_t has_cc;             /* some shader has either */
     uint8_t *num_digit;         /* per shader: its digit position (the shader permutation) */
     uint32_t *num_base;         /* per shader: the digit bitmap tag, one bitmap per digit */
     uint8_t *num_frames;        /* per shader: the bitmaps of num_base (load time scan; the pak lists them contiguous, in data index order) */
@@ -4113,6 +4161,7 @@ static int load_model(model_t *m, const model_row_t *row) {
         }
         m->kind[i] = kind;
         if (flags & MODEL_SHADER_CC) { m->cc[i] = (uint8_t)(1u + ((flags >> 16) & 3u)); m->has_cc = 1; }
+        else if (flags & MODEL_SHADER_CC_MAP) { m->cc[i] = (uint8_t)(MODEL_CC_MAP | (1u + ((flags >> 16) & 3u))); m->has_cc = 1; }
         if ((flags & MODEL_SHADER_RAIN) && base != 0xFFFFFFFFu) rain_shader = find_entry(base, 0);
         m->cull[i] = h[7] >= 1 && !(flags & 1);   /* version 1: wound for back-face culling, bit 0 two sided */
         if (kind) m->has_translucent = 1; else m->has_opaque = 1;
@@ -5745,7 +5794,7 @@ static void actor_tint_prepare(const model_t *m, const placement_t *pl) {
 #ifndef ACTOR_CHANGE_COLOURS
 #define ACTOR_CHANGE_COLOURS 1
 #endif
-static struct { const model_t *m; float rgb[WPN_CHANGE_COLORS][3]; } cc_colour;
+static struct { const model_t *m; float rgb[WPN_CHANGE_COLORS][3]; uint8_t row[WPN_CHANGE_COLORS]; } cc_colour;   /* row: the palette row picked (step 2), 0xFF none */
 static const float *draw_cc;   /* draw_part: the change colour of the part being drawn (draw_regions), NULL none */
 
 static void cc_colour_prepare(const model_t *m, const placement_t *pl) {
@@ -5768,7 +5817,9 @@ static void cc_colour_prepare(const model_t *m, const placement_t *pl) {
     if (!k) return;
     for (unsigned c = 0; c < WPN_CHANGE_COLORS; c++) {
         const unsigned first = k->first[2 * c], count = k->first[2 * c + 1];
-        actor_change_colour(first == WPN_NO_PALETTE ? NULL : wpn_palette_at(first), count, id, c, cc_colour.rgb[c]);
+        const wpn_palette_t *rows = first == WPN_NO_PALETTE ? NULL : wpn_palette_at(first);
+        actor_change_colour(rows, count, id, c, cc_colour.rgb[c]);
+        cc_colour.row[c] = rows && count ? (uint8_t)(first + actor_change_row(rows, count, id, c)) : 0xFFu;
     }
     cc_colour.m = m;
 }
@@ -7680,6 +7731,10 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             gpu_texture *t = texture_for_scope(m->num_limit[shader] ? numeric_entry(m, (unsigned)shader) : m->tex[shader], tex_scope);
             if (!t && m->num_limit[shader]) t = texture_for_scope(m->tex[shader], tex_scope);   /* digit upload failed: the static bitmap, not a blank part */
             if (hero512_on && t && !m->num_limit[shader]) t = hero512_pick(m->tex[shader], t);   /* the Chief's / Cortana's 512 px map while it is resident (cutscenes) */
+            if (t && (m->cc[shader] & MODEL_CC_MAP) && cc_colour.m == m && (kind == 0 || kind == 3)) {   /* step 2: the actor's tinted copy, guard allowing */
+                gpu_texture *ct = cc_copy_texture(m->tex[shader], cc_colour.row[(m->cc[shader] & 15u) - 1], tex_scope);
+                if (ct) t = ct;
+            }
             if (!t && kind != 4) { draw_part_missing = 1; continue; }
             if (pose_part_culled(m, part)) continue;   /* beyond one plane with every node it moves: the triangle loop would reject all of it */
             /* glass (ENV_LEVEL_GLASS, docs "Glass"): OpenCE's tint pass, the base (diffuse / frost) pass if it has a map, the reflection (draw_glass_part) */
@@ -7724,7 +7779,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             }
             draw_unlit = use_lighting && kind != 0 && kind != 4 && kind != KIND_MULTIPLY && shader_unlit_screen(m, shader);   /* B3: an unlit screen */
             draw_tint = kind == 2 ? actor_tint_of(m, (unsigned)shader) : NULL;   /* P2: the actor's tinted additive shader */
-            draw_cc = (kind == 0 || kind == 3) && m->cc[shader] && cc_colour.m == m ? cc_colour.rgb[m->cc[shader] - 1] : NULL;   /* step 1 */
+            draw_cc = (kind == 0 || kind == 3) && m->cc[shader] && !(m->cc[shader] & MODEL_CC_MAP) && cc_colour.m == m ? cc_colour.rgb[(m->cc[shader] & 15u) - 1] : NULL;   /* step 1 */
             draw_part(m, part, use_lighting, m->cull[shader]);
             draw_unlit = 0;
             draw_tint = NULL;

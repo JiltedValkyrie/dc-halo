@@ -566,3 +566,60 @@ first, CPU is the limit): option C here, option A (tinted bitmap copies behind a
 - a30 / a50 / b30: Jackal skins blue-grey (minor) / red-grey (major); crewmen in varied uniforms (a10 / a30); marines' faces in two skin
   tones.
 - c10 / c20 / c40 / d20 / d40: Flood skins in their three tones.
+
+## Change colours, step 2 (2026-10-22): Elite / Grunt armour (tinted base map copies behind a VRAM guard)
+
+**OpenCE** is the same as step 1 (`rasterizer_xbox_models.c:1994-2016`, `actors.c:2415-2437`, `objects.c:2977-3031`).
+- The colours on these models:
+  - Elite minor blue (0.31, 0.30, 0.53), major dark red (0.25, 0.08, 0.09), commander gold, stealth grey;
+  - elite_special;
+  - Grunt minor orange (from the biped), major red (from the actv), plus disc 2's.
+- The P4 measurement: a per-vertex mask bleeds 8-19% across the armour plates, so these models take tinted maps instead.
+
+**Port.**
+- `convert_bitmaps.py cc_copy_table`: for `convert_models.CC_BITMAP_MODELS` (elite, grunt, elite_special), every soso with a change colour
+  and a multipurpose map, every palette row the map's variants give it.
+  - It walks `export_weapons.Palette` in `variant_records`' order, so copy row r is weapons.bin v9 palette row r.
+  - The base map is baked once more per row as a second entry of the same tag at data index `0xC0 + row`:
+    `apply_cc_copy` = base x lerp(1, the row's HSV midpoint, multipurpose BLUE), OpenCE's plain multiply (no gain or saturation tweak).
+  - Same size, mips and VQ as the base entry.
+- `convert_models.py`: shader flags bit 4 `SHADER_CC_MAP` (the change colour index in bits 16..17).
+- `level.c`:
+  - `cc_colour_prepare` also keeps the actor's picked palette row per change colour.
+  - `draw_regions` draws that row's copy (`cc_copy_texture`) instead of the base map while the guard allows it.
+- **VRAM guard** (the lead's rule).
+  - `cc_copies_decide` runs right after the load's own `fit_room(FIT_SLACK)`. The copies are allowed only if the free pool is at least
+    `CC_COPY_MARGIN` (= `FIT_SLACK`, 192 KB, the weapons' lazy reserve) plus every copy's bytes.
+  - Each lazy upload must still leave `CC_COPY_MARGIN` free, else it is refused and counted.
+  - Never in a cutscene load.
+  - The load's fit and the HUD reserve are untouched: a copy never shrinks a map and never takes the weapons' slack. Refused or off, the
+    actor keeps its base map (grey armour, as before).
+  - Serial: `Change colour maps on|OFF: X KB VRAM free after the load, Y KB needed`. VERBOSE TEX second row:
+    `CC on|off free/needK xN` (N = lazy uploads refused).
+- Kill switch: `CHANGE_COLOUR_MAPS 0`.
+
+**Costs** (each copy is one 128 px VQ base entry, 7,510 B; b30 built and measured: 23 copies, 172,730 B, every other entry byte-identical):
+- Disc (bitmaps.pak), and VRAM only while the guard is on, from `cc_copy_table` on every map: a10 18 copies 132 KB, a30 21 / 154,
+  a50 23 / 169, b30 23 / 169, b40 23 / 169, c10 9 / 66, c20 0, c40 26 / 191, d20 25 / 183, d40 4 / 29 KB. The P4 estimate counted
+  the base map as the first colour; the copies replace it for every variant, so each row is a copy.
+- TEX free after the load: the guard keeps it at least 192 KB after the copies (before = what the load leaves, VERBOSE TEX). The boots
+  on file (PERF_NOTES: a10 bridge `free 1 KB`, a30 `free 0` before `FIT_SLACK`) say heavy maps will run with the copies **off** until
+  the load leaves room. The boot's serial line tells.
+- RAM: none beyond the pak index rows (32 B per copy); CPU: one `find_entry` (cached) per tinted shader per drawn actor.
+
+**Dreamcast departures (labelled).**
+- One copy per palette row, at the HSV midpoint of its bounds, instead of OpenCE's continuous random pick. The Elite rows have equal
+  bounds (exact); the Grunt major's 0.82-0.64 red range is one shade.
+- The armour stays grey whenever the guard says no.
+- Cutscene actors and placed bodies have no variant and keep the base map.
+
+**Tests** (`tests/test_change_colours.py Step2Copies`):
+- the bake (mask 0 untouched, mask 1 base x colour; the HSV midpoint's short hue);
+- b30's copy table equals the palette rows (Elite minor blue, major red; Grunt minor orange; the variant's row);
+- the guard compiled from level.c on the host:
+  - 300 KB free -> on, the copy drawn;
+  - 200 KB -> off, the base map;
+  - a lazy upload that would cut into the 192 KB -> refused and counted.
+
+**Unbooted.** a30 / a50 / b30 / b40: read the serial `Change colour maps` line. When on, Elites are blue (minor) / red (major) and
+Grunts orange / red.
