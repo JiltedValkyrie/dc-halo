@@ -1,0 +1,510 @@
+#!/usr/bin/env python3
+"""Audit the sound events of the baked cutscenes against the OpenCE scripts (docs/AUDIO.md "Cutscene audio", docs/CUTSCENE_AUDIO.md).
+
+  python tools/assets/cutscene_audio_audit.py --map a10 [--write docs/CUTSCENE_AUDIO.md] [--json out.json]
+
+It runs the same compiler as build_cinematics.py (tools/assets/build_cinematics.py main: the same inventory, scripts, audio manifest and profile, nothing
+is written to assets_build) with hooks on its evaluator, so every audio row of the scene comes with the script that made it, the OpenCE call (node) and
+the tick the compiler reached by the script's own sleeps. Per scene it lists:
+
+  * every sound_impulse_start / sound_looping_start / sound_looping_stop / effect_new the compiler turned into a row, with tag, source object, scale,
+    the length OpenCE waits for (scripted_sound_time: the snd! longest permutation, ms * 30 / 1000 truncated), the sound class and its gain modifiers;
+  * the calls of the visited scripts that were NOT turned into a row (an untaken difficulty branch) and the sound calls of scripts the scene wakes but
+    the compiler does not play (build_cinematics.WAKE_INLINE);
+  * what the port does with each row (src/level.c play_campaign_scene) and where that differs from OpenCE: overlap cuts, unspatialized speech, scale 0
+    rows, music cut by the end of the scene.
+The OpenCE side of each rule is cited in docs/AUDIO.md "Cutscene audio" (game_sound.c, sound_manager.c); this tool only produces the evidence.
+"""
+import argparse
+import json
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(ROOT / "tools" / "audio"))
+
+import build_cinematics as bc  # noqa: E402
+import halotags as ht  # noqa: E402
+
+SOUND_CALLS = ("sound_impulse_start", "sound_looping_start", "sound_looping_stop", "sound_impulse_stop", "sound_looping_set_alternate", "effect_new")
+DIALOGUE_CLASSES = ("scripted dialog player", "scripted dialog other", "scripted dialog force unspatialized")   # sound_manager.c refresh_sounds :3355-3366: they duck every other class to 0.7
+TICK_MS = 1000.0 / 30.0
+
+
+def build_compiler(map_name):
+    """The compiler exactly as build_cinematics.main builds it (the pieces of main up to `Compiler(...)`; nothing is written)."""
+    import campaign_maps
+    import cutscene_profiles as cp
+    from cinematic_anims import Catalog
+    from inspect_campaign import load_scenario
+    module = campaign_maps.load(map_name)
+    scene_rows = campaign_maps.cinematic_scenes(module)
+    bc.MAP = map_name
+    assets = ROOT / "assets_build" / map_name
+    audio = ROOT / "assets_build/audio/audio_manifest.json" if map_name == "a10" else assets / "audio" / "audio_manifest.json"
+    campaign = assets / "campaign"
+    profile = None
+    if assets.resolve() == (ROOT / "assets_build/a10").resolve():
+        profile = cp.load_selected_build_profile(assets)
+    inventory = json.loads((campaign / "inventory.json").read_text(encoding="utf-8"))
+    model_rows = json.loads((assets / "models.json").read_text(encoding="utf-8"))
+    if profile:
+        profile = cp.upgrade_profile(profile)
+    catalog = Catalog(assets, map_name)
+    scenario, _, _ = load_scenario(assets)
+    recordings = [(row["length of animation"], row["version"], row["recorded animation event stream"].size, row["unit control data version"],
+                   row["recorded animation event stream"].bytes(), row["name"]) for row in scenario["recorded animations"]]
+    baker = None
+    try:
+        import cinematic_vehicles as cv
+        baker = cv.Baker(assets, map_name)
+    except (ImportError, OSError, RuntimeError, KeyError, ValueError):
+        pass
+    compiler = bc.Compiler(inventory, json.loads((campaign / "scripts.json").read_text()), json.loads(audio.read_text()), bc.object_models(assets), catalog,
+                           recordings, profile, model_names={int(row["tag"]): row["name"] for row in model_rows}, baker=baker,
+                           bounding_offsets=bc.object_bounding_offsets(assets), scenes=scene_rows, map_name=map_name)
+    compiler.model_tags = {int(row["tag"]) for row in model_rows}
+    return compiler, scene_rows
+
+
+_TRACE = []
+
+
+def install_hooks():
+    """Wrap Compiler.eval / call_script / emit_at once: every audio row records the script chain and the call node that made it. Returns the (shared) trace list."""
+    trace = _TRACE
+    if getattr(bc.Compiler, "_audio_audit_hooked", False):
+        return trace
+    stack, nodes = [], []
+    eval_, call_script, emit_at = bc.Compiler.eval, bc.Compiler.call_script, bc.Compiler.emit_at
+
+    def hooked_eval(self, datum, depth=0):
+        nodes.append(datum)
+        try:
+            return eval_(self, datum, depth)
+        finally:
+            nodes.pop()
+
+    def hooked_call(self, name, depth):
+        stack.append(name)
+        try:
+            return call_script(self, name, depth)
+        finally:
+            stack.pop()
+
+    def hooked_emit(self, tick, op, arg=0, aux=0, values=()):
+        if op in (bc.SOUND, bc.SFX, bc.MUSIC, bc.MUSIC_STOP, bc.SOUND_STOP, bc.EFFECT, bc.PATH):
+            trace.append(dict(scene=self.scene_names[self.scene_index], tick=round(tick), op=op, arg=arg & bc.NONE, aux=aux & bc.NONE,
+                              values=list(values), script=stack[-1] if stack else None, node=nodes[-1] if nodes else None, chain=list(stack)))
+        return emit_at(self, tick, op, arg, aux, values)
+
+    bc.Compiler.eval, bc.Compiler.call_script, bc.Compiler.emit_at = hooked_eval, hooked_call, hooked_emit
+    bc.Compiler._audio_audit_hooked = True
+    return trace
+
+
+def tag_path(tags, index):
+    return tags[index].path if 0 <= index < len(tags) else "?"
+
+
+def snd_facts(tags, index):
+    """Class name, gain modifiers, effective distances and permutation count of a snd! tag; an lsnd gives its first loop track's snd!."""
+    import ambient_bank as ab
+    t = tags[index]
+    node = t.node
+    if t.cls == "lsnd":
+        loop = next((tr["loop"] for tr in node["tracks"] if tr["loop"]), None)
+        if loop is None:
+            return {}
+        node = loop.tag.node
+    if "sound class" not in node:
+        return {}
+    cls = str(node["sound class"]).replace("_", " ")
+    gm = node["random gain modifier"]
+    lo, hi = ab.snd_distances(node["minimum distance"], node["maximum distance"], node["sound class"])
+    return dict(cls=cls, zero_gain=float(node["zero gain modifier"]), one_gain=float(node["one gain modifier"]), gain=float(gm[0] if isinstance(gm, tuple) else gm),
+                dist=f"{lo:g}-{hi:g} wu")
+
+
+def call_text(compiler, tags, node):
+    """The OpenCE call of a node as the review text (function, arguments with names)."""
+    r = compiler.nodes[node]
+    child = compiler.nodes[r["child"]]
+    name = child.get("text", "?")
+    args, nxt = [], child["next"]
+    while nxt != bc.NONE:
+        args.append(compiler.nodes[nxt])
+        nxt = compiler.nodes[nxt]["next"]
+    inv = compiler.inventory
+
+    def fmt(i, a):
+        if not a["flags"] & 1 and not a["flags"] & 4:
+            return "(" + (a.get("text") or "expr") + ")"
+        v = a["data"]
+        kind = a["type_id"]
+        if name in ("sound_impulse_start", "sound_looping_start", "sound_looping_stop", "sound_impulse_stop") and i == 0:
+            return tag_path(tags, v & 0xFFFF).replace("\\", "/")
+        if name == "effect_new" and i == 0:
+            return tag_path(tags, v & 0xFFFF).replace("\\", "/")
+        if name == "effect_new" and i == 1:
+            flags = inv["cutscene flags"]
+            return flags[v & 0xFFFF]["name"] if (v & 0xFFFF) < len(flags) else "?"
+        if v == bc.NONE:
+            return "none"
+        if kind == 6:
+            import struct
+            return f"{struct.unpack('<f', struct.pack('<I', v))[0]:g}"
+        if kind == 38 or name in ("sound_impulse_start",) and i == 1:
+            names = inv["object names"]
+            return names[v & 0xFFFF]["name"] if (v & 0xFFFF) < len(names) else f"obj{v & 0xFFFF}"
+        return str(v & 0xFFFF)
+    return f"({name} " + " ".join(fmt(i, a) for i, a in enumerate(args)) + ")"
+
+
+def static_sound_calls(compiler):
+    """script name -> [(node, name)] of every sound call and effect_new of its expression."""
+    out = defaultdict(list)
+    for name, script in compiler.scripts.items():
+        for call in script.get("calls", []):
+            if call["name"] in SOUND_CALLS:
+                out[name].append((call["node"], call["name"]))
+    return out
+
+
+def woken_scripts(compiler):
+    """script -> scripts it wakes (hs `wake`), from the call lists (a wake's argument is a script reference)."""
+    out = defaultdict(set)
+    for name, script in compiler.scripts.items():
+        for call in script.get("calls", []):
+            if call["name"] == "wake":
+                for arg in call["arguments"]:
+                    node = compiler.nodes.get(arg)
+                    if node and node["flags"] & 1:
+                        idx = node["data"] & 0xFFFF
+                        scripts = compiler.inventory["scripts"]
+                        if idx < len(scripts):
+                            out[name].add(scripts[idx]["name"])
+    return out
+
+
+def foot_events(compiler, tags, rows):
+    """The footstep events OpenCE makes for the recorded-biped paths of the scene (bipeds.c biped_make_footstep: a moving biped whose animation has a left /
+    right foot frame index plays the material footstep at that frame): per path (object, start tick, clip, foot frames, events). The port plays none in a scene."""
+    out = []
+    for r in rows:
+        if r["op"] != bc.PATH:
+            continue
+        number = r["aux"]
+        names, samples = compiler.paths[number]
+        tag = compiler.object_tags.get(r["arg"])
+        if tag is None:
+            continue
+        graph = tags[tag].node["animation graph"].id & 0xFFFF
+        anims = {a["name"].lower(): a for a in tags[graph].node["animations"]}
+        events = []
+        for i, sample in enumerate(samples):
+            anim = anims.get(names[sample[3]].lower())
+            if anim is None:
+                continue
+            lf, rf = anim["left foot frame index"], anim["right foot frame index"]
+            if (lf or rf) and sample[4] in (lf, rf):
+                events.append(r["tick"] + i)
+        out.append(dict(object=compiler.inventory["object names"][r["arg"]]["name"] if r["arg"] < len(compiler.inventory["object names"]) else r["arg"], start=r["tick"],
+                        ticks=len(samples), clips=names, events=events))
+    return out
+
+
+def animation_sound_census(compiler, tags, scene):
+    """The custom animations the scene plays (build_cinematics Catalog.request): which carry a sound reference (model_animations.c animation_update_internal :481-520,
+    units.c unit_animation_update :10137-10158: object_impulse_sound_new at the sound frame) or foot frames."""
+    used, with_sound, with_feet = 0, [], []
+    for (s, model), clips in sorted(compiler.animations.requested.items()):
+        if s != compiler.scene_names.index(scene):
+            continue
+        for graph, aname in clips:
+            node = tags[graph].node
+            anim = next((a for a in node["animations"] if a["name"].lower() == aname.lower()), None)
+            used += 1
+            if anim is None:
+                continue
+            if anim["sound"] >= 0:
+                with_sound.append((aname, node["sound references"][anim["sound"]]["sound"].path, anim["sound frame index"]))
+            if anim["left foot frame index"] > 0 or anim["right foot frame index"] > 0:
+                with_feet.append(aname)
+    return dict(used=used, with_sound=with_sound, with_feet=with_feet)
+
+
+def audit(map_name):
+    trace = install_hooks()
+    compiler, scene_rows = build_compiler(map_name)
+    tags = ht.load_map(map_name).tags
+    streamed, durations = compiler.streamed, compiler.durations
+    static = static_sound_calls(compiler)
+    wakes = woken_scripts(compiler)
+    scenes = []
+    for name, script, options in scene_rows:
+        trace.clear()
+        compiler.compile_scene(name)
+        rows = [dict(r) for r in trace]
+        emitted = {r["node"] for r in rows if r["op"] in (bc.SOUND, bc.SFX, bc.MUSIC, bc.MUSIC_STOP, bc.EFFECT)}
+        footsteps = foot_events(compiler, tags, rows)
+        animation_sounds = animation_sound_census(compiler, tags, name)
+        rows = [r for r in rows if r["op"] != bc.PATH]
+        visited = set(compiler.visited)
+        for r in rows:
+            r["text"] = call_text(compiler, tags, r["node"]) if r["node"] is not None else "?"
+            if r["op"] in (bc.SOUND, bc.SFX, bc.MUSIC, bc.MUSIC_STOP) and r["arg"] != bc.NONE:
+                r["path"] = tag_path(tags, r["arg"])
+                r["facts"] = snd_facts(tags, r["arg"])
+                r["len_ticks"] = durations.get(r["arg"])
+            elif r["op"] == bc.EFFECT:
+                r["path"] = tag_path(tags, r["arg"])
+                r["sounds"] = [tag_path(tags, s) for s in bc.effect_sound_tags(r["arg"])]
+        not_played = []
+        for s in sorted(visited):
+            for node, call in static.get(s, ()):
+                if node not in emitted:
+                    not_played.append(dict(script=s, call=call, text=call_text(compiler, tags, node), reason="visited script, call not reached (an untaken branch)"))
+        woken = set()
+        for s in visited:
+            woken |= wakes.get(s, set())
+        for s in sorted(woken - visited):
+            for node, call in static.get(s, ()):
+                not_played.append(dict(script=s, call=call, text=call_text(compiler, tags, node), reason="woken by a visited script, not played by the compiler (not in WAKE_INLINE)"))
+        scenes.append(dict(name=name, duration=compiler.tick, rows=rows, not_played=not_played, visited=sorted(visited), footsteps=footsteps, animation_sounds=animation_sounds,
+                           options={k: v for k, v in options.items() if k in ("skippable", "tail", "bsp")}))
+    return dict(map=map_name, scenes=scenes, streamed=len(streamed))
+
+
+def row_end(row):
+    return row["tick"] + (row.get("len_ticks") or 0)
+
+
+def classify(scene, tags, streams):
+    """Add the port behaviour (src/level.c play_campaign_scene) and the findings of every row of one scene; returns the scene's counters.
+
+    The port has ONE voice stream (dialogue.c): every `sound_impulse_start` row of a streamed sound is dialogue_stop() + dialogue_play(), so a later row cuts
+    the one that is still playing; OpenCE keeps every impulse of a different definition playing (game_sound.c scripted_sound_new stops only the previous
+    instance of the SAME definition, :537-540)."""
+    findings = Counter()
+    rows = scene["rows"]
+    for r in rows:
+        r["notes"], r["status"], r["attrs"] = [], "CONFIRMED", set()
+        call = r["text"].split()[0].lstrip("(") if r.get("text") else ""
+        r["call"] = call
+        if r["op"] == bc.SFX and call in ("effect_new", "device_set_position"):
+            r["preload"] = True            # a volume 0 row: the sample goes into the scene's preload list, the effect plays it (att_part)
+    # the effect_new rows: the effect's own sound parts are what the port plays (level.c att_part -> sfx_play)
+    for r in rows:
+        if r["op"] == bc.EFFECT:
+            sounds = r.get("sounds", [])
+            if not sounds:
+                r["notes"].append("the effect has no sound part: nothing to play")
+                continue
+            r["attrs"].add("E")
+            r["notes"].append(f"{len(sounds)} sound part(s) ({', '.join(s.split(chr(92))[-1] for s in sounds)}) at the flag")
+            findings["effect_gain_law"] += 1
+    # the one voice stream
+    current = None
+    for r in sorted((r for r in rows if r["op"] == bc.SOUND), key=lambda r: r["tick"]):   # sorted is stable: the compiler's order inside a tick stays
+        if r["aux"] == 0:
+            r["status"] = "DEPARTURE"
+            f = r.get("facts", {})
+            r["notes"].append("scale 0: the port skips the row; " + (f"the snd!'s zero gain modifier is {f['zero_gain']:g}: OpenCE plays it" if f.get("zero_gain", 0) > 0 else "the zero gain modifier is 0: silent in OpenCE too"))
+            continue
+        scale = r["aux"] / 255.0
+        f = r.get("facts", {})
+        if f and abs(f.get("zero_gain", 1.0) - f.get("one_gain", 1.0)) < 1e-6 and scale < 0.999:
+            r["status"] = "DEPARTURE"
+            r["notes"].append(f"scale {scale:.2f}: the snd!'s zero and one gain modifiers are both {f['one_gain']:g}, so OpenCE plays it at full gain; the port plays it at {scale:.2f}")
+            findings["scale"] += 1
+        elif scale < 0.999:
+            r["notes"].append(f"scale {scale:.2f}: OpenCE gain = (one - zero) x scale + zero = {(f.get('one_gain', 1.0) - f.get('zero_gain', 0.0)) * scale + f.get('zero_gain', 0.0):.2f}; the port plays {scale:.2f}")
+            if abs(((f.get('one_gain', 1.0) - f.get('zero_gain', 0.0)) * scale + f.get('zero_gain', 0.0)) - scale) > 0.01:
+                r["status"] = "DEPARTURE"
+                findings["scale"] += 1
+        if r.get("source", -1) is not None and int(r["values"][0] if r["values"] else -1) >= 0:
+            r["source"] = int(r["values"][0])
+            r["attrs"].add("S")
+            r["notes"].append(f"source object {r['source']}")
+            findings["unspatialized"] += 1
+        if f and abs(f.get("gain", 1.0) - 1.0) > 1e-6:
+            r["attrs"].add("G")
+            findings["gain_modifier_rows"] += 1
+        if current is not None and row_end(current) > r["tick"] and current["arg"] != r["arg"]:
+            lost = row_end(current) - r["tick"]
+            current["status"] = "DEPARTURE"
+            current["notes"].append(f"cut {lost} of {current.get('len_ticks')} ticks by the next row at {r['tick']} ({r['path'].split(chr(92))[-1]}): one voice stream; OpenCE lets both play")
+            findings["cut_ticks"] += lost
+            findings["cut"] += 1
+        current = r
+    for r in rows:
+        if r["op"] == bc.SOUND and r["aux"] > 0 and row_end(r) > scene["duration"]:
+            r["status"] = "DEPARTURE"
+            r["notes"].append(f"ends {row_end(r) - scene['duration']} ticks after the scene: the port stops it with the scene (level.c dialogue_stop after play_campaign_scene); OpenCE lets it finish")
+            findings["past_end"] += 1
+    # looping sounds: stream length against the next starts and the scene end, the two slots of dialogue.c
+    music = sorted((r for r in rows if r["op"] == bc.MUSIC), key=lambda r: r["tick"])
+    stops = {(r["arg"], r["tick"]) for r in rows if r["op"] == bc.MUSIC_STOP}
+    for r in music:
+        lengths = streams.get(r["arg"])
+        r["stream"] = (min(lengths), max(lengths)) if lengths else None
+        if r.get("facts") and abs(r["facts"].get("gain", 1.0) - 1.0) > 1e-6:
+            r["attrs"].add("G")
+            findings["gain_modifier_rows"] += 1
+        if not lengths:
+            r["status"] = "HYPOTHESIS"
+            r["notes"].append("no stream length found in the manifest")
+            continue
+        end_lo, end_hi = r["tick"] + min(lengths), r["tick"] + max(lengths)
+        stop = min((t for a, t in stops if a == r["arg"] and t >= r["tick"]), default=None)
+        if stop is not None:
+            end_lo = end_hi = min(end_hi, stop)
+            r["notes"].append(f"stopped by its own sound_looping_stop at {stop}")
+        r["end"] = end_hi
+        if end_hi > scene["duration"]:
+            r["status"] = "DEPARTURE"
+            r["notes"].append(f"the stream runs {end_lo - scene['duration']}..{end_hi - scene['duration']} ticks past the scene end: the port stops it with the scene (dialogue_music_kill), OpenCE lets it play on")
+            findings["music_past_end"] += 1
+    # the two looping slots of dialogue.c (dialogue_music_start: the slot already playing that tag, else a free one, else the oldest): who is evicted, and how much of it is lost
+    slots = []
+    for r in music:
+        if not r.get("stream"):
+            continue
+        slots = [s for s in slots if s["end"] > r["tick"] and not any(a == s["arg"] and r["tick"] >= t0 for a, t0 in stops if t0 >= s["tick"])]
+        slots = [s for s in slots if s["arg"] != r["arg"]]
+        if len(slots) >= 2:
+            victim = min(slots, key=lambda s: s["tick"])
+            slots.remove(victim)
+            lost = victim["end"] - r["tick"]
+            victim["status"] = "DEPARTURE"
+            victim["notes"].append(f"evicted {lost} ticks before its end by the start of {r['path'].split(chr(92))[-1]} at {r['tick']}: dialogue.c has 2 looping slots, OpenCE mixes any number")
+            findings["slots"] += 1
+            findings["slot_ticks_lost"] += lost
+        slots.append(r)
+    # ducking (sound_manager.c refresh_sounds :3355-3366, :3429-3443): while a scripted dialogue sound plays, every other class is scaled toward 0.7
+    dialogue = [(r["tick"], row_end(r)) for r in rows if r["op"] == bc.SOUND and r["aux"] > 0 and r.get("facts", {}).get("cls", "").startswith("scripted dialog")]
+    other = [(r["tick"], r["tick"] + r["stream"][1]) for r in music if r.get("stream")] + [(r["tick"], row_end(r)) for r in rows
+             if r["op"] == bc.SOUND and r["aux"] > 0 and not r.get("facts", {}).get("cls", "").startswith("scripted dialog")]
+    def union(spans):
+        out = []
+        for a, b in sorted(spans):
+            if out and a <= out[-1][1]:
+                out[-1][1] = max(out[-1][1], b)
+            else:
+                out.append([a, b])
+        return out
+    d_union = union(dialogue)
+    ducked = sum(max(0, min(b, d1) - max(a, d0)) for a, b in union(other) for d0, d1 in d_union)
+    scene["ducking"] = dict(dialogue_ticks=sum(b - a for a, b in d_union), ducked_ticks=ducked)
+    # streams at once: every streamed row (the port: the voice stream and the 2 music slots of dialogue.c)
+    spans = [(r["tick"], row_end(r)) for r in rows if r["op"] == bc.SOUND and r["aux"] > 0] + [(r["tick"], r["tick"] + r["stream"][1]) for r in music if r.get("stream")]
+    events = sorted([(a, 1) for a, b in spans] + [(b, -1) for a, b in spans], key=lambda e: (e[0], e[1]))
+    live = peak = over = last = 0
+    for tick, delta in events:
+        if live > 3:
+            over += tick - last
+        live += delta
+        last = tick
+        peak = max(peak, live)
+    scene["streams"] = dict(peak=peak, ticks_over_three=over)
+    return findings
+
+
+def analyze(map_name):
+    """audit() + the port rules of classify(): the rows with their events, attributes and notes, and the per-scene findings."""
+    data = audit(map_name)
+    tags = ht.load_map(map_name).tags
+    manifest = json.loads((ROOT / "assets_build/audio/audio_manifest.json" if map_name == "a10" else ROOT / "assets_build" / map_name / "audio" / "audio_manifest.json").read_text())
+    streams = defaultdict(list)   # lsnd tag -> stream lengths (ticks) of the loop clips (an lsnd's loop snd!)
+    by_tag = defaultdict(list)
+    for e in manifest["entries"]:
+        by_tag[e["tag"]].append(e)
+    for loop in manifest.get("loops", []):
+        for track in loop.get("tracks", []):
+            for e in by_tag.get(track.get("loop"), ()):
+                streams[loop["tag"]].append(round(e["samples"] / e["rate"] * 30))
+    data["summary"] = {scene["name"]: dict(classify(scene, tags, streams)) for scene in data["scenes"]}
+    return data, tags
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--map", default="a10")
+    ap.add_argument("--write", type=Path, help="write the markdown tables here")
+    ap.add_argument("--json", type=Path, help="write the rows as json")
+    args = ap.parse_args(argv)
+    data, tags = analyze(args.map)
+    summary = data["summary"]
+    if args.json:
+        args.json.write_text(json.dumps(data, indent=1, default=str), encoding="utf-8", newline="\n")
+    if args.write:
+        args.write.write_text(render(data, tags), encoding="utf-8", newline="\n")
+    for scene in data["scenes"]:
+        n = Counter(r["op"] for r in scene["rows"] if not r.get("preload"))
+        print(f"{scene['name']}: {scene['duration']} ticks, {n[bc.SOUND]} impulses, {n[bc.SFX]} clips, {n[bc.MUSIC]} looping starts, {n[bc.MUSIC_STOP]} stops, "
+              f"{n[bc.EFFECT]} effect_new, {len(scene['not_played'])} calls not played, findings {summary[scene['name']]}")
+    return data
+
+
+def per_object(feet):
+    """{biped object name: foot events} over the paths of a scene."""
+    out = defaultdict(int)
+    for f in feet:
+        if f["events"]:
+            out[f["object"]] += len(f["events"])
+    return out
+
+
+def render(data, tags):
+    nl = chr(10)
+    out = [f"# Cutscene audio, {data['map']}: every sound event of the baked scenes" + nl,
+           "Generated by `python tools/assets/cutscene_audio_audit.py --map %s --write docs/CUTSCENE_AUDIO.md` from the compiler of `tools/assets/build_cinematics.py` "
+           "(the rows each scene plays, with the OpenCE call and the script that made it; the same rows as `campaign/cinematics.bin`) and the tags. The rules, their "
+           "OpenCE citations and the findings are in [AUDIO.md](AUDIO.md) \"Cutscene audio\"; the other columns of the same scenes are in "
+           "[CUTSCENE_CENSUS.md](CUTSCENE_CENSUS.md). Ticks are the compiler's (the script's sleeps, camera_time and the animation lengths of the tags)." % data["map"] + nl,
+           "Event: CONFIRMED = the port starts the same sound from the same script call at that tick, and lets it play for the length OpenCE waits for; DEPARTURE = it is cut, "
+           "evicted, skipped or runs past the scene (the notes say how); HYPOTHESIS = not verifiable from the data. \"Sounds different by\" lists how the sound itself differs, "
+           "whatever the event: S = a source object, OpenCE spatializes it (the port plays it centred), G = the snd!'s gain modifier is not 1 and the port does not apply it, "
+           "E = an effect's sound parts play through the port's own distance law. D (the other classes duck under dialogue) and the missing ambience and footsteps are "
+           "scene-wide, listed under each scene." + nl]
+    for scene in data["scenes"]:
+        s = data["summary"][scene["name"]]
+        out.append(nl + f"## {scene['name']} ({scene['duration']} ticks, {scene['duration'] / 30:.1f} s)" + nl)
+        out.append("Findings: " + (", ".join(f"{k} {v}" for k, v in sorted(s.items())) or "none") + nl)
+        out.append("| tick | s | script | OpenCE call | length | class, snd! gain modifier (zero-one scale modifiers), distances | event | sounds different by | notes |")
+        out.append("|---|---|---|---|---|---|---|---|---|")
+        for r in sorted(scene["rows"], key=lambda r: (r["tick"], r["op"])):
+            if r["op"] == bc.SOUND_STOP or r.get("preload"):
+                continue
+            f = r.get("facts", {})
+            gm = f"{f['cls']}, x{f['gain']:g} ({f['zero_gain']:g}-{f['one_gain']:g}), {f['dist']}" if f else ""
+            how = " ".join(sorted(r["attrs"]))
+            length = f"{r['len_ticks']}" if r.get("len_ticks") is not None else (f"{r['stream'][0]}..{r['stream'][1]}" if r.get("stream") else "")
+            call = r["text"].replace("|", "/")
+            out.append(f"| {r['tick']} | {r['tick'] / 30:.2f} | {r['script'] or 'handover'} | `{call}` | {length} | {gm} | {r['status']} | {how} | {'; '.join(r['notes'])} |")
+        out.append(nl + "Other audio of the scene:" + nl)
+        d, st = scene["ducking"], scene["streams"]
+        out.append(f"* Ducking (OpenCE sound_manager.c :3355-3443, the other classes scale to 0.7 while a scripted dialogue sound plays): {d['dialogue_ticks']} ticks of dialogue, "
+                   f"{d['ducked_ticks']} ticks of other streamed sound under it. The port does not duck in a scene: DEPARTURE.")
+        out.append(f"* Streams at once (every streamed row, lengths from the tags): peak {st['peak']}; {st['ticks_over_three']} ticks with more than 3 (the port has the voice stream and 2 music slots).")
+        a = scene["animation_sounds"]
+        out.append(f"* Animation sounds (model_animations.c animation_update_internal :481-520; units.c unit_animation_update :10137-10158): {a['used']} custom animations played, "
+                   f"{len(a['with_sound'])} with a sound reference, {len(a['with_feet'])} with foot frames: " + ("; ".join(f"{n} -> {p.split(chr(92))[-1]} at frame {f}" for n, p, f in a["with_sound"]) or "none") + ".")
+        feet = scene["footsteps"]
+        steps = sum(len(f["events"]) for f in feet)
+        out.append(f"* Footsteps of recorded-biped paths (bipeds.c :2060-2090 biped_make_footstep at the clip's left / right foot frame): {len(feet)} paths, {steps} foot events"
+                   + (" (" + ", ".join(f"{name} {n}" for name, n in sorted(per_object(feet).items(), key=lambda kv: -kv[1])) + ")" if steps else "")
+                   + (". The port plays none in a scene (play_campaign_scene has no footstep call): DEPARTURE." if steps else "."))
+        if scene["not_played"]:
+            out.append(nl + "Sound calls of the scripts that the compiled scene does not play:" + nl)
+            for n in scene["not_played"]:
+                out.append(f"* `{n['script']}`: `{n['text']}`: {n['reason']}")
+    return nl.join(out) + nl
+
+
+if __name__ == "__main__":
+    main()

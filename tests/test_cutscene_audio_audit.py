@@ -1,0 +1,117 @@
+"""tools/assets/cutscene_audio_audit.py (docs/AUDIO.md "Cutscene audio", docs/CUTSCENE_AUDIO.md).
+
+The audit runs the compiler of build_cinematics.py with hooks; its rows must be the rows campaign/cinematics.bin holds (that is what makes the tables evidence of what the
+port plays). The data tests read the user's built a10 (assets_build/a10 and the retail map through halotags) and skip without them.
+Run: python -m unittest tests.test_cutscene_audio_audit"""
+import json
+import struct
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools" / "assets"))
+sys.path.insert(0, str(ROOT / "tools" / "audio"))
+
+A10 = ROOT / "assets_build" / "a10"
+BUILT = (A10 / "campaign" / "cinematics.bin").exists() and (A10 / "campaign" / "scripts.json").exists() and (ROOT / "assets_build" / "audio" / "audio_manifest.json").exists()
+AUDIO_OPS = {7, 8, 9, 11, 20, 28}   # build_cinematics SOUND, MUSIC, MUSIC_STOP, SFX, SOUND_STOP, EFFECT
+
+
+class ClassifyTests(unittest.TestCase):
+    """The rules on hand-made rows (no assets)."""
+
+    def setUp(self):
+        import cutscene_audio_audit as au
+        self.au = au
+        self.bc = au.bc
+
+    def row(self, tick, op, arg, aux=255, length=None, source=-1, cls="scripted dialog player", gain=1.0, zero=0.0, one=1.0):
+        return dict(tick=tick, op=op, arg=arg, aux=aux, values=[float(source)] if op == self.bc.SOUND else [], script="s", node=0, path=f"x\\{arg}", text="(sound_impulse_start x none 1)",
+                    len_ticks=length, facts=dict(cls=cls, gain=gain, zero_gain=zero, one_gain=one, dist="3-20 wu"))
+
+    def scene(self, rows, duration=1000):
+        return dict(name="t", duration=duration, rows=rows, not_played=[], footsteps=[], animation_sounds=dict(used=0, with_sound=[], with_feet=[]))
+
+    def test_a_later_line_cuts_the_one_playing_because_the_port_has_one_voice_stream(self):
+        rows = [self.row(0, self.bc.SOUND, 1, length=100), self.row(60, self.bc.SOUND, 2, length=50), self.row(200, self.bc.SOUND, 3, length=10)]
+        findings = self.au.classify(self.scene(rows), None, {})
+        self.assertEqual((rows[0]["status"], rows[1]["status"], rows[2]["status"]), ("DEPARTURE", "CONFIRMED", "CONFIRMED"))
+        self.assertEqual((findings["cut"], findings["cut_ticks"]), (1, 40))
+
+    def test_the_same_sound_again_replaces_itself_in_both(self):
+        rows = [self.row(0, self.bc.SOUND, 1, length=100, source=5), self.row(60, self.bc.SOUND, 1, length=100, source=6)]
+        findings = self.au.classify(self.scene(rows), None, {})
+        self.assertEqual(findings["cut"], 0)                                          # scripted_sound_new stops the previous instance of the same definition
+        self.assertEqual([r["attrs"] for r in rows], [{"S"}, {"S"}])
+
+    def test_a_line_past_the_scene_end_is_cut_by_the_port(self):
+        rows = [self.row(950, self.bc.SOUND, 1, length=100)]
+        findings = self.au.classify(self.scene(rows, 1000), None, {})
+        self.assertEqual((rows[0]["status"], findings["past_end"]), ("DEPARTURE", 1))
+
+    def test_scale_zero_is_silent_only_when_the_zero_gain_modifier_is_zero(self):
+        silent, audible = self.row(0, self.bc.SOUND, 1, aux=0, length=10, zero=0.0), self.row(100, self.bc.SOUND, 2, aux=0, length=10, zero=1.0)
+        self.au.classify(self.scene([silent, audible]), None, {})
+        self.assertEqual((silent["status"], audible["status"]), ("DEPARTURE", "DEPARTURE"))
+        self.assertIn("silent in OpenCE too", silent["notes"][0])
+        self.assertIn("OpenCE plays it", audible["notes"][0])
+
+    def test_the_gain_modifier_is_a_difference_of_the_sound_not_of_the_event(self):
+        rows = [self.row(0, self.bc.SOUND, 1, length=10, gain=0.85)]
+        self.au.classify(self.scene(rows), None, {})
+        self.assertEqual((rows[0]["status"], rows[0]["attrs"]), ("CONFIRMED", {"G"}))
+
+    def test_a_third_looping_sound_evicts_the_oldest_of_the_two_slots(self):
+        rows = [self.row(0, self.bc.MUSIC, 10), self.row(100, self.bc.MUSIC, 11), self.row(200, self.bc.MUSIC, 12)]
+        for r in rows:
+            r["path"] = f"m{r['arg']}"
+        streams = {10: [500], 11: [500], 12: [500]}
+        findings = self.au.classify(self.scene(rows, 2000), None, streams)
+        self.assertEqual((rows[0]["status"], rows[1]["status"], rows[2]["status"]), ("DEPARTURE", "CONFIRMED", "CONFIRMED"))
+        self.assertEqual((findings["slots"], findings["slot_ticks_lost"]), (1, 300))
+
+
+@unittest.skipUnless(BUILT, "a10 not built (assets_build/a10/campaign, assets_build/audio)")
+class A10Tests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import cutscene_audio_audit as au
+        cls.au = au
+        cls.data, _ = au.analyze("a10")
+
+    def shipped(self):
+        data = (A10 / "campaign" / "cinematics.bin").read_bytes()
+        scene_count = struct.unpack_from("<I", data, 8)[0]
+        scenes = [struct.unpack_from("<4I", data, 24 + 16 * i) for i in range(scene_count)]
+        at = 24 + 16 * scene_count
+        row = struct.Struct("<4I8f")
+        return [[(r[0], r[1], r[2], r[3]) for r in (row.unpack_from(data, at + row.size * i) for i in range(first, first + count)) if r[1] in AUDIO_OPS]
+                for first, count, _, _ in scenes]
+
+    def test_the_audit_rows_are_the_rows_of_cinematics_bin(self):
+        """Same compiler, same inputs: every audio row of the shipped scene is in the audit and the audit has nothing else but rows the scene's end drops."""
+        shipped = self.shipped()
+        self.assertEqual(len(shipped), len(self.data["scenes"]))
+        for scene, expected in zip(self.data["scenes"], shipped):
+            mine = sorted((r["tick"], r["op"], r["arg"], r["aux"]) for r in scene["rows"] if r["tick"] <= scene["duration"] and r["op"] in AUDIO_OPS)
+            self.assertEqual(mine, sorted(expected), scene["name"])
+
+    def test_every_row_names_the_script_and_the_opence_call(self):
+        for scene in self.data["scenes"]:
+            for r in scene["rows"]:
+                if r["op"] in (self.au.bc.SOUND, self.au.bc.MUSIC, self.au.bc.MUSIC_STOP, self.au.bc.EFFECT):
+                    self.assertTrue(r["text"].startswith("(sound_") or r["text"].startswith("(effect_new"), r["text"])
+                    self.assertIn(r["status"], ("CONFIRMED", "DEPARTURE", "HYPOTHESIS"))
+
+    def test_the_scene_counts_the_doc_quotes(self):
+        counts = {s["name"]: (sum(1 for r in s["rows"] if r["op"] == self.au.bc.SOUND), sum(1 for r in s["rows"] if r["op"] == self.au.bc.MUSIC),
+                              sum(1 for r in s["rows"] if r["op"] == self.au.bc.EFFECT)) for s in self.data["scenes"]}
+        self.assertEqual(counts, {"x10": (42, 7, 1), "x20": (38, 4, 5), "x30": (16, 5, 30), "x20_handover": (1, 0, 0)})
+        x10 = next(s for s in self.data["scenes"] if s["name"] == "x10")
+        self.assertEqual(len(x10["not_played"]), 6)                                    # hangar_2: the sgt05 lines of the other three difficulties (game_difficulty_get_real 0, 2, 3)
+        self.assertEqual({n["script"] for n in x10["not_played"]}, {"hangar_2"})
+
+
+if __name__ == "__main__":
+    unittest.main()
