@@ -1,5 +1,6 @@
 """DREAMCAST MAGIC, the extras model viewer (src/gallery.h, level.c level_gallery, docs/plans/DREAMCAST_MAGIC.md). A DEPARTURE the user asked for
 (2026-10-22): its own mode from the main menu; gameplay frames, saves and settings never see it."""
+import os
 import re
 import struct
 import unittest
@@ -52,6 +53,41 @@ class HostTests(unittest.TestCase):
         self.assertIn("gallery_video_profile(&vg, video);", g)
         self.assertIn("GALLERY profile:", g)
         self.assertIn("gallery_ss = 1;", g)
+
+
+class AnimationTests(unittest.TestCase):
+    def test_clips_pause_step_speed_and_in_place(self):
+        # the state machine always; with built maps, every base clip of every baked graph (the Chief's, a Grunt's, a vehicle's, a weapon rig's and the rest)
+        import shutil
+        import subprocess
+        import tempfile
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host gcc unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "t.exe"
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+                            str(ROOT / "tests/gallery_anim_test.c"), str(ROOT / "src/anim.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"),
+                            "-lm", "-o", str(exe)], check=True)
+            paks = [str(ROOT / "assets_build" / m / "anims.pak") for m in MAPS if (ROOT / "assets_build" / m / "anims.pak").is_file()]
+            out = subprocess.run([str(exe), *paks], capture_output=True, text=True, check=True).stdout
+        self.assertIn("gallery_anim_test: ok", out)
+        if paks:
+            self.assertIn("base clips", out)
+
+    def test_wiring(self):
+        g = function("level_gallery")
+        for text in ("anim_layer", "gallery_anim_cycle(&gallery_anim, -1)", "gallery_anim_cycle(&gallery_anim, 1)", "gallery_anim_pause_toggle(&gallery_anim)",
+                     "gallery_anim_speed_cycle(&gallery_anim)", "gallery_anim_step_frame(&gallery_anim, -1,", "gallery_anim_step_frame(&gallery_anim, 1,"):
+            self.assertIn(text, g, text)
+        self.assertIn("PAD_L)) && (cin.pad & (1u << PAD_R)", g)   # L + R held: the animation layer (the zoom cancels itself)
+        self.assertIn("gallery_orient_in_place(", function("gallery_pose"))   # always in place in slice 1d
+        self.assertIn("rig_skin(m->rig, world, gallery_skin);", function("gallery_pose"))
+        pas = function("gallery_model_pass")
+        self.assertIn("build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, NULL);", pas)
+        self.assertIn("jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL);", pas)
+        self.assertIn("IN PLACE", function("gallery_controls_draw"))
+        self.assertIn("free(gallery_clips);", function("gallery_close_map"))
 
 
 class CatalogTests(unittest.TestCase):
@@ -116,7 +152,7 @@ class WiringTests(unittest.TestCase):
 
     def test_same_render_path(self):
         p = function("gallery_model_pass")
-        for text in ("build_ctx(m, pl, NULL, NULL);", "draw_regions(m, 0, translucent, pl->variant);", "env_light_update(m, pl, NULL);", "model_detail_queue["):
+        for text in ("build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, NULL);", "draw_regions(m, 0, translucent, pl->variant);", "env_light_update(m, pl, NULL);", "model_detail_queue["):
             self.assertIn(text, p)
         self.assertIn("load_slot(model_pak, model_index, slot,", function("gallery_load_entry"))
         self.assertIn("tier_pak_open();", function("gallery_load_entry"))
@@ -133,8 +169,7 @@ class WiringTests(unittest.TestCase):
         for act in ("ACT_RELOAD", "ACT_MELEE", "ACT_GRENADE", "ACT_SWITCH_GRENADE"):   # focus, centre, backdrops: actions, never raw pad bits
             self.assertIn(act, g)
             self.assertIn(act, function("gallery_controls_draw"))   # the HUD lists the player's binding of each
-        self.assertNotIn("PAD_DLEFT", g)
-        self.assertNotIn("PAD_DRIGHT", g)
+        self.assertIn("(acts & (1u << ACT_GRENADE))", g)   # the backdrop is an action; the raw D-pad is only the animation layer's (L + R held)
 
     def test_near_plane_and_lens_gallery_only(self):
         frame = function("gallery_frame")

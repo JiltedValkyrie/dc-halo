@@ -80,6 +80,7 @@
 #include "asset_stats.h"
 #include "vehicle.h"
 #include "gallery.h"
+#include "gallery_anim.h"
 #include "font.h"
 #include "vehweapon.h"
 #include "body_mesh.h"
@@ -18474,6 +18475,11 @@ static int gallery_back_map = -1;          /* the map whose backdrops are loaded
 static unsigned gallery_usable;            /* GALLERY_BACK_* bits that map offers */
 static int gallery_vehicle;                /* the model is a vehicle (its glass and reflection follow the vehicle rules) */
 static float gallery_radius;               /* the model's bounding radius about its centre */
+static float gallery_dt;                   /* the seconds this frame, for the clip */
+static gallery_anim_t gallery_anim;        /* the clip list position, frame, pause and speed (gallery_anim.h) */
+static uint16_t *gallery_clips;            /* the model's base clips, graph order (entry 0 of the list is the bind pose, not stored) */
+static anim_mat_t gallery_skin[ANIM_MAX_NODES];   /* this frame's pose of the selected clip, in place */
+static int gallery_posed;                  /* gallery_skin is valid: a clip is selected */
 static char gallery_note[96];              /* the last load's failure, shown by the picker */
 static float gallery_surface = -1.0f;      /* this frame: the distance along the view to the model under the reticle, -1 a miss (gallery_probe) */
 static float gallery_nearest = -1.0f;      /* ... and from the eye to the model's nearest vertex */
@@ -18487,6 +18493,9 @@ static float gallery_small_width(const char *s) { return font_ready() ? (float)f
 static void gallery_close_map(void) {
     render_drain();   /* the TA may still read the textures */
     unload_assets();
+    free(gallery_clips);   /* the clip list belongs to the model unload_assets frees */
+    gallery_clips = NULL;
+    gallery_posed = 0;
     gallery_back_map = -1;
     gallery_usable = 0;
 }
@@ -18584,6 +18593,9 @@ static int gallery_load_entry(unsigned index) {
     }
     render_drain();
     unload_models();   /* the last entry's model, its graphs, the model index and the tier pak */
+    free(gallery_clips);
+    gallery_clips = NULL;
+    gallery_posed = 0;
     uint32_t head[2];
     model_pak = fopen(map_file("models.pak"), "rb");
     if (!model_pak || !read_at(model_pak, 0, head, 8) || memcmp(head, "DCMP", 4) || head[1] > 1024 ||
@@ -18615,6 +18627,14 @@ static int gallery_load_entry(unsigned index) {
     const shz_vec3_t span = shz_vec3_init(m->hi[0] - m->lo[0], m->hi[1] - m->lo[1], m->hi[2] - m->lo[2]);
     gallery_radius = 0.5f * shz_sqrtf(shz_vec3_dot(span, span));
     gallery_vehicle = !strncmp(tag, "vehicles\\", 9);
+    {   /* the model's own animation graph (load_anims_graph in load_slot): every base clip, the stand idle first when it has one */
+        int clips = 0, start = 0;
+        if (m->graph && m->rig && (gallery_clips = malloc((size_t)m->graph->set.anim_count * sizeof(uint16_t) + 2))) {
+            clips = gallery_clip_list(&m->graph->set, gallery_clips);
+            for (int i = 0; i < clips; i++) if (gallery_clips[i] == m->idle) start = i + 1;
+        }
+        gallery_anim_reset(&gallery_anim, clips, start);
+    }
     trim_scene_textures();   /* keeps this model's maps and the backdrop's, frees the last model's */
     gallery_choose_textures(m, e->label);   /* the largest entry of each map, uploaded now behind the loading screen, not on the first frame */
     for (unsigned k = 0; k < m->shaders; k++) {
@@ -18643,6 +18663,43 @@ static int gallery_load_entry(unsigned index) {
     printf("GALLERY %s from %s (%s): %u shaders, radius %.2f wu, %lu KB VRAM free, %lu KB RAM free\n", e->label, map_info((unsigned)map)->id, tag,
            m->shaders, (double)gallery_radius, (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(sys_free_ram() / 1024));
     return 0;
+}
+
+/* A DCMD vertex (24 bytes) in the model's space, through this frame's pose when a clip is playing: the two node blend of draw_part (node 0 x weight +
+ * node 1 x (1 - weight), the weight a u16 of 32767) with the skin of each node. Scalar column math: SH4ZAM has no 3x4 point transform outside XMTRX. */
+static shz_vec3_t gallery_vertex(const uint8_t *vb) {
+    const float *v = (const float *)vb;
+    const shz_vec3_t p = shz_vec3_init(v[0], v[1], v[2]);
+    if (!gallery_posed) return p;
+    unsigned n0 = vb[20], n1 = vb[21];
+    uint16_t w16;
+    memcpy(&w16, vb + 22, 2);
+    const float w = w16 * (1.0f / 32767.0f);
+    const model_t *m = &models[0];
+    if (n0 >= m->nodes) n0 = 0;
+    if (n1 >= m->nodes) n1 = n0;
+    const float *e0 = gallery_skin[n0].elem;
+    shz_vec3_t out = shz_vec3_init(e0[0] * p.x + e0[3] * p.y + e0[6] * p.z + e0[9], e0[1] * p.x + e0[4] * p.y + e0[7] * p.z + e0[10], e0[2] * p.x + e0[5] * p.y + e0[8] * p.z + e0[11]);
+    if (w < 0.999f && n1 != n0) {   /* draw_part: node 1's image blended in */
+        const float *e1 = gallery_skin[n1].elem;
+        const shz_vec3_t q = shz_vec3_init(e1[0] * p.x + e1[3] * p.y + e1[6] * p.z + e1[9], e1[1] * p.x + e1[4] * p.y + e1[7] * p.z + e1[10], e1[2] * p.x + e1[5] * p.y + e1[8] * p.z + e1[11]);
+        out = shz_vec3_add(shz_vec3_scale(out, w), shz_vec3_scale(q, 1.0f - w));
+    }
+    return out;
+}
+
+/* The selected clip at the current frame, in place (gallery_anim.h), into gallery_skin; gallery_posed 0 for the bind pose. */
+static void gallery_pose(void) {
+    gallery_posed = 0;
+    if (!models || !gallery_clips || gallery_anim.pos <= 0) return;
+    const model_t *m = &models[0];
+    anim_orient_t o[ANIM_MAX_NODES];
+    anim_mat_t world[ANIM_MAX_NODES], root;
+    anim_mat_identity(&root);
+    gallery_orient_in_place(&m->graph->set, gallery_clips[gallery_anim.pos - 1], gallery_anim.t, o);
+    anim_world(&m->graph->set, o, &root, world);
+    rig_skin(m->rig, world, gallery_skin);
+    gallery_posed = 1;
 }
 
 /* The surface under the reticle (a ray from the eye along the view into the triangles draw_regions draws at the Xtreme tier: each region's
@@ -18681,16 +18738,14 @@ static void gallery_probe(shz_vec3_t eye, shz_vec3_t dir) {
             if ((part_flags & PART_CINEMATIC_ONLY) || pv[0] + pv[1] > vcount) continue;
             const uint8_t *vb = m->data + m->off[7] + (size_t)pv[0] * 24;
             for (uint32_t i = 0; i < pv[1]; i++) {
-                const float *v = (const float *)(vb + i * 24);
-                const shz_vec3_t d = shz_vec3_sub(shz_vec3_init(v[0], v[1], v[2]), o);
+                const shz_vec3_t d = shz_vec3_sub(gallery_vertex(vb + i * 24), o);
                 const float d2 = shz_vec3_dot(d, d);
                 if (d2 < near2) near2 = d2;
             }
             const uint16_t *ix = (const uint16_t *)(m->data + m->off[8]) + pv[2];
             for (uint32_t i = 0; i + 2 < pv[3]; i += 3) {
                 if (ix[i] >= pv[1] || ix[i + 1] >= pv[1] || ix[i + 2] >= pv[1]) continue;
-                const float *a = (const float *)(vb + ix[i] * 24), *b = (const float *)(vb + ix[i + 1] * 24), *c = (const float *)(vb + ix[i + 2] * 24);
-                const float t = gallery_ray_triangle(o, dir, shz_vec3_init(a[0], a[1], a[2]), shz_vec3_init(b[0], b[1], b[2]), shz_vec3_init(c[0], c[1], c[2]));
+                const float t = gallery_ray_triangle(o, dir, gallery_vertex(vb + ix[i] * 24), gallery_vertex(vb + ix[i + 1] * 24), gallery_vertex(vb + ix[i + 2] * 24));
                 if (t > 0.0f && t < best) best = t;
             }
         }
@@ -18714,8 +18769,8 @@ static void gallery_model_pass(int translucent) {
     const float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], dz = pl->pos[2] - cam[2];
     const float dist2 = shz_vec3_dot(shz_vec3_init(dx, dy, dz), shz_vec3_init(dx, dy, dz));
     draw_matcap = draw_veh_matcap = 0;
-    jig_prepare(m, pl, 0, NULL);   /* CHEST MOTION: the viewer shows the bind pose (no skin): nothing moves her, so the spring stays at rest. A clip's skin goes here. */
-    build_ctx(m, pl, NULL, NULL);
+    jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL);   /* CHEST MOTION: Cortana's spring follows the clip's skin (paused: it settles, the skin is the same); the bind pose leaves it at rest */
+    build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, NULL);
     draw_fade = 0.0f;
     draw_no_far = 1;
     draw_seed = 0;
@@ -18740,6 +18795,10 @@ static void gallery_model_pass(int translucent) {
         const float d = shz_sqrtf(dist2) - gallery_radius;
         model_detail_queue_t *q = &model_detail_queue[model_detail_count++];
         q->placement = 0; q->lod = 0; q->tier = MODEL_TIER_XTREME; q->skin = 0;
+        if (gallery_posed) {
+            memcpy(model_detail_skin[0], gallery_skin, (m->nodes < ANIM_MAX_NODES ? m->nodes : ANIM_MAX_NODES) * sizeof(anim_mat_t));
+            q->skin = 1;
+        }
         q->near_sq = d > 0.0f ? d * d : 0.0f;
     }
 #else
@@ -18832,7 +18891,7 @@ static void gallery_controls_draw(const char *label, int back, const controls_ma
     rect(318, 232, 4, 16, 0xc0ffffff);   /* the reticle: the screen centre, where the pivot is */
     rect(312, 238, 16, 4, 0xc0ffffff);
     float y = 300;
-    rect(30, y - 8, 520, 206, 0x90000000);
+    rect(30, y - 8, 520, 256, 0x90000000);
     hud_small_text(40, y, label, 0xffffffff); y += 18;
     if (gallery_surface >= 0.0f)
         snprintf(line, sizeof(line), "FOV %.1f   PIVOT %.3f WU   SURFACE %.3f WU   NEAR %.4f", (double)(gallery_cam.fov * 57.29578f), (double)gallery_cam.dist,
@@ -18852,6 +18911,19 @@ static void gallery_controls_draw(const char *label, int back, const controls_ma
     snprintf(line, sizeof(line), "BACKDROP: %s (%s)", a, gallery_back_names[back]); hud_small_text(40, y, line, 0xffe8f6ff); y += 16;
     controls_binding_text(map, ACT_SWITCH_WEAPON, a, sizeof(a));
     snprintf(line, sizeof(line), "%s OR A VMU BUTTON: HIDE THE HUD   START: MODELS", a); hud_small_text(40, y, line, 0xffe8f6ff); y += 16;
+    if (gallery_anim.count <= 1)
+        snprintf(line, sizeof(line), "ANIMATION: NO ANIMATION (THIS MODEL HAS NO GRAPH)");
+    else if (gallery_anim.pos == 0)
+        snprintf(line, sizeof(line), "ANIMATION 0/%d: BIND POSE   (HOLD L + R: D-PAD LEFT / RIGHT = CLIP)", gallery_anim.count - 1);
+    else {
+        const anim_set_t *set = &models[0].graph->set;
+        const int clip = gallery_clips[gallery_anim.pos - 1], frames = anim_frame_count(set, clip);
+        snprintf(line, sizeof(line), "ANIMATION %d/%d: %s  FRAME %d/%d  %s  %s%s  IN PLACE", gallery_anim.pos, gallery_anim.count - 1, gallery_clip_name(set, clip),
+                 (int)(gallery_anim.t + 0.5f), frames > 0 ? frames - 1 : 0, anim_loop_frame(set, clip) > 0 ? "LOOP" : "REPEAT", gallery_speed_names[gallery_anim.speed],
+                 gallery_anim.paused ? "  PAUSED" : "");
+    }
+    hud_small_text(40, y, line, 0xff9fe8b0); y += 16;
+    hud_small_text(40, y, "HOLD L + R, THEN: D-PAD LEFT / RIGHT CLIP   A PAUSE   X / B FRAME BACK / ON   Y SPEED", 0xffe8f6ff); y += 16;
     const char *track = audio_music_track_name(audio_music_track());
     if (audio_music_track_count() > 1) {   /* the second song exists on this disc */
         controls_binding_text(map, ACT_JUMP, a, sizeof(a));
@@ -18881,6 +18953,12 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
     light_frame++;
     model_detail_count = model_detail_skin_used = 0;
     gsky_xf_frame = 0;
+    if (models && gallery_clips && gallery_anim.pos > 0) {   /* the clip plays on (unless paused), in place */
+        const anim_set_t *set = &models[0].graph->set;
+        const int clip = gallery_clips[gallery_anim.pos - 1];
+        gallery_anim_advance(&gallery_anim, anim_frame_count(set, clip), anim_loop_frame(set, clip), gallery_dt);
+    }
+    gallery_pose();
     frame_counters_reset();
     pvr_wait_ready();
     pvr_scene_begin();
@@ -18992,6 +19070,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
     controls_state_t cstate;
     controls_state_reset(&cstate);
     unsigned prev_menu = ~0u;   /* everything held on entry counts as pressed before: no edge until it is let go */
+    unsigned prev_pad = ~0u;
     int prev_start = 1;
     uint64_t last = timer_ms_gettime64(), repeat_at = 0;
     for (;;) {
@@ -19011,6 +19090,10 @@ int level_gallery(const controls_t *controls, const video_t *video) {
         if (menu_in && menu_in == prev_menu && now >= repeat_at) { menu_edge = menu_in & (INPUT_UP | INPUT_DOWN); repeat_at = now + 110; }
         else if (menu_edge) repeat_at = now + 380;
         prev_menu = menu_in;
+        const unsigned pad_edge = cin.pad & ~prev_pad;
+        prev_pad = cin.pad;
+        const int anim_layer = (cin.pad & (1u << PAD_L)) && (cin.pad & (1u << PAD_R));   /* hold L + R: the animation buttons (the zoom cancels itself) */
+        gallery_dt = dt;
         const int start_edge = cin.start && !prev_start;
         prev_start = cin.start;
         if (picker) {
@@ -19039,16 +19122,27 @@ int level_gallery(const controls_t *controls, const video_t *video) {
             }
         } else {
             if (start_edge) { picker = 1; prev_menu = ~0u; }   /* START: the models list */
-            if (co.pressed & (1u << ACT_GRENADE)) back = gallery_back_step(back, -1, gallery_usable);
-            if (co.pressed & (1u << ACT_SWITCH_GRENADE)) back = gallery_back_step(back, 1, gallery_usable);
-            show_text = gallery_hud_toggle(show_text, vmu_pressed, (co.pressed & (1u << ACT_SWITCH_WEAPON)) != 0);
-            if ((co.pressed & (1u << ACT_JUMP)) && audio_music_track_count() > 1) audio_music_cycle();   /* the next track on the same stream */
-            if ((co.pressed & (1u << ACT_RELOAD)) && gallery_surface >= 0.0f) {   /* FOCUS: the pivot to the surface under the reticle */
+            const unsigned acts = anim_layer ? 0u : co.pressed;   /* the animation layer owns the buttons while it is held */
+            if (anim_layer) {
+                const anim_set_t *set = models && gallery_clips ? &models[0].graph->set : NULL;
+                const int clip = set && gallery_anim.pos > 0 ? gallery_clips[gallery_anim.pos - 1] : -1;
+                if (pad_edge & (1u << PAD_DLEFT)) gallery_anim_cycle(&gallery_anim, -1);
+                if (pad_edge & (1u << PAD_DRIGHT)) gallery_anim_cycle(&gallery_anim, 1);
+                if (pad_edge & (1u << PAD_A)) gallery_anim_pause_toggle(&gallery_anim);
+                if (pad_edge & (1u << PAD_Y)) gallery_anim_speed_cycle(&gallery_anim);
+                if (clip >= 0 && (pad_edge & (1u << PAD_X))) gallery_anim_step_frame(&gallery_anim, -1, anim_frame_count(set, clip), anim_loop_frame(set, clip));
+                if (clip >= 0 && (pad_edge & (1u << PAD_B))) gallery_anim_step_frame(&gallery_anim, 1, anim_frame_count(set, clip), anim_loop_frame(set, clip));
+            }
+            if (acts & (1u << ACT_GRENADE)) back = gallery_back_step(back, -1, gallery_usable);
+            if (acts & (1u << ACT_SWITCH_GRENADE)) back = gallery_back_step(back, 1, gallery_usable);
+            show_text = gallery_hud_toggle(show_text, vmu_pressed, (acts & (1u << ACT_SWITCH_WEAPON)) != 0);
+            if ((acts & (1u << ACT_JUMP)) && audio_music_track_count() > 1) audio_music_cycle();   /* the next track on the same stream */
+            if ((acts & (1u << ACT_RELOAD)) && gallery_surface >= 0.0f) {   /* FOCUS: the pivot to the surface under the reticle */
                 const shz_vec3_t p = shz_vec3_add(gallery_eye(&gallery_cam), shz_vec3_scale(gallery_forward(&gallery_cam), gallery_surface));
                 const float to[3] = { p.x, p.y, p.z };
                 gallery_glide_to(&gallery_cam, to);
             }
-            if (co.pressed & (1u << ACT_MELEE)) { const float centre[3] = { 0.0f, 0.0f, 0.0f }; gallery_glide_to(&gallery_cam, centre); }   /* RESET */
+            if (acts & (1u << ACT_MELEE)) { const float centre[3] = { 0.0f, 0.0f, 0.0f }; gallery_glide_to(&gallery_cam, centre); }   /* RESET */
             float lx = co.value[ACT_LOOK_RIGHT] - co.value[ACT_LOOK_LEFT] + co.mouse_look[0] * 0.01f;
             float ly = co.value[ACT_LOOK_UP] - co.value[ACT_LOOK_DOWN] - co.mouse_look[1] * 0.01f;
             if (ctl->invert_y) ly = -ly;
