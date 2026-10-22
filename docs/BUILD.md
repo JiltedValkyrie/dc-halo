@@ -63,6 +63,10 @@ PC-only files (json, png, obj, md, txt, py) and anything from assets_editable/. 
 budget reports go to `assets_build/disc_report/` (a10's index is `disc_report/a10_index.json`)
 and never reach the disc.
 
+The two release discs: `python tools/stage_discs.py` copies the staged folder into `assets_build/discs/disc1` (menu root + a10 a30 a50 b30 b40) and `disc2`
+(menu root + c10 c20 c40 d20 d40), never overwriting; then `make disc DISC_ASSETS=assets_build/discs/disc1 CDI_OUT=<out>/halo-dce-disc1.cdi` (and disc2).
+Each carries the same ELF and the same root; the game asks for the other disc by the map folder (docs/MAPS.md "Two release discs").
+
 The disc build also writes a load-order sort file next to the image (`<image>.sort.txt`, `tools/disc_sort.py`, passed to mkdcdisc as `-S`):
 every staged file once, each map's files in the order the game reads them. `DISC_SORT=0` (environment or `make ... DISC_SORT=0`) builds in mkdcdisc's own
 order. Docs: [plans/DISC_LOAD_PLAN.md](plans/DISC_LOAD_PLAN.md) D2.

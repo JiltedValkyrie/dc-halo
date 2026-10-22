@@ -9,6 +9,7 @@
 #include "audio.h"
 #include "scene.h"
 #include "level.h"
+#include "disc_prompt.h"
 #include "video.h"
 #include "settings.h"
 #include "font.h"
@@ -622,6 +623,9 @@ int main(int argc, char **argv) {
                 menu.page=PAGE_MAIN;
             } else {
             level_set_god_mode(menu.god_mode);
+            if(action==1 && !disc_prompt_ensure((unsigned)menu.level)) {   /* a map on the other disc: INSERT DISC N first, before a running game is dropped; B: the menu as it was */
+                menu.page=PAGE_CAMPAIGN;
+            } else {
             if(action==1) level_set_map((unsigned)menu.level);   /* resume / checkpoint keep the running map; continue takes the save's */
             level_set_start_section(menu.start_section);
             level_campaign(action,(unsigned)menu.difficulty,&menu.controls,&menu.video,
@@ -629,6 +633,7 @@ int main(int argc, char **argv) {
             level_paused=level_campaign_active();menu.campaign_active=level_paused;menu.campaign_row=0;
             menu.save_present = level_save_peek((unsigned *)&menu.save_map, (unsigned *)&menu.save_difficulty, &menu.save_won);   /* a quit or a win wrote one */
             menu.page=level_paused?PAGE_PAUSE:PAGE_TITLE;menu.pause_row=0;
+            }
             }
             menu.previous=~0u;menu.direction=0; /* Release START/B before a new menu action. */
             /* The title overlay needs its VRAM texture before scene_render(). */

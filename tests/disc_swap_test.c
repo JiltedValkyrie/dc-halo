@@ -1,0 +1,95 @@
+/* src/disc_swap.c on the host (tests/test_disc_swap.py runs it): the INSERT DISC N state machine against a scripted drive. */
+#include "disc_swap.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static int failures;
+#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAIL %s:%d ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+typedef struct {
+    unsigned tick;
+    /* the script: the lid at a tick, the disc in the drive at a tick, B at a tick */
+    unsigned open_from, open_to;      /* lid open in [from, to) */
+    unsigned busy_to;                 /* after closing: busy until this tick */
+    unsigned swap_at;                 /* the disc in the drive becomes `disc_after` at this tick (0: never) */
+    int disc_before, disc_after;      /* 0 none / unreadable, 1 or 2 */
+    unsigned cancel_at;               /* B down at this tick (0: never) */
+    int map_disc;                     /* the disc the map is on */
+    /* what the machine did */
+    unsigned present_calls, resets, shows, wrong_shows, present_while_open, present_while_busy;
+} drive_t;
+
+static int disc_now(const drive_t *d) { return d->swap_at && d->tick >= d->swap_at ? d->disc_after : d->disc_before; }
+static int present(void *u, unsigned map) {
+    drive_t *d = u;
+    (void)map;
+    d->present_calls++;
+    if (d->tick >= d->open_from && d->tick < d->open_to) d->present_while_open++;
+    if (d->tick >= d->open_to && d->tick < d->busy_to) d->present_while_busy++;
+    return disc_now(d) == d->map_disc;
+}
+static void reset_fs(void *u) { ((drive_t *)u)->resets++; }
+static disc_lid_t lid(void *u) {
+    drive_t *d = u;
+    if (d->tick >= d->open_from && d->tick < d->open_to) return DISC_LID_OPEN;
+    if (d->tick >= d->open_to && d->tick < d->busy_to) return DISC_LID_BUSY;
+    return DISC_LID_READY;
+}
+static int cancel(void *u) { drive_t *d = u; return d->cancel_at && d->tick >= d->cancel_at; }
+static void show(void *u, unsigned map, int wrong) { drive_t *d = u; (void)map; d->shows++; if (wrong) d->wrong_shows++; }
+static void wait(void *u) { ((drive_t *)u)->tick++; }
+static uint32_t now(void *u) { return ((drive_t *)u)->tick * 33u; }
+
+static disc_swap_io_t io(drive_t *d) {
+    disc_swap_io_t i = { d, present, reset_fs, lid, cancel, show, wait, now };
+    return i;
+}
+
+int main(void) {
+    unsigned prompts;
+    {   /* the dev image / the right disc: nothing is shown, nothing reset */
+        drive_t d = { .disc_before = 1, .map_disc = 1 };
+        const disc_swap_io_t i = io(&d);
+        CHECK(disc_swap_run(&i, 0, &prompts) == DISC_SWAP_OK && prompts == 0 && d.shows == 0 && d.resets == 0 && d.present_calls == 1, "present: no prompt");
+    }
+    {   /* disc 1 in, a map of disc 2: open the lid, put disc 2 in, close it */
+        drive_t d = { .disc_before = 1, .map_disc = 2, .open_from = 30, .open_to = 130, .busy_to = 170, .swap_at = 100, .disc_after = 2 };
+        const disc_swap_io_t i = io(&d);
+        CHECK(disc_swap_run(&i, 5, &prompts) == DISC_SWAP_OK && prompts == 1 && d.shows == 1 && d.wrong_shows == 0, "swap to the right disc: one prompt");
+        CHECK(d.present_while_open == 0 && d.present_calls == 2, "no look while the lid is open (%u calls, %u open)", d.present_calls, d.present_while_open);
+        CHECK(d.present_while_busy == 0 && d.resets == 1 && d.tick >= 170, "no look while spinning up; the file system reset once (tick %u)", d.tick);
+    }
+    {   /* the wrong disc is put back (the other disc, or a random CD): it says so and keeps asking, then the right one goes in */
+        drive_t d = { .disc_before = 1, .map_disc = 2, .open_from = 20, .open_to = 40, .busy_to = 60, .swap_at = 25, .disc_after = 1 };
+        const disc_swap_io_t i = io(&d);
+        d.cancel_at = 0;
+        /* a second swap is not scriptable in one struct: run to the wrong-disc show with B, then check */
+        d.cancel_at = 400;
+        CHECK(disc_swap_run(&i, 5, &prompts) == DISC_SWAP_CANCELLED && d.wrong_shows == 1 && prompts == 2, "wrong disc put back: NOT DISC N shown once, B cancels (%u shows, %u wrong)", d.shows, d.wrong_shows);
+    }
+    {   /* a CD that is not a game disc (nothing readable) */
+        drive_t d = { .disc_before = 1, .map_disc = 2, .open_from = 20, .open_to = 40, .busy_to = 60, .swap_at = 25, .disc_after = 0, .cancel_at = 500 };
+        const disc_swap_io_t i = io(&d);
+        CHECK(disc_swap_run(&i, 5, &prompts) == DISC_SWAP_CANCELLED && d.wrong_shows == 1, "an unreadable disc keeps prompting");
+    }
+    {   /* B before anything: back to the menu, nothing was changed */
+        drive_t d = { .disc_before = 1, .map_disc = 2, .cancel_at = 10 };
+        const disc_swap_io_t i = io(&d);
+        CHECK(disc_swap_run(&i, 5, &prompts) == DISC_SWAP_CANCELLED && prompts == 1 && d.resets == 0, "B cancels");
+    }
+    {   /* the lid is already open (no disc): wait for it to close, then look */
+        drive_t d = { .disc_before = 0, .map_disc = 1, .open_from = 0, .open_to = 80, .busy_to = 110, .swap_at = 50, .disc_after = 1 };
+        const disc_swap_io_t i = io(&d);
+        CHECK(disc_swap_run(&i, 0, &prompts) == DISC_SWAP_OK && d.present_while_open == 1 && d.present_calls == 2 && d.resets == 1, "open lid at the start: the first look is the one before the prompt, then no look until it closes");
+    }
+    {   /* an emulator that swaps the image without ever reporting the lid: found by the periodic look, no wrong-disc text meanwhile */
+        drive_t d = { .disc_before = 1, .map_disc = 2, .swap_at = 200, .disc_after = 2 };
+        const disc_swap_io_t i = io(&d);
+        CHECK(disc_swap_run(&i, 5, &prompts) == DISC_SWAP_OK && prompts == 1 && d.wrong_shows == 0, "swap with no lid event");
+        CHECK(d.tick >= 200 && d.tick <= 200 + DISC_SWAP_RECHECK_MS / 33u + 2u, "found within the recheck period (tick %u)", d.tick);
+        CHECK(d.resets >= 1 && d.resets <= 4, "a look every DISC_SWAP_RECHECK_MS, not every frame (%u resets)", d.resets);
+    }
+    printf(failures ? "FAILED %d\n" : "disc_swap ok\n", failures);
+    return failures != 0;
+}
