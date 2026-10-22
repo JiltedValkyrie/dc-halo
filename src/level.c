@@ -3343,7 +3343,7 @@ typedef struct {
  * anim_melee_find at each swing; NULL: no row (a map that does not port the AI melee clips), the swing is gameplay.c's timer alone. */
 typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; uint8_t *damage_blob; anim_damage_t damage; int has_damage; uint8_t *fire_blob; uint32_t fire_size; uint8_t *melee_blob; uint32_t melee_size; } graph_t;
 #define MAX_GRAPHS 48   /* a10 + machine graphs + one first person graph per weapon kind: the largest anims.pak (d40) holds 28 + 5 graphs in all */
-typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; } placement_t;   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
+typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; } placement_t;   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; cine_held: a cutscene weapon in a non-hero's hand, drawn as the gameplay held-weapon card (cine_held_card_test, draw_models); an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
 /* placement_t.lod: the dce-map-editor per-instance LOD choice (0 auto: the character LOD rule; 1 high: never lowered by it; 2 low). */
 enum { PLACEMENT_LOD_AUTO, PLACEMENT_LOD_HIGH, PLACEMENT_LOD_LOW };
 static inline int placement_lod(const placement_t *pl) { return pl->lod <= PLACEMENT_LOD_LOW ? pl->lod : PLACEMENT_LOD_AUTO; }
@@ -8107,6 +8107,17 @@ static void capture_held_card(const model_t *m, const placement_t *pl) {
     capture_held(m, pl, NULL);
 }
 
+/* A cutscene weapon in a non-hero's hand (placement_t.cine_held, cinematic_models): the same card as an armed gameplay actor's (capture_held / draw_held_cards, docs/IMPOSTORS.md
+ * held weapons). cinematic_mount has already put the weapon's placement at the hand marker with the same composition capture_held uses (place * skin[node] * bind[node] * marker,
+ * the grip marker empty), so the placement's position and basis are the held card's. A card that is not resident draws the weapon's mesh (draw_held_cards -> draw_weapon_mesh). */
+static void capture_cine_held(const placement_t *pl) {
+    if (held_count >= GP_MAX_ACTORS) return;
+    held_card_t *h = &held_cards[held_count++];
+    h->model = pl->model;
+    memcpy(h->pos, pl->pos, sizeof(h->pos));
+    memcpy(h->r, pl->r, sizeof(h->r));
+}
+
 /* The object's bounding sphere, as the screen rectangle of its box, against the portal rectangle of each visible cluster it
  * reaches (compute_visibility's cluster_rect). 1 when the box reaches the eye (no rectangle, as chunk_in_view). */
 static int placement_in_rects(const placement_t *pl, float rad) {
@@ -8241,6 +8252,10 @@ static void draw_models(int translucent) {
         const placement_t *pl = &placements[placement_order[k].i];
         const model_t *m = &models[pl->model];
         float dist2 = placement_order[k].d;
+        if (pl->cine_held) {   /* a baked scene's weapon in a non-hero's hand: the gameplay held card, captured once per frame (the opaque pass), never a mesh here */
+            if (!translucent) capture_cine_held(pl);
+            continue;
+        }
         float fade = pl->corpse ? corpse_fade_alpha(&corpse_pool.c[pl->corpse - 1]) : 1.0f;
         int reach_fades;
         const float object_reach_wu = object_reach_rule(m, pl, &reach_fades);   /* 0: no OBJECT DISTANCE rule (enemies, bodies, .pl cull, cutscenes) */
@@ -16996,6 +17011,20 @@ static int cinematic_stance_idle(const cinematic_frame_t *frame,const cinematic_
     return m->stance_idle[k]>=0 ? m->stance_idle[k] : m->idle;
 }
 
+/* The weapon rule of the baked scenes (user ruling 2026-10-22: non-hero characters, the Chief and Johnson and the enemies among them, hold the impostor weapon, "already true for
+ * gameplay"): a weapon model of weapons.bin (the models capture_held / hold_weapon draw as held cards) attached to a parent that is neither Cortana nor the captain. The captain's
+ * pistol of the handover and any weapon prop that is no weapon model of weapons.bin stay meshes. Also the answer cinematic_model_uses is given (cinematic_set_held_card_test). */
+static int cine_held_card_test(uint32_t child_model, uint32_t parent_model) {
+    int weapon = 0;
+    for (unsigned k = 0; k < WPN_TYPES && !weapon; k++) {
+        const wpn_def_t *d = weapon_def(k);
+        weapon = d->tag != WPN_NONE && d->model_tag == child_model;
+    }
+    if (!weapon) return 0;
+    const char *name = asset_tag_name(parent_model);
+    return !(name && (!strcmp(name, "characters\\captain\\captain") || !strcmp(name, "characters\\cortana\\cortana")));
+}
+
 #define CINEMATIC_FLOOR_RISE 1.0f   /* wu above and below a path actor that the floor snap looks */
 #define CINEMATIC_FLOOR_DROP 1.0f
 static int cine_preload_ran;   /* play_campaign_scene: preload_scene_models ran for the BSP the scene shows now (a failure print tells a missing preload from a missing model) */
@@ -17018,6 +17047,9 @@ static int cinematic_models(const cinematic_frame_t *frame) {
         p->kind=(uint8_t)a->kind;p->variant=a->variant;p->movie_star=a->movie_star;
         p->non_speaking=a->non_speaking;p->lod=a->lod;   /* OP_LOD: the dce-map-editor per-actor LOD */
         p->hidden=a->hidden;   /* OP_HIDE: posed and mounted (it may carry children), never drawn */
+        if(a->parent_object!=UINT32_MAX)   /* a weapon in a non-hero's hand is the gameplay held card (draw_models -> capture_cine_held) */
+            for(uint32_t j=0;j<frame->actor_count;j++)
+                if(frame->actors[j].object_index==a->parent_object) { p->cine_held=(uint8_t)cine_held_card_test(a->model_tag,frame->actors[j].model_tag);break; }
         if(frame->fp_object!=UINT32_MAX && (a->object_index==frame->fp_object || a->parent_object==frame->fp_object)) p->hidden=1;   /* render_objects.c:488: not the first person unit, nor what it carries */
         p->mouth_aperture=a->mouth_aperture;
         /* a card request the model could not satisfy was degraded to its mesh at load (resolve_card_requests) */
@@ -17315,6 +17347,7 @@ static void preload_model_textures(int heroes_only) {
 }
 
 static int preload_scene_models(unsigned scene,unsigned bsp) {
+    cinematic_set_held_card_test(cine_held_card_test);   /* before the scene's model scans (cinematic_model_uses); only a baked scene gets here */
     if (preload_scene_model_data(scene, bsp) < 0) return -1;
     if(max_part_vertices>max_chunk_vertices) {
         free(xf);free(xf_out);free(xf_argb);free(xf_scr);max_chunk_vertices=max_part_vertices;

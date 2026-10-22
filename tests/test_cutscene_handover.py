@@ -225,6 +225,16 @@ class SceneStatementTests(unittest.TestCase):
         self.assertTrue(any(r[1] == self.bc.SFX and r[3] == 0 for r in x30))
         self.assertNotIn("effect_sound_streamed", report30["approximations"])
 
+    def test_weapons_in_non_hero_hands_are_counted_as_cards_and_the_captains_pistol_is_not(self):
+        # user ruling 2026-10-22: no 3D weapon for a non-hero (the Chief, Johnson, the enemies), the gameplay held card instead; the captain's handover pistol is a prop in a hero's hand
+        _, _, _, x30 = self.compiler.compile_scene("x30")
+        self.assertEqual(x30["approximations"]["weapon_in_non_hero_hand_is_a_card"], 2)          # x30_rifle on the Chief, x30_rifle_2 on a marine
+        _, _, _, handover = self.compiler.compile_scene("x20_handover")
+        self.assertNotIn("weapon_in_non_hero_hand_is_a_card", handover["approximations"])         # pistola10 -> keyesa10
+        _, _, _, x10 = self.compiler.compile_scene("x10")
+        self.assertEqual(x10["approximations"]["held_weapon"], 37)                                 # the marines' and Johnson's rifles (attach_held_weapons), all cards at the hand
+        self.assertNotIn("weapon_in_non_hero_hand_is_a_card", x10["approximations"])               # no script attaches a weapon model there
+
 
 if __name__ == "__main__":
     unittest.main()

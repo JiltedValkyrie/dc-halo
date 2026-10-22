@@ -301,5 +301,36 @@ class AlwaysVisibleTests(unittest.TestCase):
         self.assertLess(body.index("capture_held_card(m, pl);"), body.index("pose_cull.on = 0;"))
 
 
+class CutsceneHeldWeaponTests(unittest.TestCase):
+    """User ruling 2026-10-22 (cutscenes only; "this is already true for gameplay"): a baked scene's weapon in a non-hero's hand is the gameplay held card
+    (level.c capture_cine_held -> held_cards -> draw_held_cards). The gameplay functions are pinned: a later change to them is a decision, not a side effect."""
+
+    GAMEPLAY = {"capture_held": "f6e6f377cee5ff47", "capture_held_card": "d541028585941c5a", "draw_held_cards": "83b673abf81fc6c0",
+                "hold_weapon": "66625bf0fc5726a5", "draw_weapon_mesh": "b89cda30f72a5e58"}
+
+    def test_the_gameplay_held_weapon_code_is_unchanged(self):
+        import hashlib
+        for name, digest in self.GAMEPLAY.items():
+            body = level_function(name).replace("\r\n", "\n")
+            self.assertEqual(hashlib.sha256(body.encode()).hexdigest()[:16], digest, name)
+
+    def test_only_a_baked_scene_sets_or_reads_cine_held(self):
+        source = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        writes = re.findall(r"[\w>.-]+cine_held\s*=[^=]", source)
+        self.assertEqual(len(writes), 1, writes)                                       # cinematic_models alone; gameplay placements are memset to 0
+        self.assertIn("cine_held=(uint8_t)cine_held_card_test", source)
+        draw = level_function("draw_models")
+        self.assertEqual(draw.count("pl->cine_held"), 1)
+        self.assertIn("if (pl->cine_held) {", draw)
+        self.assertEqual(source.count("capture_cine_held("), 2)                        # the definition and the one call
+        self.assertEqual(source.count("cinematic_set_held_card_test("), 1)             # preload_scene_models alone (a baked scene): gameplay never asks cinematic_model_uses
+
+    def test_the_hero_holders_keep_their_meshes(self):
+        rule = level_function("cine_held_card_test")
+        self.assertIn("weapon_def(k)", rule)                                           # a weapon model of weapons.bin, the models hold_weapon / capture_held already draw as cards
+        self.assertIn(r'"characters\\captain\\captain"', rule)
+        self.assertIn(r'"characters\\cortana\\cortana"', rule)
+
+
 if __name__ == "__main__":
     unittest.main()

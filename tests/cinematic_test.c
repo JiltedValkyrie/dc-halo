@@ -57,6 +57,9 @@ static void check_mixed(unsigned scene) {
     assert(cinematic_model_uses(3, 1, uses, 16) == 0);
 }
 
+/* level.c cine_held_card_test in miniature: models 500 and 501 are weapon models of weapons.bin, the parent model 300 is a hero. */
+static int test_held(uint32_t child, uint32_t parent) { return (child == 500 || child == 501) && parent != 300; }
+
 int main(int argc, char **argv) {
     assert(argc >= 2);
     if (argc == 3 && !strcmp(argv[2], "reject")) {
@@ -65,6 +68,25 @@ int main(int argc, char **argv) {
         return 0;
     }
     assert(cinematic_load(argv[1]) == 0);
+    if (argc == 3 && !strcmp(argv[2], "held")) {
+        /* tests/test_cinematic.py held_fixture: a weapon model in a non-hero's hand counts as a CARD (not a mesh) in cinematic_model_uses, a hero's, an unattached one and a non-weapon
+         * prop stay meshes, a detached weapon is a mesh again (the card use of ticks 0-4 stays), and without a test nothing is a held card (host tests, gameplay) */
+        cinematic_model_use_t uses[16];
+        cinematic_set_held_card_test(NULL);
+        size_t n = cinematic_model_uses(0, 1, uses, 16);
+        assert(n == 6 && use_of(uses, n, 500) == CINEMATIC_USE_MESH && use_of(uses, n, 208) == CINEMATIC_USE_MESH);
+        cinematic_set_held_card_test(test_held);
+        for (unsigned scene = 0; scene < 3; ++scene) {
+            n = cinematic_model_uses(scene, 1, uses, 16);
+            assert(n == 6);
+            assert(use_of(uses, n, 500) == (CINEMATIC_USE_CARD | CINEMATIC_USE_MESH));   /* held until tick 5, a prop after the detach */
+            assert(use_of(uses, n, 501) == CINEMATIC_USE_MESH);                           /* the hero's weapon */
+            assert(use_of(uses, n, 502) == CINEMATIC_USE_MESH && use_of(uses, n, 503) == CINEMATIC_USE_MESH && use_of(uses, n, 208) == CINEMATIC_USE_MESH);
+        }
+        cinematic_set_held_card_test(NULL);
+        cinematic_unload();
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[2], "recording")) {
         assert(cinematic_start(0) == 0);
         assert(cinematic_frame()->actor_count == 1);

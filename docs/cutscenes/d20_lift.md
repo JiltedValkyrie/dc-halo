@@ -8,8 +8,8 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 | status | statements |
 | --- | ---: |
-| CONFIRMED | 36 |
-| DEPARTURE | 2 |
+| CONFIRMED | 35 |
+| DEPARTURE | 3 |
 | MISSING | 9 |
 
 Missing, by function: `cinematic_screen_effect_set_convolution` x2, `cinematic_screen_effect_set_filter` x2, `cinematic_screen_effect_set_filter_desaturation_tint` x2, `cinematic_screen_effect_start` x1, `cinematic_screen_effect_stop` x1, `cinematic_show_letterbox` x1
@@ -34,7 +34,7 @@ Missing, by function: `cinematic_screen_effect_set_convolution` x2, `cinematic_s
 | 15 | 0:00.5 | cutscene_lift | `(object_create chief)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
 | 15 | 0:00.5 | cutscene_lift | `(object_create rifle)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
 | 15 | 0:00.5 | cutscene_lift | `(object_teleport chief chief_lift_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 15 | 0:00.5 | cutscene_lift | `(objects_attach chief "right hand" rifle "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | CONFIRMED |  |
+| 15 | 0:00.5 | cutscene_lift | `(objects_attach chief "right hand" rifle "")` | hs/hs.c:6604 objects_scripting_attach_evaluate | ATTACH | DEPARTURE | a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (user ruling 2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards) |
 | 15 | 0:00.5 | cutscene_lift | `(object_beautify chief true)` | hs/hs.c:6678 object_beautify_evaluate | BEAUTIFY | CONFIRMED |  |
 | 15 | 0:00.5 | cutscene_lift | `(camera_set lift_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
 | 15 | 0:00.5 | cutscene_lift | `(camera_set lift_1c 120)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |

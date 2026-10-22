@@ -139,6 +139,11 @@ size_t cinematic_movie_star_models(unsigned scene, uint32_t *out, size_t capacit
 /* Per model of one BSP: some actor is an explicit card (CINEMATIC_USE_CARD) and/or some actor keeps its mesh
  * (CINEMATIC_USE_MESH). Both flags: a mixed model (a card crowd member beside its mesh twins), valid; the loader keeps the
  * atlas and the mesh textures. cinematic_card_model_tags / cinematic_mesh_model_tags list the models with one flag. */
+/* A weapon an actor holds is its card for every character but the heroes (user ruling 2026-10-22, "this is already true for gameplay": docs/IMPOSTORS.md held weapons). The
+ * test says whether a (child model tag, parent model tag) attachment is one: level.c supplies it (a weapon model of weapons.bin on a parent that is neither Cortana nor the
+ * captain). NULL (the default, and the host tests): none is. The uses below then count such a child as a card, and level.c cinematic_models marks its placement
+ * (placement_t.cine_held) so that draw_models hands it to draw_held_cards, the gameplay path. */
+void cinematic_set_held_card_test(int (*test)(uint32_t child_model, uint32_t parent_model));
 enum { CINEMATIC_USE_CARD = 1, CINEMATIC_USE_MESH = 2,
        CINEMATIC_USE_MESH_FORCED = 4,     /* with MESH: some actor asked for the mesh (REPRESENTATION 1) */
        CINEMATIC_USE_HIDDEN = 8 };        /* some actor of the model is hidden (OP_HIDE): it alone needs no texture or card */

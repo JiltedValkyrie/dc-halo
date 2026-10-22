@@ -66,6 +66,8 @@ Left, by what a player sees and hears: (1) the faces (`unit_set_emotion`, 16: Ke
 
 ## Unbooted
 
+* **Cutscene held weapons (user ruling 2026-10-22).** x10 from 2:22 (the hangar marines, Johnson, the 12 grunts), x30 (the Chief's rifle in the lifepod, a marine's) and a30's bridge: the rifles in the hands are flat cards (the weapon seen from the camera's side), not 3D guns; they sit at the hand and turn with it. If a rifle is missing, the atlas did not load (serial log 'Object card skipped (VRAM)' for the rifle tag) and a 3D mesh should be in the hand instead; Keyes's handover pistol stays 3D.
+
 * **Fidelity pass 3 (the chip insertion).** x20 at 2:12.8, as the Chief's left hand reaches the console: the chip insertion sound and its spark particles at the hand (not at the floor or the origin of the Chief). The sparks do not follow the hand afterwards (OpenCE's do). Needs cinematics.bin rebuilt.
 
 * **Fidelity pass 2 (the alert stance).** x10 from 0:23 (autumn_glory_2): Keyes in space stands alert (the alert idle, not the relaxed stand); at 1:43 Keyes on the bridge, at 2:22 the hangar marines, Johnson and the 12 grunts in `hangar_2` in the alert idle, Johnson and the grunts walking their recordings in the alert walk (a little slower and wary, not the relaxed walk); at 2:59 the grunts' `combat` (their normal idle again); x20 and the handover: Keyes and the Chief alert. If a unit T-poses or freezes in one frame the loop did not play (check `ANIMATION` rows with value[2] = 1 in the report). Needs cinematics.bin and cinematic_anims.pak rebuilt.
