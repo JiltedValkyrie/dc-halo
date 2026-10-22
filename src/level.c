@@ -45,6 +45,7 @@
 #include "hud.h"
 #include "settings.h"
 #include "cinematic.h"
+#include "cam_observer.h"
 #include "loading.h"
 #include "impostor.h"
 #include "placement_lod.h"
@@ -2824,27 +2825,41 @@ static float shake_random(uint32_t *seed) {
  * the short way round. A transition of 0 ticks (or the first pose) jumps. The transition runs in whole seconds: camera_scripting.c:283 camera_time =
  * (short)transition_time / TICKS_PER_SECOND (an integer enum, cseries.h:34) is the timer (:297), so 200 ticks take 180 and camera_time (:370, timer * 30)
  * counts down from 180; under 30 ticks jumps. A word of 32768 or more is a negative short: no transition. */
+static cam_observer_t scam_obs;   /* OpenCE's observer for the absolute scripted points (src/cam_observer.h) */
+static void scam_obs_params(const float p[7], cam_obs_params_t *t) {
+    memset(t,0,sizeof(*t));
+    memcpy(t->focus,p,12);t->fov=p[6];
+    cam_obs_axes(p[3],p[4],p[5],t->forward,t->up);
+}
 static void script_camera_set(uint32_t index, float ticks) {
     if(index>=camera_point_count) return;
     ticks=ticks>0.0f && ticks<32768.0f ? (float)(((int)ticks/30)*30) : 0.0f;
     const camera_point_t *c=&camera_points[index];
     const float to[7]={c->pos[0],c->pos[1],c->pos[2],c->yaw,c->pitch,c->roll,c->fov};
+    /* the observer goes on from where the camera is: after a relative / first person / dead camera (which wrote scam.cur themselves) it starts there */
+    if(!scam.have || scam.rel_name || scam.fp_name) {
+        cam_observer_reset(&scam_obs);
+        if(scam.have) { cam_obs_params_t from;scam_obs_params(scam.cur,&from);cam_observer_command(&scam_obs,&from,0.0f,0); }
+    }
     scam.rel_name=0;scam.fp_name=0;   /* an absolute camera_set ends a relative or first person one (camera_script_globals.mode = point, relative_object_index NONE) */
     memcpy(scam.to,to,sizeof(to));
-    if(!scam.have || ticks<=0.0f) { memcpy(scam.cur,to,sizeof(to));scam.timer=scam.total=0.0f;scam.have=1; }
-    else { memcpy(scam.from,scam.cur,sizeof(scam.from));scam.timer=scam.total=ticks*(1.0f/30.0f); }
+    cam_obs_params_t t;
+    scam_obs_params(to,&t);
+    cam_observer_command(&scam_obs,&t,ticks*(1.0f/30.0f),0);   /* a cut (0) or the first pose jumps */
+    if(!scam.have || ticks<=0.0f) memcpy(scam.cur,to,sizeof(to));
+    scam.timer=scam.total=ticks*(1.0f/30.0f);
+    scam.have=1;
 }
 
+/* camera_set's motion: OpenCE's observer (src/cam_observer.h) re-plans its quintic every update from the camera's position, speed and acceleration,
+ * so a camera_set that arrives while one is still moving carries the motion on (the old restart from rest stalled at every keyframe: a30 intro). */
 static void script_camera_update(float dt) {
-    if(scam.timer<=0.0f) return;
-    scam.timer-=dt;
-    float t=scam.timer>0.0f ? 1.0f-scam.timer/scam.total : 1.0f,k=t*t*t*(t*(t*6.0f-15.0f)+10.0f);
-    for(int i=0;i<7;i++) {
-        float d=scam.to[i]-scam.from[i];
-        if(i==3 || i==5) d-=6.2831853f*roundf(d*(1.0f/6.2831853f));
-        scam.cur[i]=scam.from[i]+d*k;
-    }
-    if(scam.timer<0.0f) scam.timer=0.0f;
+    if(!scam.have || scam.rel_name || scam.fp_name) return;
+    cam_observer_update(&scam_obs,dt);
+    float f[3],u[3];
+    cam_observer_result(&scam_obs,scam.cur,f,u,&scam.cur[6]);
+    cam_obs_angles(f,u,&scam.cur[3],&scam.cur[4],&scam.cur[5]);
+    scam.timer=scam_obs.timer[CAM_OBS_FOCUS];
 }
 
 static void camera_points_free(void) { free(camera_points);camera_points=NULL;camera_point_count=0; }
@@ -15893,6 +15908,9 @@ static int preload_scene_models(unsigned scene,unsigned bsp) {
     return 0;
 }
 
+static cam_observer_t cine_obs;   /* the baked cutscene's camera (OpenCE observer) */
+static uint32_t cine_obs_serial;
+static float cine_obs_elapsed;
 static int play_campaign_scene(unsigned scene,const video_t *video) {
     static const char *const names[]={"a10a","a10b","a10c","a10d","a10e","a10f","a10g","a10_space","x10hangar"};
     if(cinematic_start(scene)<0) return -1;
@@ -15901,6 +15919,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     stats_scene=scene;stats_previous_end=0;stats_valid=0;
     memset(&frame_profile,0,sizeof(frame_profile));
     cinema_mode=1;unsigned current=CAMPAIGN_NONE,previous=~0u;uint32_t mouth_speaker=UINT32_MAX;int result=0,loaded=0,sfx_checked=0,sfx_loaded=0,loaded_once=0;
+    cam_observer_reset(&cine_obs);cine_obs_serial=0;cine_obs_elapsed=0.0f;float frame_fov=1.22173048f;
     uint64_t last=timer_ms_gettime64();
     for(;;) {
         uint64_t now=timer_ms_gettime64();float dt=(now-last)*.001f;last=now;
@@ -16007,16 +16026,30 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         /* cinematic_set_near_clip_distance of this frame (0: the default), clamped to NEAR_Z_CINEMATIC_MIN; draw_viewmodel restores to it */
         world_near_z=frame->near_clip>0 ? (frame->near_clip<NEAR_Z_CINEMATIC_MIN ? NEAR_Z_CINEMATIC_MIN : frame->near_clip) : NEAR_Z_WORLD;
         near_z=world_near_z;
-        if(frame->focus_object==UINT32_MAX) memcpy(cam,frame->eye,12);
-        else {   /* hs camera_set_relative: the point follows the object's bounding sphere centre (cinematic.h focus_object); gone, the eye holds */
+        /* OpenCE's observer (src/cam_observer.h, camera/observer.c): every CAMERA event is a command the camera eases to from where it is and how it
+         * moves, never from rest (the straight lerp stalled and restarted at every keyframe). A relative point (camera_set_relative) follows its object's
+         * bounding sphere centre every tick; gone, the camera holds (OpenCE breaks out). The observer runs on the scene clock (held through a BSP load). */
+        {
             float centre[3];
-            if(cinematic_focus(frame,centre)) {
-                for(int k=0;k<3;k++) cam[k]=frame->focus_from[k]+(centre[k]+frame->focus_point[k]-frame->focus_from[k])*frame->focus_t;
-            }
+            const int rel=frame->focus_object!=UINT32_MAX,have_centre=rel && cinematic_focus(frame,centre);
+            if(frame->camera_serial!=cine_obs_serial && (!rel || have_centre)) {
+                cine_obs_serial=frame->camera_serial;
+                cam_obs_params_t t;
+                memset(&t,0,sizeof(t));
+                t.fov=frame->camera_target[6];
+                cam_obs_axes(frame->camera_target[3],frame->camera_target[4],frame->camera_target[5],t.forward,t.up);
+                if(rel) { memcpy(t.focus,centre,12);cam_observer_relative(frame->camera_target,t.forward,t.offset,&t.distance); }
+                else memcpy(t.focus,frame->camera_target,12);
+                cam_observer_command(&cine_obs,&t,frame->camera_seconds,rel);
+            } else if(have_centre) cam_observer_retarget_focus(&cine_obs,centre);
+            cam_observer_update(&cine_obs,frame->elapsed-cine_obs_elapsed);
+            cine_obs_elapsed=frame->elapsed;
+            float f[3],u[3],ofov;
+            cam_observer_result(&cine_obs,cam,f,u,&ofov);
+            cam_obs_angles(f,u,&yaw,&pitch,&camera_roll);
+            frame_fov=ofov;
         }
-        cinematic_note_eye(cam);
-        yaw=frame->yaw;pitch=frame->pitch;camera_roll=frame->roll;
-        float fov=frame->fov;if(fov<.2f || fov>2.8f) fov=1.22173048f;
+        float fov=frame_fov;if(fov<.2f || fov>2.8f) fov=1.22173048f;
         focal=cutscene_focal(fov);   /* OpenCE's 0.85 adjusted field of view tangent (render_cameras.c:298) */
         if(first_frame) loading_show("Drawing first scene frame",names[frame->bsp]);
         PROFILE_JOB(FP_AUDIO, dialogue_poll());render();

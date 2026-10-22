@@ -573,6 +573,9 @@ static int apply(const event_t *e) {
         frame.focus_object = focus_pending ? focus_pending_object : UINT32_MAX;
         memcpy(frame.focus_offset, focus_pending_offset, 12);
         focus_pending = 0;
+        frame.camera_serial++;
+        memcpy(frame.camera_target, e->value, sizeof(frame.camera_target));
+        frame.camera_seconds = e->value[7] * (1.0f / 30.0f);
         camera_from[3] = frame.yaw; camera_from[4] = frame.pitch; camera_from[5] = frame.roll; camera_from[6] = frame.fov;
         memcpy(camera_to, e->value, sizeof(camera_to));
         camera_start = (float)e->tick; camera_end = camera_start + e->value[7];
