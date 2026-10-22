@@ -290,6 +290,84 @@ def decimate(P, faces, fuv, fch, fnrm, cut, ratio, maxerr, sliver_area, uv_tol, 
     return alive, tcut, cur
 
 
+def source_corners(faces, fuv, fch, fnrm):
+    """(vertex, part) -> the source's own (uv, normal) corners there (snap_corners puts the cut back onto them)."""
+    out = collections.defaultdict(set)
+    for fi, f in enumerate(faces):
+        for j, v in enumerate(f):
+            out[(v, fch[fi])].add((tuple(fuv[fi][j]), tuple(fnrm[fi][j])))
+    return out
+
+
+def snap_corners(faces, fuv, fch, fnrm, alive, src, snap_uv=0.03, snap_dot=0.7, stats=None):
+    """Each live corner takes the source corner at its vertex (same part) nearest in UV (tiling wrap, the face's own tile kept) whose normal is
+    within snap_dot, when that UV is within snap_uv. A moved face took its own UV extension and a removed face's normal, so faces sharing a
+    vertex disagree by a hair, and import_3d.weld (one game vertex per distinct position, uv and normal) would store a vertex per face: the
+    snapped cut has no corner the source did not have (blender_cut_vehicle.py does the same)."""
+    stats = stats if stats is not None else collections.Counter()
+
+    def wrap(d):
+        return abs(d - round(d))
+    for fi, f in enumerate(faces):
+        if not alive[fi]:
+            continue
+        for j, v in enumerate(f):
+            uv, nr = fuv[fi][j], fnrm[fi][j]
+            best, bd = None, snap_uv
+            for suv, sn in src[(v, fch[fi])]:
+                dot = sum(a * b for a, b in zip(nr, sn))
+                d = max(wrap(uv[0] - suv[0]), wrap(uv[1] - suv[1])) + 0.01 * (1.0 - dot)
+                if d < bd and dot > snap_dot:
+                    best, bd = (suv, sn), d
+            if best is not None:
+                du, dv = round(uv[0] - best[0][0]), round(uv[1] - best[0][1])
+                fuv[fi][j], fnrm[fi][j] = (best[0][0] + du, best[0][1] + dv), best[1]
+                stats['snapped'] += 1
+            else:
+                stats['unsnapped'] += 1
+
+
+def game_vertices(faces, fuv, fch, fnrm, alive):
+    """Distinct (part, vertex, uv, normal) corners of the live faces: the vertices import_3d.weld gives the game."""
+    return len({(fch[fi], v, tuple(np.round(fuv[fi][j], 5)), tuple(np.round(fnrm[fi][j], 4))) for fi, f in enumerate(faces) if alive[fi]
+                for j, v in enumerate(f)})
+
+
+def write_obj(path, header, mtllib, P, faces, fuv, fch, fnrm, alive, parts):
+    """OBJ of the cut parts in the source's axes. parts: [(part index, object name G<n>_P<n>, material)]. The vt and vn rows are shared and a
+    normal's row is its game value (rint(n * 127), import_3d), so import_3d.weld makes one game vertex per distinct position, uv and normal.
+    Blender's own exporter would not: it hands back each custom normal re-encoded per corner fan, a hair apart, one vertex per face."""
+    lines = [f"# {header}", f"mtllib {mtllib}"]
+    vts, vns = {}, {}
+
+    def vt_row(uv):
+        text = f"vt {uv[0]:.6f} {uv[1]:.6f}"
+        if text not in vts:
+            vts[text] = len(vts) + 1
+            lines.append(text)
+        return vts[text]
+
+    def vn_row(n):
+        n = np.asarray(n, np.float64)
+        n = n / (np.linalg.norm(n) + 1e-20)
+        key = tuple(int(x) for x in np.rint(n * 127))
+        if key not in vns:
+            vns[key] = len(vns) + 1
+            lines.append(f"vn {n[0]:.6f} {n[1]:.6f} {n[2]:.6f}")
+        return vns[key]
+    base = 1
+    for ci, name, mat in parts:
+        own = [fi for fi in range(len(faces)) if alive[fi] and fch[fi] == ci]
+        used = sorted({v for fi in own for v in faces[fi]})
+        idx = {v: base + k for k, v in enumerate(used)}
+        lines += [f"o {name}", f"usemtl {mat}"] + [f"v {P[v][0]:.6f} {P[v][1]:.6f} {P[v][2]:.6f}" for v in used]
+        base += len(used)
+        for fi in own:
+            lines.append("f " + " ".join(f"{idx[v]}/{vt_row(fuv[fi][j])}/{vn_row(fnrm[fi][j])}" for j, v in enumerate(faces[fi])))
+    with open(path, "w", encoding="utf-8", newline="\n") as fp:
+        fp.write("\n".join(lines) + "\n")
+
+
 def write_back(objs, P, faces, fuv, fch, fnrm, alive, todo):
     """Replace each cut part's mesh with its surviving faces (positions shared with its neighbours, per corner UV and normal)."""
     for ci in todo:
@@ -404,11 +482,24 @@ def view_cameras(soup, lo, hi, step, clear, rays_valid=128):
     return cams
 
 
-def holes(soup, cams, dirs, seen):
-    """seen[c][r]: the source's trace per camera and ray. -> (point, face) of the source surface the cut lost, per hole ray."""
-    out = []
+def views(soup, cams, dirs):
+    """-> (distance, face) arrays [camera, ray] of the first front face met (nan, -1: sky); numpy, ten million rays fit in Blender."""
+    dist = np.full((len(cams), len(dirs)), np.nan, np.float32)
+    face = np.full((len(cams), len(dirs)), -1, np.int32)
     for ci, c in enumerate(cams):
         for ri, r in enumerate(dirs):
-            if seen[ci][ri] is not None and trace(soup, c, r) is None:
-                out.append((c + r * seen[ci][ri][0], seen[ci][ri][1]))
+            t = trace(soup, c, r)
+            if t is not None:
+                dist[ci, ri], face[ci, ri] = t
+    return dist, face
+
+
+def holes(soup, cams, dirs, seen):
+    """seen: the source's views(). -> (point, face) of the source surface the cut lost, per hole ray."""
+    dist, face = seen
+    out = []
+    for ci, c in enumerate(cams):
+        for ri in np.nonzero(face[ci] >= 0)[0]:
+            if trace(soup, c, dirs[ri]) is None:
+                out.append((c + dirs[ri] * float(dist[ci, ri]), int(face[ci, ri])))
     return out

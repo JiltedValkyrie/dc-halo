@@ -6,7 +6,9 @@
   MODE "preview": collection dcprop_<name> holds the cut copies and dcsrc_<name> the untouched originals (side by side along Y), nothing is written.
         "export":  also writes import/3d/[<map>/]<KEY>/<name>.obj, object names G<n>_P<n> kept, modifiers applied, no normals in the file
                    (import_3d.model_overrides then takes each normal from the nearest original vertex, so hard edges survive a weld).
-  Optional global OVERRIDE_RATIOS {"G0_P1": ratio} replaces the table entry for one run.
+                   A SEALED cut writes only its cut parts (the others convert from the tag, Halo's own) with the source's own corner UVs and
+                   normals (blender_sealed_qem.write_obj; a guessed normal on a thin wall turns the triangle's front away).
+  Optional global OVERRIDE_RATIOS {"G0_P1": ratio} replaces the table entry for one run, OVERRIDE_SEAL {"maxerr": wu, ...} the SEALED entry's keys.
 The result lists per part the triangles, vertices and a UV error: points sampled on the cut surface, the cut's UV there against the original
 surface's UV at the nearest point (modulo 1 for tiling), as the share of samples off by more than 0.02 of the texture and the 95th percentile.
 
@@ -30,8 +32,8 @@ ROOT = Path(os.environ.get("DC_HALO_ROOT", r"D:\Workspace-Claude\dc-homebrew\dc-
 MODE = globals().get("MODE", "preview")
 # KEY -> {object name suffix "G<n>_P<n>": ratio of that part's triangles}; a part not listed stays whole.
 CUTS = {
-    "scenery/lifepod_crashed": {"G0_P2": 0.15, "G0_P3": 0.2, "G0_P4": 0.25},   # a30 6954 -> about 2100: hull and glass whole, the seats seen through the windows cut
-    "vehicles/lifepod": {"G0_P1": 0.15, "G0_P3": 0.2, "G0_P4": 0.25},   # a10, a30, b30 (the a10 lifepod, FAR_ONLY in convert_models): 7486 -> about 2620, the same interior as lifepod_crashed; hull, glass and wing region whole
+    "scenery/lifepod_crashed": {"G0_P2": 0.15, "G0_P3": 0.2, "G0_P4": 0.25},   # a30 6954 -> about 3970 (SEALED): hull and glass whole, the interior (vinyl, metal, seats) cut
+    "vehicles/lifepod": {"G0_P1": 0.15, "G0_P3": 0.2, "G0_P4": 0.25},   # a10, a30, b30 (the a10 lifepod, FAR_ONLY in convert_models): 7486 -> about 4590 (SEALED), the same interior as lifepod_crashed; hull, glass, wing region and far hull whole
     "devices/holo_control_room_display": {"G0_P1": 0.3},   # b30 2720 -> about 850: the hologram shell (5628 unshared vertices), markers and beam whole
     "scenery/pelican_crashed": {"G0_P0": 0.65, "G0_P2": 0.6, "G0_P4": 0.6},   # b30, c10: 4277 -> about 2800; 0.28 on the hull put a black patch on the roof
 }
@@ -44,6 +46,17 @@ SRC_COLL = f"dcsrc_{NAME}"
 WELD = 1e-5
 WELDED = {"scenery/pelican_crashed"}   # models whose cut parts are welded by position first; the others collapse chart by chart (the lifepod seats smeared when welded, the Pelican roof turned black when not)
 WELD_PARTS = globals().get("WELD_PARTS", KEY in WELDED)
+# Sealed cuts (blender_sealed_qem; the user, 2026-10-21: the chart by chart collapse left the lifepod interior "full of holes", and it is seen from
+# inside in the a10 launch and a30 crash): every part welded into one mesh, so charts and parts keep their shared borders; the texture stays where
+# it was. The CUTS entry names the parts cut; `ratio` is the target share of their triangles, `maxerr` (wu) stops it before the shape goes
+# (0.05: no surface point moves more than about 0.02 wu; 0.1 already showed light slivers at the seat straps). `holes`: cameras on a `step` wu
+# grid over the cut parts (plus `margin`) look along `rays` directions as the game draws the model (back faces culled); where the source showed
+# a surface and the cut shows sky (a seat edge moved off the hull's culled inside), the vertices within `radius` wu are fixed and the cut runs
+# again, at most `rounds` times (blender_sealed_qem.holes).
+HOLES = {"step": 0.08, "rays": 1000, "clear": 0.04, "margin": 0.3, "radius": 0.03, "rounds": 10}
+SEALED = {"vehicles/lifepod": {"ratio": 0.2, "maxerr": 0.05, "uv_tol": 0.03, "holes": HOLES},
+          "scenery/lifepod_crashed": {"ratio": 0.2, "maxerr": 0.05, "uv_tol": 0.03, "holes": HOLES}}
+SEAL = dict(SEALED.get(KEY, {}), **globals().get("OVERRIDE_SEAL", {})) if KEY in SEALED else None
 SAMPLES = 2500
 
 
@@ -126,7 +139,7 @@ for o in new:
     cut.objects.link(cp)
     cp.location.y += width
     cuts[key] = cp
-    if ratio < 1.0:
+    if ratio < 1.0 and SEAL is None:
         if WELD_PARTS:
             bm = bmesh.new()
             bm.from_mesh(cp.data)
@@ -137,6 +150,56 @@ for o in new:
         m.decimate_type = 'COLLAPSE'
         m.ratio = ratio
         m.use_collapse_triangulate = True
+seal_report = None
+if SEAL is not None:
+    import collections
+    import sys
+    sys.path.insert(0, str(ROOT / "tools" / "assets"))
+    import importlib
+    import blender_sealed_qem as sq
+    importlib.reload(sq)   # Blender keeps modules between MCP runs
+    geometry = {k.split("_")[0] for k in RATIOS}   # only the cut parts' own geometry (the lifepod's G1 is its far hull, at the same place)
+    order = sorted(k for k in cuts if k.split("_")[0] in geometry)
+    objs = [cuts[k] for k in order]
+    P, faces0, fuv0, fpart, fnrm0 = sq.build(objs, SEAL.get("weld", 1e-4))
+    before_open = sq.open_edge_length(P, faces0, [True] * len(faces0))
+    cutp = [k in RATIOS for k in order]
+    hc = SEAL.get("holes")   # cut, look for holes from inside (blender_sealed_qem.holes), fix the vertices round each one, cut again
+    if hc:
+        from mathutils.kdtree import KDTree
+        soup0 = sq.game_soup(P, faces0, fnrm0, [True] * len(faces0))
+        cv = sorted({v for fi, f in enumerate(faces0) if cutp[fpart[fi]] for v in f})
+        cams = sq.view_cameras(soup0, P[cv].min(0) - hc["margin"], P[cv].max(0) + hc["margin"], hc["step"], hc["clear"])
+        dirs = sq.sphere(hc["rays"])
+        seen = sq.views(soup0, cams, dirs)
+        kd = KDTree(len(cv))
+        for v in cv:
+            kd.insert(P[v], v)
+        kd.balance()
+    src_corners = sq.source_corners(faces0, fuv0, fpart, fnrm0)
+    fixed, rounds = set(), []
+    for _ in range(hc["rounds"] if hc else 1):
+        faces, fuv, fnrm = [list(f) for f in faces0], [list(u) for u in fuv0], [list(nr) for nr in fnrm0]
+        stats = collections.Counter()
+        alive, before_tris, after_tris = sq.decimate(P, faces, fuv, fpart, fnrm, cutp, SEAL["ratio"], SEAL["maxerr"],
+                                                     SEAL.get("sliver", 1e-4), SEAL.get("uv_tol", 0.5 / 256), stats, fixed=fixed)
+        sq.snap_corners(faces, fuv, fpart, fnrm, alive, src_corners, stats=stats)
+        if not hc:
+            break
+        lost = sq.holes(sq.game_soup(P, faces, fnrm, alive), cams, dirs, seen)
+        rounds.append([after_tris, len(lost)])
+        if not lost:
+            break
+        for p, fi in lost:   # the lost face's corners and every cut vertex round the spot
+            fixed.update(faces0[fi])
+            fixed.update(v for _, v, _ in kd.find_range(p, hc["radius"]))
+    sq.write_back(objs, P, faces, fuv, fpart, fnrm, alive, [i for i, k in enumerate(order) if k in RATIOS])
+    seal_report = {"cut_parts_before": before_tris, "cut_parts_after": after_tris, "stats": dict(stats),
+                   "open_edges_before": round(before_open, 4), "open_edges_after": round(sq.open_edge_length(P, faces, alive), 4),
+                   "game_verts_before": sq.game_vertices(faces0, fuv0, fpart, fnrm0, [True] * len(faces0)),
+                   "game_verts_after": sq.game_vertices(faces, fuv, fpart, fnrm, alive)}
+    if hc:
+        seal_report.update(cameras=len(cams), rounds=rounds, fixed=len(fixed), holes_left=rounds[-1][1])
 rows, t0, t1 = [], 0, 0
 for o in sorted(new, key=lambda o: o.name):
     key = o.name.split(".")[0]
@@ -151,7 +214,14 @@ for o in sorted(new, key=lambda o: o.name):
     t1 += row["cut_tris"]
     ea.to_mesh_clear()
     eb.to_mesh_clear()
-if MODE == "export":
+if MODE == "export" and SEAL is not None:   # the cut parts only, from the cut's own corners; the other parts convert from the tag as Halo's
+    DST.parent.mkdir(parents=True, exist_ok=True)
+    mtl = [("map_Kd " + str((SRC.parent / line[7:].strip()).resolve())) if line.startswith("map_Kd ") else line
+           for line in (SRC.parent / f"{NAME}.mtl").read_text(encoding="utf-8").splitlines()]   # the source's materials, textures by full path
+    (DST.parent / f"{NAME}.mtl").write_text("\n".join(mtl) + "\n", encoding="utf-8")
+    sq.write_obj(DST, f"{KEY} sealed cut (tools/assets/blender_decimate_prop.py SEALED)", f"{NAME}.mtl", P, faces, fuv, fpart, fnrm, alive,
+                 [(i, k, objs[i].data.materials[0].name.split(".")[0] if objs[i].data.materials else "default") for i, k in enumerate(order) if k in RATIOS])
+elif MODE == "export":
     DST.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.object.select_all(action='DESELECT')
     for o in cut.objects:
@@ -161,4 +231,5 @@ if MODE == "export":
                           export_normals=False, export_materials=True, apply_modifiers=True)
     for o in cut.objects:
         o.location.y += width
-result = {"model": KEY, "mode": MODE, "source_tris": t0, "cut_tris": t1, "parts": rows, "written": str(DST) if MODE == "export" else None}
+result = {"model": KEY, "mode": MODE, "source_tris": t0, "cut_tris": t1, "parts": rows, "written": str(DST) if MODE == "export" else None,
+          "sealed": seal_report}

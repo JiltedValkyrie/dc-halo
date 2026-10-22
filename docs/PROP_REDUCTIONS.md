@@ -17,8 +17,20 @@ the cut from this table when they are gone.
 
 | Model (tag path) | Maps | CE triangles | Cap (triangles) | Parts cut (ratio of the part's triangles), the rest whole | Why / look |
 | --- | --- | ---: | ---: | --- | --- |
-| `vehicles\lifepod\lifepod` (key `vehicles/lifepod`) | a10, a30, b30 | 7486 | 2622 | `G0_P1` interior vinyl 0.15, `G0_P3` interior metal 0.2, `G0_P4` seats 0.25; hull, glass and the wing region whole | A10 launch lifepod, fps destroyer (about 10600 vertices). Its far-only machine pass (`FAR_ONLY`) is gone: the cut is both versions' source. Interior is seen only through the windows. Collapse chart by chart; welding the charts smeared the seats |
-| `scenery\vehicles\lifepod_crashed\lifepod_crashed` (`scenery/lifepod_crashed`) | a30 | 6954 | 2089 | same three interior parts as above | a30 crashed pod, same interior and the same ratios. Halo's own low slot (527 triangles) stays the far version |
+| `vehicles\lifepod\lifepod` (key `vehicles/lifepod`) | a10, a30, b30 | 7486 | 4590 | sealed: `G0_P1` interior vinyl, `G0_P3` interior metal, `G0_P4` seats, 5976 -> 3080 triangles; hull, glass, wing region and far hull whole | A10 launch lifepod, fps destroyer (about 10600 vertices). Game 4615 triangles / 6828 vertices. Its far-only machine pass (`FAR_ONLY`) is gone: the cut is both versions' source. The interior is seen from inside (a10 launch, a30 crash) |
+| `scenery\vehicles\lifepod_crashed\lifepod_crashed` (`scenery/lifepod_crashed`) | a30 | 6954 | 3974 | sealed: the same three interior parts (`G0_P2`, `G0_P3`, `G0_P4`), 5976 -> 2996 triangles | a30 crashed pod, the same interior, seen through the open hatch and from inside. Game 4531 triangles / 6734 vertices with Halo's own low slot (527 triangles) as the far version |
+
+**The two lifepods are sealed cuts** (`SEALED` in the script, [blender_sealed_qem.py](../tools/assets/blender_sealed_qem.py)). The first cut
+(chart by chart, 2622 and 2089 triangles) left the interior "full of holes" (the user, 2026-10-21): the OBJ had no normals, so each corner took
+the nearest source normal, and on the thin two-layer walls that turned triangles' fronts outward, where the game culls them. Now every part is
+welded into one mesh, so no crack can open between charts or parts; each triangle keeps the source's own corner normals (its game front side
+never turns) and its texture on its own chart (UV within 0.03); the shape stays within `maxerr` 0.05 (surface error p99 0.011 wu, max 0.02;
+0.1 already showed light slivers at the seat straps). After each cut a hole check looks from about 10400 camera spots over the interior and
+0.3 wu round it (1000 rays each, back faces culled as `convert_models.orient` winds them): where the source showed a surface and the cut shows
+sky (a seat edge moved off the hull's culled inside), the vertices within 0.03 wu are fixed and the cut runs again (three rounds, about 300
+vertices fixed). An independent check from 15700 other spots (1200 rays) finds no new hole; 23 / 27 of its 19 million rays fall at the edge of an
+opening the source already has (windows, hatch). Only the cut parts are written, with the source's corner UVs and normals on shared rows, so
+`import_3d.weld` makes no vertex the source did not have; the other parts convert from the tag.
 | `levels\b30\devices\interior tech objects\holo control room display\holo control room display` (`devices/holo_control_room_display`) | b30 | 2720 | 852 | `G0_P1` hologram shell 0.3 (5628 unshared vertices, now far fewer); markers and beam whole | fps destroyer (the shell alone is 5628 unshared vertices, 11362 with its far copy). Silhouette and tint kept in Blender |
 | `scenery\vehicles\pelican_crashed\pelican_crashed` (`scenery/pelican_crashed`) | b30, c10 | 4277 | 2744 | `G0_P0` hull 0.65 (welded first), `G0_P2` bay 0.6, `G0_P4` cargo net 0.6 | Over `PROP_MAX_TRIANGLES`. 0.28 on the hull put a black patch on the roof, 0.65 looks like the original |
 

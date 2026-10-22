@@ -52,12 +52,34 @@ class PropPolicyTests(unittest.TestCase):
     def test_the_reduction_list_names_every_cut(self):
         """docs/PROP_REDUCTIONS.md is the human twin of the CUTS table: one row per key, with the Halo triangle count and the cap"""
         text = (ROOT / "docs/PROP_REDUCTIONS.md").read_text(encoding="utf-8")
-        for key, halo, cap in (("vehicles/lifepod", 7486, 2622), ("scenery/lifepod_crashed", 6954, 2089),
+        for key, halo, cap in (("vehicles/lifepod", 7486, 4590), ("scenery/lifepod_crashed", 6954, 3974),
                                ("devices/holo_control_room_display", 2720, 852), ("scenery/pelican_crashed", 4277, 2744)):
             row = next((line for line in text.splitlines() if f"(key `{key}`)" in line or f"(`{key}`)" in line), None)
             self.assertIsNotNone(row, key)
             self.assertIn(f"| {halo} |", row)
             self.assertIn(f"| {cap} |", row)
+
+    def test_the_lifepods_are_sealed_cuts(self):
+        """the user, 2026-10-21: the chart by chart cut left the lifepod interior "full of holes"; both pods are sealed, hole checked cuts whose
+        OBJ holds only the cut parts (docs/PROP_REDUCTIONS.md). The built numbers skip a map whose import/3d lacks the cut."""
+        text = (ROOT / "tools/assets/blender_decimate_prop.py").read_text(encoding="utf-8")
+        self.assertIn('HOLES = {"step": 0.08, "rays": 1000, "clear": 0.04, "margin": 0.3, "radius": 0.03, "rounds": 10}', text)
+        for key in ("vehicles/lifepod", "scenery/lifepod_crashed"):
+            self.assertIn(f'"{key}": {{"ratio": 0.2, "maxerr": 0.05, "uv_tol": 0.03, "holes": HOLES}}', text)
+        want = {"vehicles\\lifepod\\lifepod": ("vehicles/lifepod", 4615, 6828),
+                "scenery\\vehicles\\lifepod_crashed\\lifepod_crashed": ("scenery/lifepod_crashed", 4531, 6734)}
+        seen = 0
+        for name, models in built_models():
+            for m in models:
+                if m["name"] not in want or "error" in m:
+                    continue
+                key, tris, verts = want[m["name"]]
+                if not (ROOT / "import" / "3d" / ("" if name == "a10" else name) / key / f"{key.split('/')[-1]}.obj").exists():
+                    continue
+                seen += 1
+                self.assertEqual((m["triangles"], m["vertices"]), (tris, verts), f"{name} {m['name']}")
+        if not seen:
+            self.skipTest("no built map with a lifepod cut in import/3d")
 
     def test_a_prop_over_the_limit_without_a_hand_cut_stops_the_build(self):
         rows = [{"name": "p", "prop_lod": {"near_tris": cm.PROP_MAX_TRIANGLES + 1, "far_tris": 5, "hand_cut": False}}]
