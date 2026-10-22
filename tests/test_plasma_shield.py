@@ -31,7 +31,8 @@ class ExporterTests(unittest.TestCase):
         self.assertEqual(ps.SIZE, 2144)
         tile = __import__("numpy").arange(16, dtype="<u2")
         self.assertEqual(int(ps.argb4444(__import__("numpy").array([255]), __import__("numpy").array([255]))[0]), 0xFFFF)
-        self.assertEqual(int(ps.argb4444(__import__("numpy").array([0]), __import__("numpy").array([255]))[0]), 0)
+        self.assertEqual(int(ps.argb4444(__import__("numpy").array([0]), __import__("numpy").array([255]))[0]), 0x0FFF)   # rgb is the luminance alone: alpha enters once, in the vertex colour
+        self.assertEqual(int(ps.argb4444(__import__("numpy").array([255]), __import__("numpy").array([0]))[0]), 0xF000)
         self.assertEqual(len(tile), 16)
 
     @unittest.skipUnless(BIN.exists(), "assets_build/a10/shield.bin not built (export_map_info.py --map a10)")
@@ -57,6 +58,27 @@ class HostMathTests(unittest.TestCase):
             run = subprocess.run([str(exe), str(BIN)], capture_output=True, text=True, cwd=ROOT, env=env)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             self.assertIn("plasma_shield OK", run.stdout)
+
+
+class StagingTests(unittest.TestCase):
+    """The flare never drew on a10: build_a10.py staged map.bin but not shield.bin (only build_map.py stage_map did)."""
+
+    def test_both_stagers_carry_shield_bin(self):
+        for script in ("build_a10.py", "build_map.py"):
+            self.assertIn('"shield.bin"', (ROOT / "tools/assets" / script).read_text(encoding="utf-8"), script)
+
+    def test_staged_disc_maps_keep_the_built_file(self):
+        disc = ROOT / "assets_build/disc"
+        for built in sorted((ROOT / "assets_build").glob("*/shield.bin")):
+            staged = disc / built.parent.name / "shield.bin"
+            if staged.parent.is_dir() and built.parent.name != "disc":
+                self.assertEqual(staged.read_bytes(), built.read_bytes(), f"{staged} missing or stale: restage the map")
+
+    @unittest.skipUnless(BIN.exists(), "assets_build/a10/shield.bin not built")
+    def test_tile_is_not_darkened_twice(self):
+        tile = ps.parse(BIN.read_bytes())["tile"]
+        rgb = (tile & 0xF).astype("float64").mean() / 15.0
+        self.assertGreater(rgb, 0.35)   # luminance alone (0.45); luminance x alpha was 0.2 and the flare came out at about 9% of its colour
 
 
 class ContractTests(unittest.TestCase):
