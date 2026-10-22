@@ -21,6 +21,9 @@ sys.path.insert(0, str(ROOT / "launcher"))
 from launcher import load
 
 
+MUSIC_RATE = 44100   # the retail rate of sound\music\title1 (44100 Hz stereo); the title music was resampled to 22050 Hz until 2026-10-22. The three menu sounds stay 22050 Hz mono.
+
+
 def checked_slice(data, offset, size):
     if offset < 0 or size < 0 or offset + size > len(data):
         raise ValueError("Disc/map contains an out-of-range reference")
@@ -180,22 +183,22 @@ def extract(source, output, ffmpeg):
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output) as work:
         work = Path(work)
-        def convert(path, permutation=None, stereo=True):
+        def convert(path, permutation=None, stereo=True, rate=22050):
             data, rate, channels = game.sound(path, permutation)
             source_wav = work / "source.wav"
             source_wav.write_bytes(xbox_wav(data, rate, channels))
             decoded = work / "decoded.pcm"
             subprocess.run([ffmpeg, "-v", "error", "-nostdin", "-y", "-i", str(source_wav),
-                            "-ac", "2" if stereo else "1", "-ar", "22050",
+                            "-ac", "2" if stereo else "1", "-ar", str(rate),
                             "-f", "s16le", str(decoded)], check=True)
             pcm = decoded.read_bytes()
             if not pcm or len(pcm) % (4 if stereo else 2):
                 raise ValueError("Invalid decoded audio")
             return pcm
-        intro = convert(r"sound\music\title1\in")
-        theme = convert(r"sound\music\title1\loops", "halo_orig_title")
-        # DCM1: 22.05 kHz stereo signed LE PCM16, byte offsets relative to payload.
-        files = {"music.dat": struct.pack("<4sIII", b"DCM1", 22050, len(intro),
+        intro = convert(r"sound\music\title1\in", rate=MUSIC_RATE)
+        theme = convert(r"sound\music\title1\loops", "halo_orig_title", rate=MUSIC_RATE)
+        # DCM1: stereo signed LE PCM16 at MUSIC_RATE Hz (the u32 after the magic; src/audio.c reads it, 22050 in a file from before 2026-10-22), byte offsets relative to payload.
+        files = {"music.dat": struct.pack("<4sIII", b"DCM1", MUSIC_RATE, len(intro),
                                          len(intro) + len(theme)) + intro + theme}
         for name in ("cursor", "forward", "back"):
             files[name + ".pcm"] = convert("sound\\sfx\\ui\\" + name, stereo=False)
@@ -204,8 +207,8 @@ def extract(source, output, ffmpeg):
             tmp.write_bytes(data)
             os.replace(tmp, output / name)
         result = {"fingerprint": fingerprint,
-                  "intro_seconds": len(intro) / 88200,
-                  "loop_seconds": len(theme) / 88200,
+                  "intro_seconds": len(intro) / (MUSIC_RATE * 4),
+                  "loop_seconds": len(theme) / (MUSIC_RATE * 4),
                   "files": {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}}
         manifest.write_text(json.dumps(result, indent=2) + "\n")
         print(f"Extracted chant ({result['intro_seconds']:.1f}s), Halo theme "

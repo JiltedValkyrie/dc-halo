@@ -180,6 +180,7 @@ int loading_read(FILE *file,long offset,void *data,size_t bytes) {
 #endif
         size_t got=fread((unsigned char *)data+done,1,chunk,file);
         done+=got;
+        if(loading_tick) loading_tick();   /* the audio streams are fed after every chunk (64 KB, tens of ms of GD-ROM), not only when the screen is redrawn (every 200 ms): the cutscene stream (44100 Hz mono ADPCM, 22 KB/s) has 0.37 s between refills of its 8 KB half buffer */
         uint64_t now=timer_ms_gettime64();
         if(now-shown>=200 || done==bytes || got!=chunk) {
             progress(done,bytes,1);
