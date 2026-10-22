@@ -60,6 +60,7 @@
 #include "atmofog.h"
 #include "shadow.h"
 #include "shadow_volume.h"
+#include "shadow_mesh.h"
 #include "env_probe.h"
 #include "matcap.h"
 #include "plasma_shield.h"
@@ -3459,7 +3460,7 @@ static int shadow_hero_of(const model_t *m, const placement_t *pl) {
 /* The heroes the opaque model pass drew this frame: per hero its picked node spheres (sv_pick_nodes) in VIEW space (draw_ctx.row: view x place x
  * skin), radius x |scale|. draw_shadow_volumes builds the limbs from them. */
 #define SV_HEROES 16   /* 16 VOLUME; the nearest first (the opaque model pass order); the frame's SV_FRAME_TRIS still bounds what draws */
-typedef struct { uint16_t placement; uint8_t count, down; float c[SV_HERO_NODES][3], r[SV_HERO_NODES]; } shadow_hero_t;   /* down: the limbs fall straight down */
+typedef struct { uint16_t placement; uint8_t count, down; int8_t mesh; float c[SV_HERO_NODES][3], r[SV_HERO_NODES]; } shadow_hero_t;   /* down: the limbs fall straight down; mesh: its ws_hero[] slot (WORLD SERIES), -1: the limbs */
 /* 4 / 8 VOLUME (user ruling 2026-10-21): five limbs, the head, the neck (the user's later ask: the head's shadow on the chest looked cut off without it),
  * the torso and both arms, cast straight DOWN (not along the light) so the head and arms always shade the hero's own body. Node indices of Halo's biped
  * skeleton, the same in the three heroes' tags (cyborg 1386, captain 402, marine_armored 420, read with halotags): bip01 head 12, bip01 neck 9,
@@ -3468,6 +3469,16 @@ typedef struct { uint16_t placement; uint8_t count, down; float c[SV_HERO_NODES]
 static const uint8_t sv_four_limbs[SV_HERO_LIMBS] = { 12, 9, 6, 13, 14 };
 static shadow_hero_t shadow_heroes[SV_HEROES];
 static uint32_t shadow_hero_count;
+/* WORLD SERIES (OBJECT SHADOWS value 11, shadow_mesh.h): a hero's posed far mesh as the volumes. ws_capture fills ws_hero[] in the opaque model pass (draw_ctx is that
+ * placement's only then), draw_shadow_volumes sends them once the floor plane is known. WS_HEROES meshes a frame (the nearest; the rest keep their limb prisms):
+ * ws_hero_t is about 10 KB, so 4 of them and ws_send's triangle scratch (SM_VOL_TRIS_MAX x 36 B = 27 KB) cost ~70 KB of RAM, no VRAM beyond the modifier bins. */
+#define WS_HEROES 4
+typedef struct { sm_t mesh; float dir[3]; } ws_hero_t;   /* dir: the light's travel direction, view space (the capture frame's) */
+static ws_hero_t ws_hero[WS_HEROES];
+static uint32_t ws_hero_count;
+static uint8_t shadow_mesh_mode;   /* menu.h video_shadow_mesh of OBJECT SHADOWS */
+static sm_t *ws_cur;               /* ws_capture is walking a far mesh: draw_regions hands the opaque parts to ws_part and draws nothing */
+static uint32_t prof_ws_us, ws_us_f;   /* VERBOSE: ws_capture's cost (the mesh walk, weld, lit test and walls) */
 
 static graph_t graphs[MAX_GRAPHS];
 static int graph_count;
@@ -5578,6 +5589,7 @@ static int shadow_hero_capture(const model_t *m, const placement_t *pl, uint32_t
     h->placement = (uint16_t)placement;
     h->count = (uint8_t)count;
     h->down = (uint8_t)four;
+    h->mesh = -1;
     const float s = shz_fabsf(pl->scale);
     for (unsigned i = 0; i < count; i++) {
         const unsigned n = pick[i];
@@ -7115,6 +7127,54 @@ static void draw_glass_part(const model_t *m, const uint8_t *part, const model_e
     draw_alpha = alpha;
 }
 
+/* WORLD SERIES: one opaque part of the far mesh into ws_cur. View space positions only (draw_part's node blend), welded by the vertex's bind position so a
+ * texture seam is no wall, each triangle owned by the skeleton node of its first corner (sm_triangle: one volume per node). The part's scratch is xf's
+ * (xf_out the node, xf_argb the welded id), which the base pass rewrites. */
+static void ws_part(const model_t *m, const uint8_t *part) {
+    uint32_t first_vertex, vertex_count, first_index, index_count;
+    memcpy(&first_vertex, part + 4, 4);
+    memcpy(&vertex_count, part + 8, 4);
+    memcpy(&first_index, part + 12, 4);
+    memcpy(&index_count, part + 16, 4);
+    const draw_ctx_t *c = &draw_ctx;
+    const uint8_t *src = m->data + m->off[7] + first_vertex * 24;
+    int loaded = -1;
+    for (uint32_t i = 0; i < vertex_count; i++) {
+        const uint8_t *vb = src + i * 24;
+        const float *vs = (const float *)vb;
+        unsigned n0 = 0, n1 = 0;
+        float w = 1.0f;
+        if (c->skinned) {   /* two node blend: node0 * weight0 + node1 * (1 - weight0) */
+            n0 = vb[20]; n1 = vb[21];
+            w = *(const uint16_t *)(vb + 22) * (1.0f / 32767.0f);
+            if (n0 >= m->nodes) n0 = 0;
+            if (n1 >= m->nodes) n1 = n0;
+        }
+        if ((int)n0 != loaded) {
+            shz_xmtrx_load_3x4(&c->node[n0]);
+            loaded = (int)n0;
+        }
+        shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(vs[0], vs[1], vs[2]));
+        if (w < 0.999f && n1 != n0) {
+            shz_vec4_t v4 = shz_vec4_init(vs[0], vs[1], vs[2], 1.0f);
+            shz_vec3_t q = shz_vec3_init(shz_vec4_dot(c->row[n1][0], v4), shz_vec4_dot(c->row[n1][1], v4), shz_vec4_dot(c->row[n1][2], v4));
+            p = shz_vec3_add(shz_vec3_scale(p, w), shz_vec3_scale(q, 1.0f - w));
+        }
+        const float view[3] = { p.x, p.y, p.z };
+        const int id = sm_vertex(ws_cur, vs, view);
+        xf_argb[i] = id < 0 ? 0xFFFFu : (uint32_t)id;
+        xf_out[i] = (uint8_t)n0;
+    }
+    const uint16_t *idx = (const uint16_t *)(m->data + m->off[8]) + first_index;
+    for (uint32_t i = 0; i + 2 < index_count; i += 3) {
+        const uint32_t a = idx[i], b = idx[i + 1], cc = idx[i + 2];
+        if (a >= vertex_count || b >= vertex_count || cc >= vertex_count) continue;
+        const uint32_t ia = xf_argb[a], ib = xf_argb[b], ic = xf_argb[cc];
+        if (ia == 0xFFFFu || ib == 0xFFFFu || ic == 0xFFFFu || ia == ib || ib == ic || ia == ic) continue;   /* full, or welded flat */
+        sm_triangle(ws_cur, ia, ib, ic, xf_out[a]);
+    }
+}
+
 static void draw_regions(const model_t *m, int lod, int translucent, int variant) {
     for (unsigned r = 0; r < m->regions; r++) {
         uint16_t first_perm, perm_count;
@@ -7138,6 +7198,10 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             uint16_t part_flags;
             memcpy(&shader, part, 2);
             memcpy(&part_flags, part + 2, 2);
+            if (ws_cur) {   /* WORLD SERIES (ws_capture): the far mesh's opaque parts into the hero's shadow mesh, nothing drawn */
+                if (shader >= 0 && shader < m->shaders && m->kind[shader] == 0 && (cinema_mode || !(part_flags & PART_CINEMATIC_ONLY))) ws_part(m, part);
+                continue;
+            }
             if (shield_overlay) {   /* the shield flare walk (draw_shield_arms): the opaque parts the base pass drew, nothing else */
                 if (shader >= 0 && shader < m->shaders && m->kind[shader] == 0 && !(part_flags & PART_CINEMATIC_ONLY))
                     draw_shield_part(m, part, (unsigned)shader);
@@ -7245,6 +7309,26 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             draw_kind = 0;
         }
     }
+}
+
+/* WORLD SERIES (OBJECT SHADOWS value 11): this hero's posed far mesh into ws_hero[] (draw_ctx is its pose, so: in the opaque model pass, right after
+ * shadow_hero_capture). The far mesh is OpenCE's shadow LOD (render_objects.c:642-655 draws the shadow pass at 0.3 x the LOD pixels); the light is the one the
+ * shadow ray uses (placement_lighting shadow_dir, shadow_prepare's sc.dir). Returns the slot, -1: no light, no room, nothing lit, or the mesh outgrew shadow_mesh.h's
+ * limits (the hero keeps its limb prisms). */
+static int ws_capture(const model_t *m, const placement_t *pl, uint32_t placement) {
+    if (!shadow_mesh_mode || ws_hero_count >= WS_HEROES || !draw_ctx.skinned) return -1;
+    const objlight_lighting_t *L = placement_lighting(placement, m, pl);
+    if (!L) return -1;
+    const uint64_t t0 = show_stats ? timer_us_gettime64() : 0;
+    ws_hero_t *w = &ws_hero[ws_hero_count];
+    dir_to_camera(L->shadow_dir, w->dir);
+    sm_begin(&w->mesh);
+    ws_cur = &w->mesh;
+    draw_regions(m, 1, 0, pl->variant);
+    ws_cur = NULL;
+    const int ok = sm_light(&w->mesh, w->dir) != 0;
+    if (show_stats) prof_ws_us += (uint32_t)(timer_us_gettime64() - t0);
+    return ok ? (int)ws_hero_count++ : -1;
 }
 
 /* A biped's idle: its graph's base animation at the placement's time, down the graph's tree, onto the model's nodes. */
@@ -8117,6 +8201,7 @@ static void draw_models(int translucent) {
         prof_pcull[PCULL_SKIPPED] += pose_skip;
         /* shadow volume heroes (items 7a / 7b): the limbs for draw_shadow_volumes, and the hero's own opaque parts receive (a labelled departure) */
         const int sv_hero = !translucent && shadow_hero_of(m, pl) && shadow_hero_capture(m, pl, placement_order[k].i);
+        if (sv_hero && shadow_mesh_mode) shadow_heroes[shadow_hero_count - 1].mesh = (int8_t)ws_capture(m, pl, placement_order[k].i);   /* WORLD SERIES: its far mesh */
         /* the soft self-shadow: a cutscene rule of its own (user 2026-10-21), any OBJECT SHADOWS but OFF, no hard shadows needed (no VRAM) */
         if (!translucent && shadow_soft_hero(m, pl)) {
             /* OBJECT SHADOWS value 3 (LIGHT LIMBS): the columns follow the room's shadow vector (the lighting the shadow ray uses); no light grid: down */
@@ -9916,7 +10001,7 @@ static const placement_light_t *shadow_prepare(const shadow_queue_t *q, shadow_c
  * ~1.92 of its 2 MiB). */
 #define SV_FRAME_TRIS 1536u
 static float sv_scale = 1.0f;
-static uint32_t sv_frame_volumes, sv_frame_tris, sv_frame_heroes;   /* VERBOSE GPU row "VOL" */
+static uint32_t sv_frame_volumes, sv_frame_tris, sv_frame_heroes, sv_frame_mesh;   /* VERBOSE GPU row "VOL" (mesh: the heroes drawn from their own mesh, WORLD SERIES) */
 static pvr_mod_hdr_t sv_hdr_other, sv_hdr_last;
 static uint8_t sv_hdr_ready;
 
@@ -9927,18 +10012,15 @@ static void dir_to_camera(const float d[3], float out[3]) {
     out[2] = d[0] * fwd_axis[0] + d[1] * fwd_axis[1] + d[2] * fwd_axis[2];
 }
 
-/* One view space volume: off-screen (every corner beyond one side plane or the far plane) is skipped; the rest is near clipped with its cover
- * (sv_clip_near), projected as the vertices are (scr_*), and sent. 1: sent. */
-static int sv_send(const sv_mesh_t *m, int *list_open, uint32_t *tris_left) {
-    static float tris[SV_CLIP_MAX_TRIS][3][3];
-    unsigned out = 63u;
-    for (unsigned i = 0; i < m->nv; i++) {
-        const float x = m->v[i][0], y = m->v[i][1], z = m->v[i][2];
-        out &= (unsigned)((z < near_z) | ((z > frame_far_z) << 1) | ((x + frustum_x * z < 0.0f) << 2) | ((frustum_x * z - x < 0.0f) << 3) |
-                          ((y + frustum_y * z < 0.0f) << 4) | ((frustum_y * z - y < 0.0f) << 5));
-    }
-    if (out || !m->nt) return 0;
-    const int n = sv_clip_near(m, near_z, tris);
+/* The outside bits of a view space point (one per side plane, near, far): a volume with every corner beyond the same one is off-screen. */
+static inline unsigned sv_out_bits(float x, float y, float z) {
+    return (unsigned)((z < near_z) | ((z > frame_far_z) << 1) | ((x + frustum_x * z < 0.0f) << 2) | ((frustum_x * z - x < 0.0f) << 3) |
+                      ((y + frustum_y * z < 0.0f) << 4) | ((frustum_y * z - y < 0.0f) << 5));
+}
+
+/* n view space triangles, already near clipped and closed, as ONE volume of the modifier list: projected as the vertices are (scr_*), the "other polygon" header
+ * first, the "inclusion, last polygon" header before the last triangle. 0: under 4 triangles or over what the frame has left (tris_left). */
+static int sv_emit(float (*tris)[3][3], int n, int *list_open, uint32_t *tris_left) {
     if (n < 4 || (uint32_t)n > *tris_left) return 0;
     if (!*list_open) {
         pvr_list_begin(PVR_LIST_OP_MOD);
@@ -9968,9 +10050,49 @@ static int sv_send(const sv_mesh_t *m, int *list_open, uint32_t *tris_left) {
     return 1;
 }
 
+/* One view space volume: off-screen (every corner beyond one side plane or the far plane) is skipped; the rest is near clipped with its cover
+ * (sv_clip_near), then sent (sv_emit). 1: sent. */
+static int sv_send(const sv_mesh_t *m, int *list_open, uint32_t *tris_left) {
+    static float tris[SV_CLIP_MAX_TRIS][3][3];
+    unsigned out = 63u;
+    for (unsigned i = 0; i < m->nv; i++)
+        out &= sv_out_bits(m->v[i][0], m->v[i][1], m->v[i][2]);
+    if (out || !m->nt) return 0;
+    return sv_emit(tris, sv_clip_near(m, near_z, tris), list_open, tris_left);
+}
+
+/* WORLD SERIES: hero w's mesh volumes (sm_extrude, one per skeleton node) down to the plane (point, normal) the caster's ray hit, all of them or none: the
+ * frame's triangle budget must hold every volume, and no corner may lie behind the near plane (the limb prisms near clip, with a cover; these walls
+ * would need a cover per node, so a hero the camera has come that close to falls back to its limb prisms, which do). A volume wholly off-screen is skipped.
+ * 1: at least one sent. */
+static int ws_send(const ws_hero_t *w, const float point[3], const float normal[3], int *list_open, uint32_t *tris_left) {
+    static float tris[SM_VOL_TRIS_MAX][3][3];
+    unsigned first[SM_MAX_VOLUMES + 1], total = 0;
+    for (unsigned v = 0; v < w->mesh.nvol; v++) {
+        const unsigned n = sm_extrude(&w->mesh, v, w->dir, point, normal, tris + total);
+        if (!n) return 0;
+        first[v] = total;
+        total += n;
+    }
+    first[w->mesh.nvol] = total;
+    if (!total || total > *tris_left) return 0;
+    for (unsigned i = 0; i < total; i++)
+        for (int k = 0; k < 3; k++)
+            if (tris[i][k][2] < near_z) return 0;
+    int sent = 0;
+    for (unsigned v = 0; v < w->mesh.nvol; v++) {
+        unsigned out = 63u;
+        for (unsigned i = first[v]; i < first[v + 1]; i++)
+            for (int k = 0; k < 3; k++)
+                out &= sv_out_bits(tris[i][k][0], tris[i][k][1], tris[i][k][2]);
+        if (!out) sent |= sv_emit(tris + first[v], (int)(first[v + 1] - first[v]), list_open, tris_left);
+    }
+    return sent;
+}
+
 static void draw_shadow_volumes(void) {
     mod_vertex_charge = 0;
-    sv_frame_volumes = sv_frame_tris = sv_frame_heroes = 0;
+    sv_frame_volumes = sv_frame_tris = sv_frame_heroes = sv_frame_mesh = 0;
     if (!shadow_mod_cmd) return;   /* no modifier list, or OBJECT SHADOWS below 16 CAST: KOS closes the list with a blank header (pvr_scene_finish) */
     if (!sv_hdr_ready) {
         pvr_mod_compile(&sv_hdr_other, PVR_LIST_OP_MOD, PVR_MODIFIER_OTHER_POLY, PVR_CULLING_NONE);
@@ -10005,9 +10127,13 @@ static void draw_shadow_volumes(void) {
             dir_to_camera(h->down ? straight_down : sc.dir, dir);   /* 4 / 8 VOLUME: straight down, onto the hero's own body (user 2026-10-21) */
             to_camera(P->hit, point);
             dir_to_camera(P->normal, normal);
-            for (unsigned n = 0; n < h->count; n++)
-                if (sv_limb(&mesh, h->c[n], h->r[n], dir, point, normal, reach))
-                    drew |= sv_send(&mesh, &list_open, &tris_left);
+            if (h->mesh >= 0 && !h->down && ws_send(&ws_hero[h->mesh], point, normal, &list_open, &tris_left)) {   /* WORLD SERIES: its own mesh */
+                drew = 1;
+                sv_frame_mesh++;
+            } else
+                for (unsigned n = 0; n < h->count; n++)
+                    if (sv_limb(&mesh, h->c[n], h->r[n], dir, point, normal, reach))
+                        drew |= sv_send(&mesh, &list_open, &tris_left);
             fade = shz_saturatef((reach - P->fraction * reach) / ((SHADOW_REACH - SHADOW_FULL) * sc.radius));
             sv_frame_heroes += drew != 0;
             q->volume = drew ? 2 : 0;   /* 2: draw_shadows adds the soft blob under the limbs; 0 (past the frame's triangle budget): the plain round shadow */
@@ -10671,8 +10797,8 @@ static void verbose_build(float y) {
     {   /* VOL: the shadow volumes (draw_shadow_volumes): the modifier bins' VRAM, volumes / modifier triangles / heroes sent, the cheap-shadow factor.
          * Demul check: volumes counted here but no darkening on screen = the emulator ignores the modifier list. "reload": the option needs a level load. */
         char vol[80]="";
-        if(shadow_mod_on) snprintf(vol,sizeof(vol),"  VOL %luKB %lu vol %lu tri %lu hero sc %.2f",(unsigned long)shadow_mod_kb,(unsigned long)sv_frame_volumes,
-                                   (unsigned long)sv_frame_tris,(unsigned long)sv_frame_heroes,sv_scale);
+        if(shadow_mod_on) snprintf(vol,sizeof(vol),"  VOL %luKB %lu vol %lu tri %lu hero %lu mesh %.2fms sc %.2f",(unsigned long)shadow_mod_kb,(unsigned long)sv_frame_volumes,
+                                   (unsigned long)sv_frame_tris,(unsigned long)sv_frame_heroes,(unsigned long)sv_frame_mesh,ws_us_f*0.001f,sv_scale);
         else if(shadow_volume_mode) snprintf(vol,sizeof(vol),"  VOL reload");
         snprintf(line,sizeof(line),"GPU screen %.1fms (%s%s direct)%s",stats_present_ns*1e-6,screen_low?"320x240":"640x480",screen_fsaa?" AA 2X":"",vol);
     }
@@ -11104,6 +11230,7 @@ static void video_apply_options(const video_t *video) {
         shadow_cast = video_shadow_cast[s];
         shadow_volume_mode = video_shadow_volume[s];
         shadow_soft_limbs = video_shadow_soft[s];
+        shadow_mesh_mode = video_shadow_mesh[s];
         shadow_hero_cap = video_shadow_heroes[s];
         shadow_hero_seated = video_shadow_seated[s];
         shadow_mod_cmd = shadow_mod_on && shadow_volume_mode ? PVR_TA_CMD_MODIFIER : 0;   /* no modifier list since the level started: the discs */
@@ -11226,6 +11353,7 @@ static void frame_counters_reset(void) {
     for(int i=0;i<5;i++) { fx_us_f[i] = prof_fx_us[i];prof_fx_us[i] = 0; }
     refl_us_f = prof_refl_us; prof_refl_us = 0;
     soft_us_f = prof_soft_us; prof_soft_us = 0;
+    ws_us_f = prof_ws_us; prof_ws_us = 0;
     mc_wall_f = prof_mc_wall; mc_obj_f = prof_mc_obj; prof_mc_wall = prof_mc_obj = 0;
     hero_detail_f = prof_hero_detail; prof_hero_detail = 0;
     for(int i=0;i<3;i++) { mod_us_f[i] = prof_mod_us[i];mod_vtx_f[i] = prof_mod_vtx[i];prof_mod_us[i] = prof_mod_vtx[i] = 0; }
@@ -11881,6 +12009,7 @@ static void render_world(void) {
     detail_pool_used = 0;   /* detail_store: this frame's kept transforms */
     shadow_count = 0;   /* the opaque model pass queues this frame's casters */
     shadow_hero_count = 0;   /* ... and captures this frame's shadow volume heroes */
+    ws_hero_count = 0;
     soft_casters = 0;   /* ... and its soft self-shadow characters (head_ss_prepare) */
     build_chunk_order();
     visible_clusters = 0;

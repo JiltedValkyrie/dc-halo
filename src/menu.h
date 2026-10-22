@@ -118,7 +118,7 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_LIGHTING_LIGHTS_FULL 3   /* LIGHTS with no cap on the walls a lamp lights (the Xtreme preset; user ruling 2026-10-21; HALOCFG v26) */
 #define VIDEO_LIGHTING_COUNT 4
 #define VIDEO_LIGHTING_DEFAULT VIDEO_LIGHTING_LIGHTMAP
-#define VIDEO_SHADOW_COUNT 11
+#define VIDEO_SHADOW_COUNT 12
 #define VIDEO_SHADOW_CAST 4         /* "16 CAST" */
 #define VIDEO_SHADOW_VOLUME_4 5     /* "4 VOLUME": the Balanced preset's (HALOCFG v24) */
 #define VIDEO_SHADOW_DEFAULT 10     /* Balanced: 16 + LIGHT LIMBS (v29, user 2026-10-21; 16 + SOFT LIMBS in v28, 8 blobs in v25-27, 4 VOLUME in v24). No modifier list, no VRAM */
@@ -126,8 +126,10 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_SHADOW_VOLUME 7       /* "16 VOLUME": the Xtreme preset's (index 5 in HALOCFG v23) */
 #define VIDEO_SHADOW_SOFT 8         /* "16 + SOFT LIMBS": the Balanced preset's since HALOCFG v28 (appended as a test value, so no saved index moved) */
 #define VIDEO_SHADOW_SOFT_FULL 9    /* "16 + FULL LIMBS" (user 2026-10-21, appended: no saved index moved): the soft columns from the legs and forearms too */
-#define VIDEO_SHADOW_SOFT_LIGHT 10  /* "16 + LIGHT LIMBS", the top value: the full limbs' columns follow the room's light (OpenCE's shadow vector) */
-extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 16 8 16 16 16 16 16 objects with a round shadow per frame, nearest first */
+#define VIDEO_SHADOW_SOFT_LIGHT 10  /* "16 + LIGHT LIMBS": the full limbs' columns follow the room's light (OpenCE's shadow vector) */
+#define VIDEO_SHADOW_WORLD_SERIES 11   /* "WORLD SERIES", the top value (user 2026-10-22, appended: no saved index moved, no HALOCFG step): the heroes' own posed low mesh as hard
+                                        * shadow volumes (shadow_mesh.h, after John Brooks' World Series Baseball 2K2 character shadows), with the LIGHT LIMBS soft shading over it */
+extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 16 8 16 16 16 16 16 16 objects with a round shadow per frame, nearest first */
 /* N VOLUME: at most N heroes get the hard limb volumes (user ruling 2026-10-21: 4 / 8 / 16); every other caster keeps the round shadow */
 extern const uint8_t video_shadow_heroes[VIDEO_SHADOW_COUNT];
 /* 1: heroes also get volumes while seated in a vehicle; 0: in cutscenes only. All 0 since the user's ruling 2026-10-21: volume shadows in cutscenes only,
@@ -141,6 +143,8 @@ extern const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT];
  * read as a square); everyone else keeps the round shadow. Any value above 0 opens the opaque modifier list when a level starts (VRAM: level.c
  * level_pvr_start). */
 extern const uint8_t video_shadow_volume[VIDEO_SHADOW_COUNT];
+/* 1 (WORLD SERIES): a hero's volume is its own posed low mesh (level.c ws_capture, src/shadow_mesh.h), the limb prisms only where that mesh does not fit; 0: the limb prisms. */
+extern const uint8_t video_shadow_mesh[VIDEO_SHADOW_COUNT];
 /* The soft self-shadow of the cutscene characters (level.c head_ss_part_vertices: per vertex CPU, no modifier list, no VRAM). 0: none (OFF, the Performance
  * preset's); 1 (every other value up to "16 + SOFT LIMBS"): five columns straight down, a hero's head, neck, torso and both arms; 2 ("16 + FULL LIMBS"): up to
  * 14 columns, the legs and forearms too; 3 ("16 + LIGHT LIMBS"): those columns along OpenCE's shadow vector (the room's light) instead of down. */
