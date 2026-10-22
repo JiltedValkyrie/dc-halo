@@ -53,7 +53,7 @@ class ModuleTests(unittest.TestCase):
         self.assertIn("b40", campaign_maps.AVAILABLE)
         self.assertIn("b40", build_map.CAMPAIGN)
         self.assertIn("b40", export_map_info.CAMPAIGN)
-        self.assertNotIn("c10", build_map.CAMPAIGN)       # the first Alpha map
+        self.assertIn("c10", build_map.CAMPAIGN)          # the disc 2 bring-up compiled c10 too: b40's win begins it
         self.assertFalse(build_map.has_vehicles("b40"))
         self.assertTrue(re.search(r'\{ "b40", "ASSAULT ON THE CONTROL ROOM", 1, 0, 13,', (ROOT / "src/map.c").read_text(encoding="utf-8")))   # alpha 0
         self.assertIn("b40", aivox.NO_VOCALS_YET)
@@ -61,7 +61,7 @@ class ModuleTests(unittest.TestCase):
     def test_runtime_names_the_thirteen_bsps(self):
         text = (ROOT / "src/campaign.c").read_text(encoding="utf-8")
         self.assertIn("if (map==4) return bsp<13 ? b40[bsp] : NULL;", text)
-        self.assertIn("(map>=1 && map<=4) || map==7 || map==8 ? 1 : 0", text)
+        self.assertIn("map>=1 && map<=9 ? 1 : 0", text)
         names = ["b40_a", "b40_b", "b40_c", "b40_a1", "b40_a2", "b40_a3", "b40_b1", "b40_b2", "b40_b3", "b40_b4", "b40_b5", "b40_c1", "b40_c2"]
         self.assertIn("b40[]={" + ",".join(f'"{n}"' for n in names) + "}", text)
 

@@ -60,7 +60,9 @@ class StagingTests(unittest.TestCase):
             bm.strip_sbsp(b"XXXX" + data[4:])
 
     def test_steps_are_per_map_and_alpha_only(self):
-        table = bm.steps("c10")
+        from unittest import mock
+        with mock.patch.object(bm, "CAMPAIGN", bm.CAMPAIGN - {"c10"}):   # every map is compiled since the disc 2 bring-up: c10 stands in for an Alpha map
+            table = bm.steps("c10")
         self.assertTrue(all("--map" in c and c[c.index("--map") + 1] == "c10" for c in table.values()))
         self.assertIn("--skip-not-automatic", table["placements"])
         self.assertEqual(table["audio"][-2:], ["--categories", "sfx"])
@@ -99,12 +101,21 @@ class StagingTests(unittest.TestCase):
             self.assertGreater(size, 1 << 20)
 
 
-@unittest.skipUnless((B / "c10/campaign/c10.dccp").exists(), "c10 not built")
+@unittest.skipUnless((B / "c10/campaign/inventory.json").exists() and (B / "c10/tags.pak").exists(), "c10 not built")
 class AlphaPackageTests(unittest.TestCase):
     def test_alpha_package(self):
-        """c10 (the first Alpha map since b40 is compiled, work item L1) is still an Alpha map: a scriptless package of volumes, switches, doors and one start point per BSP."""
+        """The Alpha package (`convert_campaign.py --alpha`, no map uses it since the disc 2 bring-up made all ten maps compiled campaigns), built from c10's sources in a
+        scratch folder (hard links, the real c10.dccp is never touched): a scriptless package of volumes, switches, doors and one start point per BSP."""
         import convert_campaign as cc
-        p = cc.read_package(B / "c10/campaign/c10.dccp")
+        import os
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "c10"
+            for rel in ["tags.pak", "tagindex.bin", "campaign/inventory.json"] + [str(p.relative_to(B / "c10")) for p in (B / "c10/bsp").glob("*.dcb")]:
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                try: os.link(B / "c10" / rel, root / rel)
+                except OSError: shutil.copyfile(B / "c10" / rel, root / rel)
+            target, _ = cc.alpha_package(root, "c10")
+            p = cc.read_package(target)
         self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"]), len(p["globals"])), (cc.VERSION, 0, 0, 1, 128))
         names = [r[0].split(b"\0")[0] for r in p["points"]]
         self.assertTrue(names and all(n.startswith(b"__start_") for n in names), names)    # a start point per BSP that has one

@@ -497,7 +497,7 @@ int main(void) {
     assert(m.start_section == 12);                         /* b40: thirteen BSPs, wraps */
     tap(&m, INPUT_RIGHT);
     assert(m.start_section == 0);
-    /* an Alpha map's start points are its BSPs: c10 (the first Alpha map) has six */
+    /* c10 (a compiled campaign since the disc 2 bring-up): its six BSPs all have a start point */
     m.campaign_row = 1;
     tap(&m, INPUT_RIGHT);
     assert(m.level == 5 && m.start_section == 0);

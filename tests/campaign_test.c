@@ -1415,8 +1415,8 @@ static void test_map_driven_names(void) {
     CHECK(!strcmp(campaign_bsp_name(1,0),"a30_a") && !strcmp(campaign_bsp_name(1,1),"a30_b") && !campaign_bsp_name(1,2));
     CHECK(!strcmp(campaign_bsp_name(2,0),"a50_exterior") && !strcmp(campaign_bsp_name(2,3),"a50_control") && !campaign_bsp_name(2,4));   /* work item J1: a50's four structure BSPs */
     CHECK(!strcmp(campaign_bsp_name(3,0),"b30a") && !strcmp(campaign_bsp_name(3,1),"b30b") && !campaign_bsp_name(3,2));   /* work item K1: b30's two structure BSPs */
-    CHECK(!strcmp(campaign_bsp_name(4,0),"b40_a") && !strcmp(campaign_bsp_name(4,12),"b40_c2") && !campaign_bsp_name(4,13) && !campaign_bsp_name(5,0) && !campaign_bsp_name(99,0));   /* work item L1: b40's 13 structure BSPs */
-    CHECK(campaign_section_count(0)==CAMPAIGN_SECTIONS && campaign_section_count(1)==1 && campaign_section_count(2)==1 && campaign_section_count(3)==1 && campaign_section_count(4)==1 && campaign_section_count(5)==0);
+    CHECK(!strcmp(campaign_bsp_name(4,0),"b40_a") && !strcmp(campaign_bsp_name(4,12),"b40_c2") && !campaign_bsp_name(4,13) && !strcmp(campaign_bsp_name(5,0),"c10_exteriora") && !strcmp(campaign_bsp_name(6,3),"c20_4") && !campaign_bsp_name(6,4) && !strcmp(campaign_bsp_name(9,8),"d40_terrain") && !campaign_bsp_name(9,9) && !campaign_bsp_name(99,0));   /* work item L1: b40's 13 structure BSPs */
+    CHECK(campaign_section_count(0)==CAMPAIGN_SECTIONS && campaign_section_count(1)==1 && campaign_section_count(2)==1 && campaign_section_count(3)==1 && campaign_section_count(4)==1 && campaign_section_count(5)==1 && campaign_section_count(9)==1 && campaign_section_count(10)==0);
     fixture(&c);   /* flags 0: not an a10 package, so its sections beyond the beginning do not exist whatever the points are called */
     CHECK(campaign_begin_at(&c,1)==NULL);
     campaign_free(&c);

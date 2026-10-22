@@ -950,17 +950,23 @@ const char *campaign_bsp_name(unsigned map, unsigned bsp) {
     static const char *b40[]={"b40_a","b40_b","b40_c","b40_a1","b40_a2","b40_a3","b40_b1","b40_b2","b40_b3","b40_b4","b40_b5","b40_c1","b40_c2"};   /* work item L1: the scenario's 13 structure BSPs in index order (src/map.c) */
     static const char *c40[]={"c40_a","c40_b","c40_c","c40_a1","c40_a2","c40_a3","c40_b1","c40_b2","c40_b3","c40_b4","c40_b5","c40_c1","c40_c2"};   /* disc 2 bring-up: the scenario's 13 structure BSPs in index order (src/map.c) */
     static const char *d20[]={"d20_start","d20_exterior","d20_muster","d20_hangar","d20_control"};
+    static const char *c10[]={"c10_exteriora","c10_interiora","c10_interiorb","c10_interiorc","c10_interiord","c10_exteriorb"};
+    static const char *c20[]={"c20_1","c20_2","c20_3","c20_4"};
+    static const char *d40[]={"d40a","d40b","d40c","d40d","d40e","d40f","d40g","d40h","d40_terrain"};   /* d40_space (9) is not converted: no switch to it compiles (campaign_maps/d40.py) */
     if (map==0) return bsp<7 ? a10[bsp] : NULL;
     if (map==1) return bsp<2 ? a30[bsp] : NULL;
     if (map==2) return bsp<4 ? a50[bsp] : NULL;
     if (map==3) return bsp<2 ? b30[bsp] : NULL;
     if (map==4) return bsp<13 ? b40[bsp] : NULL;
+    if (map==5) return bsp<6 ? c10[bsp] : NULL;
+    if (map==6) return bsp<4 ? c20[bsp] : NULL;
     if (map==7) return bsp<13 ? c40[bsp] : NULL;
     if (map==8) return bsp<5 ? d20[bsp] : NULL;
+    if (map==9) return bsp<9 ? d40[bsp] : NULL;
     return NULL;
 }
 
-unsigned campaign_section_count(unsigned map) { return map==0 ? CAMPAIGN_SECTIONS : (map>=1 && map<=4) || map==7 || map==8 ? 1 : 0; }
+unsigned campaign_section_count(unsigned map) { return map==0 ? CAMPAIGN_SECTIONS : map>=1 && map<=9 ? 1 : 0; }
 
 /* flag: the point at the middle of the first trigger volume the segment's mission thread waits on (a10.py SECTION_TRIGGERS; the scenario's cheat_* flags lie
  * 4 to 23 wu past it); volume: that volume's name, which level.c settles the player's feet inside (the middle can be a wall). */

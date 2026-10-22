@@ -12,13 +12,13 @@ static const map_info_t maps[MAP_COUNT] = {
     { "b30", "THE SILENT CARTOGRAPHER", 1, 0, 2, { "b30a", "b30b" } },
     { "b40", "ASSAULT ON THE CONTROL ROOM", 1, 0, 13,   /* work item L1: a compiled campaign (bring-up) */
       { "b40_a", "b40_b", "b40_c", "b40_a1", "b40_a2", "b40_a3", "b40_b1", "b40_b2", "b40_b3", "b40_b4", "b40_b5", "b40_c1", "b40_c2" } },
-    { "c10", "343 GUILTY SPARK", 2, 1, 6,
+    { "c10", "343 GUILTY SPARK", 2, 0, 6,   /* disc 2 bring-up: a compiled campaign (campaign_maps/c10.py) */
       { "c10_exteriora", "c10_interiora", "c10_interiorb", "c10_interiorc", "c10_interiord", "c10_exteriorb" } },
-    { "c20", "THE LIBRARY", 2, 1, 4, { "c20_1", "c20_2", "c20_3", "c20_4" } },
+    { "c20", "THE LIBRARY", 2, 0, 4, { "c20_1", "c20_2", "c20_3", "c20_4" } },   /* disc 2 bring-up: a compiled campaign (campaign_maps/c20.py) */
     { "c40", "TWO BETRAYALS", 2, 0, 13,   /* disc 2 bring-up: a compiled campaign (campaign_maps/c40.py) */
       { "c40_a", "c40_b", "c40_c", "c40_a1", "c40_a2", "c40_a3", "c40_b1", "c40_b2", "c40_b3", "c40_b4", "c40_b5", "c40_c1", "c40_c2" } },
     { "d20", "KEYES", 2, 0, 5, { "d20_start", "d20_exterior", "d20_muster", "d20_hangar", "d20_control" } },   /* disc 2 bring-up: a compiled campaign (campaign_maps/d20.py) */
-    { "d40", "THE MAW", 2, 1, 9,   /* d40_space (BSP 9) has no surfaces: the final cutscene's set, not converted */
+    { "d40", "THE MAW", 2, 0, 9,   /* disc 2 bring-up: a compiled campaign (campaign_maps/d40.py); d40_space (BSP 9) has no surfaces: the final cutscene's set, not converted */
       { "d40a", "d40b", "d40c", "d40d", "d40e", "d40f", "d40g", "d40h", "d40_terrain" } },
 };
 
@@ -99,8 +99,8 @@ const char *map_bsp_name(unsigned bsp) {
 }
 
 /* A compiled campaign's package has a __start_<bsp> point for each BSP the scenario gives a player starting location or a bsp switch volume leads to (a50's muster
- * and d20's exterior have neither: a script switches to them). Bit n set: BSP n is no start point. */
-static unsigned no_start_mask(unsigned map) { return map == 2 || map == 8 ? 1u << 1 : 0; }
+ * and d20's exterior, d40's terrain have neither: a script switches to them). Bit n set: BSP n is no start point. */
+static unsigned no_start_mask(unsigned map) { return map == 2 || map == 8 ? 1u << 1 : map == 9 ? 1u << 8 : 0; }   /* d40: d40_terrain (BSP 8) has neither either */
 
 unsigned map_start_count(unsigned map) {
     const map_info_t *m = map_info(map);
