@@ -81,6 +81,7 @@
 #include "vehicle.h"
 #include "vehweapon.h"
 #include "body_mesh.h"
+#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 #define NEAR_Z_WORLD 0.0625f   /* rasterizer_global_defaults.near_clip_distance */
 static float near_z = NEAR_Z_WORLD;   /* the first-person rig lowers it: it is built around the eye, parts are within 0.1 wu */
@@ -1153,15 +1154,37 @@ static void load_file_row(const char *label, uint64_t t0) {
     printf("LOADTIME   file %-18s %5lu.%lu ms\n", label, (unsigned long)(us / 1000), (unsigned long)(us % 1000 / 100));
 }
 #define LOAD_FILE(label, call) do { const uint64_t lf_t0 = timer_us_gettime64(); call; load_file_row(label, lf_t0); } while (0)
+/* D0 (docs/plans/DISC_LOAD_PLAN.md): every phase row also prints the discio reads and bytes since the previous mark, and the milliseconds
+ * progress() spent (loading screen frames + the loading tick's stream refills), so a boot shows disc time apart from screen time.
+ * sfx clip paks, dialogue, music and video read outside discio and are not counted (their time is in the phase ms). */
+static disc_stats_t load_disc_prev, load_disc_start;
+static uint64_t load_screen_prev, load_screen_start;
+static void load_disc_row(const char *what, const disc_stats_t *from, uint64_t screen_from) {
+    printf("LOADTIME %s: %lu opens, %lu reads, %lu KB, %lu bounced, screen %lu ms\n", what, (unsigned long)(disc_stats.opens - from->opens),
+           (unsigned long)(disc_stats.reads - from->reads), (unsigned long)((disc_stats.bytes - from->bytes) / 1024),
+           (unsigned long)(disc_stats.bounced - from->bounced), (unsigned long)((loading_screen_us() - screen_from) / 1000));
+}
 static void load_files_report(void) {
     printf("LOADTIME files = %lu.%lu ms in %u rows, of %lu ms since the load started\n", (unsigned long)(load_files_us / 1000), (unsigned long)(load_files_us % 1000 / 100),
            load_files_rows, (unsigned long)(timer_ms_gettime64() - load_phase_start));
+    load_disc_row(DISC_UNBUFFERED ? "disc this load (unbuffered)" : "disc this load (stdio buffered)", &load_disc_start, load_screen_start);
 }
 static void load_phase(const char *label) {
     uint64_t now = timer_ms_gettime64();
-    if (!label) { load_phase_start = load_phase_prev = now; load_files_us = 0; load_files_rows = 0; return; }
-    printf("LOADTIME %-20s %5lu ms  (total %5lu)\n", label, (unsigned long)(now - load_phase_prev), (unsigned long)(now - load_phase_start));
+    if (!label) {   /* a mark: the reads since the previous one (gameplay's lazy reads at a cleanup; the cleanup and the campaign start files at a load) */
+        load_disc_row("disc since the last mark", &load_disc_prev, load_screen_prev);
+        load_phase_start = load_phase_prev = now; load_files_us = 0; load_files_rows = 0;
+        load_disc_start = load_disc_prev = disc_stats;
+        load_screen_start = load_screen_prev = loading_screen_us();
+        return;
+    }
+    const uint64_t screen = loading_screen_us();
+    printf("LOADTIME %-20s %5lu ms  (total %5lu)  disc %4lu reads %6lu KB  screen %4lu ms\n", label, (unsigned long)(now - load_phase_prev),
+           (unsigned long)(now - load_phase_start), (unsigned long)(disc_stats.reads - load_disc_prev.reads),
+           (unsigned long)((disc_stats.bytes - load_disc_prev.bytes) / 1024), (unsigned long)((screen - load_screen_prev) / 1000));
     load_phase_prev = now;
+    load_disc_prev = disc_stats;
+    load_screen_prev = screen;
 }
 static int load_assets(const char *name) {
     char path[96];

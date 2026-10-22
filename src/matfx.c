@@ -4,6 +4,7 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "matfx.h"
+#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 /* matfx.bin ('DCMX', tools/assets/export_matfx.py) */
 #define HEADER_BYTES 32u

@@ -5,6 +5,7 @@
 #include "loading.h"
 #include "hud.h"
 #include "font.h"
+#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 static char current_stage[96], current_asset[128];
 static char banner[96];   /* loading_set_banner: a fourth line under the status, e.g. the Alpha map warning */
 /* CPU copy survives PVR resets; upload only while displaying a loading screen. */
@@ -65,7 +66,18 @@ static float overall_fraction(size_t done,int known) {
     return loaded/(loaded+3.0f*1024*1024);
 }
 
+/* LOADTIME: time spent in progress() (the loading tick's stream refills and the screen), so the rows can tell disc time from screen time. */
+static uint64_t screen_us;
+uint64_t loading_screen_us(void) { return screen_us; }
+
+static void progress_draw(size_t done,size_t total,int known);
 static void progress(size_t done,size_t total,int known) {
+    const uint64_t t0=timer_us_gettime64();
+    progress_draw(done,total,known);
+    screen_us+=timer_us_gettime64()-t0;
+}
+
+static void progress_draw(size_t done,size_t total,int known) {
     if(loading_tick) loading_tick();
     /* No persistent texture: level transitions destroy and recreate PVR. */
     pvr_wait_ready();
@@ -158,8 +170,14 @@ int loading_read(FILE *file,long offset,void *data,size_t bytes) {
     progress(0,bytes,1);
     uint64_t shown=timer_ms_gettime64();
     while(done<bytes) {
+#if DISC_UNBUFFERED
+        /* chunks end on a disc sector boundary, so each fread after the first starts there (discio.h: no head re-read, the CD stream goes on) */
+        size_t chunk=64*1024-(size_t)((offset+done)%2048);
+        if(chunk>bytes-done) chunk=bytes-done;
+#else
         size_t chunk=bytes-done;
         if(chunk>64*1024) chunk=64*1024;
+#endif
         size_t got=fread((unsigned char *)data+done,1,chunk,file);
         done+=got;
         uint64_t now=timer_ms_gettime64();

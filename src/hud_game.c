@@ -16,6 +16,7 @@
 #include "level.h"
 #include "sfx.h"
 #include "weapon.h"
+#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 #define MAX_BLOBS 64   /* the globals, the unit / grenade huds and eight weapon hud chains (weapons.bin lists all WPN_TYPES) */
 #define HUD_Z 1100.0f

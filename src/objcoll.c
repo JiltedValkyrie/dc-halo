@@ -7,6 +7,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "objcoll.h"
 #include "bipmove.h"
+#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 #define GRID_MAX_CELLS 65536u   /* cell edge doubles past this (a map's object spread is ~1000 wu, a10 less) */
 

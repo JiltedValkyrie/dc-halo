@@ -8,6 +8,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "scene.h"
 #include "cam_observer.h"
+#include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 typedef struct { float x,y,z,u,v; } vertex_t;
 typedef struct { pvr_ptr_t data; uint32_t w,h; } texture_t;
