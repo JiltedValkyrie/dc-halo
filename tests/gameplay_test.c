@@ -745,10 +745,10 @@ static void null_wrapper_and_scripted_kill(void) {
     CHECK(a->death_side == GP_SIDE_BACK, "damage without a direction is BACK in OpenCE (angle 0, units.c:7115)");
     CHECK(a->death_hard == 1, "the accumulated damage (clamped 1.0) is over the 0.7 hard death threshold");
     /* the wrapper is exactly the NULL-context call */
-    gameplay_t one, two;
-    death_actor(GP_ELITE, &f); gameplay_damage_actor(&game, 0, 90, NULL); one = game;
-    death_actor(GP_ELITE, &f); gameplay_damage_actor_ex(&game, 0, 90, NULL, NULL); two = game;
-    CHECK(memcmp(&one, &two, sizeof(one)) == 0, "gameplay_damage_actor == _ex(NULL)");
+    static gameplay_t one, two;   /* gameplay_copy: the record pool is a pointer */
+    death_actor(GP_ELITE, &f); gameplay_damage_actor(&game, 0, 90, NULL); gameplay_copy(&one, &game);
+    death_actor(GP_ELITE, &f); gameplay_damage_actor_ex(&game, 0, 90, NULL, NULL); gameplay_copy(&two, &game);
+    CHECK(gameplay_same(&one, &two), "gameplay_damage_actor == _ex(NULL)");
     /* an encounter removed as killed (ai_kill of an encounter) is a scripted death too */
     s = death_actor(GP_GRUNT, &f);
     gameplay_remove_encounter(&game, 1, 1);

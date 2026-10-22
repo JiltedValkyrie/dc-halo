@@ -450,7 +450,7 @@ class HeapReserveTests(unittest.TestCase):
             env = dict(os.environ, PATH=str(Path(cc).parent) + os.pathsep + os.environ.get("PATH", ""))
             subprocess.run([cc, "-std=gnu17", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(src), "-o", str(exe)], check=True, env=env)
             save_t, gameplay_t, devices_t, persistent_rows = (int(v) for v in subprocess.run([str(exe)], capture_output=True, text=True, env=env).stdout.split())
-        save = save_t + gameplay_t + 8 * persistent_rows + devices_t   # level.c save_build + save_reference_devices
+        save = save_t + max(gameplay_t + (32 + 8) * persistent_rows, devices_t)   # level.c save_build: its gameplay copy (+ record pool + sort keys) is freed before save_reference_devices
         self.assertLessEqual(max(save, span), transient, f"save_build {save} B, the largest sound read {span} B, the reserve allows {transient}")
 
     def test_the_scratch_is_counted_once_not_twice(self):

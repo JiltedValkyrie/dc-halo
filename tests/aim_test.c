@@ -90,8 +90,7 @@ static gameplay_t g;
 
 static void spawn_elite(float x, float y, float z) {
     float pos[3] = { x, y, z };
-    memset(&g, 0, sizeof(g));
-    gameplay_init(&g, 1, 7);
+    gameplay_init(&g, 1, 7);   /* keeps g's record pool (a memset first would leak it) */
     int slot = gameplay_spawn(&g, 1, 0, 0, GP_ELITE, GP_COVENANT, pos, 0.0f);
     CHECK(slot == 0);
 }
@@ -159,8 +158,7 @@ static void test_unit_flags(void) {
     g.actors[0].aim_flags = GP_AIM_IGNORED;
     CHECK(!aim_find_c(&g, &control, &p, eye, dir, NULL, &t) && !aim_find(&g, &p, eye, dir, NULL, &t));
     float pos[3] = { 10.0f, 0.0f, 0.5f - 0.45f };
-    memset(&g, 0, sizeof(g));
-    gameplay_init(&g, 1, 7);
+    gameplay_init(&g, 1, 7);   /* keeps g's record pool (a memset first would leak it) */
     CHECK(gameplay_spawn(&g, 1, 0, 0, GP_HUNTER, GP_COVENANT, pos, 0.0f) == 0);
     CHECK(aim_find_c(&g, &control, &p, eye, dir, NULL, &t) && t.actor == 0);   /* hunters are bipeds: not skipped */
 }
