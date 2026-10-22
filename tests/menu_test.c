@@ -458,7 +458,11 @@ int main(void) {
     tap(&m, INPUT_DOWN);
     tap(&m, INPUT_DOWN);
     tap(&m, INPUT_ACCEPT);
-    assert(m.page == PAGE_CREDITS);
+    assert(m.page == PAGE_MAIN && m.launch_level == 7);   /* CREDITS runs the roll (main.c level_credits) ... */
+    m.launch_level = 0;
+    m.campaign_active = 1;
+    tap(&m, INPUT_ACCEPT);
+    assert(m.page == PAGE_CREDITS && !m.launch_level);    /* ... except over a campaign in memory: the short page */
     menu_init(&m);
     assert(m.difficulty == 1 && !m.campaign_active);
     tap(&m, INPUT_ACCEPT);
