@@ -78,8 +78,8 @@ extern const int video_res_width[VIDEO_RES_COUNT];   /* 320 640: the menu shows 
 #define VIDEO_DRAW_PERCENT_MIN 30   /* video_draw_scale[0] in percent (the saved byte is the percent) */
 #define VIDEO_DRAW_INDEX(pct) (((pct) - VIDEO_DRAW_PERCENT_MIN) / 5)
 #define VIDEO_DRAW_60 VIDEO_DRAW_INDEX(60)
-#define VIDEO_DRAW_PERFORMANCE VIDEO_DRAW_INDEX(50)   /* the presets (user 2026-10-21): 50 / 60 / 75 / 90% */
-#define VIDEO_DRAW_DEFAULT VIDEO_DRAW_INDEX(60)       /* the Balanced preset */
+#define VIDEO_DRAW_PERFORMANCE VIDEO_DRAW_INDEX(50)   /* the presets (user 2026-10-21): 50 / 40 / 75 / 90% */
+#define VIDEO_DRAW_DEFAULT VIDEO_DRAW_INDEX(40)       /* the Balanced preset (HALOCFG v28: was 60%) */
 #define VIDEO_DRAW_FIDELITY VIDEO_DRAW_INDEX(75)
 #define VIDEO_DRAW_XTREME VIDEO_DRAW_INDEX(90)
 extern const float video_draw_scale[VIDEO_DRAW_COUNT];   /* 0.30 to 1.00 in 0.05 steps */
@@ -90,13 +90,13 @@ extern const float video_draw_scale[VIDEO_DRAW_COUNT];   /* 0.30 to 1.00 in 0.05
 #define VIDEO_PARTICLE_XTREME 3
 extern const int video_particle_cap[VIDEO_PARTICLE_COUNT];   /* 32 64 128 256 (fx.h FX_MAX) */
 #define VIDEO_DETAIL_DISTANCE_COUNT 7
-#define VIDEO_DETAIL_DISTANCE_DEFAULT 2   /* 6 wu: Balanced */
+#define VIDEO_DETAIL_DISTANCE_DEFAULT 5   /* 16 wu: Balanced (v28; 6 wu before) */
 extern const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT];   /* world units: 0 (off) 3 6 9 12 16 24 */
 #define VIDEO_BUMP_DISTANCE_COUNT 7
-#define VIDEO_BUMP_DISTANCE_DEFAULT 2   /* 6 wu: Balanced */
+#define VIDEO_BUMP_DISTANCE_DEFAULT 1   /* 3 wu: Balanced (v28; 6 wu before) */
 extern const float video_bump_distance[VIDEO_BUMP_DISTANCE_COUNT];   /* world units: 0 (off) 3 6 9 12 16 24 */
 #define VIDEO_OBJECT_DISTANCE_COUNT 6
-#define VIDEO_OBJECT_DISTANCE_DEFAULT 3   /* 36 wu: Balanced */
+#define VIDEO_OBJECT_DISTANCE_DEFAULT 2   /* 24 wu: Balanced (v28; 36 wu before) */
 #define VIDEO_OBJECT_DISTANCE_FAR (VIDEO_OBJECT_DISTANCE_COUNT - 1)   /* the last entry is 0 = the far clip */
 extern const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT];   /* world units: 12 16 24 36 55, then 0 (the far clip, shown FAR) */
 #define VIDEO_REFL_OFF 0
@@ -121,10 +121,10 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_SHADOW_COUNT 9
 #define VIDEO_SHADOW_CAST 4         /* "16 CAST" */
 #define VIDEO_SHADOW_VOLUME_4 5     /* "4 VOLUME": the Balanced preset's (HALOCFG v24) */
-#define VIDEO_SHADOW_DEFAULT 2      /* Balanced: 8 blobs (v25; 4 VOLUME in v24: the modifier list cost Balanced up to 262 KB of VRAM) */
+#define VIDEO_SHADOW_DEFAULT 8      /* Balanced: 16 + SOFT LIMBS (v28, user 2026-10-21; 8 blobs in v25-27, 4 VOLUME in v24). No modifier list, no VRAM */
 #define VIDEO_SHADOW_VOLUME_8 6     /* "8 VOLUME": the Fidelity preset's */
 #define VIDEO_SHADOW_VOLUME 7       /* "16 VOLUME": the Xtreme preset's (index 5 in HALOCFG v23) */
-#define VIDEO_SHADOW_SOFT 8         /* "16 + SOFT LIMBS": a test value (user 2026-10-21), no preset; appended, so no saved index moved and no version bump */
+#define VIDEO_SHADOW_SOFT 8         /* "16 + SOFT LIMBS": the Balanced preset's since HALOCFG v28 (appended as a test value, so no saved index moved) */
 extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 16 8 16 16 16 objects with a round shadow per frame, nearest first */
 /* N VOLUME: at most N heroes get the hard limb volumes (user ruling 2026-10-21: 4 / 8 / 16); every other caster keeps the round shadow */
 extern const uint8_t video_shadow_heroes[VIDEO_SHADOW_COUNT];
@@ -146,7 +146,7 @@ extern const uint8_t video_shadow_soft[VIDEO_SHADOW_COUNT];
 #define VIDEO_AA_2X 1
 #define VIDEO_AA_COUNT 2
 #define VIDEO_REFLECTION_DISTANCE_COUNT 6
-#define VIDEO_REFLECTION_DISTANCE_DEFAULT 1   /* 9 wu: Balanced (v25) */
+#define VIDEO_REFLECTION_DISTANCE_DEFAULT 4   /* 24 wu: Balanced (v28; 9 wu in v25-27) */
 extern const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT];   /* world units: 6 9 12 16 24 32 */
 
 /* Quality presets (DISPLAY tab, first row): one choice sets the resolution, anti-aliasing and every performance option. Widescreen and

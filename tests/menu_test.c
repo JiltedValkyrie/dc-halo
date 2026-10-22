@@ -247,35 +247,35 @@ int main(void) {
     assert(m.video.hud_margin == HUD_MARGIN_MAX);
     for (int i = 0; i < 6; ++i) tap(&m, INPUT_LEFT);
     assert(m.video.hud_margin == 0);
-    /* WORLD: draw distance, detail distance, bump map. Draw distance defaults to 80% (Balanced), steps stop at the ends */
+    /* WORLD: draw distance, detail distance, bump map. Draw distance defaults to 40% (Balanced, HALOCFG v28), steps stop at the ends */
     assert(tap(&m, INPUT_TAB_NEXT) == MENU_MOVE && m.video_tab == VIDEO_TAB_WORLD && m.video_row == 0);
     assert(m.video.object_detail == VIDEO_DETAIL_DEFAULT && m.video.particles == VIDEO_PARTICLE_DEFAULT &&
            m.video.flash_objects && m.video.detail_distance == VIDEO_DETAIL_DISTANCE_DEFAULT &&
            m.video.bump_distance == VIDEO_BUMP_DISTANCE_DEFAULT && m.video.reflection_environment == VIDEO_WALL_GLASS &&
-           m.video.reflection_vehicles == VIDEO_REFL_BASIC && m.video.reflection_armour == VIDEO_REFL_MEDIUM &&
-           m.video.reflection_distance == VIDEO_REFLECTION_DISTANCE_DEFAULT && video_reflection_distance[VIDEO_REFLECTION_DISTANCE_DEFAULT] == 9.0f &&
+           m.video.reflection_vehicles == VIDEO_REFL_BASIC && m.video.reflection_armour == VIDEO_REFL_FULL &&
+           m.video.reflection_distance == VIDEO_REFLECTION_DISTANCE_DEFAULT && video_reflection_distance[VIDEO_REFLECTION_DISTANCE_DEFAULT] == 24.0f &&
            m.video.object_lighting == VIDEO_LIGHTING_DEFAULT && m.video.object_shadows == VIDEO_SHADOW_DEFAULT);
-    assert(video_particle_cap[VIDEO_PARTICLE_DEFAULT] == 64 && video_detail_distance[VIDEO_DETAIL_DISTANCE_DEFAULT] == 6.0f);
-    assert(video_bump_distance[VIDEO_BUMP_DISTANCE_DEFAULT] == 6.0f);
-    assert(video_shadow_cap[0] == 0 && video_shadow_cap[VIDEO_SHADOW_DEFAULT] == 8 && video_shadow_cap[VIDEO_SHADOW_COUNT - 1] == 16);
+    assert(video_particle_cap[VIDEO_PARTICLE_DEFAULT] == 64 && video_detail_distance[VIDEO_DETAIL_DISTANCE_DEFAULT] == 16.0f);
+    assert(video_bump_distance[VIDEO_BUMP_DISTANCE_DEFAULT] == 3.0f);
+    assert(video_shadow_cap[0] == 0 && video_shadow_cap[VIDEO_SHADOW_DEFAULT] == 16 && video_shadow_cap[2] == 8 && video_shadow_cap[VIDEO_SHADOW_COUNT - 1] == 16);
     /* the round shadow is straight down on 4 / 8 / 16; "16 CAST" (Fidelity) and "16 VOLUME" (Xtreme) take OpenCE's shadow vector. Volumes: the heroes on
      * 16 CAST, every caster on 16 VOLUME (shadow_volume.h) */
-    assert(video_shadow_cap[3] == 16 && !video_shadow_cast[3] && video_shadow_cast[VIDEO_SHADOW_COUNT - 1] && !video_shadow_cast[VIDEO_SHADOW_DEFAULT]);
-    assert(video_presets[1].object_shadows == 2 && video_presets[2].object_shadows == VIDEO_SHADOW_VOLUME_8 &&
+    assert(video_shadow_cap[3] == 16 && !video_shadow_cast[3] && video_shadow_cast[VIDEO_SHADOW_COUNT - 1] && !video_shadow_cast[2]);
+    assert(video_presets[1].object_shadows == VIDEO_SHADOW_SOFT && video_presets[2].object_shadows == VIDEO_SHADOW_VOLUME_8 &&
            video_presets[3].object_shadows == VIDEO_SHADOW_VOLUME && VIDEO_SHADOW_VOLUME == VIDEO_SHADOW_COUNT - 2);
-    /* the test value (user 2026-10-21): soft limbs, no modifier volumes, no preset */
+    /* soft limbs, no modifier volumes: the Balanced preset's since v28 (user 2026-10-21) */
     assert(VIDEO_SHADOW_SOFT == VIDEO_SHADOW_COUNT - 1 && video_shadow_soft[VIDEO_SHADOW_SOFT] && !video_shadow_volume[VIDEO_SHADOW_SOFT] &&
            !video_shadow_soft[VIDEO_SHADOW_VOLUME_8] && video_shadow_cap[VIDEO_SHADOW_SOFT] == 16);
-    for (int p = 0; p < 4; ++p) assert(!video_shadow_soft[video_presets[p].object_shadows]);
+    for (int p = 0; p < 4; ++p) assert(!video_shadow_soft[video_presets[p].object_shadows] == (p != VIDEO_PRESET_DEFAULT));
     assert(video_shadow_cast[VIDEO_SHADOW_CAST] && !video_shadow_volume[VIDEO_SHADOW_CAST] && video_shadow_volume[VIDEO_SHADOW_VOLUME] == 2 && !video_shadow_volume[3] &&
            video_shadow_cap[VIDEO_SHADOW_VOLUME] == 16);
     /* user 2026-10-21: 4 / 8 / 16 heroes, 4 and 8 VOLUME in cutscenes only, Balanced's round shadows straight down */
     assert(video_shadow_heroes[VIDEO_SHADOW_VOLUME_4] == 4 && video_shadow_heroes[VIDEO_SHADOW_VOLUME_8] == 8 && video_shadow_heroes[VIDEO_SHADOW_VOLUME] == 16 &&
            !video_shadow_seated[VIDEO_SHADOW_VOLUME_4] && !video_shadow_seated[VIDEO_SHADOW_VOLUME_8] && !video_shadow_seated[VIDEO_SHADOW_VOLUME] &&   /* cutscenes only */
            !video_shadow_cast[VIDEO_SHADOW_VOLUME_4] && video_shadow_cap[VIDEO_SHADOW_VOLUME_4] == 8 && video_shadow_volume[VIDEO_SHADOW_VOLUME_8] == 1);
-    assert(m.video_row == 0 && m.video.draw_distance == VIDEO_DRAW_DEFAULT && video_draw_scale[m.video.draw_distance] == 0.6f);   /* Balanced 60% (user 2026-10-21) */
-    assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && video_draw_scale[m.video.draw_distance] == 0.65f);   /* 5% steps */
-    for (int i = 0; i < 7; ++i) tap(&m, INPUT_RIGHT);
+    assert(m.video_row == 0 && m.video.draw_distance == VIDEO_DRAW_DEFAULT && video_draw_scale[m.video.draw_distance] == 0.4f);   /* Balanced 40% (user 2026-10-21, v28) */
+    assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && video_draw_scale[m.video.draw_distance] == 0.45f);   /* 5% steps */
+    for (int i = 0; i < 11; ++i) tap(&m, INPUT_RIGHT);
     assert(m.video.draw_distance == VIDEO_DRAW_COUNT - 1 && video_draw_scale[VIDEO_DRAW_COUNT - 1] == 1.0f);
     assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.video.draw_distance == VIDEO_DRAW_COUNT - 1);
     for (int i = 0; i < 20; ++i) tap(&m, INPUT_LEFT);
@@ -292,11 +292,12 @@ int main(void) {
     assert(m.video.bump_distance == 0 && video_bump_distance[0] == 0.0f);
     tap(&m, INPUT_RIGHT);
     assert(m.video.bump_distance == 1);
-    tap(&m, INPUT_DOWN);   /* OBJECT DISTANCE: 12 16 24 36 55 FAR, defaults to 36 (Balanced), steps stop at the ends */
-    assert(m.video_row == 3 && m.video.object_distance == VIDEO_OBJECT_DISTANCE_DEFAULT && video_object_distance[VIDEO_OBJECT_DISTANCE_DEFAULT] == 36.0f);
+    tap(&m, INPUT_DOWN);   /* OBJECT DISTANCE: 12 16 24 36 55 FAR, defaults to 24 (Balanced, v28), steps stop at the ends */
+    assert(m.video_row == 3 && m.video.object_distance == VIDEO_OBJECT_DISTANCE_DEFAULT && video_object_distance[VIDEO_OBJECT_DISTANCE_DEFAULT] == 24.0f);
     assert(video_object_distance[0] == 12.0f && video_object_distance[1] == 16.0f && video_object_distance[2] == 24.0f &&
            video_object_distance[4] == 55.0f && video_object_distance[VIDEO_OBJECT_DISTANCE_FAR] == 0.0f);
-    assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && tap(&m, INPUT_RIGHT) == MENU_ACCEPT && m.video.object_distance == VIDEO_OBJECT_DISTANCE_FAR);
+    assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && tap(&m, INPUT_RIGHT) == MENU_ACCEPT && tap(&m, INPUT_RIGHT) == MENU_ACCEPT &&
+           m.video.object_distance == VIDEO_OBJECT_DISTANCE_FAR);
     assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.video.object_distance == VIDEO_OBJECT_DISTANCE_FAR);
     for (int i = 0; i < 9; ++i) tap(&m, INPUT_LEFT);
     assert(m.video.object_distance == 0 && tap(&m, INPUT_LEFT) == MENU_SILENT);
@@ -321,7 +322,7 @@ int main(void) {
     assert(m.video.object_lighting == VIDEO_LIGHTING_LIGHTMAP);
     tap(&m, INPUT_DOWN);   /* OBJECT SHADOWS */
     assert(m.video_row == 2);
-    for (int i = 0; i < 5; ++i) tap(&m, INPUT_LEFT);
+    for (int i = 0; i < 9; ++i) tap(&m, INPUT_LEFT);
     assert(m.video.object_shadows == 0 && video_shadow_cap[m.video.object_shadows] == 0);   /* off */
     tap(&m, INPUT_RIGHT);
     assert(m.video.object_shadows == 1);
@@ -351,7 +352,7 @@ int main(void) {
     tap(&m, INPUT_DOWN);   /* REFLECTION DISTANCE */
     assert(m.video_row == 1);
     tap(&m, INPUT_RIGHT);
-    assert(video_reflection_distance[m.video.reflection_distance] == 12.0f);   /* from Balanced's 9 (v25) */
+    assert(video_reflection_distance[m.video.reflection_distance] == 32.0f);   /* from Balanced's 24 (v28) */
     tap(&m, INPUT_DOWN);   /* VEHICLE REFLECTIONS */
     assert(m.video_row == 2);
     tap(&m, INPUT_RIGHT);
@@ -360,8 +361,8 @@ int main(void) {
     tap(&m, INPUT_DOWN);   /* ARMOUR REFLECTIONS */
     assert(m.video_row == 3);
     m.dirty = 0;
-    tap(&m, INPUT_RIGHT);
-    assert(m.video.reflection_armour == VIDEO_REFL_FULL && m.dirty);
+    tap(&m, INPUT_LEFT);
+    assert(m.video.reflection_armour == VIDEO_REFL_MEDIUM && m.dirty);   /* from Balanced's FULL ARMOUR (v28) */
     /* EFFECTS: particles, flashlight on objects, anti-aliasing */
     tap(&m, INPUT_TAB_NEXT);
     assert(m.video_tab == VIDEO_TAB_EFFECTS && m.video_row == 0);
@@ -382,7 +383,7 @@ int main(void) {
     assert(m.video_tab == VIDEO_TAB_DISPLAY && m.video_row == 0 && video_preset_of(&m.video) == VIDEO_PRESET_CUSTOM);
     tap(&m, INPUT_RIGHT);   /* from CUSTOM: Balanced */
     assert(video_preset_of(&m.video) == 1 && m.video.particles == VIDEO_PARTICLE_DEFAULT && m.video.flash_objects &&
-           m.video.reflection_armour == VIDEO_REFL_MEDIUM && m.video.object_shadows == VIDEO_SHADOW_DEFAULT);
+           m.video.reflection_armour == VIDEO_REFL_FULL && m.video.object_shadows == VIDEO_SHADOW_DEFAULT);
     assert(m.video.anti_aliasing == VIDEO_AA_2X);   /* the preset sets it back */
     /* DISPLAY again; RESTORE DEFAULTS restores every tab's options (and the display ones), the last row of DISPLAY */
     m.video.particles = 0; m.video.reflection_vehicles = VIDEO_REFL_BASIC; m.video.draw_distance = 2;
@@ -397,7 +398,7 @@ int main(void) {
            m.video.particles == VIDEO_PARTICLE_DEFAULT && m.video.flash_objects &&
            m.video.detail_distance == VIDEO_DETAIL_DISTANCE_DEFAULT && m.video.bump_distance == VIDEO_BUMP_DISTANCE_DEFAULT &&
            m.video.reflection_environment == VIDEO_WALL_GLASS && m.video.reflection_vehicles == VIDEO_REFL_BASIC &&   /* v25: GLASS ONLY */
-           m.video.reflection_armour == VIDEO_REFL_MEDIUM && m.video.reflection_distance == VIDEO_REFLECTION_DISTANCE_DEFAULT &&
+           m.video.reflection_armour == VIDEO_REFL_FULL && m.video.reflection_distance == VIDEO_REFLECTION_DISTANCE_DEFAULT &&
            m.video.object_lighting == VIDEO_LIGHTING_DEFAULT && m.video.object_shadows == VIDEO_SHADOW_DEFAULT);
     m.video.res_index = 99;
     m.video.hud_margin = 99;
