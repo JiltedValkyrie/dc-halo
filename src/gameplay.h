@@ -289,6 +289,10 @@ typedef struct {
     float max_body, max_shield;
     uint16_t shield_stun;
     uint8_t max_set, pad_max;
+    /* object.current_shield_damage (damage.c:988 sets 1.0 on a shield hit; :2149-2167 takes 1/60 a tick once shield_damage_decay_timer runs): the
+     * input "recent shield damage" of the cyborg's functions, which drives the shield flare on the arms (plasma_shield.h). Timer -1: not decaying. */
+    float shield_damage;
+    int16_t shield_damage_timer, pad_damage;
     /* last damage: where it came from (the HUD's damage arrows, OpenCE player_effects.c:1282) and a counter that changes with each hit */
     float hit_source[3];
     uint32_t hit_serial;

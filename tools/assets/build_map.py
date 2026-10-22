@@ -203,7 +203,7 @@ def stage_map(name, disc):
         if dst.resolve().parent != disc.resolve():
             raise ValueError("staging path escapes the disc folder")
         shutil.rmtree(dst)
-    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "anims.pak", "impostors.pak", "weapons.bin", "map.bin", "vehicles.bin", "vehpaths.bin"):
+    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "anims.pak", "impostors.pak", "weapons.bin", "map.bin", "shield.bin", "vehicles.bin", "vehpaths.bin"):
         if (src / f).exists():
             copy(src / f, dst / f)
     if (src / "tags.pak").exists():

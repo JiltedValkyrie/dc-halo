@@ -62,6 +62,7 @@
 #include "shadow_volume.h"
 #include "env_probe.h"
 #include "matcap.h"
+#include "plasma_shield.h"
 #include "lmlayer.h"
 #include "texanim.h"
 #include <sh4zam/shz_sh4zam.h>
@@ -1116,6 +1117,7 @@ static size_t sys_free_ram(void) {
 #define LEVEL_RESIDENT_RETRY 1
 #endif
 static int resident_reload;   /* 1 from the start of an in-place revert's reload to its first frame: load_models keeps the first person models, level_view keeps sfx_init and the area */
+static uint8_t shield_fx_state;   /* the shield flare's shield.bin (plasma_shield.h): 0 untried, 1 read, 2 none (the map has no cyborg modifier shader); reset per map in load_assets */
 static unsigned resident_base_upfail;   /* UPFAIL (texture uploads that failed) of the last full load: a resident reload that fails more has no room for what the first load had, and does the full reload */
 static int resident_fallback_note;      /* 1: the loading screen says why this load is the full one (a resident reload ran short of texture memory) */
 static int sfx_up;            /* sfx_init succeeded in the load this level_view started with (a resident reload does not run it again) */
@@ -1330,6 +1332,7 @@ static int load_assets(const char *name) {
     att_load(name);   /* bsp/<name>.att, optional: without it no attachment emitters (steam, fire, smoke) */
     if (!asset_tag_count()) asset_tagindex_open(map_file("tagindex.bin"));
     resolve_fx_sheets();
+    shield_fx_state = 0;   /* shield.bin is per map */
     if (!map_data()->loaded) map_data_load();   /* the campaign start already read it (below), so the tags are set whether or not it is read here */
     if (map_data()->loaded && map_data()->hud_sounds[0] != WPN_NONE)
         hud_sound_set_tags(map_data()->hud_sounds);   /* this map's warning sounds (map.bin) */
@@ -2188,7 +2191,7 @@ static inline __attribute__((always_inline)) void xform_glass_chunk(const bsp_ch
 /* Reflection mode (draw_env_part, draw_part): the Chief visor's OpenCE cube map reflection, one more additive pass of the part over its own base
  * pass (src/env_reflect.h, docs/CAMPAIGN_PRESENTATION.md "Chief visor reflection"). env_shade: the part's tints after OpenCE's multiplications;
  * draw_env_distance: the placement's distance along the camera forward (OpenCE's camera_distance, rasterizer_xbox_models.c:1736). */
-static int env_mode;   /* draw_part: 1 the reflection pass (draw_env_part), 2 the x10 ring sheen (draw_ring_part), 3 the matcap pass (draw_matcap_part) */
+static int env_mode;   /* draw_part: 1 the reflection pass (draw_env_part), 2 the x10 ring sheen (draw_ring_part), 3 the matcap pass (draw_matcap_part), 6 the shield flare on the arms (draw_shield_part) */
 static const env_probe_t *ring_probe;   /* env_mode 2: the sphere map's RAM copy, sampled along R per vertex */
 static env_shade_t env_shade;
 static float draw_env_distance;
@@ -5722,6 +5725,41 @@ static __attribute__((noinline)) void matcap_vertices(const model_t *m, const ui
     }
 }
 
+/* The shield flare's vertices (env_mode 6, draw_shield_part; plasma_shield.h): the normal through the vertex's first node to view space, then
+ * plasma_shield_vertex from the model-space position (the primary map's uv, the second map's factor and the facing colour, the alpha folded into the colour). Nearer by ENV_Z_BIAS in
+ * place of OpenCE's offset along the normal. A vertex adding nothing is OUT_DARK. */
+static plasma_shield_t shield_fx;
+static plasma_frame_t shield_frame;
+static __attribute__((noinline)) void shield_vertices(const model_t *m, const uint8_t *src, uint32_t vertex_count) {
+    const draw_ctx_t *c = &draw_ctx;
+    const uint32_t alpha = (uint32_t)draw_alpha << 24;
+    unsigned loaded = 0xFFFF;
+    for (uint32_t i = 0; i < vertex_count; i++) {
+        const uint8_t *vb = src + i * 24;
+        unsigned n0 = c->skinned ? vb[20] : 0;
+        if (n0 >= m->nodes) n0 = 0;
+        if (n0 != loaded) {
+            shz_xmtrx_load_3x4(&c->node[n0]);
+            loaded = n0;
+        }
+        const float *vs = (const float *)vb;
+        const int8_t *n = (const int8_t *)(vb + 12);
+        float *o = &xf[i * XF_STRIDE];
+        shz_vec3_t normal = shz_vec3_normalize(shz_xmtrx_transform_vec3(shz_vec3_init((float)n[0], (float)n[1], (float)n[2])));
+        float uv[2], rgba[4];
+        plasma_shield_vertex(&shield_fx, &shield_frame, shz_vec3_init(vs[0], vs[1], vs[2]), normal,
+                             shz_vec3_normalize_safe(shz_vec3_init(-o[0], -o[1], -o[2])), uv, rgba);
+        o[3] = uv[0]; o[4] = uv[1];
+        o[5] = rgba[0] * rgba[3]; o[6] = rgba[1] * rgba[3]; o[7] = rgba[2] * rgba[3];   /* ONE / ONE with the alpha in the colour = OpenCE's SRCALPHA / ONE, and the clip path needs no per vertex alpha */
+        if (!(o[5] + o[6] + o[7] > 0.004f))
+            xf_out[i] |= OUT_DARK;
+        if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD))) {
+            xf_scr[i * 4 + 2] *= ENV_Z_BIAS;
+            xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
+        }
+    }
+}
+
 /* The glass reflection's vertices (env_mode 4 / 5, draw_glass_part; docs/CAMPAIGN_PRESENTATION.md "Glass"): the normal to view space through the vertex's
  * first node (env_vertices), glass_colour (OpenCE's lerp by max(N . -forward, 0)^2: -forward is -z in view space), and sphere 1 the WORLD sphere map uv
  * (glass_sphere_uv, R rotated by the view's axes) or sphere 0 the chrome matcap uv (matcap_glass_uv, the wall rim fade: panes are flat) times
@@ -6122,6 +6160,8 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             ring_vertices(m, src, vertex_count);
         else if (env_mode == 3)   /* the matcap pass (draw_matcap_part) */
             matcap_vertices(m, src, vertex_count);
+        else if (env_mode == 6)   /* the shield flare on the arms (draw_shield_part) */
+            shield_vertices(m, src, vertex_count);
         else if (env_mode >= 4)   /* the glass reflection (draw_glass_part): 4 the sphere map, 5 the chrome matcap */
             glass_vertices(m, src, vertex_count, env_mode == 4);
         else if (env_mode)   /* the reflection pass (draw_env_part passes use_nrm 0: the flat loop above): the same positions, its own uv and colour */
@@ -6856,6 +6896,58 @@ static void draw_matcap_part(const model_t *m, const uint8_t *part, unsigned sha
     if (show_stats) prof_refl_us += (uint32_t)(timer_us_gettime64() - t0);
 }
 
+/* The shield flare on the arms (plasma_shield.h): one additive pass of each arms part over the base, ONE / ONE with the noise tile as the texture
+ * (uv wrapped) and the flare's colour in the vertex colour. Lazy and tiny: shield.bin is read on the first hit (2 KB) and the 32x32 tile takes 2 KB of
+ * VRAM then (outside bitmaps.pak, so the world's UPFAIL count is untouched); no VRAM or no file = no flare. level_pvr_start / menu_pvr_start take the tile
+ * with the PVR: it is made again on next use. */
+static pvr_ptr_t shield_tex;
+static pvr_poly_hdr_t shield_hdr;
+static uint8_t shield_tex_state;   /* 0 untried, 1 ready, 2 unavailable */
+static int shield_overlay;         /* draw_regions: walk the parts for draw_shield_part only */
+static void shield_tex_forget(void) { shield_tex = NULL; shield_tex_state = 0; }
+
+static int shield_ready(void) {
+    if (shield_fx_state == 0) {
+        char path[64];
+        snprintf(path, sizeof(path), "%s/shield.bin", map_root());
+        shield_fx_state = plasma_shield_load(&shield_fx, path) == 0 ? 1 : 2;
+    }
+    if (shield_fx_state != 1) return 0;
+    if (shield_tex_state == 0) {
+        shield_tex_state = 2;
+        shield_tex = pvr_mem_malloc(sizeof(shield_fx.tile));
+        if (shield_tex) {
+            pvr_txr_load(shield_fx.tile, shield_tex, sizeof(shield_fx.tile));
+            pvr_poly_cxt_t c;
+            pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED, PLASMA_SHIELD_SIDE, PLASMA_SHIELD_SIDE, shield_tex, PVR_FILTER_BILINEAR);
+            c.gen.culling = PVR_CULLING_NONE;
+            c.gen.fog_type = PVR_FOG_DISABLE;
+            c.depth.write = PVR_DEPTHWRITE_DISABLE;
+            c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
+            c.txr.env = PVR_TXRENV_MODULATE;
+            c.txr.uv_clamp = PVR_UVCLAMP_NONE;
+            c.blend.src = PVR_BLEND_ONE;
+            c.blend.dst = PVR_BLEND_ONE;
+            pvr_poly_compile(&shield_hdr, &c);
+            shield_tex_state = 1;
+        }
+    }
+    return shield_tex_state == 1;
+}
+
+static void draw_shield_part(const model_t *m, const uint8_t *part, unsigned shader) {
+    if (m->tex[shader] < 0 || !textures[m->tex[shader]].mem)   /* resident only: the base pass drew the part */
+        return;
+    uint32_t vertex_count;
+    memcpy(&vertex_count, part + 8, 4);
+    if (verts_left <= FX_VERTEX_RESERVE + vertex_count || pose_part_culled(m, part))
+        return;
+    pvr_prim(&shield_hdr, sizeof(shield_hdr));
+    env_mode = 6;
+    draw_part(m, part, 0, m->cull[shader]);
+    env_mode = 0;
+}
+
 /* One model glass part's reflection pass, after its tint and base passes (draw_regions; docs/CAMPAIGN_PRESENTATION.md "Glass"): OpenCE's additive cube
  * reflection (rasterizer_xbox_transparent_geometry.c:2958-3156). FULL (VEHICLE REFLECTIONS for a vehicle's glass, WALL REFLECTIONS for every other
  * object's): the baked sphere map (env_header); below FULL the chrome matcap tinted by the map's mean. Shares GLASS_VERTEX_BUDGET with the level's
@@ -6918,6 +7010,11 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             uint16_t part_flags;
             memcpy(&shader, part, 2);
             memcpy(&part_flags, part + 2, 2);
+            if (shield_overlay) {   /* the shield flare walk (draw_shield_arms): the opaque parts the base pass drew, nothing else */
+                if (shader >= 0 && shader < m->shaders && m->kind[shader] == 0 && !(part_flags & PART_CINEMATIC_ONLY))
+                    draw_shield_part(m, part, (unsigned)shader);
+                continue;
+            }
             if (translucent && m->env && !detail_mode && draw_fade <= 0.0f && shader >= 0 && shader < m->shaders &&
                 m->env[shader].min_level == ENV_LEVEL_RING && m->env[shader].tex >= 0 && m->kind[shader] == 0) {
                 draw_ring_part(m, part, (unsigned)shader);
@@ -8482,6 +8579,20 @@ static void viewmodel_env(const model_t *m, const placement_t *pl, const objligh
     draw_env_distance = 0.5f * (m->lo[0] + m->hi[0]);
     if (m->has_env) env_light_update(m, pl, light);
 }
+/* The Chief's shield flare on the hands while the shield-damage input is above 0 (plasma_shield.h): the frame's values once, then the arms' parts. */
+static void draw_shield_arms(const model_t *arms) {
+    if (!campaign_mode || !shield_ready() || !plasma_shield_frame(&shield_fx, gameplay.player.shield_damage, (float)gameplay.tick * (1.0f / 30.0f), &shield_frame))
+        return;
+    const uint8_t alpha = draw_alpha, kind = draw_kind;
+    draw_alpha = 255;
+    draw_kind = 0;
+    shield_overlay = 1;
+    draw_regions(arms, 0, 1, 0);
+    shield_overlay = 0;
+    draw_alpha = alpha;
+    draw_kind = kind;
+}
+
 static void draw_viewmodel(int translucent) {
     if (!translucent) fp_arms_detail = 0;
     /* dead: the first person weapon is gone the tick the unit dies (first_person_weapons.c:654 render_update shows it only when the
@@ -8523,6 +8634,7 @@ static void draw_viewmodel(int translucent) {
             viewmodel_env(armsmodel, &pl, light);
             build_ctx(armsmodel, &pl, fp_skin_arms, light);
             draw_regions(armsmodel, 0, translucent, 0);
+            if (translucent && gameplay.player.shield_damage > 0.0f) draw_shield_arms(armsmodel);   /* zero cost while the shield was not hit (one compare) */
             if (!translucent) fp_arms_detail = armsmodel->detail && armour_detail && verts_left > 6;   /* drawn whole: draw_hero_detail lays them again */
         }
     } else {   /* no animations on the disc: the bare gun in front of the camera, bind pose */
@@ -10807,6 +10919,7 @@ static void level_pvr_start(const video_t *video) {
     shadow_tex_forget();
     sun_tex_forget();
     matcap_tex_forget();
+    shield_tex_forget();
     vram_pool = pvr_mem_available();
     fog_sent_valid = 0;   /* the fog registers are set again on the first frame */
     fog_state.valid = 0;
@@ -10828,6 +10941,7 @@ static void menu_pvr_start(void) {
     shadow_tex_forget();
     sun_tex_forget();
     matcap_tex_forget();
+    shield_tex_forget();
     fog_sent_valid = 0;
 }
 
@@ -13203,6 +13317,7 @@ static void voice_event(unsigned kind,uint32_t id,const float target[3]) {
  * them is in OpenCE (gap_traces section 6: no text, fade, flash or slow motion in single player; the 92 ticks are game time). The damage
  * flash of a non-lethal hit (the stand-in for the damage effect's screen flash) stays. */
 static void player_death_reset(void) {
+    gameplay.player.shield_damage = 0.0f; gameplay.player.shield_damage_timer = -1;   /* the shield flare ends with the death, a revert or the level exit */
     death_timer_reset(&death_clock);
     deadcam_done(&dead_cam);
     dead_view_on = 0;
@@ -16743,6 +16858,7 @@ static int campaign_begin_state(unsigned difficulty) {
     gameplay.player.god_mode=(uint8_t)god_mode;
     gameplay.player.invulnerable=(uint8_t)god_mode;
     checkpoint_valid=0;skip_window=skip_saved=0;
+    objective_banner_index=-1;objective_banner_until=0;scenario_help_pending=-1;   /* the old map's help banner and pending help screen (its hud messages tag, its tick clock) must not show in the next map */
     vehicles_init(&vehicles);vehicle_accum=0;vehicle_retry_tick=0;vehicle_player_clear();   /* P-B3: a new game or a map reset has no vehicles; they are created from the campaign state */
     actor_death_reset(0);   /* M4: a new game or a map reset has no bodies; gameplay_init zeroed the tick the animators count from */
     campaign_armed=0;weapon.melee_ticks=0;air_time=0;
