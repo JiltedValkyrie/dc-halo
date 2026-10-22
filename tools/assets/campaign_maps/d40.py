@@ -20,12 +20,16 @@ INLINE_DORMANT = ()
 MOVIES = ()
 # No dialogue stream is built for d40 (as a50, b30, b40): ai_conversation lines are timed from the snd! source length, only the voice is missing.
 SILENT_CONVERSATIONS = True
-# The ending cinematic (x70) and its easter egg switch to d40_space (BSP 9), which has no surfaces and is never converted (EMPTY_BSPS): endgame_cinematics calls
-# (cinematic_finale) -> (x70_finale) then (game_won), so the skip keeps the win. DREAMCAST ADAPTATION (spec D3b): the ending is not shown.
-SKIPPED_STATICS = {
-    "x70_finale": "the ending cinematic (spec D3b): it plays in d40_space (BSP 9), which has no surfaces and is not converted; game_won follows it in endgame_cinematics",
-    "happy_easter": "the ending cinematic's easter egg: it switches to d40_space (BSP 9), not converted",
-}
+# The ending: endgame_cinematics calls (cinematic_finale) -> (x70_finale), then (game_won), and past the last level main.c:1923 main_roll_credits (src/credits.h).
+# x70_finale (hsc) plays hangar_1..3 in d40h (BSP 7), then by game_difficulty_get_real: easy .. heroic launch_1 / launch_2 in d40_terrain (8), legendary happy_easter
+# there instead (the Legendary ending, before the credits as in OpenCE), then int_1..4 / space_1..3 in d40_space (9: no surfaces, its sky only, convert_bsp.py
+# convert_set) and "cue credits". It is baked as two scenes (build_cinematics.py), one per branch; the compiler replaces the call by the scene of the player's
+# difficulty. No cinematic_skip_start surrounds it: OpenCE does not let the player skip it, nor does the port (CINEMATIC_SCENE_LOCKED).
+CINEMATIC_SCENES = (("x70", "x70_finale", {"difficulty": (0, 1, 2)}), ("x70_legendary", "x70_finale", {"difficulty": (3,)}))
+# the threads x70's scripts wake beside the camera thread, played inline from their wake tick (build_cinematics.py WAKE_INLINE): the hangar fires and tanks, the Flood that chase
+# the Chief (flood_chase), the launch pyrotechnics, the Elite of happy_easter (x80_elite_speech) and the helmet in int_4
+CINEMATIC_WAKE_INLINE = ("sit_pyrotechnics", "flood_chase", "hangar_pyrotechnics_", "flood_army_pyros", "launch_2_pyro", "x80_elite_speech", "helmet")
+SKIPPED_STATICS = {}
 strict_starts = False
 # The escape's time limit is OpenCE's: the HUD timer (hud_set_timer_time, show / pause_hud_timer, hud_get_timer_ticks; interface/hud_messaging.c :696-910) runs, and when it is out
 # endgame_cinematics plays the lost ending (cinematic_time_up -> cutscene_lose) whose game_lost reverts to the last checkpoint 92 game ticks later (main.c:2169), as a death does.
@@ -33,7 +37,7 @@ GAME_LOST = True
 # The bipeds the scripts make actors with ai_attach_free (ai_script.c:3513: no encounter): the engine / bridge sentinels (engine_sentinels_*, sentinels_enter_*), the hangar Flood that pursue the player (flood_pursuit), launch_1, food_nipple_test. Each is a named spawn row in no scenario encounter, made by its
 # object_create(_anew)(_containing), put on its flag by object_teleport and driven by ai_command_list_by_unit (convert_campaign.py FREE_ACTORS, docs/CAMPAIGN_RUNTIME.md "Free actors").
 FREE_ACTORS = True
-# d40_space (scenario BSP 9) has no surfaces: the final cutscene's set, never converted (src/map.c lists the nine others). It owns no device and has no start point.
+# d40_space (scenario BSP 9) has no surfaces: the set of x70's space shots, a DCBS of its one sky cluster (convert_bsp.py convert_set). It owns no device and has no start point.
 EMPTY_BSPS = ("d40_space",)
 SCOPE = "Dreamcast gameplay adaptation of d40 through the generic compiler (disc 2 bring-up); unsupported operations are skipped and logged, not complete HSC emulation"
 LIMITATIONS = [

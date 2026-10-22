@@ -1266,6 +1266,9 @@ static int load_assets(const char *name) {
     for (uint32_t c = 0; c < counts[1]; c++) {
         for (int k = 0; k < 3; k++) { cluster_lo[c][k] = 1e30f; cluster_hi[c][k] = -1e30f; }
     }
+    if (!counts[2])   /* a set without surfaces (d40_space, convert_bsp.py convert_set): its cluster spans the world, so cluster_at finds it and its sky is drawn */
+        for (uint32_t c = 0; c < counts[1]; c++)
+            for (int k = 0; k < 3; k++) { cluster_lo[c][k] = -1e9f; cluster_hi[c][k] = 1e9f; }   /* cluster_at multiplies the extents: (2e9)^3 stays below its 1e30 start */
     for (uint32_t i = 0; i < counts[2]; i++) {
         if (chunks[i].vertex_count > max_chunk_vertices)
             max_chunk_vertices = chunks[i].vertex_count;
@@ -17542,10 +17545,10 @@ begin_map:
             if(dialogue_init(NULL)<0) goto done;
             loading_set_tick(dialogue_poll);
         } else dialogue_shutdown();   /* no index: every scripted line is dropped by the voice queue (duration 0), music never starts */
-        if(map_has_cinematics(map_current())) {
+        if(map_has_cinematics(map_current()) && map_current()==MAP_A10) {   /* a10 opens on x10: its movies stay loaded */
             loading_show("Loading in-engine cutscenes","cinematics.bin");
             if(cinematic_load(NULL)<0) goto done;
-        } else cinematic_unload();
+        } else cinematic_unload();   /* another map loads its scenes at the movie (d40's x70 with its walks is ~270 KB the gameplay never needs) */
     }
     dialogue_set_volumes(255,music_volume);
     voice_started=0;
@@ -17556,6 +17559,10 @@ begin_map:
         if(event && event->type==CAMP_MOVIE) {
             unsigned scene=event->arg;uint32_t event_id=event->id;
             voice_read=voice_write=0;voice_started=0;dialogue_stop();
+            if(!cinematic_scene_count()) {   /* loaded at the movie (a map other than a10), freed after it */
+                loading_show("Loading in-engine cutscenes","cinematics.bin");
+                if(cinematic_load(NULL)<0) goto done;
+            }
             if(play_campaign_scene(scene,video)<0) goto done;
             if(map_current()!=MAP_A10) cinematic_unload();
             if(map_current()==MAP_A10 && scene==1) { campaign_armed=1;weapon_give(&weapon,WPN_PISTOL,60); }

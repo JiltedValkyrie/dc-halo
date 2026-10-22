@@ -1160,6 +1160,19 @@ def pack_dcbs(blobs, counts, lo, hi, lightmap_tag, start, texanim=b""):
         out += texanim
     return out
 
+def convert_set(m, entry):
+    """A structure BSP without surfaces (d40_space: the set x70's space shots fly through, OpenCE draws only its sky and the objects): a DCBS
+    with its clusters (the sky index of each) and nothing to draw, walk or trace. level.c load_assets lets a cluster with no chunk span the world,
+    so cluster_at finds it and the sky of the cluster is drawn."""
+    n = bsp_node(m, entry)
+    blobs = {k: b"" for k in DCBS_ORDER}
+    blobs["clusters"] = b"".join(struct.pack("<IIIIhhhh8x", 0, 0, 0, 0, cl["sky"], cl["fog"], cl["sound environment"], cl["background sound"])
+                                 for cl in n["clusters"])
+    counts = [0, len(n["clusters"]), 0, 0, 0, 0, 0]
+    out = pack_dcbs(blobs, counts, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), 0xFFFFFFFF, (0.0, 0.0, 0.0, 0.0))
+    return bytes(out), dict(clusters=len(n["clusters"]), skies=[cl["sky"] for cl in n["clusters"]], bytes=len(out), set_only=True)
+
+
 def convert(m, entry, tag_by_id, with_obj=False):
     n = bsp_node(m, entry)
     surf = n["surfaces"]
@@ -1472,8 +1485,16 @@ def main(argv):
         OVERRIDE.clear()
         if "--no-import" not in argv:
             OVERRIDE.update(i3.bsp_overrides(short, name))
-        if not bsp_node(m, entry)["surfaces"]:   # d40_space: an empty set the final cutscene flies through; nothing to draw or walk
-            print(f"{short:10} no surfaces: skipped")
+        if not bsp_node(m, entry)["surfaces"]:   # d40_space: an empty set the final cutscene flies through; nothing to draw or walk, only its sky
+            blob, stats = convert_set(m, entry)
+            (out / f"{short}.dcb").write_bytes(blob)
+            (out / f"{short}.dco").write_bytes(pack_owners([]))
+            for suffix in (".dcn", ".dlu", ".obj"):
+                (out / f"{short}{suffix}").unlink(missing_ok=True)
+            done.append(short)
+            index[short] = dict(tag=dep.id, path=dep.path, **stats)
+            total += len(blob)
+            print(f"{short:10} no surfaces: the set only, clusters {stats['clusters']} skies {stats['skies']}")
             continue
         blob, stats, obj = convert(m, entry, m.by_id, want_obj)
         (out / f"{short}.dcb").write_bytes(blob)

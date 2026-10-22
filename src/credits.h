@@ -37,6 +37,6 @@ float credits_line_y(unsigned index, float t);
 /* The layer opacities at time t (0..1 each), done once t reaches CREDITS_END. */
 void credits_frame(float t, credits_frame_t *out);
 /* Runs the whole roll (Dreamcast only): draws with hud_text and untextured polygons (no texture is loaded but the HUD font hud_init made), streams
- * `audio_path` when it exists at `volume` (0..255), A / START / B after the first second skips it. */
+ * `audio_path` when it exists at `volume` (0..255); a press of START, A, B, X, Y or a trigger on any pad skips it (bink_playback.c:998). */
 void credits_roll(const char *audio_path, int volume);
 #endif
