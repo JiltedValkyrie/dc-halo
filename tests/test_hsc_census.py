@@ -251,7 +251,7 @@ class RealA30(unittest.TestCase):
         fallbacks = [a for a in self.census.compiler.audit if a["operation"] == "begin_random"]
         self.assertEqual(12, len(fallbacks))
         self.assertTrue(all("in order" in a["adaptation"] for a in fallbacks))
-        self.assertEqual({"cutscene_bridge"}, {op for op in table if op in self.census.script_info})   # the map skips this static (D3b); cutscene_intro plays since P-C5 (F3)
+        self.assertEqual(set(), {op for op in table if op in self.census.script_info})   # no static is skipped any more: cutscene_intro plays since P-C5 (F3), cutscene_bridge is a baked scene since C3
         self.assertNotIn("volume_test_objects", table)   # P-B5: the 27 tests over a named Warthog are real predicates (CAMP_P_VEH_IN_VOLUME)
         self.assertNotIn("vehicle_test_seat_list", table)   # P-C2: the Pelican riders (p-riderlf / p-riderrf of the three extraction scripts) are real predicates too
         # conversations 32..58 were past the 32 slot status table (P-A1: 28 call sites, 26 indices); P-A3 raised it to 64, so none is rejected now

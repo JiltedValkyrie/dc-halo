@@ -279,8 +279,8 @@ class RealA30Tests(unittest.TestCase):
             self.assertTrue(window[0] < save[0] < revert[0] < stop[0] < wins[0], script)
 
     def test_the_ai_switch_damage_and_teleports(self):
-        self.assertEqual(3, len([e for e in self.events("ai") if e[2] == 21.0]))
-        self.assertTrue(all(e[1] == 0 for e in self.events("ai") if e[2] == 21.0))           # the three extraction cutscenes switch the AI off, nobody switches it on
+        ai = [e for e in self.events("ai") if e[2] == 21.0]
+        self.assertEqual([0, 1, 0, 0, 0], [e[1] for e in ai])           # the cave bridge scene switches the AI off and back on (C3), the three extraction cutscenes off, nobody switches it on again
         hurt = [e for e in self.events("player") if e[1] == 7]
         self.assertEqual(2, len(hurt))                                       # (player0) in beam_emitter_killer_1 and _2; the (player1) ones are single-player no-ops
         for lower_bits, _, upper in hurt:
@@ -288,7 +288,7 @@ class RealA30Tests(unittest.TestCase):
         skipped = {s["op"] for s in self.comp.skips}
         for op in ("object_set_collideable", "ai", "damage_object", "object_teleport"):
             self.assertNotIn(op, skipped, op)
-        self.assertEqual(8, len(self.comp.skips))   # 12 -> 11: cinematic_set_near_clip_distance is real (CE fidelity A5); 11 -> 8: the Chief's seat, first person camera and aim recording (CE fidelity A2)
+        self.assertEqual(7, len(self.comp.skips))   # C3: cutscene_bridge is a baked scene, 8 -> 7. 12 -> 11: cinematic_set_near_clip_distance is real (CE fidelity A5); 11 -> 8: the Chief's seat, first person camera and aim recording (CE fidelity A2)
 
     def test_the_door_clips_are_in_the_graph_the_runtime_loads(self):
         types_ = json.loads((A30 / "vehicles.json").read_text())["model"]["types"]

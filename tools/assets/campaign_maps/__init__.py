@@ -19,7 +19,9 @@ CINEMATIC_SCENES  the baked in-engine scenes of the map (build_cinematics.py -> 
                 game_difficulty_get_real values (0 easy .. 3 legendary) the scene is compiled for and played on (several scenes of one script:
                 d40 x70 and its Legendary branch); "tail" the name of a call in the script: only the statements after it are the scene, and the
                 compiler does not replace the script (a10's x20 handover after cinematic_skip_stop: the script emits its movie event itself);
-                "player_camera" a tail scene's shot, the unit camera at that cutscene flag.
+                "player_camera" a tail scene's shot, the unit camera at that cutscene flag; "vm" + "movie_at" a script that is a scene but also carries campaign
+                effects (a30 cutscene_bridge): "vm" the functions of its top level statements the campaign still runs (a teleport only when it moves a
+                player), "movie_at" the statement before which the scene plays (convert_campaign scene_with_vm).
 MOVIES          older spelling: the scene names of a map whose scripts carry the same names, each skippable (empty: no scenes)
 SKIPPED_STATICS static scripts that a call site skips and logs instead of inlining {name: reason}
 bsp_names(pack, scn)         the structure BSP names in index order (also the `bsp/<name>.dcb` files)
@@ -42,7 +44,7 @@ def cinematic_scenes(module):
     out = []
     for row in rows:
         name, script, options = (*row, {})[:3] if len(row) == 2 else row
-        unknown = set(options) - {"bsp", "skippable", "difficulty", "tail", "player_camera"}
+        unknown = set(options) - {"bsp", "skippable", "difficulty", "tail", "player_camera", "vm", "movie_at"}
         if unknown:
             raise ValueError(f"cinematic scene {name}: unknown options {sorted(unknown)}")
         out.append((name, script, dict(options)))

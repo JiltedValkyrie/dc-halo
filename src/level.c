@@ -196,6 +196,7 @@ static int faction_hostile_to_player(unsigned faction) {
     return gameplay_factions_hostile(&gameplay, faction, GP_HUMAN);
 }
 static devices_t devices;
+static int cinema_devices;   /* a baked scene on a map other than a10 draws and runs the campaign's machines (a30 cutscene_bridge: the torpedo bridge slides out in the shots); a10's movies draw them at the bind pose */
 static device_controls_t device_controls;   /* campaign/controls.bin: the ctrl placements' behaviour (devices.h); empty when the map has none */
 static int control_offer = -1;              /* device_controls index the player's aim offers this frame (players.c touch_device action result), -1 none */
 static int control_latch;                   /* the action key that touched a control is still down: it must not reload */
@@ -8102,7 +8103,7 @@ static void draw_models(int translucent) {
         }
         anim_mat_t skin[ANIM_MAX_NODES];
         /* A machine off its bind pose (device_posed) is posed at any range: an open door far away stays open. */
-        int posed_device = !cinema_mode && device_posed(m, pl);
+        int posed_device = (!cinema_mode || cinema_devices) && device_posed(m, pl);
         int posed_vehicle = pl->vehicle && vehicle_posable(m);   /* at any range: a parked Warthog far away keeps its wheels, as an open door stays open */
         int posed = posed_device || posed_vehicle || (pl->anim.anim >= 0 &&
                     (pl->cinema_anim ? m->cinema_rig != NULL : m->graph && m->rig) &&
@@ -17143,6 +17144,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     cam_observer_reset(&cine_obs);cine_obs_serial=0;cine_obs_elapsed=0.0f;float frame_fov=1.22173048f;
     uint64_t last=timer_ms_gettime64();
     float effect_elapsed=0.0f;   /* the scene time rumble.c (the scripted player effect's ramp) has been advanced to */
+    cinema_devices=map_current()!=MAP_A10 && devices.count>0;
     for(;;) {
         uint64_t now=timer_ms_gettime64();float dt=(now-last)*.001f;last=now;
         maple_device_t *pad=maple_enum_type(0,MAPLE_FUNC_CONTROLLER);
@@ -17227,6 +17229,9 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
             else if(event.type==CINEMATIC_MUSIC_STOP) dialogue_music_stop_tag(event.tag);   /* sound_looping_stop of that sound: the music under the foley plays on */
             else if(event.type==CINEMATIC_SFX && event.volume>0) PROFILE_JOB(FP_AUDIO, sfx_play(event.tag,event.volume,128));
             else if(event.type==CINEMATIC_EFFECT) att_effect_start(event.tag,event.pos,event.yaw,event.pitch);   /* hs effect_new at a cutscene flag */
+            else if(event.type==CINEMATIC_DEVICE) {   /* hs device_set_position / device_set_power (devices.c device_set_desired_position, device_set_power): the CAMP_DOOR events of a script */
+                if(cinema_devices) { if(event.volume) devices_set_power(&devices,event.tag,event.pos[0]); else devices_set_desired_position(&devices,event.tag,event.pos[0]); }
+            }
             else if(event.type==CINEMATIC_PLAYER_EFFECT) {   /* hs player_effect_*: the scripted camera shake (set_camera) and rumble, the in-level script's own code (CAMP_SHAKE / CAMP_RUMBLE_*) */
                 if(event.tag==CINEMATIC_FX_TRANSLATION) memcpy(shake_translation,event.pos,sizeof(shake_translation));
                 else if(event.tag==CINEMATIC_FX_ROTATION) for(int k=0;k<3;k++) shake_rotation[k]=event.pos[k]*(3.14159265f/180.0f);   /* scripted_player_effect_set_rotation: DEGREES_TO_RADIANS */
@@ -17239,6 +17244,11 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
             float step=frame->elapsed-effect_elapsed;
             effect_elapsed=frame->elapsed;
             rumble_update(step>0.0f ? step : 0.0f);
+            if(cinema_devices) {   /* the machines run on the scene clock as in play: devices_update, the poses, and the sounds devices.c queued (device_effect_new) */
+                devices_update(&devices,step>0.0f ? step : 0.0f,NULL,0);
+                devices_refresh_poses(0);
+                for(device_sound_t machine_sound;devices_pop_sound(&devices,&machine_sound);) world_sound(machine_sound.pos,machine_sound.tag,200);
+            }
         }
         cinematic_set_mouth_aperture(mouth_speaker, dialogue_mouth_aperture());
         int model_result;PROFILE_JOB(FP_ACTORS, model_result=cinematic_models(frame));
@@ -17310,6 +17320,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     if(sfx_loaded) { ambient_shutdown();sfx_shutdown(); }
     menu_pvr_start();
     cinematic_stop();dialogue_stop();dialogue_music_kill();
+    cinema_devices=0;
     rumble_clear();memset(shake_translation,0,sizeof(shake_translation));memset(shake_rotation,0,sizeof(shake_rotation));   /* a skipped scene ends mid shake: the scripted effect is the scene's own */
     world_near_z=near_z=NEAR_Z_WORLD;   /* cinematics.c:257 cinematic_stop: rasterizer_set_near_clip_distance(0) */
     cinema_mode=0;camera_roll=0;focal=320.0f/.70020753821f;

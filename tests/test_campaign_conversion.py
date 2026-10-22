@@ -536,8 +536,8 @@ class HostRuntimeTests(unittest.TestCase):
         path.write_bytes(report['files']['a30.dccp'])
         self.run_host(path, 'load')
         pkg = cc.read_package(path)
-        self.assertEqual((pkg['version'], len(pkg['tracks'])), (6, 104))
-        self.assertEqual(85, sum(1 for t in pkg['tracks'] if t[2] & cc.TRACK_DORMANT))
+        self.assertEqual((pkg['version'], len(pkg['tracks'])), (6, 105))   # + save_cave_bridge (C3)
+        self.assertEqual(86, sum(1 for t in pkg['tracks'] if t[2] & cc.TRACK_DORMANT))
 
     def test_a30_route_in_the_runtime(self):
         # vehicles spec P-A4: the staged a30 package (build_map.py --map a30 --only campaign,campaign-runtime) in the C runtime. A host driver walks the

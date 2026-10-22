@@ -79,7 +79,8 @@ typedef enum { CINEMATIC_SOUND = 1, CINEMATIC_MUSIC = 2, CINEMATIC_MUSIC_STOP = 
                CINEMATIC_EFFECT = 6, /* hs effect_new: tag = the effe tag index, at pos facing (yaw, pitch) */
                /* hs player_effect_*: tag = CINEMATIC_FX_*, pos = the arguments (translation: horizontal, vertical, depth wu; rotation: yaw, pitch, roll degrees; rumble set:
                 * the two motors; rumble start: pos[0] maximum intensity, pos[1] attack seconds; rumble stop: pos[0] duration seconds) */
-               CINEMATIC_PLAYER_EFFECT = 7 } cinematic_event_type_t;
+               CINEMATIC_PLAYER_EFFECT = 7,
+               CINEMATIC_DEVICE = 8 /* hs device_set_position (volume 0) / device_set_power (volume 1): tag = the machine's scenario object name index, pos[0] = the desired position / power 0..1 */ } cinematic_event_type_t;
 enum { CINEMATIC_FX_TRANSLATION, CINEMATIC_FX_ROTATION, CINEMATIC_FX_RUMBLE_SET, CINEMATIC_FX_RUMBLE_START, CINEMATIC_FX_RUMBLE_STOP };
 typedef struct { cinematic_event_type_t type; uint32_t tag, source_object; int volume; float pos[3], yaw, pitch; } cinematic_event_t;
 

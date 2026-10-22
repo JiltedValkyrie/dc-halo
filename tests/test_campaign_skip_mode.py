@@ -244,7 +244,13 @@ class StaticInlineTests(unittest.TestCase):
 
     def test_the_map_can_skip_a_static(self):
         scripts = {"cutscene_bridge": ("static", "void", ["sleep", 99.0], [])}
-        c = compiled(("script", 1, "cutscene_bridge"), scripts)
+        module = campaign_maps.load("a30")
+        saved = module.SKIPPED_STATICS
+        module.SKIPPED_STATICS = {"cutscene_bridge": "in-level cutscene (spec D3b)"}   # a30 plays cutscene_bridge as a baked scene since C3: the mechanism is tested with the name it used to skip
+        try:
+            c = compiled(("script", 1, "cutscene_bridge"), scripts)
+        finally:
+            module.SKIPPED_STATICS = saved
         self.assertEqual([], c.code)
         self.assertEqual(["cutscene_bridge"], [k["op"] for k in c.skips])
         self.assertIn("D3b", c.skips[0]["reason"])

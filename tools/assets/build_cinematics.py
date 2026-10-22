@@ -55,7 +55,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import halotags as ht
 import recorded_paths as rp
-from convert_campaign import scripted_sound_durations, silent_conversation_durations
+from convert_campaign import scripted_sound_durations, device_effect_sound, DEVFX_KEYS, silent_conversation_durations
 from cutscene_profiles import normalize_representation, lod_code, row_offset
 
 NONE = 0xFFFFFFFF
@@ -96,6 +96,11 @@ VELOCITY = 29
 # player_effect_start (value[0] maximum intensity, value[1] attack time in SECONDS as the script gives it: :687 ticks = attack_time * 30), aux 2 player_effect_stop (value[0]
 # duration, :711). src/cinematic.c hands them to level.c as CINEMATIC_PLAYER_EFFECT, where the same code as the in-level scripted effect runs (shake in set_camera, rumble.c).
 SHAKE, RUMBLE = 30, 31
+# hs device_set_position <machine> <value> (aux 0; OpenCE hs.c:7568 device_set_desired_position_evaluate -> devices.c) and device_set_power (aux 1; devices.c device_set_power): arg the machine's
+# scenario object name index, value[0] the target position / the power, 0..1.
+# src/cinematic.c hands it to level.c as CINEMATIC_DEVICE, which sets the campaign device's desired position and runs devices_update on the scene clock, so a machine that moves in
+# the shot (a30's torpedo bridge in cutscene_bridge) is posed by the same code as in play. Only on a map that is not a10 (a10's movies draw machines at their bind pose).
+DEVICE = 32
 # a10's in-level handover after x20 (docs/CUTSCENE_CENSUS.md C2) is its own scene (campaign_maps/a10.py row "x20_handover", option tail), so that the skip window of x20
 # ends before it; its shot is the unit's camera at the row's player_camera flag
 HANDOVER_EYE_HEIGHT = 0.62   # characters\cyborg\cyborg 'standing camera height'
@@ -981,6 +986,11 @@ class Compiler:
             # player_effect_screen_fade_in / _out (player_effects.c:432-460): colour, short ticks, from now
             rgb = [min(1.0, max(0.0, float(val(i)))) for i in range(3)]
             self.emit(FADE, int(name == "fade_out"), max(0, min(32767, round(val(3)))), rgb)
+        elif name in ("device_set_position", "device_set_power"):
+            index = val(0)
+            self.emit(DEVICE, index, int(name == "device_set_power"), (min(1.0, max(0.0, float(val(1)))),))
+            for sound in self.device_sounds(index):   # the machine's effect sounds (devices.c device_effect_new) play from the scene: volume 0 rows put their samples in the scene's preload list
+                self.emit(SFX, sound, 0)
         elif name in PLAYER_EFFECTS:
             # player_effects.c scripted_player_effect_*: the arguments are constants of the script (val); level.c runs them on the scene clock like the in-level ones
             op, aux, count = PLAYER_EFFECTS[name]
@@ -1024,6 +1034,19 @@ class Compiler:
             out.append((tick, ATTACH, HELD_BASE + arg, arg, *(float(v) for v in attachment)))
             self.approximations["held_weapon"] += 1
         return out
+
+    def device_sounds(self, index):
+        """The snd! tags of a machine's device effects (open, close, opened, closed, depowered, repowered, delay: the same rows as campaign/devfx.bin), none for anything else."""
+        names = self.inventory.get("object names", [])
+        if not 0 <= index < len(names) or names[index]["object type"] != "device machine":
+            return ()
+        if self.markers is None:
+            from cinematic_markers import Markers
+            self.markers = Markers(self.inventory, MAP)
+        placement = self.inventory["machines"][names[index]["object index"]]
+        tag = self.markers.tags[self.inventory["machine palette"][placement["type"]]["name"]["tag_index"] & 0xFFFF]
+        sounds = (device_effect_sound(self.markers.map, tag.node, key) for key in DEVFX_KEYS)
+        return tuple(dict.fromkeys(s for s in sounds if s != NONE))
 
     def statement_name(self, datum):
         """The function a statement calls: its call node's text, or the script it runs."""
