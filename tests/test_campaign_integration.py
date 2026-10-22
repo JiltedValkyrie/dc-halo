@@ -73,6 +73,7 @@ static void apply_player_event(const campaign_event_t *e) { (void)e; }
 static void script_camera_set(uint32_t index,float ticks) { (void)index;(void)ticks; }
 static void camera_points_load(const char *path) { (void)path; }
 static void controls_load(const char *path) { (void)path; }   /* level.c: campaign/controls.bin (device controls, doors spec F1) */
+static void devfx_load(const char *path) { (void)path; }   /* level.c: campaign/devfx.bin (the sounds of the devices) */
 static void placed_bodies_load(const char *path) { (void)path; }   /* level.c: campaign/bodies.bin (scenario bipeds placed dead) */
 static void hud_game_screen_reset(void) {}
 static unsigned voice_read, voice_write;

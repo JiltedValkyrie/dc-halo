@@ -834,7 +834,7 @@ The gate does not count weapons (471 KB worst set) or the HUD tags (66 KB): the 
 so disc 1 goes over by about 35 MB. The size is the music: `music.bin` keeps every stitched version of a looping sound (a50 22.4 MB in 65 versions; the biggest tag is 9 versions, 4.8 MB). The runtime plays one random version per start, so the
 disc pays for variety only. Measured savings (manifest sizes): two versions per tag a50 8.6 MB, b30 9.5, b40 10.2 (a30 8.6); one version a50 11.4, b30 12.5, b40 13.5 (a30 10.6). This is a Dreamcast departure (disc capacity) that is NOT applied: the lead / user decide.
 
-## Machine and control sounds: device effects (2026-10-22, coded, host tested, level hook pending, not booted, not heard)
+## Machine and control sounds: device effects (2026-10-22, coded, host tested, SH4 compiled, not booted, not heard)
 
 Gap: doors, platforms and controls were silent (docs/AUDIO.md "Device controls": "the port is SILENT"). OpenCE traced:
 
@@ -852,4 +852,4 @@ bound devices (another BSP's are out of earshot). The staged copies: `build_map.
 They are not in the `sfx_areas.py` gate (the table is written by the campaign step, which runs after sfx): at most 55 KB a map, inside the 175 KB margin of the worst bank estimate.
 Departures: only the first `snd!` of an effect (an `effe` can hold more sounds, particles and decals); the sound is at the bounding sphere centre (`object_impulse_sound_new` uses the object origin), with the port's one distance law (`world_sound`); a
 device not in the loaded BSP is silent. Not done: the machines' looping sounds (`lsnd` attachments: a10 klaxon, airlock, blast_door, a10_shield_generator; a30 beam_emitter, a30_bridge, b30computer; a50_holo, a50_prison_door) need the attachment
-player for devices (function state and a marker position), the next piece. Host: `tests/devices_test.c` (delay once, start, stop, power group, control on / off / denied, other BSP silent), `tests/test_campaign_conversion.py test_real_devfx_rows_name_machine_sounds`.
+player for devices (function state and a marker position), the next piece. Level (`level.c`): `devfx_load` next to `controls_load`, the preload of `device_fx_tags` in the campaign sound preload, and after `devices_update` the drain `devices_pop_sound` -> `world_sound` (volume 200). Host: `tests/devices_test.c` (delay once, start, stop, power group, control on / off / denied, other BSP silent), `tests/test_campaign_conversion.py test_real_devfx_rows_name_machine_sounds`.
