@@ -9,7 +9,7 @@ mode reached from the main menu. It never runs during a game, it writes nothing 
 ## What the user asked for
 
 - A main-menu entry, DREAMCAST MAGIC. It shows one model at a time, at the best quality the port can draw: Halo's best LOD, full-size textures (512 where authored), detail map and reflection on.
-- Tabs: HEROES (the Halo ring is in this tab), HUMANS, COVENANT, VEHICLES, WEAPONS, PROPS.
+- Tabs: HEROES (the Halo ring is in this tab), HUMANS, ENEMY, VEHICLES, WEAPONS, PROPS. ENEMY has sub-tabs COVENANT / FLOOD / FORERUNNER (user, 2026-10-22).
 - Controls:
   - Right stick orbits the camera around the model, so the backdrop shows behind it.
   - Left stick pans the camera. The pan is clamped so the model never leaves the screen completely.
@@ -23,6 +23,7 @@ mode reached from the main menu. It never runs during a game, it writes nothing 
 User rulings, 2026-10-22:
 1. The gallery is an exception to the "no super high on characters / vehicles" ruling. It shows Halo's own best LOD from the tag. Gameplay is unchanged.
 2. The whole gallery (disc 1 and disc 2 models) goes on both discs.
+3. Cortana is only ever the Halo 2 model in Halo: DCE. The gallery shows the H2 model; her Halo CE model is not an entry.
 
 ## Lead's conditions
 
@@ -67,7 +68,7 @@ Model -> graph is the `antr_tag` of the model rows in the same files. Idle comes
 | model | disc | top | base textures | idle |
 |---|---|---|---|---|
 | characters/cyborg (Master Chief) | 1+2 | 2016t / 2256v | cyborg 512x512 | stand idle |
-| characters/cortana | 1+2 | 2223t / 1735v (CE); the port shows the H2 swap, 2551t | cortana_body 512x512 | stand idle |
+| Cortana, Halo 2 model (import/prefer, H1 rig) | 1+2 | 2551t (H2 hollywood) | H2 base 512 | stand idle (cortana graph) |
 | characters/captain (Keyes) | 1+2 | 1309t / 1036v | captain_body 512x256, head 256 | stand idle |
 | cinematics/johnson (Sgt. Johnson) | 1+2 | count at G1 | count at G1 | stand idle (own johnson graph) |
 | characters/monitor (343 Guilty Spark) | 2 | not in export (count at G1) | - | stand idle |
@@ -83,7 +84,7 @@ Model -> graph is the `antr_tag` of the model rows in the same files. Idle comes
 | characters/pilot | 1 | 2036t / 1747v | pilot_body 512x512 | bind (only the x30 cinematic graph, no stand seat) |
 | characters/captain_ingame/fatigues | 2 | not in export | - | stand idle (marine graph) |
 
-### COVENANT
+### ENEMY / COVENANT
 
 | model | disc | top | base textures | idle |
 |---|---|---|---|---|
@@ -94,7 +95,13 @@ Model -> graph is the `antr_tag` of the model rows in the same files. Idle comes
 | characters/hunter | 1+2 | 2006t / 2170v | 256 | stand idle (weapon row) |
 | characters/engineer | 1 | 700t / 588v | engineer 512x512 | bind (no graph built) |
 
-Flood and Sentinels (disc 2; not in export, counted at G1): flood_infection, floodcarrier, floodcombat_human, floodcombat elite and flood_captain all have a stand idle; sentinel has one in a weapon row. **Open for the user:** the asked tabs have no FLOOD tab. The proposal is to list them at the end of COVENANT, with the small font tagging them FLOOD / FORERUNNER.
+### ENEMY / FLOOD (all disc 2, not in export, counted at G1)
+
+flood_infection, floodcarrier, floodcombat_human, floodcombat elite, flood_captain: all stand idle.
+
+### ENEMY / FORERUNNER (all disc 2, not in export, counted at G1)
+
+sentinel: stand idle (weapon row). monitor (343 Guilty Spark) stays in HEROES.
 
 ### VEHICLES (all bind: no stand seat in their graphs)
 
@@ -148,7 +155,5 @@ Flood and Sentinels (disc 2; not in export, counted at G1): flood_infection, flo
 
 ## Open items
 
-- Cortana: show the H2 swap (the model the port uses) or her Halo CE model (2223t)? Proposal: the H2 swap, labelled HALO 2 MODEL, because the gallery shows what the port uses.
-- Flood / Sentinel placement (above).
 - Models not in export/3d (all disc 2): counted when G1 builds them.
 - The menu restyle mock (G5) goes to the user first.
