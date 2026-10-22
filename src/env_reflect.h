@@ -38,7 +38,18 @@
 #define ENV_POLE_SLOPE_TESS1 (1.0f / 0.05f)   /* real visor, worst weighted uv error 0.027 (first tessellation) and 0.014 (second) against the acceptance 0.1 (base mesh 0.043) */
 #define ENV_POLE_START_TESS2 0.995f
 #define ENV_POLE_SLOPE_TESS2 (1.0f / 0.03f)
-#define ENV_Z_BIAS 1.0003f          /* the pass is drawn over its own base pass with depth GEQUAL: nudged nearer so equal z survives the rasteriser's rounding */
+/* The model depth ladder. Every layer over an object's opaque pass (its base pass, depth GREATER, writing z) is a GEQUAL, no z write pass, nudged nearer in 1/w by a fixed factor so that
+ * equal z survives the rasteriser's rounding (the base pass sends strips, a layer separate triangles or its own strips: the plane setup differs in the last bits). Layers that cover each other
+ * need DIFFERENT rungs, else they tie and flicker: the Chief's armour carries all four, in this order. One rung is 3e-4, the margin the reflection pass has run with since the visor (2500 to
+ * 5000 float32 ulps of 1/w, and a factor, so it holds at every distance: a rung is 0.0003 wu at 1 wu, 0.0015 wu at 5 wu, 0.003 wu at 10 wu). Not OpenCE (one multitexture pass, ZFUNC EQUAL).
+ *   base                   1.0000   the opaque pass
+ *   OBJECT_DETAIL_Z_BIAS   1.0003   level.c draw_regions detail branch -> emit (emit_z_scale): boulders, trunks, the Chief's armour and hands
+ *   ENV_Z_BIAS             1.0006   the reflection passes: env_vertices, ring_vertices, matcap_vertices, glass_vertices (xf_scr for unclipped triangles, emit_z_scale in draw_part for clipped ones)
+ *   ENV_SHIELD_Z_BIAS      1.0009   the shield flare on the arms and models (shield_vertices, draw_shield_part)
+ * ENV_Z_BIAS was 1.0003 and OBJECT_DETAIL_Z_BIAS was added at the same value: the Chief's reflection tied with his detail layer (user). */
+#define OBJECT_DETAIL_Z_BIAS 1.0003f
+#define ENV_Z_BIAS 1.0006f
+#define ENV_SHIELD_Z_BIAS 1.0009f
 
 /* object_lights.c:469-482 default_object_lighting.reflection_tint_color { alpha, red, green, blue }. HYPOTHESIS for the port: the real value comes
  * from the object's lightmap samples (object_lights.c:2347-2353), which this port does not export; the default is what OpenCE uses without one. */

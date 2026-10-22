@@ -317,9 +317,29 @@ Departures (Dreamcast):
 - **Object layer depth nudge (user boot, a30 boulders: "texture shimmer / stripes").** Equal z was not enough: the base pass sends model strips
   (`mstrip`) and the layer separate triangles (`emit`), and the rasteriser's plane setup differs by rounding between the two, so GEQUAL lost
   about half the pixels. `level.c draw_regions` (detail mode) now draws the layer with `emit_z_scale = OBJECT_DETAIL_Z_BIAS` (1.0003: 0.03% nearer in 1/w,
-  the same nudge as `ENV_Z_BIAS` for the reflection pass, under a millimetre at 2 wu). It covers boulders, trunks and the Chief's armour and hands
+  0.0006 wu at 2 wu). It is one rung of the model depth ladder in `env_reflect.h` (see below). It covers boulders, trunks and the Chief's armour and hands
   (all go through that branch); the BSP's world layers are unchanged (nobody reported stripes there). Not OpenCE: its detail pass is one
   multitexture pass with ZFUNC EQUAL, there is nothing to fight. Not booted: look at a30 boulders from 1 to 12 wu (the layer's range) while moving the camera.
+
+## Model depth ladder (the Chief's reflection tied with his detail layer)
+
+User: "the Chief's reflection layer sits at the same level as the detail and flickers". The object detail nudge above (1.0003) was added at the value `ENV_Z_BIAS` already
+had, so on the Chief's armour and hands the reflection pass and the detail layer drew at the SAME depth (both GEQUAL, no z write, over the base pass): a tie, decided
+pixel by pixel by rounding. `src/env_reflect.h` now holds the whole ladder, each rung one step of 3e-4 (the margin the reflection pass has run with; 2500 to 5000
+float32 ulps of 1/w, a factor, so it holds at every distance: 0.0003 wu at 1 wu, 0.0015 at 5, 0.003 at 10, the x10 shot):
+
+| layer | factor | drawn by |
+| --- | --- | --- |
+| base pass | 1.0000 | the opaque pass (depth GREATER, writes z) |
+| object detail | `OBJECT_DETAIL_Z_BIAS` 1.0003 | `draw_regions` detail branch -> `emit` (`emit_z_scale`): boulders, trunks, armour, hands |
+| reflection | `ENV_Z_BIAS` 1.0006 | `env_vertices`, `ring_vertices`, `matcap_vertices`, `glass_vertices`; the first person arms too (`viewmodel_env`, same `draw_env_part`) |
+| shield flare | `ENV_SHIELD_Z_BIAS` 1.0009 | `shield_vertices` (`draw_shield_part`, env_mode 6) |
+
+Also fixed in the same change: only unclipped triangles got the reflection / shield nudge (it was applied to `xf_scr`, which a triangle with a corner at the near plane or
+past the guard band does not use); those go through `clip_emit` -> `emit` at exactly the base pass's depth. First person hands near the camera clip often. `draw_part` now sets
+`emit_z_scale` to the layer's rung for `env_mode` and restores it after. `ENV_Z_BIAS` rose from 1.0003 for every reflection pass (vehicles, glass, matcap too), not only the Chief:
+a second rung of 0.03% is invisible and a per-model factor would need more code than it saves. Not OpenCE (its detail and reflection are shader passes). Not booted: look at the Chief's
+armour at 1 to 5 wu in a30 third person / the Warthog seat, the first person hands under ARMOUR REFLECTIONS, the x10 cutscene Chief and the shield hit flare for flicker.
 
 ## The Chief (VIDEO OBJECTS ARMOUR DETAIL)
 

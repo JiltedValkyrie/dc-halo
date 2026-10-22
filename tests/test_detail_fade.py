@@ -67,7 +67,40 @@ class DetailFadeTests(unittest.TestCase):
         self.assertLess(scaled, regions.index("draw_part(m, part, 0, m->cull[shader]);", scaled))
         self.assertLess(regions.index("draw_part(m, part, 0, m->cull[shader]);", scaled), regions.index("emit_z_scale = 1.0f;", scaled))
         self.assertEqual(text.count("emit_z_scale = OBJECT_DETAIL_Z_BIAS;"), 1)
-        self.assertRegex(text, r"#define OBJECT_DETAIL_Z_BIAS 1\.0003f")
+        self.assertRegex((ROOT / "src/env_reflect.h").read_text(encoding="utf-8"), r"#define OBJECT_DETAIL_Z_BIAS 1\.0003f")   # the ladder (test_model_depth_ladder_has_no_ties)
+
+    def test_model_depth_ladder_has_no_ties(self):
+        # user: "the Chief's reflection layer sits at the same level as the detail and flickers". Detail, reflection and shield flare are GEQUAL no-z-write layers over the same base
+        # pass; two with one factor tie. The ladder lives in env_reflect.h; the Chief's armour carries all of it.
+        header = (ROOT / "src/env_reflect.h").read_text(encoding="utf-8")
+        rung = {n: float(re.search(r"#define %s ([0-9.]+)f" % n, header).group(1)) for n in ("OBJECT_DETAIL_Z_BIAS", "ENV_Z_BIAS", "ENV_SHIELD_Z_BIAS")}
+        self.assertLess(1.0, rung["OBJECT_DETAIL_Z_BIAS"])
+        self.assertLess(rung["OBJECT_DETAIL_Z_BIAS"], rung["ENV_Z_BIAS"])
+        self.assertLess(rung["ENV_Z_BIAS"], rung["ENV_SHIELD_Z_BIAS"])
+        # every step is at least the 3e-4 the reflection pass has run with, and survives float32 rounding of 1/w at any distance (the Chief at 0.1 to 40 wu, fsrra's 2^-21 error on top)
+        import numpy as np
+        steps = [1.0, rung["OBJECT_DETAIL_Z_BIAS"], rung["ENV_Z_BIAS"], rung["ENV_SHIELD_Z_BIAS"]]
+        for lo, hi in zip(steps, steps[1:]):
+            self.assertGreaterEqual(hi / lo - 1.0, 2.9e-4)
+        for d in np.linspace(0.1, 40.0, 400):
+            inv = np.float32(1.0) / np.float32(d)
+            err = 1.0 + 2.0 ** -21
+            z = [np.float32(inv * np.float32(s)) for s in steps]
+            for a, b in zip(z, z[1:]):
+                self.assertGreater(float(b) / err, float(a) * err, f"rungs tie at {d:.2f} wu")
+        text = self.level()
+        self.assertNotIn("#define OBJECT_DETAIL_Z_BIAS", text)           # one definition, in the ladder
+        self.assertNotIn("#define ENV_Z_BIAS", text)
+        self.assertIn("xf_scr[i * 4 + 2] *= ENV_SHIELD_Z_BIAS;", self.body(text, "static __attribute__((noinline)) void shield_vertices("))
+        self.assertNotIn("ENV_Z_BIAS", self.body(text, "static __attribute__((noinline)) void shield_vertices("))
+        for fn in ("env_vertices", "ring_vertices", "matcap_vertices", "glass_vertices"):
+            self.assertIn("xf_scr[i * 4 + 2] *= ENV_Z_BIAS;", self.body(text, f"static __attribute__((noinline)) void {fn}("))
+        # the triangles a layer sends through clip_emit -> emit take the same rung: set around the triangle loop of draw_part for env_mode, restored after
+        part = self.body(text, "static __attribute__((noinline)) void draw_part(")
+        self.assertIn("if (env_mode) emit_z_scale = env_mode == 6 ? ENV_SHIELD_Z_BIAS : ENV_Z_BIAS;", part)
+        self.assertLess(part.index("const float outer_z_scale = emit_z_scale;"), part.index("if (env_mode) emit_z_scale"))
+        self.assertLess(part.index("if (env_mode) emit_z_scale"), part.index("clip_emit(&xf[a * XF_STRIDE]"))
+        self.assertLess(part.index("clip_emit(&xf[a * XF_STRIDE]"), part.index("emit_z_scale = outer_z_scale;"))
 
     def test_specular_only_on_detail_headers(self):
         body = self.body(self.level(), "static void make_headers(")

@@ -341,10 +341,7 @@ typedef struct {
  * no multitexture, so each layer is its own TR-list pass over the chunk with the base pass's exact positions (same z). DCBS v5
  * side blob (convert_bsp.py): per material 2 layers, 0 = primary or secondary detail, 1 = micro detail. */
 #define DETAIL_PASS 1                /* 0 drops the pass (A/B profiling) */
-/* An object detail layer (boulders, pine trunks, the Chief's armour) is a GEQUAL no-z-write TR pass over the object's own opaque pass. The base pass sends strips (mstrip) and the layer
- * separate triangles, and the rasteriser's plane setup differs by rounding between the two, so at exactly equal depth half the pixels lost the test: stripes that shimmer as the camera
- * moves (user, a30 boulders). Dreamcast departure: the layer is drawn 0.03% nearer (the same nudge as ENV_Z_BIAS for the reflection pass), far below anything visible. */
-#define OBJECT_DETAIL_Z_BIAS 1.0003f
+/* Object detail layer depth: OBJECT_DETAIL_Z_BIAS, one rung of the model depth ladder in env_reflect.h (base < detail < reflection < shield flare). */
 #define DETAIL_FAR 12.0f             /* world units: default detail distance (menu.h video_detail_distance default) */
 /* VIDEO MORE detail distance (video_apply_options; 0 = off), a Dreamcast fill-rate option on top of the converter's grey-mip
  * distance: draw_detail stops here, and the layer fades to neutral over its last 30% (detail_fade.h). Native bump has its own
@@ -5780,7 +5777,7 @@ static __attribute__((noinline)) void shield_vertices(const model_t *m, const ui
         if (!(o[5] + o[6] + o[7] > 0.004f))
             xf_out[i] |= OUT_DARK;
         if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD))) {
-            xf_scr[i * 4 + 2] *= ENV_Z_BIAS;
+            xf_scr[i * 4 + 2] *= ENV_SHIELD_Z_BIAS;
             xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
         }
     }
@@ -6282,6 +6279,8 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
     if (show_stats == STATS_ASSETS) asset_stats_part(&asset_stats, m->tag, vertex_count, index_count / 3);
     uint32_t s1 = UINT32_MAX, s2 = UINT32_MAX;   /* the running strip's last two vertices */
     mstrip_open = 0;
+    const float outer_z_scale = emit_z_scale;   /* a reflection / shield layer's clipped triangles (clip_emit -> emit) take the layer's rung like its strips (xf_scr above) did; the detail layer's is set by draw_regions */
+    if (env_mode) emit_z_scale = env_mode == 6 ? ENV_SHIELD_Z_BIAS : ENV_Z_BIAS;
     const pvr_poly_hdr_t *const rain = detail_mode || env_mode ? NULL : rain_hdr;   /* Cortana's code rain: record what is sent (rain_replay) */
     uint32_t rain_n = 0;
     const uint8_t reject = env_mode >= 3 ? OUT_PLANES | OUT_DARK : OUT_PLANES;   /* the matcap and glass passes also drop a triangle that adds nothing */
@@ -6323,6 +6322,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         }
     }
     mstrip_close();
+    emit_z_scale = outer_z_scale;
     if (rain && rain_n && rain_n < RAIN_SEQ_MAX - 4)   /* a part that filled the record is left as it is: a half strip set would show seams */
         rain_replay(vertex_count, rain_n);
     if (timed) {
