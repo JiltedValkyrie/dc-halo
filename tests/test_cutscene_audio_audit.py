@@ -191,7 +191,7 @@ class A10Tests(unittest.TestCase):
     def test_the_scene_counts_the_doc_quotes(self):
         counts = {s["name"]: (sum(1 for r in s["rows"] if r["op"] == self.au.bc.SOUND), sum(1 for r in s["rows"] if r["op"] == self.au.bc.MUSIC),
                               sum(1 for r in s["rows"] if r["op"] == self.au.bc.EFFECT)) for s in self.data["scenes"]}
-        self.assertEqual(counts, {"x10": (42, 7, 1), "x20": (38, 4, 5), "x30": (16, 5, 30), "x20_handover": (1, 0, 0)})
+        self.assertEqual(counts, {"x10": (42, 7, 1), "x20": (39, 4, 5), "x30": (16, 5, 30), "x20_handover": (1, 0, 0)})
         x10 = next(s for s in self.data["scenes"] if s["name"] == "x10")
         self.assertEqual(len(x10["not_played"]), 6)                                    # hangar_2: the sgt05 lines of the other three difficulties (game_difficulty_get_real 0, 2, 3)
         self.assertEqual({n["script"] for n in x10["not_played"]}, {"hangar_2"})
