@@ -265,6 +265,15 @@ The Cortana package is the Halo 2 Cortana from the user's own Halo 2 disc, retar
 4. Map build: the `preferred-models` step (a10, d40). She is never a card (user ruling 2026-10-20): `characters\cortana\` is in
    `bake_impostors.EXCLUDE` / `cutscene_profiles.EXCLUDE_PREFIXES` and no longer defaults to Card in cutscenes; a profile row that
    still asks for a card gets the "will draw the model" warning.
+   b40 and c40 (user request 2026-10-22) draw her as `characters\cortana\halo_enhanced\halo_enhanced` (3460 triangles, the Halo 1
+   enhanced model), which the swap above never touched. It has the same rig as `characters\cortana\cortana`: 41 nodes, 4 markers,
+   the node and marker tables byte for byte equal (sha1 `RIG_SHA1`, checked by `apply_preferred_models.rig_sha1`; the same bind
+   pose, so the same `BONE_MAP` and the same package skin). `apply_preferred_models.PREFER_ALSO` therefore builds the one package
+   onto that model too (donor still `characters\cortana\cortana`; a model whose rig differs is refused), with its own bitmap tags
+   `preferred\characters\cortana\halo_enhanced\halo_enhanced\<material>` and the same 512 px cutscene entry (`HERO512_PREFERRED`).
+   Runtime: `src/level.c is_cortana_model_name` (additive dim, code rain, 512 px map, hero tier, hologram draw) and
+   `convert_models.HERO_MODELS` / `tools/mapeditor/state.py HERO_MODELS` (a hero: no QEM character tiers, no low actor version)
+   know both names. Model 91,324 B -> 158,212 B in b40 and c40; only the BSPs that place her (`b40_c`, `c40_c`) move, +66,888 B each.
 Her animations stay the Halo 1 graph and a10 cinematic clips (OpenCE behaviour); only mesh, skin and texture change.
 
 ## Collision features (`bsp/<name>.dcm`, DCMF v2, 2026-10-21)

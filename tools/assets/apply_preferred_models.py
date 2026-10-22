@@ -8,6 +8,10 @@ Layout maps straight to a retail model path::
 The package donor must be that exact same retail model.  This keeps the retail
 model tag, node tree, markers and animation graph; only its DCMD geometry and
 base bitmap are replaced.  A missing prefer directory is deliberately a no-op.
+
+One package may also serve a second retail model of byte-identical rig (PREFER_ALSO): b40 and c40 draw Cortana as
+characters\\cortana\\halo_enhanced\\halo_enhanced, the same 41 nodes and 4 markers (and bind pose) as the a10 / d40 characters\\cortana\\cortana,
+so the Halo 2 Cortana package (donor characters\\cortana\\cortana) is built onto it with its own bitmap tags and no second file.
 """
 from __future__ import annotations
 
@@ -27,12 +31,30 @@ ROOT = Path(__file__).resolve().parents[2]
 # (target path, material) whose texture also gets the cutscene-only 512 px entry (src/hero512.h, convert_bitmaps.encode_hero512): Cortana's H2 map, 512 px in her
 # package; the 128 px gameplay entry (custom_models.MAX_SIDE) is unchanged. The rain tile and every other package texture stay as they are.
 HERO512_PREFERRED = {("characters\\cortana\\cortana", "cortana")}
+HERO512_PREFERRED.add(("characters\\cortana\\halo_enhanced\\halo_enhanced", "cortana"))
+# package target path -> further retail models built from the same package. Their node and marker tables must be the donor's byte for byte
+# (RIG_SHA1, checked by rig_sha1 on the model being replaced): the package's skin.json names H1 node indices and its mesh stands in that bind pose.
+PREFER_ALSO = {"characters\\cortana\\cortana": ("characters\\cortana\\halo_enhanced\\halo_enhanced",)}
+# sha1 of the DCMD node table + marker table of the retail model a package is made for (a10 / d40 cortana == b40 / c40 halo_enhanced, checked 2026-10-22)
+RIG_SHA1 = {"characters\\cortana\\cortana": "4a3a4d42ebc9a1b81b96bcb7254506efa12d5cd4"}
 PREFER = ROOT / "import" / "prefer"
 
 
 def target_path(package: Path) -> str:
     """``import/prefer/a/b.dcactor`` -> retail tag path ``a\\b``."""
     return "\\".join(package.relative_to(PREFER).with_suffix("").parts)
+
+
+def targets(package: Path) -> list[str]:
+    """The retail model paths a package is built onto: its own path, then PREFER_ALSO's."""
+    path = target_path(package)
+    return [path, *PREFER_ALSO.get(path, ())]
+
+
+def rig_sha1(blob: bytes) -> str:
+    """sha1 of a DCMD model's node table (parent, bind translation, rotation) and marker table: the rig a package skins onto."""
+    parts = cm.donor_parts(blob)
+    return hashlib.sha1(parts["nodes"] + parts["markers"]).hexdigest()
 
 
 def packages() -> list[Path]:
@@ -102,11 +124,13 @@ def apply(root: Path) -> dict:
     by_name = {row["name"]: row["tag"] for row in infos if "error" not in row}
     info_by_tag = {row["tag"]: row for row in infos if "error" not in row}
     updated = []
-    for package in found:
-        path = target_path(package)
+    for package, path in [(package, path) for package in found for path in targets(package)]:
         tag = by_name.get(path)
         if tag is None or tag not in model_rows:
             continue  # A map need not contain every preferred retail model.
+        own = target_path(package)
+        if path != own and rig_sha1(model_rows[tag]) != RIG_SHA1[own]:
+            raise cm.CustomModelError(f"{root.name}: {path!r} has not the rig of {own!r}; its package cannot skin onto it")
         previous = info_by_tag[tag].get("preferred")
         here = str(package.relative_to(ROOT))
         if previous:
@@ -138,8 +162,8 @@ def apply(root: Path) -> dict:
             # model keeps its node tree and markers, so it is its own donor: build it again with fresh bitmaps.
         pkg = cm.read_package(package)
         donor = pkg["meta"].get("donor")
-        if donor != path:
-            raise cm.CustomModelError(f"{package}: donor {donor!r} must equal replacement target {path!r}")
+        if donor != own:
+            raise cm.CustomModelError(f"{package}: donor {donor!r} must equal replacement target {own!r}")
         groups = cm.parse_obj_materials(pkg["obj"])
         materials = {name: (pkg["meta"].get("materials") or {}).get(name) or {} for name in groups}
         if not materials:

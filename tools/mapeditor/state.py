@@ -52,7 +52,8 @@ LOD_LABEL = {None: "Auto", "high": "High", "low": "Low"}
 LOD_PLAIN = {None: "Automatic", "high": "Always high", "low": "Always low"}
 LOD_IDS = {"auto": None, "high": "high", "low": "low"}
 # src/level.c HERO_MODELS: these keep their high version whatever the editor says (tests pin the list against level.c)
-HERO_MODELS = ("characters\\cortana\\cortana", "characters\\captain\\captain", "characters\\cyborg\\cyborg", "scenery\\halo\\halo")
+HERO_MODELS = ("characters\\cortana\\cortana", "characters\\cortana\\halo_enhanced\\halo_enhanced", "characters\\captain\\captain", "characters\\cyborg\\cyborg",
+               "scenery\\halo\\halo")
 ACTOR_LOW_DISTANCE = 12.0        # src/level.c ACTOR_LOW_DISTANCE: Automatic lowers a character past this (wu)
 WU_METERS = 3.048                # one Halo world unit is 10 feet
 HERO_TEXT = "The game always shows heroes in full detail."

@@ -189,7 +189,7 @@ SLOT_NAMES = ("super low", "low", "medium", "high", "super high")
 # Characters: near retains its existing budget. Far is now the lowest valid authored
 # Halo geometry, whole (2026-10-21 covenant feedback/visibility request). Never alias
 # that far slot to a decimated near copy. Heroes keep their dedicated tier policies.
-HERO_MODELS = {"characters\\cortana\\cortana", "characters\\captain\\captain", "characters\\cyborg\\cyborg"}
+HERO_MODELS = {"characters\\cortana\\cortana", "characters\\cortana\\halo_enhanced\\halo_enhanced", "characters\\captain\\captain", "characters\\cyborg\\cyborg"}
 # The Chief is Halo's own levels of detail, never decimated (user ruling 2026-10-21: the decimated 1200 / 1600 / 153 versions were "nightmare
 # fuel"; the far one lost its shins and floated its arms). Slot names as region permutations store them: near (lod0, OBJECT DETAIL Performance),
 # far (lod1), then the OBJECT DETAIL Balanced / Fidelity / Xtreme near geometries (the tier table, src/model_tier.h). Every geometry keeps its own

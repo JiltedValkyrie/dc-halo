@@ -329,7 +329,7 @@ class CutsceneHeldWeaponTests(unittest.TestCase):
         rule = level_function("cine_held_card_test")
         self.assertIn("weapon_def(k)", rule)                                           # a weapon model of weapons.bin, the models hold_weapon / capture_held already draw as cards
         self.assertIn(r'"characters\\captain\\captain"', rule)
-        self.assertIn(r'"characters\\cortana\\cortana"', rule)
+        self.assertIn("is_cortana_model_name(name)", rule)                            # both retail Cortanas (a10 / d40 cortana, b40 / c40 halo_enhanced)
 
 
 if __name__ == "__main__":
