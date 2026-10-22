@@ -398,8 +398,6 @@ static int *material_texture;   /* pak entry index, -1 none */
 static bsp_detail_layer *detail_layers;   /* DCBS v5: 2 per material, aliases the file; NULL before v5 */
 static int (*material_detail_texture)[2];   /* pak entry per material and layer, -1 none; NULL without detail_layers */
 static bsp_world_env *world_env;           /* DCBS v6: one per material, aliases the file; NULL before v6 */
-/* DCBS v7 texture animation (texanim.h, tools/assets/texanim.py bsp_table; CE fidelity Phase C): @128 offset, @132 record count, 80 B records each
- * naming its material. bsp_texanim_of: per material the record index, TEXANIM_NONE none (NULL: no table). bsp_texanim_xf: this frame's transform per
 /* Flowing water (swat) and flowing river / waterfall / coolant shaders (schi, convert_bsp.py river_flow): a world_env row with WATER_ROW or FLOW_ROW set. Its
  * detail layer 0 is the moving picture (a ripple, the waterfall colour), scrolled by the row's cube field (draw_detail) and drawn out to FLOW_REACH
  * whatever DETAIL DISTANCE says (the Dreamcast departure of docs/MAPS.md "Water"): a river that stands still past 24 wu is not a river. */
@@ -410,6 +408,8 @@ static uint32_t flow_materials;   /* how many materials of this BSP are flowing 
 static inline const bsp_world_env *flow_row(uint32_t material) {
     return world_env && (world_env[material].flags & (WATER_ROW | FLOW_ROW)) ? &world_env[material] : NULL;
 }
+/* DCBS v7 texture animation (texanim.h, tools/assets/texanim.py bsp_table; CE fidelity Phase C): @128 offset, @132 record count, 80 B records each
+ * naming its material. bsp_texanim_of: per material the record index, TEXANIM_NONE none (NULL: no table). bsp_texanim_xf: this frame's transform per
  * record, evaluated once a list by texanim_clock (a BSP has no render animation, rasterizer_xbox_environment.c:3184, so no object values and no fade). */
 static texanim_rec_t *bsp_texanim;
 static uint8_t *bsp_texanim_of;
@@ -1215,11 +1215,11 @@ static int load_assets(const char *name) {
         if (*(uint32_t *)(bsp + 4) >= 6 && env_off && !(env_off & 3) && env_count == counts[0] &&
             env_off <= (uint32_t)n && (uint32_t)n - env_off >= env_count * sizeof(*world_env))
             world_env = (bsp_world_env *)(bsp + env_off);
-    }
-    bsp_texanim_load((uint32_t)n);   /* v7 texture animation table (texanim.h) */
         flow_materials = 0;
         for (uint32_t i = 0; world_env && i < env_count; i++)
             if (world_env[i].flags & (WATER_ROW | FLOW_ROW)) flow_materials++;
+    }
+    bsp_texanim_load((uint32_t)n);   /* v7 texture animation table (texanim.h) */
     load_phase("bsp dcb");
 
     if (!pak) {
@@ -10162,7 +10162,9 @@ static void draw_detail(void) {
     detail_xf_chunk = NULL;   /* draw_part reused xf */
     const float detail_far_sq = detail_far * detail_far;
     const float bump_far_sq = bump_far * bump_far;
+    const float flow_far = far_gameplay < FLOW_REACH ? far_gameplay : FLOW_REACH, flow_far_sq = flow_far * flow_far;
     const float far_sq = detail_far_sq > bump_far_sq ? detail_far_sq : bump_far_sq;
+    const float loop_far_sq = flow_materials && flow_far_sq > far_sq ? flow_far_sq : far_sq;
     for (uint32_t k = 0; material_detail_texture && world && k < chunk_order_count && verts_left > 6; k++) {
         float d = chunk_order[k].d;
         if (d > loop_far_sq)
@@ -10291,9 +10293,7 @@ static void draw_world_reflections(void) {
             world_env_shade.pole_start = MATCAP_POLE_START;
             world_env_shade.pole_slope = MATCAP_POLE_SLOPE;
             matcap_fog = fog_on && fog_sent_valid;   /* the pass is unfogged (an additive layer must not add the fog colour): the vertices scale by the fog instead */
-    const float flow_far = far_gameplay < FLOW_REACH ? far_gameplay : FLOW_REACH, flow_far_sq = flow_far * flow_far;
             xf_left -= c->vertex_count;
-    const float loop_far_sq = flow_materials && flow_far_sq > far_sq ? flow_far_sq : far_sq;
             prof_mc_wall += c->vertex_count;
             pvr_prim(&matcap_hdr, sizeof(matcap_hdr));
         } else {
