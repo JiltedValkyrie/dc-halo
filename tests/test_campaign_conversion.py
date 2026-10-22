@@ -582,6 +582,30 @@ class HostRuntimeTests(unittest.TestCase):
         self.assertTrue(targets and set(targets) == dormant)
         self.assertTrue(all(t[2] in (0, 1, 2) for i, t in enumerate(pkg['tracks']) if i not in dormant))   # the stage gates of a10 are untouched
 
+    def test_real_a10_level_music_ends_before_the_bridge_and_end_scenes(self):
+        """mission_bridge (set $play_music_a10_01 0 before game_save and cinematic_x20) ends the cryo music; the hand track dc_bridge kept the flag
+        set. A movie also waits 12 ticks after its save (OpenCE keeps every hs thread running during a cinematic; the port's single pending event
+        froze the music thread that answers a cleared flag), so x20 and x30 no longer play over the level music."""
+        if not (ROOT / "assets_build/a10/campaign/scripts.json").exists(): self.skipTest("local scenario not extracted")
+        report = {}
+        cc.package(ROOT / "assets_build/a10", dry_run=True, report=report)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "a10.dccp"
+            path.write_bytes(report["files"]["a10.dccp"])
+            pkg = cc.read_package(path)
+        compiler = report["compiler"]
+        code, movie = pkg["instructions"], cc.EVENT["movie"]
+        scenes = [i for i, row in enumerate(code) if row[0] == cc.OPS["event"] and row[1] == movie and row[2] > 0]
+        self.assertEqual(2, len(scenes))
+        for i in scenes:
+            self.assertEqual(cc.OPS["delay"], code[i - 1][0], "no settle delay before the scene")
+            self.assertEqual(12.0, pkg["predicates"][code[i - 1][1]][2])
+        bridge = next(t for t in pkg["tracks"] if t[3].rstrip(b"\0") == b"dc_bridge")
+        slot = compiler.gslot_map[compiler.globals["play_music_a10_01"]]
+        clears = [row for row in code[bridge[0]:scenes[0]] if row[0] == cc.OPS["set"] and row[1] == slot]
+        self.assertEqual(1, len(clears))
+        self.assertEqual(0.0, pkg["predicates"][clears[0][2]][2])
+
     def test_real_package_and_corruption(self):
         path=ROOT/'assets_build/a10/campaign/a10.dccp'
         if not path.exists(): self.skipTest('local runtime package absent')
