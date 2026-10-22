@@ -146,10 +146,11 @@ static void *rows_block(uint32_t rows) { return rows ? malloc((size_t)rows * (si
 int ai_state_copy(ai_state_t *dst, const ai_state_t *src) {
     if (dst == src) return 0;
     ai_unit_t *unit = dst->unit;
-    if (!unit || dst->rows != src->rows) {
+    const int aliased = unit && unit == src->unit;   /* a shallow copy made somewhere with `=`: dst does not own that block, src does */
+    if (!unit || aliased || dst->rows != src->rows) {
         unit = rows_block(src->rows);
         if (src->rows && !unit) return -1;
-        free(dst->unit);
+        if (!aliased) free(dst->unit);
     }
     memcpy(dst, src, sizeof(*dst));   /* the fields; the two pointers are set back to dst's own block below */
     dst->unit = unit; dst->service = unit ? (uint8_t *)(unit + src->rows) : NULL;

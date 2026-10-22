@@ -49,7 +49,8 @@
  *   persistent: sfx_init (index blob + slot_t + tagstate_t, sfx.c), dialogue_index.bin, ambient.bin + its row tables (4 KB allowed), footsteps, aivox, vehsfx, the aim / HUD tag reads
  *               (not sized: 64 KB allowed). Worst of the ten maps a10: 85,188 + 40,494 + 4,096 + 65,536 = 195,314 B  ->  256 KB (tests/test_actor_mover.py HeapReserveTests recomputes it)
  *   transient:  the largest of (a) a sound block's read span, 211,592 B (c20 ambl0) or one clip 59,584 B (sfx.c sfx_preload_block / ensure_loaded), freed after the AICA upload, and
- *               (b) save_build (level.c): save_t 52,588 + the gameplay_t copy 66,516 + the sort keys 6,144 + save_reference_devices' devices_t 191,256 = 316,504 B  ->  320 KB
+ *               (b) save_build (level.c): save_t 62,436 + the larger of its gameplay_t copy (41,960 + the copy's record pool and the sort keys, 40 B a row: 48,640 at
+ *                   GP_MAX_PERSISTENT 1216; freed before the next) and save_reference_devices' devices_t 191,256 = 253,692 B (the sizes of the disc 2 spawn tables)  ->  320 KB
  * The effects pool, the vehicles and the cinematic state are static (no heap). The 1 MiB first used was an estimate with no derivation; it declined the mover on maps whose game
  * already peaked at 14.7-14.9 of 16 MB. Not modelled: fragmentation (the .dcm needs one contiguous block, a NULL from the allocator declines it too). */
 #define AMOVE_RAM_PERSISTENT (256u << 10)

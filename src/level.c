@@ -17023,6 +17023,7 @@ static int campaign_begin_state(unsigned difficulty) {
     campaign_start(&campaign,difficulty);
     autosave_init(&autosave);campaign.saving=0;   /* main_reset_map clears saving_map (main.c:957); a new map starts with no request */
     amove_reset_all();
+    if(!map_info(map_current())->alpha && gameplay_reserve(&gameplay,(campaign.spawn_count+31u)&~31u)<0) return -1;   /* the campaign's record pool, before gameplay_init (which keeps it): no default pool made and freed on the way */
     gameplay_init(&gameplay,difficulty,7);gameplay_set_ping_clip_query(level_ping_clip,NULL);devices_init(&devices);devices_load_scenario(&devices,campaign.doors,campaign.door_count,campaign.groups,campaign.group_count);weapon_init(&weapon);
     gameplay.player.god_mode=(uint8_t)god_mode;
     gameplay.player.invulnerable=(uint8_t)god_mode;
@@ -17039,8 +17040,7 @@ static int campaign_begin_state(unsigned difficulty) {
     voice_read=voice_write=0;voice_started=0;
     campaign_music=CAMPAIGN_NONE;campaign_music_volume=255;
     /* The actor tables sized to this campaign's spawn rows (gameplay.h / ai.h; docs/CAMPAIGN_RUNTIME.md "Spawn tables sized at load"); an Alpha map keeps gameplay_init's
-     * default pool. The checkpoint's copies are made now at the same size, so save_checkpoint / restore_checkpoint never allocate. */
-    if(!map_info(map_current())->alpha && gameplay_reserve(&gameplay,(campaign.spawn_count+31u)&~31u)<0) return -1;
+     * default pool (gameplay_reserve runs before gameplay_init, above). The checkpoint's copies are made now at the same size, so save_checkpoint / restore_checkpoint never allocate. */
     if(spawn_tables_reserve((campaign.spawn_count+31u)&~31u)<0) return -1;
     if(ai_reset(&ai_state,&campaign,&ai_data)<0) return -1;
     if(gameplay_copy(&checkpoint.combat,&gameplay)<0 || ai_state_copy(&checkpoint.ai,&ai_state)<0) return -1;

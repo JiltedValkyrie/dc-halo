@@ -8,6 +8,13 @@
 #include "campaign.h"
 #include "gameplay.h"
 
+/* tests/fail_alloc.h: this file implements the hook the sources call */
+#undef malloc
+#undef calloc
+int fail_alloc_after = -1;
+void *fail_alloc_malloc(size_t size) { if (fail_alloc_after == 0) return NULL; if (fail_alloc_after > 0) fail_alloc_after--; return malloc(size); }
+void *fail_alloc_calloc(size_t count, size_t size) { if (fail_alloc_after == 0) return NULL; if (fail_alloc_after > 0) fail_alloc_after--; return calloc(count, size); }
+
 static int failed;
 #define CHECK(test) do { if (!(test)) { fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #test); ++failed; } } while (0)
 
@@ -28,7 +35,7 @@ static void gameplay_tables(void) {
     static gameplay_persistent_t before[64];
     memcpy(before, saved.persistent, sizeof(before));
     live.persistent[0].pos[0] = 99.0f; live.persistent[1].dead = 1;                /* mutate the live records ... */
-    CHECK(gameplay_spawn(&live, 40, 0, 7, GP_GRUNT, GP_COVENANT, at, 0.0f) == GP_SPAWN_FULL || live.persistent_count >= 5);
+    CHECK(gameplay_spawn(&live, 40, 0, 7, GP_GRUNT, GP_COVENANT, at, 0.0f) >= 0 && live.persistent_count == 6);   /* a new unit: a new record in the live pool only */
     live.rng ^= 0x1234u;
     CHECK(!memcmp(before, saved.persistent, sizeof(before)) && !gameplay_same(&saved, &live));   /* ... the copy did not move */
     gameplay_persistent_t *live_pool = live.persistent;
@@ -82,9 +89,50 @@ static void ai_tables(void) {
     CHECK(!live.unit && !live.service && live.rows == 0);
 }
 
+/* The failure paths: no memory -> -1 and the destination exactly as it was (gameplay_copy, ai_state_copy, gameplay_reserve); ai_reset -> -1 and an empty state (rows 0) the
+ * caller fails the load on. And the runtime alias guard: a destination that shares the source's block (a raw `=`) gets its own block, the source's is not freed. */
+static void failure_paths(void) {
+    static gameplay_t live, dst, raw;
+    gameplay_init(&live, 1, 3);
+    CHECK(gameplay_reserve(&live, 64) == 0);
+    live.rng = 1234;
+    fail_alloc_after = 0;
+    CHECK(gameplay_copy(&dst, &live) == -1 && !dst.persistent && dst.persistent_cap == 0 && dst.rng == 0);   /* a fresh destination stays empty */
+    CHECK(gameplay_reserve(&live, 128) == -1 && live.persistent_cap == 64 && live.persistent);              /* the old pool stays */
+    fail_alloc_after = -1;
+    CHECK(gameplay_reserve(&dst, 32) == 0);
+    gameplay_persistent_t *dst_pool = dst.persistent;
+    fail_alloc_after = 0;
+    CHECK(gameplay_copy(&dst, &live) == -1 && dst.persistent == dst_pool && dst.persistent_cap == 32);       /* another size: the new pool fails, the old one stays */
+    fail_alloc_after = -1;
+    memcpy(&raw, &live, sizeof(raw));                                                                         /* a shallow alias, as a raw `=` would make */
+    CHECK(gameplay_copy(&raw, &live) == 0 && raw.persistent != live.persistent && gameplay_same(&raw, &live)); /* the guard: its own pool, live's not freed */
+    live.persistent[0].id = 77;
+    CHECK(raw.persistent[0].id != 77);
+    gameplay_release(&live); gameplay_release(&dst); gameplay_release(&raw);
+
+    static ai_state_t s, d, alias;
+    static campaign_spawn_t rows[40];
+    campaign_t c = { 0 };
+    ai_data_t data = { 0 };
+    c.spawns = rows; c.spawn_count = 40;
+    CHECK(ai_reset(&s, &c, &data) == 0 && s.rows == 64);
+    s.tick = 9;
+    fail_alloc_after = 0;
+    CHECK(ai_state_copy(&d, &s) == -1 && !d.unit && d.rows == 0 && d.tick == 0);
+    c.spawn_count = 100;
+    CHECK(ai_reset(&s, &c, &data) == -1 && !s.unit && !s.service && s.rows == 0);   /* another size and no memory: an empty state, the caller fails the load */
+    fail_alloc_after = -1;
+    CHECK(ai_reset(&s, &c, &data) == 0 && s.rows == 128);
+    memcpy(&alias, &s, sizeof(alias));
+    CHECK(ai_state_copy(&alias, &s) == 0 && alias.unit != s.unit && alias.rows == 128);
+    ai_state_release(&s); ai_state_release(&d); ai_state_release(&alias);
+}
+
 int main(void) {
     gameplay_tables();
     ai_tables();
+    failure_paths();
     printf("spawn tables checks: %s\n", failed ? "FAILED" : "passed");
     return failed ? 1 : 0;
 }

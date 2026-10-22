@@ -156,10 +156,10 @@ def run(root, map_name="a30"):
     add("pickups", "resident", cluster <= resident - drops,
         f"at most {cluster} placed pickups within {PICKUP_RADIUS} wu of one spot ({where}); {resident} resident slots less {drops} for drops leave {resident - drops}: "
         "a body's dropped weapon never takes the slot of a placed one")
-    persistent = header_define("GP_MAX_PERSISTENT")
+    persistent = header_define("GP_MAX_PICKUP_SAVE")   # gameplay.h: the pickup records (GP_MAX_PERSISTENT is the actor record pool since the disc 2 spawn tables)
     spawns = len(audit["spawns"]) if isinstance(audit["spawns"], list) else int(audit["spawns"])
     add("pickups", "records", len(pickups) + spawns <= persistent,
-        f"{len(pickups)} placed + {spawns} possible drops = {len(pickups) + spawns} pickup records against GP_MAX_PERSISTENT {persistent}: spawn_pickup never answers GP_SPAWN_FULL")
+        f"{len(pickups)} placed + {spawns} possible drops = {len(pickups) + spawns} pickup records against GP_MAX_PICKUP_SAVE {persistent}: spawn_pickup never answers GP_SPAWN_FULL")
 
     # ---- bipeds
     dead = [p for p in inv["bipeds"] if p["flags"] & 1]

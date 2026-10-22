@@ -212,10 +212,11 @@ int gameplay_reserve(gameplay_t *g, unsigned records) {
 int gameplay_copy(gameplay_t *dst, const gameplay_t *src) {
     if (dst == src) return 0;
     gameplay_persistent_t *pool = dst->persistent;
-    if (!pool || dst->persistent_cap != src->persistent_cap) {
+    const int aliased = pool && pool == src->persistent;   /* a shallow copy made somewhere with `=`: dst does not own that pool, src does */
+    if (!pool || aliased || dst->persistent_cap != src->persistent_cap) {
         pool = src->persistent_cap ? malloc((size_t)src->persistent_cap * sizeof(*pool)) : NULL;
         if (src->persistent_cap && !pool) return -1;
-        free(dst->persistent);
+        if (!aliased) free(dst->persistent);
     }
     memcpy(dst, src, sizeof(*dst));   /* the fields; the pool pointer is set back to dst's own below */
     dst->persistent = pool;
