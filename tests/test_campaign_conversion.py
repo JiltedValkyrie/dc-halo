@@ -571,6 +571,31 @@ class HostRuntimeTests(unittest.TestCase):
         binary=self.compile_host('stream',['tests/stream_test.c','src/campaign.c','src/gameplay.c','src/weapon.c','src/collision.c'])
         subprocess.run([str(binary),str(path)],cwd=ROOT,env=self.env,check=True)
 
+    def test_real_devfx_rows_name_machine_sounds(self):
+        """devfx.bin ('DCDX', src/devices.h device_fx_load): per machine and control row the snd! of its open / close / opened / closed / depowered / repowered /
+        delay effect and, for a control, its on / off / denied effect (OpenCE devices.c device_effect_new :929, device_update :485-524, device_controls.c :205-216)."""
+        for name in ("a10", "a50", "b30"):
+            path = ROOT / "assets_build" / name / "campaign" / "devfx.bin"
+            if not path.exists(): self.skipTest("local runtime package absent")
+            blob = path.read_bytes()
+            self.assertEqual(b"DCDX", blob[:4])
+            count, = struct.unpack_from("<I", blob, 4)
+            self.assertEqual(8 + count * 44, len(blob))
+            pkg = cc.read_package(ROOT / "assets_build" / name / "campaign" / f"{name}.dccp")
+            names = {row[0] for row in pkg["doors"]}
+            rows = [struct.unpack_from("<11I", blob, 8 + 44 * i) for i in range(count)]
+            self.assertTrue(rows)
+            self.assertLessEqual({r[0] for r in rows}, names)                                   # every row is a machine or control of the package
+            self.assertEqual(len({r[0] for r in rows}), count)
+            self.assertTrue(all(any(t != 0xFFFFFFFF for t in r[1:]) for r in rows))              # a row exists only for a device that makes a sound
+            tags = {t for r in rows for t in r[1:] if t != 0xFFFFFFFF}
+            self.assertTrue(tags)
+            if name != "a10":
+                manifest = json.loads((ROOT / "assets_build" / name / "audio" / "audio_manifest.json").read_text(encoding="utf-8"))
+                known = {e["tag"] for e in manifest["entries"]}
+                self.assertLessEqual(tags, known, name)                                          # every sound is in the converted audio
+            self.assertLess(len(tags), 40, name)                                                 # a few small clips: the loader preloads them all
+
     def test_real_a10_wakes_name_dormant_tracks(self):
         path = ROOT / 'assets_build/a10/campaign/a10.dccp'
         if not path.exists(): self.skipTest('local runtime package absent')
@@ -595,7 +620,7 @@ class HostRuntimeTests(unittest.TestCase):
             pkg = cc.read_package(path)
         compiler = report["compiler"]
         code, movie = pkg["instructions"], cc.EVENT["movie"]
-        scenes = [i for i, row in enumerate(code) if row[0] == cc.OPS["event"] and row[1] == movie and row[2] > 0]
+        scenes = [i for i, row in enumerate(code) if row[0] == cc.OPS["event"] and row[1] == movie and row[2] in (1, 2)]   # x20 and x30; the x20 handover (3) follows x20 at once
         self.assertEqual(2, len(scenes))
         for i in scenes:
             self.assertEqual(cc.OPS["delay"], code[i - 1][0], "no settle delay before the scene")

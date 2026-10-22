@@ -117,6 +117,23 @@ int device_controls_parse(device_controls_t *t, const void *blob, size_t size);
 /* Placed in the world: devices_bind has set the device's bounding sphere; this sets the world "front" direction (front_local: the marker's forward axis in the model, or NULL). */
 void device_control_bind(device_controls_t *t, unsigned index, const float rotation[9], const float front_local[3]);
 void device_controls_clear_area(device_controls_t *t);
+/* ---- device sounds (OpenCE devices.c device_effect_new :929, tools/assets/convert_campaign.py devfx.bin 'DCDX') ----
+ * device_update plays the delay effect (:485), the start effects (:520, the position velocity changes direction or leaves 0), the stop effects (:509, the
+ * position arrived), device_group_set_desired_value the repowered / depowered effect of every device on that power group (:790), control_toggle the on / off
+ * effect of a control, or its denied effect (device_controls.c :205-216). The port plays the first snd! of each effect (an effe's other parts are particles,
+ * decals and further sounds: not played). The table is one per map (a static of devices.c, outside devices_t so a checkpoint copy neither holds nor replays it);
+ * the events are cosmetic, never checkpointed: the level pops them after devices_update and plays them at the device. */
+#define DEVICE_FX_MAX DEVICE_NAMES
+#define DEVICE_FX_QUEUE 32
+enum { DEVICE_FX_OPEN, DEVICE_FX_CLOSE, DEVICE_FX_OPENED, DEVICE_FX_CLOSED, DEVICE_FX_DEPOWERED, DEVICE_FX_REPOWERED, DEVICE_FX_DELAY,
+       DEVICE_FX_ON, DEVICE_FX_OFF, DEVICE_FX_DENY, DEVICE_FX_KINDS };   /* devi positive start, negative start, positive stop, negative stop, ..., ctrl on / off / denied */
+typedef struct { uint32_t id, tag; uint8_t kind; float pos[3]; } device_sound_t;   /* the device (object name), the snd! tag, DEVICE_FX_*, its bounding sphere centre */
+/* Parses a DCDX blob (rows of 44 bytes: object name u32, DEVICE_FX_KINDS snd! tags u32, 0xFFFFFFFF none). 0 when valid; NULL, a bad file or a map without devfx.bin leaves the table empty (-1). */
+int device_fx_load(const void *blob, size_t size);
+/* The distinct snd! tags of the table (the level preloads them: sfx_play plays resident clips only), at most `max`; returns the count. */
+unsigned device_fx_tags(uint32_t *out, unsigned max);
+/* Next queued event of a device bound into the loaded BSP (pos is its centre); 0 when none. */
+int devices_pop_sound(const devices_t *d, device_sound_t *out);
 /* devices.c device_can_change_position: the position group is not spent (change-only-once and already changed), the device is usable and powered (power group == 1). */
 int device_can_change_position(const devices_t *d, unsigned id);
 /* devices.c device_frontfacing: a control without "usable from both sides" is used from its front only (the aiming vector must not point along the front marker's forward). */
