@@ -3128,6 +3128,7 @@ typedef struct {
     int move;                   /* matching seat/weapon move-front, -1 none */
     int16_t device_position_anim, device_power_anim, mouth_anim;   /* DCDV machine overlays; DCMA stand-seat mouth overlay */
     uint8_t has_opaque, has_translucent;   /* some shader of each kind: a pass without parts is skipped */
+    uint32_t screen_glass;      /* bit per shader (the first 32): a glass shader over a screen (named monitor / screen / display): screen_feather */
     uint8_t hero;               /* one of HERO_MODELS: keeps its near version under LOD pressure */
     uint8_t chief;              /* characters\\cyborg\\cyborg: Performance cutscenes use the far mesh only past 12 wu */
     uint8_t distant;            /* Halo: space-scale geometry, no port distance cutoff */
@@ -3774,6 +3775,14 @@ static void load_model_texanim(model_t *m, const uint8_t *d, uint32_t size, uint
     m->ta_hdr = hdr;
 }
 
+/* 1: shader i's tag is named as a screen (the a10 command display's "monitor huge", the fighterbomber's "fb_monitor"): its glass is a screen pane
+ * (screen_feather). By name: sgla carries no screen flag. */
+static int shader_screen_name(const model_t *m, unsigned i) {
+    uint32_t tag;
+    memcpy(&tag, m->data + m->off[4] + i * 16, 4);
+    const char *name = asset_tag_name(tag);
+    return name && (strstr(name, "monitor") || strstr(name, "screen") || strstr(name, "display"));
+}
 static int load_model(model_t *m, FILE *pakf, uint32_t offset, uint32_t size) {
     m->data = memalign(32, (size + 31) & ~31u);
     if (!m->data || !loading_read(pakf, offset, m->data, size) || memcmp(m->data, "DCMD", 4))
@@ -3836,9 +3845,11 @@ static int load_model(model_t *m, FILE *pakf, uint32_t offset, uint32_t size) {
     m->tier = model_tier_table(d, size, m->perms);
     load_model_texanim(m, d, size, h[7]);
     m->has_env = m->has_sheen = m->has_glass = 0;
+    m->screen_glass = 0;
     for (unsigned i = 0; m->env && i < m->shaders; i++)
         if (m->env[i].glass) {   /* glass: its own passes (draw_glass_part); the matcap colour reads the map's RAM copy, loaded now */
             m->has_glass = 1;
+            if (i < 32 && shader_screen_name(m, i)) m->screen_glass |= 1u << i;
             if (m->env[i].tex >= 0) env_probe_for(m->env[i].tex);
         } else if (m->env[i].tex >= 0) {
             if (m->env[i].min_level == ENV_LEVEL_SHEEN) {
@@ -5851,6 +5862,127 @@ static __attribute__((noinline)) void texanim_detail_uv(const texanim_xf_t *t, c
     }
 }
 
+/* Screen panes (user boot 2026-10-21: "the screens look washed out ... I like the edge glow but can it feather in from solid to 10% opacity about
+ * 7-10% from the edges? Have it flicker ... the same style flicker that Cortana's holo emitter / Autumn engines do ... a random seed"). NOT OpenCE: the
+ * sgla over a display (model_t.screen_glass) is OpenCE's tint, diffuse and reflection passes at one level over the whole pane; here each pass is
+ * full at the pane's edge and SCREEN_FEATHER_FLOOR inside, over SCREEN_FEATHER_BAND of its uv extent, and the diffuse pass is additive (a lit
+ * screen's glow, not a pale wash over the display). A pane is a few quads (corner vertices only), so screen_feather_part splits each triangle
+ * along the band's four uv lines (at most 9 pieces) and puts the level in the vertex colour: no alpha slot, no texture, a few dozen triangles. */
+#define SCREEN_FEATHER_BAND 0.085f
+#define SCREEN_FEATHER_FLOOR 0.1f
+#define SCREEN_FEATHER_MAX 64u        /* a pane part with more vertices than this draws as before */
+#define SCREEN_GLASS_GAIN 0.8f        /* the additive diffuse pass's colour: the glass tint x this at the edge */
+static int screen_feather;            /* the pass draw_part is drawing over a screen pane: 1 scale the colour (additive), 2 the tint pass (multiply) */
+static float screen_flick = 1.0f;     /* this pane's flicker (screen_flicker) */
+static uint32_t draw_seed;            /* the placement draw_models is drawing: the screens' flicker seed */
+/* holo_flicker's shape (a breath, a shimmer, a faster flutter, now and then a dip) around 1, with the seed's own phases and a 0.8-1.2 rate, so no
+ * two screens move together. */
+static float screen_flicker(uint32_t seed) {
+    seed *= 2654435761u;
+    const float p1 = (float)(seed & 1023u) * (6.2831853f / 1024.0f), p2 = (float)((seed >> 10) & 1023u) * (6.2831853f / 1024.0f);
+    const float p3 = (float)((seed >> 20) & 255u) * (6.2831853f / 256.0f), rate = 0.8f + (float)(seed >> 28) * (0.4f / 15.0f);
+    const float t = shz_fmodf(fx_time, 628.3185f) * rate;
+    float f = 1.0f + 0.14f * shz_sinf(shz_fmodf(t * 1.9f + p1, 6.2831853f)) + 0.11f * shz_sinf(shz_fmodf(t * 6.3f + p2, 6.2831853f)) +
+              0.07f * shz_sinf(shz_fmodf(t * 17.0f + p3, 6.2831853f));
+    const float dip = shz_sinf(shz_fmodf(t * 1.1f + p2, 6.2831853f)) * shz_sinf(shz_fmodf(t * 2.7f + p3, 6.2831853f));
+    if (dip > 0.9f) f *= 0.55f + 0.45f * (1.0f - dip) * 10.0f;
+    return f < 0.3f ? 0.3f : f;
+}
+typedef struct { float a[XF_STRIDE], s[2]; } sf_vert_t;   /* xf's record and the vertex's source uv (the reflection pass rewrites a[3..4]) */
+typedef struct { sf_vert_t v[10]; int n; } sf_poly_t;
+/* in split on s[axis] = at: lo keeps s <= at, hi s >= at; the crossing points belong to both. */
+static void sf_split(const sf_poly_t *in, int axis, float at, sf_poly_t *lo, sf_poly_t *hi) {
+    lo->n = hi->n = 0;
+    for (int i = 0; i < in->n; i++) {
+        const sf_vert_t *p = &in->v[i], *q = &in->v[(i + 1) % in->n];
+        const float dp = p->s[axis] - at, dq = q->s[axis] - at;
+        if (dp <= 0.0f && lo->n < 10) lo->v[lo->n++] = *p;
+        if (dp >= 0.0f && hi->n < 10) hi->v[hi->n++] = *p;
+        if ((dp < 0.0f && dq > 0.0f) || (dp > 0.0f && dq < 0.0f)) {
+            const float t = dp * shz_invf(dp - dq);
+            sf_vert_t x;
+            for (int k = 0; k < XF_STRIDE; k++) x.a[k] = p->a[k] + (q->a[k] - p->a[k]) * t;
+            for (int k = 0; k < 2; k++) x.s[k] = p->s[k] + (q->s[k] - p->s[k]) * t;
+            if (lo->n < 10) lo->v[lo->n++] = x;
+            if (hi->n < 10) hi->v[hi->n++] = x;
+        }
+    }
+}
+/* draw_part's triangle walk for a screen pane: per connected piece of the part (a quad, usually) its uv rectangle, each triangle split along the band
+ * lines, every vertex's colour scaled by the feather x screen_flick (screen_feather 1) or its tint pulled toward white by it (2), then clip_emit. */
+static void screen_feather_part(const uint8_t *src, const uint16_t *idx, uint32_t index_count, uint32_t vertex_count, float us, float vs_, int cull) {
+    uint8_t root[SCREEN_FEATHER_MAX];
+    float su[SCREEN_FEATHER_MAX], sv[SCREEN_FEATHER_MAX], lo[SCREEN_FEATHER_MAX][2], hi[SCREEN_FEATHER_MAX][2];
+    for (uint32_t i = 0; i < vertex_count; i++) {
+        const int16_t *uv = (const int16_t *)(src + i * 24 + 16);
+        su[i] = uv[0] * us; sv[i] = uv[1] * vs_;
+        root[i] = (uint8_t)i;
+        lo[i][0] = hi[i][0] = su[i]; lo[i][1] = hi[i][1] = sv[i];
+    }
+    for (uint32_t i = 0; i + 2 < index_count; i += 3)   /* the pieces: union of the triangles' corners (vertex_count is small) */
+        for (int e = 0; e < 2; e++) {
+            uint32_t a = idx[i + e], b = idx[i + e + 1];
+            if (a >= vertex_count || b >= vertex_count) continue;
+            while (root[a] != a) a = root[a];
+            while (root[b] != b) b = root[b];
+            if (a != b) root[a > b ? a : b] = (uint8_t)(a > b ? b : a);
+        }
+    for (uint32_t i = 0; i < vertex_count; i++) {
+        uint32_t r = i;
+        while (root[r] != r) r = root[r];
+        root[i] = (uint8_t)r;
+        for (int k = 0; k < 2; k++) {
+            const float s = k ? sv[i] : su[i];
+            if (s < lo[r][k]) lo[r][k] = s;
+            if (s > hi[r][k]) hi[r][k] = s;
+        }
+    }
+    for (uint32_t i = 0; i + 2 < index_count && verts_left > 6; i += 3) {
+        const uint32_t t[3] = { idx[i], idx[i + 1], idx[i + 2] };
+        if (t[0] >= vertex_count || t[1] >= vertex_count || t[2] >= vertex_count) continue;
+        if (xf_out[t[0]] & xf_out[t[1]] & xf_out[t[2]] & OUT_PLANES) continue;
+        if (cull && back_facing(&xf[t[0] * XF_STRIDE], &xf[t[1] * XF_STRIDE], &xf[t[2] * XF_STRIDE])) continue;
+        const uint32_t r = root[t[0]];
+        const float ext[2] = { hi[r][0] - lo[r][0], hi[r][1] - lo[r][1] };
+        static sf_poly_t list[2][16];
+        int cur = 0, n = 1;
+        list[0][0].n = 3;
+        for (int k = 0; k < 3; k++) {
+            memcpy(list[0][0].v[k].a, &xf[t[k] * XF_STRIDE], sizeof(list[0][0].v[k].a));
+            list[0][0].v[k].s[0] = su[t[k]]; list[0][0].v[k].s[1] = sv[t[k]];
+        }
+        for (int line = 0; line < 4; line++) {   /* u = lo + band, u = hi - band, then v */
+            const int axis = line >> 1;
+            if (!(ext[axis] > 1e-6f)) continue;
+            const float at = (line & 1) ? hi[r][axis] - SCREEN_FEATHER_BAND * ext[axis] : lo[r][axis] + SCREEN_FEATHER_BAND * ext[axis];
+            int m = 0;
+            for (int p = 0; p < n; p++) {
+                sf_poly_t a, b;
+                sf_split(&list[cur][p], axis, at, &a, &b);
+                if (a.n >= 3 && m < 16) list[cur ^ 1][m++] = a;
+                if (b.n >= 3 && m < 16) list[cur ^ 1][m++] = b;
+            }
+            cur ^= 1; n = m;
+        }
+        for (int p = 0; p < n; p++) {
+            sf_poly_t *q = &list[cur][p];
+            for (int k = 0; k < q->n; k++) {
+                float e = 1.0f;   /* the distance to the nearest edge, in bands */
+                for (int axis = 0; axis < 2; axis++) {
+                    if (!(ext[axis] > 1e-6f)) continue;
+                    const float s = q->v[k].s[axis], d = (s - lo[r][axis] < hi[r][axis] - s ? s - lo[r][axis] : hi[r][axis] - s) * shz_invf(SCREEN_FEATHER_BAND * ext[axis]);
+                    if (d < e) e = d;
+                }
+                const float level = (SCREEN_FEATHER_FLOOR + (1.0f - SCREEN_FEATHER_FLOOR) * (1.0f - shz_saturatef(e))) * screen_flick;
+                float *c = &q->v[k].a[5];
+                for (int ch = 0; ch < 3; ch++)
+                    c[ch] = screen_feather == 2 ? 1.0f - shz_saturatef(level) * (1.0f - c[ch]) : c[ch] * level;
+            }
+            for (int k = 1; k + 1 < q->n; k++) clip_emit(q->v[0].a, q->v[k].a, q->v[k + 1].a);
+        }
+    }
+}
+
 static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cull) {
     uint32_t first_vertex, vertex_count, first_index, index_count;
     memcpy(&first_vertex, part + 4, 4);
@@ -6008,6 +6140,10 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
     const pvr_poly_hdr_t *const rain = detail_mode || env_mode ? NULL : rain_hdr;   /* Cortana's code rain: record what is sent (rain_replay) */
     uint32_t rain_n = 0;
     const uint8_t reject = env_mode >= 3 ? OUT_PLANES | OUT_DARK : OUT_PLANES;   /* the matcap and glass passes also drop a triangle that adds nothing */
+    if (screen_feather && !detail_mode && vertex_count <= SCREEN_FEATHER_MAX) {   /* a screen pane: its own split walk */
+        screen_feather_part(src, idx, index_count, vertex_count, us, vs_, cull);
+        index_count = 0;
+    }
     for (uint32_t i = 0; i + 2 < index_count && verts_left > 6; i += 3) {
         const uint32_t a = idx[i], b = idx[i + 1], cc = idx[i + 2];
         if (a >= vertex_count || b >= vertex_count || cc >= vertex_count)
@@ -6753,27 +6889,36 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             if (pose_part_culled(m, part)) continue;   /* beyond one plane with every node it moves: the triangle loop would reject all of it */
             /* glass (ENV_LEVEL_GLASS, docs "Glass"): OpenCE's tint pass, the base (diffuse / frost) pass if it has a map, the reflection (draw_glass_part) */
             const model_env_t *glass = translucent && m->has_glass && m->env[shader].glass && draw_fade <= 0.0f ? &m->env[shader] : NULL;
+            const int screen = glass && shader < 32 && (m->screen_glass >> shader & 1u);   /* a screen pane: feathered, flickering (screen_feather) */
+            if (screen) screen_flick = screen_flicker(draw_seed);
             if (glass && glass->tint) {
                 glass_rgb_set(glass->tint);
                 draw_kind = 4;   /* draw_part's flat glass colour */
                 draw_alpha = 255;
                 prim_world(&glass_tint_header);
+                screen_feather = screen ? 2 : 0;
                 draw_part(m, part, 0, m->cull[shader]);
+                screen_feather = 0;
                 glass_rgb_reset();
             }
             if (glass && !t) {   /* no diffuse map: the tint pass was its base */
+                screen_feather = screen;
                 draw_glass_part(m, part, glass, m->cull[shader]);
+                screen_feather = 0;
                 draw_kind = 0;
                 draw_alpha = 255;
                 continue;
             }
             draw_kind = kind;
-            draw_alpha = kind == 4 ? 72 : 255;
+            draw_alpha = kind == 4 && !screen ? 72 : 255;
             if (draw_fade > 0.0f) draw_alpha = (uint8_t)(draw_alpha * draw_fade);
             pvr_poly_hdr_t mul;
             if (t && kind == KIND_MULTIPLY) mul = multiply_header(&t->tr);
             const pvr_poly_hdr_t *header = !t ? &glass_header :
-                !translucent ? &t->op : kind == 2 ? (m->cortana ? &t->add_full : &t->add) : kind == KIND_MULTIPLY ? &mul : &t->tr;
+                !translucent ? &t->op : kind == 2 || screen ? (m->cortana ? &t->add_full : &t->add) : kind == KIND_MULTIPLY ? &mul : &t->tr;
+            if (screen)   /* the additive glow: the glass tint x SCREEN_GLASS_GAIN (draw_part's draw_kind 4 flat colour), feathered */
+                for (int k = 0; k < 3; k++) glass_rgb[k] *= SCREEN_GLASS_GAIN;
+            screen_feather = screen;
             prim_world(header);   /* the model fog (rasterizer_xbox_models.c); additive parts stay unfogged */
             if (m->cortana && kind == 2 && translucent && !lod && hero_tier >= MODEL_TIER_BALANCED && draw_fade <= 0.0f) {   /* her code rain: OBJECT DETAIL Balanced and up */
                 gpu_texture *rt = texture_for(m->rain_tex);
@@ -6786,8 +6931,10 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             draw_part(m, part, use_lighting, m->cull[shader]);
             draw_unlit = 0;
             rain_hdr = NULL;
+            if (screen) glass_rgb_reset();
             if (glass)
                 draw_glass_part(m, part, glass, m->cull[shader]);   /* the reflection over the diffuse / frost base */
+            screen_feather = 0;
             draw_alpha = 255;
             draw_kind = 0;
         }
@@ -7573,6 +7720,7 @@ static void draw_models(int translucent) {
         draw_fade = fade < 1.0f ? fade : 0.0f;
         const int enemy_ship = !cinema_mode && pl->vehicle && m->enemy_ship;
         draw_no_far = placement_shooter(pl) || placement_enemy(pl) || enemy_ship;   /* live enemies survive preset range cuts, out to map_far */
+        draw_seed = placement_order[k].i;   /* a screen pane's flicker seed (screen_flicker): every screen its own */
         enemy_ship_fog(enemy_ship || placement_enemy(pl), pl);
         draw_glass_vehicle = pl->vehicle != 0;   /* a vehicle's glass follows VEHICLE REFLECTIONS (draw_glass_part) */
         draw_glass_near = shz_sqrtf(dist2) - m->radius * pl->scale;   /* draw_glass_part: glass past REFLECTION DISTANCE is skipped */
