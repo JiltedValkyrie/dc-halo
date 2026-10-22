@@ -180,6 +180,40 @@ def pak_entries(path, magic):
         return result
 
 
+TIER_PAKS = ("models_b.pak", "models_f.pak")   # convert_models.CHARACTER_TIER_PAKS: the Balanced and Fidelity / Xtreme character tier blobs
+
+
+def tier_pak_entries(path):
+    """A DCMT character tier side pak's index (convert_models.write_tier_pak) -> {tag: (offset, size)}; {} when absent."""
+    if not path.exists():
+        return {}
+    with path.open("rb") as stream:
+        header = stream.read(8)
+        if len(header) != 8 or header[:4] != b"DCMT":
+            raise ValueError(f"invalid {path.name} header")
+        count, = struct.unpack_from("<I", header, 4)
+        size = path.stat().st_size
+        if count > 65536 or 8 + count * 16 > size:
+            raise ValueError(f"invalid {path.name} table")
+        result = {}
+        for tag, offset, length, _crc in struct.iter_unpack("<IIII", stream.read(count * 16)):
+            if tag in result or offset < 8 + count * 16 or offset > size or length > size - offset:
+                raise ValueError(f"invalid {path.name} entry {tag}")
+            result[tag] = (offset, length)
+        return result
+
+
+def model_entries(folder):
+    """models.pak's index with each character's size its HEAVIEST tier blob (models.pak / models_b.pak / models_f.pak): a level loads one tier
+    (level.c model_row), the floor is the most a setting can take."""
+    models = pak_entries(folder / "models.pak", b"DCMP")
+    for name in TIER_PAKS:
+        for tag, (_, size) in tier_pak_entries(folder / name).items():
+            if tag in models and size > models[tag][1]:
+                models[tag] = (models[tag][0], size)
+    return models
+
+
 def placement_models(path):
     data = path.read_bytes()
     if len(data) < 8 or data[:4] != b"DCPL":
@@ -366,7 +400,7 @@ def campaign_dependencies(source, staged):
     for name in required:
         if not (staged / name).is_file():
             raise ValueError(f"campaign dependency absent: {name}")
-    models = pak_entries(staged / "models.pak", b"DCMP")
+    models = model_entries(staged)
     anims = pak_entries(staged / "anims.pak", b"DCAP")
     index = (staged / "tagindex.bin").read_bytes()
     if len(index) < 8 or index[:4] != b"DCTI":
@@ -507,7 +541,7 @@ def main(argv):
     if (a / "bodymesh.bin").exists():
         import body_mesh   # floor fit before staging (body_mesh.fit: drops the largest non-hero body mesh over the tripwire)
         body_mesh.fit("a10")
-    for name in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "anims.pak", "impostors.pak",
+    for name in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "anims.pak", "impostors.pak",
                  "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin"):
         if (a / name).exists():
             copy(a / name, A10 / name)

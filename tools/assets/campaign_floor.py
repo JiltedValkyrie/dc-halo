@@ -46,7 +46,7 @@ def graph_keys_of(models, anims, stream):
 def floors(name, anims_path=None, root=None):
     """{bsp name: dict(models, model_bytes, graphs, anim_bytes, body_bytes, per_graph{antr: bytes}, floor, ...)}"""
     src = (root or ROOT) / "assets_build" / name
-    models = ba.pak_entries(src / "models.pak", b"DCMP")
+    models = ba.model_entries(src)   # a character at its heaviest tier (models_b.pak / models_f.pak)
     apath = Path(anims_path) if anims_path else src / "anims.pak"
     anims = ba.pak_entries(apath, b"DCAP")
     weapons = json.loads((src / "weapons.json").read_text(encoding="utf-8"))["weapons"]

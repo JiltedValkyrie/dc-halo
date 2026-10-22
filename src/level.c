@@ -3353,6 +3353,18 @@ static model_t *models;
 static FILE *model_pak;
 static uint32_t *model_index;
 static uint32_t model_index_count;
+/* Character tiers (tools/assets/convert_models.py CHARACTER_TIERS, src/model_tier.h): a non-hero character with hand cuts has one whole blob per
+ * OBJECT DETAIL tier; models.pak holds the Performance one, models_b.pak / models_f.pak (DCMT side paks) the Balanced and the Fidelity / Xtreme
+ * ones. The tier is latched when models.pak is opened (load_models, every level_view: the next BSP area, map or new game): an OBJECT DETAIL
+ * change on resume reaches these characters at the next load, the Chief, the hands and Cortana at once (hero_tier). 0: never open a side pak (kill switch). */
+#ifndef CHARACTER_TIER_PAKS
+#define CHARACTER_TIER_PAKS 1
+#endif
+static FILE *tier_pak;            /* the side pak of tier_pak_tier, NULL: every model from models.pak */
+static uint32_t *tier_index;      /* tier_index_count rows of MODEL_TIER_PAK_WORDS */
+static uint32_t tier_index_count;
+static unsigned tier_pak_tier;    /* MODEL_TIER_PAK_*: the tier this load's models come at */
+static void tier_pak_close(void);
 static model_t *viewmodel;   /* first-person pistol, one of models[] */
 static model_t *armsmodel;   /* first-person hands, animated by the pistol's graph */
 #define FP_KINDS WPN_TYPES      /* first-person rigs loaded: every kind the map's weapons.bin lists with a first person model */
@@ -3606,6 +3618,7 @@ static void unload_models(void) {
     if (model_pak) fclose(model_pak);
     free(model_index);
     model_pak = NULL; model_index = NULL; model_index_count = 0;
+    tier_pak_close();
     graph_count = 0;
     free(models); free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_matcap); free(placement_light);
     models = NULL; placements = NULL; placement_order = NULL; card_queue = NULL; placement_card = NULL; placement_drew = NULL; placement_matcap = NULL; placement_light = NULL;
@@ -3983,12 +3996,50 @@ static int shader_screen_name(const model_t *m, unsigned i) {
     const char *name = asset_tag_name(tag);
     return name && (strstr(name, "monitor") || strstr(name, "screen") || strstr(name, "display"));
 }
-static int load_model(model_t *m, FILE *pakf, uint32_t offset, uint32_t size) {
+static void tier_pak_close(void) {
+    if (tier_pak) fclose(tier_pak);
+    free(tier_index);
+    tier_pak = NULL; tier_index = NULL; tier_index_count = 0; tier_pak_tier = MODEL_TIER_PAK_NONE;
+}
+
+/* With models.pak opened for a level: the side pak of OBJECT DETAIL's tier, if the map has one. A missing or bad side pak leaves every
+ * model on models.pak (the Performance blobs). */
+static void tier_pak_open(void) {
+    tier_pak_close();
+    const unsigned tier = CHARACTER_TIER_PAKS ? model_tier_pak_tier(hero_tier) : MODEL_TIER_PAK_NONE;
+    const char *name = model_tier_pak_name(tier);
+    if (!name) return;
+    uint32_t head[2];
+    FILE *f = fopen(map_file(name), "rb");
+    if (!f) return;
+    if (!read_at(f, 0, head, sizeof(head)) || memcmp(head, "DCMT", 4) || head[1] > 1024) { fclose(f); return; }
+    uint32_t *rows = malloc((size_t)head[1] * MODEL_TIER_PAK_WORDS * 4 + 4);
+    if (!rows || (head[1] && !loading_read(f, 8, rows, (size_t)head[1] * MODEL_TIER_PAK_WORDS * 4))) { free(rows); fclose(f); return; }
+    tier_pak = f; tier_index = rows; tier_index_count = head[1]; tier_pak_tier = tier;
+    printf("Character tier pak %s: %lu models\n", name, (unsigned long)head[1]);
+}
+
+/* Where the blob of models.pak row `slot` loads from: its side pak row at the level's tier, else the models.pak row. Every model blob read
+ * goes through here (tests/test_character_tiers.py checks no other reader of the index remains). */
+static void model_row(FILE *pakf, const uint32_t *table, uint32_t slot, model_row_t *row) {
+    const uint32_t tag = table[slot * 3];
+    const int k = tier_pak ? model_tier_pak_find(tier_index, tier_index_count, tag) : -1;
+    if (k >= 0) {
+        const uint32_t *r = tier_index + (uint32_t)k * MODEL_TIER_PAK_WORDS;
+        *row = (model_row_t){ tier_pak, r[1], r[2], r[3], tier_pak_tier };
+    } else {
+        *row = (model_row_t){ pakf, table[slot * 3 + 1], table[slot * 3 + 2], 0, MODEL_TIER_PAK_NONE };
+    }
+}
+
+static int load_model(model_t *m, const model_row_t *row) {
+    const uint32_t size = row->size;
     m->data = memalign(32, (size + 31) & ~31u);
-    if (!m->data || !loading_read(pakf, offset, m->data, size) || memcmp(m->data, "DCMD", 4))
+    if (!m->data || !loading_read(row->file, row->offset, m->data, size) || memcmp(m->data, "DCMD", 4))
         return -1;
     const uint8_t *d = m->data;
-    m->model_crc = impostor_crc32(d, size);
+    /* a side pak blob carries its models.pak blob's crc: the cards are baked from models.pak and stay valid at every tier */
+    m->model_crc = row->tier ? row->crc : impostor_crc32(d, size);
     uint16_t h[8];
     memcpy(h, d + 4, sizeof(h));
     m->nodes = h[0]; m->markers = h[1]; m->regions = h[2]; m->perms = h[3]; m->shaders = h[4]; m->geoms = h[5]; m->parts = h[6];
@@ -4127,11 +4178,18 @@ static void hold_weapon(FILE *pakf, const uint32_t *table, uint32_t mcount, int1
     }
 }
 
+/* load_model of models.pak row `slot` (model_row picks the side pak blob) */
+static int load_model_slot(model_t *m, FILE *pakf, const uint32_t *table, uint32_t slot) {
+    model_row_t row;
+    model_row(pakf, table, slot, &row);
+    return load_model(m, &row);
+}
+
 static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint32_t anim_key) {
     if(!models || model_count>=model_capacity) return NULL;
     loading_show("Loading model and animation",asset_tag_name(table[slot*3]));
     model_t *m = &models[model_count];
-    if (load_model(m, pakf, table[slot * 3 + 1], table[slot * 3 + 2]) < 0) {
+    if (load_model_slot(m, pakf, table, slot) < 0) {
         free_model(m);
         memset(m, 0, sizeof(model_t));
         return NULL;
@@ -4223,7 +4281,7 @@ static void player_body_load(FILE *pakf, const uint32_t *table, uint32_t mcount)
         *m = *own;
         m->shared_mesh = 1; m->rig = NULL; m->graph = NULL; m->card = NULL; m->card_mem = 0; m->motion_cards = NULL;
         m->cinema_rig = NULL; m->cinema_blob = NULL;
-    } else if (load_model(m, pakf, table[slot * 3 + 1], table[slot * 3 + 2]) < 0) {
+    } else if (load_model_slot(m, pakf, table, slot) < 0) {
         free_model(m);
         memset(m, 0, sizeof(*m));
         printf("Player body unavailable (model read): camera-only dead camera\n");
@@ -5345,6 +5403,7 @@ static int load_models(const char *name) {
         if (!pakf || !read_at(pakf, 0, pak_head, 8) || memcmp(pak_head, "DCMP", 4) || pak_head[1] > 1024)
             goto done;
         mcount = pak_head[1];
+        tier_pak_open();   /* latches OBJECT DETAIL's tier for the level (model_row) */
         model_capacity = mcount + MODEL_EXTRA;
         table = malloc((size_t)mcount * 12 + 4);
         models = calloc(model_capacity, sizeof(model_t));
@@ -5389,7 +5448,7 @@ static int load_models(const char *name) {
             continue;
         if (loaded_as[slot] < 0) {
             loading_show("Loading model and animation",asset_tag_name(tag));
-            if (load_model(&models[model_count], pakf, table[slot * 3 + 1], table[slot * 3 + 2]) < 0) {
+            if (load_model_slot(&models[model_count], pakf, table, slot) < 0) {
                 free_model(&models[model_count]);
                 memset(&models[model_count], 0, sizeof(model_t));
                 /* A placement cannot refer to model -1. Stop this BSP load
@@ -11743,9 +11802,11 @@ static void load_sky_mesh(int sky, const char *name) {
     if (!model_pak || !model_index) return;
     uint32_t k = find_tag(model_index, model_index_count, name);
     if (k == model_index_count) return;
-    uint32_t size = model_index[k * 3 + 2];
+    model_row_t row;
+    model_row(model_pak, model_index, k, &row);
+    uint32_t size = row.size;
     uint8_t *d = malloc(size);
-    if (!d || !loading_read(model_pak, model_index[k * 3 + 1], d, size) || size < 72 || memcmp(d, "DCMD", 4)) { free(d); return; }
+    if (!d || !loading_read(row.file, row.offset, d, size) || size < 72 || memcmp(d, "DCMD", 4)) { free(d); return; }
     uint16_t h[8];
     uint32_t off[9], vcount;
     float us, vs;
@@ -12017,10 +12078,12 @@ static void gsky_load(int sky) {
     uint32_t k = 0;
     while (k < model_index_count && model_index[k * 3] != md->skies[sky].model) k++;
     if (k == model_index_count) return;
-    uint32_t size = model_index[k * 3 + 2];
+    model_row_t row;
+    model_row(model_pak, model_index, k, &row);
+    uint32_t size = row.size;
     uint8_t *d = malloc(size);
     /* read_at, not loading_read: this runs in play (a new cluster's sky), never with a loading screen */
-    if (!d || !read_at(model_pak, model_index[k * 3 + 1], d, size) || size < 96 || memcmp(d, "DCMD", 4)) { free(d); return; }
+    if (!d || !read_at(row.file, row.offset, d, size) || size < 96 || memcmp(d, "DCMD", 4)) { free(d); return; }
     uint16_t h[8];
     uint32_t off[9], vcount, icount;
     float us, vs;

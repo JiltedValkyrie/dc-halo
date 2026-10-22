@@ -192,10 +192,10 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
     static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "< LARGE >" };
     /* Value names say what the value does (user 2026-10-21); the hint of each value says what it costs */
     static const char *const levels[] = { "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* Halo's own LOD names */
-    static const char *const level_notes[] = { "Halo's low models (Chief 653 tris), cards early. Least CPU.",
-                                               "Halo's medium models (Chief 1134 tris), cards by size. Some CPU.",
-                                               "Halo's high models (Chief 1605) while the budget lasts. More CPU.",
-                                               "Halo's super high, hand cut (Chief 1767). Most CPU." };
+    static const char *const level_notes[] = { "Halo's low models (Chief 653 tris), cards early. Least CPU. Marines: next load.",
+                                               "Halo's medium models (Chief 1134 tris), cards by size. Some CPU. Marines: next load.",
+                                               "Halo's high models (Chief 1605) while the budget lasts. More CPU. Marines: next load.",
+                                               "Halo's super high, hand cut (Chief 1767). Most CPU. Marines: next load." };
     static const char *const wall_levels[] = { "< OFF >", "< CHROME >", "< TINTED CHROME >", "< REAL MAP >", "< GLASS ONLY >" };   /* by stored value (menu.h) */
     static const char *const wall_notes[] = { "No shine; glass is only tinted. Costs nothing.",
                                               "Chrome slides on metal walls (3000 verts) and on glass. Some CPU.",
