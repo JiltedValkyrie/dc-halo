@@ -4,7 +4,7 @@
  *   S1 a strafing charge starts only when engaged, more than `ai charge repeat timeout` (9 s = 270 ticks) after the last tick of the previous charge, the target farther
  *      than the firing variant's melee range (17 wu) and in sight (actions.c:2362-2402); and it does start within a tick once all of that holds.
  *   S2 a charge flies at the target (its goal is the target every tick) and ends only inside `ai strafing abort range` (5.5), inside twice it while facing away
- *      (dot < 0.5), or when the target is lost (actions.c:2449-2492); the port's own ends (stuck 8 ticks, the 8 wu avoidance ray) are counted apart (DREAMCAST adaptations).
+ *      (dot < 0.5), or when the target is lost (actions.c:2449-2492); the port's stuck end (8 blocked ticks, its stand-in for unable_to_advance) is counted apart, and no charge may end on the avoidance ray (follow-up B).
  *   F1 every firing position taken is inside the 80 wu driver range (actor_firing_position.c:1797), is not inside 8 wu while more than 45 degrees off the heading
  *      (:1290-1340), has a clear 3D line from the ship (:589) and, engaged, a line of sight to the target (:827), and no other fighter holds it.
  *   F2 a position is chosen again only when the timer ran out (90 + (slot & 7) ticks engaged, 240 + (slot & 7) searching), 15 ticks after arriving within
@@ -111,9 +111,9 @@ static const vehicle_fly_cand_t *cand_of(int id) { for (int i = 0; i < cand_n; i
 
 typedef struct {
     int ticks, strafes, strafe_ticks, picks, fire_ticks;
-    int s1_bad_start, s1_late, s2_bad_goal, s2_bad_end, s2_overstay, s2_port_end, s2_rule_end, s2_ray_end;
+    int s1_bad_start, s1_late, s2_bad_goal, s2_bad_end, s2_overstay, s2_port_end, s2_rule_end, s2_ray_end, scrape_ticks, blocked_stops;
     int f1_range, f1_heading, f1_line, f1_sight, f1_held, f2_bad_reselect, m1_stops, w1_bad;
-    float closest;
+    float closest, hull_low, fight_low;   /* hull_low: the lowest hull sphere bottom over the floor (z 0) on any charge tick */
 } tally_t;
 
 /* Runs `ticks` ticks of fighter vi (and any other fighter alive) and checks every rule above on vi. engaged = think == 1. */
@@ -123,10 +123,14 @@ static void run(int vi, int ticks, tally_t *s, void (*move_target)(int tick)) {
     const int charge_ticks = (int)(t->ai_charge_repeat_time * 30.0f);
     const int reselect = (think == 1 ? 90 : 240) + (vi & 7);
     int since_charge = 100000;   /* our own clock: ticks since the last tick spent in a charge (the port counts the current tick too: >= 270 here is its > 270) */
+    int since_blocked = 100000;
+    const int recover = (int)(t->max_fwd / (t->accel > 1e-6f ? t->accel : 1e-6f)) + 1;   /* ticks from a stop back to full speed */
     int prev_mode = v->fly_mode, prev_pos = v->fly_pos, prev_timer = v->fly_timer, eligible_prev = 0, warm = 0;
     float prev_com[3];
     memcpy(prev_com, v->com, 12);
     s->closest = 1e9f;
+    s->hull_low = 1e9f;
+    s->fight_low = 1e9f;
     for (int k = 0; k < ticks; k++) {
         if (move_target) move_target(k);
         const float before[3] = { v->com[0], v->com[1], v->com[2] };
@@ -135,7 +139,7 @@ static void run(int vi, int ticks, tally_t *s, void (*move_target)(int tick)) {
         /* would the avoidance ray fire this tick (the port's ray, every 4 ticks, ai avoidance distance ahead)? */
         float far[3] = { v->com[0] + v->forward[0] * t->ai_avoidance_distance, v->com[1] + v->forward[1] * t->ai_avoidance_distance, v->com[2] + v->forward[2] * t->ai_avoidance_distance };
         const int ray_tick = ((vs.tick + 1u + (uint32_t)vi) % FIGHTER_LOOKAHEAD_TICKS) == 0;   /* vehicles_update counts the tick before the fighters fly */
-        const int ray_blocked = ray_tick && !world_clear(v->com, far);
+        const int ray_blocked = ray_tick && v->fly_mode == VEH_FLY_FIGHT && !world_clear(v->com, far);   /* the ray looks only while fighting (follow-up B: a charge does not */
         const int engaged = think == 1;
         const int eligible = engaged && v->fly_mode == VEH_FLY_FIGHT && since_charge >= charge_ticks && d_before > t->ai_melee_range && op_sight(NULL, v->com, target) >= 0.999f;
         vehicles_update(&vs, &defs, &world, NULL, NULL);
@@ -154,6 +158,12 @@ static void run(int vi, int ticks, tally_t *s, void (*move_target)(int tick)) {
             since_charge = 0;
             if (dist3(v->fly_goal, target) > 1e-4f) s->s2_bad_goal++;
             if (d_before < t->ai_strafing_stop_range && prev_mode == VEH_FLY_STRAFE) s->s2_overstay++;
+            for (unsigned k = 0; k < t->sphere_count; k++) {
+                float c[3];
+                vehicle_model_to_world(&defs, v, defs.spheres[t->first_sphere + k].pos, c);
+                if (c[2] - defs.spheres[t->first_sphere + k].radius < s->hull_low) s->hull_low = c[2] - defs.spheres[t->first_sphere + k].radius;
+            }
+            s->scrape_ticks += v->fly_stuck > 0;
         } else if (since_charge < 100000) since_charge++;
         if (prev_mode == VEH_FLY_STRAFE && mode != VEH_FLY_STRAFE) {
             const float to[3] = { target[0] - before[0], target[1] - before[1], target[2] - before[2] };
@@ -189,7 +199,14 @@ static void run(int vi, int ticks, tally_t *s, void (*move_target)(int tick)) {
         }
         /* M1 */
         const float moved = dist3(prev_com, v->com);
-        if (k > 60 && moved < 0.05f && mode != VEH_FLY_NONE) s->m1_stops++;
+        if (k > 60 && moved < 0.05f && mode != VEH_FLY_NONE) { if (v->fly_stuck || since_blocked <= recover) s->blocked_stops++; else s->m1_stops++; }   /* within the re-acceleration after a contact: the port's point ray contact (adaptation 2) kills the velocity into the floor */
+        since_blocked = v->fly_stuck ? 0 : since_blocked + 1;
+        if (mode == VEH_FLY_FIGHT || mode == VEH_FLY_STRAFE)
+            for (unsigned q = 0; q < t->sphere_count; q++) {
+                float c[3];
+                vehicle_model_to_world(&defs, v, defs.spheres[t->first_sphere + q].pos, c);
+                if (c[2] - defs.spheres[t->first_sphere + q].radius < s->fight_low) s->fight_low = c[2] - defs.spheres[t->first_sphere + q].radius;
+            }
         /* W1 */
         float tp[3], dot;
         const int fire = vehicle_fighter_wants_fire(&vs, &defs, vi, tp, &dot);
@@ -204,15 +221,16 @@ static void run(int vi, int ticks, tally_t *s, void (*move_target)(int tick)) {
 }
 
 static void report(const char *name, const tally_t *s) {
-    printf("%s: %d ticks, %d strafes (%d ticks), %d choices, %d fire ticks, closest %.1f wu | S1 bad %d late %d | S2 goal %d end %d overstay %d | ends: rule %d port %d (avoidance ray %d) | "
+    printf("%s: %d ticks, %d strafes (%d ticks), %d choices, %d fire ticks, closest %.1f wu | S1 bad %d late %d | S2 goal %d end %d overstay %d | ends: rule %d port %d (avoidance ray %d) | hull low %.2f (whole fight %.2f) scrape ticks %d blocked stops %d | "
            "F1 range %d heading %d line %d sight %d held %d | F2 %d | M1 %d | W1 %d\n", name, s->ticks, s->strafes, s->strafe_ticks, s->picks, s->fire_ticks, s->closest,
-           s->s1_bad_start, s->s1_late, s->s2_bad_goal, s->s2_bad_end, s->s2_overstay, s->s2_rule_end, s->s2_port_end, s->s2_ray_end, s->f1_range, s->f1_heading, s->f1_line, s->f1_sight, s->f1_held,
+           s->s1_bad_start, s->s1_late, s->s2_bad_goal, s->s2_bad_end, s->s2_overstay, s->s2_rule_end, s->s2_port_end, s->s2_ray_end, s->strafes ? s->hull_low : 0.0f, s->fight_low, s->scrape_ticks, s->blocked_stops, s->f1_range, s->f1_heading, s->f1_line, s->f1_sight, s->f1_held,
            s->f2_bad_reselect, s->m1_stops, s->w1_bad);
     CHECK(s->s1_bad_start == 0, "%s: S1 a charge started against the rule %d times", name, s->s1_bad_start);
     CHECK(s->s1_late == 0, "%s: S1 eligible for a charge and none started (%d ticks)", name, s->s1_late);
     CHECK(s->s2_bad_goal == 0, "%s: S2 a charge did not fly at the target (%d ticks)", name, s->s2_bad_goal);
     CHECK(s->s2_bad_end == 0, "%s: S2 a charge ended with no rule (%d)", name, s->s2_bad_end);
     CHECK(s->s2_overstay == 0, "%s: S2 a charge went on inside the abort range (%d ticks)", name, s->s2_overstay);
+    CHECK(s->s2_ray_end == 0, "%s: S2 the avoidance ray ended %d charges (OpenCE: only the distance rules or unable_to_advance)", name, s->s2_ray_end);
     CHECK(s->f1_range + s->f1_heading + s->f1_line + s->f1_sight + s->f1_held == 0, "%s: F1 a firing position broke a rule", name);
     CHECK(s->f2_bad_reselect == 0, "%s: F2 a choice off the timer / arrival / stuck rule (%d)", name, s->f2_bad_reselect);
     CHECK(s->m1_stops == 0, "%s: M1 the ship stopped (%d ticks)", name, s->m1_stops);
@@ -285,9 +303,9 @@ int main(int argc, char **argv) {
     run(a, 1800, &s, NULL);
     report("E two fighters", &s);
 
-    printf("FINDING strafe ends: in A, B and E most strafing runs end on the port's avoidance ray (8 wu ahead every 4 ticks) meeting the floor while the ship dives at a "
-           "ground target, before OpenCE's abort rule (inside 5.5 wu, or 11 wu facing away) is reached; OpenCE steers around (actor_move_vector_avoidance) and does not "
-           "end the charge on it. A DEPARTURE in behaviour, not only in cost (VEHICLES.md Banshee adaptation 3)\n");
+    printf("RESULT strafe ends (follow-up B): the avoidance ray no longer ends a charge (OpenCE actions.c:2449-2492, action_charge.c:764-782); a run ends on the 5.5 / 11 wu "
+           "rules, or on the stuck count (8 blocked ticks: the port's stand-in for unable_to_advance). 'hull low' and 'scrape ticks' show how close the hull gets to the floor "
+           "on a run: the port's flight is a point ray 0.6 wu short of a surface, OpenCE's mass points and antigrav keep the ship off it\n");
     printf("UNPROVEN real firing positions: level.c vf_positions feeds ai.bin firing positions (encounter floor points) as 3D goals with no altitude; whether OpenCE flies a "
            "Banshee to the floor point (path_3d to the position) or above it is not traced; fly_step has no ground clearance beyond the 0.6 wu stop short\n");
     printf("UNPROVEN obstacle avoidance: OpenCE actor_move_vector_avoidance is not ported (one 8 wu ray every 4 ticks instead); flight among real BSP walls, scenery and other ships is "
