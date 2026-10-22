@@ -152,7 +152,6 @@ for o in new:
         m.use_collapse_triangulate = True
 seal_report = None
 if SEAL is not None:
-    import collections
     import sys
     sys.path.insert(0, str(ROOT / "tools" / "assets"))
     import importlib
@@ -164,42 +163,13 @@ if SEAL is not None:
     P, faces0, fuv0, fpart, fnrm0 = sq.build(objs, SEAL.get("weld", 1e-4))
     before_open = sq.open_edge_length(P, faces0, [True] * len(faces0))
     cutp = [k in RATIOS for k in order]
-    hc = SEAL.get("holes")   # cut, look for holes from inside (blender_sealed_qem.holes), fix the vertices round each one, cut again
-    if hc:
-        from mathutils.kdtree import KDTree
-        soup0 = sq.game_soup(P, faces0, fnrm0, [True] * len(faces0))
-        cv = sorted({v for fi, f in enumerate(faces0) if cutp[fpart[fi]] for v in f})
-        cams = sq.view_cameras(soup0, P[cv].min(0) - hc["margin"], P[cv].max(0) + hc["margin"], hc["step"], hc["clear"])
-        dirs = sq.sphere(hc["rays"])
-        seen = sq.views(soup0, cams, dirs)
-        kd = KDTree(len(cv))
-        for v in cv:
-            kd.insert(P[v], v)
-        kd.balance()
-    src_corners = sq.source_corners(faces0, fuv0, fpart, fnrm0)
-    fixed, rounds = set(), []
-    for _ in range(hc["rounds"] if hc else 1):
-        faces, fuv, fnrm = [list(f) for f in faces0], [list(u) for u in fuv0], [list(nr) for nr in fnrm0]
-        stats = collections.Counter()
-        alive, before_tris, after_tris = sq.decimate(P, faces, fuv, fpart, fnrm, cutp, SEAL["ratio"], SEAL["maxerr"],
-                                                     SEAL.get("sliver", 1e-4), SEAL.get("uv_tol", 0.5 / 256), stats, fixed=fixed)
-        sq.snap_corners(faces, fuv, fpart, fnrm, alive, src_corners, stats=stats)
-        if not hc:
-            break
-        lost = sq.holes(sq.game_soup(P, faces, fnrm, alive), cams, dirs, seen)
-        rounds.append([after_tris, len(lost)])
-        if not lost:
-            break
-        for p, fi in lost:   # the lost face's corners and every cut vertex round the spot
-            fixed.update(faces0[fi])
-            fixed.update(v for _, v, _ in kd.find_range(p, hc["radius"]))
+    faces, fuv, fnrm, alive, before_tris, after_tris, stats, loop = sq.sealed_cut(P, faces0, fuv0, fpart, fnrm0, cutp, SEAL)
     sq.write_back(objs, P, faces, fuv, fpart, fnrm, alive, [i for i, k in enumerate(order) if k in RATIOS])
     seal_report = {"cut_parts_before": before_tris, "cut_parts_after": after_tris, "stats": dict(stats),
                    "open_edges_before": round(before_open, 4), "open_edges_after": round(sq.open_edge_length(P, faces, alive), 4),
                    "game_verts_before": sq.game_vertices(faces0, fuv0, fpart, fnrm0, [True] * len(faces0)),
                    "game_verts_after": sq.game_vertices(faces, fuv, fpart, fnrm, alive)}
-    if hc:
-        seal_report.update(cameras=len(cams), rounds=rounds, fixed=len(fixed), holes_left=rounds[-1][1])
+    seal_report.update(loop)
 rows, t0, t1 = [], 0, 0
 for o in sorted(new, key=lambda o: o.name):
     key = o.name.split(".")[0]
