@@ -27,6 +27,7 @@ unsigned map_current(void);
 int map_select(unsigned map);
 const char *map_root(void);                 /* "/cd/<id>" of the current map */
 const char *map_bsp_name(unsigned bsp);     /* of the current map, NULL past its BSPs */
+const char *map_scene_bsp_name(unsigned bsp);   /* a baked cutscene's BSP: the full list, a10's cutscene sets included (a10_space, x10hangar); NULL past it */
 /* Start points the level select offers: a10's campaign sections, an Alpha map's BSPs (OpenCE's switch_bsp dev command). */
 unsigned map_start_count(unsigned map);
 /* The BSP start entry `index` begins in: the index itself on a10 (a section) and an Alpha map; a compiled map skips a BSP its package has no start point for. */

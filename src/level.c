@@ -17527,7 +17527,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         if(playing<0) { char text[96];snprintf(text,sizeof(text),"Cutscene %u update failed at %.1f s",scene,cinematic_frame()->elapsed);campaign_fail(text);result=-1;break; }
         if(!playing) break;
         const cinematic_frame_t *frame=cinematic_frame();
-        const char *bsp_name=frame ? map_bsp_name(frame->bsp) : NULL;   /* the scene's BSP indexes the map's own BSP list */
+        const char *bsp_name=frame ? map_scene_bsp_name(frame->bsp) : NULL;   /* the scene's BSP indexes the map's whole BSP list, cutscene sets included (x10 opens on a10_space, 7) */
         if(!bsp_name) { char text[96];snprintf(text,sizeof(text),"Cutscene %u BSP %lu unknown",scene,(unsigned long)(frame?frame->bsp:0));campaign_fail(text);result=-1;break; }
         int first_frame = frame->bsp != current;
         if(frame->bsp!=current) {

@@ -29,6 +29,8 @@ int main(int argc, char **argv) {
     assert(!map_select(MAP_A10));                            /* same map: nothing to drop */
     assert(!strcmp(map_bsp_name(0), "a10a") && !strcmp(map_bsp_name(6), "a10g"));
     assert(!map_bsp_name(7));                                /* a10_space / x10hangar are cutscene sets */
+    assert(!strcmp(map_scene_bsp_name(7), "a10_space") && !strcmp(map_scene_bsp_name(8), "x10hangar") && !map_scene_bsp_name(9));   /* a baked scene's BSP: the full list (x10 opens on a10_space) */
+    assert(!strcmp(map_scene_bsp_name(0), "a10a"));
     assert(map_start_count(MAP_A10) == 6 && map_start_count(1) == 2 && map_start_count(2) == 3 && map_start_count(3) == 2 && map_start_count(4) == 13 && map_start_count(5) == 6 && map_start_count(6) == 4 && map_start_count(7) == 13 && map_start_count(8) == 4 && map_start_count(9) == 8);   /* a BSP each that has a start point (a50's muster, d20's exterior and d40's terrain have none) */
     assert(map_start_bsp(2, 0) == 0 && map_start_bsp(2, 1) == 2 && map_start_bsp(2, 2) == 3 && map_start_bsp(1, 1) == 1 && map_start_bsp(MAP_A10, 3) == 3 && map_start_bsp(5, 4) == 4 && map_start_bsp(8, 0) == 0 && map_start_bsp(8, 1) == 2 && map_start_bsp(9, 7) == 7 && map_start_bsp(9, 8) == 0);   /* d20's exterior (BSP 1) has no start point, as a50's muster */
     assert(map_has_dialogue(MAP_A10) && map_has_cinematics(MAP_A10) && map_has_dialogue(1) && map_has_cinematics(1));   /* a30: dialogue and music (F4), the cave bridge scene (C3) */
@@ -37,6 +39,7 @@ int main(int argc, char **argv) {
     assert(map_info(9)->bsp_count == 10 && !strcmp(map_info(9)->bsps[9], "d40_space"));   /* x70's space set (its sky only) */
     assert(map_select(4) && map_current() == 4 && !strcmp(map_root(), "/cd/b40"));
     assert(!strcmp(map_bsp_name(12), "b40_c2") && !map_bsp_name(13));
+    assert(!strcmp(map_scene_bsp_name(12), "b40_c2") && !map_scene_bsp_name(13));
     assert(map_select(99) && map_current() == MAP_A10);      /* out of range: back to a10 */
 
     unsigned char blob[MAP_DATA_SIZE] = { 'D', 'C', 'M', 'I', 3, 0, 1, 0 };
