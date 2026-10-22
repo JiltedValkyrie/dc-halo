@@ -174,7 +174,11 @@ void fx_decal(fx_t *fx, const float pos[3], const float normal[3], float radius)
 }
 
 void fx_impact(fx_t *fx, const float pos[3], const float normal[3]) {
-    fx_decal(fx, pos, normal, FX_DECAL_BULLET);
+    fx_impact_ex(fx, pos, normal, 1);
+}
+
+void fx_impact_ex(fx_t *fx, const float pos[3], const float normal[3], int decal) {
+    if (decal) fx_decal(fx, pos, normal, FX_DECAL_BULLET);
     for (int i = 0; i < 4; i++) {
         fx_particle_t *p = spawn(fx, FX_SHEET_SPARK, FX_ADDITIVE, pos, frange(fx, 0.18f, 0.32f), 0.010f, 0.004f);
         cone(fx, normal, 0.7f, frange(fx, 0.25f, 0.7f), p->vel);
@@ -205,13 +209,17 @@ void fx_weapon_vent(fx_t *fx, const float pos[3]) {
 }
 
 void fx_explosion(fx_t *fx, const float pos[3], float radius) {
+    fx_explosion_ex(fx, pos, radius, 1);
+}
+
+void fx_explosion_ex(fx_t *fx, const float pos[3], float radius, int decal) {
     static const float up[3] = { 0, 0, 1 };
     float burn = radius * FX_DECAL_BLAST;
     if (burn < FX_DECAL_BLAST_MIN)
         burn = FX_DECAL_BLAST_MIN;
     if (burn > FX_DECAL_BLAST_MAX)
         burn = FX_DECAL_BLAST_MAX;
-    fx_decal(fx, pos, up, burn);
+    if (decal) fx_decal(fx, pos, up, burn);
     fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE, pos, 0.12f, radius * 0.3f, radius * 0.7f);
     tint(f, 1.0f, 0.9f, 0.7f);
     for (int i = 0; i < 6; i++) {   /* fireball puffs */
