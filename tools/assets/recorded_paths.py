@@ -917,6 +917,8 @@ class PlaneProbe:
             dll = work / "plane_probe.dll"
             sources = [root / "tests/plane_probe.c", root / "src/collision.c", root / "src/collision.h"]
             if not dll.exists() or dll.stat().st_mtime < max(p.stat().st_mtime for p in sources):
+                if not shutil.which("gcc"):
+                    raise RuntimeError("the plane probe needs a host gcc (MinGW first on PATH: C:/msys64/mingw64/bin, tests/plane_probe.c is built as a DLL)")
                 cmd = [shutil.which("gcc"), "-std=gnu17", "-O2", "-shared", "-Dmemalign(a,n)=malloc(n)", "-I", str(root / "src"),
                        "-I", str(root / "third_party/sh4zam/include"), str(root / "tests/plane_probe.c"), str(root / "src/collision.c"),
                        "-o", str(dll), "-lm"]
