@@ -45,6 +45,7 @@
 #include "vehcoll.h"
 #include "dialogue.h"
 #include "hud.h"
+#include "credits.h"
 #include "settings.h"
 #include "cinematic.h"
 #include "cam_observer.h"
@@ -17281,26 +17282,13 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     return result;
 }
 
-static void campaign_thanks(const char *title) {
-    char line[48];snprintf(line,sizeof(line),"%s COMPLETE",title ? title : "DEMO");
-    hud_init();unsigned previous=~0u;
-    /* a50's title is 37 characters with COMPLETE: centred, shrunk to fit 600 px and never cut at 32 columns */
-    float line_scale=1.0f,line_w=hud_text_width(line,1.0f);
-    if(line_w>600.0f) { line_scale=600.0f/line_w;line_w=600.0f; }
-    float line_x=(640.0f-line_w)*.5f;
-    uint64_t start=timer_ms_gettime64();
-    while(timer_ms_gettime64()-start<15000) {
-        maple_device_t *pad=maple_enum_type(0,MAPLE_FUNC_CONTROLLER);cont_state_t *st=pad?maple_dev_status(pad):NULL;
-        unsigned buttons=st?st->buttons:0;
-        if(timer_ms_gettime64()-start>500 && (buttons&~previous&(CONT_A|CONT_START|CONT_B))) break;
-        previous=buttons;
-        pvr_wait_ready();pvr_scene_begin();pvr_list_begin(PVR_LIST_TR_POLY);
-        hud_text(205,180,"THANK YOU",1.5f,24,0xffd8ecff);
-        hud_text(line_x,250,line,line_scale,(unsigned)sizeof(line),0xffa0c8e8);
-        hud_text(200,330,"A / START: TITLE",.85f,32,0xffa0c8e8);
-        pvr_list_finish();pvr_scene_finish();PROFILE_JOB(FP_AUDIO, dialogue_poll());
-    }
-    pvr_wait_ready();hud_shutdown();
+/* Past the last campaign map: the credits (src/credits.h; OpenCE main.c:1923 main_roll_credits, attract_mode.c:222 game_end_credits_start), then the title.
+ * The campaign's sound streams go first: the roll owns the stream system for its music. */
+static void campaign_credits(int music_volume) {
+    dialogue_stop();dialogue_music_kill();dialogue_shutdown();
+    hud_init();
+    credits_roll(map_file("audio/credits.dcm"),music_volume);
+    hud_shutdown();
 }
 
 int level_campaign_active(void) { return campaign_valid; }
@@ -17568,8 +17556,8 @@ begin_map:
         }
         /* status 4: the map is won. main.c main_won_map_private saves the level completed (player_profile_save_level_completed), takes level+1 in
          * scenario_paths order (main.c:712) and ui_set_next_level starts it (main_set_map_name); past the last level it rolls the credits (main_roll_credits).
-         * Here the next map in map.h order begins at the same difficulty when it is a compiled campaign (a10 -> a30 -> a50); the last compiled map ends on the
-         * thanks screen (Dreamcast adaptation: the maps after it are Alpha maps, map only, no campaign to continue into). */
+         * Here the next map in map.h order begins at the same difficulty when it is a compiled campaign (a10 -> .. -> d40); past the last one the credits roll
+         * (campaign_credits) and the title is back, as main_roll_credits ends on the main menu. */
         const map_info_t *next_map=status==4 ? map_info(map_current()+1u) : NULL;
         if(status==4 && next_map && !next_map->alpha) {
             save_write(1);   /* the won save: Continue after a power-off begins the next map (the CAMPAIGN page shows its result) */
@@ -17581,7 +17569,7 @@ begin_map:
             level_set_map(map_current()+1u);start_section=0;
             action=1;goto begin_map;
         }
-        if(status==4) { campaign_thanks(map_info(map_current())->title);save_write(1);campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0;break; }
+        if(status==4) { save_write(1);campaign_credits(music_volume);campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0;break; }
         goto done;
     }
 done:
