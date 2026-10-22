@@ -61,6 +61,7 @@ import json
 import math
 import struct
 import sys
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -245,6 +246,18 @@ PROP_CLASSES = {"scen", "mach", "ctrl", "lifi", "plac", "ssce"}
 NON_PROP_CLASSES = {"bipd", "vehi", "weap", "eqip", "garb", "proj"}
 PROP_MAX_TRIANGLES = 3000
 BIPED_MODELS = set()   # non-hero model tag indices of the map's biped tags (main fills it)
+# Character tiers (user rulings 2026-10-22: "Never use super high on Dreamcast. High with your performance adjustments will be the cap for
+# Fidelity+ ... Balanced gets Medium"): a non-hero character whose Halo low, medium and high geometries are all hand cut in import/3d
+# (tools/assets/blender_cut_character.py, each cut signed off by the user in Blender) is stored as three whole blobs, one per OBJECT DETAIL
+# tier: models.pak the Performance one (near = the low cut), models_b.pak Balanced (the medium cut), models_f.pak Fidelity and Xtreme (the high
+# cut; never super high). The far mesh is the same in all three: Halo's lowest geometry, with its own hand cut when import/3d has one (OVERRIDE).
+# No tier table: the runtime (level.c model_row) loads the one blob of the level's tier, so only one is in RAM. A character without the cuts
+# keeps today's bytes. Dreamcast departure from OpenCE models.c:1046-1050 (every slot by detail_cutoff_pixels, every frame): docs/PROP_REDUCTIONS.md
+# "Character cuts".
+CHARACTER_TIERS = (("performance", "low"), ("balanced", "medium"), ("fidelity", "high"))
+CHARACTER_TIER_PAKS = {"balanced": "models_b.pak", "fidelity": "models_f.pak"}
+CHARACTER_TIERS_ON = True   # main: False with --no-character-tiers (models.pak as before, empty side paks)
+CHAR_TIER_SLOT = None   # convert(): the Halo slot of the character tier being stored (convert_tiers), None: the budget rules
 REFLECT = None   # reflection_materials.Session of the run (main), None: no opt-out and no catalog
 VEHICLE_MODELS = set()   # model tag indices converted with the vehicle policy (main fills it from the scenario's vehicle palette)
 VEHICLE_UNLOCK = set()   # vehicle models whose first pass left more than VEHICLE_MAX_TRIANGLES near: converted again with the seam edges free
@@ -533,6 +546,7 @@ def convert(m, tag, only_low=False):
     need = set()
     biped = tag.index in BIPED_MODELS and not only_low and not vehicle
     halo_lods = halo_lods_of(tag.path) if not only_low and not DECIMATE else None
+    char_slot = CHAR_TIER_SLOT if biped and not halo_lods else None   # a character tier: its hand-cut slot is the near mesh, never decimated
     slots = {}   # vehicle policy: id(permutation row) -> (near slot, far slot)
     lod_rows = []   # HALO_LODS: per permutation its tier geometries (balanced, fidelity, xtreme), -1 none
     for r in n["regions"]:
@@ -556,6 +570,8 @@ def convert(m, tag, only_low=False):
                 slots[len(perms)] = (near_slot, far_slot)
             elif biped:
                 low = order[-1] if order else -1   # OpenCE's lowest authored geometry; preserve complete limbs.
+                if char_slot:
+                    best = slot_geometry(p, geoms, char_slot)
             first_marker = len(markers)
             for mk in p["markers"]:
                 markers.append(mk)
@@ -574,6 +590,8 @@ def convert(m, tag, only_low=False):
     prop = tag.index in PROP_MODELS and not vehicle and not only_low
     hand_cut = bool(OVERRIDE) and tag.path in FAR_ONLY   # the lifepod's hand cut (import/3d, blender_decimate_prop.py) is the model: no second machine pass over it
     budget = None if (halo_lods or DECIMATE or only_low or prop or hand_cut or ("\\fp\\") in tag.path or not BUDGETS) else BUDGETS.get(tag.index, DEFAULT_BUDGET)
+    if char_slot:
+        budget = None   # a character tier: the hand cut is the model, no machine pass over it
     if vehicle and budget is not None:
         budget = VEHICLE_BUDGET   # the group table's "vehi" 1500 undershoots on articulated models (Warthog shipped 1648 near): vehicles spec D9
     read = {}   # (geometry index, raw, far) -> [(part, vertices, triangles)] as stored; raw: before DECIMATE (the hero tiers' source); far: FAR_OVERRIDE
@@ -894,6 +912,69 @@ def write_obj(path, data):
     Path(path).write_text("\n".join(lines))
 
 
+def slot_geometry(p, geoms, slot):
+    """A permutation's geometry of `slot`, with Halo's fallback to the next lower slot when it is empty; -1 none."""
+    for j in range(SLOT_NAMES.index(slot), -1, -1):
+        if 0 <= p[SLOT_NAMES[j]] < len(geoms):
+            return p[SLOT_NAMES[j]]
+    return -1
+
+
+def character_tiered(tag):
+    """True when `tag` (a non-hero biped model) has every part of its low, medium and high geometries hand cut (OVERRIDE, import/3d)."""
+    if not CHARACTER_TIERS_ON or tag.index not in BIPED_MODELS or tag.path in HERO_MODELS or halo_lods_of(tag.path):
+        return False
+    geoms = tag.node["geometries"]
+    gs = {slot_geometry(p, geoms, slot) for _, slot in CHARACTER_TIERS for r in tag.node["regions"] for p in r["permutations"]} - {-1}
+    need = {(gi, pi) for gi in gs for pi, part in enumerate(geoms[gi]["parts"]) if part["vertex count"] and part["triangle count"]}
+    return bool(need) and need <= set(OVERRIDE)
+
+
+def convert_tiers(m, tag):
+    """The character tier blobs of a character_tiered tag: {tier name: (blob, stats, data)}."""
+    global CHAR_TIER_SLOT
+    out = {}
+    try:
+        for tier, slot in CHARACTER_TIERS:
+            CHAR_TIER_SLOT = slot
+            out[tier] = convert(m, tag)
+    finally:
+        CHAR_TIER_SLOT = None
+    return out
+
+
+TIER_PAK_MAGIC = b"DCMT"   # a side pak: 'DCMT' | count | count x {tag, offset, size, crc32 of the tag's models.pak blob} | blobs
+
+
+def write_tier_pak(rows):
+    """[(tag, blob, base crc)] -> a DCMT side pak. base crc: the models.pak (Performance) blob's; the impostor and scripted cards are baked
+    from models.pak and level.c checks a motion card against it (a tier blob is the same model at another detail)."""
+    rows = sorted(rows, key=lambda r: r[0])
+    head = (8 + 16 * len(rows) + 31) & ~31
+    table, blobs = bytearray(TIER_PAK_MAGIC + struct.pack("<I", len(rows))), bytearray()
+    for tag, blob, crc in rows:
+        blobs += b"\0" * (-len(blobs) % 32)
+        table += struct.pack("<IIII", tag, head + len(blobs), len(blob), crc)
+        blobs += blob
+    return bytes(table) + b"\0" * (head - len(table)) + bytes(blobs)
+
+
+def read_tier_pak(data):
+    """A DCMT side pak -> [(tag, blob, base crc)]."""
+    if len(data) < 8 or data[:4] != TIER_PAK_MAGIC:
+        raise ValueError("not a DCMT tier pak")
+    count, = struct.unpack_from("<I", data, 4)
+    if count > 65535 or 8 + 16 * count > len(data):
+        raise ValueError("truncated tier pak table")
+    rows = []
+    for i in range(count):
+        tag, off, size, crc = struct.unpack_from("<IIII", data, 8 + 16 * i)
+        if off < 8 + 16 * count or off + size > len(data) or size < 96 or data[off:off + 4] != b"DCMD":
+            raise ValueError("invalid tier pak entry")
+        rows.append((tag, data[off:off + size], crc))
+    return rows
+
+
 def replace_model_blobs(archive, replacements):
     """Repack selected model blobs; every other model remains byte-identical."""
     if len(archive) < 8 or archive[:4] != b"DCMP":
@@ -962,7 +1043,10 @@ def main(argv):
         BUDGETS[-1] = 0   # marks "budgets on"
     global REFLECT
     REFLECT = rm.Session(name, use_file="--no-reflection-file" not in argv)
+    global CHARACTER_TIERS_ON
+    CHARACTER_TIERS_ON = "--no-character-tiers" not in argv and "--lod-only-low" not in argv and everything is None
     infos, blobs, rows = [], bytearray(), []
+    side = {tier: [] for tier in CHARACTER_TIER_PAKS}   # tier -> [(tag, blob, crc32 of its models.pak blob)]
     for t in tags:
         OVERRIDE.clear()
         FAR_OVERRIDE.clear()
@@ -976,8 +1060,15 @@ def main(argv):
             if plain["triangles"] > FP_WEAPON_BUDGET:
                 DECIMATE = (FP_WEAPON_BUDGET / plain["triangles"], -FP_DEVIATION)
         try:
-            blob, stats, data = convert(m, t, "--lod-only-low" in argv)
-            if t.index in VEHICLE_MODELS and stats.get("vehicle_lod", {}).get("near_tris", 0) > VEHICLE_MAX_TRIANGLES and                     not stats["vehicle_lod"].get("halo_lods"):
+            tiers = convert_tiers(m, t) if character_tiered(t) else None
+            if tiers:
+                blob, stats, data = tiers["performance"]
+                stats["character_tiers"] = {k: dict(bytes=len(b), triangles=st["triangles"], vertices=st["vertices"]) for k, (b, st, _) in tiers.items()}
+                for tier in CHARACTER_TIER_PAKS:
+                    side[tier].append((t.index, tiers[tier][0], zlib.crc32(blob)))
+            else:
+                blob, stats, data = convert(m, t, "--lod-only-low" in argv)
+            if not tiers and t.index in VEHICLE_MODELS and stats.get("vehicle_lod", {}).get("near_tris", 0) > VEHICLE_MAX_TRIANGLES and                     not stats["vehicle_lod"].get("halo_lods"):
                 VEHICLE_UNLOCK.add(t.index)   # the decimator overshoots a model whose seam edges are locked: once more with them free
                 blob, stats, data = convert(m, t, "--lod-only-low" in argv)
         except Exception as e:  # noqa: BLE001
@@ -1006,6 +1097,11 @@ def main(argv):
         fresh = {i["tag"]: i for i in infos}
         infos = [fresh.get(row["tag"], row) for row in previous]
     REFLECT.write_catalog([t.path for t in tags if t.index in {r[0] for r in rows}])
+    for tier, fname in CHARACTER_TIER_PAKS.items():   # always written (empty without tiered characters): a stale side pak never outlives a build
+        tier_rows = side[tier]
+        if only is not None and (out / fname).exists():
+            tier_rows = [r for r in read_tier_pak((out / fname).read_bytes()) if r[0] not in only] + tier_rows
+        (out / fname).write_bytes(write_tier_pak(tier_rows))
     (out / "models.pak").write_bytes(pak)
     (out / "models.json").write_text(json.dumps(infos, indent=1))
     ok = [i for i in infos if "error" not in i]

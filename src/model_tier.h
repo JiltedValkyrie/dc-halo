@@ -102,4 +102,42 @@ static inline unsigned model_tier_cinematic(const model_tier_t *t, unsigned sett
     return MODEL_TIER_PERFORMANCE;
 }
 
+/* Character tier side paks (tools/assets/convert_models.py CHARACTER_TIERS, user rulings 2026-10-22): a non-hero character with hand cuts of
+ * Halo's low, medium and high slots is three whole blobs without a tier table; models.pak holds the Performance one (the low cut), models_b.pak
+ * the Balanced one (the medium cut), models_f.pak the Fidelity and Xtreme one (the high cut, never super high). A side pak is 'DCMT' | count |
+ * count x {tag, offset, size, crc32 of the tag's models.pak blob} | blobs. Dreamcast departure: OpenCE models.c:1046-1050 walks every slot by
+ * detail_cutoff_pixels each frame (render_objects.c:454-465 the pixels); here each load (level_view) reads one slot's blob for OBJECT DETAIL, so one
+ * blob per character is in RAM (16 MB) and the SH4 transforms the hand cut, never super high. */
+#define MODEL_TIER_PAK_NONE 0u       /* every model from models.pak */
+#define MODEL_TIER_PAK_BALANCED 1u   /* models_b.pak */
+#define MODEL_TIER_PAK_FIDELITY 2u   /* models_f.pak: Fidelity and Xtreme */
+#define MODEL_TIER_PAK_WORDS 4u      /* u32 per side pak row */
+
+#include <stdio.h>
+
+typedef struct {
+    FILE *file;        /* models.pak or the side pak */
+    uint32_t offset, size;
+    uint32_t crc;      /* side pak row: the models.pak blob's crc32 (the cards' model_crc) */
+    unsigned tier;     /* MODEL_TIER_PAK_*: NONE = the models.pak row */
+} model_row_t;
+
+/* OBJECT DETAIL (MODEL_TIER_*) -> the side pak its level loads. */
+static inline unsigned model_tier_pak_tier(unsigned object_detail) {
+    if (object_detail == MODEL_TIER_BALANCED) return MODEL_TIER_PAK_BALANCED;
+    if (object_detail == MODEL_TIER_FIDELITY || object_detail == MODEL_TIER_XTREME) return MODEL_TIER_PAK_FIDELITY;
+    return MODEL_TIER_PAK_NONE;
+}
+
+static inline const char *model_tier_pak_name(unsigned pak_tier) {
+    return pak_tier == MODEL_TIER_PAK_BALANCED ? "models_b.pak" : pak_tier == MODEL_TIER_PAK_FIDELITY ? "models_f.pak" : NULL;
+}
+
+/* The row of `tag` in a side pak index of `count` rows, -1 none. */
+static inline int model_tier_pak_find(const uint32_t *rows, uint32_t count, uint32_t tag) {
+    for (uint32_t i = 0; rows && i < count; i++)
+        if (rows[i * MODEL_TIER_PAK_WORDS] == tag) return (int)i;
+    return -1;
+}
+
 #endif

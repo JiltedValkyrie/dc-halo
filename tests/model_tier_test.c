@@ -108,6 +108,24 @@ int main(void) {
     CHECK(t.rows != NULL && t.ladder[0] == 0.0f);
     CHECK(model_tier_cinematic(&t, MODEL_TIER_FIDELITY, 457.0f, 1.0f, 1.0f, 0) == MODEL_TIER_FIDELITY);
 
+    /* character tier side paks: OBJECT DETAIL -> the pak its level loads (Xtreme takes Fidelity's: no super high), a row by tag */
+    CHECK(model_tier_pak_tier(MODEL_TIER_PERFORMANCE) == MODEL_TIER_PAK_NONE);
+    CHECK(model_tier_pak_tier(MODEL_TIER_BALANCED) == MODEL_TIER_PAK_BALANCED);
+    CHECK(model_tier_pak_tier(MODEL_TIER_FIDELITY) == MODEL_TIER_PAK_FIDELITY);
+    CHECK(model_tier_pak_tier(MODEL_TIER_XTREME) == MODEL_TIER_PAK_FIDELITY);
+    CHECK(model_tier_pak_tier(7) == MODEL_TIER_PAK_NONE);
+    CHECK(model_tier_pak_name(MODEL_TIER_PAK_NONE) == NULL);
+    CHECK(!strcmp(model_tier_pak_name(MODEL_TIER_PAK_BALANCED), "models_b.pak"));
+    CHECK(!strcmp(model_tier_pak_name(MODEL_TIER_PAK_FIDELITY), "models_f.pak"));
+    {
+        const uint32_t rows[2 * MODEL_TIER_PAK_WORDS] = { 420, 64, 1000, 0xABCD, 777, 1088, 50, 0x1234 };
+        CHECK(model_tier_pak_find(rows, 2, 420) == 0);
+        CHECK(model_tier_pak_find(rows, 2, 777) == 1);
+        CHECK(model_tier_pak_find(rows, 2, 64) == -1);    /* an offset is not a tag */
+        CHECK(model_tier_pak_find(rows, 1, 777) == -1);   /* past the count */
+        CHECK(model_tier_pak_find(NULL, 0, 420) == -1);
+    }
+
     if (failures) return 1;
     printf("model tier ok\n");
     return 0;

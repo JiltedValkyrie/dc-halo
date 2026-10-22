@@ -157,6 +157,37 @@ tripwire, so this adds headroom (about 0.09 MiB), it cannot add risk. models.pak
 "both use it". (2) The cutscene ladder's super high step (400 px) and the movie star both reach the high: no other change. (3) Boot check after the build:
 the x10 / a10 cutscene Chief at Fidelity and Xtreme (frame rate against the 1767 build), the Warthog seat and third person, the back vents from behind.
 
+## Character cuts (non-hero characters, one model per OBJECT DETAIL tier)
+
+The user (2026-10-22): "Never use super high on Dreamcast. High with your performance adjustments will be the cap for Fidelity+ on all models in
+the game. Balanced gets Medium with your adjustments. Try to keep shoulder pads etc and defining features"; boots flatter, hands mitts with a
+thumb and trigger finger, fewer armour polygons; the far model 100-250 triangles, seen past 10 wu ("they just look like crap" there, by design).
+Each slot is cut in Blender by `tools/assets/blender_cut_character.py` (`blender_sealed_qem.sealed_cut` per geometry: skin kept, blended
+vertices fixed, open seams to the other regions fixed, mirror twins together, the hole loop; region passes for hands and boots) and signed off by
+the user live in Blender. The cuts go into `import/3d/[<map>/]characters/<name>/<name>.obj` as overrides of Halo's own geometries. Once a
+character's low, medium and high are all cut, `convert_models.py CHARACTER_TIERS` stores it as three whole blobs (no tier table): models.pak the
+Performance one (near = the low cut), `models_b.pak` Balanced (the medium cut), `models_f.pak` Fidelity and Xtreme (the high cut); the far mesh
+(Halo's super low, with its cut) is in all three. A side pak is `DCMT` | count | {tag, offset, size, crc32 of the models.pak blob} | blobs;
+the crc keeps the impostor and scripted cards (baked from models.pak) valid at every tier.
+
+| Model | Maps | Slot (OBJECT DETAIL) | Halo | Cut (as drawn: base permutation of every region; the far: the heaviest permutations) | Look |
+| --- | --- | --- | ---: | ---: | --- |
+| `characters\marine_armored\marine_armored` | a10 a30 a50 b30 b40 c10 | high (Fidelity, Xtreme) | 1147 | 1017 triangles (1199 game vertices from 1329) | signed off 2026-10-22: "I couldn't even tell the difference for 20 seconds" |
+| | | medium (Balanced) | 910 | 834 (1073 game vertices from 1177) | signed off with the high |
+| | | low (Performance) | 594 | 570 (hands mitts, boots flatter) | signed off 2026-10-22: "looks fine" |
+| | | super low (far, every tier) | 352 | at most 256 (all permutations 1072 -> 662; seams and bones locked, the outline may move 4 cm) | signed off 2026-10-22: "It looks incredible" |
+
+The blob a load reads (`models.json` `character_tiers`, a10): Performance 100,800 bytes, Balanced 120,480, Fidelity / Xtreme 126,976, against
+134,848 for the one machine cut (QEM) of the super high before; every BSP that loads the marine has a 7,872 byte lower floor. **Departure.** OpenCE picks a geometry per region permutation every frame from the projected size
+(`source/models/models.c` `render_model` :1046-1050 against `detail_cutoff_pixels`; `source/render/render_objects.c` :454-465
+`object_get_level_of_detail_pixels`, a cinematic movie star REAL_MAX). Dreamcast constraint: the SH4 transforms every vertex in software and the
+console has 16 MB of main RAM, so all five Xbox slots resident per character do not fit the 11.0 MiB per-BSP floor (the three whole Halo slots
+measured 11.21 / 11.32 / 11.15 MiB on b40_a / c40_b / d20_hangar). Smallest adaptation: OBJECT DETAIL fixes the near slot and the level loads
+only that tier's blob (`level.c model_row`, latched when the models load, every `level_view`: `tier_pak_open`); super high is never drawn; the far mesh stays OpenCE's
+lowest slot. What stays different: no per-frame walk through the slots by pixels (the distance bands are a later piece), and an OBJECT DETAIL change reaches
+these characters at the next load (the next area, map or new game). Kill switches: `CHARACTER_TIER_PAKS 0` (level.c, every model from models.pak) and
+`convert_models.py --no-character-tiers` (models.pak as before the cuts, empty side paks).
+
 ## Looked at and left whole (no cut, measure on a boot first)
 
 Props between 1500 and 3000 triangles, Halo's own mesh: `c_dropship_crashed` 2916 (c10), `halo_destroyed` 2672 (d40), `fighterbomber` as scenery 2514
