@@ -291,8 +291,9 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,int widescree
     /* the 4:3 overlay keeps its proportions in widescreen: squeezed about the centre so the TV stretch restores it */
     #define SX(x) (320+((x)-320)*x_squeeze)
     if (logo.data) {
-        float w=compact_logo ? 260 : 400;
-        quad(&logo_header,SX(52),compact_logo ? 16 : 55,w*x_squeeze,compact_logo ? 104 : 160,1,1,900);
+        /* the compact logo (every page but the title) is 200x80 from (40, 8): the list + card pages put their header under it (menu_draw.c) */
+        float w=compact_logo ? 200 : 400;
+        quad(&logo_header,SX(compact_logo ? 40 : 52),compact_logo ? 8 : 55,w*x_squeeze,compact_logo ? 80 : 160,1,1,900);
     }
     quad(&ui_header,SX(0),0,640*x_squeeze,480,640.0f/1024,480.0f/512,1000);
     #undef SX
