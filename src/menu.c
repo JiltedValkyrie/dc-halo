@@ -56,8 +56,9 @@ const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f,
 
 /* Performance: 640x480 and the cheapest scene settings (24 scorches, fixed sun, no shadows, no anti-aliasing). No wall or vehicle reflections (glass keeps its chrome, level.c draw_glass_chunk); the
  * Chief's base visor only. Balanced and up: 2X anti-aliasing (the PVR's horizontal supersample; the game is CPU bound, the PVR measured 6-14% busy).
- * Balanced: 640x480, 80% draw, medium objects, 64 particles, 6 wu detail maps, 6 wu bump relief, basic wall and vehicle reflections (the chrome
- * matcap: 3000 wall vertices to 6 wu, the ridden vehicle), and a medium Chief visor with the enemy matcap.
+ * Balanced (the user's picks 2026-10-21, HALOCFG v28: "the gameplay framerate was perfect"): 640x480, 40% draw, 24 wu objects, medium objects,
+ * 64 particles, 16 wu detail maps, 3 wu bump relief, glass-only chrome to 24 wu, chrome on the ridden vehicle, the full armour shine, room light,
+ * 16 round shadows + the heroes' soft limb self-shadow in cutscenes (no modifier list).
  * Fidelity: a 640x480 middle tier with high objects / effects, full reflections and 16 wu detail/reflection range. Xtreme recommends 320x240,
  * adding 24 wu detail, 24 wu bump relief, 24 wu reflections and the Chief's super high geometry (OBJECT DETAIL XTREME, src/model_tier.h). Particles also sets the scorch pool (OpenCE 2048; Dreamcast cap)
  * and the attachment emitters (steam, fire, smoke: 4 / 8 / 16 nearest, Xtreme every visible one at the tag's rate; HALOCFG v21).
@@ -67,7 +68,7 @@ const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f,
 const video_preset_t video_presets[VIDEO_PRESETS] = {
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, 0, 0, 0, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0, VIDEO_AA_OFF, 2, 0 },
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_DEFAULT, VIDEO_DETAIL_DEFAULT, VIDEO_PARTICLE_DEFAULT, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
-      VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_DEFAULT, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_DISTANCE_DEFAULT, VIDEO_AA_2X,
+      VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_FULL, VIDEO_LIGHTING_DEFAULT, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_DISTANCE_DEFAULT, VIDEO_AA_2X,
       VIDEO_OBJECT_DISTANCE_DEFAULT, 1 },
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, 2, 2, 1, 5, 4, VIDEO_REFL_FULL, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS, VIDEO_SHADOW_VOLUME_8, 3, VIDEO_AA_2X, 4, 1 },
     { 0, VIDEO_DRAW_XTREME, 3, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_VOLUME, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1 },

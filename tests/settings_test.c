@@ -79,7 +79,7 @@ int main(void) {
     a.video.object_lighting = VIDEO_LIGHTING_SIMPLE; a.video.object_shadows = 3; a.video.reflection_distance = 5; a.video.object_distance = 4;
     a.video.armour_detail = 0;
     settings_pack(&a, blob);
-    assert(blob[4] == 27 && blob[318] == 4 && blob[319] == 0 && blob[304] == 30 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
+    assert(blob[4] == 28 && blob[318] == 4 && blob[319] == 0 && blob[304] == 30 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
            blob[310] == VIDEO_REFL_BASIC && blob[311] == VIDEO_REFL_OFF && blob[312] == VIDEO_REFL_FULL && blob[313] == 0x10 && blob[314] == 0x32 &&   /* the default VMU screens, a nibble each */
            blob[315] == VIDEO_LIGHTING_SIMPLE && blob[316] == 3 && blob[317] == 5);
     menu_init(&b);
@@ -135,7 +135,7 @@ int main(void) {
                b.video.object_distance == video_presets[p].object_distance);
     }
     assert(video_presets[VIDEO_PRESET_PERFORMANCE].object_distance == 2 && video_object_distance[2] == 24.0f &&
-           video_presets[VIDEO_PRESET_DEFAULT].object_distance == 3 && video_object_distance[3] == 36.0f &&
+           video_presets[VIDEO_PRESET_DEFAULT].object_distance == 2 &&   /* 24 wu since v28 */
            video_presets[VIDEO_PRESET_FIDELITY].object_distance == 4 && video_object_distance[4] == 55.0f &&
            video_presets[VIDEO_PRESET_XTREME].object_distance == VIDEO_OBJECT_DISTANCE_FAR && video_object_distance[VIDEO_OBJECT_DISTANCE_FAR] == 0.0f);
     menu_init(&a);
@@ -276,8 +276,8 @@ int main(void) {
     }
     assert(video_draw_scale[VIDEO_DRAW_60] == 0.6f && video_draw_scale[video_presets[VIDEO_PRESET_PERFORMANCE].draw_distance] == 0.5f &&
            video_draw_scale[video_presets[VIDEO_PRESET_FIDELITY].draw_distance] == 0.75f && video_draw_scale[video_presets[VIDEO_PRESET_XTREME].draw_distance] == 0.9f);
-    assert(video_draw_scale[VIDEO_DRAW_DEFAULT] == 0.6f && video_particle_cap[VIDEO_PARTICLE_DEFAULT] == 64 &&
-           video_detail_distance[VIDEO_DETAIL_DISTANCE_DEFAULT] == 6.0f && video_bump_distance[VIDEO_BUMP_DISTANCE_DEFAULT] == 6.0f &&
+    assert(video_draw_scale[VIDEO_DRAW_DEFAULT] == 0.4f && video_particle_cap[VIDEO_PARTICLE_DEFAULT] == 64 &&   /* Balanced v28 (user 2026-10-21) */
+           video_detail_distance[VIDEO_DETAIL_DISTANCE_DEFAULT] == 16.0f && video_bump_distance[VIDEO_BUMP_DISTANCE_DEFAULT] == 3.0f &&
            video_detail_distance[0] == 0.0f);
     /* versions 1-3 stored a render scale index: 100% (5) is 640x480, every lower scale the 320x240 video mode; the old 66%
      * default (index 3, versions 1-2) becomes 640x480 */
@@ -291,7 +291,7 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 0);
     blob[12] = 1;
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 1);
-    blob[4] = 28;
+    blob[4] = 29;
     assert(settings_unpack(&b, blob, sizeof(blob)) == -1);   /* a newer version is refused */
     blob[4] = 2;
     assert(settings_unpack(&b, blob, SETTINGS_SIZE - 1) == -1);
@@ -421,7 +421,7 @@ int main(void) {
     settings_pack(&a, blob); blob[4] = 24;
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.reflection_environment == VIDEO_WALL_GLASS &&
-           b.video.object_shadows == 2 && b.video.reflection_distance == 1);
+           b.video.object_shadows == VIDEO_SHADOW_SOFT && b.video.reflection_distance == 4);   /* and on to the v28 Balanced */
     video_apply_preset(&a.video, VIDEO_PRESET_FIDELITY);
     a.video.bump_distance = 0; a.video.reflection_vehicles = VIDEO_REFL_FULL;
     settings_pack(&a, blob); blob[4] = 24;
@@ -456,7 +456,7 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.object_lighting == VIDEO_LIGHTING_LIGHTS);
     /* Version 27 (user 2026-10-21): DRAW DISTANCE presets 50 / 60 / 75 / 90% (were 60 / 80 / 100 / 100%), 30% the lowest. A v26 preset save takes its
      * preset's new percent; a hand-picked percent stays. */
-    static const int v26_pct[VIDEO_PRESETS] = { 60, 80, 100, 100 }, v27_pct[VIDEO_PRESETS] = { 50, 60, 75, 90 };
+    static const int v26_pct[VIDEO_PRESETS] = { 60, 80, 100, 100 }, v27_pct[VIDEO_PRESETS] = { 50, 40, 75, 90 };   /* Balanced 40% since v28 */
     for (int p = 0; p < VIDEO_PRESETS; p++) {
         menu_init(&a);
         video_apply_preset(&a.video, p);
@@ -477,6 +477,33 @@ int main(void) {
     settings_pack(&a, blob);
     menu_init(&b);
     assert(blob[304] == 30 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.draw_distance == 0);
+    /* Version 28 (user 2026-10-21, "the gameplay framerate was perfect"): Balanced = 40% draw, 16 wu detail, 3 wu bump, 24 wu objects, 16 + SOFT LIMBS,
+     * 24 wu reflections, FULL ARMOUR. A v27 save of the old Balanced loads as the new one; a hand-picked mix keeps its values. */
+    menu_init(&a);
+    video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
+    assert(a.video.draw_distance == VIDEO_DRAW_INDEX(40) && video_detail_distance[a.video.detail_distance] == 16.0f &&
+           video_bump_distance[a.video.bump_distance] == 3.0f && video_object_distance[a.video.object_distance] == 24.0f &&
+           a.video.object_shadows == VIDEO_SHADOW_SOFT && video_reflection_distance[a.video.reflection_distance] == 24.0f &&
+           a.video.reflection_armour == VIDEO_REFL_FULL && a.video.reflection_vehicles == VIDEO_REFL_BASIC &&
+           a.video.reflection_environment == VIDEO_WALL_GLASS && a.video.object_lighting == VIDEO_LIGHTING_LIGHTMAP && a.video.object_detail == 1 &&
+           a.video.particles == 1 && a.video.flash_objects && a.video.anti_aliasing == VIDEO_AA_2X && a.video.armour_detail);
+    a.video.draw_distance = VIDEO_DRAW_INDEX(60); a.video.detail_distance = 2; a.video.bump_distance = 2; a.video.object_distance = 3;
+    a.video.object_shadows = 2; a.video.reflection_distance = 1; a.video.reflection_armour = VIDEO_REFL_MEDIUM;   /* the v27 Balanced */
+    settings_pack(&a, blob);
+    blob[4] = 27;
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.object_shadows == VIDEO_SHADOW_SOFT);
+    a.video.particles = 0;   /* hand-picked: keeps its v27 values */
+    settings_pack(&a, blob);
+    blob[4] = 27;
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM && b.video.object_shadows == 2 &&
+           b.video.draw_distance == VIDEO_DRAW_INDEX(60) && b.video.reflection_armour == VIDEO_REFL_MEDIUM);
+    blob[4] = 28;   /* the old Balanced values saved at v28 are a hand-picked choice */
+    a.video.particles = 1;
+    settings_pack(&a, blob);
+    menu_init(&b);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
     puts("Settings pack/unpack, clamping and rejection: PASS");
     return 0;
 }

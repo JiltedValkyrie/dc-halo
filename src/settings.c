@@ -1,7 +1,9 @@
 #include "settings.h"
 #include <string.h>
 
-#define VERSION 27   /* v27: DRAW DISTANCE 30-100% (byte 304 the percent, as before, now from 30); presets 50 / 60 / 75 / 90% (were 60 / 80 / 100 / 100: old_preset_values).
+#define VERSION 28   /* v28 (user 2026-10-21): Balanced = draw 40%, detail 16 wu, bump 3 wu, objects 24 wu, 16 + SOFT LIMBS, reflections 24 wu, FULL ARMOUR
+                      * (was 60% / 6 / 6 / 36 / 8 blobs / 9 / FINE VISOR: old_preset_values); bytes unchanged.
+                      * v27: DRAW DISTANCE 30-100% (byte 304 the percent, as before, now from 30); presets 50 / 60 / 75 / 90% (were 60 / 80 / 100 / 100: old_preset_values).
                       * v26: OBJECT LIGHTING value 3 = ROOM + ALL LAMPS (LIGHTS_FULL, the Xtreme preset's; a v22-25 Xtreme save stored LIGHTS, bytes unchanged;
                       * old_preset_values). v25: presets cheapest -> most expensive (Performance AA OFF + detail 3 wu; Balanced GLASS ONLY (WALL value 4, new), 8 blobs, reflection distance 9 wu; Fidelity bump 12 wu, vehicles REAL NEAR); bytes unchanged. v24: OBJECT SHADOWS 4 / 8 / 16 VOLUME (indices 5 / 6 / 7; Balanced 4 VOLUME, Fidelity 8 VOLUME; v23 index 5 = 16 VOLUME becomes 7). v23: OBJECT SHADOWS value 5 = 16 VOLUME (the Xtreme preset's; a v20-22 Xtreme save stored 16 CAST, bytes unchanged; old_preset_values).
                       * v22: OBJECT LIGHTING value 2 = LIGHTMAP + LIGHTS (the Fidelity / Xtreme presets'; a v21 save stored LIGHTMAP, bytes unchanged).
@@ -34,7 +36,7 @@ static int draw_index(uint8_t b) {
 static int video_preset_of_v9(const video_t *v) {
     static const video_preset_t old[3] = {
         { 0, VIDEO_DRAW_60, 0, 0, 0, 0, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0, VIDEO_AA_OFF, 0, 0 },   /* anti-aliasing, object distance and armour detail: not compared (version 9 had none) */
-        { 1, VIDEO_DRAW_DEFAULT, 1, 1, 1, 3, 2, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_LIGHTMAP, 2, 2, VIDEO_AA_OFF, 0, 0 },
+        { 1, VIDEO_DRAW_60, 1, 1, 1, 3, 2, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_LIGHTMAP, 2, 2, VIDEO_AA_OFF, 0, 0 },
         { 1, VIDEO_DRAW_COUNT - 1, 2, 2, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 3, VIDEO_AA_OFF, 0, 0 },
     };
     for (int p = 0; p < 3; p++) {
@@ -84,6 +86,17 @@ static void old_preset_values(video_t *w, int p, int version) {
     /* v27 (user 2026-10-21): DRAW DISTANCE Performance 60 -> 50%, Balanced 80 -> 60%, Fidelity 100 -> 75%, Xtreme 100 -> 90% */
     static const uint8_t old_draw_pct[VIDEO_PRESETS] = { 60, 80, 100, 100 };
     if (version < 27 && w->draw_distance == VIDEO_DRAW_INDEX(old_draw_pct[p])) w->draw_distance = video_presets[p].draw_distance;
+    /* v28 (user 2026-10-21, their framerate picks): Balanced 60% / 6 wu detail / 6 wu bump / 36 wu objects / 8 blobs / 9 wu reflections / FINE VISOR */
+    if (version < 28 && p == VIDEO_PRESET_DEFAULT) {
+        const video_preset_t *q = &video_presets[p];
+        if (w->draw_distance == VIDEO_DRAW_INDEX(60) || (version < 27 && w->draw_distance == VIDEO_DRAW_INDEX(80))) w->draw_distance = q->draw_distance;
+        if (w->detail_distance == 2) w->detail_distance = q->detail_distance;
+        if (w->bump_distance == 2) w->bump_distance = q->bump_distance;
+        if (w->object_distance == 3) w->object_distance = q->object_distance;
+        if (w->object_shadows == 2 || (version < 25 && (w->object_shadows == VIDEO_SHADOW_VOLUME_4 || w->object_shadows == 2))) w->object_shadows = q->object_shadows;
+        if (w->reflection_distance == 1 || (version < 25 && w->reflection_distance == 0)) w->reflection_distance = q->reflection_distance;
+        if (w->reflection_armour == VIDEO_REFL_MEDIUM) w->reflection_armour = q->reflection_armour;
+    }
 }
 
 /* The preset a save of `version` matches once old_preset_values has read its old values as the preset's. */
@@ -363,6 +376,11 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     if (version < 27) {   /* a preset save takes the preset's new DRAW DISTANCE; a hand-picked percent stays */
         int p = preset_of_saved(&m->video, version);
         if (p != VIDEO_PRESET_CUSTOM) m->video.draw_distance = video_presets[p].draw_distance;
+    }
+    if (version < 28 && preset_of_saved(&m->video, version) == VIDEO_PRESET_DEFAULT) {   /* a Balanced save takes the v28 Balanced; a hand-picked mix stays */
+        int res = m->video.res_index;
+        video_apply_preset(&m->video, VIDEO_PRESET_DEFAULT);
+        m->video.res_index = res;
     }
     menu_sanitize(m);
     return 0;
