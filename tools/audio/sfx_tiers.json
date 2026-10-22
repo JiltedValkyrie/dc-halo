@@ -1,0 +1,38 @@
+{
+  "comment": "Sound effect quality (docs/AUDIO.md 'Sound effect quality'). rates: S is the retail rate of the sfx tags (22050), A is 1.5 x the old flat 11025 (the +50% the user asked for), B is the old rate (also the rate of every class not named in steps, and of loops, vehicle / ambient / vocal clips: their bakers have their own rates). steps: the upgrade order, most valuable first: [snd! sound class name, tier the class goes to]. tools/assets/sfx_areas.py takes the steps in this order and keeps each one whose per-BSP resident total (weapons + HUD + footsteps + the BSP's loops and vocals pinned in AICA RAM) still fits the runtime budget minus margin_kb, skips the ones that do not, and records the result in assets_build/<map>/sfx/sfx_quality.json; tools/audio/convert_audio.py reads that record (all steps when there is none). A later step for a class replaces an earlier one (A then S).",
+  "rates": {"S": 22050, "A": 16538, "B": 11025},
+  "margin_kb": 96,
+  "steps": [
+    ["weapon fire", "A"],
+    ["unit footsteps", "A"],
+    ["first person damage", "A"],
+    ["projectile detonation", "A"],
+    ["weapon reload", "A"],
+    ["weapon ready", "A"],
+    ["weapon overheat", "A"],
+    ["weapon charge", "A"],
+    ["weapon empty", "A"],
+    ["weapon idle", "A"],
+    ["projectile impact", "A"],
+    ["particle impacts", "A"],
+    ["slow particle impacts", "A"],
+    ["object impacts", "A"],
+    ["game event", "A"],
+    ["device door", "A"],
+    ["weapon fire", "S"],
+    ["projectile detonation", "S"],
+    ["first person damage", "S"],
+    ["game event", "S"],
+    ["device door", "S"],
+    ["unit footsteps", "S"]
+  ],
+  "class_names": {
+    "0": "projectile impact", "1": "projectile detonation", "4": "weapon fire", "5": "weapon ready", "6": "weapon reload",
+    "7": "weapon empty", "8": "weapon charge", "9": "weapon overheat", "10": "weapon idle", "13": "object impacts",
+    "14": "particle impacts", "15": "slow particle impacts", "18": "unit footsteps", "19": "unit dialog", "22": "vehicle collision",
+    "23": "vehicle engine", "26": "device door", "27": "device force field", "28": "device machinery", "29": "device nature",
+    "30": "device computers", "32": "music", "33": "ambient nature", "34": "ambient machinery", "35": "ambient computers",
+    "39": "first person damage", "44": "scripted dialog player", "45": "scripted effect", "46": "scripted dialog other",
+    "47": "scripted dialog force unspatialized", "50": "game event"
+  }
+}

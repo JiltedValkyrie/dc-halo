@@ -32,6 +32,10 @@ play_blocks_aivox.json), all of them are read, in name order, next to the plain 
                          "samples": 8192, "loop": true}]}]}                raw AICA ADPCM from a file under assets_build/<map>
 Residency at run time is NOT "what is in the pak": the engine loads an explicit list (sfx_preload, sfx_preload_block). The
 per-BSP runtime report counts the play blocks of the BSP plus the `resident` tags and fails the build above the budget.
+The `resident` tags also include what level.c pins without an exporter saying so: every sound weapons.json names and the HUD warning sounds
+(resident_sound_tags). Sound effect quality (docs/AUDIO.md): the steps of tools/audio/sfx_tiers.json (class -> A 16538 / S 22050 Hz) that keep every BSP
+under budget - margin_kb are chosen here (tools/audio/sfx_quality.py plan_quality) and written to sfx/sfx_quality.json; when the audio was converted with
+other class rates the build stops with exit code 2: run tools/audio/convert_audio.py again (it reads that record), then the steps after it.
 The legacy `preload` lists in sfx_areas.json (smallest sounds first, 60% of the budget) are kept for the index but are
 not used by the engine."""
 import json
@@ -43,8 +47,10 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "audio"))
 import convert_bsp as cb  # noqa: E402
 import halotags as ht  # noqa: E402
+import sfx_quality as sfxq  # noqa: E402  (the per-class rates and the step plan, docs/AUDIO.md "Sound effect quality")
 
 PRELOAD_SHARE = 0.6   # of the AICA budget kept resident per area; the rest is the on-demand cache
 INDEX_VERSION = 2
@@ -52,6 +58,7 @@ GROUP_CAP = 24                  # src/sfx.h SFX_MAX_GROUPS
 FLAG_UNPLAYABLE, FLAG_LOOP = 1, 2   # src/sfx.h SFX_ENTRY_UNPLAYABLE / SFX_ENTRY_LOOP
 AICA_POOL = 1856 * 1024         # 2048 KB sound RAM - 192 KB KOS driver image (AICA_RAM_START 0x30000)
 MARGIN = 64 * 1024              # allocator safety margin
+ESTIMATE_SLACK = 4 * 1024         # sfx quality plan: bytes kept clear of the line for the rounding of the rate-scaled size estimates
 DIALOGUE_STREAMS = 64 * 1024    # dialogue_aica_reserved_bytes(): two KOS streams of 2 x 16 KB, started by campaign maps only
 CAMPAIGN_MAPS = {"a10", "a30", "a50", "b30", "b40"}  # the maps with dialogue (docs/MAPS.md, src/map.c map_has_dialogue): they reserve the two KOS streams; every Alpha map reserves nothing
 ALL_AREAS = 0xFFFFFFFF
@@ -259,6 +266,7 @@ class PlayGroup:
     def __init__(self):
         self.pak = bytearray()
         self.entries = []
+        self.metas = []   # per entry: the manifest row of an sfx pak clip, None for a clip baked elsewhere (ambient, vehicle, vocal)
         self.blocks = []
 
     @property
@@ -266,7 +274,8 @@ class PlayGroup:
         return {e["tag"] for e in self.entries}
 
     def add_block(self, name, entries, bsps=None):
-        """entries: dicts with tag, data (AICA ADPCM bytes), rate, channels, samples, optional loop/sound/perm/gain.
+        """entries: dicts with tag, data (AICA ADPCM bytes), rate, channels, samples, optional loop/sound/perm/gain, optional meta (the manifest row
+        of a clip taken from the sfx pak: sizes at other quality rungs are estimated from it, block_entries).
         bsps: area (BSP) names the block loads for, None = every area. Returns the block dict."""
         if not BLOCK_NAME.match(name) or any(b["name"] == name for b in self.blocks):
             raise ValueError(f"block name {name!r} is invalid or already used")
@@ -294,6 +303,7 @@ class PlayGroup:
             self.entries.append(dict(tag=e["tag"], sound=e.get("sound"), perm=e.get("perm", 0), offset=len(self.pak),
                                      size=len(e["data"]), rate=e["rate"], channels=e["channels"], samples=e["samples"],
                                      gain=e.get("gain", 1.0), loop=bool(e.get("loop"))))
+            self.metas.append(e.get("meta"))
             self.pak += e["data"]
         block = dict(name=name, first=first, count=len(entries), bsps=None if bsps is None else sorted(set(bsps)), loop=all(loop))
         self.blocks.append(block)
@@ -305,6 +315,11 @@ class PlayGroup:
     def block_bytes(self, block):
         run = self.entries[block["first"]:block["first"] + block["count"]]
         return sum(e["size"] for e in run)
+
+    def block_entries(self, block):
+        """[(entry, manifest row or None)] of a block."""
+        first, last = block["first"], block["first"] + block["count"]
+        return list(zip(self.entries[first:last], self.metas[first:last]))
 
 
 def play_side_files(sfx_dir, stem):
@@ -346,7 +361,7 @@ def load_play_blocks(path, base, by_tag, sfx_bin, play):
                 for r in src_rows[:e.get("max_perms") or len(src_rows)]:
                     out.append(dict(tag=e["tag"], data=sfx_bin[r["offset"]:r["offset"] + r["size"]], rate=r["rate"],
                                     channels=r["channels"], samples=r["samples"], sound=r.get("sound"), perm=r.get("perm", 0),
-                                    gain=r.get("gain", 1.0), loop=e.get("loop", False)))
+                                    gain=r.get("gain", 1.0), loop=e.get("loop", False), meta=r))
         play.add_block(b["name"], out, b.get("bsps"))
 
 
@@ -363,22 +378,53 @@ def split_tags(glob, script, per_bsp, exclude=frozenset()):
     return common, script, {k: v - exclude - common - script for k, v in per_bsp.items()}
 
 
-def runtime_report(groups, areas, play, resident_tags, budget):
+def runtime_report(groups, areas, play, resident_tags, budget, size_of=None, metas=None):
     """Per area: bytes the runtime keeps resident = the play blocks of the area + the `resident` tags (common, script and the
-    area's own group). {area: {"play", "pinned", "total"}}; the caller fails the build for an area above `budget`."""
+    area's own group). {area: {"play", "pinned", "total"}}; the caller fails the build for an area above `budget`.
+    size_of(entry, manifest row or None) -> bytes replaces the entry's size (a quality rung's estimate, rung_sizer); metas {(tag, perm): manifest row}."""
+    size_of = size_of or (lambda e, meta: e["size"])
+    metas = metas or {}
     out = {}
     for a in areas:
-        in_play = sum(play.block_bytes(b) for b in play.blocks if b.get("bsps") is None or a in b["bsps"])
-        pinned = sum(e["size"] for g in ("common", "script", a) for e in groups[g]["entries"]
+        in_play = sum(size_of(e, m) for b in play.blocks if b.get("bsps") is None or a in b["bsps"] for e, m in play.block_entries(b))
+        pinned = sum(size_of(e, metas.get((e["tag"], e["perm"]))) for g in ("common", "script", a) for e in groups[g]["entries"]
                      if e["tag"] in resident_tags and not entry_flags(e) & FLAG_UNPLAYABLE)
-        out[a] = dict(play=in_play, pinned=pinned, total=in_play + pinned)
+        out[a] = dict(play=int(round(in_play)), pinned=int(round(pinned)), total=int(round(in_play + pinned)))
     return out
 
 
-def bsp_node_surfaces(entry):
-    """The BSP's surface count (convert_bsp.py skips a BSP without surfaces)."""
-    import convert_bsp as cbsp
-    return len(cbsp.bsp_node(entry["structure bsp"].tag.m, entry)["surfaces"])
+def resident_sound_tags(base, manifest):
+    """The tags the engine pins at level load although no exporter says so (src/level.c: every weapon's fire / empty / reload / melee sounds, the AI
+    triggers, every projectile's detonation / started / super sounds and material responses, the grenades, the vehicle guns; src/hud_sound.c: the five
+    HUD warning sounds): weapons.json's sound keys (weapon_sound_tags) and the HUD names (export_map_info.HUD_SOUNDS). NOT counted, the margin_kb of
+    tools/audio/sfx_tiers.json covers them: the machines' and controls' effect sounds, the scripted dialogue lines that are sound effects, the
+    materials' melee hit sounds."""
+    from export_map_info import HUD_SOUNDS
+    hud = {e["tag"] for e in manifest["entries"] if e["pak"] == "sfx" and e["sound"] in HUD_SOUNDS}
+    return weapon_sound_tags(base / "weapons.json") | hud
+
+
+def rates_sizer(tiers, class_rates, base_rate):
+    """size_of for runtime_report at given class rates ({class name: Hz}, sfx_quality.step_rates): a clip taken from the sfx pak is scaled by its rate
+    under those class rates over the rate it has now (ADPCM is 4 bits a sample, so bytes follow the rate); a clip baked elsewhere, or from a manifest
+    without sound classes, keeps its size."""
+    def size_of(entry, meta):
+        if not meta or "cls" not in meta:
+            return entry["size"]
+        rate = sfxq.clip_rate(tiers, meta["cls"], meta["src_rate"], meta["src_samples"], meta["channels"], class_rates, base_rate)
+        return entry["size"] * rate / meta["rate"]
+    return size_of
+
+
+def quality_status(plan, encoded, encoded_digest, digest):
+    """over: not even the flat rates fit; ok: the audio already has the planned class rates (or is a manifest from before the tiers: nothing to
+    compare); re-encode: convert_audio must run again (it reads sfx_quality.json)."""
+    if plan["over"]:
+        return "over"
+    if encoded is None:
+        return "ok"
+    return "ok" if encoded == plan["rates"] and encoded_digest == digest else "re-encode"
+
 
 
 def main(argv):
@@ -521,9 +567,32 @@ def main(argv):
     # What the engine really keeps resident per BSP (the `resident` tags it pins, plus the BSP's play blocks) against the
     # runtime budget; the pak totals above are not residency. A BSP over budget fails the build (after the report is written).
     areas = sorted(area)
+    tiers = sfxq.load_tiers()
+    encoding = manifest.get("encoding", {})
+    base_rate = encoding.get("sfx_rate", tiers["rates"]["B"])
+    metas = {(e["tag"], e["perm"]): e for es in by_tag.values() for e in es}
+    resident_tags |= resident_sound_tags(root / name, manifest)
     report["runtime_budget_bytes"] = budget
     report["runtime"] = runtime_report(groups, areas, play, resident_tags, budget)
     report["runtime_over_budget"] = [k for k, v in report["runtime"].items() if v["total"] > budget]
+    # Sound effect quality (docs/AUDIO.md): the steps of tools/audio/sfx_tiers.json that fit every BSP under the budget minus the margin. The estimate of the
+    # class rates the audio already has is exact; when the exact total is over the line (the weapons + HUD list is a model of what level.c pins) the overflow
+    # is recorded as a penalty and the next plan keeps that much further away.
+    line = budget - tiers["margin_kb"] * 1024
+    old = sfxq.read_record(sfx_dir, tiers) or {}
+    penalty = old.get("penalty_bytes", 0)
+    worst_exact = max((v["total"] for v in report["runtime"].values()), default=0)
+    if worst_exact > line:
+        penalty = max(penalty, worst_exact - line + 1024)
+    plan = sfxq.plan_quality(tiers, lambda rates: {k: v["total"] for k, v in runtime_report(groups, areas, play, resident_tags, budget,
+                                                                                            rates_sizer(tiers, rates, base_rate), metas).items()}, line - penalty - ESTIMATE_SLACK)
+    encoded = encoding.get("sfx_classes")
+    status = quality_status(plan, encoded, encoding.get("sfx_tiers"), tiers["digest"])
+    quality = dict(tiers_digest=tiers["digest"], status=status, class_rates=plan["rates"], encoded_classes=encoded, penalty_bytes=penalty,
+                   line_bytes=line, margin_kb=tiers["margin_kb"], budget_bytes=budget, worst_bytes=plan["worst"], flat_worst_bytes=plan["flat_worst"],
+                   applied=plan["applied"], skipped=plan["skipped"], sfx_pak_bytes=len(sfx_bin), pinned_tags=len(resident_tags))
+    report["sfx_quality"] = quality
+    (sfx_dir / sfxq.QUALITY_FILE).write_text(json.dumps(quality, indent=1), encoding="utf-8")
     report["play_blocks"] = [dict(b, bytes=play.block_bytes(b)) for b in play.blocks]
     write_index(sfx_dir / "sfx_index.bin", groups, preload, areas, play.blocks)
     (sfx_dir / "sfx_areas.json").write_text(json.dumps({"report": report, "groups": groups, "preload": preload, "unassigned": unassigned}, indent=1))
@@ -539,10 +608,24 @@ def main(argv):
               f"{'all areas' if b['bsps'] is None else ','.join(b['bsps'])}{', loop' if b['loop'] else ''}")
     print(f"runtime budget {budget / 1024:.0f} KB per BSP (pool - driver - dialogue streams - margin):")
     for k, v in report["runtime"].items():
-        flag = "  OVER BUDGET" if k in report["runtime_over_budget"] else ""
+        flag = "  OVER BUDGET" if k in report["runtime_over_budget"] else "  over the margin line" if v["total"] > line else ""
         print(f"  {k:10} play {v['play'] / 1024:6.0f} KB + pinned tags {v['pinned'] / 1024:6.0f} KB = {v['total'] / 1024:6.0f} KB{flag}")
+    print(f"sfx quality {status}: {len(plan['applied'])} of {len(tiers['steps'])} steps fit (worst BSP {plan['worst'] / 1024:.0f} KB, flat {plan['flat_worst'] / 1024:.0f} KB, "
+          f"line {(line - penalty) // 1024} KB = budget - {tiers['margin_kb']} KB margin{f' - {penalty // 1024} KB penalty' if penalty else ''}); audio class rates "
+          f"{'not recorded (a manifest from before the tiers)' if encoded is None else 'match' if status == 'ok' else 'differ'}")
+    for row in plan["applied"]:
+        print(f"  + {row['class']:24} {row['tier']} {row['rate']:5} Hz  +{row['cost_bytes'] / 1024:6.1f} KB -> worst BSP {row['worst_bytes'] / 1024:6.0f} KB")
+    for row in plan["skipped"]:
+        print(f"  - {row['class']:24} {row['tier']} {row['rate']:5} Hz  +{row['cost_bytes'] / 1024:6.1f} KB would make the worst BSP {row['worst_bytes'] / 1024:.0f} KB: skipped")
     if report["runtime_over_budget"]:
         sys.exit(f"sfx runtime residency exceeds {budget // 1024} KB in: {', '.join(report['runtime_over_budget'])}")
+    if status == "over":
+        sys.exit(f"sfx residency (weapons + HUD + play blocks) exceeds {line // 1024} KB (budget {budget // 1024} KB - {tiers['margin_kb']} KB margin) at the flat "
+                 f"{base_rate} Hz in: {', '.join(k for k, v in report['runtime'].items() if v['total'] > line)}")
+    if status == "re-encode":
+        print(f"sfx quality: the audio must be converted again with the planned class rates: python tools/audio/convert_audio.py --map {name} "
+              f"(it reads {sfx_dir / sfxq.QUALITY_FILE}), then the steps after it up to this one", file=sys.stderr)
+        sys.exit(2)
 
 
 if __name__ == "__main__":

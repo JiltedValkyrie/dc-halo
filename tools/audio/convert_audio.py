@@ -33,6 +33,7 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 from halomap import HaloMap  # noqa: E402
 from xiso import XIso  # noqa: E402
+import sfx_quality as sfxq  # noqa: E402  (per-class sfx rates, docs/AUDIO.md "Sound effect quality")
 
 
 def audio_dir(name):
@@ -138,6 +139,10 @@ def main():
                     help="comma-separated paks to convert (an Alpha map without scripts needs only sfx)")
     ap.add_argument("--aivox-rate", type=int, default=DEFAULT_ENCODING["aivox_rate"],
                     help="max rate for unit vocalizations (11025: AICA RAM, docs/AUDIO.md Vocals; they follow --dialog-rate only when 0)")
+    ap.add_argument("--sfx-quality", choices=sfxq.MODES, default="record",
+                    help="per-class sfx rates (tools/audio/sfx_tiers.json): record = the map's assets_build/<map>/sfx/sfx_quality.json (written by tools/assets/sfx_areas.py, "
+                         "every step when there is none), max = every step, off = every sfx at --sfx-rate")
+    ap.add_argument("--sfx-tiers", help="tier table (default tools/audio/sfx_tiers.json)")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--out")
     ap.add_argument("--limit", type=int, default=0, help="only first N sounds (testing)")
@@ -150,8 +155,10 @@ def main():
         wav2adpcm = wav2adpcm.with_suffix("")
     out = Path(a.out) if a.out else audio_dir(a.map)
     wanted = {c.strip() for c in a.categories.split(",") if c.strip()}
+    tiers = sfxq.load_tiers(a.sfx_tiers)
+    class_rates = sfxq.start_rates(tiers, None if a.out else ROOT / "assets_build" / a.map / "sfx", a.sfx_quality)
     encoding = dict(max_rate=a.max_rate, dialog_rate=a.dialog_rate, cutscene_rate=a.cutscene_rate, cutscene_mono=not a.cutscene_stereo, sfx_rate=a.sfx_rate,
-                    aivox_rate=a.aivox_rate or a.dialog_rate)
+                    aivox_rate=a.aivox_rate or a.dialog_rate, sfx_classes=class_rates, sfx_tiers=tiers["digest"])
     out.mkdir(parents=True, exist_ok=True)
 
     m = HaloMap(XIso(image).read_file(f"maps/{a.map}.map"))
@@ -166,10 +173,15 @@ def main():
             kind = category(s["name"], s.get("sound_class"))
             if kind not in wanted:
                 continue
-            jobs.append((key, raw, p["compression"], s["rate"], s["channels"], pak_rate(kind, encoding), pak_channels(kind, s["channels"], encoding)))
+            max_rate = pak_rate(kind, encoding)
             meta[key] = dict(sound=s["name"], tag=s["index"], perm=p["name"], gain=round(p["gain"], 4),
                              skip=round(p["skip_fraction"], 6), pak=kind)
-    print(f"{len(sounds)} sounds, {len(jobs)} permutations, jobs={a.jobs}")
+            if kind == "sfx":   # a rate per sound class, kept inside the AICA counter; sfx_areas.py scales sizes to other class rates from these fields
+                src_samples = sfxq.source_samples(raw, p["compression"], s["channels"])
+                max_rate = sfxq.clip_rate(tiers, s["sound_class"], s["rate"], src_samples, s["channels"], class_rates, a.sfx_rate)
+                meta[key].update(cls=s["sound_class"], src_rate=s["rate"], src_samples=src_samples)
+            jobs.append((key, raw, p["compression"], s["rate"], s["channels"], max_rate, pak_channels(kind, s["channels"], encoding)))
+    print(f"{len(sounds)} sounds, {len(jobs)} permutations, jobs={a.jobs}, sfx classes above {a.sfx_rate} Hz: {len(class_rates)} (tiers {tiers['digest']}, {a.sfx_quality})")
 
     paks = {c: bytearray() for c in ("sfx", "music", "dialog", "cutscene", "aivox")}
     entries = []
