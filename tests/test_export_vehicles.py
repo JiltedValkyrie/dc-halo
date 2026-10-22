@@ -152,7 +152,8 @@ class FormatTests(unittest.TestCase):
         self.assertTrue(bm.has_vehicles("a30"))
         self.assertTrue(bm.has_vehicles("a50"))   # work item J1: the c_dropship, gun turret, pelican and wraith palette
         self.assertTrue(bm.has_vehicles("b30"))   # work item K2: the Pelicans, c_dropships and the beach Warthog
-        for name in ("a10", "b40", "c40", "d40"):
+        self.assertTrue(bm.has_vehicles("d40"))   # disc 2: the Warthog of the escape
+        for name in ("a10", "b40", "c40"):
             self.assertFalse(bm.has_vehicles(name), name)
         steps = bm.steps("a30")
         self.assertIn("--vehicle-lod", steps["models"])

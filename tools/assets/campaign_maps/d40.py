@@ -1,14 +1,18 @@
 """d40 as a campaign map: disc 2 bring-up module of the generic compiler (same method as b40, work item L1).
 
 d40 in OpenCE main.c scenario_paths (:712). Nothing is hand-built: the tracks are the automatic entry points of the scenario scripts.
-Unsupported operations are skipped and logged (spec D1). VEHICLES is False: the palette (Banshee, banshee_oldplayback, Ghost, c_dropship, covenant gun turret) is not simulated, so
-every vehicle op is skipped and logged and the vehicles are not baked (docs/CAMPAIGN_RUNTIME.md "c40 and d20 as compiled campaigns").
+Unsupported operations are skipped and logged (spec D1). VEHICLES is True for the Warthog only (the escape; docs/CAMPAIGN_RUNTIME.md "d40 Warthog").
 """
 NAME = "d40"
 PLAYABLE = True
 STRICT = False
 PRUNE_UNUSED_GLOBALS = True
-VEHICLES = False
+# The escape: the scenario places 8 Warthogs (trench_jeep1..4, asspain_1..3 and one unnamed); OpenCE's finale is a drive through the trench. The runtime simulates the Warthog
+# (docs/VEHICLES.md P-B, the same tag as a30 / b30), so it is placed and drivable. The Banshees, banshee_cinematic, pelican_crashing, c_dropship and gun turrets are not
+# simulated here: their script ops are skipped and logged (as b40 / c40 / d20).
+VEHICLES = True
+SIMULATED_VEHICLES = ("warthog",)
+SEAT_LABELS = {"warthog": ("W-driver", "W-passenger", "W-gunner")}   # the a30 tag's seats (tests/test_campaign_disc2.py compares them with assets_build/d40/vehicles.json)
 FLAGS = 0
 # OpenCE encounters.c:2158 encounter_create places min_count actors (Easy, Normal), the average (Hard) or max_count (Impossible): a squad whose counts are both 0 places nothing (as b40).
 OPENCE_ZERO_COUNT = True
@@ -25,7 +29,7 @@ SKIPPED_STATICS = {
 strict_starts = False
 # The escape's HUD timer (show_hud_timer, hud_set_timer_time, pause_hud_timer, hud_get_timer_ticks) is not in the port, so every timer op is skipped. endgame_cinematics reads
 # (<= (hud_get_timer_ticks) 0): with the skip's default 0 the end would always be cinematic_time_up (the lost ending) and game_won would never run. The skipped read is
-# one tick left instead: the timer never runs out. DREAMCAST ADAPTATION (and a necessity until vehicles: the Warthog run is VEHICLES False here, so the escape is on foot): no time limit.
+# one tick left instead: the timer never runs out. DREAMCAST ADAPTATION: no time limit on the escape (the Warthog is simulated, "d40 Warthog"; the HUD timer is not).
 SKIP_VALUES = {"hud_get_timer_ticks": 1.0}
 # d40_space (scenario BSP 9) has no surfaces: the final cutscene's set, never converted (src/map.c lists the nine others). It owns no device and has no start point.
 EMPTY_BSPS = ("d40_space",)

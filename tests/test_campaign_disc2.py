@@ -34,7 +34,7 @@ class ModuleTests(unittest.TestCase):
             self.assertEqual(name, m.NAME)
             self.assertTrue(m.PLAYABLE)
             self.assertFalse(m.STRICT)
-            self.assertFalse(m.VEHICLES)     # the palettes are not simulated: vehicle ops are skipped and logged, nothing is baked
+            self.assertEqual(name == "d40", bool(m.VEHICLES))   # only d40 simulates a vehicle (its Warthog run); the other palettes: ops skipped and logged, nothing baked
             self.assertEqual(0, m.FLAGS)
             self.assertTrue(m.PRUNE_UNUSED_GLOBALS)
             self.assertTrue(m.SILENT_CONVERSATIONS)
@@ -59,7 +59,7 @@ class ModuleTests(unittest.TestCase):
             self.assertIn(name, campaign_maps.AVAILABLE)
             self.assertIn(name, build_map.CAMPAIGN)
             self.assertIn(name, export_map_info.CAMPAIGN)
-            self.assertFalse(build_map.has_vehicles(name))
+            self.assertEqual(name == "d40", build_map.has_vehicles(name))
             self.assertIn(name, aivox.NO_VOCALS_YET)
         text = (ROOT / "src/map.c").read_text(encoding="utf-8")
         self.assertTrue(re.search(r'\{ "c40", "TWO BETRAYALS", 2, 0, 13,', text))
@@ -267,8 +267,32 @@ class RealD40Tests(_MapCase, unittest.TestCase):
     BSPS = ('d40a', 'd40b', 'd40c', 'd40d', 'd40e', 'd40f', 'd40g', 'd40h', 'd40_terrain', 'd40_space')
     STARTS = (0, 1, 2, 3, 4, 5, 6, 7)
     UNITS = {"characters\\elite\\elite special": 23, "characters\\flood_infection\\flood_infection": 610, "characters\\floodcarrier\\floodcarrier": 21, "characters\\floodcombat elite\\floodcombat elite": 85, "characters\\floodcombat_human\\floodcombat_human": 73, "characters\\grunt\\grunt specops": 58, "characters\\hunter\\hunter": 8, "characters\\monitor\\monitor_no_light": 1, "characters\\sentinel\\sentinel": 68}
-    EXPECTED_SKIPS = {"ai_attach_free": 10, "ai_command_list_by_unit": 14, "ai_detach": 1, "ai_go_to_vehicle": 1, "ai_link_activation": 6, "ai_maneuver": 1, "ai_vehicle_encounter": 2, "breakable_surfaces_enable": 3, "breakable_surfaces_reset": 2, "cinematic_set_title": 4, "custom_animation": 24, "damage_object": 10, "device_get_power": 8, "effect_new": 155, "effect_new_on_object_marker": 2, "game_difficulty_get_real": 1, "game_lost": 1, "hud_get_timer_ticks": 4, "hud_set_timer_position": 1, "hud_set_timer_time": 1, "hud_set_timer_warning_time": 1, "numeric_countdown_timer_set": 1, "numeric_countdown_timer_stop": 1, "object_can_take_damage": 4, "object_cannot_take_damage": 4, "object_create_anew_containing": 4, "object_create_containing": 1, "object_destroy_all": 1, "object_destroy_containing": 5, "object_pvs_activate": 6, "object_set_permutation": 4, "object_set_ranged_attack_inhibited": 1, "object_teleport": 23, "objects_attach": 2, "objects_detach": 2, "pause_hud_timer": 5, "recording_kill": 2, "recording_play": 6, "recording_time": 4, "scenery_animation_start": 1, "show_hud_timer": 6, "sound_class_set_gain": 2, "unit_custom_animation_at_frame": 2, "unit_get_custom_animation_time": 4, "unit_get_health": 8, "unit_set_emotion": 11, "unit_set_seat": 1, "unit_stop_custom_animation": 6, "unit_suspended": 11, "vehicle_hover": 1, "vehicle_test_seat_list": 14, "x70_finale": 1}
+    EXPECTED_SKIPS = {"ai_attach_free": 10, "ai_command_list_by_unit": 14, "ai_detach": 1, "ai_go_to_vehicle": 1, "ai_link_activation": 6, "ai_maneuver": 1, "ai_vehicle_encounter": 2, "breakable_surfaces_enable": 3, "breakable_surfaces_reset": 2, "cinematic_set_title": 4, "custom_animation": 24, "damage_object": 10, "device_get_power": 8, "effect_new": 155, "effect_new_on_object_marker": 2, "game_difficulty_get_real": 1, "game_lost": 1, "hud_get_timer_ticks": 4, "hud_set_timer_position": 1, "hud_set_timer_time": 1, "hud_set_timer_warning_time": 1, "numeric_countdown_timer_set": 1, "numeric_countdown_timer_stop": 1, "object_can_take_damage": 4, "object_cannot_take_damage": 4, "object_create_anew_containing": 4, "object_create_containing": 1, "object_destroy_all": 1, "object_destroy_containing": 5, "object_pvs_activate": 6, "object_set_permutation": 4, "object_set_ranged_attack_inhibited": 1, "object_teleport": 23, "objects_attach": 2, "objects_detach": 2, "pause_hud_timer": 5, "recording_kill": 2, "recording_play": 6, "recording_time": 4, "scenery_animation_start": 1, "show_hud_timer": 6, "sound_class_set_gain": 2, "unit_custom_animation_at_frame": 2, "unit_get_custom_animation_time": 4, "unit_get_health": 8, "unit_set_emotion": 11, "unit_set_seat": 1, "unit_stop_custom_animation": 6, "unit_suspended": 11, "vehicle_hover": 1, "x70_finale": 1}
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@needs("d40")
+class D40Warthog(unittest.TestCase):
+    """d40's escape: the Warthog is simulated (VEHICLES, SIMULATED_VEHICLES ("warthog",)), its 8 placements are in vehicles.bin and the 14 vehicle_test_seat_list tests of the
+    scripts compile (units.c:1686 unit_scripting_vehicle_test_seat_list); every other vehicle class is skipped and logged (docs/CAMPAIGN_RUNTIME.md "d40 Warthog")."""
+    def test_module_and_build(self):
+        m = campaign_maps.load("d40")
+        self.assertEqual(("warthog",), m.SIMULATED_VEHICLES)
+        v = json.loads((ROOT / "assets_build/d40/vehicles.json").read_text())["model"]
+        labels = {t["path"].replace("\\", "/").split("/")[-1]: [s["label"] for s in v["seats"][t["first_seat"]:t["first_seat"] + t["seat_count"]]] for t in v["types"]}
+        self.assertEqual(list(m.SEAT_LABELS["warthog"]), labels["warthog"])
+        types = [t["path"].replace("\\", "/").split("/")[-1] for t in v["types"]]
+        self.assertEqual(8, sum(1 for p in v["placements"] if types[p["type"]] == "warthog"))
+        self.assertLessEqual(len(v["placements"]), 36)   # vehicle.h VEHICLE_MAX
+        self.assertLessEqual(len(types), 12)              # VEHICLE_TYPES_MAX
+
+    def test_seat_tests_compile_and_other_classes_are_logged(self):
+        report = {}
+        cc.package(ROOT / "assets_build/d40", None, campaign_maps.load("d40"), dry_run=True, report=report)
+        comp = report["compiler"]
+        self.assertEqual(14, sum(1 for p in comp.pred if p[0] == cc.PRED["veh_seat_test"]))
+        logged = [k for k in comp.skips if "does not simulate" in str(k["reason"])]
+        self.assertEqual({"ai_go_to_vehicle", "recording_play", "recording_time", "vehicle_hover"}, {k["op"] for k in logged})
