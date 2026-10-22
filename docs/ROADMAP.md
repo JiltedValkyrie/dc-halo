@@ -7,6 +7,7 @@ sub-phase (status, date, what the user verified on boot, what comes next).
 - Current specs in progress: [plans/weapons/SPEC.md](plans/weapons/SPEC.md), [plans/doors/SPEC.md](plans/doors/SPEC.md), [plans/vehicles/SPEC.md](plans/vehicles/SPEC.md)
 - **M8 perf plan (approved 2026-10-18, read before any perf/render/AI/collision/culling work): [plans/PERF_PLAN.md](plans/PERF_PLAN.md)**
 - **CE fidelity plan (approved 2026-10-21, 14 items: attachments, lights, emitters, texanim, glass, shadows, splashes, vehicle/gun sounds, Banshees, vehicles, x10 Autumn): [plans/CE_FIDELITY_PLAN.md](plans/CE_FIDELITY_PLAN.md). Phases A-H coded 2026-10-21 (first slices of G), all in the dev image out/halo-dce-dev.cdi of 16:14, nothing booted; see the log lines.**
+- **First boot of the ten compiled campaigns: [BOOT_CHECKLIST.md](BOOT_CHECKLIST.md) (one line per map, 2026-10-22).**
 - Rules: [../AGENTS.md](../AGENTS.md) (OpenCE authoritative, SH4ZAM math, dev image only, never boot the emulator)
 
 Status words: **todo**, **next**, **wip**, **coded** (host tests pass, in dev image), **booted** (user booted the dev image and
