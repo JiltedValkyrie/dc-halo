@@ -364,6 +364,30 @@ static void draw_numbers(const hud_sink_t *sink, uint32_t digits_tag, int corner
     if (negative) draw_digit(sink, digits, 12, corner, cx, oy, scale, color);
 }
 
+void hud_timer_render(const hud_sink_t *sink, uint32_t hudg, uint32_t digits_tag, int ticks, int flash, int time_up, int corner, int x, int y, int32_t reference, int32_t now) {
+    uint32_t size;
+    const uint8_t *gb = hudg == HUD_NONE ? NULL : sink->tag(sink->user, hudg, &size);
+    const uint8_t *db = digits_tag == HUD_NONE ? NULL : sink->tag(sink->user, digits_tag, &size);
+    if (!gb || !db) return;
+    hud_number_t n;
+    memset(&n, 0, sizeof(n));
+    n.digits = 2; n.fractional_digits = 4; n.flags = NUM_SHOW_ALL_LEADING_ZEROS;   /* :846-848 */
+    n.placement.x = (int16_t)x; n.placement.y = (int16_t)y; n.placement.sx = n.placement.sy = 1.0f;
+    memcpy(&n.colors, ((const hud_globals_t *)gb)->timer + (time_up ? sizeof(hud_color_t) : 0), sizeof(n.colors));   /* hud_timer_definition: color, time_up_color */
+    int advance = (int)((float)((const hud_digits_t *)db)->screen_width * 2.0f);   /* :856 */
+    switch (corner) {   /* :861-878 */
+    case HUD_ANCHOR_TOP_RIGHT: case HUD_ANCHOR_BOTTOM_RIGHT: n.placement.x = (int16_t)(n.placement.x + 5 * advance); advance = -advance; break;
+    case HUD_ANCHOR_CENTER: n.placement.x = (int16_t)(n.placement.x - 3 * advance); break;
+    default: break;
+    }
+    const int clamped = ticks > 0 ? ticks : 0, seconds = clamped / 30;
+    const int values[3] = { seconds / 60, seconds % 60, 100 * (clamped % 30) / 30 };   /* :913-944 */
+    for (int i = 0; i < 3; i++) {
+        if (i) n.placement.x = (int16_t)(long)((double)n.placement.x + (double)advance * 2.5);
+        draw_numbers(sink, digits_tag, corner, &n, values[i], -1, flash ? HUD_DRAW_FLASHING : 0, reference, now, 2.0f);
+    }
+}
+
 static void draw_overlays(const hud_sink_t *sink, const uint8_t *blob, int corner, const hud_bitmap_items_t *o, int type_flags,
                           int32_t reference, int flags, int32_t now) {   /* hud_draw_weapon_overlays :1227 */
     for (int i = 0; i < o->items.count; i++) {

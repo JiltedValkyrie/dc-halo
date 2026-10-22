@@ -47,7 +47,13 @@ enum { CAMP_MOVIE, CAMP_SPAWN, CAMP_ERASE, CAMP_CHECKPOINT, CAMP_OBJECTIVE,
        CAMP_WAKE,                     /* wake a dormant HSC track */
        CAMP_CHOREO,                   /* a10 cryotube's render-only unit animation state */
        CAMP_VEHICLE,                  /* a script op on a gameplay vehicle (vehicles spec P-B5): aux = CAMP_VEH_* | vehicle object name << 8, see below */
-       CAMP_ALLEGIANCE };             /* ai_allegiance (value 1) / ai_allegiance_remove (value 0): arg and aux the two OpenCE game teams, see below */
+       CAMP_ALLEGIANCE,               /* ai_allegiance (value 1) / ai_allegiance_remove (value 0): arg and aux the two OpenCE game teams, see below */
+       CAMP_HUD_TIMER,                /* the scripted HUD timer (interface/hud_messaging.c): aux CAMP_TIMER_*, see below; campaign_ack applies it to the snapshot */
+       CAMP_LOST };                   /* game_lost (hs.c:10273 main_lost_map): the level reverts to the checkpoint 92 game ticks later, as after the player's death (main.c:2169) */
+/* CAMP_HUD_TIMER aux. SET hud_set_timer_time (:696): arg the first of two consecutive globals, minutes then seconds (d40 passes difficulty globals); ticks = 30 * (60 * minutes +
+ * seconds) as a short; restarts the timer, unpaused and shown. WARNING hud_set_timer_warning_time (:715): the same two globals give the flash cutoff. POSITION hud_set_timer_position (:723): arg = x | y << 16 (shorts), value the corner (pinned 0..4). SHOW show_hud_timer (:736): value 0 / 1.
+ * PAUSE pause_hud_timer (:784): value 0 / 1. */
+enum { CAMP_TIMER_SET, CAMP_TIMER_WARNING, CAMP_TIMER_POSITION, CAMP_TIMER_SHOW, CAMP_TIMER_PAUSE };
 /* CAMP_ALLEGIANCE (ai/ai_script.c:3297 ai_scripting_allegiance -> game/game_allegiance.c:477 game_allegiance_create; :2758 ai_scripting_allegiance_remove -> :555
  * game_allegiance_remove). arg and aux are game team indexes (game.h _game_team_*: default 0, player 1, human 2, covenant 3, flood 4, sentinel 5, unused6 6 (the sixth port faction, marine_suicidal), unused7..9; below
  * CAMPAIGN_GAME_TEAMS), value 1 makes the pair friendly (not enemies), 0 makes them enemies again. The level maps the teams to the port's factions with
@@ -185,6 +191,7 @@ enum { CAMP_P_CONST, CAMP_P_GLOBAL, CAMP_P_VOLUME, CAMP_P_BSP, CAMP_P_LIVING,
        /* appended for c40 / d20 (disc 2 bring-up) */
        CAMP_P_NONSWARM };        /* ai_nonswarm_count (ai_script.c:2014, :4656): current_count - current_swarm_count, the living units of an ai reference that are not swarm units; only the
                                   * infection type is a swarm (actor_type_infection.c:164 swarm TRUE, every other actor_type_definition FALSE), so the spawns of kind CAMPAIGN_KIND_INFECTION are left out */
+#define CAMP_P_HUD_TIMER (CAMP_P_NONSWARM + 2)   /* hud_get_timer_ticks (hud_messaging.c:808 scripted_hud_get_timer_ticks): campaign_hud_timer_ticks */
 #define CAMP_P_DIV (CAMP_P_NONSWARM + 1)   /* binary `/` (hs_runtime.c:2286 *result = *result/argument: the float quotient, as written; d20's enc1_5_spawner); appended after the enum so the
                                           * older values never move */
 
@@ -276,6 +283,11 @@ typedef struct {
     uint32_t dormant[CAMPAIGN_MAX_TRACKS / 32];   /* a bit per track: a dormant script that has not been woken (campaign_start sets it from CAMPAIGN_TRACK_DORMANT) */
     uint8_t spawn_flags[CAMPAIGN_MAX_SPAWNS];     /* CAMPAIGN_SPAWN_F_*: scripted object flags of the current generation of each spawn */
     float spawn_health[CAMPAIGN_MAX_SPAWNS];      /* absolute health a CAMP_ACTOR_HEALTH op set (valid with CAMPAIGN_SPAWN_F_HEALTH or a live actor) */
+    /* The scripted HUD timer, OpenCE interface/hud_messaging.c hud_timer_data_definition (:338): reference_time, ticks, flash_cutoff, position, corner, paused, enabled; zero at a
+     * new map (hud_messaging_initialize_for_new_map :585 csmemset). Part of the snapshot (a revert brings the time back); a save keeps it for a disc 2 map only (savegame.c). */
+    int32_t timer_reference;
+    int16_t timer_ticks, timer_flash_cutoff, timer_x, timer_y, timer_corner;
+    uint8_t timer_paused, timer_enabled;
 } campaign_snapshot_t;
 
 typedef struct {
@@ -356,6 +368,13 @@ typedef struct {
 int campaign_load(campaign_t *c, const char *path);
 void campaign_free(campaign_t *c);
 void campaign_start(campaign_t *c, unsigned difficulty); /* Halo easy=0, normal=1 */
+/* hud_messaging.c:808 scripted_hud_get_timer_ticks at game time c->game_ticks: 0 while the timer is not shown, -1 (NONE) once it has run out and been drawn, else the ticks left
+ * (negative past zero until the next frame draws it). */
+int campaign_hud_timer_ticks(const campaign_t *c);
+/* The state hud_render_timer (hud_messaging.c :853-910) changes as it draws, run by the level once a frame: below the flash cutoff the timer flashes and its ticks are rebased on the
+ * cutoff; at zero or below it is out (ticks NONE, the time-up colour, flashing, the reference time set once). Returns 0 when nothing is drawn (not shown), else 1 with the ticks to
+ * show (0 or more) in *ticks, *flash and *time_up. */
+int campaign_hud_timer_frame(campaign_t *c, int *ticks, int *flash, int *time_up);
 void campaign_update(campaign_t *c, float dt, const float player_center[3]);
 /* Pending event remains stable until ack. Failed handling leaves event pending. */
 const campaign_event_t *campaign_event(const campaign_t *c);

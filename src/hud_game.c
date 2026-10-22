@@ -1005,6 +1005,11 @@ static void draw_screen_effects(int now) {
 
 static void hud_game_frame_inner(const hud_frame_t *f);
 
+void hud_game_timer(int ticks, int flash, int time_up, int corner, int x, int y, int reference, int now) {
+    if (!ready) return;
+    hud_timer_render(&sink, hudg_tag, digits_tag, ticks, flash, time_up, corner, x, y, reference, now);
+}
+
 void hud_game_frame(const hud_frame_t *f) {
     prof_mark = timer_us_gettime64();
     hud_game_frame_inner(f);

@@ -172,6 +172,11 @@ static void put_body(writer_t *w, const save_t *s, unsigned actors) {
     put8(w, s->board_count);
     for (i = 0; i < s->board_count; ++i) { put16(w, s->board[i].spawn); put8(w, s->board[i].vehicle); put8(w, s->board[i].seat); }
     put_bits(w, s->blind, save_encounter_words(s->map)); put_bits(w, s->deaf, save_encounter_words(s->map));   /* SAVE_VERSION 6: ai_set_blind / ai_set_deaf */
+    if (s->map >= CAMPAIGN_DISC2_MAP) {   /* the scripted HUD timer (campaign.h; hud_messaging.c :338): a disc 2 file only, so a10 .. b40 files keep the v0.3.0 layout */
+        const campaign_snapshot_t *t = &s->script;
+        put32(w, (uint32_t)t->timer_reference); put16(w, (uint16_t)t->timer_ticks); put16(w, (uint16_t)t->timer_flash_cutoff);
+        put16(w, (uint16_t)t->timer_x); put16(w, (uint16_t)t->timer_y); put16(w, (uint16_t)t->timer_corner); put8(w, t->timer_paused); put8(w, t->timer_enabled);
+    }
 }
 
 /* Removes the last vehicle row that may go: ridden 0 = nobody rides it and nothing rides on it as cargo, 1 = any row the player does not ride. The
@@ -349,6 +354,13 @@ int save_unpack(save_t *s, const uint8_t *data, size_t size) {
         if (!b->spawn || b->vehicle >= SAVE_MAX_VEHICLES || b->seat >= SAVE_MAX_RIDERS) r.bad = 1;
     }
     get_bits(&r, s->blind, save_encounter_words(s->map)); get_bits(&r, s->deaf, save_encounter_words(s->map));   /* the words a file does not hold stay 0 (memset above) */
+    if (s->map >= CAMPAIGN_DISC2_MAP) {
+        campaign_snapshot_t *t = &s->script;
+        t->timer_reference = (int32_t)get32(&r); t->timer_ticks = (int16_t)get16(&r); t->timer_flash_cutoff = (int16_t)get16(&r);
+        t->timer_x = (int16_t)get16(&r); t->timer_y = (int16_t)get16(&r); t->timer_corner = (int16_t)get16(&r);
+        t->timer_paused = (uint8_t)get8(&r); t->timer_enabled = (uint8_t)get8(&r);
+        if (t->timer_corner < 0 || t->timer_corner > 4 || t->timer_paused > 1 || t->timer_enabled > 1) r.bad = 1;
+    }
     if (r.bad || r.at != size || s->weapon_kind >= WPN_TYPES) return SAVE_CORRUPT;
     return SAVE_OK;
 }

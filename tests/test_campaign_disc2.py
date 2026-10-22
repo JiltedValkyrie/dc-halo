@@ -49,7 +49,8 @@ class ModuleTests(unittest.TestCase):
             self.assertEqual({}, dict(campaign_maps.load(name).SKIPPED_STATICS), name)
         self.assertEqual({"x70_finale", "happy_easter"}, set(campaign_maps.load("d40").SKIPPED_STATICS))   # the ending plays in d40_space, not converted
         self.assertEqual(("d40_space",), campaign_maps.load("d40").EMPTY_BSPS)
-        self.assertEqual({"hud_get_timer_ticks": 1.0}, campaign_maps.load("d40").SKIP_VALUES)   # the escape timer never runs out (no timer, no Warthog)
+        self.assertFalse(hasattr(campaign_maps.load("d40"), "SKIP_VALUES"))   # the HUD timer is real: the escape has OpenCE's time limit
+        self.assertTrue(campaign_maps.load("d40").GAME_LOST)                    # and game_lost reverts (main.c:2169)
 
     def test_compiled_in_every_table(self):
         import aivox
@@ -82,7 +83,7 @@ class ModuleTests(unittest.TestCase):
     def test_new_ops_are_appended(self):
         """CAMP_P_NONSWARM and CAMP_P_DIV come after every older predicate value; AI_OP_SPAWN_ACTOR after every older AI op (packages of a10 .. b40 do not move)."""
         names = list(cc.PRED)
-        self.assertEqual(["ai_status", "nonswarm", "/"], names[-3:])
+        self.assertEqual(["ai_status", "nonswarm", "/", "hud_timer"], names[-4:])   # hud_timer: CAMP_P_HUD_TIMER (d40)
         self.assertEqual(27, cc.AI_OPS["ai_spawn_actor"])
         self.assertEqual(28, max(cc.AI_OPS.values()))   # 28: AI_OP_TELEPORT (free actors) after it
         h = (ROOT / "src/campaign.h").read_text(encoding="utf-8")
@@ -267,7 +268,7 @@ class RealD40Tests(_MapCase, unittest.TestCase):
     BSPS = ('d40a', 'd40b', 'd40c', 'd40d', 'd40e', 'd40f', 'd40g', 'd40h', 'd40_terrain', 'd40_space')
     STARTS = (0, 1, 2, 3, 4, 5, 6, 7)
     UNITS = {"characters\\elite\\elite special": 23, "characters\\flood_infection\\flood_infection": 610, "characters\\floodcarrier\\floodcarrier": 23, "characters\\floodcombat elite\\floodcombat elite": 99, "characters\\floodcombat_human\\floodcombat_human": 82, "characters\\grunt\\grunt specops": 59, "characters\\hunter\\hunter": 8, "characters\\monitor\\monitor": 1, "characters\\monitor\\monitor_no_light": 1, "characters\\sentinel\\sentinel": 76}
-    EXPECTED_SKIPS = {"ai_detach": 1, "ai_go_to_vehicle": 1, "ai_link_activation": 6, "ai_maneuver": 1, "ai_vehicle_encounter": 2, "breakable_surfaces_enable": 3, "breakable_surfaces_reset": 2, "cinematic_set_title": 4, "custom_animation": 24, "damage_object": 10, "device_get_power": 8, "effect_new": 155, "effect_new_on_object_marker": 2, "game_difficulty_get_real": 1, "game_lost": 1, "hud_get_timer_ticks": 4, "hud_set_timer_position": 1, "hud_set_timer_time": 1, "hud_set_timer_warning_time": 1, "numeric_countdown_timer_set": 1, "numeric_countdown_timer_stop": 1, "object_can_take_damage": 4, "object_cannot_take_damage": 4, "object_create_anew_containing": 1, "object_create_containing": 1, "object_destroy_all": 1, "object_pvs_activate": 6, "object_set_permutation": 4, "object_set_ranged_attack_inhibited": 1, "object_teleport": 12, "objects_attach": 2, "objects_detach": 2, "pause_hud_timer": 5, "recording_kill": 2, "recording_play": 6, "recording_time": 4, "scenery_animation_start": 1, "show_hud_timer": 6, "sound_class_set_gain": 2, "unit_custom_animation_at_frame": 2, "unit_get_custom_animation_time": 4, "unit_get_health": 8, "unit_set_emotion": 11, "unit_set_seat": 1, "unit_stop_custom_animation": 6, "unit_suspended": 11, "vehicle_hover": 1, "x70_finale": 1}
+    EXPECTED_SKIPS = {"ai_detach": 1, "ai_go_to_vehicle": 1, "ai_link_activation": 6, "ai_maneuver": 1, "ai_vehicle_encounter": 2, "breakable_surfaces_enable": 3, "breakable_surfaces_reset": 2, "cinematic_set_title": 4, "custom_animation": 24, "damage_object": 10, "device_get_power": 8, "effect_new": 155, "effect_new_on_object_marker": 2, "game_difficulty_get_real": 1, "numeric_countdown_timer_set": 1, "numeric_countdown_timer_stop": 1, "object_can_take_damage": 4, "object_cannot_take_damage": 4, "object_create_anew_containing": 1, "object_create_containing": 1, "object_destroy_all": 1, "object_pvs_activate": 6, "object_set_permutation": 4, "object_set_ranged_attack_inhibited": 1, "object_teleport": 12, "objects_attach": 2, "objects_detach": 2, "recording_kill": 2, "recording_play": 6, "recording_time": 4, "scenery_animation_start": 1, "sound_class_set_gain": 2, "unit_custom_animation_at_frame": 2, "unit_get_custom_animation_time": 4, "unit_get_health": 8, "unit_set_emotion": 11, "unit_set_seat": 1, "unit_stop_custom_animation": 6, "unit_suspended": 11, "vehicle_hover": 1, "x70_finale": 1}
 
 
 if __name__ == "__main__":

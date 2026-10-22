@@ -64,13 +64,17 @@ int main(int argc, char **argv) {
     } else if (argc >= 2 && !strcmp(argv[1], "disc2")) {
         fill(a, 7);
         a->blind[2] = 1u << 31; a->deaf[2] = 1u;   /* encounters 95 and 64 */
+        a->script.timer_reference = 1234; a->script.timer_ticks = 10800; a->script.timer_flash_cutoff = 900; a->script.timer_x = -20; a->script.timer_y = 40;
+        a->script.timer_corner = 1; a->script.timer_paused = 1; a->script.timer_enabled = 1;   /* the d40 HUD timer: a disc 2 file keeps it */
         size_t size = save_pack(a, buffer, sizeof(buffer));
         CHECK(size > 0 && save_unpack(b, buffer, size) == SAVE_OK);
         CHECK(!memcmp(b->blind, a->blind, sizeof(a->blind)) && !memcmp(b->deaf, a->deaf, sizeof(a->deaf)));
+        CHECK(b->script.timer_reference == 1234 && b->script.timer_ticks == 10800 && b->script.timer_flash_cutoff == 900 && b->script.timer_x == -20 && b->script.timer_y == 40 &&
+              b->script.timer_corner == 1 && b->script.timer_paused == 1 && b->script.timer_enabled == 1);
         fill(a, 4);
         size_t disc1 = save_pack(a, buffer, sizeof(buffer));
         fill(a, 7);
-        CHECK(size == disc1 + 8 + (CAMPAIGN_MAX_SPAWNS - CAMPAIGN_DISC1_SPAWNS) / 8 + 2 * 4 * (CAMPAIGN_MAX_SPAWNS - CAMPAIGN_DISC1_SPAWNS) / 32);   /* one more blind and deaf word; the spawn bitmap and the active / dead words of 448 more rows */
+        CHECK(size == disc1 + 8 + (CAMPAIGN_MAX_SPAWNS - CAMPAIGN_DISC1_SPAWNS) / 8 + 2 * 4 * (CAMPAIGN_MAX_SPAWNS - CAMPAIGN_DISC1_SPAWNS) / 32 + 16);   /* + the HUD timer's 16 bytes */   /* one more blind and deaf word; the spawn bitmap and the active / dead words of 448 more rows */
         printf("disc 2: %zu bytes, disc 1: %zu bytes\n", size, disc1);
 #endif
     } else { fprintf(stderr, "usage\n"); return 2; }

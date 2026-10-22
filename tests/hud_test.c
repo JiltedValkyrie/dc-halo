@@ -780,6 +780,36 @@ static void test_nav(void) {
     CHECK(l.n == 0);   /* an arrow index past the block draws nothing */
 }
 
+/* The scripted HUD timer (hud_messaging.c hud_render_timer :837-944): mm ss hh, two digits each with leading zeros, in the hudg timer colour, the time-up colour once out. */
+static void test_timer(void) {
+    uint32_t size = 0, hudg = HUD_NONE;
+    for (uint32_t i = 0; i < pak_count && hudg == HUD_NONE; i++) {
+        uint32_t t, class_code;
+        memcpy(&t, pak + 8 + i * 16, 4); memcpy(&class_code, pak + 8 + i * 16 + 4, 4);
+        if (class_code == 0x68756467u) hudg = t;   /* 'hudg' */
+    }
+    if (hudg == HUD_NONE) { printf("SKIP timer: no hud globals tag\n"); return; }
+    const hud_globals_t *g = (const hud_globals_t *)tag(NULL, hudg, &size);
+    hud_color_t color, up;
+    memcpy(&color, g->timer, sizeof(color)); memcpy(&up, g->timer + sizeof(color), sizeof(up));
+    log_t l = { .n = 0 };
+    hud_sink_t sink = make_sink(&l);
+    const int ticks = 30 * (3 * 60 + 25) + 15;   /* 3:25.50 */
+    hud_timer_render(&sink, hudg, COUNTER_DIGITS, ticks, 0, 0, HUD_ANCHOR_TOP_LEFT, 0, 0, 0, 100);
+    CHECK(l.n == 6);
+    int frames[6];
+    for (int i = 0; i < 6 && i < l.n; i++) frames[i] = l.d[i].frame;
+    CHECK(l.n == 6 && frames[0] == 3 && frames[1] == 0 && frames[2] == 5 && frames[3] == 2 && frames[4] == 0 && frames[5] == 5);   /* 03, 25, 50: last digit first */
+    CHECK(l.n == 6 && l.d[0].argb == color.color && l.d[0].scale == 2.0f && l.d[0].px < l.d[2].px && l.d[2].px < l.d[4].px);   /* left to right, scale 2 */
+    l.n = 0;
+    hud_timer_render(&sink, hudg, COUNTER_DIGITS, 0, 0, 1, HUD_ANCHOR_TOP_RIGHT, 0, 0, 0, 100);
+    CHECK(l.n == 6 && l.d[0].frame == 0 && l.d[5].frame == 0 && l.d[0].argb == up.color && l.d[0].px < l.d[2].px);   /* 00:00.00 in the time-up colour; a right corner measures from the right edge, still mm ss hh left to right */
+    l.n = 0;
+    hud_timer_render(&sink, hudg, HUD_NONE, ticks, 0, 0, HUD_ANCHOR_TOP_LEFT, 0, 0, 0, 100);
+    CHECK(l.n == 0);   /* no digits tag: nothing */
+    printf("timer: colour %08x, time up %08x\n", color.color, up.color);
+}
+
 static void test_plasma_battery(void) {
     const uint32_t weapons[] = {2547,2778}; /* a10 rifle/pistol -> master plasma */
     for(unsigned k=0;k<2;k++) for(int empty=0;empty<2;empty++) {
@@ -829,6 +859,7 @@ int main(int argc, char **argv) {
     test_inset();
     test_flash();
     test_pistol();
+    test_timer();
     test_plasma_battery();
     test_no_weapon();
     test_unit();

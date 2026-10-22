@@ -219,6 +219,7 @@ static float air_time;   /* seconds the player has been airborne: bipeds.c airbo
  * seed is the LOCAL render seed (dead_camera_new draws with real_local_random_range, never the gameplay stream). dead_view_on: render()
  * draws this frame from dead_view. All reset together by player_death_reset (a revert, a revive, a BSP unload, the level exit). */
 static death_timer_t death_clock;
+static int map_lost;   /* game_lost (CAMP_LOST, main.c main_lost_map): the scripts failed the mission (d40's timer); the death clock runs to the same revert, the player alive */
 static deadcam_t dead_cam;
 static uint32_t dead_cam_seed = 0x2545F491u;
 static deadcam_view_t dead_view;
@@ -10921,6 +10922,11 @@ static void draw_weapon_effects(void) {
     f.target_distance = aim_has ? aim_cur.distance * 3.048f : 0.0f;   /* world units to metres */
     f.target_height = aim_has ? (aim_cur.position[2] - cam[2]) * 3.048f : 0.0f;
     hud_game_frame(&f);
+    if (campaign_valid) {   /* the scripted HUD timer (d40): only while a script shows it; its draw also writes the timer state as hud_render_timer does */
+        int timer_ticks, timer_flash, timer_up;
+        if (campaign_hud_timer_frame(&campaign, &timer_ticks, &timer_flash, &timer_up))
+            hud_game_timer(timer_ticks, timer_flash, timer_up, campaign.state.timer_corner, campaign.state.timer_x, campaign.state.timer_y, campaign.state.timer_reference, f.ticks);
+    }
 }
 
 static int video_option(int value, int count, int fallback) { return value >= 0 && value < count ? value : fallback; }
@@ -13461,6 +13467,7 @@ static void voice_event(unsigned kind,uint32_t id,const float target[3]) {
 static void player_death_reset(void) {
     gameplay.player.shield_damage = 0.0f; gameplay.player.shield_damage_timer = -1;   /* the shield flare ends with the death, a revert or the level exit */
     death_timer_reset(&death_clock);
+    map_lost=0;   /* main.c:2176: lost_map FALSE with the revert */
     deadcam_done(&dead_cam);
     dead_view_on = 0;
     chasecam_reset(&chase_cam);   /* a revert, a death, a BSP unload or the level exit: no ease carries over */
@@ -15496,6 +15503,7 @@ static int campaign_events(float dt) {
         }
         if(e.type==CAMP_VEHICLE) vehicle_script_event(&e);
         if(e.type==CAMP_ALLEGIANCE) script_allegiance(e.arg,e.aux,e.value!=0.0f);
+        if(e.type==CAMP_LOST) { map_lost=1;death_timer_start(&death_clock,gameplay.tick); }   /* main_lost_map: lost_map TRUE, the loss timer from now */
         if(e.type==CAMP_OBJECT) {
             apply_scripted_objects();
             if(e.aux==CAMP_OBJECT_DESTROY && e.arg<CAMPAIGN_MAX_OBJECTS) {
@@ -16313,7 +16321,7 @@ after_input:
             /* main.c:2169 main_lost_map_private / main_death_timer_expired: 92 GAME ticks after the death (gameplay.tick, started by player_died
              * on the death tick, never real seconds) the game state reverts: status 5 restores the checkpoint, or resets the map when none
              * was saved (level_campaign), never a no-op. A pause extends it (advance 0; the modal pause never ticks the game anyway). */
-            if(gameplay.player.dead) {
+            if(gameplay.player.dead || map_lost) {   /* map_lost: main.c:2169 main_lost_map_private reverts a mission the scripts failed the same way */
                 death_timer_start(&death_clock,gameplay.tick);   /* no-op once player_died started it */
                 if(death_timer_expired(&death_clock,gameplay.tick,!pause_active)) { if(level_resident_ok(video)) goto resident_revert;paused=5;break; }
             }
