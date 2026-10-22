@@ -115,6 +115,11 @@ text lists your own bindings):
 - Hide or show the HUD (all the viewer's text and the cross): the SWITCH WEAPON control (Y on DUAL STICK; D-pad up held
   on CLASSIC and FACE MOVE), or the VMU's own A or B button. The VMU reads PUSH BUTTON TO TOGGLE HUD. A VMU docked in a
   standard pad has its buttons under the shell: use SWITCH WEAPON there.
+- Animation (hold L and R together; the zoom cancels itself, and nothing else in the viewer reacts while both are held): D-pad
+  LEFT / RIGHT the previous / next clip (the first entry is the bind pose, then every clip of the model's graph, wrapping);
+  A pauses or plays; X steps one frame back and B one frame forward (both pause first, wrapping); Y cycles the speed 1x, 0.5x,
+  0.25x. These are the pad's own buttons, not game actions, so they do not follow REMAP: all the four schemes already use
+  every action for the viewer (look, move, zoom, focus, centre, backdrop, HUD, music). Orbit, pivot and zoom work while paused.
 - START: back to the model list.
 
 # Level select
