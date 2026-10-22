@@ -89,6 +89,8 @@ static int ambient_state;   /* the ambient loops go silent with the pause and co
 static void ambient_set_paused(int paused) { assert(pause_active);assert(paused==!ambient_state);ambient_state=paused; }
 static int vehsound_state;   /* so do the vehicle loops (src/vehsound.c), in the same strict pairs */
 static void vehsound_set_paused(int paused) { assert(pause_active);assert(paused==!vehsound_state);vehsound_state=paused; }
+static int weapon_silences;   /* the held-weapon loops (src/weapon_audio.c) are stopped when the pause opens */
+static void weapon_audio_silence(void) { assert(pause_active);weapon_silences++; }
 static int aivox;   /* the enemy and ally voices (src/aivox.c) are stopped when the pause opens */
 static int aivox_silences;
 static void aivox_silence(int *a) { assert(pause_active);assert(a==&aivox);aivox_silences++; }
@@ -104,6 +106,7 @@ static void begin(void) {
 static void check(int action) {
     assert(resident_pause()==action);
     assert(hud_silences==1);hud_silences=0; /* HUD alarm loops stop when the pause opens */
+    assert(weapon_silences==1);weapon_silences=0; /* weapon loops stop when the pause opens */
     assert(!pause_active && !menu.launch_level);
     assert(!stats_previous_end && !stats_valid);
     assert(!video_changes && option_applies==1);

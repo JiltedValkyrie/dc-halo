@@ -220,9 +220,9 @@ class WiringTests(unittest.TestCase):
         code = re.sub(r"/\*.*?\*/", "", level, flags=re.S)
         for needle in ("GP_COVENANT", "GP_FLOOD", "faction>=", "faction >=", "faction!=GP_HUMAN", "faction!=GP_SENTINEL"):
             self.assertNotIn(needle, code, needle)
-        # the helper's definition and five sites: the four below plus object_reach_rule's actor branch (OBJECT DISTANCE: a hostile actor is never faded out, level.c
-        # object_reach_rule asks the helper, it compares no faction number)
-        self.assertEqual(code.count("faction_hostile_to_player("), 6)
+        # the helper's definition and six sites: the four below, object_reach_rule's actor branch (OBJECT DISTANCE: a hostile actor is never faded out, level.c
+        # object_reach_rule asks the helper, it compares no faction number) and placement_enemy (a live hostile actor keeps its authored lowest mesh far away)
+        self.assertEqual(code.count("faction_hostile_to_player("), 7)
         self.assertIn("return gameplay_factions_hostile(&gameplay, faction, GP_HUMAN);", level)
         aim = re.sub(r"/\*.*?\*/", "", read("src/aim.c"), flags=re.S)
         self.assertNotIn("GP_COVENANT", aim)
@@ -237,6 +237,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("int enemy=faction_hostile_to_player(s->faction);", level)                                       # scripted_actor_health
         self.assertIn("list[listed].enemy=(uint8_t)faction_hostile_to_player(a->faction)", level)                      # the one-sided machines
         self.assertIn("|| faction_hostile_to_player(gameplay.actors[pl->actor].faction) ||", level)                   # OBJECT DISTANCE: a hostile actor keeps no fade
+        self.assertIn("a->occupied && a->state != GP_DEAD && faction_hostile_to_player(a->faction)", level)           # placement_enemy: live hostile actors stay drawn far away
 
     def test_the_event_is_applied_after_the_ack_and_the_save_keeps_it(self):
         level = read("src/level.c")
