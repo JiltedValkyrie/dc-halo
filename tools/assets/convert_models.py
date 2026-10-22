@@ -235,8 +235,8 @@ TIER_LADDER = 0x100   # @92 high half (model_tier.h MODEL_TIER_LADDER): a Halo L
 # every size until its detail_cutoff_pixels cull (models/models.c:991, :1046-1051). Near = the best geometry, far = Halo's lowest slot, both whole
 # (the same geometry is stored once). Dreamcast exception, PROP_MAX_TRIANGLES: a prop whose near mesh passes it must carry a hand cut from
 # import/3d (tools/assets/blender_decimate_prop.py, each signed off against the real mesh in Blender) or the build stops. The cut ones (the user's
-# list 2026-10-21, measured fps destroyers): scenery lifepod_crashed (a30, 6954 -> 2089), holo control room display (b30, 2720 -> 852, a 5628 vertex
-# hologram shell), scenery pelican_crashed (b30, c10, 4277 -> 2744); and the a10 / a30 / b30 vehicles\lifepod (FAR_ONLY, 7486 -> 2622), whose hand cut
+# list 2026-10-21, measured fps destroyers): scenery lifepod_crashed (a30, 6954 -> 3974, sealed), holo control room display (b30, 2720 -> 852, a 5628
+# vertex hologram shell), scenery pelican_crashed (b30, c10, 4277 -> 2744); and the a10 / a30 / b30 vehicles\lifepod (FAR_ONLY, 7486 -> 4590, sealed), whose hand cut
 # replaces its far-only machine pass (hand_cut in convert). Props between 1500 and 3000 triangles (c_dropship_crashed, halo_destroyed, the fighterbomber
 # scenery, index platform, holo halo ring) stay whole until a boot shows a cost.
 PROP_MODELS = set()    # model tag indices used by prop tags and no other object class (main fills it)
