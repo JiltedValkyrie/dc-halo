@@ -32,6 +32,10 @@ Always caveman talk. Not use regular talk. We want save token help make code bet
 - Player needs to know what the setting **does**, in numbers they can match to the menu (counts, seconds, %, wu, on/off).
   Engine-only comments stay in `src/`; do not dump OpenCE traces into the README.
 
+## Versioning
+
+- Versioning: see [docs/VERSIONING.md](docs/VERSIONING.md). MAJOR.MINOR.PATCH in `src/version.h` change only on the user's decision; build number and hash come from git; a `-dirty` image never goes to a tester.
+
 ## Dev image first
 
 - Big changes build to `out/halo-dce-dev.cdi` (`CDI_OUT=out/halo-dce-dev.cdi`, in `DC_OUT`). Do not overwrite `out/halo-dce.cdi` while a change is unproven.
