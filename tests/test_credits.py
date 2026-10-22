@@ -36,6 +36,33 @@ class CreditsTest(unittest.TestCase):
         self.assertNotIn("credits-audio", build_map.steps("d20"))
         self.assertTrue(build_map.disc_file("audio/credits.dcm"))
 
+    def test_staged_to_the_root_of_every_disc(self):
+        """credits.dcm is in the ROOT of the disc folder (whichever maps are staged), moved out of d40/audio: disc 1 plays the roll's music from the menu too."""
+        import build_map
+        built = Path(build_map.B) / build_map.CREDITS_MAP / "audio" / "credits.dcm"
+        with tempfile.TemporaryDirectory() as t:
+            fake = Path(t) / "built"
+            (fake / build_map.CREDITS_MAP / "audio").mkdir(parents=True)
+            (fake / build_map.CREDITS_MAP / "audio" / "credits.dcm").write_bytes(b"DCM1" + b"x" * 12)
+            old = build_map.B
+            build_map.B = fake
+            try:
+                disc = Path(t) / "disc1"
+                disc.mkdir()
+                self.assertEqual(build_map.stage_alpha_maps(disc, []), {})   # no map staged (disc 1 without d40): the root file still goes
+                self.assertEqual((disc / "credits.dcm").read_bytes()[:4], b"DCM1")
+                self.assertFalse((disc / build_map.CREDITS_MAP).exists(), "not in a map folder")
+                self.assertEqual(build_map.stage_credits(Path(t) / "again"), 16)
+                build_map.B = Path(t) / "unbuilt"
+                self.assertEqual(build_map.stage_credits(Path(t) / "none2"), 0, "not built: nothing staged, the roll plays silent")
+            finally:
+                build_map.B = old
+        text = Path(build_map.__file__).read_text(encoding="utf-8")
+        self.assertNotIn('copy(src / "audio" / "credits.dcm", dst / "audio" / "credits.dcm")', text)
+        sys.path.insert(0, str(ROOT / "tools"))
+        import disc_sort
+        self.assertIn("credits.dcm", disc_sort.ROOT_STREAMS)
+
 
 if __name__ == "__main__":
     unittest.main()

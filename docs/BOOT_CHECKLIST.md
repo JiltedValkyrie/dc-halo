@@ -43,7 +43,7 @@ Nothing below has been booted. Each line comes from the bring-up docs, which hol
 
 Win a map and the next one begins at the same difficulty: a10 -> a30 -> a50 -> b30 -> b40 -> c10 -> c20 -> c40 -> d20 -> d40, then the credits (no THANK YOU screen any more).
 Credits after d40: the port's lines (Dreamcast Port .. Coffee) scroll up first, then Halo's, about 41 px a second between black bars, white headings, blue names, the
-movie's music (d40/audio/credits.dcm) from the first second; at 2:37 a starfield with a blue star, a white flash at 2:45, the BUNGIE logo at 2:47, back to the title at
-2:55. A press of START, A, B, X, Y or a trigger on any pad skips to the title (OpenCE bink_playback.c:998). Failing: no music (serial has nothing; check the staged d40/audio/credits.dcm), text clipped or
+movie's music (credits.dcm in the disc root) from the first second; at 2:37 a starfield with a blue star, a white flash at 2:45, the BUNGIE logo at 2:47, back to the title at
+2:55. A press of START, A, B, X, Y or a trigger on any pad skips to the title (OpenCE bink_playback.c:998). Failing: no music (serial has nothing; check the staged credits.dcm in the disc root), text clipped or
 overlapping, a hang at the end, the title without its music afterwards (audio_init after the campaign).
 CONTINUE after a win begins the next map (after d40: d40 again).

@@ -40,7 +40,7 @@ T = "tools/assets/"
 MAPS = {"a10": 1, "a30": 1, "a50": 1, "b30": 1, "b40": 1, "c10": 2, "c20": 2, "c40": 2, "d20": 2, "d40": 2}
 CAMPAIGN = {"a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"}   # compiled campaigns (campaign_maps/): scripts, AI, checkpoints. map.bin flag alpha 0, src/map.c alpha 0
 CREDITS_RATE = 22050   # credits.dcm sample rate: 44100 (the movie's rate) is the quality option, off until the user says: 15.4 -> 30.9 MB on disc 2 (docs/AUDIO.md)
-CREDITS_MAP = "d40"   # past it main_roll_credits (OpenCE main.c:1923): audio/credits.dcm (export_credits_audio.py) rides on its folder, disc 2
+CREDITS_MAP = "d40"   # past it main_roll_credits (OpenCE main.c:1923): audio/credits.dcm (export_credits_audio.py) is built with this map and staged to the ROOT of every disc (stage_credits)
 PREVIEW_MARKER = "vehicle_preview.flag"   # DC_VEHICLE_PREVIEW=1 at staging time; src/level.c vehicle_defs_load
 BUILT_BY_A10 = {"a10"}      # build_a10.py builds and stages these (dialogue, music, cinematics, the editor profile)
 DIALOGUE_MAPS = {"a30", "a50", "b30", "b40"}     # maps that stream campaign dialogue and music (F4): all audio categories, stitched music, dialogue_index.bin, staged audio/ (src/map.c map_has_dialogue)
@@ -263,8 +263,6 @@ def stage_map(name, disc):
     for f in ("cinematics.bin", "cinematic_paths.bin", "cinematic_vpaths.bin", "cinematic_anims.pak"):   # a map with baked cutscenes (build_cinematics.py); cinematics_report.json stays on the PC
         if (src / "campaign" / f).exists():
             copy(src / "campaign" / f, dst / "campaign" / f)
-    if (src / "audio" / "credits.dcm").exists():
-        copy(src / "audio" / "credits.dcm", dst / "audio" / "credits.dcm")
     if has_vehicles(name) and os.environ.get("DC_VEHICLE_PREVIEW") == "1":
         # DEV PREVIEW (vehicles spec P-B3): a30's Warthogs are all script-created, so a dev image could not show one. With this empty marker the
         # runtime creates the Warthogs of each BSP at load (src/level.c vehicle_preview). Written only on request, and every restage removes it.
@@ -277,8 +275,20 @@ def built(name):
     return all((B / name / f).exists() for f in ("map.bin", "tags.pak", "models.pak", f"campaign/{name}.dccp"))
 
 
+def stage_credits(disc):
+    """The credits roll's music (<CREDITS_MAP>/audio/credits.dcm, export_credits_audio.py) goes to the ROOT of the disc folder, whichever maps are staged: the
+    roll plays from the menu (any disc) and after d40, and music.dat / gallery_night.dcm already sit in both roots. Moved, not copied: no map folder holds it.
+    Returns the staged byte count, 0 when it is not built (the roll then plays silent)."""
+    src = B / CREDITS_MAP / "audio" / "credits.dcm"
+    if not src.exists():
+        return 0
+    copy(src, Path(disc) / "credits.dcm")
+    return src.stat().st_size
+
+
 def stage_alpha_maps(disc, maps=None):
     """Stage every built Alpha map (or `maps`) into disc; returns {map: bytes}."""
+    stage_credits(disc)
     sizes = {}
     for name in maps or BUILDABLE:
         if built(name):
