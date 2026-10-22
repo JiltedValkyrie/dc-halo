@@ -314,7 +314,7 @@ static void draw_digit(const hud_sink_t *sink, const hud_digits_t *digits, int f
 
 /* hud_draw_numbers (hud_draw.c:1985). decimal_value < 0: none. */
 static void draw_numbers(const hud_sink_t *sink, uint32_t digits_tag, int corner, const hud_number_t *n, int value, int decimal_value,
-                         int flags, int32_t reference, int32_t now) {
+                         int flags, int32_t reference, int32_t now, float scale) {
     uint32_t size;
     const uint8_t *blob = digits_tag == HUD_NONE ? NULL : sink->tag(sink->user, digits_tag, &size);
     if (!blob) return;
@@ -324,7 +324,7 @@ static void draw_numbers(const hud_sink_t *sink, uint32_t digits_tag, int corner
     int kilometers = value > 999;
     float digit_count = (float)(n->digits + (n->fractional_digits && decimal_value >= 0 ? (n->fractional_digits < 4 ? n->fractional_digits : 4) + 1 : 0));
     float decimal_width = (float)(n->fractional_digits ? digits->decimal_point_width : 0);
-    float scale = 1.0f;   /* hud_globals_get_scale: always 1.0 */
+    /* DC TV readability: ammo/grenade counters use 1.5, navigation keeps source scale 1. */
     float sw = (float)digits->screen_width;
     int ox, oy, cx;
     hud_calculate_point(corner, n->placement.x, n->placement.y, &ox, &oy);
@@ -356,7 +356,7 @@ static void draw_numbers(const hud_sink_t *sink, uint32_t digits_tag, int corner
         cx = (int)((float)cx - sw * scale);
     }
     for (int i = 0; i < n->digits; i++) {
-        if (!value && !(n->flags & NUM_SHOW_ALL_LEADING_ZEROS)) break;
+        if (i && !value && !(n->flags & NUM_SHOW_ALL_LEADING_ZEROS)) break;
         draw_digit(sink, digits, value % 10, corner, cx, oy, scale, color);
         cx = (int)((float)cx - sw * scale);
         value /= 10;
@@ -642,7 +642,7 @@ static void weapon_render_one(hud_state_t *s, const hud_sink_t *sink, uint32_t i
         } else {
             value = f.numbers[st] / magazine;
         }
-        draw_numbers(sink, digits_tag, corner, &e->e, value, decimal, f.state_flags[st], s->weapon_flash[st], now);
+        draw_numbers(sink, digits_tag, corner, &e->e, value, decimal, f.state_flags[st], s->weapon_flash[st], now, st < 6 ? 1.5f : 1.0f);
     }
     for (int i = 0; i < def->overlays.count; i++) {
         const hud_woverlays_t *e = hud_block_at(blob, &def->overlays, sizeof(hud_woverlays_t), i);
@@ -670,7 +670,7 @@ void hud_grenade_render(hud_state_t *s, const hud_sink_t *sink, uint32_t grhi, i
     draw_static(sink, corner, &def->background, flags, s->grenade_flash, now);
     draw_static(sink, corner, &def->panel.background, flags, s->grenade_flash, now);
     if (def->panel.numbers.digits)
-        draw_numbers(sink, digits_tag, corner, &def->panel.numbers, grenades, -1, flags, s->grenade_flash, now);
+        draw_numbers(sink, digits_tag, corner, &def->panel.numbers, grenades, -1, flags, s->grenade_flash, now, 1.5f);
     if (def->overlays.bitmap.index != HUD_NONE) {
         int ov = grenades <= def->panel.flash_cutoff ? OVL_FLASHING : 0;   /* grenade_overlay_on_flags: flashing 1, empty 2, default 4, always 8 */
         if (grenades == 0) ov |= OVL_EMPTY;
@@ -918,7 +918,7 @@ void hud_nav_render(const hud_sink_t *sink, uint32_t hudg, uint32_t digits_tag, 
         n.placement.y = (int16_t)(int)(sh * 0.5f * at.scale * 0.66000003f + (float)py) - (int16_t)inset_y;
         float metres = at.distance * 3.0480001f;
         float frac = shz_fmodf(fabsf(10000.0f * metres), 10000.0f);
-        draw_numbers(sink, digits_tag, HUD_ANCHOR_TOP_LEFT, &n, (int)metres, (int)frac, 0, 0, 0);
+        draw_numbers(sink, digits_tag, HUD_ANCHOR_TOP_LEFT, &n, (int)metres, (int)frac, 0, 0, 0, 1.0f);
     }
 }
 

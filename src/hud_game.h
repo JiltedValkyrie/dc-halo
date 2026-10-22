@@ -23,6 +23,8 @@ typedef struct {
     /* current weapon (weapon_t) */
     int weapon_kind;             /* WPN_PISTOL / WPN_RIFLE; -1 none */
     int mag, mag_capacity, reserve, reloading, can_fire;
+    float heat, age;
+    int overheated;
     int trigger_held, throw_held, throw_pending;
     /* unit */
     float shield, health;        /* vitality 0..1 */

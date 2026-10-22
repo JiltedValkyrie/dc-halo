@@ -22,6 +22,7 @@
 #include "collision.h"
 #include "actor_mover.h"
 #include "sfx.h"
+#include "weapon_audio.h"
 #include "footstep.h"
 #include "matfx.h"
 #include "ambient.h"
@@ -6993,6 +6994,12 @@ static int actor_shooter(int actor) {
 }
 static int placement_shooter(const placement_t *pl) { return actor_shooter(pl->actor); }
 
+static int placement_enemy(const placement_t *pl) {
+    if (cinema_mode || pl->actor < 0 || pl->actor >= GP_MAX_ACTORS) return 0;
+    const gameplay_actor_t *a = &gameplay.actors[pl->actor];
+    return a->occupied && a->state != GP_DEAD && faction_hostile_to_player(a->faction);
+}
+
 /* How far a placement is considered: a card-capable placement with a resident atlas out to CARD_FAR, the rest MODEL_FAR,
  * unless the .pl row carries its own draw distance (placement_t.cull, tenths of a wu; cinematics ignore it, draw_models
  * never applies reach there). */
@@ -7334,7 +7341,7 @@ static void draw_models(int translucent) {
         float dist2 = shz_vec3_dot(shz_vec3_init(dx, dy, dz), shz_vec3_init(dx, dy, dz));
         float reach = placement_reach(m, pl, translucent);
         /* A live actor shooting at the player is never culled for range (unfair otherwise): card, else far mesh, any quality. */
-        int shooter = placement_shooter(pl);
+        int shooter = placement_shooter(pl) || placement_enemy(pl);
         if (!cinema_mode && !m->distant && !shooter && dist2 > reach * reach)
             continue;
         /* only what is in a cluster the camera can see (portals, as the world); outside every cluster it must be close */
@@ -7420,7 +7427,7 @@ static void draw_models(int translucent) {
         int posed_vehicle = pl->vehicle && vehicle_posable(m);   /* at any range: a parked Warthog far away keeps its wheels, as an open door stays open */
         int posed = posed_device || posed_vehicle || (pl->anim.anim >= 0 &&
                     (pl->cinema_anim ? m->cinema_rig != NULL : m->graph && m->rig) &&
-                    (cinema_mode || pl->corpse || pl->seated || (pl->actor >= 0 && object_reach_wu > 0.0f) || dist2 < MODEL_ANIM_FAR * MODEL_ANIM_FAR));   /* a body never falls back to the bind pose (a standing T-pose popping in); nor does an ally or rider inside its OBJECT DISTANCE (its reach passes MODEL_ANIM_FAR) */
+                    (cinema_mode || pl->corpse || pl->seated || placement_enemy(pl) || (pl->actor >= 0 && object_reach_wu > 0.0f) || dist2 < MODEL_ANIM_FAR * MODEL_ANIM_FAR));   /* a body never falls back to the bind pose (a standing T-pose popping in); nor does an ally or rider inside its OBJECT DISTANCE (its reach passes MODEL_ANIM_FAR) */
         /* Cinematics keep meshes and use cards only where an actor asks for one (REPRESENTATION 2).
          * Gameplay retains its normal distance and vertex-budget LOD policy. */
         float size = m->radius * pl->scale * focal;
@@ -7457,7 +7464,7 @@ static void draw_models(int translucent) {
             .card_distance = cinema_mode ? 0.0f : object_detail->card_distance,
             .actor = pl->actor >= 0,
             .shooter = placement_shooter(pl),
-            .keep_far = cinema_mode && m->character && !m->hero && !translucent && verts_left > CINEMA_WORLD_RESERVE,
+            .keep_far = placement_enemy(pl) || (cinema_mode && m->character && !m->hero && !translucent && verts_left > CINEMA_WORLD_RESERVE),
             .all_cards = !cinema_mode && object_detail->all_cards,
             .always_far = !cinema_mode && object_detail->always_far,
         };
@@ -7553,8 +7560,8 @@ static void draw_models(int translucent) {
         const uint32_t parts_before = prof_parts;   /* ASSETS tier: did this placement draw a part */
         draw_fade = fade < 1.0f ? fade : 0.0f;
         const int enemy_ship = !cinema_mode && pl->vehicle && m->enemy_ship;
-        draw_no_far = placement_shooter(pl) || enemy_ship;   /* an enemy ship draws past the shortened far clip, out to map_far */
-        enemy_ship_fog(enemy_ship, pl);
+        draw_no_far = placement_shooter(pl) || placement_enemy(pl) || enemy_ship;   /* live enemies survive preset range cuts, out to map_far */
+        enemy_ship_fog(enemy_ship || placement_enemy(pl), pl);
         draw_glass_vehicle = pl->vehicle != 0;   /* a vehicle's glass follows VEHICLE REFLECTIONS (draw_glass_part) */
         draw_glass_near = shz_sqrtf(dist2) - m->radius * pl->scale;   /* draw_glass_part: glass past REFLECTION DISTANCE is skipped */
         /* Posed node-sphere cull: after the pose and build_ctx (the capture_held and bookkeeping below still run), before any vertex work. */
@@ -8192,6 +8199,25 @@ static void update_placement_anims(float dt) {
 /* The gun and arms skins are posed once a frame and read by both lists (opaque, translucent): rig_skin was run for each twice. The pose
  * inputs (fp_world, the rigs) do not change between the two calls. render_world clears fp_skin_ready. */
 static anim_mat_t fp_skin_gun[ANIM_MAX_NODES], fp_skin_arms[ANIM_MAX_NODES];
+
+/* OpenCE weapon effects attach to the posed first-person marker. Missing marker:
+ * the existing muzzle fallback (DC models without a complete first-person rig). */
+static void weapon_effect_position(const char *name, float out[3]) {
+    shz_vec3_t local = shz_vec3_init(0.5f, -0.10f, -0.06f);
+    unsigned node;
+    anim_mat_t marker, posed;
+    if (viewmodel && fp_ready && viewmodel->rig &&
+        model_marker(viewmodel, name, 0, &node, &marker) &&
+        viewmodel->rig->map[node] < ANIM_MAX_NODES) {
+        anim_mat_mul(&fp_world[viewmodel->rig->map[node]], &marker, &posed);
+        local = shz_vec3_init(posed.elem[9], posed.elem[10], posed.elem[11]);
+    }
+    shz_vec3_t p = shz_vec3_add(shz_vec3_init(cam[0],cam[1],cam[2]),
+        shz_vec3_add(shz_vec3_scale(shz_vec3_init(fwd_axis[0],fwd_axis[1],fwd_axis[2]),local.x),
+        shz_vec3_add(shz_vec3_scale(shz_vec3_init(right_axis[0],right_axis[1],right_axis[2]),-local.y),
+                     shz_vec3_scale(shz_vec3_init(up_axis[0],up_axis[1],up_axis[2]),local.z))));
+    out[0]=p.x; out[1]=p.y; out[2]=p.z;
+}
 static int fp_skin_ready;
 /* The rig's placement: exactly at the eye, rig x -> forward, y -> left, z -> up (draw_viewmodel, and draw_hero_detail for the same z). */
 static void viewmodel_place(placement_t *pl) {
@@ -8488,6 +8514,15 @@ static int draw_grenade_card(const gameplay_projectile_t *p, int slot, const flo
 
 static void draw_projectiles(void) {
     if (!walk_mode || cinema_mode || !campaign_mode) return;
+    if (viewmodel && campaign_armed && !gameplay.player.dead && player_vehicle < 0 && !cinematic_on && !(scam.on && scam.have) &&
+        weapon.kind == WPN_PLASMA_PISTOL &&
+        (weapon.trigger_state == WPN_TRIGGER_CHARGING || weapon.trigger_state == WPN_TRIGGER_CHARGED)) {
+        float p[3]; weapon_effect_position("secondary trigger flare1", p);
+        const wpn_trigger_def_t *trigger = weapon_trigger(weapon.kind, 0);
+        float charge = weapon.trigger_state == WPN_TRIGGER_CHARGED ? 1.0f :
+                       trigger && trigger->charging_ticks ? shz_saturatef(1.0f - weapon.charge_t * 30.0f / trigger->charging_ticks) : 1.0f;
+        draw_streak(FX_SHEET_FLASH, 1, p, p, 0.025f + charge * 0.045f, 0xff70ff90u);
+    }
     float frac = gameplay.accumulator * 30.0f;   /* between the last tick and the next: GP_STEP seconds */
     if (frac > 1.0f) frac = 1.0f;
     for (int i = 0; i < GP_MAX_PROJECTILES; i++) {
@@ -9058,6 +9093,67 @@ static int sun_tex_ready(void) {
     }
     return sun_tex_state == 1;
 }
+/* Projectile ligh attachments (OpenCE objects.c -> object_lights.c): Dreamcast
+ * floor-only substitute. Two nearest plasma bolts within 12 wu; at most two BSP
+ * rays per simulation tick, eight vertices. Reuse the sun's soft additive texture.
+ * No BSP relighting, RTT, or per-world-vertex work; shared texture is 2 KB. */
+static struct { int slot; uint32_t serial; float quad[4][3]; uint32_t colour; } plasma_floor[2];
+static uint32_t plasma_floor_tick = UINT32_MAX;
+
+static void draw_plasma_floor(void) {
+    if (!campaign_mode || !walk_mode || cinema_mode || att_tier < 2 || !coll_loaded()) return;
+    if (plasma_floor_tick != gameplay.tick) {
+        plasma_floor_tick = gameplay.tick;
+        int chosen[2] = {-1,-1}; float best[2] = {144.0f,144.0f};
+        for (int i=0;i<GP_MAX_PROJECTILES;i++) {
+            const gameplay_projectile_t *p=&gameplay.projectiles[i];
+            const wpn_projectile_def_t *d=p->active ? weapon_projectile(p->def) : NULL;
+            if (!d || d->render_class != WPN_RENDER_BOLT || !d->light_rgb565) continue;
+            shz_vec3_t delta=shz_vec3_sub(shz_vec3_init(p->pos[0],p->pos[1],p->pos[2]),shz_vec3_init(cam[0],cam[1],cam[2]));
+            if (shz_vec3_dot(delta,shz_vec3_init(fwd_axis[0],fwd_axis[1],fwd_axis[2])) <= 0) continue;
+            float distance=shz_vec3_magnitude_sqr(delta);
+            if (distance<best[0]) { best[1]=best[0];chosen[1]=chosen[0];best[0]=distance;chosen[0]=i; }
+            else if (distance<best[1]) { best[1]=distance;chosen[1]=i; }
+        }
+        for (int i=0;i<2;i++) {
+            plasma_floor[i].slot=-1;
+            if (chosen[i]<0) continue;
+            const gameplay_projectile_t *p=&gameplay.projectiles[chosen[i]];
+            float end[3]={p->pos[0],p->pos[1],p->pos[2]-1.5f};
+            coll_trace_t hit;
+            if (!coll_trace(p->pos,end,0,&hit) || hit.fraction>=1 || hit.normal[2]<0.65f) continue;
+            shz_vec3_t normal=shz_vec3_init(hit.normal[0],hit.normal[1],hit.normal[2]);
+            shz_vec3_t centre=shz_vec3_add(shz_vec3_lerp(shz_vec3_init(p->pos[0],p->pos[1],p->pos[2]),
+                shz_vec3_init(end[0],end[1],end[2]),hit.fraction),shz_vec3_scale(normal,0.008f));
+            shz_vec3_t right=shz_vec3_normalize(shz_vec3_cross(shz_vec3_init(0,1,0),normal));
+            shz_vec3_t up=shz_vec3_cross(normal,right);
+            for(int k=0;k<4;k++) {
+                shz_vec3_t q=shz_vec3_add(centre,shz_vec3_add(shz_vec3_scale(right,k&1 ? 0.45f:-0.45f),shz_vec3_scale(up,k&2 ? -0.45f:0.45f)));
+                plasma_floor[i].quad[k][0]=q.x;plasma_floor[i].quad[k][1]=q.y;plasma_floor[i].quad[k][2]=q.z;
+            }
+            plasma_floor[i].slot=chosen[i];plasma_floor[i].serial=p->serial;
+            plasma_floor[i].colour=0xff000000u | rgb565_to_rgb(weapon_projectile(p->def)->light_rgb565,0.65f*(1.0f-hit.fraction));
+        }
+    }
+    for(int i=0;i<2 && verts_left>12;i++) {
+        int slot=plasma_floor[i].slot;
+        if(slot<0 || !gameplay.projectiles[slot].active || gameplay.projectiles[slot].serial!=plasma_floor[i].serial) continue;
+        float q[4][3]; int visible=1;
+        for(int k=0;k<4;k++) { to_camera(plasma_floor[i].quad[k],q[k]); if(q[k][2]<near_z || q[k][2]>FAR_Z) visible=0; }
+        if(!visible || !sun_tex_ready()) continue;   /* skip near-plane crossings; never stretch a quad across the screen */
+        pvr_prim(&sun_hdr,sizeof(sun_hdr));
+        for(int k=0;k<4;k++) {
+            float inv=shz_invf_fsrra(q[k][2]); pvr_vertex_t v;
+            v.flags=k==3 ? PVR_CMD_VERTEX_EOL:PVR_CMD_VERTEX;
+            v.x=320.0f*rscale_x+q[k][0]*inv*focal*xsq*rscale_x;
+            v.y=240.0f*rscale-q[k][1]*inv*focal*rscale;v.z=inv;
+            v.u=(k&1)?1:0;v.v=(k&2)?1:0;v.argb=plasma_floor[i].colour;v.oargb=0;
+            ta_vertex(&v);
+        }
+        verts_left-=4;frame_vertices+=4;frame_triangles+=2;
+    }
+}
+
 static pvr_ptr_t shadow_upload(void (*make)(uint16_t *, unsigned), pvr_poly_hdr_t *hdr) {
     static uint16_t texels[SHADOW_TEXTURE * SHADOW_TEXTURE] __attribute__((aligned(32)));
     make(texels, SHADOW_TEXTURE);
@@ -9829,6 +9925,7 @@ static void draw_list(int translucent) {
         PROFILE_JOB(FP_FX, FX_TIMED(1, draw_shadows()));   /* the object shadows the opaque model pass queued */
         PROFILE_JOB(FP_FX, FX_TIMED(1, draw_decals()));
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_projectiles()));
+        PROFILE_JOB(FP_FX, FX_TIMED(2, draw_plasma_floor()));
 #if DETAIL_PASS
         PROFILE_JOB(FP_DETAIL, draw_detail());   /* last: the rest of the list keeps its budget */
         { uint64_t t0 = show_stats ? timer_us_gettime64() : 0;
@@ -11598,7 +11695,7 @@ static int resident_pause(void) {
     pause_active=1;
     hud_game_silence();   /* the HUD loops (low shield, heartbeat) re-trigger from the frame loop; paused, nothing re-triggers them */
     aivox_silence(&aivox);   /* a unit's line is short; paused, it does not play on over the menu */
-    ambient_set_paused(1);   /* the ambient loops keep their phase, silent, and ramp back on resume */
+    weapon_audio_silence(); ambient_set_paused(1);   /* the ambient loops keep their phase, silent, and ramp back on resume */
     vehsound_set_paused(1);  /* so do the vehicles' */
     while(!pause_menu->launch_level) {
         int have_input=0;
@@ -11653,7 +11750,7 @@ static void resident_help_screen(int index) {
     pause_menu->previous=~0u;pause_menu->direction=0;
     pause_active=1;
     hud_game_silence();
-    ambient_set_paused(1);
+    weapon_audio_silence(); ambient_set_paused(1);
     vehsound_set_paused(1);
     while(!pause_menu->launch_level) {
         int have_input=0;
@@ -11967,7 +12064,8 @@ static int save_apply(const save_t *s) {
 static void resolve_fx_sheets(void) {
     static const char *const paths[FX_SHEETS] = { "effects\\particles\\flash\\bitmaps\\flash h generic muzzle", "effects\\particles\\flash\\bitmaps\\sparks impact",
                                                  "effects\\particles\\air\\bitmaps\\smoke cloud", "effects\\particles\\flash\\bitmaps\\fire cloud",
-                                                 "effects\\decals\\bullet holes\\bitmaps\\plasma burn", "weapons\\needler\\bitmaps\\needler contrail" };
+                                                 "effects\\decals\\bullet holes\\bitmaps\\plasma burn", "weapons\\needler\\bitmaps\\needler contrail", "effects\\particles\\energy\\bitmaps\\smoke white c generic" };
+    fx_set_sheet_tag(FX_SHEET_VENT, UINT32_MAX);   /* missing on a map: never borrow an unrelated tag */
     unsigned found = 0;
     for (uint32_t i = 0; i < asset_tag_count() && found != (1u << FX_SHEETS) - 1u; i++) {
         const char *name = asset_tag_name(i);
@@ -14985,6 +15083,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
         matfx_set_visible_fn(matfx_pvs);
         /* ambient sound (docs/AUDIO.md, Ambient): the bank table, then the BSP's loop and detail blocks (sfx_preload_block). Last: a map that
          * overfills the sound budget loses ambience before gunfire and footsteps. No bank = silence. */
+        weapon_audio_load();   /* reserve the held gun loop before ambience */
         loading_show("Loading ambient sound","ambient.bin");
         ambient_init(name, map_file("sfx/ambient.bin"), cluster_at);
         /* vehicle sound (docs/AUDIO.md "Vehicle sound"): the lsnd attachments of the gameplay vehicles; the loop clips of this BSP's vehicles in one read
@@ -15002,6 +15101,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
     if(!campaign_mode && !resume) weapon_init(&weapon);
     viewmodel_init();
     fx_init(&fx_pool);
+    plasma_floor_tick = UINT32_MAX;
     fx_set_cap(&fx_pool, particle_cap);   /* fx_init restores the whole pool */
     fx_set_decal_quality(&fx_pool, decal_quality);
     float fps_acc = 0;
@@ -15038,7 +15138,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
             float half=aw?aim_field_of_view(aw,BASE_HALF_FOV*2.0f,zoom_level)*.5f:BASE_HALF_FOV;
             shz_sincos_t sc=shz_sincosf(half);focal=320.0f*sc.cos*shz_invf(sc.sin);
         }
-        if(campaign_mode && controller_missing) { ambient_set_paused(1);vehsound_set_paused(1);PROFILE_JOB(FP_AUDIO, dialogue_poll());render();continue; }
+        if(campaign_mode && controller_missing) { weapon_audio_silence(); ambient_set_paused(1);vehsound_set_paused(1);PROFILE_JOB(FP_AUDIO, dialogue_poll());render();continue; }
         ambient_set_paused(0);vehsound_set_paused(0);
         if (!controller_missing) {
             unsigned pressed = st->buttons & ~previous;
@@ -15379,9 +15479,25 @@ after_input:
             if ((ev & WPN_EV_RELOAD) || gameplay.player.hit_serial != zoom_serial) zoom_level = -1;
             zoom_serial = gameplay.player.hit_serial;
             if ((ev & WPN_EV_DRY) && weapon_empty_sound(&weapon)!=WPN_NONE) sfx_play(weapon_empty_sound(&weapon), 200, 128);   /* the trigger's empty effect */
-            if ((ev & WPN_EV_CHARGING) && weapon_charge_sound(weapon.kind)!=WPN_NONE) sfx_play(weapon_charge_sound(weapon.kind), 200, 128);   /* v6: the charge begins (the plasma pistol's charging lsnd start; its loop needs a loop voice: not played, docs/WEAPON_AUDIT.md) */
+            weapon_audio_update(weapon.kind == WPN_PLASMA_PISTOL && !gameplay.player.dead && !cinematic_on && !cinema_mode && !(scam.on && scam.have) &&
+                                (weapon.trigger_state == WPN_TRIGGER_CHARGING || weapon.trigger_state == WPN_TRIGGER_CHARGED),
+                                (ev & WPN_EV_CHARGING) != 0, weapon_charge_sound(weapon.kind), dt);
             if ((ev & WPN_EV_RELOAD) && weapon_reload_sound(&weapon)!=WPN_NONE) sfx_play(weapon_reload_sound(&weapon),200,128);
             PROFILE_JOB(FP_ANIMATION, viewmodel_update(dt, ev, mag_before, !was_walking));
+        }
+        if (!walk_mode || player_vehicle >= 0 || (campaign_mode && (!campaign_armed || gameplay.player.dead))) weapon_audio_silence();
+        {   /* OpenCE weapons.c:3082/3113: vent while overheated, stop at recovery.
+             * DC cap: 12 puffs/sec, authored plasma-overheat sheet; no extra emitter bank. */
+            static float vent_time;
+            if (walk_mode && !cinema_mode && !cinematic_on && !(scam.on && scam.have) && player_vehicle < 0 &&
+                (!campaign_mode || (campaign_armed && !gameplay.player.dead)) && weapon.overheated) {
+                vent_time += dt;
+                if (vent_time >= 1.0f / 12.0f) {
+                    float p[3]; weapon_effect_position(weapon.kind == WPN_PLASMA_PISTOL ? "vent_mid" : "vent", p);
+                    fx_weapon_vent(&fx_pool, p);
+                    vent_time = shz_fmodf(vent_time, 1.0f / 12.0f);
+                }
+            } else vent_time = 0;
         }
         PROFILE_JOB(FP_FX, FX_TIMED(4, att_update(dt)));   /* attachment emitters (CE fidelity plan B1): new particles, then the pool moves */
         PROFILE_JOB(FP_FX, FX_TIMED(0, fx_update(&fx_pool, dt)));
@@ -15526,6 +15642,7 @@ cleanup:
     matfx_free();
     ambient_shutdown();   /* its loops hold channels snd_sfx_stop_all skips and play out of the clips sfx_shutdown unloads */
     vehsound_shutdown();  /* so do the vehicles' */
+    weapon_audio_silence();
     sfx_shutdown();
     if(campaign_mode && paused!=1) gameplay_clear_actors(&gameplay);
     unload_assets();
@@ -15968,6 +16085,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                         /* Effects are optional; a bad index must never abort
                          * the cutscene or its skip-to-gameplay path. */
                         ambient_shutdown();
+                        weapon_audio_silence();
                         sfx_shutdown();
                         printf("Cinematic: sound effects unavailable\n");
                     }
@@ -16125,6 +16243,7 @@ void level_set_map(unsigned map) {
     rumble_shutdown();
     ambient_shutdown();
     vehsound_shutdown();
+    weapon_audio_silence();
     sfx_shutdown();
     asset_tagindex_close();
     weapon_defs_reset();

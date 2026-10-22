@@ -780,6 +780,23 @@ static void test_nav(void) {
     CHECK(l.n == 0);   /* an arrow index past the block draws nothing */
 }
 
+static void test_plasma_battery(void) {
+    const uint32_t weapons[] = {2547,2778}; /* a10 rifle/pistol -> master plasma */
+    for(unsigned k=0;k<2;k++) for(int empty=0;empty<2;empty++) {
+        hud_state_t s;hud_state_init(&s);
+        log_t l={.n=0};hud_sink_t sink=make_sink(&l);
+        hud_weapon_state_t w={.has_weapon=1,.zoom_level=-1,.age=empty?1.0f:0.25f,.heat=0.9f,.overheated=1};
+        hud_weapon_render(&s,&sink,weapons[k],&w,100,COUNTER_DIGITS);
+        int digits[3]={-1,-1,-1},n=0,meters=0;
+        for(int i=0;i<l.n;i++) {
+            if(l.d[i].bitmap==3099 && n<3) digits[n++]=l.d[i].frame;
+            if(l.d[i].meter && l.d[i].alpha_lit>0) meters++;
+        }
+        CHECK(n==3);CHECK(digits[0]==(empty?0:5));CHECK(digits[1]==(empty?0:7));CHECK(digits[2]==0);
+        CHECK(meters>0);
+    }
+}
+
 int main(int argc, char **argv) {
     const char *path = "assets_build/a10/tags.pak";
     const char *dump_mode = NULL;
@@ -812,6 +829,7 @@ int main(int argc, char **argv) {
     test_inset();
     test_flash();
     test_pistol();
+    test_plasma_battery();
     test_no_weapon();
     test_unit();
     test_meter_fill();
