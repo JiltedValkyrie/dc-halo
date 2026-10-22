@@ -463,6 +463,189 @@ class SegmentedControl(QWidget):
                 b.setChecked(False)
 
 
+# ---- wheel-safe input boxes (user request 2026-10-22) ----
+# A combo or spin box takes the mouse wheel only once it has focus (a click or Tab): over an unfocused box the wheel scrolls the
+# panel it sits in, as it does over a label. Qt's default (Qt.WheelFocus) let a wheel pass both grab focus and change the value.
+def pass_wheel_to_scroll_area(widget, event):
+    """Give a wheel event the box does not take to the nearest scroll area around it (its viewport scrolls); outside any scroll
+    area the event is ignored (Qt then offers it to the parents)."""
+    from PySide6.QtGui import QWheelEvent
+    area = widget.parentWidget()
+    while area is not None and not isinstance(area, QtWidgets.QAbstractScrollArea):
+        area = area.parentWidget()
+    if area is None:
+        event.ignore()
+        return
+    view = area.viewport()
+    glob = event.globalPosition()
+    QApplication.sendEvent(view, QWheelEvent(QPointF(view.mapFromGlobal(glob.toPoint())), glob, event.pixelDelta(), event.angleDelta(),
+                                             event.buttons(), event.modifiers(), event.phase(), event.inverted()))
+    event.accept()
+
+
+class NoWheelComboBox(QComboBox):
+    """QComboBox that ignores the wheel until it has focus (the event then goes to the parent scroll area)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFocusPolicy(Qt.StrongFocus)
+
+    def wheelEvent(self, event):
+        if self.hasFocus():
+            super().wheelEvent(event)
+        else:
+            pass_wheel_to_scroll_area(self, event)
+
+
+class _ScrubMixin:
+    """Wheel only with focus (as NoWheelComboBox), plus drag scrubbing: Alt + press-drag in the box, or a press-drag on a label given
+    to attach_scrub_label: right raises, left lowers, one singleStep per SCRUB_PIXELS of travel; Shift = SCRUB_FINE times the travel per
+    step (10x finer), Ctrl = SCRUB_COARSE steps at a time. The world-unit boxes step 0.1 wu (the profile's own unit), so a drag moves
+    0.1 wu per 10 px and Shift 0.1 wu per 100 px. A plain press-drag in the box still selects its text. The value is committed once, on
+    release (valueChanged fires one time: one undo step); while dragging the box shows the value with its signals blocked."""
+    SCRUB_PIXELS = 10
+    SCRUB_FINE = 10
+    SCRUB_COARSE = 10
+
+    def _scrub_init(self):
+        self.setFocusPolicy(Qt.StrongFocus)
+        self._scrub_press = None    # global x of the press, None when no button is down
+        self._scrub_from = None     # the value the drag started from, None when not scrubbing
+        self._scrub_handles = set()
+        self.lineEdit().installEventFilter(self)
+
+    def attach_scrub_label(self, label):
+        """Make `label` a scrub handle for this box (a press-drag on it scrubs at once)."""
+        label.setCursor(Qt.SizeHorCursor)
+        label.installEventFilter(self)
+        self._scrub_handles.add(label)
+
+    def wheelEvent(self, event):
+        if self.hasFocus():
+            super().wheelEvent(event)
+        else:
+            pass_wheel_to_scroll_area(self, event)
+
+    def _scrub_low(self):
+        """The lowest value a scrub may reach: one step above the minimum when that minimum is a special text ("mixed")."""
+        return self.minimum() + (self.singleStep() if self.specialValueText() else 0)
+
+    def _scrub_begin(self):
+        start = self.value()
+        if self.specialValueText() and start <= self.minimum():
+            start = min(max(0, self._scrub_low()), self.maximum())
+        self._scrub_from = start
+        self.lineEdit().deselect()
+        QApplication.setOverrideCursor(Qt.SizeHorCursor)
+
+    def _scrub_move(self, x, modifiers):
+        travel = x - self._scrub_press
+        pixels = self.SCRUB_PIXELS * (self.SCRUB_FINE if modifiers & Qt.ShiftModifier else 1)
+        steps = int(travel / pixels)
+        steps *= self.SCRUB_COARSE if modifiers & Qt.ControlModifier else 1
+        value = min(max(self._scrub_from + steps * self.singleStep(), self._scrub_low()), self.maximum())
+        self.blockSignals(True)
+        self.setValue(value)
+        self.blockSignals(False)
+
+    def _scrub_end(self):
+        final = self.value()
+        self.blockSignals(True)
+        self.setValue(self._scrub_from)
+        self.blockSignals(False)
+        self._scrub_from = None
+        QApplication.restoreOverrideCursor()
+        self.setValue(final)        # one valueChanged, only when the value moved
+
+    def eventFilter(self, obj, event):
+        kind = event.type()
+        handle = obj in self._scrub_handles
+        if (kind == QEvent.MouseButtonPress and event.button() == Qt.LeftButton and self.isEnabled() and
+                (handle or event.modifiers() & Qt.AltModifier)):
+            self._scrub_press = event.globalPosition().x()
+            self.setFocus(Qt.MouseFocusReason)
+            self._scrub_begin()
+            return True
+        if kind == QEvent.MouseMove and self._scrub_from is not None:
+            self._scrub_move(event.globalPosition().x(), event.modifiers())
+            return True
+        if kind == QEvent.MouseButtonRelease and event.button() == Qt.LeftButton and self._scrub_from is not None:
+            self._scrub_press = None
+            self._scrub_end()
+            return True
+        return super().eventFilter(obj, event)
+
+
+class ScrubSpinBox(_ScrubMixin, QSpinBox):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._scrub_init()
+
+
+class ScrubDoubleSpinBox(_ScrubMixin, QDoubleSpinBox):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._scrub_init()
+
+
+class LodCombo(NoWheelComboBox):
+    """The Detail choice as a dropdown (was a row of buttons): `chosen(id)` on a user pick, the same ids and tooltips as
+    SegmentedControl.LOD_OPTIONS. A choice the selection cannot take is greyed (kept in its place, its tooltip says why); a mixed
+    selection shows no entry."""
+    chosen = Signal(str)
+
+    def __init__(self, options, parent=None):
+        super().__init__(parent)
+        self.tips = {}
+        for oid, text, glyph, color, *tip in options:
+            self.addItem(icon(glyph, C[color]), text, oid)
+            self.tips[oid] = tip[0] if tip else ""
+            self.setItemData(self.count() - 1, self.tips[oid], Qt.ToolTipRole)
+        self.setPlaceholderText("mixed")
+        self.insertSeparator(self.count())
+        self.addItem("Model detail levels (the game's OBJECT DETAIL setting picks):")
+        self._tier_header = self.count() - 1
+        self._tier_rows = {}
+        for name in S.TIER_NAMES:
+            self.addItem(name.capitalize())
+            self._tier_rows[name] = self.count() - 1
+        for row in range(len(options), self.count()):   # information only: never a choice
+            item = self.model().item(row)
+            if item is not None:
+                item.setEnabled(False)
+        self.set_tiers(())
+        self.activated.connect(lambda index: self.chosen.emit(self.itemData(index)))
+
+    def item_enabled(self, oid):
+        return bool(self.model().item(self.findData(oid)).isEnabled())
+
+    TIER_TEXT = {"all": "{0}: in this model", "some": "{0}: in some of the selected models", "none": "{0}: not in this model"}
+    TIER_TIP = {"all": "This model has a {0} version. The game's OBJECT DETAIL setting picks it; it cannot be chosen per thing here.",
+                "some": "Only some of the selected models have a {0} version.",
+                "none": "This model has no {0} version."}
+
+    def set_tiers(self, rows):
+        """rows: ((tier name, 'all' | 'some' | 'none'), ...) from SharedFields.lod_tiers; () hides the tier list (no model data).
+        The rows keep their places whatever a model holds."""
+        known = dict(rows)
+        view = self.view()
+        view.setRowHidden(self._tier_header, not known)
+        view.setRowHidden(self._tier_header - 1, not known)   # the separator
+        for name, row in self._tier_rows.items():
+            have = known.get(name, "none")
+            self.setItemText(row, self.TIER_TEXT[have].format(name.capitalize()))
+            self.setItemData(row, self.TIER_TIP[have].format(name), Qt.ToolTipRole)
+            view.setRowHidden(row, not known)
+
+    def set_state(self, value, choices):
+        """value: an option id, or None (nothing chosen: a mixed selection); choices: ((id, label, enabled, reason), ...)."""
+        for oid, _, enabled, reason in choices:
+            item = self.model().item(self.findData(oid))
+            item.setEnabled(bool(enabled))
+            item.setToolTip(reason or self.tips.get(oid, ""))
+        self.setCurrentIndex(self.findData(value) if value is not None else -1)
+
+
 class TimelineScrubber(QWidget):
     """A custom-painted timeline: track, BSP-switch markers (blue), camera-cut markers (amber), playhead."""
     tickChanged = Signal(int)
@@ -1325,7 +1508,7 @@ class DetailsPanel(QWidget):
         # detail (LOD; a Dreamcast departure: src/level.c draw_models, the per-instance LOD rule)
         self.lod_title = make_label("DETAIL", "section")
         self.lod_title.setToolTip("Models have a detailed version and a simple one. Pick which one the game draws.")
-        self.lod = SegmentedControl(options=SegmentedControl.LOD_OPTIONS)
+        self.lod = LodCombo(SegmentedControl.LOD_OPTIONS)
         self.lod.setObjectName("detail")
         self.lod.setToolTip("Automatic: the game picks. Always high: the detailed version. Always low: the simple version.")
         self.lod.chosen.connect(self._lod_chosen)
@@ -1336,7 +1519,7 @@ class DetailsPanel(QWidget):
         # model swap
         self.model_title = make_label("MODEL", "section")
         self.model_title.setToolTip("Draw this person with another model (only the look changes).")
-        self.model = QComboBox()
+        self.model = NoWheelComboBox()
         self.model.setToolTip("Pick another model from the list.")
         self.model.setMaxVisibleItems(24)
         self.model.activated.connect(self._model_activated)
@@ -1372,7 +1555,7 @@ class DetailsPanel(QWidget):
         self.variant_override = QCheckBox("Choose")
         self.variant_override.setToolTip("Tick to pick the variant yourself; untick to use the level's own.")
         self.variant_override.toggled.connect(self._variant_toggled)
-        self.variant = QSpinBox()
+        self.variant = ScrubSpinBox()
         self.variant.setToolTip("The variant number (permutation) the model uses.")
         self.variant.setRange(-32768, 32767)
         self.variant.valueChanged.connect(self._variant_changed)
@@ -1457,7 +1640,7 @@ class DetailsPanel(QWidget):
                                       f"(normally about {S.wu_to_m(S.DEFAULT_REACH_MODEL):.0f} m as a 3D model, "
                                       f"{S.wu_to_m(S.DEFAULT_REACH_CARD):.0f} m as a picture). Untick for the normal distance.")
         self.cull_override.toggled.connect(self._cull_toggled)
-        self.cull = QDoubleSpinBox()
+        self.cull = ScrubDoubleSpinBox()
         self.cull.setToolTip("Metres (one world unit is 3.048 m). Smaller = it disappears sooner, the game draws less.")
         self.cull.setRange(1.0, math.floor(S.wu_to_m(cp.CULL_MAX)))
         self.cull.setDecimals(0)
@@ -1481,7 +1664,7 @@ class DetailsPanel(QWidget):
         for col, (axis, title, limit, step, suffix, decimals) in enumerate((
                 ("x", "X", cp.OFFSET_MAX, cp.OFFSET_UNIT, " wu", 1), ("y", "Y", cp.OFFSET_MAX, cp.OFFSET_UNIT, " wu", 1),
                 ("z", "Z (up)", cp.OFFSET_MAX, cp.OFFSET_UNIT, " wu", 1), ("yaw", "Turn", cp.YAW_OFFSET_MAX, 1.0, " °", 0))):
-            spin = QDoubleSpinBox()
+            spin = ScrubDoubleSpinBox()
             spin.setRange(-limit - step, limit)       # the lowest step is the "mixed" display, never emitted
             spin.setDecimals(decimals)
             spin.setSingleStep(step if axis != "yaw" else 5.0)
@@ -1490,7 +1673,10 @@ class DetailsPanel(QWidget):
             spin.setKeyboardTracking(False)
             spin.valueChanged.connect(lambda value, a=axis: self._offset_changed(a, value))
             self.offset_spins[axis] = spin
-            ob.addWidget(make_label(title, "dim"), 1, col)
+            label = make_label(title, "dim")
+            label.setToolTip("Drag sideways to change it (Shift: finer, Ctrl: 10 steps at a time). In the box: Alt + drag.")
+            spin.attach_scrub_label(label)
+            ob.addWidget(label, 1, col)
             ob.addWidget(spin, 2, col)
         self.offset_reset = QPushButton("Reset")
         self.offset_reset.setToolTip("Put it back where the level has it.")
@@ -1889,6 +2075,7 @@ class DetailsPanel(QWidget):
         if has_lod:
             value = f.lod.value
             self.lod.set_state(None if value is S.MIXED else {None: "auto", "high": "high", "low": "low"}[value], f.lod.choices)
+            self.lod.set_tiers(f.lod_tiers)
             self.lod.setEnabled(f.lod.enabled)
             note = f.lod.reason
             if value is S.MIXED:
@@ -2202,7 +2389,7 @@ class TimelinePanel(QWidget):
             lay.addWidget(b)
         self.scrub = TimelineScrubber()
         lay.addWidget(self.scrub, 1)
-        self.spin = QSpinBox()
+        self.spin = ScrubSpinBox()
         self.spin.setPrefix("tick ")
         self.spin.setMaximumWidth(120)
         self.spin.setKeyboardTracking(False)
@@ -2632,7 +2819,7 @@ class ImportActorDialog(QDialog):
         form = QFormLayout()
         self.name = QLineEdit(str(meta.get("name") or "actor"))
         form.addRow("Name", self.name)
-        self.donor = QComboBox()
+        self.donor = NoWheelComboBox()
         wanted = meta.get("donor")
         for tag, name in donors:
             self.donor.addItem(name, tag)
@@ -3243,20 +3430,20 @@ class MainWindow(QMainWindow):
         vb.setObjectName("tb_view")
         vb.setMovable(False)
         vb.setIconSize(QSize(18, 18))
-        self.map_combo = QComboBox()
+        self.map_combo = NoWheelComboBox()
         self.map_combo.setMinimumWidth(70)
         self.map_combo.setToolTip("Which map's assets (assets_build/<map>) the editor shows; each map has its own scenes and saved versions")
         self.map_combo.activated.connect(self.slot_arg(lambda i: self._switch_map(self.map_combo.itemData(i))))
         vb.addWidget(make_label("  Map "))
         vb.addWidget(self.map_combo)
-        self.scene_combo = QComboBox()
+        self.scene_combo = NoWheelComboBox()
         self.scene_combo.setMinimumWidth(220)
         self.scene_combo.setToolTip("Level placements (per BSP) or a cutscene timeline")
         self.scene_combo.activated.connect(self.slot_arg(lambda i: self._switch_scene(self.scene_combo.itemData(i))))
         vb.addWidget(make_label("  Scene "))
         vb.addWidget(self.scene_combo)
         vb.addSeparator()
-        self.mode_combo = QComboBox()
+        self.mode_combo = NoWheelComboBox()
         for mode, text in VIEW_MODES:
             self.mode_combo.addItem(text, mode)
         self.mode_combo.activated.connect(self.slot_arg(lambda i: self.view_mode_actions[self.mode_combo.itemData(i)].trigger()))
@@ -3277,11 +3464,11 @@ class MainWindow(QMainWindow):
         sl = QHBoxLayout(self.speed_box)
         sl.setContentsMargins(6, 0, 0, 0)
         sl.addWidget(make_label("Speed"))
-        self.speed_level = QSpinBox()
+        self.speed_level = ScrubSpinBox()
         self.speed_level.setRange(1, 8)
         self.speed_level.setValue(4)
         self.speed_level.setToolTip("Camera speed level 1..8 (also the mouse wheel while flying)")
-        self.speed_scalar = QDoubleSpinBox()
+        self.speed_scalar = ScrubDoubleSpinBox()
         self.speed_scalar.setRange(0.1, 10.0)
         self.speed_scalar.setSingleStep(0.1)
         self.speed_scalar.setValue(1.0)

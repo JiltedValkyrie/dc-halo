@@ -65,6 +65,10 @@ them again):
    Always high / Always low*, **In the game** (untick = removed), **Visible up to** (metres; 1 world unit = 3.048 m), **Move** (X / Y / Z in world units and a turn in degrees), **Look
    variant**. Or use the Edit menu or the right-click menu. Every change is one undo step. If a model has no card yet the editor
    asks: **Bake now / Keep as Model / Cancel**.
+   Number boxes and dropdowns take the mouse wheel only after a click into them (or Tab): over an unfocused box the wheel
+   scrolls the panel. To change a number with the mouse, drag sideways on its label (MOVE: *X*, *Y*, *Z (up)*, *Turn*) or
+   Alt + drag in the box: one step (0.1 wu, 1 degree, 5 m...) per 10 px, Shift = 10x finer (one step per 100 px), Ctrl = 10
+   steps at a time. A drag is one undo step; a plain drag in the box still selects its text.
 4. **Bake** (only when asked, or press *Bake card* in Details): a live log, a progress bar, cancel. When it succeeds the
    catalog reloads and the conversion is applied. Models that can never be cards (skies, first-person rigs, Cortana, effects,
    markers) say so and their bake button is disabled with the reason.
@@ -171,7 +175,7 @@ The header says *1 thing selected* / *N things selected*; every field has hover 
 | Read-only rows (*What* = the category, name, kind, model, alive, in campaign, script created, *Script uses it*, *Draws out to*) | always; source-specific rows only when the selection does not mix cutscene actors and placements |
 | **In the game**, **Visible up to** (metres) | level placements (the box is greyed with the reason for doors and switches); AI spawns get *In the game*; cutscene actors show it greyed with the reason |
 | **MOVE** X / Y / Z (wu), **Turn** (degrees), **Reset** | cutscene actors and level placements (greyed with the reason for doors, switches, script-named objects, `.pl` biped / vehicle rows); not gameplay markers |
-| **Detail** (Automatic / Always high / Always low) | anything drawn with a model that has two detail levels; greyed with *The game always shows heroes in full detail* for hero models and cutscene movie stars, and *This model has only one detail level* when its far version is missing or the same |
+| **Detail** (a dropdown: Automatic / Always high / Always low, then the model's own detail levels, greyed) | anything drawn with a model that has two detail levels; greyed with *The game always shows heroes in full detail* for hero models and cutscene movie stars, and *This model has only one detail level* when its far version is missing or the same |
 
 ## Gameplay layers (level views)
 
@@ -245,7 +249,13 @@ load unchanged) and ride in the `.pl` rows (`tools/assets/convert_placements.py`
 
 **Detail** (Inspector, under Show as): the per-instance level of detail, profile `lod` on actor, placement and spawn rows
 (absent = Automatic; `high`, `low`), for **every model kind** that has two detail levels (people, props, vehicles, doors and
-machines, weapons and pickups). One undo step per click; every other edit keeps it, and a row that only sets a detail is kept.
+machines, weapons and pickups). One undo step per pick; every other edit keeps it, and a row that only sets a detail is kept.
+The dropdown (it was a row of three buttons until 2026-10-22; the saved values did not change) lists, under a separator, the
+model's own detail levels as grey information rows in fixed places: *Super low*, *Low*, *Medium*, *High*, *Super high*, each
+"in this model" or "not in this model" (*in some of the selected models* for a mixed selection). A model with the Halo LOD
+ladder (the Chief, `src/model_tier.h` HALO_LODS) has all five (lod1, lod0, Balanced, Fidelity, Xtreme); any other model has
+*High* (its near version) and *Low* (its far one, when different). They cannot be picked per thing: the game's OBJECT DETAIL
+setting chooses among them (a per-thing tier would need a new profile value, placement bits and runtime support).
 It feeds `src/level.c placement_t.lod` (`draw_models` through `src/placement_lod.h`, a Dreamcast departure, docs/PERF_NOTES.md):
 
 - **Automatic**: exactly the game's own rules (a non-hero person draws its low version past 12 wu, about 37 m, or while the
