@@ -10,6 +10,57 @@
 
 static float clamp01(float x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
 
+/* ---- device sounds (devices.h) ---- */
+static struct { uint32_t id, tag[DEVICE_FX_KINDS]; } fx_rows[DEVICE_FX_MAX];
+static unsigned fx_count;
+static uint16_t fx_index[DEVICE_NAMES];           /* object name -> row + 1, 0 none (zero at start: no table, no sounds) */
+static struct { uint16_t id; uint8_t kind; } fx_queue[DEVICE_FX_QUEUE];
+static unsigned fx_head, fx_used;
+
+static void fx_reset(void) {
+    fx_count = fx_head = fx_used = 0;
+    memset(fx_index, 0, sizeof(fx_index));
+}
+
+int device_fx_load(const void *blob, size_t size) {
+    const uint8_t *b = blob;
+    const size_t row = 4 * (1 + DEVICE_FX_KINDS);
+    uint32_t count;
+    fx_reset();
+    if (!b || size < 8 || memcmp(b, "DCDX", 4)) return -1;
+    memcpy(&count, b + 4, 4);
+    if (count > DEVICE_FX_MAX || size != 8 + (size_t)count * row) return -1;
+    for (uint32_t i = 0; i < count; i++) {
+        const uint8_t *r = b + 8 + (size_t)i * row;
+        memcpy(&fx_rows[i].id, r, 4);
+        for (int k = 0; k < DEVICE_FX_KINDS; k++) memcpy(&fx_rows[i].tag[k], r + 4 + 4 * k, 4);
+        if (fx_rows[i].id >= DEVICE_NAMES) { fx_reset(); return -1; }
+        fx_index[fx_rows[i].id] = (uint16_t)(i + 1);
+    }
+    fx_count = count;
+    return 0;
+}
+
+unsigned device_fx_tags(uint32_t *out, unsigned max) {
+    unsigned n = 0;
+    for (unsigned i = 0; i < fx_count; i++)
+        for (int k = 0; k < DEVICE_FX_KINDS; k++) {
+            uint32_t tag = fx_rows[i].tag[k];
+            unsigned j = 0;
+            if (tag == 0xFFFFFFFFu) continue;
+            while (j < n && out[j] != tag) j++;
+            if (j == n && n < max) out[n++] = tag;
+        }
+    return n;
+}
+
+static void device_fx(unsigned id, int kind) {   /* devices.c device_effect_new: the table holds only the effects that carry a sound */
+    if (id >= DEVICE_NAMES || !fx_index[id] || fx_rows[fx_index[id] - 1].tag[kind] == 0xFFFFFFFFu || fx_used >= DEVICE_FX_QUEUE) return;
+    unsigned at = (fx_head + fx_used++) % DEVICE_FX_QUEUE;
+    fx_queue[at].id = (uint16_t)id;
+    fx_queue[at].kind = (uint8_t)kind;
+}
+
 /* math/real_math.c accelerate_to_position, minimum 0 and maximum 1. OpenCE NAMES the 4th and 5th parameters
  * (maximum_velocity, acceleration) but device_update passes (acceleration, velocity) in that slot order: the 4th is the
  * per-tick ACCELERATION limit `a` (it clamps the velocity step) and the 5th is the maximum VELOCITY `v` (the cruise speed).
@@ -168,6 +219,9 @@ static int group_change(devices_t *d, int g, float value) {   /* devices.c devic
     if (grp->value == value || ((grp->flags & DEVICE_GROUP_ONCE) && (grp->flags & DEVICE_GROUP_CHANGED))) return 0;
     grp->value = value;
     grp->flags |= DEVICE_GROUP_CHANGED;
+    if (fx_count)   /* :790: every device on this power group plays its repowered (value > 0) or depowered effect */
+        for (unsigned i = 0; i < DEVICE_NAMES; i++)
+            if (d->dev[i].valid && d->dev[i].power_group == g) device_fx(i, value > 0 ? DEVICE_FX_REPOWERED : DEVICE_FX_DEPOWERED);
     return 1;
 }
 static void group_snap(devices_t *d, int g, float value) {   /* devices.c device_group_set_actual_value: no change-once check */
@@ -206,7 +260,7 @@ void devices_set_automatic(devices_t *d, unsigned id, int on) {
 float devices_group_get(const devices_t *d, unsigned g) { return g < d->group_count ? d->groups[g].value : 0; }
 
 /* ---- per tick ---- */
-static void device_tick(devices_t *d, device_t *dev) {   /* devices.c device_update */
+static void device_tick(devices_t *d, unsigned id, device_t *dev) {   /* devices.c device_update */
     if (dev->power_group >= 0) {
         float target = d->groups[dev->power_group].value;
         if (target != dev->power || dev->power_velocity != 0) {
@@ -222,11 +276,14 @@ static void device_tick(devices_t *d, device_t *dev) {   /* devices.c device_upd
             float v = (1 - dev->power) * dev->v_dep + dev->power * dev->v_pos;
             int forward = dev->position_velocity > 0;
             if (!((float)dev->delay_ticks >= dev->delay_max) && dev->position == 0 && !(target < dev->position)) {
-                dev->delay_ticks++;
+                if (++dev->delay_ticks == 1) device_fx(id, DEVICE_FX_DELAY);   /* :485 */
             } else {
-                float old = dev->position;
+                float old = dev->position, old_velocity = dev->position_velocity;
                 if (fabsf(dev->position_velocity) > v) dev->position_velocity = forward ? v : -v;
-                accelerate_to_position(&dev->position, &dev->position_velocity, target, a, v, (dev->dflags & DEVICE_F_LOOPS) != 0);
+                if (accelerate_to_position(&dev->position, &dev->position_velocity, target, a, v, (dev->dflags & DEVICE_F_LOOPS) != 0))
+                    device_fx(id, forward ? DEVICE_FX_OPENED : DEVICE_FX_CLOSED);   /* :509: the stop effect of the direction the tick began in */
+                else if (dev->position_velocity != 0 && old_velocity * dev->position_velocity <= 0)
+                    device_fx(id, dev->position_velocity > old_velocity ? DEVICE_FX_OPEN : DEVICE_FX_CLOSE);   /* :520: the start effect */
                 if (old != dev->position) dev->changed = 1;
             }
         } else dev->delay_ticks = 0;
@@ -274,7 +331,7 @@ void devices_update(devices_t *d, float dt, const device_biped_t *bipeds, unsign
         for (unsigned i = 0; i < DEVICE_NAMES; i++) {
             device_t *dev = &d->dev[i];
             if (!dev->valid) continue;
-            device_tick(d, dev);
+            device_tick(d, i, dev);
             machine_tick(d, i, dev, bipeds, n);
         }
         d->tick++;
@@ -462,7 +519,24 @@ int device_control_toggle(devices_t *d, const device_control_t *c) {   /* device
     case DEVICE_CONTROL_OFF: desired = 0.0f; break;
     default: desired = c->call_value; break;
     }
-    return group_change(d, group, desired);
+    int changed = group_change(d, group, desired);
+    device_fx(c->id, !changed ? DEVICE_FX_DENY : desired > 0.5f ? DEVICE_FX_ON : DEVICE_FX_OFF);   /* device_controls.c :205-216 */
+    return changed;
+}
+
+int devices_pop_sound(const devices_t *d, device_sound_t *out) {
+    while (fx_used) {
+        unsigned id = fx_queue[fx_head].id, kind = fx_queue[fx_head].kind;
+        fx_head = (fx_head + 1) % DEVICE_FX_QUEUE;
+        fx_used--;
+        if (id >= DEVICE_NAMES || !fx_index[id] || !d->dev[id].valid || !d->dev[id].bound) continue;   /* a device of another BSP is out of earshot */
+        out->id = id;
+        out->tag = fx_rows[fx_index[id] - 1].tag[kind];
+        out->kind = (uint8_t)kind;
+        memcpy(out->pos, d->dev[id].centre, sizeof(out->pos));
+        return 1;
+    }
+    return 0;
 }
 
 int device_control_touch(devices_t *d, const device_control_t *c) {   /* devices.c device_touched -> control_touched */

@@ -361,6 +361,55 @@ int main(void) {
         const float body[3] = {-0.5f, 0, 0}, cam[3] = {-0.6f, 0, 0}, aim[3] = {1, 0, 0};
         assert(device_control_examine(d, &t, body, DEVICE_BIPED_RADIUS, cam, aim) == 1);   /* id 3 is nearer the body */
     }
+    /* device sounds (devices.c device_effect_new through device_update, group changes and control_toggle; the DCDX table) */
+    {
+        uint8_t blob[8 + 2 * 44];
+        uint32_t none = 0xFFFFFFFFu, rows[2][11] = {
+            {5, 100, 101, 102, 103, 104, 105, 106, none, none, none},            /* a door: every effect has a sound */
+            {6, none, none, none, none, none, 207, none, 300, 301, 302}};        /* a control: repowered, on, off, denied */
+        memcpy(blob, "DCDX", 4); memcpy(blob + 4, (uint32_t[]){2}, 4); memcpy(blob + 8, rows, sizeof(rows));
+        assert(device_fx_load(blob, sizeof(blob)) == 0);
+        uint32_t tags[32];
+        assert(device_fx_tags(tags, 32) == 11);                                   /* distinct tags of both rows */
+        assert(device_fx_load(blob, sizeof(blob) - 1) == -1 && device_fx_tags(tags, 32) == 0);   /* a bad file empties the table */
+        assert(device_fx_load(blob, sizeof(blob)) == 0);
+
+        campaign_group_t g[2] = {{"power", 1.0f, 0}, {"pos", 0.0f, 0}};
+        campaign_door_t r[2] = {row(5, 1, 0, 1), row(6, 3, CAMPAIGN_NONE, CAMPAIGN_NONE)};   /* a platform: no auto open or close */
+        r[0].delay_ticks = 2;
+        devices_t *d = make(r, 2, g, 2);
+        device_sound_t s;
+        assert(!devices_pop_sound(d, &s));
+        assert(devices_set_desired_position(d, 5, 1) == 1);
+        int seen[DEVICE_FX_KINDS] = {0}, order[8], n = 0;
+        for (int i = 0; i < 200; i++) {
+            devices_update(d, DEVICE_TICK, NULL, 0);
+            while (devices_pop_sound(d, &s)) { assert(s.id == 5 && s.tag == 100u + s.kind); seen[s.kind]++; if (n < 8) order[n++] = s.kind; }
+        }
+        assert(n == 3 && order[0] == DEVICE_FX_DELAY && order[1] == DEVICE_FX_OPEN && order[2] == DEVICE_FX_OPENED);   /* delay once, start once, stop once */
+        assert(devices_set_desired_position(d, 5, 0) == 1);
+        for (int i = 0; i < 200; i++) {
+            devices_update(d, DEVICE_TICK, NULL, 0);
+            while (devices_pop_sound(d, &s)) { seen[s.kind]++; if (n < 8) order[n++] = s.kind; }
+        }
+        assert(seen[DEVICE_FX_CLOSE] == 1 && seen[DEVICE_FX_CLOSED] == 1 && seen[DEVICE_FX_DELAY] == 1);   /* the delay runs only from rest at 0 going up */
+        assert(devices_group_set(d, 0, 0.0f) == 1);                                 /* the power group drops: depowered of the device on it */
+        assert(devices_pop_sound(d, &s) && s.kind == DEVICE_FX_DEPOWERED && s.id == 5 && s.tag == 104);
+        assert(devices_group_set(d, 0, 1.0f) == 1);
+        assert(devices_pop_sound(d, &s) && s.kind == DEVICE_FX_REPOWERED && s.tag == 105 && !devices_pop_sound(d, &s));
+        /* a control: the on effect when its group changes to > 0.5, off back, denied when it cannot change */
+        device_control_t c = { .id = 6, .type = DEVICE_CONTROL_TOGGLE };
+        assert(device_control_toggle(d, &c) == 1 && devices_pop_sound(d, &s) && s.kind == DEVICE_FX_ON && s.tag == 300);
+        assert(device_control_toggle(d, &c) == 1 && devices_pop_sound(d, &s) && s.kind == DEVICE_FX_OFF && s.tag == 301);
+        c.type = DEVICE_CONTROL_OFF;
+        assert(device_control_toggle(d, &c) == 0 && devices_pop_sound(d, &s) && s.kind == DEVICE_FX_DENY && s.tag == 302);   /* already off: the group does not change */
+        devices_clear_area(d);                                                     /* another BSP: its devices are out of earshot */
+        assert(devices_set_desired_position(d, 5, 1) == 1);
+        for (int i = 0; i < 20; i++) devices_update(d, DEVICE_TICK, NULL, 0);
+        assert(!devices_pop_sound(d, &s));
+        device_fx_load(NULL, 0);
+        assert(device_fx_tags(tags, 32) == 0);
+    }
     puts("devices test passed");
     return 0;
 }

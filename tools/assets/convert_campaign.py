@@ -268,6 +268,34 @@ def effect_info(pack, tag):
     return sound, radius
 
 
+DEVFX_KEYS = ("open", "close", "opened", "closed", "depowered", "repowered", "delay effect")   # devi positive_start, negative_start, positive_stop, negative_stop, depowered, repowered, delay (device_definitions.h :63-71)
+CONTROL_FX_KEYS = ("on", "off", "deny")                                                         # ctrl on / off / denied effect (device_controls.c :205-216)
+DEVFX_ROW = "<11I"   # campaign/devfx.bin 'DCDX' rows, 44 bytes (src/devices.h device_fx_*): object name, then the 7 device effects, then on / off / denied (NONE for a machine)
+
+
+def device_effect_sound(pack, node, key):
+    """The snd! a device effect plays (devices.c device_effect_new :929-970: a snd! impulse, else effect_new_from_object): the dependency itself, else the first snd! part of the effe; NONE without."""
+    try: ref = node[key]
+    except KeyError: return NONE   # a hand-made node of a unit test has no effects
+    if not ref: return NONE
+    cls = pack.tags[ref.id].cls
+    if cls == "snd!": return ref.id
+    return effect_info(pack, ref.id)[0] if cls == "effe" else NONE
+
+
+def device_fx_row(pack, node, name_index, keys):
+    """One DCDX row, None when the device plays no sound."""
+    sounds = [device_effect_sound(pack, node, k) for k in keys]
+    sounds += [NONE] * (10 - len(sounds))
+    return struct.pack(DEVFX_ROW, name_index, *sounds) if any(s != NONE for s in sounds) else None
+
+
+def devfx_blob(rows):
+    """campaign/devfx.bin: 'DCDX' | count u32 | count x DEVFX_ROW; None when no device of the map plays a sound."""
+    rows = [r for r in rows if r]
+    return b"DCDX" + struct.pack("<I", len(rows)) + b"".join(rows) if rows else None
+
+
 def damage_info(pack, tag):
     """What the player sees and feels of a jpt! damage effect (hs damage_new): its snd!, damage, screen flash and the two vibration motors."""
     jpt = pack.node(tag)
@@ -1869,6 +1897,7 @@ def machine_row(pack, inv, scn, placement, obj, name_index, bsp, is_door, stats)
     off = node["bounding offset"]
     flags = int(is_door) | (0 if mflags & 1 else 2) | dflags << 8 | mflags << 16
     stats["types"][kind] = stats["types"].get(kind, 0) + 1
+    stats["devfx"].append(device_fx_row(pack, node, name_index, DEVFX_KEYS))
     if graph == NONE:
         stats["no_graph"] += 1
     if bsp == NONE:
@@ -1889,6 +1918,13 @@ def machine_collides(module, path):
     device) stay without collision on purpose (docs/CAMPAIGN_RUNTIME.md Devices item 8), which keeps a10's package unchanged."""
     path = path.lower()
     return "\\doors\\" in path or path in tuple(p.lower() for p in getattr(module, "COLLIDING_MACHINES", ()))
+
+
+def write_devfx(source, blob):
+    """devfx.bin beside the package (the sounds of the devices, DCDX); a map without any keeps no (stale) file."""
+    target = source / "devfx.bin"
+    if blob: target.write_bytes(blob)
+    elif target.exists(): target.unlink()
 
 
 def write_controls(source, blob):
@@ -1929,6 +1965,7 @@ def control_rows(pack, inv, scn, next_object_id, bsp_of, stats):
         if not radius > 0:
             raise ValueError(f"{pack.tags[obj].path}: bounding radius {radius}")
         stats["types"]["control"] = stats["types"].get("control", 0) + 1
+        stats["devfx"].append(device_fx_row(pack, node, name_index, DEVFX_KEYS + CONTROL_FX_KEYS))
         bsp = bsp_of(placement["position"])
         doors.append(struct.pack(DOOR_ROW, name_index, model, bsp, 2 | dflags << 8, *placement["position"], placement["rotation"][0],
                                  0.6, 1.8, position, power,
@@ -2055,7 +2092,7 @@ def camera_table(inv):
 
 
 def new_stats():
-    return {"types": {}, "no_graph": 0, "no_bsp": 0}
+    return {"types": {}, "no_graph": 0, "no_bsp": 0, "devfx": []}
 
 
 def stats_line(stats, rows):
@@ -2302,17 +2339,19 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
             audit["initial_encounters"] = module.initial_encounters(inv)   # the encounters the module's startup track places on the first tick (OpenCE encounters_create_for_new_map)
     objects, ai_rows, camera_rows = object_table(pack, inv, scn, bool(getattr(module, "PLACED_DEAD_OBJECTS", False))), convert_ai.ai_table(inv, spawn_lists), camera_table(inv)
     controls = control_blob(control_table)
+    devfx = devfx_blob(stats["devfx"])
     if report is not None:   # the bytes that a real run writes, for the golden compare of tests/test_campaign_split.py (no file is touched)
         report.update(compiler=compiler, audit=audit, counts=[len(s) for s in parts],
                       files={f"{module.NAME}.dccp": header+body, "objects.bin": objects, "ai.bin": ai_rows, "cameras.bin": camera_rows,
                              "runtime_audit.json": (json.dumps(audit, indent=2)+"\n").encode("ascii"),
-                             **({"controls.bin": controls} if controls else {}), **({"bodies.bin": bodies} if bodies else {})})
+                             **({"controls.bin": controls} if controls else {}), **({"devfx.bin": devfx} if devfx else {}), **({"bodies.bin": bodies} if bodies else {})})
     if not dry_run:
         (source / "runtime_audit.json").write_text(json.dumps(audit, indent=2)+"\n")
         (source / "objects.bin").write_bytes(objects)
         (source / "ai.bin").write_bytes(ai_rows)
         (source / "cameras.bin").write_bytes(camera_rows)
         write_controls(source, controls)
+        write_devfx(source, devfx)
         write_bodies(source, bodies, getattr(module, "PLACED_DEAD_OBJECTS", False))
     pack.stream.close()
     return target, [len(s) for s in parts], len(compiler.audit)
@@ -2411,6 +2450,7 @@ def alpha_package(directory, name):
     target = source / f"{name}.dccp"
     target.write_bytes(header + body)
     write_controls(source, control_blob(control_table))
+    write_devfx(source, devfx_blob(stats["devfx"]))
     pack.stream.close()
     return target, [len(s) for s in parts]
 
