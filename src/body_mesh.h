@@ -48,6 +48,12 @@ int body_mesh_body(const body_mesh_set_t *set, unsigned index, body_mesh_t *out)
  * renderer chose for that render region, BODY_MESH_NONE: unknown -> 0), then the shield swap when shield_down. perm[] gets region_count entries. */
 void body_mesh_choose_permutations(const body_mesh_t *b, const uint8_t *render_perm_of_region, int shield_down, uint8_t perm[]);
 
+/* The render side of the shield swap (damage.c:2644-2672 object_permutation_shield_regions: a region flagged `missing when shield is zero` with
+ * more than one permutation shows its second while the shield is depleted): body `index` (index < 0: the first body of render model `model_tag`)
+ * -> up to `max` pairs (render region, the render model's local permutation of collision permutation 1). Only the region rows are read (the load
+ * checked the body). -> the pair count; 0 when the body is unknown or of another model, or swaps nothing. */
+unsigned body_mesh_shield_swaps(const body_mesh_set_t *set, int index, uint32_t model_tag, uint8_t region[], uint8_t perm[], unsigned max);
+
 /* The first struck triangle along origin + t * dir, 0 < t < t_max, over the pieces of the chosen permutations. node_matrix(user, render node,
  * m) writes that node's model-to-world matrix (anim_mat_t layout: three axis columns, then the position; a uniform scale allowed) and returns
  * 0 when the node is unknown (its pieces are skipped). -> the collision material index, -1 no hit. *t_hit: the hit's t (same units as dir). */

@@ -70,6 +70,36 @@ int body_mesh_body(const body_mesh_set_t *set, unsigned index, body_mesh_t *out)
     return off && parse_body(set->data, set->size, off, out) == 0;
 }
 
+static const uint8_t *body_header(const body_mesh_set_t *set, unsigned index) {
+    uint32_t off = rd32(set->data + HEADER_BYTES + index * 4u);
+    return off ? set->data + off : NULL;   /* body_mesh_load parsed every body */
+}
+
+unsigned body_mesh_shield_swaps(const body_mesh_set_t *set, int index, uint32_t model_tag, uint8_t region[], uint8_t perm[], unsigned max) {
+    if (!set || !set->data) return 0;
+    const uint8_t *p = NULL;
+    if (index >= 0) {
+        if ((unsigned)index < set->body_count) p = body_header(set, (unsigned)index);
+        if (p && rd32(p + 4) != model_tag) p = NULL;
+    } else {
+        for (unsigned i = 0; i < set->body_count && !p; i++) {
+            const uint8_t *q = body_header(set, i);
+            if (q && rd32(q + 4) == model_tag) p = q;
+        }
+    }
+    if (!p) return 0;
+    unsigned n = 0;
+    for (unsigned r = 0; r < p[14] && n < max; r++) {
+        const uint8_t *rg = p + BODY_HEADER_BYTES + r * REGION_BYTES;
+        if ((rg[2] & BODY_MESH_SHIELD_SWAP) && rg[1] > 1 && rg[0] != BODY_MESH_NONE && rg[5] != BODY_MESH_NONE) {   /* damage.c:2666-2670 */
+            region[n] = rg[0];
+            perm[n] = rg[5];
+            n++;
+        }
+    }
+    return n;
+}
+
 void body_mesh_choose_permutations(const body_mesh_t *b, const uint8_t *render_perm_of_region, int shield_down, uint8_t perm[]) {
     for (unsigned r = 0; r < b->region_count; r++) {
         const uint8_t *rg = b->regions + r * REGION_BYTES;

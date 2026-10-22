@@ -5664,9 +5664,31 @@ static const texanim_rec_t *texanim_part(const model_t *m, const uint8_t *part, 
 /* Cortana's additive colour is scaled down (the user asked for a darker texture). No extra polygons: the retail shaders are one additive
  * pass (docs/CAMPAIGN_PRESENTATION.md) and so is this. */
 
+/* ---- The depleted shield on screen (docs/ENEMY_BEHAVIOUR.md "Jackal shield"): OpenCE damage.c:2644-2672 object_permutation_shield_regions puts a
+ * region flagged `missing when shield is zero` on its second permutation when the shield is depleted (:652-677 object_deplete_shield, also on
+ * every death: :549-598 object_deplete_body) and back on the first recharging tick (:2079-2103). The Jackal's `shield` region then shows
+ * `~shield_off` (the bare arm emitter) instead of the energy shield. The renderer reads object->region_permutations, so the draw swaps it too.
+ * The port: build_ctx asks shield_swap_prepare for the placement it is about to draw (the pairs come from bodymesh.bin, body_mesh_shield_swaps);
+ * draw_regions shows those permutations for that model only. A map without bodymesh.bin keeps the shield drawn (as before). JACKAL_SHIELD_VISUAL 0
+ * turns it off without a data rebuild (the lead's kill switch). ---- */
+#ifndef JACKAL_SHIELD_VISUAL
+#define JACKAL_SHIELD_VISUAL 1
+#endif
+static struct { const model_t *m; uint8_t count, region[BODY_MESH_MAX_REGIONS], perm[BODY_MESH_MAX_REGIONS]; } shield_swap;
+static void shield_swap_prepare(const model_t *m, const placement_t *pl);   /* after the body meshes (J0 / J1 / H1 below) */
+
+/* The permutation draw_regions shows for region `region` (first .. first + count - 1, `perm` the variant's): the shield swap's, else `perm`. */
+static unsigned shield_swap_permutation(const model_t *m, unsigned region, unsigned first, unsigned count, unsigned perm) {
+    if (m != shield_swap.m) return perm;
+    for (unsigned i = 0; i < shield_swap.count; i++)
+        if (shield_swap.region[i] == region && shield_swap.perm[i] < count && first + shield_swap.perm[i] < m->perms) return first + shield_swap.perm[i];
+    return perm;
+}
+
 /* L: the object's lighting from the light grid (placement_lighting), NULL for the fixed sun. OpenCE's directions are the way the light
  * travels (objlight.h objlight_vertex_colour), so the per-vertex dot products take -dir. */
 static void build_ctx(const model_t *m, const placement_t *pl, const anim_mat_t *skin, const objlight_lighting_t *L) {
+    shield_swap_prepare(m, pl);
     anim_mat_t place, base;
     placement_matrix(pl, &place);
     anim_mat_mul(&view_mat, &place, &base);
@@ -7455,7 +7477,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
         memcpy(&perm_count, m->data + m->off[1] + r * 40 + 34, 2);
         if (!perm_count || first_perm >= m->perms)
             continue;
-        unsigned perm = region_permutation(m, first_perm, perm_count, variant);
+        unsigned perm = shield_swap_permutation(m, r, first_perm, perm_count, region_permutation(m, first_perm, perm_count, variant));
         int16_t geom[2];
         memcpy(geom, m->data + m->off[2] + perm * 48 + 32, 4);
         int16_t g = geom[lod] >= 0 ? geom[lod] : geom[1 - lod];
@@ -7667,6 +7689,26 @@ static void pose_actor(const model_t *m, const gameplay_animator_t *an, const ac
  * (pose_actor, placement_matrix) and runs body_mesh_ray over the region permutations the renderer shows, the shield-swap region on its
  * `~shield_off` permutation while the shield is down (damage.c:2643-2671). OpenCE collision_model_test_vector does the same on the real model. */
 static body_mesh_set_t body_meshes;   /* a view into body_meshes_data (declared at the top: the BSP load reads it) */
+
+/* The shield swap of the placement build_ctx draws next (above): a live actor whose shield is depleted (shield 0 of a positive maximum: the
+ * port's shield_depleted state, cleared by the recharge's first tick as damage.c:2093-2103 clears the bit), its weapons.bin body's region rows;
+ * a body (corpse_pool) always (object_deplete_body depletes the shield of every dead unit), the first body of its render model. */
+static void shield_swap_prepare(const model_t *m, const placement_t *pl) {
+    shield_swap.m = NULL;
+    shield_swap.count = 0;
+    if (!JACKAL_SHIELD_VISUAL || !m || !pl || !body_meshes.data) return;
+    int body = -1;   /* a body: the first of its render model */
+    if (!pl->corpse) {
+        if (pl->actor < 0 || pl->actor >= GP_MAX_ACTORS) return;
+        const gameplay_actor_t *a = &gameplay.actors[pl->actor];
+        if (!(a->max_shield > 0.0f) || a->shield > 0.0f || a->vlink != GP_VLINK_LINKED) return;
+        const wpn_ai_fire_t *f = wpn_ai_fire_at(a->variant);   /* gameplay.c actor_body: the same body the shot test uses */
+        if (!f || f->body == WPN_NO_BODY) return;
+        body = f->body;
+    }
+    shield_swap.count = (uint8_t)body_mesh_shield_swaps(&body_meshes, body, m->tag, shield_swap.region, shield_swap.perm, BODY_MESH_MAX_REGIONS);
+    if (shield_swap.count) shield_swap.m = m;
+}
 
 static void body_mesh_unload(void) {
     free(body_meshes_data);

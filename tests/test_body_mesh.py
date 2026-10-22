@@ -194,6 +194,32 @@ class B30(unittest.TestCase):
         self.assertGreater(sum(1 for d in stopped if d != shield), len(stopped) * 0.9,
                            "the rays the raised shield stopped pass it once it is down (the bind pose holds it beside the body: they reach what is behind)")
 
+    def swaps(self, path, index=0, model_tag=None):
+        unit, block, coll = self.body(path)
+        d = Path(self.tmp.name)
+        data = bm.pack([block])
+        (d / "swap.bin").write_bytes(data)
+        if model_tag is None:   # the block's own render model tag (body header @4)
+            model_tag = struct.unpack_from("<I", data, struct.unpack_from("<I", data, 8)[0] + 4)[0]
+        out = subprocess.run([str(self.exe), "swaps", str(d / "swap.bin"), str(index), str(model_tag)], capture_output=True, text=True, check=True).stdout.split()
+        n = int(out[1])
+        return [(int(out[2 + 2 * i]), int(out[3 + 2 * i])) for i in range(n)], unit, coll, model_tag
+
+    def test_jackal_shield_drawn_broken(self):
+        """Jackal shield on screen: at 0 shield the renderer shows the `shield` region's `~shield_off` (OpenCE damage.c:2644-2672 sets the object's
+        region_permutations, which the model draw reads). level.c shield_swap_prepare takes these pairs from body_mesh_shield_swaps."""
+        pairs, unit, coll, tag = self.swaps("characters\\jackal\\jackal")
+        regions = unit["model"].tag.node["regions"]
+        self.assertEqual(len(pairs), 1, pairs)
+        region, perm = pairs[0]
+        self.assertEqual(regions[region]["name"], "shield")
+        self.assertEqual(regions[region]["permutations"][perm]["name"], "~shield_off")
+        self.assertEqual(self.swaps("characters\\jackal\\jackal", -1, tag)[0], pairs, "a body (corpse) finds it by its render model")
+        self.assertEqual(self.swaps("characters\\jackal\\jackal", 0, tag + 1)[0], [], "another render model swaps nothing")
+        hunter, _, hcoll, _ = self.swaps("characters\\hunter\\hunter")
+        flagged = [r for r in hcoll["regions"] if int(r["flags"]) & 16 and len(r["permutations"]) > 1]
+        self.assertEqual(len(hunter), len(flagged), "only regions flagged missing when shield is zero swap")
+
     def test_h1_hunter_skin_weak_spots(self):
         back, want, coll, _, zb = self.cast("characters\\hunter\\hunter", -3.0, 1.0, False)
         self.assert_matches_oracle(back, want)
