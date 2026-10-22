@@ -365,7 +365,7 @@ PREFIX += "static void script_camera_aim_recording(uint32_t name, uint32_t recor
 
 SCRIPT_FUNCTIONS = ("vehicle_slot_of_name", "vehicle_campaign_query", "vehicle_moving_near_player", "vehicle_script_actor", "vehicle_seat_exit_spot",
                     "vehicle_actor_place_at_seat", "vehicle_actor_leave", "vehicle_ride_slot", "vehicle_pilot_die", "vehicle_lost_riders", "vehicle_riders_frame", "vehicle_script_event",
-                    "board_actor", "board_floor", "board_done", "level_board_dest", "vehicle_boarding_tick")   # work item E: the boarding glue is level.c copied, too
+                    "board_actor", "board_floor", "board_done", "level_board_dest", "vehicle_help_player_tick", "vehicle_boarding_tick")   # work item E: the boarding glue is level.c copied, too
 
 HARNESS = PREFIX.replace("static void vehicle_riders_frame(void) {}   /* P-B5: tests/test_vehicle_scripts.py runs the real one against real actors */\n"
                          "static void vehicle_lost_riders(void) {}    /* work item E: the units of a deleted vehicle (vehicles_reconcile ends with it); tests/test_vehicle_scripts.py runs the real one */\n",
@@ -375,6 +375,7 @@ HARNESS = PREFIX.replace("static void vehicle_riders_frame(void) {}   /* P-B5: t
     + "__attribute__((weak)) void gameplay_forget_actor(gameplay_t *g, uint32_t id) { (void)g; if (forgotten_count < 16) forgotten[forgotten_count++] = id; }   /* gameplay.c is not linked */\n" \
     + "__attribute__((weak)) int ai_member(const ai_state_t *s, uint32_t index, uint32_t ref) { (void)s; return index < campaign.spawn_count && campaign_spawn_matches(&campaign.spawns[index], ref); }   /* ai.c is not linked: the plain squad match */\n" \
     + "__attribute__((weak)) void ai_set_boarding(ai_state_t *s, uint32_t spawn, int on) { if (on) s->unit[spawn].flags |= AI_U_BOARD; else s->unit[spawn].flags &= (uint8_t)~AI_U_BOARD; }\n" \
+    + "__attribute__((weak)) int gameplay_factions_hostile(const gameplay_t *g, unsigned a, unsigned b) { (void)g; return a != b; }   /* gameplay.c is not linked: the default allegiance */\n" \
     + "static const gameplay_world_t combat_world = { 0 };   /* P-C4: vehicle_pilot_die kills through it; no test in this harness has a pilot flight end */\n" \
     + "__attribute__((weak)) void gameplay_damage_actor(gameplay_t *g, int a, float d, const gameplay_world_t *w) { (void)g; (void)a; (void)d; (void)w; }   /* the Pelican harness does not link gameplay.c */\n" \
     +"\n".join(level_function(n) for n in SCRIPT_FUNCTIONS) + r'''
