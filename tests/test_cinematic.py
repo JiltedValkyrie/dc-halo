@@ -287,6 +287,21 @@ class CinematicTests(unittest.TestCase):
         self.assertEqual(e[:4], (4100, DEVICE, 11, 1)); self.assertEqual(e[4], 0.0)
         self.assertFalse([k for k in compiler.approximations if k.startswith("player_effect")])
 
+    def test_game_skip_ticks_mapping(self):
+        """main.c:1639 main_skip: game time runs ahead of the world by the skipped ticks. An event strictly after the call's tick moves earlier by the sum of the calls before it; a
+        sound's stop keeps the sound's length (the audio runs on world time)."""
+        sys.path.insert(0, str(ROOT / "tools/assets"))
+        from build_cinematics import Compiler, FADE, SOUND, SOUND_STOP
+        compiler = Compiler.__new__(Compiler)
+        row = lambda tick, op, arg=0: (tick, op, arg, 0, *([0.0] * 8))   # noqa: E731
+        compiler.events = [row(40, FADE), row(50, FADE), row(51, FADE), row(100, SOUND, 7), row(250, SOUND_STOP, 7), row(300, FADE)]
+        compiler.stop_origin = {4: 100}
+        compiler.game_skips = [(50, 5), (200, 3)]
+        compiler.tick = 400
+        compiler.apply_game_skips()
+        self.assertEqual([40, 50, 46, 95, 245, 292], [e[0] for e in compiler.events])   # 50 itself is not after the call; 100 -> 95; the stop 95 + 150; 300 -> 300 - 5 - 3
+        self.assertEqual(392, compiler.tick)
+
     def test_camera_transitions_run_in_whole_seconds(self):
         """camera_scripting.c:283 camera_time = (short)transition_time / TICKS_PER_SECOND (integer, cseries.h:34): 200 ticks take 180."""
         sys.path.insert(0, str(ROOT / "tools/assets"))

@@ -104,5 +104,47 @@ class HandoverTests(unittest.TestCase):
         self.assertEqual((len(rows), duration, bsp), (254, 4186, 1))                    # C4 added 10 rows to the 244 of the older build; the handover adds none
 
 
+@needs_a10
+class SceneStatementTests(unittest.TestCase):
+    """docs/CUTSCENE_CENSUS.md fidelity queue: statements of the a10 movies that were MISSING in docs/cutscenes/a10_*.md and now play."""
+
+    @classmethod
+    def setUpClass(cls):
+        HandoverTests.setUpClass.__func__(cls)
+
+    def test_x30_lifepod_doors_play_their_clips(self):
+        # units.c:5436 unit_open / :5448 unit_close: unit_animation_set_state(opening / closing); lifepod_docked's graph has "stand opening" (18 frames) and "stand closing" (11)
+        rows, duration, bsp, report = self.compiler.compile_scene("x30")
+        pods = {i for i, n in enumerate(self.inventory["object names"]) if n["name"].startswith("lifeboat")}
+        doors = [(r[0], r[4]) for r in rows if r[1] == self.bc.ANIMATION and r[2] in pods and r[4] in (18.0, 11.0)]
+        self.assertEqual([(0, 18.0), (249, 11.0), (423, 11.0), (846, 11.0), (1397, 11.0)], doors)   # the script's unit_open at 0 and the four unit_close
+        self.assertNotIn("unit_open_without_clip", report["approximations"])
+        self.assertNotIn("unit_close_without_clip", report["approximations"])
+
+    def test_game_skip_ticks_moves_later_script_events_earlier_by_the_skipped_ticks(self):
+        # main.c:1639 main_skip / :2045 main_skip_private: game time runs `ticks` ahead of the world after the call. x10 calls it twice, 5 ticks each (hangar_2, ticks 4262 and 4696)
+        rows, duration, _, _ = self.compiler.compile_scene("x10")
+        self.assertEqual([(4262, 5), (4696, 5)], self.compiler.game_skips)
+        self.compiler.apply_game_skips = lambda: None          # the same compile without the mapping
+        plain, plain_duration, _, _ = self.compiler.compile_scene("x10")
+        del self.compiler.apply_game_skips
+        self.assertEqual(plain_duration - 10, duration)
+        self.assertEqual(len(plain), len(rows))
+        moved = {0: 0, 5: 0, 10: 0}
+        from collections import defaultdict
+        before, after = defaultdict(list), defaultdict(list)
+        for table, events in ((before, plain), (after, rows)):
+            for e in events:
+                if e[1] != self.bc.SOUND_STOP:                 # a stop follows its sound's start (apply_game_skips), its own test below
+                    table[e[1:]].append(e[0])
+        self.assertEqual(set(before), set(after))
+        for key in before:
+            for a, b in zip(sorted(before[key]), sorted(after[key])):
+                shift = a - b
+                self.assertEqual(shift, 0 if a <= 4262 else 5 if a <= 4696 else 10, (key[:3], a, b))
+                moved[shift] += 1
+        self.assertTrue(all(moved.values()), moved)           # some events before, between and after the two calls
+
+
 if __name__ == "__main__":
     unittest.main()
