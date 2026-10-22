@@ -195,7 +195,7 @@ typedef struct {
     video_t video;
     int dirty;                 /* a persistent setting changed; main() saves it and clears the flag */
     int music_enabled, music_volume, effects_enabled;
-    int launch_level;          /* 1 new, 2 resume, 3 checkpoint, 4 abandon, 5 continue the VMU save, 6 DREAMCAST MAGIC (main.c level_gallery) */
+    int launch_level;          /* 1 new, 2 resume, 3 checkpoint, 4 abandon, 5 continue the VMU save, 6 DREAMCAST MAGIC (main.c level_gallery), 7 CREDITS (main.c level_credits) */
     int save_present, save_map, save_difficulty, save_won;   /* a campaign save on the VMU (main.c reads its header): the CAMPAIGN page then offers CONTINUE */
     unsigned previous, direction;
     uint64_t repeat_at;

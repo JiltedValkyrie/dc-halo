@@ -662,6 +662,9 @@ int main(int argc, char **argv) {
             if(action==6) {   /* DREAMCAST MAGIC (src/gallery.h): its own mode, back to the main menu; no save, no setting changes */
                 level_gallery(&menu.controls,&menu.video);
                 menu.page=PAGE_MAIN;
+            } else if(action==7) {   /* CREDITS (src/credits.h): the roll with its music at the music setting, then the main menu */
+                level_credits(&menu.video,menu.music_enabled?menu.music_volume*255/10:0);
+                menu.page=PAGE_MAIN;
             } else {
             level_set_god_mode(menu.god_mode);
             if(action==1 && !disc_prompt_ensure((unsigned)menu.level)) {   /* a map on the other disc: INSERT DISC N first, before a running game is dropped; B: the menu as it was */

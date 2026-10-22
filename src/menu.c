@@ -421,6 +421,10 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             m->launch_level = 6;
             return MENU_ACCEPT;
         }
+        if (*row == 4 && !m->campaign_active) {   /* CREDITS: the full roll (main.c level_credits); with a campaign in memory the short page, as DREAMCAST MAGIC cannot drop its tables */
+            m->launch_level = 7;
+            return MENU_ACCEPT;
+        }
         m->page = pages[*row];
         return MENU_ACCEPT;
     }

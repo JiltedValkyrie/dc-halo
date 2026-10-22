@@ -16,6 +16,8 @@ int level_campaign(int action, unsigned difficulty, const controls_t *controls, 
 /* DREAMCAST MAGIC (src/gallery.h): the extras model viewer, from the main menu only (never with a campaign in progress). Leaves the menu's PVR
  * set-up, every texture and model freed and the settings untouched; the current map may be another one (level_set_map). Returns 0. */
 int level_gallery(const controls_t *controls, const video_t *video);
+/* The credits roll (src/credits.h) from the main menu's CREDITS, never with a campaign in progress: sets up its own PVR, leaves the menu's again. */
+void level_credits(const video_t *video, int music_volume);
 void level_set_god_mode(int enabled);
 void level_set_debug_info(int enabled);
 /* CAMPAIGN_SECTIONS index (campaign.h) a new campaign begins at; 0 is the very beginning. Call before level_campaign(1, ...). */
