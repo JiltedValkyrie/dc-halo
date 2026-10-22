@@ -810,3 +810,27 @@ playback never used), so three mono streams take 48 KB, inside the 64 KB the sfx
 preload lists change. Not mixed: an lsnd's second and later tracks; a third simultaneous looping sound replaces the oldest.
 
 **Level music under a10 x20 / x30 (2026-10-22).** User report: the level music does not stop when the cutscene music starts. Not an eviction: both sounds had a slot. OpenCE: `game_sound.c scripted_looping_sound_start` :758 stops other music only for an lsnd with `_looping_sound_stops_music_bit` (`sound_definitions.h:53`, via `scripted_music_stop_all` :1311) and no a10 lsnd carries it; `cutscene/` has no sound code, `cinematic_start` stops nothing, and `hs_runtime.c` keeps running every thread during a cinematic. The level music ends when its script clears the flag: `music_a10_0N` is `sleep_until (not $play_music_a10_0N)` then `sound_looping_stop`. Two port causes. (1) x20: the real `mission_bridge` sets `$play_music_a10_01` 0 right after the `bridge_trigger_1` wait (before `game_save` and `cinematic_x20`); the hand-built `dc_bridge` track in `campaign_maps/a10.py` left it set. Now it clears it at the same point. (2) x20 and x30: `mission_final` clears `$play_music_a10_07` just before `x30`, and the campaign VM (`campaign_update`) stops at the first pending event, the movie, before the music thread (later in the track list) polls the flag; the scene blocks the VM, so the stop came after the scene. Departure (single pending event, scene blocks the VM): `convert_campaign.py movie_settle` puts a 12 tick delay before the x20 and x30 movies (not x10, the first thing of the map), after their save, so the music threads answer first; 0.4 s of play before an a10 scene is the remaining difference. Host: `tests/test_campaign_conversion.py test_real_a10_level_music_ends_before_the_bridge_and_end_scenes`. Unbooted: listen at a10 x20 (bridge) and x30 (end); a10 campaign must be rebuilt (`campaign-runtime` step).
+
+## Dialogue, music and unit vocals on a50, b30, b40 (2026-10-22, built, host tested, not in an image, not booted, not heard)
+
+Work package "sound" (project lead). The a30 pipeline (section "Dialogue and music on a30") now also runs for a50, b30 and b40: `build_map.py DIALOGUE_MAPS = {a30, a50, b30, b40}`, `src/map.c map_has_dialogue` (map ids 1 to 4),
+`sfx_areas.CAMPAIGN_MAPS` and `ambient_bank.CAMPAIGN_MAPS` (the 64 KB dialogue stream reserve, runtime budget 1728 KB), `aivox.NO_VOCALS_YET` without the three. Rebuild:
+`python tools/assets/build_map.py --map a50 --only audio,stitch-music,dialogue,aivox,footsteps,ambient,sfx` (and `campaign,campaign-runtime`: the `.dccp` of all three came out byte identical, the audit has no `silent_sound_tags` left).
+OpenCE behaviour is the same as a30's (nothing new invented): `hs` `sound_impulse_start` / `sound_looping_start` / `sound_looping_stop` in the mission scripts (`sound/game_sound.c` :758, :719), the `music_*` threads on `$play_music_*`
+flags, class 19 unit dialog played by the AI (`ai/ai_vocals`, aivox). The compiled campaigns already carried those script events; they were silent because no index existed.
+
+| | a50 | b30 | b40 |
+|---|---|---|---|
+| index (DCDL v4) | 220 clips, 24 music loops | 141 clips, 14 loops | 187 clips, 17 loops |
+| staged audio | 33.0 MB (music 22.4, cutscene 7.4, dialog 3.2) | 25.9 MB | 28.2 MB |
+| unit vocals | 9 voices, 108 slots, 18 variants, 472 KB; worst BSP 366 KB resident (default cap 416 KB) | 6 voices, 75 slots, 329 KB; worst 329 KB | 7 voices, 88 slots, 407 KB; worst 407 KB |
+| sfx gate (play blocks + footsteps + ambience + vehicles + vocals) | worst 742 KB (a50_exterior) of 1728 KB | worst 874 KB (b30a) | worst 743 KB (b40_b) |
+| scripted sounds / music tags in the audit | 87 / 17 | 66 / 14 | 64 / 16 |
+
+The gate does not count weapons (471 KB worst set) or the HUD tags (66 KB): the worst bank is b30a 874 + 471 + 66 = 1411 KB of 1728 KB (estimate, same method as a30). Load cost: one pak open per stream start, as on a30 (not measured on a50, b30, b40).
+`tests/test_campaign_audio.py` (build table, vocals enabled, budget reserve, index = paks, every scripted tag playable, staged files, vocals under the bank cap, `silent_sound_tags` empty).
+
+**Disc: the staged audio is 87 MB for the three maps (a30 added 22.3 MB the same way).** The dev image is 741.6 MB (2352 byte sectors) before this; a 80 minute CD-R holds about 806 MB of such sectors. 87 MB of data is about 100 MB of image,
+so disc 1 goes over by about 35 MB. The size is the music: `music.bin` keeps every stitched version of a looping sound (a50 22.4 MB in 65 versions; the biggest tag is 9 versions, 4.8 MB). The runtime plays one random version per start, so the
+disc pays for variety only. Measured savings (manifest sizes): two versions per tag a50 8.6 MB, b30 9.5, b40 10.2 (a30 8.6); one version a50 11.4, b30 12.5, b40 13.5 (a30 10.6). This is a Dreamcast departure (disc capacity) that is NOT applied: the lead / user decide.
+

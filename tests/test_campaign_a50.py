@@ -171,18 +171,18 @@ class RealA50Tests(unittest.TestCase):
         self.assertEqual({0, 1}, {i[3] for i in events})
         self.assertEqual(22, cc.AI_OPS["ai_automatic_migration_target"])
 
-    def test_conversations_run_on_the_source_durations(self):
-        """SILENT_CONVERSATIONS: a50 has no dialogue stream, so the 39 ai_conversation calls take their line times from the source snd! lengths (OpenCE ai_communication.c waits for the sound), and
-        the sounds are listed as silent, not as sounds the console must have."""
+    def test_conversations_run_on_the_clip_durations(self):
+        """a50 has its dialogue stream (docs/AUDIO.md "Dialogue, music and unit vocals on a50, b30, b40"): the ai_conversation calls take their line times from the clips of the index
+        (the source snd! longest permutation: the manifest's source_sound_duration_ms equals them), and no sound is silent any more."""
         audit = self.report["audit"]
-        silent = audit["silent_sound_tags"]
-        self.assertGreater(len(silent), 60)
-        self.assertFalse(set(silent) & set(audit["sound_tags"]))
+        self.assertNotIn("silent_sound_tags", audit)
+        self.assertGreater(len(audit["sound_tags"]), 60)
         manifest = json.loads((A50 / "audio/audio_manifest.json").read_text())
         comp = self.report["compiler"]
         ticks = {p[1]: p[2] for p in comp.pred if p[0] == cc.PRED["sound_time"]}
-        for tag in silent:
-            self.assertEqual(manifest["source_sound_duration_ms"][str(tag)] * 30 // 1000, ticks[tag])
+        for tag in audit["sound_tags"]:
+            if tag in ticks and str(tag) in manifest["source_sound_duration_ms"]:
+                self.assertEqual(manifest["source_sound_duration_ms"][str(tag)] * 30 // 1000, ticks[tag])
         self.assertEqual(0, sum(1 for s in audit["skipped"] if s["op"] in ("ai_conversation", "sound_impulse_time")))
         self.assertEqual(39, sum(1 for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["conversation"] and i[3] == 0))
 

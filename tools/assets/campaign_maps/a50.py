@@ -53,7 +53,7 @@ NAMED_BIPEDS = {
 # skipped. OpenCE times a conversation line by its sound (ai_communication.c: the line ends when the sound has played, then its line delay; game_sound.c scripted_sound_new takes the
 # snd! longest permutation length): the compiler takes that length from the audio manifest's `source_sound_duration_ms` instead, so the scripts wait as they do in OpenCE,
 # ai_conversation_status runs 1 then 6, and only the voice is missing (docs/CAMPAIGN_RUNTIME.md "a50 conversations").
-SILENT_CONVERSATIONS = True
+# SILENT_CONVERSATIONS is gone: the dialogue stream is built (docs/AUDIO.md "Dialogue, music and unit vocals on a50, b30, b40"), conversation lines take the clip lengths of the index
 FLAGS = 0
 MOVIES = ()
 # The in-level cutscene scripts of a50 (OpenCE plays them with camera_set, custom_animation and recorded unit control, none of which the port has).

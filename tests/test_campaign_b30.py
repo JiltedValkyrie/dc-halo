@@ -28,7 +28,7 @@ class ModuleTests(unittest.TestCase):
         self.assertFalse(m.STRICT)
         self.assertEqual(0, m.FLAGS)
         self.assertTrue(m.PRUNE_UNUSED_GLOBALS)
-        self.assertTrue(m.SILENT_CONVERSATIONS)    # no dialogue stream: lines are timed from the snd! source length, only the voice is missing
+        self.assertFalse(getattr(m, "SILENT_CONVERSATIONS", False))   # the dialogue stream is built: lines take the clip lengths
         self.assertEqual({}, dict(m.SKIPPED_STATICS))
         self.assertIsNone(m.point_bsp("anything"))
         for name in ("NAME", "STRICT", "PLAYABLE", "FLAGS", "MOVIES", "SKIPPED_STATICS", "SCOPE", "LIMITATIONS", "bsp_names", "threads", "point_bsp", "strict_starts", "startup_tracks"):
@@ -43,7 +43,7 @@ class ModuleTests(unittest.TestCase):
         self.assertIn("b30", export_map_info.CAMPAIGN)
         self.assertIn("b40", build_map.CAMPAIGN)          # work item L1: compiled too; c10 is the first Alpha map
         self.assertTrue(re.search(r'\{ "b30", "THE SILENT CARTOGRAPHER", 1, 0, 2,', (ROOT / "src/map.c").read_text(encoding="utf-8")))   # alpha 0
-        self.assertIn("b30", aivox.NO_VOCALS_YET)
+        self.assertNotIn("b30", aivox.NO_VOCALS_YET)   # unit vocals built (docs/AUDIO.md "Dialogue, music and unit vocals on a50, b30, b40")
 
     def test_runtime_names_the_two_bsps(self):
         text = (ROOT / "src/campaign.c").read_text(encoding="utf-8")
@@ -105,7 +105,7 @@ class RealB30Tests(unittest.TestCase):
     def test_conversations_and_containing_creates_are_real(self):
         skipped = {s["op"] for s in self.report["audit"]["skipped"]}
         self.assertFalse({"ai_conversation", "ai_conversation_line", "object_create_containing", "object_create_anew_containing"} & skipped)
-        self.assertEqual(63, len(self.report["audit"]["silent_sound_tags"]))   # every conversation line is timed from its source length, none has a clip
+        self.assertNotIn("silent_sound_tags", self.report["audit"])   # the dialogue stream is built: every conversation line has a clip
 
     def test_ai_conversation_line_is_999(self):
         """OpenCE ai_communication.c ai_conversation_line: 999 when the scenario conversation has no conversation_datum. The port's conversation blocks its thread to the last line, so the read after it sees 999."""

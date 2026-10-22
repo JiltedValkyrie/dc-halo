@@ -119,5 +119,5 @@ unsigned map_start_bsp(unsigned map, unsigned index) {
     return 0;
 }
 
-int map_has_dialogue(unsigned map) { return map == MAP_A10 || map == 1; }   /* a10 and a30 (F4): audio/dialogue_index.bin and the music, dialog and cutscene streams (tools/assets/build_map.py DIALOGUE_MAPS) */
+int map_has_dialogue(unsigned map) { return map == MAP_A10 || (map >= 1 && map <= 4); }   /* a10, a30 (F4), a50, b30, b40 (map ids 0 to 4): audio/dialogue_index.bin and the music, dialog and cutscene streams (tools/assets/build_map.py DIALOGUE_MAPS) */
 int map_has_cinematics(unsigned map) { return map == MAP_A10; }
