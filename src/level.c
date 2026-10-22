@@ -17350,6 +17350,39 @@ static void cinematic_footsteps(const cinematic_frame_t *frame,float dt) {
     }
 }
 
+/* OpenCE game_sound.c scripted_sound_new :546-565: a sound with a source object plays at the "head" marker's node (objects.c object_get_marker_by_name,
+ * marker.node_matrix.position), else at node 0's origin (position = the origin of node 0): the posed scene actor's node, in the world. 0: the object is not in the scene,
+ * the line then plays unspatialized (HYPOTHESIS: OpenCE's object exists, the port does not know where it is). */
+static int cinematic_head(uint32_t object,float out[3],void *context) {
+    const cinematic_frame_t *frame=context;
+    unsigned i=0;
+    while(i<frame->actor_count && frame->actors[i].object_index!=object) i++;
+    if(i>=frame->actor_count || static_placement_count+i>=placement_count) return 0;
+    const placement_t *p=&placements[static_placement_count+i];
+    const model_t *m=&models[p->model];
+    unsigned node=0;
+    anim_mat_t marker,place,bind,node_world,world;
+    if(!model_marker(m,"head",p->variant,&node,&marker)) node=0;
+    placement_matrix(p,&place);
+    model_node_bind(m,node,&bind);
+    node_world=bind;
+    if(m->nodes>0 && p->anim.anim>=0 && (p->cinema_anim?m->cinema_rig!=NULL:m->rig && m->graph)) {
+        anim_mat_t skin[ANIM_MAX_NODES];
+        PROFILE_JOB(FP_ANIMATION, pose_placement(m,&p->anim,p->cinema_anim,p->mouth_aperture,skin));
+        anim_mat_mul(&skin[node],&bind,&node_world);
+    }
+    anim_mat_mul(&place,&node_world,&world);
+    memcpy(out,world.elem+9,12);
+    return 1;
+}
+
+/* The listener of the scene's spatialized lines is the camera (sound_manager.c refresh_listener :3818: observer_get_camera), forward and right as set_camera makes them. */
+static void cinematic_dialogue_space(const cinematic_frame_t *frame) {
+    shz_sincos_t y=shz_sincosf(yaw),p=shz_sincosf(pitch);
+    const float fwd[3]={p.cos*y.cos,p.cos*y.sin,p.sin},right[3]={y.sin,-y.cos,0.0f};
+    dialogue_spatial_update(cam,fwd,right,cinematic_head,(void *)frame);
+}
+
 static cam_observer_t cine_obs;   /* the baked cutscene's camera (OpenCE observer) */
 static uint32_t cine_obs_serial;
 static float cine_obs_elapsed;
@@ -17435,7 +17468,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                 /* Halo uses zero-volume impulses for timing. Starting each
                  * one was cutting off real audio and sounding like a loop. */
                 if(event.volume>0) {
-                    PROFILE_JOB(FP_AUDIO, dialogue_play_over(event.tag,event.volume));   /* scripted_sound_new: the same sound again replaces itself, a line of another sound plays beside it */
+                    PROFILE_JOB(FP_AUDIO, dialogue_play_at(event.tag,event.volume,event.source_object,event.pos[0],event.pos[1]));   /* scripted_sound_new: the same sound again replaces itself, a line of another sound plays beside it */
                     mouth_speaker=event.source_object;
                 }
             }
@@ -17542,6 +17575,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         focal=cutscene_focal(fov);   /* OpenCE's 0.85 adjusted field of view tangent (render_cameras.c:298) */
         if(first_frame) loading_show("Drawing first scene frame",bsp_name);
         PROFILE_JOB(FP_AUDIO, cinematic_footsteps(frame,dt));
+        PROFILE_JOB(FP_AUDIO, cinematic_dialogue_space(frame));
         PROFILE_JOB(FP_AUDIO, dialogue_poll());render();
     }
     if(loaded) { render_drain();unload_assets();hud_shutdown(); }

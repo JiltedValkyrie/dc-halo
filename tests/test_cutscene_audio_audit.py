@@ -26,8 +26,8 @@ class ClassifyTests(unittest.TestCase):
         self.au = au
         self.bc = au.bc
 
-    def row(self, tick, op, arg, aux=255, length=None, source=-1, cls="scripted dialog player", gain=1.0, zero=0.0, one=1.0):
-        return dict(tick=tick, op=op, arg=arg, aux=aux, values=[float(source)] if op == self.bc.SOUND else [], script="s", node=0, path=f"x\\{arg}", text="(sound_impulse_start x none 1)",
+    def row(self, tick, op, arg, aux=255, length=None, source=-1, cls="scripted dialog player", gain=1.0, zero=0.0, one=1.0, distances=()):
+        return dict(tick=tick, op=op, arg=arg, aux=aux, values=[float(source), *distances] if op == self.bc.SOUND else [], script="s", node=0, path=f"x\\{arg}", text="(sound_impulse_start x none 1)",
                     len_ticks=length, facts=dict(cls=cls, gain=gain, zero_gain=zero, one_gain=one, dist="3-20 wu"))
 
     def scene(self, rows, duration=1000):
@@ -72,6 +72,14 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual((silent["status"], audible["status"]), ("DEPARTURE", "DEPARTURE"))
         self.assertIn("silent in OpenCE too", silent["notes"][0])
         self.assertIn("OpenCE plays it", audible["notes"][0])
+
+    def test_a_source_object_with_baked_distances_is_spatialized_by_the_port(self):
+        """Piece D (2026-10-22): a row's values 1 and 2 are the snd!'s distances; dialogue_play_at hears it from the camera at the object's head node. Without them it stays centred."""
+        spatial, centred = self.row(0, self.bc.SOUND, 1, length=10, source=7, distances=(3.0, 20.0)), self.row(100, self.bc.SOUND, 2, length=10, source=7)
+        findings = self.au.classify(self.scene([spatial, centred]), None, {})
+        self.assertEqual((spatial["attrs"], centred["attrs"]), (set(), {"S"}))
+        self.assertIn("maximum 20 wu", spatial["notes"][0])
+        self.assertEqual(findings["unspatialized"], 1)
 
     def test_the_gain_modifier_is_a_difference_of_the_sound_not_of_the_event(self):
         rows = [self.row(0, self.bc.SOUND, 1, length=10, gain=0.85)]
@@ -138,6 +146,21 @@ class A10Tests(unittest.TestCase):
         for name, summary in self.data["summary"].items():
             self.assertNotIn("unducked_ticks", summary, name)
         self.assertTrue(all(s["ducking"]["applied"] for s in self.data["scenes"]))
+
+    def test_every_source_object_row_carries_the_distances_the_port_hears_it_with(self):
+        """Piece D (2026-10-22): the compiler bakes the snd!'s minimum and maximum distance into each SOUND row with a source object (70 rows, scripted dialog player 3 to 20 wu); the
+        shipped cinematics.bin must hold the same values (rebuild with build_a10.py campaign when this fails)."""
+        for name, summary in self.data["summary"].items():
+            self.assertNotIn("unspatialized", summary, name)
+        rows = [r for s in self.data["scenes"] for r in s["rows"] if r["op"] == self.au.bc.SOUND and r["values"] and r["values"][0] >= 0]
+        self.assertEqual(len(rows), 70)
+        self.assertTrue(all(r["values"][1:3] == [3.0, 20.0] for r in rows))
+        data = (A10 / "campaign" / "cinematics.bin").read_bytes()
+        scene_count = struct.unpack_from("<I", data, 8)[0]
+        at = 24 + 16 * scene_count
+        row = struct.Struct("<4I8f")
+        shipped = [r for r in (row.unpack_from(data, at + row.size * i) for i in range((len(data) - at) // row.size)) if r[1] == 7 and r[4] >= 0]
+        self.assertTrue(shipped and all(r[5:7] == (3.0, 20.0) for r in shipped), "rebuild the campaign data: the shipped SOUND rows have no distances")
 
     def test_the_pooled_streams_lose_nothing_in_a_scene(self):
         """Piece E (2026-10-22): four pooled streams (dialogue.c); the peak of x10 / x20 / x30 is 4, so no line is cut, no loop evicted, none refused, and the index carries the class priorities."""

@@ -19,6 +19,11 @@ int dialogue_play(uint32_t sound_tag, int volume);
  * stream of the four, else on the lowest priority sound it outranks (sound_manager.c sound_preempts_sound; the priority is in the index entry), else
  * DIALOGUE_BUSY and nothing plays (OpenCE drops it). Lines overlap; dialogue_mouth_aperture follows the newest. */
 int dialogue_play_over(uint32_t sound_tag, int volume);
+/* dialogue_play_over for a sound with a source object (sound_impulse_start's second argument): heard from the camera at the object's head node with the snd!'s
+ * minimum / maximum distance (wu; 0 maximum or no source = unspatialized). dialogue_spatial_update, once per frame before dialogue_poll, gives the camera and
+ * a callback that finds a source object's head (0: unknown, the line plays unspatialized). */
+int dialogue_play_at(uint32_t sound_tag, int volume, uint32_t source_object, float minimum_distance, float maximum_distance);
+void dialogue_spatial_update(const float eye[3], const float forward[3], const float right[3], int (*resolve)(uint32_t object, float out[3], void *context), void *context);
 int dialogue_enqueue(uint32_t sound_tag, int volume); /* bounded FIFO of 16 lines; accepted without blocking gameplay */
 void dialogue_stop(void);
 void dialogue_stop_tag(uint32_t sound_tag);

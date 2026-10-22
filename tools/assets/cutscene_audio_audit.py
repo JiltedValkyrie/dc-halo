@@ -391,9 +391,12 @@ def classify(scene, tags, streams):
                 findings["scale"] += 1
         if r.get("source", -1) is not None and int(r["values"][0] if r["values"] else -1) >= 0:
             r["source"] = int(r["values"][0])
-            r["attrs"].add("S")
-            r["notes"].append(f"source object {r['source']}")
-            findings["unspatialized"] += 1
+            if len(r["values"]) >= 3 and r["values"][2] > 0:   # piece D: the row carries the snd!'s distances, level.c / dialogue.c play it from the camera at the object's head node
+                r["notes"].append(f"source object {r['source']}: heard from the camera at its head node, minimum {r['values'][1]:g} wu, maximum {r['values'][2]:g} wu (inaudible beyond)")
+            else:
+                r["attrs"].add("S")
+                r["notes"].append(f"source object {r['source']}: the row has no distances, the port plays it centred")
+                findings["unspatialized"] += 1
         if f and abs(f.get("gain", 1.0) - 1.0) > 1e-6 and not f.get("gain_applied"):
             r["attrs"].add("G")
             findings["gain_modifier_rows"] += 1
@@ -567,7 +570,7 @@ def render(data, tags):
            "[CUTSCENE_CENSUS.md](CUTSCENE_CENSUS.md). Ticks are the compiler's (the script's sleeps, camera_time and the animation lengths of the tags)." % data["map"] + nl,
            "Event: CONFIRMED = the port starts the same sound from the same script call at that tick, and lets it play for the length OpenCE waits for; DEPARTURE = it is cut, "
            "evicted, skipped or runs past the scene (the notes say how); HYPOTHESIS = not verifiable from the data. \"Sounds different by\" lists how the sound itself differs, "
-           "whatever the event: S = a source object, OpenCE spatializes it (the port plays it centred), G = the snd!'s gain modifier is not 1 and the port does not apply it, "
+           "whatever the event: S = a source object, OpenCE spatializes it and the port plays it centred (a row without baked distances), G = the snd!'s gain modifier is not 1 and the port does not apply it, "
            "E = an effect's sound parts play through the port's own distance law. D (the other classes duck under dialogue) and the missing ambience are "
            "scene-wide, listed under each scene." + nl]
     for scene in data["scenes"]:

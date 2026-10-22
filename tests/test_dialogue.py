@@ -137,8 +137,8 @@ class DialogueTests(unittest.TestCase):
             (tmp / "dialogue_index.bin").write_bytes(module.build_index(fixture(), dict(dialog=1648), MOUTHS))
             (tmp / "dialog.bin").write_bytes(b"\x12" * 1248 + b"\xa0\xc0" * 200)
             exe = tmp / "dialogue_test.exe"
-            subprocess.run([gcc, "-std=c11", "-Wall", "-Wextra", "-Werror", str(ROOT / "tests/dialogue_test.c"),
-                            str(ROOT / "src/map.c"), "-o", str(exe)], check=True)
+            subprocess.run([gcc, "-std=gnu17", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/dialogue_test.c"),
+                            str(ROOT / "src/map.c"), str(ROOT / "src/spatial.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)   # spatial.c: SH4ZAM
             subprocess.run([str(exe), str(tmp)], check=True)
 
 

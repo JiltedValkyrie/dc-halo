@@ -10,6 +10,7 @@
 #include <string.h>
 #include "dialogue.h"
 #include "map.h"
+#include "spatial.h"
 
 #define CHANNEL_BYTES (16 * 1024)
 #define NO_TAG UINT32_MAX
@@ -47,6 +48,11 @@ typedef struct {
     int active, failed, volume, track_gain;
     uint8_t kind;               /* CH_VOICE: a plain sound the scripts or the voice queue started; CH_LOOP: a looping sound (or its tail); CH_FREE when idle */
     int prio;                   /* the sound class priority of what plays (sound_preempts_sound) */
+    /* A scene line with a source object (dialogue_play_at): spatialized from the camera as OpenCE does (spatial.c); dialogue_spatial_update moves fade and pan */
+    uint8_t spatial, muted;
+    uint32_t source;            /* the source object's index in the scene */
+    float min_distance, max_distance, fade;
+    int pan, sent_volume;       /* the AICA pan (128 centre) and volume last sent, -1 none */
     uint64_t born;              /* when the sound (not each loop restart) started: the oldest of equal priority is the one a newcomer replaces */
     uint8_t buffer[CHANNEL_BYTES * 2] __attribute__((aligned(32)));
 } channel_t;
@@ -152,6 +158,9 @@ static void apply_volume(unsigned channel) {
         volume = volume * c->entry->gain / 256;
         volume = volume * c->track_gain / 256;
         if (!(c->entry->pak & PAK_DIALOGUE)) volume = (int)((float)volume * duck + 0.5f);   /* every class but the dialogue ones is scaled by the ducking */
+        volume = (int)((float)volume * c->fade + 0.5f);   /* the distance fade of a spatialized line */
+        if (volume == c->sent_volume) return;
+        c->sent_volume = volume;
         snd_stream_volume(c->handle, volume);
     }
 }
@@ -247,6 +256,10 @@ static int start_channel(unsigned channel, uint32_t tag, int volume, int track_g
     c->track_gain = track_gain;
     c->kind = (uint8_t)kind;
     c->prio = prio_of(entry, kind);
+    c->spatial = c->muted = 0;
+    c->fade = 1.0f;
+    c->pan = 128;               /* snd_stream_start sets the centre */
+    c->sent_volume = -1;
     c->active = 1;
     snd_stream_queue_enable(c->handle);
     snd_stream_start_adpcm(c->handle, entry->rate, 0);
@@ -411,6 +424,45 @@ int dialogue_play_over(uint32_t tag, int volume) {
     int result = start_channel((unsigned)channel, tag, volume, 256, CH_VOICE, 1);
     if (result == DIALOGUE_OK) { last_voice = channel; last_voice_born = channels[channel].born; }
     return result;
+}
+
+/* sound_impulse_start with a source object (game_sound.c scripted_sound_new :546-565, object_impulse_sound_new): the sound is placed at the object's "head" node and
+ * heard from the camera. minimum / maximum: the snd!'s distances (the sound class's when the tag has none; sound_definition_get_minimum_distance /
+ * _maximum_distance): gain min / d beyond the minimum (the DirectSound maximum is FLT_MAX), nothing beyond the maximum (source_audible :3263-3314), the pan of the
+ * listener frame. No source or no distances: unspatialized, as before. dialogue_spatial_update keeps it current. */
+int dialogue_play_at(uint32_t tag, int volume, uint32_t source, float minimum, float maximum) {
+    int result = dialogue_play_over(tag, volume);
+    if (result == DIALOGUE_OK && source != NO_TAG && maximum > 0.0f) {
+        channel_t *c = &channels[last_voice];
+        c->spatial = 1;
+        c->source = source;
+        c->min_distance = minimum;
+        c->max_distance = maximum;
+    }
+    return result;
+}
+
+/* Once per frame, before dialogue_poll: the camera (position and unit forward / right axes) and, for each spatialized line, where its source object's head is now
+ * (resolve returns 0 when the object is not in the scene: the line then plays unspatialized, a HYPOTHESIS: OpenCE's object exists, the port does not know where). */
+void dialogue_spatial_update(const float eye[3], const float forward[3], const float right[3], int (*resolve)(uint32_t object, float out[3], void *context), void *context) {
+    if (!initialized) return;
+    for (unsigned i = 0; i < STREAMS; ++i) {
+        channel_t *c = &channels[i];
+        if (!c->active || !c->spatial) continue;
+        float fade = 1.0f, at[3];
+        int pan = 128;
+        if (resolve(c->source, at, context)) {
+            float d = spatial_gains(eye, forward, right, at, c->min_distance, &fade, &pan);
+            if (d > c->max_distance) {
+                fade = 0.0f;
+                if (!c->muted) printf("Dialogue: tag %lu from object %lu is %.1f wu from the camera, beyond its %.0f wu maximum: inaudible\n", (unsigned long)c->entry->tag,
+                                      (unsigned long)c->source, d, c->max_distance);
+            }
+            c->muted = fade == 0.0f;
+        }
+        if (fade != c->fade) { c->fade = fade; apply_volume(i); }
+        if (pan - c->pan >= 3 || c->pan - pan >= 3) { c->pan = pan; snd_stream_pan(c->handle, pan, pan); }   /* mono: the first value is the stream's pan */
+    }
 }
 
 int dialogue_play(uint32_t tag, int volume) {

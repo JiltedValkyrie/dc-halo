@@ -19,7 +19,7 @@ def fixture():
         event(0, 2, values=(10, 0, 0, -3.1, 0, 0, 1.2, 30)),
         event(0, 3, 5, 42, (1, 2, 3, 0, 0, 0, 1, 1)), event(0, 15, 5, 100),
         event(0, 12, 5, 3, (60,)),
-        event(0, 7, 12, 255), event(10, 1, 1), event(10, 5, 5, values=(7, 2, 3, 0, 0, 0)),
+        event(0, 7, 12, 255, (5, 3.0, 20.0)), event(10, 1, 1), event(10, 5, 5, values=(7, 2, 3, 0, 0, 0)),
         event(15, 6, 5, values=(2,)), event(18, 12, 5, 0xffffffff), event(20, 4, 5)])
     header = struct.pack("<4s5I", b"DCCI", 1, 3, 33, 48, 0)
     return header + b"".join(struct.pack("<4I", i * 11, 11, 30, 0) for i in range(3)) + events * 3

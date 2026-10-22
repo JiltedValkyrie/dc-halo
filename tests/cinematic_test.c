@@ -362,6 +362,7 @@ int main(int argc, char **argv) {
         assert(f->actors[0].animation_index == 3 && f->actors[0].animation_start == 0);
         cinematic_event_t audio;
         assert(cinematic_pop_event(&audio) && audio.type == CINEMATIC_SOUND && audio.tag == 12);
+        assert(audio.source_object == 5 && audio.pos[0] == 3.0f && audio.pos[1] == 20.0f);   /* the speaker and the snd!'s distances (build_cinematics.py values 0 to 2) */
         assert(!cinematic_pop_event(&audio));
         cinematic_update(0.25f); cinematic_update(0.25f);
         f = cinematic_frame();
