@@ -800,7 +800,7 @@ int cinematic_scene_skippable(unsigned scene) { return events && scene < scene_c
 
 int cinematic_start(unsigned scene) {
     cinematic_stop();
-    if (!events || scene >= scene_count) return -1;
+    if (!events || scene >= scene_count) { printf("Cinematic: scene %u of %lu not loaded\n", scene, (unsigned long)scene_count); return -1; }
     const int a10 = map_current() == MAP_A10;   /* a10's three movies: their chapter titles, x10's presentation counter */
     frame.bsp = scenes[scene].bsp & CINEMATIC_SCENE_BSP;
     frame.duration = (float)scenes[scene].ticks / 30.0f;
@@ -949,7 +949,12 @@ int cinematic_update(float dt) {
     if (dt >= remaining) elapsed_ticks = frame.duration * 30.0f;
     else elapsed_ticks += dt * 30;
     while (next_event < end_event && events[next_event].tick <= elapsed_ticks) {
-        if (apply(&events[next_event++]) < 0) { failed = 1; playing = 0; return -1; }
+        if (apply(&events[next_event++]) < 0) {   /* CREATE past CINEMATIC_MAX_ACTORS, or an op apply() does not know */
+            const event_t *e = &events[next_event - 1];
+            printf("Cinematic: event %lu (op %lu, tick %lu, object %lu) failed, %lu actors\n", (unsigned long)(next_event - 1), (unsigned long)e->op,
+                   (unsigned long)e->tick, (unsigned long)e->arg, (unsigned long)frame.actor_count);
+            failed = 1; playing = 0; return -1;
+        }
     }
     sample_camera(elapsed_ticks);
     update_paths(elapsed_ticks);

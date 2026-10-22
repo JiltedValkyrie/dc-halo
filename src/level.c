@@ -1127,6 +1127,12 @@ static size_t sys_free_ram(void) {
     size_t heap_top=_arch_mem_top-THD_KERNEL_STACK_SIZE;
     return mi.fordblks+(heap_end<heap_top?heap_top-heap_end:0);
 }
+/* A campaign load step that fails without its own message names itself: the serial line with the free RAM and VRAM of the moment, and the title's text
+ * (campaign_error; the first failure wins, level_campaign shows it). Before this, such a step ended on the generic "Campaign assets unavailable". */
+static void campaign_fail(const char *text) {
+    printf("Campaign failure: %s (free RAM %lu KB, VRAM %lu KB)\n",text,(unsigned long)(sys_free_ram()/1024),(unsigned long)(pvr_mem_available()/1024));
+    if(!campaign_error[0]) snprintf(campaign_error,sizeof(campaign_error),"%s",text);
+}
 /* LOADTIME serial rows (docs/PERF_NOTES.md "Resident retry"): the milliseconds since the previous phase mark of this level_view, and since its start.
  * load_phase(NULL) starts the clock. Print only; it changes nothing. */
 /* Resident retry (docs/PERF_NOTES.md "Resident retry"): a death, a pause menu retry or a cinematic skip reverts to the checkpoint INSIDE level_view and
@@ -16156,6 +16162,7 @@ reload_scene:   /* level_resident_revert comes back here: the PVR, the video opt
     zoom_level=-1;aim_has=0;aim_tracker_reset(&aim_track);aim_yaw_accel=aim_pitch_held=aim_yaw_held=aim_autolevel_held=0;aim_mouse_last=0;hud_game_reset();flashlight_reset(&flash);flash_last_ms=flash_aim_next_ms=0;flash_aim.hit=0;last_hit_serial=gameplay.player.hit_serial;
     if (load_assets(name) < 0) {
         if (resident_reload) { resident_why = "the quick retry could not load the level"; goto resident_fallback; }   /* the full load tries: it is what a death did before */
+        if (campaign_mode) { char text[96];snprintf(text,sizeof(text),"Level %s assets failed",name);campaign_fail(text); }
         unload_assets();
         hud_shutdown();
         menu_pvr_start();
@@ -16191,7 +16198,11 @@ resident_fallback:
     if(campaign_mode) {
         const campaign_event_t *event=campaign_event(&campaign);
         if(event && event->type==CAMP_BSP) campaign_ack(&campaign,event->id);
-        if(!coll_loaded()) { if (resident_reload) { resident_why = "collision did not load on the quick retry"; goto resident_fallback; } paused=-1;goto cleanup; }
+        if(!coll_loaded()) {
+            if (resident_reload) { resident_why = "collision did not load on the quick retry"; goto resident_fallback; }
+            char text[96];snprintf(text,sizeof(text),"Level %s collision missing",name);campaign_fail(text);
+            paused=-1;goto cleanup;
+        }
         if(section_volume) { settle_in_volume(section_volume);section_volume=NULL; }   /* level select: only the first view of the new game */
         loading_error=0;
         PROFILE_JOB(FP_ACTORS, populate_actors());PROFILE_JOB(FP_ACTORS, populate_pickups());PROFILE_JOB(FP_ACTORS, sync_actor_models());
@@ -16818,7 +16829,7 @@ after_input:
             if(!gameplay.player.dead) autosave_frame(dt);
             fall_speed=player_fall;grounded=player_grounded;
             if(transition) { paused=transition;break; }
-            if(campaign.state.status==CAMP_FAILED) { paused=-1;break; }
+            if(campaign.state.status==CAMP_FAILED) { if(!campaign.error[0]) campaign_fail("Campaign script failed");paused=-1;break; }
             /* every 8th tick: the test used to be (tick&7)==0 once per frame, which skips the multiple when a slow frame steps 2-3 ticks and
              * runs twice when a fast frame stays on it. Run once per 8-tick block instead (a tick that went backwards, a restart, runs at once). */
             static uint32_t populate_last=0xFFFFFFF8u;
@@ -16981,12 +16992,17 @@ static int cinematic_stance_idle(const cinematic_frame_t *frame,const cinematic_
 #define CINEMATIC_FLOOR_RISE 1.0f   /* wu above and below a path actor that the floor snap looks */
 #define CINEMATIC_FLOOR_DROP 1.0f
 static int cinematic_models(const cinematic_frame_t *frame) {
-    if(!models || !placements || !placement_order) return -1;
+    if(!models || !placements || !placement_order) { printf("Cinematic models: no model or placement table\n");return -1; }
     placement_count=static_placement_count;
     for(uint32_t i=0;i<frame->actor_count;i++) {
         const cinematic_actor_t *a=&frame->actors[i];unsigned model=model_count;
         for(unsigned j=0;j<model_count;j++) if(models[j].tag==a->model_tag) { model=j;break; }
-        if(model==model_count || placement_count>=placement_capacity) return -1;
+        if(model==model_count || placement_count>=placement_capacity) {
+            const char *name=asset_tag_name(a->model_tag);
+            if(model==model_count) printf("Cinematic models: object %lu's model %s (tag %lu) is not loaded\n",(unsigned long)a->object_index,name?name:"?",(unsigned long)a->model_tag);
+            else printf("Cinematic models: placements full (%u of %u, %lu actors)\n",(unsigned)placement_count,(unsigned)placement_capacity,(unsigned long)frame->actor_count);
+            return -1;
+        }
         placement_t *p=&placements[placement_count++];memset(p,0,sizeof(*p));
         p->model=(uint16_t)model;p->device=p->actor=-1;p->scale=a->scale;
         p->kind=(uint8_t)a->kind;p->variant=a->variant;p->movie_star=a->movie_star;
@@ -17039,7 +17055,11 @@ static int cinematic_models(const cinematic_frame_t *frame) {
         p->pos[0]+=a->offset[0];p->pos[1]+=a->offset[1];p->pos[2]+=a->offset[2];
     }
     uint8_t state[CINEMATIC_MAX_ACTORS]={0};
-    for(unsigned i=0;i<frame->actor_count;i++) if(cinematic_mount(frame,i,state)<0) return -1;
+    for(unsigned i=0;i<frame->actor_count;i++)
+        if(cinematic_mount(frame,i,state)<0) {   /* an attachment cycle, or a parent node past the loaded model's nodes */
+            printf("Cinematic models: object %lu cannot be attached (node %d, parent %lu)\n",(unsigned long)frame->actors[i].object_index,(int)frame->actors[i].attachment[7],(unsigned long)frame->actors[i].parent_object);
+            return -1;
+        }
     return 0;
 }
 
@@ -17239,12 +17259,12 @@ static int preload_scene_model_data(unsigned scene,unsigned bsp) {
         for(;j<model_count;j++) if(models[j].tag==tags[i]) break;
         if(j<model_count) continue;
         for(j=0;j<mcount && table[j*3]!=tags[i];j++);
-        if(j==mcount) { failed=1;break; }
+        if(j==mcount) { const char *missing=asset_tag_name(tags[i]);printf("Cinematic preload: model %s (tag %lu) is not in models.pak\n",missing?missing:"?",(unsigned long)tags[i]);failed=1;break; }
         char fallback[32];
         const char *name=asset_tag_name(tags[i]);
         if(!name) { snprintf(fallback,sizeof(fallback),"model tag %lu",(unsigned long)tags[i]);name=fallback; }
         loading_show("Loading scene actor",name);
-        if(!load_slot(model_pak,table,j,tags[i])) { failed=1;break; }
+        if(!load_slot(model_pak,table,j,tags[i])) { printf("Cinematic preload: model %s did not load (%u models resident)\n",name,(unsigned)model_count);failed=1;break; }
     }
     if(failed) return -1;
     preload_scene_animations(scene);
@@ -17294,7 +17314,7 @@ static int preload_scene_models(unsigned scene,unsigned bsp) {
         xf=memalign(32,(size_t)max_chunk_vertices*XF_STRIDE*sizeof(float));xf_out=malloc(max_chunk_vertices);
         xf_argb=memalign(32,(size_t)max_chunk_vertices*sizeof(uint32_t));
         xf_scr=memalign(32,(size_t)max_chunk_vertices*4*sizeof(float));
-        if(!xf || !xf_out || !xf_argb || !xf_scr) return -1;
+        if(!xf || !xf_out || !xf_argb || !xf_scr) { printf("Cinematic preload: no RAM for the vertex transform buffers\n");return -1; }
     }
     loading_textures=1;
     if (cinema_mode) {
@@ -17479,7 +17499,7 @@ static uint32_t cine_obs_serial;
 static float cine_obs_elapsed;
 static int scene_skipped;   /* the last baked scene ended on START (play_campaign_scene) */
 static int play_campaign_scene(unsigned scene,const video_t *video) {
-    if(cinematic_start(scene)<0) return -1;
+    if(cinematic_start(scene)<0) { char text[96];snprintf(text,sizeof(text),"Cutscene %u start failed",scene);campaign_fail(text);return -1; }
     const int skippable=cinematic_scene_skippable(scene);   /* a scene without cinematic_skip_start in OpenCE (d40's x70) plays to its end */
     open_scene_animations(scene);
     float saved[3],saved_yaw=yaw,saved_pitch=pitch;memcpy(saved,cam,12);
@@ -17497,11 +17517,11 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         if(skippable && st && (st->buttons&~previous&CONT_START)) { scene_skipped=1;break; }
         previous=st?st->buttons:0;
         int playing;PROFILE_JOB(FP_SCRIPT, playing=cinematic_update(dt));
-        if(playing<0) { result=-1;break; }
+        if(playing<0) { char text[96];snprintf(text,sizeof(text),"Cutscene %u update failed at %.1f s",scene,cinematic_frame()->elapsed);campaign_fail(text);result=-1;break; }
         if(!playing) break;
         const cinematic_frame_t *frame=cinematic_frame();
         const char *bsp_name=frame ? map_bsp_name(frame->bsp) : NULL;   /* the scene's BSP indexes the map's own BSP list */
-        if(!bsp_name) { result=-1;break; }
+        if(!bsp_name) { char text[96];snprintf(text,sizeof(text),"Cutscene %u BSP %lu unknown",scene,(unsigned long)(frame?frame->bsp:0));campaign_fail(text);result=-1;break; }
         int first_frame = frame->bsp != current;
         if(frame->bsp!=current) {
             /* OpenCE scenario_switch_structure_bsp unloads the old structure
@@ -17516,13 +17536,12 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
             ctx.depth.write=PVR_DEPTHWRITE_DISABLE;pvr_poly_compile(&flat_header,&ctx);
             loading_bsp=(int)frame->bsp;loaded=1;
             if(load_assets(bsp_name)<0) {
-                snprintf(campaign_error,sizeof(campaign_error),"Cutscene %s assets failed",bsp_name);
+                char text[96];snprintf(text,sizeof(text),"Cutscene %u (%s) assets failed",scene,bsp_name);campaign_fail(text);
                 result=-1;break;
             }
             loading_show("Preparing cutscene actors", bsp_name);
             if(preload_scene_models(scene,frame->bsp)<0) {
-                if(!campaign_error[0])
-                    snprintf(campaign_error,sizeof(campaign_error),"Cutscene %s actor load failed",bsp_name);
+                char text[96];snprintf(text,sizeof(text),"Cutscene %u (%s) actor load failed",scene,bsp_name);campaign_fail(text);
                 result=-1;break;
             }
             apply_scripted_objects();   /* OpenCE objects.c object_new_from_scenario: a not automatic placement does not exist until a script creates it (the scene's own events do, or x10_post later) */
@@ -17607,7 +17626,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         else cine_marker_fx_count=0;
         PROFILE_JOB(FP_FX, FX_TIMED(4, att_update(dt)));   /* the effects of the scene (scripted effect_new) and the placed objects' attachments, as gameplay */
         PROFILE_JOB(FP_FX, FX_TIMED(0, fx_update(&fx_pool, dt)));
-        if(model_result<0) { result=-1;break; }
+        if(model_result<0) { char text[96];snprintf(text,sizeof(text),"Cutscene %u (%s) models failed at %.1f s",scene,bsp_name,frame->elapsed);campaign_fail(text);result=-1;break; }
         /* The scene clock holds through EVERY BSP load (docs/CAMPAIGN_PRESENTATION.md "Scene clock across a BSP load"): OpenCE's
          * switch_bsp loads inside one game tick (scenario_switch_structure_bsp), game time does not run on during it, so the shot that
          * starts on the switch tick (x10 hangar: baton_1 -> baton_2 over 120 ticks at 3382) plays from its start once the load is done.
@@ -17893,7 +17912,7 @@ begin_map:
         camera_points_load(map_file("campaign/cameras.bin"));
         ai_free(&ai_data);
         ai_load(&ai_data,map_file("campaign/ai.bin"));   /* missing: the actors only do what gameplay.c does */
-        if(campaign_begin_state(difficulty)<0) goto done;
+        if(campaign_begin_state(difficulty)<0) { campaign_fail("Campaign start state failed (actor tables)");goto done; }
         campaign_valid=1;
         if(loaded && save_apply(loaded)<0) {
             /* written by another build of this map's package (its package_id: the header's hash of the .dccp, which every rebuild changes, e.g. the per-difficulty
@@ -17923,12 +17942,12 @@ begin_map:
     if(!alpha) {   /* an Alpha map has no dialogue, music or cutscenes yet (docs/MAPS.md); a30 streams its dialogue and music (F4) but has no cinematics yet (vehicles spec adaptation 15) */
         if(map_has_dialogue(map_current())) {
             loading_show("Loading dialogue and music","dialogue_index.bin");
-            if(dialogue_init(NULL)<0) goto done;
+            if(dialogue_init(NULL)<0) { campaign_fail("Dialogue index failed");goto done; }
             loading_set_tick(dialogue_poll);
         } else dialogue_shutdown();   /* no index: every scripted line is dropped by the voice queue (duration 0), music never starts */
         if(map_has_cinematics(map_current()) && map_current()==MAP_A10) {   /* a10 opens on x10: its movies stay loaded */
             loading_show("Loading in-engine cutscenes","cinematics.bin");
-            if(cinematic_load(NULL)<0) goto done;
+            if(cinematic_load(NULL)<0) goto done;   /* the done summary names the step (last load step: cinematics.bin) */
         } else cinematic_unload();   /* another map loads its scenes at the movie (d40's x70 with its walks is ~270 KB the gameplay never needs) */
     }
     dialogue_set_volumes(255,music_volume);
@@ -17952,14 +17971,15 @@ begin_map:
              * campaign statements after the scene do not run either. The revert is the death revert's (status 5); a10's movies open no window and go on. */
             if(scene_skipped && skip_window && skip_saved && checkpoint_valid) { forced_status=5;goto revert; }
             if(map_current()==MAP_A10 && scene==1) { campaign_armed=1;weapon_give(&weapon,WPN_PISTOL,60); }
-            if(campaign_ack(&campaign,event_id)<0) goto done;
+            if(campaign_ack(&campaign,event_id)<0) { campaign_fail("Campaign movie event not acknowledged");goto done; }
             continue;
         }
         loading_bsp=(int)campaign.state.bsp;
         if(event && event->type==CAMP_BSP) loading_bsp=(int)event->arg;
         if(event && event->type==CAMP_TELEPORT && event->arg<campaign.point_count && campaign.points[event->arg].bsp!=CAMPAIGN_NONE)
             loading_bsp=(int)campaign.points[event->arg].bsp;
-        const char *name=map_bsp_name((unsigned)loading_bsp);if(!name) goto done;
+        const char *name=map_bsp_name((unsigned)loading_bsp);
+        if(!name) { char text[96];snprintf(text,sizeof(text),"Level BSP %d unknown",loading_bsp);campaign_fail(text);goto done; }
         int status;
         revert:
         status=forced_status ? forced_status : level_view(name,controls,video,1);
@@ -17973,7 +17993,7 @@ begin_map:
             skip_window=skip_saved=0;
             if(restore_checkpoint()<0) {
                 dialogue_stop();dialogue_music_kill();
-                if(campaign_begin_state(retry_difficulty)<0) goto done;
+                if(campaign_begin_state(retry_difficulty)<0) { campaign_fail("Campaign restart state failed (actor tables)");goto done; }
             } else {
                 campaign.reverted=1;
                 if(campaign_music!=CAMPAIGN_NONE) {
@@ -17999,6 +18019,7 @@ begin_map:
             action=1;goto begin_map;
         }
         if(status==4) { save_write(1);campaign_credits(music_volume);campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0;break; }
+        if(!campaign_error[0]) { char text[96];snprintf(text,sizeof(text),"Level %s ended with status %d",name,status);campaign_fail(text); }   /* level_view's own failures named themselves above */
         goto done;
     }
 done:
@@ -18010,6 +18031,8 @@ done:
         if (!campaign_error[0])
             snprintf(campaign_error,sizeof(campaign_error),"%s",campaign.error[0]?campaign.error:loading_error?"Actor model unavailable":"Campaign assets unavailable");
         printf("Campaign: %s\n",campaign_error);
+        printf("Campaign: result %d, map %u, start section %d, state BSP %lu, last load step '%s' '%s'\n",result,(unsigned)map_current(),start_section,
+               (unsigned long)campaign.state.bsp,loading_last_stage(),loading_last_asset());
         /* A failed map/scene load cannot leave a resumable game behind. OpenCE
          * main_new_map reports game_load failure; map replacement tears down
          * the previous game through game_dispose_from_old_map/game_unload. */
