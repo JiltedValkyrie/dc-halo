@@ -45,6 +45,28 @@ BUILT_BY_A10 = {"a10"}      # build_a10.py builds and stages these (dialogue, mu
 DIALOGUE_MAPS = {"a30", "a50", "b30", "b40"}     # maps that stream campaign dialogue and music (F4): all audio categories, stitched music, dialogue_index.bin, staged audio/ (src/map.c map_has_dialogue)
 
 
+# sfx/*.bin that stay on the PC (docs/plans/DISC_LOAD_PLAN.md D6): weapon_audio.py's charge loop is copied into sfx_play.bin by sfx_areas.py
+# (play block "wpncharge"); nothing on the Dreamcast opens it.
+SFX_PC_ONLY = {"weapon_charge.bin"}
+
+
+def disc_sfx_files(sfx_dir):
+    """The sfx/*.bin a disc needs: not the PC-only intermediates and not an empty group pak. src/sfx.c opens a group pak (group_stream) only for
+    an index entry or a block of that group; sfx_areas.py writes an empty pak for a group (a BSP, script) with no entry, so it is never opened.
+    Raises ValueError when an empty group pak still has an index entry."""
+    files = sorted(f for f in sfx_dir.glob("*.bin") if f.name not in SFX_PC_ONLY)
+    empty = {f.name for f in files if f.name.startswith("sfx_") and f.name != "sfx_index.bin" and f.stat().st_size == 0}
+    index = sfx_dir / "sfx_index.bin"
+    if empty and index.exists():
+        data = index.read_bytes()
+        _, _, groups, rows = struct.unpack_from("<4s3I", data)
+        names = [data[28 + 24 * i:52 + 24 * i].split(b"\0", 1)[0].decode("ascii") for i in range(groups)]
+        for row in struct.iter_unpack("<IIIIHBBHH", data[28 + 24 * groups:28 + 24 * groups + 24 * rows]):
+            if row[6] < groups and f"sfx_{names[row[6]]}.bin" in empty:
+                raise ValueError(f"{sfx_dir}: sfx_{names[row[6]]}.bin is empty but sound tag {row[0]} is in it")
+    return [f for f in files if f.name not in empty]
+
+
 def has_vehicles(name):
     """True when the map's campaign module declares VEHICLES (vehicles spec D5): gameplay vehicles as meshes, vehicles.bin, the vehicle graphs.
     Every other map (a10 included) converts its models and anims exactly as before and gets no vehicles.bin."""
@@ -232,7 +254,7 @@ def stage_map(name, disc):
     for f in (f"{name}.dccp", "doorcoll.pak", "doorfeat.pak", "objcoll.pak", "objfeat.pak", "objects.bin", "ai.bin", "cameras.bin", "controls.bin", "devfx.bin", "bodies.bin"):   # objects, ai, cameras: a compiled campaign only (a30); controls.bin: a map with a ctrl placement; devfx.bin: the sounds of its machines and controls; bodies.bin: a map with placed-dead bipeds (a30)
         if (src / "campaign" / f).exists():
             copy(src / "campaign" / f, dst / "campaign" / f)
-    for f in (src / "sfx").glob("*.bin"):
+    for f in disc_sfx_files(src / "sfx"):
         copy(f, dst / "sfx" / f.name)
     if (src / "audio" / "dialogue_index.bin").exists():   # the streamed campaign audio (a30, F4); aivox.bin and the manifest stay on the PC
         for f in ("dialogue_index.bin", "music.bin", "dialog.bin", "cutscene.bin"):

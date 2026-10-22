@@ -67,6 +67,10 @@ Each step is a Dreamcast I/O adaptation; none changes gameplay, saves or `packag
   (unbuffered | stdio buffered): opens, reads, KB, bounced, screen ms`. sfx clips, dialogue, music, video are not counted.
 - What a boot must show: the same files and bytes (`KB` equal with the switch on and off), lower `bsp dcb`, `models`, `world textures`
   phase ms. If a load gets slower or anything fails to read, build with `-DDISC_UNBUFFERED=0` and compare the two serial logs.
+- A/B image (lead builds, never to a tester): in the clean build worktree delete `build/discio.o build/loading.o build/level.o` (the only
+  objects that read `DISC_UNBUFFERED`; make does not rebuild on a flag change), then
+  `tools/build-game.ps1 -MakeArgs @("disc","EXTRA_CFLAGS=-DDISC_UNBUFFERED=0","CDI_OUT=<out>/halo-dce-dev-stdio.cdi") -SkipProfileBake`, and
+  delete the three objects again before the next normal build. Same boot route on both images; compare the LOADTIME rows.
 - Risk noted, not measured: an aligned read at a sector boundary makes KOS start a CD stream for the rest of the file; the next seek
   stops it. Per-entry pak reads (textures, models, anims) do start + stop per entry; D5 (offset-ordered, merged reads) removes most of that.
 
@@ -95,7 +99,9 @@ Each step is a Dreamcast I/O adaptation; none changes gameplay, saves or `packag
 
 - `progress()`: redraw at most every 200 ms, not per call; no text-texture memalign per call.
 - Pause music refills during `load_assets` (or pre-fill), so the drive does not seek to `music.bin` mid-load. OpenCE plays music from the Z: copy, not the DVD, so this is a DC constraint.
-- Drop the dead files from staging.
+- Drop the dead files from staging: done 2026-10-22 (`build_map.disc_sfx_files`, both stagers): the 54 empty group paks and the ten
+  `weapon_charge.bin` (138 KB, copied into `sfx_play.bin` by `sfx_areas.py`) stay on the PC; staging fails if an empty pak still has an
+  index entry. Every other staged file is opened by `src/` (census 2026-10-22).
 
 ### Out of scope here, flagged for the lead
 
