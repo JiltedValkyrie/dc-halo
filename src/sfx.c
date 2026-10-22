@@ -593,6 +593,15 @@ uint32_t sfx_duration_ms(uint32_t tag_index) {
 uint32_t sfx_entry_count(void) { return entry_count; }
 uint32_t sfx_resident_bytes(void) { return resident; }
 
+/* A resident retry (level.c level_resident_revert): every voice stops, the clips stay in sample RAM with their pins. */
+void sfx_silence(void) {
+    for (unsigned i = 0; i < SFX_MAX_LOOPS; i++)
+        loop_release(&loops[i]);
+    loop_rr = 0;
+    if (slots)
+        hw_stop_all();
+}
+
 void sfx_shutdown(void) {
     /* Loops first: they hold chn_alloc channels that snd_sfx_stop_all skips, and they play out of the sample RAM evict()
      * unloads. Then everything else, then the clips. */
