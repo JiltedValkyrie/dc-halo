@@ -76,8 +76,8 @@ class RealB30Tests(unittest.TestCase):
         self.assertEqual({"startup": 2, "continuous": 9}, {t: types.count(t) for t in set(types)})
 
     def test_spawns_fit_the_table(self):
-        self.assertEqual(235, self.report["counts"][3])
-        self.assertLessEqual(235, cc.MAX_SPAWNS)
+        self.assertEqual(230, self.report["counts"][3])
+        self.assertLessEqual(230, cc.MAX_SPAWNS)
         self.assertEqual([], self.report["audit"]["unresolved_spawns"])
 
     def test_the_global_table_fits_with_its_scratch_slots(self):
@@ -140,9 +140,9 @@ class RealB30Tests(unittest.TestCase):
         self.assertEqual(cc.OPS["end"], code[-1][0])
 
     def test_built_package_is_the_compile(self):
-        """The built b30.dccp is a full compile (not the Alpha package): 235 spawns, 67 tracks, 56 dormant."""
+        """The built b30.dccp is a full compile (not the Alpha package): 230 spawns, 67 tracks, 56 dormant."""
         p = cc.read_package(SOURCE / "b30.dccp")
-        self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"])), (cc.VERSION, 0, 235, 67))
+        self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"])), (cc.VERSION, 0, 230, 67))
         self.assertEqual(sum(1 for t in p["tracks"] if t[2] & cc.TRACK_DORMANT), 56)
         names = [r[0].split(b"\0")[0] for r in p["points"]]
         self.assertEqual([n for n in names if n.startswith(b"__start_")], [b"__start_0", b"__start_1"])

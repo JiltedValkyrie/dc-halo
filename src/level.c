@@ -17527,6 +17527,7 @@ int level_campaign(int action,unsigned difficulty,const controls_t *controls,con
     if(action==4) { save_write(0);campaign_free(&campaign);campaign_valid=checkpoint_valid=0;return 0; }
     campaign_mode=1;int result=-1;
     save_t *loaded=NULL;
+    int stale_save=0;   /* a CONTINUE whose save belongs to another build of the package: the level starts anew and the loading screen says so */
     if(action==5) {   /* CONTINUE: the VMU file decides the map and the difficulty */
         size_t size=0;
         uint8_t *blob=save_vmu_read(&size);
@@ -17573,8 +17574,15 @@ begin_map:
         ai_load(&ai_data,map_file("campaign/ai.bin"));   /* missing: the actors only do what gameplay.c does */
         if(campaign_begin_state(difficulty)<0) goto done;
         campaign_valid=1;
+        if(loaded && save_apply(loaded)<0) {
+            /* written by another build of this map's package (its package_id: the header's hash of the .dccp, which every rebuild changes, e.g. the per-difficulty
+             * squads of encounters.c:2205): nothing of it is applied, the level starts from its beginning at the saved difficulty, and the loading screen says so */
+            printf("Save: package %08lx is not this build's %08lx: the level starts anew\n",(unsigned long)loaded->package_id,(unsigned long)campaign.package_id);
+            stale_save=1;
+            free(loaded);loaded=NULL;
+        }
         if(loaded) {   /* the saved checkpoint replaces the beginning */
-            if(save_apply(loaded)<0 || restore_checkpoint()<0) {
+            if(restore_checkpoint()<0) {
                 snprintf(campaign_error,sizeof(campaign_error),"The saved game belongs to another version");
                 campaign_free(&campaign);campaign_valid=checkpoint_valid=0;
                 goto done;
@@ -17589,7 +17597,8 @@ begin_map:
         if(campaign_begin_state(campaign.state.difficulty)<0) goto done;
     }
     int alpha=map_info(map_current())->alpha;
-    loading_set_banner(alpha ? "ALPHA: MAP ONLY - NO AI, SCRIPTS, VEHICLES OR CUTSCENES YET" : NULL);
+    loading_set_banner(alpha ? "ALPHA: MAP ONLY - NO AI, SCRIPTS, VEHICLES OR CUTSCENES YET" : stale_save ? "SAVE FROM ANOTHER VERSION: THE LEVEL STARTS FROM ITS BEGINNING" : NULL);
+    stale_save=0;   /* the next map of the chain loads without the notice */
     if(!alpha) {   /* an Alpha map has no dialogue, music or cutscenes yet (docs/MAPS.md); a30 streams its dialogue and music (F4) but has no cinematics yet (vehicles spec adaptation 15) */
         if(map_has_dialogue(map_current())) {
             loading_show("Loading dialogue and music","dialogue_index.bin");

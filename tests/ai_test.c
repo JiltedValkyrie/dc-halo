@@ -193,7 +193,7 @@ int main(int argc, char **argv) {
         ai_data_t real;
         CHECK(ai_load(&real, argv[2]) == 0);
         if (real.storage) {
-            CHECK(real.encounter_count == 22 && real.spawn_list_count == 229 && real.list_count > 0 && real.squad_count > 0);
+            CHECK(real.encounter_count == 22 && real.spawn_list_count == 230 && real.list_count > 0 && real.squad_count > 0);
             for (uint32_t i = 0; i < real.atom_count; i++) CHECK(real.atoms[i].type <= AI_ATOM_TELEPORT || real.atoms[i].type == AI_ATOM_NONE);
             for (uint32_t e = 0; e < real.encounter_count; e++) {
                 const ai_encounter_t *enc = &real.encounters[e];

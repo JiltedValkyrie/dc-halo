@@ -196,14 +196,12 @@ class _MapCase:
 @needs("c40")
 class RealC40Tests(_MapCase, unittest.TestCase):
     NAME, MAP_INDEX = "c40", 7
-    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 93, 5, 87, 686, 33, 8, 5, 26
+    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 93, 5, 87, 781, 33, 8, 5, 26
     SPAWN_ACTOR, NONSWARM, DIV = 2, 5, 0
     WINS = ("end",)
     BSPS = ("c40_a", "c40_b", "c40_c", "c40_a1", "c40_a2", "c40_a3", "c40_b1", "c40_b2", "c40_b3", "c40_b4", "c40_b5", "c40_c1", "c40_c2")
     STARTS = tuple(range(13))
-    UNITS = {"characters\\elite\\elite": 61, "characters\\elite\\elite special": 12, "characters\\flood_infection\\flood_infection": 211, "characters\\floodcarrier\\floodcarrier": 24,
-             "characters\\floodcombat elite\\floodcombat elite": 125, "characters\\floodcombat_human\\floodcombat_human": 84, "characters\\grunt\\grunt": 87,
-             "characters\\grunt\\grunt specops": 9, "characters\\hunter\\hunter": 4, "characters\\jackal\\jackal": 49, "characters\\sentinel\\sentinel": 20}
+    UNITS = {"characters\\elite\\elite": 64, "characters\\elite\\elite special": 14, "characters\\flood_infection\\flood_infection": 295, "characters\\floodcarrier\\floodcarrier": 25, "characters\\floodcombat elite\\floodcombat elite": 129, "characters\\floodcombat_human\\floodcombat_human": 84, "characters\\grunt\\grunt": 87, "characters\\grunt\\grunt specops": 9, "characters\\hunter\\hunter": 4, "characters\\jackal\\jackal": 49, "characters\\sentinel\\sentinel": 21}
     EXPECTED_SKIPS = {
         "ai_go_to_vehicle": 2, "ai_prefer_target": 7, "ai_vehicle_encounter": 12, "ai_vehicle_enterable_actor_type": 9, "ai_vehicle_enterable_distance": 11, "chill_woman": 1,
         "custom_animation": 3, "damage_object": 5, "device_set_never_appears_locked": 4, "handoff": 1, "object_set_scale": 1, "object_teleport": 1, "objects_attach": 1,
@@ -215,14 +213,12 @@ class RealC40Tests(_MapCase, unittest.TestCase):
 @needs("d20")
 class RealD20Tests(_MapCase, unittest.TestCase):
     NAME, MAP_INDEX = "d20", 8
-    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 83, 20, 62, 581, 50, 8, 2, 24
+    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 83, 20, 62, 607, 50, 8, 2, 24
     SPAWN_ACTOR, NONSWARM, DIV = 19, 10, 1
     WINS = ("enc7_2",)
     BSPS = ("d20_start", "d20_exterior", "d20_muster", "d20_hangar", "d20_control")
     STARTS = (0, 2, 3, 4)   # the exterior (1) has no player start and no switch volume leads to it: a script switches there
-    UNITS = {"characters\\elite\\elite": 34, "characters\\elite\\elite special": 19, "characters\\flood_infection\\flood_infection": 222, "characters\\floodcarrier\\floodcarrier": 54,
-             "characters\\floodcombat elite\\floodcombat elite": 79, "characters\\floodcombat_human\\floodcombat_human": 77, "characters\\grunt\\grunt": 60,
-             "characters\\grunt\\grunt specops": 32, "characters\\hunter\\hunter": 4}
+    UNITS = {"characters\\elite\\elite": 36, "characters\\elite\\elite special": 19, "characters\\flood_infection\\flood_infection": 242, "characters\\floodcarrier\\floodcarrier": 55, "characters\\floodcombat elite\\floodcombat elite": 81, "characters\\floodcombat_human\\floodcombat_human": 77, "characters\\grunt\\grunt": 60, "characters\\grunt\\grunt specops": 33, "characters\\hunter\\hunter": 4}
     EXPECTED_SKIPS = {
         "ai_go_to_vehicle": 1, "ai_link_activation": 7, "ai_maneuver": 3, "ai_vehicle_enterable_distance": 2, "cinematic_set_title": 3, "custom_animation": 5,
         "effect_new_on_object_marker": 1, "garbage_collect_now": 5, "object_can_take_damage": 1, "object_cannot_take_damage": 4, "object_create_containing": 2,
@@ -236,12 +232,12 @@ class RealD20Tests(_MapCase, unittest.TestCase):
 @needs("c10")
 class RealC10Tests(_MapCase, unittest.TestCase):
     NAME, MAP_INDEX = "c10", 5
-    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 99, 15, 83, 1209, 25, 45, 0, 69
+    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 99, 15, 83, 1249, 25, 45, 0, 69
     SPAWN_ACTOR, NONSWARM, DIV = 0, 0, 0
     WINS = ("mission_swamp_b",)
     BSPS = ('c10_exteriora', 'c10_interiora', 'c10_interiorb', 'c10_interiorc', 'c10_interiord', 'c10_exteriorb')
     STARTS = (0, 1, 2, 3, 4, 5)
-    UNITS = {"characters\\flood_infection\\flood_infection": 63, "characters\\flood_infection\\flood_infection nopop": 765, "characters\\floodcombat elite\\floodcombat elite": 214, "characters\\floodcombat_human\\floodcombat_human": 35, "characters\\grunt\\grunt": 60, "characters\\jackal\\jackal": 43, "characters\\jackal\\jackal major": 1, "characters\\marine\\marine": 22, "characters\\monitor\\monitor": 2, "characters\\sentinel\\sentinel": 4}
+    UNITS = {"characters\\flood_infection\\flood_infection": 63, "characters\\flood_infection\\flood_infection nopop": 802, "characters\\floodcombat elite\\floodcombat elite": 217, "characters\\floodcombat_human\\floodcombat_human": 35, "characters\\grunt\\grunt": 60, "characters\\jackal\\jackal": 43, "characters\\jackal\\jackal major": 1, "characters\\marine\\marine": 22, "characters\\monitor\\monitor": 2, "characters\\sentinel\\sentinel": 4}
     EXPECTED_SKIPS = {"ai_allegiance": 1, "ai_attach": 1, "ai_disregard": 3, "ai_maneuver": 2, "camera_set_first_person": 4, "cinematic_screen_effect_set_video": 3, "cinematic_set_title": 10, "custom_animation": 20, "device_set_position": 1, "effect_new_on_object_marker": 1, "game_difficulty_get_real": 1, "garbage_collect_now": 7, "object_cannot_take_damage": 3, "object_create_anew_containing": 5, "object_destroy_containing": 8, "object_pvs_activate": 12, "object_set_scale": 5, "object_teleport": 22, "objects_attach": 12, "objects_detach": 5, "recording_kill": 17, "recording_play": 28, "recording_play_and_delete": 1, "recording_play_and_hover": 1, "recording_time": 2, "set": 3, "sound_class_set_gain": 72, "unit_custom_animation_at_frame": 5, "unit_get_custom_animation_time": 8, "unit_get_health": 1, "unit_impervious": 6, "unit_set_current_vitality": 1, "unit_set_enterable_by_player": 1, "unit_set_maximum_vitality": 1, "unit_set_seat": 1, "unit_stop_custom_animation": 7, "unit_suspended": 6, "vehicle_hover": 2}
 
 
@@ -251,12 +247,12 @@ class RealC20Tests(_MapCase, unittest.TestCase):
     # c20 has 357 machines: a save with every one changed AND every track asleep AND every spawn placed does not fit 14,208 B even with no unit (save_pack refuses it, the save
     # is not written, as b40's absolute worst); 250 changed devices fit with 56 units kept. An open risk for a very late c20 save (docs/CAMPAIGN_RUNTIME.md).
     SAVE_DEVICES = 250
-    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 150, 29, 120, 847, 47, 3, 0, 29
+    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 150, 29, 120, 854, 47, 3, 0, 29
     SPAWN_ACTOR, NONSWARM, DIV = 49, 4, 0
     WINS = ("enc7_10",)
     BSPS = ('c20_1', 'c20_2', 'c20_3', 'c20_4')
     STARTS = (0, 1, 2, 3)
-    UNITS = {"characters\\flood_infection\\flood_infection": 392, "characters\\floodcarrier\\floodcarrier": 175, "characters\\floodcombat elite\\floodcombat elite": 128, "characters\\floodcombat_human\\floodcombat_human": 113, "characters\\monitor\\monitor": 4, "characters\\sentinel\\sentinel": 35}
+    UNITS = {"characters\\flood_infection\\flood_infection": 396, "characters\\floodcarrier\\floodcarrier": 178, "characters\\floodcombat elite\\floodcombat elite": 128, "characters\\floodcombat_human\\floodcombat_human": 113, "characters\\monitor\\monitor": 4, "characters\\sentinel\\sentinel": 35}
     EXPECTED_SKIPS = {"ai_attach_free": 2, "ai_command_list_by_unit": 3, "ai_follow_distance": 1, "ai_maneuver": 3, "cinematic_set_title": 6, "custom_animation": 3, "damage_object": 10, "effect_new_on_object_marker": 1, "game_difficulty_get_real": 1, "object_cannot_take_damage": 1, "object_pvs_activate": 2, "object_pvs_set_camera": 1, "object_set_permutation": 2, "object_set_scale": 5, "object_teleport": 4, "objects_attach": 3, "scenery_animation_start": 1, "sound_class_set_gain": 6, "time_code_show": 1, "time_code_start": 1, "unit_get_custom_animation_time": 1}
 
 
@@ -264,12 +260,12 @@ class RealC20Tests(_MapCase, unittest.TestCase):
 class RealD40Tests(_MapCase, unittest.TestCase):
     NAME, MAP_INDEX = "d40", 9
     UNRESOLVED = [("enc2_2_cov", "squad2")]   # actor type -1 (OpenCE encounter_place_actor :3235 places nothing)
-    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 136, 16, 120, 982, 57, 8, 0, 56
+    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 136, 16, 120, 991, 57, 8, 0, 56
     SPAWN_ACTOR, NONSWARM, DIV = 12, 0, 0
     WINS = ("endgame_cinematics",)
     BSPS = ('d40a', 'd40b', 'd40c', 'd40d', 'd40e', 'd40f', 'd40g', 'd40h', 'd40_terrain', 'd40_space')
     STARTS = (0, 1, 2, 3, 4, 5, 6, 7)
-    UNITS = {"characters\\elite\\elite special": 23, "characters\\flood_infection\\flood_infection": 610, "characters\\floodcarrier\\floodcarrier": 23, "characters\\floodcombat elite\\floodcombat elite": 99, "characters\\floodcombat_human\\floodcombat_human": 82, "characters\\grunt\\grunt specops": 59, "characters\\hunter\\hunter": 8, "characters\\monitor\\monitor": 1, "characters\\monitor\\monitor_no_light": 1, "characters\\sentinel\\sentinel": 76}
+    UNITS = {"characters\\elite\\elite special": 23, "characters\\flood_infection\\flood_infection": 617, "characters\\floodcarrier\\floodcarrier": 23, "characters\\floodcombat elite\\floodcombat elite": 100, "characters\\floodcombat_human\\floodcombat_human": 82, "characters\\grunt\\grunt specops": 59, "characters\\hunter\\hunter": 8, "characters\\monitor\\monitor": 1, "characters\\monitor\\monitor_no_light": 1, "characters\\sentinel\\sentinel": 77}
     EXPECTED_SKIPS = {"ai_detach": 1, "ai_go_to_vehicle": 1, "ai_link_activation": 6, "ai_maneuver": 1, "ai_vehicle_encounter": 2, "breakable_surfaces_enable": 3, "breakable_surfaces_reset": 2, "cinematic_set_title": 4, "custom_animation": 24, "damage_object": 10, "device_get_power": 8, "effect_new": 155, "effect_new_on_object_marker": 2, "game_difficulty_get_real": 1, "numeric_countdown_timer_set": 1, "numeric_countdown_timer_stop": 1, "object_can_take_damage": 4, "object_cannot_take_damage": 4, "object_create_anew_containing": 1, "object_create_containing": 1, "object_destroy_all": 1, "object_pvs_activate": 6, "object_set_permutation": 4, "object_set_ranged_attack_inhibited": 1, "object_teleport": 12, "objects_attach": 2, "objects_detach": 2, "recording_kill": 2, "recording_play": 6, "recording_time": 4, "scenery_animation_start": 1, "sound_class_set_gain": 2, "unit_custom_animation_at_frame": 2, "unit_get_custom_animation_time": 4, "unit_get_health": 8, "unit_set_emotion": 11, "unit_set_seat": 1, "unit_stop_custom_animation": 6, "unit_suspended": 11, "vehicle_hover": 1}   # x70_finale is no skip: its call is the movie of the difficulty (CINEMATIC_SCENES)
 
     def test_the_ending_is_two_baked_scenes(self):

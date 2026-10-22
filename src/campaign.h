@@ -20,7 +20,7 @@
 #define CAMPAIGN_DISC2_MAP 5         /* map.h index of c10, the first map of disc 2 */
 #define CAMPAIGN_MAX_OBJECTS 640   /* a10 needs 522, b40 491; level.c DEVICE_NAMES must equal this */
 #define CAMPAIGN_MAX_GROUPS 32     /* scenario device groups (a50 has 26) */
-#define CAMPAIGN_MAX_SPAWNS 1216  /* c10 1196 rows, d40 947, c20 847, a50 711 (one per placed starting location, tools/assets/convert_campaign.py MAX_SPAWNS; OpenCE places one unit per location,
+#define CAMPAIGN_MAX_SPAWNS 1280  /* c10 1249 rows, d40 958, c20 854, c40 781 (one per actor of the largest difficulty count, encounters.c:2205, tools/assets/convert_campaign.py MAX_SPAWNS; OpenCE places one unit per actor,
                                    * an infection form's too: actors.c:2650 actor_swarm_attach_unit); a multiple of 32 (the spawn bit arrays). Only the snapshot's arrays are this size; the heavy
                                    * per-spawn tables (ai.h ai_state_t, gameplay.h persistent records, level.c scratch) are sized to the campaign's rows at load */
 #define CAMPAIGN_DISC1_SPAWNS 768  /* the row limit of the maps before c10 (map index < CAMPAIGN_DISC2_MAP, convert_campaign.py enforces it): their save files keep the 768 row layout of
@@ -212,6 +212,12 @@ typedef struct { char name[32]; float pos[3], yaw, pitch; uint32_t bsp; } campai
  * placement_t.lod; 3 is invalid, the package is rejected). A Dreamcast departure (docs/PERF_NOTES.md), drawing only. */
 #define CAMPAIGN_SPAWN_LOD_SHIFT 1u
 #define CAMPAIGN_SPAWN_LOD_MASK (3u << CAMPAIGN_SPAWN_LOD_SHIFT)
+/* flags bits 3-6: bit CAMPAIGN_SPAWN_SKIP_SHIFT + d set = the row is not placed on difficulty d (0 easy .. 3 impossible). OpenCE ai/encounters.c:2205
+ * encounter_create places min_count actors of a squad on easy and normal, (min_count + max_count) / 2 on hard, max_count on impossible; the package holds a
+ * row for every actor of the largest count (tools/assets/convert_campaign.py squad_difficulty_counts) and marks those a difficulty does not place. Such a row is
+ * never placed on that difficulty and never counted, as CAMPAIGN_SPAWN_DISABLED. */
+#define CAMPAIGN_SPAWN_SKIP_SHIFT 3u
+#define CAMPAIGN_SPAWN_SKIP_MASK (15u << CAMPAIGN_SPAWN_SKIP_SHIFT)
 /* flags bits 8..: the scenario object name + 1 of a named biped the scripts attach to this spawn's squad (work item E). 0: an ordinary spawn. The ai_place of its encounter or squad does not
  * create it; the CAMP_SPAWN of its CAMP_AI_NAMED reference does (the script's object_create). Dreamcast row: OpenCE creates the unit with object_create and makes it an actor with ai_attach. */
 #define CAMPAIGN_SPAWN_NAMED_SHIFT 8u

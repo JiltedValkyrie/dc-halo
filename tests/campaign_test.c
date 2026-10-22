@@ -1178,7 +1178,7 @@ static void test_a30_route(campaign_t *c) {
     CHECK(start!=NULL);
     if(!start) return;
     memcpy(pos,start->pos,12);
-    CHECK(c->track_count==105 && c->spawn_count==229 && c->group_count==2);   /* save_cave_bridge is woken by the cave bridge scene since C3 */
+    CHECK(c->track_count==105 && c->spawn_count==230 && c->group_count==2);   /* save_cave_bridge is woken by the cave bridge scene since C3 */
     simulate_frame(c,pos,0,movies,&checkpoints);
     /* P-C5 (F3): mission_a30 starts with cutscene_intro, 635 ticks of fades, camera points and sleeps (the camera_time waits are 0 here); the player stands in lz_lifeboat meanwhile */
     for(unsigned f=0;f<700;++f) { ++sim_frames;simulate_frame(c,pos,1.0f/30.0f,movies,&checkpoints); }
@@ -1426,14 +1426,14 @@ static void test_map_driven_names(void) {
     campaign_free(&c);
 }
 
-/* spawn flags: bit 0 disabled, bits 1-2 the dce-map-editor LOD (1 high, 2 low); 3 and any other bit reject the package */
+/* spawn flags: bit 0 disabled, bits 1-2 the dce-map-editor LOD (1 high, 2 low), bits 3-6 the difficulties that do not place the row; LOD 3 and any other bit (7) reject the package */
 static void test_spawn_lod_flags(void) {
     static campaign_track_t tracks[1];
     static campaign_instruction_t code[1];
     static const campaign_predicate_t predicates[]={{CAMP_P_CONST,0,1}};
     static campaign_spawn_t spawns[2];
     static const uint32_t flags[][2]={{CAMPAIGN_SPAWN_DISABLED|(1u<<CAMPAIGN_SPAWN_LOD_SHIFT),2u<<CAMPAIGN_SPAWN_LOD_SHIFT},
-                                      {3u<<CAMPAIGN_SPAWN_LOD_SHIFT,0},{1u<<3,0}};
+                                      {3u<<CAMPAIGN_SPAWN_LOD_SHIFT,0},{1u<<7,0}};
     unsigned k;
     tracks[0]=(campaign_track_t){0,1,0,{0}};
     snprintf(tracks[0].name,sizeof(tracks[0].name),"t0");
@@ -1448,6 +1448,33 @@ static void test_spawn_lod_flags(void) {
         if(k==0) CHECK(((c.spawns[0].flags&CAMPAIGN_SPAWN_LOD_MASK)>>CAMPAIGN_SPAWN_LOD_SHIFT)==1 &&
                        ((c.spawns[1].flags&CAMPAIGN_SPAWN_LOD_MASK)>>CAMPAIGN_SPAWN_LOD_SHIFT)==2 &&
                        (c.spawns[0].flags&CAMPAIGN_SPAWN_DISABLED));
+        campaign_free(&c);
+    }
+    package_spawns=NULL;package_spawn_count=0;
+}
+
+/* encounters.c:2205 encounter_create places min_count actors on easy and normal, (min + max) / 2 on hard, max_count on impossible: a row whose
+ * CAMPAIGN_SPAWN_SKIP_SHIFT + difficulty bit is set is not placed by the ai_place of its squad on that difficulty, the others are. */
+static void test_spawn_difficulty_rows(void) {
+    static campaign_track_t one[1]={{0,2,0,"d"}};
+    static campaign_instruction_t code[2]={ {CAMP_OP_EVENT,CAMP_SPAWN,1,0,0}, {CAMP_OP_END,0,0,0,0} };   /* ai_place of encounter 1 */
+    static const campaign_predicate_t predicates[1]={{CAMP_P_CONST,0,1}};
+    static campaign_spawn_t spawns[3];
+    CHECK(CAMPAIGN_SPAWN_SKIP_SHIFT==3u && CAMPAIGN_SPAWN_SKIP_MASK==0x78u);
+    memset(spawns,0,sizeof(spawns));
+    for(unsigned k=0;k<3;++k) { spawns[k].id=k;spawns[k].encounter=1; }
+    spawns[1].flags=(1u|2u)<<CAMPAIGN_SPAWN_SKIP_SHIFT;          /* a squad of min 1, max 3: row 1 not on easy and normal */
+    spawns[2].flags=(1u|2u|4u)<<CAMPAIGN_SPAWN_SKIP_SHIFT;       /* row 2 on impossible only */
+    package_spawns=spawns;package_spawn_count=3;
+    for(unsigned d=0;d<4;++d) {
+        campaign_t c={0};
+        CHECK(load_package(&c,one,1,code,2,predicates,1)==0);
+        campaign_start(&c,d);
+        campaign_event_t e={1,CAMP_SPAWN,1,0,0};
+        c.pending=e;c.pending_valid=1;c.pending_track=CAMPAIGN_NONE;
+        CHECK(campaign_ack(&c,1)==0);
+        CHECK(campaign_spawn_alive(&c,0) && campaign_spawn_alive(&c,1)==(d>=2) && campaign_spawn_alive(&c,2)==(d==3));
+        CHECK(!campaign_spawn_placed(&c,2) || d==3);              /* never placed: never counted */
         campaign_free(&c);
     }
     package_spawns=NULL;package_spawn_count=0;
@@ -1611,6 +1638,7 @@ int main(int argc,char **argv) {
     test_vehicle_events_are_validated();
     test_skip_window_and_damage();
     test_named_spawns();
+    test_spawn_difficulty_rows();
     test_dropship_landing();
     test_hud_timer();
     if(argc>1) {

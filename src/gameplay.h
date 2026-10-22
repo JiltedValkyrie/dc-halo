@@ -13,7 +13,7 @@
  * GP_MAX_DROP_RESIDENT of them. a30's crash site has 20 placed pickups within 3 wu of one spot (tools/assets/audit_a30_spawns.py), so 20 + 16 drops fit. */
 #define GP_MAX_PICKUPS 40
 #define GP_MAX_DROP_RESIDENT 16
-#define GP_MAX_PERSISTENT 1216  /* the largest persistent pool, >= CAMPAIGN_MAX_SPAWNS (tests/stream_test.c checks it); the pool itself is sized at load (gameplay_reserve) */
+#define GP_MAX_PERSISTENT 1280  /* the largest persistent pool, >= CAMPAIGN_MAX_SPAWNS (tests/stream_test.c checks it); the pool itself is sized at load (gameplay_reserve) */
 #define GP_DEFAULT_PERSISTENT 768   /* the pool gameplay_init makes when the state has none (an Alpha map, the host tests): today's size */
 #define GP_MAX_PICKUP_SAVE 768  /* placed and dropped pickups the state remembers: not tied to the spawn rows */
 #define GP_MAX_WAYPOINTS 8

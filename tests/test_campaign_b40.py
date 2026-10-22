@@ -110,16 +110,16 @@ class RealB40Tests(unittest.TestCase):
 
     def test_spawns_fit_the_tables(self):
         """628 rows (OpenCE zero-count squads place nothing: 649 without OPENCE_ZERO_COUNT) against the disc 1 limit CAMPAIGN_DISC1_SPAWNS 768. No squad is unresolved any more."""
-        self.assertEqual(628, self.report["counts"][3])
-        self.assertLessEqual(628, cc.MAX_SPAWNS)
+        self.assertEqual(630, self.report["counts"][3])
+        self.assertLessEqual(630, cc.MAX_SPAWNS)
         self.assertEqual([], self.report["audit"]["unresolved_spawns"])
         self.assertIn("#define CAMPAIGN_DISC1_SPAWNS 768", (ROOT / "src/campaign.h").read_text(encoding="utf-8"))   # the disc 1 row limit (CAMPAIGN_MAX_SPAWNS is 1216 since the disc 2 spawn tables)
-        self.assertLessEqual(628 + 24, 768)
+        self.assertLessEqual(630 + 24, 768)
         units = {}
         for s in self.report["audit"]["spawns"]:
             units[s["unit"]] = units.get(s["unit"], 0) + 1
         self.assertEqual(340, units["characters\\grunt\\grunt"])
-        self.assertEqual(125, units["characters\\jackal\\jackal"])
+        self.assertEqual(126, units["characters\\jackal\\jackal"])
 
     def test_the_global_table_fits_with_its_scratch_slots(self):
         comp = self.report["compiler"]
@@ -159,7 +159,7 @@ class RealB40Tests(unittest.TestCase):
 
     def test_built_package_is_the_compile(self):
         p = cc.read_package(SOURCE / "b40.dccp")
-        self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"])), (cc.VERSION, 0, 628, 170))
+        self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"])), (cc.VERSION, 0, 630, 170))
         self.assertEqual(sum(1 for t in p["tracks"] if t[2] & cc.TRACK_DORMANT), 152)
         names = [r[0].split(b"\0")[0] for r in p["points"]]
         self.assertEqual([n for n in names if n.startswith(b"__start_")], [f"__start_{i}".encode() for i in range(13)])

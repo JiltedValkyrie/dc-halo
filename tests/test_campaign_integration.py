@@ -49,7 +49,8 @@ class CampaignIntegrationTests(unittest.TestCase):
 #include "map.h"
 #include "vehicle.h"
 #define map_data_load() 0   /* the a10 package needs no map.bin here: the harness passes its own paths */
-static void loading_set_banner(const char *text) { (void)text; }
+static const char *banner_text;   /* the last notice level_campaign put on the loading screen */
+static void loading_set_banner(const char *text) { if (text) banner_text = text; }
 static campaign_t campaign;
 static gameplay_t gameplay;
 static gameplay_world_t combat_world;   /* level.c: CAMP_KILL kills through the real combat world (M4); the harness has no collision callbacks */
@@ -396,6 +397,15 @@ int main(int argc,char **argv) {
             assert(set_map_calls==1 && set_map_last==continues[i].expect && map_current()==continues[i].expect && campaign.state.difficulty==1);
         }
         free(won);vmu_size=0;map_select(MAP_A10);
+        /* a save of another build of the package (save_apply refuses it, as the harness stub always does): nothing of it is applied, the level starts anew at the
+           saved difficulty, no error, and the loading screen says so (the per-difficulty squads of encounters.c:2205 changed every package) */
+        save_t *old=calloc(1,sizeof(*old));assert(old);
+        old->map=0;old->difficulty=2;old->won=0;old->bsp=0;
+        vmu_size=save_pack(old,vmu_blob,sizeof(vmu_blob));assert(vmu_size);
+        banner_text=NULL;campaign_error[0]=0;set_map_calls=0;
+        assert(level_campaign(5,3,NULL,NULL,180)==1);
+        assert(map_current()==MAP_A10 && campaign.state.difficulty==2 && campaign_valid && !campaign_error[0] && banner_text && strstr(banner_text,"ANOTHER VERSION"));
+        free(old);vmu_size=0;
     }
     campaign_free(&campaign);
     fail_scene_load=1;

@@ -13,7 +13,7 @@ typedef char check_spawn_size[sizeof(campaign_spawn_t) == 156 ? 1 : -1];   /* ve
 typedef char check_door_size[sizeof(campaign_door_t) == 128 ? 1 : -1];   /* version 4 */
 typedef char check_group_size[sizeof(campaign_group_t) == 40 ? 1 : -1];
 typedef char check_track_size[sizeof(campaign_track_t) == 44 ? 1 : -1];
-typedef char check_snapshot_size[sizeof(campaign_snapshot_t) == 22248 ? 1 : -1];   /* + the HUD timer: 22248; 1216 spawns (disc 2): 22232; 768 spawns: 17192 (the save of a disc 1 map still writes 768 rows, savegame.c); version 6: 192 tracks (16804 with 160), version 5: 160 tracks, 64 conversations, dormant bits, 768 spawns (CAMPAIGN_MAX_SPAWNS was 512: 13924; host and SH4 agree: 4 byte members only) */
+typedef char check_snapshot_size[sizeof(campaign_snapshot_t) == 22968 ? 1 : -1];   /* 1280 spawns (the per-difficulty squads): 22968; + the HUD timer: 22248; 1216 spawns (disc 2): 22232; 768 spawns: 17192 (the save of a disc 1 map still writes 768 rows, savegame.c); version 6: 192 tracks (16804 with 160), version 5: 160 tracks, 64 conversations, dormant bits, 768 spawns (CAMPAIGN_MAX_SPAWNS was 512: 13924; host and SH4 agree: 4 byte members only) */
 
 static int finite_float(float value) {
     union { float f; uint32_t u; } bits;
@@ -481,7 +481,7 @@ static int validate(campaign_t *c) {
     for (i=0; i<c->spawn_count; ++i) {
         campaign_spawn_t *s=c->spawns+i;
         if (s->id!=i || s->bsp>=CAMPAIGN_MAX_BSPS || s->encounter>=CAMPAIGN_MAX_ENCOUNTERS || s->kind>10 || s->faction>CAMPAIGN_FACTION_LAST) return 0;   /* kind: gameplay.h GP_CREW..GP_MONITOR (10); faction GP_NEUTRAL..GP_UNUSED6 */
-        if ((s->flags&~(CAMPAIGN_SPAWN_DISABLED|CAMPAIGN_SPAWN_LOD_MASK|(CAMPAIGN_SPAWN_NAMED_MAX<<CAMPAIGN_SPAWN_NAMED_SHIFT))) ||
+        if ((s->flags&~(CAMPAIGN_SPAWN_DISABLED|CAMPAIGN_SPAWN_LOD_MASK|CAMPAIGN_SPAWN_SKIP_MASK|(CAMPAIGN_SPAWN_NAMED_MAX<<CAMPAIGN_SPAWN_NAMED_SHIFT))) ||
             (s->flags&CAMPAIGN_SPAWN_LOD_MASK)==CAMPAIGN_SPAWN_LOD_MASK) return 0;
         for (j=0;j<3;++j) if (!finite_float(s->pos[j])) return 0;
         if (!finite_float(s->yaw)) return 0;
@@ -915,6 +915,7 @@ int campaign_ack(campaign_t *c, uint32_t id) {
             else if (event->type==CAMP_SPAWN) {
                 if (i>=campaign_package_spawns(c)) continue;   /* a runtime row is made by its parent's destruction, never by ai_place (campaign.h) */
                 if (c->spawns[i].flags&CAMPAIGN_SPAWN_DISABLED) continue;   /* editor-disabled: never placed, never counted */
+                if (c->state.difficulty<4 && (c->spawns[i].flags>>(CAMPAIGN_SPAWN_SKIP_SHIFT+c->state.difficulty)&1u)) continue;   /* not placed on this difficulty (encounters.c:2205) */
                 if ((c->spawns[i].flags>>CAMPAIGN_SPAWN_NAMED_SHIFT) && (event->arg>>30)!=3) continue;   /* a named biped is made by its object_create, not by the ai_place of its encounter */
                 if (!bit_get(c->state.spawn_active,i) || bit_get(c->state.spawn_dead,i)) {
                     c->state.spawn_body_vitality[i]=1.0f;

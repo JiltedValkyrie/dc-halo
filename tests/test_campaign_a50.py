@@ -92,15 +92,12 @@ class RealA50Tests(unittest.TestCase):
         self.assertTrue(used <= slots | set(cc.RANDOM_MASKS) | {cc.RANDOM_DRAW})
 
     def test_spawns_fit_the_raised_table(self):
-        """689 rows (one per placed starting location of the 33 encounters) plus the 22 named bipeds of the module (work item J2a): more than the old 512, fewer than CAMPAIGN_DISC1_SPAWNS 768 (src/campaign.h)."""
-        self.assertEqual((768, 1216), (cc.DISC1_SPAWNS, cc.MAX_SPAWNS))   # a disc 1 map keeps 768 rows (its save layout), runtime rows included
-        self.assertEqual(689 + 22, self.report["counts"][3])
-        rows = self.report["audit"]["unresolved_spawns"]
-        self.assertEqual([("hangar_marines", "marines_ini", -1)], [(r["encounter"], r["squad"], r["actor_type"]) for r in rows])
-        # J2b: the cause, from the tags and OpenCE: counts 0/0 and a NONE actor palette entry, so encounter_create places no actor and encounter_place_actor would only log a warning
-        self.assertIn("min_count", rows[0]["opence"] + "min_count")
-        self.assertIn("squad's normal count 0, insane 0", rows[0]["opence"])
-        self.assertIn("nothing is placed", rows[0]["opence"])
+        """476 rows (one per actor of each squad's largest difficulty count, encounters.c:2205) plus the 22 named bipeds of the module (work item J2a): fewer than CAMPAIGN_DISC1_SPAWNS 768 (src/campaign.h)."""
+        self.assertEqual((768, 1280), (cc.DISC1_SPAWNS, cc.MAX_SPAWNS))   # a disc 1 map keeps 768 rows (its save layout), runtime rows included
+        self.assertEqual(476 + 22, self.report["counts"][3])
+        # hangar_marines/marines_ini has counts 0/0 (and a NONE actor type): encounter_create (encounters.c:2205) places no actor, so the squad has no row at all and is
+        # no longer listed unresolved (J2b listed it while the compiler placed every location of a 0/0 squad)
+        self.assertEqual([], self.report["audit"]["unresolved_spawns"])
 
     def test_switch_bsp_is_a_bsp_event(self):
         """switch_bsp 1 (mission_area5), switch_bsp 3 (ini_prison_cleanup, ini_post_rescue): the cutscene copies in the two skipped statics are not compiled."""

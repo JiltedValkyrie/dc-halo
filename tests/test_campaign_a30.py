@@ -229,14 +229,15 @@ class RealA30Tests(unittest.TestCase):
             return cc.read_package(path)
 
     def test_spawns_stream_in_both_bsps(self):
-        """228 placed units across the two BSPs (92 in a30_a, 136 in a30_b), the named biped gunner (work item E, a30_a: one more row of first_marine/left_back, last in the table), and
-        the 6 locations of the one unresolved squad: 235 precomputed. OPENCE_ZERO_COUNT: the 22 units that the compiler used to add for the squads with counts 0/0 (OpenCE places none,
+        """229 squad rows across the two BSPs (92 in a30_a, 137 in a30_b: river_wave/wave_1_elite_2 places 2 actors on impossible at its 1 location, encounters.c:2205, so the
+        location is used twice), the named biped gunner (work item E, a30_a: one more row of first_marine/left_back, last in the table), and the 6 locations of the one
+        unresolved squad: 236. OPENCE_ZERO_COUNT: the 22 units that the compiler used to add for the squads with counts 0/0 (OpenCE places none,
         encounters.c:2158) are gone: wave_2_grunt 5, the 2 cave bridge jackal squads 10, river wounded_marine 1, the 6 final_banshee pilots."""
         package = self.package_of_the_dry_run()
-        self.assertEqual(229, len(package["spawns"]))
-        self.assertEqual({0: 93, 1: 136}, {b: sum(1 for s in package["spawns"] if s[6] == b) for b in (0, 1)})
+        self.assertEqual(230, len(package["spawns"]))
+        self.assertEqual({0: 93, 1: 137}, {b: sum(1 for s in package["spawns"] if s[6] == b) for b in (0, 1)})
         self.assertLessEqual(len(package["spawns"]), 768)                            # CAMPAIGN_MAX_SPAWNS
-        self.assertEqual(235, len(package["spawns"]) + 6)
+        self.assertEqual(236, len(package["spawns"]) + 6)
         self.assertEqual((cc.VERSION, 0), (package["version"], package["flags"]))
 
     def test_a_squad_with_counts_zero_places_nothing_as_in_opence(self):
@@ -330,7 +331,7 @@ class RealA30Tests(unittest.TestCase):
         self.assertEqual(1, len(named))
         spawn = named[0]
         self.assertEqual(((gunner + 1) << 8, 0, 1), (spawn[-1], spawn[1], spawn[2]))   # flags: the object name + 1; encounter first_marine (0), squad left_back (1)
-        self.assertEqual(228, package["spawns"].index(spawn))                          # after every encounter row: the ids of the other 228 units did not move
+        self.assertEqual(229, package["spawns"].index(spawn))                          # after every encounter row
         self.assertEqual(1, spawn[7])                                                  # a marine
         audit_rows = [r for r in self.report["audit"]["spawns"] if r.get("named")]
         self.assertEqual(["gunner"], [r["named"] for r in audit_rows])

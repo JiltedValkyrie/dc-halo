@@ -186,7 +186,7 @@ class RoundTrips(unittest.TestCase):
 # 768 x 32 B x 2, campaign_spawn_pos 768 x 12 B, the snapshot 17,192 B x 2, landing 1,536 B (populate_actors' 6.9 KB of candidates and seat marks were on the stack).
 # Today: rows x 73 x 2 + rows x 32 x 2 + rows x 21 (heap scratch) + 22,232 x 2 + 2,432.
 OLD = 768 * 73 * 2 + 768 * 32 * 2 + 768 * 12 + 17192 * 2 + 1536
-DELTA = {"a10": -100384, "a30": -100384, "a50": 10496, "b30": -100384, "b40": -11680, "c40": 10496, "d20": -19072}
+DELTA = {"a10": -98912, "a30": -98912, "a50": -39776, "b30": -98912, "b40": -10208, "c10": 137632, "c20": 48928, "c40": 34144, "d20": -10208, "d40": 78496}   # the per-difficulty squads (encounters.c:2205): rows per map changed, the snapshot is 1280 rows
 
 
 def rows(name):
@@ -206,10 +206,10 @@ class RamPerMap(unittest.TestCase):
                 missing.append(name)
                 continue
             r = rows(name)
-            new = r * 73 * 2 + r * 32 * 2 + r * 21 + 22232 * 2 + 2432
+            new = r * 73 * 2 + r * 32 * 2 + r * 21 + 22968 * 2 + 2432
             self.assertEqual(delta, new - OLD, f"{name}: {r} rows")
-        for name in ("a10", "a30", "b30", "b40", "d20"):
-            self.assertLess(DELTA[name], 0, name)   # lower than before; a50 and c40 (736 rows) pay 10.3 KB (the lead accepted it)
+        for name in ("a10", "a30", "a50", "b30", "b40", "d20"):
+            self.assertLess(DELTA[name], 0, name)   # lower than the fixed layout; c10, c20, c40, d40 pay for their rows (per-difficulty squads)
         if missing:   # a clean checkout has no assets_build: say which maps went unchecked instead of passing quietly
             self.skipTest(f"packages not built, RAM not checked for: {', '.join(missing)}")
 

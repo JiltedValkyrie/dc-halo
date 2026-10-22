@@ -27,7 +27,7 @@ from inspect_campaign import PackedMap, plain, cstring, span
 
 NONE = 0xFFFFFFFF
 STAGE_GLOBAL = 127
-MAX_SPAWNS = 1216   # src/campaign.h CAMPAIGN_MAX_SPAWNS
+MAX_SPAWNS = 1280   # src/campaign.h CAMPAIGN_MAX_SPAWNS
 DISC1_SPAWNS = 768   # src/campaign.h CAMPAIGN_DISC1_SPAWNS: a map before c10 keeps the 768 row save layout (savegame.c save_spawn_rows); its runtime rows count too
 MAX_ENCOUNTERS = 96   # src/campaign.h CAMPAIGN_MAX_ENCOUNTERS: campaign.c validate refuses a spawn row of a higher encounter (c40 has 67 encounters, c20 81)
 DISC1_ENCOUNTERS = 64   # src/campaign.h CAMPAIGN_DISC1_ENCOUNTERS: a map before c10 keeps the 64 encounter save layout (savegame.c save_encounter_words)
@@ -324,6 +324,12 @@ def sfx_loops(manifest):
     for entry in manifest.get("entries", []): pak[entry["tag"]] = entry["pak"]
     return {sound["tag"] for sound in manifest.get("loops", []) if sound["tracks"] and
             pak.get(sound["tracks"][0].get("loop")) == "sfx"}
+
+
+def squad_difficulty_counts(squad):
+    """OpenCE ai/encounters.c:2205 encounter_create: the actors a squad places on easy, normal, hard, impossible (game_difficulty_level_get 0..3)."""
+    low, high = squad["normal diff count"], squad["insane diff count"]
+    return (low, low, (low + high) // 2, high)
 
 
 def scripted_sound_durations(manifest, map_name):
@@ -1844,6 +1850,7 @@ class Compiler:
 
 SPAWN_FLAG_DISABLED = 1   # src/campaign.h CAMPAIGN_SPAWN_DISABLED
 SPAWN_LOD_SHIFT = 1       # src/campaign.h CAMPAIGN_SPAWN_LOD_SHIFT: flags bits 1-2 the editor's LOD (0 auto, 1 high, 2 low)
+SPAWN_SKIP_SHIFT = 3      # src/campaign.h CAMPAIGN_SPAWN_SKIP_SHIFT: flags bits 3-6, bit 3 + d: the row is not placed on difficulty d (squad_difficulty_counts)
 SPAWN_ROW = "<9I4fI24fI"  # DCAM version 2: ... flags u32 last (version 1 rows had no flags)
 HEADER = "<4s15I"
 VERSION = 6   # 3: header word 13 = flags (FLAG_A10_STAGES), BSP indices up to 15; 4: machine rows (DOOR_ROW), group table (reserved[0] = count);
@@ -2220,13 +2227,13 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
         if bsp >= len(bsp_files): continue
         for si, squad in enumerate(encounter["squads"]):
             locations = squad["starting locations"]
-            # Original squad count limits preserved, deterministic first locations.
-            count = max(squad["normal diff count"], squad["insane diff count"])
-            if count <= 0 and not getattr(module, "OPENCE_ZERO_COUNT", False): count = len(locations)
-            # a30 (OPENCE_ZERO_COUNT): OpenCE places nothing for a squad whose counts are 0. encounters.c:2158 encounter_create takes `count = min_count` (Easy, Normal), the average (Hard) or
-            # `max_count` (Impossible) and runs `encounter_place_actor` that many times: 0 times for a 0/0 squad, wave_2_grunt (5 locations) among them. The fallback above gave the wave
-            # 11 units for the 8 passenger seats of the dropship; the 3 left in the air never died and `(> 3 (ai_living_count first_wave))` of mission_first never passed (no timeout).
-            for location in locations[:count]:
+            # OpenCE ai/encounters.c:2205 encounter_create: the squad places min_count actors on easy and normal ("normal diff count"), (min_count + max_count) / 2 on hard
+            # and max_count on impossible ("insane diff count"), one encounter_place_actor each, so a 0/0 squad places nothing (a30 wave_2_grunt). Each actor takes a starting
+            # location (encounters.c:1552 encounter_get_actor_starting_location: a random unused one, the set refilled when every location was used). Here: one row per actor of
+            # the largest count, row k at location k mod the location count, and SPAWN_SKIP_SHIFT bit d set when row k is not placed on difficulty d (k >= that difficulty's
+            # count): src/campaign.c skips it like an editor-disabled row. DEPARTURE: the locations in order, not OpenCE's random pick (no random number parity).
+            counts = squad_difficulty_counts(squad)
+            for k, location in enumerate([locations[k % len(locations)] for k in range(max(counts))] if locations else []):
                 actor_type = location["actor type"]
                 if actor_type < 0: actor_type = squad["actor type"]
                 if not 0 <= actor_type < len(palette):
@@ -2255,7 +2262,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
                         if command["atom type"] in ("go to", "go to and face", "move immediate") and 0<=point<len(commands["points"]):
                             waypoints.append(commands["points"][point]["position"])
                     waypoints=waypoints[:8]
-                flags = (SPAWN_FLAG_DISABLED if sid in disabled else 0) | lods.get(sid, 0) << SPAWN_LOD_SHIFT
+                flags = (SPAWN_FLAG_DISABLED if sid in disabled else 0) | lods.get(sid, 0) << SPAWN_LOD_SHIFT | sum(1 << (SPAWN_SKIP_SHIFT + d) for d in range(4) if k >= counts[d])
                 original_model = model
                 model = swapped.get(sid, model)
                 spawn_lists.append(command_index)
