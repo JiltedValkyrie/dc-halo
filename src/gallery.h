@@ -13,6 +13,7 @@
 #define DCE_GALLERY_H
 
 #include <stddef.h>
+#include <math.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -310,6 +311,30 @@ static inline int gallery_best_texture(const gallery_tex_t *e, uint32_t n, uint3
     if (alternatives) *alternatives = count;
     return best;
 }
+
+/* ---- TURN MODEL (user 2026-10-22: "no booby bounce": the chest spring answers the model's own motion, so a still pose never bounces) ----
+ * With the animation chord held (L + R) the right stick yaws the model about its vertical axis and the left stick slides it on the ground. The turn is
+ * free (it wraps); the slide stays within GALLERY_SLIDE_MAX of the model's radius and eases back to the centre once the stick is let go. */
+#define GALLERY_TURN_RATE 2.5f      /* radians a second at full stick */
+#define GALLERY_SLIDE_RATE 0.8f     /* radii a second at full stick */
+#define GALLERY_SLIDE_MAX 0.6f      /* radii: the farthest from the centre */
+#define GALLERY_SLIDE_RETURN 5.0f   /* per second: the ease back to the centre */
+static inline void gallery_slide_limit(float slide[2], float radius, int held, float dt) {
+    const float limit = GALLERY_SLIDE_MAX * radius, len = sqrtf(slide[0] * slide[0] + slide[1] * slide[1]);
+    if (len > limit && len > 0.0f) { slide[0] *= limit / len; slide[1] *= limit / len; }
+    if (!held) {
+        const float keep = 1.0f - GALLERY_SLIDE_RETURN * (dt < 0.1f ? dt : 0.1f);
+        slide[0] *= keep > 0.0f ? keep : 0.0f;
+        slide[1] *= keep > 0.0f ? keep : 0.0f;
+        if (fabsf(slide[0]) < 1e-5f) slide[0] = 0.0f;
+        if (fabsf(slide[1]) < 1e-5f) slide[1] = 0.0f;
+    }
+}
+
+/* ---- the VMUs (user 2026-10-22: "VMU screen 1 should say Push Y to Toggle HUD and VMU 2 should show the Halo VMU screen") ----
+ * LCDs in Maple order (vmu.c: the first VMU found is VMU 1): the first shows the text, every other the Halo screen the game shows. */
+enum { GALLERY_VMU_TEXT, GALLERY_VMU_LOGO };
+static inline int gallery_vmu_role(int index) { return index == 0 ? GALLERY_VMU_TEXT : GALLERY_VMU_LOGO; }
 
 /* ---- the gallery video profile (user 2026-10-22: "Xtreme settings for everything... ultra max everything", "like the Shenmue Passport") ----
  * The gallery runs on its own copy of video_t: every quality knob of the VIDEO tabs at its top value, whatever the player chose; the player's

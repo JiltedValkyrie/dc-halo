@@ -19,8 +19,8 @@ typedef struct {
  * it, the live screens on every call: call sparingly, maple traffic is slow. */
 void vmu_screens_show(const int *screens, const vmu_stats_t *stats);
 void vmu_screens_clear(void);   /* blank every LCD (level exit) */
-/* DREAMCAST MAGIC: centred text lines (the 3x5 font's letters) on every LCD, then the screens they replaced put back. */
-void vmu_text_show(const char *const *lines, int count);
+/* DREAMCAST MAGIC: centred text lines (the 3x5 font's letters) on the first VMU, the Halo screen on every other, then the screens they replaced put back. */
+void vmu_gallery_show(const char *const *lines, int count);
 void vmu_text_restore(void);
 /* The front VMUs' own buttons (KOS vmu_set_buttons_enabled): begin turns the poll on, end puts the driver's setting back; pressed returns the
  * VMU_* bits (dc/maple/vmu.h) that went down since the last call. A VMU docked in a standard pad has its buttons under the shell. */

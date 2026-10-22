@@ -171,6 +171,24 @@ int main(void) {
         CHECK(gallery_best_texture(pak, 9, 7, 0x90, &alts) == 2, "a derived index selects itself");
     }
 
+    /* the VMUs: the text on the first, the Halo screen on every other */
+    CHECK(gallery_vmu_role(0) == GALLERY_VMU_TEXT && gallery_vmu_role(1) == GALLERY_VMU_LOGO && gallery_vmu_role(2) == GALLERY_VMU_LOGO && gallery_vmu_role(7) == GALLERY_VMU_LOGO,
+          "vmu roles");
+
+    /* TURN MODEL: the slide is bounded and eases home, held or not */
+    {
+        float slide[2] = { 5.0f, 0.0f };
+        gallery_slide_limit(slide, 1.0f, 1, 0.016f);
+        CHECK(fabsf(slide[0] - GALLERY_SLIDE_MAX) < 1e-5f && slide[1] == 0.0f, "slide limit while held (%f)", slide[0]);
+        for (int i = 0; i < 20; i++) gallery_slide_limit(slide, 1.0f, 1, 0.016f);
+        CHECK(fabsf(slide[0] - GALLERY_SLIDE_MAX) < 1e-5f, "held: stays");
+        for (int i = 0; i < 200; i++) gallery_slide_limit(slide, 1.0f, 0, 0.016f);
+        CHECK(slide[0] == 0.0f && slide[1] == 0.0f, "let go: back at the centre (%f)", slide[0]);
+        float diag[2] = { 3.0f, 4.0f };
+        gallery_slide_limit(diag, 2.0f, 1, 0.016f);
+        CHECK(fabsf(sqrtf(diag[0] * diag[0] + diag[1] * diag[1]) - GALLERY_SLIDE_MAX * 2.0f) < 1e-4f && fabsf(diag[0] / diag[1] - 0.75f) < 1e-4f, "diagonal clamp keeps the direction");
+    }
+
     /* the HUD toggle: a VMU button or the action flips it, nothing keeps it */
     CHECK(gallery_hud_toggle(1, 0, 0) == 1 && gallery_hud_toggle(1, 0x10u, 0) == 0 && gallery_hud_toggle(0, 0x20u, 0) == 1 && gallery_hud_toggle(1, 0, 1) == 0,
           "hud toggle");

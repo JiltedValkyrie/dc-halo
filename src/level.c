@@ -18476,6 +18476,10 @@ static unsigned gallery_usable;            /* GALLERY_BACK_* bits that map offer
 static int gallery_vehicle;                /* the model is a vehicle (its glass and reflection follow the vehicle rules) */
 static float gallery_radius;               /* the model's bounding radius about its centre */
 static float gallery_dt;                   /* the seconds this frame, for the clip */
+static float gallery_turn;                 /* TURN MODEL: the placement's yaw about the vertical axis, radians (the chord's right stick) */
+static float gallery_slide[2];             /* ... and its slide on the ground, wu (the chord's left stick); eases back to 0 when the stick is let go */
+static float gallery_centre[3];            /* the model's box centre, the point it turns about */
+static void gallery_place(void);
 static gallery_anim_t gallery_anim;        /* the clip list position, frame, pause and speed (gallery_anim.h) */
 static uint16_t *gallery_clips;            /* the model's base clips, graph order (entry 0 of the list is the bind pose, not stored) */
 static anim_mat_t gallery_skin[ANIM_MAX_NODES];   /* this frame's pose of the selected clip, in place */
@@ -18593,6 +18597,8 @@ static int gallery_load_entry(unsigned index) {
     }
     render_drain();
     unload_models();   /* the last entry's model, its graphs, the model index and the tier pak */
+    open_anims();   /* anims.pak of this map: load_slot -> load_anims reads the model's rig row and its animation graph from it. Only load_models opened it, so before this
+                     * every gallery model found no animations (unload_models closes it with the graphs) */
     free(gallery_clips);
     gallery_clips = NULL;
     gallery_posed = 0;
@@ -18621,9 +18627,10 @@ static int gallery_load_entry(unsigned index) {
     placement_t *pl = &placements[0];
     pl->model = 0; pl->cluster = -1; pl->device = -1; pl->actor = -1; pl->script_name = -1;
     pl->scale = 1.0f;
-    pl->r[0] = pl->r[4] = pl->r[8] = 1.0f;
     pl->anim.anim = -1;   /* the bind pose (slice 1; the stand idle is slice 2) */
-    for (int k = 0; k < 3; k++) pl->pos[k] = -0.5f * (m->lo[k] + m->hi[k]);
+    for (int k = 0; k < 3; k++) gallery_centre[k] = 0.5f * (m->lo[k] + m->hi[k]);
+    gallery_turn = gallery_slide[0] = gallery_slide[1] = 0.0f;
+    gallery_place();
     const shz_vec3_t span = shz_vec3_init(m->hi[0] - m->lo[0], m->hi[1] - m->lo[1], m->hi[2] - m->lo[2]);
     gallery_radius = 0.5f * shz_sqrtf(shz_vec3_dot(span, span));
     gallery_vehicle = !strncmp(tag, "vehicles\\", 9);
@@ -18663,6 +18670,19 @@ static int gallery_load_entry(unsigned index) {
     printf("GALLERY %s from %s (%s): %u shaders, radius %.2f wu, %lu KB VRAM free, %lu KB RAM free\n", e->label, map_info((unsigned)map)->id, tag,
            m->shaders, (double)gallery_radius, (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(sys_free_ram() / 1024));
     return 0;
+}
+
+/* The placement from the turn and the slide: rotated about the vertical axis through the box centre, which stays at the origin (plus the slide). The chest
+ * spring (jig_prepare) reads pl->pos / pl->r, so turning or sliding the model moves its anchor and the spring answers, with or without a clip. */
+static void gallery_place(void) {
+    if (!placements) return;
+    placement_t *pl = &placements[0];
+    const shz_sincos_t t = shz_sincosf(gallery_turn);
+    memset(pl->r, 0, sizeof(pl->r));
+    pl->r[0] = t.cos; pl->r[1] = -t.sin; pl->r[3] = t.sin; pl->r[4] = t.cos; pl->r[8] = 1.0f;   /* row major, model -> frame */
+    pl->pos[0] = gallery_slide[0] - (pl->r[0] * gallery_centre[0] + pl->r[1] * gallery_centre[1]);
+    pl->pos[1] = gallery_slide[1] - (pl->r[3] * gallery_centre[0] + pl->r[4] * gallery_centre[1]);
+    pl->pos[2] = -gallery_centre[2];
 }
 
 /* A DCMD vertex (24 bytes) in the model's space, through this frame's pose when a clip is playing: the two node blend of draw_part (node 0 x weight +
@@ -18711,7 +18731,10 @@ static void gallery_probe(shz_vec3_t eye, shz_vec3_t dir) {
     if (!models || !placement_count) return;
     const placement_t *pl = &placements[0];
     const model_t *m = &models[pl->model];
-    const shz_vec3_t o = shz_vec3_sub(eye, shz_vec3_init(pl->pos[0], pl->pos[1], pl->pos[2]));
+    const shz_sincos_t tn = shz_sincosf(gallery_turn);   /* frame -> model: the transpose of the placement's rotation (lengths are unchanged) */
+    const shz_vec3_t from = shz_vec3_sub(eye, shz_vec3_init(pl->pos[0], pl->pos[1], pl->pos[2]));
+    const shz_vec3_t o = shz_vec3_init(tn.cos * from.x + tn.sin * from.y, -tn.sin * from.x + tn.cos * from.y, from.z);
+    dir = shz_vec3_init(tn.cos * dir.x + tn.sin * dir.y, -tn.sin * dir.x + tn.cos * dir.y, dir.z);
     uint32_t vcount;
     memcpy(&vcount, m->data + 20, 4);
     float best = 1e30f, near2 = 1e30f;
@@ -18891,7 +18914,7 @@ static void gallery_controls_draw(const char *label, int back, const controls_ma
     rect(318, 232, 4, 16, 0xc0ffffff);   /* the reticle: the screen centre, where the pivot is */
     rect(312, 238, 16, 4, 0xc0ffffff);
     float y = 300;
-    rect(30, y - 8, 520, 256, 0x90000000);
+    rect(30, y - 8, 520, 272, 0x90000000);
     hud_small_text(40, y, label, 0xffffffff); y += 18;
     if (gallery_surface >= 0.0f)
         snprintf(line, sizeof(line), "FOV %.1f   PIVOT %.3f WU   SURFACE %.3f WU   NEAR %.4f", (double)(gallery_cam.fov * 57.29578f), (double)gallery_cam.dist,
@@ -18912,7 +18935,7 @@ static void gallery_controls_draw(const char *label, int back, const controls_ma
     controls_binding_text(map, ACT_SWITCH_WEAPON, a, sizeof(a));
     snprintf(line, sizeof(line), "%s OR A VMU BUTTON: HIDE THE HUD   START: MODELS", a); hud_small_text(40, y, line, 0xffe8f6ff); y += 16;
     if (gallery_anim.count <= 1)
-        snprintf(line, sizeof(line), "ANIMATION: NO ANIMATION (THIS MODEL HAS NO GRAPH)");
+        snprintf(line, sizeof(line), "NO ANIMATIONS FOR THIS MODEL");
     else if (gallery_anim.pos == 0)
         snprintf(line, sizeof(line), "ANIMATION 0/%d: BIND POSE   (HOLD L + R: D-PAD LEFT / RIGHT = CLIP)", gallery_anim.count - 1);
     else {
@@ -18924,6 +18947,7 @@ static void gallery_controls_draw(const char *label, int back, const controls_ma
     }
     hud_small_text(40, y, line, 0xff9fe8b0); y += 16;
     hud_small_text(40, y, "HOLD L + R, THEN: D-PAD LEFT / RIGHT CLIP   A PAUSE   X / B FRAME BACK / ON   Y SPEED", 0xffe8f6ff); y += 16;
+    hud_small_text(40, y, "HOLD L + R, THEN: RIGHT STICK TURNS THE MODEL   LEFT STICK SLIDES IT", 0xffe8f6ff); y += 16;
     const char *track = audio_music_track_name(audio_music_track());
     if (audio_music_track_count() > 1) {   /* the second song exists on this disc */
         controls_binding_text(map, ACT_JUMP, a, sizeof(a));
@@ -19056,8 +19080,8 @@ int level_gallery(const controls_t *controls, const video_t *video) {
     shz_sincos_t half = shz_sincosf(BASE_HALF_FOV);
     focal = 320.0f * half.cos * shz_invf(half.sin);
     loading_set_tick(audio_music_loading_tick);   /* the music keeps playing through every load (main.c leaves it running) */
-    static const char *const vmu_lines[] = { "PUSH BUTTON", "TO TOGGLE", "HUD" };
-    vmu_text_show(vmu_lines, 3);
+    static const char *const vmu_lines[] = { "PUSH Y", "TO TOGGLE", "HUD" };
+    vmu_gallery_show(vmu_lines, 3);   /* VMU 1: the text, every other VMU: the Halo screen (gallery_vmu_role) */
     vmu_buttons_begin();
     gallery_disc = gallery_disc_maps();
     gallery_note[0] = 0;
@@ -19148,8 +19172,20 @@ int level_gallery(const controls_t *controls, const video_t *video) {
             if (ctl->invert_y) ly = -ly;
             const float mx = co.value[ACT_STRAFE_RIGHT] - co.value[ACT_STRAFE_LEFT], my = co.value[ACT_FORWARD] - co.value[ACT_BACK];
             const int zoom = (co.held & (1u << ACT_FIRE) ? 1 : 0) - (co.held & (1u << ACT_ZOOM) ? 1 : 0);
-            gallery_cam_step(&gallery_cam, lx, ly, mx, my, zoom, gallery_surface, dt);
+            if (anim_layer) {   /* TURN MODEL: the right stick yaws the placement, the left stick slides it on the ground (bounded); the camera holds still */
+                gallery_turn += lx * GALLERY_TURN_RATE * dt;
+                if (gallery_turn > 6.2831853f) gallery_turn -= 6.2831853f;
+                else if (gallery_turn < 0.0f) gallery_turn += 6.2831853f;
+                const shz_sincos_t yc = shz_sincosf(gallery_cam.yaw);
+                const shz_vec3_t right = gallery_right(&gallery_cam), fwd = shz_vec3_init(yc.cos, yc.sin, 0.0f);
+                gallery_slide[0] += (right.x * mx + fwd.x * my) * gallery_radius * GALLERY_SLIDE_RATE * dt;
+                gallery_slide[1] += (right.y * mx + fwd.y * my) * gallery_radius * GALLERY_SLIDE_RATE * dt;
+                gallery_cam_step(&gallery_cam, 0.0f, 0.0f, 0.0f, 0.0f, 0, gallery_surface, dt);
+            } else
+                gallery_cam_step(&gallery_cam, lx, ly, mx, my, zoom, gallery_surface, dt);
+            gallery_slide_limit(gallery_slide, gallery_radius, anim_layer && (mx != 0.0f || my != 0.0f), dt);
         }
+        gallery_place();
         gallery_probe(gallery_eye(&gallery_cam), gallery_forward(&gallery_cam));
         gallery_frame(picker, tab, sub, list, count, row, back, show_text, label, map);
     }
