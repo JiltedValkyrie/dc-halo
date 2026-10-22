@@ -248,11 +248,11 @@ class RealA30Tests(unittest.TestCase):
         self.assertEqual(11, len([e for e in self.events("vehicle") if e[1] & 255 == 17]))
         self.assertTrue(all(e[0] == 0 for e in self.events("vehicle") if e[1] & 255 == 17))   # a30 only ever switches collisions OFF, after the ship has unloaded and flown away
 
-    def test_the_opening_is_a_real_skip_window_and_the_extractions_are_not(self):
+    def test_the_opening_and_the_extractions_are_real_skip_windows(self):
         camera = self.events("camera")
         skips = [e for e in camera if e[1] == 3]
-        self.assertEqual(1, len([e for e in skips if e[0] == 1]))                      # one window: mission_a30's cutscene_intro
-        self.assertEqual(4, len([e for e in skips if e[0] == 0]))                      # its cinematic_skip_stop and the three extraction bodies' (no window open there)
+        self.assertEqual(4, len([e for e in skips if e[0] == 1]))                      # four windows: mission_a30's cutscene_intro and the three extraction bodies (docs/CUTSCENE_CENSUS.md C1)
+        self.assertEqual(4, len([e for e in skips if e[0] == 0]))                      # and the four cinematic_skip_stop that close them
         mission = next(t for t in self.comp.tracks if t[3] == "mission_a30")
         start, length = mission[0], mission[1]
         body = self.comp.code[start:start + length]
@@ -266,7 +266,17 @@ class RealA30Tests(unittest.TestCase):
         for script in ("mission_extraction_cliff", "mission_extraction_rubble", "mission_extraction_river"):
             track = next(t for t in self.comp.tracks if t[3] == script)
             rows = self.comp.code[track[0]:track[0] + track[1]]
-            self.assertFalse([r for r in rows if r[0] == cc.OPS["event"] and r[1] == cc.EVENT["checkpoint"] and r[3] == 2], script)   # no skip save in an ending cutscene
+            window = [i for i, r in enumerate(rows) if r[0] == cc.OPS["event"] and r[1] == cc.EVENT["camera"] and r[3] == 3 and r[2] == 1]
+            save = [i for i, r in enumerate(rows) if r[0] == cc.OPS["event"] and r[1] == cc.EVENT["checkpoint"] and r[3] == 2]
+            stop = [i for i, r in enumerate(rows) if r[0] == cc.OPS["event"] and r[1] == cc.EVENT["camera"] and r[3] == 3 and r[2] == 0]
+            wins = [i for i, r in enumerate(rows) if r[0] == cc.OPS["event"] and r[1] == cc.EVENT["win"]]
+            self.assertEqual(1, len(window), script)                                    # the window opens ...
+            self.assertEqual(1, len(save), script)                                      # ... the game saves (the save the skip reverts to) ...
+            revert = [i for i, r in enumerate(rows) if r[0] == cc.OPS["branch"] and [names[p[0]] for p in self.comp.pred[r[1]:r[1] + r[2]]] == ["reverted", "not"]]
+            self.assertEqual(1, len(revert), script)                                    # ... a revert skips the body ...
+            self.assertEqual(1, len(stop), script)                                      # ... the window closes ...
+            self.assertEqual(1, len(wins), script)                                      # ... and game_won ends the map either way
+            self.assertTrue(window[0] < save[0] < revert[0] < stop[0] < wins[0], script)
 
     def test_the_ai_switch_damage_and_teleports(self):
         self.assertEqual(3, len([e for e in self.events("ai") if e[2] == 21.0]))

@@ -170,8 +170,9 @@ class RealA30Tests(unittest.TestCase):
         # game_save 14, game_save_no_timeout 17, game_save_totally_unsafe 1. The census counts 14 + 22 + 3 = 39 call nodes: the other 7 are the five save_*
         # scripts that NOTHING wakes in the scenario (save_rubble_arrival, save_rubble_wave_1, save_river_wave_1/3/4), save_cave_bridge (woken only by the
         # skipped cutscene_bridge) and the totally-unsafe save inside the static `cinematic_skip_start` (the approximated-true predicate, D3b)
-        # work item F: mission_a30's `(if (cinematic_skip_start) (cutscene_intro))` is the real static script now, so its game_save_totally_unsafe is compiled: 2 unsafe saves
-        self.assertEqual({0: 14, 1: 17, 2: 2}, by_aux)
+        # work item F: mission_a30's `(if (cinematic_skip_start) (cutscene_intro))` is the real static script now, so its game_save_totally_unsafe is compiled; cutscene census piece C1 adds the
+        # three extraction bodies (one totally unsafe save each): 2 + 3 = 5
+        self.assertEqual({0: 14, 1: 17, 2: 5}, by_aux)
         compiled = {t[3] for t in comp.tracks}
         for orphan in ("save_rubble_arrival", "save_rubble_wave_1", "save_river_wave_1", "save_river_wave_3", "save_river_wave_4", "save_cave_bridge"):
             self.assertNotIn(orphan, compiled, orphan)

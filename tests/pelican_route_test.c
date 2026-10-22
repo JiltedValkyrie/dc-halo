@@ -46,6 +46,12 @@ static struct {
     int rec51_ticks, rec52_ticks, rec53_ticks;
 } tl;
 static unsigned long rec6_tick;
+/* docs/CUTSCENE_CENSUS.md C1, test_extraction_skip: the skip window of an extraction. level.c answers the checkpoint request a few ticks later and clears game_reverted when the window opens or closes */
+static int skip_phase, skip_after_revert, skip_have;
+static int skip_saving_ticks;
+static campaign_snapshot_t skip_saved;
+static vehicles_t skip_vs;
+static unsigned skip_camera_sets_after;
 
 static int slot_of_name(uint32_t name) {
     for (unsigned pi = 0; pi < defs.placement_count; pi++)
@@ -123,6 +129,12 @@ static void walk_tick(campaign_t *c) {
 }
 static void frame_hook_fn(campaign_t *c, float dt) {
     reconcile(c);
+    if (skip_saving_ticks > 0 && --skip_saving_ticks == 0) {   /* main_saving_map: the write is done, the thread waits at `not game_saving` */
+        c->saving = 0;
+        campaign_save(c, &skip_saved);
+        skip_vs = vs;
+        skip_have = 1;
+    }
     vacc += dt * 30.0f;
     camera_left -= dt * 30.0f;
     if (camera_left < 0.0f) camera_left = 0.0f;
@@ -133,6 +145,11 @@ static void frame_hook_fn(campaign_t *c, float dt) {
 }
 static void event_hook_fn(campaign_t *c, const campaign_event_t *e) {
     if (e->type == CAMP_WIN) win_seen = 1;
+    if (skip_phase) {
+        if (e->type == CAMP_CAMERA && e->aux == CAMP_CAMERA_SKIP) c->reverted = 0;                  /* the window opening or closing ends game_reverted */
+        if (e->type == CAMP_CHECKPOINT && e->aux == 2) { c->saving = 1; skip_saving_ticks = 3; skip_have = 0; }   /* game_save_totally_unsafe */
+        if (skip_after_revert && e->type == CAMP_CAMERA && e->aux == CAMP_CAMERA_SET) ++skip_camera_sets_after;
+    }
     if (e->type == CAMP_CAMERA && e->aux == CAMP_CAMERA_SET) camera_left = e->value;
     if (e->type == CAMP_WAKE && e->arg == a30_track(c, "objective_cave") && !tl.wake_cave) tl.wake_cave = vticks;
     if (e->type == CAMP_OBJECT) reconcile(c);
@@ -321,6 +338,69 @@ static void test_extraction_revert(campaign_t *c) {
     printf("extraction death: %u marines and the player were aboard after %d frames; the revert brought back the table of the checkpoint\n", marines, frames);
 }
 
+/* docs/CUTSCENE_CENSUS.md C1: the player presses accept while the extraction's skip window is open. The script has loaded the player into the Pelican, opened the window (CAMP_CAMERA_SKIP)
+ * and asked for the totally unsafe save; the level writes it and, on accept, restores it and sets game_reverted. OpenCE (cinematics.c:163, player_control.c:1804, main.c:2013): the script
+ * resumes after the save with game_reverted true, so the takeoff cutscene (camera shots, recording 6) is not run, cinematic_skip_stop closes the window and game_won ends the map. */
+static void test_extraction_skip(campaign_t *c) {
+    unsigned movies[3] = { 0 }, checkpoints = 0;
+    float far[3] = { 10000, 10000, 10000 };
+    const unsigned t = a30_track(c, "mission_extraction_cliff");
+    CHECK(t != CAMPAIGN_NONE);
+    if (t == CAMPAIGN_NONE) return;
+    static vehicles_t vs0;
+    static campaign_snapshot_t s0;
+    static float walker0[CAMPAIGN_MAX_SPAWNS][3];
+    campaign_save(c, &s0);
+    vs0 = vs;
+    memcpy(walker0, walker, sizeof(walker));
+    const int player0 = player_in, seat0 = player_seat, bsp0 = last_bsp;
+    const unsigned long vticks0 = vticks;
+    const float vacc0 = vacc, camera0 = camera_left;
+    c->state.dormant[t >> 5] &= ~(1u << (t & 31));
+    campaign_object_end(c, N_CLIFF);
+    extraction_phase = 1;
+    skip_phase = 1; skip_after_revert = 0; skip_have = 0; skip_saving_ticks = 0; skip_camera_sets_after = 0;
+    int frames = 0, hovering = 0;
+    for (; frames < 9000 && !hovering; ++frames) {
+        simulate_frame(c, far, 1.0f / 30.0f, movies, &checkpoints);
+        int pel = slot_of_name(N_CLIFF);
+        hovering = pel >= 0 && vs.v[pel].enterable && (vs.v[pel].flags & VEH_F_HOVER) && instruction_waits_on(c, t, CAMP_P_VEH_SEAT_TEST);
+    }
+    CHECK(hovering);
+    int pel = slot_of_name(N_CLIFF);
+    for (int f = 0; f < 400 && pel >= 0 && vehicle_board_count(&vs, pel) > 0; ++f) simulate_frame(c, far, 1.0f / 30.0f, movies, &checkpoints);
+    int lf = seat_named(PELICAN_TYPE, "p-riderlf");
+    CHECK(pel >= 0 && lf >= 0);
+    if (pel < 0 || lf < 0) return;
+    CHECK(vehicle_enter(&vs, &defs, pel, lf, 0));
+    player_in = pel; player_seat = lf;
+    for (frames = 0; frames < 600 && !skip_have; ++frames) simulate_frame(c, far, 1.0f / 30.0f, movies, &checkpoints);
+    CHECK(skip_have);                                                                    /* the window opened and the game saved: the thread waits for the write */
+    CHECK(vehicle_player_seat(&vs.v[pel]) == lf && !win_seen);                           /* the player sits in the Pelican at the save, as vehicle_load_magic left him */
+    const unsigned long rec6_before = rec6_tick;
+    /* accept: level_campaign restore_checkpoint (the script) and the BSP load that puts the saved vehicle table back */
+    CHECK(campaign_restore(c, &skip_saved) == 0);
+    vs = skip_vs;
+    c->reverted = 1;
+    c->saving = 0;
+    skip_after_revert = 1;
+    for (frames = 0; frames < 600 && c->state.status != CAMP_FINISHED; ++frames) simulate_frame(c, far, 1.0f / 30.0f, movies, &checkpoints);
+    if (c->state.status != CAMP_FINISHED) { fprintf(stderr, "skipped extraction track at %u", c->state.pc[t] - c->tracks[t].start); dump_blocked(c); }
+    CHECK(c->state.status == CAMP_FINISHED && win_seen);                                 /* game_won, without the cutscene */
+    CHECK(skip_camera_sets_after == 0);                                                  /* no camera shot of the takeoff scene after the revert */
+    CHECK(rec6_tick == rec6_before);                                                     /* and the Pelican's takeoff recording (6) was not played */
+    CHECK(c->reverted == 0);                                                             /* cinematic_skip_stop ended game_reverted */
+    printf("extraction skip: window opened, saved with the player in the seat, reverted, game_won %d frames later with no camera shot played\n", frames);
+    /* back to the state of the checkpoint for the next test */
+    CHECK(campaign_restore(c, &s0) == 0);
+    vs = vs0;
+    memcpy(walker, walker0, sizeof(walker));
+    player_in = player0; player_seat = seat0;
+    vticks = vticks0; vacc = vacc0; camera_left = camera0; last_bsp = bsp0;
+    extraction_phase = 0; skip_phase = 0; skip_after_revert = 0; win_seen = 0; c->reverted = 0; c->saving = 0;
+    CHECK(a30_dormant(c, "mission_extraction_cliff"));
+}
+
 int main(int argc, char **argv) {
     if (argc < 4) { fprintf(stderr, "usage: pelican_route_test <a30.dccp> <vehicles.bin> <vehpaths.bin>\n"); return 2; }
     size_t vsize, psize;
@@ -382,6 +462,7 @@ int main(int argc, char **argv) {
                board_orders, board_seated, seated_at_rec53, going_at_rec53, board_failed, board_erased, first_order_tick, last_seat_tick, tl.rec53);
 
         test_extraction_revert(&c);                                                      /* dies in an extraction ... */
+        test_extraction_skip(&c);                                                        /* skips one (C1) ... */
         test_extraction(&c);                                                             /* ... and plays it again from the checkpoint to game_won */
         campaign_free(&c);
     }
