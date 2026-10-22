@@ -17,6 +17,16 @@ MOVIES = ()
 # No dialogue stream is built for c10 (as a50, b30, b40): ai_conversation lines are timed from the snd! source length, only the voice is missing.
 SILENT_CONVERSATIONS = True
 SKIPPED_STATICS = {}
+# The two skippable cinematics: mission_control runs `(if (cinematic_skip_start) (x50))` (Jenkins' helmet camera, the statics setup, intro, pelican, door, check, lab,
+# final: 37 shots, 308.8 s) and mission_swamp_b `(if (cinematic_skip_start) (cutscene_extraction))`. Each is a baked scene (build_cinematics.py) in a real skip window
+# (SKIPPABLE_BODIES: the window, the save, the revert test; START reverts to that save, level.c CAMP_MOVIE, as OpenCE main_skip_cinematic); the campaign VM runs around it
+# what the gameplay after the scene keeps (option vm, dc-halo-01's C3): the globals x50 sets, the devices, the objects left in the world, the BSP switch, the players'
+# teleports, the woken scripts.
+SKIPPABLE_BODIES = ("x50", "cutscene_extraction")
+CINEMATIC_SCENES = (("x50", "x50", {"bsp": 2, "skippable": True, "movie_at": "cinematic_start",
+                                    "vm": ("set", "device_set_position", "object_destroy", "object_create_anew_containing", "switch_bsp", "object_teleport", "wake")}),
+                    ("extraction", "cutscene_extraction", {"bsp": 5, "skippable": True, "movie_at": "cinematic_start",
+                                                           "vm": ("wake", "switch_bsp", "object_teleport", "device_set_position")}))
 strict_starts = False
 # The bipeds the scripts make actors with ai_attach_free (ai_script.c:3513: no encounter): the_horror: Jenkins' infection forms (9), the extraction cutscene's marines (skipped scenes keep theirs uncreated). Each is a named spawn row in no scenario encounter, made by its
 # object_create(_anew)(_containing), put on its flag by object_teleport and driven by ai_command_list_by_unit (convert_campaign.py FREE_ACTORS, docs/CAMPAIGN_RUNTIME.md "Free actors").

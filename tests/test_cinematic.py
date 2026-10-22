@@ -206,6 +206,21 @@ def offset_fixture():
     return header + b"".join(struct.pack("<4I", i * 5, 5, 10, 0) for i in range(3)) + events * 3
 
 
+def first_person_fixture():
+    """FIRST_PERSON (op 35, hs camera_set_first_person): actor 5 created at tick 0, the first person camera on it at tick 2 (no look track, standing height 0.45,
+    a seat camera marker (0.1, 0.2, 0.3) in node 4, seated), a camera_set at tick 4 ends it."""
+    def event(tick, op, arg=0, aux=0, values=()):
+        return struct.pack("<4I8f", tick, op, arg, aux, *values, *([0] * (8 - len(values))))
+    events = b"".join([
+        event(0, 2, values=(0, 0, 0, 0, 0, 0, 1.2, 0)),
+        event(0, 3, 5, 42, (1, 2, 3, 0, 0, 0, 1, 1)),
+        event(2, 35, 5, 0xFFFFFFFF, (0.45, 0.1, 0.2, 0.3, 4, 1)),
+        event(4, 2, values=(0, 0, 0, 0, 0, 0, 1.2, 0)),
+    ])
+    header = struct.pack("<4s5I", b"DCCI", 1, 3, 12, 48, 0)
+    return header + b"".join(struct.pack("<4I", i * 4, 4, 10, 0) for i in range(3)) + events * 3
+
+
 def screen_fixture():
     """NEAR (op 23) and FADE (op 24): black at once, a 10 tick fade in from white at tick 2, near 0.01 from tick 5 to 9, a 30 tick
     fade out to (0.8, 0, 1) from tick 14 that holds to the scene end (60)."""
@@ -603,6 +618,13 @@ class CinematicTests(unittest.TestCase):
             for field, value in ((12, 0), (12, 2), (16, 101.0), (20, -101.0), (24, 101.0), (28, 3.5), (28, -3.5), (8, 65536)):
                 damaged = bytearray(offset_fixture())        # OP_OFFSET aux must be 1, each axis within 100 wu, yaw within pi
                 struct.pack_into("<f" if isinstance(value, float) else "<I", damaged, 72 + 2 * 48 + field, value)
+                path.write_bytes(damaged)
+                subprocess.run([str(exe), str(path), "reject"], check=True)
+            path.write_bytes(first_person_fixture())
+            subprocess.run([str(exe), str(path), "firstperson"], check=True)
+            for field, fmt, value in ((8, "<I", 65536), (12, "<I", 48), (16, "<f", 5.5), (16, "<f", -0.1), (32, "<f", 64.0), (32, "<f", -2.0), (32, "<f", 1.5)):
+                damaged = bytearray(first_person_fixture())   # FIRST_PERSON: the unit < 65536, the look track a vpath or none, height 0..5 wu, node -1..63
+                struct.pack_into(fmt, damaged, 72 + 2 * 48 + field, value)
                 path.write_bytes(damaged)
                 subprocess.run([str(exe), str(path), "reject"], check=True)
             path.write_bytes(screen_fixture())

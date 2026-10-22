@@ -106,6 +106,13 @@ DEVICE = 32
 # index; a missing marker is node 0, objects.c:1979). src/cinematic.c hands it to level.c as CINEMATIC_EFFECT_MARKER, which resolves the marker on the posed actor and starts the effect
 # there (att_effect_start). The effect's sounds ride along as the volume 0 preload rows of effect_new.
 MARKER_EFFECT = 33
+# hs camera_set_first_person <unit> (OpenCE camera_scripting.c:225 scripted_camera_set_first_person; each update :488 first_person_camera_fake ->
+# first_person_camera.c:159 first_person_camera_for_unit_and_vector): the camera is at the unit's camera position (units.c:7377 unit_get_camera_position: a biped's
+# sight position, its origin raised by the standing camera height, bipeds.c:995; a seated unit's parent seat camera marker, or the vehicle origin when the seat names
+# none), looking along the unit's aiming vector, up from forward, 70 degrees; render_objects.c:488 draws neither the unit nor its children. arg the unit, aux the look
+# track (a DCVP path in cinematic_vpaths.bin whose quaternion is the aiming vector, origin zero) or NONE (the unit's facing), value[0] the camera height, value[1..3]
+# the camera marker in its node and value[4] the node (-1: the parent's origin), value[5] 1 when seated. A later CAMERA ends it (scripted_camera_set sets the mode).
+FIRST_PERSON = 35
 # a10's in-level handover after x20 (docs/CUTSCENE_CENSUS.md C2) is its own scene (campaign_maps/a10.py row "x20_handover", option tail), so that the skip window of x20
 # ends before it; its shot is the unit's camera at the row's player_camera flag
 HANDOVER_EYE_HEIGHT = 0.62   # characters\cyborg\cyborg 'standing camera height'
@@ -378,6 +385,7 @@ class Compiler:
         self.animations = animations
         self.recordings = recordings or []
         self.paths, self.path_keys, self.object_tags = [], {}, {}
+        self.path_segments = {}   # simulate_recording: key -> the segments of a long walk [(tick offset, path number, x, y, yaw)]
         self.active_models = {}
         self.markers = None
         for index, row in enumerate(inventory["object names"]):
@@ -427,8 +435,8 @@ class Compiler:
         self.exists.add(index)
         for table in (getattr(self, "animation_end", {}), getattr(self, "animation_name", {})):
             table.pop(index, None)   # a new object plays no user animation
-        for table in (getattr(self, "seats", {}), getattr(self, "seat_loop", {})):
-            table.pop(index, None)   # nor has it a magic seat (units.c:2554 unit_new: magic_seat_index NONE)
+        for table in (getattr(self, "seats", {}), getattr(self, "seat_loop", {}), getattr(self, "seated", {}), getattr(self, "aim", {}), getattr(self, "recording_live", {})):
+            table.pop(index, None)   # nor has it a magic seat (units.c:2554 unit_new: magic_seat_index NONE), a seat in a vehicle or an aim of its own
         template = self.templates.get(index)
         if template:
             model, values, variant = template
@@ -510,25 +518,43 @@ class Compiler:
             if len(self.paths) >= MAX_PATHS: return None
             samples = rp.simulate_biped(controls, 0.0, 0.0, pose[3], clips, label, turn_speed, cosine,
                                         held=held, user=user, user_frame=user_frame or 0, magic_seat=seat)
-            if not samples or len(samples) > MAX_PATH_TICKS: return None
-            names = []
-            for _, _, _, clip, _ in samples:
-                if clip not in names: names.append(clip)
-            if len(names) > 12 or any(len(n.encode()) >= PATH_NAME for n in names): return None
-            rows = []
-            for x, y, yaw, clip, frame in samples:
+            if not samples: return None
+            # a walk longer than a DCRP path holds (MAX_PATH_TICKS ticks within 32 wu of its start: c10 x50's marines walk up to 117 s) is cut into consecutive paths,
+            # each a PATH event at its tick from where the one before ended; a walk that fits is one path, its cache key as before
+            segments, first = [], 0
+            while first < len(samples):
+                ox, oy = samples[first][0], samples[first][1]
+                last = first + 1
+                while last < len(samples) and last - first < MAX_PATH_TICKS and abs(samples[last][0] - ox) < 31 and abs(samples[last][1] - oy) < 31:
+                    last += 1
+                segments.append((first, samples[first:last]))
+                first = last
+            numbers = []
+            for n, (offset, segment) in enumerate(segments):
+                if len(self.paths) >= MAX_PATHS: return None
+                ox, oy = segment[0][0], segment[0][1]
+                names = []
+                for _, _, _, clip, _ in segment:
+                    if clip not in names: names.append(clip)
+                if len(names) > 12 or any(len(c.encode()) >= PATH_NAME for c in names): return None
                 q = lambda v, s: max(-32767, min(32767, int(round(v * s))))   # noqa: E731
-                if abs(x) * 1024 > 32767 or abs(y) * 1024 > 32767: return None
-                rows.append((q(x, 1024), q(y, 1024), q(rp._wrap_angle(yaw) / math.pi, 32768), names.index(clip), min(frame, 255)))
-            self.path_keys[key] = len(self.paths)
-            self.paths.append((names, rows))
+                rows = [(q(x - ox, 1024), q(y - oy, 1024), q(rp._wrap_angle(yaw) / math.pi, 32768), names.index(clip), min(frame, 255))
+                        for x, y, yaw, clip, frame in (segment if len(segment) > 1 else segment * 2)]
+                numbers.append((offset, len(self.paths), ox, oy, segment[0][2]))
+                self.path_keys[key if n == 0 else key + ("segment", n)] = len(self.paths)
+                self.paths.append((names, rows))
+            self.path_segments[key] = numbers
         # the unit ends where the recording ends: the next recording on it (a walk in two parts) starts from there
-        names, rows = self.paths[self.path_keys[key]]
+        numbers = self.path_segments.get(key) or [(0, self.path_keys[key], 0.0, 0.0, pose[3])]
+        offset, number, ox, oy, _ = numbers[-1]
+        names, rows = self.paths[number]
         end = self.active.setdefault(index, list(template[1]))
-        end[0] += rows[-1][0] / 1024.0
-        end[1] += rows[-1][1] / 1024.0
+        end[0] = start[0] + ox + rows[-1][0] / 1024.0
+        end[1] = start[1] + oy + rows[-1][1] / 1024.0
         end[3] = rows[-1][2] * math.pi / 32768.0
-        return self.path_keys[key], start
+        # the later segments: (tick offset, path number, start pose); the caller emits them after the first
+        self.path_later = [(o, n, (start[0] + x, start[1] + y, start[2], yaw)) for o, n, x, y, yaw in numbers[1:]]
+        return numbers[0][1], start
 
     def command_list_fly(self, index, number):
         """hs ai_command_list_by_unit on a FLYING biped of the scene (c40's monitor: bipd flags bit _biped_flying_bit, units/biped_definitions.h:27) -> (VPATH number,
@@ -690,6 +716,104 @@ class Compiler:
         end = self.active.setdefault(index, list(template[1]))
         end[0], end[1], end[3] = pose[0] + samples[-1][0], pose[1] + samples[-1][1], samples[-1][2]
         return out
+
+    def aim_simulation(self, index, recording, aim):
+        """-> the unit's aiming vector each tick of the recording from `aim`: recorded_animations.c:333 unit_control sets the desired aiming vector, units.c:5869 the
+        update turns the aiming vector toward it with real_math.c angular_accelerate_to_position at the unit's aiming velocity / acceleration maximum (x casual aiming
+        modifier at aiming speed casual, :5825), per tick. HYPOTHESIS: a unit whose animation has an aiming screen runs unit_euler_aiming_update (:5848) instead, the same
+        limits on yaw and pitch, its screen bounds not clipped here."""
+        import numpy as np
+        unit = self.markers.object_tag(index).node
+        velocity_max, acceleration_max, casual = unit["aiming velocity maximum"] / 30.0, unit["aiming acceleration maximum"] / 900.0, unit["casual aiming modifier"]
+        row = self.recordings[recording]
+        controls, _ = rp.decode(row[4], row[3], row[0])
+        position, velocity, out = np.array(aim, dtype=np.float64), np.zeros(3), []
+        for c in controls:
+            desired = np.array(c.aiming, dtype=np.float64)
+            if np.linalg.norm(desired) < 1e-6:
+                out.append(tuple(position)); continue
+            desired /= np.linalg.norm(desired)
+            scale = casual if c.aiming_speed == 1 else 1.0
+            vmax, amax = velocity_max * scale, acceleration_max * scale
+            if vmax <= 0 and amax <= 0:
+                position, velocity = desired, np.zeros(3)
+            else:
+                angle = math.acos(max(-1.0, min(1.0, float(position @ desired))))
+                speed_squared = 2.0 * angle * amax
+                speed = vmax if speed_squared >= vmax * vmax else math.sqrt(speed_squared)
+                axis = np.cross(position, desired)
+                length = np.linalg.norm(axis)
+                axis = axis / length * speed if length > 1e-12 else np.zeros(3)
+                delta = axis - velocity
+                if delta @ delta < amax * amax:
+                    if speed < 1.0000001e-6:
+                        velocity, position = np.zeros(3), desired
+                        out.append(tuple(position)); continue
+                    velocity = axis
+                else:
+                    velocity = velocity + delta * (amax / math.sqrt(delta @ delta))
+                angle = np.linalg.norm(velocity)
+                if angle != 0.0:   # rotate_vector_about_axis
+                    k = velocity / angle
+                    position = position * math.cos(angle) + np.cross(k, position) * math.sin(angle) + k * (k @ position) * (1 - math.cos(angle))
+                    position /= np.linalg.norm(position)
+            out.append(tuple(position))
+        return out
+
+    def first_person_look(self, index):
+        """-> the DCVP path number of the first person unit's aiming vector from this tick (the live recording's aim, else the aim it was left with), or None (its facing)."""
+        import numpy as np
+        live = self.recording_live.get(index)
+        if live and self.recording_end.get(index, (0, 0, False))[0] > self.tick:
+            key = (index, *live[:2])
+            if key not in self.aim_tracks:
+                self.aim_tracks[key] = self.aim_simulation(index, live[0], live[2])
+            track = self.aim_tracks[key][self.tick - live[1]:][:MAX_VPATH_TICKS]
+            self.aim[index] = self.aim_tracks[key][-1]
+        elif index in self.aim:
+            key, track = None, [self.aim[index]]
+        else:
+            return None
+        cache = (key, self.tick) if key else ("hold", tuple(track[0]))   # emitted again on the same tick (a seat, the recording after the call): the same track
+        if cache in self.vpath_keys:
+            return self.vpath_keys[cache]
+        if len(track) < 2: track = track * 2
+        if len(self.vpaths) >= MAX_VPATHS:
+            return None
+        import cinematic_vehicles as cv
+        poses = []
+        for forward in track:
+            f = np.array(forward, dtype=np.float64)
+            up = np.array((0.0, 0.0, 1.0)) - f[2] * f   # observer_up_from_forward
+            up = up / np.linalg.norm(up) if np.linalg.norm(up) > 1e-6 else np.array((-1.0, 0.0, 0.0))
+            poses.append((np.zeros(3), np.array(rp._matrix_to_quaternion(rp._rotation_rows(f, up), np.float64), dtype=np.float64)))
+        try:
+            blob, _ = cv.encode_origin_path(poses)
+        except ValueError:
+            return None
+        self.vpath_keys[cache] = len(self.vpaths)
+        self.vpaths.append(blob)
+        self.vpath_report.append(dict(object=self.inventory["object names"][index]["name"], kind="first person aim", recording=live[0] if live else None, skip=0,
+                                      ticks=len(poses), stride=0, bytes=len(blob), bsp=self.bsp_name(), flag_position=[0.0, 0.0, 0.0], end_origin=[0.0, 0.0, 0.0]))
+        return len(self.vpaths) - 1
+
+    def emit_first_person(self):
+        """FIRST_PERSON for self.first_person at this tick: the camera position rule and the look track (a new recording, a seat: emitted again)."""
+        index = self.first_person
+        if self.markers is None:
+            from cinematic_markers import Markers
+            self.markers = Markers(self.inventory, MAP)
+        unit = self.markers.object_tag(index).node
+        height = float(unit["standing camera height"]) if "standing camera height" in unit.keys() else 0.0
+        marker, seated = (0.0, 0.0, 0.0, -1.0), 0.0
+        if index in self.seated:
+            parent, seat = self.seated[index]
+            seated = 1.0
+            values = self.markers.attachment(parent, seat["camera marker name"], index, "", absent_ok=True)   # units.c:7415: no camera marker name is the vehicle origin (node -1)
+            marker = (values[0], values[1], values[2], values[7])
+        look = self.first_person_look(index)
+        self.emit(FIRST_PERSON, index, NONE if look is None else look, (height, *marker, seated))
+        self.approximations["first_person_camera"] += 1
 
     def seat_pose(self, child, seat_label):
         """vehicle_load_magic -> unit_enter_seat (units.c :3050): a seated biped plays the seat's idle clip of its own graph ("W-driver unarmed idle", "W-passenger
@@ -926,6 +1050,12 @@ class Compiler:
                 self.emit(FOCUS, target, 0, tuple(float(v) for v in bounding))
             self.emit(CAMERA, index, self.bsp, (*position, *orientation, camera["field of view"], float(ticks)))
             self.camera_end = self.tick + ticks
+            self.first_person = None   # scripted_camera_set: the camera point mode
+        elif name == "camera_set_first_person":
+            index = val(0)
+            if index in self.templates and index in self.exists:
+                self.first_person = index
+                self.emit_first_person()
         elif name in ("object_create", "object_create_anew"):
             self.create(val(0), anew=name == "object_create_anew")
         elif name in ("object_create_containing", "object_create_anew_containing", "object_destroy_containing"):
@@ -1001,6 +1131,8 @@ class Compiler:
                     path = self.simulate_recording(index, live[0], skip=self.tick - live[1])
                     if path is not None:
                         self.emit(PATH, index, path[0], path[1])
+                        for offset, number, segment_start in self.path_later:
+                            self.emit_at(self.tick + offset, PATH, index, number, segment_start)
                         self.approximations["recorded_biped_teleported_mid_recording"] += 1
                 elif live and self.recording_end.get(index, (0, 0, False))[0] > self.tick:
                     # the recording thread outlives the teleport: its remaining controls drive the vehicle from the flag (OpenCE keeps the thread)
@@ -1008,22 +1140,33 @@ class Compiler:
                     if number is not None:
                         self.emit(VPATH, index, number)
                         self.approximations["recorded_vehicle_teleported_mid_recording"] += 1
-        elif name in ("objects_attach", "vehicle_load_magic"):
-            parent = val(0)
-            child = val(2)
+        elif name in ("objects_attach", "vehicle_load_magic", "unit_enter_vehicle"):
+            # unit_enter_vehicle <unit> <vehicle> <seat> (units.c:4799 unit_scripting_enter_vehicle -> unit_enter_seat, at once, as vehicle_load_magic <vehicle> <seat> <unit>)
+            enter = name == "unit_enter_vehicle"
+            parent = val(1) if enter else val(0)
+            child = val(0) if enter else val(2)
             if parent in self.templates and child in self.templates:
                 if self.markers is None:
                     from cinematic_markers import Markers
                     self.markers = Markers(self.inventory, MAP)
-                parent_marker = val(1)
+                parent_marker = val(2) if enter else val(1)
                 child_marker = val(3) if name == "objects_attach" else ""
                 seat_label = None
-                if name == "vehicle_load_magic":
+                if name != "objects_attach":
                     seat = self.markers.seat_row(parent, parent_marker)
                     seat_label, parent_marker = seat['label'] or '', seat['marker name']
-                self.emit(ATTACH, child, parent, self.markers.attachment(parent, parent_marker, child, child_marker, absent_ok=name == "objects_attach" and "tail" in self.scene_options))
+                self.emit(ATTACH, child, parent, self.markers.attachment(parent, parent_marker, child, child_marker, absent_ok=name == "objects_attach"))   # objects.c:1979: an absent marker is node 0, in every scene
                 if seat_label is not None:
                     self.seat_pose(child, seat_label)
+                    if enter:
+                        # a seated biped no longer walks: the later segments of a walk baked before the seat are dropped (its recording runs on: aim only)
+                        self.seated[child] = (parent, seat)
+                        self.live_vehicle.pop(child, None)
+                        for n, e in enumerate(self.events):   # op 0: dropped at the scene's end (the event list keeps its length for cinematic_table's rows)
+                            if e[1] == PATH and e[2] == child and e[0] > self.tick:
+                                self.events[n] = (e[0], 0, *e[2:])
+                        if child == self.first_person:
+                            self.emit_first_person()
         elif name == "objects_detach":
             self.emit(DETACH, val(1), val(0))
         elif name == "object_set_scale":
@@ -1129,9 +1272,19 @@ class Compiler:
                 self.emit(ANIMATION, index, NONE)   # the recording's clips (path) take the pose over from the seat's idle loop
             self.emit(RECORDING, index, token, (float(recording),))
             self.live_vehicle.pop(index, None)
+            pose = self.active.get(index) or (self.templates[index][1] if index in self.templates else (0.0, 0.0, 0.0, 0.0))
+            self.recording_live[index] = (recording, self.tick, self.aim.get(index, (math.cos(pose[3]), math.sin(pose[3]), 0.0)))   # the aim starts where the unit looks
+            if index == self.first_person:
+                self.emit_first_person()
+            if index in self.seated:
+                # a seated unit's recording turns its aim (the first person look track above); its throttle moves no seated biped (units.c unit_update: the seat holds it)
+                self.approximations["recorded_seated_unit_aim_only"] += 1
+                return True
             path = self.simulate_recording(index, recording)
             if path is not None:
                 self.emit(PATH, index, path[0], path[1])
+                for offset, number, segment_start in self.path_later:   # a long walk's later segments
+                    self.emit_at(self.tick + offset, PATH, index, number, segment_start)
                 self.live_vehicle[index] = (recording, self.tick, "biped")   # a live recording a teleport walks on from (object_teleport)
                 self.approximations["recorded_biped_root_motion_replayed"] += 1
             else:
@@ -1360,6 +1513,10 @@ class Compiler:
         self.recording_end, self.next_recording_token = {}, 0
         self.teleported, self.live_vehicle = {}, {}
         self.command_list_end = {}   # unit -> the scene tick its command list's baked walk / flight ends (ai_command_list_status)
+        self.path_later = []         # simulate_recording: the later segments of the walk it just baked
+        self.first_person = None     # camera_set_first_person's unit until the next camera_set
+        self.seated = {}             # unit -> (vehicle, seat row): unit_enter_vehicle / vehicle_load_magic (units.c:3050 unit_enter_seat)
+        self.aim, self.recording_live, self.aim_tracks = {}, {}, {}   # aiming vector at the end of the last baked track; unit -> (recording, start tick, start aim)
         self.approximations, self.visited, self.peak = Counter(), set(), 0
         self.game_skips, self.stop_origin = [], {}
         if "tail" in options:
@@ -1375,7 +1532,7 @@ class Compiler:
         first_camera = cameras[0]
         events = [(0, BSP, first_camera[3], 0, *([0.0] * 8)),
                   (0, CAMERA, first_camera[2], first_camera[3], *first_camera[4:11], 0.0), *self.events]
-        events = sorted((event for event in events if event[0] <= self.tick), key=lambda event: event[0])
+        events = sorted((event for event in events if event[0] <= self.tick and event[1]), key=lambda event: event[0])
         # x10's glory_halo keeps its source lifetime (CE fidelity plan Phase E, 2026-10-21): autumn_glory_1 creates it at tick 60 and
         # destroys it at 440 (hs_runtime.c hs_evaluate_sleep: sleeps 180 + 100 + 100 after the create), as the camera starts its 375 tick
         # move to autumn_glory_1f. The 2026-10-14 Dreamcast shift that kept it to 680 (the pre-roll counted from the first moving camera)

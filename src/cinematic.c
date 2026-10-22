@@ -25,6 +25,8 @@ enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
        OP_SHAKE = 30,   /* player_effect_set_max_translation (aux 0) / _rotation (aux 1, degrees): value[0..2]; handed to level.c as CINEMATIC_PLAYER_EFFECT */
        OP_MARKER_EFFECT = 33, /* hs effect_new_on_object_marker: arg the effe tag index, aux the object, value[0..7] the marker in its node (local xyz, quaternion xyzw, node index: build_cinematics.py
                          * Markers.attachment_models); handed to level.c as CINEMATIC_EFFECT_MARKER, which resolves the marker on the posed actor and starts the effect there */
+       OP_FIRST_PERSON = 35, /* hs camera_set_first_person: arg the unit, aux its look track (a DCVP path, UINT32_MAX none), value[0] the camera height, value[1..3] the seat
+                         * camera marker in node value[4] of the parent (-1 its origin), value[5] 1 seated (build_cinematics.py FIRST_PERSON, cinematic.h fp_object) */
        OP_DEVICE = 32,  /* device_set_position (aux 0) / device_set_power (aux 1): arg the machine's scenario object name index, value[0] the target 0..1; handed to level.c as CINEMATIC_DEVICE (volume = aux) */
        OP_RUMBLE = 31,  /* player_effect_set_max_rumble (aux 0, value[0..1]) / _start (aux 1, value[0] intensity, value[1] attack) / _stop (aux 2, value[0] duration) */
        OP_FOCUS = 27 }; /* hs camera_set_relative, just before its CAMERA at the same tick: arg the object (UINT32_MAX none), value[0..2] the
@@ -52,6 +54,8 @@ static uint32_t path_count;
 typedef struct { uint32_t ticks, stride, keys; float (*pos)[3]; int16_t (*q)[4]; } vpath_t;
 static vpath_t vpaths[CINE_VPATH_COUNT];
 static uint32_t vpath_count;
+static int fp_vpath = -1;    /* OP_FIRST_PERSON: the look track (a vpath), -1 the unit's facing */
+static float fp_start;
 static scene_t scenes[CINEMATIC_MAX_SCENES];
 static uint32_t scene_count;
 static event_t *events;
@@ -85,6 +89,8 @@ void cinematic_stop(void) {
     frame.fov = 1.22173048f;
     elapsed_ticks = motion_start_ticks = camera_start = camera_end = camera_inverse = 0;
     frame.focus_object = UINT32_MAX;
+    frame.fp_object = UINT32_MAX;
+    fp_vpath = -1;
     focus_pending = eye_noted = 0;
     memset(&fade, 0, sizeof(fade));
     fade.ticks = -1;   /* player_effect_initialize_for_new_map: screen_fade.ticks = NONE */
@@ -331,7 +337,9 @@ size_t cinematic_mesh_model_tags(unsigned scene, unsigned bsp, uint32_t *out, si
 static int validate_event(const event_t *e) {
     if ((e->op == OP_ATTACH || e->op == OP_DETACH || e->op == OP_VARIANT) && (e->arg >= 65536 || e->aux >= 65536)) return 0;
 
-    if (e->op < OP_BSP || e->op > OP_MARKER_EFFECT || e->tick > 108000) return 0;
+    if (e->op < OP_BSP || (e->op > OP_MARKER_EFFECT && e->op != OP_FIRST_PERSON) || e->tick > 108000) return 0;
+    if (e->op == OP_FIRST_PERSON && (e->arg >= 65536 || (e->aux != UINT32_MAX && e->aux >= CINE_VPATH_COUNT) || !(e->value[0] >= 0 && e->value[0] <= 5) ||
+                                     e->value[4] < -1 || e->value[4] >= 64 || e->value[4] != (int)e->value[4])) return 0;
     if (e->op == OP_MARKER_EFFECT && (e->arg >= 65536 || e->aux >= 65536 || e->value[7] < 0 || e->value[7] >= 64 || e->value[7] != (int)e->value[7])) return 0;
     if (e->op == OP_DEVICE && (e->arg >= 65536 || e->aux > 1 || e->value[0] < 0 || e->value[0] > 1)) return 0;
     if (e->op == OP_SHAKE && (e->arg || e->aux > 1)) return 0;
@@ -597,6 +605,7 @@ static int apply(const event_t *e) {
         memcpy(frame.focus_offset, focus_pending_offset, 12);
         focus_pending = 0;
         frame.camera_serial++;
+        frame.fp_object = UINT32_MAX;   /* scripted_camera_set: the camera point mode */
         memcpy(frame.camera_target, e->value, sizeof(frame.camera_target));
         frame.camera_seconds = e->value[7] * (1.0f / 30.0f);
         camera_from[3] = frame.yaw; camera_from[4] = frame.pitch; camera_from[5] = frame.roll; camera_from[6] = frame.fov;
@@ -756,6 +765,15 @@ static int apply(const event_t *e) {
         if (pending_write - pending_read >= 64) pending_read++;
         pending[pending_write++ % 64] = (cinematic_event_t){CINEMATIC_EFFECT_MARKER, e->arg, e->aux, (int)e->value[7], { e->value[0], e->value[1], e->value[2] }, 0, 0,
                                                            { e->value[3], e->value[4], e->value[5], e->value[6] }};
+        break;
+    case OP_FIRST_PERSON:   /* camera_set_first_person (camera_scripting.c:225): the camera follows the unit until the next camera_set */
+        frame.fp_object = e->arg;
+        frame.fp_height = e->value[0];
+        memcpy(frame.fp_marker, e->value + 1, 12);
+        frame.fp_node = (int32_t)e->value[4];
+        frame.fp_seated = e->value[5] != 0.0f;
+        fp_vpath = e->aux != UINT32_MAX && e->aux < vpath_count ? (int)e->aux : -1;
+        fp_start = (float)e->tick;
         break;
     case OP_DEVICE:   /* device_set_position: the level sets the campaign device's desired position (devices.c device_set_desired_position) */
         if (pending_write - pending_read >= 64) pending_read++;
@@ -937,6 +955,13 @@ int cinematic_update(float dt) {
     update_paths(elapsed_ticks);
     end_custom_animations(elapsed_ticks);
     update_vpaths(elapsed_ticks);
+    frame.fp_look = frame.fp_object != UINT32_MAX && fp_vpath >= 0;
+    if (frame.fp_look) {   /* the look track: forward = the first row of its quaternion's matrix; vpath_pose's pitch is asin(-forward.z) */
+        float origin[3], y, p, r;
+        vpath_pose(&vpaths[fp_vpath], elapsed_ticks - fp_start, origin, &y, &p, &r);
+        shz_sincos_t sy = shz_sincosf(y), sp = shz_sincosf(p);
+        frame.fp_forward[0] = sp.cos * sy.cos; frame.fp_forward[1] = sp.cos * sy.sin; frame.fp_forward[2] = -sp.sin;
+    }
     for (uint32_t i = 0; i < frame.actor_count; ++i)   /* OP_VELOCITY: constant velocity from its tick */
         if (actors[i].velocity_start >= 0.0f) {
             float s = (elapsed_ticks - actors[i].velocity_start) * (1.0f / 30.0f);
