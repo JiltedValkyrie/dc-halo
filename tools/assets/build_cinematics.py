@@ -1084,8 +1084,7 @@ class Compiler:
             if 0 <= flag_index < len(self.inventory["cutscene flags"]):
                 flag = self.inventory["cutscene flags"][flag_index]
                 self.emit(EFFECT, effect, 0, (*map(float, flag["position"]), *map(float, flag["facing"])))
-                for sound in effect_sound_tags(effect):
-                    self.emit(SFX, sound, 0)
+                self.effect_sounds(effect)
                 yaw, pitch = map(float, flag["facing"])
                 forward = (math.cos(pitch) * math.cos(yaw), math.cos(pitch) * math.sin(yaw), math.sin(pitch))
                 for start, model, speed, max_range, detonation in effect_object_parts(effect):
@@ -1110,8 +1109,7 @@ class Compiler:
                     self.markers = Markers(self.inventory, MAP)
                 model = self.markers.object_tag(index).node["model"].tag
                 self.emit(MARKER_EFFECT, effect, index, tuple(float(v) for v in self.markers.attachment_models(model, marker, model, "", absent_ok=True)))
-                for sound in effect_sound_tags(effect):
-                    self.emit(SFX, sound, 0)
+                self.effect_sounds(effect)
                 self.approximations["effect_on_marker_not_followed"] += 1
                 if effect_object_parts(effect):
                     self.approximations["effect_on_marker_object_parts_not_made"] += 1
@@ -1454,6 +1452,24 @@ class Compiler:
         """The scene tick of a row emitted at script `tick` after the game_skip_ticks calls; origin: a sound stop's start tick (it keeps its distance from the start)."""
         shift = lambda t: t - sum(n for at, n in self.game_skips if at < t)   # noqa: E731
         return (shift(origin) + tick - origin) if origin is not None else shift(tick)
+
+    def effect_sounds(self, effect):
+        """The sounds of an effect the scene starts (effect_new, effect_new_on_object_marker). att_effect_start plays an effect's sounds from the sfx pak, so a sound in the sfx pak
+        is a volume 0 SFX preload row (its samples go into the scene's list). A sound of the streamed paks (the cutscene pak's sinomatixx_foley chief_insert_chip of x20's chip
+        insertion) is not in the sfx index (build_a10.audio_dependencies refuses an SFX row for it) and could not play: the scene streams it as sound_impulse_start does,
+        a SOUND row without a source at the effect's tick and its SOUND_STOP at the sound's length (counted: effect_sound_streamed)."""
+        for sound in effect_sound_tags(effect):
+            if sound not in self.streamed:
+                self.emit(SFX, sound, 0)
+                continue
+            if sound not in self.durations:
+                raise ValueError(f"required cinematic audio missing: tag {sound}")
+            self.emit(SOUND, sound, 255, (-1.0,))
+            end_tick = self.tick + self.durations[sound]
+            self.sound_end[sound] = end_tick
+            self.stop_origin[len(self.events)] = self.tick   # apply_game_skips: the stop follows the start
+            self.emit_at(end_tick, SOUND_STOP, sound)
+            self.approximations["effect_sound_streamed"] += 1
 
     def device_sounds(self, index):
         """The snd! tags of a machine's device effects (open, close, opened, closed, depowered, repowered, delay: the same rows as campaign/devfx.bin), none for anything else."""

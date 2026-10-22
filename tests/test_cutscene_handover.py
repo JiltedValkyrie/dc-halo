@@ -101,7 +101,7 @@ class HandoverTests(unittest.TestCase):
 
     def test_the_movie_is_unchanged(self):
         rows, duration, bsp, report = self.compiler.compile_scene("x20")
-        self.assertEqual((len(rows), duration, bsp), (261, 4186, 1))                    # C4 added 10 rows to the 244 of the older build; the 5 unit_set_seat "alert" idle loops and the 2 rows of the chip insertion effect (MARKER_EFFECT + its sound preload) of the fidelity queue; the handover adds none
+        self.assertEqual((len(rows), duration, bsp), (262, 4186, 1))                    # C4 added 10 rows to the 244 of the older build; the 5 unit_set_seat "alert" idle loops and the 2 rows of the chip insertion effect (MARKER_EFFECT + its sound preload) of the fidelity queue; the handover adds none
 
 
 @needs_a10
@@ -194,7 +194,9 @@ class SceneStatementTests(unittest.TestCase):
         self.assertEqual(marker[0][11], 17.0)                                       # the node of 'left hand'
         self.assertAlmostEqual(sum(v * v for v in marker[0][7:11]), 1.0, 4)           # a unit quaternion
         self.assertEqual(report["approximations"]["effect_on_marker_not_followed"], 1)
-        self.assertTrue(any(r[1] == self.bc.SFX and r[2] == self.bc.effect_sound_tags(marker[0][2])[0] for r in rows))
+        chip = self.bc.effect_sound_tags(marker[0][2])[0]                           # its sound is a streamed (cutscene pak) one: SOUND + SOUND_STOP, not an SFX preload row
+        self.assertTrue(any(r[1] == self.bc.SOUND and r[2] == chip for r in rows))
+        self.assertFalse(any(r[1] == self.bc.SFX and r[2] == chip for r in rows))
 
     def test_a_machines_device_effect_sounds_are_found_through_the_halotags_references(self):
         # convert_campaign.device_effect_sound indexes the DCTG pack's dense tag indices; the compiler's references are halotags Tag objects (IndexError for any machine with an effect, c10 x50)
@@ -203,6 +205,25 @@ class SceneStatementTests(unittest.TestCase):
         self.assertTrue(sounds and all(isinstance(s, int) and s != self.bc.NONE for s in sounds), sounds)
         self.assertEqual(self.compiler.device_sounds(names.index("x20_display")), ())     # a machine whose tag has no device effects
         self.assertEqual(self.compiler.device_sounds(0), ())                              # not a machine
+
+    def test_a_streamed_effect_sound_is_streamed_not_an_sfx_preload_row(self):
+        # tag 1871 (sinomatixx_foley chief_insert_chip, x20's chip insertion) is in the cutscene pak: an SFX row for it fails build_a10.audio_dependencies ("campaign audio tags
+        # absent/unplayable: [1871]") and att_effect_start could not play it; the scene streams it at the effect's tick, as sound_impulse_start does
+        rows, duration, _, report = self.compiler.compile_scene("x20")
+        chip = 1871
+        self.assertIn(chip, self.compiler.streamed)
+        self.assertEqual([r for r in rows if r[1] == self.bc.SFX and r[2] == chip], [])
+        starts = [r for r in rows if r[1] == self.bc.SOUND and r[2] == chip]
+        self.assertEqual([(r[0], r[3], r[4]) for r in starts], [(3983, 255, -1.0)])         # at the MARKER_EFFECT tick, volume 1, no source object
+        stops = [r for r in rows if r[1] == self.bc.SOUND_STOP and r[2] == chip]
+        self.assertEqual([r[0] for r in stops], [3983 + self.compiler.durations[chip]])
+        self.assertEqual(report["approximations"]["effect_sound_streamed"], 1)
+        marker = [r for r in rows if r[1] == self.bc.MARKER_EFFECT]
+        self.assertEqual([r[0] for r in marker], [3983])                                    # the effect itself is unchanged
+        # the sfx-pak sounds of an effect stay preload rows (x30's effects)
+        x30, _, _, report30 = self.compiler.compile_scene("x30")
+        self.assertTrue(any(r[1] == self.bc.SFX and r[3] == 0 for r in x30))
+        self.assertNotIn("effect_sound_streamed", report30["approximations"])
 
 
 if __name__ == "__main__":
