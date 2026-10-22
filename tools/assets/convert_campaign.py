@@ -469,6 +469,34 @@ class Compiler:
             nxt = self.nodes[nxt]["next"]
         return name, args, node
 
+    def effect_tag(self, datum, at):
+        """The effe tag of an effect argument: a tag constant, or a global of type effect that no script sets (d40's $explosion_large_no ...): hs_runtime
+        evaluates a global to its value, which is its initialization expression (scenario globals) until a `set`; a global a script sets is skipped."""
+        n = self.nodes[datum]
+        if not n["flags"] & 4:
+            return n["data"] & 0xffff
+        index = n["data"] & 0xffff
+        row = self.inv["globals"][index] if index < len(self.inv.get("globals", [])) else None
+        if row is None or row["type"] != "effect" or index in self.set_globals():
+            raise MapSkip(f"{self.owner}: effect global {row['name'] if row else index} is set by a script: its value is not a constant at {at}")
+        init = row["initialization expression index"] & NONE
+        if init == NONE or init not in self.nodes:
+            raise MapSkip(f"{self.owner}: effect global {row['name']} has no initial value at {at}")
+        return self.nodes[init]["data"] & 0xffff
+
+    def set_globals(self):
+        """Indices of the globals some script `set`s (cached)."""
+        if getattr(self, "_set_globals", None) is None:
+            found = set()
+            for n in self.nodes.values():
+                if n["flags"] & 1 or n.get("child", NONE) == NONE or n["child"] not in self.nodes:
+                    continue
+                child = self.nodes[n["child"]]
+                if child.get("text") == "set" and child.get("next", NONE) in self.nodes:
+                    found.add(self.nodes[child["next"]]["data"] & 0xffff)
+            self._set_globals = found
+        return self._set_globals
+
     def constant(self, datum):
         name, args, n = self.parse(datum)
         if n["flags"] & 4:
@@ -1763,7 +1791,7 @@ class Compiler:
         elif name == "effect_new":
             # hs_library_external.c:717 effect_new_unattached_from_markers at a cutscene flag. The effect's own sound and its damaging
             # jpt! cutoff radius (the fireball size) are resolved here; the port draws one explosion and plays the sound.
-            tag=self.nodes[args[0]]["data"] & 0xffff; flag=self.nodes[args[1]]["data"] & 0xffff
+            tag=self.effect_tag(args[0], datum); flag=self.nodes[args[1]]["data"] & 0xffff
             sound,radius=self.effect_info(tag)
             self.event("effect",flag,sound,radius)
         elif name == "begin_random":
