@@ -844,7 +844,7 @@ class Compiler:
         names = self.model_names
         weapon = names.get(self.active_models.get(child, self.templates[child][0]), "") if child in self.templates else ""
         holder = names.get(self.active_models.get(parent, self.templates[parent][0]), "") if parent in self.templates else ""
-        return weapon.startswith("weapons\\") and "\\fp\\" not in weapon and holder not in ("characters\\captain\\captain", "characters\\cortana\\cortana")
+        return weapon.startswith("weapons\\") and "\\fp\\" not in weapon and holder not in ("characters\\captain\\captain", "characters\\cortana\\cortana", "characters\\cortana\\halo_enhanced\\halo_enhanced")
 
     def seat_idle(self, index):
         """-> the ANIMATION loop row's clip and frame count for a unit whose magic seat (unit_set_seat) is not the default, else None.

@@ -3193,10 +3193,17 @@ static int actor_tris_low, actor_tris_calm;
 static uint32_t last_frame_tris;
 /* Hero assets keep their near version under pressure (the first-person gun and hands are drawn apart and never switch). */
 #define CHIEF_MODEL_NAME "characters\\cyborg\\cyborg"
+#define CORTANA_MODEL_NAME "characters\\cortana\\cortana"
+#define CORTANA_ENHANCED_MODEL_NAME "characters\\cortana\\halo_enhanced\\halo_enhanced"
 static const char *const HERO_MODELS[] = {
-    "characters\\cortana\\cortana", "characters\\captain\\captain", CHIEF_MODEL_NAME,
+    CORTANA_MODEL_NAME, CORTANA_ENHANCED_MODEL_NAME, "characters\\captain\\captain", CHIEF_MODEL_NAME,
     "scenery\\halo\\halo",
 };
+/* Cortana is two retail models of one rig: a10 / d40 draw characters\cortana\cortana, b40 / c40 characters\cortana\halo_enhanced\halo_enhanced (byte identical node and
+ * marker tables; tools/assets/apply_preferred_models.py builds the Halo 2 package onto both). Everything keyed on "is Cortana" asks this. */
+static int is_cortana_model_name(const char *name) {
+    return name && (!strcmp(name, CORTANA_MODEL_NAME) || !strcmp(name, CORTANA_ENHANCED_MODEL_NAME));
+}
 /* Enemy ships (user ruling 2026-10-21: "banshees and any enemy ship ... super unfair"; Ghost and Wraith too): as gameplay vehicles they skip OBJECT
  * DISTANCE and the shortened DRAW DISTANCE and are drawn out to map_far, OpenCE's z_far (render.c:473-487: the far clip is the sky fog's opaque
  * distance), with OpenCE's per object fog (enemy_ship_fog). */
@@ -4200,7 +4207,7 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
     for (unsigned h = 0; name && h < sizeof(HERO_MODELS) / sizeof(HERO_MODELS[0]); h++)
         if (!strcmp(name, HERO_MODELS[h])) m->hero = 1;
     m->chief = name && !strcmp(name, CHIEF_MODEL_NAME);
-    m->cortana = name && !strcmp(name, "characters\\cortana\\cortana");
+    m->cortana = is_cortana_model_name(name);
     m->holo = name && (!strcmp(name, "scenery\\cortana_chip\\cortana_chip") || !strcmp(name, "cinematics\\effects\\cortana effects\\cortana effects"));
     m->character = name && !strncmp(name, "characters\\", 11);
     m->shadow_hero = shadow_hero_kind(name);
@@ -5462,7 +5469,7 @@ static int load_models(const char *name) {
                 if (!strcmp(tn, HERO_MODELS[h]))
                     models[model_count].hero = 1;
             models[model_count].chief = tn && !strcmp(tn, CHIEF_MODEL_NAME);
-            models[model_count].cortana = tn && !strcmp(tn, "characters\\cortana\\cortana");
+            models[model_count].cortana = is_cortana_model_name(tn);
             models[model_count].holo = tn && (!strcmp(tn, "scenery\\cortana_chip\\cortana_chip") || !strcmp(tn, "cinematics\\effects\\cortana effects\\cortana effects"));
             models[model_count].character = tn && !strncmp(tn, "characters\\", 11);
             models[model_count].shadow_hero = shadow_hero_kind(tn);
@@ -17132,7 +17139,7 @@ static int cine_held_card_test(uint32_t child_model, uint32_t parent_model) {
     }
     if (!weapon) return 0;
     const char *name = asset_tag_name(parent_model);
-    return !(name && (!strcmp(name, "characters\\captain\\captain") || !strcmp(name, "characters\\cortana\\cortana")));
+    return !(name && (!strcmp(name, "characters\\captain\\captain") || is_cortana_model_name(name)));
 }
 
 #define CINEMATIC_FLOOR_RISE 1.0f   /* wu above and below a path actor that the floor snap looks */

@@ -4,6 +4,7 @@ the parts on real data skip without export/h2/maps (the user's Halo 2 disc) or a
 import io
 import json
 import shutil
+import struct
 import sys
 import tempfile
 import unittest
@@ -185,6 +186,82 @@ class PreferredSwap(unittest.TestCase):
         apm.apply(self.root)
         self.assertEqual(len(self.shaders_of()), 2)
         self.assertEqual(len([n for n in self.preferred_rows().values() if n.endswith("rain")]), 1)
+
+
+HALO_ENHANCED = "characters\\cortana\\halo_enhanced\\halo_enhanced"
+
+
+@unittest.skipUnless(HAVE_A10, "assets_build/a10 not built")
+class PreferredAlso(unittest.TestCase):
+    """b40 and c40 draw Cortana as characters\\cortana\\halo_enhanced\\halo_enhanced (same rig as a10 / d40's characters\\cortana\\cortana): the one
+    package is built onto it too (PREFER_ALSO), with its own bitmap tags. Here a10's Cortana model stands in under the halo_enhanced name."""
+
+    def setUp(self):
+        PreferredSwap.setUp(self)
+        infos = json.loads((self.root / "models.json").read_text())
+        for row in infos:
+            if row.get("tag") == CORTANA:
+                row["name"] = HALO_ENHANCED
+                row.pop("preferred", None)
+                row.pop("preferred_skin", None)
+        (self.root / "models.json").write_text(json.dumps(infos))
+        PreferredSwap.write(self, "first")
+
+    def test_the_package_is_built_onto_the_second_model_with_its_own_bitmap(self):
+        report = apm.apply(self.root)
+        self.assertEqual(report["paths"], [HALO_ENHANCED])
+        names = [n for _c, n, _u in cu.read_tagindex((self.root / "tagindex.bin").read_bytes()) if n.startswith("preferred\\")]
+        self.assertIn("preferred\\" + HALO_ENHANCED + "\\first", names)
+        info = next(m for m in json.loads((self.root / "models.json").read_text()) if m["tag"] == CORTANA)
+        self.assertEqual((info["name"], info["preferred"]), (HALO_ENHANCED, str(self.pkg.relative_to(self.dir))))
+        before = (self.root / "models.pak").read_bytes()
+        apm.apply(self.root)   # applying again changes nothing
+        self.assertEqual((self.root / "models.pak").read_bytes(), before)
+
+    def test_a_model_with_another_rig_is_refused(self):
+        blob = bytearray(dict(cu.read_models((self.root / "models.pak").read_bytes()))[CORTANA])
+        node0 = struct.unpack_from("<I", blob, 36)[0]
+        blob[node0 + 8] ^= 0x40   # a bind translation of the first node
+        models = dict(cu.read_models((self.root / "models.pak").read_bytes()))
+        models[CORTANA] = bytes(blob)
+        (self.root / "models.pak").write_bytes(cu.write_models(sorted(models.items())))
+        with self.assertRaises(cu.CustomModelError):
+            apm.apply(self.root)
+
+    def test_hero_512_map_and_the_rig_fingerprint(self):
+        self.assertIn((HALO_ENHANCED, "cortana"), apm.HERO512_PREFERRED)
+        self.assertEqual(apm.targets(self.pkg), ["characters\\cortana\\cortana", HALO_ENHANCED])
+        donor = dict(cu.read_models((ASSETS / "models.pak").read_bytes()))[CORTANA]
+        self.assertEqual(apm.rig_sha1(donor), apm.RIG_SHA1["characters\\cortana\\cortana"])
+
+    def test_the_built_maps_agree_where_they_exist(self):
+        """a10 / d40 (cortana) and b40 / c40 (halo_enhanced) share one node and marker table, whatever package they carry."""
+        seen = 0
+        for map_id, path in (("a10", "characters\\cortana\\cortana"), ("d40", "characters\\cortana\\cortana"), ("b40", HALO_ENHANCED), ("c40", HALO_ENHANCED)):
+            built = ROOT / "assets_build" / map_id
+            if not all((built / f).exists() for f in FILES):
+                continue
+            infos = json.loads((built / "models.json").read_text())
+            tag = next((r["tag"] for r in infos if r.get("name") == path), None)
+            if tag is None:
+                continue
+            seen += 1
+            self.assertEqual(apm.rig_sha1(dict(cu.read_models((built / "models.pak").read_bytes()))[tag]), apm.RIG_SHA1["characters\\cortana\\cortana"], map_id)
+        self.assertGreater(seen, 0)
+
+
+class CortanaNames(unittest.TestCase):
+    """Everything keyed on "is Cortana" knows both retail models (src/level.c is_cortana_model_name, convert_models.HERO_MODELS)."""
+
+    def test_runtime_and_tools_name_both(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace")
+        self.assertIn('#define CORTANA_ENHANCED_MODEL_NAME "characters\\\\cortana\\\\halo_enhanced\\\\halo_enhanced"', level)
+        self.assertIn("CORTANA_MODEL_NAME, CORTANA_ENHANCED_MODEL_NAME,", level)   # HERO_MODELS
+        self.assertEqual(level.count("is_cortana_model_name("), 4)   # the helper and its three users
+        self.assertNotIn('!strcmp(name, "characters\\\\cortana\\\\cortana")', level)
+        self.assertNotIn('!strcmp(tn, "characters\\\\cortana\\\\cortana")', level)
+        import convert_models
+        self.assertIn(HALO_ENHANCED, convert_models.HERO_MODELS)
 
 
 @unittest.skipUnless(HAVE_H2 and HAVE_A10, "needs export/h2/maps (Halo 2 disc) and assets_build/a10")
