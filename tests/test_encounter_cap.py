@@ -1,7 +1,7 @@
 """CAMPAIGN_MAX_ENCOUNTERS 64 -> 96 (disc 2 bring-up: c40 has 67 scenario encounters, c20 81), as its own change.
 
 Pinned here:
-  * the RAM it costs, as host (x86-64) sizeof: ai_state_t 57,896 -> 58,664 B (+768: 32 more ai_encounter_state_t of 24 B; live + checkpoint.ai = +1,536 B), campaign_t 19,552 -> 19,680
+  * the RAM it costs, as host (x86-64) sizeof: ai_state_t 57,896 -> 58,664 B (+768: 32 more ai_encounter_state_t of 24 B; live and checkpoint copies: +1,536 B), campaign_t 19,552 -> 19,680
     (+128: living[]), save_t 57,388 -> 57,396 (+8: one more blind and deaf word), campaign_snapshot_t unchanged at 17,192 (it holds no per-encounter array): about 1.7 KB on every map;
   * the save files of a10 .. b40 (map index < CAMPAIGN_DISC2_MAP) keep the 64 encounter wide blind / deaf arrays: tests/fixtures/save_v6_map0.bin and save_v6_map4.bin were written by
     the v0.3.0 savegame.c (`tests/savegame_compat_test.c write`) and today's code packs the same save to the same bytes and loads them (SAVE_VERSION 6 unchanged); a disc 2 save (c40)
@@ -54,7 +54,9 @@ class EncounterCap(unittest.TestCase):
             src.write_text(SIZES, encoding="utf-8")
             subprocess.run([cc_, "-std=gnu17", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(src), "-o", str(exe)], check=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.split()
-        self.assertEqual([58664, 19680, 57396, 17192], [int(x) for x in out])   # was 57896, 19552, 57388, 17192 with 64 encounters
+        # 58664, 19680, 57396, 17192 after this change (57896, 19552, 57388, 17192 with 64 encounters); the spawn tables sized at load (tests/test_spawn_tables.py) then took
+        # ai_state_t's unit tables to the heap and grew the snapshot to 1216 rows: today 2624, 25616, 62436, 22232. The encounter part of each is unchanged: 32 x 24 B, 128 B, 8 B, 0.
+        self.assertEqual([2624, 25616, 62436, 22232], [int(x) for x in out])
 
     def test_v030_saves_are_byte_identical_and_load(self):
         cc_ = gcc()

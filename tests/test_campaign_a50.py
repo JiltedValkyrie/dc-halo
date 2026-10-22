@@ -92,8 +92,8 @@ class RealA50Tests(unittest.TestCase):
         self.assertTrue(used <= slots | set(cc.RANDOM_MASKS) | {cc.RANDOM_DRAW})
 
     def test_spawns_fit_the_raised_table(self):
-        """689 rows (one per placed starting location of the 33 encounters) plus the 22 named bipeds of the module (work item J2a): more than the old 512, fewer than CAMPAIGN_MAX_SPAWNS 768 (src/campaign.h)."""
-        self.assertEqual(768, cc.MAX_SPAWNS)
+        """689 rows (one per placed starting location of the 33 encounters) plus the 22 named bipeds of the module (work item J2a): more than the old 512, fewer than CAMPAIGN_DISC1_SPAWNS 768 (src/campaign.h)."""
+        self.assertEqual((768, 1216), (cc.DISC1_SPAWNS, cc.MAX_SPAWNS))   # a disc 1 map keeps 768 rows (its save layout), runtime rows included
         self.assertEqual(689 + 22, self.report["counts"][3])
         rows = self.report["audit"]["unresolved_spawns"]
         self.assertEqual([("hangar_marines", "marines_ini", -1)], [(r["encounter"], r["squad"], r["actor_type"]) for r in rows])

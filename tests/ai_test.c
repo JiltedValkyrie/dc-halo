@@ -121,7 +121,7 @@ static void ticks(const ai_data_t *d, int n, float step) {
 /* PERF_PLAN phase 8: a firing position is chosen only on the unit's timeslice (one unit per tick, after 15 ticks of waiting, actors.c:1381).
  * Every unit starved: the next ticks hand the slice to actor slot 0, 1, 2 ... one per tick. */
 static void starve(void) {
-    memset(state.service, 200, sizeof(state.service));
+    memset(state.service, 200, state.rows);   /* the table ai_reset sized to the campaign's rows */
     state.service_now = 0;
 }
 

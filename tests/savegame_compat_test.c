@@ -70,7 +70,7 @@ int main(int argc, char **argv) {
         fill(a, 4);
         size_t disc1 = save_pack(a, buffer, sizeof(buffer));
         fill(a, 7);
-        CHECK(size == disc1 + 8);   /* one more word each for blind and deaf */
+        CHECK(size == disc1 + 8 + (CAMPAIGN_MAX_SPAWNS - CAMPAIGN_DISC1_SPAWNS) / 8 + 2 * 4 * (CAMPAIGN_MAX_SPAWNS - CAMPAIGN_DISC1_SPAWNS) / 32);   /* one more blind and deaf word; the spawn bitmap and the active / dead words of 448 more rows */
         printf("disc 2: %zu bytes, disc 1: %zu bytes\n", size, disc1);
 #endif
     } else { fprintf(stderr, "usage\n"); return 2; }

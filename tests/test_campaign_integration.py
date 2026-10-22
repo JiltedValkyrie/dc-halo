@@ -23,7 +23,7 @@ class CampaignIntegrationTests(unittest.TestCase):
             self.skipTest("host gcc and converted campaign/cinematic data required")
         source = (ROOT / "src/level.c").read_text()
         functions = []
-        for name in ("faction_hostile_to_player", "script_allegiance", "map_file", "give_starting_profile", "save_checkpoint", "restore_checkpoint", "autosave_frame", "campaign_step", "scripted_actor_health", "apply_actor_op", "campaign_events",
+        for name in ("faction_hostile_to_player", "script_allegiance", "map_file", "give_starting_profile", "save_checkpoint", "restore_checkpoint", "autosave_frame", "campaign_step", "scripted_actor_health", "apply_actor_op", "campaign_events", "spawn_tables_reserve",
                      "campaign_begin_state", "level_campaign"):
             match = re.search(r"^(?:static )?[^\n]*\b" + name + r"\([^\n]*\) \{.*?^\}", source, re.M | re.S)
             self.assertIsNotNone(match, name)
@@ -95,7 +95,12 @@ static int retry_before_checkpoint, level_view_calls, skip_stub, reverted_seen; 
 static void dialogue_poll(void) {}
 static uint64_t timer_ms_gettime64(void) { return 0; }
 static void hud_game_clear(void) {}
-static float campaign_spawn_pos[CAMPAIGN_MAX_SPAWNS][3];
+static float (*campaign_spawn_pos)[3];   /* level.c: the per-spawn scratch on the heap (spawn_tables_reserve, copied below) */
+static uint32_t campaign_spawn_pos_rows;
+typedef struct { float d; uint16_t i; } chunk_key_t;
+static chunk_key_t *populate_candidates;
+static uint8_t *populate_riding;
+static uint32_t populate_rows;
 static float fwd_axis[3];
 #define OBJECTIVE_BANNER_TICKS 120
 static int objective_banner_index = -1, objective_banner_until;
@@ -210,16 +215,16 @@ static void bipmove_set_objects(objects_stub_fn fn, void *user) { (void)fn;(void
 int main(int argc,char **argv) {
     assert(argc==3);package_path=argv[1];scene_path=argv[2];
     campaign_snapshot_t watched;
-    gameplay_t watched_combat;
+    static gameplay_t watched_combat;
     weapon_t watched_weapon;
     devices_t watched_devices;
     assert(level_campaign(1,1,NULL,NULL,180)==1 && scene_runs==1 && !audio_live);
-    watched=campaign.state;watched_combat=gameplay;watched_weapon=weapon;watched_devices=devices;
+    watched=campaign.state;assert(gameplay_copy(&watched_combat,&gameplay)==0);watched_weapon=weapon;watched_devices=devices;
     float watched_eye[3];memcpy(watched_eye,cam,12);
     scene_skip=1;
     assert(level_campaign(1,1,NULL,NULL,180)==1 && scene_runs==2 && !audio_live);
     assert(!memcmp(&watched,&campaign.state,sizeof(watched)));
-    assert(!memcmp(&watched_combat,&gameplay,sizeof(gameplay)));
+    assert(gameplay_same(&watched_combat,&gameplay));
     assert(!memcmp(&watched_weapon,&weapon,sizeof(weapon)));
     assert(!memcmp(&watched_devices,&devices,sizeof(devices)));
     assert(!memcmp(watched_eye,cam,12));
@@ -250,7 +255,7 @@ int main(int argc,char **argv) {
     devices.dev[3].position=0;devices.dev[3].position_velocity=0;devices.groups[0].value=0;devices.tick=0;campaign_armed=0;
     cam[0]=0;yaw=0;pitch=0;player_death_resets=0;air_time=2;weapon.melee_ticks=9;voice_read=5;voice_write=7;voice_started=1;
     assert(restore_checkpoint()==0);
-    assert(!memcmp(&gameplay,&checkpoint.combat,sizeof(gameplay)));
+    assert(gameplay_same(&gameplay,&checkpoint.combat) && gameplay.persistent!=checkpoint.combat.persistent);   /* restored by the deep copy, never aliased */
     assert(!memcmp(&weapon,&checkpoint.weapon,sizeof(weapon)));
     assert(!memcmp(&devices,&checkpoint.doors,sizeof(devices)));
     assert(devices.dev[3].position==.4f && devices.dev[3].position_velocity==.01f && devices.groups[0].value==.8f && devices.tick==77);

@@ -115,8 +115,13 @@ typedef struct {
     uint32_t dormant_off[2]; /* squads 0..63: squad->disable_dormant (ai_allow_dormant false, ai_script.c:1363) */
     uint32_t auto_flip[2];   /* squads 0..63: the squad's automatic_migration_target differs from its definition bit (ai_automatic_migration_target, ai_script.c:1462) */
 } ai_encounter_state_t;
+/* The per-spawn tables (unit[], service[]) are one heap block of `rows` entries, sized by ai_reset to the campaign's spawn rows rounded up to 32 (package rows plus the runtime
+ * rows), not to CAMPAIGN_MAX_SPAWNS: a10 / a30 / b30 hold 256 rows, a50 736, c10 1216 (DREAMCAST ADAPTATION, RAM: docs/CAMPAIGN_RUNTIME.md "Spawn tables sized at load").
+ * The struct holds pointers: never copy it with `=`; ai_state_copy is the one deep copy (the checkpoint), ai_state_release frees the block. */
 typedef struct {
-    ai_unit_t unit[CAMPAIGN_MAX_SPAWNS];
+    ai_unit_t *unit;         /* rows units, by spawn id */
+    uint8_t *service;        /* rows entries, inside the same block */
+    uint32_t rows;
     ai_encounter_state_t encounter[CAMPAIGN_MAX_ENCOUNTERS];
     ai_pair_t magic[AI_MAX_PAIRS];
     int32_t tick;
@@ -124,8 +129,12 @@ typedef struct {
      * service_last / service_now = ai_globals->last_highest_service_timer / current_highest_service_timer. */
     uint8_t service_last, service_now;
     uint8_t inactive;        /* ai_globals->ai_active == FALSE (work item F, AI_OP_ACTIVE): zero = active, so a zeroed state is the OpenCE default (ai_initialize_for_new_map sets ai_active TRUE) */
-    uint8_t service[CAMPAIGN_MAX_SPAWNS];
 } ai_state_t;
+/* Copies every field of src into dst, the unit and service tables included, into dst's own block (made or resized to src's rows): 0, or -1 when that block cannot be
+ * allocated (dst is then unchanged). dst and src never share a block. */
+int ai_state_copy(ai_state_t *dst, const ai_state_t *src);
+/* Frees the block; the state is empty (rows 0) until the next ai_reset. */
+void ai_state_release(ai_state_t *s);
 
 /* path waypoints and line of sight, supplied by the level (BSP clusters, collision) */
 typedef struct {
@@ -150,7 +159,7 @@ typedef float (*ai_body_trace_actor_fn)(void *user, const gameplay_actor_t *a, c
 void ai_set_body_trace_actor(ai_body_trace_actor_fn fn);
 #define AI_PATH_LIFT 0.40f     /* the height over the feet at which ai.c hands the body walk its two points (they are at one height; the callee drops them to the feet) */
 
-void ai_reset(ai_state_t *s, const campaign_t *c, const ai_data_t *d);       /* a new campaign: every unit as its spawn row */
+int ai_reset(ai_state_t *s, const campaign_t *c, const ai_data_t *d);        /* a new campaign: every unit as its spawn row; sizes the unit tables to the campaign's rows (0, or -1: no memory, empty state) */
 
 /* CAMP_AI ops (value of the event) */
 enum { AI_OP_MAGIC_SEE, AI_OP_MAGIC_SEE_PLAYERS, AI_OP_TRY_FIGHT, AI_OP_TRY_FIGHT_PLAYER, AI_OP_TRY_FIGHT_NOTHING, AI_OP_BRAINDEAD, AI_OP_PLAYFIGHT,
