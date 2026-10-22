@@ -55,10 +55,13 @@ uint32_t save_crc32(const uint8_t *data, size_t size) {
 /* The per spawn arrays that are non-zero for nearly every spawn once a map is under way (work item H review: a50 has 689 spawns, and the sparse (index, value) pairs of the generation count and
  * the vitality cost 10 bytes each). A bitmap says which spawns carry anything, then one control byte each: bits 0-1 the generation count (0, 1, a byte, a short), bit 2 a vitality that is not
  * the default (1.0 for a placed living unit, else 0.0: a float follows), bit 3 the object flags (a byte follows). Lossless for every value; only the common case is small. */
+/* The spawn rows a file holds: CAMPAIGN_DISC1_SPAWNS for a map before c10, so those files are the SAVE_VERSION 6 layout of v0.3.0 (the map index is in the header, read before
+ * the body; convert_campaign.py keeps a disc 1 package within those rows); every row of the snapshot for c10 onward. */
+static unsigned save_spawn_rows(unsigned map) { return map < CAMPAIGN_DISC2_MAP ? CAMPAIGN_DISC1_SPAWNS : CAMPAIGN_MAX_SPAWNS; }
 static int spawn_alive_bits(const campaign_snapshot_t *c, unsigned i) { return (int)(c->spawn_active[i >> 5] >> (i & 31) & 1u) && !(c->spawn_dead[i >> 5] >> (i & 31) & 1u); }
-static void put_spawns(writer_t *w, const campaign_snapshot_t *c) {
+static void put_spawns(writer_t *w, const campaign_snapshot_t *c, unsigned rows) {
     unsigned i;
-    for (i = 0; i < CAMPAIGN_MAX_SPAWNS / 8; ++i) {
+    for (i = 0; i < rows / 8; ++i) {
         unsigned bits = 0;
         for (unsigned k = 0; k < 8; ++k) {
             const unsigned n = i * 8 + k;
@@ -66,7 +69,7 @@ static void put_spawns(writer_t *w, const campaign_snapshot_t *c) {
         }
         put8(w, bits);
     }
-    for (i = 0; i < CAMPAIGN_MAX_SPAWNS; ++i) {
+    for (i = 0; i < rows; ++i) {
         const unsigned count = c->spawn_original_count[i], flags = c->spawn_flags[i];
         const int odd_vitality = c->spawn_body_vitality[i] != (spawn_alive_bits(c, i) ? 1.0f : 0.0f);
         if (!count && !flags && !odd_vitality) continue;
@@ -78,10 +81,10 @@ static void put_spawns(writer_t *w, const campaign_snapshot_t *c) {
         if (flags) put8(w, flags);
     }
 }
-static void get_spawns(reader_t *r, campaign_snapshot_t *c) {
-    uint8_t present[CAMPAIGN_MAX_SPAWNS / 8];
+static void get_spawns(reader_t *r, campaign_snapshot_t *c, unsigned rows) {
+    uint8_t present[CAMPAIGN_MAX_SPAWNS / 8] = { 0 };   /* the rows a file does not hold carry nothing */
     unsigned i;
-    for (i = 0; i < CAMPAIGN_MAX_SPAWNS / 8; ++i) present[i] = (uint8_t)get8(r);
+    for (i = 0; i < rows / 8; ++i) present[i] = (uint8_t)get8(r);
     for (i = 0; i < CAMPAIGN_MAX_SPAWNS; ++i) {
         c->spawn_body_vitality[i] = spawn_alive_bits(c, i) ? 1.0f : 0.0f;
         c->spawn_original_count[i] = 0; c->spawn_flags[i] = 0;
@@ -111,14 +114,15 @@ static void put_body(writer_t *w, const save_t *s, unsigned actors) {
     put32(w, c->generation); put32(w, c->transition_latch); put32(w, c->random_seed);
     for (i = 0; i < CAMPAIGN_MAX_NAV; ++i) { put32(w, c->nav[i].used); put32(w, c->nav[i].flag); put32(w, c->nav[i].arrow); putf(w, c->nav[i].z); }
     put32(w, c->help_show); put32(w, c->help_flash); put32(w, c->action_flags); put32(w, (uint32_t)c->help_message);
-    put_bits(w, c->spawn_active, CAMPAIGN_MAX_SPAWNS / 32); put_bits(w, c->spawn_dead, CAMPAIGN_MAX_SPAWNS / 32);
+    const unsigned rows = save_spawn_rows(s->map);
+    put_bits(w, c->spawn_active, rows / 32); put_bits(w, c->spawn_dead, rows / 32);
     put_bits(w, c->object_touched, CAMPAIGN_MAX_OBJECTS / 32); put_bits(w, c->object_alive, CAMPAIGN_MAX_OBJECTS / 32);
     for (i = 0; i < CAMPAIGN_MAX_CONVERSATIONS; ++i) put8(w, c->conv_status[i]);
     put_bits(w, c->dormant, CAMPAIGN_MAX_TRACKS / 32);
     put_sparse_f(w, c->door_position, CAMPAIGN_MAX_OBJECTS, 0.0f);
     put_sparse_f(w, c->door_power, CAMPAIGN_MAX_OBJECTS, 0.0f);
-    put_spawns(w, c);
-    put_sparse_f(w, c->spawn_health, CAMPAIGN_MAX_SPAWNS, 0.0f);
+    put_spawns(w, c, rows);
+    put_sparse_f(w, c->spawn_health, rows, 0.0f);
     for (i = 0; i < 3; ++i) putf(w, s->eye[i]);
     putf(w, s->yaw); putf(w, s->pitch); putf(w, s->head);
     put8(w, s->armed); put8(w, s->hud_hide); put8(w, s->hud_blink); put8(w, s->input_off); put8(w, s->cinematic_on); put8(w, (unsigned)(uint8_t)s->look_invert);
@@ -192,7 +196,7 @@ static int save_drop_vehicle(save_t *s, int ridden) {
 
 size_t save_pack(save_t *s, uint8_t *out, size_t capacity) {
     unsigned actors = s->actor_count;
-    if (!out || capacity < HEADER_BYTES || s->track_count > CAMPAIGN_MAX_TRACKS || s->spawn_count > CAMPAIGN_MAX_SPAWNS ||
+    if (!out || capacity < HEADER_BYTES || s->track_count > CAMPAIGN_MAX_TRACKS || s->spawn_count > save_spawn_rows(s->map) ||
         actors > SAVE_MAX_ACTORS || s->allegiance >> SAVE_ALLEGIANCE_PAIRS || s->device_count > SAVE_MAX_DEVICES || s->group_count > SAVE_MAX_GROUPS ||
         s->collected_count > SAVE_MAX_COLLECTED || s->vehicle_count > SAVE_MAX_VEHICLES || s->board_count > SAVE_MAX_BOARD) return 0;
     for (unsigned i = 0; i < s->vehicle_count; ++i) if (s->vehicles[i].rider_count > SAVE_MAX_RIDERS) return 0;
@@ -226,7 +230,7 @@ static int check_header(const uint8_t *data, size_t size, save_info_t *info, uin
     uint32_t body = get32(&r), crc = get32(&r);
     if (version != SAVE_VERSION || body != size - HEADER_BYTES || size > SAVE_MAX_BYTES) return SAVE_BAD_FORMAT;
     if (save_crc32(data + HEADER_BYTES, body) != crc) return SAVE_BAD_CRC;
-    if (difficulty > 3 || bsp >= CAMPAIGN_MAX_BSPS || track_count > CAMPAIGN_MAX_TRACKS || spawn_count > CAMPAIGN_MAX_SPAWNS || pairs >> SAVE_ALLEGIANCE_PAIRS) return SAVE_CORRUPT;
+    if (difficulty > 3 || bsp >= CAMPAIGN_MAX_BSPS || track_count > CAMPAIGN_MAX_TRACKS || spawn_count > save_spawn_rows(map) || pairs >> SAVE_ALLEGIANCE_PAIRS) return SAVE_CORRUPT;
     if (info) { info->map = (uint8_t)map; info->difficulty = (uint8_t)difficulty; info->won = flags & 1u; info->bsp = (uint16_t)bsp; info->package_id = package; }
     if (tracks) *tracks = (uint16_t)track_count;
     if (spawns) *spawns = (uint16_t)spawn_count;
@@ -255,14 +259,15 @@ int save_unpack(save_t *s, const uint8_t *data, size_t size) {
     c->generation = get32(&r); c->transition_latch = get32(&r); c->random_seed = get32(&r);
     for (i = 0; i < CAMPAIGN_MAX_NAV; ++i) { c->nav[i].used = get32(&r); c->nav[i].flag = get32(&r); c->nav[i].arrow = get32(&r); c->nav[i].z = getf(&r); }
     c->help_show = get32(&r); c->help_flash = get32(&r); c->action_flags = get32(&r); c->help_message = (int32_t)get32(&r);
-    get_bits(&r, c->spawn_active, CAMPAIGN_MAX_SPAWNS / 32); get_bits(&r, c->spawn_dead, CAMPAIGN_MAX_SPAWNS / 32);
+    const unsigned rows = save_spawn_rows(s->map);
+    get_bits(&r, c->spawn_active, rows / 32); get_bits(&r, c->spawn_dead, rows / 32);   /* the words a file does not hold stay 0 (memset above) */
     get_bits(&r, c->object_touched, CAMPAIGN_MAX_OBJECTS / 32); get_bits(&r, c->object_alive, CAMPAIGN_MAX_OBJECTS / 32);
     for (i = 0; i < CAMPAIGN_MAX_CONVERSATIONS; ++i) c->conv_status[i] = (uint8_t)get8(&r);
     get_bits(&r, c->dormant, CAMPAIGN_MAX_TRACKS / 32);
     get_sparse_f(&r, c->door_position, CAMPAIGN_MAX_OBJECTS, 0.0f);
     get_sparse_f(&r, c->door_power, CAMPAIGN_MAX_OBJECTS, 0.0f);
-    get_spawns(&r, c);
-    get_sparse_f(&r, c->spawn_health, CAMPAIGN_MAX_SPAWNS, 0.0f);
+    get_spawns(&r, c, rows);
+    get_sparse_f(&r, c->spawn_health, rows, 0.0f);
     for (i = 0; i < 32; ++i) c->sound_tags[i] = CAMPAIGN_NONE;   /* no sound is in flight after a load */
     for (i = 0; i < 3; ++i) s->eye[i] = getf(&r);
     s->yaw = getf(&r); s->pitch = getf(&r); s->head = getf(&r);

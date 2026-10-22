@@ -1,0 +1,90 @@
+/* Host: built by tests/test_spawn_tables.py (with ai.c, gameplay.c and their sources).
+ * The spawn tables sized at load (docs/CAMPAIGN_RUNTIME.md "Spawn tables sized at load"): gameplay_t's record pool and ai_state_t's unit tables are heap blocks, copied only by
+ * gameplay_copy / ai_state_copy. Per type: save (copy), mutate the live state, prove the copy did not move (no aliasing), restore, byte-compare; the sizing rules; the failure paths. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "ai.h"
+#include "campaign.h"
+#include "gameplay.h"
+
+static int failed;
+#define CHECK(test) do { if (!(test)) { fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #test); ++failed; } } while (0)
+
+static void gameplay_tables(void) {
+    static gameplay_t live, saved;
+    const float at[3] = { 1, 2, 3 };
+    gameplay_init(&live, 1, 5);
+    CHECK(live.persistent && live.persistent_cap == GP_DEFAULT_PERSISTENT);   /* no pool yet: the default one (an Alpha map, a host test) */
+    CHECK(gameplay_reserve(&live, 64) == 0 && live.persistent_cap == 64 && live.persistent_count == 0);
+    gameplay_persistent_t *pool = live.persistent;
+    CHECK(gameplay_reserve(&live, 64) == 0 && live.persistent == pool);       /* the same size again: the same pool, emptied */
+    CHECK(gameplay_reserve(&live, GP_MAX_PERSISTENT + 32) == -1 && live.persistent == pool && live.persistent_cap == 64);   /* refused: the old pool stays */
+    for (uint32_t id = 0; id < 5; id++) CHECK(gameplay_spawn(&live, id, 0, 7, GP_GRUNT, GP_COVENANT, at, 0.0f) >= 0);
+    for (int k = 0; k < 3; k++) gameplay_suspend_actor(&live, k);   /* records with positions */
+    CHECK(live.persistent_count == 5);
+    CHECK(gameplay_copy(&saved, &live) == 0 && saved.persistent && saved.persistent != live.persistent && saved.persistent_cap == 64);
+    CHECK(gameplay_same(&saved, &live));
+    static gameplay_persistent_t before[64];
+    memcpy(before, saved.persistent, sizeof(before));
+    live.persistent[0].pos[0] = 99.0f; live.persistent[1].dead = 1;                /* mutate the live records ... */
+    CHECK(gameplay_spawn(&live, 40, 0, 7, GP_GRUNT, GP_COVENANT, at, 0.0f) == GP_SPAWN_FULL || live.persistent_count >= 5);
+    live.rng ^= 0x1234u;
+    CHECK(!memcmp(before, saved.persistent, sizeof(before)) && !gameplay_same(&saved, &live));   /* ... the copy did not move */
+    gameplay_persistent_t *live_pool = live.persistent;
+    CHECK(gameplay_copy(&live, &saved) == 0 && live.persistent == live_pool);          /* restore: same size, no allocation */
+    CHECK(gameplay_same(&live, &saved) && !memcmp(live.persistent, before, sizeof(before)));
+    /* a full pool refuses a new unit (the level's carrier / spawn_actor rule) */
+    live.persistent_count = live.persistent_cap;
+    for (unsigned k = 0; k < live.persistent_cap; k++) live.persistent[k].id = 1000u + k;
+    gameplay_clear_actors(&live);
+    CHECK(gameplay_spawn(&live, 50, 0, 7, GP_GRUNT, GP_COVENANT, at, 0.0f) == GP_SPAWN_FULL);
+    /* a copy into a state with another pool size makes its own pool of the source's size */
+    static gameplay_t other;
+    gameplay_init(&other, 1, 6);
+    CHECK(gameplay_copy(&other, &saved) == 0 && other.persistent_cap == 64 && other.persistent != saved.persistent && gameplay_same(&other, &saved));
+    gameplay_release(&other);
+    CHECK(!other.persistent && other.persistent_cap == 0 && other.persistent_count == 0);
+    gameplay_release(&live); gameplay_release(&saved);
+    gameplay_init(&live, 1, 7);
+    CHECK(live.persistent_cap == GP_DEFAULT_PERSISTENT);   /* released: the next init makes the default pool again */
+    gameplay_release(&live);
+}
+
+static void ai_tables(void) {
+    static ai_state_t live, saved;
+    static campaign_spawn_t rows[40];
+    campaign_t c = { 0 };
+    ai_data_t d = { 0 };
+    c.spawns = rows; c.spawn_count = 40;
+    for (uint32_t i = 0; i < 40; i++) { rows[i].id = i; rows[i].encounter = i % 3; rows[i].squad = i % 2; }
+    CHECK(ai_reset(&live, &c, &d) == 0 && live.rows == 64 && live.unit && live.service == (uint8_t *)(live.unit + 64));   /* 40 rows rounded up to 32 */
+    CHECK(live.unit[39].encounter == 0 && live.unit[38].encounter == 2 && live.unit[39].squad == 1);
+    ai_unit_t *block = live.unit;
+    CHECK(ai_reset(&live, &c, &d) == 0 && live.unit == block);   /* the same rows: the same block */
+    live.unit[3].flags = 0x55; live.service[3] = 9; live.tick = 77;
+    CHECK(ai_state_copy(&saved, &live) == 0 && saved.unit != live.unit && saved.rows == 64);
+    static ai_unit_t before[64];
+    static uint8_t before_service[64];
+    memcpy(before, saved.unit, sizeof(before)); memcpy(before_service, saved.service, sizeof(before_service));
+    live.unit[3].flags = 0; live.unit[10].state = 4; live.service[3] = 1; live.tick = 78;    /* mutate the live tables ... */
+    CHECK(!memcmp(before, saved.unit, sizeof(before)) && !memcmp(before_service, saved.service, 64) && saved.tick == 77);   /* ... the copy did not move */
+    CHECK(ai_state_copy(&live, &saved) == 0 && live.unit == block);                         /* restore: same size, no allocation */
+    CHECK(!memcmp(live.unit, before, sizeof(before)) && !memcmp(live.service, before_service, 64) && live.tick == 77 && live.unit[3].flags == 0x55);
+    /* every index guard follows the rows, not CAMPAIGN_MAX_SPAWNS */
+    CHECK(!ai_unit_held(&live, 64) && !ai_member(&live, 64, 0));
+    /* a bigger campaign: a new block; the copy follows the source's rows */
+    c.spawn_count = 0; static campaign_spawn_t big[700]; c.spawns = big; c.spawn_count = 700;
+    for (uint32_t i = 0; i < 700; i++) big[i].id = i;
+    CHECK(ai_reset(&live, &c, &d) == 0 && live.rows == 704);
+    CHECK(ai_state_copy(&saved, &live) == 0 && saved.rows == 704 && saved.unit != live.unit);
+    ai_state_release(&live); ai_state_release(&saved);
+    CHECK(!live.unit && !live.service && live.rows == 0);
+}
+
+int main(void) {
+    gameplay_tables();
+    ai_tables();
+    printf("spawn tables checks: %s\n", failed ? "FAILED" : "passed");
+    return failed ? 1 : 0;
+}

@@ -20,7 +20,11 @@
 #define CAMPAIGN_DISC2_MAP 5         /* map.h index of c10, the first map of disc 2 */
 #define CAMPAIGN_MAX_OBJECTS 640   /* a10 needs 522, b40 491; level.c DEVICE_NAMES must equal this */
 #define CAMPAIGN_MAX_GROUPS 32     /* scenario device groups (a50 has 26) */
-#define CAMPAIGN_MAX_SPAWNS 768   /* a10 296 rows, a30 391, a50 689 (one per placed starting location, tools/assets/convert_campaign.py MAX_SPAWNS); a multiple of 32 (the spawn bit arrays) */
+#define CAMPAIGN_MAX_SPAWNS 1216  /* c10 1196 rows, d40 947, c20 847, a50 711 (one per placed starting location, tools/assets/convert_campaign.py MAX_SPAWNS; OpenCE places one unit per location,
+                                   * an infection form's too: actors.c:2650 actor_swarm_attach_unit); a multiple of 32 (the spawn bit arrays). Only the snapshot's arrays are this size; the heavy
+                                   * per-spawn tables (ai.h ai_state_t, gameplay.h persistent records, level.c scratch) are sized to the campaign's rows at load */
+#define CAMPAIGN_DISC1_SPAWNS 768  /* the row limit of the maps before c10 (map index < CAMPAIGN_DISC2_MAP, convert_campaign.py enforces it): their save files keep the 768 row layout of
+                                   * SAVE_VERSION 6 (savegame.c save_spawn_rows), byte for byte the v0.3.0 files */
 #define CAMPAIGN_NONE 0xffffffffu
 #define CAMPAIGN_GLOBAL_STAGE 127u
 #define CAMPAIGN_MAX_NAV 4   /* OpenCE MAXIMUM_NUMBER_OF_NAV_POINTS (hud_nav_points.c) per player */

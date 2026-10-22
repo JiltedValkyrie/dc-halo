@@ -86,16 +86,16 @@ static void test_pack_and_apply(void) {
     CHECK(allegiance_pack(&gameplay) == 0);
 }
 
-/* The checkpoint is a copy of the whole gameplay_t (level.c checkpoint.combat = gameplay; restore_checkpoint puts it back): the allegiance rides in it. */
+/* The checkpoint is a copy of the whole gameplay_t (level.c save_checkpoint gameplay_copy; restore_checkpoint copies it back): the allegiance rides in it. */
 static void test_checkpoint(void) {
     static gameplay_t checkpoint;
     fresh();
     script_allegiance(5, 1, 1);
-    checkpoint = gameplay;
+    gameplay_copy(&checkpoint, &gameplay);   /* level.c save_checkpoint */
     script_allegiance(4, 1, 1);
     script_allegiance(5, 1, 0);
     CHECK(hostile(GP_HUMAN, GP_SENTINEL) && !hostile(GP_HUMAN, GP_FLOOD));
-    gameplay = checkpoint;                   /* a retry: the script returns to its instant too, so it makes the later pairs again */
+    gameplay_copy(&gameplay, &checkpoint);   /* a retry: the script returns to its instant too, so it makes the later pairs again */
     CHECK(!hostile(GP_HUMAN, GP_SENTINEL) && hostile(GP_HUMAN, GP_FLOOD));
 }
 

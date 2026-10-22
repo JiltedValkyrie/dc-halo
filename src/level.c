@@ -12270,8 +12270,11 @@ static void autosave_frame(float dt) {
 
 static void save_checkpoint(void) {
     if(gameplay.player.dead || campaign.pending_valid) return;
+    if(gameplay_copy(&checkpoint.combat,&gameplay)<0 || ai_state_copy(&checkpoint.ai,&ai_state)<0) {   /* sized at the campaign's start (campaign_begin_state): no allocation here */
+        printf("checkpoint: no memory for the actor tables, not saved\n");checkpoint_valid=0;return;
+    }
     campaign_save(&campaign,&checkpoint.script);
-    checkpoint.combat=gameplay;checkpoint.doors=devices;checkpoint.weapon=weapon;checkpoint.ai=ai_state;
+    checkpoint.doors=devices;checkpoint.weapon=weapon;
     vehicle_checkpoint_eye(checkpoint.eye);   /* seated: the spot outside the seat (vehicles spec D11) */
     vehicle_checkpoint_save();
     checkpoint.yaw=yaw;checkpoint.pitch=pitch;checkpoint.armed=campaign_armed;
@@ -12291,7 +12294,8 @@ static int restore_checkpoint(void) {
     /* main.c:967 main_revert_map / :957 main_reset_map / :976 main_skip_cinematic clear saving_map, and a request from the lost timeline means nothing in the restored one: its script is saved at the
      * point AFTER the game_save call (campaign_ack advances the pc first), so a stale request would fire a second "Checkpoint..." at the revert's first safe moment with nobody asking for it. */
     autosave_init(&autosave);campaign.saving=0;
-    gameplay=checkpoint.combat;devices=checkpoint.doors;weapon=checkpoint.weapon;ai_state=checkpoint.ai;
+    if(gameplay_copy(&gameplay,&checkpoint.combat)<0 || ai_state_copy(&ai_state,&checkpoint.ai)<0) return -1;   /* same sizes as the live tables: no allocation */
+    devices=checkpoint.doors;weapon=checkpoint.weapon;
     amove_reset_all();   /* the mover's per actor state is not in the snapshot: every actor starts again as biped_new does (the positions come back with it) */
     memcpy(cam,checkpoint.eye,12);yaw=checkpoint.yaw;pitch=checkpoint.pitch;campaign_armed=checkpoint.armed;
     weapon.melee_ticks=0;air_time=0;   /* no swing survives a revert */
@@ -12403,11 +12407,11 @@ static save_t *save_build(int won) {
                                   active ? w->heat : slot->heat,active ? w->age : slot->age};
     }
     /* the units: every one the checkpoint knows, as the persistent record it would leave on a suspend, nearest the eye first */
-    gameplay_t *g=malloc(sizeof(*g));
+    gameplay_t *g=calloc(1,sizeof(*g));
+    if(g && gameplay_copy(g,&checkpoint.combat)<0) { free(g);g=NULL; }
     if(g) {
-        *g=checkpoint.combat;
         for(int k=0;k<GP_MAX_ACTORS;k++) gameplay_suspend_actor(g,k);
-        save_key_t *keys=malloc(sizeof(*keys)*GP_MAX_PERSISTENT);
+        save_key_t *keys=malloc(sizeof(*keys)*(g->persistent_count ? g->persistent_count : 1u));
         unsigned count=0;
         for(unsigned k=0;keys && k<g->persistent_count;k++) {
             const gameplay_persistent_t *r=&g->persistent[k];
@@ -12427,7 +12431,7 @@ static save_t *save_build(int won) {
         }
         for(unsigned k=0;k<g->pickup_save_count && s->collected_count<SAVE_MAX_COLLECTED;k++)
             if(!g->pickup_save[k].remaining) s->collected[s->collected_count++]=g->pickup_save[k].id;
-        free(g);
+        gameplay_release(g);free(g);
     }
     /* the devices and their groups: only what differs from the scenario's start (save_world.c) */
     devices_t *ref=save_reference_devices();
@@ -12494,13 +12498,13 @@ static int save_apply(const save_t *s) {
     gameplay_player_t *p=&checkpoint.combat.player;
     p->health=s->health;p->shield=s->shield;p->grenades=s->grenades;p->plasma_grenades=s->plasma_grenades;p->grenade_type=s->grenade_type;p->shield_off=s->shield_off;
     p->god_mode=(uint8_t)god_mode;p->invulnerable=(uint8_t)god_mode;
-    for(unsigned k=0;k<s->actor_count && checkpoint.combat.persistent_count<GP_MAX_PERSISTENT;k++) {
+    for(unsigned k=0;k<s->actor_count && checkpoint.combat.persistent_count<checkpoint.combat.persistent_cap;k++) {
         const save_actor_t *a=&s->actors[k];
         gameplay_persistent_t *r=&checkpoint.combat.persistent[checkpoint.combat.persistent_count++];
         memset(r,0,sizeof(*r));
         r->id=a->id;memcpy(r->pos,a->pos,sizeof(r->pos));r->yaw=a->yaw;r->health=a->health;r->shield=a->shield;r->dead=a->dead;r->waypoint=a->waypoint;
     }
-    for(unsigned k=0;k<s->collected_count && checkpoint.combat.pickup_save_count<GP_MAX_PERSISTENT;k++) {
+    for(unsigned k=0;k<s->collected_count && checkpoint.combat.pickup_save_count<GP_MAX_PICKUP_SAVE;k++) {
         gameplay_pickup_save_t *r=&checkpoint.combat.pickup_save[checkpoint.combat.pickup_save_count++];
         memset(r,0,sizeof(*r));
         r->id=s->collected[k];   /* nothing remaining: gameplay_spawn_pickup reports it taken */
@@ -12536,7 +12540,7 @@ static int save_apply(const save_t *s) {
         checkpoint.vehicles_valid=1;checkpoint.vehicles_bsp=(int)s->bsp;
         if(save_world_player_seat(&checkpoint.vehicles,&seat_slot,&seat_index)) { checkpoint.vehicle_seat_slot=seat_slot;checkpoint.vehicle_seat=seat_index; }
     }
-    ai_reset(&checkpoint.ai,&campaign,&ai_data);
+    if(ai_reset(&checkpoint.ai,&campaign,&ai_data)<0) return -1;
     ai_senses_set(&checkpoint.ai,s->blind,s->deaf);   /* the rest of the encounter state is not kept by a save (it is rebuilt by ai_reset and the units' placement) */
     checkpoint_valid=1;
     return 0;
@@ -13565,7 +13569,7 @@ static void world_sound(const float pos[3],uint32_t sound,int volume) {
  *   unit rules (the snapshot arrays carry the row, the save header keeps the package's count).
  * DREAMCAST ADAPTATIONS / DIFFERENCES (kept apart from the confirmed rules above):
  *   - The pool is bounded: CAMPAIGN_DYNAMIC_SPAWNS rows (24). A form with no unused row takes the row of a dead or erased one (its old placement count goes with it); when every row
- *     holds a living form, or the persistent table (GP_MAX_PERSISTENT) has no record left, the form is not made, as OpenCE can fail to create an actor (2917).
+ *     holds a living form, or the persistent table (gameplay.persistent_cap) has no record left, the form is not made, as OpenCE can fail to create an actor (2917).
  *   - The 32 resident actor slots (GP_MAX_ACTORS): the form is a unit of the squad whether or not it is resident; populate_actors makes the 32 nearest resident, so a form of a
  *     crowded fight can wait as a persistent record until a slot is free, and a slot of a dying body is never taken from it. Not a OpenCE rule (it has 256 actors).
  *   - The throw (biped_accelerate, speed 0.5-1 and lift 0.8-1.5 of 0.1 wu per tick) is drawn and not applied: gameplay.c has no airborne state for actors (HYPOTHESIS: the
@@ -13614,7 +13618,7 @@ static void burst_floor(float pos[3],float carrier_z) {
 }
 
 static int burst_record_room(void) {
-    if(gameplay.persistent_count<GP_MAX_PERSISTENT) return 1;
+    if(gameplay.persistent_count<gameplay.persistent_cap) return 1;
     for(unsigned k=0;k<gameplay.persistent_count;k++) if(gameplay.persistent[k].id==GP_INVALID_ID) return 1;
     return 0;
 }
@@ -13952,12 +13956,17 @@ static void ai_frame(float dt) {
 }
 
 static float scripted_actor_health(const campaign_spawn_t *s,float value);   /* below, with the other CAMP_ACTOR code */
+/* populate_actors' scratch, one entry per spawn row: on the heap, sized with the actor tables at the campaign's start (spawn_tables_reserve), not CAMPAIGN_MAX_SPAWNS on the stack */
+static chunk_key_t *populate_candidates;
+static uint8_t *populate_riding;
+static uint32_t populate_rows;
 static void populate_actors(void) {
-    chunk_key_t candidates[CAMPAIGN_MAX_SPAWNS];unsigned count=0;
-    uint8_t riding[CAMPAIGN_MAX_SPAWNS];uint16_t riders[VEHICLE_MAX*VEHICLE_MAX_SEATS];
-    memset(riding,0,sizeof(riding));
-    for(int k=vehicle_ready ? vehicle_ride_spawns(&vehicles,riders,VEHICLE_MAX*VEHICLE_MAX_SEATS) : 0;k-->0;) if(riders[k]<CAMPAIGN_MAX_SPAWNS) riding[riders[k]]=1;   /* P-C3: a squad unit that holds a dropship seat stays resident (its slot is bound to the seat) */
-    for(int k=vehicle_ready ? vehicle_board_spawns(&vehicles,riders,VEHICLE_BOARD_MAX) : 0;k-->0;) if(riders[k]<CAMPAIGN_MAX_SPAWNS) riding[riders[k]]=1;   /* work item E: so does one that walks to a seat (the sort puts them first, GP_MAX_ACTORS stays 32) */
+    chunk_key_t *candidates=populate_candidates;unsigned count=0;
+    uint8_t *riding=populate_riding;uint16_t riders[VEHICLE_MAX*VEHICLE_MAX_SEATS];
+    if(!candidates || !riding || campaign.spawn_count>populate_rows) return;   /* no tables (an Alpha map spawns nothing) */
+    memset(riding,0,populate_rows);
+    for(int k=vehicle_ready ? vehicle_ride_spawns(&vehicles,riders,VEHICLE_MAX*VEHICLE_MAX_SEATS) : 0;k-->0;) if(riders[k]<populate_rows) riding[riders[k]]=1;   /* P-C3: a squad unit that holds a dropship seat stays resident (its slot is bound to the seat) */
+    for(int k=vehicle_ready ? vehicle_board_spawns(&vehicles,riders,VEHICLE_BOARD_MAX) : 0;k-->0;) if(riders[k]<populate_rows) riding[riders[k]]=1;   /* work item E: so does one that walks to a seat (the sort puts them first, GP_MAX_ACTORS stays 32) */
     for(uint32_t i=0;i<campaign.spawn_count;i++) {
         const campaign_spawn_t *s=&campaign.spawns[i];
         if(s->bsp!=(unsigned)loading_bsp || !campaign_spawn_alive(&campaign,s->id) || ai_unit_held(&ai_state,s->id)) continue;   /* a squad delay: no actor yet */
@@ -13966,7 +13975,7 @@ static void populate_actors(void) {
         for(unsigned k=0;k<gameplay.persistent_count;k++) if(gameplay.persistent[k].id==s->id) { pos=gameplay.persistent[k].pos;break; }
         for(int k=0;k<GP_MAX_ACTORS;k++) if(gameplay.actors[k].occupied && gameplay.actors[k].id==s->id) { pos=gameplay.actors[k].pos;break; }
         float dx=pos[0]-cam[0],dy=pos[1]-cam[1],dz=pos[2]-cam[2];
-        candidates[count++]=(chunk_key_t){s->id<CAMPAIGN_MAX_SPAWNS && riding[s->id] ? -1.0f : dx*dx+dy*dy+dz*dz,(uint16_t)i};
+        candidates[count++]=(chunk_key_t){s->id<populate_rows && riding[s->id] ? -1.0f : dx*dx+dy*dy+dz*dz,(uint16_t)i};
     }
     qsort(candidates,count,sizeof(candidates[0]),chunk_key_cmp);
     if(count>GP_MAX_ACTORS) count=GP_MAX_ACTORS;
@@ -14805,7 +14814,7 @@ static int vf_target(void *user, int slot, float pos[3]) {
 }
 static int vf_positions(void *user, int slot, int engaged, vehicle_fly_cand_t *out, int max) {
     (void)user;
-    if (slot < 0 || slot >= GP_MAX_ACTORS || !gameplay.actors[slot].occupied || gameplay.actors[slot].id >= CAMPAIGN_MAX_SPAWNS) return 0;
+    if (slot < 0 || slot >= GP_MAX_ACTORS || !gameplay.actors[slot].occupied || gameplay.actors[slot].id >= ai_state.rows) return 0;
     const ai_unit_t *u = &ai_state.unit[gameplay.actors[slot].id];
     if (u->encounter >= ai_data.encounter_count) return 0;
     const ai_encounter_t *e = &ai_data.encounters[u->encounter];
@@ -15105,7 +15114,7 @@ static void vehicle_script_event(const campaign_event_t *e) {
         for (int s = 0; s < VEHICLE_MAX_SEATS; s++) {
             if (v->rider[s] != 2 || v->rider_actor[s] == 0) continue;
             const gameplay_actor_t *a = &gameplay.actors[v->rider_actor[s] - 1];
-            if (a->occupied && a->id < CAMPAIGN_MAX_SPAWNS) ai_state.unit[a->id].flags |= AI_U_FREE;
+            if (a->occupied && a->id < ai_state.rows) ai_state.unit[a->id].flags |= AI_U_FREE;
         }
         return;
     }
@@ -15243,14 +15252,16 @@ static void voice_frame(void) {
 
 /* Where every spawn's unit is, for the script predicates over ai_actors (CAMP_P_ACTORS_VOLUME): a unit that is not resident is where
  * it last was (its persistent record) or where it starts. Then the campaign runs. */
-static float campaign_spawn_pos[CAMPAIGN_MAX_SPAWNS][3];
+static float (*campaign_spawn_pos)[3];   /* campaign_spawn_pos_rows entries, on the heap (spawn_tables_reserve); NULL: the predicates use the start positions */
+static uint32_t campaign_spawn_pos_rows;
 static void campaign_step(float dt,const float player[3]) {
-    for(uint32_t i=0;i<campaign.spawn_count && i<CAMPAIGN_MAX_SPAWNS;i++) campaign_spawn_start_pos(&campaign,i,campaign_spawn_pos[i]);
+    const uint32_t rows=campaign_spawn_pos && campaign.spawn_count<=campaign_spawn_pos_rows ? campaign.spawn_count : 0;
+    for(uint32_t i=0;i<rows;i++) campaign_spawn_start_pos(&campaign,i,campaign_spawn_pos[i]);
     for(unsigned k=0;k<gameplay.persistent_count;k++)
-        if(gameplay.persistent[k].id<campaign.spawn_count) memcpy(campaign_spawn_pos[gameplay.persistent[k].id],gameplay.persistent[k].pos,12);
+        if(gameplay.persistent[k].id<rows) memcpy(campaign_spawn_pos[gameplay.persistent[k].id],gameplay.persistent[k].pos,12);
     for(int k=0;k<GP_MAX_ACTORS;k++)
-        if(gameplay.actors[k].occupied && gameplay.actors[k].id<campaign.spawn_count) memcpy(campaign_spawn_pos[gameplay.actors[k].id],gameplay.actors[k].pos,12);
-    campaign.spawn_pos=(const float (*)[3])campaign_spawn_pos;
+        if(gameplay.actors[k].occupied && gameplay.actors[k].id<rows) memcpy(campaign_spawn_pos[gameplay.actors[k].id],gameplay.actors[k].pos,12);
+    campaign.spawn_pos=rows ? (const float (*)[3])campaign_spawn_pos : NULL;
     memcpy(campaign.view_eye,cam,12); memcpy(campaign.view_dir,fwd_axis,12);
     campaign.player_grenades=(float)(gameplay.player.grenades+gameplay.player.plasma_grenades);
     campaign.player_shield=gameplay.player.shield*0.01f;   /* gameplay.c shield is 0..100 */
@@ -16996,6 +17007,18 @@ static void give_starting_profile(void) {
     gameplay.player.plasma_grenades = d->plasma > GP_GRENADE_MAX ? GP_GRENADE_MAX : d->plasma;
 }
 
+/* The level's per-spawn scratch (campaign_spawn_pos, populate_actors' candidates and seat marks) sized to `rows`; 0 frees it. 0, or -1 when it cannot be allocated (freed). */
+static int spawn_tables_reserve(uint32_t rows) {
+    if(rows && rows==campaign_spawn_pos_rows && rows==populate_rows && campaign_spawn_pos && populate_candidates && populate_riding) return 0;
+    free(campaign_spawn_pos);free(populate_candidates);free(populate_riding);
+    campaign_spawn_pos=NULL;populate_candidates=NULL;populate_riding=NULL;campaign_spawn_pos_rows=populate_rows=0;
+    if(!rows) return 0;
+    campaign_spawn_pos=malloc((size_t)rows*sizeof(*campaign_spawn_pos));populate_candidates=malloc((size_t)rows*sizeof(*populate_candidates));populate_riding=malloc(rows);
+    if(!campaign_spawn_pos || !populate_candidates || !populate_riding) { spawn_tables_reserve(0);return -1; }
+    campaign_spawn_pos_rows=populate_rows=rows;
+    return 0;
+}
+
 static int campaign_begin_state(unsigned difficulty) {
     campaign_start(&campaign,difficulty);
     autosave_init(&autosave);campaign.saving=0;   /* main_reset_map clears saving_map (main.c:957); a new map starts with no request */
@@ -17015,7 +17038,12 @@ static int campaign_begin_state(unsigned difficulty) {
     player_head=COLL_HEAD;player_fall=0;player_grounded=0;
     voice_read=voice_write=0;voice_started=0;
     campaign_music=CAMPAIGN_NONE;campaign_music_volume=255;
-    ai_reset(&ai_state,&campaign,&ai_data);
+    /* The actor tables sized to this campaign's spawn rows (gameplay.h / ai.h; docs/CAMPAIGN_RUNTIME.md "Spawn tables sized at load"); an Alpha map keeps gameplay_init's
+     * default pool. The checkpoint's copies are made now at the same size, so save_checkpoint / restore_checkpoint never allocate. */
+    if(!map_info(map_current())->alpha && gameplay_reserve(&gameplay,(campaign.spawn_count+31u)&~31u)<0) return -1;
+    if(spawn_tables_reserve((campaign.spawn_count+31u)&~31u)<0) return -1;
+    if(ai_reset(&ai_state,&campaign,&ai_data)<0) return -1;
+    if(gameplay_copy(&checkpoint.combat,&gameplay)<0 || ai_state_copy(&checkpoint.ai,&ai_state)<0) return -1;
     if(map_info(map_current())->alpha) {   /* an Alpha map: no script, armed from the start, START POINT picks the BSP */
         const campaign_point_t *p=campaign_start_point(&campaign,(unsigned)start_section);
         if(!p) p=campaign_start_point(&campaign,0);
@@ -17078,6 +17106,7 @@ int level_campaign(int action,unsigned difficulty,const controls_t *controls,con
 begin_map:
     if(action==1 || action==5 || !campaign_valid) {
         campaign_free(&campaign);campaign_valid=checkpoint_valid=0;
+        gameplay_release(&gameplay);gameplay_release(&checkpoint.combat);ai_state_release(&ai_state);ai_state_release(&checkpoint.ai);spawn_tables_reserve(0);   /* sized again by campaign_begin_state */
         resource_peak_ram=resource_peak_vram=0;resource_peak_audio=0;
         char package[64];
         snprintf(package,sizeof(package),"campaign/%s.dccp",map_info(map_current())->id);

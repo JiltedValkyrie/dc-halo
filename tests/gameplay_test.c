@@ -211,12 +211,13 @@ static void bounded_work_and_snapshot(void) {
     unsigned tick = game.tick;
     gameplay_update(&game, 30.0f, player, &w);
     CHECK(game.tick - tick == GP_MAX_STEPS && game.dropped_ticks == 1, "loading stall catchup capped");   /* 2 since PERF_PLAN phase 6 item 7 */
-    gameplay_t saved = game;
+    static gameplay_t saved, result;   /* gameplay_copy is the checkpoint's one deep copy (the record pool is a pointer) */
+    CHECK(gameplay_copy(&saved, &game) == 0 && saved.persistent != game.persistent, "checkpoint copy owns its records");
     ticks(10, &w);
-    gameplay_t result = game;
-    game = saved;
+    gameplay_copy(&result, &game);
+    gameplay_copy(&game, &saved);
     ticks(10, &w);
-    CHECK(memcmp(&game, &result, sizeof(game)) == 0, "checkpoint copy resumes deterministic RNG/state");
+    CHECK(gameplay_same(&game, &result), "checkpoint copy resumes deterministic RNG/state");
 }
 
 static void pickups_and_grenades(void) {
@@ -948,12 +949,13 @@ static void animator_state(void) {
     CHECK(a->anim.base.t == 0.0f && !a->anim.base.looping && !a->anim.base.done && a->anim.overlay.t == 0.0f
           && a->anim.blend.prev_t == 0.0f && a->anim.blend.index == 0 && a->anim.blend.count == 0, "spawn: zeroed state");
     a->anim.base.anim = 7; a->anim.base.t = 3.5f; a->anim.base.done = 1; a->anim.overlay.anim = 9; a->anim.blend.count = 6;
-    gameplay_t snapshot = game;
+    static gameplay_t snapshot;
+    gameplay_copy(&snapshot, &game);
     gameplay_damage_actor(&game, s, 9999, &w);
-    game = snapshot;
+    gameplay_copy(&game, &snapshot);
     CHECK(game.actors[s].state != GP_DEAD && game.actors[s].anim.base.anim == 7 && game.actors[s].anim.base.t == 3.5f
           && game.actors[s].anim.overlay.anim == 9 && game.actors[s].anim.blend.count == 6, "a checkpoint copy keeps the animator and the pre-kill state");
-    CHECK(memcmp(&snapshot, &game, sizeof(game)) == 0, "the copy is bitwise the same");
+    CHECK(gameplay_same(&snapshot, &game), "the copy is bitwise the same");
     gameplay_damage_actor(&game, s, 9999, &w);
     CHECK(game.actors[s].state == GP_DEAD && game.actors[s].anim.base.anim == 7, "gameplay.c leaves the animator to the level on a kill");
     ticks(40, &w);
@@ -1795,15 +1797,16 @@ static void fight_determinism(void) {
     int e = spawn_variant(elite_minor, 1, GP_COVENANT, p1, 3.14159f), m = spawn_variant(marine, 2, GP_HUMAN, p2, 0), g1 = spawn_variant(grunt_minor, 3, GP_COVENANT, p3, 3.14159f);
     game.actors[e].cooldown = game.actors[m].cooldown = game.actors[g1].cooldown = 0.0f;
     for (int t = 0; t < 120; t++) pticks(1, &w);
-    gameplay_t saved = game;
+    static gameplay_t saved, first;
+    gameplay_copy(&saved, &game);
     mc_shots = mc_hurts = 0;
     for (int t = 0; t < 240; t++) pticks(1, &w);
-    gameplay_t first = game;
+    gameplay_copy(&first, &game);
     int shots_first = mc_shots, hurts_first = mc_hurts;
-    game = saved;
+    gameplay_copy(&game, &saved);
     mc_shots = mc_hurts = 0;
     for (int t = 0; t < 240; t++) pticks(1, &w);
-    CHECK(memcmp(&game, &first, sizeof(game)) == 0, "a fight in progress (bursts, bolts, shields) resumes bit for bit from a checkpoint copy");
+    CHECK(gameplay_same(&game, &first), "a fight in progress (bursts, bolts, shields) resumes bit for bit from a checkpoint copy");
     CHECK(mc_shots > 0 && mc_shots == shots_first && mc_hurts == hurts_first, "the fight had shots and the replay repeats them (%d, %d hurts)", mc_shots, mc_hurts);
     printf("sizeof gameplay_actor_t %u, gameplay_player_t %u, ai_fire_t %u, gameplay_t %u\n", (unsigned)sizeof(gameplay_actor_t), (unsigned)sizeof(gameplay_player_t), (unsigned)sizeof(ai_fire_t), (unsigned)sizeof(gameplay_t));
 }
@@ -2261,7 +2264,8 @@ static void flood_relations(void) {
           gameplay_faction_of_team(4) == GP_FLOOD && gameplay_faction_of_team(5) == GP_SENTINEL && gameplay_faction_of_team(0) == GP_NEUTRAL && gameplay_faction_of_team(6) == GP_UNUSED6 && gameplay_faction_of_team(7) == GP_NEUTRAL,
           "OpenCE team indices map to the port's factions (player and human are one)");
     gameplay_set_allegiance(&game, GP_HUMAN, GP_FLOOD, 1);
-    gameplay_t saved = game;
+    static gameplay_t saved;
+    gameplay_copy(&saved, &game);
     CHECK(!gameplay_factions_hostile(&saved, GP_HUMAN, GP_FLOOD), "the allegiance is part of the snapshot");
     gameplay_init(&game, 1, 41);
     CHECK(gameplay_factions_hostile(&game, GP_HUMAN, GP_FLOOD), "and a new map starts from the default");

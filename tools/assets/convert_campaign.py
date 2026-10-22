@@ -27,7 +27,8 @@ from inspect_campaign import PackedMap, plain, cstring, span
 
 NONE = 0xFFFFFFFF
 STAGE_GLOBAL = 127
-MAX_SPAWNS = 768   # src/campaign.h CAMPAIGN_MAX_SPAWNS
+MAX_SPAWNS = 1216   # src/campaign.h CAMPAIGN_MAX_SPAWNS
+DISC1_SPAWNS = 768   # src/campaign.h CAMPAIGN_DISC1_SPAWNS: a map before c10 keeps the 768 row save layout (savegame.c save_spawn_rows); its runtime rows count too
 MAX_ENCOUNTERS = 96   # src/campaign.h CAMPAIGN_MAX_ENCOUNTERS: campaign.c validate refuses a spawn row of a higher encounter (c40 has 67 encounters, c20 81)
 DISC1_ENCOUNTERS = 64   # src/campaign.h CAMPAIGN_DISC1_ENCOUNTERS: a map before c10 keeps the 64 encounter save layout (savegame.c save_encounter_words)
 DISC1_MAPS = ("a10", "a30", "a50", "b30", "b40")   # map.h index < CAMPAIGN_DISC2_MAP
@@ -913,6 +914,11 @@ class Compiler:
         elif name == "ai_command_list_status":
             # ai_script.c:4354: the highest status of the units of the list (1 finished, 2 waiting for the advance, 3 running)
             target, target_args, _ = self.parse(args[0])
+            if target == "list_get":   # (list_get (ai_actors ref) n): c20's monitor1_10 / _11 on the monitor's encounter (one unit). The port's status is the reference's highest
+                inner, inner_args, _ = self.parse(target_args[0])   # (ai.c ai_command_list_status), so with more than one unit it is not only the nth one's: noted
+                if inner != "ai_actors": raise ValueError(f"{self.owner}: command list status of a non-ai object list at {datum}")
+                self.note(datum, "ai_command_list_status of one list_get element: the status of its ai reference's units")
+                target, target_args = inner, inner_args
             if target != "ai_actors": raise ValueError(f"{self.owner}: command list status of a non-ai object list at {datum}")
             self.token("cl_status", self.nodes[target_args[0]]["data"])
         elif name == "unit_get_shield":
@@ -2104,6 +2110,8 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
         spawn_manifest.append({"id": sid, "encounter": encounter["name"], "squad": squad["name"], "unit": pack.tags[unit].path, "model": model, "bsp": bsp, "disabled": False,
                                "model_original": model, "named": nb["object"]})
     if len(spawns) > MAX_SPAWNS: raise ValueError(f"too many spawn records ({len(spawns)} > {MAX_SPAWNS}, src/campaign.h CAMPAIGN_MAX_SPAWNS)")
+    if directory.name in DISC1_MAPS and len(spawns) + 24 > DISC1_SPAWNS:   # campaign.h CAMPAIGN_DYNAMIC_SPAWNS runtime rows included: a disc 1 save holds 768 rows
+        raise ValueError(f"too many spawn records for a disc 1 map ({len(spawns)} + 24 runtime rows > {DISC1_SPAWNS}, src/campaign.h CAMPAIGN_DISC1_SPAWNS)")
     if spawn_keys and max(k[0] for k in spawn_keys) >= MAX_ENCOUNTERS:
         raise ValueError(f"a spawn row of encounter {max(k[0] for k in spawn_keys)} (>= {MAX_ENCOUNTERS}, src/campaign.h CAMPAIGN_MAX_ENCOUNTERS): campaign_load would refuse the package")
     # Preserve script object-name IDs; unnamed machines take spare ids above the object names. Every machine placement
@@ -2112,7 +2120,8 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
     stats = new_stats()
     named_machines={n["object index"]:i for i,n in enumerate(inv["object names"]) if n["object type"]=="device machine"}
     next_object_id=len(inv["object names"])
-    boxes=[chunk_bounds(directory / "bsp" / f"{name}.dcb") for name in bsp_files]
+    # a BSP the converter never builds (d40_space: no surfaces, the final cutscene's set; campaign_maps EMPTY_BSPS) owns no device
+    boxes=[[] if name in getattr(module, "EMPTY_BSPS", ()) else chunk_bounds(directory / "bsp" / f"{name}.dcb") for name in bsp_files]
     for placement_index, placement in enumerate(inv["machines"]):
         obj = pack.dep(scn["machine palette"][placement["type"]], "name")
         is_door=machine_collides(module, pack.tags[obj].path)

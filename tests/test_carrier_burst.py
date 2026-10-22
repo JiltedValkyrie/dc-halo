@@ -117,7 +117,7 @@ static void on_event(void *user, unsigned kind, uint32_t id, const float pos[3],
     burst_count_seen = target[0];
     memcpy(burst_feet, pos, sizeof(burst_feet));
     burst_rng_before = gameplay.rng;
-    memcpy(&reference, &gameplay, sizeof(reference));
+    gameplay_copy(&reference, &gameplay);
     for (unsigned k = 0; k < expect_draw_forms * (unsigned)target[0]; k++) {   /* the draws a real spawn makes: gameplay_burst_form per form */
         float o[3], v[3];
         gameplay_burst_form(&reference, o, v);
@@ -304,19 +304,19 @@ static void revert_and_save(unsigned seed) {
     campaign_save(&campaign, &before);
     static gameplay_t before_combat;
     gameplay_init(&gameplay, 1, seed);
-    memcpy(&before_combat, &gameplay, sizeof(before_combat));
+    CHECK(gameplay_copy(&before_combat, &gameplay) == 0);   /* level.c save_checkpoint: the one deep copy */
     burst_case(1, 1, seed);
     unsigned count = (unsigned)burst_count_seen;
     forms_made_properly(count);
     CHECK(carrier_burst_log[2] == 0);
     campaign_save(&campaign, &after);
     static gameplay_t after_combat;
-    memcpy(&after_combat, &gameplay, sizeof(after_combat));
+    CHECK(gameplay_copy(&after_combat, &gameplay) == 0);
     /* a checkpoint taken after the burst, then a revert to it: the same forms, once */
     CHECK(campaign_restore(&campaign, &after) == 0);
     CHECK(living_in_squad(2, 1) == count);
     for (uint32_t i = base; i < campaign.spawn_count; i++) if (campaign_spawn_alive(&campaign, i)) CHECK(campaign.spawns[i].encounter == 2 && campaign.spawns[i].model_tag == MODEL_FORM);
-    memcpy(&gameplay, &after_combat, sizeof(gameplay));
+    CHECK(gameplay_copy(&gameplay, &after_combat) == 0);   /* restore_checkpoint */
     unsigned resident = forms_resident();
     populate_actors();
     CHECK(forms_resident() == resident && resident == count);   /* no duplicate */
@@ -411,8 +411,8 @@ int main(void) {
         carrier_burst_reset();
         gameplay_init(&gameplay, 1, 5);
         ai_reset(&ai_state, &campaign, &ai_data);
-        gameplay.persistent_count = GP_MAX_PERSISTENT;
-        for (unsigned k = 0; k < GP_MAX_PERSISTENT; k++) { gameplay.persistent[k].id = 1000u + k; }
+        gameplay.persistent_count = gameplay.persistent_cap;   /* the pool is full */
+        for (unsigned k = 0; k < gameplay.persistent_cap; k++) { gameplay.persistent[k].id = 1000u + k; }
         const float feet[3] = { 30, 0, 0 }, info[3] = { 4.0f, 0.1f, 0.0f };
         carrier_burst(0, feet, info);
         carrier_burst_flush();

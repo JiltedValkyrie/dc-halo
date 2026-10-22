@@ -91,6 +91,12 @@ static void reset(void) {
     memset(&campaign.state, 0, sizeof(campaign.state));
     memset(&gameplay, 0, sizeof(gameplay));
     memset(&ai_state, 0, sizeof(ai_state));
+    {   /* the pointer-backed tables (gameplay.h record pool, ai.h unit tables), as campaign_begin_state sizes them; ai.c is not linked here */
+        static gameplay_persistent_t pool[GP_DEFAULT_PERSISTENT]; static ai_unit_t unit_rows[CAMPAIGN_MAX_SPAWNS]; static uint8_t service_rows[CAMPAIGN_MAX_SPAWNS];
+        memset(pool, 0, sizeof(pool)); memset(unit_rows, 0, sizeof(unit_rows)); memset(service_rows, 0, sizeof(service_rows));
+        gameplay.persistent = pool; gameplay.persistent_cap = GP_DEFAULT_PERSISTENT;
+        ai_state.unit = unit_rows; ai_state.service = service_rows; ai_state.rows = CAMPAIGN_MAX_SPAWNS;
+    }
     memset(vehicle_ctl, 0, sizeof(vehicle_ctl));
     vehicle_accum = 0; vehicle_preview = vehicle_preview_placed = 0; vehicle_retry_tick = 0;
     vehicle_player_clear();

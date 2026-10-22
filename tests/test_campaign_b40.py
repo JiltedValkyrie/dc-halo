@@ -109,12 +109,12 @@ class RealB40Tests(unittest.TestCase):
         self.assertEqual([f"levels\\b40\\b40_{s}" for s in "a b c a1 a2 a3 b1 b2 b3 b4 b5 c1 c2".split()], [s["structure bsp"]["path"] for s in self.inv["structure bsps"]])
 
     def test_spawns_fit_the_tables(self):
-        """628 rows (OpenCE zero-count squads place nothing: 649 without OPENCE_ZERO_COUNT) against CAMPAIGN_MAX_SPAWNS 768 = GP_MAX_PERSISTENT 768. No squad is unresolved any more."""
+        """628 rows (OpenCE zero-count squads place nothing: 649 without OPENCE_ZERO_COUNT) against the disc 1 limit CAMPAIGN_DISC1_SPAWNS 768. No squad is unresolved any more."""
         self.assertEqual(628, self.report["counts"][3])
         self.assertLessEqual(628, cc.MAX_SPAWNS)
         self.assertEqual([], self.report["audit"]["unresolved_spawns"])
-        self.assertIn("#define CAMPAIGN_MAX_SPAWNS 768", (ROOT / "src/campaign.h").read_text(encoding="utf-8"))
-        self.assertIn("#define GP_MAX_PERSISTENT 768", (ROOT / "src/gameplay.h").read_text(encoding="utf-8"))
+        self.assertIn("#define CAMPAIGN_DISC1_SPAWNS 768", (ROOT / "src/campaign.h").read_text(encoding="utf-8"))   # the disc 1 row limit (CAMPAIGN_MAX_SPAWNS is 1216 since the disc 2 spawn tables)
+        self.assertLessEqual(628 + 24, 768)
         units = {}
         for s in self.report["audit"]["spawns"]:
             units[s["unit"]] = units.get(s["unit"], 0) + 1

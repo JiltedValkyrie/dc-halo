@@ -101,7 +101,7 @@ static const ai_squad_t *squad_of(const ai_data_t *d, const ai_unit_t *u) {
 }
 
 int ai_member(const ai_state_t *s, uint32_t index, uint32_t ref) {
-    if (index >= CAMPAIGN_MAX_SPAWNS || ref == CAMPAIGN_NONE) return 0;
+    if (index >= s->rows || ref == CAMPAIGN_NONE) return 0;
     const ai_unit_t *u = &s->unit[index];
     uint32_t kind = ref >> 30, child = (ref >> 16) & 255u;
     if (u->encounter != (ref & 0xffffu)) return 0;
@@ -117,7 +117,7 @@ static int member_of(const ai_state_t *s, const campaign_t *c, uint32_t index, u
     return ai_member(s, index, ref);
 }
 
-int ai_unit_held(const ai_state_t *s, uint32_t index) { return index < CAMPAIGN_MAX_SPAWNS && (s->unit[index].flags & AI_U_HELD) != 0; }
+int ai_unit_held(const ai_state_t *s, uint32_t index) { return index < s->rows && (s->unit[index].flags & AI_U_HELD) != 0; }
 
 static gameplay_actor_t *actor_of(gameplay_t *g, uint32_t index) {
     for (int k = 0; k < GP_MAX_ACTORS; k++)
@@ -140,9 +140,37 @@ static void start_list(ai_cl_t *cl, int list) {
 }
 
 /* ---- reset ---- */
-void ai_reset(ai_state_t *s, const campaign_t *c, const ai_data_t *d) {
+/* The block of `rows` units and service bytes (ai.h); NULL when it cannot be made. */
+static void *rows_block(uint32_t rows) { return rows ? malloc((size_t)rows * (sizeof(ai_unit_t) + 1u)) : NULL; }
+
+int ai_state_copy(ai_state_t *dst, const ai_state_t *src) {
+    if (dst == src) return 0;
+    ai_unit_t *unit = dst->unit;
+    if (!unit || dst->rows != src->rows) {
+        unit = rows_block(src->rows);
+        if (src->rows && !unit) return -1;
+        free(dst->unit);
+    }
+    memcpy(dst, src, sizeof(*dst));   /* the fields; the two pointers are set back to dst's own block below */
+    dst->unit = unit; dst->service = unit ? (uint8_t *)(unit + src->rows) : NULL;
+    if (src->rows) { memcpy(dst->unit, src->unit, (size_t)src->rows * sizeof(ai_unit_t)); memcpy(dst->service, src->service, src->rows); }
+    return 0;
+}
+
+void ai_state_release(ai_state_t *s) { free(s->unit); s->unit = NULL; s->service = NULL; s->rows = 0; }
+
+int ai_reset(ai_state_t *s, const campaign_t *c, const ai_data_t *d) {
+    const uint32_t rows = (c->spawn_count + 31u) & ~31u;   /* the campaign's rows, the runtime rows included (campaign_dynamic_enable runs first) */
+    ai_unit_t *unit = s->unit;
+    if (!unit || s->rows != rows) {
+        free(s->unit);
+        unit = rows_block(rows);
+    }
     memset(s, 0, sizeof(*s));
-    for (uint32_t i = 0; i < CAMPAIGN_MAX_SPAWNS; i++) {
+    if (rows && !unit) return -1;   /* no AI state: an empty one (rows 0), and the caller fails the load */
+    s->unit = unit; s->service = unit ? (uint8_t *)(unit + rows) : NULL; s->rows = rows;
+    if (rows) { memset(s->unit, 0, (size_t)rows * sizeof(ai_unit_t)); memset(s->service, 0, rows); }
+    for (uint32_t i = 0; i < s->rows; i++) {
         ai_unit_t *u = &s->unit[i];
         clear_list(&u->cl);
         u->position = -1; clear_discards(u); u->last_distance = 1.0e9f;
@@ -158,6 +186,7 @@ void ai_reset(ai_state_t *s, const campaign_t *c, const ai_data_t *d) {
         for (uint32_t p = 0; p < enc->platoon_count && p < 8; p++)
             if (d->platoons[enc->first_platoon + p].flags & AI_PLATOON_INITIALLY_DEFENDING) s->encounter[e].defending |= (uint8_t)(1u << p);
     }
+    return 0;
 }
 
 /* ---- the command list executor (action_obey.c) ---- */
@@ -520,7 +549,7 @@ static int position_claimed(const ai_state_t *s, const gameplay_t *g, const game
     const ai_unit_t *su = &s->unit[self->id];
     for (int k = 0; k < GP_MAX_ACTORS; k++) {
         const gameplay_actor_t *o = &g->actors[k];
-        if (o == self || !o->occupied || o->state == GP_DEAD || o->id >= CAMPAIGN_MAX_SPAWNS) continue;
+        if (o == self || !o->occupied || o->state == GP_DEAD || o->id >= s->rows) continue;
         const ai_unit_t *ou = &s->unit[o->id];
         if (ou->encounter == su->encounter && ou->position == position) return 1;
     }
@@ -856,7 +885,7 @@ void ai_op(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g
         if (enc >= d->encounter_count || enc >= CAMPAIGN_MAX_ENCOUNTERS) return;
         bits &= (uint8_t)~s->encounter[enc].maneuver_off;   /* encounters.c:3927: a platoon with maneuver_disable does not maneuver */
         s->encounter[enc].maneuvering |= bits;
-        for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++) {   /* encounters.c:3899: to the squad's maneuver squad */
+        for (uint32_t i = 0; i < c->spawn_count && i < s->rows; i++) {   /* encounters.c:3899: to the squad's maneuver squad */
             ai_unit_t *u = &s->unit[i];
             if (!campaign_spawn_alive(c, i) || u->encounter != enc || u->platoon >= 8 || !((bits >> u->platoon) & 1u)) continue;
             const ai_squad_t *q = squad_of(d, u);
@@ -885,7 +914,7 @@ void ai_op(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g
         return;
     }
     case AI_OP_RENEW:   /* ai_script.c:3353 ai_scripting_renew: body and shield vitality back to full (grenades are not refilled), for the living actors of the reference */
-        for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++) {
+        for (uint32_t i = 0; i < c->spawn_count && i < s->rows; i++) {
             gameplay_actor_t *ra;
             if (!campaign_spawn_alive(c, i) || !member_of(s, c, i, a) || !(ra = actor_of(g, i)) || ra->state == GP_DEAD) continue;
             if (ra->max_body > 0.0f) ra->health = ra->max_body;
@@ -902,7 +931,7 @@ void ai_op(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g
         if (a == CAMPAIGN_NONE || e >= CAMPAIGN_MAX_ENCOUNTERS) return;
         const uint8_t bit = op == AI_OP_SET_BLIND ? AI_SENSE_BLIND : AI_SENSE_DEAF;
         if (extra) s->encounter[e].senses |= bit; else s->encounter[e].senses &= (uint8_t)~bit;
-        for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++) {   /* the resident actors of that encounter now, not at the next ai_update */
+        for (uint32_t i = 0; i < c->spawn_count && i < s->rows; i++) {   /* the resident actors of that encounter now, not at the next ai_update */
             gameplay_actor_t *ra;
             if (s->unit[i].encounter != e || !campaign_spawn_alive(c, i) || !(ra = actor_of(g, i))) continue;
             ra->ai_flags = (uint16_t)((ra->ai_flags & ~(GP_AI_BLIND | GP_AI_DEAF)) | unit_senses(s, &s->unit[i]));
@@ -913,13 +942,13 @@ void ai_op(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g
         if ((a & 0xffffu) < CAMPAIGN_MAX_ENCOUNTERS) s->encounter[a & 0xffffu].force_active = (uint8_t)(extra != 0);
         return;
     case AI_OP_MIGRATE:
-        for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++)
+        for (uint32_t i = 0; i < c->spawn_count && i < s->rows; i++)
             if (campaign_spawn_alive(c, i) && member_of(s, c, i, a)) migrate_unit(s, d, actor_of(g, i), i, b);
         return;
     default:
         break;
     }
-    for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++)
+    for (uint32_t i = 0; i < c->spawn_count && i < s->rows; i++)
         if (campaign_spawn_alive(c, i) && member_of(s, c, i, a)) op_unit(&s->unit[i], i, &x);
 }
 
@@ -928,7 +957,7 @@ _Static_assert(AI_OP_SPAWN_ACTOR == CAMP_AI_OP_SPAWN_ACTOR, "campaign.h CAMP_AI_
 
 void ai_land(const ai_state_t *s, campaign_t *c, gameplay_t *g, uint32_t ref, uint32_t flag) {
     if (flag >= c->point_count || flag >= 0xffffu) return;
-    for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++) {
+    for (uint32_t i = 0; i < c->spawn_count && i < s->rows; i++) {
         if (!campaign_spawn_alive(c, i) || !member_of(s, c, i, ref)) continue;
         float at[3];
         c->landing[i] = (uint16_t)(flag + 1u);
@@ -941,7 +970,7 @@ void ai_land(const ai_state_t *s, campaign_t *c, gameplay_t *g, uint32_t ref, ui
 }
 
 void ai_place_unit(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t spawn) {
-    if (spawn >= c->spawn_count || spawn >= CAMPAIGN_MAX_SPAWNS) return;
+    if (spawn >= c->spawn_count || spawn >= s->rows) return;
     const campaign_spawn_t *sp = &c->spawns[spawn];
     ai_unit_t fresh;
     memset(&fresh, 0, sizeof(fresh));
@@ -960,7 +989,7 @@ void ai_place_unit(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint3
 }
 
 void ai_place_spawned(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t spawn) {
-    if (spawn >= c->spawn_count || spawn >= CAMPAIGN_MAX_SPAWNS) return;
+    if (spawn >= c->spawn_count || spawn >= s->rows) return;
     const campaign_spawn_t *sp = &c->spawns[spawn];
     ai_unit_t fresh;
     memset(&fresh, 0, sizeof(fresh));
@@ -974,13 +1003,13 @@ void ai_place_spawned(ai_state_t *s, const ai_data_t *d, const campaign_t *c, ui
 
 void ai_place_clone(ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t spawn, uint32_t parent) {
     ai_place_spawned(s, d, c, spawn);
-    if (spawn >= c->spawn_count || spawn >= CAMPAIGN_MAX_SPAWNS) return;
+    if (spawn >= c->spawn_count || spawn >= s->rows) return;
     if (parent < d->spawn_list_count && d->spawn_lists[parent] >= 0) start_list(&s->unit[spawn].cl, d->spawn_lists[parent]);   /* the starting location's command list */
 }
 
 int ai_command_list_status(const ai_state_t *s, const ai_data_t *d, const campaign_t *c, uint32_t ref) {
     int result = 0;
-    for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++) {
+    for (uint32_t i = 0; i < c->spawn_count && i < s->rows; i++) {
         if (!campaign_spawn_alive(c, i) || !member_of(s, c, i, ref)) continue;
         const ai_cl_t *cl = &s->unit[i].cl;
         int status = 0;
@@ -1008,7 +1037,7 @@ static int actor_status(const gameplay_actor_t *a) {
  * creates them when the delay ends); a living unit with no resident actor (more than the 32 nearest, gameplay.c) has no state the port keeps, so it counts as idle (1). */
 int ai_status(const ai_state_t *s, const campaign_t *c, const gameplay_t *g, uint32_t ref) {
     int result = 0;
-    for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++) {
+    for (uint32_t i = 0; i < c->spawn_count && i < s->rows; i++) {
         if (!campaign_spawn_alive(c, i) || !member_of(s, c, i, ref) || (s->unit[i].flags & AI_U_HELD)) continue;
         int status = 1;
         for (int k = 0; k < GP_MAX_ACTORS; k++)
@@ -1025,7 +1054,7 @@ int ai_conversation_begin(const ai_state_t *s, const ai_data_t *d, const campaig
         const ai_participant_t *p = &d->participants[cv->first_participant + k];
         if (p->encounter == 0xffffffffu || p->optional) continue;
         int found = 0;
-        for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS && !found; i++)
+        for (uint32_t i = 0; i < c->spawn_count && i < s->rows && !found; i++)
             found = campaign_spawn_alive(c, i) && s->unit[i].encounter == p->encounter && !(s->unit[i].flags & AI_U_HELD);
         if (!found) return 5;
     }
@@ -1033,14 +1062,14 @@ int ai_conversation_begin(const ai_state_t *s, const ai_data_t *d, const campaig
 }
 
 void ai_set_boarding(ai_state_t *s, uint32_t spawn, int on) {
-    if (spawn >= CAMPAIGN_MAX_SPAWNS) return;
+    if (spawn >= s->rows) return;
     if (on) s->unit[spawn].flags |= AI_U_BOARD; else s->unit[spawn].flags &= (uint8_t)~AI_U_BOARD;
 }
 
 int ai_walk_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const float dest[3]) { return steer(w, a, slot, dest); }
 
 void ai_apply_actor(const ai_state_t *s, uint32_t spawn, gameplay_actor_t *a) {
-    if (spawn >= CAMPAIGN_MAX_SPAWNS) return;
+    if (spawn >= s->rows) return;
     const ai_unit_t *u = &s->unit[spawn];
     a->ai_flags = 0;
     mirror_flags(u, a);
@@ -1059,7 +1088,7 @@ static void magic_sight(ai_state_t *s, gameplay_t *g) {
         if (m->until <= s->tick || (s->tick + k) % MAGIC_REFRESH_TICKS != 0) continue;
         for (int ai = 0; ai < GP_MAX_ACTORS; ai++) {
             gameplay_actor_t *a = &g->actors[ai];
-            if (!a->occupied || a->state == GP_DEAD || a->id >= CAMPAIGN_MAX_SPAWNS || (s->unit[a->id].flags & AI_U_BRAINDEAD)) continue;
+            if (!a->occupied || a->state == GP_DEAD || a->id >= s->rows || (s->unit[a->id].flags & AI_U_BRAINDEAD)) continue;
             if (!ai_member(s, a->id, m->a)) continue;
             if (m->b == CAMPAIGN_NONE) {   /* ai_magically_see_players */
                 if (g->player.dead) continue;
@@ -1072,7 +1101,7 @@ static void magic_sight(ai_state_t *s, gameplay_t *g) {
             float best_d = 1e30f;
             for (int bi = 0; bi < GP_MAX_ACTORS; bi++) {
                 const gameplay_actor_t *b = &g->actors[bi];
-                if (!b->occupied || b->state == GP_DEAD || b->id >= CAMPAIGN_MAX_SPAWNS) continue;
+                if (!b->occupied || b->state == GP_DEAD || b->id >= s->rows) continue;
                 if (!ai_member(s, b->id, m->b)) continue;
                 float dd = dist2d(a->pos, b->pos);
                 if (dd < best_d) { best_d = dd; best = bi; }
@@ -1099,7 +1128,7 @@ static void follow_tick(ai_state_t *s, const ai_data_t *d, const campaign_t *c, 
         uint32_t current_count[64], squad_groups[64], all_groups = 0;
         uint8_t present[64], migrating[64];
         memset(current_count, 0, sizeof(current_count)); memset(present, 0, sizeof(present)); memset(migrating, 0, sizeof(migrating)); memset(squad_groups, 0, sizeof(squad_groups));
-        for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++) {   /* squad->current_count: the living actors (a squad still in its delay has none) */
+        for (uint32_t i = 0; i < c->spawn_count && i < s->rows; i++) {   /* squad->current_count: the living actors (a squad still in its delay has none) */
             const ai_unit_t *u = &s->unit[i];
             if (u->encounter == e && u->squad < squads && campaign_spawn_alive(c, i) && !(u->flags & AI_U_HELD)) current_count[u->squad]++;
         }
@@ -1136,7 +1165,7 @@ static void follow_tick(ai_state_t *s, const ai_data_t *d, const campaign_t *c, 
         }
         if (best_squad < 0) continue;
         if (current_squad >= 0 && !(shz_sqrtf(best) < shz_sqrtf(current) - 2.0f)) continue;
-        for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++) {
+        for (uint32_t i = 0; i < c->spawn_count && i < s->rows; i++) {
             ai_unit_t *u = &s->unit[i];
             if (!campaign_spawn_alive(c, i) || (u->flags & AI_U_HELD) || u->encounter != e || u->squad >= squads || !present[u->squad] || u->squad == (uint32_t)best_squad) continue;
             migrate_unit(s, d, actor_of(g, i), i, 0x80000000u | ((uint32_t)best_squad << 16) | e);
@@ -1151,7 +1180,7 @@ static void platoon_tick(ai_state_t *s, const ai_data_t *d, const campaign_t *c,
             const ai_platoon_t *pl = &d->platoons[enc->first_platoon + p];
             if (pl->defend_rule == AI_RULE_NEVER || ((s->encounter[e].rule_done >> p) & 1u)) continue;
             int total = 0, dead = 0;
-            for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++) {
+            for (uint32_t i = 0; i < c->spawn_count && i < s->rows; i++) {
                 const ai_unit_t *u = &s->unit[i];
                 if (u->encounter != e || u->platoon != p || !campaign_spawn_placed(c, i)) continue;
                 total++;
@@ -1174,13 +1203,13 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
          * on every tick (the flag is the unit's own, so the actors come back as they were when the AI is switched on again). Squad delays and timers do not run (encounters_update). */
         for (int k = 0; k < GP_MAX_ACTORS; k++) {
             gameplay_actor_t *a = &g->actors[k];
-            if (!a->occupied || a->id >= c->spawn_count || a->id >= CAMPAIGN_MAX_SPAWNS || a->state == GP_DEAD) continue;
+            if (!a->occupied || a->id >= c->spawn_count || a->id >= s->rows || a->state == GP_DEAD) continue;
             a->ai_flags |= GP_AI_BRAINDEAD;
             a->goal_valid = 0;
         }
         return;
     }
-    for (uint32_t i = 0; i < c->spawn_count && i < CAMPAIGN_MAX_SPAWNS; i++) {   /* squad delays end (placed or not: held units have no actor) */
+    for (uint32_t i = 0; i < c->spawn_count && i < s->rows; i++) {   /* squad delays end (placed or not: held units have no actor) */
         ai_unit_t *u = &s->unit[i];
         if ((u->flags & AI_U_HELD) && u->release_tick >= 0 && s->tick >= u->release_tick) u->flags &= (uint8_t)~AI_U_HELD;
     }
@@ -1193,7 +1222,7 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
     int given = 0;
     for (int k = 0; k < GP_MAX_ACTORS; k++) {
         gameplay_actor_t *a = &g->actors[k];
-        if (!a->occupied || a->id >= c->spawn_count || a->id >= CAMPAIGN_MAX_SPAWNS) continue;
+        if (!a->occupied || a->id >= c->spawn_count || a->id >= s->rows) continue;
         ai_unit_t *u = &s->unit[a->id];
         if (a->state == GP_DEAD) { a->goal_valid = 0; continue; }
         a->ai_flags &= GP_AI_SEATED;   /* the seat belongs to the vehicle table (level.c), not to the squad logic */

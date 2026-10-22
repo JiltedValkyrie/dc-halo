@@ -1,3 +1,5 @@
+#include <stddef.h>
+#include <stdlib.h>
 #include <string.h>
 #define AI_FIRE_IMPLEMENTATION   /* src/ai_fire.h: the burst state machine is compiled into this file */
 #include <sh4zam/shz_sh4zam.h>
@@ -197,8 +199,45 @@ static void remember(gameplay_t *g, gameplay_actor_t *a) {
     p->waypoint = a->waypoint;
 }
 
+int gameplay_reserve(gameplay_t *g, unsigned records) {
+    if (records > GP_MAX_PERSISTENT) return -1;
+    if (g->persistent && g->persistent_cap == records) { memset(g->persistent, 0, (size_t)records * sizeof(*g->persistent)); g->persistent_count = 0; return 0; }   /* the same pool again (a retry, a reset) */
+    gameplay_persistent_t *pool = records ? calloc(records, sizeof(*pool)) : NULL;
+    if (records && !pool) return -1;
+    free(g->persistent);
+    g->persistent = pool; g->persistent_cap = (uint16_t)records; g->persistent_count = 0;
+    return 0;
+}
+
+int gameplay_copy(gameplay_t *dst, const gameplay_t *src) {
+    if (dst == src) return 0;
+    gameplay_persistent_t *pool = dst->persistent;
+    if (!pool || dst->persistent_cap != src->persistent_cap) {
+        pool = src->persistent_cap ? malloc((size_t)src->persistent_cap * sizeof(*pool)) : NULL;
+        if (src->persistent_cap && !pool) return -1;
+        free(dst->persistent);
+    }
+    memcpy(dst, src, sizeof(*dst));   /* the fields; the pool pointer is set back to dst's own below */
+    dst->persistent = pool;
+    if (src->persistent_cap) memcpy(pool, src->persistent, (size_t)src->persistent_cap * sizeof(*pool));
+    return 0;
+}
+
+int gameplay_same(const gameplay_t *a, const gameplay_t *b) {
+    const size_t at = offsetof(gameplay_t, persistent), after = at + sizeof(a->persistent);
+    if (memcmp(a, b, at) || memcmp((const char *)a + after, (const char *)b + after, sizeof(*a) - after) || a->persistent_cap != b->persistent_cap) return 0;
+    return !a->persistent_cap || !memcmp(a->persistent, b->persistent, (size_t)a->persistent_cap * sizeof(*a->persistent));
+}
+
+void gameplay_release(gameplay_t *g) { free(g->persistent); g->persistent = NULL; g->persistent_cap = 0; g->persistent_count = 0; }
+
 void gameplay_init(gameplay_t *g, unsigned difficulty, uint32_t seed) {
+    gameplay_persistent_t *pool = g->persistent;
+    uint16_t cap = g->persistent_cap;
+    if (!pool) { pool = calloc(GP_DEFAULT_PERSISTENT, sizeof(*pool)); cap = pool ? GP_DEFAULT_PERSISTENT : 0; }   /* no pool: an Alpha map or a host test */
+    else memset(pool, 0, (size_t)cap * sizeof(*pool));
     memset(g, 0, sizeof(*g));
+    g->persistent = pool; g->persistent_cap = cap;
     for (unsigned f = 0; f < GP_FACTIONS; f++) g->friend_mask[f] = (uint8_t)(1u << f);   /* game_allegiance_initialize_for_new_map: only the diagonal is friendly */
     g->player.health = g->player.shield = 100.0f;
     g->player.shield_damage_timer = -1;
@@ -247,7 +286,7 @@ int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
         if (g->persistent[i].id == GP_INVALID_ID && free_record < 0) free_record = i;
     }
     if (record >= 0 && g->persistent[record].dead) return GP_SPAWN_DEAD;
-    if (slot < 0 || (record < 0 && free_record < 0 && g->persistent_count == GP_MAX_PERSISTENT)) return GP_SPAWN_FULL;
+    if (slot < 0 || (record < 0 && free_record < 0 && g->persistent_count >= g->persistent_cap)) return GP_SPAWN_FULL;
     gameplay_actor_t *a = &g->actors[slot];
     memset(a, 0, sizeof(*a));
     a->occupied = 1; a->id = id; a->encounter = encounter; a->model_tag = model_tag;
@@ -3008,7 +3047,7 @@ static int spawn_pickup(gameplay_t *g, uint32_t id, uint32_t model_tag, unsigned
     for (int i = 0; i < g->pickup_save_count; i++)
         if (g->pickup_save[i].id == id) { record = i; break; }
     if (record >= 0 && !g->pickup_save[record].remaining) return GP_SPAWN_DEAD;
-    if (record < 0 && g->pickup_save_count == GP_MAX_PERSISTENT) return GP_SPAWN_FULL;
+    if (record < 0 && g->pickup_save_count == GP_MAX_PICKUP_SAVE) return GP_SPAWN_FULL;
     if (record < 0) {
         record = g->pickup_save_count++;
         g->pickup_save[record].id = id;

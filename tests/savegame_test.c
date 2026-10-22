@@ -295,6 +295,7 @@ static void test_spawn_packing(void) {
     memset(c->spawn_active, 0, sizeof(c->spawn_active)); memset(c->spawn_dead, 0, sizeof(c->spawn_dead));
     memset(c->spawn_body_vitality, 0, sizeof(c->spawn_body_vitality)); memset(c->spawn_original_count, 0, sizeof(c->spawn_original_count)); memset(c->spawn_flags, 0, sizeof(c->spawn_flags));
     a->spawn_count = CAMPAIGN_MAX_SPAWNS;
+    a->map = 7;   /* a disc 2 map (c40): its file holds every row (savegame.c save_spawn_rows; a disc 1 map holds 768) */
     c->spawn_active[0] = 0x0000003fu; c->spawn_dead[0] = 0x00000008u;   /* 0..5 placed, 3 dead */
     c->spawn_body_vitality[0] = 1.0f; c->spawn_original_count[0] = 1;                     /* the common case: nothing but the default */
     c->spawn_body_vitality[1] = 0.25f; c->spawn_original_count[1] = 2;                    /* a hurt unit placed twice: a byte count and a float */

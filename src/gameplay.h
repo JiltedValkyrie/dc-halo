@@ -13,7 +13,9 @@
  * GP_MAX_DROP_RESIDENT of them. a30's crash site has 20 placed pickups within 3 wu of one spot (tools/assets/audit_a30_spawns.py), so 20 + 16 drops fit. */
 #define GP_MAX_PICKUPS 40
 #define GP_MAX_DROP_RESIDENT 16
-#define GP_MAX_PERSISTENT 768   /* >= CAMPAIGN_MAX_SPAWNS (a50 has 689 spawn rows; tests/stream_test.c checks it) */
+#define GP_MAX_PERSISTENT 1216  /* the largest persistent pool, >= CAMPAIGN_MAX_SPAWNS (tests/stream_test.c checks it); the pool itself is sized at load (gameplay_reserve) */
+#define GP_DEFAULT_PERSISTENT 768   /* the pool gameplay_init makes when the state has none (an Alpha map, the host tests): today's size */
+#define GP_MAX_PICKUP_SAVE 768  /* placed and dropped pickups the state remembers: not tied to the spawn rows */
 #define GP_MAX_WAYPOINTS 8
 #define GP_MAX_PROJECTILES 64      /* one pool: player shots, actor shots and grenades (docs/plans/weapons/SPEC.md D3) */
 #define GP_PROJ_TRACE_BUDGET 16    /* world traces per 30 Hz tick; a projectile over budget waits and moves later in one segment */
@@ -367,12 +369,15 @@ typedef struct {
     gameplay_actor_t actors[GP_MAX_ACTORS];
     gameplay_pickup_t pickups[GP_MAX_PICKUPS];
     gameplay_projectile_t projectiles[GP_MAX_PROJECTILES];
-    gameplay_persistent_t persistent[GP_MAX_PERSISTENT];
-    gameplay_pickup_save_t pickup_save[GP_MAX_PERSISTENT];
+    /* The actor records are a heap pool of persistent_cap entries (one per spawn row at most: a record is looked up by its id first), sized by gameplay_reserve to the
+     * campaign's rows (DREAMCAST ADAPTATION, RAM: docs/CAMPAIGN_RUNTIME.md "Spawn tables sized at load"). The struct holds a pointer: never copy it with `=`;
+     * gameplay_copy is the one deep copy (the checkpoint), gameplay_release frees the pool. */
+    gameplay_persistent_t *persistent;
+    gameplay_pickup_save_t pickup_save[GP_MAX_PICKUP_SAVE];
     float player_pos[3], accumulator;
     float player_vel[3];   /* per tick, clamped: the lead of shots at the player */
     uint32_t rng, tick, events, dropped_ticks, projectile_serial;
-    uint16_t persistent_count, pickup_save_count;
+    uint16_t persistent_count, pickup_save_count, persistent_cap;
     uint8_t difficulty, friendly_fire, sense_cursor;
     /* game_allegiance_globals.friendly_bitvector (game/game_allegiance.c): friend_mask[a] bit b = faction b is not an enemy of faction a.
      * gameplay_init sets what OpenCE's game_allegiance_initialize_for_new_map sets (every team friendly to itself only); the mission script's
@@ -402,6 +407,15 @@ int gameplay_faction_of_team(int team);
 /* game_team_is_enemy for two port factions (0 when either is GP_NEUTRAL or they are the same faction). For level.c / aim.c, which still read
  * the faction numbers directly (level.c enemy tests, aim.c hostile_to_player): a sentinel is an enemy of the player now unless a script allied them. */
 int gameplay_factions_hostile(const gameplay_t *g, unsigned faction_a, unsigned faction_b);
+/* The actor record pool (gameplay_t.persistent): gameplay_init keeps the state's pool (emptied) or makes GP_DEFAULT_PERSISTENT records when it has none; gameplay_reserve
+ * replaces it with an empty pool of `records` (<= GP_MAX_PERSISTENT; call it right after gameplay_init, it forgets every record): 0, or -1 when it cannot be allocated (the old pool
+ * stays). gameplay_copy copies every field of src into dst, the records included, into dst's own pool (made or resized to src's): 0, or -1 (dst unchanged). gameplay_release frees
+ * the pool (cap 0: no actor can be spawned until gameplay_init or gameplay_reserve). */
+int gameplay_reserve(gameplay_t *g, unsigned records);
+int gameplay_copy(gameplay_t *dst, const gameplay_t *src);
+/* 1 when a and b are the same state: every byte of the struct but the pool pointer, and the same records (the host tests' checkpoint comparisons) */
+int gameplay_same(const gameplay_t *a, const gameplay_t *b);
+void gameplay_release(gameplay_t *g);
 /* Preserve persistent actor/pickup history and player inventory across BSP loads.
  * In-flight projectiles disappear at a loading boundary. */
 void gameplay_clear_actors(gameplay_t *g);
