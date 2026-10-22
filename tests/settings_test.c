@@ -516,6 +516,11 @@ int main(void) {
     settings_pack(&a, blob);
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_SOFT_LIGHT);
+    /* WORLD SERIES (11, user 2026-10-22), appended the same way: it round trips on the current version and is no preset, so a Balanced save with it reads CUSTOM */
+    a.video.object_shadows = VIDEO_SHADOW_WORLD_SERIES;
+    settings_pack(&a, blob);
+    menu_init(&b);
+    assert(blob[4] == 29 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_WORLD_SERIES && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
     video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
     settings_pack(&a, blob);
     menu_init(&b);

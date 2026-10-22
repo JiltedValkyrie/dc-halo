@@ -264,18 +264,25 @@ int main(void) {
     /* user 2026-10-21 (HALOCFG v29): Performance the lowest soft shadows, Balanced / Fidelity / Xtreme the top one (16 + LIGHT LIMBS); the hard VOLUME values stay selectable */
     assert(video_presets[0].object_shadows == VIDEO_SHADOW_SOFT && video_presets[1].object_shadows == VIDEO_SHADOW_SOFT_LIGHT &&
            video_presets[2].object_shadows == VIDEO_SHADOW_SOFT_LIGHT && video_presets[3].object_shadows == VIDEO_SHADOW_SOFT_LIGHT &&
-           VIDEO_SHADOW_DEFAULT == VIDEO_SHADOW_SOFT_LIGHT && VIDEO_SHADOW_VOLUME == VIDEO_SHADOW_COUNT - 4);
+           VIDEO_SHADOW_DEFAULT == VIDEO_SHADOW_SOFT_LIGHT && VIDEO_SHADOW_VOLUME == 7);   /* WORLD SERIES (11) was appended after: no saved index moved */
     /* soft limbs, no modifier volumes: the Balanced preset's since v28 (user 2026-10-21) */
-    assert(VIDEO_SHADOW_SOFT == VIDEO_SHADOW_COUNT - 3 && video_shadow_soft[VIDEO_SHADOW_SOFT] == 1 && !video_shadow_volume[VIDEO_SHADOW_SOFT] &&
+    assert(VIDEO_SHADOW_SOFT == 8 && video_shadow_soft[VIDEO_SHADOW_SOFT] == 1 && !video_shadow_volume[VIDEO_SHADOW_SOFT] &&
            video_shadow_cap[VIDEO_SHADOW_SOFT] == 16);
     /* user 2026-10-21: the soft self-shadow in cutscenes on every value but OFF (Performance); FULL LIMBS (2) and LIGHT LIMBS (3, the top value) are the
      * last two, appended (no saved index moved), 16 blobs, no hard volumes */
     for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) assert(!video_shadow_soft[i] == (video_shadow_cap[i] == 0) && video_shadow_soft[i] <= 3);
     for (int p = 0; p < 4; ++p) assert(video_shadow_soft[video_presets[p].object_shadows] == (p == VIDEO_PRESET_PERFORMANCE ? 1 : 3));
-    assert(VIDEO_SHADOW_SOFT_FULL == VIDEO_SHADOW_COUNT - 2 && VIDEO_SHADOW_SOFT_LIGHT == VIDEO_SHADOW_COUNT - 1 &&
+    assert(VIDEO_SHADOW_SOFT_FULL == 9 && VIDEO_SHADOW_SOFT_LIGHT == 10 &&
            video_shadow_soft[VIDEO_SHADOW_SOFT_FULL] == 2 && video_shadow_soft[VIDEO_SHADOW_SOFT_LIGHT] == 3 &&
            !video_shadow_volume[VIDEO_SHADOW_SOFT_FULL] && !video_shadow_volume[VIDEO_SHADOW_SOFT_LIGHT] &&
            video_shadow_cap[VIDEO_SHADOW_SOFT_FULL] == 16 && video_shadow_cap[VIDEO_SHADOW_SOFT_LIGHT] == 16);
+    /* user 2026-10-22: WORLD SERIES, the top value (appended, no HALOCFG step): the heroes' own mesh as hard volumes (16 heroes, cutscenes only, along the light)
+     * with the LIGHT LIMBS soft shade over it; the only mesh value, in no preset */
+    assert(VIDEO_SHADOW_WORLD_SERIES == 11 && VIDEO_SHADOW_WORLD_SERIES == VIDEO_SHADOW_COUNT - 1 && video_shadow_mesh[VIDEO_SHADOW_WORLD_SERIES] == 1 &&
+           video_shadow_volume[VIDEO_SHADOW_WORLD_SERIES] == 2 && video_shadow_heroes[VIDEO_SHADOW_WORLD_SERIES] == 16 && video_shadow_cap[VIDEO_SHADOW_WORLD_SERIES] == 16 &&
+           video_shadow_cast[VIDEO_SHADOW_WORLD_SERIES] == 1 && video_shadow_soft[VIDEO_SHADOW_WORLD_SERIES] == 3 && !video_shadow_seated[VIDEO_SHADOW_WORLD_SERIES]);
+    for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) assert(video_shadow_mesh[i] == (i == VIDEO_SHADOW_WORLD_SERIES));
+    for (int p = 0; p < VIDEO_PRESETS; ++p) assert(video_presets[p].object_shadows != VIDEO_SHADOW_WORLD_SERIES);
     assert(video_shadow_cast[VIDEO_SHADOW_CAST] && !video_shadow_volume[VIDEO_SHADOW_CAST] && video_shadow_volume[VIDEO_SHADOW_VOLUME] == 2 && !video_shadow_volume[3] &&
            video_shadow_cap[VIDEO_SHADOW_VOLUME] == 16);
     /* user 2026-10-21: 4 / 8 / 16 heroes, 4 and 8 VOLUME in cutscenes only, Balanced's round shadows straight down */
