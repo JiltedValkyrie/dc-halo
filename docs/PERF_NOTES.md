@@ -1967,7 +1967,7 @@ in place at its corners), longest still run 18 -> 14 ticks; the guard is 0.88 pl
 ## Covenant feedback / persistent far enemies (2026-10-21)
 
 Source trace, platform deviations and implementation plan: [COVENANT_FEEDBACK_VISIBILITY.md](plans/COVENANT_FEEDBACK_VISIBILITY.md).
-HUD now receives actual heat/age/overheated; no-magazine weapons use battery state. Ammo/grenade digits 1.5x at authored anchors with opaque colour/dark one-pixel shadow; empty shows zero.
+HUD now receives actual heat/age/overheated; no-magazine weapons use battery state. Ammo/grenade digits at the authored size and anchors (the 1.5x was dropped 2026-10-21, user: too big; OpenCE hud_weapon.c:650/:1849 pass override_scale 0 so hud_draw.c:2065 uses scale 1) with opaque colour/dark one-pixel shadow; empty shows zero.
 Plasma pistol's authored start now leads into its authored held loop (13,768 bytes mono ADPCM, one additional reserved AICA voice). Release/swap/pause/death/seat/teardown stop it.
 Charge sprite follows posed flare marker. Overheat vent follows posed vent, source animated additive sheet/lifetime/fade, capped 12 puffs/s.
 PARTICLES Fidelity/Xtreme: two nearby plasma floor patches, <=2 BSP rays/tick, 8 vertices / 4 triangles, shared 2 KB sun disc; no BSP resubmission/RTT.

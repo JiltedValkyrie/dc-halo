@@ -104,7 +104,7 @@ skimping on a cheaper one. Each value's in-game hint says what it costs (CPU per
 
 Live enemies keep their lowest authored mesh beyond normal mesh reach on every preset, including enemies not yet shooting. Animation stays active. Walls, portals, screen edges, natural map fog and the absolute vertex limit still apply. Plasma ground light follows **PARTICLES Fidelity/Xtreme**: at most two soft patches, tracing floors up to 1.5 wu below nearby bolts.
 
-Weapon battery percentage and heat follow the held weapon. Ammo/grenade digits use 1.5x size at Halo anchors, with solid colour and a one-pixel dark shadow for TV readability; empty counts show zero. Plasma pistol hold keeps its charging hum and green glow. Overheated plasma weapons vent at up to 12 puffs/s on all presets.
+Weapon battery percentage and heat follow the held weapon. Ammo/grenade digits use Halo's own size at Halo anchors, with solid colour and a one-pixel dark shadow for TV readability; empty counts show zero. Plasma pistol hold keeps its charging hum and green glow. Overheated plasma weapons vent at up to 12 puffs/s on all presets.
 
 Scorches and the steam / fire / smoke emitters share the **PARTICLES** row (same index as the preset; Xtreme keeps Fidelity's
 scorches). Custom mixes use that row for sprite count, scorch pool and emitters. An emitter out of view, or past the nearest ones, pauses
