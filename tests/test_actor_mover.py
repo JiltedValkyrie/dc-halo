@@ -231,13 +231,13 @@ class HardBlockPlaceTests(unittest.TestCase):
 
 class LevelGlueTests(unittest.TestCase):
     def test_load_and_unload_order(self):
-        load = LEVEL.index("coll_load(path);")
-        self.assertLess(load, LEVEL.index("amove_load(path);"))
+        load = LEVEL.index("coll_load(path));")
+        self.assertLess(load, LEVEL.index("amove_load(path));"))
         # the .dcm is the LAST allocation of load_assets (after the models, the animations, the textures and the vertex buffers): when the heap is short the mover is declined, not an
         # asset; amove_load checks the free heap (sys_free_ram, the number sys_usage_now reports) before it reads the file
-        self.assertLess(LEVEL.index("if (load_models(name) < 0)"), LEVEL.index("amove_load(path);"))
-        self.assertLess(LEVEL.index("chunk_order = malloc((counts[2] + 1) * sizeof(chunk_key_t));"), LEVEL.index("amove_load(path);"))
-        self.assertLess(LEVEL.index("amove_load(path);"), LEVEL.index("sample_resource_peaks();", LEVEL.index("amove_load(path);")))
+        self.assertLess(LEVEL.index("if (load_models(name) < 0)"), LEVEL.index("amove_load(path));"))
+        self.assertLess(LEVEL.index("chunk_order = malloc((counts[2] + 1) * sizeof(chunk_key_t));"), LEVEL.index("amove_load(path));"))
+        self.assertLess(LEVEL.index("amove_load(path));"), LEVEL.index("sample_resource_peaks();", LEVEL.index("amove_load(path));")))
         self.assertIn("amove_set_heap_probe(sys_free_ram);", LEVEL)
         self.assertIn("size_t free_ram=sys_free_ram();", LEVEL)
         unload = LEVEL.index("amove_unload();   /* borrows the collision tables: before coll_free */")
@@ -246,7 +246,7 @@ class LevelGlueTests(unittest.TestCase):
         # to load only where a campaign BSP had a walking spawn row), and a short heap or a missing .dcm leaves the old mover
         block = LEVEL[LEVEL.index("chunk_order && coll_loaded() && !cinema_mode)"):LEVEL.index("if(xf && xf_out && xf_argb && xf_scr && chunk_order && campaign_mode) sample_resource_peaks();")]
         self.assertNotIn("walkers", block)
-        self.assertIn("amove_load(path);", block)
+        self.assertIn("amove_load(path));", block)
 
     def test_the_old_mover_is_the_fallback_and_unchanged(self):
         start = LEVEL.index("static int actor_move(void *user,float pos[3],const float delta[3]) {")
@@ -468,8 +468,8 @@ class HeapReserveTests(unittest.TestCase):
         text = (ROOT / "src/actor_mover.c").read_text(encoding="utf-8").replace("\r\n", "\n")
         self.assertIn('"RAM short: %lu KB free, needs %lu KB incl. a %lu KB reserve"', text)
         self.assertIn('printf("OpenCE mover off (%s): %s - old mover\\n", dcm_path, why);', text)
-        self.assertIn("amove_load(path);", LEVEL)
-        self.assertLess(LEVEL.index("amove_set_heap_probe(sys_free_ram);"), LEVEL.index("amove_load(path);"))
+        self.assertIn("amove_load(path));", LEVEL)
+        self.assertLess(LEVEL.index("amove_set_heap_probe(sys_free_ram);"), LEVEL.index("amove_load(path));"))
 
 
 class StandUpTests(unittest.TestCase):
