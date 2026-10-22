@@ -275,7 +275,8 @@ def audio_dependencies(staged, sounds, music, sfx):
             name = raw.split(b"\0", 1)[0].decode("ascii")
             if not name or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789_" for c in name):
                 raise ValueError("invalid SFX group name")
-            group_sizes.append((staged / f"sfx/sfx_{name}.bin").stat().st_size)
+            pak = staged / f"sfx/sfx_{name}.bin"
+            group_sizes.append(pak.stat().st_size if pak.exists() else 0)   # an empty group pak is not staged (build_map.disc_sfx_files)
         for tag, offset, size, _, _, _, group, _, flags in struct.iter_unpack("<IIIIHBBHH", data[start:start + rows * 24]):
             if group >= len(group_sizes) or offset > group_sizes[group] or size > group_sizes[group] - offset:
                 raise ValueError(f"SFX tag {tag} outside staged pak")
@@ -527,7 +528,7 @@ def main(argv):
         if (B / "audio" / name).exists() and not (name == "sfx.bin" and have_sfx):   # sfx.bin is replaced by the group paks
             copy(B / "audio" / name, A10 / "audio" / name)
     if have_sfx:
-        for f in (a / "sfx").glob("*.bin"):
+        for f in build_map.disc_sfx_files(a / "sfx"):
             copy(f, A10 / "sfx" / f.name)
 
     dependency_report = campaign_dependencies(a, A10)
