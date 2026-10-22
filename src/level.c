@@ -18132,11 +18132,31 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
 
 /* Past the last campaign map: the credits (src/credits.h; OpenCE main.c:1923 main_roll_credits, attract_mode.c:222 game_end_credits_start), then the title.
  * The campaign's sound streams go first: the roll owns the stream system for its music. */
+/* The roll's music: <disc root>/credits.dcm (staged on both discs, tools/assets/build_map.py), else the d40 folder's copy of an older stage; silent when neither
+ * is on the disc (credits_roll skips a missing file). */
+static const char *credits_music_path(void) {
+    static const char *const paths[] = { "/cd/credits.dcm", "/cd/d40/audio/credits.dcm" };
+    for (unsigned i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
+        FILE *f = fopen(paths[i], "rb");
+        if (f) { fclose(f); return paths[i]; }
+    }
+    return paths[0];
+}
 static void campaign_credits(int music_volume) {
     dialogue_stop();dialogue_music_kill();dialogue_shutdown();
     hud_init();
-    credits_roll(map_file("audio/credits.dcm"),music_volume);
+    credits_roll(credits_music_path(),music_volume);
     hud_shutdown();
+}
+/* The main menu's CREDITS (main.c, launch code 7): the same roll, from the title with no campaign in memory. START, B, A, X, Y or a trigger leaves it
+ * (credits_roll, OpenCE bink_playback.c:998). DEPARTURE: OpenCE plays the credits only after the last map; the user asked for them in the menu. */
+void level_credits(const video_t *video, int music_volume) {
+    level_pvr_start(video);
+    video_setup(video);
+    hud_init();
+    credits_roll(credits_music_path(),music_volume);
+    hud_shutdown();
+    menu_pvr_start();
 }
 
 int level_campaign_active(void) { return campaign_valid; }
