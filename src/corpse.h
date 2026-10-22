@@ -53,7 +53,8 @@ typedef struct {
     uint16_t clip_frames;
     uint16_t next_frame;    /* root-motion frames already consumed: frame_info[0..next_frame-1] has been applied */
     uint8_t used, done, is_player, seen;    /* done: the clip is over, the body holds its last frame and no longer moves */
-    uint8_t placed, reserved;               /* placed: see corpse_spawn_t (always done) */
+    uint8_t placed, variant1;               /* placed: see corpse_spawn_t (always done); variant1: the actor's weapons.bin variant + 1 (its change
+                                             * colours, level.c cc_colour_prepare), 0 none (set by the caller after corpse_add) */
 } corpse_t;
 
 typedef struct {

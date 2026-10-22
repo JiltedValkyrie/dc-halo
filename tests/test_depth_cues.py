@@ -102,7 +102,7 @@ class ReflectionWiringTests(unittest.TestCase):
         self.assertIn("verts_left <= FX_VERTEX_RESERVE + vertex_count", part)
         self.assertIn("env_mode = 3;", part)
         verts = function("matcap_vertices")
-        self.assertIn("&env_shade, vb[15])", verts)   # the per vertex multipurpose mask
+        self.assertIn("&env_shade, pad_red(vb[15]))", verts)   # the per vertex multipurpose mask (RED; the high nibble of a PART_PAD_PACKED part)
         self.assertIn("ENV_Z_BIAS", verts)
         models = function("draw_models")
         self.assertIn("draw_matcap = (m->has_sheen && armour_refl >= VIDEO_REFL_MEDIUM && (!translucent || mc_mark)) || draw_veh_matcap;", models)

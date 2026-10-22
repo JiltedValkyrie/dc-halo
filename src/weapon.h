@@ -286,6 +286,16 @@ typedef struct {
     float fn_lower, fn_upper, fn_scale;    /* the unit function's bounds and `scale by` (0: none) */
 } wpn_tint_t;
 const wpn_appear_t *wpn_appear_at(unsigned variant_index);   /* parallel to the variants; NULL when absent */
+
+/* ---- weapons.bin v9: the change colour palettes (docs/ENEMY_BEHAVIOUR.md "Change colours, step 1") ----
+ * Per variant and change colour, the palette rows OpenCE picks one object's colour from: the actv's bounds when it sets that colour
+ * (actors.c:2415-2437), else the unit's weighted permutations (objects.c:2977-3031). src/actor_tint.h actor_change_colour does the pick. */
+#define WPN_NO_PALETTE 0xFFu
+#define WPN_MAX_PALETTE 64
+typedef struct { uint8_t first[WPN_CHANGE_COLORS * 2]; } wpn_ccpick_t;   /* per change colour: first row (WPN_NO_PALETTE: white), row count */
+typedef struct { uint16_t weight; uint8_t lower[3], upper[3]; } wpn_palette_t;   /* weight x 65535 (the permutation's upper weight), rgb888 bounds */
+const wpn_ccpick_t *wpn_ccpick_at(unsigned variant_index);  /* parallel to the variants; NULL when absent */
+const wpn_palette_t *wpn_palette_at(unsigned index);         /* NULL when absent */
 const wpn_tint_t *wpn_tint_at(unsigned index);               /* NULL when absent */
 
 /* One damage effect (jpt!) a projectile uses. material_modifier[type] scales the SHIELD part by the unit's shield material type

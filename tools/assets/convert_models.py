@@ -26,9 +26,10 @@ Model blob (little endian):
                OpenCE models.c:832 model_get_marker_by_name keeps an instance when the region's chosen permutation is that one
   shader 16B : shader_tag u32, permutation u16, kind u16 (0 opaque, 1 alpha, 2 additive, 3 alpha tested, 4 glass, 5 multiply), base_bitmap_tag u32 (0xFFFFFFFF none),
                flags u32 (bit 0: two sided, drawn without back-face culling; bit 1: numeric digits, a weapon's ammo / compass display,
-               picks the base bitmap tag's bitmap by value, counter limit in bits 8..15, digit position = permutation)
+               picks the base bitmap tag's bitmap by value, counter limit in bits 8..15, digit position = permutation; bit 3 SHADER_CC: the
+               vertex pad carries the change colour mask, the change colour index in bits 16..17)
   geom    8B : first_part u16, part_count u16, pad 4
-  part   40B : shader s16, flags u16 (Halo's, bit 15 PART_CINEMATIC_ONLY), first_vertex u32, vertex_count u32, first_index u32, index_count u32,
+  part   40B : shader s16, flags u16 (Halo's, bit 15 PART_CINEMATIC_ONLY, bit 14 PART_PAD_PACKED: pad = RED high nibble | change colour mask low), first_vertex u32, vertex_count u32, first_index u32, index_count u32,
                centroid 3f, pad 8
   vertex 24B : x y z f32, nx ny nz s8, pad u8, u v s16 (value/32767 * uscale), node0 u8, node1 u8, weight0 u16 (/32767)
   index  u16 triangle list relative to part.first_vertex
@@ -280,6 +281,43 @@ def vehicle_slots(permutation, geoms):
 # geometry (1833 of its 2960 vertices). Port departure: the player never sees him in a tube in gameplay, and eight tubes in one room
 # spent the object vertex budget on him.
 PART_CINEMATIC_ONLY = 0x8000   # Halo's part flags use the low bits
+PART_PAD_PACKED = 0x4000       # change colours, step 1: the pad byte holds RED in its high nibble and the change colour mask in its low one
+SHADER_CC = 8                  # shader flags bit 3 (src/level.c MODEL_SHADER_CC): the vertex pad carries the change colour mask; source in bits 16..17
+# Change colours, step 1 (docs/ENEMY_BEHAVIOUR.md "Change colours, step 1"): the character models whose soso change colour (OpenCE
+# rasterizer_xbox_models.c:1994-2016 diffuse_change_color = the object's change colour [source - 1], masked by the multipurpose map) is drawn
+# from a per vertex mask (the BLUE channel fitted to the vertices, env_reflect.fit_vertex_mask) times the lit vertex colour. The Elite / Grunt
+# armour is step 2 (tinted bitmaps); the Chief keeps its baked tint (convert_bitmaps.py TINT_BIPED).
+CC_VERTEX_MODELS = ("characters\\jackal\\jackal", "characters\\floodcombat_human\\floodcombat_human",
+                    "characters\\floodcombat elite\\floodcombat elite", "characters\\floodcarrier\\floodcarrier",
+                    "characters\\marine\\marine", "characters\\marine_armored\\marine_armored", "characters\\crewman\\crewman")
+_CC_MASKS = {}
+
+
+def cc_vertex_source(shader, model_path):
+    """The change colour index (0-3) a step 1 model's opaque soso takes, else None."""
+    if model_path not in CC_VERTEX_MODELS or not shader or getattr(shader, "cls", None) != "soso" or not shader.tag:
+        return None
+    n = shader.tag.node
+    src = n["change color source"]
+    if src not in ("a", "b", "c", "d") or not n["multipurpose map"] or cb.base_map(shader)[1] not in (0, 3):
+        return None
+    return "abcd".index(src)
+
+
+def cc_vertex_mask(m, soso, v, tris, uscale, vscale):
+    """The change colour mask at one part's vertices: the multipurpose map's BLUE (the channel convert_bitmaps.py bakes the Chief's tint with),
+    fitted like the reflection mask (env_reflect.part_vertex_mask, the same uv transform)."""
+    mp = soso["multipurpose map"]
+    key = (id(m), mp.tag.index)
+    if key not in _CC_MASKS:
+        import convert_bitmaps as cbm
+        img = cbm.decode(m, mp.tag.node["bitmap data"][0])
+        _CC_MASKS[key] = None if img is None else np.asarray(img.convert("RGBA"))[..., 2].copy()
+    blue = _CC_MASKS[key]
+    if blue is None:
+        return np.full(len(v), 255, np.uint8)
+    uv = v["uv"].astype(np.float64) / 32767.0 * np.array([uscale * soso["map u scale"], vscale * soso["map v scale"]])
+    return er.fit_vertex_mask(blue, uv, tris)
 CINEMATIC_ONLY = {"levels\\a10\\devices\\cryotube\\cryotube": {"characters\\cyborg\\shaders\\armor"}}
 
 
@@ -540,6 +578,18 @@ def convert(m, tag, only_low=False):
     # meshes alike (the detail distance reaches past the far switch), whatever the reflection opt-out says. RED is the reflection pass's mask too.
     mask_src = {i for i, s in enumerate(shaders)
                 if not only_low and tag.path in MASKED_DETAIL_MODELS and detail_mask_of(s["shader"]) in VERTEX_MASKS}
+    # Change colours, step 1: the shaders whose vertices carry the change colour mask (with RED in the high nibble where the pad byte has it)
+    cc_src = {i: c for i, s in enumerate(shaders) for c in [None if only_low else cc_vertex_source(s["shader"], tag.path)] if c is not None}
+
+    def cc_pad(v, tris, sh, red_too):
+        """v with the change colour mask in the pad byte (RED kept in the high nibble when red_too) -> (v, part flag)."""
+        blue = cc_vertex_mask(m, shaders[sh]["shader"].tag.node, v, tris, uscale, vscale)
+        v = v.copy()
+        if red_too:
+            v["pad"] = (v["pad"] & 0xF0) | (blue >> 4)
+            return v, PART_PAD_PACKED
+        v["pad"] = blue
+        return v, 0
 
     # perm LOD pick: best / worst available geometry index
     regions, perms, markers, perm_lods = [], [], [], []
@@ -667,6 +717,9 @@ def convert(m, tag, only_low=False):
             v = v.copy()
             v["pad"] = er.part_vertex_mask(m, shaders[sh]["shader"].tag.node, v, tris, uscale, vscale)
         flags = p["flags"] if isinstance(p["flags"], int) else 0
+        if sh in cc_src:
+            v, packed = cc_pad(v, tris, sh, (sh in env_src and role == "near") or sh in mask_src)
+            flags |= packed
         if 0 <= sh < len(shaders) and shaders[sh]["shader"] and shaders[sh]["shader"].path in CINEMATIC_ONLY.get(tag.path, ()):
             flags |= PART_CINEMATIC_ONLY
         if sh in env_src and role == "near" and env_src[sh][2].tess and not tier:
@@ -715,6 +768,8 @@ def convert(m, tag, only_low=False):
                 v2, t2 = bone_sorted(v2, t2)
                 v2 = v2.copy()
                 v2["pad"] = er.part_vertex_mask(m, env_src[sh][0], v2, t2, uscale, vscale)
+                if sh in cc_src:
+                    v2, _ = cc_pad(v2, t2, sh, True)
                 parts.append((sh, base[1], vcount, len(v2), icount, len(t2), base[6]))
                 V.append(v2)
                 I.append(np.array(t2, np.uint16))
@@ -798,7 +853,8 @@ def convert(m, tag, only_low=False):
         weak, total = wind.get(i, (0, 0))
         return int(shader_two_sided(s["shader"]) or weak > 0.25 * max(1, total))
     sec["shaders"] = b"".join(struct.pack("<IHHII", s["shader"].tag.index if s["shader"] else 0xFFFFFFFF, max(0, s["permutation"]), cb.base_map(s["shader"])[1],
-                     0xFFFFFFFF if cb.base_map(s["shader"])[0] is None else cb.base_map(s["shader"])[0], sides(i, s) | numeric_flags(s["shader"])) for i, s in enumerate(shaders))
+                     0xFFFFFFFF if cb.base_map(s["shader"])[0] is None else cb.base_map(s["shader"])[0],
+                     sides(i, s) | numeric_flags(s["shader"]) | ((SHADER_CC | cc_src[i] << 16) if i in cc_src else 0)) for i, s in enumerate(shaders))
     sec["geoms"] = b"".join(struct.pack("<HH4x", f, c) for f, c in out_geoms)
     sec["parts"] = b"".join(struct.pack("<hHIIII3fHH4x", sh, fl if isinstance(fl, int) else 0, fv, nv_, fi, ni, *c, *alt_of.get(k, (0, 0)))
                             for k, (sh, fl, fv, nv_, fi, ni, c) in enumerate(parts))

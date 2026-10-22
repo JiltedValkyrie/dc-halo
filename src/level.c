@@ -3238,6 +3238,7 @@ static uint8_t shadow_hero_kind(const char *name) {
  * detail level; the port drops the Chief baked into every a10 cryotube in gameplay, where he is never in one and eight tubes in a
  * room spent the object vertex budget on him. */
 #define PART_CINEMATIC_ONLY 0x8000u
+#define PART_PAD_PACKED 0x4000u     /* convert_models.py: the pad byte is RED (high nibble) | the change colour mask (low nibble) */
 
 typedef struct motion_card {
     struct motion_card *next;
@@ -3259,6 +3260,7 @@ typedef struct motion_card {
 /* DCMD shader flag bit 2: a part-less shader whose bitmap is the model's scrolling code rain tile (tools/assets/h2_cortana.py, custom_models.build_blob
  * extras). Cortana only: draw_part sends her additive parts a second time under it (rain_replay). Bits 0 / 1: two sided / numeric digits. */
 #define MODEL_SHADER_RAIN 4u
+#define MODEL_SHADER_CC 8u          /* convert_models.py SHADER_CC: the vertex pad carries the change colour mask, the change colour index in bits 16..17 */
 #define MODEL_DETAIL_ENTRY 20          /* "<I3fBBH": tag, su, sv, far_sq, func, mask, flags */
 #define MODEL_DETAIL_ELIGIBLE 1        /* flags bit 0 */
 #define MODEL_DETAIL_MASK_RED_INVERSE 1   /* ShaderModelDetailMask "reflection mask inverse": 1 - RED */
@@ -3282,6 +3284,8 @@ typedef struct {
     uint8_t *kind;              /* per shader: 0 opaque, else blended */
     uint8_t *cull;              /* per shader: back faces culled (model version 1 and the shader not two sided) */
     uint8_t *num_limit;         /* per shader: numeric counter limit of a digit display (weapon ammo / compass), 0 none */
+    uint8_t *cc;                /* per shader: 1 + the change colour index of a vertex-masked change colour shader (MODEL_SHADER_CC), 0 none */
+    uint8_t has_cc;             /* some shader has it */
     uint8_t *num_digit;         /* per shader: its digit position (the shader permutation) */
     uint32_t *num_base;         /* per shader: the digit bitmap tag, one bitmap per digit */
     uint8_t *num_frames;        /* per shader: the bitmaps of num_base (load time scan; the pak lists them contiguous, in data index order) */
@@ -3612,7 +3616,7 @@ static void free_cards(model_t *m) {
 static void free_model(model_t *m) {
     if (m->shared_mesh) { free(m->rig); return; }   /* the mesh, textures and tables belong to the model it copies */
     free_cards(m);
-    free(m->data); free(m->tex); free(m->kind); free(m->cull); free(m->num_limit); free(m->num_digit); free(m->num_base); free(m->num_frames); free(m->num_first); free(m->detail); free(m->env); free(m->rig); free(m->node_c); free(m->node_r); free(m->part_nodes);
+    free(m->data); free(m->tex); free(m->kind); free(m->cull); free(m->num_limit); free(m->cc); free(m->num_digit); free(m->num_base); free(m->num_frames); free(m->num_first); free(m->detail); free(m->env); free(m->rig); free(m->node_c); free(m->node_r); free(m->part_nodes);
     free(m->ta); free(m->ta_of); free(m->ta_fn);   /* texanim.h (load_model_texanim) */
     /* cinema_blob points into the scene-wide preload, freed after the scene. */
     free(m->cinema_rig);
@@ -4074,6 +4078,7 @@ static int load_model(model_t *m, const model_row_t *row) {
     m->kind = calloc(m->shaders ? m->shaders : 1, 1);
     m->cull = calloc(m->shaders ? m->shaders : 1, 1);
     m->num_limit = calloc(m->shaders ? m->shaders : 1, 1);
+    m->cc = calloc(m->shaders ? m->shaders : 1, 1);
     m->num_digit = calloc(m->shaders ? m->shaders : 1, 1);
     m->num_base = calloc(m->shaders ? m->shaders : 1, sizeof(uint32_t));
     m->num_frames = calloc(m->shaders ? m->shaders : 1, 1);
@@ -4107,6 +4112,7 @@ static int load_model(model_t *m, const model_row_t *row) {
             }
         }
         m->kind[i] = kind;
+        if (flags & MODEL_SHADER_CC) { m->cc[i] = (uint8_t)(1u + ((flags >> 16) & 3u)); m->has_cc = 1; }
         if ((flags & MODEL_SHADER_RAIN) && base != 0xFFFFFFFFu) rain_shader = find_entry(base, 0);
         m->cull[i] = h[7] >= 1 && !(flags & 1);   /* version 1: wound for back-face culling, bit 0 two sided */
         if (kind) m->has_translucent = 1; else m->has_opaque = 1;
@@ -5729,6 +5735,44 @@ static void actor_tint_prepare(const model_t *m, const placement_t *pl) {
     if (actor_tint.count) actor_tint.m = m;
 }
 
+/* ---- Change colours, step 1 (docs/ENEMY_BEHAVIOUR.md "Change colours, step 1"): OpenCE rasterizer_xbox_models.c:1994-2016 hands a soso the object's
+ * change colour [source - 1] (white without one), which the model pixel shader applies to the base map where the multipurpose map masks it (the
+ * Chief's armour bake reads that mask from BLUE, convert_bitmaps.py; HYPOTHESIS for the other models, the same channel). The colour is the actor's
+ * (actor_change_colour over its weapons.bin v9 palette rows: actors.c:2415-2437, objects.c:2977-3031). Dreamcast: the mask is per vertex (the pad
+ * byte, convert_models.py CC_VERTEX_MODELS: the Jackal skin, every Flood form, the marines' faces, the crewmen), so the lit vertex colour is
+ * multiplied by lerp(1, colour, mask) after the lighting (cc_part_vertices): no texture, no pass. Live linked actors and their bodies; a cutscene
+ * or placed body has no variant and keeps white. ACTOR_CHANGE_COLOURS 0: the old untinted draw. ---- */
+#ifndef ACTOR_CHANGE_COLOURS
+#define ACTOR_CHANGE_COLOURS 1
+#endif
+static struct { const model_t *m; float rgb[WPN_CHANGE_COLORS][3]; } cc_colour;
+static const float *draw_cc;   /* draw_part: the change colour of the part being drawn (draw_regions), NULL none */
+
+static void cc_colour_prepare(const model_t *m, const placement_t *pl) {
+    cc_colour.m = NULL;
+    if (!ACTOR_CHANGE_COLOURS || !m || !pl || !m->has_cc) return;
+    uint32_t id;
+    unsigned variant;
+    if (pl->corpse) {
+        const corpse_t *c = &corpse_pool.c[pl->corpse - 1];
+        if (!c->variant1) return;
+        id = c->actor_id;
+        variant = c->variant1 - 1u;
+    } else if (pl->actor >= 0 && pl->actor < GP_MAX_ACTORS && gameplay.actors[pl->actor].vlink == GP_VLINK_LINKED) {
+        id = gameplay.actors[pl->actor].id;
+        variant = gameplay.actors[pl->actor].variant;
+    } else {
+        return;
+    }
+    const wpn_ccpick_t *k = wpn_ccpick_at(variant);
+    if (!k) return;
+    for (unsigned c = 0; c < WPN_CHANGE_COLORS; c++) {
+        const unsigned first = k->first[2 * c], count = k->first[2 * c + 1];
+        actor_change_colour(first == WPN_NO_PALETTE ? NULL : wpn_palette_at(first), count, id, c, cc_colour.rgb[c]);
+    }
+    cc_colour.m = m;
+}
+
 static const float *actor_tint_of(const model_t *m, unsigned shader) {
     if (m != actor_tint.m) return NULL;
     for (unsigned i = 0; i < actor_tint.count; i++)
@@ -5749,6 +5793,7 @@ static unsigned shield_swap_permutation(const model_t *m, unsigned region, unsig
 static void build_ctx(const model_t *m, const placement_t *pl, const anim_mat_t *skin, const objlight_lighting_t *L) {
     shield_swap_prepare(m, pl);
     actor_tint_prepare(m, pl);
+    cc_colour_prepare(m, pl);
     anim_mat_t place, base;
     placement_matrix(pl, &place);
     anim_mat_mul(&view_mat, &place, &base);
@@ -5943,6 +5988,12 @@ static inline __attribute__((always_inline)) void part_vertices(const model_t *m
     }
 }
 
+/* The vertex pad byte of the part draw_part is drawing: PART_PAD_PACKED parts keep RED in the high nibble and the change colour mask in the low one
+ * (convert_models.py cc_pad). pad_red / pad_cc give each as 0..255. */
+static int pad_packed;
+static inline uint8_t pad_red(uint8_t b) { return pad_packed ? (uint8_t)((b & 0xF0u) | (b >> 4)) : b; }
+static inline uint8_t pad_cc(uint8_t b) { return pad_packed ? (uint8_t)((b & 0x0Fu) * 17u) : b; }
+
 /* Reflection pass vertices (env_mode), after part_vertices has done the base pass's exact positions, outcodes and projection: OpenCE's reflection
  * vertex program (env_reflect.h) per vertex. The unit normal comes to view space through the vertex's first node (as the lighting does), the eye
  * vector is E = -position (the camera is the view's origin), and R is rotated to the world by the view's axes (view_mat rows right, up, forward)
@@ -5965,7 +6016,7 @@ static __attribute__((noinline)) void env_vertices(const model_t *m, const uint8
         const int8_t *n = (const int8_t *)(vb + 12);
         float *o = &xf[i * XF_STRIDE];
         shz_vec3_t normal = shz_vec3_normalize(shz_xmtrx_transform_vec3(shz_vec3_init((float)n[0], (float)n[1], (float)n[2])));
-        env_vertex_t ev = env_vertex(normal, shz_vec3_init(-o[0], -o[1], -o[2]), axes, &env_shade, vb[15]);
+        env_vertex_t ev = env_vertex(normal, shz_vec3_init(-o[0], -o[1], -o[2]), axes, &env_shade, pad_red(vb[15]));
         o[3] = ev.u; o[4] = ev.v;
         o[5] = ev.r; o[6] = ev.g; o[7] = ev.b;
         if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD))) {   /* the projected copy part_vertices made: nearer by ENV_Z_BIAS, packed with this colour */
@@ -6025,7 +6076,7 @@ static __attribute__((noinline)) void matcap_vertices(const model_t *m, const ui
         const int8_t *n = (const int8_t *)(vb + 12);
         float *o = &xf[i * XF_STRIDE];
         shz_vec3_t normal = shz_vec3_normalize(shz_xmtrx_transform_vec3(shz_vec3_init((float)n[0], (float)n[1], (float)n[2])));
-        matcap_vertex_t mv = matcap_vertex(normal, shz_vec3_init(o[0], o[1], o[2]), NULL, &env_shade, vb[15]);
+        matcap_vertex_t mv = matcap_vertex(normal, shz_vec3_init(o[0], o[1], o[2]), NULL, &env_shade, pad_red(vb[15]));
         o[3] = mv.u; o[4] = mv.v;
         o[5] = mv.r * mr; o[6] = mv.g * mg; o[7] = mv.b * mb;
         if (!(o[5] + o[6] + o[7] > 0.004f))
@@ -6273,6 +6324,19 @@ static __attribute__((noinline)) void head_ss_part_vertices(const model_t *m, co
 }
 
 
+/* Change colours, step 1 (cc_colour_prepare): after the lighting, the vertex colour times lerp(1, the change colour, the vertex mask). */
+static __attribute__((noinline)) void cc_part_vertices(const uint8_t *src, uint32_t vertex_count, const float cc[3]) {
+    const uint32_t alpha = (uint32_t)draw_alpha << 24;
+    for (uint32_t i = 0; i < vertex_count; i++) {
+        const float k = (float)pad_cc(src[i * 24 + 15]) * (1.0f / 255.0f);
+        if (k <= 0.0f) continue;
+        float *o = &xf[i * XF_STRIDE];
+        o[5] *= shz_lerpf(1.0f, cc[0], k); o[6] *= shz_lerpf(1.0f, cc[1], k); o[7] *= shz_lerpf(1.0f, cc[2], k);   /* SH4ZAM lerp */
+        if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD)))
+            xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
+    }
+}
+
 /* Dynamic lights on a model part (OBJECT LIGHTING value 2, src/dynlight.h): after part_vertices' base pass, the object's two lights (dyn_obj, view
  * space, dyn_object_prepare) added per vertex: the normal through the vertex's first node, as the lighting does. OpenCE's model point lights carry
  * no gel (rasterizer_xbox.c :1092-1150). Only lit parts call it (draw_part: not the flat glass, glow or screen colours). */
@@ -6470,6 +6534,9 @@ static void screen_feather_part(const uint8_t *src, const uint16_t *idx, uint32_
 
 static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cull) {
     uint32_t first_vertex, vertex_count, first_index, index_count;
+    uint16_t part_flags;
+    memcpy(&part_flags, part + 2, 2);
+    pad_packed = (part_flags & PART_PAD_PACKED) != 0;   /* pad_red / pad_cc of this part's vertices */
     memcpy(&first_vertex, part + 4, 4);
     memcpy(&vertex_count, part + 8, 4);
     frame_transforms += vertex_count;
@@ -6521,6 +6588,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             else part_vertices(m, src, vertex_count, 0, PV_LIT_FLASH, 0, 0, 0, 0, 0);
         }
         if (dyn_obj.count && mode != PV_FLAT) dyn_part_vertices(m, src, vertex_count);   /* OBJECT LIGHTING value 2: the object's dynamic lights */
+        if (draw_cc && mode != PV_FLAT) cc_part_vertices(src, vertex_count, draw_cc);   /* step 1: the change colour over the lit colour */
         if (head_ss.on && mode != PV_FLAT) head_ss_part_vertices(m, src, vertex_count);   /* experimental soft head self-shadow of a volume hero */
         texanim_xf_t ta_xf;
         const texanim_rec_t *ta_rec = m->ta ? texanim_part(m, part, &ta_xf) : NULL;
@@ -6573,7 +6641,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             o[3] = uv[0] * du - fu;
             o[4] = uv[1] * dv - fv;
             float dc = detail_fade_colour(detail_fade_at(detail_fade_p, shz_vec3_magnitude(p)));
-            if (detail_mask) dc = detail_mask_colour(dc, vb[15], detail_mask == MODEL_DETAIL_MASK_RED_INVERSE);
+            if (detail_mask) dc = detail_mask_colour(dc, pad_red(vb[15]), detail_mask == MODEL_DETAIL_MASK_RED_INVERSE);
             o[5] = o[6] = o[7] = dc;
             continue;
         }
@@ -7656,9 +7724,11 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             }
             draw_unlit = use_lighting && kind != 0 && kind != 4 && kind != KIND_MULTIPLY && shader_unlit_screen(m, shader);   /* B3: an unlit screen */
             draw_tint = kind == 2 ? actor_tint_of(m, (unsigned)shader) : NULL;   /* P2: the actor's tinted additive shader */
+            draw_cc = (kind == 0 || kind == 3) && m->cc[shader] && cc_colour.m == m ? cc_colour.rgb[m->cc[shader] - 1] : NULL;   /* step 1 */
             draw_part(m, part, use_lighting, m->cull[shader]);
             draw_unlit = 0;
             draw_tint = NULL;
+            draw_cc = NULL;
             rain_hdr = NULL;
             if (screen) glass_rgb_reset();
             if (glass)
@@ -14004,6 +14074,7 @@ static int actor_death_start(int slot, gameplay_actor_t *a, unsigned *drop_delay
     int cs = body_start(m, a->id, 0, a->pos, a->yaw, a->death_dir, a->death_side, a->death_part, a->death_hard, a->death_flags,
                         !(th.flags & ANIM_DAMAGE_DOES_NOT_REORIENT), &a->anim.base, &yaw, &frames, &from_table);
     if (cs < 0) return 0;
+    corpse_pool.c[cs].variant1 = a->vlink == GP_VLINK_LINKED ? (uint8_t)(a->variant + 1u) : 0u;   /* its change colours (cc_colour_prepare) */
     a->yaw = yaw;
     gameplay_set_death_duration(&gameplay, slot, (float)frames * (1.0f / ANIM_FPS));
     /* units.c:6817: the delay is drawn only where the table clip started; the seat fallback leaves weapon_drop_delay_ticks 0 (it falls at once) */

@@ -51,14 +51,14 @@ class HostTests(unittest.TestCase):
 
 
 class Bin:
-    """weapons.bin v8 split into its blocks (tools/assets/export_weapons.py)."""
+    """weapons.bin v9 split into its blocks (tools/assets/export_weapons.py)."""
 
     def __init__(self, path):
         self.data = path.read_bytes()
         h = struct.unpack_from(ex.HEADER, self.data, 0)
         self.header = h
         (magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io, npj, nr, po, ro, dfo, afo, dmo, pdo, bdo, ndm, nbd, player, _, mo,
-         nvw, nmt, vfo, mto, so, vc, _pad, vc0, vc1, vc2, dfn_off, ndef, _pad3, appear_off, tint_off, ntint, _pad4) = h
+         nvw, nmt, vfo, mto, so, vc, _pad, vc0, vc1, vc2, dfn_off, ndef, _pad3, appear_off, tint_off, ntint, _pad4, pick_off, palette_off, npal, _pad5) = h
         self.vehicle_collision, self.vehicle_collision_damage = vc, (vc0, vc1, vc2)
         self.player_body = player
         d = self.data
@@ -90,7 +90,10 @@ class Bin:
         assert appear_off == dfn_off + 76 * ndef and tint_off == appear_off + 16 * nv   # v8: appear (per variant), then the tints
         self.appear = [struct.unpack_from(ex.APPEAR, d, appear_off + 16 * i) for i in range(nv)]
         self.tints = [struct.unpack_from(ex.TINT, d, tint_off + 72 * i) for i in range(ntint)]
-        self.end = tint_off + 72 * ntint
+        assert pick_off == tint_off + 72 * ntint and palette_off == pick_off + 8 * nv   # v9: the picks (per variant), then the palette
+        self.picks = [struct.unpack_from(ex.CCPICK, d, pick_off + 8 * i) for i in range(nv)]
+        self.palette = [struct.unpack_from(ex.PALETTE, d, palette_off + 8 * i) for i in range(npal)]
+        self.end = palette_off + 8 * npal
         self.variant_tags = sorted(self.variants)   # the variant block is sorted by tag; aifire[i] is variant_tags[i]
 
     def trigger(self, weapon, index=0):
@@ -168,9 +171,9 @@ class WeaponsBinTests(unittest.TestCase):
 
     def test_layout(self):
         magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io, npj, nr, po, ro = self.header[:16]
-        self.assertEqual((magic, version, nw, ng), (b"DCWP", 8, 10, 2))          # v6: + the hog gun and the scorpion cannon of the cinematic vehicles; v7: defenses; v8: tints
+        self.assertEqual((magic, version, nw, ng), (b"DCWP", 9, 10, 2))          # v6: + the hog gun and the scorpion cannon of the cinematic vehicles; v7: defenses; v8: tints; v9: palettes
         self.assertEqual(len(self.data), self.bin.end)                           # the sixteen blocks follow each other exactly
-        self.assertEqual(wo, 132)
+        self.assertEqual(wo, 144)
         self.assertEqual([w[0] for w in self.weapons], [2136, 1164, 2747, 2512, NONE, NONE, NONE, NONE])   # record index = WPN_* kind
         self.assertNotIn(1485, [w[0] for w in self.weapons])                     # vehicle weapons stay out
         self.assertEqual(sorted(self.variants), list(self.variants))
@@ -336,11 +339,11 @@ class WeaponsBinV4Tests(unittest.TestCase):
 
     def test_header_and_sizes(self):
         b = self.bin
-        self.assertEqual(struct.calcsize(ex.HEADER), 132)
+        self.assertEqual(struct.calcsize(ex.HEADER), 144)
         self.assertEqual([struct.calcsize(f) for f in (ex.DIFFICULTY, ex.AIFIRE, ex.DAMAGE, ex.PROJDMG, ex.BODY)], [320, 192, 144, 4, 512])
         self.assertEqual((len(b.aifire), len(b.variants), len(b.projdmg), len(b.projectiles)), (14, 14, 10, 10))
         self.assertEqual((len(b.damages), len(b.bodies), b.player_body), (20, 6, 5))   # 8 of the projectiles, 8 more: the melee jpt!s, 3 the vehicle projectiles and the run-over (v6)
-        self.assertEqual(ex.VERSION, 8)
+        self.assertEqual(ex.VERSION, 9)
         self.assertEqual([struct.calcsize(f) for f in (ex.MELEE, ex.MELEE_MATERIALS)], [40, 132])
 
     def test_difficulty_rows(self):
@@ -724,6 +727,36 @@ class AllMapsTests(unittest.TestCase):
             colours = sorted(tuple(ap[6:9]) for _, ap in jackals)
             self.assertEqual(colours, [(33, 54, 255), (255, 173, 26)], name)   # change colour C: minor blue, major gold
 
+    def test_change_colour_palettes(self):
+        """Change colours, step 1 (docs/ENEMY_BEHAVIOUR.md): every variant's change colour rows lie in the palette; a unit's permutations keep
+        their rising weights ending at 1 (objects.c:2977-3031); a colour the actv sets is one row of weight 1 (actors.c:2415-2437). a30: the
+        crewman's uniform A has 8 rows, the armored marine's skin B 2, the Jackal minor's skin A one (the actv's)."""
+        self.assertEqual([struct.calcsize(f) for f in (ex.CCPICK, ex.PALETTE)], [8, 8])
+        paths = sorted(p for p in (ROOT / "assets_build").glob("*/weapons.bin"))
+        if not paths:
+            self.skipTest("no weapons.bin built")
+        for path in paths:
+            b, name = Bin(path), path.parent.name
+            self.assertLessEqual(len(b.palette), ex.MAX_PALETTE, name)
+            for tag, pk in zip(b.variant_tags, b.picks):
+                for c in range(4):
+                    first, count = pk[2 * c], pk[2 * c + 1]
+                    if first == 0xFF:
+                        self.assertEqual(count, 0, (name, tag, c))
+                        continue
+                    rows = b.palette[first:first + count]
+                    self.assertEqual(len(rows), count, (name, tag, c))
+                    weights = [r[0] for r in rows]
+                    self.assertEqual(weights, sorted(weights), (name, tag, c))
+                    self.assertEqual(weights[-1], 65535, (name, tag, c))
+        a30 = ROOT / "assets_build/a30/weapons.json"
+        if a30.exists():
+            import json
+            variants = {v["path"]: v for v in json.loads(a30.read_text(encoding="utf-8"))["variants"]}
+            self.assertEqual(variants["characters\\crewman\\crewman pistol"]["palette"][1], 8)
+            self.assertEqual(variants["characters\\marine_armored\\marine_armored assault rifle"]["palette"][3], 2)
+            self.assertEqual(variants["characters\\jackal\\jackal minor plasma pistol"]["palette"][1], 1)
+
     def test_every_map(self):
         paths = sorted(p for p in (ROOT / "assets_build").glob("*/weapons.bin"))
         if not paths:
@@ -732,7 +765,7 @@ class AllMapsTests(unittest.TestCase):
         for path in paths:
             b = Bin(path)
             name = path.parent.name
-            self.assertEqual(b.header[1], 8, name)
+            self.assertEqual(b.header[1], 9, name)
             self.assertEqual(b.header[2], 8 + len(b.vehicle_weapons), name)
             self.assertEqual(len(b.data), b.end, name)
             self.assertEqual([w[0] != NONE for w in b.weapons[:4]], [True] * 4, name)
