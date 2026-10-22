@@ -8,11 +8,8 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 | status | statements |
 | --- | ---: |
-| CONFIRMED | 16 |
+| CONFIRMED | 17 |
 | DEPARTURE | 2 |
-| MISSING | 1 |
-
-Missing, by function: `sleep_until` x1
 
 ## Statements
 
@@ -35,7 +32,7 @@ Missing, by function: `sleep_until` x1
 | 65 | 0:02.2 | ? | `(custom_animation keyesa10 x20 "give_weapon" true)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
 | 65 | 0:02.2 | ? | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
 | 95 | 0:03.2 | ? | `(object_destroy pistola10)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
-| 95 | 0:03.2 | ? | `(sleep_until (< (unit_get_custom_animation_time keyesa10) 57))` | hs/hs.c:5779 | - | MISSING | not compiled by build_cinematics.py |
+| 95 | 0:03.2 | ? | `(sleep_until (< (unit_get_custom_animation_time keyesa10) 57))` | hs/hs.c:5779 | - | CONFIRMED | waits 33 ticks (hs_runtime.c sleep_until: the scene clock) |
 | 128 | 0:04.3 | ? | `(sleep (sound_impulse_time a10_flavor_290_captkeyes))` | hs/hs.c:5767 | - | CONFIRMED | waits 58 ticks (hs_runtime.c sleep: the scene clock) |
 
 ## Sounds

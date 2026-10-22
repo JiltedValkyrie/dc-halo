@@ -145,12 +145,14 @@ class Tracer(bc.Compiler):
         return result
 
 
-def status(row):
+def status(row, vm=()):
     name, ops, delta = row["name"], row["ops"], row["delta"]
+    if row["thread"] == row.get("scene_script") and name in vm:
+        return "CONFIRMED", "run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm)", ""
     if name == "object_teleport" and re.match(r"\(object_teleport \(player[01]\)", row["text"]):
         return "DEPARTURE", "the player out of view (OpenCE keeps the unit, hidden by the cinematic); the baked scene has no player unit", ""
-    if name == "sleep":
-        return "CONFIRMED", f"waits {row['end'] - row['tick']} ticks (hs_runtime.c sleep: the scene clock)", ""
+    if name in ("sleep", "sleep_until"):
+        return "CONFIRMED", f"waits {row['end'] - row['tick']} ticks (hs_runtime.c {name}: the scene clock)", ""
     if name == "wake":
         return ("CONFIRMED", "the woken script runs inline from this tick (its rows follow, thread = its name)", "") if row.get("inline") else ("MISSING", "the woken script is not played in the scene", "")
     for key in delta:
@@ -219,6 +221,9 @@ def main(argv=None):
         c.rows, c.thread = [], []
         events, ticks, first_bsp, report = c.compile_scene(scene_name)
         rows = c.rows
+        vm = tuple(options.get("vm", ()))
+        for r in rows:
+            r["scene_script"] = script
         inline = set(report["scripts"])
         for r in rows:
             if r["name"] == "wake":
@@ -236,14 +241,14 @@ def main(argv=None):
                  "Timing departures outside the table: the campaign thread waits 12 ticks (movie_settle, convert_campaign.py) before the movie starts so the music "
                  "threads see their stop; OpenCE starts the cinematic in the same tick.",
                  ""]
-        counts = Counter(status(r)[0] for r in rows)
+        counts = Counter(status(r, vm)[0] for r in rows)
         lines += ["## Summary", "", "| status | statements |", "| --- | ---: |"] + [f"| {k} | {v} |" for k, v in sorted(counts.items())] + [""]
-        missing = Counter(r["name"] for r in rows if status(r)[0] == "MISSING")
+        missing = Counter(r["name"] for r in rows if status(r, vm)[0] == "MISSING")
         if missing:
             lines += ["Missing, by function: " + ", ".join(f"`{k}` x{v}" for k, v in sorted(missing.items())), ""]
         lines += ["## Statements", "", "| tick | time | thread | statement | OpenCE | port rows | status | note |", "| ---: | ---: | --- | --- | --- | --- | --- | --- |"]
         for r in rows:
-            st, why, _ = status(r)
+            st, why, _ = status(r, vm)
             text = r["text"] if len(r["text"]) <= 110 else r["text"][:107] + "..."
             text = text.replace("|", "\\|")
             ops = ", ".join(f"{k} x{v}" if v > 1 else k for k, v in Counter(r["ops"]).items()) or "-"
