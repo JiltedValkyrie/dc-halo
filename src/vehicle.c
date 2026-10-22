@@ -2482,17 +2482,15 @@ static void fighter_tick(vehicles_t *vs, const vehicle_defs_t *d, int vi, const 
         vput(ahead, shz_vec3_add(vget(v->com), shz_vec3_scale(vget(v->forward), VEHICLE_FIGHTER_AHEAD)));
         goal = ahead;
     }
-    if (((vs->tick + (uint32_t)vi) % FIGHTER_LOOKAHEAD_TICKS) == 0 && t->ai_avoidance_distance > 0.0f && w && w->trace && v->fly_mode != VEH_FLY_LIST) {
+    if (((vs->tick + (uint32_t)vi) % FIGHTER_LOOKAHEAD_TICKS) == 0 && t->ai_avoidance_distance > 0.0f && w && w->trace && v->fly_mode == VEH_FLY_FIGHT) {
         /* DREAMCAST ADAPTATION of actor_move_vector_avoidance (not ported): a ray ai_avoidance_distance ahead; blocked, the firing position is given up (the next pick needs a clear
-         * 3D line) and a strafe ends (unable to advance) */
+         * 3D line). Not during a strafing charge: OpenCE's avoidance only steers, a charge ends on its distance rules or unable_to_advance (actions.c:2449-2492; action_charge.c
+         * :764-782 sets that only when actor_move_to_prop fails), whose port stand-in is the stuck count above (VEHICLES B follow-up B: the ray used to end 16 of 20 runs on the floor) */
         float far[3];
         vput(far, shz_vec3_add(vget(v->com), shz_vec3_scale(vget(v->forward), t->ai_avoidance_distance)));
         vehicle_hit_t hit;
         traces++;
-        if (w->trace(w->ctx, v->com, far, 0.0f, &hit)) {
-            if (v->fly_mode == VEH_FLY_STRAFE) { v->fly_mode = VEH_FLY_FIGHT; v->fly_timer = 0; }
-            else if (v->fly_pos >= 0) { fighter_discard(v); v->fly_pos = -1; v->fly_timer = 0; }
-        }
+        if (w->trace(w->ctx, v->com, far, 0.0f, &hit) && v->fly_pos >= 0) { fighter_discard(v); v->fly_pos = -1; v->fly_timer = 0; }
     }
     fly_step(v, t, goal, 1.0f, w);
     (void)traces;
