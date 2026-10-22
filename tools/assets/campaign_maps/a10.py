@@ -119,6 +119,7 @@ def startup_tracks(c, k, start_point):
     # Preserve bridge entry, 2-second staging, and leave-or-approach predicate.
     def bridge():
         c.wait_volume("bridge_trigger_1")
+        c.set_constant(c.globals["play_music_a10_01"], 0)   # mission_bridge: the first set after the volume wait ends the cryo music (music_a10_01 stops its loop) before game_save and cinematic_x20
         c.set_constant(c.globals["test_bridge_active"], 1)   # mission_bridge: the crew go about their business while the player is here
         c.event("checkpoint")
         c.statement(c.roots["bridge_flavor"]["root"])
@@ -132,6 +133,7 @@ def startup_tracks(c, k, start_point):
         c.set_constant(c.globals["mark_bridge_cutscene_start"], 1)
         c.set_constant(c.globals["test_bridge_active"], 0)
         c.event("checkpoint", 0, k.SAVE_AUX["game_save_totally_unsafe"])   # cinematic_skip_start: the save before the bridge scene
+        c.movie_settle()
         c.event("movie", 1)
         points = c.inv["cutscene flags"]
         c.event("teleport", next(i for i,p in enumerate(points) if p["name"]=="chief_basea10"))

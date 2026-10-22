@@ -687,6 +687,14 @@ class Compiler:
     def event(self, kind, arg=0, aux=0, value=0.0):
         return self.emit("event", EVENT[kind], arg, aux, value)
 
+    def movie_settle(self):
+        """OpenCE hs_runtime.c keeps every thread running while a cinematic plays; the port's one pending event stops them all and the scene blocks.
+        A music thread (music_a10_0N: sleep_until (not $play_music_a10_0N), sound_looping_stop) is polled a period after the mission thread cleared its
+        flag, so a flag cleared just before the movie was answered only after the scene and the level music played under it. 12 ticks (0.4 s, three
+        updates at 7.5 fps) give those threads their stop before the scene starts."""
+        start = len(self.pred); self.token("const", value=12)
+        self.emit("delay", start, 1)
+
     def token(self, op, arg=0, value=0.0):
         self.pred.append([PRED[op], arg, float(value)])
 
@@ -1059,6 +1067,7 @@ class Compiler:
                 if movie not in self.map.MOVIES:
                     raise ValueError("unexpected cinematic body")
                 if movie != "x10": self.event("checkpoint", 0, SAVE_AUX["game_save_totally_unsafe"])   # cinematic_skip_start (a10 script): save before the scene
+                if movie != "x10": self.movie_settle()
                 self.event("movie", self.map.MOVIES.index(movie))
                 self.note(datum, f"{movie} body delegated to acknowledged in-engine cinematic")
                 return
