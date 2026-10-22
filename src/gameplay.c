@@ -201,6 +201,7 @@ void gameplay_init(gameplay_t *g, unsigned difficulty, uint32_t seed) {
     memset(g, 0, sizeof(*g));
     for (unsigned f = 0; f < GP_FACTIONS; f++) g->friend_mask[f] = (uint8_t)(1u << f);   /* game_allegiance_initialize_for_new_map: only the diagonal is friendly */
     g->player.health = g->player.shield = 100.0f;
+    g->player.shield_damage_timer = -1;
     g->difficulty = difficulty > 3 ? 3 : (uint8_t)difficulty;
     g->rng = seed ? seed : 0x9e3779b9u;
 }
@@ -770,6 +771,10 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         memcpy(pl->hit_source, source ? source : g->player_pos, sizeof(pl->hit_source));
         pl->hit_serial++;
         if (max_shield > 0.0f) pl->shield = shield_new * 100.0f / max_shield;
+        if (shield_hit || shield_depleted) {   /* the actor rule below (damage.c:988): the hit that depleted the shield does not set the damage */
+            pl->shield_damage_timer = 0;
+            if (shield_hit) pl->shield_damage = 1.0f;
+        }
         if (stun) {
             const wpn_body_t *c = tables_on() ? wpn_player_body() : NULL;
             float seconds = c ? c->shield_stun_time : GP_LEGACY_STUN;
@@ -2861,6 +2866,11 @@ static void track_player_velocity(gameplay_t *g, const float previous[3], float 
 static void tick_player_shield(gameplay_t *g) {
     gameplay_player_t *p = &g->player;
     float body, shield;
+    if (p->shield_damage_timer >= 0) {   /* damage.c:2149-2167: ++timer, current_shield_damage -= 1/60, floor 0, the timer ends at 0 */
+        if (p->shield_damage_timer < INT16_MAX) p->shield_damage_timer++;
+        p->shield_damage -= GP_DAMAGE_DECAY;
+        if (p->shield_damage <= 0.0f) { p->shield_damage = 0.0f; p->shield_damage_timer = -1; }
+    }
     player_pools(g, 0, &body, &shield);
     if (!p->dead && shield > 0.0f && p->shield < 100.0f) {
         if (p->shield_stun) p->shield_stun--;

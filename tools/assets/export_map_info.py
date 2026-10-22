@@ -29,6 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import halotags as ht  # noqa: E402
+import plasma_shield  # noqa: E402
 
 NONE = 0xFFFFFFFF
 VERSION = 3   # 2: skies; 3: the sky fog density, start and indoor fog
@@ -92,10 +93,16 @@ def build(m, name):
 def main(argv):
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
     out = ht.ROOT / "assets_build" / name
-    blob, info = build(ht.load_map(name), name)
+    tags = ht.load_map(name)
+    blob, info = build(tags, name)
     out.mkdir(parents=True, exist_ok=True)
     (out / "map.bin").write_bytes(blob)
     (out / "map.json").write_text(json.dumps(info, indent=1), encoding="utf-8")
+    shield = plasma_shield.build(tags)   # the Chief's shield flare (src/plasma_shield.h); a map without the cyborg tag has none
+    if shield is None:
+        (out / "shield.bin").unlink(missing_ok=True)
+    else:
+        (out / "shield.bin").write_bytes(shield)
     print(f"map.bin {name}: {json.dumps(info)}")
 
 
