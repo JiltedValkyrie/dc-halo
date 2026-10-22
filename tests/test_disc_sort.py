@@ -22,7 +22,7 @@ TABLE = [("a10", ["a10a", "a10b"]), ("b30", ["b30a", "b30b"])]
 NAMES = ["loading.rgb565", "music.dat", "fonts.pak", "extra_root.bin", "gallery_night.dcm", "scene.bin",
          "a10/map.bin", "a10/bsp/a10a.dcb", "a10/bsp/a10a.pl", "a10/bsp/a10b.dcb", "a10/models.pak", "a10/audio/s.bin", "a10/video/v.bin", "a10/odd.bin",
          "a10/bsp/zzz.dcb", "a10/sfx/sfx_play.bin", "a10/campaign/a10.dccp",
-         "b30/map.bin", "b30/bsp/b30b.dcb", "b30/bsp/b30a.dcb", "b30/bitmaps.pak", "b30/tags.pak", "b30/audio/d.bin", "stray/file.bin"]
+         "gallery.pak", "b30/map.bin", "b30/bsp/b30b.dcb", "b30/bsp/b30a.dcb", "b30/bitmaps.pak", "b30/tags.pak", "b30/audio/d.bin", "stray/file.bin"]
 
 
 class Order(unittest.TestCase):
@@ -56,6 +56,7 @@ class Order(unittest.TestCase):
         self.assertLess(at["/b30/bitmaps.pak"], at["/b30/audio/d.bin"])
         self.assertGreater(at["/music.dat"], at["/b30/audio/d.bin"])         # the root streams after the maps
         self.assertGreater(at["/gallery_night.dcm"], at["/b30/audio/d.bin"])
+        self.assertGreater(at["/gallery.pak"], at["/b30/audio/d.bin"])       # DREAMCAST MAGIC's pak (25-30 MB per disc) after the maps too
         self.assertLess(at["/extra_root.bin"], at["/a10/map.bin"])           # other root files with the boot files
 
     def test_lines(self):
