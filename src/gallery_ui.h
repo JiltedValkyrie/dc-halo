@@ -1,0 +1,156 @@
+/* DREAMCAST MAGIC, the viewer's HUD panel and the picker's tab strip (slice 1g; user 2026-10-22: "I don't like all the text.... just make a menu with
+ * dropdowns for which animation to play with a start/pause/reset button", "All these extra options should be HUD elements", "L+R+D-Pad is so dumb",
+ * "the tabs for the models goes off the side of the menu... clip it and fade ramp"). Portable, host tested by tests/gallery_test.c; level.c draws it.
+ *
+ * THE PANEL is part of the HUD: a small block docked on screen with the model's name. The HUD toggle (SWITCH WEAPON, Y on DUAL STICK, or a VMU
+ * button) shows and hides the whole of it; hidden, nothing is on screen. START moves the input FOCUS into the panel (the camera is idle while it has
+ * it); B or START gives it back to the camera and the panel stays; START with the HUD hidden shows it and focuses it. Rows (collapsed): ANIMATION (a
+ * dropdown of the model's animations), PLAY / PAUSE, RESET, MORE, MODELS; MORE opens STEP, SPEED, STICKS (CAMERA / MODEL), BACKDROP, MUSIC (when there
+ * is a second track), CAMERA (reset the pivot and lens) and HELP (every control by the player's own bindings, and the lens readout). */
+#ifndef DCE_GALLERY_UI_H
+#define DCE_GALLERY_UI_H
+
+#include <stdint.h>
+#include <string.h>
+
+#include "menu.h"   /* INPUT_* */
+
+enum {
+    GUI_ROW_ANIM, GUI_ROW_PLAY, GUI_ROW_RESET, GUI_ROW_MORE,
+    GUI_ROW_STEP, GUI_ROW_SPEED, GUI_ROW_STICKS, GUI_ROW_BACKDROP, GUI_ROW_MUSIC, GUI_ROW_CAMERA, GUI_ROW_HELP,
+    GUI_ROW_MODELS, GUI_ROWS
+};
+#define GUI_DROPDOWN_ROWS 6   /* list rows shown at once; beyond them the list scrolls under a fade ramp */
+
+typedef struct {
+    int visible;                    /* the HUD is shown (the HUD toggle) */
+    int focus;                      /* input goes to the panel, not the camera */
+    int more;                       /* the MORE rows are open */
+    int row;                        /* the highlighted row, an index into the visible rows */
+    int dd_open, dd_cursor, dd_first;   /* the ANIMATION dropdown: open, the highlighted entry, the first entry shown */
+    int help;                       /* the HELP page is showing */
+    int sticks_model;               /* STICKS: 1 the sticks turn and slide the model, 0 they move the camera */
+} gallery_ui_t;
+
+typedef enum { GUI_NONE, GUI_PICK_ANIM, GUI_TOGGLE_PLAY, GUI_RESET, GUI_STEP, GUI_SPEED, GUI_STICKS, GUI_BACKDROP, GUI_MUSIC, GUI_CAMERA, GUI_MODELS } gallery_ui_act_t;
+typedef struct { gallery_ui_act_t act; int value; } gallery_ui_event_t;   /* value: the picked entry, or -1 / +1 for a left / right adjust */
+
+static inline void gallery_ui_reset(gallery_ui_t *u) { memset(u, 0, sizeof(*u)); u->visible = 1; }
+
+/* The rows on screen now, top to bottom, into out[GUI_ROWS]; the count. tracks: the music tracks on the disc. */
+static inline int gallery_ui_rows(const gallery_ui_t *u, int tracks, int out[GUI_ROWS]) {
+    int n = 0;
+    out[n++] = GUI_ROW_ANIM; out[n++] = GUI_ROW_PLAY; out[n++] = GUI_ROW_RESET; out[n++] = GUI_ROW_MORE;
+    if (u->more) {
+        out[n++] = GUI_ROW_STEP; out[n++] = GUI_ROW_SPEED; out[n++] = GUI_ROW_STICKS; out[n++] = GUI_ROW_BACKDROP;
+        if (tracks > 1) out[n++] = GUI_ROW_MUSIC;
+        out[n++] = GUI_ROW_CAMERA; out[n++] = GUI_ROW_HELP;
+    }
+    out[n++] = GUI_ROW_MODELS;
+    return n;
+}
+
+/* The HUD toggle: shows or hides the whole panel; hiding hands the focus back and closes what is open. */
+static inline void gallery_ui_hud_toggle(gallery_ui_t *u) {
+    u->visible = !u->visible;
+    if (!u->visible) { u->focus = 0; u->dd_open = 0; u->help = 0; }
+}
+/* START: hidden panel -> shown and focused; else the focus changes sides. */
+static inline void gallery_ui_start(gallery_ui_t *u) {
+    if (!u->visible) { u->visible = 1; u->focus = 1; return; }
+    u->focus = !u->focus;
+    if (!u->focus) { u->dd_open = 0; u->help = 0; }
+}
+
+static inline void gallery_ui_dd_window(gallery_ui_t *u, int count) {
+    if (u->dd_cursor < 0) u->dd_cursor = 0;
+    if (u->dd_cursor >= count) u->dd_cursor = count > 0 ? count - 1 : 0;
+    if (u->dd_cursor < u->dd_first) u->dd_first = u->dd_cursor;
+    if (u->dd_cursor >= u->dd_first + GUI_DROPDOWN_ROWS) u->dd_first = u->dd_cursor - GUI_DROPDOWN_ROWS + 1;
+    const int last = count - GUI_DROPDOWN_ROWS > 0 ? count - GUI_DROPDOWN_ROWS : 0;
+    if (u->dd_first > last) u->dd_first = last;
+    if (u->dd_first < 0) u->dd_first = 0;
+}
+static inline int gallery_ui_dd_more_above(const gallery_ui_t *u) { return u->dd_first > 0; }
+static inline int gallery_ui_dd_more_below(const gallery_ui_t *u, int count) { return u->dd_first + GUI_DROPDOWN_ROWS < count; }
+
+/* One frame of panel input while it has the focus. edges: the INPUT_* bits that went down (repeats of UP / DOWN included). anims: the entries of the
+ * ANIMATION list (the bind pose and the clips, 1 = a model with no animations), current: the playing entry, tracks: music tracks. -> the event. */
+static inline gallery_ui_event_t gallery_ui_nav(gallery_ui_t *u, unsigned edges, int anims, int current, int tracks) {
+    gallery_ui_event_t ev = { GUI_NONE, 0 };
+    if (u->help) {   /* the HELP page: any of A / B closes it */
+        if (edges & (INPUT_ACCEPT | INPUT_BACK)) u->help = 0;
+        return ev;
+    }
+    if (u->dd_open) {
+        if (edges & INPUT_UP) u->dd_cursor = (u->dd_cursor + anims - 1) % anims;
+        if (edges & INPUT_DOWN) u->dd_cursor = (u->dd_cursor + 1) % anims;
+        gallery_ui_dd_window(u, anims);
+        if (edges & INPUT_ACCEPT) { u->dd_open = 0; ev.act = GUI_PICK_ANIM; ev.value = u->dd_cursor; }
+        else if (edges & INPUT_BACK) u->dd_open = 0;
+        (void)current;
+        return ev;
+    }
+    int rows[GUI_ROWS];
+    const int n = gallery_ui_rows(u, tracks, rows);
+    if (u->row >= n) u->row = n - 1;
+    if (edges & INPUT_UP) u->row = (u->row + n - 1) % n;
+    if (edges & INPUT_DOWN) u->row = (u->row + 1) % n;
+    const int row = rows[u->row];
+    const int dir = (edges & INPUT_LEFT) ? -1 : (edges & INPUT_RIGHT) ? 1 : 0;
+    if (edges & INPUT_BACK) { u->focus = 0; return ev; }
+    if (dir) {   /* LEFT / RIGHT adjusts the value rows */
+        switch (row) {
+            case GUI_ROW_STEP: ev.act = GUI_STEP; break;
+            case GUI_ROW_SPEED: ev.act = GUI_SPEED; break;
+            case GUI_ROW_STICKS: u->sticks_model = !u->sticks_model; ev.act = GUI_STICKS; break;
+            case GUI_ROW_BACKDROP: ev.act = GUI_BACKDROP; break;
+            case GUI_ROW_MUSIC: ev.act = GUI_MUSIC; break;
+            default: break;
+        }
+        ev.value = dir;
+        return ev;
+    }
+    if (edges & INPUT_ACCEPT) {
+        switch (row) {
+            case GUI_ROW_ANIM:
+                if (anims > 1) { u->dd_open = 1; u->dd_cursor = current; u->dd_first = 0; gallery_ui_dd_window(u, anims); }
+                break;
+            case GUI_ROW_PLAY: ev.act = GUI_TOGGLE_PLAY; break;
+            case GUI_ROW_RESET: ev.act = GUI_RESET; break;
+            case GUI_ROW_MORE: u->more = !u->more; if (!u->more && u->row >= 4) u->row = 3; break;
+            case GUI_ROW_STICKS: u->sticks_model = !u->sticks_model; ev.act = GUI_STICKS; break;
+            case GUI_ROW_STEP: ev.act = GUI_STEP; ev.value = 1; break;
+            case GUI_ROW_SPEED: ev.act = GUI_SPEED; ev.value = 1; break;
+            case GUI_ROW_BACKDROP: ev.act = GUI_BACKDROP; ev.value = 1; break;
+            case GUI_ROW_MUSIC: ev.act = GUI_MUSIC; ev.value = 1; break;
+            case GUI_ROW_CAMERA: ev.act = GUI_CAMERA; break;
+            case GUI_ROW_HELP: u->help = 1; break;
+            case GUI_ROW_MODELS: ev.act = GUI_MODELS; break;
+        }
+    }
+    return ev;
+}
+
+/* ---- the picker's tab strip: only the tabs that fit, the selected one always among them ----
+ * widths[n]: each tab's text width, gap between tabs, avail: the strip's width. -> first and last tab drawn (inclusive); more_left / more_right say
+ * whether tabs are hidden on that side (a fade ramp and an arrow are drawn there). The window is the shortest scroll that shows the selected tab:
+ * it starts at 0 and only moves right as far as it must, then fills to the right while tabs still fit. A tab wider than the strip is drawn alone. */
+static inline void gallery_tab_layout(const float *widths, int n, int selected, float avail, float gap, int *first, int *last, int *more_left, int *more_right) {
+    int f = 0;
+    for (;;) {
+        float used = 0.0f;
+        for (int i = f; i <= selected; i++) used += widths[i] + (i > f ? gap : 0.0f);
+        if (used <= avail || f >= selected) break;
+        f++;
+    }
+    int l = selected;
+    float used = 0.0f;
+    for (int i = f; i <= selected; i++) used += widths[i] + (i > f ? gap : 0.0f);
+    while (l + 1 < n && used + gap + widths[l + 1] <= avail) { used += gap + widths[l + 1]; l++; }
+    *first = f; *last = l;
+    *more_left = f > 0;
+    *more_right = l + 1 < n;
+}
+
+#endif

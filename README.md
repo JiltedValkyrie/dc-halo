@@ -193,16 +193,17 @@ playing when you go back to the menu.
 - The camera gets as close as you like: zoom stops about 5 cm (0.015 wu) from the surface in the middle of the screen,
   then narrows the lens from 70 to 5 degrees. The near plane follows the nearest surface (down to 0.002 wu), so a
   surface in front of the camera is never cut away. The readout shows the lens, the pivot and surface distances.
-- Animation: the model's own animations (the ones the game plays): hold L + R to pick one (every animation the model has, the
-  stand idle first when it has one), pause or play it, step one frame back or forward, and play it at 1x, 0.5x or 0.25x. The
-  HUD shows the clip's name, frame and speed. The clip plays IN PLACE: nothing walks off camera (the game's walk, run and turn
-  clips already stay put; vehicle enter / exit, dives and machine clips lose their root travel and net turn, keeping their
-  height). A model with none shows NO ANIMATIONS FOR THIS MODEL.
-  While L + R are held the right stick also turns the model and the left stick slides it a little (it eases back), so Cortana's
-  chest motion, which answers the model's own movement, can be watched without a clip. Orbit, move the pivot and zoom keep working while paused. Lighting is the fixed sun.
+- Animation: the model's own animations (the ones the game plays), from the HUD panel (START): a dropdown of every animation the model has
+  (the stand idle first when it has one), PLAY / PAUSE, RESET, and under MORE one-frame STEP and SPEED 1x, 0.5x, 0.25x. The
+  clip plays IN PLACE: nothing walks off camera (the game's walk, run and turn clips already stay put; vehicle enter / exit, dives
+  and machine clips lose their root travel and net turn, keeping their height). A model with none reads NO ANIMATIONS FOR THIS
+  MODEL. Orbit, move the pivot and zoom keep working while paused. STICKS: MODEL makes the sticks turn and slide the model
+  instead of the camera, so Cortana's chest motion, which answers the model's own movement, can be watched without an animation.
+  Lighting is the fixed sun.
+- The HUD is small: the model's name, the playing animation and "START: MENU". Y (or a VMU button) hides all of it for a clean view;
+  HELP in the panel lists every control by your bindings.
 - Backdrops: GREY, PILLAR OF AUTUMN SPACE (models loaded from a10) or MAP SKY (the first sky of the map the model comes from).
-- VMU 1 reads PUSH Y TO TOGGLE HUD and any other VMU shows the Halo screen; the SWITCH WEAPON button (Y) hides or shows the on-screen
-  text, and so does the VMU's own A or B button when you can reach it (not on a VMU docked in a standard pad). Each VMU shows what it
+- VMU 1 reads PUSH Y TO TOGGLE HUD and any other VMU shows the Halo screen; the SWITCH WEAPON button (Y) hides or shows the HUD, and so does the VMU's own A or B button when you can reach it (not on a VMU docked in a standard pad). Each VMU shows what it
   showed before when you leave.
 - Cost: no extra disc space (it reads the maps' own model and texture files); one model is in memory at a time.
 

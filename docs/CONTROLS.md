@@ -112,16 +112,21 @@ text lists your own bindings):
   control (B on DUAL STICK). Both glide in a quarter second without moving the camera.
 - Backdrop: the GRENADE / SWITCH GRENADE controls (D-pad LEFT / RIGHT on DUAL STICK; L+B / R+B on CLASSIC and FACE MOVE):
   GREY, PILLAR OF AUTUMN SPACE, MAP SKY (only the ones that model's map has).
-- Hide or show the HUD (all the viewer's text and the cross): the SWITCH WEAPON control (Y on DUAL STICK; D-pad up held
+- Hide or show the HUD (the model's name, the panel and the cross, all of it): the SWITCH WEAPON control (Y on DUAL STICK; D-pad up held
   on CLASSIC and FACE MOVE), or the VMU's own A or B button. VMU 1 reads PUSH Y TO TOGGLE HUD; any other VMU shows the Halo screen. A VMU docked in a
   standard pad has its buttons under the shell: use SWITCH WEAPON there.
-- Animation (hold L and R together; the zoom cancels itself, and nothing else in the viewer reacts while both are held): D-pad
-  LEFT / RIGHT the previous / next animation (the first entry is the bind pose, then every animation the model has, wrapping);
-  A pauses or plays; X steps one frame back and B one frame forward (both pause first, wrapping); Y cycles the speed 1x, 0.5x,
-  0.25x. The right stick turns the model about its vertical axis and the left stick slides it on the ground (it eases back to the
-  centre when let go; the camera holds still): that moves Cortana's chest without any animation. These are the pad's own buttons, not game actions, so they do not follow REMAP: all the four schemes already use
-  every action for the viewer (look, move, zoom, focus, centre, backdrop, HUD, music). Orbit, pivot and zoom work while paused.
-- START: back to the model list.
+- START: opens the HUD panel (it shows the HUD first when it is hidden) and moves the controls into it; the camera rests while the panel has them.
+  B or START gives them back to the camera, and the panel stays. The panel: UP / DOWN picks a row, LEFT / RIGHT changes a value, A selects.
+  - ANIMATION: A opens the list of the model's animations (the first entry is the bind pose, then every animation it has); UP / DOWN picks,
+    A plays it, B closes. The list scrolls under a fade where there are more.
+  - PLAY / PAUSE and RESET (the animation from frame 0, the model back where it stood).
+  - MORE opens STEP (LEFT / RIGHT one frame back / on), SPEED (1x, 0.5x, 0.25x), STICKS, BACKDROP, MUSIC (when there is a second track),
+    RESET CAMERA and HELP.
+  - STICKS: CAMERA (the sticks move the camera) or MODEL (the right stick turns the model about its vertical axis and the left stick slides it
+    on the ground, bounded, easing back to the centre; the camera holds still). That moves Cortana's chest without any animation.
+  - HELP: every control by your own bindings and the lens readout. A or B closes it.
+  - MODELS: back to the model list. The list's tabs scroll when they do not fit, with a fade and an arrow at the edge where more are hidden.
+- There is no button combination to hold: the animation controls are all in the panel. Every animation plays in place.
 
 # Level select
 
