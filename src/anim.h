@@ -53,6 +53,9 @@ int anim_find_idle(const anim_set_t *set);                           /* best sta
  * stand rifle move-front). action may include a weapon type, e.g. "ar fire-1".
  * Returns -1 when that exact family has no clip; %N permutations are accepted. */
 int anim_find_related(const anim_set_t *set, int idle, const char *action);
+/* The same clip in another seat: the idle's name with its first word (the seat, "stand") replaced by `seat` ("crouch": stand pistol idle -> crouch
+ * pistol idle). -1 when the graph has no such clip; %N permutations are accepted. */
+int anim_find_in_seat(const anim_set_t *set, int idle, const char *seat);
 /* 'DCWC' (tools/assets/convert_anims.py, anims.pak key ANIM_STANCE_KEY | antr tag): the `stand` seat's weapon class idle and
  * move-front clips for a weapon type label ("" = unarmed), as units.c:8151 unit_set_or_test_seat_and_weapon_label matches it
  * (case-insensitive). label may be unterminated within label_len. 0 found, -1 absent or malformed. */

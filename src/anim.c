@@ -137,6 +137,24 @@ int anim_find_related(const anim_set_t *s, int idle, const char *action) {
     return find_name_or_permutation(s, target);
 }
 
+int anim_find_in_seat(const anim_set_t *s, int idle, const char *seat) {
+    if (!s || idle < 0 || idle >= s->anim_count || !seat || !*seat)
+        return -1;
+    const char *name = entry(s, idle)->name;
+    const size_t name_cap = sizeof(((entry_t *)0)->name);
+    size_t length = 0;
+    while (length < name_cap && name[length]) ++length;
+    const char *space = memchr(name, ' ', length);
+    if (length == name_cap || !space) return -1;
+    size_t seat_len = strlen(seat), rest = length - (size_t)(space - name);
+    if (seat_len + rest >= name_cap) return -1;
+    char target[32];
+    memcpy(target, seat, seat_len);
+    memcpy(target + seat_len, space, rest);
+    target[seat_len + rest] = 0;
+    return find_name_or_permutation(s, target);
+}
+
 int anim_frame_count(const anim_set_t *s, int anim) {
     return anim >= 0 && anim < s->anim_count ? entry(s, anim)->frames : 0;
 }

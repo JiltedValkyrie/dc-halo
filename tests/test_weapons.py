@@ -51,15 +51,15 @@ class HostTests(unittest.TestCase):
 
 
 class Bin:
-    """weapons.bin v6 split into its blocks (tools/assets/export_weapons.py)."""
+    """weapons.bin v7 split into its blocks (tools/assets/export_weapons.py)."""
 
     def __init__(self, path):
         self.data = path.read_bytes()
         h = struct.unpack_from(ex.HEADER, self.data, 0)
         self.header = h
         (magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io, npj, nr, po, ro, dfo, afo, dmo, pdo, bdo, ndm, nbd, player, _, mo,
-         nvw, nmt, vfo, mto, so, vc, _pad, *vc_damage) = h
-        self.vehicle_collision, self.vehicle_collision_damage = vc, tuple(vc_damage)
+         nvw, nmt, vfo, mto, so, vc, _pad, vc0, vc1, vc2, dfn_off, ndef, _pad3) = h
+        self.vehicle_collision, self.vehicle_collision_damage = vc, (vc0, vc1, vc2)
         self.player_body = player
         d = self.data
         every = [struct.unpack_from(ex.WEAPON, d, wo + 200 * i) for i in range(nw)]
@@ -85,7 +85,9 @@ class Bin:
         self.mounts = [struct.unpack_from(ex.MOUNT, d, mto + 228 * i) for i in range(nmt)]
         self.trigger_sounds = struct.unpack_from("<%dI" % nt, d, so)
         self.super_sounds = struct.unpack_from("<%dI" % npj, d, so + 4 * nt)
-        self.end = so + 4 * (nt + npj)
+        assert dfn_off == so + 4 * (nt + npj)   # v7: the defense block follows the sounds
+        self.defenses = [struct.unpack_from(ex.DEFENSE, d, dfn_off + 76 * i) for i in range(ndef)]
+        self.end = dfn_off + 76 * ndef
         self.variant_tags = sorted(self.variants)   # the variant block is sorted by tag; aifire[i] is variant_tags[i]
 
     def trigger(self, weapon, index=0):
@@ -118,7 +120,7 @@ class Bin:
                  "burst_duration_lo", "burst_duration_hi", "burst_separation_lo", "burst_separation_hi", "burst_max_angular_velocity",
                  "new_target", "moving", "berserk", "melee_range", "melee_abort_range", "berserk_melee_range", "berserk_melee_abort_range",
                  "melee_attack_delay", "grenade_chance", "grenade_check_time", "encounter_grenade_timeout")
-        out = dict(firing_tag=f[0], body=f[1], gp_kind=f[3], special_fire_mode=f[4], reserved=f[51])
+        out = dict(firing_tag=f[0], body=f[1], combat_range_cwu=f[2], gp_kind=f[3], special_fire_mode=f[4], defense=f[51])
         i = 0
         for name in names:
             if name in ("new_target", "moving", "berserk"):
@@ -163,9 +165,9 @@ class WeaponsBinTests(unittest.TestCase):
 
     def test_layout(self):
         magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io, npj, nr, po, ro = self.header[:16]
-        self.assertEqual((magic, version, nw, ng), (b"DCWP", 6, 10, 2))          # v6: + the hog gun and the scorpion cannon of the cinematic vehicles
+        self.assertEqual((magic, version, nw, ng), (b"DCWP", 7, 10, 2))          # v6: + the hog gun and the scorpion cannon of the cinematic vehicles; v7: defenses
         self.assertEqual(len(self.data), self.bin.end)                           # the sixteen blocks follow each other exactly
-        self.assertEqual(wo, 112)
+        self.assertEqual(wo, 120)
         self.assertEqual([w[0] for w in self.weapons], [2136, 1164, 2747, 2512, NONE, NONE, NONE, NONE])   # record index = WPN_* kind
         self.assertNotIn(1485, [w[0] for w in self.weapons])                     # vehicle weapons stay out
         self.assertEqual(sorted(self.variants), list(self.variants))
@@ -331,11 +333,11 @@ class WeaponsBinV4Tests(unittest.TestCase):
 
     def test_header_and_sizes(self):
         b = self.bin
-        self.assertEqual(struct.calcsize(ex.HEADER), 112)
+        self.assertEqual(struct.calcsize(ex.HEADER), 120)
         self.assertEqual([struct.calcsize(f) for f in (ex.DIFFICULTY, ex.AIFIRE, ex.DAMAGE, ex.PROJDMG, ex.BODY)], [320, 192, 144, 4, 512])
         self.assertEqual((len(b.aifire), len(b.variants), len(b.projdmg), len(b.projectiles)), (14, 14, 10, 10))
         self.assertEqual((len(b.damages), len(b.bodies), b.player_body), (20, 6, 5))   # 8 of the projectiles, 8 more: the melee jpt!s, 3 the vehicle projectiles and the run-over (v6)
-        self.assertEqual(ex.VERSION, 6)
+        self.assertEqual(ex.VERSION, 7)
         self.assertEqual([struct.calcsize(f) for f in (ex.MELEE, ex.MELEE_MATERIALS)], [40, 132])
 
     def test_difficulty_rows(self):
@@ -406,7 +408,7 @@ class WeaponsBinV4Tests(unittest.TestCase):
             else:
                 self.assertEqual((f["body_vitality"], f["shield_vitality"]), (body["max_body"], body["max_shield"]) if body else (0.0, 0.0), tag)
             self.assertEqual(f["firing_tag"], tag)            # no a10 weapon carries `actor firing parameters`
-            self.assertEqual(f["reserved"], 0)
+            self.assertEqual(f["defense"], 0xFF)               # v7: a10 has no Jackal: no defense row
 
     def test_variant_vitality_is_not_zero(self):
         """docs/WEAPON_AUDIT.md claimed `variant vitality overrides are 0 in every a10 entry`; the actv tags hold real numbers."""
@@ -667,7 +669,7 @@ class AllMapsTests(unittest.TestCase):
         for path in paths:
             b = Bin(path)
             name = path.parent.name
-            self.assertEqual(b.header[1], 6, name)
+            self.assertEqual(b.header[1], 7, name)
             self.assertEqual(b.header[2], 8 + len(b.vehicle_weapons), name)
             self.assertEqual(len(b.data), b.end, name)
             self.assertEqual([w[0] != NONE for w in b.weapons[:4]], [True] * 4, name)

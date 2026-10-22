@@ -495,6 +495,12 @@ static const wpn_body_t *actor_body(const gameplay_actor_t *a) {
     const wpn_ai_fire_t *f = wpn_ai_fire_at(a->variant);
     return f ? wpn_body_at(f->body) : NULL;
 }
+static float actor_height_now(const gameplay_actor_t *a);   /* J2a: the crouching height while crouched (below) */
+
+/* J2a's per-actor state lives in what was padding: the struct, its copies (gameplay_copy, the checkpoint) and the VMU save (save_actor_t) are unchanged. */
+_Static_assert(sizeof(gameplay_actor_t) == 424, "gameplay_actor_t size (J2a uses its padding)");
+_Static_assert(offsetof(gameplay_actor_t, dcrouch) == 89 && offsetof(gameplay_actor_t, dcrouch_timer) == 106 &&
+               offsetof(gameplay_actor_t, dcrouch_yaw) == 265, "the J2a fields sit in the former padding");
 
 /* damage.c:449-473 the player's maximum body / shield: the cyborg 75 / 75 (or gameplay_set_player_max) x the friend vitality / shield
  * rows; falling damage skips the rows (damage.c:836-841, :1186-1191). A player without a shield (the a10 tutorial) has 0. */
@@ -756,7 +762,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
     float max_body, max_shield, shield_abs, feet_z, height, yaw = 0.0f;
     if (a) {
         max_body = a->max_body; max_shield = a->max_shield; shield_abs = a->shield;
-        feet_z = a->pos[2]; height = a->height; yaw = a->yaw;
+        feet_z = a->pos[2]; height = actor_height_now(a); yaw = a->yaw;
     } else {
         player_pools(g, d->falling, &max_body, &max_shield);
         shield_abs = pl->shield * max_shield / 100.0f;
@@ -1049,7 +1055,7 @@ static float body_hit(const float origin[3], const float dir[3], const float fee
 #define GP_SENTINEL_VOLUME_Z 0.0165f   /* (-0.1997 + 0.2329) / 2 above the origin */
 typedef struct { float feet[3], height, radius; } volume_t;
 static volume_t body_volume(const gameplay_actor_t *a) {
-    volume_t v = { { a->pos[0], a->pos[1], a->pos[2] }, a->height, a->radius };
+    volume_t v = { { a->pos[0], a->pos[1], a->pos[2] }, actor_height_now(a), a->radius };   /* J2a: the crouching height while crouched */
     if (a->kind == GP_SENTINEL_K) {
         v.radius = GP_SENTINEL_VOLUME_RADIUS; v.height = 2.0f * GP_SENTINEL_VOLUME_RADIUS;
         v.feet[2] = a->pos[2] + GP_SENTINEL_VOLUME_Z - GP_SENTINEL_VOLUME_RADIUS;
@@ -1143,7 +1149,7 @@ static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *wo
     if (target == -2) { if (a->last_seen <= 0.0f) a->target = -2; return; }
     int16_t previous = a->target;
     a->target = (int16_t)target;
-    float to[3], from[3] = { a->pos[0], a->pos[1], a->pos[2] + a->height * 0.7f };
+    float to[3], from[3] = { a->pos[0], a->pos[1], a->pos[2] + actor_height_now(a) * 0.7f };
     if (target_position(g, a, to) && sight_clear(world, (int)(a - g->actors), target, from, to)) {   /* PVS gate, then the sheet-free sight ray */
         a->last_seen = 2.0f;
         memcpy(a->last_target, to, sizeof(to));
@@ -1200,7 +1206,123 @@ static float turn_toward(float *yaw, float want, float max_step) {
 /* No movement this tick: the body faces what the unit perceives (the old sense() snap, now at the turning rate). */
 static void face_target(gameplay_actor_t *a) {
     if (a->last_seen <= 0.0f || a->target == -2) return;
-    turn_toward(&a->yaw, shz_atan2f(a->last_target[1] - a->pos[1], a->last_target[0] - a->pos[0]), turn_step_of(a->kind));
+    float want = shz_atan2f(a->last_target[1] - a->pos[1], a->last_target[0] - a->pos[0]);
+    if (a->dcrouch & GP_DCROUCH_FIXED) want = (float)a->dcrouch_yaw * (6.2831853f / 256.0f) - 3.14159265f;   /* actor_moving.c:3414-3420: the fixed stationary facing */
+    turn_toward(&a->yaw, want, turn_step_of(a->kind));
+}
+
+/* ---- J2a: the defensive crouch (docs/ENEMY_BEHAVIOUR.md "J2a"), OpenCE's for the actr kinds weapons.bin v7 carries a defense row for (the Jackal's
+ * `hide behind shield`). JACKAL_CROUCH 0 turns it off without a data rebuild (the lead's kill switch): the actors stand as before. ---- */
+#ifndef JACKAL_CROUCH
+#define JACKAL_CROUCH 1
+#endif
+
+static const wpn_defense_t *actor_defense(const gameplay_actor_t *a) {
+    if (!JACKAL_CROUCH || !tables_on() || a->vlink != GP_VLINK_LINKED) return NULL;
+    const wpn_defense_t *d = wpn_defense_of(wpn_ai_fire_at(a->variant));
+    return d && d->crouch_type == WPN_CROUCH_HIDE_BEHIND_SHIELD ? d : NULL;
+}
+
+/* The body height now: the unit's standing height, or the crouching height of its collision body while it crouches (the capsule the shots test,
+ * the eye the sight and the shots start from; bipeds.c's pill follows the unit's crouch). */
+static float actor_height_now(const gameplay_actor_t *a) {
+    if (a->dcrouch & GP_DCROUCH_DOWN) {
+        const wpn_body_t *b = actor_body(a);
+        if (b && b->standing_height > 0.0f && b->crouching_height > 0.0f) return a->height * (b->crouching_height / b->standing_height);
+    }
+    return a->height;
+}
+
+/* _actor_threat_visible_facing_me for the unit's target (actor_perception.c:1625-1690): a fully visible enemy whose quantized facing is <= 2 (:3956-3988):
+ * facing = -aiming . actor_to_prop > 0.5, or > 0 with the miss distance sqrt(1 - facing^2) x distance under 1.5 wu. Dreamcast: the port perceives one
+ * target, not every acknowledged prop; `visible` is "seen at its latest sense pass": sense() resets last_seen to 2 s when the sight ray is clear and
+ * visits each actor every GP_MAX_ACTORS / GP_SENSE_BUDGET ticks, so a value within that period (+1 tick) of 2 s is a sighting that still holds
+ * (HYPOTHESIS: a hit also refreshes last_seen; OpenCE's visibility is the perception's, not the fire model's); an actor target's aiming vector is its facing. */
+#define GP_SIGHT_FRESH (2.0f - (float)(GP_MAX_ACTORS / GP_SENSE_BUDGET + 1) * GP_STEP)
+static int threat_facing_me(const gameplay_t *g, const gameplay_actor_t *a) {
+    if (!(a->last_seen > GP_SIGHT_FRESH) || a->target == -2) return 0;
+    shz_vec3_t aim, at;
+    if (a->target == -1) {
+        aim = shz_vec3_init(g->player_aim[0], g->player_aim[1], g->player_aim[2]);
+        at = shz_vec3_init(g->player_pos[0], g->player_pos[1], g->player_pos[2]);
+    } else {
+        const gameplay_actor_t *b = &g->actors[a->target];
+        if (!b->occupied || b->state == GP_DEAD) return 0;
+        shz_sincos_t sc = shz_sincosf(b->yaw);
+        aim = shz_vec3_init(sc.cos, sc.sin, 0.0f);
+        at = shz_vec3_init(b->pos[0], b->pos[1], b->pos[2]);
+    }
+    shz_vec3_t to = shz_vec3_sub(at, shz_vec3_init(a->pos[0], a->pos[1], a->pos[2]));   /* actor_to_prop, before its normalisation */
+    float d2 = shz_vec3_dot(to, to), a2 = shz_vec3_dot(aim, aim);
+    if (!(d2 > 1.0e-8f) || !(a2 > 1.0e-8f)) return 0;
+    float facing = -shz_vec3_dot(aim, to) * shz_inv_sqrtf(d2 * a2);
+    if (facing <= 0.0f) return 0;
+    return facing > 0.5f || (1.0f - facing * facing) * d2 < 1.5f * 1.5f;
+}
+
+/* actor_emotion_update's defensive crouch (actor_perception.c:3581-3680) for `hide behind shield`, then the unit's crouch (actor_moving.c:3173-3182,
+ * :3431-3451: a fighting unit's moving_crouch is FALSE, action_fight.c:109-110, so it crouches only standing still) and the fixed facing
+ * (actor_looking.c:1868-1919, actor_stimulus.c:1099-1124). Every tick, as OpenCE's emotion update. Dreamcast: the defending threshold is not used
+ * (the port has no currently_defending emotion; the Jackals' two thresholds are equal, 0.01); abandoning the facing does not raise perceived_danger
+ * (the port has no danger emotion). */
+static void defensive_crouch_update(const gameplay_t *g, gameplay_actor_t *a) {
+    const wpn_defense_t *d = actor_defense(a);
+    if (!d) { a->dcrouch = 0; a->dcrouch_timer = 0; return; }
+    if (a->dcrouch_timer) a->dcrouch_timer--;
+    else {
+        float shield = a->max_shield > 0.0f ? a->shield / a->max_shield : 0.0f;   /* input.shield_vitality */
+        int crouch = shield > d->threshold_attacking && threat_facing_me(g, a);
+        if ((a->dcrouch & GP_DCROUCH_WANT) && !crouch) {
+            a->dcrouch &= (uint8_t)~GP_DCROUCH_WANT;
+            a->dcrouch_timer = d->min_stand_time > 0.0f ? (uint16_t)(d->min_stand_time * 30.0f) : 45;   /* (short)(0.01 x 30) = 0: the Jackal may crouch again at once */
+        } else if (!(a->dcrouch & GP_DCROUCH_WANT) && crouch) {
+            a->dcrouch |= GP_DCROUCH_WANT;
+            a->dcrouch_timer = d->min_crouch_time > 0.0f ? (uint16_t)(d->min_crouch_time * 30.0f) : 45;
+        }
+    }
+    int down = (a->dcrouch & GP_DCROUCH_WANT) && !a->moving;
+    if (!down) { a->dcrouch &= (uint8_t)~(GP_DCROUCH_DOWN | GP_DCROUCH_FIXED); return; }
+    a->dcrouch |= GP_DCROUCH_DOWN;
+    if (!(d->flags & WPN_DEFENSE_FIXED_CROUCH_FACING) || a->last_seen <= 0.0f || a->target == -2) return;
+    float to = shz_atan2f(a->last_target[1] - a->pos[1], a->last_target[0] - a->pos[0]);   /* the desired aiming, in 2D */
+    if (!(a->dcrouch & GP_DCROUCH_FIXED)) {
+        if (shz_cosf(wrap_pi(a->yaw - to)) > 0.9f) {   /* :1872-1876 aligned: the facing is fixed where the body faces */
+            a->dcrouch |= GP_DCROUCH_FIXED;
+            a->dcrouch_yaw = (uint8_t)((int)((wrap_pi(a->yaw) + 3.14159265f) * (256.0f / 6.2831853f) + 0.5f) & 255);
+        }
+    } else if (d->stationary_facing_angle > 0.0f) {
+        float fixed = (float)a->dcrouch_yaw * (6.2831853f / 256.0f) - 3.14159265f;
+        if (!(shz_cosf(wrap_pi(to - fixed)) > shz_cosf(d->stationary_facing_angle))) {   /* :1886-1912 the aim left the cone: abandon (actor_stimulus.c:1099-1124) */
+            a->dcrouch &= (uint8_t)~GP_DCROUCH_FIXED;
+            if (d->change_facing_stand_time > 0.0f) {
+                a->dcrouch &= (uint8_t)~(GP_DCROUCH_WANT | GP_DCROUCH_DOWN);
+                a->dcrouch_timer = (uint16_t)(d->change_facing_stand_time * 30.0f);
+            }
+        }
+    }
+}
+
+/* action_fight_perform's `crouch try not to move` (action_fight.c:142-193): a crouching unit near firing positions halts, unless it is moving with no
+ * visible enemy facing it and its target is beyond the combat range, or it already stands at its firing position. 1: halt this tick. Dreamcast: the
+ * halt holds the body for the tick (src/ai.c keeps its firing position; OpenCE discards it and picks again), and the nearby-firing-positions test
+ * (actor_nearby_firing_positions) is taken as true: every encounter unit has positions around it (HYPOTHESIS). */
+static int crouch_halts(const gameplay_t *g, const gameplay_actor_t *a) {
+    const wpn_defense_t *d = actor_defense(a);
+    if (!d || !(a->dcrouch & GP_DCROUCH_WANT) || !(d->flags & WPN_DEFENSE_TRY_NOT_TO_MOVE)) return 0;
+    if (a->moving && !threat_facing_me(g, a)) {
+        const wpn_ai_fire_t *f = wpn_ai_fire_at(a->variant);
+        float range = f ? (float)f->combat_range_cwu * 0.01f : 0.0f;
+        if (a->last_seen <= 0.0f || a->target == -2 || !(distance2(a->pos, a->last_target) < range * range)) return 0;
+    } else if (a->goal_valid && distance2(a->pos, a->goal) < 0.25f * 0.25f) return 0;   /* near the current firing position (actor_destination_tolerance, HYPOTHESIS 0.25 wu) */
+    return 1;
+}
+
+void gameplay_set_player_aim(gameplay_t *g, const float aim[3]) {
+    if (!g || !aim || !valid_pos(aim)) return;
+    float m2 = aim[0] * aim[0] + aim[1] * aim[1] + aim[2] * aim[2];
+    if (!(m2 > 1.0e-8f)) return;
+    float inv = shz_inv_sqrtf(m2);
+    for (int k = 0; k < 3; k++) g->player_aim[k] = aim[k] * inv;
 }
 
 /* An armed unit that perceives a target. OpenCE: action_fight_control (ai/action_fight.c:100-122) sets look.primary_priority 5 (7 once
@@ -1277,6 +1399,11 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
         /* action_charge.c:752-775 actor_move_to_prop: the charge runs at the target, whatever the fight action wanted. A weaponless unit (src/ai.c charge) follows the
          * path points src/ai.c steers it by (its goal_valid can only be that: it fights no firing position); the others, and a unit inside the accept radius, go straight. */
         goal = melee_only(a) && a->goal_valid ? a->goal : contact_goal(g, a, contact);   /* a unit at the pill's edge stands and turns: melee_try_strike needs its alignment */
+    } else if (crouch_halts(g, a)) {
+        if (a->state != GP_ATTACK) a->state = GP_IDLE;   /* J2a: halts and shoots crouched (action_fight.c:107-120 shoots at status >= 5) */
+        a->blocked = 0;
+        face_target(a);
+        return;
     } else if (a->goal_valid) {
         goal = a->goal;   /* src/ai.c: a command list's destination, a path point or a firing position */
     } else if ((a->ai_flags & GP_AI_OBEY) || ((a->ai_flags & GP_AI_HOLD) && !(melee_only(a) && a->last_seen > 0.0f && a->target != -2))) {
@@ -1627,7 +1754,7 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_
     if (a->fire_target != a->target) { a->fire_target = a->target; a->target_ticks = 0; }   /* :1698 target_changed */
     else if (a->target_ticks < 0xFFFFu) a->target_ticks++;                                  /* :1659 */
     const wpn_ai_fire_t *p = fire_profile(a);
-    float from[3] = { a->pos[0], a->pos[1], a->pos[2] + a->height * 0.7f };
+    float from[3] = { a->pos[0], a->pos[1], a->pos[2] + actor_height_now(a) * 0.7f };
     int fire = 1;
     if (a->fire.state != AIF_BURSTING) {   /* a burst under way keeps going (:1976); otherwise a target in range and in sight */
         if (((g->tick + (unsigned)slot) & 3u) == 0) {
@@ -3044,6 +3171,7 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
             if (a->flash > 0.0f) a->flash -= GP_STEP;
             if (a->hurt > 0.0f) a->hurt -= GP_STEP;
             if (!a->dormant) track_sight(g, a, world);   /* perception is frozen while dormant (actor_perception.c:6178) */
+            if (!a->dormant) defensive_crouch_update(g, a);   /* J2a: actor_emotion_update runs every tick (actors.c:4212-4234) */
         }
         for (int n = 0; n < GP_SENSE_BUDGET; n++) {
             gameplay_actor_t *a = &g->actors[g->sense_cursor];

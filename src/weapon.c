@@ -24,7 +24,8 @@ _Static_assert(sizeof(wpn_projectile_damage_t) == 4, "weapons.bin projectile dam
 _Static_assert(sizeof(wpn_body_material_t) == 24, "weapons.bin body material");
 _Static_assert(sizeof(wpn_body_band_t) == 8, "weapons.bin body band");
 _Static_assert(sizeof(wpn_body_t) == 512, "weapons.bin body record");
-_Static_assert(offsetof(wpn_ai_fire_t, body_vitality) == 12 && offsetof(wpn_ai_fire_t, reserved) == 188, "AI fire floats run from body_vitality to the last grenade field");
+_Static_assert(offsetof(wpn_ai_fire_t, body_vitality) == 12 && offsetof(wpn_ai_fire_t, defense) == 188, "AI fire floats run from body_vitality to the last grenade field");
+_Static_assert(sizeof(wpn_ai_fire_t) == 192 && sizeof(wpn_defense_t) == 76, "weapons.bin AI fire and v7 defense rows");
 
 #define TICK (1.0f / 30.0f)
 #define MAX_TRIGGERS 48      /* the 9 player triggers plus the triggers of every other weapon an actor carries, plus the vehicle weapons' (v6) */
@@ -36,8 +37,9 @@ _Static_assert(offsetof(wpn_ai_fire_t, body_vitality) == 12 && offsetof(wpn_ai_f
 #define MAX_RESPONSES 96     /* distinct material responses per map */
 #define MAX_DAMAGES 48       /* distinct damage effects (jpt!) the projectiles and the melee use per map (the largest, c40: 32) */
 #define MAX_BODIES 16        /* distinct unit collision bodies per map, the player's included (the largest, c10 / c40: 13) */
-#define WEAPONS_BIN_VERSION 6   /* 3: the weapon expansion; 4: difficulty rows, AI fire, damage modifiers, bodies; 5: the player's melee; 6: vehicle weapons, mounts,
-                                * charge / super detonation sounds, the damage passthrough penalty. An older file is refused. */
+#define WEAPONS_BIN_VERSION 7   /* 3: the weapon expansion; 4: difficulty rows, AI fire, damage modifiers, bodies; 5: the player's melee; 6: vehicle weapons, mounts,
+                                * charge / super detonation sounds, the damage passthrough penalty; 7: the actors' defense block. An older file is refused. */
+#define MAX_DEFENSES WPN_MAX_DEFENSES
 #define AI_FLOATS 44         /* wpn_ai_fire_t: body_vitality .. encounter_grenade_timeout */
 
 typedef struct {
@@ -55,8 +57,11 @@ typedef struct {
     uint32_t vfire_off, mount_off, sound_off;      /* vfire: wpn_ai_fire_t per vehicle weapon; sounds: u32 per trigger, then u32 per projectile */
     uint16_t vehicle_collision, pad2;              /* matg falling damage `vehicle collision damage`: damage block index (WPN_NO_BODY none) */
     float vehicle_collision_damage[3];             /* its jpt! damage lower bound, lo, hi */
+    /* version 7 */
+    uint32_t defense_off;                          /* wpn_defense_t rows, after the sounds block */
+    uint16_t defense_count, pad3;
 } header_t;
-_Static_assert(sizeof(header_t) == 112, "weapons.bin header");
+_Static_assert(sizeof(header_t) == 120, "weapons.bin header");
 
 /* The loaded table (copied: the file buffer is not kept). */
 static struct {
@@ -77,6 +82,8 @@ static struct {
     wpn_ai_fire_t vfire[WPN_MAX_VEHICLE_WEAPONS];    /* v6, parallel to weapons[WPN_TYPES..] */
     wpn_mount_t mounts[WPN_MAX_MOUNTS];              /* v6, sorted by vehi tag */
     uint32_t trigger_sounds[MAX_TRIGGERS], super_sounds[MAX_PROJECTILES];   /* v6 sounds block */
+    wpn_defense_t defenses[MAX_DEFENSES];            /* v7 */
+    unsigned defense_count;
     unsigned vehicle_weapon_count, mount_count;
     unsigned vehicle_collision;                      /* v6: damage index of the run-over jpt!, WPN_NO_BODY none */
     float vehicle_collision_damage[3];
@@ -175,9 +182,9 @@ int weapon_defs_load(const void *data, uint32_t size) {
         h.weapon_count != WPN_TYPES + h.vehicle_weapon_count || h.mount_count > WPN_MAX_MOUNTS || h.trigger_count > MAX_TRIGGERS ||
         h.grenade_count > MAX_GRENADES || h.variant_count > MAX_VARIANTS || h.item_count > MAX_ITEMS ||
         h.projectile_count > MAX_PROJECTILES || h.response_count > MAX_RESPONSES || h.damage_count > MAX_DAMAGES ||
-        h.body_count > MAX_BODIES || (h.player_body != WPN_NO_BODY && h.player_body >= h.body_count) ||
+        h.body_count > MAX_BODIES || h.defense_count > MAX_DEFENSES || (h.player_body != WPN_NO_BODY && h.player_body >= h.body_count) ||
         (h.vehicle_collision != WPN_NO_BODY && h.vehicle_collision >= h.damage_count) || !finite_bits(h.vehicle_collision_damage, 3)) return -1;
-    const struct { uint32_t off, count, size; } blocks[16] = {
+    const struct { uint32_t off, count, size; } blocks[17] = {
         { h.weapon_off, h.weapon_count, sizeof(wpn_def_t) }, { h.trigger_off, h.trigger_count, sizeof(wpn_trigger_def_t) },
         { h.grenade_off, h.grenade_count, sizeof(wpn_grenade_def_t) }, { h.variant_off, h.variant_count, sizeof(wpn_variant_t) },
         { h.item_off, h.item_count, sizeof(wpn_item_t) }, { h.projectile_off, h.projectile_count, sizeof(wpn_projectile_def_t) },
@@ -187,9 +194,9 @@ int weapon_defs_load(const void *data, uint32_t size) {
         { h.body_off, h.body_count, sizeof(wpn_body_t) },
         { h.melee_off, 1, sizeof(wpn_melee_t) * WPN_TYPES + sizeof(table.melee_sounds) },
         { h.vfire_off, h.vehicle_weapon_count, sizeof(wpn_ai_fire_t) }, { h.mount_off, h.mount_count, sizeof(wpn_mount_t) },
-        { h.sound_off, (uint32_t)h.trigger_count + h.projectile_count, 4 } };
+        { h.sound_off, (uint32_t)h.trigger_count + h.projectile_count, 4 }, { h.defense_off, h.defense_count, sizeof(wpn_defense_t) } };
     uint32_t expected = sizeof(h);
-    for (int b = 0; b < 16; b++) {   /* the blocks follow each other exactly */
+    for (int b = 0; b < 17; b++) {   /* the blocks follow each other exactly */
         if (blocks[b].off != expected) return -1;
         expected += blocks[b].count * blocks[b].size;
     }
@@ -238,7 +245,14 @@ int weapon_defs_load(const void *data, uint32_t size) {
     for (unsigned i = 0; i < h.variant_count; i++) {   /* the AI fire rows: a body that exists, finite numbers */
         wpn_ai_fire_t a;
         memcpy(&a, p + h.aifire_off + i * sizeof(a), sizeof(a));
-        if ((a.body != WPN_NO_BODY && a.body >= h.body_count) || !finite_bits((const uint8_t *)&a + offsetof(wpn_ai_fire_t, body_vitality), AI_FLOATS)) return -1;
+        if ((a.body != WPN_NO_BODY && a.body >= h.body_count) || (a.defense != WPN_NO_DEFENSE && a.defense >= h.defense_count) ||
+            !finite_bits((const uint8_t *)&a + offsetof(wpn_ai_fire_t, body_vitality), AI_FLOATS)) return -1;
+    }
+    for (unsigned i = 0; i < h.defense_count; i++) {   /* v7: finite numbers, sound fractions and times */
+        wpn_defense_t d;
+        memcpy(&d, p + h.defense_off + i * sizeof(d), sizeof(d));
+        if (!finite_bits(&d.threshold_attacking, 18) || d.min_crouch_time < 0.0f || d.min_stand_time < 0.0f || d.change_facing_stand_time < 0.0f ||
+            d.stationary_facing_angle < 0.0f || d.stationary_facing_angle > 3.1416f) return -1;
     }
     for (unsigned i = 0; i < h.damage_count; i++) {
         wpn_damage_def_t d;
@@ -305,6 +319,8 @@ int weapon_defs_load(const void *data, uint32_t size) {
     memcpy(table.mounts, p + h.mount_off, sizeof(wpn_mount_t) * h.mount_count);
     memcpy(table.trigger_sounds, p + h.sound_off, 4u * h.trigger_count);
     memcpy(table.super_sounds, p + h.sound_off + 4u * h.trigger_count, 4u * h.projectile_count);
+    memcpy(table.defenses, p + h.defense_off, sizeof(wpn_defense_t) * h.defense_count);
+    table.defense_count = h.defense_count;
     table.vehicle_weapon_count = h.vehicle_weapon_count; table.mount_count = h.mount_count;
     table.vehicle_collision = h.vehicle_collision;
     memcpy(table.vehicle_collision_damage, h.vehicle_collision_damage, sizeof(table.vehicle_collision_damage));
@@ -323,7 +339,8 @@ int weapon_defs_load_file(const char *path) {
                           sizeof(table.variants) + sizeof(table.items) + sizeof(table.projectiles) + sizeof(table.responses) +
                           sizeof(table.difficulty) + sizeof(table.ai_fire) + sizeof(table.damages) +
                           sizeof(table.projectile_damage) + sizeof(table.bodies) + sizeof(table.melee) + sizeof(table.melee_sounds) +
-                          sizeof(table.vfire) + sizeof(table.mounts) + sizeof(table.trigger_sounds) + sizeof(table.super_sounds)];
+                          sizeof(table.vfire) + sizeof(table.mounts) + sizeof(table.trigger_sounds) + sizeof(table.super_sounds) +
+                          sizeof(table.defenses)];
     size_t n = fread(buffer, 1, sizeof(buffer), f);
     int more = fgetc(f) != EOF;
     fclose(f);
@@ -523,6 +540,9 @@ int wpn_can_cause_headshots(const wpn_projectile_def_t *p) {
 
 unsigned wpn_body_count(void) { return table.loaded ? table.body_count : 0; }
 const wpn_body_t *wpn_body_at(unsigned i) { return table.loaded && i < table.body_count ? &table.bodies[i] : NULL; }
+const wpn_defense_t *wpn_defense_of(const wpn_ai_fire_t *f) {
+    return table.loaded && f && f->defense != WPN_NO_DEFENSE && f->defense < table.defense_count ? &table.defenses[f->defense] : NULL;
+}
 const wpn_body_t *wpn_player_body(void) { return wpn_body_at(table.player_body); }
 
 const wpn_body_material_t *wpn_body_material(const wpn_body_t *b, unsigned i) {

@@ -2983,6 +2983,121 @@ static void body_test_cap(void) {
     gameplay_set_body_test(NULL);
 }
 
+/* ---- J2a, the Jackal's defensive crouch (docs/ENEMY_BEHAVIOUR.md "J2a"; actor_perception.c:3581-3680, :1625-1690, :3956-3988, action_fight.c:107-193,
+ * actor_moving.c:3173-3182, :3431-3451, actor_looking.c:1868-1919, actor_stimulus.c:1099-1124), against the b30 weapons.bin v7 defense rows ---- */
+#ifndef JACKAL_CROUCH
+#define JACKAL_CROUCH 1
+#endif
+static int find_defense_variant(unsigned gp_kind, float min_crouch) {
+    for (unsigned i = 0; i < wpn_variant_count(); i++) {
+        const wpn_ai_fire_t *f = wpn_ai_fire_at(i);
+        const wpn_defense_t *d = wpn_defense_of(f);
+        if (f->gp_kind == gp_kind && d && NEAR(d->min_crouch_time, min_crouch, 1e-4f)) return (int)i;
+    }
+    return -1;
+}
+/* a Jackal at `at` facing the player (the origin), armed (its plasma pistol), holding its fire */
+static int spawn_jackal(int variant, uint32_t id, const float at[3]) {
+    int j = spawn_variant(variant, id, GP_COVENANT, at, shz_atan2f(-at[1], -at[0]));
+    if (j >= 0) game.actors[j].weapon = GP_WEAPON_UNKNOWN;
+    return j;
+}
+static void aim_at(const float at[3]) { gameplay_set_player_aim(&game, at); }
+/* a crouch that starts now: the threat looks away until the Jackal stands, then at it until it crouches. -1 when either never happens. */
+static int crouch_fresh(gameplay_actor_t *a, const gameplay_world_t *w, const float toward[3], const float away[3]) {
+    aim_at(away);
+    int n = 0;
+    while ((a->dcrouch & GP_DCROUCH_WANT) && n < 400) { ticks(1, w); n++; }
+    if (a->dcrouch & GP_DCROUCH_WANT) return -1;
+    aim_at(toward);
+    n = 0;
+    while (!(a->dcrouch & GP_DCROUCH_WANT) && n < 40) { ticks(1, w); n++; }
+    return (a->dcrouch & GP_DCROUCH_WANT) ? n : -1;
+}
+static void jackal_crouch(void) {
+    int minor = find_defense_variant(GP_JACKAL, 1.0f), major = find_defense_variant(GP_JACKAL, 3.0f);
+    if (minor < 0 || major < 0) { puts("SKIP jackal crouch: the weapons.bin given has no v7 Jackal defense rows"); return; }
+    const wpn_defense_t *dm = wpn_defense_of(wpn_ai_fire_at((unsigned)minor));
+    CHECK(dm->crouch_type == WPN_CROUCH_HIDE_BEHIND_SHIELD && NEAR(dm->stationary_facing_angle, 0.5235988f, 1e-4f) && NEAR(dm->change_facing_stand_time, 5.0f, 1e-4f) &&
+          NEAR(dm->hide_shield_fraction, 0.8f, 1e-5f) && (dm->flags & (WPN_DEFENSE_TRY_NOT_TO_MOVE | WPN_DEFENSE_CANNOT_MOVE_CROUCHING | WPN_DEFENSE_FIXED_CROUCH_FACING)) == 7u,
+          "the jackal minor defense row is its actr's");
+    CHECK(wpn_ai_fire_at((unsigned)minor)->combat_range_cwu == 600, "its combat range upper bound, 6 wu (%u)", wpn_ai_fire_at((unsigned)minor)->combat_range_cwu);
+    bind_weapon_tables();
+    fixture_t f = {0}; gameplay_world_t w = world(&f);
+    const float at[3] = { 5, 0, 0 }, toward[3] = { 1, 0, 0 }, away[3] = { -1, 0, 0 };
+
+    gameplay_init(&game, 1, 31);
+    int j = spawn_jackal(minor, 900, at);
+    aim_at(toward);
+    ticks(40, &w);
+    gameplay_actor_t *a = &game.actors[j];
+    if (!JACKAL_CROUCH) {   /* the kill switch: the actors stand as before, whatever the data says */
+        CHECK(a->dcrouch == 0, "JACKAL_CROUCH 0: no defensive crouch (%u)", a->dcrouch);
+        return;
+    }
+    CHECK((a->dcrouch & (GP_DCROUCH_WANT | GP_DCROUCH_DOWN)) == (GP_DCROUCH_WANT | GP_DCROUCH_DOWN),
+          "shield up and the player aims at it: the Jackal crouches behind its shield (%u)", a->dcrouch);
+    CHECK(a->dcrouch & GP_DCROUCH_FIXED, "standing still and aligned: its facing is fixed (%u)", a->dcrouch);
+    /* the minor holds a crouch 1 s (30 ticks), then stands the tick the threat stops facing it (min stand 0.01 s: (short)0.3 = 0) */
+    CHECK(crouch_fresh(a, &w, toward, away) >= 0, "a fresh crouch");
+    aim_at(away);
+    ticks(25, &w);
+    CHECK(a->dcrouch & GP_DCROUCH_WANT, "still crouched inside its 1 s minimum (%u)", a->dcrouch);
+    ticks(8, &w);
+    CHECK(!(a->dcrouch & GP_DCROUCH_WANT), "the threat looks away: it stands after the minimum (%u)", a->dcrouch);
+    /* hide behind shield needs the shield above the threshold (0.01) */
+    aim_at(toward);
+    a->shield = 0.0f; a->shield_stun = 10000;
+    ticks(10, &w);
+    CHECK(!(a->dcrouch & GP_DCROUCH_WANT), "no shield: no hiding behind it (%u)", a->dcrouch);
+    a->shield = a->max_shield; a->shield_stun = 0;
+    ticks(20, &w);
+    CHECK((a->dcrouch & (GP_DCROUCH_WANT | GP_DCROUCH_FIXED)) == (GP_DCROUCH_WANT | GP_DCROUCH_FIXED), "the shield is back: crouched again (%u)", a->dcrouch);
+    /* crouch try not to move: a crouching Jackal with a visible threat halts instead of walking to its position */
+    a->goal_valid = 1; a->goal[0] = 9.0f; a->goal[1] = 0.0f; a->goal[2] = 0.0f;
+    float x0 = a->pos[0];
+    ticks(5, &w);
+    CHECK(a->pos[0] == x0, "crouched behind its shield it does not walk to its firing position (%g -> %g)", x0, a->pos[0]);
+    a->goal_valid = 0;
+    /* the fixed facing: the target 45 degrees out of the 30 degree cone -> it stands for its change facing stand time (5 s) */
+    a->pos[0] = 3.5355f; a->pos[1] = -3.5355f;
+    const float diag[3] = { 0.7071f, -0.7071f, 0 };
+    aim_at(diag);
+    ticks(12, &w);
+    CHECK(!(a->dcrouch & (GP_DCROUCH_WANT | GP_DCROUCH_FIXED)) && a->dcrouch_timer > 100 && a->dcrouch_timer <= 150,
+          "the aim left the facing cone: it stands to turn, 5 s (%u, %u ticks)", a->dcrouch, a->dcrouch_timer);
+
+    /* the major holds its crouch 3 s */
+    gameplay_init(&game, 1, 32);
+    j = spawn_jackal(major, 901, at);
+    a = &game.actors[j];
+    aim_at(toward);
+    ticks(40, &w);
+    CHECK(a->dcrouch & GP_DCROUCH_WANT, "the major crouches too (%u)", a->dcrouch);
+    CHECK(crouch_fresh(a, &w, toward, away) >= 0, "a fresh crouch of the major");
+    aim_at(away);
+    ticks(85, &w);
+    CHECK(a->dcrouch & GP_DCROUCH_WANT, "the major is still crouched 85 ticks on (3 s minimum) (%u)", a->dcrouch);
+    ticks(8, &w);
+    CHECK(!(a->dcrouch & GP_DCROUCH_WANT), "and stands after it (%u)", a->dcrouch);
+
+    /* only the modelled kind: an Elite (`low shields`, no defense row) never takes the Jackal's crouch */
+    int elite = -1;
+    for (unsigned i = 0; i < wpn_variant_count() && elite < 0; i++) if (wpn_ai_fire_at(i)->gp_kind == GP_ELITE) elite = (int)i;
+    if (elite >= 0) {
+        gameplay_init(&game, 1, 33);
+        int e = spawn_variant(elite, 902, GP_COVENANT, at, 3.14159f);
+        game.actors[e].weapon = GP_WEAPON_UNKNOWN;
+        aim_at(toward);
+        ticks(40, &w);
+        CHECK(wpn_defense_of(wpn_ai_fire_at((unsigned)elite)) == NULL && game.actors[e].dcrouch == 0, "an Elite has no defense row and never crouches (%u)", game.actors[e].dcrouch);
+    }
+    /* OpenCE jackal_decide_action has no berserk or grenade handler, and the Jackal variants carry no grenades: pinned */
+    const wpn_variant_t *vm = wpn_variant_at((unsigned)minor), *vM = wpn_variant_at((unsigned)major);
+    CHECK(vm->grenade_max == 0 && vM->grenade_max == 0 && wpn_ai_fire_at((unsigned)minor)->grenade_chance == 0.0f,
+          "the Jackals carry no grenades and never throw one");
+}
+
 int main(int argc, char **argv) {
     vitals(); shooting_and_persistence(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); weapons_on_ground();
     death_and_ping_tests(); voice_events(); disregard(); blind(); seated(); melee_fan(); perf_fidelity();
@@ -2991,7 +3106,7 @@ int main(int argc, char **argv) {
     else puts("SKIP projectile tests: no a10 weapons.bin given");
     if (argc > 2 && weapon_defs_load_file(argv[2]) == 0) { projectiles_c40(); seated_gunner(); voice_scream(); headshots_c40(); flood_c40(); flood_permutation(); flood_pops(); flood_contact_strikes(); ping_vs_swing(); }
     else puts("SKIP c40 projectile tests: no c40 weapons.bin given");
-    if (argc > 3 && weapon_defs_load_file(argv[3]) == 0) { melee_ai(); sword_permutation(); hunter_ping_swing(); body_test_cap(); }
+    if (argc > 3 && weapon_defs_load_file(argv[3]) == 0) { melee_ai(); sword_permutation(); hunter_ping_swing(); body_test_cap(); jackal_crouch(); }
     else puts("SKIP AI melee tests: no b30 weapons.bin given");
     printf("gameplay state %u bytes; %s\n", (unsigned)sizeof(gameplay_t), failures ? "FAILED" : "ok");
     return failures != 0;

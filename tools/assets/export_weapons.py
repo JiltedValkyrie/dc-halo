@@ -95,7 +95,7 @@ Version 4 blocks (the data of the difficulty, AI fire and damage model; every nu
       modifier, special projectile error, burst origin radius / angle, burst return lo / hi / angle, burst duration lo / hi, burst
       separation lo / hi, burst maximum angular velocity, the new target / moving / berserk pattern modifiers (burst duration,
       separation, rate of fire, error each), melee range / abort range, berserk melee range / abort range, melee attack delay (the actr's),
-      grenade chance / check time / encounter timeout; reserved u32. Which actv: the weapon's `actor firing parameters` when set, else
+      grenade chance / check time / encounter timeout; defense u32 (v7: the low byte is the actr's defense row, 0xFF none; was reserved). Which actv: the weapon's `actor firing parameters` when set, else
       the variant (ai/actor_combat.c:441 actor_combat_get_firing_variant_definition) for the ranged combat fields; melee and grenade
       fields are the variant's (actions.c:2089,3378). Vitality: actors.c:2400 actor_customize_unit hands the variant's body AND shield
       to damage.c:414 object_initialize_vitality when either is above zero, else the unit's collision model values stay.
@@ -133,7 +133,8 @@ Version 5 block (the player's melee, OpenCE units/units.c unit_cause_player_mele
 Version 6 (CE fidelity G / V1, the vehicle weapons; docs/WEAPON_AUDIT.md "Vehicle weapons"):
   header 112B: the v5 80 bytes, then vehicle_weapon_count u16, mount_count u16, vfire_off, mount_off, sound_off u32, vehicle_collision u16 (the
       damage block index of matg `falling damage` `vehicle collision damage`, physics.c:1150 the run-over; 0xFFFF none), pad u16, and that jpt!'s
-      damage lower bound, lo, hi f32 (a30: 1000 / 1000 / 1000, category vehicle).
+      damage lower bound, lo, hi f32 (a30: 1000 / 1000 / 1000, category vehicle). v7 (header 120B): + defense_off u32, defense_count u16, pad u16:
+      the defense block (DEFENSE rows, MAX_DEFENSES) after the sounds block.
   weapon block: weapon_count = 8 + vehicle_weapon_count. Records 8.. are the vehicle weapons (every `weapons` entry of every vehicle palette
       entry, palette order, one record per weap tag), packed like a player weapon; their triggers follow the AI variant triggers in the trigger
       block. wpn_def_t's last u32 (reserved before v6) is charge_sound: the start snd! of the weapon's lsnd attachment whose primary scale is
@@ -167,9 +168,10 @@ import actor_kinds  # noqa: E402   (the campaign actor kind of a unit tag path: 
 
 ROOT = Path(__file__).resolve().parents[2]
 NONE = 0xFFFFFFFF
-VERSION = 6   # 2: six dialogue variants; 3: eight weapons, projectile + response tables, 12 first person slots;
+VERSION = 7   # 2: six dialogue variants; 3: eight weapons, projectile + response tables, 12 first person slots;
               # 4: difficulty rows, actor firing parameters, damage material modifiers, collision bodies;
-              # 5: the player's melee block; 6: vehicle weapons, mounts, charge / super detonation sounds (this file's docstring)
+              # 5: the player's melee block; 6: vehicle weapons, mounts, charge / super detonation sounds (this file's docstring);
+              # 7: the actors' defense block (Defenses: the actr defensive block of the kinds the runtime models; header + defense_off, count)
 # WPN_* kind order (src/weapon.h): the four a10 weapons first, then the sniper, shotgun, rocket launcher and needler
 ORDER = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle",
          "weapons\\plasma pistol\\plasma pistol", "weapons\\plasma rifle\\plasma rifle",
@@ -189,7 +191,7 @@ MAX_TRIGGERS = 48               # src/weapon.c table sizes (v6: + the vehicle we
 MAX_PROJECTILES = 32
 MAX_RESPONSES = 96
 
-HEADER = "<4s6H5I2H2I5I4HI2H3I2H3f"   # v6: + vehicle_weapon_count, mount_count, vfire_off, mount_off, sound_off, vehicle_collision u16, pad u16, its damage min / lo / hi
+HEADER = "<4s6H5I2H2I5I4HI2H3I2H3fI2H"   # v6: + vehicle_weapon_count, mount_count, vfire_off, mount_off, sound_off, vehicle_collision u16, pad u16, its damage min / lo / hi; v7: + defense_off u32, defense_count u16, pad u16
 WEAPON = "<I4sI4B4hhHHH5f4ff7IhH%dH%dI2I2B2x2fI" % (FP_COUNT, FP_COUNT)   # v6: zoom_levels u8, chamber_ticks u8, pad 2; the last u32 is charge_sound
 TRIGGER = "<I4f4h4f3f2H2B3H3fH2xI5fI3fB3x"
 EFFECT = "<7I2H"
@@ -210,6 +212,19 @@ PROJDMG = "<4B"
 BODY_VIEWS = 4                  # front, left, right, back
 MELEE = "<2I6f2B3H"
 MELEE_MATERIALS = "<33I"
+# v7 defense row (src/weapon.h wpn_defense_t, 76 B): the actr `defensive` block and the crouch flags (OpenCE ai/actor_definitions.h:28-59, :165-205).
+# u8 crouch type (actor_definitions.h _defensive_crouch_*), u8 flags (DEFENSE_FLAG_*), pad 2, then 18 f32 in DEFENSE_FIELDS order (times in seconds,
+# angles in radians). Only the actr kinds the runtime models get a row (DEFENSE_TYPES: the Jackal's `hide behind shield`, docs/ENEMY_BEHAVIOUR.md J2a).
+DEFENSE = "<2B2x18f"
+MAX_DEFENSES = 4                # src/weapon.c MAX_DEFENSES
+DEFENSE_TYPES = ("hide behind shield",)
+DEFENSE_FLAG_BITS = ((5, 1), (28, 2), (29, 4), (23, 8))   # actr flag bit -> row flag: crouch try not to move, cannot move crouching,
+                                                          # fixed crouch facing, crouch when hiding from unopposable enemy
+DEFENSE_FIELDS = ("attacking crouch threshold", "defending crouch threshold", "min crouch time", "min stand time", "stationary facing angle",
+                  "change facing stand time", "hide shield fraction", "attack shield fraction", "pursue shield fraction",
+                  ("hide behind cover time", 0), ("hide behind cover time", 1), ("cowering time", 0), ("cowering time", 1),
+                  "panic damage threshold", "leader killed panic chance", "friend killed panic chance", "cover damage threshold",
+                  "max seek cover distance")
 BODY = "<I11fI5B3x4B" + "2B2x5f" * BODY_MATERIALS + "fB3x" * (BODY_BANDS * BODY_VIEWS)
 MOUNT_MARKERS = 4               # src/weapon.h WPN_MOUNT_MARKERS: trigger markers kept per trigger (the c gun turret has 3)
 MOUNT = "<IH2BI4f2f" + "6f" * (2 * MOUNT_MARKERS)
@@ -219,8 +234,8 @@ AIM_STILL = 25                  # units/units.h _unit_weapon_class_animation_aim
 VEHICLE_AI_WEAPON_CANNOT_ROTATE = 1 << 8   # vehi `vehicle flags` (ai/actor_combat.c:178)
 UNIT_FIRES_FROM_CAMERA = 1 << 3            # unit flags (units/unit_definitions.h)
 UNIT_HAS_NO_AIMING = 1 << 10
-SIZES = {HEADER: 112, WEAPON: 200, TRIGGER: 128, EFFECT: 32, GRENADE: 76, VARIANT: 144, ITEM: 16, PROJECTILE: 200, RESPONSE: 60,
-         DIFFICULTY: 320, AIFIRE: 192, DAMAGE: 144, PROJDMG: 4, BODY: 512, MELEE: 40, MELEE_MATERIALS: 132, MOUNT: 228}
+SIZES = {HEADER: 120, WEAPON: 200, TRIGGER: 128, EFFECT: 32, GRENADE: 76, VARIANT: 144, ITEM: 16, PROJECTILE: 200, RESPONSE: 60,
+         DIFFICULTY: 320, AIFIRE: 192, DAMAGE: 144, PROJDMG: 4, BODY: 512, MELEE: 40, MELEE_MATERIALS: 132, MOUNT: 228, DEFENSE: 76}
 for fmt, size in SIZES.items():
     assert struct.calcsize(fmt) == size, (fmt, struct.calcsize(fmt), size)
 
@@ -778,7 +793,7 @@ def vehicle_weapon_records(m, triggers, reg):
         if afp:
             row, finfo = ai_fire_record(afp.tag, afp.tag, "", None)
         else:
-            row, finfo = struct.pack(AIFIRE, NONE, NO_DEF, 0, 0, 0, 0, 0, *([0.0] * 44), 0), None
+            row, finfo = struct.pack(AIFIRE, NONE, NO_DEF, 0, 0, 0, 0, 0, *([0.0] * 44), 0xFF), None
         vfire.append(row)
         info["index"] = len(ORDER) + k
         info["firing"] = finfo
@@ -1114,7 +1129,11 @@ def ai_fire_record(variant, firing, unit_path, body):
               float(a["grenade chance"]), float(a["grenade check time"]), float(a["encounter grenade timeout"]))
     assert len(floats) == 44
     body_index = body["index"] if body is not None else NO_DEF
-    packed = struct.pack(AIFIRE, firing.index, body_index, 0, gp_kind, enum(f, "special fire mode"), 0, 0, *floats, 0)
+    try:   # v7: action_fight.c:182 the firing actv's combat range upper bound (a test's stand-in actv may not have the field)
+        combat_cwu = min(65535, max(0, int(round(float(pair(f["desired combat range"])[1]) * 100.0))))
+    except (KeyError, TypeError):
+        combat_cwu = 0
+    packed = struct.pack(AIFIRE, firing.index, body_index, combat_cwu, gp_kind, enum(f, "special fire mode"), 0, 0, *floats, 0xFF)   # v7 defense row: none (variant_records sets an actor's)
     info = dict(tag=variant.index, path=variant.path, firing_tag=firing.index, firing_path=firing.path,
                 firing_from_weapon=firing.index != variant.index, body=body_index, gp_kind=gp_kind,
                 special_fire_mode=enum(f, "special fire mode"),
@@ -1130,7 +1149,34 @@ def ai_fire_record(variant, firing, unit_path, body):
     return packed, info
 
 
-def variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodies):
+class Defenses:
+    """The v7 defense block: one row per actr tag of a modelled defensive crouch type (DEFENSE_TYPES), in first-use order."""
+
+    def __init__(self):
+        self.records, self.infos, self.by_tag = [], [], {}
+
+    def add(self, actr):
+        """Row index of the actr's defense block, 0xFF when the runtime does not model its kind (or no actr)."""
+        if not actr or not actr.tag:
+            return 0xFF
+        if actr.tag.index in self.by_tag:
+            return self.by_tag[actr.tag.index]
+        n = actr.tag.node
+        if n["defensive crouch type"] not in DEFENSE_TYPES:
+            self.by_tag[actr.tag.index] = 0xFF
+            return 0xFF
+        if len(self.records) >= MAX_DEFENSES:
+            raise ValueError(f"more than {MAX_DEFENSES} defense rows (src/weapon.c MAX_DEFENSES)")
+        flags = sum(bit for src, bit in DEFENSE_FLAG_BITS if int(n["flags"]) >> src & 1)
+        values = [float(n[f]) if isinstance(f, str) else float(pair(n[f[0]])[f[1]]) for f in DEFENSE_FIELDS]
+        self.by_tag[actr.tag.index] = len(self.records)
+        self.records.append(struct.pack(DEFENSE, enum(n, "defensive crouch type"), flags, *values))
+        self.infos.append(dict(actr=actr.tag.path, crouch_type=n["defensive crouch type"], flags=flags,
+                               **{(f if isinstance(f, str) else f"{f[0]} {('lo', 'hi')[f[1]]}"): v for f, v in zip(DEFENSE_FIELDS, values)}))
+        return self.by_tag[actr.tag.index]
+
+
+def variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodies, defenses=None):
     ai_first = {}
     scn = m.by_id[m.scenario_id].node
     tags = []
@@ -1172,6 +1218,10 @@ def variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodi
         body = bodies.info_of(a["unit"])
         variant_tag = m.tags[tag_index]
         ai_row, ai_info = ai_fire_record(variant_tag, firing.tag if firing else variant_tag, a["unit"].tag.path if a["unit"] else "", body)
+        defense = defenses.add(a["actor definition"]) if defenses is not None else 0xFF   # v7: the actr's defense row in the reserved word
+        ai_row = ai_row[:-4] + struct.pack("<I", defense)
+        if isinstance(ai_info, dict):
+            ai_info["defense"] = defense
         ai_rows.append(ai_row)
         rows.append(struct.pack(VARIANT, tag_index, idx(a["major variant"]), idx(a["unit"]), idx(weap), gtype,
                                 grenade_equipment[gtype] if gtype != NONE else NONE, gmin, gmax,
@@ -1246,7 +1296,8 @@ def build(m):
     grenade_equipment = [struct.unpack_from("<I", g, 0)[0] for g in grenades]
     tinfo = []
     bodies = Bodies()
-    variants, vinfo, aifire = variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodies)
+    defenses = Defenses()
+    variants, vinfo, aifire = variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodies, defenses)
     # the player: matg `player information` unit (the cyborg), a victim like any other (damage.c object_damage_* read its collision model)
     players = m.find("matg")[0].node["player information"]
     player_body = bodies.add(players[0]["unit"]) if len(players) else NO_DEF
@@ -1272,7 +1323,7 @@ def build(m):
     blocks = (weapons, triggers, grenades, variants, items, reg.records, reg.responses,
               [difficulty], aifire, reg.damage.records, reg.damage_rows, bodies.records, [*melees, melee_materials(m)],
               vfire, mounts, [struct.pack("<%dI" % len(reg.trigger_sounds), *reg.trigger_sounds),
-                              struct.pack("<%dI" % len(reg.super_sounds), *reg.super_sounds)])
+                              struct.pack("<%dI" % len(reg.super_sounds), *reg.super_sounds)], defenses.records)
     off = struct.calcsize(HEADER)
     offs = []
     for block in blocks:
@@ -1283,11 +1334,12 @@ def build(m):
     out = struct.pack(HEADER, b"DCWP", VERSION, len(weapons), len(triggers), len(grenades), len(variants), len(items),
                       *offs[:5], len(reg.records), len(reg.responses), offs[5], offs[6],
                       offs[7], offs[8], offs[9], offs[10], offs[11], len(reg.damage.records), len(bodies.records), player_body, 0, offs[12],
-                      len(vweapons), len(mounts), offs[13], offs[14], offs[15], vc_index if vc_index != NO_DAMAGE else NO_DEF, 0, *vc_values)
+                      len(vweapons), len(mounts), offs[13], offs[14], offs[15], vc_index if vc_index != NO_DAMAGE else NO_DEF, 0, *vc_values,
+                      offs[16], len(defenses.records), 0)
     out += b"".join(b"".join(block) for block in blocks)
     return out, dict(weapons=winfo, grenades=ginfo, variants=vinfo, items=iinfo, projectiles=reg.infos, ai_triggers=tinfo,
                      difficulty=dinfo, damage=reg.damage.infos, bodies=bodies.infos, player_body=player_body,
-                     vehicle_weapons=vwinfo, mounts=minfo,
+                     vehicle_weapons=vwinfo, mounts=minfo, defenses=defenses.infos,
                      vehicle_collision=dict(tag=idx(vc_dep), path=vc_dep.tag.path if vc_dep else None, damage=vc_index, values=vc_values))
 
 

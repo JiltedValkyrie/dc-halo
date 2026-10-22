@@ -211,7 +211,8 @@ typedef struct { float duration, separation, rate_of_fire, error; } wpn_ai_patte
  * vitality and shield rows multiply them at use time (damage.c:457,470). */
 typedef struct {
     uint32_t firing_tag;                 /* the actv tag the ranged combat fields were read from */
-    uint16_t body, pad0;                 /* wpn_body_t index of the unit's collision model, WPN_NO_BODY */
+    uint16_t body, combat_range_cwu;     /* wpn_body_t index of the unit's collision model, WPN_NO_BODY; v7: the firing actv's `combat range` upper bound in
+                                          * hundredths of a world unit (action_fight.c:182 ranged_combat.combat_range_upper_bound; was padding) */
     uint8_t gp_kind, special_fire_mode, pad1[2];   /* gp_kind: gameplay.h GP_CREW..GP_MONITOR by the unit path rule of tools/assets/actor_kinds.py (the one convert_campaign.py's spawn rows use) */
     float body_vitality, shield_vitality;
     float maximum_firing_range;          /* world units */
@@ -230,8 +231,30 @@ typedef struct {
     float melee_range, melee_abort_range, berserk_melee_range, berserk_melee_abort_range;
     float melee_attack_delay;            /* the actor definition's `melee attack delay` (actions.c:2297) */
     float grenade_chance, grenade_check_time, encounter_grenade_timeout;
-    uint32_t reserved;
+    uint8_t defense, pad3[3];            /* v7: the actr's wpn_defense_t row (wpn_defense_of), WPN_NO_DEFENSE none; was a reserved u32 */
 } wpn_ai_fire_t;
+
+/* ---- weapons.bin v7: the actors' defense block (docs/ENEMY_BEHAVIOUR.md J2a) ----
+ * The actr `defensive` block (OpenCE ai/actor_definitions.h:165-205) and its crouch flags (:28-59), for the actr kinds the runtime models
+ * (tools/assets/export_weapons.py DEFENSE_TYPES: the Jackal's `hide behind shield`). Times in seconds, angles in radians. */
+#define WPN_NO_DEFENSE 0xFFu
+#define WPN_MAX_DEFENSES 4
+#define WPN_CROUCH_HIDE_BEHIND_SHIELD 3u           /* _defensive_crouch_hide_behind_shield (actor_perception.c:3616-3621) */
+#define WPN_DEFENSE_TRY_NOT_TO_MOVE 1u             /* actr flag 5 crouch try not to move (action_fight.c:142-193) */
+#define WPN_DEFENSE_CANNOT_MOVE_CROUCHING 2u       /* actr flag 28 (actor_moving.c:3431-3437) */
+#define WPN_DEFENSE_FIXED_CROUCH_FACING 4u         /* actr flag 29 (actor_moving.c:3443-3449, actor_looking.c:1868-1919) */
+#define WPN_DEFENSE_CROUCH_HIDING_UNOPPOSABLE 8u   /* actr flag 23 (action_guard.c cowering crouch; J2b) */
+typedef struct {
+    uint8_t crouch_type, flags, pad[2];
+    float threshold_attacking, threshold_defending;   /* `attacking / defending crouch threshold` */
+    float min_crouch_time, min_stand_time;            /* the defensive crouch hold (actor_perception.c:3648-3679) */
+    float stationary_facing_angle, change_facing_stand_time;
+    float hide_shield_fraction, emerge_attack, emerge_pursue;   /* J2b: `hide / attack / pursue shield fraction` */
+    float hide_time[2], cower_time[2];                /* J2b / J2c: `hide behind cover time`, `cowering time` (lo, hi) */
+    float panic_damage_threshold, leader_panic_chance, friend_panic_chance;   /* J2c */
+    float cover_damage_threshold, max_seek_cover_distance;     /* J2b */
+} wpn_defense_t;
+const wpn_defense_t *wpn_defense_of(const wpn_ai_fire_t *fire);   /* the AI fire row's defense row, NULL none */
 
 /* One damage effect (jpt!) a projectile uses. material_modifier[type] scales the SHIELD part by the unit's shield material type
  * (damage.c:918) and the BODY part by the struck collision material's type (:1222); a type past WPN_MAT_COUNT has none. */
