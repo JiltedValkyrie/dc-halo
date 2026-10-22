@@ -313,6 +313,19 @@ int main(int argc, char **argv) {
         cinematic_unload();
         return 0;
     }
+    if (argc == 3 && !strcmp(argv[2], "firstperson")) {
+        /* tests/test_cinematic.py first_person_fixture: OP_FIRST_PERSON hands level.c the unit, its camera height and seat marker; the next CAMERA ends it */
+        assert(cinematic_start(0) == 0);
+        assert(cinematic_frame()->fp_object == UINT32_MAX);
+        assert(cinematic_update(2.0f / 30.0f) == 1);
+        const cinematic_frame_t *f = cinematic_frame();
+        assert(f->fp_object == 5 && fabsf(f->fp_height - 0.45f) < 1e-6f && f->fp_node == 4 && f->fp_seated && !f->fp_look);
+        assert(fabsf(f->fp_marker[0] - 0.1f) < 1e-6f && fabsf(f->fp_marker[1] - 0.2f) < 1e-6f && fabsf(f->fp_marker[2] - 0.3f) < 1e-6f);
+        assert(cinematic_update(2.0f / 30.0f) == 1);
+        assert(cinematic_frame()->fp_object == UINT32_MAX);   /* camera_set: the camera point mode again */
+        cinematic_unload();
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[2], "offset")) {
         /* tests/test_cinematic.py offset_fixture: OP_OFFSET stores x y z wu and yaw radians on the actor; CREATE resets them */
         assert(cinematic_start(0) == 0);

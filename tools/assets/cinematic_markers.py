@@ -40,7 +40,8 @@ class Markers:
     def object_tag(self, index):
         row = self.inventory['object names'][index]
         kind = row['object type']
-        plural = {'biped': 'bipeds', 'vehicle': 'vehicles', 'scenery': 'scenery',
+        kind = {'device machine': 'machine', 'device control': 'control'}.get(kind, kind)   # the inventory's OpenCE object type names (build_cinematics.py KINDS)
+        plural = {'biped': 'bipeds', 'vehicle': 'vehicles', 'scenery': 'scenery', 'equipment': 'equipment',
                   'weapon': 'weapons', 'machine': 'machines', 'control': 'controls'}[kind]
         p = self.inventory[plural][row['object index']]
         return self.tags[self.inventory[kind+' palette'][p['type']]['name']['tag_index'] & 65535]

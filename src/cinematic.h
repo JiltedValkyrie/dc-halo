@@ -75,6 +75,15 @@ typedef struct {
      * OpenCE's observer on it (src/cam_observer.h); eye / yaw / pitch / roll / fov above are the old straight interpolation, kept for the tools. */
     uint32_t camera_serial;
     float camera_target[7], camera_seconds;
+    /* hs camera_set_first_person (OP_FIRST_PERSON; OpenCE camera_scripting.c:488 -> first_person_camera.c:159 first_person_camera_for_unit_and_vector): UINT32_MAX = none,
+     * else the camera is that unit's (units.c:7377 unit_get_camera_position): standing, its origin raised by fp_height (bipeds.c:995 biped_get_sight_position); seated
+     * (fp_seated), the parent's seat camera marker (fp_marker in node fp_node of the parent; node -1: the parent's origin). It looks along fp_forward (the unit's
+     * aiming vector, the baked look track) when fp_look, else along the unit's facing; up from forward in the seat's vehicle frame (first_person_camera.c:215),
+     * 70 degrees. The unit and its children are not drawn (render_objects.c:488). A later CAMERA ends it. */
+    uint32_t fp_object;
+    float fp_height, fp_marker[3], fp_forward[3];
+    int32_t fp_node;
+    uint8_t fp_seated, fp_look;
 } cinematic_frame_t;
 void cinematic_note_eye(const float eye[3]);
 /* CINEMATIC_SOUND: source_object = the speaker (UINT32_MAX none), pos[0] and pos[1] = the snd!'s minimum and maximum distance in wu (0: the data has none) */

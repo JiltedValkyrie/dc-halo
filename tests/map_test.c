@@ -33,7 +33,7 @@ int main(int argc, char **argv) {
     assert(map_start_bsp(2, 0) == 0 && map_start_bsp(2, 1) == 2 && map_start_bsp(2, 2) == 3 && map_start_bsp(1, 1) == 1 && map_start_bsp(MAP_A10, 3) == 3 && map_start_bsp(5, 4) == 4 && map_start_bsp(8, 0) == 0 && map_start_bsp(8, 1) == 2 && map_start_bsp(9, 7) == 7 && map_start_bsp(9, 8) == 0);   /* d20's exterior (BSP 1) has no start point, as a50's muster */
     assert(map_has_dialogue(MAP_A10) && map_has_cinematics(MAP_A10) && map_has_dialogue(1) && map_has_cinematics(1));   /* a30: dialogue and music (F4), the cave bridge scene (C3) */
     for (unsigned i = 2; i <= 4; i++) assert(map_has_dialogue(i) && !map_has_cinematics(i));   /* a50, b30, b40: dialogue, music and unit vocals (disc 1 sound package), no cinematics */
-    for (unsigned i = 5; i < MAP_COUNT; i++) assert(!map_has_dialogue(i) && map_has_cinematics(i) == (i == 7 || i == 8 || i == 9));   /* disc 2: no dialogue yet; c40 has its opening, d20 its four cutscenes, d40 the x70 ending */
+    for (unsigned i = 5; i < MAP_COUNT; i++) assert(!map_has_dialogue(i) && map_has_cinematics(i) == (i != 6));   /* disc 2: no dialogue yet; c10 x50 and its extraction, c40 its opening, d20 its four cutscenes, d40 the x70 ending; c20 none yet */
     assert(map_info(9)->bsp_count == 10 && !strcmp(map_info(9)->bsps[9], "d40_space"));   /* x70's space set (its sky only) */
     assert(map_select(4) && map_current() == 4 && !strcmp(map_root(), "/cd/b40"));
     assert(!strcmp(map_bsp_name(12), "b40_c2") && !map_bsp_name(13));

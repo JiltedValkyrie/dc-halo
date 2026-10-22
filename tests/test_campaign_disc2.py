@@ -269,13 +269,36 @@ class RealD20Tests(_MapCase, unittest.TestCase):
 @needs("c10")
 class RealC10Tests(_MapCase, unittest.TestCase):
     NAME, MAP_INDEX = "c10", 5
-    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 99, 15, 83, 1249, 25, 45, 0, 69
+    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 96, 15, 80, 1249, 25, 45, 0, 17   # x50 and the extraction are baked scenes: their dormant helpers and lines are the scenes'
     SPAWN_ACTOR, NONSWARM, DIV = 0, 0, 0
     WINS = ("mission_swamp_b",)
     BSPS = ('c10_exteriora', 'c10_interiora', 'c10_interiorb', 'c10_interiorc', 'c10_interiord', 'c10_exteriorb')
     STARTS = (0, 1, 2, 3, 4, 5)
     UNITS = {"characters\\flood_infection\\flood_infection": 63, "characters\\flood_infection\\flood_infection nopop": 802, "characters\\floodcombat elite\\floodcombat elite": 217, "characters\\floodcombat_human\\floodcombat_human": 35, "characters\\grunt\\grunt": 60, "characters\\jackal\\jackal": 43, "characters\\jackal\\jackal major": 1, "characters\\marine\\marine": 22, "characters\\monitor\\monitor": 2, "characters\\sentinel\\sentinel": 4}
-    EXPECTED_SKIPS = {"ai_allegiance": 1, "ai_attach": 1, "ai_disregard": 3, "ai_maneuver": 2, "camera_set_first_person": 4, "cinematic_screen_effect_set_video": 3, "cinematic_set_title": 10, "custom_animation": 20, "device_set_position": 1, "effect_new_on_object_marker": 1, "game_difficulty_get_real": 1, "garbage_collect_now": 7, "object_cannot_take_damage": 3, "object_create_anew_containing": 5, "object_destroy_containing": 8, "object_pvs_activate": 12, "object_set_scale": 5, "object_teleport": 22, "objects_attach": 12, "objects_detach": 5, "recording_kill": 17, "recording_play": 28, "recording_play_and_delete": 1, "recording_play_and_hover": 1, "recording_time": 2, "set": 3, "sound_class_set_gain": 72, "unit_custom_animation_at_frame": 5, "unit_get_custom_animation_time": 8, "unit_get_health": 1, "unit_impervious": 6, "unit_set_current_vitality": 1, "unit_set_enterable_by_player": 1, "unit_set_maximum_vitality": 1, "unit_set_seat": 1, "unit_stop_custom_animation": 7, "unit_suspended": 6, "vehicle_hover": 2}
+    # x50 (Jenkins' helmet camera) and cutscene_extraction are baked scenes: their camera, animation, recording and attach ops are no longer skipped in the level
+    EXPECTED_SKIPS = {"ai_allegiance": 1, "ai_attach": 1, "ai_disregard": 3, "ai_maneuver": 2, "cinematic_set_title": 5, "device_set_position": 1, "game_difficulty_get_real": 1,
+                      "garbage_collect_now": 7, "object_create_anew_containing": 5, "object_destroy_containing": 8, "object_teleport": 1, "recording_play_and_delete": 1,
+                      "recording_play_and_hover": 1, "recording_time": 1, "set": 2, "unit_get_health": 1, "unit_impervious": 6, "unit_set_current_vitality": 1,
+                      "unit_set_enterable_by_player": 1, "unit_set_maximum_vitality": 1, "vehicle_hover": 1}
+
+    def test_x50_and_the_extraction_are_skippable_baked_scenes(self):
+        """mission_control (if (cinematic_skip_start) (x50)), mission_swamp_b (if (cinematic_skip_start) (cutscene_extraction)): each movie inside its skip window; cinematics.bin
+        holds the two scenes, both skippable."""
+        import struct
+        comp = self.report["compiler"]
+        rows = [(i[1], i[2], i[3]) for i in comp.code if i[0] == cc.OPS["event"] and i[1] in (cc.EVENT["movie"], cc.EVENT["camera"])]
+        skip = cc.CAMERA_AUX["skip"]
+        for scene in (0, 1):
+            at = rows.index((cc.EVENT["movie"], scene, 0))
+            self.assertEqual((cc.EVENT["camera"], 1, skip), rows[at - 1], scene)
+            self.assertEqual((cc.EVENT["camera"], 0, skip), rows[at + 1], scene)
+        path = ROOT / "assets_build/c10/campaign/cinematics.bin"
+        if not path.is_file():
+            self.skipTest("c10 cinematics not built")
+        blob = path.read_bytes()
+        self.assertEqual(2, struct.unpack_from("<I", blob, 8)[0])
+        for i in range(2):
+            self.assertFalse(struct.unpack_from("<4I", blob, 24 + 16 * i)[3] & 0x100)
 
 
 @needs("c20")
@@ -367,7 +390,7 @@ class FreeActors(unittest.TestCase):
     sentinels, the hangar and launch Flood, the monitor): each biped is a named spawn row in encounter FREE = the scenario's encounter count (no scenario reference matches it), with
     the biped's own unit (actors.c keeps it) and the call's variant; object_create(_anew)(_containing) makes it, object_teleport puts it on its flag (AI_OP_TELEPORT 28),
     object_destroy_containing deletes it. Only c10 and d40 set FREE_ACTORS (the a10 .. b40 packages do not move)."""
-    EXPECT = {"c10": (13, 22), "d40": (35, 11)}   # free rows, compiled teleports
+    EXPECT = {"c10": (13, 0), "d40": (35, 11)}   # free rows, compiled teleports (c10's 22 teleports were x50's: the scene places its free bipeds now)
 
     def test_only_c10_and_d40(self):
         for name in campaign_maps.AVAILABLE:

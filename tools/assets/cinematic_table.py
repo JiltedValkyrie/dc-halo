@@ -81,6 +81,9 @@ APPROXIMATED = {   # approximation counters of a statement that did emit rows ->
     "recorded_ground_vehicle_idle_not_baked": ("DEPARTURE", "a recording of zero controls: the vehicle stands where it was teleported (OpenCE lets the vehicle physics settle its suspension on the floor; the port draws the placed pose)"),
     "recorded_unit_controls_not_replayed": ("MISSING", "the recording is not replayed: the unit holds its pose"),
     "held_weapon": ("CONFIRMED", ""),
+    "first_person_camera": ("HYPOTHESIS", "the camera at the unit's camera position (units.c:7377: standing, the origin up the standing camera height; seated, the seat's camera marker), looking along its aiming vector baked from the recording's aim controls with units.c:5869 angular_accelerate_to_position (OpenCE turns a unit with an aiming screen by unit_euler_aiming_update, :5848, same limits), up from forward, 70 degrees; the unit and what it carries are not drawn (render_objects.c:488)"),
+    "recorded_seated_unit_aim_only": ("DEPARTURE", "a seated unit: the recording turns its aim (the first person look track) and the body keeps its seat idle; OpenCE also plays the seat's aim pose"),
+    "seated_unit_without_seat_clip": ("DEPARTURE", "the unit's graph has no '<seat> <weapon> idle' clip for this seat (c10's marine graph has P-riderLF / LM / RF only): it sits on the seat marker in its stand idle"),
     "effect_on_marker_not_followed": ("DEPARTURE", "the effect starts at the marker's world position and facing on the frame of the call (objects.c object_get_marker_by_name); OpenCE's effect_new_attached_from_markers attaches it to the node for its lifetime, the port's does not follow the node"),
     "effect_on_marker_object_parts_not_made": ("DEPARTURE", "the effect has object (proj) parts: the port makes none for an effect on a marker"),
     "unit_set_seat_idle_loop": ("CONFIRMED", "units.c:3639 unit_scripting_set_seat -> magic_seat_index, :10269 the desired base seat, :8151 '<seat> <weapon> idle' looping (ANIMATION value[2] = 1)"),
@@ -231,7 +234,7 @@ def main(argv=None):
     baker = None   # the vehicles' recorded controls are run through the vehicle physics as in build_cinematics.main: without it every vehicle recording would read as not replayed
     try:
         import cinematic_vehicles as cv
-        baker = cv.Baker(assets)
+        baker = cv.Baker(assets, a.map)
     except (ImportError, OSError, RuntimeError, KeyError, ValueError) as error:
         print(f"WARNING: vehicle recordings are not baked ({error}): their rows read MISSING", flush=True)
     c = Tracer(inventory, scripts, audio, bc.object_models(assets), Catalog(assets, a.map), recordings, profile,

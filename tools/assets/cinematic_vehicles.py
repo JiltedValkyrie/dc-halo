@@ -49,16 +49,19 @@ def load_model(map_name="a10", names=CUTSCENE_VEHICLES):
     """-> (model dict in the shape export_vehicles.pack / recorded_paths.plane_model read, {tag path: palette index}).
 
     The same fields export_vehicles.collect reads, without what needs the animation graphs and seats (the bake never draws, enters or boards): clips -1,
-    no seats, no suspension.  Only the palette entries named in `names` are packed."""
+    no seats, no suspension.  Only the palette entries named in `names` are packed; names None: every vehicle of the palette that has physics (another
+    map's cutscene vehicles: c10 x50's Pelican)."""
     m = ht.load_map(map_name)
     scn = m.find("scnr")[0].node
     types, physics, points, powered, index = [], [], [], [], {}
     for entry in scn["vehicle palette"]:
         tag = entry["name"].tag
-        if tag.path not in names or tag.path in index:
+        if (names is not None and tag.path not in names) or tag.path in index:
             continue
         v = tag.node
         if not v["physics"]:
+            if names is None:
+                continue
             raise ValueError(f"{tag.path}: no physics tag")
         p, pts, pw = ev.physics_of(v["physics"].tag.node)
         vtype = v["vehicle type"]
@@ -84,7 +87,7 @@ def load_model(map_name="a10", names=CUTSCENE_VEHICLES):
         physics.append(p)
         points.extend(pts)
         powered.extend(pw)
-    missing = [n for n in names if n not in index]
+    missing = [n for n in names or () if n not in index]
     if missing:
         raise ValueError(f"{map_name}: the vehicle palette has no {missing}")
     matg = m.find("matg")[0].node
@@ -215,7 +218,7 @@ class Baker:
     root: assets_build/<map> (bsp/<name>.dcc).  Each (kind, bsp) pair keeps its probe, so the DLL state is loaded once per BSP change."""
     def __init__(self, root, map_name="a10"):
         self.root = Path(root)
-        self.model, self.index = load_model(map_name)
+        self.model, self.index = load_model(map_name, CUTSCENE_VEHICLES if map_name == "a10" else None)   # a10's own list keeps its bake byte for byte
         self.plane_models = {}
         self.probes = {}
 

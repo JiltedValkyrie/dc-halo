@@ -16992,6 +16992,7 @@ static int cinematic_models(const cinematic_frame_t *frame) {
         p->kind=(uint8_t)a->kind;p->variant=a->variant;p->movie_star=a->movie_star;
         p->non_speaking=a->non_speaking;p->lod=a->lod;   /* OP_LOD: the dce-map-editor per-actor LOD */
         p->hidden=a->hidden;   /* OP_HIDE: posed and mounted (it may carry children), never drawn */
+        if(frame->fp_object!=UINT32_MAX && (a->object_index==frame->fp_object || a->parent_object==frame->fp_object)) p->hidden=1;   /* render_objects.c:488: not the first person unit, nor what it carries */
         p->mouth_aperture=a->mouth_aperture;
         /* a card request the model could not satisfy was degraded to its mesh at load (resolve_card_requests) */
         p->representation=(uint8_t)impostor_card_representation(a->representation,models[model].card_degraded?IMPOSTOR_CARD_DEGRADE:IMPOSTOR_CARD_OK);
@@ -17051,20 +17052,22 @@ typedef struct { uint32_t tag, object; int node; float pos[3], quat[4]; } cine_m
 static cine_marker_fx_t cine_marker_fx[8];
 static unsigned cine_marker_fx_count;
 
-static void cinematic_marker_effects(const cinematic_frame_t *frame) {
-    for(unsigned n=0;n<cine_marker_fx_count;n++) {
-        const cine_marker_fx_t *fx=&cine_marker_fx[n];
-        unsigned i=0;
-        while(i<frame->actor_count && frame->actors[i].object_index!=fx->object) i++;
-        if(i>=frame->actor_count || static_placement_count+i>=placement_count) continue;   /* the actor is gone: OpenCE's object_index would be NONE */
-        const placement_t *parent=&placements[static_placement_count+i];
-        const model_t *m=&models[parent->model];
-        if(fx->node<0 || fx->node>=m->nodes) continue;
-        anim_mat_t place,local,node_world,aligned,result;
-        shz_mat3x3_t *place_axes=(shz_mat3x3_t *)place.elem;
-        shz_mat3x3_transpose((const shz_mat3x3_t *)parent->r,place_axes);
-        shz_mat3x3_scale(place_axes,place_axes,parent->scale>0.0f?parent->scale:1.0f);
-        memcpy(place.elem+9,parent->pos,12);
+/* A marker of a posed cinematic actor in world space (objects.c object_get_marker_by_name): the placement times the animated node's world matrix times the marker's
+ * own (pos, quat in node `node`; node -1: in the object's own frame). 0 when the actor is gone or the node is out of range. */
+static int cinematic_actor_marker(const cinematic_frame_t *frame,uint32_t object,int node,const float pos[3],const float quat[4],anim_mat_t *result) {
+    unsigned i=0;
+    while(i<frame->actor_count && frame->actors[i].object_index!=object) i++;
+    if(i>=frame->actor_count || static_placement_count+i>=placement_count) return 0;   /* the actor is gone: OpenCE's object_index would be NONE */
+    const placement_t *parent=&placements[static_placement_count+i];
+    const model_t *m=&models[parent->model];
+    if(node<-1 || node>=(int)m->nodes) return 0;
+    anim_mat_t place,local,node_world,aligned;
+    shz_mat3x3_t *place_axes=(shz_mat3x3_t *)place.elem;
+    shz_mat3x3_transpose((const shz_mat3x3_t *)parent->r,place_axes);
+    shz_mat3x3_scale(place_axes,place_axes,parent->scale>0.0f?parent->scale:1.0f);
+    memcpy(place.elem+9,parent->pos,12);
+    anim_mat_identity(&node_world);
+    if(node>=0) {
         anim_mat_t bind[ANIM_MAX_NODES];
         for(unsigned k=0;k<m->nodes;k++) {
             const uint8_t *nd=m->data+m->off[0]+44*k;
@@ -17074,15 +17077,24 @@ static void cinematic_marker_effects(const cinematic_frame_t *frame) {
             if(ancestor>=0 && ancestor<(int)k) anim_mat_mul(&bind[ancestor],&local,&bind[k]);
             else bind[k]=local;
         }
-        node_world=bind[fx->node];
+        node_world=bind[node];
         if(parent->anim.anim>=0 && (parent->cinema_anim?m->cinema_rig!=NULL:m->rig && m->graph)) {
             anim_mat_t skin[ANIM_MAX_NODES];
             PROFILE_JOB(FP_ANIMATION, pose_placement(m,&parent->anim,parent->cinema_anim,parent->mouth_aperture,skin));
-            anim_mat_mul(&skin[fx->node],&bind[fx->node],&node_world);
+            anim_mat_mul(&skin[node],&bind[node],&node_world);
         }
-        anim_mat_from(fx->quat,fx->pos,&local);
-        anim_mat_mul(&node_world,&local,&aligned);
-        anim_mat_mul(&place,&aligned,&result);
+    }
+    anim_mat_from(quat,pos,&local);
+    anim_mat_mul(&node_world,&local,&aligned);
+    anim_mat_mul(&place,&aligned,result);
+    return 1;
+}
+
+static void cinematic_marker_effects(const cinematic_frame_t *frame) {
+    for(unsigned n=0;n<cine_marker_fx_count;n++) {
+        const cine_marker_fx_t *fx=&cine_marker_fx[n];
+        anim_mat_t result;
+        if(fx->node<0 || !cinematic_actor_marker(frame,fx->object,fx->node,fx->pos,fx->quat,&result)) continue;
         /* the effect faces along the marker's forward (the first column of the matrix, as a cutscene flag's facing: forward = (cos p cos y, cos p sin y, sin p)) */
         float fl=shz_sqrtf(result.elem[0]*result.elem[0]+result.elem[1]*result.elem[1]+result.elem[2]*result.elem[2]);
         if(fl<1.0e-6f) continue;
@@ -17429,6 +17441,39 @@ static void cinematic_dialogue_space(const cinematic_frame_t *frame) {
     dialogue_spatial_update(cam,fwd,right,cinematic_head,(void *)frame);
 }
 
+/* hs camera_set_first_person (cinematic.h fp_object; OpenCE first_person_camera.c:159 first_person_camera_for_unit_and_vector, units.c:7377 unit_get_camera_position):
+ * the eye on the posed unit, its look track or facing; up from forward in the seat's vehicle frame (:215), world up when standing. 0 when the unit is not in the scene. */
+static int cinematic_first_person(const cinematic_frame_t *frame,float eye[3],float *out_yaw,float *out_pitch,float *out_roll) {
+    unsigned i=0;
+    while(i<frame->actor_count && frame->actors[i].object_index!=frame->fp_object) i++;
+    if(i>=frame->actor_count || static_placement_count+i>=placement_count) return 0;
+    const cinematic_actor_t *a=&frame->actors[i];
+    float up[3]={0.0f,0.0f,1.0f};
+    if(frame->fp_seated && a->parent_object!=UINT32_MAX) {
+        static const float ident[4]={0.0f,0.0f,0.0f,1.0f};
+        anim_mat_t marker;
+        if(!cinematic_actor_marker(frame,a->parent_object,frame->fp_node,frame->fp_marker,ident,&marker)) return 0;
+        memcpy(eye,marker.elem+9,12);
+        unsigned v=0;
+        while(v<frame->actor_count && frame->actors[v].object_index!=a->parent_object) v++;
+        if(v<frame->actor_count && static_placement_count+v<placement_count) {   /* the vehicle's up: the third axis of its placement */
+            shz_mat3x3_t axes;
+            shz_mat3x3_transpose((const shz_mat3x3_t *)placements[static_placement_count+v].r,&axes);
+            memcpy(up,(const float *)&axes+6,12);
+        }
+    } else {
+        const placement_t *p=&placements[static_placement_count+i];
+        eye[0]=p->pos[0];eye[1]=p->pos[1];eye[2]=p->pos[2]+frame->fp_height;   /* bipeds.c:995 biped_get_sight_position: the origin up the standing camera height */
+    }
+    float f[3];
+    if(frame->fp_look) memcpy(f,frame->fp_forward,12);
+    else { shz_sincos_t y=shz_sincosf(a->yaw);f[0]=y.cos;f[1]=y.sin;f[2]=0.0f; }
+    float d=f[0]*up[0]+f[1]*up[1]+f[2]*up[2],u[3]={up[0]-d*f[0],up[1]-d*f[1],up[2]-d*f[2]};   /* observer_up_from_forward */
+    if(u[0]*u[0]+u[1]*u[1]+u[2]*u[2]<1.0e-8f) { u[0]=-f[2];u[1]=0.0f;u[2]=f[0]; }
+    cam_obs_angles(f,u,out_yaw,out_pitch,out_roll);
+    return 1;
+}
+
 static cam_observer_t cine_obs;   /* the baked cutscene's camera (OpenCE observer) */
 static uint32_t cine_obs_serial;
 static float cine_obs_elapsed;
@@ -17618,6 +17663,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
             cam_obs_angles(f,u,&yaw,&pitch,&camera_roll);
             frame_fov=ofov;
         }
+        if(frame->fp_object!=UINT32_MAX && cinematic_first_person(frame,cam,&yaw,&pitch,&camera_roll)) { frame_fov=1.22173048f;cinematic_note_eye(cam); }   /* 70 degrees */
         float fov=frame_fov;if(fov<.2f || fov>2.8f) fov=1.22173048f;
         focal=cutscene_focal(fov);   /* OpenCE's 0.85 adjusted field of view tangent (render_cameras.c:298) */
         if(first_frame) loading_show("Drawing first scene frame",bsp_name);
