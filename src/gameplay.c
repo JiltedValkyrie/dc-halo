@@ -867,6 +867,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
     }
 
     a->hurt = 0.2f;
+    a->dcrouch |= GP_DCROUCH_DAMAGED;   /* J2c: stimuli.was_damaged (actor_stimulus.c:653), for src/ai.c's panic */
     a->shield = shield_new;
     if (shield_hit || shield_depleted) {
         a->shield_decay_timer = 0;
@@ -1263,6 +1264,9 @@ static int threat_facing_me(const gameplay_t *g, const gameplay_actor_t *a) {
     return facing > 0.5f || (1.0f - facing * facing) * d2 < 1.5f * 1.5f;
 }
 int gameplay_actor_sees_target(const gameplay_actor_t *a) { return a && a->target != -2 && a->last_seen > GP_SIGHT_FRESH; }
+int gameplay_actor_threat_facing(const gameplay_t *g, const gameplay_actor_t *a) { return g && a && threat_facing_me(g, a); }
+uint32_t gameplay_random(gameplay_t *g) { return random_next(g); }
+float gameplay_random_unit(gameplay_t *g) { return aif_unit(&g->rng); }
 
 /* actor_emotion_update's defensive crouch (actor_perception.c:3581-3680) for `hide behind shield`, then the unit's crouch (actor_moving.c:3173-3182,
  * :3431-3451: a fighting unit's moving_crouch is FALSE, action_fight.c:109-110, so it crouches only standing still) and the fixed facing
@@ -1272,9 +1276,9 @@ int gameplay_actor_sees_target(const gameplay_actor_t *a) { return a && a->targe
 static void defensive_crouch_update(const gameplay_t *g, gameplay_actor_t *a) {
     const wpn_defense_t *d = gameplay_actor_defense(a);
     if (!d) { a->dcrouch = 0; a->dcrouch_timer = 0; return; }
-    if (!JACKAL_CROUCH) {   /* the J2a kill switch: no defensive crouch; J2b's cower (src/ai.c, its own switch) still crouches the body */
-        a->dcrouch &= (uint8_t)(GP_DCROUCH_SEEK | GP_DCROUCH_COWER); a->dcrouch_timer = 0;
-        if ((a->dcrouch & GP_DCROUCH_COWER) && !a->moving) a->dcrouch |= GP_DCROUCH_DOWN;
+    if (!JACKAL_CROUCH) {   /* the J2a kill switch: no defensive crouch; J2b / J2c's flee and cower (src/ai.c, their own switches) still crouch the body */
+        a->dcrouch &= (uint8_t)GP_DCROUCH_AI; a->dcrouch_timer = 0;
+        if ((a->dcrouch & (GP_DCROUCH_SEEK | GP_DCROUCH_COWER)) && !a->moving) a->dcrouch |= GP_DCROUCH_DOWN;
         return;
     }
     if (a->dcrouch_timer) a->dcrouch_timer--;
@@ -1289,8 +1293,9 @@ static void defensive_crouch_update(const gameplay_t *g, gameplay_actor_t *a) {
             a->dcrouch_timer = d->min_crouch_time > 0.0f ? (uint16_t)(d->min_crouch_time * 30.0f) : 45;
         }
     }
-    /* J2b: a cowering guard crouches standing still too (action_guard.c control: stationary_crouch TRUE while cower, moving_crouch FALSE) */
-    int down = (a->dcrouch & (GP_DCROUCH_WANT | GP_DCROUCH_COWER)) && !a->moving;
+    /* J2b / J2c: the flee and the cowering guard crouch standing still too (action_flee.c control and action_guard.c control: stationary_crouch TRUE,
+     * moving_crouch FALSE) */
+    int down = (a->dcrouch & (GP_DCROUCH_WANT | GP_DCROUCH_SEEK | GP_DCROUCH_COWER)) && !a->moving;
     if (!down) { a->dcrouch &= (uint8_t)~(GP_DCROUCH_DOWN | GP_DCROUCH_FIXED); return; }
     a->dcrouch |= GP_DCROUCH_DOWN;
     if (!(a->dcrouch & GP_DCROUCH_WANT)) { a->dcrouch &= (uint8_t)~GP_DCROUCH_FIXED; return; }   /* the fixed facing is the defensive crouch's (actor_looking.c:1868) */
@@ -1757,7 +1762,10 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_
     if (a->weapon == GP_NO_WEAPON || (a->ai_flags & GP_AI_BRAINDEAD)) { ai_fire_reset(&a->fire); a->vis = 0; return; }   /* an unarmed actor never fights */
     if (melee_only_weapon(a)) { ai_fire_reset(&a->fire); a->vis = 0; return; }   /* the energy sword has no trigger: nothing to pull (it strikes, "AI melee") */
     if (a->cooldown > 0.0f) return;   /* held back by the caller (a scripted hold-off, the host tests): the model does not run */
-    if (a->dcrouch & GP_DCROUCH_COWER) { ai_fire_reset(&a->fire); a->vis = 0; return; }   /* J2b: a cowering guard never shoots (action_guard.c:893-899, actor_combat.c:1667) */
+    if ((a->dcrouch & GP_DCROUCH_COWER) || (a->dcrouch & (GP_DCROUCH_SEEK | GP_DCROUCH_PANIC)) == (GP_DCROUCH_SEEK | GP_DCROUCH_PANIC)) {
+        ai_fire_reset(&a->fire); a->vis = 0;   /* J2b: a cowering guard never shoots (action_guard.c:893-899, actor_combat.c:1667); J2c: nor a panicked flee (action_flee.c:456-461 abort_burst) */
+        return;
+    }
     float to[3];
     if (a->last_seen <= 0.0f || !target_position(g, a, to)) {   /* no perceived target: the fire state goes back to none (actor_combat.c:2033) */
         if (a->last_seen > 0.0f) a->target = -2;
@@ -2921,6 +2929,18 @@ __attribute__((noinline)) static void scream_attached(gameplay_t *g, const gamep
     if (!a->occupied || a->state == GP_DEAD) return;
     float info[3] = { (float)GP_SCREAM_GRENADE_ATTACHED, 0.0f, 0.0f };
     emit(g, world, GP_EVENT_ACTOR_SCREAM, a->id, a->pos, info);
+}
+
+/* J2c: actors.c:1792-1804 input.delayed_attached_projectile_index: a projectile stuck on the unit that will go off later, a grenade (the danger zone
+ * projectile it is attached to) or needles that will super-detonate (_projectile_will_super_explode_bit, GP_PF_WILL_SUPER). */
+int gameplay_actor_attached_delayed(const gameplay_t *g, int slot) {
+    if (!g || slot < 0 || slot >= GP_MAX_ACTORS) return 0;
+    for (int i = 0; i < GP_MAX_PROJECTILES; i++) {
+        const gameplay_projectile_t *p = &g->projectiles[i];
+        if (!p->active || !(p->flags & GP_PF_ATTACHED) || p->attached != slot || p->action != GP_PA_NONE) continue;
+        if ((p->flags & GP_PF_WILL_SUPER) || p->def == grenade_defs[0] || p->def == grenade_defs[1]) return 1;
+    }
+    return 0;
 }
 
 /* Dreamcast departure (the user, 2026-10-22: "If grenade falls through just give it back to the player ... fix later high priority";

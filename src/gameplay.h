@@ -346,6 +346,12 @@ typedef struct {
  * (action_guard.c:271-350 action_guard_setup_from_fleeing, cower TRUE): it holds the spot crouched and never shoots (action_guard.c:893-899). */
 #define GP_DCROUCH_SEEK 8u
 #define GP_DCROUCH_COWER 16u
+/* J2c, the panic (docs/ENEMY_BEHAVIOUR.md "J2c"): PANIC with SEEK = the flee with a panic type (actions.c:3688-3711 actor_action_try_to_panic): no shot, the
+ * look on the movement (action_flee.c:456-461); PANIC with COWER = the panicked cower (action_guard.c:271-350 cower_panicked). DAMAGED = stimuli.was_damaged
+ * (actor_stimulus.c:653): gameplay.c sets it on every hit, src/ai.c reads and clears it each decision (actors.c:1962-1963 actor_stimulus_clear). */
+#define GP_DCROUCH_PANIC 32u
+#define GP_DCROUCH_DAMAGED 64u
+#define GP_DCROUCH_AI (GP_DCROUCH_SEEK | GP_DCROUCH_COWER | GP_DCROUCH_PANIC | GP_DCROUCH_DAMAGED)   /* the bits src/ai.c owns */
 
 typedef int (*gameplay_move_actor_fn)(void *user, int slot, float pos[3], const float delta[3]);
 void gameplay_set_move_actor(gameplay_move_actor_fn fn);
@@ -510,6 +516,13 @@ int gameplay_actor_charges(const gameplay_actor_t *actor, int defending);
 const wpn_defense_t *gameplay_actor_defense(const gameplay_actor_t *actor);
 int gameplay_actor_sees_target(const gameplay_actor_t *actor);
 float gameplay_actor_crouch_eye(const gameplay_actor_t *actor);
+/* J2c (src/ai.c panic): whether the unit's target faces it (J2a's `visible facing me` quantized facing, actor_perception.c:3956-3988), and whether a delayed
+ * projectile hangs on the actor in `slot` (actors.c:1792-1804: a stuck grenade, or needles that will super-detonate). */
+int gameplay_actor_threat_facing(const gameplay_t *g, const gameplay_actor_t *actor);
+int gameplay_actor_attached_delayed(const gameplay_t *g, int slot);
+/* J2c: the simulation's one random stream (gameplay_t.rng), for src/ai.c's panic rolls (OpenCE real_seed_random on the global seed) */
+uint32_t gameplay_random(gameplay_t *g);
+float gameplay_random_unit(gameplay_t *g);   /* [0, 1) */
 /* The melee attack permutation of the swing (0 the chain head, 1 the next): see GP_EVENT_ACTOR_MELEE. 0 for an actor that is not swinging. */
 unsigned gameplay_actor_melee_perm(const gameplay_actor_t *actor);
 /* One infection form of a carrier burst (ai/actors.c:2877-2935 actors_spawn_from_unit), in the order OpenCE draws: the angle, then the throw factors. offset:

@@ -169,6 +169,11 @@ static float yaw_between(float a, float b) {
 #ifndef JACKAL_COVER
 #define JACKAL_COVER 1
 #endif
+#if defined(JACKAL_PANIC) && !JACKAL_PANIC
+#define JACKAL_PANIC_ON 0
+#else
+#define JACKAL_PANIC_ON 1
+#endif
 static float cover_wall = 2.0f;   /* a spot is hidden from the target when its y is at least this */
 static float cover_los(void *user, const float a[3], const float b[3]) { (void)user; (void)b; return a[1] >= cover_wall ? 0.0f : 1.0f; }
 static const ai_encounter_t cover_encounters[] = { { 0, 1, 0, 1, 0, 4, 0, 0 } };
@@ -284,11 +289,12 @@ static void jackal_cover(void) {
     cover_slice(&d, &w);
     CHECK(a->dcrouch & GP_DCROUCH_SEEK);
 
-    /* no hidden spot in range: it fights on (J2c will add OpenCE's panic flee here) */
+    /* no hidden spot in range: OpenCE's panic (J2c, type 4, forced, tests jackal_panic); with JACKAL_PANIC 0 it fights on */
     a = cover_setup(&d, major, 0.05f, 0.5f);
     cover_wall = 100.0f;
     cover_slice(&d, &w);
-    CHECK(!(a->dcrouch & GP_DCROUCH_SEEK));
+    CHECK(JACKAL_PANIC_ON ? (a->dcrouch & (GP_DCROUCH_SEEK | GP_DCROUCH_PANIC)) == (GP_DCROUCH_SEEK | GP_DCROUCH_PANIC) && state.panic[0].type == AI_PANIC_NO_COVER
+                          : !(a->dcrouch & GP_DCROUCH_SEEK));
 
     /* on the way, a spot the target can see is given up for the next hidden one; none left: back to the fight */
     a = cover_setup(&d, major, 0.05f, 0.5f);
@@ -301,6 +307,174 @@ static void jackal_cover(void) {
     cover_slice(&d, &w);
     CHECK(!(a->dcrouch & (GP_DCROUCH_SEEK | GP_DCROUCH_COWER)));
     puts("jackal cover: checked");
+}
+
+/* ---- J2c: the Jackal's panic (docs/ENEMY_BEHAVIOUR.md "J2c"; actions.c:1104-1256 the panic stimuli, :1707-1775 the transition, :3688-3711 try_to_panic,
+ * actor_stimulus.c:698-771 the killed friend / leader, :1068-1097 the maneuver, action_flee.c panic mode, actor_firing_position.c:1405-1496 pre_evaluator_panic,
+ * action_guard.c:271-350, :598-656 the panicked cower), on the J2b fixture (cover_setup: spot 2, 7 wu off and hidden, is the best panic spot) ---- */
+#ifndef JACKAL_PANIC
+#define JACKAL_PANIC 1
+#endif
+static const ai_platoon_t flee_platoons[] = { { AI_PLATOON_FLEE_UPON_MANEUVER, AI_RULE_NEVER, 0, 0 } };
+#define PANIC_FLEE (GP_DCROUCH_SEEK | GP_DCROUCH_PANIC)
+#define PANIC_COWER (GP_DCROUCH_COWER | GP_DCROUCH_PANIC)
+static int panic_variant(unsigned kind) {
+    for (unsigned i = 0; i < wpn_variant_count(); i++) if (wpn_ai_fire_at(i)->gp_kind == kind) return (int)i;
+    return -1;
+}
+static int panic_spawn(int variant, uint32_t id, unsigned kind, const float at[3]) {
+    int slot = gameplay_spawn(&game, id, 0, 1, (uint8_t)kind, GP_COVENANT, at, 0.0f);
+    if (slot >= 0) gameplay_set_actor_variant(&game, slot, variant);
+    return slot;
+}
+static void panic_kill(int slot, int16_t source) { if (slot < 0 || slot >= GP_MAX_ACTORS) return; game.actors[slot].state = GP_DEAD; game.actors[slot].health = 0.0f; game.actors[slot].death_source = source; }
+static int panic_cower_walk(const ai_data_t *d, const ai_world_t *w, gameplay_actor_t *a, int max) {   /* ticks until it cowers panicked, -1 never */
+    for (int i = 0; i < max; i++) {
+        ai_update(&state, d, &campaign, &game, w); walk(0.2f);
+        if ((a->dcrouch & PANIC_COWER) == PANIC_COWER) return i;
+    }
+    return -1;
+}
+static void jackal_panic(void) {
+    int minor = cover_variant(1.0f), major = cover_variant(3.0f), elite = panic_variant(GP_ELITE);
+    if (minor < 0 || major < 0 || elite < 0) { puts("SKIP jackal panic: the b30 weapons.bin has no v7 Jackal defense rows"); return; }
+    const wpn_defense_t *dM = wpn_defense_of(wpn_ai_fire_at((unsigned)major)), *dm = wpn_defense_of(wpn_ai_fire_at((unsigned)minor));
+    if (!dM->leader_kind) { puts("SKIP jackal panic: the b30 weapons.bin predates the J2c leader byte (re-export it)"); return; }
+    CHECK(dM->leader_kind == GP_ELITE + 1 && dm->leader_kind == GP_ELITE + 1 && fabsf(dM->panic_damage_threshold - 0.8f) < 1e-5f &&
+          fabsf(dm->panic_damage_threshold - 0.2f) < 1e-5f && fabsf(dm->leader_panic_chance - 0.4f) < 1e-5f && fabsf(dm->friend_panic_chance - 0.2f) < 1e-5f &&
+          dM->cower_time[0] == 4.0f && dM->cower_time[1] == 6.0f);   /* the jackal actrs */
+    ai_data_t d = cover_data();
+    ai_world_t w = { NULL, NULL, cover_los, NULL, NULL, NULL };
+
+    /* panic from damage (type 1, not forced): hit this decision with recent body damage over the threshold; the shield is full, so no cover seeking */
+    gameplay_actor_t *a = cover_setup(&d, major, 1.0f, 0.9f);
+    a->dcrouch |= GP_DCROUCH_DAMAGED;
+    ai_update(&state, &d, &campaign, &game, &w);
+    if (!JACKAL_PANIC) {   /* the kill switch: no panic, whatever the data says */
+        CHECK(!(a->dcrouch & (GP_DCROUCH_PANIC | GP_DCROUCH_SEEK)) && !(a->dcrouch & GP_DCROUCH_DAMAGED));
+        a = cover_setup(&d, major, 0.05f, 0.5f);
+        cover_wall = 6.5f;   /* no cover within 6 wu: J2b alone fights on */
+        cover_slice(&d, &w);
+        CHECK(!(a->dcrouch & (GP_DCROUCH_PANIC | GP_DCROUCH_SEEK)));
+        puts("jackal panic: kill switch checked");
+        return;
+    }
+    CHECK((a->dcrouch & PANIC_FLEE) == PANIC_FLEE && state.panic[0].type == 1 && state.panic[0].forced == 0 && state.unit[0].position == 2);
+    CHECK(!(a->dcrouch & GP_DCROUCH_DAMAGED));   /* the stimulus lasts one decision */
+    int t = panic_cower_walk(&d, &w, a, 200);
+    CHECK(t >= 0 && fabsf(a->pos[1] - 7.0f) < 0.31f && state.panic[0].cower >= 119 && state.panic[0].cower <= 180);   /* rand(4, 6) s */
+    unsigned left = state.panic[0].cower;
+    for (int i = 0; i < 60; i++) ai_update(&state, &d, &campaign, &game, &w);
+    CHECK((a->dcrouch & PANIC_COWER) == PANIC_COWER && (unsigned)state.panic[0].cower + 60u == left);   /* counts down; the emerge rule is not for a panicked cower */
+    for (int i = 0; i < 125; i++) ai_update(&state, &d, &campaign, &game, &w);
+    CHECK(!(a->dcrouch & (GP_DCROUCH_COWER | GP_DCROUCH_PANIC)) && state.unit[0].discarded[0] == 0 && state.unit[0].avoid == 2);   /* over: its spot discarded */
+    /* under the threshold, or not hit this decision: no panic */
+    a = cover_setup(&d, minor, 1.0f, 0.15f);
+    a->dcrouch |= GP_DCROUCH_DAMAGED;
+    ai_update(&state, &d, &campaign, &game, &w);
+    CHECK(!(a->dcrouch & GP_DCROUCH_PANIC));
+    a = cover_setup(&d, minor, 1.0f, 0.9f);
+    ai_update(&state, &d, &campaign, &game, &w);
+    CHECK(!(a->dcrouch & GP_DCROUCH_PANIC));
+    /* a panicked cower ends early when the target sees it (can_stop_guarding at combat_status >= 6) */
+    a = cover_setup(&d, major, 1.0f, 0.9f);
+    a->dcrouch |= GP_DCROUCH_DAMAGED;
+    CHECK(panic_cower_walk(&d, &w, a, 200) >= 0);
+    a->last_seen = 2.0f;
+    ai_update(&state, &d, &campaign, &game, &w);
+    CHECK(!(a->dcrouch & (GP_DCROUCH_COWER | GP_DCROUCH_PANIC)));
+
+    /* J2b's no-cover fallback: type 4, forced: 6 s of running from spot to spot, no cower before */
+    if (JACKAL_COVER) {
+    a = cover_setup(&d, major, 0.05f, 0.5f);
+    cover_wall = 6.5f;   /* spots 1 and 3 in sight; spot 2 hidden but past the 6 wu cover search, inside the 15 wu panic search */
+    cover_slice(&d, &w);
+    CHECK((a->dcrouch & PANIC_FLEE) == PANIC_FLEE && state.panic[0].type == AI_PANIC_NO_COVER && state.panic[0].forced == AI_PANIC_FORCED_TICKS && state.unit[0].position == 2);
+    int cowered = -1;
+    for (int i = 0; i < 400 && cowered < 0; i++) {
+        ai_update(&state, &d, &campaign, &game, &w); walk(0.2f);
+        if (a->dcrouch & GP_DCROUCH_COWER) cowered = i;
+    }
+    CHECK(cowered >= AI_PANIC_FORCED_TICKS - 2);   /* forced: on arrival it takes another spot until the 6 s are out */
+    }
+
+    /* the failure stamp: a flee whose spots all go in sight is unable to flee; a new panic waits 7 ticks */
+    a = cover_setup(&d, major, 1.0f, 0.9f);
+    a->dcrouch |= GP_DCROUCH_DAMAGED;
+    ai_update(&state, &d, &campaign, &game, &w);
+    CHECK((a->dcrouch & PANIC_FLEE) == PANIC_FLEE);
+    cover_wall = 100.0f;
+    cover_slice(&d, &w);
+    CHECK(!(a->dcrouch & PANIC_FLEE) && state.panic[0].flee_failed == state.tick + 1);
+    cover_wall = 2.0f;
+    a->dcrouch |= GP_DCROUCH_DAMAGED;
+    ai_update(&state, &d, &campaign, &game, &w);
+    CHECK(!(a->dcrouch & GP_DCROUCH_PANIC));
+    for (int i = 0; i < 7; i++) ai_update(&state, &d, &campaign, &game, &w);
+    a->dcrouch |= GP_DCROUCH_DAMAGED;
+    ai_update(&state, &d, &campaign, &game, &w);
+    CHECK((a->dcrouch & PANIC_FLEE) == PANIC_FLEE);
+
+    /* a stuck delayed projectile (type 10, blind, forced): it panics at once, stays forced while the projectile hangs on it, and the flee ends when it is gone */
+    a = cover_setup(&d, major, 1.0f, 0.0f);
+    gameplay_projectile_t *pr = &game.projectiles[0];
+    memset(pr, 0, sizeof(*pr));
+    pr->active = 1; pr->flags = GP_PF_ATTACHED | GP_PF_WILL_SUPER; pr->attached = 0; pr->action = GP_PA_NONE; pr->target = pr->ignore = pr->owner = GP_TARGET_NONE;
+    ai_update(&state, &d, &campaign, &game, &w);
+    CHECK((a->dcrouch & PANIC_FLEE) == PANIC_FLEE && state.panic[0].type == AI_PANIC_ATTACHED);
+    for (int i = 0; i < 30; i++) { ai_update(&state, &d, &campaign, &game, &w); walk(0.2f); }
+    CHECK((a->dcrouch & PANIC_FLEE) == PANIC_FLEE && state.panic[0].forced == AI_PANIC_FORCED_TICKS);
+    pr->active = 0;
+    ai_update(&state, &d, &campaign, &game, &w);
+    CHECK((a->dcrouch & PANIC_COWER) == PANIC_COWER);
+
+    /* the leader killed (type 8, forced): an Elite of its faction dies within its range; the minor's chance is 0.4 */
+    int fled = 0, far_fled = 0;
+    for (int trial = 0; trial < 100; trial++) {
+        a = cover_setup(&d, minor, 1.0f, 0.0f);
+        game.rng = 0x1234567u + (uint32_t)trial * 7919u; for (int r = 0; r < 16; r++) (void)gameplay_random(&game);   /* past the xorshift's first, seed-like outputs */
+        const float near[3] = { 3, 0, 0 }, far[3] = { 25, 0, 0 };
+        int e = panic_spawn(elite, 1, GP_ELITE, trial & 1 ? far : near);
+        ai_update(&state, &d, &campaign, &game, &w);
+        panic_kill(e, -1);
+        ai_update(&state, &d, &campaign, &game, &w);
+        if (trial & 1) far_fled += (a->dcrouch & GP_DCROUCH_PANIC) != 0;
+        else if ((a->dcrouch & PANIC_FLEE) == PANIC_FLEE && state.panic[0].type == AI_PANIC_LEADER_KILLED && state.panic[0].forced) fled++;
+    }
+    CHECK(fled >= 8 && fled <= 32 && far_fled == 0);   /* about 0.4 of 50 near; none 25 wu off */
+    printf("jackal panic: leader killed near %d / 50\n", fled);
+
+    /* a friend killed within 8 wu (type 3, not forced) by the target it sees facing it; the chance is 0.2 */
+    int friend_fled = 0, unfaced = 0;
+    for (int trial = 0; trial < 100; trial++) {
+        a = cover_setup(&d, major, 1.0f, 0.0f);
+        game.rng = 0x7654321u + (uint32_t)trial * 104729u; for (int r = 0; r < 16; r++) (void)gameplay_random(&game);   /* past the xorshift's first, seed-like outputs */
+        a->last_seen = 2.0f;   /* it sees the player */
+        const float aim[3] = { trial & 1 ? -1.0f : 1.0f, 0, 0 };   /* odd trials: the player looks away */
+        gameplay_set_player_aim(&game, aim);
+        const float at[3] = { 0, -3, 0 };
+        int f = panic_spawn(minor, 1, GP_JACKAL, at);
+        ai_update(&state, &d, &campaign, &game, &w);
+        panic_kill(f, -1);
+        ai_update(&state, &d, &campaign, &game, &w);
+        if (trial & 1) unfaced += (a->dcrouch & GP_DCROUCH_PANIC) != 0;
+        else if ((a->dcrouch & PANIC_FLEE) == PANIC_FLEE && state.panic[0].type == AI_PANIC_FRIEND_KILLED) friend_fled++;
+    }
+    CHECK(friend_fled >= 2 && friend_fled <= 20 && unfaced == 0);   /* about 0.2 of 50 */
+    printf("jackal panic: friend killed %d / 50\n", friend_fled);
+
+    /* the platoon flagged flee upon maneuvering retreats (ai_retreat): its Jackal panics (type 6, forced) */
+    ai_data_t fd = cover_data();
+    fd.platoons = flee_platoons;
+    a = cover_setup(&fd, major, 1.0f, 0.0f);
+    ai_op(&state, &fd, &campaign, &game, AI_OP_RETREAT, 0x00000000u, 0, 0);
+    ai_update(&state, &fd, &campaign, &game, &w);
+    CHECK((a->dcrouch & PANIC_FLEE) == PANIC_FLEE && state.panic[0].type == AI_PANIC_PLATOON && state.panic[0].forced);
+    a = cover_setup(&d, major, 1.0f, 0.0f);
+    ai_op(&state, &d, &campaign, &game, AI_OP_RETREAT, 0x00000000u, 0, 0);
+    ai_update(&state, &d, &campaign, &game, &w);
+    CHECK(!(a->dcrouch & GP_DCROUCH_PANIC));   /* an unflagged platoon does not */
+    puts("jackal panic: checked");
 }
 
 int main(int argc, char **argv) {
@@ -1046,6 +1220,7 @@ int main(int argc, char **argv) {
     }
 
     jackal_cover();   /* last: it loads the b30 weapon tables */
+    jackal_panic();   /* after jackal_cover: the tables it loaded */
     printf("ai checks: %s\n", failed ? "FAILED" : "passed");
     return failed != 0;
 }

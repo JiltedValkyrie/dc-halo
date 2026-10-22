@@ -213,13 +213,17 @@ BODY_VIEWS = 4                  # front, left, right, back
 MELEE = "<2I6f2B3H"
 MELEE_MATERIALS = "<33I"
 # v7 defense row (src/weapon.h wpn_defense_t, 76 B): the actr `defensive` block and the crouch flags (OpenCE ai/actor_definitions.h:28-59, :165-205).
-# u8 crouch type (actor_definitions.h _defensive_crouch_*), u8 flags (DEFENSE_FLAG_*), pad 2, then 18 f32 in DEFENSE_FIELDS order (times in seconds,
+# u8 crouch type (actor_definitions.h _defensive_crouch_*), u8 flags (DEFENSE_FLAG_*), u8 leader kind + 1 (J2c: the actr `leader type` as a
+# src/gameplay.h GP_* kind, 0 none; a v7 file from before J2c has 0 there), pad 1, then 18 f32 in DEFENSE_FIELDS order (times in seconds,
 # angles in radians). Only the actr kinds the runtime models get a row (DEFENSE_TYPES: the Jackal's `hide behind shield`, docs/ENEMY_BEHAVIOUR.md J2a).
-DEFENSE = "<2B2x18f"
+DEFENSE = "<3Bx18f"
 MAX_DEFENSES = 4                # src/weapon.c MAX_DEFENSES
 DEFENSE_TYPES = ("hide behind shield",)
 DEFENSE_FLAG_BITS = ((5, 1), (28, 2), (29, 4), (23, 8))   # actr flag bit -> row flag: crouch try not to move, cannot move crouching,
                                                           # fixed crouch facing, crouch when hiding from unopposable enemy
+LEADER_KINDS = {"elite": actor_kinds.GP_ELITE, "jackal": actor_kinds.GP_JACKAL, "grunt": actor_kinds.GP_GRUNT, "hunter": actor_kinds.GP_HUNTER, "marine": actor_kinds.GP_MARINE,
+                "crew": actor_kinds.GP_CREW, "combat form": actor_kinds.GP_FLOODCOMBAT, "infection form": actor_kinds.GP_INFECTION, "carrier form": actor_kinds.GP_CARRIER,
+                "sentinel": actor_kinds.GP_SENTINEL_K, "monitor": actor_kinds.GP_MONITOR}   # actr `leader type` (actor_definitions.h actor types) -> GP kind
 DEFENSE_FIELDS = ("attacking crouch threshold", "defending crouch threshold", "min crouch time", "min stand time", "stationary facing angle",
                   "change facing stand time", "hide shield fraction", "attack shield fraction", "pursue shield fraction",
                   ("hide behind cover time", 0), ("hide behind cover time", 1), ("cowering time", 0), ("cowering time", 1),
@@ -1170,8 +1174,9 @@ class Defenses:
         flags = sum(bit for src, bit in DEFENSE_FLAG_BITS if int(n["flags"]) >> src & 1)
         values = [float(n[f]) if isinstance(f, str) else float(pair(n[f[0]])[f[1]]) for f in DEFENSE_FIELDS]
         self.by_tag[actr.tag.index] = len(self.records)
-        self.records.append(struct.pack(DEFENSE, enum(n, "defensive crouch type"), flags, *values))
-        self.infos.append(dict(actr=actr.tag.path, crouch_type=n["defensive crouch type"], flags=flags,
+        leader = LEADER_KINDS.get(n["leader type"], -1) + 1   # J2c: actor_stimulus.c:698-771 the leader whose death panics this actor
+        self.records.append(struct.pack(DEFENSE, enum(n, "defensive crouch type"), flags, leader, *values))
+        self.infos.append(dict(actr=actr.tag.path, crouch_type=n["defensive crouch type"], flags=flags, leader_kind=leader - 1,
                                **{(f if isinstance(f, str) else f"{f[0]} {('lo', 'hi')[f[1]]}"): v for f, v in zip(DEFENSE_FIELDS, values)}))
         return self.by_tag[actr.tag.index]
 

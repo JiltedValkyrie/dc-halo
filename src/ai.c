@@ -730,15 +730,242 @@ static int pick_cover(const ai_state_t *s, const ai_data_t *d, const ai_world_t 
     return -1;
 }
 
-/* 1 when cover owns the unit this tick (it walks to its spot or cowers there), 0: the fight goes on (squad_tick). `engaged` stands for combat_status >= 2
- * (the port's target with a last sighting), and, at the cover spot, for >= 4 (the target is known: OpenCE edits it to `certain` on arrival, action_flee.c:614-632). */
+/* ---- J2c: the panic (docs/ENEMY_BEHAVIOUR.md "J2c"). jackal_decide_action (actor_type_jackal.c:55-75) raises stimuli.panic_type from the damage, the
+ * stuck grenade and the killed friend / leader stimuli, and actor_action_handle_panic_transition (actions.c:1707-1775) turns it into actor_action_try_to_panic
+ * (actions.c:3688-3711): the flee in panic mode (action_flee.c), no shot, then a panicked cower (action_guard.c:271-350) of `cowering time`. J2b's cover
+ * seeking panics the same way (type 4, forced) when it finds no cover. JACKAL_PANIC 0 turns it off without a data rebuild (the lead's kill switch). ---- */
+#ifndef JACKAL_PANIC
+#define JACKAL_PANIC 1
+#endif
+#define PANIC_FAILED_TICKS 7         /* actions.c:1707-1775 last_flee_failed_time + 7 */
+#define PANIC_RANGE 15.0f            /* actor_firing_position.c:1799-1804: the panic search range is 0 -> maximum_allowable_range, 15 wu on foot */
+#define PANIC_FRIEND_RANGE 8.0f      /* actor_stimulus.c:727-758: the dead friend's prop->distance < 8 */
+#define PANIC_LEADER_RANGE 18.0f     /* HYPOTHESIS: OpenCE only asks that the leader is one of the actor's props (no distance); the port: within its sensing range */
+#define PANIC_BLIND_STATIONARY 45    /* action_flee.c:374-378 flee_stationary_ticks */
+#define PANIC_HIDDEN_SCORE 12.0f     /* post_evaluator_hide from_cover (actor_firing_position.c:715-773); the port has one `hidden` verdict */
+#define PANIC_REJECTED (-1000.0f)    /* HYPOTHESIS: a forced flee keeps rejected spots (allow_rejected_positions, :440-447) below every other one */
+
+static int platoon_flees(const ai_data_t *d, uint32_t enc, unsigned platoon) {   /* ai_scenario_definitions.h:49 _platoon_flee_upon_maneuver */
+    if (enc >= d->encounter_count) return 0;
+    const ai_encounter_t *e = &d->encounters[enc];
+    return platoon < e->platoon_count && (d->platoons[e->first_platoon + platoon].flags & AI_PLATOON_FLEE_UPON_MANEUVER);
+}
+static void panic_raise(ai_panic_t *pn, unsigned type) { if (type > pn->pending) pn->pending = (uint8_t)type; }
+static int panic_blind(unsigned type) { return type >= 9 && type <= 12; }
+
+/* action_flee_find_flee_position in panic mode (action_flee.c:149-260 -> actor_select_firing_position): the encounter positions of the squad's defending guard
+ * groups (actor_firing_position.c:1032-1033), free, not discarded, within 15 wu, rated by pre_evaluator_panic (:1405-1496) and post_evaluator_hide; the best
+ * wins. A forced flee keeps rejected spots (below every other) and, with nothing in range, takes a random candidate (allow_outside_range, :2335-2356).
+ * Dreamcast: the 2D distance stands for the path distance (no path cost around the target, :2245-2260), the straight walk for the path in the approach
+ * test, one line-of-sight verdict, at most PICK_TRACE_BUDGET rays best first. `exclude`: a spot not to pick again (the one just reached), -1 none. */
+static int pick_panic(const ai_state_t *s, const ai_data_t *d, const ai_world_t *w, gameplay_t *g, const gameplay_actor_t *a, int forced, int exclude) {
+    static float score[PICK_MAX_CANDIDATES];
+    static uint16_t index[PICK_MAX_CANDIDATES];
+    const ai_unit_t *u = &s->unit[a->id];
+    const ai_squad_t *q = squad_of(d, u);
+    if (!q) return -1;
+    const ai_encounter_t *e = &d->encounters[u->encounter];
+    const uint32_t mask = q->mask[AI_MASK_DEFENDING_GUARD];
+    const int has_target = a->target != -2 && a->last_seen > 0.0f;
+    const shz_vec2_t from = shz_vec2_init(a->pos[0], a->pos[1]), target = shz_vec2_init(a->last_target[0], a->last_target[1]);
+    const float target_distance = has_target ? dist2d(a->pos, a->last_target) : 0.0f;
+    unsigned n = 0, outside = 0;
+    for (uint32_t i = 0; i < e->position_count && n < PICK_MAX_CANDIDATES; i++) {
+        const ai_position_t *p = &d->positions[e->first_position + i];
+        if ((int)i == exclude || p->group >= 32 || !((mask >> p->group) & 1u) || position_discarded(u, (int)i) || position_claimed(s, g, a, (int)i)) continue;
+        outside++;
+        const float path = dist2d(a->pos, p->pos);
+        if (path >= PANIC_RANGE) continue;
+        int rejected = path < 4.0f;
+        float rate = rejected ? 0.0f : path < 8.0f ? (path - 4.0f) * 2.0f : (PANIC_RANGE - path) * 8.0f / (PANIC_RANGE - 8.0f);
+        if (has_target) {
+            const float t = dist2d(p->pos, a->last_target);
+            if (t < 4.0f) rejected = 1;
+            else rate += t < 7.0f ? (t - 4.0f) * (10.0f / 3.0f) : 10.0f;
+            const shz_vec2_t walk = shz_vec2_sub(shz_vec2_init(p->pos[0], p->pos[1]), from), to = shz_vec2_sub(target, from);
+            const float len2 = shz_vec2_dot(walk, walk);
+            const float along = len2 > 1.0e-6f ? shz_clampf(shz_vec2_dot(to, walk) / len2, 0.0f, 1.0f) : 0.0f;
+            const float closest = shz_vec2_magnitude(shz_vec2_sub(shz_vec2_add(from, shz_vec2_scale(walk, along)), target));
+            const float proximity = target_distance > 1.0e-3f ? 1.0f - closest / (target_distance * 0.8f) : 0.0f;
+            if (proximity > 0.5f) rejected = 1;
+            else rate += (1.0f - shz_clampf(proximity, 0.0f, 1.0f)) * 8.0f;
+        }
+        if (rejected && !forced) continue;
+        score[n] = rejected ? rate + PANIC_REJECTED : rate;
+        index[n++] = (uint16_t)i;
+    }
+    int best = -1;
+    float best_score = -1.0e30f;
+    for (int traces = 0; traces <= PICK_TRACE_BUDGET;) {   /* best first; a ray only with a target (has_target: post_evaluator_hide) */
+        unsigned m = n;
+        float highest = -1.0e30f;
+        for (unsigned k = 0; k < n; k++) if (score[k] > highest) { highest = score[k]; m = k; }
+        if (m == n || highest + (has_target ? PANIC_HIDDEN_SCORE : 0.0f) <= best_score) break;   /* the bound: nothing left can beat the best */
+        const uint32_t i = index[m];
+        float total = highest;
+        score[m] = -1.0e31f;
+        if (has_target && w && w->trace) {
+            if (traces == PICK_TRACE_BUDGET) break;
+            traces++;
+            if (cover_exposed(w, a, d->positions[e->first_position + i].pos)) { if (!forced) continue; total += PANIC_REJECTED; }
+            else total += PANIC_HIDDEN_SCORE;
+        }
+        if (total > best_score) { best_score = total; best = (int)i; }
+    }
+    if (best < 0 && forced && !n && outside) {   /* allow_outside_range: nothing in range, a random candidate */
+        uint32_t pick = gameplay_random(g) % outside, k = 0;
+        for (uint32_t i = 0; i < e->position_count; i++) {
+            const ai_position_t *p = &d->positions[e->first_position + i];
+            if ((int)i == exclude || p->group >= 32 || !((mask >> p->group) & 1u) || position_discarded(u, (int)i) || position_claimed(s, g, a, (int)i)) continue;
+            if (k++ == pick) return (int)i;
+        }
+    }
+    return best;
+}
+
+/* actor_action_try_to_panic -> action_flee_setup (action_flee.c:343-395): 1 when the unit is fleeing now. A blind panic (a stuck grenade) may stand where it is
+ * (0.4: flee_stationary_ticks 45, no spot); a setup that finds no spot fails without the failure stamp (the next decision tries again). */
+static int try_to_panic(ai_state_t *s, const ai_data_t *d, const ai_world_t *w, gameplay_t *g, ai_unit_t *u, gameplay_actor_t *a, int slot, unsigned type, int forced) {
+    ai_panic_t *pn = &s->panic[slot];
+    int pick = -1;
+    if (panic_blind(type) && gameplay_random_unit(g) < 0.4f) pn->stationary = PANIC_BLIND_STATIONARY;
+    else {
+        pick = pick_panic(s, d, w, g, a, forced, -1);
+        if (pick < 0) return 0;
+        pn->stationary = 0;
+    }
+    a->dcrouch = (uint8_t)((a->dcrouch & (uint8_t)~GP_DCROUCH_COWER) | GP_DCROUCH_SEEK | GP_DCROUCH_PANIC);
+    pn->type = (uint8_t)type; pn->forced = forced ? AI_PANIC_FORCED_TICKS : 0; pn->cower = 0;
+    u->position = (int16_t)pick; u->stall = 0; u->last_distance = 1.0e9f;
+    a->goal_valid = 0;
+    return 1;
+}
+
+/* unable_to_flee (action_flee.c:666-680): the failure stamp, then jackal_decide_action's flee case handle_combat_status(TRUE, TRUE): the fight */
+static void panic_unable(ai_state_t *s, ai_unit_t *u, gameplay_actor_t *a, int slot) {
+    s->panic[slot].flee_failed = s->tick + 1;
+    s->panic[slot].type = 0; s->panic[slot].forced = 0; s->panic[slot].stationary = 0;
+    a->dcrouch &= (uint8_t)~(GP_DCROUCH_SEEK | GP_DCROUCH_PANIC);
+    u->position = -1; u->reselect = 0;
+}
+
+/* The flee with a panic type (action_flee.c:419-448 update, :574-764 perform). 1: it owns the unit this tick. */
+static int panic_flee(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const ai_world_t *w, ai_unit_t *u, gameplay_actor_t *a, int slot, int slice,
+                      const wpn_defense_t *df) {
+    ai_panic_t *pn = &s->panic[slot];
+    const ai_encounter_t *e = &d->encounters[u->encounter];
+    if (pn->forced) pn->forced--;
+    if (panic_blind(pn->type)) pn->forced = AI_PANIC_FORCED_TICKS;   /* :588-592 a blind panic stays forced */
+    int at_spot = 0;
+    if (pn->type == AI_PANIC_ATTACHED && !gameplay_actor_attached_delayed(g, slot)) at_spot = 1;   /* :637-654 the projectile is gone: the flee is over */
+    else if (pn->stationary) { pn->stationary--; a->goal_valid = 0; return 1; }   /* stands where it is (crouched: stationary_crouch) */
+    int valid = u->position >= 0 && (uint32_t)u->position < e->position_count;
+    if (!at_spot && !valid) {   /* :596-606 no spot (or it was lost): find one */
+        int pick = pick_panic(s, d, w, g, a, pn->forced > 0, -1);
+        if (pick < 0) { panic_unable(s, u, a, slot); return 0; }
+        u->position = (int16_t)pick; u->stall = 0; u->last_distance = 1.0e9f;
+        valid = 1;
+    }
+    const float *pos = valid ? d->positions[e->first_position + (uint32_t)u->position].pos : a->pos;
+    if (!at_spot && dist2d(a->pos, pos) <= FIRING_ARRIVE) {
+        if (pn->forced) {   /* :608-611 forced: on to another spot */
+            int pick = pick_panic(s, d, w, g, a, 1, u->position);
+            if (pick < 0) { panic_unable(s, u, a, slot); return 0; }
+            u->position = (int16_t)pick; u->stall = 0; u->last_distance = 1.0e9f;
+            pos = d->positions[e->first_position + (uint32_t)pick].pos;
+        } else at_spot = 1;
+    }
+    if (at_spot) {   /* :614-632 done_fleeing -> action_guard_setup_from_fleeing: a panicked cower of rand(cowering time) x 30 ticks (action_guard.c:297-303) */
+        a->dcrouch = (uint8_t)((a->dcrouch & (uint8_t)~GP_DCROUCH_SEEK) | GP_DCROUCH_COWER | GP_DCROUCH_PANIC);
+        pn->cower = (uint16_t)((df->cower_time[0] + (df->cower_time[1] - df->cower_time[0]) * gameplay_random_unit(g)) * 30.0f);
+        pn->type = 0; pn->forced = 0;
+        a->goal_valid = 0;
+        return 1;
+    }
+    /* :658-664 not forced: each timeslice an exposed spot is given up for another; none: unable to flee */
+    if (!pn->forced && slice && a->target != -2 && a->last_seen > 0.0f && w && w->trace && cover_exposed(w, a, pos)) {
+        int pick = pick_panic(s, d, w, g, a, 0, -1);
+        if (pick < 0) { panic_unable(s, u, a, slot); return 0; }
+        if (pick != u->position) { u->position = (int16_t)pick; u->stall = 0; u->last_distance = 1.0e9f; pos = d->positions[e->first_position + (uint32_t)pick].pos; }
+    }
+    const float distance = dist2d(a->pos, pos);
+    if (distance < u->last_distance - 0.02f) { u->last_distance = distance; u->stall = 0; }
+    else if (++u->stall > STALL_TICKS) { discard_position(u, u->position); u->position = -1; u->stall = 0; u->last_distance = 1.0e9f; a->goal_valid = 0; return 1; }
+    if (steer(w, a, slot, pos)) { discard_position(u, u->position); u->position = -1; u->stall = 0; u->last_distance = 1.0e9f; a->goal_valid = 0; }
+    return 1;
+}
+
+/* actor_stimulus_prop_just_killed (actor_stimulus.c:698-771) for the actor in slot `dead`, told to every living Jackal of its faction (a non-enemy prop): its
+ * leader type -> panic 8 at `leader killed panic chance`; else a friend within 8 wu whose killer the actor sees facing it -> panic 3 at `friend killed panic
+ * chance` (`more flags` 0 in every Jackal actr: no group panic). Dreamcast: the port perceives one target, so the killer counts when it is that target. */
+static void panic_from_death(ai_state_t *s, gameplay_t *g, int dead) {
+    const gameplay_actor_t *x = &g->actors[dead];
+    for (int k = 0; k < GP_MAX_ACTORS; k++) {
+        gameplay_actor_t *a = &g->actors[k];
+        if (k == dead || !a->occupied || a->state == GP_DEAD || a->faction != x->faction) continue;
+        const wpn_defense_t *df = gameplay_actor_defense(a);
+        if (!df) continue;
+        ai_panic_t *pn = &s->panic[k];
+        const float distance = dist3(a->pos, x->pos);
+        if (df->leader_kind && df->leader_kind == x->kind + 1u && distance < PANIC_LEADER_RANGE) {
+            if (pn->pending < AI_PANIC_LEADER_KILLED && gameplay_random_unit(g) < df->leader_panic_chance) panic_raise(pn, AI_PANIC_LEADER_KILLED);
+            continue;
+        }
+        if (distance < PANIC_FRIEND_RANGE && x->death_source != GP_TARGET_NONE && x->death_source == a->target && gameplay_actor_sees_target(a) &&
+            gameplay_actor_threat_facing(g, a) && pn->pending < AI_PANIC_FRIEND_KILLED && gameplay_random_unit(g) < df->friend_panic_chance)
+            panic_raise(pn, AI_PANIC_FRIEND_KILLED);
+    }
+}
+
+/* 1 when cover or panic owns the unit this tick (it flees to its spot or cowers there), 0: the fight goes on (squad_tick). `engaged` stands for
+ * combat_status >= 2 (the port's target with a last sighting), and, at the cover spot, for >= 4 (the target is known: OpenCE edits it to `certain` on
+ * arrival, action_flee.c:614-632). */
 static int cover_tick(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const ai_world_t *w, ai_unit_t *u, gameplay_actor_t *a, int slot, int slice,
                       uint32_t mask, int engaged) {
-    const wpn_defense_t *df = JACKAL_COVER ? gameplay_actor_defense(a) : NULL;
-    if (!df || !mask) { a->dcrouch &= (uint8_t)~(GP_DCROUCH_SEEK | GP_DCROUCH_COWER); return 0; }
+    const wpn_defense_t *df = gameplay_actor_defense(a);
+    ai_panic_t *pn = &s->panic[slot];
+    const int damaged = (a->dcrouch & GP_DCROUCH_DAMAGED) != 0;
+    a->dcrouch &= (uint8_t)~GP_DCROUCH_DAMAGED;   /* actors.c:1962-1963: the stimuli last one decision */
+    if (!df || !mask || (!JACKAL_COVER && !JACKAL_PANIC)) {
+        a->dcrouch &= (uint8_t)~GP_DCROUCH_AI;
+        pn->pending = 0; pn->type = 0; pn->forced = 0; pn->stationary = 0; pn->cower = 0;
+        return 0;
+    }
     const ai_encounter_t *e = &d->encounters[u->encounter];
     const float shield = a->max_shield > 0.0f ? a->shield / a->max_shield : 0.0f;   /* input.shield_vitality */
+    if (JACKAL_PANIC) {
+        /* actions.c:1138-1175 panic from damage: hit this decision with recent body damage over the threshold (type 1); :1177-1216 a delayed projectile
+         * stuck on it (type 10); then the transition (:1707-1775): a panic flee only takes the higher type, a failed flee holds the next 7 ticks off, types >= 4
+         * force the flee */
+        if (damaged && a->recent_body_damage > df->panic_damage_threshold) panic_raise(pn, AI_PANIC_DAMAGE);
+        if (gameplay_actor_attached_delayed(g, slot)) panic_raise(pn, AI_PANIC_ATTACHED);
+        const unsigned type = pn->pending;
+        pn->pending = 0;
+        if (type) {
+            if ((a->dcrouch & (GP_DCROUCH_SEEK | GP_DCROUCH_PANIC)) == (GP_DCROUCH_SEEK | GP_DCROUCH_PANIC)) { if (type > pn->type) pn->type = (uint8_t)type; }
+            else if (!(pn->flee_failed && s->tick <= pn->flee_failed - 1 + PANIC_FAILED_TICKS)) try_to_panic(s, d, w, g, u, a, slot, type, type >= AI_PANIC_NO_COVER);
+        }
+    } else {
+        pn->pending = 0;
+        a->dcrouch &= (uint8_t)~GP_DCROUCH_PANIC;
+    }
+    if ((a->dcrouch & (GP_DCROUCH_SEEK | GP_DCROUCH_PANIC)) == (GP_DCROUCH_SEEK | GP_DCROUCH_PANIC)) return panic_flee(s, d, g, w, u, a, slot, slice, df);
     if (a->dcrouch & GP_DCROUCH_COWER) {
+        if (a->dcrouch & GP_DCROUCH_PANIC) {
+            /* action_guard.c:598-656: the panicked cower counts down and ends (the Jackal's emerge rule is for an unpanicked one, actor_type_jackal.c:94-96);
+             * can_stop_guarding (actions.c:1484-1487) still lets it go at combat_status >= 6 */
+            if (pn->cower) pn->cower--;
+            if (!pn->cower || gameplay_actor_sees_target(a)) {
+                a->dcrouch &= (uint8_t)~(GP_DCROUCH_COWER | GP_DCROUCH_PANIC);
+                pn->cower = 0;
+                discard_position(u, u->position); u->position = -1;   /* :617-655 the cower's firing position is discarded */
+                u->reselect = 0;
+                return 0;
+            }
+            a->goal_valid = 0;
+            if (engaged) a->ai_flags |= GP_AI_HOLD;
+            return 1;
+        }
         /* actor_type_jackal.c:93-112: not panicked, not from a retreat: it cowers while the shield is under the emerge fraction (attack at combat_status >= 4, else
          * pursue), and stops cowering the tick it is back; actions.c:1472-1496 can_stop_guarding: a cowering guard leaves only at combat_status >= 6 (its target
          * visible or damaging it) -> combat_selection, the fight. Either way squad_tick picks a firing position again. */
@@ -752,13 +979,14 @@ static int cover_tick(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const ai
         if (engaged) a->ai_flags |= GP_AI_HOLD;   /* holds the spot, faces what it knows (action_guard.c:829-853, :915-927) */
         return 1;
     }
+    if (!JACKAL_COVER) { a->dcrouch &= (uint8_t)~GP_DCROUCH_SEEK; return 0; }
     if (a->dcrouch & GP_DCROUCH_SEEK) {
         int valid = u->position >= 0 && (uint32_t)u->position < e->position_count;
         /* action_flee.c:658-664: each timeslice, a spot the target can see is given up for another (action_flee_current_position_exposed); none left:
          * unable_to_flee (:672-679) -> jackal_decide_action's flee case, handle_combat_status(TRUE, TRUE): the fight again */
         if (slice && engaged && (!valid || cover_exposed(w, a, d->positions[e->first_position + (uint32_t)u->position].pos))) {
             int pick = pick_cover(s, d, w, g, a, mask, df->max_seek_cover_distance > 0.0f ? df->max_seek_cover_distance : COVER_DEFAULT_RANGE);
-            if (pick < 0) { a->dcrouch &= (uint8_t)~GP_DCROUCH_SEEK; u->reselect = 0; return 0; }
+            if (pick < 0) { a->dcrouch &= (uint8_t)~GP_DCROUCH_SEEK; u->reselect = 0; pn->flee_failed = s->tick + 1; return 0; }
             if (pick != u->position) { u->position = (int16_t)pick; u->stall = 0; u->last_distance = 1.0e9f; }
             valid = 1;
         }
@@ -785,7 +1013,9 @@ static int cover_tick(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const ai
     s->cover_last[slot] = s->tick;
     if (df->cover_damage_threshold > 0.0f && a->recent_body_damage < df->cover_damage_threshold) return 0;
     int pick = pick_cover(s, d, w, g, a, mask, df->max_seek_cover_distance > 0.0f ? df->max_seek_cover_distance : COVER_DEFAULT_RANGE);
-    if (pick < 0) return 0;   /* DIFFERENCE until J2c: OpenCE then panics (actor_action_try_to_panic type 4, a forced 6 s flee and a panicked cower); the port fights on */
+    if (pick < 0) {   /* :1840-1849 no cover: allow_defensive_cover -> actor_action_try_to_panic(type 4, the target, forced) */
+        return JACKAL_PANIC && try_to_panic(s, d, w, g, u, a, slot, AI_PANIC_NO_COVER, 1) ? 1 : 0;
+    }
     a->dcrouch |= GP_DCROUCH_SEEK;
     u->position = (int16_t)pick; u->stall = 0; u->last_distance = 1.0e9f;
     a->goal_valid = 0;
@@ -799,7 +1029,7 @@ static void squad_tick(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const a
     if (!q) { a->goal_valid = 0; return; }
     int engaged = actor_engaged(a);
     int defending = u->platoon < 8 && ((s->encounter[u->encounter].defending >> u->platoon) & 1u);
-    if (engaged && gameplay_actor_charges(a, defending)) { a->dcrouch &= (uint8_t)~(GP_DCROUCH_SEEK | GP_DCROUCH_COWER); charge(w, u, a, slot); return; }   /* the charge action, not the fight action: no firing position */
+    if (engaged && gameplay_actor_charges(a, defending)) { a->dcrouch &= (uint8_t)~GP_DCROUCH_AI; charge(w, u, a, slot); return; }   /* the charge action, not the fight action: no firing position */
     uint32_t mask = squad_mask(q, defending, engaged, u->state);
     if (cover_tick(s, d, g, w, u, a, slot, slice, mask, engaged)) return;   /* J2b: the cover flee and the cower */
     if (!mask) { u->position = -1; chase(w, a, slot, engaged); return; }
@@ -1003,7 +1233,11 @@ void ai_op(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g
             ai_unit_t *u = &s->unit[i];
             if (!campaign_spawn_alive(c, i) || u->encounter != enc || u->platoon >= 8 || !((bits >> u->platoon) & 1u)) continue;
             const ai_squad_t *q = squad_of(d, u);
-            if (q && q->maneuver_to >= 0) migrate_unit(s, d, actor_of(g, i), i, 0x80000000u | ((uint32_t)q->maneuver_to << 16) | enc);
+            gameplay_actor_t *ma = actor_of(g, i);
+            /* J2c: actor_stimulus_maneuvering (actor_stimulus.c:1068-1097): a platoon flagged flee upon maneuvering panics its units (type 6, forced) */
+            if (JACKAL_PANIC && ma && ma->state != GP_DEAD && platoon_flees(d, enc, u->platoon) && gameplay_actor_defense(ma))
+                panic_raise(&s->panic[ma - g->actors], AI_PANIC_PLATOON);
+            if (q && q->maneuver_to >= 0) migrate_unit(s, d, ma, i, 0x80000000u | ((uint32_t)q->maneuver_to << 16) | enc);
         }
         return;
     case AI_OP_AUTO_MIGRATION: {   /* ai_script.c:1462 ai_scripting_automatic_migration_target: every squad of the reference gets squad->automatic_migration_target = extra */
@@ -1345,6 +1579,15 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
     platoon_tick(s, d, c, phase);
     follow_tick(s, d, c, g, phase);
     magic_sight(s, g);   /* each pair on its own phase */
+    /* J2c: an actor that died since the last tick is told to the living (actor_stimulus_prop_just_killed, actors.c:3520 the death scream) */
+    for (int k = 0; k < GP_MAX_ACTORS; k++) {
+        const gameplay_actor_t *a = &g->actors[k];
+        const uint32_t bit = 1u << k;
+        if (!a->occupied || a->state != GP_DEAD) { s->dead_seen &= ~bit; continue; }
+        if (s->dead_seen & bit) continue;
+        s->dead_seen |= bit;
+        if (JACKAL_PANIC) panic_from_death(s, g, k);
+    }
     /* actors.c:4249-4251 actors_update: the timeslice bookkeeping of the tick (phase 8) */
     s->service_last = s->service_now; s->service_now = 0;
     int given = 0;

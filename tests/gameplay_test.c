@@ -3116,7 +3116,10 @@ static void jackal_cower(void) {
     CHECK((a->dcrouch & (GP_DCROUCH_COWER | GP_DCROUCH_DOWN)) == (GP_DCROUCH_COWER | GP_DCROUCH_DOWN) && !(a->dcrouch & GP_DCROUCH_WANT),
           "a cowering Jackal crouches (%u)", a->dcrouch);
     CHECK(f.shots == 0 && a->vis == 0 && a->fire.state == AIF_NONE, "and never shoots (%d shots)", f.shots);
-    a->dcrouch &= (uint8_t)~GP_DCROUCH_COWER;   /* src/ai.c ends the cower */
+    a->dcrouch = GP_DCROUCH_SEEK | GP_DCROUCH_PANIC;   /* J2c: a panicked flee (standing still here: crouched) never shoots either (action_flee.c:456-461) */
+    ticks(60, &w);
+    CHECK(f.shots == 0 && a->vis == 0 && (a->dcrouch & GP_DCROUCH_DOWN), "a panicked flee never shoots (%d shots, %u)", f.shots, a->dcrouch);
+    a->dcrouch = 0;   /* src/ai.c ends the panic */
     ticks(120, &w);
     CHECK(!(a->dcrouch & GP_DCROUCH_DOWN) && f.shots > 0, "out of the cower it stands and fights (%u, %d shots)", a->dcrouch, f.shots);
 }
