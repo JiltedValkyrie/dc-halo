@@ -99,6 +99,13 @@ const char *map_bsp_name(unsigned bsp) {
     return m->bsps[bsp];
 }
 
+/* A baked cutscene's BSP (cinematics.bin scene / CAMERA / BSP rows index the map's whole BSP list): the cutscene sets too (a10_space 7 and x10hangar 8 for x10,
+ * d40_space for x70), which map_bsp_name keeps out of the gameplay. NULL past the list. */
+const char *map_scene_bsp_name(unsigned bsp) {
+    const map_info_t *m = &maps[current];
+    return bsp < m->bsp_count ? m->bsps[bsp] : NULL;
+}
+
 /* A compiled campaign's package has a __start_<bsp> point for each BSP the scenario gives a player starting location or a bsp switch volume leads to (a50's muster
  * and d20's exterior, d40's terrain have neither: a script switches to them). Bit n set: BSP n is no start point. */
 static unsigned no_start_mask(unsigned map) { return map == 2 || map == 8 ? 1u << 1 : map == 9 ? 3u << 8 : 0; }   /* d40: d40_terrain (BSP 8) has neither either, d40_space (9) is x70's set */

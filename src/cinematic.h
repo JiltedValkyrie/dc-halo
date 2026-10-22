@@ -114,7 +114,7 @@ int cinematic_load(const char *path);
 void cinematic_unload(void);
 /* The scenes of the map's cinematics.bin (DCCI header word 2, 1..CINEMATIC_MAX_SCENES): the index into its campaign_maps module's CINEMATIC_SCENES
  * (a10: 0 x10, 1 x20, 2 x30; d40: 0 x70, 1 x70 on Legendary). A scene's bsp word holds its first BSP (CINEMATIC_SCENE_BSP, an index into the map's
- * own BSP list, map_bsp_name) and CINEMATIC_SCENE_LOCKED for a scene OpenCE does not let the player skip (no cinematic_skip_start around it). */
+ * whole BSP list, map_scene_bsp_name: a10's cutscene sets a10_space and x10hangar included) and CINEMATIC_SCENE_LOCKED for a scene OpenCE does not let the player skip (no cinematic_skip_start around it). */
 #define CINEMATIC_MAX_SCENES 8
 #define CINEMATIC_SCENE_BSP 0xffu
 #define CINEMATIC_SCENE_LOCKED 0x100u
