@@ -363,14 +363,16 @@ int main(void) {
     }
     /* device sounds (devices.c device_effect_new through device_update, group changes and control_toggle; the DCDX table) */
     {
-        uint8_t blob[8 + 2 * 44];
-        uint32_t none = 0xFFFFFFFFu, rows[2][11] = {
-            {5, 100, 101, 102, 103, 104, 105, 106, none, none, none},            /* a door: every effect has a sound */
-            {6, none, none, none, none, none, 207, none, 300, 301, 302}};        /* a control: repowered, on, off, denied */
-        memcpy(blob, "DCDX", 4); memcpy(blob + 4, (uint32_t[]){2}, 4); memcpy(blob + 8, rows, sizeof(rows));
+        uint8_t blob[8 + 3 * 48];
+        uint32_t none = 0xFFFFFFFFu, rows[3][12] = {
+            {5, 100, 101, 102, 103, 104, 105, 106, none, none, none, 900},       /* a door: every effect has a sound; machine tag 900 */
+            {6, none, none, none, none, none, 207, none, 300, 301, 302, 901},    /* a control: repowered, on, off, denied */
+            {7, none, none, none, none, none, none, none, none, none, none, 902}};   /* a machine with only a looping sound: no effect */
+        memcpy(blob, "DCDX", 4); memcpy(blob + 4, (uint32_t[]){3}, 4); memcpy(blob + 8, rows, sizeof(rows));
         assert(device_fx_load(blob, sizeof(blob)) == 0);
-        uint32_t tags[32];
-        assert(device_fx_tags(tags, 32) == 11);                                   /* distinct tags of both rows */
+        uint32_t tags[32], object, machine;
+        assert(device_fx_tags(tags, 32) == 11);
+        assert(device_fx_count() == 3 && device_fx_row(2, &object, &machine) && object == 7 && machine == 902 && !device_fx_row(3, &object, &machine));                                   /* distinct tags of both rows */
         assert(device_fx_load(blob, sizeof(blob) - 1) == -1 && device_fx_tags(tags, 32) == 0);   /* a bad file empties the table */
         assert(device_fx_load(blob, sizeof(blob)) == 0);
 

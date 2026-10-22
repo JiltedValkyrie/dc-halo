@@ -60,6 +60,21 @@ def fixture_model(marker=-1):
     return dict(blocks=["vehl0", "vehl1"], loops=loops, types=types, fns=fns, atts=atts)
 
 
+def machine_model():
+    """fixture_model() plus two machine types (version 3): type 5 an airlock door (position, change in position = the door's motion, power; the loop is clip B,
+    tier 2: device_door), type 6 a klaxon (power; clip C, tier 1: device_machinery); machine tags 900 and 901."""
+    model = fixture_model()
+    base = len(model["fns"])
+    model["fns"] += [fn(scale_by=1), fn(scale_by=2, turn_off=2), fn(scale_by=3)] * 2
+    model["atts"] += [att(loop=1, function=1, tier=2, gain=1.0, zero_gain=0.0, one_gain=1.0, min_dist=0.9, max_dist=5.0, track_flags=2, fade_out=0.1),
+                      att(loop=2, function=1, tier=1, gain=0.5, zero_gain=0.0, one_gain=1.0, min_dist=0.9, max_dist=5.0, track_flags=2, fade_out=0.1)]
+    atts = len(model["atts"]) - 2
+    model["types"] += [dict(modes=[[0, 0, 3], [0, 0, 4], [0, 0, 1], [0, 0, 0]], att_first=atts, att_count=1, fn_first=base, fn_count=3, vehicle_type=va.MACHINE),
+                       dict(modes=[[0, 0, 1], [0, 0, 1], [0, 0, 1], [0, 0, 0]], att_first=atts + 1, att_count=1, fn_first=base + 3, fn_count=3, vehicle_type=va.MACHINE)]
+    model["machines"] = [dict(tag=900, type=5), dict(tag=901, type=6)]
+    return model
+
+
 def clip(tag):
     return dict(tag=tag, data=bytes([tag & 255]) * 64, rate=8000, channels=1, samples=4000, loop=True)
 
@@ -92,14 +107,20 @@ def write_fixture(base):
     bad = fixture_model()
     bad["atts"][1]["function"] = 7
     (sfx / "vehsfx_att.bin").write_bytes(va.pack(bad))
+    (sfx / "vehsfx_mach.bin").write_bytes(va.pack(machine_model()))
+    broken = bytearray(va.pack(machine_model()))
+    struct.pack_into("<H", broken, struct.unpack_from("<I", broken, 40)[0] + 4, 0)   # machine row 0 names type 0, a vehicle: the loader refuses it
+    (sfx / "vehsfx_machbad.bin").write_bytes(bytes(broken))
     return data
 
 
 class FormatTests(unittest.TestCase):
     def test_struct_sizes_are_the_runtime_constants(self):
-        self.assertEqual((va.HEADER.size, va.HEADER_V1.size, va.TYPE.size, va.FN.size, va.ATT.size, va.LOOP.size, va.SHOT.size), (40, 36, 20, 24, 56, 8, 24))
+        self.assertEqual((va.HEADER.size, va.HEADER_V1.size, va.HEADER_V3.size, va.TYPE.size, va.FN.size, va.ATT.size, va.LOOP.size, va.SHOT.size, va.MACH.size),
+                         (40, 36, 48, 20, 24, 56, 8, 24, 8))
         text = (ROOT / "src/vehsound.c").read_text(encoding="utf-8")
         self.assertIn("sizeof(vehsnd_header_t) == 36 && sizeof(vehsnd_type_t) == 20 && sizeof(vehsnd_fn_t) == 24 && sizeof(vehsnd_att_t) == 56", text)
+        self.assertIn("sizeof(vehsnd_loop_t) == 8 && sizeof(vehsnd_shot_t) == 24 && sizeof(vehsnd_mach_t) == 8", text)
 
     def test_round_trip_keeps_every_field(self):
         model = fixture_model(marker=7)
@@ -124,7 +145,7 @@ class FormatTests(unittest.TestCase):
 
     def test_the_reader_refuses_what_it_cannot_read(self):
         data = va.pack(fixture_model())
-        for bad in (data[:20], b"XXXX" + data[4:], data[:4] + struct.pack("<H", 3) + data[6:]):
+        for bad in (data[:20], b"XXXX" + data[4:], data[:4] + struct.pack("<H", 4) + data[6:]):
             with self.assertRaises(ValueError):
                 va.unpack(bad)
         broken = bytearray(data)
@@ -154,7 +175,42 @@ class FormatTests(unittest.TestCase):
         self.assertNotIn("shots", out)
         self.assertEqual(len(out["types"]), nt)
         text = (ROOT / "src/vehsound.c").read_text(encoding="utf-8")
-        self.assertIn("h.version != 1 && h.version != 2", text)
+        self.assertIn("h.version < 1 || h.version > 3", text)
+
+    def test_version_3_round_trips_machines_and_tiers(self):
+        """version 3: the machine table (tag -> type row), the tier of every attachment, the machine type rows after the vehicle rows."""
+        model = machine_model()
+        data = va.pack(model)
+        self.assertEqual(struct.unpack_from("<H", data, 4)[0], 3)
+        again = va.unpack(data)
+        self.assertEqual(again["machines"], model["machines"])
+        self.assertEqual([t["vehicle_type"] for t in again["types"]][-2:], [va.MACHINE, va.MACHINE])
+        self.assertEqual([a["tier"] for a in again["atts"]], [va.TIER_DEFAULT] * 8 + [2, 1])             # a vehicle attachment without a tier is a vehicle engine
+        self.assertEqual(va.pack(again), data)
+        self.assertEqual(again["shots"][-1]["tag"], va.NONE32)                                          # the machine types have no shot rows of their own
+        self.assertEqual(len(again["shots"]), 2 * len(model["types"]))
+        offs = struct.unpack_from("<8I", data, 16)
+        self.assertEqual(list(offs[:7]), sorted(offs[:7]))
+        self.assertTrue(all(o % 4 == 0 for o in offs[:7]))
+
+    def test_a_version_2_bank_has_no_tiers_and_the_writer_keeps_it_that_way(self):
+        again = va.unpack(va.pack(fixture_model()))
+        self.assertNotIn("machines", again)
+        self.assertTrue(all("tier" not in a for a in again["atts"]))
+
+    def test_a_machine_row_must_name_a_machine_type(self):
+        model = machine_model()
+        model["machines"][0]["type"] = 0
+        with self.assertRaises(ValueError):
+            va.pack(model)
+        model = machine_model()
+        model["machines"][1]["type"] = 99
+        with self.assertRaises(ValueError):
+            va.pack(model)
+        model = machine_model()
+        model["types"] += [dict(model["types"][-1])] * (va.MAX_TYPES - len(model["types"]) + 1)
+        with self.assertRaises(ValueError):
+            va.pack(model)
 
     def test_the_writer_refuses_over_the_runtime_limits(self):
         model = fixture_model()
@@ -252,6 +308,36 @@ class CensusTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "aiming change"):
             va.check_modes("x", fns, 1, bad)
 
+    def test_machine_function_rows_only_evaluate_what_a_sound_chain_reads(self):
+        """A holo display's noise and jitter functions are for its shader: they are not evaluated, so they must not fail the build; the chain a sound reads is."""
+        v = {"functions": [tag_fn(), tag_fn(**{"function": "cosine"}), tag_fn(**{"scale function by": "b in", "turn off with": 0})]}
+        refs = va.raw_function_refs(v, "x")
+        self.assertEqual([r["scale_by"] for r in refs], [0, 0, 2])
+        seen, incoming = va.dependencies(refs, 2)
+        self.assertEqual((seen, incoming), ({0, 2}, {1}))
+        rows = va.machine_function_rows(v, DEFS, "x", seen)
+        self.assertEqual((rows[2]["scale_by"], rows[2]["turn_off"], rows[1]["scale_by"], rows[1]["wave"]), (2, 0, 0, 0))   # f1 is inert
+        with self.assertRaises(ValueError):
+            va.machine_function_rows(v, DEFS, "x", {1})                                                    # a sound chain that reads the cosine function fails
+
+    def test_machine_modes_follow_the_device_enum(self):
+        v = {"a in": "none", "b in": "random constant", "c in": "none", "d in": "none", "device a in": "locked", "device b in": "none", "device c in": "change in position",
+             "device d in": "delay"}
+        modes, names = va.device_modes(v)
+        self.assertEqual([m[2] for m in modes], [5, 0, 4, 6])
+        refs = [dict(scale_by=3, add=0, scale_result=0, turn_off=-1), dict(scale_by=1, add=0, scale_result=0, turn_off=-1), dict(scale_by=2, add=0, scale_result=0, turn_off=-1)]
+        va.check_machine_modes("x", refs, 0, names)                                                        # c in = change in position: computed
+        with self.assertRaisesRegex(ValueError, "locked"):
+            va.check_machine_modes("x", refs, 1, names)                                                    # a in = locked: refused
+        with self.assertRaisesRegex(ValueError, "random constant"):
+            va.check_machine_modes("x", refs, 2, names)                                                    # b in = the object's random constant: not computed
+
+    def test_the_tier_is_the_sound_class_priority(self):
+        self.assertEqual([va.SOUND_CLASS_PRIORITY[k] for k in ("vehicle engine", "device door", "device machinery", "device computers", "ambient nature")], [3, 2, 1, 1, 1])
+        self.assertEqual(va.snd_numbers({"sound class": "device door", "minimum distance": 0.0, "maximum distance": 0.0, "random gain modifier": (1.0, 1.0),
+                                         "zero gain modifier": 0.0, "one gain modifier": 1.0, "zero pitch modifier": 1.0, "one pitch modifier": 1.0,
+                                         "maximum bend per second": 0.0, "pitch ranges": []}, ["device door"])["priority"], 2)
+
     def test_the_pitch_range_nearest_the_middle_of_the_sweep_is_baked(self):
         warthog = [1.75, 1.25, 1.1, 2.3]                                         # med low idle high; the loop sweeps pitch 1 -> 2
         self.assertEqual(va.pick_range(warthog, 1.0, 2.0), 1)
@@ -259,8 +345,8 @@ class CensusTests(unittest.TestCase):
         self.assertEqual(va.pick_range([1.0, 1.5], 1.0, 1.0), 0)
         self.assertEqual(va.pick_range([1.0, 1.5], 1.5, 1.5), 1)
 
-    def test_a_map_without_vehicles_gets_nothing_and_loses_stale_output(self):
-        for name in ("a10", "b40"):   # a50 has vehicles since J1, b30 since K2
+    def test_a_map_with_nothing_to_play_loses_stale_output(self):
+        for name in ("a10", "b40"):   # a50 has vehicles since J1, b30 since K2; a10 and b40 still have the machines' loops (version 3)
             self.assertFalse(getattr(__import__("campaign_maps").load(name), "VEHICLES", False), name)
         with tempfile.TemporaryDirectory() as d:
             base = Path(d)
@@ -274,17 +360,23 @@ class CensusTests(unittest.TestCase):
 
 
 class WiringTests(unittest.TestCase):
-    def test_build_steps_run_vehicle_audio_between_ambient_and_sfx_for_a_map_with_vehicles_only(self):
+    def test_build_steps_run_vehicle_audio_between_ambient_and_sfx_for_every_campaign_map(self):
         bm = load("build_map")
         order = list(bm.steps("a30"))
         self.assertLess(order.index("audio"), order.index("vehicle-audio"))
         self.assertLess(order.index("ambient"), order.index("vehicle-audio"))
         self.assertLess(order.index("vehicle-audio"), order.index("sfx"))
         self.assertEqual(bm.steps("a30")["vehicle-audio"][-2:], ["--map", "a30"])
-        for name in ("b40", "c40"):
-            self.assertNotIn("vehicle-audio", bm.steps(name))
-        self.assertIn("vehicle-audio", bm.steps("b30"))   # work item K2
-        self.assertNotIn("vehicle-audio", (ROOT / "tools/assets/build_a10.py").read_text(encoding="utf-8"))   # a10: cutscene cards, no gameplay vehicles
+        for name in ("b30", "b40", "c40", "d40"):   # K2; a map without gameplay vehicles still has the loops of its machines
+            order = list(bm.steps(name))
+            self.assertLess(order.index("ambient"), order.index("vehicle-audio"), name)
+            self.assertLess(order.index("vehicle-audio"), order.index("sfx"), name)
+            self.assertEqual(bm.steps(name)["vehicle-audio"][-2:], ["--map", name])
+        a10 = load("build_a10")
+        steps = list(a10.STEPS)
+        self.assertLess(steps.index("ambient"), steps.index("vehicle-audio"))                                    # a10: cutscene cards, no gameplay vehicles, but machines
+        self.assertLess(steps.index("vehicle-audio"), steps.index("sfx"))
+        self.assertEqual(a10.STEPS["vehicle-audio"][-2:], ["--map", "a10"])
 
     def test_staging_takes_the_bank_but_no_json(self):
         bm = load("build_map")
@@ -319,16 +411,21 @@ class A30BakeTests(unittest.TestCase):
         return [self.bank["atts"][t["att_first"] + i] for i in range(t["att_count"])]
 
     def test_one_type_row_per_palette_entry(self):
-        self.assertEqual(len(self.bank["types"]), len(self.paths))
-        self.assertEqual([t["vehicle_type"] for t in self.bank["types"]], [t["vehicle_type"] for t in self.veh["model"]["types"]])
+        n = len(self.paths)                                                                       # the vehicle rows first, then the machine types (version 3)
+        self.assertGreater(len(self.bank["types"]), n)
+        self.assertEqual([t["vehicle_type"] for t in self.bank["types"][:n]], [t["vehicle_type"] for t in self.veh["model"]["types"]])
+        self.assertTrue(all(t["vehicle_type"] == va.MACHINE for t in self.bank["types"][n:]))
+        self.assertEqual({m["type"] for m in self.bank["machines"]}, set(range(n, len(self.bank["types"]))))
 
     def test_every_lsnd_attachment_of_the_flown_vehicles_is_there_with_its_function(self):
         want = {r"vehicles\warthog\warthog": [2], r"vehicles\banshee\banshee": [3, 2], r"vehicles\pelican\pelican": [2, 0, 1],
                 r"vehicles\c_dropship\c_dropship": [2], r"vehicles\lifepod_entry\lifepod_entry": [-1], r"vehicles\lifepod\lifepod": []}
         for path, functions in want.items():
             self.assertEqual([a["function"] for a in self.atts_of(path)], functions, path)
-        self.assertEqual(len(self.bank["atts"]), 8)
+        n = len(self.paths)
+        self.assertEqual(sum(t["att_count"] for t in self.bank["types"][:n]), 8)
         self.assertEqual(sum(1 for a in self.bank["atts"] if a["loop"] < 0), 0)                  # every attachment has a clip
+        self.assertTrue(all(a["tier"] == 3 for t in self.bank["types"][:n] for a in self.bank["atts"][t["att_first"]:t["att_first"] + t["att_count"]]))   # vehicle_engine
         by_path = {a["type"] + "|" + a["lsnd"]: a for a in self.report["attachments"]}
         self.assertIn(r"vehicles\c_dropship\c_dropship|sound\sfx\vehicles\covydrop", by_path)
         self.assertEqual(by_path[r"vehicles\c_dropship\c_dropship|sound\sfx\vehicles\covydrop"]["skipped_tracks"], 1)   # covydrop2 is left out
@@ -336,18 +433,18 @@ class A30BakeTests(unittest.TestCase):
 
     def test_the_clips_fit_the_aica_loop_counter_and_the_stereo_wind_is_mono(self):
         entries = [e for b in self.blocks if b["name"].startswith(va.BLOCK_LOOP) for e in b["entries"]]
-        self.assertEqual(len(entries), 8)
+        self.assertGreaterEqual(len(entries), 8 + 4)                                                # the vehicles' eight and the machines' (a30: bridge, beam emitter, computers)
         for e in entries:
             self.assertEqual(e["channels"], 1)
             self.assertLessEqual(e["samples"], 65534)
             self.assertEqual(e["offset"] % 32, 0)
             self.assertTrue(e["loop"])
-        self.assertEqual({e["tag"] for e in entries}, {1349, 1491, 1493, 1639, 1641, 1643, 1661, 1707})
+        self.assertLessEqual({1349, 1491, 1493, 1639, 1641, 1643, 1661, 1707}, {e["tag"] for e in entries})
         wind = next(e for e in entries if e["tag"] == 1641)                                        # pelican_wind: a stereo pair in the tag
         self.assertEqual(wind["channels"], 1)
         covy = next(e for e in entries if e["tag"] == 1661)                                        # covydrop: 116448 samples in the tag
         self.assertEqual((covy["rate"], covy["samples"]), (7350, 65528))
-        self.assertLessEqual(sum(e["size"] for e in entries), 200 * 1024)
+        self.assertLessEqual(sum(e["size"] for e in entries), 300 * 1024)                          # 194 KB of vehicle loops + 98 KB of machine loops
 
     def test_the_pitch_range_and_numbers_come_from_the_tags(self):
         warthog = self.atts_of(r"vehicles\warthog\warthog")[0]
@@ -415,7 +512,53 @@ class A30BakeTests(unittest.TestCase):
         self.assertEqual(areas["runtime_over_budget"], [])
         for area, row in areas["runtime"].items():
             self.assertLess(row["total"], areas["runtime_budget_bytes"], area)
-        self.assertLess(max(self.report["resident_bytes_per_area"].values()), 256 * 1024)         # the vehicle loops, one area
+        self.assertLess(max(self.report["resident_bytes_per_area"].values()), 320 * 1024)         # the vehicle and machine loops, one area
+
+
+A10 = ROOT / "assets_build" / "a10"
+A50 = ROOT / "assets_build" / "a50"
+
+
+@unittest.skipUnless((A10 / "sfx" / "vehsfx.bin").exists() and (A50 / "sfx" / "vehsfx.bin").exists() and (A10 / "vehicle_audio" / "vehicle_audio_report.json").exists(),
+                     "machine loops not built (python tools/assets/vehicle_audio.py --map a10 / a50)")
+class MachineBakeTests(unittest.TestCase):
+    """docs/AUDIO.md "Machine and control loops": the lsnd attachments of the machines and controls the scenario places."""
+    def machine_types(self, name):
+        bank = va.unpack((ROOT / "assets_build" / name / "sfx" / "vehsfx.bin").read_bytes())
+        return bank, [t for t in bank["types"] if t["vehicle_type"] == va.MACHINE]
+
+    def test_a10_has_no_vehicle_rows_and_four_machine_types(self):
+        bank, machines = self.machine_types("a10")
+        self.assertEqual((len(bank["types"]), len(machines), len(bank["machines"])), (4, 4, 4))                 # klaxon, airlock, blast door, shield generator
+        self.assertEqual(sorted(a["tier"] for a in bank["atts"]), [1, 2, 2, 2])                                  # device machinery 1, device door 2
+        by_mode = sorted(tuple(m[2] for m in t["modes"]) for t in machines)
+        self.assertIn((5, 4, 4, 0), by_mode)                                                                     # a door: locked, change in position twice
+        self.assertIn((1, 1, 1, 0), by_mode)                                                                     # the klaxon: power
+        doors = [bank["atts"][t["att_first"]] for t in machines if tuple(m[2] for m in t["modes"]) == (5, 4, 4, 0)]
+        self.assertEqual({a["function"] for a in doors}, {1})                                                    # b in = the door's change in position, off with function 2
+        self.assertTrue(all(a["loop"] >= 0 and a["marker"] == -1 and a["max_dist"] == 5.0 for a in bank["atts"]))
+        self.assertEqual([r["type"] for r in bank["machines"]], [0, 1, 2, 3])
+        self.assertEqual([t["att_count"] for t in bank["types"]], [1, 1, 1, 1])
+        self.assertTrue(all(s["tag"] == va.NONE32 for s in bank["shots"]))
+
+    def test_the_machine_loops_are_mono_playable_blocks_of_the_areas_with_placements(self):
+        blocks = json.loads((A10 / "sfx" / va.SIDE_FILE).read_text())["blocks"]
+        loops = [e for b in blocks if b["name"].startswith(va.BLOCK_LOOP) for e in b["entries"]]
+        self.assertEqual(len(loops), 4)
+        self.assertTrue(all(e["channels"] == 1 and e["samples"] <= 65534 and e["loop"] and e["offset"] % 32 == 0 for e in loops))
+        self.assertLess(max(json.loads((A10 / "vehicle_audio" / "vehicle_audio_report.json").read_text())["resident_bytes_per_area"].values()), 64 * 1024)
+
+    def test_a50_holo_loops_are_always_on_and_the_prison_door_follows_its_motion(self):
+        bank, machines = self.machine_types("a50")
+        n = len(bank["types"]) - len(machines)
+        self.assertEqual(len(machines), 6)                                                                       # holo control / dual / command / map / sphere, prison door
+        self.assertGreater(n, 0)                                                                                 # the vehicles come first
+        atts = [bank["atts"][t["att_first"]] for t in machines]
+        self.assertEqual(sorted(a["function"] for a in atts), [-1, -1, -1, -1, -1, 1])
+        self.assertTrue(all(a["tier"] == 2 for a in atts))                                                       # device_door class
+        for t in machines:
+            for f in bank["fns"][t["fn_first"]:t["fn_first"] + t["fn_count"]]:
+                self.assertEqual(f["wave"], 0)                                                                   # the shader functions (noise, jitter, cosine) are inert rows
 
 
 class RuntimeTests(unittest.TestCase):

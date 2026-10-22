@@ -270,7 +270,7 @@ def effect_info(pack, tag):
 
 DEVFX_KEYS = ("open", "close", "opened", "closed", "depowered", "repowered", "delay effect")   # devi positive_start, negative_start, positive_stop, negative_stop, depowered, repowered, delay (device_definitions.h :63-71)
 CONTROL_FX_KEYS = ("on", "off", "deny")                                                         # ctrl on / off / denied effect (device_controls.c :205-216)
-DEVFX_ROW = "<11I"   # campaign/devfx.bin 'DCDX' rows, 44 bytes (src/devices.h device_fx_*): object name, then the 7 device effects, then on / off / denied (NONE for a machine)
+DEVFX_ROW = "<12I"   # campaign/devfx.bin 'DCDX' rows, 48 bytes (src/devices.h device_fx_*): object name, the 7 device effects, on / off / denied (NONE for a machine), the machine or control tag index
 
 
 def device_effect_sound(pack, node, key):
@@ -283,11 +283,19 @@ def device_effect_sound(pack, node, key):
     return effect_info(pack, ref.id)[0] if cls == "effe" else NONE
 
 
-def device_fx_row(pack, node, name_index, keys):
-    """One DCDX row, None when the device plays no sound."""
+def has_lsnd_attachment(pack, node):
+    """The tag has a looping sound attachment (objects.c attachments_new): vehsfx.bin version 3 (tools/assets/vehicle_audio.py) bakes its loops, found by the tag index."""
+    try: attachments = node["attachments"]
+    except KeyError: return False   # a hand-made node of a unit test
+    return any(a["type"] and pack.tags[a["type"].id].cls == "lsnd" for a in attachments)
+
+
+def device_fx_row(pack, node, name_index, keys, tag=NONE):
+    """One DCDX row, None when the device plays no effect sound and its tag has no looping sound."""
     sounds = [device_effect_sound(pack, node, k) for k in keys]
     sounds += [NONE] * (10 - len(sounds))
-    return struct.pack(DEVFX_ROW, name_index, *sounds) if any(s != NONE for s in sounds) else None
+    if not any(s != NONE for s in sounds) and not has_lsnd_attachment(pack, node): return None
+    return struct.pack(DEVFX_ROW, name_index, *sounds, tag)
 
 
 def devfx_blob(rows):
@@ -1921,7 +1929,7 @@ def machine_row(pack, inv, scn, placement, obj, name_index, bsp, is_door, stats)
     off = node["bounding offset"]
     flags = int(is_door) | (0 if mflags & 1 else 2) | dflags << 8 | mflags << 16
     stats["types"][kind] = stats["types"].get(kind, 0) + 1
-    stats["devfx"].append(device_fx_row(pack, node, name_index, DEVFX_KEYS))
+    stats["devfx"].append(device_fx_row(pack, node, name_index, DEVFX_KEYS, obj))
     if graph == NONE:
         stats["no_graph"] += 1
     if bsp == NONE:
@@ -1989,7 +1997,7 @@ def control_rows(pack, inv, scn, next_object_id, bsp_of, stats):
         if not radius > 0:
             raise ValueError(f"{pack.tags[obj].path}: bounding radius {radius}")
         stats["types"]["control"] = stats["types"].get("control", 0) + 1
-        stats["devfx"].append(device_fx_row(pack, node, name_index, DEVFX_KEYS + CONTROL_FX_KEYS))
+        stats["devfx"].append(device_fx_row(pack, node, name_index, DEVFX_KEYS + CONTROL_FX_KEYS, obj))
         bsp = bsp_of(placement["position"])
         doors.append(struct.pack(DOOR_ROW, name_index, model, bsp, 2 | dflags << 8, *placement["position"], placement["rotation"][0],
                                  0.6, 1.8, position, power,

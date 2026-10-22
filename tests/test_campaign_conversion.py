@@ -573,28 +573,33 @@ class HostRuntimeTests(unittest.TestCase):
 
     def test_real_devfx_rows_name_machine_sounds(self):
         """devfx.bin ('DCDX', src/devices.h device_fx_load): per machine and control row the snd! of its open / close / opened / closed / depowered / repowered /
-        delay effect and, for a control, its on / off / denied effect (OpenCE devices.c device_effect_new :929, device_update :485-524, device_controls.c :205-216)."""
+        delay effect and, for a control, its on / off / denied effect (OpenCE devices.c device_effect_new :929, device_update :485-524, device_controls.c :205-216),
+        and the tag index of the machine or control: vehsfx.bin version 3 finds its looping sounds by it (a row exists for a device with an lsnd attachment too)."""
         for name in ("a10", "a50", "b30"):
             path = ROOT / "assets_build" / name / "campaign" / "devfx.bin"
             if not path.exists(): self.skipTest("local runtime package absent")
             blob = path.read_bytes()
             self.assertEqual(b"DCDX", blob[:4])
             count, = struct.unpack_from("<I", blob, 4)
-            self.assertEqual(8 + count * 44, len(blob))
+            self.assertEqual(8 + count * 48, len(blob))
             pkg = cc.read_package(ROOT / "assets_build" / name / "campaign" / f"{name}.dccp")
             names = {row[0] for row in pkg["doors"]}
-            rows = [struct.unpack_from("<11I", blob, 8 + 44 * i) for i in range(count)]
+            rows = [struct.unpack_from("<12I", blob, 8 + 48 * i) for i in range(count)]
             self.assertTrue(rows)
             self.assertLessEqual({r[0] for r in rows}, names)                                   # every row is a machine or control of the package
             self.assertEqual(len({r[0] for r in rows}), count)
-            self.assertTrue(all(any(t != 0xFFFFFFFF for t in r[1:]) for r in rows))              # a row exists only for a device that makes a sound
-            tags = {t for r in rows for t in r[1:] if t != 0xFFFFFFFF}
+            self.assertTrue(all(r[11] != 0xFFFFFFFF for r in rows))                              # every row names its machine or control tag
+            tags = {t for r in rows for t in r[1:11] if t != 0xFFFFFFFF}
             self.assertTrue(tags)
             if name != "a10":
                 manifest = json.loads((ROOT / "assets_build" / name / "audio" / "audio_manifest.json").read_text(encoding="utf-8"))
                 known = {e["tag"] for e in manifest["entries"]}
                 self.assertLessEqual(tags, known, name)                                          # every sound is in the converted audio
             self.assertLess(len(tags), 40, name)                                                 # a few small clips: the loader preloads them all
+            bank = ROOT / "assets_build" / name / "sfx" / "vehsfx.bin"
+            if bank.exists():                                                                    # the machine types of the baked loops are tags of these rows
+                import vehicle_audio as va
+                self.assertLessEqual({m["tag"] for m in va.unpack(bank.read_bytes()).get("machines", [])}, {r[11] for r in rows}, name)
 
     def test_real_a10_wakes_name_dormant_tracks(self):
         path = ROOT / 'assets_build/a10/campaign/a10.dccp'

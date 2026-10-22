@@ -128,8 +128,17 @@ void device_controls_clear_area(device_controls_t *t);
 enum { DEVICE_FX_OPEN, DEVICE_FX_CLOSE, DEVICE_FX_OPENED, DEVICE_FX_CLOSED, DEVICE_FX_DEPOWERED, DEVICE_FX_REPOWERED, DEVICE_FX_DELAY,
        DEVICE_FX_ON, DEVICE_FX_OFF, DEVICE_FX_DENY, DEVICE_FX_KINDS };   /* devi positive start, negative start, positive stop, negative stop, ..., ctrl on / off / denied */
 typedef struct { uint32_t id, tag; uint8_t kind; float pos[3]; } device_sound_t;   /* the device (object name), the snd! tag, DEVICE_FX_*, its bounding sphere centre */
-/* Parses a DCDX blob (rows of 44 bytes: object name u32, DEVICE_FX_KINDS snd! tags u32, 0xFFFFFFFF none). 0 when valid; NULL, a bad file or a map without devfx.bin leaves the table empty (-1). */
+/* Parses a DCDX blob (rows of 48 bytes: object name u32, DEVICE_FX_KINDS snd! tags u32, 0xFFFFFFFF none, the machine or control tag index u32: the loops of
+ * vehsfx.bin version 3 are found by it). 0 when valid; NULL, a bad file or a map without devfx.bin leaves the table empty (-1). */
 int device_fx_load(const void *blob, size_t size);
+/* Row i of the table (every placed machine or control whose tag has an effect sound or an lsnd attachment): its object name and tag index. */
+unsigned device_fx_count(void);
+int device_fx_row(unsigned i, uint32_t *object, uint32_t *tag);
+/* The looping sounds' view of a device (devices.c device_export_function_values :273-345), each 0..1: power, |power velocity| / its maximum, position,
+ * |position velocity| / its maximum, delay ticks / delay. 0 when the device is not valid. */
+int devices_function_inputs(const devices_t *d, unsigned id, float out[5]);
+/* The placement frame devices_bind was given (origin, row major rotation); 0 when the device was never bound. Kept outside devices_t (a checkpoint copy). */
+int devices_frame(const devices_t *d, unsigned id, float origin[3], float r[9]);
 /* The distinct snd! tags of the table (the level preloads them: sfx_play plays resident clips only), at most `max`; returns the count. */
 unsigned device_fx_tags(uint32_t *out, unsigned max);
 /* Next queued event of a device bound into the loaded BSP (pos is its centre); 0 when none. */
