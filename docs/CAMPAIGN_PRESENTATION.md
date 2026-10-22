@@ -1406,3 +1406,11 @@ centre on a position timer of 0) and for `camera_set` (`scam_obs`; after a relat
 trig is off by up to 0.01 rad, which would leave a camera at rest off its point). Departures: no `observer_check_penetration` on the baked
 cutscenes' relative points, no water skin nudge, the focus velocity term (0 for scripted cameras) not kept. Host test: `tests/cam_observer_test.c`.
 Boot checks: the a30 lifepod landing, the title ring, x10's moving shots (bridge, hangar), x30's relative shots.
+
+**Scope cut (user ruling 2026-10-21, departure).** With the observer on every camera, the user saw every shot rubber-band; the source audit found no
+port divergence (the carry-over of speed into the next `camera_set` is OpenCE's own), so this is a departure made on the user's word, with no Dreamcast
+reason. The observer now runs only on: the title's `ring_loop` (`scene.c`), the a30 intro's `camera_set` points (`intro_*`, the lifepod landing;
+`level.c script_camera_set`, `scam_obs_on`), and x10's opening flyby (scene 0 while the BSP is `a10_space`; `level.c play_campaign_scene`). Every
+other camera, including x10 from the Autumn's interior on, is the pre-observer motion again: a cutscene follows `cinematic.c`'s frame eye / angles,
+and an in-level `camera_set` eases from rest with smootherstep. Cuts (0 ticks, or under 30) stay cuts on both paths.
+Boot checks: a30 intro smooth; x10 flyby smooth, then hard keyframes inside the Autumn; a10 cryo, x20, x30 and the a30 bridge cutscene as before 0d5df5d.

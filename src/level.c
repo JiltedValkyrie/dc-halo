@@ -2839,13 +2839,26 @@ static void scam_obs_params(const float p[7], cam_obs_params_t *t) {
     memcpy(t->focus,p,12);t->fov=p[6];
     cam_obs_axes(p[3],p[4],p[5],t->forward,t->up);
 }
+/* USER RULING 2026-10-21 (departure, no Dreamcast reason: the observer everywhere read as a rubber band): only the a30 intro's points (`intro_*`, the
+ * lifepod landing) run on the observer; every other camera_set is the pre-observer ease from rest (a cut stays a cut). docs/CAMPAIGN_PRESENTATION.md. */
+static int scam_obs_on;
 static void script_camera_set(uint32_t index, float ticks) {
     if(index>=camera_point_count) return;
     ticks=ticks>0.0f && ticks<32768.0f ? (float)(((int)ticks/30)*30) : 0.0f;
     const camera_point_t *c=&camera_points[index];
     const float to[7]={c->pos[0],c->pos[1],c->pos[2],c->yaw,c->pitch,c->roll,c->fov};
-    /* the observer goes on from where the camera is: after a relative / first person / dead camera (which wrote scam.cur themselves) it starts there */
-    if(!scam.have || scam.rel_name || scam.fp_name) {
+    const map_info_t *mi=map_info(map_current());
+    if(!(mi && !strcmp(mi->id,"a30") && !strncmp(c->name,"intro_",6))) {
+        scam_obs_on=0;
+        scam.rel_name=0;scam.fp_name=0;
+        memcpy(scam.to,to,sizeof(to));
+        if(!scam.have || ticks<=0.0f) { memcpy(scam.cur,to,sizeof(to));scam.timer=scam.total=0.0f;scam.have=1; }
+        else { memcpy(scam.from,scam.cur,sizeof(scam.from));scam.timer=scam.total=ticks*(1.0f/30.0f); }
+        return;
+    }
+    /* the observer goes on from where the camera is: after a relative / first person / dead camera (which wrote scam.cur themselves) or an eased point it starts there */
+    if(!scam_obs_on || !scam.have || scam.rel_name || scam.fp_name) {
+        scam_obs_on=1;
         cam_observer_reset(&scam_obs);
         if(scam.have) { cam_obs_params_t from;scam_obs_params(scam.cur,&from);cam_observer_command(&scam_obs,&from,0.0f,0); }
     }
@@ -2862,6 +2875,18 @@ static void script_camera_set(uint32_t index, float ticks) {
 /* camera_set's motion: OpenCE's observer (src/cam_observer.h) re-plans its quintic every update from the camera's position, speed and acceleration,
  * so a camera_set that arrives while one is still moving carries the motion on (the old restart from rest stalled at every keyframe: a30 intro). */
 static void script_camera_update(float dt) {
+    if(!scam_obs_on) {   /* the pre-observer ease: smootherstep from the pose at the camera_set, the short way round for yaw and roll */
+        if(scam.timer<=0.0f || scam.rel_name || scam.fp_name) return;   /* a relative / first person camera writes scam.cur itself */
+        scam.timer-=dt;
+        float t=scam.timer>0.0f ? 1.0f-scam.timer/scam.total : 1.0f,k=t*t*t*(t*(t*6.0f-15.0f)+10.0f);
+        for(int i=0;i<7;i++) {
+            float d=scam.to[i]-scam.from[i];
+            if(i==3 || i==5) d-=6.2831853f*roundf(d*(1.0f/6.2831853f));
+            scam.cur[i]=scam.from[i]+d*k;
+        }
+        if(scam.timer<0.0f) scam.timer=0.0f;
+        return;
+    }
     if(!scam.have || scam.rel_name || scam.fp_name) return;
     cam_observer_update(&scam_obs,dt);
     float f[3],u[3];
@@ -16341,11 +16366,25 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         near_z=world_near_z;
         /* OpenCE's observer (src/cam_observer.h, camera/observer.c): every CAMERA event is a command the camera eases to from where it is and how it
          * moves, never from rest (the straight lerp stalled and restarted at every keyframe). A relative point (camera_set_relative) follows its object's
-         * bounding sphere centre every tick; gone, the camera holds (OpenCE breaks out). The observer runs on the scene clock (held through a BSP load). */
-        {
+         * bounding sphere centre every tick; gone, the camera holds (OpenCE breaks out). The observer runs on the scene clock (held through a BSP load).
+         * USER RULING 2026-10-21 (departure, no Dreamcast reason): only x10's opening flyby (scene 0 while the BSP is a10_space, 7) runs on the observer;
+         * from the Autumn's interior on, and in every other cutscene, the camera is cinematic.c's pre-observer pose (frame eye / yaw / pitch / roll / fov). */
+        if(!(scene==0 && frame->bsp==7)) {
+            cam_observer_reset(&cine_obs);
+            if(frame->focus_object==UINT32_MAX) memcpy(cam,frame->eye,12);
+            else {   /* hs camera_set_relative: the point follows the object's bounding sphere centre (cinematic.h focus_object); gone, the eye holds */
+                float centre[3];
+                if(cinematic_focus(frame,centre))
+                    for(int k=0;k<3;k++) cam[k]=frame->focus_from[k]+(centre[k]+frame->focus_point[k]-frame->focus_from[k])*frame->focus_t;
+            }
+            cinematic_note_eye(cam);
+            yaw=frame->yaw;pitch=frame->pitch;camera_roll=frame->roll;
+            frame_fov=frame->fov;
+            cine_obs_elapsed=frame->elapsed;
+        } else {
             float centre[3];
             const int rel=frame->focus_object!=UINT32_MAX,have_centre=rel && cinematic_focus(frame,centre);
-            if(frame->camera_serial!=cine_obs_serial && (!rel || have_centre)) {
+            if((frame->camera_serial!=cine_obs_serial || !cine_obs.valid) && (!rel || have_centre)) {
                 cine_obs_serial=frame->camera_serial;
                 cam_obs_params_t t;
                 memset(&t,0,sizeof(t));
