@@ -775,8 +775,9 @@ class WiringSourceRules(unittest.TestCase):
 
     def test_the_package_version_did_not_change(self):
         """P-B5 only appended events and predicates (a v5 package). CAMPAIGN_VERSION 6 (2026-10-20: 192 tracks, the sixth faction, the blind / deaf ops) changes no row either: a10.dccp, a30.dccp and a50.dccp differ from
-        their version 5 files by the version word only."""
-        self.assertIn("#define CAMPAIGN_VERSION 6u", (ROOT / "src/campaign.h").read_text())
+        their version 5 files by the version word only. CAMPAIGN_VERSION 7 (2026-10-22, 8607999: the spawn row's waypoint block moved to a table) changes the
+        spawn row, not the events and predicates P-B5 appended."""
+        self.assertIn("#define CAMPAIGN_VERSION 7u", (ROOT / "src/campaign.h").read_text())
 
 
 if __name__ == "__main__":

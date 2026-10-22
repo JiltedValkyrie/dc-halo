@@ -195,7 +195,7 @@ static void test_spawn_faction(void) {
         campaign_free(&c);
     }
     pkg_spawns = NULL; pkg_spawn_count = 0;
-    CHECK(CAMPAIGN_FACTION_LAST == 5 && CAMPAIGN_VERSION == 6 && CAMPAIGN_MAX_TRACKS == 192);
+    CHECK(CAMPAIGN_FACTION_LAST == 5 && CAMPAIGN_VERSION == 7 && CAMPAIGN_MAX_TRACKS == 192);
 }
 
 int main(void) {
