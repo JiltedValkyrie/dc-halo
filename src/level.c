@@ -42,6 +42,7 @@
 #include "gameplay.h"
 #include "devices.h"
 #include "objcoll.h"
+#include "vehcoll.h"
 #include "dialogue.h"
 #include "hud.h"
 #include "settings.h"
@@ -4362,8 +4363,10 @@ static void add_door_boxes(const model_t *m,unsigned id,const float pos[3],const
 
 /* bipmove_objects_fn of the level: the placed scenery (objcoll_gather) and the posed door panels near the sphere. A panel's node space -> world is the
  * device box's (placement rotation R, position, model -> node to_node): world -> node = to_node3 R^T (w - pos) + to_node.t, a rigid matrix (scale 1). */
+static int vehicle_objects_gather(const float center[3],float radius,int ignore,bipmove_object_t *out,int count,int cap);   /* the ship hulls (below, with the vehicles) */
 static int level_objects_gather(void *user,const float center[3],float radius,int ignore,bipmove_object_t *out,int cap) {
     int count=objcoll_features_loaded()?objcoll_gather(user,center,radius,ignore,out,cap):0;
+    count=vehicle_objects_gather(center,radius,ignore,out,count,cap);
     if(!door_feat_count || !campaign_mode) return count;
     for(unsigned i=0;i<devices.count && count<cap;i++) {
         const device_box_t *b=&devices.boxes[i];
@@ -4727,6 +4730,7 @@ static uint8_t *vehicle_paths_blob;   /* vehpaths.bin (P-C2): the baked recordin
 static vehicle_defs_t vehicle_defs;
 static int vehicle_ready;
 static vehicles_t vehicles;
+static vehcoll_t vehicle_coll;   /* VEHICLES B: the ship hulls (vehcoll.pak / vehfeat.pak), feature sources of the biped mover (docs/VEHICLES.md "Ship collision") */
 static uint8_t actor_vehicle[GP_MAX_ACTORS];   /* vehicle_riders_frame: vehicles.v[] slot + 1 the AI rider of this actor slot sits in, 0 on foot (OBJECT DISTANCE: the crew follows its vehicle's reach) */
 static float vehicle_accum;
 static int16_t vehicle_model[VEHICLE_TYPES_MAX];                                   /* models[] index per palette type, -1: not loaded in this BSP */
@@ -4775,6 +4779,7 @@ static void vehicle_player_clear(void) {
 
 
 static void vehicle_defs_free(void) {
+    vehcoll_free(&vehicle_coll);
     free(vehicle_blob);
     vehicle_blob = NULL;
     free(vehicle_paths_blob);
@@ -4825,6 +4830,37 @@ static void vehicle_defs_load(const char *path, const char *preview_path, const 
     }
     FILE *p = fopen(preview_path, "rb");   /* the marker is the file's existence; the build writes it only when asked (tools/assets/build_map.py) */
     if (p) { fclose(p); vehicle_preview = 1; printf("Vehicle preview: the Warthogs of each BSP are created at load (dev image)\n"); }
+}
+
+/* VEHICLES B: the hulls next to vehicles.bin. Missing or stale: the ships stay walk-through, as before. */
+static void vehicle_coll_load(const char *pak_path, const char *feat_path) {
+    vehcoll_free(&vehicle_coll);
+    if (!vehicle_ready) return;
+    if (vehcoll_load(&vehicle_coll, pak_path, feat_path, vehicle_defs.type_count)) { printf("vehcoll.pak missing or stale: the ships are walk-through\n"); return; }
+    printf("vehcoll: %u hull parts, %u bytes\n", (unsigned)vehicle_coll.part_count, (unsigned)vehcoll_bytes(&vehicle_coll));
+    if (vehicle_coll.part_count) bipmove_set_objects(level_objects_gather, NULL);
+}
+
+/* bipmove_objects_fn's ship part (level_objects_gather): OpenCE collision_move_pill sees every vehicle's coll model (physics/collisions.c:1847-1881, the living biped flags
+ * include vehicles); `ignore` is the walker's own vehicle (vehicle_walk_ignore). */
+static int vehicle_objects_gather(const float center[3], float radius, int ignore, bipmove_object_t *out, int count, int cap) {
+    if (!vehicle_ready || !vehicle_coll.part_count || !campaign_mode) return count;
+    return vehcoll_gather(&vehicle_coll, &vehicles, &vehicle_defs, center, radius, ignore, out, count, cap);
+}
+
+/* VEHICLES B: whether a type's hull is solid, and whether a point is inside vehicle vi's hull (vehicle_exit_fit, vehicle_exit_position's hull candidates). */
+typedef struct { float seat[3]; int vi; } vehicle_exit_ctx_t;   /* vehicle_exit_fit's ctx: the seat's world position and the vehicle slot */
+static int vehicle_hull_solid(unsigned type) { return type < vehicle_coll.type_count && vehicle_coll.types[type].part_count; }
+static int vehicle_hull_inside(int vi, const float p[3]) { return vehcoll_point_inside(&vehicle_coll, &vehicles, &vehicle_defs, vi, p); }
+
+/* The vehicle a walking actor does not collide with: the one it walks to board (the port's boarding walk ends at the floor under the seat marker, inside the hull; OpenCE
+ * walks to the entry point beside it, action_vehicle_find_destination) or sits in. VEHCOLL_IGNORE_BASE + slot, -1 none. */
+static int vehicle_walk_ignore(unsigned spawn, int slot) {
+    if (!vehicle_ready || !vehicle_coll.part_count) return -1;
+    const int r = spawn != GP_INVALID_ID ? vehicle_board_find(&vehicles, spawn) : -1;
+    if (r >= 0 && vehicles.board[r].vehicle >= 0) return VEHCOLL_IGNORE_BASE + vehicles.board[r].vehicle;
+    if (slot >= 0 && slot < GP_MAX_ACTORS && actor_vehicle[slot]) return VEHCOLL_IGNORE_BASE + actor_vehicle[slot] - 1;
+    return -1;
 }
 
 /* The marker table row of a vehicle model (DCMD: name[32], node s16, region u8, perm u8, rotation quat, translation, 68 B): its node and
@@ -12960,6 +12996,7 @@ static float bip_world_clip(const float origin[3],const float pos[3],float radiu
 /* One step of a body that keeps state, then the door panel clip. pos = feet. Returns 1 when blocked. */
 static int bip_step(unsigned body,const amove_body_t *who,float pos[3],const float delta[3]) {
     float origin[3];memcpy(origin,pos,12);
+    bipmove_set_ignore_object(vehicle_walk_ignore(who->id,(int)body));   /* VEHICLES B: not the hull of the vehicle it boards or rides */
     int blocked=amove_step(body,who,gameplay.tick,pos,delta);
     float radius=amove_radius(who),lift=amove_origin_lift(who),n[3];
     float f=bip_world_clip(origin,pos,radius,lift,n);
@@ -12978,13 +13015,16 @@ static int bip_step(unsigned body,const amove_body_t *who,float pos[3],const flo
         }
         blocked=1;
     }
+    bipmove_set_ignore_object(-1);
     return blocked;
 }
 /* The stateless walk of a kind (steering probes, a body with no slot): nothing is stored. Returns 1 when blocked. */
 static int bip_probe(const amove_body_t *who,float pos[3],const float delta[3],float *reach) {
     float origin[3];memcpy(origin,pos,12);
     float r=1.0f;
+    bipmove_set_ignore_object(vehicle_walk_ignore(who->id,-1));   /* VEHICLES B: a boarding walk's probes see the same hulls as its steps */
     int blocked=amove_probe_reach(who,pos,delta,&r);
+    bipmove_set_ignore_object(-1);
     float n[3],f=bip_world_clip(origin,pos,amove_radius(who),amove_origin_lift(who),n);
     if(f<1.0f) { for(int k=0;k<3;k++) pos[k]=origin[k]+(pos[k]-origin[k])*f;blocked=1;r*=f; }
     if(reach) *reach=r;   /* the share of the walk the body got along its own path (a slope is not a block), then the door / prop clip */
@@ -14667,18 +14707,21 @@ static int vehicle_exit_hint(unsigned type, int seat, float out[3]) {
     return 1;
 }
 
-/* The body test of vehicle_exit_position: a floor under the point, head room, and nothing solid between the seat and the spot (the BSP only: vehicles
- * are not solids for on-foot units in v1, adaptation 12). ctx is the seat's world position. feet = the feet sphere's centre on the floor. */
+/* The body test of vehicle_exit_position: a floor under the point, head room, and nothing solid between the seat and the spot (the BSP), and since VEHICLES B
+ * the body's two spheres outside the hull of the vehicle it leaves (units/bipeds.c:1346-1368 biped_exit_seat_end: biped_fix_position against that vehicle).
+ * ctx is the seat's world position and the vehicle slot. feet = the feet sphere's centre on the floor. */
 static int vehicle_exit_fit(void *ctx, const float p[3], float feet[3]) {
-    const float *seat = ctx;
+    const vehicle_exit_ctx_t *c = ctx;
     float pos[3] = { p[0], p[1], p[2] + 0.4f }, top[3];
     coll_trace_t t;
     if (!coll_ground(pos, 3.0f)) return 0;
     memcpy(top, pos, 12);
     top[2] += 0.05f;
     if (coll_trace_body(pos, top, &t) && t.fraction < 1.0f) return 0;
-    float from[3] = { seat[0], seat[1], pos[2] };
+    float from[3] = { c->seat[0], c->seat[1], pos[2] };
     if (coll_trace_body(from, pos, &t) && t.fraction < 1.0f) return 0;
+    const float head[3] = { pos[0], pos[1], pos[2] + COLL_HEAD };
+    if (vehicle_hull_inside(c->vi, pos) || vehicle_hull_inside(c->vi, head)) return 0;
     memcpy(feet, pos, 12);
     return 1;
 }
@@ -14689,11 +14732,12 @@ static int vehicle_player_exit_point(float feet[3]) {
     const vehicle_t *v = &vehicles.v[player_vehicle];
     if (!v->created || vehicle_player_seat(v) != player_seat || v->type >= VEHICLE_TYPES_MAX || player_seat >= VEHICLE_MAX_SEATS) return 0;
     const vehicle_marker_t *mk = &vehicle_seat_marker[v->type][player_seat];
-    float seat_w[3], hint[3];
-    vehicle_model_to_world(&vehicle_defs, v, mk->ok ? mk->pos : (const float[3]){ 0, 0, 0 }, seat_w);
-    vehicle_body_t body = { vehicle_exit_fit, seat_w, COLL_RADIUS };
+    float hint[3];
+    vehicle_exit_ctx_t ctx = { { 0, 0, 0 }, player_vehicle };
+    vehicle_model_to_world(&vehicle_defs, v, mk->ok ? mk->pos : (const float[3]){ 0, 0, 0 }, ctx.seat);
+    vehicle_body_t body = { vehicle_exit_fit, &ctx, COLL_RADIUS, vehicle_hull_solid(v->type) };
     if (vehicle_exit_position(&vehicle_defs, v, player_seat, mk, vehicle_exit_hint(v->type, player_seat, hint) ? hint : NULL, &body, feet)) return 1;
-    memcpy(feet, seat_w, 12);
+    memcpy(feet, ctx.seat, 12);
     return 1;
 }
 
@@ -14941,11 +14985,11 @@ static int vehicle_seat_exit_spot(int vi, int seat, float feet[3]) {
     const vehicle_t *v = &vehicles.v[vi];
     if (!v->created || v->type >= VEHICLE_TYPES_MAX || seat < 0 || seat >= VEHICLE_MAX_SEATS) return 0;
     const vehicle_marker_t *mk = &vehicle_seat_marker[v->type][seat];
-    float seat_w[3];
-    vehicle_model_to_world(&vehicle_defs, v, mk->ok ? mk->pos : (const float[3]){ 0, 0, 0 }, seat_w);
-    vehicle_body_t body = { vehicle_exit_fit, seat_w, COLL_RADIUS };
+    vehicle_exit_ctx_t ctx = { { 0, 0, 0 }, vi };
+    vehicle_model_to_world(&vehicle_defs, v, mk->ok ? mk->pos : (const float[3]){ 0, 0, 0 }, ctx.seat);
+    vehicle_body_t body = { vehicle_exit_fit, &ctx, COLL_RADIUS, vehicle_hull_solid(v->type) };
     if (vehicle_exit_position(&vehicle_defs, v, seat, mk, NULL, &body, feet)) return 1;
-    memcpy(feet, seat_w, 12);
+    memcpy(feet, ctx.seat, 12);
     return 1;
 }
 
@@ -15265,7 +15309,7 @@ static void vehicle_runover_frame(void) {
     const float damage = 0.5f * (amount[1] + amount[2]);   /* damage.c:1471 with scale 1: random(lo, hi); the data has lo == hi */
     for (int vi = 0; vi < VEHICLE_MAX; vi++) {
         const vehicle_t *v = &vehicles.v[vi];
-        if (!v->created || v->at_rest || v->parent || v->type >= vehicle_defs.type_count || !vehicle_type_simulated(&vehicle_defs.types[v->type])) continue;
+        if (!v->created || v->at_rest || v->parent || v->type >= vehicle_defs.type_count || !vehicle_runs_over(&vehicle_defs.types[v->type])) continue;   /* VEHICLES B: the Banshee too */
         for (int slot = 0; slot < GP_MAX_ACTORS; slot++) {
             gameplay_actor_t *a = &gameplay.actors[slot];
             if (!a->occupied || a->state == GP_DEAD || (a->ai_flags & GP_AI_SEATED)) continue;
@@ -17428,6 +17472,7 @@ begin_map:
         placed_bodies_load(map_file("campaign/bodies.bin"));   /* missing: the map places no body dead (a10, the Alpha maps) */
         controls_load(map_file("campaign/controls.bin"));   /* missing: the map has no control */
         vehicle_defs_load(map_file("vehicles.bin"),map_file("vehicle_preview.flag"),map_file("vehpaths.bin"));   /* missing: no gameplay vehicles (a10, every map without VEHICLES) */
+        vehicle_coll_load(map_file("vehcoll.pak"),map_file("vehfeat.pak"));   /* after bipmove_set_objects above: the hulls register level_objects_gather too */
         camera_points_load(map_file("campaign/cameras.bin"));
         ai_free(&ai_data);
         ai_load(&ai_data,map_file("campaign/ai.bin"));   /* missing: the actors only do what gameplay.c does */

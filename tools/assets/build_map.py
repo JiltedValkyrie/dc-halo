@@ -105,6 +105,8 @@ def steps(name):
         order = list(table)
         order.insert(order.index("anims") + 1, "vehicles")
         table["vehicles"] = [T + "export_vehicles.py", *m]
+        order.insert(order.index("vehicles") + 1, "vehicle-collision")   # VEHICLES B: the ships' coll models for the biped mover (vehcoll.pak / vehfeat.pak), one row per vehicles.bin type
+        table["vehicle-collision"] = [T + "convert_vehicle_collision.py", *m]
         order.remove("attachments")   # the emitter templates of the vehicles.bin types read vehicles.json
         order.insert(order.index("vehicles") + 1, "attachments")
         # F7: the lsnd attachments of those vehicles (engines, dropship, Pelican, Banshee, lifepod): sfx/vehsfx.bin + the play blocks vehl<n> / vehs0.
@@ -206,7 +208,7 @@ def stage_map(name, disc):
     if (src / "bodymesh.bin").exists() and (src / "campaign" / "runtime_audit.json").exists():
         import body_mesh   # the lead's rule: a map over the floor tripwire drops its largest non-hero body mesh, never raises the tripwire
         body_mesh.fit(name)
-    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "anims.pak", "impostors.pak", "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin", "vehicles.bin", "vehpaths.bin"):
+    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "anims.pak", "impostors.pak", "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin", "vehicles.bin", "vehpaths.bin", "vehcoll.pak", "vehfeat.pak"):
         if (src / f).exists():
             copy(src / f, dst / f)
     if (src / "tags.pak").exists():

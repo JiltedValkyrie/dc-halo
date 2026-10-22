@@ -1038,7 +1038,7 @@ static void test_exit_position(void) {
     settle(vi, 600);
     const float radius = 0.2f;
     fit_ctx_t fc = { 0x1f, 0, { { 0 } } };
-    vehicle_body_t body = { fit_cb, &fc, radius };
+    vehicle_body_t body = { fit_cb, &fc, radius, 0 };
     float out[3], local[3];
     CHECK(vehicle_exit_position(&defs, v, 0, &mk[0], NULL, &body, out) && fc.calls == 1, "the first candidate fits");
     model_of(v, fc.seen[0], local);

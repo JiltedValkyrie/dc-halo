@@ -125,6 +125,7 @@ static vehicles_t vehicles;   /* level.c P-B3: the gameplay vehicles; the lifecy
 static float vehicle_accum;
 static uint32_t vehicle_retry_tick;
 static void vehicle_defs_load(const char *path, const char *preview, const char *paths) { (void)path; (void)preview; (void)paths; }
+static void vehicle_coll_load(const char *pak, const char *feat) { (void)pak; (void)feat; }   /* VEHICLES B: tests/test_vehcoll.py */
 static void vehicle_defs_free(void) {}
 static void vehicle_player_clear(void) {}   /* P-B4: the player's seat; the harness has none */
 static int vehicle_moving_near_player(void) { return 0; }   /* P-B5: game_safe_to_save's vehicle rule; no vehicles here */

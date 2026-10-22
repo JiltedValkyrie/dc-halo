@@ -166,6 +166,11 @@ int vehicles_load(vehicle_defs_t *defs, const void *blob, size_t size);
 /* 1 when the runtime simulates this type (v1: a jeep with the new mass point solver; the plane / fighter / scout / tank solvers and the
  * radius > 0 physics are phase C and stay kinematic). */
 int vehicle_type_simulated(const dcvh_type_t *t);
+/* VEHICLES B: a type whose OpenCE physics pushes and hurts living bipeds (physics/physics.c:2232 physics_update -> physics_compute_unit_collisions :1298, new physics only,
+ * radius <= 0): the simulated types, and the alien fighter (the Banshee, units/vehicles.c :2395 update_alien_fighter_physics_new) which the port flies kinematically.
+ * The Pelican and c_dropship (human plane, radius > 0: physics_update_old, no unit pass) and the lifepods (alien fighter, old physics) are not. */
+#define DCVH_VEHICLE_ALIEN_FIGHTER 5
+int vehicle_runs_over(const dcvh_type_t *t);
 /* work item J2b (a50): the covenant gun turret, vehicle_type 6 (units/vehicles.c :179 _vehicle_type_turret, update_turret_physics :1811 is physics_update over its four mass points and
  * nothing else). The port has no turret physics: the turret is a FIXED vehicle, created at its placement, dropped on the floor under it once (vehicle_create) and never moved, with one
  * gunner seat a squad unit takes (ai_go_to_vehicle) and the player does not (no turret weapon or projectile in weapons.bin, docs/VEHICLES.md "Gun turrets"). */
@@ -378,6 +383,8 @@ int vehicle_action_offer(vehicle_action_t *a, int result, int object, int seat, 
 
 /* The model-frame point `local` in the world (model origin = com - F * center_of_mass, vehicle_node_pose). */
 void vehicle_model_to_world(const vehicle_defs_t *defs, const vehicle_t *v, const float local[3], float out[3]);
+/* The same transform as a 3x4 row major matrix (world = m * (x y z 1)): columns forward, left, up, then the model origin. */
+void vehicle_model_matrix(const vehicle_defs_t *defs, const vehicle_t *v, float m[12]);
 /* unit_get_seat_entrance_point: entry = seat marker * (enter animation root, baked as enter_offset), exit = the seat marker. Both in the world.
  * Returns 0 for a seat the Chief cannot enter (DCVH_SEAT_NOT_ENTERABLE, no marker). */
 int vehicle_seat_points(const vehicle_defs_t *defs, const vehicle_t *v, int seat, const vehicle_marker_t *marker, float entry[3], float seat_pos[3]);
@@ -421,7 +428,7 @@ typedef struct {
     float move[3];                             /* base += accel * 2 (the pill is moved there, collision_fix_pill) */
     uint8_t damage;                            /* 1: cause the vehicle collision damage (the speed rule; the caller adds the 90 tick grace) */
 } vehicle_runover_t;
-/* 1 when vehicle vi (created, simulated, moving: not at rest, no parent) is in contact with the pill; base = the pill's bottom centre (feet + width). */
+/* 1 when vehicle vi (created, vehicle_runs_over, moving: not at rest, no parent) is in contact with the pill; base = the pill's bottom centre (feet + width). */
 int vehicle_runover(const vehicles_t *vs, const vehicle_defs_t *defs, int vi, const float base[3], float height, float width, const float biped_vel[3],
                     vehicle_runover_t *out);
 
@@ -442,12 +449,14 @@ void vehicle_exit_finish(vehicles_t *vs, int vi);
 
 /* Where the Chief lands. `fit` is the caller's body test: it gets a world point near the seat and returns 1 with the feet position on the floor under
  * it when the body fits there. Candidates in order: hint (the exit clip's last root offset in the seat marker frame, NULL for none), the left of the
- * seat, the right, above it, then the seat itself. The lateral candidates lie beyond the seat's side of the vehicle by the body radius, so the
- * player never lands inside the hull (vehicles are not solids for on-foot units in v1, adaptation 12). Returns 0 when nothing fits. */
+ * seat, the right, above it, then (hull set) left and right beside the bounding sphere, then the seat itself. The lateral candidates lie beyond the seat's
+ * side of the vehicle by the body radius; a vehicle with a solid hull (VEHICLES B: Pelican, c_dropship, Banshee) also needs the fit to refuse a spot
+ * inside it (level.c vehicle_exit_fit). Returns 0 when nothing fits. */
 typedef struct {
     int (*fit)(void *ctx, const float point[3], float feet[3]);
     void *ctx;
     float radius;                      /* the body's radius */
+    int hull;                          /* VEHICLES B: 1 when the vehicle's hull is solid (vehcoll.pak parts): two more candidates beside its bounding sphere, before the seat */
 } vehicle_body_t;
 int vehicle_exit_position(const vehicle_defs_t *defs, const vehicle_t *v, int seat, const vehicle_marker_t *marker, const float hint[3], const vehicle_body_t *body,
                           float out[3]);
