@@ -465,6 +465,7 @@ typedef struct {
     uint8_t area;                 /* CE fidelity F: _damage_area_of_effect_bit (area_damage): no parents walk, no vehicle pass-through (damage.c:1519, :1588) */
     uint8_t bypass;               /* CE fidelity F: _damage_bypasses_shields_bit (the pass-through to an AI driver, damage.c:1612) */
     uint8_t no_route;             /* CE fidelity F: already the vehicle's share (a pass-through): not walked to the parent again */
+    const float *point;           /* the hit on the actor's capsule (a shot or a blow): the per-shot mesh test starts here (body_test); NULL: the bands */
 } dmg_t;
 static int vehicle_cause_damage(gameplay_t *g, int vehicle, const dmg_t *d, const gameplay_hit_t *hit, const gameplay_world_t *world);
 static const gameplay_vehicle_ops_t *vehicle_ops;   /* CE fidelity F (gameplay.h gameplay_set_vehicle_ops): the vehicles in the combat world, NULL none */
@@ -676,6 +677,34 @@ static void emit_hurt(gameplay_t *g, const gameplay_actor_t *a, float body_fract
  * stands for the unit's standing collision height, so z / height is the tag fraction; the cyborg is looked at from the front, the port
  * does not know its facing); an area blast and an attached needle have no struck node: the body's indirect damage material. Only the
  * linear shield failure function is evaluated (the shipped marines use it). */
+/* The per-shot material test (body_mesh.h; docs/ENEMY_BEHAVIOUR.md "J0 / J1 / H1"): OpenCE's collision_model_test_vector on the posed collision
+ * model decides the struck material of every hit on a unit. The port picks the actor with its capsule, then asks level.c (gameplay_set_body_test)
+ * for the material of the ray through that actor's posed mesh. Dreamcast departures (CPU, docs): at most GP_BODY_TESTS_PER_TICK actor hits a tick
+ * are tested, the rest take the height bands; a ray that misses the mesh after hitting the capsule takes the bands too (OpenCE would miss the
+ * actor); the player's own body keeps the bands. The ray starts GP_BODY_RAY_BACK behind the capsule hit and spans the whole capsule. */
+static gameplay_body_test_fn body_test_fn;
+static uint32_t body_test_tick;
+static unsigned body_tests_now, body_capped_now, body_tests_last, body_capped_last;
+void gameplay_set_body_test(gameplay_body_test_fn fn) { body_test_fn = fn; }
+void gameplay_body_test_stats(unsigned *tested, unsigned *capped) { *tested = body_tests_last; *capped = body_capped_last; }
+#define GP_BODY_RAY_BACK 0.25f
+static int body_test(const gameplay_t *g, int slot, const gameplay_actor_t *a, const wpn_body_t *bt, const dmg_t *d, const gameplay_world_t *world) {
+    if (!body_test_fn || !world || !d->point || !d->dir || !bt || !wpn_body_at(0)) return -1;
+    if (g->tick != body_test_tick) {
+        body_tests_last = body_tests_now; body_capped_last = body_capped_now;
+        body_tests_now = body_capped_now = 0; body_test_tick = g->tick;
+    }
+    float d2 = d->dir[0] * d->dir[0] + d->dir[1] * d->dir[1] + d->dir[2] * d->dir[2];
+    if (!(d2 > 1.0e-8f) || !finite_float(d2)) return -1;   /* a zero direction never reaches an inverse square root */
+    if (body_tests_now >= GP_BODY_TESTS_PER_TICK) { body_capped_now++; return -1; }
+    body_tests_now++;
+    float inv = shz_inv_sqrtf(d2);
+    float dir[3] = { d->dir[0] * inv, d->dir[1] * inv, d->dir[2] * inv };
+    float from[3] = { d->point[0] - dir[0] * GP_BODY_RAY_BACK, d->point[1] - dir[1] * GP_BODY_RAY_BACK, d->point[2] - dir[2] * GP_BODY_RAY_BACK };
+    float length = GP_BODY_RAY_BACK + 2.0f * a->radius + a->height;
+    return body_test_fn(world->user, slot, (unsigned)(bt - wpn_body_at(0)), from, dir, length);
+}
+
 static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay_hit_t *hit, const float source[3],
                          uint32_t rumble_source, const gameplay_world_t *world) {
     gameplay_player_t *pl = &g->player;
@@ -740,8 +769,9 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
     int head = 0;
     float z_fraction = height > 0.0f ? (d->point_z - feet_z) / height : 0.0f;
     if (bt && !d->raw) {
-        int index = -1;
-        if (d->has_z) index = wpn_body_band_material(bt, a ? gameplay_damage_side(d->dir, yaw) : (unsigned)WPN_VIEW_FRONT, z_fraction);
+        int index = a ? body_test(g, body, a, bt, d, world) : -1;   /* the posed mesh first (J0 / J1 / H1), else the bands */
+        if (index >= (int)bt->material_count) index = -1;
+        if (index < 0 && d->has_z) index = wpn_body_band_material(bt, a ? gameplay_damage_side(d->dir, yaw) : (unsigned)WPN_VIEW_FRONT, z_fraction);
         if (index < 0 && bt->indirect_material != 0xFFu) index = bt->indirect_material;
         const wpn_body_material_t *m = index >= 0 ? wpn_body_material(bt, (unsigned)index) : NULL;
         if (m) {
@@ -1056,7 +1086,7 @@ int gameplay_hitscan_kind(gameplay_t *g, const float origin[3], const float dire
             gameplay_hit_t ctx;
             fill_hit(&ctx, kind <= GP_HIT_SCRIPTED ? kind : GP_HIT_BULLET, dir, point, body_part(point[2], a->pos, a->height), -1);
             dmg_t shot = { .amount = damage, .attacker = -1, .attacker_faction = GP_HUMAN, .slot = WPN_DAMAGE_IMPACT, .weapon = 1,
-                           .has_z = 1, .point_z = point[2], .dir = dir };
+                           .has_z = 1, .point_z = point[2], .dir = dir, .point = point };
             cause_damage(g, hit, &shot, &ctx, g->player_pos, GP_INVALID_ID, world);
             if (a->state != GP_DEAD && hostile(g, GP_HUMAN, a->faction)) {
                 a->target = -1; a->last_seen = 2.0f;
@@ -1463,7 +1493,7 @@ static void flat_shot(gameplay_t *g, gameplay_actor_t *a, int slot, const float 
     }
     float point[3] = { from[0] + dir[0] * nearest, from[1] + dir[1] * nearest, from[2] + dir[2] * nearest };
     dmg_t d = { .amount = damage, .attacker = slot, .attacker_faction = a->faction, .slot = WPN_DAMAGE_IMPACT, .weapon = 1,
-                .has_z = 1, .point_z = point[2], .dir = dir };
+                .has_z = 1, .point_z = point[2], .dir = dir, .point = point };
     if (hit == -1 && (hostile(g, a->faction, GP_HUMAN) || g->friendly_fire)) {
         cause_damage(g, -1, &d, NULL, a->pos, a->variant_tag, world);
     } else if (hit >= 0 && (hostile(g, a->faction, g->actors[hit].faction) || g->friendly_fire)) {
@@ -1766,7 +1796,7 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
             fill_hit(&ctx, GP_HIT_MELEE, best_dir, best_point, body_part(best_point[2], a->pos, a->height), -1);
             dmg_t blow = { .amount = damage_amount(g, melee->damage_min, melee->damage_lo, melee->damage_hi, scale), .attacker = -1,
                            .attacker_faction = GP_HUMAN, .slot = WPN_DAMAGE_IMPACT, .def = tables_on() ? wpn_damage_at(melee->damage) : NULL,
-                           .has_z = 1, .point_z = best_point[2], .dir = best_dir };
+                           .has_z = 1, .point_z = best_point[2], .dir = best_dir, .point = best_point };
             cause_damage(g, out.actor, &blow, &ctx, g->player_pos, GP_INVALID_ID, world);
             if (a->state != GP_DEAD && hostile(g, GP_HUMAN, a->faction)) {
                 a->target = -1; a->last_seen = 2.0f;
@@ -2200,7 +2230,7 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
             fill_hit(&ctx, GP_HIT_BULLET, dir, hit.point, hit.part, owner);
             dmg_t dm = { .amount = damage_amount(g, d->impact_min, d->impact_lo, d->impact_hi, scale), .attacker = owner,
                          .attacker_faction = (uint8_t)faction, .slot = WPN_DAMAGE_IMPACT, .weapon = 1, .has_z = 1, .proj = d,
-                         .point_z = hit.point[2], .dir = dir };
+                         .point_z = hit.point[2], .dir = dir, .point = hit.point };
             cause_damage(g, hit.body, &dm, &ctx, owner_origin(g, owner, hit.point), GP_INVALID_ID, world);
             if (hit.body >= 0 && g->actors[hit.body].state != GP_DEAD && owner < 0 && hostile(g, GP_HUMAN, g->actors[hit.body].faction)) {
                 gameplay_actor_t *a = &g->actors[hit.body];
@@ -2564,7 +2594,7 @@ __attribute__((noinline)) static void collide(gameplay_t *g, gameplay_projectile
             fill_hit(&ctx, GP_HIT_PROJECTILE, travel, hit->point, hit->part, p->owner);
             dmg_t dm = { .amount = damage_amount(g, d->impact_min, d->impact_lo, d->impact_hi, damage_scale), .attacker = p->owner,
                          .attacker_faction = p->faction, .slot = WPN_DAMAGE_IMPACT, .weapon = 1, .has_z = 1, .proj = d,
-                         .point_z = hit->point[2], .dir = ctx.dir };   /* projectiles.c:1556: from weapon */
+                         .point_z = hit->point[2], .dir = ctx.dir, .point = hit->point };   /* projectiles.c:1556: from weapon */
             cause_damage(g, hit->body, &dm, &ctx, owner_origin(g, p->owner, p->pos), GP_INVALID_ID, world);
             if (hit->body >= 0 && g->actors[hit->body].state != GP_DEAD && p->owner == -1 && hostile(g, GP_HUMAN, g->actors[hit->body].faction)) {
                 gameplay_actor_t *a = &g->actors[hit->body];

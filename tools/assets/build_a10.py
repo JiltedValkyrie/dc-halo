@@ -405,6 +405,7 @@ def campaign_dependencies(source, staged):
     areas, missing = {}, set()
     campaign_bytes = sum(p.stat().st_size for p in (staged / "campaign").glob("*.bin"))
     campaign_bytes += (staged / "campaign" / "a10.dccp").stat().st_size
+    bodymesh = (staged / "bodymesh.bin").stat().st_size if (staged / "bodymesh.bin").exists() else 0   # the actors' collision meshes (body_mesh.py), per map
     with (staged / "anims.pak").open("rb") as animation_file:
         for bsp_index, bsp_name in enumerate(("a10a", "a10b", "a10c", "a10d", "a10e", "a10f", "a10g", "a10_space", "x10hangar")):
             area = staged / "bsp" / bsp_name
@@ -443,7 +444,8 @@ def campaign_dependencies(source, staged):
                                    animation_graphs=len(graphs), animation_bytes=animation_bytes,
                                    player_body_bytes=body_share,
                                    bsp_bytes=bsp_bytes, collision_bytes=collision_bytes, object_light_bytes=light_bytes, mover_bytes=mover,
-                                   main_ram_asset_floor=bsp_bytes + collision_bytes + light_bytes + mover + model_bytes + animation_bytes + campaign_bytes)
+                                   bodymesh_bytes=bodymesh,
+                                   main_ram_asset_floor=bsp_bytes + collision_bytes + light_bytes + mover + model_bytes + animation_bytes + campaign_bytes + bodymesh)
     if missing:
         raise ValueError(f"campaign model tags absent from models.pak: {sorted(missing)}")
     return {"available": True, "missing_models": [], "areas": areas,
@@ -498,8 +500,11 @@ def main(argv):
         if f.is_file() and build_map.disc_file(f):
             copy(f, DISC / f.name)
     a = B / "a10"
+    if (a / "bodymesh.bin").exists():
+        import body_mesh   # floor fit before staging (body_mesh.fit: drops the largest non-hero body mesh over the tripwire)
+        body_mesh.fit("a10")
     for name in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "anims.pak", "impostors.pak",
-                 "weapons.bin", "map.bin", "shield.bin"):
+                 "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin"):
         if (a / name).exists():
             copy(a / name, A10 / name)
     if (a / "tags.pak").exists():   # without the sbsp blobs: the console reads the BSPs from bsp/*.dcb/.dcc/.dcv (build_map.py)

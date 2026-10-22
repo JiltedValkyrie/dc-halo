@@ -2945,6 +2945,44 @@ static void sentinel_pop_test(void) {
     CHECK(game.actors[s].pop_done && raw_loss() > 0.0f && game.actors[mate].health < game.actors[mate].max_body, "an allied player and the other sentinel are hurt (%f)", raw_loss());
 }
 
+/* ---- the per-shot mesh test hook (gameplay_set_body_test; docs/ENEMY_BEHAVIOUR.md J0 / J1 / H1): GP_BODY_TESTS_PER_TICK hits a tick reach it,
+ * the rest take the height bands, the stats roll over per tick, and the material the hook returns decides the damage ---- */
+static unsigned body_calls;
+static int body_answer;
+static int body_hook(void *user, int slot, unsigned body, const float origin[3], const float dir[3], float length) {
+    (void)user; (void)slot; (void)body; (void)origin; (void)dir; (void)length;
+    body_calls++;
+    return body_answer;
+}
+static void body_test_cap(void) {
+    if (gameplay_variant_index(B30_HUNTER) < 0) { puts("SKIP body test cap: the weapons.bin given is not b30's"); return; }
+    bind_weapon_tables();
+    gameplay_init(&game, 1, 23);
+    float at[3] = { 3.0f, 0, 0 };
+    int h = spawn_melee(90, GP_HUNTER, B30_HUNTER, at, 3.14159f);
+    game.actors[h].cooldown = 1000;
+    fixture_t f = {0}; gameplay_world_t w = world(&f);
+    const float from[3] = { 0, 0, 0.5f }, dir[3] = { 1, 0, 0 };
+    gameplay_set_body_test(body_hook);
+    body_calls = 0; body_answer = 1;   /* `shield`: body damage multiplier 0 (characters\hunter\hunter) */
+    float before = game.actors[h].health;
+    for (int i = 0; i < 6; i++) gameplay_hitscan(&game, from, dir, 10.0f, 5.0f, &w);
+    CHECK(body_calls == GP_BODY_TESTS_PER_TICK, "%u hits of 6 reach the mesh test in one tick", body_calls);
+    ticks(1, &w);
+    body_answer = 1;
+    float mid = game.actors[h].health;
+    gameplay_hitscan(&game, from, dir, 10.0f, 5.0f, &w);
+    unsigned tested, capped;
+    gameplay_body_test_stats(&tested, &capped);
+    CHECK(tested == GP_BODY_TESTS_PER_TICK && capped == 2, "the last tick's stats: %u tested, %u capped", tested, capped);
+    CHECK(game.actors[h].health == mid, "a hit the mesh test puts on the shield material does no body damage (%g -> %g)", mid, game.actors[h].health);
+    CHECK(before > mid, "the two capped hits took the bands (armour) and hurt (%g -> %g)", before, mid);
+    body_answer = -1;   /* no answer: the bands */
+    gameplay_hitscan(&game, from, dir, 10.0f, 5.0f, &w);
+    CHECK(game.actors[h].health < mid, "no answer from the mesh: the bands decide (%g -> %g)", mid, game.actors[h].health);
+    gameplay_set_body_test(NULL);
+}
+
 int main(int argc, char **argv) {
     vitals(); shooting_and_persistence(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); weapons_on_ground();
     death_and_ping_tests(); voice_events(); disregard(); blind(); seated(); melee_fan(); perf_fidelity();
@@ -2953,7 +2991,7 @@ int main(int argc, char **argv) {
     else puts("SKIP projectile tests: no a10 weapons.bin given");
     if (argc > 2 && weapon_defs_load_file(argv[2]) == 0) { projectiles_c40(); seated_gunner(); voice_scream(); headshots_c40(); flood_c40(); flood_permutation(); flood_pops(); flood_contact_strikes(); ping_vs_swing(); }
     else puts("SKIP c40 projectile tests: no c40 weapons.bin given");
-    if (argc > 3 && weapon_defs_load_file(argv[3]) == 0) { melee_ai(); sword_permutation(); hunter_ping_swing(); }
+    if (argc > 3 && weapon_defs_load_file(argv[3]) == 0) { melee_ai(); sword_permutation(); hunter_ping_swing(); body_test_cap(); }
     else puts("SKIP AI melee tests: no b30 weapons.bin given");
     printf("gameplay state %u bytes; %s\n", (unsigned)sizeof(gameplay_t), failures ? "FAILED" : "ok");
     return failures != 0;

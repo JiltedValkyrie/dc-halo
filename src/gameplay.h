@@ -335,6 +335,15 @@ typedef struct {
 typedef int (*gameplay_move_actor_fn)(void *user, int slot, float pos[3], const float delta[3]);
 void gameplay_set_move_actor(gameplay_move_actor_fn fn);
 
+/* The struck collision material of a hit on the actor in `slot` (weapons.bin body `body`): the ray origin + t * dir, 0 < t < length (dir unit),
+ * through the actor's posed collision mesh (level.c body_test_slot, src/body_mesh.h; OpenCE collision_model_test_vector). Returns the collision
+ * material index, -1 for no answer (no mesh, not posable, missed): the height bands decide. Registered like gameplay_set_move_actor (user =
+ * world->user); NULL (the default): the bands. At most GP_BODY_TESTS_PER_TICK hits a tick are tested (CPU cap, docs/ENEMY_BEHAVIOUR.md). */
+#define GP_BODY_TESTS_PER_TICK 4
+typedef int (*gameplay_body_test_fn)(void *user, int slot, unsigned body, const float origin[3], const float dir[3], float length);
+void gameplay_set_body_test(gameplay_body_test_fn fn);
+void gameplay_body_test_stats(unsigned *tested, unsigned *capped);   /* the last completed tick's tested and capped hits */
+
 /* CE fidelity F (docs/VEHICLES.md "Banshee combat and damage"): the vehicles in the combat world, registered like gameplay_set_move_actor (user = world->user).
  * OpenCE objects/damage.c: a direct hit damages the struck object and its parents (object_cause_damage :1517-1543, outermost first :1678); a vehicle that `takes body
  * damage for children` takes the body damage of a hit on its rider and stops the walk there (:1815-1848, unless the rider's coll says `parent never takes body damage

@@ -76,6 +76,7 @@
 #include "asset_stats.h"
 #include "vehicle.h"
 #include "vehweapon.h"
+#include "body_mesh.h"
 
 #define NEAR_Z_WORLD 0.0625f   /* rasterizer_global_defaults.near_clip_distance */
 static float near_z = NEAR_Z_WORLD;   /* the first-person rig lowers it: it is built around the eye, parts are within 0.1 wu */
@@ -1090,6 +1091,10 @@ static void make_space_additive(pvr_poly_hdr_t *header, int entry) {
 static int load_models(const char *name);
 static void load_sky_mesh(int sky, const char *name);
 static void gsky_free(void);
+static uint8_t *body_meshes_data;   /* bodymesh.bin of this map (body_mesh_load_map), NULL none */
+static void body_mesh_load_map(void);
+static void body_mesh_unload(void);
+static int body_test_slot(void *user, int slot, unsigned body, const float origin[3], const float dir[3], float length);
 static int gsky_uses(int entry);
 static int sky_mesh_backdrop(void);
 static int sky_mesh_detail(void);
@@ -1359,6 +1364,7 @@ static int load_assets(const char *name) {
     snprintf(path, sizeof(path), "%s/bsp/%s.dcc", map_root(), name);
     loading_show("Loading collision",path);
     LOAD_FILE("collision dcc", coll_load(path));   /* optional: without it walk mode falls back to the render triangles for floors */
+    gameplay_set_body_test(body_test_slot);   /* the struck material of a hit on an actor from its posed collision mesh (J0 / J1 / H1, docs/ENEMY_BEHAVIOUR.md) */
     gameplay_set_move_actor(actor_move_slot);ai_set_body_trace_actor(ai_body_trace_actor);   /* the walking actors on OpenCE's mover when this BSP has one (actor_move_slot falls back to actor_move) */
     vehicle_combat_register();   /* CE fidelity F: hull hits, vehicle damage, the AI pilots of the fighters */
     snprintf(path, sizeof(path), "%s/bsp/%s.dcl", map_root(), name);
@@ -1388,6 +1394,7 @@ static int load_assets(const char *name) {
             return -1;
         }
     }
+    if (!body_meshes_data && weapon_defs_loaded()) body_mesh_load_map();   /* bodymesh.bin rides with weapons.bin: per map, its body order */
     load_phase("coll/lights/tables");
     bind_projectile_tables();
     if (load_models(name) < 0)
@@ -7297,6 +7304,87 @@ static void pose_actor(const model_t *m, const gameplay_animator_t *an, const ac
     pose_layers(m, &l, skin);
 }
 
+/* ---- J0 / J1 / H1: the actors' collision meshes (src/body_mesh.h, bodymesh.bin from tools/assets/body_mesh.py; docs/ENEMY_BEHAVIOUR.md) ----
+ * gameplay.c picks the actor with its capsule and asks here which collision material the shot strikes: this poses that actor as it is drawn
+ * (pose_actor, placement_matrix) and runs body_mesh_ray over the region permutations the renderer shows, the shield-swap region on its
+ * `~shield_off` permutation while the shield is down (damage.c:2643-2671). OpenCE collision_model_test_vector does the same on the real model. */
+static body_mesh_set_t body_meshes;   /* a view into body_meshes_data (declared at the top: the BSP load reads it) */
+
+static void body_mesh_unload(void) {
+    free(body_meshes_data);
+    body_meshes_data = NULL;
+    memset(&body_meshes, 0, sizeof(body_meshes));
+}
+
+#define BODY_MESH_FILE_MAX (256u * 1024u)
+static void body_mesh_load_map(void) {
+    body_mesh_unload();
+    FILE *f = fopen(map_file("bodymesh.bin"), "rb");
+    if (!f) return;   /* an older build: every hit takes the height bands */
+    long size = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
+    if (size > 0 && (unsigned long)size <= BODY_MESH_FILE_MAX && fseek(f, 0, SEEK_SET) == 0 && (body_meshes_data = malloc((size_t)size)) &&
+        fread(body_meshes_data, 1, (size_t)size, f) == (size_t)size && body_mesh_load(&body_meshes, body_meshes_data, (uint32_t)size) == 0) {
+        fclose(f);
+        return;
+    }
+    fclose(f);
+    printf("bodymesh.bin unreadable: hits take the height bands\n");
+    body_mesh_unload();
+}
+
+typedef struct { const model_t *m; anim_mat_t place; const anim_mat_t *skin; } body_pose_t;
+
+/* body_mesh_node_fn: render node `node` of the posed actor, model to world = place * skin[node] * bind[node] (skin = world_anim * inv_bind,
+ * rig_skin; bind = the rigid inverse of inv_bind). */
+static int body_node_matrix(void *user, unsigned node, float out[12]) {
+    const body_pose_t *p = user;
+    if (node >= p->m->nodes || !p->m->rig || (int)node >= p->m->rig->count) return 0;
+    const float *r = p->m->rig->inv_bind[node].elem;
+    anim_mat_t bind, posed, world;
+    float *b = bind.elem;
+    b[0] = r[0]; b[1] = r[3]; b[2] = r[6];
+    b[3] = r[1]; b[4] = r[4]; b[5] = r[7];
+    b[6] = r[2]; b[7] = r[5]; b[8] = r[8];
+    b[9] = -(b[0] * r[9] + b[3] * r[10] + b[6] * r[11]);
+    b[10] = -(b[1] * r[9] + b[4] * r[10] + b[7] * r[11]);
+    b[11] = -(b[2] * r[9] + b[5] * r[10] + b[8] * r[11]);
+    anim_mat_mul(&p->skin[node], &bind, &posed);
+    anim_mat_mul(&p->place, &posed, &world);
+    memcpy(out, world.elem, sizeof(world.elem));
+    return 1;
+}
+
+static int body_test_slot(void *user, int slot, unsigned body, const float origin[3], const float dir[3], float length) {
+    (void)user;
+    body_mesh_t b;
+    if (slot < 0 || slot >= GP_MAX_ACTORS || !body_mesh_body(&body_meshes, body, &b)) return -1;
+    const gameplay_actor_t *a = &gameplay.actors[slot];
+    const placement_t *pl = NULL;
+    for (uint32_t i = 0; i < placement_count && !pl; i++)
+        if (placements[i].actor == slot) pl = &placements[i];
+    if (!pl) return -1;
+    const model_t *m = &models[pl->model];
+    if (!m->data || m->tag != b.model_tag || !m->graph || !m->rig || m->nodes > ANIM_MAX_NODES) return -1;   /* another model (a swap): the bands */
+    anim_mat_t skin[ANIM_MAX_NODES];
+    pose_actor(m, &a->anim, actor_fire[slot].id == a->id ? &actor_fire[slot] : NULL, skin);
+    body_pose_t p = { .m = m, .skin = skin };
+    placement_matrix(pl, &p.place);
+    uint8_t shown[BODY_MESH_MAX_REGIONS], perm[BODY_MESH_MAX_REGIONS];
+    for (unsigned r = 0; r < b.region_count; r++) {   /* the permutation the renderer draws for that region (draw_regions, region_permutation) */
+        unsigned rr = b.regions[r * 12];
+        shown[r] = BODY_MESH_NONE;
+        if (rr == BODY_MESH_NONE || rr >= m->regions) continue;
+        uint16_t first, count;
+        memcpy(&first, m->data + m->off[1] + rr * 40 + 32, 2);
+        memcpy(&count, m->data + m->off[1] + rr * 40 + 34, 2);
+        if (!count || first >= m->perms) continue;
+        unsigned k = region_permutation(m, first, count, pl->variant) - first;
+        if (k < BODY_MESH_NONE) shown[r] = (uint8_t)k;
+    }
+    body_mesh_choose_permutations(&b, shown, a->shield <= 0.0f, perm);
+    return body_mesh_ray(&b, perm, body_node_matrix, &p, origin, dir, length, NULL);
+}
+
 /* A body (corpse_pool slot): the death clip at its pose time, held at frame_count - 2 like the dying biped (units.c:10351-10391:
  * result 2 at the last frame, --frame_index; the pose is built from the counter, objects.c:2529), blended 3 ticks from the pose the
  * actor was in when it died. */
@@ -10589,9 +10677,11 @@ static void verbose_build(float y) {
         snprintf(line,sizeof(line),"GPU screen %.1fms (%s%s direct)%s",stats_present_ns*1e-6,screen_low?"320x240":"640x480",screen_fsaa?" AA 2X":"",vol);
     }
     vb_row(y+84,line);
-    snprintf(line,sizeof(line),"TRACE sight %lu fire %lu steer %lu pick %lu move %lu proj %lu plyr %lu",(unsigned long)perf_frame.trace_sight,
-             (unsigned long)perf_frame.trace_fire,(unsigned long)perf_frame.trace_steer,(unsigned long)perf_frame.trace_pick,
-             (unsigned long)perf_frame.trace_move,(unsigned long)perf_frame.trace_proj,(unsigned long)perf_frame.trace_player);
+    { unsigned body_tested, body_capped;   /* BODY: last tick's hits tested on the posed mesh / left to the bands by GP_BODY_TESTS_PER_TICK */
+      gameplay_body_test_stats(&body_tested, &body_capped);
+      snprintf(line,sizeof(line),"TRACE sight %lu fire %lu steer %lu pick %lu move %lu proj %lu plyr %lu body %u+%u",(unsigned long)perf_frame.trace_sight,
+               (unsigned long)perf_frame.trace_fire,(unsigned long)perf_frame.trace_steer,(unsigned long)perf_frame.trace_pick,
+               (unsigned long)perf_frame.trace_move,(unsigned long)perf_frame.trace_proj,(unsigned long)perf_frame.trace_player,body_tested,body_capped); }
     vb_row(y+98,line);
     snprintf(line,sizeof(line),"COLL pt %lu boxT %lu faceT %lu  PRED %lu",(unsigned long)coll_frame.point_traces,
              (unsigned long)coll_frame.sheet_boxtests,(unsigned long)coll_frame.sheet_facetests,(unsigned long)perf_frame.script_preds);
@@ -17063,6 +17153,7 @@ void level_set_map(unsigned map) {
     sfx_shutdown();
     asset_tagindex_close();
     weapon_defs_reset();
+    body_mesh_unload();
     gameplay_set_projectile_defs(NULL,0,NULL,0);
     aim_tags_reset();
     campaign_free(&campaign);

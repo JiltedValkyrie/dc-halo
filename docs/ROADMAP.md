@@ -219,7 +219,7 @@ To check on boot (HYPOTHESES until played):
 - The tutorial (a10, Normal) still shows 100 health and 75 shield; every other map starts at the cyborg's 75 / 75.
 - Player weapon balance shifted (OpenCE's material modifiers): plasma rifle bolts hurt elite shields twice as much, the pistol is weaker
   against them (0.8), the pistol and sniper do nothing to a jackal shield.
-- Open decision: jackal head shots (GP_HEADSHOT_EXTENT 1 or a wider band), see WEAPON_AUDIT.md.
+- Jackal head shots: resolved 2026-10-22 by the per-shot collision mesh test (ENEMY_BEHAVIOUR.md "J0 / J1 / H1 implemented"; WEAPON_AUDIT.md D1).
 
 ## Open items carried forward
 
@@ -521,3 +521,4 @@ Known gaps: carrier burst spawns NO infection forms (needs runtime spawn rows, a
 - 2026-10-22: **d40 Warthog** simulated (VEHICLES, warthog only; the escape is drivable as in OpenCE; Banshees, crashing Pelican, dropships, turrets skipped and logged). d40 vehicle assets built; d40b floor 10.38 MiB. Not booted. Doc: [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) "d40 Warthog".
 - 2026-10-22: **free actors** (`ai_attach_free` bipeds as named rows in no encounter, `AI_OP_TELEPORT` 28, `object_destroy_containing` on c10 / d40): c10 13, d40 35 units that did not exist before. Not booted. Doc: [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) "Free actors".
 - 2026-10-22: **d40 HUD timer + game_lost** (OpenCE hud_messaging.c / main.c:2169): the escape has its time limit, drawn with the resident HUD digits; time out -> lost ending -> revert. Saves: disc 2 only. Not booted. Doc: [CAMPAIGN_RUNTIME.md](CAMPAIGN_RUNTIME.md) "d40 HUD timer and game_lost".
+- 2026-10-22: **J0 / J1 / H1, the struck material from the posed collision mesh** (OpenCE collision_model_test_vector + damage.c head rule; lead method (b)): Jackal head shots through the energy shield, a broken Jackal shield stops blocking (~shield_off), Hunter skin weak spots. bodymesh.bin per map (+10.8 to +32.6 KB; c40_b 10.965 MiB, nothing dropped), at most 4 tested hits a tick (labelled departure). Host tested, SH4 objects compile, NOT booted. Doc: [ENEMY_BEHAVIOUR.md](ENEMY_BEHAVIOUR.md) "J0 / J1 / H1 implemented".

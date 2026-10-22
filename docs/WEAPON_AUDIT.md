@@ -709,7 +709,9 @@ are measured, on the host, through the real `gameplay_update` path.
     height from the left, right and back, so a pistol or sniper shot at a grunt's head from behind or the side does NOT instant kill (a test pins
     this as the current behaviour). Looked at from the front the grunt's head is the 0.64-0.81 band. (2) Jackals: the front head band starts at
     0.972 of the capsule height, so the pistol and the sniper only kill in a 1-3% window at the top, and because their jackal-shield modifier is 0
-    they cannot hurt a jackal at all outside it. This is the verifier's defect D1 and is OPEN: the other options are `GP_HEADSHOT_EXTENT 1`
+    they cannot hurt a jackal at all outside it. **D1 resolved 2026-10-22 by the per-shot mesh test** ([ENEMY_BEHAVIOUR.md](ENEMY_BEHAVIOUR.md)
+    "J0 / J1 / H1 implemented": the struck material comes from the actor's posed collision mesh, OpenCE's way; the bands below are now the
+    fallback). Kept for the record: this was the verifier's defect D1; the options were `GP_HEADSHOT_EXTENT 1`
     (`gameplay.c`; reads the permissive head material extent, 0.887-1.072 for the jackal) or a wider jackal band. OpenCE has a real jackal shield
     that the player strips with plasma or by flanking, so "pistol does nothing" is not obviously wrong, but a pistol head shot reaching 0.972 only
     is a port artefact of the height-only estimate. (3) The part for the ping and death animation is unchanged (the old 0.78 / 0.50 bands of M4).
