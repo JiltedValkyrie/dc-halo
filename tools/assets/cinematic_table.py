@@ -1,0 +1,295 @@
+#!/usr/bin/env python3
+"""The fidelity table of a map's baked cutscene scenes (build_cinematics.py), one markdown file per scene.
+
+  python tools/assets/cinematic_table.py --map d40 [--out docs/cutscenes]
+
+The scene is compiled again with a tracer around build_cinematics.Compiler.eval: every statement the scene's scripts run is one row, in
+script order, with the scene tick it runs at (tick-exact: the compiler's own clock), the thread (the script it is in), the statement, where
+OpenCE defines the hs function (source/hs/hs.c: the definition line, its evaluator, the C function the evaluator calls and that function's
+file:line, found by searching the OpenCE source), the cinematics.bin ops it became and a status:
+
+  CONFIRMED   the port plays it as OpenCE does (the op named, or pure timing / control flow the compiler folds)
+  DEPARTURE   played differently, the reason given (a Dreamcast or baked-scene constraint)
+  HYPOTHESIS  played, but the port's result is not verified against OpenCE yet
+  MISSING     not played; the reason and the owner given
+
+Then the sounds, the actors with their OpenCE level of detail rule (render_objects.c object_get_level_of_detail_pixels) and the port's, and an
+acceptance checklist with timestamps for the boot. The scripts are the scenario's compiled hs (assets_build/<map>/campaign/scripts.json): the
+HSC text is not in OpenCE, so a row names the script and the syntax node datum instead of a source line.
+"""
+import argparse
+import json
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(ROOT / "tools" / "audio"))
+import build_cinematics as bc  # noqa: E402
+import campaign_maps  # noqa: E402
+from inspect_campaign import expression_text  # noqa: E402
+
+OPENCE = Path("D:/Workspace-Claude/game-decomps/xbox/OpenCE/source")
+OP_NAMES = {v: k for k, v in vars(bc).items() if k.isupper() and isinstance(v, int) and 1 <= v <= 40 and k not in ("MAX_PATHS", "PATH_NAME", "MAX_VPATHS")}
+STRUCTURE = {"begin", "begin_random", "if", "set", "=", "!=", ">", "<", ">=", "<=", "+", "-", "*", "/", "and", "or", "not"}
+PREDICATES = {"camera_time", "sound_impulse_time", "unit_get_custom_animation_time", "recording_time", "game_difficulty_get_real", "scenery_get_animation_time",
+              "player0", "player1", "players"}
+# functions the compiler does not emit, with what that means. (status, reason)
+NOT_EMITTED = {
+    "cinematic_start": ("CONFIRMED", "the baked scene is the port's cinematic mode: letterbox, player input and HUD off (level.c play_campaign_scene)"),
+    "cinematic_stop": ("CONFIRMED", "the scene's end; its near clip reset is the NEAR 0 row"),
+    "camera_control": ("CONFIRMED", "the scene's camera is the scripted camera throughout"),
+    "print": ("CONFIRMED", "a console print: nothing on screen in OpenCE either"),
+    "object_pvs_activate": ("DEPARTURE", "the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach)"),
+    "unit_suspended": ("DEPARTURE", "no unit physics in a baked scene: the units are posed by their clips and paths"),
+    "ai_attach_free": ("DEPARTURE", "no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks"),
+    "cinematic_screen_effect_start": ("MISSING", "screen filters: owned by session b1"),
+    "cinematic_screen_effect_stop": ("MISSING", "screen filters: owned by session b1"),
+    "cinematic_screen_effect_set_filter": ("MISSING", "screen filters: owned by session b1"),
+    "cinematic_screen_effect_set_filter_desaturation_tint": ("MISSING", "screen filters: owned by session b1"),
+    "cinematic_screen_effect_set_convolution": ("MISSING", "screen filters (convolution blur): owned by session b1"),
+    "sound_class_set_gain": ("MISSING", "the port has no per-class gain in a scene"),
+    "rasterizer_model_ambient_reflection_tint": ("MISSING", "the model ambient / reflection tint is not in the port's scene renderer"),
+    "device_set_power": ("MISSING", "devices do not run inside a baked scene"),
+    "unit_set_emotion": ("MISSING", "facial emotion clips are not played (the mouth follows the voice)"),
+    "cinematic_suppress_bsp_object_creation": ("MISSING", "the port still draws the placed objects of each BSP the scene loads (OpenCE creates none while suppressed): to verify on the boot"),
+    "effect_new_on_object_marker": ("MISSING", "an effect on a marker of a scene actor is not baked"),
+    "object_set_permutation": ("MISSING", "region permutations are not switched in a scene"),
+    "numeric_countdown_timer_set": ("MISSING", "the numeric countdown display is not drawn in a scene"),
+    "numeric_countdown_timer_stop": ("MISSING", "the numeric countdown display is not drawn in a scene"),
+    "unit_custom_animation_at_frame": ("MISSING", "not compiled yet (scenery_animation_start_at_frame is)"),
+    "time_code_show": ("CONFIRMED", "a debug time code: off in OpenCE release builds"),
+    "time_code_start": ("CONFIRMED", "a debug time code: off in OpenCE release builds"),
+    "ai_command_list_by_unit": ("MISSING", "the unit is not a biped the walk simulator can drive (or its list has no go to)"),
+}
+APPROXIMATED = {   # approximation counters of a statement that did emit rows -> (status, reason)
+    "command_list_walked_without_ai": ("DEPARTURE", "the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured"),
+    "command_list_walk_clip_of_another_weapon": ("DEPARTURE", "the unit has no walk clip of its own weapon class: the pistol walk"),
+    "recorded_biped_root_motion_replayed": ("HYPOTHESIS", "the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips)"),
+    "recorded_vehicle_path_replayed": ("HYPOTHESIS", "the recorded controls run through the vehicle physics offline"),
+    "recorded_unit_controls_not_replayed": ("MISSING", "the recording is not replayed: the unit holds its pose"),
+    "held_weapon": ("CONFIRMED", ""),
+}
+
+
+class OpenCE:
+    """hs function name -> 'hs/hs.c:<line> <evaluator> -> <impl> <file>:<line>' from the OpenCE source."""
+    def __init__(self):
+        self.hs = (OPENCE / "hs" / "hs.c").read_text(encoding="latin-1").split("\n")
+        self.cache, self.defs = {}, None
+
+    def where(self, name):
+        if name in self.cache: return self.cache[name]
+        out = "not found in OpenCE hs.c"
+        for i, line in enumerate(self.hs):
+            if line.strip() == f'"{name}",':
+                evaluator = next((self.hs[k].strip().rstrip(",") for k in range(i + 1, min(i + 4, len(self.hs))) if self.hs[k].strip().endswith("_evaluate,")), None)
+                out = f"hs/hs.c:{i + 1}"
+                if evaluator:
+                    body = next((l for l in self.hs if re.match(rf"HS_EVALUATE\w*\({re.escape(evaluator)}\b", l)), "")
+                    m = re.search(r"\(\(?\s*(\w+)\(", body.split(evaluator, 1)[1]) if body else None
+                    impl = m.group(1) if m else None
+                    out += f" {evaluator}"
+                    if impl and impl not in ("hs_return",):
+                        out += f" -> {impl} {self.define(impl)}"
+                break
+        self.cache[name] = out
+        return out
+
+    def define(self, function):
+        if self.defs is None:
+            self.defs = {}
+            for path in OPENCE.rglob("*.c"):
+                try: lines = path.read_text(encoding="latin-1").split("\n")
+                except OSError: continue
+                for i, line in enumerate(lines):
+                    m = re.match(r"(?:(?:static|extern|const|unsigned|struct|enum)\s+)*(?:[A-Za-z_]\w*\s+\**)?([A-Za-z_]\w*)\(", line)   # "name(" or "type name(" at column 0
+                    if not m or not i or lines[i - 1].startswith(("#", "//")) or line.rstrip().endswith(";"):
+                        continue
+                    # a definition: the opening brace comes before any ';' (a prototype ends with ");")
+                    tail = "\n".join(lines[i:i + 12])
+                    brace, semi = tail.find("{"), tail.find(";")
+                    if brace >= 0 and (semi < 0 or brace < semi):
+                        self.defs[m.group(1)] = f"{path.relative_to(OPENCE).as_posix()}:{i + 1}"
+        return self.defs.get(function, "(definition not found)")
+
+
+class Tracer(bc.Compiler):
+    rows = None
+
+    def call_script(self, name, depth):
+        self.thread.append(name)
+        try:
+            return super().call_script(name, depth)
+        finally:
+            self.thread.pop()
+
+    def eval(self, datum, depth=0):
+        r = self.nodes[datum]
+        if r["flags"] & 1 or self.rows is None:
+            return super().eval(datum, depth)
+        child = self.nodes[r["child"]]
+        name = self.inventory["scripts"][r["index_union"]]["name"] if r["flags"] & 2 else child.get("text", "")
+        if r["flags"] & 2 or name in STRUCTURE or name in PREDICATES:
+            return super().eval(datum, depth)
+        tick, before, approximations = self.tick, len(self.events), Counter(self.approximations)
+        row = dict(tick=tick, thread=self.thread[-1] if self.thread else "?", name=name, datum=datum,
+                   text=readable(expression_text(datum, self.nodes, self.inventory), self.inventory, self.tag_paths))
+        self.rows.append(row)
+        result = super().eval(datum, depth)
+        row["ops"] = [OP_NAMES.get(e[1], str(e[1])) for e in self.events[before:]]
+        row["delta"] = sorted((Counter(self.approximations) - approximations).keys())
+        row["end"] = self.tick
+        return result
+
+
+def status(row):
+    name, ops, delta = row["name"], row["ops"], row["delta"]
+    if name == "object_teleport" and re.match(r"\(object_teleport \(player[01]\)", row["text"]):
+        return "DEPARTURE", "the player out of view (OpenCE keeps the unit, hidden by the cinematic); the baked scene has no player unit", ""
+    if name == "sleep":
+        return "CONFIRMED", f"waits {row['end'] - row['tick']} ticks (hs_runtime.c sleep: the scene clock)", ""
+    if name == "wake":
+        return ("CONFIRMED", "the woken script runs inline from this tick (its rows follow, thread = its name)", "") if row.get("inline") else ("MISSING", "the woken script is not played in the scene", "")
+    for key in delta:
+        if key in APPROXIMATED and APPROXIMATED[key][0] != "CONFIRMED":
+            return APPROXIMATED[key][0], APPROXIMATED[key][1], ""
+    if ops:
+        return "CONFIRMED", "", ""
+    if name in NOT_EMITTED:
+        return NOT_EMITTED[name][0], NOT_EMITTED[name][1], ""
+    if name in ("sound_impulse_start", "sound_looping_start"):
+        return "MISSING", "no row: the sound is not in the map's audio manifest", ""
+    return "MISSING", "not compiled by build_cinematics.py", ""
+
+
+def readable(text, inventory, tags):
+    """expression_text's <type=T,raw=0x...> values: an object name index (0xffff in the high half) by name, a tag datum by its path."""
+    def name(m):
+        raw = int(m.group(2), 16)
+        if raw >> 16 == 0xFFFF:
+            i = raw & 0xFFFF
+            return inventory["object names"][i]["name"] if i < len(inventory["object names"]) else m.group(0)
+        t = tags.get(raw & 0xFFFF)
+        return t.split("\\")[-1] if t else m.group(0)
+    return re.sub(r"<type=(\d+),raw=0x([0-9a-f]+)>", name, text)
+
+
+def clock(tick):
+    s = tick / 30.0
+    return f"{int(s // 60)}:{s % 60:04.1f}"
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--map", default="d40")
+    ap.add_argument("--out", type=Path, default=ROOT / "docs" / "cutscenes")
+    a = ap.parse_args(argv)
+    from cinematic_anims import Catalog
+    from inspect_campaign import load_scenario
+    bc.MAP = a.map
+    assets = ROOT / "assets_build" / a.map
+    module = campaign_maps.load(a.map)
+    scenes = campaign_maps.cinematic_scenes(module)
+    inventory = json.loads((assets / "campaign/inventory.json").read_text(encoding="utf-8"))
+    scripts = json.loads((assets / "campaign/scripts.json").read_text(encoding="utf-8"))
+    audio_path = ROOT / "assets_build/audio/audio_manifest.json" if a.map == "a10" else assets / "audio/audio_manifest.json"
+    audio = json.loads(audio_path.read_text(encoding="utf-8"))
+    models = json.loads((assets / "models.json").read_text(encoding="utf-8"))
+    scenario, _, _ = load_scenario(assets)
+    recordings = [(r["length of animation"], r["version"], r["recorded animation event stream"].size, r["unit control data version"],
+                   r["recorded animation event stream"].bytes(), r["name"]) for r in scenario["recorded animations"]]
+    profile = None
+    if a.map == "a10":
+        from cutscene_profiles import load_selected_build_profile, upgrade_profile
+        profile = upgrade_profile(load_selected_build_profile(assets))
+    c = Tracer(inventory, scripts, audio, bc.object_models(assets), Catalog(assets, a.map), recordings, profile,
+               model_names={int(r["tag"]): r["name"] for r in models}, bounding_offsets=bc.object_bounding_offsets(assets), scenes=scenes, map_name=a.map)
+    c.model_tags = {int(r["tag"]) for r in models}
+    c.tag_paths = {t: v.path for t, v in bc.map_tags().items()}
+    names = {int(r["tag"]): r["name"] for r in models}
+    sound_paths = {e["tag"]: e["sound"] for e in audio.get("entries", [])}
+    tag_paths = {t: v.path for t, v in bc.map_tags().items()}
+    oce = OpenCE()
+    a.out.mkdir(parents=True, exist_ok=True)
+    playing_dialogue = a.map in ("a10", "a30", "a50", "b30", "b40")   # src/map.c map_has_dialogue
+    for scene_name, script, options in scenes:
+        c.rows, c.thread = [], []
+        events, ticks, first_bsp, report = c.compile_scene(scene_name)
+        rows = c.rows
+        inline = set(report["scripts"])
+        for r in rows:
+            if r["name"] == "wake":
+                m = re.match(r"\(wake (\S+)\)", r["text"])
+                r["inline"] = bool(m and m.group(1) in inline and m.group(1).startswith(c.wake_inline))
+        lines = [f"# {a.map} scene {scene_name}: `{script}`" + (f" (game_difficulty_get_real {', '.join(map(str, options['difficulty']))})" if options.get("difficulty") else ""),
+                 "",
+                 f"Generated by `tools/assets/cinematic_table.py --map {a.map}` from the compile of `build_cinematics.py` (do not edit by hand). "
+                 f"{ticks} ticks ({clock(ticks)}), {report['events']} cinematics.bin rows, {report['cameras']} camera keys, first BSP {first_bsp} "
+                 f"({inventory['structure bsps'][first_bsp]['structure bsp']['path'].split(chr(92))[-1]}), "
+                 f"{'skippable (START)' if options.get('skippable') else 'not skippable (CINEMATIC_SCENE_LOCKED: OpenCE has no cinematic_skip_start around it)'}. "
+                 "Times are scene time from its first frame; the scene clock holds while a BSP loads (docs/CAMPAIGN_PRESENTATION.md), so on the console a "
+                 "BSP switch adds its load time to the wall clock but not to these times.",
+                 "",
+                 "Timing departures outside the table: the campaign thread waits 12 ticks (movie_settle, convert_campaign.py) before the movie starts so the music "
+                 "threads see their stop; OpenCE starts the cinematic in the same tick.",
+                 ""]
+        counts = Counter(status(r)[0] for r in rows)
+        lines += ["## Summary", "", "| status | statements |", "| --- | ---: |"] + [f"| {k} | {v} |" for k, v in sorted(counts.items())] + [""]
+        missing = Counter(r["name"] for r in rows if status(r)[0] == "MISSING")
+        if missing:
+            lines += ["Missing, by function: " + ", ".join(f"`{k}` x{v}" for k, v in sorted(missing.items())), ""]
+        lines += ["## Statements", "", "| tick | time | thread | statement | OpenCE | port rows | status | note |", "| ---: | ---: | --- | --- | --- | --- | --- | --- |"]
+        for r in rows:
+            st, why, _ = status(r)
+            text = r["text"] if len(r["text"]) <= 110 else r["text"][:107] + "..."
+            text = text.replace("|", "\\|")
+            ops = ", ".join(f"{k} x{v}" if v > 1 else k for k, v in Counter(r["ops"]).items()) or "-"
+            lines.append(f"| {r['tick']} | {clock(r['tick'])} | {r['thread']} | `{text}` | {oce.where(r['name'])} | {ops} | {st} | {why} |")
+        lines += ["", "## Sounds", "", "| tick | time | sound | kind | heard on the console |", "| ---: | ---: | --- | --- | --- |"]
+        for e in events:
+            if e[1] in (bc.SOUND, bc.SFX, bc.MUSIC) and not (e[1] == bc.SFX and e[3] == 0):
+                kind = {bc.SOUND: "dialogue stream", bc.SFX: "sound effect", bc.MUSIC: "looping sound / music"}[e[1]]
+                heard = ("yes" if e[1] == bc.SFX or playing_dialogue else "NO: the map has no dialogue / music stream yet (sound session 4d)")
+                lines.append(f"| {e[0]} | {clock(e[0])} | `{sound_paths.get(e[2], tag_paths.get(e[2], e[2]))}` | {kind} | {heard} |")
+        lines += ["", "## Actors and their level of detail", "",
+                  "OpenCE `render/render_objects.c:454 object_get_level_of_detail_pixels`: during a cinematic an object with the movie star bit (hs `object_beautify`) "
+                  "takes the highest level of detail; every other object its level by its on-screen diameter. Port: a movie star (BEAUTIFY row) or an actor that "
+                  "speaks in the scene keeps its mesh at the OBJECT DETAIL tier's best level (src/level.c character LOD); the others follow the port's distance LOD.",
+                  "", "| object | model | kind | movie star | speaks |", "| --- | --- | --- | --- | --- |"]
+        actors, stars, speakers = {}, set(), set()
+        for e in events:
+            if e[1] == bc.CREATE and e[2] < bc.PART_OBJECT_BASE:
+                actors.setdefault(e[2], e[3])
+                if not int(e[11]) & 16: speakers.add(e[2])
+            if e[1] == bc.BEAUTIFY and e[3]: stars.add(e[2])
+        kinds = {0: "scenery", 1: "biped", 2: "vehicle", 3: "equipment", 4: "weapon", 5: "machine", 6: "control"}
+        for index, model in sorted(actors.items()):
+            obj = inventory["object names"][index]["name"] if index < len(inventory["object names"]) else f"held weapon of {inventory['object names'][index - bc.HELD_BASE]['name']}" if index >= bc.HELD_BASE else str(index)
+            kind = next((kinds.get(int(e[11]) & 15, "?") for e in events if e[1] == bc.CREATE and e[2] == index), "?")
+            lines.append(f"| {obj} | `{names.get(model, model)}` | {kind} | {'yes' if index in stars else 'no'} | {'yes' if index in speakers else 'no'} |")
+        lines += ["", "## Acceptance checklist (compare on the boot)", "",
+                  "Each line: scene time, what OpenCE shows there. A shot that starts more than a second off, a missing actor or a wrong BSP is a failure.", ""]
+        last_camera = None
+        for r in rows:
+            if r["name"] in ("camera_set", "camera_set_relative"):
+                point = r["text"].split()[1] if len(r["text"].split()) > 1 else "?"
+                if point != last_camera:
+                    lines.append(f"- [ ] {clock(r['tick'])} camera to `{point}` ({r['thread']})")
+                    last_camera = point
+            elif r["name"] == "switch_bsp":
+                lines.append(f"- [ ] {clock(r['tick'])} BSP switch: `{r['text']}` (the load holds the scene clock)")
+            elif r["name"] in ("fade_in", "fade_out"):
+                lines.append(f"- [ ] {clock(r['tick'])} `{r['text']}`")
+            elif r["name"] in ("custom_animation", "scenery_animation_start", "scenery_animation_start_at_frame") and r["ops"]:
+                lines.append(f"- [ ] {clock(r['tick'])} `{r['text']}`")
+        lines.append(f"- [ ] {clock(ticks)} the scene ends")
+        path = a.out / f"{a.map}_{scene_name}.md"
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+        print(f"{path}: {len(rows)} statements, {dict(counts)}")
+
+
+if __name__ == "__main__":
+    main()

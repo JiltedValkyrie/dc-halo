@@ -131,6 +131,10 @@ def steps(name):
         table["dialogue"] = [T + "build_dialogue.py", "--audio", f"assets_build/{name}/audio"]
         order[at:at] = ["stitch-music", "dialogue"]
         table = {k: table[k] for k in order}
+    import campaign_maps
+    module = campaign_maps.load(name)
+    if module is not None and name not in BUILT_BY_A10 and campaign_maps.cinematic_scenes(module):   # baked cutscenes (d40 x70): after the package (inventory, scripts) and the models / anims
+        table["cinematics"] = [T + "build_cinematics.py", *m]
     if name == CREDITS_MAP:   # the credits roll's music (src/credits.h): the last campaign map ends on it
         table["credits-audio"] = [T + "export_credits_audio.py", *m]
     return table
@@ -233,6 +237,9 @@ def stage_map(name, disc):
     if (src / "audio" / "dialogue_index.bin").exists():   # the streamed campaign audio (a30, F4); aivox.bin and the manifest stay on the PC
         for f in ("dialogue_index.bin", "music.bin", "dialog.bin", "cutscene.bin"):
             copy(src / "audio" / f, dst / "audio" / f)
+    for f in ("cinematics.bin", "cinematic_paths.bin", "cinematic_vpaths.bin", "cinematic_anims.pak"):   # a map with baked cutscenes (build_cinematics.py); cinematics_report.json stays on the PC
+        if (src / "campaign" / f).exists():
+            copy(src / "campaign" / f, dst / "campaign" / f)
     if (src / "audio" / "credits.dcm").exists():
         copy(src / "audio" / "credits.dcm", dst / "audio" / "credits.dcm")
     if has_vehicles(name) and os.environ.get("DC_VEHICLE_PREVIEW") == "1":

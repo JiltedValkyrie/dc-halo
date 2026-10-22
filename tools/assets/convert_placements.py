@@ -306,14 +306,15 @@ def main(argv=None):
     boxes = {}
     for entry in scn["structure bsps"]:
         short = entry["structure bsp"].path.split("\\")[-1]
-        if not (root / "bsp" / f"{short}.dcb").exists():   # an empty BSP (d40_space) is not converted: no .pl
+        if not (root / "bsp" / f"{short}.dcb").exists():   # a BSP not converted: no .pl (a set without surfaces, d40_space, has a .dcb and an empty .pl)
             continue
         boxes[short] = sa.chunk_boxes(root / "bsp" / f"{short}.dcb")
     if args.skip_not_automatic:
         for r in records:
             if r.get("not_automatic"):
                 r["pl_disabled"] = True   # never created without a script: no .pl row, listed as such
-    trees = {short: load_collision_tree(root / "bsp" / f"{short}.dcc") for short in boxes if (root / "bsp" / f"{short}.dcc").is_file()}
+    # a set without surfaces (d40_space, convert_bsp.convert_set) has no render cluster box and its empty collision tree holds every point: no leaf membership
+    trees = {short: load_collision_tree(root / "bsp" / f"{short}.dcc") for short in boxes if (root / "bsp" / f"{short}.dcc").is_file() and len(boxes[short][0])}
     pl = build_pl(records, boxes, trees)
     overridden = [r for r in records if r["id"] in applied or r["pl_cull"] or r["pl_disabled"] or r["pl_lod"] or r["pl_hidden"]
                   or any(r["pl_offset"]) or r["pl_yaw_offset"]]

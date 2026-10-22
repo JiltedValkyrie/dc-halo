@@ -129,15 +129,21 @@ void credits_roll(const char *audio_path, int volume) {
     pvr_poly_compile(&flat, &ctx);
     snd_stream_hnd_t stream = music_start(audio_path, volume);
     const uint64_t start = timer_ms_gettime64();
-    unsigned previous = ~0u;
+    unsigned previous[4] = { ~0u, ~0u, ~0u, ~0u };   /* a button already held when the roll starts is no press */
     credits_frame_t f;
     do {
         const float t = (float)(timer_ms_gettime64() - start) * 0.001f;
-        maple_device_t *pad = maple_enum_type(0, MAPLE_FUNC_CONTROLLER);
-        cont_state_t *st = pad ? maple_dev_status(pad) : NULL;
-        unsigned buttons = st ? st->buttons : 0;
-        if (t > 1.0f && (buttons & ~previous & (CONT_A | CONT_START | CONT_B))) break;   /* the movie is skippable (bink_playback_start flags 0x2e) */
-        previous = buttons;
+        /* OpenCE bink_playback.c:998 bink_query_analog_controller_buttons (flags 0x2e: button_click_stops_movie): a press of START, BACK or any analog
+         * button (A B X Y black white, the triggers) on any gamepad stops the movie. The Dreamcast pad: START, A B X Y, the L / R triggers */
+        int skip = 0;
+        for (int p = 0; p < 4; p++) {
+            maple_device_t *pad = maple_enum_type(p, MAPLE_FUNC_CONTROLLER);
+            cont_state_t *st = pad ? maple_dev_status(pad) : NULL;
+            unsigned buttons = st ? (st->buttons & (CONT_START | CONT_A | CONT_B | CONT_X | CONT_Y)) | (st->ltrig > 128 ? 1u << 30 : 0) | (st->rtrig > 128 ? 1u << 31 : 0) : 0;
+            if (buttons & ~previous[p]) skip = 1;
+            previous[p] = buttons;
+        }
+        if (skip) break;
         credits_frame(t, &f);
         if (stream != SND_STREAM_INVALID) snd_stream_poll(stream);
         pvr_wait_ready(); pvr_scene_begin(); pvr_list_begin(PVR_LIST_TR_POLY);
