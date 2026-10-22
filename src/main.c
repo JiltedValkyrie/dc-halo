@@ -264,13 +264,17 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "OBJECT SHADOWS";
             *note = video_shadow_cap[v->object_shadows] <= 0 ? "No shadows. Costs nothing."
                   : video_shadow_volume[v->object_shadows] ? "+ hard hero shadows in cutscenes: 70-262 KB VRAM. On reload."
-                  : video_shadow_soft[v->object_shadows] ? "Test: soft head, neck, chest, arm shade on heroes in cutscenes. CPU only."
+                  : video_shadow_soft[v->object_shadows] >= 3 ? "Soft limb shade follows the room's light in cutscenes. CPU only."
+                  : video_shadow_soft[v->object_shadows] == 2 ? "Soft shade from every limb in cutscenes. CPU only."
+                  : v->object_shadows == VIDEO_SHADOW_SOFT ? "Soft head, neck, chest, arm shade in cutscenes. CPU only."
                   : video_shadow_cast[v->object_shadows] ? "Soft blobs leaning from the room's light. 1 ray each (CPU)."
                   : "Soft blobs straight under the nearest. 1 ray each (CPU).";
             if (video_shadow_cap[v->object_shadows] <= 0) { snprintf(value, cap, "< OFF >"); }
             else if (video_shadow_volume[v->object_shadows])   /* level.c draw_shadow_volumes: blobs + hard hero volumes */
                 snprintf(value, cap, "< %d + %d HARD >", video_shadow_cap[v->object_shadows], video_shadow_heroes[v->object_shadows]);
-            else if (video_shadow_soft[v->object_shadows]) { snprintf(value, cap, "< %d + SOFT LIMBS >", video_shadow_cap[v->object_shadows]); }
+            else if (video_shadow_soft[v->object_shadows] >= 3) { snprintf(value, cap, "< %d + LIGHT LIMBS >", video_shadow_cap[v->object_shadows]); }
+            else if (video_shadow_soft[v->object_shadows] == 2) { snprintf(value, cap, "< %d + FULL LIMBS >", video_shadow_cap[v->object_shadows]); }
+            else if (v->object_shadows == VIDEO_SHADOW_SOFT) { snprintf(value, cap, "< %d + SOFT LIMBS >", video_shadow_cap[v->object_shadows]); }
             else if (video_shadow_cast[v->object_shadows]) { snprintf(value, cap, "< %d SLANTED >", video_shadow_cap[v->object_shadows]); }
             else { snprintf(value, cap, "< %d BLOBS >", video_shadow_cap[v->object_shadows]); }
             break;
