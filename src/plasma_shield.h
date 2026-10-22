@@ -17,7 +17,7 @@
  *     ARGB4444 tile, u = scale * (x + z/2) + scroll, v = scale * (y + z/2) + scroll from the model-space position (HYPOTHESIS: the Xbox vertex shader
  *     builds the three coordinates from the position the same way, scale * position + scroll; only the projection of w onto 2D is ours).
  *   - the product of the two maps: the primary is the texture, the secondary is sampled from the RAM tile at each vertex and multiplies the vertex alpha.
- *   - the offset (push out along the normal, <= 0.0075 wu) is the existing z nudge (ENV_Z_BIAS) instead of moving the vertices.
+ *   - the offset (push out along the normal, <= 0.0075 wu) is a z nudge (ENV_SHIELD_Z_BIAS, the top rung of the model depth ladder in env_reflect.h) instead of moving the vertices.
  *   - the angle term is the facing d = N . V per vertex (perpendicular colour face on, parallel at the rim; HYPOTHESIS for which end is which: the
  *     constants are (perpendicular - parallel) * d + parallel in plasma_energy.c:310-317, d from the vertex shader).
  * Per frame cost: two sqrt, two multiplies and four fract only while the damage is above 0. Math: SH4ZAM (shz_sqrtf, shz_fractf, shz_vec2_*, shz_vec3_dot; shz_powf only for an exponent the cyborg's tag does not use, it is up to 6% off). */

@@ -281,7 +281,7 @@ the port had base x lit). The first version left it out because its weight is a 
   puts the normal in view space through the vertex's first node (as the lighting does), `E = -p` (the camera is the view's origin), rotates `R` to the world with
   the view's axes (`view_mat` rows right, up, forward, so camera shake is included), and writes the sphere uv and colour. Strips, back face culling, clipping, vertex
   budget are the base pass's. The polygon is a TR list poly: additive (ONE, ONE), MODULATE with the vertex colour, bilinear, uv clamped, mips when the entry has its chain, no fog (the base pass
-  has it), no z write, depth GEQUAL, nudged nearer by `ENV_Z_BIAS` (1.0003) so equal z survives the rasteriser's rounding. The header is built per draw (no per texture
+  has it), no z write, depth GEQUAL, nudged nearer by `ENV_Z_BIAS` (1.0006 since the model depth ladder, DETAIL_MAPS.md) so equal z survives the rasteriser's rounding. The header is built per draw (no per texture
   header kept). Never drawn for a fading body, in the far mesh (any `lod` other than the near one), in the detail pass or for a part flagged cinematic only outside cutscenes.
 * Upgrade 2026-10-19 (`src/env_levels.h`, pure policy, host tested): `env_level_for(preset level, cinematic, seated)` gives the level of the placement being drawn (a cutscene always 3; a gameplay Chief
   seated in a vehicle at most 2); `draw_env_part(m, part, shader, level)` draws the part itself at level 1, its first tessellated alternative at level 2, its second at level 3
