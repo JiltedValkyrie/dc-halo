@@ -14504,7 +14504,7 @@ static void populate_actors(void) {
         }
         if(slot>=0 && gameplay.actors[slot].variant_tag==GP_INVALID_ID) {
             gameplay_actor_t *a=&gameplay.actors[slot];
-            if(!ai_data.storage) gameplay_set_waypoints(&gameplay,slot,s->waypoints,s->waypoint_count);   /* with ai.bin the command list walks them */
+            if(!ai_data.storage) gameplay_set_waypoints(&gameplay,slot,s->waypoint_count?campaign.waypoints+s->waypoint_first:NULL,s->waypoint_count);   /* with ai.bin the command list walks them */
             a->variant_tag=s->variant_tag;
             /* actors.c:2440 actor_customize_unit: the variant's weapon and grenades. The grenade count is OpenCE's random range,
              * drawn from the spawn id so a revisit gives the same actor the same count. */

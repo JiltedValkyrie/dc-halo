@@ -122,7 +122,7 @@ class HeaderTests(unittest.TestCase):
         self.assertEqual([n[len("CAMP_"):].lower() for n in names], list(cc.EVENT))
         self.assertIn("#define CAMPAIGN_GAME_TEAMS 10", read("src/campaign.h"))
         self.assertEqual(cc.GAME_TEAMS, 10)
-        self.assertEqual(cc.VERSION, 6)   # CAMPAIGN_VERSION 6 (192 tracks, the sixth faction, the blind / deaf ops); the event type itself changed no row
+        self.assertEqual(cc.VERSION, 7)   # CAMPAIGN_VERSION 7 (spawn rows without the waypoint block); 6 (192 tracks, the sixth faction, the blind / deaf ops); the event type itself changed no row
 
     def test_the_package_validator_knows_the_new_type(self):
         source = read("src/campaign.c")

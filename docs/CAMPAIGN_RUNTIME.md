@@ -1774,3 +1774,31 @@ OpenCE c10 runs two skippable cinematics: `mission_control` `(if (cinematic_skip
 * Tables (generated before the data loss): docs/cutscenes/c10_x50.md (521 CONFIRMED, 22 DEPARTURE, 33 HYPOTHESIS, 118 MISSING: class gains 72, screen effects 16 (b1), titles 5, look-only command lists 9, unit_custom_animation_at_frame 5, object_cannot_take_damage 3, vehicle_hover, ai_* 3, wake 3), c10_extraction.md (74 / 4 / 1 MISSING). Silent until c10 has its dialogue stream (4d).
 
 Boot checks: c10 start -> the x50 scene plays (Pelican ride seen from Jenkins' helmet: the camera inside the cabin, rocking with the Pelican, turning as Jenkins looks), START skips to the swamp; the door / check / lab shots from Jenkins' eyes at head height, his body never in view; the extraction at the end of the swamp, skippable.
+
+## CAMPAIGN_VERSION 7: spawn rows without the waypoint block (Fix B, 2026-10-22)
+
+A spawn row carried 8 x 3 waypoint floats (96 of its 156 bytes) that nearly no row uses (c40: 23 of 781 rows, 44 points) and that only an Alpha map without
+ai.bin reads (level.c gameplay_set_waypoints; with ai.bin the command list walks them). Version 7 drops the block: `campaign_spawn_t` is 60 bytes, `waypoint_first`
+/ `waypoint_count` (u16) index a table of points after the groups (header `reserved[1]` = its point count; `campaign_t.waypoints`). The converter still builds the
+156-byte `SPAWN_ROW` and packs it (`convert_campaign.pack_package`); `read_package` gives v7 rows back as those tuples, so the editor and every Python reader are
+unchanged. The loader checks every row's range (count <= 8, inside the table) and every point (finite); `campaign_dynamic_enable` moves the table with the spare rows.
+Storage only: no OpenCE behaviour changes. The save file holds per spawn state, not rows (unchanged); every package's id changes, so an older save starts its level
+anew with the existing notice. A version 6 package is refused ("Campaign header invalid"): all ten packages are rebuilt together.
+
+| map | .dccp v6 | .dccp v7 | saved | rows | rows with waypoints | points |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| a10 | 162,392 | 140,072 | 22,320 | 233 | 4 | 4 |
+| a30 | 134,128 | 112,048 | 22,080 | 230 | 0 | 0 |
+| a50 | 231,404 | 184,172 | 47,232 | 498 | 13 | 48 |
+| b30 | 96,796 | 74,716 | 22,080 | 230 | 0 | 0 |
+| b40 | 200,248 | 140,560 | 59,688 | 630 | 12 | 66 |
+| c10 | 294,632 | 176,096 | 118,536 | 1249 | 49 | 114 |
+| c20 | 255,280 | 174,220 | 81,060 | 854 | 25 | 77 |
+| c40 | 189,048 | 114,600 | 74,448 | 781 | 23 | 44 |
+| d20 | 174,588 | 116,676 | 57,912 | 607 | 17 | 30 |
+| d40 | 290,388 | 195,828 | 94,560 | 991 | 32 | 48 |
+
+The package is heap resident in play, so each map's floor (tools/assets/campaign_floor.py) falls by the same bytes: worst BSPs c40_b 10.999 -> 10.928 MiB (room for
+the full 32.5 KB bodymesh under the 11.0 MiB tripwire), d20_hangar 10.979 -> 10.923, b40_a 10.812 -> 10.755, d40b 10.593 -> 10.503. A map with spare spawn rows
+(a carrier and a form) also saves 96 bytes on each of its 24 runtime rows.
+

@@ -75,9 +75,7 @@ class GameplayLayerTests(unittest.TestCase):
         preds = [struct.pack("<2If", cc.PRED["volume"], 0, 0)]
         globs = [struct.pack("<f", 0)] * 128
         parts = [[volume], [switch], points, spawns, [door], tracks, instr, preds, globs]
-        body = b"".join(r for p in parts for r in p)
-        body += b"".join(groups)
-        return struct.pack(cc.HEADER, b"DCAM", cc.VERSION, 64 + len(body), cc.fnv1a(body), *[len(p) for p in parts], 0, len(groups), 0) + body
+        return cc.pack_package(parts, groups, 0)   # DCAM 7: the spawn rows packed, their waypoints in the table after the groups
 
     def test_read_package_and_entities(self):
         from tools.mapeditor import ensure_asset_tools

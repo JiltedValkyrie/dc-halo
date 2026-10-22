@@ -1879,11 +1879,15 @@ class Compiler:
 SPAWN_FLAG_DISABLED = 1   # src/campaign.h CAMPAIGN_SPAWN_DISABLED
 SPAWN_LOD_SHIFT = 1       # src/campaign.h CAMPAIGN_SPAWN_LOD_SHIFT: flags bits 1-2 the editor's LOD (0 auto, 1 high, 2 low)
 SPAWN_SKIP_SHIFT = 3      # src/campaign.h CAMPAIGN_SPAWN_SKIP_SHIFT: flags bits 3-6, bit 3 + d: the row is not placed on difficulty d (squad_difficulty_counts)
-SPAWN_ROW = "<9I4fI24fI"  # DCAM version 2: ... flags u32 last (version 1 rows had no flags)
+SPAWN_ROW = "<9I4fI24fI"  # the spawn row the converter builds and read_package returns (DCAM 2-6 on disc): ... waypoint count, 8 x 3 waypoint floats, flags u32 last
+SPAWN_PACKED = "<9I4fHHI"  # DCAM 7 on disc (src/campaign.h campaign_spawn_t, 60 bytes): ... u16 waypoint_first, u16 waypoint_count into the waypoint table, flags
+WAYPOINT_ROW = "<3f"       # DCAM 7: the waypoint table after the groups (header reserved[1] = its point count), the rows' waypoints in row order
 HEADER = "<4s15I"
-VERSION = 6   # 3: header word 13 = flags (FLAG_A10_STAGES), BSP indices up to 15; 4: machine rows (DOOR_ROW), group table (reserved[0] = count);
+VERSION = 7   # 3: header word 13 = flags (FLAG_A10_STAGES), BSP indices up to 15; 4: machine rows (DOOR_ROW), group table (reserved[0] = count);
               # 5: CAMP_WAKE and dormant tracks (TRACK_DORMANT in the track gate), 160 tracks, 64 conversations (same row layouts as 4)
               # 6: 192 tracks, spawn faction 5 (GP_UNUSED6), AI_OP_SET_BLIND / AI_OP_SET_DEAF (same row layouts as 5)
+              # 7: the spawn row without its 8 x 3 waypoint block (156 -> 60 bytes): first / count into a waypoint table after the groups (reserved[1] = points);
+              #    nearly every row has none (c40 758 of 781), so the package and the heap lose ~96 bytes per row
 MAX_OBJECTS = 640    # src/campaign.h CAMPAIGN_MAX_OBJECTS
 MAX_GROUPS = 32      # src/campaign.h CAMPAIGN_MAX_GROUPS
 # src/campaign.h campaign_door_t, 128 bytes. Field order:
@@ -1907,14 +1911,37 @@ SECTION_ROWS = ("<32s15f", "<3I", "<32s5fI", SPAWN_ROW, DOOR_ROW, "<3I32s", "<4I
 SECTION_NAMES = ("volumes", "switches", "points", "spawns", "doors", "tracks", "instructions", "predicates", "globals")
 
 
+def pack_spawns(rows):
+    """SPAWN_ROW rows (bytes) -> (SPAWN_PACKED rows, the waypoint table bytes, its point count): each row's waypoints go to the table in row order."""
+    packed, table = [], []
+    for row in rows:
+        r = struct.unpack(SPAWN_ROW, row)
+        count = r[13]
+        if not 0 <= count <= 8:
+            raise ValueError(f"spawn {r[0]}: {count} waypoints (8 at most)")
+        if len(table) + count > 65535:
+            raise ValueError("the waypoint table is past 65535 points")
+        packed.append(struct.pack(SPAWN_PACKED, *r[:13], len(table) if count else 0, count, r[38]))
+        table += [r[14 + 3 * k: 17 + 3 * k] for k in range(count)]
+    return packed, b"".join(struct.pack(WAYPOINT_ROW, *point) for point in table), len(table)
+
+
+def pack_package(parts, groups, flags):
+    """DCAM VERSION file bytes: the nine sections (parts[3] in SPAWN_ROW, packed here), the groups, the waypoint table; the header counts and hash."""
+    parts = list(parts)
+    parts[3], waypoints, points = pack_spawns(parts[3])
+    body = b"".join(row for section in parts for row in section) + b"".join(groups) + waypoints
+    return struct.pack(HEADER, b"DCAM", VERSION, 64 + len(body), fnv1a(body), *[len(section) for section in parts], flags, len(groups), points) + body
+
+
 def read_package(path):
     """Parse a DCAM package back into dicts of tuples (the editor's gameplay view reads the Dreamcast file, not a second
-    interpretation). Versions 1-6 load (5 and 6 change no row, only the meaning of a track's gate bit 8, the event enum, the track cap and the faction range): a v1 spawn gets flags 0; a door row before v4 is the 12 leading fields only; `groups`
-    (v4: reserved[0] rows after the globals) is empty before v4."""
+    interpretation). Versions 1-7 load (5 and 6 change no row, only the meaning of a track's gate bit 8, the event enum, the track cap and the faction range): a v1 spawn gets flags 0; a door row before v4 is the 12 leading fields only; `groups`
+    (v4: reserved[0] rows after the globals) is empty before v4. A v7 spawn row (SPAWN_PACKED) comes back as the SPAWN_ROW tuple, its waypoints read from the table."""
     data = Path(path).read_bytes()
     magic, version, size, digest, *rest = struct.unpack_from(HEADER, data, 0)
-    if magic != b"DCAM" or version not in (1, 2, 3, 4, 5, 6):
-        raise ValueError(f"not a DCAM v1-v6 package: {path}")
+    if magic != b"DCAM" or version not in (1, 2, 3, 4, 5, 6, 7):
+        raise ValueError(f"not a DCAM v1-v7 package: {path}")
     if size != len(data) or fnv1a(data[64:]) != digest:
         raise ValueError(f"DCAM package size/hash mismatch: {path}")
     counts = rest[:9]
@@ -1923,6 +1950,8 @@ def read_package(path):
         rows[3] = "<9I4fI24f"
     if version < 4:
         rows[4] = "<4I8f"
+    if version >= 7:
+        rows[3] = SPAWN_PACKED
     out, offset = {}, 64
     for name, fmt, count in zip(SECTION_NAMES, rows, counts):
         s = struct.Struct(fmt)
@@ -1931,6 +1960,11 @@ def read_package(path):
     group_count = rest[10] if version >= 4 else 0
     s = struct.Struct(GROUP_ROW)
     out["groups"] = [s.unpack_from(data, offset + i * s.size) for i in range(group_count)]
+    if version >= 7:
+        offset += group_count * s.size
+        w = struct.Struct(WAYPOINT_ROW)
+        table = [w.unpack_from(data, offset + i * w.size) for i in range(rest[11])]
+        out["spawns"] = [(*r[:13], r[14], *[x for k in range(r[14]) for x in table[r[13] + k]], *([0.0] * (24 - 3 * r[14])), r[15]) for r in out["spawns"]]
     out["version"] = version
     out["flags"] = rest[9] if version >= 3 else FLAG_A10_STAGES
     return out
@@ -2399,15 +2433,14 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
         [struct.pack("<2If", *p) for p in compiler.pred],
         [struct.pack("<f", v) for v in compiler.initial],
     ]
-    body = b"".join(row for section in parts for row in section) + b"".join(groups)
     unknown = (disabled | set(swapped)) - {i for i in range(len(spawns))}
     if unknown:
         raise ValueError(f"profile names spawn ids the package does not have: {sorted(unknown)[:8]}")
-    header = struct.pack(HEADER, b"DCAM", VERSION, 64+len(body), fnv1a(body), *[len(s) for s in parts], module.FLAGS, len(groups), 0)
+    package = pack_package(parts, groups, module.FLAGS)
     target = source / f"{module.NAME}.dccp"
     if compiler.track_overflow and not dry_run:
         raise ValueError(f"{module.NAME}: {compiler.track_overflow} tracks past the runtime table of {MAX_TRACKS}")
-    if not dry_run: target.write_bytes(header+body)
+    if not dry_run: target.write_bytes(package)
     bodies, body_notes = build_bodies(directory, pack, scn, inv, bsp_files, compiler, dry_run) if getattr(module, "PLACED_DEAD_OBJECTS", False) else (None, [])
     audit = {
         "format": 1, "scope": module.SCOPE,
@@ -2441,7 +2474,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
     devfx = devfx_blob(stats["devfx"])
     if report is not None:   # the bytes that a real run writes, for the golden compare of tests/test_campaign_split.py (no file is touched)
         report.update(compiler=compiler, audit=audit, counts=[len(s) for s in parts],
-                      files={f"{module.NAME}.dccp": header+body, "objects.bin": objects, "ai.bin": ai_rows, "cameras.bin": camera_rows,
+                      files={f"{module.NAME}.dccp": package, "objects.bin": objects, "ai.bin": ai_rows, "cameras.bin": camera_rows,
                              "runtime_audit.json": (json.dumps(audit, indent=2)+"\n").encode("ascii"),
                              **({"controls.bin": controls} if controls else {}), **({"devfx.bin": devfx} if devfx else {}), **({"bodies.bin": bodies} if bodies else {})})
     if not dry_run:
@@ -2544,10 +2577,8 @@ def alpha_package(directory, name):
         [],
         [struct.pack("<f", 0.0) for _ in range(128)],
     ]
-    body = b"".join(row for section in parts for row in section) + b"".join(groups)
-    header = struct.pack(HEADER, b"DCAM", VERSION, 64 + len(body), fnv1a(body), *[len(s) for s in parts], 0, len(groups), 0)
     target = source / f"{name}.dccp"
-    target.write_bytes(header + body)
+    target.write_bytes(pack_package(parts, groups, 0))
     write_controls(source, control_blob(control_table))
     write_devfx(source, devfx_blob(stats["devfx"]))
     pack.stream.close()

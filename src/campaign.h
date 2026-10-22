@@ -3,10 +3,12 @@
 #define CAMPAIGN_H
 #include <stdint.h>
 
-#define CAMPAIGN_VERSION 6u   /* 2: campaign_spawn_t.flags (dce-map-editor 'disabled' spawns); 3: header flags, 16 BSPs;
+#define CAMPAIGN_VERSION 7u   /* 2: campaign_spawn_t.flags (dce-map-editor 'disabled' spawns); 3: header flags, 16 BSPs;
                                * 4: machine rows (type, groups, tag velocities, bounds), device group table;
                                * 5: CAMP_WAKE and dormant tracks (vehicles spec D2), 160 tracks, 64 conversations;
-                               * 6: 192 tracks, spawn faction 5 (GP_UNUSED6), AI_OP_SET_BLIND / AI_OP_SET_DEAF (same row layouts as 5) */
+                               * 6: 192 tracks, spawn faction 5 (GP_UNUSED6), AI_OP_SET_BLIND / AI_OP_SET_DEAF (same row layouts as 5);
+                               * 7: campaign_spawn_t without its 8 x 3 waypoint block (156 -> 60 bytes): waypoint_first / _count index the waypoint table
+                               *    after the groups (header reserved[1] = its points); nearly no row has waypoints (c40 758 of 781 none) */
 #define CAMPAIGN_FACTION_LAST 5   /* campaign_spawn_t.faction: GP_NEUTRAL..GP_UNUSED6 (gameplay.h; level.c asserts it equals GP_FACTIONS - 1) */
 #define CAMPAIGN_MAX_BSPS 16  /* b40 and c40 have 13 */
 #define CAMPAIGN_FLAG_A10_STAGES 1u   /* a10's cryo / bridge stage gates hold BSP switches (an Alpha package has none) */
@@ -225,8 +227,7 @@ typedef struct { char name[32]; float pos[3], yaw, pitch; uint32_t bsp; } campai
 typedef struct {
     uint32_t id, encounter, squad, platoon, model_tag, variant_tag, bsp, kind, faction;
     float pos[3], yaw;
-    uint32_t waypoint_count;
-    float waypoints[8][3];
+    uint16_t waypoint_first, waypoint_count;   /* the row's waypoints: campaign_t.waypoints[first .. first + count), count <= 8 (CAMPAIGN_VERSION 7) */
     uint32_t flags;
 } campaign_spawn_t;
 /* One row per machine placement (door, platform or gear), 128 bytes. The first 12 fields are the v1-3 row (the editor unpacks
@@ -308,6 +309,8 @@ typedef struct {
     campaign_spawn_t *spawns;
     campaign_door_t *doors;
     campaign_group_t *groups;     /* group_count rows after the globals */
+    const float (*waypoints)[3];  /* waypoint_point_count points after the groups: the spawn rows' waypoints (campaign_spawn_t waypoint_first / _count) */
+    uint32_t waypoint_point_count;
     campaign_track_t *tracks;
     campaign_instruction_t *instructions;
     campaign_predicate_t *predicates;

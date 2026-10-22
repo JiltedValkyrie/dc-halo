@@ -10,7 +10,7 @@
 typedef struct { char magic[4]; uint32_t version, bytes, hash, count[9], flags, reserved[2]; } disk_header_t;
 typedef char check_header_size[sizeof(disk_header_t) == 64 ? 1 : -1];
 typedef char check_volume_size[sizeof(campaign_volume_t) == 92 ? 1 : -1];
-typedef char check_spawn_size[sizeof(campaign_spawn_t) == 156 ? 1 : -1];   /* version 2: + flags */
+typedef char check_spawn_size[sizeof(campaign_spawn_t) == 60 ? 1 : -1];   /* version 2: + flags; 7: the waypoints in a table (156 -> 60 bytes) */
 typedef char check_door_size[sizeof(campaign_door_t) == 128 ? 1 : -1];   /* version 4 */
 typedef char check_group_size[sizeof(campaign_group_t) == 40 ? 1 : -1];
 typedef char check_track_size[sizeof(campaign_track_t) == 44 ? 1 : -1];
@@ -126,7 +126,8 @@ uint32_t campaign_dynamic_enable(campaign_t *c) {
     uint32_t n=CAMPAIGN_DYNAMIC_SPAWNS;
     if (n>CAMPAIGN_MAX_SPAWNS-c->spawn_count) n=CAMPAIGN_MAX_SPAWNS-c->spawn_count;
     char *old=(char *)c->storage;
-    size_t total=(size_t)((char *)(c->groups+c->group_count)-old), head=(size_t)((char *)(c->spawns+c->spawn_count)-old), gap=n*sizeof(campaign_spawn_t);
+    char *end=c->waypoints ? (char *)(c->waypoints+c->waypoint_point_count) : (char *)(c->groups+c->group_count);   /* the waypoint table is the package's last table */
+    size_t total=(size_t)(end-old), head=(size_t)((char *)(c->spawns+c->spawn_count)-old), gap=n*sizeof(campaign_spawn_t);
     char *fresh=malloc(total+gap);
     if (!fresh) return 0;
     memcpy(fresh,old,head); memset(fresh+head,0,gap); memcpy(fresh+head+gap,old+head,total-head);
@@ -134,6 +135,7 @@ uint32_t campaign_dynamic_enable(campaign_t *c) {
     MOVE(volumes,campaign_volume_t); MOVE(switches,campaign_switch_t); MOVE(points,campaign_point_t); MOVE(spawns,campaign_spawn_t);
     MOVE(doors,campaign_door_t); MOVE(tracks,campaign_track_t); MOVE(instructions,campaign_instruction_t); MOVE(predicates,campaign_predicate_t);
     MOVE(initial_globals,float); MOVE(groups,campaign_group_t);
+    if (c->waypoints) c->waypoints=(const float (*)[3])(fresh+((const char *)c->waypoints-old)+gap);   /* after the spawns: moved by the gap */
 #undef MOVE
     free(old);
     c->storage=fresh; c->spawn_count+=n; c->dynamic_count=n;
@@ -486,9 +488,10 @@ static int validate(campaign_t *c) {
             (s->flags&CAMPAIGN_SPAWN_LOD_MASK)==CAMPAIGN_SPAWN_LOD_MASK) return 0;
         for (j=0;j<3;++j) if (!finite_float(s->pos[j])) return 0;
         if (!finite_float(s->yaw)) return 0;
-        if (s->waypoint_count>8) return 0;
-        for (j=0;j<s->waypoint_count*3;++j) if (!finite_float(((float *)s->waypoints)[j])) return 0;
+        if (s->waypoint_count>8 || (uint32_t)s->waypoint_first+s->waypoint_count>c->waypoint_point_count) return 0;
     }
+    for (i=0; i<c->waypoint_point_count; ++i)
+        for (j=0;j<3;++j) if (!finite_float(c->waypoints[i][j])) return 0;
     for (i=0; i<c->door_count; ++i) {
         campaign_door_t *d=c->doors+i;
         if (d->object_name>=CAMPAIGN_MAX_OBJECTS || (d->bsp>=CAMPAIGN_MAX_BSPS && d->bsp!=CAMPAIGN_NONE)) return 0;
@@ -593,14 +596,14 @@ int campaign_load(campaign_t *c, const char *path) {
         fclose(file); return failure(c,"Campaign header invalid");
     }
     groups=h.reserved[0];
-    if (groups>CAMPAIGN_MAX_GROUPS) { fclose(file); return failure(c,"Campaign table oversized"); }
+    if (groups>CAMPAIGN_MAX_GROUPS || h.reserved[1]>65535u) { fclose(file); return failure(c,"Campaign table oversized"); }
     for (i=0;i<9;++i) {
         if (h.count[i] > 16384 || h.count[i]*sizes[i] > 1048576-bytes) {
             fclose(file); return failure(c,"Campaign table oversized");
         }
         bytes+=h.count[i]*sizes[i];
     }
-    bytes+=groups*sizeof(campaign_group_t);
+    bytes+=groups*sizeof(campaign_group_t)+h.reserved[1]*sizeof(float[3]);
     if (bytes!=h.bytes || h.count[3]>CAMPAIGN_MAX_SPAWNS || h.count[4]>CAMPAIGN_MAX_OBJECTS ||
         !h.count[5] || h.count[5]>CAMPAIGN_MAX_TRACKS || h.count[8]!=CAMPAIGN_MAX_GLOBALS) {
         fclose(file); return failure(c,"Campaign table counts invalid");
@@ -624,6 +627,7 @@ int campaign_load(campaign_t *c, const char *path) {
     TABLE(initial_globals,global_count,float,8);
 #undef TABLE
     c->groups=(campaign_group_t *)cursor; c->group_count=groups; cursor+=groups*sizeof(campaign_group_t);
+    c->waypoints=h.reserved[1] ? (const float (*)[3])cursor : NULL; c->waypoint_point_count=h.reserved[1]; cursor+=h.reserved[1]*sizeof(float[3]);
     if (!validate(c)) { campaign_free(c); return failure(c,"Campaign invalid instruction or geometry"); }
     campaign_start(c,1);
     return 0;
