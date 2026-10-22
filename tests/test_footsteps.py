@@ -352,7 +352,7 @@ class RuntimeTests(unittest.TestCase):
             exe = tmp / "footstep_test.exe"
             subprocess.run([compiler, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-I" + str(ROOT / "src"),
                             "-I" + str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/footstep_test.c"), str(ROOT / "src/footstep.c"),
-                            str(ROOT / "src/anim.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)],
+                            str(ROOT / "src/spatial.c"), str(ROOT / "src/anim.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)],
                            check=True, cwd=ROOT)
             run = subprocess.run([str(exe), "good.bin", "truncated.bin", "bad_index.bin", "dcn2.bin"], capture_output=True, text=True, cwd=tmp)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

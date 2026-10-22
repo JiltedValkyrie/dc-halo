@@ -395,6 +395,16 @@ class Compiler:
                 self.templates[index] = (models[tag], [*placement["position"], *placement["rotation"], 1.0, float(kind_id)],
                                          placement.get("desired permutation", 0))
 
+    def sound_distances(self, tag):
+        """(minimum, maximum) distance in wu of a snd!: its own value, else its sound class's (sound/sound_definitions.c sound_definition_get_minimum_distance :71-81 and
+        _maximum_distance :59-69). A scripted sound with a source object is heard from the camera with these (level.c, dialogue.c dialogue_play_at)."""
+        import ambient_bank as ab
+        cache = self.__dict__.setdefault("_sound_distances", {})
+        if tag not in cache:
+            node = ht.load_map(MAP).tags[tag].node
+            cache[tag] = tuple(float(v) for v in ab.snd_distances(node["minimum distance"], node["maximum distance"], str(node["sound class"]).replace("_", " ")))
+        return cache[tag]
+
     def emit_at(self, tick, op, arg=0, aux=0, values=()):
         if len(self.events) >= 8192:
             raise ValueError("cinematic event bound exceeded")
@@ -1196,7 +1206,7 @@ class Compiler:
             # OpenCE sound_manager.c routes speech mouth data to the impulse
             # sound's emitting object. Keep it on x10/x20/x30's cue.
             self.emit(opcode, tag, max(0, min(255, round(val(2) * 255))),
-                      (float(source),) if opcode == SOUND else ())
+                      ((float(source), *self.sound_distances(tag)) if source >= 0 else (float(source),)) if opcode == SOUND else ())
             if name == "sound_impulse_start":
                 if tag not in self.durations:
                     raise ValueError(f"required cinematic audio missing: tag {tag}")

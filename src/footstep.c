@@ -7,6 +7,7 @@
 #include "matfx.h"
 #include "collision.h"
 #include "sfx.h"
+#include "spatial.h"
 
 /* footsteps.bin ('DCFS', tools/assets/export_footsteps.py): 112 byte header, feet (u16 snd[6][32]), bipeds, sounds. */
 #define HEADER_BYTES 112u
@@ -18,7 +19,6 @@
 #define MOVING_MAGNITUDE2 0.25f       /* bipeds.c:2043 magnitude_squared3d(throttle) > 0.25 */
 #define STATE_MAGNITUDE2 0.01f        /* bipeds.c:4300 a throttle under 0.1 is zeroed: the unit is not in a move state */
 #define STOP_TICKS 3                  /* bipeds.c:2089 ++stop_ticks > 3 */
-#define PAN_SCALE 0.75f               /* port/linux/src/dsound_sdl.c spatialize: pan *= 0.75 */
 #define DEFAULT_CLIP_MS 400u          /* a clip whose length the sound index does not know */
 
 typedef struct {
@@ -151,24 +151,6 @@ static __attribute__((noinline)) float distance_sqr_to_eye(const float p[3]) {
     return shz_vec3_distance_sqr(shz_vec3_init(eye[0], eye[1], eye[2]), shz_vec3_init(p[0], p[1], p[2]));
 }
 
-/* DS3D inverse distance beyond the minimum distance (port/linux/src/dsound_sdl.c distance_attenuation, rolloff 1): min / d.
- * The pan is the side component over the horizontal one in the listener frame, shrunk inside the minimum distance and by 0.75
- * (spatialize). The clamp keeps both ears alive, as there. */
-static __attribute__((noinline)) void spatial(const float p[3], float *fade, int *pan) {
-    shz_vec3_t rel = shz_vec3_sub(shz_vec3_init(p[0], p[1], p[2]), shz_vec3_init(eye[0], eye[1], eye[2]));
-    float d2 = shz_vec3_dot(rel, rel);
-    float d = d2 > 1e-12f ? d2 * shz_inv_sqrtf(d2) : 0.0f;
-    *fade = d > FOOT_MIN_DISTANCE ? FOOT_MIN_DISTANCE * shz_invf(d) : 1.0f;
-    float side = shz_vec3_dot(rel, shz_vec3_init(right_axis[0], right_axis[1], right_axis[2]));
-    float ahead = shz_vec3_dot(rel, shz_vec3_init(forward_axis[0], forward_axis[1], forward_axis[2]));
-    float h2 = side * side + ahead * ahead;
-    float pn = h2 > 1e-8f ? side * shz_inv_sqrtf(h2) : 0.0f;
-    if (d < FOOT_MIN_DISTANCE) pn *= d * shz_invf(FOOT_MIN_DISTANCE);
-    pn *= PAN_SCALE;
-    int v = 128 + (int)(pn * 127.0f + (pn >= 0 ? 0.5f : -0.5f));
-    *pan = v < 0 ? 0 : v > 255 ? 255 : v;
-}
-
 static void live_remove(unsigned i) { live[i] = live[--live_count]; }
 
 static void live_expire(void) {
@@ -219,7 +201,7 @@ static void emit(int foot, int event, const float pos[3], int player) {
     memcpy(&tag, T.snds + snd * SND_BYTES, 4);
     float fade;
     int pan;
-    spatial(at, &fade, &pan);
+    spatial_gains(eye, forward_axis, right_axis, at, FOOT_MIN_DISTANCE, &fade, &pan);   /* spatial.c: DS3D min / d, the pan of the listener frame */
     int volume = (int)((float)T.snds[snd * SND_BYTES + 4] * fade + 0.5f);   /* snd! gain modifier (cyborg 0.5) x distance fade */
     if (volume <= 0) { stats.silent++; return; }
     start_clip(tag, volume, pan);

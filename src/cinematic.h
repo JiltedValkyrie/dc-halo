@@ -77,6 +77,7 @@ typedef struct {
     float camera_target[7], camera_seconds;
 } cinematic_frame_t;
 void cinematic_note_eye(const float eye[3]);
+/* CINEMATIC_SOUND: source_object = the speaker (UINT32_MAX none), pos[0] and pos[1] = the snd!'s minimum and maximum distance in wu (0: the data has none) */
 typedef enum { CINEMATIC_SOUND = 1, CINEMATIC_MUSIC = 2, CINEMATIC_MUSIC_STOP = 3,
                CINEMATIC_SFX = 4, CINEMATIC_SOUND_STOP = 5,
                CINEMATIC_EFFECT = 6, /* hs effect_new: tag = the effe tag index, at pos facing (yaw, pitch) */

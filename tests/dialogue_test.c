@@ -31,7 +31,18 @@ static void snd_stream_start_adpcm(int handle, uint32_t rate, int stereo) {
     else assert(data[0] == 0x12 && data[400] == 0x08);
 }
 static int snd_stream_poll(int handle) { (void)handle; return 0; }
+static int pans[4] = { 128, 128, 128, 128 }, pan_calls;
+static void snd_stream_pan(int handle, int left, int right) { assert(left == right && left >= 0 && left <= 255); pans[handle] = left; ++pan_calls; }
 #include "../src/dialogue.c"
+
+static float source_at[3];
+static int source_known;
+static int resolve_source(uint32_t object, float out[3], void *context) {   /* level.c cinematic_head */
+    (void)context;
+    if (!source_known || object != 5) return 0;
+    memcpy(out, source_at, sizeof(float) * 3);
+    return 1;
+}
 
 int main(int argc, char **argv) {
     assert(argc == 2);
@@ -187,6 +198,48 @@ int main(int argc, char **argv) {
     clock_ms += 10000; dialogue_poll();
     assert(dialogue_duck_gain() == 1.0f && volumes[3] == full);
     dialogue_music_kill();
+    /* a scene line with a source object (dialogue_play_at): OpenCE gain min / d beyond the snd!'s minimum distance, nothing beyond its maximum, the pan of the listener
+     * frame (spatial.c). The camera at the origin looks along +y, its right is +x; class distances 3 and 20 wu. */
+    {
+        const float eye[3] = { 0, 0, 0 }, forward[3] = { 0, 1, 0 }, right[3] = { 1, 0, 0 };
+        dialogue_set_volumes(255, 255);
+        source_known = 1; source_at[0] = 0; source_at[1] = 3; source_at[2] = 0;
+        assert(dialogue_play_at(12, 255, 5, 3.0f, 20.0f) == DIALOGUE_OK && channels[0].spatial && channels[0].source == 5);
+        const int near_volume = volumes[0], calls = pan_calls;
+        dialogue_spatial_update(eye, forward, right, resolve_source, NULL);
+        assert(volumes[0] == near_volume && channels[0].pan == 128 && pan_calls == calls);   /* at the minimum distance: full, centred, no packet */
+        source_at[0] = 6; source_at[1] = 0;                                                  /* 6 wu to the right: min / d = 0.5, pan 128 + 127 x 0.75 */
+        dialogue_spatial_update(eye, forward, right, resolve_source, NULL);
+        assert(volumes[0] == (int)(near_volume * 0.5f + 0.5f) && pans[0] == 223 && channels[0].pan == 223);
+        source_at[0] = -12;                                                                  /* 12 wu to the left: 0.25, pan 128 - 95 */
+        dialogue_spatial_update(eye, forward, right, resolve_source, NULL);
+        assert(volumes[0] == (int)(near_volume * 0.25f + 0.5f) && pans[0] == 33);
+        source_at[0] = 0; source_at[1] = -10;                                                /* behind: 0.3, centred */
+        dialogue_spatial_update(eye, forward, right, resolve_source, NULL);
+        assert(volumes[0] == (int)(near_volume * 0.3f + 0.5f) && pans[0] == 128);
+        source_at[0] = 21; source_at[1] = 0;                                                 /* beyond the maximum distance: inaudible, the line runs on */
+        dialogue_spatial_update(eye, forward, right, resolve_source, NULL);
+        assert(volumes[0] == 0 && channels[0].muted && channels[0].active);
+        source_at[0] = 0; source_at[1] = 2;                                                  /* inside the minimum distance: full, the pan shrunk (centred here) */
+        dialogue_spatial_update(eye, forward, right, resolve_source, NULL);
+        assert(volumes[0] == near_volume && !channels[0].muted && pans[0] == 128);
+        source_known = 0;                                                                    /* an object the scene does not have: unspatialized */
+        dialogue_spatial_update(eye, forward, right, resolve_source, NULL);
+        assert(volumes[0] == near_volume && channels[0].pan == 128);
+        dialogue_stop();
+        /* no source (or no distances): unspatialized, as every line was before; a stream reused for a plain sound starts at full and centred */
+        assert(dialogue_play_at(12, 255, 0xFFFFFFFFu, 3.0f, 20.0f) == DIALOGUE_OK && !channels[0].spatial);
+        dialogue_stop();
+        assert(dialogue_play_at(12, 255, 5, 0.0f, 0.0f) == DIALOGUE_OK && !channels[0].spatial);
+        dialogue_stop();
+        source_known = 1; source_at[0] = 12;
+        assert(dialogue_play_at(12, 255, 5, 3.0f, 20.0f) == DIALOGUE_OK);
+        dialogue_spatial_update(eye, forward, right, resolve_source, NULL);
+        assert(channels[0].fade < 0.3f);
+        dialogue_stop();
+        assert(dialogue_play(12, 255) == DIALOGUE_OK && !channels[0].spatial && channels[0].fade == 1.0f && channels[0].pan == 128 && volumes[0] == near_volume);
+        dialogue_stop();
+    }
     assert(dialogue_init(argv[1]) == DIALOGUE_OK && live == 1);
     assert(dialogue_play(12, 255) == DIALOGUE_OK);
     for (int i = 0; i < 16; ++i) assert(dialogue_enqueue(13, 200) == DIALOGUE_OK);
