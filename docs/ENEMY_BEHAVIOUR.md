@@ -55,6 +55,7 @@ the held shield blocks. A Hunter's skin is its weak spot and is head-flagged: a 
 
 | # | Kind | OpenCE | Port today | Gap | Code paths |
 |---|---|---|---|---|---|
+| J0 | Jackal | Shield at 0: `damage.c:2643-2671 object_permutation_shield_regions` sets the `shield` region (flags 16, missing when shield is zero) to permutation 1 `~shield_off`; collision follows the region's permutation (`physics/collision_models.c:106` and the other region tests), and the `frame shield` node's permutation-1 BSP is a small box (6 surfaces, 8 vertices; permutation 0 has 54). The broken shield stops blocking | The shield band stays at its full extent with body mult 0 whatever the shield vitality (`gameplay.c:737-752`; no region swap anywhere) | **Bug: a Jackal whose shield is down still takes 0 damage from every hit in the front shield band** until it recharges | `gameplay.c:737-752`, the body band bake |
 | J1 | Jackal | Head material head-flagged, leaks the whole shield; region `shield` flags 16 = missing-when-shield-zero (`damage.c:2644-2675 object_permutation_shield_regions`) | Struck material from baked **height bands per view** (`weapon.c:531 wpn_body_band_material`, `gameplay.c:744`): from the front the shield band runs to 0.972 of the height, so the head is a 2.8% window; shield-at-0 hits on the shield band still do 0 body damage | Head shots near-impossible (WEAPON_AUDIT D1, ROADMAP "Open decision: jackal head shots"); whether OpenCE's broken shield stops blocking is untraced (collision of a missing region) | `gameplay.c:679-807 cause_damage`, `:803-805` headshot, `:446 GP_HEADSHOT_EXTENT`, `weapon.c:531` |
 | J2 | Jackal | `actor_type_jackal.c:55-163 jackal_decide_action`: panic handlers (surprise, damage, attached projectile/melee, burning; level 4), active cover seeking (TRUE, TRUE); shield cower/peek (:93-112: cower while shield < `shield_fraction_emerge_attack/pursue`); defensive crouch by actr `defensive_crouch_type` (`actor_perception.c:3604-3620`), hide when shield <= `shield_fraction_hide` (`actions.c:1805`); **no berserk, no grenade throwing** | Generic Covenant fight/fire model only; no Jackal code | Cower / peek / shield crouch / cover missing; check the port does not let Jackals throw grenades or go berserk | `ai.c` fight action, `gameplay.c:1362` fire row |
 | H1 | Hunter | Skin = head-flagged weak spot (table above); armour body 1 with per-weapon modifiers; shield and spikes body 0 | Bands: front/right/back all `hunter armor`, left `hunter shield`; **skin in no band** | Weak spot missing: back hits count as armour, no Hunter headshot (not listed as a gap anywhere; FULL_GAME_PLAN.md:269 "Hunter: back weak point" undone). `GP_HEADSHOT_EXTENT 1` would make skin count from every side: wrong | bands baked by the weapons/body exporter, `gameplay.c:310` shape (0.90 vs tag 0.8) |
@@ -70,6 +71,8 @@ Stale comments found (no behaviour change): `gameplay.c:1805` "the actors have n
 
 ## Proposed order
 
+0. **J0 broken Jackal shield**: when the shield vitality is 0, a shield band hit falls through to the body band behind it (the
+   `~shield_off` box is far smaller than a band; the arm-mounted emitter can stay shield material). Small, no RAM.
 1. **J1 + H1, one piece: hit geometry for head / weak-spot materials.** Same mechanism (the baked height bands), both OpenCE tag
    data, the most-met enemy plus the Hunter's missing weak spot. Needs a lead decision on the method (below).
 2. **J2 Jackal behaviour**: cower / peek / shield crouch / cover from `jackal_decide_action` and the generic defensive crouch, plus
@@ -86,7 +89,7 @@ Stale comments found (no behaviour change): `gameplay.c:1805` "the actors have n
   regions using the animated nodes the port already poses (closest to OpenCE, CPU per shot); (c) keep the bands and add a
   per-kind head band. (b) is the OpenCE-faithful one; (a) is cheap. I would start with (a) for the Hunter skin and measure the
   Jackal head window it gives.
-- **Broken Jackal shield**: whether OpenCE stops colliding with a region whose permutation is "missing when shield is zero" is not
-  traced yet. I will trace it before J1; until then the port keeps blocking.
+- **Broken Jackal shield**: traced (J0): OpenCE stops blocking. The fix needs no decision unless the lead wants the small emitter
+  box kept as shield material (the port's bands cannot place it; proposal: the whole band falls through).
 - **RAM**: J1/H1 (a) is asset-only; J2 / H2 need a few bytes of state per actor slot (`gameplay_actor_t`, 32 slots, copied at
   checkpoints; a50's save has about 61 B of margin). I will report the exact growth per piece.
