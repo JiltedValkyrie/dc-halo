@@ -81,8 +81,8 @@ class A30DataTests(unittest.TestCase):
         self.assertGreater(len(classes19), 100)
         streamed = {e["tag"] for e in self.manifest["entries"] if e["pak"] in ("music", "dialog", "cutscene")}
         self.assertFalse(classes19 & streamed)
-        self.assertLess((AUDIO / "dialog.bin").stat().st_size, 8 * 1024 * 1024)   # a30's scripted lines at 11025 Hz: 2.9 MB (was 70.8 MB with the vocals at 22050)
-        self.assertTrue(all(e["rate"] <= 11025 for e in self.manifest["entries"] if e["pak"] == "dialog"))
+        self.assertLess((AUDIO / "dialog.bin").stat().st_size, 8 * 1024 * 1024)   # a30's scripted lines: 5.8 MB at the retail 22050 Hz (2.9 MB at 11025 Hz before "Audio quality", 70.8 MB with the vocals at 22050)
+        self.assertTrue(all(e["rate"] <= 22050 for e in self.manifest["entries"] if e["pak"] == "dialog"))
 
     def test_index_matches_the_paks(self):
         blob = (AUDIO / "dialogue_index.bin").read_bytes()
@@ -125,7 +125,9 @@ class A30DataTests(unittest.TestCase):
         self.assertTrue(per_bsp and max(per_bsp.values()) <= 500 * 1024, per_bsp)
         self.assertEqual(report["runtime_budget_bytes"], 1728 * 1024)       # a30 reserves the two dialogue streams (sfx_areas.CAMPAIGN_MAPS)
         self.assertFalse(report["runtime_over_budget"])
-        self.assertTrue(all(row["total"] < 1200 * 1024 for row in report["runtime"].values()))   # footsteps, ambience, vehicles, machine loops and vocals: 1.16 MB (a30_a: 1159 KB, of which the machines 95 KB)
+        self.assertTrue(all(row["play"] < 1200 * 1024 for row in report["runtime"].values()))   # footsteps, ambience, vehicles, machine loops and vocals: 1.16 MB (a30_a: 1159 KB, of which the machines 95 KB)
+        # with the weapons + HUD pinned (sfx_areas.resident_sound_tags) and the sfx quality steps (docs/AUDIO.md "Sound effect quality"): under the budget minus the 96 KB margin
+        self.assertTrue(all(row["total"] <= report["sfx_quality"]["line_bytes"] for row in report["runtime"].values()))
 
 
 if __name__ == "__main__":
