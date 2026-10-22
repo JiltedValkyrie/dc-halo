@@ -45,6 +45,7 @@ $(TARGET): $(OBJS) $(SH4ZAM_LIB)
 # Self-boot MIL-CD, including bootstrap, scrambled executable and both sessions.
 disc: $(TARGET) cutscene-profile-bake
 	@test -f "$(MENU_ASSETS)/music.dat" || (echo "Run python tools/extract-menu-audio.py first"; exit 1)
+	$(PYTHON) tools/scrub_build_identity.py "$(TARGET)"   # the KOS banner carries user@host:/path; same-length scrub, fails on any identity string left in the ELF
 	"$(MKDCDISC)" -e "$(TARGET)" -D "$(DISC_ASSETS)" -o "$(CDI_TMP)" -n "HALO DCE" --allow-overwrite
 	mv -f "$(CDI_TMP)" "$(CDI_OUT)"
 
