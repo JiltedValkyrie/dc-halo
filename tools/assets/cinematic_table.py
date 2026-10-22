@@ -34,7 +34,7 @@ from inspect_campaign import expression_text  # noqa: E402
 OPENCE = Path("D:/Workspace-Claude/game-decomps/xbox/OpenCE/source")
 OP_NAMES = {v: k for k, v in vars(bc).items() if k.isupper() and isinstance(v, int) and 1 <= v <= 40 and k not in ("MAX_PATHS", "PATH_NAME", "MAX_VPATHS")}
 STRUCTURE = {"begin", "begin_random", "if", "set", "=", "!=", ">", "<", ">=", "<=", "+", "-", "*", "/", "and", "or", "not"}
-PREDICATES = {"camera_time", "sound_impulse_time", "unit_get_custom_animation_time", "recording_time", "game_difficulty_get_real", "scenery_get_animation_time",
+PREDICATES = {"camera_time", "sound_impulse_time", "unit_get_custom_animation_time", "recording_time", "game_difficulty_get_real", "scenery_get_animation_time", "ai_command_list_status",
               "player0", "player1", "players"}
 # functions the compiler does not emit, with what that means. (status, reason)
 NOT_EMITTED = {
@@ -70,11 +70,12 @@ NOT_EMITTED = {
     "ai_detach": ("DEPARTURE", "no AI in a baked scene (ai_script.c ai_scripting_detach_unit): the unit is a posed actor"),
     "time_code_show": ("CONFIRMED", "a debug time code: off in OpenCE release builds"),
     "time_code_start": ("CONFIRMED", "a debug time code: off in OpenCE release builds"),
-    "ai_command_list_by_unit": ("MISSING", "the unit is not a biped the walk simulator can drive (or its list has no go to)"),
+    "ai_command_list_by_unit": ("MISSING", "nothing to bake: a look-only list (the unit turns its gaze: look, look object, look player) or a unit neither the walk nor the flight simulator drives"),
 }
 APPROXIMATED = {   # approximation counters of a statement that did emit rows -> (status, reason)
     "command_list_walked_without_ai": ("DEPARTURE", "the command list walked without AI: each go to is forward throttle at the unit's own move clip, no pathfinding, the set radius not honoured"),
     "command_list_walk_clip_of_another_weapon": ("DEPARTURE", "the unit has no walk clip of its own weapon class: the pistol walk"),
+    "command_list_flown_without_ai": ("DEPARTURE", "the command list flown without AI: OpenCE's flying biped physics (bipeds.c:2390 / :3889) at full throttle to each go to, braking to stop on it; the AI's own throttle easing is not reproduced"),
     "recorded_biped_root_motion_replayed": ("HYPOTHESIS", "the recorded unit control walked by recorded_paths.simulate_biped (root motion of the unit's clips)"),
     "recorded_vehicle_path_replayed": ("HYPOTHESIS", "the recorded controls run through the vehicle physics offline"),
     "recorded_ground_vehicle_idle_not_baked": ("DEPARTURE", "a recording of zero controls: the vehicle stands where it was teleported (OpenCE lets the vehicle physics settle its suspension on the floor; the port draws the placed pose)"),

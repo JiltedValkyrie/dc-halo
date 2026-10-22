@@ -171,6 +171,7 @@ static int dialogue_music_start(uint32_t tag,int volume) { (void)tag;(void)volum
 static void dialogue_set_volumes(int voice,int music) { (void)voice;(void)music; }
 static int load_package(campaign_t *c,const char *path) { (void)path;return campaign_load(c,package_path); }
 static int load_scenes(const char *path) { (void)path;return fail_scene_load?-1:cinematic_load(scene_path); }
+static int scene_skipped;   /* level.c: the last baked scene ended on START (this stub never skips) */
 static int play_campaign_scene(unsigned scene,const video_t *video) {
     (void)video;
     if(!map_has_cinematics(map_current())) return 0;   /* the chain tests run the a10 script as a30 / a50: no cinematics are loaded there */

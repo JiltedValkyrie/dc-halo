@@ -17170,6 +17170,7 @@ static void cinematic_footsteps(const cinematic_frame_t *frame,float dt) {
 static cam_observer_t cine_obs;   /* the baked cutscene's camera (OpenCE observer) */
 static uint32_t cine_obs_serial;
 static float cine_obs_elapsed;
+static int scene_skipped;   /* the last baked scene ended on START (play_campaign_scene) */
 static int play_campaign_scene(unsigned scene,const video_t *video) {
     if(cinematic_start(scene)<0) return -1;
     const int skippable=cinematic_scene_skippable(scene);   /* a scene without cinematic_skip_start in OpenCE (d40's x70) plays to its end */
@@ -17186,7 +17187,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         uint64_t now=timer_ms_gettime64();float dt=(now-last)*.001f;last=now;
         maple_device_t *pad=maple_enum_type(0,MAPLE_FUNC_CONTROLLER);
         cont_state_t *st=pad?maple_dev_status(pad):NULL;
-        if(skippable && st && (st->buttons&~previous&CONT_START)) break;
+        if(skippable && st && (st->buttons&~previous&CONT_START)) { scene_skipped=1;break; }
         previous=st?st->buttons:0;
         int playing;PROFILE_JOB(FP_SCRIPT, playing=cinematic_update(dt));
         if(playing<0) { result=-1;break; }
@@ -17528,7 +17529,8 @@ int level_campaign(int action,unsigned difficulty,const controls_t *controls,con
     if(action==4) { save_write(0);campaign_free(&campaign);campaign_valid=checkpoint_valid=0;return 0; }
     campaign_mode=1;int result=-1;
     save_t *loaded=NULL;
-    int stale_save=0;   /* a CONTINUE whose save belongs to another build of the package: the level starts anew and the loading screen says so */
+    int stale_save=0;
+    int forced_status=0;   /* a status the level did not return: 5 after a skipped scene inside a skip window */   /* a CONTINUE whose save belongs to another build of the package: the level starts anew and the loading screen says so */
     if(action==5) {   /* CONTINUE: the VMU file decides the map and the difficulty */
         size_t size=0;
         uint8_t *blob=save_vmu_read(&size);
@@ -17624,8 +17626,13 @@ begin_map:
                 loading_show("Loading in-engine cutscenes","cinematics.bin");
                 if(cinematic_load(NULL)<0) goto done;
             }
+            scene_skipped=0;
             if(play_campaign_scene(scene,video)<0) goto done;
             if(map_current()!=MAP_A10) cinematic_unload();
+            /* a scene inside a skip window (c40's opening: (if (cinematic_skip_start) (cutscene_insertion))) skipped with START: OpenCE main_skip_cinematic
+             * (player_control.c:1804, main.c:2013) reverts to the save cinematic_skip_start made, and the script resumes with game_reverted true, so the body's
+             * campaign statements after the scene do not run either. The revert is the death revert's (status 5); a10's movies open no window and go on. */
+            if(scene_skipped && skip_window && skip_saved && checkpoint_valid) { forced_status=5;goto revert; }
             if(map_current()==MAP_A10 && scene==1) { campaign_armed=1;weapon_give(&weapon,WPN_PISTOL,60); }
             if(campaign_ack(&campaign,event_id)<0) goto done;
             continue;
@@ -17635,7 +17642,10 @@ begin_map:
         if(event && event->type==CAMP_TELEPORT && event->arg<campaign.point_count && campaign.points[event->arg].bsp!=CAMPAIGN_NONE)
             loading_bsp=(int)campaign.points[event->arg].bsp;
         const char *name=map_bsp_name((unsigned)loading_bsp);if(!name) goto done;
-        int status=level_view(name,controls,video,1);
+        int status;
+        revert:
+        status=forced_status ? forced_status : level_view(name,controls,video,1);
+        forced_status=0;
         if(status==6) { save_write(0);campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0;break; }
         if(status==1) { result=1;break; }
         if(status==2 || status==3) continue;
