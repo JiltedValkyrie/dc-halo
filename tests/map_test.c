@@ -41,6 +41,14 @@ int main(int argc, char **argv) {
     assert(!strcmp(map_bsp_name(12), "b40_c2") && !map_bsp_name(13));
     assert(!strcmp(map_scene_bsp_name(12), "b40_c2") && !map_scene_bsp_name(13));
     assert(map_select(99) && map_current() == MAP_A10);      /* out of range: back to a10 */
+    for (unsigned i = 0; i < MAP_COUNT; i++) {   /* a baked scene sees every BSP the gameplay sees; only a10's cutscene sets (7, 8) are scene-only */
+        map_select(i);
+        for (unsigned b = 0; b <= map_info(i)->bsp_count; b++) {
+            if (i == MAP_A10 && b >= 7 && b < map_info(i)->bsp_count) assert(!map_bsp_name(b) && map_scene_bsp_name(b));
+            else assert(map_scene_bsp_name(b) == map_bsp_name(b));
+        }
+    }
+    map_select(MAP_A10);
 
     unsigned char blob[MAP_DATA_SIZE] = { 'D', 'C', 'M', 'I', 3, 0, 1, 0 };
     map_data_t d;
