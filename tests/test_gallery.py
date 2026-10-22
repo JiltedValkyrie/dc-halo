@@ -77,17 +77,19 @@ class AnimationTests(unittest.TestCase):
 
     def test_wiring(self):
         g = function("level_gallery")
-        for text in ("anim_layer", "gallery_anim_cycle(&gallery_anim, -1)", "gallery_anim_cycle(&gallery_anim, 1)", "gallery_anim_pause_toggle(&gallery_anim)",
-                     "gallery_anim_speed_cycle(&gallery_anim)", "gallery_anim_step_frame(&gallery_anim, -1,", "gallery_anim_step_frame(&gallery_anim, 1,"):
+        for text in ("GUI_PICK_ANIM", "GUI_TOGGLE_PLAY", "GUI_RESET", "GUI_STEP", "GUI_SPEED", "GUI_BACKDROP", "GUI_MUSIC", "GUI_CAMERA", "GUI_MODELS",
+                     "gallery_anim_pause_toggle(&gallery_anim)", "gallery_anim_speed_cycle(&gallery_anim)", "gallery_anim_step_frame(&gallery_anim, ev.value,"):
             self.assertIn(text, g, text)
-        self.assertIn("PAD_L)) && (cin.pad & (1u << PAD_R)", g)   # L + R held: the animation layer (the zoom cancels itself)
+        # the L + R chord is gone (user 2026-10-22: "L+R+D-Pad is so dumb"): no raw pad combinations anywhere in the viewer
+        for text in ("anim_layer", "pad_edge", "PAD_DLEFT", "PAD_DRIGHT", "PAD_DUP", "PAD_DDOWN", "HOLD L + R", "L + R"):
+            self.assertNotIn(text, g + function("gallery_hud_draw") + function("gallery_help_draw"), text)
+        self.assertIn("gallery_ui.sticks_model", g)
         self.assertIn("gallery_orient_in_place(", function("gallery_pose"))   # always in place in slice 1d
         self.assertIn("rig_skin(m->rig, world, gallery_skin);", function("gallery_pose"))
         pas = function("gallery_model_pass")
         self.assertIn("build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, NULL);", pas)
         self.assertIn("jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL);", pas)
-        self.assertIn("IN PLACE", function("gallery_controls_draw"))
-        self.assertIn("RIGHT STICK TURNS THE MODEL", function("gallery_controls_draw"))
+        self.assertIn("IN PLACE", function("gallery_help_draw"))   # said on the HELP page, not on the screen
         self.assertIn("gallery_turn += lx * GALLERY_TURN_RATE * dt;", g)
         self.assertIn("gallery_place();", function("gallery_frame") + g)
         self.assertIn("free(gallery_clips);", function("gallery_close_map"))
@@ -146,9 +148,39 @@ class CortanaAnimationTests(unittest.TestCase):
         self.assertLess(load.index("open_anims();"), load.index("load_slot("))
 
 
+class PanelTests(unittest.TestCase):
+    def test_no_text_wall_by_default(self):
+        hud = function("gallery_hud_draw")
+        unfocused = hud[:hud.index("int rows[GUI_ROWS];")]   # what is drawn until the panel has the focus
+        self.assertEqual(len(re.findall(r"gallery_text\(", unfocused)), 3)   # the name, the animation, one hint
+        for word in ("FOV", "PIVOT", "SURFACE", "NEAR", "ORBIT", "ZOOM"):
+            self.assertNotIn(word, hud, word)   # the readout and the controls are on the HELP page only
+        for word in ("LENS", "PIVOT", "SURFACE", "NEAR PLANE", "ORBIT", "ZOOM"):
+            self.assertIn(word, function("gallery_help_draw"), word)
+        self.assertIn("if (!gallery_ui.visible) return;", hud)   # the HUD off: the reticle included, nothing on screen
+
+    def test_text_goes_through_named_roles(self):
+        for name in ("gallery_hud_draw", "gallery_help_draw", "gallery_row_draw", "gallery_picker_draw"):
+            body = function(name)
+            self.assertNotIn("hud_text(", body, name)   # sizes and colours live in gallery_roles, one table to restyle
+        self.assertIn("GR_TITLE", LEVEL)
+        self.assertIn("gallery_roles[GR_ROLES]", LEVEL)
+        self.assertIn("gallery_row_draw(", function("gallery_picker_draw"))   # the picker and the panel share one row drawer
+        self.assertIn("gallery_row_draw(", function("gallery_hud_draw"))
+
+    def test_tab_strip_is_clipped_with_cues(self):
+        strip = function("gallery_tab_strip")
+        self.assertIn("gallery_tab_layout(", strip)
+        self.assertIn("gallery_ramp(", strip)   # the fade ramp
+        self.assertIn('"<"', strip)
+        self.assertIn('">"', strip)
+        picker = function("gallery_picker_draw")
+        self.assertEqual(len(re.findall(r"gallery_tab_strip\(", picker)), 2)   # the tabs and the ENEMY sub-tabs
+
+
 class WordingTests(unittest.TestCase):
     def test_no_jargon_on_screen(self):
-        hud = function("gallery_controls_draw") + function("gallery_picker_draw")
+        hud = function("gallery_hud_draw") + function("gallery_help_draw") + function("gallery_picker_draw")
         for word in ("GRAPH", "DCN2", "RIG ", "ANTR"):
             self.assertNotIn(word, hud, word)
         self.assertIn("NO ANIMATIONS FOR THIS MODEL", hud)
@@ -236,7 +268,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("controls_eval(map,", g)
         for act in ("ACT_RELOAD", "ACT_MELEE", "ACT_GRENADE", "ACT_SWITCH_GRENADE"):   # focus, centre, backdrops: actions, never raw pad bits
             self.assertIn(act, g)
-            self.assertIn(act, function("gallery_controls_draw"))   # the HUD lists the player's binding of each
+            self.assertIn(act, function("gallery_help_draw"))   # the HELP page lists the player's binding of each
         self.assertIn("(acts & (1u << ACT_GRENADE))", g)   # the backdrop is an action; the raw D-pad is only the animation layer's (L + R held)
 
     def test_near_plane_and_lens_gallery_only(self):
@@ -269,7 +301,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("audio_music_stats_line(", g)
         self.assertIn("audio_music_cycle()", g)
         self.assertIn("audio_music_track_count() > 1", g)   # the track button only when a second song exists
-        self.assertIn("ACT_JUMP", function("gallery_controls_draw"))
+        self.assertIn("ACT_JUMP", function("gallery_help_draw"))
         self.assertIn("loading_set_tick(NULL);", g[g.rindex("for (;;)"):])
         self.assertIn("audio_poll();", function("gallery_music_tick"))
         for name in ("gallery_load_entry", "gallery_open_map", "gallery_disc_maps"):   # the reads that do not go through loading_read feed it too
@@ -286,7 +318,7 @@ class WiringTests(unittest.TestCase):
         tail = g[g.rindex("for (;;)"):]
         for text in ("vmu_buttons_end();", "vmu_text_restore();"):
             self.assertIn(text, tail)
-        self.assertIn("gallery_hud_toggle(show_text, vmu_pressed,", g)
+        self.assertIn("gallery_ui_hud_toggle(&gallery_ui);", g)   # Y or a VMU button hides the whole HUD
         vmu_c = (ROOT / "src/vmu.c").read_text(encoding="utf-8")
         self.assertIn("vmu_set_buttons_enabled(true);", vmu_c)
         self.assertIn("vmu_set_buttons_enabled(vmu_buttons_prev_enabled != 0);", vmu_c)

@@ -6,6 +6,8 @@
 #include <string.h>
 
 #include "gallery.h"
+#include "gallery_ui.h"
+#include "gallery_ui.h"
 #include "map.h"
 
 static int failures;
@@ -187,6 +189,224 @@ int main(void) {
         float diag[2] = { 3.0f, 4.0f };
         gallery_slide_limit(diag, 2.0f, 1, 0.016f);
         CHECK(fabsf(sqrtf(diag[0] * diag[0] + diag[1] * diag[1]) - GALLERY_SLIDE_MAX * 2.0f) < 1e-4f && fabsf(diag[0] / diag[1] - 0.75f) < 1e-4f, "diagonal clamp keeps the direction");
+    }
+
+    /* the HUD panel: focus, rows, dropdown, play / pause, reset, value rows */
+    {
+        gallery_ui_t ui;
+        gallery_ui_reset(&ui);
+        int rows[GUI_ROWS];
+        CHECK(ui.visible && !ui.focus, "starts visible, camera has the focus");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 && rows[0] == GUI_ROW_ANIM && rows[3] == GUI_ROW_MORE && rows[4] == GUI_ROW_MODELS, "collapsed rows");
+        gallery_ui_start(&ui);
+        CHECK(ui.focus, "START focuses the panel");
+        gallery_ui_start(&ui);
+        CHECK(!ui.focus && ui.visible, "START again: the camera, the panel stays");
+        gallery_ui_hud_toggle(&ui);
+        CHECK(!ui.visible && !ui.focus, "the HUD toggle hides the whole panel");
+        gallery_ui_start(&ui);
+        CHECK(ui.visible && ui.focus, "START with the HUD hidden shows it first and focuses it");
+        gallery_ui_hud_toggle(&ui);
+        CHECK(!ui.visible && !ui.focus && !ui.dd_open, "hiding hands the focus back");
+
+        gallery_ui_reset(&ui);
+        ui.focus = 1;
+        gallery_ui_event_t ev = gallery_ui_nav(&ui, INPUT_DOWN, 12, 1, 1);   /* PLAY */
+        CHECK(ev.act == GUI_NONE && ui.row == 1, "down moves");
+        ev = gallery_ui_nav(&ui, INPUT_ACCEPT, 12, 1, 1);
+        CHECK(ev.act == GUI_TOGGLE_PLAY, "A on PLAY / PAUSE");
+        ev = gallery_ui_nav(&ui, INPUT_DOWN, 12, 1, 1);
+        CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 12, 1, 1).act == GUI_RESET && ev.act == GUI_NONE, "A on RESET");
+        ui.row = 0;
+        CHECK(gallery_ui_nav(&ui, INPUT_UP, 12, 1, 1).act == GUI_NONE && ui.row == 4, "up from the top wraps to MODELS");
+        CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 12, 1, 1).act == GUI_MODELS, "A on MODELS");
+        CHECK(gallery_ui_nav(&ui, INPUT_BACK, 12, 1, 1).act == GUI_NONE && !ui.focus, "B gives the focus back");
+
+        /* the dropdown: opens on the current entry, scrolls under the window, wraps, picks on A, closes on B */
+        gallery_ui_reset(&ui);
+        ui.focus = 1;
+        CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 1, 0, 1).act == GUI_NONE && !ui.dd_open, "a model with no animations: nothing to open");
+        gallery_ui_nav(&ui, INPUT_ACCEPT, 20, 9, 1);
+        CHECK(ui.dd_open && ui.dd_cursor == 9 && ui.dd_first <= 9 && ui.dd_first + GUI_DROPDOWN_ROWS > 9, "opens on the playing entry, in the window (%d, %d)", ui.dd_cursor, ui.dd_first);
+        for (int i = 0; i < 30; i++) {
+            gallery_ui_nav(&ui, INPUT_DOWN, 20, 9, 1);
+            CHECK(ui.dd_cursor >= ui.dd_first && ui.dd_cursor < ui.dd_first + GUI_DROPDOWN_ROWS && ui.dd_first >= 0 && ui.dd_first + GUI_DROPDOWN_ROWS <= 20,
+                  "window follows the cursor (%d, %d)", ui.dd_cursor, ui.dd_first);
+        }
+        CHECK(ui.dd_cursor == (9 + 30) % 20, "30 downs wrap the 20 entries");
+        gallery_ui_nav(&ui, INPUT_UP, 20, 9, 1);
+        CHECK(gallery_ui_dd_more_above(&ui) == (ui.dd_first > 0) && gallery_ui_dd_more_below(&ui, 20) == (ui.dd_first + GUI_DROPDOWN_ROWS < 20), "fade cues");
+        ev = gallery_ui_nav(&ui, INPUT_ACCEPT, 20, 9, 1);
+        CHECK(ev.act == GUI_PICK_ANIM && ev.value == ui.dd_cursor && !ui.dd_open, "A picks the entry and closes");
+        gallery_ui_nav(&ui, INPUT_ACCEPT, 20, 9, 1);
+        gallery_ui_nav(&ui, INPUT_BACK, 20, 9, 1);
+        CHECK(!ui.dd_open && ui.focus, "B closes the dropdown only");
+        gallery_ui_nav(&ui, INPUT_ACCEPT, 20, 9, 1);
+        gallery_ui_start(&ui);
+        CHECK(!ui.focus && !ui.dd_open, "START with the dropdown open closes it and gives the focus back");
+
+        /* MORE: opens the value rows; left / right adjust them; MUSIC only with a second track; STICKS toggles */
+        gallery_ui_reset(&ui);
+        ui.focus = 1;
+        ui.row = 3;
+        gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
+        CHECK(ui.more && gallery_ui_rows(&ui, 1, rows) == 5 + 6 && gallery_ui_rows(&ui, 2, rows) == 5 + 7, "MORE: 6 rows, 7 with a second music track");
+        gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* STEP */
+        CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_STEP, "right on STEP");
+        ev = gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1);
+        CHECK(ev.act == GUI_STEP && ev.value == -1, "left on STEP steps back");
+        gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* SPEED */
+        CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_SPEED, "right on SPEED");
+        gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* STICKS */
+        CHECK(!ui.sticks_model && gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_STICKS && ui.sticks_model, "right on STICKS: MODEL");
+        CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_STICKS && !ui.sticks_model, "A toggles it back to CAMERA");
+        gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* BACKDROP */
+        CHECK(gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1).act == GUI_BACKDROP, "left on BACKDROP");
+        gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* CAMERA (no MUSIC row with one track) */
+        CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_CAMERA, "A on RESET CAMERA");
+        gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* HELP */
+        gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
+        CHECK(ui.help, "A on HELP opens the page");
+        gallery_ui_nav(&ui, INPUT_BACK, 5, 1, 1);
+        CHECK(!ui.help && ui.focus, "B closes the page, the panel keeps the focus");
+        ui.row = 3;
+        gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
+        CHECK(!ui.more, "MORE closes again");
+    }
+
+    /* the tab strip: the selected tab is always shown, nothing runs past the width, the cues say what is hidden */
+    {
+        const float six[6] = { 56, 56, 48, 72, 64, 48 };   /* HEROES HUMANS ENEMY VEHICLES WEAPONS PROPS at 8 px a letter */
+        const float wide[6] = { 90, 90, 90, 90, 90, 90 };   /* a 16:9 case with a wider font */
+        for (int pass = 0; pass < 2; pass++) {
+            const float *w = pass ? wide : six;
+            for (float avail = 120.0f; avail <= 360.0f; avail += 8.0f)
+                for (int sel = 0; sel < 6; sel++) {
+                    int f, l, ml, mr;
+                    gallery_tab_layout(w, 6, sel, avail, 14.0f, &f, &l, &ml, &mr);
+                    float used = 0.0f;
+                    for (int i = f; i <= l; i++) used += w[i] + (i > f ? 14.0f : 0.0f);
+                    CHECK(f <= sel && sel <= l, "selected %d shown (%d..%d) at %f", sel, f, l, avail);
+                    CHECK(used <= avail || f == l, "fits: %f of %f", used, avail);
+                    CHECK(ml == (f > 0) && mr == (l < 5), "cues");
+                }
+        }
+        int f, l, ml, mr;
+        gallery_tab_layout(six, 6, 5, 268.0f, 14.0f, &f, &l, &ml, &mr);
+        CHECK(f > 0 && l == 5 && ml && !mr, "the last tab pulls the strip right (%d..%d)", f, l);
+        gallery_tab_layout(six, 6, 0, 268.0f, 14.0f, &f, &l, &ml, &mr);
+        CHECK(f == 0 && ml == 0, "the first tab starts at 0");
+        gallery_tab_layout(six, 6, 2, 1000.0f, 14.0f, &f, &l, &ml, &mr);
+        CHECK(f == 0 && l == 5 && !ml && !mr, "everything fits: no cues");
+    }
+
+    /* the HUD panel: focus, rows, dropdown, play / pause, reset, value rows */
+    {
+        gallery_ui_t ui;
+        gallery_ui_reset(&ui);
+        int rows[GUI_ROWS];
+        CHECK(ui.visible && !ui.focus, "starts visible, camera has the focus");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 && rows[0] == GUI_ROW_ANIM && rows[3] == GUI_ROW_MORE && rows[4] == GUI_ROW_MODELS, "collapsed rows");
+        gallery_ui_start(&ui);
+        CHECK(ui.focus, "START focuses the panel");
+        gallery_ui_start(&ui);
+        CHECK(!ui.focus && ui.visible, "START again: the camera, the panel stays");
+        gallery_ui_hud_toggle(&ui);
+        CHECK(!ui.visible && !ui.focus, "the HUD toggle hides the whole panel");
+        gallery_ui_start(&ui);
+        CHECK(ui.visible && ui.focus, "START with the HUD hidden shows it first and focuses it");
+        gallery_ui_hud_toggle(&ui);
+        CHECK(!ui.visible && !ui.focus && !ui.dd_open, "hiding hands the focus back");
+
+        gallery_ui_reset(&ui);
+        ui.focus = 1;
+        gallery_ui_event_t ev = gallery_ui_nav(&ui, INPUT_DOWN, 12, 1, 1);   /* PLAY */
+        CHECK(ev.act == GUI_NONE && ui.row == 1, "down moves");
+        ev = gallery_ui_nav(&ui, INPUT_ACCEPT, 12, 1, 1);
+        CHECK(ev.act == GUI_TOGGLE_PLAY, "A on PLAY / PAUSE");
+        ev = gallery_ui_nav(&ui, INPUT_DOWN, 12, 1, 1);
+        CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 12, 1, 1).act == GUI_RESET && ev.act == GUI_NONE, "A on RESET");
+        ui.row = 0;
+        CHECK(gallery_ui_nav(&ui, INPUT_UP, 12, 1, 1).act == GUI_NONE && ui.row == 4, "up from the top wraps to MODELS");
+        CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 12, 1, 1).act == GUI_MODELS, "A on MODELS");
+        CHECK(gallery_ui_nav(&ui, INPUT_BACK, 12, 1, 1).act == GUI_NONE && !ui.focus, "B gives the focus back");
+
+        /* the dropdown: opens on the current entry, scrolls under the window, wraps, picks on A, closes on B */
+        gallery_ui_reset(&ui);
+        ui.focus = 1;
+        CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 1, 0, 1).act == GUI_NONE && !ui.dd_open, "a model with no animations: nothing to open");
+        gallery_ui_nav(&ui, INPUT_ACCEPT, 20, 9, 1);
+        CHECK(ui.dd_open && ui.dd_cursor == 9 && ui.dd_first <= 9 && ui.dd_first + GUI_DROPDOWN_ROWS > 9, "opens on the playing entry, in the window (%d, %d)", ui.dd_cursor, ui.dd_first);
+        for (int i = 0; i < 30; i++) {
+            gallery_ui_nav(&ui, INPUT_DOWN, 20, 9, 1);
+            CHECK(ui.dd_cursor >= ui.dd_first && ui.dd_cursor < ui.dd_first + GUI_DROPDOWN_ROWS && ui.dd_first >= 0 && ui.dd_first + GUI_DROPDOWN_ROWS <= 20,
+                  "window follows the cursor (%d, %d)", ui.dd_cursor, ui.dd_first);
+        }
+        CHECK(ui.dd_cursor == (9 + 30) % 20, "30 downs wrap the 20 entries");
+        gallery_ui_nav(&ui, INPUT_UP, 20, 9, 1);
+        CHECK(gallery_ui_dd_more_above(&ui) == (ui.dd_first > 0) && gallery_ui_dd_more_below(&ui, 20) == (ui.dd_first + GUI_DROPDOWN_ROWS < 20), "fade cues");
+        ev = gallery_ui_nav(&ui, INPUT_ACCEPT, 20, 9, 1);
+        CHECK(ev.act == GUI_PICK_ANIM && ev.value == ui.dd_cursor && !ui.dd_open, "A picks the entry and closes");
+        gallery_ui_nav(&ui, INPUT_ACCEPT, 20, 9, 1);
+        gallery_ui_nav(&ui, INPUT_BACK, 20, 9, 1);
+        CHECK(!ui.dd_open && ui.focus, "B closes the dropdown only");
+        gallery_ui_nav(&ui, INPUT_ACCEPT, 20, 9, 1);
+        gallery_ui_start(&ui);
+        CHECK(!ui.focus && !ui.dd_open, "START with the dropdown open closes it and gives the focus back");
+
+        /* MORE: opens the value rows; left / right adjust them; MUSIC only with a second track; STICKS toggles */
+        gallery_ui_reset(&ui);
+        ui.focus = 1;
+        ui.row = 3;
+        gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
+        CHECK(ui.more && gallery_ui_rows(&ui, 1, rows) == 5 + 6 && gallery_ui_rows(&ui, 2, rows) == 5 + 7, "MORE: 6 rows, 7 with a second music track");
+        gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* STEP */
+        CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_STEP, "right on STEP");
+        ev = gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1);
+        CHECK(ev.act == GUI_STEP && ev.value == -1, "left on STEP steps back");
+        gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* SPEED */
+        CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_SPEED, "right on SPEED");
+        gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* STICKS */
+        CHECK(!ui.sticks_model && gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_STICKS && ui.sticks_model, "right on STICKS: MODEL");
+        CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_STICKS && !ui.sticks_model, "A toggles it back to CAMERA");
+        gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* BACKDROP */
+        CHECK(gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1).act == GUI_BACKDROP, "left on BACKDROP");
+        gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* CAMERA (no MUSIC row with one track) */
+        CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_CAMERA, "A on RESET CAMERA");
+        gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* HELP */
+        gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
+        CHECK(ui.help, "A on HELP opens the page");
+        gallery_ui_nav(&ui, INPUT_BACK, 5, 1, 1);
+        CHECK(!ui.help && ui.focus, "B closes the page, the panel keeps the focus");
+        ui.row = 3;
+        gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
+        CHECK(!ui.more, "MORE closes again");
+    }
+
+    /* the tab strip: the selected tab is always shown, nothing runs past the width, the cues say what is hidden */
+    {
+        const float six[6] = { 56, 56, 48, 72, 64, 48 };   /* HEROES HUMANS ENEMY VEHICLES WEAPONS PROPS at 8 px a letter */
+        const float wide[6] = { 90, 90, 90, 90, 90, 90 };   /* a 16:9 case with a wider font */
+        for (int pass = 0; pass < 2; pass++) {
+            const float *w = pass ? wide : six;
+            for (float avail = 120.0f; avail <= 360.0f; avail += 8.0f)
+                for (int sel = 0; sel < 6; sel++) {
+                    int f, l, ml, mr;
+                    gallery_tab_layout(w, 6, sel, avail, 14.0f, &f, &l, &ml, &mr);
+                    float used = 0.0f;
+                    for (int i = f; i <= l; i++) used += w[i] + (i > f ? 14.0f : 0.0f);
+                    CHECK(f <= sel && sel <= l, "selected %d shown (%d..%d) at %f", sel, f, l, avail);
+                    CHECK(used <= avail || f == l, "fits: %f of %f", used, avail);
+                    CHECK(ml == (f > 0) && mr == (l < 5), "cues");
+                }
+        }
+        int f, l, ml, mr;
+        gallery_tab_layout(six, 6, 5, 268.0f, 14.0f, &f, &l, &ml, &mr);
+        CHECK(f > 0 && l == 5 && ml && !mr, "the last tab pulls the strip right (%d..%d)", f, l);
+        gallery_tab_layout(six, 6, 0, 268.0f, 14.0f, &f, &l, &ml, &mr);
+        CHECK(f == 0 && ml == 0, "the first tab starts at 0");
+        gallery_tab_layout(six, 6, 2, 1000.0f, 14.0f, &f, &l, &ml, &mr);
+        CHECK(f == 0 && l == 5 && !ml && !mr, "everything fits: no cues");
     }
 
     /* the HUD toggle: a VMU button or the action flips it, nothing keeps it */

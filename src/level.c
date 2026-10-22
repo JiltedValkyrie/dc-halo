@@ -81,6 +81,7 @@
 #include "vehicle.h"
 #include "gallery.h"
 #include "gallery_anim.h"
+#include "gallery_ui.h"
 #include "font.h"
 #include "vehweapon.h"
 #include "body_mesh.h"
@@ -18476,6 +18477,8 @@ static unsigned gallery_usable;            /* GALLERY_BACK_* bits that map offer
 static int gallery_vehicle;                /* the model is a vehicle (its glass and reflection follow the vehicle rules) */
 static float gallery_radius;               /* the model's bounding radius about its centre */
 static float gallery_dt;                   /* the seconds this frame, for the clip */
+static gallery_ui_t gallery_ui;            /* the HUD panel's state (gallery_ui.h) */
+static float gallery_box_lo[3], gallery_box_hi[3];   /* the model's box about its centre: CAMERA resets the view to it */
 static float gallery_turn;                 /* TURN MODEL: the placement's yaw about the vertical axis, radians (the chord's right stick) */
 static float gallery_slide[2];             /* ... and its slide on the ground, wu (the chord's left stick); eases back to 0 when the stick is let go */
 static float gallery_centre[3];            /* the model's box centre, the point it turns about */
@@ -18666,6 +18669,8 @@ static int gallery_load_entry(unsigned index) {
         float lo[3], hi[3];   /* the box about the centre (the origin of the gallery's frame) */
         for (int k = 0; k < 3; k++) { lo[k] = m->lo[k] + pl->pos[k]; hi[k] = m->hi[k] + pl->pos[k]; }
         gallery_cam_reset(&gallery_cam, lo, hi);
+        memcpy(gallery_box_lo, lo, sizeof(lo));
+        memcpy(gallery_box_hi, hi, sizeof(hi));
     }
     printf("GALLERY %s from %s (%s): %u shaders, radius %.2f wu, %lu KB VRAM free, %lu KB RAM free\n", e->label, map_info((unsigned)map)->id, tag,
            m->shaders, (double)gallery_radius, (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(sys_free_ram() / 1024));
@@ -18862,104 +18867,208 @@ static void gallery_binding_pair(const controls_map_t *map, int a, int b, char *
     snprintf(out, cap, "%s / %s", x, y);
 }
 
+/* ---- the gallery's text roles (named, so a restyle changes this table and nothing else; 55's design lands here) ----
+ * large: the HUD's large font (hud_text) at scale, else the small one (hud_small_text). The title font of the menus (interstate) is drawn into the menu's
+ * software frame, not through the HUD atlases, so the viewer's titles use the large font. */
+enum { GR_TITLE, GR_ITEM, GR_ITEM_SELECTED, GR_VALUE, GR_HINT, GR_DIM, GR_NOTE, GR_ROLES };
+static const struct { int large; float scale; uint32_t argb; } gallery_roles[GR_ROLES] = {
+    { 1, 0.70f, 0xffe8f6ff },   /* GR_TITLE: the panel's heading, the model's name */
+    { 1, 0.52f, 0xff8cafc3 },   /* GR_ITEM: a row */
+    { 1, 0.52f, 0xffffffff },   /* GR_ITEM_SELECTED */
+    { 1, 0.52f, 0xffc8dcea },   /* GR_VALUE: a row's value */
+    { 0, 1.00f, 0xffc8dcea },   /* GR_HINT: the small line of keys */
+    { 0, 1.00f, 0xff4c6070 },   /* GR_DIM: unavailable */
+    { 0, 1.00f, 0xffffd796 },   /* GR_NOTE: a message */
+};
+#define GALLERY_PANEL_BG 0xc0081420u
+static void gallery_text(int role, float x, float y, const char *s) {
+    if (gallery_roles[role].large) hud_text(x, y, s, gallery_roles[role].scale, 100, gallery_roles[role].argb);
+    else hud_small_text(x, y, s, gallery_roles[role].argb);
+}
+static float gallery_text_width(int role, const char *s) {
+    return gallery_roles[role].large ? hud_text_width(s, gallery_roles[role].scale) : gallery_small_width(s);
+}
+
+/* A gradient quad (the fade ramps): colour argb opaque at one edge to nothing at the other. dir 0 solid left, 1 solid right, 2 solid top, 3 solid bottom. Same
+ * screen mapping as rect(). */
+static void gallery_ramp(float x, float y, float w, float h, uint32_t argb, int dir) {
+    if (!(x <= 0 && w >= 640)) { x = 320.0f + (x - 320.0f) * xsq; w *= xsq; }
+    x *= hud_scale_x; y *= hud_scale; w *= hud_scale_x; h *= hud_scale;
+    const uint32_t clear = argb & 0x00ffffffu;
+    const uint32_t c[4] = { dir == 0 || dir == 2 ? argb : clear, dir == 1 || dir == 2 ? argb : clear, dir == 0 || dir == 3 ? argb : clear, dir == 1 || dir == 3 ? argb : clear };
+    pvr_vertex_t v = { 0 };
+    v.z = 1000.0f;
+    pvr_prim(&flat_header, sizeof(flat_header));
+    v.flags = PVR_CMD_VERTEX; v.argb = c[0]; v.x = x; v.y = y; pvr_prim(&v, sizeof(v));
+    v.argb = c[1]; v.x = x + w; pvr_prim(&v, sizeof(v));
+    v.argb = c[2]; v.x = x; v.y = y + h; pvr_prim(&v, sizeof(v));
+    v.flags = PVR_CMD_VERTEX_EOL; v.argb = c[3]; v.x = x + w; pvr_prim(&v, sizeof(v));
+}
+
+/* The one row drawer of the picker and the panel: a bar when selected, the label left, the value right. value may be NULL. */
+static void gallery_row_draw(float x, float y, float w, const char *label, const char *value, int selected, int dim, uint64_t now) {
+    if (selected) {
+        const unsigned glow = (unsigned)(now / 8 % 100), g = glow > 50 ? 100 - glow : glow;
+        rect(x, y - 3, w, 21, 0xff000000u | (15u << 16) | ((38u + g / 4) << 8) | (62u + g / 3));
+        rect(x, y - 3, 3, 21, 0xff78cdf5);
+    }
+    gallery_text(dim ? GR_DIM : selected ? GR_ITEM_SELECTED : GR_ITEM, x + 10, y, label);
+    if (value && value[0]) gallery_text(dim ? GR_DIM : GR_VALUE, x + w - 8 - gallery_text_width(GR_VALUE, value), y, value);
+}
+
+/* A name cut to fit width w with ".." (the small clip names of the animation list). */
+static void gallery_fit(char *out, size_t cap, const char *s, float w, int role) {
+    snprintf(out, cap, "%s", s);
+    while (strlen(out) > 3 && gallery_text_width(role, out) > w) {
+        out[strlen(out) - 1] = 0;
+        if (gallery_text_width(role, out) <= w - 8.0f) { strcat(out, ".."); break; }
+    }
+}
+
+/* A strip of tab names inside [x, x + avail): only the tabs that fit, the selected one always shown (gallery_tab_layout), a fade ramp to the panel's
+ * colour and an arrow where more are hidden. */
+static void gallery_tab_strip(float x, float y, float avail, const char *const *names, int n, int selected, int underline) {
+    float widths[GALLERY_TABS + GALLERY_SUBS];
+    int first, last, left, right;
+    for (int i = 0; i < n; i++) widths[i] = gallery_small_width(names[i]);
+    gallery_tab_layout(widths, n, selected, avail, 14.0f, &first, &last, &left, &right);
+    if (left || right) gallery_tab_layout(widths, n, selected, avail - 14.0f * (left + right), 14.0f, &first, &last, &left, &right);   /* room for the cues */
+    float tx = x + (left ? 14.0f : 0.0f);
+    for (int i = first; i <= last; i++) {
+        hud_small_text(tx, y, names[i], i == selected ? gallery_roles[GR_ITEM_SELECTED].argb : 0xff6e91aa);
+        if (i == selected && underline) rect(tx - 2, y + 16, widths[i] + 4, 2, 0xff78cdf5);
+        tx += widths[i] + 14.0f;
+    }
+    if (left) { gallery_ramp(x, y - 3, 24, 22, GALLERY_PANEL_BG | 0xff000000u, 0); hud_small_text(x, y, "<", gallery_roles[GR_HINT].argb); }
+    if (right) { gallery_ramp(x + avail - 24, y - 3, 24, 22, GALLERY_PANEL_BG | 0xff000000u, 1); hud_small_text(x + avail - 8, y, ">", gallery_roles[GR_HINT].argb); }
+}
+
 /* The picker over the frame, in the translucent list. */
 static void gallery_picker_draw(unsigned tab, unsigned sub, const uint16_t *list, unsigned count, unsigned row, uint64_t now) {
     char line[128];
-    rect(40, 40, 300, 404, 0xc0081420);
+    rect(40, 40, 300, 404, GALLERY_PANEL_BG);
     rect(40, 40, 3, 404, 0xff78cdf5);
-    hud_text(56, 50, "DREAMCAST MAGIC", 0.7f, 40, 0xffe8f6ff);
-    float x = 56;
-    for (unsigned t = 0; t < GALLERY_TABS; t++) {   /* the tab strip: L / R */
-        const float w = gallery_small_width(gallery_tab_names[t]);
-        hud_small_text(x, 84, gallery_tab_names[t], t == tab ? 0xffffffff : 0xff6e91aa);
-        if (t == tab) rect(x - 2, 100, w + 4, 2, 0xff78cdf5);
-        x += w + 10;
-    }
+    gallery_text(GR_TITLE, 56, 50, "DREAMCAST MAGIC");
+    gallery_tab_strip(56, 84, 268, gallery_tab_names, GALLERY_TABS, (int)tab, 1);   /* L / R */
     int y = 112;
     if (tab == GALLERY_TAB_ENEMY) {   /* the sub-tabs: LEFT / RIGHT */
-        x = 56;
-        for (unsigned s = 0; s < GALLERY_SUBS; s++) {
-            snprintf(line, sizeof(line), s == sub ? "< %s >" : "%s", gallery_sub_names[s]);
-            hud_small_text(x, (float)y, line, s == sub ? 0xffffffff : 0xff6e91aa);
-            x += gallery_small_width(line) + 12;
-        }
-        y += 22;
+        gallery_tab_strip(56, (float)y, 268, gallery_sub_names, GALLERY_SUBS, (int)sub, 0);
+        y += 24;
     }
-    const unsigned first = row > 7 ? row - 7 : 0;
-    for (unsigned i = first; i < count && i < first + 11; i++, y += 22) {
+    const unsigned shown = tab == GALLERY_TAB_ENEMY ? 10 : 12, first = row >= shown ? row - shown + 1 : 0;
+    const int list_top = y;
+    for (unsigned i = first; i < count && i < first + shown; i++, y += 22) {
         const gallery_entry_t *e = &gallery_catalog[list[i]];
         int alt;
         const int here = gallery_pick_map(e, gallery_disc, -1, &alt) >= 0;
-        if (i == row) {
-            const unsigned glow = (unsigned)(now / 8 % 100), g = glow > 50 ? 100 - glow : glow;
-            rect(50, (float)y - 3, 284, 21, 0xff000000u | (15u << 16) | ((38u + g / 4) << 8) | (62u + g / 3));
-        }
-        snprintf(line, sizeof(line), here ? "%s" : "%s  (OTHER DISC)", e->label);
-        hud_small_text(64, (float)y, line, !here ? 0xff4c6070 : i == row ? 0xffffffff : 0xff8cafc3);
+        gallery_row_draw(50, (float)y, 284, e->label, here ? NULL : "OTHER DISC", i == row, !here, now);
     }
-    if (gallery_note[0]) hud_small_text(56, 372, gallery_note, 0xffffd796);
-    hud_small_text(56, 390, "As the game draws it: top built tier, baked maps.", 0xff8cafc3);
-    hud_small_text(56, 404, "Xbox super high + 512 px maps: next update.", 0xff8cafc3);
-    hud_small_text(56, 424, "L / R: TAB   A / START: VIEW   B: EXIT", 0xffc8dcea);
+    if (first > 0) gallery_ramp(50, (float)list_top - 3, 284, 18, GALLERY_PANEL_BG | 0xff000000u, 2);   /* more above / below: a fade into the panel */
+    if (first + shown < count) gallery_ramp(50, (float)y - 21, 284, 18, GALLERY_PANEL_BG | 0xff000000u, 3);
+    if (gallery_note[0]) gallery_text(GR_NOTE, 56, 380, gallery_note);
+    gallery_text(GR_HINT, 56, 424, "L / R: TAB   A: VIEW   B: EXIT");
     if (show_stats >= 2) {   /* VERBOSE: what is free now (the enter / leave rows go to the serial line) */
         snprintf(line, sizeof(line), "GALLERY RAM free %lu KB  VRAM free %lu KB", (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
         hud_small_text(360, 456, line, 0xffffffff);
     }
 }
 
-/* The viewer's HUD (the SWITCH WEAPON action or a VMU button hides it): the reticle on the pivot, the model, the lens readout and every gallery
- * control by the player's own bindings, about the size of the ammo counter. */
-static void gallery_controls_draw(const char *label, int back, const controls_map_t *map) {
+/* The HELP page: every control by the player's own bindings and the lens readout. The only place the viewer shows that much text. */
+static void gallery_help_draw(const controls_map_t *map, int back) {
     char line[160], a[96];
+    float y = 60;
+    rect(40, 40, 560, 330, GALLERY_PANEL_BG);
+    rect(40, 40, 3, 330, 0xff78cdf5);
+    gallery_text(GR_TITLE, 56, y - 10, "HELP"); y += 28;
+    gallery_binding_pair(map, ACT_LOOK_LEFT, ACT_LOOK_RIGHT, a, sizeof(a));
+    snprintf(line, sizeof(line), "ORBIT: %s", a); gallery_text(GR_HINT, 56, y, line); y += 16;
+    gallery_binding_pair(map, ACT_STRAFE_LEFT, ACT_STRAFE_RIGHT, a, sizeof(a));
+    snprintf(line, sizeof(line), "MOVE THE PIVOT: %s", a); gallery_text(GR_HINT, 56, y, line); y += 16;
+    gallery_binding_pair(map, ACT_FIRE, ACT_ZOOM, a, sizeof(a));
+    snprintf(line, sizeof(line), "ZOOM IN / OUT: %s   (AT THE SURFACE THE LENS NARROWS)", a); gallery_text(GR_HINT, 56, y, line); y += 16;
+    gallery_binding_pair(map, ACT_RELOAD, ACT_MELEE, a, sizeof(a));
+    snprintf(line, sizeof(line), "FOCUS ON THE SURFACE / BACK TO THE CENTRE: %s", a); gallery_text(GR_HINT, 56, y, line); y += 16;
+    gallery_binding_pair(map, ACT_GRENADE, ACT_SWITCH_GRENADE, a, sizeof(a));
+    snprintf(line, sizeof(line), "BACKDROP: %s   (%s)", a, gallery_back_names[back]); gallery_text(GR_HINT, 56, y, line); y += 16;
+    controls_binding_text(map, ACT_JUMP, a, sizeof(a));
+    snprintf(line, sizeof(line), "NEXT MUSIC TRACK: %s", a); gallery_text(GR_HINT, 56, y, line); y += 16;
+    controls_binding_text(map, ACT_SWITCH_WEAPON, a, sizeof(a));
+    snprintf(line, sizeof(line), "HIDE / SHOW THE HUD: %s OR A VMU BUTTON", a); gallery_text(GR_HINT, 56, y, line); y += 16;
+    gallery_text(GR_HINT, 56, y, "START: THE HUD MENU (UP / DOWN, LEFT / RIGHT, A, B)"); y += 16;
+    gallery_text(GR_HINT, 56, y, "STICKS: MODEL TURNS AND SLIDES THE MODEL, THE CAMERA HOLDS STILL"); y += 16;
+    gallery_text(GR_HINT, 56, y, "ANIMATIONS PLAY IN PLACE: NOTHING WALKS OFF THE SCREEN"); y += 22;
+    snprintf(line, sizeof(line), "LENS %.1f DEG   PIVOT %.3f WU   SURFACE %s   NEAR PLANE %.4f", (double)(gallery_cam.fov * 57.29578f), (double)gallery_cam.dist,
+             gallery_surface >= 0.0f ? (snprintf(a, sizeof(a), "%.3f WU", (double)gallery_surface), a) : "-", (double)near_z);
+    gallery_text(GR_NOTE, 56, y, line); y += 18;
+    if (show_stats >= 2) { audio_music_stats_line(line, sizeof(line)); gallery_text(GR_NOTE, 56, y, line); }
+    gallery_text(GR_HINT, 56, 346, "A / B: CLOSE");
+}
+
+/* The viewer's HUD: the model's name and the panel. Unfocused it is the name, the playing animation and one hint; with the focus it is the rows. Hidden
+ * (the HUD toggle) nothing is drawn, the reticle included. */
+static void gallery_hud_draw(const char *label, int back, const controls_map_t *map, uint64_t now) {
+    if (!gallery_ui.visible) return;
+    if (gallery_ui.help) { gallery_help_draw(map, back); return; }
     rect(318, 232, 4, 16, 0xc0ffffff);   /* the reticle: the screen centre, where the pivot is */
     rect(312, 238, 16, 4, 0xc0ffffff);
-    float y = 300;
-    rect(30, y - 8, 520, 272, 0x90000000);
-    hud_small_text(40, y, label, 0xffffffff); y += 18;
-    if (gallery_surface >= 0.0f)
-        snprintf(line, sizeof(line), "FOV %.1f   PIVOT %.3f WU   SURFACE %.3f WU   NEAR %.4f", (double)(gallery_cam.fov * 57.29578f), (double)gallery_cam.dist,
-                 (double)gallery_surface, (double)near_z);
-    else
-        snprintf(line, sizeof(line), "FOV %.1f   PIVOT %.3f WU   SURFACE -   NEAR %.4f", (double)(gallery_cam.fov * 57.29578f), (double)gallery_cam.dist, (double)near_z);
-    hud_small_text(40, y, line, 0xffffd796); y += 18;
-    gallery_binding_pair(map, ACT_LOOK_LEFT, ACT_LOOK_RIGHT, a, sizeof(a));
-    snprintf(line, sizeof(line), "ORBIT: %s", a); hud_small_text(40, y, line, 0xffe8f6ff); y += 16;
-    gallery_binding_pair(map, ACT_STRAFE_LEFT, ACT_STRAFE_RIGHT, a, sizeof(a));
-    snprintf(line, sizeof(line), "MOVE THE PIVOT: %s", a); hud_small_text(40, y, line, 0xffe8f6ff); y += 16;
-    gallery_binding_pair(map, ACT_FIRE, ACT_ZOOM, a, sizeof(a));
-    snprintf(line, sizeof(line), "ZOOM IN / OUT: %s (at the surface: the lens)", a); hud_small_text(40, y, line, 0xffe8f6ff); y += 16;
-    gallery_binding_pair(map, ACT_RELOAD, ACT_MELEE, a, sizeof(a));
-    snprintf(line, sizeof(line), "FOCUS ON SURFACE / CENTRE: %s", a); hud_small_text(40, y, line, 0xffe8f6ff); y += 16;
-    gallery_binding_pair(map, ACT_GRENADE, ACT_SWITCH_GRENADE, a, sizeof(a));
-    snprintf(line, sizeof(line), "BACKDROP: %s (%s)", a, gallery_back_names[back]); hud_small_text(40, y, line, 0xffe8f6ff); y += 16;
-    controls_binding_text(map, ACT_SWITCH_WEAPON, a, sizeof(a));
-    snprintf(line, sizeof(line), "%s OR A VMU BUTTON: HIDE THE HUD   START: MODELS", a); hud_small_text(40, y, line, 0xffe8f6ff); y += 16;
-    if (gallery_anim.count <= 1)
-        snprintf(line, sizeof(line), "NO ANIMATIONS FOR THIS MODEL");
-    else if (gallery_anim.pos == 0)
-        snprintf(line, sizeof(line), "ANIMATION 0/%d: BIND POSE   (HOLD L + R: D-PAD LEFT / RIGHT = CLIP)", gallery_anim.count - 1);
-    else {
-        const anim_set_t *set = &models[0].graph->set;
-        const int clip = gallery_clips[gallery_anim.pos - 1], frames = anim_frame_count(set, clip);
-        snprintf(line, sizeof(line), "ANIMATION %d/%d: %s  FRAME %d/%d  %s  %s%s  IN PLACE", gallery_anim.pos, gallery_anim.count - 1, gallery_clip_name(set, clip),
-                 (int)(gallery_anim.t + 0.5f), frames > 0 ? frames - 1 : 0, anim_loop_frame(set, clip) > 0 ? "LOOP" : "REPEAT", gallery_speed_names[gallery_anim.speed],
-                 gallery_anim.paused ? "  PAUSED" : "");
+    const float x = 24, w = 270;
+    const anim_set_t *set = models && gallery_clips ? &models[0].graph->set : NULL;
+    const int clip = set && gallery_anim.pos > 0 ? gallery_clips[gallery_anim.pos - 1] : -1;
+    char name[64], value[96];
+    gallery_fit(name, sizeof(name), gallery_anim.count <= 1 ? "NO ANIMATIONS FOR THIS MODEL" : clip < 0 ? "BIND POSE" : gallery_clip_name(set, clip), w - 110.0f, GR_VALUE);
+    if (!gallery_ui.focus) {   /* name, animation, hint */
+        rect(x - 8, 392, w + 16, 66, 0x80000000);
+        gallery_text(GR_TITLE, x, 396, label);
+        snprintf(value, sizeof(value), "%s%s", name, gallery_anim.paused && clip >= 0 ? "  (PAUSED)" : "");
+        gallery_text(GR_VALUE, x, 420, value);
+        gallery_text(GR_HINT, x, 440, "START: MENU");
+        return;
     }
-    hud_small_text(40, y, line, 0xff9fe8b0); y += 16;
-    hud_small_text(40, y, "HOLD L + R, THEN: D-PAD LEFT / RIGHT CLIP   A PAUSE   X / B FRAME BACK / ON   Y SPEED", 0xffe8f6ff); y += 16;
-    hud_small_text(40, y, "HOLD L + R, THEN: RIGHT STICK TURNS THE MODEL   LEFT STICK SLIDES IT", 0xffe8f6ff); y += 16;
-    const char *track = audio_music_track_name(audio_music_track());
-    if (audio_music_track_count() > 1) {   /* the second song exists on this disc */
-        controls_binding_text(map, ACT_JUMP, a, sizeof(a));
-        snprintf(line, sizeof(line), "MUSIC: %s   %s: NEXT TRACK", track ? track : "-", a);
-    } else
-        snprintf(line, sizeof(line), "MUSIC: %s", track ? track : "-");
-    hud_small_text(40, y, line, 0xffe8f6ff); y += 16;
-    if (show_stats >= 2) { audio_music_stats_line(line, sizeof(line)); hud_small_text(40, y, line, 0xffffd796); }   /* VERBOSE: poll gap max, late / dry polls, ring misses, reads */
+    int rows[GUI_ROWS];
+    const int tracks = audio_music_track_count(), n = gallery_ui_rows(&gallery_ui, tracks, rows);
+    const float h = 30 + 20.0f * (gallery_ui.dd_open ? GUI_DROPDOWN_ROWS + 1 : n) + 22;
+    const float y0 = 462 - h;
+    rect(x - 8, y0, w + 16, h, GALLERY_PANEL_BG);
+    rect(x - 8, y0, 3, h, 0xff78cdf5);
+    gallery_text(GR_TITLE, x, y0 + 6, label);
+    float y = y0 + 34;
+    if (gallery_ui.dd_open) {   /* the ANIMATION dropdown, inline: the list under a fade ramp where it scrolls */
+        gallery_text(GR_HINT, x, y - 14, "ANIMATION");
+        for (int i = gallery_ui.dd_first; i < gallery_anim.count && i < gallery_ui.dd_first + GUI_DROPDOWN_ROWS; i++, y += 20) {
+            const char *s = i == 0 ? "BIND POSE" : gallery_clip_name(set, gallery_clips[i - 1]);
+            gallery_fit(name, sizeof(name), s, w - 40.0f, GR_ITEM);
+            gallery_row_draw(x, y, w, name, i == gallery_anim.pos ? "*" : NULL, i == gallery_ui.dd_cursor, 0, now);
+        }
+        if (gallery_ui_dd_more_above(&gallery_ui)) gallery_ramp(x, y0 + 30, w, 16, GALLERY_PANEL_BG | 0xff000000u, 2);
+        if (gallery_ui_dd_more_below(&gallery_ui, gallery_anim.count)) gallery_ramp(x, y - 22, w, 16, GALLERY_PANEL_BG | 0xff000000u, 3);
+        gallery_text(GR_HINT, x, y0 + h - 22, "UP / DOWN   A: PLAY   B: CLOSE");
+        return;
+    }
+    for (int i = 0; i < n; i++, y += 20) {
+        const char *label_text = "", *val = value;
+        value[0] = 0;
+        int dim = 0;
+        switch (rows[i]) {
+            case GUI_ROW_ANIM: label_text = "ANIMATION"; gallery_fit(value, sizeof(value), name, w - 120.0f, GR_VALUE); dim = gallery_anim.count <= 1; break;
+            case GUI_ROW_PLAY: label_text = "PLAY / PAUSE"; val = clip < 0 ? "" : gallery_anim.paused ? "PAUSED" : "PLAYING"; dim = clip < 0; break;
+            case GUI_ROW_RESET: label_text = "RESET"; val = ""; break;
+            case GUI_ROW_MORE: label_text = "MORE"; val = gallery_ui.more ? "-" : "+"; break;
+            case GUI_ROW_STEP: label_text = "STEP"; snprintf(value, sizeof(value), "< FRAME %d >", (int)(gallery_anim.t + 0.5f)); dim = clip < 0; break;
+            case GUI_ROW_SPEED: label_text = "SPEED"; snprintf(value, sizeof(value), "< %s >", gallery_speed_names[gallery_anim.speed]); dim = clip < 0; break;
+            case GUI_ROW_STICKS: label_text = "STICKS"; val = gallery_ui.sticks_model ? "< MODEL >" : "< CAMERA >"; break;
+            case GUI_ROW_BACKDROP: label_text = "BACKDROP"; snprintf(value, sizeof(value), "< %s >", gallery_back_names[back]); break;
+            case GUI_ROW_MUSIC: label_text = "MUSIC"; { const char *t = audio_music_track_name(audio_music_track()); snprintf(value, sizeof(value), "< %s >", t ? t : "-"); } break;
+            case GUI_ROW_CAMERA: label_text = "RESET CAMERA"; val = ""; break;
+            case GUI_ROW_HELP: label_text = "HELP"; val = ""; break;
+            case GUI_ROW_MODELS: label_text = "MODELS"; val = ""; break;
+        }
+        gallery_row_draw(x, y, w, label_text, val, i == gallery_ui.row, dim, now);
+    }
+    gallery_text(GR_HINT, x, y0 + h - 22, "UP / DOWN   LEFT / RIGHT   A   B: BACK");
 }
 
 /* One gallery frame from gallery_cam: the camera, the backdrop, the model's passes, its detail, then the picker or the controls text. */
-static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t *list, unsigned count, unsigned row, int back, int show_text,
+static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t *list, unsigned count, unsigned row, int back,
                           const char *label, const controls_map_t *map) {
     const gallery_cam_t *c = &gallery_cam;
     yaw = c->yaw; pitch = c->pitch; camera_roll = 0.0f;
@@ -19007,7 +19116,7 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
     draw_detail();   /* the object detail the opaque pass queued (the Chief's ARMOUR DETAIL, the rest within DETAIL DISTANCE) */
 #endif
     if (picker) gallery_picker_draw(tab, sub, list, count, row, timer_ms_gettime64());
-    else if (show_text) gallery_controls_draw(label, back, map);
+    else gallery_hud_draw(label, back, map, timer_ms_gettime64());
     pvr_list_finish();
     pvr_scene_finish();
 }
@@ -19088,13 +19197,13 @@ int level_gallery(const controls_t *controls, const video_t *video) {
     unsigned tab = GALLERY_TAB_HEROES, sub = GALLERY_SUB_COVENANT, row = 0;
     uint16_t list[GALLERY_TAB_MAX];
     unsigned count = gallery_tab_entries(tab, sub, list, GALLERY_TAB_MAX);
-    int picker = 1, back = GALLERY_BACK_GREY, show_text = 1;
+    int picker = 1, back = GALLERY_BACK_GREY;
+    gallery_ui_reset(&gallery_ui);
     const char *label = "";
     if (gallery_load_entry(list[0]) == 0) label = gallery_catalog[list[0]].label;
     controls_state_t cstate;
     controls_state_reset(&cstate);
     unsigned prev_menu = ~0u;   /* everything held on entry counts as pressed before: no edge until it is let go */
-    unsigned prev_pad = ~0u;
     int prev_start = 1;
     uint64_t last = timer_ms_gettime64(), repeat_at = 0;
     for (;;) {
@@ -19114,9 +19223,6 @@ int level_gallery(const controls_t *controls, const video_t *video) {
         if (menu_in && menu_in == prev_menu && now >= repeat_at) { menu_edge = menu_in & (INPUT_UP | INPUT_DOWN); repeat_at = now + 110; }
         else if (menu_edge) repeat_at = now + 380;
         prev_menu = menu_in;
-        const unsigned pad_edge = cin.pad & ~prev_pad;
-        prev_pad = cin.pad;
-        const int anim_layer = (cin.pad & (1u << PAD_L)) && (cin.pad & (1u << PAD_R));   /* hold L + R: the animation buttons (the zoom cancels itself) */
         gallery_dt = dt;
         const int start_edge = cin.start && !prev_start;
         prev_start = cin.start;
@@ -19137,6 +19243,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
                 if (gallery_load_entry(list[row]) == 0) {
                     label = gallery_catalog[list[row]].label;
                     picker = 0;
+                    gallery_ui.focus = gallery_ui.dd_open = gallery_ui.help = 0;
                     back = gallery_back_step(back, 0, gallery_usable);   /* a backdrop the new map lacks falls back to grey */
                     if (!(gallery_usable >> back & 1u)) back = GALLERY_BACK_GREY;
                 } else label = "";
@@ -19145,21 +19252,28 @@ int level_gallery(const controls_t *controls, const video_t *video) {
                 last = timer_ms_gettime64();
             }
         } else {
-            if (start_edge) { picker = 1; prev_menu = ~0u; }   /* START: the models list */
-            const unsigned acts = anim_layer ? 0u : co.pressed;   /* the animation layer owns the buttons while it is held */
-            if (anim_layer) {
-                const anim_set_t *set = models && gallery_clips ? &models[0].graph->set : NULL;
-                const int clip = set && gallery_anim.pos > 0 ? gallery_clips[gallery_anim.pos - 1] : -1;
-                if (pad_edge & (1u << PAD_DLEFT)) gallery_anim_cycle(&gallery_anim, -1);
-                if (pad_edge & (1u << PAD_DRIGHT)) gallery_anim_cycle(&gallery_anim, 1);
-                if (pad_edge & (1u << PAD_A)) gallery_anim_pause_toggle(&gallery_anim);
-                if (pad_edge & (1u << PAD_Y)) gallery_anim_speed_cycle(&gallery_anim);
-                if (clip >= 0 && (pad_edge & (1u << PAD_X))) gallery_anim_step_frame(&gallery_anim, -1, anim_frame_count(set, clip), anim_loop_frame(set, clip));
-                if (clip >= 0 && (pad_edge & (1u << PAD_B))) gallery_anim_step_frame(&gallery_anim, 1, anim_frame_count(set, clip), anim_loop_frame(set, clip));
+            const unsigned acts = gallery_ui.focus ? 0u : co.pressed;   /* the panel has the focus: the camera's actions rest */
+            if (start_edge) gallery_ui_start(&gallery_ui);   /* START: the focus goes into the panel and back (a hidden HUD is shown first) */
+            if (vmu_pressed || (co.pressed & (1u << ACT_SWITCH_WEAPON))) gallery_ui_hud_toggle(&gallery_ui);   /* Y or a VMU button: the whole HUD */
+            if (gallery_ui.focus && !start_edge) {
+                const gallery_ui_event_t ev = gallery_ui_nav(&gallery_ui, menu_edge, gallery_anim.count, gallery_anim.pos, audio_music_track_count());
+                const anim_set_t *aset = models && gallery_clips ? &models[0].graph->set : NULL;
+                const int aclip = aset && gallery_anim.pos > 0 ? gallery_clips[gallery_anim.pos - 1] : -1;
+                switch (ev.act) {
+                    case GUI_PICK_ANIM: gallery_anim.pos = ev.value; gallery_anim.t = 0.0f; break;
+                    case GUI_TOGGLE_PLAY: if (aclip >= 0) gallery_anim_pause_toggle(&gallery_anim); break;
+                    case GUI_RESET: gallery_anim.t = 0.0f; gallery_turn = gallery_slide[0] = gallery_slide[1] = 0.0f; break;   /* the clip from frame 0, the model back where it stood */
+                    case GUI_STEP: if (aclip >= 0) gallery_anim_step_frame(&gallery_anim, ev.value, anim_frame_count(aset, aclip), anim_loop_frame(aset, aclip)); break;
+                    case GUI_SPEED: for (int k = 0; k < (ev.value < 0 ? GALLERY_SPEEDS - 1 : 1); k++) gallery_anim_speed_cycle(&gallery_anim); break;
+                    case GUI_BACKDROP: back = gallery_back_step(back, ev.value < 0 ? -1 : 1, gallery_usable); break;
+                    case GUI_MUSIC: if (audio_music_track_count() > 1) audio_music_cycle(); break;
+                    case GUI_CAMERA: gallery_cam_reset(&gallery_cam, gallery_box_lo, gallery_box_hi); break;
+                    case GUI_MODELS: picker = 1; prev_menu = ~0u; gallery_ui.focus = 0; gallery_ui.dd_open = gallery_ui.help = 0; break;
+                    default: break;
+                }
             }
             if (acts & (1u << ACT_GRENADE)) back = gallery_back_step(back, -1, gallery_usable);
             if (acts & (1u << ACT_SWITCH_GRENADE)) back = gallery_back_step(back, 1, gallery_usable);
-            show_text = gallery_hud_toggle(show_text, vmu_pressed, (acts & (1u << ACT_SWITCH_WEAPON)) != 0);
             if ((acts & (1u << ACT_JUMP)) && audio_music_track_count() > 1) audio_music_cycle();   /* the next track on the same stream */
             if ((acts & (1u << ACT_RELOAD)) && gallery_surface >= 0.0f) {   /* FOCUS: the pivot to the surface under the reticle */
                 const shz_vec3_t p = shz_vec3_add(gallery_eye(&gallery_cam), shz_vec3_scale(gallery_forward(&gallery_cam), gallery_surface));
@@ -19170,9 +19284,11 @@ int level_gallery(const controls_t *controls, const video_t *video) {
             float lx = co.value[ACT_LOOK_RIGHT] - co.value[ACT_LOOK_LEFT] + co.mouse_look[0] * 0.01f;
             float ly = co.value[ACT_LOOK_UP] - co.value[ACT_LOOK_DOWN] - co.mouse_look[1] * 0.01f;
             if (ctl->invert_y) ly = -ly;
-            const float mx = co.value[ACT_STRAFE_RIGHT] - co.value[ACT_STRAFE_LEFT], my = co.value[ACT_FORWARD] - co.value[ACT_BACK];
-            const int zoom = (co.held & (1u << ACT_FIRE) ? 1 : 0) - (co.held & (1u << ACT_ZOOM) ? 1 : 0);
-            if (anim_layer) {   /* TURN MODEL: the right stick yaws the placement, the left stick slides it on the ground (bounded); the camera holds still */
+            float mx = co.value[ACT_STRAFE_RIGHT] - co.value[ACT_STRAFE_LEFT], my = co.value[ACT_FORWARD] - co.value[ACT_BACK];
+            int zoom = (co.held & (1u << ACT_FIRE) ? 1 : 0) - (co.held & (1u << ACT_ZOOM) ? 1 : 0);
+            if (gallery_ui.focus) lx = ly = mx = my = 0.0f, zoom = 0;   /* the panel has the sticks and the triggers' business */
+            const int model_mode = gallery_ui.sticks_model && !gallery_ui.focus;
+            if (model_mode) {   /* STICKS: MODEL: the right stick yaws the placement, the left stick slides it on the ground (bounded, easing home); the camera holds still */
                 gallery_turn += lx * GALLERY_TURN_RATE * dt;
                 if (gallery_turn > 6.2831853f) gallery_turn -= 6.2831853f;
                 else if (gallery_turn < 0.0f) gallery_turn += 6.2831853f;
@@ -19180,14 +19296,14 @@ int level_gallery(const controls_t *controls, const video_t *video) {
                 const shz_vec3_t right = gallery_right(&gallery_cam), fwd = shz_vec3_init(yc.cos, yc.sin, 0.0f);
                 gallery_slide[0] += (right.x * mx + fwd.x * my) * gallery_radius * GALLERY_SLIDE_RATE * dt;
                 gallery_slide[1] += (right.y * mx + fwd.y * my) * gallery_radius * GALLERY_SLIDE_RATE * dt;
-                gallery_cam_step(&gallery_cam, 0.0f, 0.0f, 0.0f, 0.0f, 0, gallery_surface, dt);
+                gallery_cam_step(&gallery_cam, 0.0f, 0.0f, 0.0f, 0.0f, zoom, gallery_surface, dt);
             } else
                 gallery_cam_step(&gallery_cam, lx, ly, mx, my, zoom, gallery_surface, dt);
-            gallery_slide_limit(gallery_slide, gallery_radius, anim_layer && (mx != 0.0f || my != 0.0f), dt);
+            gallery_slide_limit(gallery_slide, gallery_radius, model_mode && (mx != 0.0f || my != 0.0f), dt);
         }
         gallery_place();
         gallery_probe(gallery_eye(&gallery_cam), gallery_forward(&gallery_cam));
-        gallery_frame(picker, tab, sub, list, count, row, back, show_text, label, map);
+        gallery_frame(picker, tab, sub, list, count, row, back, label, map);
     }
     /* Leave as the menu found it: every texture, model and index freed, the flags back to 0, the menu's PVR set-up. */
     vmu_buttons_end();
