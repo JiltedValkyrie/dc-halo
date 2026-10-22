@@ -15,7 +15,7 @@ import tempfile
 from collections import defaultdict
 from pathlib import Path
 
-from convert_audio import config, convert_one
+from convert_audio import LEGACY_ENCODING, config, convert_one, pak_channels, pak_rate
 from halomap import HaloMap
 from xiso import XIso
 
@@ -73,6 +73,7 @@ def stitch(audio=None):
     if not pending:
         print("Music already stitched")
         return 0
+    encoding = manifest.get("encoding") or LEGACY_ENCODING   # what convert_audio encoded this pak set with (a manifest from before 2026-10-22: the old rates)
     cfg = config()
     image = cfg.get("HALO_XISO") or sys.exit("HALO_XISO not set")
     ffmpeg = cfg.get("FFMPEG") or shutil.which("ffmpeg") or sys.exit("ffmpeg not found")
@@ -97,14 +98,16 @@ def stitch(audio=None):
                         any(p["compression"] == 1 and p["size"] % (36 * sound["channels"]) for p in chunks)):
                     raise ValueError(f"music tag {tag} version {name} has incompatible chunks")
                 raw = b"".join(map_data.data[p["file_offset"]:p["file_offset"] + p["size"]] for p in chunks)
+                pak_name = rows[0]["pak"]
+                out_channels = pak_channels(pak_name, sound["channels"], encoding)
                 _, encoded, rate, samples, rms, peak = convert_one(
-                    (f"music_{tag}_{number}", raw, chunks[0]["compression"], sound["rate"], sound["channels"], 22050),
+                    (f"music_{tag}_{number}", raw, chunks[0]["compression"], sound["rate"], sound["channels"], pak_rate(pak_name, encoding), out_channels),
                     ffmpeg, str(encoder), Path(tmp))
-                pak = pak_data[rows[0]["pak"]]
+                pak = pak_data[pak_name]
                 pak.extend(b"\0" * (-len(pak) % 32))
                 made.append(dict(rows[0], perm=name, gain=round(gain, 4), skip=round(chunks[0]["skip_fraction"], 6),
                                  offset=len(pak), size=len(encoded), rate=rate,
-                                 channels=sound["channels"], samples=samples, rms=rms, peak=peak, stitched=True))
+                                 channels=out_channels, samples=samples, rms=rms, peak=peak, stitched=True))
                 pak.extend(encoded)
                 print(f"stitched {tag} {name}: {len(chunks)} chunks, {samples / rate:.1f}s", flush=True)
             if made:

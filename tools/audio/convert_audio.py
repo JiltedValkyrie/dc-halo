@@ -9,7 +9,11 @@ Reads the user's own disc image. Output (private, git-ignored) goes to --out:
                                                 plus looping sounds (lsnd) track layout
 
 Paths come from config/config.local (or env): HALO_XISO, KOS_BASE. ffmpeg must be on PATH (or FFMPEG).
-Usage: python tools/audio/convert_audio.py [--map a10] [--max-rate 22050] [--sfx-rate 11025] [--jobs N] [--out DIR]
+Usage: python tools/audio/convert_audio.py [--map a10] [--max-rate 22050] [--dialog-rate 22050] [--cutscene-rate 44100] [--cutscene-stereo] [--sfx-rate 11025] [--jobs N] [--out DIR]
+
+Rates (docs/AUDIO.md "Audio quality"): dialog 22050 Hz (the retail rate of sound\\dialog\\, mono), cutscene 44100 Hz MONO (the retail sinomatixx sounds are 44100 Hz stereo, but
+dialogue.c plays only the left nibbles of a stereo stream: the pak keeps one channel, a L+R downmix, at the same bytes as 22050 Hz stereo), music 22050 Hz (untouched), sfx and unit
+vocalizations (aivox, AICA RAM) 11025 Hz. The settings go into audio_manifest.json ("encoding") so tools/audio/stitch_music.py re-encodes the stitched cutscene streams alike.
 """
 import argparse
 import array
@@ -48,6 +52,21 @@ def config():
     return cfg
 
 
+# What each pak is encoded with, unless the command line says otherwise. A manifest written before 2026-10-22 has no "encoding": stitch_music then uses LEGACY.
+DEFAULT_ENCODING = dict(max_rate=22050, dialog_rate=22050, cutscene_rate=44100, cutscene_mono=True, sfx_rate=11025, aivox_rate=11025)
+LEGACY_ENCODING = dict(max_rate=22050, dialog_rate=11025, cutscene_rate=22050, cutscene_mono=False, sfx_rate=11025, aivox_rate=11025)
+
+
+def pak_rate(pak, enc):
+    """The highest sample rate a pak is encoded at (a lower source rate is kept)."""
+    return {"sfx": enc["sfx_rate"], "dialog": enc["dialog_rate"], "aivox": enc["aivox_rate"], "cutscene": enc["cutscene_rate"]}.get(pak, enc["max_rate"])
+
+
+def pak_channels(pak, source_channels, enc):
+    """Channels of the encoded clip: a cutscene clip is downmixed to mono (L+R) unless --cutscene-stereo; every other pak keeps the source's."""
+    return 1 if pak == "cutscene" and enc["cutscene_mono"] else source_channels
+
+
 UNIT_DIALOG_CLASS = 19   # snd! sound class "unit dialog" (OpenCE sound/sound_classes.c): the vocalizations of units
 
 
@@ -77,7 +96,9 @@ def ima_wav(raw, rate, channels):
 
 
 def convert_one(job, ffmpeg, wav2adpcm, tmp):
-    key, raw, comp, rate, channels, max_rate = job
+    """job: (key, raw, compression, rate, source channels, max rate[, output channels]). An output of one channel from a stereo source is ffmpeg's L+R downmix."""
+    key, raw, comp, rate, channels, max_rate, *extra = job
+    out_channels = extra[0] if extra else channels
     src, pcm, out = (tmp / f"{key}.{e}" for e in ("src.wav", "pcm.wav", "adpcm"))
     out_rate = min(rate, max_rate)
     if comp == 1:
@@ -87,14 +108,14 @@ def convert_one(job, ffmpeg, wav2adpcm, tmp):
     else:  # 0: 16 bit little endian PCM
         src.write_bytes(raw)
         args = [ffmpeg, "-v", "error", "-y", "-f", "s16le", "-ar", str(rate), "-ac", str(channels), "-i", str(src)]
-    subprocess.run([*args, "-ar", str(out_rate), "-ac", str(channels), "-c:a", "pcm_s16le",
+    subprocess.run([*args, "-ar", str(out_rate), "-ac", str(out_channels), "-c:a", "pcm_s16le",
                     "-fflags", "+bitexact", "-flags:a", "+bitexact", str(pcm)], check=True)
-    flags = ["-n", "-i", "-t"] if channels == 2 else ["-n", "-t"]
+    flags = ["-n", "-i", "-t"] if out_channels == 2 else ["-n", "-t"]
     subprocess.run([wav2adpcm, *flags, str(pcm), str(out)], check=True, capture_output=True)
     data = out.read_bytes()
     pcm_samples = array.array("h")
     pcm_samples.frombytes(pcm.read_bytes()[44:])
-    samples = len(pcm_samples) // channels
+    samples = len(pcm_samples) // out_channels
     rms = math.sqrt(sum(x * x for x in pcm_samples) / max(1, len(pcm_samples)))
     peak = max((abs(x) for x in pcm_samples), default=0)
     for f in (src, pcm, out):
@@ -107,12 +128,16 @@ def main():
     ap.add_argument("--map", default="a10")
     ap.add_argument("--max-rate", type=int, default=22050)
     ap.add_argument("--sfx-rate", type=int, default=11025, help="max rate for sound effects (half of 22050 by default)")
-    ap.add_argument("--dialog-rate", type=int, default=11025,
-                    help="max rate for dialogue (disc capacity: half of 22050 by default, docs/AUDIO.md)")
+    ap.add_argument("--dialog-rate", type=int, default=DEFAULT_ENCODING["dialog_rate"],
+                    help="max rate for dialogue: 22050 by default, the retail rate (it was 11025 until 2026-10-22), docs/AUDIO.md \"Audio quality\"")
+    ap.add_argument("--cutscene-rate", type=int, default=DEFAULT_ENCODING["cutscene_rate"],
+                    help="max rate for the cutscene pak (sinomatixx foley and music): 44100 by default, the retail rate (22050 until 2026-10-22)")
+    ap.add_argument("--cutscene-stereo", action="store_true",
+                    help="keep the cutscene pak stereo (the default is a mono L+R downmix: dialogue.c plays only the left nibbles of a stereo stream)")
     ap.add_argument("--categories", default="sfx,music,dialog,cutscene,aivox",
                     help="comma-separated paks to convert (an Alpha map without scripts needs only sfx)")
-    ap.add_argument("--aivox-rate", type=int, default=0,
-                    help="max rate for unit vocalizations (default: --dialog-rate; AICA RAM, docs/AUDIO.md Vocals)")
+    ap.add_argument("--aivox-rate", type=int, default=DEFAULT_ENCODING["aivox_rate"],
+                    help="max rate for unit vocalizations (11025: AICA RAM, docs/AUDIO.md Vocals; they follow --dialog-rate only when 0)")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--out")
     ap.add_argument("--limit", type=int, default=0, help="only first N sounds (testing)")
@@ -125,6 +150,8 @@ def main():
         wav2adpcm = wav2adpcm.with_suffix("")
     out = Path(a.out) if a.out else audio_dir(a.map)
     wanted = {c.strip() for c in a.categories.split(",") if c.strip()}
+    encoding = dict(max_rate=a.max_rate, dialog_rate=a.dialog_rate, cutscene_rate=a.cutscene_rate, cutscene_mono=not a.cutscene_stereo, sfx_rate=a.sfx_rate,
+                    aivox_rate=a.aivox_rate or a.dialog_rate)
     out.mkdir(parents=True, exist_ok=True)
 
     m = HaloMap(XIso(image).read_file(f"maps/{a.map}.map"))
@@ -139,9 +166,7 @@ def main():
             kind = category(s["name"], s.get("sound_class"))
             if kind not in wanted:
                 continue
-            jobs.append((key, raw, p["compression"], s["rate"], s["channels"],
-                         a.sfx_rate if kind == "sfx" else a.dialog_rate if kind == "dialog" else
-                         (a.aivox_rate or a.dialog_rate) if kind == "aivox" else a.max_rate))
+            jobs.append((key, raw, p["compression"], s["rate"], s["channels"], pak_rate(kind, encoding), pak_channels(kind, s["channels"], encoding)))
             meta[key] = dict(sound=s["name"], tag=s["index"], perm=p["name"], gain=round(p["gain"], 4),
                              skip=round(p["skip_fraction"], 6), pak=kind)
     print(f"{len(sounds)} sounds, {len(jobs)} permutations, jobs={a.jobs}")
@@ -155,7 +180,7 @@ def main():
             pak = paks[e["pak"]]
             pad = -len(pak) % 32  # keep every sample 32-byte aligned for SH4 DMA
             pak.extend(b"\0" * pad)
-            e.update(offset=len(pak), size=len(data), rate=rate, channels=jobs[n][4], samples=samples, rms=rms, peak=peak)
+            e.update(offset=len(pak), size=len(data), rate=rate, channels=jobs[n][6], samples=samples, rms=rms, peak=peak)
             pak.extend(data)
             entries.append(e)
             if n % 500 == 0:
@@ -180,7 +205,7 @@ def main():
     # OpenCE game_sound.c scripted_sound_new uses the tag's longest-permutation
     # millisecond field for sound_impulse_time, not decoded playback duration.
     source_sound_duration_ms = {str(s["index"]): s["longest_permutation_ms"] for s in sounds}
-    (out / "audio_manifest.json").write_text(json.dumps(dict(map=a.map, entries=entries, loops=loops,
+    (out / "audio_manifest.json").write_text(json.dumps(dict(map=a.map, entries=entries, loops=loops, encoding=encoding,
                                                                 source_sound_duration_ms=source_sound_duration_ms), indent=1), encoding="utf-8")
     print("done:", {c: f"{len(b) / 1e6:.1f} MB" for c, b in paks.items()}, "->", out)
 

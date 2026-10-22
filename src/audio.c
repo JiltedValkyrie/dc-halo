@@ -52,8 +52,10 @@ void audio_init(void) {
     music = fopen("/cd/music.dat", "rb");
     if (!music) return;
     uint32_t header[4];
+    /* header[1] is the stream's sample rate: 44100 since 2026-10-22 (tools/extract-menu-audio.py MUSIC_RATE, the retail rate), 22050 in a file made before. The buffers need
+     * no change at the higher rate: BUFFER_BYTES per channel is bytes, not time (64 KB per channel = 0.37 s of 44100 Hz stereo PCM16, 176 KB/s, refilled by audio_update every frame). */
     if (fread(header, 1, 16, music) != 16 || memcmp(header, "DCM1", 4) ||
-        header[1] != 22050 || header[2] >= header[3] ||
+        (header[1] != 22050 && header[1] != 32000 && header[1] != 44100) || header[2] >= header[3] ||
         (header[2] & 3) || (header[3] & 3) || header[3] > 100 * 1024 * 1024u)
         goto invalid;
     if (fseek(music, 0, SEEK_END) || ftell(music) != (long)header[3] + 16 ||
@@ -62,7 +64,7 @@ void audio_init(void) {
     payload_bytes = header[3];
     stream = snd_stream_alloc(fill, BUFFER_BYTES);
     if (stream == SND_STREAM_INVALID) goto invalid;
-    snd_stream_start(stream, 22050, 1);
+    snd_stream_start(stream, header[1], 1);
     snd_stream_volume(stream, 204);
     ready = !failed;
     return;

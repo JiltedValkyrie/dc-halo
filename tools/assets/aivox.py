@@ -50,7 +50,7 @@ VERSION = 1
 UNIT_DIALOG = "unit dialog"          # snd! sound class 19
 NONE = -1
 MAX_VARIANT_NUMBER = 100             # unit_dialogue_determine_variant :402: variants >= 100 are scripted only
-SOURCE_RATE_MAX = 11025              # convert_audio.py --dialog-rate; the exporter takes what the manifest holds
+SOURCE_RATE_MAX = 11025              # convert_audio.py --aivox-rate (dialogue itself is 22050 since 2026-10-22; the vocals keep 11025: AICA RAM); the exporter takes what the manifest holds
 MAX_SAMPLES = 65534                  # sfx_areas.entry_flags: over this the engine cannot play the clip
 NAME_OK = re.compile(r"^[a-z0-9_]{1,15}$")
 
