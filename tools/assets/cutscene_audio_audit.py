@@ -331,7 +331,7 @@ def classify(scene, tags, streams):
             r["attrs"].add("S")
             r["notes"].append(f"source object {r['source']}")
             findings["unspatialized"] += 1
-        if f and abs(f.get("gain", 1.0) - 1.0) > 1e-6:
+        if f and abs(f.get("gain", 1.0) - 1.0) > 1e-6 and not f.get("gain_applied"):
             r["attrs"].add("G")
             findings["gain_modifier_rows"] += 1
         if current is not None and row_end(current) > r["tick"] and current["arg"] != r["arg"]:
@@ -352,7 +352,7 @@ def classify(scene, tags, streams):
     for r in music:
         lengths = streams.get(r["arg"])
         r["stream"] = (min(lengths), max(lengths)) if lengths else None
-        if r.get("facts") and abs(r["facts"].get("gain", 1.0) - 1.0) > 1e-6:
+        if r.get("facts") and abs(r["facts"].get("gain", 1.0) - 1.0) > 1e-6 and not r["facts"].get("gain_applied"):
             r["attrs"].add("G")
             findings["gain_modifier_rows"] += 1
         if not lengths:
@@ -414,6 +414,25 @@ def classify(scene, tags, streams):
     return findings
 
 
+def index_gain_ratios(map_name, manifest):
+    """{snd! tag: index gain / permutation gain} of the shipped dialogue_index.bin (DCDL entries matched to the manifest's entries by tag and offset): 1.0 when only the
+    permutation gain is in the entry, the snd!'s gain modifier once build_dialogue applies it."""
+    import struct
+    path = ROOT / "assets_build" / "audio" / "dialogue_index.bin" if map_name == "a10" else ROOT / "assets_build" / map_name / "audio" / "dialogue_index.bin"
+    if not path.exists():
+        return {}
+    data = path.read_bytes()
+    _, _, count, _, entry_size, _ = struct.unpack_from("<4s5I", data, 0)
+    perm = {(e["tag"], e["offset"]): float(e.get("gain", 1)) for e in manifest["entries"]}
+    out = defaultdict(list)
+    for i in range(count):
+        tag, offset, _, _, _, _, _, gain, *_ = struct.unpack_from("<IIIIHBBHHII", data, 24 + entry_size * i)
+        base = perm.get((tag, offset))
+        if base:
+            out[tag].append(gain / 256.0 / base)
+    return {tag: sum(v) / len(v) for tag, v in out.items()}
+
+
 def analyze(map_name):
     """audit() + the port rules of classify(): the rows with their events, attributes and notes, and the per-scene findings."""
     data = audit(map_name)
@@ -427,6 +446,14 @@ def analyze(map_name):
         for track in loop.get("tracks", []):
             for e in by_tag.get(track.get("loop"), ()):
                 streams[loop["tag"]].append(round(e["samples"] / e["rate"] * 30))
+    ratios = index_gain_ratios(map_name, manifest)
+    loop_snd = {loop["tag"]: next((tr.get("loop") for tr in loop.get("tracks", []) if tr.get("loop") is not None), None) for loop in manifest.get("loops", [])}
+    for scene in data["scenes"]:
+        for r in scene["rows"]:
+            f = r.get("facts")
+            if f and r["op"] in (bc.SOUND, bc.MUSIC):
+                snd = r["arg"] if r["op"] == bc.SOUND else loop_snd.get(r["arg"])
+                f["gain_applied"] = snd in ratios and abs(ratios[snd] - f["gain"]) < 0.02
     data["summary"] = {scene["name"]: dict(classify(scene, tags, streams)) for scene in data["scenes"]}
     return data, tags
 

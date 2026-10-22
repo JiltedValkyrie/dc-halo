@@ -41,6 +41,33 @@ class DialogueTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "skip"):
             module.build_index(data, dict(dialog=1648), MOUTHS)
 
+    def test_entry_gain_is_the_permutation_gain_times_the_snd_gain_modifier(self):
+        """OpenCE sound_manager.c update_channel_for_impulse_sound :2359: properties.gain = permutation gain x definition gain_modifier x scale gain. The dialogue snd!s of the
+        maps carry 0.85 and the cutscene foley loops 0.5; the index entry holds the product (dialogue.c multiplies the loop track's gain on top)."""
+        data = fixture()
+        data["entries"][0]["gain"] = 0.8
+        first_tag = data["entries"][0]["tag"]
+        plain = module.build_index(data, dict(dialog=1648), MOUTHS)
+        scaled = module.build_index(data, dict(dialog=1648), MOUTHS, {first_tag: 0.5})
+        rows = lambda blob: {r[0]: r for r in (module.ENTRY.unpack_from(blob, 24 + 32 * i) for i in range(struct.unpack_from("<I", blob, 8)[0]))}   # noqa: E731
+        before, after = rows(plain)[first_tag][7], rows(scaled)[first_tag][7]
+        self.assertEqual((before, after), (round(0.8 * 256), round(0.4 * 256)))
+        for tag, row in rows(scaled).items():
+            if tag != first_tag:
+                self.assertEqual(row[7], rows(plain)[tag][7])                      # the other sounds keep their modifier 1
+
+    def test_the_modifiers_come_from_the_snd_tags_and_must_not_exceed_one(self):
+        import sys
+        import types
+        from unittest import mock
+        node = lambda value: types.SimpleNamespace(cls="snd!", node={"random gain modifier": value})   # noqa: E731
+        manifest = dict(map="x", entries=[dict(tag=0, pak="dialog"), dict(tag=1, pak="cutscene"), dict(tag=2, pak="sfx")])
+        with mock.patch.dict(sys.modules, {"halotags": types.SimpleNamespace(load_map=lambda name: types.SimpleNamespace(tags=[node(0.85), node((0.5, 0.5)), node(9.0)]))}):
+            self.assertEqual(module.source_gain_modifiers(manifest), {0: 0.85, 1: 0.5})   # a range reads its first value; the sfx pak is not an index entry
+            manifest["entries"].append(dict(tag=2, pak="music"))
+            with self.assertRaisesRegex(ValueError, "outside 0..1"):
+                module.source_gain_modifiers(manifest)
+
     def test_not_a_loop_flag_reaches_the_loop_record(self):
         blob = module.build_index(fixture(), dict(dialog=1648), MOUTHS)
         _, _, entries, loops, entry_size, _ = struct.unpack_from("<4s5I", blob)

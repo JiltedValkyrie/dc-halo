@@ -104,6 +104,14 @@ class A10Tests(unittest.TestCase):
                     self.assertTrue(r["text"].startswith("(sound_") or r["text"].startswith("(effect_new"), r["text"])
                     self.assertIn(r["status"], ("CONFIRMED", "DEPARTURE", "HYPOTHESIS"))
 
+    def test_the_gain_modifier_is_baked_into_the_dialogue_index(self):
+        """Piece A (2026-10-22): build_dialogue multiplies the snd!'s gain modifier into the entry gain; the audit finds no row left whose index gain differs from it."""
+        for name, summary in self.data["summary"].items():
+            self.assertNotIn("gain_modifier_rows", summary, name)
+        rows = [r for s in self.data["scenes"] for r in s["rows"] if r["op"] in (self.au.bc.SOUND, self.au.bc.MUSIC) and r.get("facts") and r["facts"]["gain"] != 1.0]
+        self.assertTrue(rows)
+        self.assertTrue(all(r["facts"]["gain_applied"] for r in rows))
+
     def test_the_scene_counts_the_doc_quotes(self):
         counts = {s["name"]: (sum(1 for r in s["rows"] if r["op"] == self.au.bc.SOUND), sum(1 for r in s["rows"] if r["op"] == self.au.bc.MUSIC),
                               sum(1 for r in s["rows"] if r["op"] == self.au.bc.EFFECT)) for s in self.data["scenes"]}
