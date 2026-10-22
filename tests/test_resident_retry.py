@@ -81,6 +81,12 @@ class ResidentRetryTests(unittest.TestCase):
         self.assertLess(view.index("full_start:"), view.index("level_pvr_start(video);"))
         self.assertIn("if (!resident_reload) resident_base_upfail", view)
 
+    def test_hud_sound_tags_follow_the_map_even_when_map_data_is_already_read(self):
+        # a10 -> a30: the campaign start read map.bin first, so the tags were never set and the shield sounds went silent
+        self.assertIn("if (!map_data()->loaded) map_data_load();", LEVEL)
+        self.assertIn("if (map_data()->loaded && map_data()->hud_sounds[0] != WPN_NONE)", LEVEL)
+        self.assertIn("hud_sound_set_tags(hud_sound_default_tags);", body("level_set_map"))
+
     def test_sfx_silence_does_not_unload(self):
         silence = body("sfx_silence", SFX)
         self.assertIn("hw_stop_all", silence)
