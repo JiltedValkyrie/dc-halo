@@ -134,7 +134,7 @@ class LevelWiring(unittest.TestCase):
         self.assertLess(ring.index("pose_part_culled(m, part)"), ring.index("pvr_prim(&header"))
         matcap = function("draw_matcap_part")
         self.assertLess(matcap.index("pose_part_culled(m, part)"), matcap.index("pvr_prim(&matcap_hdr"))
-        self.assertEqual(len(re.findall(r"\bpose_part_culled\(", SOURCE)), 5)   # definition + draw_regions + env + ring + matcap
+        self.assertEqual(len(re.findall(r"\bpose_part_culled\(", SOURCE)), 6)   # definition + draw_regions + env + ring + matcap + the shield flare part
 
     def test_draw_part_is_untouched(self):
         part = function("draw_part")
