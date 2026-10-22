@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Sound effect quality: the per-class sample rate of the sfx pak (docs/AUDIO.md "Sound effect quality").
+
+The sfx pak used to be one rate (11025 Hz, half the retail 22050). AICA sound RAM (1728 KB per campaign BSP) holds what the engine pins at level
+load, so a flat +50% does not fit every map: tools/audio/sfx_tiers.json lists upgrade steps (a sound class, a tier: A 16538 Hz, S 22050 Hz) in order
+of value, plan_quality keeps every step that still fits a map's per-BSP resident budget and skips the rest, tools/assets/sfx_areas.py records the
+outcome in assets_build/<map>/sfx/sfx_quality.json and convert_audio.py reads it back.
+
+Pure functions only (tests/test_sfx_quality.py); no ffmpeg, no map."""
+import hashlib
+import json
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+TIERS_FILE = HERE / "sfx_tiers.json"
+LOOP_COUNTER = 65534   # the AICA loop / sample counter is 16 bit: a longer clip is unplayable (tools/assets/sfx_areas.py entry_flags)
+SLACK = 16             # samples: ffmpeg's resampler rounds the output length, keep clear of the counter
+QUALITY_FILE = "sfx_quality.json"
+MODES = ("record", "max", "off")
+
+
+def load_tiers(path=None):
+    """The tier table with its digest (sha256 of the file's bytes), so a record made for another table is recognised."""
+    path = Path(path) if path else TIERS_FILE
+    raw = path.read_bytes()
+    table = json.loads(raw)
+    table["digest"] = hashlib.sha256(raw).hexdigest()[:16]
+    for cls, tier in table["steps"]:
+        if tier not in table["rates"] or cls not in table["class_names"].values():
+            raise ValueError(f"sfx tier step {cls!r} -> {tier!r}: unknown class or tier")
+    return table
+
+
+def class_name(tiers, sound_class):
+    return tiers["class_names"].get(str(sound_class), "")
+
+
+def step_rates(tiers, steps=None):
+    """{class name: Hz} after applying `steps` (default: all of them) in order; a later step for a class replaces an earlier one."""
+    rates = {}
+    for cls, tier in tiers["steps"] if steps is None else steps:
+        rates[cls] = tiers["rates"][tier]
+    return rates
+
+
+def fit_rate(source_rate, source_samples, wanted, floor):
+    """The rate for a clip: `wanted` (already capped by the source rate), lowered until the clip is within the AICA counter, never below `floor`
+    (the rate the clip had before tiers: a clip that was playable stays playable, one that was too long stays as it was)."""
+    if source_samples * wanted / source_rate + SLACK <= LOOP_COUNTER:
+        return wanted
+    fitting = int((LOOP_COUNTER - SLACK) * source_rate / source_samples)
+    return max(floor, min(wanted, fitting))
+
+
+def clip_rate(tiers, sound_class, source_rate, source_samples, channels, class_rates, base_rate=None):
+    """Sample rate of one sfx permutation given {class name: Hz} (step_rates / a map's record).
+    base_rate: the B rate (the old --sfx-rate, 11025). A clip with two channels stays at the base rate (the engine cannot play it anyway)."""
+    base = tiers["rates"]["B"] if base_rate is None else base_rate
+    floor = min(source_rate, base)
+    wanted = class_rates.get(class_name(tiers, sound_class))
+    if channels > 1 or not wanted:
+        return floor
+    return fit_rate(source_rate, source_samples, max(min(source_rate, wanted), floor), floor)
+
+
+def source_samples(raw, compression, channels):
+    """Samples per channel of a source permutation: Xbox IMA ADPCM (compression 1) is 64 samples per 36 byte block per channel, 16 bit PCM (0) 2 bytes."""
+    if compression == 1:
+        return len(raw) // (36 * channels) * 64
+    return len(raw) // (2 * channels)
+
+
+def read_record(sfx_dir, tiers):
+    """The map's sfx_quality.json when it was made for this tier table, else None."""
+    path = Path(sfx_dir) / QUALITY_FILE
+    if not path.exists():
+        return None
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        return None
+    return record if record.get("tiers_digest") == tiers["digest"] else None
+
+
+def start_rates(tiers, sfx_dir, mode="record"):
+    """The class rates convert_audio uses. record: the map's sfx_quality.json, else every step; max: every step; off: none (the flat old rate)."""
+    if mode not in MODES:
+        raise ValueError(f"sfx quality mode {mode!r}: one of {MODES}")
+    if mode == "off":
+        return {}
+    record = read_record(sfx_dir, tiers) if mode == "record" and sfx_dir else None
+    return dict(record["class_rates"]) if record else step_rates(tiers)
+
+
+def plan_quality(tiers, total_for, line):
+    """Greedy upgrade plan. total_for({class name: Hz}) -> {area: resident bytes}; line: the most any area may hold (budget - margin).
+    Takes the steps in order, keeps a step when every area still fits, skips it otherwise (a later, cheaper step may still fit).
+    -> dict(rates, applied, skipped, worst, flat_worst, over); each step row: {class, tier, rate, cost_bytes (growth of the worst area), worst_bytes};
+    over: even the flat rates exceed the line."""
+    rates = {}
+    worst = flat = max(total_for(rates).values(), default=0)
+    out = dict(rates=rates, applied=[], skipped=[], flat_worst=flat, over=flat > line)
+    if out["over"]:
+        out["worst"] = flat
+        return out
+    for cls, tier in tiers["steps"]:
+        trial = dict(rates)
+        trial[cls] = tiers["rates"][tier]
+        now = max(total_for(trial).values(), default=0)
+        row = dict(**{"class": cls}, tier=tier, rate=trial[cls], cost_bytes=now - worst, worst_bytes=now)
+        if now <= line:
+            rates, worst = trial, now
+            out["applied"].append(row)
+        else:
+            out["skipped"].append(row)
+    out.update(rates=rates, worst=worst)
+    return out
