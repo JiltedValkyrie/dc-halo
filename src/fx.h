@@ -88,6 +88,9 @@ void fx_trail(fx_t *fx, const float pos[3]);
 void fx_weapon_vent(fx_t *fx, const float pos[3]);
 /* Grenade / rocket blast: flash, fireball puffs, smoke, large scorch. radius in wu. */
 void fx_explosion(fx_t *fx, const float pos[3], float radius);
+/* decal 0: no scorch (a hit on a vehicle hull: OpenCE decals.c decal_new tests only structure + media, never objects, so nothing may hang in the air). */
+void fx_impact_ex(fx_t *fx, const float pos[3], const float normal[3], int decal);
+void fx_explosion_ex(fx_t *fx, const float pos[3], float radius, int decal);
 /* One plasma-burn scorch on a hit surface. radius is half-size in wu. */
 void fx_decal(fx_t *fx, const float pos[3], const float normal[3], float radius);
 

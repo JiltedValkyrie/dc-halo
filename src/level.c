@@ -4583,7 +4583,8 @@ static vehicle_control_t vehicle_ctl[VEHICLE_MAX];                              
 static unsigned vehicle_gun_player_held;                                            /* CE fidelity G / V1: bit t = the seated player's trigger t this frame (vehicle_seated_input) */
 static float vehicle_gun_player_aim[3];                                             /* his facing, the vehicle's desired aiming vector (units.c :5590) */
 static void vehicle_guns_frame(float dt);                                           /* the vehicle weapons, after the vehicles ran (below, with combat_world) */
-static void vehicle_runover_frame(void);                                            /* CE fidelity G / V2: the run-over (below) */
+static int fx_on_vehicle_hull(const float pos[3]);                                  /* 1: an impact or blast at a vehicle hull (no scorch: OpenCE decals only land on the BSP) */
+static void vehicle_runover_frame(void);                                         /* CE fidelity G / V2: the run-over (below) */
 static vehicle_action_t vehicle_offer;                                              /* this frame's ENTER_VEHICLE proposal (players.c action_result) */
 static float vehicle_player_last[3];
 static int vehicle_player_last_valid;
@@ -13383,7 +13384,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         }
         sfx_play(sound,100,128);
     }
-    if(kind==GP_EVENT_EXPLOSION) fx_explosion(&fx_pool,pos,target[0]>0 ? target[0] : 2.5f);   /* the detonating projectile's damage cutoff radius */
+    if(kind==GP_EVENT_EXPLOSION) fx_explosion_ex(&fx_pool,pos,target[0]>0 ? target[0] : 2.5f,!fx_on_vehicle_hull(pos));   /* the detonating projectile's damage cutoff radius */
     if(kind==GP_EVENT_CARRIER_BURST) carrier_burst(id,pos,target);   /* units.c:2689 unit_destroy -> unit_test_spawning: the body goes, the forms are queued for carrier_burst_flush */
     if(kind==GP_EVENT_PLAYER_HURT) rumble_player_damage(id,target[0]);
     if(kind==GP_EVENT_PLAYER_DEAD) player_died(pos);   /* M4: detach the first person view, wipe the flash and rumble, the body and the dead camera, the 92 tick clock */
@@ -13813,7 +13814,7 @@ static void fire_player_shot(const float aim[3]) {
         } else if(t->hitscan) {
             gameplay_shot_t shot;
             gameplay_hitscan_def(&gameplay,t->projectile_def,cam,dirs[i],-1,&combat_world,&shot);
-            if(shot.hit_world) fx_impact(&fx_pool,shot.point,shot.normal);
+            if(shot.hit_world) fx_impact_ex(&fx_pool,shot.point,shot.normal,!fx_on_vehicle_hull(shot.point));
             const wpn_projectile_def_t *pd=weapon_projectile(t->projectile_def);
             if(pd && pd->contrail_tag!=WPN_NONE) {   /* the assault rifle and the sniper leave a streak (projectile contrail, W7) */
                 float range=pd->max_range>0 ? pd->max_range : 60.0f,end[3];
@@ -14360,6 +14361,16 @@ static int vc_info(void *user, int vi, gameplay_vehicle_info_t *out) {
     out->driver = (int16_t)(driver >= 0 && driver < GP_MAX_ACTORS && gameplay.actors[driver].occupied ? driver : -1);
     out->faction = out->driver >= 0 ? gameplay.actors[out->driver].faction : (v->driver == 0 ? GP_HUMAN : GP_NEUTRAL);   /* units.c:5553: the driver's team */
     return 1;
+}
+/* OpenCE effects.c:1727 decal_new -> decals.c:2305 collision_test_vector tests the structure and media only, never an object: a bullet or blast on a vehicle leaves
+ * no scorch on it (the sparks and smoke still play). The port's impact point sits on the hull sphere, which moves: a world scorch there would hang in the air. */
+static int fx_on_vehicle_hull(const float pos[3]) {
+    if (!vehicle_ready) return 0;
+    for (int vi = 0; vi < VEHICLE_MAX; vi++) {
+        const float d = vehicle_hull_distance(&vehicles, &vehicle_defs, vi, pos);
+        if (d >= 0.0f && d < 0.2f) return 1;
+    }
+    return 0;
 }
 static int vc_damage(void *user, int vi, float fraction) { (void)user; return vehicle_ready ? vehicle_damage(&vehicles, &vehicle_defs, vi, fraction) : 0; }
 static int vc_seat_of(void *user, int slot) { (void)user; return slot >= 0 && slot < GP_MAX_ACTORS && actor_vehicle[slot] ? actor_vehicle[slot] - 1 : -1; }
