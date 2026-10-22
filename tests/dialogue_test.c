@@ -110,6 +110,30 @@ int main(int argc, char **argv) {
     assert(dialogue_music_start(23, 255) == DIALOGUE_OK && music_tag[0] == 23 && music_tag[1] == 21);   /* the oldest (20) made room */
     dialogue_music_kill();
     assert(!channels[1].active && !channels[2].active && music_tag[0] == 0xFFFFFFFFu && music_tag[1] == 0xFFFFFFFFu);
+    /* ducking, OpenCE nondialog_gain (sound_manager.c :3429-3443): tag 15 is of a scripted dialogue class (index pak bit 7), tags 12 13 14 are not. While it plays every other
+     * stream moves toward 0.7 by 0.03 a game tick, back toward 1.0 by 0.007; a dialogue class stream itself is never ducked. */
+    dialogue_set_volumes(255, 255);
+    clock_ms += 2000; dialogue_poll();
+    assert(dialogue_duck_gain() == 1.0f);
+    assert(dialogue_music_start(21, 255) == DIALOGUE_OK && channels[1].entry->tag == 12 && !(channels[1].entry->pak & PAK_DIALOGUE));
+    const int full = volumes[1];
+    assert(full > 200);
+    assert(dialogue_play(15, 255) == DIALOGUE_OK && (channels[0].entry->pak & PAK_DIALOGUE) && volumes[0] == 255);
+    clock_ms += 34; dialogue_poll();                                       /* 1.02 ticks of dialogue: 1 - 0.0306 */
+    assert(dialogue_duck_gain() > 0.968f && dialogue_duck_gain() < 0.970f && volumes[1] < full && volumes[0] == 255);
+    for (int i = 0; i < 14; ++i) {                                         /* sustained dialogue: down to 0.7 and held there */
+        if (!dialogue_busy()) assert(dialogue_play(15, 255) == DIALOGUE_OK);
+        clock_ms += 33; dialogue_poll();
+    }
+    assert(dialogue_duck_gain() == DUCK_GAIN && volumes[1] == (int)(full * 0.7f + 0.5f) && volumes[0] == 255);
+    dialogue_stop();
+    clock_ms += 667; dialogue_poll();                                      /* 20.01 ticks without dialogue: up by 0.14 */
+    assert(dialogue_duck_gain() > 0.838f && dialogue_duck_gain() < 0.842f);
+    assert(dialogue_play(12, 255) == DIALOGUE_OK && volumes[0] > 200 && volumes[0] < 255);   /* a sound of another class on the voice stream is ducked too (x20's foley) */
+    dialogue_stop();
+    clock_ms += 10000; dialogue_poll();
+    assert(dialogue_duck_gain() == 1.0f && volumes[1] == full);
+    dialogue_music_kill();
     assert(dialogue_init(argv[1]) == DIALOGUE_OK && live == 1);
     assert(dialogue_play(12, 255) == DIALOGUE_OK);
     for (int i = 0; i < 16; ++i) assert(dialogue_enqueue(13, 200) == DIALOGUE_OK);

@@ -112,6 +112,12 @@ class A10Tests(unittest.TestCase):
         self.assertTrue(rows)
         self.assertTrue(all(r["facts"]["gain_applied"] for r in rows))
 
+    def test_the_port_ducks_under_dialogue(self):
+        """Piece B (2026-10-22): the index marks the dialogue class sounds (pak bit 7) and dialogue.c ducks every other stream; no scene has unducked sound under dialogue."""
+        for name, summary in self.data["summary"].items():
+            self.assertNotIn("unducked_ticks", summary, name)
+        self.assertTrue(all(s["ducking"]["applied"] for s in self.data["scenes"]))
+
     def test_the_scene_counts_the_doc_quotes(self):
         counts = {s["name"]: (sum(1 for r in s["rows"] if r["op"] == self.au.bc.SOUND), sum(1 for r in s["rows"] if r["op"] == self.au.bc.MUSIC),
                               sum(1 for r in s["rows"] if r["op"] == self.au.bc.EFFECT)) for s in self.data["scenes"]}

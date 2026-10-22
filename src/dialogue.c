@@ -13,6 +13,13 @@
 
 #define CHANNEL_BYTES (16 * 1024)
 #define NO_TAG UINT32_MAX
+#define PAK_MASK 0x7f
+#define PAK_DIALOGUE 0x80   /* entry_t.pak bit 7: the snd! is of a scripted dialogue class (tools/assets/build_dialogue.py), the sounds that duck the others */
+/* sound_manager.c :729 sound_gain_under_dialog and :3429-3443: while a dialogue class sound plays, the gain of every other class moves toward 0.7 by
+ * 0.03 per game tick, and back toward 1.0 by 0.007 per tick (sound_manager_master_gain :1146-1160 multiplies it into each non-dialogue sound). */
+#define DUCK_GAIN 0.7f
+#define DUCK_DOWN_PER_TICK 0.03f
+#define DUCK_UP_PER_TICK 0.007f
 typedef struct {
     uint32_t tag, offset, size, samples;
     uint16_t rate;
@@ -62,6 +69,8 @@ static uint64_t music_started[MUSIC_SLOTS];
 #define LOOP_ONCE 1u                /* loop_t.reserved bit 0: the lsnd is "not a loop" (_looping_sound_fake_impulse_sound_bit): its loop sound plays once */
 static uint32_t music_finished = 0xFFFFFFFFu;   /* the lsnd that played out its single loop since dialogue_music_take_finished */
 static int initialized, last_error, voice_master = 255, music_master = 255;
+static float duck = 1.0f;     /* nondialog_gain */
+static uint64_t duck_at;      /* when it was last moved (ms), 0 none */
 static char directory[160];
 static const char *pak_names[] = {"music", "dialog", "cutscene"};
 static struct { uint32_t tag; int volume; } voice_queue[16];
@@ -132,9 +141,30 @@ static void apply_volume(unsigned channel) {
         int volume = c->volume * master / 255;
         volume = volume * c->entry->gain / 256;
         volume = volume * c->track_gain / 256;
+        if (!(c->entry->pak & PAK_DIALOGUE)) volume = (int)((float)volume * duck + 0.5f);   /* every class but the dialogue ones is scaled by the ducking */
         snd_stream_volume(c->handle, volume);
     }
 }
+
+static int dialogue_class_playing(void) {
+    for (unsigned i = 0; i < STREAMS; ++i)
+        if (channels[i].active && channels[i].entry && (channels[i].entry->pak & PAK_DIALOGUE)) return 1;
+    return 0;
+}
+
+/* sound_manager.c :3429-3443, once per frame for the game ticks that passed. */
+static void update_duck(uint64_t now) {
+    float ticks = duck_at && now > duck_at ? (float)(now - duck_at) * 0.03f : 0.0f;   /* 30 game ticks a second */
+    duck_at = now;
+    const int playing = dialogue_class_playing();
+    const float rate = ticks * (playing ? DUCK_DOWN_PER_TICK : DUCK_UP_PER_TICK), delta = (playing ? DUCK_GAIN : 1.0f) - duck;
+    const float old = duck;
+    duck += delta < -rate ? -rate : delta > rate ? rate : delta;
+    if (duck != old)
+        for (unsigned i = 0; i < STREAMS; ++i) apply_volume(i);
+}
+
+float dialogue_duck_gain(void) { return duck; }
 
 static void *fill(snd_stream_hnd_t handle, int bytes, int *received) {
     channel_t *c = &channels[0];
@@ -182,7 +212,7 @@ static int start_channel(unsigned channel, uint32_t tag, int volume, int track_g
     const entry_t *entry = find_entry(tag, 1);
     if (!entry) return last_error = DIALOGUE_MISSING;
     char path[192];
-    snprintf(path, sizeof(path), "%s/%s.bin", directory, pak_names[entry->pak]);
+    snprintf(path, sizeof(path), "%s/%s.bin", directory, pak_names[entry->pak & PAK_MASK]);
     FILE *file = fopen(path, "rb");
     if (!file) return last_error = DIALOGUE_MISSING;
     if (fseek(file, 0, SEEK_END)) { fclose(file); return last_error = DIALOGUE_IO_ERROR; }
@@ -245,7 +275,7 @@ int dialogue_init(const char *base_dir) {
     mouth_bytes = (uint32_t)(bytes - fixed);
     for (uint32_t i = 0; i < entry_count && !bad; ++i) {
         const entry_t *e = &entries[i];
-        bad = e->tag >= 65536 || (i && entries[i - 1].tag > e->tag) || e->pak > 2 ||
+        bad = e->tag >= 65536 || (i && entries[i - 1].tag > e->tag) || (e->pak & PAK_MASK) > 2 ||
               e->channels < 1 || e->channels > 2 || e->rate < 4000 || e->rate > 48000 ||
               !e->samples || e->samples > (uint32_t)e->rate * 3600 || e->gain > 256 ||
               (e->offset & 31) || e->offset > INT32_MAX || !e->size ||
@@ -296,6 +326,8 @@ int dialogue_init(const char *base_dir) {
     }
     rng = 12345;
     voice_master = music_master = 255;
+    duck = 1.0f;
+    duck_at = 0;
     return last_error = DIALOGUE_OK;
 }
 
@@ -459,6 +491,7 @@ void dialogue_set_volumes(int voice, int music) {
 void dialogue_poll(void) {
     if (!initialized) return;
     uint64_t now = timer_ms_gettime64();
+    update_duck(now);
     for (unsigned i = 0; i < STREAMS; ++i) {
         channel_t *c = &channels[i];
         const unsigned k = i ? i - 1 : 0;

@@ -38,6 +38,9 @@ void dialogue_set_volumes(int voice, int music); /* master levels 0..255 */
 void dialogue_poll(void); /* once/frame, including pause/loading screens */
 /* Current voice permutation's OpenCE 30 Hz mouth curve, scaled 0..1. */
 float dialogue_mouth_aperture(void);
+/* OpenCE nondialog_gain (sound_manager.c :3429-3443): 1.0, moving toward 0.7 at 0.03 a game tick while a scripted dialogue class sound plays (the index entry's pak
+ * bit 7) and back at 0.007. The loop and impulse streams of every other class are scaled by it here; callers of other sound paths (sfx_play) may multiply it too. */
+float dialogue_duck_gain(void);
 int dialogue_last_error(void); /* callback/transition failure; reset by next play */
 uint32_t dialogue_aica_reserved_bytes(void); /* 64 KB budgeted; three mono KOS streams (voice, two looping sounds) of 16 KB use 48 */
 
