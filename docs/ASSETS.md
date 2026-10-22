@@ -274,6 +274,13 @@ The Cortana package is the Halo 2 Cortana from the user's own Halo 2 disc, retar
    Runtime: `src/level.c is_cortana_model_name` (additive dim, code rain, 512 px map, hero tier, hologram draw) and
    `convert_models.HERO_MODELS` / `tools/mapeditor/state.py HERO_MODELS` (a hero: no QEM character tiers, no low actor version)
    know both names. Model 91,324 B -> 158,212 B in b40 and c40; only the BSPs that place her (`b40_c`, `c40_c`) move, +66,888 B each.
+   CHEST MOTION weights (user request 2026-10-22; DEPARTURE, not OpenCE; `tools/assets/jiggle_weights.py`, `src/secondary_motion.h`): `build_blob(jiggle=True)`
+   writes a 0..255 weight into the vertex pad byte (byte 15, otherwise the reflection / detail mask, which her additive parts do not have: a non-additive part
+   with weights is refused) of the chest vertices of every tier, from a position rule on the bind pose: owned by the spine, spine1 or clavicle nodes, a height band
+   round the bust (z 0.108 to 0.146), a width band (|y| under 0.017, a softer centre line), the front of the torso only (x from -0.004), one smooth bump that is
+   zero at the edges. 73 / 93 / 86 vertices (Performance / Balanced / Fidelity). No new bytes: her model keeps its 158,212 B, floors and RAM unchanged. The step is
+   `apply_preferred_models` (`JIGGLE_PREFERRED`, both retail Cortanas); the build signature carries `jiggle_weights.VERSION`, so a map built before is rebuilt (only
+   her blob changes) and a new mask is a VERSION bump. The runtime moves the weighted vertices by the spring's offset times weight / 255 (`level.c part_vertices`).
 Her animations stay the Halo 1 graph and a10 cinematic clips (OpenCE behaviour); only mesh, skin and texture change.
 
 ## Collision features (`bsp/<name>.dcm`, DCMF v2, 2026-10-21)

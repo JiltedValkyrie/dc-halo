@@ -48,11 +48,11 @@ const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT] = { 12.0f, 16.0f,
 const video_row_id_t video_tab_rows[VIDEO_TABS][VIDEO_TAB_MAX_ROWS] = {
     { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_HUD_MARGIN, VROW_DEFAULTS },
     { VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE },
-    { VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL },
+    { VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_CHEST_MOTION },
     { VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
     { VROW_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING },
 };
-const int video_tab_row_count[VIDEO_TABS] = { 5, 4, 4, 4, 3 };
+const int video_tab_row_count[VIDEO_TABS] = { 5, 4, 5, 4, 3 };
 const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f, 9.0f, 12.0f, 16.0f, 24.0f, 32.0f };
 
 /* Performance: 640x480 and the cheapest scene settings (24 scorches, fixed sun, 16 + SOFT LIMBS shadows (CPU only), no anti-aliasing). No wall or vehicle reflections (glass keeps its chrome, level.c draw_glass_chunk); the
@@ -114,6 +114,7 @@ void video_apply_preset(video_t *v, int preset) {
 static void video_defaults(menu_t *m) {
     m->video.widescreen = 0;
     m->video.hud_margin = HUD_MARGIN_DEFAULT;
+    m->video.chest_motion = 1;
     video_apply_preset(&m->video, VIDEO_PRESET_DEFAULT);
 }
 
@@ -165,6 +166,7 @@ void menu_sanitize(menu_t *m) {
     m->video.reflection_distance = clamp(m->video.reflection_distance, 0, VIDEO_REFLECTION_DISTANCE_COUNT - 1);
     m->video.anti_aliasing = clamp(m->video.anti_aliasing, 0, VIDEO_AA_COUNT - 1);
     m->video.armour_detail = m->video.armour_detail != 0;
+    m->video.chest_motion = m->video.chest_motion != 0;
 }
 
 /* A stepped option row: LEFT/RIGHT step and stop at the ends (silent), A cycles and wraps. 0: nothing changed. */
@@ -456,7 +458,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             }
             case VROW_DEFAULTS:   /* every video option, on every tab */
                 if (!accept) return MENU_SILENT;
-                { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT;
+                { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.chest_motion = 1;
                   video_apply_preset(&pending, VIDEO_PRESET_DEFAULT); video_request(m, &pending, 0); }
                 break;
             case VROW_DRAW_DISTANCE:
@@ -481,6 +483,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (!step_option(&m->video.object_shadows, VIDEO_SHADOW_COUNT, movement, accept)) return MENU_SILENT;
                 break;
             case VROW_ARMOUR_DETAIL: m->video.armour_detail ^= 1; break;
+            case VROW_CHEST_MOTION: m->video.chest_motion ^= 1; break;
             case VROW_WALL_REFLECTIONS:
                 {   /* the five values in cost order (video_wall_order): step the position, store the value */
                     int pos = 0;
