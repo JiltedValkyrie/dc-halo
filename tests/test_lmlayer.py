@@ -135,7 +135,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("lm_layer_free();", self.body("static void unload_bsp(void) {"))
         self.assertIn("hero_tier >= MODEL_TIER_FIDELITY", self.text[self.text.index("static inline int lm_layer_on(void)"):][:200])
         load = self.body("static int load_assets(const char *name) {")
-        self.assertIn("lm_layer_load(name);", load)
+        self.assertIn("lm_layer_load(name));", load)   # LOAD_FILE("lightmap uv dlu", ...) since the LOADTIME rows
         self.assertIn("lm_layer_upload();", load)
         layer = self.body("static void draw_lm_layer(void) {")
         self.assertIn("&t->detail_mul2", layer)            # 2 x frame x texel: base x lightmap x LM_GAIN with the gain / 2 colour

@@ -249,7 +249,7 @@ class DynlightTest(unittest.TestCase):
                 if depth == 0:
                     return text[start:i]
         self.assertIn("dyn_bind();   /* the dynamic lights' placements and creation poses (the static placements exist now) */\n"
-                      "    if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS) lamp_bake_apply();", text)
+                      '    if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS) LOAD_FILE("lamp bake (cpu)", lamp_bake_apply());', text)
         self.assertIn("lamp_bake_drop();", body("static void unload_bsp(void) {"))
         apply = body("static void lamp_bake_apply(void) {")
         self.assertIn("dynlight_full(&dyn_set, i, &lamp_bake.lights[lamp_bake.light_count])", apply)
