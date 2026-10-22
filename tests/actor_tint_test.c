@@ -55,6 +55,49 @@ int main(void) {
         u.map = (uint8_t)k;
         CHECK(NEAR(actor_tint_function(&u, x), want[k]), "transition %u (%g, want %g)", k, actor_tint_function(&u, x), want[k]);
     }
+    /* ---- change colours, step 1 (v9 palettes): OpenCE objects.c:2977-3031 / actors.c:2415-2437 ---- */
+    float c[3];
+    actor_change_colour(NULL, 0, 7, 0, c);
+    CHECK(c[0] == 1.0f && c[1] == 1.0f && c[2] == 1.0f, "no rows: white (objects.c:1239)");
+    const wpn_palette_t one = { 65535, { 33, 54, 255 }, { 33, 54, 255 } };
+    actor_change_colour(&one, 1, 12345, 2, c);
+    CHECK(NEAR(c[0], 33 / 255.0f) && NEAR(c[1], 54 / 255.0f) && NEAR(c[2], 1.0f), "equal bounds: that colour (%g %g %g)", c[0], c[1], c[2]);
+    /* the crewman's uniform: six weighted permutations (a30 tags, weights x 65535) */
+    const wpn_palette_t crew[6] = { { 10402, { 148, 128, 84 }, { 117, 91, 57 } }, { 20805, { 69, 139, 154 }, { 64, 114, 128 } },
+                                    { 23405, { 115, 115, 115 }, { 100, 100, 100 } }, { 33808, { 63, 57, 111 }, { 47, 43, 85 } },
+                                    { 44210, { 175, 35, 49 }, { 149, 28, 31 } }, { 65535, { 192, 97, 39 }, { 198, 88, 36 } } };
+    unsigned hits[6] = { 0 };
+    for (uint32_t id = 1; id <= 6000; id++) {
+        actor_change_colour(crew, 6, id, 0, c);
+        float c2[3];
+        actor_change_colour(crew, 6, id, 0, c2);
+        if (c2[0] != c[0] || c2[1] != c[1] || c2[2] != c[2]) { CHECK(0, "the same id gives the same colour (%u)", (unsigned)id); break; }
+        int found = -1;
+        for (int k = 0; k < 6 && found < 0; k++) {   /* which permutation: inside its bounds (HSV between them, so inside the rgb box here) */
+            int in = 1;
+            for (int ch = 0; ch < 3; ch++) {
+                const float lo = (crew[k].lower[ch] < crew[k].upper[ch] ? crew[k].lower[ch] : crew[k].upper[ch]) / 255.0f - 0.01f;
+                const float hi = (crew[k].lower[ch] > crew[k].upper[ch] ? crew[k].lower[ch] : crew[k].upper[ch]) / 255.0f + 0.01f;
+                in &= c[ch] >= lo && c[ch] <= hi;
+            }
+            if (in) found = k;
+        }
+        CHECK(found >= 0, "id %u: a colour inside one permutation's bounds (%g %g %g)", (unsigned)id, c[0], c[1], c[2]);
+        if (found >= 0) hits[found]++;
+    }
+    const float share[6] = { 10402 / 65535.0f, 10403 / 65535.0f, 2600 / 65535.0f, 10403 / 65535.0f, 10402 / 65535.0f, 21325 / 65535.0f };
+    for (int k = 0; k < 6; k++)
+        CHECK(fabsf((float)hits[k] / 6000.0f - share[k]) < 0.025f, "permutation %d drawn %u / 6000 (weight share %g)", k, hits[k], share[k]);
+    float h[3], back[3];
+    const float rgbs[4][3] = { { 0.8f, 0.2f, 0.1f }, { 0.1f, 0.7f, 0.3f }, { 0.2f, 0.3f, 0.9f }, { 0.5f, 0.5f, 0.5f } };
+    for (int k = 0; k < 4; k++) {
+        actor_rgb_to_hsv(rgbs[k], h);
+        actor_hsv_to_rgb(h, back);
+        CHECK(NEAR(back[0], rgbs[k][0]) && NEAR(back[1], rgbs[k][1]) && NEAR(back[2], rgbs[k][2]), "rgb -> hsv -> rgb %d", k);
+    }
+    const uint8_t red[3] = { 255, 0, 0 }, magenta[3] = { 255, 0, 255 };
+    actor_hsv_lerp(red, magenta, 0.5f, c);   /* hue 0 and 5/6: the short way round passes 11/12, not green */
+    CHECK(NEAR(c[0], 1.0f) && c[1] < 0.01f && NEAR(c[2], 0.5f), "HSV: the hue takes the short way (%g %g %g)", c[0], c[1], c[2]);
     printf(failures ? "FAILED %d\n" : "actor_tint ok\n", failures);
     return failures != 0;
 }

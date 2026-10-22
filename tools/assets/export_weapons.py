@@ -167,6 +167,13 @@ Version 8 (docs/ENEMY_BEHAVIOUR.md "Jackal shield colour, P2"): header 132B = th
       whose combiner is (1 - c0.a) x c0 + c0.a x c1 (TINT_PATTERN), with the unit function A out (functions[0]) feeding it when the stage flag
       "A out controls color0 animation" is set (rasterizer_xbox_transparent_geometry.c:2328-2378, objects.c:5154-5289). A stage, function or
       change colour the runtime cannot evaluate (src/actor_tint.h) gives no row and is printed.
+
+Version 9 (docs/ENEMY_BEHAVIOUR.md "Change colours, step 1"): header 144B = the v8 132 bytes + pick_off, palette_off u32, palette_count u16,
+  pad u16; after the tint block (every v8 block byte-identical):
+  pick 8B (wpn_ccpick_t), one per variant, same index: per change colour 0-3 the first palette row u8 (0xFF none: white) and its row count u8.
+  palette 8B (wpn_palette_t), MAX_PALETTE rows: weight u16 (x 65535), lower rgb888, upper rgb888. A change colour the actv sets is one row
+      (weight 1, the actv's bounds: actors.c:2415-2437, its random pick between them); else the unit's permutations (objects.c:2977-3031: the
+      first whose weight is at least the object's hash, then a random point between its bounds). Rows are shared by equal sequences.
 """
 import json
 import struct
@@ -180,11 +187,12 @@ import actor_kinds  # noqa: E402   (the campaign actor kind of a unit tag path: 
 
 ROOT = Path(__file__).resolve().parents[2]
 NONE = 0xFFFFFFFF
-VERSION = 8   # 2: six dialogue variants; 3: eight weapons, projectile + response tables, 12 first person slots;
+VERSION = 9   # 2: six dialogue variants; 3: eight weapons, projectile + response tables, 12 first person slots;
               # 4: difficulty rows, actor firing parameters, damage material modifiers, collision bodies;
               # 5: the player's melee block; 6: vehicle weapons, mounts, charge / super detonation sounds (this file's docstring);
               # 7: the actors' defense block (Defenses: the actr defensive block of the kinds the runtime models; header + defense_off, count);
-              # 8: the actors' change colours and shader tints (Tints, appear rows; header + appear_off, tint_off, tint_count)
+              # 8: the actors' change colours and shader tints (Tints, appear rows; header + appear_off, tint_off, tint_count);
+              # 9: the change colour palettes (pick rows per variant, palette rows; header + pick_off, palette_off, palette_count)
 # WPN_* kind order (src/weapon.h): the four a10 weapons first, then the sniper, shotgun, rocket launcher and needler
 ORDER = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle",
          "weapons\\plasma pistol\\plasma pistol", "weapons\\plasma rifle\\plasma rifle",
@@ -204,7 +212,7 @@ MAX_TRIGGERS = 48               # src/weapon.c table sizes (v6: + the vehicle we
 MAX_PROJECTILES = 32
 MAX_RESPONSES = 96
 
-HEADER = "<4s6H5I2H2I5I4HI2H3I2H3fI2H2I2H"   # v8: + appear_off, tint_off u32, tint_count u16, pad u16; v6: + vehicle_weapon_count, mount_count, vfire_off, mount_off, sound_off, vehicle_collision u16, pad u16, its damage min / lo / hi; v7: + defense_off u32, defense_count u16, pad u16
+HEADER = "<4s6H5I2H2I5I4HI2H3I2H3fI2H2I2H2I2H"   # v9: + pick_off, palette_off u32, palette_count u16, pad u16; v8: + appear_off, tint_off u32, tint_count u16, pad u16; v6: + vehicle_weapon_count, mount_count, vfire_off, mount_off, sound_off, vehicle_collision u16, pad u16, its damage min / lo / hi; v7: + defense_off u32, defense_count u16, pad u16
 WEAPON = "<I4sI4B4hhHHH5f4ff7IhH%dH%dI2I2B2x2fI" % (FP_COUNT, FP_COUNT)   # v6: zoom_levels u8, chamber_ticks u8, pad 2; the last u32 is charge_sound
 TRIGGER = "<I4f4h4f3f2H2B3H3fH2xI5fI3fB3x"
 EFFECT = "<7I2H"
@@ -234,6 +242,9 @@ MAX_DEFENSES = 4                # src/weapon.c MAX_DEFENSES
 APPEAR = "<12B2B2x"             # v8 wpn_appear_t
 TINT = "<I5B3x15f"              # v8 wpn_tint_t
 MAX_TINTS = 4                   # src/weapon.h WPN_MAX_TINTS
+CCPICK = "<8B"                  # v9 wpn_ccpick_t
+PALETTE = "<H6B"                # v9 wpn_palette_t
+MAX_PALETTE = 64                # src/weapon.h WPN_MAX_PALETTE
 CHANGE_COLORS = 4               # objects.h NUMBER_OF_OBJECT_CHANGE_COLORS
 TINT_INPUTS = {"recent shield damage": 1, "shield vitality": 2, "recent body damage": 3, "body vitality": 4}   # src/weapon.h WPN_TINT_IN_* (objects.c:2340-2353)
 TINT_MAPS = ("linear", "early", "very early", "late", "very late", "cosine")   # periodic_functions.c:175-183 transition functions (src/actor_tint.h)
@@ -259,9 +270,9 @@ AIM_STILL = 25                  # units/units.h _unit_weapon_class_animation_aim
 VEHICLE_AI_WEAPON_CANNOT_ROTATE = 1 << 8   # vehi `vehicle flags` (ai/actor_combat.c:178)
 UNIT_FIRES_FROM_CAMERA = 1 << 3            # unit flags (units/unit_definitions.h)
 UNIT_HAS_NO_AIMING = 1 << 10
-SIZES = {HEADER: 132, WEAPON: 200, TRIGGER: 128, EFFECT: 32, GRENADE: 76, VARIANT: 144, ITEM: 16, PROJECTILE: 200, RESPONSE: 60,
+SIZES = {HEADER: 144, WEAPON: 200, TRIGGER: 128, EFFECT: 32, GRENADE: 76, VARIANT: 144, ITEM: 16, PROJECTILE: 200, RESPONSE: 60,
          DIFFICULTY: 320, AIFIRE: 192, DAMAGE: 144, PROJDMG: 4, BODY: 512, MELEE: 40, MELEE_MATERIALS: 132, MOUNT: 228, DEFENSE: 76,
-         APPEAR: 16, TINT: 72}
+         APPEAR: 16, TINT: 72, CCPICK: 8, PALETTE: 8}
 for fmt, size in SIZES.items():
     assert struct.calcsize(fmt) == size, (fmt, struct.calcsize(fmt), size)
 
@@ -1244,6 +1255,40 @@ def change_colors(actv, unit):
     return out
 
 
+class Palette:
+    """The v9 change colour palette: per variant and change colour the rows the runtime picks from (src/actor_tint.h actor_change_colour)."""
+
+    def __init__(self):
+        self.records, self.by_rows = [], {}
+
+    def rows(self, actv, unit, index):
+        """(first, count) for change colour `index` of this variant, (0xFF, 0) none (white, objects.c:1239)."""
+        actv_ccs = list(actv["change colors"])[:CHANGE_COLORS]
+        if index < len(actv_ccs):   # actors.c:2415-2437: the actv's colour replaces the unit's
+            cc = actv_ccs[index]
+            rows = [(65535, *rgb888(cc["color lower bound"]), *rgb888(cc["color upper bound"]))]
+        else:
+            ccs = list(unit["change colors"])[:CHANGE_COLORS] if unit is not None else []
+            perms = list(ccs[index]["permutations"]) if index < len(ccs) else []
+            rows = [(max(0, min(65535, int(round(float(p["weight"]) * 65535.0)))), *rgb888(p["color lower bound"]), *rgb888(p["color upper bound"]))
+                    for p in perms]
+        if not rows:
+            return 0xFF, 0
+        key = tuple(rows)
+        if key not in self.by_rows:
+            if len(self.records) + len(rows) > MAX_PALETTE or len(self.records) + len(rows) > 0xFF:
+                raise ValueError(f"more than {MAX_PALETTE} change colour palette rows (src/weapon.h WPN_MAX_PALETTE)")
+            self.by_rows[key] = len(self.records)
+            self.records.extend(struct.pack(PALETTE, *r) for r in rows)
+        return self.by_rows[key], len(rows)
+
+    def pick(self, actv, unit):
+        out = []
+        for i in range(CHANGE_COLORS):
+            out.extend(self.rows(actv, unit, i))
+        return struct.pack(CCPICK, *out), out
+
+
 class Tints:
     """The v8 tint rows: per unit (bipd) the additive sotr stages of its model that take a change colour (src/actor_tint.h); shared by every variant
     of that unit and by units of the same model and function. Prints what it cannot model."""
@@ -1325,7 +1370,7 @@ class Tints:
         return (model_tag, shader, source, inp, mp, bounds, *lower, *upper, *color1, lo, hi, scale), rec, info
 
 
-def variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodies, defenses=None, tints=None, appear=None):
+def variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodies, defenses=None, tints=None, appear=None, palette=None, picks=None):
     ai_first = {}
     scn = m.by_id[m.scenario_id].node
     tags = []
@@ -1376,6 +1421,10 @@ def variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodi
         first, count = tints.rows_of(a["unit"]) if tints is not None else (0xFF, 0)
         if appear is not None:   # v8: the change colours and the unit model's tint rows
             appear.append(struct.pack(APPEAR, *(c for rgb in colours for c in rgb), first, count))
+        pick_info = None
+        if palette is not None and picks is not None:   # v9: the change colour palette rows
+            row, pick_info = palette.pick(a, unit)
+            picks.append(row)
         rows.append(struct.pack(VARIANT, tag_index, idx(a["major variant"]), idx(a["unit"]), idx(weap), gtype,
                                 grenade_equipment[gtype] if gtype != NONE else NONE, gmin, gmax,
                                 float(a["don't drop grenades chance"]), float(loaded[0]), float(loaded[1]),
@@ -1387,7 +1436,7 @@ def variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodi
                           grenade_velocity=float(unit["grenade velocity"]) if unit is not None else 0.0,
                           label=label, hand=hand, grenade=gtype,
                           grenades=(gmin, gmax), dont_drop=float(a["don't drop grenades chance"]), drop_loaded=loaded,
-                          drop_ammo=ammo, dialogue=dialogue, aifire=ai_info, change_colors=colours, tints=(first, count)))
+                          drop_ammo=ammo, dialogue=dialogue, aifire=ai_info, change_colors=colours, tints=(first, count), palette=pick_info))
     return rows, infos, ai_rows
 
 
@@ -1450,8 +1499,8 @@ def build(m):
     tinfo = []
     bodies = Bodies()
     defenses = Defenses()
-    tints, appear = Tints(), []
-    variants, vinfo, aifire = variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodies, defenses, tints, appear)
+    tints, appear, palette, picks = Tints(), [], Palette(), []
+    variants, vinfo, aifire = variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodies, defenses, tints, appear, palette, picks)
     # the player: matg `player information` unit (the cyborg), a victim like any other (damage.c object_damage_* read its collision model)
     players = m.find("matg")[0].node["player information"]
     player_body = bodies.add(players[0]["unit"]) if len(players) else NO_DEF
@@ -1477,23 +1526,24 @@ def build(m):
     blocks = (weapons, triggers, grenades, variants, items, reg.records, reg.responses,
               [difficulty], aifire, reg.damage.records, reg.damage_rows, bodies.records, [*melees, melee_materials(m)],
               vfire, mounts, [struct.pack("<%dI" % len(reg.trigger_sounds), *reg.trigger_sounds),
-                              struct.pack("<%dI" % len(reg.super_sounds), *reg.super_sounds)], defenses.records, appear, tints.records)
+                              struct.pack("<%dI" % len(reg.super_sounds), *reg.super_sounds)], defenses.records, appear, tints.records, picks, palette.records)
     off = struct.calcsize(HEADER)
     offs = []
     for block in blocks:
         offs.append(off)
         off += sum(len(b) for b in block)
-    assert len(aifire) == len(variants) == len(appear) and len(reg.damage_rows) == len(reg.records)
+    assert len(aifire) == len(variants) == len(appear) == len(picks) and len(reg.damage_rows) == len(reg.records)
     assert len(reg.trigger_sounds) == len(triggers) and len(reg.super_sounds) == len(reg.records) and len(melees) == len(ORDER)
     out = struct.pack(HEADER, b"DCWP", VERSION, len(weapons), len(triggers), len(grenades), len(variants), len(items),
                       *offs[:5], len(reg.records), len(reg.responses), offs[5], offs[6],
                       offs[7], offs[8], offs[9], offs[10], offs[11], len(reg.damage.records), len(bodies.records), player_body, 0, offs[12],
                       len(vweapons), len(mounts), offs[13], offs[14], offs[15], vc_index if vc_index != NO_DAMAGE else NO_DEF, 0, *vc_values,
-                      offs[16], len(defenses.records), 0, offs[17], offs[18], len(tints.records), 0)
+                      offs[16], len(defenses.records), 0, offs[17], offs[18], len(tints.records), 0, offs[19], offs[20], len(palette.records), 0)
     out += b"".join(b"".join(block) for block in blocks)
     return out, dict(weapons=winfo, grenades=ginfo, variants=vinfo, items=iinfo, projectiles=reg.infos, ai_triggers=tinfo,
                      difficulty=dinfo, damage=reg.damage.infos, bodies=bodies.infos, player_body=player_body,
                      vehicle_weapons=vwinfo, mounts=minfo, defenses=defenses.infos, tints=tints.infos,
+                     palette=[list(struct.unpack(PALETTE, r)) for r in palette.records],
                      vehicle_collision=dict(tag=idx(vc_dep), path=vc_dep.tag.path if vc_dep else None, damage=vc_index, values=vc_values))
 
 

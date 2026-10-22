@@ -497,3 +497,72 @@ User report (from X): the Jackals' shields look grey.
   - v7 / v9 refused; the real file's appearance / tint corruption.
 
 **Unbooted.** In a30 / a50 / b30 / b40, a Jackal minor's shield is blue, a major's gold. A hit flashes it red, fading back over about 2 s.
+
+## Change colours, step 1 (2026-10-22): Jackal skin, Flood, marine faces, crewmen (vertex mask)
+
+Lead decision on the P4 design (`C:\halo_recovery\jackal_shield\P4_CHANGE_COLOURS.md`, user's standing rule: hue matters, fidelity
+first, CPU is the limit): option C here, option A (tinted bitmap copies behind a VRAM guard) for the Elite / Grunt armour in step 2.
+
+**OpenCE** (CONFIRMED unless marked):
+- `rasterizer_xbox_models.c:1994-2016`: a soso with `change color source` A-D gets the object's change colour [source - 1], else white.
+  `:2318-2323` passes it to the model pixel shader. The mask channel is in the precompiled shader (not in the source); the Chief's
+  approved bake (`convert_bitmaps.py` TINT) reads the multipurpose map's BLUE. HYPOTHESIS: the same channel on every model.
+- The object's colour:
+  - `actors.c:2415-2437`: an actv's change colour replaces the unit's: an HSV point between the actv's bounds, drawn from the global
+    random seed.
+  - Else `objects.c:2977-3031`: the first of the unit's permutations whose weight is at least the object's position hash, then an HSV
+    point between its bounds (`bitmap_utilities.c:2683-2741` with the conversions at `:2456-2600`).
+  - No permutation: white (`objects.c:1239`).
+- Who (all ten maps, actor palettes):
+  - the Jackal skin (A, its actv: minor blue-grey, major red-grey);
+  - the Flood combat human / elite and carrier skins (B, 3 weighted permutations);
+  - the marines' and armored marines' faces (B, 2);
+  - the crewmen (A uniform: 6-8 weighted permutations; B face).
+
+**Port.**
+- weapons.bin **v9** (`export_weapons.py` Palette), additive over v8: header 132 -> 144 B (`pick_off`, `palette_off` u32,
+  `palette_count` u16).
+  - Per variant an 8 B `wpn_ccpick_t` (first row + count per change colour).
+  - Then up to 64 x 8 B `wpn_palette_t` (weight x 65535, rgb888 bounds): the actv's colour as one row, else the unit's permutations.
+    Equal sequences are shared.
+  - Every v8 block is byte-identical.
+- `src/actor_tint.h actor_change_colour`: OpenCE's weighted pick and HSV interpolation (host tested).
+- `convert_models.py`: for `CC_VERTEX_MODELS` (Jackal, the three Flood forms, marine, marine_armored, crewman):
+  - a soso with a change colour source and a multipurpose map, drawn opaque or alpha tested, gets the BLUE mask fitted to its vertices
+    (`env_reflect.fit_vertex_mask`, the least-squares fit the reflection mask uses) in the vertex pad byte;
+  - shader flags bit 3 `SHADER_CC`, the change colour index in bits 16..17.
+  - Where the pad byte already holds the RED reflection / detail mask (the Jackal's near mesh: the enemy matcap sheen), both share it:
+    RED in the high nibble, the change colour mask in the low one, part flag bit 14 `PART_PAD_PACKED`.
+  - The runtime's three RED readers (reflection, matcap, masked detail) decode it (`pad_red`).
+- `level.c`:
+  - `cc_colour_prepare` (from `build_ctx`) picks the four colours of a live, linked actor, or of its body (`corpse_t.variant1`, the
+    variant + 1 the death keeps).
+  - `cc_part_vertices` multiplies the lit vertex colour by lerp(1, colour, mask) after the lighting, the flashlight and the dynamic
+    lights.
+  - No texture, no pass, a multiply per vertex of a tinted part.
+- Kill switch: `ACTOR_CHANGE_COLOURS 0`.
+- RAM: weapon.c table + load buffer +2 KB static (64 picks + 64 palette rows, twice).
+- Disc: weapons.bin + about 0.2-0.6 KB per map; models.pak unchanged in size (pad bytes and flags only).
+
+**Dreamcast departures (labelled).**
+- The mask is per vertex. Mean |texel - interpolated vertex| measured on the near meshes (point samples; the least-squares fit is closer):
+  Jackal 0.00-0.04, Flood 0.00-0.07, marine faces 0.07-0.09, crewman body 0.08.
+- On the Jackal's near mesh the reflection mask and the change colour mask have 4 bits each (16 levels) instead of 8.
+- Both random values (the weight and the point between the bounds) come from the actor's persistent id, not the spawn position or
+  the global seed. An actor, its checkpoint copy and its body keep one colour; the distribution follows the tag weights.
+- Cutscene actors, placed bodies and impostor cards have no variant: they keep the untinted map.
+
+**Tests.**
+- `tests/actor_tint_test.c`: no rows -> white; equal bounds exact; the crewman's six permutations drawn in their weight shares over
+  6000 ids (within 2.5%), deterministic per id; rgb -> hsv -> rgb; the hue's short way round.
+- `tests/test_change_colours.py`: the converter's sources (Jackal skin A; not the shield sotr, not the Elite, not another model).
+  On built paks: only change colour shaders pack, the Jackal's near mesh packs, the Flood never does, the sources A / B.
+- `tests/test_weapons.py test_change_colour_palettes` (rows inside the palette, rising weights ending at 1; a30 crewman 8 rows, marine
+  skin 2, Jackal minor 1), header 144 / version 9.
+- `tests/weapon_test.c`: synthetic v9 rows read back and neutral after a reset; refusals: rows past the palette, a first row with no
+  count, no row with a count, the palette count; v8 / v10 refused.
+
+**Unbooted.**
+- a30 / a50 / b30: Jackal skins blue-grey (minor) / red-grey (major); crewmen in varied uniforms (a10 / a30); marines' faces in two skin
+  tones.
+- c10 / c20 / c40 / d20 / d40: Flood skins in their three tones.

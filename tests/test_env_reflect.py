@@ -629,7 +629,7 @@ int main(void) {
         part = self.body(text, "static __attribute__((noinline)) void draw_part(")
         self.assertLess(part.index("if (env_mode)"), part.index("} else\n    for (uint32_t i = 0; i < vertex_count; i++) {"))
         verts = self.body(text, "static __attribute__((noinline)) void env_vertices(")
-        for needle in ("env_vertex(normal, shz_vec3_init(-o[0], -o[1], -o[2]), axes, &env_shade, vb[15])", "shz_xmtrx_transform_vec3", "ENV_Z_BIAS"):
+        for needle in ("env_vertex(normal, shz_vec3_init(-o[0], -o[1], -o[2]), axes, &env_shade, pad_red(vb[15]))", "shz_xmtrx_transform_vec3", "ENV_Z_BIAS"):
             self.assertIn(needle, verts)
         models = self.body(text, "static void draw_models(int translucent) {")
         self.assertIn("m->has_translucent || m->has_env", models)
@@ -678,6 +678,7 @@ static uint8_t *xf_out;
 static uint32_t *xf_argb;
 static uint8_t draw_alpha = 255;
 static env_shade_t env_shade;
+static inline uint8_t pad_red(uint8_t b) { return b; }   /* level.c: a part that does not pack its pad byte */
 """ + "\n".join(pieces[:1]) + "\nstatic draw_ctx_t draw_ctx;\n" + "\n".join(pieces[1:]) + r"""
 static void build_view(shz_vec3_t vr, shz_vec3_t vu, shz_vec3_t vf, shz_vec3_t eye) {
 """ + view_lines + r"""

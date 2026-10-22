@@ -107,7 +107,7 @@ class ObjectDetailRuntimeTests(unittest.TestCase):
         self.assertIn("o[3] = uv[0] * du - fu;", body)
         self.assertIn("du = us * detail_su; dv = vs_ * detail_sv;", body)          # runtime base uv x su / sv
         self.assertIn("detail_fade_colour(detail_fade_at(detail_fade_p, shz_vec3_magnitude(p)))", body)
-        self.assertIn("detail_mask_colour(dc, vb[15], detail_mask == MODEL_DETAIL_MASK_RED_INVERSE)", body)   # the vertex pad byte: RED
+        self.assertIn("detail_mask_colour(dc, pad_red(vb[15]), detail_mask == MODEL_DETAIL_MASK_RED_INVERSE)", body)   # the vertex pad byte: RED (pad_red: a packed part's high nibble)
         self.assertEqual(text.count("draw_part("), text.count("draw_part(m, part,") + 1)   # one definition, no second copy
 
     def test_detail_regions_and_queue(self):
