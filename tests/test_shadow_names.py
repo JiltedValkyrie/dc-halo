@@ -43,8 +43,8 @@ class FairyWiringTests(unittest.TestCase):
 
     def test_foggy_hill_stands_the_nearest_six_on_fairy_cones_and_differs_from_fairy(self):
         menu = (ROOT / "src/menu.c").read_text(encoding="utf-8")
-        self.assertRegex(menu, r"video_shadow_fairy\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 1, 0, 0, 2, 0, 0, 2, 2, 2, 2, 2 \}")   # CALIBUR and WORLD SERIES: FOGGY HILL's cones beyond the volume range
-        self.assertRegex(menu, r"video_shadow_soft\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 3, 3, 3, 1, 3 \}")
+        self.assertRegex(menu, r"video_shadow_fairy\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 2, 1, 1, 1, 1 \}")   # CALIBUR and WORLD SERIES: FOGGY HILL's cones beyond the volume range
+        self.assertRegex(menu, r"video_shadow_soft\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 0, 0, 0, 0 \}")
         shadow_c = (ROOT / "src/shadow.c").read_text(encoding="utf-8")
         self.assertIn("int shadow_fairy_choice(int mode, unsigned rank, int has_feet)", shadow_c)
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
@@ -79,7 +79,7 @@ class CaliburTests(unittest.TestCase):
             self.assertIn(text, hero)
         volumes = level[level.index("static void draw_shadow_volumes(void) {"):]
         volumes = volumes[:volumes.index("\n}\n")]
-        for text in ("shadow_calibur_scale(intensity * fade)", "else if (!shadow_mesh_mode)", "shadow_mesh_mode == MESH_CALIBUR || shadow_is_vehicle(q->placement) ? 1 : 2", "if (!h && (shadow_mesh_mode ||"):
+        for text in ("shadow_calibur_scale(intensity * fade)", "else if (!shadow_mesh_mode)", "shadow_mesh_mode || shadow_is_vehicle(q->placement) ? 1 : 2", "if (!h && (shadow_mesh_mode ||"):
             self.assertIn(text, volumes)
         self.assertIn("prim_mod_cmd = sv_hero && !shadow_mesh_mode ? shadow_mod_cmd : 0;", level)
         self.assertIn("shadow_tint = shadow_mesh_mode == 2;", level)   # CALIBUR (3) has no two-volume receivers
