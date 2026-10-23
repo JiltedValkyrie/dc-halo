@@ -366,7 +366,7 @@ def triangle_texels(uv, tris, red, size=512):
     yy, xx = np.mgrid[0:size, 0:size]
     px, py = (xx + 0.5) / size, (yy + 0.5) / size
     truth = red.astype(np.float64)
-    if truth.shape[0] != size:
+    if truth.shape != (size, size):   # not size x size (a 512 x 256 mask indexed its width past 256): resampled to the grid
         truth = np.asarray(Image.fromarray(red).resize((size, size), Image.BILINEAR)).astype(np.float64)
     corners, weights, values = [], [], []
     uv = np.asarray(uv, np.float64)
@@ -487,7 +487,7 @@ def mask_fit_error(red, uv, tris, vmask, size=512):
         sub[inside] = val[inside]
     sel = ~np.isnan(got)
     truth = red.astype(np.float64)
-    if truth.shape[0] != size:
+    if truth.shape != (size, size):   # not size x size (a 512 x 256 mask indexed its width past 256): resampled to the grid
         truth = np.asarray(Image.fromarray(red).resize((size, size), Image.BILINEAR)).astype(np.float64)
     d = got[sel] - truth[sel]
     const = truth[sel] - truth[sel].mean()
@@ -1176,6 +1176,10 @@ def part_vertex_mask(m, soso, v, tris, uscale, vscale):
     if red is None:
         return np.full(len(v), 255, np.uint8)
     uv = v["uv"].astype(np.float64) / 32767.0 * np.array([uscale * soso["map u scale"], vscale * soso["map v scale"]])
+    if len(uv) and (uv.min() < -1e-6 or uv.max() > 1.0 + 1e-6):
+        # Tiled uv (a weapon's or a scenery model's repeating map): the least squares fit walks one copy of the mask, so past 1 it would index off the picture.
+        # The mask repeats as the PVR tiles it: sample it at each vertex with wrap addressing.
+        return np.clip(np.rint(sample_wrap(red.astype(np.float64), uv[:, 0], uv[:, 1])), 0, 255).astype(np.uint8)
     return fit_vertex_mask(red, uv, tris)
 
 
