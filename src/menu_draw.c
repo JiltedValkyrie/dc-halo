@@ -216,7 +216,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                 static const char *const notes[VIDEO_SHADOW_COUNT] = {
                     "No shadows at all. CPU: none. GPU: none.", "", "",
                     "A plumber's no-nonsense, \"it just works\" shadow: a soft blob under the 16 nearest. CPU: 1 floor ray each. GPU: one small quad each.",
-                    "Almost makes you want to pick up the ocarina. Soft blobs leaning from the room's light. CPU: 1 floor ray each. GPU: one small quad each.",
+                    "Almost makes you want to pick up the ocarina. The 6 nearest characters get a cone under each foot, pointing away from the nearest light. CPU: 1 floor ray each. GPU: two small quads each.",
                     "For when you want to go fast but still stop to enjoy the scenery. Hard shadows on up to 4 heroes in cutscenes. CPU: low. GPU: 70-262 KB VRAM, on reload.",
                     "For when you want to go fast but still stop to enjoy the scenery. Hard shadows on up to 8 heroes in cutscenes. CPU: low. GPU: 70-262 KB VRAM, on reload.",
                     "For when you want to go fast but still stop to enjoy the scenery. Hard shadows on up to 16 heroes in cutscenes. CPU: low. GPU: 70-262 KB VRAM, on reload.",

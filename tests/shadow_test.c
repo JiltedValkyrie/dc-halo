@@ -64,6 +64,47 @@ int main(void) {
     /* a wall the vector grazes: none */
     float wall[3] = { 1.0f, 0.0f, 0.0f };
     CHECK(shadow_quad(&c, floor_p, wall, 0.2f, quad) == 0.0f, "grazed wall: no quad");
+    {   /* FAIRY (user 2026-10-22): the foot cone stays on the foot, points away from the light, grows with the light's slope, fades with height */
+        const float flat_p[3] = { 0.0f, 0.0f, 0.0f }, upn[3] = { 0.0f, 0.0f, 1.0f }, hint[3] = { 1.0f, 0.0f, 0.0f };
+        shadow_foot_t f = { { 2.0f, 1.0f, 0.05f }, { 1.0f, 0.0f, -1.0f }, 0.08f };   /* a 45 degree light travelling +x */
+        float q[4][3];
+        CHECK(NEAR(shadow_foot_quad(&f, hint, flat_p, upn, q), 1.0f - 0.05f / SHADOW_FOOT_LIFT, 1e-5f), "foot 5 cm up: nearly full");
+        const float len = 0.08f * (SHADOW_FOOT_MIN_LEN + SHADOW_FOOT_GAIN * 1.0f);
+        /* TL/TR at the light side (x smaller), BL/BR ahead; the foot at a quarter of the length */
+        CHECK(NEAR(q[0][0], 2.0f - SHADOW_FOOT_APEX * len, 1e-4f) && NEAR(q[2][0], 2.0f + (1.0f - SHADOW_FOOT_APEX) * len, 1e-4f), "cone along +x from the foot (%g %g)", q[0][0], q[2][0]);
+        CHECK(NEAR(q[0][1] + q[1][1], 2.0f, 1e-4f) && NEAR(fabsf(q[0][1] - q[1][1]), 0.16f, 1e-4f), "centred on the foot across, 2 radii wide");
+        CHECK(NEAR(q[0][2], SHADOW_LIFT, 1e-5f) && NEAR(q[3][2], SHADOW_LIFT, 1e-5f), "on the lifted floor");
+        f.away[0] = 3.0f; f.away[2] = -1.0f;   /* a low light: capped at SHADOW_FOOT_MAX_SLOPE */
+        shadow_foot_quad(&f, hint, flat_p, upn, q);
+        CHECK(NEAR(q[2][0] - q[0][0], 0.08f * (SHADOW_FOOT_MIN_LEN + SHADOW_FOOT_GAIN * SHADOW_FOOT_MAX_SLOPE), 1e-4f), "low light: longest cone");
+        f.away[0] = 0.0f; f.away[1] = 0.0f; f.away[2] = -1.0f;   /* overhead: the shortest cone along the caster's axis */
+        shadow_foot_quad(&f, hint, flat_p, upn, q);
+        CHECK(NEAR(q[2][0] - q[0][0], 0.08f * SHADOW_FOOT_MIN_LEN, 1e-4f) && NEAR(q[0][1] + q[1][1], 2.0f, 1e-4f), "overhead: short, along the hint");
+        f.away[0] = -1.0f; f.away[2] = -1.0f;   /* the light from the other side: the cone turns, the foot stays */
+        shadow_foot_quad(&f, hint, flat_p, upn, q);
+        CHECK(q[2][0] < 2.0f && q[0][0] > 2.0f, "the cone follows the light");
+        f.foot[2] = SHADOW_FOOT_LIFT + 0.01f;
+        CHECK(shadow_foot_quad(&f, hint, flat_p, upn, q) == 0.0f, "foot in the air: none");
+        f.foot[2] = 0.0f;
+        const float wall_n[3] = { 1.0f, 0.0f, 0.0f };
+        CHECK(shadow_foot_quad(&f, hint, flat_p, wall_n, q) == 0.0f, "wall: none");
+        static uint16_t tex[SHADOW_TEXTURE * SHADOW_TEXTURE];
+        shadow_foot_texture(tex, SHADOW_TEXTURE);
+        const unsigned foot_row = (unsigned)(SHADOW_FOOT_APEX * SHADOW_TEXTURE), mid = SHADOW_TEXTURE / 2;
+        const unsigned at_foot = tex[foot_row * SHADOW_TEXTURE + mid] >> 11, far = tex[(SHADOW_TEXTURE - 6) * SHADOW_TEXTURE + mid] >> 11;
+        const unsigned narrow = tex[foot_row * SHADOW_TEXTURE + 4] >> 11, wide = tex[(SHADOW_TEXTURE - 8) * SHADOW_TEXTURE + 4] >> 11;
+        CHECK(at_foot >= 28 && far > 0 && far < at_foot, "darkest at the foot, fading away (%u %u)", at_foot, far);
+        CHECK(wide > narrow, "a cone: wider away from the foot (%u %u)", narrow, wide);
+        CHECK(tex[0] == 0 && tex[SHADOW_TEXTURE - 1] == 0 && tex[SHADOW_TEXTURE * SHADOW_TEXTURE - 1] == 0, "clear corners");
+        /* the feet: pelvis, left / right thigh, calf, foot (a biped), then a hovering model */
+        const float c[7 * 3] = { 0, 0, 0.45f,  0, 0.08f, 0.35f,  0, -0.08f, 0.35f,  0, 0.08f, 0.2f,  0, -0.08f, 0.2f,  0.02f, 0.09f, 0.04f,  0.02f, -0.09f, 0.05f };
+        const float r[7] = { 0.1f, 0.08f, 0.08f, 0.07f, 0.07f, 0.06f, 0.06f };
+        uint8_t feet[2];
+        CHECK(shadow_pick_feet(c, r, 7, 0.0f, 0.7f, feet) == 2 && feet[0] == 5 && feet[1] == 6, "biped: both feet (%u %u)", feet[0], feet[1]);
+        float rz[7] = { 0.1f, 0.08f, 0.08f, 0.07f, 0.07f, 0.0f, 0.06f };   /* the left foot has no vertices: the lowest is the right foot, the other side the left calf */
+        CHECK(shadow_pick_feet(c, rz, 7, 0.0f, 0.7f, feet) == 1 && feet[0] == 6 && feet[1] == SHADOW_NO_FOOT, "calves are above the foot zone (%u %u)", feet[0], feet[1]);
+        CHECK(shadow_pick_feet(c, r, 5, 0.0f, 0.7f, feet) == 0 && feet[0] == SHADOW_NO_FOOT, "no node low enough: no feet");
+    }
 
     if (failures) {
         printf("%d failures\n", failures);

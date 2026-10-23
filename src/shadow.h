@@ -59,4 +59,32 @@ void shadow_ray(const shadow_caster_t *c, float end[3]);
  * Returns the fade along the projection (1 down to SHADOW_FULL radii from the centre, 0 at SHADOW_REACH radii), 0 when no quad (grazed surface). */
 float shadow_quad(const shadow_caster_t *c, const float point[3], const float normal[3], float fraction, float quad[4][3]);
 
+/* FAIRY (OBJECT SHADOWS value 4, user 2026-10-22: "like Ocarina of Time ... two shadows that change based on nearest light source but always stay under the
+ * feet ... conal, both feet"; a Dreamcast-only value, OpenCE has one projected silhouette per object). Per character two foot shadows: each a cone that starts
+ * round under the foot and widens away from the light, anchored at the foot (never offset). The texture: across u (-1..1), along v (0 the light side, 1 the
+ * far end), the foot's centre at v = SHADOW_FOOT_APEX; white = full shadow, the shadow_hdr blend (dst x (1 - texel x colour)). */
+#define SHADOW_FOOT_APEX 0.25f      /* the foot along the cone: a quarter of its length behind it toward the light, three quarters away */
+#define SHADOW_FOOT_MIN_LEN 3.0f    /* the shortest cone, in foot radii (a light straight overhead: a short round-ended cone) */
+#define SHADOW_FOOT_GAIN 3.0f       /* extra length per unit of the light's slope (horizontal / vertical) */
+#define SHADOW_FOOT_MAX_SLOPE 2.0f  /* a light near the horizon: the cone stops growing (9 radii) */
+#define SHADOW_FOOT_LIFT 0.35f      /* wu: a foot this far above the floor plane has no shadow (linear fade from the plane), as a jumping caster's fade */
+void shadow_foot_texture(uint16_t *out, unsigned side);
+
+typedef struct {
+    float foot[3];        /* the foot's world position (its posed node sphere centre) */
+    float away[3];        /* the light's travel direction at the foot (any length; from the light toward the foot) */
+    float radius;         /* the foot shadow's half width at the foot, wu */
+} shadow_foot_t;
+
+/* The cone quad (TL, TR, BL, BR as shadow_quad; v 0 at TL / TR) on the plane (point, normal facing the caster), lifted SHADOW_LIFT. The foot is dropped onto the
+ * plane along the normal, so the cone never leaves the foot; its axis is `away` flattened onto the plane (no horizontal part: the caster's own axis_hint).
+ * Returns the fade (1 on the plane, 0 at SHADOW_FOOT_LIFT above it), 0 when no quad. */
+float shadow_foot_quad(const shadow_foot_t *f, const float axis_hint[3], const float point[3], const float normal[3], float quad[4][3]);
+
+/* A skeleton's feet, from its bind pose node spheres (model_bounds.h centres / radii, model space, z up, y left): the lowest node, then the lowest on the
+ * other side (y of the other sign). A node counts only below SHADOW_FOOT_ZONE of the model's height (lo_z..hi_z): a hovering or legless model has none.
+ * out[k] = the node, SHADOW_NO_FOOT none (both none, or only out[1] none for one foot). Returns the count found. */
+#define SHADOW_NO_FOOT 0xFF
+#define SHADOW_FOOT_ZONE 0.25f
+unsigned shadow_pick_feet(const float *node_c, const float *node_r, unsigned nodes, float lo_z, float hi_z, uint8_t out[2]);
 #endif

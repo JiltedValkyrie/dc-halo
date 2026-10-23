@@ -565,6 +565,7 @@ static float fog_sent_clip;
 static int fog_sent_valid;
 /* Object shadows (shadow.h): VIDEO MORE OBJECT SHADOWS, the casters per frame (0 off). */
 static unsigned shadow_cap = 8;
+static uint8_t shadow_fairy;   /* OBJECT SHADOWS FAIRY (menu.h video_shadow_fairy): the nearest characters' two foot cones (draw_shadows, fairy_capture) */
 static uint8_t shadow_cast;   /* OBJECT SHADOWS "16 CAST": the round shadow leans along OpenCE's shadow vector; else straight down (menu.h video_shadow_cast) */
 /* Shadow volumes (shadow_volume.h, draw_shadow_volumes; CE fidelity plan Phase H). shadow_volume_mode: menu.h video_shadow_volume of the option
  * (1 heroes, 2 also every caster). shadow_mod_on: level_pvr_start opened the opaque modifier list (OBJECT SHADOWS above 0 there; a change in the
@@ -3373,6 +3374,7 @@ typedef struct {
     int rain_tex;               /* Cortana's code rain tile: the pak entry of the model's shader flagged MODEL_SHADER_RAIN (no parts), -1 none */
     uint8_t holo;               /* Cortana's chip stand and hologram effects: self-lit additive parts fade and flicker (holo_flicker) */
     uint8_t character;          /* character model; cutscenes keep its mesh */
+    uint8_t foot[2];            /* shadow_pick_feet: its feet nodes for the FAIRY foot shadows (SHADOW_NO_FOOT none), from the bind node spheres */
     uint8_t shadow_hero;        /* shadow_hero_kind: 1 Keyes (the captain), 2 marine_armored (Johnson with placement variant 100); the Chief is m->chief */
     uint8_t card_tried;         /* impostors.pak looked up (load_cards) */
     uint8_t card_only;          /* has a cutscene atlas row; failed upload cannot fall back to a mesh */
@@ -3582,6 +3584,25 @@ static soft_figure_t soft_figures[SOFT_CASTERS];
 static const soft_figure_t *soft_figure_of(uint32_t placement) {
     for (unsigned i = 0; i < soft_casters; i++)
         if (soft_figures[i].placement == placement) return &soft_figures[i];
+    return NULL;
+}
+/* FAIRY (OBJECT SHADOWS value 4, user 2026-10-22: "like Ocarina of Time ... two shadows that change based on nearest light source but always stay under the
+ * feet ... conal, both feet ... cap it to nearest 6 characters"; a Dreamcast-only value: OpenCE projects one silhouette per object along the room's shadow vector).
+ * The opaque model pass records each of the FAIRY_CASTERS nearest characters' posed feet (fairy_capture: m->foot's node sphere centres) and the light that sets the
+ * cones: the brightest dynamic light reaching it (OBJECT LIGHTING ROOM + LAMPS, dyn_object_prepare: OpenCE's find_point_light_for_object order), else the room's
+ * shadow vector (objlight shadow_dir, OpenCE's lightmap light). draw_shadows puts one cone per foot (shadow_foot_quad) on the floor plane of the caster's own
+ * straight down ray (shadow_prepare: no extra ray). A character past the sixth casts nothing; a character without feet (a card, a hovering or legless model) in
+ * the six takes the round blob; bodies take the round blob and do not count; vehicles keep their box. */
+#define FAIRY_CASTERS 6
+#define FAIRY_FOOT_SCALE 0.8f     /* the cone's half width at the foot: the foot node sphere's radius x this, ... */
+#define FAIRY_FOOT_MIN 0.03f      /* ... clamped to 3-12 cm */
+#define FAIRY_FOOT_MAX 0.12f
+typedef struct { uint16_t placement; uint8_t feet, lit; float foot[2][3], radius[2], light[3]; } fairy_figure_t;
+static fairy_figure_t fairy_figures[FAIRY_CASTERS];
+static uint8_t fairy_count;
+static const fairy_figure_t *fairy_figure_of(uint32_t placement) {
+    for (unsigned i = 0; i < fairy_count; i++)
+        if (fairy_figures[i].placement == placement) return &fairy_figures[i];
     return NULL;
 }
 static int shadow_hero_of(const model_t *m, const placement_t *pl) {
@@ -4217,6 +4238,8 @@ static int load_model(model_t *m, const model_row_t *row) {
     m->cull_nodes = 0;
     if (m->node_c && m->node_r && m->part_nodes && m->off[7] + (size_t)vcount * 24 <= size && m->off[6] + (size_t)m->parts * 40 <= size)
         m->cull_nodes = model_bounds_build(d + m->off[7], vcount, d + m->off[6], m->parts, m->nodes, m->node_c, m->node_r, m->part_nodes);
+    m->foot[0] = m->foot[1] = SHADOW_NO_FOOT;
+    if (m->cull_nodes) shadow_pick_feet(m->node_c, m->node_r, m->nodes, m->lo[2], m->hi[2], m->foot);   /* FAIRY: the lowest node each side */
     return 0;
 }
 
@@ -7339,6 +7362,36 @@ static void dyn_object_prepare(const model_t *m, const placement_t *pl, uint32_t
     }
 }
 
+/* A view space point back to the world (the inverse of to_camera). */
+static void view_to_world(const float v[3], float out[3]) {
+    for (int a = 0; a < 3; a++) out[a] = cam[a] + v[0] * right_axis[a] + v[1] * up_axis[a] + v[2] * fwd_axis[a];
+}
+
+/* FAIRY: after build_ctx and dyn_object_prepare, this character's posed feet (draw_ctx.row x its foot nodes' bind sphere centres, to the world) and the
+ * brightest dynamic light reaching it. A character without a skinned pose or feet still takes a slot (the round blob, one of the six). */
+static void fairy_capture(const model_t *m, const placement_t *pl, uint32_t placement) {
+    fairy_figure_t *f = &fairy_figures[fairy_count++];
+    f->placement = (uint16_t)placement;
+    f->feet = 0;
+    f->lit = 0;
+    if (!draw_ctx.skinned || !m->node_c || !m->node_r) return;
+    const float s = shz_fabsf(pl->scale);
+    for (int k = 0; k < 2; k++) {
+        const unsigned n = m->foot[k];
+        if (n == SHADOW_NO_FOOT || n >= m->nodes || n >= ANIM_MAX_NODES) break;
+        const shz_vec4_t c = shz_vec4_init(m->node_c[n * 3], m->node_c[n * 3 + 1], m->node_c[n * 3 + 2], 1.0f);
+        const float v[3] = { shz_vec4_dot(draw_ctx.row[n][0], c), shz_vec4_dot(draw_ctx.row[n][1], c), shz_vec4_dot(draw_ctx.row[n][2], c) };
+        view_to_world(v, f->foot[k]);
+        float r = m->node_r[n] * s * FAIRY_FOOT_SCALE;
+        f->radius[k] = r < FAIRY_FOOT_MIN ? FAIRY_FOOT_MIN : r > FAIRY_FOOT_MAX ? FAIRY_FOOT_MAX : r;
+        f->feet++;
+    }
+    if (dyn_obj.count > 0) {   /* dynlight_pick's first: the brightest light reaching the object (view space after dyn_object_prepare) */
+        view_to_world(dyn_obj.l[0].pos, f->light);
+        f->lit = 1;
+    }
+}
+
 /* One part's reflection pass (the Chief's visor and armor, env_reflect.h): the part, or at level 2 / 3 its tessellated alternative (same surface, 4x / 16x
  * triangles, masks fitted again), through draw_part in env mode: the base pass's exact transform, outcodes, cull and clip. Needs the base map resident (the
  * opaque pass skips a part without it) and the sphere map. */
@@ -8785,6 +8838,9 @@ static void draw_models(int translucent) {
         jig_prepare(m, pl, placement_order[k].i, posed ? skin : NULL);   /* CHEST MOTION: Cortana's spring, read by the build_ctx below */
         build_ctx(m, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);
         dyn_object_prepare(m, pl, placement_order[k].i);   /* its dynamic lights (OBJECT LIGHTING value 2), count 0 otherwise */
+        if (!translucent && shadow_fairy && fairy_count < FAIRY_CASTERS && m->character && !pl->corpse && !pl->vehicle && shadow_caster(m, pl) && !pl->seated &&
+            !(pl->actor >= 0 && pl->actor < GP_MAX_ACTORS && actor_vehicle[pl->actor]))
+            fairy_capture(m, pl, placement_order[k].i);   /* FAIRY: the nearest characters' feet, the opaque pass order (nearest first) */
         if (m->ta) texanim_object(m, pl, placement_order[k].i);   /* texanim.h: this object's function values for its animated shaders */
         uint32_t tris_before = frame_triangles;
         const uint32_t parts_before = prof_parts;   /* ASSETS tier: did this placement draw a part */
@@ -10328,11 +10384,11 @@ static void draw_decals(void) {
 /* ---- object shadows (shadow.h: OpenCE trace and the Dreamcast quad) ----
  * One 32 x 32 RGB565 soft disc (2 KB of VRAM), made here; one header: translucent list, src ZERO / dst "inverse other colour" so the PVR
  * computes dst x (1 - texel x vertex colour), OpenCE's SRCBLEND ZERO / DESTBLEND INVSRCCOLOR (rasterizer_xbox_shadows.c). */
-static pvr_ptr_t shadow_tex, shadow_box_tex;
-static pvr_poly_hdr_t shadow_hdr, shadow_box_hdr;   /* the disc (characters), the feathered box (vehicles): the same blend */
+static pvr_ptr_t shadow_tex, shadow_box_tex, shadow_foot_tex;
+static pvr_poly_hdr_t shadow_hdr, shadow_box_hdr, shadow_foot_hdr;   /* the disc (characters), the feathered box (vehicles), FAIRY's foot cone: the same blend */
 static uint8_t shadow_tex_state;   /* 0 untried, 1 ready, 2 no VRAM */
 /* level_pvr_start / menu_pvr_start re-initialise the PVR, which takes the texture memory with it: the disc is made again on next use. */
-static void shadow_tex_forget(void) { shadow_tex = shadow_box_tex = NULL; shadow_tex_state = 0; }
+static void shadow_tex_forget(void) { shadow_tex = shadow_box_tex = shadow_foot_tex = NULL; shadow_tex_state = 0; }
 static pvr_ptr_t sun_tex;
 static pvr_poly_hdr_t sun_hdr;
 static uint8_t sun_tex_state;
@@ -10447,6 +10503,8 @@ static int shadow_tex_ready(void) {
         if (shadow_tex) {
             shadow_box_tex = shadow_upload(shadow_box_texture, &shadow_box_hdr);
             if (!shadow_box_tex) shadow_box_hdr = shadow_hdr;   /* no VRAM for the box: vehicles take the disc */
+            shadow_foot_tex = shadow_upload(shadow_foot_texture, &shadow_foot_hdr);   /* FAIRY: 2 KB more */
+            if (!shadow_foot_tex) shadow_foot_hdr = shadow_hdr;
             shadow_tex_state = 1;
         }
     }
@@ -10454,6 +10512,40 @@ static int shadow_tex_ready(void) {
 }
 
 static const placement_light_t *shadow_prepare(const shadow_queue_t *q, shadow_caster_t *out, const objlight_lighting_t **Lout, float *intensity_out);
+/* One shadow quad (TL, TR, BL, BR as the decals; view space, at least one corner in range) after its header: four vertices, the near corners clamped. */
+static void shadow_send_view_quad(const float vx[4], const float vy[4], float vz[4], uint32_t argb) {
+    for (int k = 0; k < 4; k++) {
+        if (vz[k] < near_z) vz[k] = near_z;
+        float inv = shz_invf_fsrra(vz[k]);
+        pvr_vertex_t v;
+        v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+        v.oargb = 0;
+        v.argb = argb;
+        v.x = 320.0f * rscale_x + vx[k] * inv * focal * xsq * rscale_x;
+        v.y = 240.0f * rscale - vy[k] * inv * focal * rscale;
+        v.z = inv;
+        v.u = (k & 1) ? 1.0f : 0.0f;
+        v.v = (k & 2) ? 1.0f : 0.0f;
+        ta_vertex(&v);
+    }
+    verts_left = verts_left > 4 ? verts_left - 4 : 0;
+    frame_vertices += 4;
+    frame_triangles += 2;
+}
+/* A world quad to view space; nothing when every corner is out of the depth range. 1: sent (its header must already be on the list). */
+static int shadow_send_quad(const float quad[4][3], uint32_t argb) {
+    float vx[4], vy[4], vz[4];
+    int visible = 0;
+    for (int k = 0; k < 4; k++) {
+        float camv[3];
+        to_camera(quad[k], camv);
+        vx[k] = camv[0]; vy[k] = camv[1]; vz[k] = camv[2];
+        if (vz[k] > near_z && vz[k] < FAR_Z) visible = 1;
+    }
+    if (!visible) return 0;
+    shadow_send_view_quad(vx, vy, vz, argb);
+    return 1;
+}
 /* The shadow colour a caster darkens toward: OpenCE's (the lighting's shadow colour), a vehicle's VEHICLE_SHADOW_DARKEN times it (dark underneath). */
 static void shadow_colour(const objlight_lighting_t *L, int vehicle, float out[3]) {
     const float k = vehicle ? VEHICLE_SHADOW_DARKEN : 1.0f;
@@ -10467,11 +10559,18 @@ static void draw_shadows(void) {
     shadow_count = 0;
     if (!count || !shadow_cap || !light_grid.layer_count || !placement_light || !shadow_tex_ready())
         return;
-    int hdr_sent = 0;   /* 1 the disc's header, 2 the box's */
+    int hdr_sent = 0;   /* 1 the disc's header, 2 the box's, 3 the foot cone's */
+    unsigned fairy_rank = 0;   /* FAIRY: characters so far, nearest first (the queue's order) */
     for (uint32_t i = 0; i < count && verts_left > 12; i++) {
         const shadow_queue_t *q = &shadow_queue[i];
         if (q->volume == 1) continue;   /* draw_shadow_volumes drew it as a caster prism */
         const int box = q->placement < placement_count && placements[q->placement].vehicle;
+        const fairy_figure_t *fig_f = NULL;
+        if (shadow_fairy && !box && q->placement < placement_count && !placements[q->placement].corpse) {   /* bodies keep the round blob and do not count */
+            if (fairy_rank++ >= FAIRY_CASTERS) continue;   /* the nearest six characters only (user 2026-10-22) */
+            fig_f = fairy_figure_of(q->placement);
+            if (fig_f && !fig_f->feet) fig_f = NULL;   /* no posed feet (a card, a hovering model): the round blob */
+        }
         shadow_caster_t sc;
         const objlight_lighting_t *L;
         float intensity;
@@ -10483,6 +10582,29 @@ static void draw_shadows(void) {
         } else if (soft_figure_of(q->placement)) {   /* a soft caster: the blob is its main floor shadow, wide and under the figure (shadow_prepare) */
             for (int a = 0; a < 3; a++) { sc.axis_x[a] *= SOFT_BLOB_SCALE; sc.axis_y[a] *= SOFT_BLOB_SCALE; }
             intensity *= SOFT_BLOB_INTENSITY;
+        }
+        if (fig_f) {   /* FAIRY: a cone per foot, on the plane of the caster's straight down ray, along the light at the foot */
+            float colour[3];
+            shadow_colour(L, 0, colour);
+            const float *r = placements[q->placement].r;
+            const float hint[3] = { r[0], r[3], r[6] };   /* the caster's forward (model x) when the light is straight overhead */
+            for (unsigned f = 0; f < fig_f->feet && verts_left > 12; f++) {
+                shadow_foot_t foot;
+                for (int a = 0; a < 3; a++) {
+                    foot.foot[a] = fig_f->foot[f][a];
+                    foot.away[a] = fig_f->lit ? fig_f->foot[f][a] - fig_f->light[a] : L->shadow_dir[a];   /* from the lamp, else the room's light */
+                }
+                foot.radius = fig_f->radius[f];
+                float quad[4][3];
+                const float fade = shadow_foot_quad(&foot, hint, P->hit, P->normal, quad);
+                if (fade <= 0.0f) continue;
+                if (hdr_sent != 3) {
+                    pvr_prim(&shadow_foot_hdr, sizeof(shadow_foot_hdr));
+                    hdr_sent = 3;
+                }
+                shadow_send_quad(quad, shadow_argb(colour, intensity * fade));
+            }
+            continue;
         }
         float quad[4][3];
         float fade = shadow_quad(&sc, P->hit, P->normal, P->fraction, quad);
@@ -10503,23 +10625,7 @@ static void draw_shadows(void) {
             pvr_prim(box ? &shadow_box_hdr : &shadow_hdr, sizeof(shadow_hdr));
             hdr_sent = 1 + box;
         }
-        for (int k = 0; k < 4; k++) {   /* TL, TR, BL, BR, as the decals */
-            if (vz[k] < near_z) vz[k] = near_z;
-            float inv = shz_invf_fsrra(vz[k]);
-            pvr_vertex_t v;
-            v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-            v.oargb = 0;
-            v.argb = argb;
-            v.x = 320.0f * rscale_x + vx[k] * inv * focal * xsq * rscale_x;
-            v.y = 240.0f * rscale - vy[k] * inv * focal * rscale;
-            v.z = inv;
-            v.u = (k & 1) ? 1.0f : 0.0f;
-            v.v = (k & 2) ? 1.0f : 0.0f;
-            ta_vertex(&v);
-        }
-        verts_left = verts_left > 4 ? verts_left - 4 : 0;
-        frame_vertices += 4;
-        frame_triangles += 2;
+        shadow_send_view_quad(vx, vy, vz, argb);
     }
 }
 
@@ -10558,7 +10664,7 @@ static const placement_light_t *shadow_prepare(const shadow_queue_t *q, shadow_c
         for (uint32_t j = 0; j < shadow_hero_count; j++)
             if (shadow_heroes[j].placement == q->placement && !shadow_heroes[j].down) leans = 1;
         const soft_figure_t *fig = q->volume == 2 || !leans ? soft_figure_of(q->placement) : NULL;   /* a soft caster this frame: straight down from the middle of its posed limbs */
-        const int down = vehicle || q->volume == 2 || !shadow_cast || fig;
+        const int down = vehicle || q->volume == 2 || !shadow_cast || fig || shadow_fairy;   /* FAIRY: the feet's floor, straight under the caster */
         for (int a = 0; a < 3; a++) {
             sc.centre[a] = pl->pos[a] + r[3 * a] * lc[0] + r[3 * a + 1] * lc[1] + r[3 * a + 2] * lc[2];
             if (fig && a < 2) sc.centre[a] = a == 0 ? fig->x : fig->y;
@@ -11832,6 +11938,7 @@ static void video_apply_options(const video_t *video) {
         int s = video_option(video ? video->object_shadows : -1, VIDEO_SHADOW_COUNT, VIDEO_SHADOW_DEFAULT);
         shadow_cap = (unsigned)video_shadow_cap[s];
         shadow_cast = video_shadow_cast[s];
+        shadow_fairy = video_shadow_fairy[s];
         shadow_volume_mode = video_shadow_volume[s];
         shadow_soft_limbs = video_shadow_soft[s];
         shadow_mesh_mode = video_shadow_mesh[s];
@@ -12620,6 +12727,7 @@ static void render_world(void) {
     ws_hero_count = 0;
     hero512_frame();
     soft_casters = 0;   /* ... and its soft self-shadow characters (head_ss_prepare) */
+    fairy_count = 0;    /* ... and its FAIRY feet (fairy_capture) */
     build_chunk_order();
     visible_clusters = 0;
     for (uint32_t c = 0; c < counts[1]; c++)
