@@ -300,6 +300,23 @@ class SelectionAndDetails(WindowCase):
         self.assertFalse(any(b.isChecked() for b in self.w.details.rep.buttons.values()))
         self.assertIn("disagrees", self.w.details.rep_note.text())
 
+    def test_hero_shadow_box_sets_undoes_and_shows_mixed(self):
+        w, d = self.w, self.w.details
+        self.pick_in_viewport(self.key(0), self.key(4))          # two crewmen
+        self.assertTrue(d.hero.isVisibleTo(d) and d.hero_title.isVisibleTo(d) and d.hero.isEnabled())
+        self.assertEqual(d.hero.currentData(), "auto")
+        index = d.hero.findData("on")
+        d.hero.setCurrentIndex(index)
+        d.hero.activated.emit(index)
+        pump(20)
+        self.assertEqual([r.get("hero") for r in w.state.profile["actors"]], ["on", "on"])
+        self.assertTrue(w.a_undo.isEnabled())
+        w.state.set_hero([self.key(4)], "off")
+        self.pick_in_viewport(self.key(0))
+        self.pick_in_viewport(self.key(0), self.key(4))
+        self.assertEqual(d.hero.currentIndex(), -1)                  # mixed: no entry chosen
+        self.assertEqual(d.hero.itemText(d.hero.findData("off")), "Never a hero")
+
     def test_lod_control_sets_undoes_and_shows_mixed(self):
         w, d = self.w, self.w.details
         self.pick_in_viewport(self.key(0), self.key(4))          # two crewmen: characters

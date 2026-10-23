@@ -817,6 +817,7 @@ OP_SFX, OP_ANIMATION, OP_ATTACH, OP_DETACH, OP_VARIANT, OP_RECORDING, OP_BEAUTIF
 OP_PATH = 19         # a biped's baked recorded path from this tick (src/cinematic.c; timeline.py only notes that the actor has one)
 OP_OFFSET = 26       # aux 1, value[0..3] dx dy dz wu + yaw radians added to the drawn pose (src/cinematic.c, profile 'offset' / 'yaw_offset')
 OP_LOD = 21         # aux 1 high / 2 low: the actor's character LOD (src/cinematic.c, profile actor 'lod')
+OP_HERO = 36        # aux 1 force the hero shadow volume on / 2 off (src/cinematic.c actor->shadow_hero, profile actor 'hero'; no timeline state)
 OP_NEAR = 23         # cinematic_set_near_clip_distance: v0 the distance, 0 = default (no actor state; timeline.screen_events)
 OP_FADE = 24         # fade_in (arg 0) / fade_out (arg 1): aux ticks, v0..v2 the colour (no actor state; timeline.screen_events)
 NONE = 0xFFFFFFFF

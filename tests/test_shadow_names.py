@@ -280,3 +280,27 @@ class VehicleQueueTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HeroOverrideWiringTests(unittest.TestCase):
+    """The map editor's Hero shadow (profile hero -> cinematics.bin OP_HERO 36 -> actor->shadow_hero -> placement_t.shadow_hero -> shadow_actor_t.override)."""
+
+    def test_wiring(self):
+        cine = (ROOT / "src/cinematic.c").read_text(encoding="utf-8")
+        self.assertIn("OP_HERO = 36,", cine)
+        self.assertIn("e->op != OP_HERO", cine)
+        self.assertIn("if (e->op == OP_HERO && (e->arg >= 65536 || e->aux < 1 || e->aux > 2)) return 0;", cine)
+        self.assertIn("actor->shadow_hero = (uint8_t)e->aux;", cine)
+        self.assertIn("actor->hidden = 0; actor->shadow_hero = 0;", cine)   # CREATE resets it to the rules
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("p->shadow_hero=a->shadow_hero;", level)
+        self.assertIn("a.override = pl->shadow_hero;", level)
+        builder = (ROOT / "tools/assets/build_cinematics.py").read_text(encoding="utf-8")
+        self.assertIn("HERO = 36", builder)
+        self.assertIn("self.emit(HERO, index, force)", builder)
+        self.assertIn("OP_HERO = 36", (ROOT / "tools/mapeditor/formats.py").read_text(encoding="utf-8"))
+        self.assertEqual(36, int(next(line for line in builder.splitlines() if line.startswith("HERO = ")).split("=")[1].split()[0]))
+
+    def test_docs(self):
+        for name in ("docs/CUTSCENE_EDITOR.md", "docs/DCE_MAP_EDITOR.md", "docs/PERF_NOTES.md", "docs/CONTROLS.md"):
+            self.assertIn("Hero shadow", (ROOT / name).read_text(encoding="utf-8"), name)

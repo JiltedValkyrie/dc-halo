@@ -50,6 +50,8 @@ REP_PLAIN = {None: "Automatic", "mesh": "3D model", "card": "Flat picture (card)
 REP_IDS = {"default": None, "model": "mesh", "card": "card"}
 LOD_LABEL = {None: "Auto", "high": "High", "low": "Low"}
 LOD_PLAIN = {None: "Automatic", "high": "Always high", "low": "Always low"}
+HERO_PLAIN = {None: "Automatic", "on": "Always a hero", "off": "Never a hero"}
+HERO_IDS = {"auto": None, "on": "on", "off": "off"}   # the combo's ids -> the profile value
 LOD_IDS = {"auto": None, "high": "high", "low": "low"}
 # src/level.c HERO_MODELS: these keep their high version whatever the editor says (tests pin the list against level.c)
 HERO_MODELS = ("characters\\cortana\\cortana", "characters\\cortana\\halo_enhanced\\halo_enhanced", "characters\\captain\\captain", "characters\\cyborg\\cyborg",
@@ -72,6 +74,8 @@ OFFSET_NOTE = {("cutscene",): "Moves it in cutscenes only. Anything attached to 
 HIDDEN_TEXT = {"cutscene": "Hidden in cutscene: it still moves, talks and carries what is attached to it, but is not drawn.",
                "placement": "Hidden in cutscenes: no cutscene draws it (the game still does)."}
 _HIDE_SAVES = " If nothing else drawn there uses its model, its textures stay out of video memory."
+HERO_NOTE = ("The WORLD SERIES and CALIBUR shadow volumes go to a short list of people: the Chief, Keyes, Johnson and the pilot, engineer or crew who speak. "
+             "Always a hero adds this one (an enemy or an extra too), never removes it. Each volume costs the Dreamcast triangles, so a crowd of heroes drops the farthest ones.")
 HIDE_NOTE = {("cutscene",): HIDDEN_TEXT["cutscene"] + _HIDE_SAVES,
              ("placement",): HIDDEN_TEXT["placement"] + _HIDE_SAVES,
              ("cutscene", "placement"): "Hidden things are not drawn in cutscenes; the game still draws level objects." + _HIDE_SAVES}
@@ -118,6 +122,14 @@ ALWAYS_DRAWN_MODELS = ("scenery\\halo\\halo",)   # src/level.c model_t.distant: 
 
 def short_name(name: str) -> str:
     return str(name).split("\\")[-1] if name else ""
+
+
+def _row_hero(row) -> "str | None":
+    """A profile row's Hero shadow choice (None = the rules); a value the validator would reject reads as the rules."""
+    try:
+        return cp.normalize_hero((row or {}).get("hero"))
+    except (TypeError, ValueError):
+        return None
 
 
 def _row_lod(row) -> "str | None":
@@ -321,6 +333,7 @@ class SharedFields:
     lod: Field = field(default_factory=lambda: Field(False))       # detail: None Auto / 'high' / 'low' / MIXED (disabled: why not)
     hidden: Field = field(default_factory=lambda: Field(False))    # actors / placements: hidden in cutscenes (True/False/MIXED)
     offset: Field = field(default_factory=lambda: Field(False))    # actors / placements: ((dx, dy, dz, yaw) per axis or MIXED) in wu / degrees
+    hero: Field = field(default_factory=lambda: Field(False))      # cutscene actors: Hero shadow None rules / 'on' / 'off' / MIXED (disabled: why not)
     lod_tiers: tuple = ()            # ((tier name, 'all' | 'some' | 'none'), ...) for TIER_NAMES over the selection's models; () unknown
 
     @property
@@ -330,6 +343,8 @@ class SharedFields:
             names.add("offset")
         if self.hidden.visible:
             names.add("hidden")
+        if self.hero.visible:
+            names.add("hero")
         if self.representation.visible:
             names.add("representation")
         if self.lod.visible:
@@ -386,6 +401,7 @@ class OutlinerItem:
     script_use: str = ""             # why a mission script or cutscene needs it ('' = nothing known)
     lod: "str | None" = None         # the detail choice (None Automatic)
     cutscene_hidden: bool = False    # actors / placements: 'Hide in cutscene' (a cutscene does not draw it)
+    hero: "str | None" = None        # cutscene actors: the Hero shadow choice (None the rules, 'on', 'off')
 
     @property
     def model_short(self) -> str:
@@ -725,6 +741,7 @@ class EditorState:
         row = self._row(e.key)
         e.override = cp.normalize_representation(row.get("representation")) if row else None
         e.lod = _row_lod(row)
+        e.hero = _row_hero(row) if e.source == "cutscene" else None
         e.cutscene_hidden = bool(row.get("cutscene_hidden")) if row and e.source != "gameplay" else False
         if e.source == "placement" and not e.cutscene_hidden:
             e.cutscene_hidden = any(self._row(k).get("cutscene_hidden") for k in self.cutscene_twins(e))
@@ -998,7 +1015,7 @@ class EditorState:
         return e.model_tag if e is not None else None
 
     def _make_row(self, key, rep, model_tag, variant, before, *, cull=KEEP, disabled=KEEP, lod=KEEP, hidden=KEEP,
-                  offset=KEEP, yaw_offset=KEEP):
+                  offset=KEEP, yaw_offset=KEEP, hero=KEEP):
         """The profile row for `key` with these values (None when everything is Default), built by cutscene_profiles.
         Placement-only fields (`cull`, `disabled`), `lod`, `hidden`, `offset` and `yaw_offset` default to what `before` holds
         (KEEP), so a representation edit never drops a draw distance, a LOD choice or an offset and the other way round."""
@@ -1012,6 +1029,8 @@ class EditorState:
             offset = (before or {}).get("offset")
         if yaw_offset is KEEP:
             yaw_offset = (before or {}).get("yaw_offset")
+        if hero is KEEP:
+            hero = _row_hero(before)
         if e.source == "cutscene":
             name = self.ctx.objects[e.object_index].get("name", e.label) if e.object_index is not None and \
                 e.object_index < len(self.ctx.objects) else e.label
@@ -1019,7 +1038,7 @@ class EditorState:
             if model_tag is not None and not mname:
                 mname = self.catalog.model_name(model_tag)
             cp.set_actor_override(scratch, e.scene, e.object_index, name, model_tag, variant, rep, mname, lod=lod, hidden=hidden,
-                                  offset=offset, yaw_offset=yaw_offset)
+                                  offset=offset, yaw_offset=yaw_offset, hero=hero)
             return scratch["actors"][0] if scratch["actors"] else None
         if cull is KEEP:
             cull = (before or {}).get("cull_distance")
@@ -1342,6 +1361,40 @@ class EditorState:
                                        before, lod=lod)
             if after == before:
                 result.skipped.append((key, "already " + LOD_PLAIN[lod]))
+                continue
+            changes[key] = (before, after)
+            result.changed.append(key)
+        self._apply_changes(result.label, changes)
+        return result
+
+    def _hero_skip(self, e) -> "str | None":
+        """Why the Hero shadow does not apply to a resolved entity (None: it does)."""
+        if e is None:
+            return "unknown item"
+        if e.source != "cutscene":
+            return "Only people in a cutscene have a shadow list to join: the game's other shadows follow the object, not a list."
+        if e.model_tag is None:
+            return "It has no model, so it casts no shadow."
+        return None
+
+    def set_hero(self, keys, hero) -> OpResult:
+        """Hero shadow (profile hero) for cutscene actors: None Automatic (src/shadow.c: the Chief, Keyes, Johnson and the speaking pilot, engineer and
+        crew are heroes, enemies and extras are not), 'on' always joins the list that gets the full shadow volume on the WORLD SERIES / CALIBUR
+        values, 'off' never does (Cortana never has one). A Dreamcast budget choice: the volumes cost modifier triangles. Automatic may always be set."""
+        hero = cp.normalize_hero(hero)
+        result = OpResult("Hero shadow " + HERO_PLAIN[hero].lower())
+        changes = {}
+        for key in self._clean(keys):
+            e = self.lookup(key)
+            why = self._hero_skip(e)
+            if why:
+                result.skipped.append((key, why))
+                continue
+            before = self._row_copy(key)
+            after = self._make_row(key, cp.normalize_representation((before or {}).get("representation")),
+                                   (before or {}).get("model_tag"), (before or {}).get("variant"), before, hero=hero)
+            if after == before:
+                result.skipped.append((key, "already " + HERO_PLAIN[hero].lower()))
                 continue
             changes[key] = (before, after)
             result.changed.append(key)
@@ -1764,6 +1817,17 @@ class EditorState:
         else:
             hidden_f = Field(True, False, False, " ".join(dict.fromkeys(skips)))
 
+        # -- hero shadow: cutscene actors
+        hero_skips = [self._hero_skip(e) for e in ents]
+        heroes = [e for e, why in zip(ents, hero_skips) if why is None]
+        hero_choices = tuple((i, HERO_PLAIN[v], True, "") for i, v in HERO_IDS.items())
+        if heroes:
+            note = HERO_NOTE + (" The other selected things are skipped." if len(heroes) < n else "")
+            hero_f = Field(True, True, common(e.hero for e in heroes), note, hero_choices)
+        else:
+            why = " ".join(dict.fromkeys(hero_skips))
+            hero_f = Field(True, False, None, why, tuple((i, label, False, why) for i, label, _, _ in hero_choices))
+
         # -- offset: actors and placements. value = [dx, dy, dz, yaw], each an axis value or MIXED
         move_skips = [self._offset_skip(e) for e in ents]
         movers = [e for e, why in zip(ents, move_skips) if why is None]
@@ -1783,7 +1847,7 @@ class EditorState:
             if blocked:
                 bake_all = Field(True, False, 0, blocked[0].reason)
         return SharedFields(n, header, sources, mixed_sources, info, extras, representation, shown, model_f, variant_f,
-                            cards, bake_all, notes, cull_f, enabled_f, lod_f, hidden_f, offset_f,
+                            cards, bake_all, notes, cull_f, enabled_f, lod_f, hidden_f, offset_f, hero_f,
                             lod_tiers=self._tier_rows(ents) if lod_f.visible else ())
 
     # ------------------------------------------------------------------------------------------------ outliner

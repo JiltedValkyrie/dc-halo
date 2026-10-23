@@ -123,6 +123,22 @@ cutscene actors and on level objects, and a cutscene's level props (the static `
 In the viewport a hidden thing is a see-through ghost in the cutscene; **G** (game view) leaves it out, as the console does.
 Rebuild after hiding: actors need the cinematics step, level objects the placements step (*Build game* does both).
 
+## Hero shadow (auto / always / never)
+
+On WORLD SERIES and CALIBUR the full shadow volume goes to a short list of people (the Chief, Keyes, Johnson and the pilot, engineer or
+crew who speak; `src/shadow.c shadow_character_class`); the rest get the plain cone. The **Hero shadow** box in the Inspector picks
+per cutscene actor: **Automatic** (that list), **Always a hero** (this person joins it, an enemy or an extra too) or **Never a hero**.
+Cortana never has a volume, whatever the box says. Every volume costs modifier triangles and the frame has a fixed budget, so a crowd of
+heroes drops the farthest ones: keep *Always* for the one or two people a shot is about. It works on cutscene actors only (gameplay
+characters and level objects have no profile row for it) and is one undo step.
+
+| Selected | What the Dreamcast does |
+|---|---|
+| A cutscene actor | Profile actor row `hero: "on" / "off"` (absent = Automatic) -> `cinematics.bin` OP_HERO (op 36, aux 1 on / 2 off) right after its CREATE -> `actor->shadow_hero` -> `placement_t.shadow_hero` -> `shadow_actor_t.override`. CREATE resets it. |
+| Anything else | refused with the reason. |
+
+Rebuild after changing it: the cinematics step (*Build game*).
+
 ## Move (offset X / Y / Z and turn)
 
 An actor that sits in a bad spot on the Dreamcast (inside a wall, floating, facing the wrong way) can be nudged: the **MOVE**
@@ -393,6 +409,7 @@ What is authoritative for what the editor shows. Confirmed in source (`D:/Worksp
 | **Per-placement draw distance** (`cull_distance`) | vertex budget per list, 16 MB RAM | `.pl` bytes 30-31 override `placement_reach`; 0 = unchanged | An object pops out at the chosen range; OpenCE draws it whenever visible. |
 | **Disabled placement** (`disabled`) | same budget; the user's call | row left out of the `.pl` | The object never exists on the Dreamcast; OpenCE creates it. Devices excepted. |
 | **Hide in cutscene** (`cutscene_hidden`) | 8 MB PVR VRAM and fill rate in cutscenes, the user's call | OP_HIDE / `.pl` byte 29 bit 4: not drawn, and a model with no drawn instance in that BSP loads no texture or card | OpenCE draws every object (`render_objects.c render_object_list`; Halo CE has no object hide script). The object still exists and is simulated. |
+| **Hero shadow** (`hero`) | modifier-volume triangles per frame (`SV_FRAME_TRIS`), the user's call | OP_HERO (cutscene actors): the hero list is forced on or off for that actor | OpenCE has one shadow rule for every object; the port draws volumes only for a short list and the box moves a person on or off it. |
 | **Offset** (`offset`, `yaw_offset`) | an actor sits in a bad spot on the Dreamcast (collision / floor / scale of the port), the user's call | OP_OFFSET (cutscene actors, drawn pose only) / added to the `.pl` row position and yaw (level objects) | OpenCE places an object where the scenario says: `objects.c object_new_from_scenario` (3946-3950) copies `scenario_object->position` and `rotation` with no offset field; cutscene actor poses come from that placement plus the cinematic script / recordings (not traced function by function here). A moved level object also moves its collision in the game; doors, switches and script-named objects are refused. |
 | **Disabled AI spawn** (`spawns[].disabled`) | actor budget (`GP_MAX_ACTORS` 32 resident), the user's call | `a10.dccp` spawn flag bit 0; the spawn is never activated | OpenCE `encounters.c` places the squad; scripts here see it as never placed. |
 | **Per-instance detail for every model** (`lod`) | SH4 model vertex cost and the PVR vertex list (docs/PERF_NOTES.md); the user's visual / performance control | `src/placement_lod.h` in `draw_models`: Always low = far mesh, Always high = no automatic lowering while the object share has room; Automatic unchanged | OpenCE picks the LOD by projected size only (`models.c:1046-1050`); heroes and cinematic movie stars keep OpenCE's highest LOD. |

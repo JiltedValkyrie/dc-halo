@@ -312,6 +312,20 @@ class ProfileDataTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             cp.set_placement_override(profile, "sound_scenery", 1, 1, (0, 0, 0), "card")
 
+    def test_hero_rows_normalize_and_survive_alone(self):
+        self.assertEqual([cp.normalize_hero(v) for v in (None, "", "auto", "On", "off", True, False)],
+                         [None, None, None, "on", "off", "on", "off"])
+        with self.assertRaises(ValueError):
+            cp.normalize_hero("maybe")
+        profile = {"schema": 3, "actors": [], "placements": [], "spawns": []}
+        cp.set_actor_override(profile, "x10", 5, "a", None, None, None, hero="auto")      # the rules: no row
+        self.assertEqual(profile["actors"], [])
+        cp.set_actor_override(profile, "x10", 5, "a", None, None, None, hero="Off")
+        self.assertEqual(profile["actors"], [{"scene": "x10", "object_index": 5, "object_name": "a", "hero": "off"}])
+        self.assertEqual([cp.hero_code({"hero": v}) for v in (None, "on", "off", "bogus")], [0, 1, 2, 0])
+        old = {"schema": 3, "actors": [{"scene": "x10", "object_index": 1, "lod": "low", "hero": "auto"}], "placements": [], "spawns": []}
+        self.assertEqual(cp.upgrade_profile(old)["actors"], [{"scene": "x10", "object_index": 1, "lod": "low"}])
+
     def test_lod_rows_normalize_and_survive_alone(self):
         self.assertEqual([cp.normalize_lod(v) for v in (None, "", "auto", "High", "low")], [None, None, None, "high", "low"])
         with self.assertRaises(ValueError):
@@ -530,6 +544,15 @@ class ValidatorTests(unittest.TestCase):
         self.assertIn("placement_hidden", self.codes(issues))
         self.assertNotIn("noop_row", self.codes(issues))
         self.assertIn("hidden_on_disabled", self.codes(cp.check_profile(self.profile(placements=[{**prop, "disabled": True}]), ctx)))
+
+    def test_hero_rows_validate(self):
+        ctx = self.ctx()
+        actor = {"scene": "x10", "object_index": 0, "object_name": "crew_a", "hero": "on"}
+        issues = cp.check_profile(self.profile(actor), ctx)
+        self.assertEqual(self.codes(issues, cp.ERROR), [])
+        self.assertNotIn("noop_row", self.codes(issues))
+        self.assertIn("actor_hero", self.codes(issues, cp.INFO))
+        self.assertIn("hero_unknown", self.codes(cp.check_profile(self.profile({**actor, "hero": "maybe"}), ctx), cp.ERROR))
 
     def test_offset_rows_validate(self):
         ctx = self.ctx()

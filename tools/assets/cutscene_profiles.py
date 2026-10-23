@@ -4,7 +4,7 @@
 Profile schema 3 (schema 1 and 2 files load transparently, a missing list means none):
   { schema, id, name, created_utc, baseline, source_fingerprint,
     actors:     [{scene, object_index, object_name, representation?, model_tag?, model_name?, variant?, lod?, cutscene_hidden?,
-                  offset?, yaw_offset?}],
+                  offset?, yaw_offset?, hero?}],
     placements: [{kind, block_index, name?, model_tag, pos:[x,y,z], representation?, cull_distance?, disabled?, lod?,
                   cutscene_hidden?, offset?, yaw_offset?}],
     spawns:     [{id, encounter, squad, disabled?, model_tag?, model_name?, lod?}] }
@@ -26,6 +26,11 @@ cutscene_hidden (actors and placements): true = 'Hide in cutscene'. The object s
   there (src/level.c cinema_invisible). Gameplay draws a placement as before. OpenCE draws every object (render_objects.c
   render_object_list): a Dreamcast VRAM / fill departure the user picks. Baked as cinematics.bin OP_HIDE (actors) and .pl byte
   29 bit 4 (placements).
+
+hero (actors only): 'on' | 'off' (absent = the rules): the 'Hero shadow' checkbox. The WORLD SERIES / CALIBUR / HIGH shadow volumes go to the hero list
+  (the Chief, Keyes, Johnson, the speaking pilot, engineer and crew: src/shadow.c shadow_character_class); 'on' puts this actor on it (a hostile
+  or an extra too, never Cortana), 'off' takes it off. A Dreamcast budget choice, OpenCE has one shadow rule. Baked as cinematics.bin OP_HERO
+  (aux 1 on / 2 off), src/cinematic.c actor->shadow_hero, src/level.c placement_t.shadow_hero. Actors only: gameplay characters have no profile row.
 
 offset / yaw_offset (actors and placements): nudge an object that sits in a bad spot on the Dreamcast. `offset` is [dx, dy, dz]
   world units added to the position (0.1 wu steps, at most OFFSET_MAX each), `yaw_offset` degrees added to the yaw (1 degree
@@ -172,6 +177,28 @@ def normalize_lod(value) -> str | None:
     if value in ("low", "Low"):
         return "low"
     raise ValueError(f"unknown lod {value!r}")
+
+
+HERO_CODE = {None: 0, "on": 1, "off": 2}
+
+
+def normalize_hero(value) -> str | None:
+    """None/''/'auto' -> None (the rules); 'on' / True -> 'on'; 'off' / False -> 'off'."""
+    if value is None or value in ("", "auto", "Auto"):
+        return None
+    if value is True or value in ("on", "On"):
+        return "on"
+    if value is False or value in ("off", "Off"):
+        return "off"
+    raise ValueError(f"unknown hero {value!r}")
+
+
+def hero_code(row) -> int:
+    """The binary OP_HERO aux (0 rules / 1 on / 2 off) of a profile row; an unknown value is the rules (the validator reports it)."""
+    try:
+        return HERO_CODE[normalize_hero((row or {}).get("hero"))]
+    except ValueError:
+        return 0
 
 
 def lod_code(row) -> int:
@@ -321,6 +348,8 @@ def upgrade_profile(profile: dict, fingerprint: str | None = None) -> dict:
     for row in (*out["actors"], *out["placements"]):
         if isinstance(row, dict) and row.get("cutscene_hidden") in (None, False):
             row.pop("cutscene_hidden", None)
+        if isinstance(row, dict) and row.get("hero") in (None, "", "auto", "Auto"):
+            row.pop("hero", None)
         if isinstance(row, dict):
             if row.get("offset") in (None, [0, 0, 0], [0.0, 0.0, 0.0]):
                 row.pop("offset", None)
@@ -346,14 +375,15 @@ def clear_actor_override(profile: dict, scene: str, object_index: int) -> None:
 def set_actor_override(profile: dict, scene: str, object_index: int, object_name: str,
                        model_tag: int | None, variant: int | None, representation: str | None,
                        model_name: str | None = None, *, lod: str | None = None, hidden: bool = False,
-                       offset=None, yaw_offset=None) -> None:
+                       offset=None, yaw_offset=None, hero: str | None = None) -> None:
     clear_actor_override(profile, scene, object_index)
     rep = normalize_representation(representation)
     level = normalize_lod(lod)
     hidden = bool(hidden)
     move, turn = normalize_offset(offset), normalize_yaw_offset(yaw_offset)
+    force = normalize_hero(hero)
     # Empty values mean source behaviour; avoid filling a profile with no-op overrides.
-    if model_tag is not None or variant is not None or rep is not None or level is not None or hidden or move or turn:
+    if model_tag is not None or variant is not None or rep is not None or level is not None or hidden or move or turn or force:
         row = {"scene": scene, "object_index": int(object_index), "object_name": object_name}
         if rep is not None:
             row["representation"] = rep
@@ -365,6 +395,8 @@ def set_actor_override(profile: dict, scene: str, object_index: int, object_name
             row["offset"] = move
         if turn:
             row["yaw_offset"] = turn
+        if force:
+            row["hero"] = force
         if model_tag is not None:
             row["model_tag"] = int(model_tag)
             if model_name:
@@ -987,6 +1019,15 @@ def _check_hidden(row, key, issues: list):
     return hidden
 
 
+def _check_hero(row, key, issues: list):
+    """The row's hero ('on' / 'off' / None), or False (an ERROR issue added) when it is not one of them."""
+    try:
+        return normalize_hero(row.get("hero"))
+    except (TypeError, ValueError):
+        issues.append(_issue(ERROR, "hero_unknown", f"unknown hero {row.get('hero')!r} for {key} (auto, on or off)", key))
+        return False
+
+
 def _check_offset(row, key, issues: list):
     """(offset or None, yaw_offset or None) of the row, or False after an ERROR (out of range / wrong shape)."""
     try:
@@ -1041,6 +1082,11 @@ def _check_actor(row, ctx: ProfileContext, issues: list, seen: set):
         return
     if hidden:
         issues.append(_issue(INFO, "actor_hidden", f"{key} is not drawn in {scene} (user departure: OpenCE draws it)", key))
+    hero = _check_hero(row, key, issues)
+    if hero is False:
+        return
+    if hero:
+        issues.append(_issue(INFO, "actor_hero", f"{key} is a shadow hero {hero.upper()} in {scene} (user departure: the shadow volume list is forced)", key))
     moved = _check_offset(row, key, issues)
     if moved is False:
         return
@@ -1080,7 +1126,7 @@ def _check_actor(row, ctx: ProfileContext, issues: list, seen: set):
         found = _card_issue(ctx, status, effective, (key,), f" ({scene})")
         if found:
             issues.append(found)
-    if rep is None and model_tag is None and variant is None and level is None and not hidden and not move and not turn:
+    if rep is None and model_tag is None and variant is None and level is None and not hidden and not hero and not move and not turn:
         issues.append(_issue(INFO, "noop_row", f"{key} has no effect (Default everywhere)", key))
 
 

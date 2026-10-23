@@ -769,6 +769,40 @@ class LodEdits(StateCase):
         s.set_lod([self.key(0)], None)                                          # Auto with nothing else set drops the row
         self.assertEqual(s.profile["actors"], [])
 
+    def test_hero_shadow_actor_undo_keep_and_mixed(self):
+        self.cut()
+        s = self.state
+        f = s.shared_fields([self.key(0)])
+        self.assertTrue(f.hero.visible and f.hero.enabled)
+        self.assertIsNone(f.hero.value)
+        self.assertEqual([c[0] for c in f.hero.choices], ["auto", "on", "off"])
+        r = s.set_hero([self.key(0)], "on")
+        self.assertEqual(r.changed, [self.key(0)])
+        self.assertEqual(cp.actor_override(s.profile, "x10", 0), {"scene": "x10", "object_index": 0, "object_name": "crew_a", "hero": "on"})
+        self.assertEqual(s.lookup(self.key(0)).hero, "on")
+        self.assertEqual(s.set_hero([self.key(0)], "on").skipped[0][1], "already always a hero")
+        s.set_lod([self.key(0)], "high")                                           # another setter keeps the choice
+        self.assertEqual(cp.actor_override(s.profile, "x10", 0)["hero"], "on")
+        s.set_cutscene_hidden([self.key(0)], True)
+        self.assertEqual(cp.actor_override(s.profile, "x10", 0)["hero"], "on")
+        s.undo(); s.undo()
+        self.assertEqual(s.set_hero([self.key(0)], "off").changed, [self.key(0)])
+        self.assertIs(s.shared_fields([self.key(0), self.key(4)]).hero.value, S.MIXED)
+        s.undo(); s.undo()
+        self.assertEqual(s.profile["actors"], [])
+        s.set_hero([self.key(0)], "off")
+        s.set_hero([self.key(0)], None)                                            # the rules with nothing else set drop the row
+        self.assertEqual(s.profile["actors"], [])
+
+    def test_hero_shadow_is_for_cutscene_actors_only(self):
+        self.cut("level:a10a")
+        s = self.state
+        f = s.shared_fields(["pl:biped:0"]) if s.lookup("pl:biped:0") else None
+        if f is not None:
+            self.assertFalse(f.hero.enabled)
+            self.assertEqual(s.set_hero(["pl:biped:0"], "on").changed, [])
+        self.assertEqual(s.set_hero(["gp:spawn:0"], "on").changed, [])
+
     def test_other_setters_keep_the_lod(self):
         self.cut()
         s = self.state
@@ -1000,7 +1034,7 @@ class SharedFieldRules(StateCase):
         f = self.fields(0)
         self.assertEqual(f.header, "1 thing selected")
         # crew_a: every control, and 'In the game' greyed with the reason (cutscene people cannot be removed)
-        self.assertEqual(f.visible_controls, {"representation", "lod", "model", "variant", "cards", "enabled", "hidden", "offset"})
+        self.assertEqual(f.visible_controls, {"representation", "lod", "model", "variant", "cards", "enabled", "hidden", "offset", "hero"})
         self.assertEqual(dict(f.info)["What"], "People")
         self.assertEqual(f.representation.value, None)
         self.assertEqual(dict((l, v) for l, v in f.info)["Name"], "crew_a")
