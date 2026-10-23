@@ -30,7 +30,7 @@ static void key(unsigned usage, int down) {
 #define HELD(a) ((out.held >> (a)) & 1u)
 #define PRESSED(a) ((out.pressed >> (a)) & 1u)
 
-static void test_classic(void) {
+static void test_classic(void) {   /* CLASSIC (STICK MOVES), user 2026-10-23: the stick walks, the D-pad looks, the face diamond is the action diamond */
     begin(SCHEME_CLASSIC);
     in.ly = -128;   /* stick up */
     frame(0.033f);
@@ -40,14 +40,35 @@ static void test_classic(void) {
     assert(out.value[ACT_FORWARD] == 0.0f);
     in.ly = 0; in.lx = 127;
     frame(0.033f);
-    assert(out.value[ACT_STRAFE_RIGHT] > 0.99f && out.value[ACT_LOOK_RIGHT] == 0.0f);   /* stick strafes, face buttons look */
-    in.lx = 0; button(IN_PAD + PAD_B, 1); button(IN_PAD + PAD_Y, 1);
+    assert(out.value[ACT_STRAFE_RIGHT] > 0.99f && out.value[ACT_LOOK_RIGHT] == 0.0f);   /* the stick strafes, the D-pad looks */
+    in.lx = 0; button(IN_PAD + PAD_DRIGHT, 1); button(IN_PAD + PAD_DUP, 1);
     frame(0.033f);
     assert(out.value[ACT_LOOK_RIGHT] == 1.0f && out.value[ACT_LOOK_UP] == 1.0f && ((out.digital >> ACT_LOOK_UP) & 1u));
-    assert(!((out.digital >> ACT_FORWARD) & 1u));
-    button(IN_PAD + PAD_B, 0); button(IN_PAD + PAD_Y, 0); button(IN_PAD + PAD_DDOWN, 1);
+    assert(!((out.digital >> ACT_FORWARD) & 1u) && !HELD(ACT_MELEE) && !HELD(ACT_CROUCH));
+    button(IN_PAD + PAD_DRIGHT, 0); button(IN_PAD + PAD_DUP, 0); button(IN_PAD + PAD_DDOWN, 1);
     frame(0.033f);
-    assert(PRESSED(ACT_JUMP) && !HELD(ACT_LOOK_DOWN));   /* D-pad is the action diamond, same as southpaw */
+    assert(HELD(ACT_LOOK_DOWN) && !HELD(ACT_JUMP));   /* the D-pad down looks down, it no longer jumps */
+    button(IN_PAD + PAD_DDOWN, 0); button(IN_PAD + PAD_A, 1);
+    frame(0.033f);
+    assert(PRESSED(ACT_JUMP) && !HELD(ACT_LOOK_DOWN));   /* A is jump */
+    button(IN_PAD + PAD_A, 0); button(IN_PAD + PAD_X, 1);
+    frame(0.033f);
+    assert(PRESSED(ACT_RELOAD) && !HELD(ACT_LOOK_LEFT));   /* X is reload / use */
+    button(IN_PAD + PAD_X, 0); button(IN_PAD + PAD_B, 1);
+    frame(0.033f);
+    button(IN_PAD + PAD_B, 0);
+    frame(0.033f);
+    assert(PRESSED(ACT_MELEE));   /* B is the melee tap (on release) */
+    button(IN_PAD + PAD_B, 1); button(IN_PAD + PAD_L, 1);
+    frame(0.033f);
+    assert(HELD(ACT_GRENADE));   /* B + L throws a grenade */
+    button(IN_PAD + PAD_B, 0); button(IN_PAD + PAD_L, 0);
+    frame(0.033f);
+    button(IN_PAD + PAD_Y, 1);   /* Y: a tap crouches, a hold swaps */
+    frame(0.033f);
+    button(IN_PAD + PAD_Y, 0);
+    frame(0.033f);
+    assert(PRESSED(ACT_CROUCH));
 }
 
 static void test_face_move(void) {   /* the requested scheme: X left, Y forward, B right, A back, stick looks, D-pad has the old face actions */
@@ -206,16 +227,16 @@ static void test_keyboard_mouse(void) {
     button(IN_PAD + PAD_R, 0);
     frame(0.033f);
     /* extra classic map: D-pad up is both crouch and swap (tap crouch, hold swap), not in the keyboard map */
-    button(IN_PAD + PAD_DUP, 1);
+    button(IN_PAD + PAD_Y, 1);
     frame(0.033f);
     assert(!PRESSED(ACT_CROUCH) && !HELD(ACT_SWITCH_WEAPON));
-    button(IN_PAD + PAD_DUP, 0);
+    button(IN_PAD + PAD_Y, 0);
     frame(0.033f);
     assert(PRESSED(ACT_CROUCH) && !HELD(ACT_SWITCH_WEAPON));
-    button(IN_PAD + PAD_DUP, 1);
+    button(IN_PAD + PAD_Y, 1);
     frame(0.5f);
     assert(HELD(ACT_SWITCH_WEAPON) && !PRESSED(ACT_CROUCH));
-    button(IN_PAD + PAD_DUP, 0);
+    button(IN_PAD + PAD_Y, 0);
     frame(0.033f);
     assert(!PRESSED(ACT_CROUCH) && !HELD(ACT_SWITCH_WEAPON));
     /* the keyboard's own inputs stay immediate beside the paired pad button */
@@ -232,20 +253,20 @@ static void test_keyboard_mouse(void) {
 static void test_remap(void) {
     char text[64];
     begin(SCHEME_CLASSIC);
-    controls_bind(&map, ACT_JUMP, 0, IN_PAD + PAD_A);
+    controls_bind(&map, ACT_JUMP, 0, IN_PAD + PAD_DDOWN);
     controls_bind(&map, ACT_JUMP, 1, IN_KEY + KEY_SPACE);
     controls_binding_text(&map, ACT_JUMP, text, sizeof(text));
-    assert(!strcmp(text, "A / SPACE"));
-    button(IN_PAD + PAD_DDOWN, 1);
+    assert(!strcmp(text, "D-PAD DOWN / SPACE"));
+    button(IN_PAD + PAD_A, 1);
     frame(0.033f);
-    assert(!HELD(ACT_JUMP));              /* D-pad down no longer jumps */
-    button(IN_PAD + PAD_DDOWN, 0); button(IN_PAD + PAD_A, 1);
+    assert(!HELD(ACT_JUMP));              /* A no longer jumps */
+    button(IN_PAD + PAD_A, 0); button(IN_PAD + PAD_DDOWN, 1);
     frame(0.033f);
     assert(HELD(ACT_JUMP));
     controls_binding_text(&map, ACT_GRENADE, text, sizeof(text));
-    assert(!strcmp(text, "L TRIGGER + D-PAD RIGHT"));
+    assert(!strcmp(text, "L TRIGGER + B"));
     controls_binding_text(&map, ACT_SWITCH_GRENADE, text, sizeof(text));
-    assert(!strcmp(text, "R TRIGGER + D-PAD RIGHT"));
+    assert(!strcmp(text, "R TRIGGER + B"));
     controls_bind(&map, ACT_GRENADE, 0, 0);
     controls_bind(&map, ACT_GRENADE, 1, 0);
     controls_binding_text(&map, ACT_GRENADE, text, sizeof(text));

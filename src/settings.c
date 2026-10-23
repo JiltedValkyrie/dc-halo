@@ -1,7 +1,8 @@
 #include "settings.h"
 #include <string.h>
 
-#define VERSION 38   /* v38 (user 2026-10-22; v36 was reserved for it, 47's Balanced took v37): AGE 0..99 (0 = OFF) in its own byte 320 (the blob grows from 320 to 321 bytes: a VMU file is 512 byte
+#define VERSION 38   /* (2026-10-23, no version step: a save whose CLASSIC map is still exactly the old default, face buttons looking and the D-pad the action diamond, loads the swapped default; a remapped one is kept, see settings_unpack.)
+                      * v38 (user 2026-10-22; v36 was reserved for it, 47's Balanced took v37): AGE 0..99 (0 = OFF) in its own byte 320 (the blob grows from 320 to 321 bytes: a VMU file is 512 byte
                       * blocks, so it stays one block); it replaces v35's CHEST MOTION OFF / NORMAL / HIGH (bits 1-2 of byte 319): v35-37 OFF -> 0, NORMAL -> 30 (the default), HIGH -> 99;
                       * a v30-34 ON -> 30, OFF -> 0; older saves 30. Bits 1-2 of byte 319 are no longer written.
                       * v37 (user 2026-10-22): BALANCED = OBJECT DISTANCE 16 wu (was 24), OBJECT SHADOWS FAIRY (was FOGGY HILL), REFLECTION DISTANCE 12 wu (was 24); every other knob unchanged.
@@ -325,6 +326,11 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
                 m->controls.maps[s].slot[i ? ACT_SWITCH_GRENADE : ACT_GRENADE][0].modifier = (uint16_t)(p[0] | p[1] << 8);
                 p += 2;
             }
+    }
+    if (version >= 2) {   /* the CLASSIC swap of the D-pad and the face buttons (2026-10-23) reaches a save that never remapped it; by content, so no version step */
+        controls_map_t legacy;
+        controls_classic_defaults_v38(&legacy);
+        if (!memcmp(&legacy, &m->controls.maps[SCHEME_CLASSIC], sizeof(legacy))) controls_scheme_defaults(&m->controls.maps[SCHEME_CLASSIC], SCHEME_CLASSIC);
     }
     if (version == 9) {
         static const int current_preset_of_old[3] = { VIDEO_PRESET_PERFORMANCE, VIDEO_PRESET_DEFAULT, VIDEO_PRESET_XTREME };

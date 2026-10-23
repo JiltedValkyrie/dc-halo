@@ -23,21 +23,21 @@ scheme in use, BUTTON GUIDE lists what every action is bound to right now. Setti
 | --- | --- | --- | --- | --- |
 | Move forward / back | Stick up / down | Y / A | Left stick up / down | W / S |
 | Strafe left / right | Stick left / right | X / B | Left stick left / right | A / D |
-| Look left / right | X / B | Stick | Second stick | Mouse |
-| Look up / down | Y / A | Stick | Second stick | Mouse |
-| Jump | D-pad down | D-pad down | A | Space |
-| Reload / action (use) | D-pad left | D-pad left | X | R |
-| Crouch (tap) / swap weapon (hold) | D-pad up | D-pad up | D-pad down (crouch toggle) / Y (swap) | Left Ctrl or C / Wheel or 1 |
-| Melee (tap) | D-pad right | D-pad right | B | F or mouse side button |
+| Look left / right | D-pad left / right | Stick | Second stick | Mouse |
+| Look up / down | D-pad up / down | Stick | Second stick | Mouse |
+| Jump | A | D-pad down | A | Space |
+| Reload / action (use) | X | D-pad left | X | R |
+| Crouch (tap) / swap weapon (hold) | Y | D-pad up | D-pad down (crouch toggle) / Y (swap) | Left Ctrl or C / Wheel or 1 |
+| Melee (tap) | B | D-pad right | B | F or mouse side button |
 | Fire | R trigger | R trigger | R trigger | Left mouse button |
 | Zoom | L trigger | L trigger | L trigger | Z or middle mouse button |
 | Throw grenade | melee button + L | melee button + L | D-pad left | Right mouse button or G |
 | Grenade type | melee button + R | melee button + R | D-pad right | X |
 | Pause | START | START | START | Escape |
 
-* **Classic (Stick Moves)** and **Southpaw (Stick Looks)** share every action except move vs look: Classic walks with the stick and looks with Y/A/X/B; Southpaw walks with the face diamond and looks with the stick. D-pad is the same action diamond on both (down jump, left reload/use, right melee, up tap crouch / hold swap).
+* **Classic (Stick Moves)** and **Southpaw (Stick Looks)** are mirror images (user 2026-10-23: the D-pad and the face buttons swapped on Classic): Classic walks with the stick, looks with the D-pad and has the action diamond on the face buttons (A jump, X reload/use, B melee, Y tap crouch / hold swap); Southpaw walks with the face diamond, looks with the stick and has the same actions on the D-pad (down jump, left reload/use, right melee, up tap crouch / hold swap). Both use one stick and the D-pad or the face buttons together, so you can walk and look at once. A saved Classic map that was never remapped loads the new layout; a remapped one is kept. The Dreamcast Magic model viewer has one layout for every single stick scheme, Classic and Southpaw alike: the old Classic (stick moves the pivot, face buttons orbit, D-pad turns the model); Southpaw is for gameplay only. Dual stick keeps its own.
 * **Dual stick** needs a Maple adapter that reports the second stick. D-pad is grenades and crouch (up unused); no strafe or look on the D-pad. Crouch on D-pad down toggles; Y only swaps.
-* **Action / use** is the reload button (OpenCE `_button_action_reload` / `_unit_control_action_bit`: D-pad left on Classic and Southpaw, X on Dual stick). Wall health and overshield kits prompt with that button (they sit above the walk-over band, so jump no longer collects them). Floor kits still pick up by walking over. Vehicles and weapon-swap holds use the same button, and so does a **device control** you look at from close by (a30's cave: "Press [action] to activate light bridge", once; OpenCE `player_examine_nearby_device` -> `device_touched`). A control on offer outranks a vehicle seat and a weapon swap, and the press that uses it does not also reload.
+* **Action / use** is the reload button (OpenCE `_button_action_reload` / `_unit_control_action_bit`: X on Classic and Dual stick, D-pad left on Southpaw). Wall health and overshield kits prompt with that button (they sit above the walk-over band, so jump no longer collects them). Floor kits still pick up by walking over. Vehicles and weapon-swap holds use the same button, and so does a **device control** you look at from close by (a30's cave: "Press [action] to activate light bridge", once; OpenCE `player_examine_nearby_device` -> `device_touched`). A control on offer outranks a vehicle seat and a weapon swap, and the press that uses it does not also reload.
 * **A keyboard or mouse that is plugged in works on every scheme**, beside the pad, with the Keyboard + mouse layout below (nothing to switch; unplugged, it does nothing). The scheme's own bindings and REMAP CONTROLS apply to the pad only.
 * **Keyboard + mouse** uses OpenCE's own defaults (OpenCE `port/linux/README.md` "Controls"; its "Mouse Left" etc.). The first gamepad
   still plays beside it, with the classic layout, as OpenCE adds the first gamepad to the keyboard. Mouse look is direct, 0.0022 rad per
@@ -68,7 +68,7 @@ two. The grenade type button cycles fragmentation / plasma (the HUD count follow
 itself). Zoom ends on a reload, a hit, a grenade throw, a pickup or swap and a weapon switch. The sniper zooms 2x then 8x.
 
 In a vehicle (a30 Warthogs, [VEHICLES.md](VEHICLES.md) "Driver mode"): walk to a seat (within about 1 wu of its door) and the hud message `enter_vehicle` ("Press <reload button> to <seat word> the <vehicle>", the words from the tag strings) replaces the weapon swap prompt; the
-press takes the seat (the reload button is OpenCE's action button; D-pad left on Classic and Southpaw, X on Dual stick, R on Keyboard + mouse). Wall health kits use that same press. Seated, the same physical controls read like this
+press takes the seat (the reload button is OpenCE's action button; X on Classic and Dual stick, D-pad left on Southpaw, R on Keyboard + mouse). Wall health kits use that same press. Seated, the same physical controls read like this
 (`controls_vehicle_map`, `tests/controls_test.c`):
 
 | Action | In the driver's seat |

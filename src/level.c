@@ -20052,7 +20052,12 @@ int level_gallery(const controls_t *controls, const video_t *video) {
         default_controls_ready = 1;
     }
     const controls_t *ctl = controls ? controls : &default_controls;
-    const controls_map_t *map = &ctl->maps[ctl->scheme];
+    /* The model viewer has ONE layout for every single stick scheme (user 2026-10-23: "any Dreamcast single stick gets the old classic including southpaw; southpaw is for in game only"):
+     * the old CLASSIC, the stick moves the pivot, the face buttons orbit, the D-pad turns the model and carries the viewer's actions, whatever the gameplay CLASSIC or SOUTHPAW are. DUAL STICK keeps its own. */
+    static controls_map_t gallery_classic_map;
+    const int gallery_single_stick = ctl->scheme == SCHEME_CLASSIC || ctl->scheme == SCHEME_FACE_MOVE;
+    if (gallery_single_stick) controls_classic_defaults_v38(&gallery_classic_map);
+    const controls_map_t *map = gallery_single_stick ? &gallery_classic_map : &ctl->maps[ctl->scheme];
     const unsigned entry_map = map_current();   /* put back on the way out */
     /* The gallery video profile (gallery.h): every VIDEO knob at its top value on this mode's own copy; the menu's settings are untouched.
      * The PVR set-up opens the shadow modifier list (131 KB of VRAM at 640x480, 262 KB with 2X) for the SHADOW row's default, WORLD SERIES (LOW). */
@@ -20128,7 +20133,11 @@ int level_gallery(const controls_t *controls, const video_t *video) {
         controls_input_t cin;
         controls_dc_poll(&cin, dt);
         controls_out_t co;
-        controls_eval(map, ctl->scheme == SCHEME_KEY_MOUSE ? controls_key_mouse_pad_map() : controls_keyboard_mouse_extra_map(), &cin, &cstate, dt, &co);
+        {
+            static controls_map_t gallery_pad_map;   /* KEYBOARD + MOUSE: the viewer's pad is the old CLASSIC layout too */
+            if (ctl->scheme == SCHEME_KEY_MOUSE) controls_classic_defaults_v38(&gallery_pad_map);
+            controls_eval(map, ctl->scheme == SCHEME_KEY_MOUSE ? &gallery_pad_map : controls_keyboard_mouse_extra_map(), &cin, &cstate, dt, &co);
+        }
         unsigned menu_edge = menu_in & ~prev_menu;
         const unsigned lr_now = menu_in & (INPUT_LEFT | INPUT_RIGHT);
         if (lr_now != (prev_menu & (INPUT_LEFT | INPUT_RIGHT))) lr_since = now;   /* LEFT / RIGHT pressed, changed or let go: the hold starts again */

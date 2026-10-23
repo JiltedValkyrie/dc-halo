@@ -87,6 +87,7 @@ void controls_scheme_defaults(controls_map_t *map, int scheme);
 const controls_map_t *controls_key_mouse_pad_map(void);
 /* The extra map every pad scheme evaluates beside the player's own: the keyboard and mouse defaults (unplugged devices read zero). */
 const controls_map_t *controls_keyboard_mouse_extra_map(void);
+void controls_classic_defaults_v38(controls_map_t *m);   /* the CLASSIC layout before 2026-10-23, for the settings migration (settings.c) */
 
 void controls_state_reset(controls_state_t *state);
 /* One frame. extra may be NULL. dt in seconds. */

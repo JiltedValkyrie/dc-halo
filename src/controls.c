@@ -134,22 +134,41 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
         set(m, ACT_SWITCH_WEAPON, MOUSE(MOUSE_WHEEL_ANY), KEY(0x1e));   /* wheel either way, 1 */
         set(m, ACT_SWITCH_GRENADE, KEY(0x1b), 0);                 /* X */
         break;
-    default:   /* SCHEME_CLASSIC (STICK MOVES): same D-pad actions as southpaw; stick walks, face buttons look */
+    default:   /* SCHEME_CLASSIC (STICK MOVES; user 2026-10-23: swap the D-pad and the face buttons): the stick walks, the D-pad looks, the face diamond is the action diamond
+                * (Y tap crouch / hold swap, A jump, X reload / use, B melee) */
         set(m, ACT_FORWARD, PAD(PAD_LS_UP), 0);
         set(m, ACT_BACK, PAD(PAD_LS_DOWN), 0);
         set(m, ACT_STRAFE_LEFT, PAD(PAD_LS_LEFT), 0);
         set(m, ACT_STRAFE_RIGHT, PAD(PAD_LS_RIGHT), 0);
-        set(m, ACT_LOOK_UP, PAD(PAD_Y), 0);
-        set(m, ACT_LOOK_DOWN, PAD(PAD_A), 0);
-        set(m, ACT_LOOK_LEFT, PAD(PAD_X), 0);
-        set(m, ACT_LOOK_RIGHT, PAD(PAD_B), 0);
-        set(m, ACT_JUMP, PAD(PAD_DDOWN), 0);
-        set(m, ACT_RELOAD, PAD(PAD_DLEFT), 0);
-        set(m, ACT_SWITCH_WEAPON, PAD(PAD_DUP), 0);
-        set(m, ACT_CROUCH, PAD(PAD_DUP), 0);
-        pad_actions(m, PAD(PAD_DRIGHT));
+        set(m, ACT_LOOK_UP, PAD(PAD_DUP), 0);
+        set(m, ACT_LOOK_DOWN, PAD(PAD_DDOWN), 0);
+        set(m, ACT_LOOK_LEFT, PAD(PAD_DLEFT), 0);
+        set(m, ACT_LOOK_RIGHT, PAD(PAD_DRIGHT), 0);
+        set(m, ACT_JUMP, PAD(PAD_A), 0);
+        set(m, ACT_RELOAD, PAD(PAD_X), 0);
+        set(m, ACT_SWITCH_WEAPON, PAD(PAD_Y), 0);
+        set(m, ACT_CROUCH, PAD(PAD_Y), 0);
+        pad_actions(m, PAD(PAD_B));
         break;
     }
+}
+
+/* The CLASSIC layout before 2026-10-23 (face buttons looked, the D-pad was the action diamond): settings.c replaces a saved CLASSIC map that still equals it. */
+void controls_classic_defaults_v38(controls_map_t *m) {
+    memset(m, 0, sizeof(*m));
+    set(m, ACT_FORWARD, PAD(PAD_LS_UP), 0);
+    set(m, ACT_BACK, PAD(PAD_LS_DOWN), 0);
+    set(m, ACT_STRAFE_LEFT, PAD(PAD_LS_LEFT), 0);
+    set(m, ACT_STRAFE_RIGHT, PAD(PAD_LS_RIGHT), 0);
+    set(m, ACT_LOOK_UP, PAD(PAD_Y), 0);
+    set(m, ACT_LOOK_DOWN, PAD(PAD_A), 0);
+    set(m, ACT_LOOK_LEFT, PAD(PAD_X), 0);
+    set(m, ACT_LOOK_RIGHT, PAD(PAD_B), 0);
+    set(m, ACT_JUMP, PAD(PAD_DDOWN), 0);
+    set(m, ACT_RELOAD, PAD(PAD_DLEFT), 0);
+    set(m, ACT_SWITCH_WEAPON, PAD(PAD_DUP), 0);
+    set(m, ACT_CROUCH, PAD(PAD_DUP), 0);
+    pad_actions(m, PAD(PAD_DRIGHT));
 }
 
 /* Unadvertised second look keys for pure keyboard play: I J K L (HID 0x0c 0x0d 0x0e 0x0f) in the look actions' second slot of the two
