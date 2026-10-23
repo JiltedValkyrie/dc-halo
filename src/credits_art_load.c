@@ -49,8 +49,10 @@ unsigned credits_art_open(const char *path, credits_motion_t motion[CREDITS_ART_
             return 0;
         }
     }
-    for (unsigned i = 0; i < art.count; i++)
-        motion[i] = (credits_motion_t){ art.row[i].zoom0, art.row[i].zoom1, art.row[i].drift_x, art.row[i].drift_y };
+    for (unsigned i = 0; i < art.count; i++) {
+        memcpy(motion[i].start, art.row[i].start, sizeof(motion[i].start));
+        memcpy(motion[i].end, art.row[i].end, sizeof(motion[i].end));
+    }
     printf("CREDITS ART: %u pictures, 2 slots of %u KB\n", art.count, (unsigned)(biggest / 1024));
     return art.count;
 }
@@ -59,7 +61,7 @@ static void finish(slot_t *s, unsigned index) {
     const credits_art_row_t *row = &art.row[index];
     pvr_poly_cxt_t cxt;
     const uint32_t format = PVR_TXRFMT_RGB565 | PVR_TXRFMT_TWIDDLED | (row->format == CREDITS_ART_VQ ? PVR_TXRFMT_VQ_ENABLE : 0);
-    pvr_poly_cxt_txr(&cxt, PVR_LIST_TR_POLY, format, CREDITS_ART_SIDE, CREDITS_ART_SIDE, s->memory, PVR_FILTER_BILINEAR);
+    pvr_poly_cxt_txr(&cxt, PVR_LIST_TR_POLY, format, row->width, row->height, s->memory, PVR_FILTER_BILINEAR);
     cxt.gen.culling = PVR_CULLING_NONE;
     cxt.depth.comparison = PVR_DEPTHCMP_ALWAYS;
     cxt.depth.write = PVR_DEPTHWRITE_DISABLE;

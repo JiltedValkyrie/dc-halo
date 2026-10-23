@@ -136,8 +136,8 @@ static void art_picture(void *user, const credits_view_t *v) {
     const pvr_poly_hdr_t *header = credits_art_header((unsigned)v->index);
     if (!header) return;   /* not resident (yet): the roll never waits for a picture */
     pvr_prim((void *)header, sizeof(*header));
-    const float x[4] = { v->x, v->x + v->w, v->x, v->x + v->w }, y[4] = { v->y, v->y, v->y + v->h, v->y + v->h };
-    const float u[4] = { 0.0f, 1.0f, 0.0f, 1.0f }, w[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
+    const float x[4] = { 0.0f, 640.0f, 0.0f, 640.0f }, y[4] = { 0.0f, 0.0f, 480.0f, 480.0f };   /* the picture covers the screen: its window is the texture coordinates */
+    const float u[4] = { v->u0, v->u1, v->u0, v->u1 }, w[4] = { v->v0, v->v0, v->v1, v->v1 };
     const uint32_t color = argb(v->alpha, 0xffffff);
     pvr_vertex_t vertex;
     memset(&vertex, 0, sizeof(vertex));
@@ -175,6 +175,7 @@ void credits_roll(const char *audio_path, int volume) {
     const uint64_t start = timer_ms_gettime64();
     uint64_t previous_frame = start;
     uint32_t worst_frame_ms = 0;
+    int late_warned = -1;   /* a picture that was not resident when its fade began is logged once */
     unsigned previous[4] = { ~0u, ~0u, ~0u, ~0u };   /* a button already held when the roll starts is no press */
     credits_frame_t f;
     do {
@@ -195,7 +196,9 @@ void credits_roll(const char *audio_path, int volume) {
         pvr_wait_ready(); pvr_scene_begin(); pvr_list_begin(PVR_LIST_TR_POLY);
         if (pictures && f.background > 0.0f) {   /* the carousel and the menu style column */
             credits_view_t views[2];
-            if (credits_art_views(motion, pictures, t, views)) credits_art_pump((unsigned)views[0].index);
+            const unsigned shown = credits_art_views(motion, pictures, t, views);
+            if (shown) credits_art_pump((unsigned)views[0].index);
+            if (shown == 2 && !credits_art_header((unsigned)views[1].index) && late_warned != views[1].index) { late_warned = views[1].index; printf("CREDITS ART: picture %d is not resident at its fade in (t %.1f)\n", views[1].index, t); }
             credits_draw_art(&sink, motion, pictures, t, f.background);
             credits_draw_column(&sink, t, f.background);
         } else if (!pictures && f.background > 0.0f) { draw_background(f.background, t); draw_text(t, 1.0f); }

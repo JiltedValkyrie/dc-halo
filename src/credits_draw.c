@@ -1,4 +1,5 @@
 #include "credits_draw.h"
+#include "credits_art.h"
 
 static float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 static float lerpf(float a, float b, float k) { return a + (b - a) * k; }
@@ -9,17 +10,21 @@ static uint32_t fade(uint32_t argb, float a) {
     return (uint32_t)(k + 0.5f) << 24 | (argb & 0x00ffffffu);
 }
 
-/* one picture's quad: its own turn runs from its crossfade start to the next picture's (the last one to the end of the span) */
+static float smooth(float k) { k = clampf(k, 0.0f, 1.0f); return k * k * (3.0f - 2.0f * k); }
+
+float credits_art_alpha(float background) { return smooth(background); }
+
+/* one picture's view: its window, eased between its two windows over its own turn */
 static void view_of(const credits_motion_t *m, unsigned index, unsigned count, float period, float t, float alpha, credits_view_t *v) {
     const float start = index ? (float)index * period - CREDITS_ART_FADE : 0.0f;
     const float end = index + 1 < count ? (float)(index + 1) * period : CREDITS_ART_SPAN;
-    const float s = clampf((t - start) / (end - start), 0.0f, 1.0f);
-    const float zoom = lerpf((float)m->zoom0 / 256.0f, (float)m->zoom1 / 256.0f, s);
+    const float s = smooth((t - start) / (end - start));
+    const float unit = (float)CREDITS_ART_UNIT;
+    float w[4];
+    for (int k = 0; k < 4; k++) w[k] = lerpf((float)m->start[k], (float)m->end[k], s) / unit;
     v->index = (int)index;
     v->alpha = alpha;
-    v->w = 640.0f * zoom; v->h = 480.0f * zoom;
-    v->x = 320.0f - v->w * 0.5f + (float)m->drift_x * s;
-    v->y = 240.0f - v->h * 0.5f + (float)m->drift_y * s;
+    v->u0 = w[0]; v->v0 = w[1]; v->u1 = w[0] + w[2]; v->v1 = w[1] + w[3];
 }
 
 unsigned credits_art_views(const credits_motion_t *motion, unsigned count, float t, credits_view_t out[2]) {
@@ -29,7 +34,7 @@ unsigned credits_art_views(const credits_motion_t *motion, unsigned count, float
     if (i >= count) i = count - 1;
     view_of(&motion[i], i, count, period, t, 1.0f, &out[0]);
     if (i + 1 < count && t >= (float)(i + 1) * period - CREDITS_ART_FADE) {
-        view_of(&motion[i + 1], i + 1, count, period, t, clampf((t - ((float)(i + 1) * period - CREDITS_ART_FADE)) / CREDITS_ART_FADE, 0.0f, 1.0f), &out[1]);
+        view_of(&motion[i + 1], i + 1, count, period, t, smooth((t - ((float)(i + 1) * period - CREDITS_ART_FADE)) / CREDITS_ART_FADE), &out[1]);
         return 2;
     }
     return 1;
@@ -38,6 +43,7 @@ unsigned credits_art_views(const credits_motion_t *motion, unsigned count, float
 void credits_draw_art(const credits_sink_t *s, const credits_motion_t *motion, unsigned count, float t, float alpha) {
     credits_view_t views[2];
     const unsigned n = credits_art_views(motion, count, t, views);
+    alpha = credits_art_alpha(alpha);
     for (unsigned i = 0; i < n; i++) {
         views[i].alpha *= alpha;
         if (views[i].alpha > 0.0f) s->picture(s->base.user, &views[i]);
@@ -46,6 +52,8 @@ void credits_draw_art(const credits_sink_t *s, const credits_motion_t *motion, u
 
 void credits_draw_column(const credits_sink_t *sink, float t, float alpha) {
     const mw_sink_t *s = &sink->base;
+    const float shown = alpha;   /* the strip's own threshold reads the roll's opacity, the rest the eased one */
+    alpha = credits_art_alpha(alpha);
     /* the scrim: solid, then fading out to the right */
     s->rect(s->user, 0, 0, CREDITS_COLUMN_SOLID, 480, fade(MW_SCRIM, alpha));
     sink->gradient(s->user, CREDITS_COLUMN_SOLID, 0, 120, 480, fade(MW_SCRIM, alpha), fade(MW_SCRIM, 0.0f));
@@ -67,5 +75,5 @@ void credits_draw_column(const credits_sink_t *sink, float t, float alpha) {
         }
     }
     static const mw_hint_t skip[2] = { { MW_BTN_START, "SKIP" }, { MW_BTN_B, "SKIP" } };
-    if (alpha > 0.5f) mw_help_strip(s, skip, 2, CREDITS_COLUMN_X, 610, 432, 408, 640);   /* gone with the art: the finale is its own picture */
+    if (shown > 0.5f) mw_help_strip(s, skip, 2, CREDITS_COLUMN_X, 610, 432, 408, 640);   /* gone with the art: the finale is its own picture */
 }
