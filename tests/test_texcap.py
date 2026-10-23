@@ -27,7 +27,7 @@ class TexCapTests(unittest.TestCase):
 
     def test_only_performance_preset_turns_it_on(self):
         text = self.level()
-        self.assertIn("tex_cap_on = video && video_preset_of(video) == VIDEO_PRESET_PERFORMANCE", text)
+        self.assertIn("tex_cap_on = video && (video_preset_of(video) == VIDEO_PRESET_PERFORMANCE", text)
         self.assertIn("#define VIDEO_PRESET_PERFORMANCE 0", (ROOT / "src/menu.h").read_text(encoding="utf8"))
 
     def test_scope_is_actors_and_landscape(self):

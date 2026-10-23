@@ -79,7 +79,7 @@ int main(void) {
     a.video.object_lighting = VIDEO_LIGHTING_SIMPLE; a.video.object_shadows = 3; a.video.reflection_distance = 5; a.video.object_distance = 4;
     a.video.armour_detail = 0;
     settings_pack(&a, blob);
-    assert(blob[4] == 31 && blob[318] == 4 && blob[319] == 2 && blob[304] == 30 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
+    assert(blob[4] == 32 && blob[318] == 4 && blob[319] == 2 && blob[304] == 30 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
            blob[310] == VIDEO_REFL_BASIC && blob[311] == VIDEO_REFL_OFF && blob[312] == VIDEO_REFL_FULL && blob[313] == 0x10 && blob[314] == 0x32 &&   /* the default VMU screens, a nibble each */
            blob[315] == VIDEO_LIGHTING_SIMPLE && blob[316] == 3 && blob[317] == 5);
     menu_init(&b);
@@ -281,7 +281,7 @@ int main(void) {
            video_detail_distance[0] == 0.0f);
     /* versions 1-3 stored a render scale index: 100% (5) is 640x480, every lower scale the 320x240 video mode; the old 66%
      * default (index 3, versions 1-2) becomes 640x480 */
-    blob[12] = 3;
+    blob[4] = 2; blob[12] = 3;
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == VIDEO_RES_DEFAULT);
     blob[4] = 3;
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 0);
@@ -291,7 +291,7 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 0);
     blob[12] = 1;
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 1);
-    blob[4] = 32;
+    blob[4] = 33;
     assert(settings_unpack(&b, blob, sizeof(blob)) == -1);   /* a newer version is refused */
     blob[4] = 2;
     assert(settings_unpack(&b, blob, SETTINGS_SIZE - 1) == -1);
@@ -511,7 +511,7 @@ int main(void) {
     a.video.object_shadows = VIDEO_SHADOW_SOFT_FULL;
     settings_pack(&a, blob);
     menu_init(&b);
-    assert(blob[4] == 31 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT);
+    assert(blob[4] == 32 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT);
     a.video.object_shadows = VIDEO_SHADOW_SOFT_LIGHT;
     settings_pack(&a, blob);
     menu_init(&b);
@@ -520,7 +520,7 @@ int main(void) {
     a.video.object_shadows = VIDEO_SHADOW_WORLD_SERIES;
     settings_pack(&a, blob);
     menu_init(&b);
-    assert(blob[4] == 31 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_WORLD_SERIES && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
+    assert(blob[4] == 32 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_WORLD_SERIES && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
     video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
     settings_pack(&a, blob);
     menu_init(&b);
@@ -553,7 +553,7 @@ int main(void) {
         assert(a.video.chest_motion == 1);
         a.video.armour_detail = 1; a.video.chest_motion = 1;
         settings_pack(&a, blob);
-        assert(blob[4] == 31 && blob[319] == 3);
+        assert(blob[4] == 32 && blob[319] == 3);
         a.video.chest_motion = 0;
         settings_pack(&a, blob);
         assert(blob[319] == 1);
@@ -608,6 +608,42 @@ int main(void) {
         }
         menu_init(&b);
         assert(b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && VIDEO_SHADOW_DEFAULT == VIDEO_SHADOW_FOGGY_HILL);   /* RESTORE DEFAULTS / a new save */
+    }
+    /* v32 SCREEN SHAPE: the old on/off byte 11 (0 off, 1 on) becomes 4:3 / 16:9 on every older version; v32 holds the shape itself */
+    {
+        for (int old = 2; old <= 31; old++)
+            for (int on = 0; on <= 1; on++) {
+                menu_init(&a);
+                settings_pack(&a, blob);
+                blob[4] = (uint8_t)old; blob[11] = (uint8_t)on;
+                menu_init(&b);
+                assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.widescreen == (on ? VIDEO_SHAPE_169 : VIDEO_SHAPE_43));
+            }
+        for (int shape = 0; shape < VIDEO_SHAPE_COUNT; shape++) {
+            menu_init(&a);
+            a.video.widescreen = shape;
+            settings_pack(&a, blob);
+            assert(blob[4] == 32 && blob[11] == shape);
+            menu_init(&b);
+            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.widescreen == shape);
+        }
+        /* 768x480 round trips with its rules: 2X anti-aliasing off, no 4:3 (a hand-edited blob is corrected on load) */
+        menu_init(&a);
+        a.video.res_index = VIDEO_RES_WIDE; a.video.widescreen = VIDEO_SHAPE_169; a.video.anti_aliasing = VIDEO_AA_OFF;
+        settings_pack(&a, blob);
+        assert(blob[12] == VIDEO_RES_WIDE);
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == VIDEO_RES_WIDE && b.video.widescreen == VIDEO_SHAPE_169 && b.video.anti_aliasing == VIDEO_AA_OFF);
+        blob[11] = VIDEO_SHAPE_43;
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == VIDEO_RES_WIDE && b.video.widescreen == VIDEO_SHAPE_1610);
+        /* an older save (v31, 640x480, 16:9 on) keeps everything else and the res */
+        menu_init(&a);
+        a.video.res_index = 0;
+        settings_pack(&a, blob);
+        blob[4] = 31; blob[11] = 1;
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 0 && b.video.widescreen == VIDEO_SHAPE_169);
     }
     puts("Settings pack/unpack, clamping and rejection: PASS");
     return 0;

@@ -61,7 +61,7 @@ typedef struct {int front,back; uint32_t first_vert,vert_count;} bsp_portal;
 static bsp_portal portals[1]={{0,1,0,3}};
 static float verts[9]={-.5f,-.5f,-2, .5f,-.5f,-2, 0,.5f,-2};
 static const float *portal_verts=verts;
-static float cluster_rect[256][4], focal=240, xsq=1, near_z=.01f;
+static float cluster_rect[256][4], focal=240, xsq=1, view_half_w=320, near_z=.01f;
 /* Identity view: test input already in eye coordinates. */
 typedef struct {float x,y,z;} shz_vec3_t;
 static int view_mat;

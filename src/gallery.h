@@ -346,7 +346,7 @@ static inline void gallery_video_profile(video_t *out, const video_t *player) {
     memset(&v, 0, sizeof(v));
     v.widescreen = player ? player->widescreen : 0;                          /* DISPLAY: the player's TV */
     v.hud_margin = player ? player->hud_margin : HUD_MARGIN_DEFAULT;          /* DISPLAY: the player's TV */
-    v.res_index = VIDEO_RES_COUNT - 1;                                        /* DISPLAY: 640x480 */
+    v.res_index = VIDEO_RES_DEFAULT;                                          /* DISPLAY: 640x480 */
     v.anti_aliasing = VIDEO_AA_COUNT - 1;                                     /* EFFECTS: 2X */
     v.draw_distance = VIDEO_DRAW_COUNT - 1;                                   /* WORLD: 100% */
     v.detail_distance = VIDEO_DETAIL_DISTANCE_COUNT - 1;                      /* WORLD: 24 wu */

@@ -61,7 +61,7 @@ static void quad4(const float x[4], const float y[4], const uint32_t c[4], float
     memset(&v, 0, sizeof(v));
     for (int i = 0; i < 4; i++) {
         v.flags = i == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-        v.x = x[i] * hud_scale_x; v.y = y[i] * hud_scale; v.z = z; v.argb = c[i];
+        v.x = x[i] * hud_scale_x + hud_off; v.y = y[i] * hud_scale; v.z = z; v.argb = c[i];
         pvr_prim(&v, sizeof(v));
     }
 }
@@ -143,7 +143,7 @@ static void art_picture(void *user, const credits_view_t *v) {
     memset(&vertex, 0, sizeof(vertex));
     for (int i = 0; i < 4; i++) {
         vertex.flags = i == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-        vertex.x = x[i] * hud_scale_x; vertex.y = y[i] * hud_scale; vertex.z = 100.0f + 0.5f * (float)v->index;   /* later pictures nearer: the next fades in over the current */
+        vertex.x = x[i] * hud_scale_x + hud_off; vertex.y = y[i] * hud_scale; vertex.z = 100.0f + 0.5f * (float)v->index;   /* later pictures nearer: the next fades in over the current */
         vertex.u = u[i]; vertex.v = w[i]; vertex.argb = color;
         pvr_prim(&vertex, sizeof(vertex));
     }

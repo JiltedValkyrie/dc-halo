@@ -222,7 +222,7 @@ class Docs(unittest.TestCase):
         self.assertIn("| OBJECTS | Object detail, Object lighting, Object shadows, Armour detail, Chest motion |", controls)
         draw_c = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")   # video_row_text moved from main.c to menu_draw.c
         self.assertIn('*label = "CHEST MOTION"', draw_c)
-        self.assertIn("HALOCFG is version 30", controls)
+        self.assertIn("HALOCFG is version 32", controls)
 
 
 if __name__ == "__main__":

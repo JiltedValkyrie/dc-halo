@@ -10,8 +10,8 @@ typedef enum {
  * recreates afterwards. Names are basenames, e.g. x10; missing captures report
  * error. volume 0..255: mixed movie audio cannot split music/effects volume.
  * START or A skips; an already-held button must be released first. */
-video_result_t video_play(const char *name, int widescreen, int volume);
+video_result_t video_play(const char *name, float xsq, int volume);   /* xsq: the 640x480 frame's squeeze (menu.h video_xsq) */
 video_result_t video_check(const char *name);
 /* Compatibility for the title's original intro. */
-int intro_play(int widescreen);
+int intro_play(float xsq);
 #endif

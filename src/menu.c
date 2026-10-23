@@ -29,7 +29,23 @@ static void controls_defaults(menu_t *m) {
     for (int s = 0; s < CONTROLS_SCHEMES; s++) controls_scheme_defaults(&m->controls.maps[s], s);
 }
 
-const int video_res_width[VIDEO_RES_COUNT] = { 320, 640 };
+const int video_res_width[VIDEO_RES_COUNT] = { 320, 640, 768 };
+const int video_res_height[VIDEO_RES_COUNT] = { 240, 480, 480 };
+
+float video_xsq(int res_index, int shape) {
+    static const int frame_w[VIDEO_RES_COUNT] = { 4, 4, 8 }, frame_h[VIDEO_RES_COUNT] = { 3, 3, 5 };   /* 320x240 and 640x480 are 4:3, 768x480 is 8:5 = 16:10 */
+    static const int shape_w[VIDEO_SHAPE_COUNT] = { 4, 8, 16 }, shape_h[VIDEO_SHAPE_COUNT] = { 3, 5, 9 };
+    if (res_index < 0 || res_index >= VIDEO_RES_COUNT) res_index = VIDEO_RES_DEFAULT;
+    if (shape < 0 || shape >= VIDEO_SHAPE_COUNT) shape = VIDEO_SHAPE_43;
+    return (float)(frame_w[res_index] * shape_h[shape]) / (float)(frame_h[res_index] * shape_w[shape]);
+}
+
+/* The 768x480 rules, applied wherever the video options are set: 2X anti-aliasing off (its tiles double the frame's), the shape 16:10 or 16:9. */
+static void video_wide_fix(video_t *v) {
+    if (v->res_index != VIDEO_RES_WIDE) return;
+    v->anti_aliasing = VIDEO_AA_OFF;
+    if (v->widescreen == VIDEO_SHAPE_43) v->widescreen = VIDEO_SHAPE_1610;
+}
 /* Dreamcast performance options; the last (draw, particles) or 12 wu (detail) step is the behaviour before the options existed. */
 const float video_draw_scale[VIDEO_DRAW_COUNT] = { 0.3f, 0.35f, 0.4f, 0.45f, 0.5f, 0.55f, 0.6f, 0.65f, 0.7f, 0.75f, 0.8f, 0.85f, 0.9f, 0.95f, 1.0f };
 const int video_particle_cap[VIDEO_PARTICLE_COUNT] = { 32, 64, 128, 256 };   /* index 3 XTREME: the whole pool (fx.h FX_MAX) */
@@ -86,12 +102,13 @@ int video_preset_of(const video_t *v) { return video_preset_match(v, 0); }
 int video_preset_match(const video_t *v, int ignore_res) {
     for (int i = 0; i < VIDEO_PRESETS; i++) {
         const video_preset_t *p = &video_presets[i];
-        if ((ignore_res || v->res_index == p->res_index) && v->draw_distance == p->draw_distance && v->object_detail == p->object_detail &&
+        const int wide = v->res_index == VIDEO_RES_WIDE;   /* 768x480 keeps the preset (its resolution and the 2X anti-aliasing it forbids are the only differences) */
+        if ((ignore_res || wide || v->res_index == p->res_index) && v->draw_distance == p->draw_distance && v->object_detail == p->object_detail &&
             v->particles == p->particles && v->flash_objects == p->flash_objects && v->detail_distance == p->detail_distance &&
             v->bump_distance == p->bump_distance && v->object_distance == p->object_distance &&
             v->reflection_environment == p->reflection_environment && v->reflection_vehicles == p->reflection_vehicles &&
             v->reflection_armour == p->reflection_armour && v->object_lighting == p->object_lighting && v->object_shadows == p->object_shadows &&
-            v->reflection_distance == p->reflection_distance && v->anti_aliasing == p->anti_aliasing && v->armour_detail == p->armour_detail)
+            v->reflection_distance == p->reflection_distance && (wide || v->anti_aliasing == p->anti_aliasing) && v->armour_detail == p->armour_detail)
             return i;
     }
     return VIDEO_PRESET_CUSTOM;
@@ -155,7 +172,7 @@ void menu_sanitize(menu_t *m) {
     for (int s = 0; s < CONTROLS_SCHEMES; s++) controls_map_sanitize(&m->controls.maps[s]);
     m->controls.invert_y = m->controls.invert_y != 0;
     m->controls.look_sens = clamp(m->controls.look_sens, 1, 10);
-    m->video.widescreen = m->video.widescreen != 0;
+    m->video.widescreen = clamp(m->video.widescreen, 0, VIDEO_SHAPE_COUNT - 1);
     m->video.res_index = clamp(m->video.res_index, 0, VIDEO_RES_COUNT - 1);
     m->video.hud_margin = clamp(m->video.hud_margin, 0, HUD_MARGIN_MAX);
     m->video.draw_distance = clamp(m->video.draw_distance, 0, VIDEO_DRAW_COUNT - 1);
@@ -174,6 +191,7 @@ void menu_sanitize(menu_t *m) {
     m->video.anti_aliasing = clamp(m->video.anti_aliasing, 0, VIDEO_AA_COUNT - 1);
     m->video.armour_detail = m->video.armour_detail != 0;
     m->video.chest_motion = m->video.chest_motion != 0;
+    video_wide_fix(&m->video);
 }
 
 /* A stepped option row: LEFT/RIGHT step and stop at the ends (silent), A cycles and wraps. 0: nothing changed. */
@@ -232,6 +250,34 @@ const char *menu_help_line(const char *p, char line[MENU_HELP_COLUMNS + 1]) {
 }
 
 int menu_map_unlocked(unsigned map) { (void)map; return 1; }
+
+void menu_wide_result(menu_t *m, int accepted) {
+    m->wide_test = 0;
+    m->previous = ~0u;   /* the press that ended the test is not a menu press */
+    m->direction = 0;
+    if (!accepted) return;
+    m->video.res_index = VIDEO_RES_WIDE;
+    video_wide_fix(&m->video);
+    m->dirty = 1;
+}
+
+void menu_wide_test_begin(menu_t *m, uint64_t now) {
+    m->page = PAGE_WIDE_TEST;
+    m->wide_choice = 1;
+    m->wide_deadline = now + WIDE_TEST_MS;
+    m->previous = ~0u;   /* a button held from the menu is not a press here */
+    m->direction = 0;
+}
+
+int menu_wide_test_step(menu_t *m, unsigned input, uint64_t now) {
+    const unsigned pressed = input & ~m->previous;
+    m->previous = input;
+    if (now >= m->wide_deadline || (pressed & INPUT_BACK)) return 0;
+    if (pressed & INPUT_LEFT) m->wide_choice = 0;
+    if (pressed & INPUT_RIGHT) m->wide_choice = 1;
+    if (pressed & INPUT_ACCEPT) return m->wide_choice == 0;
+    return -1;
+}
 
 void menu_save_failed(menu_t *m, const char *why) {
     m->video = m->video_before;
@@ -482,14 +528,24 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 }
                 video_t pending = m->video;
                 video_apply_preset(&pending, next);
-                video_request(m, &pending, next == VIDEO_PRESET_XTREME);
+                if (m->video.res_index == VIDEO_RES_WIDE) { pending.res_index = VIDEO_RES_WIDE; video_wide_fix(&pending); }   /* 768x480 stays; XTREME's 320x240 is only a recommendation */
+                video_request(m, &pending, next == VIDEO_PRESET_XTREME && m->video.res_index != VIDEO_RES_WIDE);
                 break;
             }
-            case VROW_WIDESCREEN: m->video.widescreen ^= 1; break;
+            case VROW_WIDESCREEN: {   /* SCREEN SHAPE: 4:3, 16:10, 16:9 (768x480 offers the last two); LEFT/RIGHT stop at the ends, A cycles */
+                const int first = m->video.res_index == VIDEO_RES_WIDE ? VIDEO_SHAPE_1610 : VIDEO_SHAPE_43;
+                int shape = m->video.widescreen;
+                if (shape < first) shape = first;
+                int pos = shape - first, count = VIDEO_SHAPE_COUNT - first;
+                if (!step_option(&pos, count, movement, accept)) return MENU_SILENT;
+                m->video.widescreen = first + pos;
+                break;
+            }
             case VROW_RESOLUTION: {
                 if (!horizontal || m->campaign_active) return MENU_SILENT;   /* locked in a running game: no key does anything */
                 int index = m->video.res_index + ((movement & INPUT_RIGHT) ? 1 : -1);
                 if (index < 0 || index >= VIDEO_RES_COUNT) return MENU_SILENT;
+                if (index == VIDEO_RES_WIDE) { m->wide_test = 1; return MENU_ACCEPT; }   /* main.c runs the live test; the value waits for its ACCEPT */
                 video_t pending = m->video;
                 pending.res_index = index;
                 video_request(m, &pending, 0);
@@ -558,6 +614,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 break;
             case VROW_FLASHLIGHT: m->video.flash_objects ^= 1; break;
             case VROW_ANTI_ALIASING:
+                if (m->video.res_index == VIDEO_RES_WIDE) return MENU_SILENT;   /* greyed at 768x480: nothing changes it */
                 if (!step_option(&m->video.anti_aliasing, VIDEO_AA_COUNT, movement, accept)) return MENU_SILENT;
                 break;
         }
