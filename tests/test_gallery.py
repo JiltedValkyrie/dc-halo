@@ -185,8 +185,8 @@ class AnimationTests(unittest.TestCase):
 
     def test_row_drawer_fits_and_names_are_clean(self):
         row = function("gallery_row_draw")
-        self.assertIn("mw_text_fit(&sink, MW_FONT_ITEM,", row)
-        self.assertIn("gallery_row_value_room(w, gallery_text_width(GR_ITEM, label))", row)
+        self.assertIn("mw_text_fit(s, MW_FONT_ITEM,", row)
+        self.assertIn("gallery_row_value_room(w, (float)label_w)", row)   # the value takes the room the shrunk label leaves
         self.assertIn("pct * 70 / 100", row)   # the value shrinks to 70% of its role, then is cut with ..
         hud = function("gallery_hud_draw")
         self.assertIn("gallery_clip_label(gallery_clip_name(set, clip), clip_text", hud)
@@ -311,17 +311,20 @@ class PanelTests(unittest.TestCase):
             self.assertNotIn("hud_text(", body, name)   # sizes and colours live in gallery_roles, one table to restyle
         self.assertIn("GR_TITLE", LEVEL)
         self.assertIn("gallery_roles[GR_ROLES]", LEVEL)
-        self.assertIn("gallery_row_draw(", function("gallery_picker_draw"))   # the picker and the panel share one row drawer
+        self.assertIn("gallery_row_draw(", function("gallery_picker_draw"))   # the picker and the panel share one row drawer (the menus' list row)
         self.assertIn("gallery_row_draw(", function("gallery_hud_draw"))
 
-    def test_tab_strip_is_clipped_with_cues(self):
-        strip = function("gallery_tab_strip")
-        self.assertIn("gallery_tab_layout(", strip)
-        self.assertIn("gallery_ramp(", strip)   # the fade ramp
-        self.assertIn('"<"', strip)
-        self.assertIn('">"', strip)
+    def test_tab_strip_and_list_are_the_menus_widgets(self):
+        """The picker's tabs, list, scrollbar and help strip are menu_widgets through the HUD sink (the user, 2026-10-22: the same look as the menus)."""
         picker = function("gallery_picker_draw")
-        self.assertEqual(len(re.findall(r"gallery_tab_strip\(", picker)), 2)   # the tabs and the ENEMY sub-tabs
+        self.assertEqual(len(re.findall(r"mw_draw_tabs\(", picker)), 2)   # the tabs and the ENEMY sub-tabs: the tabs that fit, a chevron where more hide
+        for text in ("mw_list_window(heights,", "mw_scrollbar_layout(&bar,", "mw_scrollbar_draw(s, &bar);", "mw_help_strip(s, hints, 4,", "MW_BTN_L", "MW_BTN_R", "MW_BTN_A", "MW_BTN_B"):
+            self.assertIn(text, picker, text)
+        row = function("gallery_row_draw")
+        for text in ("mw_selected_bar(s,", "mw_text_centre_y(MW_FONT_ITEM", "mw_text_fit(s, MW_FONT_ITEM"):
+            self.assertIn(text, row, text)   # the menus' selected bar, cap height centring, shrink to fit
+        self.assertNotIn("gallery_tab_strip", LEVEL)   # the old strip is gone
+        self.assertIn("menu_hud_sink(&sink, &hud_state, rect)", function("gallery_mw"))
 
 
 class WordingTests(unittest.TestCase):

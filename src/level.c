@@ -19538,9 +19538,9 @@ static void gallery_binding_pair(const controls_map_t *map, int a, int b, char *
 enum { GR_TITLE, GR_ITEM, GR_ITEM_SELECTED, GR_VALUE, GR_HINT, GR_DIM, GR_NOTE, GR_ROLES };
 static const struct { int large; float scale; uint32_t argb; } gallery_roles[GR_ROLES] = {
     { 1, 0.70f, 0xffe8f6ff },   /* GR_TITLE: the panel's heading, the model's name */
-    { 1, 0.52f, 0xff8cafc3 },   /* GR_ITEM: a row */
-    { 1, 0.52f, 0xffffffff },   /* GR_ITEM_SELECTED */
-    { 1, 0.52f, 0xffc8dcea },   /* GR_VALUE: a row's value */
+    { 1, 0.52f, MW_ITEM },      /* GR_ITEM: a row (the menus' item colour) */
+    { 1, 0.52f, MW_WHITE },     /* GR_ITEM_SELECTED */
+    { 1, 0.52f, MW_VALUE },     /* GR_VALUE: a row's value */
     { 0, 1.00f, 0xffc8dcea },   /* GR_HINT: the small line of keys */
     { 0, 1.00f, 0xff4c6070 },   /* GR_DIM: unavailable */
     { 0, 1.00f, 0xffffd796 },   /* GR_NOTE: a message */
@@ -19570,25 +19570,35 @@ static void gallery_ramp(float x, float y, float w, float h, uint32_t argb, int 
     v.flags = PVR_CMD_VERTEX_EOL; v.argb = c[3]; v.x = x + w; pvr_prim(&v, sizeof(v));
 }
 
-/* The one row drawer of the picker and the panel: a bar when selected, the label left, the value right. value may be NULL. */
-static void gallery_row_draw(float x, float y, float w, const char *label, const char *value, int selected, int dim, uint64_t now) {
-    if (selected) {
-        const unsigned glow = (unsigned)(now / 8 % 100), g = glow > 50 ? 100 - glow : glow;
-        rect(x, y - 3, w, 21, 0xff000000u | (15u << 16) | ((38u + g / 4) << 8) | (62u + g / 3));
-        rect(x, y - 3, 3, 21, 0xff78cdf5);
-    }
-    gallery_text(dim ? GR_DIM : selected ? GR_ITEM_SELECTED : GR_ITEM, x + GUI_LABEL_MARGIN, y, label);
-    if (!value || !value[0]) return;
-    /* The value fits the room the label leaves (user 2026-10-22: "text falling over on itself, adjust by size to fit"): menu_widgets' mw_text_fit, the menus' one
-     * shrink-to-fit: the largest scale in steps of 5 from the role's down to 70% of it, then cut with "..", right aligned at the row's edge. */
+/* The menus' widgets through the HUD quads (menu_widgets.h, menu_sink_hud.c): the sink the picker and the panel draw with (the user, 2026-10-22: "the tab strip and list
+ * on menu_widgets, the same look as the menus"). */
+static const mw_sink_t *gallery_mw(void) {
     static mw_sink_t sink;
     static menu_hud_t hud_state;
-    static int sink_ready;
-    if (!sink_ready) { menu_hud_sink(&sink, &hud_state, rect); sink_ready = 1; }
-    const int pct = (int)(gallery_roles[GR_VALUE].scale * 150.0f + 0.5f);
-    const float room = gallery_row_value_room(w, gallery_text_width(GR_ITEM, label));
-    mw_text_fit(&sink, MW_FONT_ITEM, (int)(x + w - GUI_VALUE_MARGIN), (int)(y + 14.0f * (float)pct / 100.0f + 0.5f), value, gallery_roles[dim ? GR_DIM : GR_VALUE].argb, (int)room,
-                pct, pct * 70 / 100, 1);
+    static int ready;
+    if (!ready) { menu_hud_sink(&sink, &hud_state, rect); ready = 1; }
+    return &sink;
+}
+
+/* The one row drawer of the picker and the panel (the menus' list row): the selected bar with its glow (mw_selected_bar), the label and the value on the cap height
+ * of their font (mw_text_centre_y), the label shrunk to fit and the value shrunk to the room the label leaves (mw_text_fit: the largest scale in steps of 5 down to 70%, then
+ * cut with ".."), right aligned at the row's edge. value may be NULL. */
+static void gallery_row_draw(float x, float y, float w, const char *label, const char *value, int selected, int dim, uint64_t now) {
+    const mw_sink_t *s = gallery_mw();
+    const int bx = (int)x, by = (int)y - 3, bw = (int)w, bh = 21;
+    const int pct = (int)(gallery_roles[GR_ITEM].scale * 150.0f + 0.5f);   /* LARGE at 78% in the panel's rows */
+    if (selected) {
+        const unsigned glow = (unsigned)(now / 8 % 100), g = glow > 50 ? 100 - glow : glow;
+        mw_selected_bar(s, bx, by, bw, bh, (int)g);
+    }
+    const int baseline = mw_text_centre_y(MW_FONT_ITEM, pct, by, bh);
+    const uint32_t lc = gallery_roles[dim ? GR_DIM : selected ? GR_ITEM_SELECTED : GR_ITEM].argb;
+    const int label_w = mw_text_fit(s, MW_FONT_ITEM, bx + (int)GUI_LABEL_MARGIN, baseline, label, lc, bw - (int)(GUI_LABEL_MARGIN + GUI_VALUE_MARGIN), pct, pct * 70 / 100, 0);
+    if (!value || !value[0]) return;
+    const float room = gallery_row_value_room(w, (float)label_w);
+    const int vpct = (int)(gallery_roles[GR_VALUE].scale * 150.0f + 0.5f);
+    mw_text_fit(s, MW_FONT_ITEM, (int)(x + w - GUI_VALUE_MARGIN), mw_text_centre_y(MW_FONT_ITEM, vpct, by, bh), value, gallery_roles[dim ? GR_DIM : GR_VALUE].argb, (int)room, vpct,
+                vpct * 70 / 100, 1);
 }
 
 /* A name cut to fit width w with ".." (the small clip names of the animation list). */
@@ -19600,49 +19610,40 @@ static void gallery_fit(char *out, size_t cap, const char *s, float w, int role)
     }
 }
 
-/* A strip of tab names inside [x, x + avail): only the tabs that fit, the selected one always shown (gallery_tab_layout), a fade ramp to the panel's
- * colour and an arrow where more are hidden. */
-static void gallery_tab_strip(float x, float y, float avail, const char *const *names, int n, int selected, int underline) {
-    float widths[GALLERY_TABS + GALLERY_SUBS];
-    int first, last, left, right;
-    for (int i = 0; i < n; i++) widths[i] = gallery_small_width(names[i]);
-    gallery_tab_layout(widths, n, selected, avail, 14.0f, &first, &last, &left, &right);
-    if (left || right) gallery_tab_layout(widths, n, selected, avail - 14.0f * (left + right), 14.0f, &first, &last, &left, &right);   /* room for the cues */
-    float tx = x + (left ? 14.0f : 0.0f);
-    for (int i = first; i <= last; i++) {
-        hud_small_text(tx, y, names[i], i == selected ? gallery_roles[GR_ITEM_SELECTED].argb : 0xff6e91aa);
-        if (i == selected && underline) rect(tx - 2, y + 16, widths[i] + 4, 2, 0xff78cdf5);
-        tx += widths[i] + 14.0f;
-    }
-    if (left) { gallery_ramp(x, y - 3, 24, 22, GALLERY_PANEL_BG | 0xff000000u, 0); hud_small_text(x, y, "<", gallery_roles[GR_HINT].argb); }
-    if (right) { gallery_ramp(x + avail - 24, y - 3, 24, 22, GALLERY_PANEL_BG | 0xff000000u, 1); hud_small_text(x + avail - 8, y, ">", gallery_roles[GR_HINT].argb); }
-}
-
-/* The picker over the frame, in the translucent list. */
 static void gallery_picker_draw(unsigned tab, unsigned sub, const uint16_t *list, unsigned count, unsigned row, uint64_t now) {
     char line[128];
+    const mw_sink_t *s = gallery_mw();
     rect(40, 40, 300, 404, GALLERY_PANEL_BG);
     rect(40, 40, 3, 404, 0xff78cdf5);
     gallery_text(GR_TITLE, 56, 50, "DREAMCAST MAGIC");
-    gallery_tab_strip(56, 84, 268, gallery_tab_names, GALLERY_TABS, (int)tab, 1);   /* L / R */
+    mw_draw_tabs(s, gallery_tab_names, GALLERY_TABS, (int)tab, 56, 324, 98, NULL, NULL);   /* the menus' tab strip: the tabs that fit, chevrons at an edge hiding more; L / R */
     int y = 112;
     if (tab == GALLERY_TAB_ENEMY) {   /* the sub-tabs: LEFT / RIGHT */
-        gallery_tab_strip(56, (float)y, 268, gallery_sub_names, GALLERY_SUBS, (int)sub, 0);
+        mw_draw_tabs(s, gallery_sub_names, GALLERY_SUBS, (int)sub, 56, 324, y + 14, NULL, NULL);
         y += 24;
     }
-    const unsigned shown = tab == GALLERY_TAB_ENEMY ? 10 : 12, first = row >= shown ? row - shown + 1 : 0;
-    const int list_top = y;
-    for (unsigned i = first; i < count && i < first + shown; i++, y += 22) {
+    /* the list: rows of MW_PITCH_COMPACT's neighbour (22 px, the panel's rows), a window that always holds the selected one, a progress scrollbar where there are more rows */
+    const int avail = 372 - y, pitch = 22;
+    int heights[GALLERY_TAB_MAX], first, shown;
+    for (unsigned i = 0; i < count && i < GALLERY_TAB_MAX; i++) heights[i] = pitch;
+    mw_list_window(heights, (int)count, (int)row, avail, &first, &shown);
+    const int more = (int)count > shown, list_w = more ? 270 : 284;
+    for (int k = 0; k < shown; k++, y += pitch) {
+        const unsigned i = (unsigned)(first + k);
         const gallery_entry_t *e = &gallery_catalog[list[i]];
         int alt;
         const int egg = gallery_entry_is_egg(list[i]) && !gallery_egg_revealed;   /* a blank label and nothing beside it until the first A */
         const int here = egg || gallery_row_of(list[i]) != NULL || gallery_pick_map(e, gallery_disc, -1, &alt) >= 0;
-        gallery_row_draw(50, (float)y, 284, gallery_entry_label(list[i], gallery_egg_revealed), here ? NULL : "OTHER DISC", i == row, !here, now);
+        gallery_row_draw(50, (float)y, (float)list_w, gallery_entry_label(list[i], gallery_egg_revealed), here ? NULL : "OTHER DISC", i == row, !here, now);
     }
-    if (first > 0) gallery_ramp(50, (float)list_top - 3, 284, 18, GALLERY_PANEL_BG | 0xff000000u, 2);   /* more above / below: a fade into the panel */
-    if (first + shown < count) gallery_ramp(50, (float)y - 21, 284, 18, GALLERY_PANEL_BG | 0xff000000u, 3);
+    if (more) {
+        mw_scrollbar_t bar;
+        mw_scrollbar_layout(&bar, 326, y - shown * pitch - 2, shown * pitch, first, shown, (int)count);
+        mw_scrollbar_draw(s, &bar);
+    }
     if (gallery_note[0]) gallery_text(GR_NOTE, 56, 380, gallery_note);
-    gallery_text(GR_HINT, 56, 424, "L / R: TAB   A: VIEW   B: EXIT");
+    static const mw_hint_t hints[4] = { { MW_BTN_L, "TAB" }, { MW_BTN_R, "TAB" }, { MW_BTN_A, "VIEW" }, { MW_BTN_B, "EXIT" } };
+    mw_help_strip(s, hints, 4, 56, 330, 432, 408, 640);   /* the menus' help strip: the button chips, full width at y 408 */
     if (show_stats >= 2) {   /* VERBOSE: what is free now (the enter / leave rows go to the serial line) */
         snprintf(line, sizeof(line), "GALLERY RAM free %lu KB  VRAM free %lu KB", (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
         hud_small_text(360, 456, line, 0xffffffff);
