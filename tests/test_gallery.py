@@ -95,6 +95,20 @@ class AnimationTests(unittest.TestCase):
             self.skipTest("no built gallery.pak")
         self.assertIn("gallery_frame_test: ok", out)
 
+    def test_floor(self):
+        """The FLOOR (user 2026-10-22): on by default, a flat disc at the bottom of the model's box, in the opaque list after the backdrop, only while the eye is
+        above it, a MORE row that toggles it."""
+        self.assertIn("static int gallery_floor = 1;", LEVEL)
+        floor = function("gallery_floor_draw")
+        self.assertIn("gallery_box_lo[2]", floor)
+        self.assertIn("cam[2] <= z", floor)
+        self.assertIn("clip_emit(", floor)
+        frame = function("gallery_frame")
+        self.assertLess(frame.index("gallery_backdrop_draw(back, 0);"), frame.index("gallery_floor_draw();"))
+        self.assertLess(frame.index("gallery_floor_draw();"), frame.index("gallery_model_pass(0);"))
+        self.assertIn("case GUI_FLOOR: gallery_floor = !gallery_floor;", function("level_gallery"))
+        self.assertIn("FLOOR", function("gallery_hud_draw"))
+
     def test_dpad_turn_and_default_clip_wiring(self):
         g = function("level_gallery")
         self.assertIn("gallery_spin_step(&gallery_spin, dpad, dt)", g)

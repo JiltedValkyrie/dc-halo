@@ -339,6 +339,18 @@ static inline int gallery_best_texture(const gallery_tex_t *e, uint32_t n, uint3
 #define GALLERY_SLIDE_MAX 0.6f      /* radii: the farthest from the centre */
 #define GALLERY_SLIDE_RETURN 5.0f   /* per second: the ease back to the centre */
 
+/* ---- FLOOR (user 2026-10-22: "a flat surface all characters can stand on that you can toggle off... white plain") ----
+ * A plain matte light disc in the plane of the model's lowest point (the bottom of its bounding box), the colour of the viewer's light on a level
+ * surface, fading to the backdrop's grey at its rim: ON by default; OFF the models float as before. It is the receiver the shadows fall on. Drawn
+ * only while the eye is above it. Radius: GALLERY_FLOOR_RADII times the farthest the camera may go, so its edge is out of sight at any zoom. */
+#define GALLERY_FLOOR_RADII 3.0f
+#define GALLERY_FLOOR_INNER 0.45f   /* the full colour reaches this fraction of the radius, then it fades */
+#define GALLERY_FLOOR_SEGMENTS 24
+static inline float gallery_floor_radius(const gallery_cam_t *c) { return GALLERY_FLOOR_RADII * gallery_dist_max(c); }
+/* The disc's grey on a level surface (the key + fill light's z terms with the gain, or the sun's); rim: the colour at the edge. */
+static inline float gallery_floor_grey(int key_fill) { return key_fill ? 0.90f : 0.80f; }
+#define GALLERY_FLOOR_RIM 0.42f
+
 /* ---- D-PAD TURN (user 2026-10-22: "rotate the character left and right with the D-Pad, add velocity the longer it's held to a point and snap them to fast
  * stop, this way Cortana's boobs will bounce hard"): D-Pad LEFT / RIGHT, with the panel not focused, yaws the placement. The speed climbs from 30 to 240
  * degrees a second over 1.2 s of holding; letting go (or reversing) stops it within 0.09 s, a snap, not an ease, so the chest spring gets a hard kick. It
