@@ -1105,3 +1105,8 @@ loaders, boot pending there too), and how much a refill's time falls; the `AUDIO
 - *Poll twice a frame* (07_audio_pollmid) halves the longest unchecked stretch.
 - *An earlier refill* than KOS's half-ring rule cannot be asked of `snd_stream`; it would mean our own stream poll (read the AICA position, refill at a quarter), a replacement of `snd_stream_poll` for the four
   streams. Worth it only if the rows show `dry` with small `gap max` and `fill max`.
+
+**07_audio_startcost (a stall the rows did not see).** Every dialogue line and every music loop restart (the loop is a stop and a new start of the same clip, `dialogue_poll`) runs `start_channel` in
+the frame: `fopen` of the pak (the iso9660 path walk reads directory sectors the 2 KB cache may have lost), the sizes, the KOS prefill of both ring halves (16 KB, 32 KB of raw bytes for a stereo clip: with the
+read-ahead one stage read or two), the queue. `start max` on the third AUDIO row is the longest whole start. If it is tens of ms or more on hardware, the next step is to keep each pak open once instead of
+opening it per sound (the streams would share a file position the stage reader already tracks) and to start a loop's next pass before the old one ends; not done, the number first.

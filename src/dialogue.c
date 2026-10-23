@@ -291,6 +291,7 @@ static int start_channel(unsigned channel, uint32_t tag, int volume, int track_g
     channel_t *c = &channels[channel];
     const entry_t *entry = find_entry(tag, 1);
     if (!entry) return last_error = DIALOGUE_MISSING;
+    const uint64_t started_at = timer_ms_gettime64();   /* the whole start is a stall of the frame it happens in: fopen walks the iso9660 directories (sectors the cache may have lost), the prefill reads both ring halves */
     char path[192];
     snprintf(path, sizeof(path), "%s/%s.bin", directory, pak_names[entry->pak & PAK_MASK]);
     FILE *file = fopen(path, "rb");
@@ -337,6 +338,7 @@ static int start_channel(unsigned channel, uint32_t tag, int volume, int track_g
     c->end = c->start + duration(entry);
     snd_stream_queue_go(c->handle);
     adiag_stream_key(&c->dg, c->start);
+    adiag_start_time(&diag, (uint32_t)(timer_ms_gettime64() - started_at));
     if (c->failed) { stop_channel(c); return last_error = DIALOGUE_IO_ERROR; }
     return last_error = DIALOGUE_OK;
 }
