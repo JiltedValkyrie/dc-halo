@@ -2277,3 +2277,26 @@ Her order via the lead: "We will use that for the world series shadows" (dc-halo
 ## Hero shadow: the map editor's per-actor override (2026-10-23, f2; code, boot pending)
 
 Her order via the lead (rule 8): the hero list of the volume shadows gets a per-actor override in the map editor. The **Hero shadow** box (cutscene actors only) stores `hero: "on" | "off"` in the profile actor row (absent = the rules); `build_cinematics.py` emits `HERO` (op 36, arg the object, aux 1 on / 2 off) right after the CREATE; `cinematic.c` keeps it in `actor->shadow_hero` (CREATE resets it, the loader refuses an aux outside 1..2); `level.c cinematic_models` copies it to `placement_t.shadow_hero`, `shadow_hero_of` hands it to `shadow_actor_t.override` and `shadow_character_class` (already in the tree, host tested) does the rest: 1 = the hero class, 2 = none, Cortana and a corpse never. Where it applies: the same gates as any volume (WORLD SERIES / CALIBUR mesh values, cutscene), the same 3 wu range and the same 16 character / `SV_FRAME_TRIS` budget: a forced hero is not exempt from the range or the budget, it only enters the hero class (first pass, first mesh slot). Cost at runtime: one byte per actor; the cost of a forced hero is the volume's (a character is 288 to 494 modifier triangles). No effect on the FAIRY / FOGGY HILL / ITALIAN values (they draw no volumes). Boot check: tick Always on a marine of an a10 cutscene and Never on Keyes, rebuild the cinematics step, WORLD SERIES: the marine has a volume in range, Keyes a plain cone.
+
+## Character distance bands, piece B (2026-10-22, 66; the lead's option (a): Performance only, no extra RAM; Balanced and up are a plan)
+
+**What was asked.** Bands for a non-hero character: near under 5 wu, Halo's low from 5 wu to the floor (the OpenCE super-low cutoff, marines about
+12.2 wu, "Character near floor" above), far beyond, hysteresis about 0.5 wu, so a crowd costs Halo's low rather than the medium / high blob between
+5 wu and the floor (the hangar's +30-41 ms at Balanced against +13-18 ms at Performance).
+
+**At OBJECT DETAIL Performance the bands collapse.** The models.pak blob is already Halo's low (the armoured marine's hand cut, patch 2's low for the
+uncut characters): near and mid are one mesh, so "near under 5 wu, low from 5 wu" draws the same triangles, and "far beyond the floor" is the floor rule
+of the first patch. Nothing is left to add except the hysteresis. Done here, at every OBJECT DETAIL value (no data change, no RAM): a character with a
+near floor holds its near / far state within `CHAR_FLOOR_HOLD` 0.25 wu either side of the floor's edge (`model_tier.h model_tier_far_hold`; level.c
+`placement_floor_far`, one byte per placement, only the opaque pass moves it, the translucent pass reads it). Outside the band it is `model_tier_far`
+exactly, so the floor distances above stand (far past edge + 0.25 wu, near inside edge - 0.25 wu). The Chief, the vehicles and the models without a far
+head keep the plain switch. A camera or an actor jittering 0.2 wu across the edge flipped near / far every frame before; now it holds.
+
+**Plan (not code): Balanced, Fidelity and Xtreme.** The near blob there is the medium / high cut, so the bands need Halo's low (the Performance blob's
+low geometry) resident next to it, and a rule that picks the low geometry from 5 wu to the floor: a part of the model's tier table (`model_tier.h`
+rows of a character tier), the near / mid / far choice in `draw_regions` as the Chief's tier is chosen, the pressure rule (near to mid only, the 0.5 wu
+hold again), and the card, shadow and matcap paths reading which geometry was drawn (`placement_drew`). RAM: the low geometry only, since nodes,
+shaders and the far geometry are shared: about 460-940 triangles = 550-1,250 vertices x 24 B + indices, roughly 16-35 KB per character model by kind
+(marine about 16 KB, Elite about 20, Jackal about 35). The per-BSP floors count a character's heaviest tier, so each map that loads these characters
+rises by their sum; c40_b has 1,326 B of headroom (10.999 MiB of 11.0), so it does not fit without space taken elsewhere (the space phase). The saving
+is the crowd's cost between 5 wu and the floor: a hangar of 20 armoured marines at Balanced from about +30-41 ms back toward the Performance +13-18 ms.

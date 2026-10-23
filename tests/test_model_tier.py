@@ -42,9 +42,10 @@ class RuleTests(unittest.TestCase):
         self.assertIn("if (!lod && m->tier.rows) g = (int16_t)model_tier_geom(&m->tier, perm, draw_tier, g, m->geoms);", body)   # near only, far untouched
         start = LEVEL.index("static void draw_models(")
         body = LEVEL[start:LEVEL.index("\n}\n", start)]
-        self.assertIn("const int lod_far = !pl->vehicle && model_tier_far(&m->tier, focal, pl->scale,", body)   # a gameplay vehicle keeps vehicle_lod
+        self.assertIn("const int lod_far = !pl->vehicle && (floor_far_state ? model_tier_far_hold(&m->tier, focal, pl->scale, lod_depth,", body)   # a gameplay vehicle keeps vehicle_lod
+        self.assertIn(": model_tier_far(&m->tier, focal, pl->scale, lod_depth, cinema_mode && pl->movie_star));", body)   # the Chief: the plain switch
         self.assertIn("const int halo_lod_far = lod_far && !char_floor;", body)   # characters: the near floor (test_character_floor)
-        self.assertIn("cinema_mode && pl->movie_star);", body)   # OpenCE render_objects.c:454-469: a cinematic movie star never switches
+        # OpenCE render_objects.c:454-469: a cinematic movie star never switches (the argument of both calls above, `cinema_mode && pl->movie_star`)
         self.assertIn("mode = lod_far ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NEAR;", body)
         # the cinematic Chief (user ruling 2026-10-21): OpenCE's movie star / ladder pick; gameplay and every other model OBJECT DETAIL
         self.assertIn("const unsigned tier = (cinema_mode || cinematic_on) && m->chief\n            ? model_tier_cinematic(&m->tier, hero_tier, focal, pl->scale,", body)
