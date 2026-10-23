@@ -6410,16 +6410,16 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
 #define HEAD_SS_NODE 12
 #define HEAD_SS_NECK 9
 #define HEAD_SS_MAX 14        /* columns a character takes at most: shadow_volume.h SV_HERO_NODES */
-#define HEAD_SS_INNER 1.1f    /* 0.7 before the user's boot 2026-10-21 ("cannot see the soft shadows barely"), 0.9 / 2.0 after it; 1.1 / 1.5 for "a bit more defined,
+#define HEAD_SS_INNER 1.25f   /* 1.1 / 1.5 before "only a little bit of feathering" (user 2026-10-22: harder, more defined lines): 1.25 / 1.35, a thin edge. 1.1 before that; 0.7 before the user's boot 2026-10-21 ("cannot see the soft shadows barely"), 0.9 / 2.0 after it; 1.1 / 1.5 for "a bit more defined,
                               * not so feathered" (user boot 2026-10-21, 2a33b5d): a wide core and a narrow edge */
-#define HEAD_SS_OUTER 1.5f
+#define HEAD_SS_OUTER 1.35f
 #define HEAD_SS_LENGTH 1.8f   /* 1.4 ... a longer column */
-#define HEAD_SS_HOLD 0.5f     /* x HEAD_SS_LENGTH: full strength this far down (the old fade was linear from the limb), so the centre reads dark */
+#define HEAD_SS_HOLD 0.8f     /* 0.5 before the user 2026-10-22 "less soft": fade only over the last 20%; x HEAD_SS_LENGTH: full strength this far down (the old fade was linear from the limb), so the centre reads dark */
 #define HEAD_SS_DARK 0.65f    /* 0.45 before the boot 2026-10-21 ("a weee bit hard to see"), 0.6 after it, 0.8 in 2a33b5d ("the centres should be darker"), then
                               * "too dark ... somewhere in between": 0.65 */
 #define HEAD_SS_COLLAR 0.8f   /* x the neck sphere radius below the neck's centre: where the head's column starts (user 2026-10-21: "start at the base of the neck
                               * or collarbone", Keyes had a shadow on his lower jaw the whole time) */
-#define HEAD_SS_TOP 0.25f     /* x the limb sphere radius: the column fades in below its start instead of starting hard at its height (a vertex bobbing across
+#define HEAD_SS_TOP 0.1f      /* 0.25 before 2026-10-22 (sharper start); x the limb sphere radius: the column fades in below its start instead of starting hard at its height (a vertex bobbing across
                               * that plane with the animation flickered, user boot 2026-10-21; 0.5 before the "more defined" boot) */
 /* lt, lu, lw: the limb centre along the column axis and across it (the basis dir, u, w of head_ss); from: how far below lt the column starts; r: the sphere's radius */
 typedef struct { float lt, lu, lw, from, r, inner, outer, outer2, top; uint8_t node; } head_ss_limb_t;
