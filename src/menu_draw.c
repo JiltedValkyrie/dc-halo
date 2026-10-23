@@ -55,14 +55,16 @@ static void begin(page_t *p, const char *title, int tabs, int full_width) {
     p->pulse = glow(p->info->now);
 }
 
-static void list_row(const page_t *p, int k, const char *label, const char *value, int selected) {
+static void list_row_ex(const page_t *p, int k, const char *label, const char *value, int selected, int dim) {
     const mw_sink_t *s = p->s;
     int base = p->list_top + k * p->pitch;
     if (selected) mw_selected_bar(s, LIST_X - 10, base - 18, LIST_W + 14, p->pitch - 3, p->pulse);
-    s->text(s->user, MW_FONT_ITEM, LIST_X + 4, base, label, selected ? MW_WHITE : MW_ITEM, MW_ITEM_SCALE);
+    s->text(s->user, MW_FONT_ITEM, LIST_X + 4, base, label, dim ? MW_FAINT : selected ? MW_WHITE : MW_ITEM, MW_ITEM_SCALE);
     if (value && value[0] && tw(s, MW_FONT_ITEM, label, MW_ITEM_SCALE) + tw(s, MW_FONT_SMALL, value, 100) < LIST_W - 22)
-        mw_text_right(s, MW_FONT_SMALL, LIST_X + LIST_W - 6, base, value, selected ? MW_VALUE : MW_MUTE, 100);
+        mw_text_right(s, MW_FONT_SMALL, LIST_X + LIST_W - 6, base, value, dim ? MW_FAINT : selected ? MW_VALUE : MW_MUTE, 100);
 }
+
+static void list_row(const page_t *p, int k, const char *label, const char *value, int selected) { list_row_ex(p, k, label, value, selected, 0); }
 
 /* the card: SELECTED tag, name, the value large (chevrons when LEFT / RIGHT change it), the options as a row of chips, a rule, the note */
 static void card_draw(const page_t *p, const card_t *c) {
@@ -165,13 +167,16 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
     value[0] = 0;
     switch (id) {
         case VROW_QUALITY:
-            *label = "QUALITY"; *note = "Sets every option on every tab but CHEST MOTION. Changing one reads CUSTOM.";
-            snprintf(value, cap, "%s", presets[video_preset_of(v)]); break;
+            *label = "QUALITY";
+            *note = m->campaign_active ? "Sets every option but RESOLUTION and CHEST MOTION. XTREME at 320x240 saves and goes to the main menu."
+                                       : "Sets every option on every tab but CHEST MOTION. Changing one reads CUSTOM.";
+            snprintf(value, cap, "%s", presets[video_preset_match(v, m->campaign_active)]); break;
         case VROW_WIDESCREEN:
             *label = "WIDESCREEN 16:9"; *note = "Stretch picture on TV to 16:9.";
             snprintf(value, cap, "%s", v->widescreen ? "ON" : "OFF"); break;
         case VROW_RESOLUTION:   /* the video mode of levels and cutscenes (level.c level_pvr_start); menus always run at 640x480 */
             *label = "RESOLUTION";
+            if (m->campaign_active) { *note = "Locked in a running game. Quit to the title to change it."; snprintf(value, cap, "%dx%d", width, width * 3 / 4); break; }
             *note = width >= 640 ? "640x480: sharp. Most VRAM for the picture. Applies on reload." : "320x240 doubled: frees VRAM and fill, softer. Applies on reload.";
             snprintf(value, cap, "< %dx%d >", width, width * 3 / 4); break;
         case VROW_HUD_MARGIN:
@@ -420,11 +425,17 @@ static void page_campaign(page_t *p, const menu_t *m) {
 static void page_confirm(page_t *p, const menu_t *m) {
     const int low = m->video_confirm_choice == 0;
     begin(p, "XTREME", 0, 0);
-    list_row(p, 0, "USE 320X240", NULL, low);
+    list_row(p, 0, m->campaign_active ? "SAVE, MAIN MENU" : "USE 320X240", NULL, low);
     list_row(p, 1, "KEEP CURRENT", NULL, !low);
     card_t c = { 0 };
+    if (m->campaign_active) {   /* a running game: the resolution only changes through a save and a load (menu.c video_request) */
+        c.name = low ? "SAVE AND GO TO MAIN MENU" : "KEEP CURRENT RESOLUTION";
+        c.note = low ? "XTREME wants 320x240, which needs a fresh start. The game SAVES and goes to the MAIN MENU. LOAD YOUR SAVE (CONTINUE) and it runs at 320x240."
+                     : "XTREME applies at the current resolution. You stay in your game.";
+    } else {
     c.name = low ? "USE 320X240" : "KEEP CURRENT RESOLUTION";
     c.note = "XTREME recommends 320x240 for the best performance. The game's resolution changes after you leave the menu and reload.";
+    }
     card_draw(p, &c);
     footer(p, hints_choose, 3, NULL, 0);
 }
@@ -521,7 +532,7 @@ static void chips_distance(chips_t *c, const float *values, int count, int curre
 }
 
 /* The choices of one row as chips; count 0: the row has too many (DRAW DISTANCE, SHADOWS, REFLECTION DISTANCE) or none. */
-static void video_chips(const video_t *v, video_row_id_t id, chips_t *c) {
+static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int quality) {
     static const char *const off_on[2] = { "OFF", "ON" };
     static const char *const sizes[2] = { "320x240", "640x480" };
     static const char *const particles[VIDEO_PARTICLE_COUNT] = { "32", "64", "128", "256" };
@@ -529,7 +540,7 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c) {
     const char *wall[VIDEO_WALL_COUNT];
     c->count = 0; c->current = -1;
     switch (id) {
-        case VROW_QUALITY: chips_from(c, presets, 4, video_preset_of(v) < 4 ? video_preset_of(v) : -1); break;
+        case VROW_QUALITY: chips_from(c, presets, 4, quality < 4 ? quality : -1); break;
         case VROW_WIDESCREEN: chips_from(c, off_on, 2, !!v->widescreen); break;
         case VROW_RESOLUTION: chips_from(c, sizes, 2, v->res_index); break;
         case VROW_HUD_MARGIN: chips_from(c, margins, 4, v->hud_margin); break;
@@ -570,18 +581,21 @@ static void page_video(page_t *p, const menu_t *m) {
         char value[40], shown[40];
         video_row_text(m, video_tab_rows[tab][r], &label, value, sizeof(value), &note);
         plain(value, shown, sizeof(shown));
-        list_row(p, r, label, shown, r == m->video_row);
+        const int locked = m->campaign_active && video_tab_rows[tab][r] == VROW_RESOLUTION;   /* greyed: nothing changes it in a running game */
+        list_row_ex(p, r, label, shown, r == m->video_row, locked);
         if (r == m->video_row) {
             c.name = label; picked_note = note;
             snprintf(current, sizeof(current), "%s", shown);
-            video_chips(&m->video, video_tab_rows[tab][r], &chips);
-            c.adjustable = value[0] != 0;
+            video_chips(&m->video, video_tab_rows[tab][r], &chips, video_preset_match(&m->video, m->campaign_active));
+            c.adjustable = value[0] != 0 && !locked;
+            if (locked) chips.count = 0;
         }
     }
     c.value = current[0] ? current : NULL;
     c.note = picked_note;
     if (chips.count > 1) { c.options = chips.chip; c.option_count = chips.count; c.option_current = chips.current; }
     c.status = p->info->saved_ok ? "Saved to VMU." : "No VMU: settings not saved.";
+    if (m->video_notice[0]) { c.extra_title = "XTREME NOT APPLIED"; c.extra = m->video_notice; }
     card_draw(p, &c);
     footer(p, hints_video, 4, NULL, 0);
 }

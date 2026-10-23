@@ -60,7 +60,9 @@ to set them all. Defaults are **Balanced**. Widescreen, HUD margin and **Chest m
 (RESTORE DEFAULTS still resets them: widescreen off, HUD margin medium, chest motion on).
 
 All of these are Dreamcast-only (OpenCE has no quality slider), except anti-aliasing (OpenCE's own option). Pause-menu changes apply on resume; a resolution
-or anti-aliasing change applies only after exiting to the menu and loading again. **XTREME** recommends 320x240; its confirmation can keep the current resolution instead. Menus and movies stay 640x480. Saved on the first VMU
+or anti-aliasing change applies only after exiting to the menu and loading again. **XTREME** recommends 320x240; its confirmation can keep the current resolution instead. Menus and movies stay 640x480.
+
+**In a running game** (the pause menu, and the main menu you reach from it) **RESOLUTION cannot be changed at all**: the row is greyed, with "Locked in a running game. Quit to the title to change it.", and no button does anything on it. The four QUALITY presets and RESTORE DEFAULTS set everything else and leave the resolution as it is. The one exception is **XTREME** when the game is at 640x480: it asks first, and **SAVE, MAIN MENU** saves the game to the VMU and leaves for the main menu with XTREME on; **CONTINUE** (loading that save) then runs at 320x240. **KEEP CURRENT** applies XTREME at the current resolution and the game goes on. If the save fails (no VMU, VMU full), nothing changes: you stay in your game and the VIDEO page says why. From the main menu with no game in memory every resolution change works as before. Saved on the first VMU
 (`HALOCFG`). Menu copy and extra notes: [docs/CONTROLS.md](docs/CONTROLS.md).
 
 Keep this section in sync with `menu.c video_presets` / `video_apply_options` (see AGENTS.md).

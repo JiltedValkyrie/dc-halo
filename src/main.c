@@ -186,6 +186,10 @@ int main(int argc, char **argv) {
         if (menu.launch_level) {
             int action=menu.launch_level;menu.launch_level=0;
             pvr_wait_ready();
+            if(action==8) {   /* XTREME at 320x240 over a game in memory: save, then abandon to the title; a failed save keeps the game and says why on the VIDEO page */
+                if(level_save_for_quit()) action=4;
+                else { menu_save_failed(&menu,level_save_message());menu.previous=~0u;menu.direction=0;continue; }
+            }
             scene_shutdown();
             if(action!=6) audio_shutdown();   /* DREAMCAST MAGIC keeps the title music looping through its loads (level_gallery feeds it) */
             title_buffers_shutdown();
