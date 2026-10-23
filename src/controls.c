@@ -398,6 +398,23 @@ int controls_input_icon(unsigned input) {
     return -1;
 }
 
+void controls_input_off(controls_out_t *out) {
+    const uint32_t keep = (1u << ACT_LOOK_UP) | (1u << ACT_LOOK_DOWN) | (1u << ACT_LOOK_LEFT) | (1u << ACT_LOOK_RIGHT);
+    out->held &= keep; out->pressed &= keep; out->released &= keep;
+    for (int a = 0; a < ACT_COUNT; a++) if (!((keep >> a) & 1u)) out->value[a] = 0.0f;
+}
+
+unsigned controls_look_latch(const controls_out_t *out, float threshold) {
+    unsigned bits = 0;
+    for (int a = ACT_LOOK_UP; a <= ACT_LOOK_RIGHT; a++) if (out->value[a] > threshold) bits |= 1u << (a - ACT_LOOK_UP);
+    /* a look bound to the mouse reads in mouse_look (pixels, right and down positive), not in value: facing_delta of any size counts (player_control.c:1760-1777: > 0 / < 0) */
+    if (out->mouse_look[0] > 0.0f) bits |= 1u << (ACT_LOOK_RIGHT - ACT_LOOK_UP);
+    if (out->mouse_look[0] < 0.0f) bits |= 1u << (ACT_LOOK_LEFT - ACT_LOOK_UP);
+    if (out->mouse_look[1] > 0.0f) bits |= 1u << (ACT_LOOK_DOWN - ACT_LOOK_UP);
+    if (out->mouse_look[1] < 0.0f) bits |= 1u << (ACT_LOOK_UP - ACT_LOOK_UP);
+    return bits;
+}
+
 void controls_vehicle_map(const controls_out_t *co, controls_vehicle_t *out) {
     out->throttle = co->value[ACT_FORWARD] - co->value[ACT_BACK];
     out->strafe = co->value[ACT_STRAFE_RIGHT] - co->value[ACT_STRAFE_LEFT];
