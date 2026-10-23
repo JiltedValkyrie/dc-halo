@@ -52,6 +52,21 @@ static inline int gallery_clip_is_base(const anim_set_t *set, int clip) {
     return type == 0;
 }
 
+/* A clip name as the panel shows it (user 2026-10-22: "text falling over on itself"): the raw tag string 'stand unarmed idle%1' loses its permutation suffix (%N) and
+ * takes the case of the other labels (UPPER CASE, '_' as a space). cap includes the terminator. */
+static inline void gallery_clip_label(const char *raw, char *out, size_t cap) {
+    size_t n = 0;
+    for (; raw[n] && n + 1 < cap; n++) {
+        const char c = raw[n];
+        out[n] = c == '_' ? ' ' : (c >= 'a' && c <= 'z') ? (char)(c - 32) : c;
+    }
+    out[n] = 0;
+    size_t cut = n;   /* a trailing %N: the permutation of a clip, not a name */
+    while (cut > 0 && out[cut - 1] >= '0' && out[cut - 1] <= '9') cut--;
+    if (cut > 0 && cut < n && out[cut - 1] == '%') out[cut - 1] = 0;
+    for (size_t k = strlen(out); k > 0 && out[k - 1] == ' '; k--) out[k - 1] = 0;
+}
+
 /* The list of base clips into out (room for set->anim_count entries), their count. NULL set: 0. */
 static inline int gallery_clip_list(const anim_set_t *set, uint16_t *out) {
     int n = 0;

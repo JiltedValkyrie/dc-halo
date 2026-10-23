@@ -109,6 +109,35 @@ class AnimationTests(unittest.TestCase):
         self.assertIn("case GUI_FLOOR: gallery_floor = !gallery_floor;", function("level_gallery"))
         self.assertIn("FLOOR", function("gallery_hud_draw"))
 
+    def test_panel_rows_fit(self):
+        """gallery_row_test.c: every label against every value the panel can show (backdrop and track names, the clip names of the built graphs, every catalog and
+        Halo 2 label) fits its row with mw_text_fit; the raw clip strings lose %N and take the labels' case."""
+        import shutil
+        import subprocess
+        import tempfile
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host gcc unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "t.exe"
+            subprocess.run([cc, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+                            str(ROOT / "tests/gallery_row_test.c"), str(ROOT / "src/menu_widgets.c"), str(ROOT / "src/anim.c"),
+                            str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
+            paks = [str(ROOT / "assets_build" / m / "anims.pak") for m in MAPS if (ROOT / "assets_build" / m / "anims.pak").is_file()]
+            out = subprocess.run([str(exe), *paks], capture_output=True, text=True).stdout
+        self.assertIn("gallery_row_test: ok", out)
+
+    def test_row_drawer_fits_and_names_are_clean(self):
+        row = function("gallery_row_draw")
+        self.assertIn("mw_text_fit(&sink, MW_FONT_ITEM,", row)
+        self.assertIn("gallery_row_value_room(w, gallery_text_width(GR_ITEM, label))", row)
+        self.assertIn("pct * 70 / 100", row)   # the value shrinks to 70% of its role, then is cut with ..
+        hud = function("gallery_hud_draw")
+        self.assertIn("gallery_clip_label(gallery_clip_name(set, clip), clip_text", hud)
+        self.assertIn("gallery_clip_label(gallery_clip_name(set, gallery_clips[i - 1]), s", hud)
+        self.assertNotIn("gallery_fit(name, sizeof(name), gallery_anim.count <= 1 ? \"NO ANIMATIONS FOR THIS MODEL\" : clip < 0 ? \"BIND POSE\" : gallery_clip_name", hud)
+        self.assertIn("static int gallery_floor = 1;", LEVEL)   # the FLOOR row starts ON
+
     def test_dpad_turn_and_default_clip_wiring(self):
         g = function("level_gallery")
         self.assertIn("gallery_spin_step(&gallery_spin, dpad, dt)", g)
