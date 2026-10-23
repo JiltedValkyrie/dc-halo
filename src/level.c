@@ -8088,8 +8088,9 @@ static gpu_texture *hero512_pick(int base, gpu_texture *t) {
 }
 
 /* WORLD SERIES: one opaque part of the far mesh into ws_cur. View space positions only (draw_part's node blend), welded by the vertex's bind position so a
- * texture seam is no wall, each triangle owned by the skeleton node of its first corner (sm_triangle: one volume per node). The part's scratch is xf's
- * (xf_out the node, xf_argb the welded id), which the base pass rewrites. */
+ * texture seam is no wall.  The whole posed body is ONE closed volume: assigning a triangle to its first corner's bone cut the skin at every blend seam,
+ * making open limb prisms that the PVR modifier parity rendered as long strips.  The part's scratch is xf's (xf_out is unused here, xf_argb the welded id),
+ * which the base pass rewrites. */
 static void ws_part(const model_t *m, const uint8_t *part) {
     uint32_t first_vertex, vertex_count, first_index, index_count;
     memcpy(&first_vertex, part + 4, 4);
@@ -8127,7 +8128,6 @@ static void ws_part(const model_t *m, const uint8_t *part) {
         const int id = sm_vertex(ws_cur, key, view);
         if (id < 0 && ws_cur->full) return;   /* full: the mesh is unusable, stop transforming (the triangle walk below would only see unset ids) */
         xf_argb[i] = id < 0 ? 0xFFFFu : (uint32_t)id;
-        xf_out[i] = (uint8_t)n0;
     }
     const uint16_t *idx = (const uint16_t *)(m->data + m->off[8]) + first_index;
     for (uint32_t i = 0; i + 2 < index_count; i += 3) {
@@ -8135,7 +8135,7 @@ static void ws_part(const model_t *m, const uint8_t *part) {
         if (a >= vertex_count || b >= vertex_count || cc >= vertex_count) continue;
         const uint32_t ia = xf_argb[a], ib = xf_argb[b], ic = xf_argb[cc];
         if (ia == 0xFFFFu || ib == 0xFFFFu || ic == 0xFFFFu || ia == ib || ib == ic || ia == ic) continue;   /* full, or welded flat */
-        sm_triangle(ws_cur, ia, ib, ic, xf_out[a]);
+        sm_triangle(ws_cur, ia, ib, ic, 0);   /* the complete skinned silhouette, never a first-corner limb */
     }
 }
 
@@ -8299,12 +8299,11 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
 }
 
 /* The shadow proxy (shadow_proxy.h) of model m into ws_cur: each vertex (bind pose, one node) through that node's matrix (draw_ctx.node, the view x place x skin the far mesh's vertices
- * take too; the rows are sorted by node, so one matrix load a node), welded by its bind position (exact: the proxy's vertices are all distinct), the triangles owned by their first
- * corner's node as ws_part does. No clustering: the proxy fits shadow_mesh.h's caps as it is (78 vertices, at most 340 modifier triangles). */
+ * take too; the rows are sorted by node, so one matrix load a node), welded by its bind position (exact: the proxy's vertices are all distinct).  As ws_part,
+ * all triangles belong to the one posed-body volume. No clustering: the proxy fits shadow_mesh.h's caps as it is (78 vertices, at most 340 modifier triangles). */
 static void ws_proxy_walk(const model_t *m) {
     const draw_ctx_t *c = &draw_ctx;
     uint16_t id[SHADOW_PROXY_MAX_VERTS];
-    uint8_t owner[SHADOW_PROXY_MAX_VERTS];
     int loaded = -1;
     for (unsigned i = 0; i < m->proxy.nv; i++) {
         float pos[3];
@@ -8320,13 +8319,12 @@ static void ws_proxy_walk(const model_t *m) {
         const int v = sm_vertex(ws_cur, pos, view);
         if (v < 0) return;   /* full: sm_light then gives up and the far mesh takes over */
         id[i] = (uint16_t)v;
-        owner[i] = (uint8_t)n;
     }
     for (unsigned t = 0; t < m->proxy.nt; t++) {
         unsigned idx[3];
         shadow_proxy_triangle(&m->proxy, t, idx);
         if (id[idx[0]] == id[idx[1]] || id[idx[1]] == id[idx[2]] || id[idx[0]] == id[idx[2]]) continue;
-        sm_triangle(ws_cur, id[idx[0]], id[idx[1]], id[idx[2]], owner[idx[0]]);
+        sm_triangle(ws_cur, id[idx[0]], id[idx[1]], id[idx[2]], 0);
     }
 }
 
@@ -11270,9 +11268,9 @@ static int sv_send(const sv_mesh_t *m, int *list_open, uint32_t *tris_left) {
     return sv_emit(tris, sv_clip_near(m, near_z, tris), list_open, tris_left);
 }
 
-/* WORLD SERIES / CALIBUR: hero w's mesh volumes (sm_extrude, or sm_flatten when flat: CALIBUR's slab on the floor, one per skeleton node) down to the plane (point, normal) the caster's ray hit, all of them or none: the
+/* WORLD SERIES / CALIBUR: hero w's posed-body mesh volume (sm_extrude, or sm_flatten when flat: CALIBUR's slab on the floor) down to the plane (point, normal) the caster's ray hit, all of it or none: the
  * frame's triangle budget must hold every volume, and no corner may lie behind the near plane (the limb prisms near clip, with a cover; these walls
- * would need a cover per node, so a hero the camera has come that close to falls back to its limb prisms, which do). A volume wholly off-screen is skipped.
+ * need a cover, so a hero the camera has come that close to falls back to its limb prisms, which do). A volume wholly off-screen is skipped.
  * 1: at least one sent. */
 static int ws_send(const ws_hero_t *w, const float point[3], const float normal[3], int flat, int *list_open, uint32_t *tris_left) {
     static float tris[SM_VOL_TRIS_MAX][3][3];

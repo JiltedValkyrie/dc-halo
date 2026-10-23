@@ -24,9 +24,9 @@
  *     triangles drop to the floor plane, so it starts at the sole.
  *   - the PVR volume needs no light cap tests: a lit triangle is a front cap, a silhouette edge a wall, the lit triangle dropped to the floor the back cap.
  *     Triangles facing away from the light never enter (about half the mesh), edges between two lit triangles never get a wall.
- *   - the cheap-shadow bit is OR across volumes (shadow_volume.h: the limb prisms overlap and read right), but INSIDE one volume the PVR counts crossings,
- *     so two overlapping layers of one volume (an arm over the chest along the light) would cancel. One volume per skeleton node therefore (the lit
- *     triangles of one node, a node's own surface does not overlap itself along the light), welded by bind position so a texture seam is not a wall. */
+ *   - the PVR modifier receives the posed model as ONE closed volume, like OpenCE's one shadow-model draw.  The old first-corner-bone ownership split
+ *     blended skin across arbitrary triangle seams into open limb volumes; their modifier parity made the visible long strips.  Vertices still weld by
+ *     bind position so a texture seam is not a wall. */
 #ifndef DCE_SHADOW_MESH_H
 #define DCE_SHADOW_MESH_H
 
@@ -36,7 +36,7 @@
 #define SM_MAX_TRIS 320      /* triangles collected (lit or not) */
 #define SM_MAX_LIT 100       /* lit triangles. With the walls (SM_MAX_EDGES) a hero is 2 x (lit + edges) modifier triangles, at most 560 against level.c SV_FRAME_TRIS 1536: two heroes fit whole, the limb prisms (280) take the rest */
 #define SM_MAX_EDGES 180     /* wall edges */
-#define SM_MAX_VOLUMES 48    /* skeleton nodes with lit triangles */
+#define SM_MAX_VOLUMES 48    /* generic groups; posed model capture uses one */
 #define SM_WELD_SLOTS 512
 #define SM_EDGE_SLOTS 1024
 #define SM_TRI_SLOTS 1024    /* duplicate triangle test (a clustered mesh only) */
