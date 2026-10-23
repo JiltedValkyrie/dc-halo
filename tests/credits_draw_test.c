@@ -131,7 +131,7 @@ int main(int argc, char **argv) {
     CHECK(credits_art_alpha(0.05f) < 0.01f && credits_art_alpha(0.95f) > 0.99f);      /* slow at both ends */
 
     /* the column and the art over the whole roll, as drawn */
-    credits_sink_t sink = { { NULL, rec_rect, rec_text, rec_width }, rec_picture, rec_gradient };
+    credits_sink_t sink = { { NULL, rec_rect, rec_text, rec_width, NULL }, rec_picture, rec_gradient };
     for (g_t = 0.0f; g_t <= CREDITS_END; g_t += 0.25f) {
         g_bad = g_pictures = g_strip = 0;
         credits_frame_t f;

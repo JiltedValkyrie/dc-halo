@@ -15,6 +15,9 @@ typedef struct {
     void (*rect)(void *user, int x, int y, int w, int h, uint32_t argb);                                 /* blended fill */
     void (*text)(void *user, mw_font_t font, int x, int baseline, const char *s, uint32_t argb, int scale_pct);
     int (*width)(void *user, mw_font_t font, const char *s, int scale_pct);
+    /* The glowing bar behind the selected row (optional: NULL draws it as a plain rect). The title menu's CPU frame cannot animate it without redrawing the page, so its
+     * sink only records the rectangle and the PVR draws the bar under the frame with the pulse of mw_glow_alpha (scene.c): the page is drawn when it changes, not every frame. */
+    void (*glow)(void *user, int x, int y, int w, int h);
 } mw_sink_t;
 
 /* palette (menu_layout: Halo blue on near black) */
@@ -72,7 +75,8 @@ int mw_wrap_lines(const mw_sink_t *s, mw_font_t font, const char *text, int max_
 void mw_text_right(const mw_sink_t *s, mw_font_t font, int right, int baseline, const char *text, uint32_t argb, int scale_pct);
 
 /* ---- surfaces */
-void mw_selected_bar(const mw_sink_t *s, int x, int y, int w, int h, int pulse);   /* pulse 0..50: the accent glow of today's menu */
+void mw_selected_bar(const mw_sink_t *s, int x, int y, int w, int h, int pulse);   /* pulse 0..50: the accent glow of today's menu (only for a sink without glow) */
+int mw_glow_alpha(uint64_t now);   /* the glow's alpha at `now` ms: 0x38 .. 0x48 over 800 ms, the accent colour MW_ACCENT */
 void mw_card(const mw_sink_t *s, int x, int y, int w, int h);
 
 #endif

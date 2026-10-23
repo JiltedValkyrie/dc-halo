@@ -19,12 +19,14 @@
 #include "menu_draw.h"
 #include "menu_sink_frame.h"
 #include "menu_sink_hud.h"
+#include "menu_cache.h"
 
 KOS_INIT_FLAGS(INIT_DEFAULT);
 
 #define W 640
 #define H 480
 static uint16_t *backdrop, *frame;
+static menu_cache_t frame_cache;   /* what the frame in memory shows (draw_menu): invalid whenever the frame is made again */
 
 static int resident_menu;
 static uint16_t rgb(unsigned r, unsigned g, unsigned b) {
@@ -71,12 +73,14 @@ static int title_buffers_init(void) {
         return -1;
     }
     background();
+    menu_cache_invalidate(&frame_cache);
     return 0;
 }
 
 static void title_buffers_shutdown(void) {
     free(backdrop); free(frame);
     backdrop = frame = NULL;
+    menu_cache_invalidate(&frame_cache);
 }
 
 /* Halo's own UI fonts from /cd/fonts.pak; the Dreamcast BIOS font only if the pack is missing. */
@@ -121,22 +125,31 @@ static int bios_width(void *user, mw_font_t font, const char *s, int pct) {
     return (int)strlen(s) * 12;
 }
 
+/* The title menu's frame is a 640 x 480 CPU picture the scene uploads and draws over the 3D scene. It is redrawn only when what it shows changed (menu_cache.h: the
+ * loop used to redraw it, about 280,000 translucent pixels and a few hundred glyphs, every iteration: 15 frames a second on the SH4), and an unchanged frame is not
+ * uploaded again (scene_hold_ui). The selected row's glow is the scene's own quad under the frame (scene_set_glow), so it pulses without a redraw. The resident (pause)
+ * menu is HUD quads drawn every frame, no frame. */
+static menu_frame_t glow_state = { NULL, W, H, 0, 0, 0, 0, 0 };
+
 static void draw_menu(const menu_t *m, int controller, uint64_t now) {
-    if(resident_menu) { /* World remains behind the resident menu. */ }
-    else if (scene_ready()) memset(frame,0,W * H * sizeof(*frame));
-    else memcpy(frame,backdrop,W * H * sizeof(*frame));
-    mw_sink_t sink;
-    menu_hud_t hud;
-    menu_frame_t surface = { frame, W, H };
-    if (resident_menu) menu_hud_sink(&sink, &hud, level_menu_rect);
-    else {
-        menu_frame_sink(&sink, &surface);
-        if (!font_ready()) { sink.text = bios_text; sink.width = bios_width; }
-        if (m->page == PAGE_TITLE) title(0);   /* the BIOS font logo, only when the scene has no logo art */
-    }
     menu_draw_info_t info = { controller, resident_menu, level_paused, saved_ok, audio_music_ready(), !m->music_enabled || !m->music_volume, now,
                               halo_version_string(), level_save_message(), level_campaign_error(), campaign_section_name };
+    mw_sink_t sink;
+    menu_hud_t hud;
+    if (resident_menu) {
+        menu_hud_sink(&sink, &hud, level_menu_rect);   /* World remains behind the resident menu. */
+        menu_draw_page(&sink, m, &info);
+        return;
+    }
+    if (!menu_cache_changed(&frame_cache, m, &info)) { scene_hold_ui(); return; }   /* the frame in memory is what this page looks like */
+    if (scene_ready()) memset(frame,0,W * H * sizeof(*frame));
+    else memcpy(frame,backdrop,W * H * sizeof(*frame));
+    menu_frame_t surface = { frame, W, H, 0, 0, 0, 0, 0 };
+    menu_frame_sink(&sink, &surface);
+    if (!font_ready()) { sink.text = bios_text; sink.width = bios_width; }
+    if (m->page == PAGE_TITLE) title(0);   /* the BIOS font logo, only when the scene has no logo art */
     menu_draw_page(&sink, m, &info);
+    glow_state = surface;
 }
 
 static void draw_resident_menu(const menu_t *m,int controller,uint64_t now) {
@@ -171,6 +184,7 @@ static int wide_live_test(menu_t *m) {
             if (r >= 0) { result = r; break; }
             audio_update(m, MENU_SILENT);   /* the music stream keeps filling */
             draw_menu(m, have_input, now);
+            scene_set_glow(glow_state.glow_on, glow_state.glow_x, glow_state.glow_y, glow_state.glow_w, glow_state.glow_h);
             scene_render(frame, 1, now, xsq);
         }
         pvr_wait_ready();
@@ -235,6 +249,7 @@ int main(int argc, char **argv) {
             continue;
         }
         draw_menu(&menu, have_input, now);
+        scene_set_glow(glow_state.glow_on, glow_state.glow_x, glow_state.glow_y, glow_state.glow_w, glow_state.glow_h);
         scene_render(frame,menu.page!=PAGE_TITLE,now,video_xsq(VIDEO_RES_DEFAULT,menu.video.widescreen));   /* the menus always run at 640x480 */
         if (menu.launch_level) {
             int action=menu.launch_level;menu.launch_level=0;

@@ -197,10 +197,17 @@ void mw_text_right(const mw_sink_t *s, mw_font_t font, int right, int baseline, 
 }
 
 /* ---- surfaces */
+int mw_glow_alpha(uint64_t now) {
+    unsigned g = (unsigned)((now / 8) % 100);
+    if (g > 50) g = 100 - g;
+    return 0x38 + (int)g / 3;
+}
+
 void mw_selected_bar(const mw_sink_t *s, int x, int y, int w, int h, int pulse) {
     if (pulse < 0) pulse = 0;
     if (pulse > 50) pulse = 50;
-    s->rect(s->user, x, y, w, h, ((uint32_t)(0x38 + pulse / 3) << 24) | 0x0078cdf5u);
+    if (s->glow) s->glow(s->user, x, y, w, h);
+    else s->rect(s->user, x, y, w, h, ((uint32_t)(0x38 + pulse / 3) << 24) | 0x0078cdf5u);
     s->rect(s->user, x, y, 3, h, MW_ACCENT);
 }
 

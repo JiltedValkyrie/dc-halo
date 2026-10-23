@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "font.h"
+#include "div255.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 #define HEAD 16u
@@ -114,19 +115,19 @@ int font_width(font_id_t id, const char *text) {
 static uint16_t blend(uint16_t d, uint16_t s, unsigned a) {
     unsigned dr = d >> 11, dg = (d >> 5) & 63, db = d & 31;
     unsigned sr = s >> 11, sg = (s >> 5) & 63, sb = s & 31;
-    unsigned r = (dr * (255 - a) + sr * a + 127) / 255;
-    unsigned g = (dg * (255 - a) + sg * a + 127) / 255;
-    unsigned b = (db * (255 - a) + sb * a + 127) / 255;
+    unsigned r = div255_round(dr * (255 - a) + sr * a);
+    unsigned g = div255_round(dg * (255 - a) + sg * a);
+    unsigned b = div255_round(db * (255 - a) + sb * a);
     return (uint16_t)((r << 11) | (g << 5) | b);
 }
 
 static uint16_t blend4444(uint16_t d, uint16_t s, unsigned a) {
     unsigned da = d >> 12, sa = s >> 12;
-    unsigned a4 = (a * sa + 127) / 255;     /* coverage scaled by the source alpha */
+    unsigned a4 = div255_round(a * sa);     /* coverage scaled by the source alpha */
     if (!da) return (uint16_t)((a4 << 12) | (s & 0x0fff));
     unsigned out = 0;
     for (int shift = 8; shift >= 0; shift -= 4)
-        out |= (((d >> shift & 15) * (255 - a) + (s >> shift & 15) * a + 127) / 255) << shift;
+        out |= div255_round((d >> shift & 15) * (255 - a) + (s >> shift & 15) * a) << shift;
     return (uint16_t)((((da > a4) ? da : a4) << 12) | out);
 }
 

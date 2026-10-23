@@ -8,6 +8,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "scene.h"
 #include "cam_observer.h"
+#include "menu_widgets.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 typedef struct { float x,y,z,u,v; } vertex_t;
@@ -32,7 +33,9 @@ static unsigned step_index;
 static int loaded, timing_started;
 static pvr_ptr_t ui_texture;
 static uint16_t upload[1024*512] __attribute__((aligned(32)));
-static pvr_poly_hdr_t ui_header,logo_header;
+static pvr_poly_hdr_t ui_header,logo_header,glow_header;
+static int glow_on,glow_x,glow_y,glow_w,glow_h;   /* scene_set_glow */
+static int ui_uploaded,ui_hold;                    /* the frame texture holds the last upload; scene_hold_ui skips the next */
 
 static int read_exact(FILE *f, void *data, size_t bytes) {
     return fread(data,1,bytes,f)==bytes;
@@ -91,6 +94,14 @@ int scene_init(void) {
     if (!ui_texture) return -1;
     texture_t ui={ui_texture,1024,512};
     make_header(&ui_header,&ui,3);
+    ui_uploaded=0;
+    {   /* the selected row's glow: a flat translucent quad under the frame (scene_set_glow) */
+        pvr_poly_cxt_t c;
+        pvr_poly_cxt_col(&c,PVR_LIST_TR_POLY);
+        c.gen.culling=PVR_CULLING_NONE;
+        c.depth.write=PVR_DEPTHWRITE_DISABLE;
+        pvr_poly_compile(&glow_header,&c);
+    }
     FILE *f=fopen("/cd/logo.argb","rb");
     if (f) {
         if (read_texture(f,&logo,512,256)) make_header(&logo_header,&logo,3);
@@ -150,6 +161,7 @@ void scene_shutdown(void) {
     logo.data=NULL;
     if (ui_texture) pvr_mem_free(ui_texture);
     ui_texture=NULL;
+    ui_uploaded=0;
     timing_started=0; step_index=0;
 }
 
@@ -258,12 +270,18 @@ static void quad(pvr_poly_hdr_t *header,float x,float y,float w,float h,float u,
 }
 
 void scene_set_frame_offset(float x) { x_off=x; }
+void scene_set_glow(int on,int x,int y,int w,int h) { glow_on=on;glow_x=x;glow_y=y;glow_w=w;glow_h=h; }
+void scene_hold_ui(void) { ui_hold=1; }
 
 void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
     x_squeeze=xsq;
     pvr_wait_ready();
-    for (int y=0;y<480;++y) memcpy(upload+y*1024,ui+y*640,640*2);
-    pvr_txr_load(upload,ui_texture,sizeof(upload));
+    if (!(ui_hold && ui_uploaded)) {   /* an unchanged frame (main.c's page cache) is not copied and uploaded again: about 1 MB a frame */
+        for (int y=0;y<480;++y) memcpy(upload+y*1024,ui+y*640,640*2);
+        pvr_txr_load(upload,ui_texture,sizeof(upload));
+        ui_uploaded=1;
+    }
+    ui_hold=0;
     if (loaded) {
         update_camera(now);
         shz_sincos_t ya=shz_sincosf(current[3]),pa=shz_sincosf(current[4]),ra=shz_sincosf(current[5]);
@@ -296,7 +314,20 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
     if (logo.data) {
         /* the compact logo (every page but the title) is 200x80 from (40, 8): the list + card pages put their header under it (menu_draw.c) */
         float w=compact_logo ? 200 : 400;
-        quad(&logo_header,SX(compact_logo ? 40 : 52),compact_logo ? 8 : 55,w*x_squeeze,compact_logo ? 80 : 160,1,1,900);
+        quad(&logo_header,SX(compact_logo ? 40 : 52),compact_logo ? 8 : 55,w*x_squeeze,compact_logo ? 80 : 160,1,1,1100);   /* above the frame (z 1000): never dimmed by the scrim */
+    }
+    if (glow_on) {   /* under the frame (z 1000), where the frame was cleared for it: the page's scrim colour, then the glow, and the row's text on top */
+        const float gx=SX(glow_x),gw=glow_w*x_squeeze,gy=(float)glow_y,gh=(float)glow_h;
+        const uint32_t colors[2]={MW_SCRIM,((uint32_t)mw_glow_alpha(now)<<24)|0x0078cdf5u};
+        for (int k=0;k<2;++k) {
+            pvr_prim(&glow_header,sizeof(glow_header));
+            pvr_vertex_t v={0};
+            v.argb=colors[k];v.z=940.0f+10.0f*(float)k;
+            v.flags=PVR_CMD_VERTEX;v.x=gx;v.y=gy;pvr_prim(&v,sizeof(v));
+            v.x=gx+gw;pvr_prim(&v,sizeof(v));
+            v.x=gx;v.y=gy+gh;pvr_prim(&v,sizeof(v));
+            v.flags=PVR_CMD_VERTEX_EOL;v.x=gx+gw;pvr_prim(&v,sizeof(v));
+        }
     }
     quad(&ui_header,SX(0),0,640*x_squeeze,480,640.0f/1024,480.0f/512,1000);
     #undef SX

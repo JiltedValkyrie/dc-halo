@@ -43,6 +43,26 @@ static void draw_logo(uint16_t *px, const uint16_t *logo, int x0, int y0, int w,
     }
 }
 
+/* a translucent rect over the opaque picture, as the PVR blends a flat quad */
+static void blend_rect(uint16_t *px, int x0, int y0, int w, int h, unsigned a, unsigned r, unsigned g, unsigned b) {
+    for (int y = y0; y < y0 + h && y < H; y++)
+        for (int x = x0; x < x0 + w && x < W; x++) {
+            uint16_t *d = px + y * W + x;
+            const unsigned dr = ((*d >> 8) & 15) * 17, dg = ((*d >> 4) & 15) * 17, db = (*d & 15) * 17;
+            *d = rgb((dr * (255 - a) + r * a) / 255, (dg * (255 - a) + g * a) / 255, (db * (255 - a) + b * a) / 255);
+        }
+}
+
+/* the CPU frame (ARGB4444, its own alpha) over the picture */
+static void overlay(uint16_t *px, const uint16_t *ui) {
+    for (int i = 0; i < W * H; i++) {
+        const unsigned a = (ui[i] >> 12) * 17;
+        if (!a) continue;
+        const unsigned dr = ((px[i] >> 8) & 15) * 17, dg = ((px[i] >> 4) & 15) * 17, db = (px[i] & 15) * 17;
+        px[i] = rgb((dr * (255 - a) + ((ui[i] >> 8) & 15) * 17 * a) / 255, (dg * (255 - a) + ((ui[i] >> 4) & 15) * 17 * a) / 255, (db * (255 - a) + (ui[i] & 15) * 17 * a) / 255);
+    }
+}
+
 static const char *section_name(unsigned s) {
     static const char *const names[] = { "BEGINNING", "LIFEPOD", "CRYO", "BRIDGE", "ESCAPE", "FINAL" };
     return s < 6 ? names[s] : "?";
@@ -69,11 +89,11 @@ int main(int argc, char **argv) {
         fclose(f);
     }
     uint64_t now = argc > 4 ? strtoull(argv[4], NULL, 10) : 400;
-    static uint16_t frame[W * H], back[W * H];
+    static uint16_t frame[W * H], back[W * H], out[W * H];
     backdrop(back);
     mw_sink_t sink;
-    menu_frame_t fr = { frame, W, H };
-    menu_frame_sink(&sink, &fr);
+    menu_frame_t shown = { frame, W, H, 0, 0, 0, 0, 0 };
+    menu_frame_sink(&sink, &shown);
     menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, now, "0.3.6  b412  25f0f40", "", "", section_name };
     static menu_t m;
     char name[64];
@@ -106,15 +126,23 @@ int main(int argc, char **argv) {
             case 21: m.page = PAGE_REMAP; m.remap_row = 3; m.remap_slot = 1; m.remap_capture = 1; label = "remap_capture"; break;
             default: m.page = PAGE_REMAP; m.remap_row = ACT_COUNT; label = "remap_restore"; break;
         }
-        memcpy(frame, back, sizeof(frame));
-        if (logo) {
-            if (m.page == PAGE_TITLE) draw_logo(frame, logo, 52, 55, 400, 160);
-            else draw_logo(frame, logo, 40, 8, 200, 80);
-        }
+        /* the pipeline of the console: the 3D scene (the backdrop here), the selected row's glow quad, the CPU frame over them (alpha), the logo quad on top */
+        memset(frame, 0, sizeof(frame));
         info.controller = n != 13;
+        shown.glow_on = 0;
         if (!menu_draw_page(&sink, &m, &info)) { fprintf(stderr, "page %d not drawn\n", n); return 1; }
+        memcpy(out, back, sizeof(out));
+        if (shown.glow_on) {   /* scene.c: the scrim colour, then the glow, both under the frame (which was cleared there) */
+            blend_rect(out, shown.glow_x, shown.glow_y, shown.glow_w, shown.glow_h, MW_SCRIM >> 24, (MW_SCRIM >> 16) & 255, (MW_SCRIM >> 8) & 255, MW_SCRIM & 255);
+            blend_rect(out, shown.glow_x, shown.glow_y, shown.glow_w, shown.glow_h, (unsigned)mw_glow_alpha(now), 0x78, 0xcd, 0xf5);
+        }
+        overlay(out, frame);
+        if (logo) {
+            if (m.page == PAGE_TITLE) draw_logo(out, logo, 52, 55, 400, 160);
+            else draw_logo(out, logo, 40, 8, 200, 80);
+        }
         snprintf(name, sizeof(name), "%02d_%s", n, label);
-        save_ppm(argv[3], name, frame);
+        save_ppm(argv[3], name, out);
     }
     puts("menu_draw_render: ok");
     return 0;
