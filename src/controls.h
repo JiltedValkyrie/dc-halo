@@ -58,6 +58,7 @@ typedef struct { controls_binding_t slot[ACT_COUNT][CONTROLS_SLOTS]; } controls_
 /* What the devices say this frame. */
 typedef struct {
     int have_pad, have_keyboard, have_mouse;
+    int second_stick;             /* the pad has a second analog stick: its Maple capabilities say so, or it has been seen to move (controls_dc.c); a plain Dreamcast pad has none */
     uint32_t pad;                 /* bit PAD_A..PAD_R */
     uint8_t ltrig, rtrig;         /* the analogue triggers, 0..255 (the pad bits L / R are these past 64); 0 without a pad */
     int start;                    /* pad START or keyboard escape: the pause control, not rebindable */
@@ -97,6 +98,11 @@ void controls_eval(const controls_map_t *map, const controls_map_t *extra, const
 void controls_input_off(controls_out_t *out);
 /* The look actions a frame deflects past `threshold` (OpenCE player_control.c:1740 player_control_action_test_note latches them for the scripts' look tests): bit 0 up, 1 down, 2 left, 3 right. */
 unsigned controls_look_latch(const controls_out_t *out, float threshold);
+/* DUAL STICK looks with the second analog stick. A pad that has none (a standard Dreamcast pad) could never turn the camera, so there DUAL STICK is played as CLASSIC (stick moves,
+ * D-pad looks): the DUAL STICK map's own D-pad is the grenade / grenade type / crouch, so the D-pad cannot simply be added to it. The player's maps, REMAP and BUTTON GUIDE are unchanged;
+ * this is the map the frame evaluates (and the HUD prompts name). */
+int controls_dual_fallback(int scheme, const controls_input_t *in);
+const controls_map_t *controls_effective_map(const controls_map_t *maps, int scheme, const controls_input_t *in);
 /* Value of one input this frame: 0..1 (stick directions after the dead zone), pixels for mouse motion, notches for the wheel. */
 float controls_input_value(const controls_input_t *in, unsigned input);
 /* A pad input that is a digital button (not a stick or the mouse's motion). */

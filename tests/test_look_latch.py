@@ -28,6 +28,11 @@ class LookLatchTests(unittest.TestCase):
             out = subprocess.run([str(build("look_latch_test.c", ["controls.c"], tmp))], capture_output=True, text=True, check=True).stdout
         self.assertIn("look_latch_test: ok", out)
 
+    def test_pause_menu_scheme_switch_applies_next_frame(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = subprocess.run([str(build("look_scheme_switch_test.c", ["menu.c", "controls.c", "map.c"], tmp))], capture_output=True, text=True, check=True).stdout
+        self.assertIn("look_scheme_switch_test: ok", out)
+
     def test_opening_script_leaves_no_look_block(self):
         if not DCCP.exists():
             self.skipTest("assets_build/a10/campaign/a10.dccp missing")
