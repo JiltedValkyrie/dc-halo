@@ -55,3 +55,22 @@ int main(void) {
             c.write_text(harness + reader + main)
             subprocess.run([cc, "-Wall", "-Wextra", "-Werror", str(c), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
+
+    def test_screen_survives_a_full_pool_and_waits_for_its_render(self):
+        """The real console's jumpy loading screen (tester build b97): a screen drawn from VRAM the level's textures were still filling."""
+        source = (ROOT / "src/loading.c").read_text()
+        draw = re.search(r"static void progress_draw\(size_t done,size_t total,int known\) \{.*?^\}", source, re.S | re.M).group()
+        # the render itself is waited for before the sheets are freed (pvr_wait_ready only waits for its START)
+        self.assertLess(draw.index("pvr_wait_render_done()"), draw.rindex("pvr_mem_free(texture)"))
+        self.assertLess(draw.index("pvr_scene_finish()"), draw.index("pvr_wait_render_done()"))
+        # no early return that drops the whole screen: the text sheet steps down (128 -> 64 -> none rows), the art 512 -> 256 -> flat, only ever down in a session
+        self.assertNotIn("return;", draw)
+        self.assertIn("text_rows=text_rows>64?64:0", draw)
+        self.assertIn("art_level<2;art_level++", draw)
+        self.assertIn("art_level=0;text_rows=128", source)   # only a new session (calls 3 s apart) resets the choices
+        self.assertIn("256*256*2", source)
+        # whole pixels: the text sheet 1:1 (not stretched 1.25 x with no filter) and the quads rounded
+        self.assertIn("quad(64,180,512,(float)text_rows", draw)
+        self.assertNotIn("quad(0,180,640,160", draw)
+        self.assertIn("floorf(x*hud_scale_x+hud_off+0.5f)", source)
+        self.assertIn("LOADING:", source)   # the serial diagnostics of the next real boot
