@@ -18827,6 +18827,7 @@ static int gallery_action_trigger(const controls_map_t *map, int act, const cont
     return -1;
 }
 static int gallery_shadow = GALLERY_SHADOW_DEFAULT;   /* gallery.h SHADOW: a position in video_shadow_order, the viewer's own, never saved */
+static int gallery_egg_revealed;   /* the Halo 2 Chief row's label shows from the first A on it until she leaves DREAMCAST MAGIC (RAM only, not saved, not on the VMU) */
 static int gallery_floor = 1;            /* gallery.h FLOOR: on by default */
 static gallery_spin_t gallery_spin;         /* gallery.h D-PAD TURN */
 /* The D-Pad direction on the pad: -1 left, 1 right, 0 none or both. */
@@ -19536,8 +19537,9 @@ static void gallery_picker_draw(unsigned tab, unsigned sub, const uint16_t *list
     for (unsigned i = first; i < count && i < first + shown; i++, y += 22) {
         const gallery_entry_t *e = &gallery_catalog[list[i]];
         int alt;
-        const int here = gallery_row_of(list[i]) != NULL || gallery_pick_map(e, gallery_disc, -1, &alt) >= 0;
-        gallery_row_draw(50, (float)y, 284, e->label, here ? NULL : "OTHER DISC", i == row, !here, now);
+        const int egg = gallery_entry_is_egg(list[i]) && !gallery_egg_revealed;   /* a blank label and nothing beside it until the first A */
+        const int here = egg || gallery_row_of(list[i]) != NULL || gallery_pick_map(e, gallery_disc, -1, &alt) >= 0;
+        gallery_row_draw(50, (float)y, 284, gallery_entry_label(list[i], gallery_egg_revealed), here ? NULL : "OTHER DISC", i == row, !here, now);
     }
     if (first > 0) gallery_ramp(50, (float)list_top - 3, 284, 18, GALLERY_PANEL_BG | 0xff000000u, 2);   /* more above / below: a fade into the panel */
     if (first + shown < count) gallery_ramp(50, (float)y - 21, 284, 18, GALLERY_PANEL_BG | 0xff000000u, 3);
@@ -19764,15 +19766,14 @@ int level_gallery(const controls_t *controls, const video_t *video) {
     const controls_map_t *map = &ctl->maps[ctl->scheme];
     const unsigned entry_map = map_current();   /* put back on the way out */
     /* The gallery video profile (gallery.h): every VIDEO knob at its top value on this mode's own copy; the menu's settings are untouched.
-     * One difference at the PVR set-up: the shadow modifier list stays closed (131 KB of VRAM at 640x480, 262 KB with 2X) while the gallery
-     * has no light and no floor for a shadow to land on; OBJECT SHADOWS itself reads WORLD SERIES. */
+     * The PVR set-up opens the shadow modifier list (131 KB of VRAM at 640x480, 262 KB with 2X) for the SHADOW row's default, WORLD SERIES (LOW). */
     video_t vg;
     gallery_video_profile(&vg, video);
     level_pvr_start(&vg);   /* the SHADOW row's default (WORLD SERIES LOW) takes the PVR modifier list (VERBOSE VOL row; the KB are in the serial log) */
     video_setup(&vg);
     shadow_options_set(video_shadow_order[gallery_shadow]);
-    printf("GALLERY profile: %dx%d AA %s, draw %d%%, detail %d wu, bump %d wu, objects FAR, detail XTREME (tier %u), lighting %d, shadows %d (no modifier list:"
-           " no light or floor yet), armour detail %d, walls %d, reflect %d wu, vehicles %d, armour %d, particles %d, flashlight objects %d, texcap OFF"
+    printf("GALLERY profile: %dx%d AA %s, draw %d%%, detail %d wu, bump %d wu, objects FAR, detail XTREME (tier %u), lighting %d, shadows %d (the PVR modifier list is open:"
+           " the SHADOW row), armour detail %d, walls %d, reflect %d wu, vehicles %d, armour %d, particles %d, flashlight objects %d, texcap OFF"
            " (limit %u px), mip bias by distance, super-sample ON; widescreen %d, HUD margin %d (the player's)\n",
            video_res_width[vg.res_index], video_res_width[vg.res_index] * 3 / 4, vg.anti_aliasing == VIDEO_AA_2X ? "2X" : "OFF",
            (int)(video_draw_scale[vg.draw_distance] * 100.0f + 0.5f), (int)video_detail_distance[vg.detail_distance], (int)video_bump_distance[vg.bump_distance],
@@ -19814,6 +19815,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
     unsigned count = gallery_tab_entries(tab, sub, list, GALLERY_TAB_MAX);
     int picker = 1, back = GALLERY_BACK_GREY;
     gallery_ui_reset(&gallery_ui);
+    gallery_egg_revealed = 0;   /* the Halo 2 Chief row is blank again on every visit */
     const char *label = "";
     if (gallery_load_entry(list[0]) == 0) label = gallery_catalog[list[0]].label;
     controls_state_t cstate;
@@ -19856,6 +19858,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
             if (count && (menu_edge & INPUT_UP)) row = (row + count - 1) % count;
             if (count && (menu_edge & INPUT_DOWN)) row = (row + 1) % count;
             if (count && (menu_edge & INPUT_ACCEPT)) {   /* A / START: view it */
+                if (gallery_entry_is_egg(list[row])) gallery_egg_revealed = 1;   /* the first A names him */
                 if (gallery_load_entry(list[row]) == 0) {
                     label = gallery_catalog[list[row]].label;
                     picker = 0;
@@ -19937,7 +19940,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
         }
         {   /* the front VMU scrolls the bio of the entry on show (the picker's selection, else the loaded model): a new one restarts it, tick writes a line at a time */
             static char bio_label[40];
-            const char *want = picker ? (count ? gallery_catalog[list[row]].label : "") : label;
+            const char *want = picker ? (count ? gallery_entry_label(list[row], gallery_egg_revealed) : "") : label;   /* the VMU never says the egg's name before the A */
             if (strcmp(want, bio_label)) {
                 snprintf(bio_label, sizeof(bio_label), "%s", want);
                 const char *bio = gallery_bio_of(want);

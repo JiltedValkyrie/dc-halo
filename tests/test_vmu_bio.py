@@ -53,7 +53,7 @@ class BiosTests(unittest.TestCase):
         self.assertIn("vmu_bio_stop();", gallery)
         self.assertLess(gallery.index("vmu_bio_stop();"), gallery.index("vmu_text_restore();"))   # the screen is given back after the scroller stops
         self.assertIn("gallery_bio_of(want)", gallery)
-        self.assertIn("count ? gallery_catalog[list[row]].label", gallery)   # the picker's selection, else the loaded model
+        self.assertIn("count ? gallery_entry_label(list[row], gallery_egg_revealed)", gallery)   # the picker's selection, else the loaded model
         self.assertIn("gallery_vmu_role(i) == GALLERY_VMU_TEXT", VMU[VMU.index("static void bio_write"):])   # only VMU 1
         self.assertIn("now_ms - bio_last_write_ms < 250u", VMU)   # a write at most every 250 ms (a scroll step is 900 ms)
         self.assertNotIn("vmu_bio_tick", LEVEL[:LEVEL.index("int level_gallery(")].split("static void gallery_load_entry")[-1])   # never inside a load

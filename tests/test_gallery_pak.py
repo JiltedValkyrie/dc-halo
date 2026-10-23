@@ -60,11 +60,11 @@ class RenumberTests(unittest.TestCase):
 
     def test_catalog_is_the_viewer_table(self):
         cat = bg.catalog()
-        self.assertEqual(len(cat), 58)
+        self.assertEqual(len(cat), 59)   # the 58 + the Halo 2 Chief egg (a blank last row of HEROES, 66's entry)
         ready = [e["label"] for e in cat if (e["label"] in bg.READY or e["tab"] in bg.READY_TABS) and e["label"] not in bg.DEFERRED]
-        self.assertEqual(len(ready), 58)   # 23 characters + the ring (G1b), 10 vehicles (G1c), 13 weapons and 11 props (G1d): the whole catalog
+        self.assertEqual(len(ready), 59)   # 23 characters + the ring (G1b), 10 vehicles (G1c), 13 weapons and 11 props (G1d): the whole catalog
         self.assertEqual(sum(1 for e in cat if e["tab"] == "VEHICLES" and e["label"] in ready), 10)
-        self.assertEqual([e["index"] for e in cat], list(range(58)))
+        self.assertEqual([e["index"] for e in cat], list(range(59)))
         self.assertIn("CORTANA", [e["label"] for e in cat])
         self.assertIn("CORTANA", bg.PACKAGES)
 
