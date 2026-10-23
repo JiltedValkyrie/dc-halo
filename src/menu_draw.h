@@ -30,6 +30,9 @@ int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *
  * changes (menu_cache.h). */
 unsigned menu_draw_time_key(const menu_t *m, uint64_t now);
 
+/* The note the VIDEO card shows for a row (tests compare it with what is drawn: every word of it must show). */
+const char *menu_draw_video_note(const menu_t *m, int tab, int row);
+
 /* Layout constants the callers share (menu pixels). */
 #define MD_LIST_X 40
 #define MD_LIST_W 232

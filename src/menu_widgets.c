@@ -224,6 +224,19 @@ void mw_text_right(const mw_sink_t *s, mw_font_t font, int right, int baseline, 
     s->text(s->user, font, right - text_w(s, font, text, scale_pct), baseline, text, argb, scale_pct);
 }
 
+int mw_wrap_fit(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_w, int lead, int bottom, int pct, int floor_pct) {
+    int p = pct, pitch = lead, n = 0;
+    for (;; p -= 5) {
+        if (p < floor_pct) p = floor_pct;
+        pitch = lead * p / 100;
+        if (pitch < mw_cap_height(font, p) + 3) pitch = mw_cap_height(font, p) + 3;
+        n = mw_wrap_lines(s, font, text, max_w, p);
+        if (baseline + (n - 1) * pitch <= bottom || p == floor_pct) break;
+    }
+    wrap(s, font, x, baseline, text, argb, max_w, pitch, 64, p, 1);
+    return n * pitch;
+}
+
 int mw_fit_scale(const mw_sink_t *s, mw_font_t font, const char *text, int max_width, int pct, int floor_pct) {
     for (int p = pct; p > floor_pct; p -= 5) if (text_w(s, font, text, p) <= max_width) return p;
     return floor_pct;

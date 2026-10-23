@@ -245,7 +245,7 @@ The options that used to be on the MORE page:
 
 Distance fog has no row: it is OpenCE's sky fog on the PVR fog table and costs nothing (`atmofog.h`).
 
-LEFT/RIGHT stops at the ends of a list, A cycles and wraps. Changes made from the pause menu apply on resume; the resolution cannot be changed from the pause menu (only XTREME's save-and-quit route above). All of these are Dreamcast-only options (OpenCE has none of them). Canonical player table (every preset value, scorches, texture cap): [README.md Video settings](../README.md#video-settings).
+LEFT/RIGHT stops at the ends of a list, A cycles and wraps. Changes made from the pause menu apply on resume; the resolution cannot be changed from the pause menu (only XTREME's save-and-quit route above). All of these are Dreamcast-only options (OpenCE has none of them). Canonical player table (every preset value, scorches, texture cap): [README.md Video settings](../README.md#video-settings). The card of most rows also shows CPU / GPU / VRAM cost pips for the value you are on (relative to the row's own values, estimated: [README.md Cost pips](../README.md#cost-pips-on-the-card)).
 
 Music, debug info, VMU screens, controls and video settings are saved to the first VMU (file `HALOCFG`, one block) when you leave the settings pages, and loaded at start-up. Without a VMU they apply to the current session only.
 

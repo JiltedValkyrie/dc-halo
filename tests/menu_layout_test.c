@@ -9,6 +9,7 @@
 #include "font.h"
 #include "menu.h"
 #include "menu_draw.h"
+#include "video_costs.h"
 
 #define CHECK(condition) do { \
     if (!(condition)) { \
@@ -262,6 +263,115 @@ int main(int argc, char **argv) {
                     }
                 }
             }
+    }
+    /* --- no note loses a line (her screenshot: "4x finer visor + chrome on near enemies' armour. More CPU." stopped after "enemies'"): the words of every VIDEO row's note
+     * appear, in order, in the card's texts, in both shapes and at every value of the row's neighbours; they stay above the status line */
+    {
+        int checked = 0, smallest = 100;
+        for (int wide = 0; wide < 2; wide++)
+            for (int tab = 0; tab < VIDEO_TABS; tab++)
+                for (int row = 0; row < video_tab_row_count[tab]; row++) {
+                    menu_init(&m);
+                    m.page = PAGE_VIDEO; m.video_tab = tab; m.video_row = row;
+                    if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                    snprintf(g_what, sizeof(g_what), "note tab %d row %d wide %d", tab, row, wide);
+                    const char *note = menu_draw_video_note(&m, tab, row);
+                    draw(&m);
+                    char joined[2048] = "";
+                    int last_base = 0;
+                    for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 200) {
+                        if (strlen(joined) + strlen(texts[i].text) + 2 < sizeof(joined)) { strcat(joined, texts[i].text); strcat(joined, " "); }
+                        if (texts[i].pct < smallest && strstr(note, texts[i].text)) smallest = texts[i].pct;
+                    }
+                    if (note[0]) {
+                        char normal[512];
+                        snprintf(normal, sizeof(normal), "%s ", note);
+                        CHECK(strstr(joined, normal) != NULL);                                     /* every word, in order */
+                        for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && strstr(note, texts[i].text) && texts[i].base > last_base) last_base = texts[i].base;
+                        CHECK(last_base <= 400 - 22);                                              /* above the status line */
+                    }
+                    checked++;
+                }
+        fprintf(stderr, "menu_layout: %d notes checked whole, the smallest note text is drawn at %d %%\n", checked, smallest);
+    }
+    /* --- the cost pips: a row with a figure shows CPU / GPU / VRAM and the caption in the card, the others none; at every value of every such row */
+    {
+        int rows_with = 0, rows_without = 0, states = 0;
+        for (int tab = 0; tab < VIDEO_TABS; tab++)
+            for (int row = 0; row < video_tab_row_count[tab]; row++) {
+                const video_row_id_t id = video_tab_rows[tab][row];
+                const int values = video_cost_values(id) ? video_cost_values(id) : 1;
+                for (int value = 0; value < values; value++) {
+                    menu_init(&m);
+                    m.page = PAGE_VIDEO; m.video_tab = tab; m.video_row = row;
+                    switch (id) {   /* the stored value, through the same field the menu reads */
+                        case VROW_RESOLUTION: m.video.res_index = value; break;
+                        case VROW_FRAME_RATE: m.video.frame_rate = value; break;
+                        case VROW_ANTI_ALIASING: m.video.anti_aliasing = value; break;
+                        case VROW_DRAW_DISTANCE: m.video.draw_distance = value; break;
+                        case VROW_DETAIL_DISTANCE: m.video.detail_distance = value; break;
+                        case VROW_BUMP: m.video.bump_distance = value; break;
+                        case VROW_OBJECT_DISTANCE: m.video.object_distance = value; break;
+                        case VROW_OBJECT_DETAIL: m.video.object_detail = value; break;
+                        case VROW_OBJECT_LIGHTING: m.video.object_lighting = value; break;
+                        case VROW_OBJECT_SHADOWS: m.video.object_shadows = value; break;
+                        case VROW_WALL_REFLECTIONS: m.video.reflection_environment = value; break;
+                        case VROW_REFLECTION_DISTANCE: m.video.reflection_distance = value; break;
+                        case VROW_VEHICLE_REFLECTIONS: m.video.reflection_vehicles = value; break;
+                        case VROW_ARMOUR_REFLECTIONS: m.video.reflection_armour = value; break;
+                        case VROW_PARTICLES: m.video.particles = value; break;
+                        default: break;
+                    }
+                    snprintf(g_what, sizeof(g_what), "pips tab %d row %d value %d", tab, row, value);
+                    draw(&m);
+                    const int shown = find_text("CPU") && find_text("GPU") && find_text("VRAM") && find_text(VIDEO_COST_CAPTION);
+                    if (video_cost_values(id)) {
+                        CHECK(shown);
+                        video_cost_t c; CHECK(video_cost_of(&m.video, id, &c));
+                        int filled = 0;   /* the filled pips (accent 6x6) in the card */
+                        for (int i = 0; i < rect_count; i++) if (rects[i].argb == MW_ACCENT && rects[i].w == 6 && rects[i].h == 6 && rects[i].x >= MD_CARD_X) filled++;
+                        CHECK(filled == (c.cpu > 0 ? c.cpu : 0) + (c.gpu > 0 ? c.gpu : 0) + (c.vram > 0 ? c.vram : 0));
+                        states++;
+                    } else { CHECK(!shown); rows_without++; }
+                }
+                if (video_cost_values(id)) rows_with++;
+            }
+        fprintf(stderr, "menu_layout: pips on %d rows (%d values drawn), none on %d rows\n", rows_with, states, rows_without);
+    }
+    /* --- the credit line (John Brooks asked for it, she could not see it): both WORLD SERIES notes end with it, drawn as their last line, on the screen, above the status line */
+    for (int wide = 0; wide < 2; wide++)
+        for (int k = 7; k < 9; k++) {
+            menu_init(&m);
+            m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = shadows_row; m.video.object_shadows = shadow_values[k];
+            if (wide) m.video.res_index = VIDEO_RES_WIDE;
+            snprintf(g_what, sizeof(g_what), "brooks %d wide %d", k, wide);
+            draw(&m);
+            const text_t *last = NULL;
+            for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 300 && texts[i].base < 384 && (!last || texts[i].base > last->base)) last = &texts[i];
+            CHECK(last && strstr(last->text, "John Brooks.") != NULL);
+            CHECK(last->base <= 378 && last->x + last->width <= MD_CARD_R);
+        }
+    /* --- every page, every row index: nothing of any card leaves it (the card's text stays between its top and the status line, inside its width) */
+    {
+        int states = 0;
+        for (int wide = 0; wide < 2; wide++)
+            for (int page = 0; page < PAGE_WIDE_TEST + 1; page++)
+                for (int row = 0; row < 12; row++) {
+                    menu_init(&m);
+                    m.page = (menu_page_t)page;
+                    m.main_row = row % 6; m.settings_row = row % SETTINGS_ROWS; m.controls_row = row % CONTROLS_ROWS; m.campaign_row = row % 3; m.pause_row = row % 5; m.vmu_row = row % (VMU_SLOTS + 1); m.remap_row = row % REMAP_ROWS;   /* each page's own range */
+                    if (page == PAGE_VIDEO) { m.video_tab = row % VIDEO_TABS; m.video_row = row / VIDEO_TABS; if (m.video_row >= video_tab_row_count[m.video_tab]) continue; }
+                    if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                    snprintf(g_what, sizeof(g_what), "card page %d row %d wide %d", page, row, wide);
+                    draw(&m);
+                    for (int i = 0; i < text_count; i++)
+                        if (texts[i].x >= MD_CARD_X && texts[i].x < MD_CARD_R && texts[i].base > 140 && texts[i].base < 404) {
+                            CHECK(texts[i].x + texts[i].width <= MD_CARD_R + 10);
+                            CHECK(texts[i].base <= 400);
+                        }
+                    states++;
+                }
+        fprintf(stderr, "menu_layout: %d card states kept inside the card\n", states);
     }
     puts("menu_layout_test: ok");
     return 0;

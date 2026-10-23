@@ -1,5 +1,6 @@
 #include "menu_draw.h"
 #include "map.h"
+#include "video_costs.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -35,6 +36,7 @@ typedef struct {
     const char *extra_title, *extra;   /* a second block under the note (the pause menu's objective) */
     const char *status;          /* the last line of the card, faint (the VMU save result) */
     uint32_t status_colour;
+    const video_cost_t *cost;    /* VIDEO: the CPU / GPU / VRAM pips of the current value (video_costs.h), or NULL: none */
 } card_t;
 
 static int glow(uint64_t now) {
@@ -127,12 +129,35 @@ static int chip_row_fit(const mw_sink_t *s, const char *const *names, int count,
     return 0;
 }
 
+#define PIP_SIZE 6
+#define PIP_GAP 3
+#define PIP_ROW_H 26   /* the pips line and the gap to the note (the caption sits on the SELECTED line) */
+
+/* CPU / GPU / VRAM, four pips each, filled up to the figure; a resource with no figure for the row shows a dash. Centred on the capitals of the labels. */
+static void pips_draw(const mw_sink_t *s, int x, int baseline, const video_cost_t *cost) {   /* the caption is drawn by card_draw */
+    static const char *const names[3] = { "CPU", "GPU", "VRAM" };
+    const int values[3] = { cost->cpu, cost->gpu, cost->vram };
+    const int centre = mw_cap_centre(MW_FONT_SMALL, 100, baseline);
+    const int group = (CARD_W - 3 * 4) / 3;
+    for (int i = 0; i < 3; i++) {
+        const int gx = x + i * (group + 4);
+        s->text(s->user, MW_FONT_SMALL, gx, baseline, names[i], MW_MUTE, 100);
+        int px = gx + tw(s, MW_FONT_SMALL, names[i], 100) + 6;
+        if (values[i] < 0) { s->rect(s->user, px, centre, PIP_SIZE + 2, 1, MW_FAINT); continue; }   /* no figure: a dash */
+        for (int k = 0; k < 4; k++) {
+            s->rect(s->user, px, centre - PIP_SIZE / 2, PIP_SIZE, PIP_SIZE, k < values[i] ? MW_ACCENT : 0x66324858u);
+            px += PIP_SIZE + PIP_GAP;
+        }
+    }
+}
+
 /* the card: SELECTED tag, name, the value large (chevrons when LEFT / RIGHT change it), the options as a row of chips, a rule, the note */
 static void card_draw(const page_t *p, const card_t *c) {
     const mw_sink_t *s = p->s;
     const int top = p->card_top;
     mw_card(s, CARD_X - 10, top, CARD_W + 20, CARD_BOTTOM - top);
     s->text(s->user, MW_FONT_SMALL, CARD_X, top + 26, "SELECTED", MW_MUTE, 100);
+    if (c->cost) mw_text_fit(s, MW_FONT_SMALL, CARD_R, top + 26, VIDEO_COST_CAPTION, MW_FAINT, CARD_W - tw(s, MW_FONT_SMALL, "SELECTED", 100) - 12, 80, 60, 1);   /* the pips are approximate: said on the tag line, at the right */
     int lines = mw_wrap(s, MW_FONT_ITEM, CARD_X, top + 54, c->name, MW_HEAD, CARD_W, 22, 2, 100);
     int y = top + 54 + (lines > 0 ? lines - 1 : 0) * 22 + 40;
     if (c->value && c->value[0]) {
@@ -155,15 +180,14 @@ static void card_draw(const page_t *p, const card_t *c) {
         }
         y += 12;
     } else y += 2;   /* no chips: the row of names would not fit the card even at its smallest (the value line above has the name) */
-    s->rect(s->user, CARD_X, y + 6, CARD_W, 1, MW_RULE);
-    y += 26;
+    if (c->cost) { pips_draw(s, CARD_X, y + 8, c->cost); y += PIP_ROW_H; }   /* the faint caption under the pips is the rule between the choices and the note */
+    else { s->rect(s->user, CARD_X, y + 6, CARD_W, 1, MW_RULE); y += 26; }
     if (c->note && c->note[0]) {
-        int room = (CARD_BOTTOM - 30 - y) / 16 + 1;
-        y += mw_wrap(s, MW_FONT_SMALL, CARD_X, y, c->note, MW_BODY, CARD_W, 16, room < 1 ? 1 : room, 100) * 16 + 6;
+        y += mw_wrap_fit(s, MW_FONT_SMALL, CARD_X, y, c->note, MW_BODY, CARD_W, 16, c->extra && c->extra[0] ? CARD_BOTTOM - 70 : CARD_BOTTOM - 26, 100, 70) + 6;   /* the whole note, smaller if it must be */
     }
     if (c->extra && c->extra[0]) {
         if (c->extra_title) { mw_text_fit(s, MW_FONT_SMALL, CARD_X, y + 6, c->extra_title, MW_MUTE, CARD_W, 100, 80, 0); y += 22; }
-        mw_wrap(s, MW_FONT_SMALL, CARD_X, y + 6, c->extra, MW_WHITE, CARD_W, 16, (CARD_BOTTOM - 14 - y) / 16, 100);
+        mw_wrap_fit(s, MW_FONT_SMALL, CARD_X, y + 6, c->extra, MW_WHITE, CARD_W, 16, CARD_BOTTOM - 26, 100, 70);
     }
     if (c->status && c->status[0]) mw_text_fit(s, MW_FONT_SMALL, CARD_X, CARD_BOTTOM - 12, c->status, c->status_colour ? c->status_colour : MW_FAINT, CARD_W, 100, 80, 0);
 }
@@ -701,6 +725,13 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
     }
 }
 
+const char *menu_draw_video_note(const menu_t *m, int tab, int row) {
+    const char *label, *note = "";
+    char value[40];
+    video_row_text(m, video_tab_rows[tab][row], &label, value, sizeof(value), &note);
+    return note;
+}
+
 static const mw_hint_t hints_video[4] = { { MW_BTN_L, "TAB" }, { MW_BTN_R, "TAB" }, { MW_BTN_LEFTRIGHT, "ADJUST" }, { MW_BTN_B, "BACK" } };
 
 static void page_video(page_t *p, const menu_t *m) {
@@ -739,6 +770,9 @@ static void page_video(page_t *p, const menu_t *m) {
     c.value = current[0] ? current : NULL;
     c.note = picked_note;
     if (chips.count > 1) { c.options = chips.chip; c.option_count = chips.count; c.option_current = chips.current; }
+    video_cost_t cost;
+    const video_row_id_t picked = video_tab_rows[tab][m->video_row];
+    if (!(m->campaign_active && picked == VROW_RESOLUTION) && video_cost_of(&m->video, picked, &cost)) c.cost = &cost;   /* a locked row shows none */
     c.status = p->info->saved_ok ? "Saved to VMU." : "No VMU: settings not saved.";
     if (m->video_notice[0]) { c.extra_title = "XTREME NOT APPLIED"; c.extra = m->video_notice; }
     card_draw(p, &c);
