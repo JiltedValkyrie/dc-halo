@@ -132,7 +132,7 @@ class RealBuildTests(unittest.TestCase):
         if not (ROOT / "assets_build/a10/models.pak").is_file():
             raise unittest.SkipTest("a10 not built")
         cls.tmp = tempfile.TemporaryDirectory()
-        bg.main(["--only", "MASTER CHIEF,CORTANA,ELITE,PISTOL", "--variants-first-map", "--out", cls.tmp.name])
+        bg.main(["--only", "MASTER CHIEF,CORTANA,ELITE,PISTOL,PLASMA RIFLE", "--variants-first-map", "--out", cls.tmp.name])
         cls.disc1 = Path(cls.tmp.name, "disc1", "gallery.pak").read_bytes()
         cls.report = json.loads(Path(cls.tmp.name, "gallery.json").read_text())
 
@@ -144,7 +144,7 @@ class RealBuildTests(unittest.TestCase):
         d = self.disc1
         self.assertEqual(d[:4], b"DCGP")
         version, count = struct.unpack_from("<II", d, 4)
-        self.assertEqual((version, count), (1, 4))
+        self.assertEqual((version, count), (1, 5))
         return [dict(zip(("catalog", "flags", "model_tag", "model_off", "model_size", "tex_off", "tex_count", "anim_off", "anim_count", "var_off", "map", "var_count"),
                          bg.ROW.unpack_from(d, 64 + i * 64))) for i in range(count)]
 
@@ -226,6 +226,20 @@ class RealBuildTests(unittest.TestCase):
         eo, ec = bg.sections(eblob)[4:6]
         elevels = [r[-1] & 255 for r in (er.ENV_ENTRY.unpack_from(eblob, eo + k * er.ENV_ENTRY.size) for k in range(ec)) if r[1] & 1]
         self.assertTrue(any(lv == 4 for lv in elevels), elevels)   # ENV_LEVEL_SHEEN stays an enemy's sheen
+
+    def test_the_plasma_rifle_gauge_is_an_additive_meter(self):
+        """A shader_transparent_meter is a gauge OpenCE draws empty at rest; the viewer pak carries it as an additive map flagged SHADER_METER (convert_models.py,
+        level.c gallery_meter_tint breathes it)."""
+        d = self.disc1
+        rifle = next(r for r in self.rows() if r["catalog"] == 42)
+        blob = d[rifle["model_off"]:rifle["model_off"] + rifle["model_size"]]
+        sh_off, sh_n = bg.sections(blob)[:2]
+        meters = [struct.unpack_from("<IHHII", blob, sh_off + k * 16) for k in range(sh_n)]
+        meters = [m for m in meters if m[4] & 32]
+        self.assertTrue(meters)
+        for tag, perm, kind, base, flags in meters:
+            self.assertEqual(kind, 2)             # additive
+            self.assertNotEqual(base, 0xFFFFFFFF)  # with its gauge bitmap
 
     def test_cortana_takes_her_512_map(self):
         cortana = next(r for r in self.report if r["label"] == "CORTANA")

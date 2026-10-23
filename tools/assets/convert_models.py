@@ -295,6 +295,10 @@ CC_VERTEX_MODELS = ("characters\\jackal\\jackal", "characters\\floodcombat_human
 # Change colours, step 2: the Elite / Grunt armour takes a tinted copy of its base map per palette row (convert_bitmaps.py cc_copies, data index
 # CC_COPY_DATA_INDEX + row); shader flags bit 4 SHADER_CC_MAP marks such a shader for the runtime, the change colour index in bits 16..17.
 SHADER_CC_MAP = 16
+# DREAMCAST MAGIC (GALLERY only; the game draws none): a shader_transparent_meter (the plasma rifle's and pistol's heat gauge, the flamethrower's meters, the
+# Warthog's gauges) is a masked meter driven by a weapon value that OpenCE draws EMPTY at rest. The viewer shows it charging: the gauge's bitmap as an additive part
+# (kind 2) flagged SHADER_METER, whose brightness the runtime breathes between 0.25 and 1.0 (level.c meter_tint).
+SHADER_METER = 32
 CC_BITMAP_MODELS = ("characters\\elite\\elite", "characters\\grunt\\grunt", "characters\\elite\\elite_special\\elite_special")
 _CC_MASKS = {}
 
@@ -863,9 +867,14 @@ def convert(m, tag, only_low=False):
     def sides(i, s):
         weak, total = wind.get(i, (0, 0))
         return int(shader_two_sided(s["shader"]) or weak > 0.25 * max(1, total))
-    sec["shaders"] = b"".join(struct.pack("<IHHII", s["shader"].tag.index if s["shader"] else 0xFFFFFFFF, max(0, s["permutation"]), cb.base_map(s["shader"])[1],
-                     0xFFFFFFFF if cb.base_map(s["shader"])[0] is None else cb.base_map(s["shader"])[0],
-                     sides(i, s) | numeric_flags(s["shader"]) | ((SHADER_CC | cc_src[i] << 16) if i in cc_src else 0) |
+    def kind_map(sh):   # (bitmap tag index or None, kind): the BSP converter's, except a meter in the viewer
+        if GALLERY and sh is not None and sh.tag is not None and sh.cls == "smet" and sh.tag.node["map"]:
+            return sh.tag.node["map"].tag.index, 2
+        return cb.base_map(sh)
+    is_meter = lambda sh: GALLERY and sh is not None and sh.tag is not None and sh.cls == "smet" and bool(sh.tag.node["map"])  # noqa: E731
+    sec["shaders"] = b"".join(struct.pack("<IHHII", s["shader"].tag.index if s["shader"] else 0xFFFFFFFF, max(0, s["permutation"]), kind_map(s["shader"])[1],
+                     0xFFFFFFFF if kind_map(s["shader"])[0] is None else kind_map(s["shader"])[0],
+                     sides(i, s) | numeric_flags(s["shader"]) | (SHADER_METER if is_meter(s["shader"]) else 0) | ((SHADER_CC | cc_src[i] << 16) if i in cc_src else 0) |
                      ((SHADER_CC_MAP | cc_map[i] << 16) if i in cc_map else 0)) for i, s in enumerate(shaders))
     sec["geoms"] = b"".join(struct.pack("<HH4x", f, c) for f, c in out_geoms)
     sec["parts"] = b"".join(struct.pack("<hHIIII3fHH4x", sh, fl if isinstance(fl, int) else 0, fv, nv_, fi, ni, *c, *alt_of.get(k, (0, 0)))
