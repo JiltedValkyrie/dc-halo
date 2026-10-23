@@ -1,0 +1,75 @@
+/* DREAMCAST MAGIC: the front VMU scrolls a short bio of the model on show (the user, 2026-10-22: "for each model have the VMU text actually say / scroll a short bio
+ * about each character and object"). Portable (host tested by tests/vmu_bio_test.c); vmu.c draws and writes.
+ *
+ * The LCD is 48 x 32: 12 characters a line (4 px a character), a line every 7 px, 4 lines visible. The bio is word wrapped at 12 characters (a longer word is cut at
+ * 12), then a blank line and the hint "PUSH Y TO / TOGGLE HUD" (the user's earlier request: the hint stays), and the whole text scrolls VERTICALLY: the first 4
+ * lines hold for 2 s, then one line up every 0.9 s until the last line is at the bottom, which holds for 2 s, then it starts again from the top. The LCD is
+ * written only when the first visible line changes: one write per step, at most 1.1 a second, never while a model loads (the viewer calls vmu_bio_tick from its
+ * frame loop only). */
+#ifndef DCE_VMU_BIO_H
+#define DCE_VMU_BIO_H
+
+#include <stdint.h>
+#include <string.h>
+
+#define VMU_BIO_COLS 12
+#define VMU_BIO_ROWS 4          /* lines visible */
+#define VMU_BIO_PITCH 7         /* pixels from one line to the next */
+#define VMU_BIO_LINES 48        /* the most lines a bio plus the hint may take */
+#define VMU_BIO_HOLD_MS 2000u   /* the top and the end of the text hold this long */
+#define VMU_BIO_STEP_MS 900u    /* one line up every this long */
+
+typedef struct { char line[VMU_BIO_LINES][VMU_BIO_COLS + 1]; int count; } vmu_bio_t;
+
+static inline int vmu_bio_push(vmu_bio_t *b, const char *s, size_t n) {
+    if (b->count >= VMU_BIO_LINES) return 0;
+    memcpy(b->line[b->count], s, n);
+    b->line[b->count][n] = 0;
+    b->count++;
+    return 1;
+}
+
+/* Word wraps bio into b at VMU_BIO_COLS, then a blank line and the hint. Lines past VMU_BIO_LINES are dropped. -> the line count. */
+static inline int vmu_bio_wrap(vmu_bio_t *b, const char *bio) {
+    b->count = 0;
+    char cur[VMU_BIO_COLS + 1];
+    size_t len = 0;
+    const char *p = bio ? bio : "";
+    while (*p) {
+        while (*p == ' ') p++;
+        const char *w = p;
+        while (*p && *p != ' ') p++;
+        size_t n = (size_t)(p - w);
+        if (!n) break;
+        while (n > VMU_BIO_COLS) {   /* a word longer than a line: cut it */
+            if (len) { vmu_bio_push(b, cur, len); len = 0; }
+            vmu_bio_push(b, w, VMU_BIO_COLS);
+            w += VMU_BIO_COLS;
+            n -= VMU_BIO_COLS;
+        }
+        if (len && len + 1 + n > VMU_BIO_COLS) { vmu_bio_push(b, cur, len); len = 0; }
+        if (len) cur[len++] = ' ';
+        memcpy(cur + len, w, n);
+        len += n;
+    }
+    if (len) vmu_bio_push(b, cur, len);
+    vmu_bio_push(b, "", 0);
+    vmu_bio_push(b, "PUSH Y TO", 9);
+    vmu_bio_push(b, "TOGGLE HUD", 10);
+    return b->count;
+}
+
+/* The first visible line after t milliseconds from the start of a loop over `lines` lines. A text that fits stays at 0. The loop: HOLD at 0, one line per STEP up to
+ * lines - ROWS, HOLD there, then 0 again. */
+static inline int vmu_bio_offset(int lines, uint32_t t_ms) {
+    if (lines <= VMU_BIO_ROWS) return 0;
+    const uint32_t steps = (uint32_t)(lines - VMU_BIO_ROWS);
+    const uint32_t loop = VMU_BIO_HOLD_MS + steps * VMU_BIO_STEP_MS + VMU_BIO_HOLD_MS;
+    t_ms %= loop;
+    if (t_ms < VMU_BIO_HOLD_MS) return 0;
+    t_ms -= VMU_BIO_HOLD_MS;
+    const uint32_t s = t_ms / VMU_BIO_STEP_MS;
+    return (int)(s < steps ? s + 1 : steps);
+}
+
+#endif

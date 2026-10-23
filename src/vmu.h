@@ -22,6 +22,11 @@ void vmu_screens_clear(void);   /* blank every LCD (level exit) */
 /* DREAMCAST MAGIC: centred text lines (the 3x5 font's letters) on the first VMU, the Halo screen on every other, then the screens they replaced put back. */
 void vmu_gallery_show(const char *const *lines, int count);
 void vmu_text_restore(void);
+/* DREAMCAST MAGIC's bio scroller (vmu_bio.h): the text VMU (VMU 1) shows a word wrapped, vertically scrolling text ending with PUSH Y TO TOGGLE HUD. set starts
+ * it from the top; tick (every frame of the viewer, never during a load) writes the LCD when a new line comes into view; stop ends it (vmu_text_restore then gives the screen back). */
+void vmu_bio_set(const char *text, uint64_t now_ms);
+void vmu_bio_tick(uint64_t now_ms);
+void vmu_bio_stop(void);
 /* The front VMUs' own buttons (KOS vmu_set_buttons_enabled): begin turns the poll on, end puts the driver's setting back; pressed returns the
  * VMU_* bits (dc/maple/vmu.h) that went down since the last call. A VMU docked in a standard pad has its buttons under the shell. */
 void vmu_buttons_begin(void);

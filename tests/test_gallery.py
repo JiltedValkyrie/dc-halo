@@ -386,8 +386,9 @@ class WiringTests(unittest.TestCase):
         self.assertIn("vmu_set_buttons_enabled(true);", vmu_c)
         self.assertIn("vmu_set_buttons_enabled(vmu_buttons_prev_enabled != 0);", vmu_c)
         self.assertIn("gallery_vmu_role(i) == GALLERY_VMU_TEXT ? text : logo", vmu_c)
+        font_h = (ROOT / "src/vmu_font.h").read_text(encoding="utf-8")   # the 3x5 font lives here since the bios (vmu_bio.h)
         for ch in "PUSYTOGLEDH":   # every letter of the text is in the LCD font
-            self.assertIn("{'%s', {" % ch, vmu_c, ch)
+            self.assertIn("{'%s', {" % ch, font_h, ch)
 
     def test_menu_row(self):
         menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
