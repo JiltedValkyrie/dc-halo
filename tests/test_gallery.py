@@ -101,6 +101,8 @@ class AnimationTests(unittest.TestCase):
         self.assertIn("gallery_dpad_dir(cin.pad)", g)        # exactly the plain D-Pad left / right, through the helper (no raw pad names in the loop)
         self.assertNotIn("CONT_", g)
         self.assertIn("D-PAD: TURN MODEL", function("gallery_help_draw"))
+        self.assertIn("TRIGGERS: ZOOM (HARDER = FASTER)", function("gallery_help_draw"))
+        self.assertIn("gallery_action_trigger(map, ACT_FIRE, &cin)", function("level_gallery"))
         load = function("gallery_load_entry")
         self.assertIn("gallery_default_clip(", load)
         self.assertIn("gallery_orient_anchored(", function("gallery_pose"))

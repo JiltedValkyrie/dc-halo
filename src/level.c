@@ -18774,6 +18774,17 @@ static float gallery_turn;                 /* TURN MODEL: the placement's yaw ab
 static float gallery_slide[2];             /* ... and its slide on the ground, wu (the chord's left stick); eases back to 0 when the stick is let go */
 static float gallery_centre[3];            /* the model's box centre, the point it turns about */
 static void gallery_place(void);
+/* The analogue trigger value (0..255) of the trigger an action is bound to on the pad, -1 when it is bound to none. */
+static int gallery_action_trigger(const controls_map_t *map, int act, const controls_input_t *in) {
+    if (!in->have_pad) return -1;
+    for (int s = 0; s < CONTROLS_SLOTS; s++) {
+        const controls_binding_t *b = &map->slot[act][s];
+        if (b->modifier) continue;
+        if (b->input == IN_PAD + PAD_L) return in->ltrig;
+        if (b->input == IN_PAD + PAD_R) return in->rtrig;
+    }
+    return -1;
+}
 static gallery_spin_t gallery_spin;         /* gallery.h D-PAD TURN */
 /* The D-Pad direction on the pad: -1 left, 1 right, 0 none or both. */
 static int gallery_dpad_dir(unsigned pad) { return ((pad >> PAD_DRIGHT) & 1u) - ((pad >> PAD_DLEFT) & 1u); }
@@ -19430,6 +19441,7 @@ static void gallery_help_draw(const controls_map_t *map, int back) {
     snprintf(line, sizeof(line), "FOCUS ON THE SURFACE / BACK TO THE CENTRE: %s", a); gallery_text(GR_HINT, 56, y, line); y += 16;
     snprintf(line, sizeof(line), "BACKDROP: MORE > BACKDROP   (%s)", gallery_back_names[back]); gallery_text(GR_HINT, 56, y, line); y += 16;
     gallery_text(GR_HINT, 56, y, "D-PAD: TURN MODEL"); y += 16;
+    gallery_text(GR_HINT, 56, y, "TRIGGERS: ZOOM (HARDER = FASTER)"); y += 16;
     controls_binding_text(map, ACT_JUMP, a, sizeof(a));
     snprintf(line, sizeof(line), "NEXT MUSIC TRACK: %s", a); gallery_text(GR_HINT, 56, y, line); y += 16;
     controls_binding_text(map, ACT_SWITCH_WEAPON, a, sizeof(a));
@@ -19741,7 +19753,9 @@ int level_gallery(const controls_t *controls, const video_t *video) {
             float ly = co.value[ACT_LOOK_UP] - co.value[ACT_LOOK_DOWN] - co.mouse_look[1] * 0.01f;
             if (ctl->invert_y) ly = -ly;
             float mx = co.value[ACT_STRAFE_RIGHT] - co.value[ACT_STRAFE_LEFT], my = co.value[ACT_FORWARD] - co.value[ACT_BACK];
-            int zoom = (co.held & (1u << ACT_FIRE) ? 1 : 0) - (co.held & (1u << ACT_ZOOM) ? 1 : 0);
+            float zoom = gallery_trigger_amount(gallery_action_trigger(map, ACT_FIRE, &cin), (co.held >> ACT_FIRE) & 1u) -
+                         gallery_trigger_amount(gallery_action_trigger(map, ACT_ZOOM, &cin), (co.held >> ACT_ZOOM) & 1u);   /* ANALOGUE TRIGGERS: the pull scales the rate */
+            if (zoom > 1.0f) zoom = 1.0f; else if (zoom < -1.0f) zoom = -1.0f;
             if (gallery_ui.focus) lx = ly = mx = my = 0.0f, zoom = 0;   /* the panel has the sticks and the triggers' business */
             const int model_mode = gallery_ui.sticks_model && !gallery_ui.focus;
             if (model_mode) {   /* STICKS: MODEL: the right stick yaws the placement, the left stick slides it on the ground (bounded, easing home); the camera holds still */

@@ -59,6 +59,7 @@ typedef struct { controls_binding_t slot[ACT_COUNT][CONTROLS_SLOTS]; } controls_
 typedef struct {
     int have_pad, have_keyboard, have_mouse;
     uint32_t pad;                 /* bit PAD_A..PAD_R */
+    uint8_t ltrig, rtrig;         /* the analogue triggers, 0..255 (the pad bits L / R are these past 64); 0 without a pad */
     int start;                    /* pad START or keyboard escape: the pause control, not rebindable */
     int8_t lx, ly, rx, ry;        /* sticks, Dreamcast ranges (-128..127, y negative up) */
     uint8_t keys[32];             /* bit per HID usage, 0..255 */
