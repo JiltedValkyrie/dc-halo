@@ -79,6 +79,12 @@ class RenumberTests(unittest.TestCase):
         load = load[:load.index("\n}\n")]
         self.assertIn("gallery_name_override = NULL;", load)   # off again before anything else loads
         self.assertIn("gallery_row_of(index)", load)
+        self.assertEqual((bg.ROW_ANIMS, bg.ROW_START_FIRST, bg.ROW_HIDDEN), (1, 2, 4))
+        self.assertIn("GALLERY_ROW_START_FIRST) && !start && clips > 0", LEVEL)
+        self.assertIn("flags & GALLERY_ROW_HIDDEN", LEVEL)
+        self.assertIn("sizeof(gallery_var_t) == 48", LEVEL)
+        self.assertEqual(bg.VAR.size, 48)
+        self.assertIn("gallery_vars[gallery_var_cur]", LEVEL[LEVEL.index("static void gallery_model_pass"):])   # the COLOUR row's variant reaches the draw
 
 
 class RealBuildTests(unittest.TestCase):
@@ -91,7 +97,7 @@ class RealBuildTests(unittest.TestCase):
         if not (ROOT / "assets_build/a10/models.pak").is_file():
             raise unittest.SkipTest("a10 not built")
         cls.tmp = tempfile.TemporaryDirectory()
-        bg.main(["--only", "MASTER CHIEF,CORTANA", "--out", cls.tmp.name])
+        bg.main(["--only", "MASTER CHIEF,CORTANA,ELITE", "--out", cls.tmp.name])
         cls.disc1 = Path(cls.tmp.name, "disc1", "gallery.pak").read_bytes()
         cls.report = json.loads(Path(cls.tmp.name, "gallery.json").read_text())
 
@@ -103,8 +109,8 @@ class RealBuildTests(unittest.TestCase):
         d = self.disc1
         self.assertEqual(d[:4], b"DCGP")
         version, count = struct.unpack_from("<II", d, 4)
-        self.assertEqual((version, count), (1, 2))
-        return [dict(zip(("catalog", "flags", "model_tag", "model_off", "model_size", "tex_off", "tex_count", "anim_off", "anim_count", "map"),
+        self.assertEqual((version, count), (1, 3))
+        return [dict(zip(("catalog", "flags", "model_tag", "model_off", "model_size", "tex_off", "tex_count", "anim_off", "anim_count", "var_off", "map", "var_count"),
                          bg.ROW.unpack_from(d, 64 + i * 64))) for i in range(count)]
 
     def test_both_discs_hold_the_same_pak(self):
@@ -147,6 +153,27 @@ class RealBuildTests(unittest.TestCase):
                 self.assertEqual(d[rig_off:rig_off + 4], b"DCAR")
                 antr = struct.unpack_from("<I", d, rig_off + 4)[0]
                 self.assertIn(0x80000000 | antr, keys)   # and the graph by the renumbered antr
+
+    def test_elite_carries_its_colours_and_tinted_maps(self):
+        d = self.disc1
+        elite = next(r for r in self.rows() if r["var_count"])
+        self.assertEqual(elite["var_count"], 2)   # the minor (blue) and the major (red) of a10
+        names = []
+        for i in range(elite["var_count"]):
+            name, *rgb = bg.VAR.unpack_from(d, elite["var_off"] + i * bg.VAR.size)
+            names.append(name.rstrip(b"\0").decode())
+            self.assertNotEqual(rgb[:3], [255, 255, 255])   # change colour 0 is the armour
+        self.assertEqual(names, ["ELITE MINOR", "ELITE MAJOR"])
+        copies = [bg.TEX.unpack_from(d, elite["tex_off"] + i * 32) for i in range(elite["tex_count"])]
+        copies = [c for c in copies if c[9] >= 0xC0]
+        self.assertEqual({c[9] for c in copies}, {0xC0, 0xC1})   # a tinted copy of each armour base map per variant
+        bases = {c[0] for c in copies}
+        self.assertTrue(bases)
+        self.assertEqual(len(copies), 2 * len(bases))
+        report = next(r for r in self.report if r["label"] == "ELITE")
+        self.assertEqual(report["variants"], names)
+        marine = [r for r in self.rows() if not r["var_count"]]
+        self.assertTrue(marine)   # the Chief and Cortana have none
 
     def test_cortana_takes_her_512_map(self):
         cortana = next(r for r in self.report if r["label"] == "CORTANA")

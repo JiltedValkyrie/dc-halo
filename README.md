@@ -194,12 +194,16 @@ playing when you go back to the menu.
   REFLECTION DISTANCE 32 wu, ARMOUR DETAIL on, CHEST MOTION on, PARTICLES 256, no texture cap, plus the graphics chip's super-sampled
   texture filter. Only WIDESCREEN and HUD MARGIN are yours (they describe your TV). OBJECT LIGHTING and OBJECT SHADOWS
   read their top values but draw nothing yet: there is no room, lamp or floor around the model (a later update adds them).
-- Quality: the Master Chief and Cortana come from the viewer's own pak, gallery.pak (build it with `python tools/assets/build_gallery.py`, which
+- Quality: the HEROES, HUMANS and ENEMY tabs come from the viewer's own pak, gallery.pak (build it with `python tools/assets/build_gallery.py`, which
   reads the Xbox disc image and writes assets_build/gallery/disc1 and disc2; the disc build stages disc1's, or the one DISC_GALLERY names, in the
-  disc root). The Chief is Halo's own super high model from the tag whole (2023 triangles, not the hand cut the game ships), his base map at the
-  authored 512 px as uncompressed 16 bit with all its mips, his detail map and reflection; Cortana is the Halo 2 model at 512 px. Everything
-  else is still drawn from the maps on the disc as the game draws it at Xtreme (Halo's high cut, built-size maps, 256 px for almost all) until its
-  turn comes; every model uses the largest picture available of each of its bitmaps.
+  disc root). Each model is Halo's own super high from the tag whole (the Master Chief 2023 triangles, not the hand cut the game ships), every
+  bitmap at its authored size (the Chief's base map 512 px as uncompressed 16 bit with all its mips), with its detail map and reflection;
+  Cortana is the Halo 2 model at 512 px. Vehicles, weapons, props and the ring are still drawn from the maps on the disc as the game draws
+  them at Xtreme (Halo's high cut, built-size maps, 256 px for almost all) until their turn comes; every model uses the largest picture
+  available of each of its bitmaps.
+- COLOUR (MORE, shown when the model has colour variants): the Elites (also Spec Ops), Grunts, Jackals and Crewmen wear the colours the campaign
+  gives each rank (an Elite minor is blue, a major red; up to 8 per model). LEFT / RIGHT steps through them; the armour is tinted exactly where
+  the game tints it.
 - The camera gets as close as you like: zoom stops about 5 cm (0.015 wu) from the surface in the middle of the screen,
   then narrows the lens from 70 to 5 degrees. The near plane follows the nearest surface (down to 0.002 wu), so a
   surface in front of the camera is never cut away. The readout shows the lens, the pivot and surface distances.

@@ -251,6 +251,16 @@ int main(void) {
         ui.row = 3;
         gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
         CHECK(ui.more && gallery_ui_rows(&ui, 1, rows) == 5 + 6 && gallery_ui_rows(&ui, 2, rows) == 5 + 7, "MORE: 6 rows, 7 with a second music track");
+        ui.variants = 1;
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 6, "one colour is no choice: no COLOUR row");
+        ui.variants = 3;
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 7 && rows[8] == GUI_ROW_COLOUR && rows[7] == GUI_ROW_BACKDROP, "COLOUR joins MORE after BACKDROP with two or more variants");
+        ui.row = 8;
+        CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_COLOUR, "right on COLOUR");
+        ev = gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1);
+        CHECK(ev.act == GUI_COLOUR && ev.value == -1, "left on COLOUR");
+        ui.variants = 0;
+        ui.row = 3;
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* STEP */
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_STEP, "right on STEP");
         ev = gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1);
@@ -360,6 +370,16 @@ int main(void) {
         ui.row = 3;
         gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
         CHECK(ui.more && gallery_ui_rows(&ui, 1, rows) == 5 + 6 && gallery_ui_rows(&ui, 2, rows) == 5 + 7, "MORE: 6 rows, 7 with a second music track");
+        ui.variants = 1;
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 6, "one colour is no choice: no COLOUR row");
+        ui.variants = 3;
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 7 && rows[8] == GUI_ROW_COLOUR && rows[7] == GUI_ROW_BACKDROP, "COLOUR joins MORE after BACKDROP with two or more variants");
+        ui.row = 8;
+        CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_COLOUR, "right on COLOUR");
+        ev = gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1);
+        CHECK(ev.act == GUI_COLOUR && ev.value == -1, "left on COLOUR");
+        ui.variants = 0;
+        ui.row = 3;
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* STEP */
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_STEP, "right on STEP");
         ev = gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1);
