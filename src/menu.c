@@ -53,14 +53,14 @@ const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT] = { 0.0f, 3.0f, 6
 const float video_bump_distance[VIDEO_BUMP_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
 const int video_shadow_cap[VIDEO_SHADOW_COUNT] = { 0, 4, 8, 16, 16, 8, 16, 16, 16, 16, 16, 16, 16 };
 const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1 };
-const uint8_t video_shadow_fairy[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0 };   /* FAIRY 1 (user 2026-10-22); FOGGY HILL 2: the cones for the nearest six bipeds, the blob for the rest */
+const uint8_t video_shadow_fairy[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 0, 2, 0, 0, 2, 2, 2 };   /* FAIRY 1 (user 2026-10-22); FOGGY HILL 2: the cones for the nearest six bipeds, the blob for the rest; CALIBUR and WORLD SERIES 2 as well (user 2026-10-23: beyond the volume range a character takes FAIRY's behaviour) */
 const uint8_t video_shadow_volume[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 1, 1, 2, 0, 0, 0, 2, 2 };
-const uint8_t video_shadow_mesh[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2 };   /* WORLD SERIES (LOW) / (HIGH) (user 2026-10-22) */
+const uint8_t video_shadow_mesh[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 2 };   /* WORLD SERIES (LOW) / (HIGH) (user 2026-10-22); CALIBUR 3 (user 2026-10-23) */
 const uint8_t video_shadow_soft[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 3, 3, 3 };   /* ITALIAN and FAIRY none (user 2026-10-23: "Italian and Fairy should not receive foggy hill", not even in cutscenes; FAIRY had 3 from 2026-10-22); every other value but OFF: the soft limbs in cutscenes (user 2026-10-21) */
 const uint8_t video_shadow_heroes[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 4, 8, 16, 0, 0, 0, 16, 16 };
-const uint8_t video_shadow_order[VIDEO_SHADOW_MENU] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_HEDGEHOG_LOW,
-                                                         VIDEO_SHADOW_HEDGEHOG_MED, VIDEO_SHADOW_HEDGEHOG_HIGH, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES_HIGH };
-const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, 3, 4, 5, 6, 7, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL, 10, 11, 12 };
+const uint8_t video_shadow_order[VIDEO_SHADOW_MENU] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_CALIBUR,
+                                                         VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES_HIGH };
+const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, 3, 4, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR, 7, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL, 10, 11, 12 };
 const uint8_t video_wall_order[VIDEO_WALL_COUNT] = { VIDEO_REFL_OFF, VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL };
 const uint8_t video_wall_glass[VIDEO_WALL_COUNT] = { 0, 1, 1, 2, 1 };
 const uint8_t video_wall_shine[VIDEO_WALL_COUNT] = { VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_REFL_OFF };
@@ -86,7 +86,7 @@ const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f,
  * and the attachment emitters (steam, fire, smoke: 4 / 8 / 16 nearest, Xtreme every visible one at the tag's rate; HALOCFG v21).
  * ARMOUR DETAIL (the Chief's and his hands' detail map): Performance off, Balanced and up on (the user's ruling 2026-10-21).
  * OBJECT SHADOWS (HALOCFG v31, user 2026-10-22): every preset FOGGY HILL (16 + LIGHT LIMBS; Performance had 16 + SOFT LIMBS in v29-30), except Balanced: FAIRY
- * since v37 (user 2026-10-22; the foot cones, 2 KB VRAM) (the HEDGEHOG and WORLD SERIES values stay selectable by hand). Every value but OFF has the soft self-shadow in cutscenes.
+ * since v37 (user 2026-10-22; the foot cones, 2 KB VRAM) (CALIBUR and the WORLD SERIES values stay selectable by hand). Every value but OFF has the soft self-shadow in cutscenes.
  * OBJECT LIGHTING: Performance SIMPLE, Balanced LIGHTMAP, Fidelity and Xtreme LIGHTMAP + LIGHTS (the placed objects' dynamic lights; HALOCFG v22). */
 const video_preset_t video_presets[VIDEO_PRESETS] = {
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, 0, 0, 0, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, VIDEO_SHADOW_FOGGY_HILL, 0, VIDEO_AA_OFF, 2, 0 },

@@ -43,11 +43,11 @@ static const row_cost_t table[] = {
     { VROW_OBJECT_LIGHTING, 4, "docs/CAMPAIGN_PRESENTATION.md DYN_WORLD_BUDGET 1500; PERF_NOTES BSP per vertex",
       { { 0, 0, 0 }, { 1, 0, 0 }, { 3, 0, 0 }, { 4, 0, 0 } } },
     /* OBJECT SHADOWS by stored value (13; 1, 2, 8, 9 are deprecated and never shown). The hint text of each value gives the figure: ITALIAN 1 floor ray + one small quad each
-     * (16 casters); FAIRY 6 characters, two quads each; HEDGEHOG (LOW / MED / HIGH) "CPU: low", 70-262 KB VRAM (cutscenes only); FOGGY HILL "CPU: medium", GPU 1: FAIRY's foot cones for the 6 nearest characters plus the blobs, up to 22 small quads a frame against 16 (2 KB, always uploaded); WORLD SERIES
+     * (16 casters); FAIRY 6 characters, two quads each; CALIBUR (stored 7; 5 and 6, the old HEDGEHOG LOW / MED, load as it) "CPU: medium", 70-262 KB VRAM (cutscenes only, characters within 1 wu: the mesh walk of the one to three bodies in range, FAIRY's cones beyond); FOGGY HILL "CPU: medium", GPU 1: FAIRY's foot cones for the 6 nearest characters plus the blobs, up to 22 small quads a frame against 16 (2 KB, always uploaded); WORLD SERIES
      * (LOW) "CPU: high", 70-262 KB; WORLD SERIES (HIGH) as LOW with the floor's detail halved (GPU). 70-262 KB is the dearest memory of the row: 3. The modifier volumes' GPU
      * cost is not measured: -1. */
     { VROW_OBJECT_SHADOWS, 13, "the value hints in menu_draw.c video_row_text (CPU / GPU / KB figures)",
-      { { 0, 0, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, -1, 3 }, { 1, -1, 3 }, { 1, -1, 3 }, { 2, 1, 0 }, { 2, 1, 0 }, { 2, 1, 0 }, { 3, -1, 3 }, { 3, 3, 3 } } },
+      { { 0, 0, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 2, -1, 3 }, { 2, -1, 3 }, { 2, -1, 3 }, { 2, 1, 0 }, { 2, 1, 0 }, { 2, 1, 0 }, { 3, -1, 3 }, { 3, 3, 3 } } },
     /* WALL + GLASS SHINE by stored value: 0 OFF, 1 CHROME, 2 TINTED CHROME, 3 REAL MAP, 4 GLASS ONLY. Hints: chrome slides on metal walls "3000 verts", tinted "6000 verts",
      * real "most CPU + VRAM", glass only "little CPU". The chrome picture is the 8 KB matcap (PERF_NOTES "matcap"), one additive pass (GPU 1 glass only, 2 chrome / tinted). The
      * real maps' size is not measured (VRAM 4 from the hint: "Most CPU + VRAM"; GPU 4 an estimate). */

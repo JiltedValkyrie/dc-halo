@@ -40,6 +40,22 @@ uint32_t shadow_argb(const float shadow_color[3], float intensity);
 /* The disc texture: RGB565, side x side, row major (non twiddled), white in the middle falling smoothly to black at the edge. */
 void shadow_disc_texture(uint16_t *out, unsigned side);
 
+/* CALIBUR and WORLD SERIES draw a character's body-outline volume only near the camera (user 2026-10-23: "only show within certain wu for any character or
+ * vehicle (1 wu), otherwise prefer fairy settings beyond and regular blobs for vehicles"): within SHADOW_VOLUME_RANGE wu of the camera, measured as the caster
+ * queue measures (shadow_queue_t dist2: the camera to the placement's origin, squared). Beyond it a character takes FAIRY's cones (the nearest SHADOW_FAIRY_CASTERS
+ * with posed feet, then the round blob, as FOGGY HILL) and a vehicle its feathered box. ONE number: change it here. About 1.4 body heights of the Chief (0.7 wu); a
+ * 56 degree lens fills two thirds of the screen with him at 1 wu and a third at 2 wu. A caster that was inside last frame leaves only at SHADOW_VOLUME_HYSTERESIS x the
+ * range (a volume cannot fade: the hand over has a band instead, so a camera hovering on the line does not flicker between a volume and cones). The viewer (DREAMCAST
+ * MAGIC) has no range: its orbit starts at 2.2 bounding radii (gallery.h: radius x 1.15 / the 55 degree lens' half tangent, about 1 wu for a character: on the range line) and runs to six radii, and a model is looked at to be inspected. */
+#define SHADOW_VOLUME_RANGE 1.0f
+#define SHADOW_VOLUME_HYSTERESIS 1.2f
+int shadow_volume_in_range(float dist2, int was_inside);
+/* CALIBUR's own look (user 2026-10-23: "choose its in-shadow darkness near SoulCalibur's"): the shadowed floor keeps SHADOW_CALIBUR_KEEP of its light at full
+ * intensity (a screenshot of SoulCalibur on the Dreamcast measures 19 against 64-100 lit luminance, 20 to 30 %; WORLD SERIES keeps its softer 60 %). intensity 0..1
+ * is OpenCE's size / darkness / fade product, so a faded shadow lightens toward 1. Returns the cheap shadow factor, 1 none .. SHADOW_CALIBUR_KEEP full. */
+#define SHADOW_CALIBUR_KEEP 0.30f
+float shadow_calibur_scale(float intensity);
+
 /* The vehicle shadow texture (user ruling 2026-10-21: "a feathered box shadow that roughly is their size on the ground"): a rounded box, full
  * inside SHADOW_BOX_CORE of the half side, feathered to black at the edge (superellipse, exponent 4). RGB565, side x side, row major. */
 #define SHADOW_BOX_CORE 0.55f

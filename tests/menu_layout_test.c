@@ -91,15 +91,14 @@ int main(int argc, char **argv) {
         CHECK(7 >= first && 7 < first + shown);
     }
 
-    /* --- OBJECT SHADOWS: two lines in all nine states; OBJECT DETAIL stays one line */
-    static const int shadow_values[9] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_HEDGEHOG_LOW, VIDEO_SHADOW_HEDGEHOG_MED,
-                                          VIDEO_SHADOW_HEDGEHOG_HIGH, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES_HIGH };
-    static const char *const shadow_text[9] = { "OFF", "ITALIAN", "FAIRY", "FOGGY HILL", "HEDGEHOG (LOW)", "HEDGEHOG (MED)", "HEDGEHOG (HIGH)", "WORLD SERIES (LOW)", "WORLD SERIES (HIGH)" };
+    /* --- OBJECT SHADOWS: two lines in all seven states; OBJECT DETAIL stays one line */
+    static const int shadow_values[7] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES_HIGH };
+    static const char *const shadow_text[7] = { "OFF", "ITALIAN", "FAIRY", "FOGGY HILL", "CALIBUR", "WORLD SERIES (LOW)", "WORLD SERIES (HIGH)" };
     int shadows_row = -1;
     for (int r = 0; r < video_tab_row_count[VIDEO_TAB_OBJECTS]; r++) if (video_tab_rows[VIDEO_TAB_OBJECTS][r] == VROW_OBJECT_SHADOWS) shadows_row = r;
     CHECK(shadows_row >= 0);
     for (int wide = 0; wide < 2; wide++)
-        for (int k = 0; k < 9; k++) {
+        for (int k = 0; k < 7; k++) {
             menu_init(&m);
             m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = shadows_row; m.video.object_shadows = shadow_values[k];
             if (wide) m.video.res_index = VIDEO_RES_WIDE;
@@ -341,7 +340,7 @@ int main(int argc, char **argv) {
     }
     /* --- the credit line (John Brooks asked for it, she could not see it): both WORLD SERIES notes end with it, drawn as their last line, on the screen, above the status line */
     for (int wide = 0; wide < 2; wide++)
-        for (int k = 7; k < 9; k++) {
+        for (int k = 5; k < 7; k++) {
             menu_init(&m);
             m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = shadows_row; m.video.object_shadows = shadow_values[k];
             if (wide) m.video.res_index = VIDEO_RES_WIDE;

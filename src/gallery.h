@@ -360,13 +360,12 @@ static inline float gallery_floor_grey(int key_fill) { return key_fill ? 0.90f :
 #define GALLERY_FLOOR_RIM 0.42f   /* grey of the rim over SPACE / SKY; over a gradient the rim is its horizon colour (level.c gallery_floor_draw) */
 
 /* ---- SHADOW (the viewer's own OBJECT SHADOWS; the user 2026-10-22: "offer the various shadow options here, separate from settings. Default it to World Series Low") ----
- * The nine values the VIDEO menu offers (menu.c video_shadow_order), as a viewer setting that is never saved. They need the FLOOR (the receiver the shadows fall on;
+ * The seven values the VIDEO menu offers (menu.c video_shadow_order), as a viewer setting that is never saved. They need the FLOOR (the receiver the shadows fall on;
  * the shadow code ray traces a BSP in the game, a plane here); with the floor off the row is greyed. The light is the KEY of LIGHTS: its direction leant to at most
  * 45 degrees from the vertical, as OpenCE's shadow vector is (object_lights.c:2354-2368). KEY + FILL and SUN alike: the shadow follows the key. */
 #define GALLERY_SHADOWS VIDEO_SHADOW_MENU
-#define GALLERY_SHADOW_DEFAULT 7   /* the position of WORLD SERIES (LOW) in video_shadow_order */
-static const char *const gallery_shadow_names[GALLERY_SHADOWS] = { "OFF", "ITALIAN", "FAIRY", "FOGGY HILL", "HEDGEHOG (LOW)", "HEDGEHOG (MED)", "HEDGEHOG (HIGH)",
-                                                                   "WORLD SERIES (LOW)", "WORLD SERIES (HIGH)" };
+#define GALLERY_SHADOW_DEFAULT 5   /* the position of WORLD SERIES (LOW) in video_shadow_order */
+static const char *const gallery_shadow_names[GALLERY_SHADOWS] = { "OFF", "ITALIAN", "FAIRY", "FOGGY HILL", "CALIBUR", "WORLD SERIES (LOW)", "WORLD SERIES (HIGH)" };
 /* What a value asks of the viewer: the passes level.c draws for it, a bit each. */
 enum { GALLERY_SH_BLOB = 1, GALLERY_SH_FAIRY = 2, GALLERY_SH_SOFT = 4, GALLERY_SH_LIMBS = 8, GALLERY_SH_MESH = 16, GALLERY_SH_TINT = 32, GALLERY_SH_VOLUMES = 64 };
 static inline unsigned gallery_shadow_passes(int pos, int floor_on) {
@@ -376,9 +375,10 @@ static inline unsigned gallery_shadow_passes(int pos, int floor_on) {
     if (video_shadow_cap[v]) p |= GALLERY_SH_BLOB;                 /* the round blobs under the casters (draw_shadows) */
     if (video_shadow_fairy[v]) p |= GALLERY_SH_FAIRY;              /* FAIRY: a cone under each foot */
     if (video_shadow_soft[v]) p |= GALLERY_SH_SOFT;                /* the soft limbs on the characters (head_ss) */
-    if (video_shadow_volume[v]) p |= GALLERY_SH_VOLUMES | GALLERY_SH_LIMBS;   /* the modifier volumes: the limb prisms of the characters, a prism for the rest */
-    if (video_shadow_mesh[v]) p |= GALLERY_SH_MESH;                /* WORLD SERIES: the posed mesh as the volumes */
-    if (video_shadow_mesh[v] >= 2) p |= GALLERY_SH_TINT;           /* (HIGH): Brooks' two-volume tint */
+    if (video_shadow_volume[v]) p |= GALLERY_SH_VOLUMES;           /* the modifier volumes ... */
+    if (video_shadow_volume[v] && !video_shadow_mesh[v]) p |= GALLERY_SH_LIMBS;   /* ... the limb prisms only for a value with no mesh (none is offered since 2026-10-23) */
+    if (video_shadow_mesh[v]) p |= GALLERY_SH_MESH;                /* CALIBUR, WORLD SERIES: the posed mesh as the volumes (no range in the viewer) */
+    if (video_shadow_mesh[v] == 2) p |= GALLERY_SH_TINT;           /* WORLD SERIES (HIGH): Brooks' two-volume tint */
     return p;
 }
 /* ---- BUMP (the Halo 2 Chief's and his SMG's normal maps, session 66's data: bump texels at data index 0xF4 under the base map's id, FMT_BUMP, twiddled, no mips) ----

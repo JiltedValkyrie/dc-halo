@@ -151,18 +151,19 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
                                              * WORLD SERIES (LOW) with Brooks' two-volume tint on every receiver (64 B vertices: the floor's TA budget halves) */
 #define VIDEO_SHADOW_WORLD_SERIES 11   /* "WORLD SERIES (LOW)", the top value until (HIGH) (user 2026-10-22, appended: no saved index moved, no HALOCFG step): the heroes' own posed low mesh as hard
                                         * shadow volumes (shadow_mesh.h, after John Brooks' World Series Baseball 2K2 character shadows), with the LIGHT LIMBS soft shading over it */
-/* Menu names (user 2026-10-22; Dreamcast-only values, OpenCE has no shadow option): 16 blobs ITALIAN, 16 CAST FAIRY, 4 / 8 / 16 VOLUME HEDGEHOG (LOW) / (MED) /
- * (HIGH), 16 + LIGHT LIMBS FOGGY HILL. 4 and 8 blobs, 16 + SOFT LIMBS and 16 + FULL LIMBS are DEPRECATED: kept in the code and the tables, never offered by the
- * menu; menu_sanitize moves a saved one to the value that replaced it (video_shadow_kept). */
+/* Menu names (user 2026-10-22; Dreamcast-only values, OpenCE has no shadow option): 16 blobs ITALIAN, 16 CAST FAIRY, 16 VOLUME CALIBUR (HEDGEHOG (HIGH) until
+ * 2026-10-23), 16 + LIGHT LIMBS FOGGY HILL. 4 and 8 blobs, 4 and 8 VOLUME (HEDGEHOG (LOW) / (MED)), 16 + SOFT LIMBS and 16 + FULL LIMBS are DEPRECATED: kept in the
+ * code and the tables, never offered by the menu; menu_sanitize moves a saved one to the value that replaced it (video_shadow_kept). */
 #define VIDEO_SHADOW_ITALIAN 3
 #define VIDEO_SHADOW_FAIRY VIDEO_SHADOW_CAST
-#define VIDEO_SHADOW_HEDGEHOG_LOW VIDEO_SHADOW_VOLUME_4
+#define VIDEO_SHADOW_CALIBUR VIDEO_SHADOW_VOLUME   /* "CALIBUR" (user 2026-10-23: "Update Hedgehog to do the same as World Series ... Rename it CALIBUR ... ONE value"): HEDGEHOG (HIGH)'s stored value 7, now every
+                                                    * character's own body outline as the volume (clustered far mesh, shadow_mesh.h), our look (a darker shade than WORLD SERIES), no limb prisms */
+#define VIDEO_SHADOW_HEDGEHOG_LOW VIDEO_SHADOW_VOLUME_4   /* DEPRECATED 2026-10-23: HEDGEHOG (LOW) / (MED) are never offered; menu_sanitize loads them as CALIBUR (video_shadow_kept) */
 #define VIDEO_SHADOW_HEDGEHOG_MED VIDEO_SHADOW_VOLUME_8
-#define VIDEO_SHADOW_HEDGEHOG_HIGH VIDEO_SHADOW_VOLUME
 #define VIDEO_SHADOW_FOGGY_HILL VIDEO_SHADOW_SOFT_LIGHT
-#define VIDEO_SHADOW_MENU 9   /* the values the menu steps through, cheapest first (video_shadow_order) */
+#define VIDEO_SHADOW_MENU 7   /* the values the menu steps through, cheapest first (video_shadow_order): OFF, ITALIAN, FAIRY, FOGGY HILL, CALIBUR, WORLD SERIES (LOW), (HIGH) */
 extern const uint8_t video_shadow_order[VIDEO_SHADOW_MENU];
-extern const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT];   /* a value -> itself, a deprecated one -> its replacement (4 / 8 blobs ITALIAN, SOFT / FULL LIMBS FOGGY HILL) */
+extern const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT];   /* a value -> itself, a deprecated one -> its replacement (4 / 8 blobs ITALIAN, 4 / 8 VOLUME CALIBUR, SOFT / FULL LIMBS FOGGY HILL) */
 extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 16 8 16 16 16 16 16 16 objects with a round shadow per frame, nearest first */
 /* N VOLUME: at most N heroes get the hard limb volumes (user ruling 2026-10-21: 4 / 8 / 16); every other caster keeps the round shadow */
 extern const uint8_t video_shadow_heroes[VIDEO_SHADOW_COUNT];
@@ -182,7 +183,9 @@ extern const uint8_t video_shadow_fairy[VIDEO_SHADOW_COUNT];
  * level_pvr_start). */
 extern const uint8_t video_shadow_volume[VIDEO_SHADOW_COUNT];
 /* 2 (WORLD SERIES (HIGH)): as 1, and the receivers (the BSP, the heroes' opaque parts) go out as two-volume polygons tinted inside the volumes (level.c ta_mod2).
- * 1 (WORLD SERIES (LOW)): a hero's volume is its own posed low mesh (level.c ws_capture, src/shadow_mesh.h), the limb prisms only where that mesh does not fit; 0: the limb prisms. */
+ * 1 (WORLD SERIES (LOW)): a character's volume is its own posed low mesh (level.c ws_capture, src/shadow_mesh.h), clustered to fit; no limb prisms any more (user
+ * 2026-10-23): a character with no room, over the frame's triangle budget or too near the camera takes FAIRY's cones / the round blob. 3 (CALIBUR): the same mesh
+ * volumes with our look (shadow.h shadow_calibur_scale) and no tint. Both only within shadow.h SHADOW_VOLUME_RANGE of the camera. 0: none. */
 extern const uint8_t video_shadow_mesh[VIDEO_SHADOW_COUNT];
 /* The soft self-shadow of the cutscene characters (level.c head_ss_part_vertices: per vertex CPU, no modifier list, no VRAM). 0: none (OFF, the Performance
  * preset's); 1 (every other value up to "16 + SOFT LIMBS"): five columns straight down, a hero's head, neck, torso and both arms; 2 ("16 + FULL LIMBS"): up to
