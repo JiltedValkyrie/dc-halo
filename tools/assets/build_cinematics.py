@@ -26,6 +26,8 @@ Editor HIDE (op 25) follows CREATE when the actor's profile row has `cutscene_hi
 lives, moves, speaks and carries what is attached to it, but is never drawn, and a model whose every actor is hidden loads no
 texture or card (src/level.c cinema_invisible). OpenCE draws every object (render_objects.c render_object_list): a Dreamcast
 VRAM / fill departure the user picks per actor. A hidden actor emits no REPRESENTATION (nothing is drawn to choose for).
+Editor HERO (op 36) follows CREATE when the actor's profile row has `hero: on|off`: arg object, aux 1 force the hero shadow volume on,
+2 force it off (src/shadow.c shadow_character_class override); Auto emits nothing (CREATE resets it).
 Editor OFFSET (op 26) follows CREATE when the actor's profile row has `offset` and/or `yaw_offset`: arg object, aux 1, value[0..2] wu,
 value[3] yaw in radians. src/level.c cinematic_models adds it to the drawn pose after the floor snap (children mounted on the
 actor follow); the actor's own position, its PATH origin and the static-prop match are untouched. OpenCE places the object where the
@@ -56,7 +58,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import halotags as ht
 import recorded_paths as rp
 from convert_campaign import scripted_sound_durations, DEVFX_KEYS, silent_conversation_durations
-from cutscene_profiles import normalize_representation, lod_code, row_offset
+from cutscene_profiles import normalize_representation, lod_code, hero_code, row_offset
 
 NONE = 0xFFFFFFFF
 BSP, CAMERA, CREATE, DESTROY, MOVE, SCALE, SOUND, MUSIC, MUSIC_STOP, CLEAR = range(1, 11)
@@ -74,6 +76,7 @@ VPATH = 22  # a vehicle under a recorded unit control: the 6-DoF pose along the 
 NEAR = 23   # hs cinematic_set_near_clip_distance: value[0] the distance (0 = the default); cinematic_stop resets it (OpenCE cinematics.c:257)
 FADE = 24   # hs fade_in (arg 0) / fade_out (arg 1): aux ticks, value[0..2] the colour (OpenCE player_effects.c:432-460)
 HIDE = 25   # editor override 'Hide in cutscene': aux 1, the actor is never drawn (src/cinematic.c actor->hidden)
+HERO = 36   # editor override 'Hero shadow': aux 1 force the hero shadow volume on, 2 force it off (src/cinematic.c actor->shadow_hero)
 OFFSET = 26   # editor override 'Offset': aux 1, value[0..2] wu and value[3] yaw radians added to the drawn pose (src/cinematic.c actor->offset)
 # hs camera_set_relative: emitted just before its CAMERA, same tick. arg = the object, value[0..2] = the object tag's "bounding offset". OpenCE
 # camera_scripting.c:380-433 scripted_camera_update: every tick the camera point is placed relative to the object's bounding sphere centre
@@ -360,6 +363,7 @@ class Compiler:
         self.emit_redundant_representation = emit_redundant_representation
         self.representation_events = self.representation_suppressed = 0
         self.lod_events = 0
+        self.hero_events = 0
         self.hide_events = 0
         self.offset_events = 0
         self.nodes = {n["datum"]: n for n in scripts["nodes"]}
@@ -468,6 +472,10 @@ class Compiler:
             if lod:
                 self.emit(LOD, index, lod)
                 self.lod_events += 1
+            force = hero_code(override)
+            if force:
+                self.emit(HERO, index, force)
+                self.hero_events += 1
             move, turn = row_offset(override)
             if any(move) or turn:   # a drawn-pose nudge only: the actor's own position (and its PATH origin) is untouched
                 self.emit(OFFSET, index, 1, (*move, math.radians(turn)))
@@ -1702,6 +1710,7 @@ def main(argv=None):
                        "representation_events": compiler.representation_events,
                        "representation_events_suppressed_as_default": compiler.representation_suppressed,
                        "lod_events": compiler.lod_events,
+                       "hero_events": compiler.hero_events,
                        "hide_events": compiler.hide_events,
                        "offset_events": compiler.offset_events,
                        "warnings": [i.as_dict() for i in issues if i.severity == cp.WARNING]}

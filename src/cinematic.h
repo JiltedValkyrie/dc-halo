@@ -21,6 +21,7 @@ typedef struct {
     uint8_t non_speaking; /* no source dialogue attached to this object in the scene */
     uint8_t representation; /* 0 source, 1 mesh, 2 explicit Dreamcast card */
     uint8_t lod;            /* dce-map-editor character LOD (OP_LOD): 0 auto, 1 high, 2 low; level.c placement_t.lod */
+    uint8_t shadow_hero;    /* dce-map-editor 'Hero shadow' (OP_HERO): 0 the rules, 1 force the hero volume, 2 force none; level.c placement_t.shadow_hero */
     uint8_t hidden;         /* dce-map-editor 'Hide in cutscene' (OP_HIDE): lives, moves and carries children but is never drawn */
     float offset[4];        /* dce-map-editor 'Offset' (OP_OFFSET): x y z wu and yaw radians added to the drawn pose (level.c cinematic_models); position is left alone, PATH copies it */
     /* A biped under a recorded unit control (docs/CAMPAIGN_PRESENTATION.md, tools/assets/recorded_paths.py): position and yaw follow the

@@ -34,7 +34,7 @@ working.json                      # current editable copy
 project.json                      # version list and build-version pin
 ```
 
-Profile schema 3 holds `actors` (cutscene overrides: scene, object index, optional model tag, variant, representation) and
+Profile schema 3 holds `actors` (cutscene overrides: scene, object index, optional model tag, variant, representation, and the optional `hero` key, 'on' / 'off': the Hero shadow, baked as OP_HERO 36, docs/DCE_MAP_EDITOR.md) and
 `placements` (level overrides: kind, block index, model tag and position as staleness checks, representation,
 `cull_distance` in world units, `disabled`) and `spawns` (AI spawn rows of `campaign/a10.dccp`: `disabled`, optional model
 tag; see DCE_MAP_EDITOR.md, Gameplay layers). Schema-1 and schema-2 files load unchanged (a missing list means none; `source` means

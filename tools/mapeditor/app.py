@@ -1452,6 +1452,7 @@ class DetailsPanel(QWidget):
     cullChanged = Signal(object)        # float wu or None (Default)
     enabledChanged = Signal(bool)
     hiddenChanged = Signal(bool)
+    heroChanged = Signal(object)        # the Hero shadow choice: None (Automatic), 'on' or 'off'
     offsetChanged = Signal(str, float)  # axis 'x' | 'y' | 'z' (wu) | 'yaw' (degrees) | 'reset' (all four to 0)
     bakeRequested = Signal(object)
     bakeAllRequested = Signal()
@@ -1634,6 +1635,17 @@ class DetailsPanel(QWidget):
                                     "out of video memory. Click a cutscene's level props to hide them too.")
         self.cine_hidden.toggled.connect(self._hidden_toggled)
         db.addWidget(self.cine_hidden)
+        self.hero_title = make_label("Hero shadow", "dim")
+        self.hero = NoWheelComboBox()
+        self.hero.setObjectName("hero_shadow")
+        for oid, label in (("auto", S.HERO_PLAIN[None]), ("on", S.HERO_PLAIN["on"]), ("off", S.HERO_PLAIN["off"])):
+            self.hero.addItem(label, oid)
+        self.hero.setToolTip("Which people get the full shadow volume on WORLD SERIES and CALIBUR. Automatic: the Chief, Keyes, Johnson and the "
+                             "pilot, engineer or crew who speak. Always a hero: this one too. Never: not this one. Costs Dreamcast triangles.")
+        self.hero.activated.connect(self._hero_activated)
+        self.hero_note = make_label("", "dim", wrap=True)
+        for w in (self.hero_title, self.hero, self.hero_note):
+            db.addWidget(w)
         crow = QHBoxLayout()
         self.cull_override = QCheckBox("Visible up to")
         self.cull_override.setToolTip("Tick to hide it when the camera is farther than this many metres "
@@ -1761,6 +1773,10 @@ class DetailsPanel(QWidget):
     def _enabled_toggled(self, on):
         if not self._updating:
             self.enabledChanged.emit(bool(on))
+
+    def _hero_activated(self, index):
+        if not self._updating:
+            self.heroChanged.emit(S.HERO_IDS[self.hero.itemData(index)])
 
     def _hidden_toggled(self, on):
         if not self._updating:
@@ -2106,10 +2122,17 @@ class DetailsPanel(QWidget):
             self.variant_note.setText("Variants differ across the selection; set one to apply it to all." if mixed else
                                       ("Using the level's own variant." if not on else "Your choice for the selected people."))
         # in the game: remove / put back, visible up to
-        self.dc_box.setVisible(f.cull.visible or f.enabled.visible or f.hidden.visible or f.offset.visible)
+        self.dc_box.setVisible(f.cull.visible or f.enabled.visible or f.hidden.visible or f.offset.visible or f.hero.visible)
         self.offset_box.setVisible(f.offset.visible)
         self.enabled.setVisible(f.enabled.visible)
         self.cine_hidden.setVisible(f.hidden.visible)
+        for w in (self.hero_title, self.hero, self.hero_note):
+            w.setVisible(f.hero.visible)
+        if f.hero.visible:
+            v = f.hero.value
+            self.hero.setCurrentIndex(-1 if v is S.MIXED else self.hero.findData({None: "auto", "on": "on", "off": "off"}[v]))
+            self.hero.setEnabled(f.hero.enabled)
+            self.hero_note.setText(f.hero.reason)
         self.cull_override.setVisible(f.cull.visible)
         self.cull.setVisible(f.cull.visible)
         notes = []
@@ -3214,6 +3237,7 @@ class MainWindow(QMainWindow):
         d.cullChanged.connect(self.slot_arg(lambda v: self._report(self.state.set_cull_distance(self.state.selection, v))))
         d.enabledChanged.connect(self.slot_arg(self._enabled_chosen))
         d.offsetChanged.connect(self.slot_arg(lambda axis, v: self._report(self._set_offset(axis, v))))
+        d.heroChanged.connect(self.slot_arg(lambda hero: self._report(self.state.set_hero(self.state.selection, hero))))
         d.hiddenChanged.connect(self.slot_arg(lambda on: self._report(self.state.set_cutscene_hidden(self.state.selection, on))))
         d.bakeRequested.connect(self.slot_arg(lambda req: self.bake([req])))
         d.bakeAllRequested.connect(self.slot_arg(self.bake_selection))
