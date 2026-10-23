@@ -12101,7 +12101,8 @@ static void verbose_build(float y) {
         vb_row(y+56,pose_line);
         dialogue_diag_line(0,line,sizeof(line));vb_row(y+70,line);   /* the stream margins and the sound effect voices (audio_diag.h): real hardware */
         dialogue_diag_line(1,line,sizeof(line));vb_row(y+84,line);
-        sfx_diag_line(line,sizeof(line));vb_row(y+98,line);
+        dialogue_diag_line(2,line,sizeof(line));vb_row(y+98,line);
+        sfx_diag_line(line,sizeof(line));vb_row(y+112,line);
     } else {
         int live=0;
         float near_d=1e30f;
@@ -12150,7 +12151,8 @@ static void verbose_build(float y) {
         vb_row(y+154,line);
         dialogue_diag_line(0,line,sizeof(line));vb_row(y+168,line);   /* the stream margins and the sound effect voices (audio_diag.h): real hardware */
         dialogue_diag_line(1,line,sizeof(line));vb_row(y+182,line);
-        sfx_diag_line(line,sizeof(line));vb_row(y+196,line);
+        dialogue_diag_line(2,line,sizeof(line));vb_row(y+196,line);
+        sfx_diag_line(line,sizeof(line));vb_row(y+210,line);
     }
 }
 

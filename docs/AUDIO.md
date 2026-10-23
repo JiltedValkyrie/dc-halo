@@ -1084,3 +1084,24 @@ No memory is added. The host test's fake KOS now prefills as KOS does (two reque
 through `snd_stream`: the lever is how often the poll comes. `dialogue_poll` ran once per frame after the update; a frame is the update plus the draw, 100 ms or more with many actors. It now also runs
 right after `render()` in the gameplay loop and in the in-level cutscene loop (two lines in `level.c`), so the longest stretch a ring goes unchecked is the update or the draw, not both. A poll that
 has nothing due is one position read and a compare per live stream. The `gap max` row says what the stretch was.
+
+**07_audio_readahead (hypothesis 1, the disc).** A refill read its 8 KB (16 KB for a stereo source) with `fread` on a plain `fopen` file: KOS reports st_blksize 512, so stdio reads 512 bytes at a
+time and each 2 KB sector is its own GD-ROM command, each cache miss aborting the drive's CD stream first (`fs_iso9660.c bread_cache`, `iso_read`). `src/streamread.h` reads whole sectors, from a sector
+boundary, into a 32 byte aligned 16 KB STAGE (the half of the channel's 32 KB buffer that the output halves do not use) with one `fread` of an unbuffered file (`setvbuf _IONBF`, as `discio.c` does for
+the loaders; only that read shape takes KOS's multi-sector path, `iso_read` `read_loop` / the CD stream). A refill then copies out of the stage (a stereo clip keeps its left nibbles there), and the
+stage is read again only when a refill runs past its end: one command per 16 KB, half a command per refill for a mono clip, one for a stereo, against 4 and 8. The reads end at the end of the clip's last
+sector. Memory: none added (the stage is the buffer's second half; the output halves are 8 KB, KOS's largest request). `-DDIALOGUE_READAHEAD=0` is the kill switch (the old plain fread, into the same
+stage). Host tested byte for byte against the pak, for stereo and mono clips at offsets that are not on a sector, in both modes (`tests/streamread_test.c`, `tests/dialogue_test.c`).
+**Not verified on hardware:** that an unbuffered `fread` of an aligned stage really reaches `iso_read` as one multi-sector request on the toolchain's newlib (it is the shape `discio.c` relies on for the
+loaders, boot pending there too), and how much a refill's time falls; the `AUDIO disc` row counts the reads and KB, and `fill max` is the time. An image with the kill switch compiled in is the A/B.
+
+**Ring margin: what it costs to buy more** (the dialogue ring halved by e194d43: 11025 Hz 1486 ms to refill, 22050 Hz 743 ms, 44100 Hz 371 ms; the ring is 16 KB of ADPCM, 32768 samples, refilled at half).
+- *Larger ring.* KOS allows 32,704 bytes for ADPCM (`SND_STREAM_BUFFER_MAX_ADPCM`): double the margin (1486 / 743 ms at 22050 / 44100 Hz). AICA RAM +16,320 bytes a stream, +65,280 for the four, taken from every
+  map's sfx budget (`sfx_budget_bytes`, `tools/assets/sfx_areas.py` DIALOGUE_STREAMS: a30 had 99 KB of room), so sound-effect quality steps are lost on the tight maps. Main RAM: KOS then asks for 16 KB a
+  refill, so the output halves are 16 KB each and the stage 16 KB more: 48 KB a channel, +64 KB for four, which c40_b (1,326 B of headroom in the 11.0 MiB floor) does not have. Not done; needs the
+  space phase.
+- *Lower the rate where a refill can be late.* The cutscene pak at 44100 Hz mono has the thinnest ring (371 ms); at 22050 Hz it is 743 ms for half the bytes. No memory; a quality step the user chose (e194d43).
+- *Fewer, bigger disc reads* (this patch) takes the disc out of the lateness; the frame still bounds it.
+- *Poll twice a frame* (07_audio_pollmid) halves the longest unchecked stretch.
+- *An earlier refill* than KOS's half-ring rule cannot be asked of `snd_stream`; it would mean our own stream poll (read the AICA position, refill at a quarter), a replacement of `snd_stream_poll` for the four
+  streams. Worth it only if the rows show `dry` with small `gap max` and `fill max`.

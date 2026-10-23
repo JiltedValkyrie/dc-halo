@@ -36,6 +36,7 @@ static void snd_stream_start_adpcm(int handle, uint32_t rate, int stereo) {
     else assert(data[0] == 0x12 && data[400] == 0x08);
 }
 static int snd_stream_poll(int handle) { (void)handle; return 0; }
+static char row_buffer[160];
 static int pans[4] = { 128, 128, 128, 128 }, pan_calls;
 static void snd_stream_pan(int handle, int left, int right) { assert(left == right && left >= 0 && left <= 255); pans[handle] = left; ++pan_calls; }
 #include "../src/dialogue.c"
@@ -245,6 +246,70 @@ int main(int argc, char **argv) {
         assert(dialogue_play(12, 255) == DIALOGUE_OK && !channels[0].spatial && channels[0].fade == 1.0f && channels[0].pan == 128 && volumes[0] == near_volume);
         dialogue_stop();
     }
+    /* long clips through fill, a stereo one (left nibbles) and a mono one, at offsets that are not on a sector: the output is exactly the left nibbles / the bytes of the pak,
+     * block after block, then the padding; the stage reads each sector once (07_audio_readahead) */
+    {
+        char big_path[512];
+        snprintf(big_path, sizeof(big_path), "%s/bigpak.bin", argv[1]);
+        enum { PAK = 40000 };
+        static uint8_t pak[PAK];
+        for (int i = 0; i < PAK; i++) pak[i] = (uint8_t)(i * 7 + (i >> 8) * 13 + 3);
+        FILE *w = fopen(big_path, "wb");
+        assert(w && fwrite(pak, 1, PAK, w) == PAK);
+        fclose(w);
+        static const struct { uint32_t offset, size; uint8_t channels; uint32_t stage_reads; } cases[] = {
+            { 1696, 30000, 2, 2 },   /* stereo: base 0, 16 KB a read, up to the end of the clip's last sector (32768): two */
+            { 96, 20000, 1, 2 },     /* mono: base 0, 20480: two */
+            { 4096, 8192, 1, 1 },    /* a clip on a sector boundary, half a stage: one */
+        };
+        for (unsigned k = 0; k < 3; k++) {
+            static entry_t entry;
+            entry = (entry_t){ .tag = 99, .offset = cases[k].offset, .size = cases[k].size, .samples = cases[k].size, .rate = 8000, .channels = cases[k].channels, .pak = 1 };
+            channel_t *c = &channels[1];
+            assert(!c->active && !c->file);
+            c->file = fopen(big_path, "rb");
+            assert(c->file);
+#if DIALOGUE_READAHEAD
+            setvbuf(c->file, NULL, _IONBF, 0);
+#endif
+            c->entry = &entry; c->position = 0; c->failed = 0; c->flip = 0;
+            assert(!fseek(c->file, (long)entry.offset, SEEK_SET));   /* start_channel leaves the file at the clip, the plain read (DIALOGUE_READAHEAD 0) reads on from there */
+            sread_open(&c->sr, c->file, STAGE(c), CHANNEL_BYTES, (entry.offset + entry.size + 2047u) / 2048u * 2048u);
+            uint32_t made = 0;
+            for (int block = 0; block < 12; block++) {
+                int got = 0;
+                const uint8_t *out = fill(c->handle, 8192, &got);
+                assert(out && got == 8192 && !c->failed && ((uintptr_t)out & 31) == 0);
+                for (int i = 0; i < 8192; i++, made++) {
+                    uint8_t expect = 0x08;   /* past the clip: the padding */
+                    if (cases[k].channels == 1) { if (made < entry.size) expect = pak[entry.offset + made]; }
+                    else if (made < entry.size / 2) expect = (uint8_t)((pak[entry.offset + 2 * made] >> 4) | (pak[entry.offset + 2 * made + 1] & 0xf0));
+                    assert(out[i] == expect);
+                }
+                if (c->position == entry.size) break;
+            }
+            assert(c->position == entry.size);
+#if DIALOGUE_READAHEAD
+            assert(c->sr.reads == cases[k].stage_reads && !c->sr.failed);
+            assert(c->sr.base % 2048 == 0 && c->sr.limit % 2048 == 0);
+#endif
+            fclose(c->file);
+            c->file = NULL; c->entry = NULL;
+        }
+    }
+    /* the stage (07_audio_readahead): a clip is read from its own sector whole, once; the fixture's clips are far smaller than the 16 KB stage */
+    {
+        assert(dialogue_play(12, 255) == DIALOGUE_OK);
+        channel_t *c = &channels[0];
+        (void)c;
+#if DIALOGUE_READAHEAD
+        assert(c->sr.reads == 1 && c->sr.base == 0 && c->sr.len == c->sr.limit && c->sr.limit <= 1648 && c->sr.stage == STAGE(c));   /* the whole clip's sectors in one read */
+        assert(c->file && c->sr.file == c->file && !c->sr.failed);
+        assert(diag.disc_reads >= 1);
+#endif
+        dialogue_stop();
+        assert(dialogue_diag_line(2, row_buffer, sizeof(row_buffer)) > 0 && strstr(row_buffer, "AUDIO disc "));
+    }
     /* real hardware diagnostics (audio_diag.h): the wall-clock model of the ring, the underrun that no emulator shows, the rows */
     {
         adiag_reset(&diag);
@@ -295,16 +360,16 @@ int main(int argc, char **argv) {
     /* ping-pong output (07_audio_pingpong): consecutive fills write alternate halves, so the block KOS is still DMA-ing from is never the one being written */
     {
         channel_t *c = &channels[0];
-        uint8_t *prefill = c->buffer + CHANNEL_BYTES * (size_t)c->flip;   /* the start's own fill wrote the half flip points at */
+        uint8_t *prefill = c->buffer + OUT_BYTES * (size_t)c->flip;   /* the start's own fill wrote the half flip points at */
         int got1 = 0, got2 = 0, got3 = 0;
         uint8_t *a = fill(c->handle, 4096, &got1);
         uint8_t keep[4096];
         memcpy(keep, a, sizeof(keep));
         uint8_t *b = fill(c->handle, 4096, &got2);
-        assert(got1 == 4096 && got2 == 4096 && a != b && (size_t)(a > b ? a - b : b - a) == CHANNEL_BYTES && a != prefill);
+        assert(got1 == 4096 && got2 == 4096 && a != b && (size_t)(a > b ? a - b : b - a) == OUT_BYTES && a != prefill);
         assert(!memcmp(keep, a, sizeof(keep)));                                           /* the second fill left the first block alone */
         uint8_t *a2 = fill(c->handle, 4096, &got3);
-        assert(a2 == a && a >= c->buffer && b >= c->buffer && a + CHANNEL_BYTES <= c->buffer + sizeof(c->buffer) && b + CHANNEL_BYTES <= c->buffer + sizeof(c->buffer));
+        assert(a2 == a && a >= c->buffer && b >= c->buffer && a + OUT_BYTES <= STAGE(c) && b + OUT_BYTES <= STAGE(c));   /* both halves lie before the stage */
         assert(((uintptr_t)a & 31) == 0 && ((uintptr_t)b & 31) == 0);                      /* both halves stay 32 byte aligned for the G2 DMA */
         int none = 5;
         assert(!fill(c->handle, CHANNEL_BYTES + 4, &none) && !none);                       /* more than a half holds: refused */

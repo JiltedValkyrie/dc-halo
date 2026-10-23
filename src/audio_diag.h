@@ -48,6 +48,7 @@ typedef struct {
     uint32_t poll_ms_max;                  /* one snd_stream_poll (fill + DMA wait) */
     uint32_t frame_ms_max;                 /* one dialogue_poll, every stream */
     uint32_t starts, steals, restarts;     /* stream starts, sounds replaced by a higher priority newcomer, loop restarts */
+    uint32_t disc_reads, disc_kb;          /* freads of the audio paks and the KB they returned (one per refill, or one per two with the read-ahead) */
     uint32_t vol_skipped, pan_writes;
     adiag_rate_t vol;                      /* snd_stream_volume calls per second */
 } adiag_t;
@@ -128,7 +129,7 @@ static inline void adiag_volume(adiag_t *d, uint64_t now_ms, int written) {
     if (written) adiag_rate_add(&d->vol, now_ms, 1); else d->vol_skipped++;
 }
 
-/* The two VERBOSE rows of the streams (level.c verbose_build; about 95 characters is what a row holds). row 0: the ring margins; row 1: the times and the writes. */
+/* The three VERBOSE rows of the streams (level.c verbose_build; about 95 characters is what a row holds). row 0: the ring margins; row 1: the times and the writes; row 2: the disc. */
 static inline size_t adiag_format(const adiag_t *d, unsigned live, int row, char *out, size_t size) {
     if (!out || !size) return 0;
     int n;
@@ -136,6 +137,9 @@ static inline size_t adiag_format(const adiag_t *d, unsigned live, int row, char
         const int margin = d->margin_min_ms == INT32_MAX ? -1 : (int)d->margin_min_ms;
         n = snprintf(out, size, "AUDIO %u live  margin min %d ms  dry %u (%u runs)  late %u  early %u  tight %u", live, margin, (unsigned)d->dry_polls,
                      (unsigned)d->episodes, (unsigned)d->late_polls, (unsigned)d->early_refills, (unsigned)d->tight_refills);
+    } else if (row == 2) {
+        n = snprintf(out, size, "AUDIO disc %u reads  %u KB  %u refills  %u ms in them  %u starts  %u restarts", (unsigned)d->disc_reads, (unsigned)d->disc_kb,
+                     (unsigned)d->refills, (unsigned)d->fill_ms_total, (unsigned)d->starts, (unsigned)d->restarts);
     } else {
         n = snprintf(out, size, "AUDIO gap max %u  fill max %u  poll max %u  frame max %u ms  vol %u/s (pk %u)  steals %u", (unsigned)d->gap_max_ms,
                      (unsigned)d->fill_ms_max, (unsigned)d->poll_ms_max, (unsigned)d->frame_ms_max, (unsigned)d->vol.last, (unsigned)d->vol.peak,

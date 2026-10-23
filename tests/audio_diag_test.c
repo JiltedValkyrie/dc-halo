@@ -67,7 +67,8 @@ int main(void) {
     d.margin_min_ms = -12345; d.dry_polls = 99999; d.episodes = 9999; d.late_polls = 99999; d.early_refills = 99999; d.tight_refills = 99999;
     d.gap_max_ms = 99999; d.fill_ms_max = 99999; d.poll_ms_max = 99999; d.frame_ms_max = 99999; d.vol.last = 999; d.vol.peak = 999; d.steals = 99999;
     char row[256];
-    for (int i = 0; i < 2; i++) {
+    d.disc_reads = 99999; d.disc_kb = 999999; d.refills = 99999; d.fill_ms_total = 999999; d.starts = 99999; d.restarts = 99999;
+    for (int i = 0; i < 3; i++) {
         const size_t n = adiag_format(&d, 4, i, row, sizeof(row));
         assert(n == strlen(row) && n > 40 && n <= 105);
     }
