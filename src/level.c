@@ -18808,6 +18808,8 @@ _Static_assert(sizeof(gallery_var_t) == 48, "gallery.pak colour variant");
 #define GALLERY_ROW_ANIMS 1u        /* row flags: has animations */
 #define GALLERY_ROW_START_FIRST 2u  /* start on the first clip when the graph has no stand idle */
 #define GALLERY_ROW_HIDDEN 4u       /* never listed or loaded by the viewer (later mods) */
+#define GALLERY_ROW_BUMP 8u         /* the model has a bump map (none of the 58 catalog models does: the HELP page says so for those) */
+static int gallery_has_bump;
 static gallery_var_t gallery_vars[GALLERY_MAX_VARIANTS];
 static int gallery_lights;   /* gallery.h LIGHTS: GALLERY_LIGHTS_KEY_FILL (default) or SUN; kept across entries */
 static unsigned gallery_var_count, gallery_var_cur;
@@ -18956,6 +18958,7 @@ static int gallery_load_entry(unsigned index) {
     gallery_posed = 0;
     gallery_var_count = gallery_var_cur = 0;
     gallery_ui.variants = 0;
+    gallery_has_bump = row ? (row->flags & GALLERY_ROW_BUMP) != 0 : 0;
     const char *tag = alt ? e->alt : e->tag;
     uint32_t head[2];
     model_t *m = NULL;
@@ -19419,7 +19422,9 @@ static void gallery_help_draw(const controls_map_t *map, int back) {
     snprintf(line, sizeof(line), "HIDE / SHOW THE HUD: %s OR A VMU BUTTON", a); gallery_text(GR_HINT, 56, y, line); y += 16;
     gallery_text(GR_HINT, 56, y, "START: THE HUD MENU (UP / DOWN, LEFT / RIGHT, A, B)"); y += 16;
     gallery_text(GR_HINT, 56, y, "STICKS: MODEL TURNS AND SLIDES THE MODEL, THE CAMERA HOLDS STILL"); y += 16;
-    gallery_text(GR_HINT, 56, y, "ANIMATIONS PLAY IN PLACE: NOTHING WALKS OFF THE SCREEN"); y += 22;
+    gallery_text(GR_HINT, 56, y, "ANIMATIONS PLAY IN PLACE: NOTHING WALKS OFF THE SCREEN"); y += 16;
+    if (!gallery_has_bump) { gallery_text(GR_HINT, 56, y, "NO BUMP MAP EXISTS FOR THIS MODEL ON THE XBOX"); y += 16; }
+    y += 6;
     snprintf(line, sizeof(line), "LENS %.1f DEG   PIVOT %.3f WU   SURFACE %s   NEAR PLANE %.4f", (double)(gallery_cam.fov * 57.29578f), (double)gallery_cam.dist,
              gallery_surface >= 0.0f ? (snprintf(a, sizeof(a), "%.3f WU", (double)gallery_surface), a) : "-", (double)near_z);
     gallery_text(GR_NOTE, 56, y, line); y += 18;
