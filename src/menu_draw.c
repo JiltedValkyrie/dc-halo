@@ -348,10 +348,10 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                     "Soul still burns. In cutscenes every character within 1 wu casts a dark, hard shadow of their whole body along the light, starting at the feet; farther away they get Fairy's cones. CPU: medium. GPU: 70-262 KB VRAM, on reload.",
                     "", "",
                     "In your restless dreams, you see that shade... In cutscenes soft limb shade follows the room's light, and the 6 nearest characters stand in a cone of shadow under each foot (like Fairy); everything else keeps a soft blob. CPU: medium. GPU: two small quads each, 2 KB VRAM.",
-                    "Like you've got front-row seats to the game. In cutscenes each character within 1 wu casts a body-shaped soft grey shadow, farther off Fairy's cones. CPU: high. GPU: 70-262 KB VRAM, on reload. Used with permission by John Brooks.",
+                    "Like you've got front-row seats to the game. In cutscenes each character within 3 wu casts a body-shaped soft grey shadow, farther off Fairy's cones. CPU: high. GPU: 70-262 KB VRAM, on reload. Used with permission by John Brooks.",
                     "Like you've got front-row seats to the game, in colour. As HIGH, and the shadow turns the floor soft blue-grey. CPU: high. GPU: 70-262 KB VRAM, floor detail about halved, on reload. Used with permission by John Brooks.",
-                    "Soul still burns, and so do the engines. As LOW, and a vehicle within 1 wu of its hull casts the same dark shadow. CPU: medium+. GPU: 70-262 KB VRAM, on reload.",
-                    "Like you've got front-row seats to the game, pit crew too. As LOW, and a vehicle within 1 wu of its hull casts a soft grey shadow. CPU: high. GPU: 70-262 KB VRAM, on reload. Used with permission by John Brooks." };
+                    "Soul still burns, and so do the engines. As LOW, and a vehicle within 3 wu of its hull casts the same dark shadow. CPU: medium+. GPU: 70-262 KB VRAM, on reload.",
+                    "Like you've got front-row seats to the game, pit crew too. As LOW, and a vehicle within 3 wu of its hull casts a soft grey shadow. CPU: high. GPU: 70-262 KB VRAM, on reload. Used with permission by John Brooks." };
                 const int s = video_shadow_kept[v->object_shadows < 0 ? 0 : v->object_shadows >= VIDEO_SHADOW_COUNT ? VIDEO_SHADOW_COUNT - 1 : v->object_shadows];
                 *note = notes[s];
                 snprintf(value, cap, "< %s >", names[s]);

@@ -149,11 +149,11 @@ int main(void) {
 
     /* CALIBUR / WORLD SERIES (user 2026-10-23): the volume range with its hysteresis band, and CALIBUR's darkness */
     {
-        CHECK(SHADOW_VOLUME_RANGE == 1.0f, "her 1 wu");
-        CHECK(shadow_volume_in_range(0.5f * 0.5f, 0) && shadow_volume_in_range(0.99f * 0.99f, 0), "inside the range");
-        CHECK(!shadow_volume_in_range(1.0f, 0) && !shadow_volume_in_range(1.05f * 1.05f, 0), "outside it, from nothing: the volume starts at 1 wu");
-        CHECK(shadow_volume_in_range(1.05f * 1.05f, 1) && shadow_volume_in_range(1.19f * 1.19f, 1), "a caster inside last frame stays to 1.2 x the range");
-        CHECK(!shadow_volume_in_range(1.21f * 1.21f, 1), "and leaves beyond it");
+        CHECK(SHADOW_VOLUME_RANGE == 3.0f, "3 wu (her 1 wu was a bit close)");
+        CHECK(shadow_volume_in_range(1.5f * 1.5f, 0) && shadow_volume_in_range(2.97f * 2.97f, 0), "inside the range");
+        CHECK(!shadow_volume_in_range(9.0f, 0) && !shadow_volume_in_range(3.15f * 3.15f, 0), "outside it, from nothing: the volume starts at 3 wu");
+        CHECK(shadow_volume_in_range(3.15f * 3.15f, 1) && shadow_volume_in_range(3.57f * 3.57f, 1), "a caster inside last frame stays to 1.2 x the range");
+        CHECK(!shadow_volume_in_range(3.63f * 3.63f, 1), "and leaves beyond it");
         CHECK(shadow_volume_in_range(0.0f, 0), "on top of the camera");
         CHECK(shadow_calibur_scale(0.0f) == 1.0f && shadow_calibur_scale(-1.0f) == 1.0f, "no intensity: no shadow");
         CHECK(NEAR(shadow_calibur_scale(1.0f), SHADOW_CALIBUR_KEEP, 1e-6f) && NEAR(shadow_calibur_scale(7.0f), SHADOW_CALIBUR_KEEP, 1e-6f), "full intensity keeps 30 %% of the lit floor (SoulCalibur's 20-30 %%)");
