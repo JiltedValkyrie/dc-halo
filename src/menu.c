@@ -51,20 +51,20 @@ const float video_draw_scale[VIDEO_DRAW_COUNT] = { 0.3f, 0.35f, 0.4f, 0.45f, 0.5
 const int video_particle_cap[VIDEO_PARTICLE_COUNT] = { 32, 64, 128, 256 };   /* index 3 XTREME: the whole pool (fx.h FX_MAX) */
 const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
 const float video_bump_distance[VIDEO_BUMP_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
-const int video_shadow_cap[VIDEO_SHADOW_COUNT] = { 0, 4, 8, 16, 16, 8, 16, 16, 16, 16, 16, 16 };
-const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1 };
-const uint8_t video_shadow_fairy[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0 };   /* FAIRY (user 2026-10-22) */
-const uint8_t video_shadow_volume[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 1, 1, 2, 0, 0, 0, 2 };
-const uint8_t video_shadow_mesh[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 };   /* WORLD SERIES (user 2026-10-22) */
-const uint8_t video_shadow_soft[VIDEO_SHADOW_COUNT] = { 0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 3, 3 };   /* every value but OFF: the soft limbs in cutscenes (user 2026-10-21) */
-const uint8_t video_shadow_heroes[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 4, 8, 16, 0, 0, 0, 16 };
+const int video_shadow_cap[VIDEO_SHADOW_COUNT] = { 0, 4, 8, 16, 16, 8, 16, 16, 16, 16, 16, 16, 16 };
+const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1 };
+const uint8_t video_shadow_fairy[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0 };   /* FAIRY (user 2026-10-22) */
+const uint8_t video_shadow_volume[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 1, 1, 2, 0, 0, 0, 2, 2 };
+const uint8_t video_shadow_mesh[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2 };   /* WORLD SERIES (LOW) / (HIGH) (user 2026-10-22) */
+const uint8_t video_shadow_soft[VIDEO_SHADOW_COUNT] = { 0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 3, 3, 3 };   /* every value but OFF: the soft limbs in cutscenes (user 2026-10-21) */
+const uint8_t video_shadow_heroes[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 4, 8, 16, 0, 0, 0, 16, 16 };
 const uint8_t video_shadow_order[VIDEO_SHADOW_MENU] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_HEDGEHOG_LOW,
-                                                         VIDEO_SHADOW_HEDGEHOG_MED, VIDEO_SHADOW_HEDGEHOG_HIGH, VIDEO_SHADOW_WORLD_SERIES };
-const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, 3, 4, 5, 6, 7, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL, 10, 11 };
+                                                         VIDEO_SHADOW_HEDGEHOG_MED, VIDEO_SHADOW_HEDGEHOG_HIGH, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES_HIGH };
+const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, 3, 4, 5, 6, 7, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL, 10, 11, 12 };
 const uint8_t video_wall_order[VIDEO_WALL_COUNT] = { VIDEO_REFL_OFF, VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL };
 const uint8_t video_wall_glass[VIDEO_WALL_COUNT] = { 0, 1, 1, 2, 1 };
 const uint8_t video_wall_shine[VIDEO_WALL_COUNT] = { VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_REFL_OFF };
-const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };   /* every value: cutscenes only (user ruling 2026-10-21) */
+const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };   /* every value: cutscenes only (user ruling 2026-10-21) */
 const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT] = { 12.0f, 16.0f, 24.0f, 36.0f, 55.0f, 0.0f };
 const video_row_id_t video_tab_rows[VIDEO_TABS][VIDEO_TAB_MAX_ROWS] = {
     { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_HUD_MARGIN, VROW_DEFAULTS },

@@ -131,7 +131,7 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_LIGHTING_LIGHTS_FULL 3   /* LIGHTS with no cap on the walls a lamp lights (the Xtreme preset; user ruling 2026-10-21; HALOCFG v26) */
 #define VIDEO_LIGHTING_COUNT 4
 #define VIDEO_LIGHTING_DEFAULT VIDEO_LIGHTING_LIGHTMAP
-#define VIDEO_SHADOW_COUNT 12
+#define VIDEO_SHADOW_COUNT 13
 #define VIDEO_SHADOW_CAST 4         /* "16 CAST" */
 #define VIDEO_SHADOW_VOLUME_4 5     /* "4 VOLUME": the Balanced preset's (HALOCFG v24) */
 #define VIDEO_SHADOW_DEFAULT 10     /* Balanced: 16 + LIGHT LIMBS (v29, user 2026-10-21; 16 + SOFT LIMBS in v28, 8 blobs in v25-27, 4 VOLUME in v24). No modifier list, no VRAM */
@@ -140,7 +140,9 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_SHADOW_SOFT 8         /* "16 + SOFT LIMBS": the Balanced preset's since HALOCFG v28 (appended as a test value, so no saved index moved) */
 #define VIDEO_SHADOW_SOFT_FULL 9    /* "16 + FULL LIMBS" (user 2026-10-21, appended: no saved index moved): the soft columns from the legs and forearms too */
 #define VIDEO_SHADOW_SOFT_LIGHT 10  /* "16 + LIGHT LIMBS": the full limbs' columns follow the room's light (OpenCE's shadow vector) */
-#define VIDEO_SHADOW_WORLD_SERIES 11   /* "WORLD SERIES", the top value (user 2026-10-22, appended: no saved index moved, no HALOCFG step): the heroes' own posed low mesh as hard
+#define VIDEO_SHADOW_WORLD_SERIES_HIGH 12   /* "WORLD SERIES (HIGH)", the top value (user 2026-10-22, appended: no saved index moved, no HALOCFG step, in no preset):
+                                             * WORLD SERIES (LOW) with Brooks' two-volume tint on every receiver (64 B vertices: the floor's TA budget halves) */
+#define VIDEO_SHADOW_WORLD_SERIES 11   /* "WORLD SERIES (LOW)", the top value until (HIGH) (user 2026-10-22, appended: no saved index moved, no HALOCFG step): the heroes' own posed low mesh as hard
                                         * shadow volumes (shadow_mesh.h, after John Brooks' World Series Baseball 2K2 character shadows), with the LIGHT LIMBS soft shading over it */
 /* Menu names (user 2026-10-22; Dreamcast-only values, OpenCE has no shadow option): 16 blobs ITALIAN, 16 CAST FAIRY, 4 / 8 / 16 VOLUME HEDGEHOG (LOW) / (MED) /
  * (HIGH), 16 + LIGHT LIMBS FOGGY HILL. 4 and 8 blobs, 16 + SOFT LIMBS and 16 + FULL LIMBS are DEPRECATED: kept in the code and the tables, never offered by the
@@ -151,7 +153,7 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_SHADOW_HEDGEHOG_MED VIDEO_SHADOW_VOLUME_8
 #define VIDEO_SHADOW_HEDGEHOG_HIGH VIDEO_SHADOW_VOLUME
 #define VIDEO_SHADOW_FOGGY_HILL VIDEO_SHADOW_SOFT_LIGHT
-#define VIDEO_SHADOW_MENU 8   /* the values the menu steps through, cheapest first (video_shadow_order) */
+#define VIDEO_SHADOW_MENU 9   /* the values the menu steps through, cheapest first (video_shadow_order) */
 extern const uint8_t video_shadow_order[VIDEO_SHADOW_MENU];
 extern const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT];   /* a value -> itself, a deprecated one -> its replacement (4 / 8 blobs ITALIAN, SOFT / FULL LIMBS FOGGY HILL) */
 extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 16 8 16 16 16 16 16 16 objects with a round shadow per frame, nearest first */
@@ -171,7 +173,8 @@ extern const uint8_t video_shadow_fairy[VIDEO_SHADOW_COUNT];
  * read as a square); everyone else keeps the round shadow. Any value above 0 opens the opaque modifier list when a level starts (VRAM: level.c
  * level_pvr_start). */
 extern const uint8_t video_shadow_volume[VIDEO_SHADOW_COUNT];
-/* 1 (WORLD SERIES): a hero's volume is its own posed low mesh (level.c ws_capture, src/shadow_mesh.h), the limb prisms only where that mesh does not fit; 0: the limb prisms. */
+/* 2 (WORLD SERIES (HIGH)): as 1, and the receivers (the BSP, the heroes' opaque parts) go out as two-volume polygons tinted inside the volumes (level.c ta_mod2).
+ * 1 (WORLD SERIES (LOW)): a hero's volume is its own posed low mesh (level.c ws_capture, src/shadow_mesh.h), the limb prisms only where that mesh does not fit; 0: the limb prisms. */
 extern const uint8_t video_shadow_mesh[VIDEO_SHADOW_COUNT];
 /* The soft self-shadow of the cutscene characters (level.c head_ss_part_vertices: per vertex CPU, no modifier list, no VRAM). 0: none (OFF, the Performance
  * preset's); 1 (every other value up to "16 + SOFT LIMBS"): five columns straight down, a hero's head, neck, torso and both arms; 2 ("16 + FULL LIMBS"): up to

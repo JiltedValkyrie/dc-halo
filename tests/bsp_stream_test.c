@@ -213,6 +213,9 @@ static void set_view(const cfg_t *c) {
     yaw = c->yaw; pitch = c->pitch; focal = c->fov_focal; xsq = c->xsq;
     near_z = c->znear; frame_far_z = c->zfar;
     rscale = c->rscale; rscale_x = c->rscale_x;
+    scr_off = 0.0f;   /* level.c video_apply, a non-wide frame (shim.h) */
+    scr_mid = 320.0f * rscale_x + scr_off;
+    view_half_w = scr_mid / rscale_x;
     /* level.c set_camera, no roll and no shake */
     frustum_x = 320.0f * shz_invf_fsrra(focal * xsq);
     frustum_y = 240.0f * shz_invf_fsrra(focal);

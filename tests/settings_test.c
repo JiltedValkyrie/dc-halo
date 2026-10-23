@@ -584,9 +584,9 @@ int main(void) {
     {
         static const int want[VIDEO_SHADOW_COUNT] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_HEDGEHOG_LOW,
                                                       VIDEO_SHADOW_HEDGEHOG_MED, VIDEO_SHADOW_HEDGEHOG_HIGH, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL,
-                                                      VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_WORLD_SERIES };
+                                                      VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES_HIGH };
         assert(video_presets[VIDEO_PRESET_PERFORMANCE].object_shadows == VIDEO_SHADOW_FOGGY_HILL);
-        for (int old = 25; old <= 31; old++)
+        for (int old = 25; old <= 31; old++)   /* WORLD SERIES (HIGH), 12, appended after v31 without a version step: it loads as itself */
             for (int sh = 0; sh < VIDEO_SHADOW_COUNT; sh++) {
                 if (old < 29 && sh > VIDEO_SHADOW_SOFT) continue;   /* 9-11 did not exist yet */
                 menu_init(&a);

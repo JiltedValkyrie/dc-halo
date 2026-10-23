@@ -586,6 +586,36 @@ static uint8_t shadow_cast;   /* OBJECT SHADOWS "16 CAST": the round shadow lean
  * mod_vertex_charge: vertex buffer units the modifier list took this frame, off the translucent list's budget (the lists share one TA buffer). */
 static uint8_t shadow_volume_mode, shadow_mod_on;
 static uint32_t shadow_mod_cmd, prim_mod_cmd, mod_vertex_charge;
+/* WORLD SERIES (HIGH) (user 2026-10-22, "do both but offer (Low/High)"; DERIVED from John Brooks' Render.c, used with permission by John Brooks): the PVR's
+ * two-volume mode instead of the cheap shadow. A receiver header (prim_world, with prim_mod_cmd) carries PVR_TA_CMD_MODIFIERMODE and its own TSP / texture
+ * words again as the inside set (mode2_1 / mode3_1), and every vertex after it is the 64 B pvr_vertex_tpcm_t: the second half (u1 v1 argb1 oargb1) the same
+ * texture with the colour times ws_inside (Brooks' in-shadow face colour 0.41 / 0.41 / 0.45 at his ambient-only light, about 0.6). ta_mod2: 1 while the last
+ * header sent was such a receiver header (prim_world sets it, level_prim clears it on any other header), read by every opaque vertex writer (ta_vertex,
+ * emit, mstrip_send, chunk_strips). Each such vertex costs two 32 B units of the list budget (verts_left) and is counted (frame_mod2_vertices, VERBOSE VOL
+ * row "m2"). DREAMCAST COST: the BSP's vertices double in the 2 MiB TA buffer, so the floor's share of LIST_VERTEX_BUDGET holds about half as many. */
+static uint8_t shadow_tint, ta_mod2;
+static uint32_t frame_mod2_vertices, prof_mod2_vertices;
+#define WS_INSIDE_R 140u   /* 0.41 / 0.45 x 0.6 x 256: red and green inside the volume ... */
+#define WS_INSIDE_B 154u   /* ... 0.6 x 256: blue (the blue-grey) */
+static inline uint32_t ws_inside(uint32_t argb) {
+    return (argb & 0xFF000000u) | ((((argb >> 16) & 255u) * WS_INSIDE_R >> 8) << 16) | ((((argb >> 8) & 255u) * WS_INSIDE_R >> 8) << 8) | ((argb & 255u) * WS_INSIDE_B >> 8);
+}
+/* The second 32 B of a two-volume vertex, right after its first half was committed: the inside set. */
+static inline __attribute__((always_inline)) void ta_vertex_inside(float u, float v, uint32_t argb, uint32_t oargb) {
+    pvr_vertex_t *t = pvr_dr_target();
+    uint32_t *d = (uint32_t *)t;   /* u1 v1 argb1 oargb1, four pad words (pvr_vertex_tpcm_t's second 32 B) */
+    union { float f; uint32_t u; } fu = { u }, fv = { v };
+    d[0] = fu.u; d[1] = fv.u; d[2] = ws_inside(argb); d[3] = oargb;
+    d[4] = d[5] = d[6] = d[7] = 0;
+    pvr_dr_commit(t);
+    frame_mod2_vertices++;
+}
+/* Every header the level sends that is not prim_world's receiver header ends the two-volume run (pvr_prim of a vertex, cmd 111b, does not). */
+static inline void level_prim(const void *data, size_t size) {
+    if ((*(const uint32_t *)data >> 29) != 7u) ta_mod2 = 0;
+    pvr_prim(data, size);
+}
+#define pvr_prim(data, size) level_prim((data), (size))
 static uint32_t shadow_mod_kb;   /* the texture RAM the modifier bins took (level_pvr_start, VERBOSE VOL row) */
 /* VIDEO MORE reflection levels (menu.h VIDEO_REFL_OFF / BASIC / MEDIUM / FULL), set by video_apply_options:
  *   env_refl      walls, floors, pipes (senv bumped cube): BASIC / MEDIUM the chrome matcap pass (matcap.h), FULL the real pass
@@ -627,7 +657,14 @@ static inline void prim_world(const pvr_poly_hdr_t *h) {
             f.cmd |= 1u << 2;   /* PVR_TA_CMD_SPECULAR_SHIFT */
         }
         f.cmd |= prim_mod_cmd;   /* shadow volumes: the cheap-shadow modifier bit (draw_shadow_volumes), an opaque header only */
+        const int two = prim_mod_cmd && shadow_tint;
+        if (two) {   /* WORLD SERIES (HIGH): two-volume mode, the same TSP / texture inside (the tint is in the vertices' second colour) */
+            f.cmd |= PVR_TA_CMD_MODIFIERMODE;
+            f.mode2_1 = f.mode2;
+            f.mode3_1 = f.mode3;
+        }
         pvr_prim(&f, sizeof(f));
+        ta_mod2 = (uint8_t)two;
     } else
         pvr_prim((void *)h, sizeof(*h));
 }
@@ -1994,6 +2031,7 @@ static inline __attribute__((always_inline)) void ta_vertex(const pvr_vertex_t *
     d->flags = v->flags; d->x = v->x; d->y = v->y; d->z = v->z;
     d->u = v->u; d->v = v->v; d->argb = v->argb; d->oargb = v->oargb;
     pvr_dr_commit(d);
+    if (ta_mod2) ta_vertex_inside(v->u, v->v, v->argb, v->oargb);   /* WORLD SERIES (HIGH): the 64 B vertex's inside half */
 }
 
 /* The depth every emitted vertex is scaled by (1/w, so above 1 is nearer). 1 except for an object detail layer (draw_regions detail_mode, OBJECT_DETAIL_Z_BIAS). */
@@ -2012,8 +2050,11 @@ static void emit(const float *a, const float *b, const float *c) {
         out->z = inv * emit_z_scale;
         out->u = v[i][3];
         out->v = v[i][4];
+        const uint32_t argb = out->argb, oargb = out->oargb;
         pvr_dr_commit(out);
+        if (ta_mod2) ta_vertex_inside(v[i][3], v[i][4], argb, oargb);   /* WORLD SERIES (HIGH) */
     }
+    if (ta_mod2) verts_left = verts_left > 3 ? verts_left - 3 : 0;   /* a 64 B vertex is two units */
     verts_left = verts_left > 3 ? verts_left - 3 : 0;
     frame_vertices += 3;
     frame_triangles++;
@@ -2050,6 +2091,7 @@ static inline void mstrip_send(uint32_t i, uint32_t flags) {
     out->x = s[0]; out->y = s[1]; out->z = s[2];
     out->u = o[3]; out->v = o[4];
     pvr_dr_commit(out);
+    if (ta_mod2) ta_vertex_inside(o[3], o[4], xf_argb[i], ship_fog_oargb);   /* WORLD SERIES (HIGH) */
 }
 
 static inline void mstrip_close(void) {
@@ -2064,7 +2106,7 @@ static inline void mstrip_put(uint32_t i) {
         mstrip_send(mstrip_pending, PVR_CMD_VERTEX);
     mstrip_pending = i;
     mstrip_open = 1;
-    verts_left = verts_left > 1 ? verts_left - 1 : 0;
+    verts_left = verts_left > 1u + ta_mod2 ? verts_left - 1u - ta_mod2 : 0;   /* WORLD SERIES (HIGH): two units */
     frame_vertices++;
 }
 
@@ -2771,7 +2813,7 @@ static __attribute__((noinline)) void dyn_chunk(const bsp_chunk *c, const bsp_ve
  * vertex of the strip is an xf index, and the vertex is built straight in the store queue block when it is sent. The arithmetic,
  * the tests and their order, the strips and the stream sent to the TA are those of the loop it replaces (strip_put / strip_end).
  * SM_BASE: argb = xf_argb, oargb the chunk's constant (bump_parameters or 0). SM_GENERIC: chunk_argb / chunk_oargb (detail passes). */
-enum { SM_BASE, SM_GENERIC };
+enum { SM_BASE, SM_GENERIC };   /* chunk_strips's m2 (WORLD SERIES (HIGH), ta_mod2): the same, each vertex followed by its inside half */
 
 typedef struct {
     const float *xfp;
@@ -2780,7 +2822,7 @@ typedef struct {
     float cx, cy, sx, sy;
 } strip_ctx;
 
-static inline __attribute__((always_inline)) void strip_send(strip_ctx *s, uint32_t i, uint32_t flags, const int mode) {
+static inline __attribute__((always_inline)) void strip_send(strip_ctx *s, uint32_t i, uint32_t flags, const int mode, const int m2) {
     const float *v = &s->xfp[i * XF_STRIDE];
     const float vx = v[0], vy = v[1], vz = v[2], vu = v[3], vv = v[4];
     uint32_t argb, oargb;
@@ -2806,6 +2848,7 @@ static inline __attribute__((always_inline)) void strip_send(strip_ctx *s, uint3
     out->u = vu;
     out->v = vv;
     pvr_dr_commit(out);
+    if (m2) ta_vertex_inside(vu, vv, argb, oargb);
 }
 
 /* The loop state lives in one struct of locals (the inlined code keeps it in registers): s the send context, vl the list's vertex budget
@@ -2819,34 +2862,34 @@ typedef struct {
 
 /* One triangle (ia ib ic) of a strip, odd ones turned round: the tests of the loop it replaces, in the same order. */
 static inline __attribute__((always_inline)) void strip_tri(strip_state *t, const uint8_t *xo, const uint32_t ia, const uint32_t ib, const uint32_t ic,
-                                                           const int odd, const int cull, const uint8_t reject, const int mode) {
+                                                           const int odd, const int cull, const uint8_t reject, const int mode, const int m2) {
     const float *xfp = t->s.xfp;
     const uint8_t oa = xo[ia], ob = xo[ib], oc = xo[ic];
     const float *a = &xfp[ia * XF_STRIDE], *b = &xfp[ib * XF_STRIDE], *cc = &xfp[ic * XF_STRIDE];
     if ((oa & ob & oc & reject) || (cull && (odd ? back_facing(b, a, cc) : back_facing(a, b, cc)))) {
-        if (t->pending >= 0) { strip_send(&t->s, (uint32_t)t->pending, PVR_CMD_VERTEX_EOL, mode); t->pending = -1; }
+        if (t->pending >= 0) { strip_send(&t->s, (uint32_t)t->pending, PVR_CMD_VERTEX_EOL, mode, m2); t->pending = -1; }
         return;
     }
     if ((oa | ob | oc) & (OUT_NEAR | OUT_GUARD)) {
-        if (t->pending >= 0) { strip_send(&t->s, (uint32_t)t->pending, PVR_CMD_VERTEX_EOL, mode); t->pending = -1; }
+        if (t->pending >= 0) { strip_send(&t->s, (uint32_t)t->pending, PVR_CMD_VERTEX_EOL, mode, m2); t->pending = -1; }
         verts_left = t->vl;   /* clip_emit -> emit sends through the global state */
         if (odd) clip_emit(b, a, cc); else clip_emit(a, b, cc);
         t->vl = verts_left;
         return;
     }
     if (t->pending < 0) {   /* a new strip: a, b, then c (a is sent when b is held, b when c is) */
-        strip_send(&t->s, ia, PVR_CMD_VERTEX, mode);
+        strip_send(&t->s, ia, PVR_CMD_VERTEX, mode, m2);
         t->pending = (int32_t)ib;
-        t->vl -= 2;
+        t->vl -= m2 ? 4 : 2;   /* WORLD SERIES (HIGH): a 64 B vertex is two units */
         t->acc += 1u << 20;
     }
-    strip_send(&t->s, (uint32_t)t->pending, PVR_CMD_VERTEX, mode);
+    strip_send(&t->s, (uint32_t)t->pending, PVR_CMD_VERTEX, mode, m2);
     t->pending = (int32_t)ic;
-    t->vl -= 1;
+    t->vl -= m2 ? 2 : 1;
     t->acc += 1;
 }
 
-static inline __attribute__((always_inline)) void chunk_strips(const bsp_chunk *c, const uint16_t *idx, const int cull, const uint8_t reject, const int mode) {
+static inline __attribute__((always_inline)) void chunk_strips(const bsp_chunk *c, const uint16_t *idx, const int cull, const uint8_t reject, const int mode, const int m2) {
     strip_state t = { { xf, xf_argb, bump_parameters, scr_cx, scr_cy, scr_sx, scr_sy }, verts_left, 0, -1 };
     const uint8_t *xo = xf_out;
     const uint16_t *p = idx, *const end = idx + c->index_count;
@@ -2858,15 +2901,15 @@ static inline __attribute__((always_inline)) void chunk_strips(const bsp_chunk *
             break;
         tris = tris >= 3 ? tris - 2 : 0;   /* triangles k = 0 .. n - 3 of (s[k], s[k+1], s[k+2]) */
         while (tris && t.vl > 6) {
-            strip_tri(&t, xo, st[0], st[1], st[2], 0, cull, reject, mode);
+            strip_tri(&t, xo, st[0], st[1], st[2], 0, cull, reject, mode, m2);
             if (!--tris || t.vl <= 6)
                 break;
-            strip_tri(&t, xo, st[1], st[2], st[3], 1, cull, reject, mode);
+            strip_tri(&t, xo, st[1], st[2], st[3], 1, cull, reject, mode, m2);
             st += 2;
             tris--;
         }
         if (t.pending >= 0) {
-            strip_send(&t.s, (uint32_t)t.pending, PVR_CMD_VERTEX_EOL, mode);
+            strip_send(&t.s, (uint32_t)t.pending, PVR_CMD_VERTEX_EOL, mode, m2);
             t.pending = -1;
         }
     }
@@ -2875,8 +2918,11 @@ static inline __attribute__((always_inline)) void chunk_strips(const bsp_chunk *
     frame_vertices += (t.acc & 0xfffffu) + 2 * (t.acc >> 20);
 }
 
-static void __attribute__((noinline)) chunk_strips_base(const bsp_chunk *c, const uint16_t *idx, int cull, uint8_t reject) { chunk_strips(c, idx, cull, reject, SM_BASE); }
-static void __attribute__((noinline)) chunk_strips_generic(const bsp_chunk *c, const uint16_t *idx, int cull, uint8_t reject) { chunk_strips(c, idx, cull, reject, SM_GENERIC); }
+static void __attribute__((noinline)) chunk_strips_base(const bsp_chunk *c, const uint16_t *idx, int cull, uint8_t reject) { chunk_strips(c, idx, cull, reject, SM_BASE, 0); }
+static void __attribute__((noinline)) chunk_strips_generic(const bsp_chunk *c, const uint16_t *idx, int cull, uint8_t reject) { chunk_strips(c, idx, cull, reject, SM_GENERIC, 0); }
+/* WORLD SERIES (HIGH): the same loops with the 64 B two-volume vertex (separate copies, so the 32 B ones above stay as they were) */
+static void __attribute__((noinline)) chunk_strips_base_m2(const bsp_chunk *c, const uint16_t *idx, int cull, uint8_t reject) { chunk_strips(c, idx, cull, reject, SM_BASE, 1); }
+static void __attribute__((noinline)) chunk_strips_generic_m2(const bsp_chunk *c, const uint16_t *idx, int cull, uint8_t reject) { chunk_strips(c, idx, cull, reject, SM_GENERIC, 1); }
 
 /* Transform one chunk into view space and submit its triangles; vertex colour = baked lighting. */
 static void draw_chunk(const bsp_chunk *c) {
@@ -2979,7 +3025,10 @@ static void draw_chunk(const bsp_chunk *c) {
     if (bsp_strips) {
         /* Strip triangle k is (s[k], s[k+1], s[k+2]), odd ones turned round. Consecutive drawn triangles that need no clipping
          * continue one PVR strip (one vertex each); a culled one ends it, one needing clip_emit is sent on its own. */
-        if (detail_mode || detail_offset_n > 0.0f) chunk_strips_generic(c, idx, cull, reject);
+        if (ta_mod2) {   /* WORLD SERIES (HIGH): the receiver header is two-volume */
+            if (detail_mode || detail_offset_n > 0.0f) chunk_strips_generic_m2(c, idx, cull, reject);
+            else chunk_strips_base_m2(c, idx, cull, reject);
+        } else if (detail_mode || detail_offset_n > 0.0f) chunk_strips_generic(c, idx, cull, reject);
         else chunk_strips_base(c, idx, cull, reject);
         return;
     }
@@ -3654,7 +3703,7 @@ static const float ws_tint[3] = { 0.41f / 0.45f, 0.41f / 0.45f, 1.0f };
 typedef struct { sm_t mesh; float dir[3]; } ws_hero_t;   /* dir: the light's travel direction, view space (the capture frame's) */
 static ws_hero_t ws_hero[WS_HEROES];
 static uint32_t ws_hero_count;
-static uint8_t shadow_mesh_mode;   /* menu.h video_shadow_mesh of OBJECT SHADOWS */
+static uint8_t shadow_mesh_mode;   /* menu.h video_shadow_mesh of OBJECT SHADOWS: 1 WORLD SERIES (LOW), 2 (HIGH) */
 static sm_t *ws_cur;               /* ws_capture is walking a far mesh: draw_regions hands the opaque parts to ws_part and draws nothing */
 static uint32_t prof_ws_us, ws_us_f;   /* VERBOSE: ws_capture's cost (the mesh walk, weld, lit test and walls) */
 
@@ -10756,18 +10805,6 @@ static inline unsigned sv_out_bits(float x, float y, float z) {
 
 /* n view space triangles, already near clipped and closed, as ONE volume of the modifier list: projected as the vertices are (scr_*), the "other polygon" header
  * first, the "inclusion, last polygon" header before the last triangle. 0: under 4 triangles or over what the frame has left (tris_left). */
-static int sv_emit_screen(float (*tris)[3][3], int n, int *list_open, uint32_t *tris_left);
-static int sv_emit(float (*tris)[3][3], int n, int *list_open, uint32_t *tris_left) {
-    if (n < 4 || (uint32_t)n > *tris_left) return 0;
-    for (int t = 0; t < n; t++)
-        for (int k = 0; k < 3; k++) {
-            const float inv = shz_invf(tris[t][k][2]);
-            tris[t][k][0] = scr_cx + tris[t][k][0] * inv * scr_sx;
-            tris[t][k][1] = scr_cy - tris[t][k][1] * inv * scr_sy;
-            tris[t][k][2] = inv;
-        }
-    return sv_emit_screen(tris, n, list_open, tris_left);
-}
 /* The same volume already in screen space (x, y, 1/w): WORLD SERIES' apex lies far off the screen, past what a view space point projects to. */
 static int sv_emit_screen(float (*tris)[3][3], int n, int *list_open, uint32_t *tris_left) {
     if (n < 4 || (uint32_t)n > *tris_left) return 0;
@@ -10791,6 +10828,17 @@ static int sv_emit_screen(float (*tris)[3][3], int n, int *list_open, uint32_t *
     sv_frame_tris += (uint32_t)n;
     sv_frame_volumes++;
     return 1;
+}
+static int sv_emit(float (*tris)[3][3], int n, int *list_open, uint32_t *tris_left) {
+    if (n < 4 || (uint32_t)n > *tris_left) return 0;
+    for (int t = 0; t < n; t++)
+        for (int k = 0; k < 3; k++) {
+            const float inv = shz_invf(tris[t][k][2]);
+            tris[t][k][0] = scr_cx + tris[t][k][0] * inv * scr_sx;
+            tris[t][k][1] = scr_cy - tris[t][k][1] * inv * scr_sy;
+            tris[t][k][2] = inv;
+        }
+    return sv_emit_screen(tris, n, list_open, tris_left);
 }
 
 /* One view space volume: off-screen (every corner beyond one side plane or the far plane) is skipped; the rest is near clipped with its cover
@@ -10913,7 +10961,7 @@ static void draw_shadow_volumes(void) {
         }
     }
     sv_scale = sv_scale_step(sv_scale, target);
-    pvr_set_shadow_scale(true, sv_scale);
+    pvr_set_shadow_scale(!shadow_tint, sv_scale);   /* WORLD SERIES (HIGH): two-volume mode (the receivers carry the inside colour), else the cheap shadow factor */
     if (list_open) pvr_list_finish();
     mod_vertex_charge = sv_vertex_units(sv_frame_tris, sv_frame_volumes);
 }
@@ -11557,8 +11605,10 @@ static void verbose_build(float y) {
     vb_row(y+70,line);
     {   /* VOL: the shadow volumes (draw_shadow_volumes): the modifier bins' VRAM, volumes / modifier triangles / heroes sent, the cheap-shadow factor.
          * Demul check: volumes counted here but no darkening on screen = the emulator ignores the modifier list. "reload": the option needs a level load. */
-        char vol[80]="";
-        if(shadow_mod_on) snprintf(vol,sizeof(vol),"  VOL %luKB %lu vol %lu tri %lu hero %lu mesh %.2fms sc %.2f",(unsigned long)shadow_mod_kb,(unsigned long)sv_frame_volumes,
+        char vol[112]="";   /* m2 (WORLD SERIES (HIGH)): 64 B two-volume vertices last frame, each two units of the list budget (the VTX row's peak KB is the TA buffer's) */
+        if(shadow_mod_on && shadow_tint) snprintf(vol,sizeof(vol),"  VOL %luKB %lu vol %lu tri %lu hero %lu mesh %.2fms m2 %lu",(unsigned long)shadow_mod_kb,(unsigned long)sv_frame_volumes,
+                                   (unsigned long)sv_frame_tris,(unsigned long)sv_frame_heroes,(unsigned long)sv_frame_mesh,ws_us_f*0.001f,(unsigned long)prof_mod2_vertices);
+        else if(shadow_mod_on) snprintf(vol,sizeof(vol),"  VOL %luKB %lu vol %lu tri %lu hero %lu mesh %.2fms sc %.2f",(unsigned long)shadow_mod_kb,(unsigned long)sv_frame_volumes,
                                    (unsigned long)sv_frame_tris,(unsigned long)sv_frame_heroes,(unsigned long)sv_frame_mesh,ws_us_f*0.001f,sv_scale);
         else if(shadow_volume_mode) snprintf(vol,sizeof(vol),"  VOL reload");
         snprintf(line,sizeof(line),"GPU screen %.1fms (%s%s direct)%s",stats_present_ns*1e-6,screen_low?"320x240":screen_wide?"768x480":"640x480",screen_fsaa?" AA 2X":"",vol);
@@ -11999,6 +12049,7 @@ static void video_apply_options(const video_t *video) {
         shadow_volume_mode = video_shadow_volume[s];
         shadow_soft_limbs = video_shadow_soft[s];
         shadow_mesh_mode = video_shadow_mesh[s];
+        shadow_tint = shadow_mesh_mode >= 2;   /* WORLD SERIES (HIGH): two-volume receivers (prim_world, ta_mod2) */
         shadow_hero_cap = video_shadow_heroes[s];
         shadow_hero_seated = video_shadow_seated[s];
         shadow_mod_cmd = shadow_mod_on && shadow_volume_mode ? PVR_TA_CMD_MODIFIER : 0;   /* no modifier list since the level started: the discs */
@@ -12135,6 +12186,7 @@ static void frame_counters_reset(void) {
     refl_us_f = prof_refl_us; prof_refl_us = 0;
     soft_us_f = prof_soft_us; prof_soft_us = 0;
     ws_us_f = prof_ws_us; prof_ws_us = 0;
+    prof_mod2_vertices = frame_mod2_vertices; frame_mod2_vertices = 0;   /* WORLD SERIES (HIGH): the VOL row's m2 */
     mc_wall_f = prof_mc_wall; mc_obj_f = prof_mc_obj; prof_mc_wall = prof_mc_obj = 0;
     hero_detail_f = prof_hero_detail; prof_hero_detail = 0;
     for(int i=0;i<3;i++) { mod_us_f[i] = prof_mod_us[i];mod_vtx_f[i] = prof_mod_vtx[i];prof_mod_us[i] = prof_mod_vtx[i] = 0; }
