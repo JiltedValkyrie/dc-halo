@@ -87,9 +87,15 @@ class CompilerTests(unittest.TestCase):
         """Vehicle sound for a50 (work item J2b): the dropship, turret and Pelican attachments are baked (vehicle-audio step), the turret's loop rides the fixed type."""
         import vehicle_audio as va
         bank = va.unpack((A50 / "sfx/vehsfx.bin").read_bytes())
-        self.assertEqual([3, 6, 3, 3, 6, 3, 4], [t["vehicle_type"] for t in bank["types"]])
-        self.assertEqual(5, len(bank["atts"]))
-        self.assertEqual([1, 1, 3], [t["att_count"] for t in bank["types"][:3]])        # c_dropship 1 (covydrop), gun turret 1 (c_turret hum), Pelican 3 (engine, wind, jet)
+        vehicles = [t for t in bank["types"] if t["vehicle_type"] != 255]
+        self.assertEqual([3, 6, 3, 3, 6, 3, 4], [t["vehicle_type"] for t in vehicles])
+        self.assertEqual(5, sum(t["att_count"] for t in vehicles))
+        self.assertEqual([1, 1, 3], [t["att_count"] for t in bank["types"][:3]])
+        # DCVF version 3 (1bc9f9f) appends the machine rows (vehicle_type 255, found by the machine tag): a50's doors and holo displays, one loop each, after the vehicles
+        machines = bank["types"][len(vehicles):]
+        self.assertEqual([255] * 6, [t["vehicle_type"] for t in machines])
+        self.assertEqual([1] * 6, [t["att_count"] for t in machines])
+        self.assertEqual(11, len(bank["atts"]))        # c_dropship 1 (covydrop), gun turret 1 (c_turret hum), Pelican 3 (engine, wind, jet)
 
 
 @NEEDS

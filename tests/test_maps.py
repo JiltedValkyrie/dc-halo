@@ -128,8 +128,8 @@ class AlphaPackageTests(unittest.TestCase):
         import campaign_maps
         import convert_campaign as cc
         p = cc.read_package(B / "a30/campaign/a30.dccp")
-        self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"])), (cc.VERSION, 0, 230, 104))
-        self.assertEqual(sum(1 for t in p["tracks"] if t[2] & cc.TRACK_DORMANT), 85)
+        self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"])), (cc.VERSION, 0, 230, 105))   # 105 tracks: + save_cave_bridge, the cave bridge cutscene is baked (5fb9c0e)
+        self.assertEqual(sum(1 for t in p["tracks"] if t[2] & cc.TRACK_DORMANT), 86)   # + save_cave_bridge, woken by the baked bridge scene (5fb9c0e)
         self.assertEqual(len(p["switches"]), 2)                       # the scenario's bsp switch trigger volumes
         names = [r[0].split(b"\0")[0] for r in p["points"]]
         self.assertEqual([n for n in names if n.startswith(b"__start_")], [b"__start_0", b"__start_1"])

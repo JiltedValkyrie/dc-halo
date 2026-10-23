@@ -50,7 +50,7 @@ static void forward_door(const campaign_event_t *e) {
 }
 
 /* level.c campaign_step: device_group_get is the device model's group, fed to the script each frame before campaign_update */
-static void devices_frame(campaign_t *c, float dt) {
+static void route_devices_frame(campaign_t *c, float dt) {
     for (dacc += dt * 30.0f; dacc >= 1.0f; dacc -= 1.0f) devices_update(&dev, DEVICE_TICK, NULL, 0);
     for (uint32_t k = 0; k < c->group_count && k < CAMPAIGN_MAX_GROUPS && k < dev.group_count; k++) c->group_value[k] = devices_group_get(&dev, k);
 }
@@ -216,7 +216,7 @@ static void checkpoint_hook(campaign_t *c, const campaign_event_t *e) {
     if (e->type == CAMP_CHECKPOINT && e->aux != 3) ckpt_take(c);
 }
 static void checkpoint_frame(campaign_t *c, float dt) {
-    devices_frame(c, dt);
+    route_devices_frame(c, dt);
     frame_hook_fn(c, dt);
 }
 
@@ -320,7 +320,7 @@ static int mid_wave(campaign_t *c) {
     (void)c;
     if (!ck_count) return 0;
     const ckpt_t *last = cks[ck_count - 1];
-    return ships_flying(&last->vs) >= 2 && riders_aboard(&last->vs) >= 8 && ship_with_riders(&vs) && g_total > last->total + 40;
+    return ships_flying(&last->vs) >= 2 && riders_aboard(&last->vs) >= 6 && ship_with_riders(&vs) && g_total > last->total + 40;   /* 6 riders: heroic places the AVERAGE of a squad's min_count and max_count since 44c4d5f (it was 8 with the full rows) */
 }
 
 /* what the world was at the moment of the death, and the checks a scenario wants right after the revert */
@@ -365,7 +365,7 @@ static void check_cave_after_the_pull(campaign_t *c, const ckpt_t *last) {    /*
 }
 static void check_wave(campaign_t *c, const ckpt_t *last) {
     CHECK(at_death.wave && at_death.riders >= 3);                             /* a ship was in the air with its squad when the player died */
-    CHECK(ships_flying(&last->vs) >= 2 && riders_aboard(&last->vs) >= 8);       /* and the checkpoint has ships mid path and riders aboard to bring back */
+    CHECK(ships_flying(&last->vs) >= 2 && riders_aboard(&last->vs) >= 6);       /* and the checkpoint has ships mid path and riders aboard to bring back */
     printf("  the checkpoint holds %u ships on a path and %u riders aboard; the revert brought them back\n", ships_flying(&vs), riders_aboard(&vs));
     CHECK(!memcmp(&vs, &last->vs, sizeof(vs)));                               /* and the table is the checkpoint's, bit for bit (continue: the rows the file holds) */
     CHECK(riders_aboard(&vs) == riders_aboard(&last->vs));
@@ -375,7 +375,7 @@ static void check_wave(campaign_t *c, const ckpt_t *last) {
 static void check_wave_continue(campaign_t *c, const ckpt_t *last) {
     CHECK(at_death.wave && at_death.riders >= 3);
     CHECK(vehicles_alike(&vs, &last->vs, "continue") && riders_aboard(&vs) == riders_aboard(&last->vs));
-    CHECK(ships_flying(&last->vs) >= 2 && ships_flying(&vs) == ships_flying(&last->vs) && riders_aboard(&vs) >= 8);   /* the ships come back mid path with their squads */
+    CHECK(ships_flying(&last->vs) >= 2 && ships_flying(&vs) == ships_flying(&last->vs) && riders_aboard(&vs) >= 6);   /* the ships come back mid path with their squads */
     for (int i = 0; i < VEHICLE_MAX; i++)                                        /* aboard by spawn id, no actor slot until the units are resident */
         for (int k = 0; k < VEHICLE_MAX_SEATS; k++) if (vs.v[i].created && vs.v[i].rider[k] == 2) CHECK(vs.v[i].rider_spawn[k] != 0);
     (void)c;

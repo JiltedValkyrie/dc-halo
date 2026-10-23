@@ -21,6 +21,12 @@ class EnemyFarMeshTests(unittest.TestCase):
             data = path.read_bytes()
             rows = {t: data[o:o+n] for t, o, n in
                     (struct.unpack_from("<III", data, 8+12*i) for i in range(struct.unpack_from("<I", data, 4)[0]))}
+            cut = set()   # the hand cut characters (c7f8404): one whole blob per OBJECT DETAIL tier in models_b.pak, their far mesh is Halo's super low WITH its hand cut
+            side = path.with_name("models_b.pak")
+            if side.exists():
+                blob_b = side.read_bytes()
+                if blob_b[:4] == b"DCMT":
+                    cut = {struct.unpack_from("<I", blob_b, 8 + 16 * i)[0] for i in range(struct.unpack_from("<I", blob_b, 4)[0])}
             tags = {t.node["model"].tag.index for t in m.find("bipd") if t.node["model"] and t.node["model"].tag.path not in cm.HERO_MODELS}
             for tag in tags:
                 source, blob = m.tags[tag], rows[tag]
@@ -47,6 +53,10 @@ class EnemyFarMeshTests(unittest.TestCase):
                         first, count = struct.unpack_from("<HH", blob, offsets[5]+far*8)
                         actual = sum(struct.unpack_from("<I", blob, offsets[6]+part*40+16)[0]//3 for part in range(first,first+count))
                         stored_vertices = sum(struct.unpack_from("<I", blob, offsets[6]+part*40+8)[0] for part in range(first,first+count))
+                        if tag in cut:   # not Halo's source geometry any more: the cut is Halo's super low reduced by hand (marine arms 158 -> 102 vertices); never above the authored lowest
+                            self.assertTrue(0 < stored_vertices <= vertices and 0 < actual <= expected, (name,source.path,region["name"],perm["name"],stored_vertices,vertices,actual,expected))
+                            checked += 1
+                            continue
                         self.assertEqual(stored_vertices,vertices,(name,source.path,region["name"],perm["name"]))
                         self.assertEqual(actual, expected, (name,source.path,region["name"],perm["name"]))
                         checked += 1

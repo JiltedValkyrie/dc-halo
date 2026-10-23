@@ -42,7 +42,7 @@ class CheckpointRouteTests(unittest.TestCase):
                 line = [l for l in out.splitlines() if l.startswith(scenario) and "died at frame" in l]
                 self.assertTrue(line, scenario)
                 self.assertTrue(all(l.endswith("yes") for l in line), line)
-            self.assertIn("3 vehicles, 8 riders", out)   # the Continue carried ships mid path with their squads
+            self.assertIn("3 vehicles, 6 riders", out)   # the Continue carried ships mid path with their squads (6 riders since 44c4d5f: heroic places the average of min_count and max_count, it was 8)
 
     def test_devices_and_vehicles_through_the_save_format(self):
         with tempfile.TemporaryDirectory() as folder:

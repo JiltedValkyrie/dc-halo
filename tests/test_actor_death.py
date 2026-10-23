@@ -34,7 +34,7 @@ HARNESS = r'''
 #include "weapon.h"
 
 %(graph_typedef)s
-typedef struct { uint32_t tag; graph_t *graph; void *rig; int idle, move; int16_t stance_idle[WPN_TYPES + 1], stance_move[WPN_TYPES + 1], stance_air[WPN_TYPES + 1]; int16_t move_dir_clip[3], stance_dir[WPN_TYPES + 1][3]; } model_t;
+typedef struct { uint32_t tag; graph_t *graph; void *rig; int idle, move; int16_t stance_idle[WPN_TYPES + 1], stance_move[WPN_TYPES + 1], stance_air[WPN_TYPES + 1], stance_crouch[WPN_TYPES + 1]; int16_t move_dir_clip[3], stance_dir[WPN_TYPES + 1][3]; } model_t;
 static gameplay_t gameplay;
 static model_t *models;
 static uint32_t model_count;
@@ -90,7 +90,7 @@ static model_t model_of(graph_t *g, uint32_t tag) {
     m.tag = tag; m.graph = g; m.rig = (void *)1;
     m.idle = anim_find_idle(&g->set);
     m.move = anim_find_related(&g->set, m.idle, "move-front");
-    for (int k = 0; k <= WPN_TYPES; k++) { m.stance_idle[k] = m.stance_move[k] = m.stance_air[k] = -1; for (int d = 0; d < 3; d++) m.stance_dir[k][d] = -1; }
+    for (int k = 0; k <= WPN_TYPES; k++) { m.stance_idle[k] = m.stance_move[k] = m.stance_air[k] = m.stance_crouch[k] = -1; for (int d = 0; d < 3; d++) m.stance_dir[k][d] = -1; }
     for (int d = 0; d < 3; d++) m.move_dir_clip[d] = anim_find_related(&g->set, m.idle, d == 0 ? "move-back" : d == 1 ? "move-left" : "move-right");
     assert(m.idle >= 0 && m.move >= 0);
     return m;
@@ -594,7 +594,7 @@ static model_t melee_model(graph_t *g, uint32_t tag) {   /* model_of without the
     m.tag = tag; m.graph = g; m.rig = (void *)1;
     m.idle = anim_find_idle(&g->set);
     m.move = m.idle >= 0 ? anim_find_related(&g->set, m.idle, "move-front") : -1;
-    for (int k = 0; k <= WPN_TYPES; k++) { m.stance_idle[k] = m.stance_move[k] = m.stance_air[k] = -1; for (int d = 0; d < 3; d++) m.stance_dir[k][d] = -1; }
+    for (int k = 0; k <= WPN_TYPES; k++) { m.stance_idle[k] = m.stance_move[k] = m.stance_air[k] = m.stance_crouch[k] = -1; for (int d = 0; d < 3; d++) m.stance_dir[k][d] = -1; }
     for (int d = 0; d < 3; d++) m.move_dir_clip[d] = -1;
     return m;
 }

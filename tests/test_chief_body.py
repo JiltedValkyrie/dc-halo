@@ -272,6 +272,16 @@ class BuiltMaps(unittest.TestCase):
                 self.assertEqual((r["model_bytes"], r["graph_bytes"], r["texture_bytes"]), (246234, 778168, 23894))   # cyborg diffuse at HIRES_TEXTURE_LIMIT (convert_bitmaps.py HIRES_BITMAPS); 56656 before the visor reflection, 57664 with its table, 97536 with the armor reflection and the visor's two tessellated alternatives (+1138 vertices, +2080 triangles, tests/test_env_reflect.py), 216900 with the Balanced + Fidelity hero tiers (tests/test_model_tier.py), 254350 as Halo's own low / super low / medium / high / super high geometries, each visor with its own tessellations (2026-10-21), 254362 with the cinematic LOD ladder (3 cutoffs in the tier head, model_tier_cinematic), 246234 with the hand cut super high (blender_cut_chief.py)
                 self.assertLessEqual(r["ram_bytes"], pb.PLAYER_BODY_LIMIT)
 
+    def test_the_hero512_entry_is_the_cutscenes_and_not_the_resident_body_texture(self):
+        """454c026 adds a second pak entry of the Chief's base bitmap (data index 0xB0, 89,430 B, 512 px VQ, cutscenes at Balanced and up): player_body.report keeps it out of
+        texture_bytes (the 23,894 B resident texture) and reports it apart; the index is convert_bitmaps.HERO512_DATA_INDEX."""
+        for m in self.built():
+            with self.subTest(m):
+                r = pb.report(m)
+                self.assertEqual(r["texture_bytes"], 23894)
+                self.assertIn(r["hero512_bytes"], (0, 89430))   # a map built before 454c026 has no such entry
+        self.assertEqual(pb.HERO512_DATA_INDEX, 0xB0)
+
     def test_a10_has_the_player_graph_that_no_dcar_names(self):
         if "a10" not in self.built():
             self.skipTest("a10 not built")

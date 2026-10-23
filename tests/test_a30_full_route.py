@@ -45,16 +45,24 @@ class A30FullRouteTests(unittest.TestCase):
         return subprocess.run([str(self.exe), *files], capture_output=True, text=True, cwd=ROOT, env=env)
 
     def legacy_package(self, folder):
-        """The package as the compiler wrote it before OPENCE_ZERO_COUNT: a squad with counts 0/0 got len(locations) units (wave 2 of mission_first: 11 units for the 8 seats of its dropship)."""
-        import campaign_maps
+        """The package as the compiler wrote it before OPENCE_ZERO_COUNT (and before 44c4d5f made the count per difficulty): a squad placed max(normal, insane) units capped at its
+        location count, and a squad with counts 0/0 got len(locations) units (wave 2 of mission_first: 11 units for the 8 seats of its dropship). 44c4d5f removed that code
+        (squad_difficulty_counts is OpenCE's encounters.c:2205 now: a 0/0 squad places nothing), so the old rule is put back here for this regression pin only."""
         import convert_campaign as cc
+        import campaign_maps
         module = campaign_maps.load("a30")
-        module.OPENCE_ZERO_COUNT = False
+        def legacy_counts(squad):
+            places = len(squad["starting locations"])
+            n = max(squad["normal diff count"], squad["insane diff count"])
+            n = places if n <= 0 else min(n, places)
+            return (n, n, n, n)
+        shipped = cc.squad_difficulty_counts
+        cc.squad_difficulty_counts = legacy_counts
         try:
             report = {}
             cc.package(A30, None, module, dry_run=True, report=report)
         finally:
-            module.OPENCE_ZERO_COUNT = True
+            cc.squad_difficulty_counts = shipped
         path = Path(folder) / "legacy_a30.dccp"
         path.write_bytes(report["files"]["a30.dccp"])
         return path

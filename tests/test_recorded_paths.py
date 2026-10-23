@@ -184,7 +184,8 @@ class BakedPathTests(unittest.TestCase):
             paths.append((names, rows))
         timeline = (campaign / "cinematics.bin").read_bytes()
         first, count = struct.unpack_from("<2I", timeline, 24)
-        keyes = [struct.unpack_from("<4I", timeline, 72 + i * 48) for i in range(first, first + count)]
+        base = 24 + 16 * struct.unpack_from("<I", timeline, 8)[0]   # the rows follow the header and the scene table (a10 has 4 scenes since the x20 handover, not 3)
+        keyes = [struct.unpack_from("<4I", timeline, base + i * 48) for i in range(first, first + count)]
         keyes = [(tick, aux) for tick, op, arg, aux in keyes if op == 19 and arg == 206]
         # 2496 / 3061 before camera_set ran in whole seconds (camera_scripting.c:283): the 200 tick transition at 2296 that x10 sleeps on takes 180
         self.assertEqual([tick for tick, _ in keyes], [1305, 1706, 2236, 2476, 3041])

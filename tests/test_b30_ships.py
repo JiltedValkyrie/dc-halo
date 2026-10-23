@@ -263,15 +263,23 @@ class BuiltAssetsTests(unittest.TestCase):
     def test_the_vehicle_loops_live_in_b30a_only(self):
         """The ships' loops were resident in b30b's sound area too while the masks named b30b; now one block, b30a."""
         report = json.loads((B30 / "vehicle_audio/vehicle_audio_report.json").read_text())
-        self.assertEqual([["b30a"]], [b["bsps"] for b in report["blocks"]])
-        for areas in report["wanted_loops"].values():
-            self.assertEqual(["b30a"], areas)
+        self.assertEqual(["b30a"], report["blocks"][0]["bsps"])   # the ships' block
+        # 1bc9f9f adds a second block, the machine loops (doors, klaxons, lifts): b30's reach b30a and b30b (they are not the ships' loops)
+        self.assertEqual([["b30a"], ["b30a", "b30b"]], [b["bsps"] for b in report["blocks"]])
+        self.assertEqual({("b30a",), ("b30a", "b30b")}, {tuple(areas) for areas in report["wanted_loops"].values()})
+        self.assertEqual(1, sum(1 for areas in report["wanted_loops"].values() if areas == ["b30a", "b30b"]))
 
     def test_the_vehicle_audio_bank_has_the_b30_loops(self):
         import vehicle_audio as va
         bank = va.unpack((B30 / "sfx/vehsfx.bin").read_bytes())
-        self.assertEqual(7, len(bank["types"]))
-        self.assertEqual(8, len(bank["atts"]))
+        vehicles = [t for t in bank["types"] if t["vehicle_type"] != 255]
+        self.assertEqual(7, len(vehicles))
+        self.assertEqual(8, sum(t["att_count"] for t in vehicles))
+        # DCVF version 3 (1bc9f9f): the machine rows (vehicle_type 255) follow the vehicles: b30 has 5 of them with 6 loops, 14 in all
+        machines = bank["types"][len(vehicles):]
+        self.assertEqual([255] * 5, [t["vehicle_type"] for t in machines])
+        self.assertEqual(6, sum(t["att_count"] for t in machines))
+        self.assertEqual(14, len(bank["atts"]))
 
     def test_b30_anims_keep_the_actor_palette_graphs(self):
         """convert_anims --vehicles must not drop the jackal / hunter graphs the actor palette adds (work item of the actor palette)."""

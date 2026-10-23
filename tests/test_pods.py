@@ -101,7 +101,7 @@ class RealA30Tests(unittest.TestCase):
         cls.inv = json.loads((A30 / "campaign/inventory.json").read_text())
 
     def test_the_module_plays_cutscene_intro_and_skips_cutscene_bridge(self):
-        self.assertEqual({"cutscene_bridge"}, set(self.module.SKIPPED_STATICS))
+        self.assertEqual(set(), set(self.module.SKIPPED_STATICS))   # cutscene_bridge is baked as scene 0 of a30's cinematics.bin now (5fb9c0e): nothing is skipped
         self.assertIn("lifepod_entry", self.module.SIMULATED_VEHICLES)
         self.assertEqual(("lifeboat_1", "lifeboat_2", "lifeboat_3", "intro_pod", "intro_pod_2"), tuple(self.module.VEHICLE_PATH_OBJECTS[-5:]))
         self.assertEqual(set(self.module.VEHICLE_PATH_OBJECTS[-5:]), set(rp.A30_POD_CHAINS))
