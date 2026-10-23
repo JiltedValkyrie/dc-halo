@@ -37,7 +37,7 @@ up / down triangles appears beside a list longer than its window. Mouse scrollin
 `src/menu_widgets.[ch]` the widgets, drawn through a sink (rect, text, width), no menu state: the gallery's HUD panel can call it. `src/menu_sink_frame.[ch]`
 the sink for the title menu's ARGB4444 frame. `src/menu_draw.[ch]` the pages, a function of `menu_t` (menu.c still owns focus, back and sounds). `main.c`
 builds the sink (frame, or HUD quads for the in-game pause menu, or the BIOS font when fonts.pak is missing) and calls `menu_draw_page`.
-`tests/menu_draw_render.c` + `tools/menu_screens.py` draw every page on the host through the same files (screenshots, 16:9 = the picture stretched
+`src/menu_sink_hud.[ch]` is the HUD quad sink (the in-game pause menu and the credits roll, `src/credits_draw.c`). `tests/menu_draw_render.c` + `tools/menu_screens.py` draw every page on the host through the same files (screenshots, 16:9 = the picture stretched
 to 854x480 as a TV does). No CPU / VRAM dots in the card: those numbers do not exist in the code, only the note wording.
 
 VIDEO: the five tabs are `mw_draw_tabs` (the L / R chips are in the help strip); the rows keep their value words and notes (`menu_draw.c video_row_text`,

@@ -6,7 +6,10 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "credits.h"
+#include "credits_art_load.h"
+#include "credits_draw.h"
 #include "hud.h"
+#include "menu_sink_hud.h"
 #include "musicstream.h"
 
 /* ---- music: a DCM file (src/musicstream.h; tools/assets/export_credits_audio.py writes DCM1 at 22050 Hz, or 44100 Hz with --rate 44100): stereo signed 16-bit PCM, played once ---- */
@@ -14,12 +17,17 @@
 static int16_t pcm[CREDITS_BUFFER] __attribute__((aligned(32)));
 static FILE *music;
 static uint32_t payload, played;
+static uint32_t music_refills, music_worst_ms;   /* the music's own disc reads, logged with the carousel's (credits_art_load.c) */
 static void *fill(snd_stream_hnd_t handle, int requested, int *received) {
     (void)handle;
     size_t want = requested < 0 ? 0 : (size_t)requested > sizeof(pcm) ? sizeof(pcm) : (size_t)requested, got = 0;
     if (music && played < payload) {
         size_t left = payload - played;
+        const uint64_t t0 = timer_ms_gettime64();
         got = fread(pcm, 1, want < left ? want : left, music);
+        const uint32_t ms = (uint32_t)(timer_ms_gettime64() - t0);
+        music_refills++;
+        if (ms > music_worst_ms) music_worst_ms = ms;
         played += (uint32_t)got;
     }
     if (got < want) memset((char *)pcm + got, 0, want - got);   /* past the end: silence */
@@ -31,7 +39,7 @@ static snd_stream_hnd_t music_start(const char *path, int volume) {
     music = path ? fopen(path, "rb") : NULL;
     if (!music) return SND_STREAM_INVALID;
     if (music_probe(music, &info) != DCM_OK || fseek(music, (long)info.data_offset, SEEK_SET)) { fclose(music); music = NULL; return SND_STREAM_INVALID; }
-    payload = info.payload_bytes; played = 0;
+    payload = info.payload_bytes; played = 0; music_refills = music_worst_ms = 0;
     if (snd_stream_init_ex(2, CREDITS_BUFFER) < 0) { fclose(music); music = NULL; return SND_STREAM_INVALID; }
     snd_stream_hnd_t s = snd_stream_alloc(fill, CREDITS_BUFFER);
     if (s == SND_STREAM_INVALID) { snd_stream_shutdown(); fclose(music); music = NULL; return s; }
@@ -121,6 +129,32 @@ static void draw_logo(float a) {
     hud_text(x, y, "BUNGIE", scale, 8, argb(a, 0x262a2e));
 }
 
+/* ---- the picture carousel (src/credits_draw.h): untextured quads for the column, one textured quad a picture */
+static void art_rect(float x, float y, float w, float h, uint32_t argb) { rect(x, y, x + w, y + h, argb, argb, 1400.0f); }
+static void art_picture(void *user, const credits_view_t *v) {
+    (void)user;
+    const pvr_poly_hdr_t *header = credits_art_header((unsigned)v->index);
+    if (!header) return;   /* not resident (yet): the roll never waits for a picture */
+    pvr_prim((void *)header, sizeof(*header));
+    const float x[4] = { v->x, v->x + v->w, v->x, v->x + v->w }, y[4] = { v->y, v->y, v->y + v->h, v->y + v->h };
+    const float u[4] = { 0.0f, 1.0f, 0.0f, 1.0f }, w[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
+    const uint32_t color = argb(v->alpha, 0xffffff);
+    pvr_vertex_t vertex;
+    memset(&vertex, 0, sizeof(vertex));
+    for (int i = 0; i < 4; i++) {
+        vertex.flags = i == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+        vertex.x = x[i] * hud_scale_x; vertex.y = y[i] * hud_scale; vertex.z = 100.0f + 0.5f * (float)v->index;   /* later pictures nearer: the next fades in over the current */
+        vertex.u = u[i]; vertex.v = w[i]; vertex.argb = color;
+        pvr_prim(&vertex, sizeof(vertex));
+    }
+}
+static void art_gradient(void *user, int x, int y, int w, int h, uint32_t left, uint32_t right) {
+    (void)user;
+    const float px[4] = { (float)x, (float)(x + w), (float)x, (float)(x + w) }, py[4] = { (float)y, (float)y, (float)(y + h), (float)(y + h) };
+    const uint32_t c[4] = { left, right, left, right };
+    quad4(px, py, c, 1400.0f);
+}
+
 void credits_roll(const char *audio_path, int volume) {
     pvr_poly_cxt_t ctx;
     pvr_poly_cxt_col(&ctx, PVR_LIST_TR_POLY);
@@ -128,8 +162,19 @@ void credits_roll(const char *audio_path, int volume) {
     ctx.depth.comparison = PVR_DEPTHCMP_ALWAYS;
     ctx.depth.write = PVR_DEPTHWRITE_DISABLE;
     pvr_poly_compile(&flat, &ctx);
+    /* The picture carousel: its first two pictures are read before the music starts and the clock runs; a missing or damaged pack keeps the drawn background. */
+    credits_motion_t motion[CREDITS_ART_MAX];
+    const unsigned pictures = credits_art_open(NULL, motion);
+    if (pictures) { credits_art_load_now(0); if (pictures > 1) credits_art_load_now(1); }
+    menu_hud_t hud_state;
+    credits_sink_t sink;
+    menu_hud_sink(&sink.base, &hud_state, art_rect);
+    sink.picture = art_picture;
+    sink.gradient = art_gradient;
     snd_stream_hnd_t stream = music_start(audio_path, volume);
     const uint64_t start = timer_ms_gettime64();
+    uint64_t previous_frame = start;
+    uint32_t worst_frame_ms = 0;
     unsigned previous[4] = { ~0u, ~0u, ~0u, ~0u };   /* a button already held when the roll starts is no press */
     credits_frame_t f;
     do {
@@ -148,14 +193,26 @@ void credits_roll(const char *audio_path, int volume) {
         credits_frame(t, &f);
         if (stream != SND_STREAM_INVALID) snd_stream_poll(stream);
         pvr_wait_ready(); pvr_scene_begin(); pvr_list_begin(PVR_LIST_TR_POLY);
-        if (f.background > 0.0f) { draw_background(f.background, t); draw_text(t, 1.0f); }
+        if (pictures && f.background > 0.0f) {   /* the carousel and the menu style column */
+            credits_view_t views[2];
+            if (credits_art_views(motion, pictures, t, views)) credits_art_pump((unsigned)views[0].index);
+            credits_draw_art(&sink, motion, pictures, t, f.background);
+            credits_draw_column(&sink, t, f.background);
+        } else if (!pictures && f.background > 0.0f) { draw_background(f.background, t); draw_text(t, 1.0f); }
         if (f.stars > 0.0f) draw_stars(f.stars, t);
         if (f.flash > 0.0f) rect(0, 0, 640, 480, argb(f.flash, 0xffffff), argb(f.flash, 0xffffff), 3500.0f);
         if (f.logo > 0.0f) draw_logo(f.logo);
-        rect(0, 0, 640, CREDITS_TOP, 0xff000000u, 0xff000000u, 3000.0f);   /* the letterbox over the text */
-        rect(0, CREDITS_BOTTOM, 640, 480, 0xff000000u, 0xff000000u, 3000.0f);
+        if (!pictures) {   /* the drawn background keeps the movie's letterbox */
+            rect(0, 0, 640, CREDITS_TOP, 0xff000000u, 0xff000000u, 3000.0f);   /* the letterbox over the text */
+            rect(0, CREDITS_BOTTOM, 640, 480, 0xff000000u, 0xff000000u, 3000.0f);
+        }
         pvr_list_finish(); pvr_scene_finish();
+        const uint64_t now = timer_ms_gettime64();
+        if (now - previous_frame > worst_frame_ms) worst_frame_ms = (uint32_t)(now - previous_frame);
+        previous_frame = now;
     } while (!f.done);
     music_stop(stream);
     pvr_wait_ready();
+    printf("CREDITS: music %u refills, worst read %u ms; worst frame %u ms\n", (unsigned)music_refills, (unsigned)music_worst_ms, (unsigned)worst_frame_ms);
+    credits_art_close();
 }

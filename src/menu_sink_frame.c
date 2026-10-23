@@ -35,8 +35,8 @@ static void frame_text(void *user, mw_font_t font, int x, int baseline, const ch
     menu_frame_t *f = user;
     font_id_t id = font_of[font];
     int top = baseline - font_ascent(id) * scale_pct / 100;
-    if (scale_pct == 100) font_draw(id, FONT_ARGB4444, f->pixels, f->w, f->w, f->h, x, top, menu_argb4444(argb | 0xff000000u), s);
-    else font_draw_scaled(id, FONT_ARGB4444, f->pixels, f->w, f->w, f->h, x, top, menu_argb4444(argb | 0xff000000u), s, scale_pct);
+    if (scale_pct == 100) font_draw(id, FONT_ARGB4444, f->pixels, f->w, f->w, f->h, x, top, menu_argb4444(argb), s);
+    else font_draw_scaled(id, FONT_ARGB4444, f->pixels, f->w, f->w, f->h, x, top, menu_argb4444(argb), s, scale_pct);
 }
 
 static int frame_width(void *user, mw_font_t font, const char *s, int scale_pct) {
