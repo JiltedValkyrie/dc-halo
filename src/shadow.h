@@ -66,9 +66,14 @@ typedef struct {
     uint8_t hostile;                       /* an enemy model */
     uint8_t cortana, corpse;
     uint8_t override;                      /* 0 the rules, 1 force hero, 2 force none (the map editor's Hero checkbox) */
+    uint8_t cutscene;                      /* a cutscene is playing (cinema_mode or an in-level scripted one), not gameplay */
+    uint8_t seated;                        /* a rider: the Chief drawn in a vehicle's seat */
 } shadow_actor_t;
 /* SHADOW_CLASS_NONE (no volume: it takes FAIRY's cones or the blob), _HERO, or _OTHER (a friendly character that is not a hero). */
 int shadow_character_class(const shadow_actor_t *a);
+/* 1: the actor is within the range of its class (shadow_volume_in_range_class, the hysteresis band when it was inside). Except (her rule 6, 2026-10-23): the Chief in a cutscene ALWAYS
+ * gets his volume, at any range; and a rider (the Chief in a vehicle's seat, on a value with vehicle volumes) is measured with the vehicle's range, 5 wu. */
+int shadow_actor_in_range(const shadow_actor_t *a, int cls, float dist2, int was_inside);
 /* The range of a class in wu (a vehicle's from its hull) and the hysteresis form of shadow_volume_in_range for it. */
 float shadow_range_of(int cls);
 int shadow_volume_in_range_class(int cls, float dist2, int was_inside);

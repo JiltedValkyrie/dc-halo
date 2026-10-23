@@ -75,7 +75,7 @@ class CaliburTests(unittest.TestCase):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         hero = level[level.index("static int shadow_hero_of("):]
         hero = hero[:hero.index("\n}\n")]
-        for text in ("shadow_volume_in_range_class(cls, dist2, was)", "if (shadow_mesh_mode) {", "sv_range_cur[sv_range_cur_count++]"):
+        for text in ("shadow_actor_in_range(&a, cls, dist2, was)", "if (shadow_mesh_mode) {", "sv_range_cur[sv_range_cur_count++]"):
             self.assertIn(text, hero)
         volumes = level[level.index("static void draw_shadow_volumes(void) {"):]
         volumes = volumes[:volumes.index("\n}\n")]
@@ -101,7 +101,7 @@ class HeroRangeTests(unittest.TestCase):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         hero = level[level.index("static int shadow_hero_of("):]
         hero = hero[:hero.index("\n}\n")]
-        for text in ("shadow_character_class(&a)", "shadow_volume_in_range_class(cls, dist2, was)", "a.speaking = !pl->non_speaking", "a.lifepod_scene = cine_lifepod_scene", "a.hostile = m->shadow_hostile"):
+        for text in ("shadow_character_class(&a)", "shadow_actor_in_range(&a, cls, dist2, was)", "a.speaking = !pl->non_speaking", "a.lifepod_scene = cine_lifepod_scene", "a.hostile = m->shadow_hostile"):
             self.assertIn(text, hero)
         vehicle = level[level.index("static int shadow_vehicle_of("):]
         vehicle = vehicle[:vehicle.index("\n}\n")]
@@ -135,6 +135,32 @@ class HeroRangeTests(unittest.TestCase):
         controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
         for text in ("shadow_character_class", "SHADOW_VEHICLE_RANGE", "shadow_slot_pick"):
             self.assertIn(text, controls)
+
+
+class ChiefRulesTests(unittest.TestCase):
+    """Her rule 6 (2026-10-23): the cutscene Chief always has his volume; the first person Chief a round blob (CALIBUR / WORLD SERIES); the Chief in a vehicle."""
+
+    def test_the_wiring(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        hero = level[level.index("static int shadow_hero_of("):]
+        hero = hero[:hero.index("\n}\n")]
+        for text in ("a.cutscene = (cinema_mode || cinematic_on) ? 1 : 0; a.seated = pl->seated != 0;", "the Chief in a cutscene: always"):
+            self.assertIn(text, hero)
+        self.assertIn("(!pl->seated || (shadow_hero_seated && m->chief))", level)   # a rider Chief is queued on a value that keeps him
+        self.assertIn("m->chief && shadow_mesh_mode && (cinema_mode || cinematic_on) && !pl->seated ? 0.0f : dist2", level)   # and the cutscene Chief is first in the queue
+        draws = level[level.index("static void draw_shadows(void) {"):]
+        draws = draws[:draws.index("\n}\n")]
+        self.assertIn("placements[q->placement].seated) continue;", draws)   # a rider has no disc, only his volume
+        self.assertIn("!placements[q->placement].blob_only", draws)   # the stand-in keeps out of the cone count
+        blob = level[level.index("static void player_shadow_enqueue(void) {"):]
+        blob = blob[:blob.index("\n}\n")]
+        for text in ("gallery_on", "cinema_mode", "cinematic_on", "player_vehicle >= 0", "gameplay.player.dead", "player_body < 0", "COLL_EYE_CROUCH : COLL_EYE_STAND", "shadow_enqueue((uint32_t)(p - placements), 0.0f, 1000.0f)", "p->hidden = 1; p->blob_only = 1"):
+            self.assertIn(text, blob)
+        self.assertIn("player_shadow_enqueue();", level)
+        menu = (ROOT / "src/menu.c").read_text(encoding="utf-8")
+        self.assertRegex(menu, r"video_shadow_seated\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1 \}")
+        for doc, text in (("README.md", "first-person"), ("docs/CONTROLS.md", "player_shadow_enqueue"), ("docs/PERF_NOTES.md", "The Chief's shadow rules")):
+            self.assertIn(text, (ROOT / doc).read_text(encoding="utf-8"), doc)
 
 
 class CutsceneVehicleTests(unittest.TestCase):

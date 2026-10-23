@@ -191,6 +191,17 @@ int main(void) {
         CHECK(shadow_volume_in_range_class(SHADOW_CLASS_VEHICLE, 4.9f * 4.9f, 0) && !shadow_volume_in_range_class(SHADOW_CLASS_VEHICLE, 5.1f * 5.1f, 0), "a vehicle at 5 wu");
         CHECK(shadow_volume_in_range_class(SHADOW_CLASS_VEHICLE, 5.5f * 5.5f, 1) && !shadow_volume_in_range_class(SHADOW_CLASS_VEHICLE, 6.1f * 6.1f, 1), "the vehicle's band to 6 wu");
         CHECK(shadow_volume_in_range(2.0f * 2.0f, 0) == shadow_volume_in_range_class(SHADOW_CLASS_HERO, 2.0f * 2.0f, 0), "the old call is the character's");
+        /* her rules 6a and 6c (2026-10-23): the Chief in a cutscene always, at any range; a rider with the vehicle's 5 wu; everyone else by class */
+        memset(&a, 0, sizeof(a)); a.chief = 1; a.cutscene = 1;
+        CHECK(shadow_actor_in_range(&a, SHADOW_CLASS_HERO, 100.0f * 100.0f, 0) && shadow_actor_in_range(&a, SHADOW_CLASS_HERO, 1e9f, 0), "the Chief in a cutscene keeps his volume at any range");
+        a.cutscene = 0;
+        CHECK(shadow_actor_in_range(&a, SHADOW_CLASS_HERO, 2.0f * 2.0f, 0) && !shadow_actor_in_range(&a, SHADOW_CLASS_HERO, 4.0f * 4.0f, 0), "the Chief on foot in gameplay: the 3 wu range (no volume there anyway)");
+        a.seated = 1; a.cutscene = 1;
+        CHECK(shadow_actor_in_range(&a, SHADOW_CLASS_HERO, 4.5f * 4.5f, 0) && !shadow_actor_in_range(&a, SHADOW_CLASS_HERO, 5.5f * 5.5f, 0), "a rider is measured with the vehicle's 5 wu, never 'always'");
+        memset(&a, 0, sizeof(a)); a.keyes = 1; a.cutscene = 1;
+        CHECK(!shadow_actor_in_range(&a, SHADOW_CLASS_HERO, 4.0f * 4.0f, 0), "Keyes does not get the Chief's any-range rule");
+        memset(&a, 0, sizeof(a)); a.keyes = 1;
+        CHECK(shadow_actor_in_range(&a, SHADOW_CLASS_HERO, 3.4f * 3.4f, 1) && !shadow_actor_in_range(&a, SHADOW_CLASS_HERO, 3.7f * 3.7f, 1), "the hysteresis band still applies");
         /* the slots by priority: heroes first, then vehicles, then the others */
         {
             uint8_t prio[4] = { SHADOW_CLASS_OTHER, SHADOW_CLASS_OTHER, SHADOW_CLASS_VEHICLE, SHADOW_CLASS_HERO };
