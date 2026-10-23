@@ -95,6 +95,34 @@ class AnimationTests(unittest.TestCase):
             self.skipTest("no built gallery.pak")
         self.assertIn("gallery_frame_test: ok", out)
 
+    def test_shadow_hooks_are_marked_and_the_viewer_calls_the_passes(self):
+        """The viewer's SHADOW row (gallery.h): default WORLD SERIES (LOW) with the floor; every touched hunk of the game's shadow code carries the marker so f2 can
+        review; the viewer calls the game's own passes with its floor as the receiver."""
+        marker = "DREAMCAST MAGIC VIEWER HOOK"
+        self.assertGreaterEqual(LEVEL.count(marker), 9)
+        for text in ("static int gallery_ground_trace(", "static const objlight_lighting_t *shadow_lighting(", "gallery_on ? gallery_ground_trace(sc.centre, end, &t) : coll_trace_vision(sc.centre, end, &t)",
+                     "gallery_on ? &gallery_ground_light : &placement_light[q->placement]", "(gallery_on || (light_grid.layer_count && placement_light))",
+                     "(!gallery_on && (!light_grid.layer_count || !placement_light))", "|| cinematic_on || gallery_on;", "static void shadow_options_set(int s) {"):
+            self.assertIn(text, LEVEL, text)
+        self.assertIn("shadow_options_set(video_option(video ? video->object_shadows : -1, VIDEO_SHADOW_COUNT, VIDEO_SHADOW_DEFAULT));", function("video_apply_options"))
+        frame = function("gallery_frame")
+        for text in ("draw_shadow_volumes();", "draw_shadows();", "gallery_ground_on = gallery_floor;", "shadow_count = shadow_hero_count = ws_hero_count = 0;"):
+            self.assertIn(text, frame, text)
+        self.assertLess(frame.index("gallery_model_pass(0);"), frame.index("draw_shadow_volumes();"))      # the modifier list between the opaque and the translucent list
+        self.assertLess(frame.index("draw_shadow_volumes();"), frame.index("pvr_list_begin(PVR_LIST_TR_POLY);"))
+        self.assertLess(frame.index("gallery_model_pass(1);"), frame.index("draw_shadows();"))
+        capture = function("gallery_shadow_capture")
+        for text in ("shadow_enqueue(0,", "fairy_capture(m, pl, 0)", "shadow_hero_capture(m, pl, 0)", "ws_capture(m, pl, 0)", "head_ss_prepare(m, pl, 0,"):
+            self.assertIn(text, capture, text)
+        self.assertIn("gallery_shadow_capture(m, pl, dist2)", function("gallery_model_pass"))
+        floor = function("gallery_floor_draw")
+        self.assertIn("prim_mod_cmd = shadow_mod_cmd;", floor)   # the floor receives the volumes
+        gallery = function("level_gallery")
+        self.assertIn("level_pvr_start(&vg);", gallery)   # the PVR modifier list opens for the default value
+        self.assertIn("shadow_options_set(video_shadow_order[gallery_shadow]);", gallery)
+        self.assertIn("static int gallery_shadow = GALLERY_SHADOW_DEFAULT;", LEVEL)
+        self.assertIn('val = "NEEDS THE FLOOR"', function("gallery_hud_draw"))   # greyed with a reason when the floor is off
+
     def test_floor(self):
         """The FLOOR (user 2026-10-22): on by default, a flat disc at the bottom of the model's box, in the opaque list after the backdrop, only while the eye is
         above it, a MORE row that toggles it."""

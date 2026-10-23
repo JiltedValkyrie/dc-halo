@@ -266,16 +266,18 @@ int main(void) {
         ui.focus = 1;
         ui.row = 3;
         gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
-        CHECK(ui.more && gallery_ui_rows(&ui, 1, rows) == 5 + 8 && gallery_ui_rows(&ui, 2, rows) == 5 + 9, "MORE: 8 rows, 9 with a second music track");
+        CHECK(ui.more && gallery_ui_rows(&ui, 1, rows) == 5 + 9 && gallery_ui_rows(&ui, 2, rows) == 5 + 10, "MORE: 9 rows, 10 with a second music track");
         ui.variants = 1;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 8, "one colour is no choice: no COLOUR row");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 9, "one colour is no choice: no COLOUR row");
         ui.variants = 3;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 9 && rows[10] == GUI_ROW_COLOUR && rows[9] == GUI_ROW_FLOOR && rows[8] == GUI_ROW_LIGHTS && rows[7] == GUI_ROW_BACKDROP, "COLOUR joins MORE after FLOOR with two or more variants");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 10 && rows[11] == GUI_ROW_COLOUR && rows[10] == GUI_ROW_SHADOW && rows[9] == GUI_ROW_FLOOR && rows[8] == GUI_ROW_LIGHTS && rows[7] == GUI_ROW_BACKDROP, "COLOUR joins MORE after SHADOW with two or more variants");
         ui.row = 8;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_LIGHTS, "right on LIGHTS");
         ui.row = 9;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_FLOOR, "right on FLOOR");
         ui.row = 10;
+        CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_SHADOW, "right on SHADOW");
+        ui.row = 11;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_COLOUR, "right on COLOUR");
         ev = gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1);
         CHECK(ev.act == GUI_COLOUR && ev.value == -1, "left on COLOUR");
@@ -297,6 +299,8 @@ int main(void) {
               gallery_lights_step(GALLERY_LIGHTS_SUN, -1) == GALLERY_LIGHTS_KEY_FILL, "left on LIGHTS; KEY + FILL and SUN alternate");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* FLOOR */
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_FLOOR, "A on FLOOR");
+        gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* SHADOW */
+        CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_SHADOW, "A on SHADOW");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* CAMERA (no MUSIC row with one track) */
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_CAMERA, "A on RESET CAMERA");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* HELP */
@@ -394,16 +398,18 @@ int main(void) {
         ui.focus = 1;
         ui.row = 3;
         gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
-        CHECK(ui.more && gallery_ui_rows(&ui, 1, rows) == 5 + 8 && gallery_ui_rows(&ui, 2, rows) == 5 + 9, "MORE: 8 rows, 9 with a second music track");
+        CHECK(ui.more && gallery_ui_rows(&ui, 1, rows) == 5 + 9 && gallery_ui_rows(&ui, 2, rows) == 5 + 10, "MORE: 9 rows, 10 with a second music track");
         ui.variants = 1;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 8, "one colour is no choice: no COLOUR row");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 9, "one colour is no choice: no COLOUR row");
         ui.variants = 3;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 9 && rows[10] == GUI_ROW_COLOUR && rows[9] == GUI_ROW_FLOOR && rows[8] == GUI_ROW_LIGHTS && rows[7] == GUI_ROW_BACKDROP, "COLOUR joins MORE after FLOOR with two or more variants");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 10 && rows[11] == GUI_ROW_COLOUR && rows[10] == GUI_ROW_SHADOW && rows[9] == GUI_ROW_FLOOR && rows[8] == GUI_ROW_LIGHTS && rows[7] == GUI_ROW_BACKDROP, "COLOUR joins MORE after SHADOW with two or more variants");
         ui.row = 8;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_LIGHTS, "right on LIGHTS");
         ui.row = 9;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_FLOOR, "right on FLOOR");
         ui.row = 10;
+        CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_SHADOW, "right on SHADOW");
+        ui.row = 11;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_COLOUR, "right on COLOUR");
         ev = gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1);
         CHECK(ev.act == GUI_COLOUR && ev.value == -1, "left on COLOUR");
@@ -425,6 +431,8 @@ int main(void) {
               gallery_lights_step(GALLERY_LIGHTS_SUN, -1) == GALLERY_LIGHTS_KEY_FILL, "left on LIGHTS; KEY + FILL and SUN alternate");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* FLOOR */
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_FLOOR, "A on FLOOR");
+        gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* SHADOW */
+        CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_SHADOW, "A on SHADOW");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* CAMERA (no MUSIC row with one track) */
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_CAMERA, "A on RESET CAMERA");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* HELP */
@@ -480,7 +488,7 @@ int main(void) {
     CHECK(g.draw_distance == VIDEO_DRAW_COUNT - 1 && video_draw_scale[g.draw_distance] == 1.0f, "draw 100%%");
     CHECK(g.detail_distance == VIDEO_DETAIL_DISTANCE_COUNT - 1 && g.bump_distance == VIDEO_BUMP_DISTANCE_COUNT - 1, "detail / bump furthest");
     CHECK(g.object_distance == VIDEO_OBJECT_DISTANCE_FAR && g.object_detail == VIDEO_DETAIL_LEVELS - 1, "objects FAR, XTREME");
-    CHECK(g.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL && g.object_shadows == VIDEO_SHADOW_COUNT - 1, "lighting / shadows top");   /* WORLD SERIES (HIGH) since it was appended */
+    CHECK(g.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL && g.object_shadows == VIDEO_SHADOW_WORLD_SERIES, "lighting top, shadows WORLD SERIES (LOW) (the viewer's SHADOW row default)");
     CHECK(g.armour_detail == 1 && g.flash_objects == 1 && g.chest_motion == VIDEO_CHEST_HIGH, "on / on / chest motion high");
     CHECK(g.reflection_environment == VIDEO_REFL_FULL && g.reflection_vehicles == VIDEO_REFL_FULL && g.reflection_armour == VIDEO_REFL_FULL, "reflections FULL");
     CHECK(g.reflection_distance == VIDEO_REFLECTION_DISTANCE_COUNT - 1 && g.particles == VIDEO_PARTICLE_XTREME, "reach / particles top");
@@ -567,6 +575,31 @@ int main(void) {
             }
         for (int p = 0; p < 3; p++) CHECK(fabsf(after[p][0] - after[p][1]) < 0.02f * after[p][0], "zoom out at pull %.1f: %f at 30 fps, %f at 60", pulls[p], after[p][0], after[p][1]);
         CHECK(after[0][0] < after[1][0] && after[1][0] < after[2][0], "a harder pull zooms out faster (%f %f %f)", after[0][0], after[1][0], after[2][0]);
+    }
+
+    /* SHADOW: nine values in the menu's order, the default WORLD SERIES (LOW); each value asks for its passes with the floor, none without */
+    {
+        CHECK(GALLERY_SHADOWS == 9 && GALLERY_SHADOW_DEFAULT == 7 && video_shadow_order[GALLERY_SHADOW_DEFAULT] == VIDEO_SHADOW_WORLD_SERIES, "the default is WORLD SERIES (LOW)");
+        CHECK(video_shadow_order[0] == 0 && video_shadow_order[1] == VIDEO_SHADOW_ITALIAN && video_shadow_order[2] == VIDEO_SHADOW_FAIRY && video_shadow_order[8] == VIDEO_SHADOW_WORLD_SERIES_HIGH, "the viewer lists the menu's values");
+        for (int pos = 0; pos < GALLERY_SHADOWS; pos++) {
+            CHECK(gallery_shadow_passes(pos, 0) == 0, "%s: no floor, no shadow pass", gallery_shadow_names[pos]);
+            const unsigned p = gallery_shadow_passes(pos, 1);
+            if (pos == 0) CHECK(p == 0, "OFF draws nothing");
+            else CHECK(p & GALLERY_SH_BLOB, "%s: the round shadows", gallery_shadow_names[pos]);
+        }
+        CHECK(gallery_shadow_passes(1, 1) == (GALLERY_SH_BLOB | GALLERY_SH_SOFT), "ITALIAN: blobs and the soft limbs, no volumes (%u)", gallery_shadow_passes(1, 1));
+        CHECK(gallery_shadow_passes(2, 1) & GALLERY_SH_FAIRY && !(gallery_shadow_passes(2, 1) & GALLERY_SH_VOLUMES), "FAIRY: the foot cones, no volumes");
+        CHECK(!(gallery_shadow_passes(3, 1) & (GALLERY_SH_VOLUMES | GALLERY_SH_FAIRY)) && gallery_shadow_passes(3, 1) & GALLERY_SH_SOFT, "FOGGY HILL: the soft limbs and blobs");
+        for (int pos = 4; pos <= 6; pos++) CHECK(gallery_shadow_passes(pos, 1) & GALLERY_SH_VOLUMES && gallery_shadow_passes(pos, 1) & GALLERY_SH_LIMBS && !(gallery_shadow_passes(pos, 1) & GALLERY_SH_MESH),
+                                                  "%s: the limb volumes", gallery_shadow_names[pos]);
+        CHECK(gallery_shadow_passes(7, 1) & GALLERY_SH_MESH && gallery_shadow_passes(7, 1) & GALLERY_SH_VOLUMES && !(gallery_shadow_passes(7, 1) & GALLERY_SH_TINT), "WORLD SERIES (LOW): the mesh volumes");
+        CHECK(gallery_shadow_passes(8, 1) & GALLERY_SH_MESH && gallery_shadow_passes(8, 1) & GALLERY_SH_TINT, "WORLD SERIES (HIGH): the mesh volumes with the two-volume tint");
+        float d[3];
+        gallery_shadow_dir(d);
+        const float len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        CHECK(fabsf(len - 1.0f) < 1e-3f && d[2] < -0.70f && d[2] > -0.72f, "the shadow vector leans at most 45 degrees from straight down (%f %f %f)", d[0], d[1], d[2]);
+        const float key[3] = GALLERY_KEY_TO_LIGHT;
+        CHECK(d[0] * key[0] + d[1] * key[1] < 0.0f, "and points away from the key light (the shadow falls opposite it)");
     }
 
     if (failures) { printf("gallery_test: %d failures\n", failures); return 1; }

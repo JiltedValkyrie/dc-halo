@@ -636,6 +636,11 @@ static float matcap_cap = 1e30f;   /* the wall matcap pass's reach the vertex bu
  * the texture side limit (texture_for_scope); gallery_bias, when not 0, is the mip D-adjust (TSP bits 11:8, KOS pvr.h PVR_TA_PM2_MIPBIAS) every
  * header through here takes for this frame. */
 static int gallery_on;
+/* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): the viewer has no BSP and no light grid. These stand in for them: the floor's plane is the ray's receiver (gallery_ground_trace), the key
+ * light is the room's lighting (shadow_lighting), and shadow_in_cutscene is true so every character gets the volume and soft passes a cutscene does. */
+static float gallery_floor_z;                      /* world z of the floor plane */
+static int gallery_ground_on;                      /* the floor is drawn: there is a receiver */
+static objlight_lighting_t gallery_shadow_light;   /* the key light as a room's lighting: shadow_dir, shadow_color */
 static uint8_t gallery_bias;
 static FILE *gallery_pak_file;   /* gallery.pak, open while the viewer is: the textures of its entries are read from it (upload_texture, pak_texture.pad[1] == GALLERY_PAK_MARK) */
 #define GALLERY_PAK_MARK 0x47
@@ -3566,6 +3571,7 @@ typedef struct {
     float ray_centre[3], ray_dir[3], hit[3], normal[3], fraction;
     uint8_t ray_valid, ray_hit;
 } placement_light_t;
+static placement_light_t gallery_ground_light;   /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): the one placement's ray result against the floor (shadow_prepare) */
 static placement_light_t *placement_light;
 static uint32_t light_frame = 1;
 static uint32_t card_count;
@@ -3633,7 +3639,7 @@ static int shadow_caster(const model_t *m, const placement_t *pl) {
 static uint8_t shadow_hero_cap, shadow_hero_seated;   /* menu.h video_shadow_heroes / video_shadow_seated of OBJECT SHADOWS (4 / 8 / 16 VOLUME) */
 /* Volume shadows in cutscenes only, on every value (user ruling 2026-10-21): a baked cutscene (cinema_mode) or an in-level scripted one (cinematic_start:
  * cinematic_on). Gameplay keeps the round shadows. */
-static inline int shadow_in_cutscene(void) { return cinema_mode || cinematic_on; }
+static inline int shadow_in_cutscene(void) { return cinema_mode || cinematic_on || gallery_on; }   /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): the viewer is a cutscene for the shadows */
 /* The soft self-shadow (head_ss_part_vertices) of every cutscene character, on any OBJECT SHADOWS value but OFF (Performance): per vertex CPU, no
  * modifier list, so it does not wait for the hard shadows (user 2026-10-21: "soft rule for cutscenes"; 2026-10-21 later: "need more of them", so not
  * the Chief, Keyes and Johnson alone). Never Cortana or a corpse. SOFT_CASTERS characters a frame, the nearest first (the opaque model pass order). */
@@ -7213,6 +7219,24 @@ static const objlight_lighting_t *placement_lighting(uint32_t index, const model
     return &L->st.lighting;
 }
 
+/* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): the lighting a shadow takes: the game's placement lighting, the key light in the viewer (NULL there without a floor). */
+static const objlight_lighting_t *shadow_lighting(uint32_t index, const model_t *m, const placement_t *pl) {
+    if (gallery_on) return gallery_ground_on ? &gallery_shadow_light : NULL;
+    return placement_lighting(index, m, pl);
+}
+/* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): the floor plane as a collision trace: from to to, the first hit, fraction of the ray, normal up. 0: the light does not fall to it. */
+static int gallery_ground_trace(const float from[3], const float to[3], coll_trace_t *t) {
+    if (!gallery_ground_on) return 0;
+    const float dz = to[2] - from[2];
+    if (dz >= -1e-6f || from[2] <= gallery_floor_z) return 0;
+    const float f = (gallery_floor_z - from[2]) / dz;
+    if (f <= 0.0f || f >= 1.0f) return 0;
+    memset(t, 0, sizeof(*t));
+    t->fraction = f;
+    t->normal[2] = 1.0f;
+    return 1;
+}
+
 /* ---- dynamic lights (src/dynlight.h; the OpenCE trace and the departures are there) ---- */
 /* Each .dyl object row is the static placement with its model tag and .pl position; each light the marker's matrix at the creation pose: the
  * placement times the marker node's bind pose times the marker (object_lights.c light_reconnect_to_map; scenery and devices never reconnect).
@@ -8023,7 +8047,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
  * limits (the hero keeps its limb prisms). */
 static int ws_capture(const model_t *m, const placement_t *pl, uint32_t placement) {
     if (!shadow_mesh_mode || ws_hero_count >= WS_HEROES || !draw_ctx.skinned) return -1;
-    const objlight_lighting_t *L = placement_lighting(placement, m, pl);
+    const objlight_lighting_t *L = shadow_lighting(placement, m, pl);   /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review) */
     if (!L) return -1;
     const uint64_t t0 = show_stats ? timer_us_gettime64() : 0;
     ws_hero_t *w = &ws_hero[ws_hero_count];
@@ -10646,7 +10670,7 @@ static void shadow_colour(const objlight_lighting_t *L, int vehicle, float out[3
 static void draw_shadows(void) {
     uint32_t count = shadow_count;
     shadow_count = 0;
-    if (!count || !shadow_cap || !light_grid.layer_count || !placement_light || !shadow_tex_ready())
+    if (!count || !shadow_cap || (!gallery_on && (!light_grid.layer_count || !placement_light)) || !shadow_tex_ready())   /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): no light grid in the viewer */
         return;
     int hdr_sent = 0;   /* 1 the disc's header, 2 the box's, 3 the foot cone's */
     unsigned fairy_rank = 0;   /* FAIRY: characters so far, nearest first (the queue's order) */
@@ -10727,7 +10751,7 @@ static const placement_light_t *shadow_prepare(const shadow_queue_t *q, shadow_c
         if (q->placement >= placement_count) return NULL;
         const placement_t *pl = &placements[q->placement];
         const model_t *m = &models[pl->model];
-        const objlight_lighting_t *L = placement_lighting(q->placement, m, pl);
+        const objlight_lighting_t *L = shadow_lighting(q->placement, m, pl);   /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review) */
         if (!L) return NULL;
         const int vehicle = pl->vehicle != 0;
         float colour[3];
@@ -10762,14 +10786,14 @@ static const placement_light_t *shadow_prepare(const shadow_queue_t *q, shadow_c
             sc.dir[a] = down ? (a == 2 ? -1.0f : 0.0f) : L->shadow_dir[a];
         }
         if (!(sc.radius > 0.01f)) return NULL;
-        placement_light_t *P = &placement_light[q->placement];
+        placement_light_t *P = gallery_on ? &gallery_ground_light : &placement_light[q->placement];   /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review) */
         shz_vec3_t dc = shz_vec3_sub(shz_vec3_init(sc.centre[0], sc.centre[1], sc.centre[2]), shz_vec3_init(P->ray_centre[0], P->ray_centre[1], P->ray_centre[2]));
         shz_vec3_t dd = shz_vec3_sub(shz_vec3_init(sc.dir[0], sc.dir[1], sc.dir[2]), shz_vec3_init(P->ray_dir[0], P->ray_dir[1], P->ray_dir[2]));
         if (!P->ray_valid || shz_vec3_dot(dc, dc) > 1e-4f || shz_vec3_dot(dd, dd) > 1e-4f) {   /* moved 1 cm or the vector turned: trace again */
             float end[3];
             shadow_ray(&sc, end);
             coll_trace_t t;
-            P->ray_hit = (uint8_t)(coll_trace_vision(sc.centre, end, &t) && t.fraction < 1.0f);
+            P->ray_hit = (uint8_t)((gallery_on ? gallery_ground_trace(sc.centre, end, &t) : coll_trace_vision(sc.centre, end, &t)) && t.fraction < 1.0f);   /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review) */
             if (P->ray_hit) {
                 P->fraction = t.fraction;
                 for (int a = 0; a < 3; a++) {
@@ -10920,7 +10944,7 @@ static void draw_shadow_volumes(void) {
     uint32_t tris_left = SV_FRAME_TRIS;
     int list_open = 0, have_target = 0;
     float target = sv_scale;
-    const int ready = shadow_cap && light_grid.layer_count && placement_light;
+    const int ready = shadow_cap && (gallery_on || (light_grid.layer_count && placement_light));   /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): no light grid in the viewer */
     for (uint32_t i = 0; ready && i < shadow_count; i++) {
         shadow_queue_t *q = &shadow_queue[i];
         q->volume = 0;
@@ -11998,6 +12022,20 @@ static int video_option(int value, int count, int fallback) { return value >= 0 
 
 /* The VIDEO options that cost no VRAM: widescreen, HUD margin and the Dreamcast performance options (draw distance, object
  * detail, particles, flashlight on objects, detail distance, bump distance). Level start and every resume; NULL = the defaults. */
+/* One OBJECT SHADOWS value's switches (menu.h video_shadow_*), from video_apply_options; DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): the viewer's SHADOW row calls it too. */
+static void shadow_options_set(int s) {
+    shadow_cap = (unsigned)video_shadow_cap[s];
+    shadow_cast = video_shadow_cast[s];
+    shadow_fairy = video_shadow_fairy[s];
+    shadow_volume_mode = video_shadow_volume[s];
+    shadow_soft_limbs = video_shadow_soft[s];
+    shadow_mesh_mode = video_shadow_mesh[s];
+    shadow_tint = shadow_mesh_mode >= 2;   /* WORLD SERIES (HIGH): two-volume receivers (prim_world, ta_mod2) */
+    shadow_hero_cap = video_shadow_heroes[s];
+    shadow_hero_seated = video_shadow_seated[s];
+    shadow_mod_cmd = shadow_mod_on && shadow_volume_mode ? PVR_TA_CMD_MODIFIER : 0;   /* no modifier list since the level started: the discs */
+}
+
 static void video_apply_options(const video_t *video) {
     {   /* the shape squeeze (menu.h video_xsq) for the mode that is ACTIVE, not the one the menu asks for (a wide fallback runs at 640x480); 768x480 has no 4:3 */
         const int res = screen_wide ? VIDEO_RES_WIDE : screen_low ? 0 : VIDEO_RES_DEFAULT;
@@ -12055,19 +12093,7 @@ static void video_apply_options(const video_t *video) {
         lamp_bake_apply();   /* nothing before the BSP and its lamps are bound (the BSP load bakes then) */
     for (uint32_t i = 0; placement_light && i < placement_capacity; i++)
         placement_light[i].st.primed = 0;   /* each object takes its lighting again, with or without the baked lamps */
-    {
-        int s = video_option(video ? video->object_shadows : -1, VIDEO_SHADOW_COUNT, VIDEO_SHADOW_DEFAULT);
-        shadow_cap = (unsigned)video_shadow_cap[s];
-        shadow_cast = video_shadow_cast[s];
-        shadow_fairy = video_shadow_fairy[s];
-        shadow_volume_mode = video_shadow_volume[s];
-        shadow_soft_limbs = video_shadow_soft[s];
-        shadow_mesh_mode = video_shadow_mesh[s];
-        shadow_tint = shadow_mesh_mode >= 2;   /* WORLD SERIES (HIGH): two-volume receivers (prim_world, ta_mod2) */
-        shadow_hero_cap = video_shadow_heroes[s];
-        shadow_hero_seated = video_shadow_seated[s];
-        shadow_mod_cmd = shadow_mod_on && shadow_volume_mode ? PVR_TA_CMD_MODIFIER : 0;   /* no modifier list since the level started: the discs */
-    }
+    shadow_options_set(video_option(video ? video->object_shadows : -1, VIDEO_SHADOW_COUNT, VIDEO_SHADOW_DEFAULT));
     reflection_far = video_reflection_distance[video_option(video ? video->reflection_distance : -1, VIDEO_REFLECTION_DISTANCE_COUNT,
                                                             VIDEO_REFLECTION_DISTANCE_DEFAULT)];
     matcap_cap = 1e30f;   /* the matcap budget's reach starts again from the new mode / distance */
@@ -18796,6 +18822,7 @@ static int gallery_action_trigger(const controls_map_t *map, int act, const cont
     }
     return -1;
 }
+static int gallery_shadow = GALLERY_SHADOW_DEFAULT;   /* gallery.h SHADOW: a position in video_shadow_order, the viewer's own, never saved */
 static int gallery_floor = 1;            /* gallery.h FLOOR: on by default */
 static gallery_spin_t gallery_spin;         /* gallery.h D-PAD TURN */
 /* The D-Pad direction on the pad: -1 left, 1 right, 0 none or both. */
@@ -19027,7 +19054,7 @@ static int gallery_load_entry(unsigned index) {
         gallery_name_override = e->tag;
         m = models && placements ? load_slot(model_pak, model_index, 0, row->model_tag) : NULL;
         gallery_name_override = NULL;
-        if (m && row->var_count > 1 && row->var_count <= GALLERY_MAX_VARIANTS && m->has_cc &&
+        if (m && row->var_count >= 1 && row->var_count <= GALLERY_MAX_VARIANTS && m->has_cc &&
             read_at(gallery_pak_file, row->var_off, gallery_vars, row->var_count * sizeof(gallery_var_t))) {
             gallery_var_count = row->var_count;
             cc_copies.on = 1;   /* the gallery spends its VRAM on the colour copies it chooses: loaded below, behind the loading screen, so the guard (cc_copies_decide) has no say */
@@ -19229,6 +19256,23 @@ static void gallery_music_tick(void) { audio_poll(); }
 
 /* The placement in one list, as draw_models' per placement tail draws a near mesh: the bind pose, the fixed sun (no light grid without a BSP), the
  * Xtreme tier, the full reflection level, and the object detail queued for draw_detail. */
+/* VIEWER SHADOWS: what draw_models does for a placement's shadows (enqueue the round shadow, FAIRY's feet, a character's limbs and WORLD SERIES mesh, the soft limbs),
+ * for the one placement, after build_ctx and the pose cull. The hero gate is every character with a humanoid skeleton (the game's heroes are three named tags). */
+static int gallery_shadow_hero(const model_t *m) { return m->character && !m->cortana && m->nodes > 14; }
+static void gallery_shadow_capture(const model_t *m, const placement_t *pl, float dist2) {
+    prim_mod_cmd = 0;
+    head_ss.on = 0;
+    if (!gallery_ground_on || !shadow_cap) return;
+    const float dist = shz_sqrtf(dist2) > near_z ? shz_sqrtf(dist2) : near_z;
+    shadow_enqueue(0, dist2, 2.0f * focal * m->radius * pl->scale / dist);
+    if (shadow_fairy && m->character) fairy_capture(m, pl, 0);
+    if (shadow_mod_cmd && shadow_volume_mode && gallery_shadow_hero(m) && shadow_hero_capture(m, pl, 0)) {
+        prim_mod_cmd = shadow_mod_cmd;   /* its own opaque parts receive (the game's 7b) */
+        if (shadow_mesh_mode) shadow_heroes[shadow_hero_count - 1].mesh = (int8_t)ws_capture(m, pl, 0);
+    }
+    if (shadow_soft_hero(m, pl)) head_ss_prepare(m, pl, 0, shadow_soft_limbs >= 3 ? gallery_shadow_light.shadow_dir : NULL);
+}
+
 static void gallery_model_pass(int translucent) {
     if (!models || !placement_count || !xf) return;
     const placement_t *pl = &placements[0];
@@ -19275,9 +19319,11 @@ static void gallery_model_pass(int translucent) {
         draw_env_level = ENV_LEVEL_FULL;
         env_light_update(m, pl, NULL);
     }
+    if (!translucent && !pose_skip) gallery_shadow_capture(m, pl, dist2);
     draw_tier = MODEL_TIER_XTREME;
     if (!pose_skip) draw_regions(m, 0, translucent, pl->variant);
     draw_tier = hero_tier;
+    if (!translucent) { prim_mod_cmd = 0; ta_mod2 = 0; }
     pose_cull.on = 0;
     draw_no_far = 0;
     draw_env_on = 0;
@@ -19331,13 +19377,16 @@ static void gallery_floor_draw(int back) {
     centre[5] = centre[6] = centre[7] = grey;
     const uint8_t was_alpha = draw_alpha;
     draw_alpha = 255;
-    pvr_prim(&gallery_grey_header, sizeof(gallery_grey_header));
+    prim_mod_cmd = shadow_mod_cmd;   /* the floor receives the shadow volumes (an opaque header only) */
+    prim_world(&gallery_grey_header);
     for (int s = 0; s < GALLERY_FLOOR_SEGMENTS; s++) {
         const int n = (s + 1) % GALLERY_FLOOR_SEGMENTS;
         clip_emit(centre, ring[0][s], ring[0][n]);
         clip_emit(ring[0][s], ring[1][s], ring[1][n]);
         clip_emit(ring[0][s], ring[1][n], ring[0][n]);
     }
+    prim_mod_cmd = 0;
+    ta_mod2 = 0;
     draw_alpha = was_alpha;
 }
 
@@ -19597,6 +19646,11 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
             case GUI_ROW_BACKDROP: label_text = "BACKDROP"; snprintf(value, sizeof(value), "< %s >", gallery_back_names[back]); break;
             case GUI_ROW_LIGHTS: label_text = "LIGHTS"; snprintf(value, sizeof(value), "< %s >", gallery_lights_names[gallery_lights]); break;
             case GUI_ROW_FLOOR: label_text = "FLOOR"; val = gallery_floor ? "< ON >" : "< OFF >"; break;
+            case GUI_ROW_SHADOW:
+                label_text = "SHADOW";
+                if (!gallery_floor) { val = "NEEDS THE FLOOR"; dim = 1; }
+                else snprintf(value, sizeof(value), "< %s >", gallery_shadow_names[gallery_shadow]);
+                break;
             case GUI_ROW_COLOUR: label_text = "COLOUR"; snprintf(value, sizeof(value), "< %s >", gallery_var_count ? gallery_vars[gallery_var_cur].name : "-"); break;
             case GUI_ROW_MUSIC: label_text = "MUSIC"; { const char *t = audio_music_track_name(audio_music_track()); snprintf(value, sizeof(value), "< %s >", t ? t : "-"); } break;
             case GUI_ROW_CAMERA: label_text = "RESET CAMERA"; val = ""; break;
@@ -19634,6 +19688,13 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
     }
     gallery_pose();
     frame_counters_reset();
+    shadow_count = shadow_hero_count = ws_hero_count = 0;   /* the opaque model pass queues this frame's casters (draw_render's resets, level.c) */
+    soft_casters = fairy_count = 0;
+    gallery_ground_on = gallery_floor;   /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): the floor is the receiver */
+    gallery_floor_z = gallery_box_lo[2];
+    gallery_ground_light.ray_valid = 0;
+    objlight_default_object(&gallery_shadow_light);
+    gallery_shadow_dir(gallery_shadow_light.shadow_dir);
     pvr_wait_ready();
     pvr_scene_begin();
     pvr_list_begin(PVR_LIST_OP_POLY);
@@ -19646,8 +19707,9 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
     gallery_model_pass(0);
     gallery_bias = 0;
     pvr_list_finish();
+    draw_shadow_volumes();   /* the opaque modifier list (opened at the PVR start for the volume values), between the lists as the game does */
     pvr_list_begin(PVR_LIST_TR_POLY);
-    verts_left = LIST_VERTEX_BUDGET;
+    verts_left = mod_vertex_charge < LIST_VERTEX_BUDGET / 4 ? LIST_VERTEX_BUDGET - mod_vertex_charge : LIST_VERTEX_BUDGET;
     glass_left = GLASS_VERTEX_BUDGET;
     glass_fade = detail_fade_init(reflection_reach);
     gallery_backdrop_draw(back, 1);
@@ -19657,6 +19719,7 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
 #if DETAIL_PASS
     draw_detail();   /* the object detail the opaque pass queued (the Chief's ARMOUR DETAIL, the rest within DETAIL DISTANCE) */
 #endif
+    draw_shadows();   /* the round shadows and FAIRY cones of the casters queued above, on the floor plane */
     if (picker) gallery_picker_draw(tab, sub, list, count, row, timer_ms_gettime64());
     else gallery_hud_draw(label, back, map, timer_ms_gettime64());
     pvr_list_finish();
@@ -19696,10 +19759,9 @@ int level_gallery(const controls_t *controls, const video_t *video) {
      * has no light and no floor for a shadow to land on; OBJECT SHADOWS itself reads WORLD SERIES. */
     video_t vg;
     gallery_video_profile(&vg, video);
-    video_t pvr_vg = vg;
-    pvr_vg.object_shadows = 0;
-    level_pvr_start(&pvr_vg);
+    level_pvr_start(&vg);   /* the SHADOW row's default (WORLD SERIES LOW) takes the PVR modifier list (VERBOSE VOL row; the KB are in the serial log) */
     video_setup(&vg);
+    shadow_options_set(video_shadow_order[gallery_shadow]);
     printf("GALLERY profile: %dx%d AA %s, draw %d%%, detail %d wu, bump %d wu, objects FAR, detail XTREME (tier %u), lighting %d, shadows %d (no modifier list:"
            " no light or floor yet), armour detail %d, walls %d, reflect %d wu, vehicles %d, armour %d, particles %d, flashlight objects %d, texcap OFF"
            " (limit %u px), mip bias by distance, super-sample ON; widescreen %d, HUD margin %d (the player's)\n",
@@ -19813,6 +19875,12 @@ int level_gallery(const controls_t *controls, const video_t *video) {
                     case GUI_BACKDROP: back = gallery_back_step(back, ev.value < 0 ? -1 : 1, gallery_usable); break;
                     case GUI_LIGHTS: gallery_lights = gallery_lights_step(gallery_lights, ev.value); break;
                     case GUI_FLOOR: gallery_floor = !gallery_floor; break;
+                    case GUI_SHADOW:
+                        if (gallery_floor) {   /* the viewer's own setting: the next value, the switches at once (a modifier list value needs the list opened at the start: always open) */
+                            gallery_shadow = (gallery_shadow + (ev.value < 0 ? GALLERY_SHADOWS - 1 : 1)) % GALLERY_SHADOWS;
+                            shadow_options_set(video_shadow_order[gallery_shadow]);
+                        }
+                        break;
                     case GUI_COLOUR: if (gallery_var_count > 1) gallery_var_cur = (gallery_var_cur + (ev.value < 0 ? gallery_var_count - 1 : 1)) % gallery_var_count; break;
                     case GUI_MUSIC: if (audio_music_track_count() > 1) audio_music_cycle(); break;
                     case GUI_CAMERA: gallery_cam_reset(&gallery_cam, gallery_box_lo, gallery_box_hi); break;

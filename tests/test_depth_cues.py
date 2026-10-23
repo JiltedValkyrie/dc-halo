@@ -174,7 +174,8 @@ class LevelWiringTests(unittest.TestCase):
     def test_video_options_reach_the_renderer(self):
         apply = function("video_apply_options")
         self.assertIn("object_lighting_mode = video_option(", apply)
-        self.assertIn("shadow_cap = (unsigned)video_shadow_cap[", apply)
+        self.assertIn("shadow_options_set(video_option(", apply)   # the shadow switches moved into shadow_options_set (the viewer's SHADOW row calls it too)
+        self.assertIn("shadow_cap = (unsigned)video_shadow_cap[", function("shadow_options_set"))
 
     def test_shadows_drawn_with_the_decals(self):
         lst = function("draw_list")
