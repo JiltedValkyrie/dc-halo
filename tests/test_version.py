@@ -53,7 +53,12 @@ class VersionTests(unittest.TestCase):
 
     def test_drawn_on_title_and_pause(self):
         main = (ROOT / "src/main.c").read_text(encoding="utf-8")
-        self.assertIn("if (m->page == PAGE_TITLE || m->page == PAGE_PAUSE) small(64, 438, halo_version_string(), dim);", main)
+        draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
+        self.assertIn("halo_version_string()", main)                                   # main.c hands the string to the pages
+        self.assertIn("if (show_version && info->version) mw_text_right(", draw)       # the footer line draws it at the right
+        self.assertIn('footer(p, NULL, 0, "HALO: DREAMCAST EVOLVED", 1);', draw)       # the title page asks for it
+        self.assertIn("footer(p, hints_pause, 2, NULL, 1);", draw)                     # the pause page asks for it
+        self.assertEqual(len(re.findall(r"footer\(p, [^;]*, 1\);", draw)), 2)          # no other page does
 
 
 if __name__ == "__main__":

@@ -30,11 +30,11 @@ class HeaderTests(unittest.TestCase):
 class WiringTests(unittest.TestCase):
     def test_four_tiers_in_the_menus_and_the_level(self):
         menu = (ROOT / "src/menu.c").read_text(encoding="utf-8", errors="replace")
-        main = (ROOT / "src/main.c").read_text(encoding="utf-8", errors="replace")
+        draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8", errors="replace")
         self.assertEqual(menu.count("INPUT_LEFT)?3:1))%4"), 1)
         self.assertEqual(menu.count("INPUT_LEFT) ? 3 : 1)) % 4"), 1)
         self.assertIn("clamp(m->debug_info, 0, 3)", menu)
-        self.assertEqual(main.count('"ASSETS"'), 2)                                      # pause menu and settings page
+        self.assertEqual(draw.count('"ASSETS"'), 2)                                      # the name the pause menu and the settings page share (debug_name) and its choice chip
         self.assertIn("level>3?3:level", LEVEL)
         self.assertIn("show_stats = (show_stats + 1) % 4", LEVEL)
 
