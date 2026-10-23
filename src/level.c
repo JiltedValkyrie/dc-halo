@@ -8765,6 +8765,16 @@ static void enemy_ship_fog(int enemy_ship, const placement_t *pl) {
     ship_fog_oargb = (uint32_t)(f * 255.0f + 0.5f) << 24;
 }
 
+/* A non-hero character with a far head (convert_models.py CHARACTER_FLOOR: its OpenCE super-low cutoff and bounding radius in the model's tier
+ * table, model_tier.h): its far mesh only below that cutoff (draw_models floor_near). A gameplay vehicle is never one. */
+static int character_floor(const model_t *m, const placement_t *pl) {
+    return m->character && !m->hero && !pl->vehicle && m->tier.far_pixels > 0.0f;
+}
+
+/* VERBOSE CHARS row: the non-hero characters the last opaque pass drew as near / far mesh / card, how many of the near ones the floor kept
+ * (the port's own rules would have drawn them far or as a card), and the list vertices they submitted. Reset with the opaque pass. */
+static uint32_t char_near, char_far, char_card, char_kept, char_verts;
+
 static void draw_models(int translucent) {
     uint32_t n = 0;
     if (!translucent) {
@@ -8778,6 +8788,7 @@ static void draw_models(int translucent) {
         model_detail_skin_used = 0;
         pfog_model_count = pfog_skin_used = 0;
         frame_card_missing = 0;
+        char_near = char_far = char_card = char_kept = char_verts = 0;
         if (placement_card) memset(placement_card, 0, placement_count);
         if (placement_drew) memset(placement_drew, 0, placement_count);
         if (placement_matcap) memset(placement_matcap, 0, placement_count);
@@ -8897,10 +8908,18 @@ static void draw_models(int translucent) {
          * geometry (the far mesh, super low) once the projected diameter drops below the near slot's detail_cutoff_pixels; render_cameras.c:340-354
          * measures it at the view depth, render_objects.c:454-469 gives a cinematic movie star REAL_MAX. The far mesh is forced rather than a card
          * or a drop. A gameplay vehicle keeps vehicle_lod, the same cutoff with its occupied / pressure rules. */
-        const int halo_lod_far = !pl->vehicle && model_tier_far(&m->tier, focal, pl->scale,
-                                                shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
-                                                             shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2])),
-                                                cinema_mode && pl->movie_star);
+        const int lod_far = !pl->vehicle && model_tier_far(&m->tier, focal, pl->scale,
+                                           shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
+                                                        shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2])),
+                                           cinema_mode && pl->movie_star);
+        /* The near floor of a non-hero character (user rulings 2026-10-22: "never show that up close"; docs/PERF_NOTES.md "Character near floor"):
+         * its far head (convert_models.py CHARACTER_FLOOR) is OpenCE's own switch to super low, models.c:1046-1050 below detail_cutoff_pixels[1]
+         * (the marine 30 px of projected diameter, about 12.2 wu). Inside it the near mesh (impostor_choice_t floor_near: no Performance card or
+         * always_far, no budget or pressure far, not the character LOD rule below); past it super low, or a card where the port's rules pick one.
+         * Only a full list (list_full) still drops a character inside the floor. */
+        const int char_floor = character_floor(m, pl);
+        const int floor_near = char_floor && !lod_far;
+        const int halo_lod_far = lod_far && !char_floor;   /* the Chief and the vehicles: the far mesh is forced (force_mesh), as before */
         impostor_choice_t choice = {
             .has_card = !translucent && (motion != NULL ||
                         (!pl->cinema_anim && m->card_mem != NULL && placement_may_card(m, pl))),
@@ -8929,6 +8948,7 @@ static void draw_models(int translucent) {
             .keep_far = placement_enemy(pl) || (cinema_mode && m->character && !m->hero && !translucent && verts_left > CINEMA_WORLD_RESERVE),
             .all_cards = !cinema_mode && object_detail->all_cards,
             .always_far = !cinema_mode && object_detail->always_far,
+            .floor_near = floor_near,
         };
         int mode;
         if (pl->vehicle) {   /* P-B3: OpenCE render_model's cutoffs on the projected diameter (vehicle_lod), never a card */
@@ -8947,20 +8967,33 @@ static void draw_models(int translucent) {
                 mode = IMPOSTOR_DRAW_CARD;
         } else mode = impostor_choose(&choice);
         if (m->tier.far_pixels > 0.0f && !pl->vehicle && !choice.list_full && (mode == IMPOSTOR_DRAW_NEAR || mode == IMPOSTOR_DRAW_FAR))
-            mode = halo_lod_far ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NEAR;   /* OpenCE's switch alone, not the port's pixel and budget rules */
+            mode = lod_far ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NEAR;   /* OpenCE's switch alone, not the port's pixel and budget rules */
         if (mode == IMPOSTOR_DRAW_NEAR && far_scenery(pl) && dist2 >= scenery_low_by_option[scenery_option] * scenery_low_by_option[scenery_option])
             mode = IMPOSTOR_DRAW_FAR;   /* far scenery: its low version past the draw distance's LOD line (always at 60%) */
         {   /* the editor's per-instance detail for every model (placement_lod.h; Auto keeps the character LOD rule above). Heroes and,
              * in a cinematic, movie stars are exempt: OpenCE render_objects.c:454-469 gives a movie star the highest LOD */
             placement_lod_in_t lod_in = {
                 .mode = mode, .lod = placement_lod(pl), .exempt = m->hero || (cinema_mode && pl->movie_star),
-                .character = m->character, .auto_low = actor_tris_low || dist2 > ACTOR_LOW_DISTANCE * ACTOR_LOW_DISTANCE,
+                .character = m->character && !char_floor,   /* a character with a floor: OpenCE's switch above decides, never the 12 wu / 5000 triangle rule */
+                .auto_low = actor_tris_low || dist2 > ACTOR_LOW_DISTANCE * ACTOR_LOW_DISTANCE,
                 .list_full = choice.list_full,
             };
             mode = placement_lod_mode(&lod_in);
         }
         if (mode == IMPOSTOR_DRAW_FAR && far_scenery(pl) && impostor_camera_inside(pl->r, pl->pos, pl->scale, m->lo, m->hi, cam))
             mode = IMPOSTOR_DRAW_NEAR;   /* the camera is inside the model (a30 start in pod_of_death): its low LOD has no interior, so the near one (docs/VEHICLES.md) */
+        const int counted_char = !translucent && m->character && !m->hero && !pl->vehicle;
+        if (counted_char) {
+            if (mode == IMPOSTOR_DRAW_NEAR) char_near++;
+            else if (mode == IMPOSTOR_DRAW_FAR) char_far++;
+            else if (mode == IMPOSTOR_DRAW_CARD) char_card++;
+            if (show_stats == 2 && floor_near && mode == IMPOSTOR_DRAW_NEAR) {   /* VERBOSE only: what the port's rules alone would have chosen */
+                impostor_choice_t without = choice;
+                without.floor_near = 0;
+                const int old = impostor_choose(&without);
+                char_kept += old == IMPOSTOR_DRAW_CARD || old == IMPOSTOR_DRAW_FAR || actor_tris_low || dist2 > ACTOR_LOW_DISTANCE * ACTOR_LOW_DISTANCE;
+            }
+        }
         if (!translucent && shadow_cap && mode != IMPOSTOR_DRAW_NONE && shadow_caster(m, pl) &&   /* drawn as a mesh or a card: it casts (render_object) */
             !pl->seated && !(pl->actor >= 0 && pl->actor < GP_MAX_ACTORS && actor_vehicle[pl->actor]))   /* a rider: the vehicle's shadow only (user 2026-10-21) */
             shadow_enqueue(placement_order[k].i, dist2, cinema_mode && pl->movie_star ? 1e30f : 2.0f * choice.radius_px);
@@ -9028,6 +9061,7 @@ static void draw_models(int translucent) {
             fairy_capture(m, pl, placement_order[k].i);   /* FAIRY: the nearest characters' feet, the opaque pass order (nearest first) */
         if (m->ta) texanim_object(m, pl, placement_order[k].i);   /* texanim.h: this object's function values for its animated shaders */
         uint32_t tris_before = frame_triangles;
+        const uint32_t verts_before = frame_vertices;
         const uint32_t parts_before = prof_parts;   /* ASSETS tier: did this placement draw a part */
         draw_fade = fade < 1.0f ? fade : 0.0f;
         const int enemy_ship = !cinema_mode && pl->vehicle && m->enemy_ship;
@@ -9096,6 +9130,7 @@ static void draw_models(int translucent) {
         draw_no_far = 0;
         draw_matcap = draw_veh_matcap = 0;
         if (pl->vehicle || pl->seated) vehicle_tris_frame += frame_triangles - tris_before;   /* the stats box: what the vehicles and their riders cost */
+        if (counted_char) char_verts += frame_vertices - verts_before;   /* VERBOSE CHARS */
         if (!translucent && show_stats == STATS_ASSETS && prof_parts != parts_before) asset_stats_instance(&asset_stats, m->tag, mode == IMPOSTOR_DRAW_FAR);
         if (!translucent) {
             uint32_t tris = frame_triangles - tris_before;
@@ -11740,7 +11775,11 @@ static void verbose_build(float y) {
              hud_prof_f[0]*.001f,hud_prof_f[1]*.001f,hud_prof_f[2]*.001f,hud_prof_f[3]*.001f,hud_prof_f[4]*.001f,hud_prof_f[5]*.001f,
              hud_prof_f[6]*.001f,hud_prof_f[7]*.001f,(unsigned long)hud_pips_f);
     vb_row(y+196,line);
-    y+=210;
+    /* CHARS: the non-hero characters of the last opaque pass (draw_models character_floor): near / far / card, near kept by the floor, their list vertices */
+    snprintf(line,sizeof(line),"CHARS near %lu far %lu card %lu  floor kept %lu  verts %lu  latch %d",(unsigned long)char_near,(unsigned long)char_far,
+             (unsigned long)char_card,(unsigned long)char_kept,(unsigned long)char_verts,actor_tris_low);
+    vb_row(y+210,line);
+    y+=224;
     unsigned long worst=prof_worst_ms;
     /* POSE: the posed node-sphere cull (pose_cull_setup) of the render before. cull = placements skipped whole / tested, parts skipped and the vertices in them
      * (not in DRAW transformed), inside = tested placements wholly inside the view (vertex loop without outcodes would apply; counted at VERBOSE only), cine = cutscene clip placements

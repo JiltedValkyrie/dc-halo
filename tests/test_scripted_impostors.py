@@ -90,6 +90,7 @@ static int select_card(int cinema_mode, int loading_bsp, int vehicle, int script
     void *motion=animated_atlas&&placement_may_card(m,pl)?(void*)1:0;   /* level.c placement_motion: a Card placement's clip */
     int translucent=0,posed=scripted,lod_pressure=0,posed_device=0;   /* posed_device: level.c draw_models, a machine off its bind pose */
     int halo_lod_far=0;   /* level.c draw_models: a Halo LOD model (the Chief) below its OpenCE far cutoff; this fixture has no Chief (the copied initializer reads it) */
+    int floor_near=0;   /* level.c draw_models: a character inside its near floor (character_floor); this fixture's models have no far head */
     (void)loading_bsp;
     int reach_fades; float object_reach_wu = object_reach_rule(m, pl, &reach_fades); (void)reach_fades;   /* level.c draw_models: the choice reads it for beyond_mesh */
     unsigned verts_left=2000,floor=0,start=2000;

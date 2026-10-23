@@ -176,6 +176,7 @@ the crc keeps the impostor and scripted cards (baked from models.pak) valid at e
 | | | medium (Balanced) | 910 | 834 (1073 game vertices from 1177) | signed off with the high |
 | | | low (Performance) | 594 | 570 (hands mitts, boots flatter) | signed off 2026-10-22: "looks fine" |
 | | | super low (far, every tier) | 352 | at most 256 (all permutations 1072 -> 662; seams and bones locked, the outline may move 4 cm) | signed off 2026-10-22: "It looks incredible" |
+| | | super low, the two capped heads (head_marcus_cap, sgt_johnson) | 88 | **not used** (`convert_models.py CUT_REJECTS`): the cut folded the 30-triangle cap into 16, "a pointy white hat" (user report 2026-10-22); Halo's own super low head is drawn | 2026-10-22, lead's go |
 
 The blob a load reads (`models.json` `character_tiers`, a10): Performance 100,800 bytes, Balanced 120,480, Fidelity / Xtreme 126,976, against
 134,848 for the one machine cut (QEM) of the super high before; every BSP that loads the marine has a 7,872 byte lower floor. **Departure.** OpenCE picks a geometry per region permutation every frame from the projected size

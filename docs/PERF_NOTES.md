@@ -2132,3 +2132,62 @@ Boot checks: a10 cryo/bridge cutscene, Balanced: the Chief's armour and Cortana 
 **Why.** mkdcdisc 0.0.4 lays a map's files out alphabetically (`anims.pak, audio/, bitmaps.pak, bsp/, ...`), so one BSP load seeks across the whole map block (plan: [plans/DISC_LOAD_PLAN.md](plans/DISC_LOAD_PLAN.md) D2).
 **Change.** `tools/disc_sort.py` writes `<image>.sort.txt` (one weight per staged file, load order: boot files, then per map the campaign-start files, each BSP's files in scenario order, the paks, sfx, the streams last); `make disc` passes it as `-S`. Kill switch `DISC_SORT=0` (the old alphabetical order). The runtime and the file formats are unchanged.
 **Numbers: BOOT PENDING.** No gain is claimed. A/B: two images of the same build, `DISC_SORT=1` (default) and `DISC_SORT=0`, the same walk as above; the `LOADTIME` rows (disc reads, KB, ms per phase) differ only by seek time, the KB must match.
+
+## Character near floor (2026-10-22, 66; the lead's go on the user's rulings; boot pending)
+
+**Why.** The user, on a10's hangar cutscene (two rows of armoured marines close to the camera, blocky heads, "a pointy white hat"): "Far is way too
+scary for LOD low... never show that up close"; her ruling of the same day: the far model never up close. Two port rules drew the far mesh (super
+low) at any range: the 2026-10-18 character LOD rule (above: `actor_tris_low`, the WHOLE frame over 5000 triangles, world included, turns every
+non-hero character far; 20 marines at the low cut are 11,160 triangles alone and 20 at the far cut plus the hangar stay over 4000, so the latch
+never let go, at every OBJECT DETAIL value, cutscenes included) and OBJECT DETAIL Performance in gameplay (`all_cards` + `always_far`: every
+actor a card or its far mesh at any range, so the signed-off Performance low cut was never drawn in gameplay).
+
+**OpenCE.** `source/models/models.c:1046-1050` render_model walks the geometry slots from the highest down while the projected diameter is below
+the slot's `detail_cutoff_pixels`; super low (index 0) only below `detail_cutoff_pixels[1]`; `:991` draws nothing below `[0]`;
+`render/render_objects.c:454-465` object_get_level_of_detail_pixels measures the bounding sphere's diameter (a cinematic movie star REAL_MAX).
+The tag's cutoffs (Invader names the fields in reverse): marines 30 px, Elites, Grunts, Jackals 50 px; crewman, pilot, hunter, engineer, monitor,
+captain_ingame, fatigues 0 (one geometry in every slot); the Flood combat forms reach only their medium (their index 1 cutoff is 0).
+
+**Change (moves the port TOWARD OpenCE).** `convert_models.py CHARACTER_FLOOR`: a non-hero biped model with `detail_cutoff_pixels[1] > 0` gets
+a far head in its DCMD tier table (`model_tier.h`: far_pixels = that cutoff, radius = the biped's bounding radius, one -1 word per permutation,
+so no tier geometry). `level.c draw_models`: `character_floor` + `model_tier_far` = OpenCE's switch; inside it (`floor_near`) impostor_choose
+gives no card from the port's own rules (Performance all_cards, the card distance, size and budget cards) and no far mesh (always_far, the budget
+half, LOD pressure), and the character LOD rule (12 wu / 5000 triangles) is off for these characters (`placement_lod_in_t.character` 0). Past it:
+super low, or a card where the port's rules pick one. Still deciding inside the floor: a forced card (REPRESENTATION card), the mesh range
+(`beyond_mesh`, the DRAW DISTANCE), a full list (`list_full`: keep_far / shooters keep the lowest mesh), the editor's per-instance HIGH / LOW.
+The Chief and the vehicles keep their path (`halo_lod_far` forces the far mesh). Models without the head (cutoff 0) keep every old rule.
+
+| Model (bipd bounding radius, cutoff) | Floor (focal 457, 35 degree half field) |
+| --- | ---: |
+| marine, armoured marine (0.40 wu, 30 px) | 12.2 wu |
+| Elite (0.44, 50) | 8.0 wu |
+| Grunt (0.48, 50) | 8.8 wu |
+| Jackal (0.45, 50) | 8.2 wu |
+
+Screen size of a marine (bounding diameter / about 0.6 wu standing): 2 wu 183 / 137 px, 5 wu 73 / 55, 8 wu 46 / 34, 10 wu 37 / 27, 12.2 wu 30 / 22,
+15 wu 24 / 18, 20 wu 18 / 14, 30 wu 12 / 9, 40 wu 9 / 7.
+
+**Cost (estimates; SH4 2.4-3.2 us per model vertex, Boot C/D).** Blobs as built (a10, base permutation of each region, triangles / list vertices):
+armoured marine Performance low cut 558 / 708, Balanced medium cut 834 / 1069, Fidelity high cut 1018 / 1196, far cut 258 / 434; marine (QEM
+near) 1008 / 785 vs far 314 / 385; Elite 1199 / 1302 vs 368 / 795; Grunt 1204 / 1289 vs 344 / 440; Jackal 1258 / 1662 vs 597 / 832.
+
+| Hangar, 20 armoured marines inside the floor | Triangles | Vertices | vs all far |
+| --- | ---: | ---: | ---: |
+| all far (before) | 5,160 | 8,680 | |
+| Performance (low cut) | 11,160 | 14,160 | +5,480 = +13-18 ms |
+| Balanced (medium cut) | 16,680 | 21,380 | +12,700 = +30-41 ms |
+| Fidelity / Xtreme (high cut) | 20,360 | 23,920 | +15,240 = +36-49 ms |
+
+Piece B (distance bands: Halo's low between 5 wu and the floor) is the planned buy-back for Balanced and up. Crewmen (the opening bridge) do not
+change: their one geometry is near and far. **VERBOSE** gains a CHARS row (both modes): non-hero characters of the last opaque pass drawn near /
+far / card, how many near ones the floor kept (the port's rules alone would have drawn them far or as a card), their list vertices, and the
+latch: the boot report shows what the floor costs.
+
+**Also (the hat).** The pointy white hat is the armoured marine's far HAND CUT of the two capped heads (geometries 35 head_marcus_cap and 60
+sgt_johnson: the 30-triangle cap folded into 16). `convert_models.py CUT_REJECTS` leaves those two cuts out, so Halo's own super low head is
+drawn (88 triangles each, +30 / +30 on those two perms); [PROP_REDUCTIONS.md](PROP_REDUCTIONS.md). Not the cause: the eyes shader's UV blink
+(`eyes_marcus`, v by 'a out' x -0.06): Bungie's capped heads put most of the head on that shader in every slot below super high, and OpenCE moves
+every triangle of the shader, so it stays as OpenCE draws it.
+
+**Needs** a rebuild of every map's models (the far head is a few dozen bytes per character model; the model crc changes, so the impostor
+cards and scripted cards rebake) and a boot: VERBOSE CHARS and FRAME in a10's hangar and bridge at Performance and Balanced.
