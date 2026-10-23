@@ -44,8 +44,8 @@ typedef struct {
     int anti_aliasing;    /* VIDEO_AA_*: OpenCE port display.anti_aliasing; 2X is the PVR's horizontal supersample (level.c level_pvr_fsaa). QUALITY
                            * sets 2X on every preset (the user's ruling 2026-10-20, Performance included 2026-10-20); applied when a level starts, like the resolution */
     int frame_rate;       /* FRAME RATE (VIDEO_FPS_*): 0 = 30 CAP (the default, OpenCE's rate), 1 = UNCAPPED. Not a QUALITY knob (no preset sets it). HALOCFG v34: byte 319 bit 7. level.c video_apply_options -> frame_pace.h */
-    int chest_motion;     /* CHEST MOTION, VIDEO_CHEST_*: Cortana's chest springs (src/secondary_motion.h JIG_MODE_*, level.c jig_prepare); HIGH by default (the user
-                           * 2026-10-22, "full DOA2"). Not a QUALITY knob: no preset sets it and changing it never reads CUSTOM. Bits 1-2 of the ARMOUR DETAIL byte (HALOCFG v35) */
+    int age;              /* AGE 0..99 (0 = OFF; user 2026-10-22, "the DOA2 age slider"): a GENERAL intensity setting, stored in its own byte (HALOCFG v38); today it drives
+                           * CHEST MOTION (secondary_motion.h age_to_chest, level.c jig_prepare). Default 30. Not a QUALITY knob: no preset sets it and changing it never reads CUSTOM */
     int armour_detail;    /* the Chief's detail map (OpenCE soso detail on his armour and first person hands, level.c draw_hero_detail); QUALITY: Performance
                            * off, Balanced and up on (the user's ruling 2026-10-21). Inside DETAIL DISTANCE like every detail layer */
 } video_t;
@@ -67,7 +67,7 @@ enum { VIDEO_TAB_DISPLAY, VIDEO_TAB_WORLD, VIDEO_TAB_OBJECTS, VIDEO_TAB_REFLECTI
 typedef enum {
     VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_HUD_MARGIN, VROW_DEFAULTS,    /* DISPLAY */
     VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE,                             /* WORLD */
-    VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_CHEST_MOTION, /* OBJECTS */
+    VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE, /* OBJECTS: the CHEST MOTION row (AGE) */
     VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, /* REFLECTIONS */
     VROW_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING                                                   /* EFFECTS */
 } video_row_id_t;
@@ -135,10 +135,9 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_LIGHTING_LIGHTS_FULL 3   /* LIGHTS with no cap on the walls a lamp lights (the Xtreme preset; user ruling 2026-10-21; HALOCFG v26) */
 #define VIDEO_LIGHTING_COUNT 4
 #define VIDEO_LIGHTING_DEFAULT VIDEO_LIGHTING_LIGHTMAP
-#define VIDEO_CHEST_OFF 0      /* CHEST MOTION values (= secondary_motion.h JIG_MODE_*): off, NORMAL (realistic), HIGH (the exaggerated one, the default) */
-#define VIDEO_CHEST_NORMAL 1
-#define VIDEO_CHEST_HIGH 2
-#define VIDEO_CHEST_COUNT 3
+#define VIDEO_AGE_OFF 0        /* AGE (video_t.age): 0 is off, 1..99 the setting (the CHEST MOTION row's slider); the default is 30 */
+#define VIDEO_AGE_DEFAULT 30
+#define VIDEO_AGE_MAX 99
 #define VIDEO_SHADOW_COUNT 13
 #define VIDEO_SHADOW_CAST 4         /* "16 CAST" */
 #define VIDEO_SHADOW_VOLUME_4 5     /* "4 VOLUME": the Balanced preset's (HALOCFG v24) */
@@ -239,7 +238,8 @@ typedef struct {
                                  * 8 SAVE, then abandon: XTREME picked in a running game (the host saves; saved -> it runs 4, not saved -> menu_save_failed and the game goes on) */
     int save_present, save_map, save_difficulty, save_won;   /* a campaign save on the VMU (main.c reads its header): the CAMPAIGN page then offers CONTINUE */
     unsigned previous, direction;
-    uint64_t repeat_at;
+    uint64_t repeat_at, hold_since;   /* hold_since: when the held direction started */
+    uint32_t held_ms;                 /* how long it has been held (a number slider steps faster after 700 ms: menu.c MENU_SLIDER_FAST_MS) */
 } menu_t;
 
 void menu_init(menu_t *menu);

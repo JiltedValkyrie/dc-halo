@@ -3610,7 +3610,8 @@ static model_detail_queue_t model_detail_queue[MODEL_DETAIL_MAX];
 static uint32_t model_detail_count;
 static anim_mat_t model_detail_skin[MODEL_DETAIL_SKIN_SLOTS][ANIM_MAX_NODES];
 static uint32_t model_detail_skin_used;
-static int chest_motion = JIG_MODE_HIGH;   /* VIDEO CHEST MOTION (video_apply_options): Cortana's chest springs (secondary_motion.h), JIG_MODE_OFF / NORMAL / HIGH */
+static float jig_viewer_scale = 1.0f;   /* 1 in the game, JIG_VIEWER_SCALE in DREAMCAST MAGIC (jig_set_viewer_scale) */
+static int chest_age = JIG_AGE_DEFAULT;   /* AGE (video_apply_options, jig_set_age): 0 off, 1..99 how lively Cortana's chest springs are (secondary_motion.h age_to_chest) */
 static int armour_detail = 1;   /* VIDEO ARMOUR DETAIL (video_apply_options): the Chief's and his hands' detail layer */
 static int fp_arms_detail;      /* draw_viewmodel's opaque pass drew the hands this frame (draw_hero_detail lays them again) */
 static uint32_t prof_hero_detail, hero_detail_f;   /* VERBOSE DRAW chief: TR list vertices the Chief's detail layer sent */
@@ -6157,7 +6158,11 @@ static inline __attribute__((always_inline)) void part_vertices(const model_t *m
             if (loaded) { shz_xmtrx_load_3x4(&c->node[0]); loaded = 0; }
             p = shz_xmtrx_transform_point3(shz_vec3_init(vs[0], vs[1], vs[2]));
         }
-        if (jig && vb[15]) p = shz_vec3_add(p, shz_vec3_scale(vs[1] >= 0.0f ? jigl : jigr, (float)vb[15]));   /* CHEST MOTION (additive Cortana parts only: the pad byte is her weight; posed or bind pose) */
+        if (jig && vb[15]) {   /* CHEST MOTION (additive Cortana parts only: the pad byte is her weight; posed or bind pose): the left offset for the bind y > 0, the right for y < 0, a smoothstep
+                                * across the middle (|y| < 0.004 u) so the two springs never tear the cleavage apart */
+            const float side = shz_saturatef(vs[1] * 125.0f + 0.5f);
+            p = shz_vec3_add(p, shz_vec3_scale(shz_vec3_lerp(jigr, jigl, side * side * (3.0f - 2.0f * side)), (float)vb[15]));
+        }
         float *o = &xf[i * XF_STRIDE];
         shz_dcache_alloc_line(o);   /* all eight floats of this 32 B record are written below */
         o[0] = p.x; o[1] = p.y; o[2] = p.z;
@@ -7079,11 +7084,15 @@ static jig_state_t *jig_state_of(int index) {
     jig_reset(&jig_pool[victim].st);
     return &jig_pool[victim].st;
 }
+/* AGE live (the viewer's MORE panel row, video_apply_options): 0 off, 1..99. */
+static void jig_set_age(int age) { chest_age = age < 0 ? 0 : age > JIG_AGE_MAX ? JIG_AGE_MAX : age; }
+/* DREAMCAST MAGIC: gain and soft limit times this (JIG_VIEWER_SCALE on entering the viewer, 1 on leaving it); the turn gain stays. */
+static void jig_set_viewer_scale(float scale) { jig_viewer_scale = scale < 0.0f ? 0.0f : scale > 1.0f ? 1.0f : scale; }
 static void jig_prepare(const model_t *m, const placement_t *pl, int index, const anim_mat_t *skin) {
     jig_pending = 0;
     if (!m->cortana || m->nodes <= JIG_CHEST_NODE) return;
     jig_state_t *st = jig_state_of(index);
-    if (!chest_motion) { jig_reset(st); return; }
+    if (chest_age <= 0) { jig_reset(st); return; }
     /* the chest node's pose; no skin (the bind pose: the viewer with no clip) is the identity, so the placement's own moves and turns still drive it */
     static const float bind[12] = { 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 };
     const float *S = skin ? skin[JIG_CHEST_NODE].elem : bind;   /* columns: the images of the bind axes; 9..11 the translation */
@@ -7095,7 +7104,10 @@ static void jig_prepare(const model_t *m, const placement_t *pl, int index, cons
         anchor[i] = pl->pos[i] + pl->scale * (pl->r[i * 3] * ax + pl->r[i * 3 + 1] * ay + pl->r[i * 3 + 2] * az);
         for (int c = 0; c < 3; c++) rot[i * 3 + c] = pl->r[i * 3] * S[c * 3] + pl->r[i * 3 + 1] * S[c * 3 + 1] + pl->r[i * 3 + 2] * S[c * 3 + 2];
     }
-    jig_update(st, anchor, rot, pl->scale < 0.0f ? -pl->scale : pl->scale, texanim_ms, chest_motion);
+    jig_params_t jp = jig_age_params(chest_age);
+    jp.gain *= jig_viewer_scale;
+    jp.limit *= jig_viewer_scale;
+    jig_step(st, anchor, rot, pl->scale < 0.0f ? -pl->scale : pl->scale, texanim_ms, &jp);
     if (jig_amount(st) <= JIG_REST) return;
     for (int k = 0; k < 2; k++) {
         float off[3];
@@ -7106,6 +7118,8 @@ static void jig_prepare(const model_t *m, const placement_t *pl, int index, cons
 }
 #else
 static void jig_prepare(const model_t *m, const placement_t *pl, int index, const anim_mat_t *skin) { (void)m; (void)pl; (void)index; (void)skin; jig_pending = 0; }
+static void jig_set_age(int age) { (void)age; }
+static void jig_set_viewer_scale(float scale) { (void)scale; }
 #endif
 
 /* scnr local_north (scenario_definitions.h:253), read once from tags.pak: the struct is 3 tag references (16 each), the sky block (12),
@@ -12135,7 +12149,7 @@ static void video_apply_options(const video_t *video) {
     flash_objects = video ? video->flash_objects != 0 : 1;
     flash_models = flash_objects;
     armour_detail = video ? video->armour_detail != 0 : 1;
-    chest_motion = video ? (video->chest_motion <= JIG_MODE_OFF ? JIG_MODE_OFF : video->chest_motion >= JIG_MODE_HIGH ? JIG_MODE_HIGH : JIG_MODE_NORMAL) : JIG_MODE_HIGH;
+    jig_set_age(video ? video->age : JIG_AGE_DEFAULT);
     surf_layers = video && video_preset_of(video) == VIDEO_PRESET_PERFORMANCE ? 1 : 2;   /* beach surf: one layer on Performance */
     tex_cap_on = video && (video_preset_of(video) == VIDEO_PRESET_PERFORMANCE || (WIDE_TEXCAP && screen_wide));   /* 128 px actors + landscape: Performance, and 768x480 (its pool is 453 KB smaller) (texcap.h) */
     detail_far = video_detail_distance[video_option(video ? video->detail_distance : -1, VIDEO_DETAIL_DISTANCE_COUNT,
@@ -19884,6 +19898,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
     memset(counts, 0, sizeof(counts));
     tex_cap_on = 0;
     gallery_on = 1;
+    jig_set_viewer_scale(JIG_VIEWER_SCALE);   /* the chest amplitude is 10 % of what AGE gives; the AGE itself is the player's (gallery.h) */
     gallery_bias = 0;
     gallery_ss = 1;
     fog_on = 0;
@@ -20058,6 +20073,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
     vmu_text_restore();
     loading_set_tick(NULL);
     gallery_on = 0;
+    jig_set_viewer_scale(1.0f);
     gallery_bias = 0;
     gallery_ss = 0;
     space_exterior = 0;

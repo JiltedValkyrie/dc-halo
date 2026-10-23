@@ -69,7 +69,7 @@ const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT] = { 12.0f, 16.0f,
 const video_row_id_t video_tab_rows[VIDEO_TABS][VIDEO_TAB_MAX_ROWS] = {
     { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_HUD_MARGIN, VROW_DEFAULTS },
     { VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE },
-    { VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_CHEST_MOTION },
+    { VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE },
     { VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
     { VROW_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING },
 };
@@ -138,7 +138,7 @@ void video_apply_preset(video_t *v, int preset) {
 static void video_defaults(menu_t *m) {
     m->video.widescreen = 0;
     m->video.hud_margin = HUD_MARGIN_DEFAULT;
-    m->video.chest_motion = VIDEO_CHEST_HIGH;
+    m->video.age = VIDEO_AGE_DEFAULT;
     video_apply_preset(&m->video, VIDEO_PRESET_DEFAULT);
 }
 
@@ -190,7 +190,7 @@ void menu_sanitize(menu_t *m) {
     m->video.reflection_distance = clamp(m->video.reflection_distance, 0, VIDEO_REFLECTION_DISTANCE_COUNT - 1);
     m->video.anti_aliasing = clamp(m->video.anti_aliasing, 0, VIDEO_AA_COUNT - 1);
     m->video.armour_detail = m->video.armour_detail != 0;
-    m->video.chest_motion = clamp(m->video.chest_motion, 0, VIDEO_CHEST_COUNT - 1);
+    m->video.age = clamp(m->video.age, 0, VIDEO_AGE_MAX);
     m->video.frame_rate = clamp(m->video.frame_rate, 0, VIDEO_FPS_COUNT - 1);
     video_wide_fix(&m->video);
 }
@@ -308,6 +308,7 @@ menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
     return sound;
 }
 
+#define MENU_SLIDER_FAST_MS 700   /* a number slider (AGE): after this long a held LEFT / RIGHT steps 5 */
 static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     unsigned pressed = input & ~m->previous;
     unsigned direction = input & (INPUT_UP|INPUT_DOWN|INPUT_LEFT|INPUT_RIGHT);
@@ -321,11 +322,13 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     if (direction != m->direction) {
         movement = direction;
         m->repeat_at = now + 400;
+        m->hold_since = now;
     } else if (direction && now >= m->repeat_at) {
         movement = direction;
         m->repeat_at = now + 140;
     }
     m->direction = direction;
+    m->held_ms = direction ? (uint32_t)(now - m->hold_since) : 0;
     if (m->page == PAGE_VIDEO && (pressed || movement)) m->video_notice[0] = 0;
     if (m->page == PAGE_HELP) {   /* a modal screen: A or B closes it (the player_help widget's single button) */
         int last = menu_help_lines(m->help) - MENU_HELP_VISIBLE;
@@ -564,7 +567,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             }
             case VROW_DEFAULTS:   /* every video option, on every tab */
                 if (!accept) return MENU_SILENT;
-                { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.chest_motion = VIDEO_CHEST_HIGH; pending.frame_rate = VIDEO_FPS_CAP30;
+                { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.age = VIDEO_AGE_DEFAULT; pending.frame_rate = VIDEO_FPS_CAP30;
                   video_apply_preset(&pending, VIDEO_PRESET_DEFAULT); video_request(m, &pending, 0); }
                 break;
             case VROW_DRAW_DISTANCE:
@@ -595,9 +598,15 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 }
                 break;
             case VROW_ARMOUR_DETAIL: m->video.armour_detail ^= 1; break;
-            case VROW_CHEST_MOTION:
-                if (!step_option(&m->video.chest_motion, VIDEO_CHEST_COUNT, movement, accept)) return MENU_SILENT;
+            case VROW_AGE: {   /* a number slider: LEFT / RIGHT step 1 (5 after the direction was held 700 ms), stop at OFF and 99; A toggles OFF / the default */
+                if (horizontal) {
+                    const int step = m->held_ms >= MENU_SLIDER_FAST_MS ? 5 : 1;
+                    const int next = clamp(m->video.age + ((movement & INPUT_LEFT) ? -step : step), 0, VIDEO_AGE_MAX);
+                    if (next == m->video.age) return MENU_SILENT;
+                    m->video.age = next;
+                } else m->video.age = m->video.age ? VIDEO_AGE_OFF : VIDEO_AGE_DEFAULT;
                 break;
+            }
             case VROW_WALL_REFLECTIONS:
                 {   /* the five values in cost order (video_wall_order): step the position, store the value */
                     int pos = 0;

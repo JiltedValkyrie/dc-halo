@@ -1,4 +1,4 @@
-/* Cortana's chest secondary motion ("CHEST MOTION" OFF / NORMAL / HIGH): two independent damped springs, the left and the right breast, driven by the
+/* Cortana's chest secondary motion ("CHEST MOTION", driven by the AGE setting 0..99, 0 = OFF): two independent damped springs, the left and the right breast, driven by the
  * posed chest's own acceleration. Portable (no KOS / PVR), host tested by tests/secondary_motion_test.c; the design curves come from the same model
  * (C:\halo_recovery\cortana_jiggle\v2\jig2_sim.py, jig2_curves.png). level.c owns the states (one per Cortana placement), calls jig_update once per frame
  * per placement with the posed chest and adds jig_offset_model() of the vertex's side to the vertices her mesh weighted for it (the vertex pad byte,
@@ -13,6 +13,13 @@
  * a_chest the chest anchor's acceleration, w / alpha the chest's angular velocity / acceleration, r the breast's centre from the anchor (left and right
  * mirrored, so a turn twists them against each other). Everything comes from the posed chest node in WORLD space divided by the placement scale (model
  * units), never the camera: a clip's steps, starts, stops, landings, crouches, flinches, and the placement's own moves and turns (the viewer's turn).
+ * AGE (user 2026-10-22: "the DOA2 age slider"; a general intensity setting, today it drives this): jig_age_params(age) maps AGE 1..99 to the three numbers that set
+ * how lively the springs are (gain, turn gain, soft limit), log-linear between four anchors, monotone, nothing above 99:
+ *     AGE 1    barely moves (3 % of AGE 30)
+ *     AGE 30   the v2 NORMAL amplitude, the game's default: gain 1.0, turn gain 2.5, soft limit 18 % of her chest width (walk 9 %, a 240 deg/s snap stop 6 %)
+ *     AGE 50   the original v1 amount (5 % of her height): calibrated against the v1 header (D-Pad snap stop and landing within 1 %)
+ *     AGE 99   the v2 HIGH amplitude: gain 2.2, turn gain 10, soft limit 45 %
+ * DREAMCAST MAGIC applies JIG_VIEWER_SCALE (10 %) to gain and soft limit on top of whatever AGE gives (level.c jig_set_viewer_scale; the turn gain is not scaled).
  * The breasts' frequencies and damping differ a little, so they drift out of step. What is shown is a soft limit of the state, L tanh(x / L): a big kick
  * stays smooth, nothing is clamped hard.
  * Time is the caller's clock in milliseconds that stands still while the game is paused: no elapsed time, no step, the springs are frozen where they are.
@@ -21,6 +28,7 @@
 #ifndef SECONDARY_MOTION_H
 #define SECONDARY_MOTION_H
 
+#include <math.h>
 #include <stdint.h>
 
 #include <sh4zam/shz_sh4zam.h>
@@ -37,12 +45,14 @@
  *   damping ratio         0.12    0.15     3-5 visible bounces, settled in about 1.5-2 s
  *   axis gain             x 0.55, y 0.7, z 1.0
  *   centre from anchor    x 0.006, y +-0.009, z 0 (model units)
- *   mode                  gain   turn gain   soft limit (fraction of chest width 0.036)   simulated peaks (HIGH): snap stop after a 240 deg/s turn
- *   NORMAL                1.0    2.5         0.18                                          side 40%, walk 18%, run 36%, jump landing 44% of chest width
- *   HIGH                  2.2    10.0        0.45                                          (NORMAL: 8 / 8 / 15 / 18%) */
-#define JIG_MODE_OFF 0
-#define JIG_MODE_NORMAL 1
-#define JIG_MODE_HIGH 2
+ *   AGE anchors           gain    turn gain   soft limit (fraction of chest width 0.036)   (the table of peaks: docs/CONTROLS.md, printed by tests/secondary_motion_test.c)
+ *   1                     0.030   2.5         0.0054
+ *   30  (default)         1.000   2.5         0.18        (the v2 NORMAL)
+ *   50                    1.100   8.4         0.25        (the v1 amount)
+ *   99  (the top)         2.200   10.0        0.45        (the v2 HIGH) */
+#define JIG_AGE_MAX 99
+#define JIG_AGE_DEFAULT 30
+#define JIG_VIEWER_SCALE 0.10f     /* DREAMCAST MAGIC: gain and soft limit times this, whatever AGE says (user 2026-10-22: "reduce the amount in the model viewer to 10 %") */
 #define JIG_FREQ_LZ 2.6f
 #define JIG_FREQ_LY 2.2f
 #define JIG_FREQ_LX 3.0f
@@ -57,20 +67,26 @@
 #define JIG_ARM_X 0.006f           /* the breast's centre from the chest anchor (model units): forward, side (left +, right -), up */
 #define JIG_ARM_Y 0.009f
 #define JIG_ARM_Z 0.0f
-#define JIG_GAIN_NORMAL 1.0f
-#define JIG_TURN_NORMAL 2.5f
-#define JIG_LIMIT_NORMAL 0.18f
-#define JIG_GAIN_HIGH 2.2f
-#define JIG_TURN_HIGH 10.0f        /* she wants the D-Pad snap stop to "bounce hard": the 240 deg/s turn + 50 ms stop gives a 40% side peak (the sim's 8.5: the
-                                    * per-frame differences here spread the 50 ms stop over three frames) */
-#define JIG_LIMIT_HIGH 0.45f
+#define JIG_AGE_ANCHORS 4
+#define JIG_G1 0.03f               /* AGE 1: 3 % of AGE 30 */
+#define JIG_T1 2.5f
+#define JIG_L1 0.0054f
+#define JIG_G30 1.0f               /* AGE 30, the default: v2 NORMAL */
+#define JIG_T30 2.5f
+#define JIG_L30 0.18f
+#define JIG_G50 1.1f               /* AGE 50: the v1 amount (calibrated: D-Pad snap stop side 19.3 % of the chest width, landing 25 %) */
+#define JIG_T50 8.4f
+#define JIG_L50 0.25f
+#define JIG_G99 2.2f               /* AGE 99: v2 HIGH, nothing above it */
+#define JIG_T99 10.0f
+#define JIG_L99 0.45f
 #define JIG_CHEST_W 0.036f         /* her chest width at the bust (the retargeted H2 mesh, the torso without the arms), model units */
 #define JIG_HEIGHT 0.18f           /* her height in model units (0.182): the cut test's scale */
 #define JIG_CHEST_NODE 6           /* the rig's bip01 spine1 (same node table in a10 / d40 cortana and b40 / c40 halo_enhanced) */
 #define JIG_BIND_X 0.0f            /* the chest's centre in the bind pose, model units: the anchor is the pose of this point */
 #define JIG_BIND_Y 0.0f
 #define JIG_BIND_Z 0.130f
-#define JIG_PAD (JIG_LIMIT_HIGH * JIG_CHEST_W)   /* the farthest a weighted vertex moves (model units): the pose cull's node spheres grow by it */
+#define JIG_PAD (JIG_L99 * JIG_CHEST_W)   /* the farthest a weighted vertex moves (model units): the pose cull's node spheres grow by it */
 /* ---- the safety bounds ---- */
 #define JIG_CUT_H 0.60f            /* a jump of the anchor of more than this many body heights in one update is a cut */
 #define JIG_CUT_COS (-0.17f)       /* a rotation of the chest by more than about 100 degrees in one update is a cut */
@@ -86,7 +102,7 @@ typedef struct {
     float u[3];               /* the anchor's velocity, model units per second (world / scale) */
     float w[3];               /* the chest's angular velocity, world, radians per second */
     uint32_t ms;              /* the clock of the last update */
-    uint8_t mode;             /* the last update's mode (JIG_MODE_*): the soft limit of jig_offset_model */
+    float limit;              /* the last update's soft limit, model units (jig_offset_model) */
     uint8_t seeded;           /* p / r / ms are valid */
     uint8_t have_motion;      /* u / w are valid (a second sample was taken) */
 } jig_state_t;
@@ -97,7 +113,7 @@ static inline void jig_reset(jig_state_t *s) {
     for (int i = 0; i < 3; i++) s->p[i] = s->u[i] = s->w[i] = 0.0f;
     for (int i = 0; i < 9; i++) s->r[i] = (i % 4 == 0) ? 1.0f : 0.0f;
     s->ms = 0;
-    s->mode = JIG_MODE_HIGH;
+    s->limit = JIG_L30 * JIG_CHEST_W;
     s->seeded = s->have_motion = 0;
 }
 
@@ -110,7 +126,31 @@ static inline shz_vec3_t jig_to_chest(const float *r, shz_vec3_t v) {
     return shz_vec3_init(shz_vec3_dot(jig_col(r, 0), v), shz_vec3_dot(jig_col(r, 1), v), shz_vec3_dot(jig_col(r, 2), v));
 }
 
-static inline float jig_limit(int mode) { return (mode == JIG_MODE_NORMAL ? JIG_LIMIT_NORMAL : JIG_LIMIT_HIGH) * JIG_CHEST_W; }
+/* v0 * (v1 / v0) ^ t, exact at both ends (t 0 and 1) so a number is continuous across an anchor and monotone. libm expf / logf (three a frame, never per vertex): SH4ZAM's powf is
+ * an approximation that is off by more than the 1 AGE step between two neighbours. */
+static inline float jig_log_lerp(float v0, float v1, float t) {
+    if (v0 == v1 || t <= 0.0f) return v0;
+    if (t >= 1.0f) return v1;
+    return v0 * expf(logf(v1 / v0) * t);
+}
+
+typedef struct { float gain, turn, limit; } jig_params_t;   /* limit: fraction of her chest width */
+
+/* age_to_chest: AGE 1..99 (0 is OFF: the caller does not run the springs) to the springs' gain, turn gain and soft limit: log-linear between the anchors
+ * (value = v0 * (v1 / v0) ^ t, t the position between the two ages), so every number is continuous and grows with AGE; out of range ages clamp. */
+static inline jig_params_t jig_age_params(int age) {
+    static const float at[JIG_AGE_ANCHORS] = { 1.0f, 30.0f, 50.0f, 99.0f };
+    static const jig_params_t anchor[JIG_AGE_ANCHORS] = { { JIG_G1, JIG_T1, JIG_L1 }, { JIG_G30, JIG_T30, JIG_L30 }, { JIG_G50, JIG_T50, JIG_L50 }, { JIG_G99, JIG_T99, JIG_L99 } };
+    const float a = age < 1 ? 1.0f : age > JIG_AGE_MAX ? (float)JIG_AGE_MAX : (float)age;
+    int k = 0;
+    while (k < JIG_AGE_ANCHORS - 2 && a >= at[k + 1]) k++;
+    const float t = (a - at[k]) / (at[k + 1] - at[k]);
+    jig_params_t p;
+    p.gain = jig_log_lerp(anchor[k].gain, anchor[k + 1].gain, t);
+    p.turn = jig_log_lerp(anchor[k].turn, anchor[k + 1].turn, t);
+    p.limit = jig_log_lerp(anchor[k].limit, anchor[k + 1].limit, t);
+    return p;
+}
 
 /* tanh(t) by its Pade form, odd and saturating at +-1 (no libm on the hot path): |error| < 0.02, monotonic */
 static inline float jig_soft(float t) {
@@ -122,7 +162,7 @@ static inline float jig_soft(float t) {
 
 /* Breast b's shown offset in the chest frame, model units (the soft limit of the state). */
 static inline void jig_offset_model(const jig_state_t *s, int b, float out[3]) {
-    const float lim = jig_limit(s->mode);
+    const float lim = s->limit;
     for (int i = 0; i < 3; i++) out[i] = lim * jig_soft(s->x[b][i] / lim);
 }
 
@@ -134,13 +174,14 @@ static inline float jig_amount(const jig_state_t *s) {
 }
 
 /* One frame. anchor: the chest centre in world units; rot: the chest frame in world space (row major 3 x 3, orthonormal up to the placement scale,
- * which the caller leaves out); scale: the placement scale; ms: the clock (stands still while paused); mode: JIG_MODE_NORMAL or _HIGH. */
-static inline void jig_update(jig_state_t *s, const float anchor[3], const float rot[9], float scale, uint32_t ms, int mode) {
+ * which the caller leaves out); scale: the placement scale; ms: the clock (stands still while paused); age: AGE 1..99. */
+static inline void jig_step(jig_state_t *s, const float anchor[3], const float rot[9], float scale, uint32_t ms, const jig_params_t *params) {
     int ok = jig_finite(scale) && scale > 1e-6f;
     for (int i = 0; i < 3 && ok; i++) ok = jig_finite(anchor[i]);
     for (int i = 0; i < 9 && ok; i++) ok = jig_finite(rot[i]);
     if (!ok) { jig_reset(s); return; }
-    s->mode = (uint8_t)(mode == JIG_MODE_NORMAL ? JIG_MODE_NORMAL : JIG_MODE_HIGH);
+    const jig_params_t prm = *params;
+    s->limit = prm.limit * JIG_CHEST_W;
     const float inv_s = 1.0f / scale;
     if (s->seeded) {
         if (ms == s->ms) return;   /* no time passed (paused): frozen where it is */
@@ -154,9 +195,8 @@ static inline void jig_update(jig_state_t *s, const float anchor[3], const float
         if (shz_vec3_dot(d, d) > JIG_CUT_H * JIG_CUT_H * height * height || (tr - 1.0f) * 0.5f < JIG_CUT_COS) s->seeded = 0;
     }
     if (!s->seeded) {   /* the first sample, or a reseed: remember where she is, no push */
-        const uint8_t keep = s->mode;
         jig_reset(s);
-        s->mode = keep;
+        s->limit = prm.limit * JIG_CHEST_W;
         for (int i = 0; i < 3; i++) s->p[i] = anchor[i];
         for (int i = 0; i < 9; i++) s->r[i] = rot[i];
         s->ms = ms;
@@ -181,8 +221,7 @@ static inline void jig_update(jig_state_t *s, const float anchor[3], const float
         alpha = jig_to_chest(rot, shz_vec3_scale(shz_vec3_sub(w, shz_vec3_init(s->w[0], s->w[1], s->w[2])), inv_dt));
     }
     const shz_vec3_t wc = jig_to_chest(rot, w);
-    const float gain = mode == JIG_MODE_NORMAL ? JIG_GAIN_NORMAL : JIG_GAIN_HIGH, turn = mode == JIG_MODE_NORMAL ? JIG_TURN_NORMAL : JIG_TURN_HIGH;
-    const float lim = jig_limit(mode);
+    const float gain = prm.gain, turn = prm.turn, lim = s->limit;
     static const float axis_gain[3] = { JIG_AXIS_GAIN_X, JIG_AXIS_GAIN_Y, JIG_AXIS_GAIN_Z };
     static const float freq[2][3] = { { JIG_FREQ_LX, JIG_FREQ_LY, JIG_FREQ_LZ }, { JIG_FREQ_RX, JIG_FREQ_RY, JIG_FREQ_RZ } };
     static const float zeta[2] = { JIG_ZETA_L, JIG_ZETA_R };
@@ -212,6 +251,12 @@ static inline void jig_update(jig_state_t *s, const float anchor[3], const float
     s->w[0] = w.x; s->w[1] = w.y; s->w[2] = w.z;
     s->ms = ms;
     s->have_motion = 1;
+}
+
+/* The frame's update at an AGE: jig_step with age_to_chest(age). */
+static inline void jig_update(jig_state_t *s, const float anchor[3], const float rot[9], float scale, uint32_t ms, int age) {
+    const jig_params_t prm = jig_age_params(age);
+    jig_step(s, anchor, rot, scale, ms, &prm);
 }
 
 #endif
