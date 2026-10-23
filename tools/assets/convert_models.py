@@ -261,6 +261,38 @@ CHARACTER_TIERS = (("performance", "low"), ("balanced", "medium"), ("fidelity", 
 CHARACTER_TIER_PAKS = {"balanced": "models_b.pak", "fidelity": "models_f.pak"}
 CHARACTER_TIERS_ON = True   # main: False with --no-character-tiers (models.pak as before, empty side paks)
 CHAR_TIER_SLOT = None   # convert(): the Halo slot of the character tier being stored (convert_tiers), None: the budget rules
+# Character near floor (user rulings 2026-10-22: "Far is way too scary for LOD low... never show that up close"; docs/PERF_NOTES.md "Character near
+# floor"): every non-hero biped model (BIPED_MODELS, not HALO_LODS) whose OpenCE super-low cutoff is above 0 carries a far head in its tier table
+# (model_tier.h: one geometry word per permutation, all -1, so no tier geometry): far_pixels = detail_cutoff_pixels[1] (OpenCE models.c:1046-1050
+# draws super low, index 0, only below it; halotags names that field "high detail cutoff", the opposite order) and the biped's bounding radius
+# (render_frustum_sphere_diameter_in_pixels measures the bounding sphere). level.c draw_models then draws the near mesh above that projected
+# diameter whatever the port's card, budget and character LOD rules say (character_floor). A model whose cutoff is 0 (one geometry in every
+# slot, or flood bodies that never reach super low) gets none and keeps the port's rules.
+CHARACTER_FLOOR = True
+FLOOR_SLOT = 1   # OpenCE index of the slot above super low: its detail_cutoff_pixels is the far switch
+# Hand cuts in import/3d that are NOT used (the build falls back to Halo's own geometry): (model, region, permutation, slot). The armoured marine's
+# far cut of the two cap heads folded the cap into a point ("a pointy white hat", user report 2026-10-22); Halo's super low cap is whole (30 cap
+# triangles, the face 8 / 58). Rendered side by side in session 66's check (bake_impostors.render_view of geometries 31-35, 58, 60).
+CUT_REJECTS = {
+    "characters\\marine_armored\\marine_armored": {("head", "head_marcus_cap-101", "super low"), ("head", "sgt_johnson-100", "super low")},
+}
+
+
+def rejected_geometries(tag):
+    """The geometry indices of `tag` whose hand cut CUT_REJECTS leaves out."""
+    rejects = CUT_REJECTS.get(tag.path, set())
+    return {p[slot] for r in tag.node["regions"] for p in r["permutations"] for region, perm, slot in rejects
+            if r["name"] == region and p["name"] == perm and p[slot] >= 0}
+
+
+def floor_head(m, tag):
+    """(far_pixels, radius) of a character's near floor (CHARACTER_FLOOR), None when it gets none."""
+    if not CHARACTER_FLOOR or GALLERY or tag.index not in BIPED_MODELS or tag.path in HERO_MODELS or halo_lods_of(tag.path):
+        return None
+    far_pixels = float(tag.node[f"{SLOT_NAMES[len(SLOT_NAMES) - 1 - FLOOR_SLOT]} detail cutoff"] or 0.0)
+    radius = next((float(t.node["bounding radius"]) for t in m.tags
+                   if t.cls == "bipd" and t.node["model"] and t.node["model"].tag.index == tag.index), 0.0)
+    return (far_pixels, radius) if far_pixels > 0.0 and radius > 0.0 else None
 REFLECT = None   # reflection_materials.Session of the run (main), None: no opt-out and no catalog
 VEHICLE_MODELS = set()   # model tag indices converted with the vehicle policy (main fills it from the scenario's vehicle palette)
 VEHICLE_UNLOCK = set()   # vehicle models whose first pass left more than VEHICLE_MAX_TRIANGLES near: converted again with the seam edges free
@@ -912,6 +944,11 @@ def convert(m, tag, only_low=False):
     elif tier_geom:
         sec["tier"] = b"".join(struct.pack("<hh", *(tier_geom.get((ti, best), -1) for ti in range(2))) for _, best, _, _, _ in perms)
         order.append("tier")
+    floor = None if tier_geom or only_low else floor_head(m, tag)
+    if floor:   # CHARACTER_FLOOR: the far head, one word per permutation (-1: no tier geometry, model_tier_geom keeps lod0)
+        tier_words = 1
+        sec["tier"] = struct.pack("<2f", *floor) + struct.pack(f"<{len(perms)}h", *([-1] * len(perms)))
+        order.append("tier")
     pos, offs = 96, []
     for k in order:
         pos = (pos + 31) & ~31
@@ -925,7 +962,7 @@ def convert(m, tag, only_low=False):
         out += sec[k]
     if env_src:
         out[80:88] = struct.pack("<II", offs[10], len(shaders))   # bytes 80..95 are zero header padding in a blob without the table
-    if tier_geom:
+    if tier_geom or floor:
         out[88:96] = struct.pack("<II", offs[order.index("tier")], len(perms) | tier_words << 16)
     texanim_notes = []   # CE fidelity Phase C: an animated shader makes the blob DCMD v3 (texanim.py extend_dcmd), else it stays v2 byte for byte
     texanim_sec = ta.model_section(m, tag, shaders, texanim_notes)
@@ -941,6 +978,8 @@ def convert(m, tag, only_low=False):
                  env_extra_triangles=sum(r["triangles"] for r in tess_report))
     if tier_report:
         stats["tiers"] = tier_report
+    if floor:
+        stats["floor"] = {"far_pixels": floor[0], "radius": floor[1]}
     if texanim_notes:
         stats["texanim"] = texanim_notes
     if prop:
@@ -1130,6 +1169,8 @@ def main(argv):
         DECIMATE = everything or MODEL_DECIMATE.get(t.path)
         if "--no-import" not in argv:
             OVERRIDE.update(i3.model_overrides(m, t, names, name))
+            for key in [k for k in OVERRIDE if k[0] in rejected_geometries(t)]:
+                del OVERRIDE[key]   # CUT_REJECTS: Halo's own geometry
             if t.path in VEHICLE_FAR_CUTS:
                 FAR_OVERRIDE.update(i3.model_overrides(m, t, names, name, far=True))
         if DECIMATE is None and t.path.startswith("weapons\\") and "\\fp\\" in t.path:
