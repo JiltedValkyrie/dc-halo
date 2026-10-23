@@ -21,7 +21,7 @@ class CreditTests(unittest.TestCase):
 
     def test_value_names(self):
         menu_draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
-        for name in ("ITALIAN", "FAIRY", "FOGGY HILL", "HEDGEHOG (LOW)", "HEDGEHOG (MED)", "HEDGEHOG (HIGH)", "WORLD SERIES"):
+        for name in ("ITALIAN", "FAIRY", "FOGGY HILL", "HEDGEHOG (LOW)", "HEDGEHOG (MED)", "HEDGEHOG (HIGH)", "WORLD SERIES (LOW)"):
             self.assertIn(f'"{name}"', menu_draw)
 
 

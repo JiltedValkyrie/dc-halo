@@ -1,17 +1,12 @@
-/* Mesh shadow volumes (src/shadow_mesh.h for the trace and the adaptation). */
+/* Mesh shadow volumes (src/shadow_mesh.h for the trace, the Brooks derivation and the adaptation). */
 #include "shadow_mesh.h"
 
 #include <string.h>
 
 #include <sh4zam/shz_sh4zam.h>
 
-#include "shadow.h"
-
-static shz_vec3_t v3(const float p[3]) { return shz_vec3_init(p[0], p[1], p[2]); }
-static void put(float out[3], shz_vec3_t v) { out[0] = v.x; out[1] = v.y; out[2] = v.z; }
-
 void sm_begin(sm_t *s) {
-    s->nv = s->nt = s->nlit = s->ne = 0;
+    s->nv = s->nt = s->ne = 0;
     s->nvol = s->full = 0;
     memset(s->weld, 0xFF, sizeof(s->weld));   /* -1: empty */
 }
@@ -58,23 +53,11 @@ static unsigned edge_find(unsigned a, unsigned b, unsigned group) {
     return h;
 }
 
-unsigned sm_light(sm_t *s, const float dir[3]) {
-    s->nlit = s->ne = s->nvol = 0;
-    if (s->full) return 0;
-    const shz_vec3_t d = v3(dir);
-    /* the lit triangles: (b - a) x (c - a) points away from a viewer the triangle faces (level.c back_facing), so a light's front is where it runs WITH the vector */
-    uint16_t order[SM_MAX_LIT];
+unsigned sm_volumes(sm_t *s) {
+    s->ne = s->nvol = 0;
+    if (s->full || !s->nt) return 0;
     unsigned count[256] = { 0 };
-    unsigned nlit = 0;
-    for (unsigned t = 0; t < s->nt; t++) {
-        const shz_vec3_t a = v3(s->v[s->tri[t][0]]), b = v3(s->v[s->tri[t][1]]), c = v3(s->v[s->tri[t][2]]);
-        const shz_vec3_t n = shz_vec3_cross(shz_vec3_sub(b, a), shz_vec3_sub(c, a));
-        if (!(shz_vec3_dot(n, d) > 1e-9f)) continue;
-        if (nlit >= SM_MAX_LIT) { s->full = 1; return 0; }
-        order[nlit++] = (uint16_t)t;
-        count[s->group[t]]++;
-    }
-    if (!nlit) return 0;
+    for (unsigned t = 0; t < s->nt; t++) count[s->group[t]]++;
     unsigned start[256], groups = 0;
     for (unsigned g = 0, at = 0; g < 256; g++) {
         start[g] = at;
@@ -82,36 +65,35 @@ unsigned sm_light(sm_t *s, const float dir[3]) {
         groups += count[g] != 0;
     }
     if (groups > SM_MAX_VOLUMES) { s->full = 1; return 0; }
-    for (unsigned i = 0; i < nlit; i++) {   /* stable by group */
-        const unsigned t = order[i];
-        memcpy(s->lit[start[s->group[t]]++], s->tri[t], 6);
-    }
-    s->nlit = (uint16_t)nlit;
-    /* the walls: an edge of the lit triangles of one group that only one of them uses (its neighbour is unlit, in another group, or missing) */
+    for (unsigned t = 0; t < s->nt; t++)   /* stable by group */
+        memcpy(s->vtri[start[s->group[t]]++], s->tri[t], 6);
+    /* a node's inner edge carries two sides to the same apex that cancel in the volume's crossing count: only the edges its triangles use an odd number of
+     * times (the node's boundary, a seam to another node or a hole) get one */
     memset(edge_slot, 0, sizeof(edge_slot));
     unsigned first = 0, v = 0;
-    for (unsigned g = 0; g < 256; g++) {   /* lit[] is grouped: walk it by group */
+    for (unsigned g = 0; g < 256; g++) {
         if (!count[g]) continue;
         for (unsigned i = first; i < first + count[g]; i++)
             for (int k = 0; k < 3; k++) {
-                unsigned a = s->lit[i][k], b = s->lit[i][(k + 1) % 3];
+                unsigned a = s->vtri[i][k], b = s->vtri[i][(k + 1) % 3];
                 if (a > b) { unsigned x = a; a = b; b = x; }
                 const unsigned slot = edge_find(a, b, g);
-                if (edge_slot[slot].n < 255) edge_slot[slot].n++;
+                if (edge_slot[slot].n < 253) edge_slot[slot].n++;
             }
         s->vol[v].group = (uint8_t)g;
-        s->vol[v].lit0 = (uint16_t)first;
-        s->vol[v].lit_n = (uint16_t)count[g];
+        s->vol[v].tri0 = (uint16_t)first;
+        s->vol[v].tri_n = (uint16_t)count[g];
         s->vol[v].edge0 = s->ne;
         for (unsigned i = first; i < first + count[g]; i++)
             for (int k = 0; k < 3; k++) {
-                const unsigned ea = s->lit[i][k], eb = s->lit[i][(k + 1) % 3];
+                const unsigned ea = s->vtri[i][k], eb = s->vtri[i][(k + 1) % 3];
                 unsigned a = ea, b = eb;
                 if (a > b) { unsigned x = a; a = b; b = x; }
                 const unsigned slot = edge_find(a, b, g);
-                if (edge_slot[slot].n != 1) continue;
-                if (s->ne >= SM_MAX_EDGES) { s->full = 1; s->nlit = s->ne = 0; return 0; }
-                s->edge[s->ne][0] = (uint16_t)ea;   /* in the lit triangle's own direction: extrude winds the wall to match */
+                if (!(edge_slot[slot].n & 1)) continue;
+                edge_slot[slot].n = 254;   /* one side for the edge, even if three triangles share it (even and non-zero: the slot stays taken) */
+                if (s->ne >= SM_MAX_EDGES) { s->full = 1; s->ne = 0; return 0; }
+                s->edge[s->ne][0] = (uint16_t)ea;
                 s->edge[s->ne][1] = (uint16_t)eb;
                 s->ne++;
             }
@@ -124,39 +106,28 @@ unsigned sm_light(sm_t *s, const float dir[3]) {
 }
 
 unsigned sm_volume_tris(const sm_t *s, unsigned vol) {
-    return vol < s->nvol ? 2u * (s->vol[vol].lit_n + s->vol[vol].edge_n) : 0u;
+    return vol < s->nvol ? (unsigned)s->vol[vol].tri_n + s->vol[vol].edge_n : 0u;
 }
 
-unsigned sm_extrude(const sm_t *s, unsigned vol, const float dir[3], const float point[3], const float normal[3], float (*out)[3][3]) {
+unsigned sm_screen_volume(const sm_t *s, unsigned vol, const float (*scr)[3], const float apex[3], float (*out)[3][3]) {
     if (vol >= s->nvol) return 0;
-    const shz_vec3_t d = v3(dir), p = v3(point), n = v3(normal);
-    const float facing = -shz_vec3_dot(d, n);
-    if (!(facing > SHADOW_MIN_FACING)) return 0;
-    const float inv = shz_invf(facing);
-    float top[SM_MAX_VERTS][3], drop[SM_MAX_VERTS][3];   /* per vertex, made on first use (NaN-free: marked by a flag) */
-    uint8_t made[SM_MAX_VERTS];
-    memset(made, 0, s->nv);
-    #define MAKE(id) do { if (!made[id]) { \
-        const shz_vec3_t vv = v3(s->v[id]); \
-        float t = shz_vec3_dot(shz_vec3_sub(p, vv), n) * -inv;   /* the vertex to the plane along dir */ \
-        if (t < SM_BIAS) t = SM_BIAS; \
-        put(top[id], shz_vec3_add(vv, shz_vec3_scale(d, SM_BIAS))); \
-        put(drop[id], shz_vec3_add(vv, shz_vec3_scale(d, t + SM_MARGIN * inv))); \
-        made[id] = 1; } } while (0)
-    unsigned n_out = 0;
-    const unsigned l0 = s->vol[vol].lit0, ln = s->vol[vol].lit_n, e0 = s->vol[vol].edge0, en = s->vol[vol].edge_n;
-    for (unsigned i = l0; i < l0 + ln; i++) {
-        const unsigned a = s->lit[i][0], b = s->lit[i][1], c = s->lit[i][2];
-        MAKE(a); MAKE(b); MAKE(c);
-        memcpy(out[n_out][0], top[a], 12); memcpy(out[n_out][1], top[b], 12); memcpy(out[n_out][2], top[c], 12); n_out++;
-        memcpy(out[n_out][0], drop[a], 12); memcpy(out[n_out][1], drop[c], 12); memcpy(out[n_out][2], drop[b], 12); n_out++;
+    unsigned n = 0;
+    const unsigned t0 = s->vol[vol].tri0, tn = s->vol[vol].tri_n, e0 = s->vol[vol].edge0, en = s->vol[vol].edge_n;
+    for (unsigned i = t0; i < t0 + tn; i++, n++)
+        for (int k = 0; k < 3; k++) memcpy(out[n][k], scr[s->vtri[i][k]], 12);
+    for (unsigned i = e0; i < e0 + en; i++, n++) {   /* Ren_ShadowStrips' (edge, fShadowX / fShadowY / fShadowZ) triangle */
+        memcpy(out[n][0], scr[s->edge[i][0]], 12);
+        memcpy(out[n][1], scr[s->edge[i][1]], 12);
+        memcpy(out[n][2], apex, 12);
     }
-    for (unsigned i = e0; i < e0 + en; i++) {
-        const unsigned a = s->edge[i][0], b = s->edge[i][1];
-        MAKE(a); MAKE(b);
-        memcpy(out[n_out][0], top[b], 12); memcpy(out[n_out][1], top[a], 12); memcpy(out[n_out][2], drop[a], 12); n_out++;
-        memcpy(out[n_out][0], top[b], 12); memcpy(out[n_out][1], drop[a], 12); memcpy(out[n_out][2], drop[b], 12); n_out++;
-    }
-    #undef MAKE
-    return n_out;
+    return n;
+}
+
+void sm_apex(const float from[2], float dx, float dy, float ref_inv_w, float apex[3]) {
+    const float len2 = dx * dx + dy * dy;
+    if (!(len2 > 1e-6f)) { dx = 0.0f; dy = 1.0f; }   /* the light along the view axis: straight down the screen, as Brooks always does */
+    else { const float inv = shz_inv_sqrtf(len2); dx *= inv; dy *= inv; }
+    apex[0] = from[0] + dx * SM_APEX_REACH;
+    apex[1] = from[1] + dy * SM_APEX_REACH;
+    apex[2] = ref_inv_w;
 }
