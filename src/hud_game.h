@@ -101,6 +101,12 @@ void hud_game_autosave(int begin, int now);
  * a chapter title (CAMP_SCREEN_TITLE, arg the help text string index) and the screen fade (CAMP_SCREEN_FADE_IN / _OUT, arg ticks, rgb the colour). */
 void hud_game_screen(int kind, int arg, uint32_t rgb, int now);
 void hud_game_screen_reset(void);
+/* MSGFIRST (real-hardware report 2026-10-23: no tutorial / checkpoint / objective text on a console). The message layer is the last thing the translucent list gets, so it is the
+ * first thing a full TA vertex buffer or a full tile bin drops on the real PVR (an emulator does not run out). HUD_MESSAGES_FIRST 1: level.c calls hud_game_messages_first() at
+ * the head of the translucent list, the messages are drawn there from the state the last frame left (a frame old: 33 ms), and hud_game_frame skips its own draw of them for
+ * that frame. The picture is the same (the PVR sorts translucent polygons by depth, the text is the nearest, z 2000). 0 = the messages are drawn last as before. */
+#define HUD_MESSAGES_FIRST 1
+void hud_game_messages_first(void);
 /* The text of the level's player help screen (display_scenario_help, ui_widget.c:4703) string `index`, with the Xbox control names
  * replaced by what the current scheme binds. 0 when there is no such string. */
 int hud_game_help_screen_text(int index, char *out, int cap);

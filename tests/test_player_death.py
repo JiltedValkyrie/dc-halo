@@ -126,7 +126,7 @@ class PlayerDeathWiring(unittest.TestCase):
         effects = function(source, "draw_weapon_effects")
         self.assertIn("f.visible = (!campaign_mode || !gameplay.player.dead) && !cinematic_on;", effects)   # hud_game.c: panels, nav, indicators hide; messages stay
         hud = (ROOT / "src/hud_game.c").read_text(encoding="utf8")
-        self.assertIn("if (!f->visible || (f->hide & HUD_PIECE_ALL)) { draw_messages(now); return; }", hud)
+        self.assertIn("if (!f->visible || (f->hide & HUD_PIECE_ALL)) { if (!messages_early) draw_messages(now); return; }", hud)   # MSGFIRST: drawn at the head of the list when hud_game_messages_first ran
         self.assertIn("unit_state.dead = f->dead;", hud)
 
     def test_the_documented_removals(self):

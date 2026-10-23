@@ -36,6 +36,7 @@ static hud_sprites_t spr;   /* hud_sprites.pak, parsed in place */
 static int ready, tried;
 static float squeeze = 1.0f;
 static float next_z;
+static int messages_early;   /* MSGFIRST: this frame's messages were drawn at the head of the translucent list (hud_game_messages_first) */
 
 static uint32_t wphi_for[WPN_TYPES];                     /* each weapon's hud interface (weapons.bin) */
 static uint32_t wphi_empty = HUD_NONE;                   /* ui\hud\empty: hudg defaults.default_weapon_hud, a unit with no weapon */
@@ -1063,9 +1064,16 @@ void hud_game_timer(int ticks, int flash, int time_up, int corner, int x, int y,
     hud_timer_render(&sink, hudg_tag, digits_tag, ticks, flash, time_up, corner, x, y, reference, now);
 }
 
+void hud_game_messages_first(void) {
+    if (!HUD_MESSAGES_FIRST || !ready) return;
+    draw_messages((int)(timer_ms_gettime64() * 30 / 1000));   /* the game tick hud_game_frame's f->ticks is */
+    messages_early = 1;
+}
+
 void hud_game_frame(const hud_frame_t *f) {
     prof_mark = timer_us_gettime64();
     hud_game_frame_inner(f);
+    messages_early = 0;
     prof_lap(HUD_PROF_MESSAGES);   /* whatever the inner frame did after its last lap (an early return lands here too) */
     if (ready) draw_screen_effects(f->ticks);
     prof_lap(HUD_PROF_SCREEN);
@@ -1153,7 +1161,7 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
     }
 
     prof_lap(HUD_PROF_UPDATE);
-    if (!f->visible || (f->hide & HUD_PIECE_ALL)) { draw_messages(now); return; }   /* hud.c:1433, messaging runs either way (:1457) */
+    if (!f->visible || (f->hide & HUD_PIECE_ALL)) { if (!messages_early) draw_messages(now); return; }   /* hud.c:1433, messaging runs either way (:1457) */
     if (wphi != HUD_NONE) {
         if (!(f->hide & HUD_PIECE_CROSSHAIR)) hud_crosshairs_draw(&state, &sink, wphi, &weapon_state, now);
         hud_weapon_render(&state, &sink, wphi, &weapon_state, now, digits_tag);
@@ -1178,7 +1186,7 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
     }
     prof_lap(HUD_PROF_NAV);
     hud_damage_render(&state, &sink, hudg_tag, now);
-    draw_messages(now);
+    if (!messages_early) draw_messages(now);
 }
 
 /* ---- MSGDIAG (real-hardware report, 2026-10-23: tutorial / checkpoint / objective text never showed on a console) ---- */
