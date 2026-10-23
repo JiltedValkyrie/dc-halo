@@ -113,7 +113,7 @@ text lists your own bindings):
 - Backdrop: the GRENADE / SWITCH GRENADE controls (D-pad LEFT / RIGHT on DUAL STICK; L+B / R+B on CLASSIC and FACE MOVE):
   GREY, PILLAR OF AUTUMN SPACE, MAP SKY (only the ones that model's map has).
 - Hide or show the HUD (the model's name, the panel and the cross, all of it): the SWITCH WEAPON control (Y on DUAL STICK; D-pad up held
-  on CLASSIC and FACE MOVE), or the VMU's own A or B button. VMU 1 reads PUSH Y TO TOGGLE HUD; any other VMU shows the Halo screen. A VMU docked in a
+  on CLASSIC and FACE MOVE), or the VMU's own A or B button. VMU 1 scrolls a short bio of the model on show (the selection in the picker; 12 characters a line, 4 lines, held 2 s at the top, a line every 0.9 s) and ends each loop with PUSH Y TO TOGGLE HUD; any other VMU shows the Halo screen. A VMU docked in a
   standard pad has its buttons under the shell: use SWITCH WEAPON there.
 - START: opens the HUD panel (it shows the HUD first when it is hidden) and moves the controls into it; the camera rests while the panel has them.
   B or START gives them back to the camera, and the panel stays. The panel: UP / DOWN picks a row, LEFT / RIGHT changes a value, A selects.

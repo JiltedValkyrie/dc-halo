@@ -5,38 +5,27 @@
 #include "vmu.h"
 #include "vmu_icon.h"
 #include "gallery.h"   /* gallery_vmu_role */
+#include "vmu_bio.h"
+#include "vmu_font.h"   /* the 3x5 glyphs */
 
 #define LCD_W 48
 #define LCD_H 32
 #define LCD_BYTES (LCD_W * LCD_H / 8)
 
-/* 3x5 font, 5 rows of 3 bits (MSB = left pixel). Only the characters the screens need. */
-static const struct { char c; uint8_t r[5]; } font[] = {
-    {'0', {7,5,5,5,7}}, {'1', {2,6,2,2,7}}, {'2', {7,1,7,4,7}}, {'3', {7,1,7,1,7}}, {'4', {5,5,7,1,1}},
-    {'5', {7,4,7,1,7}}, {'6', {7,4,7,5,7}}, {'7', {7,1,1,1,1}}, {'8', {7,5,7,5,7}}, {'9', {7,5,7,1,7}},
-    {'A', {2,5,7,5,5}}, {'B', {6,5,6,5,6}}, {'C', {7,4,4,4,7}}, {'D', {6,5,5,5,6}}, {'E', {7,4,6,4,7}}, {'F', {7,4,6,4,4}},
-    {'G', {7,4,5,5,7}}, {'H', {5,5,7,5,5}}, {'I', {7,2,2,2,7}}, {'L', {4,4,4,4,7}}, {'M', {5,7,7,5,5}},
-    {'N', {5,7,7,7,5}}, {'O', {7,5,5,5,7}}, {'P', {7,5,7,4,4}}, {'R', {6,5,6,5,5}}, {'S', {7,4,7,1,7}}, {'T', {7,2,2,2,2}},
-    {'U', {5,5,5,5,7}}, {'V', {5,5,5,5,2}}, {'X', {5,5,2,5,5}}, {'Y', {5,5,2,2,2}}, {'Z', {7,1,2,4,7}},
-    {'%', {5,1,2,4,5}}, {'.', {0,0,0,0,2}}, {'-', {0,0,7,0,0}}, {':', {0,2,0,2,0}}, {'i', {2,0,2,2,2}},
-};
-
 /* scale 1: 3x5; scale 3: 9x15 (the FPS digits). Clipped to the LCD. */
 static void put_char(uint8_t *bmp, int x, int y, char ch, int scale) {
-    for (unsigned k = 0; k < sizeof(font) / sizeof(font[0]); k++) {
-        if (font[k].c != ch) continue;
-        for (int row = 0; row < 5; row++)
-            for (int col = 0; col < 3; col++) {
-                if (!(font[k].r[row] & (4 >> col))) continue;
-                for (int sy = 0; sy < scale; sy++)
-                    for (int sx = 0; sx < scale; sx++) {
-                        int px = x + col * scale + sx, py = y + row * scale + sy;
-                        if (px >= 0 && px < LCD_W && py >= 0 && py < LCD_H)
-                            bmp[py * (LCD_W / 8) + (px >> 3)] |= 0x80 >> (px & 7);
-                    }
-            }
-        return;
-    }
+    const uint8_t *g = vmu_font_glyph(ch);
+    if (!g) return;
+    for (int row = 0; row < 5; row++)
+        for (int col = 0; col < 3; col++) {
+            if (!(g[row] & (4 >> col))) continue;
+            for (int sy = 0; sy < scale; sy++)
+                for (int sx = 0; sx < scale; sx++) {
+                    int px = x + col * scale + sx, py = y + row * scale + sy;
+                    if (px >= 0 && px < LCD_W && py >= 0 && py < LCD_H)
+                        bmp[py * (LCD_W / 8) + (px >> 3)] |= 0x80 >> (px & 7);
+                }
+        }
 }
 
 static void put_text(uint8_t *bmp, int x, int y, const char *s) {
@@ -147,6 +136,41 @@ void vmu_gallery_show(const char *const *lines, int count) {
     memset(showing, -1, sizeof(showing));   /* the next vmu_screens_show redraws even the logo */
     showing_valid = 1;
 }
+
+/* DREAMCAST MAGIC's bio (vmu_bio.h): the wrapped text, its start, the line last written and when. The text VMU only (gallery_vmu_role). */
+static vmu_bio_t bio;
+static uint64_t bio_start_ms, bio_last_write_ms;
+static int bio_shown = -1, bio_live;
+
+static void bio_write(int offset) {
+    static uint8_t bmp[LCD_BYTES] __attribute__((aligned(4)));
+    memset(bmp, 0, LCD_BYTES);
+    for (int k = 0; k < VMU_BIO_ROWS && offset + k < bio.count; k++) put_text(bmp, 0, 2 + k * VMU_BIO_PITCH, bio.line[offset + k]);
+    maple_device_t *dev;
+    for (int i = 0; (dev = maple_enum_type(i, MAPLE_FUNC_LCD)) != NULL; ++i)
+        if (gallery_vmu_role(i) == GALLERY_VMU_TEXT) vmu_draw_lcd_rotated(dev, bmp);
+    bio_shown = offset;
+}
+
+void vmu_bio_set(const char *text, uint64_t now_ms) {
+    if (!text) return;
+    vmu_bio_wrap(&bio, text);
+    bio_start_ms = now_ms;
+    bio_live = 1;
+    bio_shown = -1;   /* the next tick writes the top of it */
+}
+
+/* Writes the LCD when the first visible line changed and at least 250 ms have passed since the last write (a quick walk down the picker is one write at the
+ * end of it, not one per entry). A step is every 0.9 s, so the scroll itself is 1.1 writes a second at most. */
+void vmu_bio_tick(uint64_t now_ms) {
+    if (!bio_live) return;
+    const int offset = vmu_bio_offset(bio.count, (uint32_t)(now_ms - bio_start_ms));
+    if (offset == bio_shown || now_ms - bio_last_write_ms < 250u) return;
+    bio_write(offset);
+    bio_last_write_ms = now_ms;
+}
+
+void vmu_bio_stop(void) { bio_live = 0; bio_shown = -1; }
 
 void vmu_text_restore(void) {
     static uint8_t blank[LCD_BYTES] __attribute__((aligned(4)));

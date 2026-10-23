@@ -11,6 +11,7 @@
 #include "bsp_xform.h"   /* bsp_vertex, XF_STRIDE, GUARD, outcode_k, pack_rgb and the chunk transform loops */
 #include "hud_game.h"
 #include "texcap.h"
+#include "gallery_bios.h"   /* the VMU bios (vmu_bio_set) */
 #include "frame_pace.h"
 #include "hero512.h"
 #include "aim_tags.h"
@@ -19842,12 +19843,23 @@ int level_gallery(const controls_t *controls, const video_t *video) {
                 gallery_cam_step(&gallery_cam, lx, ly, mx, my, zoom, gallery_surface, dt);
             gallery_slide_limit(gallery_slide, gallery_radius, model_mode && (mx != 0.0f || my != 0.0f), dt);
         }
+        {   /* the front VMU scrolls the bio of the entry on show (the picker's selection, else the loaded model): a new one restarts it, tick writes a line at a time */
+            static char bio_label[40];
+            const char *want = picker ? (count ? gallery_catalog[list[row]].label : "") : label;
+            if (strcmp(want, bio_label)) {
+                snprintf(bio_label, sizeof(bio_label), "%s", want);
+                const char *bio = gallery_bio_of(want);
+                vmu_bio_set(bio ? bio : want, now);
+            }
+            vmu_bio_tick(now);
+        }
         gallery_place();
         gallery_probe(gallery_eye(&gallery_cam), gallery_forward(&gallery_cam));
         gallery_frame(picker, tab, sub, list, count, row, back, label, map);
     }
     /* Leave as the menu found it: every texture, model and index freed, the flags back to 0, the menu's PVR set-up. */
     vmu_buttons_end();
+    vmu_bio_stop();
     vmu_text_restore();
     loading_set_tick(NULL);
     gallery_on = 0;
