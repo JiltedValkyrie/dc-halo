@@ -10,5 +10,7 @@ typedef void (*menu_hud_rect_fn)(float x, float y, float w, float h, uint32_t ar
 typedef struct { menu_hud_rect_fn rect; } menu_hud_t;
 
 void menu_hud_sink(mw_sink_t *sink, menu_hud_t *state, menu_hud_rect_fn rect);
+/* The same text at a fractional baseline (sub-pixel scrolling). */
+void menu_hud_text_f(mw_font_t font, int x, float baseline, const char *s, uint32_t argb, int pct);
 
 #endif

@@ -40,6 +40,11 @@ unsigned credits_art_views(const credits_motion_t *motion, unsigned count, float
     return 1;
 }
 
+void credits_squeeze_x(float x0, float x1, float aspect, float edge, float *left, float *right) {
+    *left = x0 <= 0.5f ? -edge : 320.0f + (x0 - 320.0f) * aspect;
+    *right = x1 >= 639.5f ? 640.0f + edge : 320.0f + (x1 - 320.0f) * aspect;
+}
+
 void credits_draw_art(const credits_sink_t *s, const credits_motion_t *motion, unsigned count, float t, float alpha) {
     credits_view_t views[2];
     const unsigned n = credits_art_views(motion, count, t, views);
@@ -50,6 +55,12 @@ void credits_draw_art(const credits_sink_t *s, const credits_motion_t *motion, u
     }
 }
 
+/* a scrolling line: at its fractional baseline when the sink can (sub-pixel steps of about 0.75 px a frame look smooth, whole pixel ones alternate 0 and 1) */
+static void put_text(const credits_sink_t *sink, mw_font_t font, int x, float baseline, const char *s, uint32_t argb, int pct) {
+    if (sink->text_sub) sink->text_sub(sink->base.user, font, x, baseline, s, argb, pct);
+    else sink->base.text(sink->base.user, font, x, (int)(baseline + 0.5f), s, argb, pct);
+}
+
 void credits_draw_column(const credits_sink_t *sink, float t, float alpha) {
     const mw_sink_t *s = &sink->base;
     const float shown = alpha;   /* the strip's own threshold reads the roll's opacity, the rest the eased one */
@@ -58,7 +69,8 @@ void credits_draw_column(const credits_sink_t *sink, float t, float alpha) {
     s->rect(s->user, 0, 0, CREDITS_COLUMN_SOLID, 480, fade(MW_SCRIM, alpha));
     sink->gradient(s->user, CREDITS_COLUMN_SOLID, 0, 120, 480, fade(MW_SCRIM, alpha), fade(MW_SCRIM, 0.0f));
     s->text(s->user, MW_FONT_HEADER, CREDITS_COLUMN_X, 70, "CREDITS", fade(MW_HEAD, alpha), MW_HEADER_SCALE);
-    s->rect(s->user, CREDITS_COLUMN_X, 80, 64, 3, fade(MW_ACCENT, alpha));
+    /* the bar under the header starts at the text's left edge, runs the column's width (about 300 px) and fades out to the right (her words, batch 9) */
+    sink->gradient(s->user, CREDITS_COLUMN_X, 80, CREDITS_BAR_W, 3, fade(MW_ACCENT, alpha), fade(MW_ACCENT, 0.0f));
     for (unsigned i = 0; i < credits_line_count; i++) {
         const credits_line_t *l = &credits_lines[i];
         const float base = credits_line_y(i, t) + 16.0f;
@@ -69,11 +81,11 @@ void credits_draw_column(const credits_sink_t *sink, float t, float alpha) {
             int pct = MW_ITEM_SCALE;
             const int w = s->width(s->user, MW_FONT_ITEM, l->text, pct);
             if (w > CREDITS_COLUMN_W) pct = pct * CREDITS_COLUMN_W / w;
-            s->text(s->user, MW_FONT_ITEM, CREDITS_COLUMN_X, (int)(base + 0.5f), l->text, fade(MW_HEAD, alpha * k), pct);
+            put_text(sink, MW_FONT_ITEM, CREDITS_COLUMN_X, base, l->text, fade(MW_HEAD, alpha * k), pct);
         } else {
-            s->text(s->user, MW_FONT_SMALL, CREDITS_COLUMN_X, (int)(base + 0.5f), l->text, fade(MW_BODY, alpha * k), 100);
+            put_text(sink, MW_FONT_SMALL, CREDITS_COLUMN_X, base, l->text, fade(MW_BODY, alpha * k), 100);
         }
     }
-    static const mw_hint_t skip[2] = { { MW_BTN_START, "SKIP" }, { MW_BTN_B, "SKIP" } };
+    static const mw_hint_t skip[2] = { { MW_BTN_START, "" }, { MW_BTN_B, "SKIP" } };   /* START / B: SKIP: two chips, one word */
     if (shown > 0.5f) mw_help_strip(s, skip, 2, CREDITS_COLUMN_X, 610, 432, 408, 640);   /* gone with the art: the finale is its own picture */
 }

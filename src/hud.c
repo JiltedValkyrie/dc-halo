@@ -17,6 +17,7 @@ static text_atlas_t fonts[2];
 static float aspect=1;
 float hud_scale=1.0f,hud_scale_x=1.0f,hud_off=0.0f;
 void hud_set_aspect(float squeeze) { aspect=squeeze;hud_game_set_aspect(squeeze); }
+float hud_get_aspect(void) { return aspect; }
 static int make_atlas(text_atlas_t *out,font_id_t font) {
     if(!font_ready()) return -1;
     uint16_t *pixels=memalign(32,ATLAS_W*ATLAS_H*2);
@@ -84,6 +85,9 @@ static void text_draw(int small,float x,float y,const char *text,float scale,uns
 
 void hud_text(float x,float y,const char *text,float scale,unsigned max_columns,uint32_t color) {
     text_draw(0,x,y,text,scale,max_columns,color);
+}
+void hud_small_text_scaled(float x,float y,const char *text,float scale,uint32_t color) {
+    text_draw(1,x,y,text,scale,100,color);
 }
 void hud_small_text(float x,float y,const char *text,uint32_t color) {
     text_draw(1,x,y,text,1.0f,100,color);

@@ -7,7 +7,9 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "credits.h"
 #include "credits_art_load.h"
+#include "credits_clock.h"
 #include "credits_draw.h"
+#include "frame_pace.h"
 #include "hud.h"
 #include "menu_sink_hud.h"
 #include "musicstream.h"
@@ -130,13 +132,20 @@ static void draw_logo(float a) {
 }
 
 /* ---- the picture carousel (src/credits_draw.h): untextured quads for the column, one textured quad a picture */
-static void art_rect(float x, float y, float w, float h, uint32_t argb) { rect(x, y, x + w, y + h, argb, argb, 1400.0f); }
+/* Flat quads sit next to HUD text, which hud_text squeezes about the screen centre in a widescreen shape (hud_get_aspect) and offsets in 768 x 480: they get the same
+ * transform (credits_squeeze_x), or a strip's chips land beside their labels and a scrim beside its column (her boot of batch 9: START / B chips over the SKIP words). */
+static void art_rect(float x, float y, float w, float h, uint32_t argb) {
+    float left, right;
+    credits_squeeze_x(x, x + w, hud_get_aspect(), hud_scale_x > 0.0f ? hud_off / hud_scale_x : 0.0f, &left, &right);
+    rect(left, y, right, y + h, argb, argb, 1400.0f);
+}
 static void art_picture(void *user, const credits_view_t *v) {
     (void)user;
     const pvr_poly_hdr_t *header = credits_art_header((unsigned)v->index);
     if (!header) return;   /* not resident (yet): the roll never waits for a picture */
     pvr_prim((void *)header, sizeof(*header));
-    const float x[4] = { 0.0f, 640.0f, 0.0f, 640.0f }, y[4] = { 0.0f, 0.0f, 480.0f, 480.0f };   /* the picture covers the screen: its window is the texture coordinates */
+    const float edge = hud_scale_x > 0.0f ? hud_off / hud_scale_x : 0.0f;   /* 768 x 480: out to both sides of the frame (the quad adds hud_off) */
+    const float x[4] = { -edge, 640.0f + edge, -edge, 640.0f + edge }, y[4] = { 0.0f, 0.0f, 480.0f, 480.0f };   /* the picture covers the screen: its window is the texture coordinates */
     const float u[4] = { v->u0, v->u1, v->u0, v->u1 }, w[4] = { v->v0, v->v0, v->v1, v->v1 };
     const uint32_t color = argb(v->alpha, 0xffffff);
     pvr_vertex_t vertex;
@@ -148,10 +157,16 @@ static void art_picture(void *user, const credits_view_t *v) {
         pvr_prim(&vertex, sizeof(vertex));
     }
 }
-static void art_gradient(void *user, int x, int y, int w, int h, uint32_t left, uint32_t right) {
+static void art_text_sub(void *user, mw_font_t font, int x, float baseline, const char *s, uint32_t argb, int pct) {
     (void)user;
-    const float px[4] = { (float)x, (float)(x + w), (float)x, (float)(x + w) }, py[4] = { (float)y, (float)y, (float)(y + h), (float)(y + h) };
-    const uint32_t c[4] = { left, right, left, right };
+    menu_hud_text_f(font, x, baseline, s, argb, pct);
+}
+static void art_gradient(void *user, int x, int y, int w, int h, uint32_t colour_left, uint32_t colour_right) {
+    (void)user;
+    float left, right;
+    credits_squeeze_x((float)x, (float)(x + w), hud_get_aspect(), 0.0f, &left, &right);
+    const float px[4] = { left, right, left, right }, py[4] = { (float)y, (float)y, (float)(y + h), (float)(y + h) };
+    const uint32_t c[4] = { colour_left, colour_right, colour_left, colour_right };
     quad4(px, py, c, 1400.0f);
 }
 
@@ -171,15 +186,26 @@ void credits_roll(const char *audio_path, int volume) {
     menu_hud_sink(&sink.base, &hud_state, art_rect);
     sink.picture = art_picture;
     sink.gradient = art_gradient;
+    sink.text_sub = art_text_sub;
     snd_stream_hnd_t stream = music_start(audio_path, volume);
     const uint64_t start = timer_ms_gettime64();
     uint64_t previous_frame = start;
-    uint32_t worst_frame_ms = 0;
+    uint32_t worst_frame_ms = 0, second_worst_ms = 0;
+    unsigned second = 0;
+    /* A smooth scroll (her boot of batch 9: "a bit jumpy"): the frames are paced to every vblank (frame_pace_wait before the scene is finished, as the game), and the time the
+     * roll is drawn at is the wall clock smoothed over the frames (credits_clock.h: SH4ZAM's shz_lerpf low pass of the vblanks a frame took, pulled gently to the true time),
+     * so a single late frame spreads over many instead of jumping the text; the text goes to the quads at a fractional y. */
+    credits_clock_t clock;
+    credits_clock_start(&clock);
+    uint32_t vbl_previous = frame_pace_count();
     int late_warned = -1;   /* a picture that was not resident when its fade began is logged once */
     unsigned previous[4] = { ~0u, ~0u, ~0u, ~0u };   /* a button already held when the roll starts is no press */
     credits_frame_t f;
     do {
-        const float t = (float)(timer_ms_gettime64() - start) * 0.001f;
+        const float wall = (float)(timer_ms_gettime64() - start) * 0.001f;
+        const uint32_t vbl_now = frame_pace_count();
+        const float t = credits_clock_step(&clock, wall, vbl_now - vbl_previous);
+        vbl_previous = vbl_now;
         /* OpenCE bink_playback.c:998 bink_query_analog_controller_buttons (flags 0x2e: button_click_stops_movie): a press of START, BACK or any analog
          * button (A B X Y black white, the triggers) on any gamepad stops the movie. The Dreamcast pad: START, A B X Y, the L / R triggers */
         int skip = 0;
@@ -209,9 +235,18 @@ void credits_roll(const char *audio_path, int volume) {
             rect(0, 0, 640, CREDITS_TOP, 0xff000000u, 0xff000000u, 3000.0f);   /* the letterbox over the text */
             rect(0, CREDITS_BOTTOM, 640, 480, 0xff000000u, 0xff000000u, 3000.0f);
         }
-        pvr_list_finish(); pvr_scene_finish();
+        pvr_list_finish();
+        frame_pace_wait(1);   /* the lists are built: idle out the rest of the vblank, then present (frame_pace.h) */
+        pvr_scene_finish();
         const uint64_t now = timer_ms_gettime64();
-        if (now - previous_frame > worst_frame_ms) worst_frame_ms = (uint32_t)(now - previous_frame);
+        const uint32_t frame_ms = (uint32_t)(now - previous_frame);
+        if (frame_ms > worst_frame_ms) worst_frame_ms = frame_ms;
+        if (frame_ms > second_worst_ms) second_worst_ms = frame_ms;
+        if ((unsigned)(now - start) / 1000u > second) {   /* the worst frame of every second that had one over 25 ms: where a hitch came from (the carousel's chunk reads, the music refills) */
+            if (second_worst_ms > 25) printf("CREDITS: second %u worst frame %u ms\n", second, (unsigned)second_worst_ms);
+            second = (unsigned)(now - start) / 1000u;
+            second_worst_ms = 0;
+        }
         previous_frame = now;
     } while (!f.done);
     music_stop(stream);

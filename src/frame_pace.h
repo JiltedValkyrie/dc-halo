@@ -25,6 +25,8 @@ float frame_pace_dt(unsigned interval, float measured);
 #ifdef _arch_dreamcast
 /* Blocks (thd_pass) until `interval` vblanks have passed since the last return of this call, then marks the present. The first call returns at once. */
 void frame_pace_wait(unsigned interval);
+/* The vblanks counted since the hook was made (made by the first call of this or of frame_pace_wait): a loop that must know how many vblanks its last frame took (the credits roll's clock) reads it once a frame. */
+uint32_t frame_pace_count(void);
 #endif
 
 #endif

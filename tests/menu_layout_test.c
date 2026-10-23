@@ -1,0 +1,268 @@
+/* tests/menu_layout_test <fonts.pak>: the list + card layout rules with the real fonts, measured on what the pages draw (a recording sink):
+ *  - a list row whose values do not all fit beside its label shows its value on a second line, right aligned, small, in the value colour, in EVERY state (OBJECT SHADOWS:
+ *    all nine); a row whose values all fit stays one line; no second line touches the next row; the window of mixed height rows keeps the selected row whole;
+ *  - the chips of the card are ONE row, inside the card's inner width, never wrapped, on every row of every VIDEO tab at every preset, at 640 x 480 and 768 x 480 WIDE;
+ *  - the vertical centring: chevrons, chips and the selected bar sit within 1 pixel of the middle of the CAPITALS of their text (measured on the font's own glyphs). */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "font.h"
+#include "menu.h"
+#include "menu_draw.h"
+
+#define CHECK(condition) do { \
+    if (!(condition)) { \
+        fprintf(stderr, "menu_layout check failed at line %d (%s): %s\n", __LINE__, g_what, #condition); \
+        return 2; \
+    } \
+} while (0)
+
+static char g_what[160] = "";
+static int n_chips_checked, n_chevrons_checked, n_bars_checked;
+static double worst_dev;
+static const font_id_t font_of[3] = { FONT_INTERSTATE, FONT_LARGE, FONT_SMALL };
+
+typedef struct { int x, y, w, h; uint32_t argb; } rect_t;
+typedef struct { mw_font_t font; int x, base, pct, width; char text[96]; uint32_t argb; } text_t;
+static rect_t rects[1024]; static int rect_count;
+static text_t texts[256]; static int text_count;
+static rect_t glow; static int glow_on;
+
+static void rec_rect(void *u, int x, int y, int w, int h, uint32_t argb) { (void)u; if (rect_count < 1024) rects[rect_count++] = (rect_t){ x, y, w, h, argb }; }
+static int rec_width(void *u, mw_font_t f, const char *s, int pct) { (void)u; return font_width_scaled(font_of[f], s, pct); }
+static void rec_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t argb, int pct) {
+    (void)u;
+    if (text_count < 256) {
+        text_t *t = &texts[text_count++];
+        t->font = f; t->x = x; t->base = b; t->pct = pct; t->argb = argb; t->width = rec_width(NULL, f, s, pct);
+        snprintf(t->text, sizeof(t->text), "%s", s);
+    }
+}
+static void rec_glow(void *u, int x, int y, int w, int h) { (void)u; glow = (rect_t){ x, y, w, h, 0 }; glow_on = 1; }
+static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, rec_glow };
+static const char *section_name(unsigned s) { return s == 0 ? "BEGINNING" : "FINAL"; }
+
+static void draw(const menu_t *m) {
+    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "0.3.9", "", "", section_name };
+    rect_count = text_count = glow_on = 0;
+    menu_draw_page(&sink, m, &info);
+}
+
+/* the real capital: the ink rows of 'H' (not the glyph tile, INTERSTATE's has padding), top and bottom relative to the baseline, at a scale */
+static void cap_of(mw_font_t f, int pct, double *top, double *bottom) {
+    const uint8_t *atlas;
+    int aw;
+    const font_glyph_t *g = font_glyph(font_of[f], 'H', &atlas, &aw);
+    int first = -1, last = -1;
+    for (int row = 0; row < g->h; row++) {
+        int ink = 0;
+        for (int col = 0; col < g->w; col++) if (atlas[(g->y + row) * aw + g->x + col] > 100) ink = 1;
+        if (ink) { if (first < 0) first = row; last = row; }
+    }
+    *top = (double)(first - g->origin_y) * pct / 100.0;           /* above the baseline: negative */
+    *bottom = (double)(last + 1 - g->origin_y) * pct / 100.0;
+}
+static double cap_centre(const text_t *t) { double a, b; cap_of(t->font, t->pct, &a, &b); return t->base + (a + b) / 2.0; }
+static double fabs_(double v) { return v < 0 ? -v : v; }
+
+static const text_t *find_text(const char *s) {
+    for (int i = 0; i < text_count; i++) if (!strcmp(texts[i].text, s)) return &texts[i];
+    return NULL;
+}
+
+int main(int argc, char **argv) {
+    if (argc < 2 || font_load(argv[1]) != 0) { fprintf(stderr, "usage: menu_layout_test fonts.pak\n"); return 2; }
+    static menu_t m;
+
+    /* --- mw_list_window: rows of mixed heights, the selected one always whole */
+    {
+        int heights[10] = { 28, 44, 28, 44, 28, 28, 44, 28, 28, 28 }, first, shown;
+        mw_list_window(heights, 10, 0, 1000, &first, &shown);
+        CHECK(first == 0 && shown == 10);
+        for (int sel = 0; sel < 10; sel++) {
+            mw_list_window(heights, 10, sel, 150, &first, &shown);
+            int used = 0;
+            for (int i = first; i < first + shown; i++) used += heights[i];
+            CHECK(used <= 150 && sel >= first && sel < first + shown && shown >= 2);
+            if (sel > 0 && sel < 9) CHECK(first > 0 || shown + first < 10 || sel == 0);   /* a window that is not all of it */
+        }
+        mw_list_window(heights, 10, 7, 90, &first, &shown);
+        CHECK(7 >= first && 7 < first + shown);
+    }
+
+    /* --- OBJECT SHADOWS: two lines in all nine states; OBJECT DETAIL stays one line */
+    static const int shadow_values[9] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_HEDGEHOG_LOW, VIDEO_SHADOW_HEDGEHOG_MED,
+                                          VIDEO_SHADOW_HEDGEHOG_HIGH, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES_HIGH };
+    static const char *const shadow_text[9] = { "OFF", "ITALIAN", "FAIRY", "FOGGY HILL", "HEDGEHOG (LOW)", "HEDGEHOG (MED)", "HEDGEHOG (HIGH)", "WORLD SERIES (LOW)", "WORLD SERIES (HIGH)" };
+    int shadows_row = -1;
+    for (int r = 0; r < video_tab_row_count[VIDEO_TAB_OBJECTS]; r++) if (video_tab_rows[VIDEO_TAB_OBJECTS][r] == VROW_OBJECT_SHADOWS) shadows_row = r;
+    CHECK(shadows_row >= 0);
+    for (int wide = 0; wide < 2; wide++)
+        for (int k = 0; k < 9; k++) {
+            menu_init(&m);
+            m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = shadows_row; m.video.object_shadows = shadow_values[k];
+            if (wide) m.video.res_index = VIDEO_RES_WIDE;
+            snprintf(g_what, sizeof(g_what), "shadows %d wide %d", k, wide);
+            draw(&m);
+            const text_t *label = find_text("OBJECT SHADOWS");
+            CHECK(label);
+            const text_t *value = NULL;
+            for (int i = 0; i < text_count; i++) if (texts[i].font == MW_FONT_SMALL && texts[i].base == label->base + 16 && !strcmp(texts[i].text, shadow_text[k])) value = &texts[i];
+            CHECK(value);                                                                       /* the second line, in this state */
+            CHECK(value->x + value->width == MD_LIST_X + MD_LIST_W - 6);                          /* right aligned to the value column's edge */
+            CHECK(value->argb == MW_VALUE);                                                      /* the selected row's value colour */
+            for (int i = 0; i < text_count; i++) if (texts[i].x < MD_CARD_X - 10 && texts[i].font == MW_FONT_SMALL && texts[i].base == label->base) CHECK(0);   /* nothing beside the label */
+            /* the next row starts below the value line */
+            for (int i = 0; i < text_count; i++)
+                if (texts[i].font == MW_FONT_ITEM && texts[i].x < MD_CARD_X - 10 && texts[i].base > label->base) CHECK(texts[i].base - 18 >= value->base + 3);
+        }
+    menu_init(&m);
+    m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = 3;   /* ARMOUR DETAIL (OFF / ON): every value fits: one line */
+    strcpy(g_what, "object detail");
+    draw(&m);
+    {
+        const text_t *label = find_text("ARMOUR DETAIL");
+        CHECK(label);
+        int beside = 0;
+        for (int i = 0; i < text_count; i++) if (texts[i].font == MW_FONT_SMALL && texts[i].x < MD_CARD_X - 10 && texts[i].base == label->base && texts[i].x > label->x + label->width) beside = 1;
+        CHECK(beside);
+    }
+
+    /* --- every VIDEO row at every preset, 4:3 and WIDE: one row of chips inside the card, the chevrons and chips centred, lists inside their column */
+    int worst_scale = 100, rows_checked = 0;
+    for (int wide = 0; wide < 2; wide++)
+        for (int preset = 0; preset <= VIDEO_PRESETS; preset++)
+            for (int tab = 0; tab < VIDEO_TABS; tab++)
+                for (int row = 0; row < video_tab_row_count[tab]; row++) {
+                    menu_init(&m);
+                    m.page = PAGE_VIDEO; m.video_tab = tab; m.video_row = row;
+                    if (preset < VIDEO_PRESETS) video_apply_preset(&m.video, preset);
+                    if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                    snprintf(g_what, sizeof(g_what), "video wide %d preset %d tab %d row %d", wide, preset, tab, row);
+                    draw(&m);
+                    rows_checked++;
+                    /* chips: rects in the card area under the value line, coloured as chips */
+                    int chip_y = -1, chips = 0;
+                    for (int i = 0; i < rect_count; i++) {
+                        const rect_t *r = &rects[i];
+                        if ((r->argb == MW_ACCENT || r->argb == 0x99324858u) && r->x >= MD_CARD_X - 1 && r->h >= 12 && r->h <= 18 && r->w > 8) {
+                            if (chip_y < 0) chip_y = r->y;
+                            CHECK(r->y == chip_y);                                              /* one row: never wrapped */
+                            CHECK(r->x >= MD_CARD_X && r->x + r->w <= MD_CARD_R);                /* inside the card's inner width */
+                            chips++;
+                            /* the text inside it is centred on its capitals within 1 px */
+                            for (int j = 0; j < text_count; j++) {
+                                const text_t *t = &texts[j];
+                                if (t->font == MW_FONT_SMALL && t->x >= r->x && t->x + t->width <= r->x + r->w && t->base > r->y && t->base < r->y + r->h + 4) {
+                                    CHECK(fabs_(cap_centre(t) - (r->y + r->h / 2.0)) <= 1.01);
+                                    n_chips_checked++;
+                                    if (fabs_(cap_centre(t) - (r->y + r->h / 2.0)) > worst_dev) worst_dev = fabs_(cap_centre(t) - (r->y + r->h / 2.0));
+                                    if (t->pct < worst_scale) worst_scale = t->pct;
+                                }
+                            }
+                        }
+                    }
+                    (void)chips;
+                    /* the value's chevrons: two of them, at the same y, centred on the value's capitals */
+                    const text_t *value = NULL;
+                    for (int i = 0; i < text_count; i++) if (texts[i].x >= MD_CARD_X + 10 && texts[i].x <= MD_CARD_X + 20 && texts[i].argb == MW_WHITE) { value = &texts[i]; break; }
+                    if (value) {
+                        int top[2] = { 9999, 9999 }, bottom[2] = { -1, -1 };
+                        for (int i = 0; i < rect_count; i++) {
+                            const rect_t *r = &rects[i];
+                            if (r->argb != MW_ACCENT || r->w != 1 || r->y < value->base - 30 || r->y > value->base + 12) continue;
+                            const int side = r->x < MD_CARD_X + 8 ? 0 : r->x >= MD_CARD_R - 10 ? 1 : -1;
+                            if (side < 0) continue;
+                            if (r->y < top[side]) top[side] = r->y;
+                            if (r->y + r->h > bottom[side]) bottom[side] = r->y + r->h;
+                        }
+                        if (bottom[0] >= 0) {
+                            CHECK(bottom[1] >= 0);
+                            CHECK(top[0] == top[1] && bottom[0] == bottom[1]);                   /* both at the same y */
+                            CHECK(fabs_((top[0] + bottom[0]) / 2.0 - cap_centre(value)) <= 1.01);   /* on the capitals' middle */
+                            n_chevrons_checked++;
+                            if (fabs_((top[0] + bottom[0]) / 2.0 - cap_centre(value)) > worst_dev) worst_dev = fabs_((top[0] + bottom[0]) / 2.0 - cap_centre(value));
+                        }
+                    }
+                    /* the selected bar: its middle within 1 px of the label's capitals and of the value's */
+                    if (glow_on) {
+                        for (int i = 0; i < text_count; i++)
+                            if (texts[i].font == MW_FONT_ITEM && texts[i].pct == MW_ITEM_SCALE && texts[i].x == MD_LIST_X + 4 && texts[i].base >= glow.y && texts[i].base <= glow.y + glow.h)
+                                { CHECK(fabs_(cap_centre(&texts[i]) - (glow.y + glow.h / 2.0)) <= 1.01); n_bars_checked++; if (fabs_(cap_centre(&texts[i]) - (glow.y + glow.h / 2.0)) > worst_dev) worst_dev = fabs_(cap_centre(&texts[i]) - (glow.y + glow.h / 2.0)); }
+                    }
+                    /* the list stays in its column: nothing but the scrollbar right of it, no text past the column edge */
+                    for (int i = 0; i < text_count; i++)
+                        if (texts[i].x < MD_CARD_X - 10 && texts[i].base > 140 && texts[i].base < 400) CHECK(texts[i].x + texts[i].width <= MD_LIST_X + MD_LIST_W - 2);
+                }
+    CHECK(rows_checked > 100);
+    fprintf(stderr, "menu_layout: chips %d, chevron pairs %d, bars %d checked, worst centring error %.2f px\n", n_chips_checked, n_chevrons_checked, n_bars_checked, worst_dev);
+    CHECK(n_chips_checked > 100 && n_chevrons_checked > 100 && n_bars_checked > 100);
+    fprintf(stderr, "menu_layout: %d rows checked, the narrowest chip text is drawn at %d %%\n", rows_checked, worst_scale);
+    CHECK(worst_scale >= 70);
+
+    /* --- the other pages with a second line (CONTROL SCHEME, the campaign's LEVEL) and the tab strip chevrons / help chips centring */
+    menu_init(&m);
+    m.page = PAGE_CONTROLS; m.controls_row = 0;
+    strcpy(g_what, "controls");
+    draw(&m);
+    {
+        const text_t *label = find_text("CONTROL SCHEME");
+        CHECK(label);
+        int second = 0;
+        for (int i = 0; i < text_count; i++) if (texts[i].font == MW_FONT_SMALL && texts[i].x < MD_CARD_X - 10 && texts[i].base == label->base + 16) second = 1;
+        CHECK(second);
+    }
+    for (int tab = 0; tab < VIDEO_TABS; tab++) {
+        menu_init(&m);
+        m.page = PAGE_VIDEO; m.video_tab = tab;
+        snprintf(g_what, sizeof(g_what), "tabs %d", tab);
+        draw(&m);
+        const text_t *strip = find_text("DISPLAY") ? find_text("DISPLAY") : find_text("OBJECTS");
+        for (int i = 0; i < rect_count && strip; i++) {
+            const rect_t *r = &rects[i];
+            if (r->argb == MW_ACCENT && r->w == 1 && r->y > 130 && r->y < 160 && r->x < MD_LIST_X + MD_LIST_W + 2) {   /* a tab strip chevron column */
+                /* its column's middle is the capitals' middle of the tab text (baseline 152) */
+                int lo = 9999, hi = -1;
+                for (int j = 0; j < rect_count; j++) if (rects[j].argb == MW_ACCENT && rects[j].w == 1 && rects[j].y > 130 && rects[j].y < 160 && rects[j].x == r->x + 0) { if (rects[j].y < lo) lo = rects[j].y; if (rects[j].y + rects[j].h > hi) hi = rects[j].y + rects[j].h; }
+                CHECK(fabs_((lo + hi) / 2.0 - cap_centre(strip)) <= 2.01);   /* the base column spans the full height: a 9 px chevron centred on the capitals */
+            }
+        }
+    }
+
+    /* --- shrink to fit: mw_text_fit never leaves its box; the longest of everything on every page stays inside it */
+    {
+        const char *long_text = "A LABEL WAY TOO LONG FOR ANY BOX OF THIS MENU AT ANY SIZE";
+        for (int box = 60; box <= 400; box += 20) {
+            rect_count = text_count = 0;
+            const int w = mw_text_fit(&sink, MW_FONT_ITEM, 100, 200, long_text, MW_WHITE, box, 90, 72, 0);
+            snprintf(g_what, sizeof(g_what), "fit box %d", box);
+            CHECK(w <= box && text_count == 1 && texts[0].x == 100 && texts[0].width == w && texts[0].pct >= 72 && texts[0].pct <= 90);
+            mw_text_fit(&sink, MW_FONT_ITEM, 500, 200, long_text, MW_WHITE, box, 90, 72, 1);
+            CHECK(texts[1].x + texts[1].width == 500);                                           /* right aligned: x is the right edge */
+        }
+        rect_count = text_count = 0;
+        mw_text_fit(&sink, MW_FONT_ITEM, 10, 200, "SHORT", MW_WHITE, 300, 90, 72, 0);
+        CHECK(texts[0].pct == 90);                                                               /* a text that fits keeps its size */
+        CHECK(mw_fit_scale(&sink, MW_FONT_HEADER, "CONTROL SETTINGS", 130, 150, 105) < 150);     /* the header that overran her scrim shrinks */
+        for (int wide = 0; wide < 2; wide++)
+            for (int page = 0; page < PAGE_WIDE_TEST + 1; page++) {
+                const int views = page == PAGE_VIDEO ? 5 * 16 : 1;
+                for (int v = 0; v < views; v++) {
+                    menu_init(&m);
+                    m.page = (menu_page_t)page;
+                    if (page == PAGE_VIDEO) { m.video_tab = v / 16; m.video_row = v % 16; if (m.video_row >= video_tab_row_count[m.video_tab]) continue; }
+                    if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                    snprintf(g_what, sizeof(g_what), "page %d view %d wide %d", page, v, wide);
+                    draw(&m);
+                    for (int i = 0; i < text_count; i++) {
+                        const text_t *t = &texts[i];
+                        CHECK(t->x >= 0 && t->x + t->width <= 640);                                 /* on the screen */
+                        if (page == PAGE_VIDEO && t->x < MD_CARD_X - 10 && t->base > 150 && t->base < 425) CHECK(t->x + t->width <= MD_LIST_X + MD_LIST_W);   /* list text inside the list column */
+                        if (page == PAGE_VIDEO && t->font == MW_FONT_HEADER && t->x < MD_CARD_X - 10) CHECK(t->x + t->width <= MD_LIST_X + MD_LIST_W - 8);   /* the header inside the scrim */
+                    }
+                }
+            }
+    }
+    puts("menu_layout_test: ok");
+    return 0;
+}
