@@ -1075,3 +1075,7 @@ the G2 DMA into the AICA takes real time. Hypotheses, most likely first, with th
 
 Reading a boot: `dry > 0` with a large `gap max` or `fill max` is hypothesis 1 (then the disc: `fill max` tens of ms per refill); `dry > 0` with small ones, or `early > 0`, is 3; `dry 0` and
 `steals` or `voices pk` above `free` is 4; all quiet while it crackles points at the data or the mix, not the refill. Not verified: any of it on hardware.
+
+**07_audio_pingpong (hypothesis 2).** `dialogue.c fill` writes alternate halves of the channel's 32 KB buffer (`flip`), each a whole KOS request of half the ring (a stereo source reads twice that
+into it and keeps the left nibbles in place). The G2 DMA of block n reads one half while block n + 1 is written into the other; block n - 1's DMA has ended before block n's began (`stream_sem`).
+No memory is added. The host test's fake KOS now prefills as KOS does (two requests of 8192) and checks that the second block does not touch the first.

@@ -25,9 +25,14 @@ static void snd_stream_start_adpcm(int handle, uint32_t rate, int stereo) {
     assert(rate == 8000 && !stereo);
     ++starts[handle];
     int received = 0;
-    const unsigned char *data = callbacks[handle](handle, 16384, &received);
-    assert(data && received == 16384);
+    /* snd_stream_start_type prefills both halves of the ring back to back (snd_stream.c:544-545), each a request of half the ring */
+    const unsigned char *data = callbacks[handle](handle, 8192, &received);
+    assert(data && received == 8192);
     if (data[0] == 0xca) assert(data[199] == 0xca && data[200] == 0x08);
+    else assert(data[0] == 0x12 && data[400] == 0x08);
+    const unsigned char *second = callbacks[handle](handle, 8192, &received);
+    assert(second && second != data && received == 8192 && second[0] == 0x08);   /* the clip ended in the first half: padding, in the other buffer */
+    if (data[0] == 0xca) assert(data[199] == 0xca && data[200] == 0x08);          /* the second fill did not touch the first block */
     else assert(data[0] == 0x12 && data[400] == 0x08);
 }
 static int snd_stream_poll(int handle) { (void)handle; return 0; }
@@ -254,7 +259,7 @@ int main(int argc, char **argv) {
         clock_ms += 30; dialogue_poll();
         assert(diag.polls == 1 && diag.dry_polls == 0 && diag.margin_min_ms == 4066 && diag.episodes == 0);   /* a healthy poll */
         int refilled = 0;
-        assert(fill(channels[0].handle, 8192, &refilled) == channels[0].buffer && refilled == 8192);
+        assert(fill(channels[0].handle, 8192, &refilled) && refilled == 8192);
         assert(diag.refills == 1 && diag.early_refills == 1 && channels[0].dg.fed_samples == 32768 + 16384);   /* KOS asked with 4066 of 4096 ms still buffered: a bogus play position */
         channels[0].dg.fed_samples = 0;            /* nothing arrived: the AICA is playing stale data */
         clock_ms += 10; dialogue_poll();
@@ -287,6 +292,24 @@ int main(int argc, char **argv) {
     assert(dialogue_play(15, 255) == DIALOGUE_OK);
     dialogue_stop();
     assert(dialogue_play(12, 255) == DIALOGUE_OK);
+    /* ping-pong output (07_audio_pingpong): consecutive fills write alternate halves, so the block KOS is still DMA-ing from is never the one being written */
+    {
+        channel_t *c = &channels[0];
+        uint8_t *prefill = c->buffer + CHANNEL_BYTES * (size_t)c->flip;   /* the start's own fill wrote the half flip points at */
+        int got1 = 0, got2 = 0, got3 = 0;
+        uint8_t *a = fill(c->handle, 4096, &got1);
+        uint8_t keep[4096];
+        memcpy(keep, a, sizeof(keep));
+        uint8_t *b = fill(c->handle, 4096, &got2);
+        assert(got1 == 4096 && got2 == 4096 && a != b && (size_t)(a > b ? a - b : b - a) == CHANNEL_BYTES && a != prefill);
+        assert(!memcmp(keep, a, sizeof(keep)));                                           /* the second fill left the first block alone */
+        uint8_t *a2 = fill(c->handle, 4096, &got3);
+        assert(a2 == a && a >= c->buffer && b >= c->buffer && a + CHANNEL_BYTES <= c->buffer + sizeof(c->buffer) && b + CHANNEL_BYTES <= c->buffer + sizeof(c->buffer));
+        assert(((uintptr_t)a & 31) == 0 && ((uintptr_t)b & 31) == 0);                      /* both halves stay 32 byte aligned for the G2 DMA */
+        int none = 5;
+        assert(!fill(c->handle, CHANNEL_BYTES + 4, &none) && !none);                       /* more than a half holds: refused */
+        c->failed = 0;
+    }
     int received = 5;
     assert(!fill(channels[0].handle, CHANNEL_BYTES * 2 + 4, &received) && !received);
     dialogue_poll();
