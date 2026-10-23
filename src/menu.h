@@ -43,6 +43,7 @@ typedef struct {
     int reflection_distance;   /* index into video_reflection_distance[]: how far the world (environment) reflection pass draws */
     int anti_aliasing;    /* VIDEO_AA_*: OpenCE port display.anti_aliasing; 2X is the PVR's horizontal supersample (level.c level_pvr_fsaa). QUALITY
                            * sets 2X on every preset (the user's ruling 2026-10-20, Performance included 2026-10-20); applied when a level starts, like the resolution */
+    int frame_rate;       /* FRAME RATE (VIDEO_FPS_*): 0 = 30 CAP (the default, OpenCE's rate), 1 = UNCAPPED. Not a QUALITY knob (no preset sets it). HALOCFG v34: byte 319 bit 7. level.c video_apply_options -> frame_pace.h */
     int chest_motion;     /* CHEST MOTION: Cortana's chest spring (src/secondary_motion.h, level.c jig_prepare); ON by default. Not a QUALITY knob: no preset sets it and
                            * changing it never reads CUSTOM (the user's ruling 2026-10-22, "ON like the others"). Stored in bit 1 of the ARMOUR DETAIL byte (HALOCFG v30) */
     int armour_detail;    /* the Chief's detail map (OpenCE soso detail on his armour and first person hands, level.c draw_hero_detail); QUALITY: Performance
@@ -64,13 +65,16 @@ void vmu_screens_defaults(int screens[VMU_SLOTS]);    /* FPS, HALO LOGO, TRIS / 
  * main.c draws it by the same table). */
 enum { VIDEO_TAB_DISPLAY, VIDEO_TAB_WORLD, VIDEO_TAB_OBJECTS, VIDEO_TAB_REFLECTIONS, VIDEO_TAB_EFFECTS, VIDEO_TABS };
 typedef enum {
-    VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_HUD_MARGIN, VROW_DEFAULTS,                      /* DISPLAY */
+    VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_HUD_MARGIN, VROW_DEFAULTS,    /* DISPLAY */
     VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE,                             /* WORLD */
     VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_CHEST_MOTION, /* OBJECTS */
     VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, /* REFLECTIONS */
     VROW_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING                                                   /* EFFECTS */
 } video_row_id_t;
-#define VIDEO_TAB_MAX_ROWS 5
+#define VIDEO_TAB_MAX_ROWS 6
+#define VIDEO_FPS_CAP30 0
+#define VIDEO_FPS_UNCAPPED 1
+#define VIDEO_FPS_COUNT 2
 extern const video_row_id_t video_tab_rows[VIDEO_TABS][VIDEO_TAB_MAX_ROWS];
 extern const int video_tab_row_count[VIDEO_TABS];
 #define HUD_MARGIN_MAX 3

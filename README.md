@@ -128,6 +128,7 @@ until it is picked again. One black plasma-burn stamp for every weapon: tiny on 
 |---|---|---|
 | Screen shape (DISPLAY) | 4:3 / 16:10 / 16:9 | 4:3. Your TV's shape: the picture is squeezed into the frame so a TV set to stretch fills with the right proportions. The 3D view and the HUD squeeze to **1.0** (4:3), **0.833** (16:10) or **0.75** (16:9) of their width at 640x480, and **1.0** (16:10) or **0.9** (16:9) at 768x480 WIDE (no 4:3 there); the field of view gets wider, never taller. Menus and the intro movie are centred at 4:3 proportions. A save from before screen shape that had "widescreen on" loads as 16:9. |
 | Resolution (DISPLAY) | 320x240 / 640x480 / 768x480 WIDE (experimental) | 640x480. 768x480 WIDE is chosen on the main menu only, behind a test screen (below); it is never changeable in a running game. |
+| Frame rate (DISPLAY) | 30 cap / uncapped | 30 cap, in every preset (none sets it; RESTORE DEFAULTS puts it back). Halo ticks its game 30 times a second and throttles the picture to 30 (the screen's 60 Hz, one frame every second refresh). 30 cap does the same. Uncapped draws a frame every refresh, up to 60 (Dreamcast only): the game logic still runs at 30, so it mostly smooths the camera and aim, not the actors. Applies at once, also from the pause menu. DREAMCAST MAGIC (the model viewer) is always 30 and ignores the row. |
 | HUD margin | none / small / medium / large | medium (24x18 px in from the edges; none is OpenCE's edge placement) |
 | Chest motion (OBJECTS) | off / on | on. Cortana's Halo 2 model has a chest spring: it bounces when she starts, stops, steps or turns (about 3.5 bounces a second, settling in a second, never more than 5 % of her height), driven by her own movement and never by the camera; it holds still while the game is paused. Costs under 0.02 ms a frame, no memory. QUALITY does not set it and changing it never reads CUSTOM (RESTORE DEFAULTS turns it on). Not in OpenCE: the user asked for it |
 
@@ -135,7 +136,7 @@ until it is picked again. One black plasma-burn stamp for every weapon: tiny on 
 
 | Tab | Rows |
 |---|---|
-| DISPLAY | Quality, Widescreen, Resolution, HUD margin, Restore defaults |
+| DISPLAY | Quality, Screen shape, Resolution, Frame rate, HUD margin, Restore defaults |
 | WORLD | Draw distance, Detail distance, Bump map, Object distance |
 | OBJECTS | Object detail, Object lighting, Object shadows, Armour detail, Chest motion |
 | REFLECTIONS | Wall + glass shine, Reflection distance, Vehicle shine, Armour shine |

@@ -185,6 +185,11 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                   : width >= 640 ? "640x480: sharp. Most VRAM for the picture. RIGHT tests 768x480 (EXPERIMENTAL): may blank the screen, goes back by itself in 10 s. Applies on reload."
                                  : "320x240 doubled: frees VRAM and fill, softer. Applies on reload.";
             snprintf(value, cap, "< %dx%d >", width, video_res_height[v->res_index]); break;
+        case VROW_FRAME_RATE:
+            *label = "FRAME RATE";
+            *note = v->frame_rate == VIDEO_FPS_UNCAPPED ? "Draws as fast as the screen allows, up to 60. The game still ticks at 30, so mostly camera and aim feel lighter. Uses every spare moment."
+                                                         : "Locks the picture to 30 frames a second, Halo's own rate: even, steady motion.";
+            snprintf(value, cap, "< %s >", v->frame_rate == VIDEO_FPS_UNCAPPED ? "UNCAPPED" : "30 CAP"); break;
         case VROW_HUD_MARGIN:
             *label = "HUD MARGIN"; *note = "Keeps the HUD off the screen edges.";
             snprintf(value, cap, "%s", margins[v->hud_margin]); break;
@@ -583,6 +588,7 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
             break;
         }
         case VROW_RESOLUTION: chips_from(c, sizes, VIDEO_RES_COUNT, v->res_index); break;
+        case VROW_FRAME_RATE: { static const char *const fps[VIDEO_FPS_COUNT] = { "30 CAP", "UNCAPPED" }; chips_from(c, fps, VIDEO_FPS_COUNT, v->frame_rate); break; }
         case VROW_HUD_MARGIN: chips_from(c, margins, 4, v->hud_margin); break;
         case VROW_DETAIL_DISTANCE: chips_distance(c, video_detail_distance, VIDEO_DETAIL_DISTANCE_COUNT, v->detail_distance, "OFF"); break;
         case VROW_BUMP: chips_distance(c, video_bump_distance, VIDEO_BUMP_DISTANCE_COUNT, v->bump_distance, "OFF"); break;

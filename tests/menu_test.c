@@ -177,8 +177,8 @@ int main(void) {
     assert(m.page == PAGE_VIDEO);
     assert(!m.video.widescreen && m.video.res_index == VIDEO_RES_DEFAULT && video_res_width[m.video.res_index] == 640);
     assert(video_res_width[0] == 320);   /* the 320x240 video mode */
-    /* the tabs (menu.h video_tab_rows): at most 5 rows, QUALITY only on DISPLAY, every option on exactly one tab */
-    assert(m.video_tab == VIDEO_TAB_DISPLAY && video_tab_row_count[VIDEO_TAB_DISPLAY] == 5);
+    /* the tabs (menu.h video_tab_rows): at most 6 rows, QUALITY only on DISPLAY, every option on exactly one tab */
+    assert(m.video_tab == VIDEO_TAB_DISPLAY && video_tab_row_count[VIDEO_TAB_DISPLAY] == 6);
     assert(video_tab_row_count[VIDEO_TAB_WORLD] == 4 && video_tab_rows[VIDEO_TAB_WORLD][3] == VROW_OBJECT_DISTANCE);
     int seen[VROW_ANTI_ALIASING + 1] = { 0 };
     for (int t = 0; t < VIDEO_TABS; ++t) {
@@ -249,6 +249,18 @@ int main(void) {
     assert(m.video.res_index == 1 && video_res_width[1] == 640);
     for (int i = 0; i < 20; ++i) tap(&m, INPUT_LEFT);
     assert(m.video.res_index == 0 && video_res_width[0] == 320);
+    tap(&m, INPUT_DOWN);   /* FRAME RATE: 30 CAP by default, steps to UNCAPPED, stops at the ends, A cycles; never part of a preset */
+    assert(video_tab_rows[VIDEO_TAB_DISPLAY][m.video_row] == VROW_FRAME_RATE && m.video.frame_rate == VIDEO_FPS_CAP30);
+    m.dirty = 0;
+    tap(&m, INPUT_RIGHT);
+    assert(m.video.frame_rate == VIDEO_FPS_UNCAPPED && m.dirty);
+    assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.video.frame_rate == VIDEO_FPS_UNCAPPED);
+    tap(&m, INPUT_ACCEPT);
+    assert(m.video.frame_rate == VIDEO_FPS_CAP30);
+    assert(tap(&m, INPUT_LEFT) == MENU_SILENT && m.video.frame_rate == VIDEO_FPS_CAP30);
+    tap(&m, INPUT_RIGHT);
+    { int keep = m.video.frame_rate; int p = video_preset_of(&m.video); (void)p; video_apply_preset(&m.video, VIDEO_PRESET_PERFORMANCE); assert(m.video.frame_rate == keep); video_apply_preset(&m.video, VIDEO_PRESET_DEFAULT); }
+    m.video.frame_rate = VIDEO_FPS_CAP30;
     tap(&m, INPUT_DOWN);
     assert(m.video.hud_margin == HUD_MARGIN_DEFAULT);
     tap(&m, INPUT_RIGHT);
@@ -454,8 +466,8 @@ int main(void) {
     /* DISPLAY again; RESTORE DEFAULTS restores every tab's options (and the display ones), the last row of DISPLAY */
     m.video.particles = 0; m.video.reflection_vehicles = VIDEO_REFL_BASIC; m.video.draw_distance = 2;
     assert(m.video_tab == VIDEO_TAB_DISPLAY && m.video_row == 0);
-    for (int i = 0; i < 4; ++i) tap(&m, INPUT_DOWN);
-    assert(m.video_row == 4 && video_tab_rows[VIDEO_TAB_DISPLAY][m.video_row] == VROW_DEFAULTS);
+    for (int i = 0; i < 5; ++i) tap(&m, INPUT_DOWN);
+    assert(m.video_row == 5 && video_tab_rows[VIDEO_TAB_DISPLAY][m.video_row] == VROW_DEFAULTS);
     assert(tap(&m, INPUT_RIGHT) == MENU_SILENT);   /* an action row: only A */
     tap(&m, INPUT_ACCEPT);
     assert(!m.video.widescreen && m.video.res_index == VIDEO_RES_DEFAULT && m.video.hud_margin == HUD_MARGIN_DEFAULT);
@@ -668,8 +680,8 @@ int main(void) {
     assert(video_preset_match(&m.video, 1) == VIDEO_PRESET_PERFORMANCE && m.video.res_index == 0 && m.page == PAGE_VIDEO);
     tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);
     assert(video_preset_match(&m.video, 1) == VIDEO_PRESET_FIDELITY && m.video.res_index == 0);
-    m.video.res_index = 1; m.video_row = 4;   /* RESTORE DEFAULTS keeps the running game's resolution */
-    assert(video_tab_rows[0][4] == VROW_DEFAULTS);
+    m.video.res_index = 1; m.video_row = 5;   /* RESTORE DEFAULTS keeps the running game's resolution */
+    assert(video_tab_rows[0][5] == VROW_DEFAULTS);
     tap(&m, INPUT_ACCEPT);
     assert(video_preset_match(&m.video, 1) == VIDEO_PRESET_DEFAULT && m.video.res_index == 1 && m.page == PAGE_VIDEO);
     m.video.res_index = 0; tap(&m, INPUT_ACCEPT);

@@ -79,7 +79,7 @@ int main(void) {
     a.video.object_lighting = VIDEO_LIGHTING_SIMPLE; a.video.object_shadows = 3; a.video.reflection_distance = 5; a.video.object_distance = 4;
     a.video.armour_detail = 0;
     settings_pack(&a, blob);
-    assert(blob[4] == 32 && blob[318] == 4 && blob[319] == 2 && blob[304] == 30 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
+    assert(blob[4] == 34 && blob[318] == 4 && blob[319] == 2 && blob[304] == 30 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
            blob[310] == VIDEO_REFL_BASIC && blob[311] == VIDEO_REFL_OFF && blob[312] == VIDEO_REFL_FULL && blob[313] == 0x10 && blob[314] == 0x32 &&   /* the default VMU screens, a nibble each */
            blob[315] == VIDEO_LIGHTING_SIMPLE && blob[316] == 3 && blob[317] == 5);
     menu_init(&b);
@@ -291,7 +291,7 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 0);
     blob[12] = 1;
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 1);
-    blob[4] = 33;
+    blob[4] = 35;
     assert(settings_unpack(&b, blob, sizeof(blob)) == -1);   /* a newer version is refused */
     blob[4] = 2;
     assert(settings_unpack(&b, blob, SETTINGS_SIZE - 1) == -1);
@@ -511,7 +511,7 @@ int main(void) {
     a.video.object_shadows = VIDEO_SHADOW_SOFT_FULL;
     settings_pack(&a, blob);
     menu_init(&b);
-    assert(blob[4] == 32 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT);
+    assert(blob[4] == 34 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT);
     a.video.object_shadows = VIDEO_SHADOW_SOFT_LIGHT;
     settings_pack(&a, blob);
     menu_init(&b);
@@ -520,7 +520,7 @@ int main(void) {
     a.video.object_shadows = VIDEO_SHADOW_WORLD_SERIES;
     settings_pack(&a, blob);
     menu_init(&b);
-    assert(blob[4] == 32 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_WORLD_SERIES && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
+    assert(blob[4] == 34 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_WORLD_SERIES && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
     video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
     settings_pack(&a, blob);
     menu_init(&b);
@@ -553,7 +553,7 @@ int main(void) {
         assert(a.video.chest_motion == 1);
         a.video.armour_detail = 1; a.video.chest_motion = 1;
         settings_pack(&a, blob);
-        assert(blob[4] == 32 && blob[319] == 3);
+        assert(blob[4] == 34 && blob[319] == 3);
         a.video.chest_motion = 0;
         settings_pack(&a, blob);
         assert(blob[319] == 1);
@@ -623,7 +623,7 @@ int main(void) {
             menu_init(&a);
             a.video.widescreen = shape;
             settings_pack(&a, blob);
-            assert(blob[4] == 32 && blob[11] == shape);
+            assert(blob[4] == 34 && blob[11] == shape);
             menu_init(&b);
             assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.widescreen == shape);
         }
@@ -644,6 +644,26 @@ int main(void) {
         blob[4] = 31; blob[11] = 1;
         menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 0 && b.video.widescreen == VIDEO_SHAPE_169);
+    }
+    /* v34 FRAME RATE: byte 319 bit 7; 30 CAP is the default and what every older save loads as */
+    {
+        menu_init(&a);
+        assert(a.video.frame_rate == VIDEO_FPS_CAP30);
+        settings_pack(&a, blob);
+        assert(!(blob[319] & 0x80));
+        a.video.frame_rate = VIDEO_FPS_UNCAPPED; a.video.chest_motion = 0; a.video.armour_detail = 1;
+        settings_pack(&a, blob);
+        assert(blob[319] == 0x81 && blob[4] == 34);   /* armour detail bit 0, uncapped bit 7, chest motion clear */
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.frame_rate == VIDEO_FPS_UNCAPPED && !b.video.chest_motion && b.video.armour_detail);
+        for (int old = 2; old <= 33; old++) {   /* an older version never has the bit: whatever the byte holds, 30 CAP */
+            blob[4] = (uint8_t)old; blob[319] |= 0x80;
+            menu_init(&b);
+            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.frame_rate == VIDEO_FPS_CAP30);
+        }
+        menu_init(&a); a.video.frame_rate = 7;
+        menu_sanitize(&a);
+        assert(a.video.frame_rate == VIDEO_FPS_COUNT - 1);
     }
     puts("Settings pack/unpack, clamping and rejection: PASS");
     return 0;
