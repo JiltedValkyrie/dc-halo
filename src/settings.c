@@ -1,7 +1,10 @@
 #include "settings.h"
 #include <string.h>
 
-#define VERSION 35   /* v35 (user 2026-10-22): CHEST MOTION OFF / NORMAL / HIGH in bits 1-2 of byte 319 (ARMOUR DETAIL bit 0, FRAME RATE bit 7); a v30-34 ON
+#define VERSION 37   /* v37 (user 2026-10-22): BALANCED = OBJECT DISTANCE 16 wu (was 24), OBJECT SHADOWS FAIRY (was FOGGY HILL), REFLECTION DISTANCE 12 wu (was 24); every other knob unchanged.
+                      * A save that is EXACTLY the old Balanced (all three old values, every other QUALITY knob equal) loads as the new Balanced; any other mix keeps its values (reads CUSTOM
+                      * as before). Bytes unchanged. (v36 is f2's AGE byte.)
+                      * v35 (user 2026-10-22): CHEST MOTION OFF / NORMAL / HIGH in bits 1-2 of byte 319 (ARMOUR DETAIL bit 0, FRAME RATE bit 7); a v30-34 ON
                       * (bit 1) reads HIGH, OFF reads OFF; before v30 HIGH (not a QUALITY knob: no preset changes).
                       * v34 (user 2026-10-22): FRAME RATE, bit 7 of byte 319 (0 = 30 CAP, 1 = UNCAPPED); every older save has the bit clear and loads as 30 CAP, which is also what an older build
                       * should read: the default is the 30 CAP for everyone (the game was free-running before, vblank-limited to 60), no migration step. (v33 was set aside for the chest motion rows, which landed as v35.)
@@ -417,6 +420,15 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     }
     if (version < 32) m->video.widescreen = m->video.widescreen ? VIDEO_SHAPE_169 : VIDEO_SHAPE_43;   /* the old on/off switch was 16:9 */
     menu_sanitize(m);
+    if (version < 37) {   /* v37: the old Balanced (object distance 24 wu, FOGGY HILL, reflection distance 24 wu, the rest as the preset) takes the new one; any other mix stays */
+        video_t w = m->video;
+        if (w.object_distance == 2 && w.object_shadows == VIDEO_SHADOW_FOGGY_HILL && w.reflection_distance == 4) {
+            w.object_distance = video_presets[VIDEO_PRESET_DEFAULT].object_distance;
+            w.object_shadows = video_presets[VIDEO_PRESET_DEFAULT].object_shadows;
+            w.reflection_distance = video_presets[VIDEO_PRESET_DEFAULT].reflection_distance;
+            if (video_preset_of(&w) == VIDEO_PRESET_DEFAULT) m->video = w;
+        }
+    }
     return 0;
 }
 

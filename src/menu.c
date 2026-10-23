@@ -56,7 +56,7 @@ const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 1, 1, 
 const uint8_t video_shadow_fairy[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0 };   /* FAIRY (user 2026-10-22) */
 const uint8_t video_shadow_volume[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 1, 1, 2, 0, 0, 0, 2, 2 };
 const uint8_t video_shadow_mesh[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2 };   /* WORLD SERIES (LOW) / (HIGH) (user 2026-10-22) */
-const uint8_t video_shadow_soft[VIDEO_SHADOW_COUNT] = { 0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 3, 3, 3 };   /* every value but OFF: the soft limbs in cutscenes (user 2026-10-21) */
+const uint8_t video_shadow_soft[VIDEO_SHADOW_COUNT] = { 0, 1, 1, 1, 3, 1, 1, 1, 1, 2, 3, 3, 3 };   /* FAIRY 3 (user 2026-10-22: "fairy is nice for all soft levels"); every value but OFF: the soft limbs in cutscenes (user 2026-10-21) */
 const uint8_t video_shadow_heroes[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 4, 8, 16, 0, 0, 0, 16, 16 };
 const uint8_t video_shadow_order[VIDEO_SHADOW_MENU] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_HEDGEHOG_LOW,
                                                          VIDEO_SHADOW_HEDGEHOG_MED, VIDEO_SHADOW_HEDGEHOG_HIGH, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES_HIGH };
@@ -78,15 +78,15 @@ const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f,
 
 /* Performance: 640x480 and the cheapest scene settings (24 scorches, fixed sun, 16 + SOFT LIMBS shadows (CPU only), no anti-aliasing). No wall or vehicle reflections (glass keeps its chrome, level.c draw_glass_chunk); the
  * Chief's base visor only. Balanced and up: 2X anti-aliasing (the PVR's horizontal supersample; the game is CPU bound, the PVR measured 6-14% busy).
- * Balanced (the user's picks 2026-10-21, HALOCFG v28: "the gameplay framerate was perfect"): 640x480, 40% draw, 24 wu objects, medium objects,
- * 64 particles, 16 wu detail maps, 3 wu bump relief, glass-only chrome to 24 wu, chrome on the ridden vehicle, the full armour shine, room light,
- * 16 round shadows + the characters' soft limb self-shadow in cutscenes along the room's light (16 + LIGHT LIMBS, no modifier list; v29).
+ * Balanced (the user's picks 2026-10-21, HALOCFG v28: "the gameplay framerate was perfect"): 640x480, 40% draw, 16 wu objects (24 before v37), medium objects,
+ * 64 particles, 16 wu detail maps, 3 wu bump relief, glass-only chrome to 12 wu, chrome on the ridden vehicle, the full armour shine, room light,
+ * the FAIRY foot cone shadows (v37; 16 + LIGHT LIMBS, v29-36).
  * Fidelity: a 640x480 middle tier with high objects / effects, full reflections and 16 wu detail/reflection range. Xtreme recommends 320x240,
  * adding 24 wu detail, 24 wu bump relief, 24 wu reflections and the Chief's super high geometry (OBJECT DETAIL XTREME, src/model_tier.h). Particles also sets the scorch pool (OpenCE 2048; Dreamcast cap)
  * and the attachment emitters (steam, fire, smoke: 4 / 8 / 16 nearest, Xtreme every visible one at the tag's rate; HALOCFG v21).
  * ARMOUR DETAIL (the Chief's and his hands' detail map): Performance off, Balanced and up on (the user's ruling 2026-10-21).
- * OBJECT SHADOWS (HALOCFG v31, user 2026-10-22): every preset FOGGY HILL (16 + LIGHT LIMBS; Performance had 16 + SOFT LIMBS in v29-30) (CPU only, no
- * VRAM: the HEDGEHOG and WORLD SERIES values stay selectable by hand). Every value but OFF has the soft self-shadow in cutscenes.
+ * OBJECT SHADOWS (HALOCFG v31, user 2026-10-22): every preset FOGGY HILL (16 + LIGHT LIMBS; Performance had 16 + SOFT LIMBS in v29-30), except Balanced: FAIRY
+ * since v37 (user 2026-10-22; the foot cones, 2 KB VRAM) (the HEDGEHOG and WORLD SERIES values stay selectable by hand). Every value but OFF has the soft self-shadow in cutscenes.
  * OBJECT LIGHTING: Performance SIMPLE, Balanced LIGHTMAP, Fidelity and Xtreme LIGHTMAP + LIGHTS (the placed objects' dynamic lights; HALOCFG v22). */
 const video_preset_t video_presets[VIDEO_PRESETS] = {
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, 0, 0, 0, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, VIDEO_SHADOW_FOGGY_HILL, 0, VIDEO_AA_OFF, 2, 0 },

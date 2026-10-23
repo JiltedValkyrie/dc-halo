@@ -113,7 +113,7 @@ extern const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT];   /* worl
 #define VIDEO_BUMP_DISTANCE_DEFAULT 1   /* 3 wu: Balanced (v28; 6 wu before) */
 extern const float video_bump_distance[VIDEO_BUMP_DISTANCE_COUNT];   /* world units: 0 (off) 3 6 9 12 16 24 */
 #define VIDEO_OBJECT_DISTANCE_COUNT 6
-#define VIDEO_OBJECT_DISTANCE_DEFAULT 2   /* 24 wu: Balanced (v28; 36 wu before) */
+#define VIDEO_OBJECT_DISTANCE_DEFAULT 1   /* 16 wu: Balanced (v37, user 2026-10-22; 24 wu in v28-36, 36 wu before) */
 #define VIDEO_OBJECT_DISTANCE_FAR (VIDEO_OBJECT_DISTANCE_COUNT - 1)   /* the last entry is 0 = the far clip */
 extern const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT];   /* world units: 12 16 24 36 55, then 0 (the far clip, shown FAR) */
 #define VIDEO_REFL_OFF 0
@@ -142,7 +142,7 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_SHADOW_COUNT 13
 #define VIDEO_SHADOW_CAST 4         /* "16 CAST" */
 #define VIDEO_SHADOW_VOLUME_4 5     /* "4 VOLUME": the Balanced preset's (HALOCFG v24) */
-#define VIDEO_SHADOW_DEFAULT 10     /* Balanced: 16 + LIGHT LIMBS (v29, user 2026-10-21; 16 + SOFT LIMBS in v28, 8 blobs in v25-27, 4 VOLUME in v24). No modifier list, no VRAM */
+#define VIDEO_SHADOW_DEFAULT VIDEO_SHADOW_CAST   /* Balanced: FAIRY (v37, user 2026-10-22; FOGGY HILL = 16 + LIGHT LIMBS in v29-36, 16 + SOFT LIMBS in v28, 8 blobs in v25-27, 4 VOLUME in v24). No modifier list, no VRAM */
 #define VIDEO_SHADOW_VOLUME_8 6     /* "8 VOLUME": the Fidelity preset's */
 #define VIDEO_SHADOW_VOLUME 7       /* "16 VOLUME": the Xtreme preset's (index 5 in HALOCFG v23) */
 #define VIDEO_SHADOW_SOFT 8         /* "16 + SOFT LIMBS": the Balanced preset's since HALOCFG v28 (appended as a test value, so no saved index moved) */
@@ -192,7 +192,7 @@ extern const uint8_t video_shadow_soft[VIDEO_SHADOW_COUNT];
 #define VIDEO_AA_2X 1
 #define VIDEO_AA_COUNT 2
 #define VIDEO_REFLECTION_DISTANCE_COUNT 6
-#define VIDEO_REFLECTION_DISTANCE_DEFAULT 4   /* 24 wu: Balanced (v28; 9 wu in v25-27) */
+#define VIDEO_REFLECTION_DISTANCE_DEFAULT 2   /* 12 wu: Balanced (v37, user 2026-10-22; 24 wu in v28-36, 9 wu in v25-27) */
 extern const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT];   /* world units: 6 9 12 16 24 32 */
 
 /* Quality presets (DISPLAY tab, first row): one choice sets the resolution, anti-aliasing and every performance option. Widescreen and
