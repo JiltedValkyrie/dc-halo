@@ -18978,6 +18978,7 @@ static int gallery_has_bump;
 static int gallery_has_detail;
 static int gallery_detail = GALLERY_DETAIL_DEFAULT;   /* MORE > DETAIL: GALLERY_DETAIL_MEDIUM (default) or HIGH; the default again on every load */
 static int gallery_bump_on = 1;                        /* MORE > BUMP: the Halo 2 bump pass on (default) or off; on again on every load */
+static gallery_key_t gallery_key;                      /* MORE > KEY LIGHT (gallery_ui.h): the key's direction; never saved, the default on every visit and on RESET */
 /* The near tier the viewer draws: the DETAIL row's for a model that has one, else Xtreme (the best geometry, as before). */
 static unsigned gallery_tier(void) { return gallery_has_detail ? gallery_detail_tier(gallery_detail) : MODEL_TIER_XTREME; }
 static gallery_var_t gallery_vars[GALLERY_MAX_VARIANTS];
@@ -19155,6 +19156,7 @@ static int gallery_load_entry(unsigned index) {
     gallery_bump_on = 1;
     gallery_ui.has_bump = gallery_has_bump;
     gallery_ui.has_detail = gallery_has_detail;
+    gallery_ui.key_grab = 0;
     const char *tag = alt ? e->alt : e->tag;
     uint32_t head[2];
     model_t *m = NULL;
@@ -19418,9 +19420,7 @@ static void gallery_bump_pass(void) {
     if (!gallery_has_bump || !gallery_bump_on || !gallery_bump_count || !models || !placement_count || !xf) return;
     const placement_t *pl = &placements[0];
     const model_t *m = &models[pl->model];
-    const float k[3] = GALLERY_KEY_TO_LIGHT;
-    const float len = sqrtf(k[0] * k[0] + k[1] * k[1] + k[2] * k[2]);
-    bump_light_world[0] = k[0] / len; bump_light_world[1] = k[1] / len; bump_light_world[2] = k[2] / len;   /* toward the key, fixed in the room */
+    gallery_key_dir(&gallery_key, bump_light_world);   /* toward the key (MORE > KEY LIGHT), fixed in the room */
     build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, NULL);
     pose_cull.on = 0;
     draw_alpha = 255;
@@ -19456,7 +19456,9 @@ static void gallery_model_pass(int translucent) {
     jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL);   /* CHEST MOTION: Cortana's spring follows the clip's skin (paused: it settles, the skin is the same); the bind pose leaves it at rest */
     objlight_lighting_t key_fill;
     if (gallery_lights == GALLERY_LIGHTS_KEY_FILL) {   /* two fixed world lights + ambient (gallery_ui.h LIGHTS): the model's placement turns under them */
-        const float k[3] = GALLERY_KEY_TO_LIGHT, f[3] = GALLERY_FILL_TO_LIGHT;
+        float k[3];
+        const float f[3] = GALLERY_FILL_TO_LIGHT;
+        gallery_key_dir(&gallery_key, k);   /* MORE > KEY LIGHT: fixed in the room, the same vector the shadow and the bump pass take */
         const shz_vec3_t kn = shz_vec3_normalize(shz_vec3_init(k[0], k[1], k[2])), fn = shz_vec3_normalize(shz_vec3_init(f[0], f[1], f[2]));
         memset(&key_fill, 0, sizeof(key_fill));
         key_fill.light0_dir[0] = -kn.x; key_fill.light0_dir[1] = -kn.y; key_fill.light0_dir[2] = -kn.z;   /* OpenCE stores the direction the light travels */
@@ -19713,7 +19715,7 @@ static void gallery_picker_draw(unsigned tab, unsigned sub, const uint16_t *list
 static void gallery_help_draw(const controls_map_t *map, int back) {
     char line[160], a[96];
     float y = 60;
-    const float page = gallery_has_bump ? 380.0f : 346.0f;   /* the Halo 2 Chief's page has more lines */
+    const float page = gallery_has_bump ? 380.0f : 346.0f;   /* the Halo 2 Chief's page has three more lines */
     rect(40, 40, 560, page, GALLERY_PANEL_BG);
     rect(40, 40, 3, page, 0xff78cdf5);
     gallery_text(GR_TITLE, 56, y - 10, "HELP"); y += 28;
@@ -19736,10 +19738,11 @@ static void gallery_help_draw(const controls_map_t *map, int back) {
     gallery_text(GR_HINT, 56, y, "START: THE HUD MENU (UP / DOWN, LEFT / RIGHT, A, B)"); y += 16;
     gallery_text(GR_HINT, 56, y, "STICKS: MODEL TURNS AND SLIDES THE MODEL, THE CAMERA HOLDS STILL"); y += 16;
     gallery_text(GR_HINT, 56, y, "ANIMATIONS PLAY IN PLACE: NOTHING WALKS OFF THE SCREEN"); y += 16;
+    gallery_text(GR_HINT, 56, y, "MORE > KEY LIGHT: A, THEN THE STICKS MOVE THE LIGHT (A / B LETS GO)"); y += 16;
     if (!gallery_has_bump) { gallery_text(GR_HINT, 56, y, "NO BUMP MAP EXISTS FOR THIS MODEL ON THE XBOX"); y += 16; }
     else {   /* what is drawn, honestly: the same normal map, lit by one light per triangle */
         gallery_text(GR_HINT, 56, y, "BUMP: HIS XBOX NORMAL MAP, LIT BY THE KEY LIGHT ONE TRIANGLE AT A TIME"); y += 16;
-        gallery_text(GR_HINT, 56, y, "MORE > BUMP COMPARES; TURN HIM (D-PAD) UNDER THE KEY LIGHT"); y += 16;
+        gallery_text(GR_HINT, 56, y, "MORE > BUMP COMPARES; A LOW KEY LIGHT SHOWS IT BEST"); y += 16;
         gallery_text(GR_HINT, 56, y, "MORE > DETAIL: MEDIUM RUNS FASTER, HIGH IS HIS BEST LEVEL"); y += 16;
     }
     y += 6;
@@ -19748,6 +19751,32 @@ static void gallery_help_draw(const controls_map_t *map, int back) {
     gallery_text(GR_NOTE, 56, y, line); y += 18;
     if (show_stats >= 2) { audio_music_stats_line(line, sizeof(line)); gallery_text(GR_NOTE, 56, y, line); }
     gallery_text(GR_HINT, 56, 40.0f + page - 24.0f, "A / B: CLOSE");
+}
+
+/* The KEY LIGHT marker (HUD, top right, only while the KEY LIGHT row is selected): the light's direction as it stands to the camera, on a disc of radius 36 px; the
+ * centre is the model. A solid dot is a light on the camera's side (it lights the face on show), a ring a light behind the model; the dot grows while the light is
+ * grabbed. The horizon is the outer circle: a light at the floor's level sits on it, the zenith at the middle. */
+static void gallery_key_marker_draw(void) {
+    const float cx = 572.0f, cy = 78.0f, radius = 36.0f;
+    float mx, my;
+    int toward;
+    gallery_key_marker(&gallery_key, right_axis, up_axis, fwd_axis, &mx, &my, &toward);
+    rect(cx - radius - 10, cy - radius - 22, 2 * radius + 20, 2 * radius + 46, GALLERY_PANEL_BG);
+    gallery_text(GR_HINT, cx - radius - 2, cy - radius - 18, "KEY LIGHT");
+    for (int i = 0; i < 24; i++) {   /* the horizon: 24 dots on the circle */
+        const shz_sincos_t a = shz_sincosf((float)i * (6.2831853f / 24.0f));
+        rect(cx + radius * a.cos - 1, cy + radius * a.sin - 1, 2, 2, 0x90ffffff);
+    }
+    rect(cx - 1, cy - 4, 2, 8, 0x60ffffff);   /* the model: a small cross at the middle */
+    rect(cx - 4, cy - 1, 8, 2, 0x60ffffff);
+    const float px = cx + mx * radius, py = cy - my * radius;
+    for (int i = 1; i < 8; i++) rect(cx + (px - cx) * (float)i / 8.0f - 1, cy + (py - cy) * (float)i / 8.0f - 1, 2, 2, 0x70f5cd78);   /* the line from the model to the light */
+    const float d = gallery_ui.key_grab ? 10.0f : 7.0f;
+    if (toward) rect(px - d / 2, py - d / 2, d, d, 0xfff5e8a0);
+    else {   /* behind the model: a ring of four bars */
+        rect(px - d / 2, py - d / 2, d, 2, 0xfff5e8a0); rect(px - d / 2, py + d / 2 - 2, d, 2, 0xfff5e8a0);
+        rect(px - d / 2, py - d / 2, 2, d, 0xfff5e8a0); rect(px + d / 2 - 2, py - d / 2, 2, d, 0xfff5e8a0);
+    }
 }
 
 /* The viewer's HUD: the model's name and the panel. Unfocused it is the name, the playing animation and one hint; with the focus it is the rows. Hidden
@@ -19816,6 +19845,13 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
             case GUI_ROW_STICKS: label_text = "STICKS"; val = gallery_ui.sticks_model ? "< MODEL >" : "< CAMERA >"; break;
             case GUI_ROW_BACKDROP: label_text = "BACKDROP"; snprintf(value, sizeof(value), "< %s >", gallery_back_names[back]); break;
             case GUI_ROW_LIGHTS: label_text = "LIGHTS"; snprintf(value, sizeof(value), "< %s >", gallery_lights_names[gallery_lights]); break;
+            case GUI_ROW_KEY: {   /* MORE > KEY LIGHT: A grabs it, the sticks move it (gallery_ui.h) */
+                char key_text[24];
+                gallery_key_text(&gallery_key, key_text, sizeof(key_text));
+                label_text = "KEY LIGHT";
+                if (gallery_ui.key_grab) snprintf(value, sizeof(value), "MOVING  %s", key_text);
+                else snprintf(value, sizeof(value), "< %s >", key_text);
+            } break;
             case GUI_ROW_FLOOR: label_text = "FLOOR"; val = gallery_floor ? "< ON >" : "< OFF >"; break;
             case GUI_ROW_SHADOW:
                 label_text = "SHADOW";
@@ -19837,7 +19873,8 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
         }
         gallery_row_draw(x, y, w, label_text, val, i == gallery_ui.row, dim, now);
     }
-    gallery_text(GR_HINT, x, y0 + h - 22, "UP / DOWN   LEFT / RIGHT   A   B: BACK");
+    gallery_text(GR_HINT, x, y0 + h - 22, gallery_ui.key_grab ? "STICKS: MOVE THE LIGHT   A / B: LET GO" : "UP / DOWN   LEFT / RIGHT   A   B: BACK");
+    if (rows[gallery_ui.row] == GUI_ROW_KEY) gallery_key_marker_draw();
 }
 
 /* One gallery frame from gallery_cam: the camera, the backdrop, the model's passes, its detail, then the picker or the controls text. */
@@ -19872,7 +19909,11 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
     gallery_floor_z = gallery_box_lo[2];
     gallery_ground_light.ray_valid = 0;
     objlight_default_object(&gallery_shadow_light);
-    gallery_shadow_dir(gallery_shadow_light.shadow_dir);
+    {
+        float key[3];
+        gallery_key_dir(&gallery_key, key);
+        gallery_shadow_dir_of(key, gallery_shadow_light.shadow_dir);   /* the key's travel direction, leant at most 45 degrees (gallery_ui.h) */
+    }
     pvr_wait_ready();
     pvr_scene_begin();
     pvr_list_begin(PVR_LIST_OP_POLY);
@@ -19954,6 +19995,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
            (int)video_reflection_distance[vg.reflection_distance], vg.reflection_vehicles, vg.reflection_armour, vg.particles, vg.flash_objects,
            GALLERY_SIDE_LIMIT, vg.widescreen, vg.hud_margin);
     gallery_age = vg.age;   /* the CHEST row starts at the player's AGE (gallery_video_profile) */
+    gallery_key = gallery_key_default();   /* MORE > KEY LIGHT starts where the room's key has always stood (never saved) */
     gallery_close_map();   /* nothing of a level that ran before stays (a quit campaign has already freed it) */
     memset(counts, 0, sizeof(counts));
     tex_cap_on = 0;
@@ -20016,11 +20058,11 @@ int level_gallery(const controls_t *controls, const video_t *video) {
         const unsigned lr_now = menu_in & (INPUT_LEFT | INPUT_RIGHT);
         if (lr_now != (prev_menu & (INPUT_LEFT | INPUT_RIGHT))) lr_since = now;   /* LEFT / RIGHT pressed, changed or let go: the hold starts again */
         const uint64_t lr_held_ms = lr_now ? now - lr_since : 0;
-        int age_row = 0;   /* the panel is on the CHEST row: LEFT / RIGHT repeat there (a number to walk), as in the menu */
+        int age_row = 0;   /* the panel is on the CHEST row: LEFT / RIGHT repeat there (a number to walk), as in the menu; so do all four D-Pad directions while the key light is grabbed */
         if (!picker && gallery_ui.focus) {
             int rows_now[GUI_ROWS];
             const int n_now = gallery_ui_rows(&gallery_ui, audio_music_track_count(), rows_now);
-            age_row = gallery_ui.row < n_now && rows_now[gallery_ui.row] == GUI_ROW_AGE;
+            age_row = gallery_ui.key_grab || (gallery_ui.row < n_now && rows_now[gallery_ui.row] == GUI_ROW_AGE);
         }
         if (menu_in && menu_in == prev_menu && now >= repeat_at) { menu_edge = menu_in & (age_row ? (INPUT_UP | INPUT_DOWN | INPUT_LEFT | INPUT_RIGHT) : (INPUT_UP | INPUT_DOWN)); repeat_at = now + 110; }
         else if (menu_edge) repeat_at = now + 380;
@@ -20065,11 +20107,14 @@ int level_gallery(const controls_t *controls, const video_t *video) {
                 switch (ev.act) {
                     case GUI_PICK_ANIM: gallery_anim.pos = ev.value; gallery_anim.t = 0.0f; break;
                     case GUI_TOGGLE_PLAY: if (aclip >= 0) gallery_anim_pause_toggle(&gallery_anim); break;
-                    case GUI_RESET: gallery_anim.t = 0.0f; gallery_turn = gallery_slide[0] = gallery_slide[1] = 0.0f; memset(&gallery_spin, 0, sizeof(gallery_spin)); break;   /* the clip from frame 0, the model back where it stood */
+                    case GUI_RESET: gallery_anim.t = 0.0f; gallery_turn = gallery_slide[0] = gallery_slide[1] = 0.0f; memset(&gallery_spin, 0, sizeof(gallery_spin)); gallery_key = gallery_key_default(); break;   /* the clip from frame 0, the model back where it stood, the key light where it began */
                     case GUI_STEP: if (aclip >= 0) gallery_anim_step_frame(&gallery_anim, ev.value, anim_frame_count(aset, aclip), anim_loop_frame(aset, aclip)); break;
                     case GUI_SPEED: for (int k = 0; k < (ev.value < 0 ? GALLERY_SPEEDS - 1 : 1); k++) gallery_anim_speed_cycle(&gallery_anim); break;
                     case GUI_BACKDROP: back = gallery_back_step(back, ev.value < 0 ? -1 : 1, gallery_usable); break;
                     case GUI_LIGHTS: gallery_lights = gallery_lights_step(gallery_lights, ev.value); break;
+                    case GUI_KEY: gallery_key_step(&gallery_key, ev.value, 0); break;        /* the D-Pad: 5 degrees of azimuth */
+                    case GUI_KEY_ELEV: gallery_key_step(&gallery_key, 0, ev.value); break;   /* ... and of elevation while the light is grabbed */
+                    case GUI_KEY_GRAB: break;                                                /* gallery_ui_nav holds the state; the sticks move it below */
                     case GUI_BUMP: if (gallery_has_bump) gallery_bump_on = !gallery_bump_on; break;
                     case GUI_DETAIL: if (gallery_has_detail) gallery_detail = gallery_detail_step(gallery_detail); break;
                     case GUI_FLOOR: gallery_floor = !gallery_floor; break;
@@ -20113,6 +20158,8 @@ int level_gallery(const controls_t *controls, const video_t *video) {
             float zoom = gallery_trigger_amount(gallery_action_trigger(map, ACT_FIRE, &cin), (co.held >> ACT_FIRE) & 1u) -
                          gallery_trigger_amount(gallery_action_trigger(map, ACT_ZOOM, &cin), (co.held >> ACT_ZOOM) & 1u);   /* ANALOGUE TRIGGERS: the pull scales the rate */
             if (zoom > 1.0f) zoom = 1.0f; else if (zoom < -1.0f) zoom = -1.0f;
+            if (gallery_ui.focus && gallery_ui.key_grab)   /* KEY LIGHT grabbed: both sticks move it (right = right on screen, up = higher), whatever the scheme; the invert option is the camera's */
+                gallery_key_stick(&gallery_key, co.value[ACT_LOOK_RIGHT] - co.value[ACT_LOOK_LEFT] + mx, co.value[ACT_LOOK_UP] - co.value[ACT_LOOK_DOWN] + my, dt);
             if (gallery_ui.focus) lx = ly = mx = my = 0.0f, zoom = 0;   /* the panel has the sticks and the triggers' business */
             const int model_mode = gallery_ui.sticks_model && !gallery_ui.focus;
             if (model_mode) {   /* STICKS: MODEL: the right stick yaws the placement, the left stick slides it on the ground (bounded, easing home); the camera holds still */

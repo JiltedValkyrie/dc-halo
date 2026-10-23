@@ -140,7 +140,7 @@ class AnimationTests(unittest.TestCase):
         self.assertLess(frame.index("gallery_model_pass(1);"), frame.index("gallery_bump_pass();"))   # after the model, in the translucent list
         self.assertLess(frame.index("gallery_bump_pass();"), frame.index("pvr_list_finish();", frame.index("gallery_bump_pass();")))
         bump = function("gallery_bump_pass")
-        for text in ("if (!gallery_has_bump || !gallery_bump_on || !gallery_bump_count", "GALLERY_KEY_TO_LIGHT", "emit_z_scale = GALLERY_BUMP_Z_BIAS;",
+        for text in ("if (!gallery_has_bump || !gallery_bump_on || !gallery_bump_count", "gallery_key_dir(&gallery_key, bump_light_world);", "emit_z_scale = GALLERY_BUMP_Z_BIAS;",
                      "draw_tier = gallery_tier();", "bump_pass_on = 1;", "draw_regions(m, 0, 1, pl->variant);", "bump_pass_on = 0;"):
             self.assertIn(text, bump, text)
         self.assertIn("gallery_bump_params(w[0], w[1], w[2], uv0, uv1, uv2, bump_light_world, &packed)", function("draw_part"))
@@ -168,10 +168,8 @@ class AnimationTests(unittest.TestCase):
         self.assertIn("#define GALLERY_BUMP_Z_BIAS 1.0012f", (ROOT / "src/env_reflect.h").read_text(encoding="utf-8"))
         self.assertIn("#define GALLERY_BUMP_STRENGTH 0.65f", (ROOT / "src/gallery.h").read_text(encoding="utf-8"))   # unchanged: the decoded normals already modulate the frame by 17 % (1 sigma, key at 45 degrees)
         help_page = function("gallery_help_draw")
-        for text in ("BUMP: HIS XBOX NORMAL MAP", "MORE > BUMP COMPARES"):
+        for text in ("BUMP: HIS XBOX NORMAL MAP", "MORE > BUMP COMPARES", "MORE > KEY LIGHT"):
             self.assertIn(text, help_page, text)
-        # ws_part stops at once when the shadow mesh is full (the Halo 2 Chief fills it in his first part)
-        self.assertIn("if (ws_cur->full) return;", function("ws_part"))
 
     def test_detail_row_picks_the_tier(self):
         """MORE > DETAIL (the Halo 2 Chief only; user 2026-10-23, 15 fps): MEDIUM by default = Fidelity's geometry, HIGH = Xtreme's; every other model stays Xtreme."""
@@ -186,6 +184,31 @@ class AnimationTests(unittest.TestCase):
         self.assertIn("q->tier = gallery_tier();", model_pass)   # the ARMOUR DETAIL layer follows the tier
         self.assertNotIn("MODEL_TIER_XTREME", model_pass)
         self.assertIn('label_text = "DETAIL";', function("gallery_hud_draw"))
+
+    def test_key_light_wiring(self):
+        """MORE > KEY LIGHT (user 2026-10-23): one vector feeds the model's key, the shadow and the bump pass; the sticks move it only while the row has it; never saved."""
+        gallery = function("level_gallery")
+        self.assertIn("gallery_key = gallery_key_default();", gallery)
+        self.assertIn("gallery_key_stick(&gallery_key, co.value[ACT_LOOK_RIGHT] - co.value[ACT_LOOK_LEFT] + mx, co.value[ACT_LOOK_UP] - co.value[ACT_LOOK_DOWN] + my, dt);", gallery)
+        self.assertIn("if (gallery_ui.focus && gallery_ui.key_grab)", gallery)
+        self.assertLess(gallery.index("gallery_key_stick("), gallery.index("lx = ly = mx = my = 0.0f"))   # read before the panel zeroes the sticks
+        self.assertIn("case GUI_KEY: gallery_key_step(&gallery_key, ev.value, 0); break;", gallery)
+        self.assertIn("case GUI_KEY_ELEV: gallery_key_step(&gallery_key, 0, ev.value); break;", gallery)
+        self.assertIn("gallery_key = gallery_key_default(); break;", gallery)   # RESET puts it back
+        self.assertIn("age_row = gallery_ui.key_grab ||", gallery)               # the D-Pad repeats while it is grabbed
+        frame = function("gallery_frame")
+        self.assertIn("gallery_shadow_dir_of(key, gallery_shadow_light.shadow_dir);", frame)
+        self.assertIn("gallery_key_dir(&gallery_key, key);", frame)
+        self.assertEqual(len(re.findall(r"GALLERY_KEY_TO_LIGHT", LEVEL)), 0)   # only gallery_ui.h knows the default
+        self.assertNotIn("gallery_key", (ROOT / "src/settings.c").read_text(encoding="utf-8"))   # the viewer's own: never saved
+        hud = function("gallery_hud_draw")
+        self.assertIn('label_text = "KEY LIGHT";', hud)
+        self.assertIn("if (rows[gallery_ui.row] == GUI_ROW_KEY) gallery_key_marker_draw();", hud)   # the marker only while the row is selected
+        marker = function("gallery_key_marker_draw")
+        self.assertIn("gallery_key_marker(&gallery_key, right_axis, up_axis, fwd_axis, &mx, &my, &toward);", marker)
+        self.assertIn("rect(", marker)   # through the HUD sink, nothing in the 3D lists
+        # ws_part stops at once when the shadow mesh is full (the Halo 2 Chief fills it in his first part)
+        self.assertIn("if (ws_cur->full) return;", function("ws_part"))
 
     def test_chest_row_is_f2s_age_live(self):
         gallery = function("level_gallery")
@@ -447,7 +470,8 @@ class WiringTests(unittest.TestCase):
     def test_lights_are_fixed_in_the_world_and_leave_the_room_alone(self):
         p = function("gallery_model_pass")
         self.assertIn("gallery_lights == GALLERY_LIGHTS_KEY_FILL", p)
-        self.assertIn("GALLERY_KEY_TO_LIGHT", p)
+        self.assertIn("gallery_key_dir(&gallery_key, k);", p)
+        self.assertNotIn("GALLERY_KEY_TO_LIGHT", p)   # the key is the KEY LIGHT row's now (gallery_ui.h); the constant is only its default
         self.assertNotIn("cam[", p[p.index("objlight_lighting_t key_fill;"):p.index("build_ctx(")])   # the lights never read the camera: the model turns under them
         self.assertIn("shz_vec3_init(cam[0],cam[1],cam[2])", function("bump_setup"))   # the room's bump light stays camera side
         self.assertNotIn("gallery_lights", function("bump_setup"))

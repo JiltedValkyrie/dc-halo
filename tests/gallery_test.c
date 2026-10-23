@@ -278,22 +278,24 @@ int main(void) {
         ui.focus = 1;
         ui.row = 3;
         gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
-        CHECK(ui.more && gallery_ui_rows(&ui, 1, rows) == 5 + 10 && gallery_ui_rows(&ui, 2, rows) == 5 + 11, "MORE: 10 rows, 11 with a second music track");
+        CHECK(ui.more && gallery_ui_rows(&ui, 1, rows) == 5 + 11 && gallery_ui_rows(&ui, 2, rows) == 5 + 12, "MORE: 10 rows, 11 with a second music track");
         ui.variants = 1;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 10, "one colour is no choice: no COLOUR row");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 11, "one colour is no choice: no COLOUR row");
         ui.variants = 3;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 11 && rows[12] == GUI_ROW_COLOUR && rows[11] == GUI_ROW_AGE && rows[10] == GUI_ROW_SHADOW && rows[9] == GUI_ROW_FLOOR && rows[8] == GUI_ROW_LIGHTS && rows[7] == GUI_ROW_BACKDROP, "COLOUR joins MORE after SHADOW with two or more variants");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 12 && rows[13] == GUI_ROW_COLOUR && rows[12] == GUI_ROW_AGE && rows[11] == GUI_ROW_SHADOW && rows[10] == GUI_ROW_FLOOR && rows[9] == GUI_ROW_KEY && rows[8] == GUI_ROW_LIGHTS && rows[7] == GUI_ROW_BACKDROP, "COLOUR joins MORE after SHADOW with two or more variants");
         ui.row = 8;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_LIGHTS, "right on LIGHTS");
         ui.row = 9;
-        CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_FLOOR, "right on FLOOR");
+        CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_KEY, "right on KEY LIGHT: an azimuth step");
         ui.row = 10;
-        CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_SHADOW, "right on SHADOW");
+        CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_FLOOR, "right on FLOOR");
         ui.row = 11;
+        CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_SHADOW, "right on SHADOW");
+        ui.row = 12;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_AGE, "right on CHEST");
         ev = gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
         CHECK(ev.act == GUI_AGE && ev.value == 0, "A on CHEST toggles (value 0)");
-        ui.row = 12;
+        ui.row = 13;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_COLOUR, "right on COLOUR");
         ev = gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1);
         CHECK(ev.act == GUI_COLOUR && ev.value == -1, "left on COLOUR");
@@ -313,6 +315,32 @@ int main(void) {
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* LIGHTS */
         CHECK(gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1).act == GUI_LIGHTS && gallery_lights_step(GALLERY_LIGHTS_KEY_FILL, 1) == GALLERY_LIGHTS_SUN &&
               gallery_lights_step(GALLERY_LIGHTS_SUN, -1) == GALLERY_LIGHTS_KEY_FILL, "left on LIGHTS; KEY + FILL and SUN alternate");
+        gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* KEY LIGHT: A grabs it, B (or A) lets go; the D-Pad moves it meanwhile and nothing else answers */
+        CHECK(!ui.key_grab, "the light is not grabbed until A");
+        ev = gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
+        CHECK(ev.act == GUI_KEY_GRAB && ev.value == 1 && ui.key_grab, "A on KEY LIGHT grabs it");
+        ev = gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1);
+        CHECK(ev.act == GUI_KEY && ev.value == 1 && ui.key_grab, "grabbed: right = azimuth +1");
+        ev = gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1);
+        CHECK(ev.act == GUI_KEY && ev.value == -1, "grabbed: left = azimuth -1");
+        ev = gallery_ui_nav(&ui, INPUT_UP, 5, 1, 1);
+        CHECK(ev.act == GUI_KEY_ELEV && ev.value == 1 && ui.row == 9, "grabbed: up raises the light and does not leave the row");
+        ev = gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);
+        CHECK(ev.act == GUI_KEY_ELEV && ev.value == -1 && ui.row == 9, "grabbed: down lowers it");
+        ev = gallery_ui_nav(&ui, INPUT_BACK, 5, 1, 1);
+        CHECK(ev.act == GUI_KEY_GRAB && ev.value == 0 && !ui.key_grab && ui.focus, "B lets go and keeps the panel's focus");
+        gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
+        ev = gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
+        CHECK(ev.act == GUI_KEY_GRAB && !ui.key_grab, "A lets go too");
+        gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
+        gallery_ui_start(&ui);
+        CHECK(!ui.key_grab && !ui.focus, "START (the focus leaves the panel) lets the light go");
+        ui.focus = 1;
+        gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
+        gallery_ui_hud_toggle(&ui);
+        CHECK(!ui.key_grab, "hiding the HUD lets it go");
+        gallery_ui_hud_toggle(&ui);
+        ui.focus = 1;
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* FLOOR */
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_FLOOR, "A on FLOOR");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* SHADOW */
@@ -322,16 +350,16 @@ int main(void) {
         {
             int r2[GUI_ROWS];
             const int n2 = gallery_ui_rows(&ui, 1, r2);
-            CHECK(n2 == 5 + 10 + 2 && r2[10] == GUI_ROW_SHADOW && r2[11] == GUI_ROW_BUMP && r2[12] == GUI_ROW_DETAIL && r2[13] == GUI_ROW_AGE, "BUMP and DETAIL follow SHADOW");
-            ui.row = 11;
+            CHECK(n2 == 5 + 11 + 2 && r2[11] == GUI_ROW_SHADOW && r2[12] == GUI_ROW_BUMP && r2[13] == GUI_ROW_DETAIL && r2[14] == GUI_ROW_AGE, "BUMP and DETAIL follow SHADOW");
+            ui.row = 12;
             ev = gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
             CHECK(ev.act == GUI_BUMP && ev.value == 1, "A on BUMP");
             CHECK(gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1).act == GUI_BUMP, "left on BUMP");
-            ui.row = 12;
+            ui.row = 13;
             CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_DETAIL && gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_DETAIL, "left / right / A on DETAIL");
             ui.has_bump = ui.has_detail = 0;
-            CHECK(gallery_ui_rows(&ui, 1, r2) == 5 + 10, "no BUMP or DETAIL row without them");
-            ui.row = 10;
+            CHECK(gallery_ui_rows(&ui, 1, r2) == 5 + 11, "no BUMP or DETAIL row without them");
+            ui.row = 11;
         }
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* CHEST */
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_AGE, "A on CHEST");
@@ -432,22 +460,24 @@ int main(void) {
         ui.focus = 1;
         ui.row = 3;
         gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
-        CHECK(ui.more && gallery_ui_rows(&ui, 1, rows) == 5 + 10 && gallery_ui_rows(&ui, 2, rows) == 5 + 11, "MORE: 10 rows, 11 with a second music track");
+        CHECK(ui.more && gallery_ui_rows(&ui, 1, rows) == 5 + 11 && gallery_ui_rows(&ui, 2, rows) == 5 + 12, "MORE: 10 rows, 11 with a second music track");
         ui.variants = 1;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 10, "one colour is no choice: no COLOUR row");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 11, "one colour is no choice: no COLOUR row");
         ui.variants = 3;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 11 && rows[12] == GUI_ROW_COLOUR && rows[11] == GUI_ROW_AGE && rows[10] == GUI_ROW_SHADOW && rows[9] == GUI_ROW_FLOOR && rows[8] == GUI_ROW_LIGHTS && rows[7] == GUI_ROW_BACKDROP, "COLOUR joins MORE after SHADOW with two or more variants");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 12 && rows[13] == GUI_ROW_COLOUR && rows[12] == GUI_ROW_AGE && rows[11] == GUI_ROW_SHADOW && rows[10] == GUI_ROW_FLOOR && rows[9] == GUI_ROW_KEY && rows[8] == GUI_ROW_LIGHTS && rows[7] == GUI_ROW_BACKDROP, "COLOUR joins MORE after SHADOW with two or more variants");
         ui.row = 8;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_LIGHTS, "right on LIGHTS");
         ui.row = 9;
-        CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_FLOOR, "right on FLOOR");
+        CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_KEY, "right on KEY LIGHT: an azimuth step");
         ui.row = 10;
-        CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_SHADOW, "right on SHADOW");
+        CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_FLOOR, "right on FLOOR");
         ui.row = 11;
+        CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_SHADOW, "right on SHADOW");
+        ui.row = 12;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_AGE, "right on CHEST");
         ev = gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
         CHECK(ev.act == GUI_AGE && ev.value == 0, "A on CHEST toggles (value 0)");
-        ui.row = 12;
+        ui.row = 13;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_COLOUR, "right on COLOUR");
         ev = gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1);
         CHECK(ev.act == GUI_COLOUR && ev.value == -1, "left on COLOUR");
@@ -467,6 +497,32 @@ int main(void) {
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* LIGHTS */
         CHECK(gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1).act == GUI_LIGHTS && gallery_lights_step(GALLERY_LIGHTS_KEY_FILL, 1) == GALLERY_LIGHTS_SUN &&
               gallery_lights_step(GALLERY_LIGHTS_SUN, -1) == GALLERY_LIGHTS_KEY_FILL, "left on LIGHTS; KEY + FILL and SUN alternate");
+        gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* KEY LIGHT: A grabs it, B (or A) lets go; the D-Pad moves it meanwhile and nothing else answers */
+        CHECK(!ui.key_grab, "the light is not grabbed until A");
+        ev = gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
+        CHECK(ev.act == GUI_KEY_GRAB && ev.value == 1 && ui.key_grab, "A on KEY LIGHT grabs it");
+        ev = gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1);
+        CHECK(ev.act == GUI_KEY && ev.value == 1 && ui.key_grab, "grabbed: right = azimuth +1");
+        ev = gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1);
+        CHECK(ev.act == GUI_KEY && ev.value == -1, "grabbed: left = azimuth -1");
+        ev = gallery_ui_nav(&ui, INPUT_UP, 5, 1, 1);
+        CHECK(ev.act == GUI_KEY_ELEV && ev.value == 1 && ui.row == 9, "grabbed: up raises the light and does not leave the row");
+        ev = gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);
+        CHECK(ev.act == GUI_KEY_ELEV && ev.value == -1 && ui.row == 9, "grabbed: down lowers it");
+        ev = gallery_ui_nav(&ui, INPUT_BACK, 5, 1, 1);
+        CHECK(ev.act == GUI_KEY_GRAB && ev.value == 0 && !ui.key_grab && ui.focus, "B lets go and keeps the panel's focus");
+        gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
+        ev = gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
+        CHECK(ev.act == GUI_KEY_GRAB && !ui.key_grab, "A lets go too");
+        gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
+        gallery_ui_start(&ui);
+        CHECK(!ui.key_grab && !ui.focus, "START (the focus leaves the panel) lets the light go");
+        ui.focus = 1;
+        gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
+        gallery_ui_hud_toggle(&ui);
+        CHECK(!ui.key_grab, "hiding the HUD lets it go");
+        gallery_ui_hud_toggle(&ui);
+        ui.focus = 1;
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* FLOOR */
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_FLOOR, "A on FLOOR");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* SHADOW */
@@ -476,16 +532,16 @@ int main(void) {
         {
             int r2[GUI_ROWS];
             const int n2 = gallery_ui_rows(&ui, 1, r2);
-            CHECK(n2 == 5 + 10 + 2 && r2[10] == GUI_ROW_SHADOW && r2[11] == GUI_ROW_BUMP && r2[12] == GUI_ROW_DETAIL && r2[13] == GUI_ROW_AGE, "BUMP and DETAIL follow SHADOW");
-            ui.row = 11;
+            CHECK(n2 == 5 + 11 + 2 && r2[11] == GUI_ROW_SHADOW && r2[12] == GUI_ROW_BUMP && r2[13] == GUI_ROW_DETAIL && r2[14] == GUI_ROW_AGE, "BUMP and DETAIL follow SHADOW");
+            ui.row = 12;
             ev = gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
             CHECK(ev.act == GUI_BUMP && ev.value == 1, "A on BUMP");
             CHECK(gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1).act == GUI_BUMP, "left on BUMP");
-            ui.row = 12;
+            ui.row = 13;
             CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_DETAIL && gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_DETAIL, "left / right / A on DETAIL");
             ui.has_bump = ui.has_detail = 0;
-            CHECK(gallery_ui_rows(&ui, 1, r2) == 5 + 10, "no BUMP or DETAIL row without them");
-            ui.row = 10;
+            CHECK(gallery_ui_rows(&ui, 1, r2) == 5 + 11, "no BUMP or DETAIL row without them");
+            ui.row = 11;
         }
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* CHEST */
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_AGE, "A on CHEST");
@@ -692,6 +748,89 @@ int main(void) {
         for (int i = 0; i < 360; i += 15) {   /* K1 + K2 = 255 whatever the light */
             const float a = (float)i * 0.0174533f, l[3] = { cosf(a) * 0.6f, sinf(a) * 0.6f, 0.8f };
             CHECK(gallery_bump_params(p0, p1, p2, t0, t1, t2, l, &pk) && (pk >> 24) + (pk >> 16 & 255u) == 255u, "K1 + K2 = 255 at %d degrees", i);
+        }
+    }
+
+    /* KEY LIGHT (user 2026-10-23): the default is the room's old key, the direction maths, the stick, the D-Pad steps, the clamp, the text, the HUD marker, and the
+     * shadow vector that follows it */
+    {
+        const float old_key[3] = GALLERY_KEY_TO_LIGHT;
+        const shz_vec3_t on = shz_vec3_normalize(shz_vec3_init(old_key[0], old_key[1], old_key[2]));
+        gallery_key_t k = gallery_key_default();
+        float d[3];
+        gallery_key_dir(&k, d);
+        CHECK(fabsf(d[0] - on.x) < 2e-3f && fabsf(d[1] - on.y) < 2e-3f && fabsf(d[2] - on.z) < 2e-3f, "the default key is the old fixed one (%f %f %f)", d[0], d[1], d[2]);
+        CHECK(fabsf(shz_vec3_magnitude(shz_vec3_init(d[0], d[1], d[2])) - 1.0f) < 1e-4f, "a unit vector");
+        char t[32];
+        gallery_key_text(&k, t, sizeof(t));
+        CHECK(!strcmp(t, "AZ 321  EL 45"), "the default reads AZ 321  EL 45 (%s)", t);
+        /* the key's shadow vector equals the old fixed one for the default and keeps its lean limit for every key */
+        float s_old[3], s_new[3];
+        gallery_shadow_dir(s_old);
+        gallery_shadow_dir_of(d, s_new);
+        CHECK(fabsf(s_old[0] - s_new[0]) < 2e-3f && fabsf(s_old[1] - s_new[1]) < 2e-3f && fabsf(s_old[2] - s_new[2]) < 2e-3f, "the default key's shadow is unchanged");
+        for (int az = 0; az < 360; az += 30)
+            for (int el = 10; el <= 90; el += 10) {
+                const float a = (float)az * 0.0174533f, e = (float)el * 0.0174533f;
+                const float v[3] = { cosf(e) * cosf(a), cosf(e) * sinf(a), sinf(e) };
+                float sd[3];
+                gallery_shadow_dir_of(v, sd);
+                const float len = sqrtf(sd[0] * sd[0] + sd[1] * sd[1] + sd[2] * sd[2]);
+                CHECK(fabsf(len - 1.0f) < 1e-3f && sd[2] <= -0.7070f, "shadow vector at az %d el %d leans at most 45 degrees (%f)", az, el, sd[2]);
+                if (el >= 45) CHECK(sd[0] * v[0] + sd[1] * v[1] + sd[2] * v[2] < -0.99f, "a key above 45 degrees: the shadow runs exactly away from it (az %d el %d)", az, el);
+                CHECK(sd[0] * v[0] + sd[1] * v[1] < 1e-4f, "and away from it on the floor (az %d el %d)", az, el);
+            }
+        /* sticks: right grows the azimuth, up the elevation, dt scales, full deflection is GALLERY_KEY_RATE, the elevation is held between 10 degrees and the zenith, the azimuth wraps */
+        gallery_key_t a = { 0.0f, 0.5f };
+        gallery_key_stick(&a, 1.0f, 0.0f, 0.5f);
+        CHECK(fabsf(a.az - GALLERY_KEY_RATE * 0.5f) < 1e-5f && a.el == 0.5f, "right at full deflection for half a second (%f)", a.az);
+        gallery_key_stick(&a, 0.0f, -1.0f, 10.0f);
+        CHECK(a.el == GALLERY_KEY_EL_MIN, "the elevation stops at the floor's 10 degrees (%f)", a.el);
+        gallery_key_stick(&a, 0.0f, 1.0f, 10.0f);
+        CHECK(a.el == GALLERY_KEY_EL_MAX, "and at the zenith (%f)", a.el);
+        gallery_key_stick(&a, 3.0f, 0.0f, 0.1f);
+        CHECK(fabsf((a.az - GALLERY_KEY_RATE * 0.5f) - GALLERY_KEY_RATE * 0.1f) < 1e-5f, "a stick past 1 counts as 1");
+        a.az = 3.1f;
+        gallery_key_stick(&a, 1.0f, 0.0f, 0.1f);
+        CHECK(a.az < -3.0f && a.az >= -3.14159265f, "the azimuth wraps past pi (%f)", a.az);
+        gallery_key_t b = gallery_key_default();
+        gallery_key_step(&b, 1, 0);
+        CHECK(fabsf(b.az - gallery_key_default().az - GALLERY_KEY_STEP) < 1e-5f, "a D-Pad step is 5 degrees");
+        gallery_key_step(&b, 0, 100);
+        CHECK(b.el == GALLERY_KEY_EL_MAX, "D-Pad up stops at the zenith");
+        gallery_key_step(&b, 0, -100);
+        CHECK(b.el == GALLERY_KEY_EL_MIN, "D-Pad down stops at 10 degrees");
+        /* a full turn of stick comes back to the same direction (the wrap is seamless) */
+        gallery_key_t c = gallery_key_default();
+        for (int i = 0; i < 100; i++) gallery_key_stick(&c, 1.0f, 0.0f, 6.2831853f / GALLERY_KEY_RATE / 100.0f);
+        CHECK(fabsf(c.az - gallery_key_default().az) < 1e-3f || fabsf(fabsf(c.az - gallery_key_default().az) - 6.2831853f) < 1e-3f, "a full turn returns (%f)", c.az);
+        /* the HUD marker: camera at yaw 0 looks along +x (right = -y, up = +z); a key toward the camera (-x) is a dot, a key behind the model (+x) a ring; a key
+         * on the camera's right is on the right of the disc; the zenith is the middle top (y = 1 at the horizon-less top? no: the middle, y = 1) */
+        const float right[3] = { 0, -1, 0 }, up[3] = { 0, 0, 1 }, fwd[3] = { 1, 0, 0 };
+        float mx, my;
+        int toward;
+        gallery_key_t m1 = { 3.14159265f, 0.0f };   /* -x, at the floor's level */
+        gallery_key_marker(&m1, right, up, fwd, &mx, &my, &toward);
+        CHECK(toward == 1 && fabsf(mx) < 1e-3f && fabsf(my) < 1e-3f, "toward the camera at the floor: the middle of the disc, a dot (%f %f %d)", mx, my, toward);
+        gallery_key_t m2 = { 0.0f, 0.0f };   /* +x: behind the model */
+        gallery_key_marker(&m2, right, up, fwd, &mx, &my, &toward);
+        CHECK(toward == 0, "behind the model: a ring");
+        gallery_key_t m3 = { -1.57079633f, 0.0f };   /* -y is the camera's right */
+        gallery_key_marker(&m3, right, up, fwd, &mx, &my, &toward);
+        CHECK(mx > 0.99f && fabsf(my) < 1e-3f, "-y is on the right of the disc (%f %f)", mx, my);
+        gallery_key_t m4 = { 0.0f, 1.57079633f };
+        gallery_key_marker(&m4, right, up, fwd, &mx, &my, &toward);
+        CHECK(my > 0.99f && fabsf(mx) < 1e-3f, "the zenith is the top of the disc (%f %f)", mx, my);
+        /* the stick maps to the screen: a key on the camera's side moves to the screen's right when the stick goes right, for any camera yaw */
+        for (int yaw = 0; yaw < 360; yaw += 45) {
+            const float yw = (float)yaw * 0.0174533f;
+            const float r2[3] = { sinf(yw), -cosf(yw), 0 }, f2[3] = { cosf(yw), sinf(yw), 0 };
+            gallery_key_t near_side = { yw + 3.14159265f, 0.6f };   /* straight toward the camera */
+            gallery_key_marker(&near_side, r2, up, f2, &mx, &my, &toward);
+            const float x0 = mx;
+            gallery_key_stick(&near_side, 1.0f, 0.0f, 0.1f);
+            gallery_key_marker(&near_side, r2, up, f2, &mx, &my, &toward);
+            CHECK(toward == 1 && mx > x0 + 0.05f, "yaw %d: stick right moves a light on the camera's side to the right (%f -> %f)", yaw, x0, mx);
         }
     }
 
