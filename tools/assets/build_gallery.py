@@ -20,7 +20,7 @@ Every tag id the blob names is renumbered into the entry's own id space (LOCAL_B
 from different maps share one pak without colliding with the ids of the map the viewer opens for its backdrops.
 
 gallery.pak: 'DCGP' | version u32 (1) | count u32 | 32 bytes padding | count x row (ROW, 64 B) | sections, 32 B aligned.
-  row: catalog index u16, flags u16 (bit 0 has animations), model_tag u32 (local id), model_off u32, model_size u32, tex_off u32 (the 32 byte pak_texture rows
+  row: catalog index u16, flags u16 (bit 0 has animations, bit 1 start on the first clip when the graph has no stand idle, bit 2 hidden: a row the viewer never lists or loads, catalog 0xFFFF; ROW_* below), model_tag u32 (local id), model_off u32, model_size u32, tex_off u32 (the 32 byte pak_texture rows
        of level.c, offsets absolute in this file), tex_count u32, anim_off u32 (DCAP table: count, then {key, offset, size} x count; offsets absolute),
        anim_count u32, source map u8, pad.
 Output: <out>/disc1/gallery.pak and <out>/disc2/gallery.pak (the same file: the whole gallery on both discs) and <out>/gallery.json (the per-entry report:
@@ -46,15 +46,22 @@ HERO512_DATA_INDEX = 0xB0
 MASK_LEVELS = (rs.ENV_LEVEL_RING, rs.ENV_LEVEL_SKY_RING)   # the env records whose ext bits 8..31 name a mask bitmap (src/env_levels.h)
 GRAPH_KEY = 0x80000000
 RAW_BUDGET_DEFAULT = 1100        # KB of one entry's maps resident in VRAM at most when its base maps are 16 bit
-ROW = struct.Struct("<HHIIIIIIIB31x")   # 64 B
+ROW = struct.Struct("<HHIIIIIIIIBB26x")   # 64 B: ... anim_count, var_off, map, var_count
 assert ROW.size == 64
+VAR = struct.Struct("<24s12B12x")   # 48 B colour variant: name, the four change colours rgb888 (white = none)
+assert VAR.size == 48
+MAX_VARIANTS = 8
+ROW_ANIMS, ROW_START_FIRST, ROW_HIDDEN = 1, 2, 4   # pak row flags (level.c GALLERY_ROW_*)
+CC_COPY_DATA_INDEX = cbm.CC_COPY_DATA_INDEX
 TEX = struct.Struct("<IIIHHHBBBBH8x")   # pak_texture, 32 B (level.c)
 # catalog entries built from a package already in assets_build (the Halo 2 Cortana is not on the ISO): label -> (map, model tag path)
 PACKAGES = {"CORTANA": ("a10", "characters\\cortana\\cortana")}
 PAK_BUDGET_MB = 40               # the gallery pak may take this much of each disc (lead's ruling 2026-10-22: up to 40 MB per disc)
 # who keeps the 16 bit maps when the pak is over budget: the tabs lose them in this order (props first); HEROES never
 DOWNGRADE_ORDER = {"PROPS": 0, "VEHICLES": 1, "WEAPONS": 2, "ENEMY": 3, "HUMANS": 4}
-READY = {"MASTER CHIEF", "CORTANA"}   # G1a; --all builds the whole catalog (the later entries are not signed off yet)
+READY = {"MASTER CHIEF", "CORTANA"}   # G1a
+READY_TABS = {"HEROES", "HUMANS", "ENEMY"}   # G1b: the characters; --all builds the whole catalog (vehicles, weapons, props and the ring are not signed off yet)
+DEFERRED = {"HALO"}                  # the ring is G1d
 _MAP = [None, None]
 
 
@@ -207,7 +214,74 @@ def build_iso_entry(entry, assets, raw_budget_kb):
     setup_bitmaps(m, mapname)
     src_ids = bitmap_ids(blob)
     maps, upgrades = encode_maps(m, src_ids, raw_budget_kb)
+    variants = cc_variants(m, tag)
+    stats = dict(stats, variants=variants, copies=cc_copies(m, tag, variants))
     return mapname, tag.index, blob, stats, maps, upgrades
+
+
+# ---------------------------------------------------------------- colour variants (47's change colours)
+RANKS = ("minor", "major", "ultra", "zealot", "general", "commander", "leader", "special", "stealth", "honor", "captain", "sergeant", "lieutenant", "wounded")
+
+
+def variant_name(actv_path, model_path):
+    """The picker name of a variant: the model's name and the rank word its actv name carries ("elite minor plasma rifle" -> ELITE MINOR), else the actv name."""
+    leaf = actv_path.rsplit("\\", 1)[-1].replace("_", " ")
+    ranks = [w for w in leaf.split() if w in RANKS]
+    base = model_path.rsplit("\\", 1)[-1].replace("_", " ")
+    return ((base + " " + " ".join(ranks[:1])) if ranks else leaf).strip().upper()[:23]
+
+
+def cc_variants(m, tag):
+    """[(name, [(r, g, b) x 4])]: the change colours of every actor variant (actv) of the map whose unit uses this model, as the game picks them
+    (export_weapons.Palette: the actv's own colour, else the unit's heaviest permutation; the HSV midpoint of its bounds). Same colours once; none when
+    the model has fewer than two."""
+    import export_weapons as ew
+    pal = ew.Palette()
+    seen, out = set(), []
+    for t in m.tags:
+        if t.cls != "actv":
+            continue
+        a = t.node
+        unit = a["unit"].tag.node if a["unit"] and a["unit"].tag else None
+        if unit is None or not unit["model"] or not unit["model"].tag or unit["model"].tag.path != tag.path:
+            continue
+        _, pick = pal.pick(a, unit)
+        cols = []
+        for c in range(ew.CHANGE_COLORS):
+            first, count = pick[2 * c], pick[2 * c + 1]
+            if first == 0xFF or not count:
+                cols.append((255, 255, 255))
+                continue
+            rows = [struct.unpack(ew.PALETTE, pal.records[r]) for r in range(first, first + count)]
+            weight, *b = max(rows, key=lambda r: r[0])
+            cols.append(tuple(int(round(v * 255)) for v in cbm.hsv_midpoint(b[:3], b[3:])))
+        if all(c == (255, 255, 255) for c in cols) or tuple(cols) in seen:
+            continue
+        seen.add(tuple(cols))
+        out.append((variant_name(t.path, tag.path), cols))
+        if len(out) == MAX_VARIANTS:
+            break
+    return out if len(out) > 1 else []
+
+
+def cc_copies(m, tag, variants):
+    """{(source base map tag, variant): the tinted copy of the base map (step 2: the elites and the grunt tint their armour by a baked copy)}."""
+    out = {}
+    if not variants or tag.path not in cm.CC_BITMAP_MODELS:
+        return out
+    for sh in tag.node["shaders"]:
+        src = cm.cc_vertex_source(sh["shader"], tag.path, cm.CC_BITMAP_MODELS)
+        if src is None:
+            continue
+        n = sh["shader"].tag.node
+        base, mask = n["base map"].tag, n["multipurpose map"].tag
+        for v, (_, cols) in enumerate(variants):
+            if (base.index, v) in out or cols[src] == (255, 255, 255) or v >= 0x30:
+                continue
+            _, ents = cbm.convert_tag(m, base, ([c / 255.0 for c in cols[src]], mask))
+            if ents and ents[0] is not None:
+                out[(base.index, v)] = ents[0][:9] + (None,)
+    return out
 
 
 # ---------------------------------------------------------------- package entries
@@ -275,7 +349,7 @@ def estimate(items, chosen, assets):
     import hashlib
     total, graphs = 0, set()
     for (entry, mapname, model_tag, blob, stats, _maps, _up), maps in zip(items, chosen):
-        total += len(blob) + sum(len(e[8]) + 32 for e in maps.values()) + 256
+        total += len(blob) + sum(len(e[8]) + 32 for e in maps.values()) + 256 + sum(len(e[8]) + 32 for e in stats.get("copies", {}).values())
         dummy = Ids(LOCAL_BASE)
         dummy.model = dummy(model_tag | 0x08000000) & 0xFFFFFF
         for key, ablob in anim_rows(assets, mapname, model_tag, dummy):
@@ -354,9 +428,10 @@ def main(argv):
         for e in cat:
             print(e["index"], e["tab"], e["label"], e["tag"])
         return
-    if not only and "--all" not in argv:
-        only = sorted(READY)   # until the later steps land (G1b characters, G1c vehicles, G1d weapons / props), only the finished entries are built
-    picked = [e for e in cat if not only or any(o.lower() == e["label"].lower() for o in only)]
+    if not only and "--all" not in argv:   # until the later steps land (G1c vehicles, G1d weapons / props / the ring), only the finished entries are built
+        picked = [e for e in cat if (e["label"] in READY or e["tab"] in READY_TABS) and e["label"] not in DEFERRED]
+    else:
+        picked = [e for e in cat if not only or any(o.lower() == e["label"].lower() for o in only)]
     picked.sort(key=lambda e: 0 if e["label"] in PACKAGES else next((i for i in range(len(MAPS)) if e["maps"] >> i & 1), 0))   # map by map: one tag cache in memory
     body, rows, report = bytearray(), [], []
     graph_pool = {}   # sha1 of a graph blob -> its offset in body: entries that share a graph (the marines, the elites) store it once
@@ -386,7 +461,12 @@ def main(argv):
         for src, e in sorted(maps.items()):
             _, ow, oh, side, height, fmt, flags, mips, data = e[:9]
             details.append(dict(tag=src, w=ow, h=oh, side=side, height=height, fmt=fmt, vq=bool(flags & cbm.F_VQ), mips=mips, bytes=len(data)))
-            tex_rows.append((ids(src), ow, oh, side, height, fmt, flags, mips, len(tex_blobs), len(data)))
+            tex_rows.append((ids(src), ow, oh, side, height, fmt, flags, mips, len(tex_blobs), len(data), 0))
+            tex_blobs += data
+            pad32(tex_blobs)
+        for (src, v), e in sorted(stats.get("copies", {}).items()):   # the tinted copies of a base map: the same tag at data index 0xC0 + the variant
+            _, ow, oh, side, height, fmt, flags, mips, data = e[:9]
+            tex_rows.append((ids(src), ow, oh, side, height, fmt, flags, mips, len(tex_blobs), len(data), CC_COPY_DATA_INDEX + v))
             tex_blobs += data
             pad32(tex_blobs)
         arows = anim_rows(assets, mapname, model_tag, ids)
@@ -399,8 +479,8 @@ def main(argv):
         tex_table_size = (len(tex_rows) * 32 + 31) & ~31
         tex_data_off = tex_off + tex_table_size
         tex_table = bytearray()
-        for ltag, ow, oh, side, height, fmt, flags, mips, off, size in tex_rows:
-            tex_table += TEX.pack(ltag, tex_data_off + off, size, ow, oh, side, fmt, flags, mips, 0, height)
+        for ltag, ow, oh, side, height, fmt, flags, mips, off, size, di in tex_rows:
+            tex_table += TEX.pack(ltag, tex_data_off + off, size, ow, oh, side, fmt, flags, mips, di, height)
         tex_table += b"\0" * (tex_table_size - len(tex_table))
         body += tex_table
         body += tex_blobs
@@ -430,17 +510,24 @@ def main(argv):
         table += b"\0" * (anim_table_size - len(table))
         body += table
         body += adata
+        pad32(body)
+        variants = stats.get("variants", [])
+        var_off = len(body) if variants else 0
+        for name, cols in variants:
+            body += VAR.pack(name.encode("ascii", "replace"), *[v for c in cols for v in c])
         rows.append(dict(catalog=entry["index"], flags=1 if arows else 0, model_tag=ids.model, model_off=model_off, model_size=len(local_blob),
-                         tex_off=tex_off, tex_count=len(tex_rows), anim_off=anim_off, anim_count=len(arows), map=MAPS.index(mapname)))
+                         tex_off=tex_off, tex_count=len(tex_rows), anim_off=anim_off, anim_count=len(arows), map=MAPS.index(mapname),
+                         var_off=var_off, var_count=len(variants)))
         report.append(dict(label=entry["label"], map=mapname, triangles=stats.get("triangles"), vertices=stats.get("vertices"), model_bytes=len(local_blob),
-                           maps=details, map_bytes=sum(d["bytes"] for d in details), animations=len(arows) > 0, anim_bytes=sum(len(b) for _, b in arows)))
+                           maps=details, map_bytes=sum(d["bytes"] for d in details), animations=len(arows) > 0, anim_bytes=sum(len(b) for _, b in arows),
+                           variants=[n for n, _ in variants]))
         print(f"  {entry['label']:<20} {mapname}: {stats.get('triangles')} tris, model {len(local_blob) // 1024} KB, {len(details)} maps "
               f"{sum(d['bytes'] for d in details) // 1024} KB ({sum(1 for d in details if not d['vq'])} raw 16 bit), anims {sum(len(b) for _, b in arows) // 1024} KB")
     hdr_size = (64 + ROW.size * len(rows) + 31) & ~31
     head = bytearray(b"DCGP" + struct.pack("<III", 1, len(rows), 0) + b"\0" * 48)
     for r in rows:
         head += ROW.pack(r["catalog"], r["flags"], r["model_tag"], hdr_size + r["model_off"], r["model_size"], hdr_size + r["tex_off"], r["tex_count"],
-                         hdr_size + r["anim_off"], r["anim_count"], r["map"])
+                         hdr_size + r["anim_off"], r["anim_count"], hdr_size + r["var_off"] if r["var_off"] else 0, r["map"], r["var_count"])
     head += b"\0" * (hdr_size - len(head))
     # the sections hold absolute offsets already computed relative to the body: shift the texture and animation rows by the header size
     blob = bytearray(body)

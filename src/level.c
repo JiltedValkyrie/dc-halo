@@ -18792,14 +18792,24 @@ static void gallery_close_map(void) {
     gallery_posed = 0;
     gallery_back_map = -1;
     gallery_usable = 0;
+    cc_copies.on = cc_copies.decided = 0;   /* the next level load decides again (cc_copies_decide) */
 }
 
 /* gallery.pak (tools/assets/build_gallery.py): 'DCGP' | version | count | 52 bytes, then count rows of 64 bytes. Each entry is self contained: its DCMD blob with
  * every tag id renumbered into its own id space (0x800000 and up), its bitmaps as pak_texture rows with absolute offsets, and its animation table (DCAP) with
  * the rig row and the graph. The viewer opens a map as before for the backdrops (the map's own bitmaps.pak is the first part of `entries`), and appends the
  * entry's rows after it. */
-typedef struct { uint16_t catalog, flags; uint32_t model_tag, model_off, model_size, tex_off, tex_count, anim_off, anim_count; uint8_t map, pad[31]; } gallery_row_t;
+typedef struct { uint16_t catalog, flags; uint32_t model_tag, model_off, model_size, tex_off, tex_count, anim_off, anim_count, var_off; uint8_t map, var_count, pad[26]; } gallery_row_t;
 _Static_assert(sizeof(gallery_row_t) == 64, "gallery.pak row");
+/* A colour variant of the model on show (build_gallery.py cc_variants, 47's change colours): the actv's picker name and its four change colours, rgb888. */
+typedef struct { char name[24]; uint8_t rgb[4][3]; uint8_t pad[12]; } gallery_var_t;
+_Static_assert(sizeof(gallery_var_t) == 48, "gallery.pak colour variant");
+#define GALLERY_MAX_VARIANTS 8
+#define GALLERY_ROW_ANIMS 1u        /* row flags: has animations */
+#define GALLERY_ROW_START_FIRST 2u  /* start on the first clip when the graph has no stand idle */
+#define GALLERY_ROW_HIDDEN 4u       /* never listed or loaded by the viewer (later mods) */
+static gallery_var_t gallery_vars[GALLERY_MAX_VARIANTS];
+static unsigned gallery_var_count, gallery_var_cur;
 static gallery_row_t *gallery_rows;
 static uint32_t gallery_row_count;
 static uint32_t gallery_map_entries;   /* the open map's own entries: the ones from here on are the viewer entry's */
@@ -18832,7 +18842,7 @@ void gallery_reopen(void) { if (gallery_pak_file) { fclose(gallery_pak_file); ga
 
 static const gallery_row_t *gallery_row_of(unsigned catalog) {
     for (uint32_t i = 0; i < gallery_row_count; i++)
-        if (gallery_rows[i].catalog == catalog) return &gallery_rows[i];
+        if (gallery_rows[i].catalog == catalog && !(gallery_rows[i].flags & GALLERY_ROW_HIDDEN)) return &gallery_rows[i];
     return NULL;
 }
 
@@ -18943,6 +18953,8 @@ static int gallery_load_entry(unsigned index) {
     free(gallery_clips);
     gallery_clips = NULL;
     gallery_posed = 0;
+    gallery_var_count = gallery_var_cur = 0;
+    gallery_ui.variants = 0;
     const char *tag = alt ? e->alt : e->tag;
     uint32_t head[2];
     model_t *m = NULL;
@@ -18980,6 +18992,13 @@ static int gallery_load_entry(unsigned index) {
         gallery_name_override = e->tag;
         m = models && placements ? load_slot(model_pak, model_index, 0, row->model_tag) : NULL;
         gallery_name_override = NULL;
+        if (m && row->var_count > 1 && row->var_count <= GALLERY_MAX_VARIANTS && m->has_cc &&
+            read_at(gallery_pak_file, row->var_off, gallery_vars, row->var_count * sizeof(gallery_var_t))) {
+            gallery_var_count = row->var_count;
+            cc_copies.on = 1;   /* the gallery spends its VRAM on the colour copies it chooses: loaded below, behind the loading screen, so the guard (cc_copies_decide) has no say */
+            cc_copies.decided = 1;
+            gallery_ui.variants = (int)gallery_var_count;
+        }
     } else {
     open_anims();   /* anims.pak of this map: load_slot -> load_anims reads the model's rig row and its animation graph from it. Only load_models opened it, so before this
                      * every gallery model found no animations (unload_models closes it with the graphs) */
@@ -19020,10 +19039,14 @@ static int gallery_load_entry(unsigned index) {
             clips = gallery_clip_list(&m->graph->set, gallery_clips);
             for (int i = 0; i < clips; i++) if (gallery_clips[i] == m->idle) start = i + 1;
         }
+        if (row && (row->flags & GALLERY_ROW_START_FIRST) && !start && clips > 0) start = 1;   /* a pose entry (66's H2 Chief): its first clip, not the bind pose */
         gallery_anim_reset(&gallery_anim, clips, start);
     }
     trim_scene_textures();   /* keeps this model's maps and the backdrop's, frees the last model's */
     gallery_choose_textures(m, e->label);   /* the largest entry of each map, uploaded now behind the loading screen, not on the first frame */
+    for (uint32_t i = gallery_map_entries; i < entry_count && gallery_var_count; i++)   /* the tinted copies of the base maps (change colours step 2) */
+        if (entries[i].data_index >= CC_COPY_DATA_INDEX && entries[i].data_index < CC_COPY_DATA_INDEX + CC_COPY_ROWS && !texture_for((int)i))
+            snprintf(gallery_note, sizeof(gallery_note), "%s: a colour map did not fit in VRAM", e->label);
     for (unsigned k = 0; k < m->shaders; k++) {
         gallery_music_tick();   /* texture_for reads with read_at, not loading_read: the music is fed here between maps */
         if (m->env) { const int env = env_texture(&m->env[k], ENV_LEVEL_FULL); if (env >= 0) texture_for(env); }   /* the sphere maps: one size by design (env_probe.h) */
@@ -19174,6 +19197,15 @@ static void gallery_model_pass(int translucent) {
     const float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], dz = pl->pos[2] - cam[2];
     const float dist2 = shz_vec3_dot(shz_vec3_init(dx, dy, dz), shz_vec3_init(dx, dy, dz));
     draw_matcap = draw_veh_matcap = 0;
+    cc_colour.m = NULL;
+    if (gallery_var_count && m->has_cc) {   /* the COLOUR row's variant: the change colours (step 1) and the copy row (step 2, the variant's index) */
+        const gallery_var_t *v = &gallery_vars[gallery_var_cur];
+        for (unsigned c = 0; c < WPN_CHANGE_COLORS; c++) {
+            for (unsigned k = 0; k < 3; k++) cc_colour.rgb[c][k] = (float)v->rgb[c][k] * (1.0f / 255.0f);
+            cc_colour.row[c] = (uint8_t)gallery_var_cur;
+        }
+        cc_colour.m = m;
+    }
     jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL);   /* CHEST MOTION: Cortana's spring follows the clip's skin (paused: it settles, the skin is the same); the bind pose leaves it at rest */
     build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, NULL);
     draw_fade = 0.0f;
@@ -19434,6 +19466,7 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
             case GUI_ROW_SPEED: label_text = "SPEED"; snprintf(value, sizeof(value), "< %s >", gallery_speed_names[gallery_anim.speed]); dim = clip < 0; break;
             case GUI_ROW_STICKS: label_text = "STICKS"; val = gallery_ui.sticks_model ? "< MODEL >" : "< CAMERA >"; break;
             case GUI_ROW_BACKDROP: label_text = "BACKDROP"; snprintf(value, sizeof(value), "< %s >", gallery_back_names[back]); break;
+            case GUI_ROW_COLOUR: label_text = "COLOUR"; snprintf(value, sizeof(value), "< %s >", gallery_var_count ? gallery_vars[gallery_var_cur].name : "-"); break;
             case GUI_ROW_MUSIC: label_text = "MUSIC"; { const char *t = audio_music_track_name(audio_music_track()); snprintf(value, sizeof(value), "< %s >", t ? t : "-"); } break;
             case GUI_ROW_CAMERA: label_text = "RESET CAMERA"; val = ""; break;
             case GUI_ROW_HELP: label_text = "HELP"; val = ""; break;
@@ -19644,6 +19677,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
                     case GUI_STEP: if (aclip >= 0) gallery_anim_step_frame(&gallery_anim, ev.value, anim_frame_count(aset, aclip), anim_loop_frame(aset, aclip)); break;
                     case GUI_SPEED: for (int k = 0; k < (ev.value < 0 ? GALLERY_SPEEDS - 1 : 1); k++) gallery_anim_speed_cycle(&gallery_anim); break;
                     case GUI_BACKDROP: back = gallery_back_step(back, ev.value < 0 ? -1 : 1, gallery_usable); break;
+                    case GUI_COLOUR: if (gallery_var_count > 1) gallery_var_cur = (gallery_var_cur + (ev.value < 0 ? gallery_var_count - 1 : 1)) % gallery_var_count; break;
                     case GUI_MUSIC: if (audio_music_track_count() > 1) audio_music_cycle(); break;
                     case GUI_CAMERA: gallery_cam_reset(&gallery_cam, gallery_box_lo, gallery_box_hi); break;
                     case GUI_MODELS: picker = 1; prev_menu = ~0u; gallery_ui.focus = 0; gallery_ui.dd_open = gallery_ui.help = 0; break;
