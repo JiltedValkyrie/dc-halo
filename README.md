@@ -24,7 +24,7 @@ You supply your own original Xbox Halo CE and Halo 2 discs (XISOs or extracted f
 - MSYS2 (make, git), FFmpeg
 - KallistiOS with the sh-elf toolchain built (`utils/dc-chain`, then `make` in the KOS root)
 - [mkdcdisc](https://gitlab.com/simulant/mkdcdisc) 0.0.4: bootstrap source is `third_party/mkdcdisc/`; put its Windows executable in `third_party/mkdcdisc/build/` or on your MSYS2 PATH
-- Demul, or a real Dreamcast, to run it
+- Flycast (default) or Demul, or a real Dreamcast, to run it (the launcher can fetch Flycast for you: `python launcher/launcher.py install flycast`)
 
 **Build and run**
 ```
@@ -50,7 +50,7 @@ python tools/assets/build_a10.py         # converts a10 (models, textures, level
 .\tools\build-game.ps1                   # PowerShell: bakes the editor's pinned version, builds the dev image
 ```
 The output is `out/halo-dce-dev.cdi`. Copy it over `out/halo-dce.cdi` by hand once it looks good. Burn the CDI with a
-compatible image writer for a real console, or open it in Demul (the launcher's **Use latest build** picks the newer image).
+compatible image writer for a real console, or open it in Flycast or Demul (the launcher's **Emulator** choice starts with Flycast; **Use latest build** picks the newer image).
 
 The release is two discs (a10-b40, c10-d40). The development image holds all ten maps and never asks for a disc; on the two real discs every map is
 selectable on both, and starting one that is on the other disc shows INSERT DISC 1 / 2 (B goes back to the menu); see

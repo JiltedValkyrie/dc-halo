@@ -6,7 +6,10 @@ repositories. Existing directories are inspected only: this script never pulls,
 resets, deletes, or overwrites them.
 #>
 [CmdletBinding(SupportsShouldProcess)]
-param()
+param(
+    # Clone only these repos (by Name), e.g. -Only KallistiOS. The launcher's install action uses it.
+    [string[]]$Only = @()
+)
 
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
@@ -23,6 +26,7 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
 }
 
 foreach ($Repo in $Repos) {
+    if ($Only.Count -gt 0 -and $Only -notcontains $Repo.Name) { continue }
     $Destination = $Repo.Destination
     if (Test-Path -LiteralPath $Destination) {
         $GitDir = Join-Path $Destination '.git'
@@ -47,4 +51,4 @@ Write-Host ''
 Write-Host 'Fetched public source/reference repos only.'
 Write-Host 'Not fetched: Dreamcast BIOS, Halo CE ISO/XISO, Halo 2 ISO/XISO, extracted game assets, or build output.'
 Write-Host 'Set your own HALO_XISO and HALO2_XISO with: python launcher/launcher.py setup'
-Write-Host 'Build KallistiOS/toolchain and mkdcdisc separately; see docs/BUILD.md.'
+Write-Host 'Build KallistiOS/toolchain, SH4ZAM and mkdcdisc, or fetch an emulator (Flycast first, Demul): python launcher/launcher.py install (asks before every step; see docs/BUILD.md).'

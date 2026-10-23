@@ -2,7 +2,7 @@
 
 Needs: Python 3, MSYS2 (make, git), KallistiOS + sh-elf toolchain built,
 mkdcdisc 0.0.4, FFmpeg with Xbox ADPCM decoding, Pillow 12.3+, your Halo CE and
-Halo 2 original Xbox disc images, and Demul (or real DC).
+Halo 2 original Xbox disc images, and Flycast or Demul (or real DC).
 
 1. Fetch public source/reference repos: double-click `setup-repos.bat` or run `python launcher/launcher.py repos`. It clones KallistiOS, SH4ZAM, Invader (build-time schema reference), OpenCE, and mkdcdisc into ignored `third_party/` folders. It never downloads a BIOS, Halo image, game data, or build output. Existing folders are left untouched.
 2. Build toolchain: KallistiOS `utils/dc-chain` (see KOS README), then build KOS (`make` in KOS root
@@ -22,10 +22,17 @@ Halo 2 original Xbox disc images, and Demul (or real DC).
 6. Double-click `dc-halo.bat` (also `halo-dc.bat`). On the **Image** tab, choose
    **Use latest build**, then **Launch game**. Browse also accepts another CDI/GDI.
    Image selection is remembered; emulator launch does not block the window.
-   Configure a controller in Demul input settings.
-   Launcher selects Demul's `gdrImage` plugin automatically, backing up changed
-   settings to `Demul.ini.launcher-backup`. Close an existing Demul game first.
-   CLI: `python launcher/launcher.py run` or `run "path/to/game.cdi"`.
+   Pick the **Emulator** on the Image tab: **flycast** (the default) or **demul**. The launcher runs `flycast.exe <image.cdi>` for Flycast
+   (portable: `emu.cfg` and `data/` beside the exe, your own `dc_boot.bin` in `data/`) and keeps Demul exactly as before:
+   it selects Demul's `gdrImage` plugin automatically, backing up changed
+   settings to `Demul.ini.launcher-backup`. Close an existing emulator game first.
+   Configure a controller in the emulator's own input settings.
+   CLI: `python launcher/launcher.py run` (asks Flycast or Demul when both are found and `EMU` is not saved), `run --emu demul`, or `run "path/to/game.cdi"`.
+   Config keys: `EMU=flycast|demul`, `FLYCAST_EXE`, `DC_EMU` (Demul); `setup` finds sibling `flycast*` and `demul*` folders.
+   **Missing tools:** `python launcher/launcher.py install` (or the **Get missing tools** button, or `doctor`'s hints) offers, one question at a time and
+   never silently, to fetch Flycast (the official release zip, or `git clone --recursive` plus cmake), to explain where to get Demul (closed source: no automatic download; official site
+   https://demul.emulation64.com/), and to clone and build KallistiOS with its toolchain, SH4ZAM and mkdcdisc with the scripts above. Existing folders are never overwritten or deleted. It never downloads a BIOS:
+   with `DC_BIOS_DIR` set it offers to COPY your own `dc_boot.bin` into Flycast's `data/`.
 7. Campaign maps: `python tools/assets/build_map.py --all` converts the nine Alpha maps into `assets_build/<map>`
    (`--map a30` for one, `--skip-audio` to keep converted audio), then `python tools/assets/build_a10.py` converts a10 and
    stages every built map into `assets_build/disc` (`--stage-only` restages without converting). See [MAPS.md](MAPS.md).
@@ -82,7 +89,7 @@ and run the C tests (`tests/*_test.c`) with the host `gcc`, so MinGW `gcc` must 
 the editor suites need `QT_QPA_PLATFORM=offscreen`. Most tests use synthetic data; some
 read the built assets in `assets_build/` and skip when they are missing.
 
-All paths live in `config/config.local` or env vars (KOS_BASE, KOS_CC_BASE, HALO_XISO, DC_EMU,
+All paths live in `config/config.local` or env vars (KOS_BASE, KOS_CC_BASE, HALO_XISO, EMU, FLYCAST_EXE, DC_EMU,
 DC_BIOS_DIR, DC_OUT). Never commit that file.
 
 Note: Makefile uses `kos-cc`; source KOS `environ.sh` in the same shell first (sets KOS_CC_BASE etc.).
