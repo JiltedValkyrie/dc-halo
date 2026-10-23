@@ -74,3 +74,74 @@ float shadow_quad(const shadow_caster_t *c, const float point[3], const float no
     }
     return fade;
 }
+
+void shadow_foot_texture(uint16_t *out, unsigned side) {
+    /* In units of the cone's half width (u) with the texture's along axis 2 half widths long (the shortest cone is 3 radii, the usual 4-6): the foot a round
+     * blob of 0.6 at v = SHADOW_FOOT_APEX, the cone widening to the full width 1.2 half widths past it, the shade fading from the foot to a third at the far end. */
+    const float inv = shz_invf((float)side), foot_y = 2.0f * SHADOW_FOOT_APEX;
+    for (unsigned y = 0; y < side; y++)
+        for (unsigned x = 0; x < side; x++) {
+            const float u = ((float)x + 0.5f) * inv * 2.0f - 1.0f, along = ((float)y + 0.5f) * inv * 2.0f;
+            const float d = along - foot_y;
+            float v;
+            if (d <= 0.0f) {   /* behind the foot: the round heel */
+                const float r = shz_sqrtf(u * u + d * d);
+                v = 1.0f - shz_smoothstepf_safe(r, 0.25f, 0.6f);
+            } else {   /* the cone */
+                const float half = 0.6f + 0.4f * shz_saturatef(d * 0.8333333f);
+                const float edge = 1.0f - shz_smoothstepf_safe(shz_fabsf(u), 0.45f * half, half);
+                const float tail = 1.0f - 0.67f * shz_smoothstepf_safe(d, 0.0f, 2.0f - foot_y);
+                const float end = 1.0f - shz_smoothstepf_safe(along, 1.75f, 2.0f);
+                v = edge * tail * end;
+            }
+            const unsigned g6 = (unsigned)(v * 63.0f + 0.5f), rb = (unsigned)(v * 31.0f + 0.5f);
+            out[y * side + x] = (uint16_t)(rb << 11 | g6 << 5 | rb);
+        }
+}
+
+float shadow_foot_quad(const shadow_foot_t *f, const float axis_hint[3], const float point[3], const float normal[3], float quad[4][3]) {
+    const shz_vec3_t n = shz_vec3_normalize_safe(shz_vec3_init(normal[0], normal[1], normal[2]));
+    if (!(n.z > SHADOW_MIN_FACING) || !(f->radius > 0.0f)) return 0.0f;   /* a wall or a ceiling under the foot */
+    const shz_vec3_t p = shz_vec3_init(point[0], point[1], point[2]), foot = shz_vec3_init(f->foot[0], f->foot[1], f->foot[2]);
+    const float height = shz_vec3_dot(shz_vec3_sub(foot, p), n);
+    const float fade = shz_saturatef(1.0f - height * (1.0f / SHADOW_FOOT_LIFT));
+    if (fade <= 0.0f || height < -SHADOW_FOOT_LIFT) return 0.0f;   /* off the floor, or the plane lies above the foot (another storey) */
+    const shz_vec3_t base = shz_vec3_add(shz_vec3_sub(foot, shz_vec3_scale(n, height)), shz_vec3_scale(n, SHADOW_LIFT));
+    shz_vec3_t away = shz_vec3_init(f->away[0], f->away[1], f->away[2]);
+    const float down = -shz_vec3_dot(away, n);                                  /* the light's travel along the floor's normal (into it) */
+    shz_vec3_t flat = shz_vec3_sub(away, shz_vec3_scale(n, shz_vec3_dot(away, n)));   /* ... and across it */
+    const float across = shz_vec3_magnitude(flat);
+    float slope = down > 1e-4f ? across / down : SHADOW_FOOT_MAX_SLOPE;
+    if (slope > SHADOW_FOOT_MAX_SLOPE) slope = SHADOW_FOOT_MAX_SLOPE;
+    if (across > 1e-4f) flat = shz_vec3_scale(flat, shz_invf(across));
+    else {   /* the light straight overhead: the caster's own axis, flattened */
+        const shz_vec3_t h = shz_vec3_init(axis_hint[0], axis_hint[1], axis_hint[2]);
+        flat = shz_vec3_normalize_safe(shz_vec3_sub(h, shz_vec3_scale(n, shz_vec3_dot(h, n))));
+        slope = 0.0f;
+    }
+    const shz_vec3_t side = shz_vec3_cross(n, flat);
+    const float len = f->radius * (SHADOW_FOOT_MIN_LEN + SHADOW_FOOT_GAIN * slope);
+    const float back = SHADOW_FOOT_APEX * len, ahead = len - back;
+    for (int k = 0; k < 4; k++) {   /* TL, TR (v 0: the light side), BL, BR (v 1: the far end) */
+        const float sx = (k & 1) ? 1.0f : -1.0f, along = (k & 2) ? ahead : -back;
+        const shz_vec3_t q = shz_vec3_add(base, shz_vec3_add(shz_vec3_scale(side, sx * f->radius), shz_vec3_scale(flat, along)));
+        quad[k][0] = q.x; quad[k][1] = q.y; quad[k][2] = q.z;
+    }
+    return fade;
+}
+
+unsigned shadow_pick_feet(const float *node_c, const float *node_r, unsigned nodes, float lo_z, float hi_z, uint8_t out[2]) {
+    out[0] = out[1] = SHADOW_NO_FOOT;
+    const float top = lo_z + SHADOW_FOOT_ZONE * (hi_z - lo_z);
+    if (nodes > SHADOW_NO_FOOT) nodes = SHADOW_NO_FOOT;
+    for (unsigned side = 0; side < 2; side++) {
+        float best = top;
+        for (unsigned n = 0; n < nodes; n++) {
+            if (!(node_r[n] > 0.0f) || !(node_c[n * 3 + 2] < best)) continue;
+            if (side && (out[0] == SHADOW_NO_FOOT || !(node_c[n * 3 + 1] * node_c[out[0] * 3 + 1] < 0.0f))) continue;   /* the other foot: across the middle */
+            best = node_c[n * 3 + 2];
+            out[side] = (uint8_t)n;
+        }
+    }
+    return (out[0] != SHADOW_NO_FOOT) + (out[1] != SHADOW_NO_FOOT);
+}

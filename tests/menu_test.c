@@ -292,6 +292,7 @@ int main(void) {
            video_shadow_volume[VIDEO_SHADOW_WORLD_SERIES] == 2 && video_shadow_heroes[VIDEO_SHADOW_WORLD_SERIES] == 16 && video_shadow_cap[VIDEO_SHADOW_WORLD_SERIES] == 16 &&
            video_shadow_cast[VIDEO_SHADOW_WORLD_SERIES] == 1 && video_shadow_soft[VIDEO_SHADOW_WORLD_SERIES] == 3 && !video_shadow_seated[VIDEO_SHADOW_WORLD_SERIES]);
     for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) assert(video_shadow_mesh[i] == (i == VIDEO_SHADOW_WORLD_SERIES));
+    for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) assert(video_shadow_fairy[i] == (i == VIDEO_SHADOW_FAIRY));   /* FAIRY's foot cones (user 2026-10-22) */
     for (int p = 0; p < VIDEO_PRESETS; ++p) assert(video_presets[p].object_shadows != VIDEO_SHADOW_WORLD_SERIES);
     assert(video_shadow_cast[VIDEO_SHADOW_CAST] && !video_shadow_volume[VIDEO_SHADOW_CAST] && video_shadow_volume[VIDEO_SHADOW_VOLUME] == 2 && !video_shadow_volume[3] &&
            video_shadow_cap[VIDEO_SHADOW_VOLUME] == 16);

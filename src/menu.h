@@ -154,6 +154,9 @@ extern const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT];
 /* 1: the round shadow leans away from the room's light (OpenCE's shadow vector, object_lights.c:2354-2368: the "16 CAST" value); 0: straight
  * under the object (the user's ruling 2026-10-21: round shadows directly beneath the characters). Packed in the OBJECT SHADOWS value, no new row. */
 extern const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT];
+/* 1 (FAIRY, user 2026-10-22): the nearest 6 characters cast two foot cones each, set by the nearest light (level.c fairy_capture, shadow.h shadow_foot_quad);
+ * characters past the sixth cast none, vehicles keep their box. */
+extern const uint8_t video_shadow_fairy[VIDEO_SHADOW_COUNT];
 /* PVR modifier volumes (src/shadow_volume.h, the user's ruling 2 of docs/plans/CE_FIDELITY_PLAN.md): 0 none; 1 (4 / 8 VOLUME) the hero limb volumes of
  * the Chief, Keyes, Johnson; 2 (16 VOLUME) also every speaking cutscene character. Only heroes get volumes (user ruling 2026-10-21: the caster prism
  * read as a square); everyone else keeps the round shadow. Any value above 0 opens the opaque modifier list when a level starts (VRAM: level.c

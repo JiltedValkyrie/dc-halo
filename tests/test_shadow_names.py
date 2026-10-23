@@ -25,5 +25,20 @@ class CreditTests(unittest.TestCase):
             self.assertIn(f'"{name}"', menu_draw)
 
 
+class FairyWiringTests(unittest.TestCase):
+    """FAIRY (user 2026-10-22): the six nearest characters' feet are captured in the opaque pass and drawn as two cones on the caster's floor plane."""
+
+    def test_wiring(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("#define FAIRY_CASTERS 6", level)
+        self.assertIn("shadow_pick_feet(m->node_c, m->node_r, m->nodes", level)
+        self.assertIn("fairy_capture(m, pl, placement_order[k].i)", level)
+        draw = level[level.index("static void draw_shadows(void) {"):]
+        draw = draw[:draw.index("\n}\n")]
+        for text in ("fairy_rank++ >= FAIRY_CASTERS", "shadow_foot_quad(", "shadow_foot_hdr", "fig_f->lit"):
+            self.assertIn(text, draw)
+        self.assertIn("shadow_fairy = video_shadow_fairy[s];", level)
+
+
 if __name__ == "__main__":
     unittest.main()
