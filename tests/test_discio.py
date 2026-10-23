@@ -12,7 +12,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 # KOS has one CD stream; these files stream or belong to the sound pipeline (dc-halo-4d) and keep plain stdio.
-STREAMS = {"audio.c", "credits_play.c", "dialogue.c", "sfx.c", "video.c", "aivox.c", "ambient.c", "vehsound.c"}
+# credits_art_load.c: the credits roll's picture reads, 64 KB chunks spaced between the roll's music refills on the same disc (credits_play.c): timed and logged as part of the stream.
+STREAMS = {"audio.c", "credits_play.c", "credits_art_load.c", "dialogue.c", "sfx.c", "video.c", "aivox.c", "ambient.c", "vehsound.c"}
 ROUTE = '#include "discio_route.h"'
 
 

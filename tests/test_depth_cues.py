@@ -201,10 +201,14 @@ class VideoTabsTests(unittest.TestCase):
 
     def test_draw_and_input_wiring(self):
         main = (ROOT / "src/main.c").read_text(encoding="utf-8")
-        self.assertIn("video_tab_rows[m->video_tab][r]", main)             # drawn from the same table menu.c handles
-        self.assertIn("list_begin(m->video_row, video_tab_row_count[m->video_tab])", main)
-        self.assertIn("L / R: TAB", main)
+        draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")   # the pages moved out of main.c (docs/MENU_LAYOUT.md): main.c only builds the sink and calls menu_draw_page
+        self.assertIn("menu_draw_page(&sink, m, &info);", main)
+        self.assertIn("video_tab_rows[tab][r]", draw)                      # drawn from the same table menu.c handles
+        self.assertIn("rows = video_tab_row_count[tab]", draw)
+        self.assertIn("r == m->video_row", draw)
+        self.assertIn('{ MW_BTN_L, "TAB" }, { MW_BTN_R, "TAB" }', draw)       # L / R switch the tabs
         self.assertNotIn("PAGE_VIDEO_MORE", main)
+        self.assertNotIn("PAGE_VIDEO_MORE", draw)
         dc = (ROOT / "src/controls_dc.c").read_text(encoding="utf-8")
         self.assertIn("input |= INPUT_TAB_PREV", dc)
         self.assertIn("input |= INPUT_TAB_NEXT", dc)
@@ -214,7 +218,7 @@ class VideoTabsTests(unittest.TestCase):
 
     def test_every_row_id_is_drawn(self):
         import re
-        main = (ROOT / "src/main.c").read_text(encoding="utf-8")
+        main = (ROOT / "src/main.c").read_text(encoding="utf-8") + (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")   # video_row_text lives in menu_draw.c since the list + card layout
         header = (ROOT / "src/menu.h").read_text(encoding="utf-8")
         block = header[header.index("VROW_QUALITY,"):header.index("} video_row_id_t;")]
         ids = re.findall(r"\b(VROW_[A-Z_]+)\b", block)

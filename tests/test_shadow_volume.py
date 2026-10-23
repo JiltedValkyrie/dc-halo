@@ -47,7 +47,7 @@ class SettingsTextTests(unittest.TestCase):
         controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
         self.assertIn("16 + 16 HARD", readme)   # HALOCFG v25 value names (user 2026-10-21: say what it does)
         self.assertIn("16 + 16 HARD", controls)
-        self.assertIn("HARD", (ROOT / "src/main.c").read_text(encoding="utf-8"))
+        self.assertIn("HARD", (ROOT / "src/menu_draw.c").read_text(encoding="utf-8"))   # video_row_text, menu_draw.c
 
 
 if __name__ == "__main__":

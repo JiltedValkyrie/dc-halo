@@ -333,7 +333,7 @@ class WiringTests(unittest.TestCase):
         menu_c = (ROOT / "src/menu.c").read_text(encoding="utf-8")
         self.assertIn("if (m->campaign_active) return MENU_SILENT;", menu_c)
         main_c = (ROOT / "src/main.c").read_text(encoding="utf-8")
-        self.assertIn('"DREAMCAST MAGIC"', main_c)
+        self.assertIn('"DREAMCAST MAGIC"', (ROOT / "src/menu_draw.c").read_text(encoding="utf-8"))   # the main menu row label, drawn by menu_draw.c
         self.assertIn("level_gallery(&menu.controls,&menu.video);", main_c)
 
 

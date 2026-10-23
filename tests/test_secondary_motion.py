@@ -220,8 +220,8 @@ class Docs(unittest.TestCase):
         self.assertIn("never reads CUSTOM", row)
         self.assertIn("| OBJECTS | Object detail, Object lighting, Object shadows, Armour detail, Chest motion |", readme)
         self.assertIn("| OBJECTS | Object detail, Object lighting, Object shadows, Armour detail, Chest motion |", controls)
-        main_c = (ROOT / "src/main.c").read_text(encoding="utf-8")
-        self.assertIn('*label = "CHEST MOTION"', main_c)
+        draw_c = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")   # video_row_text moved from main.c to menu_draw.c
+        self.assertIn('*label = "CHEST MOTION"', draw_c)
         self.assertIn("HALOCFG is version 30", controls)
 
 

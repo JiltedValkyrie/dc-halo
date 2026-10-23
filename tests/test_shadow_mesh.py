@@ -17,7 +17,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("VIDEO_SHADOW_WORLD_SERIES 11", menu_h)
         self.assertIn("VIDEO_SHADOW_COUNT 12", menu_h)
         self.assertIn("video_shadow_mesh[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 }", menu_c)
-        self.assertIn("WORLD SERIES", (ROOT / "src/main.c").read_text(encoding="utf-8"))
+        self.assertIn("WORLD SERIES", (ROOT / "src/menu_draw.c").read_text(encoding="utf-8"))   # video_row_text, menu_draw.c
 
     def test_collected_at_the_hero_and_sent_with_the_volumes(self):
         regions = function("draw_regions")
