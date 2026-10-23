@@ -68,6 +68,7 @@
 #include "shadow.h"
 #include "shadow_volume.h"
 #include "shadow_mesh.h"
+#include "shadow_proxy.h"
 #include "env_probe.h"
 #include "matcap.h"
 #include "plasma_shield.h"
@@ -3471,6 +3472,7 @@ typedef struct {
     uint8_t holo;               /* Cortana's chip stand and hologram effects: self-lit additive parts fade and flicker (holo_flicker) */
     uint8_t character;          /* character model; cutscenes keep its mesh */
     uint8_t foot[2];            /* shadow_pick_feet: its feet nodes for the FAIRY foot shadows (SHADOW_NO_FOOT none), from the bind node spheres */
+    shadow_proxy_t proxy;        /* the shadow proxy row of this model (shadow_proxy.pak), nv 0: none (shadow_proxy_attach) */
     uint8_t shadow_crew, shadow_johnson, shadow_hostile, shadow_lifepod;   /* shadow_model_flags: SHADOW_CREW_*, cinematics\johnson, an enemy model, the lifepod (shadow.h shadow_actor_t) */
     uint8_t shadow_hero;        /* shadow_hero_kind: 1 Keyes (the captain), 2 marine_armored (Johnson with placement variant 100); the Chief is m->chief */
     uint8_t card_tried;         /* impostors.pak looked up (load_cards) */
@@ -3519,6 +3521,33 @@ typedef struct {
 } model_t;
 /* The rest of what shadow.h shadow_character_class asks of a MODEL (by its tag name): the crew kinds, Johnson's own model (d40), the enemies (Covenant, Flood, sentinels, the
  * engineer) and the lifepod. Set where shadow_hero_kind is. */
+/* The shadow proxy pak of the map (shadow_proxy.pak beside models.pak, tools/assets/shadow_proxy.py): read whole when a level opens its models (it is 2.4 KB a biped), each character's row
+ * attached to its model_t at load (shadow_proxy_attach), freed with the models. A missing or bad pak leaves every model on the clustered far mesh (ws_capture). */
+static uint8_t *shadow_proxy_buf;
+static uint32_t shadow_proxy_buf_size;
+static void shadow_proxy_pak_close(void) {
+    free(shadow_proxy_buf);
+    shadow_proxy_buf = NULL;
+    shadow_proxy_buf_size = 0;
+}
+static void shadow_proxy_pak_open(void) {
+    shadow_proxy_pak_close();
+    FILE *f = fopen(map_file("shadow_proxy.pak"), "rb");
+    if (!f) return;
+    long size = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
+    if (size < 12 || size > 262144 || fseek(f, 0, SEEK_SET) != 0) { fclose(f); return; }
+    uint8_t *buf = malloc((size_t)size);
+    if (!buf || fread(buf, 1, (size_t)size, f) != (size_t)size) { free(buf); fclose(f); return; }
+    fclose(f);
+    shadow_proxy_buf = buf;
+    shadow_proxy_buf_size = (uint32_t)size;
+}
+static void shadow_proxy_attach(model_t *m) {
+    memset(&m->proxy, 0, sizeof(m->proxy));
+    const uint8_t *row;
+    uint32_t size;
+    if (m->character && shadow_proxy_pak_find(shadow_proxy_buf, shadow_proxy_buf_size, m->tag, &row, &size)) shadow_proxy_parse(row, size, m->nodes, &m->proxy);
+}
 static void shadow_model_flags(model_t *m, const char *name) {
     m->shadow_crew = m->shadow_johnson = m->shadow_hostile = m->shadow_lifepod = 0;
     if (!name) return;
@@ -3893,6 +3922,7 @@ static void unload_models(void) {
     free(model_index);
     model_pak = NULL; model_index = NULL; model_index_count = 0;
     tier_pak_close();
+    shadow_proxy_pak_close();
     graph_count = 0;
     free(models); free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_matcap); free(placement_light);
     models = NULL; placements = NULL; placement_order = NULL; card_queue = NULL; placement_card = NULL; placement_drew = NULL; placement_matcap = NULL; placement_light = NULL;
@@ -4485,6 +4515,7 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
     m->character = name && !strncmp(name, "characters\\", 11);
     m->shadow_hero = shadow_hero_kind(name);
     shadow_model_flags(m, name);
+    shadow_proxy_attach(m);
     m->distant = name && !strcmp(name, "scenery\\halo\\halo");
     m->euler_ce = name && !strncmp(name, "cinematics\\scenery\\planets\\", 27);
     for (unsigned h = 0; name && h < sizeof(ENEMY_SHIP_MODELS) / sizeof(ENEMY_SHIP_MODELS[0]); h++)
@@ -5685,6 +5716,7 @@ static int load_models(const char *name) {
             goto done;
         mcount = pak_head[1];
         tier_pak_open();   /* latches OBJECT DETAIL's tier for the level (model_row) */
+        shadow_proxy_pak_open();   /* the characters' shadow proxies, attached as each model loads */
         model_capacity = mcount + MODEL_EXTRA;
         table = malloc((size_t)mcount * 12 + 4);
         models = calloc(model_capacity, sizeof(model_t));
@@ -5748,6 +5780,7 @@ static int load_models(const char *name) {
             models[model_count].character = tn && !strncmp(tn, "characters\\", 11);
             models[model_count].shadow_hero = shadow_hero_kind(tn);
             shadow_model_flags(&models[model_count], tn);
+            shadow_proxy_attach(&models[model_count]);
             models[model_count].distant =tn && !strcmp(tn, "scenery\\halo\\halo");
             models[model_count].euler_ce =tn && !strncmp(tn, "cinematics\\scenery\\planets\\", 27);
             loaded_as[slot] = (int16_t)model_count++;
@@ -8200,6 +8233,38 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
     }
 }
 
+/* The shadow proxy (shadow_proxy.h) of model m into ws_cur: each vertex (bind pose, one node) through that node's matrix (draw_ctx.node, the view x place x skin the far mesh's vertices
+ * take too; the rows are sorted by node, so one matrix load a node), welded by its bind position (exact: the proxy's vertices are all distinct), the triangles owned by their first
+ * corner's node as ws_part does. No clustering: the proxy fits shadow_mesh.h's caps as it is (78 vertices, at most 340 modifier triangles). */
+static void ws_proxy_walk(const model_t *m) {
+    const draw_ctx_t *c = &draw_ctx;
+    uint16_t id[SHADOW_PROXY_MAX_VERTS];
+    uint8_t owner[SHADOW_PROXY_MAX_VERTS];
+    int loaded = -1;
+    for (unsigned i = 0; i < m->proxy.nv; i++) {
+        float pos[3];
+        unsigned n;
+        shadow_proxy_vertex(&m->proxy, i, pos, &n);
+        if (n >= m->nodes) n = 0;
+        if ((int)n != loaded) {
+            shz_xmtrx_load_3x4(&c->node[n]);
+            loaded = (int)n;
+        }
+        const shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(pos[0], pos[1], pos[2]));
+        const float view[3] = { p.x, p.y, p.z };
+        const int v = sm_vertex(ws_cur, pos, view);
+        if (v < 0) return;   /* full: sm_light then gives up and the far mesh takes over */
+        id[i] = (uint16_t)v;
+        owner[i] = (uint8_t)n;
+    }
+    for (unsigned t = 0; t < m->proxy.nt; t++) {
+        unsigned idx[3];
+        shadow_proxy_triangle(&m->proxy, t, idx);
+        if (id[idx[0]] == id[idx[1]] || id[idx[1]] == id[idx[2]] || id[idx[0]] == id[idx[2]]) continue;
+        sm_triangle(ws_cur, id[idx[0]], id[idx[1]], id[idx[2]], owner[idx[0]]);
+    }
+}
+
 /* WORLD SERIES (OBJECT SHADOWS value 11): this hero's posed far mesh into ws_hero[] (draw_ctx is its pose, so: in the opaque model pass, right after
  * shadow_hero_capture). The far mesh is OpenCE's shadow LOD (render_objects.c:642-655 draws the shadow pass at 0.3 x the LOD pixels); the light is the one the
  * shadow ray uses (placement_lighting shadow_dir, shadow_prepare's sc.dir). Returns the slot, -1: no light, no room, nothing lit, or the mesh outgrew shadow_mesh.h's
@@ -8219,8 +8284,15 @@ static int ws_capture(const model_t *m, const placement_t *pl, uint32_t placemen
     for (unsigned n = 0; m->node_r && n < m->nodes; n++)
         if (m->node_r[n] > unit) unit = m->node_r[n];
     unsigned level = m->ws_level;
-    int ok;
-    for (;;) {   /* the finest cell whose mesh fits the caps; the first frame of a big model walks it a few times, every later frame once (the level is kept) */
+    int ok = 0;
+    if (m->proxy.nv && draw_ctx.skinned) {   /* this model has a shadow proxy (shadow_proxy.pak: the convert-time gate found it the better or the cheaper shadow): 78 vertices, no walk of the far mesh */
+        sm_begin(&w->mesh);
+        ws_cur = &w->mesh;
+        ws_proxy_walk(m);
+        ws_cur = NULL;
+        ok = sm_light(&w->mesh, w->dir) != 0;
+    }
+    while (!ok) {   /* the finest cell whose mesh fits the caps; the first frame of a big model walks it a few times, every later frame once (the level is kept) */
         sm_begin_cell(&w->mesh, sm_cell_size(level, unit));
         ws_cur = &w->mesh;
         draw_regions(m, 1, 0, pl->variant);

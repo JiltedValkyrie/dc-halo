@@ -551,7 +551,7 @@ def main(argv):
     if (a / "bodymesh.bin").exists():
         import body_mesh   # floor fit before staging (body_mesh.fit: drops the largest non-hero body mesh over the tripwire)
         body_mesh.fit("a10")
-    for name in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "anims.pak", "impostors.pak",
+    for name in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "anims.pak", "impostors.pak",
                  "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin"):
         if (a / name).exists():
             copy(a / name, A10 / name)
