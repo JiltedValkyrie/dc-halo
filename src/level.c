@@ -18894,6 +18894,7 @@ static int gallery_action_trigger(const controls_map_t *map, int act, const cont
     }
     return -1;
 }
+static int gallery_age = VIDEO_AGE_DEFAULT;   /* the viewer's CHEST row (gallery_ui.h): level_gallery starts it at the player's AGE */
 static int gallery_shadow = GALLERY_SHADOW_DEFAULT;   /* gallery.h SHADOW: a position in video_shadow_order, the viewer's own, never saved */
 static int gallery_egg_revealed;   /* the Halo 2 Chief row's label shows from the first A on it until she leaves DREAMCAST MAGIC (RAM only, not saved, not on the VMU) */
 static int gallery_floor = 1;            /* gallery.h FLOOR: on by default */
@@ -19682,6 +19683,7 @@ static void gallery_help_draw(const controls_map_t *map, int back) {
     snprintf(line, sizeof(line), "BACKDROP: MORE > BACKDROP   (%s)", gallery_back_names[back]); gallery_text(GR_HINT, 56, y, line); y += 16;
     gallery_text(GR_HINT, 56, y, "D-PAD: TURN MODEL"); y += 16;
     gallery_text(GR_HINT, 56, y, "TRIGGERS: ZOOM (HARDER = FASTER)"); y += 16;
+    gallery_text(GR_HINT, 56, y, "MORE > CHEST: AGE 0 (OFF) TO 99, HOLD FOR STEPS OF 5"); y += 16;
     controls_binding_text(map, ACT_JUMP, a, sizeof(a));
     snprintf(line, sizeof(line), "NEXT MUSIC TRACK: %s", a); gallery_text(GR_HINT, 56, y, line); y += 16;
     controls_binding_text(map, ACT_SWITCH_WEAPON, a, sizeof(a));
@@ -19770,6 +19772,7 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
                 if (!gallery_floor) { val = "NEEDS THE FLOOR"; dim = 1; }
                 else snprintf(value, sizeof(value), "< %s >", gallery_shadow_names[gallery_shadow]);
                 break;
+            case GUI_ROW_AGE: { char age_text[16]; label_text = "CHEST"; gallery_age_text(gallery_age, age_text, sizeof(age_text)); snprintf(value, sizeof(value), "< %s >", age_text); } break;
             case GUI_ROW_COLOUR: label_text = "COLOUR"; snprintf(value, sizeof(value), "< %s >", gallery_var_count ? gallery_vars[gallery_var_cur].name : "-"); break;
             case GUI_ROW_MUSIC: label_text = "MUSIC"; { const char *t = audio_music_track_name(audio_music_track()); snprintf(value, sizeof(value), "< %s >", t ? t : "-"); } break;
             case GUI_ROW_CAMERA: label_text = "RESET CAMERA"; val = ""; break;
@@ -19894,6 +19897,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
            hero_tier, vg.object_lighting, vg.object_shadows, vg.armour_detail, vg.reflection_environment,
            (int)video_reflection_distance[vg.reflection_distance], vg.reflection_vehicles, vg.reflection_armour, vg.particles, vg.flash_objects,
            GALLERY_SIDE_LIMIT, vg.widescreen, vg.hud_margin);
+    gallery_age = vg.age;   /* the CHEST row starts at the player's AGE (gallery_video_profile) */
     gallery_close_map();   /* nothing of a level that ran before stays (a quit campaign has already freed it) */
     memset(counts, 0, sizeof(counts));
     tex_cap_on = 0;
@@ -19937,7 +19941,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
     controls_state_reset(&cstate);
     unsigned prev_menu = ~0u;   /* everything held on entry counts as pressed before: no edge until it is let go */
     int prev_start = 1;
-    uint64_t last = timer_ms_gettime64(), repeat_at = 0;
+    uint64_t last = timer_ms_gettime64(), repeat_at = 0, lr_since = 0;
     for (;;) {
         const uint64_t now = timer_ms_gettime64();
         float dt = (float)(now - last) * 0.001f;
@@ -19953,7 +19957,16 @@ int level_gallery(const controls_t *controls, const video_t *video) {
         controls_out_t co;
         controls_eval(map, ctl->scheme == SCHEME_KEY_MOUSE ? controls_key_mouse_pad_map() : NULL, &cin, &cstate, dt, &co);
         unsigned menu_edge = menu_in & ~prev_menu;
-        if (menu_in && menu_in == prev_menu && now >= repeat_at) { menu_edge = menu_in & (INPUT_UP | INPUT_DOWN); repeat_at = now + 110; }
+        const unsigned lr_now = menu_in & (INPUT_LEFT | INPUT_RIGHT);
+        if (lr_now != (prev_menu & (INPUT_LEFT | INPUT_RIGHT))) lr_since = now;   /* LEFT / RIGHT pressed, changed or let go: the hold starts again */
+        const uint64_t lr_held_ms = lr_now ? now - lr_since : 0;
+        int age_row = 0;   /* the panel is on the CHEST row: LEFT / RIGHT repeat there (a number to walk), as in the menu */
+        if (!picker && gallery_ui.focus) {
+            int rows_now[GUI_ROWS];
+            const int n_now = gallery_ui_rows(&gallery_ui, audio_music_track_count(), rows_now);
+            age_row = gallery_ui.row < n_now && rows_now[gallery_ui.row] == GUI_ROW_AGE;
+        }
+        if (menu_in && menu_in == prev_menu && now >= repeat_at) { menu_edge = menu_in & (age_row ? (INPUT_UP | INPUT_DOWN | INPUT_LEFT | INPUT_RIGHT) : (INPUT_UP | INPUT_DOWN)); repeat_at = now + 110; }
         else if (menu_edge) repeat_at = now + 380;
         prev_menu = menu_in;
         gallery_dt = dt;
@@ -20007,6 +20020,10 @@ int level_gallery(const controls_t *controls, const video_t *video) {
                             gallery_shadow = (gallery_shadow + (ev.value < 0 ? GALLERY_SHADOWS - 1 : 1)) % GALLERY_SHADOWS;
                             shadow_options_set(video_shadow_order[gallery_shadow]);
                         }
+                        break;
+                    case GUI_AGE:   /* the chest spring's AGE, live (f2's jig_set_age): the step is 1, 5 after 0.7 s held; A toggles OFF / 30 */
+                        gallery_age = gallery_age_next(gallery_age, ev.value, gallery_age_step(lr_held_ms));
+                        jig_set_age(gallery_age);
                         break;
                     case GUI_COLOUR: if (gallery_var_count > 1) gallery_var_cur = (gallery_var_cur + (ev.value < 0 ? gallery_var_count - 1 : 1)) % gallery_var_count; break;
                     case GUI_MUSIC: if (audio_music_track_count() > 1) audio_music_cycle(); break;
@@ -20074,6 +20091,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
     loading_set_tick(NULL);
     gallery_on = 0;
     jig_set_viewer_scale(1.0f);
+    jig_set_age(video ? video->age : JIG_AGE_DEFAULT);   /* the CHEST row was the viewer's own: the player's AGE again */
     gallery_bias = 0;
     gallery_ss = 0;
     space_exterior = 0;

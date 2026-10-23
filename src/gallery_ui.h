@@ -11,13 +11,14 @@
 #define DCE_GALLERY_UI_H
 
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "menu.h"   /* INPUT_* */
 
 enum {
     GUI_ROW_ANIM, GUI_ROW_PLAY, GUI_ROW_RESET, GUI_ROW_MORE,
-    GUI_ROW_STEP, GUI_ROW_SPEED, GUI_ROW_STICKS, GUI_ROW_BACKDROP, GUI_ROW_LIGHTS, GUI_ROW_FLOOR, GUI_ROW_SHADOW, GUI_ROW_COLOUR, GUI_ROW_MUSIC, GUI_ROW_CAMERA, GUI_ROW_HELP,
+    GUI_ROW_STEP, GUI_ROW_SPEED, GUI_ROW_STICKS, GUI_ROW_BACKDROP, GUI_ROW_LIGHTS, GUI_ROW_FLOOR, GUI_ROW_SHADOW, GUI_ROW_AGE, GUI_ROW_COLOUR, GUI_ROW_MUSIC, GUI_ROW_CAMERA, GUI_ROW_HELP,
     GUI_ROW_MODELS, GUI_ROWS
 };
 #define GUI_DROPDOWN_ROWS 6   /* list rows shown at once; beyond them the list scrolls under a fade ramp */
@@ -55,7 +56,7 @@ typedef struct {
     int variants;                   /* the colour variants the model on show has (level.c, from gallery.pak); the COLOUR row shows with two or more */
 } gallery_ui_t;
 
-typedef enum { GUI_NONE, GUI_PICK_ANIM, GUI_TOGGLE_PLAY, GUI_RESET, GUI_STEP, GUI_SPEED, GUI_STICKS, GUI_BACKDROP, GUI_LIGHTS, GUI_FLOOR, GUI_SHADOW, GUI_COLOUR, GUI_MUSIC, GUI_CAMERA, GUI_MODELS } gallery_ui_act_t;
+typedef enum { GUI_NONE, GUI_PICK_ANIM, GUI_TOGGLE_PLAY, GUI_RESET, GUI_STEP, GUI_SPEED, GUI_STICKS, GUI_BACKDROP, GUI_LIGHTS, GUI_FLOOR, GUI_SHADOW, GUI_AGE, GUI_COLOUR, GUI_MUSIC, GUI_CAMERA, GUI_MODELS } gallery_ui_act_t;
 typedef struct { gallery_ui_act_t act; int value; } gallery_ui_event_t;   /* value: the picked entry, or -1 / +1 for a left / right adjust */
 
 static inline void gallery_ui_reset(gallery_ui_t *u) { memset(u, 0, sizeof(*u)); u->visible = 1; }
@@ -70,12 +71,27 @@ static inline float gallery_row_value_room(float row_w, float label_w) {
     return room > 24.0f ? room : 24.0f;
 }
 
+/* ---- CHEST (the viewer's own AGE; f2's AGE slider, level.c jig_set_age): the number 0 (OFF) .. 99, starting at the player's saved AGE, LEFT / RIGHT step 1 and 5 once the
+ * direction has been held 700 ms (menu.c's rule), A toggles OFF / 30. Live (jig_set_age), never saved. ---- */
+#define GUI_AGE_MAX 99
+#define GUI_AGE_DEFAULT 30
+#define GUI_AGE_FAST_MS 700u
+static inline int gallery_age_step(uint64_t held_ms) { return held_ms >= GUI_AGE_FAST_MS ? 5 : 1; }
+/* The next AGE: dir -1 / +1 steps by `step`, dir 0 toggles OFF and the default. Clamped to 0..99. */
+static inline int gallery_age_next(int age, int dir, int step) {
+    if (dir == 0) return age > 0 ? 0 : GUI_AGE_DEFAULT;
+    const int next = age + dir * step;
+    return next < 0 ? 0 : next > GUI_AGE_MAX ? GUI_AGE_MAX : next;
+}
+/* The row's text: "OFF" or "AGE n". */
+static inline void gallery_age_text(int age, char *out, size_t cap) { if (age <= 0) snprintf(out, cap, "OFF"); else snprintf(out, cap, "AGE %d", age > GUI_AGE_MAX ? GUI_AGE_MAX : age); }
+
 /* The rows on screen now, top to bottom, into out[GUI_ROWS]; the count. tracks: the music tracks on the disc. */
 static inline int gallery_ui_rows(const gallery_ui_t *u, int tracks, int out[GUI_ROWS]) {
     int n = 0;
     out[n++] = GUI_ROW_ANIM; out[n++] = GUI_ROW_PLAY; out[n++] = GUI_ROW_RESET; out[n++] = GUI_ROW_MORE;
     if (u->more) {
-        out[n++] = GUI_ROW_STEP; out[n++] = GUI_ROW_SPEED; out[n++] = GUI_ROW_STICKS; out[n++] = GUI_ROW_BACKDROP; out[n++] = GUI_ROW_LIGHTS; out[n++] = GUI_ROW_FLOOR; out[n++] = GUI_ROW_SHADOW;
+        out[n++] = GUI_ROW_STEP; out[n++] = GUI_ROW_SPEED; out[n++] = GUI_ROW_STICKS; out[n++] = GUI_ROW_BACKDROP; out[n++] = GUI_ROW_LIGHTS; out[n++] = GUI_ROW_FLOOR; out[n++] = GUI_ROW_SHADOW; out[n++] = GUI_ROW_AGE;
         if (u->variants > 1) out[n++] = GUI_ROW_COLOUR;
         if (tracks > 1) out[n++] = GUI_ROW_MUSIC;
         out[n++] = GUI_ROW_CAMERA; out[n++] = GUI_ROW_HELP;
@@ -142,6 +158,7 @@ static inline gallery_ui_event_t gallery_ui_nav(gallery_ui_t *u, unsigned edges,
             case GUI_ROW_LIGHTS: ev.act = GUI_LIGHTS; break;
             case GUI_ROW_FLOOR: ev.act = GUI_FLOOR; break;
             case GUI_ROW_SHADOW: ev.act = GUI_SHADOW; break;
+            case GUI_ROW_AGE: ev.act = GUI_AGE; break;
             case GUI_ROW_COLOUR: ev.act = GUI_COLOUR; break;
             case GUI_ROW_MUSIC: ev.act = GUI_MUSIC; break;
             default: break;
@@ -164,6 +181,7 @@ static inline gallery_ui_event_t gallery_ui_nav(gallery_ui_t *u, unsigned edges,
             case GUI_ROW_LIGHTS: ev.act = GUI_LIGHTS; ev.value = 1; break;
             case GUI_ROW_FLOOR: ev.act = GUI_FLOOR; ev.value = 1; break;
             case GUI_ROW_SHADOW: ev.act = GUI_SHADOW; ev.value = 1; break;
+            case GUI_ROW_AGE: ev.act = GUI_AGE; ev.value = 0; break;   /* A toggles OFF / the default, as the menu's AGE row does */
             case GUI_ROW_COLOUR: ev.act = GUI_COLOUR; ev.value = 1; break;
             case GUI_ROW_MUSIC: ev.act = GUI_MUSIC; ev.value = 1; break;
             case GUI_ROW_CAMERA: ev.act = GUI_CAMERA; break;
