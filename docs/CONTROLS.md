@@ -19,6 +19,8 @@
 CONTROLS > CONTROL SCHEME picks one of four layouts (LEFT/RIGHT or A to cycle). CONTROLS > REMAP CONTROLS changes any binding of the
 scheme in use, BUTTON GUIDE lists what every action is bound to right now. Settings (scheme, speed, every binding) save to the VMU.
 
+DUAL STICK looks with the pad's second analog stick (joy2). A standard Dreamcast pad has no second stick, so on it DUAL STICK cannot turn the camera: use Classic (D-pad looks) or Southpaw (the stick looks). The scheme's card says so.
+
 | Action | Classic (Stick Moves, default) | Southpaw (Stick Looks) | Dual stick | Keyboard + mouse |
 | --- | --- | --- | --- | --- |
 | Move forward / back | Stick up / down | Y / A | Left stick up / down | W / S |
