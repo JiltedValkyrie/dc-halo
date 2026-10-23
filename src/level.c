@@ -741,6 +741,8 @@ static float fps_shown;
 static uint32_t frame_transforms, frame_budget_start, frame_detail_chunks;
 static uint32_t frame_chunks, prof_uploads, prof_upload_fails, prof_budget_hits, prof_peak_tris;
 static uint32_t frame_upload_us, prof_submit_us, prof_wait_us, prof_worst_ms;
+#define XF_MOVCA 1   /* A/B: first-writer cache allocation for the padded screen and colour buffers. */
+#define XF_PAD32(n) (((size_t)(n) + 31u) & ~(size_t)31u)
 /* PERF_PLAN phase 0 culling counters: the *_f values are the last completed frame's, shown on the VERBOSE CULL row. */
 static uint32_t prof_portal_overruns, prof_rect_rejected, prof_rect_bypassed, prof_clip_emit, prof_ai_ticks;
 static uint32_t cull_walks_f, cull_ovf_f, cull_rej_f, cull_byp_f, cull_clip_f, sim_ai_f, sim_gp_f;
@@ -1713,8 +1715,8 @@ static int load_assets(const char *name) {
         max_chunk_vertices = max_part_vertices;
     xf = memalign(32, (size_t)max_chunk_vertices * XF_STRIDE * sizeof(float));   /* 32 B records: one per cache line */
     xf_out = malloc(max_chunk_vertices);
-    xf_argb = memalign(32, (size_t)max_chunk_vertices * sizeof(uint32_t));
-    xf_scr = memalign(32, (size_t)max_chunk_vertices * 4 * sizeof(float));
+    xf_argb = memalign(32, XF_PAD32((size_t)max_chunk_vertices * sizeof(uint32_t)));
+    xf_scr = memalign(32, XF_PAD32((size_t)max_chunk_vertices * 4 * sizeof(float)));
     chunk_order = malloc((counts[2] + 1) * sizeof(chunk_key_t));
     if(xf && xf_out && xf_argb && xf_scr && chunk_order && coll_loaded() && !cinema_mode) {   /* the OpenCE biped mover's collision features (bsp/<name>.dcm), the gameplay actors' and the player's mover; a cutscene moves neither. LAST of the loads: when the heap is short it is the mover that is declined (amove_load checks the free heap), never a model, animation or texture. Missing or refused: amove_load says why and the old mover runs */
         amove_set_heap_probe(sys_free_ram);
@@ -6117,10 +6119,10 @@ static int shadow_hero_capture(const model_t *m, const placement_t *pl, uint32_t
     }
     return 1;
 }
-static struct { int on; uint8_t keep; uint8_t out[ANIM_MAX_NODES]; } pose_cull;
+static struct { int on; uint8_t keep, inside; uint8_t out[ANIM_MAX_NODES]; } pose_cull;
 /* 1: the whole placement is beyond one plane (every part will be culled); also arms pose_part_culled until draw_models clears pose_cull.on. */
 static int pose_cull_setup(const model_t *m, const placement_t *pl) {
-    pose_cull.on = 0;
+    pose_cull.on = pose_cull.inside = 0;
     if (!draw_ctx.skinned || !m->cull_nodes || detail_mode) return 0;
     const mb_frustum_t f = mb_frustum(frustum_x, frustum_y, near_z, frame_far_z);
     const float *radii = m->node_r;
@@ -6129,8 +6131,9 @@ static int pose_cull_setup(const model_t *m, const placement_t *pl) {
         for (unsigned i = 0; i < m->nodes && i < ANIM_MAX_NODES; i++) grown[i] = m->node_r[i] + draw_ctx.jig_pad;
         radii = grown;
     }
-    const int inside = mb_nodes_classify(&f, m->node_c, radii, m->cull_nodes, m->nodes, pl->scale, (const shz_vec4_t (*)[3])draw_ctx.row, pose_cull.out, show_stats >= 2);   /* |scale| inside; the inside verdict is the VERBOSE counter only */
+    const int inside = mb_nodes_classify(&f, m->node_c, radii, m->cull_nodes, m->nodes, pl->scale, (const shz_vec4_t (*)[3])draw_ctx.row, pose_cull.out, 1);   /* |scale| inside: skinned part_vertices may skip its proven-zero outcode. */
     pose_cull.keep = m->distant || draw_no_far ? (uint8_t)~(1u << 1) : 0xFF;   /* part_vertices' keep_mask */
+    pose_cull.inside = (uint8_t)inside;
     pose_cull.on = 1;
     prof_pcull[PCULL_TESTED]++;
     prof_pcull[PCULL_INSIDE] += inside;
@@ -6160,11 +6163,16 @@ static inline __attribute__((always_inline)) void part_vertices(const model_t *m
                                                                  const int skinned, const int mode, const float fr, const float fg,
                                                                  const float fb, const float sh_base, const float sh_mul, const int jig) {
     const draw_ctx_t *c = &draw_ctx;
+    float *__restrict xfp = xf;
+    uint8_t *__restrict xop = xf_out;
+    float *__restrict xsp = xf_scr;
+    uint32_t *__restrict xap = xf_argb;
     const float us = m->uscale * (1.0f / 32767.0f), vs_ = m->vscale * (1.0f / 32767.0f);
     const float kx = frustum_x, ky = frustum_y, gkx = GUARD * frustum_x, gky = GUARD * frustum_y, nz = near_z, fz = frame_far_z;
     const float cx = scr_cx, cy = scr_cy, sx = scr_sx, sy = scr_sy;
     const uint32_t alpha = (uint32_t)draw_alpha << 24;
     const uint8_t keep_mask = m->distant || draw_no_far ? (uint8_t)~(1u << 1) : 0xFF;   /* distant or a shooter: retain near/side clipping, no far plane */
+    const int all_in = skinned && pose_cull.on && pose_cull.inside;
     const unsigned nodes = m->nodes;
     const float ar = c->amb[0], ag = c->amb[1], ab = c->amb[2], l0r = c->c0[0], l0g = c->c0[1], l0b = c->c0[2],
                 l1r = c->c1[0], l1g = c->c1[1], l1b = c->c1[2];
@@ -6172,6 +6180,10 @@ static inline __attribute__((always_inline)) void part_vertices(const model_t *m
     const shz_vec3_t jigl = shz_vec3_init(c->jig[0][0] * (1.0f / 255.0f), c->jig[0][1] * (1.0f / 255.0f), c->jig[0][2] * (1.0f / 255.0f));   /* CHEST MOTION: per 1/255 of weight, */
     const shz_vec3_t jigr = shz_vec3_init(c->jig[1][0] * (1.0f / 255.0f), c->jig[1][1] * (1.0f / 255.0f), c->jig[1][2] * (1.0f / 255.0f));   /* left and right breast */
     for (uint32_t i = 0; i < vertex_count; i++) {
+#if XF_MOVCA
+        if (!(i & 1)) shz_dcache_alloc_line(&xsp[i * 4]);
+        if (!(i & 7)) shz_dcache_alloc_line(&xap[i]);
+#endif
         const uint8_t *vb = src + i * 24;
         SHZ_PREFETCH(vb + 48);
         const float *vs = (const float *)vb;
@@ -6202,11 +6214,11 @@ static inline __attribute__((always_inline)) void part_vertices(const model_t *m
             const float side = shz_saturatef(vs[1] * 125.0f + 0.5f);
             p = shz_vec3_add(p, shz_vec3_scale(shz_vec3_lerp(jigr, jigl, side * side * (3.0f - 2.0f * side)), (float)vb[15]));
         }
-        float *o = &xf[i * XF_STRIDE];
+        float *o = &xfp[i * XF_STRIDE];
         shz_dcache_alloc_line(o);   /* all eight floats of this 32 B record are written below */
         o[0] = p.x; o[1] = p.y; o[2] = p.z;
-        const uint8_t oc = outcode_k(p.x, p.y, p.z, kx, ky, gkx, gky, nz, fz) & keep_mask;
-        xf_out[i] = oc;
+        const uint8_t oc = all_in ? 0 : (uint8_t)(outcode_k(p.x, p.y, p.z, kx, ky, gkx, gky, nz, fz) & keep_mask);
+        xop[i] = oc;
         const int16_t *uv = (const int16_t *)(vb + 16);
         o[3] = uv[0] * us;
         o[4] = uv[1] * vs_;
@@ -6234,11 +6246,11 @@ static inline __attribute__((always_inline)) void part_vertices(const model_t *m
         o[5] = r; o[6] = g; o[7] = b;
         if (!(oc & (OUT_NEAR | OUT_GUARD))) {   /* a triangle of such vertices needs no clipping: project and pack once here (mstrip_send) */
             float inv = shz_invf_fsrra(p.z);
-            float *s = &xf_scr[i * 4];
+            float *s = &xsp[i * 4];
             s[0] = cx + p.x * inv * sx;
             s[1] = cy - p.y * inv * sy;
             s[2] = inv;
-            xf_argb[i] = pack_rgb(alpha, r, g, b);
+            xap[i] = pack_rgb(alpha, r, g, b);
         }
     }
 }
@@ -6869,6 +6881,10 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             env_vertices(m, src, vertex_count);
     } else
     for (uint32_t i = 0; i < vertex_count; i++) {
+#if XF_MOVCA
+        if (!detail_mode && !(i & 1)) shz_dcache_alloc_line(&xf_scr[i * 4]);
+        if (!detail_mode && !(i & 7)) shz_dcache_alloc_line(&xf_argb[i]);
+#endif
         const uint8_t *vb = src + i * 24;
         SHZ_PREFETCH(vb + 48);
         const float *vs = (const float *)vb;
@@ -19322,8 +19338,8 @@ static int gallery_load_entry(unsigned index) {
     const uint32_t nv = max_part_vertices ? max_part_vertices : 1;
     xf = memalign(32, (size_t)nv * XF_STRIDE * sizeof(float));
     xf_out = malloc(nv);
-    xf_argb = memalign(32, (size_t)nv * sizeof(uint32_t));
-    xf_scr = memalign(32, (size_t)nv * 4 * sizeof(float));
+    xf_argb = memalign(32, XF_PAD32((size_t)nv * sizeof(uint32_t)));
+    xf_scr = memalign(32, XF_PAD32((size_t)nv * 4 * sizeof(float)));
     if (!xf || !xf_out || !xf_argb || !xf_scr) {
         snprintf(gallery_note, sizeof(gallery_note), "%s: no RAM for its vertices", e->label);
         unload_models();
