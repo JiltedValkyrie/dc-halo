@@ -132,6 +132,16 @@ float shadow_foot_quad(const shadow_foot_t *f, const float axis_hint[3], const f
     return fade;
 }
 
+int shadow_volume_in_range(float dist2, int was_inside) {
+    const float r = SHADOW_VOLUME_RANGE * (was_inside ? SHADOW_VOLUME_HYSTERESIS : 1.0f);
+    return dist2 < r * r;
+}
+
+float shadow_calibur_scale(float intensity) {
+    const float k = intensity < 0.0f ? 0.0f : intensity > 1.0f ? 1.0f : intensity;
+    return 1.0f - (1.0f - SHADOW_CALIBUR_KEEP) * k;
+}
+
 unsigned shadow_pick_feet(const float *node_c, const float *node_r, unsigned nodes, float lo_z, float hi_z, uint8_t out[2]) {
     out[0] = out[1] = SHADOW_NO_FOOT;
     const float top = lo_z + SHADOW_FOOT_ZONE * (hi_z - lo_z);

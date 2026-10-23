@@ -690,10 +690,10 @@ int main(void) {
         CHECK(after[0][0] < after[1][0] && after[1][0] < after[2][0], "a harder pull zooms out faster (%f %f %f)", after[0][0], after[1][0], after[2][0]);
     }
 
-    /* SHADOW: nine values in the menu's order, the default WORLD SERIES (LOW); each value asks for its passes with the floor, none without */
+    /* SHADOW: seven values in the menu's order (OFF, ITALIAN, FAIRY, FOGGY HILL, CALIBUR, WORLD SERIES (LOW) / (HIGH)), the default WORLD SERIES (LOW); each value asks for its passes with the floor, none without */
     {
-        CHECK(GALLERY_SHADOWS == 9 && GALLERY_SHADOW_DEFAULT == 7 && video_shadow_order[GALLERY_SHADOW_DEFAULT] == VIDEO_SHADOW_WORLD_SERIES, "the default is WORLD SERIES (LOW)");
-        CHECK(video_shadow_order[0] == 0 && video_shadow_order[1] == VIDEO_SHADOW_ITALIAN && video_shadow_order[2] == VIDEO_SHADOW_FAIRY && video_shadow_order[8] == VIDEO_SHADOW_WORLD_SERIES_HIGH, "the viewer lists the menu's values");
+        CHECK(GALLERY_SHADOWS == 7 && GALLERY_SHADOW_DEFAULT == 5 && video_shadow_order[GALLERY_SHADOW_DEFAULT] == VIDEO_SHADOW_WORLD_SERIES, "the default is WORLD SERIES (LOW)");
+        CHECK(video_shadow_order[0] == 0 && video_shadow_order[1] == VIDEO_SHADOW_ITALIAN && video_shadow_order[2] == VIDEO_SHADOW_FAIRY && video_shadow_order[4] == VIDEO_SHADOW_CALIBUR && video_shadow_order[6] == VIDEO_SHADOW_WORLD_SERIES_HIGH, "the viewer lists the menu's values");
         for (int pos = 0; pos < GALLERY_SHADOWS; pos++) {
             CHECK(gallery_shadow_passes(pos, 0) == 0, "%s: no floor, no shadow pass", gallery_shadow_names[pos]);
             const unsigned p = gallery_shadow_passes(pos, 1);
@@ -704,10 +704,10 @@ int main(void) {
         CHECK(gallery_shadow_passes(2, 1) & GALLERY_SH_FAIRY && !(gallery_shadow_passes(2, 1) & (GALLERY_SH_VOLUMES | GALLERY_SH_SOFT)), "FAIRY: the foot cones, no soft limbs, no volumes (user 2026-10-23)");
         CHECK(!(gallery_shadow_passes(3, 1) & GALLERY_SH_VOLUMES) && gallery_shadow_passes(3, 1) & (GALLERY_SH_SOFT | GALLERY_SH_FAIRY | GALLERY_SH_BLOB), "FOGGY HILL: the soft limbs, the foot cones of the nearest six (user 2026-10-22) and the blobs");
         CHECK(video_shadow_fairy[video_shadow_order[2]] == 1 && video_shadow_fairy[video_shadow_order[3]] == 2, "FAIRY skips past the sixth, FOGGY HILL keeps the blob");
-        for (int pos = 4; pos <= 6; pos++) CHECK(gallery_shadow_passes(pos, 1) & GALLERY_SH_VOLUMES && gallery_shadow_passes(pos, 1) & GALLERY_SH_LIMBS && !(gallery_shadow_passes(pos, 1) & GALLERY_SH_MESH),
-                                                  "%s: the limb volumes", gallery_shadow_names[pos]);
-        CHECK(gallery_shadow_passes(7, 1) & GALLERY_SH_MESH && gallery_shadow_passes(7, 1) & GALLERY_SH_VOLUMES && !(gallery_shadow_passes(7, 1) & GALLERY_SH_TINT), "WORLD SERIES (LOW): the mesh volumes");
-        CHECK(gallery_shadow_passes(8, 1) & GALLERY_SH_MESH && gallery_shadow_passes(8, 1) & GALLERY_SH_TINT, "WORLD SERIES (HIGH): the mesh volumes with the two-volume tint");
+        CHECK(gallery_shadow_passes(4, 1) & GALLERY_SH_MESH && gallery_shadow_passes(4, 1) & GALLERY_SH_VOLUMES && !(gallery_shadow_passes(4, 1) & (GALLERY_SH_LIMBS | GALLERY_SH_TINT)) && gallery_shadow_passes(4, 1) & GALLERY_SH_FAIRY,
+              "CALIBUR: the mesh volumes (no limb prisms, no tint, no range in the viewer), FAIRY's cones for what has no volume");
+        CHECK(gallery_shadow_passes(5, 1) & GALLERY_SH_MESH && gallery_shadow_passes(5, 1) & GALLERY_SH_VOLUMES && !(gallery_shadow_passes(5, 1) & (GALLERY_SH_TINT | GALLERY_SH_LIMBS)), "WORLD SERIES (LOW): the mesh volumes");
+        CHECK(gallery_shadow_passes(6, 1) & GALLERY_SH_MESH && gallery_shadow_passes(6, 1) & GALLERY_SH_TINT, "WORLD SERIES (HIGH): the mesh volumes with the two-volume tint");
         float d[3];
         gallery_shadow_dir(d);
         const float len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);

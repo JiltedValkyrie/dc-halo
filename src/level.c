@@ -3692,16 +3692,30 @@ static const soft_figure_t *soft_figure_of(uint32_t placement) {
 #define FAIRY_FOOT_MIN 0.03f      /* ... clamped to 3-12 cm */
 #define FAIRY_FOOT_MAX 0.12f
 typedef struct { uint16_t placement; uint8_t feet, lit; float foot[2][3], radius[2], light[3]; } fairy_figure_t;
-static fairy_figure_t fairy_figures[FAIRY_CASTERS];
+#define FAIRY_CAPTURES (FAIRY_CASTERS + 4)   /* + WS_HEROES: CALIBUR / WORLD SERIES stand up to WS_HEROES of the nearest on a volume, the cones belong to the characters beyond the range (the six nearest of those) */
+static fairy_figure_t fairy_figures[FAIRY_CAPTURES];
 static uint8_t fairy_count;
 static const fairy_figure_t *fairy_figure_of(uint32_t placement) {
     for (unsigned i = 0; i < fairy_count; i++)
         if (fairy_figures[i].placement == placement) return &fairy_figures[i];
     return NULL;
 }
-static int shadow_hero_of(const model_t *m, const placement_t *pl) {
+/* CALIBUR / WORLD SERIES (shadow.h SHADOW_VOLUME_RANGE): a character gets its volume only within the range of the camera, with a hysteresis band (a caster inside last
+ * frame stays inside to SHADOW_VOLUME_HYSTERESIS x the range). sv_range_cur: this frame's, sv_range_prev: the last frame's (render() swaps them). */
+#define SV_RANGE_MAX 16
+static uint8_t shadow_mesh_mode;   /* (declared again with its values below) */
+static uint16_t sv_range_prev[SV_RANGE_MAX], sv_range_cur[SV_RANGE_MAX];
+static uint32_t sv_range_prev_count, sv_range_cur_count;
+static int shadow_hero_of(const model_t *m, const placement_t *pl, uint32_t placement, float dist2) {
     if (!shadow_volume_mode || !shadow_mod_cmd || m->cortana || !m->character || !(shadow_in_cutscene() || (pl->seated && shadow_hero_seated)) || pl->corpse)
         return 0;
+    if (shadow_mesh_mode) {   /* every character with a skeleton (user 2026-10-23: "for any character"), in cutscenes, within the range */
+        int was = 0;
+        for (uint32_t i = 0; i < sv_range_prev_count; i++) was |= sv_range_prev[i] == placement;
+        if (!shadow_volume_in_range(dist2, was)) return 0;
+        if (sv_range_cur_count < SV_RANGE_MAX) sv_range_cur[sv_range_cur_count++] = (uint16_t)placement;
+        return 1;
+    }
     if (m->chief || m->shadow_hero == 1 || (m->shadow_hero == 2 && pl->variant == 100))
         return 1;
     return shadow_volume_mode >= 2 && cinema_mode && !pl->non_speaking;
@@ -3722,6 +3736,7 @@ static uint32_t shadow_hero_count;
  * placement's only then), draw_shadow_volumes sends them once the floor plane is known. WS_HEROES meshes a frame (the nearest; the rest keep their limb prisms):
  * ws_hero_t is about 10 KB, so 4 of them and ws_send's triangle scratch (SM_VOL_TRIS_MAX x 36 B = 27 KB) cost ~70 KB of RAM, no VRAM beyond the modifier bins. */
 #define WS_HEROES 4
+_Static_assert(FAIRY_CAPTURES - FAIRY_CASTERS == WS_HEROES, "fairy_figures keeps one slot for each character a WORLD SERIES / CALIBUR volume can take");
 /* WORLD SERIES' softer grey (the user 2026-10-22: "softer grey that it uses"): Brooks lights a shadowed vertex with the ambient term alone (Ren_fAmbient 0.40,
  * Render.c:1940, in-shadow intensity), so a surface keeps 40% (facing the sun) to 100% (facing away) of its lit brightness, about 60% on a body. The one
  * cheap-shadow factor cannot vary per pixel: never darker than this. HYPOTHESIS (tune at boot). */
@@ -3732,7 +3747,9 @@ static const float ws_tint[3] = { 0.41f / 0.45f, 0.41f / 0.45f, 1.0f };
 typedef struct { sm_t mesh; float dir[3]; } ws_hero_t;   /* dir: the light's travel direction, view space (the capture frame's) */
 static ws_hero_t ws_hero[WS_HEROES];
 static uint32_t ws_hero_count;
-static uint8_t shadow_mesh_mode;   /* menu.h video_shadow_mesh of OBJECT SHADOWS: 1 WORLD SERIES (LOW), 2 (HIGH) */
+static uint8_t shadow_mesh_mode;   /* menu.h video_shadow_mesh of OBJECT SHADOWS: 1 WORLD SERIES (LOW), 2 (HIGH), 3 CALIBUR */
+#define MESH_CALIBUR 3             /* our look: shadow.h shadow_calibur_scale, no blue-grey tint, no halo blob under the body */
+#define MESH_WORLD_SERIES (shadow_mesh_mode == 1 || shadow_mesh_mode == 2)   /* Brooks' look: WS_SHADE_MIN, ws_tint */
 static sm_t *ws_cur;               /* ws_capture is walking a far mesh: draw_regions hands the opaque parts to ws_part and draws nothing */
 static uint32_t prof_ws_us, ws_us_f;   /* VERBOSE: ws_capture's cost (the mesh walk, weld, lit test and walls) */
 
@@ -6527,7 +6544,7 @@ static __attribute__((noinline)) void head_ss_part_vertices(const model_t *m, co
             if (s > dark) dark = s;
         }
         if (dark <= 0.0f) continue;
-        if (shadow_mesh_mode) {   /* WORLD SERIES: toward Brooks' blue-grey (ws_tint), the same depth on blue */
+        if (MESH_WORLD_SERIES) {   /* WORLD SERIES: toward Brooks' blue-grey (ws_tint), the same depth on blue (CALIBUR keeps the grey) */
             for (int ch = 0; ch < 3; ch++) o[5 + ch] *= 1.0f - dark * (1.0f - (1.0f - HEAD_SS_DARK) * ws_tint[ch]);
         } else {
             const float k = 1.0f - HEAD_SS_DARK * dark;
@@ -9067,7 +9084,7 @@ static void draw_models(int translucent) {
         jig_prepare(m, pl, placement_order[k].i, posed ? skin : NULL);   /* CHEST MOTION: Cortana's spring, read by the build_ctx below */
         build_ctx(m, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);
         dyn_object_prepare(m, pl, placement_order[k].i);   /* its dynamic lights (OBJECT LIGHTING value 2), count 0 otherwise */
-        if (!translucent && shadow_fairy && fairy_count < FAIRY_CASTERS && m->character && !pl->corpse && !pl->vehicle && shadow_caster(m, pl) && !pl->seated &&
+        if (!translucent && shadow_fairy && fairy_count < FAIRY_CAPTURES && m->character && !pl->corpse && !pl->vehicle && shadow_caster(m, pl) && !pl->seated &&
             !(pl->actor >= 0 && pl->actor < GP_MAX_ACTORS && actor_vehicle[pl->actor]))
             fairy_capture(m, pl, placement_order[k].i);   /* FAIRY: the nearest characters' feet, the opaque pass order (nearest first) */
         if (m->ta) texanim_object(m, pl, placement_order[k].i);   /* texanim.h: this object's function values for its animated shaders */
@@ -9086,7 +9103,7 @@ static void draw_models(int translucent) {
         prof_pcull[PCULL_CINEMA] += pl->cinema_anim != 0;
         prof_pcull[PCULL_SKIPPED] += pose_skip;
         /* shadow volume heroes (items 7a / 7b): the limbs for draw_shadow_volumes, and the hero's own opaque parts receive (a labelled departure) */
-        const int sv_hero = !translucent && shadow_hero_of(m, pl) && shadow_hero_capture(m, pl, placement_order[k].i);
+        const int sv_hero = !translucent && shadow_hero_of(m, pl, placement_order[k].i, dist2) && shadow_hero_capture(m, pl, placement_order[k].i);
         if (sv_hero && shadow_mesh_mode) shadow_heroes[shadow_hero_count - 1].mesh = (int8_t)ws_capture(m, pl, placement_order[k].i);   /* WORLD SERIES: its far mesh */
         /* the soft self-shadow: a cutscene rule of its own (user 2026-10-21), any OBJECT SHADOWS but OFF, no hard shadows needed (no VRAM) */
         if (!translucent && shadow_soft_hero(m, pl)) {
@@ -9123,7 +9140,7 @@ static void draw_models(int translucent) {
         draw_tier = tier;
         /* a WORLD SERIES hero's own opaque parts do NOT receive its volumes (the user's boot: hard triangular holes across Keyes' face and chest: the coarse far mesh's
          * columns shading the near mesh it was cut from); they receive nothing, the soft limb shade is the self shadow. The HEDGEHOG limb prisms keep receiving (7b). */
-        prim_mod_cmd = sv_hero && !(shadow_mesh_mode && shadow_heroes[shadow_hero_count - 1].mesh >= 0) ? shadow_mod_cmd : 0;
+        prim_mod_cmd = sv_hero && !shadow_mesh_mode ? shadow_mod_cmd : 0;   /* a character on a mesh value: no limb prisms any more (user 2026-10-23), so nothing to receive either */
         hero512_on = (m->chief || m->cortana) && mode != IMPOSTOR_DRAW_FAR && hero512_cutscene();
         if (hero512_on) hero512_dist = shz_sqrtf(dist2) - m->radius * shz_fabsf(pl->scale);
         draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);
@@ -10801,7 +10818,7 @@ static void draw_shadows(void) {
         const int box = q->placement < placement_count && (placements[q->placement].vehicle || (gallery_on && gallery_vehicle));
         if (box != (pass == 0)) continue;
         const fairy_figure_t *fig_f = NULL;
-        if (shadow_fairy && !box && q->placement < placement_count && !placements[q->placement].corpse) {   /* bodies keep the round blob and do not count */
+        if (shadow_fairy && q->volume != 2 && !box && q->placement < placement_count && !placements[q->placement].corpse) {   /* bodies keep the round blob and do not count; a WORLD SERIES hero on its volume keeps its halo blob */
             fig_f = fairy_figure_of(q->placement);
             if (fig_f && !fig_f->feet) fig_f = NULL;   /* no posed feet (a card, a hovering model): the round blob */
             const int choice = shadow_fairy_choice(shadow_fairy, fairy_rank++, fig_f != NULL);   /* FAIRY: the nearest six, the rest none; FOGGY HILL: the nearest six, the rest the blob */
@@ -11061,7 +11078,7 @@ static void draw_shadow_volumes(void) {
         const shadow_hero_t *h = NULL;
         for (uint32_t j = 0; j < shadow_hero_count && !h; j++)
             if (shadow_heroes[j].placement == q->placement) h = &shadow_heroes[j];
-        if (!h && (shadow_volume_mode < 2 || !shadow_in_cutscene())) continue;   /* gameplay: round shadows only (user 2026-10-21) */
+        if (!h && (shadow_mesh_mode || shadow_volume_mode < 2 || !shadow_in_cutscene())) continue;   /* gameplay: round shadows only (user 2026-10-21); a mesh value has no caster prisms (user 2026-10-23) */
         if (!h && q->placement < placement_count && (placements[q->placement].vehicle || (gallery_on && gallery_vehicle))) continue;   /* a vehicle: its feathered box, never a volume (user 2026-10-21) */   /* 4 / 8 VOLUME: the others keep the round shadow; 16 VOLUME: a ROUND caster prism (user 2026-10-21) */
         shadow_caster_t sc;
         const objlight_lighting_t *L;
@@ -11082,13 +11099,13 @@ static void draw_shadow_volumes(void) {
             if (h->mesh >= 0 && !h->down && ws_send(&ws_hero[h->mesh], point, normal, &list_open, &tris_left)) {   /* WORLD SERIES: its own mesh */
                 drew = 1;
                 sv_frame_mesh++;
-            } else
+            } else if (!shadow_mesh_mode)   /* the limb prisms: only a value with no mesh (4 / 8 VOLUME, deprecated and never loaded since 2026-10-23); a mesh value falls back to FAIRY's cones / the round blob */
                 for (unsigned n = 0; n < h->count; n++)
                     if (sv_limb(&mesh, h->c[n], h->r[n], dir, point, normal, reach))
                         drew |= sv_send(&mesh, &list_open, &tris_left);
             fade = shz_saturatef((reach - P->fraction * reach) / ((SHADOW_REACH - SHADOW_FULL) * sc.radius));
             sv_frame_heroes += drew != 0;
-            q->volume = drew ? 2 : 0;   /* 2: draw_shadows adds the soft blob under the limbs; 0 (past the frame's triangle budget): the plain round shadow */
+            q->volume = !drew ? 0 : shadow_mesh_mode == MESH_CALIBUR ? 1 : 2;   /* 2: draw_shadows adds the soft blob under the limbs (WORLD SERIES); 1: no disc (CALIBUR: the silhouette touches the feet on its own); 0 (past the frame's triangle budget, no mesh slot, a corner behind the near plane): FAIRY's cones / the round shadow */
         } else {   /* item 6: the caster prism along the shadow vector */
             fade = sv_caster(&mesh, &sc, P->hit, P->normal, P->fraction);
             if (fade > 0.0f) {
@@ -11102,8 +11119,8 @@ static void draw_shadow_volumes(void) {
                                       * or a far floor gives the disc no quad either (shadow_quad) */
         }
         if (drew && !have_target) {   /* the nearest caster drawn sets the one global factor */
-            target = sv_shadow_scale(L->shadow_color, intensity * fade);
-            if (shadow_mesh_mode && target < WS_SHADE_MIN) target = WS_SHADE_MIN;   /* WORLD SERIES: Brooks' softer in-shadow grey */
+            target = shadow_mesh_mode == MESH_CALIBUR ? shadow_calibur_scale(intensity * fade) : sv_shadow_scale(L->shadow_color, intensity * fade);   /* CALIBUR: about 30 % of the lit floor (SoulCalibur's) */
+            if (MESH_WORLD_SERIES && target < WS_SHADE_MIN) target = WS_SHADE_MIN;   /* WORLD SERIES: Brooks' softer in-shadow grey */
             have_target = 1;
         }
     }
@@ -12144,7 +12161,7 @@ static void shadow_options_set(int s) {
     shadow_volume_mode = video_shadow_volume[s];
     shadow_soft_limbs = video_shadow_soft[s];
     shadow_mesh_mode = video_shadow_mesh[s];
-    shadow_tint = shadow_mesh_mode >= 2;   /* WORLD SERIES (HIGH): two-volume receivers (prim_world, ta_mod2) */
+    shadow_tint = shadow_mesh_mode == 2;   /* WORLD SERIES (HIGH): two-volume receivers (prim_world, ta_mod2) */
     shadow_hero_cap = video_shadow_heroes[s];
     shadow_hero_seated = video_shadow_seated[s];
     shadow_mod_cmd = shadow_mod_on && shadow_volume_mode ? PVR_TA_CMD_MODIFIER : 0;   /* no modifier list since the level started: the discs */
@@ -13000,6 +13017,9 @@ static void render_world(void) {
     detail_pool_used = 0;   /* detail_store: this frame's kept transforms */
     shadow_count = 0;   /* the opaque model pass queues this frame's casters */
     shadow_hero_count = 0;   /* ... and captures this frame's shadow volume heroes */
+    memcpy(sv_range_prev, sv_range_cur, sv_range_cur_count * sizeof(sv_range_cur[0]));   /* ... inside the volume range this frame / last (shadow_hero_of) */
+    sv_range_prev_count = sv_range_cur_count;
+    sv_range_cur_count = 0;
     ws_hero_count = 0;
     hero512_frame();
     soft_casters = 0;   /* ... and its soft self-shadow characters (head_ss_prepare) */
@@ -19420,7 +19440,7 @@ static void gallery_shadow_capture(const model_t *m, const placement_t *pl, floa
     if (shadow_fairy && m->character) fairy_capture(m, pl, 0);
     if (shadow_mod_cmd && shadow_volume_mode && gallery_shadow_hero(m) && shadow_hero_capture(m, pl, 0)) {
         if (shadow_mesh_mode) shadow_heroes[shadow_hero_count - 1].mesh = (int8_t)ws_capture(m, pl, 0);
-        prim_mod_cmd = shadow_mesh_mode && shadow_heroes[shadow_hero_count - 1].mesh >= 0 ? 0 : shadow_mod_cmd;   /* its own opaque parts receive the limb prisms (the game's 7b), never a WORLD SERIES mesh's volumes (draw_models) */
+        prim_mod_cmd = shadow_mesh_mode ? 0 : shadow_mod_cmd;   /* its own opaque parts receive the limb prisms (the game's 7b), never a WORLD SERIES mesh's volumes (draw_models) */
     }
     if (shadow_soft_hero(m, pl)) head_ss_prepare(m, pl, 0, shadow_soft_limbs >= 3 ? gallery_shadow_light.shadow_dir : NULL);
 }

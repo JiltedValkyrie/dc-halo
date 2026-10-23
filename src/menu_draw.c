@@ -277,7 +277,7 @@ static const char *const lighting_notes[] = { "One grey sun in every room. Least
 static const char *const video_shape_names[VIDEO_SHAPE_COUNT] = { "4:3", "16:10", "16:9" };
 
 /* One row of a VIDEO tab, by id (menu.h video_row_id_t): its label, its value text ("" for an action row) and the help line under the list. */
-static const char *const shadow_names[VIDEO_SHADOW_COUNT] = { "OFF", "", "", "ITALIAN", "FAIRY", "HEDGEHOG (LOW)", "HEDGEHOG (MED)", "HEDGEHOG (HIGH)",
+static const char *const shadow_names[VIDEO_SHADOW_COUNT] = { "OFF", "", "", "ITALIAN", "FAIRY", "", "", "CALIBUR",
                                                                 "", "", "FOGGY HILL", "WORLD SERIES (LOW)", "WORLD SERIES (HIGH)" };   /* by stored value; "" = deprecated */
 
 static void video_row_text(const menu_t *m, video_row_id_t id, const char **label, char *value, size_t cap, const char **note) {
@@ -344,12 +344,11 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                     "No shadows at all. CPU: none. GPU: none.", "", "",
                     "A plumber's no-nonsense, \"it just works\" shadow: a soft blob under the 16 nearest. CPU: 1 floor ray each. GPU: one small quad each.",
                     "Almost makes you want to pick up the ocarina. The 6 nearest characters get a cone under each foot, pointing away from the nearest light. CPU: 1 floor ray each. GPU: two small quads each.",
-                    "For when you want to go fast but still stop to enjoy the scenery. Hard shadows on up to 4 heroes in cutscenes. CPU: low. GPU: 70-262 KB VRAM, on reload.",
-                    "For when you want to go fast but still stop to enjoy the scenery. Hard shadows on up to 8 heroes in cutscenes. CPU: low. GPU: 70-262 KB VRAM, on reload.",
-                    "For when you want to go fast but still stop to enjoy the scenery. Hard shadows on up to 16 heroes in cutscenes. CPU: low. GPU: 70-262 KB VRAM, on reload.",
+                    "", "",
+                    "Soul still burns. In cutscenes every character within 1 wu casts a dark, hard shadow of their whole body along the light, starting at the feet; farther away they get Fairy's cones. CPU: medium. GPU: 70-262 KB VRAM, on reload.",
                     "", "",
                     "In your restless dreams, you see that shade... In cutscenes soft limb shade follows the room's light, and the 6 nearest characters stand in a cone of shadow under each foot (like Fairy); everything else keeps a soft blob. CPU: medium. GPU: two small quads each, 2 KB VRAM.",
-                    "Like you've got front-row seats to the game. In cutscenes each hero's own body casts a body-shaped soft grey shadow on the floor, World Series style. CPU: high. GPU: 70-262 KB VRAM, on reload. Used with permission by John Brooks.",
+                    "Like you've got front-row seats to the game. In cutscenes each character within 1 wu casts a body-shaped soft grey shadow, farther off Fairy's cones. CPU: high. GPU: 70-262 KB VRAM, on reload. Used with permission by John Brooks.",
                     "Like you've got front-row seats to the game, in colour. As LOW, and the shadow turns the floor soft blue-grey. CPU: high. GPU: 70-262 KB VRAM, floor detail about halved, on reload. Used with permission by John Brooks." };
                 const int s = video_shadow_kept[v->object_shadows < 0 ? 0 : v->object_shadows >= VIDEO_SHADOW_COUNT ? VIDEO_SHADOW_COUNT - 1 : v->object_shadows];
                 *note = notes[s];
@@ -786,7 +785,7 @@ static void page_video(page_t *p, const menu_t *m) {
             chips = row_chips;
             for (int i = 0; i < chips.count; i++) chips.chip[i] = chips.text[i];   /* the pointers of the copy */
             c.adjustable = value[0] != 0 && !locked;
-            if (locked) chips.count = 0;
+            if (locked || row_id == VROW_OBJECT_SHADOWS) chips.count = 0;   /* no chips on the card for OBJECT SHADOWS: its two WORLD SERIES names fill a row, two rows of seven chips push the credit line out of the card (the list row still uses the names) */
         }
     }
     list_rows(p, items, rows, m->video_row);

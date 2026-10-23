@@ -16,7 +16,7 @@ class WiringTests(unittest.TestCase):
         menu_c = (ROOT / "src/menu.c").read_text(encoding="utf-8")
         self.assertIn("VIDEO_SHADOW_WORLD_SERIES 11", menu_h)
         self.assertIn("VIDEO_SHADOW_COUNT 13", menu_h)
-        self.assertIn("video_shadow_mesh[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2 }", menu_c)
+        self.assertIn("video_shadow_mesh[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 2 }", menu_c)   # 3: CALIBUR
         self.assertIn("WORLD SERIES", (ROOT / "src/menu_draw.c").read_text(encoding="utf-8"))   # video_row_text, menu_draw.c
 
     def test_collected_at_the_hero_and_sent_with_the_volumes(self):
@@ -35,7 +35,7 @@ class WiringTests(unittest.TestCase):
             self.assertIn(text, capture)
         self.assertIn("sm_cell_key(ws_cur->cell, n0, vs, key);", function("ws_part"))
         self.assertIn("uint8_t ws_level;", LEVEL)
-        self.assertIn("sv_pick_nodes", function("shadow_hero_capture"))   # the limb prisms stay as the fallback
+        self.assertIn("sv_pick_nodes", function("shadow_hero_capture"))   # the hero list still comes from the node picks (the prisms themselves are not drawn for a mesh value any more)
 
     def test_credit_and_the_measured_reason_for_the_extrusion(self):
         header = (ROOT / "src/shadow_mesh.h").read_text(encoding="utf-8")
@@ -51,18 +51,18 @@ class WiringTests(unittest.TestCase):
             self.assertIn(text, header)
         for doc, text in (("README.md", "limb blocks"), ("docs/CONTROLS.md", "limb prisms"), ("docs/PERF_NOTES.md", "limb prisms")):
             self.assertIn(text, (ROOT / doc).read_text(encoding="utf-8"), doc)
-        self.assertIn("250 to 560 hardware shadow triangles for a hero", (ROOT / "README.md").read_text(encoding="utf-8"))
+        self.assertIn("250 to 560 hardware shadow triangles for a body", (ROOT / "README.md").read_text(encoding="utf-8"))
         self.assertIn("CLUSTERED when it is over", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
 
     def test_a_world_series_hero_never_receives_its_own_volumes(self):
         """The user's boot of batch 9 (Captain Keyes close-up): hard triangular holes across face, neck and chest = the far mesh's columns on the near mesh. The mesh heroes'
-        opaque parts take no modifier bit; the HEDGEHOG limb prisms keep theirs."""
+        opaque parts take no modifier bit; since 2026-10-23 no mesh value has limb prisms at all."""
         level = LEVEL
-        self.assertIn("prim_mod_cmd = sv_hero && !(shadow_mesh_mode && shadow_heroes[shadow_hero_count - 1].mesh >= 0) ? shadow_mod_cmd : 0;", level)
-        self.assertIn("prim_mod_cmd = shadow_mesh_mode && shadow_heroes[shadow_hero_count - 1].mesh >= 0 ? 0 : shadow_mod_cmd;", function("gallery_shadow_capture"))
+        self.assertIn("prim_mod_cmd = sv_hero && !shadow_mesh_mode ? shadow_mod_cmd : 0;", level)   # no limb prisms on a mesh value (2026-10-23): nothing for a mesh-less character to receive either
+        self.assertIn("prim_mod_cmd = shadow_mesh_mode ? 0 : shadow_mod_cmd;", function("gallery_shadow_capture"))
         # the mesh is captured BEFORE the receiver decision in both paths
         i = level.index("shadow_heroes[shadow_hero_count - 1].mesh = (int8_t)ws_capture(m, pl, placement_order[k].i);")
-        self.assertLess(i, level.index("prim_mod_cmd = sv_hero && !(shadow_mesh_mode"))
+        self.assertLess(i, level.index("prim_mod_cmd = sv_hero && !shadow_mesh_mode"))
         g = function("gallery_shadow_capture")
         self.assertLess(g.index("ws_capture(m, pl, 0)"), g.index("prim_mod_cmd = shadow_mesh_mode"))
 
