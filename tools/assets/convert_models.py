@@ -260,6 +260,11 @@ BIPED_MODELS = set()   # non-hero model tag indices of the map's biped tags (mai
 CHARACTER_TIERS = (("performance", "low"), ("balanced", "medium"), ("fidelity", "high"))
 CHARACTER_TIER_PAKS = {"balanced": "models_b.pak", "fidelity": "models_f.pak"}
 CHARACTER_TIERS_ON = True   # main: False with --no-character-tiers (models.pak as before, empty side paks)
+# Uncut characters at OBJECT DETAIL Performance (the lead's go 2026-10-22 on the user's rulings: "Far is way too scary for LOD low", never far up
+# close; docs/PERF_NOTES.md "Character near floor"): a non-hero character without the hand cuts stores Halo's own low (opence_low_slot) WHOLE as its
+# models.pak blob, the Performance near mesh, in place of the budget's machine cut of the best geometry (about 1200 triangles), which moves to the
+# side paks for Balanced and Fidelity / Xtreme unchanged. The near floor then draws it up close at Performance at Halo's own cost. False: as before.
+LOW_TIER_UNCUT = True
 CHAR_TIER_SLOT = None   # convert(): the Halo slot of the character tier being stored (convert_tiers), None: the budget rules
 # Character near floor (user rulings 2026-10-22: "Far is way too scary for LOD low... never show that up close"; docs/PERF_NOTES.md "Character near
 # floor"): every non-hero biped model (BIPED_MODELS, not HALO_LODS) whose OpenCE super-low cutoff is above 0 carries a far head in its tier table
@@ -1046,6 +1051,37 @@ def character_tiered(tag):
     return bool(need) and need <= set(OVERRIDE)
 
 
+def opence_low_slot(tag):
+    """The lowest slot above super low that OpenCE ever draws for `tag` (models.c:1046-1050 stops at the highest index whose
+    detail_cutoff_pixels is 0, at the smallest sizes): Halo's low for the marines, Elites, Grunts, Jackals; the Flood combat forms' medium (their
+    low cutoff is 0, so OpenCE never goes below medium). halotags names the cutoffs in the opposite order (index k = field SLOT_NAMES[4 - k])."""
+    zero = [k for k in range(1, len(SLOT_NAMES)) if not float(tag.node[f"{SLOT_NAMES[len(SLOT_NAMES) - 1 - k]} detail cutoff"] or 0.0)]
+    return SLOT_NAMES[max(zero)] if zero else "low"
+
+
+def low_tier_candidate(tag):
+    """An uncut non-hero character (not character_tiered): its Performance blob may be Halo's own lowest drawn slot (LOW_TIER_UNCUT)."""
+    return (LOW_TIER_UNCUT and CHARACTER_TIERS_ON and tag.index in BIPED_MODELS and tag.path not in HERO_MODELS and not halo_lods_of(tag.path)
+            and not character_tiered(tag))
+
+
+def convert_low_tier(m, tag):
+    """{tier: (blob, stats, data)} of an uncut character: Performance Halo's own slot whole (opence_low_slot, no machine pass), Balanced and
+    Fidelity the model as before (the budget's cut of the best geometry). None when that slot is not lighter than the model as before (one
+    geometry in every slot: the crewman, pilot, hunter): then the caller stores that conversion alone."""
+    global CHAR_TIER_SLOT
+    plain = convert(m, tag)
+    try:
+        CHAR_TIER_SLOT = opence_low_slot(tag)
+        low = convert(m, tag)
+    finally:
+        CHAR_TIER_SLOT = None
+    if low[1]["triangles"] >= plain[1]["triangles"]:
+        return None, plain
+    low[1]["performance_slot"] = opence_low_slot(tag)
+    return {"performance": low, "balanced": plain, "fidelity": plain}, plain
+
+
 def convert_tiers(m, tag):
     """The character tier blobs of a character_tiered tag: {tier name: (blob, stats, data)}."""
     global CHAR_TIER_SLOT
@@ -1179,13 +1215,16 @@ def main(argv):
                 DECIMATE = (FP_WEAPON_BUDGET / plain["triangles"], -FP_DEVIATION)
         try:
             tiers = convert_tiers(m, t) if character_tiered(t) else None
+            plain = None
+            if tiers is None and low_tier_candidate(t):
+                tiers, plain = convert_low_tier(m, t)
             if tiers:
                 blob, stats, data = tiers["performance"]
                 stats["character_tiers"] = {k: dict(bytes=len(b), triangles=st["triangles"], vertices=st["vertices"]) for k, (b, st, _) in tiers.items()}
                 for tier in CHARACTER_TIER_PAKS:
                     side[tier].append((t.index, tiers[tier][0], zlib.crc32(blob)))
             else:
-                blob, stats, data = convert(m, t, "--lod-only-low" in argv)
+                blob, stats, data = plain or convert(m, t, "--lod-only-low" in argv)
             if not tiers and t.index in VEHICLE_MODELS and stats.get("vehicle_lod", {}).get("near_tris", 0) > VEHICLE_MAX_TRIANGLES and                     not stats["vehicle_lod"].get("halo_lods"):
                 VEHICLE_UNLOCK.add(t.index)   # the decimator overshoots a model whose seam edges are locked: once more with them free
                 blob, stats, data = convert(m, t, "--lod-only-low" in argv)

@@ -2189,5 +2189,12 @@ drawn (88 triangles each, +30 / +30 on those two perms); [PROP_REDUCTIONS.md](PR
 (`eyes_marcus`, v by 'a out' x -0.06): Bungie's capped heads put most of the head on that shader in every slot below super high, and OpenCE moves
 every triangle of the shader, so it stays as OpenCE draws it.
 
+**Performance near = Halo's own low (patch 2, 66).** `convert_models.py LOW_TIER_UNCUT`: an uncut non-hero character stores Halo's own
+lowest drawn slot whole as its models.pak (Performance) blob (`opence_low_slot`: the highest index whose cutoff is 0 at the bottom of
+models.c:1046-1050's walk, so Halo's low; the Flood combat forms' medium), the model as before in models_b / models_f (Balanced, Fidelity,
+Xtreme: unchanged bytes, so the per-BSP floors, which count a character's heaviest tier, do not move). Near triangles at Performance:
+marine 1008 -> 460, Elite 1199 -> 573, Grunt 1204 -> 734, Jackal 1258 -> 940; crewman, pilot, Hunter and the other one-geometry models
+unchanged. The side paks carry the old blob twice per character (Balanced and Fidelity files), disc bytes only.
+
 **Needs** a rebuild of every map's models (the far head is a few dozen bytes per character model; the model crc changes, so the impostor
 cards and scripted cards rebake) and a boot: VERBOSE CHARS and FRAME in a10's hangar and bridge at Performance and Balanced.
