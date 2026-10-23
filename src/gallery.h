@@ -214,29 +214,10 @@ static inline void gallery_glide_to(gallery_cam_t *c, const float p[3]) {
     c->glide_t = 0.0f;
 }
 
-/* ---- ANALOGUE TRIGGERS (user 2026-10-22: "the triggers are analogue, let them do variable speed instead of on/off") ----
- * The zoom rate follows the pull: 0 under the dead zone (9% of the travel), then ((t - dz) / (255 - dz))^1.5, so a light touch zooms slowly and finely and a
- * full pull at the full rate. Monotone, 1 at 255. A pad that reports a trigger as a button (0 / 255) gets the on / off it always had. */
-#define GALLERY_TRIGGER_DEAD 23   /* 9% of 255 */
-static inline float gallery_trigger_curve(unsigned t) {
-    if (t <= GALLERY_TRIGGER_DEAD) return 0.0f;
-    if (t >= 255u) return 1.0f;
-    const float x = (float)(t - GALLERY_TRIGGER_DEAD) / (float)(255 - GALLERY_TRIGGER_DEAD);
-    return x * sqrtf(x);
-}
-/* The zoom amount of one action: trig is the trigger the action is bound to (-1: none), held the action's digital state. A trigger past the pad bit's threshold
- * (64) is analogue; held from another source (a key) is a full pull. */
-static inline float gallery_trigger_amount(int trig, int held) {
-    const float analog = trig >= 0 ? gallery_trigger_curve((unsigned)trig) : 0.0f;
-    if (held && !(trig > 64)) return 1.0f;
-    return analog;
-}
-
 /* One frame. look_x / look_y: right / up, -1..1 (the caller applies INVERT LOOK Y); move_x / move_y: strafe right / forward, -1..1; zoom: +1 in,
  * -1 out, 0 none; surface: the distance along the view to the model under the reticle, < 0 when the ray misses. */
-static inline void gallery_cam_step(gallery_cam_t *c, float look_x, float look_y, float move_x, float move_y, float zoom, float surface, float dt) {
+static inline void gallery_cam_step(gallery_cam_t *c, float look_x, float look_y, float move_x, float move_y, int zoom, float surface, float dt) {
     if (dt > 0.1f) dt = 0.1f;
-    const float zk = zoom < 0.0f ? -zoom : zoom;   /* how hard the trigger is pulled, 0..1: the zoom rate scales with it */
     if (c->glide_t < GALLERY_GLIDE) {   /* a glide owns the camera: the eye stays, the pivot moves, the view follows it */
         c->glide_t += dt;
         const float s = gallery_clampf(c->glide_t / GALLERY_GLIDE, 0.0f, 1.0f), e = s * s * (3.0f - 2.0f * s);   /* smoothstep */
@@ -251,13 +232,13 @@ static inline void gallery_cam_step(gallery_cam_t *c, float look_x, float look_y
     c->pitch = gallery_clampf(c->pitch + look_y * GALLERY_ORBIT_RATE * zoom_scale * dt, -GALLERY_PITCH_MAX, GALLERY_PITCH_MAX);
     if (zoom > 0) {
         const float room = surface >= 0.0f ? surface - GALLERY_SURFACE_MIN : c->dist - GALLERY_DIST_MIN;   /* how far the eye may still go */
-        const float want = GALLERY_ZOOM_RATE * zk * dt * (surface >= 0.0f ? surface : c->dist);
+        const float want = GALLERY_ZOOM_RATE * dt * (surface >= 0.0f ? surface : c->dist);
         const float step = gallery_clampf(want, 0.0f, room > 0.0f ? room : 0.0f);
         if (step > 1e-5f && c->dist - step >= GALLERY_DIST_MIN) c->dist -= step;
-        else c->fov = gallery_clampf(c->fov * (1.0f - GALLERY_ZOOM_RATE * zk * dt), GALLERY_FOV_NARROW, GALLERY_FOV_WIDE);   /* at the surface: the lens */
+        else c->fov = gallery_clampf(c->fov * (1.0f - GALLERY_ZOOM_RATE * dt), GALLERY_FOV_NARROW, GALLERY_FOV_WIDE);   /* at the surface: the lens */
     } else if (zoom < 0) {
-        if (c->fov < GALLERY_FOV_WIDE) c->fov = gallery_clampf(c->fov * (1.0f + GALLERY_ZOOM_RATE * zk * dt), GALLERY_FOV_NARROW, GALLERY_FOV_WIDE);
-        else c->dist = gallery_clampf(c->dist + GALLERY_ZOOM_RATE * zk * dt * (surface >= 0.0f && surface > 0.05f ? surface : c->dist > 0.05f ? c->dist : 0.05f),
+        if (c->fov < GALLERY_FOV_WIDE) c->fov = gallery_clampf(c->fov * (1.0f + GALLERY_ZOOM_RATE * dt), GALLERY_FOV_NARROW, GALLERY_FOV_WIDE);
+        else c->dist = gallery_clampf(c->dist + GALLERY_ZOOM_RATE * dt * (surface >= 0.0f && surface > 0.05f ? surface : c->dist > 0.05f ? c->dist : 0.05f),
                                       GALLERY_DIST_MIN, gallery_dist_max(c));
     }
     if (move_x != 0.0f || move_y != 0.0f) {   /* the pivot slides in the view plane: the screen's half height at the pivot is dist x tan(half v) */
@@ -338,6 +319,18 @@ static inline int gallery_best_texture(const gallery_tex_t *e, uint32_t n, uint3
 #define GALLERY_SLIDE_RATE 0.8f     /* radii a second at full stick */
 #define GALLERY_SLIDE_MAX 0.6f      /* radii: the farthest from the centre */
 #define GALLERY_SLIDE_RETURN 5.0f   /* per second: the ease back to the centre */
+
+/* ---- FLOOR (user 2026-10-22: "a flat surface all characters can stand on that you can toggle off... white plain") ----
+ * A plain matte light disc in the plane of the model's lowest point (the bottom of its bounding box), the colour of the viewer's light on a level
+ * surface, fading to the backdrop's grey at its rim: ON by default; OFF the models float as before. It is the receiver the shadows fall on. Drawn
+ * only while the eye is above it. Radius: GALLERY_FLOOR_RADII times the farthest the camera may go, so its edge is out of sight at any zoom. */
+#define GALLERY_FLOOR_RADII 3.0f
+#define GALLERY_FLOOR_INNER 0.45f   /* the full colour reaches this fraction of the radius, then it fades */
+#define GALLERY_FLOOR_SEGMENTS 24
+static inline float gallery_floor_radius(const gallery_cam_t *c) { return GALLERY_FLOOR_RADII * gallery_dist_max(c); }
+/* The disc's grey on a level surface (the key + fill light's z terms with the gain, or the sun's); rim: the colour at the edge. */
+static inline float gallery_floor_grey(int key_fill) { return key_fill ? 0.90f : 0.80f; }
+#define GALLERY_FLOOR_RIM 0.42f
 
 /* ---- D-PAD TURN (user 2026-10-22: "rotate the character left and right with the D-Pad, add velocity the longer it's held to a point and snap them to fast
  * stop, this way Cortana's boobs will bounce hard"): D-Pad LEFT / RIGHT, with the panel not focused, yaws the placement. The speed climbs from 30 to 240
