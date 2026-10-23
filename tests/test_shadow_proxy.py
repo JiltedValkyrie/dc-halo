@@ -224,12 +224,21 @@ class WiringTests(unittest.TestCase):
         self.assertIn("shadow_proxy_t proxy;", level)
         self.assertIn('fopen(map_file("shadow_proxy.pak"), "rb")', level)
         self.assertIn("uint8_t *proxy_row;", level)
-        self.assertEqual(level.count("shadow_proxy_attach(m);") + level.count("shadow_proxy_attach(&models[model_count]);"), 2)   # both model loaders
+        self.assertEqual(level.count("shadow_proxy_attach(m);") + level.count("shadow_proxy_attach(&models[model_count]);"), 3)   # both model loaders and the pause menu sync
         self.assertNotIn("shadow_proxy_pak_open", level)   # no whole pak resident: one row per character model the level loads
         self.assertNotIn("shadow_proxy_buf", level)
         body = level[level.index("static void shadow_proxy_attach(model_t *m) {"):]
         body = body[:body.index("\n}\n")]
-        self.assertIn("if (!shadow_proxy_ready || !m->character) return;", body)
+        self.assertIn("if (!shadow_proxy_ready || !shadow_mesh_mode || !m->character) return;", body)   # WORLD SERIES / CALIBUR only: every other value pays no RAM
+        self.assertIn("m->proxy_tried = 1;", body)
+        sync = level[level.index("static void shadow_proxy_sync(void) {"):]
+        sync = sync[:sync.index("\n}\n")]
+        self.assertIn("if (!m->proxy_tried) shadow_proxy_attach(m);", sync)   # onto the value: the loaded characters take their rows
+        self.assertIn("free(m->proxy_row);", sync)                              # off it: the rows go back to the heap
+        apply = level.index("video_apply_options(&pause_menu->video);")
+        self.assertEqual(level.index("shadow_proxy_sync();", apply), level.index("shadow_proxy_sync();   /* OBJECT SHADOWS may have moved", apply))   # the pause menu resume, no reload
+        self.assertLess(level.index("static uint8_t shadow_mesh_mode;"), level.index("static void shadow_proxy_attach(model_t *m) {"))
+        self.assertIn("video_setup(video);   /* before load_assets", level)   # the value is applied before the models load (run time order, so no text order test)
         self.assertIn("hit = found[0] == m->tag;", body)
         self.assertIn("found[2] > (uint32_t)total - found[1]", body)        # the row lies inside the file
         self.assertIn("const size_t reserve = cinema_mode ? SHADOW_PROXY_RESERVE : AMOVE_RAM_RESERVE;", body)

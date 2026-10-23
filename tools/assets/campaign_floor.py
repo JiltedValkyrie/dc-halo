@@ -11,7 +11,7 @@ of the spawns whose `bsp` is this one (load_slot -> load_anims -> load_graph) an
 
 Counted like build_a10.py: the BSP (.dcb), its collision (.dcc), the actors' collision meshes (bodymesh.bin, per map, body_mesh.py), the OpenCE biped mover's features (.dcm + decode caches + the shared scratch), the object light grid (.dcl), every model of the BSP (placements + spawns +
 first-person weapons), every graph those models name (DCN2 plus its DCDA / DCWC / DCDV rows), the Chief's body (player_body.py) and the
-shadow_proxy.pak rows of the BSP's character models, and the campaign/*.bin + <map>.dccp files (a map's cutscene bins only on a10, which keeps them loaded: campaign_resident_bytes).  NOT counted: executable, stacks, render and skin scratch, per-model rigs, indexes, allocator overhead, vehicle
+shadow_proxy.pak rows of the BSP's character models (the WORLD SERIES / CALIBUR worst case: any other OBJECT SHADOWS value loads none), and the campaign/*.bin + <map>.dccp files (a map's cutscene bins only on a10, which keeps them loaded: campaign_resident_bytes).  NOT counted: executable, stacks, render and skin scratch, per-model rigs, indexes, allocator overhead, vehicle
 models a script creates, cutscene actors.  It is a floor, not a measured peak (VERBOSE PEAK on the console is the measurement).
 """
 import argparse
