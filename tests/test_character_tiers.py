@@ -169,7 +169,7 @@ class RuntimeTests(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("Armoured marines (set by Object detail **at each load**", readme)
         self.assertIn("reaches them at the next load (the next area of the map, the next map or a new game)", (ROOT / "docs" / "CONTROLS.md").read_text(encoding="utf-8"))
-        self.assertEqual((ROOT / "src" / "menu_draw.c").read_text(encoding="utf-8").count("Marines: next load."), 4)   # the four level notes of video_row_text
+        self.assertEqual((ROOT / "src" / "menu_draw.c").read_text(encoding="utf-8").count("Characters: next load."), 4)   # the four level notes of video_row_text
         doc = (ROOT / "docs" / "PROP_REDUCTIONS.md").read_text(encoding="utf-8")
         self.assertIn("## Character cuts", doc)
         self.assertIn("models.c` `render_model` :1046-1050", doc)

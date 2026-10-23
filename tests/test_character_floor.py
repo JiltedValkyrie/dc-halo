@@ -90,6 +90,49 @@ class Converter(unittest.TestCase):
         self.assertEqual(cm.rejected_geometries(tag(1, "characters\\grunt\\grunt", (0.0,) * 5)), set())
 
 
+class LowTier(unittest.TestCase):
+    """LOW_TIER_UNCUT: an uncut character's Performance blob is Halo's own lowest drawn slot whole; Balanced and Fidelity keep the model as before."""
+
+    def test_opence_low_slot(self):
+        self.assertEqual(cm.opence_low_slot(tag(1, "characters\marine\marine", (0.0, 30.0, 80.0, 200.0, 280.0))), "low")
+        self.assertEqual(cm.opence_low_slot(tag(2, "characters\elite\elite", (0.0, 50.0, 100.0, 150.0, 300.0))), "low")
+        # the Flood combat human: index 1 and 2 cutoffs 0, so OpenCE never draws below medium
+        self.assertEqual(cm.opence_low_slot(tag(3, "characters\floodcombat_human\floodcombat_human", (0.0, 0.0, 0.0, 120.0, 300.0))), "medium")
+        self.assertEqual(cm.opence_low_slot(tag(4, "characters\crewman\crewman", (0.0,) * 5)), "super high")   # one geometry: no lighter slot
+
+    def test_candidates(self):
+        elite = tag(2, "characters\elite\elite", (0.0, 50.0, 100.0, 150.0, 300.0))
+        with mock.patch.object(cm, "BIPED_MODELS", {2}), mock.patch.object(cm, "character_tiered", lambda t: False):
+            self.assertTrue(cm.low_tier_candidate(elite))
+            with mock.patch.object(cm, "LOW_TIER_UNCUT", False):
+                self.assertFalse(cm.low_tier_candidate(elite))
+            with mock.patch.object(cm, "CHARACTER_TIERS_ON", False):   # --no-character-tiers / --lod-only-low
+                self.assertFalse(cm.low_tier_candidate(elite))
+        with mock.patch.object(cm, "BIPED_MODELS", {2}), mock.patch.object(cm, "character_tiered", lambda t: True):
+            self.assertFalse(cm.low_tier_candidate(elite))   # the hand cut characters keep CHARACTER_TIERS
+
+    def test_convert_low_tier_order(self):
+        calls = []
+
+        def fake(m, t, only_low=False):
+            calls.append(cm.CHAR_TIER_SLOT)
+            return (b"low" if cm.CHAR_TIER_SLOT else b"plain", {"triangles": 600 if cm.CHAR_TIER_SLOT else 1200}, None)
+        elite = tag(2, "characters\elite\elite", (0.0, 50.0, 100.0, 150.0, 300.0))
+        with mock.patch.object(cm, "convert", fake):
+            tiers, plain = cm.convert_low_tier(None, elite)
+        self.assertEqual(calls, [None, "low"])
+        self.assertIsNone(cm.CHAR_TIER_SLOT)
+        self.assertEqual((tiers["performance"][0], tiers["balanced"][0], tiers["fidelity"][0], plain[0]), (b"low", b"plain", b"plain", b"plain"))
+        with mock.patch.object(cm, "convert", lambda m, t, only_low=False: (b"x", {"triangles": 950}, None)):
+            tiers, plain = cm.convert_low_tier(None, tag(4, "characters\crewman\crewman", (0.0,) * 5))
+        self.assertIsNone(tiers)   # not lighter: the model as before, stored once
+
+    def test_main_wiring(self):
+        src = (ROOT / "tools/assets/convert_models.py").read_text(encoding="utf-8")
+        self.assertIn("tiers, plain = convert_low_tier(m, t)", src)
+        self.assertIn("blob, stats, data = plain or convert(m, t, \"--lod-only-low\" in argv)", src)
+
+
 class RealBlob(unittest.TestCase):
     """a10's armoured marine converted: the far head in its tier table, model_tier.h's layout."""
 

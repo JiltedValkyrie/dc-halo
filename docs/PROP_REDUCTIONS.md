@@ -189,6 +189,9 @@ lowest slot. What stays different: no per-frame walk through the slots by pixels
 these characters at the next load (the next area, map or new game). Kill switches: `CHARACTER_TIER_PAKS 0` (level.c, every model from models.pak) and
 `convert_models.py --no-character-tiers` (models.pak as before the cuts, empty side paks).
 
+Characters without the cuts (`LOW_TIER_UNCUT`, 2026-10-22): models.pak holds Halo's own low whole (the Flood combat forms' medium), the side
+paks the model as before, so OBJECT DETAIL Performance draws Halo's own model up close until a hand cut replaces it.
+
 ## Looked at and left whole (no cut, measure on a boot first)
 
 Props between 1500 and 3000 triangles, Halo's own mesh: `c_dropship_crashed` 2916 (c10), `halo_destroyed` 2672 (d40), `fighterbomber` as scenery 2514
