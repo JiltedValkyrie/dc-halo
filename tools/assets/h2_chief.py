@@ -530,7 +530,7 @@ def build_items(mp: h2map.H2Map | None = None, poses: dict | None = None):
     dcn2, dcar = graph_rows(poses, names, parents, ANTR_PLACEHOLDER)
     stats = dict(triangles=int(keep.sum()) + 2 * len(gtop["triangles"]), vertices=int(len(top["positions"])) + 2 * len(gtop["positions"]),
                  row_flags=bg.ROW_ANIMS | bg.ROW_START_FIRST | bg.ROW_BUMP, anims=[("rig", dcar), ("graph", dcn2)],
-                 bump_ids=[ID_BUMP, ID_SMG_BUMP], dropped_third_weight=round(dropped, 4), name=MODEL_TAG)
+                 bump_of={ID_BUMP: ID_DIFFUSE, ID_SMG_BUMP: ID_SMG}, dropped_third_weight=round(dropped, 4), name=MODEL_TAG)   # bump id -> its base map id
     entry = dict(index=None, tab="HEROES", sub=0, label="MASTER CHIEF (HALO 2)", tag=MODEL_TAG, alt=None, maps=0, h2=True)
     items = [(entry, "a10", MODEL_IDS, blob, stats, maps, upgrades)]
     # hidden rows: on the disc for later mods, referenced by nothing; their shaders name the visible row's map ids, they carry no maps
