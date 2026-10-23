@@ -20,6 +20,10 @@
 #define DETAIL_PASS 1
 #define PVR_CMD_VERTEX 0xe0000000u
 #define PVR_CMD_VERTEX_EOL 0xf0000000u
+/* 768x480 WIDE (d5c1e95): level.c video_apply sets these from the frame width; the shim owns them (never extracted) and the driver's set_view sets
+ * them the way level.c does for a non-wide frame, so an OLD level.c without them and a NEW one with them draw the same frame. */
+static float scr_off __attribute__((unused)) = 0.0f, scr_mid __attribute__((unused)) = 320.0f, view_half_w __attribute__((unused)) = 320.0f;
+#define PVR_TA_CMD_MODIFIERMODE (1u << 6)   /* KOS BIT(6): two-volume modifier mode (prim_world, WORLD SERIES (HIGH)) */
 #define PVR_FOG_TABLE 0   /* KOS pvr_fog_type_t values: prim_world ORs PVR_FOG_VERTEX << 22 into mode2 for enemy ships */
 #define PVR_FOG_VERTEX 1
 #define PVR_FOG_DISABLE 2
@@ -30,7 +34,7 @@
 #define PVR_BLEND_INVSRCALPHA 5
 
 typedef struct { uint32_t flags; float x, y, z, u, v; uint32_t argb, oargb; } pvr_vertex_t;
-typedef struct { uint32_t cmd, mode1, mode2, mode3, d1, d2, d3, d4; } pvr_poly_hdr_t;
+typedef struct { uint32_t cmd, mode1, mode2, mode3; union { struct { uint32_t d1, d2, d3, d4; }; struct { uint32_t mode2_1, mode3_1; }; }; } pvr_poly_hdr_t;   /* KOS pvr_header.h: words 4-5 are the modifier inside set (prim_world, WORLD SERIES (HIGH)) */
 _Static_assert(sizeof(pvr_vertex_t) == 32 && sizeof(pvr_poly_hdr_t) == 32, "TA words are 32 bytes");
 
 /* the emitted stream: a flat array of 32 byte units (vertices and headers, in submission order) */
