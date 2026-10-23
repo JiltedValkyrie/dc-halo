@@ -31,7 +31,7 @@ ROOT_FILES = ("loading.rgb565", "logo.argb", "fonts.pak", "scene.bin", "back.pcm
 ROOT_STREAMS = ("music.dat", "gallery_night.dcm", "gallery.pak", "credits.dcm", "credits_art.pak")   # gallery.pak: DREAMCAST MAGIC slice 2, 25-30 MB on each disc
 START_FILES = ("map.bin", "weapons.bin", "bodymesh.bin", "tagindex.bin", "shield.bin", "vehicles.bin", "vehpaths.bin")
 BSP_EXTENSIONS = (".dcb", ".dcv", ".dco", ".dcn", ".dlu", ".dcc", ".dcl", ".dyl", ".dcf", ".att", ".pl", ".dcm")
-PAK_FILES = ("tags.pak", "models.pak", "models_b.pak", "models_f.pak", "bitmaps.pak", "anims.pak", "hud_sprites.pak", "impostors.pak",
+PAK_FILES = ("tags.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "bitmaps.pak", "anims.pak", "hud_sprites.pak", "impostors.pak",
              "vehcoll.pak", "vehfeat.pak", "objcoll.pak", "objfeat.pak")
 SMALL_DIRS = ("sfx", "aivox", "ambient")
 STREAM_DIRS = ("audio", "video")

@@ -76,6 +76,7 @@ import env_reflect as er  # noqa: E402  (the Chief visor reflection record)
 import reflection_materials as rm  # noqa: E402  (per material reflection opt-out chosen in the map editor)
 import ring_sheen as rs  # noqa: E402  (the Halo ring water sheen: x10 masked pass, invented sky ring sheen)
 import decimate as decimate_mod  # noqa: E402  (quadric edge collapse, from halo-64)
+import shadow_proxy as sproxy  # noqa: E402  (the WORLD SERIES / CALIBUR shadow proxy rows, shadow_proxy.pak)
 import texanim as ta  # noqa: E402  (shader texture animation records, DCMD v3: CE fidelity Phase C)
 
 VDT = np.dtype([("p", "<f4", 3), ("n", "<u4"), ("b", "<u4"), ("t", "<u4"), ("u", "<i2"), ("v", "<i2"),
@@ -1199,6 +1200,7 @@ def main(argv):
     CHARACTER_TIERS_ON = "--no-character-tiers" not in argv and "--lod-only-low" not in argv and everything is None
     infos, blobs, rows = [], bytearray(), []
     side = {tier: [] for tier in CHARACTER_TIER_PAKS}   # tier -> [(tag, blob, crc32 of its models.pak blob)]
+    proxy_rows = []   # [(tag, row)]: the characters whose shadow proxy beat the clustered far mesh (shadow_proxy.py gate)
     for t in tags:
         OVERRIDE.clear()
         FAR_OVERRIDE.clear()
@@ -1232,6 +1234,15 @@ def main(argv):
             print(f"  FAILED {t}: {e!r}")
             infos.append({"tag": t.index, "name": t.path, "error": repr(e)})
             continue
+        if t.path.startswith(("characters\\", "cinematics\\")):   # the shadow proxy, retargeted by node name onto this skeleton and gated against the clustered far mesh (docs/PERF_NOTES.md)
+            try:
+                nodes_t = t.node["nodes"]
+                proxy_row, proxy_report = sproxy.build_row(t.path, [n["name"] for n in nodes_t], [n["parent node index"] for n in nodes_t], blob)
+            except Exception as e:  # noqa: BLE001  (a proxy that cannot be made leaves the model on its far mesh; the build goes on)
+                proxy_row, proxy_report = None, {"error": repr(e)}
+            stats["shadow_proxy"] = proxy_report
+            if proxy_row:
+                proxy_rows.append((t.index, proxy_row))
         if "--obj" in argv:
             (out / "obj").mkdir(exist_ok=True)
             write_obj(out / "obj" / f"{t.index:04d}_{t.path.replace(chr(92), '_')[-40:]}.obj", data)
@@ -1259,6 +1270,11 @@ def main(argv):
         if only is not None and (out / fname).exists():
             tier_rows = [r for r in read_tier_pak((out / fname).read_bytes()) if r[0] not in only] + tier_rows
         (out / fname).write_bytes(write_tier_pak(tier_rows))
+    proxy_pak = out / sproxy.PAK_NAME   # always written (empty without proxies): a stale pak never outlives a build
+    if only is not None and proxy_pak.exists():
+        proxy_rows = [r for r in sproxy.read_pak(proxy_pak.read_bytes()) if r[0] not in only] + proxy_rows
+    proxy_pak.write_bytes(sproxy.write_pak(proxy_rows))
+    print(f"shadow proxies: {len(proxy_rows)} characters ({sproxy.PAK_NAME})")
     (out / "models.pak").write_bytes(pak)
     (out / "models.json").write_text(json.dumps(infos, indent=1))
     ok = [i for i in infos if "error" not in i]
