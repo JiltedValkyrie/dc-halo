@@ -60,6 +60,22 @@ static inline int gallery_clip_list(const anim_set_t *set, uint16_t *out) {
     return n;
 }
 
+/* The clip a character starts on (user 2026-10-22: "all the characters are in their bind pose, at least give them a default nice pose"): its stand idle
+ * (idle: anim_find_idle's clip of the graph), else any base clip with "idle" in its name, else the first base clip that is not a damage, death, vehicle ride
+ * or fall clip; 0 (the bind pose) when there is nothing. -> the position in the list (1 + the index into list), as gallery_anim_reset takes it. */
+static inline int gallery_clip_is_awkward(const char *name) {
+    static const char *const bad[] = { "damage", "death", "dead", "die", "flinch", "knock", "ping", "airborne", "fall", "enter", "exit", "driver", "gunner",
+                                       "passenger", "dive", "pose", NULL };
+    for (const char *const *b = bad; *b; b++) if (strstr(name, *b)) return 1;
+    return 0;
+}
+static inline int gallery_default_clip(const anim_set_t *set, const uint16_t *list, int clips, int idle) {
+    for (int i = 0; i < clips; i++) if (list[i] == idle) return i + 1;
+    for (int i = 0; i < clips; i++) if (strstr(gallery_clip_name(set, list[i]), "idle")) return i + 1;
+    for (int i = 0; i < clips; i++) if (!gallery_clip_is_awkward(gallery_clip_name(set, list[i]))) return i + 1;
+    return 0;
+}
+
 static inline void gallery_anim_reset(gallery_anim_t *a, int clips, int start_pos) {
     memset(a, 0, sizeof(*a));
     a->count = 1 + (clips > 0 ? clips : 0);
@@ -133,6 +149,19 @@ static inline void gallery_orient_in_place(const anim_set_t *set, int clip, floa
     o[0].rot[1] = rw * zy - rx * zz + ry * zw + rz * zx;
     o[0].rot[2] = rw * zz + rx * zy - ry * zx + rz * zw;
     o[0].rot[3] = rw * zw - rx * zx - ry * zy - rz * zz;
+}
+
+/* The in place pose anchored at the model: a clip authored far from the model's own origin (the Flood Keyes' idle stands at (22, -107, -72) wu, a cinematic
+ * placement) would carry the whole model off the pivot and out of the frame. When the clip's frame 0 root is farther from the bind root than limit (wu) the
+ * root is re-anchored to the bind root, the motion kept relative to frame 0 (every axis); closer, it is gallery_orient_in_place unchanged. */
+static inline void gallery_orient_anchored(const anim_set_t *set, int clip, float t, anim_orient_t o[], const float bind_root[3], float limit) {
+    gallery_orient_in_place(set, clip, t, o);
+    if (clip < 0) return;
+    anim_orient_t first[ANIM_MAX_NODES];
+    anim_orient_base(set, clip, 0.0f, first);
+    const float dx = first[0].pos[0] - bind_root[0], dy = first[0].pos[1] - bind_root[1], dz = first[0].pos[2] - bind_root[2];
+    if (dx * dx + dy * dy + dz * dz <= limit * limit) return;
+    for (int k = 0; k < 3; k++) o[0].pos[k] = bind_root[k] + (o[0].pos[k] - first[0].pos[k]);
 }
 
 #endif

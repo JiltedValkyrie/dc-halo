@@ -18774,6 +18774,10 @@ static float gallery_turn;                 /* TURN MODEL: the placement's yaw ab
 static float gallery_slide[2];             /* ... and its slide on the ground, wu (the chord's left stick); eases back to 0 when the stick is let go */
 static float gallery_centre[3];            /* the model's box centre, the point it turns about */
 static void gallery_place(void);
+static gallery_spin_t gallery_spin;         /* gallery.h D-PAD TURN */
+/* The D-Pad direction on the pad: -1 left, 1 right, 0 none or both. */
+static int gallery_dpad_dir(unsigned pad) { return ((pad >> PAD_DRIGHT) & 1u) - ((pad >> PAD_DLEFT) & 1u); }
+static int gallery_dpad_any(unsigned pad) { return (pad & ((1u << PAD_DLEFT) | (1u << PAD_DRIGHT))) != 0; }
 static gallery_anim_t gallery_anim;        /* the clip list position, frame, pause and speed (gallery_anim.h) */
 static uint16_t *gallery_clips;            /* the model's base clips, graph order (entry 0 of the list is the bind pose, not stored) */
 static anim_mat_t gallery_skin[ANIM_MAX_NODES];   /* this frame's pose of the selected clip, in place */
@@ -19037,6 +19041,7 @@ static int gallery_load_entry(unsigned index) {
     pl->anim.anim = -1;   /* the bind pose (slice 1; the stand idle is slice 2) */
     for (int k = 0; k < 3; k++) gallery_centre[k] = 0.5f * (m->lo[k] + m->hi[k]);
     gallery_turn = gallery_slide[0] = gallery_slide[1] = 0.0f;
+    memset(&gallery_spin, 0, sizeof(gallery_spin));
     gallery_place();
     const shz_vec3_t span = shz_vec3_init(m->hi[0] - m->lo[0], m->hi[1] - m->lo[1], m->hi[2] - m->lo[2]);
     gallery_radius = 0.5f * shz_sqrtf(shz_vec3_dot(span, span));
@@ -19046,6 +19051,7 @@ static int gallery_load_entry(unsigned index) {
         if (m->graph && m->rig && (gallery_clips = malloc((size_t)m->graph->set.anim_count * sizeof(uint16_t) + 2))) {
             clips = gallery_clip_list(&m->graph->set, gallery_clips);
             for (int i = 0; i < clips; i++) if (gallery_clips[i] == m->idle) start = i + 1;
+            if (m->character) start = gallery_default_clip(&m->graph->set, gallery_clips, clips, m->idle);   /* a character never starts in the bind pose when it has any fitting clip */
         }
         if (row && (row->flags & GALLERY_ROW_START_FIRST) && !start && clips > 0) start = 1;   /* a pose entry (66's H2 Chief): its first clip, not the bind pose */
         gallery_anim_reset(&gallery_anim, clips, start);
@@ -19129,7 +19135,9 @@ static void gallery_pose(void) {
     anim_orient_t o[ANIM_MAX_NODES];
     anim_mat_t world[ANIM_MAX_NODES], root;
     anim_mat_identity(&root);
-    gallery_orient_in_place(&m->graph->set, gallery_clips[gallery_anim.pos - 1], gallery_anim.t, o);
+    float bind_root[3];
+    memcpy(bind_root, m->data + m->off[0] + 8, sizeof(bind_root));   /* node 0's bind translation (DCMD node: parent, pad, t[3], q[4]) */
+    gallery_orient_anchored(&m->graph->set, gallery_clips[gallery_anim.pos - 1], gallery_anim.t, o, bind_root, 2.0f * m->radius);
     anim_world(&m->graph->set, o, &root, world);
     rig_skin(m->rig, world, gallery_skin);
     gallery_posed = 1;
@@ -19418,8 +19426,8 @@ static void gallery_help_draw(const controls_map_t *map, int back) {
     snprintf(line, sizeof(line), "ZOOM IN / OUT: %s   (AT THE SURFACE THE LENS NARROWS)", a); gallery_text(GR_HINT, 56, y, line); y += 16;
     gallery_binding_pair(map, ACT_RELOAD, ACT_MELEE, a, sizeof(a));
     snprintf(line, sizeof(line), "FOCUS ON THE SURFACE / BACK TO THE CENTRE: %s", a); gallery_text(GR_HINT, 56, y, line); y += 16;
-    gallery_binding_pair(map, ACT_GRENADE, ACT_SWITCH_GRENADE, a, sizeof(a));
-    snprintf(line, sizeof(line), "BACKDROP: %s   (%s)", a, gallery_back_names[back]); gallery_text(GR_HINT, 56, y, line); y += 16;
+    snprintf(line, sizeof(line), "BACKDROP: MORE > BACKDROP   (%s)", gallery_back_names[back]); gallery_text(GR_HINT, 56, y, line); y += 16;
+    gallery_text(GR_HINT, 56, y, "D-PAD: TURN MODEL"); y += 16;
     controls_binding_text(map, ACT_JUMP, a, sizeof(a));
     snprintf(line, sizeof(line), "NEXT MUSIC TRACK: %s", a); gallery_text(GR_HINT, 56, y, line); y += 16;
     controls_binding_text(map, ACT_SWITCH_WEAPON, a, sizeof(a));
@@ -19699,7 +19707,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
                 switch (ev.act) {
                     case GUI_PICK_ANIM: gallery_anim.pos = ev.value; gallery_anim.t = 0.0f; break;
                     case GUI_TOGGLE_PLAY: if (aclip >= 0) gallery_anim_pause_toggle(&gallery_anim); break;
-                    case GUI_RESET: gallery_anim.t = 0.0f; gallery_turn = gallery_slide[0] = gallery_slide[1] = 0.0f; break;   /* the clip from frame 0, the model back where it stood */
+                    case GUI_RESET: gallery_anim.t = 0.0f; gallery_turn = gallery_slide[0] = gallery_slide[1] = 0.0f; memset(&gallery_spin, 0, sizeof(gallery_spin)); break;   /* the clip from frame 0, the model back where it stood */
                     case GUI_STEP: if (aclip >= 0) gallery_anim_step_frame(&gallery_anim, ev.value, anim_frame_count(aset, aclip), anim_loop_frame(aset, aclip)); break;
                     case GUI_SPEED: for (int k = 0; k < (ev.value < 0 ? GALLERY_SPEEDS - 1 : 1); k++) gallery_anim_speed_cycle(&gallery_anim); break;
                     case GUI_BACKDROP: back = gallery_back_step(back, ev.value < 0 ? -1 : 1, gallery_usable); break;
@@ -19711,15 +19719,22 @@ int level_gallery(const controls_t *controls, const video_t *video) {
                     default: break;
                 }
             }
-            if (acts & (1u << ACT_GRENADE)) back = gallery_back_step(back, -1, gallery_usable);
-            if (acts & (1u << ACT_SWITCH_GRENADE)) back = gallery_back_step(back, 1, gallery_usable);
+            const int dpad = gallery_ui.focus ? 0 : gallery_dpad_dir(cin.pad);   /* D-PAD TURN: the pad turns the model; the backdrop is the MORE row (the pad also carries the grenade actions) */
+            if (!gallery_dpad_any(cin.pad)) {
+                if (acts & (1u << ACT_GRENADE)) back = gallery_back_step(back, -1, gallery_usable);
+                if (acts & (1u << ACT_SWITCH_GRENADE)) back = gallery_back_step(back, 1, gallery_usable);
+            }
+            gallery_turn += gallery_spin_step(&gallery_spin, dpad, dt);
+            if (gallery_turn > 6.2831853f) gallery_turn -= 6.2831853f;
+            else if (gallery_turn < 0.0f) gallery_turn += 6.2831853f;
             if ((acts & (1u << ACT_JUMP)) && audio_music_track_count() > 1) audio_music_cycle();   /* the next track on the same stream */
-            if ((acts & (1u << ACT_RELOAD)) && gallery_surface >= 0.0f) {   /* FOCUS: the pivot to the surface under the reticle */
+            const int pad_turn = gallery_dpad_any(cin.pad);   /* the D-Pad left / right also carry reload (FOCUS) and melee (RESET) in the face diamond schemes: while it turns the model they wait */
+            if ((acts & (1u << ACT_RELOAD)) && !pad_turn && gallery_surface >= 0.0f) {   /* FOCUS: the pivot to the surface under the reticle */
                 const shz_vec3_t p = shz_vec3_add(gallery_eye(&gallery_cam), shz_vec3_scale(gallery_forward(&gallery_cam), gallery_surface));
                 const float to[3] = { p.x, p.y, p.z };
                 gallery_glide_to(&gallery_cam, to);
             }
-            if (acts & (1u << ACT_MELEE)) { const float centre[3] = { 0.0f, 0.0f, 0.0f }; gallery_glide_to(&gallery_cam, centre); }   /* RESET */
+            if ((acts & (1u << ACT_MELEE)) && !pad_turn) { const float centre[3] = { 0.0f, 0.0f, 0.0f }; gallery_glide_to(&gallery_cam, centre); }   /* RESET */
             float lx = co.value[ACT_LOOK_RIGHT] - co.value[ACT_LOOK_LEFT] + co.mouse_look[0] * 0.01f;
             float ly = co.value[ACT_LOOK_UP] - co.value[ACT_LOOK_DOWN] - co.mouse_look[1] * 0.01f;
             if (ctl->invert_y) ly = -ly;

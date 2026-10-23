@@ -75,6 +75,36 @@ class AnimationTests(unittest.TestCase):
         if paks:
             self.assertIn("base clips", out)
 
+    def test_every_entry_starts_in_frame(self):
+        """gallery_frame_test.c over a built gallery.pak ($GALLERY_PAK or assets_build/gallery/disc1/gallery.pak; a full build is 10 minutes, so it is not made
+        here): each entry's default clip keeps the skeleton near the bind pose (the Flood Keyes' idle used to stand 100 wu away) and the default camera frames the box."""
+        import shutil
+        import subprocess
+        import tempfile
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host gcc unavailable")
+        pak = Path(os.environ.get("GALLERY_PAK", ROOT / "assets_build/gallery/disc1/gallery.pak"))
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "t.exe"
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+                            str(ROOT / "tests/gallery_frame_test.c"), str(ROOT / "src/anim.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"),
+                            "-lm", "-o", str(exe)], check=True)
+            out = subprocess.run([str(exe), *([str(pak)] if pak.is_file() else [])], capture_output=True, text=True).stdout
+        if not pak.is_file():
+            self.skipTest("no built gallery.pak")
+        self.assertIn("gallery_frame_test: ok", out)
+
+    def test_dpad_turn_and_default_clip_wiring(self):
+        g = function("level_gallery")
+        self.assertIn("gallery_spin_step(&gallery_spin, dpad, dt)", g)
+        self.assertIn("gallery_dpad_dir(cin.pad)", g)        # exactly the plain D-Pad left / right, through the helper (no raw pad names in the loop)
+        self.assertNotIn("CONT_", g)
+        self.assertIn("D-PAD: TURN MODEL", function("gallery_help_draw"))
+        load = function("gallery_load_entry")
+        self.assertIn("gallery_default_clip(", load)
+        self.assertIn("gallery_orient_anchored(", function("gallery_pose"))
+
     def test_wiring(self):
         g = function("level_gallery")
         for text in ("GUI_PICK_ANIM", "GUI_TOGGLE_PLAY", "GUI_RESET", "GUI_STEP", "GUI_SPEED", "GUI_BACKDROP", "GUI_MUSIC", "GUI_CAMERA", "GUI_MODELS",
@@ -84,7 +114,7 @@ class AnimationTests(unittest.TestCase):
         for text in ("anim_layer", "pad_edge", "PAD_DLEFT", "PAD_DRIGHT", "PAD_DUP", "PAD_DDOWN", "HOLD L + R", "L + R"):
             self.assertNotIn(text, g + function("gallery_hud_draw") + function("gallery_help_draw"), text)
         self.assertIn("gallery_ui.sticks_model", g)
-        self.assertIn("gallery_orient_in_place(", function("gallery_pose"))   # always in place in slice 1d
+        self.assertIn("gallery_orient_anchored(", function("gallery_pose"))   # always in place in slice 1d
         self.assertIn("rig_skin(m->rig, world, gallery_skin);", function("gallery_pose"))
         pas = function("gallery_model_pass")
         self.assertIn("build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, gallery_lights == GALLERY_LIGHTS_KEY_FILL ? &key_fill : NULL);", pas)
@@ -281,8 +311,11 @@ class WiringTests(unittest.TestCase):
         self.assertIn("controls_eval(map,", g)
         for act in ("ACT_RELOAD", "ACT_MELEE", "ACT_GRENADE", "ACT_SWITCH_GRENADE"):   # focus, centre, backdrops: actions, never raw pad bits
             self.assertIn(act, g)
-            self.assertIn(act, function("gallery_help_draw"))   # the HELP page lists the player's binding of each
-        self.assertIn("(acts & (1u << ACT_GRENADE))", g)   # the backdrop is an action; the raw D-pad is only the animation layer's (L + R held)
+        for act in ("ACT_RELOAD", "ACT_MELEE"):
+            self.assertIn(act, function("gallery_help_draw"))   # the HELP page lists the player's binding of each (the backdrop is the MORE row now)
+        self.assertIn("(acts & (1u << ACT_GRENADE))", g)   # the backdrop action; while the plain D-Pad turns the model (D-PAD TURN) the pad's own actions wait
+        self.assertIn("!gallery_dpad_any(cin.pad)", g)
+        self.assertIn("!pad_turn", g)
 
     def test_near_plane_and_lens_gallery_only(self):
         frame = function("gallery_frame")

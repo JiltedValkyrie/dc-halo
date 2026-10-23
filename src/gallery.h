@@ -319,6 +319,32 @@ static inline int gallery_best_texture(const gallery_tex_t *e, uint32_t n, uint3
 #define GALLERY_SLIDE_RATE 0.8f     /* radii a second at full stick */
 #define GALLERY_SLIDE_MAX 0.6f      /* radii: the farthest from the centre */
 #define GALLERY_SLIDE_RETURN 5.0f   /* per second: the ease back to the centre */
+
+/* ---- D-PAD TURN (user 2026-10-22: "rotate the character left and right with the D-Pad, add velocity the longer it's held to a point and snap them to fast
+ * stop, this way Cortana's boobs will bounce hard"): D-Pad LEFT / RIGHT, with the panel not focused, yaws the placement. The speed climbs from 30 to 240
+ * degrees a second over 1.2 s of holding; letting go (or reversing) stops it within 0.09 s, a snap, not an ease, so the chest spring gets a hard kick. It
+ * adds to the sticks' turn (STICKS: MODEL) without sharing state. dir: -1 left, 0 none, 1 right. dt is the frame's (1/30 s locked). */
+#define GALLERY_SPIN_MIN 0.5236f    /* rad/s: 30 degrees a second at the first instant of holding */
+#define GALLERY_SPIN_MAX 4.1888f    /* rad/s: 240 degrees a second, the cap */
+#define GALLERY_SPIN_RAMP 1.2f      /* s from MIN to MAX */
+#define GALLERY_SPIN_SNAP 0.09f     /* s: the longest a stop takes (from MAX) */
+typedef struct { float vel; float held; } gallery_spin_t;   /* vel: signed rad/s; held: s the current direction has been held */
+/* The angle (radians) to add to the turn this frame. */
+static inline float gallery_spin_step(gallery_spin_t *s, int dir, float dt) {
+    const float brake = GALLERY_SPIN_MAX / GALLERY_SPIN_SNAP * dt;   /* rad/s taken off per frame while stopping */
+    const int moving = s->vel > 0.0f ? 1 : s->vel < 0.0f ? -1 : 0;
+    if (dir != 0 && (moving == 0 || moving == dir)) {   /* start / keep going */
+        if (moving == 0) s->held = 0.0f;
+        s->held += dt;
+        const float k = s->held >= GALLERY_SPIN_RAMP ? 1.0f : s->held / GALLERY_SPIN_RAMP;
+        s->vel = (float)dir * (GALLERY_SPIN_MIN + (GALLERY_SPIN_MAX - GALLERY_SPIN_MIN) * k);
+    } else {   /* released, or reversed: snap to a stop first (a reversal then ramps from zero on the following frames) */
+        if (fabsf(s->vel) <= brake) s->vel = 0.0f;
+        else s->vel -= (s->vel > 0.0f ? brake : -brake);
+        s->held = 0.0f;
+    }
+    return s->vel * dt;
+}
 static inline void gallery_slide_limit(float slide[2], float radius, int held, float dt) {
     const float limit = GALLERY_SLIDE_MAX * radius, len = sqrtf(slide[0] * slide[0] + slide[1] * slide[1]);
     if (len > limit && len > 0.0f) { slide[0] *= limit / len; slide[1] *= limit / len; }

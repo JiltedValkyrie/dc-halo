@@ -475,6 +475,45 @@ int main(void) {
     gallery_video_profile(&g, NULL);
     CHECK(g.widescreen == 0 && g.hud_margin == HUD_MARGIN_DEFAULT, "no player: defaults for the display");
 
+    /* D-PAD TURN: the ramp, the cap, the snap stop, the reversal; at the locked 1/30 s frame and at 1/60 s */
+    for (int fps = 30; fps <= 60; fps += 30) {
+        const float dt = 1.0f / (float)fps;
+        gallery_spin_t sp = { 0.0f, 0.0f };
+        float turned = gallery_spin_step(&sp, 1, dt);
+        CHECK(sp.vel > 0.50f && sp.vel < 0.70f, "first frame near 30 deg/s (%f, %d fps)", sp.vel, fps);
+        CHECK(turned > 0.0f && turned < 0.03f, "the first frame turns a little");
+        float prev = sp.vel;
+        for (int i = 1; i < (int)(0.6f / dt); i++) { gallery_spin_step(&sp, 1, dt); CHECK(sp.vel >= prev, "speed only climbs while held"); prev = sp.vel; }
+        CHECK(sp.vel > GALLERY_SPIN_MIN + 0.4f * (GALLERY_SPIN_MAX - GALLERY_SPIN_MIN) && sp.vel < GALLERY_SPIN_MIN + 0.6f * (GALLERY_SPIN_MAX - GALLERY_SPIN_MIN),
+              "half way up at 0.6 s (%f)", sp.vel);
+        for (int i = 0; i < (int)(1.5f / dt); i++) gallery_spin_step(&sp, 1, dt);
+        CHECK(fabsf(sp.vel - GALLERY_SPIN_MAX) < 1e-4f, "the cap is 240 deg/s (%f)", sp.vel);
+        float t = 0.0f;   /* release at the cap: zero within 0.09 s (+ one frame) */
+        int frames = 0;
+        while (sp.vel != 0.0f && frames < 20) { gallery_spin_step(&sp, 0, dt); t += dt; frames++; }
+        CHECK(sp.vel == 0.0f && t <= GALLERY_SPIN_SNAP + dt + 1e-4f, "released: stopped in %f s (%d fps)", t, fps);
+        CHECK(gallery_spin_step(&sp, 0, dt) == 0.0f, "stays stopped");
+        gallery_spin_step(&sp, -1, dt);
+        CHECK(sp.vel < -0.5f && sp.vel > -0.70f, "left is negative and slow at first (%f)", sp.vel);
+        for (int i = 0; i < 40; i++) gallery_spin_step(&sp, -1, dt);
+        const float fast = sp.vel;
+        /* reversal while held: the old direction snaps to zero first (no sign flip in one frame), then the new one ramps from the bottom */
+        int crossed_zero = 0, flipped = 0, n = 0;
+        float last = sp.vel;
+        while (n++ < 60) {
+            gallery_spin_step(&sp, 1, dt);
+            if (sp.vel == 0.0f) crossed_zero = 1;
+            if (last < 0.0f && sp.vel > 0.0f) flipped = 1;
+            last = sp.vel;
+            if (sp.vel > 0.0f) break;
+        }
+        CHECK(fast < -1.0f && crossed_zero && !flipped && sp.vel > 0.0f && sp.vel < 0.70f, "reversal snaps through zero then ramps from the bottom (%f)", sp.vel);
+        gallery_spin_t mid = { 2.0f, 0.5f };   /* released mid ramp: also a snap */
+        frames = 0;
+        while (mid.vel != 0.0f && frames < 20) { gallery_spin_step(&mid, 0, dt); frames++; }
+        CHECK(mid.vel == 0.0f && frames * dt <= GALLERY_SPIN_SNAP + dt, "mid ramp release snaps (%d frames)", frames);
+    }
+
     if (failures) { printf("gallery_test: %d failures\n", failures); return 1; }
     printf("gallery_test: ok\n");
     return 0;
