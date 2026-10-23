@@ -1,6 +1,7 @@
 #include <kos.h>
 #include <dc/maple/keyboard.h>
 #include <dc/maple/mouse.h>
+#include <stdlib.h>
 #include <string.h>
 #include "controls_dc.h"
 #include "menu.h"
@@ -23,6 +24,13 @@ void controls_dc_poll(controls_input_t *in, float dt) {
         if (s->ltrig > 64) in->pad |= 1u << PAD_L;
         if (s->rtrig > 64) in->pad |= 1u << PAD_R;
         in->lx = (int8_t)s->joyx; in->ly = (int8_t)s->joyy; in->rx = (int8_t)s->joy2x; in->ry = (int8_t)s->joy2y;
+        {   /* a second stick: the capability bits (KOS cont_has_capabilities; a plain pad reports the first stick and the triggers only) or an axis seen to move from where it first rested
+             * (an emulator may report an unused axis at a fixed raw 0, which KOS turns into -128: that is not a stick). Once seen, it stays. */
+            static int rest_set, rest_rx, rest_ry, seen;
+            if (!rest_set) { rest_rx = in->rx; rest_ry = in->ry; rest_set = 1; }
+            if (abs(in->rx - rest_rx) >= 48 || abs(in->ry - rest_ry) >= 48) seen = 1;
+            in->second_stick = seen || cont_has_capabilities(pad, CONT_CAPABILITY_ANALOG2_X | CONT_CAPABILITY_ANALOG2_Y) > 0;
+        }
         if (s->buttons & CONT_START) in->start = 1;
     }
     maple_device_t *kd = maple_enum_type(0, MAPLE_FUNC_KEYBOARD);

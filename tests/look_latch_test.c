@@ -63,9 +63,43 @@ int main(void) {
             CHECK(latched == 15u, "%s input_off %d: latched %#x, want all four", controls_scheme_name(scheme), off, latched);
             CHECK(turned == 15u, "%s input_off %d: the camera turned %#x, want all four", controls_scheme_name(scheme), off, turned);
         }
-    {   /* a standard Dreamcast pad has no second stick (joy2x / joy2y read 0): DUAL STICK cannot look on it */
+    {   /* a standard Dreamcast pad has no second stick (joy2x / joy2y read 0): the DUAL STICK map alone cannot look on it ... */
         unsigned turned, latched = run(SCHEME_DUAL_STICK, 0, 0, &turned);
         CHECK(latched == 0 && turned == 0, "DUAL STICK on a pad without a second stick looks %#x", latched);
+    }
+    {   /* ... so the frame evaluates CLASSIC there (controls_effective_map): the D-pad looks, the stick walks, and the player's DUAL STICK map is untouched */
+        controls_map_t maps[CONTROLS_SCHEMES], dual;
+        controls_input_t in;
+        controls_state_t st;
+        controls_out_t out;
+        for (int s = 0; s < CONTROLS_SCHEMES; s++) controls_scheme_defaults(&maps[s], s);
+        dual = maps[SCHEME_DUAL_STICK];
+        memset(&in, 0, sizeof(in));
+        in.have_pad = 1;
+        CHECK(controls_dual_fallback(SCHEME_DUAL_STICK, &in) && !controls_dual_fallback(SCHEME_CLASSIC, &in) && !controls_dual_fallback(SCHEME_FACE_MOVE, &in), "fallback only for DUAL STICK without a second stick");
+        CHECK(controls_effective_map(maps, SCHEME_DUAL_STICK, &in) == &maps[SCHEME_CLASSIC], "DUAL STICK without a second stick evaluates CLASSIC");
+        unsigned latched = 0;
+        static const unsigned dpad[4] = { PAD_DUP, PAD_DDOWN, PAD_DLEFT, PAD_DRIGHT };
+        for (int dir = 0; dir < 4; dir++) {
+            controls_state_reset(&st);
+            for (int f = 0; f < 30; f++) {
+                memset(&in, 0, sizeof(in));
+                in.have_pad = 1;
+                in.pad = 1u << dpad[dir];
+                controls_eval(controls_effective_map(maps, SCHEME_DUAL_STICK, &in), controls_keyboard_mouse_extra_map(), &in, &st, 1.0f / 60.0f, &out);
+                latched |= controls_look_latch(&out, .2f);
+            }
+        }
+        CHECK(latched == 15u, "DUAL STICK fallback: the D-pad latched %#x, want all four", latched);
+        memset(&in, 0, sizeof(in));
+        in.have_pad = 1;
+        in.ly = -100;
+        controls_state_reset(&st);
+        controls_eval(controls_effective_map(maps, SCHEME_DUAL_STICK, &in), controls_keyboard_mouse_extra_map(), &in, &st, 1.0f / 60.0f, &out);
+        CHECK(out.value[ACT_FORWARD] > .5f, "the stick still walks in the fallback");
+        in.second_stick = 1;   /* a pad that has the second stick keeps DUAL STICK's own map */
+        CHECK(!controls_dual_fallback(SCHEME_DUAL_STICK, &in) && controls_effective_map(maps, SCHEME_DUAL_STICK, &in) == &maps[SCHEME_DUAL_STICK], "a second stick keeps DUAL STICK");
+        CHECK(!memcmp(&dual, &maps[SCHEME_DUAL_STICK], sizeof(dual)), "the DUAL STICK map is not modified");
     }
     if (failed) return 1;
     printf("look_latch_test: ok\n");

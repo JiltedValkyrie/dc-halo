@@ -398,6 +398,12 @@ int controls_input_icon(unsigned input) {
     return -1;
 }
 
+int controls_dual_fallback(int scheme, const controls_input_t *in) { return scheme == SCHEME_DUAL_STICK && in->have_pad && !in->second_stick; }
+
+const controls_map_t *controls_effective_map(const controls_map_t *maps, int scheme, const controls_input_t *in) {
+    return &maps[controls_dual_fallback(scheme, in) ? SCHEME_CLASSIC : scheme];
+}
+
 void controls_input_off(controls_out_t *out) {
     const uint32_t keep = (1u << ACT_LOOK_UP) | (1u << ACT_LOOK_DOWN) | (1u << ACT_LOOK_LEFT) | (1u << ACT_LOOK_RIGHT);
     out->held &= keep; out->pressed &= keep; out->released &= keep;

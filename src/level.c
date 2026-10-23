@@ -17275,9 +17275,9 @@ static void look_diag(const controls_out_t *raw, const controls_input_t *cin, in
     held += dt;
     if (held < 1.0f || quiet > 0.0f) return;
     quiet = 5.0f;
-    printf("LOOK DEAD: look %#x held %.1fs, yaw/pitch unchanged (%.3f %.3f); walk %d campaign %d armed %d cinema %d cinematic_on %d input_off %d scam.on %d scam.have %d vehicle %d dead %d missing %d; scheme %d pad %d lx %d ly %d rx %d ry %d\n",
+    printf("LOOK DEAD: look %#x held %.1fs, yaw/pitch unchanged (%.3f %.3f); walk %d campaign %d armed %d cinema %d cinematic_on %d input_off %d scam.on %d scam.have %d vehicle %d dead %d missing %d; scheme %d second_stick %d fallback %d pad %d lx %d ly %d rx %d ry %d\n",
            look, (double)held, (double)yaw, (double)pitch, walk_mode, campaign_mode, campaign_armed, cinema_mode, cinematic_on, player_input_off, scam.on, scam.have, player_vehicle,
-           campaign_mode ? gameplay.player.dead : 0, controller_missing, scheme, cin->have_pad, cin->lx, cin->ly, cin->rx, cin->ry);
+           campaign_mode ? gameplay.player.dead : 0, controller_missing, scheme, cin->second_stick, controls_dual_fallback(scheme, cin), cin->have_pad, cin->lx, cin->ly, cin->rx, cin->ry);
 }
 
 int level_view(const char *name, const controls_t *controls, const video_t *video, int resume) {
@@ -17522,11 +17522,13 @@ resident_fallback:
         fps_acc += dt; fps_frames++;
         if (fps_acc >= 0.5f) { fps_acc = 0; fps_frames = 0; }
         controls_input_t cin;
-        hud_controls=&ctl->maps[ctl->scheme];
         controls_dc_poll(&cin, dt);
         controller_missing=!(cin.have_pad || cin.have_keyboard);   /* the keyboard plays too: it is a pause and move device */
         controls_out_t co;
-        controls_eval(&ctl->maps[ctl->scheme],ctl->scheme==SCHEME_KEY_MOUSE?controls_key_mouse_pad_map():controls_keyboard_mouse_extra_map(),&cin,&cstate,dt,&co);
+        const controls_map_t *scheme_map=controls_effective_map(ctl->maps,ctl->scheme,&cin);   /* DUAL STICK on a pad without a second stick plays as CLASSIC (controls.h) */
+        const int scheme_eff=controls_dual_fallback(ctl->scheme,&cin) ? SCHEME_CLASSIC : ctl->scheme;
+        hud_controls=scheme_map;
+        controls_eval(scheme_map,ctl->scheme==SCHEME_KEY_MOUSE?controls_key_mouse_pad_map():controls_keyboard_mouse_extra_map(),&cin,&cstate,dt,&co);
         const controls_out_t raw=co;   /* what the player did: the scripts' action tests see it even while input is off (player_control.c:1805) */
         look_diag(&raw,&cin,ctl->scheme,dt);
         if(campaign_mode && player_input_off) {   /* players.c:4856: player_enable_input false - the player can still free-look, but nothing else */
@@ -17534,7 +17536,7 @@ resident_fallback:
         }
         pitch_sign=(look_invert_script>=0 ? look_invert_script : ctl->invert_y) ? -1.0f : 1.0f;
         look_inverted_now=pitch_sign<0.0f;
-        joystick_normal_now=ctl->scheme==SCHEME_DUAL_STICK || ctl->scheme==SCHEME_KEY_MOUSE;
+        joystick_normal_now=scheme_eff==SCHEME_DUAL_STICK || scheme_eff==SCHEME_KEY_MOUSE;
         script_camera_update(dt);
         if(!st) st=&blank_pad;   /* the fly mode and debug codes read the pad's raw buttons; no pad reads as nothing pressed */
         if(walk_mode && !cinema_mode) {   /* weapon_get_field_of_view: the field of view divided by the zoom magnification */
