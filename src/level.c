@@ -12088,6 +12088,8 @@ static void verbose_build(float y) {
             vb_row(y+112+14*i,line);
         }
         vb_row(y+140,pose_line);
+        hud_game_diag_row(line,sizeof(line));   /* MSGDIAG */
+        vb_row(y+154,line);
     }
 }
 
@@ -12339,6 +12341,10 @@ static void draw_weapon_effects(void) {
     f.target_distance = aim_has ? aim_cur.distance * 3.048f : 0.0f;   /* world units to metres */
     f.target_height = aim_has ? (aim_cur.position[2] - cam[2]) * 3.048f : 0.0f;
     hud_game_frame(&f);
+    {   /* MSGDIAG (hud_game_diag): the TA vertex buffer of the last frame and what the world left of the TR budget; a serial line when the buffer is nearly full */
+        pvr_stats_t stat;
+        if (pvr_get_stats(&stat) == 0) hud_game_diag((unsigned)stat.vtx_buffer_used, (unsigned)level_pvr.vertex_buf_size, (unsigned)verts_left, f.ticks);
+    }
     if (campaign_valid) {   /* the scripted HUD timer (d40): only while a script shows it; its draw also writes the timer state as hud_render_timer does */
         int timer_ticks, timer_flash, timer_up;
         if (campaign_hud_timer_frame(&campaign, &timer_ticks, &timer_flash, &timer_up))

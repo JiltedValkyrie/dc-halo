@@ -1,4 +1,5 @@
 #include <kos.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "hud.h"
@@ -15,6 +16,7 @@
 typedef struct { pvr_ptr_t atlas; pvr_poly_hdr_t header; uint8_t advance[95]; } text_atlas_t;
 static text_atlas_t fonts[2];
 static float aspect=1;
+static unsigned text_calls,text_chars;   /* MSGDIAG: hud_text / hud_small_text calls and glyph quads drawn since boot (hud_text_counts) */
 float hud_scale=1.0f,hud_scale_x=1.0f,hud_off=0.0f;
 void hud_set_aspect(float squeeze) { aspect=squeeze;hud_game_set_aspect(squeeze); }
 float hud_get_aspect(void) { return aspect; }
@@ -48,7 +50,10 @@ static int make_atlas(text_atlas_t *out,font_id_t font) {
 }
 int hud_init(void) {
     for (int i=0;i<2;i++) {
-        if(make_atlas(&fonts[i],i?FONT_SMALL:FONT_LARGE)<0) { hud_shutdown();return -1; }
+        if(make_atlas(&fonts[i],i?FONT_SMALL:FONT_LARGE)<0) {   /* MSGDIAG: level.c ignores this result, and with no atlas every hud_text / hud_small_text draws nothing */
+            printf("HUD: font atlas %d NOT made (font %s, VRAM %lu KB free): no HUD text this level\n",i,font_ready()?"loaded":"NOT loaded",(unsigned long)(pvr_mem_available()/1024));
+            hud_shutdown();return -1;
+        }
     }
     return 0;
 }
@@ -61,6 +66,7 @@ static void text_draw(int small,float x,float y,const char *text,float scale,uns
     if(!font->atlas || !text || !max_columns) return;
     float k=scale*(small?1.0f:SIZE_BOOST),left=x; unsigned column=0;
     pvr_prim(&font->header,sizeof(font->header));
+    text_calls++;
     for(;*text && y<480;text++) {
         unsigned c=(unsigned char)*text;
         if(c=='\n' || column==max_columns) { x=left;y+=font_line_height(small?FONT_SMALL:FONT_LARGE)*k;column=0;if(c=='\n') continue; }
@@ -79,10 +85,12 @@ static void text_draw(int small,float x,float y,const char *text,float scale,uns
         v.x=sx+w;v.u=u+du;pvr_prim(&v,sizeof(v));
         v.x=sx;v.y=sy+h;v.u=u;v.v=vv+dv;pvr_prim(&v,sizeof(v));
         v.flags=PVR_CMD_VERTEX_EOL;v.x=sx+w;v.u=u+du;pvr_prim(&v,sizeof(v));
-        x+=font->advance[cell]*k;column++;
+        x+=font->advance[cell]*k;column++;text_chars++;
     }
 }
 
+void hud_text_counts(unsigned *calls,unsigned *chars) { *calls=text_calls;*chars=text_chars; }
+int hud_text_ready(void) { return fonts[0].atlas && fonts[1].atlas; }
 void hud_text(float x,float y,const char *text,float scale,unsigned max_columns,uint32_t color) {
     text_draw(0,x,y,text,scale,max_columns,color);
 }

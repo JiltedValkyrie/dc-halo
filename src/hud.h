@@ -17,4 +17,7 @@ void hud_small_text_scaled(float x, float y, const char *text, float scale, uint
 /* Advance of a line of hud_text at `scale`, and the height of a line, in 640x480 pixels (before the widescreen squeeze). */
 float hud_text_width(const char *text, float scale);
 float hud_text_height(float scale);
+/* MSGDIAG (real-hardware report: messages not shown): the glyph atlases are in VRAM (both), and the text calls / glyph quads drawn since boot. */
+int hud_text_ready(void);
+void hud_text_counts(unsigned *calls, unsigned *chars);
 #endif

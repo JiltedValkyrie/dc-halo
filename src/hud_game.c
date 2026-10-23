@@ -58,7 +58,15 @@ static hud_sound_t sounds;   /* play_hud_sounds: started flags, each loop's next
 static char help_name[40];
 static int swap_item = -1;   /* items string of the weapon the player may swap for (hud_game_swap_prompt), -1 none */
 static int veh_prompt, veh_arg0 = -1, veh_arg1 = -1;   /* hud_game_vehicle_prompt: 0 none, 1 enter_vehicle, 2 exit_vehicle, 3 custom_device, 4 touch_device, 5 flip_vehicle, and the alternate icon text strings of its arguments */
-static struct { char text[192]; int start, valid; } log_lines[MAX_LOG];
+static struct { char text[192]; int start, valid, announced; } log_lines[MAX_LOG];
+/* MSGDIAG: what the message layer did, kept for the VERBOSE row and printed to the serial line on a change (never per frame), so a real-hardware boot says whether a
+ * message was queued, drawn or dropped and why. */
+static struct {
+    unsigned help_set, item_set, help_shown, item_shown, dropped;
+    char last_help[40], last_shown[40], last_drop[40], last_item[48];
+    unsigned last_text_chars, frame_chars, vtx_kb, vtx_total_kb, verts_left;
+    int tags_missing;   /* bit per message tag that did not load: 1 level hmt, 2 default hmt, 4 items, 8 alternate icon text, 16 help screens */
+} diag;
 
 void hud_game_set_aspect(float s) { squeeze = s; }
 void hud_game_set_margin(int level) { level = level < 0 ? 0 : level > 3 ? 3 : level; hud_layout_set_inset(level * 12, level * 9); }
@@ -80,11 +88,16 @@ static uint32_t find_tag(const char cls[4], const char *name) {
 
 /* Loads a tag blob and, for a weapon HUD, its parent chain. */
 static void load_tag(const asset_pak *pak, uint32_t index, int weapon_chain) {
-    while (index != HUD_NONE && blob_count < MAX_BLOBS) {
+    while (index != HUD_NONE) {
         if (tag_blob(NULL, index, NULL)) return;
+        if (blob_count >= MAX_BLOBS) { printf("HUD: tag %u not loaded: the %d blob slots are full\n", (unsigned)index, MAX_BLOBS); return; }
         const asset_entry *e = asset_pak_find(pak, index);
         uint8_t *data = e ? asset_pak_load(pak, e) : NULL;
-        if (!data) return;
+        if (!data) {   /* MSGDIAG: never silent (a missing message tag draws no message and nothing else) */
+            const char *n = asset_tag_name(index);
+            printf("HUD: tag %u %s not loaded: %s\n", (unsigned)index, n ? n : "?", !e ? "not in tags.pak" : "read or allocation failed");
+            return;
+        }
         blobs[blob_count].index = index; blobs[blob_count].data = data; blobs[blob_count].size = e->size; blob_count++;
         if (!weapon_chain || e->size < sizeof(hud_wphi_t)) return;
         index = ((const hud_wphi_t *)data)->parent.index;
@@ -441,6 +454,11 @@ int hud_game_ready(void) {
         load_tag(&pak, alt_text_tag, 0);
     }
     asset_pak_close(&pak);
+    diag.tags_missing = (tag_blob(NULL, hmt_level_tag, NULL) ? 0 : 1) | (tag_blob(NULL, hmt_default_tag, NULL) ? 0 : 2) | (tag_blob(NULL, items_tag, NULL) ? 0 : 4) |
+                        (tag_blob(NULL, alt_text_tag, NULL) ? 0 : 8) | (tag_blob(NULL, help_text_tag, NULL) ? 0 : 16);
+    printf("HUD: message tags level hmt %s, default hmt %s, items %s, icon text %s, help screens %s; %d of %d blobs; font atlases %s\n",
+           diag.tags_missing & 1 ? "MISSING" : "ok", diag.tags_missing & 2 ? "MISSING" : "ok", diag.tags_missing & 4 ? "MISSING" : "ok", diag.tags_missing & 8 ? "MISSING" : "ok",
+           diag.tags_missing & 16 ? "MISSING" : "ok", blob_count, MAX_BLOBS, hud_text_ready() ? "ok" : "MISSING");
     if (!tag_blob(NULL, unhi_tag, NULL)) { hud_game_release(); tried = 1; fail_reason = "unit hud tag not found"; return -1; }
     if (load_sprites() < 0) { hud_game_release(); tried = 1; fail_reason = "hud_sprites.pak"; return -1; }
     hud_state_init(&state);
@@ -661,7 +679,10 @@ static float draw_runs(const dc_run_t *runs, int count, float x0, float y, uint3
 static void draw_messages(int now) {
     uint32_t size;
     const uint8_t *gb = hudg_tag == HUD_NONE ? NULL : tag_blob(NULL, hudg_tag, &size);
-    if (!gb || size < sizeof(hud_globals_t)) return;
+    if (!gb || size < sizeof(hud_globals_t)) {
+        if (strcmp(diag.last_drop, "<globals>")) { printf("MSG DROPPED: the HUD globals tag is %s\n", gb ? "too small" : "not loaded"); snprintf(diag.last_drop, sizeof(diag.last_drop), "<globals>"); diag.dropped++; }
+        return;
+    }
     const hud_globals_t *g = (const hud_globals_t *)gb;
     int ox, oy;
     hud_calculate_point(g->messaging.absolute.corner, g->messaging.placement.x, g->messaging.placement.y, &ox, &oy);
@@ -726,6 +747,15 @@ static void draw_messages(int now) {
                                                             : hud_color_alpha(g->messaging.color.color);
             y = draw_runs(runs, count, (float)ox, y, color, g);
             help_shown = 1;
+            diag.help_shown++;
+            if (strcmp(diag.last_shown, message)) {
+                snprintf(diag.last_shown, sizeof(diag.last_shown), "%.39s", message);
+                printf("MSG help shown '%s' at %d,%d (%d runs, %d drawn)\n", message, ox, oy, n, count);
+            }
+        } else if (strcmp(diag.last_drop, message)) {   /* MSGDIAG: asked for, not in either message tag */
+            snprintf(diag.last_drop, sizeof(diag.last_drop), "%.39s", message);
+            diag.dropped++;
+            printf("MSG help DROPPED '%s': not in the level hmt (%s) nor the default hmt (%s)\n", message, diag.tags_missing & 1 ? "tag missing" : "loaded", diag.tags_missing & 2 ? "tag missing" : "loaded");
         }
     }
     /* the item log: four lines, newest first, up_time then fade_time (alpha * fade^1.9) */
@@ -744,7 +774,18 @@ static void draw_messages(int now) {
             f = f < 0 ? 0 : f > 1 ? 1 : f;
             alpha *= powf(f, 1.9f);
         }
-        if (elapsed >= up + fade_ticks) { log_lines[i].valid = 0; continue; }
+        if (elapsed >= up + fade_ticks) {
+            if (!log_lines[i].announced) {   /* MSGDIAG: never on screen: the clock the line was stamped with is not the one it is drawn with */
+                diag.dropped++;
+                printf("MSG item DROPPED '%s': expired before it was drawn (start %d, now %d, %d ticks)\n", log_lines[i].text, log_lines[i].start, now, now - log_lines[i].start);
+            }
+            log_lines[i].valid = 0; continue;
+        }
+        if (!log_lines[i].announced) {
+            log_lines[i].announced = 1;
+            diag.item_shown++;
+            printf("MSG item shown '%s' at %d,%d (start %d, now %d)\n", log_lines[i].text, ox, (int)line_top, log_lines[i].start, now);
+        }
         float c[4] = { alpha, g->messaging.text_color[1], g->messaging.text_color[2], g->messaging.text_color[3] };
         hud_text((float)ox, line_top, log_lines[i].text, MESSAGE_SCALE, 60, argb_of(c));
         line_top += g->messaging.spacing * line;
@@ -756,6 +797,7 @@ void hud_game_vehicle_prompt(int kind, int arg0, int arg1) { veh_prompt = kind; 
 
 void hud_game_help(const char *name) {
     if (!name) { help_name[0] = 0; return; }
+    if (strncmp(name, help_name, sizeof(help_name) - 1)) { diag.help_set++; printf("MSG help queued '%s'\n", name); }
     strncpy(help_name, name, sizeof(help_name) - 1);
     help_name[sizeof(help_name) - 1] = 0;
 }
@@ -842,7 +884,11 @@ void hud_game_item(int string_index, int quantity, int ticks) {
     const uint8_t *items = tag_blob(NULL, items_tag, &size);
     const uint16_t *text;
     int length;
-    if (!items || !hud_string_get(items, size, string_index, &text, &length)) return;
+    if (!items || !hud_string_get(items, size, string_index, &text, &length)) {
+        diag.dropped++;
+        printf("MSG item #%d DROPPED: %s\n", string_index, items ? "no such string in the item messages" : "the item messages tag is not loaded");
+        return;
+    }
     char raw[96], out[192];
     to_ascii(text, length, raw, sizeof(raw));
     char *d = strstr(raw, "%d");
@@ -856,6 +902,10 @@ void hud_game_item(int string_index, int quantity, int ticks) {
     snprintf(log_lines[slot].text, sizeof(log_lines[slot].text), "%s", out);
     log_lines[slot].start = ticks;
     log_lines[slot].valid = 1;
+    log_lines[slot].announced = 0;
+    diag.item_set++;
+    snprintf(diag.last_item, sizeof(diag.last_item), "%.47s", out);
+    printf("MSG item queued #%d '%s' (tick %d)\n", string_index, out, ticks);
 }
 
 void hud_game_hit(int ticks, const float source[3], const float eye[3], const float right[3], const float forward[3], const float up[3]) {
@@ -1129,4 +1179,25 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
     prof_lap(HUD_PROF_NAV);
     hud_damage_render(&state, &sink, hudg_tag, now);
     draw_messages(now);
+}
+
+/* ---- MSGDIAG (real-hardware report, 2026-10-23: tutorial / checkpoint / objective text never showed on a console) ---- */
+void hud_game_diag(unsigned vtx_used, unsigned vtx_total, unsigned verts_left, int now) {
+    static int next_check;
+    unsigned calls, chars;
+    hud_text_counts(&calls, &chars);
+    (void)calls;
+    diag.frame_chars = chars - diag.last_text_chars;
+    diag.last_text_chars = chars;
+    diag.vtx_kb = vtx_used / 1024; diag.vtx_total_kb = vtx_total / 1024; diag.verts_left = verts_left;
+    if (now < next_check && now > next_check - 600) return;
+    next_check = now + 60;   /* two seconds: the TA vertex buffer takes the lists in submission order and the HUD text is the last of the translucent list, so a full buffer drops it first */
+    if (vtx_total && vtx_used * 100u >= vtx_total * 94u)
+        printf("HUD: TA vertex buffer %u of %u KB used last frame (TR budget left %u): the end of the translucent list, where the HUD text is drawn, may be dropped\n", diag.vtx_kb, diag.vtx_total_kb, verts_left);
+}
+
+void hud_game_diag_row(char *out, int cap) {
+    snprintf(out, (size_t)cap, "MSG help q %u shown %u  item q %u shown %u  dropped %u  tags miss %02x  atlas %s  glyphs %u  VTX %u/%u KB  last '%.20s'", diag.help_set, diag.help_shown,
+             diag.item_set, diag.item_shown, diag.dropped, (unsigned)diag.tags_missing, hud_text_ready() ? "ok" : "NO", diag.frame_chars, diag.vtx_kb, diag.vtx_total_kb,
+             diag.last_item[0] ? diag.last_item : diag.last_shown);
 }
