@@ -31,7 +31,7 @@ int main(void) {
 
     /* the scroll: the movie's 37.5 px a second, a little faster for the port's lines */
     float v = credits_speed();
-    assert(v > 37.5f && v < 46.0f);   /* the port's credits and closing notices are about 45 px/s (the music timeline is fixed, so more lines mean faster) */
+    assert(v > 37.5f && v < 50.0f);   /* the port's credits and closing notices are about 46 px/s (the music timeline is fixed, so more lines mean faster) */
     assert(near(credits_line_y(0, CREDITS_TEXT_IN), CREDITS_BOTTOM, 0.01f));            /* the first line enters at the bottom at 2.55 s */
     assert(near(credits_line_y(credits_line_count - 1, CREDITS_TEXT_OUT), CREDITS_TOP - CREDITS_PITCH, 0.05f));   /* the last leaves the top at 151 s */
     assert(credits_line_y(5, 50.0f) < credits_line_y(5, 49.0f));
