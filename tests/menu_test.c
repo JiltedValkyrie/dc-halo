@@ -292,8 +292,8 @@ int main(void) {
            video_shadow_cap[VIDEO_SHADOW_SOFT] == 16);
     /* user 2026-10-21: the soft self-shadow in cutscenes on every value but OFF (Performance); FULL LIMBS (2) and LIGHT LIMBS (3, the top value) are the
      * last two, appended (no saved index moved), 16 blobs, no hard volumes */
-    for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) assert(!video_shadow_soft[i] == (video_shadow_cap[i] == 0) && video_shadow_soft[i] <= 3);
-    for (int p = 0; p < 4; ++p) assert(video_shadow_soft[video_presets[p].object_shadows] == 3);   /* Balanced FAIRY carries the full soft level too (user 2026-10-22) */
+    for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) assert(!video_shadow_soft[i] == (video_shadow_cap[i] == 0 || i == VIDEO_SHADOW_ITALIAN || i == VIDEO_SHADOW_FAIRY || i == 1 || i == 2) && video_shadow_soft[i] <= 3);   /* ITALIAN (3, and the deprecated 4 / 8 blobs that map to it) and FAIRY have none (user 2026-10-23) */
+    for (int p = 0; p < 4; ++p) assert(video_shadow_soft[video_presets[p].object_shadows] == (video_presets[p].object_shadows == VIDEO_SHADOW_FAIRY ? 0 : 3));   /* Balanced FAIRY is plain cones, no soft shade (user 2026-10-23) */
     assert(VIDEO_SHADOW_SOFT_FULL == 9 && VIDEO_SHADOW_SOFT_LIGHT == 10 &&
            video_shadow_soft[VIDEO_SHADOW_SOFT_FULL] == 2 && video_shadow_soft[VIDEO_SHADOW_SOFT_LIGHT] == 3 &&
            !video_shadow_volume[VIDEO_SHADOW_SOFT_FULL] && !video_shadow_volume[VIDEO_SHADOW_SOFT_LIGHT] &&
@@ -309,7 +309,7 @@ int main(void) {
     for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) assert(video_shadow_mesh[i] == (i == VIDEO_SHADOW_WORLD_SERIES ? 1 : i == VIDEO_SHADOW_WORLD_SERIES_HIGH ? 2 : 0));
     for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i)   /* FAIRY 1: foot cones for the nearest 6, nothing past them; FOGGY HILL 2: the same cones, a blob for the rest (user 2026-10-22) */
         assert(video_shadow_fairy[i] == (i == VIDEO_SHADOW_FAIRY ? 1 : i == VIDEO_SHADOW_FOGGY_HILL ? 2 : 0));
-    assert(video_shadow_soft[VIDEO_SHADOW_FAIRY] == 3 && video_shadow_soft[VIDEO_SHADOW_FOGGY_HILL] == 3);   /* both: cones (feet) and the full soft limb self-shadow */
+    assert(video_shadow_soft[VIDEO_SHADOW_FAIRY] == 0 && video_shadow_soft[VIDEO_SHADOW_ITALIAN] == 0 && video_shadow_soft[VIDEO_SHADOW_FOGGY_HILL] == 3);   /* FAIRY: cones only; FOGGY HILL: the cones and the full soft limb self-shadow */
     for (int p = 0; p < VIDEO_PRESETS; ++p) assert(video_presets[p].object_shadows != VIDEO_SHADOW_WORLD_SERIES && video_presets[p].object_shadows != VIDEO_SHADOW_WORLD_SERIES_HIGH);   /* opt-in only */
     assert(video_shadow_cast[VIDEO_SHADOW_CAST] && !video_shadow_volume[VIDEO_SHADOW_CAST] && video_shadow_volume[VIDEO_SHADOW_VOLUME] == 2 && !video_shadow_volume[3] &&
            video_shadow_cap[VIDEO_SHADOW_VOLUME] == 16);

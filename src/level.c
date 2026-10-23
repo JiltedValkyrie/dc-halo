@@ -3666,8 +3666,9 @@ static inline int shadow_in_cutscene(void) { return cinema_mode || cinematic_on 
  * the Chief, Keyes and Johnson alone). Never Cortana or a corpse. SOFT_CASTERS characters a frame, the nearest first (the opaque model pass order). */
 #define SOFT_CASTERS 6
 static uint8_t soft_casters;   /* this frame's count: head_ss_prepare counts, render() resets */
+static uint8_t shadow_soft_limbs;   /* menu.h video_shadow_soft of OBJECT SHADOWS */
 static int shadow_soft_hero(const model_t *m, const placement_t *pl) {
-    return shadow_cap && shadow_in_cutscene() && !m->cortana && m->character && !pl->corpse && soft_casters < SOFT_CASTERS;
+    return shadow_cap && shadow_soft_limbs && shadow_in_cutscene() && !m->cortana && m->character && !pl->corpse && soft_casters < SOFT_CASTERS;
 }
 /* A soft caster's floor blob (user 2026-10-21: "the blob beneath should be wider and centred underneath them in soft shadow modes, it looks dumb otherwise"):
  * straight down from the middle of its posed limb spheres (the bind pose box the round shadow centres on is wide across the arms and off the body in a
@@ -6429,7 +6430,6 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
 /* lt, lu, lw: the limb centre along the column axis and across it (the basis dir, u, w of head_ss); from: how far below lt the column starts; r: the sphere's radius */
 typedef struct { float lt, lu, lw, from, r, inner, outer, outer2, top; uint8_t node; } head_ss_limb_t;
 static struct { int on, count; float dir[3], u[3], w[3]; head_ss_limb_t l[HEAD_SS_MAX]; } head_ss;
-static uint8_t shadow_soft_limbs;   /* menu.h video_shadow_soft of OBJECT SHADOWS */
 static uint32_t prof_soft_us, soft_us_f;   /* VERBOSE: head_ss_part_vertices' cost (the soft limbs) */
 static void dir_to_camera(const float d[3], float out[3]);
 /* light_dir: the room's shadow vector (world) for OBJECT SHADOWS value 3, NULL: straight down. */
