@@ -3573,7 +3573,7 @@ static void shadow_model_flags(model_t *m, const char *name) {
  * anim_melee_find at each swing; NULL: no row (a map that does not port the AI melee clips), the swing is gameplay.c's timer alone. */
 typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; uint8_t *damage_blob; anim_damage_t damage; int has_damage; uint8_t *fire_blob; uint32_t fire_size; uint8_t *melee_blob; uint32_t melee_size; } graph_t;
 #define MAX_GRAPHS 48   /* a10 + machine graphs + one first person graph per weapon kind: the largest anims.pak (d40) holds 28 + 5 graphs in all */
-typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held, blob_only; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; } placement_t;   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; blob_only: the first person Chief's shadow stand-in (player_shadow_enqueue: hidden, never drawn, a round blob and no FAIRY cone), cine_held: a cutscene weapon in a non-hero's hand, drawn as the gameplay held-weapon card (cine_held_card_test, draw_models); an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
+typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held, blob_only, shadow_hero; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; } placement_t;   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; shadow_hero: the editor's Hero shadow (cinematic OP_HERO, 0 rules / 1 force on / 2 force off), blob_only: the first person Chief's shadow stand-in (player_shadow_enqueue: hidden, never drawn, a round blob and no FAIRY cone), cine_held: a cutscene weapon in a non-hero's hand, drawn as the gameplay held-weapon card (cine_held_card_test, draw_models); an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
 /* placement_t.lod: the dce-map-editor per-instance LOD choice (0 auto: the character LOD rule; 1 high: never lowered by it; 2 low). */
 enum { PLACEMENT_LOD_AUTO, PLACEMENT_LOD_HIGH, PLACEMENT_LOD_LOW };
 static inline int placement_lod(const placement_t *pl) { return pl->lod <= PLACEMENT_LOD_LOW ? pl->lod : PLACEMENT_LOD_AUTO; }
@@ -3771,7 +3771,7 @@ static int shadow_hero_of(const model_t *m, const placement_t *pl, uint32_t plac
         shadow_actor_t a = { 0 };
         a.cutscene = (cinema_mode || cinematic_on) ? 1 : 0; a.seated = pl->seated != 0;
         a.chief = m->chief; a.keyes = m->shadow_hero == 1; a.johnson = (m->shadow_hero == 2 && pl->variant == 100) || m->shadow_johnson; a.crew = m->shadow_crew;
-        a.speaking = !pl->non_speaking; a.lifepod_scene = cine_lifepod_scene; a.hostile = m->shadow_hostile; a.cortana = m->cortana; a.corpse = pl->corpse != 0;
+        a.speaking = !pl->non_speaking; a.lifepod_scene = cine_lifepod_scene; a.hostile = m->shadow_hostile; a.cortana = m->cortana; a.corpse = pl->corpse != 0; a.override = pl->shadow_hero;   /* the editor's Hero shadow (OP_HERO) */
         const int cls = shadow_character_class(&a);
         if (cls == SHADOW_CLASS_NONE) return 0;
         int was = 0;
@@ -18121,6 +18121,7 @@ static int cinematic_models(const cinematic_frame_t *frame) {
         p->model=(uint16_t)model;p->device=p->actor=-1;p->scale=a->scale;
         p->kind=(uint8_t)a->kind;p->variant=a->variant;p->movie_star=a->movie_star;
         p->non_speaking=a->non_speaking;p->lod=a->lod;   /* OP_LOD: the dce-map-editor per-actor LOD */
+        p->shadow_hero=a->shadow_hero;   /* OP_HERO: the dce-map-editor Hero shadow */
         p->hidden=a->hidden;   /* OP_HIDE: posed and mounted (it may carry children), never drawn */
         if(a->parent_object!=UINT32_MAX)   /* a weapon in a non-hero's hand is the gameplay held card (draw_models -> capture_cine_held) */
             for(uint32_t j=0;j<frame->actor_count;j++)
