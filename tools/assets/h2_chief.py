@@ -491,10 +491,13 @@ def build_items(mp: h2map.H2Map | None = None, poses: dict | None = None):
             ID_DETAIL: (ID_DETAIL,) + encode_raw(cbm, mp.bitmap(DETAIL)) + (None,),
             ID_ARMOR_SPHERE: (ID_ARMOR_SPHERE,) + encode_raw(cbm, sphere_map(er, mp, ARMOR_CUBE)) + (None,),
             ID_VISOR_SPHERE: (ID_VISOR_SPHERE,) + encode_raw(cbm, sphere_map(er, mp, VISOR_CUBE)) + (None,),
-            ID_SMG: (ID_SMG,) + encode_raw(cbm, mp.bitmap(SMG_DIFFUSE)) + (None,),
+            ID_SMG: (ID_SMG,) + encode_vq_small(cbm, mp.bitmap(SMG_DIFFUSE)) + (None,),
             ID_BUMP: (ID_BUMP,) + encode_bump(bump_n, BUMP_SIDE) + (None,),
             ID_SMG_BUMP: (ID_SMG_BUMP,) + encode_bump(smg_bump_n, SMG_BUMP_SIDE) + (None,)}
-    upgrades = {ID_DIFFUSE: (ID_DIFFUSE,) + encode_raw(cbm, diffuse, 512) + (None,)}
+    # No raw 16 bit upgrade (lead 2026-10-22, 40's VRAM numbers): the viewer pool is about 1.24 MB after the 262 KB shadow list and the raw 512
+    # diffuse (1141 KB of maps) + 160 KB of bump did not fit, the bump maps would be dropped. The user's own words were "512 VQ": the diffuse
+    # and the SMG map are VQ with their own codebooks.
+    upgrades = {}
     # the model
     model = Model(cm, er, node_rows(nodes), len(nodes), us, vs)
     detail = (ID_DETAIL, DETAIL_SCALE, DETAIL_SCALE, cb.DETAIL_FAR_UNLIMITED, cb.DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY, 0, cm.DETAIL_ELIGIBLE)
@@ -570,12 +573,10 @@ def main(argv=None):
     total = 0
     for entry, _map, _tag, blob, stats, maps, upgrades in items:
         mb = sum(len(e[8]) for e in maps.values())
-        extra = sum(len(e[8]) for e in upgrades.values()) - (len(maps[ID_DIFFUSE][8]) if upgrades else 0)
         anim = sum(len(b) for _, b in stats.get("anims", []))
         total += len(blob) + mb + anim
-        note = " (raw diffuse +%d KB)" % (extra // 1024) if upgrades else ""
-        print("%-24s %5d tris %5d verts  model %4d KB  maps %4d KB%s  anims %d KB  flags %d"
-              % (entry["label"], stats["triangles"], stats["vertices"], len(blob) // 1024, mb // 1024, note, anim // 1024, stats["row_flags"]))
+        print("%-24s %5d tris %5d verts  model %4d KB  maps %4d KB  anims %d KB  flags %d"
+              % (entry["label"], stats["triangles"], stats["vertices"], len(blob) // 1024, mb // 1024, anim // 1024, stats["row_flags"]))
     print("total %.2f MB (VQ diffuse)" % (total / 1048576))
 
 

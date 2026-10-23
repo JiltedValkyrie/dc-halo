@@ -190,8 +190,10 @@ row flag BUMP; the model bump pass that draws them is 40's piece (waits for the 
 (198 / 378 / 732 / 2124 triangles), the first-person arms (1660, 37 nodes, their own fp_arms map) and body (976), the SMG's lower levels (86 / 494).
 They name the visible row's map ids.
 
-**Size.** gallery.pak with his row and the hidden rows: 1.50 MB per disc (his maps 1141 KB with the raw 16 bit 512 diffuse the budget lets him keep;
-VQ would be 0.9 MB). Pak budget 42 MB per disc (40 MB + 2 MB for this group, the lead's ruling).
+**Size.** gallery.pak with his row and the hidden rows: 0.77 MB per disc. His maps are 398 KB: the 512 diffuse VQ with its own codebook (87 KB,
+her "512 VQ"), the SMG map VQ (23 KB), the bump texels 160 KB (Chief 128, SMG 32), detail and the two reflection spheres raw (126 KB). No raw 16 bit
+upgrade (lead 2026-10-22, 40's VRAM numbers: the viewer pool is about 1.24 MB after the 262 KB shadow list; with the raw 512 diffuse, 1141 KB of maps,
+the 160 KB of bump did not fit). Pak budget 42 MB per disc (40 MB + 2 MB for this group, the lead's ruling).
 
 ## Size estimate (to be measured in G1)
 

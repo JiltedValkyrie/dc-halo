@@ -87,7 +87,11 @@ class Entry(unittest.TestCase):
         self.assertTrue(all(it[4]["row_flags"] == bg.ROW_HIDDEN and it[0]["index"] == 0xFFFF for it in self.items[1:]))
         self.assertEqual(self.items[0][4]["triangles"], 3086 - 44 + 2 * 690)   # the emblem left out, two SMGs
         total = sum(len(it[3]) + sum(len(e[8]) for e in it[5].values()) + sum(len(b) for _, b in it[4]["anims"]) for it in self.items)
-        total += sum(len(e[8]) for e in self.items[0][6].values()) - len(self.items[0][5][hc.ID_DIFFUSE][8])   # the raw 512 diffuse upgrade
+        self.assertEqual(self.items[0][6], {})   # no raw 16 bit upgrade: every base map VQ (the viewer's VRAM pool, lead 2026-10-22)
+        import convert_bitmaps as cbm
+        for key in (hc.ID_DIFFUSE, hc.ID_SMG):
+            self.assertTrue(self.items[0][5][key][6] & cbm.F_VQ)
+        self.assertEqual(self.items[0][5][hc.ID_DIFFUSE][3], 512)   # the 512 side kept
         self.assertLess(total, 2 * 1048576)
 
     def test_model_blob(self):
