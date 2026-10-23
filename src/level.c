@@ -13061,6 +13061,11 @@ static int resident_pause(void) {
         controls_dc_service_capture(pause_menu,&input);
         controller_missing=!have_input;
         menu_update(pause_menu,input,timer_ms_gettime64());
+        if(pause_menu->launch_level==8) {   /* XTREME at 320x240 in a running game: save first; the quit follows only when the VMU has it, else the game goes on */
+            pvr_wait_ready();
+            if(level_save_for_quit()) pause_menu->launch_level=4;
+            else { menu_save_failed(pause_menu,level_save_message());pause_menu->previous=~0u; }
+        }
         /* The resident regular menu's campaign entry returns to the pause page. */
         if(pause_menu->page==PAGE_CAMPAIGN) pause_menu->page=PAGE_PAUSE;
         level_set_god_mode(pause_menu->god_mode);
@@ -13329,21 +13334,32 @@ static save_t *save_build(int won) {
 }
 
 /* Writes the save and keeps the words the menu shows. A VMU write stalls the machine for a moment: only called between screens. */
-static void save_write(int won) {
+static int quit_saved;   /* level_save_for_quit wrote the save: the quit that follows (action 4, status 6) does not write it again */
+/* 1: the save reached the VMU. quiet: no "Saving game" loading screen (the pause menu is on the PVR, its own frames are drawn). A save with nothing to save
+ * (no checkpoint yet, an Alpha map) is silent unless quiet, as the quit always was. */
+static int save_write_ex(int won,int quiet) {
     save_message[0]=0;
     save_t *s=save_build(won);
-    if(!s) return;
+    if(!s) { if(quiet) snprintf(save_message,sizeof(save_message),"Nothing to save yet: game not saved.");return 0; }
     static uint8_t blob[SAVE_MAX_BYTES];
     size_t size=save_pack(s,blob,sizeof(blob));
     free(s);
-    if(!size) { snprintf(save_message,sizeof(save_message),"Game not saved: too much to keep.");return; }
-    loading_show("Saving game","VMU");
+    if(!size) { snprintf(save_message,sizeof(save_message),"Game not saved: too much to keep.");return 0; }
+    if(!quiet) loading_show("Saving game","VMU");
+    int ok=0;
     switch(save_vmu_write(blob,size)) {
-    case SAVE_VMU_OK: snprintf(save_message,sizeof(save_message),won ? "Level complete: saved to VMU." : "Game saved to VMU (%u blocks).",(unsigned)((size+SAVE_FILE_OVERHEAD+SAVE_BLOCK-1)/SAVE_BLOCK));break;
+    case SAVE_VMU_OK: ok=1;snprintf(save_message,sizeof(save_message),won ? "Level complete: saved to VMU." : "Game saved to VMU (%u blocks).",(unsigned)((size+SAVE_FILE_OVERHEAD+SAVE_BLOCK-1)/SAVE_BLOCK));break;
     case SAVE_VMU_NONE: snprintf(save_message,sizeof(save_message),"No VMU: game not saved.");break;
     case SAVE_VMU_FULL: snprintf(save_message,sizeof(save_message),"VMU full: game not saved.");break;
     default: snprintf(save_message,sizeof(save_message),"VMU write failed: game not saved.");break;
     }
+    return ok;
+}
+static void save_write(int won) { (void)save_write_ex(won,0); }
+
+int level_save_for_quit(void) {
+    quit_saved=save_write_ex(0,1);
+    return quit_saved;
 }
 
 const char *level_save_message(void) { return save_message; }
@@ -18306,7 +18322,7 @@ static int campaign_begin_state(unsigned difficulty) {
 int level_campaign(int action,unsigned difficulty,const controls_t *controls,const video_t *video,int music_volume) {
     campaign_error[0]=0;
     loading_error=0;
-    if(action==4) { save_write(0);campaign_free(&campaign);campaign_valid=checkpoint_valid=0;return 0; }
+    if(action==4) { if(!quit_saved) save_write(0);quit_saved=0;campaign_free(&campaign);campaign_valid=checkpoint_valid=0;return 0; }
     campaign_mode=1;int result=-1;
     save_t *loaded=NULL;
     int stale_save=0;
@@ -18434,7 +18450,7 @@ begin_map:
         revert:
         status=forced_status ? forced_status : level_view(name,controls,video,1);
         forced_status=0;
-        if(status==6) { save_write(0);campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0;break; }
+        if(status==6) { if(!quit_saved) save_write(0);quit_saved=0;campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0;break; }
         if(status==1) { result=1;break; }
         if(status==2 || status==3) continue;
         /* status 5: the checkpoint comes back, after a death, a retry or a cinematic skip; game_reverted is then true for the script that resumes (CAMP_P_REVERTED) */

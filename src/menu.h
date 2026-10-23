@@ -196,6 +196,8 @@ typedef struct {
     int remap_row, remap_slot;      /* REMAP page cursor */
     int remap_capture;              /* 1: waiting for the next input to bind (main.c / level.c read the devices) */
     video_t video_pending;          /* PAGE_VIDEO_CONFIRM: setting held until the player chooses its resolution */
+    video_t video_before;           /* the video options as they were when XTREME asked to save and quit (launch_level 8): menu_save_failed puts them back */
+    char video_notice[96];          /* VIDEO page: why XTREME was not applied (the save failed); cleared by the next press */
     int video_confirm, video_confirm_choice; /* Xtreme recommends 320; 0 = proposed resolution, 1 = current resolution */
     int campaign_active, difficulty; /* session only; no settings save migration */
     char help[640];                  /* PAGE_HELP: the screen's text, lines split by '\n' */
@@ -207,13 +209,19 @@ typedef struct {
     video_t video;
     int dirty;                 /* a persistent setting changed; main() saves it and clears the flag */
     int music_enabled, music_volume, effects_enabled;
-    int launch_level;          /* 1 new, 2 resume, 3 checkpoint, 4 abandon, 5 continue the VMU save, 6 DREAMCAST MAGIC (main.c level_gallery), 7 CREDITS (main.c level_credits) */
+    int launch_level;          /* 1 new, 2 resume, 3 checkpoint, 4 abandon, 5 continue the VMU save, 6 DREAMCAST MAGIC (main.c level_gallery), 7 CREDITS (main.c level_credits),
+                                 * 8 SAVE, then abandon: XTREME picked in a running game (the host saves; saved -> it runs 4, not saved -> menu_save_failed and the game goes on) */
     int save_present, save_map, save_difficulty, save_won;   /* a campaign save on the VMU (main.c reads its header): the CAMPAIGN page then offers CONTINUE */
     unsigned previous, direction;
     uint64_t repeat_at;
 } menu_t;
 
 void menu_init(menu_t *menu);
+/* The save a launch_level 8 asked for failed (no VMU, full, nothing to save): the video options go back as they were, the VIDEO page says why (why = the
+ * save's own words) and the game goes on. */
+void menu_save_failed(menu_t *menu, const char *why);
+/* The QUALITY label: video_preset_of with the resolution compared (ignore_res 0) or not (a running game cannot change it, so XTREME at 640x480 still reads XTREME). */
+int video_preset_match(const video_t *v, int ignore_res);
 void menu_sanitize(menu_t *menu);   /* clamp every persistent field to its valid range (used after loading a save) */
 menu_sound_t menu_update(menu_t *menu, unsigned input, uint64_t now);
 /* Finishes a capture: binds the pressed input (CONTROLS_CAPTURE_CLEAR empties the slot, 0 cancels) to the cursor's slot. */

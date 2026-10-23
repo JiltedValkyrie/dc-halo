@@ -645,6 +645,60 @@ int main(void) {
     m.video.res_index = 0; m.video_row = 2;
     tap(&m, INPUT_RIGHT);
     assert(m.page == PAGE_VIDEO && m.video.res_index == VIDEO_RES_DEFAULT);
+    /* A running game (pause menu, campaign_active): the RESOLUTION row does nothing, presets and RESTORE DEFAULTS leave it alone (the user, 2026-10-22) */
+    menu_init(&m); m.page = PAGE_VIDEO; m.campaign_active = 1;
+    m.video.res_index = 0; m.video_row = 2; m.dirty = 0;
+    assert(video_tab_rows[0][2] == VROW_RESOLUTION);
+    assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && tap(&m, INPUT_LEFT) == MENU_SILENT && tap(&m, INPUT_ACCEPT) == MENU_SILENT);
+    assert(m.video.res_index == 0 && !m.dirty && m.page == PAGE_VIDEO && !m.launch_level);
+    m.video.res_index = 1;
+    assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && tap(&m, INPUT_LEFT) == MENU_SILENT && m.video.res_index == 1);
+    m.video.res_index = 0; m.video_row = 0;   /* QUALITY: Balanced at 320x240 still reads BALANCED, the preset keeps 320x240 */
+    video_apply_preset(&m.video, VIDEO_PRESET_DEFAULT); m.video.res_index = 0;
+    assert(video_preset_match(&m.video, 1) == VIDEO_PRESET_DEFAULT && video_preset_match(&m.video, 0) == VIDEO_PRESET_CUSTOM);
+    tap(&m, INPUT_LEFT);
+    assert(video_preset_match(&m.video, 1) == VIDEO_PRESET_PERFORMANCE && m.video.res_index == 0 && m.page == PAGE_VIDEO);
+    tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);
+    assert(video_preset_match(&m.video, 1) == VIDEO_PRESET_FIDELITY && m.video.res_index == 0);
+    m.video.res_index = 1; m.video_row = 4;   /* RESTORE DEFAULTS keeps the running game's resolution */
+    assert(video_tab_rows[0][4] == VROW_DEFAULTS);
+    tap(&m, INPUT_ACCEPT);
+    assert(video_preset_match(&m.video, 1) == VIDEO_PRESET_DEFAULT && m.video.res_index == 1 && m.page == PAGE_VIDEO);
+    m.video.res_index = 0; tap(&m, INPUT_ACCEPT);
+    assert(m.video.res_index == 0);
+    /* XTREME in a running game at 640x480: the warning, then keep (the tier applies, the game stays) */
+    m.video.res_index = 1; m.video_row = 0;
+    video_apply_preset(&m.video, VIDEO_PRESET_FIDELITY); m.video.res_index = 1;
+    tap(&m, INPUT_RIGHT);
+    assert(m.page == PAGE_VIDEO_CONFIRM && m.video_confirm_choice == 0 && m.video.res_index == 1 && !m.launch_level);
+    tap(&m, INPUT_BACK);   /* B: nothing happens */
+    assert(m.page == PAGE_VIDEO && m.video.res_index == 1 && video_preset_match(&m.video, 1) == VIDEO_PRESET_FIDELITY && !m.launch_level);
+    tap(&m, INPUT_RIGHT);
+    tap(&m, INPUT_RIGHT); tap(&m, INPUT_ACCEPT);   /* KEEP CURRENT */
+    assert(m.page == PAGE_VIDEO && m.video.res_index == 1 && !m.launch_level && video_preset_match(&m.video, 1) == VIDEO_PRESET_XTREME);
+    /* ... or continue: the options change, the host is asked to save (launch_level 8), the resolution is 320x240 for the load */
+    m.video.res_index = 1; video_apply_preset(&m.video, VIDEO_PRESET_FIDELITY); m.video.res_index = 1; m.video_row = 0;
+    tap(&m, INPUT_RIGHT);
+    assert(m.page == PAGE_VIDEO_CONFIRM);
+    tap(&m, INPUT_ACCEPT);
+    assert(m.launch_level == 8 && m.video.res_index == 0 && m.video_before.res_index == 1 && video_preset_of(&m.video) == VIDEO_PRESET_XTREME);
+    /* no VMU: the save fails, the options go back, the game stays and the VIDEO page says why; the next press clears it */
+    menu_save_failed(&m, "No VMU: game not saved.");
+    assert(m.launch_level == 0 && m.page == PAGE_VIDEO && m.video.res_index == 1 && video_preset_match(&m.video, 1) == VIDEO_PRESET_FIDELITY);
+    assert(strstr(m.video_notice, "No VMU") != NULL);
+    tap(&m, INPUT_DOWN);
+    assert(m.video_notice[0] == 0);
+    menu_save_failed(&m, "");
+    assert(m.video_notice[0] != 0);
+    /* XTREME while already at 320x240 in a running game: nothing to warn about */
+    menu_init(&m); m.page = PAGE_VIDEO; m.campaign_active = 1;
+    video_apply_preset(&m.video, VIDEO_PRESET_FIDELITY); m.video.res_index = 0;
+    tap(&m, INPUT_RIGHT);
+    assert(m.page == PAGE_VIDEO && m.launch_level == 0 && video_preset_match(&m.video, 1) == VIDEO_PRESET_XTREME && m.video.res_index == 0);
+    /* the main menu with no game in memory keeps every route as before */
+    menu_init(&m); m.page = PAGE_VIDEO; m.video_row = 2; m.video.res_index = 0;
+    tap(&m, INPUT_RIGHT);
+    assert(m.video.res_index == 1);
     /* Long modal help remains reachable; scroll stops at both edges, A/B still resume. */
     menu_init(&m); m.page = PAGE_HELP;
     strcpy(m.help,"one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\neleven\ntwelve");

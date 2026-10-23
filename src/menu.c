@@ -1,6 +1,7 @@
 #include "map.h"
 #include "menu.h"
 #include "campaign.h"
+#include <stdio.h>
 #include <string.h>
 
 static void defaults(menu_t *m) {
@@ -79,10 +80,12 @@ const video_preset_t video_presets[VIDEO_PRESETS] = {
     { 0, VIDEO_DRAW_XTREME, 3, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_SOFT_LIGHT, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1 },
 };
 
-int video_preset_of(const video_t *v) {
+int video_preset_of(const video_t *v) { return video_preset_match(v, 0); }
+
+int video_preset_match(const video_t *v, int ignore_res) {
     for (int i = 0; i < VIDEO_PRESETS; i++) {
         const video_preset_t *p = &video_presets[i];
-        if (v->res_index == p->res_index && v->draw_distance == p->draw_distance && v->object_detail == p->object_detail &&
+        if ((ignore_res || v->res_index == p->res_index) && v->draw_distance == p->draw_distance && v->object_detail == p->object_detail &&
             v->particles == p->particles && v->flash_objects == p->flash_objects && v->detail_distance == p->detail_distance &&
             v->bump_distance == p->bump_distance && v->object_distance == p->object_distance &&
             v->reflection_environment == p->reflection_environment && v->reflection_vehicles == p->reflection_vehicles &&
@@ -184,10 +187,25 @@ static int step_option(int *value, int count, unsigned movement, int accept) {
 }
 
 /* Resolution changes rebuild the PVR, so they wait for the player to leave the game and load again. Xtreme is the one quality tier
- * that recommends 320x240; the player may instead preserve the current resolution. */
+ * that recommends 320x240; the player may instead preserve the current resolution.
+ * A running game (campaign_active; the pause menu and its main menu) never changes resolution (the user, 2026-10-22): every preset and RESTORE DEFAULTS
+ * keeps res_index. The one way in is XTREME's confirmation, whose "accept" saves the game and leaves for the main menu (launch_level 8): the next
+ * load of that save starts the PVR at the new resolution (level.c level_pvr_start). Dreamcast-only: OpenCE has no video-mode change (the Xbox ran
+ * one mode; its video settings, interface/user_interface_controller.c, apply live). */
 static void video_request(menu_t *m, const video_t *next, int xtreme) {
     m->video_pending = *next;
     m->video_confirm_choice = 0;   /* 0 accepts the requested low / high resolution; 1 preserves the current resolution */
+    m->video_notice[0] = 0;
+    if (m->campaign_active) {
+        if (xtreme && next->res_index != m->video.res_index) {
+            m->video_confirm = 1;
+            m->page = PAGE_VIDEO_CONFIRM;
+        } else {
+            m->video_pending.res_index = m->video.res_index;
+            m->video = m->video_pending;
+        }
+        return;
+    }
     if (xtreme && m->video.res_index != 0) {
         m->video_confirm = 1;
         m->page = PAGE_VIDEO_CONFIRM;
@@ -213,6 +231,13 @@ const char *menu_help_line(const char *p, char line[MENU_HELP_COLUMNS + 1]) {
 }
 
 int menu_map_unlocked(unsigned map) { (void)map; return 1; }
+
+void menu_save_failed(menu_t *m, const char *why) {
+    m->video = m->video_before;
+    m->launch_level = 0;
+    m->page = PAGE_VIDEO;
+    snprintf(m->video_notice, sizeof(m->video_notice), "%s", why && why[0] ? why : "The game could not be saved.");
+}
 
 int menu_help_lines(const char *p) {
     int count = 0;
@@ -253,6 +278,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->repeat_at = now + 140;
     }
     m->direction = direction;
+    if (m->page == PAGE_VIDEO && (pressed || movement)) m->video_notice[0] = 0;
     if (m->page == PAGE_HELP) {   /* a modal screen: A or B closes it (the player_help widget's single button) */
         int last = menu_help_lines(m->help) - MENU_HELP_VISIBLE;
         if (last < 0) last = 0;
@@ -275,6 +301,13 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             return MENU_BACK;
         }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->campaign_active && !m->video_confirm_choice) {   /* XTREME at 320x240 in a running game: save, then the main menu; the save's load applies it */
+            m->video_before = m->video;
+            m->video = m->video_pending;
+            m->launch_level = 8;
+            m->page = PAGE_VIDEO;
+            return MENU_ACCEPT;
+        }
         if (m->video_confirm_choice) m->video_pending.res_index = m->video.res_index;
         m->video = m->video_pending;
         m->page = PAGE_VIDEO;
@@ -437,7 +470,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     if (m->page == PAGE_VIDEO) {
         switch (video_tab_rows[m->video_tab][*row]) {   /* the row's id (menu.h video_row_id_t), whichever tab it is on */
             case VROW_QUALITY: {   /* preset: LEFT/RIGHT step and stop at the ends, A cycles and wraps; from CUSTOM either way gives Balanced */
-                int current = video_preset_of(&m->video), next;
+                int current = video_preset_match(&m->video, m->campaign_active), next;
                 if (current == VIDEO_PRESET_CUSTOM) next = VIDEO_PRESET_DEFAULT;
                 else {
                     next = current + ((movement & INPUT_LEFT) ? -1 : 1);
@@ -453,7 +486,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             }
             case VROW_WIDESCREEN: m->video.widescreen ^= 1; break;
             case VROW_RESOLUTION: {
-                if (!horizontal) return MENU_SILENT;
+                if (!horizontal || m->campaign_active) return MENU_SILENT;   /* locked in a running game: no key does anything */
                 int index = m->video.res_index + ((movement & INPUT_RIGHT) ? 1 : -1);
                 if (index < 0 || index >= VIDEO_RES_COUNT) return MENU_SILENT;
                 video_t pending = m->video;
