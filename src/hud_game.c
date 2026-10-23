@@ -27,7 +27,8 @@ typedef struct { uint32_t index; uint8_t *data; uint32_t size; } blob_t;
 typedef hud_spr_sheet_t sheet_t;
 typedef hud_spr_meter_t meter_t;
 typedef hud_pip_t pip_t;   /* a meter threshold's band, 0..1 of the sprite */
-typedef struct { int icon; char text[40]; } dc_run_t;   /* icon < 0: text, may hold '\n' */
+#define RUN_TEXT 160   /* the longest message run of any map is 139 characters (a30 dia_evade): a run was cut at 39 */
+typedef struct { int icon; char text[RUN_TEXT]; } dc_run_t;   /* icon < 0: text, may hold '\n' */
 
 static blob_t blobs[MAX_BLOBS];
 static int blob_count;
@@ -652,7 +653,7 @@ static float draw_runs(const dc_run_t *runs, int count, float x0, float y, uint3
             const char *s = runs[i].text, *seg = s;
             for (;; s++) {
                 if (*s == '\n' || !*s) {
-                    char buf[48];
+                    char buf[RUN_TEXT];
                     size_t len = (size_t)(s - seg);
                     if (len >= sizeof(buf)) len = sizeof(buf) - 1;
                     memcpy(buf, seg, len); buf[len] = 0;
@@ -870,7 +871,7 @@ int hud_game_message_text(int index, char *out, int cap) {
     int n = hud_message_find(hmt, size, name, runs, 12), k = 0;
     for (int i = 0; i < n && k < cap - 1; i++) {
         if (runs[i].icon >= 0) continue;
-        char piece[96];
+        char piece[RUN_TEXT];
         to_ascii(runs[i].text, runs[i].length, piece, sizeof(piece));
         const char *p = piece;
         if (k == 0 && p[0] == '>') { p++; while (*p == ' ') p++; }   /* the » marker of the objective messages */
