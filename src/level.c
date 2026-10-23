@@ -1264,6 +1264,7 @@ static void lm_layer_upload(void);
 static void lm_layer_free(void);
 static int preload_scene_model_data(unsigned scene, unsigned bsp);
 static void shadow_proxy_attach_all(void);   /* below with the models: the characters' shadow proxies, after the mover */
+static void shadow_proxy_sync(void);
 
 static int actor_move_slot(void *user,int slot,float pos[3],const float delta[3]);   /* below, with actor_move */
 static float ai_body_trace_actor(void *user,const gameplay_actor_t *actor,const float a[3],const float b[3]);
@@ -3482,6 +3483,7 @@ typedef struct {
     uint8_t foot[2];            /* shadow_pick_feet: its feet nodes for the FAIRY foot shadows (SHADOW_NO_FOOT none), from the bind node spheres */
     shadow_proxy_t proxy;        /* the shadow proxy row of this model (shadow_proxy.pak), nv 0: none (shadow_proxy_attach) */
     uint8_t *proxy_row;          /* its heap copy (proxy points into it), freed with the model */
+    uint8_t proxy_tried;         /* shadow_proxy_attach already looked for a row (a model with none is not searched again until the value changes) */
     uint8_t shadow_crew, shadow_johnson, shadow_hostile, shadow_lifepod;   /* shadow_model_flags: SHADOW_CREW_*, cinematics\johnson, an enemy model, the lifepod (shadow.h shadow_actor_t) */
     uint8_t shadow_hero;        /* shadow_hero_kind: 1 Keyes (the captain), 2 marine_armored (Johnson with placement variant 100); the Chief is m->chief */
     uint8_t card_tried;         /* impostors.pak looked up (load_cards) */
@@ -3537,13 +3539,15 @@ typedef struct {
  * mesh (ws_capture) and never fails a model, texture or animation load. The row is freed with the model (free_model). */
 #define SHADOW_PROXY_RESERVE (64u << 10)
 #define SHADOW_PROXY_ROW_MAX 8192u
+static uint8_t shadow_mesh_mode;   /* (declared again with its values below) */
 static uint8_t shadow_proxy_ready;
 static uint32_t shadow_proxy_taken, shadow_proxy_declined;
 static void shadow_proxy_attach(model_t *m) {
     memset(&m->proxy, 0, sizeof(m->proxy));
     free(m->proxy_row);
     m->proxy_row = NULL;
-    if (!shadow_proxy_ready || !m->character) return;
+    if (!shadow_proxy_ready || !shadow_mesh_mode || !m->character) return;   /* only WORLD SERIES / CALIBUR draw a mesh shadow: every other value pays no RAM */
+    m->proxy_tried = 1;
     FILE *f = fopen(map_file("shadow_proxy.pak"), "rb");
     if (!f) return;
     uint8_t head[12];
@@ -3640,11 +3644,27 @@ typedef struct { uint16_t model; float pos[3], r[9]; } held_card_t;
 static held_card_t held_cards[GP_MAX_ACTORS + GP_MAX_PICKUPS];   /* the actors' weapons, then the dropped ones (draw_held_cards) */
 static uint32_t held_count;
 static uint32_t model_count;
+/* The pause menu changed OBJECT SHADOWS (video_apply_options already moved shadow_mesh_mode): onto WORLD SERIES / CALIBUR the loaded characters take their rows (the same heap check;
+ * a model searched already is not searched again), off it every row goes back to the heap. No level reload. */
+static void shadow_proxy_sync(void) {
+    if (!shadow_proxy_ready) return;
+    for (uint32_t i = 0; i < model_count; i++) {
+        model_t *m = &models[i];
+        if (shadow_mesh_mode) {
+            if (!m->proxy_tried) shadow_proxy_attach(m);
+        } else if (m->proxy_tried || m->proxy_row) {
+            free(m->proxy_row);
+            m->proxy_row = NULL;
+            memset(&m->proxy, 0, sizeof(m->proxy));
+            m->proxy_tried = 0;
+        }
+    }
+}
 /* After the mover (the last big load): every character model already loaded takes its row; later model loads (a cutscene scene's) attach as they load. */
 static void shadow_proxy_attach_all(void) {
     shadow_proxy_ready = 1;
     shadow_proxy_taken = shadow_proxy_declined = 0;
-    for (uint32_t i = 0; i < model_count; i++) shadow_proxy_attach(&models[i]);
+    for (uint32_t i = 0; i < model_count; i++) if (!models[i].proxy_tried) shadow_proxy_attach(&models[i]);
     if (shadow_proxy_taken || shadow_proxy_declined)
         printf("Shadow proxies: %lu taken, %lu declined (free RAM %lu KB)\n", (unsigned long)shadow_proxy_taken, (unsigned long)shadow_proxy_declined, (unsigned long)(sys_free_ram() / 1024));
 }
@@ -13787,6 +13807,7 @@ static int resident_pause(void) {
     /* The video mode (resolution) changes the PVR set-up, so it applies when the next level or cutscene starts; the other video
      * options apply on every resume without a stall. */
     video_apply_options(&pause_menu->video);
+    shadow_proxy_sync();   /* OBJECT SHADOWS may have moved onto or off WORLD SERIES / CALIBUR: the proxy rows follow, no reload */
     if (bump_far <= 0.0f && textures) {
         /* Both TA banks can still reference VRAM after pvr_wait_ready. Drain
          * before freeing, reset tried so OFF -> ON can upload again. */
