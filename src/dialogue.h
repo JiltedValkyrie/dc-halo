@@ -1,5 +1,6 @@
 #ifndef DCE_DIALOGUE_H
 #define DCE_DIALOGUE_H
+#include <stddef.h>
 #include <stdint.h>
 
 enum { DIALOGUE_OK = 0, DIALOGUE_MISSING = -1, DIALOGUE_INVALID = -2,
@@ -46,6 +47,9 @@ uint32_t dialogue_music_take_finished(void);
 void dialogue_music_kill(void); /* immediate, no stop tail; scene/resource transition */
 void dialogue_set_volumes(int voice, int music); /* master levels 0..255 */
 void dialogue_poll(void); /* once/frame, including pause/loading screens */
+/* The stream diagnostics as two VERBOSE rows, 0 and 1 (src/audio_diag.h): ring margin, underruns, late polls, refills KOS asked too early, disc time in a
+ * refill, volume writes. Real hardware, where a ring that runs dry is a crackle or a jump in level; emulators never show it. Returns the length. */
+size_t dialogue_diag_line(int row, char *out, size_t size);
 /* Current voice permutation's OpenCE 30 Hz mouth curve, scaled 0..1. */
 float dialogue_mouth_aperture(void);
 /* OpenCE nondialog_gain (sound_manager.c :3429-3443): 1.0, moving toward 0.7 at 0.03 a game tick while a scripted dialogue class sound plays (the index entry's pak

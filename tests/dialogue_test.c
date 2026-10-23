@@ -240,6 +240,40 @@ int main(int argc, char **argv) {
         assert(dialogue_play(12, 255) == DIALOGUE_OK && !channels[0].spatial && channels[0].fade == 1.0f && channels[0].pan == 128 && volumes[0] == near_volume);
         dialogue_stop();
     }
+    /* real hardware diagnostics (audio_diag.h): the wall-clock model of the ring, the underrun that no emulator shows, the rows */
+    {
+        adiag_reset(&diag);
+        underrun_lines = 0;
+        dialogue_set_volumes(255, 255);
+        assert(dialogue_play(12, 255) == DIALOGUE_OK && !channels[1].active);
+        assert(diag.starts == 1 && channels[0].dg.keyed && channels[0].dg.fed_samples == 32768 && adiag_ring_ms(&channels[0].dg) == 4096);   /* the prefill fed the whole ring: 32768 samples at 8000 Hz */
+        assert(adiag_margin_ms(&channels[0].dg, clock_ms) == 4096);
+        const unsigned skipped = diag.vol_skipped;
+        dialogue_set_volumes(255, 255);
+        assert(diag.vol_skipped == skipped + 1);   /* the same volume is not sent again */
+        clock_ms += 30; dialogue_poll();
+        assert(diag.polls == 1 && diag.dry_polls == 0 && diag.margin_min_ms == 4066 && diag.episodes == 0);   /* a healthy poll */
+        int refilled = 0;
+        assert(fill(channels[0].handle, 8192, &refilled) == channels[0].buffer && refilled == 8192);
+        assert(diag.refills == 1 && diag.early_refills == 1 && channels[0].dg.fed_samples == 32768 + 16384);   /* KOS asked with 4066 of 4096 ms still buffered: a bogus play position */
+        channels[0].dg.fed_samples = 0;            /* nothing arrived: the AICA is playing stale data */
+        clock_ms += 10; dialogue_poll();
+        assert(diag.dry_polls == 1 && diag.episodes == 1 && diag.margin_min_ms == -40 && channels[0].dg.in_deficit);
+        clock_ms += 10; dialogue_poll();
+        assert(diag.dry_polls == 2 && diag.episodes == 1 && diag.margin_min_ms == -50 && underrun_lines == 1);   /* one run, counted once, printed once */
+        char row[160];
+        assert(dialogue_diag_line(0, row, sizeof(row)) > 0 && strstr(row, "AUDIO 1 live") && strstr(row, "margin min -50 ms") && strstr(row, "dry 2 (1 runs)"));
+        assert(dialogue_diag_line(1, row, sizeof(row)) > 0 && strstr(row, "gap max 10") && strstr(row, "steals 0"));
+        assert(dialogue_play(12, 255) == DIALOGUE_BUSY);
+        assert(dialogue_play_over(12, 255) == DIALOGUE_OK && diag.steals == 0 && diag.starts == 2);   /* the same sound again: stops its twin first, no steal */
+        dialogue_stop();
+        assert(dialogue_play_over(13, 255) == DIALOGUE_OK && dialogue_play_over(14, 255) == DIALOGUE_OK);
+        assert(dialogue_music_start(20, 255) == DIALOGUE_OK && dialogue_music_start(21, 255) == DIALOGUE_OK);
+        const unsigned steals = diag.steals;
+        assert(dialogue_play_over(15, 255) == DIALOGUE_OK && diag.steals == steals + 1);   /* all four busy: the line took a loop's stream */
+        dialogue_stop(); dialogue_music_kill();
+        assert(!live_streams());
+    }
     assert(dialogue_init(argv[1]) == DIALOGUE_OK && live == 1);
     assert(dialogue_play(12, 255) == DIALOGUE_OK);
     for (int i = 0; i < 16; ++i) assert(dialogue_enqueue(13, 200) == DIALOGUE_OK);

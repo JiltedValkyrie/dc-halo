@@ -4,6 +4,7 @@
 #ifndef HALO_SFX_H
 #define HALO_SFX_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* AICA sound RAM is 2048 KB; the KOS driver image takes the first 192 KB (AICA_RAM_START 0x30000). The runtime budget is
@@ -69,6 +70,9 @@ void sfx_loop_set_pitch(int chan, int pitch256);          /* target playback rat
 void sfx_loop_stop(int chan);                              /* ramps to 0 over a few updates, then keys off and frees the channel */
 void sfx_loop_kill(int chan);                              /* immediate key off (scene change, pause teardown) */
 uint32_t sfx_loop_count(void);                             /* live loops, including ones still fading out */
+/* One VERBOSE row (audio_diag.h): plays per second, voices at once against the channels left to KOS's round robin (a play past that cuts a sound off), loop
+ * packets per second. Real hardware diagnosis. Returns the length. */
+size_t sfx_diag_line(char *out, size_t size);
 int sfx_loop_update(void);                                 /* once per 30 Hz tick; at most SFX_LOOP_PACKETS_PER_TICK packets; returns packets sent */
 
 #endif

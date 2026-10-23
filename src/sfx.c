@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "audio_diag.h"
 #include "sfx.h"
 #include "dialogue.h"
 #include "loading.h"
@@ -29,6 +30,7 @@ static void hw_stop_all(void) { snd_sfx_stop_all(); }
 static int hw_chn_alloc(void) { return snd_sfx_chn_alloc(); }
 static void hw_chn_free(int chan) { snd_sfx_chn_free(chan); }
 static uint32_t hw_reserved_bytes(void) { return dialogue_aica_reserved_bytes(); }
+static uint64_t hw_now_ms(void) { return timer_ms_gettime64(); }
 /* Looping voice on an allocated channel. loopend is the exact sample count (AICA loop registers are 16 bit). */
 static int hw_loop_play(int chan, sfxhnd_t h, int vol, int pan, uint32_t rate, uint32_t loopend) {
     sfx_play_data_t d;
@@ -62,8 +64,13 @@ static void hw_chan_freq(int chan, int hz) {
     ch->freq = (uint32_t)hz;
     snd_sh4_to_aica(tmp, cmd->size);
 }
-#elif !defined(SFX_HW_HAS_FREQ)
+#else
+#ifndef SFX_HW_HAS_FREQ
 static void hw_chan_freq(int chan, int hz) { (void)chan; (void)hz; }   /* a host test that does not model pitch */
+#endif
+#ifndef SFX_HW_HAS_NOW
+static uint64_t hw_now_ms(void) { return 0; }   /* a host test that does not model time: the voice demand rows stay empty */
+#endif
 #endif
 
 #define FLAG_UNPLAYABLE 1u   /* index flags: SFX_ENTRY_UNPLAYABLE / SFX_ENTRY_LOOP in sfx.h */
@@ -98,6 +105,20 @@ static uint32_t loop_rr;
 static int current_area = -1;
 static uint32_t resident, tick, rng = 12345;
 
+/* Real hardware diagnostics (audio_diag.h, docs/AUDIO.md "Real hardware: stream margins"). KOS plays a one-shot on the next channel of a round robin over the 64 AICA
+ * channels that snd_sfx_chn_alloc has not taken (the four dialogue streams, every loop) without asking whether that channel is still sounding: the one it takes
+ * is cut off. voices = sounds whose clip has not ended (the clip's own duration from its start); free = the channels left to the round robin; steals = plays
+ * that found no more voices than free. A cut sound is a click, and it is the music and dialogue the listener has left. */
+#define SFX_DIAG_VOICES 64
+static struct {
+    adiag_rate_t plays, packets;
+    uint64_t end_ms[SFX_DIAG_VOICES];
+    uint32_t peak_voices, steals, plays_total;
+} sdiag;
+
+static unsigned diag_free_channels(void);
+static void diag_note_play(uint32_t id);
+
 static uint32_t next_random(void) {
     rng = rng * 1664525u + 1013904223u;
     return rng >> 8;
@@ -113,6 +134,7 @@ uint32_t sfx_budget_bytes(void) {
 
 int sfx_init(void) {
     sfx_shutdown();
+    memset(&sdiag, 0, sizeof(sdiag));
     char index_path[64];
     snprintf(index_path, sizeof(index_path), "%s/sfx/sfx_index.bin", map_root());
     FILE *f = fopen(index_path, "rb");
@@ -403,6 +425,7 @@ int sfx_play_entry(uint32_t id, int volume, int pan) {
     slots[id].used = ++tick;
     if (volume < 0) volume = 0; else if (volume > 255) volume = 255;
     if (pan < 0) pan = 0; else if (pan > 255) pan = 255;
+    diag_note_play(id);
     return hw_play(slots[id].handle, volume, pan);
 }
 
@@ -580,7 +603,38 @@ int sfx_loop_update(void) {
             packets++;
         }
     }
+    if (packets) adiag_rate_add(&sdiag.packets, hw_now_ms(), (uint32_t)packets);
     return packets;
+}
+
+static unsigned diag_free_channels(void) {
+    const unsigned taken = (hw_reserved_bytes() ? 4u : 0u) + sfx_loop_count();   /* the four dialogue streams hold a channel each from dialogue_init on */
+    return taken >= 64u ? 0u : 64u - taken;
+}
+
+static void diag_note_play(uint32_t id) {
+    const uint64_t now = hw_now_ms();
+    const uint32_t ms = entries[id].rate ? (uint32_t)((uint64_t)entries[id].samples * 1000u / entries[id].rate) : 0;
+    unsigned voices = 1, slot = 0;   /* this sound counts */
+    for (unsigned i = 0; i < SFX_DIAG_VOICES; i++) {
+        voices += sdiag.end_ms[i] > now;
+        if (sdiag.end_ms[i] < sdiag.end_ms[slot]) slot = i;
+    }
+    if (voices > sdiag.peak_voices) sdiag.peak_voices = voices;
+    if (voices > diag_free_channels()) sdiag.steals++;
+    sdiag.end_ms[slot] = now + ms;
+    sdiag.plays_total++;
+    adiag_rate_add(&sdiag.plays, now, 1);
+}
+
+/* The VERBOSE row of the sound effects (level.c verbose_build). */
+size_t sfx_diag_line(char *out, size_t size) {
+    if (!out || !size) return 0;
+    int n = snprintf(out, size, "SFX %u plays %u/s (pk %u)  voices pk %u of %u free  steals %u  loops %u  pkts %u/s (pk %u)", (unsigned)sdiag.plays_total,
+                     (unsigned)sdiag.plays.last, (unsigned)sdiag.plays.peak, (unsigned)sdiag.peak_voices, diag_free_channels(), (unsigned)sdiag.steals,
+                     (unsigned)sfx_loop_count(), (unsigned)sdiag.packets.last, (unsigned)sdiag.packets.peak);
+    if (n < 0) { out[0] = 0; return 0; }
+    return (size_t)n < size ? (size_t)n : size - 1;
 }
 
 uint32_t sfx_duration_ms(uint32_t tag_index) {

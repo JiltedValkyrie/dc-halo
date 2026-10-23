@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "audio_diag.h"
 #include "dialogue.h"
 #include "map.h"
 #include "spatial.h"
@@ -54,6 +55,7 @@ typedef struct {
     float min_distance, max_distance, fade;
     int pan, sent_volume;       /* the AICA pan (128 centre) and volume last sent, -1 none */
     uint64_t born;              /* when the sound (not each loop restart) started: the oldest of equal priority is the one a newcomer replaces */
+    adiag_stream_t dg;          /* the wall-clock model of this stream's AICA ring (audio_diag.h) */
     uint8_t buffer[CHANNEL_BYTES * 2] __attribute__((aligned(32)));
 } channel_t;
 enum { CH_FREE = 0, CH_VOICE, CH_LOOP };
@@ -67,6 +69,8 @@ _Static_assert(sizeof(loop_t) == 24, "DCDL loop layout");
  * loops, x20 cut 5 lines, docs/AUDIO.md "Cutscene audio"). */
 #define STREAMS 4
 static channel_t channels[STREAMS];
+static adiag_t diag;          /* real hardware diagnostics, shown on the VERBOSE rows (dialogue_diag_line) */
+static unsigned underrun_lines;
 static void *index_blob;
 static entry_t *entries;
 static loop_t *loops;
@@ -159,8 +163,9 @@ static void apply_volume(unsigned channel) {
         volume = volume * c->track_gain / 256;
         if (!(c->entry->pak & PAK_DIALOGUE)) volume = (int)((float)volume * duck + 0.5f);   /* every class but the dialogue ones is scaled by the ducking */
         volume = (int)((float)volume * c->fade + 0.5f);   /* the distance fade of a spatialized line */
-        if (volume == c->sent_volume) return;
+        if (volume == c->sent_volume) { adiag_volume(&diag, 0, 0); return; }
         c->sent_volume = volume;
+        adiag_volume(&diag, timer_ms_gettime64(), 1);
         snd_stream_volume(c->handle, volume);
     }
 }
@@ -201,6 +206,7 @@ static void *fill(snd_stream_hnd_t handle, int bytes, int *received) {
     uint32_t want = c->entry->size - c->position;
     uint32_t capacity = (uint32_t)bytes * c->entry->channels;
     if (want > capacity) want = capacity;
+    const uint64_t read_start = timer_ms_gettime64();   /* the disc read is the part of a refill that can stall the frame (audio_diag.h) */
     size_t got = fread(c->buffer, 1, want, c->file);
     c->position += (uint32_t)got;
     if (got != want) c->failed = 1;
@@ -219,6 +225,11 @@ static void *fill(snd_stream_hnd_t handle, int bytes, int *received) {
         memset(c->buffer + got, 0x08, (size_t)bytes - got);
     }
     *received = bytes;
+    {   /* diagnostics: a refill after the key-on is measured with the ring as it was when KOS asked, then the bytes count as fed */
+        const uint64_t now = timer_ms_gettime64();
+        if (c->dg.keyed) adiag_refill(&diag, &c->dg, read_start, (uint32_t)(now - read_start));
+        adiag_stream_fed(&c->dg, (uint32_t)bytes);
+    }
     return c->buffer;
 }
 
@@ -247,6 +258,7 @@ static int start_channel(unsigned channel, uint32_t tag, int volume, int track_g
         fclose(file);
         return last_error = DIALOGUE_INVALID;
     }
+    if (c->active) diag.steals++;   /* a sound replaces one that still plays (a higher priority newcomer, or the same tag started again) */
     stop_channel(c);
     c->entry = entry;
     c->file = file;
@@ -261,6 +273,9 @@ static int start_channel(unsigned channel, uint32_t tag, int volume, int track_g
     c->pan = 128;               /* snd_stream_start sets the centre */
     c->sent_volume = -1;
     c->active = 1;
+    adiag_stream_begin(&c->dg, entry->rate, CHANNEL_BYTES * 2u);   /* the prefill inside snd_stream_start_adpcm feeds it */
+    diag.starts++;
+    if (!fresh) diag.restarts++;
     snd_stream_queue_enable(c->handle);
     snd_stream_start_adpcm(c->handle, entry->rate, 0);
     apply_volume(channel);
@@ -268,6 +283,7 @@ static int start_channel(unsigned channel, uint32_t tag, int volume, int track_g
     if (fresh) c->born = c->start;
     c->end = c->start + duration(entry);
     snd_stream_queue_go(c->handle);
+    adiag_stream_key(&c->dg, c->start);
     if (c->failed) { stop_channel(c); return last_error = DIALOGUE_IO_ERROR; }
     return last_error = DIALOGUE_OK;
 }
@@ -358,6 +374,8 @@ int dialogue_init(const char *base_dir) {
         }
     }
     rng = 12345;
+    adiag_reset(&diag);
+    underrun_lines = 0;
     voice_master = music_master = 255;
     duck = 1.0f;
     duck_at = 0;
@@ -461,7 +479,7 @@ void dialogue_spatial_update(const float eye[3], const float forward[3], const f
             c->muted = fade == 0.0f;
         }
         if (fade != c->fade) { c->fade = fade; apply_volume(i); }
-        if (pan - c->pan >= 3 || c->pan - pan >= 3) { c->pan = pan; snd_stream_pan(c->handle, pan, pan); }   /* mono: the first value is the stream's pan */
+        if (pan - c->pan >= 3 || c->pan - pan >= 3) { c->pan = pan; diag.pan_writes++; snd_stream_pan(c->handle, pan, pan); }   /* mono: the first value is the stream's pan */
     }
 }
 
@@ -606,9 +624,35 @@ void dialogue_set_volumes(int voice, int music) {
     if (initialized) for (unsigned i = 0; i < STREAMS; ++i) apply_volume(i);
 }
 
+static unsigned live_streams(void) {
+    unsigned n = 0;
+    for (unsigned i = 0; i < STREAMS; ++i) n += channels[i].active;
+    return n;
+}
+
+/* One stream's snd_stream_poll with the diagnostics around it (audio_diag.h): the margin is read BEFORE the poll refills it, so a hole is not hidden by
+ * the refill that fills it. Prints once per underrun on the serial port. */
+static int poll_stream(channel_t *c) {
+    const uint64_t t0 = timer_ms_gettime64();
+    const uint32_t gap = c->dg.last_poll_ms && t0 >= c->dg.last_poll_ms ? (uint32_t)(t0 - c->dg.last_poll_ms) : 0;
+    const uint32_t runs = diag.episodes;
+    adiag_poll(&diag, &c->dg, t0);
+    if (diag.episodes != runs && underrun_lines++ < 24)
+        printf("Dialogue: UNDERRUN %s stream tag %lu: the AICA ran %d ms past its data, %lu ms since the last poll, longest fill %lu ms, %u streams live\n",
+               c->kind == CH_LOOP ? "music" : "voice", (unsigned long)(c->entry ? c->entry->tag : 0), (int)-adiag_margin_ms(&c->dg, t0), (unsigned long)gap,
+               (unsigned long)diag.fill_ms_max, live_streams());
+    const int result = snd_stream_poll(c->handle);
+    adiag_poll_time(&diag, (uint32_t)(timer_ms_gettime64() - t0));
+    return result;
+}
+
+/* The VERBOSE rows of the streams, row 0 and 1 (level.c verbose_build). */
+size_t dialogue_diag_line(int row, char *out, size_t size) { return adiag_format(&diag, initialized ? live_streams() : 0, row, out, size); }
+
 void dialogue_poll(void) {
     if (!initialized) return;
     uint64_t now = timer_ms_gettime64();
+    const uint64_t frame_start = now;
     update_duck(now);
     for (unsigned i = 0; i < STREAMS; ++i) {
         channel_t *c = &channels[i];
@@ -637,7 +681,7 @@ void dialogue_poll(void) {
                     music_tag[k] = NO_TAG;
                 }
             }
-        } else if (snd_stream_poll(c->handle) < 0 || c->failed) {
+        } else if (poll_stream(c) < 0 || c->failed) {
             /* Diagnosis only (x10 cutscene music dropout): why a stream died, and how far into its clip. */
             printf("Dialogue: %s stream stopped early (failed %d) tag %lu at %lu of %lu ms\n", c->kind == CH_LOOP ? "music" : "voice", c->failed,
                    (unsigned long)(c->entry ? c->entry->tag : 0), (unsigned long)(now - c->start), (unsigned long)(c->end - c->start));
@@ -651,6 +695,7 @@ void dialogue_poll(void) {
         if (dialogue_play_over(voice_queue[slot].tag, voice_queue[slot].volume) < 0)
             queue_read = queue_write; /* explicit error; do not stall forever on missing data */
     }
+    adiag_frame_time(&diag, (uint32_t)(timer_ms_gettime64() - frame_start));
 }
 
 int dialogue_last_error(void) { return last_error; }
