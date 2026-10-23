@@ -1,7 +1,7 @@
 /* tests/menu_layout_test <fonts.pak>: the list + card layout rules with the real fonts, measured on what the pages draw (a recording sink):
  *  - a list row whose values do not all fit beside its label shows its value on a second line, right aligned, small, in the value colour, in EVERY state (OBJECT SHADOWS:
  *    all nine); a row whose values all fit stays one line; no second line touches the next row; the window of mixed height rows keeps the selected row whole;
- *  - the chips of the card are ONE row, inside the card's inner width, never wrapped, on every row of every VIDEO tab at every preset, at 640 x 480 and 768 x 480 WIDE;
+ *  - the chips of the card are ONE row, or TWO when one would shrink them, inside the card's inner width, on every row of every VIDEO tab at every preset, at 640 x 480 and 768 x 480 WIDE;
  *  - the vertical centring: chevrons, chips and the selected bar sit within 1 pixel of the middle of the CAPITALS of their text (measured on the font's own glyphs). */
 #include <stdio.h>
 #include <stdlib.h>
@@ -143,12 +143,13 @@ int main(int argc, char **argv) {
                     draw(&m);
                     rows_checked++;
                     /* chips: rects in the card area under the value line, coloured as chips */
-                    int chip_y = -1, chips = 0;
+                    int chip_y = -1, chip_y2 = -1, chips = 0;
                     for (int i = 0; i < rect_count; i++) {
                         const rect_t *r = &rects[i];
                         if ((r->argb == MW_ACCENT || r->argb == 0x99324858u) && r->x >= MD_CARD_X - 1 && r->h >= 12 && r->h <= 18 && r->w > 8) {
                             if (chip_y < 0) chip_y = r->y;
-                            CHECK(r->y == chip_y);                                              /* one row: never wrapped */
+                            else if (r->y != chip_y && chip_y2 < 0) chip_y2 = r->y;
+                            CHECK(r->y == chip_y || r->y == chip_y2);                           /* at most two rows */
                             CHECK(r->x >= MD_CARD_X && r->x + r->w <= MD_CARD_R);                /* inside the card's inner width */
                             chips++;
                             /* the text inside it is centred on its capitals within 1 px */
@@ -199,7 +200,7 @@ int main(int argc, char **argv) {
     fprintf(stderr, "menu_layout: chips %d, chevron pairs %d, bars %d checked, worst centring error %.2f px\n", n_chips_checked, n_chevrons_checked, n_bars_checked, worst_dev);
     CHECK(n_chips_checked > 100 && n_chevrons_checked > 100 && n_bars_checked > 100);
     fprintf(stderr, "menu_layout: %d rows checked, the narrowest chip text is drawn at %d %%\n", rows_checked, worst_scale);
-    CHECK(worst_scale >= 70);
+    CHECK(worst_scale == 100);   /* two rows before ever shrinking the text */
 
     /* --- the other pages with a second line (CONTROL SCHEME, the campaign's LEVEL) and the tab strip chevrons / help chips centring */
     menu_init(&m);

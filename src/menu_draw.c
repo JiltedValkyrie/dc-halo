@@ -115,17 +115,37 @@ static void list_rows(const page_t *p, const list_item_t *items, int count, int 
     }
 }
 
-/* The chips of a card in ONE row, never wider than the card (names stay): at the normal size and spacing if they fit, else tighter, else the small font narrowed (the
- * frame draws it scaled, the HUD path through hud_small_text_scaled). 0 when even the smallest does not fit: the row is not drawn. */
+/* The chips of a card: ONE row at the normal size when they fit; else up to TWO rows at the normal size (the first rows hold as many as fit, balanced so the
+ * second is not a lone chip), tightening only when two rows still do not fit; the small font narrowed on one row is the last resort. The names stay whole (the
+ * frame draws the scaled font scaled, the HUD path through hud_small_text_scaled). 0 when nothing fits: the row is not drawn. */
 #define CHIPS_MAX 12
-typedef struct { int scale, pad, gap, width[CHIPS_MAX]; } chip_row_t;
+typedef struct { int scale, pad, gap, rows, split, width[CHIPS_MAX]; } chip_row_t;   /* split: the index of the first chip of the second row */
+static int chip_run(const chip_row_t *row, int from, int to) {   /* the width of chips [from, to) with the row's padding and gap */
+    int total = 0;
+    for (int i = from; i < to; i++) total += row->width[i] + 2 * row->pad + (i > from ? row->gap : 0);
+    return total;
+}
 static int chip_row_fit(const mw_sink_t *s, const char *const *names, int count, chip_row_t *row) {
-    static const struct { int scale, pad, gap; } tries[] = { { 100, 3, 14 }, { 100, 3, 8 }, { 90, 3, 6 }, { 80, 2, 5 }, { 70, 2, 4 } };
+    static const struct { int scale, pad, gap, rows; } tries[] = {
+        { 100, 3, 14, 1 }, { 100, 3, 8, 1 },                                   /* one row, as before */
+        { 100, 3, 8, 2 }, { 90, 3, 6, 2 }, { 80, 2, 5, 2 },                    /* two rows before shrinking a single row */
+        { 90, 3, 6, 1 }, { 80, 2, 5, 1 }, { 70, 2, 4, 1 } };
     if (count > CHIPS_MAX) return 0;
     for (unsigned t = 0; t < sizeof(tries) / sizeof(tries[0]); t++) {
-        int total = (count - 1) * tries[t].gap;
-        for (int i = 0; i < count; i++) { row->width[i] = tw(s, MW_FONT_SMALL, names[i], tries[t].scale); total += row->width[i] + 2 * tries[t].pad; }
-        if (total <= CARD_W) { row->scale = tries[t].scale; row->pad = tries[t].pad; row->gap = tries[t].gap; return 1; }
+        row->scale = tries[t].scale; row->pad = tries[t].pad; row->gap = tries[t].gap; row->rows = tries[t].rows; row->split = count;
+        for (int i = 0; i < count; i++) row->width[i] = tw(s, MW_FONT_SMALL, names[i], tries[t].scale);
+        if (tries[t].rows == 1) {
+            if (chip_run(row, 0, count) <= CARD_W) return 1;
+            continue;
+        }
+        int best = -1, best_worst = 0;   /* the split that fits both rows and leaves the narrower widest row */
+        for (int k = 1; k < count; k++) {
+            const int a = chip_run(row, 0, k), b = chip_run(row, k, count);
+            if (a > CARD_W || b > CARD_W) continue;
+            const int worst = a > b ? a : b;
+            if (best < 0 || worst < best_worst) { best = k; best_worst = worst; }
+        }
+        if (best > 0) { row->split = best; return 1; }
     }
     return 0;
 }
@@ -170,23 +190,24 @@ static void card_draw(const page_t *p, const card_t *c) {
         y += 12 + 26 * (n > 0 ? n : 1);
     } else y += 4;
     chip_row_t row;
-    if (c->options && c->option_count > 1 && chip_row_fit(s, c->options, c->option_count, &row)) {   /* a chip per choice in ONE row; the current one lit */
-        int x = CARD_X;
+    if (c->options && c->option_count > 1 && chip_row_fit(s, c->options, c->option_count, &row)) {   /* a chip per choice in one or two rows; the current one lit */
         const int box = mw_cap_height(MW_FONT_SMALL, row.scale) + 7;
+        int x = CARD_X, line = 0;
         for (int i = 0; i < c->option_count; i++) {
-            const int on = i == c->option_current;
-            s->rect(s->user, x, y - 12, row.width[i] + 2 * row.pad, box, on ? MW_ACCENT : 0x99324858u);
-            s->text(s->user, MW_FONT_SMALL, x + row.pad, mw_text_centre_y(MW_FONT_SMALL, row.scale, y - 12, box), c->options[i], on ? 0xff061020u : MW_MUTE, row.scale);
+            if (i == row.split) { x = CARD_X; line++; }
+            const int on = i == c->option_current, top_y = y - 12 + line * (box + 6);
+            s->rect(s->user, x, top_y, row.width[i] + 2 * row.pad, box, on ? MW_ACCENT : 0x99324858u);
+            s->text(s->user, MW_FONT_SMALL, x + row.pad, mw_text_centre_y(MW_FONT_SMALL, row.scale, top_y, box), c->options[i], on ? 0xff061020u : MW_MUTE, row.scale);
             x += row.width[i] + 2 * row.pad + row.gap;
         }
-        y += 12;
+        y += 12 + line * (box + 6);
     } else if (c->slider_max > 0) {   /* a number slider: the track, the filled part, a tick every tenth */
         const int w = CARD_W, h = 8, fill = c->slider_value <= 0 ? 0 : (c->slider_value >= c->slider_max ? w : w * c->slider_value / c->slider_max);
         s->rect(s->user, CARD_X, y - 6, w, h, 0x99324858u);
         if (fill > 0) s->rect(s->user, CARD_X, y - 6, fill, h, MW_ACCENT);
         for (int t = 1; t < 10; t++) s->rect(s->user, CARD_X + w * t / 10, y - 8, 1, h + 4, MW_MUTE);
         y += 14;
-    } else y += 2;   /* no chips: the row of names would not fit the card even at its smallest (the value line above has the name) */
+    } else y += 2;   /* no chips: the names would not fit two rows of the card even at the smallest (the value line above has the name) */
     if (c->cost) { pips_draw(s, CARD_X, y + 8, c->cost); y += PIP_ROW_H; }   /* the faint caption under the pips is the rule between the choices and the note */
     else { s->rect(s->user, CARD_X, y + 6, CARD_W, 1, MW_RULE); y += 26; }
     if (c->note && c->note[0]) {
