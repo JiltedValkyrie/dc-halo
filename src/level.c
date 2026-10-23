@@ -18025,6 +18025,7 @@ after_input:
         if(campaign_mode) dead_camera_frame(dt);   /* M4: after the body's pose this frame (sync_actor_models), real seconds; render() draws from it */
         if(campaign_mode) chase_camera_frame(dt);  /* P-B4: the chase view and its ease to and from the first person view, real seconds; render() draws from it */
         render();
+        if(campaign_mode) PROFILE_JOB(FP_AUDIO, dialogue_poll());   /* a second poll per frame, after the long part: the stream rings are checked twice as often (docs/AUDIO.md "Real hardware: stream margins") */
     }
     memcpy(saved_cam, cam, sizeof(cam)); saved_yaw = yaw; saved_pitch = pitch;
     goto cleanup;
@@ -18900,6 +18901,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
             if(cinema_devices) PROFILE_JOB(FP_AUDIO, vehicle_sound_frame(dt));   /* the machines' loops: devices_update above moved them on the scene clock */
         }
         PROFILE_JOB(FP_AUDIO, dialogue_poll());render();
+        PROFILE_JOB(FP_AUDIO, dialogue_poll());   /* and again after the frame is drawn: a long frame no longer leaves a ring unchecked for its whole length */
     }
     if(loaded) { render_drain();unload_assets();hud_shutdown(); }
     close_scene_animations();

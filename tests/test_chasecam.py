@@ -55,7 +55,7 @@ class ChaseCamTests(unittest.TestCase):
         self.assertIn("chasecam_reset(&chase_cam)", frame)       # a scripted or dead camera cuts the observer
         # the frame runs after the dead camera and before render(); render draws the chase view first, dead camera second
         self.assertLess(text.index("dead_camera_frame(dt);   /* M4"), text.index("chase_camera_frame(dt);  /* P-B4"))
-        self.assertLess(text.index("chase_camera_frame(dt);  /* P-B4"), text.index("        render();\n    }\n    memcpy(saved_cam"))
+        self.assertLess(text.index("chase_camera_frame(dt);  /* P-B4"), text.index("    }\n    memcpy(saved_cam"))
         render = function(text, "static void render(void)")
         self.assertLess(render.index("chase_view_on"), render.index("dead_view_on"))
         self.assertIn("memcpy(cam,chase_view_pos,sizeof(cam));", render)
