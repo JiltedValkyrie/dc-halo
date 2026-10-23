@@ -250,12 +250,14 @@ int main(void) {
         ui.focus = 1;
         ui.row = 3;
         gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
-        CHECK(ui.more && gallery_ui_rows(&ui, 1, rows) == 5 + 6 && gallery_ui_rows(&ui, 2, rows) == 5 + 7, "MORE: 6 rows, 7 with a second music track");
+        CHECK(ui.more && gallery_ui_rows(&ui, 1, rows) == 5 + 7 && gallery_ui_rows(&ui, 2, rows) == 5 + 8, "MORE: 7 rows, 8 with a second music track");
         ui.variants = 1;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 6, "one colour is no choice: no COLOUR row");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 7, "one colour is no choice: no COLOUR row");
         ui.variants = 3;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 7 && rows[8] == GUI_ROW_COLOUR && rows[7] == GUI_ROW_BACKDROP, "COLOUR joins MORE after BACKDROP with two or more variants");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 8 && rows[9] == GUI_ROW_COLOUR && rows[8] == GUI_ROW_LIGHTS && rows[7] == GUI_ROW_BACKDROP, "COLOUR joins MORE after LIGHTS with two or more variants");
         ui.row = 8;
+        CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_LIGHTS, "right on LIGHTS");
+        ui.row = 9;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_COLOUR, "right on COLOUR");
         ev = gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1);
         CHECK(ev.act == GUI_COLOUR && ev.value == -1, "left on COLOUR");
@@ -272,6 +274,9 @@ int main(void) {
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_STICKS && !ui.sticks_model, "A toggles it back to CAMERA");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* BACKDROP */
         CHECK(gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1).act == GUI_BACKDROP, "left on BACKDROP");
+        gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* LIGHTS */
+        CHECK(gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1).act == GUI_LIGHTS && gallery_lights_step(GALLERY_LIGHTS_KEY_FILL, 1) == GALLERY_LIGHTS_SUN &&
+              gallery_lights_step(GALLERY_LIGHTS_SUN, -1) == GALLERY_LIGHTS_KEY_FILL, "left on LIGHTS; KEY + FILL and SUN alternate");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* CAMERA (no MUSIC row with one track) */
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_CAMERA, "A on RESET CAMERA");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* HELP */
@@ -369,12 +374,14 @@ int main(void) {
         ui.focus = 1;
         ui.row = 3;
         gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
-        CHECK(ui.more && gallery_ui_rows(&ui, 1, rows) == 5 + 6 && gallery_ui_rows(&ui, 2, rows) == 5 + 7, "MORE: 6 rows, 7 with a second music track");
+        CHECK(ui.more && gallery_ui_rows(&ui, 1, rows) == 5 + 7 && gallery_ui_rows(&ui, 2, rows) == 5 + 8, "MORE: 7 rows, 8 with a second music track");
         ui.variants = 1;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 6, "one colour is no choice: no COLOUR row");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 7, "one colour is no choice: no COLOUR row");
         ui.variants = 3;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 7 && rows[8] == GUI_ROW_COLOUR && rows[7] == GUI_ROW_BACKDROP, "COLOUR joins MORE after BACKDROP with two or more variants");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 8 && rows[9] == GUI_ROW_COLOUR && rows[8] == GUI_ROW_LIGHTS && rows[7] == GUI_ROW_BACKDROP, "COLOUR joins MORE after LIGHTS with two or more variants");
         ui.row = 8;
+        CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_LIGHTS, "right on LIGHTS");
+        ui.row = 9;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_COLOUR, "right on COLOUR");
         ev = gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1);
         CHECK(ev.act == GUI_COLOUR && ev.value == -1, "left on COLOUR");
@@ -391,6 +398,9 @@ int main(void) {
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_STICKS && !ui.sticks_model, "A toggles it back to CAMERA");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* BACKDROP */
         CHECK(gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1).act == GUI_BACKDROP, "left on BACKDROP");
+        gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* LIGHTS */
+        CHECK(gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1).act == GUI_LIGHTS && gallery_lights_step(GALLERY_LIGHTS_KEY_FILL, 1) == GALLERY_LIGHTS_SUN &&
+              gallery_lights_step(GALLERY_LIGHTS_SUN, -1) == GALLERY_LIGHTS_KEY_FILL, "left on LIGHTS; KEY + FILL and SUN alternate");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* CAMERA (no MUSIC row with one track) */
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_CAMERA, "A on RESET CAMERA");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* HELP */

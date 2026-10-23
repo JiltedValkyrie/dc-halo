@@ -18809,6 +18809,7 @@ _Static_assert(sizeof(gallery_var_t) == 48, "gallery.pak colour variant");
 #define GALLERY_ROW_START_FIRST 2u  /* start on the first clip when the graph has no stand idle */
 #define GALLERY_ROW_HIDDEN 4u       /* never listed or loaded by the viewer (later mods) */
 static gallery_var_t gallery_vars[GALLERY_MAX_VARIANTS];
+static int gallery_lights;   /* gallery.h LIGHTS: GALLERY_LIGHTS_KEY_FILL (default) or SUN; kept across entries */
 static unsigned gallery_var_count, gallery_var_cur;
 static gallery_row_t *gallery_rows;
 static uint32_t gallery_row_count;
@@ -19207,7 +19208,20 @@ static void gallery_model_pass(int translucent) {
         cc_colour.m = m;
     }
     jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL);   /* CHEST MOTION: Cortana's spring follows the clip's skin (paused: it settles, the skin is the same); the bind pose leaves it at rest */
-    build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, NULL);
+    objlight_lighting_t key_fill;
+    if (gallery_lights == GALLERY_LIGHTS_KEY_FILL) {   /* two fixed world lights + ambient (gallery_ui.h LIGHTS): the model's placement turns under them */
+        const float k[3] = GALLERY_KEY_TO_LIGHT, f[3] = GALLERY_FILL_TO_LIGHT;
+        const shz_vec3_t kn = shz_vec3_normalize(shz_vec3_init(k[0], k[1], k[2])), fn = shz_vec3_normalize(shz_vec3_init(f[0], f[1], f[2]));
+        memset(&key_fill, 0, sizeof(key_fill));
+        key_fill.light0_dir[0] = -kn.x; key_fill.light0_dir[1] = -kn.y; key_fill.light0_dir[2] = -kn.z;   /* OpenCE stores the direction the light travels */
+        key_fill.light1_dir[0] = -fn.x; key_fill.light1_dir[1] = -fn.y; key_fill.light1_dir[2] = -fn.z;
+        const float key_c[3] = { 0.50f, 0.47f, 0.42f }, fill_c[3] = { 0.16f, 0.20f, 0.27f }, amb_c[3] = { 0.20f, 0.20f, 0.22f };
+        memcpy(key_fill.light0_color, key_c, sizeof(key_c));
+        memcpy(key_fill.light1_color, fill_c, sizeof(fill_c));
+        memcpy(key_fill.ambient, amb_c, sizeof(amb_c));
+        key_fill.reflection_tint[0] = ENV_LIGHT_ALPHA; key_fill.reflection_tint[1] = key_fill.reflection_tint[2] = key_fill.reflection_tint[3] = ENV_LIGHT_RGB;
+    }
+    build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, gallery_lights == GALLERY_LIGHTS_KEY_FILL ? &key_fill : NULL);
     draw_fade = 0.0f;
     draw_no_far = 1;
     draw_seed = 0;
@@ -19466,6 +19480,7 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
             case GUI_ROW_SPEED: label_text = "SPEED"; snprintf(value, sizeof(value), "< %s >", gallery_speed_names[gallery_anim.speed]); dim = clip < 0; break;
             case GUI_ROW_STICKS: label_text = "STICKS"; val = gallery_ui.sticks_model ? "< MODEL >" : "< CAMERA >"; break;
             case GUI_ROW_BACKDROP: label_text = "BACKDROP"; snprintf(value, sizeof(value), "< %s >", gallery_back_names[back]); break;
+            case GUI_ROW_LIGHTS: label_text = "LIGHTS"; snprintf(value, sizeof(value), "< %s >", gallery_lights_names[gallery_lights]); break;
             case GUI_ROW_COLOUR: label_text = "COLOUR"; snprintf(value, sizeof(value), "< %s >", gallery_var_count ? gallery_vars[gallery_var_cur].name : "-"); break;
             case GUI_ROW_MUSIC: label_text = "MUSIC"; { const char *t = audio_music_track_name(audio_music_track()); snprintf(value, sizeof(value), "< %s >", t ? t : "-"); } break;
             case GUI_ROW_CAMERA: label_text = "RESET CAMERA"; val = ""; break;
@@ -19677,6 +19692,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
                     case GUI_STEP: if (aclip >= 0) gallery_anim_step_frame(&gallery_anim, ev.value, anim_frame_count(aset, aclip), anim_loop_frame(aset, aclip)); break;
                     case GUI_SPEED: for (int k = 0; k < (ev.value < 0 ? GALLERY_SPEEDS - 1 : 1); k++) gallery_anim_speed_cycle(&gallery_anim); break;
                     case GUI_BACKDROP: back = gallery_back_step(back, ev.value < 0 ? -1 : 1, gallery_usable); break;
+                    case GUI_LIGHTS: gallery_lights = gallery_lights_step(gallery_lights, ev.value); break;
                     case GUI_COLOUR: if (gallery_var_count > 1) gallery_var_cur = (gallery_var_cur + (ev.value < 0 ? gallery_var_count - 1 : 1)) % gallery_var_count; break;
                     case GUI_MUSIC: if (audio_music_track_count() > 1) audio_music_cycle(); break;
                     case GUI_CAMERA: gallery_cam_reset(&gallery_cam, gallery_box_lo, gallery_box_hi); break;

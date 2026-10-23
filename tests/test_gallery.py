@@ -87,7 +87,7 @@ class AnimationTests(unittest.TestCase):
         self.assertIn("gallery_orient_in_place(", function("gallery_pose"))   # always in place in slice 1d
         self.assertIn("rig_skin(m->rig, world, gallery_skin);", function("gallery_pose"))
         pas = function("gallery_model_pass")
-        self.assertIn("build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, NULL);", pas)
+        self.assertIn("build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, gallery_lights == GALLERY_LIGHTS_KEY_FILL ? &key_fill : NULL);", pas)
         self.assertIn("jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL);", pas)
         self.assertIn("IN PLACE", function("gallery_help_draw"))   # said on the HELP page, not on the screen
         self.assertIn("gallery_turn += lx * GALLERY_TURN_RATE * dt;", g)
@@ -255,9 +255,17 @@ class WiringTests(unittest.TestCase):
         self.assertNotIn("*video =", gallery)
         self.assertIn("gallery_ss = 0;", gallery[gallery.rindex("for (;;)"):])
 
+    def test_lights_are_fixed_in_the_world_and_leave_the_room_alone(self):
+        p = function("gallery_model_pass")
+        self.assertIn("gallery_lights == GALLERY_LIGHTS_KEY_FILL", p)
+        self.assertIn("GALLERY_KEY_TO_LIGHT", p)
+        self.assertNotIn("cam[", p[p.index("objlight_lighting_t key_fill;"):p.index("build_ctx(")])   # the lights never read the camera: the model turns under them
+        self.assertIn("shz_vec3_init(cam[0],cam[1],cam[2])", function("bump_setup"))   # the room's bump light stays camera side
+        self.assertNotIn("gallery_lights", function("bump_setup"))
+
     def test_same_render_path(self):
         p = function("gallery_model_pass")
-        for text in ("build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, NULL);", "draw_regions(m, 0, translucent, pl->variant);", "env_light_update(m, pl, NULL);", "model_detail_queue["):
+        for text in ("build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, gallery_lights == GALLERY_LIGHTS_KEY_FILL ? &key_fill : NULL);", "draw_regions(m, 0, translucent, pl->variant);", "env_light_update(m, pl, NULL);", "model_detail_queue["):
             self.assertIn(text, p)
         self.assertIn("load_slot(model_pak, model_index, slot,", function("gallery_load_entry"))
         self.assertIn("tier_pak_open();", function("gallery_load_entry"))
