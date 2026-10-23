@@ -137,6 +137,37 @@ int shadow_volume_in_range(float dist2, int was_inside) {
     return dist2 < r * r;
 }
 
+float shadow_range_of(int cls) {
+    return cls == SHADOW_CLASS_VEHICLE ? SHADOW_VEHICLE_RANGE : SHADOW_VOLUME_RANGE;
+}
+
+int shadow_volume_in_range_class(int cls, float dist2, int was_inside) {
+    const float r = shadow_range_of(cls) * (was_inside ? SHADOW_VOLUME_HYSTERESIS : 1.0f);
+    return dist2 < r * r;
+}
+
+int shadow_character_class(const shadow_actor_t *a) {
+    if (a->cortana || a->corpse || a->override == 2) return SHADOW_CLASS_NONE;   /* a hologram and a body never; "force off" */
+    if (a->override == 1) return SHADOW_CLASS_HERO;
+    if (a->chief || a->keyes || a->johnson) return SHADOW_CLASS_HERO;
+    if (a->crew != SHADOW_CREW_NONE) {
+        if (!a->speaking) return a->hostile ? SHADOW_CLASS_NONE : SHADOW_CLASS_OTHER;   /* the panic and sitting crew: no hero; an engineer extra is an enemy */
+        if (a->crew == SHADOW_CREW_PILOT && a->lifepod_scene) return SHADOW_CLASS_NONE;   /* the lifepod scene is too heavy: its pilot is explicitly out */
+        return SHADOW_CLASS_HERO;   /* speaking crew: a hero, the engineer too (a hero beats the enemy rule) */
+    }
+    return a->hostile ? SHADOW_CLASS_NONE : SHADOW_CLASS_OTHER;
+}
+
+int shadow_slot_pick(const uint8_t *prio, const float *dist2, unsigned count, unsigned cap, uint8_t cprio, float cdist2) {
+    if (count < cap) return (int)count;
+    if (!count) return -1;
+    unsigned worst = 0;
+    for (unsigned i = 1; i < count; i++)
+        if (prio[i] > prio[worst] || (prio[i] == prio[worst] && dist2[i] > dist2[worst])) worst = i;
+    if (cprio < prio[worst] || (cprio == prio[worst] && cdist2 < dist2[worst])) return (int)worst;
+    return -1;
+}
+
 float shadow_calibur_scale(float intensity) {
     const float k = intensity < 0.0f ? 0.0f : intensity > 1.0f ? 1.0f : intensity;
     return 1.0f - (1.0f - SHADOW_CALIBUR_KEEP) * k;

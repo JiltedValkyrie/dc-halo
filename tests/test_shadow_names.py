@@ -75,7 +75,7 @@ class CaliburTests(unittest.TestCase):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         hero = level[level.index("static int shadow_hero_of("):]
         hero = hero[:hero.index("\n}\n")]
-        for text in ("shadow_volume_in_range(dist2, was)", "if (shadow_mesh_mode) {", "sv_range_cur[sv_range_cur_count++]"):
+        for text in ("shadow_volume_in_range_class(cls, dist2, was)", "if (shadow_mesh_mode) {", "sv_range_cur[sv_range_cur_count++]"):
             self.assertIn(text, hero)
         volumes = level[level.index("static void draw_shadow_volumes(void) {"):]
         volumes = volumes[:volumes.index("\n}\n")]
@@ -92,6 +92,49 @@ class CaliburTests(unittest.TestCase):
             self.assertIn(text, header)
         for doc in ("README.md", "docs/CONTROLS.md"):
             self.assertIn("CALIBUR" if doc != "README.md" else "Calibur", (ROOT / doc).read_text(encoding="utf-8"), doc)
+
+
+class HeroRangeTests(unittest.TestCase):
+    """Her confirmed order 2026-10-23: heroes first within 3 wu, vehicles within 5 wu of the hull, the other friendly characters last, no enemies, in three passes by priority."""
+
+    def test_the_wiring(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        hero = level[level.index("static int shadow_hero_of("):]
+        hero = hero[:hero.index("\n}\n")]
+        for text in ("shadow_character_class(&a)", "shadow_volume_in_range_class(cls, dist2, was)", "a.speaking = !pl->non_speaking", "a.lifepod_scene = cine_lifepod_scene", "a.hostile = m->shadow_hostile"):
+            self.assertIn(text, hero)
+        vehicle = level[level.index("static int shadow_vehicle_of("):]
+        vehicle = vehicle[:vehicle.index("\n}\n")]
+        self.assertIn("shadow_volume_in_range_class(SHADOW_CLASS_VEHICLE, hull * hull, was)", vehicle)
+        capture = level[level.index("static int ws_capture("):]
+        capture = capture[:capture.index("\n}\n")]
+        for text in ("shadow_slot_pick(sp, sd, ws_hero_count, WS_HEROES, prio, dist2)", "ws_hero_t *w = &ws_tmp;", "shadow_heroes[j].mesh = -1;"):
+            self.assertIn(text, capture)
+        volumes = level[level.index("static void draw_shadow_volumes(void) {"):]
+        volumes = volumes[:volumes.index("\n}\n")]
+        for text in ("for (unsigned pass = first_pass; ready && pass <= last_pass; pass++)", "if (pass && (!h || h->prio != pass)) continue;", "SHADOW_CLASS_HERO : 0"):
+            self.assertIn(text, volumes)
+        self.assertIn("cine_lifepod_scene=0;", level)
+        self.assertIn("if(models[model].shadow_lifepod) cine_lifepod_scene=1;", level)
+        self.assertIn("shadow_model_flags(m, name);", level)
+        flags = level[level.index("static void shadow_model_flags("):]
+        flags = flags[:flags.index("\n}\n")]
+        for text in ("SHADOW_CREW_CREWMAN", "SHADOW_CREW_PILOT", "SHADOW_CREW_ENGINEER", "johnson", "elite", "grunt", "jackal", "hunter", "flood", "sentinel", "lifepod"):
+            self.assertIn(text, flags)
+        header = (ROOT / "src/shadow.h").read_text(encoding="utf-8")
+        for text in ("#define SHADOW_VEHICLE_RANGE 5.0f", "#define SHADOW_VOLUME_RANGE 3.0f", "shadow_character_class(", "shadow_slot_pick("):
+            self.assertIn(text, header)
+
+    def test_notes_and_docs_say_heroes_3_wu_5_wu(self):
+        draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
+        self.assertIn("the heroes within 3 wu (Chief, Keyes, Johnson, speaking crew)", draw)
+        self.assertIn("a vehicle within 5 wu of its hull", draw)
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        for text in ("the heroes within 3 wu of the camera", "within 5 wu of its hull", "Enemies (Covenant, Flood, sentinels) get no volume"):
+            self.assertIn(text, readme)
+        controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
+        for text in ("shadow_character_class", "SHADOW_VEHICLE_RANGE", "shadow_slot_pick"):
+            self.assertIn(text, controls)
 
 
 class CutsceneVehicleTests(unittest.TestCase):
@@ -125,12 +168,12 @@ class VehicleVolumeTests(unittest.TestCase):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         vehicle = level[level.index("static int shadow_vehicle_of("):]
         vehicle = vehicle[:vehicle.index("\n}\n")]
-        for text in ("shadow_vehicle_volumes", "pl->vehicle", "pl->seated", "m->radius * shz_fabsf(pl->scale)", "shadow_volume_in_range(hull * hull, was)"):
+        for text in ("shadow_vehicle_volumes", "pl->vehicle", "pl->seated", "m->radius * shz_fabsf(pl->scale)", "shadow_volume_in_range_class(SHADOW_CLASS_VEHICLE, hull * hull, was)"):
             self.assertIn(text, vehicle)
         self.assertIn("(!draw_ctx.skinned && !shadow_is_vehicle(placement))", level)   # an unposed vehicle still has its mesh
         self.assertIn("shadow_vehicle_volumes = video_shadow_vehicles[s];", level)
         models = level[level.index("static void draw_models("):]
-        self.assertIn("shadow_vehicle_of(m, pl, placement_order[k].i, dist2) && shadow_vehicle_capture(placement_order[k].i)", models)
+        self.assertIn("shadow_vehicle_of(m, pl, placement_order[k].i, dist2, &sv_hull2) && shadow_vehicle_capture(placement_order[k].i)", models)
         self.assertIn("shadow_vehicle_volumes && gallery_vehicle && shadow_mod_cmd && shadow_volume_mode && shadow_vehicle_capture(0)", level)
         header = (ROOT / "src/menu.h").read_text(encoding="utf-8")
         for text in ("#define VIDEO_SHADOW_COUNT 15", "#define VIDEO_SHADOW_CALIBUR_HIGH 13", "#define VIDEO_SHADOW_WORLD_SERIES_HIGH 14", "#define VIDEO_SHADOW_WORLD_SERIES_COLOUR 12"):

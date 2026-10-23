@@ -3471,6 +3471,7 @@ typedef struct {
     uint8_t holo;               /* Cortana's chip stand and hologram effects: self-lit additive parts fade and flicker (holo_flicker) */
     uint8_t character;          /* character model; cutscenes keep its mesh */
     uint8_t foot[2];            /* shadow_pick_feet: its feet nodes for the FAIRY foot shadows (SHADOW_NO_FOOT none), from the bind node spheres */
+    uint8_t shadow_crew, shadow_johnson, shadow_hostile, shadow_lifepod;   /* shadow_model_flags: SHADOW_CREW_*, cinematics\johnson, an enemy model, the lifepod (shadow.h shadow_actor_t) */
     uint8_t shadow_hero;        /* shadow_hero_kind: 1 Keyes (the captain), 2 marine_armored (Johnson with placement variant 100); the Chief is m->chief */
     uint8_t card_tried;         /* impostors.pak looked up (load_cards) */
     uint8_t card_only;          /* has a cutscene atlas row; failed upload cannot fall back to a mesh */
@@ -3516,6 +3517,19 @@ typedef struct {
     objfunc_def_t *ta_fn;
     texanim_model_hdr_t ta_hdr;
 } model_t;
+/* The rest of what shadow.h shadow_character_class asks of a MODEL (by its tag name): the crew kinds, Johnson's own model (d40), the enemies (Covenant, Flood, sentinels, the
+ * engineer) and the lifepod. Set where shadow_hero_kind is. */
+static void shadow_model_flags(model_t *m, const char *name) {
+    m->shadow_crew = m->shadow_johnson = m->shadow_hostile = m->shadow_lifepod = 0;
+    if (!name) return;
+    m->shadow_crew = !strncmp(name, "characters\\crewman\\", 19) ? SHADOW_CREW_CREWMAN : !strncmp(name, "characters\\pilot\\", 17) ? SHADOW_CREW_PILOT :
+                     !strncmp(name, "characters\\engineer\\", 20) ? SHADOW_CREW_ENGINEER : SHADOW_CREW_NONE;
+    m->shadow_johnson = !strcmp(name, "cinematics\\johnson\\johnson");
+    m->shadow_hostile = !strncmp(name, "characters\\elite", 16) || !strncmp(name, "characters\\grunt", 16) || !strncmp(name, "characters\\jackal", 17) ||
+                        !strncmp(name, "characters\\hunter", 17) || !strncmp(name, "characters\\flood", 16) || !strncmp(name, "characters\\sentinel", 19) ||
+                        !strncmp(name, "characters\\engineer", 19);
+    m->shadow_lifepod = !strncmp(name, "vehicles\\lifepod\\lifepod", 24);
+}
 /* An antr graph from anims.pak, shared by every model over it (a biped and its twin, the gun and the hands). */
 /* damage: the graph's DCDA row (unit damage table, ping and death clips, thresholds; anims.pak ANIM_DAMAGE_KEY | antr, M4), kept resident
  * in damage_blob (anim_damage_t points into it); has_damage 0: no row, the biped keeps the old death (rolled idle that vanishes). */
@@ -3709,37 +3723,46 @@ static uint8_t shadow_mesh_mode;   /* (declared again with its values below) */
 static uint8_t shadow_vehicle_volumes;   /* menu.h video_shadow_vehicles: CALIBUR (HIGH) / WORLD SERIES (HIGH) (COLOUR): vehicles get volumes too */
 static uint16_t sv_range_prev[SV_RANGE_MAX], sv_range_cur[SV_RANGE_MAX];
 static uint32_t sv_range_prev_count, sv_range_cur_count;
+static uint8_t cine_lifepod_scene;   /* the cutscene being drawn has a lifepod (cinematic_models): its pilot is not a hero */
+/* 0: no volume for this character; else SHADOW_CLASS_HERO or SHADOW_CLASS_OTHER (shadow.h shadow_character_class: the hero list, the enemies, Cortana, the extras), the character within
+ * the range of its class with the hysteresis band. The volume values are cutscene only (user ruling 2026-10-21). */
 static int shadow_hero_of(const model_t *m, const placement_t *pl, uint32_t placement, float dist2) {
     if (!shadow_volume_mode || !shadow_mod_cmd || m->cortana || !m->character || !(shadow_in_cutscene() || (pl->seated && shadow_hero_seated)) || pl->corpse)
         return 0;
-    if (shadow_mesh_mode) {   /* every character with a skeleton (user 2026-10-23: "for any character"), in cutscenes, within the range */
+    if (shadow_mesh_mode) {
+        shadow_actor_t a = { 0 };
+        a.chief = m->chief; a.keyes = m->shadow_hero == 1; a.johnson = (m->shadow_hero == 2 && pl->variant == 100) || m->shadow_johnson; a.crew = m->shadow_crew;
+        a.speaking = !pl->non_speaking; a.lifepod_scene = cine_lifepod_scene; a.hostile = m->shadow_hostile; a.cortana = m->cortana; a.corpse = pl->corpse != 0;
+        const int cls = shadow_character_class(&a);
+        if (cls == SHADOW_CLASS_NONE) return 0;
         int was = 0;
         for (uint32_t i = 0; i < sv_range_prev_count; i++) was |= sv_range_prev[i] == placement;
-        if (!shadow_volume_in_range(dist2, was)) return 0;
+        if (!shadow_volume_in_range_class(cls, dist2, was)) return 0;
         if (sv_range_cur_count < SV_RANGE_MAX) sv_range_cur[sv_range_cur_count++] = (uint16_t)placement;
-        return 1;
+        return cls;
     }
     if (m->chief || m->shadow_hero == 1 || (m->shadow_hero == 2 && pl->variant == 100))
-        return 1;
-    return shadow_volume_mode >= 2 && cinema_mode && !pl->non_speaking;
+        return SHADOW_CLASS_HERO;
+    return shadow_volume_mode >= 2 && cinema_mode && !pl->non_speaking ? SHADOW_CLASS_HERO : 0;
 }
-/* A vehicle's volume (CALIBUR (HIGH), WORLD SERIES (HIGH) / (COLOUR); user 2026-10-23: "give vehicles shadows too"): in range like a character (shadow.h SHADOW_VOLUME_RANGE, the same
- * hysteresis list) but measured from its HULL (the bounding sphere's surface): a Warthog is 3 wu long, so 1 wu from its origin would be the camera inside it. Gameplay as well as cutscenes
- * (vehicles live in gameplay; the characters' volumes stay cutscene-only, user 2026-10-21). A rider is the vehicle's: no volume of its own. */
-static int shadow_vehicle_of(const model_t *m, const placement_t *pl, uint32_t placement, float dist2) {
+/* A vehicle's volume (CALIBUR (HIGH), WORLD SERIES (HIGH) / (COLOUR); user 2026-10-23: "give vehicles shadows too"): in range of its class (shadow.h SHADOW_VEHICLE_RANGE, 5 wu, her order
+ * 2026-10-23) with the same hysteresis list, measured from its HULL (the bounding sphere's surface): a Warthog is 3 wu long, so from its origin the camera would be inside it. Gameplay as well
+ * as cutscenes (vehicles live in gameplay; the characters' volumes stay cutscene-only, user 2026-10-21). A rider is the vehicle's: no volume of its own. */
+static int shadow_vehicle_of(const model_t *m, const placement_t *pl, uint32_t placement, float dist2, float *hull2) {
     if (!shadow_vehicle_volumes || !shadow_mod_cmd || !shadow_is_vehicle_placement(pl->vehicle, pl->kind) || pl->seated || pl->corpse) return 0;
     float hull = shz_sqrtf(dist2) - m->radius * shz_fabsf(pl->scale);
     if (hull < 0.0f) hull = 0.0f;
     int was = 0;
     for (uint32_t i = 0; i < sv_range_prev_count; i++) was |= sv_range_prev[i] == placement;
-    if (!shadow_volume_in_range(hull * hull, was)) return 0;
+    if (!shadow_volume_in_range_class(SHADOW_CLASS_VEHICLE, hull * hull, was)) return 0;
     if (sv_range_cur_count < SV_RANGE_MAX) sv_range_cur[sv_range_cur_count++] = (uint16_t)placement;
+    *hull2 = hull * hull;
     return 1;
 }
 /* The heroes the opaque model pass drew this frame: per hero its picked node spheres (sv_pick_nodes) in VIEW space (draw_ctx.row: view x place x
  * skin), radius x |scale|. draw_shadow_volumes builds the limbs from them. */
 #define SV_HEROES 16   /* 16 VOLUME; the nearest first (the opaque model pass order); the frame's SV_FRAME_TRIS still bounds what draws */
-typedef struct { uint16_t placement; uint8_t count, down; int8_t mesh; float c[SV_HERO_NODES][3], r[SV_HERO_NODES]; } shadow_hero_t;   /* down: the limbs fall straight down; mesh: its ws_hero[] slot (WORLD SERIES), -1: the limbs */
+typedef struct { uint16_t placement; uint8_t count, down, prio; int8_t mesh; float c[SV_HERO_NODES][3], r[SV_HERO_NODES]; } shadow_hero_t;   /* prio: shadow.h SHADOW_CLASS_*, the order draw_shadow_volumes sends in */   /* down: the limbs fall straight down; mesh: its ws_hero[] slot (WORLD SERIES), -1: the limbs */
 /* 4 / 8 VOLUME (user ruling 2026-10-21): five limbs, the head, the neck (the user's later ask: the head's shadow on the chest looked cut off without it),
  * the torso and both arms, cast straight DOWN (not along the light) so the head and arms always shade the hero's own body. Node indices of Halo's biped
  * skeleton, the same in the three heroes' tags (cyborg 1386, captain 402, marine_armored 420, read with halotags): bip01 head 12, bip01 neck 9,
@@ -3755,6 +3778,7 @@ static int shadow_vehicle_capture(uint32_t placement) {
     h->placement = (uint16_t)placement;
     h->count = 0;
     h->down = 0;
+    h->prio = SHADOW_CLASS_VEHICLE;
     h->mesh = -1;
     return 1;
 }
@@ -3770,7 +3794,8 @@ _Static_assert(FAIRY_CAPTURES - FAIRY_CASTERS == WS_HEROES, "fairy_figures keeps
 /* ... and its colour on the bodies (WORLD SERIES (LOW): the PVR cheap shadow is grey): the soft limb shade (head_ss_part_vertices) darkens toward Brooks'
  * in-shadow face colour 0.41 / 0.41 / 0.45 (Render.c two-volume parameter), per channel relative to blue. */
 static const float ws_tint[3] = { 0.41f / 0.45f, 0.41f / 0.45f, 1.0f };
-typedef struct { sm_t mesh; float dir[3]; } ws_hero_t;   /* dir: the light's travel direction, view space (the capture frame's) */
+typedef struct { sm_t mesh; float dir[3]; uint16_t owner; uint8_t prio; float dist2; } ws_hero_t;   /* dir: the light's travel direction, view space (the capture frame's); owner: the placement, prio: its SHADOW_CLASS_*, dist2 how far (the slot's claim) */
+static ws_hero_t ws_tmp;   /* a capture is walked here and copied into its slot only when it fits: a better candidate that does not must not cost a held one its mesh */
 static ws_hero_t ws_hero[WS_HEROES];
 static uint32_t ws_hero_count;
 static uint8_t shadow_mesh_mode;   /* menu.h video_shadow_mesh of OBJECT SHADOWS: 1 WORLD SERIES (LOW), 2 (HIGH), 3 CALIBUR */
@@ -4458,6 +4483,7 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
     m->holo = name && (!strcmp(name, "scenery\\cortana_chip\\cortana_chip") || !strcmp(name, "cinematics\\effects\\cortana effects\\cortana effects"));
     m->character = name && !strncmp(name, "characters\\", 11);
     m->shadow_hero = shadow_hero_kind(name);
+    shadow_model_flags(m, name);
     m->distant = name && !strcmp(name, "scenery\\halo\\halo");
     m->euler_ce = name && !strncmp(name, "cinematics\\scenery\\planets\\", 27);
     for (unsigned h = 0; name && h < sizeof(ENEMY_SHIP_MODELS) / sizeof(ENEMY_SHIP_MODELS[0]); h++)
@@ -5720,6 +5746,7 @@ static int load_models(const char *name) {
             models[model_count].holo = tn && (!strcmp(tn, "scenery\\cortana_chip\\cortana_chip") || !strcmp(tn, "cinematics\\effects\\cortana effects\\cortana effects"));
             models[model_count].character = tn && !strncmp(tn, "characters\\", 11);
             models[model_count].shadow_hero = shadow_hero_kind(tn);
+            shadow_model_flags(&models[model_count], tn);
             models[model_count].distant =tn && !strcmp(tn, "scenery\\halo\\halo");
             models[model_count].euler_ce =tn && !strncmp(tn, "cinematics\\scenery\\planets\\", 27);
             loaded_as[slot] = (int16_t)model_count++;
@@ -6109,6 +6136,7 @@ static int shadow_hero_capture(const model_t *m, const placement_t *pl, uint32_t
     h->placement = (uint16_t)placement;
     h->count = (uint8_t)count;
     h->down = (uint8_t)four;
+    h->prio = SHADOW_CLASS_HERO;
     h->mesh = -1;
     const float s = shz_fabsf(pl->scale);
     for (unsigned i = 0; i < count; i++) {
@@ -8175,12 +8203,16 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
  * shadow_hero_capture). The far mesh is OpenCE's shadow LOD (render_objects.c:642-655 draws the shadow pass at 0.3 x the LOD pixels); the light is the one the
  * shadow ray uses (placement_lighting shadow_dir, shadow_prepare's sc.dir). Returns the slot, -1: no light, no room, nothing lit, or the mesh outgrew shadow_mesh.h's
  * limits (the hero keeps its limb prisms). */
-static int ws_capture(const model_t *m, const placement_t *pl, uint32_t placement) {
-    if (!shadow_mesh_mode || ws_hero_count >= WS_HEROES || (!draw_ctx.skinned && !shadow_is_vehicle(placement))) return -1;   /* a vehicle may be unposed: its nodes are the placement's alone */
+static int ws_capture(const model_t *m, const placement_t *pl, uint32_t placement, uint8_t prio, float dist2) {
+    if (!shadow_mesh_mode || (!draw_ctx.skinned && !shadow_is_vehicle(placement))) return -1;
+    uint8_t sp[WS_HEROES]; float sd[WS_HEROES];   /* the slots by priority (shadow.h shadow_slot_pick): a hero takes the place of a vehicle or an other, a vehicle that of an other */
+    for (unsigned i = 0; i < ws_hero_count; i++) { sp[i] = ws_hero[i].prio; sd[i] = ws_hero[i].dist2; }
+    const int slot = shadow_slot_pick(sp, sd, ws_hero_count, WS_HEROES, prio, dist2);
+    if (slot < 0) return -1;   /* a vehicle may be unposed: its nodes are the placement's alone */
     const objlight_lighting_t *L = shadow_lighting(placement, m, pl);   /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review) */
     if (!L) return -1;
     const uint64_t t0 = show_stats ? timer_us_gettime64() : 0;
-    ws_hero_t *w = &ws_hero[ws_hero_count];
+    ws_hero_t *w = &ws_tmp;
     dir_to_camera(L->shadow_dir, w->dir);
     float unit = 0.0f;   /* the cell is a multiple of the model's largest node sphere (sm_cell_size) */
     for (unsigned n = 0; m->node_r && n < m->nodes; n++)
@@ -8198,7 +8230,14 @@ static int ws_capture(const model_t *m, const placement_t *pl, uint32_t placemen
     }
     ((model_t *)m)->ws_level = (uint8_t)level;   /* a cache of this model's own mesh, like node_r: not state of the placement */
     if (show_stats) prof_ws_us += (uint32_t)(timer_us_gettime64() - t0);
-    return ok ? (int)ws_hero_count++ : -1;
+    if (!ok) return -1;
+    if ((unsigned)slot < ws_hero_count)   /* a better candidate takes a held slot: its owner loses its mesh (its box / cones / blob stay) */
+        for (uint32_t j = 0; j < shadow_hero_count; j++)
+            if (shadow_heroes[j].placement == ws_hero[slot].owner && shadow_heroes[j].mesh == slot) shadow_heroes[j].mesh = -1;
+    w->owner = (uint16_t)placement; w->prio = prio; w->dist2 = dist2;
+    ws_hero[slot] = *w;
+    if ((unsigned)slot == ws_hero_count) ws_hero_count++;
+    return slot;
 }
 
 /* A biped's idle: its graph's base animation at the placement's time, down the graph's tree, onto the model's nodes. */
@@ -9143,10 +9182,13 @@ static void draw_models(int translucent) {
         prof_pcull[PCULL_CINEMA] += pl->cinema_anim != 0;
         prof_pcull[PCULL_SKIPPED] += pose_skip;
         /* shadow volume heroes (items 7a / 7b): the limbs for draw_shadow_volumes, and the hero's own opaque parts receive (a labelled departure) */
-        const int sv_hero = !translucent && shadow_hero_of(m, pl, placement_order[k].i, dist2) && shadow_hero_capture(m, pl, placement_order[k].i);
-        if (sv_hero && shadow_mesh_mode) shadow_heroes[shadow_hero_count - 1].mesh = (int8_t)ws_capture(m, pl, placement_order[k].i);   /* WORLD SERIES: its far mesh */
-        if (!translucent && !sv_hero && shadow_vehicle_of(m, pl, placement_order[k].i, dist2) && shadow_vehicle_capture(placement_order[k].i))
-            shadow_heroes[shadow_hero_count - 1].mesh = (int8_t)ws_capture(m, pl, placement_order[k].i);   /* CALIBUR (HIGH) / WORLD SERIES (HIGH): a vehicle's far mesh within range */
+        const int sv_class = !translucent ? shadow_hero_of(m, pl, placement_order[k].i, dist2) : 0;   /* 0, SHADOW_CLASS_HERO or _OTHER: who gets a volume (shadow.h) */
+        const int sv_hero = sv_class && shadow_hero_capture(m, pl, placement_order[k].i);
+        if (sv_hero) shadow_heroes[shadow_hero_count - 1].prio = (uint8_t)sv_class;
+        if (sv_hero && shadow_mesh_mode) shadow_heroes[shadow_hero_count - 1].mesh = (int8_t)ws_capture(m, pl, placement_order[k].i, (uint8_t)sv_class, dist2);   /* WORLD SERIES / CALIBUR: its far mesh */
+        float sv_hull2 = 0.0f;
+        if (!translucent && !sv_hero && shadow_vehicle_of(m, pl, placement_order[k].i, dist2, &sv_hull2) && shadow_vehicle_capture(placement_order[k].i))
+            shadow_heroes[shadow_hero_count - 1].mesh = (int8_t)ws_capture(m, pl, placement_order[k].i, SHADOW_CLASS_VEHICLE, sv_hull2);   /* CALIBUR (HIGH) / WORLD SERIES (HIGH): a vehicle's far mesh within range */
         /* the soft self-shadow: a cutscene rule of its own (user 2026-10-21), any OBJECT SHADOWS but OFF, no hard shadows needed (no VRAM) */
         if (!translucent && shadow_soft_hero(m, pl)) {
             /* OBJECT SHADOWS value 3 (LIGHT LIMBS): the columns follow the room's shadow vector (the lighting the shadow ray uses); no light grid: down */
@@ -11127,12 +11169,17 @@ static void draw_shadow_volumes(void) {
     int list_open = 0, have_target = 0;
     float target = sv_scale;
     const int ready = shadow_cap && (gallery_on || (light_grid.layer_count && placement_light));   /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): no light grid in the viewer */
-    for (uint32_t i = 0; ready && i < shadow_count; i++) {
+    for (uint32_t i = 0; i < shadow_count; i++) shadow_queue[i].volume = 0;
+    /* A mesh value sends in three passes by priority (shadow.h: the heroes, then the vehicles, then the other characters; each nearest first), so what the frame's SV_FRAME_TRIS and the
+     * "nearest drawn sets the factor" rule run out on is the lowest class, never a hero. The legacy prism values have no classes: one pass. */
+    const unsigned first_pass = shadow_mesh_mode ? SHADOW_CLASS_HERO : 0, last_pass = shadow_mesh_mode ? SHADOW_CLASS_OTHER : 0;
+    for (unsigned pass = first_pass; ready && pass <= last_pass; pass++)
+    for (uint32_t i = 0; i < shadow_count; i++) {
         shadow_queue_t *q = &shadow_queue[i];
-        q->volume = 0;
         const shadow_hero_t *h = NULL;
         for (uint32_t j = 0; j < shadow_hero_count && !h; j++)
             if (shadow_heroes[j].placement == q->placement) h = &shadow_heroes[j];
+        if (pass && (!h || h->prio != pass)) continue;
         if (!h && (shadow_mesh_mode || shadow_volume_mode < 2 || !shadow_in_cutscene())) continue;   /* gameplay: round shadows only (user 2026-10-21); a mesh value has no caster prisms (user 2026-10-23) */
         if (!h && shadow_is_vehicle(q->placement)) continue;   /* a vehicle: its feathered box, never a volume (user 2026-10-21) */   /* 4 / 8 VOLUME: the others keep the round shadow; 16 VOLUME: a ROUND caster prism (user 2026-10-21) */
         shadow_caster_t sc;
@@ -17900,6 +17947,7 @@ static int cine_preload_ran;   /* play_campaign_scene: preload_scene_models ran 
 static int cinematic_models(const cinematic_frame_t *frame) {
     if(!models || !placements || !placement_order) { printf("Cinematic models: no model or placement table\n");return -1; }
     placement_count=static_placement_count;
+    cine_lifepod_scene=0;   /* shadow.h shadow_actor_t.lifepod_scene: set below by any lifepod actor of the scene */
     for(uint32_t i=0;i<frame->actor_count;i++) {
         const cinematic_actor_t *a=&frame->actors[i];unsigned model=model_count;
         for(unsigned j=0;j<model_count;j++) if(models[j].tag==a->model_tag) { model=j;break; }
@@ -17912,6 +17960,7 @@ static int cinematic_models(const cinematic_frame_t *frame) {
             return -1;
         }
         placement_t *p=&placements[placement_count++];memset(p,0,sizeof(*p));
+        if(models[model].shadow_lifepod) cine_lifepod_scene=1;
         p->model=(uint16_t)model;p->device=p->actor=-1;p->scale=a->scale;
         p->kind=(uint8_t)a->kind;p->variant=a->variant;p->movie_star=a->movie_star;
         p->non_speaking=a->non_speaking;p->lod=a->lod;   /* OP_LOD: the dce-map-editor per-actor LOD */
@@ -19495,10 +19544,10 @@ static void gallery_shadow_capture(const model_t *m, const placement_t *pl, floa
     shadow_enqueue(0, dist2, 2.0f * focal * m->radius * pl->scale / dist);
     if (shadow_fairy && m->character) fairy_capture(m, pl, 0);
     if (shadow_mod_cmd && shadow_volume_mode && gallery_shadow_hero(m) && shadow_hero_capture(m, pl, 0)) {
-        if (shadow_mesh_mode) shadow_heroes[shadow_hero_count - 1].mesh = (int8_t)ws_capture(m, pl, 0);
+        if (shadow_mesh_mode) shadow_heroes[shadow_hero_count - 1].mesh = (int8_t)ws_capture(m, pl, 0, SHADOW_CLASS_HERO, 0.0f);   /* the viewer: no range, no hero rule, the one model is first */
         prim_mod_cmd = shadow_mesh_mode ? 0 : shadow_mod_cmd;   /* its own opaque parts receive the limb prisms (the game's 7b), never a WORLD SERIES mesh's volumes (draw_models) */
     } else if (shadow_vehicle_volumes && gallery_vehicle && shadow_mod_cmd && shadow_volume_mode && shadow_vehicle_capture(0))
-        shadow_heroes[shadow_hero_count - 1].mesh = (int8_t)ws_capture(m, pl, 0);   /* a vehicle model: its mesh as the volume (no range in the viewer; prim_mod_cmd stays 0) */
+        shadow_heroes[shadow_hero_count - 1].mesh = (int8_t)ws_capture(m, pl, 0, SHADOW_CLASS_VEHICLE, 0.0f);   /* a vehicle model: its mesh as the volume (no range in the viewer; prim_mod_cmd stays 0) */
     if (shadow_soft_hero(m, pl)) head_ss_prepare(m, pl, 0, shadow_soft_limbs >= 3 ? gallery_shadow_light.shadow_dir : NULL);
 }
 

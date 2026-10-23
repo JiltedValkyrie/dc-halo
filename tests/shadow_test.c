@@ -147,6 +147,68 @@ int main(void) {
         CHECK(n == 2, "an old 4 blob cap leaves the vehicle in");
     }
 
+    /* who gets a volume (her confirmed order 2026-10-23): the hero list, the extras, the enemies, Cortana, the lifepod pilot, the editor override */
+    {
+        shadow_actor_t a;
+        memset(&a, 0, sizeof(a));
+        CHECK(shadow_character_class(&a) == SHADOW_CLASS_OTHER, "a friendly character that is nobody in particular: OTHER (a marine)");
+        a.chief = 1;
+        CHECK(shadow_character_class(&a) == SHADOW_CLASS_HERO, "the Chief is a hero (no dialogue needed)");
+        memset(&a, 0, sizeof(a)); a.keyes = 1;
+        CHECK(shadow_character_class(&a) == SHADOW_CLASS_HERO, "Keyes");
+        memset(&a, 0, sizeof(a)); a.johnson = 1;
+        CHECK(shadow_character_class(&a) == SHADOW_CLASS_HERO, "Johnson (marine_armored variant 100, or his own model)");
+        for (int crew = SHADOW_CREW_CREWMAN; crew <= SHADOW_CREW_ENGINEER; crew++) {
+            memset(&a, 0, sizeof(a)); a.crew = (uint8_t)crew; a.speaking = 1;
+            CHECK(shadow_character_class(&a) == SHADOW_CLASS_HERO, "speaking crew %d is a hero", crew);
+            a.speaking = 0;
+            CHECK(shadow_character_class(&a) != SHADOW_CLASS_HERO, "an extra crew %d (the panic and sitting crew) is never a hero", crew);
+        }
+        memset(&a, 0, sizeof(a)); a.crew = SHADOW_CREW_CREWMAN;
+        CHECK(shadow_character_class(&a) == SHADOW_CLASS_OTHER, "a non speaking crewman: allowed in what is left (OTHER)");
+        memset(&a, 0, sizeof(a)); a.crew = SHADOW_CREW_PILOT; a.speaking = 1; a.lifepod_scene = 1;
+        CHECK(shadow_character_class(&a) == SHADOW_CLASS_NONE, "the lifepod scene's pilot is explicitly out");
+        a.lifepod_scene = 0;
+        CHECK(shadow_character_class(&a) == SHADOW_CLASS_HERO, "the pilot elsewhere, speaking, is a hero");
+        memset(&a, 0, sizeof(a)); a.crew = SHADOW_CREW_ENGINEER; a.hostile = 1; a.speaking = 1;
+        CHECK(shadow_character_class(&a) == SHADOW_CLASS_HERO, "a speaking engineer is a hero although the model is hostile");
+        a.speaking = 0;
+        CHECK(shadow_character_class(&a) == SHADOW_CLASS_NONE, "an engineer extra is an enemy: none");
+        memset(&a, 0, sizeof(a)); a.hostile = 1;
+        CHECK(shadow_character_class(&a) == SHADOW_CLASS_NONE, "an enemy gets none");
+        a.override = 1;
+        CHECK(shadow_character_class(&a) == SHADOW_CLASS_HERO, "an enemy flagged hero in the editor is a hero");
+        memset(&a, 0, sizeof(a)); a.chief = 1; a.override = 2;
+        CHECK(shadow_character_class(&a) == SHADOW_CLASS_NONE, "the editor can force a hero off");
+        memset(&a, 0, sizeof(a)); a.cortana = 1; a.chief = 1; a.override = 1;
+        CHECK(shadow_character_class(&a) == SHADOW_CLASS_NONE, "Cortana never, whatever the flag");
+        memset(&a, 0, sizeof(a)); a.corpse = 1; a.keyes = 1;
+        CHECK(shadow_character_class(&a) == SHADOW_CLASS_NONE, "a body never");
+        /* the ranges: 3 wu for a character, 5 wu from a vehicle's hull, the same hysteresis band */
+        CHECK(shadow_range_of(SHADOW_CLASS_HERO) == SHADOW_VOLUME_RANGE && shadow_range_of(SHADOW_CLASS_OTHER) == SHADOW_VOLUME_RANGE && shadow_range_of(SHADOW_CLASS_VEHICLE) == SHADOW_VEHICLE_RANGE, "ranges by class");
+        CHECK(SHADOW_VOLUME_RANGE == 3.0f && SHADOW_VEHICLE_RANGE == 5.0f, "her 3 wu and 5 wu");
+        CHECK(shadow_volume_in_range_class(SHADOW_CLASS_HERO, 2.9f * 2.9f, 0) && !shadow_volume_in_range_class(SHADOW_CLASS_HERO, 3.1f * 3.1f, 0), "a character at 3 wu");
+        CHECK(shadow_volume_in_range_class(SHADOW_CLASS_VEHICLE, 4.9f * 4.9f, 0) && !shadow_volume_in_range_class(SHADOW_CLASS_VEHICLE, 5.1f * 5.1f, 0), "a vehicle at 5 wu");
+        CHECK(shadow_volume_in_range_class(SHADOW_CLASS_VEHICLE, 5.5f * 5.5f, 1) && !shadow_volume_in_range_class(SHADOW_CLASS_VEHICLE, 6.1f * 6.1f, 1), "the vehicle's band to 6 wu");
+        CHECK(shadow_volume_in_range(2.0f * 2.0f, 0) == shadow_volume_in_range_class(SHADOW_CLASS_HERO, 2.0f * 2.0f, 0), "the old call is the character's");
+        /* the slots by priority: heroes first, then vehicles, then the others */
+        {
+            uint8_t prio[4] = { SHADOW_CLASS_OTHER, SHADOW_CLASS_OTHER, SHADOW_CLASS_VEHICLE, SHADOW_CLASS_HERO };
+            float dist2[4] = { 1.0f, 4.0f, 2.0f, 3.0f };
+            CHECK(shadow_slot_pick(prio, dist2, 3, 4, SHADOW_CLASS_OTHER, 9.0f) == 3, "a free slot is taken first");
+            CHECK(shadow_slot_pick(prio, dist2, 4, 4, SHADOW_CLASS_HERO, 9.0f) == 1, "a hero takes the farthest OTHER's slot");
+            CHECK(shadow_slot_pick(prio, dist2, 4, 4, SHADOW_CLASS_VEHICLE, 9.0f) == 1, "a vehicle too");
+            CHECK(shadow_slot_pick(prio, dist2, 4, 4, SHADOW_CLASS_OTHER, 3.0f) == 1, "a nearer OTHER takes the farthest OTHER's slot");
+            CHECK(shadow_slot_pick(prio, dist2, 4, 4, SHADOW_CLASS_OTHER, 5.0f) == -1, "an OTHER farther than every OTHER gets none");
+            uint8_t full[4] = { SHADOW_CLASS_HERO, SHADOW_CLASS_HERO, SHADOW_CLASS_HERO, SHADOW_CLASS_HERO };
+            float fd[4] = { 1.0f, 2.0f, 3.0f, 4.0f };
+            CHECK(shadow_slot_pick(full, fd, 4, 4, SHADOW_CLASS_VEHICLE, 0.1f) == -1, "four heroes: a vehicle, however near, waits");
+            CHECK(shadow_slot_pick(full, fd, 4, 4, SHADOW_CLASS_HERO, 2.5f) == 3, "a nearer hero takes the farthest hero's slot");
+            CHECK(shadow_slot_pick(full, fd, 4, 4, SHADOW_CLASS_HERO, 9.0f) == -1, "a fifth, farther hero gets none");
+            CHECK(shadow_slot_pick(prio, dist2, 0, 4, SHADOW_CLASS_OTHER, 1.0f) == 0, "an empty list");
+        }
+    }
+
     /* who casts, who is a vehicle (her boot 2026-10-23: no shadow under the x10 hangar's Warthogs, cutscene actors of placement kind 2 with no vehicles.v[] slot) */
     {
         CHECK(SHADOW_KIND_VEHICLE == 2, "convert_placements kind_id of a vehicle");
