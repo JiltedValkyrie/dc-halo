@@ -380,6 +380,36 @@ static inline unsigned gallery_shadow_passes(int pos, int floor_on) {
     if (video_shadow_mesh[v] >= 2) p |= GALLERY_SH_TINT;           /* (HIGH): Brooks' two-volume tint */
     return p;
 }
+/* ---- BUMP (the Halo 2 Chief's and his SMG's normal maps, session 66's data: bump texels at data index 0xF4 under the base map's id, FMT_BUMP, twiddled, no mips) ----
+ * The PVR's native bump (the BSP's detail layer, level.c bump_setup) takes ONE light direction in the polygon's own uv frame: K1 K2 K3 and the angle Q in the vertex
+ * offset colour, constant over the polygon. A BSP chunk is one frame; a posed character is not, so the viewer draws his bump parts as single triangles, each with
+ * the frame of its own three corners (world space, as the BSP's) and the viewer's KEY light, which stands still in the room while the model turns under it. The light
+ * of bump_setup is the camera's; the key here is the viewer's lights (the user, 2026-10-22: "so the models with bump maps receive the light when turning them").
+ * Same constants as bump_setup: a flat texel stays at unity (K1 + K2 = 255), 0.65 of the full slope. Returns 0 for a degenerate triangle (no uv area or no area). */
+#define GALLERY_BUMP_STRENGTH 0.65f
+static inline int gallery_bump_params(const float p0[3], const float p1[3], const float p2[3], const float uv0[2], const float uv1[2], const float uv2[2],
+                                      const float light[3], uint32_t *out) {
+    const shz_vec3_t a = shz_vec3_init(p0[0], p0[1], p0[2]);
+    const shz_vec3_t e1 = shz_vec3_sub(shz_vec3_init(p1[0], p1[1], p1[2]), a), e2 = shz_vec3_sub(shz_vec3_init(p2[0], p2[1], p2[2]), a);
+    const float u1 = uv1[0] - uv0[0], v1 = uv1[1] - uv0[1], u2 = uv2[0] - uv0[0], v2 = uv2[1] - uv0[1];
+    const float det = u1 * v2 - u2 * v1;
+    const shz_vec3_t n = shz_vec3_cross(e1, e2);
+    if (fabsf(det) < 1e-14f || shz_vec3_magnitude_sqr(n) < 1e-24f) return 0;
+    const float inv = 1.0f / det;
+    const shz_vec3_t normal = shz_vec3_normalize(n);
+    const shz_vec3_t tangent = shz_vec3_normalize(shz_vec3_scale(shz_vec3_sub(shz_vec3_scale(e1, v2), shz_vec3_scale(e2, v1)), inv));
+    const shz_vec3_t bitangent = shz_vec3_scale(shz_vec3_cross(normal, tangent), det < 0.0f ? -1.0f : 1.0f);
+    const shz_vec3_t l = shz_vec3_init(light[0], light[1], light[2]);
+    const float x = shz_vec3_dot(l, tangent), y = shz_vec3_dot(l, bitangent), z = shz_saturatef(shz_vec3_dot(l, normal));
+    const float planar = x * x + y * y;
+    float q = planar > 1e-12f ? shz_atan2f(y, x) : 0.0f;
+    if (q < 0.0f) q += 6.28318530718f;
+    const unsigned k2 = (unsigned)(GALLERY_BUMP_STRENGTH * 255.0f * z);
+    const unsigned k3 = (unsigned)(GALLERY_BUMP_STRENGTH * 255.0f * shz_saturatef(shz_sqrtf(planar)));
+    *out = ((255u - k2) << 24) | (k2 << 16) | (k3 << 8) | (unsigned)(q * (255.0f / 6.28318530718f));
+    return 1;
+}
+
 /* ---- D-PAD TURN (user 2026-10-22: "rotate the character left and right with the D-Pad, add velocity the longer it's held to a point and snap them to fast
  * stop, this way Cortana's boobs will bounce hard"): D-Pad LEFT / RIGHT, with the panel not focused, yaws the placement. The speed climbs from 30 to 240
  * degrees a second over 1.2 s of holding; letting go (or reversing) stops it within 0.09 s, a snap, not an ease, so the chest spring gets a hard kick. It

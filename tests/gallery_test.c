@@ -614,6 +614,41 @@ int main(void) {
         CHECK(d[0] * key[0] + d[1] * key[1] < 0.0f, "and points away from the key light (the shadow falls opposite it)");
     }
 
+    /* BUMP: the per triangle frame and the packed K1 K2 K3 Q (the BSP's bump_setup constants), the light in the triangle's own uv frame */
+    {
+        const float p0[3] = { 0, 0, 0 }, p1[3] = { 1, 0, 0 }, p2[3] = { 0, 1, 0 };   /* the triangle in the xy plane, normal +z */
+        const float t0[2] = { 0, 0 }, t1[2] = { 1, 0 }, t2[2] = { 0, 1 };           /* u along +x, v along +y */
+        uint32_t pk = 0;
+        const float up[3] = { 0, 0, 1 };
+        CHECK(gallery_bump_params(p0, p1, p2, t0, t1, t2, up, &pk), "a plain triangle");
+        CHECK((pk >> 24) == 255u - (pk >> 16 & 255u) && (pk >> 16 & 255u) == (unsigned)(0.65f * 255.0f) && (pk >> 8 & 255u) == 0, "light along the normal: K2 0.65, no tilt (%08x)", pk);
+        const float side[3] = { 1, 0, 0 };   /* grazing along the tangent: no K2, full K3, angle 0 */
+        CHECK(gallery_bump_params(p0, p1, p2, t0, t1, t2, side, &pk), "grazing");
+        CHECK((pk >> 16 & 255u) == 0 && (pk >> 8 & 255u) == (unsigned)(0.65f * 255.0f) && (pk & 255u) == 0, "light along +u: K3 full, Q 0 (%08x)", pk);
+        const float side_v[3] = { 0, 1, 0 };   /* along +v (the bitangent): Q a quarter turn = 64 */
+        CHECK(gallery_bump_params(p0, p1, p2, t0, t1, t2, side_v, &pk) && (pk & 255u) >= 62u && (pk & 255u) <= 66u, "light along +v: Q about 64 (%u)", pk & 255u);
+        /* the model turns under a fixed light: rotate the triangle about its normal by a quarter turn; the light's angle in the frame moves by the same */
+        const float r0[3] = { 0, 0, 0 }, r1[3] = { 0, 1, 0 }, r2[3] = { -1, 0, 0 };   /* x -> y, y -> -x */
+        uint32_t turned = 0;
+        CHECK(gallery_bump_params(r0, r1, r2, t0, t1, t2, side, &turned), "rotated triangle");
+        CHECK((turned & 255u) >= 190u && (turned & 255u) <= 194u, "a quarter turn of the model moves Q by three quarters of a turn the other way: 192 (%u)", turned & 255u);
+        /* mirrored uv flips the handedness (the bitangent), so Q changes sign */
+        const float m2[2] = { 0, -1 };
+        uint32_t mirrored = 0;
+        CHECK(gallery_bump_params(p0, p1, p2, t0, t1, m2, side_v, &mirrored), "mirrored uv");
+        CHECK((mirrored & 255u) >= 190u && (mirrored & 255u) <= 194u, "mirrored v: the bitangent flips (%u)", mirrored & 255u);
+        /* degenerate: no uv area, no triangle area */
+        CHECK(!gallery_bump_params(p0, p1, p2, t0, t0, t0, up, &pk), "no uv area");
+        CHECK(!gallery_bump_params(p0, p0, p0, t0, t1, t2, up, &pk), "no area");
+        /* a light behind the surface adds no K2 (saturated), and the flat texel stays at unity: K1 + K2 = 255 always */
+        const float below[3] = { 0, 0, -1 };
+        CHECK(gallery_bump_params(p0, p1, p2, t0, t1, t2, below, &pk) && (pk >> 16 & 255u) == 0 && (pk >> 24) == 255u, "light behind the surface: K2 0");
+        for (int i = 0; i < 360; i += 15) {   /* K1 + K2 = 255 whatever the light */
+            const float a = (float)i * 0.0174533f, l[3] = { cosf(a) * 0.6f, sinf(a) * 0.6f, 0.8f };
+            CHECK(gallery_bump_params(p0, p1, p2, t0, t1, t2, l, &pk) && (pk >> 24) + (pk >> 16 & 255u) == 255u, "K1 + K2 = 255 at %d degrees", i);
+        }
+    }
+
     if (failures) { printf("gallery_test: %d failures\n", failures); return 1; }
     printf("gallery_test: ok\n");
     return 0;
