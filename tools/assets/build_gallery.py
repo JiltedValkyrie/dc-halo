@@ -60,7 +60,7 @@ PAK_BUDGET_MB = 40               # the gallery pak may take this much of each di
 # who keeps the 16 bit maps when the pak is over budget: the tabs lose them in this order (props first); HEROES never
 DOWNGRADE_ORDER = {"PROPS": 0, "VEHICLES": 1, "WEAPONS": 2, "ENEMY": 3, "HUMANS": 4}
 READY = {"MASTER CHIEF", "CORTANA"}   # G1a
-READY_TABS = {"HEROES", "HUMANS", "ENEMY"}   # G1b: the characters; --all builds the whole catalog (vehicles, weapons, props and the ring are not signed off yet)
+READY_TABS = {"HEROES", "HUMANS", "ENEMY", "VEHICLES"}   # G1b the characters, G1c the vehicles; --all builds the whole catalog (weapons, props and the ring are not signed off yet)
 DEFERRED = {"HALO"}                  # the ring is G1d
 _MAP = [None, None]
 
