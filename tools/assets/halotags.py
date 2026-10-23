@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "audio"))
 from xiso import XIso  # noqa: E402
 
-DEFS = ROOT / "build" / "invader-reference" / "src" / "tag" / "hek" / "definition"
+DEFS = ROOT / "third_party" / "invader" / "src" / "tag" / "hek" / "definition"
 HEADER = 0x800
 BASE_ADDR = 0x803A6000
 

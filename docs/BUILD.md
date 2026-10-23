@@ -1,26 +1,32 @@
 # Build
 
 Needs: Python 3, MSYS2 (make, git), KallistiOS + sh-elf toolchain built,
-mkdcdisc 0.0.4, FFmpeg with Xbox ADPCM decoding, Pillow 12.3+, your Halo CE Xbox
-disc image, and Demul (or real DC).
+mkdcdisc 0.0.4, FFmpeg with Xbox ADPCM decoding, Pillow 12.3+, your Halo CE and
+Halo 2 original Xbox disc images, and Demul (or real DC).
 
-1. Build toolchain: KallistiOS `utils/dc-chain` (see KOS README), then build KOS (`make` in KOS root
+1. Fetch public source/reference repos: double-click `setup-repos.bat` or run `python launcher/launcher.py repos`. It clones KallistiOS, SH4ZAM, Invader (build-time schema reference), OpenCE, and mkdcdisc into ignored `third_party/` folders. It never downloads a BIOS, Halo image, game data, or build output. Existing folders are left untouched.
+2. Build toolchain: KallistiOS `utils/dc-chain` (see KOS README), then build KOS (`make` in KOS root
    after sourcing `environ.sh`).
-2. `python launcher/launcher.py setup` then `doctor`.
-3. Build/install [mkdcdisc](https://gitlab.com/simulant/mkdcdisc) following its
-   BUILDING.md. Put native Windows executable at `tools/bin/mkdcdisc.exe`, or
+3. `python launcher/launcher.py setup` then `doctor`. Set `HALO_XISO` and `HALO2_XISO` to your own original Xbox Halo CE and Halo 2 discs (XISOs or extracted disc folders). Both discs are required; you supply both. No game files are included, downloaded, or linked for download. MCC installed assets are not build input. The launcher has official Halo CE/Halo 2 information links to the [Master Chief Collection page](https://www.halowaypoint.com/halo-the-master-chief-collection), never ISO-download links.
+4. Build/install [mkdcdisc](https://gitlab.com/simulant/mkdcdisc) following its
+   BUILDING.md. The bootstrap puts its source at `third_party/mkdcdisc`; put its native Windows executable at `third_party/mkdcdisc/build/mkdcdisc.exe`, or
    put `mkdcdisc` on MSYS2 PATH. `MKDCDISC` can override the executable path.
-4. `python launcher/launcher.py build`. This extracts/converts menu audio and
-   graphics before compiling. Set HALO_XISO to your Xbox XISO or extracted disc.
+5. `python launcher/launcher.py build`. Before menu extraction or compilation, it runs `tools/assets/h2_cortana.py --prepare-map`. For a Halo 2 XISO it calls `tools/audio/xiso.py extract` to put `maps/01b_spacestation.map` in ignored `export/h2/maps/`; for an extracted Halo 2 disc it copies that file from `maps/`. If `HALO2_XISO` is unset, the exact early failure is:
+
+   ```text
+   HALO2_XISO is required: set it to your own Halo 2 Xbox XISO or extracted disc folder; DCE needs maps/01b_spacestation.map for Cortana.
+   ```
+
+   This extracts/converts menu audio and graphics before compiling. Set `HALO_XISO` to your Halo CE Xbox XISO or extracted disc.
    Install Pillow with `python -m pip install 'Pillow>=12.3'` if needed.
-5. Double-click `dc-halo.bat` (also `halo-dc.bat`). On the **Image** tab, choose
+6. Double-click `dc-halo.bat` (also `halo-dc.bat`). On the **Image** tab, choose
    **Use latest build**, then **Launch game**. Browse also accepts another CDI/GDI.
    Image selection is remembered; emulator launch does not block the window.
    Configure a controller in Demul input settings.
    Launcher selects Demul's `gdrImage` plugin automatically, backing up changed
    settings to `Demul.ini.launcher-backup`. Close an existing Demul game first.
    CLI: `python launcher/launcher.py run` or `run "path/to/game.cdi"`.
-6. Campaign maps: `python tools/assets/build_map.py --all` converts the nine Alpha maps into `assets_build/<map>`
+7. Campaign maps: `python tools/assets/build_map.py --all` converts the nine Alpha maps into `assets_build/<map>`
    (`--map a30` for one, `--skip-audio` to keep converted audio), then `python tools/assets/build_a10.py` converts a10 and
    stages every built map into `assets_build/disc` (`--stage-only` restages without converting). See [MAPS.md](MAPS.md).
    Then `.\tools\build-game.ps1` (PowerShell) bakes the pinned dce-map-editor version and builds the dev image.

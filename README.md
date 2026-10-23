@@ -17,23 +17,30 @@ Menu labels and the separate DREAMCAST EVOLVED text remain editable in `src/menu
 
 ## Build
 
-You need your own Xbox Halo CE disc image (XISO or extracted). Nothing from it is in this repo.
+You supply your own original Xbox Halo CE and Halo 2 discs (XISOs or extracted folders). Both are required. No game files are included in this repo.
 
 **Install once**
 - Python 3 with `python -m pip install "Pillow>=12.3" numpy` (the editor also needs `PySide6-Essentials PyOpenGL`)
 - MSYS2 (make, git), FFmpeg
 - KallistiOS with the sh-elf toolchain built (`utils/dc-chain`, then `make` in the KOS root)
-- [mkdcdisc](https://gitlab.com/simulant/mkdcdisc) 0.0.4: put `mkdcdisc.exe` in `tools/bin/` or on your MSYS2 PATH
+- [mkdcdisc](https://gitlab.com/simulant/mkdcdisc) 0.0.4: bootstrap source is `third_party/mkdcdisc/`; put its Windows executable in `third_party/mkdcdisc/build/` or on your MSYS2 PATH
 - Demul, or a real Dreamcast, to run it
 
 **Build and run**
 ```
+python launcher/launcher.py repos     # fetch public build/reference repos only; no BIOS or game files
 python launcher/launcher.py setup     # find and save your paths (private, git-ignored)
 python launcher/launcher.py doctor    # shows what is missing
 python launcher/launcher.py build     # menu assets, then compile
 python launcher/launcher.py run       # or double-click dc-halo.bat
 ```
-Set `HALO_XISO` to your Xbox disc image (in `config/config.local` or the environment). In an MSYS2 shell, source KOS
+Set `HALO_XISO` and `HALO2_XISO` to your own original Xbox Halo CE and Halo 2 discs. Both discs are required; you supply both. No game files are included, downloaded, or linked for download. MCC installed assets are not build input. The build runs `tools/assets/h2_cortana.py --prepare-map`: it uses `tools/audio/xiso.py` to extract `maps/01b_spacestation.map` from a Halo 2 XISO, or copies that map from an extracted Halo 2 disc, into ignored `export/h2/maps/`. If `HALO2_XISO` is missing, it stops before build with:
+
+```
+HALO2_XISO is required: set it to your own Halo 2 Xbox XISO or extracted disc folder; DCE needs maps/01b_spacestation.map for Cortana.
+```
+
+The launcher links to the official [Halo: The Master Chief Collection page](https://www.halowaypoint.com/halo-the-master-chief-collection) for game information only. In an MSYS2 shell, source KOS
 `environ.sh` first so `kos-cc` is found.
 
 **Campaign disc (all ten maps)**
@@ -254,10 +261,10 @@ image via launcher. Halo is Microsoft IP. This project distributes only original
 code below, which keeps its own licence and notices.
 
 ## Credits and third-party code
-- **SH4ZAM** (`third_party/sh4zam`, fetched separately and not committed here): Dreamcast SH-4 maths library by Falco Girgis, MIT licence (its own licence and notices stay with it). The engine does its vector and matrix maths with it.
+- **SH4ZAM** (`third_party/sh4zam`, fetched by `setup-repos.bat` / `launcher ... repos`, not committed here): Dreamcast SH-4 maths library by Falco Girgis, MIT licence (its own licence and notices stay with it). The engine does its vector and matrix maths with it.
 - **World Series 2K2 renderer files** (`third_party/JBrooksBSI`): by John Brooks, copyright Blue Shift, Inc., used with permission by John Brooks; see its `NOTICE.md`. The OBJECT SHADOWS "World Series" values use his technique.
 - **KallistiOS**: the Dreamcast SDK the engine is built on (own licence). **mkdcdisc** (Simulant): writes the disc image.
-- **Invader** (SnowyMouse, GPLv3): its tag definitions are read at build time as a reference for the Halo tag layouts; none of its code or files is included here.
+- **Invader** (SnowyMouse, GPLv3): its tag definitions are fetched separately by the repo bootstrap and read at build time as a reference for the Halo tag layouts; none of its code or files is included here.
 - **OpenCE** and the Halo decompilation behind it (bnunu's halo-1, from punpckhdq's halo): the authoritative reference for how the game behaves. **Halo 64** (Jack Tulli): optimisation ideas.
 - The same names, and the Halo credits as the Xbox movie shows them, roll in the in-game credits.
 

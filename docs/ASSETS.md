@@ -16,7 +16,7 @@ Individual steps (all take `--map a10`): `halotags.py inventory|dump`, `convert_
 Staging copies only runtime files: `build_map.disc_file` refuses `.json`, `.png`, `.obj`, `.md`, `.txt` and `.py` files and
 anything under `assets_editable`. The json files named below stay in `assets_build/<map>/` for the PC tools and the map editor.
 Shared reader: `tools/assets/halotags.py` (generic tag walker driven by Invader's definition JSON in
-`build/invader-reference/src/tag/hek/definition/`).
+`third_party/invader/src/tag/hek/definition/`).
 
 | Output (`a10/` on disc) | Source tags | Format |
 | --- | --- | --- |

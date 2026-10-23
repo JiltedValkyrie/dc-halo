@@ -40,7 +40,7 @@ python -m unittest discover -s tests -p test_campaign.py
 ```
 
 Inputs: existing `assets_build/a10/tags.pak`, `tagindex.bin`, local Invader schema
-under `build/invader-reference/src/tag/hek/definition`. No ISO reread required.
+under `third_party/invader/src/tag/hek/definition`. No ISO reread required.
 Run existing tag exporter first if packs absent or stale.
 
 Outputs, local/generated/git-ignored:

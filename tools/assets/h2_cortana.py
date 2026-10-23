@@ -3,9 +3,11 @@
 
   python tools/assets/h2_cortana.py              # writes import/prefer/characters/cortana/cortana.dcactor + export/h2/cortana/
   python tools/assets/h2_cortana.py --report     # read only: sizes, bone fit, weights
+  python tools/assets/h2_cortana.py --prepare-map # fetch 01b_spacestation.map from HALO2_XISO into export/h2/maps/
 
-Needs export/h2/maps/01b_spacestation.map (python tools/audio/xiso.py extract <Halo 2 iso> maps/01b_spacestation.map ...) and the
-built a10 (assets_build/a10: tags.pak for the Halo 1 rig and its animations).
+Needs the user's HALO2_XISO (an Xbox XISO or extracted disc folder). --prepare-map uses tools/audio/xiso.py for an
+XISO, or copies maps/01b_spacestation.map from an extracted disc, into git-ignored export/h2/maps/. The full import
+also needs built a10 (assets_build/a10: tags.pak for the Halo 1 rig and its animations).
 
 How (the H2 rig is a re-proportioned copy of the H1 one: same bone axes, the same face frame rotations, 3.3x the size):
   1. h2map.py reads the H2 render_model `objects\\characters\\cortana\\cortana` at its best level (hollywood: arms 818, body 856,
@@ -35,6 +37,9 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import os
+import shutil
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -45,7 +50,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import h2map  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-H2_SOURCE = h2map.MAPS / "01b_spacestation.map"
+H2_MAP_NAME = "01b_spacestation.map"
+H2_SOURCE = h2map.MAPS / H2_MAP_NAME
+HALO2_REQUIRED = ("HALO2_XISO is required: set it to your own Halo 2 Xbox XISO or extracted disc folder; "
+                  "DCE needs maps/01b_spacestation.map for Cortana.")
 H2_MODEL = "objects\\characters\\cortana\\cortana"
 H2_TEXTURE = "objects\\characters\\cortana\\bitmaps\\cortana_alpha"
 H2_TRACE = "objects\\characters\\cortana\\bitmaps\\trace_a"
@@ -111,6 +119,34 @@ def bind_worlds(nodes: list, conjugate: bool) -> np.ndarray:
         m[:3, 3] = t
         out.append(m if parent < 0 else out[parent] @ m)
     return np.array(out)
+
+
+def prepare_map(source=None) -> Path:
+    """Ensure the user-supplied Halo 2 Cortana map is in the ignored export cache."""
+    if H2_SOURCE.is_file():
+        return H2_SOURCE
+    raw_source = source if source is not None else os.environ.get("HALO2_XISO", "")
+    if not raw_source:
+        raise SystemExit(HALO2_REQUIRED)
+    disc = Path(raw_source).expanduser()
+    if not disc.exists():
+        raise SystemExit("HALO2_XISO does not name a readable Halo 2 Xbox XISO or extracted disc folder.")
+    if disc.is_dir():
+        candidates = (disc / "maps" / H2_MAP_NAME, disc / H2_MAP_NAME)
+        source_map = next((p for p in candidates if p.is_file()), None)
+        if source_map is None:
+            raise SystemExit("HALO2_XISO extracted disc is missing maps/01b_spacestation.map.")
+        H2_SOURCE.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source_map, H2_SOURCE)
+    else:
+        H2_SOURCE.parent.mkdir(parents=True, exist_ok=True)
+        result = subprocess.run([sys.executable, str(ROOT / "tools" / "audio" / "xiso.py"), "extract",
+                                 str(disc), f"maps/{H2_MAP_NAME}", str(H2_SOURCE)])
+        if result.returncode:
+            raise SystemExit(f"Halo 2 map extraction failed (exit {result.returncode}).")
+    if not H2_SOURCE.is_file():
+        raise SystemExit("Halo 2 map extraction did not produce export/h2/maps/01b_spacestation.map.")
+    return H2_SOURCE
 
 
 def load_h2(path: Path = H2_SOURCE, lod: int = LOD) -> dict:
@@ -613,7 +649,12 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--report", action="store_true", help="read only: print the fit, write nothing")
     ap.add_argument("--no-preview", action="store_true", help="skip export/h2/cortana/preview.npz (the Blender check)")
+    ap.add_argument("--prepare-map", action="store_true", help="extract/copy the required Halo 2 map, then stop")
     ns = ap.parse_args(argv)
+    path = prepare_map()
+    if ns.prepare_map:
+        print(f"Halo 2 map ready: {path}")
+        return
     h2 = hide_layers(load_h2())
     h1 = load_h1()
     r = retarget(h2, h1)
