@@ -178,7 +178,7 @@ static void card_draw(const page_t *p, const card_t *c) {
     const int top = p->card_top;
     mw_card(s, CARD_X - 10, top, CARD_W + 20, CARD_BOTTOM - top);
     s->text(s->user, MW_FONT_SMALL, CARD_X, top + 26, "SELECTED", MW_MUTE, 100);
-    if (c->cost) mw_text_fit(s, MW_FONT_SMALL, CARD_R, top + 26, VIDEO_COST_CAPTION, MW_FAINT, CARD_W - tw(s, MW_FONT_SMALL, "SELECTED", 100) - 12, 80, 60, 1);   /* the pips are approximate: said on the tag line, at the right */
+    if (c->cost) mw_text_fit(s, MW_FONT_SMALL, CARD_R, top + 26, VIDEO_COST_CAPTION, MW_MUTE, CARD_W - tw(s, MW_FONT_SMALL, "SELECTED", 100) - 12, 100, 80, 1);   /* the pips are approximate: said on the tag line, at the right */
     int lines = mw_wrap(s, MW_FONT_ITEM, CARD_X, top + 54, c->name, MW_HEAD, CARD_W, 22, 2, 100);
     int y = top + 54 + (lines > 0 ? lines - 1 : 0) * 22 + 40;
     if (c->value && c->value[0]) {
