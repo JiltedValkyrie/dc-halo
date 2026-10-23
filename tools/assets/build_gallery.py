@@ -64,7 +64,8 @@ CC_COPY_DATA_INDEX = cbm.CC_COPY_DATA_INDEX
 TEX = struct.Struct("<IIIHHHBBBBH8x")   # pak_texture, 32 B (level.c)
 # catalog entries built from a package already in assets_build (the Halo 2 Cortana is not on the ISO): label -> (map, model tag path)
 PACKAGES = {"CORTANA": ("a10", "characters\\cortana\\cortana")}
-PAK_BUDGET_MB = 42               # the gallery pak may take this much of each disc (lead's rulings 2026-10-22: up to 40 MB per disc, + 2 MB for the H2 Chief group)
+ISO_BUDGET_MB = 40               # the 58 catalog entries (the ISO ones) may take this much of each disc (lead's ruling 2026-10-22) ...
+TOTAL_CAP_MB = 42                # ... and the whole pak, with the Halo 2 Chief group (about 1.5 MB, 66's) added on top, stays within this
 # who keeps the 16 bit maps when the pak is over budget: the tabs lose them in this order (props first); HEROES never
 DOWNGRADE_ORDER = {"PROPS": 0, "VEHICLES": 1, "WEAPONS": 2, "ENEMY": 3, "HUMANS": 4}
 READY = {"MASTER CHIEF", "CORTANA"}   # G1a
@@ -507,11 +508,19 @@ def main(argv):
                             "--assets", str(assets), "--raw-budget", str(raw_budget), "--variants", str(Path(spool) / "variants.json")], check=True)
         for entry in picked:
             items.append(pickle.loads((Path(spool) / f"{entry['index']}.pkl").read_bytes()))
+    h2_built = []
     for entry in h2_picked:
         print(f"  h2: {entry['label']}", flush=True)
-        items.extend(h2_items(entry))
-    pak_budget = float(argv[argv.index("--pak-budget") + 1]) if "--pak-budget" in argv else PAK_BUDGET_MB
-    items = spend_budget(items, pak_budget, assets)
+        h2_built.extend(h2_items(entry))
+    items.extend(h2_built)
+    pak_budget = float(argv[argv.index("--pak-budget") + 1]) if "--pak-budget" in argv else ISO_BUDGET_MB
+    n_iso = len(items) - len(h2_built)
+    items = spend_budget(items[:n_iso], pak_budget, assets) + [(e, mp, mt, b, st, dict(m), up) for e, mp, mt, b, st, m, up in items[n_iso:]]   # the H2 group keeps its maps
+    used = estimate(items[:n_iso], [it[5] for it in items[:n_iso]], assets) / 1048576
+    h2_used = estimate(items[n_iso:], [it[5] for it in items[n_iso:]], assets) / 1048576
+    print(f"  budget: catalog {used:.2f} of {pak_budget:g} MB, Halo 2 group {h2_used:.2f} MB, total {used + h2_used:.2f} of {TOTAL_CAP_MB:g} MB cap")
+    if used + h2_used > TOTAL_CAP_MB:
+        raise SystemExit(f"gallery.pak would be {used + h2_used:.2f} MB, over the {TOTAL_CAP_MB} MB cap")
     for entry, mapname, model_tag, blob, stats, maps, _upgrades in items:
         ids = Ids(LOCAL_BASE)
         ids.model = ids(model_tag | 0x08000000) & 0xFFFFFF

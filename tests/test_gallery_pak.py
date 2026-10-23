@@ -58,6 +58,13 @@ class RenumberTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<I", out, 256 + 52)[0] >> 8, ids.map[51])
         self.assertEqual(bg.renumber(blob, bg.Ids(bg.LOCAL_BASE)), out)
 
+    def test_budget_rows(self):
+        """The 58 catalog entries stay within 40 MB, the Halo 2 group is added on top and the whole pak within 42 (the lead's ruling 2026-10-22); the build prints both."""
+        self.assertEqual((bg.ISO_BUDGET_MB, bg.TOTAL_CAP_MB), (40, 42))
+        src = (ROOT / "tools/assets/build_gallery.py").read_text(encoding="utf-8")
+        self.assertIn('budget: catalog {used:.2f} of {pak_budget:g} MB, Halo 2 group {h2_used:.2f} MB, total {used + h2_used:.2f} of {TOTAL_CAP_MB:g} MB cap', src)
+        self.assertIn("over the {TOTAL_CAP_MB} MB cap", src)
+
     def test_catalog_is_the_viewer_table(self):
         cat = bg.catalog()
         self.assertEqual(len(cat), 59)   # the 58 + the Halo 2 Chief egg (a blank last row of HEROES, 66's entry)
