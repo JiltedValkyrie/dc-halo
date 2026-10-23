@@ -10,7 +10,28 @@
 static int failures;
 #define CHECK(cond, ...) do { if (!(cond)) { printf("FAIL %s:%d ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); failures++; } } while (0)
 
+/* The default clip of a character: its idle, else any idle, else the first fitting clip, never a damage / ride clip; 0 only when nothing fits. */
+static void default_clip(void) {
+    static uint8_t table[8 * 48];
+    anim_set_t set;
+    memset(&set, 0, sizeof(set));
+    memset(table, 0, sizeof(table));
+    set.table = table;
+    const char *names[] = { "G-driver enter", "death_pose", "stand pistol idle", "move-front", "alert rifle idle", "flinch front", "dive", "turn-left" };
+    for (int i = 0; i < 8; i++) strcpy((char *)table + i * 48, names[i]);   /* the type word at +38 is 0: a base clip */
+    set.anim_count = 8;
+    const uint16_t all[8] = { 0, 1, 2, 3, 4, 5, 6, 7 };
+    CHECK(gallery_default_clip(&set, all, 8, 2) == 3, "the graph's idle is the start");
+    CHECK(gallery_default_clip(&set, all, 8, -1) == 3, "no idle given: the first clip with idle in its name");
+    const uint16_t no_idle[5] = { 0, 1, 3, 5, 7 };
+    CHECK(gallery_default_clip(&set, no_idle, 5, -1) == 3, "no idle at all: the first move clip, not enter / death / flinch (%d)", gallery_default_clip(&set, no_idle, 5, -1));
+    const uint16_t only_bad[4] = { 0, 1, 5, 6 };
+    CHECK(gallery_default_clip(&set, only_bad, 4, -1) == 0, "only ride / damage clips: the bind pose");
+    CHECK(gallery_default_clip(&set, all, 0, -1) == 0, "no clips: the bind pose");
+}
+
 static void state_machine(void) {
+    default_clip();
     gallery_anim_t a;
     gallery_anim_reset(&a, 5, 3);
     CHECK(a.count == 6 && a.pos == 3 && !a.paused && a.speed == 0, "reset");
