@@ -23,11 +23,15 @@ int main(void) {
     }
     port_end = coffee;
     assert(coffee > 0 && project_lead > coffee && project_lead - port_end == 4);   /* three blank lines between the port and the movie */
-    assert(!strcmp(credits_lines[credits_line_count - 1].text, "B. Wallace - Milo, Castle Argh"));
+    /* the movie's own roll ends on its last name, then two blank lines and the port's closing notices (where the movie put its middleware line: the SH4ZAM and World Series copyright notices) */
+    const unsigned last = credits_line_count - 1, wallace = last - 8;
+    assert(!strcmp(credits_lines[wallace].text, "B. Wallace - Milo, Castle Argh"));
+    assert(credits_lines[wallace + 1].kind == CREDITS_BLANK && credits_lines[wallace + 2].kind == CREDITS_BLANK);
+    assert(!strcmp(credits_lines[wallace + 3].text, "SH4ZAM (c) 2025, 2026") && !strcmp(credits_lines[last].text, "Used with permission by John Brooks"));
 
     /* the scroll: the movie's 37.5 px a second, a little faster for the port's lines */
     float v = credits_speed();
-    assert(v > 37.5f && v < 45.0f);
+    assert(v > 37.5f && v < 46.0f);   /* the port's credits and closing notices are about 45 px/s (the music timeline is fixed, so more lines mean faster) */
     assert(near(credits_line_y(0, CREDITS_TEXT_IN), CREDITS_BOTTOM, 0.01f));            /* the first line enters at the bottom at 2.55 s */
     assert(near(credits_line_y(credits_line_count - 1, CREDITS_TEXT_OUT), CREDITS_TOP - CREDITS_PITCH, 0.05f));   /* the last leaves the top at 151 s */
     assert(credits_line_y(5, 50.0f) < credits_line_y(5, 49.0f));

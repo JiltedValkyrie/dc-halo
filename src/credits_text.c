@@ -12,10 +12,13 @@ const credits_line_t credits_lines[] = {
     /* the Dreamcast port */
     H("Dreamcast Port"), N("Jilted Valkyrie (X@JiltedValkyrie)"), B,
     H("Testers"), N("Falco Girgis (X@falco_girgis)"), N("Sega Guru (X@thesegaguru)"), B,
-    H("Pipeline"), N("KallistiOS"), N("SH4ZAM Library (Falco Girgis)"), N("mkdcdisc"), N("Invader (SnowyMouse)"), N("FFmpeg"), N("Python"), N("Demul"), N("Blender"), N("Blender MCP Server"), N("Claude Max"), N("ChatGPT Pro"), N("PaintShop Pro"), N("MS Paint"),
+    H("Dreamcast Maths Library"), N("SH4ZAM by Falco Girgis"), B,
+    H("Dreamcast SDK and Disc Tool"), N("KallistiOS"), N("mkdcdisc by Simulant"), B,
+    H("Shadow Technique"), N("John Brooks"), N("World Series 2K2 renderer"), N("Used with permission"), B,
+    H("Halo Reference"), N("OpenCE"), N("bnunu and punpckhdq (halo)"), N("Invader by SnowyMouse"), N("Halo 64 by Jack Tulli"), B,
+    H("Tools"), N("Blender"), N("Blender MCP Server"), N("FFmpeg"), N("Python"), N("Demul"), N("Claude Max"), N("ChatGPT Pro"), N("PaintShop Pro"), N("MS Paint"),
     N("VScode"), B,
-    H("Special Thank You"), N("John Brooks (X@JBrooksBSI)"), N("Blue Shift, Inc. (WS2K2 renderer)"), N("Jack Tulli (X@JackTullnation) / Halo 64"),
-    N("The OpenCE team"), N("bnunu and punpckhdq (halo decomp)"), N("SnowyMouse and the Invader team"), N("Simulant (mkdcdisc)"), N("Coffee"), B, B, B,
+    H("Special Thank You"), N("John Brooks (X@JBrooksBSI)"), N("Jack Tulli (X@JackTullnation)"), N("The OpenCE team"), N("SnowyMouse and the Invader team"), N("Coffee"), B, B, B,
     /* Halo: Combat Evolved (credits.bik) */
     H("Project Lead"), N("Jason Jones"), B,
     H("Lead Producer"), N("Hamilton Chu"), B,
@@ -72,6 +75,9 @@ const credits_line_t credits_lines[] = {
     N("Chucky - Weedmonkeys free AK!"), N("Steve A. - Swetta, Mom & Dad"), N("Luke - Rachel, Mom and Dad"), N("Dave D. - BP,Bean,and Pauls"),
     N("Lorraine - 4 lettin me join in"), N("John - ConDev"), N("Alex - Laura"), N("Matt - the army"), N("Rick - Sandy,Nathan&Celina"), N("Zach - 1st one, Mom & Dad"),
     N("Eric A. - Joy's love & support"), N("John F. - Kate, M&D, the girls"), N("Chris B. - Jody, Brooklyn"), N("Jaime - Meg, Bugs and the BB's"),
-    N("Ryan - MPlayers, Fans, Guz"), N("R. McLees - Family (new and old)"), N("P. Bertone - Family, Marta & Max"), N("B. Wallace - Milo, Castle Argh"),
+    N("Ryan - MPlayers, Fans, Guz"), N("R. McLees - Family (new and old)"), N("P. Bertone - Family, Marta & Max"), N("B. Wallace - Milo, Castle Argh"), B, B,
+    /* the port's own closing notices: the Xbox movie ends on its middleware line (Bink, left out above), so ours go last too */
+    N("SH4ZAM (c) 2025, 2026"), N("Falco Girgis, MIT License"), B,
+    N("World Series 2K2 renderer"), N("(c) 2000 Blue Shift, Inc."), N("Used with permission by John Brooks"),
 };
 const unsigned credits_line_count = sizeof(credits_lines) / sizeof(credits_lines[0]);
