@@ -1,0 +1,583 @@
+#!/usr/bin/env python3
+"""The Halo 2 Master Chief for DREAMCAST MAGIC (the user's easter egg, 2026-10-22): the last, hidden row of the viewer's list.
+
+  python tools/assets/h2_chief.py [--report]      # read only: what the entry and its hidden rows would hold (sizes, triangles, maps)
+
+Built by build_gallery.py (source 'h2'); this module returns its items. Needs the user's own Halo 2 disc: single_player_shared.map (the Chief's tags)
+AND mainmenu.map (his raw geometry and maps live there) in export/h2/maps (h2map.require_maps names the exact extract commands when one is missing).
+
+OpenCE has no Halo 2: this is an asset source for a user request, like the H2 Cortana, never gameplay. Departures, all hers or by her approval:
+  - Model: objects\\characters\\masterchief\\masterchief, its top level whole (3086 triangles, 2719 vertices; no machine decimation) minus the 44 emblem
+    triangles (material 3: they address the player emblem atlas, she asked for the pad without the ring), on his OWN skeleton (the 33 H2 nodes).
+    DCMD vertices carry two bones: the body section's third weights (at most 26/255) are dropped and the pair renormalised.
+  - Guns: the Halo 2 SMG (objects\\weapons\\rifle\\smg\\smg, top level 690 / 767), one mesh rigid on l_hand and one on r_hand, at the grip she posed.
+  - Poses: no animation. Three ONE-FRAME clips of the entry's own graph: ICONIC (the Halo 2 key art, posed by her in Blender and read back), POSTER,
+    AIM (h2_chief_poses.json: each node's posed world frame). The viewer's ANIMATION list shows them; the row flag START_FIRST opens ICONIC.
+  - Maps: his 512 px diffuse (DXT3) with the colour-change mask baked to the H2 olive, metal_dirty detail, the armour and visor cube maps baked to the
+    port's sphere maps, and the bump map decoded from its P8 palette by structure (h2map.p8_bump_normals) as PVR S/R texels (row flag BUMP).
+  - Look, tuned by eye with her (the cache keeps the shader numbers but not their names; tex_bump_env pixel constants read as: env weight 0.8 facing /
+    0.3 grazing tinted (0.8, 0.76, 0.53) / (0.85, 0.84, 0.78) for the armour; (1, 0.91, 0.73) / (1, 0.84, 0.54) at 0.9 / 1.0 for the visor):
+    armour env weight scaled to her matte setting and gated off the dark undersuit texels, visor amber with the reflection as glints.
+  - Hidden rows (HIDDEN flag, catalog 0xFFFF: never listed or loaded; on the disc for later mods, referenced by nothing): his lower levels L1-L4,
+    the first-person arms and body, the SMG's lower levels. They carry no maps of their own (their shaders name the visible row's map ids) except
+    the first-person arms, whose atlas is their own (fp_arms 256, VQ).
+"""
+from __future__ import annotations
+
+import json
+import struct
+import sys
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import h2map  # noqa: E402
+
+B = chr(92)
+NEEDED = ("single_player_shared.map", "mainmenu.map")
+CHIEF = "objects\\characters\\masterchief\\masterchief"
+SMG = "objects\\weapons\\rifle\\smg\\smg"
+FP_ARMS = "objects\\characters\\masterchief\\fp\\fp"
+FP_BODY = "objects\\characters\\masterchief\\fp_body\\fp_body"
+BMP = "objects\\characters\\masterchief\\bitmaps\\"
+DIFFUSE, CC_MASK, BUMP = BMP + "masterchief", BMP + "masterchief_cc", BMP + "masterchief_bump"
+DETAIL = "objects\\bitmaps\\detail_maps\\metal_dirty"
+ARMOR_CUBE, VISOR_CUBE = "objects\\bitmaps\\reflection_maps\\masterchief_armor", "objects\\bitmaps\\reflection_maps\\mirror_surface"
+FP_ARMS_DIFFUSE = "objects\\characters\\masterchief\\fp\\bitmaps\\fp_arms"
+SMG_DIFFUSE, SMG_BUMP, SMG_CUBE = "objects\\weapons\\rifle\\smg\\bitmaps\\smg", "objects\\weapons\\rifle\\smg\\bitmaps\\smg_bump", "shaders\\default_bitmaps\\bitmaps\\monochrome_gunmetal"
+POSES_FILE = HERE / "h2_chief_poses.json"
+MODEL_TAG = "characters\\masterchief_h2\\masterchief_h2"     # the visible row (src/gallery.h, the hidden last catalog row)
+EMBLEM_MATERIAL = 3
+TOP = 5                                                       # permutation section slot of the best level (L5 = L6)
+OLIVE = np.array([0.36, 0.40, 0.20], np.float32)              # the H2 Chief's primary colour (her pick: the shipped olive)
+SECONDARY = np.array([0.55, 0.45, 0.15], np.float32)
+DETAIL_SCALE = 9.0                                            # masterchief shader vertex constant 0 (9, 9): read as the detail uv scale (inferred)
+CLIP_NAMES = ("ICONIC", "POSTER", "AIM")
+
+
+class H2ChiefError(ValueError):
+    pass
+
+
+# ------------------------------------------------------------------------------------------------ the source
+def open_maps() -> h2map.H2Map:
+    found = h2map.require_maps(*NEEDED)
+    return h2map.H2Map(found["single_player_shared.map"])
+
+
+def model_levels(mp: h2map.H2Map, tag: str) -> dict:
+    """render_model -> dict(nodes, levels): levels[i] = the meshes of permutation slot i of every region, merged (positions, uvs, normals, bones (n, 3),
+    weights (n, 3), triangles, materials). Distinct slots only (H2 repeats the last section for L5 / L6)."""
+    rm = mp.render_model(tag)
+    slots = []
+    for slot in range(6):
+        secs = tuple(r["permutations"][0]["sections"][slot] for r in rm["regions"])
+        if secs not in [s for s, _ in slots]:
+            slots.append((secs, slot))
+    levels = []
+    for secs, slot in slots:
+        parts = [rm["sections"][i] for i in secs if i >= 0]
+        base, tris = 0, []
+        for s in parts:
+            tris.append(s["triangles"] + base)
+            base += len(s["positions"])
+        levels.append(dict(slot=slot, positions=np.concatenate([s["positions"] for s in parts]), uvs=np.concatenate([s["uvs"] for s in parts]),
+                           normals=np.concatenate([s["normals"] for s in parts]), bones=np.concatenate([s["bones"] for s in parts]),
+                           weights=np.concatenate([s["weights"] for s in parts]), triangles=np.concatenate(tris),
+                           materials=np.concatenate([s["materials"] for s in parts])))
+    return dict(nodes=rm["nodes"], shaders=rm["materials"], levels=levels)
+
+
+# ------------------------------------------------------------------------------------------------ the skeleton
+def quat_matrix(q) -> np.ndarray:
+    """(x, y, z, w) -> the standard 3x3 rotation."""
+    x, y, z, w = (float(c) for c in q)
+    n = x * x + y * y + z * z + w * w
+    s = 2.0 / n if n > 1e-12 else 0.0
+    return np.array([[1 - s * (y * y + z * z), s * (x * y - w * z), s * (x * z + w * y)],
+                     [s * (x * y + w * z), 1 - s * (x * x + z * z), s * (y * z - w * x)],
+                     [s * (x * z - w * y), s * (y * z + w * x), 1 - s * (x * x + y * y)]])
+
+
+def matrix_quat(R: np.ndarray) -> np.ndarray:
+    """3x3 rotation -> the standard quaternion (x, y, z, w), w >= 0."""
+    w = np.sqrt(max(0.0, 1.0 + np.trace(R))) / 2.0
+    if w > 1e-4:
+        q = np.array([(R[2, 1] - R[1, 2]) / (4 * w), (R[0, 2] - R[2, 0]) / (4 * w), (R[1, 0] - R[0, 1]) / (4 * w), w])
+    else:
+        i = int(np.argmax(np.diag(R)))
+        j, k = (i + 1) % 3, (i + 2) % 3
+        x = np.sqrt(max(0.0, 1.0 + R[i, i] - R[j, j] - R[k, k])) / 2.0
+        q = np.zeros(4)
+        q[i] = x
+        q[3] = (R[k, j] - R[j, k]) / (4 * x)
+        q[j] = (R[j, i] + R[i, j]) / (4 * x)
+        q[k] = (R[k, i] + R[i, k]) / (4 * x)
+    q = q / np.linalg.norm(q)
+    return q if q[3] >= 0 else -q
+
+
+def stored(q) -> tuple:
+    """A standard (x, y, z, w) rotation as the DCMD node / DCN2 clip stores it: the conjugate (src/anim.c anim_mat_from builds R(conjugate))."""
+    return (-float(q[0]), -float(q[1]), -float(q[2]), float(q[3]))
+
+
+def bind_worlds(nodes) -> np.ndarray:
+    """H2 nodes (parent first; plain quaternions, h2_cortana.bind_worlds) -> (N, 4, 4) bind world matrices."""
+    out = []
+    for nd in nodes:
+        m = np.eye(4)
+        m[:3, :3] = quat_matrix(nd["rotation"])
+        m[:3, 3] = nd["translation"]
+        out.append(m if nd["parent"] < 0 else out[nd["parent"]] @ m)
+    return np.array(out)
+
+
+def node_rows(nodes) -> bytes:
+    """The DCMD node table (convert_models layout, 44 B: parent, first child, next sibling, 0, local translation, local rotation as stored, distance)."""
+    n = len(nodes)
+    parents = [nd["parent"] for nd in nodes]
+    if any(p >= i for i, p in enumerate(parents)):
+        raise H2ChiefError("node table is not parent first")
+    first_child, next_sibling = [-1] * n, [-1] * n
+    for k in range(n - 1, -1, -1):
+        p = parents[k]
+        if p >= 0:
+            next_sibling[k], first_child[p] = first_child[p], k
+    out = bytearray()
+    for k, nd in enumerate(nodes):
+        t = [float(c) for c in nd["translation"]]
+        out += struct.pack("<hhhh3f4ff4x", parents[k], first_child[k], next_sibling[k], 0, *t, *stored(nd["rotation"]), float(np.linalg.norm(t)))
+    return bytes(out)
+
+
+def two_bones(bones: np.ndarray, weights: np.ndarray):
+    """(n, 3) bones / weights -> n0, n1, w (n0's share, 0..32767): the two largest, renormalised (DCMD vertices carry two bones)."""
+    order = np.argsort(-weights, axis=1, kind="stable")[:, :2]
+    r = np.arange(len(bones))[:, None]
+    b, w = bones[r, order], weights[r, order]
+    total = w.sum(1)
+    share = np.where(total > 0, w[:, 0] / np.where(total > 0, total, 1.0), 1.0)
+    n1 = np.where(w[:, 1] > 0, b[:, 1], b[:, 0])
+    return b[:, 0].astype(np.uint8), n1.astype(np.uint8), np.clip(np.rint(share * 32767), 0, 32767).astype(np.uint16), float(weights[r[:, 0], np.argsort(-weights, axis=1)[:, 2]].max())
+
+
+# ------------------------------------------------------------------------------------------------ geometry
+def vout(cm, pos, nrm, uv, n0, n1, w, us, vs, pad=0):
+    """convert_models.VOUT rows: H2 uvs already run down the image (no flip), scaled by the model's uv scale."""
+    v = np.zeros(len(pos), cm.VOUT)
+    v["p"] = pos
+    length = np.linalg.norm(nrm, axis=1, keepdims=True)
+    v["n"] = np.clip(np.rint(nrm / np.where(length > 0, length, 1.0) * 127), -127, 127).astype(np.int8)
+    v["uv"] = np.clip(np.rint(np.stack([uv[:, 0] / us, uv[:, 1] / vs], -1) * 32767), -32768, 32767).astype(np.int16)
+    v["n0"], v["n1"], v["w"], v["pad"] = n0, n1, w, pad
+    return v
+
+
+def subset(level: dict, keep_tri: np.ndarray):
+    """The vertices / triangles of a level that keep_tri selects, indices remapped."""
+    tris = level["triangles"][keep_tri]
+    used = np.unique(tris)
+    remap = -np.ones(len(level["positions"]), np.int64)
+    remap[used] = np.arange(len(used))
+    return used, remap[tris]
+
+
+class Model:
+    """Collects parts (one per shader) and writes the DCMD (convert_models layout, version 2: + the detail and env tables)."""
+
+    def __init__(self, cm, er, nodes_bytes: bytes, node_count: int, us: float, vs: float):
+        self.cm, self.er = cm, er
+        self.nodes, self.node_count, self.us, self.vs = nodes_bytes, node_count, us, vs
+        self.shaders, self.details, self.envs = [], [], []
+        self.parts, self.V, self.I = [], [], []
+        self.alt_of = {}
+        self.vcount = self.icount = 0
+
+    def shader(self, base_id: int, detail=None, env=None) -> int:
+        self.shaders.append((base_id, base_id, 0))   # shader tag id = its base map's id (an entry local id: no Halo shader tag behind it)
+        self.details.append(detail or self.cm.DETAIL_EMPTY)
+        self.envs.append(env)
+        return len(self.shaders) - 1
+
+    def part(self, sh: int, v, tris, record=True):
+        tris, _weak = self.cm.orient(v, [int(i) for i in tris.reshape(-1)], True)
+        v, tris = self.cm.bone_sorted(v, tris)
+        index = len(self.parts)
+        self.parts.append((sh, 0, self.vcount, len(v), self.icount, len(tris), tuple(float(c) for c in v["p"].mean(axis=0))))
+        self.V.append(v)
+        self.I.append(np.array(tris, np.uint16))
+        self.vcount += len(v)
+        self.icount += len(tris)
+        return index, v, tris
+
+    def tessellate(self, part_index: int, v, tris, mask_fn):
+        """The visor's 4x / 16x alternatives (env_reflect.subdivide), after every geometry part, linked from bytes 32..35 of the part record."""
+        sh = self.parts[part_index][0]
+        alts = []
+        for level in self.er.TESS_LEVELS:
+            v2, t2 = self.er.subdivide(v, tris, level)
+            v2, t2 = self.cm.bone_sorted(v2, t2)
+            v2 = v2.copy()
+            v2["pad"] = mask_fn(v2, t2)
+            self.parts.append((sh, 0, self.vcount, len(v2), self.icount, len(t2), self.parts[part_index][6]))
+            self.V.append(v2)
+            self.I.append(np.array(t2, np.uint16))
+            self.vcount += len(v2)
+            self.icount += len(t2)
+            alts.append(len(self.parts))
+        self.alt_of[part_index] = tuple(alts)
+
+    def blob(self, geometry_parts: int) -> bytes:
+        cm, er = self.cm, self.er
+        Va, Ia = np.concatenate(self.V), np.concatenate(self.I)
+        if len(Va) > 65535 and Ia.max() > 65535:
+            raise H2ChiefError("too many vertices for 16 bit indices")
+        sec = {
+            "nodes": self.nodes,
+            "regions": cm.name32("default") + struct.pack("<HH4x", 0, 1),
+            "perms": cm.name32("base") + struct.pack("<hhHHIh2x", 0, 0, 0, 0, 0, 0),
+            "markers": b"",
+            "shaders": b"".join(struct.pack("<IHHII", tag, 0, kind, base, 0) for tag, base, kind in self.shaders),
+            "geoms": struct.pack("<HH4x", 0, geometry_parts),
+            "parts": b"".join(struct.pack("<hHIIII3fHH4x", sh, fl, fv, nv, fi, ni, *c, *self.alt_of.get(k, (0, 0)))
+                              for k, (sh, fl, fv, nv, fi, ni, c) in enumerate(self.parts)),
+            "vertices": Va.tobytes(),
+            "indices": Ia.astype("<u2").tobytes(),
+            "detail": b"".join(cm.DETAIL_ENTRY.pack(*e) for e in self.details),
+        }
+        order = ["nodes", "regions", "perms", "markers", "shaders", "geoms", "parts", "vertices", "indices", "detail"]
+        if any(self.envs):
+            sec["env"] = b"".join(er.ENV_ENTRY.pack(*(e if e else er.ENV_EMPTY)) for e in self.envs)
+            order.append("env")
+        pos, offs = 96, []
+        for k in order:
+            pos = (pos + 31) & ~31
+            offs.append(pos)
+            pos += len(sec[k])
+        hdr = b"DCMD" + struct.pack("<8H2I2f9I2I", self.node_count, 0, 1, 1, len(self.shaders), 1, len(self.parts), 2, len(Va), len(Ia),
+                                    self.us, self.vs, *offs[:9], offs[9], len(self.shaders))
+        out = bytearray(hdr)
+        for k, o in zip(order, offs):
+            out += b"\0" * (o - len(out))
+            out += sec[k]
+        if "env" in sec:
+            out[80:88] = struct.pack("<II", offs[10], len(self.shaders))
+        return bytes(out)
+
+
+# ------------------------------------------------------------------------------------------------ maps
+# entry source ids (build_gallery renumbers them into the entry's own id space); one id per picture
+ID_DIFFUSE, ID_DETAIL, ID_ARMOR_SPHERE, ID_VISOR_SPHERE, ID_SMG, ID_BUMP, ID_SMG_BUMP, ID_FP_ARMS = range(0x7E0001, 0x7E0009)
+BUMP_SIDE, SMG_BUMP_SIDE = 256, 128
+VISOR_AMBER = (0.42, 0.20, 0.02)
+
+
+def tinted_diffuse(mp: h2map.H2Map, visor_uv_tris=None):
+    """His 512 px diffuse with the colour-change mask baked (red = primary olive, green = secondary; black untinted) and, when given, the visor's
+    uv triangles painted amber glass (her look: the base of the visor is amber, the reflection rides on it). -> RGB PIL image, the alpha (the armour's
+    reflection mask, uint8) apart."""
+    from PIL import Image, ImageDraw
+    d = np.asarray(mp.bitmap(DIFFUSE).convert("RGBA")).astype(np.float32) / 255.0
+    cc = mp.bitmap(CC_MASK).convert("RGB").resize((d.shape[1], d.shape[0]), Image.BILINEAR)
+    cc = np.asarray(cc).astype(np.float32) / 255.0
+    r, g = cc[..., 0:1], cc[..., 1:2]
+    tint = r * OLIVE + g * SECONDARY + (1.0 - np.clip(r + g, 0.0, 1.0))
+    rgb = np.clip(d[..., :3] * tint * 1.5, 0.0, 1.0)
+    img = Image.fromarray(np.rint(rgb * 255).astype(np.uint8), "RGB")
+    if visor_uv_tris is not None:
+        draw = ImageDraw.Draw(img)
+        w, h = img.size
+        col = tuple(int(round(c * 255)) for c in VISOR_AMBER)
+        for tri in visor_uv_tris:
+            draw.polygon([(float(u) * w, float(v) * h) for u, v in tri], fill=col)
+    return img, np.rint(d[..., 3] * 255).astype(np.uint8)
+
+
+def encode_raw(cbm, img, side=None):
+    """Uncompressed twiddled 16 bit (565) with the mip chain: the gallery's raw base map form. -> entry fields (ow, oh, side, height, fmt, flags, mips, data)."""
+    img = img.convert("RGBA")
+    side = side or cbm.side_for(img.width, img.height, 1024)
+    levels = cbm.mip_chain(img, side)
+    data = cbm.raw_encode([cbm.pack_pixels(np.asarray(lv), cbm.FMT_565) for lv in levels])
+    return (img.width, img.height, side, 0, cbm.FMT_565, cbm.F_TWIDDLE | cbm.F_MIPS, len(levels), data)
+
+
+def encode_vq(cbm, img):
+    e = cbm.encode_hero512(img.convert("RGBA"))
+    return (e["ow"], e["oh"], e["side"], 0, e["fmt"], e["flags"], e["mips"], e["blob"])
+
+
+def encode_vq_small(cbm, img):
+    """VQ with its own codebook and the mip chain at the authored side (a hidden row's small map)."""
+    img = img.convert("RGBA")
+    side = cbm.side_for(img.width, img.height, 1024)
+    levels = cbm.mip_chain(img, side)
+    blob = cbm.vq_encode([cbm.pack_pixels(np.asarray(lv), cbm.FMT_565) for lv in levels], cbm.FMT_565, None, cbm.VQ_KMEANS_ITERS)
+    return (img.width, img.height, side, 0, cbm.FMT_565, cbm.F_TWIDDLE | cbm.F_MIPS | cbm.F_VQ, len(levels), blob)
+
+
+def encode_bump(normals: np.ndarray, side: int):
+    """Unit normals (h, w, 3; x along +u, y along +v as stored) -> PVR S/R bump texels, twiddled, no mips (convert_bitmaps FMT_BUMP)."""
+    import convert_bitmaps as cbm
+    import pvr_bump
+    n = normals.astype(np.float32).copy()
+    n[..., 1] *= -1.0   # pvr_bump.encode_vectors takes the OpenGL convention (y up the image)
+    texels = pvr_bump.encode_vectors(n, side)
+    return (normals.shape[1], normals.shape[0], side, 0, cbm.FMT_BUMP, cbm.F_TWIDDLE, 1, cbm.twiddled_bytes(texels.astype(np.uint16)))
+
+
+def sphere_map(er, mp: h2map.H2Map, cube_tag: str):
+    """An H2 cube map (64 px DXT1 faces, D3D order, mips) baked to the port's 128 px sphere map (env_reflect.bake_sphere) as a PIL image."""
+    from PIL import Image
+    o = mp.tag_offset("bitm", cube_tag)
+    _n, bo = mp.block(o, 0x44)
+    w, h = struct.unpack_from("<hh", mp.m, bo + 4)
+    flags = struct.unpack_from("<H", mp.m, bo + 0xE)[0]
+    locator, = struct.unpack_from("<I", mp.m, bo + 0x1C)
+    size, = struct.unpack_from("<I", mp.m, bo + 0x34)
+    mips = next((k for k in range(9) if er.face_stride(w, k, "dxt1") * 6 == size), None)
+    if mips is None:
+        raise H2ChiefError(f"{cube_tag}: {size} bytes is not six DXT1 faces")
+
+    class Raw:
+        data = mp.raw(locator, size)
+    faces = er.read_cube(Raw, {"type": "cube map", "width": w, "height": h, "format": "dxt1", "mipmap count": mips, "pixel data size": size,
+                               "pixel data offset": 0, "flags": flags})
+    return Image.fromarray(er.bake_sphere(faces, er.SPHERE_SIDE), "RGB")
+
+
+# ------------------------------------------------------------------------------------------------ the poses
+class Clip:
+    """A one-frame base clip for convert_anims.bake_values (its fields: name, frames, loop, next, type, data, rot, pos)."""
+
+    def __init__(self, name, rot, pos):
+        self.name, self.frames, self.loop, self.next, self.type, self.data = name, 1, 0, -1, 0, True
+        self.rot, self.pos = rot[None], pos[None]
+
+
+def load_poses(path: Path = POSES_FILE) -> dict:
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if [p["name"] for p in data["poses"]] != list(CLIP_NAMES):
+        raise H2ChiefError(f"{path.name}: poses {[p['name'] for p in data['poses']]}, expected {list(CLIP_NAMES)}")
+    return data
+
+
+def pose_frames(pose: dict) -> np.ndarray:
+    """A pose's posed world frames (N, 4, 4), the ground shift applied."""
+    out = []
+    for f in pose["frames"]:
+        m = np.eye(4)
+        w, x, y, z = f["rotation"]
+        m[:3, :3] = quat_matrix((x, y, z, w))
+        m[:3, 3] = np.array(f["translation"]) + np.array(pose["shift"])
+        out.append(m)
+    return np.array(out)
+
+
+def clip_of(name: str, frames: np.ndarray, parents) -> Clip:
+    """Posed world frames -> each node's local orientation (parent^-1 x node; the root's against the model origin), rotations as the graph stores them."""
+    n = len(frames)
+    rot, pos = np.zeros((n, 4), np.float32), np.zeros((n, 3), np.float32)
+    for k in range(n):
+        local = frames[k] if parents[k] < 0 else np.linalg.inv(frames[parents[k]]) @ frames[k]
+        rot[k] = stored(matrix_quat(local[:3, :3]))
+        pos[k] = local[:3, 3]
+    return Clip(name, rot, pos)
+
+
+def q16(q):
+    return np.clip(np.round(np.asarray(q, np.float32) * 32767.0), -32767, 32767).astype("<i2")
+
+
+def bake_graph(names, parents, clips) -> bytes:
+    """One-frame base clips -> a DCN2 graph, byte for byte the layout of convert_anims.bake_values (not imported: it needs the Halo tag schema at
+    import): 'DCN2', node count, clip count, 28 slots (-1), parents (padded to 4), 48 B per clip (name, frames 1, loop 0, next -1, type 0, data offset,
+    feet 0 0), then per clip the node flags (all 0: a one-frame clip changes nothing, every node takes its default) and the defaults {rot q16 x4, pos f32 x3}."""
+    nn = len(names)
+    table_off = 64 + ((nn * 2 + 3) & ~3)
+    base = table_off + 48 * len(clips)
+    table, data = [], bytearray()
+    for c in clips:
+        while (base + len(data)) % 4:
+            data.append(0)
+        off = base + len(data)
+        data += bytes(-(-nn // 4) * 4)
+        for n in range(nn):
+            data += q16(c.rot[0, n]).tobytes() + np.asarray(c.pos[0, n], "<f4").tobytes()
+        table.append(struct.pack("<32sHHhHIBBxx", c.name.encode("latin-1")[:31], 1, 0, -1, 0, off, 0, 0))
+    head = b"DCN2" + struct.pack("<HH", nn, len(clips)) + struct.pack("<28h", *([-1] * 28))
+    head += struct.pack("<%dh" % nn, *parents) + b"\0" * (table_off - 64 - nn * 2)
+    return head + b"".join(table) + bytes(data)
+
+
+def rig_row(antr_tag: int, count: int) -> bytes:
+    """The DCAR rig row (convert_anims.bake_map, identity: model node i is graph node i)."""
+    raw = struct.pack("<4sIHH", b"DCAR", antr_tag, count, 0) + bytes(range(count))
+    return raw + b"\0" * (-len(raw) % 4)
+
+
+def graph_rows(poses: dict, names, parents, antr_tag: int):
+    """-> (DCN2 graph blob, DCAR rig blob): the three one-frame clips over the model's own nodes."""
+    clips = [clip_of(p["name"], pose_frames(p), parents) for p in poses["poses"]]
+    return bake_graph(names, parents, clips), rig_row(antr_tag, len(names))
+
+
+# ------------------------------------------------------------------------------------------------ the entries
+ARMOR_ENV = ((0.8, 0.76, 0.53), 0.30, (0.85, 0.84, 0.78), 0.10)    # tints from the shader's constants, weights her matte setting (facing / grazing)
+VISOR_ENV = ((1.0, 0.91, 0.73), 0.12, (1.0, 0.84, 0.54), 0.30)
+DARK_GATE = (0.16, 0.42)    # diffuse luminance: below the first no armour reflection (undersuit, rubber), full from the second
+ENV_LEVEL_VISOR, ENV_LEVEL_ARMOR = 1, 3
+ANTR_PLACEHOLDER = 0x7D0001  # the graph's id in the item; build_gallery gives it the entry's local id
+MODEL_IDS = 0x7F0000
+
+
+def env_row(er, sphere_id, spec, level):
+    perp, perp_b, para, para_b = spec
+    return (sphere_id, er.ENV_ELIGIBLE, er.ENV_MAPPING_SPHERE_NEG_Z, *perp, perp_b, *para, para_b, 0.0, 0.0, 1.0, level)
+
+
+def armour_mask(alpha: np.ndarray, rgb_img) -> np.ndarray:
+    """The armour's reflection mask (uint8): the diffuse alpha, gated off the dark texels."""
+    lum = np.asarray(rgb_img.convert("L")).astype(np.float32) / 255.0
+    gate = np.clip((lum - DARK_GATE[0]) / (DARK_GATE[1] - DARK_GATE[0]), 0.0, 1.0)
+    return np.rint(alpha.astype(np.float32) * gate).astype(np.uint8)
+
+
+def build_items(mp: h2map.H2Map | None = None, poses: dict | None = None):
+    """-> [build_gallery item]: (entry, map name, model tag, DCMD blob, stats, maps {id: entry fields + (None,)}, upgrades). The first is the visible
+    row (catalog index filled in by build_gallery from src/gallery.h); the rest are the HIDDEN rows."""
+    import convert_models as cm
+    import convert_bsp as cb
+    import convert_bitmaps as cbm
+    import env_reflect as er
+    import build_gallery as bg
+    mp = mp or open_maps()
+    poses = poses or load_poses()
+    chief = model_levels(mp, CHIEF)
+    smg = model_levels(mp, SMG)
+    nodes = chief["nodes"]
+    names = [nd["name"] for nd in nodes]
+    if names != poses["nodes"]:
+        raise H2ChiefError("the poses name other nodes than the model has")
+    parents = [nd["parent"] for nd in nodes]
+    W = bind_worlds(nodes)
+    top = chief["levels"][-1]
+    keep = top["materials"] != EMBLEM_MATERIAL
+    # the SMG in each hand, in the bind pose: hand bind x the grip she posed (h2_chief_poses.json) x the SMG's own vertices
+    gtop = smg["levels"][-1]
+    guns = {}
+    for s in ("l", "r"):
+        g = poses["grip"][s]
+        qw, qx, qy, qz = g["rotation"]
+        G = np.eye(4)
+        G[:3, :3] = quat_matrix((qx, qy, qz, qw))
+        G[:3, 3] = g["translation"]
+        M = W[names.index(s + "_hand")] @ G
+        guns[s] = (gtop["positions"] @ M[:3, :3].T + M[:3, 3], gtop["normals"] @ M[:3, :3].T)
+    all_uv = np.concatenate([top["uvs"], gtop["uvs"]])
+    us = max(1.0, float(np.ceil(np.abs(all_uv[:, 0]).max())))
+    vs = max(1.0, float(np.ceil(np.abs(all_uv[:, 1]).max())))
+    n0, n1, w16, dropped = two_bones(top["bones"], top["weights"])
+    # maps
+    visor_tris = top["triangles"][top["materials"] == 2]
+    diffuse, alpha = tinted_diffuse(mp, top["uvs"][visor_tris])
+    red = armour_mask(alpha, diffuse)
+    bump_n = h2map.p8_bump_normals(mp.p8_bump_indices(BUMP))
+    smg_bump_n = h2map.p8_bump_normals(mp.p8_bump_indices(SMG_BUMP))
+    maps = {ID_DIFFUSE: (ID_DIFFUSE,) + encode_vq(cbm, diffuse) + (None,),
+            ID_DETAIL: (ID_DETAIL,) + encode_raw(cbm, mp.bitmap(DETAIL)) + (None,),
+            ID_ARMOR_SPHERE: (ID_ARMOR_SPHERE,) + encode_raw(cbm, sphere_map(er, mp, ARMOR_CUBE)) + (None,),
+            ID_VISOR_SPHERE: (ID_VISOR_SPHERE,) + encode_raw(cbm, sphere_map(er, mp, VISOR_CUBE)) + (None,),
+            ID_SMG: (ID_SMG,) + encode_raw(cbm, mp.bitmap(SMG_DIFFUSE)) + (None,),
+            ID_BUMP: (ID_BUMP,) + encode_bump(bump_n, BUMP_SIDE) + (None,),
+            ID_SMG_BUMP: (ID_SMG_BUMP,) + encode_bump(smg_bump_n, SMG_BUMP_SIDE) + (None,)}
+    upgrades = {ID_DIFFUSE: (ID_DIFFUSE,) + encode_raw(cbm, diffuse, 512) + (None,)}
+    # the model
+    model = Model(cm, er, node_rows(nodes), len(nodes), us, vs)
+    detail = (ID_DETAIL, DETAIL_SCALE, DETAIL_SCALE, cb.DETAIL_FAR_UNLIMITED, cb.DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY, 0, cm.DETAIL_ELIGIBLE)
+    sh_armour = model.shader(ID_DIFFUSE, detail, env_row(er, ID_ARMOR_SPHERE, ARMOR_ENV, ENV_LEVEL_ARMOR))
+    sh_visor = model.shader(ID_DIFFUSE, None, env_row(er, ID_VISOR_SPHERE, VISOR_ENV, ENV_LEVEL_VISOR))
+    sh_smg = model.shader(ID_SMG)
+
+    def mesh_part(sh, tri_mask, pad_fn):
+        used, tris = subset(top, tri_mask)
+        v = vout(cm, top["positions"][used], top["normals"][used], top["uvs"][used], n0[used], n1[used], w16[used], us, vs)
+        index, v, flat = model.part(sh, v, tris)
+        v = v.copy()
+        v["pad"] = pad_fn(v, flat)
+        model.V[-1] = v
+        return index, v, flat
+
+    def armour_pad(v, flat):
+        uv = v["uv"].astype(np.float64) / 32767.0 * np.array([us, vs])
+        return er.fit_vertex_mask(red, uv, flat)
+
+    def full(v, flat):
+        return np.full(len(v), 255, np.uint8)
+    mesh_part(sh_armour, keep & (top["materials"] != 2), armour_pad)
+    vi, vv, vt = mesh_part(sh_visor, top["materials"] == 2, full)
+    for s in ("l", "r"):
+        k = names.index(s + "_hand")
+        p, nrm = guns[s]
+        nn = np.full(len(p), k, np.uint8)
+        model.part(sh_smg, vout(cm, p, nrm, gtop["uvs"], nn, nn, np.full(len(p), 32767, np.uint16), us, vs), gtop["triangles"])
+    geometry_parts = len(model.parts)
+    model.tessellate(vi, vv, vt, full)
+    blob = model.blob(geometry_parts)
+    dcn2, dcar = graph_rows(poses, names, parents, ANTR_PLACEHOLDER)
+    stats = dict(triangles=int(keep.sum()) + 2 * len(gtop["triangles"]), vertices=int(len(top["positions"])) + 2 * len(gtop["positions"]),
+                 row_flags=bg.ROW_ANIMS | bg.ROW_START_FIRST | bg.ROW_BUMP, anims=[("rig", dcar), ("graph", dcn2)],
+                 bump_ids=[ID_BUMP, ID_SMG_BUMP], dropped_third_weight=round(dropped, 4), name=MODEL_TAG)
+    entry = dict(index=None, tab="HEROES", sub=0, label="MASTER CHIEF (HALO 2)", tag=MODEL_TAG, alt=None, maps=0, h2=True)
+    items = [(entry, "a10", MODEL_IDS, blob, stats, maps, upgrades)]
+    # hidden rows: on the disc for later mods, referenced by nothing; their shaders name the visible row's map ids, they carry no maps
+    hidden = [("H2 CHIEF L%d" % (i + 1), MODEL_TAG + "_lod%d" % (i + 1), chief, lvl) for i, lvl in enumerate(chief["levels"][:-1])]
+    for label, tag_path, src in (("H2 CHIEF FP ARMS", MODEL_TAG + "_fp_arms", model_levels(mp, FP_ARMS)),
+                                 ("H2 CHIEF FP BODY", MODEL_TAG + "_fp_body", model_levels(mp, FP_BODY))):
+        hidden.append((label, tag_path, src, src["levels"][-1]))
+    for i, lvl in enumerate(smg["levels"][:-1]):
+        hidden.append(("H2 SMG L%d" % (i + 1), "weapons\\smg_h2\\smg_h2_lod%d" % (i + 1), smg, lvl))
+    for k, (label, tag_path, src, lvl) in enumerate(hidden):
+        own = {ID_FP_ARMS: (ID_FP_ARMS,) + encode_vq_small(cbm, mp.bitmap(FP_ARMS_DIFFUSE).convert("RGB")) + (None,)} if label.endswith("FP ARMS") else {}
+        items.append(hidden_item(cm, er, bg, label, tag_path, src, lvl, MODEL_IDS + 1 + k, src is smg, own))
+    return items
+
+
+def hidden_item(cm, er, bg, label, tag_path, src, lvl, model_id, is_smg, own_maps=None):
+    us = max(1.0, float(np.ceil(np.abs(lvl["uvs"][:, 0]).max())))
+    vs = max(1.0, float(np.ceil(np.abs(lvl["uvs"][:, 1]).max())))
+    n0, n1, w16, _ = two_bones(lvl["bones"], lvl["weights"])
+    model = Model(cm, er, node_rows(src["nodes"]), len(src["nodes"]), us, vs)
+    shader_of = {}
+    keep = np.ones(len(lvl["materials"]), bool) if is_smg else lvl["materials"] != EMBLEM_MATERIAL
+    for mat in sorted(set(lvl["materials"][keep].tolist())):
+        if mat not in shader_of:
+            shader_of[mat] = model.shader(next(iter(own_maps)) if own_maps else ID_SMG if is_smg else ID_DIFFUSE)
+        used, tris = subset(lvl, keep & (lvl["materials"] == mat))
+        v = vout(cm, lvl["positions"][used], lvl["normals"][used], lvl["uvs"][used], n0[used], n1[used], w16[used], us, vs)
+        model.part(shader_of[mat], v, tris)
+    blob = model.blob(len(model.parts))
+    entry = dict(index=0xFFFF, tab="HEROES", sub=0, label=label, tag=tag_path, alt=None, maps=0, h2=True, hidden=True)
+    stats = dict(triangles=int(keep.sum()), vertices=int(len(lvl["positions"])), row_flags=bg.ROW_HIDDEN, anims=[], name=tag_path)
+    return (entry, "a10", model_id, blob, stats, dict(own_maps or {}), {})
+
+
+def main(argv=None):
+    items = build_items()
+    total = 0
+    for entry, _map, _tag, blob, stats, maps, upgrades in items:
+        mb = sum(len(e[8]) for e in maps.values())
+        extra = sum(len(e[8]) for e in upgrades.values()) - (len(maps[ID_DIFFUSE][8]) if upgrades else 0)
+        anim = sum(len(b) for _, b in stats.get("anims", []))
+        total += len(blob) + mb + anim
+        note = " (raw diffuse +%d KB)" % (extra // 1024) if upgrades else ""
+        print("%-24s %5d tris %5d verts  model %4d KB  maps %4d KB%s  anims %d KB  flags %d"
+              % (entry["label"], stats["triangles"], stats["vertices"], len(blob) // 1024, mb // 1024, note, anim // 1024, stats["row_flags"]))
+    print("total %.2f MB (VQ diffuse)" % (total / 1048576))
+
+
+if __name__ == "__main__":
+    main()
