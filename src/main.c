@@ -18,6 +18,7 @@
 #include "campaign.h"
 #include "menu_draw.h"
 #include "menu_sink_frame.h"
+#include "menu_sink_hud.h"
 
 KOS_INIT_FLAGS(INIT_DEFAULT);
 
@@ -108,22 +109,8 @@ static void title(int compact) {
 static int saved_ok;
 static int level_paused;   /* the level was left with START: CAMPAIGN reads RESUME and continues from the same spot */   /* the last VMU save succeeded (or nothing to save yet and a card is present) */
 
-/* The list + card pages (menu_draw.c) draw through a sink: the CPU frame (title menu, menu_sink_frame.c), the HUD quads (resident pause menu) or,
- * when fonts.pak is missing, the BIOS font on the frame. The HUD atlas holds LARGE and SMALL at their own size: a width or height in percent
- * is the scale of hud_text (k = scale * 1.5), SMALL does not scale (menu_draw.c only asks for it at 100 %). */
-static void resident_rect(void *user, int x, int y, int w, int h, uint32_t argb) {
-    (void)user;
-    level_menu_rect((float)x, (float)y, (float)w, (float)h, argb);
-}
-static void resident_text(void *user, mw_font_t font, int x, int baseline, const char *s, uint32_t argb, int pct) {
-    (void)user;
-    if (font == MW_FONT_SMALL) { hud_small_text((float)x, (float)(baseline - 14), s, argb); return; }   /* hud.c CELL_BASE 14 */
-    hud_text((float)x, (float)baseline - 14.0f * (float)pct / 100.0f, s, (float)pct / 150.0f, 100, argb);
-}
-static int resident_width(void *user, mw_font_t font, const char *s, int pct) {
-    (void)user;
-    return font == MW_FONT_SMALL ? font_width_scaled(FONT_SMALL, s, 100) : (int)(hud_text_width(s, (float)pct / 150.0f) + 0.5f);
-}
+/* The list + card pages (menu_draw.c) draw through a sink: the CPU frame (title menu, menu_sink_frame.c), the HUD quads (resident pause menu,
+ * menu_sink_hud.c, over the world through level_menu_rect) or, when fonts.pak is missing, the BIOS font on the frame. */
 static void bios_text(void *user, mw_font_t font, int x, int baseline, const char *s, uint32_t argb, int pct) {
     (void)user; (void)font; (void)pct;
     int top = baseline - 12;
@@ -138,9 +125,11 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
     if(resident_menu) { /* World remains behind the resident menu. */ }
     else if (scene_ready()) memset(frame,0,W * H * sizeof(*frame));
     else memcpy(frame,backdrop,W * H * sizeof(*frame));
-    mw_sink_t sink = { NULL, resident_rect, resident_text, resident_width };
+    mw_sink_t sink;
+    menu_hud_t hud;
     menu_frame_t surface = { frame, W, H };
-    if (!resident_menu) {
+    if (resident_menu) menu_hud_sink(&sink, &hud, level_menu_rect);
+    else {
         menu_frame_sink(&sink, &surface);
         if (!font_ready()) { sink.text = bios_text; sink.width = bios_width; }
         if (m->page == PAGE_TITLE) title(0);   /* the BIOS font logo, only when the scene has no logo art */
