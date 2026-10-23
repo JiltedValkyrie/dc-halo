@@ -17514,9 +17514,7 @@ resident_fallback:
         controls_eval(&ctl->maps[ctl->scheme],ctl->scheme==SCHEME_KEY_MOUSE?controls_key_mouse_pad_map():controls_keyboard_mouse_extra_map(),&cin,&cstate,dt,&co);
         const controls_out_t raw=co;   /* what the player did: the scripts' action tests see it even while input is off (player_control.c:1805) */
         if(campaign_mode && player_input_off) {   /* players.c:4856: player_enable_input false - the player can still free-look, but nothing else */
-            const uint32_t keep=(1u<<ACT_LOOK_UP)|(1u<<ACT_LOOK_DOWN)|(1u<<ACT_LOOK_LEFT)|(1u<<ACT_LOOK_RIGHT);
-            co.held&=keep;co.pressed&=keep;co.released&=keep;
-            for(int a=0;a<ACT_COUNT;a++) if(!((keep>>a)&1u)) co.value[a]=0.0f;
+            controls_input_off(&co);
         }
         pitch_sign=(look_invert_script>=0 ? look_invert_script : ctl->invert_y) ? -1.0f : 1.0f;
         look_inverted_now=pitch_sign<0.0f;
@@ -17631,10 +17629,11 @@ resident_fallback:
                 if((raw.pressed>>ACT_JUMP)&1) bits|=CAMP_ACT_JUMP;
                 if((raw.pressed>>ACT_RELOAD)&1) bits|=CAMP_ACT_ACTION;
                 if((raw.pressed>>ACT_ZOOM)&1) bits|=CAMP_ACT_ZOOM;
-                if(raw.value[ACT_LOOK_LEFT]>.2f) bits|=CAMP_ACT_LOOK_LEFT;
-                if(raw.value[ACT_LOOK_RIGHT]>.2f) bits|=CAMP_ACT_LOOK_RIGHT;
-                if(raw.value[ACT_LOOK_UP]>.2f) bits|=CAMP_ACT_LOOK_UP;
-                if(raw.value[ACT_LOOK_DOWN]>.2f) bits|=CAMP_ACT_LOOK_DOWN;
+                const unsigned look=controls_look_latch(&raw,.2f);
+                if((look>>(ACT_LOOK_LEFT-ACT_LOOK_UP))&1u) bits|=CAMP_ACT_LOOK_LEFT;
+                if((look>>(ACT_LOOK_RIGHT-ACT_LOOK_UP))&1u) bits|=CAMP_ACT_LOOK_RIGHT;
+                if((look>>(ACT_LOOK_UP-ACT_LOOK_UP))&1u) bits|=CAMP_ACT_LOOK_UP;
+                if((look>>(ACT_LOOK_DOWN-ACT_LOOK_UP))&1u) bits|=CAMP_ACT_LOOK_DOWN;
                 if(pressed&CONT_A) bits|=CAMP_ACT_ACCEPT;   /* the pad's A and B are the UI's accept and back (player_control.c:1816) */
                 if(pressed&CONT_B) bits|=CAMP_ACT_BACK;
                 campaign_note_actions(&campaign,bits);
