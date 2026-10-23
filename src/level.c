@@ -35,6 +35,7 @@
 #include "assets.h"
 #include "map.h"
 #include "sun_glow.h"
+#include "sky_depth.h"
 #include "weapon.h"
 #include "fx.h"
 #include "anim.h"
@@ -456,6 +457,10 @@ static void bsp_texanim_load(uint32_t size) {
 }
 static int *material_env_texture;          /* sphere-map pak entry per material, -1 none */
 static int sky_available, sky_index = -1, space_exterior;
+static int sky_depth_legacy;   /* 1: the pre-2026-10-23 sky depths and KOS zclip (sky_depth.h; L + R in the VERBOSE pause menu) */
+typedef struct { uint32_t tris, verts, quads, parts; float zmin, zmax; } sky_stat_t;
+static unsigned sky_skipped;   /* sky parts left out because their texture did not upload (texture_for NULL), this load: the SKY row */
+static sky_stat_t sky_stat, sky_last;   /* this frame's sky submission, the last whole frame (the SKY row) */
 static int space_stars = -1, space_galaxy = -1, space_nebula = -1;
 static int space_threshold = -1, space_basis = -1;
 static uint8_t sky_mesh_ready[2];   /* sky model geometry per scenario sky (load_sky_mesh) */
@@ -3568,7 +3573,7 @@ static void shadow_model_flags(model_t *m, const char *name) {
  * anim_melee_find at each swing; NULL: no row (a map that does not port the AI melee clips), the swing is gameplay.c's timer alone. */
 typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; uint8_t *damage_blob; anim_damage_t damage; int has_damage; uint8_t *fire_blob; uint32_t fire_size; uint8_t *melee_blob; uint32_t melee_size; } graph_t;
 #define MAX_GRAPHS 48   /* a10 + machine graphs + one first person graph per weapon kind: the largest anims.pak (d40) holds 28 + 5 graphs in all */
-typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held, blob_only, shadow_hero; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; } placement_t;   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; shadow_hero: the editor's Hero shadow (cinematic OP_HERO, 0 rules / 1 force on / 2 force off), blob_only: the first person Chief's shadow stand-in (player_shadow_enqueue: hidden, never drawn, a round blob and no FAIRY cone), cine_held: a cutscene weapon in a non-hero's hand, drawn as the gameplay held-weapon card (cine_held_card_test, draw_models); an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
+typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held, blob_only; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; } placement_t;   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; blob_only: the first person Chief's shadow stand-in (player_shadow_enqueue: hidden, never drawn, a round blob and no FAIRY cone), cine_held: a cutscene weapon in a non-hero's hand, drawn as the gameplay held-weapon card (cine_held_card_test, draw_models); an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
 /* placement_t.lod: the dce-map-editor per-instance LOD choice (0 auto: the character LOD rule; 1 high: never lowered by it; 2 low). */
 enum { PLACEMENT_LOD_AUTO, PLACEMENT_LOD_HIGH, PLACEMENT_LOD_LOW };
 static inline int placement_lod(const placement_t *pl) { return pl->lod <= PLACEMENT_LOD_LOW ? pl->lod : PLACEMENT_LOD_AUTO; }
@@ -3766,7 +3771,7 @@ static int shadow_hero_of(const model_t *m, const placement_t *pl, uint32_t plac
         shadow_actor_t a = { 0 };
         a.cutscene = (cinema_mode || cinematic_on) ? 1 : 0; a.seated = pl->seated != 0;
         a.chief = m->chief; a.keyes = m->shadow_hero == 1; a.johnson = (m->shadow_hero == 2 && pl->variant == 100) || m->shadow_johnson; a.crew = m->shadow_crew;
-        a.speaking = !pl->non_speaking; a.lifepod_scene = cine_lifepod_scene; a.hostile = m->shadow_hostile; a.cortana = m->cortana; a.corpse = pl->corpse != 0; a.override = pl->shadow_hero;   /* the editor's Hero shadow (OP_HERO) */
+        a.speaking = !pl->non_speaking; a.lifepod_scene = cine_lifepod_scene; a.hostile = m->shadow_hostile; a.cortana = m->cortana; a.corpse = pl->corpse != 0;
         const int cls = shadow_character_class(&a);
         if (cls == SHADOW_CLASS_NONE) return 0;
         int was = 0;
@@ -11996,7 +12001,14 @@ static void verbose_build(float y) {
     snprintf(line,sizeof(line),"CHARS near %lu far %lu card %lu  floor kept %lu  verts %lu  latch %d",(unsigned long)char_near,(unsigned long)char_far,
              (unsigned long)char_card,(unsigned long)char_kept,(unsigned long)char_verts,actor_tris_low);
     vb_row(y+210,line);
-    y+=224;
+    /* SKY: the sky of the last frame (sky_depth.h). depth safe = the 1/w band above the background plane, legacy = the old 1e-12 .. 1e-9 and KOS zclip 0.0001
+     * (L + R in the pause menu swaps them live). parts = sky headers sent first in the OP list and again in the TR list, tris / verts / quads what they sent,
+     * z the smallest and largest 1/w written (the world's smallest is 1/far clip), skip = parts whose texture did not upload (no part = nothing to see). */
+    snprintf(line,sizeof(line),"SKY %s zclip %g parts %lu tris %lu verts %lu quads %lu z %.1e..%.1e skip %u idx %d",sky_depth_legacy?"legacy":"safe",(double)sky_zclip(sky_depth_legacy),
+             (unsigned long)sky_last.parts,(unsigned long)sky_last.tris,(unsigned long)sky_last.verts,(unsigned long)sky_last.quads,
+             (double)(sky_last.zmin>sky_last.zmax?0.0f:sky_last.zmin),(double)sky_last.zmax,(unsigned)sky_skipped,sky_index);
+    vb_row(y+224,line);
+    y+=238;
     unsigned long worst=prof_worst_ms;
     /* POSE: the posed node-sphere cull (pose_cull_setup) of the render before. cull = placements skipped whole / tested, parts skipped and the vertices in them
      * (not in DRAW transformed), inside = tested placements wholly inside the view (vertex loop without outcodes would apply; counted at VERBOSE only), cine = cutscene clip placements
@@ -12456,6 +12468,7 @@ static void level_pvr_start(const video_t *video) {
         pvr_init_params_t p = screen_fsaa ? level_pvr_fsaa : level_pvr;
         if (sv) p.opb_sizes[PVR_LIST_OP_MOD] = PVR_BINSIZE_8;
         pvr_init(&p);
+        pvr_set_zclip(sky_zclip(sky_depth_legacy));   /* the background plane's depth, below the sky's 1/w band (sky_depth.h); pvr_init resets it to 0.0001 */
         shadow_mod_on = (uint8_t)(sv != 0);
         const uint32_t tw = (screen_low ? 320u : screen_wide ? 768u : 640u) / 32u * (screen_fsaa ? 2u : 1u), th = screen_low ? 8u : 15u;   /* 240 rounds up to 256 */
         shadow_mod_kb = sv ? tw * th * 32u * (1u + (uint32_t)p.opb_overflow_count) * 2u / 1024u : 0;
@@ -12627,12 +12640,22 @@ static void build_chunk_order(void) {
     qsort(chunk_order, chunk_order_count, sizeof(chunk_key_t), chunk_key_cmp);
 }
 
+/* The sky's depth (sky_depth.h). Real hardware (2026-10-23, the tester's console) showed no sky at all: its 1/w was below the PVR's background plane
+ * depth (KOS zclip 0.0001, bg polygon vertices FLT_EPSILON). sky_depth_legacy = 1 brings the old values and zclip back, to compare on the console
+ * (VERBOSE: L + R together in the pause menu; the SKY row names the mode). Declarations: near sky_available, sky_stat is this frame's counts. */
+static void sky_stat_z(float z) {
+    if (z < sky_stat.zmin) sky_stat.zmin = z;
+    if (z > sky_stat.zmax) sky_stat.zmax = z;
+}
+
 static void space_quad(const pvr_poly_hdr_t *header, float y0, float y1, float z,
                        float u0, float v0, float u1, float v1, uint32_t color) {
     float w = 640.0f * rscale_x + 2.0f * scr_off;   /* the whole frame */
     pvr_vertex_t v = { 0 };
     v.argb = color;
-    v.z = z;
+    v.z = sky_depth(z, sky_depth_legacy);
+    sky_stat.quads++;
+    sky_stat_z(v.z);
     pvr_prim(header, sizeof(*header));
     v.flags = PVR_CMD_VERTEX; v.x = 0; v.y = y0 * rscale; v.u = u0; v.v = v0; pvr_prim(&v, sizeof(v));
     v.x = w; v.u = u1; pvr_prim(&v, sizeof(v));
@@ -12759,6 +12782,9 @@ static void load_sky_mesh(int sky, const char *name) {
 /* One already clipped sky triangle to the TA. */
 static void space_emit(const float *a, const float *b, const float *c, uint32_t argb, float depth) {
     const float *corners[3] = { a, b, c };
+    const float zd = sky_depth(depth, sky_depth_legacy);   /* sky_depth.h: the 1/w band the PVR keeps (legacy: the old values) */
+    sky_stat.tris++;
+    sky_stat.verts += 3;
     for (int k = 0; k < 3; k++) {
         const float *v = corners[k];
         float inv = shz_invf_fsrra(v[2]);
@@ -12771,8 +12797,10 @@ static void space_emit(const float *a, const float *b, const float *c, uint32_t 
         /* PVR uses reciprocal depth for BOTH visibility and UV perspective.
          * A constant makes the card affine (warps at its diagonal). Scale
          * all reciprocals equally: preserve UVs, keep sky behind space
-         * models. With z >= .001, sky reciprocal depth stays <= 1e-6. */
-        out->z = inv * depth;
+         * models. The band is in sky_depth.h (the old 1e-12 .. 1e-9 was below the PVR's background plane: no sky on the console); inv is
+         * clamped to SKY_INV_MAX x 1.6 so a sliver clipped at the near plane (inv up to 1000) cannot reach in front of the world. */
+        out->z = (sky_depth_legacy || inv < SKY_INV_MAX * 1.6f ? inv : SKY_INV_MAX * 1.6f) * zd;
+        sky_stat_z(out->z);
         out->u = v[3]; out->v = v[4];
         pvr_dr_commit(out);
     }
@@ -12854,6 +12882,7 @@ static void sky_layer(const sky_mesh_t *s, unsigned first, unsigned count, const
     static uint8_t done[SKY_MAX_VERTICES];
     memset(done, 0, sizeof(done));
     pvr_prim(header, sizeof(*header));
+    sky_stat.parts++;
     for (unsigned t = first; t + 2 < first + count; t += 3) {
         for (int c = 0; c < 3; c++) {
             unsigned i = s->idx[t + c];
@@ -12969,6 +12998,7 @@ static void gsky_sheen(const uint8_t *d, uint32_t rec, const uint8_t *src, unsig
 
 static void gsky_load(int sky) {
     gsky_free();
+    sky_skipped = 0;
     memset(gsky_ta_on, 0, sizeof(gsky_ta_on));
     gsky.sky = sky;   /* tried: a sky that cannot load is not retried every frame */
     const map_data_t *md = map_data();
@@ -13022,7 +13052,7 @@ static void gsky_load(int sky) {
              * tools/assets/sky_clouds.py: the cover mask times the tiled picture, baked); 0 is the tag's own map */
             int entry = base == WPN_NONE ? -1 : find_entry(base & 0xFFFFu, (int)((base >> 16) & 255u));
             gpu_texture *t = texture_for(entry);
-            if (!t) continue;
+            if (!t) { sky_skipped++; continue; }
             gsky_part_t *gp = &gsky.part[gsky.np];
             gp->entry = entry;
             /* bits 24..31: the seconds one repeat of the cloud picture's slide takes (convert_bsp.py sky_composite_period); the composite holds the
@@ -13067,6 +13097,12 @@ static void gsky_load(int sky) {
         for (int c = 0; c < 3; c++) gsky.v[i][c] *= inv;
     gsky.nv = (uint16_t)nv;
     gsky.ni = (uint16_t)ni;
+    {   /* the console log of the sky that will draw (the SKY row in VERBOSE has the per frame numbers) */
+        unsigned tr = 0;
+        for (unsigned i = 0; i < gsky.np; i++) tr += gsky.part[i].blended;
+        printf("SKY: sky %d %u parts (%u op, %u tr) %u verts %u tris, %u without texture, depth %s zclip %g\n", sky, (unsigned)gsky.np, (unsigned)gsky.np - tr, tr,
+               (unsigned)nv, (unsigned)ni / 3u, (unsigned)sky_skipped, sky_depth_legacy ? "legacy" : "safe", (double)sky_zclip(sky_depth_legacy));
+    }
 }
 
 static int gsky_xf_frame;   /* gsky.xv holds this frame's view-space vertices (render_world clears it): the opaque and the translucent pass share one transform */
@@ -13100,6 +13136,7 @@ static void gsky_draw(int blended) {
         if (gp->blended != blended || !gp->count) continue;
         float depth = (gp->sheen ? (float)p + 0.5f : (float)(p + 1)) * 1e-12f;   /* later regions in front, all behind the world; a sheen just over its ring */
         pvr_prim((void *)&gp->hdr, sizeof(gp->hdr));
+        sky_stat.parts++;
         for (unsigned t = gp->first; t + 2 < (unsigned)gp->first + gp->count; t += 3) {
             const float *a = gsky.xv[gsky.idx[t]], *b = gsky.xv[gsky.idx[t + 1]], *c = gsky.xv[gsky.idx[t + 2]];
             if (a[2] < .001f && b[2] < .001f && c[2] < .001f) continue;   /* behind the eye */
@@ -13199,6 +13236,8 @@ static void render_world(void) {
     flashlight_aim_update();
     screen_consts();
     gsky_xf_frame = 0;
+    sky_last = sky_stat;   /* the SKY row (verbose_build) shows the last whole frame */
+    sky_stat = (sky_stat_t){ .zmin = 1e30f };
     fp_skin_ready = 0;
     compute_visibility();
     int sky_cluster = cluster_at(cam);
@@ -13675,6 +13714,16 @@ static int resident_pause(void) {
         controls_dc_service_capture(pause_menu,&input);
         controller_missing=!have_input;
         menu_update(pause_menu,input,timer_ms_gettime64());
+        {   /* diagnostic (DEBUG INFO VERBOSE or ASSETS): L + R together swap the sky's depth band between safe and legacy, to compare on the console (SKY row) */
+            static int sky_chord;
+            const int chord=(input&(INPUT_TAB_PREV|INPUT_TAB_NEXT))==(INPUT_TAB_PREV|INPUT_TAB_NEXT);
+            if(chord && !sky_chord && pause_menu->debug_info>=2) {
+                sky_depth_legacy^=1;
+                pvr_set_zclip(sky_zclip(sky_depth_legacy));
+                printf("SKY: depth %s, zclip %g\n",sky_depth_legacy?"legacy":"safe",(double)sky_zclip(sky_depth_legacy));
+            }
+            sky_chord=chord;
+        }
         if(pause_menu->launch_level==8) {   /* XTREME at 320x240 in a running game: save first; the quit follows only when the VMU has it, else the game goes on */
             pvr_wait_ready();
             if(level_save_for_quit()) pause_menu->launch_level=4;
@@ -18070,7 +18119,6 @@ static int cinematic_models(const cinematic_frame_t *frame) {
         p->model=(uint16_t)model;p->device=p->actor=-1;p->scale=a->scale;
         p->kind=(uint8_t)a->kind;p->variant=a->variant;p->movie_star=a->movie_star;
         p->non_speaking=a->non_speaking;p->lod=a->lod;   /* OP_LOD: the dce-map-editor per-actor LOD */
-        p->shadow_hero=a->shadow_hero;   /* OP_HERO: the dce-map-editor Hero shadow */
         p->hidden=a->hidden;   /* OP_HIDE: posed and mounted (it may carry children), never drawn */
         if(a->parent_object!=UINT32_MAX)   /* a weapon in a non-hero's hand is the gameplay held card (draw_models -> capture_cine_held) */
             for(uint32_t j=0;j<frame->actor_count;j++)
