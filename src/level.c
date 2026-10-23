@@ -19297,23 +19297,29 @@ static void gallery_model_pass(int translucent) {
 
 /* FLOOR (gallery.h): the disc under the model, in the OP list after the backdrop, before the model. A fan of rings through clip_emit (near plane and guard band),
  * flat colour, no culling in the header: it is skipped while the eye is below its plane. The floor is at the bottom of the model's box. */
-static void gallery_floor_draw(void) {
+static void gallery_floor_draw(int back) {
     if (!gallery_floor || !models) return;
     const float z = gallery_box_lo[2];
     if (cam[2] <= z + 1e-4f) return;
     const float radius = gallery_floor_radius(&gallery_cam);
     const float inner = radius * GALLERY_FLOOR_INNER;
     const float grey = gallery_floor_grey(gallery_lights == GALLERY_LIGHTS_KEY_FILL);
+    float rim[3] = { GALLERY_FLOOR_RIM, GALLERY_FLOOR_RIM, GALLERY_FLOOR_RIM };   /* over a gradient: the horizon colour, so the disc melts into it */
+    if (gallery_back_gradient(back)) {
+        const uint32_t hz = gallery_back_gradient(back)->horizon;
+        rim[0] = (float)(hz >> 16 & 255u) * (1.0f / 255.0f); rim[1] = (float)(hz >> 8 & 255u) * (1.0f / 255.0f); rim[2] = (float)(hz & 255u) * (1.0f / 255.0f);
+    }
     float ring[2][GALLERY_FLOOR_SEGMENTS][XF_STRIDE];
     for (int s = 0; s < GALLERY_FLOOR_SEGMENTS; s++) {
         const shz_sincos_t a = shz_sincosf((float)s * (6.2831853f / (float)GALLERY_FLOOR_SEGMENTS));
         for (int r = 0; r < 2; r++) {
-            const float rad = r ? radius : inner, g = r ? GALLERY_FLOOR_RIM : grey;
+            const float rad = r ? radius : inner;
             const float w[3] = { rad * a.cos, rad * a.sin, z };
             float *v = ring[r][s];
             to_camera(w, v);
             v[3] = v[4] = 0.0f;
-            v[5] = v[6] = v[7] = g;
+            if (r) { v[5] = rim[0]; v[6] = rim[1]; v[7] = rim[2]; }
+            else v[5] = v[6] = v[7] = grey;
         }
     }
     float centre[XF_STRIDE];
@@ -19348,13 +19354,19 @@ static void gallery_backdrop_draw(int back, int translucent) {
     }
     sky_index = -1;
     if (translucent) return;
-    const float w = 640.0f * rscale_x, h = 480.0f * rscale;   /* the grey ramp: light at the top, dark at the floor */
+    const gallery_gradient_t *g = gallery_back_gradient(back);   /* a plain gradient: two quads, top to the horizon and on to the bottom */
+    if (!g) g = &gallery_gradients[GALLERY_BACK_GREY];
+    const float w = 640.0f * rscale_x, h = 480.0f * rscale, hy = h * g->horizon_at;
     pvr_vertex_t v = { 0 };
     v.z = 1e-6f;
     pvr_prim(&gallery_grey_header, sizeof(gallery_grey_header));
-    v.flags = PVR_CMD_VERTEX; v.argb = 0xff8a9096; v.x = 0; v.y = 0; pvr_prim(&v, sizeof(v));
+    v.flags = PVR_CMD_VERTEX; v.argb = 0xff000000u | g->top; v.x = 0; v.y = 0; pvr_prim(&v, sizeof(v));
     v.x = w; pvr_prim(&v, sizeof(v));
-    v.argb = 0xff23272b; v.x = 0; v.y = h; pvr_prim(&v, sizeof(v));
+    v.argb = 0xff000000u | g->horizon; v.x = 0; v.y = hy; pvr_prim(&v, sizeof(v));
+    v.flags = PVR_CMD_VERTEX_EOL; v.x = w; pvr_prim(&v, sizeof(v));
+    v.flags = PVR_CMD_VERTEX; v.argb = 0xff000000u | g->horizon; v.x = 0; v.y = hy; pvr_prim(&v, sizeof(v));
+    v.x = w; pvr_prim(&v, sizeof(v));
+    v.argb = 0xff000000u | g->bottom; v.x = 0; v.y = h; pvr_prim(&v, sizeof(v));
     v.flags = PVR_CMD_VERTEX_EOL; v.x = w; pvr_prim(&v, sizeof(v));
 }
 
@@ -19513,6 +19525,14 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
     if (gallery_ui.help) { gallery_help_draw(map, back); return; }
     rect(318, 232, 4, 16, 0xc0ffffff);   /* the reticle: the screen centre, where the pivot is */
     rect(312, 238, 16, 4, 0xc0ffffff);
+    static int back_seen = -1;   /* the backdrop's name for a moment when it changes (a clean picture hides the HUD, and with it this) */
+    static uint64_t back_until;
+    if (back != back_seen) { back_seen = back; back_until = now + 1800; }
+    if (now < back_until) {
+        char shown[48];
+        snprintf(shown, sizeof(shown), "BACKDROP: %s", gallery_back_names[back]);
+        gallery_text(GR_NOTE, 24, 24, shown);
+    }
     const float x = 24, w = 270;
     const anim_set_t *set = models && gallery_clips ? &models[0].graph->set : NULL;
     const int clip = set && gallery_anim.pos > 0 ? gallery_clips[gallery_anim.pos - 1] : -1;
@@ -19605,7 +19625,7 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
     update_glow_time();
     ta_model = NULL;
     gallery_backdrop_draw(back, 0);
-    gallery_floor_draw();
+    gallery_floor_draw(back);
     gallery_bias = (uint8_t)gallery_mip_bias(gallery_surface >= 0.0f ? gallery_surface : nearest > 0.0f ? nearest : 0.0f);
     gallery_model_pass(0);
     gallery_bias = 0;
@@ -19754,7 +19774,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
                     picker = 0;
                     gallery_ui.focus = gallery_ui.dd_open = gallery_ui.help = 0;
                     back = gallery_back_step(back, 0, gallery_usable);   /* a backdrop the new map lacks falls back to grey */
-                    if (!(gallery_usable >> back & 1u)) back = GALLERY_BACK_GREY;
+                    if (back < GALLERY_FIRST_GRADIENT && !(gallery_usable >> back & 1u)) back = GALLERY_BACK_GREY;   /* the gradients are always there */
                 } else label = "";
                 prev_start = 1;   /* the START that chose it is not the viewer's START */
                 controls_state_reset(&cstate);

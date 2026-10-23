@@ -149,9 +149,25 @@ int main(void) {
     CHECK(gallery_mode2_bias(0xFFFFFFFFu, 3) == 0xFFFFF3FFu && gallery_mode2_bias(0, 4) == 0x400u, "mode2 bits 11:8");
 
     /* backdrops: grey always, a missing one skipped both ways */
-    CHECK(gallery_back_step(GALLERY_BACK_GREY, 1, 0) == GALLERY_BACK_GREY, "grey only");
-    CHECK(gallery_back_step(GALLERY_BACK_GREY, 1, 1u << GALLERY_BACK_SKY) == GALLERY_BACK_SKY, "skip space");
-    CHECK(gallery_back_step(GALLERY_BACK_GREY, -1, 1u << GALLERY_BACK_SPACE) == GALLERY_BACK_SPACE, "back to space");
+    CHECK(gallery_back_step(GALLERY_BACK_GREY, 1, 0) == GALLERY_BACK_BRICK_RED, "the gradients are always there");
+    CHECK(gallery_back_step(GALLERY_BACK_STUDIO, 1, 1u << GALLERY_BACK_SKY) == GALLERY_BACK_SKY, "wraps past a missing space to the sky");
+    CHECK(gallery_back_step(GALLERY_BACK_DARK_GREY, -1, 1u << GALLERY_BACK_SPACE) == GALLERY_BACK_SPACE, "back from the first gradient past a missing sky to the space");
+    CHECK(gallery_back_step(GALLERY_BACK_SKY, 1, 3) == GALLERY_BACK_DARK_GREY, "SPACE, SKY, then DARK GREY the first gradient");
+    CHECK(gallery_back_step(GALLERY_BACK_STUDIO, 1, 0) == GALLERY_BACK_DARK_GREY, "no space or sky: the gradients loop");
+    for (int b = 0; b < GALLERY_BACKS; b++) CHECK(gallery_back_names[b] && gallery_back_names[b][0], "backdrop %d has a name", b);
+    for (int b = GALLERY_FIRST_GRADIENT; b < GALLERY_BACKS; b++) {   /* each gradient: three colours, a horizon inside the screen, the endpoints exact */
+        const gallery_gradient_t *g = gallery_back_gradient(b);
+        CHECK(g && g->top && g->horizon && g->bottom && g->horizon_at > 0.3f && g->horizon_at < 0.8f, "gradient %d defined", b);
+        CHECK(gallery_gradient_at(g, 0.0f) == g->top && gallery_gradient_at(g, g->horizon_at) == g->horizon && gallery_gradient_at(g, 1.0f) == g->bottom, "gradient %d endpoints", b);
+        uint32_t last = gallery_gradient_at(g, 0.0f);   /* smooth: no channel jumps more than a few levels between 64 steps of the height */
+        for (int i = 1; i <= 64; i++) {
+            const uint32_t now = gallery_gradient_at(g, (float)i / 64.0f);
+            for (int sh = 16; sh >= 0; sh -= 8) { const int d = (int)((now >> sh) & 255u) - (int)((last >> sh) & 255u); CHECK(d > -12 && d < 12, "gradient %d steps smoothly (%d)", b, d); }
+            last = now;
+        }
+    }
+    CHECK(gallery_back_gradient(GALLERY_BACK_SPACE) == NULL && gallery_back_gradient(GALLERY_BACK_SKY) == NULL, "space and sky are not gradients");
+    CHECK(gallery_gradient_at(&gallery_gradients[GALLERY_BACK_GREY], 0.5f) == 0x565b60, "the old grey ramp's middle");
 
     /* the texture rule: the largest picture of a tag wins, the hero512 twin is an alternative of index 0 only, a tie goes to the longer mip chain */
     {

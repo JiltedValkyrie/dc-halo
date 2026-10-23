@@ -349,7 +349,7 @@ static inline int gallery_best_texture(const gallery_tex_t *e, uint32_t n, uint3
 static inline float gallery_floor_radius(const gallery_cam_t *c) { return GALLERY_FLOOR_RADII * gallery_dist_max(c); }
 /* The disc's grey on a level surface (the key + fill light's z terms with the gain, or the sun's); rim: the colour at the edge. */
 static inline float gallery_floor_grey(int key_fill) { return key_fill ? 0.90f : 0.80f; }
-#define GALLERY_FLOOR_RIM 0.42f
+#define GALLERY_FLOOR_RIM 0.42f   /* grey of the rim over SPACE / SKY; over a gradient the rim is its horizon colour (level.c gallery_floor_draw) */
 
 /* ---- D-PAD TURN (user 2026-10-22: "rotate the character left and right with the D-Pad, add velocity the longer it's held to a point and snap them to fast
  * stop, this way Cortana's boobs will bounce hard"): D-Pad LEFT / RIGHT, with the panel not focused, yaws the placement. The speed climbs from 30 to 240
@@ -444,17 +444,49 @@ static inline unsigned gallery_mip_bias(float nearest_surface) {
 /* A TSP word (pvr_poly_hdr_t.mode2) with its D-adjust set to bias. */
 static inline uint32_t gallery_mode2_bias(uint32_t mode2, unsigned bias) { return (mode2 & ~(0xFu << 8)) | ((uint32_t)(bias & 0xFu) << 8); }
 
-/* ---- backdrops (D-pad left / right) ---- */
-enum { GALLERY_BACK_GREY, GALLERY_BACK_SPACE, GALLERY_BACK_SKY, GALLERY_BACKS };
-static const char *const gallery_back_names[GALLERY_BACKS] = { "GREY", "PILLAR OF AUTUMN SPACE", "MAP SKY" };
-/* The next usable backdrop from cur in direction dir (+1 / -1); usable: bit per GALLERY_BACK_*. Grey is always usable. */
+/* ---- backdrops (MORE > BACKDROP; the grenade buttons cycle it) ----
+ * SPACE (a10's, where a10 is on the disc) and SKY (the map's) first, when the disc offers them; then plain vertical gradients (user 2026-10-22: "offer other
+ * gradient backgrounds than grey... let the player take the nicest screenshots"): untextured, no VRAM, two quads behind the model. A gradient is three
+ * colours, top, horizon and bottom, with the horizon at a fraction of the screen height; the floor's rim fades to the horizon colour. GREY is the viewer's
+ * first ramp (its horizon is the average, at the middle: the plain linear ramp it always was). */
+enum { GALLERY_BACK_SPACE, GALLERY_BACK_SKY, GALLERY_BACK_DARK_GREY, GALLERY_BACK_GREY, GALLERY_BACK_BRICK_RED, GALLERY_BACK_DEEP_BLUE, GALLERY_BACK_FOREST,
+       GALLERY_BACK_COPPER, GALLERY_BACK_DUSK, GALLERY_BACK_TEAL, GALLERY_BACK_STUDIO, GALLERY_BACKS };
+static const char *const gallery_back_names[GALLERY_BACKS] = { "PILLAR OF AUTUMN SPACE", "MAP SKY", "DARK GREY", "GREY", "BRICK RED", "DEEP BLUE", "FOREST GREEN",
+                                                                "WARM COPPER", "PURPLE DUSK", "STEEL TEAL", "WHITE STUDIO" };
+typedef struct { uint32_t top, horizon, bottom; float horizon_at; } gallery_gradient_t;   /* 0xRRGGBB; horizon_at: fraction of the height from the top */
+static const gallery_gradient_t gallery_gradients[GALLERY_BACKS] = {
+    [GALLERY_BACK_DARK_GREY] = { 0x2b2e32, 0x15171a, 0x050506, 0.62f },
+    [GALLERY_BACK_GREY]      = { 0x8a9096, 0x565b60, 0x23272b, 0.50f },
+    [GALLERY_BACK_BRICK_RED] = { 0x2a0e0c, 0x8a3526, 0x160706, 0.64f },
+    [GALLERY_BACK_DEEP_BLUE] = { 0x07132b, 0x1f4a8c, 0x030812, 0.64f },
+    [GALLERY_BACK_FOREST]    = { 0x08170f, 0x2e6a42, 0x030a06, 0.64f },
+    [GALLERY_BACK_COPPER]    = { 0x2b1b11, 0xb8763d, 0x100804, 0.64f },
+    [GALLERY_BACK_DUSK]      = { 0x140a2c, 0x9e4f7a, 0x080413, 0.64f },
+    [GALLERY_BACK_TEAL]      = { 0x0a1d23, 0x3b8590, 0x040c0f, 0.64f },
+    [GALLERY_BACK_STUDIO]    = { 0xcfd2d5, 0xf3f4f5, 0xaeb2b6, 0.64f },
+};
+#define GALLERY_FIRST_GRADIENT GALLERY_BACK_DARK_GREY
+static inline const gallery_gradient_t *gallery_back_gradient(int back) { return back >= GALLERY_FIRST_GRADIENT && back < GALLERY_BACKS ? &gallery_gradients[back] : NULL; }
+/* The next usable backdrop from cur in direction dir (+1 / -1); usable: bit per GALLERY_BACK_*. Every gradient is always usable (SPACE and SKY depend on the map). */
 static inline int gallery_back_step(int cur, int dir, unsigned usable) {
-    usable |= 1u << GALLERY_BACK_GREY;
+    for (int b = GALLERY_FIRST_GRADIENT; b < GALLERY_BACKS; b++) usable |= 1u << b;
     for (int k = 1; k <= GALLERY_BACKS; k++) {
         const int b = ((cur + dir * k) % GALLERY_BACKS + GALLERY_BACKS) % GALLERY_BACKS;
         if (usable >> b & 1u) return b;
     }
     return GALLERY_BACK_GREY;
+}
+/* The colour of the gradient at fraction f of the height from the top (0..1): top to horizon to bottom, linear in each half, 0xRRGGBB. */
+static inline uint32_t gallery_gradient_at(const gallery_gradient_t *g, float f) {
+    const float h = g->horizon_at;
+    const uint32_t from = f < h ? g->top : g->horizon, to = f < h ? g->horizon : g->bottom;
+    const float t = f < h ? f / h : (f - h) / (1.0f - h);
+    uint32_t out = 0;
+    for (int sh = 16; sh >= 0; sh -= 8) {
+        const float a = (float)((from >> sh) & 255u), b = (float)((to >> sh) & 255u);
+        out |= (uint32_t)(a + (b - a) * (t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t) + 0.5f) << sh;
+    }
+    return out;
 }
 
 #endif

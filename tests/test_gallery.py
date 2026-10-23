@@ -104,8 +104,8 @@ class AnimationTests(unittest.TestCase):
         self.assertIn("cam[2] <= z", floor)
         self.assertIn("clip_emit(", floor)
         frame = function("gallery_frame")
-        self.assertLess(frame.index("gallery_backdrop_draw(back, 0);"), frame.index("gallery_floor_draw();"))
-        self.assertLess(frame.index("gallery_floor_draw();"), frame.index("gallery_model_pass(0);"))
+        self.assertLess(frame.index("gallery_backdrop_draw(back, 0);"), frame.index("gallery_floor_draw(back);"))
+        self.assertLess(frame.index("gallery_floor_draw(back);"), frame.index("gallery_model_pass(0);"))
         self.assertIn("case GUI_FLOOR: gallery_floor = !gallery_floor;", function("level_gallery"))
         self.assertIn("FLOOR", function("gallery_hud_draw"))
 
@@ -203,7 +203,8 @@ class PanelTests(unittest.TestCase):
     def test_no_text_wall_by_default(self):
         hud = function("gallery_hud_draw")
         unfocused = hud[:hud.index("int rows[GUI_ROWS];")]   # what is drawn until the panel has the focus
-        self.assertEqual(len(re.findall(r"gallery_text\(", unfocused)), 3)   # the name, the animation, one hint
+        self.assertEqual(len(re.findall(r"gallery_text\(", unfocused)), 4)   # the name, the animation, one hint, and the backdrop's name for 1.8 s after a change
+        self.assertIn("now < back_until", unfocused)
         for word in ("FOV", "PIVOT", "SURFACE", "NEAR", "ORBIT", "ZOOM"):
             self.assertNotIn(word, hud, word)   # the readout and the controls are on the HELP page only
         for word in ("LENS", "PIVOT", "SURFACE", "NEAR PLANE", "ORBIT", "ZOOM"):
