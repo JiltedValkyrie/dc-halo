@@ -77,7 +77,7 @@ static void hold_warthogs(void) {
 static void auto_board(campaign_t *c);
 static void note_wake(const campaign_t *c, const campaign_event_t *e);
 static void full_frame(campaign_t *c, float dt) {
-    devices_frame(c, dt);
+    route_devices_frame(c, dt);
     auto_board(c);
     route_campaign = c;
     reconcile(c);

@@ -767,7 +767,23 @@ class RealModels(unittest.TestCase):
         m = self.cat.model(420)
         self.assertTrue(any(mat.bitmap is not None for mat in m.materials))
         self.assertTrue(all(0 <= mat.kind <= 4 for mat in m.materials))
-        self.assertTrue(any(mat.kind_name == "additive" for mat in m.materials))        # the visor
+        # The armoured marine (420) is a hand cut per OBJECT DETAIL tier since c7f8404: models.pak, which the editor reads, carries the Performance cut = Halo's LOW geometry, and Halo's
+        # low geometry has no marine_hud (additive visor) quad (the source model: medium, high and super high have one per helmeted head, low and super low none), so this model's
+        # materials are the alpha tested helmet and opaque ones. The visor is in the Balanced and Fidelity cuts (models_b.pak / models_f.pak, below).
+        self.assertEqual(sorted(mat.kind_name for mat in m.materials), ["alpha_tested", "opaque", "opaque", "opaque", "opaque"])
+        self.assertTrue(any(mat.kind_name == "additive" for tag in self.cat.models for mat in self.cat.model(tag).materials))   # the additive kind is still read (the Pelican's lights, the sky ...)
+        for side in ("models_b.pak", "models_f.pak"):
+            path = ROOT / "assets_build/a10" / side
+            data = path.read_bytes()
+            self.assertEqual(data[:4], b"DCMT")
+            count = struct.unpack_from("<I", data, 4)[0]
+            rows = {struct.unpack_from("<4I", data, 8 + 16 * i)[0]: struct.unpack_from("<4I", data, 8 + 16 * i) for i in range(count)}
+            _, offset, size, _ = rows[420]
+            blob = F.parse_dcmd_blob(data[offset:offset + size])
+            visor = [i for i, s in enumerate(blob.shaders) if s[2] == 2]   # kind 2 additive
+            self.assertEqual(len(visor), 1, side)
+            used = {blob.parts[first + q][0] for first, count_ in blob.geoms for q in range(count_)}
+            self.assertIn(visor[0], used, f"{side}: the marine_hud visor quad is in the cut")
         two = [tag for tag in self.cat.models if any(x.two_sided for x in self.cat.model(tag).materials)]
         self.assertTrue(two, "no model has a two-sided material: the flag is not being read")
 
@@ -1085,7 +1101,7 @@ class RealCards(unittest.TestCase):
         self.assertEqual(self.cat.card_status(208, 0), self.cat.card_status(208, "x10"))
         hero = self.cat.card_status(402, "x10")
         self.assertEqual(hero.state, K.HERO_UNBAKED)
-        self.assertEqual(hero.clips_need, 3)
+        self.assertEqual(hero.clips_need, 4)   # the captain's clips of x10: 3 + his alert idle (unit_set_seat "alert" is a looping clip since 3693f05)
         self.assertTrue(hero.bakeable)
         self.assertEqual(self.cat.card_status(402).state, K.READY)          # static atlas only outside a scene
         self.assertEqual(self.cat.card_status(169, "x10").state, K.READY)   # bomber: no clips
@@ -1308,7 +1324,8 @@ class RealTimeline(unittest.TestCase):
     def test_scenes_and_durations(self):
         self.assertEqual(self.cat.scenes, ["x10", "x20", "x30"])
         # x10 6774 before camera_set ran in whole seconds (camera_scripting.c:283; the script sleeps on camera_time)
-        self.assertEqual([self.cat.timeline(s).ticks for s in self.cat.scenes], [6704, 4186, 2508])
+        self.assertEqual([self.cat.timeline(s).ticks for s in self.cat.scenes], [6694, 4186, 2508])   # x10 6694 since game_skip_ticks (7a254f7: its two calls of 5 ticks make later script events earlier), 6704 before
+
         self.assertEqual([self.cat.timeline(s).start_bsp for s in self.cat.scenes], [7, 1, 6])
 
     def test_actor_inventory_per_scene(self):

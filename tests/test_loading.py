@@ -25,6 +25,7 @@ class LoadingTests(unittest.TestCase):
 static size_t reported, expected;
 static size_t overall_bytes;
 static unsigned reports;
+static void (*loading_tick)(void);   /* src/loading.c: the audio streams fed after every chunk (e194d43); never set here */
 static uint64_t timer_ms_gettime64(void) { static uint64_t t;return t+=250; }
 static void progress(size_t done,size_t total,int known) {
     assert(known && done<=total);reported=done;expected=total;reports++;

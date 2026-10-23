@@ -59,7 +59,9 @@ class EncounterCap(unittest.TestCase):
         # + the d40 HUD timer in the snapshot (16 B; campaign_t and save_t hold one snapshot each): 2624, 25632, 62452, 22248
         # the per-difficulty squads (encounters.c:2205): CAMPAIGN_MAX_SPAWNS 1280 rows: 2624, 26480, 63172, 22968
         # CAMPAIGN_VERSION 7 (Fix B): campaign_t + the waypoint table pointer and count (host 16 B with padding, 8 B on the SH4): 26496
-        self.assertEqual([2624, 26496, 63172, 22968], [int(x) for x in out])
+        # + the Jackal AI tables of J2b/J2c, per actor slot (GP_MAX_ACTORS 32): cover_last int32 x 32 = 128 B (3ec6af4) and ai_panic_t panic[32] (12 B each) + dead_seen = 388 B (f32e03a),
+        # 512 B in all with the alignment: ai_state_t 3136. The campaign and save snapshots hold no ai_state_t and stay 26496 / 63172 / 22968
+        self.assertEqual([3136, 26496, 63172, 22968], [int(x) for x in out])
 
     def test_v030_saves_are_byte_identical_and_load(self):
         cc_ = gcc()

@@ -138,7 +138,7 @@ class DifferentialTests(unittest.TestCase):
             self.assertIn("failed 0", run.stdout, name)
             samples = int(re.search(r"samples (\d+)", run.stdout).group(1))
             inside = int(re.search(r"agree_inside (\d+)", run.stdout).group(1))
-            self.assertGreater(samples, 50000, name)
+            self.assertGreaterEqual(samples, 50000, name)   # 2500 samples a model: c20 has exactly 20 feature models, 50,000 (the floor is 20 models' worth, not one sample more)
             self.assertGreater(inside, samples // 50, name)   # not vacuous: a share of the samples are inside a feature
             ran += 1
         if not ran:
