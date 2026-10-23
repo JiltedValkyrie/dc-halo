@@ -10846,6 +10846,7 @@ static void shadow_colour(const objlight_lighting_t *L, int vehicle, float out[3
 /* The queued casters' shadows (shadow_enqueue), on the translucent list with the decals. Each: its lighting, intensity and BSP ray (shadow_prepare),
  * the footprint projected on the plane hit (shadow_quad). In gameplay and cutscenes (OpenCE renders shadows in both). No light grid (a map without
  * bsp/<name>.dcl): no shadows, the grid is where the light comes from. A caster draw_shadow_volumes drew as a volume gets no disc. */
+static float shd_dark;   /* VERBOSE log: the darkness (OpenCE's 1 - brightness of the shadow colour, it needs more than 0.19) of the last caster that was too dim */
 static unsigned shd_why[6];   /* VERBOSE log: shadow_prepare calls, no lighting, intensity under 0.004 (a dim room), a zero size, no floor under the ray, prepared */
 static void draw_shadows(void) {
     uint32_t count = shadow_count;
@@ -10930,7 +10931,7 @@ static void draw_shadows(void) {
     if (shd_log) {   /* VERBOSE serial line: where a queued caster's shadow was lost (the volumes' prepare calls of this frame included) */
         unsigned vehicles = 0;
         for (uint32_t i = 0; i < count; i++) vehicles += shadow_queue[i].vehicle;
-        printf("SHADOW queued %lu (%u vehicles) prepare %u: no light %u, too dim %u, no size %u, no floor %u, ok %u; verts left %lu\n", (unsigned long)count, vehicles, shd_why[0], shd_why[1], shd_why[2], shd_why[3], shd_why[4], shd_why[5], (unsigned long)verts_left);
+        printf("SHADOW queued %lu (%u vehicles) prepare %u: no light %u, too dim %u (darkness %.2f of 0.19), no size %u, no floor %u, ok %u; verts left %lu\n", (unsigned long)count, vehicles, shd_why[0], shd_why[1], shd_why[2], shd_dark, shd_why[3], shd_why[4], shd_why[5], (unsigned long)verts_left);
     }
     memset(shd_why, 0, sizeof(shd_why));
 }
@@ -10952,7 +10953,7 @@ static const placement_light_t *shadow_prepare(const shadow_queue_t *q, shadow_c
         shadow_colour(L, vehicle, colour);
         float intensity = shadow_intensity(q->diameter, colour, 0.0f);   /* the port has no active camouflage */
         if (pl->corpse) intensity *= corpse_fade_alpha(&corpse_pool.c[pl->corpse - 1]);   /* a fading body takes its shadow with it */
-        if (intensity <= 0.004f) { shd_why[2]++; return NULL; }   /* OpenCE: no darkness above 0.19 (a dim room: light 0 under 0.15), no shadow */
+        if (intensity <= 0.004f) { shd_why[2]++; shd_dark = 1.0f - (colour[0] * 0.299f + colour[1] * 0.587f + colour[2] * 0.114f); return NULL; }   /* OpenCE: no darkness above 0.19 (a dim room: light 0 under 0.15), no shadow */
         shadow_caster_t sc;
         const float *r = pl->r, s = pl->scale;
         const float lc[3] = { 0.5f * (m->lo[0] + m->hi[0]) * s, 0.5f * (m->lo[1] + m->hi[1]) * s, 0.5f * (m->lo[2] + m->hi[2]) * s };
@@ -11084,15 +11085,15 @@ static int sv_send(const sv_mesh_t *m, int *list_open, uint32_t *tris_left) {
     return sv_emit(tris, sv_clip_near(m, near_z, tris), list_open, tris_left);
 }
 
-/* WORLD SERIES: hero w's mesh volumes (sm_extrude, one per skeleton node) down to the plane (point, normal) the caster's ray hit, all of them or none: the
+/* WORLD SERIES / CALIBUR: hero w's mesh volumes (sm_extrude, or sm_flatten when flat: CALIBUR's slab on the floor, one per skeleton node) down to the plane (point, normal) the caster's ray hit, all of them or none: the
  * frame's triangle budget must hold every volume, and no corner may lie behind the near plane (the limb prisms near clip, with a cover; these walls
  * would need a cover per node, so a hero the camera has come that close to falls back to its limb prisms, which do). A volume wholly off-screen is skipped.
  * 1: at least one sent. */
-static int ws_send(const ws_hero_t *w, const float point[3], const float normal[3], int *list_open, uint32_t *tris_left) {
+static int ws_send(const ws_hero_t *w, const float point[3], const float normal[3], int flat, int *list_open, uint32_t *tris_left) {
     static float tris[SM_VOL_TRIS_MAX][3][3];
     unsigned first[SM_MAX_VOLUMES + 1], total = 0;
     for (unsigned v = 0; v < w->mesh.nvol; v++) {
-        const unsigned n = sm_extrude(&w->mesh, v, w->dir, point, normal, tris + total);
+        const unsigned n = flat ? sm_flatten(&w->mesh, v, w->dir, point, normal, tris + total) : sm_extrude(&w->mesh, v, w->dir, point, normal, tris + total);   /* CALIBUR: the flat slab, WORLD SERIES: Brooks' prism from the body */
         if (!n) return 0;
         first[v] = total;
         total += n;
@@ -11150,7 +11151,7 @@ static void draw_shadow_volumes(void) {
             dir_to_camera(h->down ? straight_down : sc.dir, dir);   /* 4 / 8 VOLUME: straight down, onto the hero's own body (user 2026-10-21) */
             to_camera(P->hit, point);
             dir_to_camera(P->normal, normal);
-            if (h->mesh >= 0 && !h->down && ws_send(&ws_hero[h->mesh], point, normal, &list_open, &tris_left)) {   /* WORLD SERIES: its own mesh */
+            if (h->mesh >= 0 && !h->down && ws_send(&ws_hero[h->mesh], point, normal, shadow_mesh_mode == MESH_CALIBUR, &list_open, &tris_left)) {   /* WORLD SERIES: its own mesh */
                 drew = 1;
                 sv_frame_mesh++;
             } else if (!shadow_mesh_mode)   /* the limb prisms: only a value with no mesh (4 / 8 VOLUME, deprecated and never loaded since 2026-10-23); a mesh value falls back to FAIRY's cones / the round blob */

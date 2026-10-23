@@ -44,6 +44,7 @@
 #define SM_VOL_TRIS_MAX (2 * (SM_MAX_LIT + SM_MAX_EDGES))   /* worst case for one hero, all in one volume */
 #define SM_BIAS 0.02f        /* HYPOTHESIS (tune at boot): wu the front cap sits inside the body along the light, so the far mesh (coarser than the drawn one) never shadows the
                               * skin it stands for; 6 cm, about the far mesh's worst error. Brooks' trick is the same idea (the volume starts a little behind the surface). */
+#define SM_FLAT_TOP 0.12f    /* wu the FLAT volume (sm_flatten, CALIBUR) stands above the floor plane: a step, a slope or a rug inside it is still shadowed, a table or a wall above it is not */
 #define SM_MARGIN 0.15f      /* wu the back cap reaches past the floor plane (shadow_volume.h SV_MARGIN: a step or a bump is still inside) */
 
 typedef struct {
@@ -82,5 +83,12 @@ unsigned sm_volume_tris(const sm_t *s, unsigned vol);
  * the plane, a wall per edge. Consistently wound (every directed edge matched). Returns the triangle count, 0 when the plane grazes the light (facing under
  * SHADOW_MIN_FACING). out holds sm_volume_tris(). */
 unsigned sm_extrude(const sm_t *s, unsigned vol, const float dir[3], const float point[3], const float normal[3], float (*out)[3][3]);
+/* CALIBUR (user 2026-10-23: "Calibur just takes the shadow and puts it flat over the ground"): the same volume FLATTENED. Every lit triangle is projected along dir onto the
+ * plane (point, normal facing the caster) and the volume is the thin slab over that footprint: the projected triangles lifted SM_FLAT_TOP along the normal, their copies
+ * SM_MARGIN below, a wall per edge. The PVR cheap shadow bit is OR-ed across volumes, so where two nodes' footprints overlap the floor is darkened once, not twice (translucent
+ * quads would darken twice); only receivers inside the slab take it, so the floor does and a wall or a table above it does not (sm_extrude's prism runs from the body and
+ * shades whatever stands in its way). Same triangle count as sm_extrude (sm_volume_tris), consistently wound; a vertex under the plane projects up to it. Returns the
+ * triangle count, 0 when the plane grazes the light. */
+unsigned sm_flatten(const sm_t *s, unsigned vol, const float dir[3], const float point[3], const float normal[3], float (*out)[3][3]);
 
 #endif
