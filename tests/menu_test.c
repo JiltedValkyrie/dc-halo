@@ -292,7 +292,7 @@ int main(void) {
            video_shadow_cap[VIDEO_SHADOW_SOFT] == 16);
     /* user 2026-10-21: the soft self-shadow in cutscenes on every value but OFF (Performance); FULL LIMBS (2) and LIGHT LIMBS (3, the top value) are the
      * last two, appended (no saved index moved), 16 blobs, no hard volumes */
-    for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) assert(!video_shadow_soft[i] == (video_shadow_cap[i] == 0 || i == VIDEO_SHADOW_ITALIAN || i == VIDEO_SHADOW_FAIRY || i == 1 || i == 2) && video_shadow_soft[i] <= 3);   /* ITALIAN (3, and the deprecated 4 / 8 blobs that map to it) and FAIRY have none (user 2026-10-23) */
+    for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) assert(!video_shadow_soft[i] == !(i == VIDEO_SHADOW_SOFT || i == VIDEO_SHADOW_SOFT_FULL || i == VIDEO_SHADOW_SOFT_LIGHT) && video_shadow_soft[i] <= 3);   /* only FOGGY HILL (and the deprecated SOFT / FULL LIMBS that load as it) has the soft limbs (user 2026-10-23); was: ITALIAN (3, and the deprecated 4 / 8 blobs that map to it) and FAIRY have none (user 2026-10-23) */
     for (int p = 0; p < 4; ++p) assert(video_shadow_soft[video_presets[p].object_shadows] == (video_presets[p].object_shadows == VIDEO_SHADOW_FAIRY ? 0 : 3));   /* Balanced FAIRY is plain cones, no soft shade (user 2026-10-23) */
     assert(VIDEO_SHADOW_SOFT_FULL == 9 && VIDEO_SHADOW_SOFT_LIGHT == 10 &&
            video_shadow_soft[VIDEO_SHADOW_SOFT_FULL] == 2 && video_shadow_soft[VIDEO_SHADOW_SOFT_LIGHT] == 3 &&
@@ -300,17 +300,17 @@ int main(void) {
            video_shadow_cap[VIDEO_SHADOW_SOFT_FULL] == 16 && video_shadow_cap[VIDEO_SHADOW_SOFT_LIGHT] == 16);
     /* user 2026-10-23: CALIBUR is HEDGEHOG (HIGH)'s stored value 7 (the one volume value; HEDGEHOG (LOW) / (MED), 5 and 6, load as it): every character's own mesh, 16 heroes, the soft limbs of HEDGEHOG (1) */
     assert(VIDEO_SHADOW_CALIBUR == 7 && video_shadow_volume[VIDEO_SHADOW_CALIBUR] == 2 && video_shadow_heroes[VIDEO_SHADOW_CALIBUR] == 16 && video_shadow_cap[VIDEO_SHADOW_CALIBUR] == 16 &&
-           video_shadow_cast[VIDEO_SHADOW_CALIBUR] == 1 && video_shadow_soft[VIDEO_SHADOW_CALIBUR] == 1 && video_shadow_mesh[VIDEO_SHADOW_CALIBUR] == 3 && !video_shadow_seated[VIDEO_SHADOW_CALIBUR] &&
+           video_shadow_cast[VIDEO_SHADOW_CALIBUR] == 1 && video_shadow_soft[VIDEO_SHADOW_CALIBUR] == 0 && video_shadow_mesh[VIDEO_SHADOW_CALIBUR] == 3 && !video_shadow_seated[VIDEO_SHADOW_CALIBUR] &&
            video_shadow_kept[VIDEO_SHADOW_HEDGEHOG_LOW] == VIDEO_SHADOW_CALIBUR && video_shadow_kept[VIDEO_SHADOW_HEDGEHOG_MED] == VIDEO_SHADOW_CALIBUR && video_shadow_kept[VIDEO_SHADOW_CALIBUR] == VIDEO_SHADOW_CALIBUR);
     for (int p = 0; p < VIDEO_PRESETS; ++p) assert(video_presets[p].object_shadows != VIDEO_SHADOW_CALIBUR);   /* opt-in only */
     /* user 2026-10-22: WORLD SERIES, the top value (appended, no HALOCFG step): the heroes' own mesh as hard volumes (16 heroes, cutscenes only, along the light)
      * with the LIGHT LIMBS soft shade over it; the only mesh value, in no preset */
     assert(VIDEO_SHADOW_WORLD_SERIES == 11 && VIDEO_SHADOW_WORLD_SERIES_COLOUR == 12 && VIDEO_SHADOW_CALIBUR_HIGH == 13 && VIDEO_SHADOW_WORLD_SERIES_HIGH == 14 && VIDEO_SHADOW_WORLD_SERIES_HIGH == VIDEO_SHADOW_COUNT - 1 &&
            video_shadow_mesh[VIDEO_SHADOW_WORLD_SERIES] == 1 && video_shadow_mesh[VIDEO_SHADOW_WORLD_SERIES_COLOUR] == 2 &&   /* (COLOUR): two-volume receivers */
-           video_shadow_volume[VIDEO_SHADOW_WORLD_SERIES_COLOUR] == 2 && video_shadow_heroes[VIDEO_SHADOW_WORLD_SERIES_COLOUR] == 16 && video_shadow_soft[VIDEO_SHADOW_WORLD_SERIES_COLOUR] == 3 &&
-           video_shadow_fairy[VIDEO_SHADOW_WORLD_SERIES_COLOUR] == 2 && !video_shadow_seated[VIDEO_SHADOW_WORLD_SERIES_COLOUR] &&   /* beyond the volume range: FAIRY's cones (user 2026-10-23) */
+           video_shadow_volume[VIDEO_SHADOW_WORLD_SERIES_COLOUR] == 2 && video_shadow_heroes[VIDEO_SHADOW_WORLD_SERIES_COLOUR] == 16 && video_shadow_soft[VIDEO_SHADOW_WORLD_SERIES_COLOUR] == 0 &&
+           video_shadow_fairy[VIDEO_SHADOW_WORLD_SERIES_COLOUR] == 1 && !video_shadow_seated[VIDEO_SHADOW_WORLD_SERIES_COLOUR] &&   /* beyond the volume range: FAIRY's cones (user 2026-10-23) */
            video_shadow_volume[VIDEO_SHADOW_WORLD_SERIES] == 2 && video_shadow_heroes[VIDEO_SHADOW_WORLD_SERIES] == 16 && video_shadow_cap[VIDEO_SHADOW_WORLD_SERIES] == 16 &&
-           video_shadow_cast[VIDEO_SHADOW_WORLD_SERIES] == 1 && video_shadow_soft[VIDEO_SHADOW_WORLD_SERIES] == 3 && !video_shadow_seated[VIDEO_SHADOW_WORLD_SERIES]);
+           video_shadow_cast[VIDEO_SHADOW_WORLD_SERIES] == 1 && video_shadow_soft[VIDEO_SHADOW_WORLD_SERIES] == 0 && !video_shadow_seated[VIDEO_SHADOW_WORLD_SERIES]);
     for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) assert(video_shadow_mesh[i] == (i == VIDEO_SHADOW_WORLD_SERIES || i == VIDEO_SHADOW_WORLD_SERIES_HIGH ? 1 : i == VIDEO_SHADOW_WORLD_SERIES_COLOUR ? 2 : i == VIDEO_SHADOW_CALIBUR || i == VIDEO_SHADOW_CALIBUR_HIGH ? 3 : 0));   /* CALIBUR 3: the same mesh, our look (user 2026-10-23) */
     /* user 2026-10-23: "give vehicles shadows too. Offer it as new Low/High in shadow settings for both": (HIGH) = (LOW) + the vehicles' volumes; COLOUR (the old WORLD SERIES (HIGH), the tint) has them too */
     for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i)
@@ -320,7 +320,7 @@ int main(void) {
            video_shadow_kept[VIDEO_SHADOW_CALIBUR_HIGH] == VIDEO_SHADOW_CALIBUR_HIGH && video_shadow_kept[VIDEO_SHADOW_WORLD_SERIES_HIGH] == VIDEO_SHADOW_WORLD_SERIES_HIGH);
     for (int p = 0; p < VIDEO_PRESETS; ++p) assert(video_presets[p].object_shadows != VIDEO_SHADOW_CALIBUR_HIGH && video_presets[p].object_shadows != VIDEO_SHADOW_WORLD_SERIES_COLOUR);
     for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i)   /* FAIRY 1: foot cones for the nearest 6, nothing past them; FOGGY HILL 2: the same cones, a blob for the rest (user 2026-10-22) */
-        assert(video_shadow_fairy[i] == (i == VIDEO_SHADOW_FAIRY ? 1 : i == VIDEO_SHADOW_FOGGY_HILL || i == VIDEO_SHADOW_CALIBUR || i == VIDEO_SHADOW_CALIBUR_HIGH || i == VIDEO_SHADOW_WORLD_SERIES || i == VIDEO_SHADOW_WORLD_SERIES_HIGH || i == VIDEO_SHADOW_WORLD_SERIES_COLOUR ? 2 : 0));   /* the mesh values take FOGGY HILL's cones beyond their volume range */
+        assert(video_shadow_fairy[i] == (i == VIDEO_SHADOW_FAIRY ? 1 : i == VIDEO_SHADOW_FOGGY_HILL ? 2 : i == VIDEO_SHADOW_CALIBUR || i == VIDEO_SHADOW_CALIBUR_HIGH || i == VIDEO_SHADOW_WORLD_SERIES || i == VIDEO_SHADOW_WORLD_SERIES_HIGH || i == VIDEO_SHADOW_WORLD_SERIES_COLOUR ? 1 : 0));   /* the mesh values take plain FAIRY beyond their volume range, no blob: only FOGGY HILL has it (user 2026-10-23) */
     assert(video_shadow_soft[VIDEO_SHADOW_FAIRY] == 0 && video_shadow_soft[VIDEO_SHADOW_ITALIAN] == 0 && video_shadow_soft[VIDEO_SHADOW_FOGGY_HILL] == 3);   /* FAIRY: cones only; FOGGY HILL: the cones and the full soft limb self-shadow */
     for (int p = 0; p < VIDEO_PRESETS; ++p) assert(video_presets[p].object_shadows != VIDEO_SHADOW_WORLD_SERIES && video_presets[p].object_shadows != VIDEO_SHADOW_WORLD_SERIES_HIGH && video_presets[p].object_shadows != VIDEO_SHADOW_WORLD_SERIES_COLOUR);   /* opt-in only */
     assert(video_shadow_cast[VIDEO_SHADOW_CAST] && !video_shadow_volume[VIDEO_SHADOW_CAST] && video_shadow_volume[VIDEO_SHADOW_VOLUME] == 2 && !video_shadow_volume[3] &&

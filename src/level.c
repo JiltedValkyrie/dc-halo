@@ -11147,7 +11147,7 @@ static void draw_shadow_volumes(void) {
                         drew |= sv_send(&mesh, &list_open, &tris_left);
             fade = shz_saturatef((reach - P->fraction * reach) / ((SHADOW_REACH - SHADOW_FULL) * sc.radius));
             sv_frame_heroes += drew != 0;
-            q->volume = !drew ? 0 : shadow_mesh_mode == MESH_CALIBUR || shadow_is_vehicle(q->placement) ? 1 : 2;   /* a vehicle's volume replaces its box: the dropped hull covers the ground under it */   /* 2: draw_shadows adds the soft blob under the limbs (WORLD SERIES); 1: no disc (CALIBUR: the silhouette touches the feet on its own); 0 (past the frame's triangle budget, no mesh slot, a corner behind the near plane): FAIRY's cones / the round shadow */
+            q->volume = !drew ? 0 : shadow_mesh_mode || shadow_is_vehicle(q->placement) ? 1 : 2;   /* a vehicle's volume replaces its box: the dropped hull covers the ground under it */   /* 2: draw_shadows adds the soft blob under the limbs (WORLD SERIES); 1: no disc (CALIBUR: the silhouette touches the feet on its own); 0 (past the frame's triangle budget, no mesh slot, a corner behind the near plane): FAIRY's cones / the round shadow */
         } else {   /* item 6: the caster prism along the shadow vector */
             fade = sv_caster(&mesh, &sc, P->hit, P->normal, P->fraction);
             if (fade > 0.0f) {
