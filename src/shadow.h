@@ -59,6 +59,16 @@ void shadow_ray(const shadow_caster_t *c, float end[3]);
  * Returns the fade along the projection (1 down to SHADOW_FULL radii from the centre, 0 at SHADOW_REACH radii), 0 when no quad (grazed surface). */
 float shadow_quad(const shadow_caster_t *c, const float point[3], const float normal[3], float fraction, float quad[4][3]);
 
+/* The caster queue (level.c shadow_enqueue): the nearest SHADOW_QUEUE characters (the OBJECT SHADOWS cap), and, outside that count, the nearest SHADOW_VEHICLES
+ * vehicles (user 2026-10-23: "vehicles ALWAYS get a shadow ... there are not that many vehicles"): a crowd of characters can no longer push a vehicle's box out. */
+#define SHADOW_QUEUE 16
+#define SHADOW_VEHICLES 8
+typedef struct { uint16_t placement; float dist2, diameter; uint8_t volume, vehicle; } shadow_queue_t;   /* volume: 1 a volume drew it (no disc), 2 a hero's volume drew (a wider, fainter disc) */
+/* One caster into q (count entries, nearest first, room for SHADOW_QUEUE + SHADOW_VEHICLES): a character counts against char_cap (clamped to SHADOW_QUEUE), a
+ * vehicle against vehicle_cap (SHADOW_VEHICLES at most); a full kind takes the new one only when it is nearer than that kind's farthest, which it replaces.
+ * Returns the new count. */
+unsigned shadow_queue_add(shadow_queue_t *q, unsigned count, unsigned char_cap, unsigned vehicle_cap, uint32_t placement, float dist2, float diameter, int vehicle);
+
 /* FAIRY (OBJECT SHADOWS value 4, user 2026-10-22: "like Ocarina of Time ... two shadows that change based on nearest light source but always stay under the
  * feet ... conal, both feet"; a Dreamcast-only value, OpenCE has one projected silhouette per object). Per character two foot shadows: each a cone that starts
  * round under the foot and widens away from the light, anchored at the foot (never offset). The texture: across u (-1..1), along v (0 the light side, 1 the

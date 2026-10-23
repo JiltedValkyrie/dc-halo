@@ -3627,8 +3627,6 @@ static float model_detail_near_sq;   /* the placement being drawn: squared dista
 /* Object shadows (shadow.h, draw_shadows): the opaque model pass queues the casters it draws, nearest first, at most shadow_cap
  * (VIDEO MORE OBJECT SHADOWS). OpenCE has no cap (render_object_shadows over every rendered object); the cap is the Dreamcast's
  * per-frame trace and fill budget. diameter: OpenCE's level of detail pixels (the projected bounding sphere diameter). */
-#define SHADOW_QUEUE 16
-typedef struct { uint16_t placement; float dist2, diameter; uint8_t volume; } shadow_queue_t;   /* volume: 1 a caster prism drew (no disc), 2 a hero's limbs drew (a wider, fainter disc) */
 #define HERO_BLOB_SCALE 1.7f       /* the hero's soft rim blob: 1.7 x the round shadow's radius (1.3 before the user's "a bit bigger", 2026-10-21) ... */
 #define HERO_BLOB_INTENSITY 0.55f  /* ... at 0.55 of its darkness, so the hard limbs stay the darkest part; straight down, centred under him */
 /* Vehicles (user ruling 2026-10-21, after the boot: "a feathered box shadow that roughly is their size on the ground ... dark underneath vehicles so it
@@ -3637,16 +3635,14 @@ typedef struct { uint16_t placement; float dist2, diameter; uint8_t volume; } sh
  * box stands in). Never a volume. */
 #define VEHICLE_SHADOW_SCALE 1.1f
 #define VEHICLE_SHADOW_DARKEN 0.45f
-static shadow_queue_t shadow_queue[SHADOW_QUEUE];
+static shadow_queue_t shadow_queue[SHADOW_QUEUE + SHADOW_VEHICLES];
 static uint32_t shadow_count;
+/* A vehicle (or the viewer's vehicle model): its feathered box, in every mode but OFF, and outside the shadow cap (shadow.h shadow_queue_add). */
+static int shadow_is_vehicle(uint32_t placement) {
+    return (placement < placement_count && placements[placement].vehicle) || (gallery_on && gallery_vehicle);
+}
 static void shadow_enqueue(uint32_t placement, float dist2, float diameter) {
-    uint32_t cap = shadow_cap < SHADOW_QUEUE ? shadow_cap : SHADOW_QUEUE, at = shadow_count;
-    while (at > 0 && shadow_queue[at - 1].dist2 > dist2) at--;
-    if (at >= cap) return;   /* farther than every queued caster and the queue is full */
-    uint32_t last = shadow_count < cap ? shadow_count : cap - 1;
-    memmove(&shadow_queue[at + 1], &shadow_queue[at], (last - at) * sizeof(shadow_queue[0]));
-    shadow_queue[at] = (shadow_queue_t){ (uint16_t)placement, dist2, diameter, 0 };
-    if (shadow_count < cap) shadow_count++;
+    shadow_count = shadow_queue_add(shadow_queue, shadow_count, shadow_cap, SHADOW_VEHICLES, placement, dist2, diameter, shadow_is_vehicle(placement));
 }
 /* Who casts (render_objects.c:1120-1127 skips the first person camera object, a shadowless or an invisible one): Dreamcast adaptation, the
  * bodies only (characters, actors, corpses, riders) and vehicles. Static scenery and machines are left out: one footprint quad under a cryo
@@ -10798,10 +10794,12 @@ static void draw_shadows(void) {
         return;
     int hdr_sent = 0;   /* 1 the disc's header, 2 the box's, 3 the foot cone's */
     unsigned fairy_rank = 0;   /* FAIRY: characters so far, nearest first (the queue's order) */
+    for (uint32_t pass = 0; pass < 2; pass++)   /* the vehicles' boxes first (user 2026-10-23: always), so a crowd of characters cannot spend the vertex budget before them */
     for (uint32_t i = 0; i < count && verts_left > 12; i++) {
         const shadow_queue_t *q = &shadow_queue[i];
         if (q->volume == 1) continue;   /* draw_shadow_volumes drew it as a caster prism */
         const int box = q->placement < placement_count && (placements[q->placement].vehicle || (gallery_on && gallery_vehicle));
+        if (box != (pass == 0)) continue;
         const fairy_figure_t *fig_f = NULL;
         if (shadow_fairy && !box && q->placement < placement_count && !placements[q->placement].corpse) {   /* bodies keep the round blob and do not count */
             fig_f = fairy_figure_of(q->placement);
