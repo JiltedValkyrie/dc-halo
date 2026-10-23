@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sh4zam/shz_sh4zam.h>
 #include "map.h"
 #include "menu.h"
 #include "version.h"
@@ -142,8 +143,9 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
         return;
     }
     if (!menu_cache_changed(&frame_cache, m, &info)) { scene_hold_ui(); return; }   /* the frame in memory is what this page looks like */
-    if (scene_ready()) memset(frame,0,W * H * sizeof(*frame));
-    else memcpy(frame,backdrop,W * H * sizeof(*frame));
+    /* SH4ZAM (shz_mem.h): frame and backdrop are memalign(32) buffers of 600 KB, a multiple of 32 */
+    if (scene_ready()) shz_memset8(frame,0,W * H * sizeof(*frame));
+    else shz_memcpy32(frame,backdrop,W * H * sizeof(*frame));
     menu_frame_t surface = { frame, W, H, 0, 0, 0, 0, 0 };
     menu_frame_sink(&sink, &surface);
     if (!font_ready()) { sink.text = bios_text; sink.width = bios_width; }

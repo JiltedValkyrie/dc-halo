@@ -1,6 +1,7 @@
 #include "menu_sink_frame.h"
 #include "font.h"
 #include "div255.h"
+#include <sh4zam/shz_sh4zam.h>
 
 static const font_id_t font_of[3] = { FONT_INTERSTATE, FONT_LARGE, FONT_SMALL };
 
@@ -9,6 +10,18 @@ uint16_t menu_argb4444(uint32_t argb) {
 }
 
 int menu_font_ascent(mw_font_t font) { return font_ascent(font_of[font]); }
+
+/* n 16 bit pixels set to v: the head up to an 8 byte boundary and the tail a pixel at a time, the body through SH4ZAM's 8 byte fill (shz_memset8: dst 8 aligned, a multiple
+ * of 8 bytes) when there are 16 pixels or more. */
+static void fill16(uint16_t *d, int n, uint16_t v) {
+    while (n > 0 && ((uintptr_t)d & 7)) { *d++ = v; n--; }
+    const int body = n & ~3;
+    if (body >= 16) {
+        shz_memset8(d, (uint64_t)v * 0x0001000100010001ull, (size_t)body * 2);
+        d += body; n -= body;
+    }
+    while (n-- > 0) *d++ = v;
+}
 
 /* Source over the frame pixel; an empty pixel (the 3D scene shows through) keeps the colour and takes the alpha. Nothing per pixel but a load, a test and a store
  * or three table lookups: the word an opaque or empty pixel becomes is made once, and the blend of a frame channel (4 bits, 16 values) over this rect's colour
@@ -23,10 +36,7 @@ static void frame_rect(void *user, int x, int y, int w, int h, uint32_t argb) {
     if (w <= 0 || h <= 0 || !a) return;
     const uint16_t solid = menu_argb4444((a >> 4 << 28) | (argb & 0xffffff));   /* an opaque or empty pixel becomes this */
     if (a == 255) {
-        for (int row = y; row < y + h; row++) {
-            uint16_t *d = f->pixels + row * f->w + x;
-            for (int col = 0; col < w; col++) d[col] = solid;
-        }
+        for (int row = y; row < y + h; row++) fill16(f->pixels + row * f->w + x, w, solid);
         return;
     }
     const unsigned sr = (argb >> 16) & 255, sg = (argb >> 8) & 255, sb = argb & 255;

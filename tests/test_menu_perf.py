@@ -19,7 +19,7 @@ class MenuSpeedTests(unittest.TestCase):
             self.skipTest("needs compiler and fonts.pak")
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "menu_perf_test.exe"
-            subprocess.run([cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/menu_perf_test.c"),
+            subprocess.run([cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/menu_perf_test.c"),
                             *[str(ROOT / "src" / s) for s in SOURCES], "-o", str(exe)], check=True)
             result = subprocess.run([str(exe), str(PACK)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
