@@ -27,7 +27,7 @@ int main(void) {
     static menu_t m;
     uint64_t now = 1000;
     menu_init(&m);
-    CHECK(m.controls.scheme == SCHEME_CLASSIC, "the default scheme is CLASSIC (menu_init)");
+    CHECK(m.controls.scheme == SCHEME_FACE_MOVE, "the default scheme is SOUTHPAW (menu_init)");
     m.controls.scheme = SCHEME_DUAL_STICK;   /* what her VMU held */
     m.page = PAGE_CONTROLS;
     m.controls_row = 0;

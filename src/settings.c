@@ -332,6 +332,13 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         controls_classic_defaults_v38(&legacy);
         if (!memcmp(&legacy, &m->controls.maps[SCHEME_CLASSIC], sizeof(legacy))) controls_scheme_defaults(&m->controls.maps[SCHEME_CLASSIC], SCHEME_CLASSIC);
     }
+    if (version >= 2) {   /* jump on top and crouch / swap on the bottom of the diamond (2026-10-23): a CLASSIC or SOUTHPAW map still exactly the batch-16 default takes the new one; a remapped map is kept; by content, no version step */
+        for (int sc = 0; sc < 2; sc++) {   /* SCHEME_CLASSIC, SCHEME_FACE_MOVE */
+            controls_map_t old;
+            controls_defaults_v39(&old, sc);
+            if (!memcmp(&old, &m->controls.maps[sc], sizeof(old))) controls_scheme_defaults(&m->controls.maps[sc], sc);
+        }
+    }
     if (version == 9) {
         static const int current_preset_of_old[3] = { VIDEO_PRESET_PERFORMANCE, VIDEO_PRESET_DEFAULT, VIDEO_PRESET_XTREME };
         int old_preset = video_preset_of_v9(&m->video);

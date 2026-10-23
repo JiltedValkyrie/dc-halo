@@ -48,10 +48,10 @@ static void test_classic(void) {   /* CLASSIC (STICK MOVES), user 2026-10-23: th
     button(IN_PAD + PAD_DRIGHT, 0); button(IN_PAD + PAD_DUP, 0); button(IN_PAD + PAD_DDOWN, 1);
     frame(0.033f);
     assert(HELD(ACT_LOOK_DOWN) && !HELD(ACT_JUMP));   /* the D-pad down looks down, it no longer jumps */
-    button(IN_PAD + PAD_DDOWN, 0); button(IN_PAD + PAD_A, 1);
+    button(IN_PAD + PAD_DDOWN, 0); button(IN_PAD + PAD_Y, 1);
     frame(0.033f);
-    assert(PRESSED(ACT_JUMP) && !HELD(ACT_LOOK_DOWN));   /* A is jump */
-    button(IN_PAD + PAD_A, 0); button(IN_PAD + PAD_X, 1);
+    assert(PRESSED(ACT_JUMP) && !HELD(ACT_LOOK_DOWN));   /* Y (top of the diamond) is jump */
+    button(IN_PAD + PAD_Y, 0); button(IN_PAD + PAD_X, 1);
     frame(0.033f);
     assert(PRESSED(ACT_RELOAD) && !HELD(ACT_LOOK_LEFT));   /* X is reload / use */
     button(IN_PAD + PAD_X, 0); button(IN_PAD + PAD_B, 1);
@@ -64,9 +64,9 @@ static void test_classic(void) {   /* CLASSIC (STICK MOVES), user 2026-10-23: th
     assert(HELD(ACT_GRENADE));   /* B + L throws a grenade */
     button(IN_PAD + PAD_B, 0); button(IN_PAD + PAD_L, 0);
     frame(0.033f);
-    button(IN_PAD + PAD_Y, 1);   /* Y: a tap crouches, a hold swaps */
+    button(IN_PAD + PAD_A, 1);   /* A (bottom of the diamond): a tap crouches, a hold swaps */
     frame(0.033f);
-    button(IN_PAD + PAD_Y, 0);
+    button(IN_PAD + PAD_A, 0);
     frame(0.033f);
     assert(PRESSED(ACT_CROUCH));
 }
@@ -85,19 +85,19 @@ static void test_face_move(void) {   /* the requested scheme: X left, Y forward,
     assert(out.value[ACT_LOOK_UP] > 0.99f && out.value[ACT_LOOK_LEFT] > 0.99f && out.value[ACT_FORWARD] == 0.0f);   /* stick: analog look both axes */
     assert(!((out.digital >> ACT_LOOK_UP) & 1u));
     in.ly = 0; in.lx = 0;
-    button(IN_PAD + PAD_DDOWN, 1);
+    button(IN_PAD + PAD_DUP, 1);
     frame(0.033f);
     assert(PRESSED(ACT_JUMP));
     frame(0.033f);
     assert(HELD(ACT_JUMP) && !PRESSED(ACT_JUMP));
-    button(IN_PAD + PAD_DDOWN, 0); button(IN_PAD + PAD_DLEFT, 1);
+    button(IN_PAD + PAD_DUP, 0); button(IN_PAD + PAD_DLEFT, 1);
     frame(0.033f);
     assert(PRESSED(ACT_RELOAD));
     button(IN_PAD + PAD_DLEFT, 0);
     frame(0.033f);
 }
 
-static void test_tap_and_hold(void) {   /* melee fires on release; D-pad up is a tap crouch or a held swap */
+static void test_tap_and_hold(void) {   /* melee fires on release; D-pad down is a tap crouch or a held swap */
     begin(SCHEME_FACE_MOVE);
     button(IN_PAD + PAD_DRIGHT, 1);
     frame(0.033f);
@@ -134,19 +134,19 @@ static void test_tap_and_hold(void) {   /* melee fires on release; D-pad up is a
     button(IN_PAD + PAD_R, 0);
     frame(0.033f);
     /* crouch on a tap */
-    button(IN_PAD + PAD_DUP, 1);
+    button(IN_PAD + PAD_DDOWN, 1);
     frame(0.1f);
     assert(!PRESSED(ACT_CROUCH) && !HELD(ACT_SWITCH_WEAPON));
-    button(IN_PAD + PAD_DUP, 0);
+    button(IN_PAD + PAD_DDOWN, 0);
     frame(0.033f);
     assert(PRESSED(ACT_CROUCH));
     /* swap on a hold, and no crouch on its release */
-    button(IN_PAD + PAD_DUP, 1);
+    button(IN_PAD + PAD_DDOWN, 1);
     frame(0.2f);
     assert(!HELD(ACT_SWITCH_WEAPON));
     frame(0.2f);
     assert(HELD(ACT_SWITCH_WEAPON) && !PRESSED(ACT_CROUCH));
-    button(IN_PAD + PAD_DUP, 0);
+    button(IN_PAD + PAD_DDOWN, 0);
     frame(0.033f);
     assert(!HELD(ACT_SWITCH_WEAPON) && !PRESSED(ACT_CROUCH));
     /* melee held too long is not a melee (it was a hold) */
@@ -226,17 +226,17 @@ static void test_keyboard_mouse(void) {
     assert(HELD(ACT_FIRE));
     button(IN_PAD + PAD_R, 0);
     frame(0.033f);
-    /* extra classic map: D-pad up is both crouch and swap (tap crouch, hold swap), not in the keyboard map */
-    button(IN_PAD + PAD_Y, 1);
+    /* extra classic map: the A button is both crouch and swap (tap crouch, hold swap), not in the keyboard map */
+    button(IN_PAD + PAD_A, 1);
     frame(0.033f);
     assert(!PRESSED(ACT_CROUCH) && !HELD(ACT_SWITCH_WEAPON));
-    button(IN_PAD + PAD_Y, 0);
+    button(IN_PAD + PAD_A, 0);
     frame(0.033f);
     assert(PRESSED(ACT_CROUCH) && !HELD(ACT_SWITCH_WEAPON));
-    button(IN_PAD + PAD_Y, 1);
+    button(IN_PAD + PAD_A, 1);
     frame(0.5f);
     assert(HELD(ACT_SWITCH_WEAPON) && !PRESSED(ACT_CROUCH));
-    button(IN_PAD + PAD_Y, 0);
+    button(IN_PAD + PAD_A, 0);
     frame(0.033f);
     assert(!PRESSED(ACT_CROUCH) && !HELD(ACT_SWITCH_WEAPON));
     /* the keyboard's own inputs stay immediate beside the paired pad button */

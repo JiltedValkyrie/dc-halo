@@ -63,7 +63,7 @@ int main(void) {
     old[4] = 1; old[8] = 1; old[10] = 7;
     assert(settings_unpack(&b, old, sizeof(old)) == 0);
     assert(b.controls.scheme == SCHEME_DUAL_STICK && b.controls.look_sens == 7 && b.video.hud_margin == HUD_MARGIN_DEFAULT);
-    assert(b.controls.maps[SCHEME_CLASSIC].slot[ACT_JUMP][0].input == IN_PAD + PAD_A);   /* the v39 CLASSIC: face buttons act, the D-pad looks */
+    assert(b.controls.maps[SCHEME_CLASSIC].slot[ACT_JUMP][0].input == IN_PAD + PAD_Y);   /* CLASSIC now: the D-pad looks, Y (top of the diamond) jumps, A crouches / swaps */
     /* (user 2026-10-23, by content, no version step): a save whose CLASSIC map is still the old default (face buttons looked) loads the new one (the D-pad looks); a remapped one is kept */
     {
         menu_t o, n;
@@ -72,13 +72,34 @@ int main(void) {
         settings_pack(&o, blob);
         menu_init(&n);
         assert(settings_unpack(&n, blob, sizeof(blob)) == 0);
-        assert(n.controls.maps[SCHEME_CLASSIC].slot[ACT_LOOK_UP][0].input == IN_PAD + PAD_DUP && n.controls.maps[SCHEME_CLASSIC].slot[ACT_JUMP][0].input == IN_PAD + PAD_A);
+        assert(n.controls.maps[SCHEME_CLASSIC].slot[ACT_LOOK_UP][0].input == IN_PAD + PAD_DUP && n.controls.maps[SCHEME_CLASSIC].slot[ACT_JUMP][0].input == IN_PAD + PAD_Y);
         controls_classic_defaults_v38(&o.controls.maps[SCHEME_CLASSIC]);
         controls_bind(&o.controls.maps[SCHEME_CLASSIC], ACT_JUMP, 0, IN_PAD + PAD_DUP);   /* one remap: it keeps its whole map */
         settings_pack(&o, blob);
         menu_init(&n);
         assert(settings_unpack(&n, blob, sizeof(blob)) == 0);
         assert(n.controls.maps[SCHEME_CLASSIC].slot[ACT_JUMP][0].input == IN_PAD + PAD_DUP && n.controls.maps[SCHEME_CLASSIC].slot[ACT_LOOK_UP][0].input == IN_PAD + PAD_Y);
+    }
+    /* (user 2026-10-23, by content, no version step): jump on TOP and crouch / swap on the BOTTOM of the action diamond. A CLASSIC (A jump, Y crouch + swap) or SOUTHPAW (D-pad down jump, D-pad up crouch + swap)
+     * map that is still exactly the batch-16 default loads the new one; a remapped one is kept whole; the saved scheme byte is kept. */
+    for (int sc = SCHEME_CLASSIC; sc <= SCHEME_FACE_MOVE; sc++) {
+        menu_t o, n;
+        menu_init(&o);
+        o.controls.scheme = SCHEME_KEY_MOUSE;
+        controls_defaults_v39(&o.controls.maps[sc], sc);
+        assert(o.controls.maps[sc].slot[ACT_JUMP][0].input == (sc == SCHEME_CLASSIC ? IN_PAD + PAD_A : IN_PAD + PAD_DDOWN));
+        settings_pack(&o, blob);
+        menu_init(&n);
+        assert(settings_unpack(&n, blob, sizeof(blob)) == 0);
+        assert(n.controls.scheme == SCHEME_KEY_MOUSE);   /* an existing save keeps its scheme */
+        assert(n.controls.maps[sc].slot[ACT_JUMP][0].input == (sc == SCHEME_CLASSIC ? IN_PAD + PAD_Y : IN_PAD + PAD_DUP));
+        assert(n.controls.maps[sc].slot[ACT_CROUCH][0].input == (sc == SCHEME_CLASSIC ? IN_PAD + PAD_A : IN_PAD + PAD_DDOWN) && n.controls.maps[sc].slot[ACT_SWITCH_WEAPON][0].input == n.controls.maps[sc].slot[ACT_CROUCH][0].input);
+        controls_defaults_v39(&o.controls.maps[sc], sc);
+        controls_bind(&o.controls.maps[sc], ACT_RELOAD, 0, IN_PAD + PAD_L);   /* one remap: the whole map is kept, the old jump included */
+        settings_pack(&o, blob);
+        menu_init(&n);
+        assert(settings_unpack(&n, blob, sizeof(blob)) == 0);
+        assert(n.controls.maps[sc].slot[ACT_JUMP][0].input == (sc == SCHEME_CLASSIC ? IN_PAD + PAD_A : IN_PAD + PAD_DDOWN) && n.controls.maps[sc].slot[ACT_RELOAD][0].input == IN_PAD + PAD_L);
     }
     /* damaged binding ids are dropped, an out of range scheme is clamped */
     settings_pack(&a, blob);

@@ -23,7 +23,7 @@ const char *vmu_screen_name(int screen) {
 }
 
 static void controls_defaults(menu_t *m) {
-    m->controls.scheme = SCHEME_CLASSIC;
+    m->controls.scheme = SCHEME_FACE_MOVE;   /* user 2026-10-23: SOUTHPAW (STICK LOOKS) is the default; a saved scheme byte is kept */
     m->controls.invert_y = 0;
     m->controls.look_sens = 5;
     for (int s = 0; s < CONTROLS_SCHEMES; s++) controls_scheme_defaults(&m->controls.maps[s], s);
