@@ -19,6 +19,7 @@
 
 #include <sh4zam/shz_sh4zam.h>
 #include "menu.h"   /* GALLERY_MODE, the kill switch */
+#include "model_tier.h"   /* MODEL_TIER_*: MORE > DETAIL picks a tier of the Halo 2 Chief's DCMD */
 
 enum { GALLERY_TAB_HEROES, GALLERY_TAB_HUMANS, GALLERY_TAB_ENEMY, GALLERY_TAB_VEHICLES, GALLERY_TAB_WEAPONS, GALLERY_TAB_PROPS, GALLERY_TABS };
 enum { GALLERY_SUB_COVENANT, GALLERY_SUB_FLOOD, GALLERY_SUB_FORERUNNER, GALLERY_SUBS };   /* the ENEMY tab's sub-tabs (user 2026-10-22) */
@@ -409,6 +410,15 @@ static inline int gallery_bump_params(const float p0[3], const float p1[3], cons
     *out = ((255u - k2) << 24) | (k2 << 16) | (k3 << 8) | (unsigned)(q * (255.0f / 6.28318530718f));
     return 1;
 }
+
+/* ---- DETAIL (the Halo 2 Chief only: MORE > DETAIL, row flag ROW_DETAIL; user report 2026-10-23, "he runs at about 15 fps", "can a Medium Halo 2 model be used") ----
+ * His entry holds two geometries on one skeleton (tools/assets/h2_chief.py MEDIUM_CHIEF: Halo 2's level 4, 2124 of 3042 triangles, with the SMG's level 2, 494 of 690)
+ * and a DCMD tier table (model_tier.h); the viewer draws Fidelity for MEDIUM (the default) and Xtreme for HIGH. Every other model is drawn at Xtreme, as before. */
+enum { GALLERY_DETAIL_MEDIUM, GALLERY_DETAIL_HIGH, GALLERY_DETAILS };
+static const char *const gallery_detail_names[GALLERY_DETAILS] = { "MEDIUM", "HIGH" };
+#define GALLERY_DETAIL_DEFAULT GALLERY_DETAIL_MEDIUM
+static inline unsigned gallery_detail_tier(int detail) { return detail == GALLERY_DETAIL_MEDIUM ? MODEL_TIER_FIDELITY : MODEL_TIER_XTREME; }
+static inline int gallery_detail_step(int detail) { return detail == GALLERY_DETAIL_MEDIUM ? GALLERY_DETAIL_HIGH : GALLERY_DETAIL_MEDIUM; }
 
 /* ---- D-PAD TURN (user 2026-10-22: "rotate the character left and right with the D-Pad, add velocity the longer it's held to a point and snap them to fast
  * stop, this way Cortana's boobs will bounce hard"): D-Pad LEFT / RIGHT, with the panel not focused, yaws the placement. The speed climbs from 30 to 240

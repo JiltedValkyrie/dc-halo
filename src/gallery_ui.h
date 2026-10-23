@@ -6,7 +6,8 @@
  * button) shows and hides the whole of it; hidden, nothing is on screen. START moves the input FOCUS into the panel (the camera is idle while it has
  * it); B or START gives it back to the camera and the panel stays; START with the HUD hidden shows it and focuses it. Rows (collapsed): ANIMATION (a
  * dropdown of the model's animations), PLAY / PAUSE, RESET, MORE, MODELS; MORE opens STEP, SPEED, STICKS (CAMERA / MODEL), BACKDROP, MUSIC (when there
- * is a second track), CAMERA (reset the pivot and lens) and HELP (every control by the player's own bindings, and the lens readout). */
+ * is a second track), CAMERA (reset the pivot and lens) and HELP (every control by the player's own bindings, and the lens readout). Since 2026-10-23 also, for the
+ * Halo 2 Chief, BUMP and DETAIL (after SHADOW). */
 #ifndef DCE_GALLERY_UI_H
 #define DCE_GALLERY_UI_H
 
@@ -18,7 +19,7 @@
 
 enum {
     GUI_ROW_ANIM, GUI_ROW_PLAY, GUI_ROW_RESET, GUI_ROW_MORE,
-    GUI_ROW_STEP, GUI_ROW_SPEED, GUI_ROW_STICKS, GUI_ROW_BACKDROP, GUI_ROW_LIGHTS, GUI_ROW_FLOOR, GUI_ROW_SHADOW, GUI_ROW_AGE, GUI_ROW_COLOUR, GUI_ROW_MUSIC, GUI_ROW_CAMERA, GUI_ROW_HELP,
+    GUI_ROW_STEP, GUI_ROW_SPEED, GUI_ROW_STICKS, GUI_ROW_BACKDROP, GUI_ROW_LIGHTS, GUI_ROW_FLOOR, GUI_ROW_SHADOW, GUI_ROW_BUMP, GUI_ROW_DETAIL, GUI_ROW_AGE, GUI_ROW_COLOUR, GUI_ROW_MUSIC, GUI_ROW_CAMERA, GUI_ROW_HELP,
     GUI_ROW_MODELS, GUI_ROWS
 };
 #define GUI_DROPDOWN_ROWS 6   /* list rows shown at once; beyond them the list scrolls under a fade ramp */
@@ -54,9 +55,11 @@ typedef struct {
     int help;                       /* the HELP page is showing */
     int sticks_model;               /* STICKS: 1 the sticks turn and slide the model, 0 they move the camera */
     int variants;                   /* the colour variants the model on show has (level.c, from gallery.pak); the COLOUR row shows with two or more */
+    int has_bump;                   /* the model has a bump map (the Halo 2 Chief): the BUMP row shows */
+    int has_detail;                 /* the model holds a MEDIUM and a HIGH geometry (the Halo 2 Chief): the DETAIL row shows */
 } gallery_ui_t;
 
-typedef enum { GUI_NONE, GUI_PICK_ANIM, GUI_TOGGLE_PLAY, GUI_RESET, GUI_STEP, GUI_SPEED, GUI_STICKS, GUI_BACKDROP, GUI_LIGHTS, GUI_FLOOR, GUI_SHADOW, GUI_AGE, GUI_COLOUR, GUI_MUSIC, GUI_CAMERA, GUI_MODELS } gallery_ui_act_t;
+typedef enum { GUI_NONE, GUI_PICK_ANIM, GUI_TOGGLE_PLAY, GUI_RESET, GUI_STEP, GUI_SPEED, GUI_STICKS, GUI_BACKDROP, GUI_LIGHTS, GUI_FLOOR, GUI_SHADOW, GUI_BUMP, GUI_DETAIL, GUI_AGE, GUI_COLOUR, GUI_MUSIC, GUI_CAMERA, GUI_MODELS } gallery_ui_act_t;
 typedef struct { gallery_ui_act_t act; int value; } gallery_ui_event_t;   /* value: the picked entry, or -1 / +1 for a left / right adjust */
 
 static inline void gallery_ui_reset(gallery_ui_t *u) { memset(u, 0, sizeof(*u)); u->visible = 1; }
@@ -91,7 +94,10 @@ static inline int gallery_ui_rows(const gallery_ui_t *u, int tracks, int out[GUI
     int n = 0;
     out[n++] = GUI_ROW_ANIM; out[n++] = GUI_ROW_PLAY; out[n++] = GUI_ROW_RESET; out[n++] = GUI_ROW_MORE;
     if (u->more) {
-        out[n++] = GUI_ROW_STEP; out[n++] = GUI_ROW_SPEED; out[n++] = GUI_ROW_STICKS; out[n++] = GUI_ROW_BACKDROP; out[n++] = GUI_ROW_LIGHTS; out[n++] = GUI_ROW_FLOOR; out[n++] = GUI_ROW_SHADOW; out[n++] = GUI_ROW_AGE;
+        out[n++] = GUI_ROW_STEP; out[n++] = GUI_ROW_SPEED; out[n++] = GUI_ROW_STICKS; out[n++] = GUI_ROW_BACKDROP; out[n++] = GUI_ROW_LIGHTS; out[n++] = GUI_ROW_FLOOR; out[n++] = GUI_ROW_SHADOW;
+        if (u->has_bump) out[n++] = GUI_ROW_BUMP;
+        if (u->has_detail) out[n++] = GUI_ROW_DETAIL;
+        out[n++] = GUI_ROW_AGE;
         if (u->variants > 1) out[n++] = GUI_ROW_COLOUR;
         if (tracks > 1) out[n++] = GUI_ROW_MUSIC;
         out[n++] = GUI_ROW_CAMERA; out[n++] = GUI_ROW_HELP;
@@ -158,6 +164,8 @@ static inline gallery_ui_event_t gallery_ui_nav(gallery_ui_t *u, unsigned edges,
             case GUI_ROW_LIGHTS: ev.act = GUI_LIGHTS; break;
             case GUI_ROW_FLOOR: ev.act = GUI_FLOOR; break;
             case GUI_ROW_SHADOW: ev.act = GUI_SHADOW; break;
+            case GUI_ROW_BUMP: ev.act = GUI_BUMP; break;
+            case GUI_ROW_DETAIL: ev.act = GUI_DETAIL; break;
             case GUI_ROW_AGE: ev.act = GUI_AGE; break;
             case GUI_ROW_COLOUR: ev.act = GUI_COLOUR; break;
             case GUI_ROW_MUSIC: ev.act = GUI_MUSIC; break;
@@ -181,6 +189,8 @@ static inline gallery_ui_event_t gallery_ui_nav(gallery_ui_t *u, unsigned edges,
             case GUI_ROW_LIGHTS: ev.act = GUI_LIGHTS; ev.value = 1; break;
             case GUI_ROW_FLOOR: ev.act = GUI_FLOOR; ev.value = 1; break;
             case GUI_ROW_SHADOW: ev.act = GUI_SHADOW; ev.value = 1; break;
+            case GUI_ROW_BUMP: ev.act = GUI_BUMP; ev.value = 1; break;
+            case GUI_ROW_DETAIL: ev.act = GUI_DETAIL; ev.value = 1; break;
             case GUI_ROW_AGE: ev.act = GUI_AGE; ev.value = 0; break;   /* A toggles OFF / the default, as the menu's AGE row does */
             case GUI_ROW_COLOUR: ev.act = GUI_COLOUR; ev.value = 1; break;
             case GUI_ROW_MUSIC: ev.act = GUI_MUSIC; ev.value = 1; break;

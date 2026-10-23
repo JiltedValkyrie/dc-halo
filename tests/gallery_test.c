@@ -317,6 +317,22 @@ int main(void) {
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_FLOOR, "A on FLOOR");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* SHADOW */
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_SHADOW, "A on SHADOW");
+        gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* BUMP and DETAIL only for the model that has them (the Halo 2 Chief) */
+        ui.has_bump = ui.has_detail = 1;
+        {
+            int r2[GUI_ROWS];
+            const int n2 = gallery_ui_rows(&ui, 1, r2);
+            CHECK(n2 == 5 + 10 + 2 && r2[10] == GUI_ROW_SHADOW && r2[11] == GUI_ROW_BUMP && r2[12] == GUI_ROW_DETAIL && r2[13] == GUI_ROW_AGE, "BUMP and DETAIL follow SHADOW");
+            ui.row = 11;
+            ev = gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
+            CHECK(ev.act == GUI_BUMP && ev.value == 1, "A on BUMP");
+            CHECK(gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1).act == GUI_BUMP, "left on BUMP");
+            ui.row = 12;
+            CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_DETAIL && gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_DETAIL, "left / right / A on DETAIL");
+            ui.has_bump = ui.has_detail = 0;
+            CHECK(gallery_ui_rows(&ui, 1, r2) == 5 + 10, "no BUMP or DETAIL row without them");
+            ui.row = 10;
+        }
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* CHEST */
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_AGE, "A on CHEST");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* CAMERA (no MUSIC row with one track) */
@@ -455,6 +471,22 @@ int main(void) {
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_FLOOR, "A on FLOOR");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* SHADOW */
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_SHADOW, "A on SHADOW");
+        gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* BUMP and DETAIL only for the model that has them (the Halo 2 Chief) */
+        ui.has_bump = ui.has_detail = 1;
+        {
+            int r2[GUI_ROWS];
+            const int n2 = gallery_ui_rows(&ui, 1, r2);
+            CHECK(n2 == 5 + 10 + 2 && r2[10] == GUI_ROW_SHADOW && r2[11] == GUI_ROW_BUMP && r2[12] == GUI_ROW_DETAIL && r2[13] == GUI_ROW_AGE, "BUMP and DETAIL follow SHADOW");
+            ui.row = 11;
+            ev = gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
+            CHECK(ev.act == GUI_BUMP && ev.value == 1, "A on BUMP");
+            CHECK(gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1).act == GUI_BUMP, "left on BUMP");
+            ui.row = 12;
+            CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_DETAIL && gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_DETAIL, "left / right / A on DETAIL");
+            ui.has_bump = ui.has_detail = 0;
+            CHECK(gallery_ui_rows(&ui, 1, r2) == 5 + 10, "no BUMP or DETAIL row without them");
+            ui.row = 10;
+        }
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* CHEST */
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_AGE, "A on CHEST");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* CAMERA (no MUSIC row with one track) */
@@ -661,6 +693,27 @@ int main(void) {
             const float a = (float)i * 0.0174533f, l[3] = { cosf(a) * 0.6f, sinf(a) * 0.6f, 0.8f };
             CHECK(gallery_bump_params(p0, p1, p2, t0, t1, t2, l, &pk) && (pk >> 24) + (pk >> 16 & 255u) == 255u, "K1 + K2 = 255 at %d degrees", i);
         }
+    }
+
+    /* DETAIL: MEDIUM is the default and Fidelity, HIGH is Xtreme (model_tier.h); the step toggles */
+    {
+        CHECK(GALLERY_DETAIL_DEFAULT == GALLERY_DETAIL_MEDIUM && gallery_detail_tier(GALLERY_DETAIL_MEDIUM) == MODEL_TIER_FIDELITY && gallery_detail_tier(GALLERY_DETAIL_HIGH) == MODEL_TIER_XTREME,
+              "MEDIUM (default) draws Fidelity, HIGH Xtreme");
+        CHECK(gallery_detail_step(GALLERY_DETAIL_MEDIUM) == GALLERY_DETAIL_HIGH && gallery_detail_step(GALLERY_DETAIL_HIGH) == GALLERY_DETAIL_MEDIUM, "the step toggles");
+        /* the tier table of the Chief's DCMD: Balanced and Fidelity name geometry 1 (MEDIUM), Xtreme geometry 0 (HIGH) */
+        uint8_t blob[96 + 32];
+        memset(blob, 0, sizeof(blob));
+        const uint32_t off = 96, count = (3u << 16) | 1u;
+        memcpy(blob + 88, &off, 4);
+        memcpy(blob + 92, &count, 4);
+        const int16_t rows[3] = { 1, 1, 0 };
+        memcpy(blob + 96 + 8, rows, sizeof(rows));
+        const float far_pixels = 0.0f;
+        memcpy(blob + 96, &far_pixels, 4);
+        const model_tier_t t = model_tier_table(blob, sizeof(blob), 1);
+        CHECK(t.rows != NULL && t.words == 3, "the tier table parses");
+        CHECK(model_tier_geom(&t, 0, gallery_detail_tier(GALLERY_DETAIL_MEDIUM), 0, 2) == 1 && model_tier_geom(&t, 0, gallery_detail_tier(GALLERY_DETAIL_HIGH), 0, 2) == 0,
+              "MEDIUM draws geometry 1, HIGH geometry 0");
     }
 
     /* CHEST (AGE): step 1, 5 after 0.7 s held, clamped 0..99, A toggles OFF / 30, the row text */

@@ -59,7 +59,7 @@ assert VAR.size == 48
 MAX_VARIANTS = 8
 BUMP_DATA_INDEX = 0xF4           # a base map's bump texels (FMT_BUMP) under the same local id (level.c reads them for a ROW_BUMP entry)
 H2_SOURCES = {"characters\\masterchief_h2\\masterchief_h2"}   # catalog tags built by h2_chief.py from the user's Halo 2 maps (no Halo CE map holds them)
-ROW_ANIMS, ROW_START_FIRST, ROW_HIDDEN, ROW_BUMP = 1, 2, 4, 8   # pak row flags (level.c GALLERY_ROW_*); ROW_BUMP: the model has a bump map (66's H2 Chief), else HELP says none exists on the Xbox
+ROW_ANIMS, ROW_START_FIRST, ROW_HIDDEN, ROW_BUMP, ROW_DETAIL = 1, 2, 4, 8, 16   # pak row flags (level.c GALLERY_ROW_*); ROW_BUMP: the model has a bump map (66's H2 Chief), else HELP says none exists on the Xbox; ROW_DETAIL: its DCMD tier table holds a MEDIUM and a HIGH geometry (MORE > DETAIL)
 CC_COPY_DATA_INDEX = cbm.CC_COPY_DATA_INDEX
 TEX = struct.Struct("<IIIHHHBBBBH8x")   # pak_texture, 32 B (level.c)
 # catalog entries built from a package already in assets_build (the Halo 2 Cortana is not on the ISO): label -> (map, model tag path)

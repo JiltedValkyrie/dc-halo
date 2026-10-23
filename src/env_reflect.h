@@ -46,10 +46,14 @@
  *   OBJECT_DETAIL_Z_BIAS   1.0003   level.c draw_regions detail branch -> emit (emit_z_scale): boulders, trunks, the Chief's armour and hands
  *   ENV_Z_BIAS             1.0006   the reflection passes: env_vertices, ring_vertices, matcap_vertices, glass_vertices (xf_scr for unclipped triangles, emit_z_scale in draw_part for clipped ones)
  *   ENV_SHIELD_Z_BIAS      1.0009   the shield flare on the arms and models (shield_vertices, draw_shield_part)
+ *   GALLERY_BUMP_Z_BIAS    1.0012   DREAMCAST MAGIC only: the Halo 2 Chief's per triangle bump layer (level.c gallery_bump_pass). It was drawn at the base pass's own depth, a tie
+ *                                   (separate triangles against the base pass's strips), and over the armour it would tie with the other layers, so it takes the rung above them all;
+ *                                   a multiply over the frame, it then also shades the reflection glints.
  * ENV_Z_BIAS was 1.0003 and OBJECT_DETAIL_Z_BIAS was added at the same value: the Chief's reflection tied with his detail layer (user). */
 #define OBJECT_DETAIL_Z_BIAS 1.0003f
 #define ENV_Z_BIAS 1.0006f
 #define ENV_SHIELD_Z_BIAS 1.0009f
+#define GALLERY_BUMP_Z_BIAS 1.0012f
 
 /* object_lights.c:469-482 default_object_lighting.reflection_tint_color { alpha, red, green, blue }. HYPOTHESIS for the port: the real value comes
  * from the object's lightmap samples (object_lights.c:2347-2353), which this port does not export; the default is what OpenCE uses without one. */
