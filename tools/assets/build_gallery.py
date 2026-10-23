@@ -1,0 +1,461 @@
+#!/usr/bin/env python3
+"""Build gallery.pak, the DREAMCAST MAGIC model viewer's own pak (docs/plans/DREAMCAST_MAGIC.md, src/gallery.h, level.c level_gallery).
+
+  python tools/assets/build_gallery.py [--only LABEL[,LABEL...] | --all] [--out DIR] [--assets DIR] [--raw-budget KB] [--list]
+
+DEPARTURE, not OpenCE: OpenCE has no model viewer. The user asked for the best the port can draw (2026-10-22): Halo's own SUPER HIGH geometry from the
+Xbox tags, every map at its authored size, the models' reflection, detail and change colour records, in a pak per disc that holds every entry (the
+viewer never asks for a disc swap).
+
+What it does, per catalog entry (the table in src/gallery.h):
+  ISO entries   the model tag of the first map that has it: convert_models.convert with convert_models.GALLERY on (the super high slot whole, no hand cut,
+                no budget, no vehicle policy) and every bitmap its shaders name through convert_bitmaps.convert_tag with the gallery limits (authored side
+                up to the PVR's 1024; the Chief's armour tint and the env sphere maps as the game bakes them). Each base map is stored as uncompressed
+                twiddled 16 bit with its full mip chain when the entry's maps stay within --raw-budget KB (resident VRAM, default 1100), else VQ at the
+                same authored size, never below.
+  Package entries   (Cortana: the Halo 2 package, apply_preferred_models.py) the model blob and bitmaps already built into assets_build/<map>, the largest
+                entry of each tag (the 512 px twin included).
+  Animations    the model's rig row and graph from assets_build/<map>/anims.pak (the viewer's clip list is that graph).
+Every tag id the blob names is renumbered into the entry's own id space (LOCAL_BASE + n, fits the env record's 24 bit mask tag field), so entries built
+from different maps share one pak without colliding with the ids of the map the viewer opens for its backdrops.
+
+gallery.pak: 'DCGP' | version u32 (1) | count u32 | 32 bytes padding | count x row (ROW, 64 B) | sections, 32 B aligned.
+  row: catalog index u16, flags u16 (bit 0 has animations), model_tag u32 (local id), model_off u32, model_size u32, tex_off u32 (the 32 byte pak_texture rows
+       of level.c, offsets absolute in this file), tex_count u32, anim_off u32 (DCAP table: count, then {key, offset, size} x count; offsets absolute),
+       anim_count u32, source map u8, pad.
+Output: <out>/disc1/gallery.pak and <out>/disc2/gallery.pak (the same file: the whole gallery on both discs) and <out>/gallery.json (the per-entry report:
+geometry, each map, encoding, bytes). Default out: assets_build/gallery. Staged by build_a10.py (DISC_GALLERY=assets_build/gallery/disc1|disc2)."""
+import json
+import re
+import struct
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import halotags as ht  # noqa: E402
+import convert_models as cm  # noqa: E402
+import convert_bitmaps as cbm  # noqa: E402
+import env_reflect as er  # noqa: E402
+import ring_sheen as rs  # noqa: E402
+
+ROOT = ht.ROOT
+LOCAL_BASE = 0x00800000          # entry-local tag ids: above every map's ids, below 2^24 (the env record keeps a mask tag in 24 bits)
+MAPS = ["a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"]
+HERO512_DATA_INDEX = 0xB0
+MASK_LEVELS = (rs.ENV_LEVEL_RING, rs.ENV_LEVEL_SKY_RING)   # the env records whose ext bits 8..31 name a mask bitmap (src/env_levels.h)
+GRAPH_KEY = 0x80000000
+RAW_BUDGET_DEFAULT = 1100        # KB of one entry's maps resident in VRAM at most when its base maps are 16 bit
+ROW = struct.Struct("<HHIIIIIIIB31x")   # 64 B
+assert ROW.size == 64
+TEX = struct.Struct("<IIIHHHBBBBH8x")   # pak_texture, 32 B (level.c)
+# catalog entries built from a package already in assets_build (the Halo 2 Cortana is not on the ISO): label -> (map, model tag path)
+PACKAGES = {"CORTANA": ("a10", "characters\\cortana\\cortana")}
+PAK_BUDGET_MB = 40               # the gallery pak may take this much of each disc (lead's ruling 2026-10-22: up to 40 MB per disc)
+# who keeps the 16 bit maps when the pak is over budget: the tabs lose them in this order (props first); HEROES never
+DOWNGRADE_ORDER = {"PROPS": 0, "VEHICLES": 1, "WEAPONS": 2, "ENEMY": 3, "HUMANS": 4}
+READY = {"MASTER CHIEF", "CORTANA"}   # G1a; --all builds the whole catalog (the later entries are not signed off yet)
+_MAP = [None, None]
+
+
+def get_map(name):
+    """The tag cache of a map (about 175 MB decompressed): only the last one stays in memory, so the entries are built map by map."""
+    if _MAP[0] != name:
+        _MAP[:] = [None, None]
+        import gc
+        gc.collect()
+        _MAP[1] = ht.load_map(name)
+        _MAP[0] = name
+    return _MAP[1]
+
+
+def catalog():
+    src = (ROOT / "src/gallery.h").read_text(encoding="utf-8")
+    rows = re.findall(r'\{ GALLERY_TAB_(\w+), (\d), "([^"]+)", "([^"]+)", (NULL|"[^"]+"), 0x([0-9a-f]+)u, 0x([0-9a-f]+)u \}', src)
+    return [dict(index=i, tab=t, sub=int(s), label=lab, tag=tag.replace("\\\\", "\\"), alt=None if alt == "NULL" else alt.strip('"').replace("\\\\", "\\"),
+                 maps=int(mk, 16)) for i, (t, s, lab, tag, alt, mk, am) in enumerate(rows)]
+
+
+def bytes_16(w, h):
+    total = 0
+    while True:
+        total += w * h * 2
+        if w == 1 and h == 1:
+            break
+        w, h = max(1, w // 2), max(1, h // 2)
+    return total
+
+
+class Ids:
+    """The entry's own id space: source tag index -> LOCAL_BASE + n."""
+    def __init__(self, first):
+        self.next, self.map = first, {}
+
+    def __call__(self, src):
+        if src in (0xFFFFFFFF, 0):
+            return src
+        if src not in self.map:
+            self.map[src] = self.next
+            self.next += 1
+        return self.map[src]
+
+
+def sections(blob):
+    """(shader off, count, detail off, count, env off, count) of a DCMD blob."""
+    h = struct.unpack_from("<8H", blob, 4)
+    off = struct.unpack_from("<9I", blob, 36)
+    detail_off, detail_count = struct.unpack_from("<II", blob, 72)
+    env_off, env_count = struct.unpack_from("<II", blob, 80) if len(blob) >= 96 else (0, 0)
+    return off[4], h[4], detail_off, detail_count, env_off, env_count
+
+
+def bitmap_ids(blob):
+    """Every bitmap tag id the blob names (shader base maps, detail maps, env sphere maps and masks)."""
+    sh, n, do, dn, eo, en = sections(blob)
+    ids = set()
+    for i in range(n):
+        base = struct.unpack_from("<I", blob, sh + i * 16 + 8)[0]
+        if base != 0xFFFFFFFF:
+            ids.add(base)
+    for i in range(dn):
+        tag = struct.unpack_from("<I", blob, do + i * 20)[0]
+        if tag != 0xFFFFFFFF:
+            ids.add(tag)
+    for i in range(en):
+        tag = struct.unpack_from("<I", blob, eo + i * er.ENV_ENTRY.size)[0]
+        if tag != 0xFFFFFFFF:
+            ids.add(tag)
+        ext = struct.unpack_from("<I", blob, eo + i * er.ENV_ENTRY.size + 52)[0]
+        if ext >> 8 and (ext & 255) in MASK_LEVELS:
+            ids.add(ext >> 8)
+    return ids
+
+
+def renumber(blob, ids):
+    """The blob with every tag id (shader tags and bitmaps) in the entry's own id space."""
+    out = bytearray(blob)
+    sh, n, do, dn, eo, en = sections(blob)
+    for i in range(n):
+        o = sh + i * 16
+        for rel in (0, 8):
+            v = struct.unpack_from("<I", out, o + rel)[0]
+            struct.pack_into("<I", out, o + rel, ids(v))
+    for i in range(dn):
+        o = do + i * 20
+        struct.pack_into("<I", out, o, ids(struct.unpack_from("<I", out, o)[0]))
+    for i in range(en):
+        o = eo + i * er.ENV_ENTRY.size
+        struct.pack_into("<I", out, o, ids(struct.unpack_from("<I", out, o)[0]))
+        ext = struct.unpack_from("<I", out, o + 52)[0]
+        if ext >> 8 and (ext & 255) in MASK_LEVELS:
+            struct.pack_into("<I", out, o + 52, (ext & 255) | (ids(ext >> 8) << 8))
+    return bytes(out)
+
+
+# ---------------------------------------------------------------- ISO entries
+def setup_bitmaps(m, name):
+    cbm.MAP_ID, cbm.USE_IMPORT = name, False
+    cbm.LIMIT["default"] = 1024
+    cbm.HIRES_TEXTURE_LIMIT = 1024
+    cbm.TINT.clear(); cbm.TINT.update(cbm.tint_table(m))
+    cbm.ENV_CUBES.clear(); cbm.ENV_CUBES.update(er.env_cube_tags(m))
+    cbm.ALPHA_FROM_BUMP.clear(); cbm.ALPHA_FROM_BUMP.update(cbm.bump_alpha_table(m))
+    cbm.VEHICLE.clear()
+    cbm.GALLERY_RAW.clear()
+
+
+def encode_maps(m, tag_ids, raw_budget_kb):
+    """-> {source tag id: (row fields..., blob)} for bitmap 0 of each tag, the base maps raw 16 bit while the total stays within the budget."""
+    first = {}
+    for t in sorted(tag_ids):
+        info, ents = cbm.convert_tag(m, m.tags[t])
+        if ents and ents[0] is not None:
+            first[t] = ents[0][:9] + (None,)   # the decoded picture is not kept: 58 entries of them would fill the memory
+    total = sum(len(e[8]) for e in first.values())
+    raw_tags = set()
+    # upgrade the largest picture first (the base maps): a raw map replaces its VQ bytes in the running total
+    for t, e in sorted(first.items(), key=lambda kv: -(kv[1][3] * (kv[1][4] or kv[1][3]))):
+        side, height, flags = e[3], e[4], e[6]
+        if not (flags & cbm.F_VQ):
+            continue
+        raw = bytes_16(side, height or side) if flags & cbm.F_MIPS else side * (height or side) * 2
+        if (total - len(e[8]) + raw) / 1024.0 <= raw_budget_kb:
+            raw_tags.add(t)
+            total += raw - len(e[8])
+    upgrades = {}
+    if raw_tags:
+        cbm.GALLERY_RAW.clear(); cbm.GALLERY_RAW.update(raw_tags)
+        for t in raw_tags:
+            info, ents = cbm.convert_tag(m, m.tags[t])
+            upgrades[t] = ents[0][:9] + (None,)
+        cbm.GALLERY_RAW.clear()
+    return first, upgrades
+
+
+def build_iso_entry(entry, assets, raw_budget_kb):
+    mapname = next(MAPS[i] for i in range(len(MAPS)) if entry["maps"] >> i & 1)
+    m = get_map(mapname)
+    cands = [t for t in m.tags if t.path == entry["tag"] and t.cls in ("mode", "mod2")]
+    if not cands:
+        raise ValueError(f"{entry['label']}: {entry['tag']} not in {mapname}")
+    tag = cands[0]
+    cm.GALLERY = True
+    try:
+        blob, stats, _ = cm.convert(m, tag)
+    finally:
+        cm.GALLERY = False
+    setup_bitmaps(m, mapname)
+    src_ids = bitmap_ids(blob)
+    maps, upgrades = encode_maps(m, src_ids, raw_budget_kb)
+    return mapname, tag.index, blob, stats, maps, upgrades
+
+
+# ---------------------------------------------------------------- package entries
+def read_pak_rows(path):
+    d = path.read_bytes()
+    n = struct.unpack_from("<I", d, 4)[0]
+    rows = [TEX.unpack_from(d, 8 + i * 32) for i in range(n)]
+    return d, rows
+
+
+def build_package_entry(entry, assets):
+    mapname, path = PACKAGES[entry["label"]]
+    base = assets / mapname
+    ti = (base / "tagindex.bin").read_bytes()
+    md = (base / "models.pak").read_bytes()
+
+    def tag_name(t):
+        off = struct.unpack_from("<I", ti, 8 + t * 12 + 4)[0]
+        return ti[off:ti.index(b"\0", off)].decode()
+    model_tag = blob = None
+    for k in range(struct.unpack_from("<I", md, 4)[0]):
+        tg, off, size = struct.unpack_from("<III", md, 8 + k * 12)
+        if tag_name(tg) == path:
+            model_tag, blob = tg, md[off:off + size]
+    if blob is None:
+        raise ValueError(f"{path} not in {base / 'models.pak'}")
+    bd, rows = read_pak_rows(base / "bitmaps.pak")
+    maps = {}
+    for t in bitmap_ids(blob):
+        cands = [r for r in rows if r[0] == t and r[9] in (0, HERO512_DATA_INDEX)]   # (tag, off, size, w, h, side, fmt, flags, mips, di, height)
+        if not cands:
+            continue
+        r = max(cands, key=lambda r: (r[5] * (r[10] or r[5]), r[8]))   # the largest picture of the tag, the longer chain on a tie
+        maps[t] = (t, r[3], r[4], r[5], r[10], r[6], r[7], r[8], bd[r[1]:r[1] + r[2]], None)
+    return mapname, model_tag, blob, {"name": path, "package": True}, maps, {}
+
+
+# ---------------------------------------------------------------- animations
+def anim_rows(assets, mapname, model_tag, ids):
+    """[(key, blob)] for the model: its rig row (the graph's tag renumbered) and the graph; [] when the map has none."""
+    p = assets / mapname / "anims.pak"
+    if not p.is_file():
+        return []
+    d = p.read_bytes()
+    table = {}
+    for i in range(struct.unpack_from("<I", d, 4)[0]):
+        k, o, s = struct.unpack_from("<III", d, 8 + i * 12)
+        table[k] = d[o:o + s]
+    rig = table.get(model_tag)
+    if not rig or rig[:4] != b"DCAR":
+        return []
+    antr = struct.unpack_from("<I", rig, 4)[0]
+    graph = table.get(GRAPH_KEY | antr)
+    if graph is None:
+        return []
+    local_antr = ids(antr | 0x10000000) & 0xFFFFFF   # a separate id from every bitmap and shader id of the entry
+    new = bytearray(rig)
+    struct.pack_into("<I", new, 4, local_antr)
+    return [(ids.model, bytes(new)), (GRAPH_KEY | local_antr, graph)]
+
+
+# ---------------------------------------------------------------- the budget
+def estimate(items, chosen, assets):
+    """Bytes of the pak the items would make with the chosen maps: models, maps, rigs, each distinct graph once."""
+    import hashlib
+    total, graphs = 0, set()
+    for (entry, mapname, model_tag, blob, stats, _maps, _up), maps in zip(items, chosen):
+        total += len(blob) + sum(len(e[8]) + 32 for e in maps.values()) + 256
+        dummy = Ids(LOCAL_BASE)
+        dummy.model = dummy(model_tag | 0x08000000) & 0xFFFFFF
+        for key, ablob in anim_rows(assets, mapname, model_tag, dummy):
+            if key & GRAPH_KEY:
+                digest = hashlib.sha1(ablob).hexdigest()
+                if digest not in graphs:
+                    graphs.add(digest)
+                    total += len(ablob)
+            else:
+                total += len(ablob) + 32
+    return total
+
+
+def spend_budget(items, budget_mb, assets):
+    """items carry the VQ (or authored) pictures and, per map, the uncompressed 16 bit upgrade the per entry rule allows. Every upgrade starts on; over the pak
+    budget they are taken back, props first, the biggest saving first, HEROES never, until the pak fits. -> the items with their final maps."""
+    limit = budget_mb * 1048576
+    chosen = []
+    for it in items:
+        maps = dict(it[5])
+        maps.update(it[6])
+        chosen.append(maps)
+    total = estimate(items, chosen, assets)
+    start, undone = total, 0
+    if total > limit:
+        cands = []
+        for ri, it in enumerate(items):
+            rank = DOWNGRADE_ORDER.get(it[0]["tab"])
+            if rank is None:
+                continue
+            for t in it[6]:
+                cands.append((rank, -(len(it[6][t][8]) - len(it[5][t][8])), ri, t))
+        cands.sort()
+        for rank, neg, ri, t in cands:
+            if total <= limit:
+                break
+            saving = len(chosen[ri][t][8]) - len(items[ri][5][t][8])
+            chosen[ri][t] = items[ri][5][t]
+            total -= saving
+            undone += 1
+    print(f"  pak {start / 1048576:.1f} MB with every 16 bit upgrade; budget {budget_mb:g} MB: {undone} maps taken back to VQ -> {total / 1048576:.1f} MB"
+          + ("" if total <= limit else "  OVER BUDGET: the heroes alone"))
+    return [(it[0], it[1], it[2], it[3], it[4], chosen[i], it[6]) for i, it in enumerate(items)]
+
+
+# ---------------------------------------------------------------- the pak
+def pad32(b):
+    while len(b) % 32:
+        b.append(0)
+
+
+def build_item(entry, assets, raw_budget):
+    if entry["label"] in PACKAGES:
+        return (entry,) + build_package_entry(entry, assets)
+    return (entry,) + build_iso_entry(entry, assets, raw_budget)
+
+
+def main(argv):
+    import pickle
+    if "--worker" in argv:   # one map's entries in a process of their own: the tag cache of a map is not given back (about 230 MB of 10 maps' worth otherwise)
+        spool = Path(argv[argv.index("--spool") + 1])
+        labels = argv[argv.index("--labels") + 1].split(";")
+        assets = Path(argv[argv.index("--assets") + 1])
+        raw_budget = float(argv[argv.index("--raw-budget") + 1])
+        for entry in catalog():
+            if entry["label"] in labels:
+                item = build_item(entry, assets, raw_budget)
+                (spool / f"{entry['index']}.pkl").write_bytes(pickle.dumps(item))
+        return
+    only = argv[argv.index("--only") + 1].split(",") if "--only" in argv else None
+    out = Path(argv[argv.index("--out") + 1]) if "--out" in argv else ROOT / "assets_build" / "gallery"
+    assets = Path(argv[argv.index("--assets") + 1]) if "--assets" in argv else ROOT / "assets_build"
+    raw_budget = float(argv[argv.index("--raw-budget") + 1]) if "--raw-budget" in argv else RAW_BUDGET_DEFAULT
+    cat = catalog()
+    if "--list" in argv:
+        for e in cat:
+            print(e["index"], e["tab"], e["label"], e["tag"])
+        return
+    if not only and "--all" not in argv:
+        only = sorted(READY)   # until the later steps land (G1b characters, G1c vehicles, G1d weapons / props), only the finished entries are built
+    picked = [e for e in cat if not only or any(o.lower() == e["label"].lower() for o in only)]
+    picked.sort(key=lambda e: 0 if e["label"] in PACKAGES else next((i for i in range(len(MAPS)) if e["maps"] >> i & 1), 0))   # map by map: one tag cache in memory
+    body, rows, report = bytearray(), [], []
+    graph_pool = {}   # sha1 of a graph blob -> its offset in body: entries that share a graph (the marines, the elites) store it once
+    import hashlib
+    import subprocess
+    import tempfile
+    groups = {}
+    for entry in picked:
+        key = "a10" if entry["label"] in PACKAGES else next(MAPS[i] for i in range(len(MAPS)) if entry["maps"] >> i & 1)
+        groups.setdefault(key, []).append(entry["label"])
+    items = []
+    with tempfile.TemporaryDirectory() as spool:
+        for mapname, labels in groups.items():
+            print(f"  {mapname}: {len(labels)} entries", flush=True)
+            subprocess.run([sys.executable, "-W", "ignore", str(Path(__file__).resolve()), "--worker", "--spool", spool, "--labels", ";".join(labels),
+                            "--assets", str(assets), "--raw-budget", str(raw_budget)], check=True)
+        for entry in picked:
+            items.append(pickle.loads((Path(spool) / f"{entry['index']}.pkl").read_bytes()))
+    pak_budget = float(argv[argv.index("--pak-budget") + 1]) if "--pak-budget" in argv else PAK_BUDGET_MB
+    items = spend_budget(items, pak_budget, assets)
+    for entry, mapname, model_tag, blob, stats, maps, _upgrades in items:
+        ids = Ids(LOCAL_BASE)
+        ids.model = ids(model_tag | 0x08000000) & 0xFFFFFF
+        local_blob = renumber(blob, ids)
+        # the pak_texture rows: the maps under their local ids
+        tex_rows, tex_blobs, details = [], bytearray(), []
+        for src, e in sorted(maps.items()):
+            _, ow, oh, side, height, fmt, flags, mips, data = e[:9]
+            details.append(dict(tag=src, w=ow, h=oh, side=side, height=height, fmt=fmt, vq=bool(flags & cbm.F_VQ), mips=mips, bytes=len(data)))
+            tex_rows.append((ids(src), ow, oh, side, height, fmt, flags, mips, len(tex_blobs), len(data)))
+            tex_blobs += data
+            pad32(tex_blobs)
+        arows = anim_rows(assets, mapname, model_tag, ids)
+        # layout: model blob, texture table, texture data, animation table, animation data
+        pad32(body)
+        model_off = len(body)
+        body += local_blob
+        pad32(body)
+        tex_off = len(body)
+        tex_table_size = (len(tex_rows) * 32 + 31) & ~31
+        tex_data_off = tex_off + tex_table_size
+        tex_table = bytearray()
+        for ltag, ow, oh, side, height, fmt, flags, mips, off, size in tex_rows:
+            tex_table += TEX.pack(ltag, tex_data_off + off, size, ow, oh, side, fmt, flags, mips, 0, height)
+        tex_table += b"\0" * (tex_table_size - len(tex_table))
+        body += tex_table
+        body += tex_blobs
+        pad32(body)
+        shared = {}
+        for key, ablob in arows:   # the graphs go to the shared pool first (before this entry's table)
+            if key & GRAPH_KEY:
+                digest = hashlib.sha1(ablob).hexdigest()
+                if digest not in graph_pool:
+                    pad32(body)
+                    graph_pool[digest] = len(body)
+                    body += ablob
+                shared[key] = graph_pool[digest]
+        pad32(body)
+        anim_off = len(body)
+        anim_table_size = (8 + len(arows) * 12 + 31) & ~31
+        anim_data_off = anim_off + anim_table_size
+        table = bytearray(b"DCAP" + struct.pack("<I", len(arows)))
+        adata = bytearray()
+        for key, ablob in arows:
+            if key in shared:
+                table += struct.pack("<III", key, shared[key], len(ablob))
+                continue
+            table += struct.pack("<III", key, anim_data_off + len(adata), len(ablob))
+            adata += ablob
+            pad32(adata)
+        table += b"\0" * (anim_table_size - len(table))
+        body += table
+        body += adata
+        rows.append(dict(catalog=entry["index"], flags=1 if arows else 0, model_tag=ids.model, model_off=model_off, model_size=len(local_blob),
+                         tex_off=tex_off, tex_count=len(tex_rows), anim_off=anim_off, anim_count=len(arows), map=MAPS.index(mapname)))
+        report.append(dict(label=entry["label"], map=mapname, triangles=stats.get("triangles"), vertices=stats.get("vertices"), model_bytes=len(local_blob),
+                           maps=details, map_bytes=sum(d["bytes"] for d in details), animations=len(arows) > 0, anim_bytes=sum(len(b) for _, b in arows)))
+        print(f"  {entry['label']:<20} {mapname}: {stats.get('triangles')} tris, model {len(local_blob) // 1024} KB, {len(details)} maps "
+              f"{sum(d['bytes'] for d in details) // 1024} KB ({sum(1 for d in details if not d['vq'])} raw 16 bit), anims {sum(len(b) for _, b in arows) // 1024} KB")
+    hdr_size = (64 + ROW.size * len(rows) + 31) & ~31
+    head = bytearray(b"DCGP" + struct.pack("<III", 1, len(rows), 0) + b"\0" * 48)
+    for r in rows:
+        head += ROW.pack(r["catalog"], r["flags"], r["model_tag"], hdr_size + r["model_off"], r["model_size"], hdr_size + r["tex_off"], r["tex_count"],
+                         hdr_size + r["anim_off"], r["anim_count"], r["map"])
+    head += b"\0" * (hdr_size - len(head))
+    # the sections hold absolute offsets already computed relative to the body: shift the texture and animation rows by the header size
+    blob = bytearray(body)
+    for r in rows:
+        for table_off, count, stride, fields in ((r["tex_off"], r["tex_count"], 32, (4,)), (r["anim_off"] + 8, r["anim_count"], 12, (4,))):
+            for i in range(count):
+                o = table_off + i * stride + fields[0]
+                struct.pack_into("<I", blob, o, struct.unpack_from("<I", blob, o)[0] + hdr_size)
+    pak = bytes(head) + bytes(blob)
+    for disc in ("disc1", "disc2"):   # the whole gallery on both discs (user ruling 2026-10-22): the same file, staged by DISC_GALLERY
+        (out / disc).mkdir(parents=True, exist_ok=True)
+        (out / disc / "gallery.pak").write_bytes(pak)
+    (out / "gallery.json").write_text(json.dumps(report, indent=1))
+    print(f"gallery.pak: {len(rows)} entries, {len(pak) / 1048576:.2f} MB on each disc -> {out}/disc1, {out}/disc2")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

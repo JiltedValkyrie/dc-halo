@@ -192,7 +192,7 @@ class RuntimeWiring(unittest.TestCase):
     def test_the_option_default_on_and_reaches_the_runtime(self):
         self.assertIn("static int chest_motion = 1;", LEVEL)
         self.assertIn("chest_motion = video ? video->chest_motion != 0 : 1;", function("video_apply_options"))
-        self.assertIn("jig_prepare(m, pl, 0, NULL);", function("gallery_model_pass"))   # the viewer: bind pose, no skin yet, ready for a clip's skin
+        self.assertIn("jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL);", function("gallery_model_pass"))   # the viewer feeds the spring the posed skin of the clip it plays (slice 1d: the animations, TURN MODEL); the bind pose has none (NULL), so nothing moves her
         self.assertIn("jig_prepare(m, pl, placement_order[k].i, posed ? skin : NULL);", function("draw_models"))
         menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
         self.assertIn("VROW_CHEST_MOTION", menu_h)

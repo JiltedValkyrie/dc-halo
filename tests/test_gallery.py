@@ -143,9 +143,14 @@ class CortanaAnimationTests(unittest.TestCase):
 
     def test_the_gallery_opens_the_animation_pack(self):
         load = function("gallery_load_entry")
+        # a model of the maps: the map's anims.pak; a model of gallery.pak: its own table. Either way after unload_models (it closes the pack with the graphs) and before load_slot
         self.assertIn("open_anims();", load)
-        self.assertLess(load.index("unload_models();"), load.index("open_anims();"))   # unload_models closes it with the graphs
-        self.assertLess(load.index("open_anims();"), load.index("load_slot("))
+        self.assertIn('anim_pak = fopen("/cd/gallery.pak", "rb");', load)
+        unload = load.index("unload_models();")
+        self.assertLess(unload, load.index("open_anims();"))
+        self.assertLess(unload, load.index('anim_pak = fopen("/cd/gallery.pak"'))
+        self.assertLess(load.index("open_anims();"), load.rindex("load_slot("))
+        self.assertLess(load.index('anim_pak = fopen("/cd/gallery.pak"'), load.index("load_slot("))
 
 
 class PanelTests(unittest.TestCase):

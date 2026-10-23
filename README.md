@@ -191,11 +191,12 @@ playing when you go back to the menu.
   REFLECTION DISTANCE 32 wu, ARMOUR DETAIL on, CHEST MOTION on, PARTICLES 256, no texture cap, plus the graphics chip's super-sampled
   texture filter. Only WIDESCREEN and HUD MARGIN are yours (they describe your TV). OBJECT LIGHTING and OBJECT SHADOWS
   read their top values but draw nothing yet: there is no room, lamp or floor around the model (a later update adds them).
-- Quality in this version: the model as the game draws it at Xtreme (Halo's own LODs for the Chief and the vehicles,
-  Halo's high cut for the other characters), base maps at the size they are built (256 px for almost all), detail maps
-  and the full reflection on. Every model uses the largest picture the maps hold of each of its bitmaps, so the Chief and Cortana show their 512 px maps (the
-  ones their cutscenes use); everything else is at its built size (256 px for almost all). Halo's super high meshes and the Xbox's
-  full-size maps come in a later update.
+- Quality: the Master Chief and Cortana come from the viewer's own pak, gallery.pak (build it with `python tools/assets/build_gallery.py`, which
+  reads the Xbox disc image and writes assets_build/gallery/disc1 and disc2; the disc build stages disc1's, or the one DISC_GALLERY names, in the
+  disc root). The Chief is Halo's own super high model from the tag whole (2023 triangles, not the hand cut the game ships), his base map at the
+  authored 512 px as uncompressed 16 bit with all its mips, his detail map and reflection; Cortana is the Halo 2 model at 512 px. Everything
+  else is still drawn from the maps on the disc as the game draws it at Xtreme (Halo's high cut, built-size maps, 256 px for almost all) until its
+  turn comes; every model uses the largest picture available of each of its bitmaps.
 - The camera gets as close as you like: zoom stops about 5 cm (0.015 wu) from the surface in the middle of the screen,
   then narrows the lens from 70 to 5 degrees. The near plane follows the nearest surface (down to 0.002 wu), so a
   surface in front of the camera is never cut away. The readout shows the lens, the pivot and surface distances.
