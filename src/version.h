@@ -6,9 +6,9 @@
 
 #define HALO_VERSION_MAJOR 0
 #define HALO_VERSION_MINOR 3
-#define HALO_VERSION_PATCH 9
+#define HALO_VERSION_PATCH 10
 
-const char *halo_version_string(void);   /* "v0.3.9 build 68 d68b288" */
-const char *halo_version_long(void);     /* "Halo: DCE 0.3.9+68.d68b288" */
+const char *halo_version_string(void);   /* "v0.3.10 build 68 d68b288" */
+const char *halo_version_long(void);     /* "Halo: DCE 0.3.10+68.d68b288" */
 
 #endif
