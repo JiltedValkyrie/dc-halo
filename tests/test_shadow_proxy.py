@@ -4,6 +4,7 @@ and the converter / staging / loader wiring."""
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -204,15 +205,41 @@ class WiringTests(unittest.TestCase):
             self.assertIn('"models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak"', (ROOT / f).read_text(encoding="utf-8"), f)
         self.assertIn('"models_f.pak", "shadow_proxy.pak"', (ROOT / "tools/disc_sort.py").read_text(encoding="utf-8"))
 
+    def test_campaign_floor_counts_the_bsp_rows(self):
+        import campaign_floor
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp)
+            self.assertEqual(campaign_floor.proxy_rows(src), {})                       # no pak: nothing
+            pak = b"DCSP" + struct.pack("<II", 1, 2) + struct.pack("<3I", 402, 36, 2468) + struct.pack("<3I", 1386, 2504, 2468)
+            (src / "shadow_proxy.pak").write_bytes(pak + bytes(2 * 2468))
+            self.assertEqual(campaign_floor.proxy_rows(src), {402: 2468, 1386: 2468})
+            (src / "shadow_proxy.pak").write_bytes(b"NOPE" + pak[4:])
+            self.assertEqual(campaign_floor.proxy_rows(src), {})                       # a bad pak: nothing
+        text = (ROOT / "tools/assets/campaign_floor.py").read_text(encoding="utf-8")
+        self.assertIn("vehcoll + proxy)", text)                                          # the floor includes the BSP's rows
+
     def test_the_loader_and_the_capture(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         self.assertIn('#include "shadow_proxy.h"', level)
         self.assertIn("shadow_proxy_t proxy;", level)
         self.assertIn('fopen(map_file("shadow_proxy.pak"), "rb")', level)
-        self.assertIn("shadow_proxy_pak_find(shadow_proxy_buf, shadow_proxy_buf_size, m->tag, &row, &size)", level)
+        self.assertIn("uint8_t *proxy_row;", level)
         self.assertEqual(level.count("shadow_proxy_attach(m);") + level.count("shadow_proxy_attach(&models[model_count]);"), 2)   # both model loaders
-        self.assertIn("shadow_proxy_pak_open();   /* the characters' shadow proxies", level)
-        self.assertIn("shadow_proxy_pak_close();", level)
+        self.assertNotIn("shadow_proxy_pak_open", level)   # no whole pak resident: one row per character model the level loads
+        self.assertNotIn("shadow_proxy_buf", level)
+        body = level[level.index("static void shadow_proxy_attach(model_t *m) {"):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("if (!shadow_proxy_ready || !m->character) return;", body)
+        self.assertIn("hit = found[0] == m->tag;", body)
+        self.assertIn("found[2] > (uint32_t)total - found[1]", body)        # the row lies inside the file
+        self.assertIn("const size_t reserve = cinema_mode ? SHADOW_PROXY_RESERVE : AMOVE_RAM_RESERVE;", body)
+        self.assertIn("if (sys_free_ram() < (size_t)found[2] + reserve) {", body)   # a short heap declines quietly
+        self.assertLess(body.index("sys_free_ram()"), body.index("malloc(found[2])"))
+        self.assertIn("shadow_proxy_parse(row, found[2], m->nodes, &m->proxy)", body)
+        self.assertIn("free(m->proxy_row); m->proxy_row = NULL;\n    if (m->shared_mesh)", level)   # freed with the model, shared copies included
+        self.assertIn("shadow_proxy_ready = 0;", level)
+        mover = level.index('load_phase("mover");')
+        self.assertLess(mover, level.index("shadow_proxy_attach_all();   /* the characters' shadow proxies: after the mover"))   # the mover takes its share first
         m = re.search(r"static int ws_capture\(.*?\n}\n", level, re.S)
         capture = m.group(0)
         self.assertIn("if (m->proxy.nv && draw_ctx.skinned) {", capture)

@@ -11,7 +11,7 @@ of the spawns whose `bsp` is this one (load_slot -> load_anims -> load_graph) an
 
 Counted like build_a10.py: the BSP (.dcb), its collision (.dcc), the actors' collision meshes (bodymesh.bin, per map, body_mesh.py), the OpenCE biped mover's features (.dcm + decode caches + the shared scratch), the object light grid (.dcl), every model of the BSP (placements + spawns +
 first-person weapons), every graph those models name (DCN2 plus its DCDA / DCWC / DCDV rows), the Chief's body (player_body.py) and the
-campaign/*.bin + <map>.dccp files (a map's cutscene bins only on a10, which keeps them loaded: campaign_resident_bytes).  NOT counted: executable, stacks, render and skin scratch, per-model rigs, indexes, allocator overhead, vehicle
+shadow_proxy.pak rows of the BSP's character models, and the campaign/*.bin + <map>.dccp files (a map's cutscene bins only on a10, which keeps them loaded: campaign_resident_bytes).  NOT counted: executable, stacks, render and skin scratch, per-model rigs, indexes, allocator overhead, vehicle
 models a script creates, cutscene actors.  It is a floor, not a measured peak (VERBOSE PEAK on the console is the measurement).
 """
 import argparse
@@ -26,6 +26,7 @@ import fp_rigs  # noqa: E402
 import player_body  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
+BUDGET = 11 << 20   # the campaign floor's RAM budget (docs/PERF_NOTES.md: 'c40_b has 1,326 B of headroom (10.999 MiB of 11.0)')
 
 
 def graph_keys_of(models, anims, stream):
@@ -68,6 +69,7 @@ def floors(name, anims_path=None, root=None):
     campaign_bytes = campaign_resident_bytes(src, name)
     bodymesh = (src / "bodymesh.bin").stat().st_size if (src / "bodymesh.bin").exists() else 0   # per map, loaded with weapons.bin (level.c)
     vehcoll = vehicle_collision_bytes(src)   # the ship hulls (VEHICLES B): per map, loaded with vehicles.bin
+    proxies = proxy_rows(src)   # src/level.c shadow_proxy_attach: one resident row (2.4 KB) per character model the BSP loads
     out = {}
     with apath.open("rb") as stream:
         for bsp_index, bsp in enumerate(json.loads((src / "bsp" / "bsp_index.json").read_text(encoding="utf-8"))):
@@ -85,13 +87,14 @@ def floors(name, anims_path=None, root=None):
             bsp_bytes = area.with_suffix(".dcb").stat().st_size
             collision = area.with_suffix(".dcc").stat().st_size
             light = area.with_suffix(".dcl").stat().st_size if area.with_suffix(".dcl").exists() else 0
+            proxy = sum(size for tag, size in proxies.items() if tag in needed)
             objects = ba.object_mover_bytes(src / "campaign")   # the scenery's collision features (objfeat.pak, K2-C2): per map, loaded with it
             mover = ba.mover_bytes(area)   # the OpenCE biped mover of this BSP (the player and the actors walk on it): .dcm + decode caches + the shared scratch (build_a10.MOVER_*)
             out[bsp] = dict(models=len(needed), model_bytes=model_bytes, graphs=len(graphs), anim_bytes=anim_bytes, body_bytes=body_share,
                             per_graph={g & 0x7FFFFFFF: ba.graph_bytes(anims, {g}) for g in graphs},
                             bsp_bytes=bsp_bytes, collision_bytes=collision, light_bytes=light, mover_bytes=mover, object_bytes=objects, campaign_bytes=campaign_bytes,
-                            bodymesh_bytes=bodymesh, vehcoll_bytes=vehcoll,
-                            floor=bsp_bytes + collision + light + mover + objects + model_bytes + anim_bytes + campaign_bytes + bodymesh + vehcoll)
+                            bodymesh_bytes=bodymesh, vehcoll_bytes=vehcoll, proxy_bytes=proxy,
+                            floor=bsp_bytes + collision + light + mover + objects + model_bytes + anim_bytes + campaign_bytes + bodymesh + vehcoll + proxy)
     return out
 
 
@@ -99,6 +102,18 @@ def floors(name, anims_path=None, root=None):
 # src/level.c level_campaign (:17929-17949 at e194d43): only a10 opens on a movie and keeps them loaded (`map_current()==MAP_A10 ? cinematic_load : cinematic_unload`); every other map
 # loads them at its CAMP_MOVIE event and `if(map_current()!=MAP_A10) cinematic_unload()` frees them after the scene (d40's x70 "~270 KB the gameplay never needs").
 # The gameplay floor therefore does not count them there. (cinematic_anims.pak is scene-scoped, level.c open_scene_animations/close_scene_animations, and is not *.bin.)
+def proxy_rows(src):
+    """{model tag: row bytes} of the map's shadow_proxy.pak (DCSP, tools/assets/shadow_proxy.py), {} without one."""
+    path = src / "shadow_proxy.pak"
+    if not path.exists():
+        return {}
+    data = path.read_bytes()
+    if len(data) < 12 or data[:4] != b"DCSP":
+        return {}
+    count, = struct.unpack_from("<I", data, 8)
+    return {tag: size for tag, _, size in (struct.unpack_from("<3I", data, 12 + i * 12) for i in range(count))}
+
+
 CINEMATIC_BINS = ("cinematics.bin", "cinematic_paths.bin", "cinematic_vpaths.bin")
 CINEMATIC_RESIDENT_MAPS = ("a10",)
 
@@ -128,7 +143,8 @@ def main(argv):
     for name in args.maps:
         for bsp, a in floors(name, args.anims).items():
             print(f"{name} {bsp:14} models {a['models']:3} {a['model_bytes'] / 1048576:5.2f} MiB  graphs {a['graphs']:2} {a['anim_bytes'] / 1048576:5.2f} MiB"
-                  f"  (body {a['body_bytes'] / 1048576:.2f})  floor {a['floor'] / 1048576:5.2f} MiB")
+                  f"  (body {a['body_bytes'] / 1048576:.2f})  floor {a['floor'] / 1048576:5.2f} MiB"
+                  f"  (shadow proxies {a['proxy_bytes']:6d} B)  headroom {BUDGET - a['floor']:8d} B")
 
 
 if __name__ == "__main__":
