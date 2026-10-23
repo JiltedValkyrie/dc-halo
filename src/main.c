@@ -145,6 +145,46 @@ static void draw_resident_menu(const menu_t *m,int controller,uint64_t now) {
     resident_menu=0;
 }
 
+/* EXPERIMENTAL 768x480 WIDE live test (menu.h menu_wide_test_step; the user, 2026-10-22): the display goes to DM_768x480 and the test page is drawn there, the
+ * 640x480 layout centred 64 pixels in. ACCEPT CHANGES is LEFT then A, CANCEL has the focus; A on CANCEL, B and 10 s without a decision all go back, and only the
+ * pad is read, so it works on a blank screen. Both ways end in the 640x480 menu mode with scene_shutdown / title_buffers_shutdown done: the caller makes the title
+ * scene again (main(), as after level_gallery). Nothing is saved here. Returns 1 when accepted. */
+static int wide_live_test(menu_t *m) {
+    scene_shutdown();
+    title_buffers_shutdown();
+    pvr_shutdown();
+    vid_set_mode(DM_768x480, PM_RGB565);
+    pvr_init_defaults();
+    printf("WIDE TEST: DM_768x480, %u tiles (24 x 15), %lu KB texture RAM free after init (the menu's PVR defaults; a level's own set-up logs its own)\n", 24u * 15u,
+           (unsigned long)(pvr_mem_available() / 1024));
+    int result = 0;
+    if (title_buffers_init() < 0 || scene_init() < 0) printf("WIDE TEST: the title scene did not load at 768x480\n");
+    else {
+        scene_set_frame_offset(64.0f);
+        menu_wide_test_begin(m, timer_ms_gettime64());
+        const float xsq = video_xsq(VIDEO_RES_WIDE, m->video.widescreen < VIDEO_SHAPE_1610 ? VIDEO_SHAPE_1610 : m->video.widescreen);
+        for (;;) {
+            int have_input = 0;
+            unsigned input = controls_dc_menu_input(&have_input);
+            uint64_t now = timer_ms_gettime64();
+            int r = menu_wide_test_step(m, input, now);
+            if (r >= 0) { result = r; break; }
+            audio_update(m, MENU_SILENT);   /* the music stream keeps filling */
+            draw_menu(m, have_input, now);
+            scene_render(frame, 1, now, xsq);
+        }
+        pvr_wait_ready();
+    }
+    printf("WIDE TEST: %s\n", result ? "ACCEPTED (LEFT, A)" : "cancelled (A on CANCEL, B or the 10 s timeout): 640x480 and the previous value");
+    scene_set_frame_offset(0.0f);
+    scene_shutdown();
+    title_buffers_shutdown();
+    pvr_shutdown();
+    vid_set_mode(DM_640x480, PM_RGB565);
+    pvr_init_defaults();
+    return result;
+}
+
 int main(int argc, char **argv) {
     (void)argc; (void)argv;
     pvr_init_defaults();
@@ -181,8 +221,21 @@ int main(int argc, char **argv) {
             saved_ok = settings_save(&menu) == 0;
             menu.dirty = 0;
         }
+        if (menu.wide_test) {   /* RESOLUTION stepped to 768x480 WIDE: the live test, then the title scene again whatever it chose */
+            pvr_wait_ready();
+            const int accepted = wide_live_test(&menu);
+            menu_wide_result(&menu, accepted);
+            menu.page = PAGE_VIDEO;
+            if (title_buffers_init() < 0 || scene_init() < 0) {
+                title_buffers_shutdown();
+                printf("Title UI texture unavailable after the 768x480 test\n");
+                return 1;
+            }
+            if (!audio_music_ready()) { audio_shutdown(); audio_init(); }
+            continue;
+        }
         draw_menu(&menu, have_input, now);
-        scene_render(frame,menu.page!=PAGE_TITLE,now,menu.video.widescreen);
+        scene_render(frame,menu.page!=PAGE_TITLE,now,video_xsq(VIDEO_RES_DEFAULT,menu.video.widescreen));   /* the menus always run at 640x480 */
         if (menu.launch_level) {
             int action=menu.launch_level;menu.launch_level=0;
             pvr_wait_ready();

@@ -5,7 +5,7 @@
 #include "controls.h"
 typedef enum { PAGE_TITLE, PAGE_MAIN, PAGE_CAMPAIGN, PAGE_SETTINGS,
                PAGE_CONTROLS, PAGE_CREDITS, PAGE_GUIDE, PAGE_VIDEO, PAGE_PAUSE, PAGE_REMAP,
-               PAGE_HELP, PAGE_VIDEO_CONFIRM, PAGE_VMU } menu_page_t;   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
+               PAGE_HELP, PAGE_VIDEO_CONFIRM, PAGE_VMU, PAGE_WIDE_TEST } menu_page_t;   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
 enum { INPUT_UP=1, INPUT_DOWN=2, INPUT_LEFT=4, INPUT_RIGHT=8,
        INPUT_ACCEPT=16, INPUT_BACK=32,
        INPUT_TAB_PREV=64, INPUT_TAB_NEXT=128 };   /* the L and R triggers (PAGE_VIDEO's tabs) */
@@ -22,8 +22,8 @@ typedef struct {
 
 /* Video options (VIDEO page), read by the menu scene, intro and level viewer. */
 typedef struct {
-    int widescreen;   /* 16:9 content squeezed into the 4:3 frame; the user stretches it on the TV */
-    int res_index;    /* index into video_res_width[]: the video mode in levels and cutscenes */
+    int widescreen;   /* SCREEN SHAPE (VIDEO_SHAPE_*): the TV's shape; the frame is squeezed to it by video_xsq() and the user stretches the picture on the TV (HALOCFG v32; before it 0 off, 1 on = 16:9) */
+    int res_index;    /* index into video_res_width[]: the video mode in levels and cutscenes (VIDEO_RES_WIDE: 768x480, main menu only, see video_wide_fix) */
     int hud_margin;   /* 0..3: how far the HUD keeps from the screen edges (a TV overscans, the HUD is anchored to the corners) */
     /* Dreamcast performance options (VIDEO and VIDEO MORE pages), not in OpenCE; every default is the behaviour before them.
      * level.c video_apply_options reads them at level start and on every resume. */
@@ -75,9 +75,18 @@ extern const video_row_id_t video_tab_rows[VIDEO_TABS][VIDEO_TAB_MAX_ROWS];
 extern const int video_tab_row_count[VIDEO_TABS];
 #define HUD_MARGIN_MAX 3
 #define HUD_MARGIN_DEFAULT 2
-#define VIDEO_RES_COUNT 2
+#define VIDEO_RES_COUNT 3
 #define VIDEO_RES_DEFAULT 1   /* 640x480 (the Balanced preset); 0 is the 320x240 video mode (level.c level_pvr_start), applied when a level starts */
-extern const int video_res_width[VIDEO_RES_COUNT];   /* 320 640: the menu shows WxH, 3:4 height */
+#define VIDEO_RES_WIDE 2      /* EXPERIMENTAL 768x480 (DM_768x480): about a quarter of the texture RAM lost, 2X anti-aliasing off; a main-menu choice behind a live test (menu_wide_result) */
+extern const int video_res_width[VIDEO_RES_COUNT];    /* 320 640 768 */
+extern const int video_res_height[VIDEO_RES_COUNT];   /* 240 480 480: the menu shows WxH */
+/* SCREEN SHAPE: the TV's shape. The frame is squeezed to it: video_xsq = (frame width / height) / (shape width / height), the horizontal scale of the 3D view and the
+ * HUD (level.c xsq, scene.c, hud_game.c). 640x480 gives 1.0 on 4:3, 0.833 on 16:10, 0.75 on 16:9; 768x480 gives 1.0 on 16:10, 0.9 on 16:9 (4:3 is not offered there). */
+#define VIDEO_SHAPE_43 0
+#define VIDEO_SHAPE_1610 1
+#define VIDEO_SHAPE_169 2
+#define VIDEO_SHAPE_COUNT 3
+float video_xsq(int res_index, int shape);
 #define VIDEO_DRAW_COUNT 15
 #define VIDEO_DRAW_PERCENT_MIN 30   /* video_draw_scale[0] in percent (the saved byte is the percent) */
 #define VIDEO_DRAW_INDEX(pct) (((pct) - VIDEO_DRAW_PERCENT_MIN) / 5)
@@ -198,6 +207,9 @@ typedef struct {
     int vmu_screen[VMU_SLOTS], vmu_row;  /* VMU SCREENS: the screens persistent, the cursor session only */
     int remap_row, remap_slot;      /* REMAP page cursor */
     int remap_capture;              /* 1: waiting for the next input to bind (main.c / level.c read the devices) */
+    int wide_choice;                /* PAGE_WIDE_TEST: 0 ACCEPT CHANGES (left), 1 CANCEL (right; where the focus starts) */
+    uint64_t wide_deadline;         /* PAGE_WIDE_TEST: ms when the test reverts by itself */
+    int wide_test;                  /* RESOLUTION stepped to 768x480 WIDE: main.c runs the live test (level.c level_wide_test) and calls menu_wide_result; the value is not set until it is accepted */
     video_t video_pending;          /* PAGE_VIDEO_CONFIRM: setting held until the player chooses its resolution */
     video_t video_before;           /* the video options as they were when XTREME asked to save and quit (launch_level 8): menu_save_failed puts them back */
     char video_notice[96];          /* VIDEO page: why XTREME was not applied (the save failed); cleared by the next press */
@@ -220,6 +232,13 @@ typedef struct {
 } menu_t;
 
 void menu_init(menu_t *menu);
+/* The live test of 768x480 WIDE ended: accepted sets the resolution (and the wide rules, video_wide_fix); anything else leaves every value as it was. Clears wide_test. */
+void menu_wide_result(menu_t *menu, int accepted);
+/* The live test screen (PAGE_WIDE_TEST, drawn by main.c in the 768x480 mode): focus on CANCEL, ACCEPT CHANGES is LEFT then A; A on CANCEL, B or WIDE_TEST_MS without
+ * a decision cancel. step returns -1 while it runs, 0 cancelled, 1 accepted; it reads the pad only, so it works on a blank screen. */
+#define WIDE_TEST_MS 10000
+void menu_wide_test_begin(menu_t *menu, uint64_t now);
+int menu_wide_test_step(menu_t *menu, unsigned input, uint64_t now);
 /* The save a launch_level 8 asked for failed (no VMU, full, nothing to save): the video options go back as they were, the VIDEO page says why (why = the
  * save's own words) and the game goes on. */
 void menu_save_failed(menu_t *menu, const char *why);

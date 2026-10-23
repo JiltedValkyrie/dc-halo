@@ -243,7 +243,7 @@ int main(void) {
     tap(&m, INPUT_DOWN);   /* WIDESCREEN; the display options are not part of a preset */
     m.dirty = 0;
     tap(&m, INPUT_ACCEPT);
-    assert(m.video.widescreen && m.dirty);
+    assert(m.video.widescreen == VIDEO_SHAPE_1610 && m.dirty);   /* SCREEN SHAPE: A steps 4:3 -> 16:10 */
     tap(&m, INPUT_DOWN);
     for (int i = 0; i < 20; ++i) tap(&m, INPUT_RIGHT);
     assert(m.video.res_index == 1 && video_res_width[1] == 640);
@@ -470,7 +470,11 @@ int main(void) {
     m.video.reflection_environment = 7; m.video.reflection_vehicles = 7; m.video.reflection_armour = -2;
     m.video.object_lighting = 9; m.video.object_shadows = -3; m.video.anti_aliasing = 9;
     menu_sanitize(&m);
+    assert(m.video.res_index == VIDEO_RES_WIDE && m.video.anti_aliasing == VIDEO_AA_OFF);   /* 99 clamps to the last resolution, 768x480, which takes 2X anti-aliasing off */
+    m.video.res_index = VIDEO_RES_DEFAULT; m.video.anti_aliasing = 9;
+    menu_sanitize(&m);
     assert(m.video.anti_aliasing == VIDEO_AA_COUNT - 1);
+    m.video.res_index = VIDEO_RES_COUNT - 1;
     assert(m.video.object_lighting == VIDEO_LIGHTING_COUNT - 1 && m.video.object_shadows == 0);
     assert(m.video.res_index == VIDEO_RES_COUNT - 1 && m.video.hud_margin == HUD_MARGIN_MAX);
     assert(m.video.draw_distance == 0 && m.video.object_detail == VIDEO_DETAIL_LEVELS - 1 &&
@@ -700,6 +704,80 @@ int main(void) {
     menu_init(&m); m.page = PAGE_VIDEO; m.video_row = 2; m.video.res_index = 0;
     tap(&m, INPUT_RIGHT);
     assert(m.video.res_index == 1);
+    /* SCREEN SHAPE x RESOLUTION: xsq = (frame W/H) / (TV W/H) */
+    {
+        static const float want[VIDEO_RES_COUNT][VIDEO_SHAPE_COUNT] = { { 1.0f, 5.0f / 6.0f, 0.75f }, { 1.0f, 5.0f / 6.0f, 0.75f }, { 1.2f, 1.0f, 0.9f } };
+        for (int r = 0; r < VIDEO_RES_COUNT; r++)
+            for (int s = 0; s < VIDEO_SHAPE_COUNT; s++) {
+                const float got = video_xsq(r, s);
+                assert(got > want[r][s] - 1e-6f && got < want[r][s] + 1e-6f);
+            }
+        assert(video_xsq(1, 2) == 0.75f && video_xsq(2, 2) == 0.9f && video_xsq(2, 1) == 1.0f);   /* exact: the old 0.75; the new 0.9 and 1.0 */
+        assert(video_res_height[0] == 240 && video_res_height[1] == 480 && video_res_height[2] == 480 && video_res_width[VIDEO_RES_WIDE] == 768);
+    }
+    /* 768x480 WIDE: a test first, the value only on ACCEPT; 2X anti-aliasing forced off and greyed; the shape loses 4:3 */
+    {
+        menu_init(&m); m.page = PAGE_VIDEO; m.video_row = 2; m.video.anti_aliasing = VIDEO_AA_2X;   /* DISPLAY row 2: RESOLUTION */
+        tap(&m, INPUT_RIGHT);
+        assert(m.wide_test == 1 && m.video.res_index == 1 && m.video.anti_aliasing == VIDEO_AA_2X && !m.dirty);   /* ... then the test is asked for, nothing set */
+        menu_wide_result(&m, 0);   /* cancelled / timed out */
+        assert(!m.wide_test && m.video.res_index == 1 && m.video.anti_aliasing == VIDEO_AA_2X && !m.dirty);
+        m.video.widescreen = VIDEO_SHAPE_43;
+        m.wide_test = 1;
+        menu_wide_result(&m, 1);
+        assert(!m.wide_test && m.video.res_index == VIDEO_RES_WIDE && m.video.anti_aliasing == VIDEO_AA_OFF && m.video.widescreen == VIDEO_SHAPE_1610 && m.dirty);
+        tap(&m, INPUT_RIGHT);
+        assert(m.video.res_index == VIDEO_RES_WIDE && !m.wide_test);   /* the end of the list */
+        /* AA row (EFFECTS tab) is dead at 768x480; SCREEN SHAPE (row 1) offers 16:10 and 16:9 only */
+        m.video_tab = VIDEO_TAB_EFFECTS; m.video_row = 2;
+        assert(video_tab_rows[VIDEO_TAB_EFFECTS][2] == VROW_ANTI_ALIASING);
+        assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.video.anti_aliasing == VIDEO_AA_OFF);
+        m.video_tab = VIDEO_TAB_DISPLAY; m.video_row = 1;
+        tap(&m, INPUT_LEFT);
+        assert(m.video.widescreen == VIDEO_SHAPE_1610);
+        tap(&m, INPUT_RIGHT);
+        assert(m.video.widescreen == VIDEO_SHAPE_169);
+        assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.video.widescreen == VIDEO_SHAPE_169);
+        tap(&m, INPUT_ACCEPT);   /* A wraps: 16:9 -> 16:10 (never 4:3) */
+        assert(m.video.widescreen == VIDEO_SHAPE_1610);
+        /* QUALITY keeps 768x480 and its rules, and still reads its preset (Fidelity's 2X anti-aliasing is the one difference) */
+        m.video_row = 0;
+        tap(&m, INPUT_RIGHT);
+        assert(m.video.res_index == VIDEO_RES_WIDE && m.video.anti_aliasing == VIDEO_AA_OFF && video_preset_of(&m.video) == VIDEO_PRESET_FIDELITY && m.page == PAGE_VIDEO);
+        tap(&m, INPUT_RIGHT);   /* XTREME: its 320x240 is a recommendation, no confirm page at 768x480 */
+        assert(m.page == PAGE_VIDEO && m.video.res_index == VIDEO_RES_WIDE && video_preset_of(&m.video) == VIDEO_PRESET_XTREME);
+        /* a running game never reaches the test (RESOLUTION is dead there) */
+        menu_init(&m); m.page = PAGE_VIDEO; m.video_row = 2; m.campaign_active = 1;
+        tap(&m, INPUT_RIGHT);
+        assert(!m.wide_test && m.video.res_index == VIDEO_RES_DEFAULT);
+        /* stepping back to 640x480 is an ordinary change */
+        menu_init(&m); m.page = PAGE_VIDEO; m.video_row = 2; m.video.res_index = VIDEO_RES_WIDE; m.video.anti_aliasing = VIDEO_AA_OFF; m.video.widescreen = VIDEO_SHAPE_169;
+        tap(&m, INPUT_LEFT);
+        assert(m.video.res_index == 1 && m.video.widescreen == VIDEO_SHAPE_169 && !m.wide_test);
+        /* the live test screen: focus on CANCEL; ACCEPT is LEFT then A; A on CANCEL, B and the 10 s timeout cancel; a button held in is not a press */
+        uint64_t t = 100000;
+        menu_init(&m);
+        menu_wide_test_begin(&m, t);
+        assert(m.page == PAGE_WIDE_TEST && m.wide_choice == 1);
+        assert(menu_wide_test_step(&m, INPUT_ACCEPT, t += 16) == -1);   /* A still held from the menu */
+        assert(menu_wide_test_step(&m, 0, t += 16) == -1);
+        assert(menu_wide_test_step(&m, INPUT_ACCEPT, t += 16) == 0);    /* A on CANCEL */
+        menu_wide_test_begin(&m, t);
+        assert(menu_wide_test_step(&m, 0, t += 16) == -1 && menu_wide_test_step(&m, INPUT_LEFT, t += 16) == -1 && m.wide_choice == 0);
+        assert(menu_wide_test_step(&m, 0, t += 16) == -1);
+        assert(menu_wide_test_step(&m, INPUT_ACCEPT, t += 16) == 1);    /* LEFT, A */
+        menu_wide_test_begin(&m, t);
+        assert(menu_wide_test_step(&m, 0, t += 16) == -1 && menu_wide_test_step(&m, INPUT_LEFT, t += 16) == -1);
+        assert(menu_wide_test_step(&m, INPUT_RIGHT, t += 16) == -1 && m.wide_choice == 1);   /* RIGHT goes back to CANCEL */
+        assert(menu_wide_test_step(&m, 0, t += 16) == -1 && menu_wide_test_step(&m, INPUT_ACCEPT, t += 16) == 0);
+        menu_wide_test_begin(&m, t);
+        assert(menu_wide_test_step(&m, 0, t += 16) == -1 && menu_wide_test_step(&m, INPUT_BACK, t += 16) == 0);   /* B */
+        menu_wide_test_begin(&m, t);
+        assert(menu_wide_test_step(&m, INPUT_LEFT, t += 16) == -1);
+        assert(menu_wide_test_step(&m, 0, t + WIDE_TEST_MS - 20) == -1);
+        assert(menu_wide_test_step(&m, 0, t + WIDE_TEST_MS) == 0);   /* 10 s without a decision */
+        assert(menu_wide_test_step(&m, 0, t + WIDE_TEST_MS + 5000) == 0);
+    }
     /* Long modal help remains reachable; scroll stops at both edges, A/B still resume. */
     menu_init(&m); m.page = PAGE_HELP;
     strcpy(m.help,"one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\neleven\ntwelve");

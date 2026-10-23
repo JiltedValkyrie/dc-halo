@@ -2,9 +2,11 @@
 #define DCE_SCENE_H
 #include <stdint.h>
 int scene_init(void);
+/* x added to the whole menu scene and overlay: 64 when the display is the 768x480 mode of the WIDE live test (the 640x480 layout centred), else 0. */
+void scene_set_frame_offset(float x);
 void scene_shutdown(void);
 int scene_ready(void);
 int scene_logo_ready(void);
-/* widescreen: render 16:9 content squeezed into the 4:3 frame (the user stretches it on the TV) */
-void scene_render(const uint16_t *ui, int compact_logo, uint64_t now, int widescreen);
+/* xsq: the horizontal squeeze of the 640x480 frame for the TV's shape (menu.h video_xsq: 1 on 4:3, 0.833 on 16:10, 0.75 on 16:9); the user stretches the picture on the TV */
+void scene_render(const uint16_t *ui, int compact_logo, uint64_t now, float xsq);
 #endif

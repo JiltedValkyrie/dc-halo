@@ -68,9 +68,9 @@ video_result_t video_check(const char *name) {
     return result;
 }
 
-/* A 4:3 movie needs pillarboxing on a display stretched to 16:9. */
-static void draw_frame(const pvr_poly_hdr_t *header, int widescreen) {
-    float x0 = widescreen ? 80.0f : 0.0f, x1 = widescreen ? 560.0f : 640.0f;
+/* A 4:3 movie needs pillarboxing on a display stretched wider: the 640x480 frame is squeezed by xsq (menu.h video_xsq: 1 on 4:3, 0.833 on 16:10, 0.75 on 16:9). */
+static void draw_frame(const pvr_poly_hdr_t *header, float xsq) {
+    float x0 = 320.0f - 320.0f * xsq, x1 = 320.0f + 320.0f * xsq;
     pvr_vertex_t v = {0};
     v.argb = 0xffffffff;
     v.z = 1.0f;
@@ -92,7 +92,7 @@ static unsigned buttons(void) {
     return st ? st->buttons : 0;
 }
 
-video_result_t video_play(const char *name, int widescreen, int volume) {
+video_result_t video_play(const char *name, float xsq, int volume) {
     FILE *video;
     uint32_t head[8];
     void *buffer = NULL;
@@ -138,7 +138,7 @@ video_result_t video_play(const char *name, int widescreen, int volume) {
             pvr_txr_load(buffer, texture, frame_bytes);
             shown = frame;
         }
-        draw_frame(&header, widescreen);
+        draw_frame(&header, xsq);
     }
 cleanup:
     if (stream != SND_STREAM_INVALID) {
@@ -154,4 +154,4 @@ cleanup:
     return result;
 }
 
-int intro_play(int widescreen) { return video_play("intro", widescreen, 255); }
+int intro_play(float xsq) { return video_play("intro", xsq, 255); }

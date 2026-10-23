@@ -195,7 +195,8 @@ static void update_camera(uint64_t now) {
 
 static float right_axis[3],up_axis[3],forward_axis[3],focal;
 static shz_mat3x4_t camera_matrix;
-static float x_squeeze=1;   /* 0.75 for widescreen: 16:9 content squeezed into the 4:3 frame (the TV stretches it back) */
+static float x_off=0;       /* scene_set_frame_offset */
+static float x_squeeze=1;   /* video_xsq of the shape (0.75 on 16:9): wide content squeezed into the 4:3 frame (the TV stretches it back) */
 static vertex_t camera_vertex(vertex_t v) {
     shz_vec3_t p=shz_xmtrx_transform_point3(shz_vec3_init(v.x,v.y,v.z));
     vertex_t out={p.x,p.y,p.z,v.u,v.v};
@@ -215,7 +216,7 @@ static void triangle(vertex_t *v,int blend) {
     for (int i=0;i<3;++i) {
         float inv=shz_invf_fsrra(v[i].z); /* clipped to positive near depth */
         out.flags=i==2 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-        out.x=320+v[i].x*inv*focal*x_squeeze;
+        out.x=x_off+320+v[i].x*inv*focal*x_squeeze;
         out.y=240-v[i].y*inv*focal;
         out.z=inv*(blend==2 ? 1.0001f : 1);
         out.u=v[i].u;out.v=v[i].v;
@@ -256,8 +257,10 @@ static void quad(pvr_poly_hdr_t *header,float x,float y,float w,float h,float u,
     p.flags=PVR_CMD_VERTEX_EOL;p.x=x+w;p.u=u;pvr_prim(&p,sizeof(p));
 }
 
-void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,int widescreen) {
-    x_squeeze=widescreen ? 0.75f : 1.0f;
+void scene_set_frame_offset(float x) { x_off=x; }
+
+void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
+    x_squeeze=xsq;
     pvr_wait_ready();
     for (int y=0;y<480;++y) memcpy(upload+y*1024,ui+y*640,640*2);
     pvr_txr_load(upload,ui_texture,sizeof(upload));
@@ -289,7 +292,7 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,int widescree
     pvr_list_begin(PVR_LIST_TR_POLY);
     if (loaded) for (unsigned i=0;i<part_count;++i) if (parts[i].blend) draw_part(&parts[i]);
     /* the 4:3 overlay keeps its proportions in widescreen: squeezed about the centre so the TV stretch restores it */
-    #define SX(x) (320+((x)-320)*x_squeeze)
+    #define SX(x) (x_off+320+((x)-320)*x_squeeze)
     if (logo.data) {
         /* the compact logo (every page but the title) is 200x80 from (40, 8): the list + card pages put their header under it (menu_draw.c) */
         float w=compact_logo ? 200 : 400;

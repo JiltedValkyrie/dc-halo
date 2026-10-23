@@ -1,7 +1,9 @@
 #include "settings.h"
 #include <string.h>
 
-#define VERSION 31   /* v31 (user 2026-10-22): OBJECT SHADOWS renamed (ITALIAN, FAIRY, HEDGEHOG (LOW) / (MED) / (HIGH), FOGGY HILL, WORLD SERIES); 4 / 8 blobs and
+#define VERSION 32   /* v32 (user 2026-10-22): SCREEN SHAPE in byte 11 (VIDEO_SHAPE_*: 0 4:3, 1 16:10, 2 16:9; before it 0 off, 1 on): an older save with the byte set loads as 16:9, a clear byte as 4:3. Byte 12 may now
+                      * hold 2 = EXPERIMENTAL 768x480 (VIDEO_RES_WIDE; menu_sanitize turns 2X anti-aliasing off and 4:3 into 16:10 with it).
+                      * v31 (user 2026-10-22): OBJECT SHADOWS renamed (ITALIAN, FAIRY, HEDGEHOG (LOW) / (MED) / (HIGH), FOGGY HILL, WORLD SERIES); 4 / 8 blobs and
                       * 16 + SOFT / FULL LIMBS deprecated (menu.h video_shadow_kept: ITALIAN / FOGGY HILL); Performance FOGGY HILL (was 16 + SOFT LIMBS: old_preset_values); bytes unchanged.
                       * v30 (user 2026-10-22): CHEST MOTION, bit 1 of byte 319 (ARMOUR DETAIL's byte: bit 0); a v19-29 save has the bit clear and reads ON (the option is not a QUALITY knob: no preset
                       * changes). v29 (user 2026-10-21): OBJECT SHADOWS Performance 16 + SOFT LIMBS (was OFF), Balanced / Fidelity / Xtreme 16 + LIGHT LIMBS (were 16 + SOFT LIMBS,
@@ -406,6 +408,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         int p = preset_of_saved(&m->video, version);
         if (p != VIDEO_PRESET_CUSTOM) m->video.object_shadows = video_presets[p].object_shadows;
     }
+    if (version < 32) m->video.widescreen = m->video.widescreen ? VIDEO_SHAPE_169 : VIDEO_SHAPE_43;   /* the old on/off switch was 16:9 */
     menu_sanitize(m);
     return 0;
 }

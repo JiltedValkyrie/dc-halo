@@ -421,7 +421,7 @@ int main(void) {
     video_t g;
     gallery_video_profile(&g, &player);
     CHECK(g.widescreen == 1 && g.hud_margin == 1, "the player's display kept");
-    CHECK(g.res_index == VIDEO_RES_COUNT - 1 && video_res_width[g.res_index] == 640, "640x480");
+    CHECK(g.res_index == VIDEO_RES_DEFAULT && video_res_width[g.res_index] == 640, "640x480");
     CHECK(g.anti_aliasing == VIDEO_AA_2X, "AA 2X");
     CHECK(g.draw_distance == VIDEO_DRAW_COUNT - 1 && video_draw_scale[g.draw_distance] == 1.0f, "draw 100%%");
     CHECK(g.detail_distance == VIDEO_DETAIL_DISTANCE_COUNT - 1 && g.bump_distance == VIDEO_BUMP_DISTANCE_COUNT - 1, "detail / bump furthest");

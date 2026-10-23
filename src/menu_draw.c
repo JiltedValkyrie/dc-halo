@@ -160,6 +160,8 @@ static const char *const lighting_notes[] = { "One grey sun in every room. Least
                                               "Also alarm lights, fires and screens light models and nearest walls. More CPU.",
                                               "Lamps light every wall they reach, as Halo. Most CPU." };
 
+static const char *const video_shape_names[VIDEO_SHAPE_COUNT] = { "4:3", "16:10", "16:9" };
+
 /* One row of a VIDEO tab, by id (menu.h video_row_id_t): its label, its value text ("" for an action row) and the help line under the list. */
 static void video_row_text(const menu_t *m, video_row_id_t id, const char **label, char *value, size_t cap, const char **note) {
     const video_t *v = &m->video;
@@ -172,13 +174,17 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                                        : "Sets every option on every tab but CHEST MOTION. Changing one reads CUSTOM.";
             snprintf(value, cap, "%s", presets[video_preset_match(v, m->campaign_active)]); break;
         case VROW_WIDESCREEN:
-            *label = "WIDESCREEN 16:9"; *note = "Stretch picture on TV to 16:9.";
-            snprintf(value, cap, "%s", v->widescreen ? "ON" : "OFF"); break;
+            *label = "SCREEN SHAPE";
+            *note = v->res_index == VIDEO_RES_WIDE ? "Your TV's shape. Stretch the picture on the TV to match (768x480 has no 4:3)."
+                                                   : "Your TV's shape. 16:10 or 16:9: stretch the picture on the TV to match.";
+            snprintf(value, cap, "%s", video_shape_names[v->widescreen >= 0 && v->widescreen < VIDEO_SHAPE_COUNT ? v->widescreen : 0]); break;
         case VROW_RESOLUTION:   /* the video mode of levels and cutscenes (level.c level_pvr_start); menus always run at 640x480 */
             *label = "RESOLUTION";
-            if (m->campaign_active) { *note = "Locked in a running game. Quit to the title to change it."; snprintf(value, cap, "%dx%d", width, width * 3 / 4); break; }
-            *note = width >= 640 ? "640x480: sharp. Most VRAM for the picture. Applies on reload." : "320x240 doubled: frees VRAM and fill, softer. Applies on reload.";
-            snprintf(value, cap, "< %dx%d >", width, width * 3 / 4); break;
+            if (m->campaign_active) { *note = "Locked in a running game. Quit to the title to change it."; snprintf(value, cap, "%dx%d", width, video_res_height[v->res_index]); break; }
+            *note = v->res_index == VIDEO_RES_WIDE ? "EXPERIMENTAL wider picture. A quarter less VRAM, no 2X anti-aliasing. May blank the screen. Applies on reload."
+                  : width >= 640 ? "640x480: sharp. Most VRAM for the picture. RIGHT tests 768x480 (EXPERIMENTAL): may blank the screen, goes back by itself in 10 s. Applies on reload."
+                                 : "320x240 doubled: frees VRAM and fill, softer. Applies on reload.";
+            snprintf(value, cap, "< %dx%d >", width, video_res_height[v->res_index]); break;
         case VROW_HUD_MARGIN:
             *label = "HUD MARGIN"; *note = "Keeps the HUD off the screen edges.";
             snprintf(value, cap, "%s", margins[v->hud_margin]); break;
@@ -259,7 +265,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "FLASHLIGHT ON OBJECTS"; *note = v->flash_objects ? "Flashlight also lights characters and props. CPU per vertex." : "Flashlight lights walls only. Cheaper.";
             snprintf(value, cap, "%s", v->flash_objects ? "ON" : "OFF"); break;
         case VROW_ANTI_ALIASING:   /* the PVR's horizontal supersample (level.c level_pvr_fsaa); the PVR is set up when a level starts */
-            *label = "ANTI-ALIASING"; *note = v->anti_aliasing == VIDEO_AA_2X ? "Smoother upright edges. 2x graphics chip + picture VRAM. On reload." : "No edge smoothing. Least graphics chip work and VRAM.";
+            *label = "ANTI-ALIASING"; *note = v->res_index == VIDEO_RES_WIDE ? "Off at 768x480: the wider picture needs the VRAM 2X takes." : v->anti_aliasing == VIDEO_AA_2X ? "Smoother upright edges. 2x graphics chip + picture VRAM. On reload." : "No edge smoothing. Least graphics chip work and VRAM.";
             snprintf(value, cap, "< %s >", v->anti_aliasing == VIDEO_AA_2X ? "2X" : "OFF"); break;
         default:
             *label = ""; *note = ""; break;
@@ -440,6 +446,23 @@ static void page_confirm(page_t *p, const menu_t *m) {
     footer(p, hints_choose, 3, NULL, 0);
 }
 
+/* 768x480 WIDE live test (menu.h menu_wide_test_step): drawn by main.c in the 768x480 mode, centred in its frame. */
+static void page_wide_test(page_t *p, const menu_t *m) {
+    begin(p, "768x480 TEST", 0, 0);
+    list_row(p, 0, "ACCEPT CHANGES", NULL, m->wide_choice == 0);
+    list_row(p, 1, "CANCEL", NULL, m->wide_choice == 1);
+    char note[160];
+    const uint64_t left_ms = p->info->now < m->wide_deadline ? m->wide_deadline - p->info->now : 0;
+    snprintf(note, sizeof(note), "If you can read this, press LEFT then A. Otherwise do nothing: it goes back to 640x480 in %u s.", (unsigned)((left_ms + 999) / 1000));
+    card_t c = { 0 };
+    c.name = "TESTING 768x480";
+    c.note = note;
+    c.extra_title = "EXPERIMENTAL";
+    c.extra = "May blank the screen. About a quarter less texture memory; 2X anti-aliasing is forced off.";
+    card_draw(p, &c);
+    footer(p, hints_choose, 3, NULL, 0);
+}
+
 static void page_help(page_t *p, const menu_t *m) {
     const mw_sink_t *s = p->s;
     begin(p, "HELP", 0, 1);
@@ -534,15 +557,19 @@ static void chips_distance(chips_t *c, const float *values, int count, int curre
 /* The choices of one row as chips; count 0: the row has too many (DRAW DISTANCE, SHADOWS, REFLECTION DISTANCE) or none. */
 static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int quality) {
     static const char *const off_on[2] = { "OFF", "ON" };
-    static const char *const sizes[2] = { "320x240", "640x480" };
+    static const char *const sizes[VIDEO_RES_COUNT] = { "320x240", "640x480", "768x480 EXP" };
     static const char *const particles[VIDEO_PARTICLE_COUNT] = { "32", "64", "128", "256" };
     static const char *const aa[2] = { "OFF", "2X" };
     const char *wall[VIDEO_WALL_COUNT];
     c->count = 0; c->current = -1;
     switch (id) {
         case VROW_QUALITY: chips_from(c, presets, 4, quality < 4 ? quality : -1); break;
-        case VROW_WIDESCREEN: chips_from(c, off_on, 2, !!v->widescreen); break;
-        case VROW_RESOLUTION: chips_from(c, sizes, 2, v->res_index); break;
+        case VROW_WIDESCREEN: {   /* 768x480 has no 4:3 chip */
+            const int first = v->res_index == VIDEO_RES_WIDE ? VIDEO_SHAPE_1610 : VIDEO_SHAPE_43;
+            chips_from(c, video_shape_names + first, VIDEO_SHAPE_COUNT - first, (v->widescreen < first ? first : v->widescreen) - first);
+            break;
+        }
+        case VROW_RESOLUTION: chips_from(c, sizes, VIDEO_RES_COUNT, v->res_index); break;
         case VROW_HUD_MARGIN: chips_from(c, margins, 4, v->hud_margin); break;
         case VROW_DETAIL_DISTANCE: chips_distance(c, video_detail_distance, VIDEO_DETAIL_DISTANCE_COUNT, v->detail_distance, "OFF"); break;
         case VROW_BUMP: chips_distance(c, video_bump_distance, VIDEO_BUMP_DISTANCE_COUNT, v->bump_distance, "OFF"); break;
@@ -581,7 +608,9 @@ static void page_video(page_t *p, const menu_t *m) {
         char value[40], shown[40];
         video_row_text(m, video_tab_rows[tab][r], &label, value, sizeof(value), &note);
         plain(value, shown, sizeof(shown));
-        const int locked = m->campaign_active && video_tab_rows[tab][r] == VROW_RESOLUTION;   /* greyed: nothing changes it in a running game */
+        const video_row_id_t row_id = video_tab_rows[tab][r];
+        const int locked = (m->campaign_active && row_id == VROW_RESOLUTION) ||   /* greyed: nothing changes it in a running game */
+                           (m->video.res_index == VIDEO_RES_WIDE && row_id == VROW_ANTI_ALIASING);   /* ... or 2X anti-aliasing at 768x480 */
         list_row_ex(p, r, label, shown, r == m->video_row, locked);
         if (r == m->video_row) {
             c.name = label; picked_note = note;
@@ -664,6 +693,7 @@ int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *
         case PAGE_CAMPAIGN: page_campaign(&p, m); return 1;
         case PAGE_VIDEO_CONFIRM: page_confirm(&p, m); return 1;
         case PAGE_HELP: page_help(&p, m); return 1;
+        case PAGE_WIDE_TEST: page_wide_test(&p, m); return 1;
         case PAGE_GUIDE: page_guide(&p, m); return 1;
         case PAGE_CREDITS: page_credits(&p); return 1;
         case PAGE_VIDEO: page_video(&p, m); return 1;

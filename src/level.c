@@ -531,11 +531,23 @@ static void portal_doors_build(void);
 
 static float cam[3], yaw, pitch, focal = 320.0f / 0.70020753821f;   /* tan(35 degrees) horizontal half fov */
 static float camera_roll;
-/* Video options. xsq 0.75 = widescreen: 16:9 content squeezed into the 4:3 frame (same vertical fov, wider horizontal one).
+/* Video options. xsq (menu.h video_xsq: 0.75 on 16:9 at 640x480, 0.9 at 768x480 WIDE) = the screen shape: wide content squeezed into the frame (same vertical fov, wider horizontal one).
  * rscale 0.5 is the 320x240 video mode (VIDEO resolution): world and HUD both draw in 320x240 pixels, the video hardware doubles
  * them. HUD code keeps 640x480 coordinates and scales through hud_scale (hud.h). */
 static float xsq = 1.0f, rscale = 1.0f;
 static int screen_low;   /* the 320x240 video mode is active */
+/* EXPERIMENTAL 768x480 (menu.h VIDEO_RES_WIDE, DM_768x480): the view fills the wider frame (same vertical field, wider horizontal one: OpenCE's aspect rule), the
+ * 640x480 HUD and menu layout is centred in it. scr_off = 64 frame pixels each side; scr_mid the frame's centre x, view_half_w the frame's half width in the
+ * 640x480 reference (320, or 384). 2X anti-aliasing is off there (menu.c video_wide_fix), so rscale_x is 1. A map that cannot fit the smaller texture pool
+ * falls back to 640x480 for the rest of the level_view (wide_forced_off; load_assets' result below). */
+static int screen_wide;
+#ifndef WIDE_TEXCAP
+#define WIDE_TEXCAP 1   /* 768x480 caps textures as the Performance preset does (texcap.h): 1379 KB of pool, the HUD sprites alone take about 800 KB of it */
+#endif
+static int fit_short;   /* the load could not free FIT_SLACK even after shrinking every texture (load_assets) */
+static int wide_note;   /* the fallback to 640x480 is announced on the loading screen once */
+static int wide_forced_off;
+static float scr_off, scr_mid = 320.0f, view_half_w = 320.0f;
 /* ANTI-ALIASING 2X is active (level_pvr_fsaa): fsaa_x 2, the X scale of the PVR's tile space over the frame buffer; rscale_x = rscale *
  * fsaa_x, the X scale of every vertex sent to the PVR (y keeps rscale). focal stays in output pixels, so pixel-size LOD tests do not move. */
 static int screen_fsaa;
@@ -1635,7 +1647,7 @@ static int load_assets(const char *name) {
         resolve_card_requests();
     }
     load_phase("model tex/cards");
-    if (!cinema_mode) fit_room(FIT_SLACK);   /* weapons and effects picked up or fired later upload lazily, mid-game, and nothing may free then */
+    fit_short = !cinema_mode && !fit_room(FIT_SLACK);   /* weapons and effects picked up or fired later upload lazily, mid-game, and nothing may free then */
     loading_textures = 0;
     cc_copies_decide();
     load_phase("fit room");
@@ -1741,7 +1753,7 @@ static int cluster_at(const float p[3]) {
 /* Screen rectangle (view units) of view-space points; 0 when one is in front of the near plane (the eye is at or in the opening:
  * no narrowing, as Xbox Halo keeps the whole region for a portal it cannot project). */
 static int screen_rect(const float (*q)[3], int n, float r[4]) {
-    float project_x = focal * xsq * (1.0f / 320.0f), project_y = focal * (1.0f / 240.0f);
+    float project_x = focal * xsq * (1.0f / view_half_w), project_y = focal * (1.0f / 240.0f);
     r[0] = r[1] = 1e30f; r[2] = r[3] = -1e30f;
     for (int i = 0; i < n; i++) {
         if (q[i][2] < near_z)
@@ -1968,7 +1980,7 @@ static inline __attribute__((always_inline)) uint32_t pack_color(const float *v)
  * rscale / rscale_x, which only change between frames; the per-vertex products were recomputed on every vertex. */
 static float scr_cx, scr_cy, scr_sx, scr_sy;
 static void screen_consts(void) {
-    scr_cx = 320.0f * rscale_x;
+    scr_cx = scr_mid;
     scr_cy = 240.0f * rscale;
     scr_sx = focal * xsq * rscale_x;
     scr_sy = focal * rscale;
@@ -3167,7 +3179,7 @@ static float cutscene_focal(float fov) {
 
 static float shake_eye;   /* how far the camera shake moved the eye from cam (set_camera) */
 static void set_camera(void) {
-    frustum_x = 320.0f * shz_invf_fsrra(focal * xsq);
+    frustum_x = view_half_w * shz_invf_fsrra(focal * xsq);
     frustum_y = 240.0f * shz_invf_fsrra(focal);
     shz_sincos_t y = shz_sincosf(yaw), p = shz_sincosf(pitch);
     float cy = y.cos, sy = y.sin, cp = p.cos, sp = p.sin;
@@ -9012,7 +9024,7 @@ static int emit_card(const impostor_t *im, unsigned first_cell, const pvr_poly_h
         v.flags = i == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
         v.oargb = ship_fog_oargb;   /* 0, or an enemy ship's fog factor (enemy_ship_fog) */
         v.argb = argb;
-        v.x = 320.0f * rscale_x + q[i][0] * inv * focal * xsq * rscale_x;
+        v.x = scr_mid + q[i][0] * inv * focal * xsq * rscale_x;
         v.y = 240.0f * rscale - q[i][1] * inv * focal * rscale;
         v.z = inv;
         v.u = (i & 1) ? uv[2] : uv[0];
@@ -9772,7 +9784,7 @@ static __attribute__((unused)) void draw_flashlight_aim(void) {
         pvr_vertex_t v;
         v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
         v.oargb = 0; v.argb = argb;
-        v.x = 320.0f * rscale_x + d[0] * inv * focal * xsq * rscale_x;
+        v.x = scr_mid + d[0] * inv * focal * xsq * rscale_x;
         v.y = 240.0f * rscale - d[1] * inv * focal * rscale;
         v.z = inv;
         v.u = (k & 1) ? uv[2] : uv[0]; v.v = (k & 2) ? uv[3] : uv[1];
@@ -9793,8 +9805,8 @@ static void draw_streak(unsigned sheet, int add, const float head[3], const floa
     if (t[2] < near_z) { float k = (near_z - t[2]) / (h[2] - t[2]); for (int i = 0; i < 3; i++) t[i] += (h[i] - t[i]) * k; }
     if (h[2] > FAR_Z && t[2] > FAR_Z) return;
     float ih = shz_invf_fsrra(h[2]), it = shz_invf_fsrra(t[2]);
-    float hx = 320.0f * rscale + h[0] * ih * focal * xsq * rscale, hy = 240.0f * rscale - h[1] * ih * focal * rscale;
-    float tx = 320.0f * rscale + t[0] * it * focal * xsq * rscale, ty = 240.0f * rscale - t[1] * it * focal * rscale;
+    float hx = 320.0f * rscale + scr_off + h[0] * ih * focal * xsq * rscale, hy = 240.0f * rscale - h[1] * ih * focal * rscale;
+    float tx = 320.0f * rscale + scr_off + t[0] * it * focal * xsq * rscale, ty = 240.0f * rscale - t[1] * it * focal * rscale;
     float dx = tx - hx, dy = ty - hy, len = sqrtf(dx * dx + dy * dy);
     if (len < 0.5f) { dx = 1.0f; dy = 0.0f; len = 1.0f; }
     float nx = -dy / len, ny = dx / len;
@@ -10310,7 +10322,7 @@ static void draw_fx(void) {
             v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
             v.oargb = 0;
             v.argb = argb;
-            v.x = 320.0f * rscale_x + (vx + cx * co - cy * si) * inv * focal * xsq * rscale_x;
+            v.x = scr_mid + (vx + cx * co - cy * si) * inv * focal * xsq * rscale_x;
             v.y = 240.0f * rscale - (vy + cx * si + cy * co) * inv * focal * rscale;
             v.z = inv;
             v.u = (k & 1) ? uv[2] : uv[0];
@@ -10383,7 +10395,7 @@ static void draw_decals(void) {
             v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
             v.oargb = oargb;
             v.argb = argb;
-            v.x = 320.0f * rscale_x + vx[k] * inv * focal * xsq * rscale_x;
+            v.x = scr_mid + vx[k] * inv * focal * xsq * rscale_x;
             v.y = 240.0f * rscale - vy[k] * inv * focal * rscale;
             v.z = inv;
             v.u = (k & 1) ? uv[2] : uv[0];
@@ -10485,7 +10497,7 @@ static void draw_plasma_floor(void) {
         for(int k=0;k<4;k++) {
             float inv=shz_invf_fsrra(q[k][2]); pvr_vertex_t v;
             v.flags=k==3 ? PVR_CMD_VERTEX_EOL:PVR_CMD_VERTEX;
-            v.x=320.0f*rscale_x+q[k][0]*inv*focal*xsq*rscale_x;
+            v.x=scr_mid+q[k][0]*inv*focal*xsq*rscale_x;
             v.y=240.0f*rscale-q[k][1]*inv*focal*rscale;v.z=inv;
             v.u=(k&1)?1:0;v.v=(k&2)?1:0;v.argb=plasma_floor[i].colour;v.oargb=0;
             ta_vertex(&v);
@@ -10536,7 +10548,7 @@ static void shadow_send_view_quad(const float vx[4], const float vy[4], float vz
         v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
         v.oargb = 0;
         v.argb = argb;
-        v.x = 320.0f * rscale_x + vx[k] * inv * focal * xsq * rscale_x;
+        v.x = scr_mid + vx[k] * inv * focal * xsq * rscale_x;
         v.y = 240.0f * rscale - vy[k] * inv * focal * rscale;
         v.z = inv;
         v.u = (k & 1) ? 1.0f : 0.0f;
@@ -11417,11 +11429,14 @@ static void draw_list(int translucent) {
 static pvr_poly_hdr_t flat_header;
 
 static void rect(float x, float y, float w, float h, uint32_t argb) {
-    if(!(x<=0 && w>=640)) {
+    const int full = x<=0 && w>=640;   /* the whole screen: the bars, the fades, the flashes */
+    if(!full) {
         x = 320.0f + (x - 320.0f) * xsq;
         w *= xsq;
     }
     x *= hud_scale_x; y *= hud_scale; w *= hud_scale_x; h *= hud_scale;
+    if(full) w += 2.0f * hud_off;   /* 768x480: out to both frame edges */
+    else x += hud_off;
     pvr_vertex_t v = { 0 };
     v.argb = argb;
     v.z = 1000.0f;
@@ -11546,7 +11561,7 @@ static void verbose_build(float y) {
         if(shadow_mod_on) snprintf(vol,sizeof(vol),"  VOL %luKB %lu vol %lu tri %lu hero %lu mesh %.2fms sc %.2f",(unsigned long)shadow_mod_kb,(unsigned long)sv_frame_volumes,
                                    (unsigned long)sv_frame_tris,(unsigned long)sv_frame_heroes,(unsigned long)sv_frame_mesh,ws_us_f*0.001f,sv_scale);
         else if(shadow_volume_mode) snprintf(vol,sizeof(vol),"  VOL reload");
-        snprintf(line,sizeof(line),"GPU screen %.1fms (%s%s direct)%s",stats_present_ns*1e-6,screen_low?"320x240":"640x480",screen_fsaa?" AA 2X":"",vol);
+        snprintf(line,sizeof(line),"GPU screen %.1fms (%s%s direct)%s",stats_present_ns*1e-6,screen_low?"320x240":screen_wide?"768x480":"640x480",screen_fsaa?" AA 2X":"",vol);
     }
     vb_row(y+84,line);
     { unsigned body_tested, body_capped;   /* BODY: last tick's hits tested on the posed mesh / left to the bands by GP_BODY_TESTS_PER_TICK */
@@ -11921,7 +11936,12 @@ static int video_option(int value, int count, int fallback) { return value >= 0 
 /* The VIDEO options that cost no VRAM: widescreen, HUD margin and the Dreamcast performance options (draw distance, object
  * detail, particles, flashlight on objects, detail distance, bump distance). Level start and every resume; NULL = the defaults. */
 static void video_apply_options(const video_t *video) {
-    xsq = video && video->widescreen ? 0.75f : 1.0f;
+    {   /* the shape squeeze (menu.h video_xsq) for the mode that is ACTIVE, not the one the menu asks for (a wide fallback runs at 640x480); 768x480 has no 4:3 */
+        const int res = screen_wide ? VIDEO_RES_WIDE : screen_low ? 0 : VIDEO_RES_DEFAULT;
+        int shape = video ? video->widescreen : VIDEO_SHAPE_43;
+        if (screen_wide && shape == VIDEO_SHAPE_43) shape = VIDEO_SHAPE_1610;
+        xsq = video_xsq(res, shape);
+    }
     hud_game_set_margin(video ? video->hud_margin : HUD_MARGIN_DEFAULT);
     hud_set_aspect(xsq);
     scenery_option = video_option(video ? video->draw_distance : -1, VIDEO_DRAW_COUNT, VIDEO_DRAW_DEFAULT);
@@ -11957,7 +11977,7 @@ static void video_apply_options(const video_t *video) {
     armour_detail = video ? video->armour_detail != 0 : 1;
     chest_motion = video ? video->chest_motion != 0 : 1;
     surf_layers = video && video_preset_of(video) == VIDEO_PRESET_PERFORMANCE ? 1 : 2;   /* beach surf: one layer on Performance */
-    tex_cap_on = video && video_preset_of(video) == VIDEO_PRESET_PERFORMANCE;   /* 128 px actors + landscape, performance only (texcap.h) */
+    tex_cap_on = video && (video_preset_of(video) == VIDEO_PRESET_PERFORMANCE || (WIDE_TEXCAP && screen_wide));   /* 128 px actors + landscape: Performance, and 768x480 (its pool is 453 KB smaller) (texcap.h) */
     detail_far = video_detail_distance[video_option(video ? video->detail_distance : -1, VIDEO_DETAIL_DISTANCE_COUNT,
                                                     VIDEO_DETAIL_DISTANCE_DEFAULT)];
     bump_far = video_bump_distance[video_option(video ? video->bump_distance : -1, VIDEO_BUMP_DISTANCE_COUNT,
@@ -11995,12 +12015,21 @@ static int video_low(const video_t *video) {
     return video && video->res_index == 0;
 }
 
+/* 768x480 asked for, and not given up for this level (wide_forced_off: its texture pool was too small for the map). */
+static int video_wide(const video_t *video) {
+    return video && video->res_index == VIDEO_RES_WIDE && !wide_forced_off;
+}
+
 static void video_setup_target(const video_t *video) {
     rscale = screen_low ? 0.5f : 1.0f;
     hud_scale = rscale;
     fsaa_x = screen_fsaa ? 2.0f : 1.0f;   /* the PVR set-up level_pvr_start made, not the menu's current choice (it applies on reload) */
     rscale_x = rscale * fsaa_x;
     hud_scale_x = hud_scale * fsaa_x;
+    scr_off = screen_wide ? 64.0f : 0.0f;   /* the 640x480 layout, centred in the 768-wide frame */
+    hud_off = scr_off;
+    scr_mid = 320.0f * rscale_x + scr_off;
+    view_half_w = scr_mid / rscale_x;
     (void)video;
 }
 
@@ -12008,8 +12037,9 @@ static void video_setup_target(const video_t *video) {
 static void level_pvr_start(const video_t *video) {
     pvr_shutdown();
     screen_low = video_low(video);
-    screen_fsaa = video && video->anti_aliasing == VIDEO_AA_2X;
-    vid_set_mode(screen_low ? DM_320x240 : DM_640x480, PM_RGB565);
+    screen_wide = video_wide(video);
+    screen_fsaa = video && video->anti_aliasing == VIDEO_AA_2X && !screen_wide;
+    vid_set_mode(screen_wide ? DM_768x480 : screen_low ? DM_320x240 : DM_640x480, PM_RGB565);
     /* Shadow volumes (draw_shadow_volumes): OBJECT SHADOWS 16 CAST / 16 VOLUME open the opaque modifier list with 8 word bins (the smallest; KOS
      * examples/dreamcast/pvr/cheap_shadow). VRAM: bin bytes x tiles x (1 + opb_overflow_count), x2 in the texture pool's 64-bit view (pvr_buffers.c):
      * 640x480 AA 2X 600 tiles = 262 KB, 640x480 300 tiles = 131 KB, 320x240 AA 2X 160 tiles = 70 KB. Logged below, VERBOSE VOL row. */
@@ -12019,7 +12049,7 @@ static void level_pvr_start(const video_t *video) {
         if (sv) p.opb_sizes[PVR_LIST_OP_MOD] = PVR_BINSIZE_8;
         pvr_init(&p);
         shadow_mod_on = (uint8_t)(sv != 0);
-        const uint32_t tw = (screen_low ? 320u : 640u) / 32u * (screen_fsaa ? 2u : 1u), th = screen_low ? 8u : 15u;   /* 240 rounds up to 256 */
+        const uint32_t tw = (screen_low ? 320u : screen_wide ? 768u : 640u) / 32u * (screen_fsaa ? 2u : 1u), th = screen_low ? 8u : 15u;   /* 240 rounds up to 256 */
         shadow_mod_kb = sv ? tw * th * 32u * (1u + (uint32_t)p.opb_overflow_count) * 2u / 1024u : 0;
         if (sv) printf("PVR: OP_MOD list on (shadow volumes), 8 word bins: %lu KB of texture RAM\n", (unsigned long)shadow_mod_kb);
     }
@@ -12032,15 +12062,18 @@ static void level_pvr_start(const video_t *video) {
     fog_state.valid = 0;
     /* The texture pool KOS leaves after both TA banks (vertex + OPBs x (1 + overflow) + tile matrix + frame buffer, x2 for the
      * 64-bit texture view): the number the VRAM budget work measures against, per video mode. */
-    printf("PVR: %s%s, %lu KB vertex buffer x2, %lu KB texture RAM free after init\n", screen_low ? "320x240" : "640x480",
+    printf("PVR: %s%s, %lu KB vertex buffer x2, %lu KB texture RAM free after init\n", screen_low ? "320x240" : screen_wide ? "768x480 WIDE" : "640x480",
            screen_fsaa ? " AA 2X" : "",
            (unsigned long)(level_pvr.vertex_buf_size / 1024), (unsigned long)(pvr_mem_available() / 1024));
+    if (screen_wide) printf("WIDE: DM_768x480, %u tiles (24 x 15; 640x480 has 300), %lu KB texture pool (640x480: 1832 KB), texture cap %s, xsq set by video_apply_options\n", 24u * 15u,
+                            (unsigned long)(pvr_mem_available() / 1024), WIDE_TEXCAP ? "on" : "off");
 }
 
 static void menu_pvr_start(void) {
     pvr_shutdown();
-    screen_low = screen_fsaa = 0;
+    screen_low = screen_fsaa = screen_wide = 0;
     rscale = hud_scale = rscale_x = hud_scale_x = fsaa_x = 1.0f;
+    scr_off = hud_off = 0.0f; scr_mid = view_half_w = 320.0f;
     vid_set_mode(DM_640x480, PM_RGB565);
     pvr_init_defaults();
     shadow_mod_on = 0;   /* KOS defaults: no modifier list */
@@ -12187,7 +12220,7 @@ static void build_chunk_order(void) {
 
 static void space_quad(const pvr_poly_hdr_t *header, float y0, float y1, float z,
                        float u0, float v0, float u1, float v1, uint32_t color) {
-    float w = 640.0f * rscale_x;
+    float w = 640.0f * rscale_x + 2.0f * scr_off;   /* the whole frame */
     pvr_vertex_t v = { 0 };
     v.argb = color;
     v.z = z;
@@ -12324,7 +12357,7 @@ static void space_emit(const float *a, const float *b, const float *c, uint32_t 
         out->flags = k == 2 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
         out->argb = argb ? argb : pack_rgb(0xff000000u, v[5], v[6], v[7]);   /* 0: the vertex's own colour (a sky ring sheen, gsky) */
         out->oargb = 0;
-        out->x = (320.0f + v[0] * inv * focal * xsq) * rscale_x;
+        out->x = scr_mid + v[0] * inv * focal * xsq * rscale_x;
         out->y = (240.0f - v[1] * inv * focal) * rscale;
         /* PVR uses reciprocal depth for BOTH visibility and UV perspective.
          * A constant makes the card affine (warps at its diagonal). Scale
@@ -16627,7 +16660,7 @@ static void settle_in_volume(const campaign_volume_t *v) {
 static int pvr_mode_matches(const video_t *v) {
     if (!v) return 1;
     const int sv = video_shadow_volume[video_option(v->object_shadows, VIDEO_SHADOW_COUNT, VIDEO_SHADOW_DEFAULT)] != 0;
-    return video_low(v) == (screen_low != 0) && (v->anti_aliasing == VIDEO_AA_2X) == (screen_fsaa != 0) && sv == (shadow_mod_on != 0);
+    return video_low(v) == (screen_low != 0) && video_wide(v) == (screen_wide != 0) && (v->anti_aliasing == VIDEO_AA_2X) == (screen_fsaa != 0) && sv == (shadow_mod_on != 0);
 }
 
 static int level_resident_ok(const video_t *video) {
@@ -16699,6 +16732,7 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
     float look_scale = 0.4f + 0.12f * ctl->look_sens, pitch_sign = ctl->invert_y ? -1.0f : 1.0f;
     load_phase(NULL);
     resident_reload=0;
+    wide_forced_off=0;   /* 768x480 is tried for every map; load_assets' result below gives it up for this one */
 full_start:
     level_pvr_start(video);
     stats_previous_end=0;stats_valid=0;
@@ -16715,6 +16749,7 @@ full_start:
     memset(&tex_cap_stats, 0, sizeof(tex_cap_stats));
     hud_init();
     if (resident_fallback_note) { resident_fallback_note=0;loading_show("Reloading everything",resident_why ? resident_why : "the quick retry gave up"); }
+    if (wide_note) { wide_note=0;loading_show("768x480 not used","Too little texture memory: 640x480");thd_sleep(2500); }   /* long enough to read */
 reload_scene:   /* level_resident_revert comes back here: the PVR, the video options, the HUD fonts and sprites and everything the load keeps are as they were */
     fall_speed=campaign_mode?player_fall:0;grounded=campaign_mode?player_grounded:0;
     controls_state_reset(&cstate);previous_start=1;
@@ -16726,6 +16761,15 @@ reload_scene:   /* level_resident_revert comes back here: the PVR, the video opt
         hud_shutdown();
         menu_pvr_start();
         return -1;
+    }
+    if (screen_wide && !resident_reload && (prof_upload_fails > 0 || fit_short)) {
+        /* EXPERIMENTAL 768x480: the pool is 1379 KB (640x480: 1832 KB) and this map's HUD sprites + textures did not fit it. Run the map at 640x480 (a full reload) and say so. */
+        printf("WIDE: %s does not fit 768x480 (%lu texture uploads failed, slack %s, %lu KB pool): back to 640x480\n", name, (unsigned long)prof_upload_fails, fit_short ? "short" : "kept",
+               (unsigned long)(vram_pool / 1024));
+        wide_forced_off = 1;
+        wide_note = 1;
+        resident_why = "768x480 left too little texture memory";
+        goto resident_fallback;
     }
     if (resident_reload && prof_upload_fails > resident_base_upfail) {
         /* The kept VRAM left less room than a fresh PVR: a texture the first load had failed to upload. Before any frame shows, do the full load instead. */
@@ -18087,7 +18131,8 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     float saved[3],saved_yaw=yaw,saved_pitch=pitch;memcpy(saved,cam,12);
     stats_scene=scene;stats_previous_end=0;stats_valid=0;
     memset(&frame_profile,0,sizeof(frame_profile));memset(cine_foot,0,sizeof(cine_foot));
-    cinema_mode=1;unsigned current=CAMPAIGN_NONE,previous=~0u;uint32_t mouth_speaker=UINT32_MAX;int result=0,loaded=0,sfx_checked=0,sfx_loaded=0,loaded_once=0;
+    cinema_mode=1;wide_forced_off=1;   /* cutscenes run at 640x480: the heroes' textures need the whole pool, and no fallback reload mid-scene */
+    unsigned current=CAMPAIGN_NONE,previous=~0u;uint32_t mouth_speaker=UINT32_MAX;int result=0,loaded=0,sfx_checked=0,sfx_loaded=0,loaded_once=0;
     cam_observer_reset(&cine_obs);cine_obs_serial=0;cine_obs_elapsed=0.0f;float frame_fov=1.22173048f;
     uint64_t last=timer_ms_gettime64();
     float effect_elapsed=0.0f;   /* the scene time rumble.c (the scripted player effect's ramp) has been advanced to */
@@ -18312,6 +18357,7 @@ static void campaign_credits(int music_volume) {
 /* The main menu's CREDITS (main.c, launch code 7): the same roll, from the title with no campaign in memory. START, B, A, X, Y or a trigger leaves it
  * (credits_roll, OpenCE bink_playback.c:998). DEPARTURE: OpenCE plays the credits only after the last map; the user asked for them in the menu. */
 void level_credits(const video_t *video, int music_volume) {
+    wide_forced_off=1;   /* the roll runs at 640x480 */
     level_pvr_start(video);
     video_setup(video);
     hud_init();

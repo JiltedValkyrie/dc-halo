@@ -41,13 +41,13 @@ builds the sink (frame, or HUD quads for the in-game pause menu, or the BIOS fon
 to 854x480 as a TV does). No CPU / VRAM dots in the card: those numbers do not exist in the code, only the note wording.
 
 VIDEO: the five tabs are `mw_draw_tabs` (the L / R chips are in the help strip); the rows keep their value words and notes (`menu_draw.c video_row_text`,
-moved from main.c), and the card adds every choice of the rows that have a few as chips (`video_chips`: quality, widescreen, resolution, HUD margin,
+moved from main.c), and the card adds every choice of the rows that have a few as chips (`video_chips`: quality, screen shape, resolution, HUD margin,
 the three distances, object detail, lighting, armour detail, chest motion, wall shine in its LEFT / RIGHT order, vehicle and armour shine, particles,
 flashlight, anti-aliasing); DRAW DISTANCE, OBJECT SHADOWS and REFLECTION DISTANCE have too many values for chips. REMAP: nine action rows in a window
 (`mw_window_first`) with the progress bar, the card holds slot 1 and slot 2 (the active one lit, chevrons), the capture prompt and the strip's
 WAITING FOR AN INPUT.
 
-WIDESCREEN only flags the TV (the 640x480 picture is stretched); the menu keeps the 4:3 layout.
+SCREEN SHAPE (4:3 / 16:10 / 16:9) only flags the TV (the 640x480 picture is squeezed by menu.c video_xsq and the TV stretches it); the menu keeps the 4:3 layout. PAGE_WIDE_TEST (the 768x480 WIDE live test, menu_draw.c page_wide_test) is the one page drawn in another mode: main.c centres it 64 px in the 768-wide frame.
 
 ## OpenCE trace (unchanged)
 

@@ -7,6 +7,8 @@ void hud_set_aspect(float squeeze);
 /* Screen scale of the 640x480 HUD coordinates: 1, or 0.5 in the 320x240 video mode (level.c level_pvr_start). hud_scale_x is the X
  * scale: hud_scale, doubled under ANTI-ALIASING 2X (the PVR tiles are twice as wide as the frame buffer, level.c level_pvr_fsaa). */
 extern float hud_scale, hud_scale_x;
+/* Frame pixels added to every HUD x: 64 in the 768x480 mode (the 640x480 layout centred in the wider frame, level.c video_setup_target), else 0. */
+extern float hud_off;
 /* Call inside the translucent PVR list. ASCII, wraps at max_columns. */
 void hud_text(float x, float y, const char *text, float scale, unsigned max_columns, uint32_t color);
 void hud_small_text(float x, float y, const char *text, uint32_t color);
