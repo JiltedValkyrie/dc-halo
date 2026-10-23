@@ -46,7 +46,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("VROW_RESOLUTION, VROW_FRAME_RATE, VROW_HUD_MARGIN, VROW_DEFAULTS", menu)
         self.assertIn("pending.frame_rate = VIDEO_FPS_CAP30;", menu, "RESTORE DEFAULTS")
         self.assertNotIn("frame_rate", text("src/menu.c").split("video_presets[VIDEO_PRESETS]")[1].split("};")[0], "no preset sets it")
-        self.assertIn("#define VERSION 34", settings)
+        self.assertIn("#define VERSION 35", settings)   # v35 the chest motion rows (f2), after this v34
         self.assertIn("(m->video.frame_rate != 0) << 7", settings)
         draw = text("src/menu_draw.c")
         for needle in ('"FRAME RATE"', '"30 CAP"', '"UNCAPPED"'):
@@ -54,7 +54,7 @@ class Wiring(unittest.TestCase):
 
     def test_docs(self):
         controls, readme = text("docs/CONTROLS.md"), text("README.md")
-        for needle in ("main.c:2500-2506", "main.c:2735-2770", "TICKS_PER_SECOND", "no draw interpolation", "locked to 30 fps", "HALOCFG is version 34"):
+        for needle in ("main.c:2500-2506", "main.c:2735-2770", "TICKS_PER_SECOND", "no draw interpolation", "locked to 30 fps", "HALOCFG is version 35"):
             self.assertIn(needle, controls, needle)
         self.assertIn("Frame rate (DISPLAY)", readme)
 

@@ -1,19 +1,23 @@
-/* Cortana's chest secondary motion ("CHEST MOTION"): a damped spring on her chest, driven by the model's own motion. Portable (no KOS / PVR), host
- * tested by tests/secondary_motion_test.c. level.c owns the states (one per Cortana placement), calls jig_update once per frame per placement with the
- * posed chest and adds jig_offset_model() to the vertices her mesh weighted for it (the vertex pad byte, tools/assets/jiggle_weights.py).
+/* Cortana's chest secondary motion ("CHEST MOTION" OFF / NORMAL / HIGH): two independent damped springs, the left and the right breast, driven by the
+ * posed chest's own acceleration. Portable (no KOS / PVR), host tested by tests/secondary_motion_test.c; the design curves come from the same model
+ * (C:\halo_recovery\cortana_jiggle\v2\jig2_sim.py, jig2_curves.png). level.c owns the states (one per Cortana placement), calls jig_update once per frame
+ * per placement with the posed chest and adds jig_offset_model() of the vertex's side to the vertices her mesh weighted for it (the vertex pad byte,
+ * tools/assets/jiggle_weights.py; the side is the sign of the vertex's bind y, +y her left).
  *
- * DEPARTURE, not OpenCE: OpenCE has no secondary motion. The user asked for it (2026-10-22, "Go full DOA2": a community request); the lead approved it as
- * a kill-switched feature on the Halo 2 Cortana model only. Her animations stay OpenCE's; this only moves a small group of vertices on top of them.
- * No SH4ZAM function is a spring: the integrator is scalar (a few flops a frame); the vectors use SH4ZAM.
+ * DEPARTURE, not OpenCE: OpenCE has no secondary motion. The user asked for it (2026-10-22: "Go full DOA2", then after the boot "It needs to be much better
+ * than this ... They BOUNCE and jiggle"); the lead approved it as a kill-switched feature on the Halo 2 Cortana model only. Her animations stay OpenCE's;
+ * this only moves a small group of vertices on top of them. No SH4ZAM function is a spring: the integrator is scalar; the vectors use SH4ZAM.
  *
- * What drives it: the posed chest (the spine1 node) in WORLD space, never the camera: the anchor position and the chest frame's rotation, both from the
- * placement matrix times the node's pose. From frame to frame the anchor's velocity and the chest's angular velocity change; the change is the push
- * (an impulse, so it does not depend on the frame rate): starting, stopping, a step's bob, a turn starting or stopping. A body at constant velocity or
- * at constant turn rate gives no push. Everything is measured in body heights (the placement scale and the model's height divided out), so Cortana
- * at scale 5 (the c40 cutscene) moves like Cortana at scale 1.
- * Time is the caller's clock in milliseconds that stands still while the game is paused: no elapsed time, no step, the spring is frozen where it is.
- * Bounds: the offset is capped on every axis (JIG_CAP_H), the speed is capped, a cut or a teleport (a jump of the anchor or of the chest's facing in one
- * update), a clock that goes back, a long gap or a NaN reseeds the state with no push. */
+ * The model (per breast, per axis of the chest frame: x forward, y left, z up): a base-excited oscillator
+ *     x'' = -wn^2 x - 2 zeta wn x' - gain * axis_gain * a_bust,     a_bust = a_chest + turn_gain * (alpha x r + w x (w x r))
+ * a_chest the chest anchor's acceleration, w / alpha the chest's angular velocity / acceleration, r the breast's centre from the anchor (left and right
+ * mirrored, so a turn twists them against each other). Everything comes from the posed chest node in WORLD space divided by the placement scale (model
+ * units), never the camera: a clip's steps, starts, stops, landings, crouches, flinches, and the placement's own moves and turns (the viewer's turn).
+ * The breasts' frequencies and damping differ a little, so they drift out of step. What is shown is a soft limit of the state, L tanh(x / L): a big kick
+ * stays smooth, nothing is clamped hard.
+ * Time is the caller's clock in milliseconds that stands still while the game is paused: no elapsed time, no step, the springs are frozen where they are.
+ * Safety: the state is bounded (4 L), a cut or a teleport (a jump of the anchor or of the chest's facing in one update), a clock that goes back, a long
+ * gap or a NaN reseeds it with no push. */
 #ifndef SECONDARY_MOTION_H
 #define SECONDARY_MOTION_H
 
@@ -25,48 +29,75 @@
 #define CORTANA_JIGGLE 1   /* kill switch: 0 compiles the feature out (level.c) */
 #endif
 
-/* ---- the look: every number the feel depends on, retuned here and nowhere else ("Go full DOA2": bold, springy, 3 to 5 bounces) ---- */
-#define JIG_FREQ_HZ 3.5f           /* the spring's natural frequency */
-#define JIG_ZETA 0.15f             /* damping ratio: 0.15 rings 3 to 5 times before it settles (a DOA2 bounce) */
-#define JIG_GAIN_MOVE 1.6f         /* the push of an anchor velocity change, in body heights per second per body height per second */
-#define JIG_GAIN_TURN 5.0f         /* the push of a turn start or stop (the chest's lever arm is short, so the gain is large) */
-#define JIG_AXIS_GAIN_X 0.7f       /* the chest's own axes: x forward, y left, z up (model space of the rig) */
-#define JIG_AXIS_GAIN_Y 0.8f
+/* ---- the look: every number the feel depends on, retuned here and nowhere else ----
+ *                         left    right                                      (axes of the chest frame: x forward, y side, z up)
+ *   frequency, Hz   z     2.6     2.8      vertical: dominant, the slowest bounce
+ *                   y     2.2     2.35     side to side
+ *                   x     3.0     3.2      forward / back
+ *   damping ratio         0.12    0.15     3-5 visible bounces, settled in about 1.5-2 s
+ *   axis gain             x 0.55, y 0.7, z 1.0
+ *   centre from anchor    x 0.006, y +-0.009, z 0 (model units)
+ *   mode                  gain   turn gain   soft limit (fraction of chest width 0.036)   simulated peaks (HIGH): snap stop after a 240 deg/s turn
+ *   NORMAL                1.0    2.5         0.18                                          side 40%, walk 18%, run 36%, jump landing 44% of chest width
+ *   HIGH                  2.2    10.0        0.45                                          (NORMAL: 8 / 8 / 15 / 18%) */
+#define JIG_MODE_OFF 0
+#define JIG_MODE_NORMAL 1
+#define JIG_MODE_HIGH 2
+#define JIG_FREQ_LZ 2.6f
+#define JIG_FREQ_LY 2.2f
+#define JIG_FREQ_LX 3.0f
+#define JIG_FREQ_RZ 2.8f
+#define JIG_FREQ_RY 2.35f
+#define JIG_FREQ_RX 3.2f
+#define JIG_ZETA_L 0.12f
+#define JIG_ZETA_R 0.15f
+#define JIG_AXIS_GAIN_X 0.55f
+#define JIG_AXIS_GAIN_Y 0.7f
 #define JIG_AXIS_GAIN_Z 1.0f
-#define JIG_CAP_X 0.040f           /* the largest offset on each axis, in body heights (4 to 5 percent of her height: the vertex weights fade out inside it) */
-#define JIG_CAP_Y 0.040f
-#define JIG_CAP_Z 0.050f
-#define JIG_SPEED_MAX_H 2.5f       /* the largest speed of the offset, body heights per second */
-#define JIG_HEIGHT 0.18f           /* Cortana's height in model units (the retargeted H2 mesh, 0.182) */
-#define JIG_ARM_X 0.018f           /* the chest's lever arm from the spine axis in the chest frame (model units): the turn's push is dw x arm */
-#define JIG_ARM_Y 0.0f
-#define JIG_ARM_Z 0.004f
+#define JIG_ARM_X 0.006f           /* the breast's centre from the chest anchor (model units): forward, side (left +, right -), up */
+#define JIG_ARM_Y 0.009f
+#define JIG_ARM_Z 0.0f
+#define JIG_GAIN_NORMAL 1.0f
+#define JIG_TURN_NORMAL 2.5f
+#define JIG_LIMIT_NORMAL 0.18f
+#define JIG_GAIN_HIGH 2.2f
+#define JIG_TURN_HIGH 10.0f        /* she wants the D-Pad snap stop to "bounce hard": the 240 deg/s turn + 50 ms stop gives a 40% side peak (the sim's 8.5: the
+                                    * per-frame differences here spread the 50 ms stop over three frames) */
+#define JIG_LIMIT_HIGH 0.45f
+#define JIG_CHEST_W 0.036f         /* her chest width at the bust (the retargeted H2 mesh, the torso without the arms), model units */
+#define JIG_HEIGHT 0.18f           /* her height in model units (0.182): the cut test's scale */
 #define JIG_CHEST_NODE 6           /* the rig's bip01 spine1 (same node table in a10 / d40 cortana and b40 / c40 halo_enhanced) */
 #define JIG_BIND_X 0.0f            /* the chest's centre in the bind pose, model units: the anchor is the pose of this point */
 #define JIG_BIND_Y 0.0f
 #define JIG_BIND_Z 0.130f
+#define JIG_PAD (JIG_LIMIT_HIGH * JIG_CHEST_W)   /* the farthest a weighted vertex moves (model units): the pose cull's node spheres grow by it */
 /* ---- the safety bounds ---- */
 #define JIG_CUT_H 0.60f            /* a jump of the anchor of more than this many body heights in one update is a cut */
 #define JIG_CUT_COS (-0.17f)       /* a rotation of the chest by more than about 100 degrees in one update is a cut */
 #define JIG_GAP_MS 250u            /* a longer gap (a load, a hitch) reseeds the state */
-#define JIG_STEP_S (1.0f / 60.0f)  /* the integrator's step */
-#define JIG_MAX_SUBSTEPS 6
+#define JIG_STEP_S (1.0f / 240.0f) /* the integrator's step (4 a 60 Hz frame) */
+#define JIG_MAX_SUBSTEPS 24
+#define JIG_BOUND 4.0f             /* the state is kept within this many soft limits */
 
 typedef struct {
-    float x[3], v[3];   /* the offset (body heights) and its speed, in the chest frame */
-    float p[3];         /* the anchor, world space */
-    float r[9];         /* the chest frame in world space, row major, columns = the chest's x y z axes */
-    float u[3];         /* the anchor's velocity, world units per second */
-    float w[3];         /* the chest's angular velocity, world, radians per second */
-    uint32_t ms;        /* the clock of the last update */
-    uint8_t seeded;     /* p / r / ms are valid */
-    uint8_t have_motion;/* u / w are valid (a second sample was taken) */
+    float x[2][3], v[2][3];   /* per breast (0 left, 1 right): the state (model units) and its speed, in the chest frame */
+    float p[3];               /* the anchor, world space */
+    float r[9];               /* the chest frame in world space, row major, columns = the chest's x y z axes */
+    float u[3];               /* the anchor's velocity, model units per second (world / scale) */
+    float w[3];               /* the chest's angular velocity, world, radians per second */
+    uint32_t ms;              /* the clock of the last update */
+    uint8_t mode;             /* the last update's mode (JIG_MODE_*): the soft limit of jig_offset_model */
+    uint8_t seeded;           /* p / r / ms are valid */
+    uint8_t have_motion;      /* u / w are valid (a second sample was taken) */
 } jig_state_t;
 
 static inline void jig_reset(jig_state_t *s) {
-    for (int i = 0; i < 3; i++) s->x[i] = s->v[i] = s->p[i] = s->u[i] = s->w[i] = 0.0f;
+    for (int b = 0; b < 2; b++)
+        for (int i = 0; i < 3; i++) s->x[b][i] = s->v[b][i] = 0.0f;
+    for (int i = 0; i < 3; i++) s->p[i] = s->u[i] = s->w[i] = 0.0f;
     for (int i = 0; i < 9; i++) s->r[i] = (i % 4 == 0) ? 1.0f : 0.0f;
     s->ms = 0;
+    s->mode = JIG_MODE_HIGH;
     s->seeded = s->have_motion = 0;
 }
 
@@ -79,44 +110,61 @@ static inline shz_vec3_t jig_to_chest(const float *r, shz_vec3_t v) {
     return shz_vec3_init(shz_vec3_dot(jig_col(r, 0), v), shz_vec3_dot(jig_col(r, 1), v), shz_vec3_dot(jig_col(r, 2), v));
 }
 
-/* The spring offset in the chest frame, model units. */
-static inline void jig_offset_model(const jig_state_t *s, float out[3]) {
-    for (int i = 0; i < 3; i++) out[i] = s->x[i] * JIG_HEIGHT;
+static inline float jig_limit(int mode) { return (mode == JIG_MODE_NORMAL ? JIG_LIMIT_NORMAL : JIG_LIMIT_HIGH) * JIG_CHEST_W; }
+
+/* tanh(t) by its Pade form, odd and saturating at +-1 (no libm on the hot path): |error| < 0.02, monotonic */
+static inline float jig_soft(float t) {
+    if (t > 3.0f) return 1.0f;
+    if (t < -3.0f) return -1.0f;
+    const float t2 = t * t;
+    return t * (27.0f + t2) / (27.0f + 9.0f * t2);
 }
 
-/* How far from rest the spring is: 0 when settled (the caller skips the vertex work then). */
+/* Breast b's shown offset in the chest frame, model units (the soft limit of the state). */
+static inline void jig_offset_model(const jig_state_t *s, int b, float out[3]) {
+    const float lim = jig_limit(s->mode);
+    for (int i = 0; i < 3; i++) out[i] = lim * jig_soft(s->x[b][i] / lim);
+}
+
+/* How far from rest the springs are, model units: 0 when settled (the caller skips the vertex work then). */
 static inline float jig_amount(const jig_state_t *s) {
-    return shz_fabsf(s->x[0]) + shz_fabsf(s->x[1]) + shz_fabsf(s->x[2]);
+    float a = 0.0f;
+    for (int b = 0; b < 2; b++) a += shz_fabsf(s->x[b][0]) + shz_fabsf(s->x[b][1]) + shz_fabsf(s->x[b][2]) + 0.05f * (shz_fabsf(s->v[b][0]) + shz_fabsf(s->v[b][1]) + shz_fabsf(s->v[b][2]));
+    return a;
 }
 
 /* One frame. anchor: the chest centre in world units; rot: the chest frame in world space (row major 3 x 3, orthonormal up to the placement scale,
- * which the caller leaves out); scale: the placement scale; ms: the clock (stands still while paused). */
-static inline void jig_update(jig_state_t *s, const float anchor[3], const float rot[9], float scale, uint32_t ms) {
+ * which the caller leaves out); scale: the placement scale; ms: the clock (stands still while paused); mode: JIG_MODE_NORMAL or _HIGH. */
+static inline void jig_update(jig_state_t *s, const float anchor[3], const float rot[9], float scale, uint32_t ms, int mode) {
     int ok = jig_finite(scale) && scale > 1e-6f;
     for (int i = 0; i < 3 && ok; i++) ok = jig_finite(anchor[i]);
     for (int i = 0; i < 9 && ok; i++) ok = jig_finite(rot[i]);
     if (!ok) { jig_reset(s); return; }
-    const float height = JIG_HEIGHT * scale;   /* her height in world units */
+    s->mode = (uint8_t)(mode == JIG_MODE_NORMAL ? JIG_MODE_NORMAL : JIG_MODE_HIGH);
+    const float inv_s = 1.0f / scale;
     if (s->seeded) {
         if (ms == s->ms) return;   /* no time passed (paused): frozen where it is */
         if (ms < s->ms || ms - s->ms > JIG_GAP_MS) s->seeded = 0;
     }
     if (s->seeded) {   /* a cut: the anchor jumped, or the chest turned round in one update */
         const shz_vec3_t d = shz_vec3_init(anchor[0] - s->p[0], anchor[1] - s->p[1], anchor[2] - s->p[2]);
+        const float height = JIG_HEIGHT * scale;
         const float tr = rot[0] * s->r[0] + rot[1] * s->r[1] + rot[2] * s->r[2] + rot[3] * s->r[3] + rot[4] * s->r[4] + rot[5] * s->r[5] +
                          rot[6] * s->r[6] + rot[7] * s->r[7] + rot[8] * s->r[8];   /* trace of R * Rprev^T */
         if (shz_vec3_dot(d, d) > JIG_CUT_H * JIG_CUT_H * height * height || (tr - 1.0f) * 0.5f < JIG_CUT_COS) s->seeded = 0;
     }
     if (!s->seeded) {   /* the first sample, or a reseed: remember where she is, no push */
-        for (int i = 0; i < 3; i++) { s->x[i] = s->v[i] = s->u[i] = s->w[i] = 0.0f; s->p[i] = anchor[i]; }
+        const uint8_t keep = s->mode;
+        jig_reset(s);
+        s->mode = keep;
+        for (int i = 0; i < 3; i++) s->p[i] = anchor[i];
         for (int i = 0; i < 9; i++) s->r[i] = rot[i];
         s->ms = ms;
         s->seeded = 1;
-        s->have_motion = 0;
         return;
     }
-    const float dt = (float)(ms - s->ms) * 0.001f;
-    const shz_vec3_t u = shz_vec3_scale(shz_vec3_init(anchor[0] - s->p[0], anchor[1] - s->p[1], anchor[2] - s->p[2]), 1.0f / dt);
+    const float dt = (float)(ms - s->ms) * 0.001f, inv_dt = 1.0f / dt;
+    const shz_vec3_t u = shz_vec3_scale(shz_vec3_init(anchor[0] - s->p[0], anchor[1] - s->p[1], anchor[2] - s->p[2]), inv_s * inv_dt);   /* model units / s */
     /* the chest's angular velocity: the skew part of R * Rprev^T (its sine times the axis), scaled up by theta / sin(theta) */
     float q[9];   /* R * Rprev^T */
     for (int i = 0; i < 3; i++)
@@ -126,36 +174,39 @@ static inline void jig_update(jig_state_t *s, const float anchor[3], const float
     const float sin_t = shz_sqrtf(shz_vec3_dot(axis, axis));
     const float cos_t = 0.5f * (q[0] + q[4] + q[8] - 1.0f);
     shz_vec3_t w = shz_vec3_init(0.0f, 0.0f, 0.0f);
-    if (sin_t > 1e-7f) w = shz_vec3_scale(axis, shz_atan2f(sin_t, cos_t) / sin_t / dt);
-    if (s->have_motion) {   /* the push: the change of the chest's velocity, in the chest frame, in body heights */
-        const float inv_h = 1.0f / height;
-        const shz_vec3_t du = jig_to_chest(rot, shz_vec3_scale(shz_vec3_sub(u, shz_vec3_init(s->u[0], s->u[1], s->u[2])), inv_h));
-        const shz_vec3_t dw = jig_to_chest(rot, shz_vec3_sub(w, shz_vec3_init(s->w[0], s->w[1], s->w[2])));
-        const shz_vec3_t arm = shz_vec3_scale(shz_vec3_init(JIG_ARM_X, JIG_ARM_Y, JIG_ARM_Z), 1.0f / JIG_HEIGHT);
-        const shz_vec3_t turn = shz_vec3_cross(dw, arm);
-        s->v[0] -= JIG_AXIS_GAIN_X * (JIG_GAIN_MOVE * du.x + JIG_GAIN_TURN * turn.x);
-        s->v[1] -= JIG_AXIS_GAIN_Y * (JIG_GAIN_MOVE * du.y + JIG_GAIN_TURN * turn.y);
-        s->v[2] -= JIG_AXIS_GAIN_Z * (JIG_GAIN_MOVE * du.z + JIG_GAIN_TURN * turn.z);
+    if (sin_t > 1e-7f) w = shz_vec3_scale(axis, shz_atan2f(sin_t, cos_t) / sin_t * inv_dt);
+    shz_vec3_t acc = shz_vec3_init(0.0f, 0.0f, 0.0f), alpha = acc;
+    if (s->have_motion) {   /* the chest's accelerations over this frame, in the chest frame */
+        acc = jig_to_chest(rot, shz_vec3_scale(shz_vec3_sub(u, shz_vec3_init(s->u[0], s->u[1], s->u[2])), inv_dt));
+        alpha = jig_to_chest(rot, shz_vec3_scale(shz_vec3_sub(w, shz_vec3_init(s->w[0], s->w[1], s->w[2])), inv_dt));
     }
-    /* the spring over this frame: semi-implicit Euler in steps of at most JIG_STEP_S */
-    const float wn = 6.2831853f * JIG_FREQ_HZ, k = wn * wn, c = 2.0f * JIG_ZETA * wn;
+    const shz_vec3_t wc = jig_to_chest(rot, w);
+    const float gain = mode == JIG_MODE_NORMAL ? JIG_GAIN_NORMAL : JIG_GAIN_HIGH, turn = mode == JIG_MODE_NORMAL ? JIG_TURN_NORMAL : JIG_TURN_HIGH;
+    const float lim = jig_limit(mode);
+    static const float axis_gain[3] = { JIG_AXIS_GAIN_X, JIG_AXIS_GAIN_Y, JIG_AXIS_GAIN_Z };
+    static const float freq[2][3] = { { JIG_FREQ_LX, JIG_FREQ_LY, JIG_FREQ_LZ }, { JIG_FREQ_RX, JIG_FREQ_RY, JIG_FREQ_RZ } };
+    static const float zeta[2] = { JIG_ZETA_L, JIG_ZETA_R };
     int n = (int)(dt / JIG_STEP_S + 0.999f);
     n = n < 1 ? 1 : n > JIG_MAX_SUBSTEPS ? JIG_MAX_SUBSTEPS : n;
     const float h = dt / (float)n;
-    static const float cap[3] = { JIG_CAP_X, JIG_CAP_Y, JIG_CAP_Z };
-    for (int step = 0; step < n; step++)
+    for (int b = 0; b < 2; b++) {
+        const shz_vec3_t arm = shz_vec3_init(JIG_ARM_X, b ? -JIG_ARM_Y : JIG_ARM_Y, JIG_ARM_Z);
+        const shz_vec3_t a = shz_vec3_add(acc, shz_vec3_scale(shz_vec3_add(shz_vec3_cross(alpha, arm), shz_vec3_cross(wc, shz_vec3_cross(wc, arm))), turn));
+        const float drive[3] = { -gain * axis_gain[0] * a.x, -gain * axis_gain[1] * a.y, -gain * axis_gain[2] * a.z };   /* the breast lags the body */
         for (int i = 0; i < 3; i++) {
-            s->v[i] += (-k * s->x[i] - c * s->v[i]) * h;
-            s->v[i] = shz_clampf(s->v[i], -JIG_SPEED_MAX_H, JIG_SPEED_MAX_H);
-            s->x[i] += s->v[i] * h;
-            if (s->x[i] > cap[i]) { s->x[i] = cap[i]; if (s->v[i] > 0.0f) s->v[i] = 0.0f; }
-            else if (s->x[i] < -cap[i]) { s->x[i] = -cap[i]; if (s->v[i] < 0.0f) s->v[i] = 0.0f; }
+            const float wn = 6.2831853f * freq[b][i], k = wn * wn, c = 2.0f * zeta[b] * wn;
+            float x = s->x[b][i], v = s->v[b][i];
+            for (int step = 0; step < n; step++) {   /* semi-implicit Euler */
+                v += (drive[i] - k * x - c * v) * h;
+                x += v * h;
+            }
+            if (x > JIG_BOUND * lim) { x = JIG_BOUND * lim; if (v > 0.0f) v = 0.0f; }
+            if (x < -JIG_BOUND * lim) { x = -JIG_BOUND * lim; if (v < 0.0f) v = 0.0f; }
+            s->x[b][i] = x;
+            s->v[b][i] = v;
         }
-    if (!(jig_finite(s->x[0]) && jig_finite(s->x[1]) && jig_finite(s->x[2]) && jig_finite(s->v[0]) && jig_finite(s->v[1]) && jig_finite(s->v[2]))) {
-        jig_reset(s);
-        return;
     }
-    s->p[0] = anchor[0]; s->p[1] = anchor[1]; s->p[2] = anchor[2];
+    for (int i = 0; i < 3; i++) s->p[i] = anchor[i];
     for (int i = 0; i < 9; i++) s->r[i] = rot[i];
     s->u[0] = u.x; s->u[1] = u.y; s->u[2] = u.z;
     s->w[0] = w.x; s->w[1] = w.y; s->w[2] = w.z;

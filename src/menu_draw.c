@@ -244,8 +244,17 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "ARMOUR DETAIL"; *note = "Metal grain on the Chief's armour and hands. 1 more pass on him.";
             snprintf(value, cap, "%s", v->armour_detail ? "ON" : "OFF"); break;
         case VROW_CHEST_MOTION:   /* level.c jig_prepare: Cortana's chest spring, a few vertices a frame; not a QUALITY knob */
-            *label = "CHEST MOTION"; *note = "Cortana's chest bounces as she moves and turns. Almost free. Not set by QUALITY.";
-            snprintf(value, cap, "%s", v->chest_motion ? "ON" : "OFF"); break;
+            {
+                static const char *const names[VIDEO_CHEST_COUNT] = { "OFF", "NORMAL", "HIGH" };
+                static const char *const notes[VIDEO_CHEST_COUNT] = {
+                    "Cortana's chest stays still. Costs nothing.",
+                    "Cortana's chest bounces a little, true to life, as she moves and turns. Almost free. Not set by QUALITY.",
+                    "Cortana's chest bounces and jiggles a lot as she moves, turns and lands. Almost free. Not set by QUALITY." };
+                const int k = v->chest_motion < 0 ? 0 : v->chest_motion >= VIDEO_CHEST_COUNT ? VIDEO_CHEST_COUNT - 1 : v->chest_motion;
+                *label = "CHEST MOTION"; *note = notes[k];
+                snprintf(value, cap, "< %s >", names[k]);
+            }
+            break;
         case VROW_WALL_REFLECTIONS:
             *label = "WALL + GLASS SHINE"; *note = wall_notes[v->reflection_environment];   /* every glass follows this row (menu.h video_wall_glass) */
             snprintf(value, cap, "%s", wall_levels[v->reflection_environment]); break;
@@ -596,7 +605,7 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
         case VROW_OBJECT_DETAIL: chips_from(c, levels, 4, v->object_detail); break;
         case VROW_OBJECT_LIGHTING: chips_from(c, lighting, VIDEO_LIGHTING_COUNT, v->object_lighting); break;
         case VROW_ARMOUR_DETAIL: chips_from(c, off_on, 2, !!v->armour_detail); break;
-        case VROW_CHEST_MOTION: chips_from(c, off_on, 2, !!v->chest_motion); break;
+        case VROW_CHEST_MOTION: { static const char *const chest[VIDEO_CHEST_COUNT] = { "OFF", "NORMAL", "HIGH" }; chips_from(c, chest, VIDEO_CHEST_COUNT, v->chest_motion); break; }
         case VROW_FLASHLIGHT: chips_from(c, off_on, 2, !!v->flash_objects); break;
         case VROW_WALL_REFLECTIONS:   /* in the order LEFT / RIGHT cycles them (menu.h video_wall_order); the strings are by stored value */
             for (int i = 0; i < VIDEO_WALL_COUNT; i++) wall[i] = wall_levels[video_wall_order[i]];

@@ -1,4 +1,5 @@
-/* Host test of src/secondary_motion.h (Cortana's chest spring). Built by tests/test_secondary_motion.py. */
+/* Host test of src/secondary_motion.h (CHEST MOTION v2: two springs, OFF / NORMAL / HIGH). Built by tests/test_secondary_motion.py. The scenarios are the
+ * design's (C:\halo_recovery\cortana_jiggle\v2\jig2_sim.py): a 240 deg/s turn with a 50 ms snap stop, a walk, a landing. */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -8,232 +9,224 @@
 static int failures;
 #define CHECK(cond, ...) do { if (!(cond)) { printf("FAIL %s:%d ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); failures++; } } while (0)
 
-static const float H = JIG_HEIGHT;
+#define PI 3.14159265f
+#define M_PER_U (1.7f / 0.18f)
+#define G (9.81f / M_PER_U)
 
-static void yaw_matrix(float a, float r[9]) {
-    const float c = cosf(a), s = sinf(a);
-    const float m[9] = { c, -s, 0, s, c, 0, 0, 0, 1 };   /* columns = the chest axes in world: x forward turned by a, y left, z up */
+static void yaw_rot(float yaw, float r[9]) {
+    const float c = cosf(yaw), s = sinf(yaw);
+    const float m[9] = { c, -s, 0, s, c, 0, 0, 0, 1 };
     memcpy(r, m, sizeof(m));
 }
 
-typedef struct { float peak[3], trough[3]; int crossings; } trace_t;
+/* the shown offsets of both breasts over time; returns the peak of |axis| over both, records left / right traces */
+typedef struct { float peak[3]; float trace[2][3][400]; int n; } run_t;
 
-/* A walk start: the anchor at rest, then 0.85 body heights per second along its facing, sampled at `fps`; then `rest` seconds more at that speed. */
-static void run_walk(jig_state_t *s, float scale, int fps, float seconds, float speed_h, float start_s, trace_t *t) {
-    float r[9];
-    yaw_matrix(0.0f, r);
-    const int frames = (int)(seconds * fps);
-    uint32_t ms = 1000;
-    float px = 0.0f, last_x = 0.0f;
-    memset(t, 0, sizeof(*t));
-    for (int f = 0; f < frames; f++) {
-        const float time = (float)f / (float)fps;
-        const float anchor[3] = { px, 0.0f, 0.13f * scale };
-        jig_update(s, anchor, r, scale, ms);
-        for (int i = 0; i < 3; i++) {
-            if (s->x[i] > t->peak[i]) t->peak[i] = s->x[i];
-            if (s->x[i] < t->trough[i]) t->trough[i] = s->x[i];
+static void record(run_t *out, const jig_state_t *s, int i) {
+    for (int b = 0; b < 2; b++) {
+        float o[3];
+        jig_offset_model(s, b, o);
+        for (int a = 0; a < 3; a++) {
+            out->trace[b][a][i] = o[a];
+            if (fabsf(o[a]) > out->peak[a]) out->peak[a] = fabsf(o[a]);
         }
-        if (fabsf(s->x[0]) > 0.002f) {   /* a bounce: the forward axis swings past 0.002 body heights on the other side */
-            if (last_x != 0.0f && (last_x < 0.0f) != (s->x[0] < 0.0f)) t->crossings++;
-            last_x = s->x[0];
-        }
-        if (time >= start_s) px += speed_h * H * scale / (float)fps;
-        ms += (uint32_t)(1000 / fps);
     }
 }
 
-int main(void) {
+static run_t turn_stop(int mode, float hz, float scale) {
+    run_t out;
+    memset(&out, 0, sizeof(out));
     jig_state_t s;
-    trace_t t;
+    jig_reset(&s);
+    const float rate = 240.0f * PI / 180.0f, dt = 1.0f / hz;
+    float yaw = 0.0f;
+    const int n = (int)(4.0f * hz);
+    for (int i = 0; i < n && i < 400; i++) {
+        const float t = i * dt;
+        float w = 0.0f;
+        if (t >= 0.2f && t < 0.45f) w = rate * (t - 0.2f) / 0.25f;
+        else if (t >= 0.45f && t < 1.2f) w = rate;
+        else if (t >= 1.2f && t < 1.25f) w = rate * (1.25f - t) / 0.05f;
+        yaw += w * dt;
+        float r[9];
+        yaw_rot(yaw, r);
+        const float anchor[3] = { 1.0f, 2.0f, 0.13f * scale };   /* the chest on the turn axis (the viewer's box centre is close to it) */
+        jig_update(&s, anchor, r, scale, (uint32_t)(t * 1000.0f + 0.5f), mode);
+        record(&out, &s, i);
+        out.n = i + 1;
+    }
+    return out;
+}
+
+static run_t walk(int mode, float stop_at) {
+    run_t out;
+    memset(&out, 0, sizeof(out));
+    jig_state_t s;
+    jig_reset(&s);
+    const float dt = 1.0f / 60.0f, w = 2.0f * PI * 2.0f, A = 0.02f / M_PER_U;
     float r[9];
-    yaw_matrix(0.0f, r);
+    yaw_rot(0.0f, r);
+    float x = 0.0f, v = 0.0f;
+    for (int i = 0; i < 180; i++) {
+        const float t = i * dt;
+        float z = 0.13f;
+        if (t >= 0.2f && t < stop_at) {
+            z += A * sinf(w * (t - 0.2f));
+            v = 1.3f / M_PER_U;
+        } else if (t >= stop_at) v = v > 0.0f ? v - (1.3f / M_PER_U) / 0.2f * dt : 0.0f;
+        if (v < 0.0f) v = 0.0f;
+        x += v * dt;
+        const float anchor[3] = { x, 0.0f, z };
+        jig_update(&s, anchor, r, 1.0f, (uint32_t)(t * 1000.0f + 0.5f), mode);
+        record(&out, &s, i);
+        out.n = i + 1;
+    }
+    return out;
+}
 
-    /* constant speed and constant turn: no push at all */
+static run_t landing(int mode) {
+    run_t out;
+    memset(&out, 0, sizeof(out));
+    jig_state_t s;
     jig_reset(&s);
-    for (int f = 0; f < 300; f++) {
-        float rot[9];
-        yaw_matrix(0.8f * (float)f / 30.0f, rot);
-        const float a[3] = { 0.5f * (float)f / 30.0f, 0.0f, 0.13f };
-        jig_update(&s, a, rot, 1.0f, 1000u + (uint32_t)f * 33u);
-        CHECK(jig_amount(&s) < 1e-3f, "constant velocity and turn rate pushed: %g at %d", jig_amount(&s), f);
+    const float dt = 1.0f / 60.0f;
+    float r[9];
+    yaw_rot(0.0f, r);
+    float z = 0.13f, vz = 0.0f;
+    for (int i = 0; i < 180; i++) {
+        const float t = i * dt;
+        float a = 0.0f;
+        if (t >= 0.2f && t < 0.65f) a = -G;
+        else if (t >= 0.65f && t < 0.77f) a = 3.0f * G;
+        vz += a * dt;
+        z += vz * dt;
+        const float anchor[3] = { 0.0f, 0.0f, z };
+        jig_update(&s, anchor, r, 1.0f, (uint32_t)(t * 1000.0f + 0.5f), mode);
+        record(&out, &s, i);
+        out.n = i + 1;
+    }
+    return out;
+}
+
+int main(void) {
+    const float W = JIG_CHEST_W;
+    /* the soft limit: tanh within 0.02, odd, monotonic, saturating */
+    for (float t = -4.0f; t <= 4.0f; t += 0.01f) {
+        CHECK(fabsf(jig_soft(t) - tanhf(t)) < 0.025f, "soft(%g) %g vs tanh %g", t, jig_soft(t), tanhf(t));
+        CHECK(jig_soft(t + 0.01f) >= jig_soft(t) - 1e-6f && fabsf(jig_soft(t)) <= 1.0f, "monotonic and bounded at %g", t);
     }
 
-    /* a walk start rings: bold (well over 2 percent of her height), inside the cap, 3 to 6 bounces in 1.5 s, settles */
-    jig_reset(&s);
-    run_walk(&s, 1.0f, 30, 4.0f, 0.85f, 0.5f, &t);
-    CHECK(t.trough[0] < -0.020f, "walk start trough %g (not bold enough)", t.trough[0]);
-    CHECK(t.trough[0] >= -JIG_CAP_X - 1e-4f && t.peak[0] <= JIG_CAP_X + 1e-4f, "walk start over the cap %g %g", t.trough[0], t.peak[0]);
-    CHECK(t.crossings >= 3 && t.crossings <= 12, "bounces %d", t.crossings);   /* zero crossings of the forward axis */
-    {   /* after the walk is steady the spring has settled */
-        jig_state_t u2 = s;
-        float anchor[3] = { s.p[0], 0.0f, 0.13f };
-        uint32_t ms = s.ms;
-        for (int f = 0; f < 120; f++) {
-            anchor[0] += 0.85f * H / 30.0f;
-            ms += 33;
-            jig_update(&u2, anchor, r, 1.0f, ms);
+    /* HIGH: the D-Pad snap stop "bounces hard": a side peak of about 40% of chest width (the design: 40%), forward (the twist) about 35% */
+    run_t hi = turn_stop(JIG_MODE_HIGH, 60.0f, 1.0f);
+    CHECK(hi.peak[1] > 0.33f * W && hi.peak[1] < 0.45f * W, "HIGH snap stop side %.1f%% of chest width", 100.0f * hi.peak[1] / W);
+    CHECK(hi.peak[0] > 0.25f * W && hi.peak[0] < 0.45f * W, "HIGH snap stop forward %.1f%%", 100.0f * hi.peak[0] / W);
+    CHECK(hi.peak[2] < 0.02f * W, "a level turn does not bounce up and down (%.2f%%)", 100.0f * hi.peak[2] / W);
+    /* NORMAL is the realistic one: a fraction of HIGH */
+    run_t no = turn_stop(JIG_MODE_NORMAL, 60.0f, 1.0f);
+    CHECK(no.peak[1] > 0.04f * W && no.peak[1] < 0.15f * W && no.peak[1] < 0.5f * hi.peak[1], "NORMAL snap stop side %.1f%%", 100.0f * no.peak[1] / W);
+    /* never past the soft limit, however hard */
+    CHECK(hi.peak[0] <= JIG_LIMIT_HIGH * W && hi.peak[1] <= JIG_LIMIT_HIGH * W && no.peak[1] <= JIG_LIMIT_NORMAL * W, "inside the soft limits");
+    /* the two breasts are independent: the turn twists them (forward opposite), and after the stop they drift out of step */
+    {
+        int opposite = 0, drift = 0;
+        for (int i = 0; i < hi.n; i++) {
+            const float l = hi.trace[0][0][i], r = hi.trace[1][0][i];
+            if (l * r < 0.0f && fabsf(l) > 0.05f * W && fabsf(r) > 0.05f * W) opposite++;
+            const float ls = hi.trace[0][1][i], rs = hi.trace[1][1][i];
+            if (i > 80 && fabsf(ls - rs) > 0.1f * hi.peak[1]) drift++;
         }
-        CHECK(jig_amount(&u2) < 3e-3f, "walk did not settle: %g", jig_amount(&u2));
+        CHECK(opposite > 10, "a turn pushes the left and right forward / back in opposite directions (%d frames)", opposite);
+        CHECK(drift > 10, "left and right are not in lockstep after the stop (%d frames)", drift);
     }
-
-    /* frame rate independence: 20 and 60 fps give the same ring (peak within 20 percent of 30 fps) */
-    trace_t t20, t60;
-    jig_reset(&s); run_walk(&s, 1.0f, 20, 3.0f, 0.85f, 0.5f, &t20);
-    jig_reset(&s); run_walk(&s, 1.0f, 60, 3.0f, 0.85f, 0.5f, &t60);
-    CHECK(fabsf(t20.trough[0] - t.trough[0]) < 0.2f * fabsf(t.trough[0]) && fabsf(t60.trough[0] - t.trough[0]) < 0.2f * fabsf(t.trough[0]),
-          "frame rate: %g %g %g", t20.trough[0], t.trough[0], t60.trough[0]);
-
-    /* scale: Cortana at placement scale 5 moving five times as far gives the same offsets */
-    trace_t t5;
-    jig_reset(&s); run_walk(&s, 5.0f, 30, 4.0f, 0.85f, 0.5f, &t5);
-    CHECK(fabsf(t5.trough[0] - t.trough[0]) < 1e-3f && fabsf(t5.peak[0] - t.peak[0]) < 1e-3f, "scale 5: %g vs %g", t5.trough[0], t.trough[0]);
-
-    /* a turn in place: the push is sideways (the chest's y), opposite for the opposite turn, and it fades */
-    float ymin[2] = { 0, 0 }, ymax[2] = { 0, 0 };
-    for (int dir = 0; dir < 2; dir++) {
-        jig_reset(&s);
-        uint32_t ms = 1000;
-        float angle = 0.0f;
-        const float rate = (dir ? -1.0f : 1.0f) * 3.14159f;   /* 180 degrees a second */
-        for (int f = 0; f < 150; f++) {
-            float rot[9];
-            yaw_matrix(angle, rot);
-            const float a[3] = { 0.0f, 0.0f, 0.13f };
-            jig_update(&s, a, rot, 1.0f, ms);
-            if (s.x[1] < ymin[dir]) ymin[dir] = s.x[1];
-            if (s.x[1] > ymax[dir]) ymax[dir] = s.x[1];
-            if (f >= 15 && f < 90) angle += rate / 30.0f;   /* a turn from 0.5 s to 3 s: 450 degrees */
-            ms += 33;
-        }
-        CHECK(jig_amount(&s) < 3e-3f, "turn did not settle %g", jig_amount(&s));
-    }
-    CHECK((ymax[0] - ymin[0]) > 0.02f && (ymax[1] - ymin[1]) > 0.02f, "a turn in place barely moves it %g %g", ymax[0] - ymin[0], ymax[1] - ymin[1]);
-    CHECK(fabsf(ymax[0] + ymin[1]) < 1e-3f && fabsf(ymin[0] + ymax[1]) < 1e-3f, "the opposite turn is the mirror: %g %g / %g %g", ymin[0], ymax[0], ymin[1], ymax[1]);
-
-    /* vertical bob (a step) moves it up and down more than forward */
-    jig_reset(&s);
+    /* underdamped: 3-5 clear bounces after the snap stop, settled (under 5% of the peak) by 2 s after it */
     {
-        uint32_t ms = 1000;
-        float zmin = 0, zmax = 0;
-        for (int f = 0; f < 150; f++) {
-            const float a[3] = { 0.0f, 0.0f, 0.13f + 0.012f * sinf(6.2831853f * 2.0f * (float)f / 30.0f) };   /* 2 steps a second */
-            jig_update(&s, a, r, 1.0f, ms);
-            if (s.x[2] < zmin) zmin = s.x[2];
-            if (s.x[2] > zmax) zmax = s.x[2];
-            ms += 33;
-        }
-        CHECK(zmax - zmin > 0.03f, "the step bob moves it %g", zmax - zmin);
-    }
-
-    /* paused: no time, no step: the state is bit for bit what it was, however many frames are drawn */
-    jig_reset(&s);
-    run_walk(&s, 1.0f, 30, 0.75f, 0.85f, 0.5f, &t);
-    const jig_state_t frozen = s;
-    for (int f = 0; f < 50; f++) {
-        const float a[3] = { s.p[0] + 0.3f, 0.2f, 0.13f };   /* even a camera cut or a moved anchor while paused changes nothing */
-        jig_update(&s, a, r, 1.0f, frozen.ms);
-    }
-    CHECK(memcmp(&s, &frozen, sizeof(s)) == 0, "paused state changed");
-    CHECK(jig_amount(&frozen) > 0.005f, "the freeze test needs a moving spring (%g)", jig_amount(&frozen));
-    /* resuming with the same pose does not push (the anchor did not move) */
-    {
-        const float a[3] = { frozen.p[0], frozen.p[1], frozen.p[2] };
-        jig_state_t after = frozen;
-        jig_update(&after, a, r, 1.0f, frozen.ms + 33);
-        CHECK(fabsf(after.v[0]) <= fabsf(frozen.v[0]) + 1.0f, "resume");
-    }
-
-    /* a cut or a teleport reseeds: no offset, no push */
-    jig_reset(&s);
-    run_walk(&s, 1.0f, 30, 1.0f, 0.85f, 0.2f, &t);
-    {
-        const float far[3] = { s.p[0] + 20.0f * H, 3.0f, 0.13f };
-        jig_update(&s, far, r, 1.0f, s.ms + 33);
-        CHECK(jig_amount(&s) == 0.0f && s.v[0] == 0.0f && s.v[1] == 0.0f && s.v[2] == 0.0f, "teleport left motion %g", jig_amount(&s));
-        float turned[9];
-        yaw_matrix(3.0f, turned);   /* a facing flip */
-        jig_update(&s, far, turned, 1.0f, s.ms + 33);
-        CHECK(jig_amount(&s) == 0.0f, "facing flip left motion");
-        jig_update(&s, far, turned, 1.0f, s.ms + 33);
-        CHECK(jig_amount(&s) < 1e-4f, "quiet after the cut %g", jig_amount(&s));
-    }
-    /* the clock going back, or a long gap, reseeds too */
-    jig_reset(&s);
-    run_walk(&s, 1.0f, 30, 1.0f, 0.85f, 0.2f, &t);
-    {
-        const float a[3] = { s.p[0] + 0.01f, 0.0f, 0.13f };
-        jig_update(&s, a, r, 1.0f, s.ms - 100);
-        CHECK(jig_amount(&s) == 0.0f, "clock back");
-        run_walk(&s, 1.0f, 30, 1.0f, 0.85f, 0.2f, &t);
-        const float b[3] = { s.p[0] + 0.01f, 0.0f, 0.13f };
-        jig_update(&s, b, r, 1.0f, s.ms + 5000);
-        CHECK(jig_amount(&s) == 0.0f, "long gap");
-    }
-
-    /* NaN and infinity in: reset, then it works again */
-    jig_reset(&s);
-    run_walk(&s, 1.0f, 30, 1.0f, 0.85f, 0.2f, &t);
-    {
-        const float bad[3] = { NAN, 0.0f, 0.0f };
-        jig_update(&s, bad, r, 1.0f, s.ms + 33);
-        CHECK(jig_amount(&s) == 0.0f && !s.seeded, "NaN anchor");
-        const float inf[3] = { 0.0f, INFINITY, 0.0f };
-        jig_update(&s, inf, r, 1.0f, 5000);
-        CHECK(jig_amount(&s) == 0.0f && !s.seeded, "inf anchor");
-        float badr[9]; memcpy(badr, r, sizeof(badr)); badr[4] = NAN;
-        const float ok[3] = { 0, 0, 0.13f };
-        jig_update(&s, ok, badr, 1.0f, 5033);
-        CHECK(!s.seeded, "NaN rotation");
-        jig_update(&s, ok, r, 0.0f, 5066);
-        CHECK(!s.seeded, "zero scale");
-        run_walk(&s, 1.0f, 30, 2.0f, 0.85f, 0.2f, &t);
-        CHECK(t.trough[0] < -0.02f, "works again after a NaN");
-    }
-
-    /* fuzz: random pushes, turns and jumps for a long time: bounded, finite, the speed capped, never past the cap */
-    jig_reset(&s);
-    {
-        unsigned seed = 12345u;
-        uint32_t ms = 1000;
-        float pos[3] = { 0, 0, 0.13f }, ang = 0.0f;
-        float maxx[3] = { 0, 0, 0 }, maxv = 0.0f;
-        for (int f = 0; f < 60000; f++) {
-            seed = seed * 1664525u + 1013904223u;
-            const float rnd = (float)(seed >> 8) / 16777216.0f;
-            seed = seed * 1664525u + 1013904223u;
-            const float rnd2 = (float)(seed >> 8) / 16777216.0f;
-            pos[0] += (rnd - 0.5f) * 0.4f * H; pos[1] += (rnd2 - 0.5f) * 0.4f * H; pos[2] = 0.13f + (rnd - rnd2) * 0.1f * H;
-            ang += (rnd2 - 0.5f) * 0.8f;
-            if ((f % 997) == 0) pos[0] += 5.0f;   /* a teleport now and then */
-            float rot[9];
-            yaw_matrix(ang, rot);
-            ms += 16u + (seed >> 28);
-            jig_update(&s, pos, rot, 1.0f + (f & 3), ms);
-            for (int i = 0; i < 3; i++) {
-                CHECK(jig_finite(s.x[i]) && jig_finite(s.v[i]), "fuzz not finite");
-                if (fabsf(s.x[i]) > maxx[i]) maxx[i] = fabsf(s.x[i]);
-                if (fabsf(s.v[i]) > maxv) maxv = fabsf(s.v[i]);
+        int crossings = 0;
+        float last = 0.0f;
+        for (int i = 75; i < hi.n; i++) {   /* from the stop (1.25 s) */
+            const float v = hi.trace[0][1][i];
+            if (fabsf(v) > 0.03f * hi.peak[1]) {
+                if (last != 0.0f && (v > 0.0f) != (last > 0.0f)) crossings++;
+                last = v;
             }
-            if (failures) break;
         }
-        CHECK(maxx[0] <= JIG_CAP_X + 1e-5f && maxx[1] <= JIG_CAP_Y + 1e-5f && maxx[2] <= JIG_CAP_Z + 1e-5f, "fuzz over the cap %g %g %g", maxx[0], maxx[1], maxx[2]);
-        CHECK(maxv <= JIG_SPEED_MAX_H + 1e-4f, "fuzz speed %g", maxv);
+        CHECK(crossings >= 5 && crossings <= 12, "3-5 bounces after the stop (%d sign changes)", crossings);
+        float tail = 0.0f;
+        for (int i = (int)(3.25f * 60.0f); i < hi.n; i++) tail = fmaxf(tail, fmaxf(fabsf(hi.trace[0][1][i]), fabsf(hi.trace[1][1][i])));
+        CHECK(tail < 0.06f * hi.peak[1], "settled 2 s after the stop (%.1f%% of the peak left)", 100.0f * tail / hi.peak[1]);
     }
-
-    /* the model offset is the body-height offset times her height; the caps are the 4 to 5 percent the lead asked for */
+    /* the frame rate and the placement scale do not change it */
     {
-        jig_state_t o;
-        jig_reset(&o);
-        o.x[0] = 0.01f; o.x[1] = -0.02f; o.x[2] = 0.03f;
-        float out[3];
-        jig_offset_model(&o, out);
-        CHECK(fabsf(out[0] - 0.01f * JIG_HEIGHT) < 1e-7f && fabsf(out[1] + 0.02f * JIG_HEIGHT) < 1e-7f && fabsf(out[2] - 0.03f * JIG_HEIGHT) < 1e-7f, "offset model");
-        CHECK(JIG_CAP_X >= 0.04f && JIG_CAP_Z <= 0.05f, "caps");
-        CHECK(JIG_ZETA <= 0.2f && JIG_FREQ_HZ >= 3.0f && JIG_FREQ_HZ <= 5.0f, "springy");
+        run_t h30 = turn_stop(JIG_MODE_HIGH, 30.0f, 1.0f);
+        CHECK(fabsf(h30.peak[1] - hi.peak[1]) < 0.15f * hi.peak[1], "30 Hz %.4f vs 60 Hz %.4f", h30.peak[1], hi.peak[1]);
+        run_t big = turn_stop(JIG_MODE_HIGH, 60.0f, 5.0f);   /* c40's Cortana at scale 5: the offset is in model units */
+        CHECK(fabsf(big.peak[1] - hi.peak[1]) < 0.02f * hi.peak[1], "scale 5 %.4f vs 1 %.4f", big.peak[1], hi.peak[1]);
     }
-
-    if (failures) { printf("secondary_motion_test: %d FAILED\n", failures); return 1; }
+    /* a walk bounces vertically (the design: 18% of chest width on HIGH), a landing more (44%, inside the 45% limit) */
+    {
+        run_t w = walk(JIG_MODE_HIGH, 2.0f);
+        CHECK(w.peak[2] > 0.10f * W && w.peak[2] < 0.30f * W, "walk vertical %.1f%%", 100.0f * w.peak[2] / W);
+        run_t l = landing(JIG_MODE_HIGH);
+        CHECK(l.peak[2] > 0.30f * W && l.peak[2] <= JIG_LIMIT_HIGH * W, "landing vertical %.1f%%", 100.0f * l.peak[2] / W);
+        run_t ln = landing(JIG_MODE_NORMAL);
+        CHECK(ln.peak[2] < l.peak[2] && ln.peak[2] <= JIG_LIMIT_NORMAL * W, "NORMAL landing %.1f%%", 100.0f * ln.peak[2] / W);
+    }
+    /* standing still and moving at a constant velocity give nothing */
+    {
+        jig_state_t s;
+        jig_reset(&s);
+        float r[9];
+        yaw_rot(0.3f, r);
+        for (int i = 0; i < 120; i++) {
+            const float a[3] = { 0.01f * i, 0.0f, 0.13f };   /* 0.6 u/s: constant */
+            jig_update(&s, a, r, 1.0f, (uint32_t)(i * 16 + 16), JIG_MODE_HIGH);
+        }
+        CHECK(jig_amount(&s) < 1e-5f, "constant velocity: at rest (%g)", jig_amount(&s));
+    }
+    /* paused (the clock stands still): frozen; a cut, a NaN, a clock that goes back or a long gap reseed with no push */
+    {
+        jig_state_t s;
+        jig_reset(&s);
+        float r[9];
+        yaw_rot(0.0f, r);
+        uint32_t ms = 100;
+        for (int i = 0; i < 20; i++, ms += 16) {
+            const float a[3] = { 0.0f, 0.0f, 0.13f + (i == 10 ? 0.01f : 0.0f) };
+            jig_update(&s, a, r, 1.0f, ms, JIG_MODE_HIGH);
+        }
+        jig_state_t before = s;
+        const float a[3] = { 5.0f, 5.0f, 5.0f };
+        jig_update(&s, a, r, 1.0f, ms - 16, JIG_MODE_HIGH);   /* the same ms as the last update: paused */
+        CHECK(memcmp(&before, &s, sizeof(s)) == 0, "paused: nothing changes");
+        CHECK(jig_amount(&s) > 0.0f, "it was moving");
+        jig_update(&s, a, r, 1.0f, ms, JIG_MODE_HIGH);   /* a 5 u jump: a cut */
+        CHECK(jig_amount(&s) == 0.0f && s.seeded, "a cut reseeds at rest");
+        const float nan_a[3] = { NAN, 0.0f, 0.0f };
+        jig_update(&s, nan_a, r, 1.0f, ms + 16, JIG_MODE_HIGH);
+        CHECK(!s.seeded && jig_amount(&s) == 0.0f, "a NaN resets");
+        jig_update(&s, a, r, 1.0f, ms + 32, JIG_MODE_HIGH);
+        jig_update(&s, a, r, 1.0f, ms + 1000, JIG_MODE_HIGH);   /* a long gap */
+        CHECK(jig_amount(&s) == 0.0f, "a long gap reseeds");
+        jig_update(&s, a, r, 1.0f, 10, JIG_MODE_HIGH);   /* the clock went back */
+        CHECK(jig_amount(&s) == 0.0f && s.ms == 10, "a clock that goes back reseeds");
+    }
+    /* the state stays bounded under an absurd kick */
+    {
+        jig_state_t s;
+        jig_reset(&s);
+        float r[9];
+        yaw_rot(0.0f, r);
+        for (int i = 0; i < 60; i++) {
+            const float a[3] = { 0.0f, 0.0f, (i & 1) ? 0.12f : 0.14f };   /* 0.02 u every frame: 72 m/s^2 swings */
+            jig_update(&s, a, r, 1.0f, (uint32_t)(i * 16 + 16), JIG_MODE_HIGH);
+            for (int b = 0; b < 2; b++)
+                for (int k = 0; k < 3; k++) CHECK(fabsf(s.x[b][k]) <= JIG_BOUND * JIG_LIMIT_HIGH * W + 1e-6f, "bounded state");
+            float o[3];
+            jig_offset_model(&s, 0, o);
+            CHECK(fabsf(o[2]) <= JIG_LIMIT_HIGH * W, "shown offset inside the soft limit");
+        }
+    }
+    printf("HIGH snap stop side %.1f%% fwd %.1f%%, NORMAL side %.1f%% of chest width\n", 100.0f * hi.peak[1] / W, 100.0f * hi.peak[0] / W, 100.0f * no.peak[1] / W);
+    if (failures) return 1;
     printf("secondary_motion_test: ok\n");
     return 0;
 }

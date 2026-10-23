@@ -400,14 +400,27 @@ int main(void) {
     assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && !m.video.armour_detail);
     tap(&m, INPUT_RIGHT);
     assert(m.video.armour_detail);
-    tap(&m, INPUT_DOWN);   /* CHEST MOTION: Cortana's chest spring, on / off; ON by default, no QUALITY preset sets it */
-    assert(m.video_row == 4 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 5 && video_tab_rows[VIDEO_TAB_OBJECTS][4] == VROW_CHEST_MOTION && m.video.chest_motion);
+    tap(&m, INPUT_DOWN);   /* CHEST MOTION: Cortana's chest springs, OFF / NORMAL / HIGH (v33); HIGH by default, no QUALITY preset sets it */
+    assert(m.video_row == 4 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 5 && video_tab_rows[VIDEO_TAB_OBJECTS][4] == VROW_CHEST_MOTION &&
+           m.video.chest_motion == VIDEO_CHEST_HIGH && VIDEO_CHEST_COUNT == 3);
     {
         const int before = video_preset_of(&m.video);
-        assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && !m.video.chest_motion && video_preset_of(&m.video) == before);   /* never reads CUSTOM */
-        for (int p = 0; p < VIDEO_PRESETS; p++) { video_t t = m.video; video_apply_preset(&t, p); assert(!t.chest_motion); }   /* a preset leaves it alone */
-        tap(&m, INPUT_RIGHT);
-        assert(m.video.chest_motion);
+        assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.video.chest_motion == VIDEO_CHEST_HIGH);   /* the top: right stops */
+        assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && m.video.chest_motion == VIDEO_CHEST_NORMAL && video_preset_of(&m.video) == before);   /* never reads CUSTOM */
+        tap(&m, INPUT_LEFT);
+        assert(m.video.chest_motion == VIDEO_CHEST_OFF && tap(&m, INPUT_LEFT) == MENU_SILENT);
+        for (int p = 0; p < VIDEO_PRESETS; p++) { video_t t = m.video; video_apply_preset(&t, p); assert(t.chest_motion == VIDEO_CHEST_OFF); }   /* a preset leaves it alone */
+        tap(&m, INPUT_ACCEPT); tap(&m, INPUT_ACCEPT);   /* A steps up */
+        assert(m.video.chest_motion == VIDEO_CHEST_HIGH);
+        tap(&m, INPUT_ACCEPT);   /* and wraps */
+        assert(m.video.chest_motion == VIDEO_CHEST_OFF);
+        tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);
+        assert(m.video.chest_motion == VIDEO_CHEST_HIGH);
+        m.video.chest_motion = 7; menu_sanitize(&m);
+        assert(m.video.chest_motion == VIDEO_CHEST_HIGH);
+        m.video.chest_motion = -2; menu_sanitize(&m);
+        assert(m.video.chest_motion == VIDEO_CHEST_OFF);
+        m.video.chest_motion = VIDEO_CHEST_HIGH;
     }
     /* REFLECTIONS: wall, distance, vehicle, armour */
     tap(&m, INPUT_TAB_NEXT);

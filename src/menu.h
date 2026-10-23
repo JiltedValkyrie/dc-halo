@@ -44,8 +44,8 @@ typedef struct {
     int anti_aliasing;    /* VIDEO_AA_*: OpenCE port display.anti_aliasing; 2X is the PVR's horizontal supersample (level.c level_pvr_fsaa). QUALITY
                            * sets 2X on every preset (the user's ruling 2026-10-20, Performance included 2026-10-20); applied when a level starts, like the resolution */
     int frame_rate;       /* FRAME RATE (VIDEO_FPS_*): 0 = 30 CAP (the default, OpenCE's rate), 1 = UNCAPPED. Not a QUALITY knob (no preset sets it). HALOCFG v34: byte 319 bit 7. level.c video_apply_options -> frame_pace.h */
-    int chest_motion;     /* CHEST MOTION: Cortana's chest spring (src/secondary_motion.h, level.c jig_prepare); ON by default. Not a QUALITY knob: no preset sets it and
-                           * changing it never reads CUSTOM (the user's ruling 2026-10-22, "ON like the others"). Stored in bit 1 of the ARMOUR DETAIL byte (HALOCFG v30) */
+    int chest_motion;     /* CHEST MOTION, VIDEO_CHEST_*: Cortana's chest springs (src/secondary_motion.h JIG_MODE_*, level.c jig_prepare); HIGH by default (the user
+                           * 2026-10-22, "full DOA2"). Not a QUALITY knob: no preset sets it and changing it never reads CUSTOM. Bits 1-2 of the ARMOUR DETAIL byte (HALOCFG v35) */
     int armour_detail;    /* the Chief's detail map (OpenCE soso detail on his armour and first person hands, level.c draw_hero_detail); QUALITY: Performance
                            * off, Balanced and up on (the user's ruling 2026-10-21). Inside DETAIL DISTANCE like every detail layer */
 } video_t;
@@ -135,6 +135,10 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_LIGHTING_LIGHTS_FULL 3   /* LIGHTS with no cap on the walls a lamp lights (the Xtreme preset; user ruling 2026-10-21; HALOCFG v26) */
 #define VIDEO_LIGHTING_COUNT 4
 #define VIDEO_LIGHTING_DEFAULT VIDEO_LIGHTING_LIGHTMAP
+#define VIDEO_CHEST_OFF 0      /* CHEST MOTION values (= secondary_motion.h JIG_MODE_*): off, NORMAL (realistic), HIGH (the exaggerated one, the default) */
+#define VIDEO_CHEST_NORMAL 1
+#define VIDEO_CHEST_HIGH 2
+#define VIDEO_CHEST_COUNT 3
 #define VIDEO_SHADOW_COUNT 13
 #define VIDEO_SHADOW_CAST 4         /* "16 CAST" */
 #define VIDEO_SHADOW_VOLUME_4 5     /* "4 VOLUME": the Balanced preset's (HALOCFG v24) */
