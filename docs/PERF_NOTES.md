@@ -993,7 +993,7 @@ Undo: revert convert_bsp split (CELL_MAX_EXTENT = 1e9) and rebuild bsp; fog: `cl
 
 ## 2026-10-20 Slice G1 (A + B.1 + B.4 + C.1), dev image NOT built yet, boot pending
 
-Plan: `C:\Users\jilte\.claude\plans\need-create-plan-to-snazzy-quiche.md`. All pixel-identical [N]. No OpenCE behaviour touched; OpenCE draws
+Plan: the quiche plan (kept outside the repo). All pixel-identical [N]. No OpenCE behaviour touched; OpenCE draws
 objects with Xbox vertex shaders, the PVR has none, so these are SH4 arithmetic skips only.
 
 - A.1 VERBOSE text rebuilt every 15 frames (`vb_row` cache, `draw_verbose` wrapper). Did not switch to integer tenths: the cache already cuts the
