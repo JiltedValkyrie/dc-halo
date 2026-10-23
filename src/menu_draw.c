@@ -493,7 +493,7 @@ static void page_controls(page_t *p, const menu_t *m) {
     c.name = labels[m->controls_row];
     c.value = values[m->controls_row];
     c.adjustable = c.value != NULL;
-    c.note = notes[m->controls_row];
+    c.note = m->controls_row == 0 && m->controls.scheme == SCHEME_DUAL_STICK ? "Needs a 2nd analog stick: a standard pad has none." : notes[m->controls_row];   /* real-hardware report 2026-10-23: the look was dead on a one-stick pad */
     if (m->controls_row == 1) { c.options = on_off; c.option_count = 2; c.option_current = !!m->controls.invert_y; }
     card_draw(p, &c);
     footer(p, hints_adjust, 2, NULL, 0);
