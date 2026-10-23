@@ -69,6 +69,23 @@ int main(int argc, char **argv) {
     sink.rect(sink.user, -5, -5, 3, 3, 0xffffffffu);   /* wholly outside: untouched */
     CHECK(pixel[0] == 0x1234);
 
+    /* an opaque rect fills every pixel it covers and no other, at every start alignment and width (the SH4ZAM 8 byte body, the head and the tail) */
+    static uint16_t strip[3 * 128] __attribute__((aligned(32)));
+    menu_frame_t strip_frame = { strip, 128, 3, 0, 0, 0, 0, 0 };
+    mw_sink_t strip_sink;
+    menu_frame_sink(&strip_sink, &strip_frame);
+    for (int x = 0; x < 12; x++)
+        for (int w = 1; w <= 70; w++) {
+            for (int i = 0; i < 3 * 128; i++) strip[i] = 0x1111;
+            strip_sink.rect(strip_sink.user, x, 1, w, 1, 0xff102030u);
+            const uint16_t solid = menu_argb4444(0xff102030u);
+            for (int i = 0; i < 3 * 128; i++) {
+                const int row = i / 128, col = i % 128;
+                const uint16_t expect = row == 1 && col >= x && col < x + w ? solid : 0x1111;
+                if (strip[i] != expect) { fprintf(stderr, "fill mismatch at x %d w %d pixel %d,%d: %04x want %04x\n", x, w, col, row, strip[i], expect); return 2; }
+            }
+        }
+
     /* the glow is the PVR's: a sink with a glow callback gets it and no rect of that area; one without draws a plain rect; the accent bar stays a rect */
     mw_sink_t with = { NULL, g_rect, g_text, g_width, g_glow }, without = { NULL, g_rect, g_text, g_width, NULL };
     glow_calls = glow_rects = 0;
