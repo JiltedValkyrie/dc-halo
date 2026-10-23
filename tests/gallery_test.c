@@ -39,11 +39,23 @@ int main(void) {
     unsigned cortanas = 0;
     for (unsigned i = 0; i < GALLERY_ENTRIES; i++) {
         const gallery_entry_t *e = &gallery_catalog[i];
-        CHECK(e->maps && !(e->maps >> MAP_COUNT), "%s maps", e->label);
+        CHECK((e->maps || gallery_entry_is_egg(i)) && !(e->maps >> MAP_COUNT), "%s maps", e->label);   /* the Halo 2 egg is on no map: it is built into gallery.pak */
         CHECK(!e->alt == !e->alt_maps, "%s alt", e->label);
         CHECK(e->tab == GALLERY_TAB_ENEMY || e->sub == 0, "%s sub", e->label);
         CHECK(strlen(e->label) < 24, "%s label width", e->label);
         if (strstr(e->tag, "cortana\\")) cortanas++;
+    }
+    {   /* the egg: the last HEROES row, one only, blank until revealed, then its own name; no other entry is blank */
+        unsigned eggs = 0, last_hero = 0;
+        for (unsigned i = 0; i < GALLERY_ENTRIES; i++) {
+            if (gallery_entry_is_egg(i)) {
+                eggs++;
+                CHECK(gallery_catalog[i].tab == GALLERY_TAB_HEROES && !strcmp(gallery_entry_label(i, 0), "") && !strcmp(gallery_entry_label(i, 1), "MASTER CHIEF (HALO 2)"), "the egg's label");
+            } else CHECK(!strcmp(gallery_entry_label(i, 0), gallery_catalog[i].label), "%s keeps its label", gallery_catalog[i].label);
+            if (gallery_catalog[i].tab == GALLERY_TAB_HEROES) last_hero = i;
+        }
+        CHECK(eggs == 1 && gallery_entry_is_egg(last_hero), "one egg, the last of the HEROES list");
+        CHECK(!gallery_entry_is_egg((unsigned)GALLERY_ENTRIES) && !gallery_entry_is_egg(0), "lookup bounds");
     }
     CHECK(cortanas == 1, "one Cortana entry (the Halo 2 model, user ruling 2026-10-22): %u", cortanas);
 

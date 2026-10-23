@@ -123,6 +123,16 @@ class AnimationTests(unittest.TestCase):
         self.assertIn("static int gallery_shadow = GALLERY_SHADOW_DEFAULT;", LEVEL)
         self.assertIn('val = "NEEDS THE FLOOR"', function("gallery_hud_draw"))   # greyed with a reason when the floor is off
 
+    def test_the_halo_2_egg_is_a_blank_last_row_until_the_first_a(self):
+        picker = function("gallery_picker_draw")
+        self.assertIn("gallery_entry_label(list[i], gallery_egg_revealed)", picker)
+        self.assertIn("gallery_entry_is_egg(list[i]) && !gallery_egg_revealed", picker)
+        gallery = function("level_gallery")
+        self.assertIn("if (gallery_entry_is_egg(list[row])) gallery_egg_revealed = 1;", gallery)
+        self.assertIn("gallery_egg_revealed = 0;", gallery)   # blank again on every visit; a RAM flag, never saved
+        self.assertIn("gallery_entry_label(list[row], gallery_egg_revealed)", gallery)   # the VMU does not say his name before the A
+        self.assertNotIn("gallery_egg_revealed", (ROOT / "src/settings.c").read_text(encoding="utf-8"))
+
     def test_floor(self):
         """The FLOOR (user 2026-10-22): on by default, a flat disc at the bottom of the model's box, in the opaque list after the backdrop, only while the eye is
         above it, a MORE row that toggles it."""

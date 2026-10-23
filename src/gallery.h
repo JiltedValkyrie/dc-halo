@@ -92,8 +92,15 @@ static const gallery_entry_t gallery_catalog[] = {
     { GALLERY_TAB_PROPS, 0, "HOLO HALO CONTROL", "levels\\b40\\devices\\holo halo control\\holo halo control", NULL, 0x090u, 0x000u },
     { GALLERY_TAB_PROPS, 0, "HOLO SOLAR SYSTEM", "levels\\b40\\devices\\holo halo solar system\\holo halo solar system", NULL, 0x090u, 0x000u },
     { GALLERY_TAB_PROPS, 0, "CORTANA CHIP", "scenery\\cortana_chip\\cortana_chip", NULL, 0x291u, 0x000u },
+    /* The user's easter egg (docs/plans/DREAMCAST_MAGIC.md "The Halo 2 Master Chief"): the LAST row of the HEROES list with a BLANK label until the first A on it, built
+     * from her Halo 2 disc by build_gallery.py (no map of the Halo CE disc holds him: maps 0, loaded from gallery.pak by his catalog index). */
+    { GALLERY_TAB_HEROES, 0, "MASTER CHIEF (HALO 2)", "characters\\masterchief_h2\\masterchief_h2", NULL, 0x000u, 0x000u },
 };
 #define GALLERY_ENTRIES (sizeof(gallery_catalog) / sizeof(gallery_catalog[0]))
+#define GALLERY_EGG_TAG "characters\\masterchief_h2\\masterchief_h2"
+/* The easter egg row: its label is blank (and its value empty) until it is revealed; revealed = the first A on it, kept in RAM until she leaves DREAMCAST MAGIC. */
+static inline int gallery_entry_is_egg(unsigned index) { return index < GALLERY_ENTRIES && !strcmp(gallery_catalog[index].tag, GALLERY_EGG_TAG); }
+static inline const char *gallery_entry_label(unsigned index, int revealed) { return gallery_entry_is_egg(index) && !revealed ? "" : gallery_catalog[index].label; }
 #define GALLERY_TAB_MAX 16   /* the most entries one tab (or ENEMY sub-tab) has, with room */
 
 /* The entries of one tab (and sub-tab), in catalog order: writes up to cap indices, returns the count. */
