@@ -140,7 +140,8 @@ class AnimationTests(unittest.TestCase):
         self.assertLess(frame.index("gallery_model_pass(1);"), frame.index("gallery_bump_pass();"))   # after the model, in the translucent list
         self.assertLess(frame.index("gallery_bump_pass();"), frame.index("pvr_list_finish();", frame.index("gallery_bump_pass();")))
         bump = function("gallery_bump_pass")
-        for text in ("if (!gallery_has_bump || !gallery_bump_count", "GALLERY_KEY_TO_LIGHT", "bump_pass_on = 1;", "draw_regions(m, 0, 1, pl->variant);", "bump_pass_on = 0;"):
+        for text in ("if (!gallery_has_bump || !gallery_bump_on || !gallery_bump_count", "GALLERY_KEY_TO_LIGHT", "emit_z_scale = GALLERY_BUMP_Z_BIAS;",
+                     "draw_tier = gallery_tier();", "bump_pass_on = 1;", "draw_regions(m, 0, 1, pl->variant);", "bump_pass_on = 0;"):
             self.assertIn(text, bump, text)
         self.assertIn("gallery_bump_params(w[0], w[1], w[2], uv0, uv1, uv2, bump_light_world, &packed)", function("draw_part"))
         self.assertIn("pvr_prim(&t->detail_mul, sizeof(t->detail_mul));", function("draw_bump_part"))   # the BSP detail layer's native bump header
@@ -150,6 +151,41 @@ class AnimationTests(unittest.TestCase):
         header = (ROOT / "src/gallery.h").read_text(encoding="utf-8")
         self.assertIn("#define GALLERY_BUMP_STRENGTH 0.65f", header)
         self.assertEqual(len(re.findall(r"bump_entry_of\[", function("gallery_bump_prepare"))), 2)
+
+    def test_bump_toggle_and_the_depth_rung(self):
+        """MORE > BUMP (user 2026-10-23, "I cannot tell whether the bump map is working"): ON by default, OFF skips the pass, the row says NO VRAM when the texels
+        did not fit. The pass has its own rung of the model depth ladder: a separate triangle over the base pass's strips tied at 1.0 (env_reflect.h)."""
+        gallery = function("level_gallery")
+        self.assertIn("case GUI_BUMP: if (gallery_has_bump) gallery_bump_on = !gallery_bump_on; break;", gallery)
+        self.assertIn("static int gallery_bump_on = 1;", LEVEL)
+        self.assertIn("gallery_bump_on = 1;", function("gallery_load_entry"))   # on again for every model
+        hud = function("gallery_hud_draw")
+        self.assertIn('label_text = "BUMP";', hud)
+        self.assertIn('val = "NO VRAM"', hud)
+        bump = function("gallery_bump_pass")
+        self.assertLess(bump.index("emit_z_scale = GALLERY_BUMP_Z_BIAS;"), bump.index("draw_regions(m, 0, 1, pl->variant);"))
+        self.assertLess(bump.index("draw_regions(m, 0, 1, pl->variant);"), bump.index("emit_z_scale = 1.0f;"))
+        self.assertIn("#define GALLERY_BUMP_Z_BIAS 1.0012f", (ROOT / "src/env_reflect.h").read_text(encoding="utf-8"))
+        self.assertIn("#define GALLERY_BUMP_STRENGTH 0.65f", (ROOT / "src/gallery.h").read_text(encoding="utf-8"))   # unchanged: the decoded normals already modulate the frame by 17 % (1 sigma, key at 45 degrees)
+        help_page = function("gallery_help_draw")
+        for text in ("BUMP: HIS XBOX NORMAL MAP", "MORE > BUMP COMPARES"):
+            self.assertIn(text, help_page, text)
+        # ws_part stops at once when the shadow mesh is full (the Halo 2 Chief fills it in his first part)
+        self.assertIn("if (ws_cur->full) return;", function("ws_part"))
+
+    def test_detail_row_picks_the_tier(self):
+        """MORE > DETAIL (the Halo 2 Chief only; user 2026-10-23, 15 fps): MEDIUM by default = Fidelity's geometry, HIGH = Xtreme's; every other model stays Xtreme."""
+        self.assertIn("#define GALLERY_ROW_DETAIL 16u", LEVEL)
+        self.assertIn("static unsigned gallery_tier(void) { return gallery_has_detail ? gallery_detail_tier(gallery_detail) : MODEL_TIER_XTREME; }", LEVEL)
+        self.assertIn("case GUI_DETAIL: if (gallery_has_detail) gallery_detail = gallery_detail_step(gallery_detail); break;", function("level_gallery"))
+        load = function("gallery_load_entry")
+        for text in ("gallery_has_detail = row ? (row->flags & GALLERY_ROW_DETAIL) != 0 : 0;", "gallery_detail = GALLERY_DETAIL_DEFAULT;", "gallery_ui.has_detail = gallery_has_detail;"):
+            self.assertIn(text, load, text)
+        model_pass = function("gallery_model_pass")
+        self.assertIn("draw_tier = gallery_tier();", model_pass)
+        self.assertIn("q->tier = gallery_tier();", model_pass)   # the ARMOUR DETAIL layer follows the tier
+        self.assertNotIn("MODEL_TIER_XTREME", model_pass)
+        self.assertIn('label_text = "DETAIL";', function("gallery_hud_draw"))
 
     def test_chest_row_is_f2s_age_live(self):
         gallery = function("level_gallery")
@@ -448,7 +484,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("#define NEAR_Z_WORLD 0.0625f", LEVEL)   # the game's near plane is unchanged
         self.assertIn("gallery_probe(gallery_eye(&gallery_cam), gallery_forward(&gallery_cam));", function("level_gallery"))
         probe = function("gallery_probe")
-        self.assertIn("model_tier_geom(&m->tier, perm, MODEL_TIER_XTREME, g, m->geoms)", probe)   # the geometry draw_regions draws
+        self.assertIn("model_tier_geom(&m->tier, perm, gallery_tier(), g, m->geoms)", probe)   # the geometry draw_regions draws
         self.assertIn("PART_CINEMATIC_ONLY", probe)
 
     def test_highest_texture(self):

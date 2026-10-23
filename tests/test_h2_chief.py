@@ -83,26 +83,60 @@ class Entry(unittest.TestCase):
         self.assertEqual(labels[1:], ["H2 CHIEF L1", "H2 CHIEF L2", "H2 CHIEF L3", "H2 CHIEF L4", "H2 CHIEF FP ARMS", "H2 CHIEF FP BODY",
                                       "H2 SMG L1", "H2 SMG L2"])
         import build_gallery as bg
-        self.assertEqual(self.items[0][4]["row_flags"], bg.ROW_ANIMS | bg.ROW_START_FIRST | bg.ROW_BUMP)
+        self.assertEqual(self.items[0][4]["row_flags"], bg.ROW_ANIMS | bg.ROW_START_FIRST | bg.ROW_BUMP | bg.ROW_DETAIL)   # DETAIL: MEDIUM / HIGH
         self.assertTrue(all(it[4]["row_flags"] == bg.ROW_HIDDEN and it[0]["index"] == 0xFFFF for it in self.items[1:]))
         self.assertEqual(self.items[0][4]["triangles"], 3086 - 44 + 2 * 690)   # the emblem left out, two SMGs
         total = sum(len(it[3]) + sum(len(e[8]) for e in it[5].values()) + sum(len(b) for _, b in it[4]["anims"]) for it in self.items)
         self.assertEqual(self.items[0][6], {})   # no raw 16 bit upgrade: every base map VQ (the viewer's VRAM pool, lead 2026-10-22)
         import convert_bitmaps as cbm
-        for key in (hc.ID_DIFFUSE, hc.ID_SMG):
-            self.assertTrue(self.items[0][5][key][6] & cbm.F_VQ)
-        self.assertEqual(self.items[0][5][hc.ID_DIFFUSE][3], 512)   # the 512 side kept
+        self.assertTrue(self.items[0][5][hc.ID_SMG][6] & cbm.F_VQ)   # the SMG's map stays VQ
+        # his own 512 px map is raw 565 with its mip chain (hc.CHIEF_DIFFUSE_RAW, her "the texture looks low resolution"): 683 KB, not the 87 KB VQ
+        diffuse = self.items[0][5][hc.ID_DIFFUSE]
+        self.assertEqual(bool(diffuse[6] & cbm.F_VQ), not hc.CHIEF_DIFFUSE_RAW)
+        self.assertEqual(diffuse[3], 512)   # the 512 side kept
+        if hc.CHIEF_DIFFUSE_RAW:
+            self.assertGreater(len(diffuse[8]), 680 * 1024)
+        maps_kb = sum(len(e[8]) for e in self.items[0][5].values()) / 1024
+        self.assertLess(maps_kb, 1000)   # the viewer's ~1.24 MB pool: Chief 683 + SMG 23 + detail and spheres 126 + bump 160 (lead 2026-10-22: 1141 + 160 did not fit)
         self.assertLess(total, 2 * 1048576)
 
     def test_model_blob(self):
         blob = self.items[0][3]
         self.assertEqual(blob[:4], b"DCMD")
         nodes, markers, regions, perms, shaders, geoms, parts, version = struct.unpack_from("<8H", blob, 4)
-        self.assertEqual((nodes, markers, regions, perms, shaders, geoms, version), (33, 0, 1, 1, 3, 1, 2))
-        self.assertEqual(parts, 4 + 2)   # armour, visor, two SMGs, the visor's 4x and 16x alternatives
+        self.assertEqual((nodes, markers, regions, perms, shaders, geoms, version), (33, 0, 1, 1, 3, 2, 2))   # two geometries: HIGH, MEDIUM
+        self.assertEqual(parts, 2 * (4 + 2))   # each: armour, visor, two SMGs; then the visor's 4x and 16x alternatives (HIGH's, MEDIUM's)
         env_off, env_count = struct.unpack_from("<II", blob, 80)
         self.assertEqual(env_count, 3)
         self.assertLess(self.items[0][4]["dropped_third_weight"], 0.11)
+
+    def test_medium_geometry_and_the_tier_table(self):
+        """MORE > DETAIL: geometry 0 = HIGH (his top level + the SMG's top), geometry 1 = MEDIUM (level 4 + the SMG's level 2); the tier table sends Balanced and Fidelity
+        to MEDIUM and Xtreme to HIGH (model_tier.h, words 3), no far switch; the visible row's counts are HIGH's."""
+        blob = self.items[0][3]
+        offs = struct.unpack_from("<9I", blob, 36)
+        geoms_off, parts_off = offs[5], offs[6]
+        g = [struct.unpack_from("<HH", blob, geoms_off + 8 * i) for i in range(2)]
+        self.assertEqual(g, [(0, 4), (4, 4)])
+        parts = [struct.unpack_from("<hHIIII3fHH", blob, parts_off + 40 * i) for i in range(12)]
+
+        def tris(first, count):
+            return sum(p[5] for p in parts[first:first + count]) // 3
+        self.assertAlmostEqual(tris(*g[0]), 3086 - 44 + 2 * 690, delta=8)   # HIGH: 4422 (+ the few triangles convert_models.orient doubles to fix a winding)
+        self.assertAlmostEqual(tris(*g[1]), 2124 + 2 * 494, delta=8)        # MEDIUM: 3112, 70 % of HIGH
+        self.assertLess(tris(*g[1]), 0.71 * tris(*g[0]))
+        self.assertAlmostEqual(self.items[0][4]["triangles"], tris(*g[0]), delta=8)
+        self.assertAlmostEqual(self.items[0][4]["medium_triangles"], tris(*g[1]), delta=8)
+        for first, _count in g:   # each geometry's visor links its own 4x and 16x alternatives, which live after the geometries
+            alt1, alt2 = parts[first + 1][9], parts[first + 1][10]
+            self.assertTrue(8 < alt1 <= 12 and 8 < alt2 <= 12 and alt1 != alt2, (alt1, alt2))
+            self.assertEqual(parts[alt2 - 1][5] // 3, 16 * parts[first + 1][5] // 3)   # 16x the visor's triangles
+        tier_off, tier_count = struct.unpack_from("<II", blob, 88)
+        self.assertEqual(tier_count, (3 << 16) | 1)   # one permutation, three geometries a row
+        self.assertEqual(tier_off % 4, 0)
+        self.assertEqual(struct.unpack_from("<ff", blob, tier_off), (0.0, 0.0))   # no far switch, no ladder
+        self.assertEqual(struct.unpack_from("<3h", blob, tier_off + 8), (1, 1, 0))
+        # the model_tier.h reader (src/model_tier.h model_tier_table / model_tier_geom) agrees: tests/gallery_test.c checks the same bytes
 
     def test_every_pose_through_the_runtime(self):
         cc = shutil.which(os.environ.get("CC", "gcc"))

@@ -7915,6 +7915,7 @@ static void ws_part(const model_t *m, const uint8_t *part) {
     memcpy(&vertex_count, part + 8, 4);
     memcpy(&first_index, part + 12, 4);
     memcpy(&index_count, part + 16, 4);
+    if (ws_cur->full) return;   /* a limit was hit (sm_light then returns 0 and the hero keeps its limb prisms): the rest of the mesh is walked for nothing. The Halo 2 Chief's 4253 vertices fill the 192 of SM_MAX_VERTS in the first part */
     const draw_ctx_t *c = &draw_ctx;
     const uint8_t *src = m->data + m->off[7] + first_vertex * 24;
     int loaded = -1;
@@ -7941,6 +7942,7 @@ static void ws_part(const model_t *m, const uint8_t *part) {
         }
         const float view[3] = { p.x, p.y, p.z };
         const int id = sm_vertex(ws_cur, vs, view);
+        if (id < 0 && ws_cur->full) return;   /* full: the mesh is unusable, stop transforming (the triangle walk below would only see unset ids) */
         xf_argb[i] = id < 0 ? 0xFFFFu : (uint32_t)id;
         xf_out[i] = (uint8_t)n0;
     }
@@ -18971,7 +18973,13 @@ _Static_assert(sizeof(gallery_var_t) == 48, "gallery.pak colour variant");
 #define GALLERY_ROW_HIDDEN 4u       /* never listed or loaded by the viewer (later mods) */
 #define GALLERY_BUMP_DATA_INDEX 0xF4   /* build_gallery.py BUMP_DATA_INDEX: a base map's bump texels (FMT_BUMP) under the same local id */
 #define GALLERY_ROW_BUMP 8u         /* the model has a bump map (none of the 58 catalog models does: the HELP page says so for those) */
+#define GALLERY_ROW_DETAIL 16u      /* the model holds a MEDIUM and a HIGH geometry (DCMD tier table): the DETAIL row (the Halo 2 Chief) */
 static int gallery_has_bump;
+static int gallery_has_detail;
+static int gallery_detail = GALLERY_DETAIL_DEFAULT;   /* MORE > DETAIL: GALLERY_DETAIL_MEDIUM (default) or HIGH; the default again on every load */
+static int gallery_bump_on = 1;                        /* MORE > BUMP: the Halo 2 bump pass on (default) or off; on again on every load */
+/* The near tier the viewer draws: the DETAIL row's for a model that has one, else Xtreme (the best geometry, as before). */
+static unsigned gallery_tier(void) { return gallery_has_detail ? gallery_detail_tier(gallery_detail) : MODEL_TIER_XTREME; }
 static gallery_var_t gallery_vars[GALLERY_MAX_VARIANTS];
 static int gallery_lights;   /* gallery.h LIGHTS: GALLERY_LIGHTS_KEY_FILL (default) or SUN; kept across entries */
 static unsigned gallery_var_count, gallery_var_cur;
@@ -19142,6 +19150,11 @@ static int gallery_load_entry(unsigned index) {
     gallery_var_count = gallery_var_cur = 0;
     gallery_ui.variants = 0;
     gallery_has_bump = row ? (row->flags & GALLERY_ROW_BUMP) != 0 : 0;
+    gallery_has_detail = row ? (row->flags & GALLERY_ROW_DETAIL) != 0 : 0;
+    gallery_detail = GALLERY_DETAIL_DEFAULT;
+    gallery_bump_on = 1;
+    gallery_ui.has_bump = gallery_has_bump;
+    gallery_ui.has_detail = gallery_has_detail;
     const char *tag = alt ? e->alt : e->tag;
     uint32_t head[2];
     model_t *m = NULL;
@@ -19345,7 +19358,7 @@ static void gallery_probe(shz_vec3_t eye, shz_vec3_t dir) {
         int16_t geom[2];
         memcpy(geom, m->data + m->off[2] + perm * 48 + 32, 4);
         int16_t g = geom[0] >= 0 ? geom[0] : geom[1];
-        if (m->tier.rows) g = (int16_t)model_tier_geom(&m->tier, perm, MODEL_TIER_XTREME, g, m->geoms);
+        if (m->tier.rows) g = (int16_t)model_tier_geom(&m->tier, perm, gallery_tier(), g, m->geoms);
         if (g < 0 || g >= m->geoms) continue;
         uint16_t first_part, part_count;
         memcpy(&first_part, m->data + m->off[5] + g * 8, 2);
@@ -19402,7 +19415,7 @@ static void gallery_shadow_capture(const model_t *m, const placement_t *pl, floa
 /* DREAMCAST MAGIC (dc-halo-40): the viewer's bump pass over the Halo 2 Chief and his SMG: after the model's translucent pass, in the translucent list (the bump polygons multiply the frame, GEQUAL, no depth write), only for an entry with bump
  * shaders. The pose and draw_ctx are the pass's own (built again: the translucent pass may have returned early). */
 static void gallery_bump_pass(void) {
-    if (!gallery_has_bump || !gallery_bump_count || !models || !placement_count || !xf) return;
+    if (!gallery_has_bump || !gallery_bump_on || !gallery_bump_count || !models || !placement_count || !xf) return;
     const placement_t *pl = &placements[0];
     const model_t *m = &models[pl->model];
     const float k[3] = GALLERY_KEY_TO_LIGHT;
@@ -19412,9 +19425,11 @@ static void gallery_bump_pass(void) {
     pose_cull.on = 0;
     draw_alpha = 255;
     draw_kind = 0;
-    draw_tier = MODEL_TIER_XTREME;
+    draw_tier = gallery_tier();
     bump_pass_on = 1;
+    emit_z_scale = GALLERY_BUMP_Z_BIAS;   /* its own rung of the depth ladder (env_reflect.h): separate triangles over the base pass's strips tie at 1.0, and the other layers have theirs */
     draw_regions(m, 0, 1, pl->variant);
+    emit_z_scale = 1.0f;
     bump_pass_on = 0;
     bump_parameters = 0;
     draw_tier = hero_tier;
@@ -19467,7 +19482,7 @@ static void gallery_model_pass(int translucent) {
         env_light_update(m, pl, NULL);
     }
     if (!translucent && !pose_skip) gallery_shadow_capture(m, pl, dist2);
-    draw_tier = MODEL_TIER_XTREME;
+    draw_tier = gallery_tier();
     if (!pose_skip) draw_regions(m, 0, translucent, pl->variant);
     draw_tier = hero_tier;
     if (!translucent) { prim_mod_cmd = 0; ta_mod2 = 0; }
@@ -19478,7 +19493,7 @@ static void gallery_model_pass(int translucent) {
     if (!translucent && m->detail && verts_left > 6 && !pose_skip && model_detail_count < MODEL_DETAIL_MAX) {
         const float d = shz_sqrtf(dist2) - gallery_radius;
         model_detail_queue_t *q = &model_detail_queue[model_detail_count++];
-        q->placement = 0; q->lod = 0; q->tier = MODEL_TIER_XTREME; q->skin = 0;
+        q->placement = 0; q->lod = 0; q->tier = gallery_tier(); q->skin = 0;
         if (gallery_posed) {
             memcpy(model_detail_skin[0], gallery_skin, (m->nodes < ANIM_MAX_NODES ? m->nodes : ANIM_MAX_NODES) * sizeof(anim_mat_t));
             q->skin = 1;
@@ -19698,8 +19713,9 @@ static void gallery_picker_draw(unsigned tab, unsigned sub, const uint16_t *list
 static void gallery_help_draw(const controls_map_t *map, int back) {
     char line[160], a[96];
     float y = 60;
-    rect(40, 40, 560, 330, GALLERY_PANEL_BG);
-    rect(40, 40, 3, 330, 0xff78cdf5);
+    const float page = gallery_has_bump ? 380.0f : 346.0f;   /* the Halo 2 Chief's page has more lines */
+    rect(40, 40, 560, page, GALLERY_PANEL_BG);
+    rect(40, 40, 3, page, 0xff78cdf5);
     gallery_text(GR_TITLE, 56, y - 10, "HELP"); y += 28;
     gallery_binding_pair(map, ACT_LOOK_LEFT, ACT_LOOK_RIGHT, a, sizeof(a));
     snprintf(line, sizeof(line), "ORBIT: %s", a); gallery_text(GR_HINT, 56, y, line); y += 16;
@@ -19721,12 +19737,17 @@ static void gallery_help_draw(const controls_map_t *map, int back) {
     gallery_text(GR_HINT, 56, y, "STICKS: MODEL TURNS AND SLIDES THE MODEL, THE CAMERA HOLDS STILL"); y += 16;
     gallery_text(GR_HINT, 56, y, "ANIMATIONS PLAY IN PLACE: NOTHING WALKS OFF THE SCREEN"); y += 16;
     if (!gallery_has_bump) { gallery_text(GR_HINT, 56, y, "NO BUMP MAP EXISTS FOR THIS MODEL ON THE XBOX"); y += 16; }
+    else {   /* what is drawn, honestly: the same normal map, lit by one light per triangle */
+        gallery_text(GR_HINT, 56, y, "BUMP: HIS XBOX NORMAL MAP, LIT BY THE KEY LIGHT ONE TRIANGLE AT A TIME"); y += 16;
+        gallery_text(GR_HINT, 56, y, "MORE > BUMP COMPARES; TURN HIM (D-PAD) UNDER THE KEY LIGHT"); y += 16;
+        gallery_text(GR_HINT, 56, y, "MORE > DETAIL: MEDIUM RUNS FASTER, HIGH IS HIS BEST LEVEL"); y += 16;
+    }
     y += 6;
     snprintf(line, sizeof(line), "LENS %.1f DEG   PIVOT %.3f WU   SURFACE %s   NEAR PLANE %.4f", (double)(gallery_cam.fov * 57.29578f), (double)gallery_cam.dist,
              gallery_surface >= 0.0f ? (snprintf(a, sizeof(a), "%.3f WU", (double)gallery_surface), a) : "-", (double)near_z);
     gallery_text(GR_NOTE, 56, y, line); y += 18;
     if (show_stats >= 2) { audio_music_stats_line(line, sizeof(line)); gallery_text(GR_NOTE, 56, y, line); }
-    gallery_text(GR_HINT, 56, 346, "A / B: CLOSE");
+    gallery_text(GR_HINT, 56, 40.0f + page - 24.0f, "A / B: CLOSE");
 }
 
 /* The viewer's HUD: the model's name and the panel. Unfocused it is the name, the playing animation and one hint; with the focus it is the rows. Hidden
@@ -19801,6 +19822,12 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
                 if (!gallery_floor) { val = "NEEDS THE FLOOR"; dim = 1; }
                 else snprintf(value, sizeof(value), "< %s >", gallery_shadow_names[gallery_shadow]);
                 break;
+            case GUI_ROW_BUMP:   /* the Halo 2 bump pass: ON, OFF, or the bump texels did not fit in VRAM (the plain look) */
+                label_text = "BUMP";
+                if (!gallery_bump_count) { val = "NO VRAM"; dim = 1; }
+                else val = gallery_bump_on ? "< ON >" : "< OFF >";
+                break;
+            case GUI_ROW_DETAIL: label_text = "DETAIL"; snprintf(value, sizeof(value), "< %s >", gallery_detail_names[gallery_detail]); break;
             case GUI_ROW_AGE: { char age_text[16]; label_text = "CHEST"; gallery_age_text(gallery_age, age_text, sizeof(age_text)); snprintf(value, sizeof(value), "< %s >", age_text); } break;
             case GUI_ROW_COLOUR: label_text = "COLOUR"; snprintf(value, sizeof(value), "< %s >", gallery_var_count ? gallery_vars[gallery_var_cur].name : "-"); break;
             case GUI_ROW_MUSIC: label_text = "MUSIC"; { const char *t = audio_music_track_name(audio_music_track()); snprintf(value, sizeof(value), "< %s >", t ? t : "-"); } break;
@@ -20043,6 +20070,8 @@ int level_gallery(const controls_t *controls, const video_t *video) {
                     case GUI_SPEED: for (int k = 0; k < (ev.value < 0 ? GALLERY_SPEEDS - 1 : 1); k++) gallery_anim_speed_cycle(&gallery_anim); break;
                     case GUI_BACKDROP: back = gallery_back_step(back, ev.value < 0 ? -1 : 1, gallery_usable); break;
                     case GUI_LIGHTS: gallery_lights = gallery_lights_step(gallery_lights, ev.value); break;
+                    case GUI_BUMP: if (gallery_has_bump) gallery_bump_on = !gallery_bump_on; break;
+                    case GUI_DETAIL: if (gallery_has_detail) gallery_detail = gallery_detail_step(gallery_detail); break;
                     case GUI_FLOOR: gallery_floor = !gallery_floor; break;
                     case GUI_SHADOW:
                         if (gallery_floor) {   /* the viewer's own setting: the next value, the switches at once (a modifier list value needs the list opened at the start: always open) */

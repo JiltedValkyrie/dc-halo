@@ -73,13 +73,14 @@ class DetailFadeTests(unittest.TestCase):
         # user: "the Chief's reflection layer sits at the same level as the detail and flickers". Detail, reflection and shield flare are GEQUAL no-z-write layers over the same base
         # pass; two with one factor tie. The ladder lives in env_reflect.h; the Chief's armour carries all of it.
         header = (ROOT / "src/env_reflect.h").read_text(encoding="utf-8")
-        rung = {n: float(re.search(r"#define %s ([0-9.]+)f" % n, header).group(1)) for n in ("OBJECT_DETAIL_Z_BIAS", "ENV_Z_BIAS", "ENV_SHIELD_Z_BIAS")}
+        rung = {n: float(re.search(r"#define %s ([0-9.]+)f" % n, header).group(1)) for n in ("OBJECT_DETAIL_Z_BIAS", "ENV_Z_BIAS", "ENV_SHIELD_Z_BIAS", "GALLERY_BUMP_Z_BIAS")}
         self.assertLess(1.0, rung["OBJECT_DETAIL_Z_BIAS"])
         self.assertLess(rung["OBJECT_DETAIL_Z_BIAS"], rung["ENV_Z_BIAS"])
         self.assertLess(rung["ENV_Z_BIAS"], rung["ENV_SHIELD_Z_BIAS"])
+        self.assertLess(rung["ENV_SHIELD_Z_BIAS"], rung["GALLERY_BUMP_Z_BIAS"])   # DREAMCAST MAGIC's per triangle bump layer over the Halo 2 Chief: the last rung
         # every step is at least the 3e-4 the reflection pass has run with, and survives float32 rounding of 1/w at any distance (the Chief at 0.1 to 40 wu, fsrra's 2^-21 error on top)
         import numpy as np
-        steps = [1.0, rung["OBJECT_DETAIL_Z_BIAS"], rung["ENV_Z_BIAS"], rung["ENV_SHIELD_Z_BIAS"]]
+        steps = [1.0, rung["OBJECT_DETAIL_Z_BIAS"], rung["ENV_Z_BIAS"], rung["ENV_SHIELD_Z_BIAS"], rung["GALLERY_BUMP_Z_BIAS"]]
         for lo, hi in zip(steps, steps[1:]):
             self.assertGreaterEqual(hi / lo - 1.0, 2.9e-4)
         for d in np.linspace(0.1, 40.0, 400):

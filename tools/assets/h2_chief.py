@@ -10,10 +10,12 @@ OpenCE has no Halo 2: this is an asset source for a user request, like the H2 Co
   - Model: objects\\characters\\masterchief\\masterchief, its top level whole (3086 triangles, 2719 vertices; no machine decimation) minus the 44 emblem
     triangles (material 3: they address the player emblem atlas, she asked for the pad without the ring), on his OWN skeleton (the 33 H2 nodes).
     DCMD vertices carry two bones: the body section's third weights (at most 26/255) are dropped and the pair renormalised.
+  - Two geometries (2026-10-23, the viewer's MORE > DETAIL, DCMD tier table): HIGH the top level above, MEDIUM Halo 2's level 4 (2124 triangles) with the SMG's level 2
+    (494); the viewer starts on MEDIUM (her 15 fps report). The lower levels stay hidden rows below.
   - Guns: the Halo 2 SMG (objects\\weapons\\rifle\\smg\\smg, top level 690 / 767), one mesh rigid on l_hand and one on r_hand, at the grip she posed.
   - Poses: no animation. Three ONE-FRAME clips of the entry's own graph: ICONIC (the Halo 2 key art, posed by her in Blender and read back), POSTER,
     AIM (h2_chief_poses.json: each node's posed world frame). The viewer's ANIMATION list shows them; the row flag START_FIRST opens ICONIC.
-  - Maps: his 512 px diffuse (DXT3) with the colour-change mask baked to the H2 olive, metal_dirty detail, the armour and visor cube maps baked to the
+  - Maps: his 512 px diffuse (DXT3; stored raw 565 since 2026-10-23, CHIEF_DIFFUSE_RAW) with the colour-change mask baked to the H2 olive, metal_dirty detail, the armour and visor cube maps baked to the
     port's sphere maps, and the bump map decoded from its P8 palette by structure (h2map.p8_bump_normals) as PVR S/R texels (row flag BUMP).
   - Look, tuned by eye with her (the cache keeps the shader numbers but not their names; tex_bump_env pixel constants read as: env weight 0.8 facing /
     0.3 grazing tinted (0.8, 0.76, 0.53) / (0.85, 0.84, 0.78) for the armour; (1, 0.91, 0.73) / (1, 0.84, 0.54) at 0.9 / 1.0 for the visor):
@@ -51,6 +53,17 @@ POSES_FILE = HERE / "h2_chief_poses.json"
 MODEL_TAG = "characters\\masterchief_h2\\masterchief_h2"     # the visible row (src/gallery.h, the hidden last catalog row)
 EMBLEM_MATERIAL = 3
 TOP = 5                                                       # permutation section slot of the best level (L5 = L6)
+# The viewer's DETAIL row (MORE > DETAIL: MEDIUM / HIGH, this model only; src/gallery.h GALLERY_DETAIL_*): the visible row holds TWO geometries of the same
+# skeleton, maps and poses. HIGH = his top level whole; MEDIUM = Halo 2's own level 4 (2124 of 3042 triangles, 70 %; the nearest the cache offers to two
+# thirds: the next lower level is 732) with the SMG's level 2 (494 of 690), the default (the user's 15 fps report, 2026-10-23). The DCMD tier table (model_tier.h,
+# words 3: Balanced, Fidelity, Xtreme) names them: the viewer draws Fidelity for MEDIUM and Xtreme for HIGH.
+MEDIUM_CHIEF = 3        # index in model_levels()["levels"] of the Chief's level 4 (distinct slots: L1..L4, then the top)
+MEDIUM_SMG = 1          # the SMG's level 2 (levels: L1 86, L2 494, top 690)
+# His 512 px diffuse as raw 565 (with its mip chain, 683 KB) instead of VQ (87 KB): her report "the texture looks low resolution". The map itself is 512 px
+# (the Halo 2 cache's own size), so the loss is the VQ's 2x2 codebook (256 codes shared by every mip). The SMG map stays VQ and the bump texels keep their
+# size: Chief 683 + SMG 23 + detail and two sphere maps 126 + bump 160 = 994 KB, under build_gallery.RAW_BUDGET_DEFAULT (1100 KB) and the viewer's ~1.24 MB pool (lead's numbers, 2026-10-22: raw Chief AND
+# raw SMG made 1141 KB without the bump, 1301 KB with it, which did not fit). Set False to go back to the 87 KB VQ map.
+CHIEF_DIFFUSE_RAW = True
 OLIVE = np.array([0.36, 0.40, 0.20], np.float32)              # the H2 Chief's primary colour (her pick: the shipped olive)
 SECONDARY = np.array([0.55, 0.45, 0.15], np.float32)
 DETAIL_SCALE = 9.0                                            # masterchief shader vertex constant 0 (9, 9): read as the detail uv scale (inferred)
@@ -230,8 +243,11 @@ class Model:
             alts.append(len(self.parts))
         self.alt_of[part_index] = tuple(alts)
 
-    def blob(self, geometry_parts: int) -> bytes:
+    def blob(self, geometry_parts, tiers=None) -> bytes:
+        """geometry_parts: the part count of the one geometry (an int, parts 0..n-1) or [(first part, count), ...] one per geometry. tiers: None, or one
+        (balanced, fidelity, xtreme) geometry index per permutation (the DCMD tier table, model_tier.h, words 3)."""
         cm, er = self.cm, self.er
+        geoms = [(0, geometry_parts)] if isinstance(geometry_parts, int) else list(geometry_parts)
         Va, Ia = np.concatenate(self.V), np.concatenate(self.I)
         if len(Va) > 65535 and Ia.max() > 65535:
             raise H2ChiefError("too many vertices for 16 bit indices")
@@ -241,7 +257,7 @@ class Model:
             "perms": cm.name32("base") + struct.pack("<hhHHIh2x", 0, 0, 0, 0, 0, 0),
             "markers": b"",
             "shaders": b"".join(struct.pack("<IHHII", tag, 0, kind, base, 0) for tag, base, kind in self.shaders),
-            "geoms": struct.pack("<HH4x", 0, geometry_parts),
+            "geoms": b"".join(struct.pack("<HH4x", first, count) for first, count in geoms),
             "parts": b"".join(struct.pack("<hHIIII3fHH4x", sh, fl, fv, nv, fi, ni, *c, *self.alt_of.get(k, (0, 0)))
                               for k, (sh, fl, fv, nv, fi, ni, c) in enumerate(self.parts)),
             "vertices": Va.tobytes(),
@@ -252,19 +268,24 @@ class Model:
         if any(self.envs):
             sec["env"] = b"".join(er.ENV_ENTRY.pack(*(e if e else er.ENV_EMPTY)) for e in self.envs)
             order.append("env")
+        if tiers:   # the tier table: far_pixels f32, radius f32 (both 0: no far switch), then per permutation s16 balanced, fidelity, xtreme
+            sec["tier"] = struct.pack("<ff", 0.0, 0.0) + b"".join(struct.pack("<3h", *row) for row in tiers)
+            order.append("tier")
         pos, offs = 96, []
         for k in order:
             pos = (pos + 31) & ~31
             offs.append(pos)
             pos += len(sec[k])
-        hdr = b"DCMD" + struct.pack("<8H2I2f9I2I", self.node_count, 0, 1, 1, len(self.shaders), 1, len(self.parts), 2, len(Va), len(Ia),
+        hdr = b"DCMD" + struct.pack("<8H2I2f9I2I", self.node_count, 0, 1, 1, len(self.shaders), len(geoms), len(self.parts), 2, len(Va), len(Ia),
                                     self.us, self.vs, *offs[:9], offs[9], len(self.shaders))
         out = bytearray(hdr)
         for k, o in zip(order, offs):
             out += b"\0" * (o - len(out))
             out += sec[k]
         if "env" in sec:
-            out[80:88] = struct.pack("<II", offs[10], len(self.shaders))
+            out[80:88] = struct.pack("<II", offs[order.index("env")], len(self.shaders))
+        if "tier" in sec:   # @88 tier_off, @92 tier_count: low 16 bits permutations, high 16 bits geometries per row (3)
+            out[88:96] = struct.pack("<II", offs[order.index("tier")], (3 << 16) | len(tiers))
         return bytes(out)
 
 
@@ -465,38 +486,45 @@ def build_items(mp: h2map.H2Map | None = None, poses: dict | None = None):
     parents = [nd["parent"] for nd in nodes]
     W = bind_worlds(nodes)
     top = chief["levels"][-1]
+    mid = chief["levels"][MEDIUM_CHIEF]
     keep = top["materials"] != EMBLEM_MATERIAL
-    # the SMG in each hand, in the bind pose: hand bind x the grip she posed (h2_chief_poses.json) x the SMG's own vertices
+    keep_mid = mid["materials"] != EMBLEM_MATERIAL
+    # the SMG in each hand, in the bind pose: hand bind x the grip she posed (h2_chief_poses.json) x the SMG's own vertices (the top level, and level 2 for MEDIUM)
     gtop = smg["levels"][-1]
-    guns = {}
+    gmid = smg["levels"][MEDIUM_SMG]
+    grips = {}
     for s in ("l", "r"):
         g = poses["grip"][s]
         qw, qx, qy, qz = g["rotation"]
         G = np.eye(4)
         G[:3, :3] = quat_matrix((qx, qy, qz, qw))
         G[:3, 3] = g["translation"]
-        M = W[names.index(s + "_hand")] @ G
-        guns[s] = (gtop["positions"] @ M[:3, :3].T + M[:3, 3], gtop["normals"] @ M[:3, :3].T)
-    all_uv = np.concatenate([top["uvs"], gtop["uvs"]])
+        grips[s] = W[names.index(s + "_hand")] @ G
+
+    def gun_in_hand(level, s):
+        M = grips[s]
+        return level["positions"] @ M[:3, :3].T + M[:3, 3], level["normals"] @ M[:3, :3].T
+    all_uv = np.concatenate([top["uvs"], gtop["uvs"], mid["uvs"], gmid["uvs"]])
     us = max(1.0, float(np.ceil(np.abs(all_uv[:, 0]).max())))
     vs = max(1.0, float(np.ceil(np.abs(all_uv[:, 1]).max())))
     n0, n1, w16, dropped = two_bones(top["bones"], top["weights"])
-    # maps
-    visor_tris = top["triangles"][top["materials"] == 2]
-    diffuse, alpha = tinted_diffuse(mp, top["uvs"][visor_tris])
+    mn0, mn1, mw16, _ = two_bones(mid["bones"], mid["weights"])
+    # maps (the visor's amber island is painted from both levels' visor triangles: level 4's outline is not the top level's)
+    visor_uvs = np.concatenate([top["uvs"][top["triangles"][top["materials"] == 2]], mid["uvs"][mid["triangles"][mid["materials"] == 2]]])
+    diffuse, alpha = tinted_diffuse(mp, visor_uvs)
     red = armour_mask(alpha, diffuse)
     bump_n = h2map.p8_bump_normals(mp.p8_bump_indices(BUMP))
     smg_bump_n = h2map.p8_bump_normals(mp.p8_bump_indices(SMG_BUMP))
-    maps = {ID_DIFFUSE: (ID_DIFFUSE,) + encode_vq(cbm, diffuse) + (None,),
+    maps = {ID_DIFFUSE: (ID_DIFFUSE,) + (encode_raw(cbm, diffuse) if CHIEF_DIFFUSE_RAW else encode_vq(cbm, diffuse)) + (None,),
             ID_DETAIL: (ID_DETAIL,) + encode_raw(cbm, mp.bitmap(DETAIL)) + (None,),
             ID_ARMOR_SPHERE: (ID_ARMOR_SPHERE,) + encode_raw(cbm, sphere_map(er, mp, ARMOR_CUBE)) + (None,),
             ID_VISOR_SPHERE: (ID_VISOR_SPHERE,) + encode_raw(cbm, sphere_map(er, mp, VISOR_CUBE)) + (None,),
             ID_SMG: (ID_SMG,) + encode_vq_small(cbm, mp.bitmap(SMG_DIFFUSE)) + (None,),
             ID_BUMP: (ID_BUMP,) + encode_bump(bump_n, BUMP_SIDE) + (None,),
             ID_SMG_BUMP: (ID_SMG_BUMP,) + encode_bump(smg_bump_n, SMG_BUMP_SIDE) + (None,)}
-    # No raw 16 bit upgrade (lead 2026-10-22, 40's VRAM numbers): the viewer pool is about 1.24 MB after the 262 KB shadow list and the raw 512
-    # diffuse (1141 KB of maps) + 160 KB of bump did not fit, the bump maps would be dropped. The user's own words were "512 VQ": the diffuse
-    # and the SMG map are VQ with their own codebooks.
+    # No raw 16 bit upgrade of the SMG's map (lead 2026-10-22, 40's VRAM numbers: the viewer pool is about 1.24 MB after the 262 KB shadow list and the raw
+    # 512 diffuse + raw SMG map (1141 KB of maps) + 160 KB of bump did not fit, the bump maps would be dropped). The Chief's own map is raw since 2026-10-23
+    # (CHIEF_DIFFUSE_RAW: the SMG stays VQ, 992 KB in all); the user's own words had been "512 VQ".
     upgrades = {}
     # the model
     model = Model(cm, er, node_rows(nodes), len(nodes), us, vs)
@@ -505,34 +533,43 @@ def build_items(mp: h2map.H2Map | None = None, poses: dict | None = None):
     sh_visor = model.shader(ID_DIFFUSE, None, env_row(er, ID_VISOR_SPHERE, VISOR_ENV, ENV_LEVEL_VISOR))
     sh_smg = model.shader(ID_SMG)
 
-    def mesh_part(sh, tri_mask, pad_fn):
-        used, tris = subset(top, tri_mask)
-        v = vout(cm, top["positions"][used], top["normals"][used], top["uvs"][used], n0[used], n1[used], w16[used], us, vs)
-        index, v, flat = model.part(sh, v, tris)
-        v = v.copy()
-        v["pad"] = pad_fn(v, flat)
-        model.V[-1] = v
-        return index, v, flat
-
-    def armour_pad(v, flat):
-        uv = v["uv"].astype(np.float64) / 32767.0 * np.array([us, vs])
-        return er.fit_vertex_mask(red, uv, flat)
-
     def full(v, flat):
         return np.full(len(v), 255, np.uint8)
-    mesh_part(sh_armour, keep & (top["materials"] != 2), armour_pad)
-    vi, vv, vt = mesh_part(sh_visor, top["materials"] == 2, full)
-    for s in ("l", "r"):
-        k = names.index(s + "_hand")
-        p, nrm = guns[s]
-        nn = np.full(len(p), k, np.uint8)
-        model.part(sh_smg, vout(cm, p, nrm, gtop["uvs"], nn, nn, np.full(len(p), 32767, np.uint16), us, vs), gtop["triangles"])
-    geometry_parts = len(model.parts)
-    model.tessellate(vi, vv, vt, full)
-    blob = model.blob(geometry_parts)
+
+    def geometry(level, kept, bones, glevel):
+        """One geometry's four parts (armour, visor, the two SMGs); -> (first part, count, the visor's part index, vertices, triangles)."""
+        b0, b1, bw = bones
+
+        def mesh_part(sh, tri_mask, pad_fn):
+            used, tris = subset(level, tri_mask)
+            v = vout(cm, level["positions"][used], level["normals"][used], level["uvs"][used], b0[used], b1[used], bw[used], us, vs)
+            index, v, flat = model.part(sh, v, tris)
+            v = v.copy()
+            v["pad"] = pad_fn(v, flat)
+            model.V[-1] = v
+            return index, v, flat
+
+        def armour_pad(v, flat):
+            uv = v["uv"].astype(np.float64) / 32767.0 * np.array([us, vs])
+            return er.fit_vertex_mask(red, uv, flat)
+        first = len(model.parts)
+        mesh_part(sh_armour, kept & (level["materials"] != 2), armour_pad)
+        vi, vv, vt = mesh_part(sh_visor, level["materials"] == 2, full)
+        for s in ("l", "r"):
+            k = names.index(s + "_hand")
+            p, nrm = gun_in_hand(glevel, s)
+            nn = np.full(len(p), k, np.uint8)
+            model.part(sh_smg, vout(cm, p, nrm, glevel["uvs"], nn, nn, np.full(len(p), 32767, np.uint16), us, vs), glevel["triangles"])
+        return first, 4, (vi, vv, vt), int(kept.sum()) + 2 * len(glevel["triangles"]), int(len(level["positions"])) + 2 * len(glevel["positions"])
+    f_hi, c_hi, vis_hi, tris_hi, verts_hi = geometry(top, keep, (n0, n1, w16), gtop)
+    f_md, c_md, vis_md, tris_md, verts_md = geometry(mid, keep_mid, (mn0, mn1, mw16), gmid)
+    geoms = [(f_hi, c_hi), (f_md, c_md)]
+    model.tessellate(*vis_hi, full)
+    model.tessellate(*vis_md, full)
+    blob = model.blob(geoms, tiers=[(1, 1, 0)])   # Balanced and Fidelity = MEDIUM (geometry 1), Xtreme = HIGH (geometry 0); the viewer draws Fidelity or Xtreme
     dcn2, dcar = graph_rows(poses, names, parents, ANTR_PLACEHOLDER)
-    stats = dict(triangles=int(keep.sum()) + 2 * len(gtop["triangles"]), vertices=int(len(top["positions"])) + 2 * len(gtop["positions"]),
-                 row_flags=bg.ROW_ANIMS | bg.ROW_START_FIRST | bg.ROW_BUMP, anims=[("rig", dcar), ("graph", dcn2)],
+    stats = dict(triangles=tris_hi, vertices=verts_hi, medium_triangles=tris_md, medium_vertices=verts_md,   # the report and the pak's numbers are HIGH's
+                 row_flags=bg.ROW_ANIMS | bg.ROW_START_FIRST | bg.ROW_BUMP | bg.ROW_DETAIL, anims=[("rig", dcar), ("graph", dcn2)],
                  bump_of={ID_BUMP: ID_DIFFUSE, ID_SMG_BUMP: ID_SMG}, dropped_third_weight=round(dropped, 4), name=MODEL_TAG)   # bump id -> its base map id
     entry = dict(index=None, tab="HEROES", sub=0, label="MASTER CHIEF (HALO 2)", tag=MODEL_TAG, alt=None, maps=0, h2=True)
     items = [(entry, "a10", MODEL_IDS, blob, stats, maps, upgrades)]
@@ -577,7 +614,11 @@ def main(argv=None):
         total += len(blob) + mb + anim
         print("%-24s %5d tris %5d verts  model %4d KB  maps %4d KB  anims %d KB  flags %d"
               % (entry["label"], stats["triangles"], stats["vertices"], len(blob) // 1024, mb // 1024, anim // 1024, stats["row_flags"]))
-    print("total %.2f MB (VQ diffuse)" % (total / 1048576))
+        if "medium_triangles" in stats:
+            print("%-24s %5d tris %5d verts  (the MEDIUM geometry of the same row: %d%% of the triangles, %d%% of the vertices)"
+                  % ("  MEDIUM", stats["medium_triangles"], stats["medium_vertices"], round(100 * stats["medium_triangles"] / stats["triangles"]),
+                     round(100 * stats["medium_vertices"] / stats["vertices"])))
+    print("total %.2f MB (%s diffuse)" % (total / 1048576, "raw 565" if CHIEF_DIFFUSE_RAW else "VQ"))
 
 
 if __name__ == "__main__":

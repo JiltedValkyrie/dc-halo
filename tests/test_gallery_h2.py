@@ -50,7 +50,7 @@ class H2Entry(unittest.TestCase):
         rows = self.rows()
         self.assertEqual(self.pak, self.disc2)
         self.assertEqual(len(rows), 9)   # his row + L1-L4, fp arms, fp body, SMG L1-L2
-        self.assertEqual((rows[0][0], rows[0][1]), (self.index, bg.ROW_ANIMS | bg.ROW_START_FIRST | bg.ROW_BUMP))
+        self.assertEqual((rows[0][0], rows[0][1]), (self.index, bg.ROW_ANIMS | bg.ROW_START_FIRST | bg.ROW_BUMP | bg.ROW_DETAIL))
         for r in rows[1:]:
             self.assertEqual((r[0], r[1]), (0xFFFF, bg.ROW_HIDDEN))
         self.assertLess(len(self.pak), 2 * 1048576)
