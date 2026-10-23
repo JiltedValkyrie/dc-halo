@@ -3388,6 +3388,7 @@ typedef struct motion_card {
 /* DCMD shader flag bit 2: a part-less shader whose bitmap is the model's scrolling code rain tile (tools/assets/h2_cortana.py, custom_models.build_blob
  * extras). Cortana only: draw_part sends her additive parts a second time under it (rain_replay). Bits 0 / 1: two sided / numeric digits. */
 #define MODEL_SHADER_RAIN 4u
+#define MODEL_SHADER_METER 32u      /* convert_models.py SHADER_METER (GALLERY): a gauge shader drawn as an additive map whose brightness breathes (meter_tint) */
 #define MODEL_SHADER_CC 8u          /* convert_models.py SHADER_CC: the vertex pad carries the change colour mask, the change colour index in bits 16..17 */
 #define MODEL_SHADER_CC_MAP 16u     /* convert_models.py SHADER_CC_MAP: the base map has tinted copies per palette row (step 2), the index in bits 16..17 */
 #define MODEL_CC_MAP 0x10u          /* model_t.cc: a step 2 shader (low nibble 1 + the change colour index) */
@@ -3417,6 +3418,7 @@ typedef struct {
     uint8_t *cc;                /* per shader: 1 + the change colour index of a vertex-masked change colour shader (MODEL_SHADER_CC), with MODEL_CC_MAP
                                  * of a step 2 shader (tinted base map copies, MODEL_SHADER_CC_MAP), 0 none */
     uint8_t has_cc;             /* some shader has either */
+    uint32_t meter_mask;        /* bit per shader (first 32): a MODEL_SHADER_METER gauge */
     uint8_t *num_digit;         /* per shader: its digit position (the shader permutation) */
     uint32_t *num_base;         /* per shader: the digit bitmap tag, one bitmap per digit */
     uint8_t *num_frames;        /* per shader: the bitmaps of num_base (load time scan; the pak lists them contiguous, in data index order) */
@@ -4275,6 +4277,7 @@ static int load_model(model_t *m, const model_row_t *row) {
         if (flags & MODEL_SHADER_CC) { m->cc[i] = (uint8_t)(1u + ((flags >> 16) & 3u)); m->has_cc = 1; }
         else if (flags & MODEL_SHADER_CC_MAP) { m->cc[i] = (uint8_t)(MODEL_CC_MAP | (1u + ((flags >> 16) & 3u))); m->has_cc = 1; }
         if ((flags & MODEL_SHADER_RAIN) && base != 0xFFFFFFFFu) rain_shader = find_entry(base, 0);
+        if ((flags & MODEL_SHADER_METER) && i < 32) m->meter_mask |= 1u << i;
         m->cull[i] = h[7] >= 1 && !(flags & 1);   /* version 1: wound for back-face culling, bit 0 two sided */
         if (kind) m->has_translucent = 1; else m->has_opaque = 1;
         m->tex[i] = base == 0xFFFFFFFFu ? -1 : find_entry(base, 0);
@@ -5880,6 +5883,7 @@ static void shield_swap_prepare(const model_t *m, const placement_t *pl);   /* a
  * stage's color1 by A out, the recent shield damage (objects.c:2344-2346, :5154-5289). Live, linked actors only (a corpse's Jackal shield is
  * ~shield_off); the part is drawn flat, unlit, with that colour (draw_part). JACKAL_SHIELD_VISUAL 0: the old grey. */
 static struct { const model_t *m; uint8_t count, shader[WPN_MAX_TINTS]; float rgb[WPN_MAX_TINTS][3]; } actor_tint;
+static float meter_tint[3] = { 1.0f, 1.0f, 1.0f };   /* the viewer's gauges (MODEL_SHADER_METER): grey 0.25 .. 1.0 breathing, level_gallery sets it each frame */
 static const float *draw_tint;   /* draw_part: the flat colour of the tinted part being drawn (draw_regions), NULL none */
 
 static void actor_tint_prepare(const model_t *m, const placement_t *pl) {
@@ -8024,7 +8028,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 }
             }
             draw_unlit = use_lighting && kind != 0 && kind != 4 && kind != KIND_MULTIPLY && shader_unlit_screen(m, shader);   /* B3: an unlit screen */
-            draw_tint = kind == 2 ? actor_tint_of(m, (unsigned)shader) : NULL;   /* P2: the actor's tinted additive shader */
+            draw_tint = kind == 2 ? (shader < 32 && (m->meter_mask >> shader & 1u) ? meter_tint : actor_tint_of(m, (unsigned)shader)) : NULL;   /* P2: the actor's tinted additive shader; a viewer gauge breathes */
             draw_cc = (kind == 0 || kind == 3) && m->cc[shader] && !(m->cc[shader] & MODEL_CC_MAP) && cc_colour.m == m ? cc_colour.rgb[(m->cc[shader] & 15u) - 1] : NULL;   /* step 1 */
             draw_part(m, part, use_lighting, m->cull[shader]);
             draw_unlit = 0;
@@ -19700,6 +19704,11 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
     pvr_list_begin(PVR_LIST_OP_POLY);
     verts_left = LIST_VERTEX_BUDGET;
     update_glow_time();
+    {   /* the gauges "charging": a slow sine between 0.25 and 1.0, period 2.5 s, on the texanim clock (it stands still while paused) */
+        const float phase = (float)(texanim_ms % 2500u) * (6.2831853f / 2500.0f);
+        const float g = 0.625f + 0.375f * shz_sinf(phase);
+        meter_tint[0] = meter_tint[1] = meter_tint[2] = g;
+    }
     ta_model = NULL;
     gallery_backdrop_draw(back, 0);
     gallery_floor_draw(back);

@@ -166,6 +166,15 @@ class AnimationTests(unittest.TestCase):
         self.assertNotIn("gallery_fit(name, sizeof(name), gallery_anim.count <= 1 ? \"NO ANIMATIONS FOR THIS MODEL\" : clip < 0 ? \"BIND POSE\" : gallery_clip_name", hud)
         self.assertIn("static int gallery_floor = 1;", LEVEL)   # the FLOOR row starts ON
 
+    def test_meters_breathe_in_the_viewer(self):
+        """The gauges (convert_models SHADER_METER) are drawn additive with a tint that breathes 0.25..1.0 on the texanim clock, set each frame by the viewer."""
+        self.assertIn("#define MODEL_SHADER_METER 32u", LEVEL)
+        self.assertIn("m->meter_mask |= 1u << i;", LEVEL)
+        self.assertIn("(m->meter_mask >> shader & 1u) ? meter_tint", function("draw_regions"))
+        frame = function("gallery_frame")
+        self.assertIn("texanim_ms % 2500u", frame)   # period 2.5 s on the texanim clock: it stops while paused
+        self.assertIn("0.625f + 0.375f * shz_sinf(phase)", frame)   # 0.25 .. 1.0
+
     def test_dpad_turn_and_default_clip_wiring(self):
         g = function("level_gallery")
         self.assertIn("gallery_spin_step(&gallery_spin, dpad, dt)", g)
