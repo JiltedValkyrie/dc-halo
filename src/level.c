@@ -13303,6 +13303,7 @@ static void render_world(void) {
     pvr_list_finish();
     PROFILE_JOB(FP_FX, draw_shadow_volumes());   /* the opaque modifier list: the shadow volumes the opaque model pass queued (shadow_volume.h) */
     pvr_list_begin(PVR_LIST_TR_POLY);
+    if(!pause_active && walk_mode && !cinema_mode) hud_game_messages_first();   /* MSGFIRST (hud_game.h): the HUD messages go in before the world's translucent polygons, the last to be lost on a full TA buffer */
     draw_space_detail();
     draw_sun();
     draw_space_planets();
