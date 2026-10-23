@@ -88,7 +88,7 @@ class CaliburTests(unittest.TestCase):
         draws = draws[:draws.index("\n}\n")]
         self.assertIn("shadow_fairy && q->volume != 2 && !box", draws)
         header = (ROOT / "src/shadow.h").read_text(encoding="utf-8")
-        for text in ("#define SHADOW_VOLUME_RANGE 1.0f", "#define SHADOW_VOLUME_HYSTERESIS 1.2f", "#define SHADOW_CALIBUR_KEEP 0.30f"):
+        for text in ("#define SHADOW_VOLUME_RANGE 3.0f", "#define SHADOW_VOLUME_HYSTERESIS 1.2f", "#define SHADOW_CALIBUR_KEEP 0.30f"):
             self.assertIn(text, header)
         for doc in ("README.md", "docs/CONTROLS.md"):
             self.assertIn("CALIBUR" if doc != "README.md" else "Calibur", (ROOT / doc).read_text(encoding="utf-8"), doc)

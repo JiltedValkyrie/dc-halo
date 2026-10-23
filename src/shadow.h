@@ -47,7 +47,7 @@ void shadow_disc_texture(uint16_t *out, unsigned side);
  * 56 degree lens fills two thirds of the screen with him at 1 wu and a third at 2 wu. A caster that was inside last frame leaves only at SHADOW_VOLUME_HYSTERESIS x the
  * range (a volume cannot fade: the hand over has a band instead, so a camera hovering on the line does not flicker between a volume and cones). The viewer (DREAMCAST
  * MAGIC) has no range: its orbit starts at 2.2 bounding radii (gallery.h: radius x 1.15 / the 55 degree lens' half tangent, about 1 wu for a character: on the range line) and runs to six radii, and a model is looked at to be inspected. */
-#define SHADOW_VOLUME_RANGE 1.0f
+#define SHADOW_VOLUME_RANGE 3.0f   /* her first number was 1 wu ("a bit close", 2026-10-23, after the dev boot): 3 wu, about 4.5 Chief heights; the frame budget (4 meshes, 1536 triangles) still bounds the cost */
 #define SHADOW_VOLUME_HYSTERESIS 1.2f
 int shadow_volume_in_range(float dist2, int was_inside);
 /* CALIBUR's own look (user 2026-10-23: "choose its in-shadow darkness near SoulCalibur's"): the shadowed floor keeps SHADOW_CALIBUR_KEEP of its light at full
