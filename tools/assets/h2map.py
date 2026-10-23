@@ -3,17 +3,31 @@
 
   python tools/assets/h2map.py export/h2/maps/01b_spacestation.map [--find cortana]
 
-Used by h2_cortana.py to lift the Halo 2 Cortana from the user's own Halo 2 disc (maps pulled with tools/audio/xiso.py into the
-git-ignored export/h2/maps/). Layouts: XboxChaos Assembly, src/Blamite/Formats/Halo2Xbox/Layouts/H2X_Layouts_Core.xml (header,
+Used by h2_cortana.py to lift the Halo 2 Cortana and by h2_chief.py to lift the Halo 2 Master Chief from the user's own Halo 2 disc (maps
+pulled with tools/audio/xiso.py into the git-ignored export/h2/maps/; DCE_H2_MAPS may name more folders, os.pathsep separated). Layouts: XboxChaos Assembly, src/Blamite/Formats/Halo2Xbox/Layouts/H2X_Layouts_Core.xml (header,
 index, tag table) and src/Assembly/Plugins/Halo2/{mode,bitm,shad}.xml (tag fields). The section raw block layout (global geometry
 section: parts, subparts, strip indices, vertex buffer descriptors, node map; then the vertex buffers) was read off the data and is
 checked against each section's own vertex / triangle counts (render_model() raises on a mismatch).
+
+Skinned vertex layouts (the position is int16 x3 against the compression bounds in all of them), read off the data 2026-10-22 and checked by posing:
+  0x08  12 B  node u8 x3 (the section's node map), weight u8 x3 (/255)            Cortana, the Chief's body section
+  0x06  12 B  2 zero bytes, node u8 x2, weight u8 x2 (the first 128..255)          the Chief's arms / legs at the top levels (two bone blend)
+  0x04   8 B  node u8, one zero byte                                                the Chief's lower levels (rigid: a low level posed this way stays on
+                                                                                    the top level's posed surface, 0.6 - 2 cm; the second byte as a node
+                                                                                    or a half / half blend miss it by 2.5 - 10 cm)
+  0x02   6 B  position only: rigid on the section node map's first node            the helmet (node map [head])
+Bitmap format 17 is P8 BUMP: one byte per texel (Xbox swizzled) indexing a normal palette that the cache does not carry. Decoded by structure
+2026-10-22 (p8_bump_normals): index 10 is flat (indices 0-9 unused), and from there the palette is a sunflower (Vogel) spiral: the tilt direction turns
+by the golden angle per index, the tilt grows as sqrt(n). The direction law was measured against the diffuse map's own gradients (the step between
+consecutive indices 240-253 is -136..-139 degrees); the radius law (sqrt, 0.8 at the last index) and the handedness are a fit the user validated by
+eye on a lit render. It is an inference, not a table from the game.
 
 OpenCE has no Halo 2 anything: this is an asset source for a user-requested model swap, never gameplay behaviour.
 """
 from __future__ import annotations
 
 import mmap
+import os
 import struct
 import sys
 from pathlib import Path
@@ -22,18 +36,47 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 MAPS = ROOT / "export" / "h2" / "maps"
+MAP_DIRS = [Path(p) for p in os.environ.get("DCE_H2_MAPS", "").split(os.pathsep) if p] + [MAPS]
 # Raw locator top two bits -> the map the data lives in (Halo 2 Xbox: 0 this map, 1 mainmenu, 2 shared, 3 single player shared).
 SHARED = {1: "mainmenu.map", 2: "shared.map", 3: "single_player_shared.map"}
 # Vertex buffer descriptor types seen in skinned character sections (stride in the descriptor's second byte).
 VB_SKINNED_POSITION = 0x08   # int16 x3 position (compression bounds), u8 x3 node (section node map), u8 x3 weight /255
+VB_SKINNED_2 = 0x06          # int16 x3 position, 2 zero bytes, u8 x2 node, u8 x2 weight
+VB_RIGID_NODE = 0x04         # int16 x3 position, u8 node, 1 zero byte
+VB_RIGID = 0x02              # int16 x3 position (the node map's first node)
+POSITION_TYPES = (VB_SKINNED_POSITION, VB_SKINNED_2, VB_RIGID_NODE, VB_RIGID)
 VB_TEXCOORD = 0x19           # int16 x2 texcoord (compression bounds)
 VB_TANGENT_SPACE = 0x1B      # 3 x packed 11:11:10 normal, binormal, tangent
 BITMAP_FORMATS = {0: "a8", 1: "y8", 2: "ay8", 3: "a8y8", 6: "r5g6b5", 8: "a1r5g5b5", 9: "a4r4g4b4", 10: "x8r8g8b8",
-                  11: "a8r8g8b8", 14: "dxt1", 15: "dxt3", 16: "dxt5"}
+                  11: "a8r8g8b8", 14: "dxt1", 15: "dxt3", 16: "dxt5", 17: "p8_bump"}
+GOLDEN_ANGLE = 137.5077640500378   # degrees
+P8_FLAT, P8_LAST = 10, 255
 
 
 class H2Error(ValueError):
     pass
+
+
+def find_map(name: str):
+    """The first export folder holding `name` (DCE_H2_MAPS folders first, then export/h2/maps), or None."""
+    for d in MAP_DIRS:
+        if (d / name).is_file():
+            return d / name
+    return None
+
+
+def extract_command(name: str) -> str:
+    return f'python tools/audio/xiso.py extract "<your Halo 2 disc image>" maps/{name} export/h2/maps/{name}'
+
+
+def require_maps(*names: str) -> dict:
+    """{name: path} of every map, or SystemExit naming each missing one with the exact command that pulls it from the user's own disc."""
+    found = {n: find_map(n) for n in names}
+    missing = [n for n, p in found.items() if p is None]
+    if missing:
+        raise SystemExit("Halo 2 map(s) missing: " + ", ".join(missing) + ". Extract them from your Halo 2 disc:\n  "
+                         + "\n  ".join(extract_command(n) for n in missing))
+    return found
 
 
 class H2Map:
@@ -101,7 +144,9 @@ class H2Map:
         if other is None:
             path = self.path.parent / SHARED[where]
             if not path.is_file():
-                raise H2Error(f"raw data lives in {SHARED[where]}; extract it next to {self.path.name}")
+                path = find_map(SHARED[where])
+            if path is None:
+                raise H2Error(f"raw data lives in {SHARED[where]}; extract it next to {self.path.name}: {extract_command(SHARED[where])}")
             f = open(path, "rb")
             other = self._shared[where] = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
         return other[off:off + size]
@@ -174,9 +219,10 @@ class H2Map:
             vtype, stride = descs[32 * k], descs[32 * k + 1]
             _idx, data = buffers[k]
             vb[vtype] = np.frombuffer(data, np.uint8).reshape(-1, stride)
-        if VB_SKINNED_POSITION not in vb or VB_TEXCOORD not in vb:
-            raise H2Error(f"{name} section {index}: vertex buffer types {sorted(vb)} (need skinned position + texcoord)")
-        pv = vb[VB_SKINNED_POSITION]
+        ptype = next((t for t in POSITION_TYPES if t in vb), None)
+        if ptype is None or VB_TEXCOORD not in vb:
+            raise H2Error(f"{name} section {index}: vertex buffer types {sorted(vb)} (need a position type {POSITION_TYPES} + texcoord)")
+        pv = vb[ptype]
         if len(pv) != nverts:
             raise H2Error(f"{name} section {index}: {len(pv)} vertices, the section says {nverts}")
 
@@ -187,9 +233,7 @@ class H2Map:
         pos = np.stack([unpack(p16[:, a], bounds[2 * a], bounds[2 * a + 1]) for a in range(3)], -1)
         t16 = vb[VB_TEXCOORD][:, :4].copy().view("<i2").reshape(-1, 2)
         uv = np.stack([unpack(t16[:, a], bounds[6 + 2 * a], bounds[7 + 2 * a]) for a in range(2)], -1)
-        local = pv[:, 6:9].astype(np.int64)
-        weights = pv[:, 9:12].astype(np.float64)
-        weights /= np.maximum(weights.sum(1, keepdims=True), 1.0)   # bytes sum to 254..256: blend exactly (an unnormalised 0.4 % moves the face)
+        local, weights = skin_columns(ptype, pv)
         if node_map and local.max() >= len(node_map):
             raise H2Error(f"{name} section {index}: node index {local.max()} past the node map ({len(node_map)})")
         bones = np.array(node_map, np.int64)[local] if node_map else local
@@ -210,6 +254,30 @@ class H2Map:
                     triangles=np.array(tris, np.int64), materials=np.array(mats, np.int64))
 
     # ------------------------------------------------------------------------------------------------ shaders, bitmaps
+    def p8_bump_indices(self, name: str, index: int = 0) -> np.ndarray:
+        """bitm of format 17 -> (h, w) uint8 palette indices of its base level, unswizzled."""
+        m, o = self.m, self.tag_offset("bitm", name)
+        n, bo = self.block(o, 0x44)
+        b = bo + 0x74 * index
+        w, h = struct.unpack_from("<hh", m, b + 4)
+        fmt, flags = struct.unpack_from("<HH", m, b + 0xC)
+        if BITMAP_FORMATS.get(fmt) != "p8_bump":
+            raise H2Error(f"{name}: format {fmt} is not P8 bump")
+        locator, = struct.unpack_from("<I", m, b + 0x1C)
+        data = np.frombuffer(self.raw(locator, w * h), np.uint8)
+        if flags & 8:   # swizzled
+            if w != h or w & (w - 1):
+                raise H2Error(f"{name}: swizzled P8 bump {w}x{h} is not a square power of two")
+            return data[morton_index(w, h)]
+        return data.reshape(h, w)
+
+    @staticmethod
+    def p8_bump_image(indices: np.ndarray):
+        """indices -> PIL RGB tangent space normal map, OpenGL convention (0.5 + 0.5 n, green = UP the image: the map the user approved in Blender)."""
+        from PIL import Image
+        nrm = p8_bump_normals(indices) * np.array([1.0, -1.0, 1.0])
+        return Image.fromarray(np.clip(np.rint((nrm * 0.5 + 0.5) * 255.0), 0, 255).astype(np.uint8), "RGB")
+
     def shader_bitmaps(self, name: str) -> list:
         """shad -> bitmap tag names in the order of its postprocess definition (the cache drops the named parameters)."""
         m, o = self.m, self.tag_offset("shad", name)
@@ -235,11 +303,56 @@ class H2Map:
         size, = struct.unpack_from("<I", m, b + 0x34)
         if fmt not in BITMAP_FORMATS:
             raise H2Error(f"{name}: bitmap format {fmt} not supported")
+        if BITMAP_FORMATS[fmt] == "p8_bump":
+            return self.p8_bump_image(self.p8_bump_indices(name, index))
 
         class Raw:
             data = self.raw(locator, size)
         return cbm.decode(Raw, {"width": w, "height": h, "format": BITMAP_FORMATS[fmt], "flags": flags,
                                 "pixel data offset": 0, "pixel data size": size})
+
+
+def skin_columns(ptype: int, pv: np.ndarray):
+    """-> (local node indices (n, 3), weights (n, 3) summing to 1) for a position buffer of one of POSITION_TYPES (layouts in the file comment)."""
+    n = len(pv)
+    local = np.zeros((n, 3), np.int64)
+    weights = np.zeros((n, 3), np.float64)
+    if ptype == VB_SKINNED_POSITION:
+        local[:] = pv[:, 6:9]
+        weights[:] = pv[:, 9:12]
+    elif ptype == VB_SKINNED_2:
+        local[:, :2] = pv[:, 8:10]
+        weights[:, :2] = pv[:, 10:12]
+    elif ptype == VB_RIGID_NODE:
+        local[:, 0] = pv[:, 6]
+        weights[:, 0] = 1.0
+    else:
+        weights[:, 0] = 1.0
+    weights /= np.maximum(weights.sum(1, keepdims=True), 1e-9)   # bytes sum to 254..256: blend exactly (an unnormalised 0.4 % moves the face)
+    return local, weights
+
+
+def morton_index(w: int, h: int) -> np.ndarray:
+    """(h, w) array of the swizzled (Xbox Morton) offset of each texel of a square power of two level."""
+    x = np.arange(w)[None, :].repeat(h, 0)
+    y = np.arange(h)[:, None].repeat(w, 1)
+    out = np.zeros((h, w), np.int64)
+    for bit in range(max(w, h).bit_length()):
+        out |= ((x >> bit) & 1) << (2 * bit)
+        out |= ((y >> bit) & 1) << (2 * bit + 1)
+    return out
+
+
+def p8_bump_normals(indices: np.ndarray, rmax: float = 0.8) -> np.ndarray:
+    """P8 bump indices (any shape) -> unit tangent space normals (..., 3): x along +u, y along +v of the texture as stored (rows run down), z out.
+    The sunflower decode (file comment): n = index - 10; the tilt direction 39.8 - 137.5077 n degrees, its length rmax sqrt(n / 245); the normal leans AWAY
+    from that direction (the 'neg' handedness the user picked)."""
+    n = np.maximum(np.asarray(indices, np.int64) - P8_FLAT, 0).astype(np.float64)
+    r = rmax * np.sqrt(n / float(P8_LAST - P8_FLAT))
+    th = np.radians(39.8 - GOLDEN_ANGLE * n)
+    x, y = -r * np.cos(th), -r * np.sin(th)
+    z = np.sqrt(np.clip(1.0 - x * x - y * y, 0.0, 1.0))
+    return np.stack([x, y, z], -1)
 
 
 def unpack_normal(packed: np.ndarray) -> np.ndarray:
