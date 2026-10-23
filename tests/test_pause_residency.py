@@ -26,6 +26,7 @@ class PauseResidencyTests(unittest.TestCase):
 static int sky_depth_legacy;   /* the sky depth switch of the VERBOSE pause menu (level.c; d4, 2026-10-23): stubbed */
 static void pvr_set_zclip(float z) { (void)z; }
 static float sky_zclip(int legacy) { return legacy ? 0.0001f : 1e-9f; }
+static void shadow_proxy_sync(void) {}   /* the shadow proxy rows follow the shadow option on resume (level.c; f2): stubbed */
 #define PROFILE_JOB(job, statement) do { statement; } while(0)
 #define MAPLE_FUNC_CONTROLLER 1
 #define CONT_DPAD_UP 1
