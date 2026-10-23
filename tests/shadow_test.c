@@ -147,6 +147,21 @@ int main(void) {
         CHECK(n == 2, "an old 4 blob cap leaves the vehicle in");
     }
 
+    /* who casts, who is a vehicle (her boot 2026-10-23: no shadow under the x10 hangar's Warthogs, cutscene actors of placement kind 2 with no vehicles.v[] slot) */
+    {
+        CHECK(SHADOW_KIND_VEHICLE == 2, "convert_placements kind_id of a vehicle");
+        CHECK(shadow_is_vehicle_placement(3, 0) && shadow_is_vehicle_placement(0, SHADOW_KIND_VEHICLE) && !shadow_is_vehicle_placement(0, 0) && !shadow_is_vehicle_placement(0, 1) && !shadow_is_vehicle_placement(0, 5),
+              "a gameplay vehicle (slot) and a cutscene one (kind 2) are vehicles; scenery, a biped and a machine are not");
+        /*                          distant machine actor slot kind corpse seated character */
+        CHECK(shadow_is_caster(0, 0, -1, 0, SHADOW_KIND_VEHICLE, 0, 0, 0), "a cutscene Warthog casts (it did not: its box and volume were never queued)");
+        CHECK(shadow_is_caster(0, 0, -1, 4, 0, 0, 0, 0), "a gameplay vehicle casts");
+        CHECK(shadow_is_caster(0, 0, -1, 0, 1, 0, 0, 1), "a cutscene biped casts");
+        CHECK(shadow_is_caster(0, 0, 5, 0, 1, 0, 0, 0) && shadow_is_caster(0, 0, -1, 0, 0, 1, 0, 0) && shadow_is_caster(0, 0, -1, 0, 0, 0, 1, 0), "an actor, a corpse and a rider cast");
+        CHECK(!shadow_is_caster(0, 0, -1, 0, 0, 0, 0, 0), "static scenery does not");
+        CHECK(!shadow_is_caster(0, 1, -1, 0, 5, 0, 0, 0) && !shadow_is_caster(0, 1, -1, 0, SHADOW_KIND_VEHICLE, 0, 0, 0), "a machine never casts");
+        CHECK(!shadow_is_caster(1, 0, -1, 4, SHADOW_KIND_VEHICLE, 0, 0, 1), "a distant model never casts");
+    }
+
     /* CALIBUR / WORLD SERIES (user 2026-10-23): the volume range with its hysteresis band, and CALIBUR's darkness */
     {
         CHECK(SHADOW_VOLUME_RANGE == 3.0f, "3 wu (her 1 wu was a bit close)");

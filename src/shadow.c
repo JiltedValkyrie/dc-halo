@@ -183,3 +183,11 @@ unsigned shadow_queue_add(shadow_queue_t *q, unsigned count, unsigned char_cap, 
     q[at] = (shadow_queue_t){ (uint16_t)placement, dist2, diameter, 0, (uint8_t)veh };
     return count + 1;
 }
+
+int shadow_is_vehicle_placement(int vehicle_slot, int kind) {
+    return vehicle_slot != 0 || kind == SHADOW_KIND_VEHICLE;
+}
+
+int shadow_is_caster(int distant, int machine, int actor, int vehicle_slot, int kind, int corpse, int seated, int character) {
+    return !distant && !machine && (actor >= 0 || shadow_is_vehicle_placement(vehicle_slot, kind) || corpse || seated || character);
+}

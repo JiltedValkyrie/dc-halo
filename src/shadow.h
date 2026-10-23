@@ -75,6 +75,16 @@ void shadow_ray(const shadow_caster_t *c, float end[3]);
  * Returns the fade along the projection (1 down to SHADOW_FULL radii from the centre, 0 at SHADOW_REACH radii), 0 when no quad (grazed surface). */
 float shadow_quad(const shadow_caster_t *c, const float point[3], const float normal[3], float fraction, float quad[4][3]);
 
+/* Who is a vehicle and who casts (level.c shadow_caster, shadow_is_vehicle). A GAMEPLAY vehicle is a placement with a vehicles.v[] slot (vehicle_slot > 0); a CUTSCENE one (the x10
+ * hangar's Warthogs, level.c cinematic_models) is a cinematic actor with the vehicle slot 0 and placement kind SHADOW_KIND_VEHICLE (convert_placements KINDS: scenery 0, biped 1,
+ * vehicle 2, equipment 3, weapon 4, machine 5; the .pl rows of kinds 1 and 2 are not placements, load_models). The vehicles of the first kind cast their box from the day the box
+ * existed, the second never did: no box, no volume under a cutscene Warthog (her boot, 2026-10-23). */
+#define SHADOW_KIND_VEHICLE 2
+int shadow_is_vehicle_placement(int vehicle_slot, int kind);
+/* OpenCE render_object skips what has no shadow; the Dreamcast adaptation: the bodies (characters, actors, corpses, riders) and the vehicles; static scenery and machines are left out
+ * (one footprint quad under a cryo tube reads as a stain), a distant model never casts. */
+int shadow_is_caster(int distant, int machine, int actor, int vehicle_slot, int kind, int corpse, int seated, int character);
+
 /* The caster queue (level.c shadow_enqueue): the nearest SHADOW_QUEUE characters (the OBJECT SHADOWS cap), and, outside that count, the nearest SHADOW_VEHICLES
  * vehicles (user 2026-10-23: "vehicles ALWAYS get a shadow ... there are not that many vehicles"): a crowd of characters can no longer push a vehicle's box out. */
 #define SHADOW_QUEUE 16

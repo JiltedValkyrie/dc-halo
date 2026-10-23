@@ -79,7 +79,7 @@ class CaliburTests(unittest.TestCase):
             self.assertIn(text, hero)
         volumes = level[level.index("static void draw_shadow_volumes(void) {"):]
         volumes = volumes[:volumes.index("\n}\n")]
-        for text in ("shadow_calibur_scale(intensity * fade)", "else if (!shadow_mesh_mode)", "shadow_mesh_mode || shadow_is_vehicle(q->placement) ? 1 : 2", "if (!h && (shadow_mesh_mode ||"):
+        for text in ("shadow_calibur_scale(intensity * fade)", "else if (!shadow_mesh_mode)", "!drew || shadow_is_vehicle(q->placement) ? 0 : shadow_mesh_mode ? 1 : 2", "if (!h && (shadow_mesh_mode ||"):
             self.assertIn(text, volumes)
         self.assertIn("prim_mod_cmd = sv_hero && !shadow_mesh_mode ? shadow_mod_cmd : 0;", level)
         self.assertIn("shadow_tint = shadow_mesh_mode == 2;", level)   # CALIBUR (3) has no two-volume receivers
@@ -92,6 +92,30 @@ class CaliburTests(unittest.TestCase):
             self.assertIn(text, header)
         for doc in ("README.md", "docs/CONTROLS.md"):
             self.assertIn("CALIBUR" if doc != "README.md" else "Calibur", (ROOT / doc).read_text(encoding="utf-8"), doc)
+
+
+class CutsceneVehicleTests(unittest.TestCase):
+    """Her boot 2026-10-23: no shadow under the x10 hangar's Warthogs. They are cinematic actors (level.c cinematic_models: kind = the actor's, vehicle slot 0), which shadow_caster
+    never let in; every vehicle test in the shadow code now goes through shadow_is_vehicle_placement."""
+
+    def test_the_vehicle_tests_know_the_cutscene_kind(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("return shadow_is_caster(m->distant, m->machine, pl->actor, pl->vehicle, pl->kind, pl->corpse, pl->seated, m->character);", level)
+        self.assertIn("shadow_is_vehicle_placement(placements[placement].vehicle, placements[placement].kind)", level)
+        self.assertIn("const int box = shadow_is_vehicle(q->placement);", level)
+        self.assertIn("const int vehicle = shadow_is_vehicle_placement(pl->vehicle, pl->kind) || (gallery_on && gallery_vehicle);", level)
+        self.assertIn("if (!h && shadow_is_vehicle(q->placement)) continue;", level)
+        self.assertIn("!shadow_is_vehicle_placement(pl->vehicle, pl->kind) || pl->seated", level)
+        self.assertNotIn("placements[q->placement].vehicle", level)   # no raw slot test left in the shadow code
+        self.assertIn("p->kind=(uint8_t)a->kind;", level)   # cinematic_models: the actor's kind is what marks the cutscene vehicle
+        header = (ROOT / "src/shadow.h").read_text(encoding="utf-8")
+        self.assertIn("#define SHADOW_KIND_VEHICLE 2", header)
+
+    def test_the_box_stays_under_a_vehicle_volume(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("q->volume = !drew || shadow_is_vehicle(q->placement) ? 0 : shadow_mesh_mode ? 1 : 2;", level)   # the contact patch is drawn whatever the volume does
+        for doc in ("README.md", "docs/CONTROLS.md"):
+            self.assertIn("contact patch", (ROOT / doc).read_text(encoding="utf-8"), doc)
 
 
 class VehicleVolumeTests(unittest.TestCase):
@@ -165,8 +189,8 @@ class ViewerShadowReview(unittest.TestCase):
     def test_vehicle_entry_keeps_its_box_and_never_a_volume(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         self.assertIn("gallery_vehicle = e->tab == GALLERY_TAB_VEHICLES;", level)
-        self.assertIn("(placements[q->placement].vehicle || (gallery_on && gallery_vehicle))", level)   # draw_shadows' box and draw_shadow_volumes' skip
-        self.assertIn("const int vehicle = pl->vehicle != 0 || (gallery_on && gallery_vehicle);", level)
+        self.assertIn("(gallery_on && gallery_vehicle)", level)   # shadow_is_vehicle: the viewer's vehicle entry (draw_shadows' box and draw_shadow_volumes' skip go through it since 2026-10-23)
+        self.assertIn("const int vehicle = shadow_is_vehicle_placement(pl->vehicle, pl->kind) || (gallery_on && gallery_vehicle);", level)
 
 
 class VehicleQueueTests(unittest.TestCase):

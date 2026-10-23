@@ -3641,7 +3641,7 @@ static shadow_queue_t shadow_queue[SHADOW_QUEUE + SHADOW_VEHICLES];
 static uint32_t shadow_count;
 /* A vehicle (or the viewer's vehicle model): its feathered box, in every mode but OFF, and outside the shadow cap (shadow.h shadow_queue_add). */
 static int shadow_is_vehicle(uint32_t placement) {
-    return (placement < placement_count && placements[placement].vehicle) || (gallery_on && gallery_vehicle);
+    return (placement < placement_count && shadow_is_vehicle_placement(placements[placement].vehicle, placements[placement].kind)) || (gallery_on && gallery_vehicle);
 }
 static void shadow_enqueue(uint32_t placement, float dist2, float diameter) {
     shadow_count = shadow_queue_add(shadow_queue, shadow_count, shadow_cap, SHADOW_VEHICLES, placement, dist2, diameter, shadow_is_vehicle(placement));
@@ -3650,7 +3650,7 @@ static void shadow_enqueue(uint32_t placement, float dist2, float diameter) {
  * bodies only (characters, actors, corpses, riders) and vehicles. Static scenery and machines are left out: one footprint quad under a cryo
  * tube or a door frame reads as a stain where OpenCE's projected silhouette would not; the player's own first person body is never a placement. */
 static int shadow_caster(const model_t *m, const placement_t *pl) {
-    return !m->distant && !m->machine && (pl->actor >= 0 || pl->vehicle || pl->corpse || pl->seated || m->character);
+    return shadow_is_caster(m->distant, m->machine, pl->actor, pl->vehicle, pl->kind, pl->corpse, pl->seated, m->character);   /* a cutscene vehicle (kind 2, no slot) included */
 }
 /* Shadow volume heroes (item 7a, shadow_volume.h): limb prisms instead of one shadow, and (7b, a labelled departure: OpenCE objects never receive
  * object shadows) their own opaque parts take the cheap-shadow bit. Only where the hero is a placement: cutscenes and the seated Chief (the first
@@ -3727,7 +3727,7 @@ static int shadow_hero_of(const model_t *m, const placement_t *pl, uint32_t plac
  * hysteresis list) but measured from its HULL (the bounding sphere's surface): a Warthog is 3 wu long, so 1 wu from its origin would be the camera inside it. Gameplay as well as cutscenes
  * (vehicles live in gameplay; the characters' volumes stay cutscene-only, user 2026-10-21). A rider is the vehicle's: no volume of its own. */
 static int shadow_vehicle_of(const model_t *m, const placement_t *pl, uint32_t placement, float dist2) {
-    if (!shadow_vehicle_volumes || !shadow_mod_cmd || !pl->vehicle || pl->seated || pl->corpse) return 0;
+    if (!shadow_vehicle_volumes || !shadow_mod_cmd || !shadow_is_vehicle_placement(pl->vehicle, pl->kind) || pl->seated || pl->corpse) return 0;
     float hull = shz_sqrtf(dist2) - m->radius * shz_fabsf(pl->scale);
     if (hull < 0.0f) hull = 0.0f;
     int was = 0;
@@ -10846,9 +10846,13 @@ static void shadow_colour(const objlight_lighting_t *L, int vehicle, float out[3
 /* The queued casters' shadows (shadow_enqueue), on the translucent list with the decals. Each: its lighting, intensity and BSP ray (shadow_prepare),
  * the footprint projected on the plane hit (shadow_quad). In gameplay and cutscenes (OpenCE renders shadows in both). No light grid (a map without
  * bsp/<name>.dcl): no shadows, the grid is where the light comes from. A caster draw_shadow_volumes drew as a volume gets no disc. */
+static unsigned shd_why[6];   /* VERBOSE log: shadow_prepare calls, no lighting, intensity under 0.004 (a dim room), a zero size, no floor under the ray, prepared */
 static void draw_shadows(void) {
     uint32_t count = shadow_count;
     shadow_count = 0;
+    const int shd_log = show_stats && count && (light_frame % 120u) == 0;
+    if (shd_log && (!shadow_cap || (!gallery_on && (!light_grid.layer_count || !placement_light))))
+        printf("SHADOW %lu queued, none drawn: cap %u light grid %u placement_light %d\n", (unsigned long)count, (unsigned)shadow_cap, (unsigned)light_grid.layer_count, placement_light != NULL);
     if (!count || !shadow_cap || (!gallery_on && (!light_grid.layer_count || !placement_light)) || !shadow_tex_ready())   /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): no light grid in the viewer */
         return;
     int hdr_sent = 0;   /* 1 the disc's header, 2 the box's, 3 the foot cone's */
@@ -10857,7 +10861,7 @@ static void draw_shadows(void) {
     for (uint32_t i = 0; i < count && verts_left > 12; i++) {
         const shadow_queue_t *q = &shadow_queue[i];
         if (q->volume == 1) continue;   /* draw_shadow_volumes drew it as a caster prism */
-        const int box = q->placement < placement_count && (placements[q->placement].vehicle || (gallery_on && gallery_vehicle));
+        const int box = shadow_is_vehicle(q->placement);
         if (box != (pass == 0)) continue;
         const fairy_figure_t *fig_f = NULL;
         if (shadow_fairy && q->volume != 2 && !box && q->placement < placement_count && !placements[q->placement].corpse) {   /* bodies keep the round blob and do not count; a WORLD SERIES hero on its volume keeps its halo blob */
@@ -10923,6 +10927,12 @@ static void draw_shadows(void) {
         }
         shadow_send_view_quad(vx, vy, vz, argb);
     }
+    if (shd_log) {   /* VERBOSE serial line: where a queued caster's shadow was lost (the volumes' prepare calls of this frame included) */
+        unsigned vehicles = 0;
+        for (uint32_t i = 0; i < count; i++) vehicles += shadow_queue[i].vehicle;
+        printf("SHADOW queued %lu (%u vehicles) prepare %u: no light %u, too dim %u, no size %u, no floor %u, ok %u; verts left %lu\n", (unsigned long)count, vehicles, shd_why[0], shd_why[1], shd_why[2], shd_why[3], shd_why[4], shd_why[5], (unsigned long)verts_left);
+    }
+    memset(shd_why, 0, sizeof(shd_why));
 }
 
 /* One queued caster (shadow_enqueue): its lighting (placement_lighting: shadow vector and colour), OpenCE's intensity (shadow_intensity), the
@@ -10935,13 +10945,14 @@ static const placement_light_t *shadow_prepare(const shadow_queue_t *q, shadow_c
         const placement_t *pl = &placements[q->placement];
         const model_t *m = &models[pl->model];
         const objlight_lighting_t *L = shadow_lighting(q->placement, m, pl);   /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review) */
-        if (!L) return NULL;
-        const int vehicle = pl->vehicle != 0 || (gallery_on && gallery_vehicle);
+        shd_why[0]++;
+        if (!L) { shd_why[1]++; return NULL; }
+        const int vehicle = shadow_is_vehicle_placement(pl->vehicle, pl->kind) || (gallery_on && gallery_vehicle);
         float colour[3];
         shadow_colour(L, vehicle, colour);
         float intensity = shadow_intensity(q->diameter, colour, 0.0f);   /* the port has no active camouflage */
         if (pl->corpse) intensity *= corpse_fade_alpha(&corpse_pool.c[pl->corpse - 1]);   /* a fading body takes its shadow with it */
-        if (intensity <= 0.004f) return NULL;
+        if (intensity <= 0.004f) { shd_why[2]++; return NULL; }   /* OpenCE: no darkness above 0.19 (a dim room: light 0 under 0.15), no shadow */
         shadow_caster_t sc;
         const float *r = pl->r, s = pl->scale;
         const float lc[3] = { 0.5f * (m->lo[0] + m->hi[0]) * s, 0.5f * (m->lo[1] + m->hi[1]) * s, 0.5f * (m->lo[2] + m->hi[2]) * s };
@@ -10968,7 +10979,7 @@ static const placement_light_t *shadow_prepare(const shadow_queue_t *q, shadow_c
             sc.axis_y[a] = round ? (a == 1 ? rho : 0.0f) : r[3 * a + 1] * hy * VEHICLE_SHADOW_SCALE;
             sc.dir[a] = down ? (a == 2 ? -1.0f : 0.0f) : L->shadow_dir[a];
         }
-        if (!(sc.radius > 0.01f)) return NULL;
+        if (!(sc.radius > 0.01f)) { shd_why[3]++; return NULL; }
         placement_light_t *P = gallery_on ? &gallery_ground_light : &placement_light[q->placement];   /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review) */
         shz_vec3_t dc = shz_vec3_sub(shz_vec3_init(sc.centre[0], sc.centre[1], sc.centre[2]), shz_vec3_init(P->ray_centre[0], P->ray_centre[1], P->ray_centre[2]));
         shz_vec3_t dd = shz_vec3_sub(shz_vec3_init(sc.dir[0], sc.dir[1], sc.dir[2]), shz_vec3_init(P->ray_dir[0], P->ray_dir[1], P->ray_dir[2]));
@@ -10988,7 +10999,8 @@ static const placement_light_t *shadow_prepare(const shadow_queue_t *q, shadow_c
             memcpy(P->ray_dir, sc.dir, sizeof(sc.dir));
             P->ray_valid = 1;
         }
-        if (!P->ray_hit) return NULL;
+        if (!P->ray_hit) { shd_why[4]++; return NULL; }
+        shd_why[5]++;
         *out = sc;
         *Lout = L;
         *intensity_out = intensity;
@@ -11121,7 +11133,7 @@ static void draw_shadow_volumes(void) {
         for (uint32_t j = 0; j < shadow_hero_count && !h; j++)
             if (shadow_heroes[j].placement == q->placement) h = &shadow_heroes[j];
         if (!h && (shadow_mesh_mode || shadow_volume_mode < 2 || !shadow_in_cutscene())) continue;   /* gameplay: round shadows only (user 2026-10-21); a mesh value has no caster prisms (user 2026-10-23) */
-        if (!h && q->placement < placement_count && (placements[q->placement].vehicle || (gallery_on && gallery_vehicle))) continue;   /* a vehicle: its feathered box, never a volume (user 2026-10-21) */   /* 4 / 8 VOLUME: the others keep the round shadow; 16 VOLUME: a ROUND caster prism (user 2026-10-21) */
+        if (!h && shadow_is_vehicle(q->placement)) continue;   /* a vehicle: its feathered box, never a volume (user 2026-10-21) */   /* 4 / 8 VOLUME: the others keep the round shadow; 16 VOLUME: a ROUND caster prism (user 2026-10-21) */
         shadow_caster_t sc;
         const objlight_lighting_t *L;
         float intensity;
@@ -11147,7 +11159,7 @@ static void draw_shadow_volumes(void) {
                         drew |= sv_send(&mesh, &list_open, &tris_left);
             fade = shz_saturatef((reach - P->fraction * reach) / ((SHADOW_REACH - SHADOW_FULL) * sc.radius));
             sv_frame_heroes += drew != 0;
-            q->volume = !drew ? 0 : shadow_mesh_mode || shadow_is_vehicle(q->placement) ? 1 : 2;   /* a vehicle's volume replaces its box: the dropped hull covers the ground under it */   /* 2: draw_shadows adds the soft blob under the limbs (WORLD SERIES); 1: no disc (CALIBUR: the silhouette touches the feet on its own); 0 (past the frame's triangle budget, no mesh slot, a corner behind the near plane): FAIRY's cones / the round shadow */
+            q->volume = !drew || shadow_is_vehicle(q->placement) ? 0 : shadow_mesh_mode ? 1 : 2;   /* a vehicle keeps its box under the volume: the contact patch, drawn whatever the volume does (her original order: ALWAYS a shadow under a vehicle) */   /* a vehicle's volume replaces its box: the dropped hull covers the ground under it */   /* 2: draw_shadows adds the soft blob under the limbs (WORLD SERIES); 1: no disc (CALIBUR: the silhouette touches the feet on its own); 0 (past the frame's triangle budget, no mesh slot, a corner behind the near plane): FAIRY's cones / the round shadow */
         } else {   /* item 6: the caster prism along the shadow vector */
             fade = sv_caster(&mesh, &sc, P->hit, P->normal, P->fraction);
             if (fade > 0.0f) {
