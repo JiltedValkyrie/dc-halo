@@ -275,7 +275,7 @@ int main(void) {
            m.video.flash_objects && m.video.detail_distance == VIDEO_DETAIL_DISTANCE_DEFAULT &&
            m.video.bump_distance == VIDEO_BUMP_DISTANCE_DEFAULT && m.video.reflection_environment == VIDEO_WALL_GLASS &&
            m.video.reflection_vehicles == VIDEO_REFL_BASIC && m.video.reflection_armour == VIDEO_REFL_FULL &&
-           m.video.reflection_distance == VIDEO_REFLECTION_DISTANCE_DEFAULT && video_reflection_distance[VIDEO_REFLECTION_DISTANCE_DEFAULT] == 24.0f &&
+           m.video.reflection_distance == VIDEO_REFLECTION_DISTANCE_DEFAULT && video_reflection_distance[VIDEO_REFLECTION_DISTANCE_DEFAULT] == 12.0f &&
            m.video.object_lighting == VIDEO_LIGHTING_DEFAULT && m.video.object_shadows == VIDEO_SHADOW_DEFAULT);
     assert(video_particle_cap[VIDEO_PARTICLE_DEFAULT] == 64 && video_detail_distance[VIDEO_DETAIL_DISTANCE_DEFAULT] == 16.0f);
     assert(video_bump_distance[VIDEO_BUMP_DISTANCE_DEFAULT] == 3.0f);
@@ -284,16 +284,16 @@ int main(void) {
      * 16 CAST, every caster on 16 VOLUME (shadow_volume.h) */
     assert(video_shadow_cap[3] == 16 && !video_shadow_cast[3] && video_shadow_cast[VIDEO_SHADOW_COUNT - 1] && !video_shadow_cast[2]);
     /* user 2026-10-22 (HALOCFG v31): every preset FOGGY HILL (16 + LIGHT LIMBS; Performance had 16 + SOFT LIMBS in v29-30); the HEDGEHOG values stay selectable */
-    assert(video_presets[0].object_shadows == VIDEO_SHADOW_FOGGY_HILL && video_presets[1].object_shadows == VIDEO_SHADOW_SOFT_LIGHT &&
+    assert(video_presets[0].object_shadows == VIDEO_SHADOW_FOGGY_HILL && video_presets[1].object_shadows == VIDEO_SHADOW_FAIRY &&   /* Balanced FAIRY since v37 (user 2026-10-22) */
            video_presets[2].object_shadows == VIDEO_SHADOW_SOFT_LIGHT && video_presets[3].object_shadows == VIDEO_SHADOW_SOFT_LIGHT &&
-           VIDEO_SHADOW_DEFAULT == VIDEO_SHADOW_SOFT_LIGHT && VIDEO_SHADOW_VOLUME == 7);   /* WORLD SERIES (11) was appended after: no saved index moved */
+           VIDEO_SHADOW_DEFAULT == VIDEO_SHADOW_FAIRY && VIDEO_SHADOW_VOLUME == 7);   /* WORLD SERIES (11) was appended after: no saved index moved */
     /* soft limbs, no modifier volumes: the Balanced preset's since v28 (user 2026-10-21) */
     assert(VIDEO_SHADOW_SOFT == 8 && video_shadow_soft[VIDEO_SHADOW_SOFT] == 1 && !video_shadow_volume[VIDEO_SHADOW_SOFT] &&
            video_shadow_cap[VIDEO_SHADOW_SOFT] == 16);
     /* user 2026-10-21: the soft self-shadow in cutscenes on every value but OFF (Performance); FULL LIMBS (2) and LIGHT LIMBS (3, the top value) are the
      * last two, appended (no saved index moved), 16 blobs, no hard volumes */
     for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) assert(!video_shadow_soft[i] == (video_shadow_cap[i] == 0) && video_shadow_soft[i] <= 3);
-    for (int p = 0; p < 4; ++p) assert(video_shadow_soft[video_presets[p].object_shadows] == 3);
+    for (int p = 0; p < 4; ++p) assert(video_shadow_soft[video_presets[p].object_shadows] == 3);   /* Balanced FAIRY carries the full soft level too (user 2026-10-22) */
     assert(VIDEO_SHADOW_SOFT_FULL == 9 && VIDEO_SHADOW_SOFT_LIGHT == 10 &&
            video_shadow_soft[VIDEO_SHADOW_SOFT_FULL] == 2 && video_shadow_soft[VIDEO_SHADOW_SOFT_LIGHT] == 3 &&
            !video_shadow_volume[VIDEO_SHADOW_SOFT_FULL] && !video_shadow_volume[VIDEO_SHADOW_SOFT_LIGHT] &&
@@ -334,11 +334,11 @@ int main(void) {
     assert(m.video.bump_distance == 0 && video_bump_distance[0] == 0.0f);
     tap(&m, INPUT_RIGHT);
     assert(m.video.bump_distance == 1);
-    tap(&m, INPUT_DOWN);   /* OBJECT DISTANCE: 12 16 24 36 55 FAR, defaults to 24 (Balanced, v28), steps stop at the ends */
-    assert(m.video_row == 3 && m.video.object_distance == VIDEO_OBJECT_DISTANCE_DEFAULT && video_object_distance[VIDEO_OBJECT_DISTANCE_DEFAULT] == 24.0f);
+    tap(&m, INPUT_DOWN);   /* OBJECT DISTANCE: 12 16 24 36 55 FAR, defaults to 16 (Balanced, v37; 24 in v28-36), steps stop at the ends */
+    assert(m.video_row == 3 && m.video.object_distance == VIDEO_OBJECT_DISTANCE_DEFAULT && video_object_distance[VIDEO_OBJECT_DISTANCE_DEFAULT] == 16.0f);
     assert(video_object_distance[0] == 12.0f && video_object_distance[1] == 16.0f && video_object_distance[2] == 24.0f &&
            video_object_distance[4] == 55.0f && video_object_distance[VIDEO_OBJECT_DISTANCE_FAR] == 0.0f);
-    assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && tap(&m, INPUT_RIGHT) == MENU_ACCEPT && tap(&m, INPUT_RIGHT) == MENU_ACCEPT &&
+    assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && tap(&m, INPUT_RIGHT) == MENU_ACCEPT && tap(&m, INPUT_RIGHT) == MENU_ACCEPT && tap(&m, INPUT_RIGHT) == MENU_ACCEPT &&
            m.video.object_distance == VIDEO_OBJECT_DISTANCE_FAR);
     assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.video.object_distance == VIDEO_OBJECT_DISTANCE_FAR);
     for (int i = 0; i < 9; ++i) tap(&m, INPUT_LEFT);
@@ -443,7 +443,7 @@ int main(void) {
     tap(&m, INPUT_DOWN);   /* REFLECTION DISTANCE */
     assert(m.video_row == 1);
     tap(&m, INPUT_RIGHT);
-    assert(video_reflection_distance[m.video.reflection_distance] == 32.0f);   /* from Balanced's 24 (v28) */
+    assert(video_reflection_distance[m.video.reflection_distance] == 16.0f);   /* from Balanced's 12 (v37; 24 in v28-36) */
     tap(&m, INPUT_DOWN);   /* VEHICLE REFLECTIONS */
     assert(m.video_row == 2);
     tap(&m, INPUT_RIGHT);
