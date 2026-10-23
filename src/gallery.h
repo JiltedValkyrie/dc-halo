@@ -351,6 +351,28 @@ static inline float gallery_floor_radius(const gallery_cam_t *c) { return GALLER
 static inline float gallery_floor_grey(int key_fill) { return key_fill ? 0.90f : 0.80f; }
 #define GALLERY_FLOOR_RIM 0.42f   /* grey of the rim over SPACE / SKY; over a gradient the rim is its horizon colour (level.c gallery_floor_draw) */
 
+/* ---- SHADOW (the viewer's own OBJECT SHADOWS; the user 2026-10-22: "offer the various shadow options here, separate from settings. Default it to World Series Low") ----
+ * The nine values the VIDEO menu offers (menu.c video_shadow_order), as a viewer setting that is never saved. They need the FLOOR (the receiver the shadows fall on;
+ * the shadow code ray traces a BSP in the game, a plane here); with the floor off the row is greyed. The light is the KEY of LIGHTS: its direction leant to at most
+ * 45 degrees from the vertical, as OpenCE's shadow vector is (object_lights.c:2354-2368). KEY + FILL and SUN alike: the shadow follows the key. */
+#define GALLERY_SHADOWS VIDEO_SHADOW_MENU
+#define GALLERY_SHADOW_DEFAULT 7   /* the position of WORLD SERIES (LOW) in video_shadow_order */
+static const char *const gallery_shadow_names[GALLERY_SHADOWS] = { "OFF", "ITALIAN", "FAIRY", "FOGGY HILL", "HEDGEHOG (LOW)", "HEDGEHOG (MED)", "HEDGEHOG (HIGH)",
+                                                                   "WORLD SERIES (LOW)", "WORLD SERIES (HIGH)" };
+/* What a value asks of the viewer: the passes level.c draws for it, a bit each. */
+enum { GALLERY_SH_BLOB = 1, GALLERY_SH_FAIRY = 2, GALLERY_SH_SOFT = 4, GALLERY_SH_LIMBS = 8, GALLERY_SH_MESH = 16, GALLERY_SH_TINT = 32, GALLERY_SH_VOLUMES = 64 };
+static inline unsigned gallery_shadow_passes(int pos, int floor_on) {
+    if (!floor_on || pos < 0 || pos >= GALLERY_SHADOWS) return 0;
+    const unsigned v = video_shadow_order[pos];
+    unsigned p = 0;
+    if (video_shadow_cap[v]) p |= GALLERY_SH_BLOB;                 /* the round blobs under the casters (draw_shadows) */
+    if (video_shadow_fairy[v]) p |= GALLERY_SH_FAIRY;              /* FAIRY: a cone under each foot */
+    if (video_shadow_soft[v]) p |= GALLERY_SH_SOFT;                /* the soft limbs on the characters (head_ss) */
+    if (video_shadow_volume[v]) p |= GALLERY_SH_VOLUMES | GALLERY_SH_LIMBS;   /* the modifier volumes: the limb prisms of the characters, a prism for the rest */
+    if (video_shadow_mesh[v]) p |= GALLERY_SH_MESH;                /* WORLD SERIES: the posed mesh as the volumes */
+    if (video_shadow_mesh[v] >= 2) p |= GALLERY_SH_TINT;           /* (HIGH): Brooks' two-volume tint */
+    return p;
+}
 /* ---- D-PAD TURN (user 2026-10-22: "rotate the character left and right with the D-Pad, add velocity the longer it's held to a point and snap them to fast
  * stop, this way Cortana's boobs will bounce hard"): D-Pad LEFT / RIGHT, with the panel not focused, yaws the placement. The speed climbs from 30 to 240
  * degrees a second over 1.2 s of holding; letting go (or reversing) stops it within 0.09 s, a snap, not an ease, so the chest spring gets a hard kick. It
@@ -411,7 +433,7 @@ static inline void gallery_video_profile(video_t *out, const video_t *player) {
     v.object_distance = VIDEO_OBJECT_DISTANCE_FAR;                            /* WORLD: FAR */
     v.object_detail = VIDEO_DETAIL_LEVELS - 1;                                /* OBJECTS: XTREME (Halo's best LOD the paks hold) */
     v.object_lighting = VIDEO_LIGHTING_COUNT - 1;                             /* OBJECTS: ROOM + ALL LAMPS */
-    v.object_shadows = VIDEO_SHADOW_COUNT - 1;                                /* OBJECTS: WORLD SERIES */
+    v.object_shadows = VIDEO_SHADOW_WORLD_SERIES;                             /* OBJECTS: WORLD SERIES (LOW), the SHADOW row's default; the row changes it */
     v.armour_detail = 1;                                                      /* OBJECTS: ON */
     v.chest_motion = VIDEO_CHEST_HIGH;                                        /* OBJECTS: CHEST MOTION HIGH (the lead, 2026-10-22) */
     v.frame_rate = VIDEO_FPS_CAP30;                                           /* DISPLAY: the viewer is locked to 30 whatever FRAME RATE says (level_gallery) */

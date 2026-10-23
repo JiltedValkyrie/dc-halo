@@ -17,7 +17,7 @@
 
 enum {
     GUI_ROW_ANIM, GUI_ROW_PLAY, GUI_ROW_RESET, GUI_ROW_MORE,
-    GUI_ROW_STEP, GUI_ROW_SPEED, GUI_ROW_STICKS, GUI_ROW_BACKDROP, GUI_ROW_LIGHTS, GUI_ROW_FLOOR, GUI_ROW_COLOUR, GUI_ROW_MUSIC, GUI_ROW_CAMERA, GUI_ROW_HELP,
+    GUI_ROW_STEP, GUI_ROW_SPEED, GUI_ROW_STICKS, GUI_ROW_BACKDROP, GUI_ROW_LIGHTS, GUI_ROW_FLOOR, GUI_ROW_SHADOW, GUI_ROW_COLOUR, GUI_ROW_MUSIC, GUI_ROW_CAMERA, GUI_ROW_HELP,
     GUI_ROW_MODELS, GUI_ROWS
 };
 #define GUI_DROPDOWN_ROWS 6   /* list rows shown at once; beyond them the list scrolls under a fade ramp */
@@ -32,6 +32,17 @@ static const char *const gallery_lights_names[GALLERY_LIGHTS_MODES] = { "KEY + F
 #define GALLERY_KEY_TO_LIGHT  { 0.55f, -0.45f, 0.70f }   /* front, camera left, above (not normalised here) */
 #define GALLERY_FILL_TO_LIGHT { -0.20f, 0.90f, 0.20f }   /* camera right, a little behind and above */
 static inline int gallery_lights_step(int mode, int dir) { return (mode + (dir < 0 ? GALLERY_LIGHTS_MODES - 1 : 1)) % GALLERY_LIGHTS_MODES; }
+#include <math.h>
+/* The shadow vector: the key's travel direction, leant at most 45 degrees from straight down. */
+static inline void gallery_shadow_dir(float out[3]) {
+    const float k[3] = GALLERY_KEY_TO_LIGHT;
+    const float len = sqrtf(k[0] * k[0] + k[1] * k[1] + k[2] * k[2]);
+    float x = -k[0] / len, y = -k[1] / len, z = -k[2] / len;
+    const float h = sqrtf(x * x + y * y), lean = 0.70710678f;
+    if (h > lean) { x *= lean / h; y *= lean / h; z = -0.70710678f; }
+    out[0] = x; out[1] = y; out[2] = z;
+}
+
 
 typedef struct {
     int visible;                    /* the HUD is shown (the HUD toggle) */
@@ -44,7 +55,7 @@ typedef struct {
     int variants;                   /* the colour variants the model on show has (level.c, from gallery.pak); the COLOUR row shows with two or more */
 } gallery_ui_t;
 
-typedef enum { GUI_NONE, GUI_PICK_ANIM, GUI_TOGGLE_PLAY, GUI_RESET, GUI_STEP, GUI_SPEED, GUI_STICKS, GUI_BACKDROP, GUI_LIGHTS, GUI_FLOOR, GUI_COLOUR, GUI_MUSIC, GUI_CAMERA, GUI_MODELS } gallery_ui_act_t;
+typedef enum { GUI_NONE, GUI_PICK_ANIM, GUI_TOGGLE_PLAY, GUI_RESET, GUI_STEP, GUI_SPEED, GUI_STICKS, GUI_BACKDROP, GUI_LIGHTS, GUI_FLOOR, GUI_SHADOW, GUI_COLOUR, GUI_MUSIC, GUI_CAMERA, GUI_MODELS } gallery_ui_act_t;
 typedef struct { gallery_ui_act_t act; int value; } gallery_ui_event_t;   /* value: the picked entry, or -1 / +1 for a left / right adjust */
 
 static inline void gallery_ui_reset(gallery_ui_t *u) { memset(u, 0, sizeof(*u)); u->visible = 1; }
@@ -64,7 +75,7 @@ static inline int gallery_ui_rows(const gallery_ui_t *u, int tracks, int out[GUI
     int n = 0;
     out[n++] = GUI_ROW_ANIM; out[n++] = GUI_ROW_PLAY; out[n++] = GUI_ROW_RESET; out[n++] = GUI_ROW_MORE;
     if (u->more) {
-        out[n++] = GUI_ROW_STEP; out[n++] = GUI_ROW_SPEED; out[n++] = GUI_ROW_STICKS; out[n++] = GUI_ROW_BACKDROP; out[n++] = GUI_ROW_LIGHTS; out[n++] = GUI_ROW_FLOOR;
+        out[n++] = GUI_ROW_STEP; out[n++] = GUI_ROW_SPEED; out[n++] = GUI_ROW_STICKS; out[n++] = GUI_ROW_BACKDROP; out[n++] = GUI_ROW_LIGHTS; out[n++] = GUI_ROW_FLOOR; out[n++] = GUI_ROW_SHADOW;
         if (u->variants > 1) out[n++] = GUI_ROW_COLOUR;
         if (tracks > 1) out[n++] = GUI_ROW_MUSIC;
         out[n++] = GUI_ROW_CAMERA; out[n++] = GUI_ROW_HELP;
@@ -130,6 +141,7 @@ static inline gallery_ui_event_t gallery_ui_nav(gallery_ui_t *u, unsigned edges,
             case GUI_ROW_BACKDROP: ev.act = GUI_BACKDROP; break;
             case GUI_ROW_LIGHTS: ev.act = GUI_LIGHTS; break;
             case GUI_ROW_FLOOR: ev.act = GUI_FLOOR; break;
+            case GUI_ROW_SHADOW: ev.act = GUI_SHADOW; break;
             case GUI_ROW_COLOUR: ev.act = GUI_COLOUR; break;
             case GUI_ROW_MUSIC: ev.act = GUI_MUSIC; break;
             default: break;
@@ -151,6 +163,7 @@ static inline gallery_ui_event_t gallery_ui_nav(gallery_ui_t *u, unsigned edges,
             case GUI_ROW_BACKDROP: ev.act = GUI_BACKDROP; ev.value = 1; break;
             case GUI_ROW_LIGHTS: ev.act = GUI_LIGHTS; ev.value = 1; break;
             case GUI_ROW_FLOOR: ev.act = GUI_FLOOR; ev.value = 1; break;
+            case GUI_ROW_SHADOW: ev.act = GUI_SHADOW; ev.value = 1; break;
             case GUI_ROW_COLOUR: ev.act = GUI_COLOUR; ev.value = 1; break;
             case GUI_ROW_MUSIC: ev.act = GUI_MUSIC; ev.value = 1; break;
             case GUI_ROW_CAMERA: ev.act = GUI_CAMERA; break;

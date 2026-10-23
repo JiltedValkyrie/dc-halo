@@ -207,7 +207,7 @@ def encode_maps(m, tag_ids, raw_budget_kb):
     return first, upgrades
 
 
-def build_iso_entry(entry, assets, raw_budget_kb):
+def build_iso_entry(entry, assets, raw_budget_kb, variants=None):
     mapname = next(MAPS[i] for i in range(len(MAPS)) if entry["maps"] >> i & 1)
     m = get_map(mapname)
     cands = [t for t in m.tags if t.path == entry["tag"] and t.cls in ("mode", "mod2")]
@@ -222,13 +222,13 @@ def build_iso_entry(entry, assets, raw_budget_kb):
     setup_bitmaps(m, mapname)
     src_ids = bitmap_ids(blob)
     maps, upgrades = encode_maps(m, src_ids, raw_budget_kb)
-    variants = cc_variants(m, tag)
+    variants = [(n, [tuple(c) for c in cols]) for n, cols in variants] if variants else cc_variants(m, tag, single=True)   # every map's actors (collect_variants), else this map's
     stats = dict(stats, variants=variants, copies=cc_copies(m, tag, variants))
     return mapname, tag.index, blob, stats, maps, upgrades
 
 
 # ---------------------------------------------------------------- colour variants (47's change colours)
-RANKS = ("minor", "major", "ultra", "zealot", "general", "commander", "leader", "special", "stealth", "honor", "captain", "sergeant", "lieutenant", "wounded")
+RANKS = ("minor", "major", "ultra", "zealot", "general", "commander", "leader", "special", "stealth", "honor", "captain", "sergeant", "lieutenant", "wounded", "specops", "suicidal")
 
 
 def variant_name(actv_path, model_path):
@@ -239,7 +239,7 @@ def variant_name(actv_path, model_path):
     return ((base + " " + " ".join(ranks[:1])) if ranks else leaf).strip().upper()[:23]
 
 
-def cc_variants(m, tag):
+def cc_variants(m, tag, single=False):
     """[(name, [(r, g, b) x 4])]: the change colours of every actor variant (actv) of the map whose unit uses this model, as the game picks them
     (export_weapons.Palette: the actv's own colour, else the unit's heaviest permutation; the HSV midpoint of its bounds). Same colours once; none when
     the model has fewer than two."""
@@ -269,7 +269,29 @@ def cc_variants(m, tag):
         out.append((variant_name(t.path, tag.path), cols))
         if len(out) == MAX_VARIANTS:
             break
-    return out if len(out) > 1 else []
+    return out if len(out) > (0 if single else 1) else []
+
+
+def collect_variants(entries):
+    """{label: [(name, [rgb x 4])]}: the colour variants of every entry over ALL the maps its mask names (the ranks of a model are spread over the maps: the
+    grunt's special ops on c40, the marines' olive on c10, the armoured marine's on a30), the same colours once, the first map's names first, at most
+    MAX_VARIANTS. One map in memory at a time. A model with one colour set gets it as its only variant: the game draws it tinted, the viewer too (no
+    COLOUR row for one)."""
+    out = {}
+    for mi, mp in enumerate(MAPS):
+        todo = [e for e in entries if e["label"] not in PACKAGES and e["maps"] >> mi & 1 and e["tab"] in ("HEROES", "HUMANS", "ENEMY")]
+        if not todo:
+            continue
+        m = get_map(mp)
+        for e in todo:
+            cands = [t for t in m.tags if t.path == e["tag"] and t.cls in ("mode", "mod2")]
+            if not cands:
+                continue
+            have = out.setdefault(e["label"], [])
+            for name, cols in cc_variants(m, cands[0], single=True):
+                if len(have) < MAX_VARIANTS and all(max(abs(a - b) for x, y in zip(cols, c) for a, b in zip(x, y)) > 8 for _, c in have):   # the same colours (a rank repeated on another map differs by a few levels) once
+                    have.append((name, cols))
+    return {k: v for k, v in out.items() if v}
 
 
 def cc_copies(m, tag, variants):
@@ -430,10 +452,10 @@ def pad32(b):
         b.append(0)
 
 
-def build_item(entry, assets, raw_budget):
+def build_item(entry, assets, raw_budget, variants=None):
     if entry["label"] in PACKAGES:
         return (entry,) + build_package_entry(entry, assets)
-    return (entry,) + build_iso_entry(entry, assets, raw_budget)
+    return (entry,) + build_iso_entry(entry, assets, raw_budget, (variants or {}).get(entry["label"]))
 
 
 def main(argv):
@@ -443,9 +465,10 @@ def main(argv):
         labels = argv[argv.index("--labels") + 1].split(";")
         assets = Path(argv[argv.index("--assets") + 1])
         raw_budget = float(argv[argv.index("--raw-budget") + 1])
+        variants = json.loads(Path(argv[argv.index("--variants") + 1]).read_text()) if "--variants" in argv else {}
         for entry in catalog():
             if entry["label"] in labels:
-                item = build_item(entry, assets, raw_budget)
+                item = build_item(entry, assets, raw_budget, variants)
                 (spool / f"{entry['index']}.pkl").write_bytes(pickle.dumps(item))
         return
     only = argv[argv.index("--only") + 1].split(",") if "--only" in argv else None
@@ -475,10 +498,13 @@ def main(argv):
         groups.setdefault(key, []).append(entry["label"])
     items = []
     with tempfile.TemporaryDirectory() as spool:
+        print("  colour variants over all maps", flush=True)
+        variants = {} if "--variants-first-map" in argv else collect_variants(picked)   # the flag: the test builds fast, one map per entry
+        (Path(spool) / "variants.json").write_text(json.dumps(variants))
         for mapname, labels in groups.items():
             print(f"  {mapname}: {len(labels)} entries", flush=True)
             subprocess.run([sys.executable, "-W", "ignore", str(Path(__file__).resolve()), "--worker", "--spool", spool, "--labels", ";".join(labels),
-                            "--assets", str(assets), "--raw-budget", str(raw_budget)], check=True)
+                            "--assets", str(assets), "--raw-budget", str(raw_budget), "--variants", str(Path(spool) / "variants.json")], check=True)
         for entry in picked:
             items.append(pickle.loads((Path(spool) / f"{entry['index']}.pkl").read_bytes()))
     for entry in h2_picked:

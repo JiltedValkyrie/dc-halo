@@ -132,7 +132,7 @@ class RealBuildTests(unittest.TestCase):
         if not (ROOT / "assets_build/a10/models.pak").is_file():
             raise unittest.SkipTest("a10 not built")
         cls.tmp = tempfile.TemporaryDirectory()
-        bg.main(["--only", "MASTER CHIEF,CORTANA,ELITE,PISTOL", "--out", cls.tmp.name])
+        bg.main(["--only", "MASTER CHIEF,CORTANA,ELITE,PISTOL", "--variants-first-map", "--out", cls.tmp.name])
         cls.disc1 = Path(cls.tmp.name, "disc1", "gallery.pak").read_bytes()
         cls.report = json.loads(Path(cls.tmp.name, "gallery.json").read_text())
 
