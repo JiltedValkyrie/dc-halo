@@ -12,8 +12,15 @@
 #include "dialogue.h"
 #include "map.h"
 #include "spatial.h"
+#include "streamread.h"
 
 #define CHANNEL_BYTES (16 * 1024)
+#define OUT_BYTES (CHANNEL_BYTES / 2)   /* the largest request KOS makes of the callback: half the ring */
+/* DIALOGUE_READAHEAD 1 (default): a stream reads its pak through sector-staged views (streamread.h): whole sectors from a sector boundary into a 32 byte aligned 16 KB stage
+ * with one fread of an unbuffered file, so KOS takes its multi-sector path instead of one disc command per 2 KB sector. 0: the plain fread of each refill, as before 07_audio_readahead. */
+#ifndef DIALOGUE_READAHEAD
+#define DIALOGUE_READAHEAD 1
+#endif
 #define NO_TAG UINT32_MAX
 #define PAK_MASK 0x0f       /* entry_t.pak bits 0-3: the pak (music, dialog, cutscene) */
 #define PAK_PRIO_SHIFT 4    /* bits 4-6: the snd!'s sound class priority (sound/sound_classes.c, 0 = the index has none: prio_of falls back to dialogue 6, music 2, ambient 1) */
@@ -56,13 +63,16 @@ typedef struct {
     int pan, sent_volume;       /* the AICA pan (128 centre) and volume last sent, -1 none */
     uint64_t born;              /* when the sound (not each loop restart) started: the oldest of equal priority is the one a newcomer replaces */
     adiag_stream_t dg;          /* the wall-clock model of this stream's AICA ring (audio_diag.h) */
-    /* The fill callback's output: two halves of CHANNEL_BYTES, used in turn (flip). KOS hands a 32 byte aligned buffer straight to the G2 DMA and returns before it ends,
+    /* The fill callback's output: two halves of OUT_BYTES, used in turn (flip). KOS hands a 32 byte aligned buffer straight to the G2 DMA and returns before it ends,
      * and snd_stream_fill calls the callback for the next block BEFORE it waits for that DMA (snd_stream.c:717 against :727; snd_stream_start_type fills both halves of
      * the ring back to back). One buffer was overwritten under the DMA that was still reading it; the DMA of block n now reads one half while block n + 1 is written
-     * into the other, and block n - 1's DMA has ended before block n's starts (stream_sem). */
+     * into the other, and block n - 1's DMA has ended before block n's starts (stream_sem). The rest of the buffer, CHANNEL_BYTES from its start, is the stage the pak is
+     * read into (streamread.h; with DIALOGUE_READAHEAD 0 the raw bytes of one refill, up to 16 KB for a stereo clip). */
     uint8_t flip;
+    sread_t sr;
     uint8_t buffer[CHANNEL_BYTES * 2] __attribute__((aligned(32)));
 } channel_t;
+#define STAGE(c) ((c)->buffer + CHANNEL_BYTES)
 enum { CH_FREE = 0, CH_VOICE, CH_LOOP };
 _Static_assert(sizeof(entry_t) == 32, "DCDL entry layout");
 _Static_assert(sizeof(loop_t) == 24, "DCDL loop layout");
@@ -195,17 +205,35 @@ static void update_duck(uint64_t now) {
 
 float dialogue_duck_gain(void) { return duck; }
 
+/* The next bytes of the clip: a view into the stage (the read-ahead), or the plain fread of the refill into the stage (DIALOGUE_READAHEAD 0). `avail` bytes at the
+ * returned pointer, at least 1; NULL when the pak has nothing there or the read failed. */
+#if DIALOGUE_READAHEAD
+static const uint8_t *raw_view(channel_t *c, uint32_t offset, size_t want, size_t *avail) {
+    (void)want;
+    return sread_view(&c->sr, offset, avail);
+}
+#else
+static const uint8_t *raw_view(channel_t *c, uint32_t offset, size_t want, size_t *avail) {
+    (void)offset;
+    const size_t n = want < CHANNEL_BYTES ? want : CHANNEL_BYTES;
+    const size_t got = fread(STAGE(c), 1, n, c->file);
+    c->sr.reads++;
+    c->sr.bytes += (uint32_t)got;
+    *avail = got;
+    return got == n ? STAGE(c) : NULL;
+}
+#endif
+
 static void *fill(snd_stream_hnd_t handle, int bytes, int *received) {
     channel_t *c = &channels[0];
     for (unsigned i = 1; i < STREAMS; ++i)
         if (channels[i].handle == handle) c = &channels[i];   /* any pooled stream */
-    if (!c->entry || !c->file || bytes <= 0 || (bytes & 3) ||
-        (size_t)bytes * c->entry->channels > CHANNEL_BYTES) {   /* a stereo clip reads twice what it returns: the half holds KOS's largest request (half the ring) x 2 */
+    if (!c->entry || !c->file || bytes <= 0 || (bytes & 3) || (size_t)bytes > OUT_BYTES) {
         c->failed = 1;
         *received = 0;
         return NULL;
     }
-    uint8_t *const out = c->buffer + (size_t)(c->flip ^= 1u) * CHANNEL_BYTES;
+    uint8_t *const out = c->buffer + (size_t)(c->flip ^= 1u) * OUT_BYTES;
     /* KOS stereo ADPCM start waits for a second AICA DMA. Demul can leave
      * that wait stuck forever. Take the left ADPCM nibbles and use one DMA.
      * The predictor and sample rate remain valid for the chosen channel. */
@@ -213,15 +241,25 @@ static void *fill(snd_stream_hnd_t handle, int bytes, int *received) {
     uint32_t capacity = (uint32_t)bytes * c->entry->channels;
     if (want > capacity) want = capacity;
     const uint64_t read_start = timer_ms_gettime64();   /* the disc read is the part of a refill that can stall the frame (audio_diag.h) */
-    size_t got = fread(out, 1, want, c->file);
-    c->position += (uint32_t)got;
-    if (got != want) c->failed = 1;
-    if (c->entry->channels == 2) {
-        if (got & 1) c->failed = 1;
-        for (size_t i = 0; i < got / 2; ++i)
-            out[i] = (out[i * 2] >> 4) | (out[i * 2 + 1] & 0xf0);
-        got /= 2;
+    const uint32_t reads_before = c->sr.reads, bytes_before = c->sr.bytes;
+    size_t taken = 0, got = 0;   /* clip bytes read; ADPCM bytes written to out */
+    while (taken < want && !c->failed) {
+        size_t avail = 0;
+        const uint8_t *src = raw_view(c, c->entry->offset + c->position + (uint32_t)taken, want - taken, &avail);
+        size_t take = avail < want - taken ? avail : want - taken;
+        if (c->entry->channels == 2) take &= ~(size_t)1;   /* a left and a right nibble per byte pair */
+        if (!src || !take) { c->failed = 1; break; }
+        if (c->entry->channels == 2) {   /* the left nibbles of a stereo clip */
+            for (size_t i = 0; i < take; i += 2) out[got++] = (uint8_t)((src[i] >> 4) | (src[i + 1] & 0xf0));
+        } else {
+            memcpy(out + got, src, take);
+            got += take;
+        }
+        taken += take;
     }
+    c->position += (uint32_t)taken;
+    diag.disc_reads += c->sr.reads - reads_before;
+    diag.disc_kb += (c->sr.bytes - bytes_before) / 1024u;
     /* Normal EOF is not playback completion: AICA has prefetched samples.
      * Stop by sample duration in poll, otherwise short lines truncate early. */
     if (got < (size_t)bytes) {
@@ -257,6 +295,9 @@ static int start_channel(unsigned channel, uint32_t tag, int volume, int track_g
     snprintf(path, sizeof(path), "%s/%s.bin", directory, pak_names[entry->pak & PAK_MASK]);
     FILE *file = fopen(path, "rb");
     if (!file) return last_error = DIALOGUE_MISSING;
+#if DIALOGUE_READAHEAD
+    setvbuf(file, NULL, _IONBF, 0);   /* before any read: each stage read goes to iso_read with the aligned stage, not through a 512 byte stdio buffer (discio.h) */
+#endif
     if (fseek(file, 0, SEEK_END)) { fclose(file); return last_error = DIALOGUE_IO_ERROR; }
     long length = ftell(file);
     if (length < 0 || entry->offset > (uint32_t)length || entry->size > (uint32_t)length - entry->offset ||
@@ -271,6 +312,11 @@ static int start_channel(unsigned channel, uint32_t tag, int volume, int track_g
     c->position = 0;
     c->failed = 0;
     c->flip = 0;
+    {   /* the stage reads whole sectors up to the end of the clip's last sector, never into the next clip */
+        uint32_t limit = (entry->offset + entry->size + SREAD_SECTOR - 1) / SREAD_SECTOR * SREAD_SECTOR;
+        if (limit > (uint32_t)length) limit = (uint32_t)length;
+        sread_open(&c->sr, file, STAGE(c), CHANNEL_BYTES, limit);
+    }
     c->volume = clamp_volume(volume);
     c->track_gain = track_gain;
     c->kind = (uint8_t)kind;

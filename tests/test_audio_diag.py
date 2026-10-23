@@ -35,6 +35,8 @@ class DiagTests(unittest.TestCase):
         self.assertIn("diag_note_play(id);", SFX)
         verbose = LEVEL[LEVEL.index("static void verbose_build("):LEVEL.index("static char vb_text[")]
         self.assertEqual(verbose.count("dialogue_diag_line(0,line,sizeof(line))"), 2)         # the cutscene branch and the gameplay branch
+        self.assertEqual(verbose.count("dialogue_diag_line(2,line,sizeof(line))"), 2)
+        self.assertIn("#define VB_ROWS 40", LEVEL)
         self.assertEqual(verbose.count("sfx_diag_line(line,sizeof(line))"), 2)
 
 
