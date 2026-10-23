@@ -308,13 +308,15 @@ int main(void) {
     assert(VIDEO_SHADOW_WORLD_SERIES == 11 && VIDEO_SHADOW_WORLD_SERIES_COLOUR == 12 && VIDEO_SHADOW_CALIBUR_HIGH == 13 && VIDEO_SHADOW_WORLD_SERIES_HIGH == 14 && VIDEO_SHADOW_WORLD_SERIES_HIGH == VIDEO_SHADOW_COUNT - 1 &&
            video_shadow_mesh[VIDEO_SHADOW_WORLD_SERIES] == 1 && video_shadow_mesh[VIDEO_SHADOW_WORLD_SERIES_COLOUR] == 2 &&   /* (COLOUR): two-volume receivers */
            video_shadow_volume[VIDEO_SHADOW_WORLD_SERIES_COLOUR] == 2 && video_shadow_heroes[VIDEO_SHADOW_WORLD_SERIES_COLOUR] == 16 && video_shadow_soft[VIDEO_SHADOW_WORLD_SERIES_COLOUR] == 0 &&
-           video_shadow_fairy[VIDEO_SHADOW_WORLD_SERIES_COLOUR] == 1 && !video_shadow_seated[VIDEO_SHADOW_WORLD_SERIES_COLOUR] &&   /* beyond the volume range: FAIRY's cones (user 2026-10-23) */
+           video_shadow_fairy[VIDEO_SHADOW_WORLD_SERIES_COLOUR] == 1 && video_shadow_seated[VIDEO_SHADOW_WORLD_SERIES_COLOUR] == 1 &&   /* beyond the volume range: FAIRY's cones (user 2026-10-23) */
            video_shadow_volume[VIDEO_SHADOW_WORLD_SERIES] == 2 && video_shadow_heroes[VIDEO_SHADOW_WORLD_SERIES] == 16 && video_shadow_cap[VIDEO_SHADOW_WORLD_SERIES] == 16 &&
            video_shadow_cast[VIDEO_SHADOW_WORLD_SERIES] == 1 && video_shadow_soft[VIDEO_SHADOW_WORLD_SERIES] == 0 && !video_shadow_seated[VIDEO_SHADOW_WORLD_SERIES]);
     for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) assert(video_shadow_mesh[i] == (i == VIDEO_SHADOW_WORLD_SERIES || i == VIDEO_SHADOW_WORLD_SERIES_HIGH ? 1 : i == VIDEO_SHADOW_WORLD_SERIES_COLOUR ? 2 : i == VIDEO_SHADOW_CALIBUR || i == VIDEO_SHADOW_CALIBUR_HIGH ? 3 : 0));   /* CALIBUR 3: the same mesh, our look (user 2026-10-23) */
     /* user 2026-10-23: "give vehicles shadows too. Offer it as new Low/High in shadow settings for both": (HIGH) = (LOW) + the vehicles' volumes; COLOUR (the old WORLD SERIES (HIGH), the tint) has them too */
     for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i)
         assert(video_shadow_vehicles[i] == (i == VIDEO_SHADOW_CALIBUR_HIGH || i == VIDEO_SHADOW_WORLD_SERIES_HIGH || i == VIDEO_SHADOW_WORLD_SERIES_COLOUR));
+    /* her rule 6c (2026-10-23): the Chief in a vehicle's seat keeps his volume beside the vehicle's only where the vehicles have one; the LOW values: he casts none while he rides */
+    for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) assert(video_shadow_seated[i] == video_shadow_vehicles[i]);
     assert(video_shadow_volume[VIDEO_SHADOW_CALIBUR_HIGH] == 2 && video_shadow_volume[VIDEO_SHADOW_WORLD_SERIES_HIGH] == 2 && video_shadow_soft[VIDEO_SHADOW_CALIBUR_HIGH] == video_shadow_soft[VIDEO_SHADOW_CALIBUR] &&
            video_shadow_soft[VIDEO_SHADOW_WORLD_SERIES_HIGH] == video_shadow_soft[VIDEO_SHADOW_WORLD_SERIES] && video_shadow_cap[VIDEO_SHADOW_CALIBUR_HIGH] == 16 && video_shadow_cap[VIDEO_SHADOW_WORLD_SERIES_HIGH] == 16 &&
            video_shadow_kept[VIDEO_SHADOW_CALIBUR_HIGH] == VIDEO_SHADOW_CALIBUR_HIGH && video_shadow_kept[VIDEO_SHADOW_WORLD_SERIES_HIGH] == VIDEO_SHADOW_WORLD_SERIES_HIGH);

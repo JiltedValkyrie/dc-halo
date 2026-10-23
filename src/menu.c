@@ -65,7 +65,7 @@ const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT] = { 0, VIDEO_SHADOW_ITALIAN,
 const uint8_t video_wall_order[VIDEO_WALL_COUNT] = { VIDEO_REFL_OFF, VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL };
 const uint8_t video_wall_glass[VIDEO_WALL_COUNT] = { 0, 1, 1, 2, 1 };
 const uint8_t video_wall_shine[VIDEO_WALL_COUNT] = { VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_REFL_OFF };
-const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };   /* every value: cutscenes only (user ruling 2026-10-21) */
+const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1 };   /* 1: the Chief in a vehicle's seat keeps his volume beside the vehicle's (CALIBUR (HIGH), WORLD SERIES (HIGH) and (COLOUR): the values with vehicle volumes; her rule 6c 2026-10-23). The LOW values: he casts none while he rides, the vehicle keeps its box. Cutscenes only otherwise (user ruling 2026-10-21) */
 const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT] = { 12.0f, 16.0f, 24.0f, 36.0f, 55.0f, 0.0f };
 const video_row_id_t video_tab_rows[VIDEO_TABS][VIDEO_TAB_MAX_ROWS] = {
     { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_HUD_MARGIN, VROW_DEFAULTS },

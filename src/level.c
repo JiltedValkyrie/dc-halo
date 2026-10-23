@@ -3539,7 +3539,7 @@ static void shadow_model_flags(model_t *m, const char *name) {
  * anim_melee_find at each swing; NULL: no row (a map that does not port the AI melee clips), the swing is gameplay.c's timer alone. */
 typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; uint8_t *damage_blob; anim_damage_t damage; int has_damage; uint8_t *fire_blob; uint32_t fire_size; uint8_t *melee_blob; uint32_t melee_size; } graph_t;
 #define MAX_GRAPHS 48   /* a10 + machine graphs + one first person graph per weapon kind: the largest anims.pak (d40) holds 28 + 5 graphs in all */
-typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; } placement_t;   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; cine_held: a cutscene weapon in a non-hero's hand, drawn as the gameplay held-weapon card (cine_held_card_test, draw_models); an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
+typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held, blob_only; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; } placement_t;   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; blob_only: the first person Chief's shadow stand-in (player_shadow_enqueue: hidden, never drawn, a round blob and no FAIRY cone), cine_held: a cutscene weapon in a non-hero's hand, drawn as the gameplay held-weapon card (cine_held_card_test, draw_models); an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
 /* placement_t.lod: the dce-map-editor per-instance LOD choice (0 auto: the character LOD rule; 1 high: never lowered by it; 2 low). */
 enum { PLACEMENT_LOD_AUTO, PLACEMENT_LOD_HIGH, PLACEMENT_LOD_LOW };
 static inline int placement_lod(const placement_t *pl) { return pl->lod <= PLACEMENT_LOD_LOW ? pl->lod : PLACEMENT_LOD_AUTO; }
@@ -3731,13 +3731,14 @@ static int shadow_hero_of(const model_t *m, const placement_t *pl, uint32_t plac
         return 0;
     if (shadow_mesh_mode) {
         shadow_actor_t a = { 0 };
+        a.cutscene = (cinema_mode || cinematic_on) ? 1 : 0; a.seated = pl->seated != 0;
         a.chief = m->chief; a.keyes = m->shadow_hero == 1; a.johnson = (m->shadow_hero == 2 && pl->variant == 100) || m->shadow_johnson; a.crew = m->shadow_crew;
         a.speaking = !pl->non_speaking; a.lifepod_scene = cine_lifepod_scene; a.hostile = m->shadow_hostile; a.cortana = m->cortana; a.corpse = pl->corpse != 0;
         const int cls = shadow_character_class(&a);
         if (cls == SHADOW_CLASS_NONE) return 0;
         int was = 0;
         for (uint32_t i = 0; i < sv_range_prev_count; i++) was |= sv_range_prev[i] == placement;
-        if (!shadow_volume_in_range_class(cls, dist2, was)) return 0;
+        if (!shadow_actor_in_range(&a, cls, dist2, was)) return 0;   /* the Chief in a cutscene: always; a rider: the vehicle's 5 wu */
         if (sv_range_cur_count < SV_RANGE_MAX) sv_range_cur[sv_range_cur_count++] = (uint16_t)placement;
         return cls;
     }
@@ -9102,8 +9103,8 @@ static void draw_models(int translucent) {
             }
         }
         if (!translucent && shadow_cap && mode != IMPOSTOR_DRAW_NONE && shadow_caster(m, pl) &&   /* drawn as a mesh or a card: it casts (render_object) */
-            !pl->seated && !(pl->actor >= 0 && pl->actor < GP_MAX_ACTORS && actor_vehicle[pl->actor]))   /* a rider: the vehicle's shadow only (user 2026-10-21) */
-            shadow_enqueue(placement_order[k].i, dist2, cinema_mode && pl->movie_star ? 1e30f : 2.0f * choice.radius_px);
+            (!pl->seated || (shadow_hero_seated && m->chief)) && !(pl->actor >= 0 && pl->actor < GP_MAX_ACTORS && actor_vehicle[pl->actor]))   /* a rider: the vehicle's shadow only (user 2026-10-21), the Chief on a value that keeps his volume beside it (her rule 6c) */
+            shadow_enqueue(placement_order[k].i, m->chief && shadow_mesh_mode && (cinema_mode || cinematic_on) && !pl->seated ? 0.0f : dist2, cinema_mode && pl->movie_star ? 1e30f : 2.0f * choice.radius_px);   /* the cutscene Chief is first in the queue: at any range he keeps his volume (her rule 6a) */
         if (mode == IMPOSTOR_DRAW_CARD) {
             card_queue[card_count++] = placement_order[k].i;
             placement_card[placement_order[k].i] = 1;
@@ -10904,10 +10905,11 @@ static void draw_shadows(void) {
     for (uint32_t i = 0; i < count && verts_left > 12; i++) {
         const shadow_queue_t *q = &shadow_queue[i];
         if (q->volume == 1) continue;   /* draw_shadow_volumes drew it as a caster prism */
+        if (q->placement < placement_count && placements[q->placement].seated) continue;   /* a rider's only shadow is his volume (the vehicle has its box) */
         const int box = shadow_is_vehicle(q->placement);
         if (box != (pass == 0)) continue;
         const fairy_figure_t *fig_f = NULL;
-        if (shadow_fairy && q->volume != 2 && !box && q->placement < placement_count && !placements[q->placement].corpse) {   /* bodies keep the round blob and do not count; a WORLD SERIES hero on its volume keeps its halo blob */
+        if (shadow_fairy && q->volume != 2 && !box && q->placement < placement_count && !placements[q->placement].corpse && !placements[q->placement].blob_only) {   /* the first person Chief's stand-in (player_shadow_enqueue) keeps out of the cone count */   /* bodies keep the round blob and do not count; a WORLD SERIES hero on its volume keeps its halo blob */
             fig_f = fairy_figure_of(q->placement);
             if (fig_f && !fig_f->feet) fig_f = NULL;   /* no posed feet (a card, a hovering model): the round blob */
             const int choice = shadow_fairy_choice(shadow_fairy, fairy_rank++, fig_f != NULL);   /* FAIRY: the nearest six, the rest none; FOGGY HILL: the nearest six, the rest the blob */
@@ -13086,6 +13088,28 @@ static void draw_sun(void) {
     space_planet_triangle(v[2], v[1], v[3], argb, SUN_GLOW_DEPTH);
 }
 
+/* CALIBUR / WORLD SERIES, first person on foot (her rule 6b, 2026-10-23: "In FIRST-PERSON GAMEPLAY the Chief gets a plain round blob under him (he has no shadow now)"): the player's own
+ * body is a hidden model (no placement), so a placement stands in: the player_body model (loaded for the death), hidden (never drawn), blob_only (a round blob, never a FAIRY cone, not
+ * counted in the six), at the player's feet (the camera less the standing or crouching eye, collision.h COLL_EYE_*), queued first (distance 0); the lighting, the floor ray and
+ * the blob are the other casters' (shadow_prepare, draw_shadows): ONE quad. Not on a mesh-less value, not in a cutscene, in a vehicle (the rider is the vehicle's, and a volume), dead,
+ * or in the viewer. */
+static void player_shadow_enqueue(void) {
+    if (!shadow_mesh_mode || !shadow_cap || gallery_on || !campaign_mode || cinema_mode || cinematic_on || !walk_mode || gameplay.player.dead || player_vehicle >= 0 ||
+        player_body < 0 || (uint32_t)player_body >= model_count || (scam.on && scam.have))
+        return;
+    placement_t *p = placement_count && placements[placement_count - 1].blob_only ? &placements[placement_count - 1] : NULL;   /* this frame's, a second render of it */
+    if (!p) {
+        if (placement_count >= placement_capacity) return;
+        p = &placements[placement_count++];
+        memset(p, 0, sizeof(*p));
+        p->model = (uint16_t)player_body; p->actor = -1; p->device = -1; p->scale = 1.0f; p->hidden = 1; p->blob_only = 1; p->cluster = -1;
+        p->r[0] = p->r[4] = p->r[8] = 1.0f;
+    }
+    p->pos[0] = cam[0]; p->pos[1] = cam[1];
+    p->pos[2] = cam[2] - (gameplay.player.crouched ? COLL_EYE_CROUCH : COLL_EYE_STAND);
+    shadow_enqueue((uint32_t)(p - placements), 0.0f, 1000.0f);   /* nearest first; a size past the intensity ramp (30-45 px): the body is at the camera */
+}
+
 static void render_world(void) {
     frame_profile_enter(&frame_profile, FP_VISIBILITY, timer_us_gettime64());
     frame_far_z = cinema_mode ? (stats_scene == 0 && space_exterior ? 8192.0f : 2048.0f) : far_gameplay;
@@ -13119,6 +13143,7 @@ static void render_world(void) {
     dyn_frame_update();   /* this frame's dynamic lights (OBJECT LIGHTING value 2), after compute_visibility (the cluster gate) */
     detail_pool_used = 0;   /* detail_store: this frame's kept transforms */
     shadow_count = 0;   /* the opaque model pass queues this frame's casters */
+    player_shadow_enqueue();   /* ... after the first person Chief's round blob (CALIBUR / WORLD SERIES) */
     shadow_hero_count = 0;   /* ... and captures this frame's shadow volume heroes */
     memcpy(sv_range_prev, sv_range_cur, sv_range_cur_count * sizeof(sv_range_cur[0]));   /* ... inside the volume range this frame / last (shadow_hero_of) */
     sv_range_prev_count = sv_range_cur_count;

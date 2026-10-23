@@ -170,8 +170,8 @@ extern const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT];   /* a value -> itse
 extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 16 8 16 16 16 16 16 16 objects with a round shadow per frame, nearest first */
 /* N VOLUME: at most N heroes get the hard limb volumes (user ruling 2026-10-21: 4 / 8 / 16); every other caster keeps the round shadow */
 extern const uint8_t video_shadow_heroes[VIDEO_SHADOW_COUNT];
-/* 1: heroes also get volumes while seated in a vehicle; 0: in cutscenes only. All 0 since the user's ruling 2026-10-21: volume shadows in cutscenes only,
- * on every value; gameplay keeps the round shadows. */
+/* 1: the Chief also gets a volume while seated in a vehicle (CALIBUR (HIGH), WORLD SERIES (HIGH) / (COLOUR), user 2026-10-23: both his volume and the vehicle's); 0: none while he rides.
+ * Volume shadows are cutscenes only otherwise (user ruling 2026-10-21); gameplay keeps the round shadows. */
 extern const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT];
 /* 1: the round shadow leans away from the room's light (OpenCE's shadow vector, object_lights.c:2354-2368: the "16 CAST" value); 0: straight
  * under the object (the user's ruling 2026-10-21: round shadows directly beneath the characters). Packed in the OBJECT SHADOWS value, no new row. */

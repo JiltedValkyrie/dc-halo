@@ -158,6 +158,11 @@ int shadow_character_class(const shadow_actor_t *a) {
     return a->hostile ? SHADOW_CLASS_NONE : SHADOW_CLASS_OTHER;
 }
 
+int shadow_actor_in_range(const shadow_actor_t *a, int cls, float dist2, int was_inside) {
+    if (a->chief && a->cutscene && !a->seated) return 1;
+    return shadow_volume_in_range_class(a->seated ? SHADOW_CLASS_VEHICLE : cls, dist2, was_inside);
+}
+
 int shadow_slot_pick(const uint8_t *prio, const float *dist2, unsigned count, unsigned cap, uint8_t cprio, float cdist2) {
     if (count < cap) return (int)count;
     if (!count) return -1;
