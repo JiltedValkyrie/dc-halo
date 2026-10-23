@@ -205,23 +205,23 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             snprintf(value, cap, "%s", lighting[v->object_lighting]); break;
         case VROW_OBJECT_SHADOWS:
             *label = "OBJECT SHADOWS";
-            *note = video_shadow_cap[v->object_shadows] <= 0 ? "No shadows. Costs nothing."
-                  : video_shadow_mesh[v->object_shadows] ? "Hero mesh shadow, floor + self, in cutscenes: 70-262 KB VRAM. On reload."
-                  : video_shadow_volume[v->object_shadows] ? "+ hard hero shadows in cutscenes: 70-262 KB VRAM. On reload."
-                  : video_shadow_soft[v->object_shadows] >= 3 ? "Soft limb shade follows the room's light in cutscenes. CPU only."
-                  : video_shadow_soft[v->object_shadows] == 2 ? "Soft shade from every limb in cutscenes. CPU only."
-                  : v->object_shadows == VIDEO_SHADOW_SOFT ? "Soft head, neck, chest, arm shade in cutscenes. CPU only."
-                  : video_shadow_cast[v->object_shadows] ? "Soft blobs leaning from the room's light. 1 ray each (CPU)."
-                  : "Soft blobs straight under the nearest. 1 ray each (CPU).";
-            if (video_shadow_cap[v->object_shadows] <= 0) { snprintf(value, cap, "< OFF >"); }
-            else if (video_shadow_mesh[v->object_shadows]) { snprintf(value, cap, "< WORLD SERIES >"); }   /* level.c ws_capture: the hero's own mesh as the volume */
-            else if (video_shadow_volume[v->object_shadows])   /* level.c draw_shadow_volumes: blobs + hard hero volumes */
-                snprintf(value, cap, "< %d + %d HARD >", video_shadow_cap[v->object_shadows], video_shadow_heroes[v->object_shadows]);
-            else if (video_shadow_soft[v->object_shadows] >= 3) { snprintf(value, cap, "< %d + LIGHT LIMBS >", video_shadow_cap[v->object_shadows]); }
-            else if (video_shadow_soft[v->object_shadows] == 2) { snprintf(value, cap, "< %d + FULL LIMBS >", video_shadow_cap[v->object_shadows]); }
-            else if (v->object_shadows == VIDEO_SHADOW_SOFT) { snprintf(value, cap, "< %d + SOFT LIMBS >", video_shadow_cap[v->object_shadows]); }
-            else if (video_shadow_cast[v->object_shadows]) { snprintf(value, cap, "< %d SLANTED >", video_shadow_cap[v->object_shadows]); }
-            else { snprintf(value, cap, "< %d BLOBS >", video_shadow_cap[v->object_shadows]); }
+            {   /* the user's names (2026-10-22); a deprecated value (never offered, menu_sanitize moves it) reads as its replacement */
+                static const char *const names[VIDEO_SHADOW_COUNT] = { "OFF", "", "", "ITALIAN", "FAIRY", "HEDGEHOG (LOW)", "HEDGEHOG (MED)", "HEDGEHOG (HIGH)",
+                                                                       "", "", "FOGGY HILL", "WORLD SERIES" };
+                static const char *const notes[VIDEO_SHADOW_COUNT] = {
+                    "No shadows at all. CPU: none. GPU: none.", "", "",
+                    "A plumber's no-nonsense, \"it just works\" shadow: a soft blob under the 16 nearest. CPU: 1 floor ray each. GPU: one small quad each.",
+                    "Almost makes you want to pick up the ocarina. Soft blobs leaning from the room's light. CPU: 1 floor ray each. GPU: one small quad each.",
+                    "For when you want to go fast but still stop to enjoy the scenery. Hard shadows on up to 4 heroes in cutscenes. CPU: low. GPU: 70-262 KB VRAM, on reload.",
+                    "For when you want to go fast but still stop to enjoy the scenery. Hard shadows on up to 8 heroes in cutscenes. CPU: low. GPU: 70-262 KB VRAM, on reload.",
+                    "For when you want to go fast but still stop to enjoy the scenery. Hard shadows on up to 16 heroes in cutscenes. CPU: low. GPU: 70-262 KB VRAM, on reload.",
+                    "", "",
+                    "In your restless dreams, you see that shade... Soft limb shade that follows the room's light in cutscenes. CPU: medium. GPU: none.",
+                    "Like you've got front-row seats to the game. Each hero's own body casts the shadow in cutscenes. CPU: high. GPU: 70-262 KB VRAM, on reload. Used with permission by John Brooks." };
+                const int s = video_shadow_kept[v->object_shadows < 0 ? 0 : v->object_shadows >= VIDEO_SHADOW_COUNT ? VIDEO_SHADOW_COUNT - 1 : v->object_shadows];
+                *note = notes[s];
+                snprintf(value, cap, "< %s >", names[s]);
+            }
             break;
         case VROW_ARMOUR_DETAIL:   /* level.c draw_hero_detail: OpenCE's detail map on the Chief's armour and first person hands */
             *label = "ARMOUR DETAIL"; *note = "Metal grain on the Chief's armour and hands. 1 more pass on him.";

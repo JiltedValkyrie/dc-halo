@@ -133,6 +133,18 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_SHADOW_SOFT_LIGHT 10  /* "16 + LIGHT LIMBS": the full limbs' columns follow the room's light (OpenCE's shadow vector) */
 #define VIDEO_SHADOW_WORLD_SERIES 11   /* "WORLD SERIES", the top value (user 2026-10-22, appended: no saved index moved, no HALOCFG step): the heroes' own posed low mesh as hard
                                         * shadow volumes (shadow_mesh.h, after John Brooks' World Series Baseball 2K2 character shadows), with the LIGHT LIMBS soft shading over it */
+/* Menu names (user 2026-10-22; Dreamcast-only values, OpenCE has no shadow option): 16 blobs ITALIAN, 16 CAST FAIRY, 4 / 8 / 16 VOLUME HEDGEHOG (LOW) / (MED) /
+ * (HIGH), 16 + LIGHT LIMBS FOGGY HILL. 4 and 8 blobs, 16 + SOFT LIMBS and 16 + FULL LIMBS are DEPRECATED: kept in the code and the tables, never offered by the
+ * menu; menu_sanitize moves a saved one to the value that replaced it (video_shadow_kept). */
+#define VIDEO_SHADOW_ITALIAN 3
+#define VIDEO_SHADOW_FAIRY VIDEO_SHADOW_CAST
+#define VIDEO_SHADOW_HEDGEHOG_LOW VIDEO_SHADOW_VOLUME_4
+#define VIDEO_SHADOW_HEDGEHOG_MED VIDEO_SHADOW_VOLUME_8
+#define VIDEO_SHADOW_HEDGEHOG_HIGH VIDEO_SHADOW_VOLUME
+#define VIDEO_SHADOW_FOGGY_HILL VIDEO_SHADOW_SOFT_LIGHT
+#define VIDEO_SHADOW_MENU 8   /* the values the menu steps through, cheapest first (video_shadow_order) */
+extern const uint8_t video_shadow_order[VIDEO_SHADOW_MENU];
+extern const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT];   /* a value -> itself, a deprecated one -> its replacement (4 / 8 blobs ITALIAN, SOFT / FULL LIMBS FOGGY HILL) */
 extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 16 8 16 16 16 16 16 16 objects with a round shadow per frame, nearest first */
 /* N VOLUME: at most N heroes get the hard limb volumes (user ruling 2026-10-21: 4 / 8 / 16); every other caster keeps the round shadow */
 extern const uint8_t video_shadow_heroes[VIDEO_SHADOW_COUNT];

@@ -1,7 +1,9 @@
 #include "settings.h"
 #include <string.h>
 
-#define VERSION 30   /* v30 (user 2026-10-22): CHEST MOTION, bit 1 of byte 319 (ARMOUR DETAIL's byte: bit 0); a v19-29 save has the bit clear and reads ON (the option is not a QUALITY knob: no preset
+#define VERSION 31   /* v31 (user 2026-10-22): OBJECT SHADOWS renamed (ITALIAN, FAIRY, HEDGEHOG (LOW) / (MED) / (HIGH), FOGGY HILL, WORLD SERIES); 4 / 8 blobs and
+                      * 16 + SOFT / FULL LIMBS deprecated (menu.h video_shadow_kept: ITALIAN / FOGGY HILL); Performance FOGGY HILL (was 16 + SOFT LIMBS: old_preset_values); bytes unchanged.
+                      * v30 (user 2026-10-22): CHEST MOTION, bit 1 of byte 319 (ARMOUR DETAIL's byte: bit 0); a v19-29 save has the bit clear and reads ON (the option is not a QUALITY knob: no preset
                       * changes). v29 (user 2026-10-21): OBJECT SHADOWS Performance 16 + SOFT LIMBS (was OFF), Balanced / Fidelity / Xtreme 16 + LIGHT LIMBS (were 16 + SOFT LIMBS,
                       * 8 VOLUME, 16 VOLUME; old_preset_values, shadows28); bytes unchanged.
                       * v28 (user 2026-10-21): Balanced = draw 40%, detail 16 wu, bump 3 wu, objects 24 wu, 16 + SOFT LIMBS, reflections 24 wu, FULL ARMOUR
@@ -107,6 +109,8 @@ static void old_preset_values(video_t *w, int p, int version) {
     /* v29 (user 2026-10-21): every preset takes the soft limb shadows: Performance 16 + SOFT LIMBS (was OFF), Balanced / Fidelity / Xtreme 16 + LIGHT LIMBS
      * (was 16 + SOFT LIMBS, 8 VOLUME, 16 VOLUME). Every line above reads an old preset value as its v28 value (shadows28), this one on to the current. */
     if (version < 29 && w->object_shadows == shadows28[p]) w->object_shadows = video_presets[p].object_shadows;
+    /* v31 (user 2026-10-22): Performance stored 16 + SOFT LIMBS (v29-30, and the line above for older saves), now FOGGY HILL */
+    if (version < 31 && p == VIDEO_PRESET_PERFORMANCE && w->object_shadows == VIDEO_SHADOW_SOFT) w->object_shadows = video_presets[p].object_shadows;
 }
 
 /* The preset a save of `version` matches once old_preset_values has read its old values as the preset's. */
@@ -395,6 +399,10 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         m->video.res_index = res;
     }
     if (version < 29) {   /* a preset save takes the preset's soft limb OBJECT SHADOWS; a hand-picked value stays */
+        int p = preset_of_saved(&m->video, version);
+        if (p != VIDEO_PRESET_CUSTOM) m->video.object_shadows = video_presets[p].object_shadows;
+    }
+    if (version < 31) {   /* a Performance save takes FOGGY HILL; a hand-picked deprecated value moves to its replacement in menu_sanitize (4 / 8 blobs ITALIAN, SOFT / FULL LIMBS FOGGY HILL) */
         int p = preset_of_saved(&m->video, version);
         if (p != VIDEO_PRESET_CUSTOM) m->video.object_shadows = video_presets[p].object_shadows;
     }

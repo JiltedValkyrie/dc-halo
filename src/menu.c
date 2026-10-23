@@ -40,6 +40,9 @@ const uint8_t video_shadow_volume[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 1, 1, 2
 const uint8_t video_shadow_mesh[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 };   /* WORLD SERIES (user 2026-10-22) */
 const uint8_t video_shadow_soft[VIDEO_SHADOW_COUNT] = { 0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 3, 3 };   /* every value but OFF: the soft limbs in cutscenes (user 2026-10-21) */
 const uint8_t video_shadow_heroes[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 4, 8, 16, 0, 0, 0, 16 };
+const uint8_t video_shadow_order[VIDEO_SHADOW_MENU] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_HEDGEHOG_LOW,
+                                                         VIDEO_SHADOW_HEDGEHOG_MED, VIDEO_SHADOW_HEDGEHOG_HIGH, VIDEO_SHADOW_WORLD_SERIES };
+const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, 3, 4, 5, 6, 7, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL, 10, 11 };
 const uint8_t video_wall_order[VIDEO_WALL_COUNT] = { VIDEO_REFL_OFF, VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL };
 const uint8_t video_wall_glass[VIDEO_WALL_COUNT] = { 0, 1, 1, 2, 1 };
 const uint8_t video_wall_shine[VIDEO_WALL_COUNT] = { VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_REFL_OFF };
@@ -64,11 +67,11 @@ const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f,
  * adding 24 wu detail, 24 wu bump relief, 24 wu reflections and the Chief's super high geometry (OBJECT DETAIL XTREME, src/model_tier.h). Particles also sets the scorch pool (OpenCE 2048; Dreamcast cap)
  * and the attachment emitters (steam, fire, smoke: 4 / 8 / 16 nearest, Xtreme every visible one at the tag's rate; HALOCFG v21).
  * ARMOUR DETAIL (the Chief's and his hands' detail map): Performance off, Balanced and up on (the user's ruling 2026-10-21).
- * OBJECT SHADOWS (HALOCFG v29, user 2026-10-21): Performance 16 + SOFT LIMBS (the lowest soft value), Balanced / Fidelity / Xtreme 16 + LIGHT LIMBS (CPU only, no
- * VRAM: the hard 8 / 16 VOLUME values stay selectable by hand). Every value but OFF has the soft self-shadow in cutscenes.
+ * OBJECT SHADOWS (HALOCFG v31, user 2026-10-22): every preset FOGGY HILL (16 + LIGHT LIMBS; Performance had 16 + SOFT LIMBS in v29-30) (CPU only, no
+ * VRAM: the HEDGEHOG and WORLD SERIES values stay selectable by hand). Every value but OFF has the soft self-shadow in cutscenes.
  * OBJECT LIGHTING: Performance SIMPLE, Balanced LIGHTMAP, Fidelity and Xtreme LIGHTMAP + LIGHTS (the placed objects' dynamic lights; HALOCFG v22). */
 const video_preset_t video_presets[VIDEO_PRESETS] = {
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, 0, 0, 0, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, VIDEO_SHADOW_SOFT, 0, VIDEO_AA_OFF, 2, 0 },
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, 0, 0, 0, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, VIDEO_SHADOW_FOGGY_HILL, 0, VIDEO_AA_OFF, 2, 0 },
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_DEFAULT, VIDEO_DETAIL_DEFAULT, VIDEO_PARTICLE_DEFAULT, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
       VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_FULL, VIDEO_LIGHTING_DEFAULT, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_DISTANCE_DEFAULT, VIDEO_AA_2X,
       VIDEO_OBJECT_DISTANCE_DEFAULT, 1 },
@@ -162,7 +165,7 @@ void menu_sanitize(menu_t *m) {
     m->video.reflection_vehicles = clamp(m->video.reflection_vehicles, 0, VIDEO_REFL_LEVELS - 1);
     m->video.reflection_armour = clamp(m->video.reflection_armour, 0, VIDEO_REFL_LEVELS - 1);
     m->video.object_lighting = clamp(m->video.object_lighting, 0, VIDEO_LIGHTING_COUNT - 1);
-    m->video.object_shadows = clamp(m->video.object_shadows, 0, VIDEO_SHADOW_COUNT - 1);
+    m->video.object_shadows = video_shadow_kept[clamp(m->video.object_shadows, 0, VIDEO_SHADOW_COUNT - 1)];   /* a deprecated value: its replacement */
     m->video.reflection_distance = clamp(m->video.reflection_distance, 0, VIDEO_REFLECTION_DISTANCE_COUNT - 1);
     m->video.anti_aliasing = clamp(m->video.anti_aliasing, 0, VIDEO_AA_COUNT - 1);
     m->video.armour_detail = m->video.armour_detail != 0;
@@ -489,7 +492,13 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (!step_option(&m->video.object_lighting, VIDEO_LIGHTING_COUNT, movement, accept)) return MENU_SILENT;
                 break;
             case VROW_OBJECT_SHADOWS:
-                if (!step_option(&m->video.object_shadows, VIDEO_SHADOW_COUNT, movement, accept)) return MENU_SILENT;
+                {   /* the offered values in cost order (video_shadow_order): step the position, store the value; a deprecated one steps from its replacement */
+                    int pos = 0;
+                    const int now = video_shadow_kept[clamp(m->video.object_shadows, 0, VIDEO_SHADOW_COUNT - 1)];
+                    while (pos < VIDEO_SHADOW_MENU - 1 && video_shadow_order[pos] != now) pos++;
+                    if (!step_option(&pos, VIDEO_SHADOW_MENU, movement, accept)) return MENU_SILENT;
+                    m->video.object_shadows = video_shadow_order[pos];
+                }
                 break;
             case VROW_ARMOUR_DETAIL: m->video.armour_detail ^= 1; break;
             case VROW_CHEST_MOTION: m->video.chest_motion ^= 1; break;
