@@ -17295,8 +17295,8 @@ int level_view(const char *name, const controls_t *controls, const video_t *vide
     int grounded=campaign_mode?player_grounded:0;
     static controls_t default_controls;
     static int default_controls_ready;
-    if(!default_controls_ready) {   /* the debug viewer without a menu: the classic scheme at default speed */
-        default_controls.scheme=SCHEME_CLASSIC;default_controls.look_sens=5;
+    if(!default_controls_ready) {   /* the debug viewer without a menu: the default scheme (SOUTHPAW) at default speed */
+        default_controls.scheme=SCHEME_FACE_MOVE;default_controls.look_sens=5;
         for(int k=0;k<CONTROLS_SCHEMES;k++) controls_scheme_defaults(&default_controls.maps[k],k);
         default_controls_ready=1;
     }
@@ -20359,7 +20359,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
     static controls_t default_controls;
     static int default_controls_ready;
     if (!default_controls_ready) {
-        default_controls.scheme = SCHEME_CLASSIC; default_controls.look_sens = 5;
+        default_controls.scheme = SCHEME_FACE_MOVE; default_controls.look_sens = 5;
         for (int k = 0; k < CONTROLS_SCHEMES; k++) controls_scheme_defaults(&default_controls.maps[k], k);
         default_controls_ready = 1;
     }

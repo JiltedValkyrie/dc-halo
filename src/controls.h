@@ -2,9 +2,9 @@
  * Maple devices into a controls_input_t and the level asks controls_eval() what the player is doing.
  *
  * Schemes (CONTROLS page, SCHEME):
- *   CLASSIC      stick moves (forward/back and strafe); face buttons look (Y up, A down, X left, B right)
- *   FACE MOVE    southpaw: face buttons move (Y forward, A back, X left, B right); stick looks both ways
- *                Both share the D-pad diamond (down jump, left reload, right melee, up: tap crouch / hold swap)
+ *   CLASSIC      stick moves (forward/back and strafe); the D-pad looks; the face buttons are the action diamond (Y jump on top, A tap crouch / hold swap at the bottom, X reload, B melee)
+ *   FACE MOVE    southpaw, the DEFAULT (user 2026-10-23): face buttons move (Y forward, A back, X left, B right); stick looks both ways; the D-pad is the action diamond
+ *                (up jump, down tap crouch / hold swap, left reload, right melee)
  *   DUAL STICK   left stick moves and strafes, second stick looks; D-pad left grenade, right grenade type, down toggle crouch
  *                (up unused); A jump, B melee, X reload/action, Y swap weapon (no Y-hold crouch)
  *   KEY + MOUSE  OpenCE's own defaults (port/linux/README.md "Controls"): W A S D, mouse aim, left mouse fire, ...
@@ -89,6 +89,7 @@ const controls_map_t *controls_key_mouse_pad_map(void);
 /* The extra map every pad scheme evaluates beside the player's own: the keyboard and mouse defaults (unplugged devices read zero). */
 const controls_map_t *controls_keyboard_mouse_extra_map(void);
 void controls_classic_defaults_v38(controls_map_t *m);   /* the CLASSIC layout before 2026-10-23, for the settings migration (settings.c) */
+void controls_defaults_v39(controls_map_t *m, int scheme);   /* CLASSIC / SOUTHPAW before jump moved to the top and crouch to the bottom of the diamond (settings migration, by content) */
 
 void controls_state_reset(controls_state_t *state);
 /* One frame. extra may be NULL. dt in seconds. */

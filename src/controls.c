@@ -92,10 +92,10 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
         set(m, ACT_LOOK_DOWN, PAD(PAD_LS_DOWN), 0);
         set(m, ACT_LOOK_LEFT, PAD(PAD_LS_LEFT), 0);
         set(m, ACT_LOOK_RIGHT, PAD(PAD_LS_RIGHT), 0);
-        set(m, ACT_JUMP, PAD(PAD_DDOWN), 0);
+        set(m, ACT_JUMP, PAD(PAD_DUP), 0);   /* user 2026-10-23: jump on TOP, crouch on BOTTOM of the action diamond */
         set(m, ACT_RELOAD, PAD(PAD_DLEFT), 0);
-        set(m, ACT_SWITCH_WEAPON, PAD(PAD_DUP), 0);
-        set(m, ACT_CROUCH, PAD(PAD_DUP), 0);
+        set(m, ACT_SWITCH_WEAPON, PAD(PAD_DDOWN), 0);
+        set(m, ACT_CROUCH, PAD(PAD_DDOWN), 0);
         pad_actions(m, PAD(PAD_DRIGHT));
         break;
     case SCHEME_DUAL_STICK:
@@ -144,12 +144,26 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
         set(m, ACT_LOOK_DOWN, PAD(PAD_DDOWN), 0);
         set(m, ACT_LOOK_LEFT, PAD(PAD_DLEFT), 0);
         set(m, ACT_LOOK_RIGHT, PAD(PAD_DRIGHT), 0);
-        set(m, ACT_JUMP, PAD(PAD_A), 0);
+        set(m, ACT_JUMP, PAD(PAD_Y), 0);   /* user 2026-10-23: jump on TOP (Y), crouch on BOTTOM (A) of the action diamond */
         set(m, ACT_RELOAD, PAD(PAD_X), 0);
-        set(m, ACT_SWITCH_WEAPON, PAD(PAD_Y), 0);
-        set(m, ACT_CROUCH, PAD(PAD_Y), 0);
+        set(m, ACT_SWITCH_WEAPON, PAD(PAD_A), 0);
+        set(m, ACT_CROUCH, PAD(PAD_A), 0);
         pad_actions(m, PAD(PAD_B));
         break;
+    }
+}
+
+/* CLASSIC and SOUTHPAW as they were from 2026-10-23 (batch 16) until jump moved to the top of the diamond and crouch / swap to the bottom: for the settings migration (settings.c), by content. */
+void controls_defaults_v39(controls_map_t *m, int scheme) {
+    controls_scheme_defaults(m, scheme);
+    if (scheme == SCHEME_CLASSIC) {
+        set(m, ACT_JUMP, PAD(PAD_A), 0);
+        set(m, ACT_SWITCH_WEAPON, PAD(PAD_Y), 0);
+        set(m, ACT_CROUCH, PAD(PAD_Y), 0);
+    } else if (scheme == SCHEME_FACE_MOVE) {
+        set(m, ACT_JUMP, PAD(PAD_DDOWN), 0);
+        set(m, ACT_SWITCH_WEAPON, PAD(PAD_DUP), 0);
+        set(m, ACT_CROUCH, PAD(PAD_DUP), 0);
     }
 }
 

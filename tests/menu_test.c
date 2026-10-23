@@ -115,9 +115,11 @@ int main(void) {
     tap(&m, INPUT_DOWN);
     tap(&m, INPUT_ACCEPT);
     assert(m.page == PAGE_CONTROLS);
-    assert(m.controls.scheme == SCHEME_CLASSIC && !m.controls.invert_y && m.controls.look_sens == 5);
+    assert(m.controls.scheme == SCHEME_FACE_MOVE && !m.controls.invert_y && m.controls.look_sens == 5);   /* SOUTHPAW is the default (user 2026-10-23) */
     tap(&m, INPUT_ACCEPT);
-    assert(m.controls.scheme == SCHEME_FACE_MOVE);   /* A cycles the scheme */
+    assert(m.controls.scheme == SCHEME_DUAL_STICK);   /* A cycles the scheme */
+    tap(&m, INPUT_LEFT);
+    assert(m.controls.scheme == SCHEME_FACE_MOVE);
     tap(&m, INPUT_LEFT);
     assert(m.controls.scheme == SCHEME_CLASSIC);
     tap(&m, INPUT_LEFT);
@@ -169,7 +171,7 @@ int main(void) {
     assert(m.page == PAGE_CONTROLS && m.controls_row == 4);
     tap(&m, INPUT_DOWN);
     tap(&m, INPUT_ACCEPT);
-    assert(m.controls.scheme == SCHEME_CLASSIC && !m.controls.invert_y && m.controls.look_sens == 5);
+    assert(m.controls.scheme == SCHEME_FACE_MOVE && !m.controls.invert_y && m.controls.look_sens == 5);   /* RESTORE DEFAULTS: SOUTHPAW */
     tap(&m, INPUT_BACK);
     assert(m.page == PAGE_MAIN && m.main_row == 3);
     tap(&m, INPUT_UP);

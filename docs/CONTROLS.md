@@ -21,15 +21,15 @@ scheme in use, BUTTON GUIDE lists what every action is bound to right now. Setti
 
 DUAL STICK looks with the pad's second analog stick. A standard Dreamcast pad has none (the Maple capability bits say so, or the second axis has never moved), so there the game plays DUAL STICK as CLASSIC: the stick walks, the D-pad looks, the face buttons are the action diamond (the DUAL STICK map's own D-pad is the grenade and crouch, so the D-pad cannot simply be added to it). The prompts name those controls. Move a real second stick and DUAL STICK's own map is back at once. The scheme's card says: "Needs a 2nd stick; the D-pad looks without one." REMAP and BUTTON GUIDE show the DUAL STICK map as always.
 
-| Action | Classic (Stick Moves, default) | Southpaw (Stick Looks) | Dual stick | Keyboard + mouse |
+| Action | Classic (Stick Moves) | Southpaw (Stick Looks, default) | Dual stick | Keyboard + mouse |
 | --- | --- | --- | --- | --- |
 | Move forward / back | Stick up / down | Y / A | Left stick up / down | W / S |
 | Strafe left / right | Stick left / right | X / B | Left stick left / right | A / D |
 | Look left / right | D-pad left / right | Stick | Second stick | Mouse |
 | Look up / down | D-pad up / down | Stick | Second stick | Mouse |
-| Jump | A | D-pad down | A | Space |
+| Jump | Y (top of the diamond) | D-pad up (top) | A | Space |
 | Reload / action (use) | X | D-pad left | X | R |
-| Crouch (tap) / swap weapon (hold) | Y | D-pad up | D-pad down (crouch toggle) / Y (swap) | Left Ctrl or C / Wheel or 1 |
+| Crouch (tap) / swap weapon (hold) | A (bottom of the diamond) | D-pad down (bottom) | D-pad down (crouch toggle) / Y (swap) | Left Ctrl or C / Wheel or 1 |
 | Melee (tap) | B | D-pad right | B | F or mouse side button |
 | Fire | R trigger | R trigger | R trigger | Left mouse button |
 | Zoom | L trigger | L trigger | L trigger | Z or middle mouse button |
@@ -37,7 +37,7 @@ DUAL STICK looks with the pad's second analog stick. A standard Dreamcast pad ha
 | Grenade type | melee button + R | melee button + R | D-pad right | X |
 | Pause | START | START | START | Escape |
 
-* **Classic (Stick Moves)** and **Southpaw (Stick Looks)** are mirror images (user 2026-10-23: the D-pad and the face buttons swapped on Classic): Classic walks with the stick, looks with the D-pad and has the action diamond on the face buttons (A jump, X reload/use, B melee, Y tap crouch / hold swap); Southpaw walks with the face diamond, looks with the stick and has the same actions on the D-pad (down jump, left reload/use, right melee, up tap crouch / hold swap). Both use one stick and the D-pad or the face buttons together, so you can walk and look at once. A saved Classic map that was never remapped loads the new layout; a remapped one is kept. The Dreamcast Magic model viewer has one layout for every single stick scheme, Classic and Southpaw alike: the old Classic (stick moves the pivot, face buttons orbit, D-pad turns the model); Southpaw is for gameplay only. Dual stick keeps its own.
+* **Classic (Stick Moves)** and **Southpaw (Stick Looks)** are mirror images (user 2026-10-23: the D-pad and the face buttons swapped on Classic): Classic walks with the stick, looks with the D-pad and has the action diamond on the face buttons (Y jump on top, A tap crouch / hold swap at the bottom, X reload/use, B melee); Southpaw walks with the face diamond, looks with the stick and has the same actions on the D-pad (up jump, down tap crouch / hold swap, left reload/use, right melee). Both use one stick and the D-pad or the face buttons together, so you can walk and look at once. SOUTHPAW is the default for a fresh install and for RESTORE DEFAULTS; a saved scheme is kept. Jump moved to the top of the diamond and crouch / swap to the bottom (user 2026-10-23): a saved Classic or Southpaw map that still is exactly the earlier default (Classic A jump / Y crouch; Southpaw D-pad down jump / up crouch), or the older Classic with the face buttons looking, loads the new layout; a remapped one is kept whole. The Dreamcast Magic model viewer has one layout for every single stick scheme, Classic and Southpaw alike: the old Classic (stick moves the pivot, face buttons orbit, D-pad turns the model); Southpaw is for gameplay only. Dual stick keeps its own.
 * **Dual stick** needs a Maple adapter that reports the second stick. D-pad is grenades and crouch (up unused); no strafe or look on the D-pad. Crouch on D-pad down toggles; Y only swaps.
 * **Action / use** is the reload button (OpenCE `_button_action_reload` / `_unit_control_action_bit`: X on Classic and Dual stick, D-pad left on Southpaw). Wall health and overshield kits prompt with that button (they sit above the walk-over band, so jump no longer collects them). Floor kits still pick up by walking over. Vehicles and weapon-swap holds use the same button, and so does a **device control** you look at from close by (a30's cave: "Press [action] to activate light bridge", once; OpenCE `player_examine_nearby_device` -> `device_touched`). A control on offer outranks a vehicle seat and a weapon swap, and the press that uses it does not also reload.
 * **A keyboard or mouse that is plugged in works on every scheme**, beside the pad, with the Keyboard + mouse layout below (nothing to switch; unplugged, it does nothing). The scheme's own bindings and REMAP CONTROLS apply to the pad only.
@@ -47,7 +47,7 @@ DUAL STICK looks with the pad's second analog stick. A standard Dreamcast pad ha
   A Dreamcast mouse reports its newest 1/60 s of motion each frame, so frames slower than that scale it up to make up the difference;
   the wheel direction (up or down) was not checked on hardware, which is why the default swap binding takes either way.
 * A tap and a hold on one button: crouch fires when the button is released inside 0.3 s (toggle), swap weapon starts after 0.3 s. This is decided
-  per input, over every map in use: with Keyboard + mouse the pad's D-pad up (classic map) is paired, while the wheel, 1, Left Ctrl and C act at
+  per input, over every map in use: with Keyboard + mouse the pad's A button (classic map) is paired, while the wheel, 1, Left Ctrl and C act at
   once. A melee tap fires
   on release too, so the melee button can also be the modifier of the grenade chords (grenade: melee button held + L).
   A melee tap starts the Chief's swing (OpenCE `bipeds.c:4355`): the hand animation plays, the blow lands on the animation's key frame,
