@@ -1,4 +1,6 @@
 /* Object shadows (src/shadow.h for the OpenCE trace and the Dreamcast adaptation). */
+#include <string.h>
+
 #include "shadow.h"
 
 #include <sh4zam/shz_sh4zam.h>
@@ -150,4 +152,24 @@ int shadow_fairy_choice(int mode, unsigned rank, int has_feet) {
     if (mode <= 0) return SHADOW_CHOICE_BLOB;
     if (rank >= SHADOW_FAIRY_CASTERS) return mode == 1 ? SHADOW_CHOICE_SKIP : SHADOW_CHOICE_BLOB;
     return has_feet ? SHADOW_CHOICE_CONES : SHADOW_CHOICE_BLOB;
+}
+
+unsigned shadow_queue_add(shadow_queue_t *q, unsigned count, unsigned char_cap, unsigned vehicle_cap, uint32_t placement, float dist2, float diameter, int vehicle) {
+    const int veh = vehicle != 0;
+    unsigned cap = veh ? vehicle_cap : char_cap;
+    if (cap > (veh ? SHADOW_VEHICLES : SHADOW_QUEUE)) cap = veh ? SHADOW_VEHICLES : SHADOW_QUEUE;
+    if (!cap) return count;
+    unsigned same = 0, far = count;
+    for (unsigned i = 0; i < count; i++)
+        if ((q[i].vehicle != 0) == veh) { same++; far = i; }   /* far: the last of its kind = the farthest, the queue is nearest first */
+    if (same >= cap) {   /* this kind is full: the new one replaces the farthest of the kind when it is nearer */
+        if (!(q[far].dist2 > dist2)) return count;
+        memmove(&q[far], &q[far + 1], (count - far - 1) * sizeof(q[0]));
+        count--;
+    }
+    unsigned at = count;
+    while (at > 0 && q[at - 1].dist2 > dist2) at--;
+    memmove(&q[at + 1], &q[at], (count - at) * sizeof(q[0]));
+    q[at] = (shadow_queue_t){ (uint16_t)placement, dist2, diameter, 0, (uint8_t)veh };
+    return count + 1;
 }

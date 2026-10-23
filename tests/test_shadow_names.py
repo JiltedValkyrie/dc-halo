@@ -109,5 +109,21 @@ class ViewerShadowReview(unittest.TestCase):
         self.assertIn("const int vehicle = pl->vehicle != 0 || (gallery_on && gallery_vehicle);", level)
 
 
+class VehicleQueueTests(unittest.TestCase):
+    def test_vehicles_queue_beside_the_character_cap_and_draw_first(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("shadow_queue_add(shadow_queue, shadow_count, shadow_cap, SHADOW_VEHICLES, placement, dist2, diameter, shadow_is_vehicle(placement))", level)
+        self.assertIn("static shadow_queue_t shadow_queue[SHADOW_QUEUE + SHADOW_VEHICLES];", level)
+        draws = level[level.index("static void draw_shadows(void) {"):]
+        draws = draws[:draws.index("\n}\n")]
+        self.assertIn("for (uint32_t pass = 0; pass < 2; pass++)", draws)
+        self.assertIn("if (box != (pass == 0)) continue;", draws)
+        header = (ROOT / "src/shadow.h").read_text(encoding="utf-8")
+        for text in ("#define SHADOW_VEHICLES 8", "shadow_queue_add("):
+            self.assertIn(text, header)
+        for doc in ("README.md", "docs/CONTROLS.md"):
+            self.assertIn("ALWAYS", (ROOT / doc).read_text(encoding="utf-8"), doc)
+
+
 if __name__ == "__main__":
     unittest.main()

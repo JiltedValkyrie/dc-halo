@@ -119,6 +119,34 @@ int main(void) {
         }
     }
 
+    /* the caster queue (user 2026-10-23: vehicles ALWAYS get their box, outside the shadow cap) */
+    {
+        shadow_queue_t q[SHADOW_QUEUE + SHADOW_VEHICLES];
+        unsigned n = 0;
+        for (unsigned i = 0; i < 20; i++) n = shadow_queue_add(q, n, 16, SHADOW_VEHICLES, i, 10.0f + (float)i, 1.0f, 0);   /* 20 characters, 16 fit */
+        CHECK(n == 16, "16 characters: %u", n);
+        for (unsigned i = 0; i < n; i++) CHECK(q[i].placement == i && !q[i].vehicle, "the 16 nearest characters in order");
+        n = shadow_queue_add(q, n, 16, SHADOW_VEHICLES, 100, 500.0f, 1.0f, 1);   /* a vehicle farther than all of them */
+        CHECK(n == 17 && q[16].placement == 100 && q[16].vehicle, "a far vehicle is queued although the 16 characters fill the cap");
+        n = shadow_queue_add(q, n, 16, SHADOW_VEHICLES, 101, 1.0f, 1.0f, 1);   /* a vehicle nearer than every character */
+        CHECK(n == 18 && q[0].placement == 101 && q[0].vehicle, "a near vehicle sorts first");
+        n = shadow_queue_add(q, n, 16, SHADOW_VEHICLES, 102, 5.0f, 1.0f, 0);   /* a character nearer than the 16th: it replaces the farthest character, never a vehicle */
+        unsigned chars = 0, vehicles = 0;
+        for (unsigned i = 0; i < n; i++) { chars += !q[i].vehicle; vehicles += q[i].vehicle; }
+        CHECK(n == 18 && chars == 16 && vehicles == 2, "a nearer character replaces the farthest character: %u characters %u vehicles", chars, vehicles);
+        for (unsigned i = 0; i + 1 < n; i++) CHECK(q[i].dist2 <= q[i + 1].dist2, "nearest first");
+        for (unsigned i = 0; i < 10; i++) n = shadow_queue_add(q, n, 16, SHADOW_VEHICLES, 200 + i, 20.0f + (float)i, 1.0f, 1);
+        vehicles = 0;
+        for (unsigned i = 0; i < n; i++) vehicles += q[i].vehicle;
+        CHECK(vehicles == SHADOW_VEHICLES && n <= SHADOW_QUEUE + SHADOW_VEHICLES, "at most %d vehicles (%u)", SHADOW_VEHICLES, vehicles);
+        n = shadow_queue_add(q, n, 0, SHADOW_VEHICLES, 300, 0.5f, 1.0f, 0);   /* cap 0 (OFF): no character */
+        CHECK(q[0].placement != 300, "a zero character cap queues no character");
+        n = 0;
+        n = shadow_queue_add(q, n, 4, SHADOW_VEHICLES, 1, 3.0f, 1.0f, 0);
+        n = shadow_queue_add(q, n, 4, SHADOW_VEHICLES, 2, 3.0f, 1.0f, 1);
+        CHECK(n == 2, "an old 4 blob cap leaves the vehicle in");
+    }
+
     if (failures) {
         printf("%d failures\n", failures);
         return 1;
