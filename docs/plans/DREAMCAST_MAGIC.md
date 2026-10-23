@@ -147,6 +147,52 @@ sentinel: stand idle (weapon row). monitor (343 Guilty Spark) stays in HEROES.
 | levels/b40/devices/holo halo control | 1+2 | 344t / 354v | 512x512 |
 | levels/b40/devices/holo halo solar system | 1+2 | 1008t / 614v | solar_system 512x512 |
 
+## The Halo 2 Master Chief (the user's easter egg, session 66, 2026-10-22)
+
+**What it is.** The last row of the picker list, selectable but with a blank label; the first A on it shows `Master Chief (Halo 2)` and loads him, and a
+RAM flag (static, not saved, not on the VMU) keeps the label until she leaves DREAMCAST MAGIC (the row and the label are 40's viewer piece). He exists
+nowhere else in the game. Nothing about him goes in the README, CONTROLS.md or the menu hints: this section is his documentation.
+
+**Source, and what OpenCE says.** The user's own Halo 2 disc (Xbox, cache version 8). OpenCE has no Halo 2: like the H2 Cortana, this is an asset
+source for her request, never gameplay. The build needs `single_player_shared.map` (his tags) **and** `mainmenu.map` (his raw geometry and maps live
+there) in `export/h2/maps`; a missing one stops `build_gallery.py` with the exact `tools/audio/xiso.py extract` command (`h2map.require_maps`).
+
+**Pieces.** `tools/assets/h2map.py` (the reader: vertex layouts 0x08 / 0x06 / 0x04 / 0x02, the P8 bump format 17), `tools/assets/h2_chief.py` (the
+entry and its hidden rows), `tools/assets/h2_chief_poses.json` (the three poses), `tools/assets/build_gallery.py` (`H2_SOURCES`, his row and the
+hidden rows, the bump texels at data index 0xF4). Tests: `test_h2map.py`, `test_h2_chief.py` (+ `h2_chief_test.c`: every pose through `src/anim.c`),
+`test_gallery_h2.py`.
+
+**The model.** `objects\characters\masterchief\masterchief` at its best level, whole (no machine decimation): 3086 triangles / 2719 vertices minus the
+44 emblem triangles (material 3 addresses the player emblem atlas; she asked for the shoulder pads without the ring), on his **own 33-node H2
+skeleton** (not retargeted onto the Halo CE Chief). DCMD vertices carry two bones: his body section's third weights (at most 0.10) are dropped and
+the pair renormalised. The visor gets the port's 4x / 16x tessellated alternatives (66 -> 264 -> 1056 triangles). Guns: the Halo 2 SMG
+(`objects\weapons\rifle\smg\smg`, 690 triangles; the key art's guns: "I mean the SMGs"), one mesh rigid on each hand at the grip she posed.
+Visible row: 4422 triangles.
+
+**The poses (no animation).** Three one-frame base clips of his own graph, which the viewer's ANIMATION list shows (ICONIC first: row flag
+START_FIRST): **ICONIC** = the Halo 2 key art, posed by the user herself on an armature built from his skeleton in Blender and read back exactly;
+**POSTER** and **AIM** = script poses. Through the runtime's own animation code every vertex lands within 2 mm of its pose; ICONIC is 0.01 mm from her
+Blender rig on average (1.8 mm at worst, three torso vertices that lost a third weight).
+
+**The look (departures by her approval, tuned by eye with her).** Olive armour (the colour-change mask baked: red = primary olive, green = secondary),
+the visor's uv island painted amber glass with the reflection as glints ("it looked like a lightbulb" with a glowing visor), a matte armour
+reflection (env weight 0.30 facing / 0.10 grazing, gated off the black undersuit texels: "the black non-armour areas shouldn't shine"), metal_dirty
+detail. The Halo 2 cache keeps his shader constants but not their names (templates `tex_bump_env_four_change_color` for the armour, `tex_bump_env`
+for the visor); the tints come from those constants (an inference), the weights from her eye.
+
+**The bump map (decoded by structure).** The H2 bump maps are P8: one byte per texel indexing a normal palette the cache does not carry. Decoded
+2026-10-22 from the data: index 10 is flat (0-9 unused), and from there the palette is a sunflower (Vogel) spiral: the tilt direction turns by the
+golden angle per index (measured against the diffuse map's own gradients), the tilt grows as sqrt(n), 0.8 at the last index; the radius law and the
+handedness are a fit she validated by eye on a lit render. Stored as PVR S/R texels (Chief 256, SMG 128) under the base map's id at data index 0xF4,
+row flag BUMP; the model bump pass that draws them is 40's piece (waits for the lead's go).
+
+**Hidden rows** (catalog 0xFFFF, flag HIDDEN: never listed or loaded; on the disc for "crazy mods later", referenced by nothing): his lower levels L1-L4
+(198 / 378 / 732 / 2124 triangles), the first-person arms (1660, 37 nodes, their own fp_arms map) and body (976), the SMG's lower levels (86 / 494).
+They name the visible row's map ids.
+
+**Size.** gallery.pak with his row and the hidden rows: 1.50 MB per disc (his maps 1141 KB with the raw 16 bit 512 diffuse the budget lets him keep;
+VQ would be 0.9 MB). Pak budget 42 MB per disc (40 MB + 2 MB for this group, the lead's ruling).
+
 ## Size estimate (to be measured in G1)
 
 - About 8-10 MB of gallery paks per disc. The full set is on both discs (user ruling 2).
