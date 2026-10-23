@@ -17265,6 +17265,21 @@ static int level_resident_revert(void) {
     return 0;
 }
 
+/* LOOK DEAD (real-hardware report 2026-10-23: the a10 opening's camera did not turn on a console, START still worked): a look control held 1 s while yaw and pitch did not move
+ * prints, every 5 s, the gates that can hold the look back and the pad's raw axes (a standard Dreamcast pad has no second stick: rx, ry stay 0). Serial only; it changes nothing. */
+static void look_diag(const controls_out_t *raw, const controls_input_t *cin, int scheme, float dt) {
+    static float held, seen_yaw, seen_pitch, quiet;
+    const unsigned look = controls_look_latch(raw, .2f);
+    if (quiet > 0.0f) quiet -= dt;
+    if (!look || fabsf(yaw - seen_yaw) + fabsf(pitch - seen_pitch) > 1e-4f) { held = 0.0f; seen_yaw = yaw; seen_pitch = pitch; return; }
+    held += dt;
+    if (held < 1.0f || quiet > 0.0f) return;
+    quiet = 5.0f;
+    printf("LOOK DEAD: look %#x held %.1fs, yaw/pitch unchanged (%.3f %.3f); walk %d campaign %d armed %d cinema %d cinematic_on %d input_off %d scam.on %d scam.have %d vehicle %d dead %d missing %d; scheme %d pad %d lx %d ly %d rx %d ry %d\n",
+           look, (double)held, (double)yaw, (double)pitch, walk_mode, campaign_mode, campaign_armed, cinema_mode, cinematic_on, player_input_off, scam.on, scam.have, player_vehicle,
+           campaign_mode ? gameplay.player.dead : 0, controller_missing, scheme, cin->have_pad, cin->lx, cin->ly, cin->rx, cin->ry);
+}
+
 int level_view(const char *name, const controls_t *controls, const video_t *video, int resume) {
     static float saved_cam[3], saved_yaw, saved_pitch;
     int paused = 0;
@@ -17513,6 +17528,7 @@ resident_fallback:
         controls_out_t co;
         controls_eval(&ctl->maps[ctl->scheme],ctl->scheme==SCHEME_KEY_MOUSE?controls_key_mouse_pad_map():controls_keyboard_mouse_extra_map(),&cin,&cstate,dt,&co);
         const controls_out_t raw=co;   /* what the player did: the scripts' action tests see it even while input is off (player_control.c:1805) */
+        look_diag(&raw,&cin,ctl->scheme,dt);
         if(campaign_mode && player_input_off) {   /* players.c:4856: player_enable_input false - the player can still free-look, but nothing else */
             controls_input_off(&co);
         }
