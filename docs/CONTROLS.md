@@ -120,15 +120,13 @@ text lists your own bindings):
   - ANIMATION: A opens the list of the model's animations (the first entry is the bind pose, then every animation it has); UP / DOWN picks,
     A plays it, B closes. The list scrolls under a fade where there are more.
   - PLAY / PAUSE and RESET (the animation from frame 0, the model back where it stood).
-  - MORE opens STEP (LEFT / RIGHT one frame back / on), SPEED (1x, 0.5x, 0.25x), STICKS, BACKDROP, LIGHTS (KEY + FILL, or the single SUN), COLOUR (when the model has colour variants), MUSIC (when there is a second track),
+  - MORE opens STEP (LEFT / RIGHT one frame back / on), SPEED (1x, 0.5x, 0.25x), STICKS, BACKDROP, LIGHTS (KEY + FILL, or the single SUN), FLOOR (ON / OFF), COLOUR (when the model has colour variants), MUSIC (when there is a second track),
     RESET CAMERA and HELP.
   - STICKS: CAMERA (the sticks move the camera) or MODEL (the right stick turns the model about its vertical axis and the left stick slides it
     on the ground, bounded, easing back to the centre; the camera holds still). That moves Cortana's chest without any animation.
   - D-PAD (panel not open): LEFT / RIGHT turns the model about its vertical axis, from 30 degrees a second up to 240 over 1.2 s of holding, and stops
     within 0.09 s when you let go (a hard stop, so Cortana's chest bounces). It adds to STICKS: MODEL. While the D-pad turns the model, the actions that share
     its buttons (focus, centre the camera, backdrop) wait; BACKDROP and RESET CAMERA are rows of MORE.
-  - TRIGGERS (the zoom): analogue. Nothing happens in the first 9% of the pull, then the zoom speed rises with the pull (a light touch is slow and fine, a
-    full pull is full speed). A key or a pad that reports the trigger as a button zooms at full speed as before.
   - HELP: every control by your own bindings and the lens readout. A or B closes it.
   - MODELS: back to the model list. The list's tabs scroll when they do not fit, with a fade and an arrow at the edge where more are hidden.
 - There is no button combination to hold: the animation controls are all in the panel. Every animation plays in place.

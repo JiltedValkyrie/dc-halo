@@ -18774,17 +18774,7 @@ static float gallery_turn;                 /* TURN MODEL: the placement's yaw ab
 static float gallery_slide[2];             /* ... and its slide on the ground, wu (the chord's left stick); eases back to 0 when the stick is let go */
 static float gallery_centre[3];            /* the model's box centre, the point it turns about */
 static void gallery_place(void);
-/* The analogue trigger value (0..255) of the trigger an action is bound to on the pad, -1 when it is bound to none. */
-static int gallery_action_trigger(const controls_map_t *map, int act, const controls_input_t *in) {
-    if (!in->have_pad) return -1;
-    for (int s = 0; s < CONTROLS_SLOTS; s++) {
-        const controls_binding_t *b = &map->slot[act][s];
-        if (b->modifier) continue;
-        if (b->input == IN_PAD + PAD_L) return in->ltrig;
-        if (b->input == IN_PAD + PAD_R) return in->rtrig;
-    }
-    return -1;
-}
+static int gallery_floor = 1;            /* gallery.h FLOOR: on by default */
 static gallery_spin_t gallery_spin;         /* gallery.h D-PAD TURN */
 /* The D-Pad direction on the pad: -1 left, 1 right, 0 none or both. */
 static int gallery_dpad_dir(unsigned pad) { return ((pad >> PAD_DRIGHT) & 1u) - ((pad >> PAD_DLEFT) & 1u); }
@@ -19285,6 +19275,44 @@ static void gallery_model_pass(int translucent) {
 #endif
 }
 
+/* FLOOR (gallery.h): the disc under the model, in the OP list after the backdrop, before the model. A fan of rings through clip_emit (near plane and guard band),
+ * flat colour, no culling in the header: it is skipped while the eye is below its plane. The floor is at the bottom of the model's box. */
+static void gallery_floor_draw(void) {
+    if (!gallery_floor || !models) return;
+    const float z = gallery_box_lo[2];
+    if (cam[2] <= z + 1e-4f) return;
+    const float radius = gallery_floor_radius(&gallery_cam);
+    const float inner = radius * GALLERY_FLOOR_INNER;
+    const float grey = gallery_floor_grey(gallery_lights == GALLERY_LIGHTS_KEY_FILL);
+    float ring[2][GALLERY_FLOOR_SEGMENTS][XF_STRIDE];
+    for (int s = 0; s < GALLERY_FLOOR_SEGMENTS; s++) {
+        const shz_sincos_t a = shz_sincosf((float)s * (6.2831853f / (float)GALLERY_FLOOR_SEGMENTS));
+        for (int r = 0; r < 2; r++) {
+            const float rad = r ? radius : inner, g = r ? GALLERY_FLOOR_RIM : grey;
+            const float w[3] = { rad * a.cos, rad * a.sin, z };
+            float *v = ring[r][s];
+            to_camera(w, v);
+            v[3] = v[4] = 0.0f;
+            v[5] = v[6] = v[7] = g;
+        }
+    }
+    float centre[XF_STRIDE];
+    const float c0[3] = { 0.0f, 0.0f, z };
+    to_camera(c0, centre);
+    centre[3] = centre[4] = 0.0f;
+    centre[5] = centre[6] = centre[7] = grey;
+    const uint8_t was_alpha = draw_alpha;
+    draw_alpha = 255;
+    pvr_prim(&gallery_grey_header, sizeof(gallery_grey_header));
+    for (int s = 0; s < GALLERY_FLOOR_SEGMENTS; s++) {
+        const int n = (s + 1) % GALLERY_FLOOR_SEGMENTS;
+        clip_emit(centre, ring[0][s], ring[0][n]);
+        clip_emit(ring[0][s], ring[1][s], ring[1][n]);
+        clip_emit(ring[0][s], ring[1][n], ring[0][n]);
+    }
+    draw_alpha = was_alpha;
+}
+
 /* The backdrop: its opaque part (translucent 0) and its additive layers (1). */
 static void gallery_backdrop_draw(int back, int translucent) {
     if (back == GALLERY_BACK_SPACE && map_current() == MAP_A10) {
@@ -19441,7 +19469,6 @@ static void gallery_help_draw(const controls_map_t *map, int back) {
     snprintf(line, sizeof(line), "FOCUS ON THE SURFACE / BACK TO THE CENTRE: %s", a); gallery_text(GR_HINT, 56, y, line); y += 16;
     snprintf(line, sizeof(line), "BACKDROP: MORE > BACKDROP   (%s)", gallery_back_names[back]); gallery_text(GR_HINT, 56, y, line); y += 16;
     gallery_text(GR_HINT, 56, y, "D-PAD: TURN MODEL"); y += 16;
-    gallery_text(GR_HINT, 56, y, "TRIGGERS: ZOOM (HARDER = FASTER)"); y += 16;
     controls_binding_text(map, ACT_JUMP, a, sizeof(a));
     snprintf(line, sizeof(line), "NEXT MUSIC TRACK: %s", a); gallery_text(GR_HINT, 56, y, line); y += 16;
     controls_binding_text(map, ACT_SWITCH_WEAPON, a, sizeof(a));
@@ -19512,6 +19539,7 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
             case GUI_ROW_STICKS: label_text = "STICKS"; val = gallery_ui.sticks_model ? "< MODEL >" : "< CAMERA >"; break;
             case GUI_ROW_BACKDROP: label_text = "BACKDROP"; snprintf(value, sizeof(value), "< %s >", gallery_back_names[back]); break;
             case GUI_ROW_LIGHTS: label_text = "LIGHTS"; snprintf(value, sizeof(value), "< %s >", gallery_lights_names[gallery_lights]); break;
+            case GUI_ROW_FLOOR: label_text = "FLOOR"; val = gallery_floor ? "< ON >" : "< OFF >"; break;
             case GUI_ROW_COLOUR: label_text = "COLOUR"; snprintf(value, sizeof(value), "< %s >", gallery_var_count ? gallery_vars[gallery_var_cur].name : "-"); break;
             case GUI_ROW_MUSIC: label_text = "MUSIC"; { const char *t = audio_music_track_name(audio_music_track()); snprintf(value, sizeof(value), "< %s >", t ? t : "-"); } break;
             case GUI_ROW_CAMERA: label_text = "RESET CAMERA"; val = ""; break;
@@ -19556,6 +19584,7 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
     update_glow_time();
     ta_model = NULL;
     gallery_backdrop_draw(back, 0);
+    gallery_floor_draw();
     gallery_bias = (uint8_t)gallery_mip_bias(gallery_surface >= 0.0f ? gallery_surface : nearest > 0.0f ? nearest : 0.0f);
     gallery_model_pass(0);
     gallery_bias = 0;
@@ -19726,6 +19755,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
                     case GUI_SPEED: for (int k = 0; k < (ev.value < 0 ? GALLERY_SPEEDS - 1 : 1); k++) gallery_anim_speed_cycle(&gallery_anim); break;
                     case GUI_BACKDROP: back = gallery_back_step(back, ev.value < 0 ? -1 : 1, gallery_usable); break;
                     case GUI_LIGHTS: gallery_lights = gallery_lights_step(gallery_lights, ev.value); break;
+                    case GUI_FLOOR: gallery_floor = !gallery_floor; break;
                     case GUI_COLOUR: if (gallery_var_count > 1) gallery_var_cur = (gallery_var_cur + (ev.value < 0 ? gallery_var_count - 1 : 1)) % gallery_var_count; break;
                     case GUI_MUSIC: if (audio_music_track_count() > 1) audio_music_cycle(); break;
                     case GUI_CAMERA: gallery_cam_reset(&gallery_cam, gallery_box_lo, gallery_box_hi); break;
@@ -19753,9 +19783,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
             float ly = co.value[ACT_LOOK_UP] - co.value[ACT_LOOK_DOWN] - co.mouse_look[1] * 0.01f;
             if (ctl->invert_y) ly = -ly;
             float mx = co.value[ACT_STRAFE_RIGHT] - co.value[ACT_STRAFE_LEFT], my = co.value[ACT_FORWARD] - co.value[ACT_BACK];
-            float zoom = gallery_trigger_amount(gallery_action_trigger(map, ACT_FIRE, &cin), (co.held >> ACT_FIRE) & 1u) -
-                         gallery_trigger_amount(gallery_action_trigger(map, ACT_ZOOM, &cin), (co.held >> ACT_ZOOM) & 1u);   /* ANALOGUE TRIGGERS: the pull scales the rate */
-            if (zoom > 1.0f) zoom = 1.0f; else if (zoom < -1.0f) zoom = -1.0f;
+            int zoom = (co.held & (1u << ACT_FIRE) ? 1 : 0) - (co.held & (1u << ACT_ZOOM) ? 1 : 0);
             if (gallery_ui.focus) lx = ly = mx = my = 0.0f, zoom = 0;   /* the panel has the sticks and the triggers' business */
             const int model_mode = gallery_ui.sticks_model && !gallery_ui.focus;
             if (model_mode) {   /* STICKS: MODEL: the right stick yaws the placement, the left stick slides it on the ground (bounded, easing home); the camera holds still */
