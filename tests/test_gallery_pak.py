@@ -1,0 +1,166 @@
+"""DREAMCAST MAGIC gallery.pak (tools/assets/build_gallery.py, src/level.c gallery_pak_open / gallery_load_entry): the renumbering of tag ids, the pak layout and,
+when the Xbox ISO and the built maps are there, a real build of the Chief (Halo's super high, authored maps) and Cortana (the Halo 2 package)."""
+import json
+import struct
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools" / "assets"))
+import build_gallery as bg  # noqa: E402
+import env_reflect as er  # noqa: E402
+import halotags as ht  # noqa: E402
+
+LEVEL = (ROOT / "src/level.c").read_text(encoding="utf-8")
+
+
+def synthetic_blob():
+    """A DCMD header with the three tables that name tags: 2 shaders, 2 detail rows, 1 env row (a ring one with a mask tag)."""
+    b = bytearray(512)
+    b[0:4] = b"DCMD"
+    struct.pack_into("<8H", b, 4, 1, 0, 1, 1, 2, 1, 1, 2)   # nodes markers regions perms shaders geoms parts version
+    offs = [96, 96, 96, 96, 128, 160, 160, 160, 160]   # nodes regions perms markers shaders geoms parts vertices indices
+    struct.pack_into("<9I", b, 36, *offs)
+    struct.pack_into("<II", b, 72, 192, 2)   # detail table
+    struct.pack_into("<II", b, 80, 256, 1)   # env table
+    struct.pack_into("<IHHII", b, 128, 11, 0, 0, 21, 0)         # shader 0: shader tag 11, base bitmap 21
+    struct.pack_into("<IHHII", b, 144, 12, 0, 0, 0xFFFFFFFF, 0)  # shader 1: no base map
+    struct.pack_into("<I", b, 192, 31)           # detail row 0: bitmap tag 31
+    struct.pack_into("<I", b, 212, 0xFFFFFFFF)   # detail row 1: none
+    struct.pack_into("<I", b, 256, 41)           # env row: sphere map tag 41
+    struct.pack_into("<I", b, 256 + 52, bg.rs.ENV_LEVEL_RING | (51 << 8))   # ... and a ring mask tag 51 in ext
+    return bytes(b)
+
+
+class RenumberTests(unittest.TestCase):
+    def test_layout_constants(self):
+        self.assertEqual(bg.ROW.size, 64)
+        self.assertEqual(bg.TEX.size, 32)
+        self.assertLess(bg.LOCAL_BASE + 4096, 1 << 24)   # the env record's mask tag field is 24 bits
+        self.assertGreater(bg.LOCAL_BASE, 0x10000)        # above every map's tag ids
+
+    def test_ids_found_and_renumbered(self):
+        blob = synthetic_blob()
+        self.assertEqual(bg.bitmap_ids(blob), {21, 31, 41, 51})
+        ids = bg.Ids(bg.LOCAL_BASE)
+        out = bg.renumber(blob, ids)
+        self.assertEqual(len(out), len(blob))
+        new = bg.bitmap_ids(out)
+        self.assertEqual(len(new), 4)
+        self.assertTrue(all(bg.LOCAL_BASE <= i < (1 << 24) for i in new), new)
+        sh, n, *_ = bg.sections(out)
+        self.assertEqual(struct.unpack_from("<I", out, sh + 8)[0], ids.map[21])            # the base map
+        self.assertTrue(bg.LOCAL_BASE <= struct.unpack_from("<I", out, sh)[0] < (1 << 24))   # the shader tag too: no name from any index
+        self.assertEqual(struct.unpack_from("<I", out, sh + 16 + 8)[0], 0xFFFFFFFF)         # none stays none
+        self.assertEqual(struct.unpack_from("<I", out, 256 + 52)[0] & 255, bg.rs.ENV_LEVEL_RING)
+        self.assertEqual(struct.unpack_from("<I", out, 256 + 52)[0] >> 8, ids.map[51])
+        self.assertEqual(bg.renumber(blob, bg.Ids(bg.LOCAL_BASE)), out)
+
+    def test_catalog_is_the_viewer_table(self):
+        cat = bg.catalog()
+        self.assertEqual(len(cat), 58)
+        self.assertEqual([e["index"] for e in cat], list(range(58)))
+        self.assertIn("CORTANA", [e["label"] for e in cat])
+        self.assertIn("CORTANA", bg.PACKAGES)
+
+    def test_runtime_reads_what_the_builder_writes(self):
+        self.assertIn("DCGP", LEVEL)
+        self.assertIn("sizeof(gallery_row_t) == 64", LEVEL)
+        self.assertIn("GALLERY_PAK_MARK", LEVEL)
+        upload = LEVEL[LEVEL.index("static pvr_ptr_t upload_texture"):]
+        upload = upload[:upload.index("\n}\n")]
+        self.assertIn("e->pad[1] == GALLERY_PAK_MARK && gallery_pak_file ? gallery_pak_file : pak", upload)   # every other texture reads the map's pak
+        slot = LEVEL[LEVEL.index("static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint32_t anim_key) {"):]
+        slot = slot[:slot.index("\n}\n")]
+        self.assertIn("gallery_name_override ? gallery_name_override : asset_tag_name(m->tag)", slot)
+        load = LEVEL[LEVEL.index("static int gallery_load_entry"):]
+        load = load[:load.index("\n}\n")]
+        self.assertIn("gallery_name_override = NULL;", load)   # off again before anything else loads
+        self.assertIn("gallery_row_of(index)", load)
+
+
+class RealBuildTests(unittest.TestCase):
+    """The Chief and Cortana, built for real (a few seconds). Skipped without the Xbox ISO, the tag definitions or the built a10."""
+    @classmethod
+    def setUpClass(cls):
+        cfg = ht.config()
+        if not cfg.get("HALO_XISO") or not Path(cfg["HALO_XISO"]).is_file() or not (ht.DEFS.is_dir()):
+            raise unittest.SkipTest("no Xbox ISO / tag definitions")
+        if not (ROOT / "assets_build/a10/models.pak").is_file():
+            raise unittest.SkipTest("a10 not built")
+        cls.tmp = tempfile.TemporaryDirectory()
+        bg.main(["--only", "MASTER CHIEF,CORTANA", "--out", cls.tmp.name])
+        cls.disc1 = Path(cls.tmp.name, "disc1", "gallery.pak").read_bytes()
+        cls.report = json.loads(Path(cls.tmp.name, "gallery.json").read_text())
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def rows(self):
+        d = self.disc1
+        self.assertEqual(d[:4], b"DCGP")
+        version, count = struct.unpack_from("<II", d, 4)
+        self.assertEqual((version, count), (1, 2))
+        return [dict(zip(("catalog", "flags", "model_tag", "model_off", "model_size", "tex_off", "tex_count", "anim_off", "anim_count", "map"),
+                         bg.ROW.unpack_from(d, 64 + i * 64))) for i in range(count)]
+
+    def test_both_discs_hold_the_same_pak(self):
+        self.assertEqual(Path(self.tmp.name, "disc2", "gallery.pak").read_bytes(), self.disc1)
+
+    def test_chief_is_halos_super_high_whole(self):
+        chief = next(r for r in self.report if r["label"] == "MASTER CHIEF")
+        self.assertGreater(chief["triangles"], 1767)   # not the hand cut the game ships
+        self.assertEqual(chief["vertices"], 2256)       # Halo's super high vertex count (the census)
+        sides = sorted(m["side"] for m in chief["maps"])
+        self.assertIn(512, sides)                        # his authored 512 px base map
+        base = max(chief["maps"], key=lambda m: m["side"])
+        self.assertFalse(base["vq"])                     # uncompressed twiddled 16 bit while the entry's maps stay within the budget
+        self.assertLessEqual(chief["map_bytes"], 1100 * 1024)
+
+    def test_every_tag_the_blob_names_has_a_row_and_every_offset_is_inside(self):
+        d = self.disc1
+        for r in self.rows():
+            blob = d[r["model_off"]:r["model_off"] + r["model_size"]]
+            self.assertEqual(blob[:4], b"DCMD")
+            self.assertGreaterEqual(r["model_tag"], bg.LOCAL_BASE)
+            have = set()
+            for i in range(r["tex_count"]):
+                tag, off, size, w, h, side, fmt, flags, mips, di, height = bg.TEX.unpack_from(d, r["tex_off"] + i * 32)
+                have.add(tag)
+                self.assertGreaterEqual(tag, bg.LOCAL_BASE)
+                self.assertLessEqual(off + size, len(d))
+                self.assertEqual(off % 32, 0)
+            for tag in bg.bitmap_ids(blob):
+                self.assertIn(tag, have, f"entry {r['catalog']}: bitmap {tag:#x}")
+            if r["anim_count"]:
+                self.assertEqual(d[r["anim_off"]:r["anim_off"] + 4], b"DCAP")
+                keys = {}
+                for i in range(r["anim_count"]):
+                    key, off, size = struct.unpack_from("<III", d, r["anim_off"] + 8 + i * 12)
+                    keys[key] = (off, size)
+                    self.assertLessEqual(off + size, len(d))
+                self.assertIn(r["model_tag"], keys)   # the rig row is keyed by the model's local tag
+                rig_off, _ = keys[r["model_tag"]]
+                self.assertEqual(d[rig_off:rig_off + 4], b"DCAR")
+                antr = struct.unpack_from("<I", d, rig_off + 4)[0]
+                self.assertIn(0x80000000 | antr, keys)   # and the graph by the renumbered antr
+
+    def test_cortana_takes_her_512_map(self):
+        cortana = next(r for r in self.report if r["label"] == "CORTANA")
+        self.assertTrue(any(m["side"] == 512 for m in cortana["maps"]), cortana["maps"])
+        self.assertTrue(cortana["animations"])
+
+
+class StagingTests(unittest.TestCase):
+    def test_stager_switch(self):
+        src = (ROOT / "tools/assets/build_a10.py").read_text(encoding="utf-8")
+        self.assertIn('os.environ.get("DISC_GALLERY")', src)
+        self.assertIn('copy(gallery_pak, DISC / "gallery.pak")', src)
+        self.assertNotIn("gallery.pak", "".join(p.name for p in (ROOT / "assets_build" / "menu").glob("*")) if (ROOT / "assets_build" / "menu").is_dir() else "")
+
+
+if __name__ == "__main__":
+    unittest.main()

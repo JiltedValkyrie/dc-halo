@@ -169,6 +169,7 @@ DEFAULT_BUDGET = 800
 FAR_SHARE = 0.25
 FAR_MIN = 24
 BUDGETS = {}   # model tag index -> near budget, filled in by main()
+GALLERY = False   # DREAMCAST MAGIC (build_gallery.py): Halo's own SUPER HIGH geometry whole, from the tag: no Halo LOD slots, no hand cuts (OVERRIDE), no vehicle policy, no budget, no far mesh
 # Models whose near version is their far one: too heavy close up and even decimation with its edges locked barely touches them
 # (the lifepod: 4370 triangles near, a whole list's object share for one model).
 FAR_ONLY = {"vehicles\\lifepod\\lifepod"}
@@ -561,7 +562,7 @@ def convert(m, tag, only_low=False):
 
     # Reflection pass (env_reflect.py): hero shaders, plus an opaque cube shader on a scenario vehicle. Vehicle reflection stays FULL
     # and is independently gated by VIDEO MORE; this avoids spending a second pass on every arbitrary scenery model.
-    vehicle = tag.index in VEHICLE_MODELS and not only_low
+    vehicle = tag.index in VEHICLE_MODELS and not only_low and not GALLERY
     env_src = {}
     for i, s in enumerate(shaders):
         ring = None if only_low else rs.env_source(m, tag, s["shader"])   # (soso, cube, spec, mask tag): its own pass, not the opt-out catalog
@@ -570,7 +571,7 @@ def convert(m, tag, only_low=False):
             continue
         src = er.shader_env_source(s["shader"])
         spec = er.spec_for(s["shader"])
-        if not src and vehicle:
+        if not src and (vehicle or (GALLERY and tag.path.startswith("vehicles\\"))):
             src, spec = er.vehicle_env_source(s["shader"]), er.VEHICLE_ENV_SPEC
         if not src and not only_low:   # an enemy's cube shader: the base pass sheen only (env_reflect.py SHEEN_ENV_SPEC, level 4)
             src, spec = er.sheen_env_source(s["shader"], tag.path), er.SHEEN_ENV_SPEC
@@ -601,7 +602,7 @@ def convert(m, tag, only_low=False):
     regions, perms, markers, perm_lods = [], [], [], []
     need = set()
     biped = tag.index in BIPED_MODELS and not only_low and not vehicle
-    halo_lods = halo_lods_of(tag.path) if not only_low and not DECIMATE else None
+    halo_lods = halo_lods_of(tag.path) if not only_low and not DECIMATE and not GALLERY else None
     char_slot = CHAR_TIER_SLOT if biped and not halo_lods else None   # a character tier: its hand-cut slot is the near mesh, never decimated
     slots = {}   # vehicle policy: id(permutation row) -> (near slot, far slot)
     lod_rows = []   # HALO_LODS: per permutation its tier geometries (balanced, fidelity, xtreme), -1 none
@@ -614,6 +615,8 @@ def convert(m, tag, only_low=False):
             low = order[-1] if order else -1
             if only_low:
                 best = low
+            if GALLERY:
+                low = best   # the viewer draws the one geometry: the far slot is the same mesh, stored once
             if halo_lods:
                 near_slot, far_slot, tier_slots = halo_lods
                 best = p[near_slot] if 0 <= p[near_slot] < len(geoms) else best
@@ -662,7 +665,9 @@ def convert(m, tag, only_low=False):
             for pi, p in enumerate(geoms[gi]["parts"]):
                 if p["vertex count"] and p["triangle count"]:
                     v, tris = read_part(m, p)
-                    if far and (gi, pi) in FAR_OVERRIDE:
+                    if GALLERY:
+                        pass   # Halo's mesh as authored
+                    elif far and (gi, pi) in FAR_OVERRIDE:
                         v, tris = FAR_OVERRIDE[(gi, pi)](v, tris)
                     elif (gi, pi) in OVERRIDE:
                         v, tris = OVERRIDE[(gi, pi)](v, tris)

@@ -37,6 +37,7 @@ Disc layout (assets_build/disc/):
 """
 import json
 import argparse
+import os
 import shutil
 import struct
 import subprocess
@@ -537,6 +538,15 @@ def main(argv):
     for f in (B / "menu").glob("*"):
         if f.is_file() and build_map.disc_file(f):
             copy(f, DISC / f.name)
+    # DREAMCAST MAGIC (tools/assets/build_gallery.py): the viewer's gallery.pak, in the disc root. DISC_GALLERY=assets_build/gallery/disc1 (or disc2) picks
+    # the file; unset, the dev image takes disc1's when it has been built. Both hold every entry, so either disc works. Not in assets_build/menu: that folder
+    # is copied above, the pak would be staged twice.
+    gallery_dir = os.environ.get("DISC_GALLERY")
+    gallery_pak = (ROOT / gallery_dir if gallery_dir else B / "gallery" / "disc1") / "gallery.pak"
+    if gallery_pak.is_file():
+        copy(gallery_pak, DISC / "gallery.pak")
+    elif gallery_dir:
+        raise ValueError(f"DISC_GALLERY={gallery_dir}: {gallery_pak} is not built (python tools/assets/build_gallery.py)")
     a = B / "a10"
     if (a / "bodymesh.bin").exists():
         import body_mesh   # floor fit before staging (body_mesh.fit: drops the largest non-hero body mesh over the tripwire)

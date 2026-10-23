@@ -591,6 +591,9 @@ static float matcap_cap = 1e30f;   /* the wall matcap pass's reach the vertex bu
  * header through here takes for this frame. */
 static int gallery_on;
 static uint8_t gallery_bias;
+static FILE *gallery_pak_file;   /* gallery.pak, open while the viewer is: the textures of its entries are read from it (upload_texture, pak_texture.pad[1] == GALLERY_PAK_MARK) */
+#define GALLERY_PAK_MARK 0x47
+static const char *gallery_name_override;   /* load_slot: the tag path of a gallery pak model, whose local tag id has no name in any index */
 /* ... and gallery_ss: the PVR's super-sample texture bit (TSP bit 12, between the D-adjust and the filter field: the PVR samples each texel 2x2 and
  * averages, its anisotropic filter; KOS pvr.h names no macro for it, the bit layout is Flycast's TSP struct, SupSample). 4x the texture reads:
  * the gallery has one model on screen. */
@@ -732,8 +735,9 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
     if (!tmp)
         return NULL;
     pvr_ptr_t mem = NULL;
-    int read_ok = loading_textures ? loading_read(pak, e->offset, tmp, e->size)
-                                   : read_at(pak, e->offset, tmp, e->size);
+    FILE *src = e->pad[1] == GALLERY_PAK_MARK && gallery_pak_file ? gallery_pak_file : pak;   /* a gallery.pak entry (pad[1] is 0 in every bitmaps.pak) */
+    int read_ok = loading_textures ? loading_read(src, e->offset, tmp, e->size)
+                                   : read_at(src, e->offset, tmp, e->size);
     if (read_ok && (mem = pvr_mem_malloc((e->size + 31) & ~31u)))
         pvr_txr_load(tmp, mem, (e->size + 31) & ~31u);
     free(tmp);
@@ -4305,7 +4309,7 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
     }
     load_anims(m, anim_key);
     m->tag=table[slot*3];
-    const char *name = asset_tag_name(m->tag);
+    const char *name = gallery_name_override ? gallery_name_override : asset_tag_name(m->tag);
     for (unsigned h = 0; name && h < sizeof(HERO_MODELS) / sizeof(HERO_MODELS[0]); h++)
         if (!strcmp(name, HERO_MODELS[h])) m->hero = 1;
     m->chief = name && !strcmp(name, CHIEF_MODEL_NAME);
@@ -18659,6 +18663,48 @@ static void gallery_close_map(void) {
     gallery_usable = 0;
 }
 
+/* gallery.pak (tools/assets/build_gallery.py): 'DCGP' | version | count | 52 bytes, then count rows of 64 bytes. Each entry is self contained: its DCMD blob with
+ * every tag id renumbered into its own id space (0x800000 and up), its bitmaps as pak_texture rows with absolute offsets, and its animation table (DCAP) with
+ * the rig row and the graph. The viewer opens a map as before for the backdrops (the map's own bitmaps.pak is the first part of `entries`), and appends the
+ * entry's rows after it. */
+typedef struct { uint16_t catalog, flags; uint32_t model_tag, model_off, model_size, tex_off, tex_count, anim_off, anim_count; uint8_t map, pad[31]; } gallery_row_t;
+_Static_assert(sizeof(gallery_row_t) == 64, "gallery.pak row");
+static gallery_row_t *gallery_rows;
+static uint32_t gallery_row_count;
+static uint32_t gallery_map_entries;   /* the open map's own entries: the ones from here on are the viewer entry's */
+
+static void gallery_pak_close(void) {
+    if (gallery_pak_file) fclose(gallery_pak_file);
+    gallery_pak_file = NULL;
+    free(gallery_rows);
+    gallery_rows = NULL;
+    gallery_row_count = 0;
+}
+
+/* Opens /cd/gallery.pak once for the visit; absent or malformed: every entry comes from the maps on the disc as before (slice 1). A swap of discs cannot happen
+ * while the viewer is open, and the handle is closed with it, so no reopen hook is needed; gallery_reopen is here for the swap code all the same. */
+static void gallery_pak_open(void) {
+    gallery_pak_close();
+    uint32_t head[3];
+    gallery_pak_file = fopen("/cd/gallery.pak", "rb");
+    if (!gallery_pak_file || !read_at(gallery_pak_file, 0, head, sizeof(head)) || memcmp(head, "DCGP", 4) || head[1] != 1 || head[2] > 256) {
+        if (gallery_pak_file) printf("GALLERY gallery.pak is not a version 1 pak: the maps' own models" "\n");
+        gallery_pak_close();
+        return;
+    }
+    gallery_rows = malloc((size_t)head[2] * sizeof(gallery_row_t) + 4);
+    if (!gallery_rows || !read_at(gallery_pak_file, 64, gallery_rows, (size_t)head[2] * sizeof(gallery_row_t))) { gallery_pak_close(); return; }
+    gallery_row_count = head[2];
+    printf("GALLERY gallery.pak: %lu entries" "\n", (unsigned long)gallery_row_count);
+}
+void gallery_reopen(void) { if (gallery_pak_file) { fclose(gallery_pak_file); gallery_pak_file = fopen("/cd/gallery.pak", "rb"); } }
+
+static const gallery_row_t *gallery_row_of(unsigned catalog) {
+    for (uint32_t i = 0; i < gallery_row_count; i++)
+        if (gallery_rows[i].catalog == catalog) return &gallery_rows[i];
+    return NULL;
+}
+
 /* The map's tag index, bitmaps.pak index and skies (map.bin). level_set_map drops another map's tables first, as a level select does. */
 static int gallery_open_map(unsigned map) {
     if (pak && map == map_current()) return 0;
@@ -18678,6 +18724,7 @@ static int gallery_open_map(unsigned map) {
     entries = malloc(entry_count * sizeof(pak_texture));
     textures = calloc(entry_count, sizeof(gpu_texture));
     if (!entries || !textures || !loading_read(pak, 8, entries, entry_count * sizeof(pak_texture))) return -1;
+    gallery_map_entries = entry_count;
     make_glass_header();
     return 0;
 }
@@ -18741,8 +18788,14 @@ static void gallery_choose_textures(model_t *m, const char *label) {
 static int gallery_load_entry(unsigned index) {
     const gallery_entry_t *e = &gallery_catalog[index];
     int alt = 0;
-    const int map = gallery_pick_map(e, gallery_disc, pak ? (int)map_current() : -1, &alt);
+    int map = gallery_pick_map(e, gallery_disc, pak ? (int)map_current() : -1, &alt);
     gallery_note[0] = 0;
+    const gallery_row_t *row = gallery_row_of(index);
+    if (row) {   /* a gallery.pak entry: any map on the disc serves the backdrops (the entry's own map when it is here) */
+        int use = pak ? (int)map_current() : (gallery_disc >> row->map & 1u) ? (int)row->map : -1;
+        for (int k = 0; use < 0 && k < MAP_COUNT; k++) if (gallery_disc >> k & 1u) use = k;
+        map = use;
+    }
     if (map < 0) { snprintf(gallery_note, sizeof(gallery_note), "%s is on the other disc", e->label); return -1; }
     loading_show("Loading model", e->label);
     if (gallery_open_map((unsigned)map) < 0) {
@@ -18752,12 +18805,53 @@ static int gallery_load_entry(unsigned index) {
     }
     render_drain();
     unload_models();   /* the last entry's model, its graphs, the model index and the tier pak */
-    open_anims();   /* anims.pak of this map: load_slot -> load_anims reads the model's rig row and its animation graph from it. Only load_models opened it, so before this
-                     * every gallery model found no animations (unload_models closes it with the graphs) */
+    for (uint32_t i = gallery_map_entries; i < entry_count; i++)   /* the last entry's own maps leave with it */
+        if (textures[i].mem) { pvr_mem_free(textures[i].mem); memset(&textures[i], 0, sizeof(textures[i])); }
+    entry_count = gallery_map_entries;
+    entry_epoch++;
     free(gallery_clips);
     gallery_clips = NULL;
     gallery_posed = 0;
+    const char *tag = alt ? e->alt : e->tag;
     uint32_t head[2];
+    model_t *m = NULL;
+    if (row) {   /* the entry's blob, its maps and its animations out of gallery.pak */
+        const uint32_t n = row->tex_count;
+        pak_texture *grown = realloc(entries, (gallery_map_entries + n + 1) * sizeof(pak_texture));
+        gpu_texture *tex = realloc(textures, (gallery_map_entries + n + 1) * sizeof(gpu_texture));
+        if (grown) entries = grown;
+        if (tex) textures = tex;
+        if (!grown || !tex || !read_at(gallery_pak_file, row->tex_off, entries + gallery_map_entries, n * sizeof(pak_texture))) {
+            snprintf(gallery_note, sizeof(gallery_note), "%s: its maps did not read", e->label);
+            return -1;
+        }
+        memset(textures + gallery_map_entries, 0, (n + 1) * sizeof(gpu_texture));
+        for (uint32_t i = 0; i < n; i++) entries[gallery_map_entries + i].pad[1] = GALLERY_PAK_MARK;
+        entry_count = gallery_map_entries + n;
+        entry_epoch++;
+        model_pak = fopen("/cd/gallery.pak", "rb");
+        model_index = malloc(16);
+        anim_pak = fopen("/cd/gallery.pak", "rb");
+        if (model_index) { model_index[0] = row->model_tag; model_index[1] = row->model_off; model_index[2] = row->model_size; }
+        model_index_count = 1;
+        if (anim_pak && row->anim_count && row->anim_count <= 64 && (anim_table = malloc(row->anim_count * 12 + 4)) &&
+            read_at(anim_pak, row->anim_off + 8, anim_table, row->anim_count * 12))
+            anim_count = row->anim_count;
+        else if (anim_pak) { fclose(anim_pak); anim_pak = NULL; free(anim_table); anim_table = NULL; }
+        if (!model_pak || !model_index) {
+            snprintf(gallery_note, sizeof(gallery_note), "%s: gallery.pak did not open", e->label);
+            unload_models();
+            return -1;
+        }
+        model_capacity = 1;
+        models = calloc(model_capacity, sizeof(model_t));
+        placements = calloc(1, sizeof(placement_t));
+        gallery_name_override = e->tag;
+        m = models && placements ? load_slot(model_pak, model_index, 0, row->model_tag) : NULL;
+        gallery_name_override = NULL;
+    } else {
+    open_anims();   /* anims.pak of this map: load_slot -> load_anims reads the model's rig row and its animation graph from it. Only load_models opened it, so before this
+                     * every gallery model found no animations (unload_models closes it with the graphs) */
     model_pak = fopen(map_file("models.pak"), "rb");
     if (!model_pak || !read_at(model_pak, 0, head, 8) || memcmp(head, "DCMP", 4) || head[1] > 1024 ||
         !(model_index = malloc((size_t)head[1] * 12 + 4)) || !loading_read(model_pak, 8, model_index, head[1] * 12)) {
@@ -18770,9 +18864,9 @@ static int gallery_load_entry(unsigned index) {
     model_capacity = 1;
     models = calloc(model_capacity, sizeof(model_t));
     placements = calloc(1, sizeof(placement_t));
-    const char *tag = alt ? e->alt : e->tag;
     const uint32_t slot = find_tag(model_index, model_index_count, tag);
-    model_t *m = models && placements && slot < model_index_count ? load_slot(model_pak, model_index, slot, model_index[slot * 3]) : NULL;
+    m = models && placements && slot < model_index_count ? load_slot(model_pak, model_index, slot, model_index[slot * 3]) : NULL;
+    }
     if (!m) {
         snprintf(gallery_note, sizeof(gallery_note), "%s did not load from %s", e->label, map_info((unsigned)map)->id);
         unload_models();
@@ -19112,7 +19206,7 @@ static void gallery_picker_draw(unsigned tab, unsigned sub, const uint16_t *list
     for (unsigned i = first; i < count && i < first + shown; i++, y += 22) {
         const gallery_entry_t *e = &gallery_catalog[list[i]];
         int alt;
-        const int here = gallery_pick_map(e, gallery_disc, -1, &alt) >= 0;
+        const int here = gallery_row_of(list[i]) != NULL || gallery_pick_map(e, gallery_disc, -1, &alt) >= 0;
         gallery_row_draw(50, (float)y, 284, e->label, here ? NULL : "OTHER DISC", i == row, !here, now);
     }
     if (first > 0) gallery_ramp(50, (float)list_top - 3, 284, 18, GALLERY_PANEL_BG | 0xff000000u, 2);   /* more above / below: a fade into the panel */
@@ -19345,6 +19439,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
     vmu_gallery_show(vmu_lines, 3);   /* VMU 1: the text, every other VMU: the Halo screen (gallery_vmu_role) */
     vmu_buttons_begin();
     gallery_disc = gallery_disc_maps();
+    gallery_pak_open();
     gallery_note[0] = 0;
     unsigned tab = GALLERY_TAB_HEROES, sub = GALLERY_SUB_COVENANT, row = 0;
     uint16_t list[GALLERY_TAB_MAX];
@@ -19467,6 +19562,8 @@ int level_gallery(const controls_t *controls, const video_t *video) {
     space_exterior = 0;
     sky_index = -1;
     gallery_close_map();
+    gallery_pak_close();
+    gallery_map_entries = 0;
     level_set_map(entry_map);   /* the menu's map again; another map's tables go, as a level select drops them */
     asset_tagindex_close();     /* reopened by the next load (load_assets, level_campaign): every leave ends in the same state */
     hud_shutdown();

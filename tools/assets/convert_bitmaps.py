@@ -150,6 +150,7 @@ VEHICLE_TEXTURE_BUDGET = {
     "vehicles\\lifepod_entry\\lifepod_entry": 80 * 1024,
 }
 VEHICLE_DEFAULT_BUDGET = 64 * 1024
+GALLERY_RAW = set()   # build_gallery.py: bitmap tag indices stored as uncompressed twiddled 16 bit (full mip chain) instead of VQ
 VEHICLE = {}          # base bitmap tag index -> {side, bake (the shader's multipurpose row or None), models}
 VEHICLE_BASES = {}    # vehicle model path -> every base bitmap tag index its shaders name (all classes), for the budget gate
 
@@ -842,7 +843,7 @@ def convert_tag(m, tag, cc=None):
             grey_px = int(pack_pixels(np.array([[DETAIL_GREY, DETAIL_GREY, DETAIL_GREY, 0xFF]], np.uint8), FMT_565)[0])
         px = [pack_pixels(np.asarray(l), fmt) for l in levels]
         vq_ui = cat == "interface" and tag.path.lower().split(chr(92))[-1] in VQ_INTERFACE and side * (height or side) >= 64 * 64   # 32 px: codebook > raw
-        use_vq = side * (height or side) >= 32 * 32 and (cat not in ("interface", "env") or vq_ui)
+        use_vq = side * (height or side) >= 32 * 32 and (cat not in ("interface", "env") or vq_ui) and tag.index not in GALLERY_RAW
         flags = F_TWIDDLE | (F_MIPS if len(levels) > 1 else 0)
         if use_vq:
             blob = vq_encode(px, fmt, grey_px, VEHICLE_KMEANS_ITERS if veh else VQ_KMEANS_ITERS)
