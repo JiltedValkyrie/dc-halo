@@ -3632,6 +3632,13 @@ static uint32_t shadow_hero_count;
  * placement's only then), draw_shadow_volumes sends them once the floor plane is known. WS_HEROES meshes a frame (the nearest; the rest keep their limb prisms):
  * ws_hero_t is about 10 KB, so 4 of them and ws_send's triangle scratch (SM_VOL_TRIS_MAX x 36 B = 27 KB) cost ~70 KB of RAM, no VRAM beyond the modifier bins. */
 #define WS_HEROES 4
+/* WORLD SERIES' softer grey (the user 2026-10-22: "softer grey that it uses"): Brooks lights a shadowed vertex with the ambient term alone (Ren_fAmbient 0.40,
+ * Render.c:1940, in-shadow intensity), so a surface keeps 40% (facing the sun) to 100% (facing away) of its lit brightness, about 60% on a body. The one
+ * cheap-shadow factor cannot vary per pixel: never darker than this. HYPOTHESIS (tune at boot). */
+#define WS_SHADE_MIN 0.6f
+/* ... and its colour on the bodies (WORLD SERIES (LOW): the PVR cheap shadow is grey): the soft limb shade (head_ss_part_vertices) darkens toward Brooks'
+ * in-shadow face colour 0.41 / 0.41 / 0.45 (Render.c two-volume parameter), per channel relative to blue. */
+static const float ws_tint[3] = { 0.41f / 0.45f, 0.41f / 0.45f, 1.0f };
 typedef struct { sm_t mesh; float dir[3]; } ws_hero_t;   /* dir: the light's travel direction, view space (the capture frame's) */
 static ws_hero_t ws_hero[WS_HEROES];
 static uint32_t ws_hero_count;
@@ -6423,8 +6430,12 @@ static __attribute__((noinline)) void head_ss_part_vertices(const model_t *m, co
             if (s > dark) dark = s;
         }
         if (dark <= 0.0f) continue;
-        const float k = 1.0f - HEAD_SS_DARK * dark;
-        o[5] *= k; o[6] *= k; o[7] *= k;
+        if (shadow_mesh_mode) {   /* WORLD SERIES: toward Brooks' blue-grey (ws_tint), the same depth on blue */
+            for (int ch = 0; ch < 3; ch++) o[5 + ch] *= 1.0f - dark * (1.0f - (1.0f - HEAD_SS_DARK) * ws_tint[ch]);
+        } else {
+            const float k = 1.0f - HEAD_SS_DARK * dark;
+            o[5] *= k; o[6] *= k; o[7] *= k;
+        }
         if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD)))
             xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
     }
@@ -7947,7 +7958,7 @@ static int ws_capture(const model_t *m, const placement_t *pl, uint32_t placemen
     ws_cur = &w->mesh;
     draw_regions(m, 1, 0, pl->variant);
     ws_cur = NULL;
-    const int ok = sm_light(&w->mesh, w->dir) != 0;
+    const int ok = sm_volumes(&w->mesh) != 0;   /* every triangle, a volume per node (Brooks' Ren_ShadowNonMorph) */
     if (show_stats) prof_ws_us += (uint32_t)(timer_us_gettime64() - t0);
     return ok ? (int)ws_hero_count++ : -1;
 }
@@ -10733,7 +10744,20 @@ static inline unsigned sv_out_bits(float x, float y, float z) {
 
 /* n view space triangles, already near clipped and closed, as ONE volume of the modifier list: projected as the vertices are (scr_*), the "other polygon" header
  * first, the "inclusion, last polygon" header before the last triangle. 0: under 4 triangles or over what the frame has left (tris_left). */
+static int sv_emit_screen(float (*tris)[3][3], int n, int *list_open, uint32_t *tris_left);
 static int sv_emit(float (*tris)[3][3], int n, int *list_open, uint32_t *tris_left) {
+    if (n < 4 || (uint32_t)n > *tris_left) return 0;
+    for (int t = 0; t < n; t++)
+        for (int k = 0; k < 3; k++) {
+            const float inv = shz_invf(tris[t][k][2]);
+            tris[t][k][0] = scr_cx + tris[t][k][0] * inv * scr_sx;
+            tris[t][k][1] = scr_cy - tris[t][k][1] * inv * scr_sy;
+            tris[t][k][2] = inv;
+        }
+    return sv_emit_screen(tris, n, list_open, tris_left);
+}
+/* The same volume already in screen space (x, y, 1/w): WORLD SERIES' apex lies far off the screen, past what a view space point projects to. */
+static int sv_emit_screen(float (*tris)[3][3], int n, int *list_open, uint32_t *tris_left) {
     if (n < 4 || (uint32_t)n > *tris_left) return 0;
     if (!*list_open) {
         pvr_list_begin(PVR_LIST_OP_MOD);
@@ -10743,13 +10767,7 @@ static int sv_emit(float (*tris)[3][3], int n, int *list_open, uint32_t *tris_le
         if (t == 0) pvr_prim(&sv_hdr_other, sizeof(sv_hdr_other));
         if (t == n - 1) pvr_prim(&sv_hdr_last, sizeof(sv_hdr_last));
         pvr_modifier_vol_t v;
-        float s[3][3];
-        for (int k = 0; k < 3; k++) {
-            const float inv = shz_invf(tris[t][k][2]);
-            s[k][0] = scr_cx + tris[t][k][0] * inv * scr_sx;
-            s[k][1] = scr_cy - tris[t][k][1] * inv * scr_sy;
-            s[k][2] = inv;
-        }
+        float (*s)[3] = tris[t];
         v.flags = PVR_CMD_VERTEX_EOL;
         v.ax = s[0][0]; v.ay = s[0][1]; v.az = s[0][2];
         v.bx = s[1][0]; v.by = s[1][1]; v.bz = s[1][2];
@@ -10774,31 +10792,45 @@ static int sv_send(const sv_mesh_t *m, int *list_open, uint32_t *tris_left) {
     return sv_emit(tris, sv_clip_near(m, near_z, tris), list_open, tris_left);
 }
 
-/* WORLD SERIES: hero w's mesh volumes (sm_extrude, one per skeleton node) down to the plane (point, normal) the caster's ray hit, all of them or none: the
- * frame's triangle budget must hold every volume, and no corner may lie behind the near plane (the limb prisms near clip, with a cover; these walls
- * would need a cover per node, so a hero the camera has come that close to falls back to its limb prisms, which do). A volume wholly off-screen is skipped.
- * 1: at least one sent. */
-static int ws_send(const ws_hero_t *w, const float point[3], const float normal[3], int *list_open, uint32_t *tris_left) {
+/* WORLD SERIES (shadow_mesh.h, DERIVED from John Brooks' Render.c Ren_ShadowStrips): hero w's volumes, one per skeleton node, in screen space: its triangles
+ * at their own depth times SM_PUSH and a side from each node boundary edge to the node's apex, SM_APEX_REACH pixels along the light's screen direction from
+ * the node's first vertex, at the hero's reference depth (the middle of its mesh) times SM_PUSH. No floor ray or plane: the depth slab limits the shade, as
+ * his does. All of them or none: the frame's triangle budget must hold every volume, and no vertex may lie behind the near plane (Brooks returns from the
+ * object, Render.c:341; here the hero keeps its limb prisms, which near clip). 1: sent. */
+static int ws_send(const ws_hero_t *w, int *list_open, uint32_t *tris_left) {
+    static float scr[SM_MAX_VERTS][3];
     static float tris[SM_VOL_TRIS_MAX][3][3];
-    unsigned first[SM_MAX_VOLUMES + 1], total = 0;
-    for (unsigned v = 0; v < w->mesh.nvol; v++) {
-        const unsigned n = sm_extrude(&w->mesh, v, w->dir, point, normal, tris + total);
-        if (!n) return 0;
-        first[v] = total;
-        total += n;
-    }
-    first[w->mesh.nvol] = total;
+    const sm_t *m = &w->mesh;
+    if (!m->nvol || !m->nv) return 0;
+    unsigned total = 0;
+    for (unsigned v = 0; v < m->nvol; v++) total += sm_volume_tris(m, v);
     if (!total || total > *tris_left) return 0;
-    for (unsigned i = 0; i < total; i++)
-        for (int k = 0; k < 3; k++)
-            if (tris[i][k][2] < near_z) return 0;
+    shz_vec3_t mid = shz_vec3_init(0.0f, 0.0f, 0.0f);
+    for (unsigned i = 0; i < m->nv; i++) {
+        const float z = m->v[i][2];
+        if (z < near_z) return 0;
+        const float inv = shz_invf(z);
+        scr[i][0] = scr_cx + m->v[i][0] * inv * scr_sx;
+        scr[i][1] = scr_cy - m->v[i][1] * inv * scr_sy;
+        scr[i][2] = inv * SM_PUSH;
+        mid = shz_vec3_add(mid, shz_vec3_init(m->v[i][0], m->v[i][1], z));
+    }
+    mid = shz_vec3_scale(mid, shz_invf((float)m->nv));
+    /* the light's screen direction at the hero: the middle and a point 1 wu along the light (straight down the screen when that lies behind the eye) */
+    const shz_vec3_t ahead = shz_vec3_add(mid, shz_vec3_init(w->dir[0], w->dir[1], w->dir[2]));
+    float dx = 0.0f, dy = 1.0f;
+    if (ahead.z > near_z) {
+        const float im = shz_invf(mid.z), ia = shz_invf(ahead.z);
+        dx = (ahead.x * ia - mid.x * im) * scr_sx;
+        dy = -(ahead.y * ia - mid.y * im) * scr_sy;
+    }
+    const float ref = shz_invf(mid.z) * SM_PUSH;
     int sent = 0;
-    for (unsigned v = 0; v < w->mesh.nvol; v++) {
-        unsigned out = 63u;
-        for (unsigned i = first[v]; i < first[v + 1]; i++)
-            for (int k = 0; k < 3; k++)
-                out &= sv_out_bits(tris[i][k][0], tris[i][k][1], tris[i][k][2]);
-        if (!out) sent |= sv_emit(tris + first[v], (int)(first[v + 1] - first[v]), list_open, tris_left);
+    for (unsigned v = 0; v < m->nvol; v++) {
+        float apex[3];
+        sm_apex(scr[m->vtri[m->vol[v].tri0][0]], dx, dy, ref, apex);
+        const unsigned n = sm_screen_volume(m, v, (const float (*)[3])scr, apex, tris);
+        sent |= sv_emit_screen(tris, (int)n, list_open, tris_left);
     }
     return sent;
 }
@@ -10840,7 +10872,7 @@ static void draw_shadow_volumes(void) {
             dir_to_camera(h->down ? straight_down : sc.dir, dir);   /* 4 / 8 VOLUME: straight down, onto the hero's own body (user 2026-10-21) */
             to_camera(P->hit, point);
             dir_to_camera(P->normal, normal);
-            if (h->mesh >= 0 && !h->down && ws_send(&ws_hero[h->mesh], point, normal, &list_open, &tris_left)) {   /* WORLD SERIES: its own mesh */
+            if (h->mesh >= 0 && !h->down && ws_send(&ws_hero[h->mesh], &list_open, &tris_left)) {   /* WORLD SERIES: its own mesh (Brooks' columns) */
                 drew = 1;
                 sv_frame_mesh++;
             } else
@@ -10864,6 +10896,7 @@ static void draw_shadow_volumes(void) {
         }
         if (drew && !have_target) {   /* the nearest caster drawn sets the one global factor */
             target = sv_shadow_scale(L->shadow_color, intensity * fade);
+            if (shadow_mesh_mode && target < WS_SHADE_MIN) target = WS_SHADE_MIN;   /* WORLD SERIES: Brooks' softer in-shadow grey */
             have_target = 1;
         }
     }

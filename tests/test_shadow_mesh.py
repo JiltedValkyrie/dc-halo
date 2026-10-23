@@ -23,22 +23,23 @@ class WiringTests(unittest.TestCase):
         regions = function("draw_regions")
         self.assertIn("ws_cur", regions)   # the far mesh walk
         capture = function("ws_capture")
-        for text in ("draw_regions(m, 1, 0,", "sm_light(", "shadow_dir"):
+        for text in ("draw_regions(m, 1, 0,", "sm_volumes(", "shadow_dir"):
             self.assertIn(text, capture)
         send = function("ws_send")
-        for text in ("sm_extrude(", "near_z", "sv_emit("):
+        for text in ("sm_screen_volume(", "sm_apex(", "near_z", "SM_PUSH", "sv_emit_screen("):
             self.assertIn(text, send)
         volumes = function("draw_shadow_volumes")
         self.assertIn("ws_send(", volumes)
         self.assertIn("sv_pick_nodes", function("shadow_hero_capture"))   # the limb prisms stay as the fallback
 
-    def test_credit_and_no_foreign_code(self):
+    def test_credit_and_derivation_labelled(self):
+        # Derived from Brooks' Render.c with his permission (third_party/JBrooksBSI/NOTICE.md): the header says so and names the functions it follows;
+        # no Katana / Blue Shift API is carried over (the PVR calls are KOS's).
         header = (ROOT / "src/shadow_mesh.h").read_text(encoding="utf-8")
-        self.assertIn("John Brooks", header)
-        self.assertIn("his code is not in this", header)
-        # constants of the shared source (apex 1e8, the 0.998 push, the 0.41 / 0.45 tint) are not carried over
-        code = (ROOT / "src/shadow_mesh.c").read_text(encoding="utf-8") + header
-        for text in ("100000240", "0.998", "0.41", "KMY_", "Ren_"):
+        for text in ("DERIVED from John Brooks", "third_party/JBrooksBSI", "Ren_ShadowStrips", "used with permission by John Brooks"):
+            self.assertIn(text, header)
+        code = (ROOT / "src/shadow_mesh.c").read_text(encoding="utf-8")
+        for text in ("KMY_", "kmChange", "_StFloatDec", "Draw_SetupStoreQ"):   # the header's comment names his flags; the code uses none
             self.assertNotIn(text, code)
 
 if __name__ == "__main__":
