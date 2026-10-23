@@ -52,9 +52,10 @@ static int read_texture(FILE *f, texture_t *t, unsigned w, unsigned h) {
     if (w<8 || h<8 || w>1024 || h>1024 || (w&(w-1)) || (h&(h-1))) return 0;
     size_t size=w*h*2;
     void *pixels=memalign(32,size);
-    if (!pixels) return 0;
-    if (!read_exact(f,pixels,size)) { free(pixels); return 0; }
+    if (!pixels) { printf("SCENE: no main RAM for the %ux%u texture (%lu KB)\n",w,h,(unsigned long)(size/1024)); return 0; }
+    if (!read_exact(f,pixels,size)) { printf("SCENE: scene.bin ended inside a %ux%u texture\n",w,h); free(pixels); return 0; }
     t->data=pvr_mem_malloc(size);
+    if (!t->data) printf("SCENE: no VRAM for the %ux%u texture (%lu KB; %lu KB pool free)\n",w,h,(unsigned long)(size/1024),(unsigned long)(pvr_mem_available()/1024));
     if (t->data) {
         t->w=w; t->h=h;
         pvr_txr_load(pixels,t->data,size);
@@ -147,8 +148,10 @@ int scene_init(void) {
     }
     fclose(f);
     loaded=1;
+    printf("SCENE: loaded, %lu KB VRAM free\n",(unsigned long)(pvr_mem_available()/1024));
     return 0;
 bad:
+    printf("SCENE: scene.bin not loaded, the static backdrop is used (%lu KB VRAM free)\n",(unsigned long)(pvr_mem_available()/1024));
     fclose(f);
     unload_scene();
     return 0;
