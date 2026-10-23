@@ -1262,6 +1262,7 @@ static void lm_layer_load(const char *name);   /* per-pixel lightmap layer (src/
 static void lm_layer_upload(void);
 static void lm_layer_free(void);
 static int preload_scene_model_data(unsigned scene, unsigned bsp);
+static void shadow_proxy_attach_all(void);   /* below with the models: the characters' shadow proxies, after the mover */
 
 static int actor_move_slot(void *user,int slot,float pos[3],const float delta[3]);   /* below, with actor_move */
 static float ai_body_trace_actor(void *user,const gameplay_actor_t *actor,const float a[3],const float b[3]);
@@ -1731,6 +1732,7 @@ static int load_assets(const char *name) {
         else LOAD_FILE("mover dcm", amove_load(path));
     }
     load_phase("mover");
+    shadow_proxy_attach_all();   /* the characters' shadow proxies: after the mover took its share, each only if the reserve stays free (shadow_proxy_attach) */
     if(xf && xf_out && xf_argb && xf_scr && chunk_order && campaign_mode) sample_resource_peaks();
     return xf && xf_out && xf_argb && xf_scr && chunk_order ? 0 : -1;
 }
@@ -3478,6 +3480,7 @@ typedef struct {
     uint8_t character;          /* character model; cutscenes keep its mesh */
     uint8_t foot[2];            /* shadow_pick_feet: its feet nodes for the FAIRY foot shadows (SHADOW_NO_FOOT none), from the bind node spheres */
     shadow_proxy_t proxy;        /* the shadow proxy row of this model (shadow_proxy.pak), nv 0: none (shadow_proxy_attach) */
+    uint8_t *proxy_row;          /* its heap copy (proxy points into it), freed with the model */
     uint8_t shadow_crew, shadow_johnson, shadow_hostile, shadow_lifepod;   /* shadow_model_flags: SHADOW_CREW_*, cinematics\johnson, an enemy model, the lifepod (shadow.h shadow_actor_t) */
     uint8_t shadow_hero;        /* shadow_hero_kind: 1 Keyes (the captain), 2 marine_armored (Johnson with placement variant 100); the Chief is m->chief */
     uint8_t card_tried;         /* impostors.pak looked up (load_cards) */
@@ -3526,32 +3529,55 @@ typedef struct {
 } model_t;
 /* The rest of what shadow.h shadow_character_class asks of a MODEL (by its tag name): the crew kinds, Johnson's own model (d40), the enemies (Covenant, Flood, sentinels, the
  * engineer) and the lifepod. Set where shadow_hero_kind is. */
-/* The shadow proxy pak of the map (shadow_proxy.pak beside models.pak, tools/assets/shadow_proxy.py): read whole when a level opens its models (it is 2.4 KB a biped), each character's row
- * attached to its model_t at load (shadow_proxy_attach), freed with the models. A missing or bad pak leaves every model on the clustered far mesh (ws_capture). */
-static uint8_t *shadow_proxy_buf;
-static uint32_t shadow_proxy_buf_size;
-static void shadow_proxy_pak_close(void) {
-    free(shadow_proxy_buf);
-    shadow_proxy_buf = NULL;
-    shadow_proxy_buf_size = 0;
-}
-static void shadow_proxy_pak_open(void) {
-    shadow_proxy_pak_close();
-    FILE *f = fopen(map_file("shadow_proxy.pak"), "rb");
-    if (!f) return;
-    long size = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
-    if (size < 12 || size > 262144 || fseek(f, 0, SEEK_SET) != 0) { fclose(f); return; }
-    uint8_t *buf = malloc((size_t)size);
-    if (!buf || fread(buf, 1, (size_t)size, f) != (size_t)size) { free(buf); fclose(f); return; }
-    fclose(f);
-    shadow_proxy_buf = buf;
-    shadow_proxy_buf_size = (uint32_t)size;
-}
+/* The shadow proxy pak of the map (shadow_proxy.pak beside models.pak, tools/assets/shadow_proxy.py): ONE row (about 2.4 KB) per character model the level loads, read when the
+ * model's turn comes AFTER the mover (shadow_proxy_ready, set by shadow_proxy_attach_all at the end of the asset load), never the whole pak, so a BSP holds only the proxies of
+ * the characters it places (campaign_floor.py counts them, proxy_bytes). RAM policy, like amove_load's: a row is taken only when it leaves the reserve free (AMOVE_RAM_RESERVE
+ * in a campaign level, SHADOW_PROXY_RESERVE in a cutscene scene: no save is built there); a short heap, a missing, short or bad row leaves the model on the clustered far
+ * mesh (ws_capture) and never fails a model, texture or animation load. The row is freed with the model (free_model). */
+#define SHADOW_PROXY_RESERVE (64u << 10)
+#define SHADOW_PROXY_ROW_MAX 8192u
+static uint8_t shadow_proxy_ready;
+static uint32_t shadow_proxy_taken, shadow_proxy_declined;
 static void shadow_proxy_attach(model_t *m) {
     memset(&m->proxy, 0, sizeof(m->proxy));
-    const uint8_t *row;
-    uint32_t size;
-    if (m->character && shadow_proxy_pak_find(shadow_proxy_buf, shadow_proxy_buf_size, m->tag, &row, &size)) shadow_proxy_parse(row, size, m->nodes, &m->proxy);
+    free(m->proxy_row);
+    m->proxy_row = NULL;
+    if (!shadow_proxy_ready || !m->character) return;
+    FILE *f = fopen(map_file("shadow_proxy.pak"), "rb");
+    if (!f) return;
+    uint8_t head[12];
+    uint32_t version, count, found[3] = { 0, 0, 0 };
+    long total = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
+    int have = total >= 12 && fseek(f, 0, SEEK_SET) == 0 && fread(head, 1, 12, f) == 12 && !memcmp(head, "DCSP", 4);
+    if (have) {
+        memcpy(&version, head + 4, 4);
+        memcpy(&count, head + 8, 4);
+        have = version == 1 && count <= 4096 && 12 + (uint64_t)count * 12 <= (uint64_t)total;
+    }
+    int hit = 0;
+    for (uint32_t i = 0; have && i < count && !hit; i++) {
+        uint8_t r[12];
+        if (fread(r, 1, 12, f) != 12) { have = 0; break; }
+        memcpy(found, r, 12);
+        hit = found[0] == m->tag;
+    }
+    if (hit && (found[2] < SHADOW_PROXY_ROW_HEADER || found[2] > SHADOW_PROXY_ROW_MAX || found[1] > (uint32_t)total || found[2] > (uint32_t)total - found[1])) hit = 0;
+    if (hit) {
+        const size_t reserve = cinema_mode ? SHADOW_PROXY_RESERVE : AMOVE_RAM_RESERVE;
+        if (sys_free_ram() < (size_t)found[2] + reserve) {   /* RAM short: quietly the clustered mesh */
+            shadow_proxy_declined++;
+        } else {
+            uint8_t *row = malloc(found[2]);
+            if (row && fseek(f, (long)found[1], SEEK_SET) == 0 && fread(row, 1, found[2], f) == found[2] && shadow_proxy_parse(row, found[2], m->nodes, &m->proxy)) {
+                m->proxy_row = row;
+                shadow_proxy_taken++;
+            } else {
+                free(row);
+                memset(&m->proxy, 0, sizeof(m->proxy));
+            }
+        }
+    }
+    fclose(f);
 }
 static void shadow_model_flags(model_t *m, const char *name) {
     m->shadow_crew = m->shadow_johnson = m->shadow_hostile = m->shadow_lifepod = 0;
@@ -3613,6 +3639,14 @@ typedef struct { uint16_t model; float pos[3], r[9]; } held_card_t;
 static held_card_t held_cards[GP_MAX_ACTORS + GP_MAX_PICKUPS];   /* the actors' weapons, then the dropped ones (draw_held_cards) */
 static uint32_t held_count;
 static uint32_t model_count;
+/* After the mover (the last big load): every character model already loaded takes its row; later model loads (a cutscene scene's) attach as they load. */
+static void shadow_proxy_attach_all(void) {
+    shadow_proxy_ready = 1;
+    shadow_proxy_taken = shadow_proxy_declined = 0;
+    for (uint32_t i = 0; i < model_count; i++) shadow_proxy_attach(&models[i]);
+    if (shadow_proxy_taken || shadow_proxy_declined)
+        printf("Shadow proxies: %lu taken, %lu declined (free RAM %lu KB)\n", (unsigned long)shadow_proxy_taken, (unsigned long)shadow_proxy_declined, (unsigned long)(sys_free_ram() / 1024));
+}
 static uint32_t model_capacity,placement_capacity;
 static placement_t *placements;
 static uint32_t placement_count;
@@ -3900,6 +3934,7 @@ static void free_cards(model_t *m) {
 }
 
 static void free_model(model_t *m) {
+    free(m->proxy_row); m->proxy_row = NULL;
     if (m->shared_mesh) { free(m->rig); return; }   /* the mesh, textures and tables belong to the model it copies */
     free_cards(m);
     free(m->data); free(m->tex); free(m->kind); free(m->cull); free(m->num_limit); free(m->cc); free(m->num_digit); free(m->num_base); free(m->num_frames); free(m->num_first); free(m->detail); free(m->env); free(m->rig); free(m->node_c); free(m->node_r); free(m->part_nodes);
@@ -3931,7 +3966,7 @@ static void unload_models(void) {
     free(model_index);
     model_pak = NULL; model_index = NULL; model_index_count = 0;
     tier_pak_close();
-    shadow_proxy_pak_close();
+    shadow_proxy_ready = 0;
     graph_count = 0;
     free(models); free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_floor_far); free(placement_matcap); free(placement_light);
     models = NULL; placements = NULL; placement_order = NULL; card_queue = NULL; placement_card = NULL; placement_drew = NULL; placement_floor_far = NULL; placement_matcap = NULL; placement_light = NULL;
@@ -5725,7 +5760,6 @@ static int load_models(const char *name) {
             goto done;
         mcount = pak_head[1];
         tier_pak_open();   /* latches OBJECT DETAIL's tier for the level (model_row) */
-        shadow_proxy_pak_open();   /* the characters' shadow proxies, attached as each model loads */
         model_capacity = mcount + MODEL_EXTRA;
         table = malloc((size_t)mcount * 12 + 4);
         models = calloc(model_capacity, sizeof(model_t));
