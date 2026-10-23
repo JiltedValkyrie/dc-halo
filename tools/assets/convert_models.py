@@ -571,7 +571,7 @@ def convert(m, tag, only_low=False):
             continue
         src = er.shader_env_source(s["shader"])
         spec = er.spec_for(s["shader"])
-        if not src and (vehicle or (GALLERY and tag.path.startswith("vehicles\\"))):
+        if not src and (vehicle or (GALLERY and tag.path not in er.SHEEN_MODELS)):   # the viewer: every cube shader of every model (OpenCE reflects every soso; the game only the Chief, vehicles and enemy sheen), the enemies keep their sheen record
             src, spec = er.vehicle_env_source(s["shader"]), er.VEHICLE_ENV_SPEC
         if not src and not only_low:   # an enemy's cube shader: the base pass sheen only (env_reflect.py SHEEN_ENV_SPEC, level 4)
             src, spec = er.sheen_env_source(s["shader"], tag.path), er.SHEEN_ENV_SPEC

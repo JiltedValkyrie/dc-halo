@@ -102,7 +102,7 @@ class RealBuildTests(unittest.TestCase):
         if not (ROOT / "assets_build/a10/models.pak").is_file():
             raise unittest.SkipTest("a10 not built")
         cls.tmp = tempfile.TemporaryDirectory()
-        bg.main(["--only", "MASTER CHIEF,CORTANA,ELITE", "--out", cls.tmp.name])
+        bg.main(["--only", "MASTER CHIEF,CORTANA,ELITE,PISTOL", "--out", cls.tmp.name])
         cls.disc1 = Path(cls.tmp.name, "disc1", "gallery.pak").read_bytes()
         cls.report = json.loads(Path(cls.tmp.name, "gallery.json").read_text())
 
@@ -114,7 +114,7 @@ class RealBuildTests(unittest.TestCase):
         d = self.disc1
         self.assertEqual(d[:4], b"DCGP")
         version, count = struct.unpack_from("<II", d, 4)
-        self.assertEqual((version, count), (1, 3))
+        self.assertEqual((version, count), (1, 4))
         return [dict(zip(("catalog", "flags", "model_tag", "model_off", "model_size", "tex_off", "tex_count", "anim_off", "anim_count", "var_off", "map", "var_count"),
                          bg.ROW.unpack_from(d, 64 + i * 64))) for i in range(count)]
 
@@ -179,6 +179,23 @@ class RealBuildTests(unittest.TestCase):
         self.assertEqual(report["variants"], names)
         marine = [r for r in self.rows() if not r["var_count"]]
         self.assertTrue(marine)   # the Chief and Cortana have none
+
+    def test_every_cube_shader_has_its_reflection_pass(self):
+        """The viewer reflects every soso with a cube map (OpenCE does; the game only the Chief, vehicles and enemy sheen): the pistol has env rows, the elite
+        keeps its sheen records (level 4) beside its own."""
+        d = self.disc1
+        pistol = next(r for r in self.rows() if r["catalog"] == 35)
+        blob = d[pistol["model_off"]:pistol["model_off"] + pistol["model_size"]]
+        env_off, env_count = bg.sections(blob)[4:6]
+        self.assertGreaterEqual(env_count, 2)
+        rows = [er.ENV_ENTRY.unpack_from(blob, env_off + k * er.ENV_ENTRY.size) for k in range(env_count)]
+        levels = [r[-1] & 255 for r in rows if r[1] & 1]   # eligible rows: ext bits 0..7 = the lowest quality level
+        self.assertTrue(any(lv == 3 for lv in levels), levels)   # ENV_LEVEL_FULL rows
+        elite = next(r for r in self.rows() if r["catalog"] == 12)
+        eblob = d[elite["model_off"]:elite["model_off"] + elite["model_size"]]
+        eo, ec = bg.sections(eblob)[4:6]
+        elevels = [r[-1] & 255 for r in (er.ENV_ENTRY.unpack_from(eblob, eo + k * er.ENV_ENTRY.size) for k in range(ec)) if r[1] & 1]
+        self.assertTrue(any(lv == 4 for lv in elevels), elevels)   # ENV_LEVEL_SHEEN stays an enemy's sheen
 
     def test_cortana_takes_her_512_map(self):
         cortana = next(r for r in self.report if r["label"] == "CORTANA")
