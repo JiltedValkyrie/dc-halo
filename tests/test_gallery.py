@@ -133,6 +133,24 @@ class AnimationTests(unittest.TestCase):
         self.assertIn("gallery_entry_label(list[row], gallery_egg_revealed)", gallery)   # the VMU does not say his name before the A
         self.assertNotIn("gallery_egg_revealed", (ROOT / "src/settings.c").read_text(encoding="utf-8"))
 
+    def test_bump_pass_wiring_and_constants(self):
+        """The Halo 2 Chief's bump (66's data): one extra TR pass, only for a ROW_BUMP entry, per triangle, the key light fixed in the room."""
+        self.assertIn("gallery_bump_pass();", function("gallery_frame"))
+        frame = function("gallery_frame")
+        self.assertLess(frame.index("gallery_model_pass(1);"), frame.index("gallery_bump_pass();"))   # after the model, in the translucent list
+        self.assertLess(frame.index("gallery_bump_pass();"), frame.index("pvr_list_finish();", frame.index("gallery_bump_pass();")))
+        bump = function("gallery_bump_pass")
+        for text in ("if (!gallery_has_bump || !gallery_bump_count", "GALLERY_KEY_TO_LIGHT", "bump_pass_on = 1;", "draw_regions(m, 0, 1, pl->variant);", "bump_pass_on = 0;"):
+            self.assertIn(text, bump, text)
+        self.assertIn("gallery_bump_params(w[0], w[1], w[2], uv0, uv1, uv2, bump_light_world, &packed)", function("draw_part"))
+        self.assertIn("pvr_prim(&t->detail_mul, sizeof(t->detail_mul));", function("draw_bump_part"))   # the BSP detail layer's native bump header
+        self.assertIn("if (!t) return;", function("draw_bump_part"))                                       # no VRAM: the plain look
+        self.assertIn("GALLERY_BUMP_DATA_INDEX 0xF4", LEVEL)
+        self.assertIn("0.65f", function("bump_setup"))                                                        # the constant gallery.h shares
+        header = (ROOT / "src/gallery.h").read_text(encoding="utf-8")
+        self.assertIn("#define GALLERY_BUMP_STRENGTH 0.65f", header)
+        self.assertEqual(len(re.findall(r"bump_entry_of\[", function("gallery_bump_prepare"))), 2)
+
     def test_floor(self):
         """The FLOOR (user 2026-10-22): on by default, a flat disc at the bottom of the model's box, in the opaque list after the backdrop, only while the eye is
         above it, a MORE row that toggles it."""

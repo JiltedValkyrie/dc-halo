@@ -2424,6 +2424,11 @@ static inline __attribute__((always_inline)) void xform_glass_chunk(const bsp_ch
 /* Reflection mode (draw_env_part, draw_part): the Chief visor's OpenCE cube map reflection, one more additive pass of the part over its own base
  * pass (src/env_reflect.h, docs/CAMPAIGN_PRESENTATION.md "Chief visor reflection"). env_shade: the part's tints after OpenCE's multiplications;
  * draw_env_distance: the placement's distance along the camera forward (OpenCE's camera_distance, rasterizer_xbox_models.c:1736). */
+/* DREAMCAST MAGIC (dc-halo-40): the viewer's bump pass over the Halo 2 Chief and his SMG (gallery.h BUMP): draw_regions walks the parts of the entry's bump shaders and draw_part sends each triangle as its own bump polygon with the frame
+ * of its three corners in world space and the key light. bump_entry_of[shader]: the bitmaps.pak entry of the base map's bump texels (data index 0xF4), -1 none. */
+static int bump_pass_on;
+static float bump_light_world[3];
+static int bump_entry_of[32] = { -1 };
 static int env_mode;   /* draw_part: 1 the reflection pass (draw_env_part), 2 the x10 ring sheen (draw_ring_part), 3 the matcap pass (draw_matcap_part), 6 the shield flare on the arms (draw_shield_part) */
 static const env_probe_t *ring_probe;   /* env_mode 2: the sphere map's RAM copy, sampled along R per vertex */
 static env_shade_t env_shade;
@@ -6926,6 +6931,23 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             continue;
         if (cull && back_facing(&xf[a * XF_STRIDE], &xf[b * XF_STRIDE], &xf[cc * XF_STRIDE]))
             continue;
+        if (bump_pass_on) {   /* DREAMCAST MAGIC (dc-halo-40): the viewer's bump pass over the Halo 2 Chief and his SMG: a bump polygon per triangle, its own frame and light vector (world space, as bump_setup's) */
+            const float *va = &xf[a * XF_STRIDE], *vb = &xf[b * XF_STRIDE], *vc = &xf[cc * XF_STRIDE];
+            float w[3][3];
+            const float *vv[3] = { va, vb, vc };
+            for (int k = 0; k < 3; k++)
+                for (int axis = 0; axis < 3; axis++)
+                    w[k][axis] = cam[axis] + vv[k][0] * right_axis[axis] + vv[k][1] * up_axis[axis] + vv[k][2] * fwd_axis[axis];
+            const float uv0[2] = { va[3], va[4] }, uv1[2] = { vb[3], vb[4] }, uv2[2] = { vc[3], vc[4] };
+            uint32_t packed;
+            if (!gallery_bump_params(w[0], w[1], w[2], uv0, uv1, uv2, bump_light_world, &packed)) continue;
+            mstrip_close();
+            bump_parameters = packed;
+            if (!((xf_out[a] | xf_out[b] | xf_out[cc]) & (OUT_NEAR | OUT_GUARD))) emit(va, vb, vc);
+            else clip_emit(va, vb, vc);
+            bump_parameters = 0;
+            continue;
+        }
         /* a triangle with no corner at the near plane or past the guard band needs no clipping: clip_emit would pass it on as it is */
         if (!((xf_out[a] | xf_out[b] | xf_out[cc]) & (OUT_NEAR | OUT_GUARD))) {
             if (detail_mode) { mstrip_close(); emit(&xf[a * XF_STRIDE], &xf[b * XF_STRIDE], &xf[cc * XF_STRIDE]); continue; }   /* its own oargb */
@@ -7918,6 +7940,14 @@ static void ws_part(const model_t *m, const uint8_t *part) {
     }
 }
 
+/* DREAMCAST MAGIC (dc-halo-40): the viewer's bump pass over the Halo 2 Chief and his SMG: one part under its bump header (the PVR's native bump, the BSP detail layer's header), flat white vertices (full strength). */
+static void draw_bump_part(const model_t *m, const uint8_t *part, unsigned shader) {
+    gpu_texture *t = texture_for(bump_entry_of[shader]);
+    if (!t) return;   /* no VRAM for the bump texels: the part shows its plain base pass */
+    pvr_prim(&t->detail_mul, sizeof(t->detail_mul));
+    draw_part(m, part, 0, m->cull[shader]);
+}
+
 static void draw_regions(const model_t *m, int lod, int translucent, int variant) {
     for (unsigned r = 0; r < m->regions; r++) {
         uint16_t first_perm, perm_count;
@@ -7943,6 +7973,12 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             memcpy(&part_flags, part + 2, 2);
             if (ws_cur) {   /* WORLD SERIES (ws_capture): the far mesh's opaque parts into the hero's shadow mesh, nothing drawn */
                 if (shader >= 0 && shader < m->shaders && m->kind[shader] == 0 && (cinema_mode || !(part_flags & PART_CINEMATIC_ONLY))) ws_part(m, part);
+                continue;
+            }
+            if (bump_pass_on) {   /* DREAMCAST MAGIC (dc-halo-40): the viewer's bump pass over the Halo 2 Chief and his SMG: only the bump shaders' parts, one bump header per part */
+                if (shader >= 0 && shader < (int)m->shaders && shader < 32 && bump_entry_of[shader] >= 0 && m->kind[shader] == 0 && (cinema_mode || !(part_flags & PART_CINEMATIC_ONLY)) &&
+                    !pose_part_culled(m, part))
+                    draw_bump_part(m, part, (unsigned)shader);
                 continue;
             }
             if (shield_overlay) {   /* the shield flare walk (draw_shield_arms): the opaque parts the base pass drew, nothing else */
@@ -18889,6 +18925,7 @@ _Static_assert(sizeof(gallery_var_t) == 48, "gallery.pak colour variant");
 #define GALLERY_ROW_ANIMS 1u        /* row flags: has animations */
 #define GALLERY_ROW_START_FIRST 2u  /* start on the first clip when the graph has no stand idle */
 #define GALLERY_ROW_HIDDEN 4u       /* never listed or loaded by the viewer (later mods) */
+#define GALLERY_BUMP_DATA_INDEX 0xF4   /* build_gallery.py BUMP_DATA_INDEX: a base map's bump texels (FMT_BUMP) under the same local id */
 #define GALLERY_ROW_BUMP 8u         /* the model has a bump map (none of the 58 catalog models does: the HELP page says so for those) */
 static int gallery_has_bump;
 static gallery_var_t gallery_vars[GALLERY_MAX_VARIANTS];
@@ -18989,6 +19026,26 @@ static int gallery_best_entry(uint32_t tag, int data_index, unsigned *alternativ
 
 /* Points every shader of the model (its base map and its detail map) at the largest entry of the pak (gallery.h), uploads them, and prints one serial
  * row per shader: the entry the model named, the one it uses, how many candidates there were, and whether the pool took it. */
+/* DREAMCAST MAGIC (dc-halo-40): the viewer's bump pass over the Halo 2 Chief and his SMG: per shader the bump texels of its base map (data index 0xF4), uploaded now; the entry's bump_entry_of, -1 where there is none or no VRAM. */
+static int gallery_bump_count;
+static void gallery_bump_prepare(const model_t *m, const char *label) {
+    gallery_bump_count = 0;
+    for (int i = 0; i < 32; i++) bump_entry_of[i] = -1;
+    if (!gallery_has_bump) return;
+    unsigned long bytes = 0;
+    for (unsigned k = 0; k < m->shaders && k < 32; k++) {
+        if (m->tex[k] < 0 || (uint32_t)m->tex[k] >= entry_count) continue;
+        const int be = find_entry(entries[m->tex[k]].tag, GALLERY_BUMP_DATA_INDEX);
+        if (be < 0 || entries[be].fmt != TEX_FMT_BUMP) continue;
+        gallery_music_tick();
+        if (!texture_for(be)) { snprintf(gallery_note, sizeof(gallery_note), "%s: no VRAM for the bump map (plain look)", label); continue; }
+        bump_entry_of[k] = be;
+        gallery_bump_count++;
+        bytes += entries[be].size;
+    }
+    printf("GALLERY bump: %d shaders, %lu KB of bump texels, %lu KB VRAM free\n", gallery_bump_count, bytes / 1024, (unsigned long)(pvr_mem_available() / 1024));
+}
+
 static void gallery_choose_textures(model_t *m, const char *label) {
     for (unsigned k = 0; k < m->shaders; k++) {
         gallery_music_tick();
@@ -19133,6 +19190,7 @@ static int gallery_load_entry(unsigned index) {
     if (m->has_sheen && !matcap_tex_ready()) snprintf(gallery_note, sizeof(gallery_note), "%s: no VRAM for the chrome picture", e->label);   /* the shared chrome, uploaded now, behind the loading screen */
     trim_scene_textures();   /* keeps this model's maps and the backdrop's, frees the last model's */
     gallery_choose_textures(m, e->label);   /* the largest entry of each map, uploaded now behind the loading screen, not on the first frame */
+    gallery_bump_prepare(m, e->label);
     for (uint32_t i = gallery_map_entries; i < entry_count && gallery_var_count; i++)   /* the tinted copies of the base maps (change colours step 2) */
         if (entries[i].data_index >= CC_COPY_DATA_INDEX && entries[i].data_index < CC_COPY_DATA_INDEX + CC_COPY_ROWS && !texture_for((int)i))
             snprintf(gallery_note, sizeof(gallery_note), "%s: a colour map did not fit in VRAM", e->label);
@@ -19295,6 +19353,27 @@ static void gallery_shadow_capture(const model_t *m, const placement_t *pl, floa
         if (shadow_mesh_mode) shadow_heroes[shadow_hero_count - 1].mesh = (int8_t)ws_capture(m, pl, 0);
     }
     if (shadow_soft_hero(m, pl)) head_ss_prepare(m, pl, 0, shadow_soft_limbs >= 3 ? gallery_shadow_light.shadow_dir : NULL);
+}
+
+/* DREAMCAST MAGIC (dc-halo-40): the viewer's bump pass over the Halo 2 Chief and his SMG: after the model's translucent pass, in the translucent list (the bump polygons multiply the frame, GEQUAL, no depth write), only for an entry with bump
+ * shaders. The pose and draw_ctx are the pass's own (built again: the translucent pass may have returned early). */
+static void gallery_bump_pass(void) {
+    if (!gallery_has_bump || !gallery_bump_count || !models || !placement_count || !xf) return;
+    const placement_t *pl = &placements[0];
+    const model_t *m = &models[pl->model];
+    const float k[3] = GALLERY_KEY_TO_LIGHT;
+    const float len = sqrtf(k[0] * k[0] + k[1] * k[1] + k[2] * k[2]);
+    bump_light_world[0] = k[0] / len; bump_light_world[1] = k[1] / len; bump_light_world[2] = k[2] / len;   /* toward the key, fixed in the room */
+    build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, NULL);
+    pose_cull.on = 0;
+    draw_alpha = 255;
+    draw_kind = 0;
+    draw_tier = MODEL_TIER_XTREME;
+    bump_pass_on = 1;
+    draw_regions(m, 0, 1, pl->variant);
+    bump_pass_on = 0;
+    bump_parameters = 0;
+    draw_tier = hero_tier;
 }
 
 static void gallery_model_pass(int translucent) {
@@ -19746,6 +19825,7 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
     gallery_bias = (uint8_t)gallery_mip_bias(gallery_surface >= 0.0f ? gallery_surface : nearest > 0.0f ? nearest : 0.0f);
     gallery_model_pass(1);
     gallery_bias = 0;
+    gallery_bump_pass();   /* the Halo 2 Chief's and his SMG's normal maps under the key light */
 #if DETAIL_PASS
     draw_detail();   /* the object detail the opaque pass queued (the Chief's ARMOUR DETAIL, the rest within DETAIL DISTANCE) */
 #endif
