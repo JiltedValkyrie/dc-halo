@@ -152,10 +152,30 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
     }
 }
 
+/* Unadvertised second look keys for pure keyboard play: I J K L (HID 0x0c 0x0d 0x0e 0x0f) in the look actions' second slot of the two
+ * extra maps below. The extra maps are not the player's map, so the BUTTON GUIDE and REMAP never list them. */
+static void ijkl_look(controls_map_t *m) {
+    m->slot[ACT_LOOK_UP][1].input = KEY(0x0c);      /* I */
+    m->slot[ACT_LOOK_LEFT][1].input = KEY(0x0d);    /* J */
+    m->slot[ACT_LOOK_DOWN][1].input = KEY(0x0e);    /* K */
+    m->slot[ACT_LOOK_RIGHT][1].input = KEY(0x0f);   /* L */
+}
+
+/* The extra map of the KEYBOARD + MOUSE scheme: the first pad plays beside it with the classic layout (as OpenCE adds the first gamepad
+ * to the keyboard). */
 const controls_map_t *controls_key_mouse_pad_map(void) {
     static controls_map_t map;
     static int ready;
-    if (!ready) { controls_scheme_defaults(&map, SCHEME_CLASSIC); ready = 1; }
+    if (!ready) { controls_scheme_defaults(&map, SCHEME_CLASSIC); ijkl_look(&map); ready = 1; }
+    return &map;
+}
+
+/* The extra map of every pad scheme: a keyboard or mouse that is plugged in plays beside the pad with OpenCE's own keyboard + mouse
+ * defaults. Unplugged, their inputs read zero and the map does nothing. */
+const controls_map_t *controls_keyboard_mouse_extra_map(void) {
+    static controls_map_t map;
+    static int ready;
+    if (!ready) { controls_scheme_defaults(&map, SCHEME_KEY_MOUSE); ijkl_look(&map); ready = 1; }
     return &map;
 }
 
