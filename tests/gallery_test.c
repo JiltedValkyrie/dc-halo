@@ -250,16 +250,14 @@ int main(void) {
         ui.focus = 1;
         ui.row = 3;
         gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
-        CHECK(ui.more && gallery_ui_rows(&ui, 1, rows) == 5 + 8 && gallery_ui_rows(&ui, 2, rows) == 5 + 9, "MORE: 8 rows, 9 with a second music track");
+        CHECK(ui.more && gallery_ui_rows(&ui, 1, rows) == 5 + 7 && gallery_ui_rows(&ui, 2, rows) == 5 + 8, "MORE: 7 rows, 8 with a second music track");
         ui.variants = 1;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 8, "one colour is no choice: no COLOUR row");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 7, "one colour is no choice: no COLOUR row");
         ui.variants = 3;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 9 && rows[10] == GUI_ROW_COLOUR && rows[9] == GUI_ROW_FLOOR && rows[8] == GUI_ROW_LIGHTS && rows[7] == GUI_ROW_BACKDROP, "COLOUR joins MORE after FLOOR with two or more variants");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 8 && rows[9] == GUI_ROW_COLOUR && rows[8] == GUI_ROW_LIGHTS && rows[7] == GUI_ROW_BACKDROP, "COLOUR joins MORE after LIGHTS with two or more variants");
         ui.row = 8;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_LIGHTS, "right on LIGHTS");
         ui.row = 9;
-        CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_FLOOR, "right on FLOOR");
-        ui.row = 10;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_COLOUR, "right on COLOUR");
         ev = gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1);
         CHECK(ev.act == GUI_COLOUR && ev.value == -1, "left on COLOUR");
@@ -279,8 +277,6 @@ int main(void) {
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* LIGHTS */
         CHECK(gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1).act == GUI_LIGHTS && gallery_lights_step(GALLERY_LIGHTS_KEY_FILL, 1) == GALLERY_LIGHTS_SUN &&
               gallery_lights_step(GALLERY_LIGHTS_SUN, -1) == GALLERY_LIGHTS_KEY_FILL, "left on LIGHTS; KEY + FILL and SUN alternate");
-        gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* FLOOR */
-        CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_FLOOR, "A on FLOOR");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* CAMERA (no MUSIC row with one track) */
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_CAMERA, "A on RESET CAMERA");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* HELP */
@@ -378,16 +374,14 @@ int main(void) {
         ui.focus = 1;
         ui.row = 3;
         gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
-        CHECK(ui.more && gallery_ui_rows(&ui, 1, rows) == 5 + 8 && gallery_ui_rows(&ui, 2, rows) == 5 + 9, "MORE: 8 rows, 9 with a second music track");
+        CHECK(ui.more && gallery_ui_rows(&ui, 1, rows) == 5 + 7 && gallery_ui_rows(&ui, 2, rows) == 5 + 8, "MORE: 7 rows, 8 with a second music track");
         ui.variants = 1;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 8, "one colour is no choice: no COLOUR row");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 7, "one colour is no choice: no COLOUR row");
         ui.variants = 3;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 9 && rows[10] == GUI_ROW_COLOUR && rows[9] == GUI_ROW_FLOOR && rows[8] == GUI_ROW_LIGHTS && rows[7] == GUI_ROW_BACKDROP, "COLOUR joins MORE after FLOOR with two or more variants");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 8 && rows[9] == GUI_ROW_COLOUR && rows[8] == GUI_ROW_LIGHTS && rows[7] == GUI_ROW_BACKDROP, "COLOUR joins MORE after LIGHTS with two or more variants");
         ui.row = 8;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_LIGHTS, "right on LIGHTS");
         ui.row = 9;
-        CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_FLOOR, "right on FLOOR");
-        ui.row = 10;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_COLOUR, "right on COLOUR");
         ev = gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1);
         CHECK(ev.act == GUI_COLOUR && ev.value == -1, "left on COLOUR");
@@ -407,8 +401,6 @@ int main(void) {
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* LIGHTS */
         CHECK(gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1).act == GUI_LIGHTS && gallery_lights_step(GALLERY_LIGHTS_KEY_FILL, 1) == GALLERY_LIGHTS_SUN &&
               gallery_lights_step(GALLERY_LIGHTS_SUN, -1) == GALLERY_LIGHTS_KEY_FILL, "left on LIGHTS; KEY + FILL and SUN alternate");
-        gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* FLOOR */
-        CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_FLOOR, "A on FLOOR");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* CAMERA (no MUSIC row with one track) */
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_CAMERA, "A on RESET CAMERA");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* HELP */
@@ -520,6 +512,37 @@ int main(void) {
         frames = 0;
         while (mid.vel != 0.0f && frames < 20) { gallery_spin_step(&mid, 0, dt); frames++; }
         CHECK(mid.vel == 0.0f && frames * dt <= GALLERY_SPIN_SNAP + dt, "mid ramp release snaps (%d frames)", frames);
+    }
+
+    /* ANALOGUE TRIGGERS: dead zone, monotone, full at 255, the pad bit's on / off kept for a button trigger and a key, the same zoom at 30 and 60 fps */
+    {
+        float prev = 0.0f;
+        for (unsigned t = 0; t <= 255; t++) {
+            const float v = gallery_trigger_curve(t);
+            CHECK(v >= prev && v >= 0.0f && v <= 1.0f, "curve monotone at %u (%f after %f)", t, v, prev);
+            if (t <= GALLERY_TRIGGER_DEAD) CHECK(v == 0.0f, "dead zone at %u", t);
+            prev = v;
+        }
+        CHECK(gallery_trigger_curve(255) == 1.0f && gallery_trigger_curve(24) > 0.0f && gallery_trigger_curve(24) < 0.01f, "full at 255, a hair above the dead zone");
+        CHECK(gallery_trigger_curve(128) < 0.35f && gallery_trigger_curve(128) > 0.2f, "half a pull is about a quarter of the speed (%f)", gallery_trigger_curve(128));
+        CHECK(gallery_trigger_amount(255, 1) == 1.0f && gallery_trigger_amount(0, 0) == 0.0f, "a button trigger (0 / 255)");
+        CHECK(gallery_trigger_amount(-1, 1) == 1.0f && gallery_trigger_amount(-1, 0) == 0.0f, "no trigger bound, held by a key: a full pull");
+        CHECK(gallery_trigger_amount(100, 1) == gallery_trigger_curve(100), "bound and past the pad bit: analogue");
+        CHECK(gallery_trigger_amount(40, 0) == gallery_trigger_curve(40) && gallery_trigger_amount(40, 0) > 0.0f, "a light pull below the pad bit still zooms, slowly");
+        float lo[3] = { -1, -1, 0 }, hi[3] = { 1, 1, 2 };
+        float after[3][2];
+        const float pulls[3] = { 0.2f, 0.5f, 1.0f };
+        for (int p = 0; p < 3; p++)
+            for (int k = 0; k < 2; k++) {
+                const int fps = k ? 60 : 30;
+                gallery_cam_t c;
+                gallery_cam_reset(&c, lo, hi);
+                c.glide_t = GALLERY_GLIDE;
+                for (int i = 0; i < fps; i++) gallery_cam_step(&c, 0, 0, 0, 0, -pulls[p], -1.0f, 1.0f / (float)fps);   /* a second of zooming out */
+                after[p][k] = c.dist;
+            }
+        for (int p = 0; p < 3; p++) CHECK(fabsf(after[p][0] - after[p][1]) < 0.02f * after[p][0], "zoom out at pull %.1f: %f at 30 fps, %f at 60", pulls[p], after[p][0], after[p][1]);
+        CHECK(after[0][0] < after[1][0] && after[1][0] < after[2][0], "a harder pull zooms out faster (%f %f %f)", after[0][0], after[1][0], after[2][0]);
     }
 
     if (failures) { printf("gallery_test: %d failures\n", failures); return 1; }
