@@ -1,0 +1,106 @@
+#include "video_costs.h"
+
+/* Every figure is cpu, gpu, vram (0..4, -1 none) of one STORED value of the row (the order of the arrays is the order of the stored value, as menu.h names it).
+ * The source line of each block says where the numbers come from; "estimate" means no measurement exists and the figure is the ordering the row's own hint text gives
+ * (little / more / most) or a count ratio. Distance rows scale a surface the distance reaches: ceil(4 * (value / largest)^2), at least 1 for any value above off. */
+#define MAXV 15
+
+typedef struct { video_row_id_t row; int count; const char *source; video_cost_t cost[MAXV]; } row_cost_t;
+
+static const row_cost_t table[] = {
+    /* RESOLUTION 320x240, 640x480, 768x480 WIDE. CPU: none (the game does the same work). GPU and VRAM follow the picture's pixels (76,800 / 307,200 / 368,640, relative to the
+     * largest: round(4 * share), at least 1). SOURCE: README Video settings (320x240 "frees VRAM and fill", 768x480 "a quarter less texture memory"). */
+    { VROW_RESOLUTION, 3, "README Video settings: pixel counts", { { 0, 1, 1 }, { 0, 3, 3 }, { 0, 4, 4 } } },
+    /* FRAME RATE 30 CAP, UNCAPPED. UNCAPPED draws a frame every refresh (up to 60) instead of every second one: twice the frames (CPU and GPU), no memory.
+     * SOURCE: README Frame rate row. */
+    { VROW_FRAME_RATE, 2, "README Frame rate row: up to 60 against 30 frames a second", { { 0, 0, 0 }, { 4, 4, 0 } } },
+    /* ANTI-ALIASING OFF, 2X. 2X draws every frame at twice the width (the video chip blends each pair): twice the pixels for the GPU, a double wide picture buffer.
+     * SOURCE: README Anti-aliasing row ("2x graphics chip + picture VRAM"). */
+    { VROW_ANTI_ALIASING, 2, "README Anti-aliasing row: twice the width", { { 0, 0, 0 }, { 0, 4, 4 } } },
+    /* DRAW DISTANCE 30 .. 100 % in 5 % steps: the far clip, so the world surface (area, ceil(4 * pct^2)) that is submitted: CPU per transformed vertex and the GPU's polygons.
+     * No memory. SOURCE: README Draw distance paragraph; PERF_NOTES "BSP is ~1.4-1.7 us per transformed vertex"; the area rule is an estimate. */
+    { VROW_DRAW_DISTANCE, 15, "PERF_NOTES BSP per vertex cost; area rule is an estimate",
+      { { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 2, 2, 0 }, { 2, 2, 0 }, { 2, 2, 0 }, { 2, 2, 0 }, { 3, 3, 0 }, { 3, 3, 0 }, { 3, 3, 0 }, { 4, 4, 0 }, { 4, 4, 0 }, { 4, 4, 0 } } },
+    /* DETAIL DISTANCE off, 3, 6, 9, 12, 16, 24 wu: each wall in range gets one more pass (README): area rule, ceil(4 * (d / 24)^2). VRAM: about 8 KB per VQ detail map
+     * (docs/DETAIL_MAPS.md), a few maps: 1 for any distance above off. */
+    { VROW_DETAIL_DISTANCE, 7, "README Detail distance row; docs/DETAIL_MAPS.md 8 KB per map; area rule is an estimate",
+      { { 0, 0, 0 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 2, 2, 1 }, { 4, 4, 1 } } },
+    /* BUMP MAP off, 3, 6, 9, 12, 16, 24 wu: one more pass over each wall in range, plus the small maps in VRAM (README Bump map row: native maps up to 64x64, OFF
+     * releases their VRAM): same rule as DETAIL DISTANCE. */
+    { VROW_BUMP, 7, "README Bump map row; area rule is an estimate",
+      { { 0, 0, 0 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 2, 2, 1 }, { 4, 4, 1 } } },
+    /* OBJECT DISTANCE 12, 16, 24, 36, 55 wu, FAR: props, vehicles and allies drawn that far. They are sparse, so the CPU (models: 2.0-3.2 us per vertex, PERF_NOTES) follows
+     * the reach linearly: ceil(4 * d / 55), FAR = 4. No GPU figure, no memory. SOURCE: README Object distance row; the linear rule is an estimate. */
+    { VROW_OBJECT_DISTANCE, 6, "PERF_NOTES models 2.0-3.2 us per vertex; the linear rule is an estimate",
+      { { 1, -1, 0 }, { 2, -1, 0 }, { 2, -1, 0 }, { 3, -1, 0 }, { 4, -1, 0 }, { 4, -1, 0 } } },
+    /* OBJECT DETAIL LOW .. SUPER HIGH: model triangles. Per level the mean of the Chief (653 / 1134 / 1605 / 1767), the Warthog (588 / 924 / 1772 / 2798) and the first
+     * person arms (990 / 1300 / 1618 / 1618) against the top level: round(4 * share) = 2, 2, 3, 4. CPU per model vertex 2.0-3.2 us (PERF_NOTES), GPU per triangle.
+     * VRAM: no figure (the model textures do not change with the level, the cutscene exceptions are in the README). SOURCE: README presets table. */
+    { VROW_OBJECT_DETAIL, 4, "README presets table: triangle counts", { { 2, 2, -1 }, { 2, 2, -1 }, { 3, 3, -1 }, { 4, 4, -1 } } },
+    /* OBJECT LIGHTING FIXED SUN, ROOM LIGHT, ROOM + LAMPS, ROOM + ALL LAMPS. The sun is the baseline (0). ROOM LIGHT is one lightmap lookup a model ("little CPU"). ROOM + LAMPS
+     * lights at most DYN_WORLD_BUDGET = 1500 wall vertices a frame (docs/CAMPAIGN_PRESENTATION.md) at the BSP's 1.2-2.1 us a vertex (PERF_NOTES): a few ms. ALL LAMPS has
+     * no cap. GPU and VRAM: none (vertex colours; the lamps' glow is baked). */
+    { VROW_OBJECT_LIGHTING, 4, "docs/CAMPAIGN_PRESENTATION.md DYN_WORLD_BUDGET 1500; PERF_NOTES BSP per vertex",
+      { { 0, 0, 0 }, { 1, 0, 0 }, { 3, 0, 0 }, { 4, 0, 0 } } },
+    /* OBJECT SHADOWS by stored value (13; 1, 2, 8, 9 are deprecated and never shown). The hint text of each value gives the figure: ITALIAN 1 floor ray + one small quad each
+     * (16 casters); FAIRY 6 characters, two quads each; HEDGEHOG (LOW / MED / HIGH) "CPU: low", 70-262 KB VRAM (cutscenes only); FOGGY HILL "CPU: medium, GPU none"; WORLD SERIES
+     * (LOW) "CPU: high", 70-262 KB; WORLD SERIES (HIGH) as LOW with the floor's detail halved (GPU). 70-262 KB is the dearest memory of the row: 3. The modifier volumes' GPU
+     * cost is not measured: -1. */
+    { VROW_OBJECT_SHADOWS, 13, "the value hints in menu_draw.c video_row_text (CPU / GPU / KB figures)",
+      { { 0, 0, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, -1, 3 }, { 1, -1, 3 }, { 1, -1, 3 }, { 2, 0, 0 }, { 2, 0, 0 }, { 2, 0, 0 }, { 3, -1, 3 }, { 3, 3, 3 } } },
+    /* WALL + GLASS SHINE by stored value: 0 OFF, 1 CHROME, 2 TINTED CHROME, 3 REAL MAP, 4 GLASS ONLY. Hints: chrome slides on metal walls "3000 verts", tinted "6000 verts",
+     * real "most CPU + VRAM", glass only "little CPU". The chrome picture is the 8 KB matcap (PERF_NOTES "matcap"), one additive pass (GPU 1 glass only, 2 chrome / tinted). The
+     * real maps' size is not measured (VRAM 4 from the hint: "Most CPU + VRAM"; GPU 4 an estimate). */
+    { VROW_WALL_REFLECTIONS, 5, "the value hints (3000 / 6000 vertices); PERF_NOTES matcap 8 KB",
+      { { 0, 0, 0 }, { 2, 2, 1 }, { 3, 2, 1 }, { 4, 4, 4 }, { 1, 1, 1 } } },
+    /* REFLECTION DISTANCE 6, 9, 12, 16, 24, 32 wu: how far the wall pass reaches; area rule ceil(4 * (d / 32)^2), at least 1. No memory. */
+    { VROW_REFLECTION_DISTANCE, 6, "README Reflection distance row (more CPU); area rule is an estimate",
+      { { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 3, 3, 0 }, { 4, 4, 0 } } },
+    /* VEHICLE SHINE OFF, CHROME YOURS, REAL NEAR, REAL ALL. Hints: chrome "little CPU, no VRAM" (shares the 4000 vertex chrome allowance), real near "more CPU + VRAM", real
+     * all "most CPU + VRAM". GPU follows the CPU (an estimate). */
+    { VROW_VEHICLE_REFLECTIONS, 4, "the value hints (little / more / most CPU, VRAM)", { { 0, 0, 0 }, { 1, 1, 0 }, { 3, 3, 3 }, { 4, 4, 4 } } },
+    /* ARMOUR SHINE OFF, VISOR, FINE VISOR + FOES, FULL ARMOUR. Hints: little CPU / more CPU / most CPU. The meshes are finer (4x, 16x): CPU only; GPU and VRAM have no figure. */
+    { VROW_ARMOUR_REFLECTIONS, 4, "the value hints (little / more / most CPU)", { { 0, -1, -1 }, { 1, -1, -1 }, { 3, -1, -1 }, { 4, -1, -1 } } },
+    /* PARTICLES 32, 64, 128, 256 + all emitters: live sprites. CPU and GPU by the sprite count against 256, round(4 * share), at least 1. No memory.
+     * SOURCE: README presets table (32 / 64 / 128 / 256); the emitters and scorches are not weighed. */
+    { VROW_PARTICLES, 4, "README presets table: sprite counts", { { 1, 1, 0 }, { 1, 1, 0 }, { 2, 2, 0 }, { 4, 4, 0 } } },
+};
+
+static const row_cost_t *find(video_row_id_t row) {
+    for (unsigned i = 0; i < sizeof(table) / sizeof(table[0]); i++) if (table[i].row == row) return &table[i];
+    return NULL;
+}
+
+int video_cost_values(video_row_id_t row) { const row_cost_t *r = find(row); return r ? r->count : 0; }
+
+int video_cost_value(video_row_id_t row, int value, video_cost_t *cost) {
+    const row_cost_t *r = find(row);
+    if (!r || value < 0 || value >= r->count) return 0;
+    *cost = r->cost[value];
+    return 1;
+}
+
+const char *video_cost_source(video_row_id_t row) { const row_cost_t *r = find(row); return r ? r->source : ""; }
+
+int video_cost_of(const video_t *v, video_row_id_t row, video_cost_t *cost) {
+    int value;
+    switch (row) {
+        case VROW_RESOLUTION: value = v->res_index; break;
+        case VROW_FRAME_RATE: value = v->frame_rate; break;
+        case VROW_ANTI_ALIASING: value = v->anti_aliasing; break;
+        case VROW_DRAW_DISTANCE: value = v->draw_distance; break;
+        case VROW_DETAIL_DISTANCE: value = v->detail_distance; break;
+        case VROW_BUMP: value = v->bump_distance; break;
+        case VROW_OBJECT_DISTANCE: value = v->object_distance; break;
+        case VROW_OBJECT_DETAIL: value = v->object_detail; break;
+        case VROW_OBJECT_LIGHTING: value = v->object_lighting; break;
+        case VROW_OBJECT_SHADOWS: value = v->object_shadows >= 0 && v->object_shadows < VIDEO_SHADOW_COUNT ? video_shadow_kept[v->object_shadows] : 0; break;   /* a deprecated value reads as its replacement */
+        case VROW_WALL_REFLECTIONS: value = v->reflection_environment; break;
+        case VROW_REFLECTION_DISTANCE: value = v->reflection_distance; break;
+        case VROW_VEHICLE_REFLECTIONS: value = v->reflection_vehicles; break;
+        case VROW_ARMOUR_REFLECTIONS: value = v->reflection_armour; break;
+        case VROW_PARTICLES: value = v->particles; break;
+        default: return 0;
+    }
+    return video_cost_value(row, value, cost);
+}

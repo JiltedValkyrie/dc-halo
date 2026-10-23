@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PACK = ROOT / "assets_build" / "menu" / "fonts.pak"
-SOURCES = ("menu_draw.c", "menu_widgets.c", "menu_sink_frame.c", "menu_cache.c", "font.c", "menu.c", "controls.c", "map.c")
+SOURCES = ("menu_draw.c", "menu_widgets.c", "menu_sink_frame.c", "menu_cache.c", "font.c", "menu.c", "controls.c", "map.c", "video_costs.c")
 
 
 class MenuSpeedTests(unittest.TestCase):
@@ -39,8 +39,13 @@ class MenuSpeedTests(unittest.TestCase):
 
     def test_list_rows_chips_centring_and_shrink_to_fit(self):
         """tests/menu_layout_test.c: two-line list rows, one chip row inside the card, chevrons / chips / bars on the capitals' middle (within 1 px), every text shrunk to its box."""
-        out = self._host("menu_layout_test.c", ("menu_draw.c", "menu_widgets.c", "font.c", "menu.c", "controls.c", "map.c"), str(PACK))
+        out = self._host("menu_layout_test.c", ("menu_draw.c", "menu_widgets.c", "font.c", "menu.c", "controls.c", "map.c", "video_costs.c"), str(PACK))
         self.assertIn("menu_layout_test: ok", out)
+
+    def test_video_cost_pips_table(self):
+        """tests/video_costs_test.c: every pip 0..4 or -1, every listed row has a source, distance rows follow their area rule, rows are non-decreasing in the menu's order."""
+        out = self._host("video_costs_test.c", ("video_costs.c", "menu.c", "controls.c", "map.c"))
+        self.assertIn("video_costs_test: ok", out)
 
     def test_credits_clock_is_smooth(self):
         """tests/credits_clock_test.c: jittery frame times, the shown time never backwards, steps within 15 %, ends at 151 s."""

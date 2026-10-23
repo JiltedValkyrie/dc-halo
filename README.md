@@ -132,6 +132,10 @@ until it is picked again. One black plasma-burn stamp for every weapon: tiny on 
 | HUD margin | none / small / medium / large | medium (24x18 px in from the edges; none is OpenCE's edge placement) |
 | Chest motion (OBJECTS) | off / normal / high | High. Cortana's Halo 2 model has two chest springs, left and right, that bounce and jiggle when she steps, starts, stops, lands or turns (and when you turn or slide her in DREAMCAST MAGIC), 3 to 5 bounces settling in about 2 seconds, driven by her own movement, never by the camera; they hold still while the game is paused. Normal: true to life, up to 18 % of her chest width. High: the exaggerated one, up to 45 % (a fast turn and stop about 40 %). Costs under 0.02 ms a frame, no memory. QUALITY does not set it and changing it never reads CUSTOM (RESTORE DEFAULTS sets high). Not in OpenCE: the user asked for it |
 
+### Cost pips on the card
+
+Most VIDEO rows show three small meters on the card, **CPU**, **GPU** and **VRAM**, four pips each, filled for the value you are on. They are **relative to that row's own values**: no pips is the cheapest value of the row, four is its dearest, and one row's four pips are not the same size as another's. A dash means the row has no honest figure for that resource. They are estimates from the costs written in this README, `docs/PERF_NOTES.md` and the value hints, not measurements of your console: the card says "Relative cost, estimated from measurements." The rows with pips: RESOLUTION, FRAME RATE, ANTI-ALIASING, DRAW DISTANCE, DETAIL DISTANCE, BUMP MAP, OBJECT DISTANCE, OBJECT DETAIL, OBJECT LIGHTING, OBJECT SHADOWS, WALL + GLASS SHINE, REFLECTION DISTANCE, VEHICLE SHINE, ARMOUR SHINE, PARTICLES (for example 90 % draw distance is 4 CPU and 4 GPU pips, 40 % is 1 and 1; 2X anti-aliasing is 4 GPU and 4 VRAM against none for OFF). QUALITY, SCREEN SHAPE, HUD MARGIN, CHEST MOTION, FLASHLIGHT ON OBJECTS and ARMOUR DETAIL have no figure, so they show none. The table and where each figure comes from is `src/video_costs.c`.
+
 ### Every row, by tab (including values a preset does not pick)
 
 | Tab | Rows |

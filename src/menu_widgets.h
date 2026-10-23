@@ -87,6 +87,9 @@ void mw_help_strip(const mw_sink_t *s, const mw_hint_t *hints, int count, int x0
  * and, below the floor, shortens it with "..." so it never leaves its box; align_right takes x as the right edge. Returns the drawn width. */
 int mw_fit_scale(const mw_sink_t *s, mw_font_t font, const char *text, int max_width, int pct, int floor_pct);
 int mw_text_fit(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_width, int pct, int floor_pct, int align_right);
+/* A block of wrapped text that must show whole: the largest scale from `pct` down to `floor_pct` (steps of 5, the line pitch scaled with it but never under the capitals + 3)
+ * at which its last baseline is at or above `bottom`; at the floor it is drawn whole anyway (a line is never dropped). Returns the height used (lines x pitch). */
+int mw_wrap_fit(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_w, int lead, int bottom, int pct, int floor_pct);
 
 /* ---- text */
 int mw_wrap(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_w, int lead, int max_lines, int scale_pct);   /* lines drawn */
