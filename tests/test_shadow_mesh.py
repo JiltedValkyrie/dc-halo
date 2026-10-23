@@ -37,6 +37,18 @@ class WiringTests(unittest.TestCase):
         self.assertIn("uint8_t ws_level;", LEVEL)
         self.assertIn("sv_pick_nodes", function("shadow_hero_capture"))   # the hero list still comes from the node picks (the prisms themselves are not drawn for a mesh value any more)
 
+    def test_calibur_is_flat_and_world_series_keeps_the_prism(self):
+        """CALIBUR (her order 2026-10-23: no self cast, 'puts it flat over the ground'): ws_send flattens for CALIBUR only."""
+        send = function("ws_send")
+        self.assertIn("flat ? sm_flatten(&w->mesh, v, w->dir, point, normal, tris + total) : sm_extrude(&w->mesh, v, w->dir, point, normal, tris + total)", send)
+        volumes = function("draw_shadow_volumes")
+        self.assertIn("ws_send(&ws_hero[h->mesh], point, normal, shadow_mesh_mode == MESH_CALIBUR, &list_open, &tris_left)", volumes)
+        header = (ROOT / "src/shadow_mesh.h").read_text(encoding="utf-8")
+        for text in ("#define SM_FLAT_TOP 0.12f", "unsigned sm_flatten(", "Calibur just takes the shadow and puts it flat over the ground"):
+            self.assertIn(text, header)
+        for doc, text in (("README.md", "laid FLAT on the floor"), ("docs/CONTROLS.md", "FLATTENED"), ("docs/PERF_NOTES.md", "CALIBUR flat")):
+            self.assertIn(text, (ROOT / doc).read_text(encoding="utf-8"), doc)
+
     def test_credit_and_the_measured_reason_for_the_extrusion(self):
         header = (ROOT / "src/shadow_mesh.h").read_text(encoding="utf-8")
         for text in ("John Brooks", "Used with permission by John Brooks", "0.2 % of the floor", "world space ones below"):

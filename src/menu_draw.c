@@ -345,7 +345,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                     "A plumber's no-nonsense, \"it just works\" shadow: a soft blob under the 16 nearest. CPU: 1 floor ray each. GPU: one small quad each.",
                     "Almost makes you want to pick up the ocarina. The 6 nearest characters get a cone under each foot, pointing away from the nearest light. CPU: 1 floor ray each. GPU: two small quads each.",
                     "", "",
-                    "Soul still burns. In cutscenes every character within 1 wu casts a dark, hard shadow of their whole body along the light, starting at the feet; farther away they get Fairy's cones. CPU: medium. GPU: 70-262 KB VRAM, on reload.",
+                    "Soul still burns. In cutscenes every character within 3 wu casts a dark, hard shadow of their whole body laid flat on the floor, starting at the feet; farther away they get Fairy's cones. CPU: medium. GPU: 70-262 KB VRAM, on reload.",
                     "", "",
                     "In your restless dreams, you see that shade... In cutscenes soft limb shade follows the room's light, and the 6 nearest characters stand in a cone of shadow under each foot (like Fairy); everything else keeps a soft blob. CPU: medium. GPU: two small quads each, 2 KB VRAM.",
                     "Like you've got front-row seats to the game. In cutscenes each character within 3 wu casts a body-shaped soft grey shadow, farther off Fairy's cones. CPU: high. GPU: 70-262 KB VRAM, on reload. Used with permission by John Brooks.",

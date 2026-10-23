@@ -154,6 +154,63 @@ int main(void) {
     }
     CHECK(s.full, "vertex limit");
 
+    /* CALIBUR's flat volume (user 2026-10-23: "Calibur should NOT self cast ... just takes the shadow and puts it flat over the ground"): the lit triangles projected onto the plane, a thin slab */
+    {
+        cube(&s, one);
+        CHECK(sm_light(&s, down) == 1, "flat: the top face lit");
+        n = sm_flatten(&s, 0, down, floor_pt, up, out);
+        CHECK(n == 12 && n == sm_volume_tris(&s, 0) && closed(out, (int)n), "flat volume closed, same triangle count as the prism: %u", n);
+        float vol_flat = 0, lo = 1e9f, hi = -1e9f;
+        for (unsigned i = 0; i < n; i++) {
+            vol_flat += tri_volume(out[i]);
+            for (int k = 0; k < 3; k++) { if (out[i][k][1] < lo) lo = out[i][k][1]; if (out[i][k][1] > hi) hi = out[i][k][1]; }
+        }
+        CHECK(fabsf(fabsf(vol_flat) - 4.0f * (SM_FLAT_TOP + SM_MARGIN)) < 0.01f, "flat volume: the 2 x 2 footprint times the slab (%f)", vol_flat);
+        CHECK(fabsf(hi - (-5.0f + SM_FLAT_TOP)) < 1e-4f && fabsf(lo - (-5.0f - SM_MARGIN)) < 1e-4f, "every corner inside the slab around the plane: %f .. %f", lo, hi);
+        /* a leaning light: the footprint slides along it, still a closed slab on the plane */
+        cube(&s, one);
+        CHECK(sm_light(&s, lean) == 1, "flat lean");
+        n = sm_flatten(&s, 0, lean, floor_pt, up, out);
+        CHECK(n == 20 && closed(out, (int)n), "flat lean closed %u", n);
+        lo = 1e9f; hi = -1e9f;
+        float xlo = 1e9f, xhi = -1e9f;
+        for (unsigned i = 0; i < n; i++)
+            for (int k = 0; k < 3; k++) {
+                if (out[i][k][1] < lo) lo = out[i][k][1];
+                if (out[i][k][1] > hi) hi = out[i][k][1];
+                if (out[i][k][0] < xlo) xlo = out[i][k][0];
+                if (out[i][k][0] > xhi) xhi = out[i][k][0];
+            }
+        CHECK(fabsf(hi - (-5.0f + SM_FLAT_TOP)) < 1e-4f && fabsf(lo - (-5.0f - SM_MARGIN)) < 1e-4f, "flat lean: still only the slab: %f .. %f", lo, hi);
+        CHECK(fabsf(xlo - 3.0f) < 1e-3f && fabsf(xhi - 7.0f) < 1e-3f, "flat lean: the footprint slid along the light (x %f .. %f)", xlo, xhi);   /* 45 degrees: the top face (y 1) lands 6 units along, x 5 .. 7, the lit -x side (y 1 .. -1) 4 to 6, x 3 .. 5 */
+        /* two nodes: two slabs, each its own volume (the PVR ORs them: an overlap darkens once) */
+        cube(&s, halves);
+        s.group[8] = 7;
+        CHECK(sm_light(&s, down) == 2, "flat: two volumes");
+        for (unsigned v = 0; v < 2; v++) {
+            n = sm_flatten(&s, v, down, floor_pt, up, out);
+            CHECK(n == 8 && closed(out, (int)n), "flat group volume %u: %u", v, n);
+        }
+        /* a plane the light grazes gives nothing */
+        cube(&s, one);
+        sm_light(&s, graze);
+        CHECK(sm_flatten(&s, 0, graze, floor_pt, up, out) == 0, "flat: grazing plane");
+        /* a triangle that stands UNDER the plane (a sole through the floor) still lands on it, at the slab, never below it */
+        sm_begin(&s);
+        {
+            const float pa[3] = { -1, -5.2f, 9 }, pb[3] = { 1, -5.2f, 9 }, pc[3] = { 0, -5.1f, 11 };
+            const int a = sm_vertex(&s, pa, pa), b = sm_vertex(&s, pb, pb), c = sm_vertex(&s, pc, pc);
+            sm_triangle(&s, (unsigned)a, (unsigned)c, (unsigned)b, 1);
+        }
+        if (sm_light(&s, down) == 1) {
+            n = sm_flatten(&s, 0, down, floor_pt, up, out);
+            lo = 1e9f; hi = -1e9f;
+            for (unsigned i = 0; i < n; i++)
+                for (int k = 0; k < 3; k++) { if (out[i][k][1] < lo) lo = out[i][k][1]; if (out[i][k][1] > hi) hi = out[i][k][1]; }
+            CHECK(n > 0 && fabsf(hi - (-5.0f + SM_FLAT_TOP)) < 1e-4f && fabsf(lo - (-5.0f - SM_MARGIN)) < 1e-4f, "flat: under the plane, projected up into the slab: %f .. %f", lo, hi);
+        }
+    }
+
     /* WORLD SERIES clustering (a character whose far mesh is over the caps: Keyes' 208 lit triangles, the Halo 2 Chief's 4253 vertices): the cell ladder, the key, the mean,
      * the dropped repeats, a closed volume from a jittered mesh, the caps still binding */
     CHECK(sm_cell_size(0, 0.09f) == 0.0f && sm_cell_size(1, 0.0f) == 0.0f && sm_cell_size(SM_CELL_LEVELS, 0.09f) == 0.0f, "level 0, no unit and a level past the ladder: no clustering");

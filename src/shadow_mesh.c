@@ -196,3 +196,38 @@ unsigned sm_extrude(const sm_t *s, unsigned vol, const float dir[3], const float
     #undef MAKE
     return n_out;
 }
+
+unsigned sm_flatten(const sm_t *s, unsigned vol, const float dir[3], const float point[3], const float normal[3], float (*out)[3][3]) {
+    if (vol >= s->nvol) return 0;
+    const shz_vec3_t d = v3(dir), p = v3(point), n = v3(normal);
+    const float facing = -shz_vec3_dot(d, n);
+    if (!(facing > SHADOW_MIN_FACING)) return 0;
+    const float inv = shz_invf(facing);
+    const shz_vec3_t up = shz_vec3_scale(n, SM_FLAT_TOP), down = shz_vec3_scale(n, -SM_MARGIN);
+    float top[SM_MAX_VERTS][3], drop[SM_MAX_VERTS][3];
+    uint8_t made[SM_MAX_VERTS];
+    memset(made, 0, s->nv);
+    #define MAKE(id) do { if (!made[id]) { \
+        const shz_vec3_t vv = v3(s->v[id]); \
+        const float t = shz_vec3_dot(shz_vec3_sub(p, vv), n) * -inv;   /* the vertex to the plane along dir (negative: it stands under it) */ \
+        const shz_vec3_t on = shz_vec3_add(vv, shz_vec3_scale(d, t)); \
+        put(top[id], shz_vec3_add(on, up)); \
+        put(drop[id], shz_vec3_add(on, down)); \
+        made[id] = 1; } } while (0)
+    unsigned n_out = 0;
+    const unsigned l0 = s->vol[vol].lit0, ln = s->vol[vol].lit_n, e0 = s->vol[vol].edge0, en = s->vol[vol].edge_n;
+    for (unsigned i = l0; i < l0 + ln; i++) {
+        const unsigned a = s->lit[i][0], b = s->lit[i][1], c = s->lit[i][2];
+        MAKE(a); MAKE(b); MAKE(c);
+        memcpy(out[n_out][0], top[a], 12); memcpy(out[n_out][1], top[b], 12); memcpy(out[n_out][2], top[c], 12); n_out++;
+        memcpy(out[n_out][0], drop[a], 12); memcpy(out[n_out][1], drop[c], 12); memcpy(out[n_out][2], drop[b], 12); n_out++;
+    }
+    for (unsigned i = e0; i < e0 + en; i++) {
+        const unsigned a = s->edge[i][0], b = s->edge[i][1];
+        MAKE(a); MAKE(b);
+        memcpy(out[n_out][0], top[b], 12); memcpy(out[n_out][1], top[a], 12); memcpy(out[n_out][2], drop[a], 12); n_out++;
+        memcpy(out[n_out][0], top[b], 12); memcpy(out[n_out][1], drop[a], 12); memcpy(out[n_out][2], drop[b], 12); n_out++;
+    }
+    #undef MAKE
+    return n_out;
+}
