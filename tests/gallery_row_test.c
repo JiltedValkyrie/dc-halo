@@ -40,7 +40,7 @@ static void check_row(const char *label, const char *value) {
 
 int main(int argc, char **argv) {
     /* the label's names of every panel row against the longest values that row takes */
-    static const char *const labels[] = { "ANIMATION", "PLAY / PAUSE", "RESET", "MORE", "STEP", "SPEED", "STICKS", "BACKDROP", "LIGHTS", "FLOOR", "SHADOW", "BUMP", "DETAIL", "CHEST", "COLOUR", "MUSIC", "RESET CAMERA", "HELP", "MODELS" };
+    static const char *const labels[] = { "ANIMATION", "PLAY / PAUSE", "RESET", "MORE", "STEP", "SPEED", "STICKS", "BACKDROP", "LIGHTS", "KEY LIGHT", "FLOOR", "SHADOW", "BUMP", "DETAIL", "CHEST", "COLOUR", "MUSIC", "RESET CAMERA", "HELP", "MODELS" };
     for (size_t i = 0; i < sizeof(labels) / sizeof(labels[0]); i++) {
         for (int b = 0; b < GALLERY_BACKS; b++) {
             char v[64];
@@ -50,7 +50,9 @@ int main(int argc, char **argv) {
         check_row(labels[i], "< UNDER COVER OF NIGHT >");
         check_row(labels[i], "< A MUCH LONGER TRACK NAME THAN ANY ON THE DISC >");
         check_row(labels[i], "< KEY + FILL >");
-        check_row(labels[i], "NO VRAM");               /* MORE > BUMP, DETAIL */
+        check_row(labels[i], "< AZ 321  EL 45 >");     /* MORE > KEY LIGHT, grabbed or not; BUMP, DETAIL */
+        check_row(labels[i], "MOVING  AZ 321  EL 45");
+        check_row(labels[i], "NO VRAM");
         check_row(labels[i], "< MEDIUM >");
         check_row(labels[i], "< FRAME 1234 >");
         check_row(labels[i], "NO ANIMATIONS FOR THIS MODEL");

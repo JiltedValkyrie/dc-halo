@@ -6,8 +6,8 @@
  * button) shows and hides the whole of it; hidden, nothing is on screen. START moves the input FOCUS into the panel (the camera is idle while it has
  * it); B or START gives it back to the camera and the panel stays; START with the HUD hidden shows it and focuses it. Rows (collapsed): ANIMATION (a
  * dropdown of the model's animations), PLAY / PAUSE, RESET, MORE, MODELS; MORE opens STEP, SPEED, STICKS (CAMERA / MODEL), BACKDROP, MUSIC (when there
- * is a second track), CAMERA (reset the pivot and lens) and HELP (every control by the player's own bindings, and the lens readout). Since 2026-10-23 also, for the
- * Halo 2 Chief, BUMP and DETAIL (after SHADOW). */
+ * is a second track), CAMERA (reset the pivot and lens) and HELP (every control by the player's own bindings, and the lens readout). Since 2026-10-23 also KEY LIGHT
+ * (after LIGHTS) and, for the Halo 2 Chief, BUMP and DETAIL (after SHADOW). */
 #ifndef DCE_GALLERY_UI_H
 #define DCE_GALLERY_UI_H
 
@@ -15,11 +15,14 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <sh4zam/shz_sh4zam.h>
+
 #include "menu.h"   /* INPUT_* */
 
 enum {
     GUI_ROW_ANIM, GUI_ROW_PLAY, GUI_ROW_RESET, GUI_ROW_MORE,
-    GUI_ROW_STEP, GUI_ROW_SPEED, GUI_ROW_STICKS, GUI_ROW_BACKDROP, GUI_ROW_LIGHTS, GUI_ROW_FLOOR, GUI_ROW_SHADOW, GUI_ROW_BUMP, GUI_ROW_DETAIL, GUI_ROW_AGE, GUI_ROW_COLOUR, GUI_ROW_MUSIC, GUI_ROW_CAMERA, GUI_ROW_HELP,
+    GUI_ROW_STEP, GUI_ROW_SPEED, GUI_ROW_STICKS, GUI_ROW_BACKDROP, GUI_ROW_LIGHTS, GUI_ROW_KEY, GUI_ROW_FLOOR, GUI_ROW_SHADOW, GUI_ROW_BUMP, GUI_ROW_DETAIL, GUI_ROW_AGE, GUI_ROW_COLOUR,
+    GUI_ROW_MUSIC, GUI_ROW_CAMERA, GUI_ROW_HELP,
     GUI_ROW_MODELS, GUI_ROWS
 };
 #define GUI_DROPDOWN_ROWS 6   /* list rows shown at once; beyond them the list scrolls under a fade ramp */
@@ -35,14 +38,83 @@ static const char *const gallery_lights_names[GALLERY_LIGHTS_MODES] = { "KEY + F
 #define GALLERY_FILL_TO_LIGHT { -0.20f, 0.90f, 0.20f }   /* camera right, a little behind and above */
 static inline int gallery_lights_step(int mode, int dir) { return (mode + (dir < 0 ? GALLERY_LIGHTS_MODES - 1 : 1)) % GALLERY_LIGHTS_MODES; }
 #include <math.h>
-/* The shadow vector: the key's travel direction, leant at most 45 degrees from straight down. */
-static inline void gallery_shadow_dir(float out[3]) {
-    const float k[3] = GALLERY_KEY_TO_LIGHT;
-    const float len = sqrtf(k[0] * k[0] + k[1] * k[1] + k[2] * k[2]);
-    float x = -k[0] / len, y = -k[1] / len, z = -k[2] / len;
-    const float h = sqrtf(x * x + y * y), lean = 0.70710678f;
+/* The shadow vector: the key's travel direction, leant at most 45 degrees from straight down (OpenCE's own limit, object_lights.c:2354-2368). to_light: the
+ * direction TOWARD the key (any length). With the key lower than 45 degrees above the floor the shadow stays at that lean while the lighting and the bump
+ * pass go on following the key (docs/plans/DREAMCAST_MAGIC.md KEY LIGHT). */
+static inline void gallery_shadow_dir_of(const float to_light[3], float out[3]) {
+    const shz_vec3_t k = shz_vec3_normalize(shz_vec3_init(to_light[0], to_light[1], to_light[2]));
+    float x = -k.x, y = -k.y, z = -k.z;
+    const float h = shz_sqrtf(x * x + y * y), lean = 0.70710678f;
     if (h > lean) { x *= lean / h; y *= lean / h; z = -0.70710678f; }
     out[0] = x; out[1] = y; out[2] = z;
+}
+/* The shadow vector of the default key. */
+static inline void gallery_shadow_dir(float out[3]) {
+    const float k[3] = GALLERY_KEY_TO_LIGHT;
+    gallery_shadow_dir_of(k, out);
+}
+
+/* ---- KEY LIGHT (user 2026-10-23: "I want to control the key light's location on screen") ----
+ * MORE > KEY LIGHT: A grabs the light, the sticks (or the D-Pad) move it, A or B lets go. The light is a direction on a sphere about the model: az (radians,
+ * from +x toward +y, the way GALLERY_KEY_TO_LIGHT is written) and el (above the floor). The model stands at the middle and the camera orbits it, so az is
+ * the room's, not the camera's: a stick pushed right always carries a light on the camera's side to the right of the screen, whatever the orbit (a turn
+ * of az about the vertical axis is a turntable, and it moves the near side to the right when it grows). Up raises it. el is held between
+ * GALLERY_KEY_EL_MIN (a grazing light shows the bump best) and the zenith. Never saved: the default again on every visit and on RESET. The same vector
+ * lights the model (KEY + FILL), feeds the shadow (gallery_shadow_dir_of) and the Halo 2 bump pass. */
+typedef struct { float az, el; } gallery_key_t;
+#define GALLERY_KEY_EL_MIN 0.17453293f   /* 10 degrees above the floor */
+#define GALLERY_KEY_EL_MAX 1.57079633f   /* straight above */
+#define GALLERY_KEY_RATE 1.6f            /* radians a second at full stick (92 degrees: a full turn in 3.9 s) */
+#define GALLERY_KEY_STEP 0.08726646f     /* 5 degrees a D-Pad step */
+/* az wrapped to [-pi, pi), el clamped. */
+static inline void gallery_key_clamp(gallery_key_t *k) {
+    k->az = shz_wrapf(k->az, -3.14159265359f, 3.14159265359f);
+    k->el = shz_clampf(k->el, GALLERY_KEY_EL_MIN, GALLERY_KEY_EL_MAX);
+}
+/* The key that points along v (toward the light, any length). */
+static inline gallery_key_t gallery_key_of(const float v[3]) {
+    const shz_vec3_t n = shz_vec3_normalize(shz_vec3_init(v[0], v[1], v[2]));
+    gallery_key_t k = { shz_atan2f(n.y, n.x), shz_asinf(shz_clampf(n.z, -1.0f, 1.0f)) };
+    gallery_key_clamp(&k);
+    return k;
+}
+static inline gallery_key_t gallery_key_default(void) {
+    const float d[3] = GALLERY_KEY_TO_LIGHT;
+    return gallery_key_of(d);
+}
+/* The unit vector toward the light. */
+static inline void gallery_key_dir(const gallery_key_t *k, float out[3]) {
+    const shz_sincos_t a = shz_sincosf(k->az), e = shz_sincosf(k->el);
+    out[0] = e.cos * a.cos; out[1] = e.cos * a.sin; out[2] = e.sin;
+}
+/* One frame of stick: sx right, sy up (each -1..1, a stick or two summed and clamped by the caller), dt seconds. */
+static inline void gallery_key_stick(gallery_key_t *k, float sx, float sy, float dt) {
+    k->az += shz_clampf(sx, -1.0f, 1.0f) * GALLERY_KEY_RATE * dt;
+    k->el += shz_clampf(sy, -1.0f, 1.0f) * GALLERY_KEY_RATE * dt;
+    gallery_key_clamp(k);
+}
+/* A D-Pad step: daz, del in {-1, 0, 1} steps of 5 degrees. */
+static inline void gallery_key_step(gallery_key_t *k, int daz, int del) {
+    k->az += (float)daz * GALLERY_KEY_STEP;
+    k->el += (float)del * GALLERY_KEY_STEP;
+    gallery_key_clamp(k);
+}
+/* The row's text: the azimuth 0..359 (0 = +x, the direction the model faces) and the elevation in whole degrees, e.g. "AZ 321  EL 45". */
+static inline void gallery_key_text(const gallery_key_t *k, char *out, size_t cap) {
+    float az = k->az * (180.0f / 3.14159265359f);
+    if (az < 0.0f) az += 360.0f;
+    int a = (int)(az + 0.5f) % 360;
+    snprintf(out, cap, "AZ %d  EL %d", a, (int)(k->el * (180.0f / 3.14159265359f) + 0.5f));
+}
+/* The HUD marker: where the light is on a disc of radius 1 seen from the camera. right, up, fwd: the camera's unit axes in the world (fwd looks at the model).
+ * x to the right, y up, *toward = 1 when the light is on the camera's side of the model (it lights the face you see), 0 behind it (a ring, not a dot). */
+static inline void gallery_key_marker(const gallery_key_t *k, const float right[3], const float up[3], const float fwd[3], float *x, float *y, int *toward) {
+    float d[3];
+    gallery_key_dir(k, d);
+    const shz_vec3_t v = shz_vec3_init(d[0], d[1], d[2]);
+    *x = shz_vec3_dot(v, shz_vec3_init(right[0], right[1], right[2]));
+    *y = shz_vec3_dot(v, shz_vec3_init(up[0], up[1], up[2]));
+    *toward = shz_vec3_dot(v, shz_vec3_init(fwd[0], fwd[1], fwd[2])) < 0.0f;
 }
 
 
@@ -57,9 +129,10 @@ typedef struct {
     int variants;                   /* the colour variants the model on show has (level.c, from gallery.pak); the COLOUR row shows with two or more */
     int has_bump;                   /* the model has a bump map (the Halo 2 Chief): the BUMP row shows */
     int has_detail;                 /* the model holds a MEDIUM and a HIGH geometry (the Halo 2 Chief): the DETAIL row shows */
+    int key_grab;                   /* the KEY LIGHT row has the light: the sticks and the D-Pad move it (A or B lets go) */
 } gallery_ui_t;
 
-typedef enum { GUI_NONE, GUI_PICK_ANIM, GUI_TOGGLE_PLAY, GUI_RESET, GUI_STEP, GUI_SPEED, GUI_STICKS, GUI_BACKDROP, GUI_LIGHTS, GUI_FLOOR, GUI_SHADOW, GUI_BUMP, GUI_DETAIL, GUI_AGE, GUI_COLOUR, GUI_MUSIC, GUI_CAMERA, GUI_MODELS } gallery_ui_act_t;
+typedef enum { GUI_NONE, GUI_PICK_ANIM, GUI_TOGGLE_PLAY, GUI_RESET, GUI_STEP, GUI_SPEED, GUI_STICKS, GUI_BACKDROP, GUI_LIGHTS, GUI_KEY, GUI_KEY_ELEV, GUI_KEY_GRAB, GUI_FLOOR, GUI_SHADOW, GUI_BUMP, GUI_DETAIL, GUI_AGE, GUI_COLOUR, GUI_MUSIC, GUI_CAMERA, GUI_MODELS } gallery_ui_act_t;
 typedef struct { gallery_ui_act_t act; int value; } gallery_ui_event_t;   /* value: the picked entry, or -1 / +1 for a left / right adjust */
 
 static inline void gallery_ui_reset(gallery_ui_t *u) { memset(u, 0, sizeof(*u)); u->visible = 1; }
@@ -94,7 +167,7 @@ static inline int gallery_ui_rows(const gallery_ui_t *u, int tracks, int out[GUI
     int n = 0;
     out[n++] = GUI_ROW_ANIM; out[n++] = GUI_ROW_PLAY; out[n++] = GUI_ROW_RESET; out[n++] = GUI_ROW_MORE;
     if (u->more) {
-        out[n++] = GUI_ROW_STEP; out[n++] = GUI_ROW_SPEED; out[n++] = GUI_ROW_STICKS; out[n++] = GUI_ROW_BACKDROP; out[n++] = GUI_ROW_LIGHTS; out[n++] = GUI_ROW_FLOOR; out[n++] = GUI_ROW_SHADOW;
+        out[n++] = GUI_ROW_STEP; out[n++] = GUI_ROW_SPEED; out[n++] = GUI_ROW_STICKS; out[n++] = GUI_ROW_BACKDROP; out[n++] = GUI_ROW_LIGHTS; out[n++] = GUI_ROW_KEY; out[n++] = GUI_ROW_FLOOR; out[n++] = GUI_ROW_SHADOW;
         if (u->has_bump) out[n++] = GUI_ROW_BUMP;
         if (u->has_detail) out[n++] = GUI_ROW_DETAIL;
         out[n++] = GUI_ROW_AGE;
@@ -109,13 +182,13 @@ static inline int gallery_ui_rows(const gallery_ui_t *u, int tracks, int out[GUI
 /* The HUD toggle: shows or hides the whole panel; hiding hands the focus back and closes what is open. */
 static inline void gallery_ui_hud_toggle(gallery_ui_t *u) {
     u->visible = !u->visible;
-    if (!u->visible) { u->focus = 0; u->dd_open = 0; u->help = 0; }
+    if (!u->visible) { u->focus = 0; u->dd_open = 0; u->help = 0; u->key_grab = 0; }
 }
 /* START: hidden panel -> shown and focused; else the focus changes sides. */
 static inline void gallery_ui_start(gallery_ui_t *u) {
     if (!u->visible) { u->visible = 1; u->focus = 1; return; }
     u->focus = !u->focus;
-    if (!u->focus) { u->dd_open = 0; u->help = 0; }
+    if (!u->focus) { u->dd_open = 0; u->help = 0; u->key_grab = 0; }
 }
 
 static inline void gallery_ui_dd_window(gallery_ui_t *u, int count) {
@@ -136,6 +209,12 @@ static inline gallery_ui_event_t gallery_ui_nav(gallery_ui_t *u, unsigned edges,
     gallery_ui_event_t ev = { GUI_NONE, 0 };
     if (u->help) {   /* the HELP page: any of A / B closes it */
         if (edges & (INPUT_ACCEPT | INPUT_BACK)) u->help = 0;
+        return ev;
+    }
+    if (u->key_grab) {   /* the KEY LIGHT row holds the light: the D-Pad nudges it (the sticks are level.c's), A or B lets go and nothing else moves */
+        if (edges & (INPUT_ACCEPT | INPUT_BACK)) { u->key_grab = 0; ev.act = GUI_KEY_GRAB; ev.value = 0; }
+        else if (edges & (INPUT_LEFT | INPUT_RIGHT)) { ev.act = GUI_KEY; ev.value = (edges & INPUT_LEFT) ? -1 : 1; }
+        else if (edges & (INPUT_UP | INPUT_DOWN)) { ev.act = GUI_KEY_ELEV; ev.value = (edges & INPUT_UP) ? 1 : -1; }
         return ev;
     }
     if (u->dd_open) {
@@ -162,6 +241,7 @@ static inline gallery_ui_event_t gallery_ui_nav(gallery_ui_t *u, unsigned edges,
             case GUI_ROW_STICKS: u->sticks_model = !u->sticks_model; ev.act = GUI_STICKS; break;
             case GUI_ROW_BACKDROP: ev.act = GUI_BACKDROP; break;
             case GUI_ROW_LIGHTS: ev.act = GUI_LIGHTS; break;
+            case GUI_ROW_KEY: ev.act = GUI_KEY; break;   /* a D-Pad step of the azimuth without grabbing it */
             case GUI_ROW_FLOOR: ev.act = GUI_FLOOR; break;
             case GUI_ROW_SHADOW: ev.act = GUI_SHADOW; break;
             case GUI_ROW_BUMP: ev.act = GUI_BUMP; break;
@@ -187,6 +267,7 @@ static inline gallery_ui_event_t gallery_ui_nav(gallery_ui_t *u, unsigned edges,
             case GUI_ROW_SPEED: ev.act = GUI_SPEED; ev.value = 1; break;
             case GUI_ROW_BACKDROP: ev.act = GUI_BACKDROP; ev.value = 1; break;
             case GUI_ROW_LIGHTS: ev.act = GUI_LIGHTS; ev.value = 1; break;
+            case GUI_ROW_KEY: u->key_grab = 1; ev.act = GUI_KEY_GRAB; ev.value = 1; break;   /* A grabs the light */
             case GUI_ROW_FLOOR: ev.act = GUI_FLOOR; ev.value = 1; break;
             case GUI_ROW_SHADOW: ev.act = GUI_SHADOW; ev.value = 1; break;
             case GUI_ROW_BUMP: ev.act = GUI_BUMP; ev.value = 1; break;
