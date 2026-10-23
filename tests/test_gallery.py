@@ -295,7 +295,7 @@ class WiringTests(unittest.TestCase):
 
     def test_same_render_path(self):
         p = function("gallery_model_pass")
-        for text in ("build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, gallery_lights == GALLERY_LIGHTS_KEY_FILL ? &key_fill : NULL);", "draw_regions(m, 0, translucent, pl->variant);", "env_light_update(m, pl, NULL);", "model_detail_queue["):
+        for text in ("build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, gallery_lights == GALLERY_LIGHTS_KEY_FILL ? &key_fill : NULL);", "draw_regions(m, 0, translucent, pl->variant);", "env_light_update(m, pl, NULL);", "model_detail_queue[", "draw_matcap = m->has_sheen;", "m->has_env || m->has_sheen"):
             self.assertIn(text, p)
         self.assertIn("load_slot(model_pak, model_index, slot,", function("gallery_load_entry"))
         self.assertIn("tier_pak_open();", function("gallery_load_entry"))
