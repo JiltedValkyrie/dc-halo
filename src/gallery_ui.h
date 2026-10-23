@@ -49,6 +49,16 @@ typedef struct { gallery_ui_act_t act; int value; } gallery_ui_event_t;   /* val
 
 static inline void gallery_ui_reset(gallery_ui_t *u) { memset(u, 0, sizeof(*u)); u->visible = 1; }
 
+/* The room a row's value has: the row's width less the label's left margin and width, a gap of 16 and the right margin of 8 (level.c gallery_row_draw: the value
+ * shrinks to 70% and then is cut with ".." to fit it, so it never lies over the label or leaves the panel). */
+#define GUI_LABEL_MARGIN 10.0f
+#define GUI_VALUE_GAP 16.0f
+#define GUI_VALUE_MARGIN 8.0f
+static inline float gallery_row_value_room(float row_w, float label_w) {
+    const float room = row_w - GUI_LABEL_MARGIN - label_w - GUI_VALUE_GAP - GUI_VALUE_MARGIN;
+    return room > 24.0f ? room : 24.0f;
+}
+
 /* The rows on screen now, top to bottom, into out[GUI_ROWS]; the count. tracks: the music tracks on the disc. */
 static inline int gallery_ui_rows(const gallery_ui_t *u, int tracks, int out[GUI_ROWS]) {
     int n = 0;

@@ -11,6 +11,7 @@
 #include "bsp_xform.h"   /* bsp_vertex, XF_STRIDE, GUARD, outcode_k, pack_rgb and the chunk transform loops */
 #include "hud_game.h"
 #include "texcap.h"
+#include "menu_sink_hud.h"   /* mw_text_fit through the HUD quads (gallery_row_draw) */
 #include "gallery_bios.h"   /* the VMU bios (vmu_bio_set) */
 #include "frame_pace.h"
 #include "hero512.h"
@@ -19424,8 +19425,18 @@ static void gallery_row_draw(float x, float y, float w, const char *label, const
         rect(x, y - 3, w, 21, 0xff000000u | (15u << 16) | ((38u + g / 4) << 8) | (62u + g / 3));
         rect(x, y - 3, 3, 21, 0xff78cdf5);
     }
-    gallery_text(dim ? GR_DIM : selected ? GR_ITEM_SELECTED : GR_ITEM, x + 10, y, label);
-    if (value && value[0]) gallery_text(dim ? GR_DIM : GR_VALUE, x + w - 8 - gallery_text_width(GR_VALUE, value), y, value);
+    gallery_text(dim ? GR_DIM : selected ? GR_ITEM_SELECTED : GR_ITEM, x + GUI_LABEL_MARGIN, y, label);
+    if (!value || !value[0]) return;
+    /* The value fits the room the label leaves (user 2026-10-22: "text falling over on itself, adjust by size to fit"): menu_widgets' mw_text_fit, the menus' one
+     * shrink-to-fit: the largest scale in steps of 5 from the role's down to 70% of it, then cut with "..", right aligned at the row's edge. */
+    static mw_sink_t sink;
+    static menu_hud_t hud_state;
+    static int sink_ready;
+    if (!sink_ready) { menu_hud_sink(&sink, &hud_state, rect); sink_ready = 1; }
+    const int pct = (int)(gallery_roles[GR_VALUE].scale * 150.0f + 0.5f);
+    const float room = gallery_row_value_room(w, gallery_text_width(GR_ITEM, label));
+    mw_text_fit(&sink, MW_FONT_ITEM, (int)(x + w - GUI_VALUE_MARGIN), (int)(y + 14.0f * (float)pct / 100.0f + 0.5f), value, gallery_roles[dim ? GR_DIM : GR_VALUE].argb, (int)room,
+                pct, pct * 70 / 100, 1);
 }
 
 /* A name cut to fit width w with ".." (the small clip names of the animation list). */
@@ -19538,7 +19549,9 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
     const anim_set_t *set = models && gallery_clips ? &models[0].graph->set : NULL;
     const int clip = set && gallery_anim.pos > 0 ? gallery_clips[gallery_anim.pos - 1] : -1;
     char name[64], value[96];
-    gallery_fit(name, sizeof(name), gallery_anim.count <= 1 ? "NO ANIMATIONS FOR THIS MODEL" : clip < 0 ? "BIND POSE" : gallery_clip_name(set, clip), w - 110.0f, GR_VALUE);
+    char clip_text[48];
+    if (clip >= 0) gallery_clip_label(gallery_clip_name(set, clip), clip_text, sizeof(clip_text));
+    gallery_fit(name, sizeof(name), gallery_anim.count <= 1 ? "NO ANIMATIONS FOR THIS MODEL" : clip < 0 ? "BIND POSE" : clip_text, w - 110.0f, GR_VALUE);
     if (!gallery_ui.focus) {   /* name, animation, hint */
         rect(x - 8, 392, w + 16, 66, 0x80000000);
         gallery_text(GR_TITLE, x, 396, label);
@@ -19558,7 +19571,9 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
     if (gallery_ui.dd_open) {   /* the ANIMATION dropdown, inline: the list under a fade ramp where it scrolls */
         gallery_text(GR_HINT, x, y - 14, "ANIMATION");
         for (int i = gallery_ui.dd_first; i < gallery_anim.count && i < gallery_ui.dd_first + GUI_DROPDOWN_ROWS; i++, y += 20) {
-            const char *s = i == 0 ? "BIND POSE" : gallery_clip_name(set, gallery_clips[i - 1]);
+            char s[48];
+            if (i == 0) snprintf(s, sizeof(s), "BIND POSE");
+            else gallery_clip_label(gallery_clip_name(set, gallery_clips[i - 1]), s, sizeof(s));
             gallery_fit(name, sizeof(name), s, w - 40.0f, GR_ITEM);
             gallery_row_draw(x, y, w, name, i == gallery_anim.pos ? "*" : NULL, i == gallery_ui.dd_cursor, 0, now);
         }
