@@ -6,7 +6,8 @@
 #include <stdint.h>
 #include "menu.h"
 
-#define SETTINGS_SIZE 320   /* versions 2 and 3 (3 adds the video options at byte 304); version 1 saves were the first 16 bytes */
+#define SETTINGS_SIZE 321   /* versions 2 to 37: 320 bytes (3 adds the video options at byte 304); version 38 adds byte 320 (AGE); version 1 saves were the first 16 bytes */
+#define SETTINGS_SIZE_V35 320
 
 /* Pure (host-testable) serialisation. unpack returns 0 and fills the persistent fields of *m, or -1 and leaves *m alone
  * when the blob is the wrong size, magic or version. Values are clamped with menu_sanitize(). */

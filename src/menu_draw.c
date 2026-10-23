@@ -32,6 +32,7 @@ typedef struct {
     int adjustable;              /* LEFT / RIGHT change it: chevrons around the value */
     const char *const *options;  /* every choice, or NULL */
     int option_count, option_current;
+    int slider_max, slider_value;   /* a number slider under the value (AGE): 0..slider_max, slider_max 0 = none */
     const char *note;            /* SMALL, wrapped */
     const char *extra_title, *extra;   /* a second block under the note (the pause menu's objective) */
     const char *status;          /* the last line of the card, faint (the VMU save result) */
@@ -179,6 +180,12 @@ static void card_draw(const page_t *p, const card_t *c) {
             x += row.width[i] + 2 * row.pad + row.gap;
         }
         y += 12;
+    } else if (c->slider_max > 0) {   /* a number slider: the track, the filled part, a tick every tenth */
+        const int w = CARD_W, h = 8, fill = c->slider_value <= 0 ? 0 : (c->slider_value >= c->slider_max ? w : w * c->slider_value / c->slider_max);
+        s->rect(s->user, CARD_X, y - 6, w, h, 0x99324858u);
+        if (fill > 0) s->rect(s->user, CARD_X, y - 6, fill, h, MW_ACCENT);
+        for (int t = 1; t < 10; t++) s->rect(s->user, CARD_X + w * t / 10, y - 8, 1, h + 4, MW_MUTE);
+        y += 14;
     } else y += 2;   /* no chips: the row of names would not fit the card even at its smallest (the value line above has the name) */
     if (c->cost) { pips_draw(s, CARD_X, y + 8, c->cost); y += PIP_ROW_H; }   /* the faint caption under the pips is the rule between the choices and the note */
     else { s->rect(s->user, CARD_X, y + 6, CARD_W, 1, MW_RULE); y += 26; }
@@ -331,17 +338,13 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_ARMOUR_DETAIL:   /* level.c draw_hero_detail: OpenCE's detail map on the Chief's armour and first person hands */
             *label = "ARMOUR DETAIL"; *note = "Metal grain on the Chief's armour and hands. 1 more pass on him.";
             snprintf(value, cap, "%s", v->armour_detail ? "ON" : "OFF"); break;
-        case VROW_CHEST_MOTION:   /* level.c jig_prepare: Cortana's chest spring, a few vertices a frame; not a QUALITY knob */
-            {
-                static const char *const names[VIDEO_CHEST_COUNT] = { "OFF", "NORMAL", "HIGH" };
-                static const char *const notes[VIDEO_CHEST_COUNT] = {
-                    "Cortana's chest stays still. Costs nothing.",
-                    "Cortana's chest bounces a little, true to life, as she moves and turns. Almost free. Not set by QUALITY.",
-                    "Cortana's chest bounces and jiggles a lot as she moves, turns and lands. Almost free. Not set by QUALITY." };
-                const int k = v->chest_motion < 0 ? 0 : v->chest_motion >= VIDEO_CHEST_COUNT ? VIDEO_CHEST_COUNT - 1 : v->chest_motion;
-                *label = "CHEST MOTION"; *note = notes[k];
-                snprintf(value, cap, "< %s >", names[k]);
-            }
+        case VROW_AGE:   /* level.c jig_prepare: Cortana's chest springs, a few vertices a frame; AGE is a general setting, today it drives CHEST MOTION; not a QUALITY knob */
+            *label = "CHEST MOTION";
+            *note = v->age <= 0 ? "AGE is off: Cortana's chest stays still. Costs nothing."
+                  : v->age < 15 ? "AGE (a general setting; today it drives CHEST MOTION): Cortana's chest barely moves. Almost free. Not set by QUALITY."
+                  : v->age < 45 ? "AGE (a general setting; today it drives CHEST MOTION): Cortana's chest bounces as she moves and turns (30 is the default). Almost free. Not set by QUALITY."
+                  : "AGE (a general setting; today it drives CHEST MOTION): Cortana's chest bounces and jiggles a lot as she moves, turns and lands. Almost free. Not set by QUALITY.";
+            if (v->age <= 0) snprintf(value, cap, "< OFF >"); else snprintf(value, cap, "< AGE %d >", v->age > VIDEO_AGE_MAX ? VIDEO_AGE_MAX : v->age);
             break;
         case VROW_WALL_REFLECTIONS:
             *label = "WALL + GLASS SHINE"; *note = wall_notes[v->reflection_environment];   /* every glass follows this row (menu.h video_wall_glass) */
@@ -702,7 +705,6 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
         case VROW_OBJECT_DETAIL: chips_from(c, levels, 4, v->object_detail); break;
         case VROW_OBJECT_LIGHTING: chips_from(c, lighting, VIDEO_LIGHTING_COUNT, v->object_lighting); break;
         case VROW_ARMOUR_DETAIL: chips_from(c, off_on, 2, !!v->armour_detail); break;
-        case VROW_CHEST_MOTION: { static const char *const chest[VIDEO_CHEST_COUNT] = { "OFF", "NORMAL", "HIGH" }; chips_from(c, chest, VIDEO_CHEST_COUNT, v->chest_motion); break; }
         case VROW_FLASHLIGHT: chips_from(c, off_on, 2, !!v->flash_objects); break;
         case VROW_OBJECT_SHADOWS: {   /* the nine values of the menu in video_shadow_order; nine names never fit the card, the list needs them to choose its layout */
             const char *names[VIDEO_SHADOW_MENU];
@@ -773,6 +775,7 @@ static void page_video(page_t *p, const menu_t *m) {
     video_cost_t cost;
     const video_row_id_t picked = video_tab_rows[tab][m->video_row];
     if (!(m->campaign_active && picked == VROW_RESOLUTION) && video_cost_of(&m->video, picked, &cost)) c.cost = &cost;   /* a locked row shows none */
+    if (video_tab_rows[tab][m->video_row] == VROW_AGE) { c.slider_max = VIDEO_AGE_MAX; c.slider_value = m->video.age; }   /* AGE: a number slider, no chips */
     c.status = p->info->saved_ok ? "Saved to VMU." : "No VMU: settings not saved.";
     if (m->video_notice[0]) { c.extra_title = "XTREME NOT APPLIED"; c.extra = m->video_notice; }
     card_draw(p, &c);

@@ -400,27 +400,44 @@ int main(void) {
     assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && !m.video.armour_detail);
     tap(&m, INPUT_RIGHT);
     assert(m.video.armour_detail);
-    tap(&m, INPUT_DOWN);   /* CHEST MOTION: Cortana's chest springs, OFF / NORMAL / HIGH (v33); HIGH by default, no QUALITY preset sets it */
-    assert(m.video_row == 4 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 5 && video_tab_rows[VIDEO_TAB_OBJECTS][4] == VROW_CHEST_MOTION &&
-           m.video.chest_motion == VIDEO_CHEST_HIGH && VIDEO_CHEST_COUNT == 3);
+    tap(&m, INPUT_DOWN);   /* CHEST MOTION: the AGE slider (v38), 0 = OFF .. 99, default 30, no QUALITY preset sets it */
+    assert(m.video_row == 4 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 5 && video_tab_rows[VIDEO_TAB_OBJECTS][4] == VROW_AGE &&
+           m.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 30 && VIDEO_AGE_MAX == 99 && VIDEO_AGE_OFF == 0);
     {
         const int before = video_preset_of(&m.video);
-        assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.video.chest_motion == VIDEO_CHEST_HIGH);   /* the top: right stops */
-        assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && m.video.chest_motion == VIDEO_CHEST_NORMAL && video_preset_of(&m.video) == before);   /* never reads CUSTOM */
-        tap(&m, INPUT_LEFT);
-        assert(m.video.chest_motion == VIDEO_CHEST_OFF && tap(&m, INPUT_LEFT) == MENU_SILENT);
-        for (int p = 0; p < VIDEO_PRESETS; p++) { video_t t = m.video; video_apply_preset(&t, p); assert(t.chest_motion == VIDEO_CHEST_OFF); }   /* a preset leaves it alone */
-        tap(&m, INPUT_ACCEPT); tap(&m, INPUT_ACCEPT);   /* A steps up */
-        assert(m.video.chest_motion == VIDEO_CHEST_HIGH);
-        tap(&m, INPUT_ACCEPT);   /* and wraps */
-        assert(m.video.chest_motion == VIDEO_CHEST_OFF);
-        tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);
-        assert(m.video.chest_motion == VIDEO_CHEST_HIGH);
-        m.video.chest_motion = 7; menu_sanitize(&m);
-        assert(m.video.chest_motion == VIDEO_CHEST_HIGH);
-        m.video.chest_motion = -2; menu_sanitize(&m);
-        assert(m.video.chest_motion == VIDEO_CHEST_OFF);
-        m.video.chest_motion = VIDEO_CHEST_HIGH;
+        assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && m.video.age == 31);   /* a tap steps 1 */
+        assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && m.video.age == 30 && video_preset_of(&m.video) == before);   /* never reads CUSTOM */
+        assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.video.age == VIDEO_AGE_OFF);   /* A toggles OFF ... */
+        assert(tap(&m, INPUT_LEFT) == MENU_SILENT && m.video.age == 0);                   /* ... the left end stops */
+        assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.video.age == VIDEO_AGE_DEFAULT); /* ... and back to 30 */
+        for (int p = 0; p < VIDEO_PRESETS; p++) { video_t t = m.video; t.age = 77; video_apply_preset(&t, p); assert(t.age == 77); }   /* a preset leaves it alone */
+        /* a held direction: 1 per step until 700 ms, then 5 (the repeat is 400 ms, then every 140 ms) */
+        menu_update(&m, 0, now += 100);
+        const int start = m.video.age;
+        uint64_t t0 = now + 20;
+        int steps = 0, last = start, fast = 0;
+        for (uint64_t t = t0; t < t0 + 1600; t += 20) {
+            menu_update(&m, INPUT_RIGHT, t);
+            if (m.video.age != last) {
+                const int d = m.video.age - last;
+                assert(d == 1 || d == 5);
+                if (d == 5) { fast = 1; assert(t - t0 >= 700); }
+                else assert(!fast);   /* once fast, always fast while held */
+                last = m.video.age; steps++;
+            }
+        }
+        now = t0 + 1700;
+        menu_update(&m, 0, now);
+        assert(fast && steps >= 6 && m.video.age > start + 15);
+        for (int i = 0; i < 40; i++) { menu_update(&m, INPUT_RIGHT, now += 400); menu_update(&m, 0, now += 20); }   /* taps to the top */
+        for (uint64_t t = now + 20; t < now + 3000 && m.video.age < VIDEO_AGE_MAX; t += 20) menu_update(&m, INPUT_RIGHT, t);
+        assert(m.video.age == VIDEO_AGE_MAX);
+        now += 3100; menu_update(&m, 0, now);
+        assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.video.age == VIDEO_AGE_MAX);   /* the right end stops, never past 99 */
+        m.video.age = 7; menu_sanitize(&m); assert(m.video.age == 7);
+        m.video.age = 500; menu_sanitize(&m); assert(m.video.age == VIDEO_AGE_MAX);
+        m.video.age = -2; menu_sanitize(&m); assert(m.video.age == 0);
+        m.video.age = VIDEO_AGE_DEFAULT;
     }
     /* REFLECTIONS: wall, distance, vehicle, armour */
     tap(&m, INPUT_TAB_NEXT);

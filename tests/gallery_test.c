@@ -491,7 +491,7 @@ int main(void) {
     video_t player;
     memset(&player, 0, sizeof(player));
     video_apply_preset(&player, VIDEO_PRESET_PERFORMANCE);
-    player.widescreen = 1; player.hud_margin = 1;
+    player.widescreen = 1; player.hud_margin = 1; player.age = 55;
     video_t g;
     gallery_video_profile(&g, &player);
     CHECK(g.widescreen == 1 && g.hud_margin == 1, "the player's display kept");
@@ -501,7 +501,8 @@ int main(void) {
     CHECK(g.detail_distance == VIDEO_DETAIL_DISTANCE_COUNT - 1 && g.bump_distance == VIDEO_BUMP_DISTANCE_COUNT - 1, "detail / bump furthest");
     CHECK(g.object_distance == VIDEO_OBJECT_DISTANCE_FAR && g.object_detail == VIDEO_DETAIL_LEVELS - 1, "objects FAR, XTREME");
     CHECK(g.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL && g.object_shadows == VIDEO_SHADOW_WORLD_SERIES, "lighting top, shadows WORLD SERIES (LOW) (the viewer's SHADOW row default)");
-    CHECK(g.armour_detail == 1 && g.flash_objects == 1 && g.chest_motion == VIDEO_CHEST_HIGH, "on / on / chest motion high");
+    CHECK(g.armour_detail == 1 && g.flash_objects == 1 && g.age == 55, "on / on / the player's AGE (CHEST MOTION), not forced to the top");
+    { video_t none; gallery_video_profile(&none, NULL); CHECK(none.age == VIDEO_AGE_DEFAULT, "no player: AGE 30"); }
     CHECK(g.reflection_environment == VIDEO_REFL_FULL && g.reflection_vehicles == VIDEO_REFL_FULL && g.reflection_armour == VIDEO_REFL_FULL, "reflections FULL");
     CHECK(g.reflection_distance == VIDEO_REFLECTION_DISTANCE_COUNT - 1 && g.particles == VIDEO_PARTICLE_XTREME, "reach / particles top");
     for (int preset = 0; preset < VIDEO_PRESETS; preset++) {   /* no preset sets a knob higher (the wall row by its cost order) */

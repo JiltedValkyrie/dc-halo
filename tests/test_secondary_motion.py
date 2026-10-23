@@ -1,4 +1,4 @@
-"""CHEST MOTION v2: Cortana's chest springs, OFF / NORMAL / HIGH (src/secondary_motion.h, level.c jig_prepare / part_vertices jig, tools/assets/jiggle_weights.py,
+"""CHEST MOTION: Cortana's chest springs driven by the AGE slider 0..99 (0 = OFF; src/secondary_motion.h, level.c jig_prepare / part_vertices jig, tools/assets/jiggle_weights.py,
 the VIDEO OBJECTS row). DEPARTURE, not OpenCE: the user's request 2026-10-22 ("Go full DOA2", then "They BOUNCE and jiggle"), a kill-switched feature on the
 Halo 2 Cortana only."""
 import json
@@ -35,8 +35,7 @@ class HostTests(unittest.TestCase):
     def test_the_look_is_named_constants_of_the_header_only(self):
         h = (ROOT / "src/secondary_motion.h").read_text(encoding="utf-8")
         names = ("JIG_FREQ_LZ", "JIG_FREQ_LY", "JIG_FREQ_LX", "JIG_FREQ_RZ", "JIG_FREQ_RY", "JIG_FREQ_RX", "JIG_ZETA_L", "JIG_ZETA_R", "JIG_AXIS_GAIN_X",
-                 "JIG_AXIS_GAIN_Y", "JIG_AXIS_GAIN_Z", "JIG_GAIN_NORMAL", "JIG_TURN_NORMAL", "JIG_LIMIT_NORMAL", "JIG_GAIN_HIGH", "JIG_TURN_HIGH", "JIG_LIMIT_HIGH",
-                 "JIG_CHEST_W")
+                 "JIG_AXIS_GAIN_Y", "JIG_AXIS_GAIN_Z", "JIG_G1", "JIG_T1", "JIG_L1", "JIG_G30", "JIG_T30", "JIG_L30", "JIG_G50", "JIG_T50", "JIG_L50", "JIG_VIEWER_SCALE", "JIG_G99", "JIG_T99", "JIG_L99", "JIG_CHEST_W")
         for name in names:
             self.assertRegex(h, rf"#define {name} [0-9.]+f", name)
         for side in "LR":   # underdamped: 3 to 5 visible bounces
@@ -45,6 +44,12 @@ class HostTests(unittest.TestCase):
         self.assertIn("#define CORTANA_JIGGLE 1", h)
         self.assertIn("shz_vec3_cross", h)   # SH4ZAM first; the spring itself is scalar (SH4ZAM has no spring)
         self.assertIn("frequency, Hz", h)    # the one table at the top
+        # the four AGE anchors: 1 barely moves, 30 the v2 NORMAL (the default), 50 the v1 amount, 99 the v2 HIGH, nothing above it; the viewer's factor is 10 %
+        for k, want in (("G99", 2.2), ("T99", 10.0), ("L99", 0.45), ("G50", 1.1), ("T50", 8.4), ("L50", 0.25), ("G30", 1.0), ("T30", 2.5), ("L30", 0.18), ("VIEWER_SCALE", 0.10)):
+            self.assertEqual(float(re.search(rf"#define JIG_{k} ([0-9.]+)f", h).group(1)), want, k)
+        self.assertIn("#define JIG_AGE_ANCHORS 4", h)
+        self.assertIn("{ 1.0f, 30.0f, 50.0f, 99.0f }", h)
+        self.assertIn("jig_age_params(age) maps AGE 1..99", h)
         for name in names:   # no constant of the look is repeated outside the header
             self.assertNotIn(f"#define {name}", LEVEL)
 
@@ -164,8 +169,12 @@ class RuntimeWiring(unittest.TestCase):
         body = function("jig_prepare")
         self.assertIn("if (!m->cortana || m->nodes <= JIG_CHEST_NODE) return;", body)   # every other model: nothing, no state
         self.assertIn("const float *S = skin ? skin[JIG_CHEST_NODE].elem : bind;", body)   # no skin (the viewer's bind pose): the placement still drives it
-        self.assertIn("texanim_ms, chest_motion);", body)                                  # the mode reaches the spring
-        self.assertIn("if (!chest_motion) { jig_reset(st); return; }", body)                    # OFF clears the spring
+        self.assertIn("jig_params_t jp = jig_age_params(chest_age);", body)                 # the AGE reaches the spring ...
+        self.assertIn("jp.gain *= jig_viewer_scale;", body)                                 # ... times the viewer's 10 % (1 in the game): gain and limit, not the turn gain
+        self.assertIn("jp.limit *= jig_viewer_scale;", body)
+        self.assertNotIn("jp.turn *=", body)
+        self.assertIn("texanim_ms, &jp);", body)
+        self.assertIn("if (chest_age <= 0) { jig_reset(st); return; }", body)                  # AGE 0 (OFF) clears the spring
         self.assertIn("texanim_ms", body)                                                       # the pause-excluded clock: paused, no time passes
         self.assertIn("pl->r[", body)                                                           # the world pose (placement matrix), never view_mat
         self.assertNotIn("view_mat", body)
@@ -190,30 +199,39 @@ class RuntimeWiring(unittest.TestCase):
         self.assertEqual([c for c in calls if c.rstrip(");").endswith(", 1")], [c for c in calls if "PV_FLAT, fr, fg, fb, 0, 0, 1" in c])   # the flat variants only
         pv = re.search(r"static inline __attribute__\(\(always_inline\)\) void part_vertices\(.*?\n}\n", LEVEL, re.S).group(0)
         self.assertIn("const int jig) {", pv)
-        self.assertIn("if (jig && vb[15]) p = shz_vec3_add(p, shz_vec3_scale(vs[1] >= 0.0f ? jigl : jigr, (float)vb[15]));", pv)   # left / right by the bind y
+        self.assertIn("if (jig && vb[15]) {", pv)
+        self.assertIn("shz_vec3_lerp(jigr, jigl, side * side * (3.0f - 2.0f * side))", pv)   # left / right by the bind y, a smoothstep across the middle (no tear at the cleavage)
+        self.assertIn("vs[1] * 125.0f + 0.5f", pv)
 
     def test_pose_cull_grows_the_spheres_by_the_cap(self):
         cull = function("pose_cull_setup")
         self.assertIn("draw_ctx.jig_on", cull)
         self.assertIn("m->node_r[i] + draw_ctx.jig_pad", cull)
 
-    def test_the_option_default_high_and_reaches_the_runtime(self):
-        self.assertIn("static int chest_motion = JIG_MODE_HIGH;", LEVEL)
-        self.assertIn("chest_motion = video ? (video->chest_motion <= JIG_MODE_OFF ? JIG_MODE_OFF : video->chest_motion >= JIG_MODE_HIGH ? JIG_MODE_HIGH : JIG_MODE_NORMAL) : JIG_MODE_HIGH;",
-                      function("video_apply_options"))
+    def test_the_option_default_30_and_reaches_the_runtime(self):
+        self.assertIn("static int chest_age = JIG_AGE_DEFAULT;", LEVEL)
+        self.assertIn("jig_set_age(video ? video->age : JIG_AGE_DEFAULT);", function("video_apply_options"))
+        self.assertIn("chest_age = age < 0 ? 0 : age > JIG_AGE_MAX ? JIG_AGE_MAX : age;", function("jig_set_age"))
         menu = (ROOT / "src/menu.h").read_text(encoding="utf-8")
-        for a, b in (("VIDEO_CHEST_OFF 0", "JIG_MODE_OFF 0"), ("VIDEO_CHEST_NORMAL 1", "JIG_MODE_NORMAL 1"), ("VIDEO_CHEST_HIGH 2", "JIG_MODE_HIGH 2")):
+        header = (ROOT / "src/secondary_motion.h").read_text(encoding="utf-8")
+        for a, b in (("VIDEO_AGE_OFF 0", None), ("VIDEO_AGE_DEFAULT 30", "JIG_AGE_DEFAULT 30"), ("VIDEO_AGE_MAX 99", "JIG_AGE_MAX 99")):
             self.assertIn(a, menu)
-            self.assertIn(b, (ROOT / "src/secondary_motion.h").read_text(encoding="utf-8"))
+            if b:
+                self.assertIn(b, header)
         self.assertIn("jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL);", function("gallery_model_pass"))   # the viewer: the clip's skin, or NULL in the bind pose (v2: still driven by the placement)
         self.assertIn("jig_prepare(m, pl, placement_order[k].i, posed ? skin : NULL);", function("draw_models"))
         menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
-        self.assertIn("VROW_CHEST_MOTION", menu_h)
+        self.assertIn("VROW_AGE", menu_h)
         gallery_h = (ROOT / "src/gallery.h").read_text(encoding="utf-8")
-        self.assertIn("v.chest_motion = VIDEO_CHEST_HIGH;", gallery_h)   # the viewer's profile: HIGH
+        self.assertIn("v.age = player ? player->age : VIDEO_AGE_DEFAULT;", gallery_h)   # the viewer's profile: the player's saved AGE
+        gallery = function("level_gallery")
+        self.assertIn("jig_set_viewer_scale(JIG_VIEWER_SCALE);", gallery)   # 10 % of the amplitude on entering the viewer ...
+        self.assertIn("jig_set_viewer_scale(1.0f);", gallery)               # ... and the game's full amplitude again on leaving it
+        self.assertLess(gallery.index("jig_set_viewer_scale(JIG_VIEWER_SCALE);"), gallery.index("jig_set_viewer_scale(1.0f);"))
+
         # not a QUALITY knob: no preset field
-        self.assertNotIn("chest_motion", re.search(r"typedef struct \{ int res_index.*?video_preset_t;", menu_h, re.S).group(0))
-        self.assertNotIn("chest_motion", (ROOT / "src/menu.c").read_text(encoding="utf-8").split("int video_preset_of")[1].split("void video_apply_preset")[0])
+        self.assertNotIn("age", re.search(r"typedef struct \{ int res_index.*?video_preset_t;", menu_h, re.S).group(0).replace("anti_aliasing", ""))
+        self.assertNotIn(".age", (ROOT / "src/menu.c").read_text(encoding="utf-8").split("int video_preset_of")[1].split("void video_apply_preset")[0])
 
     def test_both_retail_cortanas_are_flagged_by_the_one_helper(self):
         # a10 / d40 cortana and b40 / c40 halo_enhanced: m->cortana (the flag jig_prepare reads) comes from is_cortana_model_name at both model loads
@@ -232,7 +250,8 @@ typedef struct { uint8_t cortana; unsigned nodes; } model_t;
 typedef struct { float pos[3], r[9], scale; } placement_t;
 typedef struct { float elem[12]; } anim_mat_t;
 static uint32_t texanim_ms;
-static int chest_motion = JIG_MODE_HIGH;
+static float jig_viewer_scale = 1.0f;
+static int chest_age = JIG_AGE_MAX;
 static int jig_pending;
 static float jig_ms[2][3];
 @NAMES@
@@ -273,12 +292,17 @@ int main(void) {
     if (!m.cortana) { printf("not cortana\n"); return 1; }
     const float turn = run(&m, 1, 0), slide = run(&m, 0, 1);
     printf("turn peak %.1f%% slide peak %.1f%% of chest width\n", 100.0f * turn / JIG_CHEST_W, 100.0f * slide / JIG_CHEST_W);
-    if (!(turn > 0.30f * JIG_CHEST_W) || !(slide > 0.05f * JIG_CHEST_W)) return 2;   /* the bind pose moves now (v1: 0) */
-    chest_motion = JIG_MODE_OFF;
+    if (!(turn > 0.04f * JIG_CHEST_W) || !(slide > 0.08f * JIG_CHEST_W)) return 2;   /* the bind pose moves now (v1: 0) */
+    chest_age = 0;
     if (run(&m, 1, 0) != 0.0f) return 3;   /* OFF: nothing */
-    chest_motion = JIG_MODE_NORMAL;
-    if (!(run(&m, 1, 0) < 0.5f * turn)) return 4;   /* NORMAL is the calmer one */
-    chest_motion = JIG_MODE_HIGH;
+    chest_age = 1;
+    if (!(run(&m, 1, 0) < 0.5f * turn)) return 4;   /* AGE 1 is the calmer one */
+    chest_age = JIG_AGE_MAX;
+    jig_viewer_scale = JIG_VIEWER_SCALE;   /* DREAMCAST MAGIC: 10 % of the same AGE */
+    const float viewer = run(&m, 1, 0);
+    printf("viewer turn peak %.2f%% (game %.1f%%)\n", 100.0f * viewer / JIG_CHEST_W, 100.0f * turn / JIG_CHEST_W);
+    if (!(viewer > 0.0f) || !(viewer < 0.11f * turn) || !(viewer > 0.09f * turn)) return 6;
+    jig_viewer_scale = 1.0f;
     model_t chief = { 0, 41 };
     if (run(&chief, 1, 0) != 0.0f) return 5;   /* only the models with the weights */
     printf("viewer_path: ok\n");
@@ -313,7 +337,7 @@ class ViewerPath(unittest.TestCase):
 
 
 SPIN = r"""
-int main(void) {   /* the viewer's D-Pad turn (gallery_spin_step: ramp to 240 deg/s, snap stop) at its 30 fps, bind pose: the HIGH peak after the stop */
+int main(void) {   /* the viewer's D-Pad turn (gallery_spin_step: ramp to 240 deg/s, snap stop) at its 30 fps, bind pose: the AGE 99 peak after the stop */
     model_t m = { 1, 41 };
     placement_t pl;
     gallery_spin_t sp;
@@ -332,16 +356,16 @@ int main(void) {   /* the viewer's D-Pad turn (gallery_spin_step: ramp to 240 de
         if (jig_pending && t > 2.6f)
             for (int k = 0; k < 2; k++) if (fabsf(jig_ms[k][1]) > peak) peak = fabsf(jig_ms[k][1]);
     }
-    printf("D-Pad snap stop HIGH side %.1f%% of chest width\n", 100.0f * peak / JIG_CHEST_W);
-    return peak > 0.30f * JIG_CHEST_W && peak <= JIG_LIMIT_HIGH * JIG_CHEST_W ? 0 : 1;
+    printf("D-Pad snap stop AGE 99 side %.1f%% of chest width\n", 100.0f * peak / JIG_CHEST_W);
+    return peak > 0.04f * JIG_CHEST_W && peak <= JIG_L99 * JIG_CHEST_W * 1.001f ? 0 : 1;
 }
 """
 
 
 class ViewerSpin(unittest.TestCase):
-    def test_dpad_snap_stop_bounces_hard(self):
+    def test_dpad_snap_stop_moves_the_chest(self):
         """40's gallery_spin_step (copied out of gallery.h by name) turning the placement as gallery_place does, at the viewer's 30 fps: on HIGH the snap stop
-        peaks above 30% of chest width on the side axis (measured 39%, about 26 px at the default zoom), inside the soft limit."""
+        peaks above 4% of chest width on the side axis (the NORMAL amplitude, AGE 99), inside the soft limit."""
         cc = shutil.which(os.environ.get("CC", "gcc"))
         if not cc:
             self.skipTest("host gcc unavailable")
@@ -378,13 +402,16 @@ class Docs(unittest.TestCase):
         row = next(line for line in readme.splitlines() if line.startswith("| Chest motion (OBJECTS)"))
         self.assertIn("Cortana", row)
         self.assertIn("never reads CUSTOM", row)
-        for word in ("off", "normal", "high"):
+        for word in ("age 1", "age 99", "age 30", "general intensity setting"):
             self.assertIn(word, row.lower())
         self.assertIn("| OBJECTS | Object detail, Object lighting, Object shadows, Armour detail, Chest motion |", readme)
         self.assertIn("| OBJECTS | Object detail, Object lighting, Object shadows, Armour detail, Chest motion |", controls)
         draw_c = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")   # video_row_text moved from main.c to menu_draw.c
         self.assertIn('*label = "CHEST MOTION"', draw_c)
-        self.assertIn("HALOCFG is version 37", controls)
+        self.assertIn("HALOCFG is version 38", controls)
+        self.assertIn("in dreamcast magic every age shows 10 %", row.lower())
+        self.assertIn("10 %", row)
+        self.assertIn("AGE is a general intensity setting; today it drives CHEST MOTION", controls)
 
 
 if __name__ == "__main__":

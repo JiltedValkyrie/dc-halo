@@ -1,9 +1,12 @@
 #include "settings.h"
 #include <string.h>
 
-#define VERSION 37   /* v37 (user 2026-10-22): BALANCED = OBJECT DISTANCE 16 wu (was 24), OBJECT SHADOWS FAIRY (was FOGGY HILL), REFLECTION DISTANCE 12 wu (was 24); every other knob unchanged.
+#define VERSION 38   /* v38 (user 2026-10-22; v36 was reserved for it, 47's Balanced took v37): AGE 0..99 (0 = OFF) in its own byte 320 (the blob grows from 320 to 321 bytes: a VMU file is 512 byte
+                      * blocks, so it stays one block); it replaces v35's CHEST MOTION OFF / NORMAL / HIGH (bits 1-2 of byte 319): v35-37 OFF -> 0, NORMAL -> 30 (the default), HIGH -> 99;
+                      * a v30-34 ON -> 30, OFF -> 0; older saves 30. Bits 1-2 of byte 319 are no longer written.
+                      * v37 (user 2026-10-22): BALANCED = OBJECT DISTANCE 16 wu (was 24), OBJECT SHADOWS FAIRY (was FOGGY HILL), REFLECTION DISTANCE 12 wu (was 24); every other knob unchanged.
                       * A save that is EXACTLY the old Balanced (all three old values, every other QUALITY knob equal) loads as the new Balanced; any other mix keeps its values (reads CUSTOM
-                      * as before). Bytes unchanged. (v36 is f2's AGE byte.)
+                      * as before). Bytes unchanged. (v38 is the AGE byte.)
                       * v35 (user 2026-10-22): CHEST MOTION OFF / NORMAL / HIGH in bits 1-2 of byte 319 (ARMOUR DETAIL bit 0, FRAME RATE bit 7); a v30-34 ON
                       * (bit 1) reads HIGH, OFF reads OFF; before v30 HIGH (not a QUALITY knob: no preset changes).
                       * v34 (user 2026-10-22): FRAME RATE, bit 7 of byte 319 (0 = 30 CAP, 1 = UNCAPPED); every older save has the bit clear and loads as 30 CAP, which is also what an older build
@@ -222,14 +225,15 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[VIDEO_MORE_AT + 12] = (uint8_t)m->video.object_shadows;
     out[VIDEO_MORE_AT + 13] = (uint8_t)m->video.reflection_distance;
     out[VIDEO_MORE_AT + 14] = (uint8_t)m->video.object_distance;
-    out[VIDEO_MORE_AT + 15] = (uint8_t)((m->video.armour_detail != 0) | (m->video.chest_motion & 3) << 1 | (m->video.frame_rate != 0) << 7);   /* bit 0 ARMOUR DETAIL, bits 1-2 CHEST MOTION (v35; bit 1 on / off in v30-34), bit 7 FRAME RATE UNCAPPED (v34) */
+    out[VIDEO_MORE_AT + 15] = (uint8_t)((m->video.armour_detail != 0) | (m->video.frame_rate != 0) << 7);
+    out[SETTINGS_SIZE_V35] = (uint8_t)(m->video.age < 0 ? 0 : m->video.age > VIDEO_AGE_MAX ? VIDEO_AGE_MAX : m->video.age);   /* v38: AGE */   /* bit 0 ARMOUR DETAIL, bits 1-2 CHEST MOTION (v35; bit 1 on / off in v30-34), bit 7 FRAME RATE UNCAPPED (v34) */
 }
 
 int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     if (!data || size < 16 || memcmp(data, "HALO", 4) || data[4] < 1 || data[4] > VERSION)
         return -1;
     int version = data[4];
-    if (version >= 2 && size < SETTINGS_SIZE) return -1;   /* versions 2 to 4 share the 320 byte blob */
+    if (version >= 2 && size < (version >= 38 ? (size_t)SETTINGS_SIZE : (size_t)SETTINGS_SIZE_V35)) return -1;   /* versions 2 to 4 share the 320 byte blob */
     m->music_enabled = data[5];
     m->music_volume = data[6];
     m->effects_enabled = data[7];
@@ -278,9 +282,10 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         if (version >= 19) {
             m->video.armour_detail = data[VIDEO_MORE_AT + 15] & 1;
             m->video.frame_rate = version >= 34 ? (data[VIDEO_MORE_AT + 15] >> 7) & 1 : VIDEO_FPS_CAP30;   /* before v34 the bit did not exist: 30 CAP */
-            m->video.chest_motion = version >= 35 ? (data[VIDEO_MORE_AT + 15] >> 1) & 3   /* OFF / NORMAL / HIGH */
-                                  : version >= 30 ? ((data[VIDEO_MORE_AT + 15] >> 1) & 1 ? VIDEO_CHEST_HIGH : VIDEO_CHEST_OFF)   /* v30-34 on / off: ON is HIGH */
-                                  : VIDEO_CHEST_HIGH;   /* before v30 the bits did not exist: HIGH */
+            m->video.age = version >= 38 ? data[SETTINGS_SIZE_V35]   /* its own byte */
+                         : version >= 35 ? (((data[VIDEO_MORE_AT + 15] >> 1) & 3) == 0 ? VIDEO_AGE_OFF : ((data[VIDEO_MORE_AT + 15] >> 1) & 3) == 1 ? VIDEO_AGE_DEFAULT : VIDEO_AGE_MAX)   /* v35 OFF -> 0 / NORMAL -> 30 / HIGH -> 99 */
+                         : version >= 30 ? ((data[VIDEO_MORE_AT + 15] >> 1) & 1 ? VIDEO_AGE_DEFAULT : VIDEO_AGE_OFF)   /* v30-34 on / off */
+                         : VIDEO_AGE_DEFAULT;   /* before v30 the bits did not exist */
         }
         if (version >= 18)   /* older saves keep the defaults (menu_init) */
             for (int i = 0; i < VMU_SLOTS; i++) m->vmu_screen[i] = (data[VIDEO_MORE_AT + 9 + i / 2] >> (4 * (i & 1))) & 15;

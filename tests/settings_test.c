@@ -79,7 +79,7 @@ int main(void) {
     a.video.object_lighting = VIDEO_LIGHTING_SIMPLE; a.video.object_shadows = 3; a.video.reflection_distance = 5; a.video.object_distance = 4;
     a.video.armour_detail = 0;
     settings_pack(&a, blob);
-    assert(blob[4] == 37 && blob[318] == 4 && blob[319] == 4 &&   /* CHEST MOTION HIGH in bits 1-2 (v35) */
+    assert(blob[4] == 38 && blob[318] == 4 && blob[319] == 0 && blob[320] == VIDEO_AGE_DEFAULT &&   /* AGE has its own byte (v38), byte 319 holds armour detail 0 and frame rate 0 */
            blob[304] == 30 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
            blob[310] == VIDEO_REFL_BASIC && blob[311] == VIDEO_REFL_OFF && blob[312] == VIDEO_REFL_FULL && blob[313] == 0x10 && blob[314] == 0x32 &&   /* the default VMU screens, a nibble each */
            blob[315] == VIDEO_LIGHTING_SIMPLE && blob[316] == 3 && blob[317] == 5);
@@ -292,10 +292,10 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 0);
     blob[12] = 1;
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == 1);
-    blob[4] = 38;
+    blob[4] = 39;
     assert(settings_unpack(&b, blob, sizeof(blob)) == -1);   /* a newer version is refused */
     blob[4] = 2;
-    assert(settings_unpack(&b, blob, SETTINGS_SIZE - 1) == -1);
+    assert(settings_unpack(&b, blob, SETTINGS_SIZE_V35 - 1) == -1);
     /* Version 19: ARMOUR DETAIL (byte 319). A version 18 save that was a preset takes that preset's (Performance off, Balanced on), a hand-picked
      * mix the default (ON); byte 319 is not read before v19. */
     menu_init(&a);
@@ -512,7 +512,7 @@ int main(void) {
     a.video.object_shadows = VIDEO_SHADOW_SOFT_FULL;
     settings_pack(&a, blob);
     menu_init(&b);
-    assert(blob[4] == 37 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);   /* Balanced is FAIRY since v37: FOGGY HILL is a hand pick */
+    assert(blob[4] == 38 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);   /* Balanced is FAIRY since v37: FOGGY HILL is a hand pick */
     a.video.object_shadows = VIDEO_SHADOW_SOFT_LIGHT;
     settings_pack(&a, blob);
     menu_init(&b);
@@ -521,7 +521,7 @@ int main(void) {
     a.video.object_shadows = VIDEO_SHADOW_WORLD_SERIES;
     settings_pack(&a, blob);
     menu_init(&b);
-    assert(blob[4] == 37 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_WORLD_SERIES && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
+    assert(blob[4] == 38 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_WORLD_SERIES && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
     video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
     settings_pack(&a, blob);
     menu_init(&b);
@@ -547,45 +547,54 @@ int main(void) {
             assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM && b.video.object_shadows == video_shadow_kept[v28_shadows[pr]]);   /* SOFT LIMBS: deprecated, FOGGY HILL (v31) */
         }
     }
-    /* Version 30 (user 2026-10-22): CHEST MOTION on / off in bit 1 of byte 319 (bit 0 ARMOUR DETAIL); version 35: OFF / NORMAL / HIGH in bits 1-2 (bit 7 is
-     * v34's FRAME RATE: no collision). A v30-34 ON reads HIGH, OFF reads OFF; a v19-29 save (no bit) reads HIGH whatever the byte holds; no preset changes. */
+    /* Version 30: CHEST MOTION on / off, bit 1 of byte 319; version 35: OFF / NORMAL / HIGH in bits 1-2; version 38 (user 2026-10-22; v36 was reserved for it, 47's Balanced took v37): AGE 0..99 in its own byte 320
+     * (the blob is 321 bytes now; older saves are 320). A v38 save is read from byte 320; v35-37 OFF -> 0, NORMAL -> 30, HIGH -> 99; a v30-34 ON -> 30, OFF -> 0; older -> 30. */
     {
         menu_init(&a);
-        assert(a.video.chest_motion == VIDEO_CHEST_HIGH);
+        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 30 && SETTINGS_SIZE == 321 && SETTINGS_SIZE_V35 == 320);
         for (int fr = 0; fr < 2; fr++)
-            for (int c = 0; c < VIDEO_CHEST_COUNT; c++)
-                for (int arm = 0; arm < 2; arm++) {
-                    a.video.armour_detail = arm; a.video.chest_motion = c; a.video.frame_rate = fr;
-                    settings_pack(&a, blob);
-                    assert(blob[4] == 37 && blob[319] == (arm | c << 1 | fr << 7));
-                    menu_init(&b); b.video.chest_motion = -1;
-                    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.chest_motion == c && b.video.armour_detail == arm && b.video.frame_rate == fr);
-                }
-        a.video.frame_rate = VIDEO_FPS_CAP30;
-        for (int old = 30; old < 35; old++) {   /* the v30-34 bit: ON is HIGH, OFF is OFF */
+            for (int age = 0; age <= VIDEO_AGE_MAX; age++) {
+                a.video.armour_detail = age & 1; a.video.age = age; a.video.frame_rate = fr;
+                settings_pack(&a, blob);
+                assert(blob[4] == 38 && blob[320] == age && blob[319] == ((age & 1) | fr << 7));   /* bits 1-2 of byte 319 are no longer written */
+                menu_init(&b); b.video.age = -1;
+                assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.age == age && b.video.armour_detail == (age & 1) && b.video.frame_rate == fr);
+            }
+        a.video.frame_rate = VIDEO_FPS_CAP30; a.video.armour_detail = 1;
+        a.video.age = 42; settings_pack(&a, blob);
+        assert(settings_unpack(&b, blob, SETTINGS_SIZE_V35) == -1);   /* a v38 blob needs its byte */
+        blob[320] = 200; menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.age == VIDEO_AGE_MAX);   /* clamped */
+        for (int ver = 35; ver <= 37; ver++)   /* v35-37 (320 bytes): OFF / NORMAL / HIGH in bits 1-2 */
+            for (int bits = 0; bits < 4; bits++) {
+                blob[4] = (uint8_t)ver; blob[319] = (uint8_t)(1 | bits << 1);
+                menu_init(&b); b.video.age = 5;
+                assert(settings_unpack(&b, blob, SETTINGS_SIZE_V35) == 0 && b.video.age == (bits == 0 ? VIDEO_AGE_OFF : bits == 1 ? 30 : 99) && b.video.armour_detail == 1);   /* a 320 byte save loads */
+            }
+        for (int old = 30; old < 35; old++) {   /* the v30-34 bit: ON is the default 30, OFF is 0 */
             blob[4] = (uint8_t)old; blob[319] = 3;
-            menu_init(&b); b.video.chest_motion = 0;
-            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.chest_motion == VIDEO_CHEST_HIGH && b.video.armour_detail == 1);
+            menu_init(&b); b.video.age = 0;
+            assert(settings_unpack(&b, blob, SETTINGS_SIZE_V35) == 0 && b.video.age == VIDEO_AGE_DEFAULT && b.video.armour_detail == 1);
             blob[319] = 1;
             menu_init(&b);
-            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.chest_motion == VIDEO_CHEST_OFF);
+            assert(settings_unpack(&b, blob, SETTINGS_SIZE_V35) == 0 && b.video.age == VIDEO_AGE_OFF);
             blob[319] = 1 | 2 << 1;   /* bit 2 meant nothing then: ON only from bit 1 */
             menu_init(&b);
-            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.chest_motion == VIDEO_CHEST_OFF);
+            assert(settings_unpack(&b, blob, SETTINGS_SIZE_V35) == 0 && b.video.age == VIDEO_AGE_OFF);
         }
-        for (int old = 19; old < 30; old++) {   /* a save from before the bit: HIGH, armour detail as stored */
+        for (int old = 19; old < 30; old++) {   /* a save from before the bit: 30, armour detail as stored */
             blob[4] = (uint8_t)old; blob[319] = 1;
-            menu_init(&b); b.video.chest_motion = 0;
-            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.chest_motion == VIDEO_CHEST_HIGH && b.video.armour_detail == 1);
+            menu_init(&b); b.video.age = 0;
+            assert(settings_unpack(&b, blob, SETTINGS_SIZE_V35) == 0 && b.video.age == VIDEO_AGE_DEFAULT && b.video.armour_detail == 1);
         }
         blob[4] = 18;   /* and before v19 the byte is not read at all */
-        menu_init(&b); b.video.chest_motion = 0;
-        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.chest_motion == 0);
+        menu_init(&b); b.video.age = 0;
+        assert(settings_unpack(&b, blob, SETTINGS_SIZE_V35) == 0 && b.video.age == 0);
         for (int pr = 0; pr < VIDEO_PRESETS; pr++)   /* no preset moves it, and it never makes a preset read CUSTOM */
-            for (int c = 0; c < VIDEO_CHEST_COUNT; c++) {
+            for (int age = 0; age <= VIDEO_AGE_MAX; age += 11) {
                 menu_init(&a);
                 video_apply_preset(&a.video, pr);
-                a.video.chest_motion = c;
+                a.video.age = age;
                 assert(video_preset_of(&a.video) == pr);
             }
     }
@@ -633,7 +642,7 @@ int main(void) {
             menu_init(&a);
             a.video.widescreen = shape;
             settings_pack(&a, blob);
-            assert(blob[4] == 37 && blob[11] == shape);
+            assert(blob[4] == 38 && blob[11] == shape);
             menu_init(&b);
             assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.widescreen == shape);
         }
@@ -661,11 +670,11 @@ int main(void) {
         assert(a.video.frame_rate == VIDEO_FPS_CAP30);
         settings_pack(&a, blob);
         assert(!(blob[319] & 0x80));
-        a.video.frame_rate = VIDEO_FPS_UNCAPPED; a.video.chest_motion = 0; a.video.armour_detail = 1;
+        a.video.frame_rate = VIDEO_FPS_UNCAPPED; a.video.age = 0; a.video.armour_detail = 1;
         settings_pack(&a, blob);
-        assert(blob[319] == 0x81 && blob[4] == 37);   /* armour detail bit 0, uncapped bit 7, chest motion clear */
+        assert(blob[319] == 0x81 && blob[4] == 38);   /* armour detail bit 0, uncapped bit 7, chest motion clear */
         menu_init(&b);
-        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.frame_rate == VIDEO_FPS_UNCAPPED && !b.video.chest_motion && b.video.armour_detail);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.frame_rate == VIDEO_FPS_UNCAPPED && !b.video.age && b.video.armour_detail);
         for (int old = 2; old <= 33; old++) {   /* an older version never has the bit: whatever the byte holds, 30 CAP */
             blob[4] = (uint8_t)old; blob[319] |= 0x80;
             menu_init(&b);

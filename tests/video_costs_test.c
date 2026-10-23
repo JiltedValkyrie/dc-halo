@@ -27,7 +27,7 @@ int main(void) {
             CHECK(!video_cost_value(row, n, &c) && !video_cost_value(row, -1, &c));
         }
     CHECK(listed == 15);   /* the rows with a figure; QUALITY, SCREEN SHAPE, HUD MARGIN, RESTORE DEFAULTS, CHEST MOTION, FLASHLIGHT, ARMOUR DETAIL have none */
-    { video_cost_t c; CHECK(!video_cost_value(VROW_CHEST_MOTION, 0, &c) && !video_cost_value(VROW_QUALITY, 0, &c) && !video_cost_value(VROW_FLASHLIGHT, 0, &c)); }
+    { video_cost_t c; CHECK(!video_cost_value(VROW_AGE, 0, &c) && !video_cost_value(VROW_QUALITY, 0, &c) && !video_cost_value(VROW_FLASHLIGHT, 0, &c)); }
 
     /* the distance rows are their area rule */
     for (int i = 0; i < VIDEO_DRAW_COUNT; i++) {
@@ -73,7 +73,7 @@ int main(void) {
         v.object_shadows = VIDEO_SHADOW_SOFT; CHECK(video_cost_of(&v, VROW_OBJECT_SHADOWS, &c) && c.cpu == 2 && c.gpu == 0);   /* a deprecated value reads as FOGGY HILL */
         v.reflection_environment = VIDEO_WALL_GLASS; CHECK(video_cost_of(&v, VROW_WALL_REFLECTIONS, &c) && c.cpu == 1);
         v.anti_aliasing = VIDEO_AA_2X; CHECK(video_cost_of(&v, VROW_ANTI_ALIASING, &c) && c.gpu == 4 && c.vram == 4);
-        CHECK(!video_cost_of(&v, VROW_CHEST_MOTION, &c));
+        CHECK(!video_cost_of(&v, VROW_AGE, &c));
     }
     puts("video_costs_test: ok");
     return 0;
