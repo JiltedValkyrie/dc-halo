@@ -11,6 +11,7 @@
 #include "bsp_xform.h"   /* bsp_vertex, XF_STRIDE, GUARD, outcode_k, pack_rgb and the chunk transform loops */
 #include "hud_game.h"
 #include "texcap.h"
+#include "frame_pace.h"
 #include "hero512.h"
 #include "aim_tags.h"
 #include "ai.h"
@@ -541,6 +542,7 @@ static int screen_low;   /* the 320x240 video mode is active */
  * 640x480 reference (320, or 384). 2X anti-aliasing is off there (menu.c video_wide_fix), so rscale_x is 1. A map that cannot fit the smaller texture pool
  * falls back to 640x480 for the rest of the level_view (wide_forced_off; load_assets' result below). */
 static int screen_wide;
+static unsigned frame_interval = FRAME_PACE_CAP30;   /* vblanks per presented frame: the FRAME RATE row (video_apply_options), frame_pace.h */
 #ifndef WIDE_TEXCAP
 #define WIDE_TEXCAP 1   /* 768x480 caps textures as the Performance preset does (texcap.h): 1379 KB of pool, the HUD sprites alone take about 800 KB of it */
 #endif
@@ -11992,6 +11994,7 @@ static void video_apply_options(const video_t *video) {
         if (screen_wide && shape == VIDEO_SHAPE_43) shape = VIDEO_SHAPE_1610;
         xsq = video_xsq(res, shape);
     }
+    frame_interval = frame_pace_interval(video ? video->frame_rate : VIDEO_FPS_CAP30);   /* 30 CAP: a frame every second vblank (OpenCE's throttle, main.c:2500-2506); UNCAPPED: every vblank */
     hud_game_set_margin(video ? video->hud_margin : HUD_MARGIN_DEFAULT);
     hud_set_aspect(xsq);
     scenery_option = video_option(video ? video->draw_distance : -1, VIDEO_DRAW_COUNT, VIDEO_DRAW_DEFAULT);
@@ -12914,6 +12917,7 @@ static void render_world(void) {
     last_frame_tris = frame_triangles;
     if (last_frame_tris > ACTOR_TRIS_ON) { actor_tris_low = 1; actor_tris_calm = 0; }
     else if (actor_tris_low && last_frame_tris < ACTOR_TRIS_OFF && ++actor_tris_calm >= ACTOR_LOW_HOLD) actor_tris_low = 0;
+    frame_pace_wait(frame_interval);   /* the lists are built: idle out the rest of the frame's vblanks (30 CAP) before the render starts */
     PROFILE_JOB(FP_PRESENT, pvr_scene_finish());
     if(campaign_mode && show_stats) sample_resource_peaks();   /* mallinfo walks the free list: only when an overlay shows it (BSP loads sample too) */
     {   /* VMU screens (SETTINGS / VMU SCREENS): twice a second is plenty, maple writes are slow */
@@ -19548,6 +19552,7 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
     if (picker) gallery_picker_draw(tab, sub, list, count, row, timer_ms_gettime64());
     else gallery_hud_draw(label, back, map, timer_ms_gettime64());
     pvr_list_finish();
+    frame_pace_wait(FRAME_PACE_CAP30);   /* DREAMCAST MAGIC is locked to 30 fps, whatever FRAME RATE says (the user, 2026-10-22) */
     pvr_scene_finish();
 }
 
@@ -19642,6 +19647,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
         float dt = (float)(now - last) * 0.001f;
         last = now;
         if (dt > 0.1f) dt = 0.1f;
+        dt = frame_pace_dt(FRAME_PACE_CAP30, dt);   /* locked to 30 fps: the clip, spring and camera step at exactly 1/30 s (frame_pace.h) */
         gallery_music_tick();
         int have = 0;
         const unsigned menu_in = controls_dc_menu_input(&have);

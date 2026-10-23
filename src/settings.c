@@ -1,7 +1,9 @@
 #include "settings.h"
 #include <string.h>
 
-#define VERSION 32   /* v32 (user 2026-10-22): SCREEN SHAPE in byte 11 (VIDEO_SHAPE_*: 0 4:3, 1 16:10, 2 16:9; before it 0 off, 1 on): an older save with the byte set loads as 16:9, a clear byte as 4:3. Byte 12 may now
+#define VERSION 34   /* v34 (user 2026-10-22): FRAME RATE, bit 7 of byte 319 (0 = 30 CAP, 1 = UNCAPPED); every older save has the bit clear and loads as 30 CAP, which is also what an older build
+                      * should read: the default is the 30 CAP for everyone (the game was free-running before, vblank-limited to 60), no migration step. v33 is the chest motion rows' (not in this file yet).
+                      * v32 (user 2026-10-22): SCREEN SHAPE in byte 11 (VIDEO_SHAPE_*: 0 4:3, 1 16:10, 2 16:9; before it 0 off, 1 on): an older save with the byte set loads as 16:9, a clear byte as 4:3. Byte 12 may now
                       * hold 2 = EXPERIMENTAL 768x480 (VIDEO_RES_WIDE; menu_sanitize turns 2X anti-aliasing off and 4:3 into 16:10 with it).
                       * v31 (user 2026-10-22): OBJECT SHADOWS renamed (ITALIAN, FAIRY, HEDGEHOG (LOW) / (MED) / (HIGH), FOGGY HILL, WORLD SERIES); 4 / 8 blobs and
                       * 16 + SOFT / FULL LIMBS deprecated (menu.h video_shadow_kept: ITALIAN / FOGGY HILL); Performance FOGGY HILL (was 16 + SOFT LIMBS: old_preset_values); bytes unchanged.
@@ -215,7 +217,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[VIDEO_MORE_AT + 12] = (uint8_t)m->video.object_shadows;
     out[VIDEO_MORE_AT + 13] = (uint8_t)m->video.reflection_distance;
     out[VIDEO_MORE_AT + 14] = (uint8_t)m->video.object_distance;
-    out[VIDEO_MORE_AT + 15] = (uint8_t)((m->video.armour_detail != 0) | (m->video.chest_motion != 0) << 1);   /* bit 0 ARMOUR DETAIL, bit 1 CHEST MOTION (v30) */
+    out[VIDEO_MORE_AT + 15] = (uint8_t)((m->video.armour_detail != 0) | (m->video.chest_motion != 0) << 1 | (m->video.frame_rate != 0) << 7);   /* bit 0 ARMOUR DETAIL, bit 1 CHEST MOTION (v30), bit 7 FRAME RATE UNCAPPED (v34) */
 }
 
 int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
@@ -270,6 +272,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
             m->video.object_distance = data[VIDEO_MORE_AT + 14];
         if (version >= 19) {
             m->video.armour_detail = data[VIDEO_MORE_AT + 15] & 1;
+            m->video.frame_rate = version >= 34 ? (data[VIDEO_MORE_AT + 15] >> 7) & 1 : VIDEO_FPS_CAP30;   /* before v34 the bit did not exist: 30 CAP */
             m->video.chest_motion = version >= 30 ? (data[VIDEO_MORE_AT + 15] >> 1) & 1 : 1;   /* before v30 the bit did not exist: ON */
         }
         if (version >= 18)   /* older saves keep the defaults (menu_init) */
