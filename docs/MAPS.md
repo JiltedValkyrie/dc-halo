@@ -95,6 +95,7 @@ The port does the same:
   earlier ones (00.sky, then land, clouds, rings).
 - The screen clears to the sky tag's outdoor fog colour (black when the cluster has no sky).
 - One sky is resident at a time and reloads when the cluster's sky changes.
+- Depth (`src/sky_depth.h`, 2026-10-23): the sky is submitted at 1/w 2e-7 .. 1e-4 and `pvr_set_zclip(1e-9)` puts the background plane below it. Before, the 1/w was 1e-12 .. 1e-9, below the PVR background plane (KOS zclip 0.0001, bg polygon z FLT_EPSILON): an emulator that ignores that depth showed the sky, the console showed only the background colour. DEBUG INFO VERBOSE has a SKY row; L + R in the pause menu swap safe / legacy depth live; the serial line `SKY:` logs each load.
 - a10 keeps its hand-tuned space backdrop.
 - A sun corona (`src/sun_glow.h`) sits on the sky light: OpenCE's Euler direction and the lens tag's 20 degree cutoff, one additive disc. Opaque world depth hides it. Skies with no small sun (c10 swamp, c20, d20 exterior) draw none.
 

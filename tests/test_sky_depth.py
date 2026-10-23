@@ -1,0 +1,30 @@
+"""Source pins for the sky depth fix and the planar fog gate (2026-10-23); the numbers are in sky_depth_test.c."""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+LEVEL = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
+
+
+class SkyDepthPins(unittest.TestCase):
+    def test_sky_goes_through_sky_depth(self):
+        self.assertIn("sky_depth(depth, sky_depth_legacy)", LEVEL)   # space_emit: every mesh / planet / glow triangle
+        self.assertIn("sky_depth(z, sky_depth_legacy)", LEVEL)       # space_quad: the a10 fallback strips
+
+    def test_zclip_set_after_pvr_init(self):
+        i = LEVEL.index("pvr_init(&p);")
+        self.assertIn("pvr_set_zclip(sky_zclip(sky_depth_legacy))", LEVEL[i:i + 200])
+
+    def test_planar_fog_only_fidelity_and_up(self):
+        i = LEVEL.index("const int has = sky_cluster")
+        self.assertIn("hero_tier >= MODEL_TIER_FIDELITY", LEVEL[i:i + 250])
+
+    def test_docs_say_it(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        controls = (ROOT / "docs" / "CONTROLS.md").read_text(encoding="utf-8")
+        self.assertIn("High and Super high only (Fidelity and Xtreme)", readme)
+        self.assertIn("planar fog", controls)
+
+
+if __name__ == "__main__":
+    unittest.main()
