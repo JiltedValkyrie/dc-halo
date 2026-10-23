@@ -62,7 +62,7 @@ class RenumberTests(unittest.TestCase):
         cat = bg.catalog()
         self.assertEqual(len(cat), 58)
         ready = [e["label"] for e in cat if (e["label"] in bg.READY or e["tab"] in bg.READY_TABS) and e["label"] not in bg.DEFERRED]
-        self.assertEqual(len(ready), 33)   # 23 characters (G1b) + the 10 vehicles (G1c); weapons, props and the ring wait
+        self.assertEqual(len(ready), 58)   # 23 characters + the ring (G1b), 10 vehicles (G1c), 13 weapons and 11 props (G1d): the whole catalog
         self.assertEqual(sum(1 for e in cat if e["tab"] == "VEHICLES" and e["label"] in ready), 10)
         self.assertEqual([e["index"] for e in cat], list(range(58)))
         self.assertIn("CORTANA", [e["label"] for e in cat])
@@ -82,7 +82,9 @@ class RenumberTests(unittest.TestCase):
         load = load[:load.index("\n}\n")]
         self.assertIn("gallery_name_override = NULL;", load)   # off again before anything else loads
         self.assertIn("gallery_row_of(index)", load)
-        self.assertEqual((bg.ROW_ANIMS, bg.ROW_START_FIRST, bg.ROW_HIDDEN), (1, 2, 4))
+        self.assertEqual((bg.ROW_ANIMS, bg.ROW_START_FIRST, bg.ROW_HIDDEN, bg.ROW_BUMP), (1, 2, 4, 8))
+        self.assertIn("NO BUMP MAP EXISTS FOR THIS MODEL ON THE XBOX", LEVEL)
+        self.assertIn("GALLERY_ROW_BUMP", LEVEL)
         self.assertIn("GALLERY_ROW_START_FIRST) && !start && clips > 0", LEVEL)
         self.assertIn("flags & GALLERY_ROW_HIDDEN", LEVEL)
         self.assertIn("sizeof(gallery_var_t) == 48", LEVEL)

@@ -20,7 +20,7 @@ Every tag id the blob names is renumbered into the entry's own id space (LOCAL_B
 from different maps share one pak without colliding with the ids of the map the viewer opens for its backdrops.
 
 gallery.pak: 'DCGP' | version u32 (1) | count u32 | 32 bytes padding | count x row (ROW, 64 B) | sections, 32 B aligned.
-  row: catalog index u16, flags u16 (bit 0 has animations, bit 1 start on the first clip when the graph has no stand idle, bit 2 hidden: a row the viewer never lists or loads, catalog 0xFFFF; ROW_* below), model_tag u32 (local id), model_off u32, model_size u32, tex_off u32 (the 32 byte pak_texture rows
+  row: catalog index u16, flags u16 (bit 0 has animations, bit 1 start on the first clip when the graph has no stand idle, bit 2 hidden: a row the viewer never lists or loads, catalog 0xFFFF, bit 3 has a bump map; ROW_* below), model_tag u32 (local id), model_off u32, model_size u32, tex_off u32 (the 32 byte pak_texture rows
        of level.c, offsets absolute in this file), tex_count u32, anim_off u32 (DCAP table: count, then {key, offset, size} x count; offsets absolute),
        anim_count u32, source map u8, pad.
 Output: <out>/disc1/gallery.pak and <out>/disc2/gallery.pak (the same file: the whole gallery on both discs) and <out>/gallery.json (the per-entry report:
@@ -51,7 +51,7 @@ assert ROW.size == 64
 VAR = struct.Struct("<24s12B12x")   # 48 B colour variant: name, the four change colours rgb888 (white = none)
 assert VAR.size == 48
 MAX_VARIANTS = 8
-ROW_ANIMS, ROW_START_FIRST, ROW_HIDDEN = 1, 2, 4   # pak row flags (level.c GALLERY_ROW_*)
+ROW_ANIMS, ROW_START_FIRST, ROW_HIDDEN, ROW_BUMP = 1, 2, 4, 8   # pak row flags (level.c GALLERY_ROW_*); ROW_BUMP: the model has a bump map (66's H2 Chief), else HELP says none exists on the Xbox
 CC_COPY_DATA_INDEX = cbm.CC_COPY_DATA_INDEX
 TEX = struct.Struct("<IIIHHHBBBBH8x")   # pak_texture, 32 B (level.c)
 # catalog entries built from a package already in assets_build (the Halo 2 Cortana is not on the ISO): label -> (map, model tag path)
@@ -60,8 +60,8 @@ PAK_BUDGET_MB = 40               # the gallery pak may take this much of each di
 # who keeps the 16 bit maps when the pak is over budget: the tabs lose them in this order (props first); HEROES never
 DOWNGRADE_ORDER = {"PROPS": 0, "VEHICLES": 1, "WEAPONS": 2, "ENEMY": 3, "HUMANS": 4}
 READY = {"MASTER CHIEF", "CORTANA"}   # G1a
-READY_TABS = {"HEROES", "HUMANS", "ENEMY", "VEHICLES"}   # G1b the characters, G1c the vehicles; --all builds the whole catalog (weapons, props and the ring are not signed off yet)
-DEFERRED = {"HALO"}                  # the ring is G1d
+READY_TABS = {"HEROES", "HUMANS", "ENEMY", "VEHICLES", "WEAPONS", "PROPS"}   # G1b the characters, G1c the vehicles, G1d weapons, props and the ring: the whole catalog
+DEFERRED = set()
 _MAP = [None, None]
 
 
