@@ -151,6 +151,15 @@ class AnimationTests(unittest.TestCase):
         self.assertIn("#define GALLERY_BUMP_STRENGTH 0.65f", header)
         self.assertEqual(len(re.findall(r"bump_entry_of\[", function("gallery_bump_prepare"))), 2)
 
+    def test_chest_row_is_f2s_age_live(self):
+        gallery = function("level_gallery")
+        for text in ("gallery_age = gallery_age_next(gallery_age, ev.value, gallery_age_step(lr_held_ms));", "jig_set_age(gallery_age);", "gallery_age = vg.age;",
+                     "jig_set_age(video ? video->age : JIG_AGE_DEFAULT);", "age_row ? (INPUT_UP | INPUT_DOWN | INPUT_LEFT | INPUT_RIGHT)"):
+            self.assertIn(text, gallery, text)
+        self.assertIn('label_text = "CHEST"', function("gallery_hud_draw"))
+        self.assertIn("MORE > CHEST: AGE 0 (OFF) TO 99, HOLD FOR STEPS OF 5", function("gallery_help_draw"))
+        self.assertNotIn("gallery_age", (ROOT / "src/settings.c").read_text(encoding="utf-8"))   # the viewer's own: never saved
+
     def test_floor(self):
         """The FLOOR (user 2026-10-22): on by default, a flat disc at the bottom of the model's box, in the opaque list after the backdrop, only while the eye is
         above it, a MORE row that toggles it."""

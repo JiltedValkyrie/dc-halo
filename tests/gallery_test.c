@@ -278,11 +278,11 @@ int main(void) {
         ui.focus = 1;
         ui.row = 3;
         gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
-        CHECK(ui.more && gallery_ui_rows(&ui, 1, rows) == 5 + 9 && gallery_ui_rows(&ui, 2, rows) == 5 + 10, "MORE: 9 rows, 10 with a second music track");
+        CHECK(ui.more && gallery_ui_rows(&ui, 1, rows) == 5 + 10 && gallery_ui_rows(&ui, 2, rows) == 5 + 11, "MORE: 10 rows, 11 with a second music track");
         ui.variants = 1;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 9, "one colour is no choice: no COLOUR row");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 10, "one colour is no choice: no COLOUR row");
         ui.variants = 3;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 10 && rows[11] == GUI_ROW_COLOUR && rows[10] == GUI_ROW_SHADOW && rows[9] == GUI_ROW_FLOOR && rows[8] == GUI_ROW_LIGHTS && rows[7] == GUI_ROW_BACKDROP, "COLOUR joins MORE after SHADOW with two or more variants");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 11 && rows[12] == GUI_ROW_COLOUR && rows[11] == GUI_ROW_AGE && rows[10] == GUI_ROW_SHADOW && rows[9] == GUI_ROW_FLOOR && rows[8] == GUI_ROW_LIGHTS && rows[7] == GUI_ROW_BACKDROP, "COLOUR joins MORE after SHADOW with two or more variants");
         ui.row = 8;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_LIGHTS, "right on LIGHTS");
         ui.row = 9;
@@ -290,6 +290,10 @@ int main(void) {
         ui.row = 10;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_SHADOW, "right on SHADOW");
         ui.row = 11;
+        CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_AGE, "right on CHEST");
+        ev = gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
+        CHECK(ev.act == GUI_AGE && ev.value == 0, "A on CHEST toggles (value 0)");
+        ui.row = 12;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_COLOUR, "right on COLOUR");
         ev = gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1);
         CHECK(ev.act == GUI_COLOUR && ev.value == -1, "left on COLOUR");
@@ -313,6 +317,8 @@ int main(void) {
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_FLOOR, "A on FLOOR");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* SHADOW */
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_SHADOW, "A on SHADOW");
+        gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* CHEST */
+        CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_AGE, "A on CHEST");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* CAMERA (no MUSIC row with one track) */
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_CAMERA, "A on RESET CAMERA");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* HELP */
@@ -410,11 +416,11 @@ int main(void) {
         ui.focus = 1;
         ui.row = 3;
         gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
-        CHECK(ui.more && gallery_ui_rows(&ui, 1, rows) == 5 + 9 && gallery_ui_rows(&ui, 2, rows) == 5 + 10, "MORE: 9 rows, 10 with a second music track");
+        CHECK(ui.more && gallery_ui_rows(&ui, 1, rows) == 5 + 10 && gallery_ui_rows(&ui, 2, rows) == 5 + 11, "MORE: 10 rows, 11 with a second music track");
         ui.variants = 1;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 9, "one colour is no choice: no COLOUR row");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 10, "one colour is no choice: no COLOUR row");
         ui.variants = 3;
-        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 10 && rows[11] == GUI_ROW_COLOUR && rows[10] == GUI_ROW_SHADOW && rows[9] == GUI_ROW_FLOOR && rows[8] == GUI_ROW_LIGHTS && rows[7] == GUI_ROW_BACKDROP, "COLOUR joins MORE after SHADOW with two or more variants");
+        CHECK(gallery_ui_rows(&ui, 1, rows) == 5 + 11 && rows[12] == GUI_ROW_COLOUR && rows[11] == GUI_ROW_AGE && rows[10] == GUI_ROW_SHADOW && rows[9] == GUI_ROW_FLOOR && rows[8] == GUI_ROW_LIGHTS && rows[7] == GUI_ROW_BACKDROP, "COLOUR joins MORE after SHADOW with two or more variants");
         ui.row = 8;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_LIGHTS, "right on LIGHTS");
         ui.row = 9;
@@ -422,6 +428,10 @@ int main(void) {
         ui.row = 10;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_SHADOW, "right on SHADOW");
         ui.row = 11;
+        CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_AGE, "right on CHEST");
+        ev = gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1);
+        CHECK(ev.act == GUI_AGE && ev.value == 0, "A on CHEST toggles (value 0)");
+        ui.row = 12;
         CHECK(gallery_ui_nav(&ui, INPUT_RIGHT, 5, 1, 1).act == GUI_COLOUR, "right on COLOUR");
         ev = gallery_ui_nav(&ui, INPUT_LEFT, 5, 1, 1);
         CHECK(ev.act == GUI_COLOUR && ev.value == -1, "left on COLOUR");
@@ -445,6 +455,8 @@ int main(void) {
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_FLOOR, "A on FLOOR");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* SHADOW */
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_SHADOW, "A on SHADOW");
+        gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* CHEST */
+        CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_AGE, "A on CHEST");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* CAMERA (no MUSIC row with one track) */
         CHECK(gallery_ui_nav(&ui, INPUT_ACCEPT, 5, 1, 1).act == GUI_CAMERA, "A on RESET CAMERA");
         gallery_ui_nav(&ui, INPUT_DOWN, 5, 1, 1);   /* HELP */
@@ -648,6 +660,25 @@ int main(void) {
             const float a = (float)i * 0.0174533f, l[3] = { cosf(a) * 0.6f, sinf(a) * 0.6f, 0.8f };
             CHECK(gallery_bump_params(p0, p1, p2, t0, t1, t2, l, &pk) && (pk >> 24) + (pk >> 16 & 255u) == 255u, "K1 + K2 = 255 at %d degrees", i);
         }
+    }
+
+    /* CHEST (AGE): step 1, 5 after 0.7 s held, clamped 0..99, A toggles OFF / 30, the row text */
+    {
+        CHECK(gallery_age_step(0) == 1 && gallery_age_step(699) == 1 && gallery_age_step(700) == 5 && gallery_age_step(5000) == 5, "step 1, then 5 after 0.7 s");
+        CHECK(gallery_age_next(30, 1, 1) == 31 && gallery_age_next(30, -1, 1) == 29 && gallery_age_next(30, 1, 5) == 35 && gallery_age_next(30, -1, 5) == 25, "steps");
+        CHECK(gallery_age_next(98, 1, 5) == 99 && gallery_age_next(99, 1, 1) == 99 && gallery_age_next(2, -1, 5) == 0 && gallery_age_next(0, -1, 1) == 0, "clamped 0..99");
+        CHECK(gallery_age_next(30, 0, 1) == 0 && gallery_age_next(0, 0, 1) == 30 && gallery_age_next(77, 0, 5) == 0, "A toggles OFF and 30");
+        int a = 30;
+        for (int i = 0; i < 100; i++) a = gallery_age_next(a, 1, gallery_age_step((uint64_t)i * 110u));   /* held right for 11 s at the 110 ms repeat: reaches 99 and stays */
+        CHECK(a == 99, "walking up reaches the top (%d)", a);
+        char t[16];
+        gallery_age_text(0, t, sizeof(t));
+        CHECK(!strcmp(t, "OFF"), "0 reads OFF");
+        gallery_age_text(30, t, sizeof(t));
+        CHECK(!strcmp(t, "AGE 30"), "AGE 30");
+        gallery_age_text(120, t, sizeof(t));
+        CHECK(!strcmp(t, "AGE 99"), "capped text");
+        CHECK(GUI_AGE_MAX == VIDEO_AGE_MAX && GUI_AGE_DEFAULT == VIDEO_AGE_DEFAULT, "the same range and default as the menu's AGE");
     }
 
     if (failures) { printf("gallery_test: %d failures\n", failures); return 1; }
