@@ -47,7 +47,7 @@ class TwoVolumeTests(unittest.TestCase):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         prim = level[level.index("static inline void prim_world("):]
         prim = prim[:prim.index("\n}\n")]
-        for text in ("PVR_TA_CMD_MODIFIERMODE", "f.mode2_1 = f.mode2;", "f.mode3_1 = f.mode3;", "ta_mod2 = (uint8_t)two;"):
+        for text in ("PVR_TA_CMD_MODIFIERMODE", "f.mode2_1 = f.mode2;", "f.mode3_1 = f.mode3;", "ta_mod2 = (uint8_t)(two ? ((f.cmd & PVR_TA_CMD_TXRENABLE) ? 1 : 2) : 0);"):
             self.assertIn(text, prim)
         self.assertIn("#define pvr_prim(data, size) level_prim((data), (size))", level)
         self.assertIn("if ((*(const uint32_t *)data >> 29) != 7u) ta_mod2 = 0;", level)
@@ -57,6 +57,13 @@ class TwoVolumeTests(unittest.TestCase):
             self.assertIn("ta_vertex_inside(", body, fn)
         self.assertIn("chunk_strips(c, idx, cull, reject, SM_BASE, 1)", level)
         self.assertIn("if (m2) ta_vertex_inside(vu, vv, argb, oargb);", level)
+        # an UNTEXTURED receiver (the viewer's floor) is the 32 B pvr_vertex_pcm_t (KOS: argb0, argb1 in words 4-5), never the 64 B textured pair
+        self.assertIn("static inline __attribute__((always_inline)) void pcm_colours(pvr_vertex_t *d, uint32_t argb) {", level)
+        for fn in ("static inline __attribute__((always_inline)) void ta_vertex(", "static void emit("):
+            body = level[level.index(fn):]
+            body = body[:body.index("\n}\n")]
+            self.assertIn("if (ta_mod2 == 2) pcm_colours(", body, fn)
+            self.assertIn("ta_mod2 == 1", body, fn)
         self.assertIn("t->vl -= m2 ? 2 : 1;", level)
         self.assertIn("pvr_set_shadow_scale(!shadow_tint, sv_scale);", level)
         self.assertIn("shadow_tint = shadow_mesh_mode >= 2;", level)
@@ -67,6 +74,24 @@ class TwoVolumeTests(unittest.TestCase):
         row = next(line for line in readme.splitlines() if line.startswith("| Object shadows | off,"))
         self.assertIn("World Series (high)", row)
         self.assertIn("15,000", row)   # the floor's vertex budget in numbers
+
+
+class ViewerShadowReview(unittest.TestCase):
+    """The review of the viewer's shadow hooks (dc-halo-40, 940a821): FAIRY's feet in the bind pose and a vehicle entry's box."""
+
+    def test_fairy_feet_without_a_skin(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        body = level[level.index("static void fairy_capture("):]
+        body = body[:body.index("\n}\n")]
+        self.assertNotIn("if (!draw_ctx.skinned || !m->node_c", body)   # no skin is no longer no feet
+        self.assertIn("if (draw_ctx.skinned) {", body)
+        self.assertIn("pl->pos[a] + pl->scale * (r[a * 3] * c[0] + r[a * 3 + 1] * c[1] + r[a * 3 + 2] * c[2])", body)
+
+    def test_vehicle_entry_keeps_its_box_and_never_a_volume(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("gallery_vehicle = e->tab == GALLERY_TAB_VEHICLES;", level)
+        self.assertIn("(placements[q->placement].vehicle || (gallery_on && gallery_vehicle))", level)   # draw_shadows' box and draw_shadow_volumes' skip
+        self.assertIn("const int vehicle = pl->vehicle != 0 || (gallery_on && gallery_vehicle);", level)
 
 
 if __name__ == "__main__":
