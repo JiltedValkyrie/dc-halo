@@ -16,6 +16,10 @@ What it does, per catalog entry (the table in src/gallery.h):
   Package entries   (Cortana: the Halo 2 package, apply_preferred_models.py) the model blob and bitmaps already built into assets_build/<map>, the largest
                 entry of each tag (the 512 px twin included).
   Animations    the model's rig row and graph from assets_build/<map>/anims.pak (the viewer's clip list is that graph).
+  Halo 2 entry  (the Master Chief of the user's Halo 2 disc, her easter egg: H2_SOURCES) built by h2_chief.build_items from export/h2/maps (a missing
+                single_player_shared.map / mainmenu.map stops the build naming the extract commands): its row (row flags, the rig and its own graph of
+                three one-frame pose clips from the item's stats) and its HIDDEN rows (catalog 0xFFFF: his lower levels, the first-person arms and
+                body, the SMG's lower levels, on the disc for later mods and referenced by nothing).
 Every tag id the blob names is renumbered into the entry's own id space (LOCAL_BASE + n, fits the env record's 24 bit mask tag field), so entries built
 from different maps share one pak without colliding with the ids of the map the viewer opens for its backdrops.
 
@@ -23,6 +27,8 @@ gallery.pak: 'DCGP' | version u32 (1) | count u32 | 32 bytes padding | count x r
   row: catalog index u16, flags u16 (bit 0 has animations, bit 1 start on the first clip when the graph has no stand idle, bit 2 hidden: a row the viewer never lists or loads, catalog 0xFFFF, bit 3 has a bump map; ROW_* below), model_tag u32 (local id), model_off u32, model_size u32, tex_off u32 (the 32 byte pak_texture rows
        of level.c, offsets absolute in this file), tex_count u32, anim_off u32 (DCAP table: count, then {key, offset, size} x count; offsets absolute),
        anim_count u32, source map u8, pad.
+  texture row data index (TEX, last u8 but one): 0 the picture, 0xB0 the hero 512 twin, 0xC0-0xEF the tinted colour copies, 0xF0 the sheen mask,
+       0xF4 the BUMP texels of a ROW_BUMP entry's base map (FMT_BUMP, PVR S/R angles, twiddled, no mips: BUMP_DATA_INDEX; the H2 Chief's and his SMG's).
 Output: <out>/disc1/gallery.pak and <out>/disc2/gallery.pak (the same file: the whole gallery on both discs) and <out>/gallery.json (the per-entry report:
 geometry, each map, encoding, bytes). Default out: assets_build/gallery. Staged by build_a10.py (DISC_GALLERY=assets_build/gallery/disc1|disc2)."""
 import json
@@ -51,12 +57,14 @@ assert ROW.size == 64
 VAR = struct.Struct("<24s12B12x")   # 48 B colour variant: name, the four change colours rgb888 (white = none)
 assert VAR.size == 48
 MAX_VARIANTS = 8
+BUMP_DATA_INDEX = 0xF4           # a base map's bump texels (FMT_BUMP) under the same local id (level.c reads them for a ROW_BUMP entry)
+H2_SOURCES = {"characters\\masterchief_h2\\masterchief_h2"}   # catalog tags built by h2_chief.py from the user's Halo 2 maps (no Halo CE map holds them)
 ROW_ANIMS, ROW_START_FIRST, ROW_HIDDEN, ROW_BUMP = 1, 2, 4, 8   # pak row flags (level.c GALLERY_ROW_*); ROW_BUMP: the model has a bump map (66's H2 Chief), else HELP says none exists on the Xbox
 CC_COPY_DATA_INDEX = cbm.CC_COPY_DATA_INDEX
 TEX = struct.Struct("<IIIHHHBBBBH8x")   # pak_texture, 32 B (level.c)
 # catalog entries built from a package already in assets_build (the Halo 2 Cortana is not on the ISO): label -> (map, model tag path)
 PACKAGES = {"CORTANA": ("a10", "characters\\cortana\\cortana")}
-PAK_BUDGET_MB = 40               # the gallery pak may take this much of each disc (lead's ruling 2026-10-22: up to 40 MB per disc)
+PAK_BUDGET_MB = 42               # the gallery pak may take this much of each disc (lead's rulings 2026-10-22: up to 40 MB per disc, + 2 MB for the H2 Chief group)
 # who keeps the 16 bit maps when the pak is over budget: the tabs lose them in this order (props first); HEROES never
 DOWNGRADE_ORDER = {"PROPS": 0, "VEHICLES": 1, "WEAPONS": 2, "ENEMY": 3, "HUMANS": 4}
 READY = {"MASTER CHIEF", "CORTANA"}   # G1a
@@ -343,6 +351,27 @@ def anim_rows(assets, mapname, model_tag, ids):
     return [(ids.model, bytes(new)), (GRAPH_KEY | local_antr, graph)]
 
 
+def item_anim_rows(stats, assets, mapname, model_tag, ids):
+    """An item's own rig + graph (stats["anims"]: the H2 entry's, its graph's id given the entry's local id as anim_rows does), else the map's."""
+    if "anims" not in stats:
+        return anim_rows(assets, mapname, model_tag, ids)
+    own = dict(stats["anims"])
+    if not own:
+        return []
+    rig = bytearray(own["rig"])
+    local_antr = ids(struct.unpack_from("<I", rig, 4)[0] | 0x10000000) & 0xFFFFFF
+    struct.pack_into("<I", rig, 4, local_antr)
+    return [(ids.model, bytes(rig)), (GRAPH_KEY | local_antr, own["graph"])]
+
+
+def h2_items(entry):
+    """The H2 Chief's items: its catalog row first (the entry's index), then its hidden rows (catalog 0xFFFF)."""
+    import h2_chief
+    items = h2_chief.build_items()
+    first = items[0]
+    return [(dict(first[0], index=entry["index"], label=entry["label"]),) + tuple(first[1:])] + items[1:]
+
+
 # ---------------------------------------------------------------- the budget
 def estimate(items, chosen, assets):
     """Bytes of the pak the items would make with the chosen maps: models, maps, rigs, each distinct graph once."""
@@ -352,7 +381,7 @@ def estimate(items, chosen, assets):
         total += len(blob) + sum(len(e[8]) + 32 for e in maps.values()) + 256 + sum(len(e[8]) + 32 for e in stats.get("copies", {}).values())
         dummy = Ids(LOCAL_BASE)
         dummy.model = dummy(model_tag | 0x08000000) & 0xFFFFFF
-        for key, ablob in anim_rows(assets, mapname, model_tag, dummy):
+        for key, ablob in item_anim_rows(stats, assets, mapname, model_tag, dummy):
             if key & GRAPH_KEY:
                 digest = hashlib.sha1(ablob).hexdigest()
                 if digest not in graphs:
@@ -432,6 +461,8 @@ def main(argv):
         picked = [e for e in cat if (e["label"] in READY or e["tab"] in READY_TABS) and e["label"] not in DEFERRED]
     else:
         picked = [e for e in cat if not only or any(o.lower() == e["label"].lower() for o in only)]
+    h2_picked = [e for e in picked if e["tag"] in H2_SOURCES]
+    picked = [e for e in picked if e["tag"] not in H2_SOURCES]
     picked.sort(key=lambda e: 0 if e["label"] in PACKAGES else next((i for i in range(len(MAPS)) if e["maps"] >> i & 1), 0))   # map by map: one tag cache in memory
     body, rows, report = bytearray(), [], []
     graph_pool = {}   # sha1 of a graph blob -> its offset in body: entries that share a graph (the marines, the elites) store it once
@@ -450,6 +481,9 @@ def main(argv):
                             "--assets", str(assets), "--raw-budget", str(raw_budget)], check=True)
         for entry in picked:
             items.append(pickle.loads((Path(spool) / f"{entry['index']}.pkl").read_bytes()))
+    for entry in h2_picked:
+        print(f"  h2: {entry['label']}", flush=True)
+        items.extend(h2_items(entry))
     pak_budget = float(argv[argv.index("--pak-budget") + 1]) if "--pak-budget" in argv else PAK_BUDGET_MB
     items = spend_budget(items, pak_budget, assets)
     for entry, mapname, model_tag, blob, stats, maps, _upgrades in items:
@@ -459,9 +493,17 @@ def main(argv):
         # the pak_texture rows: the maps under their local ids
         tex_rows, tex_blobs, details = [], bytearray(), []
         for src, e in sorted(maps.items()):
+            if src in stats.get("bump_of", {}):
+                continue   # a bump map: below, under its base map's id
             _, ow, oh, side, height, fmt, flags, mips, data = e[:9]
             details.append(dict(tag=src, w=ow, h=oh, side=side, height=height, fmt=fmt, vq=bool(flags & cbm.F_VQ), mips=mips, bytes=len(data)))
             tex_rows.append((ids(src), ow, oh, side, height, fmt, flags, mips, len(tex_blobs), len(data), 0))
+            tex_blobs += data
+            pad32(tex_blobs)
+        for src, base in sorted(stats.get("bump_of", {}).items()):   # a ROW_BUMP entry: the bump texels under their base map's id at BUMP_DATA_INDEX
+            _, ow, oh, side, height, fmt, flags, mips, data = maps[src][:9]
+            details.append(dict(tag=src, bump_of=base, w=ow, h=oh, side=side, height=height, fmt=fmt, vq=False, mips=mips, bytes=len(data)))
+            tex_rows.append((ids(base), ow, oh, side, height, fmt, flags, mips, len(tex_blobs), len(data), BUMP_DATA_INDEX))
             tex_blobs += data
             pad32(tex_blobs)
         for (src, v), e in sorted(stats.get("copies", {}).items()):   # the tinted copies of a base map: the same tag at data index 0xC0 + the variant
@@ -469,7 +511,7 @@ def main(argv):
             tex_rows.append((ids(src), ow, oh, side, height, fmt, flags, mips, len(tex_blobs), len(data), CC_COPY_DATA_INDEX + v))
             tex_blobs += data
             pad32(tex_blobs)
-        arows = anim_rows(assets, mapname, model_tag, ids)
+        arows = item_anim_rows(stats, assets, mapname, model_tag, ids)
         # layout: model blob, texture table, texture data, animation table, animation data
         pad32(body)
         model_off = len(body)
@@ -515,7 +557,7 @@ def main(argv):
         var_off = len(body) if variants else 0
         for name, cols in variants:
             body += VAR.pack(name.encode("ascii", "replace"), *[v for c in cols for v in c])
-        rows.append(dict(catalog=entry["index"], flags=1 if arows else 0, model_tag=ids.model, model_off=model_off, model_size=len(local_blob),
+        rows.append(dict(catalog=entry["index"], flags=stats.get("row_flags", 1 if arows else 0), model_tag=ids.model, model_off=model_off, model_size=len(local_blob),
                          tex_off=tex_off, tex_count=len(tex_rows), anim_off=anim_off, anim_count=len(arows), map=MAPS.index(mapname),
                          var_off=var_off, var_count=len(variants)))
         report.append(dict(label=entry["label"], map=mapname, triangles=stats.get("triangles"), vertices=stats.get("vertices"), model_bytes=len(local_blob),
