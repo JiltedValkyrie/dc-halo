@@ -413,7 +413,7 @@ static inline void gallery_video_profile(video_t *out, const video_t *player) {
     v.object_lighting = VIDEO_LIGHTING_COUNT - 1;                             /* OBJECTS: ROOM + ALL LAMPS */
     v.object_shadows = VIDEO_SHADOW_COUNT - 1;                                /* OBJECTS: WORLD SERIES */
     v.armour_detail = 1;                                                      /* OBJECTS: ON */
-    v.chest_motion = 1;                                                       /* OBJECTS: ON */
+    v.chest_motion = VIDEO_CHEST_HIGH;                                        /* OBJECTS: CHEST MOTION HIGH (the lead, 2026-10-22) */
     v.frame_rate = VIDEO_FPS_CAP30;                                           /* DISPLAY: the viewer is locked to 30 whatever FRAME RATE says (level_gallery) */
     v.reflection_environment = video_wall_order[VIDEO_WALL_COUNT - 1];       /* REFLECTIONS: REAL MAP (the costliest, video_wall_order) */
     v.reflection_distance = VIDEO_REFLECTION_DISTANCE_COUNT - 1;              /* REFLECTIONS: 32 wu */

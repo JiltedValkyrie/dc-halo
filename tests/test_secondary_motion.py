@@ -1,8 +1,11 @@
-"""CHEST MOTION: Cortana's chest spring (src/secondary_motion.h, level.c jig_prepare / part_vertices jig, tools/assets/jiggle_weights.py, the VIDEO OBJECTS row).
-DEPARTURE, not OpenCE: the user's request 2026-10-22 ("Go full DOA2"), the lead approved a kill-switched spring on the Halo 2 Cortana only."""
+"""CHEST MOTION v2: Cortana's chest springs, OFF / NORMAL / HIGH (src/secondary_motion.h, level.c jig_prepare / part_vertices jig, tools/assets/jiggle_weights.py,
+the VIDEO OBJECTS row). DEPARTURE, not OpenCE: the user's request 2026-10-22 ("Go full DOA2", then "They BOUNCE and jiggle"), a kill-switched feature on the
+Halo 2 Cortana only."""
 import json
+import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -25,22 +28,25 @@ CORTANA = 390
 
 class HostTests(unittest.TestCase):
     def test_spring(self):
-        # energy decays and stays bounded, a start and a turn push the right way, paused freezes, a cut / NaN / clock back reseed, scale and frame rate do not change it
+        # the design's scenarios: the HIGH snap stop bounces about 40% of chest width, NORMAL a fraction; L / R independent; 3-5 bounces; soft limit; paused freezes;
+        # cut / NaN / clock back / gap reseed; scale and frame rate do not change it
         self.assertIn("secondary_motion_test: ok", build_and_run("secondary_motion_test.c", []))
 
     def test_the_look_is_named_constants_of_the_header_only(self):
         h = (ROOT / "src/secondary_motion.h").read_text(encoding="utf-8")
-        for name in ("JIG_FREQ_HZ", "JIG_ZETA", "JIG_GAIN_MOVE", "JIG_GAIN_TURN", "JIG_CAP_X", "JIG_CAP_Y", "JIG_CAP_Z", "JIG_SPEED_MAX_H", "JIG_AXIS_GAIN_X"):
+        names = ("JIG_FREQ_LZ", "JIG_FREQ_LY", "JIG_FREQ_LX", "JIG_FREQ_RZ", "JIG_FREQ_RY", "JIG_FREQ_RX", "JIG_ZETA_L", "JIG_ZETA_R", "JIG_AXIS_GAIN_X",
+                 "JIG_AXIS_GAIN_Y", "JIG_AXIS_GAIN_Z", "JIG_GAIN_NORMAL", "JIG_TURN_NORMAL", "JIG_LIMIT_NORMAL", "JIG_GAIN_HIGH", "JIG_TURN_HIGH", "JIG_LIMIT_HIGH",
+                 "JIG_CHEST_W")
+        for name in names:
             self.assertRegex(h, rf"#define {name} [0-9.]+f", name)
-        self.assertLessEqual(float(re.search(r"#define JIG_ZETA ([0-9.]+)f", h).group(1)), 0.2)   # springy: 3 to 5 visible bounces
-        caps = [float(re.search(rf"#define JIG_CAP_{a} ([0-9.]+)f", h).group(1)) for a in "XYZ"]
-        self.assertTrue(all(0.04 <= c <= 0.05 for c in caps), caps)   # 4 to 5 percent of her height (the lead's ruling)
+        for side in "LR":   # underdamped: 3 to 5 visible bounces
+            self.assertTrue(0.10 <= float(re.search(rf"#define JIG_ZETA_{side} ([0-9.]+)f", h).group(1)) <= 0.20)
+        self.assertNotEqual(re.search(r"#define JIG_FREQ_LZ ([0-9.]+)f", h).group(1), re.search(r"#define JIG_FREQ_RZ ([0-9.]+)f", h).group(1))   # not in lockstep
         self.assertIn("#define CORTANA_JIGGLE 1", h)
         self.assertIn("shz_vec3_cross", h)   # SH4ZAM first; the spring itself is scalar (SH4ZAM has no spring)
-        # no constant of the look is repeated outside the header
-        level = LEVEL
-        for name in ("JIG_FREQ_HZ", "JIG_ZETA", "JIG_GAIN_MOVE", "JIG_GAIN_TURN"):
-            self.assertNotIn(f"#define {name}", level)
+        self.assertIn("frequency, Hz", h)    # the one table at the top
+        for name in names:   # no constant of the look is repeated outside the header
+            self.assertNotIn(f"#define {name}", LEVEL)
 
 
 class Weights(unittest.TestCase):
@@ -154,9 +160,11 @@ class Build(unittest.TestCase):
 
 
 class RuntimeWiring(unittest.TestCase):
-    def test_prepare_only_for_cortana_and_only_with_a_pose_and_the_option(self):
+    def test_prepare_only_for_cortana_with_or_without_a_pose_and_the_option(self):
         body = function("jig_prepare")
-        self.assertIn("if (!m->cortana || !skin || m->nodes <= JIG_CHEST_NODE) return;", body)   # every other model: nothing, no state
+        self.assertIn("if (!m->cortana || m->nodes <= JIG_CHEST_NODE) return;", body)   # every other model: nothing, no state
+        self.assertIn("const float *S = skin ? skin[JIG_CHEST_NODE].elem : bind;", body)   # no skin (the viewer's bind pose): the placement still drives it
+        self.assertIn("texanim_ms, chest_motion);", body)                                  # the mode reaches the spring
         self.assertIn("if (!chest_motion) { jig_reset(st); return; }", body)                    # OFF clears the spring
         self.assertIn("texanim_ms", body)                                                       # the pause-excluded clock: paused, no time passes
         self.assertIn("pl->r[", body)                                                           # the world pose (placement matrix), never view_mat
@@ -173,31 +181,36 @@ class RuntimeWiring(unittest.TestCase):
         self.assertIn("jig_pending = 0;", ctx)
         self.assertIn("base.elem", ctx.replace("const float *b = base.elem;", "base.elem"))
 
-    def test_only_the_flat_skinned_loop_moves_vertices(self):
+    def test_only_the_flat_loops_move_vertices_posed_and_bind_pose(self):
         part = function("draw_part")
         self.assertIn("if (c->jig_on) part_vertices(m, src, vertex_count, 1, PV_FLAT, fr, fg, fb, 0, 0, 1);", part)
+        self.assertIn("if (c->jig_on) part_vertices(m, src, vertex_count, 0, PV_FLAT, fr, fg, fb, 0, 0, 1);", part)   # the bind pose (the viewer with no clip)
         calls = re.findall(r"part_vertices\(m, src, vertex_count, [01], PV_[A-Z_]+, [^;]*\);", part)
-        self.assertEqual(len(calls), 11)
-        self.assertEqual([c for c in calls if c.rstrip(");").endswith(", 1")], [c for c in calls if "PV_FLAT, fr, fg, fb, 0, 0, 1" in c])   # the one variant
+        self.assertEqual(len(calls), 12)
+        self.assertEqual([c for c in calls if c.rstrip(");").endswith(", 1")], [c for c in calls if "PV_FLAT, fr, fg, fb, 0, 0, 1" in c])   # the flat variants only
         pv = re.search(r"static inline __attribute__\(\(always_inline\)\) void part_vertices\(.*?\n}\n", LEVEL, re.S).group(0)
         self.assertIn("const int jig) {", pv)
-        self.assertIn("if (jig && vb[15]) p = shz_vec3_add(p, shz_vec3_scale(jigv, (float)vb[15]));", pv)
-        self.assertEqual(pv.count("jigv"), 2)   # declared once, used once
+        self.assertIn("if (jig && vb[15]) p = shz_vec3_add(p, shz_vec3_scale(vs[1] >= 0.0f ? jigl : jigr, (float)vb[15]));", pv)   # left / right by the bind y
 
     def test_pose_cull_grows_the_spheres_by_the_cap(self):
         cull = function("pose_cull_setup")
         self.assertIn("draw_ctx.jig_on", cull)
         self.assertIn("m->node_r[i] + draw_ctx.jig_pad", cull)
 
-    def test_the_option_default_on_and_reaches_the_runtime(self):
-        self.assertIn("static int chest_motion = 1;", LEVEL)
-        self.assertIn("chest_motion = video ? video->chest_motion != 0 : 1;", function("video_apply_options"))
-        self.assertIn("jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL);", function("gallery_model_pass"))   # the viewer feeds the spring the posed skin of the clip it plays (slice 1d: the animations, TURN MODEL); the bind pose has none (NULL), so nothing moves her
+    def test_the_option_default_high_and_reaches_the_runtime(self):
+        self.assertIn("static int chest_motion = JIG_MODE_HIGH;", LEVEL)
+        self.assertIn("chest_motion = video ? (video->chest_motion <= JIG_MODE_OFF ? JIG_MODE_OFF : video->chest_motion >= JIG_MODE_HIGH ? JIG_MODE_HIGH : JIG_MODE_NORMAL) : JIG_MODE_HIGH;",
+                      function("video_apply_options"))
+        menu = (ROOT / "src/menu.h").read_text(encoding="utf-8")
+        for a, b in (("VIDEO_CHEST_OFF 0", "JIG_MODE_OFF 0"), ("VIDEO_CHEST_NORMAL 1", "JIG_MODE_NORMAL 1"), ("VIDEO_CHEST_HIGH 2", "JIG_MODE_HIGH 2")):
+            self.assertIn(a, menu)
+            self.assertIn(b, (ROOT / "src/secondary_motion.h").read_text(encoding="utf-8"))
+        self.assertIn("jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL);", function("gallery_model_pass"))   # the viewer: the clip's skin, or NULL in the bind pose (v2: still driven by the placement)
         self.assertIn("jig_prepare(m, pl, placement_order[k].i, posed ? skin : NULL);", function("draw_models"))
         menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
         self.assertIn("VROW_CHEST_MOTION", menu_h)
         gallery_h = (ROOT / "src/gallery.h").read_text(encoding="utf-8")
-        self.assertIn("v.chest_motion = 1;", gallery_h)
+        self.assertIn("v.chest_motion = VIDEO_CHEST_HIGH;", gallery_h)   # the viewer's profile: HIGH
         # not a QUALITY knob: no preset field
         self.assertNotIn("chest_motion", re.search(r"typedef struct \{ int res_index.*?video_preset_t;", menu_h, re.S).group(0))
         self.assertNotIn("chest_motion", (ROOT / "src/menu.c").read_text(encoding="utf-8").split("int video_preset_of")[1].split("void video_apply_preset")[0])
@@ -209,6 +222,153 @@ class RuntimeWiring(unittest.TestCase):
         self.assertIn("models[model_count].cortana = is_cortana_model_name(tn);", LEVEL)
 
 
+HARNESS = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <math.h>
+#include "secondary_motion.h"
+typedef struct { uint8_t cortana; unsigned nodes; } model_t;
+typedef struct { float pos[3], r[9], scale; } placement_t;
+typedef struct { float elem[12]; } anim_mat_t;
+static uint32_t texanim_ms;
+static int chest_motion = JIG_MODE_HIGH;
+static int jig_pending;
+static float jig_ms[2][3];
+@NAMES@
+@CORTANA@
+#define JIG_POOL 4
+@REST@
+@POOL@
+@STATE_OF@
+@PREPARE@
+static void place(placement_t *pl, float yaw, float slide) {   /* gallery_place: a turn about the vertical axis and a slide */
+    memset(pl->r, 0, sizeof(pl->r));
+    pl->r[0] = cosf(yaw); pl->r[1] = -sinf(yaw); pl->r[3] = sinf(yaw); pl->r[4] = cosf(yaw); pl->r[8] = 1.0f;
+    pl->pos[0] = slide; pl->pos[1] = 0.0f; pl->pos[2] = -0.09f; pl->scale = 1.0f;
+}
+static float run(model_t *m, int turn, int slide) {   /* the viewer with no clip: the D-Pad turn (240 deg/s, 50 ms snap stop) or a slide and stop */
+    placement_t pl;
+    float yaw = 0.0f, x = 0.0f, peak = 0.0f;
+    texanim_ms = 1000;
+    memset(jig_pool, 0, sizeof(jig_pool));
+    for (int i = 0; i < 180; i++) {
+        const float t = i / 60.0f;
+        float w = 0.0f, v = 0.0f;
+        if (t >= 0.2f && t < 1.2f) { w = 4.18879f; v = 0.3f; }
+        else if (t >= 1.2f && t < 1.25f) { w = 4.18879f * (1.25f - t) / 0.05f; v = 0.3f * (1.25f - t) / 0.05f; }
+        if (turn) yaw += w / 60.0f;
+        if (slide) x += v / 60.0f;
+        place(&pl, yaw, x);
+        texanim_ms += 16;
+        jig_prepare(m, &pl, 0, NULL);
+        if (jig_pending)
+            for (int k = 0; k < 2; k++)
+                for (int a = 0; a < 3; a++) if (fabsf(jig_ms[k][a]) > peak) peak = fabsf(jig_ms[k][a]);
+    }
+    return peak;
+}
+int main(void) {
+    model_t m = { (uint8_t)is_cortana_model_name("characters\\cortana\\cortana"), 41 };   /* the viewer's Cortana entry (build_gallery.py PACKAGES) */
+    if (!m.cortana) { printf("not cortana\n"); return 1; }
+    const float turn = run(&m, 1, 0), slide = run(&m, 0, 1);
+    printf("turn peak %.1f%% slide peak %.1f%% of chest width\n", 100.0f * turn / JIG_CHEST_W, 100.0f * slide / JIG_CHEST_W);
+    if (!(turn > 0.30f * JIG_CHEST_W) || !(slide > 0.05f * JIG_CHEST_W)) return 2;   /* the bind pose moves now (v1: 0) */
+    chest_motion = JIG_MODE_OFF;
+    if (run(&m, 1, 0) != 0.0f) return 3;   /* OFF: nothing */
+    chest_motion = JIG_MODE_NORMAL;
+    if (!(run(&m, 1, 0) < 0.5f * turn)) return 4;   /* NORMAL is the calmer one */
+    chest_motion = JIG_MODE_HIGH;
+    model_t chief = { 0, 41 };
+    if (run(&chief, 1, 0) != 0.0f) return 5;   /* only the models with the weights */
+    printf("viewer_path: ok\n");
+    return 0;
+}
+"""
+
+
+class ViewerPath(unittest.TestCase):
+    def test_turn_and_slide_move_the_spring_without_a_clip(self):
+        """level.c's own jig_state_of / jig_prepare / is_cortana_model_name (copied out by name) under the viewer's bind pose (skin NULL): the D-Pad turn with a snap
+        stop and a slide move the springs; OFF, NORMAL and another model behave."""
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host gcc unavailable")
+        names = "\n".join(re.findall(r"#define CORTANA_(?:ENHANCED_)?MODEL_NAME [^\n]*", LEVEL))
+        rest = re.search(r"#define JIG_REST [^\n]*", LEVEL).group(0)
+        pool = re.search(r"static struct \{ int key; jig_state_t st; \} jig_pool\[JIG_POOL\];", LEVEL).group(0)
+        src = HARNESS
+        for key, text in (("NAMES", names), ("CORTANA", function("is_cortana_model_name")), ("REST", rest), ("POOL", pool),
+                          ("STATE_OF", function("jig_state_of")), ("PREPARE", function("jig_prepare"))):
+            src = src.replace("@" + key + "@", text)
+        with tempfile.TemporaryDirectory() as tmp:
+            c = Path(tmp) / "viewer_path.c"
+            c.write_text(src, encoding="utf-8")
+            exe = Path(tmp) / "t.exe"
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(c), "-lm", "-o", str(exe)],
+                           check=True)
+            out = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+            self.assertIn("viewer_path: ok", out.stdout)
+
+
+SPIN = r"""
+int main(void) {   /* the viewer's D-Pad turn (gallery_spin_step: ramp to 240 deg/s, snap stop) at its 30 fps, bind pose: the HIGH peak after the stop */
+    model_t m = { 1, 41 };
+    placement_t pl;
+    gallery_spin_t sp;
+    memset(&sp, 0, sizeof(sp));
+    float yaw = 0.0f, peak = 0.0f;
+    const float dt = 1.0f / 30.0f;
+    texanim_ms = 1000;
+    for (int i = 0; i < 150; i++) {
+        const float t = i * dt;
+        yaw += gallery_spin_step(&sp, t > 0.2f && t < 2.6f ? 1 : 0, dt);
+        memset(pl.r, 0, sizeof(pl.r));
+        pl.r[0] = cosf(yaw); pl.r[1] = -sinf(yaw); pl.r[3] = sinf(yaw); pl.r[4] = cosf(yaw); pl.r[8] = 1.0f;
+        pl.pos[0] = pl.pos[1] = 0.0f; pl.pos[2] = -0.09f; pl.scale = 1.0f;
+        texanim_ms += 33;
+        jig_prepare(&m, &pl, 0, NULL);
+        if (jig_pending && t > 2.6f)
+            for (int k = 0; k < 2; k++) if (fabsf(jig_ms[k][1]) > peak) peak = fabsf(jig_ms[k][1]);
+    }
+    printf("D-Pad snap stop HIGH side %.1f%% of chest width\n", 100.0f * peak / JIG_CHEST_W);
+    return peak > 0.30f * JIG_CHEST_W && peak <= JIG_LIMIT_HIGH * JIG_CHEST_W ? 0 : 1;
+}
+"""
+
+
+class ViewerSpin(unittest.TestCase):
+    def test_dpad_snap_stop_bounces_hard(self):
+        """40's gallery_spin_step (copied out of gallery.h by name) turning the placement as gallery_place does, at the viewer's 30 fps: on HIGH the snap stop
+        peaks above 30% of chest width on the side axis (measured 39%, about 26 px at the default zoom), inside the soft limit."""
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host gcc unavailable")
+        gallery = (ROOT / "src/gallery.h").read_text(encoding="utf-8")
+        head = HARNESS[:HARNESS.index("static void place(")]
+        for key, text in (("NAMES", "\n".join(re.findall(r"#define CORTANA_(?:ENHANCED_)?MODEL_NAME [^\n]*", LEVEL))), ("CORTANA", function("is_cortana_model_name")),
+                          ("REST", re.search(r"#define JIG_REST [^\n]*", LEVEL).group(0)),
+                          ("POOL", re.search(r"static struct \{ int key; jig_state_t st; \} jig_pool\[JIG_POOL\];", LEVEL).group(0)),
+                          ("STATE_OF", function("jig_state_of")), ("PREPARE", function("jig_prepare"))):
+            head = head.replace("@" + key + "@", text)
+        m = re.search(r"\n(?:static )?[^\n;]*\bgallery_spin_step\([^;{]*\)\s*\{", gallery)
+        depth, i = 0, gallery.index("{", m.end() - 1)
+        for j in range(i, len(gallery)):
+            depth += {"{": 1, "}": -1}.get(gallery[j], 0)
+            if depth == 0:
+                break
+        spin = ("\n".join(re.findall(r"#define GALLERY_SPIN_[A-Z]+ [^\n]*", gallery)) + "\n" + re.search(r"typedef struct \{[^}]*\} gallery_spin_t;", gallery).group(0) +
+                "\n" + gallery[m.start():j + 1])
+        with tempfile.TemporaryDirectory() as tmp:
+            c = Path(tmp) / "spin.c"
+            c.write_text(head + spin + SPIN, encoding="utf-8")
+            exe = Path(tmp) / "t.exe"
+            subprocess.run([cc, "-std=gnu17", "-O2", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(c), "-lm", "-o", str(exe)], check=True)
+            out = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+
+
 class Docs(unittest.TestCase):
     def test_player_docs_say_what_the_row_does(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -218,11 +378,13 @@ class Docs(unittest.TestCase):
         row = next(line for line in readme.splitlines() if line.startswith("| Chest motion (OBJECTS)"))
         self.assertIn("Cortana", row)
         self.assertIn("never reads CUSTOM", row)
+        for word in ("off", "normal", "high"):
+            self.assertIn(word, row.lower())
         self.assertIn("| OBJECTS | Object detail, Object lighting, Object shadows, Armour detail, Chest motion |", readme)
         self.assertIn("| OBJECTS | Object detail, Object lighting, Object shadows, Armour detail, Chest motion |", controls)
         draw_c = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")   # video_row_text moved from main.c to menu_draw.c
         self.assertIn('*label = "CHEST MOTION"', draw_c)
-        self.assertIn("HALOCFG is version 34", controls)
+        self.assertIn("HALOCFG is version 35", controls)
 
 
 if __name__ == "__main__":

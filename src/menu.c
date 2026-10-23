@@ -138,7 +138,7 @@ void video_apply_preset(video_t *v, int preset) {
 static void video_defaults(menu_t *m) {
     m->video.widescreen = 0;
     m->video.hud_margin = HUD_MARGIN_DEFAULT;
-    m->video.chest_motion = 1;
+    m->video.chest_motion = VIDEO_CHEST_HIGH;
     video_apply_preset(&m->video, VIDEO_PRESET_DEFAULT);
 }
 
@@ -190,7 +190,7 @@ void menu_sanitize(menu_t *m) {
     m->video.reflection_distance = clamp(m->video.reflection_distance, 0, VIDEO_REFLECTION_DISTANCE_COUNT - 1);
     m->video.anti_aliasing = clamp(m->video.anti_aliasing, 0, VIDEO_AA_COUNT - 1);
     m->video.armour_detail = m->video.armour_detail != 0;
-    m->video.chest_motion = m->video.chest_motion != 0;
+    m->video.chest_motion = clamp(m->video.chest_motion, 0, VIDEO_CHEST_COUNT - 1);
     m->video.frame_rate = clamp(m->video.frame_rate, 0, VIDEO_FPS_COUNT - 1);
     video_wide_fix(&m->video);
 }
@@ -564,7 +564,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             }
             case VROW_DEFAULTS:   /* every video option, on every tab */
                 if (!accept) return MENU_SILENT;
-                { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.chest_motion = 1; pending.frame_rate = VIDEO_FPS_CAP30;
+                { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.chest_motion = VIDEO_CHEST_HIGH; pending.frame_rate = VIDEO_FPS_CAP30;
                   video_apply_preset(&pending, VIDEO_PRESET_DEFAULT); video_request(m, &pending, 0); }
                 break;
             case VROW_DRAW_DISTANCE:
@@ -595,7 +595,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 }
                 break;
             case VROW_ARMOUR_DETAIL: m->video.armour_detail ^= 1; break;
-            case VROW_CHEST_MOTION: m->video.chest_motion ^= 1; break;
+            case VROW_CHEST_MOTION:
+                if (!step_option(&m->video.chest_motion, VIDEO_CHEST_COUNT, movement, accept)) return MENU_SILENT;
+                break;
             case VROW_WALL_REFLECTIONS:
                 {   /* the five values in cost order (video_wall_order): step the position, store the value */
                     int pos = 0;

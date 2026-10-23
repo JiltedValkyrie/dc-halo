@@ -465,7 +465,7 @@ int main(void) {
     CHECK(g.detail_distance == VIDEO_DETAIL_DISTANCE_COUNT - 1 && g.bump_distance == VIDEO_BUMP_DISTANCE_COUNT - 1, "detail / bump furthest");
     CHECK(g.object_distance == VIDEO_OBJECT_DISTANCE_FAR && g.object_detail == VIDEO_DETAIL_LEVELS - 1, "objects FAR, XTREME");
     CHECK(g.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL && g.object_shadows == VIDEO_SHADOW_COUNT - 1, "lighting / shadows top");   /* WORLD SERIES (HIGH) since it was appended */
-    CHECK(g.armour_detail == 1 && g.flash_objects == 1 && g.chest_motion == 1, "on / on / chest motion on");
+    CHECK(g.armour_detail == 1 && g.flash_objects == 1 && g.chest_motion == VIDEO_CHEST_HIGH, "on / on / chest motion high");
     CHECK(g.reflection_environment == VIDEO_REFL_FULL && g.reflection_vehicles == VIDEO_REFL_FULL && g.reflection_armour == VIDEO_REFL_FULL, "reflections FULL");
     CHECK(g.reflection_distance == VIDEO_REFLECTION_DISTANCE_COUNT - 1 && g.particles == VIDEO_PARTICLE_XTREME, "reach / particles top");
     for (int preset = 0; preset < VIDEO_PRESETS; preset++) {   /* no preset sets a knob higher (the wall row by its cost order) */
