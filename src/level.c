@@ -19056,6 +19056,7 @@ static int gallery_load_entry(unsigned index) {
         if (row && (row->flags & GALLERY_ROW_START_FIRST) && !start && clips > 0) start = 1;   /* a pose entry (66's H2 Chief): its first clip, not the bind pose */
         gallery_anim_reset(&gallery_anim, clips, start);
     }
+    if (m->has_sheen && !matcap_tex_ready()) snprintf(gallery_note, sizeof(gallery_note), "%s: no VRAM for the chrome picture", e->label);   /* the shared chrome, uploaded now, behind the loading screen */
     trim_scene_textures();   /* keeps this model's maps and the backdrop's, frees the last model's */
     gallery_choose_textures(m, e->label);   /* the largest entry of each map, uploaded now behind the loading screen, not on the first frame */
     for (uint32_t i = gallery_map_entries; i < entry_count && gallery_var_count; i++)   /* the tinted copies of the base maps (change colours step 2) */
@@ -19209,10 +19210,11 @@ static void gallery_model_pass(int translucent) {
     if (!models || !placement_count || !xf) return;
     const placement_t *pl = &placements[0];
     const model_t *m = &models[pl->model];
-    if (translucent ? !(m->has_translucent || m->has_env || m->has_glass) : !m->has_opaque) return;
+    if (translucent ? !(m->has_translucent || m->has_env || m->has_sheen || m->has_glass) : !m->has_opaque) return;   /* has_sheen: the enemies' chrome is a translucent pass */
     const float dx = pl->pos[0] - cam[0], dy = pl->pos[1] - cam[1], dz = pl->pos[2] - cam[2];
     const float dist2 = shz_vec3_dot(shz_vec3_init(dx, dy, dz), shz_vec3_init(dx, dy, dz));
-    draw_matcap = draw_veh_matcap = 0;
+    draw_matcap = m->has_sheen;   /* an enemy's sheen records take the matcap pass as the game draws them (ARMOUR REFLECTIONS at the viewer's max; OpenCE's own pixel shader reflects every soso, the game only the enemies') */
+    draw_veh_matcap = 0;
     cc_colour.m = NULL;
     if (gallery_var_count && m->has_cc) {   /* the COLOUR row's variant: the change colours (step 1) and the copy row (step 2, the variant's index) */
         const gallery_var_t *v = &gallery_vars[gallery_var_cur];
@@ -19243,7 +19245,7 @@ static void gallery_model_pass(int translucent) {
     draw_glass_vehicle = gallery_vehicle;
     draw_glass_near = 0.0f;
     const int pose_skip = pose_cull_setup(m, pl);
-    if (m->has_env) {
+    if (m->has_env || m->has_sheen) {
         draw_env_distance = shz_vec3_dot(shz_vec3_init(dx, dy, dz), shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
         draw_env_vehicle = gallery_vehicle;
         draw_env_on = 1;
