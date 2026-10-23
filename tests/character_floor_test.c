@@ -88,6 +88,38 @@ int main(void) {
         CHECK(!model_tier_far(&t, FOCAL, 1.0f, edge + 5.0f, 1));      /* a movie star in a cinematic: never */
     }
 
+    /* the hold band: within 0.25 wu of the edge a character keeps last frame's state; outside it the plain switch (model_tier_far_hold) */
+    {
+        t = floor_table(blob, sizeof(blob), 2, 30.0f, 0.40f);
+        const float edge = FOCAL * 2.0f * 0.40f / 30.0f;
+        CHECK(!model_tier_far_hold(&t, FOCAL, 1.0f, edge + 0.2f, 0, 0, 0.25f));    /* was near: stays near just past the edge */
+        CHECK(model_tier_far_hold(&t, FOCAL, 1.0f, edge + 0.2f, 0, 1, 0.25f));     /* was far: stays far */
+        CHECK(model_tier_far_hold(&t, FOCAL, 1.0f, edge - 0.2f, 0, 1, 0.25f));     /* was far: stays far just inside the edge */
+        CHECK(!model_tier_far_hold(&t, FOCAL, 1.0f, edge - 0.2f, 0, 0, 0.25f));    /* was near: near */
+        CHECK(model_tier_far_hold(&t, FOCAL, 1.0f, edge + 0.3f, 0, 0, 0.25f));     /* past the band: far whatever it was */
+        CHECK(!model_tier_far_hold(&t, FOCAL, 1.0f, edge - 0.3f, 0, 1, 0.25f));    /* inside the band: near whatever it was */
+        for (float z = 1.0f; z < 40.0f; z += 0.37f) {   /* hold 0: model_tier_far exactly, any state */
+            CHECK(model_tier_far_hold(&t, FOCAL, 1.0f, z, 0, 0, 0.0f) == model_tier_far(&t, FOCAL, 1.0f, z, 0));
+            CHECK(model_tier_far_hold(&t, FOCAL, 1.0f, z, 0, 1, 0.0f) == model_tier_far(&t, FOCAL, 1.0f, z, 0));
+        }
+        CHECK(!model_tier_far_hold(&t, FOCAL, 1.0f, edge + 5.0f, 1, 1, 0.25f));    /* a movie star in a cinematic: never */
+        /* a camera jittering 0.2 wu across the edge flips nothing once it is in a state: 20 frames, no change after the first */
+        int state = 0, flips = 0;
+        for (int i = 0; i < 20; i++) {
+            const int far = model_tier_far_hold(&t, FOCAL, 1.0f, edge + (i & 1 ? 0.2f : -0.2f), 0, state, 0.25f);
+            flips += far != state;
+            state = far;
+        }
+        CHECK(flips == 0);
+        state = 0; flips = 0;   /* the plain switch flips on every frame */
+        for (int i = 0; i < 20; i++) {
+            const int far = model_tier_far(&t, FOCAL, 1.0f, edge + (i & 1 ? 0.2f : -0.2f), 0);
+            flips += far != state;
+            state = far;
+        }
+        CHECK(flips == 19 || flips == 20);
+    }
+
     /* the marine through draw_models' order */
     t = floor_table(blob, sizeof(blob), 13, 30.0f, 0.40f);
     const frame_t performance = { .all_cards = 1, .always_far = 1 };

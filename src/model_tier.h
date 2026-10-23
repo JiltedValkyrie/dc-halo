@@ -85,6 +85,18 @@ static inline int model_tier_far(const model_tier_t *t, float focal, float scale
     return focal * 2.0f * t->radius * scale < t->far_pixels * z;
 }
 
+/* The same switch with a hold band around the edge (character near floor, docs/PERF_NOTES.md "Character near floor"): a character stays in the state
+ * it was in while its view depth is within `hold` wu of the edge depth far_pixels puts it at (focal * 2 * radius * scale / far_pixels), so it does not
+ * flip between its near and far mesh as the camera or the actor jitters across the line. Outside the band this is model_tier_far exactly: far past
+ * edge + hold, near inside edge - hold (the lead's piece B hysteresis, about 0.5 wu in all, the band is 2 * hold). was_far is last frame's answer. */
+static inline int model_tier_far_hold(const model_tier_t *t, float focal, float scale, float depth, int movie_star_in_cinematic, int was_far, float hold) {
+    if (!t->rows || t->far_pixels <= 0.0f || movie_star_in_cinematic) return 0;
+    float z = depth < 0.0f ? -depth : depth;
+    if (z < 0.1f) z = 0.1f;
+    const float edge = focal * 2.0f * t->radius * scale / t->far_pixels;
+    return z > (was_far ? edge - hold : edge + hold);
+}
+
 /* The near tier of the Chief in a cinematic. OBJECT DETAIL Performance (and a table without Halo LODs) keeps `setting`. Else OpenCE's pick,
  * capped at `setting` (user ruling 2026-10-22, Dreamcast vertex cost: Balanced cutscenes use Halo's medium, high is Fidelity's and super high
  * Xtreme's only): render_objects.c:454-465 object_get_level_of_detail_pixels gives a movie star REAL_MAX, so the highest slot (super high);

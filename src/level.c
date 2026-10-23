@@ -3620,6 +3620,10 @@ static uint8_t *placement_card;        /* per placement: a card this frame, so t
  * near reflection over a far base (or the reflection lost under a near base) flickered on vehicles and the Chief as the list filled. */
 enum { PLACEMENT_DREW_NEAR = 1, PLACEMENT_DREW_FAR = 2 };
 static uint8_t *placement_drew;
+/* per placement of a character with a near floor (draw_models character_floor): 1 when the opaque pass drew it past the floor (far mesh or card) last
+ * frame. model_tier_far_hold keeps a character in that state within CHAR_FLOOR_HOLD wu of the edge. NULL: no hold (the plain switch). */
+#define CHAR_FLOOR_HOLD 0.25f
+static uint8_t *placement_floor_far;
 /* per placement: the opaque pass drew its near mesh and it takes the enemy matcap (draw_models): 1..MATCAP_SKIN_SLOTS its pose in matcap_skin (the
  * translucent pass copies it, no second pose_actor), MATCAP_POSE_AGAIN posed again, 0 no matcap pass */
 #define MATCAP_SKIN_SLOTS 8
@@ -3924,8 +3928,8 @@ static void unload_models(void) {
     tier_pak_close();
     shadow_proxy_pak_close();
     graph_count = 0;
-    free(models); free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_matcap); free(placement_light);
-    models = NULL; placements = NULL; placement_order = NULL; card_queue = NULL; placement_card = NULL; placement_drew = NULL; placement_matcap = NULL; placement_light = NULL;
+    free(models); free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_floor_far); free(placement_matcap); free(placement_light);
+    models = NULL; placements = NULL; placement_order = NULL; card_queue = NULL; placement_card = NULL; placement_drew = NULL; placement_floor_far = NULL; placement_matcap = NULL; placement_light = NULL;
     card_count = 0;
     model_detail_count = model_detail_skin_used = 0;
     fp_arms_detail = 0;
@@ -3944,8 +3948,8 @@ static void unload_models(void) {
 static void unload_models_resident(void) {
     cryo_choreo_reset();
     placed_resident_count = 0;   /* rebuilt by load_models, after the spawns' models */
-    free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_matcap); free(placement_light);
-    placements = NULL; placement_order = NULL; card_queue = NULL; placement_card = NULL; placement_drew = NULL; placement_matcap = NULL; placement_light = NULL;
+    free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_floor_far); free(placement_matcap); free(placement_light);
+    placements = NULL; placement_order = NULL; card_queue = NULL; placement_card = NULL; placement_drew = NULL; placement_floor_far = NULL; placement_matcap = NULL; placement_light = NULL;
     card_count = 0;
     model_detail_count = model_detail_skin_used = 0;
     fp_arms_detail = 0;
@@ -5722,7 +5726,7 @@ static int load_models(const char *name) {
         models = calloc(model_capacity, sizeof(model_t));
         if (!table || !models || !loading_read(pakf, 8, table, mcount * 12)) goto fail;
     }
-    free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_matcap); free(placement_light);
+    free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_floor_far); free(placement_matcap); free(placement_light);
     placement_light = NULL;
     placement_count = static_placement_count = 0;
     card_count = 0;
@@ -5736,6 +5740,7 @@ static int load_models(const char *name) {
     card_queue = malloc(placement_capacity * sizeof(uint16_t));
     placement_card = calloc(placement_capacity, 1);
     placement_drew = calloc(placement_capacity, 1);   /* NULL: each pass picks its own mesh (as before) */
+    placement_floor_far = calloc(placement_capacity, 1);   /* NULL: no hold at the floor's edge */
     placement_matcap = calloc(placement_capacity, 1);   /* NULL: no enemy matcap, nothing else */
     placement_light = calloc(placement_capacity, sizeof(placement_light_t));   /* zeroed: not primed, no ray */
     loaded_as = malloc((mcount ? mcount : 1) * sizeof(int16_t));
@@ -9088,16 +9093,20 @@ static void draw_models(int translucent) {
          * geometry (the far mesh, super low) once the projected diameter drops below the near slot's detail_cutoff_pixels; render_cameras.c:340-354
          * measures it at the view depth, render_objects.c:454-469 gives a cinematic movie star REAL_MAX. The far mesh is forced rather than a card
          * or a drop. A gameplay vehicle keeps vehicle_lod, the same cutoff with its occupied / pressure rules. */
-        const int lod_far = !pl->vehicle && model_tier_far(&m->tier, focal, pl->scale,
-                                           shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
-                                                        shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2])),
-                                           cinema_mode && pl->movie_star);
+        const float lod_depth = shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
+                                             shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
+        const int char_floor = character_floor(m, pl);
+        uint8_t *const floor_far_state = char_floor && placement_floor_far ? &placement_floor_far[placement_order[k].i] : NULL;
+        /* The floor's edge holds its state within CHAR_FLOOR_HOLD wu (model_tier_far_hold); the translucent pass reads what the opaque pass left. */
+        const int lod_far = !pl->vehicle && (floor_far_state ? model_tier_far_hold(&m->tier, focal, pl->scale, lod_depth, cinema_mode && pl->movie_star,
+                                                                                  *floor_far_state, CHAR_FLOOR_HOLD)
+                                                              : model_tier_far(&m->tier, focal, pl->scale, lod_depth, cinema_mode && pl->movie_star));
+        if (floor_far_state && !translucent) *floor_far_state = (uint8_t)lod_far;
         /* The near floor of a non-hero character (user rulings 2026-10-22: "never show that up close"; docs/PERF_NOTES.md "Character near floor"):
          * its far head (convert_models.py CHARACTER_FLOOR) is OpenCE's own switch to super low, models.c:1046-1050 below detail_cutoff_pixels[1]
          * (the marine 30 px of projected diameter, about 12.2 wu). Inside it the near mesh (impostor_choice_t floor_near: no Performance card or
          * always_far, no budget or pressure far, not the character LOD rule below); past it super low, or a card where the port's rules pick one.
          * Only a full list (list_full) still drops a character inside the floor. */
-        const int char_floor = character_floor(m, pl);
         const int floor_near = char_floor && !lod_far;
         const int halo_lod_far = lod_far && !char_floor;   /* the Chief and the vehicles: the far mesh is forced (force_mesh), as before */
         impostor_choice_t choice = {
