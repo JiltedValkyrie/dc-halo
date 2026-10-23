@@ -120,7 +120,7 @@ text lists your own bindings):
   - ANIMATION: A opens the list of the model's animations (the first entry is the bind pose, then every animation it has); UP / DOWN picks,
     A plays it, B closes. The list scrolls under a fade where there are more.
   - PLAY / PAUSE and RESET (the animation from frame 0, the model back where it stood).
-  - MORE opens STEP (LEFT / RIGHT one frame back / on), SPEED (1x, 0.5x, 0.25x), STICKS, BACKDROP, LIGHTS (KEY + FILL, or the single SUN), FLOOR (ON / OFF), COLOUR (when the model has colour variants), MUSIC (when there is a second track),
+  - MORE opens STEP (LEFT / RIGHT one frame back / on), SPEED (1x, 0.5x, 0.25x), STICKS, BACKDROP (SPACE and SKY where there are any, then DARK GREY, GREY, BRICK RED, DEEP BLUE, FOREST GREEN, WARM COPPER, PURPLE DUSK, STEEL TEAL, WHITE STUDIO; its name shows for a moment; Y hides everything for a clean picture), LIGHTS (KEY + FILL, or the single SUN), FLOOR (ON / OFF), COLOUR (when the model has colour variants), MUSIC (when there is a second track),
     RESET CAMERA and HELP.
   - STICKS: CAMERA (the sticks move the camera) or MODEL (the right stick turns the model about its vertical axis and the left stick slides it
     on the ground, bounded, easing back to the centre; the camera holds still). That moves Cortana's chest without any animation.
