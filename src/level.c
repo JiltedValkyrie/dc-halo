@@ -12099,6 +12099,9 @@ static void verbose_build(float y) {
                  (unsigned long)frame_cards,(unsigned long)frame_card_missing,(unsigned long)(card_vram/1024));
         vb_row(y+42,line);
         vb_row(y+56,pose_line);
+        dialogue_diag_line(0,line,sizeof(line));vb_row(y+70,line);   /* the stream margins and the sound effect voices (audio_diag.h): real hardware */
+        dialogue_diag_line(1,line,sizeof(line));vb_row(y+84,line);
+        sfx_diag_line(line,sizeof(line));vb_row(y+98,line);
     } else {
         int live=0;
         float near_d=1e30f;
@@ -12145,12 +12148,15 @@ static void verbose_build(float y) {
         vb_row(y+140,pose_line);
         hud_game_diag_row(line,sizeof(line));   /* MSGDIAG */
         vb_row(y+154,line);
+        dialogue_diag_line(0,line,sizeof(line));vb_row(y+168,line);   /* the stream margins and the sound effect voices (audio_diag.h): real hardware */
+        dialogue_diag_line(1,line,sizeof(line));vb_row(y+182,line);
+        sfx_diag_line(line,sizeof(line));vb_row(y+196,line);
     }
 }
 
 /* VERBOSE text is rebuilt twice a second (about 45 doubles through newlib dtoa cost ~3.9 ms a frame when rebuilt every frame) and
  * only drawn on the other frames. The timing numbers are 0.5 s averages already. */
-#define VB_ROWS 32
+#define VB_ROWS 40   /* the audio rows (dialogue_diag_line, sfx_diag_line) took the last of 32 on a busy gameplay screen */
 static char vb_text[VB_ROWS][160];
 static float vb_y[VB_ROWS];
 static int vb_n;

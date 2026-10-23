@@ -15,6 +15,7 @@
 #define memalign(a, n) malloc(n)
 #define SFX_HW_EXTERNAL 1
 #define SFX_HW_HAS_FREQ 1
+#define SFX_HW_HAS_NOW 1
 #define SFX_LOOP_PACKETS_PER_TICK 2
 
 typedef uint32_t sfxhnd_t;
@@ -78,6 +79,8 @@ static int hw_loop_play(int chan, sfxhnd_t h, int vol, int pan, uint32_t rate, u
 }
 static void hw_chan_update(int chan, int vol, int pan) { note(E_UPDATE, chan, vol, pan); }
 static void hw_chan_freq(int chan, int hz) { note(E_FREQ, chan, hz, 0); }
+static uint64_t fake_ms;
+static uint64_t hw_now_ms(void) { return fake_ms; }
 
 static int reads;
 static long last_read_offset;
@@ -363,6 +366,25 @@ static void test_pitch(const char *dir) {
     sfx_shutdown();
 }
 
+/* The voice demand diagnostics (audio_diag.h): one-shots on KOS's round robin over the channels no stream or loop holds; a play past that cuts a sound off. */
+static void test_diag(const char *dir) {
+    use(dir);
+    assert(sfx_init() == 0);
+    assert(sfx_preload(5) == 3 && sfx_duration_ms(5) > 0 && sfx_duration_ms(5) < 1000);
+    fake_ms = 5000;
+    for (int k = 0; k < 70; k++) sfx_play(5, 100, 128);
+    assert(sdiag.plays_total == 70 && sdiag.peak_voices == 65 && sdiag.steals == 6);   /* 64 channels, none held: the 65th play on cuts one off */
+    char row[160];
+    assert(sfx_diag_line(row, sizeof(row)) > 0 && strstr(row, "SFX 70 plays") && strstr(row, "voices pk 65 of 64 free") && strstr(row, "steals 6"));
+    fake_ms = 7000;                                                                      /* every clip has ended */
+    sfx_play(5, 100, 128);
+    assert(sdiag.plays_total == 71 && sdiag.peak_voices == 65 && sdiag.steals == 6);
+    reserved = 64 * 1024;                                                                /* the four dialogue streams hold four channels */
+    assert(sfx_diag_line(row, sizeof(row)) > 0 && strstr(row, "of 60 free"));
+    reserved = 0;
+    sfx_shutdown();
+}
+
 static void test_versions(const char *v1, const char *wide, const char *bad, const char *bad2, const char *bad3) {
     use(v1);
     assert(sfx_init() == 0 && index_version == 1 && block_count == 0);   /* an older index still loads */
@@ -398,6 +420,7 @@ int main(int argc, char **argv) {
     test_blocks_and_mask(argv[1]);
     test_loops(argv[1]);
     test_pitch(argv[1]);
+    test_diag(argv[1]);
     test_versions(argv[2], argv[3], argv[4], argv[5], argv[6]);
     puts("sfx_test: ok");
     return 0;

@@ -1033,3 +1033,45 @@ User request: the title music keeps looping through the DREAMCAST MAGIC loads ("
 **The viewer's song.** `tools/extract-gallery-music.py night --pieces 1|2` writes `gallery_night.dcm` (DCM2, PCM16 stereo 44100, loop byte 0) into `assets_build/menu` (staged to the disc root with the other menu files). `--pieces` has no default: the user decides after listening whether the song is `night_trvl` alone (117.71 s, 20.77 MB per disc) or `night_trvl` + `night_trvl_lite` (223.10 s, 39.36 MB per disc). Source: retail `sound/music/misc/night_trvl` (a50 and c40, identical) and `night_trvl_lite` (c40), 44100 Hz stereo Xbox ADPCM decoded by ffmpeg, no resampling. Run once into a scratch folder to prove the format (2 pieces: 39,357,184 bytes, parsed by both readers); NOT built into `assets_build`, NOT on a disc.
 
 **Not verified.** Nothing booted or heard. The ring's effect on a real GD-ROM or Demul; the longest gap between two pumps in the largest gallery load (the new row will say); free main RAM in the viewer (+192 KB while the music runs; a failed `memalign` falls back to the old direct reads); that 64 KB per channel is enough once the ring is in (the 128 KB option exists for that); the OST song really being the two tags (never heard).
+
+## Real hardware: stream margins (2026-10-23, the tester's build 97 / 281ba47; coded, host tested, not booted)
+
+The real-hardware tester (v0.3.0 build 97, commit 281ba47) reports crackly dialogue and music that jumps in level, worse with more actors on screen. No emulator shows it.
+Read from the code, not heard. What a Dreamcast does that an emulator does not: the disc takes tens of milliseconds a command, a frame takes as long as the CPU needs, and
+the G2 DMA into the AICA takes real time. Hypotheses, most likely first, with the evidence in the code and what the new rows will say:
+
+1. **A stream ring runs dry (the main suspect).** Every music loop, cutscene sound and dialogue line is a KOS `snd_stream` ADPCM long stream (`AICA_SM_ADPCM_LS`, `snd_stream.c:602`):
+   a 16 KB ring in AICA RAM (`CHANNEL_BYTES`) that `dialogue_poll` refills once per frame from the render loop (`level.c campaign_voice_poll`). KOS refills when half the ring has been
+   played (`snd_stream_poll`, `snd_stream.c:788-845`: "reduce data requests"), so a poll may be late by half the ring: 22050 Hz ADPCM 743 ms, 44100 Hz 371 ms, 11025 Hz 1486 ms. The refill
+   is a blocking `fread` from the GD-ROM inside the callback (`dialogue.c fill`). KOS iso9660 reports st_blksize 512 (`discio.h`), so each 8 KB refill is 4 single-sector GD-ROM
+   commands, 8 for a stereo source (`fill` reads twice the bytes and keeps the left nibbles), and each command that misses the sector cache first aborts the disc's one CD stream
+   (`fs_iso9660.c bread_cache`, `iso_abort_stream`). With four streams and the loaders on one drive a refill can be late by more than the ring: the AICA then loops the stale ring, and in
+   long-stream ADPCM the decoder carries its predictor across the wrap, so the old data decodes with the wrong state: a burst of noise or a jump in level. Nothing in the engine noticed.
+   Emulators read the disc instantly, so they never run dry. **e194d43 halved the margin** of the dialogue (11025 to 22050 Hz) and of the cutscene sounds (22050 stereo to 44100 mono).
+2. **The prefill DMA race.** `snd_stream_start_type` fills both halves back to back (`snd_stream.c:544-545`) and `snd_stream_fill` calls the callback BEFORE it waits for the previous
+   DMA (`:717` against `:727`), so the second `fill` writes into the one `c->buffer` the first G2 DMA is still reading: the first few hundred bytes (tens of ms) of every line and
+   every music loop restart can be replaced by the next block's. An emulator finishes the DMA at once. Fixed by ping-pong output buffers (07_audio_pingpong).
+3. **A bogus play position.** The ARM firmware reads each channel's position through the shared monitor register after a 20 nop wait (`arm/aica.c:238-250`) and `snd_stream_poll` trusts it
+   to decide what to overwrite. A stale value makes KOS refill too early (it overwrites audio that has not played) or too late. Only hardware can say; the rows count refills asked for
+   "too early".
+4. **Voices cut off.** KOS plays a one-shot on the next channel of a round robin over the 64 AICA channels that nothing holds, without asking whether it is still sounding
+   (`snd_sfxmgr.c find_free_channel`); four streams and every loop take channels away. More actors: more footsteps, vocals and shots, more cut-off sounds (a click) and, at full
+   level, a hard-clipped mix. Emulators clip softly.
+5. **Volume registers.** The ARM firmware takes the volume as a `uint8` (`arm/aica.c:84`, `:160`): 256 wraps to 0 and -1 to 255 (the loudest). Every caller clamps today (`sfx.c`
+   `sfx_play_entry`, `quant_vol`, `dialogue.c apply_volume` at most 255), so this is not the cause; the volume writes per second are counted in case a second writer (the ducking of
+   6c65f10) disagrees.
+
+**The rows** (VERBOSE, two rows `AUDIO` and one `SFX`; the same counts print on the serial port once per underrun):
+`AUDIO n live  margin min M ms  dry D (R runs)  late L  early E  tight T` and `AUDIO gap max G  fill max F  poll max P  frame max W ms  vol V/s (pk)  steals S`.
+- **margin** is the audio still buffered in the AICA ring, from a wall-clock model (`audio_diag.h`): samples handed to KOS divided by the rate, minus the time since the key-on. It is
+  exact whatever made the refill late. A fresh ring is 1486 ms (22050 Hz) and the lowest healthy value is about half of that. **dry D** polls found it below zero: a real underrun, **R runs**.
+  **late L**: polls more than half a ring after the previous. **early E**: a refill KOS asked for with more than three quarters of the ring unplayed (hypothesis 3). **tight T**: a refill
+  that arrived with under an eighth left.
+- **gap max** the longest time between two polls of a live stream; **fill max** the longest `fread` inside one refill (the disc); **poll max** one whole `snd_stream_poll`
+  (fill and DMA wait); **frame max** one `dialogue_poll` (every stream); **vol V/s** `snd_stream_volume` calls in the last second (duplicates are skipped, counted as `skip`);
+  **steals S** sounds that replaced a stream still playing.
+- `SFX n plays P/s (pk)  voices pk V of F free  steals S  loops L  pkts K/s`: one-shot plays per second, the most voices at once (from each clip's own duration) against the channels the
+  round robin has left, plays that found no free voice (a sound cut off), looping voices and the AICA packets their updates cost.
+
+Reading a boot: `dry > 0` with a large `gap max` or `fill max` is hypothesis 1 (then the disc: `fill max` tens of ms per refill); `dry > 0` with small ones, or `early > 0`, is 3; `dry 0` and
+`steals` or `voices pk` above `free` is 4; all quiet while it crackles points at the data or the mix, not the refill. Not verified: any of it on hardware.
