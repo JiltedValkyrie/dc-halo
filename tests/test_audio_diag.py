@@ -38,5 +38,13 @@ class DiagTests(unittest.TestCase):
         self.assertEqual(verbose.count("sfx_diag_line(line,sizeof(line))"), 2)
 
 
+class PollTwiceTests(unittest.TestCase):
+    def test_a_second_poll_follows_every_drawn_frame(self):
+        """The rings are refilled when half of them has played; a frame of 100 ms or more (many actors) left them unchecked for all of it. Polling before the update and after
+        the draw halves the longest unchecked stretch for no cost while nothing is due (snd_stream_poll reads one position and compares)."""
+        self.assertIn("render();\n        if(campaign_mode) PROFILE_JOB(FP_AUDIO, dialogue_poll());", LEVEL)   # the gameplay loop
+        self.assertIn("PROFILE_JOB(FP_AUDIO, dialogue_poll());render();\n        PROFILE_JOB(FP_AUDIO, dialogue_poll());", LEVEL)   # the in-level cutscene loop
+
+
 if __name__ == "__main__":
     unittest.main()

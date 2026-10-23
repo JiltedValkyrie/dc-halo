@@ -1079,3 +1079,8 @@ Reading a boot: `dry > 0` with a large `gap max` or `fill max` is hypothesis 1 (
 **07_audio_pingpong (hypothesis 2).** `dialogue.c fill` writes alternate halves of the channel's 32 KB buffer (`flip`), each a whole KOS request of half the ring (a stereo source reads twice that
 into it and keeps the left nibbles in place). The G2 DMA of block n reads one half while block n + 1 is written into the other; block n - 1's DMA has ended before block n's began (`stream_sem`).
 No memory is added. The host test's fake KOS now prefills as KOS does (two requests of 8192) and checks that the second block does not touch the first.
+
+**07_audio_pollmid (the early refill before a long frame).** KOS refills a ring only when half of it has been played (`snd_stream_poll`, "reduce data requests"), so there is no earlier refill to ask for
+through `snd_stream`: the lever is how often the poll comes. `dialogue_poll` ran once per frame after the update; a frame is the update plus the draw, 100 ms or more with many actors. It now also runs
+right after `render()` in the gameplay loop and in the in-level cutscene loop (two lines in `level.c`), so the longest stretch a ring goes unchecked is the update or the draw, not both. A poll that
+has nothing due is one position read and a compare per live stream. The `gap max` row says what the stretch was.
