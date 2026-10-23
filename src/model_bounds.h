@@ -130,8 +130,8 @@ static inline uint64_t model_bounds_build(const uint8_t *vertices, uint32_t vcou
 /* This frame, per node of one placement: the plane bits its sphere is beyond (out[n]); rows is draw_ctx.row (the node matrix by rows: x y z translation),
  * scale the placement's uniform scale (already inside the matrices, so only its magnitude widens the radius: a negative scale mirrors the model, it does not
  * shrink it). The view radius is radius * |scale| * MODEL_BOUNDS_REL + MODEL_BOUNDS_EPS + MODEL_BOUNDS_EPS_MAG * (|z| (1 + k) + |x| + |y|). Only the nodes in
- * `used` are looked at. want_inside: also return whether every one of them is wholly inside the view (mb_sphere_in; it feeds the VERBOSE counter only, so
- * without it no work is done and 0 comes back). SH4ZAM: the sphere centre is shz_vec4_dot per axis. */
+ * `used` are looked at. want_inside: also return whether every one of them is wholly inside the view (mb_sphere_in; level.c uses this to skip a proven-zero
+ * skinned-vertex outcode). SH4ZAM: the sphere centre is shz_vec4_dot per axis. */
 static inline int mb_nodes_classify(const mb_frustum_t *f, const float *centre, const float *radius, uint64_t used, unsigned nodes, float scale,
                                     const shz_vec4_t (*rows)[3], uint8_t *out, int want_inside) {
     int inside = want_inside;

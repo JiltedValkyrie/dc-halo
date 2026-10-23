@@ -102,7 +102,10 @@ class LevelWiring(unittest.TestCase):
         self.assertIn("const uint8_t keep_mask = m->distant || draw_no_far ? (uint8_t)~(1u << 1) : 0xFF;", SOURCE)
         self.assertIn("mb_frustum(frustum_x, frustum_y, near_z, frame_far_z)", setup)   # the constants part_vertices reads (kx, ky, nz, fz)
         self.assertIn("if (!draw_ctx.skinned || !m->cull_nodes || detail_mode) return 0;", setup)
-        self.assertIn("pose_cull.out, show_stats >= 2);", setup)   # the inside verdict only feeds the VERBOSE counter
+        self.assertIn("pose_cull.out, 1);", setup)   # always compute the proven-inside verdict for the vertex fast path
+        part = function("part_vertices")
+        self.assertIn("const int all_in = skinned && pose_cull.on && pose_cull.inside;", part)
+        self.assertIn("const uint8_t oc = all_in ? 0", part)
 
     def test_draw_models_culls_after_the_pose_before_vertex_work(self):
         body = function("draw_models")
@@ -134,7 +137,7 @@ class LevelWiring(unittest.TestCase):
         self.assertLess(ring.index("pose_part_culled(m, part)"), ring.index("pvr_prim(&header"))
         matcap = function("draw_matcap_part")
         self.assertLess(matcap.index("pose_part_culled(m, part)"), matcap.index("pvr_prim(&matcap_hdr"))
-        self.assertEqual(len(re.findall(r"\bpose_part_culled\(", SOURCE)), 6)   # definition + draw_regions + env + ring + matcap + the shield flare part
+        self.assertEqual(len(re.findall(r"\bpose_part_culled\(", SOURCE)), 7)   # definition + draw_regions + env + ring + matcap + the shield flare part + the viewer's bump pass part (DREAMCAST MAGIC, 0206f4a)
 
     def test_draw_part_is_untouched(self):
         part = function("draw_part")
