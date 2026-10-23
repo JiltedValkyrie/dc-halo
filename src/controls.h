@@ -85,6 +85,8 @@ typedef struct {
 void controls_scheme_defaults(controls_map_t *map, int scheme);
 /* The pad that also works with the keyboard and mouse scheme (the first gamepad is added to the keyboard's, as OpenCE does). */
 const controls_map_t *controls_key_mouse_pad_map(void);
+/* The extra map every pad scheme evaluates beside the player's own: the keyboard and mouse defaults (unplugged devices read zero). */
+const controls_map_t *controls_keyboard_mouse_extra_map(void);
 
 void controls_state_reset(controls_state_t *state);
 /* One frame. extra may be NULL. dt in seconds. */

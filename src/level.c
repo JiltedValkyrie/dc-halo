@@ -17153,7 +17153,7 @@ resident_fallback:
         controls_dc_poll(&cin, dt);
         controller_missing=!(cin.have_pad || cin.have_keyboard);   /* the keyboard plays too: it is a pause and move device */
         controls_out_t co;
-        controls_eval(&ctl->maps[ctl->scheme],ctl->scheme==SCHEME_KEY_MOUSE?controls_key_mouse_pad_map():NULL,&cin,&cstate,dt,&co);
+        controls_eval(&ctl->maps[ctl->scheme],ctl->scheme==SCHEME_KEY_MOUSE?controls_key_mouse_pad_map():controls_keyboard_mouse_extra_map(),&cin,&cstate,dt,&co);
         const controls_out_t raw=co;   /* what the player did: the scripts' action tests see it even while input is off (player_control.c:1805) */
         if(campaign_mode && player_input_off) {   /* players.c:4856: player_enable_input false - the player can still free-look, but nothing else */
             const uint32_t keep=(1u<<ACT_LOOK_UP)|(1u<<ACT_LOOK_DOWN)|(1u<<ACT_LOOK_LEFT)|(1u<<ACT_LOOK_RIGHT);
@@ -19984,7 +19984,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
         controls_input_t cin;
         controls_dc_poll(&cin, dt);
         controls_out_t co;
-        controls_eval(map, ctl->scheme == SCHEME_KEY_MOUSE ? controls_key_mouse_pad_map() : NULL, &cin, &cstate, dt, &co);
+        controls_eval(map, ctl->scheme == SCHEME_KEY_MOUSE ? controls_key_mouse_pad_map() : controls_keyboard_mouse_extra_map(), &cin, &cstate, dt, &co);
         unsigned menu_edge = menu_in & ~prev_menu;
         const unsigned lr_now = menu_in & (INPUT_LEFT | INPUT_RIGHT);
         if (lr_now != (prev_menu & (INPUT_LEFT | INPUT_RIGHT))) lr_since = now;   /* LEFT / RIGHT pressed, changed or let go: the hold starts again */

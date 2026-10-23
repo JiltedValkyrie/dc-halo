@@ -323,6 +323,50 @@ static void test_vehicle_map(void) {
     assert(v.throttle == 0.0f);
 }
 
+/* A keyboard or mouse plugged in plays beside every pad scheme (the extra map), and I J K L look on the keyboard without being listed in any player map. */
+static void test_keyboard_beside_pad(void) {
+    static const int schemes[] = { SCHEME_CLASSIC, SCHEME_FACE_MOVE, SCHEME_DUAL_STICK };
+    for (unsigned i = 0; i < sizeof(schemes) / sizeof(schemes[0]); i++) {
+        begin(schemes[i]);
+        const controls_map_t *extra = controls_keyboard_mouse_extra_map();
+        controls_eval(&map, extra, &in, &st, 0.033f, &out);
+        assert(!out.held);   /* nothing plugged in, nothing happens */
+        key(0x1a, 1);        /* W */
+        controls_eval(&map, extra, &in, &st, 0.033f, &out);
+        assert(HELD(ACT_FORWARD));
+        key(0x1a, 0);
+        in.mouse_buttons = 1u << MOUSE_BTN_LEFT; in.mouse_dx = 7.0f; in.mouse_dy = -3.0f;
+        controls_eval(&map, extra, &in, &st, 0.033f, &out);
+        assert(HELD(ACT_FIRE) && out.mouse_look[0] == 7.0f && out.mouse_look[1] == -3.0f);
+        in.mouse_buttons = 0; in.mouse_dx = in.mouse_dy = 0.0f;
+        key(0x0c, 1); key(0x0f, 1);   /* I and L: look up and right */
+        controls_eval(&map, extra, &in, &st, 0.033f, &out);
+        assert(HELD(ACT_LOOK_UP) && HELD(ACT_LOOK_RIGHT) && !HELD(ACT_LOOK_DOWN) && !HELD(ACT_LOOK_LEFT));
+        assert(((out.digital >> ACT_LOOK_UP) & 1u) && ((out.digital >> ACT_LOOK_RIGHT) & 1u));   /* keys ramp like the D-pad (OpenCE), not like a stick */
+        key(0x0c, 0); key(0x0f, 0); key(0x0d, 1); key(0x0e, 1);   /* J and K: left and down */
+        controls_eval(&map, extra, &in, &st, 0.033f, &out);
+        assert(HELD(ACT_LOOK_LEFT) && HELD(ACT_LOOK_DOWN) && !HELD(ACT_LOOK_UP));
+        /* the pad plays as before with the keyboard map in use */
+        key(0x0d, 0); key(0x0e, 0);
+        memset(&in.keys, 0, sizeof(in.keys));
+        button(IN_PAD + PAD_R, 1);
+        controls_eval(&map, extra, &in, &st, 0.033f, &out);
+        assert(HELD(ACT_FIRE));
+    }
+    /* the player's own maps never list I J K L, so the BUTTON GUIDE and REMAP do not show them */
+    for (int sc = 0; sc < CONTROLS_SCHEMES; sc++) {
+        controls_map_t m;
+        controls_scheme_defaults(&m, sc);
+        for (int a = 0; a < ACT_COUNT; a++)
+            for (int sl = 0; sl < CONTROLS_SLOTS; sl++) assert(m.slot[a][sl].input < IN_KEY + 0x0c || m.slot[a][sl].input > IN_KEY + 0x0f);
+    }
+    /* the KEYBOARD + MOUSE scheme's pad map carries them too */
+    begin(SCHEME_KEY_MOUSE);
+    key(0x0d, 1);   /* J */
+    frame(0.033f);
+    assert(HELD(ACT_LOOK_LEFT));
+}
+
 int main(void) {
     test_classic();
     test_vehicle_map();
@@ -330,6 +374,7 @@ int main(void) {
     test_tap_and_hold();
     test_dual();
     test_keyboard_mouse();
+    test_keyboard_beside_pad();
     test_remap();
     test_defaults_complete();
     puts("controls_test: ok");
