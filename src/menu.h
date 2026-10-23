@@ -173,7 +173,8 @@ extern const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT];
  * under the object (the user's ruling 2026-10-21: round shadows directly beneath the characters). Packed in the OBJECT SHADOWS value, no new row. */
 extern const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT];
 /* 1 (FAIRY, user 2026-10-22): the nearest 6 characters cast two foot cones each, set by the nearest light (level.c fairy_capture, shadow.h shadow_foot_quad);
- * characters past the sixth cast none, vehicles keep their box. */
+ * characters past the sixth cast none, vehicles keep their box. 2 (FOGGY HILL): the same cones for the nearest six, and the round blob for everything else
+ * (shadow.h shadow_fairy_choice), on top of its soft limb shade (video_shadow_soft 3). */
 extern const uint8_t video_shadow_fairy[VIDEO_SHADOW_COUNT];
 /* PVR modifier volumes (src/shadow_volume.h, the user's ruling 2 of docs/plans/CE_FIDELITY_PLAN.md): 0 none; 1 (4 / 8 VOLUME) the hero limb volumes of
  * the Chief, Keyes, Johnson; 2 (16 VOLUME) also every speaking cutscene character. Only heroes get volumes (user ruling 2026-10-21: the caster prism

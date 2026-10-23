@@ -70,7 +70,7 @@ int main(void) {
     {
         video_t v; memset(&v, 0, sizeof(v));
         video_cost_t c;
-        v.object_shadows = VIDEO_SHADOW_SOFT; CHECK(video_cost_of(&v, VROW_OBJECT_SHADOWS, &c) && c.cpu == 2 && c.gpu == 0);   /* a deprecated value reads as FOGGY HILL */
+        v.object_shadows = VIDEO_SHADOW_SOFT; CHECK(video_cost_of(&v, VROW_OBJECT_SHADOWS, &c) && c.cpu == 2 && c.gpu == 1);   /* a deprecated value reads as FOGGY HILL */
         v.reflection_environment = VIDEO_WALL_GLASS; CHECK(video_cost_of(&v, VROW_WALL_REFLECTIONS, &c) && c.cpu == 1);
         v.anti_aliasing = VIDEO_AA_2X; CHECK(video_cost_of(&v, VROW_ANTI_ALIASING, &c) && c.gpu == 4 && c.vram == 4);
         CHECK(!video_cost_of(&v, VROW_AGE, &c));

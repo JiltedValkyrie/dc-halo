@@ -30,14 +30,29 @@ class FairyWiringTests(unittest.TestCase):
 
     def test_wiring(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
-        self.assertIn("#define FAIRY_CASTERS 6", level)
+        self.assertIn("#define FAIRY_CASTERS SHADOW_FAIRY_CASTERS", level)
+        self.assertIn("#define SHADOW_FAIRY_CASTERS 6", (ROOT / "src/shadow.h").read_text(encoding="utf-8"))
         self.assertIn("shadow_pick_feet(m->node_c, m->node_r, m->nodes", level)
         self.assertIn("fairy_capture(m, pl, placement_order[k].i)", level)
         draw = level[level.index("static void draw_shadows(void) {"):]
         draw = draw[:draw.index("\n}\n")]
-        for text in ("fairy_rank++ >= FAIRY_CASTERS", "shadow_foot_quad(", "shadow_foot_hdr", "fig_f->lit"):
+        for text in ("shadow_fairy_choice(shadow_fairy, fairy_rank++, fig_f != NULL)", "shadow_foot_quad(", "shadow_foot_hdr", "fig_f->lit"):
             self.assertIn(text, draw)
         self.assertIn("shadow_fairy = video_shadow_fairy[s];", level)
+        self.assertIn("shadow_fairy == 1;", level)   # only FAIRY drops the shadow straight down; FOGGY HILL's blobs lean with the light
+
+    def test_foggy_hill_stands_the_nearest_six_on_fairy_cones_and_differs_from_fairy(self):
+        menu = (ROOT / "src/menu.c").read_text(encoding="utf-8")
+        self.assertRegex(menu, r"video_shadow_fairy\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0 \}")
+        self.assertRegex(menu, r"video_shadow_soft\[VIDEO_SHADOW_COUNT\] = \{ 0, 1, 1, 1, 3, 1, 1, 1, 1, 2, 3, 3, 3 \}")
+        shadow_c = (ROOT / "src/shadow.c").read_text(encoding="utf-8")
+        self.assertIn("int shadow_fairy_choice(int mode, unsigned rank, int has_feet)", shadow_c)
+        draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
+        self.assertIn("the 6 nearest characters stand in a cone of shadow under each foot (like Fairy); everything else keeps a soft blob", draw)
+        self.assertIn("The 6 nearest characters get a cone under each foot", draw)   # FAIRY's own text says something else
+        for doc in ("README.md", "docs/CONTROLS.md"):
+            text = (ROOT / doc).read_text(encoding="utf-8")
+            self.assertIn("foot cones instead of a blob", text, doc)
 
 
 class TwoVolumeTests(unittest.TestCase):

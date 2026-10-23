@@ -106,6 +106,19 @@ int main(void) {
         CHECK(shadow_pick_feet(c, r, 5, 0.0f, 0.7f, feet) == 0 && feet[0] == SHADOW_NO_FOOT, "no node low enough: no feet");
     }
 
+    /* FAIRY / FOGGY HILL: what a character's floor shadow is (user 2026-10-22: FOGGY HILL "use the fairy shadows instead of blobs for bipeds ... in addition to the soft shadows") */
+    {
+        CHECK(SHADOW_FAIRY_CASTERS == 6, "the nearest six");
+        for (unsigned rank = 0; rank < 12; rank++) {
+            CHECK(shadow_fairy_choice(0, rank, 1) == SHADOW_CHOICE_BLOB && shadow_fairy_choice(0, rank, 0) == SHADOW_CHOICE_BLOB, "neither mode: the blob (rank %u)", rank);
+            const int near = rank < SHADOW_FAIRY_CASTERS;
+            CHECK(shadow_fairy_choice(1, rank, 1) == (near ? SHADOW_CHOICE_CONES : SHADOW_CHOICE_SKIP), "FAIRY biped rank %u", rank);
+            CHECK(shadow_fairy_choice(1, rank, 0) == (near ? SHADOW_CHOICE_BLOB : SHADOW_CHOICE_SKIP), "FAIRY without feet rank %u", rank);
+            CHECK(shadow_fairy_choice(2, rank, 1) == (near ? SHADOW_CHOICE_CONES : SHADOW_CHOICE_BLOB), "FOGGY HILL biped rank %u: cones for the nearest six, the blob after", rank);
+            CHECK(shadow_fairy_choice(2, rank, 0) == SHADOW_CHOICE_BLOB, "FOGGY HILL without feet rank %u: the blob", rank);
+        }
+    }
+
     if (failures) {
         printf("%d failures\n", failures);
         return 1;
