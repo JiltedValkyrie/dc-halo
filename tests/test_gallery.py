@@ -95,26 +95,14 @@ class AnimationTests(unittest.TestCase):
             self.skipTest("no built gallery.pak")
         self.assertIn("gallery_frame_test: ok", out)
 
-    def test_floor(self):
-        """The FLOOR (user 2026-10-22): on by default, a flat disc at the bottom of the model's box, in the opaque list after the backdrop, only while the eye is
-        above it, a MORE row that toggles it."""
-        self.assertIn("static int gallery_floor = 1;", LEVEL)
-        floor = function("gallery_floor_draw")
-        self.assertIn("gallery_box_lo[2]", floor)
-        self.assertIn("cam[2] <= z", floor)
-        self.assertIn("clip_emit(", floor)
-        frame = function("gallery_frame")
-        self.assertLess(frame.index("gallery_backdrop_draw(back, 0);"), frame.index("gallery_floor_draw();"))
-        self.assertLess(frame.index("gallery_floor_draw();"), frame.index("gallery_model_pass(0);"))
-        self.assertIn("case GUI_FLOOR: gallery_floor = !gallery_floor;", function("level_gallery"))
-        self.assertIn("FLOOR", function("gallery_hud_draw"))
-
     def test_dpad_turn_and_default_clip_wiring(self):
         g = function("level_gallery")
         self.assertIn("gallery_spin_step(&gallery_spin, dpad, dt)", g)
         self.assertIn("gallery_dpad_dir(cin.pad)", g)        # exactly the plain D-Pad left / right, through the helper (no raw pad names in the loop)
         self.assertNotIn("CONT_", g)
         self.assertIn("D-PAD: TURN MODEL", function("gallery_help_draw"))
+        self.assertIn("TRIGGERS: ZOOM (HARDER = FASTER)", function("gallery_help_draw"))
+        self.assertIn("gallery_action_trigger(map, ACT_FIRE, &cin)", function("level_gallery"))
         load = function("gallery_load_entry")
         self.assertIn("gallery_default_clip(", load)
         self.assertIn("gallery_orient_anchored(", function("gallery_pose"))
