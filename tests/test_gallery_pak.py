@@ -61,6 +61,9 @@ class RenumberTests(unittest.TestCase):
     def test_catalog_is_the_viewer_table(self):
         cat = bg.catalog()
         self.assertEqual(len(cat), 58)
+        ready = [e["label"] for e in cat if (e["label"] in bg.READY or e["tab"] in bg.READY_TABS) and e["label"] not in bg.DEFERRED]
+        self.assertEqual(len(ready), 33)   # 23 characters (G1b) + the 10 vehicles (G1c); weapons, props and the ring wait
+        self.assertEqual(sum(1 for e in cat if e["tab"] == "VEHICLES" and e["label"] in ready), 10)
         self.assertEqual([e["index"] for e in cat], list(range(58)))
         self.assertIn("CORTANA", [e["label"] for e in cat])
         self.assertIn("CORTANA", bg.PACKAGES)
