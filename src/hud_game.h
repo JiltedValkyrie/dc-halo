@@ -105,5 +105,9 @@ void hud_game_screen_reset(void);
  * replaced by what the current scheme binds. 0 when there is no such string. */
 int hud_game_help_screen_text(int index, char *out, int cap);
 int hud_game_message_text(int index, char *out, int cap);
+/* MSGDIAG: the message layer's state for the VERBOSE row and the serial line (queued / shown / dropped counts, the last message, the HUD's glyphs), and the
+ * check of the TA vertex buffer (vtx_used / vtx_total bytes of the last frame; verts_left the TR list budget the world left). Call once a frame after hud_game_frame. */
+void hud_game_diag(unsigned vtx_used, unsigned vtx_total, unsigned verts_left, int now);
+void hud_game_diag_row(char *out, int cap);
 
 #endif
