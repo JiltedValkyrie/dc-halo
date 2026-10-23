@@ -1,5 +1,6 @@
 #include "menu_sink_frame.h"
 #include "font.h"
+#include "div255.h"
 
 static const font_id_t font_of[3] = { FONT_INTERSTATE, FONT_LARGE, FONT_SMALL };
 
@@ -9,24 +10,37 @@ uint16_t menu_argb4444(uint32_t argb) {
 
 int menu_font_ascent(mw_font_t font) { return font_ascent(font_of[font]); }
 
-/* Source over the frame pixel; an empty pixel (the 3D scene shows through) keeps the colour and takes the alpha. */
+/* Source over the frame pixel; an empty pixel (the 3D scene shows through) keeps the colour and takes the alpha. Nothing per pixel but a load, a test and a store
+ * or three table lookups: the word an opaque or empty pixel becomes is made once, and the blend of a frame channel (4 bits, 16 values) over this rect's colour
+ * is three 16 entry tables made once (the SH4 has no divide instruction: the old division by 255 per channel per pixel was the slow part over the big panels). */
 static void frame_rect(void *user, int x, int y, int w, int h, uint32_t argb) {
     menu_frame_t *f = user;
-    unsigned a = argb >> 24;
+    const unsigned a = argb >> 24;
     if (x < 0) { w += x; x = 0; }
     if (y < 0) { h += y; y = 0; }
     if (x + w > f->w) w = f->w - x;
     if (y + h > f->h) h = f->h - y;
     if (w <= 0 || h <= 0 || !a) return;
-    unsigned sr = (argb >> 16) & 255, sg = (argb >> 8) & 255, sb = argb & 255;
+    const uint16_t solid = menu_argb4444((a >> 4 << 28) | (argb & 0xffffff));   /* an opaque or empty pixel becomes this */
+    if (a == 255) {
+        for (int row = y; row < y + h; row++) {
+            uint16_t *d = f->pixels + row * f->w + x;
+            for (int col = 0; col < w; col++) d[col] = solid;
+        }
+        return;
+    }
+    const unsigned sr = (argb >> 16) & 255, sg = (argb >> 8) & 255, sb = argb & 255;
+    uint16_t rt[16], gt[16], bt[16];
+    for (unsigned v = 0; v < 16; v++) {   /* the frame channel v (0..15, as 8 bit v * 17) under this colour */
+        rt[v] = (uint16_t)(div255_round(v * 17 * (255 - a) + sr * a) >> 4 << 8);
+        gt[v] = (uint16_t)(div255_round(v * 17 * (255 - a) + sg * a) >> 4 << 4);
+        bt[v] = (uint16_t)(div255_round(v * 17 * (255 - a) + sb * a) >> 4);
+    }
     for (int row = y; row < y + h; row++) {
         uint16_t *d = f->pixels + row * f->w + x;
-        for (int col = 0; col < w; col++, d++) {
-            unsigned da = *d >> 12;
-            if (a == 255 || !da) { *d = menu_argb4444((a >> 4 << 28) | (argb & 0xffffff)); continue; }
-            unsigned dr = ((*d >> 8) & 15) * 17, dg = ((*d >> 4) & 15) * 17, db = (*d & 15) * 17;
-            unsigned r = (dr * (255 - a) + sr * a + 127) / 255, g = (dg * (255 - a) + sg * a + 127) / 255, b = (db * (255 - a) + sb * a + 127) / 255;
-            *d = (uint16_t)(15 << 12 | (r >> 4) << 8 | (g >> 4) << 4 | (b >> 4));
+        for (int col = 0; col < w; col++) {
+            const unsigned p = d[col];
+            d[col] = p >> 12 ? (uint16_t)(0xf000 | rt[(p >> 8) & 15] | gt[(p >> 4) & 15] | bt[p & 15]) : solid;
         }
     }
 }
@@ -44,9 +58,19 @@ static int frame_width(void *user, mw_font_t font, const char *s, int scale_pct)
     return font_width_scaled(font_of[font], s, scale_pct);
 }
 
+static void frame_glow(void *user, int x, int y, int w, int h) {
+    menu_frame_t *f = user;
+    f->glow_on = 1; f->glow_x = x; f->glow_y = y; f->glow_w = w; f->glow_h = h;
+    /* The glow is drawn UNDER the frame, so the scrim already in the frame would dim it: the frame is cleared in the bar's rectangle (the scene draws the scrim colour and the
+     * glow there instead, scene.c) and the row's text goes on the bare pixels. */
+    for (int row = y < 0 ? 0 : y; row < y + h && row < f->h; row++)
+        for (int col = x < 0 ? 0 : x; col < x + w && col < f->w; col++) f->pixels[row * f->w + col] = 0;
+}
+
 void menu_frame_sink(mw_sink_t *sink, menu_frame_t *frame) {
     sink->user = frame;
     sink->rect = frame_rect;
     sink->text = frame_text;
     sink->width = frame_width;
+    sink->glow = frame_glow;
 }

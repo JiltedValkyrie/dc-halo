@@ -1,0 +1,56 @@
+"""The title menu's speed (docs/MENU_LAYOUT.md "Speed"): tests/menu_perf_test.c (division free blends, exact rect blend, the glow outside the CPU frame, the page cache, a redraw
+budget) and the source pins that keep it that way (main.c draws only when the cache says so, scene.c holds an unchanged frame and draws the logo over it)."""
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PACK = ROOT / "assets_build" / "menu" / "fonts.pak"
+SOURCES = ("menu_draw.c", "menu_widgets.c", "menu_sink_frame.c", "menu_cache.c", "font.c", "menu.c", "controls.c", "map.c")
+
+
+class MenuSpeedTests(unittest.TestCase):
+    def test_host_checks(self):
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc or not PACK.exists():
+            self.skipTest("needs compiler and fonts.pak")
+        with tempfile.TemporaryDirectory() as directory:
+            exe = Path(directory) / "menu_perf_test.exe"
+            subprocess.run([cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/menu_perf_test.c"),
+                            *[str(ROOT / "src" / s) for s in SOURCES], "-o", str(exe)], check=True)
+            result = subprocess.run([str(exe), str(PACK)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("menu_perf_test: ok", result.stdout)
+
+    def test_the_loop_redraws_only_what_changed(self):
+        main = (ROOT / "src/main.c").read_text(encoding="utf-8")
+        self.assertIn("if (!menu_cache_changed(&frame_cache, m, &info)) { scene_hold_ui(); return; }", main)
+        self.assertIn("menu_cache_invalidate(&frame_cache);", main)             # the frame was made again (init and shutdown of the title buffers)
+        self.assertEqual(main.count("menu_cache_invalidate(&frame_cache);"), 2)
+        self.assertIn("scene_set_glow(glow_state.glow_on", main)                 # the glow is the scene's quad
+        self.assertNotIn("memset(frame,0,W * H * sizeof(*frame));\n    mw_sink_t", main)   # the clear is behind the cache check
+        # the resident (pause) menu has no frame and no cache: HUD quads every frame
+        self.assertIn("menu_hud_sink(&sink, &hud, level_menu_rect);", main)
+
+    def test_the_scene_holds_the_frame_and_puts_the_logo_on_top(self):
+        scene = (ROOT / "src/scene.c").read_text(encoding="utf-8")
+        self.assertIn("if (!(ui_hold && ui_uploaded)) {", scene)
+        self.assertIn("ui_uploaded=0;", scene)
+        self.assertEqual(scene.count("ui_uploaded=0;"), 2)                        # scene_init and scene_shutdown: a new texture is uploaded
+        self.assertIn("1,1,1100);", scene)                                         # the logo quad: above the frame quad (z 1000), never dimmed by the scrim
+        self.assertIn("quad(&ui_header,SX(0),0,640*x_squeeze,480,640.0f/1024,480.0f/512,1000);", scene)
+        self.assertIn("v.z=940.0f+10.0f*(float)k;", scene)                         # the glow's scrim colour and the glow: under the frame
+
+    def test_no_division_in_the_pixel_loops(self):
+        sink = (ROOT / "src/menu_sink_frame.c").read_text(encoding="utf-8")
+        font = (ROOT / "src/font.c").read_text(encoding="utf-8")
+        self.assertNotIn("/ 255", sink)
+        self.assertNotIn("/ 255", font)
+        self.assertIn("div255_round", font)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -83,7 +83,7 @@ int main(int argc, char **argv) {
         memcpy(motion[i].end, art.row[i].end, sizeof(motion[i].end));
     }
     credits_sink_t sink;
-    menu_frame_t surface = { frame, W, H };
+    menu_frame_t surface = { frame, W, H, 0, 0, 0, 0, 0 };
     menu_frame_sink(&sink.base, &surface);
     sink.picture = host_picture;
     sink.gradient = host_gradient;

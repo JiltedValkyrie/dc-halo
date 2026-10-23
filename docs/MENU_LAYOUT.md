@@ -49,6 +49,28 @@ WAITING FOR AN INPUT.
 
 SCREEN SHAPE (4:3 / 16:10 / 16:9) only flags the TV (the 640x480 picture is squeezed by menu.c video_xsq and the TV stretches it); the menu keeps the 4:3 layout. PAGE_WIDE_TEST (the 768x480 WIDE live test, menu_draw.c page_wide_test) is the one page drawn in another mode: main.c centres it 64 px in the 768-wide frame.
 
+## Speed (2026-10-22: the first boot of the list + card menu ran at 15 frames a second)
+
+The title menu's frame is a 640 x 480 ARGB4444 CPU picture that `scene.c` uploads (1 MB through a 1024 wide texture) and draws over the 3D scene. The first version cleared
+and redrew it every loop: about 280,000 translucent pixels (the scrim, the card, the help strip) and a few hundred glyphs, each pixel with a division by 255 per channel
+(the SH4 has no divide instruction), about 40 ms or more a frame. Now:
+
+- **The frame is redrawn only when it changed** (`src/menu_cache.[ch]`, `main.c draw_menu`): a copy of `menu_t`, the info that is not the clock and `menu_draw_time_key` (the
+  title's PRESS START step, the wide test's seconds left, 0 for every other page) says whether anything differs; an unchanged loop does no drawing at all and `scene_hold_ui`
+  tells `scene_render` not to copy and upload the same frame again. The cache is forgotten when the title buffers are made again.
+- **The selected row's glow is the scene's quad** (`mw_sink_t.glow`, `scene_set_glow`): the frame sink records the bar's rectangle and clears it in the frame; `scene.c` draws
+  the scrim colour and then the pulsing glow (`mw_glow_alpha`, 800 ms) under the frame texture, so it breathes at 60 Hz without a redraw. The resident menu's HUD sink draws it as
+  a rect every frame, as before.
+- **No division in a pixel loop**: a rect's blend is three 16 entry tables made once per rect (a frame channel has 4 bits), an opaque or empty pixel takes one precomputed word;
+  `font.c`'s glyph blends use `div255_round` (`src/div255.h`, exact for every input, tested). The page's own work (text measuring, wrapping, the chips, the header scaled to 150 %)
+  happens once per change instead of every frame.
+- **The HALO logo is drawn above the frame** (`scene.c`: z 1100, the frame quad is 1000): never dimmed by the scrim.
+
+Host numbers (`tests/menu_draw_bench.c`, one full redraw of a page, 640 x 480, MinGW -O2; the SH4 is 15 to 25 times slower): before 0.27 ms mean / 0.47 ms worst over a cleared frame
+and 0.41 .. 0.47 ms over the opaque backdrop; after 0.22 ms mean / 0.40 ms worst (cleared) and the same opaque. The host divides in hardware, so its numbers hide the division; the
+change that matters is that a redraw happens on a press instead of every frame. `tests/test_menu_perf.py` pins the blends against the old formula for every frame pixel word and alpha,
+the cache, the glow, the time key, a loose redraw budget and the wiring (main.c redraws only when the cache says so; scene.c holds the frame and draws the logo on top).
+
 ## OpenCE trace (unchanged)
 
 Root `D:/Workspace-Claude/game-decomps/xbox/OpenCE`:

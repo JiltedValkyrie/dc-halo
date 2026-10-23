@@ -516,10 +516,22 @@ static void page_credits(page_t *p) {
     footer(p, back, 1, NULL, 0);
 }
 
+/* PRESS START breathes: 0 .. 80 in steps of 10 (a step a redraw: the page is drawn when something changed, main.c menu_cache.c) */
+static unsigned title_pulse(uint64_t now) {
+    const unsigned pulse = (unsigned)((now / 8) % 160), q = pulse > 80 ? 160 - pulse : pulse;
+    return q / 10 * 10;
+}
+
+unsigned menu_draw_time_key(const menu_t *m, uint64_t now) {
+    if (m->page == PAGE_TITLE) return title_pulse(now) / 10;
+    if (m->page == PAGE_WIDE_TEST) return now < m->wide_deadline ? (unsigned)((m->wide_deadline - now + 999) / 1000) : 0;   /* the seconds the page shows */
+    return 0;
+}
+
 static void page_title(page_t *p) {
     const mw_sink_t *s = p->s;
     p->pulse = glow(p->info->now);
-    const unsigned pulse = (unsigned)((p->info->now / 8) % 160), q = pulse > 80 ? 160 - pulse : pulse;
+    const unsigned q = title_pulse(p->info->now);
     unsigned r = 150 + q, g = 170 + q, b = 175 + q;
     s->text(s->user, MW_FONT_ITEM, 64, 321, "PRESS START", 0xff000000u | (r > 255 ? 255 : r) << 16 | (g > 255 ? 255 : g) << 8 | (b > 255 ? 255 : b), 100);
     footer(p, NULL, 0, "HALO: DREAMCAST EVOLVED", 1);

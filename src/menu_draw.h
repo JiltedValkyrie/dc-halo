@@ -25,6 +25,11 @@ typedef struct {
 /* Draws the page m->page. Returns 1 when it is a menu page (every menu_page_t value is). */
 int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info);
 
+/* What on a page changes with the clock besides the menu's own state: a number that is the same while the page looks the same (the title's PRESS START step,
+ * the wide test's seconds left, 0 for every other page: their glow is the PVR's, mw_sink_t.glow). main.c redraws the CPU frame only when menu_t, the info or this
+ * changes (menu_cache.h). */
+unsigned menu_draw_time_key(const menu_t *m, uint64_t now);
+
 /* Layout constants the callers share (menu pixels). */
 #define MD_LIST_X 40
 #define MD_LIST_W 232
