@@ -19,6 +19,7 @@ void controls_dc_poll(controls_input_t *in, float dt) {
         };
         for (unsigned i = 0; i < sizeof(map) / sizeof(map[0]); i++)
             if (s->buttons & map[i].cont) in->pad |= 1u << map[i].pad;
+        in->ltrig = (uint8_t)s->ltrig; in->rtrig = (uint8_t)s->rtrig;
         if (s->ltrig > 64) in->pad |= 1u << PAD_L;
         if (s->rtrig > 64) in->pad |= 1u << PAD_R;
         in->lx = (int8_t)s->joyx; in->ly = (int8_t)s->joyy; in->rx = (int8_t)s->joy2x; in->ry = (int8_t)s->joy2y;
