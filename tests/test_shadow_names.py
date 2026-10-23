@@ -12,7 +12,7 @@ class CreditTests(unittest.TestCase):
         start = menu_draw.index("case VROW_OBJECT_SHADOWS:")
         row = menu_draw[start:menu_draw.index("break;", menu_draw.index("snprintf(value, cap", start))]
         notes = [line for line in row.splitlines() if "front-row seats" in line]
-        self.assertEqual(len(notes), 2, "the WORLD SERIES (LOW) and (HIGH) help texts")
+        self.assertEqual(len(notes), 3, "the WORLD SERIES (LOW), (HIGH) and (COLOUR) help texts")
         for line in notes:
             self.assertIn(CREDIT, line)
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -21,7 +21,7 @@ class CreditTests(unittest.TestCase):
 
     def test_value_names(self):
         menu_draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
-        for name in ("ITALIAN", "FAIRY", "FOGGY HILL", "CALIBUR", "WORLD SERIES (LOW)", "WORLD SERIES (HIGH)"):
+        for name in ("ITALIAN", "FAIRY", "FOGGY HILL", "CALIBUR (LOW)", "CALIBUR (HIGH)", "WORLD SERIES (LOW)", "WORLD SERIES (HIGH)", "WORLD SERIES (COLOUR)"):
             self.assertIn(f'"{name}"', menu_draw)
 
 
@@ -43,8 +43,8 @@ class FairyWiringTests(unittest.TestCase):
 
     def test_foggy_hill_stands_the_nearest_six_on_fairy_cones_and_differs_from_fairy(self):
         menu = (ROOT / "src/menu.c").read_text(encoding="utf-8")
-        self.assertRegex(menu, r"video_shadow_fairy\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 1, 0, 0, 2, 0, 0, 2, 2, 2 \}")   # CALIBUR and WORLD SERIES: FOGGY HILL's cones beyond the volume range
-        self.assertRegex(menu, r"video_shadow_soft\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 3, 3, 3 \}")
+        self.assertRegex(menu, r"video_shadow_fairy\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 1, 0, 0, 2, 0, 0, 2, 2, 2, 2, 2 \}")   # CALIBUR and WORLD SERIES: FOGGY HILL's cones beyond the volume range
+        self.assertRegex(menu, r"video_shadow_soft\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 3, 3, 3, 1, 3 \}")
         shadow_c = (ROOT / "src/shadow.c").read_text(encoding="utf-8")
         self.assertIn("int shadow_fairy_choice(int mode, unsigned rank, int has_feet)", shadow_c)
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
@@ -62,13 +62,14 @@ class CaliburTests(unittest.TestCase):
         menu = (ROOT / "src/menu.c").read_text(encoding="utf-8")
         menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
         self.assertIn("#define VIDEO_SHADOW_CALIBUR VIDEO_SHADOW_VOLUME", menu_h)
-        self.assertIn("#define VIDEO_SHADOW_MENU 7", menu_h)
-        self.assertRegex(menu, r"video_shadow_mesh\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 2 \}")
-        self.assertIn("VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_CALIBUR,\n", menu)
+        self.assertIn("#define VIDEO_SHADOW_MENU 9", menu_h)
+        self.assertRegex(menu, r"video_shadow_mesh\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 2, 3, 1 \}")
+        self.assertIn("VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR_HIGH,\n", menu)
         self.assertRegex(menu, r"video_shadow_kept\[VIDEO_SHADOW_COUNT\] = \{ 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, 3, 4, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR, 7,")
+        self.assertRegex(menu, r"video_shadow_vehicles\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1 \}")
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
         self.assertNotIn("HEDGEHOG", draw)   # no HEDGEHOG name left in the menu
-        self.assertIn('"FAIRY", "", "", "CALIBUR",', draw)
+        self.assertIn('"FAIRY", "", "", "CALIBUR (LOW)",', draw)
 
     def test_the_wiring(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
@@ -78,7 +79,7 @@ class CaliburTests(unittest.TestCase):
             self.assertIn(text, hero)
         volumes = level[level.index("static void draw_shadow_volumes(void) {"):]
         volumes = volumes[:volumes.index("\n}\n")]
-        for text in ("shadow_calibur_scale(intensity * fade)", "else if (!shadow_mesh_mode)", "shadow_mesh_mode == MESH_CALIBUR ? 1 : 2", "if (!h && (shadow_mesh_mode ||"):
+        for text in ("shadow_calibur_scale(intensity * fade)", "else if (!shadow_mesh_mode)", "shadow_mesh_mode == MESH_CALIBUR || shadow_is_vehicle(q->placement) ? 1 : 2", "if (!h && (shadow_mesh_mode ||"):
             self.assertIn(text, volumes)
         self.assertIn("prim_mod_cmd = sv_hero && !shadow_mesh_mode ? shadow_mod_cmd : 0;", level)
         self.assertIn("shadow_tint = shadow_mesh_mode == 2;", level)   # CALIBUR (3) has no two-volume receivers
@@ -91,6 +92,27 @@ class CaliburTests(unittest.TestCase):
             self.assertIn(text, header)
         for doc in ("README.md", "docs/CONTROLS.md"):
             self.assertIn("CALIBUR" if doc != "README.md" else "Calibur", (ROOT / doc).read_text(encoding="utf-8"), doc)
+
+
+class VehicleVolumeTests(unittest.TestCase):
+    """CALIBUR (HIGH) / WORLD SERIES (HIGH) / (COLOUR) (user 2026-10-23: "give vehicles shadows too ... a new Low/High"): a vehicle's far mesh as a volume, in range from its hull."""
+
+    def test_the_wiring(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        vehicle = level[level.index("static int shadow_vehicle_of("):]
+        vehicle = vehicle[:vehicle.index("\n}\n")]
+        for text in ("shadow_vehicle_volumes", "pl->vehicle", "pl->seated", "m->radius * shz_fabsf(pl->scale)", "shadow_volume_in_range(hull * hull, was)"):
+            self.assertIn(text, vehicle)
+        self.assertIn("(!draw_ctx.skinned && !shadow_is_vehicle(placement))", level)   # an unposed vehicle still has its mesh
+        self.assertIn("shadow_vehicle_volumes = video_shadow_vehicles[s];", level)
+        models = level[level.index("static void draw_models("):]
+        self.assertIn("shadow_vehicle_of(m, pl, placement_order[k].i, dist2) && shadow_vehicle_capture(placement_order[k].i)", models)
+        self.assertIn("shadow_vehicle_volumes && gallery_vehicle && shadow_mod_cmd && shadow_volume_mode && shadow_vehicle_capture(0)", level)
+        header = (ROOT / "src/menu.h").read_text(encoding="utf-8")
+        for text in ("#define VIDEO_SHADOW_COUNT 15", "#define VIDEO_SHADOW_CALIBUR_HIGH 13", "#define VIDEO_SHADOW_WORLD_SERIES_HIGH 14", "#define VIDEO_SHADOW_WORLD_SERIES_COLOUR 12"):
+            self.assertIn(text, header)
+        for doc, text in (("README.md", "vehicle"), ("docs/CONTROLS.md", "shadow_vehicle_of"), ("docs/PERF_NOTES.md", "Vehicle volumes")):
+            self.assertIn(text, (ROOT / doc).read_text(encoding="utf-8"), doc)
 
 
 class TwoVolumeTests(unittest.TestCase):

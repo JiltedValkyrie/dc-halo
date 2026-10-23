@@ -138,7 +138,7 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_AGE_OFF 0        /* AGE (video_t.age): 0 is off, 1..99 the setting (the CHEST MOTION row's slider); the default is 30 */
 #define VIDEO_AGE_DEFAULT 30
 #define VIDEO_AGE_MAX 99
-#define VIDEO_SHADOW_COUNT 13
+#define VIDEO_SHADOW_COUNT 15
 #define VIDEO_SHADOW_CAST 4         /* "16 CAST" */
 #define VIDEO_SHADOW_VOLUME_4 5     /* "4 VOLUME": the Balanced preset's (HALOCFG v24) */
 #define VIDEO_SHADOW_DEFAULT VIDEO_SHADOW_CAST   /* Balanced: FAIRY (v37, user 2026-10-22; FOGGY HILL = 16 + LIGHT LIMBS in v29-36, 16 + SOFT LIMBS in v28, 8 blobs in v25-27, 4 VOLUME in v24). No modifier list, no VRAM */
@@ -147,21 +147,24 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_SHADOW_SOFT 8         /* "16 + SOFT LIMBS": the Balanced preset's since HALOCFG v28 (appended as a test value, so no saved index moved) */
 #define VIDEO_SHADOW_SOFT_FULL 9    /* "16 + FULL LIMBS" (user 2026-10-21, appended: no saved index moved): the soft columns from the legs and forearms too */
 #define VIDEO_SHADOW_SOFT_LIGHT 10  /* "16 + LIGHT LIMBS": the full limbs' columns follow the room's light (OpenCE's shadow vector) */
-#define VIDEO_SHADOW_WORLD_SERIES_HIGH 12   /* "WORLD SERIES (HIGH)", the top value (user 2026-10-22, appended: no saved index moved, no HALOCFG step, in no preset):
-                                             * WORLD SERIES (LOW) with Brooks' two-volume tint on every receiver (64 B vertices: the floor's TA budget halves) */
-#define VIDEO_SHADOW_WORLD_SERIES 11   /* "WORLD SERIES (LOW)", the top value until (HIGH) (user 2026-10-22, appended: no saved index moved, no HALOCFG step): the heroes' own posed low mesh as hard
-                                        * shadow volumes (shadow_mesh.h, after John Brooks' World Series Baseball 2K2 character shadows), with the LIGHT LIMBS soft shading over it */
+#define VIDEO_SHADOW_WORLD_SERIES 11   /* "WORLD SERIES (LOW)" (user 2026-10-22, appended: no saved index moved, no HALOCFG step): the characters' own posed low mesh as hard shadow volumes (shadow_mesh.h,
+                                        * after John Brooks' World Series Baseball 2K2 character shadows), with the LIGHT LIMBS soft shading over it; vehicles keep their box */
+#define VIDEO_SHADOW_WORLD_SERIES_COLOUR 12   /* "WORLD SERIES (COLOUR)": the stored value that was "(HIGH)" until 2026-10-23 (user 2026-10-22, appended, no HALOCFG step, in no preset): Brooks' two-volume tint on every
+                                               * receiver (64 B vertices: the floor's TA budget halves). Since 2026-10-23 it includes the vehicle volumes (a saved one loses nothing, it gains them) */
+#define VIDEO_SHADOW_CALIBUR_HIGH 13   /* "CALIBUR (HIGH)" (user 2026-10-23: "give vehicles shadows too. Offer it as new Low/High in shadow settings for both", appended: no saved index moved, no
+                                        * HALOCFG step): CALIBUR (LOW) and the vehicles' own body outline as volumes too */
+#define VIDEO_SHADOW_WORLD_SERIES_HIGH 14   /* "WORLD SERIES (HIGH)" (user 2026-10-23, appended): WORLD SERIES (LOW) and the vehicle volumes; the colour has its own name now */
 /* Menu names (user 2026-10-22; Dreamcast-only values, OpenCE has no shadow option): 16 blobs ITALIAN, 16 CAST FAIRY, 16 VOLUME CALIBUR (HEDGEHOG (HIGH) until
  * 2026-10-23), 16 + LIGHT LIMBS FOGGY HILL. 4 and 8 blobs, 4 and 8 VOLUME (HEDGEHOG (LOW) / (MED)), 16 + SOFT LIMBS and 16 + FULL LIMBS are DEPRECATED: kept in the
  * code and the tables, never offered by the menu; menu_sanitize moves a saved one to the value that replaced it (video_shadow_kept). */
 #define VIDEO_SHADOW_ITALIAN 3
 #define VIDEO_SHADOW_FAIRY VIDEO_SHADOW_CAST
-#define VIDEO_SHADOW_CALIBUR VIDEO_SHADOW_VOLUME   /* "CALIBUR" (user 2026-10-23: "Update Hedgehog to do the same as World Series ... Rename it CALIBUR ... ONE value"): HEDGEHOG (HIGH)'s stored value 7, now every
+#define VIDEO_SHADOW_CALIBUR VIDEO_SHADOW_VOLUME   /* "CALIBUR (LOW)" (user 2026-10-23: "Update Hedgehog to do the same as World Series ... Rename it CALIBUR ... ONE value"): HEDGEHOG (HIGH)'s stored value 7, now every
                                                     * character's own body outline as the volume (clustered far mesh, shadow_mesh.h), our look (a darker shade than WORLD SERIES), no limb prisms */
 #define VIDEO_SHADOW_HEDGEHOG_LOW VIDEO_SHADOW_VOLUME_4   /* DEPRECATED 2026-10-23: HEDGEHOG (LOW) / (MED) are never offered; menu_sanitize loads them as CALIBUR (video_shadow_kept) */
 #define VIDEO_SHADOW_HEDGEHOG_MED VIDEO_SHADOW_VOLUME_8
 #define VIDEO_SHADOW_FOGGY_HILL VIDEO_SHADOW_SOFT_LIGHT
-#define VIDEO_SHADOW_MENU 7   /* the values the menu steps through, cheapest first (video_shadow_order): OFF, ITALIAN, FAIRY, FOGGY HILL, CALIBUR, WORLD SERIES (LOW), (HIGH) */
+#define VIDEO_SHADOW_MENU 9   /* the values the menu steps through, cheapest first (video_shadow_order): OFF, ITALIAN, FAIRY, FOGGY HILL, CALIBUR (LOW), CALIBUR (HIGH), WORLD SERIES (LOW), (HIGH), (COLOUR) */
 extern const uint8_t video_shadow_order[VIDEO_SHADOW_MENU];
 extern const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT];   /* a value -> itself, a deprecated one -> its replacement (4 / 8 blobs ITALIAN, 4 / 8 VOLUME CALIBUR, SOFT / FULL LIMBS FOGGY HILL) */
 extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 16 8 16 16 16 16 16 16 objects with a round shadow per frame, nearest first */
@@ -187,6 +190,10 @@ extern const uint8_t video_shadow_volume[VIDEO_SHADOW_COUNT];
  * 2026-10-23): a character with no room, over the frame's triangle budget or too near the camera takes FAIRY's cones / the round blob. 3 (CALIBUR): the same mesh
  * volumes with our look (shadow.h shadow_calibur_scale) and no tint. Both only within shadow.h SHADOW_VOLUME_RANGE of the camera. 0: none. */
 extern const uint8_t video_shadow_mesh[VIDEO_SHADOW_COUNT];
+/* 1 (CALIBUR (HIGH), WORLD SERIES (HIGH), WORLD SERIES (COLOUR); user 2026-10-23): a vehicle within shadow.h SHADOW_VOLUME_RANGE of the camera (measured from its hull) also casts its own
+ * clustered far mesh as a volume, in gameplay as well as in cutscenes and the viewer (level.c shadow_vehicle_of); a vehicle beyond it, or with no room, keeps its feathered box (always,
+ * shadow.h SHADOW_VEHICLES). 0: the box only. */
+extern const uint8_t video_shadow_vehicles[VIDEO_SHADOW_COUNT];
 /* The soft self-shadow of the cutscene characters (level.c head_ss_part_vertices: per vertex CPU, no modifier list, no VRAM). 0: none (OFF, the Performance
  * preset's); 1 (every other value up to "16 + SOFT LIMBS"): five columns straight down, a hero's head, neck, torso and both arms; 2 ("16 + FULL LIMBS"): up to
  * 14 columns, the legs and forearms too; 3 ("16 + LIGHT LIMBS"): those columns along OpenCE's shadow vector (the room's light) instead of down. */

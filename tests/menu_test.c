@@ -305,17 +305,24 @@ int main(void) {
     for (int p = 0; p < VIDEO_PRESETS; ++p) assert(video_presets[p].object_shadows != VIDEO_SHADOW_CALIBUR);   /* opt-in only */
     /* user 2026-10-22: WORLD SERIES, the top value (appended, no HALOCFG step): the heroes' own mesh as hard volumes (16 heroes, cutscenes only, along the light)
      * with the LIGHT LIMBS soft shade over it; the only mesh value, in no preset */
-    assert(VIDEO_SHADOW_WORLD_SERIES == 11 && VIDEO_SHADOW_WORLD_SERIES_HIGH == 12 && VIDEO_SHADOW_WORLD_SERIES_HIGH == VIDEO_SHADOW_COUNT - 1 &&
-           video_shadow_mesh[VIDEO_SHADOW_WORLD_SERIES] == 1 && video_shadow_mesh[VIDEO_SHADOW_WORLD_SERIES_HIGH] == 2 &&   /* (HIGH): two-volume receivers */
-           video_shadow_volume[VIDEO_SHADOW_WORLD_SERIES_HIGH] == 2 && video_shadow_heroes[VIDEO_SHADOW_WORLD_SERIES_HIGH] == 16 && video_shadow_soft[VIDEO_SHADOW_WORLD_SERIES_HIGH] == 3 &&
-           video_shadow_fairy[VIDEO_SHADOW_WORLD_SERIES_HIGH] == 2 && !video_shadow_seated[VIDEO_SHADOW_WORLD_SERIES_HIGH] &&   /* beyond the volume range: FAIRY's cones (user 2026-10-23) */
+    assert(VIDEO_SHADOW_WORLD_SERIES == 11 && VIDEO_SHADOW_WORLD_SERIES_COLOUR == 12 && VIDEO_SHADOW_CALIBUR_HIGH == 13 && VIDEO_SHADOW_WORLD_SERIES_HIGH == 14 && VIDEO_SHADOW_WORLD_SERIES_HIGH == VIDEO_SHADOW_COUNT - 1 &&
+           video_shadow_mesh[VIDEO_SHADOW_WORLD_SERIES] == 1 && video_shadow_mesh[VIDEO_SHADOW_WORLD_SERIES_COLOUR] == 2 &&   /* (COLOUR): two-volume receivers */
+           video_shadow_volume[VIDEO_SHADOW_WORLD_SERIES_COLOUR] == 2 && video_shadow_heroes[VIDEO_SHADOW_WORLD_SERIES_COLOUR] == 16 && video_shadow_soft[VIDEO_SHADOW_WORLD_SERIES_COLOUR] == 3 &&
+           video_shadow_fairy[VIDEO_SHADOW_WORLD_SERIES_COLOUR] == 2 && !video_shadow_seated[VIDEO_SHADOW_WORLD_SERIES_COLOUR] &&   /* beyond the volume range: FAIRY's cones (user 2026-10-23) */
            video_shadow_volume[VIDEO_SHADOW_WORLD_SERIES] == 2 && video_shadow_heroes[VIDEO_SHADOW_WORLD_SERIES] == 16 && video_shadow_cap[VIDEO_SHADOW_WORLD_SERIES] == 16 &&
            video_shadow_cast[VIDEO_SHADOW_WORLD_SERIES] == 1 && video_shadow_soft[VIDEO_SHADOW_WORLD_SERIES] == 3 && !video_shadow_seated[VIDEO_SHADOW_WORLD_SERIES]);
-    for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) assert(video_shadow_mesh[i] == (i == VIDEO_SHADOW_WORLD_SERIES ? 1 : i == VIDEO_SHADOW_WORLD_SERIES_HIGH ? 2 : i == VIDEO_SHADOW_CALIBUR ? 3 : 0));   /* CALIBUR 3: the same mesh, our look (user 2026-10-23) */
+    for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) assert(video_shadow_mesh[i] == (i == VIDEO_SHADOW_WORLD_SERIES || i == VIDEO_SHADOW_WORLD_SERIES_HIGH ? 1 : i == VIDEO_SHADOW_WORLD_SERIES_COLOUR ? 2 : i == VIDEO_SHADOW_CALIBUR || i == VIDEO_SHADOW_CALIBUR_HIGH ? 3 : 0));   /* CALIBUR 3: the same mesh, our look (user 2026-10-23) */
+    /* user 2026-10-23: "give vehicles shadows too. Offer it as new Low/High in shadow settings for both": (HIGH) = (LOW) + the vehicles' volumes; COLOUR (the old WORLD SERIES (HIGH), the tint) has them too */
+    for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i)
+        assert(video_shadow_vehicles[i] == (i == VIDEO_SHADOW_CALIBUR_HIGH || i == VIDEO_SHADOW_WORLD_SERIES_HIGH || i == VIDEO_SHADOW_WORLD_SERIES_COLOUR));
+    assert(video_shadow_volume[VIDEO_SHADOW_CALIBUR_HIGH] == 2 && video_shadow_volume[VIDEO_SHADOW_WORLD_SERIES_HIGH] == 2 && video_shadow_soft[VIDEO_SHADOW_CALIBUR_HIGH] == video_shadow_soft[VIDEO_SHADOW_CALIBUR] &&
+           video_shadow_soft[VIDEO_SHADOW_WORLD_SERIES_HIGH] == video_shadow_soft[VIDEO_SHADOW_WORLD_SERIES] && video_shadow_cap[VIDEO_SHADOW_CALIBUR_HIGH] == 16 && video_shadow_cap[VIDEO_SHADOW_WORLD_SERIES_HIGH] == 16 &&
+           video_shadow_kept[VIDEO_SHADOW_CALIBUR_HIGH] == VIDEO_SHADOW_CALIBUR_HIGH && video_shadow_kept[VIDEO_SHADOW_WORLD_SERIES_HIGH] == VIDEO_SHADOW_WORLD_SERIES_HIGH);
+    for (int p = 0; p < VIDEO_PRESETS; ++p) assert(video_presets[p].object_shadows != VIDEO_SHADOW_CALIBUR_HIGH && video_presets[p].object_shadows != VIDEO_SHADOW_WORLD_SERIES_COLOUR);
     for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i)   /* FAIRY 1: foot cones for the nearest 6, nothing past them; FOGGY HILL 2: the same cones, a blob for the rest (user 2026-10-22) */
-        assert(video_shadow_fairy[i] == (i == VIDEO_SHADOW_FAIRY ? 1 : i == VIDEO_SHADOW_FOGGY_HILL || i == VIDEO_SHADOW_CALIBUR || i == VIDEO_SHADOW_WORLD_SERIES || i == VIDEO_SHADOW_WORLD_SERIES_HIGH ? 2 : 0));   /* the mesh values take FOGGY HILL's cones beyond their volume range */
+        assert(video_shadow_fairy[i] == (i == VIDEO_SHADOW_FAIRY ? 1 : i == VIDEO_SHADOW_FOGGY_HILL || i == VIDEO_SHADOW_CALIBUR || i == VIDEO_SHADOW_CALIBUR_HIGH || i == VIDEO_SHADOW_WORLD_SERIES || i == VIDEO_SHADOW_WORLD_SERIES_HIGH || i == VIDEO_SHADOW_WORLD_SERIES_COLOUR ? 2 : 0));   /* the mesh values take FOGGY HILL's cones beyond their volume range */
     assert(video_shadow_soft[VIDEO_SHADOW_FAIRY] == 0 && video_shadow_soft[VIDEO_SHADOW_ITALIAN] == 0 && video_shadow_soft[VIDEO_SHADOW_FOGGY_HILL] == 3);   /* FAIRY: cones only; FOGGY HILL: the cones and the full soft limb self-shadow */
-    for (int p = 0; p < VIDEO_PRESETS; ++p) assert(video_presets[p].object_shadows != VIDEO_SHADOW_WORLD_SERIES && video_presets[p].object_shadows != VIDEO_SHADOW_WORLD_SERIES_HIGH);   /* opt-in only */
+    for (int p = 0; p < VIDEO_PRESETS; ++p) assert(video_presets[p].object_shadows != VIDEO_SHADOW_WORLD_SERIES && video_presets[p].object_shadows != VIDEO_SHADOW_WORLD_SERIES_HIGH && video_presets[p].object_shadows != VIDEO_SHADOW_WORLD_SERIES_COLOUR);   /* opt-in only */
     assert(video_shadow_cast[VIDEO_SHADOW_CAST] && !video_shadow_volume[VIDEO_SHADOW_CAST] && video_shadow_volume[VIDEO_SHADOW_VOLUME] == 2 && !video_shadow_volume[3] &&
            video_shadow_cap[VIDEO_SHADOW_VOLUME] == 16);
     /* user 2026-10-21: 4 / 8 / 16 heroes, 4 and 8 VOLUME in cutscenes only, Balanced's round shadows straight down */
@@ -373,15 +380,15 @@ int main(void) {
     assert(m.video_row == 2);
     for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) tap(&m, INPUT_LEFT);
     assert(m.video.object_shadows == 0 && video_shadow_cap[m.video.object_shadows] == 0);   /* off */
-    {   /* user 2026-10-23: the menu offers OFF, ITALIAN, FAIRY, FOGGY HILL, CALIBUR, WORLD SERIES (LOW) / (HIGH) in that order and stops at the ends;
+    {   /* user 2026-10-23: the menu offers OFF, ITALIAN, FAIRY, FOGGY HILL, CALIBUR (LOW) / (HIGH), WORLD SERIES (LOW) / (HIGH) / (COLOUR) in that order and stops at the ends;
          * the deprecated 4 / 8 blobs and 16 + SOFT / FULL LIMBS are never reached */
-        static const int offered[VIDEO_SHADOW_MENU] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_CALIBUR,
-                                                        VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES_HIGH };
+        static const int offered[VIDEO_SHADOW_MENU] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR_HIGH,
+                                                        VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES_HIGH, VIDEO_SHADOW_WORLD_SERIES_COLOUR };
         for (int i = 1; i < VIDEO_SHADOW_MENU; ++i) {
             tap(&m, INPUT_RIGHT);
             assert(m.video.object_shadows == offered[i] && video_shadow_order[i] == offered[i]);
         }
-        assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.video.object_shadows == VIDEO_SHADOW_WORLD_SERIES_HIGH);
+        assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.video.object_shadows == VIDEO_SHADOW_WORLD_SERIES_COLOUR);
         for (int i = VIDEO_SHADOW_MENU - 2; i >= 0; --i) {
             tap(&m, INPUT_LEFT);
             assert(m.video.object_shadows == offered[i]);

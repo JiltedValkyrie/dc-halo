@@ -603,7 +603,7 @@ int main(void) {
     {
         static const int want[VIDEO_SHADOW_COUNT] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_CALIBUR,   /* 5 and 6, HEDGEHOG (LOW) / (MED), load as CALIBUR (user 2026-10-23); 7, HEDGEHOG (HIGH), is it */
                                                       VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL,
-                                                      VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES_HIGH };
+                                                      VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES_COLOUR, VIDEO_SHADOW_CALIBUR_HIGH, VIDEO_SHADOW_WORLD_SERIES_HIGH };   /* 13 and 14 (2026-10-23, appended, no version step) load as themselves */
         assert(video_presets[VIDEO_PRESET_PERFORMANCE].object_shadows == VIDEO_SHADOW_FOGGY_HILL);
         for (int old = 25; old <= 31; old++)   /* WORLD SERIES (HIGH), 12, appended after v31 without a version step: it loads as itself */
             for (int sh = 0; sh < VIDEO_SHADOW_COUNT; sh++) {

@@ -277,8 +277,8 @@ static const char *const lighting_notes[] = { "One grey sun in every room. Least
 static const char *const video_shape_names[VIDEO_SHAPE_COUNT] = { "4:3", "16:10", "16:9" };
 
 /* One row of a VIDEO tab, by id (menu.h video_row_id_t): its label, its value text ("" for an action row) and the help line under the list. */
-static const char *const shadow_names[VIDEO_SHADOW_COUNT] = { "OFF", "", "", "ITALIAN", "FAIRY", "", "", "CALIBUR",
-                                                                "", "", "FOGGY HILL", "WORLD SERIES (LOW)", "WORLD SERIES (HIGH)" };   /* by stored value; "" = deprecated */
+static const char *const shadow_names[VIDEO_SHADOW_COUNT] = { "OFF", "", "", "ITALIAN", "FAIRY", "", "", "CALIBUR (LOW)",
+                                                                "", "", "FOGGY HILL", "WORLD SERIES (LOW)", "WORLD SERIES (COLOUR)", "CALIBUR (HIGH)", "WORLD SERIES (HIGH)" };   /* by stored value; "" = deprecated */
 
 static void video_row_text(const menu_t *m, video_row_id_t id, const char **label, char *value, size_t cap, const char **note) {
     const video_t *v = &m->video;
@@ -349,7 +349,9 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                     "", "",
                     "In your restless dreams, you see that shade... In cutscenes soft limb shade follows the room's light, and the 6 nearest characters stand in a cone of shadow under each foot (like Fairy); everything else keeps a soft blob. CPU: medium. GPU: two small quads each, 2 KB VRAM.",
                     "Like you've got front-row seats to the game. In cutscenes each character within 1 wu casts a body-shaped soft grey shadow, farther off Fairy's cones. CPU: high. GPU: 70-262 KB VRAM, on reload. Used with permission by John Brooks.",
-                    "Like you've got front-row seats to the game, in colour. As LOW, and the shadow turns the floor soft blue-grey. CPU: high. GPU: 70-262 KB VRAM, floor detail about halved, on reload. Used with permission by John Brooks." };
+                    "Like you've got front-row seats to the game, in colour. As HIGH, and the shadow turns the floor soft blue-grey. CPU: high. GPU: 70-262 KB VRAM, floor detail about halved, on reload. Used with permission by John Brooks.",
+                    "Soul still burns, and so do the engines. As LOW, and a vehicle within 1 wu of its hull casts the same dark shadow. CPU: medium+. GPU: 70-262 KB VRAM, on reload.",
+                    "Like you've got front-row seats to the game, pit crew too. As LOW, and a vehicle within 1 wu of its hull casts a soft grey shadow. CPU: high. GPU: 70-262 KB VRAM, on reload. Used with permission by John Brooks." };
                 const int s = video_shadow_kept[v->object_shadows < 0 ? 0 : v->object_shadows >= VIDEO_SHADOW_COUNT ? VIDEO_SHADOW_COUNT - 1 : v->object_shadows];
                 *note = notes[s];
                 snprintf(value, cap, "< %s >", names[s]);
