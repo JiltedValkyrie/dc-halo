@@ -8128,7 +8128,7 @@ static int ws_capture(const model_t *m, const placement_t *pl, uint32_t placemen
     ws_cur = &w->mesh;
     draw_regions(m, 1, 0, pl->variant);
     ws_cur = NULL;
-    const int ok = sm_volumes(&w->mesh) != 0;   /* every triangle, a volume per node (Brooks' Ren_ShadowNonMorph) */
+    const int ok = sm_light(&w->mesh, w->dir) != 0;
     if (show_stats) prof_ws_us += (uint32_t)(timer_us_gettime64() - t0);
     return ok ? (int)ws_hero_count++ : -1;
 }
@@ -9076,7 +9076,9 @@ static void draw_models(int translucent) {
                                                 shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2])), pl->movie_star || (cinematic_on && !cinema_mode))
             : hero_tier;
         draw_tier = tier;
-        prim_mod_cmd = sv_hero ? shadow_mod_cmd : 0;
+        /* a WORLD SERIES hero's own opaque parts do NOT receive its volumes (the user's boot: hard triangular holes across Keyes' face and chest: the coarse far mesh's
+         * columns shading the near mesh it was cut from); they receive nothing, the soft limb shade is the self shadow. The HEDGEHOG limb prisms keep receiving (7b). */
+        prim_mod_cmd = sv_hero && !(shadow_mesh_mode && shadow_heroes[shadow_hero_count - 1].mesh >= 0) ? shadow_mod_cmd : 0;
         hero512_on = (m->chief || m->cortana) && mode != IMPOSTOR_DRAW_FAR && hero512_cutscene();
         if (hero512_on) hero512_dist = shz_sqrtf(dist2) - m->radius * shz_fabsf(pl->scale);
         draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);
@@ -10961,45 +10963,31 @@ static int sv_send(const sv_mesh_t *m, int *list_open, uint32_t *tris_left) {
     return sv_emit(tris, sv_clip_near(m, near_z, tris), list_open, tris_left);
 }
 
-/* WORLD SERIES (shadow_mesh.h, DERIVED from John Brooks' Render.c Ren_ShadowStrips): hero w's volumes, one per skeleton node, in screen space: its triangles
- * at their own depth times SM_PUSH and a side from each node boundary edge to the node's apex, SM_APEX_REACH pixels along the light's screen direction from
- * the node's first vertex, at the hero's reference depth (the middle of its mesh) times SM_PUSH. No floor ray or plane: the depth slab limits the shade, as
- * his does. All of them or none: the frame's triangle budget must hold every volume, and no vertex may lie behind the near plane (Brooks returns from the
- * object, Render.c:341; here the hero keeps its limb prisms, which near clip). 1: sent. */
-static int ws_send(const ws_hero_t *w, int *list_open, uint32_t *tris_left) {
-    static float scr[SM_MAX_VERTS][3];
+/* WORLD SERIES: hero w's mesh volumes (sm_extrude, one per skeleton node) down to the plane (point, normal) the caster's ray hit, all of them or none: the
+ * frame's triangle budget must hold every volume, and no corner may lie behind the near plane (the limb prisms near clip, with a cover; these walls
+ * would need a cover per node, so a hero the camera has come that close to falls back to its limb prisms, which do). A volume wholly off-screen is skipped.
+ * 1: at least one sent. */
+static int ws_send(const ws_hero_t *w, const float point[3], const float normal[3], int *list_open, uint32_t *tris_left) {
     static float tris[SM_VOL_TRIS_MAX][3][3];
-    const sm_t *m = &w->mesh;
-    if (!m->nvol || !m->nv) return 0;
-    unsigned total = 0;
-    for (unsigned v = 0; v < m->nvol; v++) total += sm_volume_tris(m, v);
+    unsigned first[SM_MAX_VOLUMES + 1], total = 0;
+    for (unsigned v = 0; v < w->mesh.nvol; v++) {
+        const unsigned n = sm_extrude(&w->mesh, v, w->dir, point, normal, tris + total);
+        if (!n) return 0;
+        first[v] = total;
+        total += n;
+    }
+    first[w->mesh.nvol] = total;
     if (!total || total > *tris_left) return 0;
-    shz_vec3_t mid = shz_vec3_init(0.0f, 0.0f, 0.0f);
-    for (unsigned i = 0; i < m->nv; i++) {
-        const float z = m->v[i][2];
-        if (z < near_z) return 0;
-        const float inv = shz_invf(z);
-        scr[i][0] = scr_cx + m->v[i][0] * inv * scr_sx;
-        scr[i][1] = scr_cy - m->v[i][1] * inv * scr_sy;
-        scr[i][2] = inv * SM_PUSH;
-        mid = shz_vec3_add(mid, shz_vec3_init(m->v[i][0], m->v[i][1], z));
-    }
-    mid = shz_vec3_scale(mid, shz_invf((float)m->nv));
-    /* the light's screen direction at the hero: the middle and a point 1 wu along the light (straight down the screen when that lies behind the eye) */
-    const shz_vec3_t ahead = shz_vec3_add(mid, shz_vec3_init(w->dir[0], w->dir[1], w->dir[2]));
-    float dx = 0.0f, dy = 1.0f;
-    if (ahead.z > near_z) {
-        const float im = shz_invf(mid.z), ia = shz_invf(ahead.z);
-        dx = (ahead.x * ia - mid.x * im) * scr_sx;
-        dy = -(ahead.y * ia - mid.y * im) * scr_sy;
-    }
-    const float ref = shz_invf(mid.z) * SM_PUSH;
+    for (unsigned i = 0; i < total; i++)
+        for (int k = 0; k < 3; k++)
+            if (tris[i][k][2] < near_z) return 0;
     int sent = 0;
-    for (unsigned v = 0; v < m->nvol; v++) {
-        float apex[3];
-        sm_apex(scr[m->vtri[m->vol[v].tri0][0]], dx, dy, ref, apex);
-        const unsigned n = sm_screen_volume(m, v, (const float (*)[3])scr, apex, tris);
-        sent |= sv_emit_screen(tris, (int)n, list_open, tris_left);
+    for (unsigned v = 0; v < w->mesh.nvol; v++) {
+        unsigned out = 63u;
+        for (unsigned i = first[v]; i < first[v + 1]; i++)
+            for (int k = 0; k < 3; k++)
+                out &= sv_out_bits(tris[i][k][0], tris[i][k][1], tris[i][k][2]);
+        if (!out) sent |= sv_emit(tris + first[v], (int)(first[v + 1] - first[v]), list_open, tris_left);
     }
     return sent;
 }
@@ -11041,7 +11029,7 @@ static void draw_shadow_volumes(void) {
             dir_to_camera(h->down ? straight_down : sc.dir, dir);   /* 4 / 8 VOLUME: straight down, onto the hero's own body (user 2026-10-21) */
             to_camera(P->hit, point);
             dir_to_camera(P->normal, normal);
-            if (h->mesh >= 0 && !h->down && ws_send(&ws_hero[h->mesh], &list_open, &tris_left)) {   /* WORLD SERIES: its own mesh (Brooks' columns) */
+            if (h->mesh >= 0 && !h->down && ws_send(&ws_hero[h->mesh], point, normal, &list_open, &tris_left)) {   /* WORLD SERIES: its own mesh */
                 drew = 1;
                 sv_frame_mesh++;
             } else
@@ -19364,8 +19352,8 @@ static void gallery_shadow_capture(const model_t *m, const placement_t *pl, floa
     shadow_enqueue(0, dist2, 2.0f * focal * m->radius * pl->scale / dist);
     if (shadow_fairy && m->character) fairy_capture(m, pl, 0);
     if (shadow_mod_cmd && shadow_volume_mode && gallery_shadow_hero(m) && shadow_hero_capture(m, pl, 0)) {
-        prim_mod_cmd = shadow_mod_cmd;   /* its own opaque parts receive (the game's 7b) */
         if (shadow_mesh_mode) shadow_heroes[shadow_hero_count - 1].mesh = (int8_t)ws_capture(m, pl, 0);
+        prim_mod_cmd = shadow_mesh_mode && shadow_heroes[shadow_hero_count - 1].mesh >= 0 ? 0 : shadow_mod_cmd;   /* its own opaque parts receive the limb prisms (the game's 7b), never a WORLD SERIES mesh's volumes (draw_models) */
     }
     if (shadow_soft_hero(m, pl)) head_ss_prepare(m, pl, 0, shadow_soft_limbs >= 3 ? gallery_shadow_light.shadow_dir : NULL);
 }
