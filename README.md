@@ -229,7 +229,16 @@ version (a bare `make disc` needs a Windows Python with numpy and Pillow). See [
 
 ## Legal
 No Halo game files here. You must own Xbox Halo CE and supply your own disc
-image via launcher. Halo is Microsoft IP. This project distributes only original code/tools.
+image via launcher. Halo is Microsoft IP. This project distributes only original code/tools, plus the third-party
+code below, which keeps its own licence and notices.
+
+## Credits and third-party code
+- **SH4ZAM** (`third_party/sh4zam`, fetched separately and not committed here): Dreamcast SH-4 maths library by Falco Girgis, MIT licence (its own licence and notices stay with it). The engine does its vector and matrix maths with it.
+- **World Series 2K2 renderer files** (`third_party/JBrooksBSI`): by John Brooks, copyright Blue Shift, Inc., used with permission by John Brooks; see its `NOTICE.md`. The OBJECT SHADOWS "World Series" values use his technique.
+- **KallistiOS**: the Dreamcast SDK the engine is built on (own licence). **mkdcdisc** (Simulant): writes the disc image.
+- **Invader** (SnowyMouse, GPLv3): its tag definitions are read at build time as a reference for the Halo tag layouts; none of its code or files is included here.
+- **OpenCE** and the Halo decompilation behind it (bnunu's halo-1, from punpckhdq's halo): the authoritative reference for how the game behaves. **Halo 64** (Jack Tulli): optimisation ideas.
+- The same names, and the Halo credits as the Xbox movie shows them, roll in the in-game credits.
 
 ## Approach
 A DC-native KallistiOS engine (`src/`) plus asset converters (`tools/assets/`) that read YOUR disc.

@@ -12,7 +12,7 @@ const credits_line_t credits_lines[] = {
     /* the Dreamcast port */
     H("Dreamcast Port"), N("Jilted Valkyrie (X@JiltedValkyrie)"), B,
     H("Testers"), N("Falco Girgis (X@falco_girgis)"), N("Sega Guru (X@thesegaguru)"), B,
-    H("Pipeline"), N("KallistiOS"), N("SH4ZAM Library"), N("mkdcdisc"), N("Invader"), N("FFmpeg"), N("Python"), N("Demul"), N("Blender"), N("Blender MCP Server"), N("Claude Max"), N("ChatGPT Pro"), N("PaintShop Pro"), N("MS Paint"),
+    H("Pipeline"), N("KallistiOS"), N("SH4ZAM Library (Falco Girgis)"), N("mkdcdisc"), N("Invader (SnowyMouse)"), N("FFmpeg"), N("Python"), N("Demul"), N("Blender"), N("Blender MCP Server"), N("Claude Max"), N("ChatGPT Pro"), N("PaintShop Pro"), N("MS Paint"),
     N("VScode"), B,
     H("Special Thank You"), N("John Brooks (X@JBrooksBSI)"), N("Blue Shift, Inc. (WS2K2 renderer)"), N("Jack Tulli (X@JackTullnation) / Halo 64"),
     N("The OpenCE team"), N("bnunu and punpckhdq (halo decomp)"), N("SnowyMouse and the Invader team"), N("Simulant (mkdcdisc)"), N("Coffee"), B, B, B,
