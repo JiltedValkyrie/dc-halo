@@ -51,20 +51,21 @@ const float video_draw_scale[VIDEO_DRAW_COUNT] = { 0.3f, 0.35f, 0.4f, 0.45f, 0.5
 const int video_particle_cap[VIDEO_PARTICLE_COUNT] = { 32, 64, 128, 256 };   /* index 3 XTREME: the whole pool (fx.h FX_MAX) */
 const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
 const float video_bump_distance[VIDEO_BUMP_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
-const int video_shadow_cap[VIDEO_SHADOW_COUNT] = { 0, 4, 8, 16, 16, 8, 16, 16, 16, 16, 16, 16, 16 };
-const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1 };
-const uint8_t video_shadow_fairy[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 0, 2, 0, 0, 2, 2, 2 };   /* FAIRY 1 (user 2026-10-22); FOGGY HILL 2: the cones for the nearest six bipeds, the blob for the rest; CALIBUR and WORLD SERIES 2 as well (user 2026-10-23: beyond the volume range a character takes FAIRY's behaviour) */
-const uint8_t video_shadow_volume[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 1, 1, 2, 0, 0, 0, 2, 2 };
-const uint8_t video_shadow_mesh[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 2 };   /* WORLD SERIES (LOW) / (HIGH) (user 2026-10-22); CALIBUR 3 (user 2026-10-23) */
-const uint8_t video_shadow_soft[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 3, 3, 3 };   /* ITALIAN and FAIRY none (user 2026-10-23: "Italian and Fairy should not receive foggy hill", not even in cutscenes; FAIRY had 3 from 2026-10-22); every other value but OFF: the soft limbs in cutscenes (user 2026-10-21) */
-const uint8_t video_shadow_heroes[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 4, 8, 16, 0, 0, 0, 16, 16 };
-const uint8_t video_shadow_order[VIDEO_SHADOW_MENU] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_CALIBUR,
-                                                         VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES_HIGH };
-const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, 3, 4, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR, 7, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL, 10, 11, 12 };
+const int video_shadow_cap[VIDEO_SHADOW_COUNT] = { 0, 4, 8, 16, 16, 8, 16, 16, 16, 16, 16, 16, 16, 16, 16 };
+const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
+const uint8_t video_shadow_fairy[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 0, 2, 0, 0, 2, 2, 2, 2, 2 };   /* FAIRY 1 (user 2026-10-22); FOGGY HILL 2: the cones for the nearest six bipeds, the blob for the rest; CALIBUR and WORLD SERIES 2 as well (user 2026-10-23: beyond the volume range a character takes FAIRY's behaviour) */
+const uint8_t video_shadow_volume[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 1, 1, 2, 0, 0, 0, 2, 2, 2, 2 };
+const uint8_t video_shadow_mesh[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 2, 3, 1 };   /* WORLD SERIES (LOW) / (HIGH) (user 2026-10-22); CALIBUR 3 (user 2026-10-23) */
+const uint8_t video_shadow_soft[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 3, 3, 3, 1, 3 };   /* ITALIAN and FAIRY none (user 2026-10-23: "Italian and Fairy should not receive foggy hill", not even in cutscenes; FAIRY had 3 from 2026-10-22); every other value but OFF: the soft limbs in cutscenes (user 2026-10-21) */
+const uint8_t video_shadow_vehicles[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1 };   /* CALIBUR (HIGH), WORLD SERIES (HIGH) and (COLOUR): the vehicles' volumes too (user 2026-10-23) */
+const uint8_t video_shadow_heroes[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 4, 8, 16, 0, 0, 0, 16, 16, 16, 16 };
+const uint8_t video_shadow_order[VIDEO_SHADOW_MENU] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR_HIGH,
+                                                         VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES_HIGH, VIDEO_SHADOW_WORLD_SERIES_COLOUR };
+const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, 3, 4, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR, 7, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL, 10, 11, 12, 13, 14 };
 const uint8_t video_wall_order[VIDEO_WALL_COUNT] = { VIDEO_REFL_OFF, VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL };
 const uint8_t video_wall_glass[VIDEO_WALL_COUNT] = { 0, 1, 1, 2, 1 };
 const uint8_t video_wall_shine[VIDEO_WALL_COUNT] = { VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_REFL_OFF };
-const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };   /* every value: cutscenes only (user ruling 2026-10-21) */
+const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };   /* every value: cutscenes only (user ruling 2026-10-21) */
 const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT] = { 12.0f, 16.0f, 24.0f, 36.0f, 55.0f, 0.0f };
 const video_row_id_t video_tab_rows[VIDEO_TABS][VIDEO_TAB_MAX_ROWS] = {
     { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_HUD_MARGIN, VROW_DEFAULTS },
