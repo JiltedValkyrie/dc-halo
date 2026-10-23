@@ -73,10 +73,10 @@ class WiringTests(unittest.TestCase):
         self.assertIn("prim_mod_cmd = sv_hero && !shadow_mesh_mode ? shadow_mod_cmd : 0;", level)   # no limb prisms on a mesh value (2026-10-23): nothing for a mesh-less character to receive either
         self.assertIn("prim_mod_cmd = shadow_mesh_mode ? 0 : shadow_mod_cmd;", function("gallery_shadow_capture"))
         # the mesh is captured BEFORE the receiver decision in both paths
-        i = level.index("shadow_heroes[shadow_hero_count - 1].mesh = (int8_t)ws_capture(m, pl, placement_order[k].i);")
+        i = level.index("shadow_heroes[shadow_hero_count - 1].mesh = (int8_t)ws_capture(m, pl, placement_order[k].i, (uint8_t)sv_class, dist2);")
         self.assertLess(i, level.index("prim_mod_cmd = sv_hero && !shadow_mesh_mode"))
         g = function("gallery_shadow_capture")
-        self.assertLess(g.index("ws_capture(m, pl, 0)"), g.index("prim_mod_cmd = shadow_mesh_mode"))
+        self.assertLess(g.index("ws_capture(m, pl, 0,"), g.index("prim_mod_cmd = shadow_mesh_mode"))
 
 if __name__ == "__main__":
     unittest.main()

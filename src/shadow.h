@@ -50,6 +50,31 @@ void shadow_disc_texture(uint16_t *out, unsigned side);
 #define SHADOW_VOLUME_RANGE 3.0f   /* her first number was 1 wu ("a bit close", 2026-10-23, after the dev boot): 3 wu, about 4.5 Chief heights; the frame budget (4 meshes, 1536 triangles) still bounds the cost */
 #define SHADOW_VOLUME_HYSTERESIS 1.2f
 int shadow_volume_in_range(float dist2, int was_inside);
+/* WHO gets a volume, in what order (her confirmed order 2026-10-23, via the lead). Priority for the volume budget (the mesh slots, SV_FRAME_TRIS): (1) the HEROES in a cutscene
+ * within SHADOW_VOLUME_RANGE of the camera, (2) the vehicles within SHADOW_VEHICLE_RANGE of their hull (so the characters' range is 3 wu and the vehicles' 5 wu: two constants),
+ * (3) any other character that is allowed. The HERO list is the Chief, Keyes, Johnson (the captain tag, marine_armored with placement variant 100, cinematics\johnson), plus the
+ * speaking crew: the pilot, the engineer and the crewman actors WHO HAVE DIALOGUE in the scene (cinematic_actor.non_speaking, the build_cinematics.py speaker table: the bit is set
+ * on an actor with no source dialogue attached; the panic and sitting crew are such extras); the pilot of a scene with a lifepod is NOT one (too heavy a scene). Cortana never.
+ * Enemies (the Covenant, the Flood, the sentinels, the engineer when it does not speak) get no volume unless flagged hero (override 1, the map editor's Hero checkbox). */
+#define SHADOW_VEHICLE_RANGE 5.0f
+enum { SHADOW_CLASS_NONE = 0, SHADOW_CLASS_HERO = 1, SHADOW_CLASS_VEHICLE = 2, SHADOW_CLASS_OTHER = 3 };   /* the order is the priority */
+enum { SHADOW_CREW_NONE = 0, SHADOW_CREW_CREWMAN, SHADOW_CREW_PILOT, SHADOW_CREW_ENGINEER };
+typedef struct {
+    uint8_t chief, keyes, johnson, crew;   /* the model: the Chief, Keyes, Johnson (his model or marine_armored with variant 100), SHADOW_CREW_* */
+    uint8_t speaking;                      /* the actor has dialogue in the scene */
+    uint8_t lifepod_scene;                 /* the scene has a lifepod in it */
+    uint8_t hostile;                       /* an enemy model */
+    uint8_t cortana, corpse;
+    uint8_t override;                      /* 0 the rules, 1 force hero, 2 force none (the map editor's Hero checkbox) */
+} shadow_actor_t;
+/* SHADOW_CLASS_NONE (no volume: it takes FAIRY's cones or the blob), _HERO, or _OTHER (a friendly character that is not a hero). */
+int shadow_character_class(const shadow_actor_t *a);
+/* The range of a class in wu (a vehicle's from its hull) and the hysteresis form of shadow_volume_in_range for it. */
+float shadow_range_of(int cls);
+int shadow_volume_in_range_class(int cls, float dist2, int was_inside);
+/* A frame's volume slots (level.c WS_HEROES meshes) by priority: the slot a candidate (cprio SHADOW_CLASS_*, cdist2 its squared distance) takes: count (a free one, count < cap),
+ * the index of the worst held slot when the candidate is better (a lower class, or the same class and nearer: that slot's owner loses its mesh), -1 when it is not. */
+int shadow_slot_pick(const uint8_t *prio, const float *dist2, unsigned count, unsigned cap, uint8_t cprio, float cdist2);
 /* CALIBUR's own look (user 2026-10-23: "choose its in-shadow darkness near SoulCalibur's"): the shadowed floor keeps SHADOW_CALIBUR_KEEP of its light at full
  * intensity (a screenshot of SoulCalibur on the Dreamcast measures 19 against 64-100 lit luminance, 20 to 30 %; WORLD SERIES keeps its softer 60 %). intensity 0..1
  * is OpenCE's size / darkness / fade product, so a faded shadow lightens toward 1. Returns the cheap shadow factor, 1 none .. SHADOW_CALIBUR_KEEP full. */
