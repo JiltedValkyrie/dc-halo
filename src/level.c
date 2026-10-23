@@ -13252,7 +13252,9 @@ static void render_world(void) {
     }
     update_fog();
     {   /* planar fog (planarfog.h): the camera cluster's (render.c:457-464); indoors its opaque distance stays within the atmospheric one (:466-471) */
-        const int has = sky_cluster >= 0 && (uint32_t)sky_cluster < counts[1] && pfog_set.fog_count;
+        /* OBJECT DETAIL Fidelity and Xtreme only (user 2026-10-23, after the Covenant decks of a10a looked bad and cost frame time on Performance and
+         * Balanced; the same gate as the lightmap layer, lm_layer_on). */
+        const int has = sky_cluster >= 0 && (uint32_t)sky_cluster < counts[1] && pfog_set.fog_count && hero_tier >= MODEL_TIER_FIDELITY;
         pfog_on = has && planarfog_select(&pfog_set, clusters[sky_cluster].fog, cam, fog_on ? fog_state.cur.start : 0.0f,
                                           fog_on ? fog_state.cur.opaque : 0.0f, fog_on ? fog_state.cur.max_density : 0.0f, &pfog_frame);
         if (pfog_on && sky_index < 0 && fog_on && fog_state.cur.opaque > 0.0f && pfog_frame.inv_distance < 1.0f / fog_state.cur.opaque)
