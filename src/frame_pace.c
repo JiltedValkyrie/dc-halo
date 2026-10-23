@@ -23,12 +23,21 @@ static int vbl_hooked;
 
 static void vbl_tick(uint32_t code, void *data) { (void)code; (void)data; vbl_count++; }
 
+static void vbl_hook(void) {
+    if (vbl_hooked) return;
+    vbl_hooked = 1;
+    vblank_handler_add(vbl_tick, NULL);
+    vbl_last = vbl_count;
+}
+
+uint32_t frame_pace_count(void) {
+    vbl_hook();
+    return vbl_count;
+}
+
 void frame_pace_wait(unsigned interval) {
     if (!vbl_hooked) {
-        vbl_hooked = 1;
-        vbl_last = 0;
-        vblank_handler_add(vbl_tick, NULL);
-        vbl_last = vbl_count;   /* the first present: nothing to wait for */
+        vbl_hook();   /* the first present: nothing to wait for */
         return;
     }
     while (frame_pace_remaining(vbl_count, vbl_last, interval)) thd_pass();

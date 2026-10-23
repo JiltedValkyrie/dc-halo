@@ -22,6 +22,34 @@ void mw_chevron(const mw_sink_t *s, int x, int y, int h, mw_dir_t dir, uint32_t 
     }
 }
 
+/* ---- vertical centring */
+int mw_cap_height(mw_font_t font, int pct) {
+    const int cap = font == MW_FONT_SMALL ? 10 : 13;
+    return (cap * pct + 50) / 100;
+}
+int mw_text_centre_y(mw_font_t font, int pct, int box_y, int box_h) { return box_y + (box_h + mw_cap_height(font, pct)) / 2; }
+int mw_cap_centre(mw_font_t font, int pct, int baseline) { return baseline - mw_cap_height(font, pct) / 2; }
+void mw_chevron_cap(const mw_sink_t *s, int x, mw_font_t font, int pct, int baseline, int h, mw_dir_t dir, uint32_t argb) {
+    const int centre = mw_cap_centre(font, pct, baseline);
+    mw_chevron(s, x, dir == MW_UP || dir == MW_DOWN ? centre - 2 : centre - h / 2, h, dir, argb);
+}
+
+void mw_list_window(const int *heights, int count, int selected, int avail, int *first, int *shown) {
+    int total = 0;
+    for (int i = 0; i < count; i++) total += heights[i];
+    if (total <= avail || count <= 0) { *first = 0; *shown = count; return; }
+    if (selected < 0) selected = 0;
+    if (selected >= count) selected = count - 1;
+    int a = selected, b = selected, used = heights[selected];
+    for (;;) {   /* grow around the selected row, alternately below and above, while the window holds */
+        int grew = 0;
+        if (b + 1 < count && used + heights[b + 1] <= avail) { used += heights[++b]; grew = 1; }
+        if (a > 0 && used + heights[a - 1] <= avail) { used += heights[--a]; grew = 1; }
+        if (!grew) break;
+    }
+    *first = a; *shown = b - a + 1;
+}
+
 /* ---- tab strip */
 #define TAB_GAP 14
 void mw_tab_window(const int *widths, int count, int sel, int room, int gap, int *lo, int *hi) {
@@ -45,13 +73,13 @@ void mw_draw_tabs(const mw_sink_t *s, const char *const *names, int count, int s
     for (int i = 0; i < count; i++) widths[i] = text_w(s, MW_FONT_SMALL, names[i], 100);
     mw_tab_window(widths, count, sel, x1 - x0 - 24, TAB_GAP, &lo, &hi);
     int x = x0 + (lo > 0 ? 12 : 0);
-    if (lo > 0) mw_chevron(s, x0, baseline - 9, 9, MW_LEFT, MW_ACCENT);
+    if (lo > 0) mw_chevron_cap(s, x0, MW_FONT_SMALL, 100, baseline, 9, MW_LEFT, MW_ACCENT);
     for (int i = lo; i <= hi; i++) {
         s->text(s->user, MW_FONT_SMALL, x, baseline, names[i], i == sel ? MW_WHITE : MW_MUTE, 100);
         if (i == sel) s->rect(s->user, x - 2, baseline + 6, widths[i] + 4, 2, MW_ACCENT);
         x += widths[i] + TAB_GAP;
     }
-    if (hi < count - 1) mw_chevron(s, x1 - 5, baseline - 9, 9, MW_RIGHT, MW_ACCENT);
+    if (hi < count - 1) mw_chevron_cap(s, x1 - 5, MW_FONT_SMALL, 100, baseline, 9, MW_RIGHT, MW_ACCENT);
     if (lo_out) *lo_out = lo;
     if (hi_out) *hi_out = hi;
 }
@@ -133,11 +161,11 @@ int mw_chip(const mw_sink_t *s, mw_button_t b, int x, int baseline) {
             int d = 2 * dy - (CHIP_H - 1), hw = isqrt((4 * CHIP_R * CHIP_R - d * d) / 4);
             s->rect(s->user, x + CHIP_R - hw, top + dy, 2 * hw, 1, buttons[b].colour);
         }
-        s->text(s->user, MW_FONT_SMALL, x + (w - text_w(s, MW_FONT_SMALL, buttons[b].label, 100)) / 2, baseline, buttons[b].label, 0xff0a0e14u, 100);
+        s->text(s->user, MW_FONT_SMALL, x + (w - text_w(s, MW_FONT_SMALL, buttons[b].label, 100)) / 2, mw_text_centre_y(MW_FONT_SMALL, 100, top, CHIP_H), buttons[b].label, 0xff0a0e14u, 100);
     } else {               /* a plate with the colour on its top edge */
         s->rect(s->user, x, top, w, CHIP_H, 0xff283a4eu);
         s->rect(s->user, x, top, w, 1, buttons[b].colour);
-        s->text(s->user, MW_FONT_SMALL, x + (w - text_w(s, MW_FONT_SMALL, buttons[b].label, 100)) / 2, baseline, buttons[b].label, 0xffd7e8f4u, 100);
+        s->text(s->user, MW_FONT_SMALL, x + (w - text_w(s, MW_FONT_SMALL, buttons[b].label, 100)) / 2, mw_text_centre_y(MW_FONT_SMALL, 100, top, CHIP_H), buttons[b].label, 0xffd7e8f4u, 100);
     }
     return w;
 }
@@ -194,6 +222,32 @@ int mw_wrap_lines(const mw_sink_t *s, mw_font_t font, const char *text, int max_
 
 void mw_text_right(const mw_sink_t *s, mw_font_t font, int right, int baseline, const char *text, uint32_t argb, int scale_pct) {
     s->text(s->user, font, right - text_w(s, font, text, scale_pct), baseline, text, argb, scale_pct);
+}
+
+int mw_fit_scale(const mw_sink_t *s, mw_font_t font, const char *text, int max_width, int pct, int floor_pct) {
+    for (int p = pct; p > floor_pct; p -= 5) if (text_w(s, font, text, p) <= max_width) return p;
+    return floor_pct;
+}
+
+int mw_text_fit(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_width, int pct, int floor_pct, int align_right) {
+    char buffer[96];
+    const int p = mw_fit_scale(s, font, text, max_width, pct, floor_pct);
+    int w = text_w(s, font, text, p);
+    if (w > max_width) {   /* below the floor: the text loses its end, "..." takes its place */
+        size_t n = strlen(text);
+        if (n > sizeof(buffer) - 4) n = sizeof(buffer) - 4;
+        while (n > 1) {
+            memcpy(buffer, text, n);
+            memcpy(buffer + n, "...", 4);
+            if (text_w(s, font, buffer, p) <= max_width) break;
+            n--;
+        }
+        if (n <= 1) { buffer[0] = text[0]; memcpy(buffer + 1, "...", 4); }
+        text = buffer;
+        w = text_w(s, font, buffer, p);
+    }
+    s->text(s->user, font, align_right ? x - w : x, baseline, text, argb, p);
+    return w;
 }
 
 /* ---- surfaces */

@@ -32,6 +32,13 @@ shows the tabs that fit with the selected one always inside, an accent chevron a
 up / down triangles appears beside a list longer than its window. Mouse scrolling and dragging the bar are not in yet; `mw_scrollbar_hit` and
 `mw_scrollbar_first_at` hold the geometry for it. Pad only for now.
 
+## List rows, chips, centring, shrink to fit (2026-10-22, her boot of the list + card menu)
+
+- **Two-line rows.** A list row whose value does not fit beside its label (any value the row can take, so the row never changes height while she changes it) puts the value on a second line: SMALL, right aligned to the list column's edge (`LIST_X + LIST_W - 6`), the value colour. The selected bar covers the label line only; the row is 16 px taller; the list windows by real heights (`mw_list_window`) so the selected row is whole. VIDEO (OBJECT SHADOWS, OBJECT DETAIL, ...), CONTROL SCHEME and the campaign LEVEL list use it; ARMOUR DETAIL (OFF / ON) stays one line.
+- **Chips in one row.** The card's choice chips are never wrapped: one row inside the card's width, names kept; the spacing and size shrink in steps (14 / 8 / 6 / 5 / 4 px gap, text 100 / 90 / 80 / 70 %). A row that does not fit even at the last step (OBJECT SHADOWS has nine names) shows no chips: the value line above names the choice.
+- **Centring.** Chevrons, chip text, selected bars, the help strip's chips and the tab strip's chevrons are centred on the CAP height of their font, not the glyph tile (`mw_cap_height`, `mw_text_centre_y`, `mw_chevron_cap`); `tests/menu_layout_test.c` measures 685 chips, 205 chevron pairs and 220 bars on every VIDEO row, preset and shape: worst error 0.5 px.
+- **Shrink to fit (her rule: "menu label not respect boundary. Shrink to fit if too long").** No text is clipped or runs past its box. `mw_fit_scale` / `mw_text_fit` (menu_widgets) pick the largest scale from the role's size in steps of 5 down to a floor (headers 70 %, list labels 72 % of their 90 %, values and notes 80 %), and only below the floor shorten the text with "...". Applied to the page headers (inside the scrim; CONTROL SETTINGS was the case), list labels and the two-line values, the card's action / slot names, status and extra titles, the help strip's status line (it makes room for the version), the button guide columns. The test draws every page, every VIDEO tab and row, in both shapes, and checks each text box against the screen, the list column and the scrim.
+
 ## Where it lives
 
 `src/menu_widgets.[ch]` the widgets, drawn through a sink (rect, text, width), no menu state: the gallery's HUD panel can call it. `src/menu_sink_frame.[ch]`

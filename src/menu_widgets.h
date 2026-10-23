@@ -40,8 +40,21 @@ typedef struct {
 #define MW_PITCH_COMPACT 24       /* a small-font list row (the gallery) */
 #define MW_ITEM_SCALE 90          /* LARGE at 90 % in the list column */
 
-/* ---- chevrons: five pixels wide, h tall, drawn as one rect per column */
 typedef enum { MW_LEFT, MW_RIGHT, MW_UP, MW_DOWN } mw_dir_t;
+
+/* ---- vertical centring: the middle of a text's CAPITALS (not its line box or baseline) is what the eye centres on. mw_cap_height is the visible capital height of a font at a
+ * scale in percent (INTERSTATE and LARGE 13 px, SMALL 10: measured on the glyphs of fonts.pak), mw_text_centre_y the baseline that puts the capitals' middle at the middle of a
+ * box, mw_cap_centre the y of that middle for a baseline: chevrons, chips and bars take their position from it. */
+int mw_cap_height(mw_font_t font, int pct);
+int mw_text_centre_y(mw_font_t font, int pct, int box_y, int box_h);
+int mw_cap_centre(mw_font_t font, int pct, int baseline);
+/* chevron of height h centred on the capitals of the text at `baseline` (for LEFT / RIGHT; for UP / DOWN h is the width and the 5 px height is centred) */
+void mw_chevron_cap(const mw_sink_t *s, int x, mw_font_t font, int pct, int baseline, int h, mw_dir_t dir, uint32_t argb);
+
+/* ---- a list of rows of different heights in a window of `avail` pixels: the first row to show and how many fit (the selected one always whole, centred when it can be) */
+void mw_list_window(const int *heights, int count, int selected, int avail, int *first, int *shown);
+
+/* ---- chevrons: five pixels wide, h tall, drawn as one rect per column */
 void mw_chevron(const mw_sink_t *s, int x, int y, int h, mw_dir_t dir, uint32_t argb);
 
 /* ---- tab strip: the window of tabs that fits [x0, x1], always holding sel; an accent chevron at an edge says tabs hide beyond it */
@@ -68,6 +81,12 @@ typedef struct { mw_button_t button; const char *label; } mw_hint_t;
 int mw_chip(const mw_sink_t *s, mw_button_t button, int x, int baseline);               /* draws a chip, returns its width */
 int mw_chip_width(const mw_sink_t *s, mw_button_t button);
 void mw_help_strip(const mw_sink_t *s, const mw_hint_t *hints, int count, int x0, int x1, int baseline, int strip_y, int screen_w);
+
+/* ---- text that must fit: shrink, never clip (her words, 2026-10-22: "menu label not respect boundary. Shrink to fit if too long"). mw_fit_scale is the largest scale, from `pct`
+ * in steps of 5 down to `floor_pct`, at which the text is no wider than max_width (floor_pct when none is: the caller checks the width); mw_text_fit draws it at that scale
+ * and, below the floor, shortens it with "..." so it never leaves its box; align_right takes x as the right edge. Returns the drawn width. */
+int mw_fit_scale(const mw_sink_t *s, mw_font_t font, const char *text, int max_width, int pct, int floor_pct);
+int mw_text_fit(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_width, int pct, int floor_pct, int align_right);
 
 /* ---- text */
 int mw_wrap(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_w, int lead, int max_lines, int scale_pct);   /* lines drawn */

@@ -13,6 +13,7 @@
 #define CREDITS_COLUMN_X 30
 #define CREDITS_COLUMN_W 266                         /* text width of the left column */
 #define CREDITS_COLUMN_SOLID 280                     /* scrim: solid to here, then 120 px fading out */
+#define CREDITS_BAR_W 300                            /* the accent bar under the header, fading out to its right end */
 #define CREDITS_TEXT_TOP 100                         /* text fades out above this baseline and below CREDITS_TEXT_BOTTOM */
 #define CREDITS_TEXT_BOTTOM 396
 
@@ -33,10 +34,16 @@ unsigned credits_art_views(const credits_motion_t *motion, unsigned count, float
 /* The art's own opacity at a roll opacity `background` (credits_frame, a linear ramp): a smoothstep, so the roll fades in from black and out softly. */
 float credits_art_alpha(float background);
 
+/* Where a flat quad that spans x0 .. x1 (640 space) goes when the picture is squeezed about the centre by `aspect` (level.c rect and hud_text do the same for the HUD): the squeezed
+ * span, with an edge that touches the screen's side kept touching it, and `edge` more (768 x 480: the frame is wider than the 640 the layout uses) so a scrim or a strip still
+ * reaches the side. Pure: tests/credits_draw_test.c. */
+void credits_squeeze_x(float x0, float x1, float aspect, float edge, float *left, float *right);
+
 typedef struct {
     mw_sink_t base;
     void (*picture)(void *user, const credits_view_t *view);   /* draws a picture over the whole screen at view->alpha */
     void (*gradient)(void *user, int x, int y, int w, int h, uint32_t left, uint32_t right);   /* a fill whose colour runs from left to right */
+    void (*text_sub)(void *user, mw_font_t font, int x, float baseline, const char *s, uint32_t argb, int pct);   /* text at a fractional baseline (the scrolling lines), or NULL: rounded */
 } credits_sink_t;
 
 /* Draws the art (global opacity `alpha`, credits_frame's background) and the column. `motion` has `count` entries. */

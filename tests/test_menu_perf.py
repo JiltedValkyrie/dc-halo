@@ -25,6 +25,28 @@ class MenuSpeedTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("menu_perf_test: ok", result.stdout)
 
+    def _host(self, test, extra_sources, *args):
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc or not PACK.exists():
+            self.skipTest("needs compiler and fonts.pak")
+        with tempfile.TemporaryDirectory() as directory:
+            exe = Path(directory) / "t.exe"
+            subprocess.run([cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests" / test),
+                            *[str(ROOT / "src" / f) for f in extra_sources], "-o", str(exe), "-lm"], check=True)
+            result = subprocess.run([str(exe), *args], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return result.stdout
+
+    def test_list_rows_chips_centring_and_shrink_to_fit(self):
+        """tests/menu_layout_test.c: two-line list rows, one chip row inside the card, chevrons / chips / bars on the capitals' middle (within 1 px), every text shrunk to its box."""
+        out = self._host("menu_layout_test.c", ("menu_draw.c", "menu_widgets.c", "font.c", "menu.c", "controls.c", "map.c"), str(PACK))
+        self.assertIn("menu_layout_test: ok", out)
+
+    def test_credits_clock_is_smooth(self):
+        """tests/credits_clock_test.c: jittery frame times, the shown time never backwards, steps within 15 %, ends at 151 s."""
+        out = self._host("credits_clock_test.c", ("credits_clock.c", "credits.c", "credits_text.c"))
+        self.assertIn("credits_clock_test: ok", out)
+
     def test_the_loop_redraws_only_what_changed(self):
         main = (ROOT / "src/main.c").read_text(encoding="utf-8")
         self.assertIn("if (!menu_cache_changed(&frame_cache, m, &info)) { scene_hold_ui(); return; }", main)

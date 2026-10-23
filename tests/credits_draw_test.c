@@ -45,6 +45,18 @@ static void rec_gradient(void *u, int x, int y, int w, int h, uint32_t left, uin
     if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 640 || y + h > 480) g_bad = 1;
 }
 
+
+/* ---- the help strip: chips and labels measured, nothing overlaps, all inside the strip */
+typedef struct { int x, y, w, h; uint32_t argb; } box_t;
+static box_t sbox[512]; static int sbox_n;
+typedef struct { int x, base, w; char text[40]; mw_font_t font; } stext_t;
+static stext_t stexts[16]; static int stext_n;
+static void s_rect(void *u, int x, int y, int w, int h, uint32_t argb) { (void)u; if (sbox_n < 512) sbox[sbox_n++] = (box_t){ x, y, w, h, argb }; }
+static void s_text(void *u, mw_font_t f, int x, int b, const char *t, uint32_t argb, int pct) {
+    (void)u; (void)argb;
+    if (b >= 428 && stext_n < 16) { stexts[stext_n] = (stext_t){ x, b, rec_width(NULL, f, t, pct), "", f }; snprintf(stexts[stext_n].text, sizeof(stexts[0].text), "%s", t); stext_n++; }
+}
+
 #define N 20
 static int inside(const credits_view_t *v) {
     return v->u0 >= 0.0f && v->v0 >= 0.0f && v->u1 <= 1.0001f && v->v1 <= 1.0001f && v->u1 - v->u0 >= 0.1f && v->v1 - v->v0 >= 0.1f;
@@ -131,7 +143,7 @@ int main(int argc, char **argv) {
     CHECK(credits_art_alpha(0.05f) < 0.01f && credits_art_alpha(0.95f) > 0.99f);      /* slow at both ends */
 
     /* the column and the art over the whole roll, as drawn */
-    credits_sink_t sink = { { NULL, rec_rect, rec_text, rec_width, NULL }, rec_picture, rec_gradient };
+    credits_sink_t sink = { { NULL, rec_rect, rec_text, rec_width, NULL }, rec_picture, rec_gradient, NULL };
     for (g_t = 0.0f; g_t <= CREDITS_END; g_t += 0.25f) {
         g_bad = g_pictures = g_strip = 0;
         credits_frame_t f;
@@ -141,6 +153,49 @@ int main(int argc, char **argv) {
         CHECK(!g_bad);
         CHECK(f.background > 0.0f ? g_pictures >= 1 || credits_art_alpha(f.background) == 0.0f : g_pictures == 0);
         CHECK(f.background > 0.5f ? g_strip >= 2 : 1);   /* START and B: SKIP while the art shows */
+    }
+
+    /* the squeeze that keeps flat quads beside HUD text: a left edge on the screen's side stays on it, the rest squeezes about the centre, 768 x 480 adds its margin */
+    {
+        float l, r;
+        credits_squeeze_x(0.0f, 280.0f, 0.75f, 0.0f, &l, &r);
+        CHECK(l == 0.0f && r == 320.0f + (280.0f - 320.0f) * 0.75f);
+        credits_squeeze_x(30.0f, 330.0f, 0.75f, 0.0f, &l, &r);                              /* the bar under the header begins where the header's text does */
+        CHECK(l == 320.0f + (30.0f - 320.0f) * 0.75f && r == 320.0f + (330.0f - 320.0f) * 0.75f);
+        credits_squeeze_x(0.0f, 640.0f, 0.75f, 64.0f, &l, &r);                              /* the whole width: out to both sides of a 768 frame */
+        CHECK(l == -64.0f && r == 704.0f);
+        credits_squeeze_x(100.0f, 200.0f, 1.0f, 0.0f, &l, &r);                              /* 4:3: unchanged */
+        CHECK(l == 100.0f && r == 200.0f);
+    }
+    /* the strip: [START] [B] SKIP in boxes that never overlap, inside the strip, at 4:3 spacing (the same boxes are placed at any aspect: the transform squeezes them together) */
+    {
+        credits_sink_t strip = { { NULL, s_rect, s_text, rec_width, NULL }, rec_picture, rec_gradient, NULL };
+        sbox_n = stext_n = 0;
+        credits_draw_column(&strip, 20.0f, 1.0f);
+        CHECK(stext_n >= 2);                                                              /* START (inside its pill) and SKIP */
+        int chip_lo[4], chip_hi[4], chips = 0;
+        for (int i = 0; i < sbox_n; i++) {   /* the chip rects of the strip: 16 px tall (a plate) or 1 px rows of a disc, y 416 .. 436, narrower than the strip */
+            if (sbox[i].y >= 416 && sbox[i].y < 436 && sbox[i].w < 100 && sbox[i].w > 1 && (sbox[i].h == 16 || sbox[i].h == 1)) {
+                int j = 0;
+                for (; j < chips; j++) if (sbox[i].x <= chip_hi[j] && sbox[i].x + sbox[i].w >= chip_lo[j]) break;   /* the same chip: its rows overlap */
+                if (j == chips) { if (chips == 4) break; chip_lo[chips] = sbox[i].x; chip_hi[chips] = sbox[i].x + sbox[i].w; chips++; }
+                else { if (sbox[i].x < chip_lo[j]) chip_lo[j] = sbox[i].x; if (sbox[i].x + sbox[i].w > chip_hi[j]) chip_hi[j] = sbox[i].x + sbox[i].w; }
+            }
+        }
+        CHECK(chips == 2);                                                                /* the START pill and the B disc */
+        CHECK(chip_hi[0] < chip_lo[1] || chip_hi[1] < chip_lo[0]);                         /* they do not overlap */
+        for (int i = 0; i < stext_n; i++) {
+            CHECK(stexts[i].x >= CREDITS_COLUMN_X && stexts[i].x + stexts[i].w <= 610);   /* inside the strip */
+            int inside = 0, touches = 0;
+            for (int c = 0; c < chips; c++) {
+                if (stexts[i].x >= chip_lo[c] && stexts[i].x + stexts[i].w <= chip_hi[c]) inside = 1;
+                else if (stexts[i].x < chip_hi[c] && stexts[i].x + stexts[i].w > chip_lo[c]) touches = 1;
+            }
+            CHECK(!touches);                                                              /* a label is inside its chip or clear of every chip */
+            for (int k = i + 1; k < stext_n; k++) CHECK(stexts[i].x + stexts[i].w <= stexts[k].x || stexts[k].x + stexts[k].w <= stexts[i].x);   /* the labels do not overlap */
+            if (!strcmp(stexts[i].text, "START")) CHECK(inside);                           /* START sits in its pill */
+            if (!strcmp(stexts[i].text, "SKIP")) CHECK(!inside);                           /* SKIP is a word beside the chips */
+        }
     }
     puts("credits_draw_test: ok");
     return 0;

@@ -87,6 +87,7 @@ int main(int argc, char **argv) {
     menu_frame_sink(&sink.base, &surface);
     sink.picture = host_picture;
     sink.gradient = host_gradient;
+    sink.text_sub = NULL;   /* the host frame has whole pixels */
     static const float defaults[] = { 4.0f, 30.0f, 52.0f, 68.0f, 100.0f, 145.0f };
     const int n = argc > 4 ? argc - 4 : (int)(sizeof(defaults) / sizeof(defaults[0]));
     for (int i = 0; i < n; i++) {

@@ -22,6 +22,7 @@ typedef struct {
     int pitch;      /* between list rows */
     int card_top;
     int pulse;
+    int header_w;   /* the width the header was drawn at (a subtitle goes beside it) */
 } page_t;
 
 typedef struct {
@@ -47,7 +48,7 @@ static int tw(const mw_sink_t *s, mw_font_t f, const char *t, int pct) { return 
 static void begin(page_t *p, const char *title, int tabs, int full_width) {
     const mw_sink_t *s = p->s;
     s->rect(s->user, 0, 0, full_width ? 640 : LIST_X + LIST_W + 14, 480, MW_SCRIM);
-    s->text(s->user, MW_FONT_HEADER, LIST_X, HEADER_BASE, title, MW_HEAD, MW_HEADER_SCALE);
+    p->header_w = mw_text_fit(s, MW_FONT_HEADER, LIST_X, HEADER_BASE, title, MW_HEAD, full_width ? 640 - 2 * LIST_X : LIST_W - 8, MW_HEADER_SCALE, 105, 0);   /* inside the panel: shrunk to fit, 70 % of 150 at the least */
     s->rect(s->user, LIST_X, HEADER_BASE + 10, 64, 3, MW_ACCENT);
     p->list_top = tabs ? 188 : 164;
     p->pitch = ROW_PITCH;
@@ -55,16 +56,76 @@ static void begin(page_t *p, const char *title, int tabs, int full_width) {
     p->pulse = glow(p->info->now);
 }
 
-static void list_row_ex(const page_t *p, int k, const char *label, const char *value, int selected, int dim) {
+/* A list row: the label, and its value at the right in the small font. A row whose values do not all fit beside the label (any one of them: the row decides, never the
+ * current value, so the layout does not jump as the player steps through) puts its value on a second line under the label, right aligned to the same edge, in the same
+ * colour as the other values (the user's mockup, 2026-10-22); the row is VALUE_LINE taller and the selected bar still covers the label line only. */
+#define VALUE_LINE 16
+#define LIST_ROWS_MAX 24
+typedef struct { const char *label, *value; int two_line, dim; } list_item_t;
+
+/* 1 when any of `names` (or the current value) would not fit beside `label` in the value column */
+/* a list label is shrunk to fit its column (90 % down to 72), then shortened */
+static int label_pct(const mw_sink_t *s, const char *label) { return mw_fit_scale(s, MW_FONT_ITEM, label, LIST_W - 8, MW_ITEM_SCALE, 72); }
+static int label_width(const mw_sink_t *s, const char *label) { return tw(s, MW_FONT_ITEM, label, label_pct(s, label)); }
+
+static int two_line_value(const mw_sink_t *s, const char *label, const char *const *names, int count, const char *current) {
+    const int room = LIST_W - 22 - label_width(s, label);
+    for (int i = 0; i < count; i++) if (names[i] && tw(s, MW_FONT_SMALL, names[i], 100) >= room) return 1;
+    return current && current[0] && tw(s, MW_FONT_SMALL, current, 100) >= room;
+}
+
+static void list_row_at(const page_t *p, int base, const list_item_t *it, int selected) {
     const mw_sink_t *s = p->s;
-    int base = p->list_top + k * p->pitch;
     if (selected) mw_selected_bar(s, LIST_X - 10, base - 18, LIST_W + 14, p->pitch - 3, p->pulse);
-    s->text(s->user, MW_FONT_ITEM, LIST_X + 4, base, label, dim ? MW_FAINT : selected ? MW_WHITE : MW_ITEM, MW_ITEM_SCALE);
-    if (value && value[0] && tw(s, MW_FONT_ITEM, label, MW_ITEM_SCALE) + tw(s, MW_FONT_SMALL, value, 100) < LIST_W - 22)
-        mw_text_right(s, MW_FONT_SMALL, LIST_X + LIST_W - 6, base, value, dim ? MW_FAINT : selected ? MW_VALUE : MW_MUTE, 100);
+    mw_text_fit(s, MW_FONT_ITEM, LIST_X + 4, base, it->label, it->dim ? MW_FAINT : selected ? MW_WHITE : MW_ITEM, LIST_W - 8, MW_ITEM_SCALE, 72, 0);
+    if (!it->value || !it->value[0]) return;
+    const int value_w = tw(s, MW_FONT_SMALL, it->value, 100);
+    const uint32_t colour = it->dim ? MW_FAINT : selected ? MW_VALUE : MW_MUTE;
+    if (it->two_line) mw_text_fit(s, MW_FONT_SMALL, LIST_X + LIST_W - 6, base + VALUE_LINE, it->value, colour, LIST_W - 12, 100, 80, 1);   /* its own line: shrunk to the column if it is long */
+    else if (label_width(s, it->label) + value_w < LIST_W - 22) mw_text_right(s, MW_FONT_SMALL, LIST_X + LIST_W - 6, base, it->value, colour, 100);
+}
+
+static void list_row_ex(const page_t *p, int k, const char *label, const char *value, int selected, int dim) {
+    const list_item_t it = { label, value, 0, dim };
+    list_row_at(p, p->list_top + k * p->pitch, &it, selected);
 }
 
 static void list_row(const page_t *p, int k, const char *label, const char *value, int selected) { list_row_ex(p, k, label, value, selected, 0); }
+
+/* The rows of a page whose rows may have a second line: positions from the real heights; when they do not all fit above the card's bottom the list windows around the
+ * selected row (mw_list_window) and a progress bar says so (rows counted, as the REMAP list). */
+static void list_rows(const page_t *p, const list_item_t *items, int count, int selected) {
+    int heights[LIST_ROWS_MAX] = { 0 }, first, shown;
+    if (count > LIST_ROWS_MAX) count = LIST_ROWS_MAX;
+    for (int i = 0; i < count; i++) heights[i] = p->pitch + (items[i].two_line ? VALUE_LINE : 0);
+    const int top = p->list_top - 18, avail = CARD_BOTTOM - 4 - top;
+    mw_list_window(heights, count, selected, avail, &first, &shown);
+    int y = top;
+    for (int i = first; i < first + shown; i++) {
+        list_row_at(p, y + 18, &items[i], i == selected);
+        y += heights[i];
+    }
+    if (shown < count) {
+        mw_scrollbar_t bar;
+        mw_scrollbar_layout(&bar, LIST_X + LIST_W + 4, top, avail - 6, first, shown, count);
+        mw_scrollbar_draw(p->s, &bar);
+    }
+}
+
+/* The chips of a card in ONE row, never wider than the card (names stay): at the normal size and spacing if they fit, else tighter, else the small font narrowed (the
+ * frame draws it scaled, the HUD path through hud_small_text_scaled). 0 when even the smallest does not fit: the row is not drawn. */
+#define CHIPS_MAX 12
+typedef struct { int scale, pad, gap, width[CHIPS_MAX]; } chip_row_t;
+static int chip_row_fit(const mw_sink_t *s, const char *const *names, int count, chip_row_t *row) {
+    static const struct { int scale, pad, gap; } tries[] = { { 100, 3, 14 }, { 100, 3, 8 }, { 90, 3, 6 }, { 80, 2, 5 }, { 70, 2, 4 } };
+    if (count > CHIPS_MAX) return 0;
+    for (unsigned t = 0; t < sizeof(tries) / sizeof(tries[0]); t++) {
+        int total = (count - 1) * tries[t].gap;
+        for (int i = 0; i < count; i++) { row->width[i] = tw(s, MW_FONT_SMALL, names[i], tries[t].scale); total += row->width[i] + 2 * tries[t].pad; }
+        if (total <= CARD_W) { row->scale = tries[t].scale; row->pad = tries[t].pad; row->gap = tries[t].gap; return 1; }
+    }
+    return 0;
+}
 
 /* the card: SELECTED tag, name, the value large (chevrons when LEFT / RIGHT change it), the options as a row of chips, a rule, the note */
 static void card_draw(const page_t *p, const card_t *c) {
@@ -78,22 +139,22 @@ static void card_draw(const page_t *p, const card_t *c) {
         const int big = tw(s, MW_FONT_HEADER, c->value, 100) < CARD_W - 40;
         const mw_font_t font = big ? MW_FONT_HEADER : MW_FONT_ITEM;
         int x = CARD_X;
-        if (c->adjustable) { mw_chevron(s, CARD_X, y - 12, 12, MW_LEFT, MW_ACCENT); x += 16; mw_chevron(s, CARD_R - 8, y - 12, 12, MW_RIGHT, MW_ACCENT); }
+        if (c->adjustable) { mw_chevron_cap(s, CARD_X, font, 100, y + 6, 12, MW_LEFT, MW_ACCENT); x += 16; mw_chevron_cap(s, CARD_R - 8, font, 100, y + 6, 12, MW_RIGHT, MW_ACCENT); }
         int n = mw_wrap(s, font, x, y + 6, c->value, MW_WHITE, CARD_W - 40, 26, 2, 100);
         y += 12 + 26 * (n > 0 ? n : 1);
     } else y += 4;
-    if (c->options && c->option_count > 1) {   /* a chip per choice; the current one lit; wraps to the next line */
+    chip_row_t row;
+    if (c->options && c->option_count > 1 && chip_row_fit(s, c->options, c->option_count, &row)) {   /* a chip per choice in ONE row; the current one lit */
         int x = CARD_X;
+        const int box = mw_cap_height(MW_FONT_SMALL, row.scale) + 7;
         for (int i = 0; i < c->option_count; i++) {
-            int w = tw(s, MW_FONT_SMALL, c->options[i], 100);
-            if (x > CARD_X && x + w + 6 > CARD_R) { x = CARD_X; y += 22; }
             const int on = i == c->option_current;
-            s->rect(s->user, x - 3, y - 12, w + 6, 17, on ? MW_ACCENT : 0x99324858u);
-            s->text(s->user, MW_FONT_SMALL, x, y, c->options[i], on ? 0xff061020u : MW_MUTE, 100);
-            x += w + 14;
+            s->rect(s->user, x, y - 12, row.width[i] + 2 * row.pad, box, on ? MW_ACCENT : 0x99324858u);
+            s->text(s->user, MW_FONT_SMALL, x + row.pad, mw_text_centre_y(MW_FONT_SMALL, row.scale, y - 12, box), c->options[i], on ? 0xff061020u : MW_MUTE, row.scale);
+            x += row.width[i] + 2 * row.pad + row.gap;
         }
         y += 12;
-    } else y += 2;
+    } else y += 2;   /* no chips: the row of names would not fit the card even at its smallest (the value line above has the name) */
     s->rect(s->user, CARD_X, y + 6, CARD_W, 1, MW_RULE);
     y += 26;
     if (c->note && c->note[0]) {
@@ -101,10 +162,10 @@ static void card_draw(const page_t *p, const card_t *c) {
         y += mw_wrap(s, MW_FONT_SMALL, CARD_X, y, c->note, MW_BODY, CARD_W, 16, room < 1 ? 1 : room, 100) * 16 + 6;
     }
     if (c->extra && c->extra[0]) {
-        if (c->extra_title) { s->text(s->user, MW_FONT_SMALL, CARD_X, y + 6, c->extra_title, MW_MUTE, 100); y += 22; }
+        if (c->extra_title) { mw_text_fit(s, MW_FONT_SMALL, CARD_X, y + 6, c->extra_title, MW_MUTE, CARD_W, 100, 80, 0); y += 22; }
         mw_wrap(s, MW_FONT_SMALL, CARD_X, y + 6, c->extra, MW_WHITE, CARD_W, 16, (CARD_BOTTOM - 14 - y) / 16, 100);
     }
-    if (c->status && c->status[0]) s->text(s->user, MW_FONT_SMALL, CARD_X, CARD_BOTTOM - 12, c->status, c->status_colour ? c->status_colour : MW_FAINT, 100);
+    if (c->status && c->status[0]) mw_text_fit(s, MW_FONT_SMALL, CARD_X, CARD_BOTTOM - 12, c->status, c->status_colour ? c->status_colour : MW_FAINT, CARD_W, 100, 80, 0);
 }
 
 /* help strip: chips and words, one status line under them (campaign error, music state), the version at the right */
@@ -113,11 +174,12 @@ static void footer(const page_t *p, const mw_hint_t *hints, int count, const cha
     const menu_draw_info_t *info = p->info;
     if (!info->controller) { hints = NULL; count = 0; plain = "CONNECT DREAMCAST CONTROLLER"; }
     mw_help_strip(s, hints, count, LIST_X, CARD_R, 432, STRIP_Y, 640);
-    if (plain) s->text(s->user, MW_FONT_SMALL, LIST_X, 432, plain, MW_BODY, 100);
+    if (plain) mw_text_fit(s, MW_FONT_SMALL, LIST_X, 432, plain, MW_BODY, CARD_R - LIST_X, 100, 80, 0);
     const char *status = info->campaign_error && info->campaign_error[0] ? info->campaign_error : !info->music_ready ? "Music unavailable" : info->music_muted ? "Music muted" : NULL;
     uint32_t colour = info->campaign_error && info->campaign_error[0] ? MW_WARN : MW_FAINT;
-    if (status) s->text(s->user, MW_FONT_SMALL, LIST_X, 454, status, colour, 100);
-    if (show_version && info->version) mw_text_right(s, MW_FONT_SMALL, CARD_R, 454, info->version, MW_FAINT, 100);
+    const int version_w = show_version && info->version ? tw(s, MW_FONT_SMALL, info->version, 100) : 0;   /* the status gives the version its place at the right */
+    if (status) mw_text_fit(s, MW_FONT_SMALL, LIST_X, 454, status, colour, CARD_R - LIST_X - (version_w ? version_w + 12 : 0), 100, 80, 0);
+    if (version_w) mw_text_right(s, MW_FONT_SMALL, CARD_R, 454, info->version, MW_FAINT, 100);
 }
 
 static const char *debug_name(int v) { return v == 3 ? "ASSETS" : v == 2 ? "VERBOSE" : v ? "SIMPLE" : "OFF"; }
@@ -163,6 +225,9 @@ static const char *const lighting_notes[] = { "One grey sun in every room. Least
 static const char *const video_shape_names[VIDEO_SHAPE_COUNT] = { "4:3", "16:10", "16:9" };
 
 /* One row of a VIDEO tab, by id (menu.h video_row_id_t): its label, its value text ("" for an action row) and the help line under the list. */
+static const char *const shadow_names[VIDEO_SHADOW_COUNT] = { "OFF", "", "", "ITALIAN", "FAIRY", "HEDGEHOG (LOW)", "HEDGEHOG (MED)", "HEDGEHOG (HIGH)",
+                                                                "", "", "FOGGY HILL", "WORLD SERIES (LOW)", "WORLD SERIES (HIGH)" };   /* by stored value; "" = deprecated */
+
 static void video_row_text(const menu_t *m, video_row_id_t id, const char **label, char *value, size_t cap, const char **note) {
     const video_t *v = &m->video;
     int width = video_res_width[v->res_index];
@@ -222,8 +287,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_OBJECT_SHADOWS:
             *label = "OBJECT SHADOWS";
             {   /* the user's names (2026-10-22); a deprecated value (never offered, menu_sanitize moves it) reads as its replacement */
-                static const char *const names[VIDEO_SHADOW_COUNT] = { "OFF", "", "", "ITALIAN", "FAIRY", "HEDGEHOG (LOW)", "HEDGEHOG (MED)", "HEDGEHOG (HIGH)",
-                                                                       "", "", "FOGGY HILL", "WORLD SERIES (LOW)", "WORLD SERIES (HIGH)" };
+                const char *const *names = shadow_names;
                 static const char *const notes[VIDEO_SHADOW_COUNT] = {
                     "No shadows at all. CPU: none. GPU: none.", "", "",
                     "A plumber's no-nonsense, \"it just works\" shadow: a soft blob under the 16 nearest. CPU: 1 floor ray each. GPU: one small quad each.",
@@ -371,7 +435,11 @@ static void page_controls(page_t *p, const menu_t *m) {
     snprintf(speed, sizeof(speed), "%d", m->controls.look_sens);
     const char *values[CONTROLS_ROWS] = { controls_scheme_name(m->controls.scheme), on_off[!!m->controls.invert_y], speed, NULL, NULL, NULL };
     begin(p, "CONTROL SETTINGS", 0, 0);
-    for (int i = 0; i < CONTROLS_ROWS; i++) list_row(p, i, labels[i], values[i], i == m->controls_row);
+    const char *schemes[CONTROLS_SCHEMES];
+    for (int i = 0; i < CONTROLS_SCHEMES; i++) schemes[i] = controls_scheme_name(i);
+    list_item_t items[CONTROLS_ROWS];
+    for (int i = 0; i < CONTROLS_ROWS; i++) items[i] = (list_item_t){ labels[i], values[i], i == 0 && two_line_value(p->s, labels[i], schemes, CONTROLS_SCHEMES, values[i]), 0 };
+    list_rows(p, items, CONTROLS_ROWS, m->controls_row);
     card_t c = { 0 };
     c.name = labels[m->controls_row];
     c.value = values[m->controls_row];
@@ -404,11 +472,16 @@ static void page_campaign(page_t *p, const menu_t *m) {
         if (m->save_won && (unsigned)m->save_map + 1u < MAP_COUNT) saved = map_info((unsigned)m->save_map + 1u);
         snprintf(what, sizeof(what), "%s%s %s", m->save_won ? "NEXT: " : "", saved ? saved->title : "?", difficulty_names[m->save_difficulty & 3]);
     } else what[0] = 0;
+    const char *titles[MAP_COUNT];
+    for (int i = 0; i < MAP_COUNT; i++) { const map_info_t *mi = map_info((unsigned)i); titles[i] = mi ? mi->title : ""; }
+    list_item_t items[LIST_ROWS_MAX];
     for (int i = 0; i < rows; i++) {
         const char *label = active ? active_labels[i] : base && i == 0 ? "CONTINUE" : i == base ? "START" : i == level_row ? "LEVEL" : i == diff_row ? "DIFFICULTY" : "START POINT";
         const char *value = i == level_row ? level->title : i == diff_row ? difficulty_names[m->difficulty & 3] : i == section_row ? section : base && i == 0 ? what : NULL;
-        list_row(p, i, label, value, i == m->campaign_row);
+        const int two = i == level_row ? two_line_value(p->s, label, titles, MAP_COUNT, value) : value && two_line_value(p->s, label, NULL, 0, value);
+        items[i] = (list_item_t){ label, value, two, 0 };
     }
+    list_rows(p, items, rows, m->campaign_row);
     const int r = m->campaign_row;
     card_t c = { 0 };
     char mapids[MAP_COUNT][8];
@@ -509,10 +582,10 @@ static void page_guide(page_t *p, const menu_t *m) {
         char binding[64];
         int col = a / 6, base = 178 + (a % 6) * 38, x = LIST_X + col * (col_w + 12);
         controls_binding_text(map, a, binding, sizeof(binding));
-        s->text(s->user, MW_FONT_ITEM, x, base, controls_action_name(a), MW_ITEM, MW_ITEM_SCALE);
-        s->text(s->user, MW_FONT_SMALL, x, base + 16, binding, MW_VALUE, 100);
+        mw_text_fit(s, MW_FONT_ITEM, x, base, controls_action_name(a), MW_ITEM, col_w, MW_ITEM_SCALE, 72, 0);
+        mw_text_fit(s, MW_FONT_SMALL, x, base + 16, binding, MW_VALUE, col_w, 100, 80, 0);
     }
-    s->text(s->user, MW_FONT_SMALL, LIST_X + 2 * (col_w + 12), 178 + 5 * 38 + 16, m->controls.scheme == SCHEME_KEY_MOUSE ? "ESC: pause  mouse: aim" : "START: pause", MW_MUTE, 100);
+    mw_text_fit(s, MW_FONT_SMALL, LIST_X + 2 * (col_w + 12), 178 + 5 * 38 + 16, m->controls.scheme == SCHEME_KEY_MOUSE ? "ESC: pause  mouse: aim" : "START: pause", MW_MUTE, col_w, 100, 80, 0);
     static const mw_hint_t back[1] = { { MW_BTN_B, "BACK" } };
     footer(p, back, 1, NULL, 0);
 }
@@ -562,7 +635,7 @@ static const char *plain(const char *v, char *out, size_t cap) {
     return out;
 }
 
-#define VIDEO_CHIPS 8
+#define VIDEO_CHIPS 10
 typedef struct { char text[VIDEO_CHIPS][20]; const char *chip[VIDEO_CHIPS]; int count, current; } chips_t;
 
 static void chips_from(chips_t *c, const char *const *names, int count, int current) {
@@ -607,6 +680,14 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
         case VROW_ARMOUR_DETAIL: chips_from(c, off_on, 2, !!v->armour_detail); break;
         case VROW_CHEST_MOTION: { static const char *const chest[VIDEO_CHEST_COUNT] = { "OFF", "NORMAL", "HIGH" }; chips_from(c, chest, VIDEO_CHEST_COUNT, v->chest_motion); break; }
         case VROW_FLASHLIGHT: chips_from(c, off_on, 2, !!v->flash_objects); break;
+        case VROW_OBJECT_SHADOWS: {   /* the nine values of the menu in video_shadow_order; nine names never fit the card, the list needs them to choose its layout */
+            const char *names[VIDEO_SHADOW_MENU];
+            const int kept = video_shadow_kept[v->object_shadows < 0 ? 0 : v->object_shadows >= VIDEO_SHADOW_COUNT ? VIDEO_SHADOW_COUNT - 1 : v->object_shadows];
+            for (int i = 0; i < VIDEO_SHADOW_MENU; i++) names[i] = shadow_names[video_shadow_order[i]];
+            chips_from(c, names, VIDEO_SHADOW_MENU, -1);
+            for (int i = 0; i < VIDEO_SHADOW_MENU; i++) if (video_shadow_order[i] == kept) c->current = i;
+            break;
+        }
         case VROW_WALL_REFLECTIONS:   /* in the order LEFT / RIGHT cycles them (menu.h video_wall_order); the strings are by stored value */
             for (int i = 0; i < VIDEO_WALL_COUNT; i++) wall[i] = wall_levels[video_wall_order[i]];
             chips_from(c, wall, VIDEO_WALL_COUNT, -1);
@@ -631,23 +712,30 @@ static void page_video(page_t *p, const menu_t *m) {
     chips_t chips = { { { 0 } }, { NULL }, 0, -1 };
     char current[40] = "";
     const char *picked_note = "";
+    list_item_t items[LIST_ROWS_MAX];
+    char shown[LIST_ROWS_MAX][40];
+    const int quality = video_preset_match(&m->video, m->campaign_active);
     for (int r = 0; r < rows; r++) {
         const char *label, *note;
-        char value[40], shown[40];
+        char value[40];
+        chips_t row_chips = { { { 0 } }, { NULL }, 0, -1 };
         video_row_text(m, video_tab_rows[tab][r], &label, value, sizeof(value), &note);
-        plain(value, shown, sizeof(shown));
+        plain(value, shown[r], sizeof(shown[r]));
         const video_row_id_t row_id = video_tab_rows[tab][r];
         const int locked = (m->campaign_active && row_id == VROW_RESOLUTION) ||   /* greyed: nothing changes it in a running game */
                            (m->video.res_index == VIDEO_RES_WIDE && row_id == VROW_ANTI_ALIASING);   /* ... or 2X anti-aliasing at 768x480 */
-        list_row_ex(p, r, label, shown, r == m->video_row, locked);
+        video_chips(&m->video, row_id, &row_chips, quality);
+        items[r] = (list_item_t){ label, shown[r], two_line_value(p->s, label, row_chips.chip, row_chips.count, shown[r]), locked };
         if (r == m->video_row) {
             c.name = label; picked_note = note;
-            snprintf(current, sizeof(current), "%s", shown);
-            video_chips(&m->video, video_tab_rows[tab][r], &chips, video_preset_match(&m->video, m->campaign_active));
+            snprintf(current, sizeof(current), "%.39s", shown[r]);
+            chips = row_chips;
+            for (int i = 0; i < chips.count; i++) chips.chip[i] = chips.text[i];   /* the pointers of the copy */
             c.adjustable = value[0] != 0 && !locked;
             if (locked) chips.count = 0;
         }
     }
+    list_rows(p, items, rows, m->video_row);
     c.value = current[0] ? current : NULL;
     c.note = picked_note;
     if (chips.count > 1) { c.options = chips.chip; c.option_count = chips.count; c.option_current = chips.current; }
@@ -673,7 +761,7 @@ static void page_remap(page_t *p, const menu_t *m) {
     const mw_sink_t *s = p->s;
     begin(p, "REMAP", 0, 0);
     p->pitch = REMAP_PITCH;
-    s->text(s->user, MW_FONT_SMALL, LIST_X + 120, HEADER_BASE, controls_scheme_name(m->controls.scheme), MW_MUTE, 100);   /* beside the header */
+    mw_text_fit(s, MW_FONT_SMALL, LIST_X + p->header_w + 12, HEADER_BASE, controls_scheme_name(m->controls.scheme), MW_MUTE, LIST_X + LIST_W + 14 - 8 - (LIST_X + p->header_w + 12), 100, 80, 0);   /* beside the header, inside the panel */
     const int first = mw_window_first(m->remap_row, REMAP_VISIBLE, REMAP_ROWS);
     for (int k = 0; k < REMAP_VISIBLE && first + k < REMAP_ROWS; k++) {
         const int row = first + k;
@@ -689,7 +777,7 @@ static void page_remap(page_t *p, const menu_t *m) {
         mw_wrap(s, MW_FONT_ITEM, CARD_X, top + 54, "RESTORE THIS SCHEME", MW_HEAD, CARD_W, 22, 2, 100);
         mw_wrap(s, MW_FONT_SMALL, CARD_X, top + 100, "Put every button of this scheme back to its default.", MW_BODY, CARD_W, 16, 3, 100);
     } else {
-        s->text(s->user, MW_FONT_ITEM, CARD_X, top + 54, controls_action_name(m->remap_row), MW_HEAD, 100);
+        mw_text_fit(s, MW_FONT_ITEM, CARD_X, top + 54, controls_action_name(m->remap_row), MW_HEAD, CARD_W, 100, 75, 0);
         const controls_map_t *map = &m->controls.maps[m->controls.scheme];
         for (int slot = 0; slot < CONTROLS_SLOTS; slot++) {
             char name[40];
@@ -699,7 +787,7 @@ static void page_remap(page_t *p, const menu_t *m) {
             char label[8];
             snprintf(label, sizeof(label), "SLOT %d", slot + 1);
             s->text(s->user, MW_FONT_SMALL, CARD_X + 10, y - 2, label, MW_MUTE, 100);
-            s->text(s->user, MW_FONT_ITEM, CARD_X + 10, y + 17, name, active ? MW_WHITE : MW_BODY, 100);
+            mw_text_fit(s, MW_FONT_ITEM, CARD_X + 10, y + 17, name, active ? MW_WHITE : MW_BODY, CARD_W - 20 - (active ? 36 : 0), 100, 75, 0);
             if (active) { mw_chevron(s, CARD_R - 26, y - 2, 10, MW_LEFT, MW_ACCENT); mw_chevron(s, CARD_R - 14, y - 2, 10, MW_RIGHT, MW_ACCENT); }
         }
         if (m->remap_capture) mw_wrap(s, MW_FONT_SMALL, CARD_X, top + 240, "PRESS THE NEW BUTTON, KEY OR MOUSE ...  START / ESC: CLEAR", MW_WARN, CARD_W, 16, 3, 100);
@@ -710,7 +798,7 @@ static void page_remap(page_t *p, const menu_t *m) {
 }
 
 int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info) {
-    page_t p = { s, info, 0, ROW_PITCH, 0, 0 };
+    page_t p = { s, info, 0, ROW_PITCH, 0, 0, 0 };
     switch (m->page) {
         case PAGE_TITLE: page_title(&p); return 1;
         case PAGE_MAIN: page_main(&p, m); return 1;
