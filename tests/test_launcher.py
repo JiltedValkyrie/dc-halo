@@ -63,3 +63,194 @@ class ImageLaunchTests(unittest.TestCase):
                 launcher.save(cfg)
                 self.assertIn("DC_IMAGE=my game.cdi", launcher.CFG.read_text())
                 self.assertIn("MSYS2_ROOT=custom msys", launcher.CFG.read_text())
+
+
+def make_zip(path, members):
+    import zipfile
+    with zipfile.ZipFile(path, "w") as z:
+        for name, data in members.items():
+            z.writestr(name, data)
+
+
+class EmulatorChoiceTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="emu choice ")
+        self.root = Path(self.tmp.name)
+        self.fly = self.root / "flycast" / "flycast.exe"
+        self.demul = self.root / "demul" / "demul.exe"
+        for exe in (self.fly, self.demul):
+            exe.parent.mkdir()
+            exe.touch()
+        self.image = self.root / "Halo DCE.cdi"
+        self.image.touch()
+        self.cfg = {"FLYCAST_EXE": str(self.fly), "DC_EMU": str(self.demul), "DC_IMAGE": str(self.image)}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_flycast_is_first_and_the_default(self):
+        self.assertEqual(launcher.EMULATORS[0], "flycast")
+        self.assertEqual(launcher.pick_emulator(self.cfg), "flycast")
+        self.assertEqual(launcher.pick_emulator({"DC_EMU": str(self.demul)}), "demul")   # only Demul found
+        self.assertEqual(launcher.pick_emulator({}), "flycast")                           # none found: the error names Flycast
+        self.assertEqual(launcher.pick_emulator({**self.cfg, "EMU": "DEMUL"}), "demul")   # a saved choice wins
+
+    def test_chooser_asks_only_with_both_and_enter_takes_flycast(self):
+        asked = []
+
+        def ask(prompt):
+            asked.append(prompt)
+            return ""
+        self.assertEqual(launcher.choose_emulator(self.cfg, ask), "flycast")
+        self.assertIn("1) Flycast (default)", asked[0])
+        self.assertEqual(launcher.choose_emulator(self.cfg, lambda _: "2"), "demul")
+        self.assertEqual(launcher.choose_emulator(self.cfg, lambda _: "demul"), "demul")
+        self.assertEqual(launcher.choose_emulator(self.cfg, lambda _: "nonsense"), "flycast")
+        self.assertEqual(launcher.choose_emulator({"DC_EMU": str(self.demul)}, lambda _: self.fail("one emulator needs no question")), "demul")
+
+    def test_flycast_command_line_is_exe_and_image_only(self):
+        with patch.object(launcher.subprocess, "Popen") as spawn:
+            launcher.launch_image(self.cfg)
+            spawn.assert_called_once_with([str(self.fly.resolve()), str(self.image.resolve())], cwd=str(self.fly.resolve().parent))
+        self.assertFalse((self.demul.parent / "Demul.ini").exists())   # Demul's files are not touched when Flycast runs
+
+    def test_demul_stays_exactly_as_before_when_chosen(self):
+        (self.demul.parent / "plugins").mkdir()
+        (self.demul.parent / "plugins/gdrImage.dll").touch()
+        (self.demul.parent / "Demul.ini").write_bytes(b"[plugins]\r\ngdr = gdrCHD.dll\r\n")
+        with patch.object(launcher.subprocess, "Popen") as spawn:
+            launcher.launch_image(self.cfg, emulator="demul")
+            spawn.assert_called_once_with([str(self.demul.resolve()), "-run=dc", f"-image={self.image.resolve()}"], cwd=str(self.demul.resolve().parent))
+        self.assertIn(b"gdrImage.dll", (self.demul.parent / "Demul.ini").read_bytes())
+
+    def test_errors_name_the_missing_emulator(self):
+        with patch.object(launcher.subprocess, "Popen") as spawn:
+            with self.assertRaisesRegex(ValueError, "Flycast not found.*install flycast"):
+                launcher.launch_image({"DC_IMAGE": str(self.image)})
+            with self.assertRaisesRegex(ValueError, "Demul executable"):
+                launcher.launch_image({"DC_IMAGE": str(self.image)}, emulator="demul")
+            with self.assertRaisesRegex(ValueError, "Unknown emulator"):
+                launcher.launch_image(self.cfg, emulator="mame")
+            with self.assertRaisesRegex(ValueError, "Image missing"):
+                launcher.launch_image(self.cfg, self.root / "none.cdi")
+            spawn.assert_not_called()
+
+    def test_run_command_flag(self):
+        with patch.object(launcher, "load", return_value=self.cfg), patch.object(launcher, "launch_image") as launch:
+            self.assertEqual(launcher.cmd_run(["--emu", "demul", "x.cdi"]), 0)
+            launch.assert_called_once_with(self.cfg, "x.cdi", "demul")
+            self.assertEqual(launcher.cmd_run(["--emu"]), 2)
+
+    def test_guess_finds_sibling_emulators(self):
+        repo = self.root / "dc-halo"
+        repo.mkdir()
+        with patch.object(launcher, "ROOT", repo):
+            g = launcher.guess({})
+        self.assertEqual(g["FLYCAST_EXE"], str(self.fly))
+        self.assertEqual(g["DC_EMU"], str(self.demul))
+
+
+class InstallOfferTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="install offer ")
+        self.root = Path(self.tmp.name)
+        self.zip = self.root / "dl" / "flycast-win64-9.9.zip"
+        self.zip.parent.mkdir()
+        make_zip(self.zip, {"flycast.exe": b"MZ fake"})
+        self.release = {"tag_name": "v9.9", "assets": [
+            {"name": "flycast-x86_64.AppImage", "browser_download_url": "https://example.invalid/a"},
+            {"name": "flycast-win64-9.9.zip", "browser_download_url": "https://example.invalid/w"}]}
+        self.urls = []
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def fetch(self, _url):
+        return self.release
+
+    def download(self, url, dest):
+        self.urls.append(url)
+        Path(dest).write_bytes(self.zip.read_bytes())
+
+    def test_release_install_asks_then_extracts_into_a_new_folder(self):
+        dest = self.root / "flycast"
+        exe = launcher.install_flycast_release(dest, lambda _: "y", self.fetch, self.download)
+        self.assertEqual(self.urls, ["https://example.invalid/w"])   # the win64 zip, not the AppImage
+        self.assertEqual(exe, dest / "flycast.exe")
+        self.assertEqual(exe.read_bytes(), b"MZ fake")
+
+    def test_release_install_declined_extracts_nothing(self):
+        dest = self.root / "flycast"
+        with self.assertRaisesRegex(ValueError, "Cancelled"):
+            launcher.install_flycast_release(dest, lambda _: "n", self.fetch, self.download)
+        self.assertFalse(dest.exists())
+
+    def test_release_install_never_overwrites(self):
+        dest = self.root / "flycast"
+        dest.mkdir()
+        (dest / "flycast.exe").write_bytes(b"mine")
+        with self.assertRaisesRegex(ValueError, "not overwriting"):
+            launcher.install_flycast_release(dest, lambda _: "y", self.fetch, self.download)
+        self.assertEqual((dest / "flycast.exe").read_bytes(), b"mine")
+
+    def test_unsafe_archive_paths_are_refused(self):
+        make_zip(self.zip, {"flycast.exe": b"x", "../evil.txt": b"x"})
+        with self.assertRaisesRegex(ValueError, "unsafe"):
+            launcher.install_flycast_release(self.root / "f", lambda _: "y", self.fetch, self.download)
+        self.assertFalse((self.root / "evil.txt").exists())
+
+    def test_bios_is_copied_after_yes_and_never_overwritten(self):
+        exe = self.root / "flycast" / "flycast.exe"
+        exe.parent.mkdir()
+        bios_dir = self.root / "bios"
+        bios_dir.mkdir()
+        (bios_dir / "dc_boot.bin").write_bytes(b"boot")
+        cfg = {"DC_BIOS_DIR": str(bios_dir)}
+        self.assertIsNone(launcher.offer_flycast_bios(exe, cfg, lambda _: "n"))
+        self.assertFalse((exe.parent / "data" / "dc_boot.bin").exists())
+        target = launcher.offer_flycast_bios(exe, cfg, lambda _: "y")
+        self.assertEqual(target.read_bytes(), b"boot")
+        self.assertTrue((bios_dir / "dc_boot.bin").exists())          # a copy, the original stays
+        target.write_bytes(b"edited")
+        self.assertIsNone(launcher.offer_flycast_bios(exe, cfg, lambda _: self.fail("already there: no question")))
+        self.assertEqual(target.read_bytes(), b"edited")
+
+    def test_source_build_refuses_a_folder_that_is_not_a_checkout(self):
+        dest = self.root / "flycast"
+        dest.mkdir()
+        (dest / "mine.txt").write_text("x")
+        calls = []
+        with patch.object(launcher.shutil, "which", return_value="tool"):
+            with self.assertRaisesRegex(ValueError, "not touching it"):
+                launcher.install_flycast_build(dest, lambda _: "y", lambda cmd: calls.append(cmd) or 0)
+        self.assertEqual(calls, [])
+        self.assertEqual((dest / "mine.txt").read_text(), "x")
+
+    def test_source_build_on_an_existing_checkout_only_updates_submodules(self):
+        dest = self.root / "flycast"
+        (dest / ".git").mkdir(parents=True)
+        calls = []
+        with patch.object(launcher.shutil, "which", return_value="tool"):
+            launcher.install_flycast_build(dest, lambda _: "y", lambda cmd: calls.append(cmd) or 0)
+        self.assertEqual(calls[0][:5], ["git", "-C", str(dest), "submodule", "update"])
+        self.assertTrue(all("clone" not in c for c in calls))
+
+    def test_nothing_is_run_without_a_yes(self):
+        ran = []
+        with patch.object(launcher, "missing_tools", return_value=[("kos", "x"), ("sh4zam", "y")]), \
+                patch.object(launcher, "run_installer", side_effect=lambda *a: ran.append(a)):
+            launcher.offer_missing({"DC_EMU": __file__}, lambda _: "n")
+        self.assertEqual(ran, [])
+
+    def test_demul_is_explained_not_fetched(self):
+        with patch("builtins.print") as shown, patch.object(launcher.urllib.request, "urlopen") as net:
+            launcher.explain_demul()
+        net.assert_not_called()
+        self.assertIn(launcher.DEMUL_URL, " ".join(str(c) for c in shown.call_args_list))
+
+    def test_launcher_never_deletes_and_setup_repos_takes_only(self):
+        source = Path(launcher.__file__).read_text(encoding="utf-8")
+        for word in ("rmtree", "os.remove", ".unlink(", "os.rmdir", "symlink", "mklink"):
+            self.assertNotIn(word, source)
+        script = (Path(launcher.__file__).resolve().parents[1] / "tools" / "setup-repos.ps1").read_text(encoding="utf-8")
+        self.assertIn("[string[]]$Only", script)
