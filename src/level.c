@@ -604,7 +604,17 @@ static uint32_t frame_mod2_vertices, prof_mod2_vertices;
 static inline uint32_t ws_inside(uint32_t argb) {
     return (argb & 0xFF000000u) | ((((argb >> 16) & 255u) * WS_INSIDE_R >> 8) << 16) | ((((argb >> 8) & 255u) * WS_INSIDE_R >> 8) << 8) | ((argb & 255u) * WS_INSIDE_B >> 8);
 }
-/* The second 32 B of a two-volume vertex, right after its first half was committed: the inside set. */
+/* An UNTEXTURED two-volume polygon (the viewer's grey floor; the header's texture bit clear) takes the 32 B pvr_vertex_pcm_t of KOS (TA vertex type 9: x y z, base colour 0
+ * outside the volume in word 4, base colour 1 inside in word 5), NOT the 64 B textured pair: ta_mod2 is 2 for such a header, 1 for a textured one. Written in place of
+ * the vertex's u / v words (an untextured vertex has no use for them). */
+static inline __attribute__((always_inline)) void pcm_colours(pvr_vertex_t *d, uint32_t argb) {
+    const uint32_t outside = argb, inside = ws_inside(argb);
+    memcpy(&d->u, &outside, 4);
+    memcpy(&d->v, &inside, 4);
+    d->argb = d->oargb = 0;
+    frame_mod2_vertices++;
+}
+/* The second 32 B of a textured two-volume vertex, right after its first half was committed: the inside set. */
 static inline __attribute__((always_inline)) void ta_vertex_inside(float u, float v, uint32_t argb, uint32_t oargb) {
     pvr_vertex_t *t = pvr_dr_target();
     uint32_t *d = (uint32_t *)t;   /* u1 v1 argb1 oargb1, four pad words (pvr_vertex_tpcm_t's second 32 B) */
@@ -639,6 +649,7 @@ static int gallery_on;
 /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): the viewer has no BSP and no light grid. These stand in for them: the floor's plane is the ray's receiver (gallery_ground_trace), the key
  * light is the room's lighting (shadow_lighting), and shadow_in_cutscene is true so every character gets the volume and soft passes a cutscene does. */
 static float gallery_floor_z;                      /* world z of the floor plane */
+static int gallery_vehicle;                        /* the entry on show is a vehicle (VEHICLES tab): its shadow is the feathered box on every value but OFF, never a volume (pl->vehicle stays 0: the game's vehicle table is not touched) */
 static int gallery_ground_on;                      /* the floor is drawn: there is a receiver */
 static objlight_lighting_t gallery_shadow_light;   /* the key light as a room's lighting: shadow_dir, shadow_color */
 static uint8_t gallery_bias;
@@ -673,7 +684,7 @@ static inline void prim_world(const pvr_poly_hdr_t *h) {
             f.mode3_1 = f.mode3;
         }
         pvr_prim(&f, sizeof(f));
-        ta_mod2 = (uint8_t)two;
+        ta_mod2 = (uint8_t)(two ? ((f.cmd & PVR_TA_CMD_TXRENABLE) ? 1 : 2) : 0);   /* 1 textured (64 B vertices), 2 untextured (32 B pvr_vertex_pcm_t) */
     } else
         pvr_prim((void *)h, sizeof(*h));
 }
@@ -2039,8 +2050,9 @@ static inline __attribute__((always_inline)) void ta_vertex(const pvr_vertex_t *
     pvr_vertex_t *d = pvr_dr_target();
     d->flags = v->flags; d->x = v->x; d->y = v->y; d->z = v->z;
     d->u = v->u; d->v = v->v; d->argb = v->argb; d->oargb = v->oargb;
+    if (ta_mod2 == 2) pcm_colours(d, v->argb);   /* WORLD SERIES (HIGH), untextured: the 32 B two-volume vertex */
     pvr_dr_commit(d);
-    if (ta_mod2) ta_vertex_inside(v->u, v->v, v->argb, v->oargb);   /* WORLD SERIES (HIGH): the 64 B vertex's inside half */
+    if (ta_mod2 == 1) ta_vertex_inside(v->u, v->v, v->argb, v->oargb);   /* WORLD SERIES (HIGH): the 64 B vertex's inside half */
 }
 
 /* The depth every emitted vertex is scaled by (1/w, so above 1 is nearer). 1 except for an object detail layer (draw_regions detail_mode, OBJECT_DETAIL_Z_BIAS). */
@@ -2060,10 +2072,11 @@ static void emit(const float *a, const float *b, const float *c) {
         out->u = v[i][3];
         out->v = v[i][4];
         const uint32_t argb = out->argb, oargb = out->oargb;
+        if (ta_mod2 == 2) pcm_colours(out, argb);   /* WORLD SERIES (HIGH), an untextured receiver (the viewer's floor): the 32 B two-volume vertex */
         pvr_dr_commit(out);
-        if (ta_mod2) ta_vertex_inside(v[i][3], v[i][4], argb, oargb);   /* WORLD SERIES (HIGH) */
+        if (ta_mod2 == 1) ta_vertex_inside(v[i][3], v[i][4], argb, oargb);   /* WORLD SERIES (HIGH) */
     }
-    if (ta_mod2) verts_left = verts_left > 3 ? verts_left - 3 : 0;   /* a 64 B vertex is two units */
+    if (ta_mod2 == 1) verts_left = verts_left > 3 ? verts_left - 3 : 0;   /* a textured 64 B vertex is two units */
     verts_left = verts_left > 3 ? verts_left - 3 : 0;
     frame_vertices += 3;
     frame_triangles++;
@@ -7491,14 +7504,19 @@ static void fairy_capture(const model_t *m, const placement_t *pl, uint32_t plac
     f->placement = (uint16_t)placement;
     f->feet = 0;
     f->lit = 0;
-    if (!draw_ctx.skinned || !m->node_c || !m->node_r) return;
+    if (!m->node_c || !m->node_r) return;
     const float s = shz_fabsf(pl->scale);
     for (int k = 0; k < 2; k++) {
         const unsigned n = m->foot[k];
         if (n == SHADOW_NO_FOOT || n >= m->nodes || n >= ANIM_MAX_NODES) break;
-        const shz_vec4_t c = shz_vec4_init(m->node_c[n * 3], m->node_c[n * 3 + 1], m->node_c[n * 3 + 2], 1.0f);
-        const float v[3] = { shz_vec4_dot(draw_ctx.row[n][0], c), shz_vec4_dot(draw_ctx.row[n][1], c), shz_vec4_dot(draw_ctx.row[n][2], c) };
-        view_to_world(v, f->foot[k]);
+        if (draw_ctx.skinned) {
+            const shz_vec4_t c = shz_vec4_init(m->node_c[n * 3], m->node_c[n * 3 + 1], m->node_c[n * 3 + 2], 1.0f);
+            const float v[3] = { shz_vec4_dot(draw_ctx.row[n][0], c), shz_vec4_dot(draw_ctx.row[n][1], c), shz_vec4_dot(draw_ctx.row[n][2], c) };
+            view_to_world(v, f->foot[k]);
+        } else {   /* the bind pose (the viewer with no clip): the node's bind sphere centre through the placement alone */
+            const float *r = pl->r, *c = &m->node_c[n * 3];
+            for (int a = 0; a < 3; a++) f->foot[k][a] = pl->pos[a] + pl->scale * (r[a * 3] * c[0] + r[a * 3 + 1] * c[1] + r[a * 3 + 2] * c[2]);
+        }
         float r = m->node_r[n] * s * FAIRY_FOOT_SCALE;
         f->radius[k] = r < FAIRY_FOOT_MIN ? FAIRY_FOOT_MIN : r > FAIRY_FOOT_MAX ? FAIRY_FOOT_MAX : r;
         f->feet++;
@@ -10681,7 +10699,7 @@ static void draw_shadows(void) {
     for (uint32_t i = 0; i < count && verts_left > 12; i++) {
         const shadow_queue_t *q = &shadow_queue[i];
         if (q->volume == 1) continue;   /* draw_shadow_volumes drew it as a caster prism */
-        const int box = q->placement < placement_count && placements[q->placement].vehicle;
+        const int box = q->placement < placement_count && (placements[q->placement].vehicle || (gallery_on && gallery_vehicle));
         const fairy_figure_t *fig_f = NULL;
         if (shadow_fairy && !box && q->placement < placement_count && !placements[q->placement].corpse) {   /* bodies keep the round blob and do not count */
             if (fairy_rank++ >= FAIRY_CASTERS) continue;   /* the nearest six characters only (user 2026-10-22) */
@@ -10757,7 +10775,7 @@ static const placement_light_t *shadow_prepare(const shadow_queue_t *q, shadow_c
         const model_t *m = &models[pl->model];
         const objlight_lighting_t *L = shadow_lighting(q->placement, m, pl);   /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review) */
         if (!L) return NULL;
-        const int vehicle = pl->vehicle != 0;
+        const int vehicle = pl->vehicle != 0 || (gallery_on && gallery_vehicle);
         float colour[3];
         shadow_colour(L, vehicle, colour);
         float intensity = shadow_intensity(q->diameter, colour, 0.0f);   /* the port has no active camouflage */
@@ -10956,7 +10974,7 @@ static void draw_shadow_volumes(void) {
         for (uint32_t j = 0; j < shadow_hero_count && !h; j++)
             if (shadow_heroes[j].placement == q->placement) h = &shadow_heroes[j];
         if (!h && (shadow_volume_mode < 2 || !shadow_in_cutscene())) continue;   /* gameplay: round shadows only (user 2026-10-21) */
-        if (!h && q->placement < placement_count && placements[q->placement].vehicle) continue;   /* a vehicle: its feathered box, never a volume (user 2026-10-21) */   /* 4 / 8 VOLUME: the others keep the round shadow; 16 VOLUME: a ROUND caster prism (user 2026-10-21) */
+        if (!h && q->placement < placement_count && (placements[q->placement].vehicle || (gallery_on && gallery_vehicle))) continue;   /* a vehicle: its feathered box, never a volume (user 2026-10-21) */   /* 4 / 8 VOLUME: the others keep the round shadow; 16 VOLUME: a ROUND caster prism (user 2026-10-21) */
         shadow_caster_t sc;
         const objlight_lighting_t *L;
         float intensity;
@@ -18994,6 +19012,7 @@ static void gallery_choose_textures(model_t *m, const char *label) {
 /* Loads catalog entry `index` as the one placement, centred on the origin. 0 ok, -1 (gallery_note says why). */
 static int gallery_load_entry(unsigned index) {
     const gallery_entry_t *e = &gallery_catalog[index];
+    gallery_vehicle = e->tab == GALLERY_TAB_VEHICLES;
     int alt = 0;
     int map = gallery_pick_map(e, gallery_disc, pak ? (int)map_current() : -1, &alt);
     gallery_note[0] = 0;

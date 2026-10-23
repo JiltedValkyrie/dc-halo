@@ -23,6 +23,7 @@
 /* 768x480 WIDE (d5c1e95): level.c video_apply sets these from the frame width; the shim owns them (never extracted) and the driver's set_view sets
  * them the way level.c does for a non-wide frame, so an OLD level.c without them and a NEW one with them draw the same frame. */
 static float scr_off __attribute__((unused)) = 0.0f, scr_mid __attribute__((unused)) = 320.0f, view_half_w __attribute__((unused)) = 320.0f;
+#define PVR_TA_CMD_TXRENABLE (1u << 3)      /* KOS BIT(3): the header is textured (prim_world picks the 64 B or the 32 B two-volume vertex by it) */
 #define PVR_TA_CMD_MODIFIERMODE (1u << 6)   /* KOS BIT(6): two-volume modifier mode (prim_world, WORLD SERIES (HIGH)) */
 #define PVR_FOG_TABLE 0   /* KOS pvr_fog_type_t values: prim_world ORs PVR_FOG_VERTEX << 22 into mode2 for enemy ships */
 #define PVR_FOG_VERTEX 1
