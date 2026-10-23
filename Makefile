@@ -1,5 +1,9 @@
 # Halo: DCE. Needs KOS environment (source $KOS_BASE/environ.sh; tools/build-game.ps1 does it).
 # No literal paths: everything via env vars (KOS_BASE, DC_OUT).
+ifndef HALO2_XISO
+$(error HALO2_XISO is required: set it to your own Halo 2 Xbox XISO or extracted disc folder; DCE needs maps/01b_spacestation.map for Cortana)
+endif
+
 ifndef KOS_BASE
 $(error KOS_BASE not set. Use launcher or tools/build-game.ps1)
 endif
@@ -15,7 +19,7 @@ CDI_OUT ?= $(DC_OUT)/$(NAME).cdi
 CDI_TMP = $(basename $(CDI_OUT)).tmp.cdi
 SRCS    = $(wildcard src/*.c)
 OBJS    = $(patsubst src/%.c,build/%.o,$(SRCS))
-MKDCDISC ?= $(if $(wildcard tools/bin/mkdcdisc.exe),tools/bin/mkdcdisc.exe,mkdcdisc)
+MKDCDISC ?= $(if $(wildcard third_party/mkdcdisc/build/mkdcdisc.exe),third_party/mkdcdisc/build/mkdcdisc.exe,$(if $(wildcard tools/bin/mkdcdisc.exe),tools/bin/mkdcdisc.exe,mkdcdisc))
 MENU_ASSETS ?= assets_build/menu
 # python tools/assets/build_a10.py stages menu files + a10/ (+ every built Alpha map) here; the disc uses it when present
 DISC_ASSETS ?= $(if $(wildcard assets_build/disc/a10/map.bin),assets_build/disc,$(MENU_ASSETS))
@@ -26,7 +30,7 @@ DISC_SORT ?= 1
 DISC_SORT_ON = $(filter-out 0,$(DISC_SORT))
 DISC_SORT_FILE = $(basename $(CDI_OUT)).sort.txt
 
-all: $(TARGET)
+all: h2-map $(TARGET)
 
 # The version's build metadata (src/version.h): build number and short hash from git, into src/version.c only. The stamp is rewritten only when it
 # changes, so only version.o recompiles (a commit or a dirty tree changes it). No git: build 0, hash "nogit".
@@ -49,12 +53,16 @@ $(TARGET): $(OBJS) $(SH4ZAM_LIB)
 	kos-cc -o $@ $(OBJS) $(SH4ZAM_LIB)
 
 # Self-boot MIL-CD, including bootstrap, scrambled executable and both sessions.
-disc: $(TARGET) cutscene-profile-bake
+disc: h2-map $(TARGET) cutscene-profile-bake
 	@test -f "$(MENU_ASSETS)/music.dat" || (echo "Run python tools/extract-menu-audio.py first"; exit 1)
 	$(PYTHON) tools/scrub_build_identity.py "$(TARGET)"   # the KOS banner carries user@host:/path; same-length scrub, fails on any identity string left in the ELF
 	$(if $(DISC_SORT_ON),$(PYTHON) tools/disc_sort.py "$(DISC_ASSETS)" "$(DISC_SORT_FILE)")
 	"$(MKDCDISC)" -e "$(TARGET)" -D "$(DISC_ASSETS)" $(if $(DISC_SORT_ON),-S "$(DISC_SORT_FILE)") -o "$(CDI_TMP)" -n "HALO DCE" --allow-overwrite
 	mv -f "$(CDI_TMP)" "$(CDI_OUT)"
+
+h2-map:
+	@test -n "$(HALO2_XISO)" || { echo "HALO2_XISO is required: set it to your own Halo 2 Xbox XISO or extracted disc folder; DCE needs maps/01b_spacestation.map for Cortana."; exit 1; }
+	$(PYTHON) tools/assets/h2_cortana.py --prepare-map
 
 # A pinned dce-map-editor version is frozen and baked (placements, cinematics, scripted cards) before disc staging.
 # Ordinary builds without an editor project keep using the existing campaign assets.
@@ -77,5 +85,5 @@ clean:
 
 -include $(OBJS:.o=.d)
 
-.PHONY: all disc cutscene-profile-bake clean FORCE
+.PHONY: all disc h2-map cutscene-profile-bake clean FORCE
 FORCE:

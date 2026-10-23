@@ -7,6 +7,7 @@ Nothing in repo hardcodes a user path.
 Usage:
   python launcher/launcher.py           # GUI with browse buttons (default)
   python launcher/launcher.py setup    # ask/detect paths, write config/config.local
+  python launcher/launcher.py repos    # fetch public build/reference source repos
   python launcher/launcher.py doctor    # report what is missing
   python launcher/launcher.py build     # make with config as env
   python launcher/launcher.py run       # start emulator on built image
@@ -17,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import time
+import webbrowser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -25,12 +27,16 @@ KEYS = {
     "KOS_BASE": "KallistiOS root (contains kernel/ and include/)",
     "KOS_CC_BASE": "sh-elf toolchain root (contains bin/sh-elf-gcc)",
     "HALO_XISO": "YOUR OWN Halo CE Xbox disc image (.iso/.xiso) or extracted folder",
+    "HALO2_XISO": "YOUR OWN Halo 2 Xbox disc image (.iso/.xiso) or extracted folder",
     "HALO_DECOMP": "OpenCE decomp checkout (OpenCommunityEdition/OpenCE) used as source",
     "DC_EMU": "Dreamcast emulator executable (e.g. Demul)",
     "DC_BIOS_DIR": "Dreamcast BIOS directory (optional)",
     "DC_OUT": "output directory for assets + disc image",
 }
 OPTIONAL = {"DC_BIOS_DIR", "HALO_DECOMP"}
+HALO_MCC_URL = "https://www.halowaypoint.com/halo-the-master-chief-collection"
+HALO2_REQUIRED = ("HALO2_XISO is required: set it to your own Halo 2 Xbox XISO or extracted disc folder; "
+                  "DCE needs maps/01b_spacestation.map for Cortana.")
 
 
 def load():
@@ -66,9 +72,12 @@ def guess(cfg):
             if m and (cand / "bin").is_dir():
                 g["KOS_CC_BASE"] = str(cand)
                 break
-    sib = ROOT.parent / "KallistiOS"
+    sib = ROOT / "third_party" / "KallistiOS"
     if (sib / "kernel").is_dir():
         g["KOS_BASE"] = str(sib)
+    decomp = ROOT / "third_party" / "OpenCE"
+    if (decomp / "source").is_dir():
+        g["HALO_DECOMP"] = str(decomp)
     for d in ROOT.parent.glob("demul*"):
         exe = d / "demul.exe"
         if exe.exists():
@@ -118,12 +127,23 @@ def cmd_doctor(_):
         exe = Path(cc) / "bin" / ("sh-elf-gcc.exe" if os.name == "nt" else "sh-elf-gcc")
         chk(exe.exists(), "sh-elf-gcc found")
     chk(shutil.which("make") is not None or (Path(os.environ.get("MSYS2_ROOT") or "C:/msys64") / "usr" / "bin" / "make.exe").exists(), "make available (PATH or MSYS2)")
-    packer = os.environ.get("MKDCDISC") or str(ROOT / "tools" / "bin" / "mkdcdisc.exe")
+    bundled_packer = ROOT / "third_party" / "mkdcdisc" / "build" / "mkdcdisc.exe"
+    legacy_packer = ROOT / "tools" / "bin" / "mkdcdisc.exe"
+    packer = os.environ.get("MKDCDISC") or str(bundled_packer if bundled_packer.is_file() else legacy_packer)
     chk(Path(packer).is_file() or shutil.which("mkdcdisc") is not None,
-        "mkdcdisc available (tools/bin, MKDCDISC or PATH)")
+        "mkdcdisc available (third_party build/, legacy tools/bin/, MKDCDISC or PATH)")
     chk(shutil.which("ffmpeg") is not None, "FFmpeg available for Xbox menu audio decoding")
+    invader = ROOT / "third_party" / "invader" / "src" / "tag" / "hek" / "definition"
+    chk(invader.is_dir(), "Invader tag definitions available (run 'repos' if missing)")
     print("doctor: all good" if not bad else f"doctor: {bad} problem(s). See docs/BUILD.md")
     return 1 if bad else 0
+
+
+def cmd_repos(_):
+    """Fetch public source dependencies only; game images and BIOS stay user supplied."""
+    script = ROOT / "tools" / "setup-repos.ps1"
+    return subprocess.call(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                            "-File", str(script)])
 
 
 def kos_env(cfg):
@@ -134,8 +154,16 @@ def kos_env(cfg):
 
 def cmd_build(_):
     cfg = load()
+    if not cfg.get("HALO2_XISO"):
+        sys.exit(HALO2_REQUIRED)
+    if not cfg.get("HALO_XISO"):
+        sys.exit("HALO_XISO is required; run setup and choose your original Halo CE Xbox game image")
     if not cfg.get("KOS_BASE"):
         sys.exit("run setup first")
+    result = subprocess.call([sys.executable, str(ROOT / "tools" / "assets" / "h2_cortana.py"), "--prepare-map"],
+                             env=kos_env(cfg))
+    if result:
+        return result
     result = subprocess.call([sys.executable, str(ROOT / "tools" / "extract-menu-audio.py")],
                              env=kos_env(cfg))
     if result:
@@ -219,7 +247,7 @@ def cmd_run(args):
         return 1
 
 
-FILE_KEYS = {"HALO_XISO", "DC_EMU"}  # pick file (HALO_XISO may also be a folder)
+FILE_KEYS = {"HALO_XISO", "HALO2_XISO", "DC_EMU"}  # Halo images may also be folders
 
 
 def cmd_gui(_):
@@ -244,9 +272,9 @@ def cmd_gui(_):
 
     def browse(k):
         cur = vars_[k].get() or str(ROOT)
-        if k == "HALO_XISO":
+        if k in {"HALO_XISO", "HALO2_XISO"}:
             p = filedialog.askopenfilename(
-                title="Your Halo CE Xbox disc image (Cancel = pick folder)",
+                title=f"Your {'Halo CE' if k == 'HALO_XISO' else 'Halo 2'} Xbox disc image (Cancel = pick folder)",
                 filetypes=[("Disc image", "*.iso *.xiso"), ("All", "*.*")])
             p = p or filedialog.askdirectory(title="Extracted Halo folder", initialdir=cur)
         elif k in FILE_KEYS:
@@ -339,15 +367,22 @@ def cmd_gui(_):
     bar.grid(row=len(KEYS), column=0, columnspan=3, pady=8)
     for label, fn in (("Save", lambda: (grab(), messagebox.showinfo("Halo: DCE", "Saved (private, git-ignored)"))),
                       ("Check", lambda: do(cmd_doctor, "All good")),
+                      ("Fetch source repos", lambda: do(cmd_repos, "Source repo fetch done")),
                       ("Build", lambda: do(cmd_build, "Build done")),
                       ("Image tab", lambda: tabs.select(images))):
         tk.Button(bar, text=label, command=fn, width=14).pack(side="left", padx=4)
+    links = tk.Frame(settings)
+    links.grid(row=len(KEYS) + 1, column=0, columnspan=3, pady=(0, 8))
+    tk.Label(links, text="DCE needs original Xbox XISO/cache files; it never downloads or ships game images.").pack(side="left", padx=4)
+    tk.Button(links, text="Halo CE official info (not build input)", command=lambda: webbrowser.open(HALO_MCC_URL)).pack(side="left", padx=4)
+    tk.Button(links, text="Halo 2 official info (not build input)", command=lambda: webbrowser.open(HALO_MCC_URL)).pack(side="left", padx=4)
     root.mainloop()
     return 0
 
 
 def main():
-    cmds = {"gui": cmd_gui, "setup": cmd_setup, "doctor": cmd_doctor, "build": cmd_build, "run": cmd_run}
+    cmds = {"gui": cmd_gui, "setup": cmd_setup, "doctor": cmd_doctor, "repos": cmd_repos,
+            "build": cmd_build, "run": cmd_run}
     if len(sys.argv) < 2:
         return cmd_gui(None)
     if sys.argv[1] not in cmds:

@@ -15,6 +15,10 @@ if (Test-Path $cfg) {
         if ($l -match '^(KOS_BASE|KOS_CC_BASE|DC_OUT|CDI_OUT|MSYS2_ROOT)=(.+)$' -and -not (Test-Path "env:$($Matches[1])")) { Set-Item "env:$($Matches[1])" $Matches[2] }
     }
 }
+if (-not $env:HALO2_XISO -and $cfgValues.ContainsKey("HALO2_XISO")) { $env:HALO2_XISO = $cfgValues["HALO2_XISO"] }
+if (-not $env:HALO2_XISO) {
+    throw "HALO2_XISO is required: set it to your own Halo 2 Xbox XISO or extracted disc folder; DCE needs maps/01b_spacestation.map for Cortana."
+}
 if (-not $env:KOS_BASE -and -not $DryRun) { throw "KOS_BASE not set" }
 $msys = if ($env:MSYS2_ROOT) { $env:MSYS2_ROOT } else { "C:\msys64" }
 
@@ -39,11 +43,19 @@ function Find-WindowsPython {
     throw "No Windows Python found. Install Python 3.10+ and 'python -m pip install numpy pillow', or set PYTHON=<python.exe> in config\config.local."
 }
 
+$h2prep = Join-Path $root "tools\assets\h2_cortana.py"
+if ($DryRun) { Write-Host "[dry run] <Windows Python> $h2prep --prepare-map" }
+else {
+    $py = Find-WindowsPython
+    & $py $h2prep --prepare-map
+    if ($LASTEXITCODE -ne 0) { throw "Halo 2 map preparation failed (exit $LASTEXITCODE)" }
+}
+
 $pin = Join-Path $root "assets_editable\dce-map-editor\project.json"
 $legacyPin = Join-Path $root "assets_editable\cutscene-editor\project.json"   # pre-rename folder; the bake moves it once
 $wantBake = (-not $SkipProfileBake) -and ((Test-Path $pin) -or (Test-Path $legacyPin)) -and ($BakeOnly -or ($MakeArgs -contains "disc"))
 if ($wantBake) {
-    $py = Find-WindowsPython
+    if (-not $py) { $py = Find-WindowsPython }
     $env:PYTHON = $py   # build-game.sh converts it for make's fallback bake
     Write-Host "Profile bake: pinned dce-map-editor version, Python $py"
     $cmd = @((Join-Path $root "tools\assets\build_a10.py"), "--only", "profile-bake")

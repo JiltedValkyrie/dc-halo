@@ -10,6 +10,14 @@ spec.loader.exec_module(launcher)
 
 
 class ImageLaunchTests(unittest.TestCase):
+    def test_build_requires_halo2_before_running_tools(self):
+        with patch.object(launcher, "load", return_value={}):
+            with patch.object(launcher.subprocess, "call") as call:
+                with self.assertRaises(SystemExit) as raised:
+                    launcher.cmd_build(None)
+                self.assertEqual(str(raised.exception), launcher.HALO2_REQUIRED)
+                call.assert_not_called()
+
     def test_image_with_spaces_and_plugin_backup(self):
         with tempfile.TemporaryDirectory(prefix="dc image ") as directory:
             root = Path(directory)

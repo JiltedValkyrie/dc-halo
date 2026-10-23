@@ -18,11 +18,14 @@ logs/
 *.bin
 *.o
 third_party/halo-re/
-.vscode/
-__pycache__/
+third_party/KallistiOS/
+third_party/OpenCE/
+third_party/invader/
+third_party/mkdcdisc/
 third_party/sh4zam/
 tools/bin/
-third_party/mkdcdisc/
+.vscode/
+__pycache__/
 
 # 3D exchange with the artist (export/3d = from disc, import/3d = hand-decimated results)
 export/

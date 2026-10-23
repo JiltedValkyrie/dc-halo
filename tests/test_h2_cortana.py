@@ -8,6 +8,7 @@ import struct
 import sys
 import tempfile
 import unittest
+import unittest.mock
 import zipfile
 from pathlib import Path
 
@@ -53,6 +54,26 @@ class Unpacking(unittest.TestCase):
             self.assertTrue(h1.startswith(("bip01 ", "frame ")), name)
             if fit:
                 self.assertTrue(h1.startswith("bip01 "), name)
+
+
+class MapPreparation(unittest.TestCase):
+    def test_missing_halo2_source_has_clear_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with unittest.mock.patch.object(hc, "H2_SOURCE", Path(directory) / "01b_spacestation.map"):
+                with self.assertRaisesRegex(SystemExit, "HALO2_XISO is required"):
+                    hc.prepare_map("")
+
+    def test_extracted_disc_map_copies_into_export_cache(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            extracted = root / "halo2" / "maps"
+            extracted.mkdir(parents=True)
+            source = extracted / hc.H2_MAP_NAME
+            source.write_bytes(b"halo2 map fixture")
+            destination = root / "export" / "h2" / "maps" / hc.H2_MAP_NAME
+            with unittest.mock.patch.object(hc, "H2_SOURCE", destination):
+                self.assertEqual(hc.prepare_map(root / "halo2"), destination)
+            self.assertEqual(destination.read_bytes(), source.read_bytes())
 
 
 class Deform(unittest.TestCase):
