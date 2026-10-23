@@ -56,6 +56,32 @@ static void cube(sm_t *s, const unsigned group[6]) {
     }
 }
 
+/* The cube again, clustered: every face asks for its own corners, each a little off the nominal one (a far mesh whose vertices of one limb lie within a cell of each
+ * other), the key is sm_cell_key's. The winding comes from the nominal corners, so it is the model's whatever the jitter. */
+static void cube_clustered(sm_t *s, float cell, unsigned node, float jitter) {
+    sm_begin_cell(s, cell);
+    for (int f = 0; f < 6; f++) {
+        int id[4];
+        for (int k = 0; k < 4; k++) {
+            const float *c = corner[face[f][k]];
+            const float sgn = (f + k) & 1 ? 1.0f : -1.0f;
+            const float p[3] = { c[0] + sgn * jitter, c[1] - sgn * jitter, c[2] + sgn * jitter * 0.5f };
+            float key[3];
+            sm_cell_key(cell, node, p, key);
+            id[k] = sm_vertex(s, key, p);
+        }
+        for (int h = 0; h < 2; h++) {
+            const int a = h ? 0 : 0, b = h ? 2 : 1, c3 = h ? 3 : 2;
+            const float *pa = corner[face[f][a]], *pb = corner[face[f][b]], *pc = corner[face[f][c3]];
+            const float e1[3] = { pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2] }, e2[3] = { pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2] };
+            const float n[3] = { e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0] };
+            const float o = n[0] * outward[f][0] + n[1] * outward[f][1] + n[2] * outward[f][2];
+            if (o <= 0) sm_triangle(s, (unsigned)id[a], (unsigned)id[b], (unsigned)id[c3], node);
+            else sm_triangle(s, (unsigned)id[a], (unsigned)id[c3], (unsigned)id[b], node);
+        }
+    }
+}
+
 int main(void) {
     static sm_t s;
     static float out[SM_VOL_TRIS_MAX][3][3];
@@ -127,6 +153,72 @@ int main(void) {
         sm_vertex(&s, k, k);
     }
     CHECK(s.full, "vertex limit");
+
+    /* WORLD SERIES clustering (a character whose far mesh is over the caps: Keyes' 208 lit triangles, the Halo 2 Chief's 4253 vertices): the cell ladder, the key, the mean,
+     * the dropped repeats, a closed volume from a jittered mesh, the caps still binding */
+    CHECK(sm_cell_size(0, 0.09f) == 0.0f && sm_cell_size(1, 0.0f) == 0.0f && sm_cell_size(SM_CELL_LEVELS, 0.09f) == 0.0f, "level 0, no unit and a level past the ladder: no clustering");
+    for (unsigned l = 2; l < SM_CELL_LEVELS; l++) CHECK(sm_cell_size(l, 0.09f) > sm_cell_size(l - 1, 0.09f) && sm_cell_size(1, 0.09f) > 0.0f, "cell ladder grows at level %u", l);
+    CHECK(fabsf(sm_cell_size(3, 0.1f) - 0.035f) < 1e-6f, "level 3 is 0.35 x the unit");
+    {
+        const float p[3] = { 0.31f, -0.52f, 1.07f };
+        float k0[3], k1[3], k2[3], k3[3], k4[3];
+        sm_cell_key(0.0f, 5, p, k0);
+        CHECK(same(k0, p), "cell 0: the position itself is the key");
+        sm_cell_key(0.1f, 5, p, k1);
+        const float q[3] = { 0.349f, -0.51f, 1.01f }, r[3] = { 0.41f, -0.52f, 1.07f };
+        sm_cell_key(0.1f, 5, q, k2);
+        sm_cell_key(0.1f, 6, p, k3);
+        sm_cell_key(0.1f, 5, r, k4);
+        CHECK(same(k1, k2), "two positions of one cell and node share a key");
+        CHECK(!same(k1, k3), "another node is another key");
+        CHECK(!same(k1, k4), "the next cell is another key");
+        const float far_p[3] = { 1e9f, -1e9f, 1e9f };
+        float kf[3];
+        sm_cell_key(0.01f, 63, far_p, kf);
+        CHECK(kf[0] == 4000.0f && kf[1] == -4000.0f, "a position far outside is clamped, not wrapped");
+    }
+    {
+        static sm_t c;
+        cube_clustered(&c, 0.7f, 3, 0.03f);   /* corners within 0.06 of each other, a cell of 0.7 (the corners lie inside cells, not on their edges) */
+        CHECK(c.nv == 8 && c.nt == 12, "jittered cube clusters to 8 vertices, 12 triangles: %d / %d", c.nv, c.nt);
+        for (int v = 0; v < c.nv; v++) CHECK(c.cnt[v] == 3, "vertex %d has %d members", v, c.cnt[v]);
+        float worst = 0.0f;   /* the mean of its members, not the first one's position */
+        for (int v = 0; v < c.nv; v++)
+            for (int a = 0; a < 3; a++) {
+                float best = 1e9f;
+                for (int k = 0; k < 8; k++) best = fminf(best, fabsf(c.v[v][a] - corner[k][a]));
+                worst = fmaxf(worst, best);
+            }
+        CHECK(worst < 0.03f, "cluster mean stays near the corner: %f", worst);
+        cube_clustered(&c, 0.7f, 3, 0.0f);   /* the lit test on the exact cube: a jittered corner tilts the side faces by a hair, which a light along them would count */
+        CHECK(sm_light(&c, down) == 1 && c.ne == 4 && c.nlit == 2, "clustered cube lit from above: %d lit %d edges", c.nlit, c.ne);
+        n = sm_extrude(&c, 0, down, floor_pt, up, out);
+        CHECK(n == 12 && closed(out, (int)n), "clustered volume closed %u", n);
+        /* repeats and flat triangles */
+        const unsigned before = c.nt;
+        CHECK(sm_triangle(&c, c.tri[0][0], c.tri[0][1], c.tri[0][2], 3) == 1 && c.nt == before, "the same triangle again is dropped");
+        CHECK(sm_triangle(&c, c.tri[0][1], c.tri[0][2], c.tri[0][0], 3) == 1 && c.nt == before, "its rotation is the same triangle");
+        CHECK(sm_triangle(&c, c.tri[0][0], c.tri[0][0], c.tri[0][2], 3) == 1 && c.nt == before, "a flat triangle is dropped");
+        CHECK(sm_triangle(&c, c.tri[0][0], c.tri[0][2], c.tri[0][1], 3) == 1 && c.nt == before + 1, "the opposite winding is kept: a thin sheet has both faces");
+        /* level 0 (sm_begin) is untouched: repeats stay, the weld is exact */
+        sm_begin(&c);
+        for (int i = 0; i < 3; i++) sm_triangle(&c, 0, 1, 2, 1);
+        CHECK(c.nt == 3 && c.cell == 0.0f, "without a cell nothing is dropped");
+        /* a node's cells are its own: the same cube in two nodes is two sets of vertices */
+        cube_clustered(&c, 0.7f, 3, 0.0f);
+        const float p0[3] = { -1, -1, 9 };
+        float key[3];
+        sm_cell_key(0.7f, 4, p0, key);
+        const int other = sm_vertex(&c, key, p0);
+        CHECK(other == 8 && c.nv == 9, "another node's vertex at a used corner is a new vertex: %d", other);
+        /* the caps still bind: more cells than vertices */
+        sm_begin_cell(&c, 0.01f);
+        for (int i = 0; i < SM_MAX_VERTS + 1; i++) {
+            const float k[3] = { (float)i, 0, 0 };
+            sm_vertex(&c, k, k);
+        }
+        CHECK(c.full, "vertex limit in a clustered walk");
+    }
 
     if (failures) return 1;
     printf("shadow_mesh_test: ok\n");

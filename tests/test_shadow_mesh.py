@@ -30,6 +30,11 @@ class WiringTests(unittest.TestCase):
             self.assertIn(text, send)
         volumes = function("draw_shadow_volumes")
         self.assertIn("ws_send(", volumes)
+        # a character over the caps is clustered, not handed the limb prisms (her request 2026-10-23): the finest cell that fits, kept per model
+        for text in ("sm_begin_cell(&w->mesh, sm_cell_size(level, unit))", "m->ws_level", "level + 1 >= SM_CELL_LEVELS", "!w->mesh.full"):
+            self.assertIn(text, capture)
+        self.assertIn("sm_cell_key(ws_cur->cell, n0, vs, key);", function("ws_part"))
+        self.assertIn("uint8_t ws_level;", LEVEL)
         self.assertIn("sv_pick_nodes", function("shadow_hero_capture"))   # the limb prisms stay as the fallback
 
     def test_credit_and_the_measured_reason_for_the_extrusion(self):
@@ -39,6 +44,15 @@ class WiringTests(unittest.TestCase):
         code = (ROOT / "src/shadow_mesh.c").read_text(encoding="utf-8")
         for text in ("KMY_", "kmChange", "_StFloatDec", "Draw_SetupStoreQ", "100000240", "Ren_"):   # none of his code or constants is in the implementation
             self.assertNotIn(text, code)
+
+    def test_the_caps_and_the_clustering_are_documented(self):
+        header = (ROOT / "src/shadow_mesh.h").read_text(encoding="utf-8")
+        for text in ("#define SM_MAX_LIT 100", "#define SM_MAX_EDGES 180", "SM_CELL_LEVELS 8", "the walk is CLUSTERED", "starts at the sole"):
+            self.assertIn(text, header)
+        for doc, text in (("README.md", "limb blocks"), ("docs/CONTROLS.md", "limb prisms"), ("docs/PERF_NOTES.md", "limb prisms")):
+            self.assertIn(text, (ROOT / doc).read_text(encoding="utf-8"), doc)
+        self.assertIn("250 to 560 hardware shadow triangles for a hero", (ROOT / "README.md").read_text(encoding="utf-8"))
+        self.assertIn("CLUSTERED when it is over", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
 
     def test_a_world_series_hero_never_receives_its_own_volumes(self):
         """The user's boot of batch 9 (Captain Keyes close-up): hard triangular holes across face, neck and chest = the far mesh's columns on the near mesh. The mesh heroes'

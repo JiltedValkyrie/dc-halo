@@ -3506,6 +3506,7 @@ typedef struct {
      * culled). Built in load_model; a shared mesh copy points at the same tables (free_model leaves them to the owner). */
     float *node_c, *node_r;
     uint64_t *part_nodes, cull_nodes;
+    uint8_t ws_level;           /* WORLD SERIES: the finest shadow_mesh.h cell level (sm_cell_size) at which this model's far mesh fitted the caps; only ever grows (ws_capture) */
     /* DCMD v3 texture animation (texanim.h, load_model_texanim): records, per shader the record index (TEXANIM_NONE none), the object's function
      * header and definitions (the sources A..D out). NULL: none. A shared mesh copy points at the owner's (free_model leaves them to it). */
     texanim_rec_t *ta;
@@ -7941,7 +7942,9 @@ static void ws_part(const model_t *m, const uint8_t *part) {
             p = shz_vec3_add(shz_vec3_scale(p, w), shz_vec3_scale(q, 1.0f - w));
         }
         const float view[3] = { p.x, p.y, p.z };
-        const int id = sm_vertex(ws_cur, vs, view);
+        float key[3];
+        sm_cell_key(ws_cur->cell, n0, vs, key);   /* the bind position, or the node's cell of it (a clustered walk) */
+        const int id = sm_vertex(ws_cur, key, view);
         if (id < 0 && ws_cur->full) return;   /* full: the mesh is unusable, stop transforming (the triangle walk below would only see unset ids) */
         xf_argb[i] = id < 0 ? 0xFFFFu : (uint32_t)id;
         xf_out[i] = (uint8_t)n0;
@@ -8126,11 +8129,21 @@ static int ws_capture(const model_t *m, const placement_t *pl, uint32_t placemen
     const uint64_t t0 = show_stats ? timer_us_gettime64() : 0;
     ws_hero_t *w = &ws_hero[ws_hero_count];
     dir_to_camera(L->shadow_dir, w->dir);
-    sm_begin(&w->mesh);
-    ws_cur = &w->mesh;
-    draw_regions(m, 1, 0, pl->variant);
-    ws_cur = NULL;
-    const int ok = sm_light(&w->mesh, w->dir) != 0;
+    float unit = 0.0f;   /* the cell is a multiple of the model's largest node sphere (sm_cell_size) */
+    for (unsigned n = 0; m->node_r && n < m->nodes; n++)
+        if (m->node_r[n] > unit) unit = m->node_r[n];
+    unsigned level = m->ws_level;
+    int ok;
+    for (;;) {   /* the finest cell whose mesh fits the caps; the first frame of a big model walks it a few times, every later frame once (the level is kept) */
+        sm_begin_cell(&w->mesh, sm_cell_size(level, unit));
+        ws_cur = &w->mesh;
+        draw_regions(m, 1, 0, pl->variant);
+        ws_cur = NULL;
+        ok = sm_light(&w->mesh, w->dir) != 0;
+        if (ok || !w->mesh.full || unit <= 0.0f || level + 1 >= SM_CELL_LEVELS) break;
+        level++;
+    }
+    ((model_t *)m)->ws_level = (uint8_t)level;   /* a cache of this model's own mesh, like node_r: not state of the placement */
     if (show_stats) prof_ws_us += (uint32_t)(timer_us_gettime64() - t0);
     return ok ? (int)ws_hero_count++ : -1;
 }

@@ -11,9 +11,30 @@ static shz_vec3_t v3(const float p[3]) { return shz_vec3_init(p[0], p[1], p[2]);
 static void put(float out[3], shz_vec3_t v) { out[0] = v.x; out[1] = v.y; out[2] = v.z; }
 
 void sm_begin(sm_t *s) {
+    sm_begin_cell(s, 0.0f);
+}
+
+void sm_begin_cell(sm_t *s, float cell) {
     s->nv = s->nt = s->nlit = s->ne = 0;
     s->nvol = s->full = 0;
+    s->cell = cell > 0.0f ? cell : 0.0f;
     memset(s->weld, 0xFF, sizeof(s->weld));   /* -1: empty */
+    if (s->cell > 0.0f) memset(s->tslot, 0xFF, sizeof(s->tslot));
+}
+
+float sm_cell_size(unsigned level, float unit) {
+    static const float frac[SM_CELL_LEVELS] = { 0.0f, 0.16f, 0.25f, 0.35f, 0.5f, 0.7f, 1.0f, 1.4f };   /* x the largest node sphere: Keyes' 0.09 wu gives 1.4 to 13 cm, the cells measured to fit his 317 triangles at 3 to 4.5 cm */
+    return level < SM_CELL_LEVELS && unit > 0.0f ? frac[level] * unit : 0.0f;
+}
+
+void sm_cell_key(float cell, unsigned node, const float p[3], float key[3]) {
+    if (!(cell > 0.0f)) { memcpy(key, p, 12); return; }
+    const float inv = shz_invf(cell);
+    for (int a = 0; a < 3; a++) {
+        const float x = p[a] * inv;
+        key[a] = shz_floorf(x < -4000.0f ? -4000.0f : x > 4000.0f ? 4000.0f : x);   /* clamped before the floor: a wild position must not overflow it */
+    }
+    key[2] += (float)(node & 63u) * 8192.0f;   /* a node owns its own cells: a limb never merges into the body it touches */
 }
 
 static unsigned weld_hash(const float key[3]) {
@@ -30,17 +51,32 @@ int sm_vertex(sm_t *s, const float key[3], const float view[3]) {
             if (s->nv >= SM_MAX_VERTS) { s->full = 1; return -1; }
             memcpy(s->key[s->nv], key, 12);
             memcpy(s->v[s->nv], view, 12);
+            s->cnt[s->nv] = 1;
             s->weld[h] = (int16_t)s->nv;
             return s->nv++;
         }
-        if (memcmp(s->key[id], key, 12) == 0)
+        if (memcmp(s->key[id], key, 12) == 0) {
+            if (s->cell > 0.0f && s->cnt[id] < 255) {   /* a cluster stands at the mean of its members */
+                const float w = shz_invf((float)(s->cnt[id] + 1u));
+                for (int a = 0; a < 3; a++) s->v[id][a] += (view[a] - s->v[id][a]) * w;
+                s->cnt[id]++;
+            }
             return id;
+        }
     }
     s->full = 1;
     return -1;
 }
 
 int sm_triangle(sm_t *s, unsigned a, unsigned b, unsigned c, unsigned group) {
+    if (s->cell > 0.0f) {   /* clustered: a flat triangle goes, and so does a repeat of one (the same corners in the same winding: it would cancel its twin in the volume's crossing count) */
+        if (a == b || b == c || a == c) return 1;
+        while (a > b || a > c) { const unsigned t = a; a = b; b = c; c = t; }   /* the smallest corner first, the winding kept */
+        unsigned h = (a * 73856093u ^ b * 19349663u ^ c * 83492791u) & (SM_TRI_SLOTS - 1);
+        for (int id; (id = s->tslot[h]) >= 0; h = (h + 1) & (SM_TRI_SLOTS - 1))
+            if (s->tri[id][0] == a && s->tri[id][1] == b && s->tri[id][2] == c) return 1;
+        if (s->nt < SM_MAX_TRIS) s->tslot[h] = (int16_t)s->nt;
+    }
     if (s->nt >= SM_MAX_TRIS) { s->full = 1; return 0; }
     s->tri[s->nt][0] = (uint16_t)a; s->tri[s->nt][1] = (uint16_t)b; s->tri[s->nt][2] = (uint16_t)c;
     s->group[s->nt++] = (uint8_t)group;

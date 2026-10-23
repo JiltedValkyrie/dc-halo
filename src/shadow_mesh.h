@@ -16,6 +16,12 @@
  *   render/render_objects.c:819-892   the shadow is applied along the shadow vector down to a receiver; only the BSP receives. Volumes follow that vector
  *                                     (objlight L->shadow_dir) and stop past the floor plane the caster's shadow ray hit.
  * Dreamcast adaptation (the user's ruling: WORLD SERIES, 2026-10-22; the object self-shadow is the port's labelled departure, shadow_volume.h):
+ *   - the far mesh must fit the caps below, and most characters' far LODs do not (Keyes 208 lit triangles, the Chief 162 against 160, the Halo 2 Chief 4253 vertices: measured
+ *     on the a10 / a30 paks, docs/PERF_NOTES.md "World Series shadows, piece 6"), which used to hand them the HEDGEHOG limb prisms (hexagons round 14 node spheres: 0.58 to 0.66 of
+ *     the true floor silhouette, no foot offset, a foot only where its node is among the 14 largest). So the walk is CLUSTERED: one vertex per skeleton node and cell of the bind
+ *     position (sm_cell_size, the cell a multiple of the model's largest node sphere), at the mean of its members, duplicate triangles dropped. level.c ws_capture takes the
+ *     finest cell that fits and remembers it per model; the shadow keeps the body's shape (0.78 to 0.90 of the true silhouette on Keyes and the Chief) and the feet's own
+ *     triangles drop to the floor plane, so it starts at the sole.
  *   - the PVR volume needs no light cap tests: a lit triangle is a front cap, a silhouette edge a wall, the lit triangle dropped to the floor the back cap.
  *     Triangles facing away from the light never enter (about half the mesh), edges between two lit triangles never get a wall.
  *   - the cheap-shadow bit is OR across volumes (shadow_volume.h: the limb prisms overlap and read right), but INSIDE one volume the PVR counts crossings,
@@ -28,11 +34,13 @@
 
 #define SM_MAX_VERTS 192     /* welded vertices of a hero's low mesh (the Chief's 153 triangles weld to well under this); more: the hero keeps its limb prisms */
 #define SM_MAX_TRIS 320      /* triangles collected (lit or not) */
-#define SM_MAX_LIT 160       /* lit triangles */
-#define SM_MAX_EDGES 224     /* wall edges */
+#define SM_MAX_LIT 100       /* lit triangles. With the walls (SM_MAX_EDGES) a hero is 2 x (lit + edges) modifier triangles, at most 560 against level.c SV_FRAME_TRIS 1536: two heroes fit whole, the limb prisms (280) take the rest */
+#define SM_MAX_EDGES 180     /* wall edges */
 #define SM_MAX_VOLUMES 48    /* skeleton nodes with lit triangles */
 #define SM_WELD_SLOTS 512
 #define SM_EDGE_SLOTS 1024
+#define SM_TRI_SLOTS 1024    /* duplicate triangle test (a clustered mesh only) */
+#define SM_CELL_LEVELS 8     /* sm_cell_size: level 0 welds by the exact bind position (the first version), 1..7 cluster */
 #define SM_VOL_TRIS_MAX (2 * (SM_MAX_LIT + SM_MAX_EDGES))   /* worst case for one hero, all in one volume */
 #define SM_BIAS 0.02f        /* HYPOTHESIS (tune at boot): wu the front cap sits inside the body along the light, so the far mesh (coarser than the drawn one) never shadows the
                               * skin it stands for; 6 cm, about the far mesh's worst error. Brooks' trick is the same idea (the volume starts a little behind the surface). */
@@ -40,18 +48,27 @@
 
 typedef struct {
     uint16_t nv, nt, nlit, ne;
-    uint8_t nvol, full;      /* full: a limit was hit, the hero keeps its limb prisms */
+    uint8_t nvol, full;      /* full: a limit was hit (ws_capture then tries a coarser cell, else the hero keeps its limb prisms) */
+    float cell;              /* > 0: clustering (sm_begin_cell): vertices of one node and cell merge at their mean, duplicate triangles are dropped */
     float v[SM_MAX_VERTS][3];     /* view space */
     float key[SM_MAX_VERTS][3];   /* the weld key: the source (bind) position */
     uint16_t tri[SM_MAX_TRIS][3];
     uint8_t group[SM_MAX_TRIS];
     int16_t weld[SM_WELD_SLOTS];
+    uint8_t cnt[SM_MAX_VERTS];    /* members merged into each vertex (clustering) */
+    int16_t tslot[SM_TRI_SLOTS];  /* triangle index in that slot, -1 empty (clustering) */
     uint16_t lit[SM_MAX_LIT][3];  /* by volume */
     uint16_t edge[SM_MAX_EDGES][2];
     struct { uint8_t group; uint16_t lit0, lit_n, edge0, edge_n; } vol[SM_MAX_VOLUMES];
 } sm_t;
 
 void sm_begin(sm_t *s);
+/* sm_begin for a clustered walk: cell is sm_cell_size()'s edge in model units, 0 = sm_begin. */
+void sm_begin_cell(sm_t *s, float cell);
+/* The cell edge of `level` (0..SM_CELL_LEVELS - 1) for a model whose largest node sphere has radius `unit`: 0 at level 0 (exact weld), then 0.16 .. 1.4 x unit, strictly growing. */
+float sm_cell_size(unsigned level, float unit);
+/* The weld key of a source (bind) position owned by skeleton node `node`: the position itself when cell is 0, else the node and the cell's integer coordinates (exact in a float). */
+void sm_cell_key(float cell, unsigned node, const float p[3], float key[3]);
 /* One vertex: the view space position and the key (source position, equal bits weld). Returns its id, -1 when full. */
 int sm_vertex(sm_t *s, const float key[3], const float view[3]);
 /* One triangle of vertex ids, in the model's winding (front = (b-a)x(c-a) along the outward normal, level.c back_facing), owned by skeleton node `group`. 0 when full. */
