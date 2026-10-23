@@ -581,7 +581,7 @@ static float fog_sent_clip;
 static int fog_sent_valid;
 /* Object shadows (shadow.h): VIDEO MORE OBJECT SHADOWS, the casters per frame (0 off). */
 static unsigned shadow_cap = 8;
-static uint8_t shadow_fairy;   /* OBJECT SHADOWS FAIRY (menu.h video_shadow_fairy): the nearest characters' two foot cones (draw_shadows, fairy_capture) */
+static uint8_t shadow_fairy;   /* OBJECT SHADOWS FAIRY 1 / FOGGY HILL 2 (menu.h video_shadow_fairy): the nearest characters' two foot cones (draw_shadows, fairy_capture, shadow.h shadow_fairy_choice) */
 static uint8_t shadow_cast;   /* OBJECT SHADOWS "16 CAST": the round shadow leans along OpenCE's shadow vector; else straight down (menu.h video_shadow_cast) */
 /* Shadow volumes (shadow_volume.h, draw_shadow_volumes; CE fidelity plan Phase H). shadow_volume_mode: menu.h video_shadow_volume of the option
  * (1 heroes, 2 also every caster). shadow_mod_on: level_pvr_start opened the opaque modifier list (OBJECT SHADOWS above 0 there; a change in the
@@ -3689,7 +3689,7 @@ static const soft_figure_t *soft_figure_of(uint32_t placement) {
  * shadow vector (objlight shadow_dir, OpenCE's lightmap light). draw_shadows puts one cone per foot (shadow_foot_quad) on the floor plane of the caster's own
  * straight down ray (shadow_prepare: no extra ray). A character past the sixth casts nothing; a character without feet (a card, a hovering or legless model) in
  * the six takes the round blob; bodies take the round blob and do not count; vehicles keep their box. */
-#define FAIRY_CASTERS 6
+#define FAIRY_CASTERS SHADOW_FAIRY_CASTERS   /* shadow.h: 6 */
 #define FAIRY_FOOT_SCALE 0.8f     /* the cone's half width at the foot: the foot node sphere's radius x this, ... */
 #define FAIRY_FOOT_MIN 0.03f      /* ... clamped to 3-12 cm */
 #define FAIRY_FOOT_MAX 0.12f
@@ -10789,9 +10789,11 @@ static void draw_shadows(void) {
         const int box = q->placement < placement_count && (placements[q->placement].vehicle || (gallery_on && gallery_vehicle));
         const fairy_figure_t *fig_f = NULL;
         if (shadow_fairy && !box && q->placement < placement_count && !placements[q->placement].corpse) {   /* bodies keep the round blob and do not count */
-            if (fairy_rank++ >= FAIRY_CASTERS) continue;   /* the nearest six characters only (user 2026-10-22) */
             fig_f = fairy_figure_of(q->placement);
             if (fig_f && !fig_f->feet) fig_f = NULL;   /* no posed feet (a card, a hovering model): the round blob */
+            const int choice = shadow_fairy_choice(shadow_fairy, fairy_rank++, fig_f != NULL);   /* FAIRY: the nearest six, the rest none; FOGGY HILL: the nearest six, the rest the blob */
+            if (choice == SHADOW_CHOICE_SKIP) continue;
+            if (choice == SHADOW_CHOICE_BLOB) fig_f = NULL;
         }
         shadow_caster_t sc;
         const objlight_lighting_t *L;
@@ -10886,7 +10888,7 @@ static const placement_light_t *shadow_prepare(const shadow_queue_t *q, shadow_c
         for (uint32_t j = 0; j < shadow_hero_count; j++)
             if (shadow_heroes[j].placement == q->placement && !shadow_heroes[j].down) leans = 1;
         const soft_figure_t *fig = q->volume == 2 || !leans ? soft_figure_of(q->placement) : NULL;   /* a soft caster this frame: straight down from the middle of its posed limbs */
-        const int down = vehicle || q->volume == 2 || !shadow_cast || fig || shadow_fairy;   /* FAIRY: the feet's floor, straight under the caster */
+        const int down = vehicle || q->volume == 2 || !shadow_cast || fig || shadow_fairy == 1;   /* FAIRY: the feet's floor, straight under the caster (FOGGY HILL's blobs keep leaning with the light) */
         for (int a = 0; a < 3; a++) {
             sc.centre[a] = pl->pos[a] + r[3 * a] * lc[0] + r[3 * a + 1] * lc[1] + r[3 * a + 2] * lc[2];
             if (fig && a < 2) sc.centre[a] = a == 0 ? fig->x : fig->y;

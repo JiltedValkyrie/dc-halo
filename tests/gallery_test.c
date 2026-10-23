@@ -614,7 +614,8 @@ int main(void) {
         }
         CHECK(gallery_shadow_passes(1, 1) == (GALLERY_SH_BLOB | GALLERY_SH_SOFT), "ITALIAN: blobs and the soft limbs, no volumes (%u)", gallery_shadow_passes(1, 1));
         CHECK(gallery_shadow_passes(2, 1) & GALLERY_SH_FAIRY && !(gallery_shadow_passes(2, 1) & GALLERY_SH_VOLUMES), "FAIRY: the foot cones, no volumes");
-        CHECK(!(gallery_shadow_passes(3, 1) & (GALLERY_SH_VOLUMES | GALLERY_SH_FAIRY)) && gallery_shadow_passes(3, 1) & GALLERY_SH_SOFT, "FOGGY HILL: the soft limbs and blobs");
+        CHECK(!(gallery_shadow_passes(3, 1) & GALLERY_SH_VOLUMES) && gallery_shadow_passes(3, 1) & (GALLERY_SH_SOFT | GALLERY_SH_FAIRY | GALLERY_SH_BLOB), "FOGGY HILL: the soft limbs, the foot cones of the nearest six (user 2026-10-22) and the blobs");
+        CHECK(video_shadow_fairy[video_shadow_order[2]] == 1 && video_shadow_fairy[video_shadow_order[3]] == 2, "FAIRY skips past the sixth, FOGGY HILL keeps the blob");
         for (int pos = 4; pos <= 6; pos++) CHECK(gallery_shadow_passes(pos, 1) & GALLERY_SH_VOLUMES && gallery_shadow_passes(pos, 1) & GALLERY_SH_LIMBS && !(gallery_shadow_passes(pos, 1) & GALLERY_SH_MESH),
                                                   "%s: the limb volumes", gallery_shadow_names[pos]);
         CHECK(gallery_shadow_passes(7, 1) & GALLERY_SH_MESH && gallery_shadow_passes(7, 1) & GALLERY_SH_VOLUMES && !(gallery_shadow_passes(7, 1) & GALLERY_SH_TINT), "WORLD SERIES (LOW): the mesh volumes");

@@ -145,3 +145,9 @@ unsigned shadow_pick_feet(const float *node_c, const float *node_r, unsigned nod
     }
     return (out[0] != SHADOW_NO_FOOT) + (out[1] != SHADOW_NO_FOOT);
 }
+
+int shadow_fairy_choice(int mode, unsigned rank, int has_feet) {
+    if (mode <= 0) return SHADOW_CHOICE_BLOB;
+    if (rank >= SHADOW_FAIRY_CASTERS) return mode == 1 ? SHADOW_CHOICE_SKIP : SHADOW_CHOICE_BLOB;
+    return has_feet ? SHADOW_CHOICE_CONES : SHADOW_CHOICE_BLOB;
+}

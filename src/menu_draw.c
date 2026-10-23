@@ -327,7 +327,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                     "For when you want to go fast but still stop to enjoy the scenery. Hard shadows on up to 8 heroes in cutscenes. CPU: low. GPU: 70-262 KB VRAM, on reload.",
                     "For when you want to go fast but still stop to enjoy the scenery. Hard shadows on up to 16 heroes in cutscenes. CPU: low. GPU: 70-262 KB VRAM, on reload.",
                     "", "",
-                    "In your restless dreams, you see that shade... Soft limb shade that follows the room's light in cutscenes. CPU: medium. GPU: none.",
+                    "In your restless dreams, you see that shade... In cutscenes soft limb shade follows the room's light, and the 6 nearest characters stand in a cone of shadow under each foot (like Fairy); everything else keeps a soft blob. CPU: medium. GPU: two small quads each, 2 KB VRAM.",
                     "Like you've got front-row seats to the game. In cutscenes each hero's own body casts a body-shaped soft grey shadow on the floor, World Series style. CPU: high. GPU: 70-262 KB VRAM, on reload. Used with permission by John Brooks.",
                     "Like you've got front-row seats to the game, in colour. As LOW, and the shadow turns the floor soft blue-grey. CPU: high. GPU: 70-262 KB VRAM, floor detail about halved, on reload. Used with permission by John Brooks." };
                 const int s = video_shadow_kept[v->object_shadows < 0 ? 0 : v->object_shadows >= VIDEO_SHADOW_COUNT ? VIDEO_SHADOW_COUNT - 1 : v->object_shadows];

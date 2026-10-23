@@ -87,4 +87,12 @@ float shadow_foot_quad(const shadow_foot_t *f, const float axis_hint[3], const f
 #define SHADOW_NO_FOOT 0xFF
 #define SHADOW_FOOT_ZONE 0.25f
 unsigned shadow_pick_feet(const float *node_c, const float *node_r, unsigned nodes, float lo_z, float hi_z, uint8_t out[2]);
+/* FAIRY and FOGGY HILL (user 2026-10-22: "for foggy hill use the fairy shadows instead of blobs for bipeds ... in addition to the soft shadows"): what a character's floor
+ * shadow is. mode: video_shadow_fairy (1 FAIRY, 2 FOGGY HILL, 0 neither); rank: the character's place among the casters of the frame, nearest first; has_feet: fairy_capture
+ * recorded its posed feet. The nearest SHADOW_FAIRY_CASTERS characters with feet get a cone under each foot; one without feet gets the round blob; past the sixth FAIRY casts
+ * nothing (user: "cap it to nearest 6") and FOGGY HILL keeps the round blob (its 16 blobs are the shadow of everything that is no biped and of the crowd behind the six). */
+#define SHADOW_FAIRY_CASTERS 6
+enum { SHADOW_CHOICE_SKIP, SHADOW_CHOICE_BLOB, SHADOW_CHOICE_CONES };
+int shadow_fairy_choice(int mode, unsigned rank, int has_feet);
+
 #endif
