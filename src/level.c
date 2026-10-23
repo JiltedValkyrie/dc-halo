@@ -18,6 +18,7 @@
 #include "aim_tags.h"
 #include "ai.h"
 #include "autosave.h"
+#include "ta_watch.h"
 #include "savegame.h"
 #include "save_world.h"
 #include "controls_dc.h"
@@ -12508,6 +12509,7 @@ static void level_pvr_start(const video_t *video) {
         pvr_init_params_t p = screen_fsaa ? level_pvr_fsaa : level_pvr;
         if (sv) p.opb_sizes[PVR_LIST_OP_MOD] = PVR_BINSIZE_8;
         pvr_init(&p);
+        ta_watch_start();   /* the TA out-of-memory interrupts counted for the serial line (ta_watch.c) */
         pvr_set_zclip(sky_zclip(sky_depth_legacy));   /* the background plane's depth, below the sky's 1/w band (sky_depth.h); pvr_init resets it to 0.0001 */
         shadow_mod_on = (uint8_t)(sv != 0);
         const uint32_t tw = (screen_low ? 320u : screen_wide ? 768u : 640u) / 32u * (screen_fsaa ? 2u : 1u), th = screen_low ? 8u : 15u;   /* 240 rounds up to 256 */
@@ -13381,6 +13383,7 @@ static void render_world(void) {
     else if (actor_tris_low && last_frame_tris < ACTOR_TRIS_OFF && ++actor_tris_calm >= ACTOR_LOW_HOLD) actor_tris_low = 0;
     frame_pace_wait(frame_interval);   /* the lists are built: idle out the rest of the frame's vblanks (30 CAP) before the render starts */
     PROFILE_JOB(FP_PRESENT, pvr_scene_finish());
+    ta_watch_frame();
     if(campaign_mode && show_stats) sample_resource_peaks();   /* mallinfo walks the free list: only when an overlay shows it (BSP loads sample too) */
     {   /* VMU screens (SETTINGS / VMU SCREENS): twice a second is plenty, maple writes are slow */
         static uint64_t vmu_next_ms;
