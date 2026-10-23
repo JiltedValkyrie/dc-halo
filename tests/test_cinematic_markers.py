@@ -47,12 +47,13 @@ class MarkerTests(unittest.TestCase):
         harness = r'''
 #include <assert.h>
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 #include "anim.h"
 #include "cinematic.h"
 #define PROFILE_JOB(job, statement) do { statement; } while(0)
 typedef struct { anim_set_t set; } graph_t;
-typedef struct { uint8_t *data; uint32_t off[9]; uint16_t nodes; int16_t mouth_anim;
+typedef struct { uint32_t tag; uint8_t *data; uint32_t off[9]; uint16_t nodes; int16_t mouth_anim;
     anim_set_t cinema_set; rig_t *cinema_rig,*rig; graph_t *graph; } model_t;
 typedef struct { unsigned model; float pos[3],r[9],scale,mouth_aperture; animator_t anim; int cinema_anim; } placement_t;
 static model_t models[1]; static placement_t placements[3];
