@@ -92,6 +92,36 @@ class RenumberTests(unittest.TestCase):
         self.assertIn("gallery_vars[gallery_var_cur]", LEVEL[LEVEL.index("static void gallery_model_pass"):])   # the COLOUR row's variant reaches the draw
 
 
+class TiledMaskTests(unittest.TestCase):
+    def test_a_part_with_uv_outside_0_1_builds(self):
+        """The viewer reflects every cube shader (build_gallery), so env_reflect.part_vertex_mask meets parts whose uv tile past 1 (the pistol, the lifepod):
+        the mask fit used to index 488 of a 256 px mask. Tiled uv sample the mask with wrap; uv inside 0..1 keep the fit."""
+        import numpy as np
+        red = (np.arange(256 * 256).reshape(256, 256) % 251).astype(np.uint8)
+        saved = er.reflection_mask
+        er.reflection_mask = lambda m, soso: red
+        try:
+            v = np.zeros(4, dtype=[("uv", "<i2", 2)])
+            v["uv"] = [[0, 0], [32767, 0], [32767, 32767], [0, 32767]]
+            soso = {"map u scale": 1.0, "map v scale": 1.0}
+            tris = np.array([[0, 1, 2], [0, 2, 3]])
+            tiled = er.part_vertex_mask(None, soso, v, tris, 1.9, 1.9)   # uv up to 1.9
+            self.assertEqual(tiled.shape, (4,))
+            self.assertEqual(tiled.dtype, np.uint8)
+            wrapped = er.part_vertex_mask(None, soso, v, tris, 0.9, 0.9)   # inside 0..1: the fit, no wrap
+            self.assertEqual(wrapped.shape, (4,))
+            neg = er.part_vertex_mask(None, {"map u scale": -1.0, "map v scale": 1.0}, v, tris, 1.0, 1.0)   # a mirrored map
+            self.assertEqual(neg.shape, (4,))
+            wide = (np.arange(512 * 256).reshape(256, 512) % 251).astype(np.uint8)   # a mask that is not square: 512 wide, 256 high
+            er.reflection_mask = lambda m, soso: wide
+            self.assertEqual(er.part_vertex_mask(None, soso, v, tris, 1.0, 1.0).shape, (4,))
+            tall = np.ascontiguousarray(wide.T)   # 256 wide, 512 high
+            er.reflection_mask = lambda m, soso: tall
+            self.assertEqual(er.part_vertex_mask(None, soso, v, tris, 1.0, 1.0).shape, (4,))
+        finally:
+            er.reflection_mask = saved
+
+
 class RealBuildTests(unittest.TestCase):
     """The Chief and Cortana, built for real (a few seconds). Skipped without the Xbox ISO, the tag definitions or the built a10."""
     @classmethod
