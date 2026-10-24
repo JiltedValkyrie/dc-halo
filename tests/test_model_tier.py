@@ -43,19 +43,24 @@ class RuleTests(unittest.TestCase):
         start = LEVEL.index("static void draw_models(")
         body = LEVEL[start:LEVEL.index("\n}\n", start)]
         self.assertIn("const int lod_far = !pl->vehicle && (floor_far_state ? model_tier_far_hold(&m->tier, focal, pl->scale, lod_depth,", body)   # a gameplay vehicle keeps vehicle_lod
-        self.assertIn(": model_tier_far(&m->tier, focal, pl->scale, lod_depth, cinema_mode && pl->movie_star));", body)   # the Chief: the plain switch
+        self.assertIn("static inline int cinematic_johnson_high", LEVEL)
+        self.assertIn("(cinema_mode && pl->movie_star) || johnson_high", body)
         self.assertIn("const int halo_lod_far = lod_far && !char_floor;", body)   # characters: the near floor (test_character_floor)
         # OpenCE render_objects.c:454-469: a cinematic movie star never switches (the argument of both calls above, `cinema_mode && pl->movie_star`)
         self.assertIn("mode = lod_far ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NEAR;", body)
         # the cinematic Chief (user ruling 2026-10-21): OpenCE's movie star / ladder pick; gameplay and every other model OBJECT DETAIL
-        self.assertIn("const unsigned tier = (cinema_mode || cinematic_on) && m->chief\n            ? model_tier_cinematic(&m->tier, hero_tier, focal, pl->scale,", body)
+        self.assertIn("const unsigned tier = johnson_high && m->tier.rows ? MODEL_TIER_FIDELITY : (cinema_mode || cinematic_on) && m->chief\n            ? model_tier_cinematic(&m->tier, hero_tier, focal, pl->scale,", body)
         self.assertIn("fwd_axis[2])), pl->movie_star || (cinematic_on && !cinema_mode))\n            : hero_tier;", body)   # an in-level cutscene: the Chief is its star (user 2026-10-21)
+        self.assertIn("const unsigned tier = johnson_high && m->tier.rows ? MODEL_TIER_FIDELITY", body)
         self.assertLess(body.index("draw_tier = tier;"), body.index("draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);"))
         self.assertIn("q->tier = (uint8_t)tier;", body)   # the detail layer lies on the same geometry
         start = LEVEL.index("static void draw_model_detail(")
         self.assertIn("draw_tier = q->tier;", LEVEL[start:LEVEL.index("\n}\n", start)])
         self.assertIn("draw_tier = hero_tier;", LEVEL[LEVEL.index("static void video_apply_options("):])
         self.assertNotIn("performance_chief_far", LEVEL)   # the old 12 wu Performance cutscene switch is gone
+
+    def test_johnson_cutscene_high_source(self):
+        self.assertEqual(cm.CINEMATIC_HIGH_MODELS["characters\\marine_armored\\marine_armored"], "high")
 
 
 class ChiefCutTests(unittest.TestCase):

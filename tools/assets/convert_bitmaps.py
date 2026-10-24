@@ -52,6 +52,12 @@ KEEP_ORIGINAL = {"characters\\cyborg\\fp\\bitmaps\\cyborg hands"}
 HIRES_TEXTURE_LIMIT = 256
 HIRES_BITMAPS = {
     "characters\\cyborg\\bitmaps\\cyborg",
+    # Keyes and Johnson: their close cutscene base maps.  The source face and eye maps
+    # below 256 px remain authored size; enlarging them would only blur them.
+    "characters\\captain\\bitmaps\\captain_head",
+    "characters\\captain\\bitmaps\\captain_body",
+    "characters\\marine_armored\\bitmaps\\marine_arms_johnson",
+    "characters\\marine\\bitmaps\\marine_body johnson",
     "weapons\\assault rifle\\fp\\bitmaps\\assault rifle_fp",
     "weapons\\assault rifle\\fp\\bitmaps\\display_fp",
     "weapons\\pistol\\fp\\bitmaps\\pistol",

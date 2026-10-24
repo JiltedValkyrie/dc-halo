@@ -261,6 +261,10 @@ BIPED_MODELS = set()   # non-hero model tag indices of the map's biped tags (mai
 CHARACTER_TIERS = (("performance", "low"), ("balanced", "medium"), ("fidelity", "high"))
 CHARACTER_TIER_PAKS = {"balanced": "models_b.pak", "fidelity": "models_f.pak"}
 CHARACTER_TIERS_ON = True   # main: False with --no-character-tiers (models.pak as before, empty side paks)
+# Johnson uses this model with placement variant 100 in campaign cinematics.  Each
+# character tier blob carries its high geometry as an extra near row, so cutscenes
+# need not pin models_f.pak or change the gameplay character tier loaded for a map.
+CINEMATIC_HIGH_MODELS = {"characters\\marine_armored\\marine_armored": "high"}
 # Uncut characters at OBJECT DETAIL Performance (the lead's go 2026-10-22 on the user's rulings: "Far is way too scary for LOD low", never far up
 # close; docs/PERF_NOTES.md "Character near floor"): a non-hero character without the hand cuts stores Halo's own low (opence_low_slot) WHOLE as its
 # models.pak blob, the Performance near mesh, in place of the budget's machine cut of the best geometry (about 1200 triangles), which moves to the
@@ -648,6 +652,7 @@ def convert(m, tag, only_low=False):
     char_slot = CHAR_TIER_SLOT if biped and not halo_lods else None   # a character tier: its hand-cut slot is the near mesh, never decimated
     slots = {}   # vehicle policy: id(permutation row) -> (near slot, far slot)
     lod_rows = []   # HALO_LODS: per permutation its tier geometries (balanced, fidelity, xtreme), -1 none
+    cinematic_high = CINEMATIC_HIGH_MODELS.get(tag.path) if char_slot else None
     for r in n["regions"]:
         first = len(perms)
         for p in r["permutations"]:
@@ -879,6 +884,22 @@ def convert(m, tag, only_low=False):
                     first, count = out_geoms[tier_geom[(ti, b)]]
                     tier_report.append(dict(tier=TIER_NAMES[ti], triangles=sum(r[5] for r in parts[first:first + count]) // 3,
                                             vertices=sum(r[3] for r in parts[first:first + count])))
+    if cinematic_high:
+        # The normal character tier stays the blob's base.  Johnson alone selects
+        # these two legacy rows in level.c during a cutscene; both Fidelity/Xtreme
+        # entries mean the hand-cut Halo high slot at every object-detail setting.
+        cinematic_geom = {}
+        source = {slot_geometry(p, geoms, cinematic_high) for p, _, _, _, _ in perms} - {-1}
+        for gi in sorted(source):
+            first_part = len(parts)
+            for p, v, tris in parts_of(gi):
+                emit_part(p, v, tris, "near", tier=True)
+            cinematic_geom[gi] = len(out_geoms)
+            out_geoms.append((first_part, len(parts) - first_part))
+        for p, best, _, _, _ in perms:
+            gi = slot_geometry(p, geoms, cinematic_high)
+            if best >= 0 and gi in cinematic_geom:
+                tier_geom[(0, best)] = tier_geom[(1, best)] = cinematic_geom[gi]
     Va = np.concatenate(V) if V else np.zeros(0, np.dtype([("p", "<f4", 3), ("n", "i1", 3), ("pad", "u1"), ("uv", "<i2", 2), ("n0", "u1"), ("n1", "u1"), ("w", "<u2")]))
     Ia = np.concatenate(I) if I else np.zeros(0, np.uint16)
     if len(Va) and Va["n0"].max() >= max(1, len(nodes)):
@@ -948,7 +969,12 @@ def convert(m, tag, only_low=False):
         tier_words |= TIER_LADDER
         order.append("tier")
     elif tier_geom:
-        sec["tier"] = b"".join(struct.pack("<hh", *(tier_geom.get((ti, best), -1) for ti in range(2))) for _, best, _, _, _ in perms)
+        # A cinematic high character keeps its normal character-floor head, so its
+        # high row does not disable OpenCE's far switch outside the close cutscene.
+        cinematic_floor = floor_head(m, tag) if cinematic_high else None
+        prefix = struct.pack("<2f", *cinematic_floor) if cinematic_floor else b""
+        tier_words = 2 if cinematic_floor else 0
+        sec["tier"] = prefix + b"".join(struct.pack("<hh", *(tier_geom.get((ti, best), -1) for ti in range(2))) for _, best, _, _, _ in perms)
         order.append("tier")
     floor = None if tier_geom or only_low else floor_head(m, tag)
     if floor:   # CHARACTER_FLOOR: the far head, one word per permutation (-1: no tier geometry, model_tier_geom keeps lod0)

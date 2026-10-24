@@ -507,7 +507,7 @@ static void pill_repair(const bipmove_kind_t *k, float crouch, float origin[3]) 
  * velocity model builds it). One call stands for `dt` seconds: bipmove works in ticks (a velocity is wu per call), so the call is fed `dt` worth of displacement and the
  * vertical speed is converted wu/s <-> wu per call around it; the gravity the mover subtracts (BIPMOVE_GRAVITY per call) is replaced by the port's g * dt^2 by pre-adding the
  * difference. At dt = 1/30 s and g = BIPMOVE_GRAVITY * 900 that is no correction at all. */
-int amove_player_step(const amove_player_in_t *in, float feet[3], amove_player_out_t *out) {
+int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], float feet[3], amove_player_out_t *out) {
     memset(out, 0, sizeof *out);
     out->fall_speed = in->fall_speed;
     if (!M.on) return -1;
@@ -537,8 +537,16 @@ int amove_player_step(const amove_player_in_t *in, float feet[3], amove_player_o
     bipmove_input_default(&mi);
     float hx = in->heading[0], hy = in->heading[1];
     if (!(hx * hx + hy * hy > 1.0e-8f)) { hx = 1.0f; hy = 0.0f; }
-    mi.forward[0] = mi.aiming[0] = hx;
-    mi.forward[1] = mi.aiming[1] = hy;
+    mi.forward[0] = hx;
+    mi.forward[1] = hy;
+    /* OpenCE's biped_update_moving gets physics.aiming from unit_get_aiming_vector (:3560), not from object.forward.
+     * A normal biped is held by a climbable surface and its vertical-wall branch (:2503) projects this full vector
+     * onto that wall.  Keeping only heading here made the Chief's look-up ladder tutorial a horizontal push. */
+    float ax = aiming ? aiming[0] : hx, ay = aiming ? aiming[1] : hy, az = aiming ? aiming[2] : 0.0f;
+    if (!(ax * ax + ay * ay + az * az > 1.0e-8f)) { ax = hx; ay = hy; az = 0.0f; }   /* host callers predating aiming keep their yaw-only behaviour */
+    mi.aiming[0] = ax;
+    mi.aiming[1] = ay;
+    mi.aiming[2] = az;
     mi.acceleration_maximum = BIPMOVE_REAL_MAX;            /* the port's instant velocity (level.c always set the speed at once) on the ground ... */
     mi.airborne_acceleration_maximum = BIPMOVE_REAL_MAX;   /* ... and in the air (a jump kept its full air control) */
     mi.player = 1;
@@ -583,6 +591,11 @@ int amove_player_step(const amove_player_in_t *in, float feet[3], amove_player_o
     out->blocked = blocked_by_wall(&step, k);
     frame.moves++; frame.player_steps++; amove_total_moves++;
     return 0;
+}
+
+int amove_player_step(const amove_player_in_t *in, float feet[3], amove_player_out_t *out) {
+    const float yaw_aim[3] = { in->heading[0], in->heading[1], 0.0f };
+    return amove_player_step_aim(in, yaw_aim, feet, out);
 }
 
 int amove_fell(unsigned body) {
