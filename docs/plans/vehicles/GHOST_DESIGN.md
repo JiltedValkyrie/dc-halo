@@ -157,6 +157,9 @@ and 0.35 M g on each wing (torque balance about the COM), ground effect 0.44 / 0
   the moment it is simulated** (VEHICLES B gave the Banshee that rule; `vehcoll.c` is its hull data). This is CE behaviour (V2) and comes free; it is a boot check, not code.
 - **`vehsound.c` (+93 lines), `vehcoll.c` (new, 159 lines), `vehweapon.c`.** I did NOT re-read them for this note. G3 / G4 start by reading `vehsound.c`
   for the simulated-type feed (seat power, speed blend `engine hack`, airborne ticks) and checking the Ghost loop (`ghost_lp`) needs nothing new.
+- **The seated Chief is `player_body` (2026-10-24, the a30 Warthog bug).** `sync_vehicle_placements` draws the seated Chief from it and `vehicle_seats_setup` reads the seat clips from
+  its graph (the `DCVS` kind 1 rows); without the body no Chief sits in the seat. So the Ghost's driver needs (1) the body loaded on every Ghost map (`src/ram_policy.h`: a vehicle map reserves only the
+  render buffers) and (2) a `G-driver` row (enter / exit / idle clips) in that map's cyborg `DCVS`: the a30 rows are the Warthog / Banshee / Pelican / lifepod ones; G5 step 0 checks the b40 bake.
 - **Vehicle shadows (`level.c:3777-3786`, `shadow_is_vehicle`).** A feathered box on the vehicle's own x / y axes straight down, in every mode but OFF,
   never a volume. A hovering Ghost (point bottoms about 0.4 wu up) gets the box 0.4 wu under it; it tilts with the body. No code needed; a boot look.
 - **b40 / b30 maps.** `b40.py` still `VEHICLES = False` (also c10, c20, c40, d20); b30 `VEHICLES = True`, `SIMULATED_VEHICLES = ("warthog", "pelican",
@@ -250,8 +253,8 @@ G5 waits for her rulings.
 - **D4. VMU save keeps no seat power / hover / angular velocity** (as for the Warthog today): a Continue in the Ghost re-powers it over 2 s. The RAM checkpoint
   keeps everything (`vehicles_t` is copied whole).
 - **D5 (revised 2026-10-24, Emerald May: "We need 1:1 gameplay, so if the space is tight, downsample the upsampled things we added").** No map keeps its vehicles off for RAM. A BSP whose
-  headroom is under the enable cost + 64 KB (c40_b, d20_hangar) sheds port additions by data, in the ladder's order (shadow proxy rows, character tier cap, player death body, object
-  light grid; audio steps free disc / ring margin only), see [../RAM_DEGRADE_LADDER.md](../RAM_DEGRADE_LADDER.md). Gameplay is not touched; the departures are the shed additions, stated per map.
+  headroom is under the enable cost + 64 KB (c40_b, d20_hangar) sheds port additions by data, in the ladder's order (first the body graph trim L0, no visible loss, about 0.5 MB; then shadow proxy rows, character tier cap, object
+  light grid; audio steps free disc / ring margin only; **the Chief's body is the seated driver and never a step on a vehicle map**, correction 2026-10-24), see [../RAM_DEGRADE_LADDER.md](../RAM_DEGRADE_LADDER.md). Gameplay is not touched; the departures are the shed additions, stated per map.
 - Not departures, gaps recorded: vehicle HUD `ui\hud\ghost`, wrecks (V2: a dead Ghost sits and powers down), AI Ghost drivers (V6), rider falling damage (vehi flag 6,
   every vehicle), the `create_ghost_effect` dust (OpenCE spawns nothing for the Ghost).
 
