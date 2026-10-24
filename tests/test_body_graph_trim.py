@@ -227,6 +227,144 @@ class BodyGraphTrim(unittest.TestCase):
             self.assertIn(blob, (b["full"], b["lean"]), f"{name}: anims.pak holds the whole body graph or the lean one, nothing in between (rebuild: convert_anims.py --map {name})")
 
 
+def seat_clip_names(seat, anims):
+    """every clip a unit seat names, its own and its weapon classes', as names"""
+    out = {anims[x["animation"]].name for x in seat["animations"] if x["animation"] is not None and x["animation"] >= 0}
+    for cls in seat["weapons"]:
+        out.update(anims[x["animation"]].name for x in cls["animations"] if x["animation"] is not None and x["animation"] >= 0)
+    return out
+
+
+@unittest.skipUnless(any(available(m) for m in ALL_MAPS), "needs HALO_XISO and assets_build/<map>/tags.pak")
+class EveryTrimmedMapKeepsWhatTheChiefRides(unittest.TestCase):
+    """The Chief on the Pelican (the extraction ride, p-driver / p-riderlf / p-riderrf), the lifepod, the cryo tube, the Warthog, the Ghost, the scorpion, the turret and
+    the Banshee, on every map that is baked lean: each clip of each of those seats of the cyborg graph (enter, exit, idle, acceleration, look and the weapon classes)
+    is in the lean graph.  A seat the cyborg graph has no label for (the c_dropship's, the Pelican's cargo rows) has no Chief clip in the whole graph either."""
+    maps = [m for m in ALL_MAPS if available(m)]
+
+    def seats(self, b):
+        return {(s["label"] or "").lower(): s for s in b["node"]["units"]}
+
+    def test_every_clip_of_every_palette_seat_survives(self):
+        for name in self.maps:
+            b = Bake.of(name)
+            lean = {r[0] for r in b["lean_rows"]}
+            have = self.seats(b)
+            ridden = 0
+            for label in b["labels"]:
+                if label in have:
+                    ridden += 1
+                    clips = seat_clip_names(have[label], b["anims"])
+                    self.assertTrue(clips, f"{name} {label}: the cyborg seat names a clip")
+                    self.assertEqual(sorted(c for c in clips if c not in lean), [], f"{name} {label}: a clip of the Chief's seat is gone from the lean graph")
+            if b["labels"]:
+                self.assertGreater(ridden, 0, f"{name}: the palette's vehicles have seats and the Chief rides none of them")
+
+    def test_the_pelican_and_the_lifepod_are_named(self):
+        pelicans = lifepods = 0
+        for name in self.maps:
+            b = Bake.of(name)
+            lean = {r[0] for r in b["lean_rows"]}
+            have = self.seats(b)
+            paths = [e["name"].tag.path.lower() for e in b["scn"]["vehicle palette"]]
+            if any("pelican" in p for p in paths):
+                pelicans += 1
+                for label in ("p-driver", "p-riderlf", "p-riderrf"):   # the extraction Pelican loads the player into p-riderlf (convert_campaign.py vehicle_load_magic player0)
+                    self.assertIn(label, have, f"{name}: the cyborg graph has the Pelican seat {label}")
+                    self.assertIn(label, b["labels"], f"{name}: the palette's Pelican names {label}")
+                    self.assertLessEqual(seat_clip_names(have[label], b["anims"]) - lean, set(), f"{name} {label}")
+            if any("lifepod" in p for p in paths):
+                lifepods += 1
+                for label in ("driver lifepod",):
+                    self.assertIn(label, have, f"{name}: the cyborg graph has the lifepod seat")
+                    self.assertLessEqual(seat_clip_names(have[label], b["anims"]) - lean, set(), f"{name} {label}")
+        self.assertGreaterEqual(pelicans, 4, "a30, a50, b30, b40, c10 and d40 carry a Pelican")
+        self.assertGreaterEqual(lifepods, 1, "a30 and b30 carry the lifepod")
+
+    def test_the_cryo_tube_chief_on_every_map(self):
+        for name in self.maps:
+            b = Bake.of(name)
+            lean = {r[0] for r in b["lean_rows"]}
+            have = self.seats(b)
+            if "ct-driver" not in have:
+                continue
+            clips = seat_clip_names(have["ct-driver"], b["anims"])
+            self.assertLessEqual(clips - lean, set(), f"{name}: the cryo tube's Chief")
+            full = {r[0] for r in b["full_rows"]}
+            for wanted in ("CT-driver exit", "CT-driver unarmed idle"):
+                if wanted in full:
+                    self.assertIn(wanted, lean, name)
+
+    def test_a_cutscene_chief_never_asks_the_body_graph_for_a_clip_it_lost(self):
+        """campaign/cinematic_anims.json: the clips of every cinematic actor that wears the cyborg model.  They are baked from the cinematic graphs into the scene's own DCAP
+        entry, but a name the whole body graph also has (c40's 'alert unarmed idle%1') must still be in the lean graph: the foot-frame lookup of src/level.c finds a cinematic
+        clip in the model's graph by name."""
+        import player_body
+        for name in self.maps:
+            b = Bake.of(name)
+            root = ROOT / "assets_build" / name
+            tag = player_body.tag_names(root).get(("mode", BODY))
+            path = root / "campaign/cinematic_anims.json"
+            if tag is None or not path.exists():
+                continue
+            full = {r[0].lower() for r in b["full_rows"]}
+            lean = {r[0].lower() for r in b["lean_rows"]}
+            for entry in json.loads(path.read_text(encoding="utf-8")):
+                if entry["model"] != tag:
+                    continue
+                for clip in entry["clips"]:
+                    if clip["name"].lower() in full:
+                        self.assertIn(clip["name"].lower(), lean, f"{name} scene {entry['scene']}: cinematic clip {clip['name']} is in the whole body graph")
+
+    def test_a_placed_dead_body_is_never_the_chief_and_its_pose_survives(self):
+        import player_body
+        import placed_bodies
+        for name in self.maps:
+            b = Bake.of(name)
+            root = ROOT / "assets_build" / name
+            path = root / "campaign/bodies.bin"
+            tag = player_body.tag_names(root).get(("mode", BODY))
+            if tag is None or not path.exists():
+                continue
+            raw = path.read_bytes()
+            self.assertEqual(raw[:4], b"DCBD")
+            count = struct.unpack_from("<I", raw, 4)[0]
+            lean = {r[0] for r in b["lean_rows"]}
+            for i in range(count):
+                _, model, _, _, _, _, _, _, graph, pose = placed_bodies.BODY_ROW.unpack_from(raw, 8 + placed_bodies.BODY_ROW.size * i)
+                self.assertNotEqual(model, tag, f"{name}: a placed dead body wears the Chief's model")
+                if graph == b["at"]:
+                    self.assertIn(pose.split(b"\0")[0].decode("latin-1"), lean, f"{name}: a placed body's custom_animation is a clip of the body graph")
+
+
+@unittest.skipUnless((ROOT / "assets_build/a10/anims.pak").exists(), "a10 anims.pak not built")
+class A10KeepsTheWholeBodyForTheCryoAndLifepodCutscene(unittest.TestCase):
+    """a10 (the cryo exit and the lifepod walk) is not baked lean: its anims.pak holds the whole cyborg graph, CT-driver clips and everything else"""
+
+    def test_a10_body_graph_is_whole(self):
+        import player_body
+        anims, data = player_body.read_index(ROOT / "assets_build/a10/anims.pak", b"DCAP")
+        tag = player_body.tag_names(ROOT / "assets_build/a10").get(("mode", BODY))
+        self.assertIsNotNone(tag)
+        found = [k for k in anims if k & 0x80000000]
+        self.assertTrue(found, "a10 anims.pak holds a graph blob")
+        sizes = []
+        for key in found:
+            off, size = anims[key]
+            blob = data[off:off + size]
+            if blob[:4] != b"DCN2" or len(blob) < 100000:   # a small graph (a prop, a vehicle) is no body
+                continue
+            rows = clip_table(blob)
+            names = {r[0] for r in rows}
+            if "CT-driver exit" in names:
+                sizes.append(size)
+                self.assertIn("CT-driver unarmed idle", names)
+                if available("a10"):
+                    self.assertEqual(blob, Bake.of("a10")["full"], "a10's built body graph is the whole bake of its own tags, every clip")
+        self.assertTrue(sizes, "a10's body graph has the cryo tube clips")
+        self.assertGreater(max(sizes), 700000, "the whole graph (778,168 B), not a lean one")
+
+
 class NoActorUsesTheBody(unittest.TestCase):
     """the claim the lean graph rests on: no spawn names the cyborg model on any built map (the Chief is the player's body, a scripted placement or a cutscene actor)"""
 
