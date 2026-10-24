@@ -262,9 +262,11 @@ CHARACTER_TIERS = (("performance", "low"), ("balanced", "medium"), ("fidelity", 
 CHARACTER_TIER_PAKS = {"balanced": "models_b.pak", "fidelity": "models_f.pak"}
 CHARACTER_TIERS_ON = True   # main: False with --no-character-tiers (models.pak as before, empty side paks)
 # Johnson uses this model with placement variant 100 in campaign cinematics.  Each
-# character tier blob carries its high geometry as an extra near row, so cutscenes
+# character tier blob carries this slot's geometry as an extra near row, so cutscenes
 # need not pin models_f.pak or change the gameplay character tier loaded for a map.
-CINEMATIC_HIGH_MODELS = {"characters\\marine_armored\\marine_armored": "high"}
+# The slot is MEDIUM (her order 2026-10-23, "cap him at medium": the high row was too heavy for a30's heap); level.c draws it only from
+# OBJECT DETAIL Balanced up, Performance keeps its low.  The names keep "high" for the pak rows and the tests that pin them.
+CINEMATIC_HIGH_MODELS = {"characters\\marine_armored\\marine_armored": "medium"}
 # Uncut characters at OBJECT DETAIL Performance (the lead's go 2026-10-22 on the user's rulings: "Far is way too scary for LOD low", never far up
 # close; docs/PERF_NOTES.md "Character near floor"): a non-hero character without the hand cuts stores Halo's own low (opence_low_slot) WHOLE as its
 # models.pak blob, the Performance near mesh, in place of the budget's machine cut of the best geometry (about 1200 triangles), which moves to the

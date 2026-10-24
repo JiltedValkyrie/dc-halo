@@ -60,7 +60,7 @@ class RuleTests(unittest.TestCase):
         self.assertNotIn("performance_chief_far", LEVEL)   # the old 12 wu Performance cutscene switch is gone
 
     def test_johnson_cutscene_high_source(self):
-        self.assertEqual(cm.CINEMATIC_HIGH_MODELS["characters\\marine_armored\\marine_armored"], "high")
+        self.assertEqual(cm.CINEMATIC_HIGH_MODELS["characters\\marine_armored\\marine_armored"], "medium")
 
 
 class ChiefCutTests(unittest.TestCase):
