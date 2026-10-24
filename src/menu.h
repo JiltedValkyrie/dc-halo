@@ -244,6 +244,7 @@ typedef struct {
     controls_t controls;
     video_t video;
     int dirty;                 /* a persistent setting changed; main() saves it and clears the flag */
+    int unlocks;               /* MENU_UNLOCK_* bits, kept in HALOCFG byte 321 (settings.c): once found, kept for good */
     int music_enabled, music_volume, effects_enabled;
     int launch_level;          /* 1 new, 2 resume, 3 checkpoint, 4 abandon, 5 continue the VMU save, 6 DREAMCAST MAGIC (main.c level_gallery), 7 CREDITS (main.c level_credits),
                                  * 8 SAVE, then abandon: XTREME picked in a running game (the host saves; saved -> it runs 4, not saved -> menu_save_failed and the game goes on) */
@@ -278,5 +279,8 @@ const char *menu_help_line(const char *text, char line[MENU_HELP_COLUMNS + 1]);
 /* LEVEL select: is this map selectable? Every map on both discs, always, for now (the user, 2026-10-22: dev: all ten available; later only what a save
  * game has unlocked). The ONE place a save's unlocks plug in; a map on the other disc is still selectable (starting it asks for the disc: src/disc_prompt.c). */
 int menu_map_unlocked(unsigned map);
+/* DREAMCAST MAGIC's unlocks (user 2026-10-23: "once people unlock him, he and the song stay unlocked. Tie it to settings VMU save"): the hidden Halo 2
+ * Chief found (the first A on his blank row) names his row on every later visit and adds the HALO 2 THEME track and the HALO 2: OLD MOMBASA backdrop. */
+#define MENU_UNLOCK_H2_CHIEF 1u
 int menu_help_lines(const char *text);
 #endif

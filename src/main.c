@@ -265,7 +265,9 @@ int main(int argc, char **argv) {
             title_buffers_shutdown();
             level_set_debug_info(menu.debug_info);
             if(action==6) {   /* DREAMCAST MAGIC (src/gallery.h): its own mode, back to the main menu; no save, no setting changes */
-                level_gallery(&menu.controls,&menu.video);
+                const int unlocks_before=menu.unlocks;
+                level_gallery(&menu.controls,&menu.video,&menu.unlocks);
+                if(menu.unlocks!=unlocks_before) menu.dirty=1;   /* found the Halo 2 Chief: saved to HALOCFG on the main menu, as any setting */
                 menu.page=PAGE_MAIN;
             } else if(action==7) {   /* CREDITS (src/credits.h): the roll with its music at the music setting, then the main menu */
                 level_credits(&menu.video,menu.music_enabled?menu.music_volume*255/10:0);

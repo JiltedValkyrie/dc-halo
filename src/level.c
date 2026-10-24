@@ -19428,13 +19428,22 @@ static int gallery_action_trigger(const controls_map_t *map, int act, const cont
 }
 static int gallery_age = VIDEO_AGE_DEFAULT;   /* the viewer's CHEST row (gallery_ui.h): level_gallery starts it at the player's AGE */
 static int gallery_shadow = GALLERY_SHADOW_DEFAULT;   /* gallery.h SHADOW: a position in video_shadow_order, the viewer's own, never saved */
-static int gallery_egg_revealed;   /* the Halo 2 Chief row's label shows from the first A on it until she leaves DREAMCAST MAGIC (RAM only, not saved, not on the VMU) */
+static int gallery_egg_revealed;   /* the Halo 2 Chief row's label shows from the first A on it; found once, kept for good (MENU_UNLOCK_H2_CHIEF in HALOCFG) */
+static int *gallery_unlocks;        /* level_gallery's: menu_t.unlocks */
+static int gallery_chest;           /* the model on show is Cortana: the CHEST row works (gallery_entry_has_chest) */
 static int gallery_floor = 1;            /* gallery.h FLOOR: GALLERY_FLOOR_MATCHING by default (OFF / MATCHING / WHITE) */
 _Static_assert(GALLERY_SKY_MAPS == MAP_COUNT, "a sky backdrop per map");
 static uint16_t gallery_sky_maps;          /* maps on this disc with a sky backdrop (a10: its SPACE), from each map.bin (gallery_sky_scan) */
 static float gallery_sky_fog[MAP_COUNT][3];   /* each map's first sky's outdoor fog colour (sky tag): the MATCHING floor over its sky */
 static int gallery_entry = -1;             /* the catalog entry on show */
 static int gallery_force_map = -1;         /* gallery_load_entry: the map a gallery.pak entry opens (a backdrop of another map), -1 the current one */
+/* HALO 2: OLD MOMBASA (gallery.h GALLERY_BACK_H2): /cd/gallery_h2sky.bin ("DCSK", tools/assets/export_h2_sky.py) loaded into gsky with its own textures while it is
+ * the backdrop, freed when another is picked. Not OpenCE (a Halo 2 asset, the user's unlock reward). */
+#define GSKY_H2 1000                       /* gsky.sky / sky_index while the Halo 2 sky is in gsky */
+#define GALLERY_H2_TEXTURES 8
+static int gallery_h2sky_present;          /* the file is on the disc and parsed once */
+static pvr_ptr_t gallery_h2_tex[GALLERY_H2_TEXTURES];
+static float gallery_h2_colour[3];         /* the first texture's mean colour: the MATCHING floor over it */
 static gallery_spin_t gallery_spin;         /* gallery.h D-PAD TURN */
 /* The D-Pad direction on the pad: -1 left, 1 right, 0 none or both. */
 static int gallery_dpad_dir(unsigned pad) { return ((pad >> PAD_DRIGHT) & 1u) - ((pad >> PAD_DLEFT) & 1u); }
@@ -19452,9 +19461,11 @@ static pvr_poly_hdr_t gallery_grey_header; /* the grey ramp: untextured, opaque 
 /* The width of a hud_small_text line (the menu font's, main.c text_width). */
 static float gallery_small_width(const char *s) { return font_ready() ? (float)font_width(FONT_SMALL, s) : 8.0f * (float)strlen(s); }
 
+static void gallery_h2sky_free(void);
 /* Frees what the gallery holds of the open map (models, textures, the pak index, the backdrops). */
 static void gallery_close_map(void) {
     render_drain();   /* the TA may still read the textures */
+    gallery_h2sky_free();   /* before unload_assets drops gsky: these textures are the viewer's own */
     unload_assets();
     free(gallery_clips);   /* the clip list belongs to the model unload_assets frees */
     gallery_clips = NULL;
@@ -19581,6 +19592,105 @@ static void gallery_usable_update(void) {
     gallery_usable = 0;
     for (unsigned m = 0; m < MAP_COUNT; m++)
         if (maps >> m & 1u) gallery_usable |= 1u << (m == MAP_A10 ? GALLERY_BACK_SPACE : GALLERY_BACK_SKY + m);
+    if (gallery_h2sky_present && gallery_unlocks && (*gallery_unlocks & MENU_UNLOCK_H2_CHIEF)) gallery_usable |= 1u << GALLERY_BACK_H2;
+}
+
+/* The Halo 2 sky's textures go (and gsky with them when it holds that sky). */
+static void gallery_h2sky_free(void) {
+    if (gsky.sky == GSKY_H2) gsky_free();
+    for (int i = 0; i < GALLERY_H2_TEXTURES; i++) if (gallery_h2_tex[i]) { pvr_mem_free(gallery_h2_tex[i]); gallery_h2_tex[i] = NULL; }
+}
+
+/* gallery_h2sky.bin into gsky: "DCSK" | version 1 | textures (<= 8) | parts (<= 16); per texture w, h, format (0 ARGB4444, 1 RGB565), w x h non-twiddled texels;
+ * per part texture, blend (0 opaque, 1 additive, 3 alpha), vertex count, index count, then x y z u v floats (unit sphere, Halo axes) and u16 triangle indices.
+ * 0 ok; -1 (the backdrop leaves the list). The caller has drained the TA. */
+static int gallery_h2sky_load(void) {
+    gallery_h2sky_free();
+    gsky_free();
+    memset(gsky_ta_on, 0, sizeof(gsky_ta_on));
+    FILE *f = fopen("/cd/gallery_h2sky.bin", "rb");
+    uint32_t head[4], tex_w[GALLERY_H2_TEXTURES], tex_h[GALLERY_H2_TEXTURES], tex_fmt[GALLERY_H2_TEXTURES];
+    if (!f || fread(head, 1, sizeof(head), f) != sizeof(head) || memcmp(head, "DCSK", 4) || head[1] != 1 || !head[2] || head[2] > GALLERY_H2_TEXTURES ||
+        !head[3] || head[3] > 16 || head[3] > GSKY_MAX_PARTS) goto bad;
+    for (uint32_t i = 0; i < head[2]; i++) {
+        uint32_t d[3];
+        if (fread(d, 1, sizeof(d), f) != sizeof(d) || d[0] < 8 || d[1] < 8 || d[0] > 512 || d[1] > 512 || (d[0] & (d[0] - 1)) || (d[1] & (d[1] - 1)) || d[2] > 1) goto bad;
+        const size_t bytes = (size_t)d[0] * d[1] * 2;
+        uint16_t *px = memalign(32, bytes);
+        if (!px || fread(px, 1, bytes, f) != bytes) { free(px); goto bad; }
+        if (i == 0) {   /* the mean colour of the first (the dome's) texture */
+            float sum[3] = { 0, 0, 0 };
+            for (size_t k = 0; k < bytes / 2; k++) {
+                const uint16_t t = px[k];
+                if (d[2]) { sum[0] += (float)(t >> 11) / 31.0f; sum[1] += (float)(t >> 5 & 63u) / 63.0f; sum[2] += (float)(t & 31u) / 31.0f; }
+                else { sum[0] += (float)(t >> 8 & 15u) / 15.0f; sum[1] += (float)(t >> 4 & 15u) / 15.0f; sum[2] += (float)(t & 15u) / 15.0f; }
+            }
+            for (int c = 0; c < 3; c++) gallery_h2_colour[c] = sum[c] / (float)(bytes / 2);
+        }
+        gallery_h2_tex[i] = pvr_mem_malloc(bytes);
+        if (gallery_h2_tex[i]) pvr_txr_load(px, gallery_h2_tex[i], bytes);
+        free(px);
+        if (!gallery_h2_tex[i]) { printf("GALLERY h2 sky: no VRAM for a %lux%lu texture\n", (unsigned long)d[0], (unsigned long)d[1]); goto bad; }
+        tex_w[i] = d[0]; tex_h[i] = d[1]; tex_fmt[i] = d[2];
+    }
+    {
+        const long parts_at = ftell(f);
+        uint32_t nv = 0, ni = 0;
+        for (uint32_t p = 0; p < head[3]; p++) {   /* the totals first, to size gsky */
+            uint32_t d[4];
+            if (fread(d, 1, sizeof(d), f) != sizeof(d) || d[0] >= head[2] || (d[1] != 0 && d[1] != 1 && d[1] != 3) || !d[2] || d[3] % 3 || nv + d[2] > 65535 || ni + d[3] > 65535) goto bad;
+            nv += d[2]; ni += d[3];
+            if (fseek(f, (long)(d[2] * 20 + d[3] * 2), SEEK_CUR)) goto bad;
+        }
+        gsky.v = malloc(nv * sizeof(*gsky.v));
+        gsky.xv = malloc(nv * sizeof(*gsky.xv));
+        gsky.idx = malloc((ni ? ni : 1) * sizeof(*gsky.idx));
+        if (!gsky.v || !gsky.xv || !gsky.idx || fseek(f, parts_at, SEEK_SET)) goto bad;
+        nv = ni = 0;
+        for (uint32_t p = 0; p < head[3]; p++) {
+            uint32_t d[4];
+            if (fread(d, 1, sizeof(d), f) != sizeof(d)) goto bad;
+            gsky_part_t *gp = &gsky.part[gsky.np];
+            pvr_poly_cxt_t c;
+            pvr_poly_cxt_txr(&c, d[1] ? PVR_LIST_TR_POLY : PVR_LIST_OP_POLY, (tex_fmt[d[0]] ? PVR_TXRFMT_RGB565 : PVR_TXRFMT_ARGB4444) | PVR_TXRFMT_NONTWIDDLED,
+                             (int)tex_w[d[0]], (int)tex_h[d[0]], gallery_h2_tex[d[0]], PVR_FILTER_BILINEAR);
+            c.gen.culling = PVR_CULLING_NONE;
+            if (d[1]) c.depth.write = PVR_DEPTHWRITE_DISABLE;
+            if (d[1] == 1) { c.blend.src = PVR_BLEND_ONE; c.blend.dst = PVR_BLEND_ONE; }
+            pvr_poly_compile(&gp->hdr, &c);
+            gp->entry = -1;
+            gp->blended = d[1] != 0;
+            gp->sheen = 0;
+            gp->slide = 0.0f;
+            gp->v0 = (uint16_t)nv; gp->vn = (uint16_t)d[2];
+            gp->first = (uint16_t)ni;
+            for (uint32_t i = 0; i < d[2]; i++) {
+                float v[5];
+                if (fread(v, 1, sizeof(v), f) != sizeof(v)) goto bad;
+                for (int k = 0; k < 5; k++) gsky.v[nv + i][k] = v[k];
+                gsky.v[nv + i][5] = gsky.v[nv + i][6] = gsky.v[nv + i][7] = 1.0f;
+            }
+            for (uint32_t i = 0; i < d[3]; i++) {
+                uint16_t x;
+                if (fread(&x, 1, 2, f) != 2 || x >= d[2]) goto bad;
+                gsky.idx[ni + i] = (uint16_t)(nv + x);
+            }
+            gp->count = (uint16_t)d[3];
+            nv += d[2]; ni += d[3];
+            gsky.np++;
+        }
+        gsky.nv = (uint16_t)nv; gsky.ni = (uint16_t)ni;
+    }
+    fclose(f);
+    gsky.sky = GSKY_H2;
+    printf("GALLERY h2 sky: %u parts %u verts %u tris, %lu KB VRAM free\n", (unsigned)gsky.np, (unsigned)gsky.nv, (unsigned)gsky.ni / 3u, (unsigned long)(pvr_mem_available() / 1024));
+    return 0;
+bad:
+    if (f) fclose(f);
+    printf("GALLERY h2 sky: /cd/gallery_h2sky.bin did not load\n");
+    gallery_h2sky_free();
+    gsky_free();
+    return -1;
 }
 
 /* The backdrops of the open map, once: a10's space (its sky meshes and tags) or the map's first sky model (gsky). One that does not load leaves the list. */
@@ -19696,6 +19806,7 @@ static int gallery_load_entry(unsigned index) {
     gallery_ui.variants = 0;
     gallery_has_bump = row ? (row->flags & GALLERY_ROW_BUMP) != 0 : 0;
     gallery_has_detail = row ? (row->flags & GALLERY_ROW_DETAIL) != 0 : 0;
+    gallery_chest = gallery_entry_has_chest(index);
     gallery_detail = GALLERY_DETAIL_DEFAULT;
     gallery_bump_on = 1;
     gallery_ui.has_bump = gallery_has_bump;
@@ -20081,9 +20192,10 @@ static void gallery_floor_draw(int back) {
         const int sky = gallery_back_needs(back);
         float base[3];
         if (sky >= 0) gallery_floor_match(gallery_sky_fog[sky], base);
+        else if (back == GALLERY_BACK_H2) gallery_floor_match(gallery_h2_colour, base);
         else memcpy(base, rim, sizeof(base));
         for (int c = 0; c < 3; c++) { mid[c] = base[c] * grey * (1.0f / 0.8f); if (mid[c] > 1.0f) mid[c] = 1.0f; }
-        if (sky >= 0) for (int c = 0; c < 3; c++) rim[c] = base[c] * 0.6f;   /* a gradient keeps its horizon at the rim */
+        if (sky >= 0 || back == GALLERY_BACK_H2) for (int c = 0; c < 3; c++) rim[c] = base[c] * 0.6f;   /* a gradient keeps its horizon at the rim */
     }
     float ring[2][GALLERY_FLOOR_SEGMENTS][XF_STRIDE];
     for (int s = 0; s < GALLERY_FLOOR_SEGMENTS; s++) {
@@ -20120,6 +20232,11 @@ static void gallery_floor_draw(int back) {
 
 /* The backdrop: its opaque part (translucent 0) and its additive layers (1). */
 static void gallery_backdrop_draw(int back, int translucent) {
+    if (back == GALLERY_BACK_H2 && gsky.sky == GSKY_H2) {   /* the Halo 2 sky (gallery_h2sky_load): gsky's own path, camera rotation only */
+        sky_index = GSKY_H2;
+        gsky_draw(translucent);
+        return;
+    }
     if (back == GALLERY_BACK_SPACE && map_current() == MAP_A10) {
         sky_index = 1;   /* sky_x10, the exterior's */
         if (!translucent) draw_space_backdrop();
@@ -20427,7 +20544,13 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
                 else val = gallery_bump_on ? "< ON >" : "< OFF >";
                 break;
             case GUI_ROW_DETAIL: label_text = "DETAIL"; snprintf(value, sizeof(value), "< %s >", gallery_detail_names[gallery_detail]); break;
-            case GUI_ROW_AGE: { char age_text[16]; label_text = "CHEST"; gallery_age_text(gallery_age, age_text, sizeof(age_text)); snprintf(value, sizeof(value), "< %s >", age_text); } break;
+            case GUI_ROW_AGE: {
+                char age_text[16];
+                label_text = "CHEST";
+                if (!gallery_chest) { val = "CORTANA ONLY"; dim = 1; break; }   /* the spring is hers: greyed on every other model */
+                gallery_age_text(gallery_age, age_text, sizeof(age_text));
+                snprintf(value, sizeof(value), "< %s >", age_text);
+            } break;
             case GUI_ROW_COLOUR: label_text = "COLOUR"; snprintf(value, sizeof(value), "< %s >", gallery_var_count ? gallery_vars[gallery_var_cur].name : "-"); break;
             case GUI_ROW_MUSIC: label_text = "MUSIC"; { const char *t = audio_music_track_name(audio_music_track()); snprintf(value, sizeof(value), "< %s >", t ? t : "-"); } break;
             case GUI_ROW_CAMERA: label_text = "RESET CAMERA"; val = ""; break;
@@ -20528,7 +20651,7 @@ static uint16_t gallery_disc_maps(void) {
     return mask;
 }
 
-int level_gallery(const controls_t *controls, const video_t *video) {
+int level_gallery(const controls_t *controls, const video_t *video, int *unlocks) {
     if (!GALLERY_MODE) return 0;
     printf("GALLERY enter: %lu KB RAM free (the music's 256 KB read-ahead ring is already taken from it), %lu KB VRAM free\n", (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
     audio_music_stats_reset("GALLERY");
@@ -20594,6 +20717,14 @@ int level_gallery(const controls_t *controls, const video_t *video) {
     vmu_buttons_begin();
     gallery_disc = gallery_disc_maps();
     gallery_sky_scan();
+    gallery_unlocks = unlocks;
+    {   /* the Halo 2 sky on this disc: the header only, the rest loads when it is picked */
+        FILE *h2 = fopen("/cd/gallery_h2sky.bin", "rb");
+        char magic[4];
+        gallery_h2sky_present = h2 && fread(magic, 1, 4, h2) == 4 && !memcmp(magic, "DCSK", 4);
+        if (h2) fclose(h2);
+    }
+    audio_music_hide(unlocks && (*unlocks & MENU_UNLOCK_H2_CHIEF) ? 0u : 1u << AUDIO_TRACK_H2_THEME);
     gallery_entry = -1;
     gallery_pak_open();
     gallery_note[0] = 0;
@@ -20602,7 +20733,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
     unsigned count = gallery_tab_entries(tab, sub, list, GALLERY_TAB_MAX);
     int picker = 1, back = GALLERY_BACK_GREY;
     gallery_ui_reset(&gallery_ui);
-    gallery_egg_revealed = 0;   /* the Halo 2 Chief row is blank again on every visit */
+    gallery_egg_revealed = unlocks && (*unlocks & MENU_UNLOCK_H2_CHIEF);   /* found once: named for good (HALOCFG), else blank until the first A */
     const char *label = "";
     if (gallery_load_entry(list[0]) == 0) label = gallery_catalog[list[0]].label;
     controls_state_t cstate;
@@ -20658,7 +20789,12 @@ int level_gallery(const controls_t *controls, const video_t *video) {
             if (count && (menu_edge & INPUT_UP)) row = (row + count - 1) % count;
             if (count && (menu_edge & INPUT_DOWN)) row = (row + 1) % count;
             if (count && (menu_edge & INPUT_ACCEPT)) {   /* A / START: view it */
-                if (gallery_entry_is_egg(list[row])) gallery_egg_revealed = 1;   /* the first A names him */
+                if (gallery_entry_is_egg(list[row]) && !gallery_egg_revealed) {   /* the first A names him, for good: the song and the Halo 2 sky come with him */
+                    gallery_egg_revealed = 1;
+                    if (unlocks) *unlocks |= MENU_UNLOCK_H2_CHIEF;   /* main.c saves it */
+                    audio_music_hide(0);
+                    gallery_usable_update();
+                }
                 if (gallery_load_entry(list[row]) == 0) {
                     label = gallery_catalog[list[row]].label;
                     picker = 0;
@@ -20701,7 +20837,8 @@ int level_gallery(const controls_t *controls, const video_t *video) {
                             shadow_options_set(video_shadow_order[gallery_shadow]);
                         }
                         break;
-                    case GUI_AGE:   /* the chest spring's AGE, live (f2's jig_set_age): the step is 1, 5 after 0.7 s held; A toggles OFF / 30 */
+                    case GUI_AGE:   /* the chest spring's AGE, live (f2's jig_set_age): the step is 1, 5 after 0.7 s held; A toggles OFF / 30; Cortana only */
+                        if (!gallery_chest) break;
                         gallery_age = gallery_age_next(gallery_age, ev.value, gallery_age_step(lr_held_ms));
                         jig_set_age(gallery_age);
                         break;
@@ -20759,6 +20896,15 @@ int level_gallery(const controls_t *controls, const video_t *video) {
                 vmu_bio_set(bio ? bio : want, now);
             }
             vmu_bio_tick(now);
+        }
+        if (back == GALLERY_BACK_H2 && gsky.sky != GSKY_H2) {   /* the Halo 2 sky is picked: in (a few hundred KB from the disc) */
+            render_drain();
+            if (gallery_h2sky_load() < 0) { gallery_h2sky_present = 0; gallery_usable_update(); back = GALLERY_BACK_GREY; }
+            last = timer_ms_gettime64();
+        } else if (back != GALLERY_BACK_H2 && gsky.sky == GSKY_H2) {   /* ... and out: its VRAM back, the map's own sky again */
+            render_drain();
+            gallery_h2sky_free();
+            if (map_current() != MAP_A10 && map_data()->sky_count) gsky_load(0);
         }
         {   /* a backdrop of another map: that map opens under the same entry once the choice has rested 0.6 s (cycling past skies loads nothing) */
             static int back_last = -1;

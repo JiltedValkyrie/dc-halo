@@ -241,6 +241,11 @@ playing when you go back to the menu.
   SILENT CARTOGRAPHER; disc 2: KEYES, THE MAW), then nine gradients. Picking another map's sky loads that map under the model (a short
   loading screen after the choice rests 0.6 s). FLOOR: MATCHING (the backdrop's colour; the default), WHITE or OFF.
 - B goes back to the model list, and B there leaves.
+- The hidden Halo 2 Master Chief unlocks two more things the first time you find him (the first A on his blank row): the song HALO 2 THEME
+  (the Halo 2 main menu music, 5 min 47 s, MORE > MUSIC) and the backdrop HALO 2: OLD MOMBASA (the New Mombasa skyline and the space tether
+  from Halo 2's Old Mombasa level). He and both stay unlocked for good: the unlock is saved with your settings on the VMU (byte 321 of
+  HALOCFG). Both come from your own Halo 2 disc at build time.
+- CHEST (MORE) works on Cortana only; every other model shows it greyed.
 - VMU 1 reads PUSH Y TO TOGGLE HUD and any other VMU shows the Halo screen; the SWITCH WEAPON button (Y) hides or shows the HUD, and so does the VMU's own A or B button when you can reach it (not on a VMU docked in a standard pad). Each VMU shows what it
   showed before when you leave.
 - Cost: no extra disc space (it reads the maps' own model and texture files); one model is in memory at a time.

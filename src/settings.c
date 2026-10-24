@@ -227,14 +227,16 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[VIDEO_MORE_AT + 13] = (uint8_t)m->video.reflection_distance;
     out[VIDEO_MORE_AT + 14] = (uint8_t)m->video.object_distance;
     out[VIDEO_MORE_AT + 15] = (uint8_t)((m->video.armour_detail != 0) | (m->video.frame_rate != 0) << 7);
-    out[SETTINGS_SIZE_V35] = (uint8_t)(m->video.age < 0 ? 0 : m->video.age > VIDEO_AGE_MAX ? VIDEO_AGE_MAX : m->video.age);   /* v38: AGE */   /* bit 0 ARMOUR DETAIL, bits 1-2 CHEST MOTION (v35; bit 1 on / off in v30-34), bit 7 FRAME RATE UNCAPPED (v34) */
+    out[SETTINGS_SIZE_V35] = (uint8_t)(m->video.age < 0 ? 0 : m->video.age > VIDEO_AGE_MAX ? VIDEO_AGE_MAX : m->video.age);   /* v38: AGE */
+    out[SETTINGS_SIZE_V38] = (uint8_t)m->unlocks;   /* the unlocks (MENU_UNLOCK_*), byte 321, no version step */   /* bit 0 ARMOUR DETAIL, bits 1-2 CHEST MOTION (v35; bit 1 on / off in v30-34), bit 7 FRAME RATE UNCAPPED (v34) */
 }
 
 int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     if (!data || size < 16 || memcmp(data, "HALO", 4) || data[4] < 1 || data[4] > VERSION)
         return -1;
     int version = data[4];
-    if (version >= 2 && size < (version >= 38 ? (size_t)SETTINGS_SIZE : (size_t)SETTINGS_SIZE_V35)) return -1;   /* versions 2 to 4 share the 320 byte blob */
+    if (version >= 2 && size < (version >= 38 ? (size_t)SETTINGS_SIZE_V38 : (size_t)SETTINGS_SIZE_V35)) return -1;   /* versions 2 to 4 share the 320 byte blob */
+    m->unlocks = size >= SETTINGS_SIZE ? data[SETTINGS_SIZE_V38] : 0;   /* a save from before the byte: nothing found yet */
     m->music_enabled = data[5];
     m->music_volume = data[6];
     m->effects_enabled = data[7];

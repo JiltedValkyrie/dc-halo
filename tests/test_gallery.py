@@ -128,8 +128,13 @@ class AnimationTests(unittest.TestCase):
         self.assertIn("gallery_entry_label(list[i], gallery_egg_revealed)", picker)
         self.assertIn("gallery_entry_is_egg(list[i]) && !gallery_egg_revealed", picker)
         gallery = function("level_gallery")
-        self.assertIn("if (gallery_entry_is_egg(list[row])) gallery_egg_revealed = 1;", gallery)
-        self.assertIn("gallery_egg_revealed = 0;", gallery)   # blank again on every visit; a RAM flag, never saved
+        self.assertIn("if (gallery_entry_is_egg(list[row]) && !gallery_egg_revealed) {", gallery)
+        # found once, kept for good (user 2026-10-23): the unlock bit in HALOCFG, the song and the Halo 2 sky come with him
+        self.assertIn("gallery_egg_revealed = unlocks && (*unlocks & MENU_UNLOCK_H2_CHIEF);", gallery)
+        self.assertIn("*unlocks |= MENU_UNLOCK_H2_CHIEF;", gallery)
+        self.assertIn("audio_music_hide(unlocks && (*unlocks & MENU_UNLOCK_H2_CHIEF) ? 0u : 1u << AUDIO_TRACK_H2_THEME);", gallery)
+        self.assertIn("gallery_usable |= 1u << GALLERY_BACK_H2;", function("gallery_usable_update"))
+        self.assertIn("MENU_UNLOCK_H2_CHIEF", function("gallery_usable_update"))
         self.assertIn("gallery_entry_label(list[row], gallery_egg_revealed)", gallery)   # the VMU does not say his name before the A
         self.assertNotIn("gallery_egg_revealed", (ROOT / "src/settings.c").read_text(encoding="utf-8"))
 
@@ -571,7 +576,8 @@ class WiringTests(unittest.TestCase):
         self.assertIn("if (m->campaign_active) return MENU_SILENT;", menu_c)
         main_c = (ROOT / "src/main.c").read_text(encoding="utf-8")
         self.assertIn('"DREAMCAST MAGIC"', (ROOT / "src/menu_draw.c").read_text(encoding="utf-8"))   # the main menu row label, drawn by menu_draw.c
-        self.assertIn("level_gallery(&menu.controls,&menu.video);", main_c)
+        self.assertIn("level_gallery(&menu.controls,&menu.video,&menu.unlocks);", main_c)
+        self.assertIn("if(menu.unlocks!=unlocks_before) menu.dirty=1;", main_c)
 
 
 class DocsTests(unittest.TestCase):

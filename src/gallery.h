@@ -101,6 +101,8 @@ static const gallery_entry_t gallery_catalog[] = {
 #define GALLERY_EGG_TAG "characters\\masterchief_h2\\masterchief_h2"
 /* The easter egg row: its label is blank (and its value empty) until it is revealed; revealed = the first A on it, kept in RAM until she leaves DREAMCAST MAGIC. */
 static inline int gallery_entry_is_egg(unsigned index) { return index < GALLERY_ENTRIES && !strcmp(gallery_catalog[index].tag, GALLERY_EGG_TAG); }
+/* The CHEST row (AGE) works on Cortana only (the chest spring is hers): greyed for every other model (user 2026-10-23). */
+static inline int gallery_entry_has_chest(unsigned index) { return index < GALLERY_ENTRIES && !strcmp(gallery_catalog[index].tag, "characters\\cortana\\cortana"); }
 static inline const char *gallery_entry_label(unsigned index, int revealed) { return gallery_entry_is_egg(index) && !revealed ? "" : gallery_catalog[index].label; }
 #define GALLERY_TAB_MAX 16   /* the most entries one tab (or ENEMY sub-tab) has, with room */
 
@@ -534,11 +536,12 @@ static inline uint32_t gallery_mode2_bias(uint32_t mode2, unsigned bias) { retur
  * colours, top, horizon and bottom, with the horizon at a fraction of the screen height; the floor's rim fades to the horizon colour. GREY is the viewer's
  * first ramp (its horizon is the average, at the middle: the plain linear ramp it always was). */
 #define GALLERY_SKY_MAPS 10   /* MAP_COUNT (level.c asserts it): GALLERY_BACK_SKY + map is that map's sky */
-enum { GALLERY_BACK_SPACE, GALLERY_BACK_SKY, GALLERY_BACK_DARK_GREY = GALLERY_BACK_SKY + GALLERY_SKY_MAPS, GALLERY_BACK_GREY, GALLERY_BACK_BRICK_RED, GALLERY_BACK_DEEP_BLUE, GALLERY_BACK_FOREST,
+/* GALLERY_BACK_H2: Halo 2's Old Mombasa sky (gallery_h2sky.bin, tools/assets/export_h2_sky.py from the user's own Halo 2 disc), offered once the Halo 2 Chief is found (MENU_UNLOCK_H2_CHIEF). */
+enum { GALLERY_BACK_SPACE, GALLERY_BACK_SKY, GALLERY_BACK_H2 = GALLERY_BACK_SKY + GALLERY_SKY_MAPS, GALLERY_BACK_DARK_GREY, GALLERY_BACK_GREY, GALLERY_BACK_BRICK_RED, GALLERY_BACK_DEEP_BLUE, GALLERY_BACK_FOREST,
        GALLERY_BACK_COPPER, GALLERY_BACK_DUSK, GALLERY_BACK_TEAL, GALLERY_BACK_STUDIO, GALLERY_BACKS };
 static const char *const gallery_back_names[GALLERY_BACKS] = { "PILLAR OF AUTUMN SPACE",
                                                                 "PILLAR OF AUTUMN", "HALO", "TRUTH AND RECONCILIATION", "SILENT CARTOGRAPHER", "CONTROL ROOM",
-                                                                "343 GUILTY SPARK", "THE LIBRARY", "TWO BETRAYALS", "KEYES", "THE MAW", "DARK GREY", "GREY", "BRICK RED", "DEEP BLUE", "FOREST GREEN",
+                                                                "343 GUILTY SPARK", "THE LIBRARY", "TWO BETRAYALS", "KEYES", "THE MAW", "HALO 2: OLD MOMBASA", "DARK GREY", "GREY", "BRICK RED", "DEEP BLUE", "FOREST GREEN",
                                                                 "WARM COPPER", "PURPLE DUSK", "STEEL TEAL", "WHITE STUDIO" };
 typedef struct { uint32_t top, horizon, bottom; float horizon_at; } gallery_gradient_t;   /* 0xRRGGBB; horizon_at: fraction of the height from the top */
 static const gallery_gradient_t gallery_gradients[GALLERY_BACKS] = {

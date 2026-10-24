@@ -6,7 +6,9 @@
 #include <stdint.h>
 #include "menu.h"
 
-#define SETTINGS_SIZE 321   /* versions 2 to 37: 320 bytes (3 adds the video options at byte 304); version 38 adds byte 320 (AGE); version 1 saves were the first 16 bytes */
+#define SETTINGS_SIZE 322   /* versions 2 to 37: 320 bytes (3 adds the video options at byte 304); version 38 adds byte 320 (AGE), then byte 321 (the unlocks, 2026-10-23,
+                             * no version step: a 321 byte v38 save reads no unlocks, an older build reads a 322 byte save and ignores the byte); version 1 saves were the first 16 bytes */
+#define SETTINGS_SIZE_V38 321
 #define SETTINGS_SIZE_V35 320
 
 /* Pure (host-testable) serialisation. unpack returns 0 and fills the persistent fields of *m, or -1 and leaves *m alone
