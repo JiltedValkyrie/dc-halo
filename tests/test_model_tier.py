@@ -52,8 +52,10 @@ class RuleTests(unittest.TestCase):
         self.assertIn("const unsigned tier = johnson_high && m->tier.rows ? MODEL_TIER_FIDELITY : (cinema_mode || cinematic_on) && m->chief\n            ? model_tier_cinematic(&m->tier, hero_tier, focal, pl->scale,", body)
         self.assertIn("fwd_axis[2])), pl->movie_star || (cinematic_on && !cinema_mode))\n            : hero_tier;", body)   # an in-level cutscene: the Chief is its star (user 2026-10-21)
         self.assertIn("const unsigned tier = johnson_high && m->tier.rows ? MODEL_TIER_FIDELITY", body)
-        self.assertLess(body.index("draw_tier = tier;"), body.index("draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);"))
-        self.assertIn("q->tier = (uint8_t)tier;", body)   # the detail layer lies on the same geometry
+        self.assertLess(body.index("draw_tier = drawn_tier;"), body.index("draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);"))
+        self.assertIn("q->tier = (uint8_t)drawn_tier;", body)   # the detail layer lies on the same geometry
+        # the Chief seated in a gameplay vehicle or dead: Halo's low; cutscenes keep their pick (user ruling 2026-10-24)
+        self.assertIn("const unsigned drawn_tier = model_tier_rider(tier, m->chief && (pl->seated || pl->corpse), cinema_mode || cinematic_on);", body)
         start = LEVEL.index("static void draw_model_detail(")
         self.assertIn("draw_tier = q->tier;", LEVEL[start:LEVEL.index("\n}\n", start)])
         self.assertIn("draw_tier = hero_tier;", LEVEL[LEVEL.index("static void video_apply_options("):])

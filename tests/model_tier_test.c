@@ -44,6 +44,12 @@ int main(void) {
     CHECK(model_tier_table(blob, sizeof(blob), 2).rows == NULL);       /* inside the header */
     CHECK(model_tier_table(blob, 90, 2).rows == NULL);                 /* blob shorter than the header */
 
+    /* the Chief riding a gameplay vehicle or dead: Halo's low at every setting; a cinematic keeps its pick (user ruling 2026-10-24) */
+    CHECK(model_tier_rider(MODEL_TIER_XTREME, 1, 0) == MODEL_TIER_PERFORMANCE);
+    CHECK(model_tier_rider(MODEL_TIER_BALANCED, 1, 0) == MODEL_TIER_PERFORMANCE);
+    CHECK(model_tier_rider(MODEL_TIER_FIDELITY, 1, 1) == MODEL_TIER_FIDELITY);
+    CHECK(model_tier_rider(MODEL_TIER_FIDELITY, 0, 0) == MODEL_TIER_FIDELITY);
+
     /* Chief table (Halo LODs, three per row): far_pixels 50, radius 0.45, one permutation: balanced 2, fidelity 3, xtreme 4 */
     memset(blob, 0, sizeof(blob));
     put32(blob, 88, 128); put32(blob, 92, 1u | 3u << 16);

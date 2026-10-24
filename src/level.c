@@ -9625,7 +9625,9 @@ static void draw_models(int translucent) {
                                    shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
                                                 shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2])), pl->movie_star || (cinematic_on && !cinema_mode))
             : hero_tier;
-        draw_tier = tier;
+        /* the Chief seated in a gameplay vehicle or the player's death body: Halo's low (model_tier_rider, user ruling 2026-10-24); cutscenes keep the pick above */
+        const unsigned drawn_tier = model_tier_rider(tier, m->chief && (pl->seated || pl->corpse), cinema_mode || cinematic_on);
+        draw_tier = drawn_tier;
         /* a WORLD SERIES hero's own opaque parts do NOT receive its volumes (the user's boot: hard triangular holes across Keyes' face and chest: the coarse far mesh's
          * columns shading the near mesh it was cut from); they receive nothing, the soft limb shade is the self shadow. The HEDGEHOG limb prisms keep receiving (7b). */
         /* WORLD SERIES casts onto the body too (user 2026-10-23: "this will be self-cast shadow", as World Series Baseball 2K2 does; WS_SELF_CAST 0
@@ -9672,7 +9674,7 @@ static void draw_models(int translucent) {
                 model_detail_queue_t *q = &model_detail_queue[model_detail_count++];
                 q->placement = placement_order[k].i;
                 q->lod = mode == IMPOSTOR_DRAW_FAR;
-                q->tier = (uint8_t)tier;
+                q->tier = (uint8_t)drawn_tier;
                 q->skin = 0;
                 if (posed) {
                     memcpy(model_detail_skin[model_detail_skin_used], skin, (m->nodes < ANIM_MAX_NODES ? m->nodes : ANIM_MAX_NODES) * sizeof(anim_mat_t));
@@ -9691,7 +9693,7 @@ static void draw_models(int translucent) {
                 pfog_model_t *q = &pfog_model[pfog_model_count++];
                 q->placement = placement_order[k].i;
                 q->lod = mode == IMPOSTOR_DRAW_FAR;
-                q->tier = (uint8_t)tier;
+                q->tier = (uint8_t)drawn_tier;
                 q->skin = 0;
                 if (posed) {
                     memcpy(pfog_skin[pfog_skin_used], skin, (m->nodes < ANIM_MAX_NODES ? m->nodes : ANIM_MAX_NODES) * sizeof(anim_mat_t));
