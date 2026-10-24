@@ -216,7 +216,11 @@ void loading_set_banner(const char *text) { snprintf(banner,sizeof(banner),"%s",
 const char *loading_last_stage(void) { return current_stage; }
 const char *loading_last_asset(void) { return current_asset; }
 
+static void (*stage_hook)(const char *stage, const char *asset);
+void loading_set_stage_hook(void (*hook)(const char *stage, const char *asset)) { stage_hook = hook; }
+
 void loading_show(const char *stage,const char *asset) {
+    if(stage_hook && strcmp(current_stage,stage ? stage : "Loading")) stage_hook(stage ? stage : "Loading",asset ? asset : "");   /* before current_stage changes: once per stage */
     snprintf(current_stage,sizeof(current_stage),"%s",stage ? stage : "Loading");
     snprintf(current_asset,sizeof(current_asset),"%s",asset ? asset : "");
     overall_fraction(0,0);

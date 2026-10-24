@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "maps": {
+    "a30": {
+      "a30_a": ["light_grid"],
+      "a30_b": ["light_grid"]
+    }
+  }
+}

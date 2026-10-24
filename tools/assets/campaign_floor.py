@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_a10 as ba  # noqa: E402
 import fp_rigs  # noqa: E402
 import player_body  # noqa: E402
+import ram_ladder  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 BUDGET = 11 << 20   # the campaign floor's RAM budget (docs/PERF_NOTES.md: 'c40_b has 1,326 B of headroom (10.999 MiB of 11.0)')
@@ -71,6 +72,7 @@ def floors(name, anims_path=None, root=None):
     vehcoll = vehicle_collision_bytes(src)   # the ship hulls (VEHICLES B): per map, loaded with vehicles.bin
     proxies = proxy_rows(src)   # src/level.c shadow_proxy_attach: one resident row (2.4 KB) per character model the BSP loads
     out = {}
+    ladder = ram_ladder.load()   # tools/assets/ram_ladder.json: the steps a tight BSP takes by data (docs/plans/RAM_DEGRADE_LADDER.md)
     with apath.open("rb") as stream:
         for bsp_index, bsp in enumerate(json.loads((src / "bsp" / "bsp_index.json").read_text(encoding="utf-8"))):
             area = src / "bsp" / bsp
@@ -86,14 +88,14 @@ def floors(name, anims_path=None, root=None):
             anim_bytes = ba.graph_bytes(anims, set(graphs))
             bsp_bytes = area.with_suffix(".dcb").stat().st_size
             collision = area.with_suffix(".dcc").stat().st_size
-            light = area.with_suffix(".dcl").stat().st_size if area.with_suffix(".dcl").exists() else 0
+            light = area.with_suffix(".dcl").stat().st_size if area.with_suffix(".dcl").exists() and ".dcl" not in ram_ladder.skipped_suffixes(name, bsp, ladder) else 0   # a ladder step keeps it off the disc
             proxy = sum(size for tag, size in proxies.items() if tag in needed)
             objects = ba.object_mover_bytes(src / "campaign")   # the scenery's collision features (objfeat.pak, K2-C2): per map, loaded with it
             mover = ba.mover_bytes(area)   # the OpenCE biped mover of this BSP (the player and the actors walk on it): .dcm + decode caches + the shared scratch (build_a10.MOVER_*)
             out[bsp] = dict(models=len(needed), model_bytes=model_bytes, graphs=len(graphs), anim_bytes=anim_bytes, body_bytes=body_share,
                             per_graph={g & 0x7FFFFFFF: ba.graph_bytes(anims, {g}) for g in graphs},
                             bsp_bytes=bsp_bytes, collision_bytes=collision, light_bytes=light, mover_bytes=mover, object_bytes=objects, campaign_bytes=campaign_bytes,
-                            bodymesh_bytes=bodymesh, vehcoll_bytes=vehcoll, proxy_bytes=proxy,
+                            bodymesh_bytes=bodymesh, vehcoll_bytes=vehcoll, proxy_bytes=proxy, ladder=ram_ladder.steps_of(name, bsp, ladder),
                             floor=bsp_bytes + collision + light + mover + objects + model_bytes + anim_bytes + campaign_bytes + bodymesh + vehcoll + proxy)
     return out
 
@@ -144,7 +146,7 @@ def main(argv):
         for bsp, a in floors(name, args.anims).items():
             print(f"{name} {bsp:14} models {a['models']:3} {a['model_bytes'] / 1048576:5.2f} MiB  graphs {a['graphs']:2} {a['anim_bytes'] / 1048576:5.2f} MiB"
                   f"  (body {a['body_bytes'] / 1048576:.2f})  floor {a['floor'] / 1048576:5.2f} MiB"
-                  f"  (shadow proxies {a['proxy_bytes']:6d} B)  headroom {BUDGET - a['floor']:8d} B")
+                  f"  (shadow proxies {a['proxy_bytes']:6d} B)  headroom {BUDGET - a['floor']:8d} B" + (f"  ladder {','.join(a['ladder'])}" if a["ladder"] else ""))
 
 
 if __name__ == "__main__":

@@ -92,6 +92,7 @@
 #include "font.h"
 #include "vehweapon.h"
 #include "body_mesh.h"
+#include "ram_policy.h"
 #include "actor_tint.h"
 #include "secondary_motion.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
@@ -1281,6 +1282,12 @@ static size_t sys_free_ram(void) {
     size_t heap_top=_arch_mem_top-THD_KERNEL_STACK_SIZE;
     return mi.fordblks+(heap_end<heap_top?heap_top-heap_end:0);
 }
+/* One serial row per load stage (loading_set_stage_hook): the free RAM when the stage STARTS, i.e. after the stage before it, so one boot gives every number the RAM ladder
+ * (docs/plans/RAM_DEGRADE_LADDER.md) needs: LOADRAM <free KB>, arena free <KB>, <stage>: <asset>. */
+static void load_ram_row(const char *stage,const char *asset) {
+    struct mallinfo mi=mallinfo();
+    printf("LOADRAM %lu KB free, arena free %lu KB, %s: %s\n",(unsigned long)(sys_free_ram()/1024),(unsigned long)(mi.fordblks/1024),stage,asset);
+}
 /* A campaign load step that fails without its own message names itself: the serial line with the free RAM and VRAM of the moment, and the title's text
  * (campaign_error; the first failure wins, level_campaign shows it). Before this, such a step ended on the generic "Campaign assets unavailable". */
 static void campaign_fail(const char *text) {
@@ -1383,6 +1390,7 @@ static void space_backdrop_load(void) {
 
 static int load_assets(const char *name) {
     char path[96];
+    loading_set_stage_hook(load_ram_row);
     snprintf(path, sizeof(path), "%s/bsp/%s.dcb", map_root(), name);
     loading_show("Loading level geometry",path);
     const uint64_t t_dcb = timer_us_gettime64();
@@ -4684,11 +4692,14 @@ static void load_viewmodel(FILE *pakf, const uint32_t *table, uint32_t mcount) {
  * follow-up in convert_anims. DEPARTURE (platform): any failure (no cyborg tags, no DCDA row on a map baked before it, MAX_GRAPHS,
  * allocation) leaves player_body -1 and the death plays with the camera-only dead camera, focused on the creation eye; it is logged. */
 #define PLAYER_BODY_NAME CHIEF_MODEL_NAME
-/* The death body is cosmetic.  It loads after the BSP's mandatory placement
- * models, but before the renderer allocates its per-chunk transform buffers.
- * Keep this much heap beyond the body's own model/graph rows so a tight map
- * (a30_a) cannot fail its whole level load at the last "cyborg" line. */
+/* The body is cosmetic on a map WITHOUT vehicles (the death body).  It loads after the BSP's mandatory placement
+ * models, but before the renderer allocates its per-chunk transform buffers.  There it keeps this much heap beyond the body's own
+ * model/graph rows so a tight map cannot fail its whole level load at the last "cyborg" line.
+ * On a map WITH vehicles (vehicle_ready: vehicles.bin loaded) the body is the seated driver (sync_vehicle_placements, vehicle_seats_setup):
+ * declining it makes the Chief invisible in the Warthog (a30, 2026-10-24).  There only the render buffers are reserved (ram_policy.h) and
+ * the RAM comes from the ladder steps that are optional by data (tools/assets/ram_ladder.json, docs/plans/RAM_DEGRADE_LADDER.md). */
 #define PLAYER_BODY_RAM_RESERVE (256u * 1024u)
+static int vehicle_ready;   /* a tentative definition: the vehicle state below (vehicles.bin loaded) is read by player_body_load */
 static uint32_t named_tag(const char cls[4], const char *name) {
     for (uint32_t i = 0; i < asset_tag_count(); i++) {
         const char *c = asset_tag_class(i), *n = asset_tag_name(i);
@@ -4716,10 +4727,14 @@ static void player_body_load(FILE *pakf, const uint32_t *table, uint32_t mcount)
     model_row(pakf, table, slot, 1, &body_row);
     const size_t mesh_bytes = own ? 0 : (size_t)((body_row.size + 31u) & ~31u);
     const size_t body_bytes = mesh_bytes + graph_size + damage_size;
-    const size_t body_reserve = render_buffer_bytes() + PLAYER_BODY_RAM_RESERVE;
-    if (sys_free_ram() < body_bytes + body_reserve) {
-        printf("Player body unavailable (RAM %lu KB, needs %lu KB + %lu KB reserve incl. render buffers): camera-only dead camera\n",
-               (unsigned long)(sys_free_ram() / 1024), (unsigned long)(body_bytes / 1024), (unsigned long)(body_reserve / 1024));
+    const int vehicle_map = vehicle_ready;
+    const size_t body_reserve = player_body_reserve(vehicle_map, render_buffer_bytes(), PLAYER_BODY_RAM_RESERVE);
+    printf("Player body: RAM %lu KB free, needs %lu KB + %lu KB reserve (render buffers %lu KB), %s map\n", (unsigned long)(sys_free_ram() / 1024),
+           (unsigned long)(body_bytes / 1024), (unsigned long)(body_reserve / 1024), (unsigned long)(render_buffer_bytes() / 1024), vehicle_map ? "vehicle" : "no vehicles");
+    if (!player_body_fits(vehicle_map, sys_free_ram(), body_bytes, render_buffer_bytes(), PLAYER_BODY_RAM_RESERVE)) {
+        printf("Player body unavailable (RAM %lu KB, needs %lu KB + %lu KB reserve incl. render buffers): %s\n",
+               (unsigned long)(sys_free_ram() / 1024), (unsigned long)(body_bytes / 1024), (unsigned long)(body_reserve / 1024),
+               vehicle_map ? "VEHICLE MAP: the seated Chief will not be drawn, add a ladder step for this BSP" : "camera-only dead camera");
         return;
     }
     loading_show("Loading player body", PLAYER_BODY_NAME);
