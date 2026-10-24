@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WEIGHT_TOP = 1_000_000_000   # libisofs: higher = lower block; the padding file holds INT_MAX (mkdcdisc build_cd.cpp:130)
 BOOT_FILE = "/1ST_READ.BIN"   # not in the folder: mkdcdisc adds the -e executable under this name, before it applies the sort file
 
-ROOT_FILES = ("loading.rgb565", "logo.argb", "fonts.pak", "scene.bin", "back.pcm", "cursor.pcm", "forward.pcm")
+ROOT_FILES = ("logo.argb", "fonts.pak", "scene.bin", "back.pcm", "cursor.pcm", "forward.pcm")
 ROOT_STREAMS = ("music.dat", "gallery_night.dcm", "gallery_opening.dcm", "gallery_long.dcm", "gallery_ending.dcm", "gallery_h2theme.dcm", "gallery_h2sky.bin", "gallery.pak", "credits.dcm", "credits_art.pak")   # gallery.pak: DREAMCAST MAGIC slice 2, 25-30 MB on each disc
 START_FILES = ("map.bin", "weapons.bin", "bodymesh.bin", "tagindex.bin", "shield.bin", "vehicles.bin", "vehpaths.bin")
 BSP_EXTENSIONS = (".dcb", ".dcv", ".dco", ".dcn", ".dlu", ".dcc", ".dcl", ".dyl", ".dcf", ".att", ".pl", ".dcm")

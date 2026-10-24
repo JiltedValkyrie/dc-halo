@@ -19,7 +19,7 @@ def tree(base, names):
 
 
 TABLE = [("a10", ["a10a", "a10b"]), ("b30", ["b30a", "b30b"])]
-NAMES = ["loading.rgb565", "music.dat", "fonts.pak", "extra_root.bin", "gallery_night.dcm", "scene.bin",
+NAMES = ["logo.argb", "music.dat", "fonts.pak", "extra_root.bin", "gallery_night.dcm", "scene.bin",
          "a10/map.bin", "a10/bsp/a10a.dcb", "a10/bsp/a10a.pl", "a10/bsp/a10b.dcb", "a10/models.pak", "a10/audio/s.bin", "a10/video/v.bin", "a10/odd.bin",
          "a10/bsp/zzz.dcb", "a10/sfx/sfx_play.bin", "a10/campaign/a10.dccp",
          "gallery.pak", "b30/map.bin", "b30/bsp/b30b.dcb", "b30/bsp/b30a.dcb", "b30/bitmaps.pak", "b30/tags.pak", "b30/audio/d.bin", "stray/file.bin"]
@@ -41,7 +41,7 @@ class Order(unittest.TestCase):
     def test_load_order(self):
         o = ds.order(self.tmp.name, TABLE)
         at = {p: i for i, p in enumerate(o)}
-        self.assertLess(at["/loading.rgb565"], at["/a10/map.bin"])
+        self.assertLess(at["/logo.argb"], at["/a10/map.bin"])
         self.assertLess(at["/a10/map.bin"], at["/a10/campaign/a10.dccp"])
         self.assertLess(at["/a10/campaign/a10.dccp"], at["/a10/bsp/a10a.dcb"])
         self.assertLess(at["/a10/bsp/a10a.dcb"], at["/a10/bsp/a10a.pl"])

@@ -56,7 +56,7 @@ import player_body  # noqa: E402  (the Chief's third-person body: the player cor
 import mover_files  # noqa: E402  (every BSP needs its .dcm: the OpenCE mover is not optional on a disc, K2-C3)
 
 STEPS = {
-    "loading": ["tools/assets/convert_loading.py"],
+    # "loading" (convert_loading.py: the loading art, loading.rgb565) is gone: the loading screen is a coloured gradient, no art file (user 2026-10-24)
     "fonts": ["tools/assets/convert_fonts.py"],   # fonts.pak at the disc root, needs only the map
     "bitmaps": ["tools/assets/convert_bitmaps.py"],
     "hud-sprites": ["tools/assets/export_hud_sprites.py"],   # needs bitmaps.json
