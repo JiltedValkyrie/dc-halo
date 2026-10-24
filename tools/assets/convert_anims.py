@@ -8,6 +8,12 @@ the graph's own node tree turns those into matrices, and a model node takes the 
 (interface/first_person_weapons.c model_build_remapping_table_for_animation_graph).  So the first-person gun (7 nodes) and the
 Chief's hands (37 nodes) are both just models over the weapon's graph (42 nodes): no hierarchy is baked into a model.
 
+The player's body graph (the cyborg, src/level.c player_body_load: the death body and the seated driver) is baked LEAN on every map of BODY_TRIM_MAPS (a10 keeps the whole graph):
+body_keep names the clips the port plays (the map's vehicle-seat clips, the unit damage table's death / ping clips, the idles, the cryo tube's CT-driver) and bake_graph /
+usable_index take them as `keep`, so every table of that graph (DCDA, DCWC, DCMA, DCFA, DCMC, DCVS) is indexed through the lean graph.  760 KB -> 215-390 KB a map, same clips byte for
+byte (tests/test_body_graph_trim.py).  --body-trim-safe also keeps what an actor on that graph would play (walk, airborne, crouch, fire, melee: about 100 KB more);
+--no-body-trim bakes the whole graph as before.
+
 Output: assets_build/<map>/anims.pak   'DCAP' | count | count x {key u32, offset u32, size u32} | blobs (32 byte aligned)
   key 0x80000000 | antr tag index          'DCN2' graph blob
   key model tag index                      'DCAR' model map of a biped / first-person weapon  (its graph: antr tag in the blob)
@@ -190,15 +196,16 @@ def slots_of(blob):
     return out
 
 
-def bake_graph(blob, model_nodes=None, tag_flags=False, tag_flag_clips=()):
+def bake_graph(blob, model_nodes=None, tag_flags=False, tag_flag_clips=(), keep=None):
     """antr blob -> ('DCN2' bytes, animation count, node names).  tag_flags: a vehicle graph, its overlay clips keep exactly the tag's animated nodes.
-    tag_flag_clips: antr animation indices of single overlay clips that keep the tag's flags (the biped mouth, see bake_values)."""
+    tag_flag_clips: antr animation indices of single overlay clips that keep the tag's flags (the biped mouth, see bake_values).
+    keep: antr animation indices to bake, None every clip (the player's body graph, body_keep)."""
     nodes, anims = al.load_antr(blob, model_nodes=model_nodes)
     return bake_values(nodes, anims, slots_of(blob), overlay_offsets=model_nodes is not None and not tag_flags, tag_flags=tag_flags,
-                       tag_flag_clips=tag_flag_clips)
+                       tag_flag_clips=tag_flag_clips, keep=keep)
 
 
-def bake_values(nodes, anims, source_slots=None, overlay_offsets=False, tag_flags=False, tag_flag_clips=()):
+def bake_values(nodes, anims, source_slots=None, overlay_offsets=False, tag_flags=False, tag_flag_clips=(), keep=None):
     """Bake already decoded clips, including offline cinematic retargeting.
 
     overlay_offsets (machine graphs only): an overlay clip adds its values to the node's orientation, so a node whose value is
@@ -210,11 +217,12 @@ def bake_values(nodes, anims, source_slots=None, overlay_offsets=False, tag_flag
     tag_flag_clips (biped graphs): antr animation indices of overlay clips that get the tag_flags rule alone.  The `stand` seat's mouth clip
     (stand talk, OpenCE units.c:11424-11442 overlay_animation_apply_scaled at frame 0) has ONE frame, so the change-between-frames rule
     above sees no animated node in it and the bake was an empty overlay: no mouth ever moved.  Only that clip: the other biped overlays
-    (aim-still, look, ping, fire) keep the rule they were tuned and booted with."""
+    (aim-still, look, ping, fire) keep the rule they were tuned and booted with.
+    keep: antr animation indices to bake (None: every usable clip).  A clip's `next` must be kept with it (body_keep closes the set), a dropped one reads -1."""
     nn = len(nodes)
     parents = [(-1 if p == i or p < 0 else p) for i, (_, p) in enumerate(nodes)]
     assert all(p < i for i, p in enumerate(parents)), "graph nodes are not parent-first"
-    usable = [a for a in anims if a.data is not None and a.frames > 0]
+    usable = [a for i, a in enumerate(anims) if a.data is not None and a.frames > 0 and (keep is None or i in keep)]
     new_index = {anims.index(a): i for i, a in enumerate(usable)}
     old_of = {id(a): i for i, a in enumerate(anims)}   # clip -> its antr animation index (tag_flag_clips)
     slots = [new_index.get(i, -1) if i >= 0 else -1 for i in (source_slots or [-1] * SLOTS)]
@@ -263,9 +271,9 @@ def bake_values(nodes, anims, source_slots=None, overlay_offsets=False, tag_flag
     return head + b"".join(table) + bytes(data), len(usable), [n for n, _ in nodes]
 
 
-def usable_index(anims):
-    """antr animation index -> DCN2 animation index (bake_values keeps only the clips with data, in order)."""
-    usable = [i for i, a in enumerate(anims) if a.data is not None and a.frames > 0]
+def usable_index(anims, keep=None):
+    """antr animation index -> DCN2 animation index (bake_values keeps only the clips with data, in order; `keep` narrows it the way bake_values does)."""
+    usable = [i for i, a in enumerate(anims) if a.data is not None and a.frames > 0 and (keep is None or i in keep)]
     return {old: new for new, old in enumerate(usable)}
 
 
@@ -739,6 +747,115 @@ def bake_map(antr_tag, graph_names, model_nodes, identity=False):
     return raw + b"\0" * (-len(raw) % 4), sum(1 for m in mapping if m == 255)
 
 
+BODY_TRIM_MAPS = MELEE_MAPS   # the maps whose player body graph is baked lean; a10's anims.pak stays byte-identical (tests/test_a10_pak_unchanged.py)
+CRYO_SEAT = "ct-driver"   # the cryo tube (level.c: the seated and exiting Chief of a campaign_cryo_model machine); no vehicle palette names it
+IDLE_NAMES = ("stand pistol idle", "stand rifle idle", "alert pistol idle", "alert rifle idle", "stand unarmed idle", "alert unarmed idle", "first-person idle")   # src/anim.c anim_find_idle
+
+
+def name_or_permutations(names, target):
+    """Every animation index named `target` or `target%<digits>`: a superset of what src/anim.c find_name_or_permutation can return."""
+    out = []
+    for i, n in enumerate(names):
+        if n == target:
+            out.append(i)
+        elif n.startswith(target + "%") and n[len(target) + 1:].isdigit():
+            out.append(i)
+    return out
+
+
+def related_clips(names, idle_name, action):
+    """src/anim.c anim_find_related: the clip named like the idle clip with ' idle' replaced by ' <action>' (permutations too); [] when the idle name does not end that way."""
+    at = idle_name.find(" idle")
+    if at < 0 or (idle_name[at + 5:] and idle_name[at + 5] != "%"):
+        return []
+    return name_or_permutations(names, idle_name[:at] + " " + action)
+
+
+def in_seat_clips(names, idle_name, seat):
+    """src/anim.c anim_find_in_seat: the idle clip's name with its first word (the seat) replaced."""
+    at = idle_name.find(" ")
+    return name_or_permutations(names, seat + idle_name[at:]) if at > 0 else []
+
+
+def body_keep(antr, anims, fields, clip_key_rows, index, melee, seat_labels, locomotion=False):
+    """The clips of the player's body graph the port can ever play, as antr animation indices (a set).  `index` is the FULL graph's usable_index.
+    The body (src/level.c player_body_load) is the death body and the seated driver, and any model over this graph resolves its idle / move / stance
+    clips by name and table at load (load_anims_graph):
+      1. every clip of the unit seats the map's vehicle palette names (`seat_labels`, lower case: slots and weapon classes), with or without VEHICLES, so the map can be enabled later
+         without a re-bake, and the cryo tube's CT-driver;
+      2. the unit damage table's clips, the stand seat's airborne / landing death clips and their permutation chains (bake_damage);
+      3. the idle clips: the stance rows' idle (DCWC) and the default idle (anim_find_idle), with their permutations: what `idle` / `stance_idle` point at, the pose the
+         death blends from and a placed (scripted) Chief stands in.  The cyborg is never an actor (no spawn names its model on any map, checked by
+         tests/test_body_graph_trim.py), so nothing walks, falls, crouches or fires with this graph;
+      4. the mouth clip;
+      5. the `next` closure of all of it.
+    locomotion=True (--body-trim-safe) also keeps what an actor on this graph would play: the stance rows' move / airborne clips, each idle's move-front / back / left / right and
+    crouch idle (anim_find_related / anim_find_in_seat), every clip of the fire (DCFA) and melee (DCMC) rows.
+    Everything else (turns, reloads, throws, falls, the 36 crouch / 77 stand variants nothing selects) is not baked."""
+    inv = {new: old for old, new in index.items()}
+    names = [a.name for a in anims]
+    keep = set()
+    for seat in antr["units"]:
+        if (seat["label"] or "").lower() not in seat_labels and (seat["label"] or "").lower() != CRYO_SEAT:
+            continue
+        for x in seat["animations"]:
+            keep.add(x["animation"])
+        for cls in seat["weapons"]:
+            for x in cls["animations"]:
+                keep.add(x["animation"])
+    heads = [x["animation"] for x in antr["unit damage"]] + list(stand_seat(antr))
+    keep.update(h for h in heads if h is not None)
+    _, rows = bake_stances(antr, index, airborne=melee)
+    idles = set()
+    for clips in rows.values():
+        for k, c in enumerate(clips):
+            if c >= 0 and (k == 0 or locomotion):
+                keep.add(inv[c])
+                if k == 0:
+                    idles.add(inv[c])
+    default_idle = -1
+    for n in IDLE_NAMES:
+        found = name_or_permutations(names, n)
+        if found:
+            default_idle = found[0]
+            keep.update(found)
+            break
+    if default_idle < 0:
+        default_idle = next((i for i, a in enumerate(anims) if "idle" in a.name and a.frames > 1 and a.data is not None), -1)
+    if default_idle >= 0:
+        idles.add(default_idle)
+        keep.add(default_idle)
+    for idle in (idles if locomotion else ()):
+        for action in ("move-front", "move-back", "move-left", "move-right"):
+            keep.update(related_clips(names, names[idle], action))
+        keep.update(in_seat_clips(names, names[idle], "crouch"))
+    mouth = mouth_source_clip(antr)
+    if mouth >= 0:
+        keep.add(mouth)
+    fire_blob, fire_rep = bake_fire(antr, anims, fields, index) if locomotion else (None, {"with_clips": 0})
+    if fire_rep["with_clips"]:
+        fire = read_fire(fire_blob)
+        for clips in fire["labels"].values():
+            keep.update(inv[c] for c in clips if c >= 0)
+        for clip, (nxt, _) in fire["chains"].items():
+            keep.update(inv[c] for c in (clip, nxt) if c >= 0)
+    if melee and locomotion:
+        melee_blob, melee_rep = bake_melee(antr, anims, fields, clip_key_rows, index)
+        if melee_rep["with_clips"]:
+            m = read_melee(melee_blob)
+            keep.update(inv[c] for c in m["labels"].values() if c >= 0)
+            for clip, (nxt, _, _) in m["chains"].items():
+                keep.update(inv[c] for c in (clip, nxt) if c >= 0)
+    keep = {c for c in keep if c is not None and c in index}
+    todo = list(keep)
+    while todo:   # the permutation chains: a clip's `next`
+        nxt = anims[todo.pop()].next
+        if nxt is not None and nxt in index and nxt not in keep:
+            keep.add(nxt)
+            todo.append(nxt)
+    return keep
+
+
 def actor_palette_bipeds(scn):
     """The bipd tags the scenario ACTOR palette spawns (OpenCE actors/actor_definitions.c: actv `unit` -> the bipd the actor is created
     as, units/units.c unit_new reads its model + animation graph; actor_create_for_unit.  The encounter squads name palette entries, so a
@@ -758,7 +875,8 @@ def actor_palette_bipeds(scn):
 
 def main(argv):
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
-    melee = name in MELEE_MAPS or "--melee" in argv   # the AI melee clips (DCMC): a map that ports them; every other map's pak stays as it was
+    melee = name in MELEE_MAPS or "--melee" in argv
+    trim = name in BODY_TRIM_MAPS and "--no-body-trim" not in argv   # the player's body graph lean (body_keep); --no-body-trim: the whole graph as before   # the AI melee clips (DCMC): a map that ports them; every other map's pak stays as it was
     root = ht.ROOT / "assets_build" / name
     m = ht.load_map(name)
     scn = m.find("scnr")[0].node
@@ -833,6 +951,26 @@ def main(argv):
             decoded[at] = al.load_antr(pak[at][1])[1]
         return decoded[at]
 
+    palette_labels = {(seat["label"] or "").lower() for e in scn["vehicle palette"] for seat in e["name"].tag.node["seats"] if seat["label"]} - {"stand", "crouch"}
+    keep_of = {}   # antr tag -> the clips of the player's body graph that are baked (body_keep); None: the whole graph
+
+    def keep_for(at):
+        """The player's graph of a BODY_TRIM_MAPS map is baked lean when no AI actor and no biped but the player's (cyborg, cyborg_unarmed) uses it (the cyborg is the Chief, never an
+        actor: tests/test_body_graph_trim.py checks every built map).  Every table of that graph is then indexed through index_of."""
+        if at not in keep_of:
+            lean = (trim and at in player_graphs and len(by_index[at].node["unit damage"])
+                    and at not in {t.node["animation graph"].tag.index for t in actor_units}
+                    and all(t.path.startswith(PLAYER_BIPEDS) for t in bipeds_of.get(at, [])))   # cyborg and cyborg_unarmed: the Chief, one model, one graph
+            keep_of[at] = None
+            if lean:
+                anims = clips_of(at)
+                keep_of[at] = body_keep(by_index[at].node, anims, clip_fields(pak[at][1]), clip_keys(pak[at][1]), usable_index(anims), melee, palette_labels,
+                                         "--body-trim-safe" in argv)
+        return keep_of[at]
+
+    def index_of(at):
+        return usable_index(clips_of(at), keep_for(at))
+
     def add(key, blob):
         if any(r[0] == key for r in rows):
             raise ValueError(f"anims.pak key {key:#x} is already taken (DCVS shares the DCDV prefix: one antr cannot be a machine and a vehicle)")
@@ -843,7 +981,7 @@ def main(argv):
 
     def add_fire(at):
         """the biped graph's DCFA (AI fire / charged / chamber overlays); no row when the graph has none, the runtime then plays no overlay"""
-        blob, rep = bake_fire(by_index[at].node, clips_of(at), clip_fields(pak[at][1]), usable_index(clips_of(at)))
+        blob, rep = bake_fire(by_index[at].node, clips_of(at), clip_fields(pak[at][1]), index_of(at))
         if not rep["with_clips"]:
             print(f"  fire   {by_index[at].path:47} no fire / charged / chamber overlay: no DCFA")
             return
@@ -855,7 +993,7 @@ def main(argv):
     def add_melee(at):
         """the biped graph's DCMC (the melee attack clip per weapon label); no row when no label has one, the runtime then plays no swing clip"""
         anims = clips_of(at)
-        blob, rep = bake_melee(by_index[at].node, anims, clip_fields(pak[at][1]), clip_keys(pak[at][1]), usable_index(anims))
+        blob, rep = bake_melee(by_index[at].node, anims, clip_fields(pak[at][1]), clip_keys(pak[at][1]), index_of(at))
         if not rep["with_clips"]:
             print(f"  melee  {by_index[at].path:47} no melee attack clip: no DCMC")
             return
@@ -875,16 +1013,16 @@ def main(argv):
             continue
         if at not in graphs:
             blob, count, names = bake_graph(pak[at][1], by_index[mt].node["nodes"] if device else None, tag_flags=bool(vehicle),
-                                            tag_flag_clips={mouth_source_clip(by_index[at].node)})
+                                            tag_flag_clips={mouth_source_clip(by_index[at].node)}, keep=keep_for(at))
             graphs[at] = names
             graph_blobs[at] = blob
             add(GRAPH_KEY | at, blob)
             report[f"graph {by_index[at].path}"] = {"antr_tag": at, "nodes": len(names), "animations": count, "bytes": len(blob)}
             print(f"  graph {by_index[at].path:48} {len(names):3} nodes {count:4} anims {len(blob) / 1024:8.1f} KB")
             if mt in pairs and by_index[at].node["units"]:   # a biped graph: its stand seat weapon classes
-                stance, stance_rows = bake_stances(by_index[at].node, usable_index(clips_of(at)), airborne=melee)
+                stance, stance_rows = bake_stances(by_index[at].node, index_of(at), airborne=melee)
                 add(STANCE_KEY | at, stance)
-                add(MOUTH_KEY | at, bake_mouth(by_index[at].node, usable_index(clips_of(at))))
+                add(MOUTH_KEY | at, bake_mouth(by_index[at].node, index_of(at)))
                 report[f"stances {by_index[at].path}"] = {label or "unarmed": list(v) for label, v in stance_rows.items()}
                 add_fire(at)
                 if melee:
@@ -928,7 +1066,7 @@ def main(argv):
         if at not in graphs and at not in player_graphs:
             continue   # a graph no model chose above (the wounded marines' poses share the marine model): that model draws with the marine graph
         if at not in graphs:   # the player's graph, lost by the model->graph map above: bake it for its death clips and stance table
-            blob, count, names = bake_graph(pak[at][1], tag_flag_clips={mouth_source_clip(node)})
+            blob, count, names = bake_graph(pak[at][1], tag_flag_clips={mouth_source_clip(node)}, keep=keep_for(at))
             graphs[at] = names
             graph_blobs[at] = blob
             add(GRAPH_KEY | at, blob)
@@ -936,15 +1074,15 @@ def main(argv):
                                                     "note": "biped graph without a model map in this pak (damage animations only)"}
             print(f"  graph {by_index[at].path:48} {len(names):3} nodes {count:4} anims {len(blob) / 1024:8.1f} KB  (no model map)")
             if node["units"]:
-                stance, stance_rows = bake_stances(node, usable_index(clips_of(at)), airborne=melee)
+                stance, stance_rows = bake_stances(node, index_of(at), airborne=melee)
                 add(STANCE_KEY | at, stance)
-                add(MOUTH_KEY | at, bake_mouth(node, usable_index(clips_of(at))))
+                add(MOUTH_KEY | at, bake_mouth(node, index_of(at)))
                 report[f"stances {by_index[at].path}"] = {label or "unarmed": list(v) for label, v in stance_rows.items()}
                 add_fire(at)
                 if melee:
                     add_melee(at)
         anims = clips_of(at)
-        index = usable_index(anims)
+        index = index_of(at)
         table = [x["animation"] for x in node["unit damage"]]
         variants = [damage_variant(t.index, t.node) for t in bipeds_of.get(at, [])]
         if not variants:
@@ -962,7 +1100,7 @@ def main(argv):
         if not seat_labels or at not in graph_blobs or at not in biped_graphs or not len(by_index[at].node["units"]):
             continue   # a vehicle's or machine's graph is no rider
         anims = clips_of(at)
-        blob, seats = bake_riders(by_index[at].node, usable_index(anims), seat_labels)
+        blob, seats = bake_riders(by_index[at].node, index_of(at), seat_labels)
         if blob is None:
             continue
         sizes = clip_bytes(graph_blobs[at])

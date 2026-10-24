@@ -269,7 +269,11 @@ class BuiltMaps(unittest.TestCase):
                 r = pb.report(m)
                 # a map whose anims.pak was baked before DCDA existed lacks only that row (build_map.py --only anims adds it)
                 self.assertEqual([p for p in r["problems"] if "DCDA" not in p], [], r["problems"])
-                self.assertEqual((r["model_bytes"], r["graph_bytes"], r["texture_bytes"]), (246234, 778168, 23894))   # cyborg diffuse at HIRES_TEXTURE_LIMIT (convert_bitmaps.py HIRES_BITMAPS); 56656 before the visor reflection, 57664 with its table, 97536 with the armor reflection and the visor's two tessellated alternatives (+1138 vertices, +2080 triangles, tests/test_env_reflect.py), 216900 with the Balanced + Fidelity hero tiers (tests/test_model_tier.py), 254350 as Halo's own low / super low / medium / high / super high geometries, each visor with its own tessellations (2026-10-21), 254362 with the cinematic LOD ladder (3 cutoffs in the tier head, model_tier_cinematic), 246234 with the hand cut super high (blender_cut_chief.py)
+                self.assertEqual((r["model_bytes"], r["texture_bytes"]), (246234, 23894))   # cyborg diffuse at HIRES_TEXTURE_LIMIT (convert_bitmaps.py HIRES_BITMAPS); 56656 before the visor reflection, 57664 with its table, 97536 with the armor reflection and the visor's two tessellated alternatives (+1138 vertices, +2080 triangles, tests/test_env_reflect.py), 216900 with the Balanced + Fidelity hero tiers (tests/test_model_tier.py), 254350 as Halo's own low / super low / medium / high / super high geometries, each visor with its own tessellations (2026-10-21), 254362 with the cinematic LOD ladder (3 cutoffs in the tier head, model_tier_cinematic), 246234 with the hand cut super high (blender_cut_chief.py)
+                if r["graph_bytes"] != 778168:   # the whole graph (a10, or a map not rebuilt since the lean body graph): anything else is the lean one of a BODY_TRIM_MAPS map
+                    import convert_anims
+                    self.assertIn(m, convert_anims.BODY_TRIM_MAPS)
+                    self.assertTrue(150000 < r["graph_bytes"] < 600000, r["graph_bytes"])   # tests/test_body_graph_trim.py: the same clips the port plays, byte for byte
                 self.assertLessEqual(r["ram_bytes"], pb.PLAYER_BODY_LIMIT)
 
     def test_the_hero512_entry_is_the_cutscenes_and_not_the_resident_body_texture(self):
