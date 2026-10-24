@@ -287,6 +287,11 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
   plus the scope masks and the sweeper sheets (never uploaded, see above): 564 KB per map, 820 KB on the maps with a sniper, 6.76 MiB over the ten
   maps. Kind `mp` (a future multiplayer map, little to load) still exports all of them. VRAM unchanged: `hud_keep_mark` never uploaded them.
   `tests/test_ui_kind.py` pins both lists. A map needs a `bitmaps` + `hud-sprites` rebuild to drop them.
+* Disc stubs, 2026-10-24 (job 17, campaign kind only): the sheets the runtime only measures, never uploads, keep their `bitmaps.pak` entry (pixel
+  size, side, format) with no texels (size 0): `hud_unit_meters`, `hud_ammo_meters` (flat pips), `hud_reticles`, `hud_reticle_warnings` (traced
+  shapes), `hud_msg_icons` (prompts are text). 536 KB per map, 5.2 MiB over ten. `level.c` `texture_for_scope` returns nothing for a size 0 entry and
+  `hud_keep_mark` skips it, so a stub can never be drawn as a texture; `level_hud_size` still answers. `tests/test_ui_kind.py` checks on the built
+  sprite tables that every sprite of a stubbed sheet is a meter or traced sprite (or the icon sheet). Kind `mp` keeps the texels. Rebuild `bitmaps` to apply.
 
 ## Checking
 
