@@ -51,6 +51,7 @@ python tools/assets/build_a10.py         # converts a10 (models, textures, level
 ```
 The output is `out/halo-dce-dev.cdi`. Copy it over `out/halo-dce.cdi` by hand once it looks good. Burn the CDI with a
 compatible image writer for a real console, or open it in Demul (the launcher's **Use latest build** picks the newer image).
+Name every image `halo-dce-build<N>.cdi` (the title-screen build number, for example `halo-dce-build333.cdi`); never `batch##`.
 
 The release is two discs (a10-b40, c10-d40). The development image holds all ten maps and never asks for a disc; on the two real discs every map is
 selectable on both, and starting one that is on the other disc shows INSERT DISC 1 / 2 (B goes back to the menu); see

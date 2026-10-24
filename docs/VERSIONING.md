@@ -48,6 +48,12 @@ the save code, which is independent of this version and must not be derived from
 Between bumps the version does not move; the build number is what tells two images apart. Two images with the same `vX.Y.Z` and a
 different `build` are different code.
 
+## CDI file names
+
+Every image is named `halo-dce-build<N>.cdi`, `N` the build number on the title screen
+(for example `halo-dce-build333.cdi`). Never `batch##`: batch is not a release identity. The hash
+stays on the title screen and in the release notes when two branches could share a build number.
+
 ## Build number rules
 
 - It is a plain decimal, no leading zeros, no separators: `68`, `412`, `1034`.

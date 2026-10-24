@@ -93,3 +93,16 @@ All paths live in `config/config.local` or env vars (KOS_BASE, KOS_CC_BASE, HALO
 DC_BIOS_DIR, DC_OUT). Never commit that file.
 
 Note: Makefile uses `kos-cc`; source KOS `environ.sh` in the same shell first (sets KOS_CC_BASE etc.).
+
+## Strict build requirements (the user's rules, 2026-10-23)
+
+Every image that leaves the machine, tester or dev, obeys all of these. They exist because an image once shipped with the wrong Cortana, in the wrong place, under a name nobody could place.
+
+1. **Never build with Halo CE's Cortana. Forbidden, period.** Halo: DCE draws only the Halo 2 Cortana (`import/prefer/characters/cortana/cortana.dcactor`, applied by `tools/assets/apply_preferred_models.py` to a10, b40, c40 and d40). `make disc` runs `tools/verify_build_inputs.py` first and REFUSES to build when any of those four maps still holds the retail model, or when the staged `assets_build/disc/<map>/models.pak` differs from `assets_build/<map>/models.pak`. Do not bypass it, do not edit it out, do not build with `make -o`/by hand around it. If it refuses, fix the assets (`apply_preferred_models.py --map <map>`, then `build_a10.py --stage-only`) and build again.
+2. **Rebuilding a map's models rebuilds Cortana's swap.** Any `convert_models.py` / `build_map.py` run that rewrites a map's `models.pak` (a10, b40, c40, d40) is followed by `apply_preferred_models.py --map <map>` and a restage before the next image. `tools/build-game.ps1` does both on every run.
+3. **Clean tree, no `-dirty`.** Images come from a clean worktree of `HEAD` (docs/VERSIONING.md "What a tester build must be"). A `-dirty` string never goes to a tester.
+4. **Output location.** Builds go to `D:\hdce_release\` (a kept tester or milestone image is copied to `D:\hdce_release\NotableReleases\`). The working dev image is `out/halo-dce-dev.cdi`; `out/halo-dce.cdi` is promoted only by the user's word. Never leave a finished image only under `out/` with an odd name, and never leave `.tmp.cdi` behind (if an emulator holds the file, rename after it closes).
+5. **File name: `halo-dce-build<N>.cdi`**, `N` the commit-count number on the title screen (for example `halo-dce-build333.cdi`; add `-note` only for a labelled one, such as `halo-dce-build332-majorissues.cdi`). Tester name with the version: `halo-dce-vMAJOR.MINOR.PATCH-buildN.cdi` (docs/VERSIONING.md). **Never `batch##`**: a batch is not a release identity.
+6. **A failed load names itself.** A level that cannot load shows the last stage and asset on the title (`Level a30 failed: <stage> <asset>`; an out-of-memory render buffer says `Out of RAM: render buffers` with the KB free and needed). Do not replace that with a generic message.
+7. **Tests before the image:** `python -m unittest discover -s tests` (or the suites for the touched files) and the KOS compile of touched objects. Report failures; do not hide them.
+8. **Nobody boots the emulator but the user.** An image is "built", never "verified", until she says so.
