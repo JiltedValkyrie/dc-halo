@@ -10989,7 +10989,7 @@ static struct { int slot; uint32_t serial; float quad[4][3]; uint32_t colour; } 
 static uint32_t plasma_floor_tick = UINT32_MAX;
 
 static void draw_plasma_floor(void) {
-    if (!campaign_mode || !walk_mode || cinema_mode || att_tier < 1 || !coll_loaded()) return;   /* PARTICLES 64 (Balanced) and up: her order 2026-10-23, "add them to Balanced+" (was 128) */
+    if (!campaign_mode || !walk_mode || cinema_mode || !coll_loaded()) return;   /* every PARTICLES value, Performance too (her order 2026-10-23: "hard to see Covenant fire without it"; was 128 and up) */
     if (plasma_floor_tick != gameplay.tick) {
         plasma_floor_tick = gameplay.tick;
         int chosen[2] = {-1,-1}; float best[2] = {144.0f,144.0f};
