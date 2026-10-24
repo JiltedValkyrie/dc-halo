@@ -9,12 +9,14 @@
 #include "scene.h"
 #include "cam_observer.h"
 #include "menu_widgets.h"
+#include "sky_depth.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 typedef struct { float x,y,z,u,v; } vertex_t;
 typedef struct { pvr_ptr_t data; uint32_t w,h; } texture_t;
 typedef struct {
     uint32_t texture, blend, count, indices_count;
+    uint32_t sky;   /* 0: the ring; k: the k-th sky_ui part (every vertex past SKY_RADIUS), drawn in the sky band (sky_depth.h) */
     vertex_t *vertices;
     uint16_t *indices;
     pvr_poly_hdr_t header;
@@ -36,6 +38,14 @@ static uint16_t upload[1024*512] __attribute__((aligned(32)));
 static pvr_poly_hdr_t ui_header,logo_header,glow_header;
 static int glow_on,glow_x,glow_y,glow_w,glow_h;   /* scene_set_glow */
 static int ui_uploaded,ui_hold;                    /* the frame texture holds the last upload; scene_hold_ui skips the next */
+
+/* sky_ui's parts sit 6900 .. 27000 wu out, the ring within 40 of the camera. Their own 1/w (3.7e-5 .. 1.5e-4) straddles the PVR's background plane
+ * (KOS zclip 0.0001): Flycast and the console drop what is under it, so the space sphere, galaxy and sun never showed, only the 6900 wu card.
+ * They are drawn as level.c's space_emit draws the a10 sky (x10 shows it): z = inv x radius (clamped) x k x SKY_Z_UNIT, a later part in front,
+ * the whole band under the ring and over SKY_ZCLIP_SAFE. */
+#define SKY_RADIUS 1000.0f
+#define SKY_SCALE 20400.0f   /* the space sphere's radius: its inv x SKY_SCALE is 1 */
+static uint32_t sky_parts;
 
 static int read_exact(FILE *f, void *data, size_t bytes) {
     return fread(data,1,bytes,f)==bytes;
@@ -87,6 +97,7 @@ static void unload_scene(void) {
     }
     free(camera_vertices); camera_vertices=NULL; camera_capacity=0;
     part_count=texture_count=0;
+    sky_parts=0;
     loaded=0;
 }
 
@@ -144,6 +155,12 @@ int scene_init(void) {
         if (!p->vertices || !p->indices || !read_exact(f,p->vertices,p->count*sizeof(vertex_t)) ||
             !read_exact(f,p->indices,p->indices_count*sizeof(uint16_t))) goto bad;
         for (unsigned j=0;j<p->indices_count;++j) if (p->indices[j]>=p->count) goto bad;
+        p->sky=1;
+        for (unsigned j=0;j<p->count && p->sky;++j) {
+            const vertex_t *v=&p->vertices[j];
+            if (v->x*v->x+v->y*v->y+v->z*v->z<SKY_RADIUS*SKY_RADIUS) p->sky=0;
+        }
+        if (p->sky) p->sky=++sky_parts;
         make_header(&p->header,&textures[p->texture],p->blend);
     }
     fclose(f);
@@ -225,7 +242,7 @@ static vertex_t intersection(vertex_t a,vertex_t b) {
     return v;
 }
 
-static void triangle(vertex_t *v,int blend) {
+static void triangle(vertex_t *v,int blend,uint32_t sky) {
     pvr_vertex_t out;
     out.argb=0xffffffff;out.oargb=0;
     for (int i=0;i<3;++i) {
@@ -233,7 +250,10 @@ static void triangle(vertex_t *v,int blend) {
         out.flags=i==2 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
         out.x=x_off+320+v[i].x*inv*focal*x_squeeze;
         out.y=240-v[i].y*inv*focal;
-        out.z=inv*(blend==2 ? 1.0001f : 1);
+        if (sky) {
+            float k=inv*SKY_SCALE;
+            out.z=(k<SKY_INV_MAX*1.6f ? k : SKY_INV_MAX*1.6f)*(float)sky*SKY_Z_UNIT;
+        } else out.z=inv*(blend==2 ? 1.0001f : 1);
         out.u=v[i].u;out.v=v[i].v;
         pvr_prim(&out,sizeof(out));
     }
@@ -254,10 +274,10 @@ static void draw_part(part_t *p) {
             if (cur.z>=0.05f) clipped[count++]=cur;
             last=cur;
         }
-        if (count>=3) triangle(clipped,p->blend);
+        if (count>=3) triangle(clipped,p->blend,p->sky);
         if (count==4) {
             vertex_t second[3]={clipped[0],clipped[2],clipped[3]};
-            triangle(second,p->blend);
+            triangle(second,p->blend,p->sky);
         }
     }
 }
@@ -308,6 +328,7 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
             shz_vec3_init(forward_axis[0],forward_axis[1],forward_axis[2]));
         camera_matrix.elem[9]=-offset.x; camera_matrix.elem[10]=-offset.y; camera_matrix.elem[11]=-offset.z;
     }
+    pvr_set_zclip(SKY_ZCLIP_SAFE);   /* the background plane under the sky band; pvr_init resets it to 0.0001 */
     pvr_scene_begin();
     pvr_list_begin(PVR_LIST_OP_POLY);
     if (loaded) for (unsigned i=0;i<part_count;++i) if (!parts[i].blend) draw_part(&parts[i]);
