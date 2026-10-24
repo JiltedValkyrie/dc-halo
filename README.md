@@ -219,6 +219,9 @@ playing when you go back to the menu.
   Cortana is the Halo 2 model at 512 px. Vehicles, weapons, props and the ring are still drawn from the maps on the disc as the game draws
   them at Xtreme (Halo's high cut, built-size maps, 256 px for almost all) until their turn comes; every model uses the largest picture
   available of each of its bitmaps.
+- LIGHTS (MORE) has a third value, KEY SWEEP: the same key and fill, with the key light swinging slowly in a wide pattern about where you put it
+  (MORE > KEY LIGHT sets the middle; the sweep pauses while you hold the light). The Halo 2 Chief's POSTER pose is hidden from his animation list for now
+  (its hands are the wrong way round); ICONIC and AIM stay.
 - LIGHTS (MORE): KEY + FILL (the default) lights the model with two fixed lights, a warm key from the front, left and above and a cool fill
   from the right, plus a little ambient; SUN is the single grey sun the viewer had. The lights stay where they are in the room, so the camera
   orbit does not move them and turning the model (STICKS: MODEL) moves the highlights across it. The walls and the backdrop are not lit by them.

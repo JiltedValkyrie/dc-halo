@@ -145,7 +145,7 @@ class AnimationTests(unittest.TestCase):
         self.assertLess(frame.index("gallery_model_pass(1);"), frame.index("gallery_bump_pass();"))   # after the model, in the translucent list
         self.assertLess(frame.index("gallery_bump_pass();"), frame.index("pvr_list_finish();", frame.index("gallery_bump_pass();")))
         bump = function("gallery_bump_pass")
-        for text in ("if (!gallery_has_bump || !gallery_bump_on || !gallery_bump_count", "gallery_key_dir(&gallery_key, bump_light_world);", "emit_z_scale = GALLERY_BUMP_Z_BIAS;",
+        for text in ("if (!gallery_has_bump || !gallery_bump_on || !gallery_bump_count", "gallery_key_dir(&gallery_key_eff, bump_light_world);", "emit_z_scale = GALLERY_BUMP_Z_BIAS;",
                      "draw_tier = gallery_tier();", "bump_pass_on = 1;", "draw_regions(m, 0, 1, pl->variant);", "bump_pass_on = 0;"):
             self.assertIn(text, bump, text)
         self.assertIn("gallery_bump_params(w[0], w[1], w[2], uv0, uv1, uv2, bump_light_world, &packed)", function("draw_part"))
@@ -203,14 +203,14 @@ class AnimationTests(unittest.TestCase):
         self.assertIn("age_row = gallery_ui.key_grab ||", gallery)               # the D-Pad repeats while it is grabbed
         frame = function("gallery_frame")
         self.assertIn("gallery_shadow_dir_of(key, gallery_shadow_light.shadow_dir);", frame)
-        self.assertIn("gallery_key_dir(&gallery_key, key);", frame)
+        self.assertIn("gallery_key_dir(&gallery_key_eff, key);", frame)
         self.assertEqual(len(re.findall(r"GALLERY_KEY_TO_LIGHT", LEVEL)), 0)   # only gallery_ui.h knows the default
         self.assertNotIn("gallery_key", (ROOT / "src/settings.c").read_text(encoding="utf-8"))   # the viewer's own: never saved
         hud = function("gallery_hud_draw")
         self.assertIn('label_text = "KEY LIGHT";', hud)
         self.assertIn("if (rows[gallery_ui.row] == GUI_ROW_KEY) gallery_key_marker_draw();", hud)   # the marker only while the row is selected
         marker = function("gallery_key_marker_draw")
-        self.assertIn("gallery_key_marker(&gallery_key, right_axis, up_axis, fwd_axis, &mx, &my, &toward);", marker)
+        self.assertIn("gallery_key_marker(&gallery_key_eff, right_axis, up_axis, fwd_axis, &mx, &my, &toward);", marker)
         self.assertIn("rect(", marker)   # through the HUD sink, nothing in the 3D lists
         # ws_part stops at once when the shadow mesh is full (the Halo 2 Chief fills it in his first part)
         self.assertIn("if (ws_cur->full) return;", function("ws_part"))
@@ -302,7 +302,7 @@ class AnimationTests(unittest.TestCase):
         self.assertIn("gallery_orient_anchored(", function("gallery_pose"))   # always in place in slice 1d
         self.assertIn("rig_skin(m->rig, world, gallery_skin);", function("gallery_pose"))
         pas = function("gallery_model_pass")
-        self.assertIn("build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, gallery_lights == GALLERY_LIGHTS_KEY_FILL ? &key_fill : NULL);", pas)
+        self.assertIn("build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, GALLERY_LIGHTS_USE_KEY(gallery_lights) ? &key_fill : NULL);", pas)
         self.assertIn("jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL);", pas)
         self.assertIn("IN PLACE", function("gallery_help_draw"))   # said on the HELP page, not on the screen
         self.assertIn("gallery_turn += lx * GALLERY_TURN_RATE * dt;", g)
@@ -476,8 +476,11 @@ class WiringTests(unittest.TestCase):
 
     def test_lights_are_fixed_in_the_world_and_leave_the_room_alone(self):
         p = function("gallery_model_pass")
-        self.assertIn("gallery_lights == GALLERY_LIGHTS_KEY_FILL", p)
-        self.assertIn("gallery_key_dir(&gallery_key, k);", p)
+        self.assertIn("GALLERY_LIGHTS_USE_KEY(gallery_lights)", p)
+        self.assertIn("gallery_key_dir(&gallery_key_eff", p)   # the swept key lights the model, the floor shadow and the bump pass alike
+        self.assertIn("gallery_key_swayed(&gallery_key, gallery_lights == GALLERY_LIGHTS_KEY_SWEEP", LEVEL)
+        self.assertIn('gallery_clips_drop(&m->graph->set, gallery_clips, clips, "POSTER")', function("gallery_load_entry"))   # the Halo 2 Chief's reversed-hands pose is hidden
+        self.assertIn("gallery_key_dir(&gallery_key_eff, k);", p)
         self.assertNotIn("GALLERY_KEY_TO_LIGHT", p)   # the key is the KEY LIGHT row's now (gallery_ui.h); the constant is only its default
         self.assertNotIn("cam[", p[p.index("objlight_lighting_t key_fill;"):p.index("build_ctx(")])   # the lights never read the camera: the model turns under them
         self.assertIn("shz_vec3_init(cam[0],cam[1],cam[2])", function("bump_setup"))   # the room's bump light stays camera side
@@ -485,7 +488,7 @@ class WiringTests(unittest.TestCase):
 
     def test_same_render_path(self):
         p = function("gallery_model_pass")
-        for text in ("build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, gallery_lights == GALLERY_LIGHTS_KEY_FILL ? &key_fill : NULL);", "draw_regions(m, 0, translucent, pl->variant);", "env_light_update(m, pl, NULL);", "model_detail_queue[", "draw_matcap = m->has_sheen;", "m->has_env || m->has_sheen"):
+        for text in ("build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, GALLERY_LIGHTS_USE_KEY(gallery_lights) ? &key_fill : NULL);", "draw_regions(m, 0, translucent, pl->variant);", "env_light_update(m, pl, NULL);", "model_detail_queue[", "draw_matcap = m->has_sheen;", "m->has_env || m->has_sheen"):
             self.assertIn(text, p)
         self.assertIn("load_slot(model_pak, model_index, slot,", function("gallery_load_entry"))
         self.assertIn("tier_pak_open();", function("gallery_load_entry"))

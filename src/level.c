@@ -19511,6 +19511,8 @@ static int gallery_has_detail;
 static int gallery_detail = GALLERY_DETAIL_DEFAULT;   /* MORE > DETAIL: GALLERY_DETAIL_MEDIUM (default) or HIGH; the default again on every load */
 static int gallery_bump_on = 1;                        /* MORE > BUMP: the Halo 2 bump pass on (default) or off; on again on every load */
 static gallery_key_t gallery_key;                      /* MORE > KEY LIGHT (gallery_ui.h): the key's direction; never saved, the default on every visit and on RESET */
+static gallery_key_t gallery_key_eff;                  /* the key this frame: gallery_key, swung about it by LIGHTS > KEY SWEEP (gallery_key_swayed); every light, shadow and the marker read this */
+static float gallery_sway_t;                           /* seconds since the viewer opened, the sweep's clock */
 /* The near tier the viewer draws: the DETAIL row's for a model that has one, else Xtreme (the best geometry, as before). */
 static unsigned gallery_tier(void) { return gallery_has_detail ? gallery_detail_tier(gallery_detail) : MODEL_TIER_XTREME; }
 static gallery_var_t gallery_vars[GALLERY_MAX_VARIANTS];
@@ -19910,6 +19912,7 @@ static int gallery_load_entry(unsigned index) {
         int clips = 0, start = 0;
         if (m->graph && m->rig && (gallery_clips = malloc((size_t)m->graph->set.anim_count * sizeof(uint16_t) + 2))) {
             clips = gallery_clip_list(&m->graph->set, gallery_clips);
+            if (gallery_entry_is_egg(index)) clips = gallery_clips_drop(&m->graph->set, gallery_clips, clips, "POSTER");   /* the Halo 2 Chief's reversed hands: hidden for now */
             for (int i = 0; i < clips; i++) if (gallery_clips[i] == m->idle) start = i + 1;
             if (m->character) start = gallery_default_clip(&m->graph->set, gallery_clips, clips, m->idle);   /* a character never starts in the bind pose when it has any fitting clip */
         }
@@ -20100,7 +20103,7 @@ static void gallery_bump_pass(void) {
     if (!gallery_has_bump || !gallery_bump_on || !gallery_bump_count || !models || !placement_count || !xf) return;
     const placement_t *pl = &placements[0];
     const model_t *m = &models[pl->model];
-    gallery_key_dir(&gallery_key, bump_light_world);   /* toward the key (MORE > KEY LIGHT), fixed in the room */
+    gallery_key_dir(&gallery_key_eff, bump_light_world);   /* toward the key (MORE > KEY LIGHT, swept by KEY SWEEP), fixed in the room */
     build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, NULL);
     pose_cull.on = 0;
     draw_alpha = 255;
@@ -20135,10 +20138,10 @@ static void gallery_model_pass(int translucent) {
     }
     jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL);   /* CHEST MOTION: Cortana's spring follows the clip's skin (paused: it settles, the skin is the same); the bind pose leaves it at rest */
     objlight_lighting_t key_fill;
-    if (gallery_lights == GALLERY_LIGHTS_KEY_FILL) {   /* two fixed world lights + ambient (gallery_ui.h LIGHTS): the model's placement turns under them */
+    if (GALLERY_LIGHTS_USE_KEY(gallery_lights)) {   /* two fixed world lights + ambient (gallery_ui.h LIGHTS): the model's placement turns under them */
         float k[3];
         const float f[3] = GALLERY_FILL_TO_LIGHT;
-        gallery_key_dir(&gallery_key, k);   /* MORE > KEY LIGHT: fixed in the room, the same vector the shadow and the bump pass take */
+        gallery_key_dir(&gallery_key_eff, k);   /* MORE > KEY LIGHT (KEY SWEEP moves it): fixed in the room, the same vector the shadow and the bump pass take */
         const shz_vec3_t kn = shz_vec3_normalize(shz_vec3_init(k[0], k[1], k[2])), fn = shz_vec3_normalize(shz_vec3_init(f[0], f[1], f[2]));
         memset(&key_fill, 0, sizeof(key_fill));
         key_fill.light0_dir[0] = -kn.x; key_fill.light0_dir[1] = -kn.y; key_fill.light0_dir[2] = -kn.z;   /* OpenCE stores the direction the light travels */
@@ -20149,7 +20152,7 @@ static void gallery_model_pass(int translucent) {
         memcpy(key_fill.ambient, amb_c, sizeof(amb_c));
         key_fill.reflection_tint[0] = ENV_LIGHT_ALPHA; key_fill.reflection_tint[1] = key_fill.reflection_tint[2] = key_fill.reflection_tint[3] = ENV_LIGHT_RGB;
     }
-    build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, gallery_lights == GALLERY_LIGHTS_KEY_FILL ? &key_fill : NULL);
+    build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, GALLERY_LIGHTS_USE_KEY(gallery_lights) ? &key_fill : NULL);
     draw_fade = 0.0f;
     draw_no_far = 1;
     draw_seed = 0;
@@ -20195,7 +20198,7 @@ static void gallery_floor_draw(int back) {
     if (cam[2] <= z + 1e-4f) return;
     const float radius = gallery_floor_radius(&gallery_cam);
     const float inner = radius * GALLERY_FLOOR_INNER;
-    const float grey = gallery_floor_grey(gallery_lights == GALLERY_LIGHTS_KEY_FILL);
+    const float grey = gallery_floor_grey(GALLERY_LIGHTS_USE_KEY(gallery_lights));
     float rim[3] = { GALLERY_FLOOR_RIM, GALLERY_FLOOR_RIM, GALLERY_FLOOR_RIM };   /* over a gradient: the horizon colour, so the disc melts into it */
     if (gallery_back_gradient(back)) {
         const uint32_t hz = gallery_back_gradient(back)->horizon;
@@ -20434,6 +20437,7 @@ static void gallery_help_draw(const controls_map_t *map, int back) {
     gallery_text(GR_HINT, 56, y, "STICKS: MODEL TURNS AND SLIDES THE MODEL, THE CAMERA HOLDS STILL"); y += 16;
     gallery_text(GR_HINT, 56, y, "ANIMATIONS PLAY IN PLACE: NOTHING WALKS OFF THE SCREEN"); y += 16;
     gallery_text(GR_HINT, 56, y, "MORE > KEY LIGHT: A, THEN THE STICKS MOVE THE LIGHT (A / B LETS GO)"); y += 16;
+    gallery_text(GR_HINT, 56, y, "MORE > LIGHTS > KEY SWEEP: THE KEY SWINGS IN A WIDE PATTERN (STILL WHILE YOU HOLD IT)"); y += 16;
     if (!gallery_has_bump) { gallery_text(GR_HINT, 56, y, "NO BUMP MAP EXISTS FOR THIS MODEL ON THE XBOX"); y += 16; }
     else {   /* what is drawn, honestly: the same normal map, lit by one light per triangle */
         gallery_text(GR_HINT, 56, y, "BUMP: HIS XBOX NORMAL MAP, LIT BY THE KEY LIGHT ONE TRIANGLE AT A TIME"); y += 16;
@@ -20455,7 +20459,7 @@ static void gallery_key_marker_draw(void) {
     const float cx = 572.0f, cy = 78.0f, radius = 36.0f;
     float mx, my;
     int toward;
-    gallery_key_marker(&gallery_key, right_axis, up_axis, fwd_axis, &mx, &my, &toward);
+    gallery_key_marker(&gallery_key_eff, right_axis, up_axis, fwd_axis, &mx, &my, &toward);
     rect(cx - radius - 10, cy - radius - 22, 2 * radius + 20, 2 * radius + 46, GALLERY_PANEL_BG);
     gallery_text(GR_HINT, cx - radius - 2, cy - radius - 18, "KEY LIGHT");
     for (int i = 0; i < 24; i++) {   /* the horizon: 24 dots on the circle */
@@ -20612,7 +20616,7 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
     objlight_default_object(&gallery_shadow_light);
     {
         float key[3];
-        gallery_key_dir(&gallery_key, key);
+        gallery_key_dir(&gallery_key_eff, key);
         gallery_shadow_dir_of(key, gallery_shadow_light.shadow_dir);   /* the key's travel direction, leant at most 45 degrees (gallery_ui.h) */
     }
     pvr_wait_ready();
@@ -20701,7 +20705,8 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
            (int)video_reflection_distance[vg.reflection_distance], vg.reflection_vehicles, vg.reflection_armour, vg.particles, vg.flash_objects,
            GALLERY_SIDE_LIMIT, vg.widescreen, vg.hud_margin);
     gallery_age = vg.age;   /* the CHEST row starts at the player's AGE (gallery_video_profile) */
-    gallery_key = gallery_key_default();   /* MORE > KEY LIGHT starts where the room's key has always stood (never saved) */
+    gallery_key = gallery_key_eff = gallery_key_default();   /* MORE > KEY LIGHT starts where the room's key has always stood (never saved) */
+    gallery_sway_t = 0.0f;
     gallery_close_map();   /* nothing of a level that ran before stays (a quit campaign has already freed it) */
     memset(counts, 0, sizeof(counts));
     tex_cap_on = 0;
@@ -20935,6 +20940,8 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
                 last = timer_ms_gettime64();
             }
         }
+        gallery_sway_t += dt;
+        gallery_key_eff = gallery_key_swayed(&gallery_key, gallery_lights == GALLERY_LIGHTS_KEY_SWEEP && !(gallery_ui.focus && gallery_ui.key_grab), gallery_sway_t);
         gallery_place();
         gallery_probe(gallery_eye(&gallery_cam), gallery_forward(&gallery_cam));
         gallery_frame(picker, tab, sub, list, count, row, back, label, map);

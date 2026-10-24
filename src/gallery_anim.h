@@ -67,6 +67,18 @@ static inline void gallery_clip_label(const char *raw, char *out, size_t cap) {
     for (size_t k = strlen(out); k > 0 && out[k - 1] == ' '; k--) out[k - 1] = 0;
 }
 
+/* Removes every clip whose label (as the panel shows it) is `label` from list[0..n), keeping the order; the new count. The Halo 2 Chief's POSTER stand has its hands
+ * the wrong way round (user 2026-10-24: "just hide that anim pose for Chief 2 for now"), so level_gallery drops it from his list. */
+static inline int gallery_clips_drop(const anim_set_t *set, uint16_t *list, int n, const char *label) {
+    int kept = 0;
+    for (int i = 0; i < n; i++) {
+        char shown[48];
+        gallery_clip_label(gallery_clip_name(set, list[i]), shown, sizeof(shown));
+        if (strcmp(shown, label)) list[kept++] = list[i];
+    }
+    return kept;
+}
+
 /* The list of base clips into out (room for set->anim_count entries), their count. NULL set: 0. */
 static inline int gallery_clip_list(const anim_set_t *set, uint16_t *out) {
     int n = 0;
