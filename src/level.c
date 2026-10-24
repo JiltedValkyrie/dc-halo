@@ -3923,7 +3923,8 @@ static ws_hero_t ws_tmp;   /* a capture is walked here and copied into its slot 
 static ws_hero_t ws_hero[WS_HEROES];
 static uint32_t ws_hero_count;
 static uint8_t shadow_mesh_mode;   /* menu.h video_shadow_mesh of OBJECT SHADOWS: 1 WORLD SERIES (LOW), 2 (HIGH), 3 CALIBUR */
-#define MESH_CALIBUR 3             /* our look: shadow.h shadow_calibur_scale, no blue-grey tint, no halo blob under the body */
+#define WS_SELF_CAST 1             /* WORLD SERIES: the body receives the volumes too (user 2026-10-23); 0 = the floor and the world only */
+#define MESH_CALIBUR 3            /* our look: shadow.h shadow_calibur_scale, no blue-grey tint, no halo blob under the body */
 #define MESH_WORLD_SERIES (shadow_mesh_mode == 1 || shadow_mesh_mode == 2)   /* Brooks' look: WS_SHADE_MIN, ws_tint */
 static sm_t *ws_cur;               /* ws_capture is walking a far mesh: draw_regions hands the opaque parts to ws_part and draws nothing */
 static uint32_t prof_ws_us, ws_us_f;   /* VERBOSE: ws_capture's cost (the mesh walk, weld, lit test and walls) */
@@ -4420,9 +4421,9 @@ static void tier_pak_open(void) {
 
 /* Where the blob of models.pak row `slot` loads from: its side pak row at the level's tier, else the models.pak row. Every model blob read
  * goes through here (tests/test_character_tiers.py checks no other reader of the index remains). */
-static void model_row(FILE *pakf, const uint32_t *table, uint32_t slot, model_row_t *row) {
+static void model_row(FILE *pakf, const uint32_t *table, uint32_t slot, int base, model_row_t *row) {   /* base 1: the models.pak row even when a tier pak has one */
     const uint32_t tag = table[slot * 3];
-    const int k = tier_pak ? model_tier_pak_find(tier_index, tier_index_count, tag) : -1;
+    const int k = tier_pak && !base ? model_tier_pak_find(tier_index, tier_index_count, tag) : -1;
     if (k >= 0) {
         const uint32_t *r = tier_index + (uint32_t)k * MODEL_TIER_PAK_WORDS;
         *row = (model_row_t){ tier_pak, r[1], r[2], r[3], tier_pak_tier };
@@ -4586,7 +4587,7 @@ static void hold_weapon(FILE *pakf, const uint32_t *table, uint32_t mcount, int1
 /* load_model of models.pak row `slot` (model_row picks the side pak blob) */
 static int load_model_slot(model_t *m, FILE *pakf, const uint32_t *table, uint32_t slot) {
     model_row_t row;
-    model_row(pakf, table, slot, &row);
+    model_row(pakf, table, slot, 0, &row);
     if (load_model(m, &row) == 0)
         return 0;
     /* A tier pak is optional quality data.  Never reject an entire BSP because
@@ -4599,7 +4600,7 @@ static int load_model_slot(model_t *m, FILE *pakf, const uint32_t *table, uint32
         printf("Model tier fallback: %s -> models.pak\n", n ? n : "unnamed");
         free_model(m);
         memset(m, 0, sizeof(*m));
-        row = (model_row_t){ pakf, table[slot * 3 + 1], table[slot * 3 + 2], 0, MODEL_TIER_PAK_NONE };
+        model_row(pakf, table, slot, 1, &row);
         if (load_model(m, &row) == 0)
             return 0;
     }
@@ -4704,7 +4705,9 @@ static void player_body_load(FILE *pakf, const uint32_t *table, uint32_t mcount)
     model_t *m = &models[model_count], *own = NULL;
     for (uint32_t j = 0; j < model_count; j++)
         if (models[j].tag == mtag && !models[j].shared_mesh && models[j].data) { own = &models[j]; break; }
-    const size_t mesh_bytes = own ? 0 : (size_t)((table[slot * 3 + 2] + 31u) & ~31u);
+    model_row_t body_row;
+    model_row(pakf, table, slot, 1, &body_row);
+    const size_t mesh_bytes = own ? 0 : (size_t)((body_row.size + 31u) & ~31u);
     const size_t body_bytes = mesh_bytes + graph_size + damage_size;
     const size_t body_reserve = render_buffer_bytes() + PLAYER_BODY_RAM_RESERVE;
     if (sys_free_ram() < body_bytes + body_reserve) {
@@ -9429,7 +9432,10 @@ static void draw_models(int translucent) {
         draw_tier = tier;
         /* a WORLD SERIES hero's own opaque parts do NOT receive its volumes (the user's boot: hard triangular holes across Keyes' face and chest: the coarse far mesh's
          * columns shading the near mesh it was cut from); they receive nothing, the soft limb shade is the self shadow. The HEDGEHOG limb prisms keep receiving (7b). */
-        prim_mod_cmd = sv_hero && !shadow_mesh_mode ? shadow_mod_cmd : 0;   /* a character on a mesh value: no limb prisms any more (user 2026-10-23), so nothing to receive either */
+        /* WORLD SERIES casts onto the body too (user 2026-10-23: "this will be self-cast shadow", as World Series Baseball 2K2 does; WS_SELF_CAST 0
+         * turns it off). CALIBUR never does: it is flat on the floor. HYPOTHESIS for the boot: the shadow mesh is a coarse proxy, not the drawn mesh
+         * as in Brooks' game, so where it is fatter than the body it may darken patches of it. */
+        prim_mod_cmd = sv_hero && (!shadow_mesh_mode || (WS_SELF_CAST && shadow_mesh_mode != MESH_CALIBUR)) ? shadow_mod_cmd : 0;
         hero512_on = (m->chief || m->cortana) && mode != IMPOSTOR_DRAW_FAR && hero512_cutscene();
         if (hero512_on) hero512_dist = shz_sqrtf(dist2) - m->radius * shz_fabsf(pl->scale);
         draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);
@@ -11339,25 +11345,23 @@ static int sv_send(const sv_mesh_t *m, int *list_open, uint32_t *tris_left) {
  * 1: at least one sent. */
 static int ws_send(const ws_hero_t *w, const float point[3], const float normal[3], int flat, int *list_open, uint32_t *tris_left) {
     static float tris[SM_VOL_TRIS_MAX][3][3];
-    unsigned first[SM_MAX_VOLUMES + 1], total = 0;
+    unsigned total = 0;
     for (unsigned v = 0; v < w->mesh.nvol; v++) {
-        const unsigned n = flat ? sm_flatten(&w->mesh, v, w->dir, point, normal, tris + total) : sm_extrude(&w->mesh, v, w->dir, point, normal, tris + total);   /* CALIBUR: the flat slab, WORLD SERIES: Brooks' prism from the body */
+        const unsigned n = sm_prisms(&w->mesh, v, w->dir, point, normal, flat, tris + total);   /* Brooks: a closed prism per lit triangle (CALIBUR: laid flat on the floor) */
         if (!n) return 0;
-        first[v] = total;
         total += n;
     }
-    first[w->mesh.nvol] = total;
     if (!total || total > *tris_left) return 0;
     for (unsigned i = 0; i < total; i++)
         for (int k = 0; k < 3; k++)
             if (tris[i][k][2] < near_z) return 0;
     int sent = 0;
-    for (unsigned v = 0; v < w->mesh.nvol; v++) {
+    for (unsigned first = 0; first < total; first += SM_PRISM_TRIS) {   /* each prism its own PVR volume: volumes OR, so overlapping layers never cancel */
         unsigned out = 63u;
-        for (unsigned i = first[v]; i < first[v + 1]; i++)
+        for (unsigned i = first; i < first + SM_PRISM_TRIS; i++)
             for (int k = 0; k < 3; k++)
                 out &= sv_out_bits(tris[i][k][0], tris[i][k][1], tris[i][k][2]);
-        if (!out) sent |= sv_emit(tris + first[v], (int)(first[v + 1] - first[v]), list_open, tris_left);
+        if (!out) sent |= sv_emit(tris + first, (int)SM_PRISM_TRIS, list_open, tris_left);
     }
     return sent;
 }
@@ -12857,7 +12861,7 @@ static void load_sky_mesh(int sky, const char *name) {
     uint32_t k = find_tag(model_index, model_index_count, name);
     if (k == model_index_count) return;
     model_row_t row;
-    model_row(model_pak, model_index, k, &row);
+    model_row(model_pak, model_index, k, 0, &row);
     uint32_t size = row.size;
     uint8_t *d = malloc(size);
     if (!d || !loading_read(row.file, row.offset, d, size) || size < 72 || memcmp(d, "DCMD", 4)) { free(d); return; }
@@ -13140,7 +13144,7 @@ static void gsky_load(int sky) {
     while (k < model_index_count && model_index[k * 3] != md->skies[sky].model) k++;
     if (k == model_index_count) return;
     model_row_t row;
-    model_row(model_pak, model_index, k, &row);
+    model_row(model_pak, model_index, k, 0, &row);
     uint32_t size = row.size;
     uint8_t *d = malloc(size);
     /* read_at, not loading_read: this runs in play (a new cluster's sky), never with a loading screen */
@@ -19866,7 +19870,7 @@ static void gallery_shadow_capture(const model_t *m, const placement_t *pl, floa
     if (shadow_fairy && m->character) fairy_capture(m, pl, 0);
     if (shadow_mod_cmd && shadow_volume_mode && gallery_shadow_hero(m) && shadow_hero_capture(m, pl, 0)) {
         if (shadow_mesh_mode) shadow_heroes[shadow_hero_count - 1].mesh = (int8_t)ws_capture(m, pl, 0, SHADOW_CLASS_HERO, 0.0f);   /* the viewer: no range, no hero rule, the one model is first */
-        prim_mod_cmd = shadow_mesh_mode ? 0 : shadow_mod_cmd;   /* its own opaque parts receive the limb prisms (the game's 7b), never a WORLD SERIES mesh's volumes (draw_models) */
+        prim_mod_cmd = shadow_mesh_mode && !(WS_SELF_CAST && shadow_mesh_mode != MESH_CALIBUR) ? 0 : shadow_mod_cmd;   /* as draw_models: WORLD SERIES self-casts, CALIBUR never */   /* its own opaque parts receive the limb prisms (the game's 7b), never a WORLD SERIES mesh's volumes (draw_models) */
     } else if (shadow_vehicle_volumes && gallery_vehicle && shadow_mod_cmd && shadow_volume_mode && shadow_vehicle_capture(0))
         shadow_heroes[shadow_hero_count - 1].mesh = (int8_t)ws_capture(m, pl, 0, SHADOW_CLASS_VEHICLE, 0.0f);   /* a vehicle model: its mesh as the volume (no range in the viewer; prim_mod_cmd stays 0) */
     if (shadow_soft_hero(m, pl)) head_ss_prepare(m, pl, 0, shadow_soft_limbs >= 3 ? gallery_shadow_light.shadow_dir : NULL);

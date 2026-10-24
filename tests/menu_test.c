@@ -286,9 +286,9 @@ int main(void) {
      * 16 CAST, every caster on 16 VOLUME (shadow_volume.h) */
     assert(video_shadow_cap[3] == 16 && !video_shadow_cast[3] && video_shadow_cast[VIDEO_SHADOW_COUNT - 1] && !video_shadow_cast[2]);
     /* user 2026-10-22 (HALOCFG v31): every preset FOGGY HILL (16 + LIGHT LIMBS; Performance had 16 + SOFT LIMBS in v29-30); the HEDGEHOG values stay selectable */
-    assert(video_presets[0].object_shadows == VIDEO_SHADOW_FOGGY_HILL && video_presets[1].object_shadows == VIDEO_SHADOW_FAIRY &&   /* Balanced FAIRY since v37 (user 2026-10-22) */
+    assert(video_presets[0].object_shadows == VIDEO_SHADOW_FOGGY_HILL && video_presets[1].object_shadows == VIDEO_SHADOW_FOGGY_HILL &&   /* Balanced FOGGY HILL again (user 2026-10-23; FAIRY in v37-38) */
            video_presets[2].object_shadows == VIDEO_SHADOW_SOFT_LIGHT && video_presets[3].object_shadows == VIDEO_SHADOW_SOFT_LIGHT &&
-           VIDEO_SHADOW_DEFAULT == VIDEO_SHADOW_FAIRY && VIDEO_SHADOW_VOLUME == 7);   /* WORLD SERIES (11) was appended after: no saved index moved */
+           VIDEO_SHADOW_DEFAULT == VIDEO_SHADOW_FOGGY_HILL && VIDEO_SHADOW_VOLUME == 7);   /* WORLD SERIES (11) was appended after: no saved index moved */
     /* soft limbs, no modifier volumes: the Balanced preset's since v28 (user 2026-10-21) */
     assert(VIDEO_SHADOW_SOFT == 8 && video_shadow_soft[VIDEO_SHADOW_SOFT] == 1 && !video_shadow_volume[VIDEO_SHADOW_SOFT] &&
            video_shadow_cap[VIDEO_SHADOW_SOFT] == 16);

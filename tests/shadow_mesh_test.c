@@ -279,5 +279,20 @@ int main(void) {
 
     if (failures) return 1;
     printf("shadow_mesh_test: ok\n");
+    /* sm_prisms (2026-10-23, Brooks' Ren_ShadowStrips: one closed volume per lit triangle, so overlapping layers never cancel): 8 triangles per lit
+     * triangle, each group closed on its own; extruded from the body to the floor, or laid flat as a slab on it */
+    cube(&s, one);
+    CHECK(sm_light(&s, down) == 1 && s.nlit == 2, "prisms: down lit %d", s.nlit);
+    for (int flat = 0; flat < 2; flat++) {
+        n = sm_prisms(&s, 0, down, floor_pt, up, flat, out);
+        CHECK(n == SM_PRISM_TRIS * s.nlit, "prisms flat %d: %u triangles", flat, n);
+        for (unsigned g = 0; g < n; g += SM_PRISM_TRIS)
+            CHECK(closed(out + g, (int)SM_PRISM_TRIS), "prism %u closed (flat %d)", g / SM_PRISM_TRIS, flat);
+        float pv = 0;
+        for (unsigned k = 0; k < n; k++) pv += tri_volume(out[k]);
+        const float h = flat ? SM_FLAT_TOP + SM_MARGIN : (1.0f - SM_BIAS) - (-5.0f - SM_MARGIN);
+        CHECK(fabsf(fabsf(pv) - 4.0f * h) < 0.02f, "prisms flat %d volume %f want %f", flat, pv, 4.0f * h);
+    }
+    CHECK(sm_prisms(&s, 0, (const float[3]){ 1, 0, 0 }, floor_pt, up, 0, out) == 0, "prisms: grazing plane");
     return 0;
 }

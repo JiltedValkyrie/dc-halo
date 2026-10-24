@@ -86,7 +86,7 @@ const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f,
  * adding 24 wu detail, 24 wu bump relief, 24 wu reflections and the Chief's super high geometry (OBJECT DETAIL XTREME, src/model_tier.h). Particles also sets the scorch pool (OpenCE 2048; Dreamcast cap)
  * and the attachment emitters (steam, fire, smoke: 4 / 8 / 16 nearest, Xtreme every visible one at the tag's rate; HALOCFG v21).
  * ARMOUR DETAIL (the Chief's and his hands' detail map): Performance off, Balanced and up on (the user's ruling 2026-10-21).
- * OBJECT SHADOWS (HALOCFG v31, user 2026-10-22): every preset FOGGY HILL (16 + LIGHT LIMBS; Performance had 16 + SOFT LIMBS in v29-30), except Balanced: FAIRY
+ * OBJECT SHADOWS (HALOCFG v31, user 2026-10-22): every preset FOGGY HILL (16 + LIGHT LIMBS; Performance had 16 + SOFT LIMBS in v29-30), Balanced too since 2026-10-23 (FAIRY in v37-38)
  * since v37 (user 2026-10-22; the foot cones, 2 KB VRAM) (CALIBUR and the WORLD SERIES values stay selectable by hand). Every value but OFF has the soft self-shadow in cutscenes.
  * OBJECT LIGHTING: Performance SIMPLE, Balanced LIGHTMAP, Fidelity and Xtreme LIGHTMAP + LIGHTS (the placed objects' dynamic lights; HALOCFG v22). */
 const video_preset_t video_presets[VIDEO_PRESETS] = {
