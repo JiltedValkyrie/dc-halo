@@ -63,12 +63,15 @@ int main(void) {
         # the render itself is waited for before the sheets are freed (pvr_wait_ready only waits for its START)
         self.assertLess(draw.index("pvr_wait_render_done()"), draw.rindex("pvr_mem_free(texture)"))
         self.assertLess(draw.index("pvr_scene_finish()"), draw.index("pvr_wait_render_done()"))
-        # no early return that drops the whole screen: the text sheet steps down (128 -> 64 -> none rows), the art 512 -> 256 -> flat, only ever down in a session
+        # no early return that drops the whole screen: the text sheet steps down (128 -> 64 -> none rows), only ever down in a session
         self.assertNotIn("return;", draw)
         self.assertIn("text_rows=text_rows>64?64:0", draw)
-        self.assertIn("art_level<2;art_level++", draw)
-        self.assertIn("art_level=0;text_rows=128", source)   # only a new session (calls 3 s apart) resets the choices
-        self.assertIn("256*256*2", source)
+        self.assertIn("text_rows=128", source)   # only a new session (calls 3 s apart) resets the choice
+        # no loading art any more (user 2026-10-24): no art file, no art texture, no art in the pool; the backdrop is a pulsing gradient of coloured quads, zero RAM
+        for gone in ("loading.rgb565", "art_pixels", "art_small", "load_art", "512*512*2", "pvr_poly_cxt_txr(&ctx,PVR_LIST_OP_POLY"):
+            self.assertNotIn(gone, source)
+        self.assertIn("backdrop(now_ms);", draw)
+        self.assertIn("backdrop_palettes", source)
         # whole pixels: the text sheet 1:1 (not stretched 1.25 x with no filter) and the quads rounded
         self.assertIn("quad(64,180,512,(float)text_rows", draw)
         self.assertNotIn("quad(0,180,640,160", draw)
