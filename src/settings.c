@@ -447,6 +447,13 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
             if (video_preset_of(&w) == VIDEO_PRESET_DEFAULT) m->video = w;
         }
     }
+    {   /* 2026-10-23 (user: "Set Foggy Hills as default Balanced shadow"), by content, no version step: the Balanced of v37-38 (FAIRY) takes FOGGY HILL */
+        video_t w = m->video;
+        if (w.object_shadows == VIDEO_SHADOW_FAIRY) {
+            w.object_shadows = VIDEO_SHADOW_FOGGY_HILL;
+            if (video_preset_of(&w) == VIDEO_PRESET_DEFAULT) m->video = w;
+        }
+    }
     return 0;
 }
 

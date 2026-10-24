@@ -197,6 +197,49 @@ unsigned sm_extrude(const sm_t *s, unsigned vol, const float dir[3], const float
     return n_out;
 }
 
+unsigned sm_prisms(const sm_t *s, unsigned vol, const float dir[3], const float point[3], const float normal[3], int flat, float (*out)[3][3]) {
+    if (vol >= s->nvol) return 0;
+    const shz_vec3_t d = v3(dir), p = v3(point), n = v3(normal);
+    const float facing = -shz_vec3_dot(d, n);
+    if (!(facing > SHADOW_MIN_FACING)) return 0;
+    const float inv = shz_invf(facing);
+    const shz_vec3_t up = shz_vec3_scale(n, SM_FLAT_TOP), down = shz_vec3_scale(n, -SM_MARGIN);
+    float top[SM_MAX_VERTS][3], drop[SM_MAX_VERTS][3];
+    uint8_t made[SM_MAX_VERTS];
+    memset(made, 0, s->nv);
+    #define MAKE(id) do { if (!made[id]) { \
+        const shz_vec3_t vv = v3(s->v[id]); \
+        float t = shz_vec3_dot(shz_vec3_sub(p, vv), n) * -inv;   /* the vertex to the plane along dir */ \
+        if (flat) { \
+            const shz_vec3_t on = shz_vec3_add(vv, shz_vec3_scale(d, t)); \
+            put(top[id], shz_vec3_add(on, up)); \
+            put(drop[id], shz_vec3_add(on, down)); \
+        } else { \
+            if (t < SM_BIAS) t = SM_BIAS; \
+            put(top[id], shz_vec3_add(vv, shz_vec3_scale(d, SM_BIAS))); \
+            put(drop[id], shz_vec3_add(vv, shz_vec3_scale(d, t + SM_MARGIN * inv))); \
+        } \
+        made[id] = 1; } } while (0)
+    #define TRI(o, x, y, z) do { memcpy(out[o][0], x, 12); memcpy(out[o][1], y, 12); memcpy(out[o][2], z, 12); } while (0)
+    unsigned n_out = 0;
+    const unsigned l0 = s->vol[vol].lit0, ln = s->vol[vol].lit_n;
+    for (unsigned i = l0; i < l0 + ln; i++) {
+        const unsigned a = s->lit[i][0], b = s->lit[i][1], c = s->lit[i][2];
+        MAKE(a); MAKE(b); MAKE(c);
+        TRI(n_out, top[a], top[b], top[c]); n_out++;
+        TRI(n_out, drop[a], drop[c], drop[b]); n_out++;
+        const unsigned ring[4] = { a, b, c, a };
+        for (int k = 0; k < 3; k++) {   /* the three walls: edge (u, w) from the top cap down to the bottom one */
+            const unsigned u = ring[k], w = ring[k + 1];
+            TRI(n_out, top[w], top[u], drop[u]); n_out++;
+            TRI(n_out, top[w], drop[u], drop[w]); n_out++;
+        }
+    }
+    #undef TRI
+    #undef MAKE
+    return n_out;
+}
+
 unsigned sm_flatten(const sm_t *s, unsigned vol, const float dir[3], const float point[3], const float normal[3], float (*out)[3][3]) {
     if (vol >= s->nvol) return 0;
     const shz_vec3_t d = v3(dir), p = v3(point), n = v3(normal);

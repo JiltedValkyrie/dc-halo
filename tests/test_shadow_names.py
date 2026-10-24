@@ -81,7 +81,7 @@ class CaliburTests(unittest.TestCase):
         volumes = volumes[:volumes.index("\n}\n")]
         for text in ("shadow_calibur_scale(intensity * fade)", "else if (!shadow_mesh_mode)", "!drew || shadow_is_vehicle(q->placement) ? 0 : shadow_mesh_mode ? 1 : 2", "if (!h && (shadow_mesh_mode ||"):
             self.assertIn(text, volumes)
-        self.assertIn("prim_mod_cmd = sv_hero && !shadow_mesh_mode ? shadow_mod_cmd : 0;", level)
+        self.assertIn("prim_mod_cmd = sv_hero && (!shadow_mesh_mode || (WS_SELF_CAST && shadow_mesh_mode != MESH_CALIBUR)) ? shadow_mod_cmd : 0;", level)
         self.assertIn("shadow_tint = shadow_mesh_mode == 2;", level)   # CALIBUR (3) has no two-volume receivers
         self.assertIn("#define FAIRY_CAPTURES (FAIRY_CASTERS + 4)", level)
         draws = level[level.index("static void draw_shadows(void) {"):]

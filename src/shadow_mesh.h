@@ -41,7 +41,7 @@
 #define SM_EDGE_SLOTS 1024
 #define SM_TRI_SLOTS 1024    /* duplicate triangle test (a clustered mesh only) */
 #define SM_CELL_LEVELS 8     /* sm_cell_size: level 0 welds by the exact bind position (the first version), 1..7 cluster */
-#define SM_VOL_TRIS_MAX (2 * (SM_MAX_LIT + SM_MAX_EDGES))   /* worst case for one hero, all in one volume */
+#define SM_VOL_TRIS_MAX (8 * SM_MAX_LIT)   /* worst case for one hero: a closed prism (sm_prisms, 8 triangles) per lit triangle; the old one-volume form was 2 x (lit + edges) */
 #define SM_BIAS 0.02f        /* HYPOTHESIS (tune at boot): wu the front cap sits inside the body along the light, so the far mesh (coarser than the drawn one) never shadows the
                               * skin it stands for; 6 cm, about the far mesh's worst error. Brooks' trick is the same idea (the volume starts a little behind the surface). */
 #define SM_FLAT_TOP 0.12f    /* wu the FLAT volume (sm_flatten, CALIBUR) stands above the floor plane: a step, a slope or a rug inside it is still shadowed, a table or a wall above it is not */
@@ -90,5 +90,12 @@ unsigned sm_extrude(const sm_t *s, unsigned vol, const float dir[3], const float
  * shades whatever stands in its way). Same triangle count as sm_extrude (sm_volume_tris), consistently wound; a vertex under the plane projects up to it. Returns the
  * triangle count, 0 when the plane grazes the light. */
 unsigned sm_flatten(const sm_t *s, unsigned vol, const float dir[3], const float point[3], const float normal[3], float (*out)[3][3]);
+/* Brooks' way (third_party/JBrooksBSI/WorldSeries2K2/Render.c Ren_ShadowStrips: every model triangle is its OWN closed modifier volume): one closed
+ * prism per lit triangle of volume vol, SM_PRISM_TRIS (8) triangles each, in order: the top cap, the bottom cap, the three walls. Sent as one PVR
+ * volume each, they are OR-ed, so two layers that overlap along the light (an arm over the chest) can never cancel by parity, which is what made
+ * the triangle holes of the one-volume-per-body version. flat 0: WORLD SERIES, from the body (SM_BIAS inside it) to the floor plane plus SM_MARGIN;
+ * flat 1: CALIBUR, the triangle laid flat on the floor plane as a slab from SM_FLAT_TOP above it to SM_MARGIN below. 0: a grazing plane. */
+#define SM_PRISM_TRIS 8u
+unsigned sm_prisms(const sm_t *s, unsigned vol, const float dir[3], const float point[3], const float normal[3], int flat, float (*out)[3][3]);
 
 #endif

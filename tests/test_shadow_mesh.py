@@ -26,7 +26,7 @@ class WiringTests(unittest.TestCase):
         for text in ("draw_regions(m, 1, 0,", "sm_light(", "shadow_dir"):
             self.assertIn(text, capture)
         send = function("ws_send")
-        for text in ("sm_extrude(", "near_z", "sv_emit("):
+        for text in ("sm_prisms(", "near_z", "sv_emit(", "SM_PRISM_TRIS"):
             self.assertIn(text, send)
         volumes = function("draw_shadow_volumes")
         self.assertIn("ws_send(", volumes)
@@ -40,7 +40,7 @@ class WiringTests(unittest.TestCase):
     def test_calibur_is_flat_and_world_series_keeps_the_prism(self):
         """CALIBUR (her order 2026-10-23: no self cast, 'puts it flat over the ground'): ws_send flattens for CALIBUR only."""
         send = function("ws_send")
-        self.assertIn("flat ? sm_flatten(&w->mesh, v, w->dir, point, normal, tris + total) : sm_extrude(&w->mesh, v, w->dir, point, normal, tris + total)", send)
+        self.assertIn("sm_prisms(&w->mesh, v, w->dir, point, normal, flat, tris + total)", send)   # Brooks: a closed volume per lit triangle (2026-10-23: the one-volume form cancelled by parity)
         volumes = function("draw_shadow_volumes")
         self.assertIn("ws_send(&ws_hero[h->mesh], point, normal, shadow_mesh_mode == MESH_CALIBUR, &list_open, &tris_left)", volumes)
         header = (ROOT / "src/shadow_mesh.h").read_text(encoding="utf-8")
@@ -70,11 +70,11 @@ class WiringTests(unittest.TestCase):
         """The user's boot of batch 9 (Captain Keyes close-up): hard triangular holes across face, neck and chest = the far mesh's columns on the near mesh. The mesh heroes'
         opaque parts take no modifier bit; since 2026-10-23 no mesh value has limb prisms at all."""
         level = LEVEL
-        self.assertIn("prim_mod_cmd = sv_hero && !shadow_mesh_mode ? shadow_mod_cmd : 0;", level)   # no limb prisms on a mesh value (2026-10-23): nothing for a mesh-less character to receive either
-        self.assertIn("prim_mod_cmd = shadow_mesh_mode ? 0 : shadow_mod_cmd;", function("gallery_shadow_capture"))
+        self.assertIn("prim_mod_cmd = sv_hero && (!shadow_mesh_mode || (WS_SELF_CAST && shadow_mesh_mode != MESH_CALIBUR)) ? shadow_mod_cmd : 0;", level)   # no limb prisms on a mesh value (2026-10-23): nothing for a mesh-less character to receive either
+        self.assertIn("prim_mod_cmd = shadow_mesh_mode && !(WS_SELF_CAST && shadow_mesh_mode != MESH_CALIBUR) ? 0 : shadow_mod_cmd;", function("gallery_shadow_capture"))
         # the mesh is captured BEFORE the receiver decision in both paths
         i = level.index("shadow_heroes[shadow_hero_count - 1].mesh = (int8_t)ws_capture(m, pl, placement_order[k].i, (uint8_t)sv_class, dist2);")
-        self.assertLess(i, level.index("prim_mod_cmd = sv_hero && !shadow_mesh_mode"))
+        self.assertLess(i, level.index("prim_mod_cmd = sv_hero && (!shadow_mesh_mode"))
         g = function("gallery_shadow_capture")
         self.assertLess(g.index("ws_capture(m, pl, 0,"), g.index("prim_mod_cmd = shadow_mesh_mode"))
 
