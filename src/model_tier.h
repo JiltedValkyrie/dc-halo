@@ -114,6 +114,16 @@ static inline unsigned model_tier_cinematic(const model_tier_t *t, unsigned sett
     return MODEL_TIER_PERFORMANCE;
 }
 
+/* The Chief riding a gameplay vehicle or lying dead (user ruling 2026-10-24: "use Low H1 model for vehicles in gameplay ... Warthog/ghost/banshee all
+ * other player-driven vehicles and death get low LOD for Chief"; "when he is in in-game cinematic you can bump it up LOD like pelican/drop-ship"):
+ * Halo's low (lod0, 653 triangles) at every OBJECT DETAIL; a cinematic keeps `tier` (model_tier_cinematic's pick). Dreamcast departure: OpenCE
+ * draws the seated or dead unit at the slot its projected size picks (models.c:1046-1050); here a seated Chief is drawn on top of the vehicle he
+ * rides (the a30 Warthog scene's triangle gate, test_vehicle_draw) and a death body under the dead camera, both SH4 vertex cost the player
+ * rarely sees up close. */
+static inline unsigned model_tier_rider(unsigned tier, int seated_or_dead, int cinematic) {
+    return seated_or_dead && !cinematic ? MODEL_TIER_PERFORMANCE : tier;
+}
+
 /* Character tier side paks (tools/assets/convert_models.py CHARACTER_TIERS, user rulings 2026-10-22): a non-hero character with hand cuts of
  * Halo's low, medium and high slots is three whole blobs without a tier table; models.pak holds the Performance one (the low cut), models_b.pak
  * the Balanced one (the medium cut), models_f.pak the Fidelity and Xtreme one (the high cut, never super high). A side pak is 'DCMT' | count |
