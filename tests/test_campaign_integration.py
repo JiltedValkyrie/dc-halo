@@ -109,6 +109,7 @@ static int objective_banner_index = -1, objective_banner_until;
 static int scenario_help_pending = -1;
 static autosave_t autosave;
 static uint8_t skip_window, skip_saved;   /* level.c: the cinematic skip (work item F; skip_accept_prev is the frame loop's) */
+static int quit_saved;   /* level.c: level_save_for_quit wrote the save (the harness copy of level_view uses it) */
 static float autosave_acc;
 static ai_data_t ai_data;
 static ai_state_t ai_state;
