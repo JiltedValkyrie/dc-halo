@@ -3636,7 +3636,7 @@ static inline int placement_lod(const placement_t *pl) { return pl->lod <= PLACE
 /* Campaign Johnson is marine_armored variant 100; his cutscene uses the high row
  * baked into every character-tier blob. cinematics\\johnson is already one fixed mesh. */
 static inline int cinematic_johnson_high(const model_t *m, const placement_t *pl) {
-    return (cinema_mode || cinematic_on) && ((m->shadow_hero == 2 && pl->variant == 100) || m->shadow_johnson);
+    return hero_tier >= MODEL_TIER_BALANCED && (cinema_mode || cinematic_on) && ((m->shadow_hero == 2 && pl->variant == 100) || m->shadow_johnson);   /* capped at MEDIUM (her order 2026-10-23): the baked row is the medium cut, Performance keeps its low */
 }
 
 static model_t *models;
@@ -3830,6 +3830,7 @@ static const soft_figure_t *soft_figure_of(uint32_t placement) {
 #define FAIRY_FOOT_SCALE 0.8f     /* the cone's half width at the foot: the foot node sphere's radius x this, ... */
 #define FAIRY_FOOT_MIN 0.03f      /* ... clamped to 3-12 cm */
 #define FAIRY_FOOT_MAX 0.12f
+#define FAIRY_HEEL_BACK 0.7f      /* the cone's start: this x the foot sphere's radius behind its centre, along the character's facing (the heel; boot check) */
 typedef struct { uint16_t placement; uint8_t feet, lit; float foot[2][3], radius[2], light[3]; } fairy_figure_t;
 #define FAIRY_CAPTURES (FAIRY_CASTERS + 4)   /* + WS_HEROES: CALIBUR / WORLD SERIES stand up to WS_HEROES of the nearest on a volume, the cones belong to the characters beyond the range (the six nearest of those) */
 static fairy_figure_t fairy_figures[FAIRY_CAPTURES];
@@ -7800,6 +7801,15 @@ static void fairy_capture(const model_t *m, const placement_t *pl, uint32_t plac
             const float *r = pl->r, *c = &m->node_c[n * 3];
             for (int a = 0; a < 3; a++) f->foot[k][a] = pl->pos[a] + pl->scale * (r[a * 3] * c[0] + r[a * 3 + 1] * c[1] + r[a * 3 + 2] * c[2]);
         }
+        {   /* the cone starts at the HEEL, not the middle of the foot (user 2026-10-23): back along the character's facing (its model x axis, flat) by
+             * FAIRY_HEEL_BACK x the foot sphere's radius, which spans about half the foot */
+            const float fx = pl->r[0], fy = pl->r[3], fl = shz_sqrtf(fx * fx + fy * fy);
+            if (fl > 1e-4f) {
+                const float back = FAIRY_HEEL_BACK * m->node_r[n] * s * shz_invf(fl);
+                f->foot[k][0] -= fx * back;
+                f->foot[k][1] -= fy * back;
+            }
+        }
         float r = m->node_r[n] * s * FAIRY_FOOT_SCALE;
         f->radius[k] = r < FAIRY_FOOT_MIN ? FAIRY_FOOT_MIN : r > FAIRY_FOOT_MAX ? FAIRY_FOOT_MAX : r;
         f->feet++;
@@ -8408,7 +8418,9 @@ static int ws_capture(const model_t *m, const placement_t *pl, uint32_t placemen
     if (!L) return -1;
     const uint64_t t0 = show_stats ? timer_us_gettime64() : 0;
     ws_hero_t *w = &ws_tmp;
-    dir_to_camera(L->shadow_dir, w->dir);
+    static const float ws_down[3] = { 0.0f, 0.0f, -1.0f };   /* straight down, as World Series 2K2 and SoulCalibur (user 2026-10-23: "In WS is just go straight down. Direction only needed
+                                                              * for the extra FAIRY foot shadow"); was the room's shadow vector, leaning up to 45 degrees */
+    dir_to_camera(ws_down, w->dir);
     float unit = 0.0f;   /* the cell is a multiple of the model's largest node sphere (sm_cell_size) */
     for (unsigned n = 0; m->node_r && n < m->nodes; n++)
         if (m->node_r[n] > unit) unit = m->node_r[n];
@@ -19783,7 +19795,16 @@ static shz_vec3_t gallery_vertex(const uint8_t *vb) {
 /* The selected clip at the current frame, in place (gallery_anim.h), into gallery_skin; gallery_posed 0 for the bind pose. */
 static void gallery_pose(void) {
     gallery_posed = 0;
-    if (!models || !gallery_clips || gallery_anim.pos <= 0) return;
+    if (!models || !gallery_clips || gallery_anim.pos <= 0) {
+        /* No clip (the Halo CE Chief has no animations here): a character still poses, in its bind pose (every skin matrix the identity: the
+         * model space vertices as they are), so the shadow passes that need a posed body (shadow_hero_capture, ws_capture: WORLD SERIES,
+         * CALIBUR) work in the viewer too; before this only the round blob and FAIRY's cones showed (user 2026-10-23). */
+        if (models && model_count && models[0].character && models[0].nodes > 1) {
+            for (unsigned n = 0; n < models[0].nodes && n < ANIM_MAX_NODES; n++) anim_mat_identity(&gallery_skin[n]);
+            gallery_posed = 1;
+        }
+        return;
+    }
     const model_t *m = &models[0];
     anim_orient_t o[ANIM_MAX_NODES];
     anim_mat_t world[ANIM_MAX_NODES], root;
