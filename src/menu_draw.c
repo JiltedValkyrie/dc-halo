@@ -384,7 +384,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "PARTICLES";
             *note = v->particles == VIDEO_PARTICLE_XTREME ? "256 sprites, all emitters, 2 plasma floor lights. Most CPU."
                   : v->particles == 2 ? "128 sprites, 16 emitters, splashes, 2 plasma floor lights."
-                  : v->particles == 1 ? "64 sprites, 8 nearest emitters at 3/4 rate. Some CPU."
+                  : v->particles == 1 ? "64 sprites, 8 nearest emitters at 3/4 rate, 2 plasma floor lights. Some CPU."
                   : "32 sprites, 4 nearest emitters at half rate. Least CPU.";
             if (v->particles == VIDEO_PARTICLE_XTREME) snprintf(value, cap, "< 256, ALL EMITTERS >");
             else snprintf(value, cap, "< %d >", video_particle_cap[v->particles]);
