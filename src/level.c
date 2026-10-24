@@ -1070,6 +1070,8 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
         return NULL;
     if (entries[entry].fmt == TEX_FMT_BUMP && bump_far <= 0.0f)
         return NULL;   /* OFF never allocates, including indirect/preload callers */
+    if (!entries[entry].size)
+        return NULL;   /* a stub (convert_bitmaps.py STUB_SHEETS): pixel size only, no texels; level_hud_size still answers, nothing can draw it */
     gpu_texture *t = &textures[entry];
     /* A failed upload is retried once VRAM has been freed (a card release, a bump free, a trim) and the texture fits: one compare per
      * frame while the pool stays full, no disc read loop. Without this a full VRAM left a floor or a gun undrawn for the whole BSP. */
@@ -1177,7 +1179,7 @@ static void hud_keep_mark(uint32_t tag, unsigned data_index, void *user) {
      * their bitmaps are in the sprite list: the pistol and sniper scope masks and the sweeper, 52 KB on a10 and about 308 KB on the maps with a sniper. */
     if (name && (strstr(name, "scope_mask") || strstr(name, "sweeper"))) return;
     int entry = find_entry(tag, (int)data_index);
-    if (entry >= 0) hud_keep[entry] = 1;
+    if (entry >= 0 && entries[entry].size) hud_keep[entry] = 1;   /* a size 0 stub has no texels to keep */
 }
 
 static void hud_keep_build(void) {

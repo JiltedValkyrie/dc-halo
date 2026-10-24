@@ -161,6 +161,20 @@ def skipped_for_kind(path, kind):
     return "scope_mask" in leaf or leaf.startswith("hud_sweeper")
 
 
+# Sheets the runtime never uploads, only measures (level_hud_size): the meter sheets are flat pips (hud_game.c draw_pips), the two crosshair
+# sheets are traced shapes (SHAPE_TAGS in export_hud_sprites.py), hud_msg_icons is the messaging icon sheet whose prompts are text
+# (hud_game_each_texture skips it). The campaign pak keeps their entry (pixel size w x h, side, format) with no texel data: size 0, 128 KB less
+# per sheet. level.c texture_for_scope refuses a size 0 entry, so an upload could never draw a stub. tests/test_ui_kind.py proves from the real
+# sprite tables that every sprite of a stubbed sheet is a meter or traced sprite (or the icon sheet). Kind mp keeps the texels.
+STUB_SHEETS = ("hud_unit_meters", "hud_ammo_meters", "hud_reticles", "hud_reticle_warnings", "hud_msg_icons")
+
+
+def stubbed_for_kind(path, kind):
+    """True when the campaign pak keeps only this UI sheet's pixel size, not its texels."""
+    low = path.lower()
+    return kind == KIND_CAMPAIGN and low.startswith("ui" + chr(92) + "hud" + chr(92)) and low.split(chr(92))[-1] in STUB_SHEETS
+
+
 VEHICLE_KMEANS_ITERS = 24             # keep the vehicle bake's existing refinement count
 VEHICLE_LUMA_FLOOR = 0.30
 VEHICLE_GAIN_MAX = 2.0
@@ -1124,6 +1138,8 @@ def main(argv):
             if e is None:
                 continue
             idx, ow, oh, side, height, fmt, flags, mips, blob, img = e
+            if stubbed_for_kind(t.path, kind):
+                blob = b""
             while len(blobs) % 32:
                 blobs.append(0)
             rows.append((idx, bi, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
