@@ -97,7 +97,8 @@ FREE_BOUNDARY = set()
 PRESERVE_BOUNDARY = True
 QUALITY = 0.6     # MeshLab qualitythr: higher rejects collapses that create thin triangles
 CELL_MIN_TRIS = 48  # subcluster cells with fewer triangles merge into their nearest neighbour (cell_partition)
-CELL_MAX_EXTENT = 32.0  # wu: a cell whose box is longer cuts in two at the median centroid on its longest axis (split_large_cells)
+WATER_MAX_EDGE = 64.0   # wu: longest edge of a swat water triangle after subdivide_long_edges (0 = Halo's own triangles); see PERF_NOTES
+CELL_MAX_EXTENT = 32.0 # wu: a cell whose box is longer cuts in two at the median centroid on its longest axis (split_large_cells)
 LM_GAIN = 1.6     # lightmap -> vertex colour gain (--lm-gain)
 CAPTURE = None    # optional callable(ci, mi, mat, v, idx) seeing every undecimated chunk (tools/assets/export_3d.py)
 REFLECT_SHORT = ""   # the BSP short being converted (main)
@@ -675,6 +676,69 @@ def split_large_cells(pos, idx, cells):
     for sel in cells:
         cut(np.asarray(sel))
     return out
+
+
+def is_water(mat):
+    """A swat water material (water_env row: low flag byte exactly WATER_FLAG, the sky rgb sits in bits 8..31)."""
+    return (mat["env"][9] & 0xFF) == WATER_FLAG
+
+
+def subdivide_long_edges(v, idx, vn, limit):
+    """Water triangles are huge (b30's ocean: 66 triangles, edges to 918 wu), so a chunk's box covers the whole sea and the frustum /
+    far clip / near clip treat the plane as one piece (hard pop at the screen edge). Edges longer than `limit` split at their midpoint,
+    again until none is longer; v rows (x y z u v lu lv r g b) and normals interpolate. The decision depends only on an edge's length
+    and its midpoint on its two ends, so every triangle (and every chunk) sharing an edge splits it the same way: no T-junction cracks.
+    -> v, idx, vn."""
+    verts, norms = list(v), list(vn)
+    mids = {}
+    lim2 = limit * limit
+
+    def long_edge(i, j):
+        d = verts[i][:3] - verts[j][:3]
+        return float(d @ d) > lim2
+
+    def midpoint(i, j):
+        k = (i, j) if i < j else (j, i)
+        if k not in mids:
+            m = ((verts[k[0]] + verts[k[1]]) / 2).astype(np.float32)
+            nn = norms[k[0]] + norms[k[1]]
+            verts.append(m)
+            norms.append((nn / (np.linalg.norm(nn) or 1.0)).astype(np.float32))
+            mids[k] = len(verts) - 1
+        return mids[k]
+
+    tris = [tuple(t) for t in idx.tolist()]
+    while True:
+        out, again = [], False
+        for a, b, c in tris:
+            s = [long_edge(a, b), long_edge(b, c), long_edge(c, a)]
+            if not any(s):
+                out.append((a, b, c))
+                continue
+            again = True
+            mab = midpoint(a, b) if s[0] else None
+            mbc = midpoint(b, c) if s[1] else None
+            mca = midpoint(c, a) if s[2] else None
+            if sum(s) == 3:
+                kids = [(a, mab, mca), (mab, b, mbc), (mca, mbc, c), (mab, mbc, mca)]
+            elif sum(s) == 1:
+                if mab is not None:
+                    kids = [(a, mab, c), (mab, b, c)]
+                elif mbc is not None:
+                    kids = [(a, b, mbc), (a, mbc, c)]
+                else:
+                    kids = [(a, b, mca), (mca, b, c)]
+            elif mab is None:
+                kids = [(c, mca, mbc), (a, b, mbc), (a, mbc, mca)]
+            elif mbc is None:
+                kids = [(a, mab, mca), (b, c, mca), (b, mca, mab)]
+            else:
+                kids = [(b, mbc, mab), (c, a, mab), (c, mab, mbc)]
+            out += kids
+        tris = out
+        if not again:
+            break
+    return np.array(verts, np.float32), np.array(tris, np.int64).reshape(-1, 3), np.array(norms, np.float32)
 
 
 def nearest_index(src, dst):
@@ -1277,6 +1341,9 @@ def convert(m, entry, tag_by_id, with_obj=False):
             if (ci, mi) in OVERRIDE:
                 v, idx = OVERRIDE[(ci, mi)](v, idx)
             else:
+                if WATER_MAX_EDGE and is_water(mat) and len(idx):
+                    v, idx, vn = subdivide_long_edges(v, idx, vn, WATER_MAX_EDGE)
+                    v_in, vn_in = v, vn
                 if splitters[mi] and not USE_HALO64:   # a halo-64 BSP splits after its collapse (below)
                     v, idx, vn = splitters[mi].split(v, idx, vn)
                     v_in, vn_in = v, vn
