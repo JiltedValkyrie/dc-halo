@@ -62,7 +62,7 @@ int main(int argc, char **argv) {
     /* every page, every row of the page */
     static const struct { menu_page_t page; int rows; } pages[] = {
         { PAGE_TITLE, 1 }, { PAGE_MAIN, MAIN_ROWS }, { PAGE_SETTINGS, SETTINGS_ROWS }, { PAGE_CONTROLS, CONTROLS_ROWS }, { PAGE_VMU, VMU_ROWS },
-        { PAGE_PAUSE, 5 }, { PAGE_CAMPAIGN, 7 }, { PAGE_VIDEO_CONFIRM, 1 }, { PAGE_HELP, 1 }, { PAGE_GUIDE, 1 }, { PAGE_CREDITS, 1 },
+        { PAGE_PAUSE, 5 }, { PAGE_CAMPAIGN, 7 }, { PAGE_VIDEO_CONFIRM, 1 }, { PAGE_HELP, 1 }, { PAGE_GUIDE, 1 }, { PAGE_CREDITS, 1 }, { PAGE_SCHEME_ASK, CONTROLS_SCHEMES }, { PAGE_SCHEME_WARN, 2 },
     };
     for (unsigned p = 0; p < sizeof(pages) / sizeof(pages[0]); p++)
         for (int row = 0; row < pages[p].rows; row++)

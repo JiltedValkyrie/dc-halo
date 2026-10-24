@@ -365,6 +365,36 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->page = PAGE_VIDEO;
         return MENU_ACCEPT;
     }
+    if (m->page == PAGE_SCHEME_ASK) {   /* the first start: which controls do you have (a modal list; B goes back to the title, which asks again) */
+        m->scheme_row = clamp(m->scheme_row, 0, CONTROLS_SCHEMES - 1);
+        if (movement & (INPUT_UP | INPUT_DOWN)) {
+            m->scheme_row = (m->scheme_row + ((movement & INPUT_DOWN) ? 1 : CONTROLS_SCHEMES - 1)) % CONTROLS_SCHEMES;
+            return MENU_MOVE;
+        }
+        if (pressed & INPUT_BACK) { m->page = PAGE_TITLE; return MENU_BACK; }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->scheme_row == SCHEME_DUAL_STICK) {   /* two sticks: a PantherDC or a USB4Maple adapter, said before it is kept */
+            m->scheme_warn_choice = 1;
+            m->page = PAGE_SCHEME_WARN;
+            return MENU_ACCEPT;
+        }
+        m->controls.scheme = m->scheme_row;
+        m->unlocks |= (int)MENU_FLAG_SCHEME_ASKED;
+        m->dirty = 1;
+        m->page = PAGE_MAIN;
+        return MENU_ACCEPT;
+    }
+    if (m->page == PAGE_SCHEME_WARN) {
+        if (movement & (INPUT_LEFT | INPUT_RIGHT | INPUT_UP | INPUT_DOWN)) { m->scheme_warn_choice ^= 1; return MENU_MOVE; }
+        if (pressed & INPUT_BACK) { m->page = PAGE_SCHEME_ASK; return MENU_BACK; }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->scheme_warn_choice) { m->page = PAGE_SCHEME_ASK; return MENU_ACCEPT; }
+        m->controls.scheme = SCHEME_DUAL_STICK;   /* kept: the player has the adapter */
+        m->unlocks |= (int)MENU_FLAG_SCHEME_ASKED;
+        m->dirty = 1;
+        m->page = PAGE_MAIN;
+        return MENU_ACCEPT;
+    }
     if (pressed & INPUT_BACK) {
         if (m->page == PAGE_TITLE) return MENU_SILENT;
         if (m->page == PAGE_PAUSE) { m->launch_level=2; return MENU_ACCEPT; }
@@ -385,6 +415,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     }
     if (m->page == PAGE_TITLE) {
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (!(m->unlocks & (int)MENU_FLAG_SCHEME_ASKED)) { m->scheme_row = clamp(m->controls.scheme, 0, CONTROLS_SCHEMES - 1); m->page = PAGE_SCHEME_ASK; return MENU_ACCEPT; }   /* the first start */
         m->page = PAGE_MAIN;
         return MENU_ACCEPT;
     }

@@ -587,12 +587,48 @@ static void page_wide_test(page_t *p, const menu_t *m) {
     list_row(p, 1, "CANCEL", NULL, m->wide_choice == 1);
     char note[160];
     const uint64_t left_ms = p->info->now < m->wide_deadline ? m->wide_deadline - p->info->now : 0;
-    snprintf(note, sizeof(note), "If you can read this, press LEFT then A. Otherwise do nothing: it goes back to 640x480 in %u s.", (unsigned)((left_ms + 999) / 1000));
+    snprintf(note, sizeof(note), mw_keyboard_keys() ? "If you can read this, press LEFT then ENTER. Otherwise" : "If you can read this, press LEFT then A. Otherwise do nothing: it goes back to 640x480 in %u s.", (unsigned)((left_ms + 999) / 1000));
     card_t c = { 0 };
     c.name = "TESTING 768x480";
     c.note = note;
     c.extra_title = "EXPERIMENTAL";
     c.extra = "May blank the screen. About a quarter less texture memory; 2X anti-aliasing is forced off.";
+    card_draw(p, &c);
+    footer(p, hints_choose, 3, NULL, 0);
+}
+
+/* The first start: which controls do you have (menu.c PAGE_SCHEME_ASK), then, for DUAL STICK, the adapter warning (PAGE_SCHEME_WARN). Platform UI, not OpenCE. */
+static void page_scheme_ask(page_t *p, const menu_t *m) {
+    static const char *const notes[CONTROLS_SCHEMES] = {
+        "The stick moves, the D-pad looks, the face buttons act. One stick is enough.",
+        "The face buttons move, the stick looks, the D-pad acts. One stick is enough. The default.",
+        "The left stick moves and the second stick looks. Needs a PantherDC or a USB4Maple adapter.",
+        "A keyboard and a mouse, with OpenCE's own keys."
+    };
+    begin(p, "CONTROLS", 0, 0);
+    const char *names[CONTROLS_SCHEMES];
+    list_item_t items[CONTROLS_SCHEMES];
+    for (int i = 0; i < CONTROLS_SCHEMES; i++) { names[i] = controls_scheme_name(i); items[i] = (list_item_t){ names[i], NULL, 0, 0 }; }
+    list_rows(p, items, CONTROLS_SCHEMES, m->scheme_row);
+    card_t c = { 0 };
+    const int row = m->scheme_row < 0 ? 0 : m->scheme_row >= CONTROLS_SCHEMES ? CONTROLS_SCHEMES - 1 : m->scheme_row;
+    c.name = names[row];
+    c.note = notes[row];
+    c.extra_title = "WHICH CONTROLS DO YOU HAVE?";
+    c.extra = "CONTROLS in the menu changes it later.";
+    card_draw(p, &c);
+    footer(p, hints_select, 2, NULL, 0);
+}
+
+static void page_scheme_warn(page_t *p, const menu_t *m) {
+    begin(p, "DUAL STICK", 0, 0);
+    list_row(p, 0, "KEEP DUAL STICK", NULL, m->scheme_warn_choice == 0);
+    list_row(p, 1, "CHOOSE ANOTHER", NULL, m->scheme_warn_choice == 1);
+    card_t c = { 0 };
+    c.name = m->scheme_warn_choice ? "CHOOSE ANOTHER" : "KEEP DUAL STICK";
+    c.note = m->scheme_warn_choice ? "Back to the list of controls." : "You have the adapter. DUAL STICK is kept.";
+    c.extra_title = "NEEDS A PANTHERDC OR A USB4MAPLE ADAPTER";
+    c.extra = "DUAL STICK looks with a second analog stick. A standard Dreamcast pad has one, so it needs a PantherDC or a USB4Maple adapter to work.";
     card_draw(p, &c);
     footer(p, hints_choose, 3, NULL, 0);
 }
@@ -668,7 +704,7 @@ static void page_title(page_t *p) {
     p->pulse = glow(p->info->now);
     const unsigned q = title_pulse(p->info->now);
     unsigned r = 150 + q, g = 170 + q, b = 175 + q;
-    s->text(s->user, MW_FONT_ITEM, 64, 321, "PRESS START", 0xff000000u | (r > 255 ? 255 : r) << 16 | (g > 255 ? 255 : g) << 8 | (b > 255 ? 255 : b), 100);
+    s->text(s->user, MW_FONT_ITEM, 64, 321, mw_keyboard_keys() ? "PRESS ENTER" : "PRESS START", 0xff000000u | (r > 255 ? 255 : r) << 16 | (g > 255 ? 255 : g) << 8 | (b > 255 ? 255 : b), 100);
     footer(p, NULL, 0, "HALO: DREAMCAST EVOLVED", 1);
 }
 
@@ -849,7 +885,7 @@ static void page_remap(page_t *p, const menu_t *m) {
             if (active) { mw_chevron(s, CARD_R - 26, y - 2, 10, MW_LEFT, MW_ACCENT); mw_chevron(s, CARD_R - 14, y - 2, 10, MW_RIGHT, MW_ACCENT); }
         }
         if (m->remap_capture) mw_wrap(s, MW_FONT_SMALL, CARD_X, top + 240, "PRESS THE NEW BUTTON, KEY OR MOUSE ...  START / ESC: CLEAR", MW_WARN, CARD_W, 16, 3, 100);
-        else mw_wrap(s, MW_FONT_SMALL, CARD_X, top + 240, "LEFT / RIGHT: slot 1 or 2. A: change it, then press the new button.", MW_BODY, CARD_W, 16, 3, 100);
+        else mw_wrap(s, MW_FONT_SMALL, CARD_X, top + 240, mw_keyboard_keys() ? "LEFT / RIGHT: slot 1 or 2. ENTER: change it, then press the new button." : "LEFT / RIGHT: slot 1 or 2. A: change it, then press the new button.", MW_BODY, CARD_W, 16, 3, 100);
     }
     static const mw_hint_t hints[3] = { { MW_BTN_UPDOWN, "ACTION" }, { MW_BTN_A, "CHANGE" }, { MW_BTN_B, "BACK" } };
     footer(p, hints, m->remap_capture ? 0 : 3, m->remap_capture ? "WAITING FOR AN INPUT" : NULL, 0);
@@ -857,6 +893,7 @@ static void page_remap(page_t *p, const menu_t *m) {
 
 int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info) {
     page_t p = { s, info, 0, ROW_PITCH, 0, 0, 0 };
+    mw_set_keyboard_keys(m->controls.scheme == SCHEME_KEY_MOUSE);   /* the chips name the keyboard's keys, the title says PRESS ENTER */
     switch (m->page) {
         case PAGE_TITLE: page_title(&p); return 1;
         case PAGE_MAIN: page_main(&p, m); return 1;
@@ -868,6 +905,8 @@ int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *
         case PAGE_VIDEO_CONFIRM: page_confirm(&p, m); return 1;
         case PAGE_HELP: page_help(&p, m); return 1;
         case PAGE_WIDE_TEST: page_wide_test(&p, m); return 1;
+        case PAGE_SCHEME_ASK: page_scheme_ask(&p, m); return 1;
+        case PAGE_SCHEME_WARN: page_scheme_warn(&p, m); return 1;
         case PAGE_GUIDE: page_guide(&p, m); return 1;
         case PAGE_CREDITS: page_credits(&p); return 1;
         case PAGE_VIDEO: page_video(&p, m); return 1;

@@ -59,6 +59,10 @@ selectable on both, and starting one that is on the other disc shows INSERT DISC
 
 Details, outputs and host tests: [docs/BUILD.md](docs/BUILD.md). Controls: [docs/CONTROLS.md](docs/CONTROLS.md).
 
+**First start.** With no saved settings the game asks, after PRESS START, which controls you have: CLASSIC, SOUTHPAW, DUAL STICK or KEYBOARD + MOUSE. DUAL STICK warns that it needs two
+sticks, so a PantherDC or a USB4Maple adapter, and lets you keep it or choose another. The answer is saved with the settings (CONTROLS changes it later). With KEYBOARD + MOUSE the menus show
+the keys (ENTER, ESC, Q, E) instead of the pad's buttons and the title says PRESS ENTER. BUTTON GUIDE lists the bindings of the scheme you picked, remaps included.
+
 ## Video settings
 
 Main menu (or pause) > VIDEO. The page has five tabs, switched with the **L and R triggers** (keyboard: Q and E, or

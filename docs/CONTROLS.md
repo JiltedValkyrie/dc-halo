@@ -13,6 +13,8 @@
 - Active campaign adds RESUME, RESTART CHECKPOINT, NEW CAMPAIGN and ABANDON TO TITLE.
 - Difficulty selection applies to new campaign. Resume keeps current difficulty.
 - Controller may be connected after boot. Title stays running until reset.
+- First start (user 2026-10-24; platform UI, not OpenCE): with no saved settings, START (or ENTER) on the title opens CONTROLS, a list of the four schemes (UP / DOWN, A or ENTER picks, B goes back to the title, which asks again). DUAL STICK opens a warning first: it needs a PantherDC or a USB4Maple adapter (two sticks); KEEP DUAL STICK keeps it, CHOOSE ANOTHER returns to the list (B too). Any other scheme is taken at once. The answer is `MENU_FLAG_SCHEME_ASKED` (bit 1) of HALOCFG byte 321, the byte the DREAMCAST MAGIC unlocks use, with no version step: a save without the bit, no save at all, or a 321 byte save asks once, and the settings are saved on the way to the main menu. RESTORE DEFAULTS does not clear it.
+- KEYBOARD + MOUSE menus (user 2026-10-24): the footer chips are grey boxes with the key (A is ENTER, B is ESC, L / R are Q / E, START is ENTER), the title says PRESS ENTER, the REMAP page and the DREAMCAST MAGIC hints say ENTER / ESC. The menus accept those keys whatever the scheme; only the labels follow the chosen scheme.
 
 # Campaign controls
 

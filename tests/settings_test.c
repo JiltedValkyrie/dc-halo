@@ -19,6 +19,10 @@ int main(void) {
     assert(!b.music_enabled && b.music_volume == 3 && !b.effects_enabled);
     assert(b.controls.scheme == SCHEME_FACE_MOVE && b.controls.invert_y && b.controls.look_sens == 9 && b.video.hud_margin == 3);
     assert(!memcmp(&a.controls, &b.controls, sizeof(a.controls)));   /* every binding, chord modifiers included, survives */
+    assert(!(b.unlocks & (int)MENU_FLAG_SCHEME_ASKED) && blob[SETTINGS_SIZE_V38] == 0);   /* a fresh install has not been asked which controls it has */
+    a.unlocks = MENU_UNLOCK_H2_CHIEF | (int)MENU_FLAG_SCHEME_ASKED; settings_pack(&a, blob);   /* the answer shares byte 321 with the unlocks, no version step */
+    assert(blob[SETTINGS_SIZE_V38] == 3 && blob[4] == 38 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.unlocks == 3);
+    a.unlocks = 0; settings_pack(&a, blob); settings_unpack(&b, blob, sizeof(blob));
     assert(b.controls.maps[SCHEME_FACE_MOVE].slot[ACT_JUMP][1].input == IN_KEY + KEY_SPACE);
     assert(b.controls.maps[SCHEME_FACE_MOVE].slot[ACT_GRENADE][0].modifier == IN_PAD + PAD_DRIGHT);
     assert(b.video.widescreen && b.video.res_index == 0 && b.debug_info == 2);   /* 320x240 round trips */

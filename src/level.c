@@ -20463,7 +20463,7 @@ static void gallery_help_draw(const controls_map_t *map, int back) {
     gallery_binding_pair(map, ACT_FIRE, ACT_ZOOM, a, sizeof(a));
     snprintf(line, sizeof(line), "ZOOM IN / OUT: %s   (AT THE SURFACE THE LENS NARROWS)", a); gallery_text(GR_HINT, 56, y, line); y += 16;
     controls_binding_text(map, ACT_RELOAD, a, sizeof(a));
-    snprintf(line, sizeof(line), "FOCUS ON THE SURFACE: %s   B: BACK TO THE MODELS", a); gallery_text(GR_HINT, 56, y, line); y += 16;
+    snprintf(line, sizeof(line), "FOCUS ON THE SURFACE: %s   %s: BACK TO THE MODELS", a, mw_button_label(MW_BTN_B)); gallery_text(GR_HINT, 56, y, line); y += 16;
     snprintf(line, sizeof(line), "BACKDROP: MORE > BACKDROP   (%s)", gallery_back_names[back]); gallery_text(GR_HINT, 56, y, line); y += 16;
     gallery_text(GR_HINT, 56, y, "D-PAD: TURN MODEL"); y += 16;
     gallery_text(GR_HINT, 56, y, "TRIGGERS: ZOOM (HARDER = FASTER)"); y += 16;
@@ -20471,10 +20471,10 @@ static void gallery_help_draw(const controls_map_t *map, int back) {
     gallery_text(GR_HINT, 56, y, "MUSIC: MORE > MUSIC"); y += 16;
     controls_binding_text(map, ACT_SWITCH_WEAPON, a, sizeof(a));
     snprintf(line, sizeof(line), "HIDE / SHOW THE HUD: %s OR A VMU BUTTON", a); gallery_text(GR_HINT, 56, y, line); y += 16;
-    gallery_text(GR_HINT, 56, y, "START: THE HUD MENU (UP / DOWN, LEFT / RIGHT, A, B)"); y += 16;
+    snprintf(line, sizeof(line), "%s: THE HUD MENU (UP / DOWN, LEFT / RIGHT, %s, %s)", mw_keyboard_keys() ? "ESC" : "START", mw_button_label(MW_BTN_A), mw_button_label(MW_BTN_B)); gallery_text(GR_HINT, 56, y, line); y += 16;
     gallery_text(GR_HINT, 56, y, "STICKS: MODEL TURNS AND SLIDES THE MODEL, THE CAMERA HOLDS STILL"); y += 16;
     gallery_text(GR_HINT, 56, y, "ANIMATIONS PLAY IN PLACE: NOTHING WALKS OFF THE SCREEN"); y += 16;
-    gallery_text(GR_HINT, 56, y, "MORE > KEY LIGHT: A, THEN THE STICKS MOVE THE LIGHT (A / B LETS GO)"); y += 16;
+    snprintf(line, sizeof(line), "MORE > KEY LIGHT: %s, THEN THE STICKS MOVE THE LIGHT (%s / %s LETS GO)", mw_button_label(MW_BTN_A), mw_button_label(MW_BTN_A), mw_button_label(MW_BTN_B)); gallery_text(GR_HINT, 56, y, line); y += 16;
     gallery_text(GR_HINT, 56, y, "MORE > LIGHTS > KEY SWEEP: THE KEY SWINGS IN A WIDE PATTERN (STILL WHILE YOU HOLD IT)"); y += 16;
     if (!gallery_has_bump) { gallery_text(GR_HINT, 56, y, "NO BUMP MAP EXISTS FOR THIS MODEL ON THE XBOX"); y += 16; }
     else {   /* what is drawn, honestly: the same normal map, lit by one light per triangle */
@@ -20487,7 +20487,7 @@ static void gallery_help_draw(const controls_map_t *map, int back) {
              gallery_surface >= 0.0f ? (snprintf(a, sizeof(a), "%.3f WU", (double)gallery_surface), a) : "-", (double)near_z);
     gallery_text(GR_NOTE, 56, y, line); y += 18;
     if (show_stats >= 2) { audio_music_stats_line(line, sizeof(line)); gallery_text(GR_NOTE, 56, y, line); }
-    gallery_text(GR_HINT, 56, 40.0f + page - 24.0f, "A / B: CLOSE");
+    snprintf(line, sizeof(line), "%s / %s: CLOSE", mw_button_label(MW_BTN_A), mw_button_label(MW_BTN_B)); gallery_text(GR_HINT, 56, 40.0f + page - 24.0f, line);
 }
 
 /* The KEY LIGHT marker (HUD, top right, only while the KEY LIGHT row is selected): the light's direction as it stands to the camera, on a disc of radius 36 px; the
@@ -20565,7 +20565,9 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
         }
         if (gallery_ui_dd_more_above(&gallery_ui)) gallery_ramp(x, y0 + 30, w, 16, GALLERY_PANEL_BG | 0xff000000u, 2);
         if (gallery_ui_dd_more_below(&gallery_ui, gallery_anim.count)) gallery_ramp(x, y - 22, w, 16, GALLERY_PANEL_BG | 0xff000000u, 3);
-        gallery_text(GR_HINT, x, y0 + h - 22, "UP / DOWN   A: PLAY   B: CLOSE");
+        char dd_hint[64];
+        snprintf(dd_hint, sizeof(dd_hint), "UP / DOWN   %s: PLAY   %s: CLOSE", mw_button_label(MW_BTN_A), mw_button_label(MW_BTN_B));
+        gallery_text(GR_HINT, x, y0 + h - 22, dd_hint);
         return;
     }
     for (int i = 0; i < n; i++, y += 20) {
@@ -20616,7 +20618,10 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
         }
         gallery_row_draw(x, y, w, label_text, val, i == gallery_ui.row, dim, now);
     }
-    gallery_text(GR_HINT, x, y0 + h - 22, gallery_ui.key_grab ? "STICKS: MOVE THE LIGHT   A / B: LET GO" : "UP / DOWN   LEFT / RIGHT   A   B: BACK");
+    char panel_hint[72];
+    if (gallery_ui.key_grab) snprintf(panel_hint, sizeof(panel_hint), "STICKS: MOVE THE LIGHT   %s / %s: LET GO", mw_button_label(MW_BTN_A), mw_button_label(MW_BTN_B));
+    else snprintf(panel_hint, sizeof(panel_hint), "UP / DOWN   LEFT / RIGHT   %s   %s: BACK", mw_button_label(MW_BTN_A), mw_button_label(MW_BTN_B));
+    gallery_text(GR_HINT, x, y0 + h - 22, panel_hint);
     if (rows[gallery_ui.row] == GUI_ROW_KEY) gallery_key_marker_draw();
 }
 
@@ -20720,6 +20725,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
         default_controls_ready = 1;
     }
     const controls_t *ctl = controls ? controls : &default_controls;
+    mw_set_keyboard_keys(ctl->scheme == SCHEME_KEY_MOUSE);   /* the viewer's chips and hints name the keyboard's keys (menu_widgets.h) */
     /* The model viewer has ONE layout for every single stick scheme (user 2026-10-23: "any Dreamcast single stick gets the old classic including southpaw; southpaw is for in game only"):
      * the old CLASSIC, the stick moves the pivot, the face buttons orbit, the D-pad turns the model and carries the viewer's actions, whatever the gameplay CLASSIC or SOUTHPAW are. DUAL STICK keeps its own. */
     static controls_map_t gallery_classic_map;

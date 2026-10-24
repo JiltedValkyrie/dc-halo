@@ -228,7 +228,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[VIDEO_MORE_AT + 14] = (uint8_t)m->video.object_distance;
     out[VIDEO_MORE_AT + 15] = (uint8_t)((m->video.armour_detail != 0) | (m->video.frame_rate != 0) << 7);
     out[SETTINGS_SIZE_V35] = (uint8_t)(m->video.age < 0 ? 0 : m->video.age > VIDEO_AGE_MAX ? VIDEO_AGE_MAX : m->video.age);   /* v38: AGE */
-    out[SETTINGS_SIZE_V38] = (uint8_t)m->unlocks;   /* the unlocks (MENU_UNLOCK_*), byte 321, no version step */   /* bit 0 ARMOUR DETAIL, bits 1-2 CHEST MOTION (v35; bit 1 on / off in v30-34), bit 7 FRAME RATE UNCAPPED (v34) */
+    out[SETTINGS_SIZE_V38] = (uint8_t)m->unlocks;   /* the unlocks (MENU_UNLOCK_* and MENU_FLAG_SCHEME_ASKED, the first start's control scheme question), byte 321, no version step */   /* bit 0 ARMOUR DETAIL, bits 1-2 CHEST MOTION (v35; bit 1 on / off in v30-34), bit 7 FRAME RATE UNCAPPED (v34) */
 }
 
 int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
