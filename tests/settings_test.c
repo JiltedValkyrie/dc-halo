@@ -55,7 +55,7 @@ int main(void) {
     blob[4] = 99;
     assert(settings_unpack(&b, blob, sizeof(blob)) == -1);
     settings_pack(&a, blob);
-    assert(settings_unpack(&b, blob, SETTINGS_SIZE - 1) == -1);
+    assert(settings_unpack(&b, blob, SETTINGS_SIZE_V38 - 1) == -1);   /* 321 bytes is a whole v38 save now (the unlocks byte is optional); 320 is short */
     /* a version 1 save (16 bytes, the dual stick flag) still loads, with the new settings at their defaults */
     menu_init(&b);
     uint8_t old[16];
@@ -584,11 +584,23 @@ int main(void) {
             assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM && b.video.object_shadows == video_shadow_kept[v28_shadows[pr]]);   /* SOFT LIMBS: deprecated, FOGGY HILL (v31) */
         }
     }
+    /* The unlocks (2026-10-23): byte 321, no version step. Round trip; a 321 byte v38 save reads none; an older reader of the 322 bytes ignores the byte. */
+    {
+        menu_init(&a);
+        assert(a.unlocks == 0);
+        a.unlocks = MENU_UNLOCK_H2_CHIEF;
+        settings_pack(&a, blob);
+        assert(blob[4] == 38 && blob[321] == MENU_UNLOCK_H2_CHIEF);
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.unlocks == MENU_UNLOCK_H2_CHIEF);
+        b.unlocks = 7;
+        assert(settings_unpack(&b, blob, SETTINGS_SIZE_V38) == 0 && b.unlocks == 0);   /* a save from before the byte */
+    }
     /* Version 30: CHEST MOTION on / off, bit 1 of byte 319; version 35: OFF / NORMAL / HIGH in bits 1-2; version 38 (user 2026-10-22; v36 was reserved for it, 47's Balanced took v37): AGE 0..99 in its own byte 320
      * (the blob is 321 bytes now; older saves are 320). A v38 save is read from byte 320; v35-37 OFF -> 0, NORMAL -> 30, HIGH -> 99; a v30-34 ON -> 30, OFF -> 0; older -> 30. */
     {
         menu_init(&a);
-        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 30 && SETTINGS_SIZE == 321 && SETTINGS_SIZE_V35 == 320);
+        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 30 && SETTINGS_SIZE == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
         for (int fr = 0; fr < 2; fr++)
             for (int age = 0; age <= VIDEO_AGE_MAX; age++) {
                 a.video.armour_detail = age & 1; a.video.age = age; a.video.frame_rate = fr;

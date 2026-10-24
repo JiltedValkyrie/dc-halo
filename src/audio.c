@@ -22,16 +22,23 @@ static sfxhnd_t effects[3];
 
 /* The tracks of the one stream. 0 is the title music (assets_build/menu/music.dat, both discs); 1.. are the viewer's songs (menu/gallery_*.dcm,
  * tools/extract-gallery-music.py; 2-4 the user's picks of 2026-10-23), each present only when the disc has it. */
-#define TRACKS 5
+#define TRACKS 6
 static const struct { const char *name, *path; } tracks[TRACKS] = {
     { "TITLE THEME", "/cd/music.dat" },
     { "UNDER COVER OF NIGHT", "/cd/gallery_night.dcm" },
     { "PILLAR OF AUTUMN OPENING", "/cd/gallery_opening.dcm" },
     { "THE MAW: LONG ENCOUNTER", "/cd/gallery_long.dcm" },
     { "ENDING", "/cd/gallery_ending.dcm" },
+    { "HALO 2 THEME", "/cd/gallery_h2theme.dcm" },   /* AUDIO_TRACK_H2_THEME: the user's own Halo 2 disc (tools/extract-h2-music.py), hidden until unlocked */
 };
+static unsigned track_hidden = 1u << AUDIO_TRACK_H2_THEME;   /* audio_music_hide */
+void audio_music_hide(unsigned mask) { track_hidden = mask; }
 static uint8_t track_present[TRACKS];
 static int tracks_scanned, track_now;
+/* present and not hidden (the current track always counts) */
+static void tracks_usable(uint8_t out[TRACKS]) {
+    for (int i = 0; i < TRACKS; ++i) out[i] = track_present[i] && (i == track_now || !(track_hidden >> i & 1u));
+}
 
 static char stats_label[16] = "MUSIC";
 static unsigned underrun_lines;
@@ -188,8 +195,10 @@ static void scan_tracks(void) {
 int audio_music_track_count(void) {
     if (!have_music) return 0;
     scan_tracks();
+    uint8_t usable[TRACKS];
+    tracks_usable(usable);
     int n = 0;
-    for (int i = 0; i < TRACKS; ++i) n += track_present[i];
+    for (int i = 0; i < TRACKS; ++i) n += usable[i];
     return n;
 }
 
@@ -199,7 +208,9 @@ const char *audio_music_track_name(int track) { return track >= 0 && track < TRA
 int audio_music_cycle(void) {
     if (stream == SND_STREAM_INVALID || !have_music) return -1;
     scan_tracks();
-    const int next = music_track_next(track_present, TRACKS, track_now);
+    uint8_t usable[TRACKS];
+    tracks_usable(usable);
+    const int next = music_track_next(usable, TRACKS, track_now);
     if (next < 0) return -1;
     music_t fresh;
     if (music_open(&fresh, fopen(tracks[next].path, "rb"), ring_mem, &stats) != DCM_OK) {

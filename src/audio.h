@@ -17,6 +17,9 @@ int audio_music_menu_volume(const menu_t *menu);
 int audio_music_track_count(void);     /* tracks that exist on this disc (the title theme always when the music runs) */
 int audio_music_track(void);           /* index of the playing track: 0 TITLE THEME, 1 UNDER COVER OF NIGHT */
 const char *audio_music_track_name(int track);   /* NULL for an index past the list */
+/* Tracks the cycle skips while their bit is set (bit = track index). AUDIO_TRACK_H2_THEME starts hidden: DREAMCAST MAGIC shows it once the Halo 2 Chief is found. */
+#define AUDIO_TRACK_H2_THEME 5
+void audio_music_hide(unsigned mask);
 int audio_music_cycle(void);           /* next track on the same stream (no stop, no restart; the AICA buffer's last 0.37 s still plays out); the new index, -1 when there is no other track */
 
 typedef struct {
