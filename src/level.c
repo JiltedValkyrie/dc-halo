@@ -2884,7 +2884,13 @@ typedef struct {
     const uint32_t *xa;
     uint32_t oconst;
     float cx, cy, sx, sy;
+    float zs;   /* the depth scale (strip_z_scale): 1 for every pass but the wall and glass reflection layers (inv x 1 is bit identical) */
 } strip_ctx;
+/* The BSP's own rung on the depth ladder (env_reflect.h): the wall and glass reflection passes (draw_world_reflections, draw_glass_chunk) draw the
+ * base pass's chunks again, GEQUAL, at the very same 1/w; the real PVR (and Flycast) let that tie flicker (user 2026-10-23: "the reflection layer
+ * on geometry seems to flash and fight for z depth on real hardware / Flycast", Demul did not show it). Those passes draw ENV_Z_BIAS nearer, as the
+ * model reflections always have. */
+static float strip_z_scale = 1.0f;
 
 static inline __attribute__((always_inline)) void strip_send(strip_ctx *s, uint32_t i, uint32_t flags, const int mode, const int m2) {
     const float *v = &s->xfp[i * XF_STRIDE];
@@ -2908,7 +2914,7 @@ static inline __attribute__((always_inline)) void strip_send(strip_ctx *s, uint3
     out->oargb = oargb;
     out->x = sx_;
     out->y = sy_;
-    out->z = inv;
+    out->z = inv * s->zs;
     out->u = vu;
     out->v = vv;
     pvr_dr_commit(out);
@@ -2954,7 +2960,7 @@ static inline __attribute__((always_inline)) void strip_tri(strip_state *t, cons
 }
 
 static inline __attribute__((always_inline)) void chunk_strips(const bsp_chunk *c, const uint16_t *idx, const int cull, const uint8_t reject, const int mode, const int m2) {
-    strip_state t = { { xf, xf_argb, bump_parameters, scr_cx, scr_cy, scr_sx, scr_sy }, verts_left, 0, -1 };
+    strip_state t = { { xf, xf_argb, bump_parameters, scr_cx, scr_cy, scr_sx, scr_sy, strip_z_scale }, verts_left, 0, -1 };
     const uint8_t *xo = xf_out;
     const uint16_t *p = idx, *const end = idx + c->index_count;
     while (p < end && t.vl > 6) {
@@ -11687,6 +11693,7 @@ static void draw_world_reflections(void) {
     uint32_t held = verts_left - avail;
     verts_left = avail;
     world_env_mode = matcap ? 2 : 1;
+    strip_z_scale = emit_z_scale = ENV_Z_BIAS;   /* its rung over the wall (strips and clipped triangles alike) */
     draw_alpha = 255;
     draw_kind = 0;
     const float reach = matcap && matcap_cap < reflection_reach ? matcap_cap : reflection_reach;
@@ -11736,6 +11743,7 @@ static void draw_world_reflections(void) {
         else if (xf_left * 5 > budget) matcap_cap = matcap_cap >= reflection_reach ? 1e30f : matcap_cap + 0.1f * (reflection_reach - matcap_cap) + 0.05f;
     }
     world_env_mode = 0;
+    strip_z_scale = emit_z_scale = 1.0f;
     draw_world_env = NULL;
     verts_left += held;
 }
@@ -11786,7 +11794,9 @@ static void draw_glass_chunk(const bsp_chunk *c, const bsp_world_env *row) {
     }
     matcap_fog = fog_on && fog_sent_valid;
     glass_left -= c->vertex_count;
+    strip_z_scale = emit_z_scale = ENV_Z_BIAS;   /* the glass reflection over its own tint and base passes: a rung nearer (strip_z_scale) */
     draw_chunk(c);
+    strip_z_scale = emit_z_scale = 1.0f;
     world_env_mode = 0;
 }
 
