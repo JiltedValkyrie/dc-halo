@@ -1,13 +1,15 @@
 # Ghost, player-driven (VEHICLES A, piece 1): design note
 
-Status: **design only, 2026-10-22. No code written, nothing built, nothing booted.** Later pieces (not here): Scorpion (driver + gunner, treads),
-player-flown Banshee. Roadmap slot: CE fidelity plan phase G, item V4 ([../CE_FIDELITY_PLAN.md](../CE_FIDELITY_PLAN.md) :67).
+Status: **design only; first written 2026-10-22, restarted 2026-10-24 against HEAD 4f449aa (Emerald May: "restart the design of a playable Ghost").** No solver
+code written, nothing built, nothing booted. Sections 1-3 (OpenCE trace, tags, controls) stand as written; **sections 4-5 and the departures are rewritten**:
+what HEAD has now, where the Ghosts are, RAM / CPU / checkpoint measured today, pieces G1-G6, open questions. The Ghost model is already inside every
+b40 floor (the 2026-10-22 RAM estimate counted it twice). Later pieces (not here): Scorpion (driver + gunner, treads), player-flown Banshee. Roadmap slot: CE fidelity plan phase G, item V4 ([../CE_FIDELITY_PLAN.md](../CE_FIDELITY_PLAN.md) :67).
 
 Caveman summary: Ghost is OpenCE `alien scout`. Hover = 2 antigrav powered mass points (3 mass points use them) + "magic" force and torque from
 `update_alien_scout_physics`. Look steers, left stick drives AND strafes, jump = brake-lift, fire = ghost gun. **Halo CE Ghost has NO boost.** Do not add one.
 Port already has almost everything (DCVH rows carry antigrav numbers, ghost gun in weapons.bin v6, seat, camera track, damage). Missing: the scout
 solver, `hover` state, two small level.c fixes (strafe sign + unit-length throttle, camera marker fallback). Ghost lives on b40 (16 placed at load),
-which still has `VEHICLES = False`: turning b40 on is the real cost (RAM: b40_a has about 0.26 MiB to the 11.0 MiB tripwire).
+which still has `VEHICLES = False`: turning b40 on costs about 30 KB (up to 85 KB with ship hulls) of the 176 KB b40_a has left under the 11.0 MiB tripwire.
 
 All OpenCE paths are under `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source/`. Tag numbers are read with `tools/assets/halotags.py` (b40 map, and the
 b30 build's `assets_build/b30/vehicles.json`, which already carries the Ghost row; the two maps hold the same `vehicles\ghost\ghost` tag values).
@@ -130,110 +132,147 @@ and 0.35 M g on each wing (torque balance about the COM), ground effect 0.44 / 0
 | Grenade | secondary trigger: the ghost gun has one trigger, nothing |
 | Action | exit (the Warthog's path) |
 
-## 4. What exists in the port
+## 4. What exists in the port: HEAD 4f449aa (2026-10-24), the 2026-10-22 version of this section is replaced
 
-- **Solver** (`src/vehicle.c`): `vehicle_type_simulated` (:62) is type 1 (jeep) only. `make_drive`, `point_forces`, `compute_forces`, `physics_step`
-  (:551), `vehicle_tick` (:667) are the Warthog's; the seat-power ramp, brake flag, steering angle, seeks, wake rule, upend, coast-down are generic and
-  already right for the Ghost. `point_forces` reads `dcvh_powered_t.flags & 1` (ground drive) only; **antigrav (bit 6) is not computed**. No `hover`
-  field in `vehicle_t`; `physics_step` adds no magic force ("no magic force for the jeep"). `make_drive` gives ANY type with 2 powered points the jeep's
-  drive (harmless for the Ghost because its powered flags lack bit 0, but wrong in principle).
-- **Data** (`tools/assets/export_vehicles.py`, DCVH v2): the Ghost row is complete already (b30 `vehicles.json`: type 4, 5 points, 2 powered rows with all
-  antigrav fields, 2 seats, physics with inertia and inverse, body 160, hull spheres, lod cutoffs). **No format change is needed.**
-- **Maps**: b30 `vehicles.bin` carries the Ghost (palette 6, 4 placements, all `not placed`, no script creates them; `SIMULATED_VEHICLES` excludes it;
-  `level.c` :4902 skips loading its model because it is neither simulated, kinematic nor fixed). Census (halotags, this note): **b40 23 Ghost placements,
-  16 placed at load**; c40 6 (1 at load); b30 4 (0); d20 palette only (0); a30, a50, c10, c20, d40 none. b40, c40, d20 have `VEHICLES = False`
-  (no `vehicles.bin`; vehicle ops skipped and logged). d40 just showed the rollout pattern (commit 6248b50: `VEHICLES = True`, `SIMULATED_VEHICLES = ("warthog",)`).
-- **Seats / enter / exit / camera**: generic (`vehicle_find_seat`, `vehicle_enter` sets driver AND gunner for a seat with both flags, `vehicle_exit_*`,
-  chase camera with the seat track). The exporter reports `G-driver` enterable (the Chief's antr has its enter clip). Camera: `vehicle_camera_command`
-  uses the COM when the seat's camera marker did not resolve; the Ghost names `driver camera`, which the model does not have. OpenCE then uses
-  **node 0** (`objects/objects.c` :1979-1993 `object_get_marker_by_name`: no marker -> the object's node 0 matrix; `units.c` :7406-7419 `unit_get_camera_position`). Small fidelity fix.
-- **Input** (`src/level.c` `vehicle_seated_input`, `src/controls.c` `controls_vehicle_map` :362): `strafe = right - left` is passed as `throttle_j`:
-  **the opposite sign of OpenCE**, and throttle is clamped per component, not to unit length. Invisible on the Warthog (its slide is 0); the Ghost would
-  strafe the wrong way and go 41% faster on diagonals. Fix both.
-- **Weapon**: weapons.bin v6 carries `ghost gun` on every map whose palette has it (WEAPON_AUDIT "Vehicle weapons"; `tests/vehweapon_test.c` "ghost
-  reload" on the b40 bin). The seated player in a gunner-flag seat fires through `level.c vehicle_guns_frame`. Nothing to add.
-- **Sound** (`src/vehsound.c`): `engine hack` (speed blend), driver seat power, hover, thrust are evaluated; a simulated type feeds seat power, speed and
-  airborne ticks (:199-205). The Ghost loop needs nothing new once it is simulated.
-- **Damage** (phase F): body 160, hull spheres, hits: done. **Wrecks** (V2): not done. **Run-over / un-flip** (V2): gated on `vehicle_type_simulated`,
-  so the Ghost gets them for free once simulated. **AI Ghost drivers** (V6, `ai_vehicle_encounter`, `ai_go_to_vehicle` for ground vehicles): not done.
-- **Not ported for any vehicle**: rider falling damage (vehi flag 6, `vehicles.c` :2711-2730), water forces (adaptation 5), vehicle HUDs.
+**Unchanged since e0c689c, checked today (so all of G1 / G2 below is still open):**
+- `src/vehicle.c:62` `vehicle_type_simulated` = vehicle type 1 only. No `hover_level`, no antigrav force, no scout magic; `make_drive` still gives any
+  2-powered-point type the jeep drive. Seat-power ramp, brake flag, steering angle, speed seeks, wake rule, upend, coast-down: generic, right for the Ghost.
+- `src/controls.c:440` `strafe = ACT_STRAFE_RIGHT - ACT_STRAFE_LEFT` (opposite of OpenCE) and `src/level.c:16315-16316` clamps `throttle_i` / `throttle_j`
+  per component (OpenCE: unit length). Invisible on the Warthog (slide 0), wrong for the Ghost.
+- `src/level.c:5506` `vehicle_markers_setup`: a seat naming a camera marker the model lacks keeps `ok = 0`; `vehicle_camera_command` (`vehicle.c:1396`) then
+  uses the COM. OpenCE uses node 0 (`objects.c` :1979-1993, `units.c` :7406-7419). The Ghost names `driver camera`, its model has none.
+- Data: DCVH v2 already carries the whole Ghost row (b30 `vehicles.json`: type 4, 5 points, 2 powered rows, 2 seats, G-driver enterable, G-driver elite not,
+  model 190,304 B, low tier 240 tris near = far). **No format change.** Weapon: weapons.bin v6 has `ghost gun` on every map whose palette has it.
+- The Warthog identity pins in `tests/test_vehicle_ghost.py` (strict `4a5c40c0`, fast `e718b119`) were run today on HEAD's `vehicle.c`: **both pass**. The
+  32 changed lines in `vehicle.c` since e0c689c (below) are not in the jeep path.
 
-## 5. Plan (smallest steps; each host tested before the next)
+**Changed or new since e0c689c (227 commits; the ones that touch the Ghost):**
+- **Caps (CE fidelity G0).** `VEHICLE_MAX` 10 -> **36**, `SAVE_MAX_VEHICLES` 36, `VEHICLES_T_MAX_BYTES` 12,288. Measured today (host build of `vehicle.h`):
+  `vehicle_t` 300 B, `vehicles_t` **11,500 B**, so **788 B** are left under the compile-time assert (`vehicle.h:271`). `hover_level` (4 B x 36) takes 144 B:
+  644 B left. Another new field in that struct costs the next piece the same way: keep every new per-vehicle field `uint8_t` / `int16_t` where it can.
+  The struct is copied whole into the checkpoint: live + checkpoint = 23 KB, paid on every map already, not a Ghost cost.
+- **Save.** `savegame.c:219` `save_pack` drops vehicle rows nobody rides first, so 16 parked b40 Ghosts do not eat VMU blocks. Hover / seat power / angular
+  velocity are not saved (design departure D4 stays).
+- **Ships are solid (VEHICLES B, 1f871bc / c07926b).** `vehicle_runs_over` (`vehicle.c:66`) = simulated or a non-old fighter: the Ghost is **run-over capable
+  the moment it is simulated** (VEHICLES B gave the Banshee that rule; `vehcoll.c` is its hull data). This is CE behaviour (V2) and comes free; it is a boot check, not code.
+- **`vehsound.c` (+93 lines), `vehcoll.c` (new, 159 lines), `vehweapon.c`.** I did NOT re-read them for this note. G3 / G4 start by reading `vehsound.c`
+  for the simulated-type feed (seat power, speed blend `engine hack`, airborne ticks) and checking the Ghost loop (`ghost_lp`) needs nothing new.
+- **Vehicle shadows (`level.c:3777-3786`, `shadow_is_vehicle`).** A feathered box on the vehicle's own x / y axes straight down, in every mode but OFF,
+  never a volume. A hovering Ghost (point bottoms about 0.4 wu up) gets the box 0.4 wu under it; it tilts with the body. No code needed; a boot look.
+- **b40 / b30 maps.** `b40.py` still `VEHICLES = False` (also c10, c20, c40, d20); b30 `VEHICLES = True`, `SIMULATED_VEHICLES = ("warthog", "pelican",
+  "c_dropship")`; d40 `("warthog",)`. The b30 / b40 dropships and Pelican carry **`cargo_ghost01..03` seats** (b30 `vehicles.json` model seats 27-29): a Ghost
+  can be a dropship's cargo (rider kind 3, `vehicle.parent` set, no physics while carried). New work item for G5 (below).
 
-**G1. Scout solver in `src/vehicle.c` (no format change).**
-- `vehicle_type_simulated`: type 1 or 4 (radius <= 0, points > 0).
-- `vehicle_t`: `float hover_level` (OpenCE `vehicle.hover`; named apart from `VEH_F_HOVER`, which is OpenCE flag 1). Zeroed by create (`vehicle_reset`).
-- `make_drive`: the jeep path only for type 1; type 4 gives no tyre drive, identity rotation, and `antigrav_fraction = seat_power[0]` for every powered point.
-- Antigrav in the point loop, in its **own `noinline` function** (sh-elf gcc 14 hit a reload ICE when the point loop grew; see the comment on
-  `point_forces`): for a powered point with flag 64, reuse the point's single ground ray, extended to reach `radius + antigrav_height` below the point
-  (departure D1). Hit below the point -> OpenCE's force along the hit normal and the antigraving bit. A wall or steep hit still counts for antigrav
-  (OpenCE takes any plane); ground contact keeps today's rule.
-- `scout_magic(...)`: :2142-2352 line for line (drive, yaw, air attitude, jump), all with SH4ZAM (`shz_vec3_*`, `shz_mat3x3_*`, `shz_sqrtf`, `shz_clampf`).
-  `water_depth` is 0 (D2). Added to the solver's totals in `physics_step` before the integration.
-- After the step: the hover update (:2356-2388) and the airborne rule with antigraving points (:917-918).
-- Seat power: power down also when the vehicle is dead (`units.c` :6079, `VEH_F_DEAD`), for every type.
-- Trace cost: 5 ground rays + at most 5 sweep rays = 10 a tick (the Warthog's measured 30; `VEHICLE_TICK_TRACES` 34 unchanged).
+### Where Ghosts are (halotags + `assets_build/*/placements.json`, model tag match, today)
 
-**G2. Two small level / controls fixes (`src/controls.c`, `src/level.c` vehicle area, no new state).**
-- `controls_vehicle_map`: strafe in OpenCE's sign (left positive); `vehicle_seated_input`: throttle clamped to unit length (`player_control.c` :1593-1598).
-- `vehicle_markers_setup`: a seat that NAMES a camera marker the model lacks gets node 0's bind matrix (OpenCE fallback), not "no marker".
-- `docs/CONTROLS.md` vehicle table: a Ghost column (strafe slides, jump lifts, fire shoots); the Warthog rows unchanged.
+| Map / BSP | At load | Script-created (`not_automatic`) | VEHICLES |
+|---|---:|---:|---|
+| b40_a | 5 (3 + 2 shared with b40_b) | 5 | False |
+| b40_b | 10 (8 + the 2 shared) | 2 | False |
+| b40_c | 3 | 0 | False |
+| b30a | 0 | 4 | True (Ghost skipped: not simulated) |
+| c40_b / c40_a | 1 / 0 | 3 / 2 | False |
+| d20 | palette only | 0 | False |
+| a30, a50, c10, c20, d40 | 0 | 0 | |
 
-**G3. Turn b40 on (`tools/assets/campaign_maps/b40.py`), the d40 pattern.** `VEHICLES = True`, `SIMULATED_VEHICLES = ("ghost",)` (add `"warthog"` only if the
-lead wants b40's two hogs in the same step), `SEAT_LABELS["ghost"] = ("G-driver", "G-driver elite")`. Every other class stays skipped and logged.
-**Open decision for the lead:** with `VEHICLES = True` the armed covenant turrets (fixed type, a50 J2b rule) are created and loaded too. That is OpenCE
-behaviour but costs RAM on b40_a (25 turret placements on b40) and is not this piece. Either accept and measure, or keep them out for now with a module
-list (a new knob, small, a recorded temporary gap).
+b40 total: **16 at load** (3 + 2 + 8 + 3), 7 script-created. b40_a holds 10 Ghosts placed in all (the G0 census: 35 vehicles in b40_a, 10 of them Ghosts).
+Some of the script-created Ghosts are probably dropship cargo (one is named `crev_ent_ghost_a`); which scripts create them is not traced yet (G5 step 1).
 
-**G4. Docs**: `docs/VEHICLES.md` new section "Ghost (V4)" with this trace and the departures; `docs/BOOT_CHECKLIST.md` b40 rows; ROADMAP M10-11 line.
-README video settings are untouched (no video option changes).
+### RAM, CPU, checkpoint: measured / estimated today
 
-**Host tests to add.**
-- `tests/vehicle_test.c` (or a new `tests/vehicle_ghost_test.c`) on the **already built** `assets_build/b30/vehicles.bin` (Ghost = type 6), flat world and
-  the existing slope / wall worlds:
-  unpowered Ghost reaches rest on its hull (at least 3 ground points, else it would simulate for ever); driver enters: seat power 60 ticks to 1, hover
-  level rises to 1, antigrav sum = M g within 1%, point bottoms 0.35-0.45 wu over the floor, pitch under 5 deg; throttle 1: 0.2244 +- 0.002 wu/tick, jump
-  held: 0.180; strafe +1 (left): moves along +left; diagonal capped at 0.225; facing 90 deg left: yaw rate capped near 0.105 rad/tick, settles without
-  oscillation (record the ticks); turn in place with hull contact: acceleration cut; upside down (up.z < -0.2): no magic force; dropped from 3 wu: air
-  attitude levels it; driver leaves: settles within 30 ticks + coast-down; traces per tick <= 10; random input soak (as `test_random_input`): no NaN.
-  The jeep tests must stay bit-identical (the Warthog path does not change).
-- `tests/controls_test.c`: strafe sign and unit-length clamp of the seated mapping.
-- `tests/vehicle_test.c test_camera`: a named but missing camera marker uses node 0.
-- Python: `tests/test_campaign_b40.py` (the D40Warthog style): b40 compiles with the Ghost ops real and every other vehicle op skipped and logged;
-  `vehicles.bin` loads, Ghost row matches the tag numbers above; `tests/test_anims_alpha_maps.py B40` floor stays under 11.0 MiB.
-- SH4 compile of `vehicle.c` (`-O2 -ffast-math`): the ICE risk is real, compile before the dev image.
+- **The Ghost model is already in the floor.** `campaign_floor.py` takes the models from each BSP's `.pl` and `build_a10.placement_models` returns the Ghost's
+  tag for b40_a, b40_b, b40_c and b30a (checked today): its 190,304 B are already inside the numbers below. The 2026-10-22 estimate ("0.22 MiB for
+  model + data") double counted it. What enabling a map adds is `vehicles.bin`, the seat rows, code and (if built) the ship hulls.
 
-**RAM.** Main RAM on a BSP that holds a Ghost: model 190,304 B (all Halo tiers resident) + graph 916 B + `vehicles.bin` about 25-30 KB (d40, 11 types: 28,156 B)
-+ DCVS seat rows (hundreds of bytes) + code about 3 KB + `vehicle_t.hover_level` 36 x 4 B x 2 (live + checkpoint) = 288 B: **about 0.22 MiB**.
-VRAM: Ghost textures 46,424 B. Sound RAM: the loop, about 15 KB ADPCM in the BSP's vehicle block. `python tools/assets/campaign_floor.py b30 b40`
-today (2026-10-22, built files): b30a 10.24, b30b 8.09, **b40_a 10.74**, b40_b 10.03, b40_c 9.26 MiB, the rest under 8.2. The tripwire is 11.0 MiB
-(`tests/test_anims_alpha_maps.py` `FLOOR_CEILING`), so b40_a keeps about 0.04 MiB after the Ghost: **tight**. Turrets on top would very likely break it.
-After G3's build run `python tools/assets/campaign_floor.py b40` again (it reads `assets_build/b40`) and compare; the true peak is VERBOSE `PEAK RAM`
-on the console (the 576 KiB `AMOVE_RAM_RESERVE` of PERF_NOTES K2-C3 is the runtime margin, not part of the floor).
+| BSP (campaign_floor.py, built files, today) | floor | headroom to 11.0 MiB | Ghosts at load |
+|---|---:|---:|---:|
+| b40_a | 10.83 MiB | **175,972 B** | 5 |
+| b40_b | 10.12 | 922,112 B | 10 |
+| b40_c | 9.41 | 1,663,530 B | 3 |
+| b30a | 10.37 | 657,294 B | 0 (4 scripted) |
+| c40_b | 10.97 | **29,376 B** | 1 |
 
-**Host vs boot.** Host: the whole solver, numbers, controls mapping, camera fallback, compile and data checks, RAM floor. Boot only (the user): handling
-feel on b40 terrain, chase camera through the Ghost, enter / exit clips (G-driver), gun from the driver seat, engine loop pitch, frame time with 16 parked
-Ghosts (at rest: no physics) and one driven, VRAM, `PEAK RAM`. Dev image only (`out/halo-dce-dev.cdi`).
+- **Cost of `VEHICLES = True` on b40 (estimate, nothing built):** `vehicles.bin` about 24-28 KB (d40, 11 types, is 28,156 B; a30 16,212; b30 17,096) +
+  DCVS rows < 1 KB + `vehicle.c` code about 3 KB + `hover_level` 144 B (checkpoint copy included: 288 B) = **about 30 KB**; plus `vehcoll.pak` + `vehfeat.pak` if the b40
+  build emits ship hulls (a30 53,408 B counted, d40 37,584 B: `campaign_floor.vehicle_collision_bytes` counts them as an upper bound) = **up to about 85 KB**.
+  b40_a keeps 90-145 KB: **it fits, with a thin margin on the hull side; c40_b (29 KB headroom) does not fit even the 30 KB case: c40 stays off.**
+  Models of types that are neither simulated, kinematic nor fixed are not loaded (`level.c:5530`), so a Ghost-only enable loads no more models than the floor
+  already assumes. Sound RAM: the Ghost loop about 15 KB ADPCM in the BSP's vehicle block (not measured today). VRAM: Ghost textures 46,424 B.
+- **Per-frame CPU.** Ghost = 5 mass points: 5 ground rays (one per point, shared with the antigrav ray, D1) + at most 5 sweep rays = **at most 10 traces a
+  tick** per awake Ghost (the host spec asserts it; the Warthog's measured peak is 30, `VEHICLE_TICK_TRACES` 34). `VEHICLE_MAX_AWAKE` 2 and
+  `VEHICLE_MAX_STEPS` 4 ticks a frame give a worst case of **20 traces a tick, 80 a frame** with two awake Ghosts under a slow frame: a third of the Warthog's
+  load. `scout_magic` adds about 150 float ops and one `shz_sqrtf` a tick. Sixteen parked Ghosts are `at_rest`: no physics (an unpowered Ghost rests on
+  its hull, spec `test_rest_unpowered`). The new cost is **drawing**: today the b40 vehicles are not drawn at all; with `VEHICLES = True` each visible Ghost is
+  240 tris (Performance / Balanced near = far) plus a shadow box. Not measurable on the host: a boot row (G6).
+- **Checkpoint.** `vehicles_t` 11,500 B -> 11,644 B with `hover_level`, under the 12,288 B cap. Nothing else.
+
+## 5. Plan: six pieces, each separately testable, each its own patch
+
+The test-first spec already exists and is the definition of G1 (`tests/test_vehicle_ghost.py`, `vehicle_ghost_test.c`, `vehicle_warthog_hash.c`, in the tree,
+untracked, not edited). It pins this API, so the code follows it, not the other way round: `vehicle_type_simulated` true for the Ghost row;
+`vehicle_t.hover_level`; `make_drive` giving `d.n == 0` and `d.antigrav == seat_power[0]` for a scout; `static noinline int antigrav_force(...)`;
+`static noinline void scout_magic(t, ph, &v, &force, &torque)` (`shz_vec3_t` outputs `.x/.y/.z`); `scout_hover(&v, powered_points, antigraving_points)`;
+`static inline shz_vec2_t scout_normalize2d(...)`; the source citations `update_alien_scout_physics`, `physics_compute_new :1007-1041`, `:2356-2388`, `:917-918`,
+`units.c :6058-6098`, `DEPARTURE D1`, `DEPARTURE D2` in `vehicle.c`; no double literals in the scout code (`-m4-single`).
+Numbers it pins: seat power 1.0 in 59-61 ticks; falls to 0 in 29-31 ticks; hover level 1; antigrav sum = M g within 1%; point bottoms 0.35-0.45 wu; pitch < 5 deg;
+top speed 0.2244 +- 0.002, jump held 0.180 +- 0.004, strafe +1 slides along +left, unit diagonal 0.2244, reverse same speed; yaw rate < 0.1047 rad/tick,
+settles, overshoot < 2 deg; hull contact + |steering| > 45 deg halves the drive; upside down and unpowered: no magic; air levelling; <= 10 traces; soak, no NaN.
+
+| Piece | Files | Tests | RAM / CPU | Risks | Rulings needed |
+|---|---|---|---|---|---|
+| **G1 solver on the host** | `src/vehicle.c` (simulated rule type 1 or 4, `hover_level`, `make_drive`, `antigrav_force`, `scout_magic`, `scout_hover`, airborne rule :917-918, seat power down when dead), `src/vehicle.h` (field) | the three untracked spec files as they are; the whole jeep suite unchanged; **SH4 compile of `vehicle.c`** (`-O2 -ffast-math`) | +144 B live + 144 B checkpoint; <= 10 traces | sh-elf gcc 14 reload ICE when the point loop grows (hence the own `noinline` functions); the Warthog pins already pass at HEAD, G1 must keep them; `hover_level` must stay out of every ground-vehicle path | none |
+| **G2 level wiring and controls** | `src/controls.c` (strafe sign), `src/level.c` `vehicle_seated_input` (unit-length throttle), `vehicle_markers_setup` (node 0 camera fallback), `docs/CONTROLS.md` | new `tests/controls_test.c` rows (sign, unit clamp), `tests/vehicle_test.c test_camera` (named-but-missing marker uses node 0); `test_chasecam` pins stay | none | the strafe sign flips for the Warthog too; its slide is 0, so no change, and the Warthog hash test has no strafe input; a driven hog tag check in G2 | **the Ghost's button map** (open question 2) |
+| **G3 camera and sound** | read `vehsound.c`; `level.c` camera if the node-0 fallback is not enough; `vehicle_camera_command` look at the seat track `warthog_driver_loose` and FOV 70 | host camera tests as above + `tests/vehsound_test.c` Ghost feed (speed blend, seat power, hover) | none | the camera sits at node 0 (a model origin, not a seat): the chase may clip the hull on tilt; only a boot shows | whether the Ghost keeps the loose chase only (OpenCE) |
+| **G4 weapon** | `level.c vehicle_guns_frame` path; WEAPON_AUDIT note | `tests/vehweapon_test.c` ghost rows already exist; add a drive-seat fire row; reload number check | none | WEAPON_AUDIT says the ghost gun reloads "instant"; the tag says 2.0 s, 50 per magazine, 300 total: the weapons owner must settle which is right before G6 | reload ruling |
+| **G5 b40 enable** | `tools/assets/campaign_maps/b40.py` (`VEHICLES = True`, `SIMULATED_VEHICLES = ("ghost",)`, `SEAT_LABELS["ghost"] = ("G-driver", "G-driver elite")`), `build_map.py` b40 restage, `docs/VEHICLES.md` "Ghost (V4)" section, `docs/BOOT_CHECKLIST.md` b40 rows, ROADMAP | `tests/test_campaign_b40.py` (D40Warthog style: Ghost ops real, every other vehicle op skipped and logged, `vehicles.bin` row matches the tag numbers); `tests/test_anims_alpha_maps.py B40` floor < 11.0 MiB; `campaign_floor.py b40` before / after | about 30 KB, up to 85 KB with hulls; b40_a headroom 175,972 B | **steps: (1) trace which scripts create the 7 scripted Ghosts, which come as dropship cargo, and what `ai_go_to_vehicle` / `vehicle_load_magic` do to them**, (2) check whether turrets (`fixed` type) need listing in `SIMULATED_VEHICLES` to be created (a50 lists "c gun turret"); leaving them out costs 0 RAM and is a recorded gap, (3) water near the b40 Ghost spawns (D2); a Ghost rider in a dropship's cargo seat uses the kinematic path: it must not be woken as a simulated body while `parent` is set | the scope of the enable (open question 1); turrets in or out |
+| **G6 boot checks** | `docs/BOOT_CHECKLIST.md` | the user, on `out/halo-dce-dev.cdi` only | VERBOSE `PEAK RAM`, `VEHICLE` rows, frame time with 16 parked + 1 driven Ghost | handling feel; run-over behaviour; camera clipping; a Continue inside a Ghost re-powers it over 2 s (D4); `vehsound` loop; shadow box height | her verdict on feel |
+
+**Order and why.** G1 first: only the host, no map changes, the spec is written, the Warthog pins guard it. G2 next (small, needs no map). G3 / G4 are reads and
+tests with little code. G5 is the first piece that changes a shipped map and the only one that costs RAM. G6 only after her dev image boots.
+**Nothing in G1-G4 changes the image a tester sees** (the Ghost stays unsimulated on every map until G5). That gives a clean cut: G1-G4 can be committed while
+G5 waits for her rulings.
+
+### Host vs boot
+
+- Host: the whole solver and its numbers, the controls mapping, the camera fallback, data and compile checks, the RAM floor, the trace count.
+- Boot only (the user): handling feel on b40 terrain, chase camera through the Ghost, enter / exit clips for `G-driver`, the gun from the driver seat, engine loop
+  pitch, frame time with 16 parked Ghosts and one driven, VRAM, `PEAK RAM`. Dev image only (`out/halo-dce-dev.cdi`).
 
 ## Departures (Dreamcast reason, smallest adaptation, what stays different)
 
 - **D1. One ray per mass point for ground AND antigrav.** CPU (vehicle traces are budgeted, D13) and the port has no feature query (adaptation 3). Same
   vertical line and the same 0xC0A0 flags as OpenCE's antigrav ray; the ray is extended to `radius + antigrav_height`. Difference: none for antigrav when
   the point is above the surface; the ground contact keeps adaptation 3's limits.
-- **D2. No water.** Adaptation 5 (no water depth or forces in the port). The scout's `water_depth < 0.5` test always passes: over water the Ghost keeps
-  its drive if its antigrav ray reaches the bed (0.97 wu), and in deeper water it sinks with no drag or buoyancy. Whether b40 has Ghost-reachable water
-  is NOT checked.
+- **D2. No water.** Adaptation 5 (no water depth or forces in the port). The scout's `water_depth < 0.5` test always passes: over water the Ghost keeps its
+  drive if its antigrav ray reaches the bed (0.97 wu), and in deeper water it sinks with no drag or buoyancy. Whether b40 has Ghost-reachable water is NOT checked
+  (G5 step 3).
 - **D3. One sweep pass, 2 awake vehicles, 60 wu radius** (adaptations 4, 6, D13): unchanged, they already apply to every simulated vehicle.
-- **D4. VMU save keeps no seat power / hover / angular velocity** (as for the Warthog today): a Continue in the Ghost re-powers it over 2 s. The RAM
-  checkpoint keeps everything (`vehicles_t` is copied whole).
-- Not departures, gaps recorded: vehicle HUD `ui\hud\ghost`, wrecks (V2), AI Ghost drivers (V6), rider falling damage (flag 6, every vehicle).
+- **D4. VMU save keeps no seat power / hover / angular velocity** (as for the Warthog today): a Continue in the Ghost re-powers it over 2 s. The RAM checkpoint
+  keeps everything (`vehicles_t` is copied whole).
+- **D5 (new, RAM).** c40 stays `VEHICLES = False`: c40_b has 29,376 B of headroom and a Ghost-only enable costs about 30 KB. Its single Ghost at load and its 5
+  scripted ones wait for the space phase. Not an OpenCE difference in the code, a map-data gap, recorded in VEHICLES.md.
+- Not departures, gaps recorded: vehicle HUD `ui\hud\ghost`, wrecks (V2: a dead Ghost sits and powers down), AI Ghost drivers (V6), rider falling damage (vehi flag 6,
+  every vehicle), the `create_ghost_effect` dust (OpenCE spawns nothing for the Ghost).
+
+## Open questions for Emerald May (the ones only she can settle)
+
+1. **Scope of the b40 enable.** Ghost only (about 30 KB, fits), or the whole b40 palette in one step (Warthog, Scorpion, Wraith, Banshee, turrets)? The other
+   classes are pieces V5-V8; I recommend Ghost only, and turrets only if she wants the 14 b40_a turrets live.
+2. **Ghost buttons.** OpenCE: right stick looks and steers, left stick drives and strafes, jump = brake / lift, fire = ghost gun. Keep exactly that on the
+   Dreamcast pad, with the L / B chord layout she already has? (No boost: Halo CE has none.)
+3. **Dead Ghost.** No wreck code yet (V2): it sits there. Is that acceptable until V2, or should the Ghost wait?
+4. **Save.** A Continue inside a Ghost re-powers it over 2 seconds (D4). Acceptable?
+5. **Run-over.** Once simulated, the Ghost hurts and kills bipeds under it as in CE. OK, or hold it back until boot-tested?
+6. **Gun reload.** The tag says 2.0 s and 300 rounds; the old audit says "instant". Which does she want to test first (the tag is the OpenCE answer)?
+7. **c40.** Leave Ghosts off there until the space phase (D5)?
 
 ## Could not verify
 
 - Halo CE handling by feel (only code and tag numbers here); the hover height and turn numbers above are hand math until the host test prints them.
-- Whether campaign_floor counts vehicle models on b40 before a build (it counts what the BSP `.pl` names; the d40 report says its floor rose "with the
-  vehicle assets"), so the 0.22 MiB is my estimate, not a measurement.
-- The c gun turret's RAM on b40 (not measured).
-- Water on b40 near Ghost placements.
-- WEAPON_AUDIT says the ghost gun reloads "instant"; the tag says reload 2.0 s and 300 rounds. Not this piece; the weapons owner should re-check.
-- Whether the cyborg antr's `G-driver` exit clip exists (the exporter checked enter; `unit_try_and_exit_seat` needs exit, `units.c`); check in G3's anims report.
+- `vehsound.c` changes since e0c689c and the `vehweapon.c` Ghost path (not re-read for this note).
+- Whether the b40 build emits `vehcoll.pak` / `vehfeat.pak` when only the Ghost is simulated (the 85 KB end of the range assumes it does).
+- Which scripts create the b30 / b40 / c40 scripted Ghosts and how the dropship cargo path behaves for a simulated type.
+- Turret creation rule on b40 (a50 lists "c gun turret"; whether an unlisted fixed type is created is not checked).
+- Water on b40 near Ghost placements; the c gun turret's RAM on b40 (not measured).
+- Whether the cyborg antr's `G-driver` exit clip exists (the exporter checked enter; `unit_try_and_exit_seat` needs exit, `units.c`); check in G5's anims report.
+- No emulator or console run of anything; the host spec was only read, not run (the Ghost rules are not coded); the Warthog pins were run today and pass.
