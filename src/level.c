@@ -3523,6 +3523,7 @@ typedef struct {
     shadow_proxy_t proxy;        /* the shadow proxy row of this model (shadow_proxy.pak), nv 0: none (shadow_proxy_attach) */
     uint8_t *proxy_row;          /* its heap copy (proxy points into it), freed with the model */
     uint8_t proxy_tried;         /* shadow_proxy_attach already looked for a row (a model with none is not searched again until the value changes) */
+    uint64_t ws_head_nodes;      /* human head and descendants: cast WORLD SERIES, never receive it */
     uint8_t shadow_crew, shadow_johnson, shadow_hostile, shadow_lifepod;   /* shadow_model_flags: SHADOW_CREW_*, cinematics\johnson, an enemy model, the lifepod (shadow.h shadow_actor_t) */
     uint8_t shadow_hero;        /* shadow_hero_kind: 1 Keyes (the captain), 2 marine_armored (Johnson with placement variant 100); the Chief is m->chief */
     uint8_t card_tried;         /* impostors.pak looked up (load_cards) */
@@ -3625,6 +3626,7 @@ static void shadow_proxy_attach(model_t *m) {
 }
 static void shadow_model_flags(model_t *m, const char *name) {
     m->shadow_crew = m->shadow_johnson = m->shadow_hostile = m->shadow_lifepod = 0;
+    m->ws_head_nodes = 0;
     if (!name) return;
     m->shadow_crew = !strncmp(name, "characters\\crewman\\", 19) ? SHADOW_CREW_CREWMAN : !strncmp(name, "characters\\pilot\\", 17) ? SHADOW_CREW_PILOT :
                      !strncmp(name, "characters\\engineer\\", 20) ? SHADOW_CREW_ENGINEER : SHADOW_CREW_NONE;
@@ -3633,6 +3635,20 @@ static void shadow_model_flags(model_t *m, const char *name) {
                         !strncmp(name, "characters\\hunter", 17) || !strncmp(name, "characters\\flood", 16) || !strncmp(name, "characters\\sentinel", 19) ||
                         !strncmp(name, "characters\\engineer", 19);
     m->shadow_lifepod = !strncmp(name, "vehicles\\lifepod\\lifepod", 24);
+    /* Human rigs checked in a10/a30/d40 tags: bip01 head = 12. Include its descendants (crew hair).
+     * Chief deliberately keeps the existing receiver. No caster/proxy geometry changes. */
+    if (m->nodes > 12 && (m->shadow_hero || m->shadow_johnson ||
+        m->shadow_crew == SHADOW_CREW_CREWMAN || m->shadow_crew == SHADOW_CREW_PILOT)) {
+        for (unsigned k = 0; k < m->nodes && k < 64; k++) {
+            int n = (int)k;
+            for (unsigned depth = 0; n >= 0 && n < m->nodes && depth < m->nodes; depth++) {
+                if (n == 12) { m->ws_head_nodes |= UINT64_C(1) << k; break; }
+                int16_t parent;
+                memcpy(&parent, m->data + m->off[0] + 44 * n, 2);
+                n = parent;
+            }
+        }
+    }
 }
 /* An antr graph from anims.pak, shared by every model over it (a biped and its twin, the gun and the hands). */
 /* damage: the graph's DCDA row (unit damage table, ping and death clips, thresholds; anims.pak ANIM_DAMAGE_KEY | antr, M4), kept resident
@@ -7017,7 +7033,7 @@ static void screen_feather_part(const uint8_t *src, const uint16_t *idx, uint32_
     }
 }
 
-static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cull) {
+static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cull, const pvr_poly_hdr_t *receiver_header) {
     uint32_t first_vertex, vertex_count, first_index, index_count;
     uint16_t part_flags;
     memcpy(&part_flags, part + 2, 2);
@@ -7186,6 +7202,8 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
     prof_parts++;
     prof_part_tris += index_count / 3;
     if (show_stats == STATS_ASSETS) asset_stats_part(&asset_stats, m->tag, vertex_count, index_count / 3);
+    const uint32_t receiver_cmd = prim_mod_cmd;
+    const uint64_t clear_head = receiver_header && receiver_cmd && MESH_WORLD_SERIES ? m->ws_head_nodes : 0;
     uint32_t s1 = UINT32_MAX, s2 = UINT32_MAX;   /* the running strip's last two vertices */
     mstrip_open = 0;
     const float outer_z_scale = emit_z_scale;   /* a reflection / shield layer's clipped triangles (clip_emit -> emit) take the layer's rung like its strips (xf_scr above) did; the detail layer's is set by draw_regions */
@@ -7205,6 +7223,24 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             continue;
         if (cull && back_facing(&xf[a * XF_STRIDE], &xf[b * XF_STRIDE], &xf[cc * XF_STRIDE]))
             continue;
+        if (clear_head) {
+            /* PVR receiver state belongs to a polygon header, not a vertex. End the strip before switching;
+             * prim_world also switches LOW's 32 B / HIGH's 64 B vertex format. Test both skin influences. */
+            int head = 0;
+            const uint32_t corners[3] = { a, b, cc };
+            for (unsigned k = 0; k < 3; k++) {
+                const uint8_t *v = src + corners[k] * 24;
+                const uint16_t w = *(const uint16_t *)(v + 22);
+                head |= (v[20] < 64 && (clear_head >> v[20] & 1u) && w > 0) ||
+                        (v[21] < 64 && (clear_head >> v[21] & 1u) && w < 32767);
+            }
+            const uint32_t cmd = head ? 0 : receiver_cmd;
+            if (cmd != prim_mod_cmd) {
+                mstrip_close();
+                prim_mod_cmd = cmd;
+                prim_world(receiver_header);
+            }
+        }
         if (bump_pass_on) {   /* DREAMCAST MAGIC (dc-halo-40): the viewer's bump pass over the Halo 2 Chief and his SMG: a bump polygon per triangle, its own frame and light vector (world space, as bump_setup's) */
             const float *va = &xf[a * XF_STRIDE], *vb = &xf[b * XF_STRIDE], *vc = &xf[cc * XF_STRIDE];
             float w[3][3];
@@ -7248,6 +7284,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         }
     }
     mstrip_close();
+    prim_mod_cmd = receiver_cmd;   /* next part starts with the object receiver policy */
     emit_z_scale = outer_z_scale;
     if (rain && rain_n && rain_n < RAIN_SEQ_MAX - 4)   /* a part that filled the record is left as it is: a half strip set would show seams */
         rain_replay(vertex_count, rain_n);
@@ -7866,7 +7903,7 @@ static void draw_env_part(const model_t *m, const uint8_t *part, unsigned shader
     if (mesh)
         part = mesh == 2 ? alt2 : alt1;   /* the tessellated alternative replaces the part; draw_part below is the one call site (test_object_detail_runtime counts them) */
     env_mode = 1;
-    draw_part(m, part, 0, m->cull[shader]);
+    draw_part(m, part, 0, m->cull[shader], NULL);
     env_mode = 0;
 }
 
@@ -7892,7 +7929,7 @@ static void draw_ring_part(const model_t *m, const uint8_t *part, unsigned shade
     header.mode2 &= ~(3u << 15);   /* uv wrap, not env_header's clamp (KOS PVR_TA_PM2_UVCLAMP) */
     pvr_prim(&header, sizeof(header));
     env_mode = 2;
-    draw_part(m, part, 0, m->cull[shader]);
+    draw_part(m, part, 0, m->cull[shader], NULL);
     env_mode = 0;
 }
 
@@ -7962,7 +7999,7 @@ static void draw_matcap_part(const model_t *m, const uint8_t *part, unsigned sha
     uint64_t t0 = show_stats ? timer_us_gettime64() : 0;
     pvr_prim(&matcap_hdr, sizeof(matcap_hdr));
     env_mode = 3;
-    draw_part(m, part, 0, m->cull[shader]);
+    draw_part(m, part, 0, m->cull[shader], NULL);
     env_mode = 0;
     matcap_model_left -= vertex_count;
     prof_mc_obj += vertex_count;
@@ -8017,7 +8054,7 @@ static void draw_shield_part(const model_t *m, const uint8_t *part, unsigned sha
         return;
     pvr_prim(&shield_hdr, sizeof(shield_hdr));
     env_mode = 6;
-    draw_part(m, part, 0, m->cull[shader]);
+    draw_part(m, part, 0, m->cull[shader], NULL);
     env_mode = 0;
 }
 
@@ -8054,7 +8091,7 @@ static void draw_glass_part(const model_t *m, const uint8_t *part, const model_e
     draw_kind = 0;
     draw_alpha = 255;
     env_mode = mode;
-    draw_part(m, part, 0, cull);
+    draw_part(m, part, 0, cull, NULL);
     env_mode = 0;
     draw_kind = kind;
     draw_alpha = alpha;
@@ -8241,7 +8278,7 @@ static void draw_bump_part(const model_t *m, const uint8_t *part, unsigned shade
     gpu_texture *t = texture_for(bump_entry_of[shader]);
     if (!t) return;   /* no VRAM for the bump texels: the part shows its plain base pass */
     pvr_prim(&t->detail_mul, sizeof(t->detail_mul));
-    draw_part(m, part, 0, m->cull[shader]);
+    draw_part(m, part, 0, m->cull[shader], NULL);
 }
 
 static void draw_regions(const model_t *m, int lod, int translucent, int variant) {
@@ -8306,7 +8343,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 continue;
             if (pfog_mode) {   /* draw_planar_fog: every opaque part the base pass drew, under the fog header the caller set */
                 if (!texture_for(m->tex[shader])) continue;
-                draw_part(m, part, 0, m->cull[shader]);
+                draw_part(m, part, 0, m->cull[shader], NULL);
                 continue;
             }
             if (detail_mode) {   /* object detail (draw_detail): the parts the opaque pass drew, under their shader's detail layer */
@@ -8322,7 +8359,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 detail_offset_n = dt->func == DETAIL_FUNC_MUL ? DETAIL_NEUTRAL_MUL : DETAIL_NEUTRAL_MUL2;
                 pvr_prim(header, sizeof(*header));
                 emit_z_scale = OBJECT_DETAIL_Z_BIAS;
-                draw_part(m, part, 0, m->cull[shader]);
+                draw_part(m, part, 0, m->cull[shader], NULL);
                 emit_z_scale = 1.0f;
                 continue;
             }
@@ -8347,7 +8384,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 draw_alpha = 255;
                 prim_world(&glass_tint_header);
                 screen_feather = screen ? 2 : 0;
-                draw_part(m, part, 0, m->cull[shader]);
+                draw_part(m, part, 0, m->cull[shader], NULL);
                 screen_feather = 0;
                 glass_rgb_reset();
             }
@@ -8380,7 +8417,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             draw_unlit = use_lighting && kind != 0 && kind != 4 && kind != KIND_MULTIPLY && shader_unlit_screen(m, shader);   /* B3: an unlit screen */
             draw_tint = kind == 2 ? (shader < 32 && (m->meter_mask >> shader & 1u) ? meter_tint : actor_tint_of(m, (unsigned)shader)) : NULL;   /* P2: the actor's tinted additive shader; a viewer gauge breathes */
             draw_cc = (kind == 0 || kind == 3) && m->cc[shader] && !(m->cc[shader] & MODEL_CC_MAP) && cc_colour.m == m ? cc_colour.rgb[(m->cc[shader] & 15u) - 1] : NULL;   /* step 1 */
-            draw_part(m, part, use_lighting, m->cull[shader]);
+            draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL);
             draw_unlit = 0;
             draw_tint = NULL;
             draw_cc = NULL;
