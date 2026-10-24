@@ -20,12 +20,15 @@ static uint32_t stream_rate;
 static int failed, ready, have_music, last_volume = -1, want_volume = 204;
 static sfxhnd_t effects[3];
 
-/* The tracks of the one stream. 0 is the title music (assets_build/menu/music.dat, both discs); 1 is the viewer's song (menu/gallery_night.dcm), present only when the
- * disc has it. */
-#define TRACKS 2
+/* The tracks of the one stream. 0 is the title music (assets_build/menu/music.dat, both discs); 1.. are the viewer's songs (menu/gallery_*.dcm,
+ * tools/extract-gallery-music.py; 2-4 the user's picks of 2026-10-23), each present only when the disc has it. */
+#define TRACKS 5
 static const struct { const char *name, *path; } tracks[TRACKS] = {
     { "TITLE THEME", "/cd/music.dat" },
     { "UNDER COVER OF NIGHT", "/cd/gallery_night.dcm" },
+    { "PILLAR OF AUTUMN OPENING", "/cd/gallery_opening.dcm" },
+    { "THE MAW: LONG ENCOUNTER", "/cd/gallery_long.dcm" },
+    { "ENDING", "/cd/gallery_ending.dcm" },
 };
 static uint8_t track_present[TRACKS];
 static int tracks_scanned, track_now;

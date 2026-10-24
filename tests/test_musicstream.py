@@ -88,6 +88,9 @@ class FileFormatTests(unittest.TestCase):
         spec.loader.exec_module(mod)
         self.assertEqual(mod.TRACKS["night"][0], "gallery_night.dcm")
         self.assertEqual([m for m, _ in mod.TRACKS["night"][1]], ["a50", "c40"])
+        for track, name, src in (("opening", "gallery_opening.dcm", "a10"), ("long", "gallery_long.dcm", "d40"), ("ending", "gallery_ending.dcm", "d40")):   # the user's picks, 2026-10-23
+            self.assertEqual(mod.TRACKS[track][0], name)
+            self.assertEqual([m for m, _ in mod.TRACKS[track][1]], [src])
         self.assertEqual(mod.join([b"\0\0\0\0", b"\1\0\1\0"]), b"\0\0\0\0\1\0\1\0")
         with self.assertRaises(ValueError):
             mod.join([b"\0\0\0"])
@@ -127,6 +130,8 @@ class SourceTests(unittest.TestCase):
         self.assertRegex(audio, r"ring_mem = MUSIC_READAHEAD \? memalign\(32, MUSIC_RING_BYTES\) : NULL;")
         self.assertIn("free(ring_mem);", audio)   # the 256 KB is freed with the stream: a campaign does not carry it
         self.assertIn('"/cd/gallery_night.dcm"', audio)
+        for name in ("gallery_opening.dcm", "gallery_long.dcm", "gallery_ending.dcm"):
+            self.assertIn(f'"/cd/{name}"', audio)
         # the volume is the menu's, kept by the music API
         self.assertIn("audio_music_set_volume(audio_music_menu_volume(menu));", audio)
 

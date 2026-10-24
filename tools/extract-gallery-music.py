@@ -2,11 +2,15 @@
 r"""Extract the DREAMCAST MAGIC viewer's songs from the user's Halo CE Xbox disc into DCM2 files (tools/assets/dcmfile.py, src/musicstream.h).
 
   python tools/extract-gallery-music.py night --pieces 2 [--output assets_build/menu]
+  python tools/extract-gallery-music.py opening --pieces 1   (also: long, ending; one tag each)
 
 night = "Under Cover of Night". The retail game plays it as two one-shot tags (sound\music\misc\night_trvl in a50 and c40, 117.71 s, byte identical in both;
 night_trvl_lite in c40, 105.39 s; both 44100 Hz stereo Xbox ADPCM). Whether the OST song is the first piece alone or both joined (223.1 s against the OST's 3:41) is
 the user's call after listening (C:/halo_recovery/gallery_music/FINDINGS.md), so --pieces has no default. Output: gallery_night.dcm, PCM16 stereo 44100 Hz, the whole
 file loops (loop byte 0): 20.8 MB (1 piece) or 39.4 MB (2 pieces) per disc, in the disc root next to music.dat (src/audio.c track 1). A failed decode never replaces a file.
+The user's three more (2026-10-23, census in C:/halo_recovery/gallery_music/census.json; one tag each, 44100 Hz stereo Xbox ADPCM): opening = a10's
+sound\sinomatixx\x10_music01 (114.30 s, the opening cutscene), long = d40's sound\music\misc\long (160.68 s), ending = d40's
+sound\sinomatixx_music\x70_music (167.70 s, the ending cutscene): gallery_opening / gallery_long / gallery_ending.dcm, about 20 / 28 / 30 MB per disc (tracks 2-4).
 """
 import argparse
 import os
@@ -27,6 +31,9 @@ RATE = 44100
 # track -> (output name, [(map, sound tag) in play order])
 TRACKS = {
     "night": ("gallery_night.dcm", [("a50", r"sound\music\misc\night_trvl"), ("c40", r"sound\music\misc\night_trvl_lite")]),
+    "opening": ("gallery_opening.dcm", [("a10", r"sound\sinomatixx\x10_music01")]),
+    "long": ("gallery_long.dcm", [("d40", r"sound\music\misc\long")]),
+    "ending": ("gallery_ending.dcm", [("d40", r"sound\sinomatixx_music\x70_music")]),
 }
 
 

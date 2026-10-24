@@ -230,7 +230,9 @@ class AnimationTests(unittest.TestCase):
         frame = function("gallery_frame")
         self.assertLess(frame.index("gallery_backdrop_draw(back, 0);"), frame.index("gallery_floor_draw(back);"))
         self.assertLess(frame.index("gallery_floor_draw(back);"), frame.index("gallery_model_pass(0);"))
-        self.assertIn("case GUI_FLOOR: gallery_floor = !gallery_floor;", function("level_gallery"))
+        self.assertIn("case GUI_FLOOR: gallery_floor = (gallery_floor + (ev.value < 0 ? GALLERY_FLOORS - 1 : 1)) % GALLERY_FLOORS;", function("level_gallery"))   # OFF, MATCHING, WHITE
+        self.assertIn("gallery_floor_match(gallery_sky_fog[sky], base);", floor)   # MATCHING over a sky: its fog colour
+        self.assertIn("if (gallery_floor == GALLERY_FLOOR_WHITE) mid[0] = mid[1] = mid[2] = 1.0f;", floor)
         self.assertIn("FLOOR", function("gallery_hud_draw"))
 
     def test_panel_rows_fit(self):
@@ -484,6 +486,8 @@ class WiringTests(unittest.TestCase):
         self.assertIn("tier_pak_open();", function("gallery_load_entry"))
         self.assertIn("draw_detail();", function("gallery_frame"))
         self.assertIn("space_backdrop_load();", function("gallery_backdrops_load"))
+        self.assertIn("gallery_sky_scan();", function("level_gallery"))   # every map's sky on the disc (user 2026-10-23)
+        self.assertIn("gallery_force_map = need;", function("level_gallery"))
         self.assertIn("if ((sky_available || space_exterior) && map_current() == MAP_A10) space_backdrop_load();", function("load_assets"))
 
     def test_controls_follow_the_scheme(self):
@@ -492,10 +496,13 @@ class WiringTests(unittest.TestCase):
             self.assertIn(act, g)
         self.assertIn("ctl->invert_y", g)
         self.assertIn("controls_eval(map,", g)
-        for act in ("ACT_RELOAD", "ACT_MELEE", "ACT_GRENADE", "ACT_SWITCH_GRENADE"):   # focus, centre, backdrops: actions, never raw pad bits
+        for act in ("ACT_RELOAD", "ACT_GRENADE", "ACT_SWITCH_GRENADE"):   # focus, backdrops: actions, never raw pad bits
             self.assertIn(act, g)
-        for act in ("ACT_RELOAD", "ACT_MELEE"):
-            self.assertIn(act, function("gallery_help_draw"))   # the HELP page lists the player's binding of each (the backdrop is the MORE row now)
+        self.assertIn("ACT_RELOAD", function("gallery_help_draw"))   # the HELP page lists the player's binding (the backdrop is the MORE row now)
+        # B goes back to the model list (user 2026-10-23); the MELEE camera centre and the JUMP music shortcut are gone (RESET CAMERA and MUSIC are MORE rows)
+        self.assertIn("if (!gallery_ui.focus && (menu_edge & INPUT_BACK)) {", g)
+        self.assertNotIn("ACT_MELEE", g)
+        self.assertNotIn("ACT_JUMP", g)
         self.assertIn("(acts & (1u << ACT_GRENADE))", g)   # the backdrop action; while the plain D-Pad turns the model (D-PAD TURN) the pad's own actions wait
         self.assertIn("!gallery_dpad_any(cin.pad)", g)
         self.assertIn("!pad_turn", g)
@@ -530,7 +537,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("audio_music_stats_line(", g)
         self.assertIn("audio_music_cycle()", g)
         self.assertIn("audio_music_track_count() > 1", g)   # the track button only when a second song exists
-        self.assertIn("ACT_JUMP", function("gallery_help_draw"))
+        self.assertNotIn("ACT_JUMP", function("gallery_help_draw"))   # no music button: MORE > MUSIC
         self.assertIn("loading_set_tick(NULL);", g[g.rindex("for (;;)"):])
         self.assertIn("audio_poll();", function("gallery_music_tick"))
         for name in ("gallery_load_entry", "gallery_open_map", "gallery_disc_maps"):   # the reads that do not go through loading_read feed it too

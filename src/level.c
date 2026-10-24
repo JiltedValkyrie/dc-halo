@@ -19411,7 +19411,12 @@ static int gallery_action_trigger(const controls_map_t *map, int act, const cont
 static int gallery_age = VIDEO_AGE_DEFAULT;   /* the viewer's CHEST row (gallery_ui.h): level_gallery starts it at the player's AGE */
 static int gallery_shadow = GALLERY_SHADOW_DEFAULT;   /* gallery.h SHADOW: a position in video_shadow_order, the viewer's own, never saved */
 static int gallery_egg_revealed;   /* the Halo 2 Chief row's label shows from the first A on it until she leaves DREAMCAST MAGIC (RAM only, not saved, not on the VMU) */
-static int gallery_floor = 1;            /* gallery.h FLOOR: on by default */
+static int gallery_floor = 1;            /* gallery.h FLOOR: GALLERY_FLOOR_MATCHING by default (OFF / MATCHING / WHITE) */
+_Static_assert(GALLERY_SKY_MAPS == MAP_COUNT, "a sky backdrop per map");
+static uint16_t gallery_sky_maps;          /* maps on this disc with a sky backdrop (a10: its SPACE), from each map.bin (gallery_sky_scan) */
+static float gallery_sky_fog[MAP_COUNT][3];   /* each map's first sky's outdoor fog colour (sky tag): the MATCHING floor over its sky */
+static int gallery_entry = -1;             /* the catalog entry on show */
+static int gallery_force_map = -1;         /* gallery_load_entry: the map a gallery.pak entry opens (a backdrop of another map), -1 the current one */
 static gallery_spin_t gallery_spin;         /* gallery.h D-PAD TURN */
 /* The D-Pad direction on the pad: -1 left, 1 right, 0 none or both. */
 static int gallery_dpad_dir(unsigned pad) { return ((pad >> PAD_DRIGHT) & 1u) - ((pad >> PAD_DLEFT) & 1u); }
@@ -19527,21 +19532,57 @@ static int gallery_open_map(unsigned map) {
     return 0;
 }
 
-/* The backdrops of the open map, once: a10's space (its sky meshes and tags) or the map's first sky model (gsky). */
+/* The map a backdrop needs open: a10 for SPACE, the sky's own map, -1 for a gradient. */
+static int gallery_back_needs(int back) { return back == GALLERY_BACK_SPACE ? MAP_A10 : gallery_back_sky_map(back); }
+
+/* Which maps on the disc have a sky backdrop and its colour: every map.bin (a few hundred bytes each) once a visit. a10 counts for its SPACE. */
+static void gallery_sky_scan(void) {
+    gallery_sky_maps = 0;
+    memset(gallery_sky_fog, 0, sizeof(gallery_sky_fog));
+    static map_data_t md;
+    uint8_t blob[MAP_DATA_SIZE];
+    for (unsigned m = 0; m < MAP_COUNT; m++) {
+        if (!(gallery_disc >> m & 1u)) continue;
+        char path[48];
+        snprintf(path, sizeof(path), "/cd/%s/map.bin", map_info(m)->id);
+        gallery_music_tick();   /* each open seeks the disc */
+        FILE *f = fopen(path, "rb");
+        if (!f) continue;
+        const size_t n = fread(blob, 1, sizeof(blob), f);
+        fclose(f);
+        if (map_data_parse(&md, blob, n) < 0 || !md.sky_count) continue;
+        if (m != MAP_A10 && md.skies[0].model == WPN_NONE) continue;   /* b40, c10, c20, c40: no sky model */
+        gallery_sky_maps |= (uint16_t)(1u << m);
+        memcpy(gallery_sky_fog[m], md.skies[0].fog, sizeof(gallery_sky_fog[m]));
+    }
+}
+
+/* The backdrops on offer: every map's with a gallery.pak entry (any map on the disc can be opened under it), else the open map's only, as before. */
+static void gallery_usable_update(void) {
+    const uint16_t maps = gallery_entry >= 0 && gallery_row_of((unsigned)gallery_entry) ? gallery_sky_maps : (uint16_t)(gallery_sky_maps & (1u << map_current()));
+    gallery_usable = 0;
+    for (unsigned m = 0; m < MAP_COUNT; m++)
+        if (maps >> m & 1u) gallery_usable |= 1u << (m == MAP_A10 ? GALLERY_BACK_SPACE : GALLERY_BACK_SKY + m);
+}
+
+/* The backdrops of the open map, once: a10's space (its sky meshes and tags) or the map's first sky model (gsky). One that does not load leaves the list. */
 static void gallery_backdrops_load(void) {
     const int map = (int)map_current();
-    if (gallery_back_map == map) return;
-    gallery_back_map = map;
-    gallery_usable = 0;
-    space_stars = space_galaxy = space_nebula = -1;
-    space_threshold = space_basis = -1;
-    if (map == MAP_A10) {
-        space_backdrop_load();
-        if (sky_mesh_ready[1] || space_nebula >= 0 || space_stars >= 0) gallery_usable |= 1u << GALLERY_BACK_SPACE;
-    } else if (map_data()->sky_count) {
-        gsky_load(0);
-        if (gsky.nv) gallery_usable |= 1u << GALLERY_BACK_SKY;
+    if (gallery_back_map != map) {
+        gallery_back_map = map;
+        space_stars = space_galaxy = space_nebula = -1;
+        space_threshold = space_basis = -1;
+        int ok = 0;
+        if (map == MAP_A10) {
+            space_backdrop_load();
+            ok = sky_mesh_ready[1] || space_nebula >= 0 || space_stars >= 0;
+        } else if (map_data()->sky_count) {
+            gsky_load(0);
+            ok = gsky.nv != 0;
+        }
+        if (!ok) gallery_sky_maps &= (uint16_t)~(1u << map);
     }
+    gallery_usable_update();
 }
 
 /* The best bitmaps.pak entry for (tag, data_index) under gallery.h's rule; -1 when the pak has none. *alternatives: how many candidates. */
@@ -19610,8 +19651,10 @@ static int gallery_load_entry(unsigned index) {
     int map = gallery_pick_map(e, gallery_disc, pak ? (int)map_current() : -1, &alt);
     gallery_note[0] = 0;
     const gallery_row_t *row = gallery_row_of(index);
-    if (row) {   /* a gallery.pak entry: any map on the disc serves the backdrops (the entry's own map when it is here) */
-        int use = pak ? (int)map_current() : (gallery_disc >> row->map & 1u) ? (int)row->map : -1;
+    gallery_entry = (int)index;
+    if (row) {   /* a gallery.pak entry: any map on the disc serves the backdrops (the entry's own map when it is here; a backdrop's map when one is asked) */
+        int use = gallery_force_map >= 0 && (gallery_disc >> gallery_force_map & 1u) ? gallery_force_map :
+                  pak ? (int)map_current() : (gallery_disc >> row->map & 1u) ? (int)row->map : -1;
         for (int k = 0; use < 0 && k < MAP_COUNT; k++) if (gallery_disc >> k & 1u) use = k;
         map = use;
     }
@@ -20014,6 +20057,16 @@ static void gallery_floor_draw(int back) {
         const uint32_t hz = gallery_back_gradient(back)->horizon;
         rim[0] = (float)(hz >> 16 & 255u) * (1.0f / 255.0f); rim[1] = (float)(hz >> 8 & 255u) * (1.0f / 255.0f); rim[2] = (float)(hz & 255u) * (1.0f / 255.0f);
     }
+    float mid[3] = { grey, grey, grey };   /* WHITE: pure white; MATCHING: the backdrop's colour (a sky's fog colour, a gradient's horizon), lit as the grey disc was */
+    if (gallery_floor == GALLERY_FLOOR_WHITE) mid[0] = mid[1] = mid[2] = 1.0f;
+    else {
+        const int sky = gallery_back_needs(back);
+        float base[3];
+        if (sky >= 0) gallery_floor_match(gallery_sky_fog[sky], base);
+        else memcpy(base, rim, sizeof(base));
+        for (int c = 0; c < 3; c++) { mid[c] = base[c] * grey * (1.0f / 0.8f); if (mid[c] > 1.0f) mid[c] = 1.0f; }
+        if (sky >= 0) for (int c = 0; c < 3; c++) rim[c] = base[c] * 0.6f;   /* a gradient keeps its horizon at the rim */
+    }
     float ring[2][GALLERY_FLOOR_SEGMENTS][XF_STRIDE];
     for (int s = 0; s < GALLERY_FLOOR_SEGMENTS; s++) {
         const shz_sincos_t a = shz_sincosf((float)s * (6.2831853f / (float)GALLERY_FLOOR_SEGMENTS));
@@ -20024,14 +20077,14 @@ static void gallery_floor_draw(int back) {
             to_camera(w, v);
             v[3] = v[4] = 0.0f;
             if (r) { v[5] = rim[0]; v[6] = rim[1]; v[7] = rim[2]; }
-            else v[5] = v[6] = v[7] = grey;
+            else { v[5] = mid[0]; v[6] = mid[1]; v[7] = mid[2]; }
         }
     }
     float centre[XF_STRIDE];
     const float c0[3] = { 0.0f, 0.0f, z };
     to_camera(c0, centre);
     centre[3] = centre[4] = 0.0f;
-    centre[5] = centre[6] = centre[7] = grey;
+    centre[5] = mid[0]; centre[6] = mid[1]; centre[7] = mid[2];
     const uint8_t was_alpha = draw_alpha;
     draw_alpha = 255;
     prim_mod_cmd = shadow_mod_cmd;   /* the floor receives the shadow volumes (an opaque header only) */
@@ -20055,7 +20108,7 @@ static void gallery_backdrop_draw(int back, int translucent) {
         else { draw_space_detail(); draw_space_planets(); }
         return;
     }
-    if (back == GALLERY_BACK_SKY && map_current() != MAP_A10) {
+    if (gallery_back_sky_map(back) == (int)map_current() && map_current() != MAP_A10) {
         sky_index = 0;   /* gsky_draw(0 / 1): any map but a10 */
         if (!translucent) draw_space_backdrop(); else draw_space_detail();
         return;
@@ -20218,14 +20271,13 @@ static void gallery_help_draw(const controls_map_t *map, int back) {
     snprintf(line, sizeof(line), "MOVE THE PIVOT: %s", a); gallery_text(GR_HINT, 56, y, line); y += 16;
     gallery_binding_pair(map, ACT_FIRE, ACT_ZOOM, a, sizeof(a));
     snprintf(line, sizeof(line), "ZOOM IN / OUT: %s   (AT THE SURFACE THE LENS NARROWS)", a); gallery_text(GR_HINT, 56, y, line); y += 16;
-    gallery_binding_pair(map, ACT_RELOAD, ACT_MELEE, a, sizeof(a));
-    snprintf(line, sizeof(line), "FOCUS ON THE SURFACE / BACK TO THE CENTRE: %s", a); gallery_text(GR_HINT, 56, y, line); y += 16;
+    controls_binding_text(map, ACT_RELOAD, a, sizeof(a));
+    snprintf(line, sizeof(line), "FOCUS ON THE SURFACE: %s   B: BACK TO THE MODELS", a); gallery_text(GR_HINT, 56, y, line); y += 16;
     snprintf(line, sizeof(line), "BACKDROP: MORE > BACKDROP   (%s)", gallery_back_names[back]); gallery_text(GR_HINT, 56, y, line); y += 16;
     gallery_text(GR_HINT, 56, y, "D-PAD: TURN MODEL"); y += 16;
     gallery_text(GR_HINT, 56, y, "TRIGGERS: ZOOM (HARDER = FASTER)"); y += 16;
     gallery_text(GR_HINT, 56, y, "MORE > CHEST: AGE 0 (OFF) TO 99, HOLD FOR STEPS OF 5"); y += 16;
-    controls_binding_text(map, ACT_JUMP, a, sizeof(a));
-    snprintf(line, sizeof(line), "NEXT MUSIC TRACK: %s", a); gallery_text(GR_HINT, 56, y, line); y += 16;
+    gallery_text(GR_HINT, 56, y, "MUSIC: MORE > MUSIC"); y += 16;
     controls_binding_text(map, ACT_SWITCH_WEAPON, a, sizeof(a));
     snprintf(line, sizeof(line), "HIDE / SHOW THE HUD: %s OR A VMU BUTTON", a); gallery_text(GR_HINT, 56, y, line); y += 16;
     gallery_text(GR_HINT, 56, y, "START: THE HUD MENU (UP / DOWN, LEFT / RIGHT, A, B)"); y += 16;
@@ -20345,7 +20397,7 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
                 if (gallery_ui.key_grab) snprintf(value, sizeof(value), "MOVING  %s", key_text);
                 else snprintf(value, sizeof(value), "< %s >", key_text);
             } break;
-            case GUI_ROW_FLOOR: label_text = "FLOOR"; val = gallery_floor ? "< ON >" : "< OFF >"; break;
+            case GUI_ROW_FLOOR: label_text = "FLOOR"; snprintf(value, sizeof(value), "< %s >", gallery_floor_names[gallery_floor]); break;
             case GUI_ROW_SHADOW:
                 label_text = "SHADOW";
                 if (!gallery_floor) { val = "NEEDS THE FLOOR"; dim = 1; }
@@ -20523,6 +20575,8 @@ int level_gallery(const controls_t *controls, const video_t *video) {
     vmu_gallery_show(vmu_lines, 3);   /* VMU 1: the text, every other VMU: the Halo screen (gallery_vmu_role) */
     vmu_buttons_begin();
     gallery_disc = gallery_disc_maps();
+    gallery_sky_scan();
+    gallery_entry = -1;
     gallery_pak_open();
     gallery_note[0] = 0;
     unsigned tab = GALLERY_TAB_HEROES, sub = GALLERY_SUB_COVENANT, row = 0;
@@ -20600,6 +20654,9 @@ int level_gallery(const controls_t *controls, const video_t *video) {
             }
         } else {
             const unsigned acts = gallery_ui.focus ? 0u : co.pressed;   /* the panel has the focus: the camera's actions rest */
+            if (!gallery_ui.focus && (menu_edge & INPUT_BACK)) {   /* B / ESC (panel closed): back to the model list, where B leaves (user 2026-10-23: RESET CAMERA is a MORE row) */
+                picker = 1; prev_menu = ~0u; gallery_ui.dd_open = gallery_ui.help = 0;
+            }
             if (start_edge) gallery_ui_start(&gallery_ui);   /* START: the focus goes into the panel and back (a hidden HUD is shown first) */
             if (vmu_pressed || (co.pressed & (1u << ACT_SWITCH_WEAPON))) gallery_ui_hud_toggle(&gallery_ui);   /* Y or a VMU button: the whole HUD */
             if (gallery_ui.focus && !start_edge) {
@@ -20619,7 +20676,7 @@ int level_gallery(const controls_t *controls, const video_t *video) {
                     case GUI_KEY_GRAB: break;                                                /* gallery_ui_nav holds the state; the sticks move it below */
                     case GUI_BUMP: if (gallery_has_bump) gallery_bump_on = !gallery_bump_on; break;
                     case GUI_DETAIL: if (gallery_has_detail) gallery_detail = gallery_detail_step(gallery_detail); break;
-                    case GUI_FLOOR: gallery_floor = !gallery_floor; break;
+                    case GUI_FLOOR: gallery_floor = (gallery_floor + (ev.value < 0 ? GALLERY_FLOORS - 1 : 1)) % GALLERY_FLOORS; break;   /* OFF, MATCHING, WHITE */
                     case GUI_SHADOW:
                         if (gallery_floor) {   /* the viewer's own setting: the next value, the switches at once (a modifier list value needs the list opened at the start: always open) */
                             gallery_shadow = (gallery_shadow + (ev.value < 0 ? GALLERY_SHADOWS - 1 : 1)) % GALLERY_SHADOWS;
@@ -20645,14 +20702,12 @@ int level_gallery(const controls_t *controls, const video_t *video) {
             gallery_turn += gallery_spin_step(&gallery_spin, dpad, dt);
             if (gallery_turn > 6.2831853f) gallery_turn -= 6.2831853f;
             else if (gallery_turn < 0.0f) gallery_turn += 6.2831853f;
-            if ((acts & (1u << ACT_JUMP)) && audio_music_track_count() > 1) audio_music_cycle();   /* the next track on the same stream */
             const int pad_turn = gallery_dpad_any(cin.pad);   /* the D-Pad left / right also carry reload (FOCUS) and melee (RESET) in the face diamond schemes: while it turns the model they wait */
             if ((acts & (1u << ACT_RELOAD)) && !pad_turn && gallery_surface >= 0.0f) {   /* FOCUS: the pivot to the surface under the reticle */
                 const shz_vec3_t p = shz_vec3_add(gallery_eye(&gallery_cam), shz_vec3_scale(gallery_forward(&gallery_cam), gallery_surface));
                 const float to[3] = { p.x, p.y, p.z };
                 gallery_glide_to(&gallery_cam, to);
             }
-            if ((acts & (1u << ACT_MELEE)) && !pad_turn) { const float centre[3] = { 0.0f, 0.0f, 0.0f }; gallery_glide_to(&gallery_cam, centre); }   /* RESET */
             float lx = co.value[ACT_LOOK_RIGHT] - co.value[ACT_LOOK_LEFT] + co.mouse_look[0] * 0.01f;
             float ly = co.value[ACT_LOOK_UP] - co.value[ACT_LOOK_DOWN] - co.mouse_look[1] * 0.01f;
             if (ctl->invert_y) ly = -ly;
@@ -20686,6 +20741,20 @@ int level_gallery(const controls_t *controls, const video_t *video) {
                 vmu_bio_set(bio ? bio : want, now);
             }
             vmu_bio_tick(now);
+        }
+        {   /* a backdrop of another map: that map opens under the same entry once the choice has rested 0.6 s (cycling past skies loads nothing) */
+            static int back_last = -1;
+            static uint64_t back_at;
+            if (back != back_last) { back_last = back; back_at = now; }
+            const int need = gallery_back_needs(back);
+            if (!picker && need >= 0 && need != (int)map_current() && gallery_entry >= 0 && now - back_at >= 600) {
+                const int entry = gallery_entry;
+                gallery_force_map = need;
+                const int ok = gallery_load_entry((unsigned)entry) == 0;
+                gallery_force_map = -1;
+                if (!ok) { back = GALLERY_BACK_GREY; if (gallery_load_entry((unsigned)entry) < 0) { picker = 1; label = ""; } }
+                last = timer_ms_gettime64();
+            }
         }
         gallery_place();
         gallery_probe(gallery_eye(&gallery_cam), gallery_forward(&gallery_cam));

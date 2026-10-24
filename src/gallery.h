@@ -358,6 +358,18 @@ static inline float gallery_floor_radius(const gallery_cam_t *c) { return GALLER
 /* The disc's grey on a level surface (the key + fill light's z terms with the gain, or the sun's); rim: the colour at the edge. */
 static inline float gallery_floor_grey(int key_fill) { return key_fill ? 0.90f : 0.80f; }
 #define GALLERY_FLOOR_RIM 0.42f   /* grey of the rim over SPACE / SKY; over a gradient the rim is its horizon colour (level.c gallery_floor_draw) */
+/* The FLOOR row (user 2026-10-23: "make it match the colour of the skybox primary colour... let user pick pure white too... White or Matching"):
+ * OFF, MATCHING (the default: a sky's outdoor fog colour from its sky tag, map.bin; a gradient's horizon colour) or WHITE (the plain light disc). */
+enum { GALLERY_FLOOR_OFF, GALLERY_FLOOR_MATCHING, GALLERY_FLOOR_WHITE, GALLERY_FLOORS };
+static const char *const gallery_floor_names[GALLERY_FLOORS] = { "OFF", "MATCHING", "WHITE" };
+#define GALLERY_FLOOR_MATCH_MIN 0.35f   /* a dark sky colour (a10's space and d20 are black) is lifted to this brightest channel, hue kept, so the floor still shows */
+static inline void gallery_floor_match(const float colour[3], float out[3]) {
+    float m = colour[0] > colour[1] ? colour[0] : colour[1];
+    if (colour[2] > m) m = colour[2];
+    if (m < 0.02f) { out[0] = out[1] = out[2] = GALLERY_FLOOR_MATCH_MIN; return; }
+    const float k = m < GALLERY_FLOOR_MATCH_MIN ? GALLERY_FLOOR_MATCH_MIN / m : 1.0f;
+    for (int c = 0; c < 3; c++) out[c] = colour[c] * k > 1.0f ? 1.0f : colour[c] * k;
+}
 
 /* ---- SHADOW (the viewer's own OBJECT SHADOWS; the user 2026-10-22: "offer the various shadow options here, separate from settings. Default it to World Series Low") ----
  * The nine values the VIDEO menu offers (menu.c video_shadow_order), as a viewer setting that is never saved. They need the FLOOR (the receiver the shadows fall on;
@@ -516,13 +528,17 @@ static inline unsigned gallery_mip_bias(float nearest_surface) {
 static inline uint32_t gallery_mode2_bias(uint32_t mode2, unsigned bias) { return (mode2 & ~(0xFu << 8)) | ((uint32_t)(bias & 0xFu) << 8); }
 
 /* ---- backdrops (MORE > BACKDROP; the grenade buttons cycle it) ----
- * SPACE (a10's, where a10 is on the disc) and SKY (the map's) first, when the disc offers them; then plain vertical gradients (user 2026-10-22: "offer other
+ * SPACE (a10's, where a10 is on the disc) and every other map's sky on the disc (user 2026-10-23: "load all main level backdrops and let user cycle
+ * between them"), one per map in map order, the map's first sky model (a map without one, b40 c10 c20 c40, offers none); then plain vertical gradients (user 2026-10-22: "offer other
  * gradient backgrounds than grey... let the player take the nicest screenshots"): untextured, no VRAM, two quads behind the model. A gradient is three
  * colours, top, horizon and bottom, with the horizon at a fraction of the screen height; the floor's rim fades to the horizon colour. GREY is the viewer's
  * first ramp (its horizon is the average, at the middle: the plain linear ramp it always was). */
-enum { GALLERY_BACK_SPACE, GALLERY_BACK_SKY, GALLERY_BACK_DARK_GREY, GALLERY_BACK_GREY, GALLERY_BACK_BRICK_RED, GALLERY_BACK_DEEP_BLUE, GALLERY_BACK_FOREST,
+#define GALLERY_SKY_MAPS 10   /* MAP_COUNT (level.c asserts it): GALLERY_BACK_SKY + map is that map's sky */
+enum { GALLERY_BACK_SPACE, GALLERY_BACK_SKY, GALLERY_BACK_DARK_GREY = GALLERY_BACK_SKY + GALLERY_SKY_MAPS, GALLERY_BACK_GREY, GALLERY_BACK_BRICK_RED, GALLERY_BACK_DEEP_BLUE, GALLERY_BACK_FOREST,
        GALLERY_BACK_COPPER, GALLERY_BACK_DUSK, GALLERY_BACK_TEAL, GALLERY_BACK_STUDIO, GALLERY_BACKS };
-static const char *const gallery_back_names[GALLERY_BACKS] = { "PILLAR OF AUTUMN SPACE", "MAP SKY", "DARK GREY", "GREY", "BRICK RED", "DEEP BLUE", "FOREST GREEN",
+static const char *const gallery_back_names[GALLERY_BACKS] = { "PILLAR OF AUTUMN SPACE",
+                                                                "PILLAR OF AUTUMN", "HALO", "TRUTH AND RECONCILIATION", "SILENT CARTOGRAPHER", "CONTROL ROOM",
+                                                                "343 GUILTY SPARK", "THE LIBRARY", "TWO BETRAYALS", "KEYES", "THE MAW", "DARK GREY", "GREY", "BRICK RED", "DEEP BLUE", "FOREST GREEN",
                                                                 "WARM COPPER", "PURPLE DUSK", "STEEL TEAL", "WHITE STUDIO" };
 typedef struct { uint32_t top, horizon, bottom; float horizon_at; } gallery_gradient_t;   /* 0xRRGGBB; horizon_at: fraction of the height from the top */
 static const gallery_gradient_t gallery_gradients[GALLERY_BACKS] = {
@@ -538,6 +554,8 @@ static const gallery_gradient_t gallery_gradients[GALLERY_BACKS] = {
 };
 #define GALLERY_FIRST_GRADIENT GALLERY_BACK_DARK_GREY
 static inline const gallery_gradient_t *gallery_back_gradient(int back) { return back >= GALLERY_FIRST_GRADIENT && back < GALLERY_BACKS ? &gallery_gradients[back] : NULL; }
+/* The map whose sky backdrop `back` is, -1 for SPACE and the gradients. */
+static inline int gallery_back_sky_map(int back) { return back >= GALLERY_BACK_SKY && back < GALLERY_BACK_SKY + GALLERY_SKY_MAPS ? back - GALLERY_BACK_SKY : -1; }
 /* The next usable backdrop from cur in direction dir (+1 / -1); usable: bit per GALLERY_BACK_*. Every gradient is always usable (SPACE and SKY depend on the map). */
 static inline int gallery_back_step(int cur, int dir, unsigned usable) {
     for (int b = GALLERY_FIRST_GRADIENT; b < GALLERY_BACKS; b++) usable |= 1u << b;

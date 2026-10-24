@@ -111,10 +111,13 @@ text lists your own bindings):
 - Zoom in: the FIRE control; zoom out: the ZOOM control (R and L, RT / LT, on every pad scheme; digital, so a steady rate).
   The zoom slows as the surface gets near, stops about 5 cm from it, then narrows the lens to 5 degrees; zooming out
   widens the lens first.
-- Focus on the surface under the cross: the RELOAD control (X on DUAL STICK). Back to the model's centre: the MELEE
-  control (B on DUAL STICK). Both glide in a quarter second without moving the camera.
+- Focus on the surface under the cross: the RELOAD control (X on DUAL STICK); it glides in a quarter second without moving the camera.
+  RESET CAMERA (MORE) puts the camera back.
+- B (panel closed): back to the model list; B there leaves DREAMCAST MAGIC.
 - Backdrop: the GRENADE / SWITCH GRENADE controls (D-pad LEFT / RIGHT on DUAL STICK; L+B / R+B on CLASSIC and FACE MOVE):
-  GREY, PILLAR OF AUTUMN SPACE, MAP SKY (only the ones that model's map has).
+  PILLAR OF AUTUMN SPACE and every other map's sky on the disc (disc 1: HALO, TRUTH AND RECONCILIATION, SILENT CARTOGRAPHER; disc 2: KEYES,
+  THE MAW; the maps without a sky model have none), then the gradients. A sky of another map loads it under the same model once the choice has
+  rested 0.6 s (a short loading screen; the animation starts again).
 - Hide or show the HUD (the model's name, the panel and the cross, all of it): the SWITCH WEAPON control (Y on DUAL STICK; D-pad up held
   on CLASSIC and FACE MOVE), or the VMU's own A or B button. VMU 1 scrolls a short bio of the model on show (the selection in the picker; 12 characters a line, 4 lines, held 2 s at the top, a line every 0.9 s) and ends each loop with PUSH Y TO TOGGLE HUD; any other VMU shows the Halo screen. A VMU docked in a
   standard pad has its buttons under the shell: use SWITCH WEAPON there.
@@ -123,7 +126,7 @@ text lists your own bindings):
   - ANIMATION: A opens the list of the model's animations (the first entry is the bind pose, then every animation it has); UP / DOWN picks,
     A plays it, B closes. The list scrolls under a fade where there are more.
   - PLAY / PAUSE and RESET (the animation from frame 0, the model back where it stood).
-  - MORE opens STEP (LEFT / RIGHT one frame back / on), SPEED (1x, 0.5x, 0.25x), STICKS, BACKDROP (SPACE and SKY where there are any, then DARK GREY, GREY, BRICK RED, DEEP BLUE, FOREST GREEN, WARM COPPER, PURPLE DUSK, STEEL TEAL, WHITE STUDIO; its name shows for a moment; Y hides everything for a clean picture), LIGHTS (KEY + FILL, or the single SUN), FLOOR (ON / OFF), SHADOW (the viewer's own OBJECT SHADOWS: OFF, ITALIAN, FAIRY, FOGGY HILL, HEDGEHOG LOW / MED / HIGH, WORLD SERIES LOW / HIGH; default WORLD SERIES LOW; greyed without the FLOOR; not saved), COLOUR (when the model has colour variants), MUSIC (when there is a second track),
+  - MORE opens STEP (LEFT / RIGHT one frame back / on), SPEED (1x, 0.5x, 0.25x), STICKS, BACKDROP (SPACE and the map skies where there are any, then DARK GREY, GREY, BRICK RED, DEEP BLUE, FOREST GREEN, WARM COPPER, PURPLE DUSK, STEEL TEAL, WHITE STUDIO; its name shows for a moment; Y hides everything for a clean picture), LIGHTS (KEY + FILL, or the single SUN), FLOOR (OFF, MATCHING: the default, the backdrop's colour, a sky's from its sky tag (THE MAW tan, HALO blue grey; a black space sky is grey), a gradient's horizon; WHITE: pure white), SHADOW (the viewer's own OBJECT SHADOWS: OFF, ITALIAN, FAIRY, FOGGY HILL, HEDGEHOG LOW / MED / HIGH, WORLD SERIES LOW / HIGH; default WORLD SERIES LOW; greyed without the FLOOR; not saved), COLOUR (when the model has colour variants), MUSIC (when there is a second track),
     RESET CAMERA and HELP.
   - STICKS: CAMERA (the sticks move the camera) or MODEL (the right stick turns the model about its vertical axis and the left stick slides it
     on the ground, bounded, easing back to the centre; the camera holds still). That moves Cortana's chest without any animation.
