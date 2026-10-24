@@ -30,8 +30,26 @@ static void default_clip(void) {
     CHECK(gallery_default_clip(&set, all, 0, -1) == 0, "no clips: the bind pose");
 }
 
+/* The Halo 2 Chief's POSTER stand is hidden (user 2026-10-24): dropped from the list by its label, the others keep their order. */
+static void drop_poster(void) {
+    static uint8_t table[3 * 48];
+    anim_set_t set;
+    memset(&set, 0, sizeof(set));
+    memset(table, 0, sizeof(table));
+    set.table = table;
+    const char *names[] = { "ICONIC", "POSTER", "AIM" };
+    for (int i = 0; i < 3; i++) strcpy((char *)table + i * 48, names[i]);
+    set.anim_count = 3;
+    uint16_t list[3] = { 0, 1, 2 };
+    CHECK(gallery_clips_drop(&set, list, 3, "POSTER") == 2 && list[0] == 0 && list[1] == 2, "POSTER is dropped, ICONIC and AIM stay in order");
+    uint16_t again[3] = { 0, 1, 2 };
+    CHECK(gallery_clips_drop(&set, again, 3, "NOT HERE") == 3 && again[2] == 2, "a label that is not there drops nothing");
+    CHECK(gallery_clips_drop(&set, again, 0, "POSTER") == 0, "an empty list stays empty");
+}
+
 static void state_machine(void) {
     default_clip();
+    drop_poster();
     gallery_anim_t a;
     gallery_anim_reset(&a, 5, 3);
     CHECK(a.count == 6 && a.pos == 3 && !a.paused && a.speed == 0, "reset");

@@ -32,8 +32,10 @@ enum {
  * uses (level.c build_ctx with an objlight_lighting_t). The camera orbits and the model turns (STICKS: MODEL) under them. SUN: the single fixed grey sun
  * of before. Directions are as OpenCE stores them (the direction the light travels, objlight.h); the model looks along +x at the camera's start, whose
  * left is -y. The backdrop room is not lit by these (its bump light stays camera side, level.c bump_setup). */
-enum { GALLERY_LIGHTS_KEY_FILL, GALLERY_LIGHTS_SUN, GALLERY_LIGHTS_MODES };
-static const char *const gallery_lights_names[GALLERY_LIGHTS_MODES] = { "KEY + FILL", "SUN" };
+enum { GALLERY_LIGHTS_KEY_FILL, GALLERY_LIGHTS_SUN, GALLERY_LIGHTS_KEY_SWEEP, GALLERY_LIGHTS_MODES };
+static const char *const gallery_lights_names[GALLERY_LIGHTS_MODES] = { "KEY + FILL", "SUN", "KEY SWEEP" };
+/* KEY + FILL and KEY SWEEP light the model with the key and the fill; the SUN is the old single light. KEY SWEEP is KEY + FILL with the key moving (below). */
+#define GALLERY_LIGHTS_USE_KEY(mode) ((mode) != GALLERY_LIGHTS_SUN)
 #define GALLERY_KEY_TO_LIGHT  { 0.55f, -0.45f, 0.70f }   /* front, camera left, above (not normalised here) */
 #define GALLERY_FILL_TO_LIGHT { -0.20f, 0.90f, 0.20f }   /* camera right, a little behind and above */
 static inline int gallery_lights_step(int mode, int dir) { return (mode + (dir < 0 ? GALLERY_LIGHTS_MODES - 1 : 1)) % GALLERY_LIGHTS_MODES; }
@@ -98,6 +100,21 @@ static inline void gallery_key_step(gallery_key_t *k, int daz, int del) {
     k->az += (float)daz * GALLERY_KEY_STEP;
     k->el += (float)del * GALLERY_KEY_STEP;
     gallery_key_clamp(k);
+}
+/* KEY SWEEP (user 2026-10-24: "a keylight option that oscillates it to move in a wide pattern"): the key swings about where it was put in a slow Lissajous,
+ * azimuth +-70 degrees on a 10 s period, elevation +-26 degrees on 6.5 s (the two never line up, so the light draws a wide figure of eight about the
+ * model), elevation held by gallery_key_clamp. Still while the light is grabbed (MORE > KEY LIGHT: A), so it can be placed. t: seconds since the viewer opened. */
+#define GALLERY_SWEEP_AZ 1.2217305f
+#define GALLERY_SWEEP_EL 0.4537856f
+#define GALLERY_SWEEP_AZ_PERIOD 10.0f
+#define GALLERY_SWEEP_EL_PERIOD 6.5f
+static inline gallery_key_t gallery_key_swayed(const gallery_key_t *base, int on, float t) {
+    gallery_key_t k = *base;
+    if (!on) return k;
+    k.az += GALLERY_SWEEP_AZ * shz_sincosf(6.2831853f * t * (1.0f / GALLERY_SWEEP_AZ_PERIOD)).sin;
+    k.el += GALLERY_SWEEP_EL * shz_sincosf(6.2831853f * t * (1.0f / GALLERY_SWEEP_EL_PERIOD) + 1.0f).sin;
+    gallery_key_clamp(&k);
+    return k;
 }
 /* The row's text: the azimuth 0..359 (0 = +x, the direction the model faces) and the elevation in whole degrees, e.g. "AZ 321  EL 45". */
 static inline void gallery_key_text(const gallery_key_t *k, char *out, size_t cap) {

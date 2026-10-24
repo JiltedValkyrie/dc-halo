@@ -180,6 +180,31 @@ int main(void) {
     }
     CHECK(gallery_back_gradient(GALLERY_BACK_SPACE) == NULL && gallery_back_gradient(GALLERY_BACK_SKY) == NULL, "space and sky are not gradients");
     CHECK(gallery_gradient_at(&gallery_gradients[GALLERY_BACK_GREY], 0.5f) == 0x565b60, "the old grey ramp's middle");
+    /* KEY SWEEP (user 2026-10-24): the third LIGHTS value; the key swings wide about where it was put, still when off, never under the floor limit */
+    {
+        CHECK(GALLERY_LIGHTS_MODES == 3 && gallery_lights_step(GALLERY_LIGHTS_SUN, 1) == GALLERY_LIGHTS_KEY_SWEEP && gallery_lights_step(GALLERY_LIGHTS_KEY_SWEEP, 1) == GALLERY_LIGHTS_KEY_FILL &&
+              gallery_lights_step(GALLERY_LIGHTS_KEY_FILL, -1) == GALLERY_LIGHTS_KEY_SWEEP, "LIGHTS: KEY + FILL, SUN, KEY SWEEP, round");
+        CHECK(GALLERY_LIGHTS_USE_KEY(GALLERY_LIGHTS_KEY_FILL) && GALLERY_LIGHTS_USE_KEY(GALLERY_LIGHTS_KEY_SWEEP) && !GALLERY_LIGHTS_USE_KEY(GALLERY_LIGHTS_SUN), "the sweep is lit by the key and the fill");
+        const gallery_key_t base = { 0.5f, 0.9f };
+        const gallery_key_t off = gallery_key_swayed(&base, 0, 3.0f);
+        CHECK(off.az == base.az && off.el == base.el, "sweep off: the key is where it was put");
+        float az_lo = 9, az_hi = -9, el_lo = 9, el_hi = -9;
+        for (float t = 0.0f; t < 40.0f; t += 0.05f) {
+            const gallery_key_t k = gallery_key_swayed(&base, 1, t);
+            CHECK(k.el >= GALLERY_KEY_EL_MIN - 1e-5f && k.el <= GALLERY_KEY_EL_MAX + 1e-5f, "the swept elevation stays above the floor (%f)", k.el);
+            float d = k.az - base.az;
+            while (d > 3.14159265f) d -= 6.2831853f;
+            while (d < -3.14159265f) d += 6.2831853f;
+            if (d < az_lo) az_lo = d;
+            if (d > az_hi) az_hi = d;
+            if (k.el < el_lo) el_lo = k.el;
+            if (k.el > el_hi) el_hi = k.el;
+        }
+        CHECK(az_hi > 1.15f && az_lo < -1.15f, "the azimuth swings wide, about +-70 degrees (%f .. %f)", az_lo, az_hi);
+        CHECK(el_hi - el_lo > 0.7f, "and the elevation swings too (%f .. %f)", el_lo, el_hi);
+        const gallery_key_t a = gallery_key_swayed(&base, 1, 0.0f), b = gallery_key_swayed(&base, 1, 2.5f);
+        CHECK(fabsf(a.az - b.az) > 0.1f, "it moves with time");
+    }
     /* a sky per map: its slot, the stepping skips the maps without one */
     CHECK(gallery_back_sky_map(GALLERY_BACK_SKY + 9) == 9 && gallery_back_sky_map(GALLERY_BACK_SPACE) == -1 && gallery_back_sky_map(GALLERY_BACK_GREY) == -1, "sky slots");
     CHECK(gallery_back_step(GALLERY_BACK_SPACE, 1, (1u << GALLERY_BACK_SPACE) | (1u << (GALLERY_BACK_SKY + 1)) | (1u << (GALLERY_BACK_SKY + 9))) == GALLERY_BACK_SKY + 1, "space to a30's sky");
