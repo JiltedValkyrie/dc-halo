@@ -99,6 +99,15 @@ class GlueTests(unittest.TestCase):
         self.assertTrue(8 < int(settle.group(1)) < 40)      # 0.6 wu at 3.2 wu/s^2 is 19 ticks
         self.assertLess(abs(float(settle.group(2))), 0.1)
 
+    def test_player_keeps_full_camera_aim_for_climbable_ladders(self):
+        # OpenCE bipeds.c biped_update_moving :3560 feeds unit_get_aiming_vector into biped_update_physics :2503.
+        # The Chief is not climbs_anything; a climbable vertical surface projects that pitched aim onto its plane.
+        mover = (ROOT / "src/actor_mover.c").read_text(encoding="utf-8")
+        header = (ROOT / "src/actor_mover.h").read_text(encoding="utf-8")
+        self.assertIn("amove_player_step_aim", header)
+        self.assertIn("mi.aiming[2] = az;", mover)
+        self.assertIn("player_walk_bip(feet, move, heading, fwd_axis", LEVEL)
+
 
 class WorldTests(unittest.TestCase):
     """tests/actor_mover_test.c --world on b30a (open air, a 3.6 degree ramp): the fall limit, the probe's step cap, the ramp that is no block."""

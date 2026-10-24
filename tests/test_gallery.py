@@ -484,7 +484,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("tier_pak_open();", function("gallery_load_entry"))
         self.assertIn("draw_detail();", function("gallery_frame"))
         self.assertIn("space_backdrop_load();", function("gallery_backdrops_load"))
-        self.assertIn("if (sky_available && map_current() == MAP_A10) space_backdrop_load();", function("load_assets"))
+        self.assertIn("if ((sky_available || space_exterior) && map_current() == MAP_A10) space_backdrop_load();", function("load_assets"))
 
     def test_controls_follow_the_scheme(self):
         g = function("level_gallery")

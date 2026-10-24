@@ -144,6 +144,8 @@ typedef struct {
  * While airborne the part of delta that pushes into a face steeper than the walkable limit (n.z > 0) is dropped (the step is redone, AMOVE_WALL_REDOS at most): with the instant air control the
  * face's clip would otherwise carry the body UP it (docs/PERF_NOTES.md "K2-C1"). */
 int amove_player_step(const amove_player_in_t *in, float feet[3], amove_player_out_t *out);
+/* As amove_player_step, with OpenCE's full unit_get_aiming_vector. The old entry remains yaw-only for host movers that have no camera pitch. */
+int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], float feet[3], amove_player_out_t *out);
 /* The finished step meets things the mover does not know: the door panels (machines; bipmove.h "Objects"). Placed scenery is NOT among them since stage 6: its collision models are
  * features of the mover's own collision_move_pill (src/objcoll.c objcoll_gather). The caller sweeps both spheres of the pill (feet at `a`, head `height` above) through them: returns
  * the fraction before the first hit and the contact normal facing the mover. */

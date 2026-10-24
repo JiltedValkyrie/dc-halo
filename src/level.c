@@ -750,6 +750,12 @@ static uint32_t frame_chunks, prof_uploads, prof_upload_fails, prof_budget_hits,
 static uint32_t frame_upload_us, prof_submit_us, prof_wait_us, prof_worst_ms;
 #define XF_MOVCA 1   /* A/B: first-writer cache allocation for the padded screen and colour buffers. */
 #define XF_PAD32(n) (((size_t)(n) + 31u) & ~(size_t)31u)
+/* The per-chunk transform buffers load_assets allocates last (xf, xf_out, xf_argb, xf_scr, chunk_order), sized as it sizes them. The body leaves this much heap
+ * free: a30_a ended its load at "cyborg" with these allocations refused, and that failure takes the whole level with it. */
+static size_t render_buffer_bytes(void) {
+    const size_t v = max_part_vertices > max_chunk_vertices ? max_part_vertices : max_chunk_vertices;
+    return v * XF_STRIDE * sizeof(float) + v + XF_PAD32(v * sizeof(uint32_t)) + XF_PAD32(v * 4 * sizeof(float)) + ((size_t)counts[2] + 1) * sizeof(chunk_key_t) + 4096;
+}
 /* PERF_PLAN phase 0 culling counters: the *_f values are the last completed frame's, shown on the VERBOSE CULL row. */
 static uint32_t prof_portal_overruns, prof_rect_rejected, prof_rect_bypassed, prof_clip_emit, prof_ai_ticks;
 static uint32_t cull_walks_f, cull_ovf_f, cull_rej_f, cull_byp_f, cull_clip_f, sim_ai_f, sim_gp_f;
@@ -1705,10 +1711,13 @@ static int load_assets(const char *name) {
             break;
         }
     }
-    /* Both interior window clusters and exterior shots reference scenario skies. */
+    /* Both interior window clusters and exterior shots reference scenario skies.
+     * a10_space is an exterior-only cinematic BSP and has no ordinary cluster
+     * sky, but render_world selects sky_x10 for it.  Do not make its backdrop
+     * depend on sky_available or the lifepod / Autumn shots are empty space. */
     space_stars = space_galaxy = space_nebula = -1;
     space_threshold = space_basis = -1;
-    if (sky_available && map_current() == MAP_A10) space_backdrop_load();   /* a10's space backdrop: its own tag numbers */
+    if ((sky_available || space_exterior) && map_current() == MAP_A10) space_backdrop_load();   /* a10's space backdrop: its own tag numbers */
     if (!cinema_mode) {
         preload_model_textures(0);   /* before the cards take VRAM: these would otherwise upload when first seen */
         load_cards();
@@ -1736,7 +1745,14 @@ static int load_assets(const char *name) {
     load_phase("mover");
     shadow_proxy_attach_all();   /* the characters' shadow proxies: after the mover took its share, each only if the reserve stays free (shadow_proxy_attach) */
     if(xf && xf_out && xf_argb && xf_scr && chunk_order && campaign_mode) sample_resource_peaks();
-    return xf && xf_out && xf_argb && xf_scr && chunk_order ? 0 : -1;
+    if (!(xf && xf_out && xf_argb && xf_scr && chunk_order)) {   /* name it: the failure screen shows the last stage and asset */
+        char need[40];
+        snprintf(need, sizeof(need), "%lu KB free, %lu KB needed", (unsigned long)(sys_free_ram() / 1024), (unsigned long)(render_buffer_bytes() / 1024));
+        printf("LOAD FAILED: %s: render buffers (%lu verts): %s\n", name, (unsigned long)max_chunk_vertices, need);
+        loading_show("Out of RAM: render buffers", need);
+        return -1;
+    }
+    return 0;
 }
 
 static void unload_models(void);
@@ -2572,20 +2588,29 @@ static inline void surf_slide(const bsp_world_env *row, int layer) {
  * the squared box distance the world loop got from build_chunk_order; 0 (the default) keeps everything on. */
 static float chunk_flash_d, flash_beam_sq = 1e30f, flash_sample_sq = 1e30f;
 
-/* The positions of a chunk (bsp_xform.h): xf x y z u v and xf_out for every vertex, out of line so its loop keeps all FP registers to itself (the
- * colour constants shared them with the outcode constants before and spilled). The chunk box picks the outcode: none, the four side planes, or all
- * seven (xf_classify: only a box wholly inside near, far and the guard band, or the view planes, skips a compare). Returns the OR of the outcodes. */
-static xf_planes_t xf_planes;
+/* Hardware-safe position transform.  The classified xfp_loop batch path (61cbbe0) was
+ * byte-checked only on the host.  A10g's final room proves it can take ~286 ms of the
+ * SH4 BSP bucket while its same stream costs ~5 ms in Demul.  Keep the established
+ * XMTRX-per-chunk transform until a real-console timing pass proves the new batch loop.
+ * This is deliberately the prior, direct transform: same coordinates, UVs and outcodes;
+ * no gameplay or OpenCE-visible behavior changes. */
 static __attribute__((noinline)) uint32_t xform_positions(const bsp_chunk *c, const bsp_vertex *src) {
     const float kx = frustum_x, ky = frustum_y, gkx = GUARD * frustum_x, gky = GUARD * frustum_y, nz = near_z, fz = frame_far_z;
-    xf_planes_get(&xf_planes, view_mat.elem, kx, ky, gkx, gky, nz, fz);
-    const int cls = xf_classify(&xf_planes, c->lo, c->hi);
     shz_xmtrx_load_3x4(&view_mat);
-    float *o = xf;
-    uint8_t *oc = xf_out;
-    if (cls == 0) return xfp_loop(o, oc, src, c->vertex_count, 0, kx, ky, gkx, gky, nz, fz);
-    if (cls == 1) return xfp_loop(o, oc, src, c->vertex_count, 1, kx, ky, gkx, gky, nz, fz);
-    return xfp_loop(o, oc, src, c->vertex_count, 2, kx, ky, gkx, gky, nz, fz);
+    uint32_t any = 0;
+    for (uint32_t i = 0; i < c->vertex_count; i++) {
+        /* Never prefetch beyond a short chunk's source allocation. */
+        if (i + 2 < c->vertex_count) SHZ_PREFETCH(&src[i + 2]);
+        float *o = &xf[i * XF_STRIDE];
+        shz_dcache_alloc_line(o);
+        shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(src[i].x, src[i].y, src[i].z));
+        const uint8_t oc = outcode_k(p.x, p.y, p.z, kx, ky, gkx, gky, nz, fz);
+        o[0] = p.x; o[1] = p.y; o[2] = p.z;
+        o[3] = src[i].u; o[4] = src[i].v;
+        xf_out[i] = oc;
+        any |= oc;
+    }
+    return any;
 }
 
 static inline __attribute__((always_inline)) void xform_chunk(const bsp_chunk *c, const bsp_vertex *src, const int mode, const int floor_on, const int sample) {
@@ -3608,6 +3633,11 @@ typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script
 /* placement_t.lod: the dce-map-editor per-instance LOD choice (0 auto: the character LOD rule; 1 high: never lowered by it; 2 low). */
 enum { PLACEMENT_LOD_AUTO, PLACEMENT_LOD_HIGH, PLACEMENT_LOD_LOW };
 static inline int placement_lod(const placement_t *pl) { return pl->lod <= PLACEMENT_LOD_LOW ? pl->lod : PLACEMENT_LOD_AUTO; }
+/* Campaign Johnson is marine_armored variant 100; his cutscene uses the high row
+ * baked into every character-tier blob. cinematics\\johnson is already one fixed mesh. */
+static inline int cinematic_johnson_high(const model_t *m, const placement_t *pl) {
+    return (cinema_mode || cinematic_on) && ((m->shadow_hero == 2 && pl->variant == 100) || m->shadow_johnson);
+}
 
 static model_t *models;
 static FILE *model_pak;
@@ -3831,7 +3861,7 @@ static int shadow_hero_of(const model_t *m, const placement_t *pl, uint32_t plac
         if (cls == SHADOW_CLASS_NONE) return 0;
         int was = 0;
         for (uint32_t i = 0; i < sv_range_prev_count; i++) was |= sv_range_prev[i] == placement;
-        if (!shadow_actor_in_range(&a, cls, dist2, was)) return 0;   /* the Chief in a cutscene: always; a rider: the vehicle's 5 wu */
+        if (!gallery_on && !shadow_actor_in_range(&a, cls, dist2, was)) return 0;   /* the Chief in a cutscene: always; a rider: the vehicle's 5 wu. The viewer shows one model at any zoom: never out of range (it took the blob beyond 3 wu) */
         if (sv_range_cur_count < SV_RANGE_MAX) sv_range_cur[sv_range_cur_count++] = (uint16_t)placement;
         return cls;
     }
@@ -3848,7 +3878,7 @@ static int shadow_vehicle_of(const model_t *m, const placement_t *pl, uint32_t p
     if (hull < 0.0f) hull = 0.0f;
     int was = 0;
     for (uint32_t i = 0; i < sv_range_prev_count; i++) was |= sv_range_prev[i] == placement;
-    if (!shadow_volume_in_range_class(SHADOW_CLASS_VEHICLE, hull * hull, was)) return 0;
+    if (!gallery_on && !shadow_volume_in_range_class(SHADOW_CLASS_VEHICLE, hull * hull, was)) return 0;   /* the viewer: any zoom */
     if (sv_range_cur_count < SV_RANGE_MAX) sv_range_cur[sv_range_cur_count++] = (uint16_t)placement;
     *hull2 = hull * hull;
     return 1;
@@ -4557,7 +4587,23 @@ static void hold_weapon(FILE *pakf, const uint32_t *table, uint32_t mcount, int1
 static int load_model_slot(model_t *m, FILE *pakf, const uint32_t *table, uint32_t slot) {
     model_row_t row;
     model_row(pakf, table, slot, &row);
-    return load_model(m, &row);
+    if (load_model(m, &row) == 0)
+        return 0;
+    /* A tier pak is optional quality data.  Never reject an entire BSP because
+     * its Balanced/Fidelity character blob cannot be read or allocated: the
+     * base models.pak row is complete and is the Performance representation.
+     * This preserves the map's OpenCE object set; only that one character
+     * falls back in detail. */
+    if (row.tier != MODEL_TIER_PAK_NONE) {
+        const char *n = asset_tag_name(table[slot * 3]);
+        printf("Model tier fallback: %s -> models.pak\n", n ? n : "unnamed");
+        free_model(m);
+        memset(m, 0, sizeof(*m));
+        row = (model_row_t){ pakf, table[slot * 3 + 1], table[slot * 3 + 2], 0, MODEL_TIER_PAK_NONE };
+        if (load_model(m, &row) == 0)
+            return 0;
+    }
+    return -1;
 }
 
 static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint32_t anim_key) {
@@ -4630,6 +4676,11 @@ static void load_viewmodel(FILE *pakf, const uint32_t *table, uint32_t mcount) {
  * follow-up in convert_anims. DEPARTURE (platform): any failure (no cyborg tags, no DCDA row on a map baked before it, MAX_GRAPHS,
  * allocation) leaves player_body -1 and the death plays with the camera-only dead camera, focused on the creation eye; it is logged. */
 #define PLAYER_BODY_NAME CHIEF_MODEL_NAME
+/* The death body is cosmetic.  It loads after the BSP's mandatory placement
+ * models, but before the renderer allocates its per-chunk transform buffers.
+ * Keep this much heap beyond the body's own model/graph rows so a tight map
+ * (a30_a) cannot fail its whole level load at the last "cyborg" line. */
+#define PLAYER_BODY_RAM_RESERVE (256u * 1024u)
 static uint32_t named_tag(const char cls[4], const char *name) {
     for (uint32_t i = 0; i < asset_tag_count(); i++) {
         const char *c = asset_tag_class(i), *n = asset_tag_name(i);
@@ -4644,15 +4695,23 @@ static void player_body_load(FILE *pakf, const uint32_t *table, uint32_t mcount)
     player_body = -1;
     player_body_bipd = UINT32_MAX;
     if (!campaign_mode || cinema_mode || !models || model_count >= model_capacity) return;
-    uint32_t mtag = named_tag("edom", PLAYER_BODY_NAME), gtag = named_tag("rtna", PLAYER_BODY_NAME), slot = 0, size, offset;
+    uint32_t mtag = named_tag("edom", PLAYER_BODY_NAME), gtag = named_tag("rtna", PLAYER_BODY_NAME), slot = 0, graph_size, damage_size, offset;
     while (mtag != UINT32_MAX && slot < mcount && table[slot * 3] != mtag) slot++;
     const char *why = NULL;
     if (mtag == UINT32_MAX || gtag == UINT32_MAX || slot == mcount) why = "no cyborg model, graph or pak row";
-    else if (!anim_entry(GRAPH_KEY | gtag, &size, &offset) || !anim_entry(ANIM_DAMAGE_KEY | gtag, &size, &offset)) why = "no graph or damage row in anims.pak";
+    else if (!anim_entry(GRAPH_KEY | gtag, &graph_size, &offset) || !anim_entry(ANIM_DAMAGE_KEY | gtag, &damage_size, &offset)) why = "no graph or damage row in anims.pak";
     if (why) { printf("Player body unavailable (%s): camera-only dead camera\n", why); return; }
     model_t *m = &models[model_count], *own = NULL;
     for (uint32_t j = 0; j < model_count; j++)
         if (models[j].tag == mtag && !models[j].shared_mesh && models[j].data) { own = &models[j]; break; }
+    const size_t mesh_bytes = own ? 0 : (size_t)((table[slot * 3 + 2] + 31u) & ~31u);
+    const size_t body_bytes = mesh_bytes + graph_size + damage_size;
+    const size_t body_reserve = render_buffer_bytes() + PLAYER_BODY_RAM_RESERVE;
+    if (sys_free_ram() < body_bytes + body_reserve) {
+        printf("Player body unavailable (RAM %lu KB, needs %lu KB + %lu KB reserve incl. render buffers): camera-only dead camera\n",
+               (unsigned long)(sys_free_ram() / 1024), (unsigned long)(body_bytes / 1024), (unsigned long)(body_reserve / 1024));
+        return;
+    }
     loading_show("Loading player body", PLAYER_BODY_NAME);
     if (own) {   /* the Chief is already placed (the same idiom as the first person hands): the mesh is shared, only the rig and graph are the body's */
         *m = *own;
@@ -5987,8 +6046,12 @@ fail:
 done:
     free(rows); free(table); free(loaded_as);
     if (result < 0) {
-        printf("Model load failed at %s: %s\n", name, pakf ? "index/read/allocation" : "opening pack or placements");
-        loading_show("Model assets failed", name);
+        /* Keep the actual last item on the failure screen.  Replacing it
+         * with the map name here hid useful evidence such as the cyborg
+         * model at the end of a30_a's load. */
+        printf("Model load failed in %s after %s: %s (%s)\n", name,
+               loading_last_stage(), loading_last_asset(),
+               pakf ? "index/read/allocation" : "opening pack or placements");
     }
     if (result < 0) close_anims();
     if (pl) fclose(pl);
@@ -9153,12 +9216,13 @@ static void draw_models(int translucent) {
          * or a drop. A gameplay vehicle keeps vehicle_lod, the same cutoff with its occupied / pressure rules. */
         const float lod_depth = shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
                                              shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
+        const int johnson_high = cinematic_johnson_high(m, pl);
         const int char_floor = character_floor(m, pl);
         uint8_t *const floor_far_state = char_floor && placement_floor_far ? &placement_floor_far[placement_order[k].i] : NULL;
         /* The floor's edge holds its state within CHAR_FLOOR_HOLD wu (model_tier_far_hold); the translucent pass reads what the opaque pass left. */
-        const int lod_far = !pl->vehicle && (floor_far_state ? model_tier_far_hold(&m->tier, focal, pl->scale, lod_depth, cinema_mode && pl->movie_star,
+        const int lod_far = !pl->vehicle && (floor_far_state ? model_tier_far_hold(&m->tier, focal, pl->scale, lod_depth, (cinema_mode && pl->movie_star) || johnson_high,
                                                                                   *floor_far_state, CHAR_FLOOR_HOLD)
-                                                              : model_tier_far(&m->tier, focal, pl->scale, lod_depth, cinema_mode && pl->movie_star));
+                                                              : model_tier_far(&m->tier, focal, pl->scale, lod_depth, (cinema_mode && pl->movie_star) || johnson_high));
         if (floor_far_state && !translucent) *floor_far_state = (uint8_t)lod_far;
         /* The near floor of a non-hero character (user rulings 2026-10-22: "never show that up close"; docs/PERF_NOTES.md "Character near floor"):
          * its far head (convert_models.py CHARACTER_FLOOR) is OpenCE's own switch to super low, models.c:1046-1050 below detail_cutoff_pixels[1]
@@ -9352,11 +9416,12 @@ static void draw_models(int translucent) {
         }
         draw_part_missing = 0;
         /* The cinematic Chief's near tier (model_tier_cinematic, OBJECT DETAIL Balanced and up): OpenCE's movie star super high, any other
-         * cinematic Chief its detail_cutoff_pixels ladder. Everything else, and the Chief in gameplay (a Warthog seat), OBJECT DETAIL's hero_tier. */
+         * cinematic Chief its detail_cutoff_pixels ladder. Johnson uses his exact hand-cut high row in all cutscenes; everything else, and the
+         * Chief in gameplay (a Warthog seat), OBJECT DETAIL's hero_tier. */
         /* User report 2026-10-21: "in Balanced he still shows Balanced in cutscenes": the in-level scripted cutscenes (cinematic_start: cinematic_on, e.g.
          * the a10 cryo opening, the a30 crash) never took this pick. There the Chief is the scene's subject: he counts as its movie star (Dreamcast
          * choice; the baked cutscenes keep OpenCE's object_beautify flag). */
-        const unsigned tier = (cinema_mode || cinematic_on) && m->chief
+        const unsigned tier = johnson_high && m->tier.rows ? MODEL_TIER_FIDELITY : (cinema_mode || cinematic_on) && m->chief
             ? model_tier_cinematic(&m->tier, hero_tier, focal, pl->scale,
                                    shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
                                                 shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2])), pl->movie_star || (cinematic_on && !cinema_mode))
@@ -13298,7 +13363,7 @@ static void player_shadow_enqueue(void) {
 
 static void render_world(void) {
     frame_profile_enter(&frame_profile, FP_VISIBILITY, timer_us_gettime64());
-    frame_far_z = cinema_mode ? (stats_scene == 0 && space_exterior ? 8192.0f : 2048.0f) : far_gameplay;
+    frame_far_z = cinema_mode ? (space_exterior ? 8192.0f : 2048.0f) : far_gameplay;   /* every a10_space shot, not only x10's: x20's lifepod and Autumn hull shots stand farther than 2048 wu from the camera and were clipped away, leaving only the sky (sky_depth.h's band tops out under 1/8192) */
     set_camera();
     reflection_reach = reflection_far * reflection_zoom();
     flashlight_aim_update();
@@ -14391,14 +14456,14 @@ static float player_clip(void *user,const float a[3],const float b[3],float heig
 }
 /* One frame of the walking player. feet = the lower sphere's centre. move = the world xy step (the port's desired velocity times dt). Updates fall_speed (wu/s down) and grounded;
  * *impact is the landing speed (wu/s) when this frame landed, else 0. Returns the mover's "blocked by a wall". Call only while amove_on(). */
-static int player_walk_bip(float feet[3],const float move[3],const float heading[2],float dt,float head,float *fall_speed,int *grounded,float *impact) {
+static int player_walk_bip(float feet[3],const float move[3],const float heading[2],const float aiming[3],float dt,float head,float *fall_speed,int *grounded,float *impact) {
     uint64_t t0=timer_us_gettime64();
     float crouch=shz_clampf((COLL_HEAD-head)*shz_invf(COLL_HEAD-COLL_CROUCH_HEAD),0.0f,1.0f);
     amove_player_in_t in={{move[0],move[1]},{heading[0],heading[1]},dt,crouch,*fall_speed,!*grounded};
     amove_player_out_t out;
     float origin[3];
     *impact=0.0f;
-    if(amove_player_step(&in,feet,&out)) return 0;
+    if(amove_player_step_aim(&in,aiming,feet,&out)) return 0;
     memcpy(origin,out.start,12);   /* the clip sweeps from where the step started (a placement may have been lifted out of a wall first) */
     *fall_speed=out.fall_speed;*grounded=out.grounded;*impact=out.impact;
     amove_clip_t clip;   /* the door panels clip the finished step (the props are features of the mover) */
@@ -17329,7 +17394,12 @@ reload_scene:   /* level_resident_revert comes back here: the PVR, the video opt
     zoom_level=-1;aim_has=0;aim_tracker_reset(&aim_track);aim_yaw_accel=aim_pitch_held=aim_yaw_held=aim_autolevel_held=0;aim_mouse_last=0;hud_game_reset();flashlight_reset(&flash);flash_last_ms=flash_aim_next_ms=0;flash_aim.hit=0;last_hit_serial=gameplay.player.hit_serial;
     if (load_assets(name) < 0) {
         if (resident_reload) { resident_why = "the quick retry could not load the level"; goto resident_fallback; }   /* the full load tries: it is what a death did before */
-        if (campaign_mode) { char text[96];snprintf(text,sizeof(text),"Level %s assets failed",name);campaign_fail(text); }
+        if (campaign_mode) {
+            char text[96];
+            snprintf(text, sizeof(text), "Level %.15s failed: %.30s %.30s", name,
+                     loading_last_stage(), loading_last_asset());
+            campaign_fail(text);
+        }
         unload_assets();
         hud_shutdown();
         menu_pvr_start();
@@ -17791,7 +17861,7 @@ resident_fallback:
                         heading[0] = fwd_axis[0] * inv_flat; heading[1] = fwd_axis[1] * inv_flat;
                         move[0] = heading[0] * fwd + right_axis[0] * strafe; move[1] = heading[1] * fwd + right_axis[1] * strafe;
                     }
-                    PERF_ADD(trace_player);PROFILE_JOB(FP_PHYSICS, player_walk_bip(feet, move, heading, dt, head, &fall_speed, &grounded, &impact));
+                    PERF_ADD(trace_player);PROFILE_JOB(FP_PHYSICS, player_walk_bip(feet, move, heading, fwd_axis, dt, head, &fall_speed, &grounded, &impact));
                     if (!was_grounded && grounded && !cinema_mode) {
                         float floor_feet[3] = { feet[0], feet[1], feet[2] - COLL_RADIUS };
                         footstep_player_land(impact, floor_feet);
@@ -18742,7 +18812,10 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
             ctx.depth.write=PVR_DEPTHWRITE_DISABLE;pvr_poly_compile(&flat_header,&ctx);
             loading_bsp=(int)frame->bsp;loaded=1;
             if(load_assets(bsp_name)<0) {
-                char text[96];snprintf(text,sizeof(text),"Cutscene %u (%s) assets failed",scene,bsp_name);campaign_fail(text);
+                char text[96];
+                snprintf(text, sizeof(text), "Cutscene %u (%s) failed: %.30s %.28s", scene, bsp_name,
+                         loading_last_stage(), loading_last_asset());
+                campaign_fail(text);
                 result=-1;break;
             }
             loading_show("Preparing cutscene actors", bsp_name);
