@@ -114,13 +114,13 @@ text lists your own bindings):
   The zoom slows as the surface gets near, stops about 5 cm from it, then narrows the lens to 5 degrees; zooming out
   widens the lens first.
 - Focus on the surface under the cross: the RELOAD control (X on DUAL STICK); it glides in a quarter second without moving the camera.
-  RESET CAMERA (MORE) puts the camera back.
+  RESET CAMERA (VIEW) puts the camera back.
 - B (panel closed): back to the model list; B there leaves DREAMCAST MAGIC.
 - The Halo 2 Chief's unlock (user 2026-10-23: "once people unlock him, he and the song stay unlocked. Tie it to settings VMU save"): the first
   A on his blank row names him for good and adds the HALO 2 THEME track (MORE > MUSIC) and the HALO 2: OLD MOMBASA backdrop (BACKDROP). Both
   are hidden until then. The bit is `menu_t.unlocks` (`MENU_UNLOCK_H2_CHIEF`), HALOCFG byte 321 (blob 322 bytes, no version step: a 321 byte
   v38 save reads no unlocks, an older build ignores the byte); `level_gallery` sets it, main.c saves it like any setting.
-- AGE (MORE) is greyed ("CORTANA ONLY") on every model but Cortana: the chest spring is hers.
+- AGE (MODEL) is greyed ("CORTANA ONLY") on every model but Cortana: the chest spring is hers.
 - Backdrop: the GRENADE / SWITCH GRENADE controls (D-pad LEFT / RIGHT on DUAL STICK; L+B / R+B on CLASSIC and FACE MOVE):
   PILLAR OF AUTUMN SPACE and every other map's sky on the disc (disc 1: HALO, TRUTH AND RECONCILIATION, SILENT CARTOGRAPHER; disc 2: KEYES,
   THE MAW; the maps without a sky model have none), then the gradients. A sky of another map loads it under the same model once the choice has
@@ -133,13 +133,14 @@ text lists your own bindings):
   - ANIMATION: A opens the list of the model's animations (the first entry is the bind pose, then every animation it has); UP / DOWN picks,
     A plays it, B closes. The list scrolls under a fade where there are more.
   - PLAY / PAUSE and RESET (the animation from frame 0, the model back where it stood).
-  - MORE opens STEP (LEFT / RIGHT one frame back / on), SPEED (1x, 0.5x, 0.25x), STICKS, BACKDROP (SPACE and the map skies where there are any, then DARK GREY, GREY, BRICK RED, DEEP BLUE, FOREST GREEN, WARM COPPER, PURPLE DUSK, STEEL TEAL, WHITE STUDIO; its name shows for a moment; Y hides everything for a clean picture), LIGHTS (KEY + FILL, the single SUN, or KEY SWEEP: KEY + FILL with the key light swinging slowly about where you put it, azimuth +-70 degrees every 10 s and elevation +-26 degrees every 6.5 s, a wide figure of eight; it stands still while you hold the light (KEY LIGHT: A) so you can place it; the lights, the floor shadow and the Halo 2 bump follow it), FLOOR (OFF, MATCHING: the default, the backdrop's colour, a sky's from its sky tag (THE MAW tan, HALO blue grey; a black space sky is grey), a gradient's horizon; WHITE: pure white), SHADOW (the viewer's own OBJECT SHADOWS: OFF, ITALIAN, FAIRY, FOGGY HILL, HEDGEHOG LOW / MED / HIGH, WORLD SERIES LOW / HIGH; default WORLD SERIES LOW; greyed without the FLOOR; not saved), COLOUR (when the model has colour variants), MUSIC (when there is a second track),
+  - TABS (user 2026-10-24: "quite messy ... very tall"): the panel shows five tabs and only the current tab's rows (at most five), so it stays short. L / R (Q / E on a keyboard) switch tab, wrapping; the cursor starts on the tab's first row; an open dropdown or a grabbed KEY LIGHT keeps the tab. PLAY: ANIMATION, PLAY / PAUSE, RESET, STEP (LEFT / RIGHT one frame back / on), SPEED (1x, 0.5x, 0.25x). VIEW: STICKS, BACKDROP, FLOOR, RESET CAMERA. LIGHT: LIGHTS, KEY LIGHT, SHADOW. MODEL: BUMP and DETAIL (the Halo 2 Chief), AGE, COLOUR (when the model has colour variants). MORE: MUSIC (when there is a second track), HELP, MODELS. The values:
+  - BACKDROP (SPACE and the map skies where there are any, then DARK GREY, GREY, BRICK RED, DEEP BLUE, FOREST GREEN, WARM COPPER, PURPLE DUSK, STEEL TEAL, WHITE STUDIO; its name shows for a moment; Y hides everything for a clean picture), LIGHTS (KEY + FILL, the single SUN, or KEY SWEEP: KEY + FILL with the key light swinging slowly about where you put it, azimuth +-70 degrees every 10 s and elevation +-26 degrees every 6.5 s, a wide figure of eight; it stands still while you hold the light (KEY LIGHT: A) so you can place it; the lights, the floor shadow and the Halo 2 bump follow it), FLOOR (OFF, MATCHING: the default, the backdrop's colour, a sky's from its sky tag (THE MAW tan, HALO blue grey; a black space sky is grey), a gradient's horizon; WHITE: pure white), SHADOW (the viewer's own OBJECT SHADOWS: OFF, ITALIAN, FAIRY, FOGGY HILL, HEDGEHOG LOW / MED / HIGH, WORLD SERIES LOW / HIGH; default WORLD SERIES LOW; greyed without the FLOOR; not saved), COLOUR (when the model has colour variants), MUSIC (when there is a second track),
     RESET CAMERA and HELP.
   - STICKS: CAMERA (the sticks move the camera) or MODEL (the right stick turns the model about its vertical axis and the left stick slides it
     on the ground, bounded, easing back to the centre; the camera holds still). That moves Cortana's chest without any animation.
   - D-PAD (panel not open): LEFT / RIGHT turns the model about its vertical axis, from 30 degrees a second up to 240 over 1.2 s of holding, and stops
     within 0.09 s when you let go (a hard stop, so Cortana's chest bounces). It adds to STICKS: MODEL. While the D-pad turns the model, the actions that share
-    its buttons (focus, centre the camera, backdrop) wait; BACKDROP and RESET CAMERA are rows of MORE.
+    its buttons (focus, centre the camera, backdrop) wait; BACKDROP and RESET CAMERA are rows of VIEW.
   - TRIGGERS (the zoom): analogue. Nothing happens in the first 9% of the pull, then the zoom speed rises with the pull (a light touch is slow and fine, a
     full pull is full speed). A key or a pad that reports the trigger as a button zooms at full speed as before.
   - HELP: every control by your own bindings and the lens readout. A or B closes it.

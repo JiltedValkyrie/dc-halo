@@ -223,20 +223,20 @@ playing when you go back to the menu.
   Cortana is the Halo 2 model at 512 px. Vehicles, weapons, props and the ring are still drawn from the maps on the disc as the game draws
   them at Xtreme (Halo's high cut, built-size maps, 256 px for almost all) until their turn comes; every model uses the largest picture
   available of each of its bitmaps.
-- LIGHTS (MORE) has a third value, KEY SWEEP: the same key and fill, with the key light swinging slowly in a wide pattern about where you put it
-  (MORE > KEY LIGHT sets the middle; the sweep pauses while you hold the light). The Halo 2 Chief's POSTER pose is hidden from his animation list for now
+- LIGHTS (LIGHT) has a third value, KEY SWEEP: the same key and fill, with the key light swinging slowly in a wide pattern about where you put it
+  (LIGHT > KEY LIGHT sets the middle; the sweep pauses while you hold the light). The Halo 2 Chief's POSTER pose is hidden from his animation list for now
   (its hands are the wrong way round); ICONIC and AIM stay.
-- LIGHTS (MORE): KEY + FILL (the default) lights the model with two fixed lights, a warm key from the front, left and above and a cool fill
+- LIGHTS (LIGHT): KEY + FILL (the default) lights the model with two fixed lights, a warm key from the front, left and above and a cool fill
   from the right, plus a little ambient; SUN is the single grey sun the viewer had. The lights stay where they are in the room, so the camera
   orbit does not move them and turning the model (STICKS: MODEL) moves the highlights across it. The walls and the backdrop are not lit by them.
-- COLOUR (MORE, shown when the model has colour variants): the Elites (also Spec Ops), Grunts, Jackals and Crewmen wear the colours the campaign
+- COLOUR (MODEL, shown when the model has colour variants): the Elites (also Spec Ops), Grunts, Jackals and Crewmen wear the colours the campaign
   gives each rank (an Elite minor is blue, a major red; up to 8 per model). LEFT / RIGHT steps through them; the armour is tinted exactly where
   the game tints it.
 - The camera gets as close as you like: zoom stops about 5 cm (0.015 wu) from the surface in the middle of the screen,
   then narrows the lens from 70 to 5 degrees. The near plane follows the nearest surface (down to 0.002 wu), so a
   surface in front of the camera is never cut away. The readout shows the lens, the pivot and surface distances.
 - Animation: the model's own animations (the ones the game plays), from the HUD panel (START): a dropdown of every animation the model has
-  (the stand idle first when it has one), PLAY / PAUSE, RESET, and under MORE one-frame STEP and SPEED 1x, 0.5x, 0.25x. The
+  (the stand idle first when it has one), PLAY / PAUSE, RESET, and one-frame STEP and SPEED 1x, 0.5x, 0.25x (the panel has five tabs, PLAY, VIEW, LIGHT, MODEL and MORE, switched with L / R, or Q / E on a keyboard, so it stays short). The
   clip plays IN PLACE: nothing walks off camera (the game's walk, run and turn clips already stay put; vehicle enter / exit, dives
   and machine clips lose their root travel and net turn, keeping their height). A model with none reads NO ANIMATIONS FOR THIS
   MODEL. Orbit, move the pivot and zoom keep working while paused. STICKS: MODEL makes the sticks turn and slide the model
@@ -252,7 +252,7 @@ playing when you go back to the menu.
   (the Halo 2 main menu music, 5 min 47 s, MORE > MUSIC) and the backdrop HALO 2: OLD MOMBASA (the New Mombasa skyline and the space tether
   from Halo 2's Old Mombasa level). He and both stay unlocked for good: the unlock is saved with your settings on the VMU (byte 321 of
   HALOCFG). Both come from your own Halo 2 disc at build time.
-- AGE (MORE) works on Cortana only; every other model shows it greyed.
+- AGE (MODEL) works on Cortana only; every other model shows it greyed.
 - VMU 1 reads PUSH Y TO TOGGLE HUD and any other VMU shows the Halo screen; the SWITCH WEAPON button (Y) hides or shows the HUD, and so does the VMU's own A or B button when you can reach it (not on a VMU docked in a standard pad). Each VMU shows what it
   showed before when you leave.
 - Cost: no extra disc space (it reads the maps' own model and texture files); one model is in memory at a time.
