@@ -34,7 +34,7 @@ int main(void) {
     a.debug_info = 3; settings_pack(&a, blob);   /* DEBUG INFO: ASSETS, the per model list */
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.debug_info == 3 && blob[13] == 3);
     blob[13] = 9;
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.debug_info == 3);   /* a byte past the last tier stops at ASSETS */
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.debug_info == DEBUG_INFO_FOGGY);   /* a byte past the last tier stops at FOGGY */
     blob[15] = VIDEO_AA_2X;
     a.vmu_screen[0] = VMU_SCREEN_POSITION; a.vmu_screen[1] = VMU_SCREEN_FRAME; a.vmu_screen[2] = VMU_SCREEN_FPS; a.vmu_screen[3] = VMU_SCREEN_LOGO;
     settings_pack(&a, blob);   /* v18: the VMU screens, a nibble each in bytes 313-314 */

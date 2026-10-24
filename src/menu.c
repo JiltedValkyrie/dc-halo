@@ -156,7 +156,7 @@ static int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; 
 void menu_sanitize(menu_t *m) {
     m->music_enabled = m->music_enabled != 0;
     m->effects_enabled = m->effects_enabled != 0;
-    m->debug_info = clamp(m->debug_info, 0, 3);   /* OFF, SIMPLE, VERBOSE, ASSETS */
+    m->debug_info = clamp(m->debug_info, 0, DEBUG_INFO_TIERS - 1);   /* OFF, SIMPLE, VERBOSE, ASSETS, FOGGY */
     _Static_assert(VMU_SCREEN_COUNT > VMU_SLOTS, "every VMU needs a screen of its own");
     for (int i = 0; i < VMU_SLOTS; i++) m->vmu_screen[i] = clamp(m->vmu_screen[i], 0, VMU_SCREEN_COUNT - 1);
     for (int i = 1; i < VMU_SLOTS; i++) {   /* no screen on two VMUs: a duplicate takes the first screen no earlier VMU shows */
@@ -425,8 +425,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             return MENU_MOVE;
         }
         if (m->pause_row==3 && ((pressed&INPUT_ACCEPT) || (movement&(INPUT_LEFT|INPUT_RIGHT)))) {
-            /* OFF -> SIMPLE -> VERBOSE -> ASSETS; LEFT steps back */
-            m->debug_info=(m->debug_info+((movement&INPUT_LEFT)?3:1))%4;
+            /* OFF -> SIMPLE -> VERBOSE -> ASSETS -> FOGGY; LEFT steps back */
+            m->debug_info=(m->debug_info+((movement&INPUT_LEFT)?DEBUG_INFO_TIERS-1:1))%DEBUG_INFO_TIERS;
             return MENU_ACCEPT;
         }
         if (!(pressed&INPUT_ACCEPT)) return MENU_SILENT;
@@ -712,8 +712,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         case 2:
             m->effects_enabled ^= 1;
             break;
-        case 3:   /* OFF -> SIMPLE -> VERBOSE -> ASSETS; LEFT steps back */
-            m->debug_info = (m->debug_info + ((movement & INPUT_LEFT) ? 3 : 1)) % 4;
+        case 3:   /* OFF -> SIMPLE -> VERBOSE -> ASSETS -> FOGGY; LEFT steps back */
+            m->debug_info = (m->debug_info + ((movement & INPUT_LEFT) ? DEBUG_INFO_TIERS - 1 : 1)) % DEBUG_INFO_TIERS;
             break;
         case 4:
             m->god_mode ^= 1;
