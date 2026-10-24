@@ -39,41 +39,56 @@ G5 step 0 replaces these estimates with measured bytes: run `export_vehicles` an
 
 ## 3. The ladder (main RAM only; each step only as far as needed, in this order)
 
-| Step | What it drops (all are port additions or optional) | Frees, per BSP (today) | Player-visible loss |
-|---|---|---|---|
-| **L1 shadow proxy rows** | `shadow_proxy.pak` rows of the BSP's characters (`level.c shadow_proxy_attach`; read only for OBJECT SHADOWS WORLD SERIES / CALIBUR) | c40_b 18,620 B, d20_hangar 15,960 B, b40_a 15,960 B | WORLD SERIES / CALIBUR character shadows on this map fall back to the plain box; other shadow values already load none |
-| **L2 character tier cap** | the heaviest character tier blobs (`models_b.pak` Balanced, `models_f.pak` Fidelity / Xtreme; `models.pak` is the Performance tier): characters of this map load at most the base tier. The floor counts the heaviest tier, so this lowers the floor, not a typical load | up to c40_b 40,224 B, d20_hangar 15,136 B, b40_a 68,320 B (heaviest minus `models.pak`) | OBJECT DETAIL Balanced / Fidelity / Xtreme show Performance characters on this map ("Characters: next load" hint says it) |
-| **L3 player death body** | the Chief's body model + cyborg graph (`level.c player_body_load`, `player_body.py`); the loader already falls back to the camera-only dead camera when it is missing | **1,033,136 B** on each of the three (one step frees a megabyte) | the dead player's body is not drawn; the dead camera orbits as when the allocation fails. OpenCE shows the body, so this is a departure, cosmetic |
-| **L4 object light grid** | `bsp/<name>.dcl` (`level.c:1598`: optional, objects get `default_object_lighting`) | c40_b 166,582 B, d20_hangar 124,988 B, b40_a 215,312 B | scenery, vehicles and characters lose the baked room lighting on this map (depth-cues feature) |
-| **L5 audio, disc and ring only** | dialogue 22050 -> 14,700 Hz on this map (33%); cutscene / music rates | 0 main RAM, 0 AICA; disc about 1.5 MB (c40), wider ring margin | dialogue is slightly duller; also helps the real-hardware crackle |
-| **L6 SFX class rates, AICA only** | `sfx_quality.json` steps down (A 16538 Hz -> B 11025 Hz) | AICA RAM only | none of the three maps needs it; the existing gate does it by itself |
-| **L7 VRAM** | 256 px / hero-quality textures added by the port, the texture cap | unknown until a TEX row from a boot | only if a boot shows VRAM tight with vehicles on |
+**CORRECTION 2026-10-24 (found from the a30 Warthog bug, 06db5b1): the Chief's body is NOT a ladder step on any map with vehicles.** `player_body` (the cyborg model + the player's graph) is the death body
+AND the seated driver: `level.c sync_vehicle_placements` builds the seated Chief placement from it (`c->model = player_body; c->seated = 1`) and `vehicle_seats_setup` reads the seat idle / enter / exit clips from
+its graph; `player_body < 0` means **no Chief is drawn in the seat**. It is optional only on a map with no `vehicles.bin` (a10, c10, c20 today). `src/ram_policy.h` encodes it: a vehicle map reserves the
+render buffers only. The first draft of this table had the body as L3 (1,033,136 B); it is gone.
 
-My order puts the small invisible steps first (L1, L2), then asks her to pick between the two big ones (L3 death body, 1 MB, seen only on death; L4 light grid, 125-215 KB, seen all
-the time). Recommended default: **L3 before L4**; with the lead's own order (proxy, death body, tier) L2 and L3 swap, which changes nothing for these three maps because any map that
-needs more than L1 + L2 takes L3 anyway.
+| Step | What it drops (all are port additions or optional) | Frees, per BSP (today) | Player-visible loss | In code |
+|---|---|---|---|---|
+| **L0 body graph trim (not a degrade)** | the clips of the body graph the port never plays. The body plays 27 seat clips (88,284 B on a30), 17 death / ping clips (105,708 B), `CT-driver exit` (41,400 B, the a10 cryo only) and `CT-driver unarmed idle` (400 B), of the graph's 195 clips and 768,704 B of clip data (a30 `anims.pak` read today) | **about 0.5 MB on every campaign map** (a30: 768,704 -> about 235,000 B of clips; +about 25 KB for the Ghost's `G-driver` clips when the Ghost is enabled; the DCN2 clip table shrinks by 48 B a clip) | **none**: the same clips the port plays, a smaller file | no: next patch (see below) |
+| **L1 shadow proxy rows** | `shadow_proxy.pak` rows of the BSP's characters. Already taken at run time only when the reserve stays free (`level.c shadow_proxy_attach`), only for OBJECT SHADOWS WORLD SERIES / CALIBUR, and AFTER the body: they never compete with it | c40_b 18,620 B, d20_hangar 15,960 B, b40_a 15,960 B (floor counts the worst case) | WORLD SERIES / CALIBUR character shadows fall back to the plain box when the heap is short (today's rule) | runtime: yes; by data: no (a step is added when a map needs it gone) |
+| **L2 character tier cap** | the heaviest character tier blobs (`models_b.pak` Balanced, `models_f.pak` Fidelity / Xtreme; `models.pak` is Performance): characters of this map load at most the base tier | up to c40_b 40,224 B, d20_hangar 15,136 B, b40_a 68,320 B | OBJECT DETAIL Balanced and up show Performance characters on this map | no |
+| **L4 object light grid** | `bsp/<name>.dcl` (`level.c`: optional, objects get `default_object_lighting`); loaded BEFORE the body, so it feeds the body | c40_b 166,582 B, d20_hangar 124,988 B, b40_a 215,312 B, **a30_a 121,926 B, a30_b 196,360 B** | scenery, vehicles and characters lose the baked room lighting on this map (depth-cues feature) | **yes: `ram_ladder.json` step `light_grid` (a30_a, a30_b now)** |
+| **L5 audio, disc and ring only** | dialogue 22050 -> 14,700 Hz on this map (33%); cutscene / music rates | 0 main RAM, 0 AICA; disc about 1.5 MB (c40), wider ring margin | dialogue is slightly duller; also helps the real-hardware crackle | no |
+| **L6 SFX class rates, AICA only** | `sfx_quality.json` steps down (A 16538 Hz -> B 11025 Hz) | AICA only | none of these maps needs it; the existing gate does it by itself | gate exists |
+| **L7 VRAM** | 256 px / hero-quality textures added by the port, the texture cap | unknown until a TEX row from a boot | only if a boot shows VRAM tight with vehicles on | no |
 
-### Numbers for the three maps with the Ghost (and every other vehicle of the map) enabled
+**L3 (removed):** the player body, only on a map WITHOUT vehicles (`vehicles.bin` absent): 1,033,136 B (model 56,656 + graph 778,168 + DCDA 8,440 + DCWC 268). Kept as a possible step for a10 / c10 / c20 only
+(the loader already falls back to the camera-only dead camera). Not for a30, b30, b40, c40, d20 (the last three become vehicle maps by the Ghost / vehicle enable).
 
-| BSP | Shortfall (margin rule) | Steps taken | Freed | After |
+### Can the body graph be a driver-only graph? Yes, and it is worth about 0.5 MB (L0)
+
+Measured today on `assets_build/a30/anims.pak` (graph key `0x800004f1`, cyborg antr 1265): 195 clips, 768,704 B of clip data (graph blob 778,168 B). Needed by the port:
+- **seat clips**: the 27 clips named by the `DCVS` kind 1 rows (`W-driver`, `W-gunner`, `W-passenger`, `B-driver`, `P-riderLF` / `P-riderRF`, `driver lifepod`, `stand look`): 88,284 B (`riders` report: `seat_clip_bytes`);
+- **death / ping**: the 17 clips the `DCDA` damage table uses (flag bit 1 of its clip rows: `h-kill *`, `s-kill *`, `s-ping front gut%0..2`, `stand airborne-dead`, `stand landing-dead`): 105,708 B;
+- `CT-driver exit` 41,400 B and `CT-driver unarmed idle` 400 B (`level.c` cryo exit; a10 only, drop on the other maps); the body's stance idle (a few KB, not sized);
+- the Ghost's `G-driver` clips: the a30 `DCVS` has no `G-driver` row (its rows are built per map); three clips, about 20-30 KB (estimate).
+Total about 235-265 KB against 768 KB: **L0 frees 0.5-0.55 MB per BSP, on every map with the body, for no visible loss.** How: `convert_anims.py` already bakes every table through an `index` (antr clip -> baked
+clip); a body-only graph is the same bake with a filtered index (clip indices in `DCDA`, `DCVS`, `DCWC` follow). Checks it needs first: nothing else uses graph 1393 (to check: a placed Chief in a scripted scene is believed to load through `cinema_mode`, which never loads the body), `player_body.py`'s 1 MiB contract and clip checks, `anim_find` of `CT-driver *`. With L0 the three tight maps need no degrade at all for the margin rule:
+c40_b headroom 29,376 B -> about 580 KB before the enable (about 60 KB), d20_hangar 64,348 B -> about 620 KB. It is the recommended first thing, before L1-L5.
+
+### Numbers for the three maps with the Ghost (and every other vehicle of the map) enabled, WITHOUT L0 and without the body step
+
+| BSP | Shortfall (margin rule) | Steps | Freed | After |
 |---|---:|---|---:|---|
 | **b40_a** | none (+35 KB over the margin) | none | 0 | headroom about 99 KB |
-| **d20_hangar** | 53 KB | L1 16.0 + L2 15.1 = 31.1 KB: still 22 KB short, so **L3** (1,033 KB) or **L4** (125 KB) | 1.06 MB with L3, or 156 KB with L1 + L2 + L4 | about 1.0 MB, or about 100 KB over the margin |
-| **c40_b** | 95 KB | L1 18.6 + L2 40.2 = 58.8 KB: still 36 KB short, so **L3** or **L4** (166.6 KB) | 1.09 MB with L3, or 225 KB with L1 + L2 + L4 | about 1.0 MB, or about 130 KB over the margin |
+| **d20_hangar** | 53 KB | L1 16.0 + L2 15.1 = 31.1 KB: 22 KB short, so **L4** (125.0 KB) | 156,084 B (L1 + L2 + L4) | about 103 KB over the margin |
+| **c40_b** | 95 KB | L1 18.6 + L2 40.2 = 58.8 KB: 36 KB short, so **L4** (166.6 KB) | 225,426 B (L1 + L2 + L4) | about 130 KB over the margin |
 
-Without the 64 KB margin rule: c40_b needs 31 KB, covered by L1 + L2 alone (58.8 KB); d20_hangar needs none (11 KB spare); b40_a none.
-**Every step taken (L1-L4) frees about 1.26 MB on c40_b, 1.19 MB on d20_hangar, 1.33 MB on b40_a.** All three fit with room, so **no gameplay item has to give for RAM**.
-Caveats that keep this honest: (1) the floor is a sum of resident data, not a measured peak (VERBOSE `PEAK RAM` is, on a console); (2) the enable costs are estimates until G5 step 0;
-(3) the floor counts the heaviest OBJECT DETAIL tier and the heaviest shadow setting: a player on Performance + a plain shadow setting already has L1 and L2 for free; (4) VRAM is not
-measured; (5) the same sum for the maps the lead has not asked about (a50, c10, c20, d40, b30) is not done here.
+Without the 64 KB margin rule: c40_b needs 31 KB, covered by L1 + L2 alone; d20_hangar and b40_a need none. **Every step taken (L1, L2, L4) frees 225 KB on c40_b, 156 KB on d20_hangar, 300 KB on b40_a;
+L0 adds about 0.5 MB to each.** All three fit, so **no gameplay item has to give for RAM**, but without L0 the light grid (L4) is the only big visible step left on c40_b and d20_hangar: that is the reason L0 comes first.
+Caveats: (1) the floor is not a measured peak and a30's real floor undercounts by more than 1.2 MB (the game failed at the cyborg stage in Flycast), so every number here is a floor, not a promise; (2) enable
+costs are estimates until G5 step 0; (3) the floor counts the heaviest OBJECT DETAIL tier and shadow setting; (4) VRAM is not measured; (5) a50, c10, c20, d40, b30 are not summed here.
 
 ## 4. Where the ladder lives: data, not code
 
-- **`tools/assets/ram_ladder.json`** (one file, per map, per BSP): `{"c40": {"c40_b": ["shadow_proxy", "tier_cap:base", "death_body"]}}`. The steps are the names above (`shadow_proxy`, `tier_cap:<base|balanced>`,
-  `death_body`, `light_grid`, `dialogue_rate:14700`, `sfx_rate_cap`, `texture_cap`). An absent BSP degrades nothing.
+- **`tools/assets/ram_ladder.json`** (one file, per map, per BSP): `{"version": 1, "maps": {"a30": {"a30_a": ["light_grid"], "a30_b": ["light_grid"]}}}` (the first entries, coded in `83_a30_body`). The steps are the names above (`shadow_proxy`, `tier_cap:<base|balanced>`,
+  `light_grid`, `dialogue_rate:14700`, `sfx_rate_cap`, `texture_cap`; **there is no `death_body` step: the body is the seated driver on a vehicle map**). Only `light_grid` has code today
+  (`tools/assets/ram_ladder.py`: an unknown name is refused). An absent BSP degrades nothing.
 - **Converters read it.** `build_map.py` passes the BSP's step list to the pieces that already write the files: `shadow_proxy.py` omits the rows, `export_object_lights.py` writes no `.dcl`,
   `convert_models.py` writes no tier blob rows for that BSP's characters beyond the cap, `convert_audio.py` takes the dialogue rate for that map's `dialog.bin`.
-- **The runtime reads a flag word, not a rule.** Steps that are a runtime choice (the death body, the tier clamp) go in one `u16` per BSP in the BSP's existing header (or `<map>.dccp`; the
+- **The runtime reads a flag word, not a rule.** Steps that are a runtime choice (the tier clamp; the body is never one on a vehicle map) go in one `u16` per BSP in the BSP's existing header (or `<map>.dccp`; the
   format change is a field added at an unused tail, `SAVE_VERSION` stays). `level.c player_body_load` and the tier selection test the bit. No map name appears in `src/`.
 - **`campaign_floor.py` verifies it.** It subtracts each listed step's bytes from the floor, adds the map's measured `vehicles.bin` / hull bytes, and fails the build when a BSP's headroom is
   below the margin; it also fails when a step is listed that frees 0 B (stale manifest) or a tight BSP lists nothing. Test: `tests/test_ram_ladder.py`, plus the existing `FLOOR_CEILING` pin.
@@ -81,7 +96,16 @@ measured; (5) the same sum for the maps the lead has not asked about (a50, c10, 
 
 ## 5. Open questions for Emerald May
 
-1. **Which big step first on a tight map: the death body (1 MB, seen only when the Chief dies) or the object light grid (125-215 KB, seen all the time)?** Recommended: the death body.
-2. Is **Performance-tier characters on c40_b / d20_hangar when the player picked Balanced or higher** acceptable (L2)? It is only needed if the margin rule is kept and L1 is not enough.
-3. **Keep the 64 KB margin rule** for tight maps? Without it c40_b needs only L1 + L2 and d20_hangar nothing.
-4. Dialogue 33% cut (L5) only if the disc, not RAM, runs short: yes?
+1. **Body graph trim (L0): yes?** The Chief's body graph holds 195 clips, the port plays about 45; a trimmed graph frees about 0.5 MB on every map and changes nothing she can see. It beats every degrade step.
+2. **a30 now:** the first ladder entry removes the object light grid on a30_a and a30_b (122 KB and 196 KB) so the Chief's body has room; scenery, vehicles and characters on a30 lose the baked room lighting
+   until L0 or the boot numbers say it can come back. OK as a provisional step, or does she prefer to wait for the boot numbers first?
+3. Is **Performance-tier characters on c40_b / d20_hangar when she picked Balanced or higher** acceptable (L2), if L0 is not enough?
+4. **Keep the 64 KB margin rule** for tight maps? Without it c40_b needs only L1 + L2 and d20_hangar nothing.
+5. Dialogue 33% cut (L5) only if the disc, not RAM, runs short?
+
+## 6. Boot rows: what one a30 boot must print (coded, `83_a30_body`)
+
+- `LOADRAM <free> KB free, arena free <KB> KB, <stage>: <asset>`: one row per loading stage (the stage text changes), the free RAM when it starts. The last row before a failure is where the heap ran out.
+- `Player body: RAM <free> KB free, needs <body> KB + <reserve> KB reserve (render buffers <KB> KB), vehicle|no vehicles map`: every load. On a vehicle map the reserve is the render buffers only.
+- `Player body unavailable (RAM ...): VEHICLE MAP: the seated Chief will not be drawn, add a ladder step for this BSP`: only if the heap cannot hold the body and the render buffers at all.
+- `ram ladder: <map>/<bsp>: <file> not staged (<n> B of main RAM kept free)`: the staging log, so a tester knows which of our additions a BSP lost.
