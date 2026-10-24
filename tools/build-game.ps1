@@ -49,6 +49,24 @@ else {
     $py = Find-WindowsPython
     & $py $h2prep --prepare-map
     if ($LASTEXITCODE -ne 0) { throw "Halo 2 map preparation failed (exit $LASTEXITCODE)" }
+
+    # H2 Cortana is an opt-in replacement written into each already-converted
+    # map.  A plain `-SkipProfileBake` disc build used to reuse a10's retail
+    # models.pak, silently undoing the requested swap on the image.  Apply it
+    # idempotently, then restage, before either build path consumes the disc.
+    $preferred = Join-Path $root "tools\assets\apply_preferred_models.py"
+    $preferredMaps = @("a10", "b40", "c40", "d40")
+    $preferredAny = $false
+    foreach ($map in $preferredMaps) {
+        if (-not (Test-Path (Join-Path $root "assets_build\$map\models.pak"))) { continue }
+        & $py $preferred --map $map
+        if ($LASTEXITCODE -ne 0) { throw "Preferred model application failed for $map (exit $LASTEXITCODE)" }
+        $preferredAny = $true
+    }
+    if ($preferredAny) {
+        & $py (Join-Path $root "tools\assets\build_a10.py") --stage-only
+        if ($LASTEXITCODE -ne 0) { throw "Disc staging after preferred models failed (exit $LASTEXITCODE)" }
+    }
 }
 
 $pin = Join-Path $root "assets_editable\dce-map-editor\project.json"
