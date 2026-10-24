@@ -12,6 +12,7 @@
 #include "hud_game.h"
 #include "texcap.h"
 #include "menu_sink_hud.h"   /* mw_text_fit through the HUD quads (gallery_row_draw) */
+#include "vmu_bio.h"
 #include "gallery_bios.h"   /* the VMU bios (vmu_bio_set) */
 #include "frame_pace.h"
 #include "hero512.h"
@@ -20466,7 +20467,7 @@ static void gallery_help_draw(const controls_map_t *map, int back) {
     snprintf(line, sizeof(line), "BACKDROP: MORE > BACKDROP   (%s)", gallery_back_names[back]); gallery_text(GR_HINT, 56, y, line); y += 16;
     gallery_text(GR_HINT, 56, y, "D-PAD: TURN MODEL"); y += 16;
     gallery_text(GR_HINT, 56, y, "TRIGGERS: ZOOM (HARDER = FASTER)"); y += 16;
-    gallery_text(GR_HINT, 56, y, "MORE > CHEST: AGE 0 (OFF) TO 99, HOLD FOR STEPS OF 5"); y += 16;
+    gallery_text(GR_HINT, 56, y, "MORE > AGE: 0 (OFF) TO 99, HOLD FOR STEPS OF 5"); y += 16;
     gallery_text(GR_HINT, 56, y, "MUSIC: MORE > MUSIC"); y += 16;
     controls_binding_text(map, ACT_SWITCH_WEAPON, a, sizeof(a));
     snprintf(line, sizeof(line), "HIDE / SHOW THE HUD: %s OR A VMU BUTTON", a); gallery_text(GR_HINT, 56, y, line); y += 16;
@@ -20602,7 +20603,7 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
             case GUI_ROW_DETAIL: label_text = "DETAIL"; snprintf(value, sizeof(value), "< %s >", gallery_detail_names[gallery_detail]); break;
             case GUI_ROW_AGE: {
                 char age_text[16];
-                label_text = "CHEST";
+                label_text = "AGE";
                 if (!gallery_chest) { val = "CORTANA ONLY"; dim = 1; break; }   /* the spring is hers: greyed on every other model */
                 gallery_age_text(gallery_age, age_text, sizeof(age_text));
                 snprintf(value, sizeof(value), "< %s >", age_text);
@@ -20769,8 +20770,15 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
     shz_sincos_t half = shz_sincosf(BASE_HALF_FOV);
     focal = 320.0f * half.cos * shz_invf(half.sin);
     loading_set_tick(audio_music_loading_tick);   /* the music keeps playing through every load (main.c leaves it running) */
-    static const char *const vmu_lines[] = { "PUSH Y", "TO TOGGLE", "HUD" };
-    vmu_gallery_show(vmu_lines, 3);   /* VMU 1: the text, every other VMU: the Halo screen (gallery_vmu_role) */
+    char hud_button[24];
+    controls_hint_text(map, ACT_SWITCH_WEAPON, hud_button, sizeof(hud_button));   /* the HUD toggle by its real binding on the viewer's map (Y on DUAL STICK, HOLD D-PAD UP on the single stick schemes), user 2026-10-24 */
+    vmu_bio_set_button(hud_button);
+    vmu_bio_t hud_hint;
+    const char *vmu_lines[4];
+    int vmu_line_count = vmu_bio_hint(&hud_hint, hud_button);
+    if (vmu_line_count > 4) vmu_line_count = 4;   /* the LCD holds four lines of 12 characters */
+    for (int k = 0; k < vmu_line_count; k++) vmu_lines[k] = hud_hint.line[k];
+    vmu_gallery_show(vmu_lines, vmu_line_count);   /* VMU 1: the text, every other VMU: the Halo screen (gallery_vmu_role) */
     vmu_buttons_begin();
     gallery_disc = gallery_disc_maps();
     gallery_sky_scan();

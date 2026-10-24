@@ -287,8 +287,8 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
     switch (id) {
         case VROW_QUALITY:
             *label = "QUALITY";
-            *note = m->campaign_active ? "Sets every option but RESOLUTION and CHEST MOTION. XTREME at 320x240 saves and goes to the main menu."
-                                       : "Sets every option on every tab but CHEST MOTION. Changing one reads CUSTOM.";
+            *note = m->campaign_active ? "Sets every option but RESOLUTION and AGE. XTREME at 320x240 saves and goes to the main menu."
+                                       : "Sets every option on every tab but AGE. Changing one reads CUSTOM.";
             snprintf(value, cap, "%s", presets[video_preset_match(v, m->campaign_active)]); break;
         case VROW_WIDESCREEN:
             *label = "SCREEN SHAPE";
@@ -360,12 +360,9 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_ARMOUR_DETAIL:   /* level.c draw_hero_detail: OpenCE's detail map on the Chief's armour and first person hands */
             *label = "ARMOUR DETAIL"; *note = "Metal grain on the Chief's armour and hands. 1 more pass on him.";
             snprintf(value, cap, "%s", v->armour_detail ? "ON" : "OFF"); break;
-        case VROW_AGE:   /* level.c jig_prepare: Cortana's chest springs, a few vertices a frame; AGE is a general setting, today it drives CHEST MOTION; not a QUALITY knob */
-            *label = "CHEST MOTION";
-            *note = v->age <= 0 ? "AGE is off: Cortana's chest stays still. Costs nothing."
-                  : v->age < 15 ? "AGE (a general setting; today it drives CHEST MOTION): Cortana's chest barely moves. Almost free. Not set by QUALITY."
-                  : v->age < 45 ? "AGE (a general setting; today it drives CHEST MOTION): Cortana's chest bounces as she moves and turns (30 is the default). Almost free. Not set by QUALITY."
-                  : "AGE (a general setting; today it drives CHEST MOTION): Cortana's chest bounces and jiggles a lot as she moves, turns and lands. Almost free. Not set by QUALITY.";
+        case VROW_AGE:   /* level.c jig_prepare: Cortana's chest springs, a few vertices a frame; AGE is a general setting, today it drives Cortana's physics; not a QUALITY knob */
+            *label = "AGE";
+            *note = "The \"Tomonobu Itagaki would be proud\" option.";
             if (v->age <= 0) snprintf(value, cap, "< OFF >"); else snprintf(value, cap, "< AGE %d >", v->age > VIDEO_AGE_MAX ? VIDEO_AGE_MAX : v->age);
             break;
         case VROW_WALL_REFLECTIONS:
@@ -631,6 +628,8 @@ static void page_guide(page_t *p, const menu_t *m) {
         char binding[64];
         int col = a / 6, base = 178 + (a % 6) * 38, x = LIST_X + col * (col_w + 12);
         controls_binding_text(map, a, binding, sizeof(binding));
+        const int shared = (a == ACT_CROUCH || a == ACT_SWITCH_WEAPON) && controls_actions_share_input(map, ACT_CROUCH, ACT_SWITCH_WEAPON);   /* one button, tap crouch / hold swap (controls.h CONTROLS_TAP_TIME) */
+        if (shared && strlen(binding) + 8 < sizeof(binding)) strcat(binding, a == ACT_CROUCH ? " (TAP)" : " (HOLD)");
         mw_text_fit(s, MW_FONT_ITEM, x, base, controls_action_name(a), MW_ITEM, col_w, MW_ITEM_SCALE, 72, 0);
         mw_text_fit(s, MW_FONT_SMALL, x, base + 16, binding, MW_VALUE, col_w, 100, 80, 0);
     }

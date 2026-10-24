@@ -2,7 +2,7 @@
  * about each character and object"). Portable (host tested by tests/vmu_bio_test.c); vmu.c draws and writes.
  *
  * The LCD is 48 x 32: 12 characters a line (4 px a character), a line every 7 px, 4 lines visible. The bio is word wrapped at 12 characters (a longer word is cut at
- * 12), then a blank line and the hint "PUSH Y TO / TOGGLE HUD" (the user's earlier request: the hint stays), and the whole text scrolls VERTICALLY: the first 4
+ * 12), then a blank line and the hint "PUSH <the viewer's SWITCH WEAPON button> TO TOGGLE HUD" (the user's earlier request: the hint stays; it names the real binding since 2026-10-24), and the whole text scrolls VERTICALLY: the first 4
  * lines hold for 2 s, then one line up every 0.9 s until the last line is at the bottom, which holds for 2 s, then it starts again from the top. The LCD is
  * written only when the first visible line changes: one write per step, at most 1.1 a second, never while a model loads (the viewer calls vmu_bio_tick from its
  * frame loop only). */
@@ -10,6 +10,7 @@
 #define DCE_VMU_BIO_H
 
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #define VMU_BIO_COLS 12
@@ -29,12 +30,11 @@ static inline int vmu_bio_push(vmu_bio_t *b, const char *s, size_t n) {
     return 1;
 }
 
-/* Word wraps bio into b at VMU_BIO_COLS, then a blank line and the hint. Lines past VMU_BIO_LINES are dropped. -> the line count. */
-static inline int vmu_bio_wrap(vmu_bio_t *b, const char *bio) {
-    b->count = 0;
+/* Word wraps text onto the end of b at VMU_BIO_COLS (a longer word is cut). Lines past VMU_BIO_LINES are dropped. */
+static inline void vmu_bio_words(vmu_bio_t *b, const char *text) {
     char cur[VMU_BIO_COLS + 1];
     size_t len = 0;
-    const char *p = bio ? bio : "";
+    const char *p = text ? text : "";
     while (*p) {
         while (*p == ' ') p++;
         const char *w = p;
@@ -53,9 +53,31 @@ static inline int vmu_bio_wrap(vmu_bio_t *b, const char *bio) {
         len += n;
     }
     if (len) vmu_bio_push(b, cur, len);
+}
+
+/* The hint on its own: "PUSH <button> TO TOGGLE HUD" ("HOLD A TO TOGGLE HUD" for a hold) word wrapped (button: controls.h controls_hint_text of the viewer's SWITCH WEAPON, "Y" when NULL). -> the line count. */
+static inline void vmu_bio_hint_text(char *text, size_t size, const char *button) {
+    if (!button || !button[0]) button = "Y";
+    if (!strncmp(button, "HOLD ", 5)) snprintf(text, size, "%s TO TOGGLE HUD", button);   /* HOLD A TO TOGGLE HUD */
+    else snprintf(text, size, "PUSH %s TO TOGGLE HUD", button);
+}
+
+static inline int vmu_bio_hint(vmu_bio_t *b, const char *button) {
+    char text[64];
+    b->count = 0;
+    vmu_bio_hint_text(text, sizeof(text), button);
+    vmu_bio_words(b, text);
+    return b->count;
+}
+
+/* Word wraps bio into b, then a blank line and the hint (vmu_bio_hint). Lines past VMU_BIO_LINES are dropped. -> the line count. */
+static inline int vmu_bio_wrap(vmu_bio_t *b, const char *bio, const char *button) {
+    b->count = 0;
+    vmu_bio_words(b, bio);
     vmu_bio_push(b, "", 0);
-    vmu_bio_push(b, "PUSH Y TO", 9);
-    vmu_bio_push(b, "TOGGLE HUD", 10);
+    char text[64];
+    vmu_bio_hint_text(text, sizeof(text), button);
+    vmu_bio_words(b, text);
     return b->count;
 }
 

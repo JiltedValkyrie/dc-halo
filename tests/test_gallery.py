@@ -220,8 +220,8 @@ class AnimationTests(unittest.TestCase):
         for text in ("gallery_age = gallery_age_next(gallery_age, ev.value, gallery_age_step(lr_held_ms));", "jig_set_age(gallery_age);", "gallery_age = vg.age;",
                      "jig_set_age(video ? video->age : JIG_AGE_DEFAULT);", "age_row ? (INPUT_UP | INPUT_DOWN | INPUT_LEFT | INPUT_RIGHT)"):
             self.assertIn(text, gallery, text)
-        self.assertIn('label_text = "CHEST"', function("gallery_hud_draw"))
-        self.assertIn("MORE > CHEST: AGE 0 (OFF) TO 99, HOLD FOR STEPS OF 5", function("gallery_help_draw"))
+        self.assertIn('label_text = "AGE"', function("gallery_hud_draw"))
+        self.assertIn("MORE > AGE: 0 (OFF) TO 99, HOLD FOR STEPS OF 5", function("gallery_help_draw"))
         self.assertNotIn("gallery_age", (ROOT / "src/settings.c").read_text(encoding="utf-8"))   # the viewer's own: never saved
 
     def test_floor(self):
@@ -556,8 +556,9 @@ class WiringTests(unittest.TestCase):
 
     def test_vmu_text_and_buttons(self):
         g = function("level_gallery")
-        self.assertIn('"PUSH Y", "TO TOGGLE", "HUD"', g)
-        for text in ("vmu_gallery_show(vmu_lines, 3);", "vmu_buttons_begin();"):
+        self.assertIn("controls_hint_text(map, ACT_SWITCH_WEAPON, hud_button, sizeof(hud_button));", g)   # the hint names the viewer map's real binding (user 2026-10-24)
+        self.assertNotIn('"PUSH Y"', g)
+        for text in ("vmu_bio_set_button(hud_button);", "vmu_gallery_show(vmu_lines, vmu_line_count);", "vmu_buttons_begin();"):
             self.assertIn(text, g)
         tail = g[g.rindex("for (;;)"):]
         for text in ("vmu_buttons_end();", "vmu_text_restore();"):
@@ -568,7 +569,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("vmu_set_buttons_enabled(vmu_buttons_prev_enabled != 0);", vmu_c)
         self.assertIn("gallery_vmu_role(i) == GALLERY_VMU_TEXT ? text : logo", vmu_c)
         font_h = (ROOT / "src/vmu_font.h").read_text(encoding="utf-8")   # the 3x5 font lives here since the bios (vmu_bio.h)
-        for ch in "PUSYTOGLEDH":   # every letter of the text is in the LCD font
+        for ch in "PUSYTOGLEDHWAN-":   # every letter of the text is in the LCD font
             self.assertIn("{'%s', {" % ch, font_h, ch)
 
     def test_menu_row(self):

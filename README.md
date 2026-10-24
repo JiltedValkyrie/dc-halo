@@ -64,8 +64,8 @@ Details, outputs and host tests: [docs/BUILD.md](docs/BUILD.md). Controls: [docs
 Main menu (or pause) > VIDEO. The page has five tabs, switched with the **L and R triggers** (keyboard: Q and E, or
 PgUp and PgDn): **DISPLAY**, **WORLD**, **OBJECTS**, **REFLECTIONS** and **EFFECTS**. **QUALITY** is in **DISPLAY** only.
 It (Performance, Balanced, Fidelity, Xtreme) sets resolution, anti-aliasing and every performance option on every tab at once. Change any one of those and the label reads **CUSTOM**. Pick a preset again, or **RESTORE DEFAULTS**,
-to set them all. Defaults are **Balanced**. Screen shape, HUD margin and **Chest motion** are never part of a preset
-(RESTORE DEFAULTS still resets them: screen shape 4:3, HUD margin medium, chest motion on).
+to set them all. Defaults are **Balanced**. Screen shape, HUD margin and **AGE** are never part of a preset
+(RESTORE DEFAULTS still resets them: screen shape 4:3, HUD margin medium, AGE 30).
 
 All of these are Dreamcast-only (OpenCE has no quality slider), except anti-aliasing (OpenCE's own option). Pause-menu changes apply on resume; a resolution
 or anti-aliasing change applies only after exiting to the menu and loading again. **XTREME** recommends 320x240; its confirmation can keep the current resolution instead. Menus and movies stay 640x480.
@@ -141,11 +141,11 @@ until it is picked again. One black plasma-burn stamp for every weapon: tiny on 
 | Resolution (DISPLAY) | 320x240 / 640x480 / 768x480 WIDE (experimental) | 640x480. 768x480 WIDE is chosen on the main menu only, behind a test screen (below); it is never changeable in a running game. |
 | Frame rate (DISPLAY) | 30 cap / uncapped | 30 cap, in every preset (none sets it; RESTORE DEFAULTS puts it back). Halo ticks its game 30 times a second and throttles the picture to 30 (the screen's 60 Hz, one frame every second refresh). 30 cap does the same. Uncapped draws a frame every refresh, up to 60 (Dreamcast only): the game logic still runs at 30, so it mostly smooths the camera and aim, not the actors. Applies at once, also from the pause menu. DREAMCAST MAGIC (the model viewer) is always 30 and ignores the row. |
 | HUD margin | none / small / medium / large | medium (24x18 px in from the edges; none is OpenCE's edge placement) |
-| Chest motion (OBJECTS) | off / AGE 1 to AGE 99 | AGE 30. AGE is a general intensity setting; today it drives CHEST MOTION: Cortana's Halo 2 model has two chest springs, left and right, that bounce and jiggle when she steps, starts, stops, lands or turns (and when you turn or slide her in DREAMCAST MAGIC), 3 to 5 bounces settling in about 2 seconds, driven by her own movement, never by the camera; they hold still while the game is paused. AGE 1 barely moves (3 % of AGE 30), AGE 30 is true to life (a walk moves her chest 9 % of its width, a jump landing 18 %), AGE 50 about twice that on a turn (19 % of her chest width on a sharp stop, a landing 25 %), AGE 99 the most (40 % on a sharp stop, a landing 45 %). In DREAMCAST MAGIC every AGE shows 10 % of those amounts. LEFT / RIGHT step 1 (5 once held for 0.7 s), A switches OFF and back to 30. Costs under 0.02 ms a frame, no memory. QUALITY does not set it and changing it never reads CUSTOM (RESTORE DEFAULTS sets 30). Not in OpenCE: the user asked for it |
+| AGE (OBJECTS) | off / AGE 1 to AGE 99 | AGE 30. The "Tomonobu Itagaki would be proud" option: it moves Cortana only, nothing else in the game. In DREAMCAST MAGIC every AGE shows 10 % of its amount. LEFT / RIGHT step 1 (5 once held for 0.7 s), A switches OFF and back to 30. QUALITY does not set it and changing it never reads CUSTOM (RESTORE DEFAULTS sets 30). Not in OpenCE: the user asked for it |
 
 ### Cost pips on the card
 
-Most VIDEO rows show three small meters on the card, **CPU**, **GPU** and **VRAM**, four pips each, filled for the value you are on. They are **relative to that row's own values**: no pips is the cheapest value of the row, four is its dearest, and one row's four pips are not the same size as another's. A dash means the row has no honest figure for that resource. They are estimates from the costs written in this README, `docs/PERF_NOTES.md` and the value hints, not measurements of your console: the card says "Relative cost, estimated from measurements." The rows with pips: RESOLUTION, FRAME RATE, ANTI-ALIASING, DRAW DISTANCE, DETAIL DISTANCE, BUMP MAP, OBJECT DISTANCE, OBJECT DETAIL, OBJECT LIGHTING, OBJECT SHADOWS, WALL + GLASS SHINE, REFLECTION DISTANCE, VEHICLE SHINE, ARMOUR SHINE, PARTICLES (for example 90 % draw distance is 4 CPU and 4 GPU pips, 40 % is 1 and 1; 2X anti-aliasing is 4 GPU and 4 VRAM against none for OFF). QUALITY, SCREEN SHAPE, HUD MARGIN, CHEST MOTION, FLASHLIGHT ON OBJECTS and ARMOUR DETAIL have no figure, so they show none. The table and where each figure comes from is `src/video_costs.c`.
+Most VIDEO rows show three small meters on the card, **CPU**, **GPU** and **VRAM**, four pips each, filled for the value you are on. They are **relative to that row's own values**: no pips is the cheapest value of the row, four is its dearest, and one row's four pips are not the same size as another's. A dash means the row has no honest figure for that resource. They are estimates from the costs written in this README, `docs/PERF_NOTES.md` and the value hints, not measurements of your console: the card says "Relative cost, estimated from measurements." The rows with pips: RESOLUTION, FRAME RATE, ANTI-ALIASING, DRAW DISTANCE, DETAIL DISTANCE, BUMP MAP, OBJECT DISTANCE, OBJECT DETAIL, OBJECT LIGHTING, OBJECT SHADOWS, WALL + GLASS SHINE, REFLECTION DISTANCE, VEHICLE SHINE, ARMOUR SHINE, PARTICLES (for example 90 % draw distance is 4 CPU and 4 GPU pips, 40 % is 1 and 1; 2X anti-aliasing is 4 GPU and 4 VRAM against none for OFF). QUALITY, SCREEN SHAPE, HUD MARGIN, AGE, FLASHLIGHT ON OBJECTS and ARMOUR DETAIL have no figure, so they show none. The table and where each figure comes from is `src/video_costs.c`.
 
 ### Every row, by tab (including values a preset does not pick)
 
@@ -153,7 +153,7 @@ Most VIDEO rows show three small meters on the card, **CPU**, **GPU** and **VRAM
 |---|---|
 | DISPLAY | Quality, Screen shape, Resolution, Frame rate, HUD margin, Restore defaults |
 | WORLD | Draw distance, Detail distance, Bump map, Object distance |
-| OBJECTS | Object detail, Object lighting, Object shadows, Armour detail, Chest motion |
+| OBJECTS | Object detail, Object lighting, Object shadows, Armour detail, AGE |
 | REFLECTIONS | Wall + glass shine, Reflection distance, Vehicle shine, Armour shine |
 | EFFECTS | Particles, Flashlight on objects, Anti-aliasing |
 
@@ -209,7 +209,7 @@ playing when you go back to the menu.
   (COVENANT / FLOOD / FORERUNNER), VEHICLES, WEAPONS, PROPS. 58 models; an entry from the other disc reads OTHER DISC.
 - Its own video settings, whatever the VIDEO tabs say (yours are not changed): every option at its top value, 640x480,
   ANTI-ALIASING 2X, DRAW DISTANCE 100%, DETAIL and BUMP 24 wu, OBJECT DETAIL XTREME, every reflection at its real map,
-  REFLECTION DISTANCE 32 wu, ARMOUR DETAIL on, CHEST MOTION on, PARTICLES 256, no texture cap, plus the graphics chip's super-sampled
+  REFLECTION DISTANCE 32 wu, ARMOUR DETAIL on, AGE 30, PARTICLES 256, no texture cap, plus the graphics chip's super-sampled
   texture filter. Only WIDESCREEN and HUD MARGIN are yours (they describe your TV). OBJECT LIGHTING and OBJECT SHADOWS
   read their top values but draw nothing yet: there is no room, lamp or floor around the model (a later update adds them).
 - Quality: the HEROES, HUMANS and ENEMY tabs come from the viewer's own pak, gallery.pak (build it with `python tools/assets/build_gallery.py`, which
@@ -236,7 +236,7 @@ playing when you go back to the menu.
   clip plays IN PLACE: nothing walks off camera (the game's walk, run and turn clips already stay put; vehicle enter / exit, dives
   and machine clips lose their root travel and net turn, keeping their height). A model with none reads NO ANIMATIONS FOR THIS
   MODEL. Orbit, move the pivot and zoom keep working while paused. STICKS: MODEL makes the sticks turn and slide the model
-  instead of the camera, so Cortana's chest motion, which answers the model's own movement, can be watched without an animation.
+  instead of the camera, so Cortana's AGE motion, which answers the model's own movement, can be watched without an animation.
   Lighting is the fixed sun.
 - The HUD is small: the model's name, the playing animation and "START: MENU". Y (or a VMU button) hides all of it for a clean view;
   HELP in the panel lists every control by your bindings.
@@ -248,7 +248,7 @@ playing when you go back to the menu.
   (the Halo 2 main menu music, 5 min 47 s, MORE > MUSIC) and the backdrop HALO 2: OLD MOMBASA (the New Mombasa skyline and the space tether
   from Halo 2's Old Mombasa level). He and both stay unlocked for good: the unlock is saved with your settings on the VMU (byte 321 of
   HALOCFG). Both come from your own Halo 2 disc at build time.
-- CHEST (MORE) works on Cortana only; every other model shows it greyed.
+- AGE (MORE) works on Cortana only; every other model shows it greyed.
 - VMU 1 reads PUSH Y TO TOGGLE HUD and any other VMU shows the Halo screen; the SWITCH WEAPON button (Y) hides or shows the HUD, and so does the VMU's own A or B button when you can reach it (not on a VMU docked in a standard pad). Each VMU shows what it
   showed before when you leave.
 - Cost: no extra disc space (it reads the maps' own model and texture files); one model is in memory at a time.
