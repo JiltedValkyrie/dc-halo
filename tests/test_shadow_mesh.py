@@ -1,6 +1,11 @@
 """Mesh shadow volumes (src/shadow_mesh.c, OBJECT SHADOWS WORLD SERIES; docs/CAMPAIGN_PRESENTATION.md "World Series shadows"): the portable weld, lit
 triangles, walls and extrusion on the host, and the level.c wiring."""
 import unittest
+import os
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
 
 from test_depth_cues import LEVEL, ROOT, build_and_run, function
 
@@ -8,6 +13,62 @@ from test_depth_cues import LEVEL, ROOT, build_and_run, function
 class HostTests(unittest.TestCase):
     def test_shadow_mesh(self):
         self.assertIn("shadow_mesh_test: ok", build_and_run("shadow_mesh_test.c", ["shadow_mesh.c", "shadow.c"]))
+
+
+    def test_human_head_receiver_weights_and_hair(self):
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host gcc unavailable")
+        draw = function("draw_part")
+        start = draw.index("            int head = 0;")
+        end = draw.index("            const uint32_t cmd = head ? 0 : receiver_cmd;", start)
+        # Compile the actual classification block and model mask builder, with a tiny model fixture.
+        source = r"""
+#include <assert.h>
+#include <stdint.h>
+#include <string.h>
+#include "shadow.h"
+typedef struct {
+    uint8_t *data;
+    uint32_t off[9];
+    uint16_t nodes;
+    uint8_t shadow_crew, shadow_johnson, shadow_hostile, shadow_lifepod, shadow_hero;
+    uint64_t ws_head_nodes;
+} model_t;
+""" + function("shadow_model_flags") + r"""
+static int classify(uint64_t clear_head, const uint8_t *src) {
+    const unsigned a = 0, b = 1, cc = 2;
+""" + draw[start:end] + r"""
+    return head;
+}
+int main(void) {
+    uint8_t nodes[20 * 44] = {0};
+    for (int i = 0; i < 20; i++) { int16_t parent = -1; memcpy(nodes + i * 44, &parent, 2); }
+    int16_t parent = 12; memcpy(nodes + 16 * 44, &parent, 2);
+    model_t m = { .data = nodes, .nodes = 20 };
+    shadow_model_flags(&m, "characters\\crewman\\crewman");
+    assert(m.ws_head_nodes == ((UINT64_C(1) << 12) | (UINT64_C(1) << 16)));
+    uint8_t v[3 * 24] = {0};
+    for (int i = 0; i < 3; i++) { uint16_t w = 32767; v[i*24+20] = 6; v[i*24+21] = 255; memcpy(v+i*24+22, &w, 2); }
+    assert(!classify(m.ws_head_nodes, v)); /* body */
+    v[20] = 12; assert(classify(m.ws_head_nodes, v)); /* primary head */
+    uint16_t w = 0; memcpy(v+22, &w, 2); assert(!classify(m.ws_head_nodes, v));
+    v[20] = 6; v[21] = 12; assert(classify(m.ws_head_nodes, v)); /* secondary head */
+    w = 32767; memcpy(v+22, &w, 2); assert(!classify(m.ws_head_nodes, v)); /* unused second bone */
+    v[20] = 16; assert(classify(m.ws_head_nodes, v)); /* hair descendant */
+    shadow_model_flags(&m, "characters\\cyborg\\cyborg"); assert(!m.ws_head_nodes);
+    assert(!classify(m.ws_head_nodes, v)); /* Chief unchanged */
+    m.shadow_hero = 1; shadow_model_flags(&m, "characters\\captain\\captain"); assert(m.ws_head_nodes);
+    m.shadow_hero = 2; shadow_model_flags(&m, "characters\\marine_armored\\marine_armored"); assert(m.ws_head_nodes);
+    m.shadow_hero = 0; shadow_model_flags(&m, "cinematics\\johnson\\johnson"); assert(m.ws_head_nodes);
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            src, exe = Path(tmp) / "head.c", Path(tmp) / "head.exe"
+            src.write_text(source, encoding="utf-8")
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(src), "-o", str(exe)], check=True)
+            subprocess.run([str(exe)], check=True)
 
 
 class WiringTests(unittest.TestCase):
