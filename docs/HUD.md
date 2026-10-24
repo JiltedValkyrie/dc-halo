@@ -280,6 +280,13 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
   VRAM, and a failed upload is final (`tried` stays set), so a full VRAM silently lost the crosshair and counters. Dreamcast resource
   adaptation, no OpenCE behaviour change: the world's textures are what run short now. Whole-bitmap draws (scope masks) are still lazy.
   The boot log prints `HUD textures: N wanted, M failed, K KB VRAM free`. Not measured on hardware: the emulator was not booted.
+* Disc, 2026-10-24 (Emerald May's order, job 17): UI art the campaign never draws is no longer in any campaign `bitmaps.pak`. The converter
+  has a map kind (`convert_bitmaps.py --kind campaign|mp`, `export_hud_sprites.py --kind`, default `campaign`): the campaign leaves out the shell
+  screens `loading` (the loading screen is a drawn gradient, `loading.c`), `xdemos_wait`, `postgame_carnage_report` and `alert_bkd` (OpenCE: the
+  backdrop of the error and quit alert boxes, `port/assets/menus/ce/error.xml`, `main_menu.quit_select.xml`: Xbox profile and save prompts, none here),
+  plus the scope masks and the sweeper sheets (never uploaded, see above): 564 KB per map, 820 KB on the maps with a sniper, 6.76 MiB over the ten
+  maps. Kind `mp` (a future multiplayer map, little to load) still exports all of them. VRAM unchanged: `hud_keep_mark` never uploaded them.
+  `tests/test_ui_kind.py` pins both lists. A map needs a `bitmaps` + `hud-sprites` rebuild to drop them.
 
 ## Checking
 

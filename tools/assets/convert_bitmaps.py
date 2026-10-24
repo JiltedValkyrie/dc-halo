@@ -137,6 +137,30 @@ VQ_KMEANS_ITERS = 24                  # offline VQ codebook refinement; no runti
 # Dreamcast VRAM adaptation (docs/HUD.md "VRAM"): 2x2 blocks soften the edges of these sheets slightly.
 VQ_INTERFACE = ("pistol_scope_mask", "pistol_scope_mask split", "hud_damage_arrows", "hud_unit_backgrounds",
                 "hud_weapon_backgrounds", "hud_waypoints")
+# Map kinds (--kind): UI art the campaign never draws stays out of its bitmaps.pak (128 KB each, ten maps, 15 of 16 MiB of raw UI art on the disc
+# is HUD / shell sheets; docs/HUD.md "Disc"). The converter still exports them for another kind ("mp", a future multiplayer map, which has far
+# less to load) and for tools that ask. Names are the leaf of the bitmap tag path, lower case.
+#   loading, xdemos_wait, postgame_carnage_report: shell screens; the Dreamcast loading screen is a drawn gradient (loading.c), there is no demo
+#       wait and no carnage report in the campaign.
+#   alert_bkd: the backdrop of OpenCE's error / quit alert text boxes (port/assets/menus/ce/error.xml, main_menu.quit_select.xml): Xbox profile and
+#       save prompts, none exist here (the Dreamcast pause and quit boxes are its own).
+#   *_scope_mask*, hud_sweeper*: level.c hud_keep_mark never uploads them (no mask, no sweep pass on the PVR).
+KIND_CAMPAIGN, KIND_MP = "campaign", "mp"
+KINDS = (KIND_CAMPAIGN, KIND_MP)
+CAMPAIGN_UNUSED_SHELL = ("loading", "xdemos_wait", "postgame_carnage_report", "alert_bkd")
+
+
+def skipped_for_kind(path, kind):
+    """True when a bitmap tag path is UI art this map kind never draws (only the campaign skips any)."""
+    if kind != KIND_CAMPAIGN:
+        return False
+    low = path.lower()
+    leaf = low.split(chr(92))[-1]
+    if low.startswith("ui" + chr(92) + "shell" + chr(92)) and leaf in CAMPAIGN_UNUSED_SHELL:
+        return True
+    return "scope_mask" in leaf or leaf.startswith("hud_sweeper")
+
+
 VEHICLE_KMEANS_ITERS = 24             # keep the vehicle bake's existing refinement count
 VEHICLE_LUMA_FLOOR = 0.30
 VEHICLE_GAIN_MAX = 2.0
@@ -1074,7 +1098,11 @@ def main(argv):
     if "--vehicle-lod" in argv:   # a map whose campaign module declares VEHICLES (build_map.py); every other map converts as before
         vehicle_table(m)
         print(f"  {len(VEHICLE)} vehicle base maps at up to {VEHICLE_TEXTURE_LIMIT} px, {sum(1 for v in VEHICLE.values() if v['bake'])} baked")
-    tags = m.find("bitm")
+    kind = argv[argv.index("--kind") + 1] if "--kind" in argv else KIND_CAMPAIGN
+    if kind not in KINDS:
+        raise ValueError(f"--kind {kind}: expected one of {', '.join(KINDS)}")
+    tags = [t for t in m.find("bitm") if not skipped_for_kind(t.path, kind)]
+    print(f"  {len(m.find('bitm')) - len(tags)} bitmaps the {kind} kind never draws left out (convert_bitmaps.py KINDS)")
     if only_bumps:
         tags = [t for t in tags if any(bd["format"] == "p8 bump" for bd in t.node["bitmap data"])]
     if only is not None:

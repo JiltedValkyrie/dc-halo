@@ -58,8 +58,13 @@ SHAPE_TAGS = ("hud_reticles", "hud_reticle_warnings")   # bitmap names traced in
 SHAPE_TOLERANCE = 0.25  # pixels: crosshair rings are 1-2 px wide, a looser edge turns them into polygons (1501 bands on a10, max 181)
 
 
+KIND = cb.KIND_CAMPAIGN   # main(--kind): which map kind's UI the sprite list covers (convert_bitmaps.py KINDS)
+
+
 def wanted(name):
     n = name.lower()
+    if cb.skipped_for_kind(name, KIND):   # a stale bitmaps.json may still list them; the pak no longer holds their texels
+        return False
     return "\\hud" in n or n.startswith("ui\\") or "scope" in n
 
 
@@ -253,6 +258,11 @@ def build(infos, m=None):
 
 
 def main(argv):
+    global KIND
+    if "--kind" in argv:
+        KIND = argv[argv.index("--kind") + 1]
+        if KIND not in cb.KINDS:
+            raise ValueError(f"--kind {KIND}: expected one of {', '.join(cb.KINDS)}")
     name = "a10"
     if "--map" in argv:
         name = argv[argv.index("--map") + 1]
