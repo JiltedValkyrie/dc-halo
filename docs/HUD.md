@@ -293,6 +293,21 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
   `hud_keep_mark` skips it, so a stub can never be drawn as a texture; `level_hud_size` still answers. `tests/test_ui_kind.py` checks on the built
   sprite tables that every sprite of a stubbed sheet is a meter or traced sprite (or the icon sheet). Kind `mp` keeps the texels. Rebuild `bitmaps` to apply.
 
+## Scope picture (sniper), Emerald May's pick D, 2026-10-24
+* OpenCE: `interface/interface.c` `interface_draw_screen` :567 takes the readied weapon's wphi `screen effect` [0]; zoomed (or the mask flag clear) the
+  mask bitmap becomes the effect's convolution mask; `rasterizer/xbox/rasterizer_xbox_screen_effect.c` `_rasterizer_screen_effect` :462 blurs (warp
+  radius by fov, 0 at 2x) and tints through it, the sniper also desaturating and lighting green through the mask (night vision, `units.c:2432`,
+  zoomed with the sniper). The mask `sniper_scope_mask2` is two channels: ALPHA the blur strength, RGB the picture of the box (rounded black rectangle,
+  corner radius 14, 2 px white outline, grey outside), 512x256 texels, mapped 1 texel to 1 pixel centred at 640x480 (set_texture_transforms uses the
+  texel size). Hypothesis: the combiner words (not decoded), the exact dim and green levels.
+* Dreamcast departure (no blur pass: it would need a render-to-texture copy, about 600 KB of VRAM and a second pass): `hud_scope.c` builds the box from the
+  mask's numbers (`HUD_SCOPE_*`, checked against the real tag by `tests/test_hud_scope.py`) as flat triangles: the outside dimmed (62 %, a
+  stand-in for the darker blurred outside, NOT an OpenCE value), the white outline ring, the green fill (30 %) inside. 112 triangles, 148 with the
+  green; no texture, zero VRAM; about 70 % of the screen at constant alpha, fill cost not measured on hardware. `hud_game.c` `draw_scope`, under the
+  crosshairs, only for the sniper while zoomed. The scope lines, ticks and zoom caption are the weapon's own HUD elements, unchanged.
+* Not done: the blur, the sniper's desaturation, the pistol's round-spot mask (its RGB is a separate picture, not shown), split screen.
+  The night vision green follows the port's definition (zoomed with the sniper), there is no toggle control.
+
 ## Checking
 
 * `python -m unittest tests.test_hud` runs the layout, sensor and aim tests against `assets_build/a10/tags.pak`.
