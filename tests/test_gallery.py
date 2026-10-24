@@ -173,7 +173,7 @@ class AnimationTests(unittest.TestCase):
         self.assertIn("#define GALLERY_BUMP_Z_BIAS 1.0012f", (ROOT / "src/env_reflect.h").read_text(encoding="utf-8"))
         self.assertIn("#define GALLERY_BUMP_STRENGTH 0.65f", (ROOT / "src/gallery.h").read_text(encoding="utf-8"))   # unchanged: the decoded normals already modulate the frame by 17 % (1 sigma, key at 45 degrees)
         help_page = function("gallery_help_draw")
-        for text in ("BUMP: HIS XBOX NORMAL MAP", "MORE > BUMP COMPARES", "MORE > KEY LIGHT"):
+        for text in ("BUMP: HIS XBOX NORMAL MAP", "MODEL > BUMP COMPARES", "LIGHT > KEY LIGHT"):
             self.assertIn(text, help_page, text)
 
     def test_detail_row_picks_the_tier(self):
@@ -221,7 +221,7 @@ class AnimationTests(unittest.TestCase):
                      "jig_set_age(video ? video->age : JIG_AGE_DEFAULT);", "age_row ? (INPUT_UP | INPUT_DOWN | INPUT_LEFT | INPUT_RIGHT)"):
             self.assertIn(text, gallery, text)
         self.assertIn('label_text = "AGE"', function("gallery_hud_draw"))
-        self.assertIn("MORE > AGE: 0 (OFF) TO 99, HOLD FOR STEPS OF 5", function("gallery_help_draw"))
+        self.assertIn("MODEL > AGE: 0 (OFF) TO 99, HOLD FOR STEPS OF 5", function("gallery_help_draw"))
         self.assertNotIn("gallery_age", (ROOT / "src/settings.c").read_text(encoding="utf-8"))   # the viewer's own: never saved
 
     def test_floor(self):
@@ -582,6 +582,21 @@ class WiringTests(unittest.TestCase):
         self.assertIn('"DREAMCAST MAGIC"', (ROOT / "src/menu_draw.c").read_text(encoding="utf-8"))   # the main menu row label, drawn by menu_draw.c
         self.assertIn("level_gallery(&menu.controls,&menu.video,&menu.unlocks);", main_c)
         self.assertIn("if(menu.unlocks!=unlocks_before) menu.dirty=1;", main_c)
+
+
+class PanelTabs(unittest.TestCase):
+    """The panel is tabbed (user 2026-10-24: messy and very tall): five tabs, the current tab's rows only, L / R switch; the behaviour is tests/gallery_test.c."""
+
+    def test_source_and_docs(self):
+        ui = (ROOT / "src/gallery_ui.h").read_text(encoding="utf-8")
+        self.assertIn('{ "PLAY", "VIEW", "LIGHT", "MODEL", "MORE" }', ui)
+        self.assertIn("INPUT_TAB_PREV | INPUT_TAB_NEXT", ui)
+        self.assertNotIn("GUI_ROW_MORE", ui)
+        hud = function("gallery_hud_draw")
+        self.assertIn("gallery_ui_tab_names[t]", hud)
+        self.assertIn("the tab strip, then the current tab's rows (at most 5)", hud)
+        for doc in ("README.md", "docs/CONTROLS.md"):
+            self.assertIn("PLAY, VIEW, LIGHT, MODEL" if doc == "README.md" else "PLAY: ANIMATION", (ROOT / doc).read_text(encoding="utf-8"))
 
 
 class DocsTests(unittest.TestCase):

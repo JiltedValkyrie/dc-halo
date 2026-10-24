@@ -7391,7 +7391,7 @@ static jig_state_t *jig_state_of(int index) {
     jig_reset(&jig_pool[victim].st);
     return &jig_pool[victim].st;
 }
-/* AGE live (the viewer's MORE panel row, video_apply_options): 0 off, 1..99. */
+/* AGE live (the viewer panel row MODEL > AGE, video_apply_options): 0 off, 1..99. */
 static void jig_set_age(int age) { chest_age = age < 0 ? 0 : age > JIG_AGE_MAX ? JIG_AGE_MAX : age; }
 /* DREAMCAST MAGIC: gain and soft limit times this (JIG_VIEWER_SCALE on entering the viewer, 1 on leaving it); the turn gain stays. */
 static void jig_set_viewer_scale(float scale) { jig_viewer_scale = scale < 0.0f ? 0.0f : scale > 1.0f ? 1.0f : scale; }
@@ -19546,9 +19546,9 @@ _Static_assert(sizeof(gallery_var_t) == 48, "gallery.pak colour variant");
 #define GALLERY_ROW_DETAIL 16u      /* the model holds a MEDIUM and a HIGH geometry (DCMD tier table): the DETAIL row (the Halo 2 Chief) */
 static int gallery_has_bump;
 static int gallery_has_detail;
-static int gallery_detail = GALLERY_DETAIL_DEFAULT;   /* MORE > DETAIL: GALLERY_DETAIL_MEDIUM (default) or HIGH; the default again on every load */
-static int gallery_bump_on = 1;                        /* MORE > BUMP: the Halo 2 bump pass on (default) or off; on again on every load */
-static gallery_key_t gallery_key;                      /* MORE > KEY LIGHT (gallery_ui.h): the key's direction; never saved, the default on every visit and on RESET */
+static int gallery_detail = GALLERY_DETAIL_DEFAULT;   /* MODEL > DETAIL: GALLERY_DETAIL_MEDIUM (default) or HIGH; the default again on every load */
+static int gallery_bump_on = 1;                        /* MODEL > BUMP: the Halo 2 bump pass on (default) or off; on again on every load */
+static gallery_key_t gallery_key;                      /* LIGHT > KEY LIGHT (gallery_ui.h): the key's direction; never saved, the default on every visit and on RESET */
 static gallery_key_t gallery_key_eff;                  /* the key this frame: gallery_key, swung about it by LIGHTS > KEY SWEEP (gallery_key_swayed); every light, shadow and the marker read this */
 static float gallery_sway_t;                           /* seconds since the viewer opened, the sweep's clock */
 /* The near tier the viewer draws: the DETAIL row's for a model that has one, else Xtreme (the best geometry, as before). */
@@ -20141,7 +20141,7 @@ static void gallery_bump_pass(void) {
     if (!gallery_has_bump || !gallery_bump_on || !gallery_bump_count || !models || !placement_count || !xf) return;
     const placement_t *pl = &placements[0];
     const model_t *m = &models[pl->model];
-    gallery_key_dir(&gallery_key_eff, bump_light_world);   /* toward the key (MORE > KEY LIGHT, swept by KEY SWEEP), fixed in the room */
+    gallery_key_dir(&gallery_key_eff, bump_light_world);   /* toward the key (LIGHT > KEY LIGHT, swept by KEY SWEEP), fixed in the room */
     build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, NULL);
     pose_cull.on = 0;
     draw_alpha = 255;
@@ -20179,7 +20179,7 @@ static void gallery_model_pass(int translucent) {
     if (GALLERY_LIGHTS_USE_KEY(gallery_lights)) {   /* two fixed world lights + ambient (gallery_ui.h LIGHTS): the model's placement turns under them */
         float k[3];
         const float f[3] = GALLERY_FILL_TO_LIGHT;
-        gallery_key_dir(&gallery_key_eff, k);   /* MORE > KEY LIGHT (KEY SWEEP moves it): fixed in the room, the same vector the shadow and the bump pass take */
+        gallery_key_dir(&gallery_key_eff, k);   /* LIGHT > KEY LIGHT (KEY SWEEP moves it): fixed in the room, the same vector the shadow and the bump pass take */
         const shz_vec3_t kn = shz_vec3_normalize(shz_vec3_init(k[0], k[1], k[2])), fn = shz_vec3_normalize(shz_vec3_init(f[0], f[1], f[2]));
         memset(&key_fill, 0, sizeof(key_fill));
         key_fill.light0_dir[0] = -kn.x; key_fill.light0_dir[1] = -kn.y; key_fill.light0_dir[2] = -kn.z;   /* OpenCE stores the direction the light travels */
@@ -20464,23 +20464,23 @@ static void gallery_help_draw(const controls_map_t *map, int back) {
     snprintf(line, sizeof(line), "ZOOM IN / OUT: %s   (AT THE SURFACE THE LENS NARROWS)", a); gallery_text(GR_HINT, 56, y, line); y += 16;
     controls_binding_text(map, ACT_RELOAD, a, sizeof(a));
     snprintf(line, sizeof(line), "FOCUS ON THE SURFACE: %s   %s: BACK TO THE MODELS", a, mw_button_label(MW_BTN_B)); gallery_text(GR_HINT, 56, y, line); y += 16;
-    snprintf(line, sizeof(line), "BACKDROP: MORE > BACKDROP   (%s)", gallery_back_names[back]); gallery_text(GR_HINT, 56, y, line); y += 16;
+    snprintf(line, sizeof(line), "BACKDROP: VIEW > BACKDROP   (%s)", gallery_back_names[back]); gallery_text(GR_HINT, 56, y, line); y += 16;
     gallery_text(GR_HINT, 56, y, "D-PAD: TURN MODEL"); y += 16;
     gallery_text(GR_HINT, 56, y, "TRIGGERS: ZOOM (HARDER = FASTER)"); y += 16;
-    gallery_text(GR_HINT, 56, y, "MORE > AGE: 0 (OFF) TO 99, HOLD FOR STEPS OF 5"); y += 16;
-    gallery_text(GR_HINT, 56, y, "MUSIC: MORE > MUSIC"); y += 16;
+    gallery_text(GR_HINT, 56, y, "MODEL > AGE: 0 (OFF) TO 99, HOLD FOR STEPS OF 5"); y += 16;
+    gallery_text(GR_HINT, 56, y, "MUSIC: MORE > MUSIC   (L / R SWITCH THE TABS)"); y += 16;
     controls_binding_text(map, ACT_SWITCH_WEAPON, a, sizeof(a));
     snprintf(line, sizeof(line), "HIDE / SHOW THE HUD: %s OR A VMU BUTTON", a); gallery_text(GR_HINT, 56, y, line); y += 16;
     snprintf(line, sizeof(line), "%s: THE HUD MENU (UP / DOWN, LEFT / RIGHT, %s, %s)", mw_keyboard_keys() ? "ESC" : "START", mw_button_label(MW_BTN_A), mw_button_label(MW_BTN_B)); gallery_text(GR_HINT, 56, y, line); y += 16;
     gallery_text(GR_HINT, 56, y, "STICKS: MODEL TURNS AND SLIDES THE MODEL, THE CAMERA HOLDS STILL"); y += 16;
     gallery_text(GR_HINT, 56, y, "ANIMATIONS PLAY IN PLACE: NOTHING WALKS OFF THE SCREEN"); y += 16;
-    snprintf(line, sizeof(line), "MORE > KEY LIGHT: %s, THEN THE STICKS MOVE THE LIGHT (%s / %s LETS GO)", mw_button_label(MW_BTN_A), mw_button_label(MW_BTN_A), mw_button_label(MW_BTN_B)); gallery_text(GR_HINT, 56, y, line); y += 16;
-    gallery_text(GR_HINT, 56, y, "MORE > LIGHTS > KEY SWEEP: THE KEY SWINGS IN A WIDE PATTERN (STILL WHILE YOU HOLD IT)"); y += 16;
+    snprintf(line, sizeof(line), "LIGHT > KEY LIGHT: %s, THEN THE STICKS MOVE THE LIGHT (%s / %s LETS GO)", mw_button_label(MW_BTN_A), mw_button_label(MW_BTN_A), mw_button_label(MW_BTN_B)); gallery_text(GR_HINT, 56, y, line); y += 16;
+    gallery_text(GR_HINT, 56, y, "LIGHT > LIGHTS > KEY SWEEP: THE KEY SWINGS IN A WIDE PATTERN (STILL WHILE YOU HOLD IT)"); y += 16;
     if (!gallery_has_bump) { gallery_text(GR_HINT, 56, y, "NO BUMP MAP EXISTS FOR THIS MODEL ON THE XBOX"); y += 16; }
     else {   /* what is drawn, honestly: the same normal map, lit by one light per triangle */
         gallery_text(GR_HINT, 56, y, "BUMP: HIS XBOX NORMAL MAP, LIT BY THE KEY LIGHT ONE TRIANGLE AT A TIME"); y += 16;
-        gallery_text(GR_HINT, 56, y, "MORE > BUMP COMPARES; A LOW KEY LIGHT SHOWS IT BEST"); y += 16;
-        gallery_text(GR_HINT, 56, y, "MORE > DETAIL: MEDIUM RUNS FASTER, HIGH IS HIS BEST LEVEL"); y += 16;
+        gallery_text(GR_HINT, 56, y, "MODEL > BUMP COMPARES; A LOW KEY LIGHT SHOWS IT BEST"); y += 16;
+        gallery_text(GR_HINT, 56, y, "MODEL > DETAIL: MEDIUM RUNS FASTER, HIGH IS HIS BEST LEVEL"); y += 16;
     }
     y += 6;
     snprintf(line, sizeof(line), "LENS %.1f DEG   PIVOT %.3f WU   SURFACE %s   NEAR PLANE %.4f", (double)(gallery_cam.fov * 57.29578f), (double)gallery_cam.dist,
@@ -20548,7 +20548,7 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
     }
     int rows[GUI_ROWS];
     const int tracks = audio_music_track_count(), n = gallery_ui_rows(&gallery_ui, tracks, rows);
-    const float h = 30 + 20.0f * (gallery_ui.dd_open ? GUI_DROPDOWN_ROWS + 1 : n) + 22;
+    const float h = 30 + (gallery_ui.dd_open ? 0.0f : 24.0f) + 20.0f * (gallery_ui.dd_open ? GUI_DROPDOWN_ROWS + 1 : n) + 22;   /* the tab strip, then the current tab's rows (at most 5) */
     const float y0 = 462 - h;
     rect(x - 8, y0, w + 16, h, GALLERY_PANEL_BG);
     rect(x - 8, y0, 3, h, 0xff78cdf5);
@@ -20570,6 +20570,14 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
         gallery_text(GR_HINT, x, y0 + h - 22, dd_hint);
         return;
     }
+    {   /* the tab strip: five equal cells, the current tab bright with an accent underline (L / R switch, gallery_ui.h) */
+        const float cell = w / (float)GUI_TABS;
+        for (int t = 0; t < GUI_TABS; t++) {
+            gallery_text(t == gallery_ui.tab ? GR_VALUE : GR_HINT, x + 4 + cell * (float)t, y - 6, gallery_ui_tab_names[t]);
+            if (t == gallery_ui.tab) rect(x + 2 + cell * (float)t, y + 14, cell - 6.0f, 2, 0xff78cdf5);
+        }
+        y += 24;
+    }
     for (int i = 0; i < n; i++, y += 20) {
         const char *label_text = "", *val = value;
         value[0] = 0;
@@ -20578,13 +20586,12 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
             case GUI_ROW_ANIM: label_text = "ANIMATION"; gallery_fit(value, sizeof(value), name, w - 120.0f, GR_VALUE); dim = gallery_anim.count <= 1; break;
             case GUI_ROW_PLAY: label_text = "PLAY / PAUSE"; val = clip < 0 ? "" : gallery_anim.paused ? "PAUSED" : "PLAYING"; dim = clip < 0; break;
             case GUI_ROW_RESET: label_text = "RESET"; val = ""; break;
-            case GUI_ROW_MORE: label_text = "MORE"; val = gallery_ui.more ? "-" : "+"; break;
             case GUI_ROW_STEP: label_text = "STEP"; snprintf(value, sizeof(value), "< FRAME %d >", (int)(gallery_anim.t + 0.5f)); dim = clip < 0; break;
             case GUI_ROW_SPEED: label_text = "SPEED"; snprintf(value, sizeof(value), "< %s >", gallery_speed_names[gallery_anim.speed]); dim = clip < 0; break;
             case GUI_ROW_STICKS: label_text = "STICKS"; val = gallery_ui.sticks_model ? "< MODEL >" : "< CAMERA >"; break;
             case GUI_ROW_BACKDROP: label_text = "BACKDROP"; snprintf(value, sizeof(value), "< %s >", gallery_back_names[back]); break;
             case GUI_ROW_LIGHTS: label_text = "LIGHTS"; snprintf(value, sizeof(value), "< %s >", gallery_lights_names[gallery_lights]); break;
-            case GUI_ROW_KEY: {   /* MORE > KEY LIGHT: A grabs it, the sticks move it (gallery_ui.h) */
+            case GUI_ROW_KEY: {   /* LIGHT > KEY LIGHT: A grabs it, the sticks move it (gallery_ui.h) */
                 char key_text[24];
                 gallery_key_text(&gallery_key, key_text, sizeof(key_text));
                 label_text = "KEY LIGHT";
@@ -20620,7 +20627,7 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
     }
     char panel_hint[72];
     if (gallery_ui.key_grab) snprintf(panel_hint, sizeof(panel_hint), "STICKS: MOVE THE LIGHT   %s / %s: LET GO", mw_button_label(MW_BTN_A), mw_button_label(MW_BTN_B));
-    else snprintf(panel_hint, sizeof(panel_hint), "UP / DOWN   LEFT / RIGHT   %s   %s: BACK", mw_button_label(MW_BTN_A), mw_button_label(MW_BTN_B));
+    else snprintf(panel_hint, sizeof(panel_hint), "%s / %s: TAB   %s: SELECT   %s: BACK", mw_button_label(MW_BTN_L), mw_button_label(MW_BTN_R), mw_button_label(MW_BTN_A), mw_button_label(MW_BTN_B));
     gallery_text(GR_HINT, x, y0 + h - 22, panel_hint);
     if (rows[gallery_ui.row] == GUI_ROW_KEY) gallery_key_marker_draw();
 }
@@ -20749,7 +20756,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
            (int)video_reflection_distance[vg.reflection_distance], vg.reflection_vehicles, vg.reflection_armour, vg.particles, vg.flash_objects,
            GALLERY_SIDE_LIMIT, vg.widescreen, vg.hud_margin);
     gallery_age = vg.age;   /* the CHEST row starts at the player's AGE (gallery_video_profile) */
-    gallery_key = gallery_key_eff = gallery_key_default();   /* MORE > KEY LIGHT starts where the room's key has always stood (never saved) */
+    gallery_key = gallery_key_eff = gallery_key_default();   /* LIGHT > KEY LIGHT starts where the room's key has always stood (never saved) */
     gallery_sway_t = 0.0f;
     gallery_close_map();   /* nothing of a level that ran before stays (a quit campaign has already freed it) */
     memset(counts, 0, sizeof(counts));
@@ -20879,7 +20886,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
             }
         } else {
             const unsigned acts = gallery_ui.focus ? 0u : co.pressed;   /* the panel has the focus: the camera's actions rest */
-            if (!gallery_ui.focus && (menu_edge & INPUT_BACK)) {   /* B / ESC (panel closed): back to the model list, where B leaves (user 2026-10-23: RESET CAMERA is a MORE row) */
+            if (!gallery_ui.focus && (menu_edge & INPUT_BACK)) {   /* B / ESC (panel closed): back to the model list, where B leaves (user 2026-10-23: RESET CAMERA is a VIEW tab row) */
                 picker = 1; prev_menu = ~0u; gallery_ui.dd_open = gallery_ui.help = 0;
             }
             if (start_edge) gallery_ui_start(&gallery_ui);   /* START: the focus goes into the panel and back (a hidden HUD is shown first) */
@@ -20920,7 +20927,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
                     default: break;
                 }
             }
-            const int dpad = gallery_ui.focus ? 0 : gallery_dpad_dir(cin.pad);   /* D-PAD TURN: the pad turns the model; the backdrop is the MORE row (the pad also carries the grenade actions) */
+            const int dpad = gallery_ui.focus ? 0 : gallery_dpad_dir(cin.pad);   /* D-PAD TURN: the pad turns the model; the backdrop is a VIEW tab row (the pad also carries the grenade actions) */
             if (!gallery_dpad_any(cin.pad)) {
                 if (acts & (1u << ACT_GRENADE)) back = gallery_back_step(back, -1, gallery_usable);
                 if (acts & (1u << ACT_SWITCH_GRENADE)) back = gallery_back_step(back, 1, gallery_usable);
