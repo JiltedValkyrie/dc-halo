@@ -10989,7 +10989,7 @@ static struct { int slot; uint32_t serial; float quad[4][3]; uint32_t colour; } 
 static uint32_t plasma_floor_tick = UINT32_MAX;
 
 static void draw_plasma_floor(void) {
-    if (!campaign_mode || !walk_mode || cinema_mode || att_tier < 2 || !coll_loaded()) return;
+    if (!campaign_mode || !walk_mode || cinema_mode || att_tier < 1 || !coll_loaded()) return;   /* PARTICLES 64 (Balanced) and up: her order 2026-10-23, "add them to Balanced+" (was 128) */
     if (plasma_floor_tick != gameplay.tick) {
         plasma_floor_tick = gameplay.tick;
         int chosen[2] = {-1,-1}; float best[2] = {144.0f,144.0f};
@@ -16586,6 +16586,7 @@ static uint8_t vehicle_gun_pulls[VEHICLE_MAX];        /* AI gunner trigger pulls
 static uint8_t vehicle_gun_has_aim[VEHICLE_MAX];
 static float vehicle_gun_aim[VEHICLE_MAX][3];         /* the AI gunner's burst aim point, world */
 static float vehicle_gun_error[VEHICLE_MAX];          /* its burst error, < 0 the trigger's own */
+static int16_t vehicle_pilot_burst[VEHICLE_MAX], vehicle_pilot_gap[VEHICLE_MAX];   /* a fighter pilot's burst: ticks left firing / ticks of separation left (vehicle_guns_frame) */
 
 static const wpn_mount_t *vehicle_mount(const vehicle_t *v) {
     if (!v->created || v->type >= vehicle_defs.type_count) return NULL;
@@ -16720,10 +16721,27 @@ static void vehicle_guns_frame(float dt) {
             } else {   /* the AI pilot of a fighter: fixed guns along the hull, fired when the target is in range and aligned */
                 owner = pilot;
                 if (wants && aim_dot >= VEHICLE_GUN_ALIGNED) {
-                    held = 1;
                     const wpn_ai_fire_t *p = wpn_vehicle_ai_fire(m->weapon);
+                    /* BURSTS (OpenCE actor_combat.c: an actor fires burst_duration seconds, then waits burst_separation x the difficulty's burst separation row; the
+                     * banshee pilot actv: 1.0-1.25 s on, 0.6-0.8 s off). The trigger used to be held the whole time the target was in range and aligned: a Banshee shot
+                     * 100 % of the time, about 60 % more bolts than OpenCE's burst duty, on Normal too ("so much damage"). */
+                    if (!p) held = 1;
+                    else if (vehicle_pilot_gap[vi] > 0) vehicle_pilot_gap[vi]--;
+                    else {
+                        if (vehicle_pilot_burst[vi] <= 0) {
+                            const float u = gameplay_random_unit(&gameplay);
+                            vehicle_pilot_burst[vi] = (int16_t)((p->burst_duration_lo + (p->burst_duration_hi - p->burst_duration_lo) * u) * 30.0f + 0.5f);
+                            if (vehicle_pilot_burst[vi] < 1) vehicle_pilot_burst[vi] = 1;
+                        }
+                        held = 1;
+                        if (--vehicle_pilot_burst[vi] <= 0) {
+                            const float u = gameplay_random_unit(&gameplay);
+                            vehicle_pilot_gap[vi] = (int16_t)((p->burst_separation_lo + (p->burst_separation_hi - p->burst_separation_lo) * u) *
+                                                              wpn_difficulty(WPN_DIFF_BURST_SEPARATION, gameplay.difficulty) * 30.0f + 0.5f);
+                        }
+                    }
                     if (strafe && p && p->special_fire_mode == WPN_SPECIAL_SECONDARY_TRIGGER) held |= 2;   /* actor_combat.c:334 the strafing special fire: the fuel rod */
-                }
+                } else vehicle_pilot_burst[vi] = 0;   /* target lost or not aligned: the burst ends (the gap, once started, still runs out) */
             }
             vehweapon_aim(w, m, &f, want);
             vehweapon_shot_t shots[VEHWEAPON_MAX_SHOTS];
