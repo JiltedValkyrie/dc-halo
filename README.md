@@ -237,7 +237,10 @@ playing when you go back to the menu.
   Lighting is the fixed sun.
 - The HUD is small: the model's name, the playing animation and "START: MENU". Y (or a VMU button) hides all of it for a clean view;
   HELP in the panel lists every control by your bindings.
-- Backdrops: GREY, PILLAR OF AUTUMN SPACE (models loaded from a10) or MAP SKY (the first sky of the map the model comes from).
+- Backdrops: PILLAR OF AUTUMN SPACE and the sky of every other map on the disc that has one (disc 1: HALO, TRUTH AND RECONCILIATION,
+  SILENT CARTOGRAPHER; disc 2: KEYES, THE MAW), then nine gradients. Picking another map's sky loads that map under the model (a short
+  loading screen after the choice rests 0.6 s). FLOOR: MATCHING (the backdrop's colour; the default), WHITE or OFF.
+- B goes back to the model list, and B there leaves.
 - VMU 1 reads PUSH Y TO TOGGLE HUD and any other VMU shows the Halo screen; the SWITCH WEAPON button (Y) hides or shows the HUD, and so does the VMU's own A or B button when you can reach it (not on a VMU docked in a standard pad). Each VMU shows what it
   showed before when you leave.
 - Cost: no extra disc space (it reads the maps' own model and texture files); one model is in memory at a time.

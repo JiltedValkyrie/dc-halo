@@ -180,6 +180,22 @@ int main(void) {
     }
     CHECK(gallery_back_gradient(GALLERY_BACK_SPACE) == NULL && gallery_back_gradient(GALLERY_BACK_SKY) == NULL, "space and sky are not gradients");
     CHECK(gallery_gradient_at(&gallery_gradients[GALLERY_BACK_GREY], 0.5f) == 0x565b60, "the old grey ramp's middle");
+    /* a sky per map: its slot, the stepping skips the maps without one */
+    CHECK(gallery_back_sky_map(GALLERY_BACK_SKY + 9) == 9 && gallery_back_sky_map(GALLERY_BACK_SPACE) == -1 && gallery_back_sky_map(GALLERY_BACK_GREY) == -1, "sky slots");
+    CHECK(gallery_back_step(GALLERY_BACK_SPACE, 1, (1u << GALLERY_BACK_SPACE) | (1u << (GALLERY_BACK_SKY + 1)) | (1u << (GALLERY_BACK_SKY + 9))) == GALLERY_BACK_SKY + 1, "space to a30's sky");
+    CHECK(gallery_back_step(GALLERY_BACK_SKY + 1, 1, (1u << (GALLERY_BACK_SKY + 1)) | (1u << (GALLERY_BACK_SKY + 9))) == GALLERY_BACK_SKY + 9, "past the maps without a sky to d40's");
+    /* the MATCHING floor: d40's tan kept, a black sky lifted to grey, a dark one lifted with its hue */
+    {
+        float out[3];
+        const float tan[3] = { 140 / 255.0f, 125 / 255.0f, 115 / 255.0f }, black[3] = { 0, 0, 0 }, dark[3] = { 22 / 255.0f, 22 / 255.0f, 39 / 255.0f };
+        gallery_floor_match(tan, out);
+        CHECK(fabsf(out[0] - tan[0]) < 1e-6f && fabsf(out[2] - tan[2]) < 1e-6f, "tan kept");
+        gallery_floor_match(black, out);
+        CHECK(out[0] == GALLERY_FLOOR_MATCH_MIN && out[1] == GALLERY_FLOOR_MATCH_MIN && out[2] == GALLERY_FLOOR_MATCH_MIN, "black is grey");
+        gallery_floor_match(dark, out);
+        CHECK(fabsf(out[2] - GALLERY_FLOOR_MATCH_MIN) < 1e-5f && out[0] < out[2], "dark lifted, hue kept");
+    }
+    for (int f = 0; f < GALLERY_FLOORS; f++) CHECK(gallery_floor_names[f] && gallery_floor_names[f][0], "floor %d has a name", f);
 
     /* the texture rule: the largest picture of a tag wins, the hero512 twin is an alternative of index 0 only, a tie goes to the longer mip chain */
     {
