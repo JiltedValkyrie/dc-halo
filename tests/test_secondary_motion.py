@@ -152,10 +152,12 @@ class Build(unittest.TestCase):
             self.assertEqual(set(before), set(after))
             self.assertEqual([t for t in before if before[t] != after[t]], [CORTANA] if before[CORTANA] != after[CORTANA] else [])
             self.assertEqual((tmp / "bitmaps.pak").read_bytes(), bitmaps_before)
-            self.assertEqual(len(before[CORTANA]), len(after[CORTANA]))   # no size change: floors and RAM are what they were
+            self.assertGreaterEqual(len(after[CORTANA]), len(before[CORTANA]))   # optional body channel adds or retains a few hundred bytes
             a, b = before[CORTANA], after[CORTANA]
             vertices = cu.struct.unpack_from("<9I", a, 36)[7]
-            self.assertTrue(all((i - vertices) % 24 == 15 for i in range(len(a)) if a[i] != b[i]), "only vertex pad bytes differ")
+            count = cu.struct.unpack_from("<I", a, 20)[0]
+            after_vertices = cu.struct.unpack_from("<9I", b, 36)[7]
+            self.assertEqual(a[vertices:vertices+count*24], b[after_vertices:after_vertices+count*24], "existing chest, colour and skin bytes unchanged")
             self.assertTrue(self.pads(after[CORTANA]).any())
             info = next(m for m in json.loads((tmp / "models.json").read_text()) if m["tag"] == CORTANA)
             self.assertEqual([j["vertices"] > 0 for j in info["jiggle"]], [True, True, True])
@@ -218,8 +220,8 @@ class RuntimeWiring(unittest.TestCase):
             self.assertIn(a, menu)
             if b:
                 self.assertIn(b, header)
-        self.assertIn("jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL);", function("gallery_model_pass"))   # the viewer: the clip's skin, or NULL in the bind pose (v2: still driven by the placement)
-        self.assertIn("jig_prepare(m, pl, placement_order[k].i, posed ? skin : NULL);", function("draw_models"))
+        self.assertIn("jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL, dist2);", function("gallery_model_pass"))   # the viewer: the clip's skin, or NULL in the bind pose (v2: still driven by the placement)
+        self.assertIn("jig_prepare(m, pl, placement_order[k].i, posed ? skin : NULL, dist2);", function("draw_models"))
         menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
         self.assertIn("VROW_AGE", menu_h)
         gallery_h = (ROOT / "src/gallery.h").read_text(encoding="utf-8")
@@ -245,14 +247,17 @@ HARNESS = r"""
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
-#include "secondary_motion.h"
+#include "body_motion.h"
+shz_xmtrx__t *shz_xmtrx_state_(void) { static shz_xmtrx__t state; return &state; }
 typedef struct { uint8_t cortana; unsigned nodes; } model_t;
-typedef struct { float pos[3], r[9], scale; } placement_t;
+typedef struct { float pos[3], r[9], scale; int corpse; } placement_t;
 typedef struct { float elem[12]; } anim_mat_t;
 static uint32_t texanim_ms;
 static float jig_viewer_scale = 1.0f;
 static int chest_age = JIG_AGE_MAX;
-static int jig_pending;
+static int jig_pending, body_pending;
+static shz_vec3_t body_hip_ms[2];
+static float body_hair_ms;
 static float jig_ms[2][3];
 @NAMES@
 @CORTANA@
@@ -264,13 +269,14 @@ static float jig_ms[2][3];
 static void place(placement_t *pl, float yaw, float slide) {   /* gallery_place: a turn about the vertical axis and a slide */
     memset(pl->r, 0, sizeof(pl->r));
     pl->r[0] = cosf(yaw); pl->r[1] = -sinf(yaw); pl->r[3] = sinf(yaw); pl->r[4] = cosf(yaw); pl->r[8] = 1.0f;
-    pl->pos[0] = slide; pl->pos[1] = 0.0f; pl->pos[2] = -0.09f; pl->scale = 1.0f;
+    pl->pos[0] = slide; pl->pos[1] = 0.0f; pl->pos[2] = -0.09f; pl->scale = 1.0f; pl->corpse = 0;
 }
 static float run(model_t *m, int turn, int slide) {   /* the viewer with no clip: the D-Pad turn (240 deg/s, 50 ms snap stop) or a slide and stop */
     placement_t pl;
     float yaw = 0.0f, x = 0.0f, peak = 0.0f;
     texanim_ms = 1000;
     memset(jig_pool, 0, sizeof(jig_pool));
+    memset(&jig_budget, 0, sizeof(jig_budget));
     for (int i = 0; i < 180; i++) {
         const float t = i / 60.0f;
         float w = 0.0f, v = 0.0f;
@@ -280,7 +286,9 @@ static float run(model_t *m, int turn, int slide) {   /* the viewer with no clip
         if (slide) x += v / 60.0f;
         place(&pl, yaw, x);
         texanim_ms += 16;
-        jig_prepare(m, &pl, 0, NULL);
+        const int key = 1; jig_schedule(&key,1);
+        jig_prepare(m, &pl, 0, NULL, 0.0f);
+        if (chest_age <= 0 && body_pending) return 1000.0f;
         if (jig_pending)
             for (int k = 0; k < 2; k++)
                 for (int a = 0; a < 3; a++) if (fabsf(jig_ms[k][a]) > peak) peak = fabsf(jig_ms[k][a]);
@@ -320,10 +328,10 @@ class ViewerPath(unittest.TestCase):
             self.skipTest("host gcc unavailable")
         names = "\n".join(re.findall(r"#define CORTANA_(?:ENHANCED_)?MODEL_NAME [^\n]*", LEVEL))
         rest = re.search(r"#define JIG_REST [^\n]*", LEVEL).group(0)
-        pool = re.search(r"static struct \{ int key; jig_state_t st; \} jig_pool\[JIG_POOL\];", LEVEL).group(0)
+        pool = re.search(r"typedef struct \{ jig_state_t st, hip;[^\n]*\nstatic jig_slot_t jig_pool\[JIG_POOL\];\nstatic body_budget_t jig_budget;", LEVEL).group(0)
         src = HARNESS
         for key, text in (("NAMES", names), ("CORTANA", function("is_cortana_model_name")), ("REST", rest), ("POOL", pool),
-                          ("STATE_OF", function("jig_state_of")), ("PREPARE", function("jig_prepare"))):
+                          ("STATE_OF", "\n".join(function(f) for f in ("jig_state_of","jig_schedule","body_anchor","body_prepare"))), ("PREPARE", function("jig_prepare"))):
             src = src.replace("@" + key + "@", text)
         with tempfile.TemporaryDirectory() as tmp:
             c = Path(tmp) / "viewer_path.c"
@@ -350,9 +358,10 @@ int main(void) {   /* the viewer's D-Pad turn (gallery_spin_step: ramp to 240 de
         yaw += gallery_spin_step(&sp, t > 0.2f && t < 2.6f ? 1 : 0, dt);
         memset(pl.r, 0, sizeof(pl.r));
         pl.r[0] = cosf(yaw); pl.r[1] = -sinf(yaw); pl.r[3] = sinf(yaw); pl.r[4] = cosf(yaw); pl.r[8] = 1.0f;
-        pl.pos[0] = pl.pos[1] = 0.0f; pl.pos[2] = -0.09f; pl.scale = 1.0f;
+        pl.pos[0] = pl.pos[1] = 0.0f; pl.pos[2] = -0.09f; pl.scale = 1.0f; pl.corpse = 0;
         texanim_ms += 33;
-        jig_prepare(&m, &pl, 0, NULL);
+        const int key = 1; jig_schedule(&key,1);
+        jig_prepare(&m, &pl, 0, NULL, 0.0f);
         if (jig_pending && t > 2.6f)
             for (int k = 0; k < 2; k++) if (fabsf(jig_ms[k][1]) > peak) peak = fabsf(jig_ms[k][1]);
     }
@@ -373,8 +382,8 @@ class ViewerSpin(unittest.TestCase):
         head = HARNESS[:HARNESS.index("static void place(")]
         for key, text in (("NAMES", "\n".join(re.findall(r"#define CORTANA_(?:ENHANCED_)?MODEL_NAME [^\n]*", LEVEL))), ("CORTANA", function("is_cortana_model_name")),
                           ("REST", re.search(r"#define JIG_REST [^\n]*", LEVEL).group(0)),
-                          ("POOL", re.search(r"static struct \{ int key; jig_state_t st; \} jig_pool\[JIG_POOL\];", LEVEL).group(0)),
-                          ("STATE_OF", function("jig_state_of")), ("PREPARE", function("jig_prepare"))):
+                          ("POOL", re.search(r"typedef struct \{ jig_state_t st, hip;[^\n]*\nstatic jig_slot_t jig_pool\[JIG_POOL\];\nstatic body_budget_t jig_budget;", LEVEL).group(0)),
+                          ("STATE_OF", "\n".join(function(f) for f in ("jig_state_of","jig_schedule","body_anchor","body_prepare"))), ("PREPARE", function("jig_prepare"))):
             head = head.replace("@" + key + "@", text)
         m = re.search(r"\n(?:static )?[^\n;]*\bgallery_spin_step\([^;{]*\)\s*\{", gallery)
         depth, i = 0, gallery.index("{", m.end() - 1)

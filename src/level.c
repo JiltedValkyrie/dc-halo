@@ -96,6 +96,7 @@
 #include "ram_policy.h"
 #include "actor_tint.h"
 #include "secondary_motion.h"
+#include "body_motion.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 #define NEAR_Z_WORLD 0.0625f   /* rasterizer_global_defaults.near_clip_distance */
@@ -3481,6 +3482,7 @@ typedef struct {
     uint8_t *data;
     uint16_t nodes, markers, regions, perms, shaders, geoms, parts;
     uint32_t off[9];            /* nodes, regions, perms, markers, shaders, geoms, parts, vertices, indices */
+    uint32_t data_bytes;        /* bounds for optional sparse body-motion channels */
     float uscale, vscale, radius, lo[3], hi[3];
     uint32_t tag;
     int *tex;                   /* pak entry per shader, -1 none */
@@ -4468,6 +4470,7 @@ static void model_row(FILE *pakf, const uint32_t *table, uint32_t slot, int base
 
 static int load_model(model_t *m, const model_row_t *row) {
     const uint32_t size = row->size;
+    m->data_bytes = size;
     m->data = memalign(32, (size + 31) & ~31u);
     if (!m->data || !loading_read(row->file, row->offset, m->data, size) || memcmp(m->data, "DCMD", 4))
         return -1;
@@ -6119,11 +6122,16 @@ typedef struct {
     float amb[3], c0[3], c1[3];
     int jig_on;                           /* CHEST MOTION: the vertices weighted in their pad byte move by jig (view space) times weight / 255 (part_vertices jig) */
     float jig[2][3];                      /* per breast: 0 left (vertices with bind y >= 0), 1 right */
+    int body_on;
+    shz_vec3_t body_hip[2];
+    float body_hair;
     float jig_pad;                        /* model units: how far the spring can move a vertex (the node spheres of the pose cull grow by it) */
 } draw_ctx_t;
 /* CHEST MOTION (src/secondary_motion.h): jig_prepare (draw_models) steps this placement's spring and leaves its offset in model space in jig_ms; the next
  * build_ctx turns it into draw_ctx.jig. 0 pending: the placement is drawn exactly as before. */
-static int jig_pending;
+static int jig_pending, body_pending;
+static shz_vec3_t body_hip_ms[2];
+static float body_hair_ms;
 static float jig_ms[2][3];   /* per breast (0 left, 1 right), model space of the pose */
 static draw_ctx_t draw_ctx;
 
@@ -6274,6 +6282,15 @@ static void build_ctx(const model_t *m, const placement_t *pl, const anim_mat_t 
             for (int i = 0; i < 3; i++) draw_ctx.jig[k][i] = b[i] * jig_ms[k][0] + b[3 + i] * jig_ms[k][1] + b[6 + i] * jig_ms[k][2];
         draw_ctx.jig_pad = JIG_PAD;
     }
+    draw_ctx.body_on = body_pending;
+    body_pending = 0;
+    if (draw_ctx.body_on) {
+        shz_xmtrx_load_3x4(&base);
+        draw_ctx.body_hip[0] = shz_xmtrx_transform_vec3(body_hip_ms[0]);
+        draw_ctx.body_hip[1] = shz_xmtrx_transform_vec3(body_hip_ms[1]);
+        draw_ctx.body_hair = body_hair_ms;
+        draw_ctx.jig_pad = JIG_PAD;   /* larger than either the hip or hair cap */
+    }
     /* the light in model space: r^T * l (normals are rotated by r only) */
     const float sx = L ? -L->light0_dir[0] : -0.30f, sy = L ? -L->light0_dir[1] : -0.40f, sz = L ? -L->light0_dir[2] : 0.86f;
     shz_vec3_t lm = shz_vec3_init(pl->r[0] * sx + pl->r[3] * sy + pl->r[6] * sz,
@@ -6361,7 +6378,7 @@ static int pose_cull_setup(const model_t *m, const placement_t *pl) {
     const mb_frustum_t f = mb_frustum(frustum_x, frustum_y, near_z, frame_far_z);
     const float *radii = m->node_r;
     float grown[ANIM_MAX_NODES];
-    if (draw_ctx.jig_on) {   /* CHEST MOTION: the chest's vertices leave their node's sphere by up to the spring's cap */
+    if (draw_ctx.jig_on || draw_ctx.body_on) {   /* CHEST / BODY MOTION: the chest's vertices leave their node's sphere by up to the spring's cap */
         for (unsigned i = 0; i < m->nodes && i < ANIM_MAX_NODES; i++) grown[i] = m->node_r[i] + draw_ctx.jig_pad;
         radii = grown;
     }
@@ -7036,6 +7053,52 @@ static void screen_feather_part(const uint8_t *src, const uint16_t *idx, uint32_
     }
 }
 
+/* Sparse body channel: same posed displacement in base, glass/reflection and
+ * detail passes. No shadow-mesh walk calls this; its caster remains unjiggled. */
+static __attribute__((noinline)) void body_part_vertices(const model_t *m, const uint8_t *part, const uint8_t *src, uint32_t nv) {
+    const draw_ctx_t *c = &draw_ctx;
+    if (!c->body_on) return;
+    const body_weights_t w = body_weights(m->data, m->data_bytes, part, nv);
+    if (!w.count) return;
+    const float *e = c->node[c->skinned ? BODY_HEAD_NODE : 0].elem;
+    const shz_vec3_t ax = shz_vec3_init(e[0],e[1],e[2]);
+    const shz_vec3_t ay = shz_vec3_init(e[3],e[4],e[5]);
+    const shz_vec3_t az = shz_vec3_init(e[6],e[7],e[8]);
+    const float scale2 = shz_vec3_dot(ay,ay);
+    const float head_inv = scale2 > 1e-12f ? shz_invf(scale2) : 0.0f;
+    for (unsigned k = 0; k < w.count; k++) {
+        const unsigned i = w.index[k];
+        const uint8_t weight = w.weight[k];
+        const float amount = (weight & 127u) * (1.0f / 127.0f);
+        if (amount <= 0.0f) continue;
+        float *o = &xf[i * XF_STRIDE];
+        const float *bind = (const float *)(src + i * 24);
+        shz_vec3_t delta;
+        if (weight & 128u) {
+            if (scale2 <= 1e-12f) continue;
+            const shz_vec3_t q = shz_vec3_sub(shz_vec3_init(o[0],o[1],o[2]),shz_vec3_init(e[9],e[10],e[11]));
+            const float side = bind[1] >= 0.0f ? 1.0f : -1.0f;
+            const shz_vec3_t head = shz_vec3_scale(shz_vec3_init(shz_vec3_dot(q,ax),shz_vec3_dot(q,ay),shz_vec3_dot(q,az)),head_inv);
+            const float move = body_hair_guard(head,side,c->body_hair * amount);
+            delta = shz_vec3_scale(ay,side * move);
+        } else {
+            delta = shz_vec3_scale(c->body_hip[bind[1] >= 0.0f ? 0 : 1], amount);
+        }
+        const shz_vec3_t moved = shz_vec3_add(shz_vec3_init(o[0],o[1],o[2]),delta);
+        o[0] = moved.x; o[1] = moved.y; o[2] = moved.z;
+        xf_out[i] = outcode_k(o[0],o[1],o[2],frustum_x,frustum_y,GUARD*frustum_x,GUARD*frustum_y,near_z,frame_far_z);
+        if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD))) {
+            const float inv = shz_invf_fsrra(o[2]);
+            float *screen = &xf_scr[i * 4];
+            screen[0] = scr_cx + o[0] * inv * scr_sx;
+            screen[1] = scr_cy - o[1] * inv * scr_sy;
+            screen[2] = inv;
+            /* A previously clipped vertex had no packed colour. */
+            xf_argb[i] = pack_rgb((uint32_t)draw_alpha << 24,o[5],o[6],o[7]);
+        }
+    }
+}
+
 static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cull, const pvr_poly_hdr_t *receiver_header) {
     uint32_t first_vertex, vertex_count, first_index, index_count;
     uint16_t part_flags;
@@ -7097,6 +7160,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             else if (mode == PV_LIT) part_vertices(m, src, vertex_count, 0, PV_LIT, 0, 0, 0, 0, 0, 0);
             else part_vertices(m, src, vertex_count, 0, PV_LIT_FLASH, 0, 0, 0, 0, 0, 0);
         }
+        body_part_vertices(m, part, src, vertex_count);
         if (dyn_obj.count && mode != PV_FLAT) dyn_part_vertices(m, src, vertex_count);   /* OBJECT LIGHTING value 2: the object's dynamic lights */
         if (draw_cc && mode != PV_FLAT) cc_part_vertices(src, vertex_count, draw_cc);   /* step 1: the change colour over the lit colour */
         if (head_ss.on && mode != PV_FLAT) head_ss_part_vertices(m, src, vertex_count);   /* experimental soft head self-shadow of a volume hero */
@@ -7195,6 +7259,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             xf_argb[i] = pack_rgb(alpha, r, g, b);
         }
     }
+    if (detail_mode) body_part_vertices(m, part, src, vertex_count);
     if (detail_mode && m->ta && vertex_count) {   /* the detail layer follows the animated base uv (texanim_detail_uv) */
         texanim_xf_t ta_xf;
         const texanim_rec_t *ta_rec = texanim_part(m, part, &ta_xf);
@@ -7376,31 +7441,73 @@ static void placement_matrix(const placement_t *pl, anim_mat_t *place) {
  * One state per placement (a small pool: she is one or two placements). Driven by the pose of her spine1 node in world space (the placement matrix times
  * the node's skin), so the camera, orbiting or cutting, never moves it. The clock is texanim_ms, the frame time without the pause menu: paused, no time
  * passes and the spring stays where it is. Called by draw_models (and the gallery) before build_ctx; leaves jig_pending set when the placement's
- * vertices have to move. `skin` NULL (no pose): nothing moves and the spring is cleared. */
+ * vertices have to move. `skin` NULL (bind pose): placement movement still drives it. */
 #if CORTANA_JIGGLE
 #define JIG_POOL 4
 #define JIG_REST 0.00005f   /* model units (about 0.1 px in the viewer): under this the springs count as settled and the vertex pass is not taken */
-static struct { int key; jig_state_t st; } jig_pool[JIG_POOL];   /* key: placement index + 1, 0 free */
+typedef struct { jig_state_t st, hip; body_hair_t hair; uint32_t generation; } jig_slot_t;
+static jig_slot_t jig_pool[JIG_POOL];
+static body_budget_t jig_budget;
 static jig_state_t *jig_state_of(int index) {
-    int victim = 0;
-    for (int i = 0; i < JIG_POOL; i++)
-        if (jig_pool[i].key == index + 1) return &jig_pool[i].st;
-    for (int i = 0; i < JIG_POOL; i++) {   /* not there: a free slot, else the one least recently stepped */
-        if (!jig_pool[i].key) { victim = i; break; }
-        if (jig_pool[i].st.ms < jig_pool[victim].st.ms) victim = i;
+    for (unsigned i = 0; i < JIG_POOL; i++) {
+        const struct body_admission *a = &jig_budget.slot[i];
+        if (a->key != index + 1) continue;
+        if (jig_pool[i].generation != a->generation) {
+            jig_reset(&jig_pool[i].st); jig_reset(&jig_pool[i].hip);
+            body_hair_reset(&jig_pool[i].hair);
+            jig_pool[i].generation = a->generation;
+        }
+        return &jig_pool[i].st;
     }
-    jig_pool[victim].key = index + 1;
-    jig_reset(&jig_pool[victim].st);
-    return &jig_pool[victim].st;
+    return NULL;   /* all four slots can be retiring; incoming waits for fade */
 }
+static void jig_schedule(const int *keys, unsigned count) { body_budget_select(&jig_budget,keys,count,texanim_ms); }
 /* AGE live (the viewer panel row MODEL > AGE, video_apply_options): 0 off, 1..99. */
 static void jig_set_age(int age) { chest_age = age < 0 ? 0 : age > JIG_AGE_MAX ? JIG_AGE_MAX : age; }
 /* DREAMCAST MAGIC: gain and soft limit times this (JIG_VIEWER_SCALE on entering the viewer, 1 on leaving it); the turn gain stays. */
 static void jig_set_viewer_scale(float scale) { jig_viewer_scale = scale < 0.0f ? 0.0f : scale > 1.0f ? 1.0f : scale; }
-static void jig_prepare(const model_t *m, const placement_t *pl, int index, const anim_mat_t *skin) {
-    jig_pending = 0;
+static void body_anchor(const placement_t *pl, const float *skin, shz_vec3_t bind, float anchor[3], float rot[9]) {
+    shz_xmtrx_load_3x4((const shz_mat3x4_t *)skin);
+    const shz_vec3_t a = shz_xmtrx_transform_point3(bind);
+    for (int i = 0; i < 3; i++) {
+        const shz_vec3_t row = shz_vec3_init(pl->r[i*3],pl->r[i*3+1],pl->r[i*3+2]);
+        anchor[i] = pl->pos[i] + pl->scale * shz_vec3_dot(row,a);
+        for (int k = 0; k < 3; k++)
+            rot[i*3+k] = shz_vec3_dot(row,shz_vec3_init(skin[k*3],skin[k*3+1],skin[k*3+2]));
+    }
+}
+static void body_prepare(jig_state_t *chest, const model_t *m, const placement_t *pl, const anim_mat_t *skin, const jig_params_t *params, float dist2) {
+    if (m->nodes <= BODY_HEAD_NODE || pl->corpse) return;
+    jig_slot_t *slot = NULL;
+    unsigned slot_id = 0;
+    for (unsigned i = 0; i < JIG_POOL; i++) if (&jig_pool[i].st == chest) { slot = &jig_pool[i]; slot_id = i; }
+    if (!slot) return;
+    if (chest_age <= 0) { jig_reset(&slot->hip); body_hair_reset(&slot->hair); return; }
+    static const float bind[12] __attribute__((aligned(16))) = {1,0,0,0,1,0,0,0,1,0,0,0};
+    const float *pelvis = skin ? skin[BODY_HIP_NODE].elem : bind;
+    const float *head = skin ? skin[BODY_HEAD_NODE].elem : bind;
+    float p[3], r[9];
+    body_anchor(pl,pelvis,shz_vec3_init(BODY_HIP_X,0,BODY_HIP_Z),p,r);
+    jig_params_t hp = *params; hp.gain *= BODY_HIP_GAIN; hp.limit *= 0.5f;
+    if (jig_budget.slot[slot_id].wanted) body_hip_step(&slot->hip,p,r,shz_fabsf(pl->scale),texanim_ms,&hp);
+    else slot->hip.limit = hp.limit * JIG_CHEST_W;
+    body_anchor(pl,head,shz_vec3_init(BODY_FACE_X,0,BODY_FACE_Z),p,r);
+    const float hair_limit = BODY_HAIR_CAP * shz_fminf(shz_divf(params->limit,JIG_L99),1.0f);
+    if (jig_budget.slot[slot_id].wanted) body_hair_step(&slot->hair,p,r,shz_fabsf(pl->scale),texanim_ms,params->gain * 0.10f,hair_limit);
+    const float fade = jig_budget.slot[slot_id].mix * shz_smoothstepf((BODY_RANGE - shz_sqrtf(dist2)),0.0f,1.0f);
+    shz_xmtrx_load_3x4((const shz_mat3x4_t *)pelvis);
+    body_hip_ms[0] = shz_vec3_scale(shz_xmtrx_transform_vec3(body_hip_offset(&slot->hip,0)),fade);
+    body_hip_ms[1] = shz_vec3_scale(shz_xmtrx_transform_vec3(body_hip_offset(&slot->hip,1)),fade);
+    body_hair_ms = shz_fminf(slot->hair.x,hair_limit) * fade;
+    body_pending = jig_amount(&slot->hip) > JIG_REST || body_hair_ms > 0.0000001f;
+}
+static void jig_prepare(const model_t *m, const placement_t *pl, int index, const anim_mat_t *skin, float dist2) {
+    jig_pending = body_pending = 0;
     if (!m->cortana || m->nodes <= JIG_CHEST_NODE) return;
+    if (dist2 >= BODY_RANGE * BODY_RANGE || pl->corpse) return;
     jig_state_t *st = jig_state_of(index);
+    if (!st) return;
+    if (chest_age <= 0) { const jig_params_t zero = {0}; body_prepare(st,m,pl,skin,&zero,dist2); }
     if (chest_age <= 0) { jig_reset(st); return; }
     /* the chest node's pose; no skin (the bind pose: the viewer with no clip) is the identity, so the placement's own moves and turns still drive it */
     static const float bind[12] = { 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 };
@@ -7416,17 +7523,25 @@ static void jig_prepare(const model_t *m, const placement_t *pl, int index, cons
     jig_params_t jp = jig_age_params(chest_age);
     jp.gain *= jig_viewer_scale;
     jp.limit *= jig_viewer_scale;
-    jig_step(st, anchor, rot, pl->scale < 0.0f ? -pl->scale : pl->scale, texanim_ms, &jp);
+    unsigned slot_id = 0;
+    for (unsigned i = 0; i < JIG_POOL; i++) if (&jig_pool[i].st == st) slot_id = i;
+    if (jig_budget.slot[slot_id].wanted)
+        jig_step(st, anchor, rot, pl->scale < 0.0f ? -pl->scale : pl->scale, texanim_ms, &jp);
+    else st->limit = jp.limit * JIG_CHEST_W;
+    body_prepare(st,m,pl,skin,&jp,dist2);
     if (jig_amount(st) <= JIG_REST) return;
     for (int k = 0; k < 2; k++) {
         float off[3];
         jig_offset_model(st, k, off);   /* the chest frame's axes are the bind axes carried by the pose */
         for (int i = 0; i < 3; i++) jig_ms[k][i] = S[i] * off[0] + S[3 + i] * off[1] + S[6 + i] * off[2];
     }
+    const float mix = jig_budget.slot[slot_id].mix * shz_smoothstepf(BODY_RANGE - shz_sqrtf(dist2),0.0f,1.0f);
+    if (mix < 1.0f) for (int k = 0; k < 2; k++) for (int i = 0; i < 3; i++) jig_ms[k][i] *= mix;
     jig_pending = 1;
 }
 #else
-static void jig_prepare(const model_t *m, const placement_t *pl, int index, const anim_mat_t *skin) { (void)m; (void)pl; (void)index; (void)skin; jig_pending = 0; }
+static void jig_prepare(const model_t *m, const placement_t *pl, int index, const anim_mat_t *skin, float dist2) { (void)m; (void)pl; (void)index; (void)skin; (void)dist2; jig_pending = body_pending = 0; }
+static void jig_schedule(const int *keys, unsigned count) { (void)keys; (void)count; }
 static void jig_set_age(int age) { (void)age; }
 static void jig_set_viewer_scale(float scale) { (void)scale; }
 #endif
@@ -9237,6 +9352,14 @@ static void draw_models(int translucent) {
         placement_order[n++].i = (uint16_t)k;
     }
     qsort(placement_order, n, sizeof(chunk_key_t), chunk_key_cmp);
+    int jig_keys[BODY_PLACEMENTS]; unsigned jig_count = 0;
+    for (unsigned j = 0; j < n && jig_count < BODY_PLACEMENTS; j++) {
+        const placement_t *p = &placements[placement_order[j].i];
+        if (!models[p->model].cortana || p->corpse || placement_order[j].d >= BODY_RANGE*BODY_RANGE) continue;
+        jig_keys[jig_count++] = (int)placement_order[j].i + 1;
+    }
+    if (translucent) jig_schedule(jig_keys,jig_count);   /* Stage C: H2 Cortana is additive */
+
     /* Reserve submission for Halo and soldiers before nearer props spend the list.
      * PVR depth still resolves ship/ring occlusion normally. */
     uint32_t priority = 0;
@@ -9440,7 +9563,7 @@ static void draw_models(int translucent) {
          * Dreamcast departure (CPU, VRAM): matcap.h. */
         draw_veh_matcap = pl->vehicle && m->has_env && vehicle_refl == VIDEO_REFL_BASIC && (int)pl->vehicle - 1 == player_vehicle;
         draw_matcap = (m->has_sheen && armour_refl >= VIDEO_REFL_MEDIUM && (!translucent || mc_mark)) || draw_veh_matcap;   /* the enemy matcap: Balanced and up (ARMOUR REFLECTIONS MEDIUM / FULL), drawn only over a near mesh the opaque pass marked */
-        jig_prepare(m, pl, placement_order[k].i, posed ? skin : NULL);   /* CHEST MOTION: Cortana's spring, read by the build_ctx below */
+        jig_prepare(m, pl, placement_order[k].i, posed ? skin : NULL, dist2);   /* CHEST MOTION: Cortana's spring, read by the build_ctx below */
         build_ctx(m, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);
         dyn_object_prepare(m, pl, placement_order[k].i);   /* its dynamic lights (OBJECT LIGHTING value 2), count 0 otherwise */
         if (!translucent && shadow_fairy && fairy_count < FAIRY_CAPTURES && m->character && !pl->corpse && !pl->vehicle && shadow_caster(m, pl) && !pl->seated &&
@@ -20176,7 +20299,8 @@ static void gallery_model_pass(int translucent) {
         }
         cc_colour.m = m;
     }
-    jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL);   /* CHEST MOTION: Cortana's spring follows the clip's skin (paused: it settles, the skin is the same); the bind pose leaves it at rest */
+    const int jig_key = 1; jig_schedule(&jig_key, m->cortana && !pl->corpse && dist2 < BODY_RANGE*BODY_RANGE ? 1 : 0);
+    jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL, dist2);   /* CHEST MOTION: Cortana's spring follows the clip's skin (paused: it settles, the skin is the same); the bind pose leaves it at rest */
     objlight_lighting_t key_fill;
     if (GALLERY_LIGHTS_USE_KEY(gallery_lights)) {   /* two fixed world lights + ambient (gallery_ui.h LIGHTS): the model's placement turns under them */
         float k[3];
