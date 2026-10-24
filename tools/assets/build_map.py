@@ -39,7 +39,7 @@ T = "tools/assets/"
 # OpenCE main/main.c:712 scenario_paths, and the release disc of each (docs/MAPS.md)
 MAPS = {"a10": 1, "a30": 1, "a50": 1, "b30": 1, "b40": 1, "c10": 2, "c20": 2, "c40": 2, "d20": 2, "d40": 2}
 CAMPAIGN = {"a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"}   # compiled campaigns (campaign_maps/): scripts, AI, checkpoints. map.bin flag alpha 0, src/map.c alpha 0
-CREDITS_RATE = 22050   # credits.dcm sample rate: 44100 (the movie's rate) is the quality option, off until the user says: 15.4 -> 30.9 MB on disc 2 (docs/AUDIO.md)
+CREDITS_RATE = 44100   # credits.dcm sample rate: the movie's own rate, the user's call 2026-10-23 ("credits go"); 22050 was 15.4 MB, 44100 is 30.9 MB in each disc root (docs/AUDIO.md)
 CREDITS_MAP = "d40"   # past it main_roll_credits (OpenCE main.c:1923): audio/credits.dcm (export_credits_audio.py) is built with this map and staged to the ROOT of every disc (stage_credits)
 PREVIEW_MARKER = "vehicle_preview.flag"   # DC_VEHICLE_PREVIEW=1 at staging time; src/level.c vehicle_defs_load
 BUILT_BY_A10 = {"a10"}      # build_a10.py builds and stages these (dialogue, music, cinematics, the editor profile)

@@ -106,8 +106,8 @@ class FileFormatTests(unittest.TestCase):
         self.assertEqual(struct.unpack("<4sIII", eca.dcm1(pcm, 44100)[:16]), (b"DCM1", 44100, 0, 12))
         sys.path.insert(0, str(ROOT / "tools/assets"))
         import build_map
-        self.assertEqual(build_map.CREDITS_RATE, 22050)
-        self.assertEqual(build_map.steps("d40")["credits-audio"][-2:], ["--rate", "22050"])
+        self.assertEqual(build_map.CREDITS_RATE, 44100)   # full quality, the user's call 2026-10-23 (the tool's own default stays 22050)
+        self.assertEqual(build_map.steps("d40")["credits-audio"][-2:], ["--rate", "44100"])
 
 
 class SourceTests(unittest.TestCase):
