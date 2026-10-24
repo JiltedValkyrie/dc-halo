@@ -6,7 +6,7 @@ what did not. Numbers are the user's Demul/hardware reports; the agent never boo
 ## Cutscene crew fidelity (2026-10-23)
 
 - Confirmed OpenCE behavior: `OpenCE/source/render/render_objects.c:object_get_level_of_detail_pixels` gives a cinematic `object_movie_star` `REAL_MAX`; `OpenCE/source/models/models.c:render_model` then selects geometry by its `detail_cutoff_pixels` ladder.
-- Dreamcast adaptation: normal non-hero character detail is one load-latched blob (`models.pak`, `models_b.pak`, or `models_f.pak`) for 16 MB RAM, rather than all OpenCE LODs every frame. `convert_models.py` now stores the hand-cut Halo high geometry as two extra near rows only in `characters\\marine_armored\\marine_armored`; `level.c` selects it only for campaign Johnson (variant 100) or his fixed d40 model during a cutscene. Gameplay remains the selected character tier.
+- Dreamcast adaptation: normal non-hero character detail is one load-latched blob (`models.pak`, `models_b.pak`, or `models_f.pak`) for 16 MB RAM, rather than all OpenCE LODs every frame. `convert_models.py` now stores the hand-cut Halo MEDIUM geometry (her cap 2026-10-23: "cap him at medium"; high was too heavy for a30's heap; drawn from Balanced up, Performance keeps its low) as two extra near rows only in `characters\\marine_armored\\marine_armored`; `level.c` selects it only for campaign Johnson (variant 100) or his fixed d40 model during a cutscene. Gameplay remains the selected character tier.
 - `convert_bitmaps.py` keeps Keyes' head/body and Johnson's body base maps up to 256 px. Their authored 128 px face/eye maps remain 128 px: resampling would add blur, not source detail.
 
 ## Boot ladder
