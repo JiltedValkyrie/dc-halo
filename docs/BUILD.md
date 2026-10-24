@@ -84,6 +84,10 @@ The disc build also writes a load-order sort file next to the image (`<image>.so
 every staged file once, each map's files in the order the game reads them. `DISC_SORT=0` (environment or `make ... DISC_SORT=0`) builds in mkdcdisc's own
 order. Docs: [plans/DISC_LOAD_PLAN.md](plans/DISC_LOAD_PLAN.md) D2.
 
+Every image carries the fixed disc serial `HALODCE001` (mkdcdisc `-s`). mkdcdisc's default serial is `IND-` plus a hash of the boot binary, and
+Flycast's per-game VMU is keyed on the serial: without the fixed one every build (and each disc) got a new, empty VMU, so settings and the campaign save
+seemed to vanish.
+
 Host checks: `python -m unittest discover -s tests -v`. The Python suites also compile
 and run the C tests (`tests/*_test.c`) with the host `gcc`, so MinGW `gcc` must be on `PATH`;
 the editor suites need `QT_QPA_PLATFORM=offscreen`. Most tests use synthetic data; some
