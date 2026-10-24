@@ -10,6 +10,7 @@
 #include "hud_game.h"
 #include "campaign.h"
 #include "hud_layout.h"
+#include "hud_scope.h"
 #include "hud_sound.h"
 #include "hud_sensor.h"
 #include "controls.h"
@@ -1058,6 +1059,31 @@ static void draw_screen_effects(int now) {
     }
 }
 
+/* The sniper scope picture (hud_scope.h): primitives only, no texture. OpenCE's screen effect (interface.c interface_draw_screen :567) runs when the
+ * player is zoomed with a weapon that has one; the sniper's is the one drawn (the pistol's round-spot mask is not: docs/HUD.md "Scope picture").
+ * The green is the integrated night vision, active zoomed with the sniper (level.c, units.c:2432). Drawn under the crosshairs and the rest of the HUD. */
+static void draw_scope(float full_x0, float full_x1, int night_vision) {
+    static hud_scope_t geo;
+    static float built_x0, built_x1;
+    static int built;
+    if (!built || built_x0 != full_x0 || built_x1 != full_x1) {
+        hud_scope_build(&geo, full_x0, full_x1);
+        built_x0 = full_x0; built_x1 = full_x1; built = 1;
+    }
+    const hud_scope_tri_t *lists[3] = { geo.outside, geo.outline, geo.fill };
+    const int counts[3] = { HUD_SCOPE_OUTSIDE_TRIS, HUD_SCOPE_OUTLINE_TRIS, night_vision ? HUD_SCOPE_FILL_TRIS : 0 };
+    const uint32_t colours[3] = { HUD_SCOPE_DIM_ARGB, HUD_SCOPE_OUTLINE_ARGB, HUD_SCOPE_GREEN_ARGB };
+    for (int l = 0; l < 3; l++) {
+        if (!counts[l]) continue;
+        pvr_prim((void *)blend_header(), sizeof(pvr_poly_hdr_t));   /* one header per list: the TA keeps its state across strips */
+        for (int i = 0; i < counts[l]; i++) {
+            float x[4] = { lists[l][i].x[0], lists[l][i].x[1], lists[l][i].x[2], lists[l][i].x[2] };   /* a strip of 4: the 4th repeats the 3rd, a degenerate second triangle */
+            float y[4] = { lists[l][i].y[0], lists[l][i].y[1], lists[l][i].y[2], lists[l][i].y[2] };
+            quad_verts(x, y, 0, 0, 0, 0, colours[l], colours[l]);
+        }
+    }
+}
+
 static void hud_game_frame_inner(const hud_frame_t *f);
 
 void hud_game_timer(int ticks, int flash, int time_up, int corner, int x, int y, int reference, int now) {
@@ -1163,6 +1189,10 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
 
     prof_lap(HUD_PROF_UPDATE);
     if (!f->visible || (f->hide & HUD_PIECE_ALL)) { if (!messages_early) draw_messages(now); return; }   /* hud.c:1433, messaging runs either way (:1457) */
+    if (f->weapon_kind == WPN_SNIPER && f->zoom_level >= 0) {   /* the scope picture, under the crosshairs */
+        const float half = 320.0f + hud_off / hud_scale_x;
+        draw_scope(320.0f - half / squeeze, 320.0f + half / squeeze, 1);
+    }
     if (wphi != HUD_NONE) {
         if (!(f->hide & HUD_PIECE_CROSSHAIR)) hud_crosshairs_draw(&state, &sink, wphi, &weapon_state, now);
         hud_weapon_render(&state, &sink, wphi, &weapon_state, now, digits_tag);
