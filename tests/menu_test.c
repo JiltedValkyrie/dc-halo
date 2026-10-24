@@ -77,9 +77,11 @@ int main(void) {
     tap(&m, INPUT_RIGHT);
     assert(m.debug_info == 3);   /* ASSETS: the per model list */
     tap(&m, INPUT_RIGHT);
+    assert(m.debug_info == DEBUG_INFO_FOGGY);   /* FOGGY: Foggy Hill tubes and times only */
+    tap(&m, INPUT_RIGHT);
     assert(m.debug_info == 0);
     tap(&m, INPUT_LEFT);
-    assert(m.debug_info == 3);
+    assert(m.debug_info == DEBUG_INFO_FOGGY);
     tap(&m, INPUT_DOWN);
     tap(&m, INPUT_ACCEPT);
     assert(m.god_mode && m.dirty);          /* session GOD MODE toggle */

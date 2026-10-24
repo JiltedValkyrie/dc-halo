@@ -222,10 +222,13 @@ extern const video_preset_t video_presets[VIDEO_PRESETS];   /* performance, bala
 int video_preset_of(const video_t *video);   /* 0..VIDEO_PRESETS-1, or VIDEO_PRESET_CUSTOM */
 void video_apply_preset(video_t *video, int preset);
 
+#define DEBUG_INFO_FOGGY 4   /* the Foggy Hill shadow screen: tubes and times, nothing else */
+#define DEBUG_INFO_TIERS 5   /* OFF, SIMPLE, VERBOSE, ASSETS, FOGGY */
+
 typedef struct {
     menu_page_t page;
     int main_row, settings_row, controls_row, video_row, video_tab, campaign_row;   /* video_row: the row within the video_tab */
-    int pause_row, debug_info, god_mode; /* diagnostics persistent; god mode is session-only */
+    int pause_row, debug_info, god_mode; /* diagnostics persistent; god mode is session-only. debug_info: 0 off, 1 simple, 2 verbose, 3 assets, 4 Foggy Hill */
     int vmu_screen[VMU_SLOTS], vmu_row;  /* VMU SCREENS: the screens persistent, the cursor session only */
     int remap_row, remap_slot;      /* REMAP page cursor */
     int remap_capture;              /* 1: waiting for the next input to bind (main.c / level.c read the devices) */

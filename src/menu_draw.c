@@ -234,9 +234,9 @@ static void footer(const page_t *p, const mw_hint_t *hints, int count, const cha
     if (version_w) mw_text_right(s, MW_FONT_SMALL, CARD_R, 454, info->version, MW_FAINT, 100);
 }
 
-static const char *debug_name(int v) { return v == 3 ? "ASSETS" : v == 2 ? "VERBOSE" : v ? "SIMPLE" : "OFF"; }
+static const char *debug_name(int v) { return v == DEBUG_INFO_FOGGY ? "FOGGY" : v == 3 ? "ASSETS" : v == 2 ? "VERBOSE" : v ? "SIMPLE" : "OFF"; }
 static const char *const on_off[2] = { "OFF", "ON" };
-static const char *const debug_options[4] = { "OFF", "SIMPLE", "VERBOSE", "ASSETS" };
+static const char *const debug_options[DEBUG_INFO_TIERS] = { "OFF", "SIMPLE", "VERBOSE", "ASSETS", "FOGGY" };
 static const char *const difficulty_names[4] = { "EASY", "NORMAL", "HEROIC", "LEGENDARY" };
 static const mw_hint_t hints_select[2] = { { MW_BTN_A, "SELECT" }, { MW_BTN_B, "BACK" } };
 static const mw_hint_t hints_adjust[2] = { { MW_BTN_LEFTRIGHT, "ADJUST" }, { MW_BTN_B, "BACK" } };
@@ -423,7 +423,7 @@ static void page_pause(page_t *p, const menu_t *m) {
     card_t c = { 0 };
     c.name = labels[m->pause_row];
     c.note = notes[m->pause_row];
-    if (m->pause_row == 3) { c.value = debug_name(m->debug_info); c.adjustable = 1; c.options = debug_options; c.option_count = 4; c.option_current = m->debug_info; }
+    if (m->pause_row == 3) { c.value = debug_name(m->debug_info); c.adjustable = 1; c.options = debug_options; c.option_count = DEBUG_INFO_TIERS; c.option_current = m->debug_info; }
     if (m->objective[0]) { c.extra_title = "OBJECTIVE"; c.extra = m->objective; }
     card_draw(p, &c);
     footer(p, hints_pause, 2, NULL, 1);
@@ -433,7 +433,7 @@ static void page_settings(page_t *p, const menu_t *m) {
     static const char *const labels[SETTINGS_ROWS] = { "MUSIC", "MUSIC VOLUME", "MENU SOUNDS", "DEBUG INFO", "GOD MODE", "VMU SCREENS", "RESTORE DEFAULTS" };
     static const char *const notes[SETTINGS_ROWS] = {
         "Menu and level music.", "How loud the music plays, 0 to 100 percent.", "The cursor and button sounds.",
-        "SIMPLE: frame rate. VERBOSE: timing rows. ASSETS: every model's vertices and triangles.",
+        "SIMPLE: frame rate. VERBOSE: timing rows. ASSETS: every model's vertices and triangles. FOGGY: Foggy Hill shadow times only.",
         "The Chief takes no damage. Not saved: it resets when you quit.", "What each controller's VMU shows during a level.", "Music, sounds, debug info and VMU screens."
     };
     char volume[16];
@@ -448,7 +448,7 @@ static void page_settings(page_t *p, const menu_t *m) {
     c.note = notes[m->settings_row];
     const int r = m->settings_row;
     if (r == 0 || r == 2 || r == 4) { c.options = on_off; c.option_count = 2; c.option_current = r == 0 ? !!m->music_enabled : r == 2 ? !!m->effects_enabled : !!m->god_mode; }
-    if (r == 3) { c.options = debug_options; c.option_count = 4; c.option_current = m->debug_info; }
+    if (r == 3) { c.options = debug_options; c.option_count = DEBUG_INFO_TIERS; c.option_current = m->debug_info; }
     c.status = p->info->saved_ok ? "Saved to VMU." : "No VMU: settings not saved.";
     card_draw(p, &c);
     footer(p, hints_adjust, 2, NULL, 0);

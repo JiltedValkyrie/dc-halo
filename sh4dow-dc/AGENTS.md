@@ -1,0 +1,39 @@
+# SH4DOW-DC for other games
+
+This folder is a package you can copy. Halo: Dreamcast Evolved still shades with `head_ss_prepare` and `head_ss_part_vertices` in `src/level.c`. Do not point the game at this folder, and do not retune one copy and leave the other behind, until someone chooses to switch.
+
+## Files
+
+- `include/sh4dow_dc.h` is the API.
+- `src/sh4dow_dc.c` is the implementation.
+- `README.md` is the explanation. The shipped numbers and what raising them does live there. Do not paste that table into this file.
+
+There is no `.s` file. On the Dreamcast the dots, the cross, the square root, and the smoothstep are inline SH-4 asm inside [SH4ZAM](https://github.com/gyrovorbis/sh4zam) (`FIPR`, `FSRRA`). Compile `sh4dow_dc.c` without `SH4DOW_DC_NO_SH4ZAM` and link SH4ZAM. Keep Falco Girgis's MIT notice with SH4ZAM.
+
+`SH4DOW_DC_NO_SH4ZAM` compiles the same steps as plain C for a host tool or a game that does not ship SH4ZAM. That path does not need the SH4ZAM credit.
+
+## Call order
+
+1. Pose the skeleton.
+2. Light the vertices. This multiply only dims a color that already exists.
+3. Fill one `sh4dow_limb_t` per limb you want to cast. Position and radius are in the same space as the vertices. Radius is already scaled.
+4. `sh4dow_prepare` once per character per frame. `direction` is the way the shadow falls, away from the light, in that same space. It does not need to be unit length. Straight down is `(0, 0, -1)` when Z is up and `(0, -1, 0)` when Y is up.
+5. `sh4dow_shade` on the vertices you are about to draw. Then pack the color for the GPU yourself. There is no second draw and no video memory.
+
+`xyz_stride` and `rgb_stride` are byte steps. A packed `float[3]` uses 12. A bone inside a vertex struct uses `sizeof` that struct as `bone_stride`. Pass `bone0 == NULL` to turn the first-bone skip off.
+
+## Limbs
+
+Up to `SH4DOW_COLUMN_MAX` (32). The Dreamcast game spends 14, on at most six characters. Both caps are budgets, not part of the math.
+
+Flag the head with `SH4DOW_LIMB_HEAD` and the neck with `SH4DOW_LIMB_NECK` when you want the chin rule. The head column then starts at the neck: `neck` centre plus `collar` neck radii along the light. If that start would fall on the lit side of the head, it starts one head radius along the light instead. No neck flag does that same head-radius start. A limb with neither flag starts at its joint.
+
+`bone` is the vertex's first bone, not its second. A column skips vertices whose first bone equals `bone`. Other columns still shade those vertices, so the limb still goes dark. `SH4DOW_BONE_NONE` (`255`) skips nobody.
+
+The Halo hero skeleton uses first-bone 12 for the head, 9 for the neck, 6 for the torso, 13 and 14 for the arms. Those numbers belong to that skeleton. Other characters in that game do not use the chin rule: leave the flags off and the columns start at the joints.
+
+## Leave out
+
+Do not add a shadow-map pass, a modifier volume, a floor blob, or a tint toward another palette. Those are other shadows. This multiply is grey: `rgb *= 1 - dark * strength`, and the darkest column wins.
+
+If the shade points at the light, flip `direction`. If a column is the wrong size, the radius is not in vertex space.

@@ -764,8 +764,9 @@ static int walk_mode = 1, show_stats = 0;   /* walk is the normal game; fly is a
  * render the baked colours unchanged. */
 static inline int flash_active(void) { return campaign_mode && walk_mode && !cinema_mode && !space_exterior; }
 static int loading_textures;
-void level_set_debug_info(int level) { show_stats=level<0?0:level>3?3:level; }   /* 0 off, 1 simple, 2 verbose, 3 assets (the per model list, asset_stats.h) */
+void level_set_debug_info(int level) { show_stats=level<0?0:level>=DEBUG_INFO_TIERS?DEBUG_INFO_TIERS-1:level; }   /* 0 off, 1 simple, 2 verbose, 3 assets, 4 Foggy Hill */
 #define STATS_ASSETS 3
+#define STATS_FOGGY DEBUG_INFO_FOGGY
 static asset_stats_t asset_stats;   /* ASSETS tier: the models drawn this frame, cleared by frame_counters_reset, filled only while show_stats == STATS_ASSETS */
 static uint32_t frame_triangles, frame_vertices, visible_clusters;
 static float fps_shown;
@@ -6757,11 +6758,18 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
 typedef struct { float lt, lu, lw, from, r, inner, outer, outer2, top; uint8_t node; } head_ss_limb_t;
 static struct { int on, count; float dir[3], u[3], w[3]; head_ss_limb_t l[HEAD_SS_MAX]; } head_ss;
 static uint32_t prof_soft_us, soft_us_f;   /* VERBOSE: head_ss_part_vertices' cost (the soft limbs) */
+static uint32_t foggy_prep_us, foggy_prep_f, foggy_floor_us, foggy_floor_f;   /* FOGGY tier: prepare the tubes, draw the floor blobs and cones */
+static unsigned foggy_tubes, foggy_chars, foggy_verts, foggy_blobs, foggy_cones;
+static unsigned foggy_tubes_f, foggy_chars_f, foggy_verts_f, foggy_blobs_f, foggy_cones_f;
+static void foggy_lap(uint32_t *slot, uint64_t t0) {
+    if (t0) *slot += (uint32_t)(timer_us_gettime64() - t0);
+}
 static void dir_to_camera(const float d[3], float out[3]);
 /* light_dir: the room's shadow vector (world) for OBJECT SHADOWS value 3, NULL: straight down. */
 static void head_ss_prepare(const model_t *m, const placement_t *pl, uint32_t placement, const float *light_dir) {
+    const uint64_t ft = show_stats == STATS_FOGGY ? timer_us_gettime64() : 0;
     head_ss.on = head_ss.count = 0;
-    if (!draw_ctx.skinned || !m->nodes || !m->node_r || !m->node_c) return;
+    if (!draw_ctx.skinned || !m->nodes || !m->node_r || !m->node_c) { foggy_lap(&foggy_prep_us, ft); return; }
     const int hero = (m->chief || m->shadow_hero) && m->nodes > 14;   /* the three heroes' tags share the skeleton sv_four_limbs indexes */
     const unsigned want = shadow_soft_limbs >= 2 ? HEAD_SS_MAX : SV_HERO_LIMBS;
     uint8_t pick[HEAD_SS_MAX + SV_HERO_LIMBS];
@@ -6781,7 +6789,7 @@ static void head_ss_prepare(const model_t *m, const placement_t *pl, uint32_t pl
         }
         if (total <= want) { count = total; break; }
     }
-    if (!count) return;
+    if (!count) { foggy_lap(&foggy_prep_us, ft); return; }
     float dir[3] = { 0.0f, 0.0f, -1.0f };
     if (light_dir) for (int a = 0; a < 3; a++) dir[a] = light_dir[a];
     float dv[3];
@@ -6812,7 +6820,7 @@ static void head_ss_prepare(const model_t *m, const placement_t *pl, uint32_t pl
         l->r = r;
         l->top = 1.0f / (HEAD_SS_TOP * r);
     }
-    if (!head_ss.count) return;
+    if (!head_ss.count) { foggy_lap(&foggy_prep_us, ft); return; }
     if (hero) {   /* the head's column starts at the neck's base, not at the head's centre (the jaw): the neck sphere's centre + HEAD_SS_COLLAR radii, else a head radius below the head */
         head_ss_limb_t *head = NULL, *neck = NULL;
         for (int i = 0; i < head_ss.count; i++) {
@@ -6830,6 +6838,8 @@ static void head_ss_prepare(const model_t *m, const placement_t *pl, uint32_t pl
     f->placement = (uint16_t)placement;
     f->x = cam[0] + mid.x * right_axis[0] + mid.y * up_axis[0] + mid.z * fwd_axis[0];   /* view back to world: the axes are orthonormal */
     f->y = cam[1] + mid.x * right_axis[1] + mid.y * up_axis[1] + mid.z * fwd_axis[1];
+    if (show_stats == STATS_FOGGY) { foggy_tubes += (unsigned)head_ss.count; foggy_chars++; }
+    foggy_lap(&foggy_prep_us, ft);
 }
 static __attribute__((noinline)) void head_ss_part_vertices(const model_t *m, const uint8_t *src, uint32_t vertex_count) {
     const draw_ctx_t *c = &draw_ctx;
@@ -6866,6 +6876,7 @@ static __attribute__((noinline)) void head_ss_part_vertices(const model_t *m, co
             xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
     }
     if (show_stats) prof_soft_us += (uint32_t)(timer_us_gettime64() - t0);
+    if (show_stats == STATS_FOGGY) foggy_verts += vertex_count;
     (void)m;
 }
 
@@ -11352,8 +11363,9 @@ static void draw_shadows(void) {
         shadow_caster_t sc;
         const objlight_lighting_t *L;
         float intensity;
+        const uint64_t ft = (show_stats == STATS_FOGGY && shadow_fairy == 2 && !box) ? timer_us_gettime64() : 0;
         const placement_light_t *P = shadow_prepare(q, &sc, &L, &intensity);
-        if (!P) continue;
+        if (!P) { foggy_lap(&foggy_floor_us, ft); continue; }
         if (q->volume == 2) {   /* a volume hero keeps a wider, fainter blob under the hard limbs: a soft rim on the floor (user 2026-10-21) */
             for (int a = 0; a < 3; a++) { sc.axis_x[a] *= HERO_BLOB_SCALE; sc.axis_y[a] *= HERO_BLOB_SCALE; }
             intensity *= HERO_BLOB_INTENSITY;
@@ -11381,12 +11393,14 @@ static void draw_shadows(void) {
                     hdr_sent = 3;
                 }
                 shadow_send_quad(quad, shadow_argb(colour, intensity * fade));
+                if (ft) foggy_cones++;
             }
+            foggy_lap(&foggy_floor_us, ft);
             continue;
         }
         float quad[4][3];
         float fade = shadow_quad(&sc, P->hit, P->normal, P->fraction, quad);
-        if (fade <= 0.0f) continue;
+        if (fade <= 0.0f) { foggy_lap(&foggy_floor_us, ft); continue; }
         float colour[3];
         shadow_colour(L, box, colour);
         uint32_t argb = shadow_argb(colour, intensity * fade);
@@ -11398,12 +11412,14 @@ static void draw_shadows(void) {
             vx[k] = camv[0]; vy[k] = camv[1]; vz[k] = camv[2];
             if (vz[k] > near_z && vz[k] < FAR_Z) visible = 1;
         }
-        if (!visible) continue;
+        if (!visible) { foggy_lap(&foggy_floor_us, ft); continue; }
         if (hdr_sent != 1 + box) {
             pvr_prim(box ? &shadow_box_hdr : &shadow_hdr, sizeof(shadow_hdr));
             hdr_sent = 1 + box;
         }
         shadow_send_view_quad(vx, vy, vz, argb);
+        if (ft && !box) foggy_blobs++;
+        foggy_lap(&foggy_floor_us, ft);
     }
     if (shd_log) {   /* VERBOSE serial line: where a queued caster's shadow was lost (the volumes' prepare calls of this frame included) */
         unsigned vehicles = 0;
@@ -12526,6 +12542,37 @@ static void draw_assets(float y) {
     for(int i=0;i<vb_n;i++) verbose_row(vb_y[i],vb_text[i]);
 }
 
+/* FOGGY tier: Foggy Hill only. Tubes are the limb columns. Times are milliseconds. */
+static void foggy_build(float y) {
+    char line[160];
+    if (shadow_fairy != 2) {
+        vb_row(y, "FOGGY HILL off");
+        return;
+    }
+    const double tubes = (foggy_prep_f + soft_us_f) * 0.001;
+    const double floor = foggy_floor_f * 0.001;
+    vb_row(y, "FOGGY HILL");
+    snprintf(line, sizeof(line), "tubes %u  chars %u  verts %u", foggy_tubes_f, foggy_chars_f, foggy_verts_f);
+    vb_row(y + 14, line);
+    snprintf(line, sizeof(line), "ms tubes %.2f  floor %.2f  total %.2f", tubes, floor, tubes + floor);
+    vb_row(y + 28, line);
+    snprintf(line, sizeof(line), "blobs %u  cones %u", foggy_blobs_f, foggy_cones_f);
+    vb_row(y + 42, line);
+}
+
+static void draw_foggy(float y) {
+    static unsigned age = 999;
+    static float built_y = -1.0f;
+    static int built_cinema = -1;
+    if (age >= 15 || built_y != y || built_cinema != cinema_mode || vb_owner != STATS_FOGGY) {
+        age = 0; built_y = y; built_cinema = cinema_mode; vb_owner = STATS_FOGGY;
+        vb_n = 0;
+        foggy_build(y);
+    }
+    age++;
+    for (int i = 0; i < vb_n; i++) verbose_row(vb_y[i], vb_text[i]);
+}
+
 static void draw_stats(void) {
     char line[160],load[64];
     unsigned ram,vram;sys_usage(&ram,&vram);
@@ -12535,6 +12582,7 @@ static void draw_stats(void) {
              (unsigned long)frame_triangles);
     /* Under the objective in gameplay; inside the top letterbox in cutscenes. */
     float y=cinema_mode?2:94;
+    if (show_stats == STATS_FOGGY) { draw_foggy(y); return; }
     hud_small_text(19,y+1,line,0xe0000000);
     hud_small_text(18,y,line,0xffd0e8ff);
     if(cinema_mode) {
@@ -12925,6 +12973,10 @@ static void frame_counters_reset(void) {
     for(int i=0;i<5;i++) { fx_us_f[i] = prof_fx_us[i];prof_fx_us[i] = 0; }
     refl_us_f = prof_refl_us; prof_refl_us = 0;
     soft_us_f = prof_soft_us; prof_soft_us = 0;
+    foggy_prep_f = foggy_prep_us; foggy_floor_f = foggy_floor_us; foggy_prep_us = foggy_floor_us = 0;
+    foggy_tubes_f = foggy_tubes; foggy_chars_f = foggy_chars; foggy_verts_f = foggy_verts;
+    foggy_blobs_f = foggy_blobs; foggy_cones_f = foggy_cones;
+    foggy_tubes = foggy_chars = foggy_verts = foggy_blobs = foggy_cones = 0;
     ws_us_f = prof_ws_us; prof_ws_us = 0;
     prof_mod2_vertices = frame_mod2_vertices; frame_mod2_vertices = 0;   /* WORLD SERIES (HIGH): the VOL row's m2 */
     mc_wall_f = prof_mc_wall; mc_obj_f = prof_mc_obj; prof_mc_wall = prof_mc_obj = 0;
@@ -18022,7 +18074,7 @@ resident_fallback:
                 if (st->buttons & CONT_DPAD_DOWN) brightness -= 0.6f * dt;
                 if (brightness < 0.3f) brightness = 0.3f;
                 if (brightness > 3.0f) brightness = 3.0f;
-                if ((st->buttons & CONT_DPAD_LEFT) && !(previous & CONT_DPAD_LEFT)) show_stats = (show_stats + 1) % 4;
+                if ((st->buttons & CONT_DPAD_LEFT) && !(previous & CONT_DPAD_LEFT)) show_stats = (show_stats + 1) % DEBUG_INFO_TIERS;
             }
             /* world units / s: 1 wu is ~3 m. Walking is the Chief's run, about 1.6 wu/s (4.9 m/s). */
             float speed = (walk_mode ? 1.6f : st->ltrig > 64 ? 12.0f : 3.0f) * dt;
