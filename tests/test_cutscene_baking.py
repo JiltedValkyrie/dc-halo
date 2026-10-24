@@ -513,6 +513,13 @@ class BuildScriptTests(unittest.TestCase):
         self.assertIn("PROFILE_BAKED", recipe)
         self.assertIn("numpy", recipe)
 
+    def test_disc_recipe_quotes_python_for_windows_paths_with_spaces(self):
+        text = (ROOT / "Makefile").read_text()
+        rule = text[text.index("\ndisc:"):text.index("cutscene-profile-bake:", text.index("\ndisc:"))]
+        self.assertIn('"$(PYTHON)" tools/verify_build_inputs.py', rule)
+        self.assertIn('"$(PYTHON)" tools/scrub_build_identity.py', rule)
+        self.assertIn('"$(PYTHON)" tools/disc_sort.py', rule)
+
     def test_dev_image_stays_the_default_output_and_follows_dc_out(self):
         ps1 = (ROOT / "tools/build-game.ps1").read_text()
         self.assertNotIn('$env:CDI_OUT = "', ps1)   # defaulting happens in build-game.sh, after DC_OUT is converted
