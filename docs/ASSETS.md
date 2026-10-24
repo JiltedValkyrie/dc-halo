@@ -278,7 +278,7 @@ The Cortana package is the Halo 2 Cortana from the user's own Halo 2 disc, retar
    writes a 0..255 weight into the vertex pad byte (byte 15, otherwise the reflection / detail mask, which her additive parts do not have: a non-additive part
    with weights is refused) of the chest vertices of every tier, from a position rule on the bind pose: owned by the spine, spine1 or clavicle nodes, a height band
    round the bust (z 0.108 to 0.146), a width band (|y| under 0.017, a softer centre line), the front of the torso only (x from -0.004), one smooth bump that is
-   zero at the edges. 73 / 93 / 86 vertices (Performance / Balanced / Fidelity). No new bytes: her model keeps its 158,212 B, floors and RAM unchanged. The step is
+   zero at the edges. 73 / 93 / 86 vertices (Performance / Balanced / Fidelity). Chest weights alone add no bytes (158,212 B before the optional hip/hair channel below). The step is
    `apply_preferred_models` (`JIGGLE_PREFERRED`, both retail Cortanas); the build signature carries `jiggle_weights.VERSION`, so a map built before is rebuilt (only
    her blob changes) and a new mask is a VERSION bump. The runtime moves the weighted vertices by the spring's offset times weight / 255 (`level.c part_vertices`).
 Her animations stay the Halo 1 graph and a10 cinematic clips (OpenCE behaviour); only mesh, skin and texture change.
@@ -410,3 +410,16 @@ Verified by `tests/objfeat_test.c` (python: `tests/test_object_features.py`): ra
 points, widths 0.12-0.3, heights 0 and 0.2-0.5) against an independent double precision polygon oracle (slab over each polygon, cylinder per marked edge, the two vertical prisms of an edge,
 sphere and vertical cylinder per vertex, all moved by the pill height as OpenCE does): 0 disagree beyond 2 mm (float noise); the 150 queries that fill a 256 entry feature list are skipped (the
 engine drops what the oracle sees there, as OpenCE does).
+
+
+## Cortana hip and bob-tip channel (Stage C, 2026-10-24; owner/lead cosmetic exception)
+
+`body_weights.py VERSION=1` / `custom_models.build_blob(body_motion=True)` add an optional sparse channel, independently of the unchanged chest weights. `apply_preferred_models` enables it only for `JIGGLE_PREFERRED` and signs `+jig1+body1`, forcing preferred geometry refresh. No `.dcactor` hand asset is changed. PART_BODY_MOTION is bit 0x2000; part byte 36 holds the model-relative channel offset. Channel = u16 count, sorted u16 local vertex indices, one u8 weight per moving vertex, zero alignment pad when needed. Weight bit 7 selects hair, low 7 bits give weight /127. No channel on an unaffected part. Runtime validates bounds, count, alignment and indices; old/malformed channels stay still. Lifetime is the owning model blob; no separate allocation/free and no per-vertex colour/reflection byte reuse.
+
+The H2 bob is one disconnected geometry island per tier, welded by position for mask classification only: 276 / 220 / 156 vertices (Fidelity / Balanced / Performance). The rest of the head stays connected to the body or forms small eye islands. Hair ownership and measured island bounds identify the bob, even where lower tiers map all its bones to head 12. Only the lowest 35% and side tips receive a smooth weight; roots, crown, centre/fringe over the face and vertices within 2% of head height of the face mesh stay fixed. Each accepted tip's outward sweep through the full 0.4%-head-height cap is tested against actual face triangles; nearest distance must stay at least 99.8% of its bind value. A runtime posed-head slab/sphere guard rejects inward/near-face offsets. This is not a claim that every animated pose has been visually verified.
+
+Hip paint is pelvis-owned and posterior, z 0.086..0.1055 model units. Smooth height/back/centre-seam falloff plus a three-ring pelvis/thigh ownership blend keeps legs fixed; each cheek's maximum is normalized to 1. Weighted vertices: Performance 9 hips / 16 hair, Balanced 14 / 28, Fidelity 14 / 32. Chest remains 73 / 93 / 86. All old vertex and index bytes compare identical before/after.
+
+Measured isolated rebuilds: a10 tag 390, b40 tag 477, c40 tag 174, d40 tag 619, all 158,212 -> 158,586 bytes (+374 B / 0.365 KiB per loaded Cortana model; sparse channel 346 B, alignment 28 B). Other models are unchanged. Rebuild those four maps' preferred-model step (`python tools/assets/apply_preferred_models.py --map <map>`) and stage their assets normally; do not copy model packs without updating metadata/card cache handling in the build pipeline. Version signature is the rebuild gate. No new texture or VRAM use. Flood has no weights in Stage C.
+
+The changed blob CRC invalidates old scripted Cortana motion-card caches. Regenerate affected a10/b40/c40/d40 cards through the normal pipeline and refresh gallery.pak after preferred geometry rebuild; isolated models.pak diagnostics alone are not a complete shipping asset set.

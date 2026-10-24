@@ -303,7 +303,7 @@ class AnimationTests(unittest.TestCase):
         self.assertIn("rig_skin(m->rig, world, gallery_skin);", function("gallery_pose"))
         pas = function("gallery_model_pass")
         self.assertIn("build_ctx(m, pl, gallery_posed ? gallery_skin : NULL, GALLERY_LIGHTS_USE_KEY(gallery_lights) ? &key_fill : NULL);", pas)
-        self.assertIn("jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL);", pas)
+        self.assertIn("jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL, dist2);", pas)
         self.assertIn("IN PLACE", function("gallery_help_draw"))   # said on the HELP page, not on the screen
         self.assertIn("gallery_turn += lx * GALLERY_TURN_RATE * dt;", g)
         self.assertIn("gallery_place();", function("gallery_frame") + g)

@@ -26,6 +26,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import custom_models as cm  # noqa: E402
 import jiggle_weights as jw  # noqa: E402
+import body_weights as bw  # noqa: E402
 import convert_bitmaps as cbm  # noqa: E402   (encode_hero512 / HERO512_DATA_INDEX: the cutscene-only 512 px entry)
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -67,7 +68,7 @@ def packages() -> list[Path]:
 def signature(package: Path, skin, jiggle: bool = False) -> str:
     """The package bytes, the skinning rule and the chest weights a model was built from: a different one rebuilds the geometry."""
     rule = "explicit:" if skin == "explicit" else "limbs:" if skin else "nearest:"
-    return rule + hashlib.sha1(package.read_bytes()).hexdigest()[:12] + (f"+jig{jw.VERSION}" if jiggle else "")
+    return rule + hashlib.sha1(package.read_bytes()).hexdigest()[:12] + (f"+jig{jw.VERSION}+body{bw.VERSION}" if jiggle else "")
 
 
 def skin_rule(pkg: dict, path: str):
@@ -109,8 +110,8 @@ def build(donor_blob: bytes, pkg: dict, groups: dict, materials: dict, bitmap_of
             missing = sorted(set(tier_groups) - set(bitmap_of))
             if missing:
                 raise cm.CustomModelError(f"package tier materials {missing} are not materials of model.obj")
-        return cm.build_blob(donor_blob, groups, materials, bitmap_of, skin=rows, tiers=tiers, extras=extras, jiggle=jiggle)
-    return cm.build_blob(donor_blob, groups, materials, bitmap_of, skin, extras=extras, jiggle=jiggle)
+        return cm.build_blob(donor_blob, groups, materials, bitmap_of, skin=rows, tiers=tiers, extras=extras, jiggle=jiggle, body_motion=jiggle)
+    return cm.build_blob(donor_blob, groups, materials, bitmap_of, skin, extras=extras, jiggle=jiggle, body_motion=jiggle)
 
 
 def apply(root: Path) -> dict:

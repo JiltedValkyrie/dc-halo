@@ -42,6 +42,7 @@ import convert_bitmaps as cbm  # noqa: E402
 import convert_models as cm  # noqa: E402
 import import_3d as i3  # noqa: E402
 import jiggle_weights as jw  # noqa: E402
+import body_weights as bw  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 LIBRARY_VERSION = 1
@@ -389,7 +390,7 @@ TIER_ORDER = ("performance", "balanced", "fidelity")   # geometry order of a pac
 
 
 def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict, limb_skin: dict | None = None,
-               skin: np.ndarray | None = None, tiers: dict | None = None, extras: list | None = None, jiggle: bool = False) -> tuple:
+               skin: np.ndarray | None = None, tiers: dict | None = None, extras: list | None = None, jiggle: bool = False, body_motion: bool = False) -> tuple:
     """-> (DCMD blob, stats). `groups` from parse_obj_materials; `materials` {name: {kind, two_sided}}; `bitmap_of` {material: tag}.
     The mesh must stand in the donor's bind pose and scale (export writes it that way). `limb_skin` (LIMB_SKIN row): skin the limbs by
     bone distance instead of copying the nearest donor vertex. `skin` (read_skin): the package's own bones per OBJ vertex, used as is.
@@ -398,7 +399,8 @@ def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict
     (convert_models.py layout: per permutation s16 balanced, s16 fidelity). `extras` [(bitmap tag, kind)]: part-less shaders after the
     others, flagged SHADER_RAIN (shader flags bit 2): the runtime's code rain tile (src/level.c MODEL_SHADER_RAIN). `jiggle`: write the chest weights
     (jiggle_weights.chest_weights, CHEST MOTION) into the vertex pad byte; only for additive parts (the pad byte is the reflection / detail mask elsewhere),
-    and stats["jiggle"] lists the weighted vertices per geometry."""
+    and stats["jiggle"] lists the weighted vertices per geometry. `body_motion` adds a separate sparse hip/hair channel
+    at part +36 (PART_BODY_MOTION); existing vertex/pad/index bytes are unchanged. Signed by body_weights.VERSION."""
     donor = donor_parts(donor_blob)
     dv = donor["verts"]
     if not len(dv):
@@ -427,6 +429,7 @@ def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict
         vs = max(1.0, float(np.ceil(np.abs(1.0 - all_uv[:, 1]).max())))
     V, I, parts, shaders, geoms, tier_stats = [], [], [], [], [], []
     jig_counts = []
+    body_channels = []
     vcount = icount = 0
     for tier, welded, tier_skin in welded_sets:
         first_part, first_index, first_vertex = len(parts), icount, vcount
@@ -462,7 +465,13 @@ def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict
             shader = len(shaders)
             shaders.append((NO_BITMAP, 0, KINDS.get(mat.get("kind", "opaque"), 0) if isinstance(mat.get("kind"), str) else int(mat.get("kind", 0)),
                             bitmap_of.get(name, NO_BITMAP), sides))
-            parts.append((shader, 0, vcount, len(out), icount, len(flat), pos.mean(axis=0)))
+            channel = bw.weights(pos, out["n0"], tris) if body_motion else np.zeros(0, np.uint8)
+            if not channel.any():
+                channel = np.zeros(0, np.uint8)
+            ids = np.flatnonzero(channel).astype("<u2")
+            packet = struct.pack("<H", len(ids)) + ids.tobytes() + channel[ids].tobytes() if len(ids) else b""
+            body_channels.append(packet + b"\0" * (len(packet) & 1))
+            parts.append((shader, bw.PART_BODY_MOTION if len(channel) else 0, vcount, len(out), icount, len(flat), pos.mean(axis=0)))
             V.append(out)
             I.append(np.array(flat, np.uint16))
             vcount += len(out)
@@ -491,6 +500,9 @@ def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict
     if tiers:
         sec["tier"] = struct.pack("<hh", 1, 2)   # the one permutation: Balanced geometry 1, Fidelity geometry 2
         order.append("tier")
+    if any(body_channels):
+        sec["body_motion"] = b"".join(body_channels)
+        order.append("body_motion")
     pos_, offs = 96, []
     for k in order:
         pos_ = (pos_ + 31) & ~31
@@ -504,6 +516,13 @@ def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict
         blob += sec[k]
     if tiers:
         blob[88:96] = struct.pack("<II", offs[order.index("tier")], 1)
+    if any(body_channels):
+        cursor = offs[order.index("body_motion")]
+        for i, channel in enumerate(body_channels):
+            if channel:
+                struct.pack_into("<I", blob, offs[6] + i * 40 + 36, cursor)
+                cursor += len(channel)
+
     base = tier_stats[0]   # triangles / vertices: the base geometry (lod0), as convert_models reports a hero model
     stats = dict(nodes=donor["node_count"], regions=1, perms=1, markers=donor["marker_count"], parts=len(parts),
                  vertices=base["vertices"], triangles=base["triangles"], bytes=len(blob))
@@ -511,6 +530,9 @@ def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict
         stats["tiers"] = tier_stats[1:]
     if jiggle:
         stats["jiggle"] = jig_counts
+    if body_motion:
+        stats["body_motion_bytes"] = sum(map(len, body_channels))
+        stats["body_motion_version"] = bw.VERSION
     return bytes(blob), stats
 
 
