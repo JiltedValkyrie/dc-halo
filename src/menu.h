@@ -5,7 +5,8 @@
 #include "controls.h"
 typedef enum { PAGE_TITLE, PAGE_MAIN, PAGE_CAMPAIGN, PAGE_SETTINGS,
                PAGE_CONTROLS, PAGE_CREDITS, PAGE_GUIDE, PAGE_VIDEO, PAGE_PAUSE, PAGE_REMAP,
-               PAGE_HELP, PAGE_VIDEO_CONFIRM, PAGE_VMU, PAGE_WIDE_TEST } menu_page_t;   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
+               PAGE_HELP, PAGE_VIDEO_CONFIRM, PAGE_VMU, PAGE_WIDE_TEST,
+               PAGE_SCHEME_ASK, PAGE_SCHEME_WARN } menu_page_t;   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
 enum { INPUT_UP=1, INPUT_DOWN=2, INPUT_LEFT=4, INPUT_RIGHT=8,
        INPUT_ACCEPT=16, INPUT_BACK=32,
        INPUT_TAB_PREV=64, INPUT_TAB_NEXT=128 };   /* the L and R triggers (PAGE_VIDEO's tabs) */
@@ -244,7 +245,9 @@ typedef struct {
     controls_t controls;
     video_t video;
     int dirty;                 /* a persistent setting changed; main() saves it and clears the flag */
-    int unlocks;               /* MENU_UNLOCK_* bits, kept in HALOCFG byte 321 (settings.c): once found, kept for good */
+    int unlocks;               /* MENU_UNLOCK_* and MENU_FLAG_* bits, kept in HALOCFG byte 321 (settings.c): once found, kept for good */
+    int scheme_row;            /* PAGE_SCHEME_ASK: the highlighted scheme (CONTROLS_SCHEMES rows), session only */
+    int scheme_warn_choice;    /* PAGE_SCHEME_WARN: 0 KEEP DUAL STICK, 1 CHOOSE ANOTHER, session only */
     int music_enabled, music_volume, effects_enabled;
     int launch_level;          /* 1 new, 2 resume, 3 checkpoint, 4 abandon, 5 continue the VMU save, 6 DREAMCAST MAGIC (main.c level_gallery), 7 CREDITS (main.c level_credits),
                                  * 8 SAVE, then abandon: XTREME picked in a running game (the host saves; saved -> it runs 4, not saved -> menu_save_failed and the game goes on) */
@@ -282,5 +285,8 @@ int menu_map_unlocked(unsigned map);
 /* DREAMCAST MAGIC's unlocks (user 2026-10-23: "once people unlock him, he and the song stay unlocked. Tie it to settings VMU save"): the hidden Halo 2
  * Chief found (the first A on his blank row) names his row on every later visit and adds the HALO 2 THEME track and the HALO 2: OLD MOMBASA backdrop. */
 #define MENU_UNLOCK_H2_CHIEF 1u
+/* The first start asks which control scheme the player has (user 2026-10-24: platform UI, not OpenCE). The answer is a by-content bit of the same byte 321, no version step: a save
+ * without the bit (or no save at all, or a 321 byte save) asks once, the answer sets it and the settings save. */
+#define MENU_FLAG_SCHEME_ASKED 2u
 int menu_help_lines(const char *text);
 #endif

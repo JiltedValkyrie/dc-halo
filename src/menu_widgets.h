@@ -78,6 +78,11 @@ int mw_window_first(int selected, int visible, int total);       /* first row of
 /* ---- controller buttons and the help strip */
 typedef enum { MW_BTN_A, MW_BTN_B, MW_BTN_X, MW_BTN_Y, MW_BTN_L, MW_BTN_R, MW_BTN_START, MW_BTN_UPDOWN, MW_BTN_LEFTRIGHT, MW_BTN_COUNT } mw_button_t;
 typedef struct { mw_button_t button; const char *label; } mw_hint_t;
+/* KEYBOARD + MOUSE (user 2026-10-24): the menus are driven by Enter / Esc / arrows / Q / E, so the chips are grey boxes with the key's name (the START box's shape) instead of the
+ * pad's coloured buttons. menu_draw_page sets it from the control scheme every page; the DREAMCAST MAGIC viewer sets it for its own strip. */
+void mw_set_keyboard_keys(int on);
+int mw_keyboard_keys(void);
+const char *mw_button_label(mw_button_t button);   /* the chip's text now: "A" or "ENTER" */
 int mw_chip(const mw_sink_t *s, mw_button_t button, int x, int baseline);               /* draws a chip, returns its width */
 int mw_chip_width(const mw_sink_t *s, mw_button_t button);
 void mw_help_strip(const mw_sink_t *s, const mw_hint_t *hints, int count, int x0, int x1, int baseline, int strip_y, int screen_w);

@@ -15,6 +15,36 @@ int main(void) {
     menu_t m;
     menu_init(&m);
     assert(m.page == PAGE_TITLE && m.music_volume == 8);
+    /* The first start (user 2026-10-24): no MENU_FLAG_SCHEME_ASKED, so START asks which controls the player has; DUAL STICK says it needs a PantherDC or a USB4Maple adapter. */
+    assert(!(m.unlocks & (int)MENU_FLAG_SCHEME_ASKED));
+    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_SCHEME_ASK && m.scheme_row == m.controls.scheme);
+    tap(&m, INPUT_UP); tap(&m, INPUT_UP); tap(&m, INPUT_UP); tap(&m, INPUT_UP);
+    assert(m.scheme_row == m.controls.scheme && m.page == PAGE_SCHEME_ASK);   /* four rows wrap */
+    assert(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_TITLE && !(m.unlocks & (int)MENU_FLAG_SCHEME_ASKED));   /* B: back, asked again */
+    tap(&m, INPUT_ACCEPT);
+    m.scheme_row = SCHEME_DUAL_STICK;
+    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_SCHEME_WARN && m.scheme_warn_choice == 1);   /* the warning, focus on CHOOSE ANOTHER */
+    assert(m.controls.scheme != SCHEME_DUAL_STICK && !(m.unlocks & (int)MENU_FLAG_SCHEME_ASKED));   /* nothing kept yet */
+    tap(&m, INPUT_BACK);
+    assert(m.page == PAGE_SCHEME_ASK);
+    tap(&m, INPUT_ACCEPT);
+    assert(m.page == PAGE_SCHEME_WARN);
+    tap(&m, INPUT_ACCEPT);   /* CHOOSE ANOTHER */
+    assert(m.page == PAGE_SCHEME_ASK && !(m.unlocks & (int)MENU_FLAG_SCHEME_ASKED));
+    tap(&m, INPUT_ACCEPT);
+    tap(&m, INPUT_LEFT);     /* KEEP DUAL STICK */
+    assert(m.scheme_warn_choice == 0);
+    m.dirty = 0;
+    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MAIN && m.controls.scheme == SCHEME_DUAL_STICK && (m.unlocks & (int)MENU_FLAG_SCHEME_ASKED) && m.dirty);
+    tap(&m, INPUT_BACK);
+    assert(m.page == PAGE_TITLE);
+    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MAIN);   /* asked once: the next START goes to the menu */
+    menu_init(&m);
+    tap(&m, INPUT_ACCEPT);
+    m.scheme_row = SCHEME_KEY_MOUSE;
+    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MAIN && m.controls.scheme == SCHEME_KEY_MOUSE && (m.unlocks & (int)MENU_FLAG_SCHEME_ASKED));   /* any other scheme: no warning */
+    menu_init(&m);
+    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED;   /* a save that has answered */
     assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MAIN);
     menu_update(&m, INPUT_ACCEPT, now += 20);
     assert(m.page == PAGE_MAIN); /* Holding START must not activate Campaign. */
@@ -559,6 +589,7 @@ int main(void) {
     tap(&m, INPUT_ACCEPT);
     assert(m.page == PAGE_CREDITS && !m.launch_level);    /* ... except over a campaign in memory: the short page */
     menu_init(&m);
+    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED;   /* a save that has answered the first start's question */
     assert(m.difficulty == 1 && !m.campaign_active);
     tap(&m, INPUT_ACCEPT);
     tap(&m, INPUT_ACCEPT);
@@ -686,6 +717,7 @@ int main(void) {
     tap(&m,INPUT_ACCEPT);assert(m.launch_level==2);
     /* a campaign save on the VMU: CONTINUE heads the idle CAMPAIGN page and the rows below it move down by one */
     menu_init(&m);
+    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED;
     m.save_present=1;m.save_map=0;m.save_difficulty=2;
     tap(&m,INPUT_ACCEPT);tap(&m,INPUT_ACCEPT);
     assert(m.page==PAGE_CAMPAIGN && m.campaign_row==0 && !m.launch_level);
@@ -702,6 +734,7 @@ int main(void) {
     tap(&m,INPUT_ACCEPT);assert(m.launch_level==1);           /* START still begins a new campaign */
     m.launch_level=0;
     menu_init(&m);
+    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED;
     tap(&m,INPUT_ACCEPT);tap(&m,INPUT_ACCEPT);
     tap(&m,INPUT_UP);assert(m.campaign_row==3);               /* no save: four rows as before */
     /* Xtreme can keep 640x480: the high tier applies, but the mismatched resolution correctly reads CUSTOM. Direct 320 -> 640 remains allowed. */

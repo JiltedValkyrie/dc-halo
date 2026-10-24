@@ -247,7 +247,7 @@ int main(int argc, char **argv) {
         CHECK(texts[0].pct == 90);                                                               /* a text that fits keeps its size */
         CHECK(mw_fit_scale(&sink, MW_FONT_HEADER, "CONTROL SETTINGS", 130, 150, 105) < 150);     /* the header that overran her scrim shrinks */
         for (int wide = 0; wide < 2; wide++)
-            for (int page = 0; page < PAGE_WIDE_TEST + 1; page++) {
+            for (int page = 0; page < PAGE_SCHEME_WARN + 1; page++) {
                 const int views = page == PAGE_VIDEO ? 5 * 16 : 1;
                 for (int v = 0; v < views; v++) {
                     menu_init(&m);
@@ -356,7 +356,7 @@ int main(int argc, char **argv) {
     {
         int states = 0;
         for (int wide = 0; wide < 2; wide++)
-            for (int page = 0; page < PAGE_WIDE_TEST + 1; page++)
+            for (int page = 0; page < PAGE_SCHEME_WARN + 1; page++)
                 for (int row = 0; row < 12; row++) {
                     menu_init(&m);
                     m.page = (menu_page_t)page;

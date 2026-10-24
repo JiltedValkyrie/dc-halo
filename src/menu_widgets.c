@@ -143,20 +143,25 @@ static const struct { const char *label; uint32_t colour; } buttons[MW_BTN_COUNT
     { "A", 0xffd73c3cu }, { "B", 0xffe1be32u }, { "X", 0xff3c78dcu }, { "Y", 0xff46b45au },   /* the Dreamcast pad's own button colours */
     { "L", 0xff96a0afu }, { "R", 0xff96a0afu }, { "START", 0xffc8cdd7u }, { "UP/DN", 0xff96a0afu }, { "LR", 0xff96a0afu }
 };
+static const char *const key_labels[MW_BTN_COUNT] = { "ENTER", "ESC", "X", "Y", "Q", "E", "ENTER", "UP/DN", "LR" };   /* the keyboard's menu keys (controls_dc.c: Enter, Escape, Q / PgUp, E / PgDn) */
+static int keyboard_keys;
+void mw_set_keyboard_keys(int on) { keyboard_keys = on != 0; }
+int mw_keyboard_keys(void) { return keyboard_keys; }
+const char *mw_button_label(mw_button_t b) { return keyboard_keys ? key_labels[b] : buttons[b].label; }
 #define CHIP_H 16
 #define CHIP_R 8
 
 static int isqrt(int v) { int r = 0; while ((r + 1) * (r + 1) <= v) r++; return r; }
 
 int mw_chip_width(const mw_sink_t *s, mw_button_t b) {
-    if (b <= MW_BTN_Y) return 2 * CHIP_R;
-    int w = text_w(s, MW_FONT_SMALL, buttons[b].label, 100) + 8;
+    if (b <= MW_BTN_Y && !keyboard_keys) return 2 * CHIP_R;
+    int w = text_w(s, MW_FONT_SMALL, mw_button_label(b), 100) + 8;
     return w < 14 ? 14 : w;
 }
 
 int mw_chip(const mw_sink_t *s, mw_button_t b, int x, int baseline) {
     int w = mw_chip_width(s, b), top = baseline - 12;
-    if (b <= MW_BTN_Y) {   /* a disc: one rect per row */
+    if (b <= MW_BTN_Y && !keyboard_keys) {   /* a disc: one rect per row */
         for (int dy = 0; dy < CHIP_H; dy++) {
             int d = 2 * dy - (CHIP_H - 1), hw = isqrt((4 * CHIP_R * CHIP_R - d * d) / 4);
             s->rect(s->user, x + CHIP_R - hw, top + dy, 2 * hw, 1, buttons[b].colour);
@@ -164,8 +169,8 @@ int mw_chip(const mw_sink_t *s, mw_button_t b, int x, int baseline) {
         s->text(s->user, MW_FONT_SMALL, x + (w - text_w(s, MW_FONT_SMALL, buttons[b].label, 100)) / 2, mw_text_centre_y(MW_FONT_SMALL, 100, top, CHIP_H), buttons[b].label, 0xff0a0e14u, 100);
     } else {               /* a plate with the colour on its top edge */
         s->rect(s->user, x, top, w, CHIP_H, 0xff283a4eu);
-        s->rect(s->user, x, top, w, 1, buttons[b].colour);
-        s->text(s->user, MW_FONT_SMALL, x + (w - text_w(s, MW_FONT_SMALL, buttons[b].label, 100)) / 2, mw_text_centre_y(MW_FONT_SMALL, 100, top, CHIP_H), buttons[b].label, 0xffd7e8f4u, 100);
+        s->rect(s->user, x, top, w, 1, keyboard_keys ? 0xff96a0afu : buttons[b].colour);   /* a key: a grey box, the START box's shape */
+        s->text(s->user, MW_FONT_SMALL, x + (w - text_w(s, MW_FONT_SMALL, mw_button_label(b), 100)) / 2, mw_text_centre_y(MW_FONT_SMALL, 100, top, CHIP_H), mw_button_label(b), 0xffd7e8f4u, 100);
     }
     return w;
 }

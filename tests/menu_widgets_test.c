@@ -111,6 +111,15 @@ int main(void) {
     for (int i = 0; i < text_count; i++) CHECK(text_x[i] + 8 * (int)strlen(texts[i]) <= 604);
     CHECK(rects[0].w == 640 && rects[0].y == 416);
     CHECK(mw_chip_width(&sink, MW_BTN_A) == 16 && mw_chip_width(&sink, MW_BTN_START) == 48);
+    /* KEYBOARD + MOUSE (user 2026-10-24): the pad's discs become grey plates with the key's name, the START box's shape */
+    mw_set_keyboard_keys(1);
+    CHECK(mw_keyboard_keys() && !strcmp(mw_button_label(MW_BTN_A), "ENTER") && !strcmp(mw_button_label(MW_BTN_B), "ESC") && !strcmp(mw_button_label(MW_BTN_L), "Q") && !strcmp(mw_button_label(MW_BTN_R), "E"));
+    CHECK(mw_chip_width(&sink, MW_BTN_A) > 16 && mw_chip_width(&sink, MW_BTN_A) == mw_chip_width(&sink, MW_BTN_START));   /* a plate, wider than the disc; ENTER on both */
+    reset();
+    mw_chip(&sink, MW_BTN_B, 40, 100);
+    CHECK(rect_count == 2 && rects[1].h == 1 && rects[1].argb == 0xff96a0afu && text_count == 1 && !strcmp(texts[0], "ESC"));   /* the plate and its grey top edge, no disc rows */
+    mw_set_keyboard_keys(0);
+    CHECK(!mw_keyboard_keys() && mw_chip_width(&sink, MW_BTN_A) == 16 && !strcmp(mw_button_label(MW_BTN_A), "A"));
 
     /* wrap: widths respected, a word wider than the line gets its own line, the line cap holds */
     reset();
