@@ -23,7 +23,7 @@ class WiringTests(unittest.TestCase):
         regions = function("draw_regions")
         self.assertIn("ws_cur", regions)   # the far mesh walk
         capture = function("ws_capture")
-        for text in ("draw_regions(m, 1, 0,", "sm_light(", "shadow_dir"):
+        for text in ("draw_regions(m, 1, 0,", "sm_light(", "dir_to_camera(ws_down, w->dir)"):   # straight down (2026-10-23), no longer the room's shadow_dir
             self.assertIn(text, capture)
         send = function("ws_send")
         for text in ("sm_prisms(", "near_z", "sv_emit(", "SM_PRISM_TRIS"):
