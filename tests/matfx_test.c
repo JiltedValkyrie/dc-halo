@@ -163,12 +163,50 @@ static void vehicle_tests(void) {
     CHECK(matfx_live() == MATFX_LIVE && matfx_stats()->recycled == 1, "recycle: live %u recycled %u", matfx_live(), matfx_stats()->recycled);
 }
 
+/* effects.c effect_allowed_by_environment :2595 and material_effects.c :182 (src/water.h answers the query; here a flat sea below z = 5) */
+static int sea(const float p[3]) { return p[2] < 5.0f; }
+
+static void water_tests(void) {
+    const float under[3] = { 0, 0, 1 }, air[3] = { 0, 0, 9 };
+    restart(3);
+    matfx_set_water_fn(NULL);
+    CHECK(matfx_foot_material(under, DIRT) == DIRT && matfx_underwater(under) == 0 && matfx_stats()->water_tests == 0, "no water fn: the floor material, no query");
+    matfx_set_water_fn(sea);
+    CHECK(matfx_foot_material(under, DIRT) == WATER && matfx_stats()->mat28 == 1 && matfx_stats()->under == 1, "under water: material 28 (mat28 %u under %u)",
+          matfx_stats()->mat28, matfx_stats()->under);
+    CHECK(matfx_foot_material(under, WATER) == WATER && matfx_stats()->mat28 == 1, "28 stays 28, not counted as an override");
+    CHECK(matfx_foot_material(air, METAL) == METAL && matfx_stats()->water_tests == 3 && matfx_stats()->under == 2, "in air: the floor material");
+    /* the foot's walk event: material 3 = a recipe of one `air only` row, material 4 = one `water only` row (5 particles each) */
+    restart(3);
+    matfx_foot(0, 0, 3, air, UP, 1);
+    matfx_update(&fx, 0.1f);
+    CHECK(live_particles(BITMAP) == 5 && matfx_stats()->env_air == 0, "air only row in air: %u", live_particles(BITMAP));
+    restart(3);
+    matfx_foot(0, 0, 4, air, UP, 1);
+    matfx_update(&fx, 0.1f);
+    CHECK(live_particles(BITMAP) == 0 && matfx_stats()->env_water == 1, "water only row in air: %u particles, skipped %u", live_particles(BITMAP), matfx_stats()->env_water);
+    restart(3);
+    matfx_foot(0, 0, 3, under, UP, 1);
+    matfx_update(&fx, 0.1f);
+    CHECK(live_particles(BITMAP) == 0 && matfx_stats()->env_air == 1, "air only row under water: %u particles, skipped %u", live_particles(BITMAP), matfx_stats()->env_air);
+    restart(3);
+    matfx_foot(0, 0, 4, under, UP, 1);
+    matfx_update(&fx, 0.1f);
+    CHECK(live_particles(BITMAP) == 5 && matfx_stats()->under == 1 && matfx_stats()->water_tests == 1, "water only row under water: %u particles, %u query", live_particles(BITMAP), matfx_stats()->water_tests);
+    /* one query per effect started, none per update */
+    matfx_update(&fx, 0.1f);
+    matfx_update(&fx, 0.1f);
+    CHECK(matfx_stats()->water_tests == 1, "a running effect asks again: %u", matfx_stats()->water_tests);
+    matfx_set_water_fn(NULL);
+}
+
 int main(int argc, char **argv) {
     if (argc < 4) { printf("usage: matfx_test good.bin truncated.bin bad_index.bin\n"); return 2; }
     load_tests(argv);
     helper_tests();
     foot_tests();
     vehicle_tests();
+    water_tests();
     matfx_free();
     CHECK(!matfx_loaded() && matfx_vehicle_foot(VEHI) == -1, "free left tables");
     matfx_foot(0, 1, WATER, ORIGIN, UP, 1);   /* unloaded: nothing, no crash */

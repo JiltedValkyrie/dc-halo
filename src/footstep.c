@@ -192,11 +192,13 @@ static void emit(int foot, int event, const float pos[3], int player) {
     float a[3] = { pos[0], pos[1], pos[2] + FOOT_PROBE_UP }, b[3] = { pos[0], pos[1], pos[2] + FOOT_PROBE_UP - FOOT_PROBE_LENGTH };
     coll_trace_t t;
     if (!coll_trace(a, b, 0.0f, &t)) { stats.no_floor++; return; }
-    if (t.material >= FOOT_MATERIALS) { stats.silent++; return; }   /* NONE: OpenCE plays nothing */
+    float hit[3] = { a[0] + (b[0] - a[0]) * t.fraction, a[1] + (b[1] - a[1]) * t.fraction, a[2] + (b[2] - a[2]) * t.fraction };
+    const unsigned material = matfx_foot_material(hit, t.material);   /* material_effects.c :182: under water the material is 28, whatever the floor is */
+    if (material >= FOOT_MATERIALS) { stats.silent++; return; }   /* NONE: OpenCE plays nothing */
     float at[3] = { a[0] + (b[0] - a[0]) * t.fraction + t.normal[0] * 0.01f, a[1] + (b[1] - a[1]) * t.fraction + t.normal[1] * 0.01f,
                     a[2] + (b[2] - a[2]) * t.fraction + t.normal[2] * 0.01f };   /* effect and sound sit at the hit point + 0.01 * normal */
-    matfx_foot(foot, event, t.material, at, t.normal, player);
-    uint16_t snd = foot_snd((unsigned)foot, (unsigned)event, t.material);
+    matfx_foot(foot, event, material, at, t.normal, player);
+    uint16_t snd = foot_snd((unsigned)foot, (unsigned)event, material);
     if (snd == FOOT_NO_SND) { stats.silent++; return; }
     uint32_t tag;
     memcpy(&tag, T.snds + snd * SND_BYTES, 4);

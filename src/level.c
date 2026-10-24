@@ -67,6 +67,7 @@
 #include "objlight.h"
 #include "dynlight.h"
 #include "planarfog.h"
+#include "water.h"
 #include "atmofog.h"
 #include "shadow.h"
 #include "shadow_volume.h"
@@ -163,6 +164,27 @@ static void pfog_load(const char *path) {
     free(pfog_data);
     pfog_data = NULL;
     memset(&pfog_set, 0, sizeof(pfog_set));
+}
+/* Water media (src/water.h): bsp/<name>.dcw, the fog planes of a BSP whose fog tag is water (b30, c10, d20); water_at answers matfx / footsteps
+ * "is this point under water" from the point's cluster designator (bsp_cluster.fog). No file: every point is in air. */
+static water_set_t water_set;
+static uint32_t *water_data;         /* the .dcw (water_set points into it) */
+static void water_load(const char *path) {
+    free(water_data);
+    water_data = NULL;
+    memset(&water_set, 0, sizeof(water_set));
+    FILE *f = fopen(path, "rb");
+    if (!f) return;   /* optional: a BSP without a water fog has no file */
+    long size = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
+    if (size > 0 && size < 65536 && fseek(f, 0, SEEK_SET) == 0 && (water_data = malloc(((size_t)size + 3u) & ~3u)) &&
+        fread(water_data, 1, (size_t)size, f) == (size_t)size && water_parse(&water_set, (const uint8_t *)water_data, (size_t)size) == 0) {
+        fclose(f);
+        return;
+    }
+    fclose(f);
+    free(water_data);
+    water_data = NULL;
+    memset(&water_set, 0, sizeof(water_set));
 }
 /* Attachment emitters (CE fidelity plan B1, src/fx.h, docs/CAMPAIGN_PRESENTATION.md "Attachment emitters"): bsp/<name>.att, the pctl / effe
  * attachments of the placed objects and the gameplay vehicles, run through fx.c into the particle pool (att_update, draw_fx). */
@@ -1612,6 +1634,8 @@ static int load_assets(const char *name) {
     LOAD_FILE("dyn lights dyl", dynlight_load(&dyn_set, path));   /* optional: without it no dynamic lights, and every sotr / schi is drawn unlit */
     snprintf(path, sizeof(path), "%s/bsp/%s.dcf", map_root(), name);
     LOAD_FILE("planar fog dcf", pfog_load(path));   /* optional: the BSP's planar fog (planarfog.h) */
+    snprintf(path, sizeof(path), "%s/bsp/%s.dcw", map_root(), name);
+    LOAD_FILE("water dcw", water_load(path));   /* optional: the BSP's water media (water.h): footsteps and material effects under water */
     LOAD_FILE("attachments att", att_load(name));   /* bsp/<name>.att, optional: without it no attachment emitters (steam, fire, smoke) */
     if (!asset_tag_count()) LOAD_FILE("tagindex", asset_tagindex_open(map_file("tagindex.bin")));
     resolve_fx_sheets();
@@ -1780,6 +1804,7 @@ static void unload_bsp(void) {
     objlight_free(&light_grid);
     lamp_bake_drop();
     free(pfog_data); pfog_data = NULL; memset(&pfog_set, 0, sizeof(pfog_set)); pfog_on = 0;
+    free(water_data); water_data = NULL; memset(&water_set, 0, sizeof(water_set));
     dynlight_free(&dyn_set);
     att_free();
     dyn_frame.count = 0;
@@ -12422,6 +12447,12 @@ static void verbose_build(float y) {
         dialogue_diag_line(1,line,sizeof(line));vb_row(y+182,line);
         dialogue_diag_line(2,line,sizeof(line));vb_row(y+196,line);
         sfx_diag_line(line,sizeof(line));vb_row(y+210,line);
+        {   /* WATER fx: which case a boot hit (no .dcw = tests 0; mat28 override = a foot on a floor that is not material 28 but under water) */
+            const matfx_stats_t *mw=matfx_stats();
+            snprintf(line,sizeof(line),"WATER fx: under=%lu of %lu  mat28 override=%lu  rows air-skip %lu water-skip %lu  tier %d  planes %lu",(unsigned long)mw->under,
+                     (unsigned long)mw->water_tests,(unsigned long)mw->mat28,(unsigned long)mw->env_air,(unsigned long)mw->env_water,matfx_tier(),(unsigned long)water_set.plane_count);
+            vb_row(y+224,line);
+        }
     }
 }
 
@@ -14009,6 +14040,14 @@ static void vehicle_sound_frame(float dt) {
         vehicle_bounding_centre(&vehicle_defs, &vehicles.v[ev.vehicle], at);
         vehsound_play_shot(vehicles.v[ev.vehicle].type, ev.kind, ev.scale, at, &view);
     }
+}
+
+/* scenario_location_underwater (water.h) for a world point: its cluster's fog designator against this BSP's water planes. One cluster lookup and at
+ * most one plane test; asked once per foot event and once per effect started (matfx.h matfx_set_water_fn). */
+static int water_at(const float p[3]) {
+    if (!water_set.region_count) return 0;
+    int c = cluster_at(p);
+    return c >= 0 && (uint32_t)c < counts[1] && water_underwater(&water_set, clusters[c].fog, p);
 }
 
 /* Material effects (src/matfx.h, docs/CAMPAIGN_PRESENTATION.md "Material effects"). effects.c effect_update :2297-2324 keeps an effect only while
@@ -17782,6 +17821,7 @@ resident_fallback:
         matfx_reset();
         if (matfx_load(map_file("sfx/matfx.bin")) != 0) printf("matfx: no sfx/matfx.bin, no material effects\n");
         matfx_set_visible_fn(matfx_pvs);
+        matfx_set_water_fn(water_at);   /* feet and effects under a water fog (docs/CAMPAIGN_PRESENTATION.md "Material effects": water) */
         /* ambient sound (docs/AUDIO.md, Ambient): the bank table, then the BSP's loop and detail blocks (sfx_preload_block). Last: a map that
          * overfills the sound budget loses ambience before gunfire and footsteps. No bank = silence. */
         weapon_audio_load();   /* reserve the held gun loop before ambience */

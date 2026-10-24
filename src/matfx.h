@@ -37,6 +37,11 @@ typedef struct {
     uint32_t recycled;    /* the live table was full: the oldest effect made room (effects.c effect_allocate :1515 deletes one too) */
     uint32_t invisible;   /* deleted outside the camera's PVS (effect_update :2297-2324) */
     uint32_t particles;   /* sprites spawned into the fx pool */
+    uint32_t water_tests; /* underwater queries (one per foot event probe hit and one per effect started) */
+    uint32_t under;       /* of them under water (the VERBOSE WATER row) */
+    uint32_t mat28;       /* a foot event whose floor material was replaced by 28 (water) because the hit point is under water */
+    uint32_t env_air;     /* particle rows left out: `air only` under water */
+    uint32_t env_water;   /* particle rows left out: `water only` in air */
 } matfx_stats_t;
 
 int matfx_load(const char *path);     /* sfx/matfx.bin; 0 ok, -1 missing or bad (no material effects) */
@@ -49,6 +54,14 @@ float matfx_count_scale(int tier);    /* the particle count factor of a tier (1 
 /* The camera's potentially visible set: fn(p) != 0 when a point's cluster is in it (scenario_location_potentially_visible_local).
  * NULL: every point is visible. */
 void matfx_set_visible_fn(int (*fn)(const float p[3]));
+/* Under water (scenario_location_underwater, src/water.h): fn(p) != 0 when a point is under water. NULL: every point is in air (the maps with no
+ * water fog, and the host tests). Used once per foot event (matfx_foot_material) and once per effect started (the environment of its
+ * particle rows, effects.c effect_allowed_by_environment :2595: air only / water only). */
+void matfx_set_water_fn(int (*fn)(const float p[3]));
+int matfx_underwater(const float p[3]);
+/* material_effect_new_from_point :179-184: the material a foot event uses at hit point `hit`: 28 (water) when the point is under water, else the
+ * floor surface's. */
+unsigned matfx_foot_material(const float hit[3], unsigned material);
 /* Once per frame: the camera position (tier distance test) and whether the view is first person (a row made `only in third person`
  * is not drawn in first person and the other way round: effects.c :2153-2156). */
 void matfx_frame(const float eye[3], int first_person);

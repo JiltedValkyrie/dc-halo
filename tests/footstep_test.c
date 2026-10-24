@@ -62,6 +62,8 @@ void matfx_foot(int foot, int event, unsigned material, const float point[3], co
     matfx_calls++; matfx_last_material = (int)material; matfx_last_player = player; matfx_last_event = event;
     memcpy(matfx_last_point, point, 12);
 }
+static int fake_under;   /* the probe's hit point is under water: matfx_foot_material (src/matfx.c has its own test) answers 28 */
+unsigned matfx_foot_material(const float hit[3], unsigned material) { (void)hit; return fake_under ? 28u : material; }
 
 /* ---- helpers ---- */
 static const float EYE[3] = { 0, 0, 0.62f }, FWD[3] = { 1, 0, 0 }, RIGHT[3] = { 0, -1, 0 };   /* Halo: x forward, y left */
@@ -70,6 +72,7 @@ static const float STEP = 1.0f / 30.0f;
 static void restart(void) {
     footstep_reset();
     matfx_calls = 0;
+    fake_under = 0;
     play_count = 0; next_chan = 1; play_fails = 0; stop_count = 0; probes = 0; fake_floor = 1; fake_material = 7; fake_duration = 500;
     footstep_frame(0, EYE, FWD, RIGHT);
 }
@@ -328,6 +331,22 @@ static void world_tests(void) {
     fake_material = 0;                               /* dirt: only the run event is listed */
     run_ticks(&p, 1);
     CHECK(play_count == 1 && plays[0].tag == T_DIRT_RUN, "dirt run tag %u", play_count ? plays[0].tag : 0);
+    /* under water the material is 28 whatever the floor under the foot (material_effects.c :182), a NONE floor too; this fixture lists no sound for 28 */
+    restart();
+    fake_under = 1;
+    fake_material = 0;
+    run_ticks(&p, 1);
+    CHECK(matfx_calls == 1 && matfx_last_material == 28 && play_count == 0, "dirt under water: %d calls material %d plays %d", matfx_calls, matfx_last_material, play_count);
+    restart();
+    fake_under = 1;
+    fake_material = COLL_MATERIAL_NONE;
+    run_ticks(&p, 1);
+    CHECK(matfx_calls == 1 && matfx_last_material == 28 && footstep_stats()->silent == 1, "NONE floor under water: %d calls material %d", matfx_calls, matfx_last_material);
+    restart();
+    fake_floor = 0;
+    fake_under = 1;
+    run_ticks(&p, 1);
+    CHECK(footstep_stats()->no_floor == 1 && matfx_calls == 0, "no floor under the probe: nothing, even under water");
     restart();
     fake_floor = 0;
     run_ticks(&p, 1);

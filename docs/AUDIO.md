@@ -496,8 +496,10 @@ hollow, 6 metal thin, 7 metal thick, 9 glass, 28 water, 31 ice (the other types 
 3. **Material per plane** (a u8 per collision plane, dominant by floor-facing area) instead of per surface. Measured on the real
    maps: 0.2-1.5% of walkable planes mix materials (a10 14 of 811 on a10a, d40h 74 of 3186), mostly metal types with the same sound.
    Scenery, machine and vehicle floors (objcoll, devices) have no material: a step on them is silent.
-4. **Under water**: OpenCE overrides the material with 28 when `scenario_location_underwater`; the port has no such test. Shallow water
-   floors are BSP surfaces of type 28 (b30, a30, c10, d40), so they sound; swimming does not exist.
+4. **Under water**: OpenCE overrides the material with 28 when `scenario_location_underwater`; the port now has that test (`src/water.h`,
+   `bsp/<name>.dcw`, 2026-10-24: b30a, c10 exterior a / b, d20 exterior; footstep.c `matfx_foot_material`), so a foot under a water fog plane sounds as
+   water over any floor. Other maps have no .dcw and keep the floor's material (a30, d40 shallow water are BSP surfaces of type 28); swimming does not
+   exist.
 5. **AICA RAM**: 3 permutations per sound (OpenCE keeps ~6), only the materials listed above, actors play `run` only (the port keeps
    every actor in the stand seat), the player walk/run/shuffle/jump/land. Concrete limit: a 1856 KB pool; c40's full set is 690 KB,
    the capped one 176 KB.
