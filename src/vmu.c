@@ -152,9 +152,13 @@ static void bio_write(int offset) {
     bio_shown = offset;
 }
 
+static char bio_button[24];   /* the viewer's SWITCH WEAPON binding, the hint at the end of the bio (vmu_bio_wrap) */
+
+void vmu_bio_set_button(const char *button) { snprintf(bio_button, sizeof(bio_button), "%s", button ? button : ""); }
+
 void vmu_bio_set(const char *text, uint64_t now_ms) {
     if (!text) return;
-    vmu_bio_wrap(&bio, text);
+    vmu_bio_wrap(&bio, text, bio_button);
     bio_start_ms = now_ms;
     bio_live = 1;
     bio_shown = -1;   /* the next tick writes the top of it */

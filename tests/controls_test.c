@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <string.h>
 #include "controls.h"
+#include "vmu_bio.h"
+#include "vmu_font.h"
 
 static controls_input_t in;
 static controls_state_t st;
@@ -388,6 +390,44 @@ static void test_keyboard_beside_pad(void) {
     assert(HELD(ACT_LOOK_LEFT));
 }
 
+/* The HUD toggle's hint on the VMU (user 2026-10-24: labels follow the bindings): the first binding of SWITCH WEAPON, HOLD in front of the shared crouch button, every
+ * character in the LCD font, the lines within 12 characters and 4 lines. */
+static void test_hint_text(void) {
+    char t[64];
+    const struct { int scheme; const char *want; } rows[] = { { SCHEME_CLASSIC, "HOLD A" }, { SCHEME_FACE_MOVE, "HOLD D-PAD DOWN" }, { SCHEME_DUAL_STICK, "Y" }, { SCHEME_KEY_MOUSE, "WHEEL" } };
+    for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+        controls_map_t m;
+        controls_scheme_defaults(&m, rows[i].scheme);
+        controls_hint_text(&m, ACT_SWITCH_WEAPON, t, sizeof(t));
+        assert(!strcmp(t, rows[i].want));
+    }
+    controls_map_t viewer;
+    controls_classic_defaults_v38(&viewer);   /* the model viewer's map on a single stick pad */
+    controls_hint_text(&viewer, ACT_SWITCH_WEAPON, t, sizeof(t));
+    assert(!strcmp(t, "HOLD D-PAD UP"));
+    controls_map_t m;
+    controls_scheme_defaults(&m, SCHEME_DUAL_STICK);
+    controls_bind(&m, ACT_SWITCH_WEAPON, 0, IN_PAD + PAD_X);   /* a remap is followed */
+    controls_hint_text(&m, ACT_SWITCH_WEAPON, t, sizeof(t));
+    assert(!strcmp(t, "X"));
+    memset(&m.slot[ACT_SWITCH_WEAPON], 0, sizeof(m.slot[ACT_SWITCH_WEAPON]));
+    controls_hint_text(&m, ACT_SWITCH_WEAPON, t, sizeof(t));
+    assert(!strcmp(t, "NOT SET"));
+    for (int scheme = 0; scheme < CONTROLS_SCHEMES; scheme++) {
+        controls_scheme_defaults(&m, scheme);
+        for (int a = 0; a < ACT_COUNT; a++) {
+            controls_hint_text(&m, a, t, sizeof(t));
+            vmu_bio_t b;
+            vmu_bio_hint(&b, t);
+            assert(b.count <= 4);
+            for (int k = 0; k < b.count; k++) {
+                assert(strlen(b.line[k]) <= VMU_BIO_COLS);
+                for (const char *c = b.line[k]; *c; c++) assert(vmu_font_has(*c));
+            }
+        }
+    }
+}
+
 int main(void) {
     test_classic();
     test_vehicle_map();
@@ -398,6 +438,7 @@ int main(void) {
     test_keyboard_beside_pad();
     test_remap();
     test_defaults_complete();
+    test_hint_text();
     puts("controls_test: ok");
     return 0;
 }

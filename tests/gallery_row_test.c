@@ -40,7 +40,7 @@ static void check_row(const char *label, const char *value) {
 
 int main(int argc, char **argv) {
     /* the label's names of every panel row against the longest values that row takes */
-    static const char *const labels[] = { "ANIMATION", "PLAY / PAUSE", "RESET", "MORE", "STEP", "SPEED", "STICKS", "BACKDROP", "LIGHTS", "KEY LIGHT", "FLOOR", "SHADOW", "BUMP", "DETAIL", "CHEST", "COLOUR", "MUSIC", "RESET CAMERA", "HELP", "MODELS" };
+    static const char *const labels[] = { "ANIMATION", "PLAY / PAUSE", "RESET", "MORE", "STEP", "SPEED", "STICKS", "BACKDROP", "LIGHTS", "KEY LIGHT", "FLOOR", "SHADOW", "BUMP", "DETAIL", "AGE", "COLOUR", "MUSIC", "RESET CAMERA", "HELP", "MODELS" };
     for (size_t i = 0; i < sizeof(labels) / sizeof(labels[0]); i++) {
         for (int b = 0; b < GALLERY_BACKS; b++) {
             char v[64];

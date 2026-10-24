@@ -13,19 +13,29 @@ static int failures;
 int main(void) {
     vmu_bio_t b;
     /* the wrap: 12 columns, words kept whole, a longer word cut, a blank line and the hint at the end */
-    int n = vmu_bio_wrap(&b, "SPARTAN-II SUPER SOLDIER IN MJOLNIR ARMOR.");
+    int n = vmu_bio_wrap(&b, "SPARTAN-II SUPER SOLDIER IN MJOLNIR ARMOR.", NULL);
     CHECK(n >= 5, "wrapped lines %d", n);
     CHECK(!strcmp(b.line[0], "SPARTAN-II") && !strcmp(b.line[1], "SUPER") && !strcmp(b.line[2], "SOLDIER IN") && !strcmp(b.line[3], "MJOLNIR"),
           "words kept whole: '%s' '%s' '%s' '%s'", b.line[0], b.line[1], b.line[2], b.line[3]);
     CHECK(!strcmp(b.line[n - 3], "") && !strcmp(b.line[n - 2], "PUSH Y TO") && !strcmp(b.line[n - 1], "TOGGLE HUD"), "a blank line, then the hint, ends the text");
-    n = vmu_bio_wrap(&b, "AAAAAAAAAAAAAAAAAAAAAAAAB CD");
+    n = vmu_bio_wrap(&b, "AAAAAAAAAAAAAAAAAAAAAAAAB CD", NULL);
     CHECK(!strcmp(b.line[0], "AAAAAAAAAAAA") && !strcmp(b.line[1], "AAAAAAAAAAAA") && !strcmp(b.line[2], "B CD"), "a long word is cut at 12 (%s | %s | %s)", b.line[0], b.line[1], b.line[2]);
-    n = vmu_bio_wrap(&b, "  TWO   SPACES  ");
+    n = vmu_bio_wrap(&b, "  TWO   SPACES  ", NULL);
     CHECK(!strcmp(b.line[0], "TWO SPACES"), "spaces collapse (%s)", b.line[0]);
-    n = vmu_bio_wrap(&b, "");
+    n = vmu_bio_wrap(&b, "", NULL);
     CHECK(n == 3 && !strcmp(b.line[1], "PUSH Y TO"), "an empty bio is the hint alone (%d)", n);
-    n = vmu_bio_wrap(&b, NULL);
+    n = vmu_bio_wrap(&b, NULL, NULL);
     CHECK(n == 3, "NULL like empty");
+    /* the hint names the real button (user 2026-10-24): a hold, a plain push, a long name wrapped, the lines never over 12 */
+    n = vmu_bio_hint(&b, "Y");
+    CHECK(n == 2 && !strcmp(b.line[0], "PUSH Y TO") && !strcmp(b.line[1], "TOGGLE HUD"), "Y: %s | %s", b.line[0], b.line[1]);
+    n = vmu_bio_hint(&b, "HOLD A");
+    CHECK(n == 2 && !strcmp(b.line[0], "HOLD A TO") && !strcmp(b.line[1], "TOGGLE HUD"), "HOLD A: %s | %s", b.line[0], b.line[1]);
+    n = vmu_bio_hint(&b, "HOLD D-PAD DOWN");
+    CHECK(n <= 4, "a long name takes %d lines", n);
+    for (int k = 0; k < b.count; k++) CHECK(strlen(b.line[k]) <= VMU_BIO_COLS, "a line of %zu", strlen(b.line[k]));
+    n = vmu_bio_wrap(&b, "HELLO", "WHEEL");
+    CHECK(!strcmp(b.line[n - 3], "PUSH WHEEL") && !strcmp(b.line[n - 2], "TO TOGGLE") && !strcmp(b.line[n - 1], "HUD"), "the bio's hint names the button: %s | %s | %s", b.line[n - 3], b.line[n - 2], b.line[n - 1]);
 
     /* the schedule: hold 2 s, a line every 0.9 s, hold at the end, loop */
     CHECK(vmu_bio_offset(3, 12345) == 0 && vmu_bio_offset(4, 99999) == 0, "a text that fits does not move");
@@ -58,7 +68,7 @@ int main(void) {
         bios++;
         for (const char *p = gallery_bios[i].bio; *p; p++) CHECK(vmu_font_has(*p), "%s: no glyph for '%c'", gallery_bios[i].label, *p);
         for (const char *p = gallery_bios[i].label; *p; p++) CHECK(vmu_font_has(*p), "label %s: no glyph for '%c'", gallery_bios[i].label, *p);
-        const int lines_used = vmu_bio_wrap(&b, gallery_bios[i].bio);
+        const int lines_used = vmu_bio_wrap(&b, gallery_bios[i].bio, "HOLD D-PAD DOWN");
         if (lines_used > longest) longest = lines_used;
         CHECK(lines_used < VMU_BIO_LINES, "%s: %d lines (the text was cut)", gallery_bios[i].label, lines_used);
         for (int k = 0; k < b.count; k++) CHECK(strlen(b.line[k]) <= VMU_BIO_COLS, "%s: a line of %zu", gallery_bios[i].label, strlen(b.line[k]));

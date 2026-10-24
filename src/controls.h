@@ -115,6 +115,9 @@ const char *controls_scheme_name(int scheme);
 void controls_input_name(unsigned input, char *out, size_t size);
 /* "L + B", "W / UP" for what an action is bound to in this map (both slots, joined). */
 void controls_binding_text(const controls_map_t *map, int action, char *out, size_t size);
+/* The short text of the first binding of an action for a one line hint ("PUSH <this> TO TOGGLE HUD" on a VMU): "Y", "D-PAD UP", "WHEEL", a modifier as "L AND B", and "HOLD " in front when
+ * the action shares its button with crouch (the tap / hold pair: the hold is the second action). Only letters, digits, space and - . / : the VMU's 3x5 font has no more. */
+void controls_hint_text(const controls_map_t *map, int action, char *out, size_t size);
 /* The sprite of the messaging icon sheet for a pad input (A B X Y = 0..3, L R = 6 7), -1 when the input has no icon. */
 int controls_input_icon(unsigned input);
 /* Whether any slot of action a and of action b hold the same plain input. */

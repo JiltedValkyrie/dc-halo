@@ -400,6 +400,17 @@ void controls_binding_text(const controls_map_t *map, int action, char *out, siz
     if (!used) snprintf(out, size, "NOT SET");
 }
 
+void controls_hint_text(const controls_map_t *map, int action, char *out, size_t size) {
+    const controls_binding_t *b = map->slot[action][0].input ? &map->slot[action][0] : &map->slot[action][1];
+    char a[24], c[24];
+    out[0] = 0;
+    if (!b->input) { snprintf(out, size, "NOT SET"); return; }
+    controls_input_name(b->input, a, sizeof(a));
+    const int hold = action == ACT_SWITCH_WEAPON && controls_actions_share_input(map, action, ACT_CROUCH);
+    if (b->modifier) { controls_input_name(b->modifier, c, sizeof(c)); snprintf(out, size, "%s%s AND %s", hold ? "HOLD " : "", c, a); }
+    else snprintf(out, size, "%s%s", hold ? "HOLD " : "", a);
+}
+
 int controls_input_icon(unsigned input) {
     switch (input) {
     case IN_PAD + PAD_A: return 0;
