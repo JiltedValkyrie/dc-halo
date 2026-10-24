@@ -250,8 +250,13 @@ def stage_map(name, disc):
     if (src / "tags.pak").exists():
         dst.mkdir(parents=True, exist_ok=True)
         (dst / "tags.pak").write_bytes(strip_sbsp((src / "tags.pak").read_bytes()))
+    import ram_ladder   # docs/plans/RAM_DEGRADE_LADDER.md: a tight BSP leaves out the files its ladder steps name (tools/assets/ram_ladder.json), by data
+    ladder = ram_ladder.load()
     for f in (src / "bsp").glob("*"):
         if f.suffix in (".dcb", ".pl", ".dcc", ".dcm", ".dcv", ".dco", ".dcn", ".dcl", ".dlu", ".dyl", ".att", ".dcf"):   # .dlu: per-pixel lightmap uv (src/lmlayer.h); .dyl: dynamic lights (src/dynlight.h); .att: attachment emitters (src/fx.h); .dcf: planar fog (src/planarfog.h)
+            if f.suffix in ram_ladder.skipped_suffixes(name, f.stem, ladder):
+                print(f"ram ladder: {name}/{f.stem}: {f.name} not staged ({f.stat().st_size} B of main RAM kept free)")
+                continue
             copy(f, dst / "bsp" / f.name)
     for f in (f"{name}.dccp", "doorcoll.pak", "doorfeat.pak", "objcoll.pak", "objfeat.pak", "objects.bin", "ai.bin", "cameras.bin", "controls.bin", "devfx.bin", "bodies.bin"):   # objects, ai, cameras: a compiled campaign only (a30); controls.bin: a map with a ctrl placement; devfx.bin: the sounds of its machines and controls; bodies.bin: a map with placed-dead bipeds (a30)
         if (src / "campaign" / f).exists():

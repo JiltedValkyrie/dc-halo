@@ -11,6 +11,8 @@ const char *loading_last_asset(void);
 void loading_set_banner(const char *text);
 /* Keep streaming audio fed while a shot boundary loads assets. */
 void loading_set_tick(void (*tick)(void));
+/* Called by loading_show when the STAGE text changes (not for every asset of one stage): the level prints the free RAM of that moment (LOADRAM rows). NULL clears. */
+void loading_set_stage_hook(void (*hook)(const char *stage, const char *asset));
 /* Microseconds spent drawing loading screens since boot (LOADTIME rows separate it from disc time). */
 uint64_t loading_screen_us(void);
 /* Reads one asset/range, reporting actual bytes. Never call inside a scene. */
