@@ -57,6 +57,7 @@ static struct {
 typedef struct {
     uint8_t live, fresh, in_duration, recipe;
     uint8_t event;                    /* index inside the recipe */
+    uint8_t under;                    /* the effect's point is under water (tested once at start: an unattached effect never moves) */
     uint8_t counts[MATFX_EMITTERS];   /* effect->particle_counts of the event in duration */
     float event_time, event_duration, last_fraction, scale_a;
     float pos[3], fwd[3], left[3], up[3];   /* the marker matrix (effect_marker_list_get_marker :1387) */
@@ -69,6 +70,7 @@ static matfx_stats_t stats;
 static int tier = 1, first_person = 1;
 static float eye[3];
 static int (*visible_fn)(const float p[3]);
+static int (*water_fn)(const float p[3]);
 static uint32_t rng = 0x2545f491u;
 
 static const float count_scale[MATFX_TIERS] = { 0.25f, 0.34f, 0.5f, 1.0f };
@@ -336,10 +338,13 @@ static __attribute__((noinline)) void spawn_particle(fx_t *fx, const live_t *e, 
     stats.particles++;
 }
 
-/* effects.c effect_allowed_by_environment :2595 (DREAMCAST ADAPTATION: the port has no underwater query, a point is in air),
- * effect_part_allowed_by_disposition :2633 (a material effect is never nonviolent) and the camera mode draw flags :2153-2156 */
-static int row_allowed(const emitter_t *m) {
-    if (m->environment == 2 || m->environment == 3) return 0;   /* water only, vacuum */
+/* effects.c effect_allowed_by_environment :2595 (anywhere always; air only = not underwater; water only = underwater; vacuum never; the
+ * effect's point is tested once at start, src/water.h), effect_part_allowed_by_disposition :2633 (a material effect is never nonviolent) and
+ * the camera mode draw flags :2153-2156 */
+static int row_allowed(const live_t *e, const emitter_t *m) {
+    if (m->environment == 3) return 0;                                      /* vacuum */
+    if (m->environment == 1 && e->under) { stats.env_air++; return 0; }     /* air only, under water */
+    if (m->environment == 2 && !e->under) { stats.env_water++; return 0; }  /* water only, in air */
     if (m->disposition == 2) return 0;                         /* nonviolent mode only */
     if (m->camera == 1 && !first_person) return 0;             /* only in first person */
     if (m->camera == 2 && first_person) return 0;              /* only in third person */
@@ -352,7 +357,7 @@ static void generate(fx_t *fx, live_t *e, const event_t *ev) {
     for (unsigned k = 0; k < ev->emitter_count; k++) {
         emitter_t m;
         get_emitter(ev->first_emitter + k, &m);
-        if (!row_allowed(&m)) continue;
+        if (!row_allowed(e, &m)) continue;
         long last = (long)(matfx_distribution_integral(m.distribution, e->last_fraction) * e->counts[k]);
         long delta = (long)(matfx_distribution_integral(m.distribution, fraction) * e->counts[k]) - last;
         for (long i = 0; i < delta; i++) spawn_particle(fx, e, &m);
@@ -472,9 +477,26 @@ static void start(unsigned recipe, const float point[3], const float forward[3],
     e->serial = ++serial;
     e->scale_a = shz_clampf(scale, 0.0f, 1.0f);
     memcpy(e->pos, point, sizeof(e->pos));
+    e->under = (uint8_t)matfx_underwater(point);
     marker_frame(e, forward);
     set_event(e, 0);
     stats.started++;
+}
+
+void matfx_set_water_fn(int (*fn)(const float p[3])) { water_fn = fn; }
+
+int matfx_underwater(const float p[3]) {
+    if (!water_fn) return 0;
+    stats.water_tests++;
+    int under = water_fn(p) != 0;
+    stats.under += (uint32_t)under;
+    return under;
+}
+
+unsigned matfx_foot_material(const float hit[3], unsigned material) {
+    if (!water_fn || !matfx_underwater(hit)) return material;
+    stats.mat28 += material != 28u;
+    return 28u;
 }
 
 static int recipe_for(int foot, int event, unsigned material) {

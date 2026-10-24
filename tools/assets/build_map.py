@@ -101,6 +101,7 @@ def steps(name):
         # an Alpha map runs no script, so a `not placed` row is never created: it is left out. A compiled campaign (a30) keeps it in the .pl as
         # always-present, like a10: objects.bin flags it 'not automatic' and src/level.c apply_scripted_objects hides it until object_create
         "placements": [T + "convert_placements.py", *m] + ([] if name in CAMPAIGN else ["--skip-not-automatic"]),
+        "water": [T + "export_water.py", *m],   # bsp/<name>.dcw: the water fog planes for footsteps and material effects under water (src/water.h); needs only the map
         "planar-fog": [T + "export_planar_fog.py", *m],   # bsp/<name>.dcf: the BSP fog planes and their fog tags; needs only the map
         "dynamic-lights": [T + "export_dynamic_lights.py", *m],   # bsp/<name>.dyl: the placed objects' dynamic ligh attachments + lit shaders; after placements
         # bsp/<name>.att + attachments.json: the pctl / effe emitters of the placed objects (CE fidelity B1); after placements and bitmaps
@@ -253,7 +254,7 @@ def stage_map(name, disc):
     import ram_ladder   # docs/plans/RAM_DEGRADE_LADDER.md: a tight BSP leaves out the files its ladder steps name (tools/assets/ram_ladder.json), by data
     ladder = ram_ladder.load()
     for f in (src / "bsp").glob("*"):
-        if f.suffix in (".dcb", ".pl", ".dcc", ".dcm", ".dcv", ".dco", ".dcn", ".dcl", ".dlu", ".dyl", ".att", ".dcf"):   # .dlu: per-pixel lightmap uv (src/lmlayer.h); .dyl: dynamic lights (src/dynlight.h); .att: attachment emitters (src/fx.h); .dcf: planar fog (src/planarfog.h)
+        if f.suffix in (".dcb", ".pl", ".dcc", ".dcm", ".dcv", ".dco", ".dcn", ".dcl", ".dlu", ".dyl", ".att", ".dcf", ".dcw"):   # .dlu: per-pixel lightmap uv (src/lmlayer.h); .dyl: dynamic lights (src/dynlight.h); .att: attachment emitters (src/fx.h); .dcf: planar fog (src/planarfog.h)
             if f.suffix in ram_ladder.skipped_suffixes(name, f.stem, ladder):
                 print(f"ram ladder: {name}/{f.stem}: {f.name} not staged ({f.stat().st_size} B of main RAM kept free)")
                 continue

@@ -15,8 +15,8 @@ sys.path.insert(0, str(ROOT / "tools" / "assets"))
 import export_matfx as em  # noqa: E402
 
 
-def emitter(count, distribution=0, scale_a=0, velocity=(0.5, 0.5), tint_lower=(0.25, 0.0, 0.5, 0.5), tint_upper=(0.75, 0.0, 1.0, 1.0)):
-    return dict(part=0, flags=0, distribution=distribution, environment=0, disposition=0, camera=0, count=count, scale_a=scale_a, scale_b=0,
+def emitter(count, distribution=0, scale_a=0, velocity=(0.5, 0.5), tint_lower=(0.25, 0.0, 0.5, 0.5), tint_upper=(0.75, 0.0, 1.0, 1.0), environment=0):
+    return dict(part=0, flags=0, distribution=distribution, environment=environment, disposition=0, camera=0, count=count, scale_a=scale_a, scale_b=0,
                 direction=(1.0, 0.0, 0.0), offset=(0.0, 0.0, 0.0), distribution_radius=(0.0, 0.0), velocity=velocity, cone=0.0,
                 angular_velocity=(0.0, 0.0), radius=(0.1, 0.1), tint_lower=tint_lower, tint_upper=tint_upper)
 
@@ -27,14 +27,18 @@ def event(first, count, skip=0.0, duration=(0.0, 0.0)):
 
 def fixture(bad_index=False):
     """matfx_test.c's fixture: foot 0 run/water -> recipe 0 (10 particles at once); foot 1 (vehicle foot of vehi 1234) slip/dirt -> recipe 1
-    (event 0: 8 particles scaled by scale_a, skip 0.99; event 1: 10 over 1 s), metallic/metal -> recipe 2 (3, then an always skipped event)."""
+    (event 0: 8 particles scaled by scale_a, skip 0.99; event 1: 10 over 1 s), metallic/metal -> recipe 2 (3, then an always skipped event);
+    foot 0 walk on material 3 -> recipe 3 (5 particles, `air only`), material 4 -> recipe 4 (5 particles, `water only`: effects.c :2595)."""
     feet = [[[None] * em.MATERIALS for _ in range(em.EVENTS)] for _ in range(2)]
-    feet[0][1][28] = 5 if bad_index else 0
+    feet[0][1][28] = 9 if bad_index else 0
     feet[1][9][0] = 1
     feet[1][10][7] = 2
-    emitters = [emitter((10, 10)), emitter((8, 8), scale_a=(1 << 5) | (1 << 6)), emitter((10, 10), distribution=2), emitter((3, 3)), emitter((5, 5))]
-    events = [event(0, 1), event(1, 1, skip=0.99), event(2, 1, duration=(1.0, 1.0)), event(3, 1), event(4, 1, skip=1.0)]
-    recipes = [(0, 1), (1, 2), (3, 2)]
+    feet[0][0][3] = 3
+    feet[0][0][4] = 4
+    emitters = [emitter((10, 10)), emitter((8, 8), scale_a=(1 << 5) | (1 << 6)), emitter((10, 10), distribution=2), emitter((3, 3)), emitter((5, 5)),
+                emitter((5, 5), environment=1), emitter((5, 5), environment=2)]
+    events = [event(0, 1), event(1, 1, skip=0.99), event(2, 1, duration=(1.0, 1.0)), event(3, 1), event(4, 1, skip=1.0), event(5, 1), event(6, 1)]
+    recipes = [(0, 1), (1, 2), (3, 2), (5, 1), (6, 1)]
     parts = [dict(bitmap=777, first_sprite=0, sprite_count=2, blend=0, orientation=0, flags=0, life=(1.5, 2.0), fade_in=0.0, fade_out=0.5,
                   radius_animation=(0.75, 2.75), grav=3.0, drag_k=0.25)]
     sprites = [(0, (0.0, 0.0, 0.5, 0.5)), (1, (0.5, 0.5, 1.0, 1.0))]
@@ -63,7 +67,7 @@ class ExporterTests(unittest.TestCase):
         self.assertEqual(back["feet"][0][1][28], 0)
         self.assertEqual(back["feet"][1][10][7], 2)
         self.assertIsNone(back["feet"][0][0][28])
-        self.assertEqual(back["recipes"], [(0, 1), (1, 2), (3, 2)])
+        self.assertEqual(back["recipes"], [(0, 1), (1, 2), (3, 2), (5, 1), (6, 1)])
         self.assertEqual(back["emitters"][1]["scale_a"], 0x60)
         self.assertEqual(back["emitters"][2]["distribution"], 2)
         self.assertAlmostEqual(back["events"][1]["skip"], 0.99, places=6)
@@ -73,7 +77,7 @@ class ExporterTests(unittest.TestCase):
             em.read_matfx(data[:-1])
 
     def test_row_sizes(self):
-        self.assertEqual(len(fixture()), em.matfx_size(2, 1, 3, 5, 5, 1, 2))
+        self.assertEqual(len(fixture()), em.matfx_size(2, 1, 5, 7, 7, 1, 2))
         self.assertEqual((em.EMITTER_SIZE, em.PART_SIZE, em.EVENT_SIZE, em.SPRITE_SIZE), (112, 44, 24, 20))
 
     def test_part_sprites(self):

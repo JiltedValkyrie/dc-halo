@@ -1023,10 +1023,19 @@ The count is rounded at random (floor(c x k + random)) so the average holds. 24 
 
 ## Departures (DREAMCAST ADAPTATION unless marked)
 
-- No underwater query on the Dreamcast level: material 28 comes only from water-typed surfaces (b30's sea floor is
-  `levels\b30\shaders\underwater`, material water, 99 % of b30a's floors; a30, c10, d40 shallow water the same). OpenCE also turns any
-  hit under a water fog plane into 28 (`material_effects.c :182 scenario_location_underwater`). Rows `water only` never spawn, `air
-  only` always; `vacuum` never (as OpenCE). The vehicle solver has no water either (vehicle.c adaptation 5).
+- Water media (2026-10-24, `src/water.h`, `bsp/<name>.dcw` from `tools/assets/export_water.py`; b30a, c10 exterior a / b, d20 exterior: the BSPs
+  whose fog tag has `is water` AND a region or plane that uses it; b30b's water fog has none, so no file): OpenCE `scenario_location_underwater`
+  (`scenario.c :646-693`, region from `scenario_get_fog_region_index :587-644`: the cluster's fog designator, a fog plane's region when
+  `n . P - d + distance to water plane < 0`) is ported as is. A foot event's hit point under water uses material 28 whatever the floor
+  (`material_effects.c :179-184`, also over a NONE floor; the sound uses the same material); an effect's `air only` rows are left out under water and
+  its `water only` rows in air (`effects.c effect_allowed_by_environment :2595-2631`), `vacuum` never. Tested once at effect start (an unattached
+  effect never moves; OpenCE tests per generation) and once per foot event: one cluster lookup + one plane test, none when the BSP has no .dcw
+  (`water_at` returns at once). A vehicle's tyre material stays the floor surface's (`vehicles.c :1865`: no override there, as OpenCE); its effect rows
+  are filtered by the same environment test. Not ported: the media collision plane for projectiles (`collisions.c :585-640`, `projectiles.c :1647`:
+  water splash on a bullet / plasma entering water: the port has no projectile material-effect system), buoyancy and water friction
+  (`physics.c :844-1047`, `vehicles.c :1996-2014`; the vehicle solver has no water, vehicle.c adaptation 5), the vehicle foot's sounds (below).
+  VERBOSE row `WATER fx: under=N of M  mat28 override=N  rows air-skip / water-skip  tier  planes` tells a boot which case happened (under 0 of 0 = no
+  .dcw or no events; tier < 1 = the PARTICLES setting leaves the ridden vehicle out; mat28 > 0 = a foot over a non-28 floor under water).
 - Sliding (event 2) is not raised: the port's player mover does not hand slipping to the feet (`bipeds.c :368`, `:2215-2216`). Landing in
   a cutscene is skipped as OpenCE (`bipeds.c :2189`; the port runs no feet in cinema mode at all).
 - Biped cull: the port measures the 10 wu from the foot point, OpenCE from the biped's bounding sphere centre (`bipeds.c:1997`).
