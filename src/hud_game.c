@@ -1059,19 +1059,20 @@ static void draw_screen_effects(int now) {
     }
 }
 
-/* The sniper scope picture (hud_scope.h): primitives only, no texture. OpenCE's screen effect (interface.c interface_draw_screen :567) runs when the
- * player is zoomed with a weapon that has one; the sniper's is the one drawn (the pistol's round-spot mask is not: docs/HUD.md "Scope picture").
- * The green is the integrated night vision, active zoomed with the sniper (level.c, units.c:2432). Drawn under the crosshairs and the rest of the HUD. */
-static void draw_scope(float full_x0, float full_x1, int night_vision) {
-    static hud_scope_t geo;
-    static float built_x0, built_x1;
-    static int built;
-    if (!built || built_x0 != full_x0 || built_x1 != full_x1) {
-        hud_scope_build(&geo, full_x0, full_x1);
-        built_x0 = full_x0; built_x1 = full_x1; built = 1;
+/* The scope pictures (hud_scope.h): primitives only, no texture. OpenCE's screen effect (interface.c interface_draw_screen :567) runs when the player
+ * is zoomed with a weapon that has one; the sniper's (rounded box) and the pistol's (round spot) are drawn. The green is the sniper's integrated night
+ * vision, active zoomed with the sniper (level.c, units.c:2432); the pistol's effect has no tint. Drawn under the crosshairs and the rest of the HUD. */
+static void draw_scope(int shape, float full_x0, float full_x1, int night_vision) {
+    static hud_scope_t geo[HUD_SCOPE_SHAPES];
+    static float built_x0[HUD_SCOPE_SHAPES], built_x1[HUD_SCOPE_SHAPES];
+    static int built[HUD_SCOPE_SHAPES];
+    if (!built[shape] || built_x0[shape] != full_x0 || built_x1[shape] != full_x1) {
+        hud_scope_build(&geo[shape], shape, full_x0, full_x1);
+        built_x0[shape] = full_x0; built_x1[shape] = full_x1; built[shape] = 1;
     }
-    const hud_scope_tri_t *lists[3] = { geo.outside, geo.outline, geo.fill };
-    const int counts[3] = { HUD_SCOPE_OUTSIDE_TRIS, HUD_SCOPE_OUTLINE_TRIS, night_vision ? HUD_SCOPE_FILL_TRIS : 0 };
+    const hud_scope_t *g = &geo[shape];
+    const hud_scope_tri_t *lists[3] = { g->outside, g->outline, g->fill };
+    const int counts[3] = { g->outside_count, g->outline_count, night_vision ? g->fill_count : 0 };
     const uint32_t colours[3] = { HUD_SCOPE_DIM_ARGB, HUD_SCOPE_OUTLINE_ARGB, HUD_SCOPE_GREEN_ARGB };
     for (int l = 0; l < 3; l++) {
         if (!counts[l]) continue;
@@ -1189,9 +1190,9 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
 
     prof_lap(HUD_PROF_UPDATE);
     if (!f->visible || (f->hide & HUD_PIECE_ALL)) { if (!messages_early) draw_messages(now); return; }   /* hud.c:1433, messaging runs either way (:1457) */
-    if (f->weapon_kind == WPN_SNIPER && f->zoom_level >= 0) {   /* the scope picture, under the crosshairs */
+    if ((f->weapon_kind == WPN_SNIPER || f->weapon_kind == WPN_PISTOL) && f->zoom_level >= 0) {   /* the scope picture, under the crosshairs */
         const float half = 320.0f + hud_off / hud_scale_x;
-        draw_scope(320.0f - half / squeeze, 320.0f + half / squeeze, 1);
+        draw_scope(f->weapon_kind == WPN_SNIPER ? HUD_SCOPE_SNIPER : HUD_SCOPE_PISTOL, 320.0f - half / squeeze, 320.0f + half / squeeze, f->weapon_kind == WPN_SNIPER);
     }
     if (wphi != HUD_NONE) {
         if (!(f->hide & HUD_PIECE_CROSSHAIR)) hud_crosshairs_draw(&state, &sink, wphi, &weapon_state, now);

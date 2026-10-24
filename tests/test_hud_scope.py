@@ -1,4 +1,4 @@
-"""Sniper scope picture (src/hud_scope.c): host geometry test, the draw hook, and the box numbers against the original mask when the map is readable."""
+"""Scope pictures (src/hud_scope.c): host geometry test, the draw hook, and the window numbers against the original masks when the map is readable."""
 import os
 import shutil
 import subprocess
@@ -23,15 +23,17 @@ class ScopeTests(unittest.TestCase):
             out = subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout
         self.assertIn("hud_scope_test: ok", out)
 
-    def test_hook_is_sniper_zoomed_only_and_texture_free(self):
+    def test_hook_is_sniper_and_pistol_zoomed_only_and_texture_free(self):
         src = (ROOT / "src/hud_game.c").read_text(encoding="utf-8")
-        self.assertRegex(src, r"f->weapon_kind == WPN_SNIPER && f->zoom_level >= 0")
+        self.assertRegex(src, r"\(f->weapon_kind == WPN_SNIPER \|\| f->weapon_kind == WPN_PISTOL\) && f->zoom_level >= 0")
         body = src[src.index("static void draw_scope"):src.index("static void hud_game_frame_inner(const hud_frame_t *f);")]
         self.assertIn("blend_header()", body)       # untextured header
         self.assertNotIn("level_hud_texture", body)
+        self.assertIn("night_vision ? g->fill_count : 0", body)   # the green only for the sniper (the pistol's effect has no tint)
 
-    def test_box_matches_the_original_mask(self):
-        """The mask's black box (RGB) is the numbers in hud_scope.h: texels 63,8 .. 449,248, radius 14, outline 2, centred 1:1 on 320,240."""
+    def test_windows_match_the_original_masks(self):
+        """Each mask's black window (RGB) read from the real tag: the sniper's rounded box texels 63,8 .. 449,248 of 512x256, the pistol's disc radius 119
+        of 256x256, centred 1:1 on 320,240, the 2 px white ring outside it: the shape table holds the ring's outer edge."""
         sys.path.insert(0, str(ROOT / "tools/assets"))
         try:
             import numpy as np
@@ -39,18 +41,23 @@ class ScopeTests(unittest.TestCase):
             import halotags as ht
             cb.MAP_ID, cb.USE_IMPORT = "a30", True
             m = ht.load_map("a30")
-            tag = next(t for t in m.find("bitm") if t.path.lower().endswith("sniper_scope_mask2"))
-            img = cb.convert_tag(m, tag)[1][0][9].convert("RGBA")
-        except BaseException as e:   # no ISO / config: the numbers were read once from the real tag (docs/HUD.md)
+            masks = {}
+            for leaf in ("sniper_scope_mask2", "pistol_scope_mask"):
+                tag = next(t for t in m.find("bitm") if t.path.lower().endswith(leaf))
+                masks[leaf] = np.asarray(cb.convert_tag(m, tag)[1][0][9].convert("RGBA"))[..., :3].astype(int)
+        except BaseException as e:   # no ISO / config: the numbers were read once from the real tags (docs/HUD.md)
             self.skipTest(f"map not readable here: {type(e).__name__}")
-        rgb = np.asarray(img)[..., :3].astype(int)
-        ys, xs = np.where(rgb.max(-1) < 40)
-        h = (rgb.shape[0], rgb.shape[1])
-        self.assertEqual(h, (256, 512))
-        self.assertEqual((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1), (63, 8, 449, 248))
-        defs = (ROOT / "src/hud_scope.h").read_text(encoding="utf-8")
-        for name, value in (("X0", 320 + 63 - 256), ("Y0", 240 + 8 - 128), ("X1", 320 + 449 - 256), ("Y1", 240 + 248 - 128)):
-            self.assertIn(f"HUD_SCOPE_{name} {value}.0f", defs)
+        defs = (ROOT / "src/hud_scope.c").read_text(encoding="utf-8")
+        for leaf, expect_bbox, expect_size, row in (("sniper_scope_mask2", (63, 8, 449, 248), (512, 256), "125.0f, 118.0f, 515.0f, 362.0f, 16.0f, 2.0f"),
+                                                    ("pistol_scope_mask", (9, 9, 247, 247), (256, 256), "199.0f, 119.0f, 441.0f, 361.0f, 121.0f, 2.0f")):
+            rgb = masks[leaf]
+            self.assertEqual((rgb.shape[1], rgb.shape[0]), expect_size)
+            ys, xs = np.where(rgb.max(-1) < 40)
+            self.assertEqual((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1), expect_bbox)
+            self.assertIn(row, defs)
+            w, h = expect_size
+            x0, y0, x1, y1 = expect_bbox
+            self.assertTrue(row.startswith(f"{320 + x0 - w // 2 - 2}.0f, {240 + y0 - h // 2 - 2}.0f, {320 + x1 - w // 2 + 2}.0f, {240 + y1 - h // 2 + 2}.0f"))
 
 
 if __name__ == "__main__":
