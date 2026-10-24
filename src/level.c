@@ -4684,8 +4684,8 @@ static void load_viewmodel(FILE *pakf, const uint32_t *table, uint32_t mcount) {
  * tag "characters\cyborg\cyborg": 19 nodes, 1930 vertices), its animation graph 1393 by NAME (the rig map of the model's anims.pak row
  * names the empty cinematic graph 1911 on a10; load_anims_graph takes the map but not that graph), the graph's DCDA damage table (the
  * s-kill rows: cyborg hard_death_threshold is 0, so a hard kill never happens) and the Chief tint baked into the shared base bitmap.
- * RESIDENCY (decided here): with the BSP, not at PLAYER_DEAD. Cost 824 KB RAM (mesh 56,656 + graph 778,168 + DCDA 8,440 + DCWC 268 +
- * DCAR 32 B) + 7.5 KB VRAM + one of MAX_GRAPHS, under player_body.py's 1 MiB limit. Loading at the death would be one ~778 KB read on the
+ * RESIDENCY (decided here): with the BSP, not at PLAYER_DEAD. Cost 824 KB RAM on a10 (mesh 56,656 + graph 778,168 + DCDA 8,440 + DCWC 268 +
+ * DCAR 32 B; every other campaign map bakes the graph lean, 215-390 KB, convert_anims.py body_keep) + 7.5 KB VRAM + one of MAX_GRAPHS, under player_body.py's 1 MiB limit. Loading at the death would be one ~778 KB read on the
  * main thread inside the death tick while the soundtrack streams from the same GD-ROM (loading_read), the very frames the dead camera
  * starts easing on: a visible stall. Loaded with the BSP, the same read sits in the loading screen. HYPOTHESIS: the +0.8 MiB fits (the
  * a10b asset floor is 9.09 MiB with it); the first dev boot reads the PROFILING PEAK on a10b. Death-only graph (112 KB) is a possible

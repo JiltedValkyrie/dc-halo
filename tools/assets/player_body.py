@@ -41,7 +41,8 @@ PLAYER_BODY_LIMIT per map; the build fails above it.  The rule for the integrato
   2. over the limit, or the loader cannot allocate it (allocation failure, graph slots): the camera-only dead camera (the plan's
      documented fallback; the body is simply not drawn).
 `lean_bytes` is what a death-only graph would cost (the clips the cyborg's kill table and stand seat can play, from the DCN2 data
-offsets): a follow-up for convert_anims.py if the resident graph proves too dear, not built here.
+offsets).  The follow-up is built (2026-10-24): convert_anims.py body_keep bakes the body graph lean on every map of BODY_TRIM_MAPS (the death clips, the map's
+vehicle-seat clips, the idles, the cryo tube): graph_bytes below is the lean size there and 778,168 B on a10.
 """
 import json
 import struct

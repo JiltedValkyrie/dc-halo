@@ -83,11 +83,12 @@ class LadderData(unittest.TestCase):
 
     def test_the_manifest_is_valid_and_names_real_bsps(self):
         manifest = ram_ladder.load()
-        self.assertEqual(manifest["a30"], {"a30_a": ["light_grid"], "a30_b": ["light_grid"]})
-        index = ROOT / "assets_build/a30/bsp/bsp_index.json"
-        if index.exists():
-            for bsp in manifest["a30"]:
-                self.assertIn(bsp, json.loads(index.read_text(encoding="utf-8")))
+        self.assertNotIn("a30", manifest, "a30 lighting is back: the lean body graph (convert_anims.py body_keep) freed the RAM the provisional light_grid steps made")
+        for name, bsps in manifest.items():
+            index = ROOT / "assets_build" / name / "bsp/bsp_index.json"
+            if index.exists():
+                for bsp in bsps:
+                    self.assertIn(bsp, json.loads(index.read_text(encoding="utf-8")))
 
     def test_staging_and_floor_read_it(self):
         stage = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
@@ -98,10 +99,19 @@ class LadderData(unittest.TestCase):
     @unittest.skipUnless((ROOT / "assets_build/a30/bsp/a30_a.dcl").exists(), "a30 not built")
     def test_floor_drops_the_light_grid_of_a_listed_bsp(self):
         import campaign_floor
-        rows = campaign_floor.floors("a30")
-        self.assertEqual(rows["a30_a"]["ladder"], ["light_grid"])
-        self.assertEqual(rows["a30_a"]["light_bytes"], 0)
-        self.assertGreater(ram_ladder.freed_bytes(ROOT / "assets_build/a30", "a30", "a30_a"), 100000)
+        plain = campaign_floor.floors("a30")["a30_a"]
+        self.assertEqual(plain["ladder"], [])
+        self.assertGreater(plain["light_bytes"], 100000)
+        real = ram_ladder.load
+        ram_ladder.load = lambda path=None: {"a30": {"a30_a": ["light_grid"]}}   # the mechanism, with a step listed
+        try:
+            rows = campaign_floor.floors("a30")["a30_a"]
+        finally:
+            ram_ladder.load = real
+        self.assertEqual(rows["ladder"], ["light_grid"])
+        self.assertEqual(rows["light_bytes"], 0)
+        self.assertEqual(rows["floor"], plain["floor"] - plain["light_bytes"])
+        self.assertGreater(ram_ladder.freed_bytes(ROOT / "assets_build/a30", "a30", "a30_a", {"a30": {"a30_a": ["light_grid"]}}), 100000)
 
 
 if __name__ == "__main__":

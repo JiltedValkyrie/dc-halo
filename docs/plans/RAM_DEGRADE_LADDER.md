@@ -46,7 +46,7 @@ render buffers only. The first draft of this table had the body as L3 (1,033,136
 
 | Step | What it drops (all are port additions or optional) | Frees, per BSP (today) | Player-visible loss | In code |
 |---|---|---|---|---|
-| **L0 body graph trim (not a degrade)** | the clips of the body graph the port never plays. The body plays 27 seat clips (88,284 B on a30), 17 death / ping clips (105,708 B), `CT-driver exit` (41,400 B, the a10 cryo only) and `CT-driver unarmed idle` (400 B), of the graph's 195 clips and 768,704 B of clip data (a30 `anims.pak` read today) | **about 0.5 MB on every campaign map** (a30: 768,704 -> about 235,000 B of clips; +about 25 KB for the Ghost's `G-driver` clips when the Ghost is enabled; the DCN2 clip table shrinks by 48 B a clip) | **none**: the same clips the port plays, a smaller file | no: next patch (see below) |
+| **L0 lean body graph (not a degrade)** | the clips of the body graph the port never plays (see the next section). The body plays the map's vehicle-seat clips, the death / ping clips, the idles and the cryo tube's pair | **383-560 KB on every campaign map but a10** (measured, table below) | **none**: the same clips, byte for byte | **yes: `convert_anims.py body_keep`, rebuild pending** |
 | **L1 shadow proxy rows** | `shadow_proxy.pak` rows of the BSP's characters. Already taken at run time only when the reserve stays free (`level.c shadow_proxy_attach`), only for OBJECT SHADOWS WORLD SERIES / CALIBUR, and AFTER the body: they never compete with it | c40_b 18,620 B, d20_hangar 15,960 B, b40_a 15,960 B (floor counts the worst case) | WORLD SERIES / CALIBUR character shadows fall back to the plain box when the heap is short (today's rule) | runtime: yes; by data: no (a step is added when a map needs it gone) |
 | **L2 character tier cap** | the heaviest character tier blobs (`models_b.pak` Balanced, `models_f.pak` Fidelity / Xtreme; `models.pak` is Performance): characters of this map load at most the base tier | up to c40_b 40,224 B, d20_hangar 15,136 B, b40_a 68,320 B | OBJECT DETAIL Balanced and up show Performance characters on this map | no |
 | **L4 object light grid** | `bsp/<name>.dcl` (`level.c`: optional, objects get `default_object_lighting`); loaded BEFORE the body, so it feeds the body | c40_b 166,582 B, d20_hangar 124,988 B, b40_a 215,312 B, **a30_a 121,926 B, a30_b 196,360 B** | scenery, vehicles and characters lose the baked room lighting on this map (depth-cues feature) | **yes: `ram_ladder.json` step `light_grid` (a30_a, a30_b now)** |
@@ -57,18 +57,34 @@ render buffers only. The first draft of this table had the body as L3 (1,033,136
 **L3 (removed):** the player body, only on a map WITHOUT vehicles (`vehicles.bin` absent): 1,033,136 B (model 56,656 + graph 778,168 + DCDA 8,440 + DCWC 268). Kept as a possible step for a10 / c10 / c20 only
 (the loader already falls back to the camera-only dead camera). Not for a30, b30, b40, c40, d20 (the last three become vehicle maps by the Ghost / vehicle enable).
 
-### Can the body graph be a driver-only graph? Yes, and it is worth about 0.5 MB (L0)
+### L0, the lean body graph: coded 2026-10-24 (`convert_anims.py body_keep`), measured, rebuild pending
 
-Measured today on `assets_build/a30/anims.pak` (graph key `0x800004f1`, cyborg antr 1265): 195 clips, 768,704 B of clip data (graph blob 778,168 B). Needed by the port:
-- **seat clips**: the 27 clips named by the `DCVS` kind 1 rows (`W-driver`, `W-gunner`, `W-passenger`, `B-driver`, `P-riderLF` / `P-riderRF`, `driver lifepod`, `stand look`): 88,284 B (`riders` report: `seat_clip_bytes`);
-- **death / ping**: the 17 clips the `DCDA` damage table uses (flag bit 1 of its clip rows: `h-kill *`, `s-kill *`, `s-ping front gut%0..2`, `stand airborne-dead`, `stand landing-dead`): 105,708 B;
-- `CT-driver exit` 41,400 B and `CT-driver unarmed idle` 400 B (`level.c` cryo exit; a10 only, drop on the other maps); the body's stance idle (a few KB, not sized);
-- the Ghost's `G-driver` clips: the a30 `DCVS` has no `G-driver` row (its rows are built per map); three clips, about 20-30 KB (estimate).
-Total about 235-265 KB against 768 KB: **L0 frees 0.5-0.55 MB per BSP, on every map with the body, for no visible loss.** How: `convert_anims.py` already bakes every table through an `index` (antr clip -> baked
-clip); a body-only graph is the same bake with a filtered index (clip indices in `DCDA`, `DCVS`, `DCWC` follow). Checks it needs first: nothing else uses graph 1393 (to check: a placed Chief in a scripted scene is believed to load through `cinema_mode`, which never loads the body), `player_body.py`'s 1 MiB contract and clip checks, `anim_find` of `CT-driver *`. With L0 the three tight maps need no degrade at all for the margin rule:
-c40_b headroom 29,376 B -> about 580 KB before the enable (about 60 KB), d20_hangar 64,348 B -> about 620 KB. It is the recommended first thing, before L1-L5.
+The body graph of every campaign map but a10 is baked lean (`BODY_TRIM_MAPS`). What it keeps, as antr clips (`tests/test_body_graph_trim.py` compares every kept clip with the whole graph byte for byte):
+- the clips of the unit seats the **map's own vehicle palette** names (a map's seat labels are read from the scenario whether or not `VEHICLES` is on, so b40 / c40 / d20 keep the Ghost's `G-driver`, the Scorpion's, the turret's clips today and need no re-bake when they turn vehicles on), plus the cryo tube's `CT-driver exit` / `idle`;
+- the unit damage table's death and ping clips (every populated entry, 132 of 176 on the cyborg, every section and direction) with their permutation chains, and the stand seat's airborne / landing death clips;
+- the idles: the `DCWC` stance rows' idle and the default idle (`anim_find_idle`), permutations included (what `m->idle` and `stance_idle` point at: the pose the death blends from and a placed Chief stands in); the mouth clip; the `next` closure of all of it.
+Dropped: the walk / airborne / crouch / turn / fire / melee clips of weapon stances. Nothing walks or fires with this graph: **no spawn names the cyborg model on any of the ten maps** (tested on every built map from `runtime_audit.json`), the converter refuses to trim a graph an AI actor's biped uses, and the gallery's Master Chief comes from a10, which stays whole. `--body-trim-safe` keeps the stance family too (about 100 KB more per map) and `--no-body-trim` the whole graph, for a boot that shows a problem. Every table of the graph (`DCDA`, `DCWC`, `DCMA`, `DCVS`, `DCFA`) is indexed through the lean clip set, so a dropped clip reads -1 exactly as an unusable one did.
 
-### Numbers for the three maps with the Ghost (and every other vehicle of the map) enabled, WITHOUT L0 and without the body step
+Measured by baking each map into a scratch copy (the whole-graph bake of every map is byte-identical to today's `anims.pak`; the lean one is the pak that `build_map.py --map <m> --only anims` writes). `campaign_floor.py`, headroom to 11.0 MiB, before -> after, with the light grid on a30 back and the same enable costs as above:
+
+| BSP | headroom today | with the lean graph | cyborg graph |
+|---|---:|---:|---|
+| a30_a / a30_b | 1,275,898 / 1,222,664 | 1,731,794 / 1,678,560 | 760 -> 317 KB (63 of 195 clips) |
+| **c40_b** | **29,376** | **471,316** | 760 -> 330 KB (71 clips) |
+| **d20_hangar** | **64,348** | **571,880** | 760 -> 267 KB (46 clips) |
+| **b40_a** | **175,972** | **559,028** | 760 -> 388 KB (86 clips) |
+| b30a | 657,294 | 1,098,378 | 331 KB |
+| a50 muster / hangar / control | 553,578 / 652,606 / 630,434 | 1,063,770 / 1,162,798 / 1,140,626 | 264 KB |
+| c10 interiord | 1,560,510 | 2,070,702 | 264 KB |
+| c20 2 / 3 | 2,095,068 / 1,983,720 | 2,655,252 / 2,543,904 | 216 KB |
+| d20 muster | 515,762 | 1,023,294 | 267 KB |
+| d40 b / c..h | 507,646 / 0.97-2.0 MB | 938,974 / 1.4-2.4 MB | 341 KB |
+| c40_a | 710,322 | 1,152,262 | 330 KB |
+
+Every tight BSP gains 383-560 KB. The enable costs estimated above (60 / 53 / 77 KB) plus the 64 KB margin (124 / 117 / 141 KB) fit c40_b, d20_hangar and b40_a **without a single degrade step**, and a30 keeps its light grid. The ladder machinery (`ram_ladder.json`) stays, empty, for the next map that needs it.
+Rebuild (per map, anims only, not the whole map): `python tools/assets/build_map.py --map <m> --only anims` for a30, a50, b30, b40, c10, c20, c40, d20, d40 (a10 is not touched), then restage the discs.
+
+### Numbers for the three maps with the Ghost (and every other vehicle of the map) enabled, WITHOUT L0 (the fallback if the lean graph is ever refused) and without the body step
 
 | BSP | Shortfall (margin rule) | Steps | Freed | After |
 |---|---:|---|---:|---|
@@ -96,9 +112,7 @@ costs are estimates until G5 step 0; (3) the floor counts the heaviest OBJECT DE
 
 ## 5. Open questions for Emerald May
 
-1. **Body graph trim (L0): yes?** The Chief's body graph holds 195 clips, the port plays about 45; a trimmed graph frees about 0.5 MB on every map and changes nothing she can see. It beats every degrade step.
-2. **a30 now:** the first ladder entry removes the object light grid on a30_a and a30_b (122 KB and 196 KB) so the Chief's body has room; scenery, vehicles and characters on a30 lose the baked room lighting
-   until L0 or the boot numbers say it can come back. OK as a provisional step, or does she prefer to wait for the boot numbers first?
+1. ~~Body graph trim~~ and ~~a30 light grid~~: settled 2026-10-24 (the lead: the trim is lossless; the a30 light-grid lines are removed in the same patch).
 3. Is **Performance-tier characters on c40_b / d20_hangar when she picked Balanced or higher** acceptable (L2), if L0 is not enough?
 4. **Keep the 64 KB margin rule** for tight maps? Without it c40_b needs only L1 + L2 and d20_hangar nothing.
 5. Dialogue 33% cut (L5) only if the disc, not RAM, runs short?
