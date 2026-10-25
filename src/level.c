@@ -63,6 +63,7 @@
 #include "fp_weapon.h"
 #include "campaign.h"
 #include "gameplay.h"
+#include "seat_fire.h"   /* 9c_hog_passenger_fire: the player's own weapon in a vehicle seat (the seat rule, the aim clip, FIREFIGHT's unlimited ammo) */
 #include "devices.h"
 #include "objcoll.h"
 #include "vehcoll.h"
@@ -5826,6 +5827,110 @@ static void placed_bodies_sync(void) {
     }
 }
 
+/* ---- STUCK hunt (VERBOSE / DEBUG INFO 2+ only; her a10 report 2026-10-25: the marine who leads her to Keyes sticks in a pillar right before the first door into the bridge, and she stuck there too, standing, until she
+ * crouched). Serial lines, no gameplay effect. STUCK player / STUCK actor: it wanted to move for a second (the player: 0.5 wu or more of desired step in the window; an actor: a goal or the move state) and moved
+ * under 10% of that; the placements and devices within 2 wu are listed (kind, model tag, script name id, absent / hidden, position; door position and absent). OXY: how many of a10's "h oxy tank" props (the x10
+ * cutscene dressing, "not automatic", created by the x10 script and destroyed by dressing_*_cleanup; they stand at z 0.66 beside the bridge's blast door and block a standing pill but not a crouched one) are
+ * present (not absent, not hidden) right now: once when the BSP's placements are set up, when a door near one starts to open, and with every STUCK line. ---- */
+static void stuck_list_near(const float pos[3]) {
+    unsigned n = 0;
+    for (uint32_t i = 0; i < static_placement_count && n < 12; i++) {
+        const placement_t *p = &placements[i];
+        const float dx = p->pos[0] - pos[0], dy = p->pos[1] - pos[1];
+        if (dx * dx + dy * dy > 4.0f || fabsf(p->pos[2] - pos[2]) > 3.0f) continue;
+        printf("  P%u kind %u tag %lu name %d manual %u absent %u hidden %u at (%.2f %.2f %.2f)\n", (unsigned)i, (unsigned)p->kind, (unsigned long)models[p->model].tag, (int)p->script_name,
+               (unsigned)p->script_manual, (unsigned)p->absent, (unsigned)p->hidden, p->pos[0], p->pos[1], p->pos[2]);
+        n++;
+    }
+    for (unsigned i = 0; i < DEVICE_NAMES; i++) {
+        const device_t *d = &devices.dev[i];
+        if (!d->valid) continue;
+        const float dx = d->centre[0] - pos[0], dy = d->centre[1] - pos[1];
+        if (dx * dx + dy * dy > 4.0f) continue;
+        printf("  D%u type %u position %.2f power %.2f absent %u at (%.2f %.2f %.2f)\n", i, (unsigned)d->type, d->position, d->power, (unsigned)d->absent, d->centre[0], d->centre[1], d->centre[2]);
+    }
+}
+static void stuck_oxy_log(const char *why) {
+    if (show_stats < 2 || !placements) return;
+    const uint32_t oxy = named_tag("edom", "levels\\a10\\devices\\h oxy tank\\h oxy tank");
+    if (oxy == UINT32_MAX) return;
+    unsigned total = 0, present = 0;
+    for (uint32_t i = 0; i < static_placement_count; i++) {
+        const placement_t *p = &placements[i];
+        if (models[p->model].tag != oxy || !p->script_manual) continue;   /* the cutscene dressing: the "not automatic" ones */
+        total++;
+        present += !p->absent && !p->hidden;
+        if (!p->absent && !p->hidden) printf("  OXY P%u name %d at (%.2f %.2f %.2f) is PRESENT\n", (unsigned)i, (int)p->script_name, p->pos[0], p->pos[1], p->pos[2]);
+    }
+    printf("OXY (%s): %u not-automatic oxy tank placements, %u present\n", why, total, present);
+}
+static void stuck_watch_placements(void) {   /* once per set of placements (a BSP load / a restore): the state of the x10 dressing at the start */
+    static const placement_t *seen_array;
+    static uint32_t seen_count;
+    if (show_stats < 2 || !placements) return;
+    if (seen_array == placements && seen_count == static_placement_count) return;
+    seen_array = placements; seen_count = static_placement_count;
+    stuck_oxy_log("placements set up");
+}
+static void stuck_watch_doors(void) {
+    static float prev[DEVICE_NAMES];
+    static unsigned lines;
+    if (show_stats < 2) return;
+    const uint32_t oxy = named_tag("edom", "levels\\a10\\devices\\h oxy tank\\h oxy tank");
+    for (unsigned i = 0; i < DEVICE_NAMES; i++) {
+        const device_t *d = &devices.dev[i];
+        if (!d->valid || d->type != 0) continue;
+        if (prev[i] < 0.05f && d->position >= 0.05f && lines < 8 && oxy != UINT32_MAX) {
+            int near_oxy = 0;
+            for (uint32_t k = 0; k < static_placement_count && !near_oxy; k++) {
+                const placement_t *p = &placements[k];
+                const float dx = p->pos[0] - d->centre[0], dy = p->pos[1] - d->centre[1];
+                near_oxy = models[p->model].tag == oxy && p->script_manual && dx * dx + dy * dy < 144.0f;
+            }
+            if (near_oxy) { printf("DOOR D%u starts to open at (%.2f %.2f %.2f)\n", i, d->centre[0], d->centre[1], d->centre[2]); stuck_oxy_log("door opens"); lines++; }
+        }
+        prev[i] = d->position;
+    }
+}
+static void stuck_watch_player(const float before[3], const float after[3], const float move[3], float dt, float crouch) {
+    static float want, got, clock, quiet;
+    static unsigned lines;
+    if (show_stats < 2) return;
+    want += sqrtf(move[0] * move[0] + move[1] * move[1]);
+    got += sqrtf((after[0] - before[0]) * (after[0] - before[0]) + (after[1] - before[1]) * (after[1] - before[1]));
+    clock += dt;
+    if (quiet > 0.0f) quiet -= dt;
+    if (clock < 1.0f) return;
+    if (want > 0.5f && got < 0.1f * want && quiet <= 0.0f && lines < 24) {
+        printf("STUCK player at (%.2f %.2f %.2f) crouch %.2f: wanted %.2f wu in %.1f s, moved %.2f\n", after[0], after[1], after[2], crouch, want, clock, got);
+        stuck_list_near(after);
+        stuck_oxy_log("player stuck");
+        lines++; quiet = 3.0f;
+    }
+    want = got = clock = 0.0f;
+}
+static void stuck_watch_actors(void) {
+    static float ref[GP_MAX_ACTORS][3];
+    static uint32_t ref_tick[GP_MAX_ACTORS], next_ok[GP_MAX_ACTORS];
+    static unsigned lines;
+    if (show_stats < 2 || lines >= 24) return;
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        const gameplay_actor_t *a = &gameplay.actors[i];
+        if (!a->occupied || a->state == GP_DEAD || a->faction != GP_HUMAN) { ref_tick[i] = 0; continue; }
+        if (gameplay.tick - ref_tick[i] < 30u) continue;
+        const float dx = a->pos[0] - ref[i][0], dy = a->pos[1] - ref[i][1], gx = a->goal[0] - a->pos[0], gy = a->goal[1] - a->pos[1];
+        if (ref_tick[i] && gameplay.tick >= next_ok[i] && dx * dx + dy * dy < 0.01f && ((a->goal_valid && gx * gx + gy * gy > 1.0f) || (!a->goal_valid && a->state == GP_MOVE))) {
+            printf("STUCK actor %d (id %lu kind %u) at (%.2f %.2f %.2f) goal %s (%.2f %.2f) blocked %u: moved %.2f wu in 1 s\n", i, (unsigned long)a->id, (unsigned)a->kind, a->pos[0], a->pos[1], a->pos[2],
+                   a->goal_valid ? "yes" : "no", a->goal[0], a->goal[1], (unsigned)a->blocked, sqrtf(dx * dx + dy * dy));
+            stuck_list_near(a->pos);
+            stuck_oxy_log("actor stuck");
+            lines++; next_ok[i] = gameplay.tick + 150u;
+        }
+        memcpy(ref[i], a->pos, 12);
+        ref_tick[i] = gameplay.tick;
+    }
+}
+
 static void apply_scripted_objects(void) {
     placed_bodies_sync();
     for(uint32_t i=0;i<static_placement_count;i++) {
@@ -5835,6 +5940,7 @@ static void apply_scripted_objects(void) {
         if(p->absent!=absent) { p->absent=(uint8_t)absent;objcoll_set_hidden_by_placement((int)i,p->hidden||p->absent); }
         if(p->kind==5 && p->device>=0) devices_set_absent(&devices,(unsigned)p->device,absent);   /* an uncreated door is not solid (OpenCE: no object) */
     }
+    stuck_watch_placements();   /* VERBOSE: the x10 dressing at the start */
 }
 
 /* Scenery collision (objcoll.pak, loaded per map with doorcoll.pak): one instance per scenery (.pl kind 0), control (6) and
@@ -5890,6 +5996,8 @@ static int vehicle_preview;       /* vehicle_preview.flag next to vehicles.bin o
 static int vehicle_preview_placed;
 static uint32_t vehicle_traces_frame, vehicle_tris_frame, vehicle_retry_tick;
 /* driver mode (P-B4): the player's seat. cam is the seated body's eye; render() swaps in the chase camera (vehicle_view_position). */
+static int player_seat_fire, player_seat_placement = -1;   /* 9c_hog_passenger_fire: the seated player may use his own weapon this frame (player_seat_fire_update); his seated Chief's placement (sync_vehicle_placements) */
+static int player_seat_armed_idle(void);                     /* ... the seat's armed class idle of the Chief's graph, -1 none */
 static int player_vehicle = -1, player_seat = -1;                                   /* vehicles.v[] slot and seat (within the type) of the player, -1 on foot */
 static vehicle_marker_t vehicle_seat_marker[VEHICLE_TYPES_MAX][VEHICLE_MAX_SEATS];  /* the seats' markers in the model frame, bind pose (vehicle_markers_setup) */
 static vehicle_marker_t vehicle_cam_marker[VEHICLE_TYPES_MAX][VEHICLE_MAX_SEATS];   /* the seats' camera markers, ok = 0 when the seat names none */
@@ -6432,6 +6540,7 @@ static void vehicles_frame(float dt, float focus[3]) {
  * the vehicle at its pose origin (vehicle_node_pose), then a Chief for every seat the player occupies (rider 1), at the seat marker of the
  * posed vehicle (units.c unit_enter_seat / object_attach_to_marker) in the seat's idle clip. */
 static void sync_vehicle_placements(void) {
+    player_seat_placement = -1;
     if (!vehicle_ready || cinema_mode) return;
     uint32_t now = gameplay.tick;
     for (int slot = 0; slot < VEHICLE_MAX; slot++) {
@@ -6484,6 +6593,11 @@ static void sync_vehicle_placements(void) {
             else if (v->seat_phase == VEHICLE_PHASE_ENTERING && d->enter >= 0) { clip = d->enter; one_shot = 1; elapsed = (float)(anim_frame_count(cset, clip) - v->seat_ticks); }
             else if ((v->seat_phase == VEHICLE_PHASE_EXITING || v->seat_phase == VEHICLE_PHASE_EXIT_DONE) && d->exit >= 0) {
                 clip = d->exit; one_shot = 1; elapsed = (float)(anim_frame_count(cset, clip) - v->seat_ticks);
+            }
+            if (bot < 0 && !one_shot) {   /* the player's own placement: 9c_hog_passenger_fire, FIREFIGHT third person holds the weapon in the seat's armed class idle (unit_set_or_test_seat_and_weapon_label) */
+                player_seat_placement = (int)(placement_count - 1);
+                const int armed = firefight_mode && player_seat_fire && player_vehicle == slot ? player_seat_armed_idle() : -1;
+                if (armed >= 0 && armed < cset->anim_count) clip = armed;
             }
             int frames = anim_frame_count(cset, clip);
             c->anim.anim = clip; c->anim.looping = !one_shot;
@@ -9831,7 +9945,7 @@ static void vehicle_rider_rows_setup(void) {
     unsigned dropped = 0;
     for (uint32_t mi = 0; mi < model_count; mi++) {
         const model_t *m = &models[mi];
-        if (!m->graph || !m->rig || (int)mi == player_body) continue;   /* the Chief's seats are vehicle_seats_setup's */
+        if (!m->graph || !m->rig) continue;   /* the Chief's body too (9c_hog_passenger_fire: the player's seat weapons, aim screen and hand; vehicle_seats_setup keeps his seat draw) */
         int seen = 0;
         for (unsigned k = 0; k < vehicle_rider_row_count && !seen; k++) seen = vehicle_rider_rows[k].graph_tag == m->graph->tag;
         if (seen) continue;   /* one graph, one set of rows (the first model of it gives the hand) */
@@ -9981,6 +10095,17 @@ static void rider_enter_start(int slot, const gameplay_actor_t *a, int vi, int s
     s->id = a->id; s->phase = RIDER_PHASE_ENTERING; s->clip = r->enter; s->frames = (uint16_t)(n > 0xffff ? 0xffff : n); s->ticks = s->frames; s->shown = 0;
 }
 
+/* the seat's fire frame: the seat marker's axes, the seat pose's hand (or 0.5 wu over the marker), the row's aiming screen */
+static int seat_fire_frame(int vi, int seat, const vehicle_rider_row_t *r, gameplay_seat_fire_t *out) {
+    anim_mat_t w;
+    if (!vehicle_seat_world(vi, seat, &w)) return 0;
+    memcpy(out->forward, w.elem, 12); memcpy(out->left, w.elem + 3, 12); memcpy(out->up, w.elem + 6, 12);
+    if (r->hand_ok) seat_world_point(&w, r->hand, out->muzzle);
+    else { const float up[3] = { 0.0f, 0.0f, 0.5f }; seat_world_point(&w, up, out->muzzle); }
+    out->aim = r->aim;
+    memcpy(out->bounds, r->bounds, sizeof(out->bounds));
+    return 1;
+}
 /* gameplay_gunner_ops_t.passenger (gameplay.c attack): a seated unit that guns nothing fires its own weapon from its seat when the seat can use it, not while a seat transition
  * runs (unit_animation_busy sets _weapon_control_user_busy_bit, units.c:5998), and not the AI driver of a vehicle it flies (actors.c:1631: no passenger). The muzzle is the seat
  * pose's weapon hand (no hand marker: 0.5 wu over the seat marker, HYPOTHESIS); the frame is the seat marker's (object_get_orientation of the attached unit). */
@@ -9993,14 +10118,44 @@ static int vg_passenger(void *user, int slot, gameplay_seat_fire_t *out) {
     if (!r || !actor_seat_armed(a, r) || rider_busy(slot, a)) return 0;
     const vehicle_t *v = &vehicles.v[vi];
     if (v->pilot == VEH_PILOT_SEATED && v->pilot_seat == seat) return 0;
-    anim_mat_t w;
-    if (!vehicle_seat_world(vi, seat, &w)) return 0;
-    memcpy(out->forward, w.elem, 12); memcpy(out->left, w.elem + 3, 12); memcpy(out->up, w.elem + 6, 12);
-    if (r->hand_ok) seat_world_point(&w, r->hand, out->muzzle);
-    else { const float up[3] = { 0.0f, 0.0f, 0.5f }; seat_world_point(&w, up, out->muzzle); }
-    out->aim = r->aim;
-    memcpy(out->bounds, r->bounds, sizeof(out->bounds));
-    return 1;
+    return seat_fire_frame(vi, seat, r, out);
+}
+
+/* ---- 9c_hog_passenger_fire: the PLAYER's own weapon in a seat (her playtest 2, item 5; src/seat_fire.h has the OpenCE trace; docs/VEHICLES.md "The player's weapon in a seat") ----
+ * The seat row is the Chief's graph's (vehicle_rider_rows_setup reads it with the AI riders'): the seat's weapon kinds, its aiming screen and the seat pose's hand, the muzzle (as vg_passenger). */
+static gameplay_seat_fire_t player_seat_aim;   /* the seat's frame, muzzle and aiming screen while player_seat_fire (player_seat_fire_update) */
+static const vehicle_rider_row_t *player_seat_row(void) {
+    if (player_vehicle < 0 || player_seat < 0 || player_body < 0 || (unsigned)player_body >= model_count) return NULL;
+    const vehicle_t *v = &vehicles.v[player_vehicle];
+    if (!v->created || v->type >= VEHICLE_TYPES_MAX || vehicle_player_seat(v) != player_seat) return NULL;
+    return vehicle_rider_row(&models[player_body], v->type, (unsigned)player_seat);
+}
+static int player_seat_armed_idle(void) { const vehicle_rider_row_t *r = player_seat_row(); return r ? r->armed_idle : -1; }
+static int player_other_weapon(void) {   /* the other carried weapon (the player carries two, weapon.h), -1 none */
+    for (unsigned k = 0; k < WPN_TYPES; k++) if (k != weapon.kind && weapon_has(&weapon, k)) return (int)k;
+    return -1;
+}
+/* Once a frame before the input: readies a weapon the seat can use (unit_enter_seat -> unit_weapon_next_index), then the rule (seat_fire_allowed) and the seat's fire frame.
+ * The seat that cannot use the weapon (the driver's, the gunner's) leaves it as it is: put away, as before. */
+static void player_seat_fire_update(void) {
+    player_seat_fire = 0;
+    if (!campaign_mode || cinema_mode || player_vehicle < 0) return;
+    const vehicle_rider_row_t *r = player_seat_row();
+    if (r && campaign_armed && !gameplay.player.dead && !gthrow_busy(&player_throw)) {
+        const vehicle_t *v = &vehicles.v[player_vehicle];
+        if (v->driver != 0 && v->gunner != 0) {
+            const int ready = seat_fire_ready(r->weapons, weapon.kind, player_other_weapon());
+            if (ready >= 0 && (unsigned)ready != weapon.kind && weapon_select(&weapon, (unsigned)ready)) zoom_level = -1;
+        }
+        player_seat_fire = seat_fire_allowed(r->weapons, weapon.kind, v->driver == 0, v->gunner == 0, v->seat_phase == VEHICLE_PHASE_SEATED) &&
+                           seat_fire_frame(player_vehicle, player_seat, r, &player_seat_aim);
+    }
+    if (!player_seat_fire) aim_has = 0;
+}
+/* The next-weapon press in the seat: only to the other weapon when the seat can use it (unit_weapon_next_index walks the usable ones). */
+static int player_seat_switch(void) {
+    const vehicle_rider_row_t *r = player_seat_fire ? player_seat_row() : NULL;
+    return r && seat_fire_switch_ok(r->weapons, player_other_weapon()) && weapon_switch(&weapon);
 }
 
 /* ---- J0 / J1 / H1: the actors' collision meshes (src/body_mesh.h, bodymesh.bin from tools/assets/body_mesh.py; docs/ENEMY_BEHAVIOUR.md) ----
@@ -10536,6 +10691,23 @@ static void capture_held(const model_t *m, const placement_t *pl, const anim_mat
     shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)h->r);   /* column-major -> row-major */
 }
 
+/* 9c_hog_passenger_fire, FIREFIGHT third person only: the seated Chief holds the weapon his seat lets him fire (units.c:3105-3127: a seat that cannot use it has it put away), at his hand as
+ * capture_held composes it (FIREFIGHT draws it as its sprite, ff_draw_held_sprites). The campaign's seated Chief keeps the seat idle with the weapon away, as before (chase camera, reticle only). */
+static void capture_player_seat_held(const model_t *m, const placement_t *pl, const anim_mat_t *skin) {
+    if (!firefight_mode || !player_seat_fire || weapon.kind >= WPN_TYPES || !m->hand_ok || held_count >= GP_MAX_ACTORS) return;
+    const int w = held_models[weapon.kind];
+    if (w < 0) return;   /* no model of it in this host's pak: nothing in the hand (as an actor's) */
+    anim_mat_t place, local, world;
+    placement_matrix(pl, &place);
+    if (skin) anim_mat_mul(&skin[m->hand_node], &m->hand_local, &local);
+    else local = m->hand_local;
+    anim_mat_mul(&place, &local, &world);
+    held_card_t *h = &held_cards[held_count++];
+    h->model = (uint16_t)w;
+    memcpy(h->pos, world.elem + 9, 12);
+    shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)h->r);   /* column-major -> row-major */
+}
+
 /* An armed actor drawn as its own card (or whose pose is the bind pose, far away): the weapon still goes to the hand of the bind pose. */
 static void capture_held_card(const model_t *m, const placement_t *pl) {
     capture_held(m, pl, NULL);
@@ -11020,6 +11192,7 @@ static void draw_models(int translucent) {
             }
         }
         if (!translucent && pl->actor >= 0 && !cinema_mode) capture_held(m, pl, posed ? skin : NULL);
+        else if (!translucent && pl->seated && (int)placement_order[k].i == player_seat_placement && !cinema_mode) capture_player_seat_held(m, pl, posed ? skin : NULL);   /* 9c_hog_passenger_fire */
 #if DETAIL_PASS
         /* Object detail: only a placement drawn whole (verts_left never fell to draw_part's stop, else the layer would land on
          * whatever lies behind a missing triangle), opaque (not fading) and unposed (draw_detail rebuilds the bind-pose draw_ctx: same z),
@@ -14236,7 +14409,7 @@ static void draw_weapon_effects(void) {
     f.visible = (!campaign_mode || !gameplay.player.dead) && !cinematic_on;
     f.hide = hud_hide; f.blink = hud_blink; f.controls = hud_controls;
     f.ticks = (int)(timer_ms_gettime64() * 30 / 1000);
-    f.weapon_kind = campaign_mode && (!campaign_armed || player_vehicle >= 0) ? -1 : (int)weapon.kind;   /* no weapon until the cryo tube tutorial ends: OpenCE's "empty" weapon HUD */
+    f.weapon_kind = campaign_mode && (!campaign_armed || player_vehicle >= 0) && !player_seat_fire ? -1 : (int)weapon.kind;   /* no weapon until the cryo tube tutorial ends: OpenCE's "empty" weapon HUD; 9c_hog_passenger_fire: a seat that can use the weapon shows it and its reticle */
     f.mag = weapon.mag;
     f.mag_capacity = weapon_mag_capacity(&weapon);
     f.reserve = weapon.reserve;
@@ -16970,6 +17143,7 @@ static float player_clip(void *user,const float a[3],const float b[3],float heig
 static int player_walk_bip(float feet[3],const float move[3],const float heading[2],const float aiming[3],float dt,float head,float *fall_speed,int *grounded,float *impact) {
     uint64_t t0=timer_us_gettime64();
     float crouch=shz_clampf((COLL_HEAD-head)*shz_invf(COLL_HEAD-COLL_CROUCH_HEAD),0.0f,1.0f);
+    const float before[3]={feet[0],feet[1],feet[2]};
     amove_player_in_t in={{move[0],move[1]},{heading[0],heading[1]},dt,crouch,*fall_speed,!*grounded};
     amove_player_out_t out;
     float origin[3];
@@ -16985,6 +17159,7 @@ static int player_walk_bip(float feet[3],const float move[3],const float heading
         amove_player_on_floor(clip.floor_normal);
     } else if(clip.ceiling && *fall_speed<0.0f) *fall_speed=0.0f;   /* a jump under a lintel */
     amove_add_us((uint32_t)(timer_us_gettime64()-t0));
+    stuck_watch_player(before,feet,move,dt,crouch);   /* VERBOSE: wanted to walk, did not */
     return out.blocked;
 }
 
@@ -19678,6 +19853,7 @@ static void firefight_bot_bodies(void) {
 }
 
 static void sync_actor_models(void) {
+    stuck_watch_actors();   /* VERBOSE: a marine with a goal that did not move for a second */
     if(!models || !placements || !placement_order) { loading_error=1;return; }
     placement_count=static_placement_count;
     corpse_frame++;
@@ -19825,32 +20001,36 @@ static void populate_pickups(void) {
 /* The shot just fired by the player (weapons.c:2373 trigger_create_projectiles): one hitscan or projectile per
  * projectiles_per_shot, each turned by the trigger's error. Hitscan projectiles are traced now with the distance damage scale and
  * the overpenetration of their response table; the others enter the pool with the aim assist target to home on. */
-static void fire_player_shot(const float aim[3]) {
+/* muzzle: NULL on foot (the shot leaves the eye); 9c_hog_passenger_fire: a seated player's leaves the seat pose's hand (weapons.c:2440-2445) */
+static void fire_player_shot(const float aim[3], const float *muzzle) {
     const wpn_trigger_def_t *t=weapon_trigger(weapon.kind,weapon.last_trigger);
+    const float *from=muzzle ? muzzle : cam;
     if(!t) return;
     if(firefight_mode && weapon.kind<WPN_TYPES) ff.shots[weapon.kind]++;   /* FIREFIGHT: the favourite weapon is the one fired most */
     float dirs[16][3];
     int n=weapon_shot_directions(&weapon,aim,zoom_level>=0,dirs,16);
     for(int i=0;i<n;i++) {
         if(t->projectile_def==WPN_NO_PROJECTILE) {   /* the built-in table (no weapons.bin): flat damage */
-            if(t->hitscan) gameplay_hitscan(&gameplay,cam,dirs[i],weapon_range(&weapon),weapon_damage(&weapon),&combat_world);
+            if(t->hitscan) gameplay_hitscan(&gameplay,from,dirs[i],weapon_range(&weapon),weapon_damage(&weapon),&combat_world);
         } else if(t->hitscan) {
             gameplay_shot_t shot;
-            gameplay_hitscan_def(&gameplay,t->projectile_def,cam,dirs[i],-1,&combat_world,&shot);
+            gameplay_hitscan_def(&gameplay,t->projectile_def,from,dirs[i],-1,&combat_world,&shot);
             if(shot.hit_world) fx_impact_ex(&fx_pool,shot.point,shot.normal,!fx_on_vehicle_hull(shot.point));
             const wpn_projectile_def_t *pd=weapon_projectile(t->projectile_def);
             if(pd && (pd->contrail_tag!=WPN_NONE || firefight_mode)) {   /* the assault rifle and the sniper leave a streak (projectile contrail, W7); FIREFIGHT: every hitscan shot does (src/ff_bullets.h) */
                 float range=pd->max_range>0 ? pd->max_range : 60.0f,end[3];
                 if(shot.hit_world || shot.bodies) memcpy(end,shot.point,12);
-                else for(int k=0;k<3;k++) end[k]=cam[k]+dirs[i][k]*range;
+                else for(int k=0;k<3;k++) end[k]=from[k]+dirs[i][k]*range;
                 const float m_up=ff_tp_active()?0.30f:0.06f,m_right=ff_tp_active()?0.16f:0.10f;   /* TP2: from the third person Chief's hands */
                 float start[3]={cam[0]+fwd_axis[0]*0.5f+right_axis[0]*m_right-up_axis[0]*m_up,cam[1]+fwd_axis[1]*0.5f+right_axis[1]*m_right-up_axis[1]*m_up,
                                 cam[2]+fwd_axis[2]*0.5f+right_axis[2]*m_right-up_axis[2]*m_up};
+                if(muzzle) memcpy(start,muzzle,sizeof(start));
                 if(firefight_mode) add_tracer(start,end,FFB_TRACER_LIFE,FFB_TRACER_SIZE,FFB_FRIEND_RGB);
                 else add_tracer(start,end,0.07f,0.012f,0xffffe0a0u);
             }
         } else {
             float origin[3]={cam[0]+dirs[i][0]*0.3f,cam[1]+dirs[i][1]*0.3f,cam[2]+dirs[i][2]*0.3f};
+            if(muzzle) memcpy(origin,muzzle,sizeof(origin));
             gameplay_fire_projectile(&gameplay,t->projectile_def,origin,dirs[i],-1,aim_has ? aim_cur.actor : GP_TARGET_NONE);
         }
     }
@@ -21877,6 +22057,7 @@ resident_fallback:
         joystick_normal_now=scheme_eff==SCHEME_DUAL_STICK || scheme_eff==SCHEME_KEY_MOUSE;
         script_camera_update(dt);
         if(!st) st=&blank_pad;   /* the fly mode and debug codes read the pad's raw buttons; no pad reads as nothing pressed */
+        player_seat_fire_update();   /* 9c_hog_passenger_fire: may the seated player use his own weapon this frame (the seat rule, src/seat_fire.h) */
         if(walk_mode && !cinema_mode) {   /* weapon_get_field_of_view: the field of view divided by the zoom magnification */
             const aim_weapon_t *aw=zoom_level>=0 && aim_tags_load()==0?aim_tags_weapon(weapon.kind):NULL;
             float half=aw?aim_field_of_view(aw,BASE_HALF_FOV*2.0f,zoom_level)*.5f:BASE_HALF_FOV;
@@ -22027,7 +22208,8 @@ resident_fallback:
             }
             if(campaign_mode && player_vehicle<0 && !gameplay.player.dead && control_offer<0 && vehicle_offer.result==VEH_ACT_FLIP_VEHICLE && ((co.pressed>>ACT_RELOAD)&1))
                 vehicle_flip(&vehicles,&vehicle_defs,vehicle_offer.object,(const float[3]){cam[0],cam[1],cam[2]-coll_eye_offset(player_head)});   /* CE fidelity G / V2: players.c player_handle_action :1962 flip_vehicle (the player's origin: his feet) */
-            if(campaign_mode && player_vehicle>=0) {   /* seated (vehicles spec D8, D10): no walking, no weapon; the look turns the facing, the sticks drive */
+            if(campaign_mode && player_vehicle>=0) {   /* seated (vehicles spec D8, D10): no walking; the look turns the facing, the sticks drive; a seat that can use the weapon fires it (after_input) */
+                if(player_seat_fire && ((co.pressed>>ACT_SWITCH_WEAPON)&1) && player_seat_switch()) zoom_level=-1;   /* 9c_hog_passenger_fire: the next weapon, a usable one only (units.c:7829) */
                 vehicle_seated_input(&co,dt,look_scale,pitch_sign,entered_now);
                 previous=st->buttons;
                 goto after_input;
@@ -22199,13 +22381,22 @@ after_input:
         static int was_walking;
         set_camera();
         update_placement_anims(dt);
-        if (walk_mode && player_vehicle<0 && (!campaign_mode || (campaign_armed && !gameplay.player.dead))) {
+        if (walk_mode && (player_vehicle<0 || player_seat_fire) && (!campaign_mode || (campaign_armed && !gameplay.player.dead))) {   /* 9c_hog_passenger_fire: and a seat that can use the weapon */
+            const int seated_fire = player_vehicle >= 0;   /* the player fires from his seat (player_seat_fire): no first person weapon, the seat's muzzle and aiming screen */
             int mag_before = weapon.mag;
+            const seat_fire_ammo_t ammo_before = { weapon.mag, weapon.reserve, weapon.age };
             int fire_held = ((co.held >> ACT_FIRE) & 1u) && !gthrow_busy(&player_throw);   /* the weapon is busy while a grenade is thrown (units.c:6007-6010) */
             hud_trigger = fire_held;
             /* player_aim_projectile (aim_assist.c:542): the shot bends toward the autoaim target, within the deviation cone */
             float fire_dir[3] = { fwd_axis[0], fwd_axis[1], fwd_axis[2] }, tp_hit[3];
             const int tp_aim = ff_tp_aim(fire_dir, tp_hit);   /* TP2: from the eye toward what is under the reticle (FIREFIGHT third person); first person: the eye's forward */
+            if (seated_fire) {   /* units.c:7543: the aiming vector clipped to the seat's aiming screen; the reticle's target is looked for every frame, as on foot (aim_find_c) */
+                seat_fire_clip_dir(&player_seat_aim, fire_dir);
+                const aim_weapon_t *aw = aim_tags_load() == 0 ? aim_tags_weapon(weapon.kind) : NULL;
+                aim_params_t ap;
+                aim_has = aw && aim_parameters(aw, zoom_level, &ap) ? aim_find_c(&gameplay, aim_tags_control(), &ap, cam, fwd_axis, &combat_world, &aim_cur) : 0;
+            }
+            const float aim_base[3] = { fire_dir[0], fire_dir[1], fire_dir[2] };   /* first person: the eye's forward, as before; seated: the clipped aim */
             if (campaign_mode && fire_held && weapon.cooldown <= 0 && (weapon.mag > 0 || weapon_mag_capacity(&weapon) == 0) && weapon.reload_t <= 0 && aim_tags_load() == 0) {
                 const aim_weapon_t *aw = aim_tags_weapon(weapon.kind);
                 aim_params_t ap;
@@ -22218,7 +22409,7 @@ after_input:
                         float end[3] = { cam[0] + fwd_axis[0] * 128.0f, cam[1] + fwd_axis[1] * 128.0f, cam[2] + fwd_axis[2] * 128.0f };
                         float frac = world_trace(NULL, cam, end, 0.0f), hit[3];
                         for (int k = 0; k < 3; k++) hit[k] = cam[k] + (end[k] - cam[k]) * frac;
-                        aim_projectile(&ap, &aim_cur, cam, fwd_axis, hit, fire_dir);
+                        aim_projectile(&ap, &aim_cur, cam, aim_base, hit, fire_dir);
                     }
                 }
             }
@@ -22227,18 +22418,20 @@ after_input:
                 gameplay.player.dead=0;
                 weapon_refill(&weapon);   /* every carried weapon full (the player holds two); god mode no longer adds a rifle */
             }
-            int ev = weapon_update(&weapon, dt, fire_held, reload_command(((co.held >> ACT_RELOAD) & 1) && !gthrow_busy(&player_throw) && vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch, dt), cam, fire_dir);
+            /* players.c:4858-4866: the action press reloads only a unit on foot (parent_object_index NONE); seated it is the exit, the magazine reloads itself when empty */
+            int ev = weapon_update(&weapon, dt, fire_held, reload_command(((co.held >> ACT_RELOAD) & 1) && !gthrow_busy(&player_throw) && vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch && !seated_fire, dt), seated_fire ? player_seat_aim.muzzle : cam, fire_dir);
+            if (seat_fire_unlimited(firefight_mode, seated_fire)) seat_fire_keep_ammo(&ammo_before, &weapon.mag, &weapon.reserve, &weapon.age);   /* Halo: DCE DEPARTURE (FIREFIGHT, her playtest 2 item 5): a passenger's ammo is unlimited */
             int melee_ev = weapon_melee_update(&weapon, dt);
             if (melee_ev & WPN_MELEE_SOUND) { uint32_t swing = weapon_melee(weapon.kind)->anim_sound; if (swing != WPN_NONE) sfx_play(swing, 200, 128); }
             if (melee_ev & WPN_MELEE_HIT) player_melee_blow();
             if (ev & (WPN_EV_FIRE | WPN_EV_FIRE2)) {
                 if (weapon_fire_sound(&weapon)!=WPN_NONE) sfx_play(weapon_fire_sound(&weapon),220,128);
-                float muzzle[3];   /* barrel tip of the first-person gun (TP2: the third person Chief's hands, ahead of the chest) */
+                float muzzle[3];   /* barrel tip of the first-person gun (TP2: the third person Chief's hands, ahead of the chest; seated: the seat pose's hand, weapons.c:2440-2445) */
                 const float m_up = ff_tp_active() ? 0.30f : 0.06f, m_right = ff_tp_active() ? 0.16f : 0.10f;
                 for (int k = 0; k < 3; k++)
-                    muzzle[k] = cam[k] + fwd_axis[k] * 0.5f + right_axis[k] * m_right - up_axis[k] * m_up;
+                    muzzle[k] = seated_fire ? player_seat_aim.muzzle[k] : cam[k] + fwd_axis[k] * 0.5f + right_axis[k] * m_right - up_axis[k] * m_up;
                 fx_muzzle(&fx_pool, muzzle, !weapon_hitscan(&weapon));
-                if(campaign_mode) fire_player_shot(fire_dir);
+                if(campaign_mode) fire_player_shot(fire_dir, seated_fire ? player_seat_aim.muzzle : NULL);
                 else if (ev & WPN_EV_HIT) {
                     const wpn_impact *im = &weapon.impacts[(weapon.next_impact + WPN_IMPACTS - 1) % WPN_IMPACTS];
                     fx_impact(&fx_pool, im->pos, im->normal);
@@ -22254,9 +22447,9 @@ after_input:
                                 (weapon.trigger_state == WPN_TRIGGER_CHARGING || weapon.trigger_state == WPN_TRIGGER_CHARGED),
                                 (ev & WPN_EV_CHARGING) != 0, weapon_charge_sound(weapon.kind), dt);
             if ((ev & WPN_EV_RELOAD) && weapon_reload_sound(&weapon)!=WPN_NONE) sfx_play(weapon_reload_sound(&weapon),200,128);
-            PROFILE_JOB(FP_ANIMATION, viewmodel_update(dt, ev, mag_before, !was_walking));
+            if (!seated_fire) PROFILE_JOB(FP_ANIMATION, viewmodel_update(dt, ev, mag_before, !was_walking));   /* seated: no first person weapon */
         }
-        if (!walk_mode || player_vehicle >= 0 || (campaign_mode && (!campaign_armed || gameplay.player.dead))) weapon_audio_silence();
+        if (!walk_mode || (player_vehicle >= 0 && !player_seat_fire) || (campaign_mode && (!campaign_armed || gameplay.player.dead))) weapon_audio_silence();
         {   /* OpenCE weapons.c:3082/3113: vent while overheated, stop at recovery.
              * DC cap: 12 puffs/sec, authored plasma-overheat sheet; no extra emitter bank. */
             static float vent_time;
@@ -22307,6 +22500,7 @@ after_input:
                 for(unsigned i=0;i<DEVICE_NAMES;i++) if(devices.dev[i].valid) {
                     campaign.state.door_position[i]=devices.dev[i].position;campaign.state.door_power[i]=devices.dev[i].power;
                 }
+                stuck_watch_doors();   /* VERBOSE: a door near the x10 dressing starts to open */
             }
             gameplay.player.invulnerable=god_mode || !campaign_armed || ff_invuln_left>0.0f;   /* FIREFIGHT: 2 s after a revive */
             gameplay.player.god_mode=(uint8_t)god_mode;
