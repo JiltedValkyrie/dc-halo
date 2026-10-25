@@ -29,7 +29,8 @@ def fixture(bad_index=False):
     """matfx_test.c's fixture: foot 0 run/water -> recipe 0 (10 particles at once); foot 1 (vehicle foot of vehi 1234) slip/dirt -> recipe 1
     (event 0: 8 particles scaled by scale_a, skip 0.99; event 1: 10 over 1 s), metallic/metal -> recipe 2 (3, then an always skipped event);
     foot 0 walk on material 3 -> recipe 3 (5 particles, `air only`), material 4 -> recipe 4 (5 particles, `water only`: effects.c :2595)."""
-    feet = [[[None] * em.MATERIALS for _ in range(em.EVENTS)] for _ in range(2)]
+    feet = [[[None] * em.MATERIALS for _ in range(em.EVENTS)] for _ in range(3)]
+    feet[2][0][0] = 0   # a vehicle death effect (53 VF1): foot 2, event 0 material 0, keyed by the EFFECT's tag 9000 in the vehis rows: recipe 0 (10 particles at once)
     feet[0][1][28] = 9 if bad_index else 0
     feet[1][9][0] = 1
     feet[1][10][7] = 2
@@ -42,7 +43,7 @@ def fixture(bad_index=False):
     parts = [dict(bitmap=777, first_sprite=0, sprite_count=2, blend=0, orientation=0, flags=0, life=(1.5, 2.0), fade_in=0.0, fade_out=0.5,
                   radius_animation=(0.75, 2.75), grav=3.0, drag_k=0.25)]
     sprites = [(0, (0.0, 0.0, 0.5, 0.5)), (1, (0.5, 0.5, 1.0, 1.0))]
-    return em.pack_matfx(feet, 1, [(1234, 1)], recipes, events, emitters, parts, sprites)
+    return em.pack_matfx(feet, 1, [(1234, 1), (9000, 2)], recipes, events, emitters, parts, sprites)
 
 
 class Node(dict):
@@ -63,7 +64,8 @@ class ExporterTests(unittest.TestCase):
         data = fixture()
         back = em.read_matfx(data)
         self.assertEqual(back["vehicle_foot"], 1)
-        self.assertEqual(back["vehis"], [(1234, 1)])
+        self.assertEqual(back["vehis"], [(1234, 1), (9000, 2)])
+        self.assertEqual(back["feet"][2][0][0], 0)
         self.assertEqual(back["feet"][0][1][28], 0)
         self.assertEqual(back["feet"][1][10][7], 2)
         self.assertIsNone(back["feet"][0][0][28])
@@ -77,7 +79,7 @@ class ExporterTests(unittest.TestCase):
             em.read_matfx(data[:-1])
 
     def test_row_sizes(self):
-        self.assertEqual(len(fixture()), em.matfx_size(2, 1, 5, 7, 7, 1, 2))
+        self.assertEqual(len(fixture()), em.matfx_size(3, 2, 5, 7, 7, 1, 2))
         self.assertEqual((em.EMITTER_SIZE, em.PART_SIZE, em.EVENT_SIZE, em.SPRITE_SIZE), (112, 44, 24, 20))
 
     def test_part_sprites(self):
@@ -145,16 +147,26 @@ class RealMapTests(unittest.TestCase):
         data = em.read_matfx(path.read_bytes())
         feet = json.loads(report.read_text(encoding="utf-8"))["feet"]
         side = ROOT / "assets_build" / name / "matfx.json"
-        proj = json.loads(side.read_text(encoding="utf-8")).get("projectile_water", {}) if side.exists() else {}
+        report_json = json.loads(side.read_text(encoding="utf-8")) if side.exists() else {}
+        proj = report_json.get("projectile_water", {})
+        death = report_json.get("vehicle_death", {})
         first_proj = len(feet) + (1 if data["vehicle_foot"] is not None else 0)
-        self.assertEqual(len(data["feet"]), first_proj + len(proj), "foot order of footsteps.bin, the vehicle foot, then one foot per projectile water response")
-        for f in range(first_proj, len(data["feet"])):   # a projectile foot: effects on material 28 only (projectiles.c :1759, :1775, :1465)
+        first_death = first_proj + len(proj)
+        self.assertEqual(len(data["feet"]), first_death + len(death), "foot order of footsteps.bin, the vehicle foot, one foot per projectile water response, then one per vehicle death effect")
+        for f in range(first_death, len(data["feet"])):   # a death effect foot: event 0 on material 0 only (damage.c object_deplete_body :549), keyed by the effect's tag
+            self.assertIsNotNone(data["feet"][f][0][0], f"death foot {f} has its recipe")
+            for e in range(em.EVENTS):
+                for m in range(em.MATERIALS):
+                    if (e, m) != (0, 0):
+                        self.assertIsNone(data["feet"][f][e][m], f"{name} death foot {f} event {e} material {m}")
+        self.assertEqual(sum(1 for t, f in data["vehis"] if f >= first_death), len(death), "each death effect tag is listed with its foot")
+        for f in range(first_proj, first_death):   # a projectile foot: effects on material 28 only (projectiles.c :1759, :1775, :1465)
             self.assertTrue(any(data["feet"][f][e][28] is not None for e in range(3)), f"projectile foot {f} has a water effect")
             for e in range(em.EVENTS):
                 for m in range(em.MATERIALS):
                     if m != 28 or e > 2:
                         self.assertIsNone(data["feet"][f][e][m], f"{name} projectile foot {f} event {e} material {m}")
-        self.assertEqual(sum(1 for t, f in data["vehis"] if f >= first_proj), len(proj), "each projectile tag is listed with its foot")
+        self.assertEqual(sum(1 for t, f in data["vehis"] if first_proj <= f < first_death), len(proj), "each projectile tag is listed with its foot")
         if water:
             self.assertIsNotNone(data["feet"][0][1][28], "the player's run in water has the splash")
         for f in range(len(feet)):   # no foot dust: a biped foot has an effect only on water (Halo CE tags)

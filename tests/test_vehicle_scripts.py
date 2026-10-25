@@ -368,7 +368,7 @@ PREFIX += "static void script_camera_set_first_person(uint32_t name, uint32_t se
 PREFIX += "static void script_camera_aim_recording(uint32_t name, uint32_t recording) { (void)name; (void)recording; }\n"
 
 SCRIPT_FUNCTIONS = ("vehicle_slot_of_name", "vehicle_campaign_query", "vehicle_moving_near_player", "vehicle_script_actor", "vehicle_seat_exit_spot",
-                    "vehicle_actor_place_at_seat", "vehicle_actor_leave", "vehicle_actor_try_exit", "vehicle_riders_tick", "vehicle_player_rule", "vehicle_ride_slot", "vehicle_pilot_die", "vehicle_lost_riders", "vehicle_riders_frame",
+                    "vehicle_actor_place_at_seat", "vehicle_actor_leave", "vehicle_actor_try_exit", "vehicle_riders_tick", "vehicle_player_rule", "vehicle_ride_slot", "vehicle_pilot_die", "vehicle_riders_die", "vehicle_lost_riders", "vehicle_riders_frame",
                     "vehicle_seat_spawn", "vehicle_ai_script", "vehicle_script_event",
                     "board_actor", "board_floor", "board_done", "level_board_dest", "vehicle_help_player_tick", "vehicle_rider_encounters", "vehicle_impromptu_tick",
                     "vehicle_boarding_tick")   # work item E: the boarding glue is level.c copied, too; 9c P3: the AI's own vehicle glue
@@ -399,6 +399,7 @@ HARNESS = PREFIX.replace("static void vehicle_riders_frame(void) {}   /* P-B5: t
     + "__attribute__((weak)) void ai_change_encounter(ai_state_t *s, const ai_data_t *d, gameplay_t *g, uint32_t spawn, unsigned e, unsigned q) { (void)d; (void)g; s->unit[spawn].encounter = (uint16_t)e; s->unit[spawn].squad = (uint8_t)q; }\n" \
     + "__attribute__((weak)) int gameplay_factions_hostile(const gameplay_t *g, unsigned a, unsigned b) { (void)g; return a != b; }   /* gameplay.c is not linked: the default allegiance */\n" \
     + "static const gameplay_world_t combat_world = { 0 };   /* P-C4: vehicle_pilot_die kills through it; no test in this harness has a pilot flight end */\n" \
+    + "__attribute__((weak)) void gameplay_damage_player(gameplay_t *g, float d, const gameplay_world_t *w) { (void)g; (void)d; (void)w; }   /* 53 VF1: vehicle_riders_die kills the player seated in a depleted vehicle; not linked here */\n" \
     + "__attribute__((weak)) void gameplay_damage_actor(gameplay_t *g, int a, float d, const gameplay_world_t *w) { (void)g; (void)a; (void)d; (void)w; }   /* the Pelican harness does not link gameplay.c */\n" \
     +"\n".join(level_function(n) for n in SCRIPT_FUNCTIONS) + r'''
 

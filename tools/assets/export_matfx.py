@@ -55,6 +55,8 @@ EVENTS, MATERIALS = 11, 32
 NONE8, NONE16 = 255, 0xFFFF
 HEADER_SIZE, FOOT_SIZE, VEHI_SIZE, RECIPE_SIZE, EVENT_SIZE, EMITTER_SIZE, PART_SIZE, SPRITE_SIZE = 32, EVENTS * MATERIALS, 8, 4, 24, 112, 44, 20
 VEHICLE_FOOT = "vehicles\\vehicle"
+DEATH_EFFECT_KEYS = ("body depleted effect", "body destroyed effect")   # objects/damage.c object_deplete_body :549 / object_destroy :623 (the collision model's)
+DEATH_BURN_CAP = 40     # DREAMCAST ADAPTATION: the particles one burning event of a death effect spawns in all (tag: 240 to 360), the lead's cap
 PROJECTILE_WATER = 28   # game_globals.h _material_water: the projectile material response row whose effects the projectiles' water entry plays
 GRAVITY = 0.0035651792 * 30.0 * 30.0    # physics.c:287 global_gravity (wu/tick^2) x TICKS_PER_SECOND^2 (point_physics.c :160)
 AIR_MASS = 0.0011 * 118613.34           # point_physics.c:44 global_air_mass_over_radius_cubed (global_air_density 0.0011)
@@ -341,12 +343,45 @@ def export(name):
         proj_rows.append((t.index, len(feet)))
         proj_report[t.path] = {str(e): dep.path for e, dep in effects.items()}
         feet.append(table)
-    vehi_rows = sorted([(tag, vehicle_foot) for tag, f in vehis if vehicle_foot is not None and f.index == vehicle_foot_tag.index] + proj_rows)
+    # Vehicle death effects (damage.c object_deplete_body :549 body_depleted_effect, object_destroy :623 body_destroyed_effect: effect_new_from_object): the
+    # particle events of the effect are a recipe; one more foot table per effect tag (event 0, material 0), keyed by the EFFECT's tag index in the vehis rows
+    # (matfx_vehicle_foot(tag), src/matfx.h matfx_effect). The burning events (every event after the first) are capped to DEATH_BURN_CAP particles in all.
+    death_rows, death_report, death_seen = [], {}, set()
+    for t in m.find("vehi"):
+        dep = t.node["collision model"]
+        coll = dep.tag.node if dep and dep.tag else None
+        if coll is None:
+            continue
+        for key in DEATH_EFFECT_KEYS:
+            eff = coll[key]
+            if not eff or not eff.tag or eff.tag.index in death_seen:
+                continue
+            death_seen.add(eff.tag.index)
+            before = len(recipes)
+            r = add_recipe(eff)
+            if r is None:
+                continue
+            if len(recipes) > before:   # a recipe made for this effect: cap its burning events (a shared recipe was capped when it was made)
+                first, count = recipes[r]
+                for ev in events[first + 1:first + count]:
+                    rows = emitters[ev["first_emitter"]:ev["first_emitter"] + ev["emitter_count"]]
+                    total = sum(row["count"][1] for row in rows)
+                    if total > DEATH_BURN_CAP:
+                        k = DEATH_BURN_CAP / total
+                        for row in rows:
+                            row["count"] = tuple(max(1, int(round(c * k))) if c > 0 else 0 for c in row["count"])
+                        notes.append(f"{eff.path}: a burning event capped from {total} to {sum(row['count'][1] for row in rows)} particles")
+            table = [[None] * MATERIALS for _ in range(EVENTS)]
+            table[0][0] = r
+            death_rows.append((eff.tag.index, len(feet)))
+            death_report[eff.path] = {"vehicle": t.path, "key": key, "recipe": r}
+            feet.append(table)
+    vehi_rows = sorted(death_rows + [(tag, vehicle_foot) for tag, f in vehis if vehicle_foot is not None and f.index == vehicle_foot_tag.index] + proj_rows)
     data = pack_matfx(feet, vehicle_foot, vehi_rows, recipes, events, emitters, parts, sprites)
     (root / "sfx").mkdir(parents=True, exist_ok=True)
     (root / "sfx" / "matfx.bin").write_bytes(data)
     used = {(f, e, mat): r for f, t in enumerate(feet) for e, row in enumerate(t) for mat, r in enumerate(row) if r is not None}
-    report = {"map": name, "feet": [t.path for t in feet_tags], "vehicle_foot": vehicle_foot, "vehis": [[t, f] for t, f in vehi_rows], "projectile_water": proj_report,
+    report = {"map": name, "feet": [t.path for t in feet_tags], "vehicle_foot": vehicle_foot, "vehis": [[t, f] for t, f in vehi_rows], "projectile_water": proj_report, "vehicle_death": death_report,
               "materials_kept": sorted(kept), "vehicle_extra_materials": sorted(extra),
               "material_share": {str(k): round(v, 4) for k, v in sorted(share.items())},
               "recipes": report_recipes, "table": {f"{f}/{e}/{mat}": report_recipes[r] for (f, e, mat), r in sorted(used.items())},

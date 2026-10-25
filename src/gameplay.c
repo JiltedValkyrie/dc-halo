@@ -476,6 +476,7 @@ typedef struct {
     const float *point;           /* the hit on the actor's capsule (a shot or a blow): the per-shot mesh test starts here (body_test); NULL: the bands */
 } dmg_t;
 static int vehicle_cause_damage(gameplay_t *g, int vehicle, const dmg_t *d, const gameplay_hit_t *hit, const gameplay_world_t *world);
+static void vehicle_death_blast(gameplay_t *g, int vehicle, const gameplay_vehicle_info_t *vi, const gameplay_world_t *world);   /* below, with area_damage */
 static int (*media_fn)(void *user, const float from[3], const float to[3], float *fraction, float normal[3]);   /* gameplay.h gameplay_set_media, NULL none */
 static const gameplay_vehicle_ops_t *vehicle_ops;   /* CE fidelity F (gameplay.h gameplay_set_vehicle_ops): the vehicles in the combat world, NULL none */
 
@@ -926,7 +927,8 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
  * for a friendly attacker (:1199-1209; a30's vehicle colls have no friendly resistance), / the maximum x the vitality row of the vehicle's team (:1193, :457), x the jpt's
  * modifier for the hull material (:1222). No shield step: no campaign vehicle coll has a shield (a30: every maximum shield vitality is 0). Then the pass-through (:1588-1630):
  * a non-area hit gives (1 - vehicle_passthrough_penalty) x child_damage_fraction of the roll to the AI driver, shields bypassed (the Banshee's fraction is 0). Returns 1 when the
- * body was depleted. DIFFERENCES: no vehicle shield, no player rider pass-through (the player cannot ride a hittable vehicle yet), no damage effects (body damaged / depleted). */
+ * body was depleted. DIFFERENCES: no vehicle shield, no player rider pass-through (the player cannot ride a hittable vehicle yet). 53 VF1: a depletion runs the body depleted
+ * effect's blast (vehicle_death_blast below); the body damaged effect is the level's smoke. */
 static int vehicle_cause_damage(gameplay_t *g, int vehicle, const dmg_t *d, const gameplay_hit_t *hit, const gameplay_world_t *world) {
     gameplay_vehicle_info_t vi;
     if (!vehicle_ops || !vehicle_ops->info || !vehicle_ops->damage || !world || !vehicle_ops->info(world->user, vehicle, &vi)) return 0;
@@ -958,6 +960,7 @@ static int vehicle_cause_damage(gameplay_t *g, int vehicle, const dmg_t *d, cons
         gameplay_actor_t *driver = vi.driver >= 0 && vi.driver < GP_MAX_ACTORS ? &g->actors[vi.driver] : NULL;
         if (driver && driver->occupied) gameplay_actor_wake(driver);   /* the damage wakes the crew this tick (cause_damage's phase 7 stand-in) */
         depleted = vehicle_ops->damage(world->user, vehicle, fraction);
+        if (depleted) vehicle_death_blast(g, vehicle, &vi, world);   /* damage.c:1366-1368 object_deplete_body: the body depleted effect (the death explosion) */
     }
     if (!d->area && !d->no_route && vi.driver >= 0 && vi.driver < GP_MAX_ACTORS && vi.child_fraction > 0.0f) {
         const float mult = (1.0f - (def ? def->vehicle_passthrough_penalty : 0.0f)) * vi.child_fraction;
@@ -2783,6 +2786,26 @@ static void infection_pop(gameplay_t *g, gameplay_actor_t *a, int slot, const ga
         }
         if (!can || scale > 0.0f) one = 1;                                            /* :2599 infection_form && (!can_damage || did_damage) */
     }
+}
+
+/* A vehicle whose body was depleted (objects/damage.c object_damage_body :1346-1368 -> object_deplete_body :549 -> the collision model's `body depleted effect`, an effect whose
+ * damage part runs area_of_effect_cause_damage at the object, effects/effects.c :1739-1759; export_vehfx.py / vehfx.h hold the numbers: the Ghost / Wraith / Banshee death
+ * explosion is jpt radius 1.5 / 2.5, damage 55 + 0..10, flags 0 = it hurts the owner and the friends too). The owner is the vehicle's driver (the effect's owner object is the
+ * vehicle, its player / team are the driver's, units.c:5553), the faction its team; the jpt's flags decide who is spared (GP_AD_JPT_ONLY: the port's friendly fire gate is
+ * skipped, as the pops do). The blast of a blast: a vehicle in the sphere that dies in it blows in turn (OpenCE does the same), to GP_BLAST_DEPTH levels. The vehicle itself is
+ * dead and no longer hittable. The riders' deaths (damage.c:577-595 unit_kill) and every effect are the level's (GP_EVENT_VEHICLE_DEATH). */
+#define GP_BLAST_DEPTH 3
+static int blast_depth;
+static void vehicle_death_blast(gameplay_t *g, int vehicle, const gameplay_vehicle_info_t *vi, const gameplay_world_t *world) {
+    gameplay_vehicle_blast_t b;
+    if (!vehicle_ops || !vehicle_ops->death || !world || !vehicle_ops->death(world->user, vehicle, &b)) return;
+    float to[3] = { b.cutoff, b.falloff, 0.0f };
+    emit(g, world, GP_EVENT_VEHICLE_DEATH, (uint32_t)vehicle, b.pos, to);
+    if (blast_depth >= GP_BLAST_DEPTH || !(b.cutoff > 0.0f)) return;
+    const int owner = vi->driver >= 0 ? vi->driver : GP_TARGET_NONE;
+    blast_depth++;
+    area_damage(g, owner, vi->faction, NULL, b.pos, b.lower, b.lo, b.hi, b.falloff, b.cutoff, 0.0f, (b.flags & 9u) | GP_AD_JPT_ONLY, WPN_DAMAGE_AREA, world);
+    blast_depth--;
 }
 
 /* sentinel: unit flags 0x8002 hold bit 1, _unit_is_destroyed_after_dying_bit (probe_actor_kinds.py c10 / c40: `destroyed after dying True`), so it is destroyed like the

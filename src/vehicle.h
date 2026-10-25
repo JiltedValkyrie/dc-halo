@@ -345,6 +345,7 @@ typedef struct {
     int8_t has_focus;
     float focus[3];                                     /* where the simulation set is centred (the player), set by vehicles_update */
     int16_t pilot_kill[4];                              /* P-C4: vehicle slots whose flight ended with `the pilot dies` (VEH_REC_PILOT_DIES), -1 free; the level kills the pilot (vehicle_pop_pilot_kill) */
+    int16_t rider_kill[4];                              /* 53 VF1: vehicle slots whose body was depleted (vehicle_damage), -1 free; the level kills every seated unit (vehicle_pop_rider_kill, damage.c:577-595 object_deplete_body unit_kill) */
     int16_t gone[4];                                    /* P-C2: placements whose recording_play_and_delete ended (the vehicle is destroyed), -1 free; the level reads and clears them (vehicle_pop_gone) */
     vehicle_board_t board[VEHICLE_BOARD_MAX];           /* work item E: units walking to a seat (the checkpoint keeps them with the table) */
     vehicle_lost_t lost[VEHICLE_LOST_MAX];              /* work item E: the riders of a vehicle object_delete removed (objects.c object_delete_recursive deletes the children too) */
@@ -608,6 +609,12 @@ enum { VEH_PILOT_NONE = 0, VEH_PILOT_SEATED = 1, VEH_PILOT_LOST = 2 };
 #define VEHICLE_WRECK_RADIUS 0.6f   /* the sphere swept by a falling wreck: the centre of mass of the Banshee stands 0.6 wu above its hull's lowest point */
 /* The slot of the next vehicle whose flight ended with the pilot's death, -1 none (the level kills the actor in the driver seat; the ship is already falling). */
 int vehicle_pop_pilot_kill(vehicles_t *vs);
+/* 53 VF1: the next vehicle slot whose body was depleted since the last call, -1 none (the level kills its riders). OpenCE damage.c:577-595: object_deplete_body kills every seated biped
+ * of a vehicle (unit_kill; a player too unless deathless), not only a fighter's pilot. */
+int vehicle_pop_rider_kill(vehicles_t *vs);
+/* Who sits in vehicle `v`: the actor slots of the driver, the gunner and the actor riders (deduplicated, at most VEHICLE_MAX_SEATS + 2) in `actors`, returns their count;
+ * *player = 1 when the player sits in it (driver, gunner or rider). A reserved (not resident) rider is not an actor slot and is skipped. */
+int vehicle_seated(const vehicle_t *v, int actors[VEHICLE_MAX_SEATS + 2], int *player);
 /* One-shot vehicle sounds (vehicles.c update_suspension / create_crashing_effects): kind VEHICLE_SOUND_*, scale 0..1 the impulse scale. Cosmetic, not
  * checkpointed; drained by the level each frame (1 while an event was popped). */
 enum { VEHICLE_SOUND_SUSPENSION = 0, VEHICLE_SOUND_CRASH = 1 };

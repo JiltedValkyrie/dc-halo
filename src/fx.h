@@ -92,6 +92,8 @@ void fx_explosion(fx_t *fx, const float pos[3], float radius);
 /* decal 0: no scorch (a hit on a vehicle hull: OpenCE decals.c decal_new tests only structure + media, never objects, so nothing may hang in the air). */
 void fx_impact_ex(fx_t *fx, const float pos[3], const float normal[3], int decal);
 void fx_explosion_ex(fx_t *fx, const float pos[3], float radius, int decal);
+/* One drifting grey smoke puff of about `radius` wu (53 VF1: the smoke of a badly damaged vehicle, the cheap stand-in of OpenCE's `partial damage` effect). */
+void fx_smoke_plume(fx_t *fx, const float pos[3], float radius);
 /* One plasma-burn scorch on a hit surface. radius is half-size in wu. */
 void fx_decal(fx_t *fx, const float pos[3], const float normal[3], float radius);
 

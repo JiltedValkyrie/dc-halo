@@ -112,6 +112,17 @@ static void test_body(void) {
     CHECK(vehicle_damage(&vs, &defs, vi, 0.6f) == 0 && fabsf(v->body) < 1e-6f && !(v->flags & VEH_F_DEAD), "at 0 it is not dead yet (damage.c:1346 < 0)");
     CHECK(vehicle_damage(&vs, &defs, vi, 0.01f) == 1 && (v->flags & VEH_F_DEAD), "below 0: depleted");
     CHECK(v->pilot == VEH_PILOT_LOST && vehicle_pop_pilot_kill(&vs) == vi && vehicle_pop_pilot_kill(&vs) < 0, "the pilot is lost and queued for the level to kill (unit_kill)");
+    /* 53 VF1: object_deplete_body kills EVERY seated biped (damage.c:577-595), so the level is told once and asks who sits in it */
+    int seated[VEHICLE_MAX_SEATS + 2], player = -1;
+    CHECK(vehicle_pop_rider_kill(&vs) == vi && vehicle_pop_rider_kill(&vs) < 0, "the depleted body queues its riders' deaths once");
+    CHECK(vehicle_seated(v, seated, &player) == 1 && seated[0] == 7 && player == 0, "the bound pilot (actor slot 7) is seated, the player is not");
+    vehicle_t crew = *v;   /* a driver, a gunner and riders: the player at the wheel, an AI gunner, two actor riders (one twice), a cargo seat that is no actor */
+    memset(crew.rider, 0, sizeof(crew.rider)); memset(crew.rider_actor, 0, sizeof(crew.rider_actor));
+    crew.driver = 0; crew.gunner = 4; crew.rider[1] = 2; crew.rider_actor[1] = 6; crew.rider[2] = 2; crew.rider_actor[2] = 6; crew.rider[3] = 2; crew.rider_actor[3] = 9; crew.rider[4] = 3; crew.rider_actor[4] = 2;
+    const int crew_n = vehicle_seated(&crew, seated, &player);
+    CHECK(crew_n == 3 && player == 1 && seated[0] == 3 && seated[1] == 5 && seated[2] == 8, "the player, the gunner (slot 3), riders 5 and 8 once, the cargo seat skipped: %d seated %d %d %d", crew_n, seated[0], seated[1], seated[2]);
+    crew.driver = VEHICLE_RESERVED_SLOT; crew.gunner = -1; memset(crew.rider, 0, sizeof(crew.rider));
+    CHECK(vehicle_seated(&crew, seated, &player) == 0 && player == 0, "a reserved (not resident) driver is not an actor slot");
     CHECK(!vehicle_hittable(&defs, v) && vehicle_damage(&vs, &defs, vi, 0.5f) == 0, "a dead vehicle takes no more damage");
     float d, n[3];
     CHECK(vehicle_hull_ray(&vs, &defs, (const float[3]){ 20, 0, 10 }, (const float[3]){ -1, 0, 0 }, 100.0f, 0.0f, -1, &d, n) == -1, "nor stops shots (the wreck's hull is not modelled)");
