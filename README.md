@@ -341,7 +341,8 @@ progress the row is not listed. This build has the arena, the waves and the high
 - **Music**: through the campaign's sound, at the MUSIC setting. PURGATORY plays "Svet Sinteze" all the way; TERMINUS plays "AnniH8tion (Terminus Arena Song)" for waves 1 to 9 and "No God Amongst Men" from wave 10 (the
   songs the DISCOGRAPHY player lists, carried again on the disc as arena loops). A disc without those loops plays the host map's own looping music instead.
 - **Third person** (departure: Halo has no on-foot third person): the camera sits over the right shoulder, 1.6 wu behind, 0.45 wu beside and 0.22 wu above your eye, and follows
-  with a short lag (0.12 s, never more than 0.6 wu behind where it wants to be; turning and looking up or down never lag); while a zoom level is on (the ZOOM button) it moves in to
+  you: turning and looking up or down move it at once (no lag), standing still it stays put, running it trails a little (about 0.3 wu at a run, never more than 0.6 wu) and
+  catches up within 0.2 s of a stop; while a zoom level is on (the ZOOM button) it moves in to
   0.95 wu behind and 0.5 wu beside. It goes to the left shoulder by itself when a wall or prop is close on the right, and is pulled in by the arena and its props. Your shots, grenades
   and melee go to what is under the reticle (the red reticle means that target), never bending more than 25 degrees from where you face. You see the Chief, not his hands: he faces
   where you aim, walks forward, back and sideways with the stick (when the map's data has those clips), steps when you turn fast standing still, and plays the grenade throw (the

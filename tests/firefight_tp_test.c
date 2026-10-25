@@ -102,6 +102,38 @@ int main(void) {
         const fftp_seat_t no_turn = { 10, 11, 12, 13, 14, -1, -1, 17, 18, 19 };
         in.stand = &no_turn; CHECK(fftp_pose(&in, &shot) == 11);                        /* no turn clip: the walk steps it (the lead's fallback) */
     }
+    /* the camera's response (her playtest: "extreme camera lag"; the numbers in firefight_tp.h's FF_TP_* block): at 30 and 60 fps, a 180 degree turn in 0.25 s keeps the camera on the shoulder
+     * spot of each frame's aim (no rotation lag), standing still never drifts, a run trails the eye by speed x FF_TP_LAG (bounded by FF_TP_LAG_MAX), a stop settles within 0.03 wu in 0.25 s, no overshoot */
+    for (int fps = 30; fps <= 60; fps += 30) {
+        const float dt = 1.0f / (float)fps;
+        fftp_spring_t s = { 0 };
+        float eye[3] = { 0.0f, 0.0f, 0.6f }, yaw = 0.0f, worst_turn = 0.0f, drift = 0.0f, trail = 0.0f, settle = -1.0f, overshoot = 0.0f;
+        float first[3] = { 0, 0, 0 };
+        for (int f = 0; f < fps * 4; f++) {
+            const float t = (float)f * dt;
+            if (t >= 0.5f && t < 0.75f) yaw += 3.14159265f / 0.25f * dt;     /* 0.5 .. 0.75 s: the turn, standing */
+            const int running = t >= 1.5f && t < 3.0f;                         /* 1.5 .. 3 s: a run at 3 wu/s along x, then a stop */
+            if (running) eye[0] += 3.0f * dt;
+            const shz_sincos_t y = shz_sincosf(yaw);
+            const float off[3] = { -y.cos * FF_TP_BACK + y.sin * FF_TP_RIGHT, -y.sin * FF_TP_BACK - y.cos * FF_TP_RIGHT, FF_TP_UP };
+            float cam[3];
+            fftp_cam_follow(&s, eye, off, dt, cam);
+            const float e = sqrtf((cam[0] - eye[0] - off[0]) * (cam[0] - eye[0] - off[0]) + (cam[1] - eye[1] - off[1]) * (cam[1] - eye[1] - off[1]) + (cam[2] - eye[2] - off[2]) * (cam[2] - eye[2] - off[2]));
+            if (t < 1.5f) { if (e > worst_turn) worst_turn = e; }
+            if (t >= 1.0f && t < 1.5f) { if (t < 1.0f + dt) for (int i = 0; i < 3; i++) first[i] = cam[i]; const float d = fabsf(cam[0] - first[0]) + fabsf(cam[1] - first[1]); if (d > drift) drift = d; }
+            if (running && t > 2.5f) trail = e;
+            if (t >= 3.0f) {
+                if (settle < 0.0f && e < 0.03f) settle = t - 3.0f;
+                if (s.pos[0] - eye[0] > overshoot) overshoot = s.pos[0] - eye[0];   /* the pivot never passes the eye */
+            }
+        }
+        CHECK(worst_turn < 1e-4f);                                       /* rotation: none */
+        CHECK(drift < 1e-4f);                                            /* standing still: steady */
+        CHECK(trail > 0.25f && trail < 0.40f && trail <= FF_TP_LAG_MAX); /* running at 3 wu/s: a short trail you see yourself run in */
+        CHECK(settle >= 0.0f && settle <= 0.25f);                        /* stopping */
+        CHECK(overshoot < 1e-3f);                                        /* no oscillation */
+        printf("camera %d fps: turn %.4f wu off, still drift %.4f, run 3 wu/s trail %.2f wu, stop settles %.2f s, overshoot %.4f\n", fps, (double)worst_turn, (double)drift, (double)trail, (double)settle, (double)overshoot);
+    }
     printf(failures ? "firefight_tp_test: %d FAILED\n" : "firefight_tp_test: ok\n", failures);
     return failures != 0;
 }
