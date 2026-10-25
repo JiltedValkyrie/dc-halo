@@ -80,7 +80,7 @@ class FirefightPins(unittest.TestCase):
     def test_hosted_wiring(self):
         level = read("src/level.c")
         for needle in ("if (firefight_mode && !ff_world.bsp) return load_assets_firefight(name);", "coll_set_analytic(1);", "coll_set_extra(firefight_extra_trace);",
-                       "if (firefight_mode) pcount = firefight_ring_rows(table, mcount, rows);", "campaign_synth(&campaign, &start, FF_SPAWN_ROWS)",
+                       "if (firefight_mode) pcount = ff_scenery + firefight_ring_rows(table, mcount, rows + (size_t)ff_scenery * 32);", "campaign_synth(&campaign, &start, FF_SPAWN_ROWS)",
                        "firefight_draw(0);", "firefight_draw(1);", "ff_props_update(&ff_world, cam[0], cam[1])) firefight_props_sync();", "coll_set_analytic(0);",
                        "!weapon_has(&weapon,k) && !firefight_mode"):
             self.assertIn(needle, level, needle)
@@ -235,7 +235,7 @@ class FirefightPins(unittest.TestCase):
         level = read("src/level.c")
         for needle in ("static void firefight_load_prop_models(", "if(firefight_mode) firefight_load_prop_models(pakf,table,mcount,loaded_as);", "static void firefight_prop_models_frame(void)", "firefight_prop_models_frame();",
                        "static void firefight_props_collide(void)", "firefight_props_collide();   /* every prop an objcoll instance", "objcoll_load(map_file(\"campaign/objcoll.pak\"));",
-                       "radius < FF_PROP_RAY_R && ff_world.live_count && objcoll_trace(a, b, radius, &o)", "scenery\\\\h_barricade_small\\\\h_barricade_small", "scenery\\\\c_storage\\\\c_storage",
+                       "radius < FF_PROP_RAY_R && (ff_world.live_count || ff_world.bsp) && objcoll_trace(a, b, radius, &o)", "scenery\\\\h_barricade_small\\\\h_barricade_small", "scenery\\\\c_storage\\\\c_storage",
                        "h oxy tank", "h computer bank", "box_only", "ff_prop_entry[p->kind] < 0 || !objcoll_loaded()", "uint8_t wreck;", "c_uplink", "tree_leafy_fallentrunk_short", "boulder_doublewide", "has no collision tag"):
             self.assertIn(needle, level, needle)
         self.assertNotIn("p->mesh", level)   # no primitive fallback: every live prop is a model

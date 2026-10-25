@@ -142,7 +142,8 @@ def vehicle_collision_bytes(src):
 # scenario package, scripts, ai.bin or placements (A1 places no .pl), and its models are the run's, not the BSP's. An UPPER bound of those: every character model the map's
 # campaign spawns anywhere (the side's roster is a subset of the host's units), every weapon's world and first person model (the ring, the drops), every vehicle type's model
 # (FFVEH's Warthog / Ghost), the player's body (the bots share its model and graph, ff_bodies_load) and the graphs they name; plus the arena's props' collision (objcoll.pak +
-# objfeat.pak), ffbody.bin and the vehicle tables. Not counted, as for the campaign rows: the prop models (P70: the host's scenery, at most a few hundred KB of models.pak).
+# objfeat.pak), ffbody.bin and the vehicle tables; and (A1b) the scenery the arena keeps of its BSP's .pl (kinds 0 and 7 within the barrier + 40 wu of the centre, level.c
+# firefight_bsp_scenery; firefight_arenas.h gives the centres). Not counted, as for the campaign rows: the prop models (P70: the host's scenery, a few hundred KB of models.pak).
 FIREFIGHT_ARENAS = {"b30": ("b30a",), "c40": ("c40_a",)}
 
 
@@ -185,10 +186,29 @@ def firefight_floors(name, root=None):
             collision = area.with_suffix(".dcc").stat().st_size
             light = area.with_suffix(".dcl").stat().st_size if area.with_suffix(".dcl").exists() else 0
             mover = ba.mover_bytes(area)
-            out[bsp] = dict(models=len(needed), model_bytes=model_bytes, graphs=len(graphs), anim_bytes=anim_bytes, tables=tables, proxy_bytes=proxy,
+            scenery = firefight_scenery_models(area.with_suffix(".pl"), name, bsp) - needed
+            scenery_bytes = sum(models[t][1] for t in scenery if t in models)
+            scenery_graphs = graph_keys_of(scenery, anims, stream).keys() - graphs.keys()
+            scenery_bytes += ba.graph_bytes(anims, set(scenery_graphs))
+            out[bsp] = dict(scenery=len(scenery), scenery_bytes=scenery_bytes, models=len(needed), model_bytes=model_bytes, graphs=len(graphs), anim_bytes=anim_bytes, tables=tables, proxy_bytes=proxy,
                             bsp_bytes=bsp_bytes, collision_bytes=collision, light_bytes=light, mover_bytes=mover,
-                            floor=bsp_bytes + collision + light + mover + model_bytes + anim_bytes + tables + proxy)
+                            floor=bsp_bytes + collision + light + mover + model_bytes + anim_bytes + tables + proxy + scenery_bytes)
     return out
+
+
+def firefight_scenery_models(pl, name, bsp, reach=40.0):
+    """Model tags of the .pl rows a BSP arena keeps (level.c firefight_bsp_scenery): kind 0 or 7 within any of the BSP's arenas' radius + reach."""
+    import re
+    header = (ROOT / "src" / "firefight_arenas.h").read_text(encoding="utf-8")
+    circles = [(float(x), float(y), float(r)) for m, b, x, y, r in re.findall(r'"(\w+)", \d+, "(\w+)", \{ (-?[\d.]+)f, (-?[\d.]+)f, -?[\d.]+f \}, ([\d.]+)f', header) if m == name and b == bsp]
+    data = pl.read_bytes()
+    count, = struct.unpack_from("<I", data, 4)
+    tags = set()
+    for i in range(count):
+        tag, x, y = struct.unpack_from("<Iff", data, 8 + i * 32)
+        if data[8 + i * 32 + 28] in (0, 7) and any((x - cx) ** 2 + (y - cy) ** 2 <= (r + reach) ** 2 for cx, cy, r in circles):
+            tags.add(tag)
+    return tags
 
 
 def main(argv):
@@ -200,7 +220,7 @@ def main(argv):
     if args.firefight:
         for name in args.maps:
             for bsp, a in firefight_floors(name).items():
-                print(f"{name} {bsp:14} FIREFIGHT  models {a['models']:3} {a['model_bytes'] / 1048576:5.2f} MiB  graphs {a['graphs']:2} {a['anim_bytes'] / 1048576:5.2f} MiB"
+                print(f"{name} {bsp:14} FIREFIGHT  models {a['models']:3} {a['model_bytes'] / 1048576:5.2f} MiB  graphs {a['graphs']:2} {a['anim_bytes'] / 1048576:5.2f} MiB  scenery {a['scenery']:2} {a['scenery_bytes'] / 1048576:4.2f} MiB"
                       f"  tables {a['tables'] / 1024:6.0f} KB  floor {a['floor'] / 1048576:5.2f} MiB  headroom {BUDGET - a['floor']:8d} B")
         return
     for name in args.maps:
