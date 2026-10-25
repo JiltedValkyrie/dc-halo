@@ -433,7 +433,10 @@ class HeapReserveTests(unittest.TestCase):
     def test_transient_allocations_fit(self):
         import struct
         _, transient = self.reserve()
-        span = 0
+        m = re.search(r"#define SFX_BLOCK_READ_MAX \((\d+)u << 10\)", (ROOT / "src/sfx.c").read_text(encoding="utf-8"))
+        self.assertIsNotNone(m)
+        read_max = int(m.group(1)) << 10
+        span = biggest_block = 0
         for index in sorted((ROOT / "assets_build/disc").glob("*/sfx/sfx_index.bin")):
             d = index.read_bytes()
             _, version, groups, entries, areas, tags, preload = struct.unpack_from("<4sIIIIII", d, 0)
@@ -445,8 +448,17 @@ class HeapReserveTests(unittest.TestCase):
             blocks, = struct.unpack_from("<I", d, at)
             for b in range(blocks):
                 _, first, count, _, _ = struct.unpack_from("<16sIIII", d, at + 4 + 32 * b)
-                if count:
-                    span = max(span, rows[first + count - 1][1] + rows[first + count - 1][2] - rows[first][1])
+                if not count:
+                    continue
+                biggest_block = max(biggest_block, rows[first + count - 1][1] + rows[first + count - 1][2] - rows[first][1])
+                i = first   # sfx.c block_run: one read per run of clips spanning at most SFX_BLOCK_READ_MAX, a bigger clip alone
+                while i < first + count:
+                    start, end = rows[i][1], rows[i][1] + rows[i][2]
+                    i += 1
+                    while i < first + count and rows[i][1] + rows[i][2] - start <= read_max:
+                        end = rows[i][1] + rows[i][2]
+                        i += 1
+                    span = max(span, (end - start + 31) & ~31)   # the one buffer, 32 byte padded
             span = max(span, max(r[2] for r in rows))
         cc = shutil.which(os.environ.get("CC", "gcc"))
         if not cc:
@@ -460,7 +472,7 @@ class HeapReserveTests(unittest.TestCase):
             subprocess.run([cc, "-std=gnu17", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(src), "-o", str(exe)], check=True, env=env)
             save_t, gameplay_t, devices_t, persistent_rows = (int(v) for v in subprocess.run([str(exe)], capture_output=True, text=True, env=env).stdout.split())
         save = save_t + max(gameplay_t + (32 + 8) * persistent_rows, devices_t)   # level.c save_build: its gameplay copy (+ record pool + sort keys) is freed before save_reference_devices
-        self.assertLessEqual(max(save, span), transient, f"save_build {save} B, the largest sound read {span} B, the reserve allows {transient}")
+        self.assertLessEqual(max(save, span), transient, f"save_build {save} B, the largest sound read {span} B (largest block {biggest_block} B), the reserve allows {transient}")
 
     def test_the_scratch_is_counted_once_not_twice(self):
         """objcoll_load_features (campaign load: a10 a30 a50 b30) holds the shared scratch before amove_load runs; `need` and amove_memory() must not pay for it again (reviewer: 75.5 KB

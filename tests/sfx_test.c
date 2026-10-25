@@ -95,6 +95,8 @@ int loading_read(FILE *file, long offset, void *data, size_t bytes) {
     return fread(data, 1, bytes, file) == bytes;
 }
 void loading_show(const char *a, const char *b) { (void)a; (void)b; }
+static uint32_t block_read_max = 128u << 10;   /* sfx.c's own bound, lowered below to split the fixture's small block */
+#define SFX_BLOCK_READ_MAX block_read_max
 
 #include "../src/sfx.c"
 
@@ -385,6 +387,30 @@ static void test_diag(const char *dir) {
     sfx_shutdown();
 }
 
+static void test_block_runs(const char *dir) {
+    use(dir);
+    /* reads bounded by SFX_BLOCK_READ_MAX (c10's 401 KB footsteps block vs the mover's 320 KB transient reserve): clip ends
+     * 64 / 114 / 192 / 288 / 328 at 32 byte aligned offsets; 160 -> runs [0,114) [128,288) [288,328); 48 -> one clip a run */
+    static const struct { uint32_t max; int reads; } runs[] = {{160, 3}, {48, 5}};
+    for (unsigned r = 0; r < sizeof(runs) / sizeof(runs[0]); r++) {
+        sfx_block_t steps;
+        assert(sfx_init() == 0 && sfx_block_find("steps", &steps) == 0);
+        block_read_max = runs[r].max;
+        reads = 0; nev = 0;
+        assert(sfx_preload_block(steps.first, steps.count) == 5 && reads == runs[r].reads && count_ev(E_LOAD) == 5);
+        assert(last_read_offset == (long)entries[steps.first + 4].offset && last_read_bytes == entries[steps.first + 4].size);
+        for (uint32_t i = 0; i < steps.count; i++) {
+            const sfx_entry *e = &entries[steps.first + i];
+            sfxhnd_t h = slots[steps.first + i].handle;
+            assert(h && slots[steps.first + i].pinned && hn[h].first == fill_of(e->tag, e->perm));
+            assert(hn[h].last == (e->size == hn[h].size ? fill_of(e->tag, e->perm) : 0));
+            if (i) assert(h > slots[steps.first + i - 1].handle);
+        }
+        block_read_max = 128u << 10;
+        sfx_shutdown();
+    }
+}
+
 static void test_versions(const char *v1, const char *wide, const char *bad, const char *bad2, const char *bad3) {
     use(v1);
     assert(sfx_init() == 0 && index_version == 1 && block_count == 0);   /* an older index still loads */
@@ -421,6 +447,7 @@ int main(int argc, char **argv) {
     test_loops(argv[1]);
     test_pitch(argv[1]);
     test_diag(argv[1]);
+    test_block_runs(argv[1]);
     test_versions(argv[2], argv[3], argv[4], argv[5], argv[6]);
     puts("sfx_test: ok");
     return 0;
