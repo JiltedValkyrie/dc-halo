@@ -237,10 +237,10 @@ class FirefightPins(unittest.TestCase):
         level = read("src/level.c")
         loop = level[level.index("int level_view(const char *name"):]
         start = loop.index("firefight_overlay_start();")
-        branch = loop[loop.rindex("if (start_edge", 0, start):start]
-        self.assertIn("firefight_mode && pause_menu && pause_draw", branch)
+        branch = loop[loop.rindex("if (firefight_mode && pause_menu && pause_draw) {", 0, start):start]
+        self.assertIn("if (ff_start_tap && walk_mode && code_progress != 10)", branch)   # START's tap (a hold may be the chat wheel: firefight_chat_input)
         self.assertLess(start, loop.index("int action=resident_pause();"))   # the campaign keeps resident_pause, behind the FIREFIGHT branch
-        self.assertIn("if(firefight_mode && !ffo_player_input(&ff_overlay)) memset(&co,0,sizeof(co));", loop)
+        self.assertIn("if(firefight_mode && (!ffo_player_input(&ff_overlay) || ff_chat_owns)) memset(&co,0,sizeof(co));", loop)   # the overlay or the chat's typing / wheel
         self.assertLess(loop.index("memset(&co,0,sizeof(co));"), loop.index("controls_eval(") + 4000)
         frame = loop[loop.index("if(firefight_mode && ff_overlay.open) {"):loop.index("after_input:")]
         self.assertNotIn("continue;", frame[:frame.index("if(ff_overlay_was_open && !ff_overlay.open)") + 200])   # the frame goes on to the simulation
