@@ -8,6 +8,10 @@
  *   - the ground adapter, the sweep bookkeeping and the suspension shift are plain scalar logic around the SH4ZAM calls.
  */
 #include "vehicle.h"
+
+static float gravity_scale = 1.0f;
+void vehicle_set_gravity_scale(float scale) { gravity_scale = scale > 0.0f && scale < 16.0f ? scale : 1.0f; }
+float vehicle_gravity_scale(void) { return gravity_scale; }
 #include "campaign.h"   /* campaign_label_hash: how a package names a seat */
 
 #include <stdint.h>
@@ -373,7 +377,7 @@ static __attribute__((noinline)) void point_forces(const point_ctx_t *c, const d
             if (mt->damp_fraction_scale > 0.0f) damp *= mt->damp_fraction_scale;
         }
         float nv = shz_vec3_dot(m->vel, n);
-        float nmag = ph->mass * (VEHICLE_GRAVITY / gdepth * depth - nv * damp);
+        float nmag = ph->mass * (VEHICLE_G / gdepth * depth - nv * damp);
         shz_vec3_t normal_force = shz_vec3_scale(n, nmag);
         shz_vec3_t vrel = shz_vec3_add(shz_vec3_scale(n, -nv), m->vel);
         float gscale = -d->mass * gfriction;
@@ -405,7 +409,7 @@ static void compute_forces(const vehicle_defs_t *defs, const dcvh_type_t *t, con
                            sim_t *sim, mp_t *mp, shz_vec3_t *total_force, shz_vec3_t *total_torque) {
     const dcvh_point_t *pts = defs->points + t->first_point;
     point_ctx_t c = { defs, t, ph, drv, frame_of(vget(v->forward), vget(v->up)), vget(v->com), vget(v->vel), vget(v->ang) };
-    shz_vec3_t force_sum = shz_vec3_init(0.0f, 0.0f, -ph->mass * ph->gravity_scale * VEHICLE_GRAVITY), torque_sum = shz_vec3_fill(0.0f);
+    shz_vec3_t force_sum = shz_vec3_init(0.0f, 0.0f, -ph->mass * ph->gravity_scale * VEHICLE_G), torque_sum = shz_vec3_fill(0.0f);
     float reach[VEHICLE_MAX_POINTS];                     /* how far below the point the ground ray looks: the point's radius, or the suspension extension */
     for (unsigned i = 0; i < t->point_count; i++) reach[i] = pts[i].radius;
     for (unsigned k = 0; k < t->susp_count && k < VEHICLE_MAX_SUSPENSION; k++) {
@@ -1977,7 +1981,7 @@ int vehicle_pop_pilot_kill(vehicles_t *vs) {
  * One sphere sweep of the tick's step; a hit puts the centre where the sphere touched and the wreck rests for good.  No tumble, no bounce, no damage: DEPARTURE (VEHICLES.md "Banshees"). */
 static void fall_tick(vehicle_t *v, const vehicle_world_t *w) {
     if (v->at_rest) return;
-    v->vel[2] -= VEHICLE_GRAVITY;
+    v->vel[2] -= VEHICLE_G;
     shz_vec3_t a = vget(v->com), b = shz_vec3_add(a, vget(v->vel));
     float to[3];
     vput(to, b);

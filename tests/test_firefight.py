@@ -128,6 +128,43 @@ class FirefightPins(unittest.TestCase):
             self.assertIn(needle, level, needle)
         self.assertIn("**Third person**", read("README.md"))
 
+    def test_arena_wiring(self):
+        level = read("src/level.c")
+        for needle in ("ff_world.arena = &ff_arenas[arena];", "int side, int arena, ffr_table_t *record", "ff_arena_of(&ff_world)->ring_r", "(ff.side | ff.arena << 4)",
+                       '_Static_assert(MENU_FF_ARENAS == FF_ARENAS'):
+            self.assertIn(needle, level, needle)
+        self.assertIn("{ \"TERMINUS\", 14.0f", read("src/firefight.h"))
+        self.assertIn("menu.ff_side,menu.ff_arena,&menu.ff_table", read("src/main.c"))
+        self.assertIn("**TERMINUS**", read("README.md"))
+
+    def test_gravity_wiring(self):
+        for path, needle in (("src/bipmove.c", "p->new_velocity[2] = p->velocity[2] - BIPMOVE_G;"), ("src/actor_mover.c", "BIPMOVE_G - AMOVE_PLAYER_GRAVITY * bipmove_gravity_scale()"),
+                             ("src/gameplay.c", "d->grav_per_tick2 * gravity_scale * t;"), ("src/fx.c", "p->grav * gravity_scale * dt"), ("src/vehicle.c", "-ph->mass * ph->gravity_scale * VEHICLE_G)"),
+                             ("src/level.c", "fall_speed += 3.2f * bipmove_gravity_scale() * dt;"), ("src/level.c", "firefight_gravity(ff_arenas[arena].gravity_scale);"),
+                             ("src/level.c", "    firefight_gravity(1.0f);")):
+            self.assertIn(needle, read(path), (path, needle))
+        for path, needle in (("src/bipmove.c", "static float gravity_scale = 1.0f;"), ("src/gameplay.c", "static float gravity_scale = 1.0f;"), ("src/fx.c", "static float gravity_scale = 1.0f;"), ("src/vehicle.c", "static float gravity_scale = 1.0f;")):
+            self.assertIn(needle, read(path), (path, needle))   # the default is the Halo constant everywhere
+        self.assertIn("half gravity", read("README.md").lower())
+
+    def test_mayhem_wiring(self):
+        level = read("src/level.c")
+        for needle in ("static void firefight_mayhem_shape(int slot, gameplay_actor_t *a)", "gameplay_set_speed_scale(slot, 0.35f)", "p->scale=ff.row_scale[a->id];", "ff_arenas[arena].mayhem);", "firefight_callouts(FF_C_MAYHEM);",
+                       "FF_GIANTS_MAX", "FF_CARRIERS_MAX"):
+            self.assertIn(needle, level, needle)
+        waves = read("src/firefight_waves.h")
+        for needle in ("#define FF_MAYHEM_LIVE_CAP 16", "#define FF_MAYHEM_EXTRA_UNITS 12", "#define FF_MAYHEM_BURST 3u", "#define FF_MAYHEM_INTERVAL_K 0.5f"):
+            self.assertIn(needle, waves, needle)
+        self.assertIn("actor_speed_scale[slot] = 0.0f;", read("src/gameplay.c"))   # a fresh spawn walks at its kind's speed
+        self.assertIn("**MAYHEM**", read("README.md"))
+
+    def test_music_wiring(self):
+        level = read("src/level.c")
+        for needle in ("static void firefight_music(int arena, int wave)", "discog_campaign_tag(discog_arena_track(arena, wave < 1 ? 1 : wave))", "firefight_music(ff.arena, ff.dir.wave);", "firefight_music(arena, 1);",
+                       "dialogue_music_stop();", "#include \"discography.h\""):
+            self.assertIn(needle, level, needle)
+        self.assertIn("discog_arena_track", read("src/discography.h"))
+
     def test_record_host(self):
         self.assertIn("firefight_record_test: ok", FirefightHost.run_c(self, ["tests/firefight_record_test.c"]))
 

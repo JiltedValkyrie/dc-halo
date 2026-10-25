@@ -258,6 +258,13 @@ MAIN MENU > FIREFIGHT is a Halo: DCE extra that is **not in the original Halo** 
 Firefight). It is its own mode: no campaign map, no save is read or written, no setting changes. While a campaign is in
 progress the row says "Quit the campaign first." This build has the arena, the waves and the high score table.
 
+- **ARENA**: PURGATORY (the arena below) or **TERMINUS**, a second, tighter arena (departure, not in Halo): the barrier 14 wu out (PURGATORY 18), enemies appear 11 wu out, the weapon ring 4 wu
+  from the start, a dark slate floor fading to black, a red-violet barrier glow, darker props with more pillars and walls than crates. Same 24-prop cap, same waves and scoring; both discs offer both.
+  **Half gravity**: the gravity is halved for you, the enemies, bullets with drop, grenades, shell casings, sparks and dust (Halo has one fixed gravity; this is a departure): you jump twice as high and stay
+  up twice as long (about 0.6 wu, 1.7 s against 0.3 wu, 0.9 s), grenades throw twice as far, falls are gentler.
+  **MAYHEM**: from wave 10 on (TERMINUS only) the wave goes wild: **48 enemies** instead of 36, one every 0.4 s in bursts of three, up to **16 alive** (12 in every other wave); about a fifth of them are
+  **giants** (the side's smallest unit at 2.4 to 5 times its size, slow, four times the health, at most 4 at a time), up to 4 are carriers, the rest are a little bigger or smaller than usual. The screen says MAYHEM!
+  Scoring is unchanged. High scores remember the arena.
 - **FIGHT / START**: the row opens a page. FIGHT (LEFT / RIGHT) picks what the waves are made of: **FLOOD** (disc 2 only) or
   **COVENANT**; a side the inserted disc cannot host says NOT ON THIS DISC. START begins.
 - **Waves**: **30 seconds** after the start wave 1 comes (the clock is on the screen), then 10 waves. Wave *w* makes **6 + 3w**
@@ -292,7 +299,8 @@ progress the row says "Quit the campaign first." This build has the arena, the w
   needler, shotgun, rocket launcher (the Maw's data has no sniper rifle). Disc 1 (host b30): pistol, assault rifle, plasma
   pistol, plasma rifle, needler, rocket launcher (the Silent Cartographer's data has no shotgun and no sniper rifle). A weapon
   appears only when the host map's data holds both its model and its first person model.
-- **Music**: the host map's own looping music (the Maw's on disc 2), through the campaign's sound, at the MUSIC setting.
+- **Music**: through the campaign's sound, at the MUSIC setting. PURGATORY plays "Svet Sinteze" all the way; TERMINUS plays "AnniH8tion (Terminus Arena Song)" for waves 1 to 9 and "No God Amongst Men" from wave 10 (the
+  songs the DISCOGRAPHY player lists, carried again on the disc as arena loops). A disc without those loops plays the host map's own looping music instead (the Maw's on disc 2).
 - **Third person**: the camera sits 1.5 wu behind and 0.3 wu above your eye, pulled in by the arena and its props, looking the way you aim (the crosshair is
   where your shots go); you see the Chief, not his hands. On most maps the Chief's data has no walking animation yet, so he moves in his standing pose (the zoom view
   of the sniper and the scope overlays are off in this view). Pause (START) works as in the campaign; QUIT leaves to the main menu.

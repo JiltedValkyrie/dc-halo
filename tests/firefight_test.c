@@ -41,7 +41,7 @@ int main(void) {
                     CHECK(p->x * p->x + p->y * p->y <= (FF_RADIUS - 1.0f) * (FF_RADIUS - 1.0f) + 1e-3f);
                     for (unsigned r = 0; r < FF_RING_ITEMS; r++) {
                         float rp[2];
-                        ff_ring_pos(r, rp);
+                        ff_ring_pos(r, ff_arenas[0].ring_r, rp);
                         CHECK((p->x - rp[0]) * (p->x - rp[0]) + (p->y - rp[1]) * (p->y - rp[1]) >= FF_RING_CLEAR * FF_RING_CLEAR);
                     }
                     const float dx = p->x - px, dy = p->y - py;
@@ -130,10 +130,10 @@ int main(void) {
     }
     /* the barrier's glow: nothing far, rising, 1 at the edge and past it */
     {
-        CHECK(ff_barrier_alpha(0.0f) == 0.0f && ff_barrier_alpha(FF_RADIUS - FF_BARRIER_FADE) == 0.0f);
+        CHECK(ff_barrier_alpha(&ff_arenas[0], 0.0f) == 0.0f && ff_barrier_alpha(&ff_arenas[0], FF_RADIUS - FF_BARRIER_FADE) == 0.0f);
         float last = 0.0f;
-        for (float r = FF_RADIUS - FF_BARRIER_FADE; r <= FF_RADIUS; r += 0.1f) { const float v = ff_barrier_alpha(r); CHECK(v >= last); last = v; }
-        CHECK(ff_barrier_alpha(FF_RADIUS) == 1.0f && ff_barrier_alpha(FF_RADIUS + 5.0f) == 1.0f);
+        for (float r = FF_RADIUS - FF_BARRIER_FADE; r <= FF_RADIUS; r += 0.1f) { const float v = ff_barrier_alpha(&ff_arenas[0], r); CHECK(v >= last); last = v; }
+        CHECK(ff_barrier_alpha(&ff_arenas[0], FF_RADIUS) == 1.0f && ff_barrier_alpha(&ff_arenas[0], FF_RADIUS + 5.0f) == 1.0f);
     }
     /* a walk: a body pushed at the barrier from many directions never gets a step that ends outside it */
     {
@@ -160,6 +160,69 @@ int main(void) {
         CHECK(w.centre[0] == c0);
         ff_props_update(&w, 1.5f, 0.0f);
         CHECK(w.centre[0] == 1.5f);
+    }
+    /* the arena table: TERMINUS is smaller and darker, half gravity, mayhem; PURGATORY is the old arena */
+    {
+        CHECK(FF_ARENAS == 2 && ff_arenas[0].radius == FF_RADIUS && ff_arenas[0].gravity_scale == 1.0f && !ff_arenas[0].mayhem && ff_arenas[0].prop_tint == 1.0f);
+        CHECK(ff_arenas[1].radius == 14.0f && ff_arenas[1].gravity_scale == 0.5f && ff_arenas[1].mayhem && ff_arenas[1].ring_r == 4.0f);
+        for (int a = 0; a < FF_ARENAS; a++) {
+            const ff_arena_t *ar = &ff_arenas[a];
+            CHECK(ar->mix[0] < ar->mix[1] && ar->mix[1] < ar->mix[2] && ar->ring_r > FF_CLEAR_R && ar->ring_r < ar->radius - 2.0f && ar->spawn_r < ar->radius - 1.0f && ar->spawn_r > ar->ring_r + 3.0f);
+            unsigned total = 0, runs = 0, pillars = 0;
+            for (uint32_t seed = 1; seed < 120; seed++)
+                for (int k = 0; k < 9; k++) {
+                    ff_world_t w;
+                    memset(&w, 0, sizeof(w));
+                    w.seed = seed; w.arena = ar;
+                    const float px = (float)(k % 3 - 1) * 6.0f, py = (float)(k / 3 - 1) * 6.0f;
+                    ff_props_build(&w, px, py);
+                    CHECK(w.count <= FF_PROPS_MAX);
+                    total += w.count; runs++;
+                    for (unsigned i = 0; i < w.count; i++) {
+                        const ff_prop_t *p = &w.prop[i];
+                        CHECK(p->x * p->x + p->y * p->y <= (ar->radius - 1.0f) * (ar->radius - 1.0f) + 1e-3f && p->x * p->x + p->y * p->y >= FF_CLEAR_R * FF_CLEAR_R);
+                        pillars += p->kind == FF_PROP_PILLAR;
+                        for (unsigned r = 0; r < FF_RING_ITEMS; r++) {
+                            float rp[2];
+                            ff_ring_pos(r, ar->ring_r, rp);
+                            CHECK((p->x - rp[0]) * (p->x - rp[0]) + (p->y - rp[1]) * (p->y - rp[1]) >= FF_RING_CLEAR * FF_RING_CLEAR);
+                        }
+                    }
+                    /* the barrier of this arena */
+                    ff_hit_t h;
+                    const float a0[3] = { ar->radius - 1.0f, 0, 0.2f }, b0[3] = { ar->radius + 1.0f, 0, 0.2f };
+                    if (seed == 1 && k == 4) { CHECK(ff_trace(&w, a0, b0, 0.2f, &h) && NEAR(a0[0] + (b0[0] - a0[0]) * h.fraction, ar->radius - 0.2f)); }
+                }
+            printf("%s: mean props %.1f, pillars %u\n", ar->name, (double)total / runs, pillars);
+            CHECK(total / runs >= 3);
+        }
+        /* TERMINUS has the more pillars-and-walls ruin mix and darker props */
+        unsigned crates_p = 0, crates_t = 0;
+        for (int c = 0; c < 2; c++) {
+            for (uint32_t seed = 1; seed < 60; seed++)
+                for (int cy = -4; cy < 4; cy++) for (int cx = -4; cx < 4; cx++) {
+                    const ff_prop_t p = ff_cell_prop(&ff_arenas[c], seed, cx, cy);
+                    if (p.kind == FF_PROP_CRATE) { if (c) crates_t++; else crates_p++; CHECK(c ? (p.colour >> 16 & 255u) < 0x8a : (p.colour >> 16 & 255u) == 0x8a); }
+                }
+        }
+        CHECK(crates_t < crates_p);
+        /* a walk inside TERMINUS never ends outside its smaller barrier */
+        ff_world_t w;
+        memset(&w, 0, sizeof(w));
+        w.seed = 77u; w.arena = &ff_arenas[1];
+        for (int dir = 0; dir < 36; dir++) {
+            float pos[3] = { 0, 0, 0.2f };
+            const float ca = cosf((float)dir * 0.17453f), sa = sinf((float)dir * 0.17453f);
+            for (int step = 0; step < 300; step++) {
+                const float to[3] = { pos[0] + ca * 0.1f, pos[1] + sa * 0.1f, pos[2] };
+                ff_hit_t h;
+                if (ff_trace(&w, pos, to, 0.2f, &h)) { pos[0] += (to[0] - pos[0]) * h.fraction; pos[1] += (to[1] - pos[1]) * h.fraction; }
+                else { pos[0] = to[0]; pos[1] = to[1]; }
+                ff_props_update(&w, pos[0], pos[1]);
+                CHECK(pos[0] * pos[0] + pos[1] * pos[1] <= (14.0f - 0.2f + 1e-3f) * (14.0f - 0.2f + 1e-3f));
+            }
+        }
+        CHECK(ff_barrier_alpha(&ff_arenas[1], 14.0f - FF_BARRIER_FADE) == 0.0f && ff_barrier_alpha(&ff_arenas[1], 14.0f) == 1.0f);
     }
     printf(failures ? "firefight_test: %d FAILED\n" : "firefight_test: ok\n", failures);
     return failures != 0;

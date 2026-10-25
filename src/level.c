@@ -101,6 +101,7 @@
 #include "firefight.h"
 #include "firefight_waves.h"
 #include "firefight_record.h"
+#include "discography.h"
 #include "sh4dow_dc.h"   /* sh4dow-dc/include: the soft limb self-shadow library (head_ss_*) */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
@@ -704,6 +705,7 @@ static int firefight_extra_trace(const float a[3], const float b[3], float radiu
 }
 /* FIREFIGHT piece B: the run. The resolved roster (the side's units the host map really has) is fixed for the visit; ff is the run's state, cleared at each run. */
 #define FF_CALL_MAX 4
+#define FF_SPAWN_ROWS 64   /* the unit rows of the in-memory package: a multiple of 32 (the spawn bit arrays); the waves' slots, used round robin (12 alive at most, 16 in a mayhem wave) */
 static struct {
     unsigned count;
     uint32_t model_tag[FF_ROSTER_MAX], variant_tag[FF_ROSTER_MAX];
@@ -711,10 +713,13 @@ static struct {
     const char *label[FF_ROSTER_MAX];
 } ff_ros;
 static struct {
-    int side;
+    int side, arena;
     ff_dir_t dir;
     ff_wave_t wave;
     uint32_t next_row;
+    float row_scale[FF_SPAWN_ROWS];       /* MAYHEM: the size of the unit in this row (0: 1.0), drawn by sync_actor_models */
+    uint8_t row_fresh[FF_SPAWN_ROWS];     /* a unit placed this frame that firefight_mayhem_apply has not shaped yet */
+    uint8_t row_wish[FF_SPAWN_ROWS];
     int score;                      /* the closed waves' scores */
     unsigned kills;
     unsigned shots[WPN_TYPES], kill_with[WPN_TYPES];
@@ -6116,7 +6121,7 @@ static uint32_t firefight_ring_rows(const uint32_t *table, uint32_t mcount, uint
     for (unsigned i = 0; i < FF_RING_ITEMS; i++) {
         if (tags[i] == UINT32_MAX) { printf("FIREFIGHT ring slot %u: nothing (the host map's pak lacks it)\n", i); continue; }
         float pos[2], f[6];
-        ff_ring_pos(i, pos);
+        ff_ring_pos(i, ff_arena_of(&ff_world)->ring_r, pos);
         f[0] = pos[0]; f[1] = pos[1]; f[2] = 0.03f; f[3] = (float)i * 0.7f; f[4] = 0.0f; f[5] = 0.0f;
         uint8_t *r = rows + count * 32;
         memset(r, 0, 32);
@@ -14015,9 +14020,10 @@ static void firefight_draw(int translucent) {
         prim_world(&ff_flat_header);
         if (cam[2] > 0.001f) {   /* the floor: a fan of rings, skipped while the eye is under it */
             enum { SEG = 24 };
-            const float outer = FF_RADIUS + 10.0f, inner = FF_RADIUS * 0.5f;
+            const ff_arena_t *arena = ff_arena_of(&ff_world);
+            const float outer = arena->radius + 10.0f, inner = arena->radius * 0.5f;
             float ring[2][SEG][XF_STRIDE], centre[XF_STRIDE];
-            const float white[3] = { 1.0f, 1.0f, 1.0f }, rim[3] = { 0.86f, 0.88f, 0.92f };
+            const float *white = arena->floor_rgb, *rim = arena->rim_rgb;   /* PURGATORY: white to a pale grey; TERMINUS: slate to near black */
             for (int i = 0; i < SEG; i++) {
                 const shz_sincos_t a = shz_sincosf((float)i * (6.2831853f / (float)SEG));
                 for (int r = 0; r < 2; r++) {
@@ -14073,16 +14079,17 @@ static void firefight_draw(int translucent) {
             if (cam[0] > x1) { const float n[3] = { 1, 0, 0 };  ff_rgb(p->colour, ff_shade(n), rgb); ff_quad(c[1], c[2], c[6], c[5], rgb); }
         }
     } else {
-        const float near_edge = ff_barrier_alpha(sqrtf(cam[0] * cam[0] + cam[1] * cam[1]));
+        const ff_arena_t *arena = ff_arena_of(&ff_world);
+        const float near_edge = ff_barrier_alpha(arena, sqrtf(cam[0] * cam[0] + cam[1] * cam[1]));
         if (near_edge > 0.01f) {   /* the barrier: a ring wall that only shows near it, brightest at the touch */
             enum { SEG = 16 };
             const float height = 2.4f;
             draw_alpha = (uint8_t)(255.0f * (0.15f + 0.55f * near_edge));
             prim_world(&ff_glow_header);
-            const float tint[3] = { 0.30f, 0.62f, 1.0f };
+            const float *tint = arena->barrier_rgb;
             for (int i = 0; i < SEG; i++) {
                 const shz_sincos_t a = shz_sincosf((float)i * (6.2831853f / (float)SEG)), b = shz_sincosf((float)(i + 1) * (6.2831853f / (float)SEG));
-                const float p0[3] = { FF_RADIUS * a.cos, FF_RADIUS * a.sin, 0.0f }, p1[3] = { FF_RADIUS * b.cos, FF_RADIUS * b.sin, 0.0f };
+                const float p0[3] = { arena->radius * a.cos, arena->radius * a.sin, 0.0f }, p1[3] = { arena->radius * b.cos, arena->radius * b.sin, 0.0f };
                 const float p2[3] = { p1[0], p1[1], height }, p3[3] = { p0[0], p0[1], height };
                 ff_quad(p0, p1, p2, p3, tint);
             }
@@ -14108,7 +14115,7 @@ static void firefight_hud(void) {
         snprintf(line, sizeof(line), "WAVE 1 IN %d", (int)(d->pre_left + 0.99f));
         ff_center(34.0f, line, 0.8f, 0xffe8f6ff);
     } else {
-        snprintf(line, sizeof(line), "WAVE %d%s", d->wave, d->endless ? "  ENDLESS" : "");
+        snprintf(line, sizeof(line), "WAVE %d%s%s", d->wave, ff_dir_is_mayhem(d) ? "  MAYHEM" : "", d->endless ? "  ENDLESS" : "");
         ff_center(34.0f, line, 0.8f, 0xffe8f6ff);
     }
     {
@@ -16191,6 +16198,7 @@ static void firefight_callouts(unsigned bits) {
     if (bits & FF_C_AIRBORNE) { char t[28]; snprintf(t, sizeof(t), "AIRBORNE +%u", FF_STYLE_AIRBORNE); firefight_callout(t); }
     if (bits & FF_C_LOOTED) { char t[28]; snprintf(t, sizeof(t), "LOOTED +%u", FF_STYLE_LOOTED); firefight_callout(t); }
     if (bits & FF_C_MULTIKILL) { char t[28]; snprintf(t, sizeof(t), "MULTIKILL +%u", FF_STYLE_MULTI); firefight_callout(t); }
+    if (bits & FF_C_MAYHEM) firefight_callout("MAYHEM!");
     if (bits & FF_C_NO_DAMAGE) { char t[28]; snprintf(t, sizeof(t), "NO DAMAGE +%u", FF_STYLE_NO_DAMAGE); firefight_callout(t); }
 }
 
@@ -16249,6 +16257,40 @@ static void firefight_rearm_ring(void) {
     for (uint32_t i = 0; i < static_placement_count; i++) if (placements[i].kind == 3 || placements[i].kind == 4) placements[i].hidden = 0;
 }
 
+/* MAYHEM's units (DEPARTURE, not OpenCE): the size the row says. A giant, big or small unit has its placement scale (sync_actor_models draws it, the posed body hit test follows the placement's matrix),
+ * its hit pill (radius, height, autoaim width) and its health in proportion; a giant also walks at 0.35 of its kind's speed (gameplay_set_speed_scale) and has 4x the health. */
+static void firefight_mayhem_shape(int slot, gameplay_actor_t *a) {
+    const uint32_t row = a->id;
+    if (row >= FF_SPAWN_ROWS || !ff.row_fresh[row]) return;
+    ff.row_fresh[row] = 0;
+    const float s = ff.row_scale[row] > 0.0f ? ff.row_scale[row] : 1.0f;
+    const float hp = ff.row_wish[row] == FF_WISH_GIANT ? 4.0f : s;
+    a->radius *= s; a->height *= s; a->autoaim_width *= s;
+    a->health *= hp; a->max_body *= hp; a->shield *= hp; a->max_shield *= hp;
+    if (ff.row_wish[row] == FF_WISH_GIANT) gameplay_set_speed_scale(slot, 0.35f);
+}
+
+/* FIREFIGHT's music by (arena, wave) (src/discography.h discog_arena_track, 83's table: PURGATORY Svet Sinteze all the way, TERMINUS AnniH8tion for waves 1 to 9 and No God Amongst Men for wave 10 and on). The songs are the arena copies
+ * the discs carry in the host map's music pak (mono 32 kHz ADPCM loops with fixed tags, discog_campaign_tag) and play through the campaign's own music path, so a change is dialogue_music_stop then dialogue_music_start, a cut with no fade
+ * (the path has none). A copy the pak lacks (a build without them) falls back to the host map's own looping music, or silence; a change is made only when the wanted song changes. DEPARTURE, not OpenCE. */
+static uint32_t firefight_music_tag(void);
+static uint32_t ff_music_cur = CAMPAIGN_NONE, ff_music_want = UINT32_MAX;
+static void firefight_music(int arena, int wave) {
+    const uint32_t want = discog_campaign_tag(discog_arena_track(arena, wave < 1 ? 1 : wave));
+    if (want == ff_music_want) return;
+    ff_music_want = want;
+    uint32_t play = CAMPAIGN_NONE;
+    dialogue_music_stop();
+    if (want && dialogue_music_start(want, campaign_music_volume) == DIALOGUE_OK) play = want;
+    else {
+        const uint32_t host = firefight_music_tag();   /* the host map's own loop */
+        if (host != UINT32_MAX && dialogue_music_start(host, campaign_music_volume) == DIALOGUE_OK) play = host;
+    }
+    ff_music_cur = play;
+    campaign_music = play;
+    printf("FIREFIGHT music: wave %d, wanted tag %08lx, %s\n", wave, (unsigned long)want, play == want && want ? "the arena copy" : play != CAMPAIGN_NONE ? "the host map's loop" : "silence");
+}
+
 /* One order of the director made real: a free package row (round robin: the oldest dead unit's), the unit written into it, the row's past cleared (the old record, the old
  * body, the old drop), the unit placed. A Hunter beyond FF_HEAVY_LIVE_MAX alive is made the unit before it in the roster. Returns the row, or -1 when none is free. */
 static int firefight_spawn(const ff_order_t *o) {
@@ -16264,10 +16306,26 @@ static int firefight_spawn(const ff_order_t *o) {
         for (uint32_t r = 0; r < campaign.spawn_count; r++) if (campaign_spawn_alive(&campaign, r) && campaign.spawns[r].kind == ff_ros.kind[ri]) heavy++;
         if (heavy >= FF_HEAVY_LIVE_MAX) while (ri > 0 && ff_ros.heavy[ri]) ri--;
     }
+    uint8_t wish = o->wish;
+    if (wish == FF_WISH_GIANT || wish == FF_WISH_CARRIER) {   /* the caps: giants and carriers alive (a wish over the cap is an ordinary unit) */
+        unsigned giants = 0, carriers = 0;
+        for (uint32_t r = 0; r < FF_SPAWN_ROWS; r++) if (campaign_spawn_alive(&campaign, r)) { giants += ff.row_scale[r] >= 2.0f; carriers += campaign.spawns[r].kind == GP_CARRIER; }
+        if (wish == FF_WISH_GIANT && giants < FF_GIANTS_MAX) ri = 0;   /* the side's weakest unit: an infection form, or a minor grunt */
+        else if (wish == FF_WISH_CARRIER && carriers < FF_CARRIERS_MAX) {
+            unsigned c = ff_ros.count;
+            for (unsigned k = 0; k < ff_ros.count; k++) if (ff_ros.kind[k] == GP_CARRIER) { c = k; break; }
+            if (c < ff_ros.count) ri = c; else wish = FF_WISH_NORMAL;
+        } else wish = FF_WISH_NORMAL;
+    }
     gameplay_forget_actor(&gameplay, row);
     const int cs = corpse_find_by_actor(&corpse_pool, row);
     if (cs >= 0) { corpse_remove(&corpse_pool, cs); corpse_vis[cs].valid = 0; }
     firefight_forget_drop(0x10000u + row);
+    ff.row_scale[row] = 0.0f;
+    ff.row_wish[row] = wish == FF_WISH_CARRIER ? (uint8_t)FF_WISH_NORMAL : wish;
+    ff.row_fresh[row] = (uint8_t)(ff.row_wish[row] != FF_WISH_NORMAL);
+    if (ff.row_fresh[row] && wish == FF_WISH_GIANT) ff.row_scale[row] = ff_ros.kind[ri] == GP_INFECTION ? 5.0f : 2.4f;   /* known now so the draw never shows it small */
+    else if (ff.row_fresh[row]) ff.row_scale[row] = wish == FF_WISH_BIG ? 1.3f : 0.7f;
     const float at[3] = { o->x, o->y, 0.0f };
     campaign_synth_unit(&campaign, row, ff_ros.model_tag[ri], ff_ros.variant_tag[ri], ff_ros.kind[ri], ff_ros.faction[ri], at, o->yaw, 1);
     return (int)row;
@@ -16311,7 +16369,7 @@ static void firefight_record_run(void) {
     memset(&e, 0, sizeof(e));
     e.score = score > 0 ? (uint32_t)score : 0u;
     e.wave = (uint8_t)(ff.dir.wave > 255 ? 255 : ff.dir.wave);
-    e.side = (uint8_t)ff.side;
+    e.side = (uint8_t)(ff.side | ff.arena << 4);   /* the low nibble the side, the high one the arena (old entries: PURGATORY) */
     e.won = (uint8_t)(ff.dir.wave >= FF_WAVES && (ff.dir.state == FF_DIR_VICTORY || ff.dir.endless || ff.dir.wave > FF_WAVES));
     e.endless = (uint8_t)ff.dir.endless;
     e.seconds = (uint16_t)(ff.dir.clock > 65535.0f ? 65535 : (uint16_t)ff.dir.clock);
@@ -16345,11 +16403,11 @@ static void firefight_tick(float dt, int accept, int back) {
         return;
     }
     firefight_drops_trim();
-    ff_order_t orders[FF_LIVE_CAP];
+    ff_order_t orders[FF_MAYHEM_LIVE_CAP];
     unsigned events = 0;
     const float where[2] = { gameplay.player_pos[0], gameplay.player_pos[1] };
-    unsigned n = ff_dir_step(&ff.dir, dt, live, where, orders, FF_LIVE_CAP, &events);
-    int rows[FF_LIVE_CAP], made = 0;
+    unsigned n = ff_dir_step(&ff.dir, dt, live, where, orders, FF_MAYHEM_LIVE_CAP, &events);
+    int rows[FF_MAYHEM_LIVE_CAP], made = 0;
     for (unsigned i = 0; i < n; i++) { const int r = firefight_spawn(&orders[i]); if (r >= 0) rows[made++] = r; }
     if (made) {
         populate_actors();   /* the new units are resident at once (the 8 tick refresh would wait up to 0.27 s) */
@@ -16357,16 +16415,22 @@ static void firefight_tick(float dt, int accept, int back) {
             for (int i = 0; i < GP_MAX_ACTORS; i++) {
                 gameplay_actor_t *a = &gameplay.actors[i];
                 if (!a->occupied || a->id != (uint32_t)rows[k] || a->state == GP_DEAD) continue;
+                if (ff.row_fresh[rows[k]]) firefight_mayhem_shape(i, a);
                 a->target = -1; a->last_seen = 2.0f;   /* they know where he is: no encounter AI sends them (actor_default_state_alert, as a carrier's forms) */
                 memcpy(a->last_target, gameplay.player_pos, sizeof(a->last_target));
                 break;
             }
     }
     if (events & FF_EV_WAVE_END) firefight_wave_end(ff.dir.ended_wave, ff.dir.ended_by_timer);
+    if (events & FF_EV_MAYHEM) {   /* wave 10 of an arena that has one */
+        firefight_callouts(FF_C_MAYHEM);
+        printf("FIREFIGHT MAYHEM: wave %d, live cap %d, %u units, burst %u\n", ff.dir.wave, FF_MAYHEM_LIVE_CAP, ff.dir.to_spawn, FF_MAYHEM_BURST);
+    }
     if (events & FF_EV_WAVE_START) {
         ff_wave_reset(&ff.wave);
         ff.wave.damaged = 0;
         firefight_rearm_ring();
+        firefight_music(ff.arena, ff.dir.wave);   /* TERMINUS: wave 10's song */
         char t[48];
         snprintf(t, sizeof(t), "WAVE %d", ff.dir.wave);
         firefight_say(t);
@@ -16875,6 +16939,7 @@ static void sync_actor_models(void) {
             p->lod=(uint8_t)((campaign.spawns[a->id].flags&CAMPAIGN_SPAWN_LOD_MASK)>>CAMPAIGN_SPAWN_LOD_SHIFT);
         /* a dead actor with no death clip (a model with no DCDA row) keeps the old death: the idle pose rolled 90 degrees */
         memcpy(p->pos,a->pos,12);rotation(a->yaw,0,a->state==GP_DEAD?1.5707963f:0,p->r);
+        if(firefight_mode && a->id<FF_SPAWN_ROWS && ff.row_scale[a->id]>0.0f) p->scale=ff.row_scale[a->id];   /* FIREFIGHT MAYHEM: a giant, a big or a small unit */
         const model_t *mm=&models[model];
         if(mm->graph && mm->rig) {
             actor_animate(i,a,mm,delta);
@@ -16895,6 +16960,7 @@ static void sync_actor_models(void) {
         if(placement_count>=placement_capacity) break;
         placement_t *p=&placements[placement_count++];
         memset(p,0,sizeof(*p));p->model=(uint16_t)model;p->actor=-1;p->device=-1;p->scale=1;p->corpse=(uint8_t)(s+1);
+        if(firefight_mode && c->actor_id<FF_SPAWN_ROWS && ff.row_scale[c->actor_id]>0.0f) p->scale=ff.row_scale[c->actor_id];   /* a MAYHEM unit dies at its size */
         memcpy(p->pos,c->pos,12);rotation(c->yaw,0,0,p->r);
         p->anim.anim=c->clip;p->anim.t=corpse_hold_time(&models[model],c,now);
         /* a settled body keeps its cluster reach; a moving one flows through the portals again each frame */
@@ -18957,7 +19023,7 @@ resident_fallback:
                         footstep_player_land(impact, floor_feet);
                     }
                 } else {
-                fall_speed += 3.2f * dt;
+                fall_speed += 3.2f * bipmove_gravity_scale() * dt;
                 float end[3] = { feet[0], feet[1], feet[2] - (fall_speed * dt + (grounded ? COLL_STEP : 0.0f)) };
                 coll_trace_t t;
                 PERF_ADD(trace_player);PROFILE_JOB(FP_PHYSICS, coll_trace_body_height(feet, end,head, &t));
@@ -18984,7 +19050,7 @@ resident_fallback:
                 float floor_z = floor_below(cam[0], cam[1], cam[2] + 0.3f);
                 if (floor_z > -1e29f) {
                     float target = floor_z + 0.55f;
-                    fall_speed = cam[2] > target + 0.02f ? fall_speed + 3.2f * dt : 0;
+                    fall_speed = cam[2] > target + 0.02f ? fall_speed + 3.2f * bipmove_gravity_scale() * dt : 0;
                     cam[2] -= fall_speed * dt;
                     if (cam[2] < target) cam[2] = target;   /* also steps up stairs and ramps */
                 }
@@ -22076,10 +22142,10 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
  * player, weapons, HUD and pickups. Piece B: the waves (firefight_waves.h): the side the player picks (FLOOD or COVENANT) is a roster of the real campaign units the host map
  * has, made into rows of the in-memory package and fought, killed and looted by the campaign's own code. It runs INSIDE level_view as a campaign with a package built in memory
  * (campaign_synth: no script, no BSP, FF_SPAWN_ROWS unit rows). Nothing of a campaign save is read or written: no CONTINUE, no checkpoint file, the pause menu's quit just leaves. ---- */
-#define FF_SPAWN_ROWS 64   /* the unit rows of the in-memory package: a multiple of 32 (the spawn bit arrays); the waves' slots, used round robin (12 alive at most) */
 
 _Static_assert(GP_GRUNT == 2 && GP_JACKAL == 3 && GP_ELITE == 4 && GP_HUNTER == 5 && GP_FLOODCOMBAT == 6 && GP_INFECTION == 7 && GP_CARRIER == 8, "firefight_waves.h roster kinds");
 _Static_assert(GP_COVENANT == 2 && GP_FLOOD == 3, "firefight_waves.h roster factions");
+_Static_assert(MENU_FF_ARENAS == FF_ARENAS, "menu.h ff_arena is firefight.h FF_ARENA_*");
 _Static_assert(MENU_FF_SIDES == FF_SIDES && FF_SIDE_FLOOD == 0 && FF_SIDE_COVENANT == 1, "menu.h ff_side is firefight_waves.h FF_SIDE_*");
 
 /* The map whose tables host a side's arena: one models.pak holds the Chief's guns, the enemies, the sky. FLOOD: d40 (the Maw: its sky, music and Flood; disc 2 only).
@@ -22164,18 +22230,29 @@ static unsigned firefight_resolve(int side) {
 }
 
 _Static_assert(FFR_WEAPONS == WPN_TYPES, "firefight_record.h weapon kinds");
-int level_firefight(const controls_t *controls, const video_t *video, int music_volume, int side, ffr_table_t *record) {
+/* One arena number, five users (OpenCE has ONE global_gravity, physics.c:287; DEPARTURE: here an arena scales it): the biped mover (the player's and the actors' walk, jump and fall), the projectiles and grenades, the
+ * particles (casings, sparks, debris, dust) and the vehicles. 1.0 is the Halo constant. */
+static void firefight_gravity(float scale) {
+    bipmove_set_gravity_scale(scale);
+    gameplay_set_gravity_scale(scale);
+    fx_set_gravity_scale(scale);
+    vehicle_set_gravity_scale(scale);
+}
+
+int level_firefight(const controls_t *controls, const video_t *video, int music_volume, int side, int arena, ffr_table_t *record) {
     if (!FIREFIGHT_MODE) return 0;
     ff_record_to = record;
     if (side < 0 || side >= FF_SIDES) side = FF_SIDE_COVENANT;
+    if (arena < 0 || arena >= FF_ARENAS) arena = FF_ARENA_PURGATORY;
     const int host = firefight_host(side);
     if (host < 0) { printf("FIREFIGHT: no host map for %s on this disc\n", ff_side_names[side]); return -1; }
-    printf("FIREFIGHT enter: %s on %s, %lu KB RAM free, %lu KB VRAM free\n", ff_side_names[side], map_info((unsigned)host)->id, (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
+    printf("FIREFIGHT enter: %s in %s on %s, %lu KB RAM free, %lu KB VRAM free\n", ff_side_names[side], ff_arenas[arena].name, map_info((unsigned)host)->id, (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
     const unsigned entry_map = map_current();
     campaign_error[0] = 0;
     loading_error = 0;
     campaign_mode = 1;
     firefight_mode = 1;
+    firefight_gravity(ff_arenas[arena].gravity_scale);   /* the arena's gravity, put back to 1 on the way out (TERMINUS: another small moon) */
     int result = -1;
     level_set_map((unsigned)host);
     level_set_start_section(0);
@@ -22205,26 +22282,26 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         gameplay.player.plasma_grenades = 0;
         loading_bsp = 0;
         memset(&ff_world, 0, sizeof(ff_world));
+        ff_world.arena = &ff_arenas[arena];   /* before level_view: the ring rows and the first props read it */
         ff_world.seed = (uint32_t)timer_ms_gettime64() * 2654435761u + 0x1f123bb5u;
         memset(&ff, 0, sizeof(ff));
         ff.side = side;
-        ff_dir_init(&ff.dir, ff_world.seed ^ 0xa5a55a5au, ff_ros.count);
+        ff.arena = arena;
+        ff_dir_init(&ff.dir, ff_world.seed ^ 0xa5a55a5au, ff_ros.count, ff_arenas[arena].spawn_r, ff_arenas[arena].mayhem);
         ff_wave_reset(&ff.wave);
         ff.hit_serial = gameplay.player.hit_serial;
         firefight_say("GET READY");
-        printf("FIREFIGHT PURGATORY seed %08lx, %s, %u rows, %u runtime rows\n", (unsigned long)ff_world.seed, ff_side_names[side], (unsigned)campaign_package_spawns(&campaign), (unsigned)campaign.dynamic_count);
-        if (map_has_dialogue(map_current())) {   /* the campaign's sound: the dialogue streams carry the music (level_campaign does the same before its first BSP) */
+        printf("FIREFIGHT %s seed %08lx, %s, %u rows, %u runtime rows\n", ff_arenas[arena].name, (unsigned long)ff_world.seed, ff_side_names[side], (unsigned)campaign_package_spawns(&campaign), (unsigned)campaign.dynamic_count);
+        {   /* the campaign's sound: the dialogue streams carry the music. Tried on every host: d40 has no dialogue of its own (map_has_dialogue is false) but carries an arena-only index for the DISCOGRAPHY loops (discography_pack.py);
+             * no index: dialogue_init fails and the arena plays what it can (the host's loop, or nothing) */
             loading_show("Loading music", "dialogue_index.bin");
             if (dialogue_init(NULL) == 0) loading_set_tick(dialogue_poll);
         }
         dialogue_set_volumes(255, music_volume);
         if (!asset_tag_count()) asset_tagindex_open(map_file("tagindex.bin"));   /* a run after a death: the level's unload may have closed it */
-        campaign_music = firefight_music_tag();
         campaign_music_volume = 255;
-        if (campaign_music != CAMPAIGN_NONE && campaign_music != UINT32_MAX) {
-            printf("FIREFIGHT music: %s\n", asset_tag_name(campaign_music));
-            dialogue_music_start(campaign_music, campaign_music_volume);
-        } else { campaign_music = CAMPAIGN_NONE; printf("FIREFIGHT music: the host map has no looping sound named music: silence\n"); }
+        ff_music_cur = CAMPAIGN_NONE; ff_music_want = UINT32_MAX;
+        firefight_music(arena, 1);   /* wave 1's song (the pre-wave plays it too) */
         const int status = level_view("ff", controls, video, 1);
         firefight_record_run();   /* a quit or a finish (a death recorded itself) */
         if (status == 5) continue;   /* the player died */
@@ -22238,6 +22315,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     dialogue_shutdown();
     campaign_mode = 0;
     firefight_mode = 0;
+    firefight_gravity(1.0f);
     campaign_free(&campaign);
     campaign_valid = checkpoint_valid = 0;
     if (result < 0) printf("FIREFIGHT: %s\n", campaign_error[0] ? campaign_error : "the arena did not load");

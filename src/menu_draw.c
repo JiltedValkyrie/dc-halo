@@ -425,12 +425,20 @@ static void page_firefight(page_t *p, const menu_t *m) {
     };
     const int side = m->ff_side >= 0 && m->ff_side < MENU_FF_SIDES ? m->ff_side : 0;
     const int ok = (m->ff_sides >> side & 1u) != 0;
-    char value[24];
+    static const char *const arenas[MENU_FF_ARENAS] = { "PURGATORY", "TERMINUS" };
+    static const char *const arena_notes[MENU_FF_ARENAS] = {
+        "PURGATORY: a white floor, the barrier 18 wu out, the host map's music.",
+        "TERMINUS: a darker, tighter ruin, the barrier 14 wu out, half gravity (another small moon), and a wave 10 gone wild."
+    };
+    const int arena = m->ff_arena >= 0 && m->ff_arena < MENU_FF_ARENAS ? m->ff_arena : 0;
+    char value[24], arena_value[24];
     snprintf(value, sizeof(value), ok ? "< %s >" : "NOT ON THIS DISC", sides[side]);
     begin(p, "FIREFIGHT", 0, 0);
     list_row(p, 0, "FIGHT", value, m->ff_row == 0);
-    list_row(p, 1, "START", NULL, m->ff_row == 1);
-    list_row(p, 2, "HIGH SCORES", NULL, m->ff_row == 2);
+    snprintf(arena_value, sizeof(arena_value), "< %s >", arenas[arena]);
+    list_row(p, 1, "ARENA", arena_value, m->ff_row == 1);
+    list_row(p, 2, "START", NULL, m->ff_row == 2);
+    list_row(p, 3, "HIGH SCORES", NULL, m->ff_row == 3);
     card_t c = { 0 };
     if (m->ff_row == 0) {
         c.name = "FIGHT";
@@ -440,7 +448,15 @@ static void page_firefight(page_t *p, const menu_t *m) {
         c.option_count = MENU_FF_SIDES;
         c.option_current = side;
         c.note = side_notes[side];
-    } else if (m->ff_row == 2) {
+    } else if (m->ff_row == 1) {
+        c.name = "ARENA";
+        c.value = arena_value;
+        c.adjustable = 1;
+        c.options = arenas;
+        c.option_count = MENU_FF_ARENAS;
+        c.option_current = arena;
+        c.note = arena_notes[arena];
+    } else if (m->ff_row == 3) {
         c.name = "HIGH SCORES";
         c.note = m->ff_table.count ? "Your best ten runs: score, wave, time and favourite weapon." : "No runs yet. Survive a wave to be on the list.";
     } else {
@@ -475,8 +491,8 @@ static void page_ff_scores(page_t *p, const menu_t *m) {
         const ffr_entry_t *e = &t->e[k];
         const int fav = ffr_favourite(e);
         snprintf(name, sizeof(name), "#%d  %lu", k + 1, (unsigned long)e->score);
-        snprintf(note, sizeof(note), "Wave %u%s, vs %s%s. Time %u:%02u. %u kills. Favourite weapon: %s.", (unsigned)e->wave, e->won ? " (all 10 cleared)" : "",
-                 sides[e->side < MENU_FF_SIDES ? e->side : 0], e->endless ? ", endless" : "", (unsigned)(e->seconds / 60u), (unsigned)(e->seconds % 60u), (unsigned)e->kills,
+        snprintf(note, sizeof(note), "Wave %u%s, vs %s%s%s. Time %u:%02u. %u kills. Favourite weapon: %s.", (unsigned)e->wave, e->won ? " (all 10 cleared)" : "",
+                 sides[(e->side & 15) < MENU_FF_SIDES ? (e->side & 15) : 0], (e->side >> 4) == 1 ? ", TERMINUS" : "", e->endless ? ", endless" : "", (unsigned)(e->seconds / 60u), (unsigned)(e->seconds % 60u), (unsigned)e->kills,
                  fav >= 0 ? ffr_weapon_names[fav] : "none");
         c.name = name;
         c.note = note;

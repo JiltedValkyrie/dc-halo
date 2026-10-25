@@ -296,6 +296,33 @@ static void synth_room(const char *dir) {
     CHECK(near(drop[2], 0.0f, 2e-3f), "fall: rests at z %.4f", drop[2]);
     CHECK(landing > 0.05f && landing < 0.12f, "fall: landing velocity %.4f", landing);
 
+    /* FIREFIGHT's TERMINUS: half gravity (bipmove_set_gravity_scale): the same fall takes sqrt(2) times as long and lands sqrt(2) times slower; 1.0 again afterwards gives the old numbers back */
+    {
+        CHECK(bipmove_gravity_scale() == 1.0f, "gravity scale defaults to 1");
+        bipmove_set_gravity_scale(0.5f);
+        bipmove_actor_init(&a);
+        float half[3] = { -1.0f, 1.0f, 0.8f };
+        int half_landed = -1;
+        float half_landing = 0;
+        for (int i = 0; i < 80 && half_landed < 0; i++) {
+            ai_tick(&a, &k, half, 0, 0, &st);
+            if (!a.airborne && st.landing_velocity > 0.001f) { half_landed = i; half_landing = st.landing_velocity; }
+        }
+        printf("  half gravity fall from 0.8 wu: landed on tick %d (full %d), landing velocity %.4f (full %.4f)\n", half_landed, landed, half_landing, landing);
+        CHECK(half_landed >= (int)(landed * 1.35f) && half_landed <= (int)(landed * 1.5f) + 1, "half gravity: landed on tick %d, full gravity %d", half_landed, landed);
+        CHECK(near(half_landing, landing * 0.7071f, 0.012f), "half gravity: landing velocity %.4f vs %.4f", half_landing, landing * 0.7071f);
+        bipmove_set_gravity_scale(-3.0f);   /* a bad scale is 1 */
+        CHECK(bipmove_gravity_scale() == 1.0f, "a bad gravity scale reads as 1");
+        bipmove_actor_init(&a);
+        float again[3] = { -1.0f, 1.0f, 0.8f };
+        int again_landed = -1;
+        for (int i = 0; i < 60 && again_landed < 0; i++) {
+            ai_tick(&a, &k, again, 0, 0, &st);
+            if (!a.airborne && st.landing_velocity > 0.001f) again_landed = i;
+        }
+        CHECK(again_landed == landed, "gravity 1.0 again: landed on tick %d, was %d", again_landed, landed);
+    }
+
     /* wall: a sphere sweeping into the x = 3 wall stops its centre 0.2 short and keeps the sliding part of the move */
     float p[3] = { 2.7f, 0.0f, 0.5f }, v[3] = { 0.5f, 0.2f, 0.0f }, np[3], nv[3];
     bipmove_hit_t h[16];

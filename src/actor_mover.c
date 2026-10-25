@@ -532,7 +532,7 @@ int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], fl
     b->st.airborne = in->airborne != 0;   /* the caller owns the flag (it read it from the last step, or a jump / a fresh level sets it) */
     int was_airborne = b->st.airborne;
     if (was_airborne)   /* the vertical speed in wu per call, with the gravity of this dt: the mover subtracts BIPMOVE_GRAVITY, so add what that is too much */
-        b->st.velocity[2] = -fall_in * dt + (BIPMOVE_GRAVITY - AMOVE_PLAYER_GRAVITY * dt * dt);
+        b->st.velocity[2] = -fall_in * dt + (BIPMOVE_G - AMOVE_PLAYER_GRAVITY * bipmove_gravity_scale() * dt * dt);   /* both scaled by the arena's gravity (bipmove.h) */
     bipmove_input_t mi;
     bipmove_input_default(&mi);
     float hx = in->heading[0], hy = in->heading[1];

@@ -59,6 +59,9 @@ void fx_set_decal_quality(fx_t *fx, int level) {
         fx->decal_next = 0;
 }
 
+static float gravity_scale = 1.0f;
+void fx_set_gravity_scale(float scale) { gravity_scale = scale > 0.0f && scale < 16.0f ? scale : 1.0f; }
+
 void fx_set_cap(fx_t *fx, unsigned cap) {
     fx->cap = cap < 1 ? 1 : cap > FX_MAX ? FX_MAX : cap;
     for (unsigned i = fx->cap; i < FX_MAX; i++)
@@ -267,7 +270,7 @@ void fx_update(fx_t *fx, float dt) {
             if (keep < 0.0f)
                 keep = 0.0f;
         }
-        p->vel[2] -= p->grav * dt;
+        p->vel[2] -= p->grav * gravity_scale * dt;
         for (int k = 0; k < 3; k++) {
             p->vel[k] *= keep;
             p->pos[k] += p->vel[k] * dt;

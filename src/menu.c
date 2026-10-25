@@ -571,7 +571,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_SILENT;
     }
     if (m->page == PAGE_FIREFIGHT) {   /* FIGHT: LEFT / RIGHT pick the side among those the disc can host; START (A) begins (B goes back, above) */
-        if (movement & (INPUT_UP|INPUT_DOWN)) { m->ff_row = (m->ff_row + ((movement & INPUT_DOWN) ? 1 : 2)) % 3; return MENU_MOVE; }
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->ff_row = (m->ff_row + ((movement & INPUT_DOWN) ? 1 : 3)) % 4; return MENU_MOVE; }
         if (m->ff_row == 0) {
             if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
                 const int step = (movement & INPUT_RIGHT) ? 1 : MENU_FF_SIDES - 1;
@@ -582,7 +582,14 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             }
             return MENU_SILENT;
         }
-        if (m->ff_row == 2) {   /* HIGH SCORES */
+        if (m->ff_row == 1) {   /* ARENA: both discs offer both arenas (an arena needs no map of its own) */
+            if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
+                m->ff_arena = (m->ff_arena + ((movement & INPUT_RIGHT) ? 1 : MENU_FF_ARENAS - 1)) % MENU_FF_ARENAS;
+                return MENU_MOVE;
+            }
+            return MENU_SILENT;
+        }
+        if (m->ff_row == 3) {   /* HIGH SCORES */
             if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
             m->page = PAGE_FF_SCORES;
             m->ff_score_row = 0;

@@ -26,8 +26,16 @@
 #define FF_WAVE_MAX_S 40.0f
 #define FF_CLEAR_LIVE 3
 #define FF_BREAK_S 4.0f
-#define FF_SPAWN_R 14.0f        /* units appear on this circle (the barrier is 18) ... */
+#define FF_SPAWN_R 14.0f        /* PURGATORY's circle for units to appear on (the arena table has each arena's) ... */
 #define FF_SPAWN_MIN_DIST 10.0f /* ... at least this far from the player when the circle allows it */
+/* MAYHEM (TERMINUS's wave 10 and every wave after it; DEPARTURE, not OpenCE; user 2026-10-25): more units, twice the spawn rate, bursts of three, a higher live cap. The cap is ONE constant (the lead lowers it
+ * after the boot if the frame rate asks): FF_MAYHEM_LIVE_CAP applies only in a mayhem wave, every other wave keeps FF_LIVE_CAP. */
+#define FF_MAYHEM_LIVE_CAP 16
+#define FF_MAYHEM_EXTRA_UNITS 12
+#define FF_MAYHEM_BURST 3u
+#define FF_MAYHEM_INTERVAL_K 0.5f
+#define FF_GIANTS_MAX 4          /* giants alive at once */
+#define FF_CARRIERS_MAX 4        /* carriers alive at once in a mayhem wave */
 #define FF_ROSTER_MAX 20
 #define FF_HEAVY_LIVE_MAX 2     /* a Hunter is heavy: two at a time */
 
@@ -113,7 +121,7 @@ static inline unsigned ff_roster_pick(uint32_t seed, int wave, unsigned n, unsig
 
 /* ---- the director ---- */
 enum { FF_DIR_PRE, FF_DIR_WAVE, FF_DIR_BREAK, FF_DIR_FINISH, FF_DIR_VICTORY };
-enum { FF_EV_WAVE_START = 1, FF_EV_WAVE_END = 2, FF_EV_VICTORY = 4 };
+enum { FF_EV_WAVE_START = 1, FF_EV_WAVE_END = 2, FF_EV_VICTORY = 4, FF_EV_MAYHEM = 8 };   /* MAYHEM: this wave start is a mayhem wave */
 typedef struct {
     uint32_t seed;
     unsigned roster;        /* resolved roster entries */
@@ -127,23 +135,36 @@ typedef struct {
     unsigned to_spawn, made; /* this wave's units still to make, made so far */
     int ended_wave;         /* the wave a FF_EV_WAVE_END is about (valid with the event) */
     int ended_by_timer;     /* ... it ended because 40 s passed, not because it was beaten */
+    float spawn_r;          /* the arena's spawn circle */
+    int mayhem;             /* the arena's wave 10 is MAYHEM (ff_arena_t.mayhem) */
 } ff_dir_t;
+static inline int ff_dir_is_mayhem(const ff_dir_t *d) { return d->mayhem && d->wave >= FF_WAVES; }
+static inline unsigned ff_dir_live_cap(const ff_dir_t *d) { return ff_dir_is_mayhem(d) ? (unsigned)FF_MAYHEM_LIVE_CAP : (unsigned)FF_LIVE_CAP; }
 
-typedef struct { unsigned roster_index; float x, y, yaw; } ff_order_t;
+/* What a MAYHEM unit is made into (level.c firefight_spawn applies it, within its caps): a GIANT (the side's weakest unit, 2.4 to 5 times its size, slow, tough), a CARRIER, BIG (1.3x) or SMALL (0.7x). */
+enum { FF_WISH_NORMAL, FF_WISH_GIANT, FF_WISH_CARRIER, FF_WISH_BIG, FF_WISH_SMALL };
+typedef struct { unsigned roster_index; float x, y, yaw; uint8_t wish; } ff_order_t;
+static inline uint8_t ff_mayhem_wish(uint32_t seed, int wave, unsigned n) {
+    const unsigned u = ff_hash(seed ^ 0x3a7c15d1u, wave, (int32_t)n) % 100u;
+    return u < 22u ? FF_WISH_GIANT : u < 37u ? FF_WISH_CARRIER : u < 57u ? FF_WISH_BIG : u < 77u ? FF_WISH_SMALL : FF_WISH_NORMAL;
+}
 
-static inline void ff_dir_init(ff_dir_t *d, uint32_t seed, unsigned roster) {
+static inline void ff_dir_init(ff_dir_t *d, uint32_t seed, unsigned roster, float spawn_r, int mayhem) {
+    d->spawn_r = spawn_r;
+    d->mayhem = mayhem;
     d->seed = seed; d->roster = roster; d->state = FF_DIR_PRE; d->wave = 0; d->endless = 0; d->clock = 0.0f;
     d->pre_left = FF_PRE_WAVE_S; d->wave_t = 0.0f; d->next_spawn = 0.0f; d->break_left = 0.0f; d->to_spawn = d->made = 0; d->ended_wave = 0; d->ended_by_timer = 0;
 }
 
 /* Where unit n of wave w appears: on the spawn circle, away from the player; of 8 spots round a hashed start the first that is FF_SPAWN_MIN_DIST away, else the farthest. */
-static inline void ff_spawn_point(uint32_t seed, int wave, unsigned n, const float player[2], float out[3]) {
+static inline void ff_spawn_point(uint32_t seed, int wave, unsigned n, float spawn_r, const float player[2], float out[3]) {
+    const float min_dist = spawn_r * FF_SPAWN_MIN_DIST * (1.0f / FF_SPAWN_R);   /* the same share of the circle in every arena (10 of 14) */
     const float start = (float)(ff_hash(seed, wave * 131 + 7, (int32_t)n) & 0xffffu) * (6.2831853f / 65536.0f);
-    float best = -1.0f, bx = FF_SPAWN_R, by = 0.0f;
+    float best = -1.0f, bx = spawn_r, by = 0.0f;
     for (int k = 0; k < 8; k++) {
-        const float a = start + (float)k * (6.2831853f / 8.0f), x = FF_SPAWN_R * cosf(a), y = FF_SPAWN_R * sinf(a);
+        const float a = start + (float)k * (6.2831853f / 8.0f), x = spawn_r * cosf(a), y = spawn_r * sinf(a);
         const float dx = x - player[0], dy = y - player[1], d = sqrtf(dx * dx + dy * dy);
-        if (d >= FF_SPAWN_MIN_DIST) { best = d; bx = x; by = y; break; }
+        if (d >= min_dist) { best = d; bx = x; by = y; break; }
         if (d > best) { best = d; bx = x; by = y; }
     }
     out[0] = bx; out[1] = by;
@@ -152,9 +173,10 @@ static inline void ff_spawn_point(uint32_t seed, int wave, unsigned n, const flo
 
 static inline void ff_dir_begin_wave(ff_dir_t *d, int wave, unsigned *events) {
     d->wave = wave; d->wave_t = 0.0f; d->next_spawn = 0.5f; d->made = 0;
-    d->to_spawn += ff_wave_units(wave);   /* units the 40 s timer left unmade are carried into the next wave */
+    d->to_spawn += ff_wave_units(wave) + (ff_dir_is_mayhem(d) ? (unsigned)FF_MAYHEM_EXTRA_UNITS : 0u);   /* units the 40 s timer left unmade are carried into the next wave */
     d->state = FF_DIR_WAVE;
     *events |= FF_EV_WAVE_START;
+    if (ff_dir_is_mayhem(d)) *events |= FF_EV_MAYHEM;
 }
 
 /* One frame. live: enemies alive now (every unit made and not yet dead). Orders are appended to out (at most cap); returns their count; *events gets FF_EV_*. */
@@ -182,17 +204,19 @@ static inline unsigned ff_dir_step(ff_dir_t *d, float dt, unsigned live, const f
     d->next_spawn -= dt;
     const unsigned reach = ff_roster_reach(d->roster, d->wave);
     while (d->next_spawn <= 0.0f && d->to_spawn > 0 && n < cap) {
-        unsigned burst = ff_wave_burst(d->wave), made_now = 0;
-        while (burst-- && d->to_spawn > 0 && n < cap && live + n < FF_LIVE_CAP) {
+        unsigned burst = ff_dir_is_mayhem(d) ? FF_MAYHEM_BURST : ff_wave_burst(d->wave), made_now = 0;
+        const unsigned live_cap = ff_dir_live_cap(d);
+        while (burst-- && d->to_spawn > 0 && n < cap && live + n < live_cap) {
             ff_order_t *o = &out[n++];
             float p[3];
             o->roster_index = ff_roster_pick(d->seed, d->wave, d->made, reach);
-            ff_spawn_point(d->seed, d->wave, d->made, player, p);
+            o->wish = ff_dir_is_mayhem(d) ? ff_mayhem_wish(d->seed, d->wave, d->made) : (uint8_t)FF_WISH_NORMAL;
+            ff_spawn_point(d->seed, d->wave, d->made, d->spawn_r, player, p);
             o->x = p[0]; o->y = p[1]; o->yaw = p[2];
             d->made++; d->to_spawn--; made_now++;
         }
         if (!made_now) { d->next_spawn = 0.0f; break; }   /* the live cap holds the queue: try again next frame */
-        d->next_spawn += ff_wave_interval(d->wave);
+        d->next_spawn += ff_wave_interval(d->wave) * (ff_dir_is_mayhem(d) ? FF_MAYHEM_INTERVAL_K : 1.0f);
     }
     const unsigned alive = live + n;
     const int beaten = d->to_spawn == 0 && alive <= FF_CLEAR_LIVE;
@@ -231,7 +255,7 @@ static inline void ff_dir_go_endless(ff_dir_t *d) {
 enum { FF_K_HEADSHOT = 1, FF_K_MELEE = 2, FF_K_GRENADE = 4, FF_K_ROADKILL = 8, FF_K_AIRBORNE = 16, FF_K_LOOTED = 32,
        FF_K_PLAIN = 64 };   /* FF_K_PLAIN: the player made the kill, whatever else it was: the caller always sets it for his kills, so a plain bullet chains a multikill too */
 /* the callouts a kill earns, as a bit set for the screen text */
-enum { FF_C_HEADSHOT = 1, FF_C_MELEE = 2, FF_C_GRENADE = 4, FF_C_ROADKILL = 8, FF_C_AIRBORNE = 16, FF_C_LOOTED = 32, FF_C_MULTIKILL = 64, FF_C_NO_DAMAGE = 128 };
+enum { FF_C_MAYHEM = 256, FF_C_HEADSHOT = 1, FF_C_MELEE = 2, FF_C_GRENADE = 4, FF_C_ROADKILL = 8, FF_C_AIRBORNE = 16, FF_C_LOOTED = 32, FF_C_MULTIKILL = 64, FF_C_NO_DAMAGE = 128 };
 
 typedef struct {
     unsigned kills, style;
