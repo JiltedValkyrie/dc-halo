@@ -1,6 +1,7 @@
 /* Host test of src/firefight_mix.h (FIREFIGHT's wave composer) over the rosters the hosts really resolve (census 2026-10-25: d40 and ffmaw the same data, b30). gcc -std=c11 -Wall -Wextra -Werror -I src tests/firefight_mix_test.c */
 #include <stdio.h>
 #include "firefight_mix.h"
+#include "firefight_waves.h"   /* ff_wave_units: the director's count, kept in step */
 
 static int failures;
 #define CHECK(c, ...) do { if (!(c)) { printf("FAIL %s:%d %s: ", __FILE__, __LINE__, #c); printf(__VA_ARGS__); printf("\n"); failures++; } } while (0)
@@ -44,7 +45,7 @@ static void host(const char *name, const host_row_t *rows, unsigned n) {
     for (uint32_t seed = 1; seed < 400; seed += 37)
         for (int wave = 1; wave <= 12; wave++) {
             ffm_plan_t p, q;
-            const unsigned count = 6u + 3u * (unsigned)wave;   /* firefight_waves.h ff_wave_units */
+            const unsigned count = ff_wave_units(wave);
             CHECK(ffm_compose(&p, e, n, wave, count, seed) == count && p.count == count, "%s wave %d: %u units", name, wave, p.count);
             ffm_compose(&q, e, n, wave, count, seed);
             CHECK(!memcmp(&p, &q, sizeof(p)), "%s wave %d: not deterministic", name, wave);

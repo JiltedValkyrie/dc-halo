@@ -61,7 +61,7 @@ set, `video_apply_preset(PERFORMANCE)`, `frame_rate` UNCAPPED (`frame_pace_inter
 - **Remembered** in HALOFIRE byte 5 (a pad byte of the header: `ffr_table_t.flags`, FFR_FLAG_FPS30). main.c writes the file when the table or that byte changed (`ff_flags_card`).
 - **Time.** Nothing to scale: the level loop already runs from real `dt` (UNCAPPED exists since HALOCFG v34); game logic and AI step in fixed 30 Hz ticks (`gameplay_update`, `GP_MAX_STEPS`),
   so at 60 one frame in two has no tick (actors and physics stay 30 Hz, no interpolation); camera, aim, view model, particles and the HUD follow the frame. The director's clocks (30 s pre-wave,
-  spawn intervals, 40 s wave cap, style window) and the HUD clock are real seconds.
+  spawn intervals, the wave's safety cap, style window) and the HUD clock are real seconds.
 - **Cost, estimated (nothing measured on the console).** 16.7 ms a frame. docs/PERF_NOTES.md: a light view 16.9 ms, campaign fights of 9-11 actors 49-66 ms with a BSP (13-30 ms of that). The arena
   has no BSP, no light grid, no mover; what is left is actors (draw, AI, physics, animation), the HUD and the weapon. Expectation: waves 1-3 (<= 6 alive) near 60; waves 4-9 (12 alive) 30-60, not locked;
   wave 10 MAYHEM on TERMINUS (16 alive, 4 giants, carriers' forms) 30 or under. A frame over 16.7 ms presents at 30, over 33.3 at 20. The boot reads it from the DEBUG INFO line in `firefight_hud`:
@@ -136,9 +136,10 @@ Drawn as a placement per frame (`firefight_prop_models_frame`, with the actors')
 ## Piece B: the waves (`src/firefight_waves.h`, host tested by `tests/firefight_waves_test.c`)
 
 - **Director**: a pure state machine (`ff_dir_step`): told the frame's seconds, how many enemies live and where the player stands, it answers with spawn orders (roster entry,
-  spot on the 14 wu circle at least 10 wu from the player, yaw facing him). 30 s (`FF_PRE_WAVE_S`) before wave 1; wave w makes 6 + 3w units, a burst every max(0.8, 3.0 - 0.25w) s,
-  two a burst from wave 6, `FF_LIVE_CAP` 12 alive at once (the cap holds the queue, nothing is lost); a wave ends when its units are all made and 3 or fewer live, or 40 s after it
-  began (units the timer left unmade carry into the next wave); 4 s of quiet after a wave with nobody left; wave 10 over and the rest dead is VICTORY; ENDLESS goes on with 11 and up.
+  spot on the 14 wu circle at least 10 wu from the player, yaw facing him). 30 s (`FF_PRE_WAVE_S`) before wave 1; wave w makes 2 + 2w units (since the playtest, 77 WAVES), a burst every max(1.0, 4.25 - 0.3w) s,
+  two a burst from wave 6, `FF_LIVE_CAP` 12 alive at once (the cap holds the queue, nothing is lost); a wave ends when its units are all made and all dead (`FF_CLEAR_LIVE` 0), or as a safety 150 s after it
+  began (units the timer left unmade carry into the next wave); 12 s of rest after a cleared wave with the ring resupplied (`firefight_wave_end`); the player takes `ff_wave_damage_scale` of the enemies' damage
+  (0.40, 0.50, 0.60, 0.70, 0.80, 0.85, 0.90, 0.95, then 1.0: `gameplay_set_player_damage_scale`); in waves 1-2 the units are not told where he is (they find him by sight); wave 10 over and the rest dead is VICTORY; ENDLESS goes on with 11 and up.
 - **Roster**: the side's units from weakest to strongest, by tag NAME (`ff_roster_flood`: infection, combat forms with the guns the campaign gives them, carrier; `ff_roster_covenant`:
   grunts, jackals, elites, the Hunter last). `firefight_resolve` keeps an entry only when the host's tag index has its model and its actor variant and the model is in the host's
   models.pak (read as an index): d40 gives the Flood 17 units and the Covenant 5 (specops grunts and elites, hunter), b30 the Covenant 8 (minor grunts, jackal, minor elites, stealth

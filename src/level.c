@@ -14996,7 +14996,8 @@ static void firefight_overlay_draw(void) {
         snprintf(line, sizeof(line), "%u / %u", ff.live, ff_dir_live_cap(d));
         ffo_row(s, lx, w, 140, "ENEMIES ALIVE", line);
         const float next = ffo_next_wave_s(d->state == FF_DIR_PRE, d->state == FF_DIR_BREAK, d->state == FF_DIR_WAVE, d->pre_left, d->break_left, d->wave_t, FF_WAVE_MAX_S);
-        if (next >= 0.0f) snprintf(line, sizeof(line), "%s%d s", d->state == FF_DIR_WAVE ? "AT MOST " : "", (int)(next + 0.99f)); else snprintf(line, sizeof(line), "NONE");
+        if (d->state == FF_DIR_WAVE) snprintf(line, sizeof(line), "WHEN CLEARED");   /* WAVES: a wave ends when all its enemies are dead */
+        else if (next >= 0.0f) snprintf(line, sizeof(line), "%d s", (int)(next + 0.99f)); else snprintf(line, sizeof(line), "NONE");
         ffo_row(s, lx, w, 164, "NEXT WAVE", line);
         const float health = (gameplay.player.health + gameplay.player.shield) * 0.5f;
         snprintf(line, sizeof(line), "%d", ff.score + (!ff.over ? ff_open_wave_score(d->wave, health) : 0));
@@ -17505,7 +17506,8 @@ static void firefight_wave_end(int wave, int by_timer) {
     ff.wave_closed = 1;
     firefight_callouts(callouts);
     char t[48];
-    snprintf(t, sizeof(t), "WAVE %d CLEARED  +%d", wave, gained);
+    if (!by_timer) firefight_rearm_ring();   /* WAVES: the rest (FF_BREAK_S) is the time to loot: the ring of weapons, ammo, grenades and health is out again now */
+    snprintf(t, sizeof(t), by_timer ? "WAVE %d OVER  +%d" : "WAVE %d CLEARED  +%d  RESUPPLY", wave, gained);
     firefight_say(t);
     ffc_event(&ff.chat, FFC_S_WAVE_CLEAR, FFC_NO_BOT);
     printf("FIREFIGHT wave %d end (%s): %u kills, style %u (+%u), health %.0f, +%d, score %d, %u alive, %.0f s\n", wave, by_timer ? "timer" : "beaten", kills, style_before,
@@ -18063,8 +18065,10 @@ static void firefight_tick(float dt, int accept, int back) {
                 gameplay_actor_t *a = &gameplay.actors[i];
                 if (!a->occupied || a->id != (uint32_t)rows[k] || a->state == GP_DEAD) continue;
                 if (ff.row_fresh[rows[k]]) firefight_mayhem_shape(i, a);
-                a->target = -1; a->last_seen = 2.0f;   /* they know where he is: no encounter AI sends them (actor_default_state_alert, as a carrier's forms) */
-                memcpy(a->last_target, gameplay.player_pos, sizeof(a->last_target));
+                if (ff.dir.wave >= 3) {   /* WAVES: from wave 3 they know where he is (no encounter AI sends them: actor_default_state_alert, as a carrier's forms); waves 1 and 2 find him by sight, slower to engage */
+                    a->target = -1; a->last_seen = 2.0f;
+                    memcpy(a->last_target, gameplay.player_pos, sizeof(a->last_target));
+                }
                 break;
             }
     }
@@ -18076,6 +18080,7 @@ static void firefight_tick(float dt, int accept, int back) {
         printf("FIREFIGHT MAYHEM: wave %d, live cap %d, %u units, burst %u\n", ff.dir.wave, FF_MAYHEM_LIVE_CAP, ff.dir.to_spawn, FF_MAYHEM_BURST);
     }
     if (events & FF_EV_WAVE_START) {
+        gameplay_set_player_damage_scale(ff_wave_damage_scale(ff.dir.wave));   /* WAVES: the early waves hurt less (ff_wave_damage_scale) */
         ff_wave_reset(&ff.wave);
         ff.wave.damaged = 0;
         ff.wave_closed = 0;
@@ -18085,8 +18090,8 @@ static void firefight_tick(float dt, int accept, int back) {
         char t[48];
         snprintf(t, sizeof(t), "WAVE %d", ff.dir.wave);
         firefight_say(t);
-        printf("FIREFIGHT wave %d begins at %.0f s: %u to make, %u alive, roster reach %u of %u\n", ff.dir.wave, (double)ff.dir.clock, ff.dir.to_spawn, live,
-               ff_roster_reach(ff.dir.roster, ff.dir.wave), ff.dir.roster);
+        printf("FIREFIGHT wave %d begins at %.0f s: %u to make, %u alive, damage x%.2f, roster reach %u of %u\n", ff.dir.wave, (double)ff.dir.clock, ff.dir.to_spawn, live,
+               (double)ff_wave_damage_scale(ff.dir.wave), ff_roster_reach(ff.dir.roster, ff.dir.wave), ff.dir.roster);
     }
     if (events & FF_EV_VICTORY) {
         firefight_say("VICTORY");
@@ -24930,6 +24935,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         memset(ff_veh.ghost_serial, 0, sizeof(ff_veh.ghost_serial)); memset(ff_veh.ghost_wave, 0, sizeof(ff_veh.ghost_wave));
         memset(&ff_overlay, 0, sizeof(ff_overlay));   /* a fresh run starts with the overlay closed */
         ff_mix_reset();   /* the wave composer builds its entries again once the run's models are resident */
+        gameplay_set_player_damage_scale(ff_wave_damage_scale(1));   /* the 30 s before wave 1 as wave 1 */
         ff_tp_reset();   /* ... and the third person camera, legs and pending throw from rest */
         ff_input_reset();   /* ... and the chat's and the director's held-button edges */
         memset(&ff_allies, 0, sizeof(ff_allies)); ff_allies_ready = 0; ff_invuln_left = 0.0f; ff_revive_sound_tick = 0;   /* the allies start with the run's first tick */
@@ -24969,6 +24975,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     vehicle_ai_set_kind_hook(NULL, NULL);   /* the campaign: OpenCE's driver kinds only (the Warthog's AI driver is a passenger, actors.c :1588-1636) */
     ff_invuln_left = 0.0f;   /* a revive's 2 s still running when the run ended: level_view reads it every frame of the next campaign */
     firefight_gravity(1.0f);
+    gameplay_set_player_damage_scale(1.0f);   /* the campaign takes full damage */
     vehicle_defs_free(); vehicle_player_clear();   /* FFVEH: the host's vehicles go with the run (a campaign start loads its map's own) */
     vehicle_ai_view = &vehicle_fighter_glue;       /* FFVEH2: the campaign's driver view (vehicle_combat_register sets it again at every load) */
     vehsound_set_types(0);                         /* FFVEH4: the campaign's area rule */

@@ -8,10 +8,9 @@
  * against the host's tag index and models.pak; an entry the host lacks is dropped), and a wave draws from a growing prefix of it, so the enemies get stronger, and
  * what they carry and drop gets better, as the waves go on.
  *
- * Timing (user 2026-10-24): 30 s before wave 1, then wave w makes 6 + 3 w units, a burst every max(0.8, 3.0 - 0.25 w) s (two units a burst from wave 6), never more
- * than 12 alive at once. The next wave comes when this one has made all its units and 3 or fewer live, or 40 s after this one began, whichever is first (the waves
- * overlap when the player is slow: hectic on purpose). A wave that ended with nobody alive gives 4 s of breathing. Wave 10 cleared is VICTORY; the player may then
- * go on (ENDLESS: wave 11 and up, the same rules, 6 + 3 w units). */
+ * Timing (user 2026-10-24, changed after her first playtest 2026-10-25): 30 s before wave 1, then wave w makes 2 + 2 w units, a burst every max(1.0, 4.25 - 0.3 w) s (two units a burst from wave 6), never
+ * more than 12 alive at once. A wave ends when its units are all made and all dead; FF_BREAK_S of rest (the ring resupplied) follow; FF_WAVE_MAX_S is a safety only. The player takes ff_wave_damage_scale of the enemies'
+ * damage (0.4 in wave 1 to 1.0 from wave 9). Wave 10 cleared is VICTORY; the player may then go on (ENDLESS: wave 11 and up, the same rules). */
 #ifndef DCE_FIREFIGHT_WAVES_H
 #define DCE_FIREFIGHT_WAVES_H
 
@@ -24,9 +23,12 @@
 #define FF_PRE_WAVE_S 30.0f
 #define FF_WAVES 10
 #define FF_LIVE_CAP 12
-#define FF_WAVE_MAX_S 40.0f
-#define FF_CLEAR_LIVE 3
-#define FF_BREAK_S 4.0f
+/* WAVES (the user's first playtest, 2026-10-25: "only spawn so many enemies per wave; once they are beaten, wave ends and can reset and loot stuff"; "the difficulty in wave 1 is crazy"): a wave makes a fixed
+ * number of units and ENDS when they are all dead (FF_CLEAR_LIVE 0), then FF_BREAK_S of rest with the ring of pickups put out again (level.c firefight_wave_end), then the next. FF_WAVE_MAX_S is only a safety:
+ * a unit stuck where nobody can reach it does not hold the run forever (the next wave starts over the stragglers). Halo: DCE DEPARTURE. */
+#define FF_WAVE_MAX_S 150.0f
+#define FF_CLEAR_LIVE 0
+#define FF_BREAK_S 12.0f
 #define FF_SPAWN_R 14.0f        /* PURGATORY's circle for units to appear on (the arena table has each arena's) ... */
 #define FF_SPAWN_MIN_DIST 10.0f /* ... at least this far from the player when the circle allows it */
 /* MAYHEM (TERMINUS's wave 10 and every wave after it; DEPARTURE, not OpenCE; user 2026-10-25): more units, twice the spawn rate, bursts of three, a higher live cap. The cap is ONE constant (the lead lowers it
@@ -101,9 +103,14 @@ static inline const ff_unit_def_t *ff_roster_table(int side, unsigned *count) {
 }
 
 /* ---- the numbers of a wave ---- */
-static inline unsigned ff_wave_units(int wave) { return 6u + 3u * (unsigned)(wave > 0 ? wave : 0); }
-static inline float ff_wave_interval(int wave) { const float s = 3.0f - 0.25f * (float)wave; return s < 0.8f ? 0.8f : s; }
+static inline unsigned ff_wave_units(int wave) { return 2u + 2u * (unsigned)(wave > 0 ? wave : 0); }   /* 4, 6, 8 .. 22 at wave 10; endless goes on by 2 */
+static inline float ff_wave_interval(int wave) { const float s = 4.25f - 0.3f * (float)wave; return s < 1.0f ? 1.0f : s; }   /* wave 1 one unit every 3.95 s, wave 10 every 1.25 s */
 static inline unsigned ff_wave_burst(int wave) { return wave >= 6 ? 2u : 1u; }
+/* The player takes this share of the enemies' damage in wave `wave` (wave 1 clearly forgiving, the full damage from wave 9; level.c sets it at each wave start: gameplay_set_player_damage_scale). */
+static inline float ff_wave_damage_scale(int wave) {
+    static const float k[FF_WAVES] = { 0.40f, 0.50f, 0.60f, 0.70f, 0.80f, 0.85f, 0.90f, 0.95f, 1.0f, 1.0f };
+    return wave < 1 ? k[0] : wave > FF_WAVES ? 1.0f : k[wave - 1];
+}
 /* How many roster entries (from the weakest) wave `wave` may draw: all of them by wave 10, at least one, growing evenly. */
 static inline unsigned ff_roster_reach(unsigned roster, int wave) {
     if (!roster) return 0;
@@ -175,7 +182,7 @@ static inline void ff_spawn_point(uint32_t seed, int wave, unsigned n, float spa
 
 static inline void ff_dir_begin_wave(ff_dir_t *d, int wave, unsigned *events) {
     d->wave = wave; d->wave_t = 0.0f; d->next_spawn = 0.5f; d->made = 0;
-    d->to_spawn += ff_wave_units(wave) + (ff_dir_is_mayhem(d) ? (unsigned)FF_MAYHEM_EXTRA_UNITS : 0u);   /* units the 40 s timer left unmade are carried into the next wave */
+    d->to_spawn += ff_wave_units(wave) + (ff_dir_is_mayhem(d) ? (unsigned)FF_MAYHEM_EXTRA_UNITS : 0u);   /* units the safety timer left unmade are carried into the next wave */
     d->state = FF_DIR_WAVE;
     *events |= FF_EV_WAVE_START;
     if (ff_dir_is_mayhem(d)) *events |= FF_EV_MAYHEM;

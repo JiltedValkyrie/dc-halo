@@ -1,5 +1,5 @@
 /* FIREFIGHT's wave composer (Halo: DCE DEPARTURE: OpenCE has no wave mode). Portable, host tested by tests/firefight_mix_test.c.
- * The director (firefight_waves.h) still decides HOW MANY units a wave makes and WHEN (6 + 3w, the bursts, the live caps, MAYHEM); this decides WHAT each one is. The roster (the host's resolved variants) is
+ * The director (firefight_waves.h) still decides HOW MANY units a wave makes and WHEN (2 + 2w, the bursts, the live caps, MAYHEM); this decides WHAT each one is. The roster (the host's resolved variants) is
  * read as KIND (a threat tier: a cost, the first wave it may come, a cap per wave) and WEAPON (a tier by wave); a wave gets a threat budget and its units are drawn from the kinds and weapons that wave
  * allows, deterministically from the run's seed and the wave. A variant whose own weapon is too strong for the wave is taken with a weaker weapon the host can give it (level.c overrides the actor's
  * weapon and trigger at spawn: the mask says which), else another entry is taken. Every table is here. */
