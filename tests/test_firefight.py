@@ -119,7 +119,12 @@ class FirefightPins(unittest.TestCase):
         self.assertIn('#define FFR_FILE_NAME "HALOFIRE"', read("src/firefight_record.h"))
         self.assertIn("#define VERSION 38", read("src/settings.c"))   # HALOCFG untouched
         self.assertNotIn("settings_save(", read("src/firefight_vmu.c"))
-        self.assertIn("**best ten runs**", read("README.md"))
+        self.assertIn("**best sixteen runs**", read("README.md"))
+        record = read("src/firefight_record.h")
+        for needle in ("#define FFR_MAX 16", "#define FFR_ENTRY_BYTES 30", '#define FFR_MAGIC "FFR2"', "ffr_players_text"):
+            self.assertIn(needle, record, needle)
+        self.assertIn("void firefight_set_match(int humans, int bots);", read("src/level.h"))
+        self.assertIn("e.humans = ff.humans; e.bots = ff.bots;", level)
 
     def test_third_person_wiring(self):
         level = read("src/level.c")

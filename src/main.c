@@ -250,7 +250,7 @@ int main(int argc, char **argv) {
     level_set_pause_menu(&menu,draw_resident_menu);
     settings_load(&menu);   /* saved VMU settings, if any; the intro already honours the widescreen option */
     menu.save_present = level_save_peek((unsigned *)&menu.save_map, (unsigned *)&menu.save_difficulty, &menu.save_won);
-    menu.ff_saved = firefight_vmu_load(&menu.ff_table) == 0;   /* HIGH SCORES: the best ten, if the card has them; the FRAME RATE choice (flags) with them */
+    menu.ff_saved = firefight_vmu_load(&menu.ff_table) == 0;   /* HIGH SCORES: the best sixteen, if the card has them; the FRAME RATE choice (flags) with them */
     uint8_t ff_flags_card = menu.ff_table.flags;   /* the FRAME RATE choice the card holds: a changed choice is written with the table */
     menu.ff_sides = level_firefight_sides();   /* FIREFIGHT's FIGHT row: the sides this disc can host (the host map must be on it) */
     saved_ok = maple_enum_type(0, MAPLE_FUNC_MEMCARD) != NULL;

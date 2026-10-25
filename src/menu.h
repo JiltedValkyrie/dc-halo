@@ -278,7 +278,7 @@ typedef struct {
     uint8_t dg_present[DISCOG_MAX_TRACKS];     /* the tracks whose file is on this disc (main.c probes them when the page opens); the lists show only these */
     uint32_t dg_length_ms[DISCOG_MAX_TRACKS];  /* each present track's length (its DCM header) */
     discog_player_t dg_player;                 /* what plays; main.c discog_host applies it to the audio stream and reports the clock back */
-    ffr_table_t ff_table;      /* PAGE_FF_SCORES: the best ten runs (firefight_record.h), read from HALOFIRE at start by main.c, updated by level_firefight, saved by main.c */
+    ffr_table_t ff_table;      /* PAGE_FF_SCORES: the best sixteen runs (firefight_record.h), read from HALOFIRE at start by main.c, updated by level_firefight, saved by main.c */
     int ff_score_row, ff_saved;   /* the highlighted run; ff_saved: 1 the file is on the card, 0 no card or unwritten */
     unsigned ff_sides;         /* the sides this disc can host, one bit each (main.c sets it from level_firefight_sides) */
     int launch_level;          /* 1 new, 2 resume, 3 checkpoint, 4 abandon, 5 continue the VMU save, 6 DREAMCAST MAGIC (main.c level_gallery), 7 CREDITS (main.c level_credits), 9 FIREFIGHT (main.c level_firefight),

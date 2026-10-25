@@ -1,4 +1,4 @@
-/* FIREFIGHT's record on the VMU (firefight_record.h): the file HALOFIRE, a vmu_pkg of 292 bytes at most (two blocks), written like HALOCFG (settings.c) and apart from it: a bad or
+/* FIREFIGHT's record on the VMU (firefight_record.h): the file HALOFIRE, a vmu_pkg of 492 bytes at most (the 128 byte package header makes 620: two blocks, always the same size once sixteen runs are kept), written like HALOCFG (settings.c) and apart from it: a bad or
  * missing file never touches the settings or the campaign save, and HALOCFG stays at its version. DEPARTURE, not OpenCE: OpenCE has no Firefight. */
 #include "firefight_record.h"
 #include "firefight_vmu.h"

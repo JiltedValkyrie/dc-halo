@@ -696,6 +696,9 @@ static int firefight_mode;
  * video_firefight_profile (every QUALITY knob PERFORMANCE, UNCAPPED pacing). ff_profile_held: pause_menu->video holds that profile, not the saved set, so the
  * pause resume must not save it to HALOCFG (level_firefight puts the saved set back and decides the dirty flag on the way out). */
 static int ff_fps60, ff_profile_held;
+/* The match about to start (firefight_set_match, level.h): human players and Chief bots. A solo match is 1 and 0; the HIGH SCORES entry and the CARNAGE REPORT carry them. */
+static int ff_match_humans = 1, ff_match_bots;
+void firefight_set_match(int humans, int bots) { ff_match_humans = humans < 1 ? 1 : humans > 4 ? 4 : humans; ff_match_bots = bots < 0 ? 0 : bots > 4 ? 4 : bots; }
 #define FIREFIGHT_THIRD_PERSON 1   /* 0: the first person view of piece A and B */
 #define FF_CAM_BACK 1.5f           /* wu behind the eye ... */
 #define FF_CAM_UP 0.30f            /* ... and above it */
@@ -736,6 +739,7 @@ static struct {
     unsigned shots[WPN_TYPES], kill_with[WPN_TYPES];
     uint8_t looted[WPN_TYPES];      /* the weapon in the player's hand now came from an enemy */
     int over, leave, recorded;
+    uint8_t humans, bots;   /* the match as it started (ff_match_humans / bots), read when the run is recorded and the report opens */
     uint32_t hit_serial;
     unsigned live;
     struct { char text[28]; float age; } call[FF_CALL_MAX];
@@ -16589,6 +16593,7 @@ static void firefight_record_run(void) {
     e.endless = (uint8_t)ff.dir.endless;
     e.seconds = (uint16_t)(ff.dir.clock > 65535.0f ? 65535 : (uint16_t)ff.dir.clock);
     e.kills = (uint16_t)(ff.kills > 65535u ? 65535u : ff.kills);
+    e.humans = ff.humans; e.bots = ff.bots;
     for (unsigned k = 0; k < WPN_TYPES && k < FFR_WEAPONS; k++) e.shots[k] = (uint16_t)(ff.shots[k] > 65535u ? 65535u : ff.shots[k]);
     const int rank = ffr_insert(ff_record_to, &e);
     ff.rep.rank = rank;   /* the report's NEW HIGH SCORE marker */
@@ -16604,6 +16609,7 @@ static void firefight_report_open(int victory, int a_held, int b_held) {
     for (unsigned k = 0; k < WPN_TYPES && k < FFREP_WEAPONS; k++) { r->shots[k] = ff.shots[k]; r->kill_with[k] = ff.kill_with[k]; r->shots_fired += ff.shots[k]; }
     const int won = ff.dir.wave >= FF_WAVES && (ff.dir.state == FF_DIR_VICTORY || ff.dir.endless || ff.dir.wave > FF_WAVES);
     ffrep_finish(r, ff.side, ff.arena, ff.dir.wave, ff.score > 0 ? (uint32_t)ff.score : 0u, (uint32_t)(ff.dir.clock > 65535.0f ? 65535.0f : ff.dir.clock), won, ff.dir.endless, r->rank);
+    r->humans = ff.humans; r->bots = ff.bots;
     ff.report_on = 1; ff.report_victory = victory; ff.report_age = 0.0f; ff.report_a = (uint8_t)a_held; ff.report_b = (uint8_t)b_held;
 }
 
@@ -22746,6 +22752,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         ffrep_reset(&ff.rep);
         ff.side = side;
         ff.arena = arena;
+        ff.humans = (uint8_t)ff_match_humans; ff.bots = (uint8_t)ff_match_bots;
         ff_dir_init(&ff.dir, ff_world.seed ^ 0xa5a55a5au, ff_ros.count, ff_arenas[arena].spawn_r, ff_arenas[arena].mayhem);
         ff_wave_reset(&ff.wave);
         ff.hit_serial = gameplay.player.hit_serial;

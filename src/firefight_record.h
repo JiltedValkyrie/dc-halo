@@ -1,29 +1,43 @@
 /* FIREFIGHT, the record (piece C; docs/plans/FIREFIGHT.md). Portable (no KOS), host tested by tests/firefight_record_test.c.
- * DEPARTURE, not OpenCE: OpenCE has no Firefight. The best ten runs by score, kept in the VMU file HALOFIRE (firefight_vmu.c). HALOCFG and the campaign save are untouched.
- * File: "FFR1" | count u8 | flags u8 | pad 2 | crc32 u32 of the entries | count x 28 byte entries, little endian field by field (never a struct dump). 12 + 280 = 292 bytes.
- * flags (byte 5, a pad byte before 2026-10-25: old files read 0, the format stays FFR1): FFR_FLAG_FPS30, the FIREFIGHT page's FRAME RATE row set to 30. */
+ * DEPARTURE, not OpenCE: OpenCE has no Firefight. The best sixteen runs by score, kept in the VMU file HALOFIRE (firefight_vmu.c); the rest are dropped, so the file never grows. HALOCFG and the campaign save are untouched.
+ * File: "FFR2" | count u8 | flags u8 | pad 2 | crc32 u32 of the entries | count x 30 byte entries, little endian field by field (never a struct dump). 12 + 16 x 30 = 492 bytes at most.
+ * FFR2 (2026-10-25): sixteen runs instead of ten, and an entry also keeps the match's humans and bots (bytes 28 and 29). A FFR1 file fails the magic and reads as an empty table (nothing had shipped). 
+ * flags (byte 5, a pad byte before 2026-10-25: old files read 0, the byte is kept in FFR2): FFR_FLAG_FPS30, the FIREFIGHT page's FRAME RATE row set to 30. */
 #ifndef DCE_FIREFIGHT_RECORD_H
 #define DCE_FIREFIGHT_RECORD_H
 
 #include <stdint.h>
 #include <string.h>
 
-#define FFR_MAX 10
+#define FFR_MAX 16
 #define FFR_WEAPONS 8            /* weapon.h WPN_TYPES (level.c asserts it) */
-#define FFR_ENTRY_BYTES 28
+#define FFR_ENTRY_BYTES 30
 #define FFR_FILE_MAX (12 + FFR_MAX * FFR_ENTRY_BYTES)
 #define FFR_FILE_NAME "HALOFIRE"
+#define FFR_MAGIC "FFR2"
 
 typedef struct {
     uint32_t score;
     uint8_t wave, side, won, endless;   /* wave reached; FF_SIDE_*; won: wave 10 was cleared; endless: the run went past 10 */
     uint16_t seconds, kills;
+    uint8_t humans, bots;               /* the match as it started: human players and Chief bots (1 and 0 for a solo match) */
     uint16_t shots[FFR_WEAPONS];        /* rounds fired with each weapon kind (WPN_ order): the favourite weapon is the most fired */
 } ffr_entry_t;
 #define FFR_FLAG_FPS30 1u      /* FRAME RATE 30 chosen; clear = 60, the default (no file, an old file, a bad checksum) */
 typedef struct { uint8_t count, flags; ffr_entry_t e[FFR_MAX]; } ffr_table_t;   /* flags: FFR_FLAG_*, the page's remembered choices */
 
 static const char *const ffr_weapon_names[FFR_WEAPONS] = { "PISTOL", "ASSAULT RIFLE", "PLASMA PISTOL", "PLASMA RIFLE", "SNIPER RIFLE", "SHOTGUN", "ROCKET LAUNCHER", "NEEDLER" };
+
+/* "1H 1B": the match's humans and bots, for the HIGH SCORES list and the CARNAGE REPORT. out needs 8 bytes. */
+static inline void ffr_players_text(char *out, unsigned size, unsigned humans, unsigned bots) {
+    unsigned n = 0;
+    out[0] = 0;
+    if (humans > 9) humans = 9;
+    if (bots > 9) bots = 9;
+    if (size < 8) return;
+    out[n++] = (char)('0' + humans); out[n++] = 'H'; out[n++] = ' ';
+    out[n++] = (char)('0' + bots); out[n++] = 'B'; out[n] = 0;
+}
 
 /* The favourite weapon of a run: the most shots, a tie to the later kind; -1 when nothing was fired. */
 static inline int ffr_favourite(const ffr_entry_t *e) {
@@ -33,7 +47,7 @@ static inline int ffr_favourite(const ffr_entry_t *e) {
     return best;
 }
 
-/* Puts a run in the table by score (a tie ranks below the older run). Returns its rank (0 best), or -1 when it does not make the ten. A run of score 0 and wave 0 is never kept. */
+/* Puts a run in the table by score (a tie ranks below the older run). Returns its rank (0 best), or -1 when it does not make the sixteen (the worst run falls off the end). A run of score 0 and wave 0 is never kept. */
 static inline int ffr_insert(ffr_table_t *t, const ffr_entry_t *e) {
     if (!e->wave) return -1;
     unsigned at = t->count;
@@ -59,7 +73,7 @@ static inline uint32_t ffr_get32(const uint8_t *p) { return ffr_get16(p) | (uint
 /* Writes the table into out (FFR_FILE_MAX bytes); returns the size. */
 static inline unsigned ffr_pack(const ffr_table_t *t, uint8_t *out) {
     memset(out, 0, FFR_FILE_MAX);
-    memcpy(out, "FFR1", 4);
+    memcpy(out, FFR_MAGIC, 4);
     const unsigned n = t->count > FFR_MAX ? FFR_MAX : t->count;
     out[4] = (uint8_t)n;
     out[5] = t->flags;
@@ -69,6 +83,7 @@ static inline unsigned ffr_pack(const ffr_table_t *t, uint8_t *out) {
         ffr_put32(p, e->score);
         p[4] = e->wave; p[5] = e->side; p[6] = e->won; p[7] = e->endless;
         ffr_put16(p + 8, e->seconds); ffr_put16(p + 10, e->kills);
+        p[28] = e->humans; p[29] = e->bots;
         for (int k = 0; k < FFR_WEAPONS; k++) ffr_put16(p + 12 + 2 * k, e->shots[k]);
     }
     ffr_put32(out + 8, ffr_crc(out + 12, n * FFR_ENTRY_BYTES));
@@ -78,7 +93,7 @@ static inline unsigned ffr_pack(const ffr_table_t *t, uint8_t *out) {
 /* Reads a file. 0 ok (the table filled), -1 when the magic, size or checksum is wrong (the table is left empty). Entries are re-sorted by score, so a hand edited file cannot break the order. */
 static inline int ffr_unpack(ffr_table_t *t, const uint8_t *d, unsigned size) {
     memset(t, 0, sizeof(*t));
-    if (size < 12 || memcmp(d, "FFR1", 4) || d[4] > FFR_MAX || size != 12 + (unsigned)d[4] * FFR_ENTRY_BYTES) return -1;
+    if (size < 12 || memcmp(d, FFR_MAGIC, 4) || d[4] > FFR_MAX || size != 12 + (unsigned)d[4] * FFR_ENTRY_BYTES) return -1;
     if (ffr_get32(d + 8) != ffr_crc(d + 12, d[4] * FFR_ENTRY_BYTES)) return -1;
     for (unsigned i = 0; i < d[4]; i++) {
         const uint8_t *p = d + 12 + i * FFR_ENTRY_BYTES;
@@ -86,6 +101,7 @@ static inline int ffr_unpack(ffr_table_t *t, const uint8_t *d, unsigned size) {
         memset(&e, 0, sizeof(e));
         e.score = ffr_get32(p); e.wave = p[4]; e.side = p[5]; e.won = p[6]; e.endless = p[7];
         e.seconds = ffr_get16(p + 8); e.kills = ffr_get16(p + 10);
+        e.humans = p[28]; e.bots = p[29];
         for (int k = 0; k < FFR_WEAPONS; k++) e.shots[k] = ffr_get16(p + 12 + 2 * k);
         ffr_insert(t, &e);
     }
