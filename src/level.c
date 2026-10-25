@@ -6423,7 +6423,12 @@ static void sync_vehicle_placements(void) {
         int have_skin = 0;
         for (unsigned s = 0; s < ty->seat_count && s < VEHICLE_SEATS_DRAWN && s < VEHICLE_MAX_SEATS; s++) {
             const vehicle_seat_draw_t *d = &vehicle_seat_draw[v->type][s];
-            if (v->rider[s] != 1 || !d->ok || placement_count >= placement_capacity) continue;
+            int bot = -1;   /* a FIREFIGHT bot in the seat: drawn like the player's Chief (its slot's body on the Chief's rig and graph), in the seat's idle clip */
+            if (firefight_mode && v->rider[s] == 2 && v->rider_actor[s] && v->rider_actor[s] <= GP_MAX_ACTORS) {
+                const gameplay_actor_t *ra = &gameplay.actors[v->rider_actor[s] - 1];
+                if (ra->occupied && ra->state != GP_DEAD && ff_is_bot_id(ra->id)) bot = (int)(ra->id - FF_BOT_ROW0);
+            }
+            if ((v->rider[s] != 1 && bot < 0) || !d->ok || placement_count >= placement_capacity) continue;
             if (!have_skin) {
                 vehicle_world_matrix(&vp, &place);
                 if (vehicle_posable(vm)) pose_vehicle(vm, &vp, skin);
@@ -6436,6 +6441,7 @@ static void sync_vehicle_placements(void) {
             placement_t *c = &placements[placement_count++];
             memset(c, 0, sizeof(*c));
             c->model = (uint16_t)player_body; c->actor = -1; c->device = -1; c->scale = 1.0f; c->seated = 1;
+            if (bot >= 0) { c->model = (uint16_t)(ff_body_model[bot] >= 0 ? ff_body_model[bot] : player_body); c->bot = (uint8_t)(bot + 1); }   /* its armour colour, its body */
             memcpy(c->pos, world.elem + 9, 12);
             shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)c->r);   /* column major -> row major, as capture_held */
             /* units.c unit_enter_seat / unit_try_and_exit_seat: the enter clip, then the idle loop, then the exit clip (held on its last frame until the
@@ -6443,7 +6449,8 @@ static void sync_vehicle_placements(void) {
             const anim_set_t *cset = &models[player_body].graph->set;
             int clip = d->idle, one_shot = 0;
             float elapsed = 0.0f;
-            if (v->seat_phase == VEHICLE_PHASE_ENTERING && d->enter >= 0) { clip = d->enter; one_shot = 1; elapsed = (float)(anim_frame_count(cset, clip) - v->seat_ticks); }
+            if (bot >= 0) { /* the bot's seat clip: the idle loop (its enter / exit are the actor's, rider_phase_tick) */ }
+            else if (v->seat_phase == VEHICLE_PHASE_ENTERING && d->enter >= 0) { clip = d->enter; one_shot = 1; elapsed = (float)(anim_frame_count(cset, clip) - v->seat_ticks); }
             else if ((v->seat_phase == VEHICLE_PHASE_EXITING || v->seat_phase == VEHICLE_PHASE_EXIT_DONE) && d->exit >= 0) {
                 clip = d->exit; one_shot = 1; elapsed = (float)(anim_frame_count(cset, clip) - v->seat_ticks);
             }
@@ -19227,6 +19234,7 @@ static void firefight_bot_bodies(void) {
         const gameplay_actor_t *a = b->actor >= 0 && b->actor < GP_MAX_ACTORS && gameplay.actors[b->actor].id == FF_BOT_ROW0 + i ? &gameplay.actors[b->actor] : NULL;   /* still this bot's row */
         const int down = b->state == FFA_DOWNED || b->state == FFA_DEAD;
         if (!down && (!a || !a->occupied || a->state == GP_DEAD)) continue;
+        if (!down && (a->ai_flags & GP_AI_SEATED)) continue;   /* in a vehicle seat: sync_vehicle_placements draws it there, posed in the seat */
         if (placement_count >= placement_capacity) return;
         int clip, looping = 1;
         float t = -1.0f, yaw;
@@ -19844,6 +19852,15 @@ static void vehicle_seated_input(const controls_out_t *co, float dt, float look_
     pitch += dpitch * look_scale * ticks + mouse_pitch;
     pitch = pitch > pmax ? pmax : pitch < pmin ? pmin : pitch;
     set_camera();   /* fwd_axis from the new facing */
+    /* units.c :5546-5596 unit_update: the vehicle copies its DRIVER's throttle and facing; a passenger's or a gunner's stick moves nothing (her playtest 2: "he can drive"
+     * from the side seat, where a bot or nobody held the wheel). The gunner's aim below is the seat's own. */
+    if (vehicle_player_seat(v) < 0 || v->driver != 0) {
+        memcpy(vehicle_gun_player_aim, fwd_axis, 12);
+        vehicle_gun_player_held = ((co->held >> ACT_FIRE) & 1u) | ((((co->held >> ACT_GRENADE) & 1u)) << 1);
+        throttle_forward = throttle_left = 0.0f;
+        if (cv.action_pressed && !entered_now && v->seat_phase == VEHICLE_PHASE_SEATED) vehicle_player_request_exit();   /* the exit, as below */
+        return;
+    }
     vehicle_control_t *c = &vehicle_ctl[player_vehicle];
     memset(c, 0, sizeof(*c));
     c->throttle_i = cv.throttle < -1.0f ? -1.0f : cv.throttle > 1.0f ? 1.0f : cv.throttle;   /* the target speed in wu/tick (spec D10) */
@@ -20582,6 +20599,14 @@ static void vehicle_riders_frame(void) {
         for (int s = 0; s < VEHICLE_MAX_SEATS; s++) {
             const vehicle_t *v = &vehicles.v[vi];
             if (v->created && v->rider[s] == 2 && v->rider_spawn[s] && v->rider_actor[s]) gameplay.actors[v->rider_actor[s] - 1].ai_flags |= GP_AI_SEATED;
+        }
+    for (int vi = 0; vi < VEHICLE_MAX; vi++)   /* a seat held by an actor that is gone, dead or no longer seated is freed (her playtest 2: a dead ally kept the wheel); a reserved
+                                                 * squad seat (rider_spawn, P-C3) is vehicle_ride_bind's */
+        for (int s = 0; s < VEHICLE_MAX_SEATS; s++) {
+            const vehicle_t *v = &vehicles.v[vi];
+            if (!v->created || v->rider[s] != 2 || !v->rider_actor[s] || v->rider_spawn[s] || v->rider_actor[s] > GP_MAX_ACTORS) continue;
+            const gameplay_actor_t *a = &gameplay.actors[v->rider_actor[s] - 1];
+            if (!a->occupied || a->state == GP_DEAD || !(a->ai_flags & GP_AI_SEATED)) vehicle_exit_actor(&vehicles, vi, s);
         }
     for (int slot = 0; slot < GP_MAX_ACTORS; slot++) {
         gameplay_actor_t *a = &gameplay.actors[slot];

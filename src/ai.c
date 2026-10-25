@@ -1489,7 +1489,8 @@ int ai_walk_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const float d
 void ai_apply_actor(const ai_state_t *s, uint32_t spawn, gameplay_actor_t *a) {
     if (spawn >= s->rows) return;
     const ai_unit_t *u = &s->unit[spawn];
-    a->ai_flags = 0;
+    a->ai_flags &= GP_AI_SEATED;   /* populate_actors calls this for a RESIDENT unit too (gameplay_spawn returns its slot): the seat belongs to the vehicle table, as in
+                                    * the per-tick rule below (units.c unit_enter_seat: a unit stays seated until unit_exit_seat_end). A fresh spawn starts zeroed (gameplay_spawn) */
     mirror_flags(u, a);
     if (unit_force_active(s, u)) a->ai_flags |= GP_AI_FORCE_ACTIVE;
     a->ai_flags |= unit_senses(s, u);

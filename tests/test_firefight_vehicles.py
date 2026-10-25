@@ -160,6 +160,24 @@ class LevelGlue(unittest.TestCase):
         self.assertIn("if (w->bsp) return ffvh_spawn_point_bsp(", vh)
         self.assertIn("for (unsigned i = 0; i < w->bsp->drive_count && i < FFVH_POSITIONS && n < max; i++) {", vh)
 
+    def test_playtest2_seating(self):
+        """Her 2nd playtest: bots walked out of the Warthog, a dead ally kept the wheel, the Chief drove from the side seat, the riders were not seen in their seats.
+        (1) ai_apply_actor keeps GP_AI_SEATED (populate_actors calls it on resident units every 8 ticks; tests/ai_test.c); (2) vehicle_riders_frame frees a seat whose actor is gone,
+        dead or no longer seated; (3) the player's stick drives only from the driver seat (units.c :5546-5596); (4) a seated bot is drawn in the seat (sync_vehicle_placements),
+        not by the bot body pass."""
+        ai = (ROOT / "src/ai.c").read_text(encoding="utf-8")
+        self.assertIn("a->ai_flags &= GP_AI_SEATED;   /* populate_actors calls this for a RESIDENT unit too", ai)
+        riders = body(self.level, "static void vehicle_riders_frame(void) {")
+        self.assertIn("if (!a->occupied || a->state == GP_DEAD || !(a->ai_flags & GP_AI_SEATED)) vehicle_exit_actor(&vehicles, vi, s);", riders)
+        self.assertLess(riders.index("vehicle_exit_actor(&vehicles, vi, s);"), riders.index("for (int slot = 0; slot < GP_MAX_ACTORS; slot++) {"))
+        seated = body(self.level, "static void vehicle_seated_input(const controls_out_t *co, float dt, float look_scale, float pitch_sign, int entered_now) {")
+        self.assertLess(seated.index("if (vehicle_player_seat(v) < 0 || v->driver != 0) {"), seated.index("vehicle_control_t *c = &vehicle_ctl[player_vehicle];"))
+        sync = body(self.level, "static void sync_vehicle_placements(void) {")
+        self.assertIn("if (ra->occupied && ra->state != GP_DEAD && ff_is_bot_id(ra->id)) bot = (int)(ra->id - FF_BOT_ROW0);", sync)
+        self.assertIn("c->bot = (uint8_t)(bot + 1);", sync)
+        bodies = body(self.level, "static void firefight_bot_bodies(void) {")
+        self.assertIn("if (!down && (a->ai_flags & GP_AI_SEATED)) continue;", bodies)
+
 
 if __name__ == "__main__":
     unittest.main()
