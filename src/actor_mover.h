@@ -33,6 +33,7 @@
 #define AMOVE_BODIES (GP_MAX_ACTORS + AMOVE_CORPSES)
 #define AMOVE_PLAYER_BODY AMOVE_BODIES   /* the state slot after the corpses: the player (amove_player_step) */
 #define AMOVE_SLOTS (AMOVE_BODIES + 1)
+#define AMOVE_WALL_BUDGET 0.04f     /* wu: an airborne step may rise this far above the lowest point of its airborne stretch before the wall redo strips its push (a prop edge, a curb: a crease's slow slide is not a climb) */
 #define AMOVE_WALL_REDOS 2          /* redos of one airborne player step against the steep faces it hit (a face, then a second one in a crease) */
 #define AMOVE_PLAYER_GRAVITY 3.2f   /* wu/s^2: the port's own player gravity (level.c always used 3.2), NOT OpenCE's global_gravity 3.2087 (BIPMOVE_GRAVITY): the player's model is kept as it was */
 #define AMOVE_WALKER_RADIUS 0.1f   /* wu: a GP-kind fallback row (an actor with no variant row) is the first row of the kind at least this wide; a point-sized pilot or hologram is no body to walk */
@@ -44,7 +45,7 @@
 #define AMOVE_PROBE_FALL_TICKS 24   /* gravity ticks one probe may spend sliding off a steep first hit of the landing query */
 #define AMOVE_PROBE_MAX_WORK (2 * AMOVE_PROBE_MAX_STEPS + AMOVE_PROBE_FALL_TICKS)   /* mover calls of one probe at most: a step and one downward landing query per chunk, plus the gravity ticks */
 /* Heap that must stay free after the .dcm, the BSP struct and the scratch (the scratch only when the mover is its first holder: on a10 a30 a50 b30 objcoll_load_features already holds it, and then
- * amove_load does not count it): what level.c allocates AFTER load_assets (amove_load runs last in it). The scratch is NOT part of this reserve either way; it was a double count in `need` before. Computed from the sources and the built
+ * amove_load does not count it): what level.c allocates AFTER load_assets (amove_load used to run last in it; since 03_mover_wedge it runs right after coll_load with no heap probe, so the mover is never declined for RAM and these are only counted when a probe is set). The scratch is NOT part of this reserve either way; it was a double count in `need` before. Computed from the sources and the built
  * data (docs/PERF_NOTES.md "K2-C3"; the VERBOSE PEAK RAM of the first boot confirms it), worst map of the ten, x86-64 sizes (the SH4's are not larger):
  *   persistent: sfx_init (index blob + slot_t + tagstate_t, sfx.c), dialogue_index.bin, ambient.bin + its row tables (4 KB allowed), footsteps, aivox, vehsfx, the aim / HUD tag reads
  *               (not sized: 64 KB allowed). Worst of the ten maps a10: 85,188 + 40,494 + 4,096 + 65,536 = 195,314 B  ->  256 KB (tests/test_actor_mover.py HeapReserveTests recomputes it)

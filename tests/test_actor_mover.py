@@ -242,18 +242,17 @@ class LevelGlueTests(unittest.TestCase):
     def test_load_and_unload_order(self):
         load = LEVEL.index("coll_load(path));")
         self.assertLess(load, LEVEL.index("amove_load(path));"))
-        # the .dcm is the LAST allocation of load_assets (after the models, the animations, the textures and the vertex buffers): when the heap is short the mover is declined, not an
-        # asset; amove_load checks the free heap (sys_free_ram, the number sys_usage_now reports) before it reads the file
-        self.assertLess(LEVEL.index("if (load_models(name) < 0)"), LEVEL.index("amove_load(path));"))
-        self.assertLess(LEVEL.index("chunk_order = malloc((counts[2] + 1) * sizeof(chunk_key_t));"), LEVEL.index("amove_load(path));"))
-        self.assertLess(LEVEL.index("amove_load(path));"), LEVEL.index("sample_resource_peaks();", LEVEL.index("amove_load(path));")))
-        self.assertIn("amove_set_heap_probe(sys_free_ram);", LEVEL)
+        # 03_mover_wedge: the .dcm is the FIRST of the loads that can be left out (right after the collision tables, before the models, the cards and the shadow proxies): the mover is never
+        # declined for RAM (no heap probe), our additions degrade instead (1:1 gameplay); only a failed allocation declines it
+        self.assertLess(LEVEL.index("amove_load(path));"), LEVEL.index("if (load_models(name) < 0)"))
+        self.assertLess(LEVEL.index("amove_load(path));"), LEVEL.index("chunk_order = malloc((counts[2] + 1) * sizeof(chunk_key_t));"))
+        self.assertIn("amove_set_heap_probe(NULL);", LEVEL)
         self.assertIn("size_t free_ram=sys_free_ram();", LEVEL)
         unload = LEVEL.index("amove_unload();   /* borrows the collision tables: before coll_free */")
         self.assertEqual(unload + len("amove_unload();   /* borrows the collision tables: before coll_free */\n    "), LEVEL.index("coll_free();", unload))
         # a cutscene moves neither a gameplay actor nor the player: it does not load the features. EVERY other BSP does (K2: the player walks on the mover in each of them; it used
         # to load only where a campaign BSP had a walking spawn row), and a short heap or a missing .dcm leaves the old mover
-        block = LEVEL[LEVEL.index("chunk_order && coll_loaded() && !cinema_mode)"):LEVEL.index("if(xf && xf_out && xf_argb && xf_scr && chunk_order && campaign_mode) sample_resource_peaks();")]
+        block = LEVEL[LEVEL.index("if(coll_loaded() && !cinema_mode) {"):LEVEL.index("load_phase(\"mover\");")]
         self.assertNotIn("walkers", block)
         self.assertIn("amove_load(path));", block)
 
@@ -381,6 +380,65 @@ class RamAccountingTests(unittest.TestCase):
         self.assertGreater(checked, 5)
 
 
+class WedgeTests(unittest.TestCase):
+    """03_mover_wedge: the airborne wall redo's budget (actor_mover.c, Halo: DCE DEPARTURE) over the real a10d pile and b30b wall."""
+
+    def test_a10d_crease_leaves_and_b30b_wall_holds(self):
+        a10 = ROOT / "assets_build/a10"
+        b30 = ROOT / "assets_build/b30"
+        need = [a10 / "bsp/a10d.dcc", a10 / "bsp/a10d.dcm", a10 / "campaign/objcoll.pak", a10 / "campaign/objfeat.pak", ROOT / "tests/data/a10d_pile_scenery.txt", b30 / "bsp/b30b.dcc", b30 / "bsp/b30b.dcm"]
+        if not all(p.exists() for p in need):
+            self.skipTest("built a10 and b30 assets missing")
+        cc = compiler()
+        env = dict(os.environ, PATH=str(Path(cc).parent) + os.pathsep + os.environ.get("PATH", ""))
+        with tempfile.TemporaryDirectory() as temp:
+            exe = Path(temp) / ("amove_wedge_test.exe" if os.name == "nt" else "amove_wedge_test")
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Wno-unused-function", "-Isrc", "-Ithird_party/sh4zam/include", "-Dmemalign(a,n)=malloc(n)", "tests/amove_wedge_test.c",
+                            "src/bipmove.c", "src/collision.c", "src/objcoll.c", "-lm", "-o", str(exe)], cwd=ROOT, env=env, check=True)
+            out = subprocess.run([str(exe)] + [str(p) for p in need], capture_output=True, text=True, env=env, cwd=ROOT)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("amove_wedge_test: ok", out.stdout)
+
+    def test_the_budget_is_in_the_source(self):
+        mover = (ROOT / "src/actor_mover.c").read_text(encoding="utf-8").replace(chr(13) + chr(10), chr(10))
+        self.assertIn("!(origin[2] > b->air_low + AMOVE_WALL_BUDGET)", mover)
+        self.assertIn("if (!was_airborne || origin[2] < b->air_low) b->air_low = origin[2];", mover)
+        self.assertIn("Halo: DCE DEPARTURE (OpenCE units/bipeds.c biped_update_airborne", mover)
+        header = (ROOT / "src/actor_mover.h").read_text(encoding="utf-8")
+        self.assertIn("#define AMOVE_WALL_BUDGET 0.04f", header)
+
+
+class LoadOrderTests(unittest.TestCase):
+    """03_mover_wedge: the mover loads before the loads that can be left out, never declined for RAM (1:1 gameplay: our additions degrade instead)."""
+
+    def test_the_mover_loads_right_after_the_collision_tables(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8").replace(chr(13) + chr(10), chr(10))
+        load = level.index('LOAD_FILE("mover dcm", amove_load(path));')
+        self.assertEqual(level.count('amove_load(path)'), 1)
+        self.assertGreater(load, level.index('LOAD_FILE("collision dcc", coll_load(path));'))
+        for later in ("if (load_models(name) < 0)", "load_cards();", "shadow_proxy_attach_all();", "cc_copies_decide();"):
+            self.assertLess(load, level.index(later), later)
+        block = level[level.index('LOAD_FILE("collision dcc"'):load]
+        self.assertIn("amove_set_heap_probe(NULL);", block)   # only a failed allocation declines it
+        self.assertNotIn("amove_set_heap_probe(sys_free_ram)", level)
+
+    def test_every_map_floor_holds_the_mover_inside_the_ceiling(self):
+        import campaign_floor as cf
+        ceiling = int(11.0 * 1048576)
+        checked = 0
+        for m in MAPS:
+            if not (ROOT / "assets_build" / m / "campaign/runtime_audit.json").exists():
+                continue
+            for bsp, a in cf.floors(m).items():
+                if not a["mover_bytes"]:
+                    continue
+                checked += 1
+                self.assertLess(a["mover_bytes"], 1 << 20, f"{m} {bsp}: the mover alone is under 1 MiB")
+                self.assertLessEqual(a["floor"], ceiling, f"{m} {bsp}: the floor with the mover first")
+        if not checked:
+            self.skipTest("no built map floors")
+
+
 class StagingTests(unittest.TestCase):
     def test_the_whitelists_stage_the_dcm_next_to_every_dcc(self):
         for name in ("build_a10.py", "build_map.py"):
@@ -490,7 +548,7 @@ class HeapReserveTests(unittest.TestCase):
         self.assertIn('"RAM short: %lu KB free, needs %lu KB incl. a %lu KB reserve"', text)
         self.assertIn('printf("OpenCE mover off (%s): %s - old mover\\n", dcm_path, why);', text)
         self.assertIn("amove_load(path));", LEVEL)
-        self.assertLess(LEVEL.index("amove_set_heap_probe(sys_free_ram);"), LEVEL.index("amove_load(path));"))
+        self.assertLess(LEVEL.index("amove_set_heap_probe(NULL);"), LEVEL.index("amove_load(path));"))   # 03_mover_wedge: no probe, only a failed allocation declines it (the probe API stays for the tests)
 
 
 class StandUpTests(unittest.TestCase):

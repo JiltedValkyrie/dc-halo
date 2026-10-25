@@ -53,6 +53,7 @@ typedef struct {
     uint8_t valid, kind_gp;
     uint8_t fell;               /* passed the maximum falling velocity since amove_fell was last read */
     uint8_t flying;             /* the row is a flying biped (always airborne): the settle pass leaves it alone */
+    float air_low;              /* the player: the lowest origin height of this airborne stretch (the wall redo of amove_player_step_aim allows AMOVE_WALL_BUDGET above it) */
 } body_t;
 
 static struct {
@@ -531,6 +532,7 @@ int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], fl
     out->start[0] = origin[0]; out->start[1] = origin[1]; out->start[2] = origin[2] + k->collision_radius;
     b->st.airborne = in->airborne != 0;   /* the caller owns the flag (it read it from the last step, or a jump / a fresh level sets it) */
     int was_airborne = b->st.airborne;
+    if (!was_airborne || origin[2] < b->air_low) b->air_low = origin[2];
     if (was_airborne)   /* the vertical speed in wu per call, with the gravity of this dt: the mover subtracts BIPMOVE_GRAVITY, so add what that is too much */
         b->st.velocity[2] = -fall_in * dt + (BIPMOVE_G - AMOVE_PLAYER_GRAVITY * bipmove_gravity_scale() * dt * dt);   /* both scaled by the arena's gravity (bipmove.h) */
     bipmove_input_t mi;
@@ -555,7 +557,11 @@ int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], fl
      * than the walkable limit clips it along the slope each frame and the clipped vertical part is kept (v * tan(slope), the body climbs the wall: b30b feet (-13.8, -16.6, -79.141)
      * heading 0 rose 5.8 wu in 53 frames). While airborne the part of the desired horizontal step that pushes into such a face is therefore dropped (the step is redone from the same state
      * with it removed: the wall is the hit normal's horizontal direction; nothing in OpenCE does this, the wall just takes the velocity OpenCE's slow air control would have kept). Only a
-     * face that faces up (n.z > 0) can lift a clipped velocity; a ceiling or an overhang keeps the full air control. */
+     * face that faces up (n.z > 0) can lift a clipped velocity; a ceiling or an overhang keeps the full air control.
+     * Halo: DCE DEPARTURE (OpenCE units/bipeds.c biped_update_airborne :2113 / :2447 limits the air velocity change to airborne_acceleration_maximum per tick, the port's instant control is
+     * the departure and this redo its patch): the redo only counts once the body has risen AMOVE_WALL_BUDGET above the lowest point of its airborne stretch. Below that the step is OpenCE's
+     * own mover step. The unconditional redo trapped a body in a prop crease for good (a10d oxy tank pile: the strip took every way out of a V between two faces just under walkable, and
+     * the body stayed airborne), while the b30b wall (-13.8, -16.6, -79.141) still cannot be climbed (rise 0.04 wu, was 5.2 without the redo). tests/amove_wedge_test.c pins both. */
     float want[2] = { finite_step(in->delta[0], in->delta[1]) ? in->delta[0] : 0.0f, finite_step(in->delta[0], in->delta[1]) ? in->delta[1] : 0.0f };
     const bipmove_actor_t st0 = b->st;
     const float origin0[3] = { origin[0], origin[1], origin[2] };
@@ -565,7 +571,7 @@ int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], fl
         mi.movement_desired[0] = md.x;
         mi.movement_desired[1] = md.y;
         bipmove_actor_step(M.bsp, &b->st, k, &mi, origin, &step);
-        if (!was_airborne || pass >= AMOVE_WALL_REDOS) break;
+        if (!was_airborne || pass >= AMOVE_WALL_REDOS || !(origin[2] > b->air_low + AMOVE_WALL_BUDGET)) break;   /* the budget: below it the step is OpenCE's own */
         int pushed = 0;
         for (int i = 0; i < step.hit_count; i++) {
             const float *n = step.hits[i].plane.n;
