@@ -25,6 +25,8 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
 void gallery_reopen(void);
 /* The credits roll (src/credits.h) from the main menu's CREDITS, never with a campaign in progress: sets up its own PVR, leaves the menu's again. */
 void level_credits(const video_t *video, int music_volume);
+void level_outpost_intro(const video_t *video, int music_volume, const char tag[4], int female);   /* the OUTPOST opening (src/outpost_intro.h); the title music's stream must be alive (main.c keeps it for this) */
+int level_outpost_reader(const video_t *video, unsigned doc, const char tag[4], int female);   /* a diary or mission report (outpost_reader.h): 1 when read to the end */
 void level_set_god_mode(int enabled);
 void level_set_alt_chief(int alternate);   /* SETTINGS > MASTER CHIEF: the alternate model in place of the campaign Chief's (gallery.pak row ROW_ALT), from the next load */
 void level_set_debug_info(int enabled);

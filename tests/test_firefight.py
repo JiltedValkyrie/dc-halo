@@ -60,7 +60,7 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("m->launch_level = 9;", read("src/menu.c"))
         main_c = read("src/main.c")
         self.assertIn("level_firefight(&menu.controls,&menu.video,", main_c)
-        self.assertIn("if(action!=6) audio_shutdown();", main_c)   # the title stream is shut down: the campaign's sound runs
+        self.assertIn("if(!keep_audio) audio_shutdown();", main_c)   # the title stream is shut down: the campaign's sound runs
         self.assertIn('"FIREFIGHT"', read("src/menu_draw.c"))
 
     def test_hosted_wiring(self):
