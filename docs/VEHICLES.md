@@ -1063,8 +1063,8 @@ driver is `unknown`, a passenger: `ai/actors.c` :1588-1636) and the campaign kee
 is unknown; the Ghost, the Wraith and a Scorpion OpenCE already drives keep their kinds.
 
 The driver (`src/vehicle_ai.c vehicle_ai_move_directional`) is Halo 2's jeep / tank driver, recovered from the retail `default.xbe` (Halo 2 USA/Europe) with the
-halo2-decompiled tooling; that decomp has unmatched, unnamed drafts of these functions (`src/unknown_298c30.cpp`, `unknown_1f5560.cpp`, `unknown_1f38c0.cpp`).
-H2 retail VAs: 0x001E3920 file (mover kind 5), 0x001F38C0 (the movement update, the stuck counter), 0x0029A190 (the driver), 0x00298D90 (candidate maneuvers),
+halo2-decompiled tooling; that decomp has unnamed drafts of these functions (0x00298C30 byte-matched since its batch r478, the others unmatched) (`src/unknown_298c30.cpp`, `unknown_1f5560.cpp`, `unknown_1f38c0.cpp`).
+H2 retail VAs: 0x001E3B60 (mover kind 5), 0x001E3920 (the arrival radius), 0x001F38C0 (the movement update, the stuck counter), 0x0029A190 (the driver), 0x00298D90 (candidate maneuvers),
 0x00298C30 (their score), 0x00299460 (the arc trace), 0x001F9E70 (the throttle scale), 0x001F9760 (the waypoint test), 0x001BCAB0 / 0x001BCC50 (vehicle_fight).
 
 - Two turning circles (radius R) beside the vehicle; per circle the two tangent points to the goal, each driven forward (arc th) or in reverse (th - 2 pi);

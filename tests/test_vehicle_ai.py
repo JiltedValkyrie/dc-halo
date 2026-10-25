@@ -79,7 +79,7 @@ class SourceRules(unittest.TestCase):
         self.assertRegex(ff, r"firefight_mode = 1;\s*vehicle_ai_set_kind_hook\(vehicle_ai_dce_kind_hook, &vehicle_defs\);")
         self.assertRegex(ff, r"firefight_mode = 0;\s*vehicle_ai_set_kind_hook\(NULL, NULL\);")
         self.assertLess(level.index("int level_firefight("), level.index("vehicle_ai_set_kind_hook(vehicle_ai_dce_kind_hook"))
-        for cite in ("0x0029A190", "0x00298D90", "0x00298C30", "0x001F9E70", "0x001F38C0"):
+        for cite in ("0x0029A190", "0x00298D90", "0x00298C30", "0x001F9E70", "0x001F38C0", "0x001E3B60"):
             self.assertIn(cite, (ROOT / "src/vehicle_ai.c").read_text(encoding="utf-8"), cite)
         ai = (ROOT / "src/vehicle_ai.c").read_text(encoding="utf-8")
         for cite in ("actors.c :1601-1603", ":2641", ":2650-2675", ":3397-3398", "actor_move_calculate_free"):

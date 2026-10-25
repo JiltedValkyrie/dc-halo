@@ -42,7 +42,7 @@ static void *kind_hook_user;
 void vehicle_ai_set_kind_hook(vehicle_ai_kind_hook_t hook, void *user) { kind_hook = hook; kind_hook_user = user; }
 vehicle_ai_kind_hook_t vehicle_ai_kind_hook(void) { return kind_hook; }
 
-/* Halo: DCE DEPARTURE (FIREFIGHT / OUTPOST only): H2 retail 0x001E3920 gives mover kind 5 to the ground driver of a human tank, jeep or boat that cannot
+/* Halo: DCE DEPARTURE (FIREFIGHT / OUTPOST only): H2 retail 0x001E3B60 gives mover kind 5 to the ground driver of a human tank, jeep or boat that cannot
  * sidestep (the vehi type 0 / 1 / 2 with the AI driver bit). The port takes the jeep and the simulated tank whose OpenCE kind is unknown (the CE Warthog has
  * bit 11 and no 12 / 13; the bit is not required, a Firefight bot drives any such vehicle). */
 int vehicle_ai_dce_kind_hook(void *user, const vehicle_t *v, int opence_kind) {
@@ -206,9 +206,9 @@ void vehicle_ai_move(int kind, const vehicle_ai_tag_t *tag, const vehicle_ai_in_
 /* ---------------------------------------------------------------------------------------------------------------------------------------------
  * Halo: DCE DEPARTURE (FIREFIGHT / OUTPOST only): the directional ground driver. OpenCE has none (the campaign Warthog's AI driver is `unknown`, actors.c
  * :1588-1636, and stays so: only vehicle_ai_dce_kind_hook makes this kind, and only FIREFIGHT installs it). The algorithm is Halo 2's, recovered from the
- * retail default.xbe with the halo2-decompiled tooling (its drafts of these functions are status todo, unnamed; the offsets and float constants of
+ * retail default.xbe with the halo2-decompiled tooling (unnamed; 0x00298C30 is byte-matched since the decomp's batch r478, the others are status todo drafts; the offsets and float constants of
  * 0x0029A190 and 0x001F9E70 were checked against the retail code):
- *   H2 retail 0x0029A190, the jeep / tank driver (mover kind 5 of 0x001E3920): keep the current maneuver while dot(end heading, forward) <= 0, or <= 0.93
+ *   H2 retail 0x0029A190, the jeep / tank driver (mover kind 5 of 0x001E3B60): keep the current maneuver while dot(end heading, forward) <= 0, or <= 0.93
  *     and the arc did not overshoot; else replan. The remaining arc shrinks by the heading change each tick. steer = (left ? arc : -arc) x oversteer,
  *     full lock on a reverse arc that ends flipped, clamped to the maximum steering angle; the desired facing is the forward rotated by steer. The
  *     throttle is -1 on a reverse arc, else 0x001F9E70's scale; then the speed loop t += (t - v / V) x E (E 4.02 by default), which brakes when too fast,
@@ -221,7 +221,7 @@ void vehicle_ai_move(int kind, const vehicle_ai_tag_t *tag, const vehicle_ai_in_
  *   H2 retail 0x001F9E70, the throttle scale: min(facing, approach) x (dot(forward, velocity direction) + 2) / 3, facing = dmin + (1 - dmin) x
  *     max(0, cos steer), approach = gmin + (1 - gmin) x remaining / D inside the deceleration distance D, off while keep_moving (vehicle_fight sets
  *     actor +0x4AE). Its corner terms (the next path segment) and the convoy term have nothing to read here (no path).
- *   H2 retail 0x001F9760 / 0x001E3920: arrival within the destination radius (port: max(ai destination radius, 0.2) as P4); 0x001F38C0: stuck when
+ *   H2 retail 0x001F9760 / 0x001E3920 (the arrival radius; the same source file as 0x001E3B60): arrival within the destination radius (port: max(ai destination radius, 0.2) as P4); 0x001F38C0: stuck when
  *     the vehicle stays within 0.03 wu for 2 s.
  * Dreamcast adaptations: no pathfinding sectors, so 0x00299460's arc trace through them is one world ray along the first 45 degrees of the chosen arc (or
  *   8 wu of a straight leg), at most one ray a tick, a held maneuver re-tested every VAI_DIR_TRACE_TICKS; a blocked one is scored x 0.25. H2's
@@ -244,7 +244,7 @@ static float wrap_2pi(float a) {
 
 typedef struct { float arc, score, end_heading[2], probe[2]; int8_t left, flipped, id, pad; } dir_cand_t;
 
-/* H2 retail 0x00298C30 (+ the port's reverse distance term, see above) */
+/* H2 retail 0x00298C30, byte-matched in the decomp (batch r478) (+ the port's reverse distance term, see above) */
 static float dir_score(float arc, int flipped, float forward_speed, float max_fwd, float R, float d) {
     float s = 10.0f;
     const int back = arc < 0.0f || flipped;

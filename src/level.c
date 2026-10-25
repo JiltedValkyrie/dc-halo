@@ -111,7 +111,8 @@
 #include "firefight_waves.h"
 #include "firefight_record.h"
 #include "firefight_gameover.h"   /* the all-dead screen: RETRY and MAIN MENU under the CARNAGE REPORT */
-#include "firefight_vehicles.h"   /* FFVEH: FIREFIGHT's Warthog (and, on the COVENANT side, the Ghost waves): the spawn point and the BREAK rules */
+#include "firefight_vehicles.h"
+#include "firefight_hog.h"   /* HOGDRV / FFVEH2: the bots' seats in the Warthog (ffh_assign) */   /* FFVEH: FIREFIGHT's Warthog (and, on the COVENANT side, the Ghost waves): the spawn point and the BREAK rules */
 #include "firefight_allies_drive.h"   /* FIREFIGHT allies: the Chief bots, the downed state and the revive circle (docs: D:/tmp/patches/d2_allies_plan.md) */
 #include "outpost_bodies.h"   /* the bots' bodies (REEF, KILN, QUILL) and the stable seed of a callsign (OUTPOST 8.1) */
 #include "discography.h"
@@ -717,8 +718,13 @@ static struct {
     uint8_t started;       /* the run's Warthog was made */
     uint32_t hog_serial;   /* vehicle_t.serial of the run's Warthog, 0 none */
     uint32_t spawns;       /* spawn point salt: every spawn of the run asks for a new seeded point */
-} ff_veh = { -1, 0, 0, 0 };
+    uint8_t board[3];      /* FFVEH2: a bot walking to a Warthog seat: its ffh role + 1, 0 none (FFA_BOTS) */
+    uint16_t board_ticks[3], seat_timer;
+} ff_veh = { -1, 0, 0, 0, { 0, 0, 0 }, { 0, 0, 0 }, 0 };
 static void firefight_vehicles_load(void);
+static const vehicle_fighter_ops_t *firefight_vehicle_ops(void);   /* FFVEH2: the drivers' view of the arena (after vehicle_fighter_glue) */
+static int vehicle_seat_exit_spot(int vi, int seat, const float hint[3], float feet[3]);
+static int vehicle_actor_try_exit(int slot);
 /* FIREFIGHT's FRAME RATE row (HALOFIRE flags, FFR_FLAG_FPS30 clear = 60; Halo: DCE DEPARTURE, not OpenCE: the Xbox game is 30 fps). ff_fps60: this run is on
  * video_firefight_profile (every QUALITY knob PERFORMANCE, UNCAPPED pacing). ff_profile_held: pause_menu->video holds that profile, not the saved set, so the
  * pause resume must not save it to HALOCFG (level_firefight puts the saved set back and decides the dirty flag on the way out). */
@@ -5851,6 +5857,7 @@ static void firefight_vehicles_load(void) {
         for (unsigned pi = 0; pi < vehicle_defs.placement_count && !placed; pi++) placed = vehicle_defs.placements[pi].type == t;
         if (ty->vehicle_type == DCVH_VEHICLE_HUMAN_JEEP && vehicle_type_simulated(ty) && placed) ff_veh.hog_type = (int16_t)t;
     }
+    if (vehicle_ready) vehicle_ai_view = firefight_vehicle_ops();   /* FFVEH2: after vehicle_combat_register: the arena's firing positions, a bot driver's target */
     printf("FIREFIGHT vehicles: %s, Warthog type %d\n", vehicle_ready ? "vehicles.bin loaded" : "no vehicles.bin", (int)ff_veh.hog_type);
 }
 
@@ -17617,6 +17624,98 @@ static void firefight_vehicles_tick(unsigned events) {
     if (ni < 0) ff_veh.started = 0;   /* no point now: the next tick tries again */
 }
 
+/* FFVEH2: the bots and the Warthog (src/firefight_hog.h ffh_assign; HOGDRV's driver). Every FFVH_SEAT_PERIOD ticks the plan is made: a BOARD bot walks to the floor
+ * beside its seat (its goal is set after ffa_frame, so the allies' foot plan does not win) and sits once within FFVH_BOARD_SIT_WU (vehicle_enter_actor, GP_AI_SEATED);
+ * an EXIT bot gets out (vehicle_actor_try_exit: its seat's exit clip); a walk that takes FFVH_BOARD_TICKS gives up. The bot driver: STOP holds; with the player aboard it
+ * goes between the arena's firing positions (vehicle_ai_go_to NULL: P4's choice through ff_vehicle_glue); without him (a DRIVE / PICK_UP order) it drives to his side. */
+#define FFVH_SEAT_PERIOD 15
+#define FFVH_BOARD_SIT_WU 1.2f
+#define FFVH_BOARD_TICKS 300
+static int firefight_hog_role_seat(const vehicle_t *v, int role) {
+    if (v->type >= vehicle_defs.type_count) return -1;
+    const dcvh_type_t *t = &vehicle_defs.types[v->type];
+    const int drive = vehicle_driver_seat(&vehicle_defs, v->type);
+    int gun = -1, ride = -1;
+    for (int s = 0; s < t->seat_count && s < VEHICLE_MAX_SEATS; s++) {
+        const uint32_t f = vehicle_defs.seats[t->first_seat + s].flags;
+        if (s == drive || (f & DCVH_SEAT_DRIVER)) continue;
+        if ((f & DCVH_SEAT_GUNNER) && gun < 0) gun = s;
+        else if (!(f & DCVH_SEAT_GUNNER) && ride < 0) ride = s;
+    }
+    return role == FFH_ROLE_DRIVER ? drive : role == FFH_ROLE_GUNNER ? gun : ride;
+}
+static int firefight_hog_seat_role(const vehicle_t *v, int seat) {
+    for (int r = 0; r < FFH_ROLES; r++) if (seat >= 0 && firefight_hog_role_seat(v, r) == seat) return r;
+    return -1;
+}
+static void firefight_hog_seats(void) {
+    if (!FIREFIGHT_VEHICLES || !vehicle_ready || ff_allies.players <= 1) return;
+    const int vi = firefight_vehicle_find(ff_veh.hog_serial);
+    if (vi < 0) { memset(ff_veh.board, 0, sizeof(ff_veh.board)); return; }
+    const vehicle_t *v = &vehicles.v[vi];
+    /* the walks under way: the goal beside the seat (after ffa_frame), sit when there */
+    for (unsigned i = 0; i < FFA_BOTS; i++) {
+        if (!ff_veh.board[i]) continue;
+        const ffa_bot_t *b = &ff_allies.bot[i];
+        const int seat = firefight_hog_role_seat(v, ff_veh.board[i] - 1);
+        float feet[3];
+        if (b->state != FFA_ALIVE || b->actor < 0 || seat < 0 || v->rider[seat] || ++ff_veh.board_ticks[i] > FFVH_BOARD_TICKS || !vehicle_seat_exit_spot(vi, seat, NULL, feet)) { ff_veh.board[i] = 0; continue; }
+        gameplay_actor_t *a = &gameplay.actors[b->actor];
+        if (a->ai_flags & GP_AI_SEATED) { ff_veh.board[i] = 0; continue; }
+        if (shz_vec2_distance_sqr(shz_vec2_init(a->pos[0], a->pos[1]), shz_vec2_init(feet[0], feet[1])) < FFVH_BOARD_SIT_WU * FFVH_BOARD_SIT_WU) {
+            if (vehicle_enter_actor(&vehicles, &vehicle_defs, vi, seat, b->actor)) a->ai_flags |= GP_AI_SEATED;
+            ff_veh.board[i] = 0;
+            continue;
+        }
+        memcpy(a->goal, feet, 12); a->goal_valid = 1; a->ai_flags &= (uint16_t)~GP_AI_HOLD;
+    }
+    if (++ff_veh.seat_timer < FFVH_SEAT_PERIOD) return;
+    ff_veh.seat_timer = 0;
+    ffh_in_t in;
+    memset(&in, 0, sizeof(in));
+    in.player_role = (int8_t)(player_vehicle == vi && player_seat >= 0 ? firefight_hog_seat_role(v, player_seat) : -1);
+    if (player_vehicle == vi && in.player_role < 0) in.player_role = FFH_ROLE_PASSENGER;   /* a seat the table does not name: he rides */
+    in.usable = !(v->flags & VEH_F_DEAD) && v->up[2] > FFVH_UPRIGHT_K;
+    for (int r = 0; r < FFH_ROLES; r++) {
+        const int s = firefight_hog_role_seat(v, r);
+        in.has[r] = s >= 0;
+        if (s >= 0 && v->rider[s] == 2 && v->rider_actor[s] && !ff_is_bot_id(gameplay.actors[v->rider_actor[s] - 1].id)) in.taken[r] = 1;   /* not a bot */
+    }
+    ffh_bot_t bots[FFA_BOTS];
+    const int reviver = ffa_reviver(&gameplay, &ff_allies);
+    for (unsigned i = 0; i < FFA_BOTS; i++) {
+        const ffa_bot_t *b = &ff_allies.bot[i];
+        ffh_bot_t *o = &bots[i];
+        memset(o, 0, sizeof(*o));
+        o->role = -1;
+        o->alive = b->state == FFA_ALIVE && b->actor >= 0;
+        o->drive_pref = ffb_people[i].drive_pref;
+        o->order = ff_allies.orders[i].vehicle;
+        o->reviver = reviver == (int)i;
+        o->dist = o->alive ? shz_sqrtf(shz_vec2_distance_sqr(shz_vec2_init(b->pos[0], b->pos[1]), shz_vec2_init(v->com[0], v->com[1]))) : 1.0e9f;
+        if (o->alive) o->role = (int8_t)firefight_hog_seat_role(v, vehicle_actor_seat(v, b->actor));
+        if (ff_veh.board[i]) o->role = (int8_t)(ff_veh.board[i] - 1);   /* walking to it: it holds that seat for the plan */
+    }
+    ffh_out_t out;
+    ffh_assign(&in, bots, &out);
+    int driver_bot = -1;
+    for (unsigned i = 0; i < FFA_BOTS; i++) {
+        const ffa_bot_t *b = &ff_allies.bot[i];
+        if (!bots[i].alive) { ff_veh.board[i] = 0; continue; }
+        const int seated = (gameplay.actors[b->actor].ai_flags & GP_AI_SEATED) != 0;
+        if (out.bot[i].act == FFH_BOARD && !ff_veh.board[i] && !seated) { ff_veh.board[i] = (uint8_t)(out.bot[i].role + 1); ff_veh.board_ticks[i] = 0; }
+        else if (out.bot[i].act == FFH_EXIT) { if (seated) vehicle_actor_try_exit(b->actor); ff_veh.board[i] = 0; }
+        if (seated && out.bot[i].act == FFH_STAY && out.bot[i].role == FFH_ROLE_DRIVER) driver_bot = (int)i;
+    }
+    if (driver_bot < 0) return;
+    if (out.driver_hold) { vehicle_ai_go_to(&vehicles, vi, v->com); return; }
+    if (in.player_role >= 0) { if (vehicle_ai_driver(vi)->order) vehicle_ai_go_to(&vehicles, vi, NULL); return; }   /* he rides: the arena's positions (only an order is cleared: P4 keeps its choice) */
+    const float dx = v->com[0] - gameplay.player_pos[0], dy = v->com[1] - gameplay.player_pos[1], d = shz_sqrtf(dx * dx + dy * dy);
+    if (d < 4.0f) { vehicle_ai_go_to(&vehicles, vi, v->com); return; }   /* at his side: wait for him */
+    const float k = 3.0f / d, side[3] = { gameplay.player_pos[0] + dx * k, gameplay.player_pos[1] + dy * k, gameplay.player_pos[2] };
+    vehicle_ai_go_to(&vehicles, vi, side);   /* DRIVE / PICK_UP without him aboard: to his side */
+}
+
 static void firefight_tick(float dt, int accept, int back) {
     if (!firefight_mode) return;
     for (int i = 0; i < FF_CALL_MAX; i++) if (ff.call[i].text[0]) ff.call[i].age += dt;
@@ -17637,6 +17736,7 @@ static void firefight_tick(float dt, int accept, int back) {
         return;
     }
     firefight_allies_frame(dt);   /* the bots, the downed records */
+    firefight_hog_seats();        /* FFVEH2: after the allies' foot plans: the bots board, ride and leave the Warthog */
     if (gameplay.player.dead && ff_allies.player_state != FFA_DOWNED) {   /* dead for good (a downed player waits for a friend: the run goes on) */
         if (!ff.over) firefight_over();
         ff.over_age += dt;
@@ -19392,6 +19492,36 @@ static int vf_positions(void *user, int slot, int engaged, vehicle_fly_cand_t *o
 }
 static float vf_sight(void *user, const float from[3], const float to[3]) { return world_trace_sight(user, from, to); }
 static const vehicle_fighter_ops_t vehicle_fighter_glue = { vf_atom, vf_target, vf_positions, vf_sight, NULL };
+/* FFVEH2 (Halo: DCE DEPARTURE, FIREFIGHT only): FIREFIGHT has no ai.bin, so the drivers' firing positions are the arena's (ffvh_positions: 12 points on two rings, off the
+ * props; the lead's ruling: no orbit ring). The target of an enemy driver is vf_target's (the player, or the actor it fights); a friendly bot's actor has no player target
+ * (gameplay.c target -1 is the player for an enemy), so a bot driver's target is the nearest living enemy within FFA_SIGHT_WU. */
+static int ffv_target(void *user, int slot, float pos[3]) {
+    if (slot < 0 || slot >= GP_MAX_ACTORS) return -1;
+    const gameplay_actor_t *a = &gameplay.actors[slot];
+    if (!a->occupied || a->state == GP_DEAD) return -1;
+    if (!ff_is_bot_id(a->id)) return vf_target(user, slot, pos);
+    float best = FFA_SIGHT_WU * FFA_SIGHT_WU;
+    int found = -1;
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        const gameplay_actor_t *e = &gameplay.actors[i];
+        if (!e->occupied || e->state == GP_DEAD || !ffa_enemy_faction(e->faction)) continue;
+        const float d = shz_vec2_distance_sqr(shz_vec2_init(e->pos[0], e->pos[1]), shz_vec2_init(a->pos[0], a->pos[1]));
+        if (d < best) { best = d; found = i; }
+    }
+    if (found < 0) return 0;
+    memcpy(pos, gameplay.actors[found].pos, 12); pos[2] += gameplay.actors[found].height * 0.5f;
+    return 1;
+}
+static int ffv_positions(void *user, int slot, int engaged, vehicle_fly_cand_t *out, int max) {
+    (void)user; (void)slot; (void)engaged;
+    float p[FFVH_POSITIONS][3];
+    int16_t ids[FFVH_POSITIONS];
+    const int n = ffvh_positions(&ff_world, p, ids, max < FFVH_POSITIONS ? max : FFVH_POSITIONS);
+    for (int i = 0; i < n; i++) { memcpy(out[i].pos, p[i], 12); out[i].id = ids[i]; out[i].pad = 0; }
+    return n;
+}
+static const vehicle_fighter_ops_t ff_vehicle_glue = { NULL, ffv_target, ffv_positions, vf_sight, NULL };
+static const vehicle_fighter_ops_t *firefight_vehicle_ops(void) { return &ff_vehicle_glue; }
 static void vehicle_gun_register(void);
 static void vehicle_combat_register(void) {
     gameplay_set_vehicle_ops(&vehicle_combat_ops);
@@ -24416,7 +24546,8 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         ff_world.arena = &ff_arenas[arena];   /* before level_view: the ring rows and the first props read it */
         ff_world.seed = (uint32_t)timer_ms_gettime64() * 2654435761u + 0x1f123bb5u;
         memset(&ff, 0, sizeof(ff));
-        ff_veh.started = 0; ff_veh.hog_serial = 0; ff_veh.spawns = 0;   /* FFVEH: the run's Warthog is made on its first tick (the table is emptied by the load) */
+        ff_veh.started = 0; ff_veh.hog_serial = 0; ff_veh.spawns = 0; ff_veh.seat_timer = 0;   /* FFVEH: the run's Warthog is made on its first tick (the table is emptied by the load) */
+        memset(ff_veh.board, 0, sizeof(ff_veh.board));
         memset(&ff_overlay, 0, sizeof(ff_overlay));   /* a fresh run starts with the overlay closed */
         ff_tp_reset();   /* ... and the third person camera, legs and pending throw from rest */
         ff_input_reset();   /* ... and the chat's and the director's held-button edges */
@@ -24458,6 +24589,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     ff_invuln_left = 0.0f;   /* a revive's 2 s still running when the run ended: level_view reads it every frame of the next campaign */
     firefight_gravity(1.0f);
     vehicle_defs_free(); vehicle_player_clear();   /* FFVEH: the host's vehicles go with the run (a campaign start loads its map's own) */
+    vehicle_ai_view = &vehicle_fighter_glue;       /* FFVEH2: the campaign's driver view (vehicle_combat_register sets it again at every load) */
     ff_veh.hog_type = -1;
     campaign_free(&campaign);
     campaign_valid = checkpoint_valid = 0;

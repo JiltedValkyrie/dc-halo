@@ -78,6 +78,25 @@ class LevelGlue(unittest.TestCase):
             self.assertIn(f, build_map.FIREFIGHT_HOST_FILES)
         self.assertNotIn("vehpaths.bin", build_map.FIREFIGHT_HOST_FILES)
 
+    def test_ffveh2_drivers_and_seats(self):
+        """FFVEH2: the arena's firing positions and a bot driver's target feed the drivers (the campaign's view comes back at the run's end); the seat plan runs
+        after the allies' foot plans, a seated bot sits through vehicle_enter_actor + GP_AI_SEATED and leaves through vehicle_actor_try_exit."""
+        load = body(self.level, "static void firefight_vehicles_load(void) {")
+        self.assertIn("vehicle_ai_view = firefight_vehicle_ops();", load)
+        self.assertIn("static const vehicle_fighter_ops_t ff_vehicle_glue = { NULL, ffv_target, ffv_positions, vf_sight, NULL };", self.level)
+        lf = self.level[self.level.index("int level_firefight("):]
+        self.assertIn("vehicle_ai_view = &vehicle_fighter_glue;", lf)
+        tick = body(self.level, "static void firefight_tick(float dt, int accept, int back) {")
+        self.assertRegex(tick, r"firefight_allies_frame\(dt\);[^\n]*\n\s*firefight_hog_seats\(\);")
+        seats = body(self.level, "static void firefight_hog_seats(void) {")
+        self.assertIn("if (vehicle_enter_actor(&vehicles, &vehicle_defs, vi, seat, b->actor)) a->ai_flags |= GP_AI_SEATED;", seats)
+        self.assertIn("vehicle_actor_try_exit(b->actor)", seats)
+        self.assertIn("ffa_reviver(&gameplay, &ff_allies)", seats)   # the same pick as ffa_frame's (d2)
+        self.assertIn("ffh_assign(&in, bots, &out);", seats)
+        self.assertIn("if (vehicle_ai_driver(vi)->order) vehicle_ai_go_to(&vehicles, vi, NULL);", seats)   # P4's choice is not reset every check
+        tgt = body(self.level, "static int ffv_target(void *user, int slot, float pos[3]) {")
+        self.assertIn("if (!ff_is_bot_id(a->id)) return vf_target(user, slot, pos);", tgt)
+
 
 if __name__ == "__main__":
     unittest.main()

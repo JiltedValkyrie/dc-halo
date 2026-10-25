@@ -73,6 +73,23 @@ int main(void) {
     CHECK(ffvh_ghost_wave(FF_SIDE_FLOOD, 4, 0, 1, 1, 1, &extra) == 0 && extra == 0, "FLOOD: nothing, nothing extra");
     CHECK(ffvh_ghost_wave(FF_SIDE_COVENANT, 5, 0, 1, 1, 1, &extra) == 0 && extra == 0, "wave 5: nothing");
     CHECK(ffvh_ghost_wave(FF_SIDE_COVENANT, 10, 1, 1, 1, 1, &extra) == 0 && extra == 0, "wave 10 MAYHEM: nothing new");
+    /* FFVEH2: the arena firing positions: inside the barrier, off the props, most of them there on every seed */
+    int total = 0, runs = 0;
+    for (int arena = 0; arena < FF_ARENAS; arena++)
+        for (uint32_t seed = 1; seed < 200; seed++) {
+            world_for(&w, arena, seed * 40503u);
+            float pos[FFVH_POSITIONS][3];
+            int16_t ids[FFVH_POSITIONS];
+            const int n = ffvh_positions(&w, pos, ids, FFVH_POSITIONS);
+            total += n; runs++;
+            CHECK(n >= 6, "at least 6 positions on every seed (%d)", n);
+            for (int k = 0; k < n; k++) {
+                const float r = shz_sqrtf(pos[k][0] * pos[k][0] + pos[k][1] * pos[k][1]);
+                CHECK(r < ff_arenas[arena].radius - 2.0f && ffvh_spot_clear(&w, pos[k][0], pos[k][1], FFVH_POSITION_CLEAR), "position %d inside and clear", ids[k]);
+                CHECK(ids[k] >= 0 && ids[k] < FFVH_POSITIONS && (k == 0 || ids[k] > ids[k - 1]), "stable ids");
+            }
+        }
+    printf("  firing positions: %.1f of %d on average\n", (double)total / (double)runs, FFVH_POSITIONS);
     printf("firefight_vehicles_test: %d checks, %d failures\n", checks, failures);
     if (!failures) printf("firefight_vehicles_test: ok\n");
     return failures ? 1 : 0;
