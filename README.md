@@ -214,8 +214,7 @@ playing when you go back to the menu.
   ANTI-ALIASING 2X, DRAW DISTANCE 100%, DETAIL and BUMP 24 wu, OBJECT DETAIL XTREME, every reflection at its real map,
   REFLECTION DISTANCE 32 wu, ARMOUR DETAIL on, PARTICLES 256, no texture cap, plus the graphics chip's super-sampled
   texture filter. Only WIDESCREEN and HUD MARGIN are yours (they describe your TV). OBJECT LIGHTING and OBJECT SHADOWS
-  use the viewer's lights and floor. CALIBUR and WORLD SERIES use each character's custom shadow shell when available,
-  including the Halo 2 Chief (84 vertices / 164 triangles); his visible model keeps its selected detail level.
+  use the viewer's lights and floor. CALIBUR and WORLD SERIES use each character's custom shadow shell when available.
 - Quality: the HEROES, HUMANS and ENEMY tabs come from the viewer's own pak, gallery.pak (build it with `python tools/assets/build_gallery.py`, which
   reads the Xbox disc image and writes assets_build/gallery/disc1 and disc2; the disc build stages disc1's, or the one DISC_GALLERY names, in the
   disc root). Each model is Halo's own super high from the tag whole (the Master Chief 2023 triangles, not the hand cut the game ships), every
