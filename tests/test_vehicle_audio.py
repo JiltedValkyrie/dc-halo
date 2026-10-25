@@ -346,7 +346,7 @@ class CensusTests(unittest.TestCase):
         self.assertEqual(va.pick_range([1.0, 1.5], 1.5, 1.5), 1)
 
     def test_a_map_with_nothing_to_play_loses_stale_output(self):
-        for name in ("a10", "b40"):   # a50 has vehicles since J1, b30 since K2; a10 and b40 still have the machines' loops (version 3)
+        for name in ("a10", "d20"):   # a50 has vehicles since J1, b30 since K2, b40 / c40 since 9c P5a; a10 and d20 still have the machines' loops (version 3)
             self.assertFalse(getattr(__import__("campaign_maps").load(name), "VEHICLES", False), name)
         with tempfile.TemporaryDirectory() as d:
             base = Path(d)

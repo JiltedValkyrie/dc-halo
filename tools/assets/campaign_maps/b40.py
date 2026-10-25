@@ -1,14 +1,28 @@
 """b40 (Assault on the Control Room) as a campaign map: bring-up module of the generic compiler (work item L1, same method as b30 K1).
 
 b40 follows b30 in OpenCE main.c scenario_paths (next is c10, an Alpha map). Nothing is hand-built: the tracks are the automatic entry points of the scenario scripts.
-Unsupported operations are skipped and logged (spec D1); cutscene scripts are skipped (spec D3b). VEHICLES is False: the palette (Scorpion, Wraith, Ghost, Banshee, turrets)
-is not simulated, so every vehicle op is skipped and logged and the vehicles are not baked (docs/CAMPAIGN_RUNTIME.md "b40 as a compiled campaign").
+Unsupported operations are skipped and logged (spec D1); cutscene scripts are skipped (spec D3b). VEHICLES is True since 9c P5a: the whole palette
+but the Scorpion is simulated (docs/VEHICLES.md "Vehicles on b40 and c40 (9c P5)").
 """
 NAME = "b40"
 PLAYABLE = True
 STRICT = False
 PRUNE_UNUSED_GLOBALS = True
-VEHICLES = False
+# 9c P5a: the palette is simulated as in OpenCE: the Ghost and the Wraith (alien scout, vehicle.c G solver, VEHICLES P4 drivers), the Banshee (alien fighter, the P-C4 pilot flown from its
+# command lists), the gun turrets (fixed, J2b), the Warthog (human jeep), the Pelican and the c_dropship (kinematic on baked paths, P-C2 / P-C3). The Scorpion (human tank) waits for
+# the tank solver (9c P5b, OpenCE units/vehicles.c:1877 update_human_tank_physics): its ops stay skipped and logged and it stands at its placement.
+VEHICLES = True
+SIMULATED_VEHICLES = ("ghost", "wraith", "banshee", "c gun turret", "warthog", "pelican", "c_dropship")
+SEAT_LABELS = {"warthog": ("W-driver", "W-passenger", "W-gunner"), "ghost": ("G-driver", "G-driver elite"), "wraith": ("wraith-driver",), "banshee": ("B-driver",),
+               "c gun turret": ("GT-gunner",),
+               "pelican": ("P-driver", "P-riderLF", "P-riderLM", "P-riderLB", "P-riderRF", "P-riderRM", "P-riderRB", "cargo", "P-riderRB01", "P-riderRB02", "P-riderLB02", "P-riderLB01"),
+               "c_dropship": ("c_dropship driver", "CD-passengerL01", "CD-passengerL02", "CD-passengerL03", "CD-passengerL04", "CD-passengerR01", "CD-passengerR02",
+                              "CD-passengerR03", "CD-passengerR04", "gunseat", "cargo_ghost01", "cargo_ghost02", "cargo_ghost03", "cargo_wraith"),
+               "scorpion": ("scorpion-driver", "scorpionLF", "scorpionRF", "scorpionLB", "scorpionRB")}   # the b40 tags' seats in tag order (tests/test_campaign_b40.py compares them with vehicles.json)
+# P-C2: the ships whose recordings are baked into vehpaths.bin (recorded_paths.py B40_PLANE_CHAINS, traced from the scripts 2026-10-25: pelican / pelican_up / cutscene_insertion_b,
+# cinematic_ext_a_pelican, ext_b_a_dropship_a, ext_b_b_dropship_a, ext_b_b_dropship_b)
+VEHICLE_PATH_OBJECTS = ("insertion_pelican", "pelican_a", "c_dropship_b")
+RECORDING_PLAY_ENDS_IN_HOVER = True   # insertion_pelican rec 19 and pelican_a rec 0 are plain recording_play, each followed by recording_time waits then the next play (OpenCE recorded_animations.c :361-366)
 FLAGS = 0
 # OpenCE encounters.c:2158 encounter_create places min_count actors (Easy, Normal), the average (Hard) or max_count (Impossible): a squad whose counts are both 0 places nothing. b40 has 86
 # starting locations in such squads (a2_top_cov/a_bridge_cleanup 17, ext_b_area_a_cov/squad_y 32, a_bridge/a1_cleanup 14, ...); the fallback of convert_campaign.py would place them all (as a30 did).
@@ -25,7 +39,7 @@ strict_starts = False
 SCOPE = "Dreamcast gameplay adaptation of b40 through the generic compiler (bring-up); unsupported operations are skipped and logged, not complete HSC emulation"
 LIMITATIONS = [
     "Unsupported operations are skipped and listed under `skipped`; a skipped predicate takes the proceed value of its call site (spec D1)",
-    "Bring-up (work item L1): vehicles (Scorpion, Wraith, Ghost, Banshee, turrets), in-level cutscenes and new actor types are not supported yet",
+    "Bring-up (work item L1): the Scorpion (no tank solver yet, 9c P5b), in-level cutscenes and new actor types are not supported yet",
 ]
 
 

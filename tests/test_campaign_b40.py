@@ -1,8 +1,8 @@
 """b40 (Assault on the Control Room) as a campaign map, work item L1 (bring-up): its module, its pins in the runtime tables, and a dry run through the generic compiler.
 
 The data tests need `assets_build/b40`; they skip (never pass) without it. Nothing here writes a file: every compile is an in-memory dry run.
-The skip table is the EXPECTED set of the package: a new skipped op, or one that stops being skipped, is a decision and edits it. VEHICLES is False, so the 333 skips are mostly the
-vehicle ops of the Scorpion / Wraith / Ghost / Banshee / turret palette (333 once ai_set_blind and ai_set_deaf are real ops).
+The skip table is the EXPECTED set of the package: a new skipped op, or one that stops being skipped, is a decision and edits it. VEHICLES is True since 9c P5a: the palette is
+simulated but the Scorpion (P5b), so the vehicle ops that stay skipped are the Scorpion's and the cutscene units' recordings.
 """
 import json
 import os
@@ -36,7 +36,9 @@ class ModuleTests(unittest.TestCase):
         self.assertEqual("b40", m.NAME)
         self.assertTrue(m.PLAYABLE)
         self.assertFalse(m.STRICT)
-        self.assertFalse(m.VEHICLES)     # the palette is not simulated: vehicle ops are skipped and logged, nothing is baked
+        self.assertTrue(m.VEHICLES)      # 9c P5a: the palette is simulated (the Scorpion waits for P5b), vehicles.bin and vehpaths.bin are built
+        self.assertEqual(("ghost", "wraith", "banshee", "c gun turret", "warthog", "pelican", "c_dropship"), m.SIMULATED_VEHICLES)
+        self.assertEqual(("insertion_pelican", "pelican_a", "c_dropship_b"), m.VEHICLE_PATH_OBJECTS)
         self.assertEqual(0, m.FLAGS)
         self.assertTrue(m.PRUNE_UNUSED_GLOBALS)
         self.assertFalse(getattr(m, "SILENT_CONVERSATIONS", False))   # the dialogue stream is built
@@ -54,7 +56,8 @@ class ModuleTests(unittest.TestCase):
         self.assertIn("b40", build_map.CAMPAIGN)
         self.assertIn("b40", export_map_info.CAMPAIGN)
         self.assertIn("c10", build_map.CAMPAIGN)          # the disc 2 bring-up compiled c10 too: b40's win begins it
-        self.assertFalse(build_map.has_vehicles("b40"))
+        self.assertTrue(build_map.has_vehicles("b40"))
+        self.assertTrue(build_map.has_vehicle_paths("b40"))
         self.assertTrue(re.search(r'\{ "b40", "ASSAULT ON THE CONTROL ROOM", 1, 0, 13,', (ROOT / "src/map.c").read_text(encoding="utf-8")))   # alpha 0
         self.assertNotIn("b40", aivox.NO_VOCALS_YET)   # unit vocals built (docs/AUDIO.md "Dialogue, music and unit vocals on a50, b30, b40")
 
@@ -127,15 +130,14 @@ class RealB40Tests(unittest.TestCase):
         self.assertEqual(9, len(comp.pruned_globals))
         self.assertLessEqual(comp.global_count, cc.SHAKE_TEMP)
 
-    # 306 skipped nodes in 37 ops (333 until CAMP_CAMERA_NEAR_CLIP; 332 until ai_exit_vehicle became the real op CAMP_VEH_AI_EXIT, 9c P1). The vehicle ops of the palette that is not simulated (VEHICLES False) are the bulk; the rest is cutscene, presentation and animation leftovers.
+    # 141 skipped nodes in 28 ops (306 with VEHICLES False, 9c P1; 9c P5a turned 165 vehicle ops into real ones). The vehicle ops left are the Scorpion's (ai_vehicle_encounter 2,
+    # vehicle_test_seat_list 6: 9c P5b) and the recordings of units and of the game_win cutscene; the rest is cutscene, presentation and animation leftovers.
     EXPECTED_SKIPS = {
-        "ai_allegiance": 2, "ai_follow_target_ai": 4, "ai_go_to_vehicle": 47, "ai_teleport_to_starting_location": 1,
-        "ai_vehicle_encounter": 42, "ai_vehicle_enterable_actor_type": 3, "ai_vehicle_enterable_disable": 15, "ai_vehicle_enterable_distance": 13,
-        "cinematic_set_title": 3, "custom_animation": 24, "device_one_sided_set": 4, "device_set_never_appears_locked": 4, "effect_new_on_object_marker": 1, "game_difficulty_get_real": 1,
-        "object_create_containing": 13, "object_destroy_containing": 13, "object_pvs_activate": 3, "object_set_scale": 4, "object_teleport": 8, "objects_attach": 2,
-        "rasterizer_model_ambient_reflection_tint": 2, "recording_kill": 2, "recording_play": 5, "recording_play_and_delete": 4, "recording_play_and_hover": 2, "recording_time": 5,
-        "sound_class_set_gain": 2, "unit_get_custom_animation_time": 2, "unit_get_health": 4, "unit_set_emotion": 9, "unit_set_enterable_by_player": 1, "unit_set_seat": 2,
-        "unit_stop_custom_animation": 22, "unit_suspended": 1, "vehicle_hover": 4, "vehicle_test_seat_list": 13, "vehicle_unload": 19,
+        "ai_allegiance": 2, "ai_follow_target_ai": 4, "ai_teleport_to_starting_location": 1, "ai_vehicle_encounter": 2, "cinematic_set_title": 3, "custom_animation": 24,
+        "device_one_sided_set": 4, "device_set_never_appears_locked": 4, "effect_new_on_object_marker": 1, "game_difficulty_get_real": 1, "object_create_containing": 13,
+        "object_destroy_containing": 13, "object_pvs_activate": 3, "object_set_scale": 4, "object_teleport": 4, "objects_attach": 2, "rasterizer_model_ambient_reflection_tint": 2,
+        "recording_kill": 2, "recording_play": 3, "recording_time": 1, "sound_class_set_gain": 2, "unit_get_custom_animation_time": 2, "unit_get_health": 4, "unit_set_emotion": 9,
+        "unit_set_seat": 2, "unit_stop_custom_animation": 22, "unit_suspended": 1, "vehicle_test_seat_list": 6,
     }
 
     def test_the_skip_census(self):
@@ -143,32 +145,50 @@ class RealB40Tests(unittest.TestCase):
         for row in self.report["audit"]["skipped"]:
             folded[row["op"]] = folded.get(row["op"], 0) + row["count"]
         self.assertEqual(self.EXPECTED_SKIPS, folded)
-        self.assertEqual(306, sum(folded.values()))   # cinematic_set_near_clip_distance is real since CE fidelity A5; ai_exit_vehicle since 9c P1
+        self.assertEqual(141, sum(folded.values()))   # cinematic_set_near_clip_distance is real since CE fidelity A5; ai_exit_vehicle since 9c P1; the palette since 9c P5a
 
-    def test_p3_vehicle_ai_ops_compile_once_the_palette_is_simulated(self):
-        """9c P3: ai_vehicle_encounter and ai_vehicle_enterable_* are real ops (CAMP_VEH_AI_ENCOUNTER ..). With VEHICLES False they stay skipped (the census above); with the palette
-        simulated, as P5 will set it, every call compiles: 42 encounters, 13 radii (Ghosts 10 / 15 / 20 wu, turrets), 3 turret types (grunt, port kind 2), 15 disables."""
-        import types
-        m = campaign_maps.load("b40")
-        p = types.SimpleNamespace(**{k: getattr(m, k) for k in dir(m) if not k.startswith("__")})
-        p.SIMULATED_VEHICLES = ("ghost", "wraith", "banshee", "c gun turret", "warthog", "scorpion")
-        report = {}
-        cc.package(B40, None, p, dry_run=True, report=report)
-        comp = report["compiler"]
+    def test_p3_vehicle_ai_ops_are_real_with_the_palette_simulated(self):
+        """9c P3 ops on the simulated palette (9c P5a): 40 ai_vehicle_encounter (the Scorpion's 2 stay skipped until P5b), 13 radii (Ghosts 10 / 15 / 20 wu, turrets), 3 turret
+        types (grunt, port kind 2), 15 disables."""
+        comp = self.report["compiler"]
         ops = {v: k for k, v in cc.VEH_OPS.items()}
         rows = [(ops[int(i[3]) & 255], int(i[2]), i[4]) for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["vehicle"] and 21 <= (int(i[3]) & 255) <= 26]
         count = {}
         for op, _, _ in rows: count[op] = count.get(op, 0) + 1
-        self.assertEqual({"ai_encounter": 42, "enterable_distance": 13, "enterable_type": 3, "enterable_disable": 15}, count)
+        self.assertEqual({"ai_encounter": 40, "enterable_distance": 13, "enterable_type": 3, "enterable_disable": 15}, count)
         self.assertEqual({10.0, 15.0, 20.0}, {v for op, _, v in rows if op == "enterable_distance"})
         self.assertEqual({2}, {a for op, a, _ in rows if op == "enterable_type"})
         self.assertTrue(all(a >> 30 <= 2 for op, a, _ in rows if op == "ai_encounter"))
-        self.assertEqual([], [k for k in comp.skips if k["op"].startswith("ai_vehicle_e")])
+
+    def test_p5_every_ship_recording_has_a_baked_path(self):
+        """9c P5a: every recording event the package plays on a ship (CAMP_VEH_RECORDING below the Banshee flight base) has its row in vehpaths.bin (recorded_paths.py
+        B40_PLANE_CHAINS): insertion_pelican 19 / 20, pelican_a 0 / 1, c_dropship_b 11 / 12, 14 / 15."""
+        import recorded_paths as rp
+        path = B40 / "vehpaths.bin"
+        if not path.is_file(): self.skipTest("b40 vehpaths.bin not built")
+        rows = rp.unpack_paths(path.read_bytes())
+        comp = self.report["compiler"]
+        played = {(int(i[3]) >> 8, int(i[2])) for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["vehicle"] and (int(i[3]) & 255) == cc.VEH_OPS["recording"]
+                  and int(i[2]) < cc.BANSHEE_RECORDING_BASE}
+        names = {r["name"]: k for k, r in enumerate(self.inv["object names"])}
+        self.assertEqual({(names["insertion_pelican"], 19), (names["insertion_pelican"], 20), (names["pelican_a"], 0), (names["pelican_a"], 1),
+                          (names["c_dropship_b"], 11), (names["c_dropship_b"], 12), (names["c_dropship_b"], 14), (names["c_dropship_b"], 15)}, played)   # rec 16 (ext_b_b_dropship_b) is baked but no compiled code plays it
+        self.assertTrue(played <= set(rows), sorted(played - set(rows)))
+
+    def test_p5_seat_labels_are_the_built_vehicles(self):
+        """9c P5a: the module's SEAT_LABELS are the b40 tags' seats in tag order (assets_build/b40/vehicles.json), every simulated type has a row."""
+        path = B40 / "vehicles.json"
+        if not path.is_file(): self.skipTest("b40 vehicles.json not built")
+        v = json.loads(path.read_text())["model"]
+        labels = {t["path"].replace("\\", "/").split("/")[-1]: [s["label"] for s in v["seats"][t["first_seat"]:t["first_seat"] + t["seat_count"]]] for t in v["types"]}
+        m = campaign_maps.load("b40")
+        for name in m.SIMULATED_VEHICLES: self.assertEqual(list(m.SEAT_LABELS[name]), labels[name], name)
+        self.assertEqual(list(m.SEAT_LABELS["scorpion"]), labels["scorpion"])
 
     def test_no_wait_can_deadlock(self):
-        """7 waits are made only of skipped predicates; every one passes with the proceed value of its call site: 0 deadlock risks."""
+        """4 waits are made only of skipped predicates (7 before the palette was simulated, 9c P5a); every one passes with the proceed value of its call site: 0 deadlock risks."""
         gated = self.report["audit"]["gated_waits"]
-        self.assertEqual(7, len(gated))
+        self.assertEqual(4, len(gated))
         self.assertEqual(0, sum(g["deadlock_risk"] for g in gated))
 
     def test_game_won_is_reachable(self):

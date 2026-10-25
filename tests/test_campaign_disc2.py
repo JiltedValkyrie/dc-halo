@@ -34,7 +34,7 @@ class ModuleTests(unittest.TestCase):
             self.assertEqual(name, m.NAME)
             self.assertTrue(m.PLAYABLE)
             self.assertFalse(m.STRICT)
-            self.assertEqual(name == "d40", bool(m.VEHICLES))   # only d40 simulates a vehicle (its Warthog run); the other palettes: ops skipped and logged, nothing baked
+            self.assertEqual(name in ("c40", "d40"), bool(m.VEHICLES))   # d40 simulates its Warthog run, c40 its palette (9c P5a); the other palettes: ops skipped and logged, nothing baked
             self.assertEqual(0, m.FLAGS)
             self.assertTrue(m.PRUNE_UNUSED_GLOBALS)
             self.assertTrue(m.SILENT_CONVERSATIONS)
@@ -63,7 +63,7 @@ class ModuleTests(unittest.TestCase):
             self.assertIn(name, campaign_maps.AVAILABLE)
             self.assertIn(name, build_map.CAMPAIGN)
             self.assertIn(name, export_map_info.CAMPAIGN)
-            self.assertEqual(name == "d40", build_map.has_vehicles(name))
+            self.assertEqual(name in ("c40", "d40"), build_map.has_vehicles(name))
             self.assertIn(name, aivox.NO_VOCALS_YET)
         text = (ROOT / "src/map.c").read_text(encoding="utf-8")
         self.assertTrue(re.search(r'\{ "c40", "TWO BETRAYALS", 2, 0, 13,', text))
@@ -197,29 +197,32 @@ class _MapCase:
 @needs("c40")
 class RealC40Tests(_MapCase, unittest.TestCase):
     NAME, MAP_INDEX = "c40", 7
-    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 93, 5, 87, 781, 33, 8, 5, 26
+    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 93, 5, 87, 781, 33, 8, 0, 26   # 9c P5a: the 5 gated waits were on vehicle predicates, real now
     SPAWN_ACTOR, NONSWARM, DIV = 2, 5, 0
     WINS = ("end",)
     BSPS = ("c40_a", "c40_b", "c40_c", "c40_a1", "c40_a2", "c40_a3", "c40_b1", "c40_b2", "c40_b3", "c40_b4", "c40_b5", "c40_c1", "c40_c2")
     STARTS = tuple(range(13))
     UNITS = {"characters\\elite\\elite": 64, "characters\\elite\\elite special": 14, "characters\\flood_infection\\flood_infection": 295, "characters\\floodcarrier\\floodcarrier": 25, "characters\\floodcombat elite\\floodcombat elite": 129, "characters\\floodcombat_human\\floodcombat_human": 84, "characters\\grunt\\grunt": 87, "characters\\grunt\\grunt specops": 9, "characters\\hunter\\hunter": 4, "characters\\jackal\\jackal": 49, "characters\\sentinel\\sentinel": 21}
     # the opening's four scenes (return, handoff, chill_woman, revelation) are no longer skipped statics: cutscene_insertion is the baked scene "insertion"
+    # 9c P5a: the palette is simulated, so its 49 vehicle ops are real (ai_go_to_vehicle 2, ai_vehicle_encounter 12, enterable_actor_type 9, enterable_distance 11,
+    # unit_set_enterable_by_player 6, vehicle_test_seat_list 9); objects_attach stays (unsupported op)
     EXPECTED_SKIPS = {
-        "ai_go_to_vehicle": 2, "ai_prefer_target": 7, "ai_vehicle_encounter": 12, "ai_vehicle_enterable_actor_type": 9, "ai_vehicle_enterable_distance": 11,
-        "custom_animation": 3, "damage_object": 5, "device_set_never_appears_locked": 4, "object_set_scale": 1, "object_teleport": 1, "objects_attach": 1,
-        "rasterizer_model_ambient_reflection_tint": 2, "unit_get_health": 2, "unit_set_enterable_by_player": 6, "unit_stop_custom_animation": 1, "vehicle_test_seat_list": 9,
+        "ai_prefer_target": 7, "custom_animation": 3, "damage_object": 5, "device_set_never_appears_locked": 4, "object_set_scale": 1, "object_teleport": 1, "objects_attach": 1,
+        "rasterizer_model_ambient_reflection_tint": 2, "unit_get_health": 2, "unit_stop_custom_animation": 1,
     }
 
-    def test_p3_vehicle_ai_ops_compile_once_the_palette_is_simulated(self):
-        """9c P3: with VEHICLES False the 12 ai_vehicle_encounter, 11 enterable_distance and 9 enterable_actor_type calls stay skipped (EXPECTED_SKIPS); with the palette simulated
-        (P5) every one compiles: the turrets get radius 7 and the grunt type (port kind 2)."""
-        import types
+    def test_p5_seat_labels_are_the_built_vehicles(self):
+        """9c P5a: the module's SEAT_LABELS are the c40 tags' seats in tag order (assets_build/c40/vehicles.json)."""
+        path = self.dir / "vehicles.json"
+        if not path.is_file(): self.skipTest("c40 vehicles.json not built")
+        v = json.loads(path.read_text())["model"]
+        labels = {t["path"].replace(chr(92), "/").split("/")[-1]: [s["label"] for s in v["seats"][t["first_seat"]:t["first_seat"] + t["seat_count"]]] for t in v["types"]}
         m = campaign_maps.load("c40")
-        p = types.SimpleNamespace(**{k: getattr(m, k) for k in dir(m) if not k.startswith("__")})
-        p.SIMULATED_VEHICLES = ("ghost", "wraith", "banshee", "c gun turret", "warthog")
-        report = {}
-        cc.package(self.dir, None, p, dry_run=True, report=report)
-        comp = report["compiler"]
+        for name in m.SIMULATED_VEHICLES: self.assertEqual(list(m.SEAT_LABELS[name]), labels[name], name)
+
+    def test_p3_vehicle_ai_ops_are_real_with_the_palette_simulated(self):
+        """9c P3 ops on the simulated palette (9c P5a): 12 ai_vehicle_encounter, 11 enterable_distance (the turrets, 7 wu), 9 enterable_actor_type (grunt, port kind 2)."""
+        comp = self.report["compiler"]
         ops = {v: k for k, v in cc.VEH_OPS.items()}
         rows = [(ops[int(i[3]) & 255], int(i[2]), i[4]) for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["vehicle"] and 21 <= (int(i[3]) & 255) <= 26]
         count = {}
