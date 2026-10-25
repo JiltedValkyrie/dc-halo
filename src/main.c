@@ -11,6 +11,9 @@
 #include "scene.h"
 #include "firefight_vmu.h"
 #include "outpost_save.h"
+#include "outpost_team.h"
+#include "outpost_armour.h"
+#include "outpost_missions.h"
 #include "level.h"
 #include "disc_prompt.h"
 #include "video.h"
@@ -244,6 +247,17 @@ static void discog_host(menu_t *m) {
     discog_player_tick(p, m->dg_present, audio_player_time_ms(), audio_player_length_ms(), audio_player_ended());
 }
 
+/* The ARENA row's picks per side: what the side's host offers, with the OUTPOST missions that are still locked left out (outpost_missions.h opm_picks_open: LANDFALL is open at the start, each clear opens the next arena). */
+static void ff_arenas_refresh(menu_t *m) {
+    unsigned missions = 0;
+    for (unsigned p = 0; p < FF_PICKS; p++) if (opm_of_pick((int)p) >= 0) missions |= 1u << p;
+    for (int s = 0; s < MENU_FF_SIDES; s++) {
+        const unsigned host = level_firefight_arenas(s);
+        m->ff_arenas[s] = OUTPOST_RELEASE ? (host & ~missions) | (opm_picks_open(m->op.contracts, host) & host) : host;
+    }
+    menu_ff_arena_fit(m);
+}
+
 int main(int argc, char **argv) {
     (void)argc; (void)argv;
     pvr_init_defaults();
@@ -257,7 +271,7 @@ int main(int argc, char **argv) {
     menu.op = outpost;   /* the menu edits its own copy; it is written back below */
     uint8_t ff_flags_card = menu.ff_table.flags;   /* the FRAME RATE choice the card holds: a changed choice is written with the table */
     menu.ff_sides = level_firefight_sides();   /* FIREFIGHT's FIGHT row: the sides this disc can host (the host map must be on it) */
-    for (int s = 0; s < MENU_FF_SIDES; s++) menu.ff_arenas[s] = level_firefight_arenas(s);   /* ... and its ARENA row: the flat two and the host's real-level arenas */
+    ff_arenas_refresh(&menu);   /* ... and its ARENA row: the flat two and the host's real-level arenas, the missions that are open */
     saved_ok = maple_enum_type(0, MAPLE_FUNC_MEMCARD) != NULL;
     bfont_set_encoding(BFONT_CODE_ISO8859_1);
     font_load("/cd/fonts.pak");   /* optional: without it the BIOS font is used */
@@ -287,7 +301,7 @@ int main(int argc, char **argv) {
             saved_ok = settings_save(&menu) == 0;
             menu.dirty = 0;
         }
-        if (menu.op_dirty && menu.page != PAGE_OP_YOU && menu.page != PAGE_OP_INTERESTS) {   /* OUTPOST: your Spartan changed; written once the player has left the editing pages (a VMU write stalls) */
+        if (menu.op_dirty && menu.page != PAGE_OP_YOU && menu.page != PAGE_OP_INTERESTS && menu.page != PAGE_OP_ROSTER) {   /* OUTPOST: your Spartan changed; written once the player has left the editing pages (a VMU write stalls) */
             outpost = menu.op;
             outpost_store();
             menu.op_dirty = 0;
@@ -326,14 +340,22 @@ int main(int argc, char **argv) {
                 if(menu.unlocks!=unlocks_before) menu.dirty=1;   /* found the Halo 2 Chief: saved to HALOCFG on the main menu, as any setting */
                 menu.page=PAGE_MAIN;
             } else if(action==9) {   /* FIREFIGHT (src/firefight.h, DEPARTURE not OpenCE): the arena, back to the main menu; no campaign save, no setting changes (FRAME RATE 60's video set is in memory only, level_firefight) */
+                const uint32_t earned_before = menu.op.earned;   /* the EARNED total the run starts from (ARMOUR UP) */
                 {   /* the record: the table the run may enter, written to HALOFIRE when it changed */
                 ffr_table_t before=menu.ff_table;
                 outpost = menu.op;   /* the run reads and may change the save */
+                if (OUTPOST_RELEASE) ot_apply(&outpost);   /* the team that flies: the seats of the ROSTER page */
                 level_firefight(&menu.controls,&menu.video,menu.music_enabled?menu.music_volume*255/10:0,menu.ff_side,menu.ff_arena,&menu.ff_table);
                 menu.op = outpost;
+                ot_clear();
+                ff_arenas_refresh(&menu);   /* a clear may have opened the next arena */
                 if(memcmp(&before,&menu.ff_table,sizeof(before)) || menu.ff_table.flags!=ff_flags_card) { menu.ff_saved=firefight_vmu_save(&menu.ff_table)==0; ff_flags_card=menu.ff_table.flags; }
                 }
                 menu.page=PAGE_FIREFIGHT;   /* after the CARNAGE REPORT (or a pause menu QUIT): the FIREFIGHT page, as the lead asked */
+                {   /* OUTPOST: EARNED crossed a tier -> the ARMOUR UP page first (03: the second model check replaces the 1, "Mark VI available") */
+                    const int up=OUTPOST_RELEASE ? oa_armour_up(earned_before,outpost.earned,1) : -1;
+                    if(up>=0) { menu.au_old=(int)oa_shown_tier(oa_tier_for(earned_before),1); menu.au_new=up; menu.page=PAGE_OP_ARMOUR_UP; }
+                }
             } else if(action==7) {   /* CREDITS (src/credits.h): the roll with its music at the music setting, then the main menu */
                 if(keep_audio) level_outpost_intro(&menu.video,menu.music_enabled?menu.music_volume*255/10:0,"DBG",menu.debug_info==2);   /* DEBUG INFO on and god mode on: the OUTPOST opening instead (no creation screen exists yet; male, VERBOSE: female) */
                 else level_credits(&menu.video,menu.music_enabled?menu.music_volume*255/10:0);
@@ -354,7 +376,7 @@ int main(int argc, char **argv) {
             }
             }
             menu.ff_sides = level_firefight_sides();   /* the disc may have been swapped by the level just left */
-            for (int s = 0; s < MENU_FF_SIDES; s++) menu.ff_arenas[s] = level_firefight_arenas(s);
+            ff_arenas_refresh(&menu);
             menu.previous=~0u;menu.direction=0; /* Release START/B before a new menu action. */
             /* The title overlay needs its VRAM texture before scene_render(). */
             if (title_buffers_init() < 0 || scene_init() < 0) {

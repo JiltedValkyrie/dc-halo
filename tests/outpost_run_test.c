@@ -1,0 +1,66 @@
+/* Host test of src/outpost_run.h and src/outpost_team.h (OUTPOST): what a run earns, what a first clear unlocks, the team's seats into the match's slots.
+ * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/sh4zam/include tests/outpost_run_test.c */
+#include <stdio.h>
+#include "outpost_run.h"
+#include "outpost_team.h"
+
+static int failures;
+#define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
+
+int main(void) {
+    ops_t o;
+    orun_result_t r;
+    /* SUPPLY */
+    CHECK(orun_supply(1234, 0, 0, 0) == 12 && orun_supply(20000, 1, 3, 1) == 200 + 10 + 6 + 25 && orun_supply(99, 0, 0, 0) == 0);
+    /* a lost run: supply and earned, runs of the bots in the seats, nothing unlocked */
+    ops_default(&o);
+    orun_award(&o, 1234, 3, 0, 0, 0, 0, &r);
+    CHECK(r.supply == 12 && o.supply == 12 && o.earned == 12 && r.unlocked == -1 && o.bot[0].runs == 1 && o.tier == OA_VOLUNTEER);
+    /* a first clear of LANDFALL on FLOOD unlocks KILN (roster id 2 = row 1) */
+    ops_default(&o);
+    orun_award(&o, 20000, 10, 1, 0, 1, opr_contract(OPR_ARENA_LANDFALL, OPR_SIDE_FLOOD), &r);
+    CHECK(r.supply == 235 && r.unlocked == 1 && o.bot[1].state == OPS_BOT_UNLOCKED && !r.base_opened && o.tier == OA_MARK_V && r.earned_before == 0);
+    CHECK(oa_armour_up(r.earned_before, o.earned, 1) == OA_MARK_V && oa_armour_up(o.earned, o.earned, 1) == -1);
+    /* not a first clear: no unlock */
+    orun_award(&o, 20000, 10, 1, 0, 0, opr_contract(OPR_ARENA_LANDFALL, OPR_SIDE_FLOOD), &r);
+    CHECK(r.supply == 210 && r.unlocked == -1);
+    /* the KESTREL YARD third slot opens the BASE, the PURGATORY third a facility slot, TERMINUS the reward (row 20) */
+    ops_default(&o);
+    orun_award(&o, 0, 10, 1, 0, 1, opr_contract(OPR_ARENA_KESTREL_YARD, OPR_SIDE_FORERUNNER), &r);
+    CHECK(r.base_opened && r.unlocked == -1);
+    orun_award(&o, 0, 10, 1, 0, 1, opr_contract(OPR_ARENA_PURGATORY, OPR_SIDE_FORERUNNER), &r);
+    CHECK(r.upgrade_slot && r.unlocked == -1);
+    orun_award(&o, 0, 10, 1, 0, 1, opr_contract(OPR_ARENA_TERMINUS, OPR_SIDE_COVENANT), &r);
+    CHECK(r.unlocked == OPS_ROSTER_REWARD && o.bot[OPS_ROSTER_REWARD].state == OPS_BOT_UNLOCKED);
+    /* every contract's unlock is the roster table's, once each */
+    int seen[OPS_ROSTER] = { 0 };
+    for (unsigned c = 0; c < OPS_CONTRACTS; c++) { const unsigned u = opr_unlock_of(c); if (u >= 1 && u <= OPS_ROSTER) seen[u - 1]++; }
+    for (int i = 1; i < OPS_ROSTER; i++) CHECK(seen[i] == (i == OPS_ROSTER_REWARD ? 3 : 1));   /* the reward from the three TERMINUS slots */
+    /* a run that never reached wave 1, a huge score, the caps */
+    ops_default(&o);
+    orun_award(&o, 99999, 0, 0, 0, 0, 0, &r);
+    CHECK(r.supply == 0 && o.supply == 0 && o.earned == 0);
+    orun_award(&o, 0xFFFFFFF0u, 10, 1, 65535, 0, 0, &r);
+    CHECK(o.supply == OPS_SUPPLY_MAX && o.earned <= OPS_EARNED_MAX && o.tier == OA_MARK_VI);
+
+    /* the team: recruited bots in seats, packed to the front; an unrecruited or empty seat is skipped; the cap follows */
+    ops_default(&o);
+    CHECK(ot_apply(&o) == 1 && !strcmp(ffa_name(1), "REEF") && ffa_slot_id[0] == 0 && ffa_team_cap == 1 && ffa_slot_argb[0] == 0xff4f8cffu);
+    CHECK(ffa_slot_callsign[1] == NULL && !strcmp(ffa_name(2), "KILN"));   /* a seat nobody holds keeps today's name */
+    ops_bot_unlock(&o, 5); ops_bot_recruit(&o, 5);   /* TORQUE */
+    ops_slot_clear(&o, 0);
+    ops_slot_assign(&o, 2, 5);
+    CHECK(ot_apply(&o) == 1 && !strcmp(ffa_name(1), "TORQUE") && ffa_slot_id[0] == 5 && ffa_team_cap == 1);
+    CHECK(ffa_slot_argb[0] == 0 && ffa_argb(1) == 0xff4f8cffu);   /* a seeded recruit takes its body's colour at the squad prepare (level.c), until then the slot's */
+    ffa_slot_argb[0] = 0xff112233u;
+    CHECK(ffa_argb(1) == 0xff112233u && ffa_argb(2) == 0xffe05050u && ffa_argb(0) == 0xff6b7a3cu);
+    ops_slot_assign(&o, 0, 0);
+    CHECK(ot_apply(&o) == 2 && !strcmp(ffa_name(1), "REEF") && !strcmp(ffa_name(2), "TORQUE") && ffa_team_cap == 2);
+    o.bot[5].state = OPS_BOT_UNLOCKED;   /* a bot that is not recruited cannot fly */
+    CHECK(ot_apply(&o) == 1);
+    ot_clear();
+    CHECK(ffa_team_cap == -1 && !strcmp(ffa_name(1), "REEF") && !strcmp(ffa_name(2), "KILN") && !strcmp(ffa_name(3), "QUILL") && ffa_argb(3) == 0xfff0f0f0u && !strcmp(ffa_name(0), "YOU"));
+    if (failures) { printf("outpost_run_test: %d failures\n", failures); return 1; }
+    printf("outpost_run_test: ok\n");
+    return 0;
+}

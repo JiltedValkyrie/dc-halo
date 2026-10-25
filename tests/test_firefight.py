@@ -359,7 +359,7 @@ class FirefightPins(unittest.TestCase):
         level = read("src/level.c")
         victory = level[level.index("    if (events & FF_EV_VICTORY) {"):][:400]
         self.assertIn("firefight_mission_clear();", victory)
-        record = level[level.index("static void firefight_record_run(void) {"):][:300]
+        record = level[level.index("static void firefight_record_run(void) {"):][:1800]
         self.assertIn("firefight_mission_record();", record)
         for needle in ("ff.mission = (int8_t)(OUTPOST_RELEASE ? opm_of_pick(run_pick) : -1);",
                        "if (ff.mission >= 0 && !opm_open(outpost.contracts, (unsigned)ff.mission)) ff.mission = -1;",

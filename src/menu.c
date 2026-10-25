@@ -2,6 +2,8 @@
 #include "menu.h"
 #include "firefight_players.h"   /* PLAYERS: ffa_players_from_flags */
 #include "outpost_profile.h"    /* OUTPOST: the YOU page's picklists */
+#include "outpost_roster_data.h"  /* OUTPOST: the ROSTER page */
+#include "outpost_base.h"         /* ... BARRACKS caps the recruits */
 #include "campaign.h"
 #include <stdio.h>
 #include <string.h>
@@ -548,6 +550,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->page == PAGE_PAUSE) { m->launch_level=2; return MENU_ACCEPT; }
         if (m->page == PAGE_MAIN && m->campaign_active) { m->page=PAGE_PAUSE; return MENU_BACK; }
         if (m->page == PAGE_OP_YOU && !(m->op.flags & OPS_F_PROFILE)) { m->op.flags |= OPS_F_PROFILE; m->op_dirty = 1; }   /* seen once: the first visit does not ask again */
+        if (m->page == PAGE_OP_ARMOUR_UP) { m->page = PAGE_FIREFIGHT; return MENU_BACK; }   /* B or A: on to the MISSIONS page, as after any run */
+        if (m->page == PAGE_OP_ROSTER) { m->page = PAGE_OUTPOST; return MENU_BACK; }
         if (m->page == PAGE_OP_YOU || m->page == PAGE_OP_INTERESTS) { m->page = m->page == PAGE_OP_YOU ? PAGE_OUTPOST : PAGE_OP_YOU; return MENU_BACK; }
         m->page = m->page == PAGE_MAIN ? PAGE_TITLE : (m->page == PAGE_GUIDE || m->page == PAGE_REMAP) ? PAGE_CONTROLS :
                   m->page == PAGE_VMU ? PAGE_SETTINGS : (m->page == PAGE_FF_SCORES || m->page == PAGE_FF_CODEX) ? (m->page == PAGE_FF_CODEX && m->op_codex_hub ? PAGE_OUTPOST : PAGE_FIREFIGHT) :
@@ -662,9 +666,38 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (movement & (INPUT_UP|INPUT_DOWN)) { m->op_row = (m->op_row + ((movement & INPUT_DOWN) ? 1 : OP_ROWS - 1)) % OP_ROWS; return MENU_MOVE; }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         if (m->op_row == OP_ROW_MISSIONS) { m->page = PAGE_FIREFIGHT; m->ff_row = 0; return MENU_ACCEPT; }
+        if (m->op_row == OP_ROW_ROSTER) { m->page = PAGE_OP_ROSTER; m->rost_row = 0; return MENU_ACCEPT; }
         if (m->op_row == OP_ROW_YOU) { m->page = PAGE_OP_YOU; m->you_row = 0; m->you_edit = 0; return MENU_ACCEPT; }
         if (m->op_row == OP_ROW_CODEX) { m->page = PAGE_FF_CODEX; m->op_codex_hub = 1; m->ff_codex_row = 0; m->ff_codex_scroll = 0; return MENU_ACCEPT; }
         return MENU_SILENT;
+    }
+    if (m->page == PAGE_OP_ARMOUR_UP) {   /* ARMOUR UP: A continues (B too, above) */
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        m->page = PAGE_FIREFIGHT;
+        return MENU_ACCEPT;
+    }
+    if (m->page == PAGE_OP_ROSTER) {   /* ROSTER (docs/plans/OUTPOST.md O2): UP / DOWN pick a person; A recruits an unlocked one, then walks a recruited one through team slot 1, 2, 3 and out; B goes back (above) */
+        m->rost_row = clamp(m->rost_row, 0, OPS_ROSTER - 1);
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->rost_row = (m->rost_row + ((movement & INPUT_DOWN) ? 1 : OPS_ROSTER - 1)) % OPS_ROSTER; return MENU_MOVE; }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        const unsigned id = (unsigned)m->rost_row;
+        if (m->op.bot[id].state == OPS_BOT_UNLOCKED) {   /* recruiting is free; BARRACKS caps how many are kept at once */
+            if (!obase_can_recruit(m->op.base, ops_recruited(&m->op)) || !ops_bot_recruit(&m->op, id)) return MENU_SILENT;
+            for (unsigned s = 0; s < OPS_SLOTS; s++) if (m->op.slot[s] == OPS_SLOT_NONE) { ops_slot_assign(&m->op, s, id); break; }   /* into the first empty seat */
+            m->op_dirty = 1;
+            return MENU_ACCEPT;
+        }
+        if (m->op.bot[id].state != OPS_BOT_RECRUITED) return MENU_SILENT;
+        const int at = ops_slot_of(&m->op, id);
+        if (at < 0) {   /* in no seat: the first empty one, else seat 1 (the one there goes out) */
+            unsigned s = 0;
+            while (s < OPS_SLOTS - 1u && m->op.slot[s] != OPS_SLOT_NONE) s++;
+            if (m->op.slot[s] != OPS_SLOT_NONE) s = 0;
+            ops_slot_assign(&m->op, s, id);
+        } else if (at + 1 < OPS_SLOTS) ops_slot_assign(&m->op, (unsigned)at + 1u, id);   /* the next seat (a bot there swaps out) */
+        else ops_slot_clear(&m->op, (unsigned)at);   /* after the last seat: out of the team, still recruited */
+        m->op_dirty = 1;
+        return MENU_ACCEPT;
     }
     if (m->page == PAGE_OP_YOU) {   /* your Spartan (docs/plans/OUTPOST.md O4): UP / DOWN pick a row, LEFT / RIGHT change it, A edits the TAG / opens INTERESTS / finishes, B goes back (above) */
         m->you_row = clamp(m->you_row, 0, YOU_ROWS - 1);

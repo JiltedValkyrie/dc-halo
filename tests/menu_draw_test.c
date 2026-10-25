@@ -62,7 +62,7 @@ int main(int argc, char **argv) {
     /* every page, every row of the page */
     static const struct { menu_page_t page; int rows; } pages[] = {
         { PAGE_TITLE, 1 }, { PAGE_MAIN, MAIN_ROWS }, { PAGE_SETTINGS, SETTINGS_ROWS }, { PAGE_CONTROLS, CONTROLS_ROWS }, { PAGE_VMU, VMU_ROWS },
-        { PAGE_PAUSE, 5 }, { PAGE_CAMPAIGN, 7 }, { PAGE_VIDEO_CONFIRM, 1 }, { PAGE_HELP, 1 }, { PAGE_GUIDE, 1 }, { PAGE_SCHEME_ASK, CONTROLS_SCHEMES }, { PAGE_SCHEME_WARN, 2 }, { PAGE_FIREFIGHT, MENU_FF_ROWS }, { PAGE_DISCOG, DISCOG_TRACKS }, { PAGE_FF_CODEX, FFB_BOTS }, { PAGE_FF_SCORES, 10 }, { PAGE_OUTPOST, OP_ROWS }, { PAGE_OP_YOU, YOU_ROWS }, { PAGE_OP_INTERESTS, OPS_INTEREST_BITS },
+        { PAGE_PAUSE, 5 }, { PAGE_CAMPAIGN, 7 }, { PAGE_VIDEO_CONFIRM, 1 }, { PAGE_HELP, 1 }, { PAGE_GUIDE, 1 }, { PAGE_SCHEME_ASK, CONTROLS_SCHEMES }, { PAGE_SCHEME_WARN, 2 }, { PAGE_FIREFIGHT, MENU_FF_ROWS }, { PAGE_DISCOG, DISCOG_TRACKS }, { PAGE_FF_CODEX, FFB_BOTS }, { PAGE_FF_SCORES, 10 }, { PAGE_OUTPOST, OP_ROWS }, { PAGE_OP_YOU, YOU_ROWS }, { PAGE_OP_INTERESTS, OPS_INTEREST_BITS }, { PAGE_OP_ROSTER, OPS_ROSTER }, { PAGE_OP_ARMOUR_UP, 3 },
     };
     for (unsigned p = 0; p < sizeof(pages) / sizeof(pages[0]); p++)
         for (int row = 0; row < pages[p].rows; row++)
@@ -79,6 +79,8 @@ int main(int argc, char **argv) {
                 m.ff_arenas[0] = 0x33u; m.ff_arenas[1] = 0x0Fu;   /* the ARENA card with four chips: c40's ICEFALL, WHITEOUT; b30's LANDFALL, HIGH GROUND (the longest name) */
                 if (variant & 2) m.ff_arena = (variant & 1) ? 3 : 5;
                 for (int q = 0; q < 10; q++) m.ff_table.e[q].side = (uint8_t)((m.ff_table.e[q].side & 15u) | (unsigned)(q % MENU_FF_ARENAS) << 4);   /* every arena's name in a HIGH SCORES note */
+                m.rost_row = row; m.au_old = row % 2; m.au_new = row % 2 + 1; m.op.earned = (uint32_t)(row * 400);
+                for (int q = 0; q < OPS_ROSTER; q++) { m.op.bot[q].state = (uint8_t)((q + variant) % 3); m.op.bot[q].affinity = (uint8_t)(q * 5); }
                 m.op_row = row; m.you_row = row; m.int_row = row; m.you_edit = variant & 1; m.you_pos = variant % OPS_TAG_LEN;   /* OUTPOST: the hub, your Spartan (the tag being edited), the interests */
                 memcpy(m.op.tag, variant == 3 ? "WWW" : "A0Z", 3); m.op.colour = (uint8_t)(variant * 85); m.op.gender = (uint8_t)(variant & 1); m.op.flags = (uint8_t)(variant & 1 ? OPS_F_ROMANCE : 0);
                 m.op.interests = (uint16_t)(variant == 0 ? 0 : variant == 1 ? 0x8001 : 0xE000); m.op.contracts = variant == 3 ? 0xFFFFFFu : 0;

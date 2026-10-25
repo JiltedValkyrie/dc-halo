@@ -182,6 +182,30 @@ int main(void) {
         if (OUTPOST_RELEASE) {   /* OUTPOST: the hub first; CODEX from it goes back to it, MISSIONS is the FIREFIGHT page */
             assert(m.page == PAGE_OUTPOST && m.op_row == OP_ROW_MISSIONS && m.launch_level == 0);
             tap(&m, INPUT_DOWN);
+            assert(m.op_row == OP_ROW_ROSTER);
+            {   /* ROSTER: REEF is recruited in seat 1; A walks a recruited bot through seats 1, 2, 3 and out; an unlocked bot is recruited into the first empty seat; a locked one does nothing; BARRACKS caps the recruits */
+                assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_ROSTER && m.rost_row == 0);
+                assert(m.op.slot[0] == 0 && m.op.slot[1] == OPS_SLOT_NONE);
+                tap(&m, INPUT_ACCEPT); assert(m.op.slot[0] == OPS_SLOT_NONE && m.op.slot[1] == 0 && m.op_dirty);
+                tap(&m, INPUT_ACCEPT); assert(m.op.slot[1] == OPS_SLOT_NONE && m.op.slot[2] == 0);
+                tap(&m, INPUT_ACCEPT); assert(m.op.slot[2] == OPS_SLOT_NONE && ops_slot_of(&m.op, 0) < 0 && m.op.bot[0].state == OPS_BOT_RECRUITED);   /* out of the team, still recruited */
+                tap(&m, INPUT_ACCEPT); assert(m.op.slot[0] == 0);                                                                               /* in again: the first empty seat */
+                tap(&m, INPUT_DOWN);
+                assert(m.rost_row == 1 && tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.op.bot[1].state == OPS_BOT_LOCKED);   /* KILN is still locked */
+                ops_bot_unlock(&m.op, 1);
+                assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.op.bot[1].state == OPS_BOT_RECRUITED && m.op.slot[1] == 1);
+                for (unsigned id = 2; id < 7; id++) { ops_bot_unlock(&m.op, id); ops_bot_recruit(&m.op, id); }   /* seven recruited: BARRACKS 0 keeps six */
+                ops_bot_unlock(&m.op, 7);
+                m.rost_row = 7;
+                assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.op.bot[7].state == OPS_BOT_UNLOCKED);
+                m.op.base[OPS_FAC_BARRACKS] = 1;
+                assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.op.bot[7].state == OPS_BOT_RECRUITED);
+                tap(&m, INPUT_UP);
+                m.rost_row = 0; tap(&m, INPUT_UP); assert(m.rost_row == OPS_ROSTER - 1);   /* wraps */
+                tap(&m, INPUT_BACK);
+                assert(m.page == PAGE_OUTPOST && m.op_row == OP_ROW_ROSTER);
+            }
+            tap(&m, INPUT_DOWN);
             assert(m.op_row == OP_ROW_YOU);
             tap(&m, INPUT_DOWN);
             assert(m.op_row == OP_ROW_CODEX);
@@ -193,6 +217,7 @@ int main(void) {
             assert(m.op_row == OP_ROW_MISSIONS);   /* wraps */
             tap(&m, INPUT_UP);
             assert(m.op_row == OP_ROW_CODEX);
+            tap(&m, INPUT_UP);
             tap(&m, INPUT_UP);
             tap(&m, INPUT_UP);
             assert(m.op_row == OP_ROW_MISSIONS);

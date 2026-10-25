@@ -18,6 +18,7 @@
 #include "grenade_throw.h"
 #include "firefight_mix.h"      /* FIREFIGHT's wave composer: each unit's kind and weapon by the wave (the director keeps the count and the timing) */      /* the player's grenade throw: wind-up, the hand at frame 2, the release at the clip's key frame (OpenCE units.c) */       /* FIREFIGHT's third person: the camera spring, the aim through the reticle, the legs */
 #include "outpost_intro.h"   /* the OUTPOST opening and its reader (level_outpost_intro) */
+#include "outpost_run.h"     /* OUTPOST: what a finished run earns, and what a first clear unlocks (orun_award) */
 #include "firefight_tags.h"   /* name tags and typing dots over the allies (firefight_tags_draw) */
 #include "ff_pickup_tags.h"   /* icons and names over the pickups, the legend (firefight_pickup_tags_draw, the overlay's ITEMS tab) */
 #include "firefight_wavehud.h"   /* the always-on WAVE plate and the last enemies' markers (firefight_wave_plate_draw) */
@@ -18406,6 +18407,20 @@ static void firefight_mission_record(void) {
     if (outpost_store() < 0) printf("OUTPOST: no VMU, the progress stays in this session\n");
 }
 
+/* OUTPOST O2 (d2, Halo: DCE DEPARTURE; outpost_run.h): the end of a run pays SUPPLY and EARNED (score / 100, +10 for the wave 10 clear, +25 for a contract's first clear) and the first clear unlocks what the roster table says
+ * (a bot, the BASE, a facility slot). Called once per run from firefight_record_run, before firefight_mission_record writes HALOPOST; main.c shows ARMOUR UP when EARNED crossed a tier. */
+static void firefight_outpost_award(uint32_t score, int won) {
+#if OUTPOST_RELEASE
+    orun_result_t r;
+    const unsigned contract = ff.mission >= 0 ? opr_contract((unsigned)ff.mission, (unsigned)ff.side) : 0u;
+    orun_award(&outpost, score, (unsigned)ff.dir.wave, won, 0u, ff.mission >= 0 && ff.mission_first, contract, &r);
+    printf("OUTPOST RUN: +%lu SUPPLY (balance %lu, earned %lu)%s%s%s\n", (unsigned long)r.supply, (unsigned long)outpost.supply, (unsigned long)outpost.earned,
+           r.unlocked >= 0 ? ", unlocked " : "", r.unlocked >= 0 ? opr_rows[r.unlocked].callsign : "", r.base_opened ? ", the BASE is open" : r.upgrade_slot ? ", a facility upgrade slot" : "");
+#else
+    (void)score; (void)won;
+#endif
+}
+
 static void firefight_wave_end(int wave, int by_timer) {
     const float health = (gameplay.player.health + gameplay.player.shield) * 0.5f;
     unsigned callouts = 0;
@@ -18443,7 +18458,6 @@ static ffr_table_t *ff_record_to;
 static void firefight_record_run(void) {
     if (ff.recorded || !ff_record_to || ff.dir.wave < 1 || ff_range.on) return;   /* O9: the SHOOTING RANGE keeps no record */
     ff.recorded = 1;
-    firefight_mission_record();   /* O6: HALOPOST, once per run like the record */
     int score = ff.score;
     if (!ff.over && ff.dir.state != FF_DIR_VICTORY) score += ff_open_wave_score(ff.dir.wave, (gameplay.player.health + gameplay.player.shield) * 0.5f);
     ffr_entry_t e;
@@ -18459,6 +18473,8 @@ static void firefight_record_run(void) {
     for (unsigned k = 0; k < WPN_TYPES && k < FFR_WEAPONS; k++) e.shots[k] = (uint16_t)(ff.shots[k] > 65535u ? 65535u : ff.shots[k]);
     const int rank = ffr_insert(ff_record_to, &e);
     ff.rep.rank = rank;   /* the report's NEW HIGH SCORE marker */
+    firefight_outpost_award(e.score, e.won);   /* OUTPOST: SUPPLY, EARNED, a first clear's unlock, before the file is written */
+    firefight_mission_record();   /* O6: HALOPOST, once per run like the record */
     printf("FIREFIGHT RECORD: score %lu wave %u, %u kills, %u s: %s\n", (unsigned long)e.score, (unsigned)e.wave, (unsigned)e.kills, (unsigned)e.seconds,
            rank >= 0 ? "on the list" : "not on the list");
 }
@@ -24467,6 +24483,8 @@ static void alt_chief_prepare(void) {
  * companion's are those of its fixed body and any other callsign is a male Spartan. */
 static void ff_slot_kind(unsigned slot, const char *callsign, uint8_t *spartan, uint8_t *female) {
     (void)slot;
+    for (unsigned r = 0; r < OPR_COUNT; r++)   /* OUTPOST: the roster row of the slot's callsign (d2's slot -> roster id: ffa_name answers from the team) */
+        if (!strcmp(opr_rows[r].callsign, callsign)) { *spartan = (uint8_t)(opr_rows[r].kind == OPR_KIND_SP); *female = (uint8_t)(opr_rows[r].gender == OPR_GENDER_F); return; }
     const int c = ob_companion_index(callsign);
     const int cls = c >= 0 ? ob_bodies[ob_companions[c].body].cls : OB_CLASS_SPARTAN_M;
     *spartan = (uint8_t)(cls == OB_CLASS_SPARTAN_M || cls == OB_CLASS_SPARTAN_F);
@@ -24483,6 +24501,7 @@ static void ff_squad_prepare(void) {
         ff_slot_kind(k + 1u, names[k], &spartan[k], &female[k]);
     }
     ob_squad_slots(names, spartan, female, FFA_BOTS, ff_slot);
+    for (unsigned k = 0; k < FFA_BOTS; k++) if (ffa_slot_callsign[k]) ffa_slot_argb[k] = ff_slot[k].argb;   /* the chat, the tags and the minimap wear the colour the body does */
     const unsigned bots = ff_match_bots < 0 ? 0u : ff_match_bots > FFA_BOTS ? FFA_BOTS : (unsigned)ff_match_bots;
     ff_cc_rows = ob_rows_mask(ff_slot, bots);
     if (ff_player_cc_row < 64u) ff_cc_rows |= (uint64_t)1u << ff_player_cc_row;
@@ -26353,6 +26372,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     if (host < 0) { printf("FIREFIGHT: no host map for %s on this disc\n", ff_side_names[side]); return -1; }
     ff_fps60 = !(record && (record->flags & FFR_FLAG_FPS30));
     ff_match_humans = 1; ff_match_bots = (int)ffa_bots_for(ffa_players_from_flags(record ? record->flags : 0u));   /* PLAYERS (HALOFIRE flags; default 2: you and REEF) */
+    if (ffa_team_cap >= 0 && ff_match_bots > ffa_team_cap) ff_match_bots = ffa_team_cap;   /* OUTPOST: no more bots than the team has (outpost_team.h) */
     printf("FIREFIGHT enter: %s in %s on %s%s%s, FRAME RATE %s, %lu KB RAM free, %lu KB VRAM free\n", ff_side_names[side], ff_arenas[arena].name, map_info((unsigned)host)->id, host_folder ? " from /cd/" : "", host_folder ? host_folder : "", ff_fps60 ? "60 (PERFORMANCE)" : "30 (saved video)",
            (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
     /* FRAME RATE 60: the run's video set is video_firefight_profile (menu.c), in memory only. pause_menu is main.c's menu: its video is what the pause VIDEO page
