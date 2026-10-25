@@ -103,8 +103,12 @@ Compatible second stick needs adapter exposing Maple second-stick axes.
 
 MAIN MENU > FIREFIGHT (README "FIREFIGHT"; a Halo: DCE extra, DEPARTURE, not in OpenCE). The game controls are the campaign's own, the scheme you chose
 (move, look, fire, reload / pick up and swap, melee, grenade, zoom, crouch, jump, switch weapon). Walking into a weapon takes it; the swap prompt and
-the hold-to-swap rule are the campaign's. START opens the pause menu: RESUME, SETTINGS, DEBUG INFO, QUIT TO TITLE (QUIT leaves FIREFIGHT to the main
-menu; nothing is saved). The barrier at 18 wu stops you and glows blue near it. No new button in the game.
+the hold-to-swap rule are the campaign's. START does NOT pause FIREFIGHT (Halo: DCE DEPARTURE from OpenCE's solo pause, ui_widget.c:3809-3819 game_time_set_paused; FIREFIGHT
+follows OpenCE's multiplayer pause, whose widgets pause nothing and zero only that player's input, player_control.c:606-621 / 655-659): it opens an overlay over the running game
+(`src/firefight_overlay.h`, level.c `firefight_overlay_*`). While it is open the Chief gets no input (he stands still and can be hurt or downed); the world, the enemies, the bots, the
+waves, the music and the clocks go on. L / R: the tabs CONTROLS, CHAT LOG, WAVE, CARNAGE; UP / DOWN scroll the chat log; LEFT / RIGHT and A: RESUME, SETTINGS (the pause menu's
+settings pages over the running game; nothing is written to the VMU during the run, main.c saves a changed setting on the main menu), QUIT RUN (the run is recorded, then the
+FIREFIGHT page); B or START closes it. There is no RESTART CHECKPOINT in FIREFIGHT. Not over the CARNAGE REPORT (it has the pad). The barrier at 18 wu stops you and glows blue near it. No new button in the game.
 The start page (MAIN MENU > FIREFIGHT): UP / DOWN between FIGHT, ARENA, FRAME RATE, START and HIGH SCORES, LEFT / RIGHT on FIGHT pick FLOOD or COVENANT among the sides the disc can host (FLOOD on the Maw on both discs: disc 1 has a FIREFIGHT-only copy of its data, `ffmaw`; COVENANT on the Maw on disc 2, on the Silent Cartographer on disc 1), on ARENA PURGATORY or TERMINUS,
 on FRAME RATE 60 or 30 (60, the default: that run on the PERFORMANCE preset and UNCAPPED, for that run only; 30: your saved video settings; kept in HALOFIRE byte 5, not HALOCFG), A on START begins,
 B goes back; the last row, HIGH SCORES, opens the best sixteen runs, each with its players as 1H 1B (UP / DOWN walk them, B goes back). The CODEX row (the last of the page) opens the bots' profiles: UP / DOWN pick REEF, KILN or QUILL, LEFT / RIGHT scroll the card a line (L / R, or Q / E, a page), B goes back to the page.

@@ -13,6 +13,9 @@
 #include "texcap.h"
 #include "menu_sink_hud.h"   /* mw_text_fit through the HUD quads (gallery_row_draw) */
 #include "firefight_report.h"   /* the CARNAGE REPORT: counters and the end of run screen */
+#include "firefight_overlay.h"  /* FIREFIGHT's pause overlay: START opens it over the running game */
+#include "firefight_chat.h"     /* ... its CHAT LOG tab (83's chat lines) */
+#include "firefight_allies.h"   /* ... its WAVE tab (the bots and their states) */
 #include "vmu_bio.h"
 #include "gallery_bios.h"   /* the VMU bios (vmu_bio_set) */
 #include "frame_pace.h"
@@ -14315,6 +14318,153 @@ static uint32_t ff_fade(uint32_t rgb, float alpha) {
     return (uint32_t)(alpha * 255.0f) << 24 | (rgb & 0xffffffu);
 }
 static const mw_sink_t *gallery_mw(void);   /* the menus' widgets through the HUD quads (defined with the viewer) */
+/* FIREFIGHT's pause overlay (src/firefight_overlay.h; Halo: DCE DEPARTURE from OpenCE's solo pause, which stops the game: ui_widget.c:3809-3819 game_time_set_paused). FIREFIGHT is
+ * OpenCE's multiplayer case: its pause widgets pause nothing and only the menu's player gets no input (game/player_control.c:606-621 player_control_port_menu_has_controller,
+ * :655-659 csmemset). START toggles it (level_view); while it is open level_view zeroes the player's controls_out_t and keeps the frame going: gameplay, AI, the director, the
+ * bots, the music, the HUD clock. None of resident_pause runs here: no pause_active, no silenced sound, no pvr_wait_ready / render_drain / texture free, no settings_save. */
+static ffo_t ff_overlay;
+/* The other FIREFIGHT pieces the tabs read, once they are in the level: d2's allies (ff_allies), 83's chat (level_firefight_chat) and live report (level_firefight_report_now).
+ * NULL / 0 until those hooks land: the tabs then say there is nothing to show. */
+static const ffa_t *ff_overlay_allies(void) { return NULL; }
+static const ffc_t *ff_overlay_chat(void) { return NULL; }
+static int ff_overlay_report(ffrep_t *out) { (void)out; return 0; }
+#define FFO_CHAT_SHOWN 14
+static int ff_overlay_lines(int *shown) {   /* the scrolled list of the open tab: lines, and how many fit */
+    *shown = FFO_CHAT_SHOWN;
+    if (ff_overlay.tab == FFO_TAB_CHAT) { const ffc_t *c = ff_overlay_chat(); return c ? ffc_log_count(c) : 0; }
+    return 0;
+}
+/* The settings pages close: their video and sound changes apply as the pause menu's resume applies them, without its stalls (a bump or detail map switched off stops drawing; its textures
+ * stay until the run ends). HALOCFG is not written here: the dirty flag stays for main.c's main menu (level_firefight restores the saved video set first when FRAME RATE 60 holds it). */
+static void firefight_overlay_settings_done(void) {
+    pause_menu->launch_level = 0;
+    ff_overlay.settings = 0;
+    ff_overlay.previous = ~0u;
+    video_apply_options(&pause_menu->video);
+    shadow_proxy_sync();
+    dialogue_set_volumes(255, pause_menu->music_enabled ? pause_menu->music_volume * 255 / 10 : 0);
+}
+/* START: open, or close (the settings pages too). Not over the CARNAGE REPORT and the screens on it: they hold the pad (ff.report_on). */
+static void firefight_overlay_start(void) {
+    if (ff.report_on) return;
+    if (!ff_overlay.open) { ffo_open(&ff_overlay); return; }
+    if (ff_overlay.settings) firefight_overlay_settings_done();
+    ffo_close(&ff_overlay);
+}
+/* Once a frame while open: the menu input. 1: QUIT RUN (the run leaves as the pause menu's QUIT did: recorded, then the FIREFIGHT page); 2: the settings pages closed (level_view
+ * re-reads the look speed); 0 otherwise. */
+static int firefight_overlay_frame(void) {
+    if (ff.report_on) { if (ff_overlay.settings) firefight_overlay_settings_done(); ffo_close(&ff_overlay); return 0; }   /* the run ended under it: the report takes the pad */
+    int have_input = 0;
+    unsigned input = controls_dc_menu_input(&have_input);
+    if (ff_overlay.settings) {   /* the pause menu's pages, over the running game */
+        controls_dc_service_capture(pause_menu, &input);
+        menu_update(pause_menu, input, timer_ms_gettime64());
+        if (pause_menu->launch_level == 8) { menu_save_failed(pause_menu, "No save in FIREFIGHT: XTREME applies from the main menu."); pause_menu->previous = ~0u; }
+        level_set_god_mode(pause_menu->god_mode);
+        show_stats = pause_menu->debug_info;
+        if (pause_menu->page == PAGE_PAUSE || pause_menu->page == PAGE_CAMPAIGN || pause_menu->launch_level) { firefight_overlay_settings_done(); return 2; }
+        return 0;
+    }
+    int shown;
+    const int lines = ff_overlay_lines(&shown);
+    switch (ffo_input(&ff_overlay, input, lines, shown)) {
+    case FFO_ACT_RESUME: ffo_close(&ff_overlay); break;
+    case FFO_ACT_QUIT: ffo_close(&ff_overlay); return 1;
+    case FFO_ACT_SETTINGS:   /* the pause menu's SETTINGS row: its main page, B comes back here */
+        pause_menu->page = PAGE_MAIN; pause_menu->campaign_active = 1; pause_menu->launch_level = 0;
+        pause_menu->debug_info = show_stats; pause_menu->objective[0] = 0;
+        pause_menu->previous = ~0u; pause_menu->direction = 0;
+        ff_overlay.settings = 1;
+        break;
+    default: break;
+    }
+    return 0;
+}
+static void ffo_row(const mw_sink_t *s, int x, int w, int base, const char *label, const char *value) { ffrep_row(s, x, w, base, label, value, MW_WHITE); }
+static void firefight_overlay_draw(void) {
+    if (!firefight_mode || !ff_overlay.open || !hud_text_ready()) return;
+    if (ff_overlay.settings) {   /* the pause menu's pages, the world running dimmed behind them */
+        rect(0, 0, 640, 480, 0xb0000810);
+        if (pause_draw) pause_draw(pause_menu, !controller_missing, timer_ms_gettime64());
+        return;
+    }
+    const mw_sink_t *s = gallery_mw();
+    rect(0, 0, 640, 480, 0x80000810);   /* lighter than the pause menu's dim: the fight shows through */
+    int lo, hi;
+    mw_draw_tabs(s, ffo_tab_names, FFO_TABS, ff_overlay.tab, 40, 600, 72, &lo, &hi);
+    char line[96];
+    const ff_dir_t *d = &ff.dir;
+    if (ff_overlay.tab != FFO_TAB_CARNAGE) mw_card(s, 40, 90, 560, 316);
+    if (ff_overlay.tab == FFO_TAB_CONTROLS) {   /* the live map of the scheme the player has (controls_effective_map: DUAL STICK on a one-stick pad reads as CLASSIC), as the BUTTON GUIDE lists it */
+        const controls_map_t *map = hud_controls ? hud_controls : &pause_menu->controls.maps[pause_menu->controls.scheme];
+        mw_text_fit(s, MW_FONT_SMALL, 54, 112, controls_scheme_name(pause_menu->controls.scheme), MW_MUTE, 530, 100, 80, 0);
+        const int rows = (ACT_COUNT + 1) / 2;
+        for (int a = 0; a < ACT_COUNT; a++) {
+            char binding[64];
+            controls_binding_text(map, a, binding, sizeof(binding));
+            const int x = 54 + (a / rows) * 276, base = 134 + (a % rows) * 28;
+            mw_text_fit(s, MW_FONT_SMALL, x, base, controls_action_name(a), MW_ITEM, 120, 100, 70, 0);
+            mw_text_fit(s, MW_FONT_SMALL, x + 124, base, binding, MW_VALUE, 140, 100, 70, 0);
+        }
+    } else if (ff_overlay.tab == FFO_TAB_CHAT) {   /* the last lines, oldest at the top; UP / DOWN scroll back */
+        const ffc_t *c = ff_overlay_chat();
+        const int count = c ? ffc_log_count(c) : 0;
+        if (!count) mw_text_fit(s, MW_FONT_SMALL, 54, 120, "No messages yet.", MW_MUTE, 530, 100, 80, 0);
+        const int first = count > FFO_CHAT_SHOWN ? count - FFO_CHAT_SHOWN - ff_overlay.scroll : 0;
+        for (int i = 0; i < FFO_CHAT_SHOWN && first + i < count; i++) {
+            int who = 0;
+            const char *text = "";
+            if (first + i < 0 || !ffc_log_get(c, first + i, &who, &text)) continue;
+            const int base = 120 + i * 20;
+            mw_text_fit(s, MW_FONT_SMALL, 54, base, ffc_who_name(who), ffc_who_argb(who), 90, 100, 70, 0);
+            mw_text_fit(s, MW_FONT_SMALL, 150, base, text, MW_BODY, 436, 100, 70, 0);
+        }
+    } else if (ff_overlay.tab == FFO_TAB_WAVE) {
+        const int lx = 40, rx = 325, w = 275;
+        if (d->state == FF_DIR_PRE) snprintf(line, sizeof(line), "BEFORE WAVE 1");
+        else snprintf(line, sizeof(line), "%d%s%s", d->wave, ff_dir_is_mayhem(d) ? "  MAYHEM" : "", d->endless ? "  ENDLESS" : "");
+        ffo_row(s, lx, w, 116, "WAVE", line);
+        snprintf(line, sizeof(line), "%u / %u", ff.live, ff_dir_live_cap(d));
+        ffo_row(s, lx, w, 140, "ENEMIES ALIVE", line);
+        const float next = ffo_next_wave_s(d->state == FF_DIR_PRE, d->state == FF_DIR_BREAK, d->state == FF_DIR_WAVE, d->pre_left, d->break_left, d->wave_t, FF_WAVE_MAX_S);
+        if (next >= 0.0f) snprintf(line, sizeof(line), "%s%d s", d->state == FF_DIR_WAVE ? "AT MOST " : "", (int)(next + 0.99f)); else snprintf(line, sizeof(line), "NONE");
+        ffo_row(s, lx, w, 164, "NEXT WAVE", line);
+        const float health = (gameplay.player.health + gameplay.player.shield) * 0.5f;
+        snprintf(line, sizeof(line), "%d", ff.score + (d->wave > 0 && !ff.over ? ff_wave_score(d->wave, ff.wave.kills, health, ff.wave.style) : 0));
+        ffo_row(s, lx, w, 188, "SCORE", line);
+        snprintf(line, sizeof(line), "%u", ff.kills);
+        ffo_row(s, lx, w, 212, "KILLS", line);
+        ffrep_time_text((uint32_t)d->clock, line, sizeof(line));
+        ffo_row(s, lx, w, 236, "TIME", line);
+        ffo_row(s, rx, w, 116, "SIDE", ff_side_names[ff.side]);
+        ffo_row(s, rx, w, 140, "ARENA", ff_arenas[ff.arena].name);
+        ffo_row(s, rx, w, 164, "FRAME RATE", ff_fps60 ? "60" : "30");
+        const ffa_t *a = ff_overlay_allies();
+        int listed = 0;
+        for (int i = 0; a && i < FFA_BOTS; i++) {
+            const unsigned st = a->bot[i].state;
+            if (st == FFA_ABSENT) continue;
+            if (st == FFA_ALIVE) snprintf(line, sizeof(line), "%d / %d", (int)a->bot[i].health, (int)a->bot[i].shield);
+            else if (st == FFA_DOWNED) snprintf(line, sizeof(line), "DOWN %d s", (int)(a->bot_v[i].downed_left + 0.99f));
+            else snprintf(line, sizeof(line), "DEAD");
+            ffrep_row(s, rx, w, 200 + listed * 24, ffa_name(i + 1), line, ffa_argb(i + 1));
+            listed++;
+        }
+        if (!listed) ffo_row(s, rx, w, 200, "ALLIES", "NONE");
+    } else {   /* CARNAGE: the report of the run so far, the same layout as the end screen */
+        ffrep_t r;
+        if (ff_overlay_report(&r)) ffrep_draw(s, &r, ff_arenas[ff.arena].name, ff_side_names[ff.side], 0);
+        else { mw_card(s, 40, 90, 560, 316); mw_text_fit(s, MW_FONT_SMALL, 54, 120, "The carnage report of this run shows here as it goes.", MW_MUTE, 530, 100, 80, 0); }
+    }
+    for (int r = 0; r < FFO_ROWS; r++) {   /* the buttons */
+        const int x = 40 + r * 190;
+        if (r == ff_overlay.row) mw_selected_bar(s, x, 418, 180, 30, 0);
+        mw_text_fit(s, MW_FONT_ITEM, x + 14, 440, ffo_row_names[r], r == ff_overlay.row ? MW_WHITE : MW_ITEM, 156, MW_ITEM_SCALE, 70, 0);
+    }
+    mw_text_fit(s, MW_FONT_SMALL, 40, 468, "L / R  TABS     LEFT / RIGHT  CHOOSE     A  SELECT     B / START  BACK TO THE FIGHT", MW_MUTE, 560, 100, 70, 0);
+}
+
 static void firefight_hud(void) {
     if (!firefight_mode || !hud_text_ready()) return;
     if (ff.report_on) {   /* the CARNAGE REPORT replaces the rest of the screen: flat quads and the menus' text, no bitmap */
@@ -14442,6 +14592,7 @@ static void render_world(void) {
     if(!pause_active) {
     PROFILE_JOB(FP_FX, FX_TIMED(3, draw_weapon_effects()));
     firefight_hud();   /* FIREFIGHT: the wave, the score, the callouts */
+    firefight_overlay_draw();   /* ... and START's overlay over them: the game runs on behind it */
     if(campaign_mode && !cinema_mode) {
         /* M4: no red flash and no "YOU DIED - RETRYING" while dead (neither is in OpenCE; player_effect_update wipes the flash of the killing blow) */
         if(gameplay.player.damage_flash>0 && !gameplay.player.dead) rect(0,0,640,480,0x30ff1000);
@@ -19060,6 +19211,8 @@ resident_fallback:
         if(campaign_mode && player_input_off) {   /* players.c:4856: player_enable_input false - the player can still free-look, but nothing else */
             controls_input_off(&co);
         }
+        const int ff_overlay_was_open=ff_overlay.open;
+        if(firefight_mode && !ffo_player_input(&ff_overlay)) memset(&co,0,sizeof(co));   /* FIREFIGHT's overlay holds the pad: none of the player's input, look included (OpenCE player_control.c:655-659 csmemset) */
         pitch_sign=(look_invert_script>=0 ? look_invert_script : ctl->invert_y) ? -1.0f : 1.0f;
         look_inverted_now=pitch_sign<0.0f;
         joystick_normal_now=scheme_eff==SCHEME_DUAL_STICK || scheme_eff==SCHEME_KEY_MOUSE;
@@ -19107,7 +19260,9 @@ resident_fallback:
             }
             int start_edge = cin.start && !previous_start;
             previous_start = cin.start;
-            if (start_edge && walk_mode && code_progress != 10) {
+            if (start_edge && walk_mode && code_progress != 10 && firefight_mode && pause_menu && pause_draw) {
+                firefight_overlay_start();   /* FIREFIGHT: the overlay over the running game, never resident_pause (OpenCE's multiplayer pause, player_control.c:606-621) */
+            } else if (start_edge && walk_mode && code_progress != 10) {
                 if(pause_menu && pause_draw) {
                     int action=resident_pause();
                     if(action==3) { if(level_resident_ok(video)) goto resident_revert;paused=5;break; }
@@ -19120,6 +19275,14 @@ resident_fallback:
                     continue;
                 }
                 paused=1;break; /* Standalone viewer without frontend binding. */
+            }
+            if(firefight_mode && ff_overlay.open) {   /* the overlay's menu input; the frame goes on below as every frame (no continue) */
+                const int ff_ovl=firefight_overlay_frame();
+                if(ff_ovl==1) { paused=6;break; }
+                if(ff_ovl==2) look_scale=0.4f+0.12f*ctl->look_sens;
+            }
+            if(ff_overlay_was_open && !ff_overlay.open) {   /* closed: no held button of the menu becomes a press for the player */
+                previous=~0u;controls_state_reset(&cstate);aim_pitch_held=aim_yaw_held=0;
             }
             if(campaign_mode && gameplay.player.dead) { zoom_level=-1;aim_has=0;weapon.melee_ticks=0;crouch_latched=0;previous=st->buttons;goto after_input; }
             if(campaign_mode && player_vehicle<0) {
@@ -19525,8 +19688,9 @@ after_input:
              * player is dead (game.c:533, players.c:965 any_player_is_dead). */
             PROFILE_JOB(FP_SCRIPT, campaign_step(dt,cam));
             if(firefight_mode) {   /* FIREFIGHT: the director's frame; B / Esc on the victory screen leaves */
-                const int ff_accept=(int)((cin.pad>>PAD_A)&1u)|(int)((cin.keys[KEY_ENTER>>3]>>(KEY_ENTER&7))&1u);
-                const int ff_back=(int)((cin.pad>>PAD_B)&1u)|(int)((cin.keys[KEY_ESCAPE>>3]>>(KEY_ESCAPE&7))&1u);
+                const int ff_pad=ffo_player_input(&ff_overlay);   /* the overlay's A / B are the menu's, not the victory screen's */
+                const int ff_accept=ff_pad&&((int)((cin.pad>>PAD_A)&1u)|(int)((cin.keys[KEY_ENTER>>3]>>(KEY_ENTER&7))&1u));
+                const int ff_back=ff_pad&&((int)((cin.pad>>PAD_B)&1u)|(int)((cin.keys[KEY_ESCAPE>>3]>>(KEY_ESCAPE&7))&1u));
                 PROFILE_JOB(FP_SCRIPT, firefight_tick(dt,ff_accept,ff_back));
                 if(ff.leave) { paused=6;break; }
             }
@@ -22784,6 +22948,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         ff_world.arena = &ff_arenas[arena];   /* before level_view: the ring rows and the first props read it */
         ff_world.seed = (uint32_t)timer_ms_gettime64() * 2654435761u + 0x1f123bb5u;
         memset(&ff, 0, sizeof(ff));
+        memset(&ff_overlay, 0, sizeof(ff_overlay));   /* a fresh run starts with the overlay closed */
         ffrep_reset(&ff.rep);
         ff.side = side;
         ff.arena = arena;

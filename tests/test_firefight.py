@@ -198,6 +198,38 @@ class FirefightPins(unittest.TestCase):
     def test_waves_host(self):
         self.assertIn("firefight_waves_test: ok", FirefightHost.run_c(self, ["tests/firefight_waves_test.c"]))
 
+    def test_overlay_host(self):
+        self.assertIn("firefight_overlay_test: ok", FirefightHost.run_c(self, ["tests/firefight_overlay_test.c"]))
+
+    def test_overlay_does_not_pause(self):
+        """START in FIREFIGHT opens the overlay over the running game (OpenCE's multiplayer pause: player_control.c:606-621 / 655-659), never resident_pause; the player's input is
+        zeroed; the frame goes on; nothing is saved, silenced, drained or freed."""
+        level = read("src/level.c")
+        loop = level[level.index("int level_view(const char *name"):]
+        start = loop.index("firefight_overlay_start();")
+        branch = loop[loop.rindex("if (start_edge", 0, start):start]
+        self.assertIn("firefight_mode && pause_menu && pause_draw", branch)
+        self.assertLess(start, loop.index("int action=resident_pause();"))   # the campaign keeps resident_pause, behind the FIREFIGHT branch
+        self.assertIn("if(firefight_mode && !ffo_player_input(&ff_overlay)) memset(&co,0,sizeof(co));", loop)
+        self.assertLess(loop.index("memset(&co,0,sizeof(co));"), loop.index("controls_eval(") + 4000)
+        frame = loop[loop.index("if(firefight_mode && ff_overlay.open) {"):loop.index("after_input:")]
+        self.assertNotIn("continue;", frame[:frame.index("if(ff_overlay_was_open && !ff_overlay.open)") + 200])   # the frame goes on to the simulation
+        self.assertIn("const int ff_pad=ffo_player_input(&ff_overlay);", loop)   # the victory screen's A / B are not the menu's
+        body = level[level.index("static ffo_t ff_overlay;"):level.index("static void firefight_hud(void) {")]
+        for forbidden in ("settings_save(", "render_drain(", "pvr_mem_free(", "pvr_wait_ready(", "pause_active=", "pause_active =", "ambient_set_paused(", "hud_game_silence(", "resident_pause("):
+            self.assertNotIn(forbidden, body, forbidden)
+        self.assertIn("player_control_port_menu_has_controller", level)   # the OpenCE citation
+        for needle in ("if (ff.report_on) return;", "pause_menu->page = PAGE_MAIN;", "video_apply_options(&pause_menu->video);",
+                       "menu_save_failed(pause_menu, \"No save in FIREFIGHT", "static const ffa_t *ff_overlay_allies(void)", "static const ffc_t *ff_overlay_chat(void)", "static int ff_overlay_report(ffrep_t *out)"):
+            self.assertIn(needle, body, needle)
+        self.assertIn("firefight_overlay_draw();", level)
+        self.assertIn("memset(&ff_overlay, 0, sizeof(ff_overlay));", level)
+        readme, controls = read("README.md"), read("docs/CONTROLS.md")
+        self.assertIn("- **PAUSE**: START does **not** stop the game", readme)
+        self.assertIn("START does NOT pause FIREFIGHT", controls)
+        self.assertNotIn("Pause (START) works as in the campaign", readme)
+        self.assertIn("## FIREFIGHT START overlay", read("docs/MENU_LAYOUT.md"))
+
     def test_maw_on_disc_1(self):
         """Disc 1 hosts the Flood on the Maw's FIREFIGHT-only copy (ffmaw, build_map.stage_firefight_host); COVENANT stays b30 there; one table, side -> hosts in order."""
         level = read("src/level.c")
