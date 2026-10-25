@@ -505,6 +505,7 @@ static inline void gallery_video_profile(video_t *out, const video_t *player) {
     v.reflection_vehicles = VIDEO_REFL_LEVELS - 1;                            /* REFLECTIONS: REAL, ALL */
     v.reflection_armour = VIDEO_REFL_LEVELS - 1;                              /* REFLECTIONS: FULL ARMOUR */
     v.particles = VIDEO_PARTICLE_COUNT - 1;                                   /* EFFECTS: 256, ALL EMITTERS */
+    v.vehicle_particles = VIDEO_VEHICLE_PARTICLE_COUNT - 1;                   /* EFFECTS: VEHICLE PARTICLES 100 % */
     v.flash_objects = 1;                                                      /* EFFECTS: ON */
     *out = v;
 }

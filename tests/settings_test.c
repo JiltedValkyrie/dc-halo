@@ -120,7 +120,7 @@ int main(void) {
     a.video.object_lighting = VIDEO_LIGHTING_SIMPLE; a.video.object_shadows = 3; a.video.reflection_distance = 5; a.video.object_distance = 4;
     a.video.armour_detail = 0;
     settings_pack(&a, blob);
-    assert(blob[4] == 38 && blob[318] == 4 && blob[319] == 0 && blob[320] == VIDEO_AGE_DEFAULT &&   /* AGE has its own byte (v38), byte 319 holds armour detail 0 and frame rate 0 */
+    assert(blob[4] == 38 && blob[318] == 4 && blob[319] == (VIDEO_VEH_DEFAULT + 1) << 3 && blob[320] == VIDEO_AGE_DEFAULT &&   /* AGE has its own byte (v38), byte 319 holds armour detail 0, VEHICLE PARTICLES + 1 in bits 3-6 (Balanced's 70 %) and frame rate 0 */
            blob[304] == 30 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
            blob[310] == VIDEO_REFL_BASIC && blob[311] == VIDEO_REFL_OFF && blob[312] == VIDEO_REFL_FULL && blob[313] == 0x10 && blob[314] == 0x32 &&   /* the default VMU screens, a nibble each */
            blob[315] == VIDEO_LIGHTING_SIMPLE && blob[316] == 3 && blob[317] == 5);
@@ -659,7 +659,7 @@ int main(void) {
             for (int age = 0; age <= VIDEO_AGE_MAX; age++) {
                 a.video.armour_detail = age & 1; a.video.age = age; a.video.frame_rate = fr;
                 settings_pack(&a, blob);
-                assert(blob[4] == 38 && blob[320] == age && blob[319] == ((age & 1) | fr << 7));   /* bits 1-2 of byte 319 are no longer written */
+                assert(blob[4] == 38 && blob[320] == age && blob[319] == ((age & 1) | (VIDEO_VEH_DEFAULT + 1) << 3 | fr << 7));   /* bits 1-2 of byte 319 are no longer written */
                 menu_init(&b); b.video.age = -1;
                 assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.age == age && b.video.armour_detail == (age & 1) && b.video.frame_rate == fr);
             }
@@ -775,7 +775,7 @@ int main(void) {
         assert(!(blob[319] & 0x80));
         a.video.frame_rate = VIDEO_FPS_UNCAPPED; a.video.age = 0; a.video.armour_detail = 1;
         settings_pack(&a, blob);
-        assert(blob[319] == 0x81 && blob[4] == 38);   /* armour detail bit 0, uncapped bit 7, chest motion clear */
+        assert(blob[319] == (0x81 | (VIDEO_VEH_DEFAULT + 1) << 3) && blob[4] == 38);   /* armour detail bit 0, uncapped bit 7, chest motion clear */
         menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.frame_rate == VIDEO_FPS_UNCAPPED && !b.video.age && b.video.armour_detail);
         for (int old = 2; old <= 33; old++) {   /* an older version never has the bit: whatever the byte holds, 30 CAP */
@@ -864,6 +864,66 @@ int main(void) {
         settings_pack(&a, blob); blob[4] = 36;
         menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.res_index == VIDEO_RES_WIDE && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.object_distance == 1);
+    }
+    {   /* VEHICLE PARTICLES (Halo: DCE DEPARTURE, 2026-10-25; HALOCFG byte 319 bits 3-6 = index + 1, no version step) */
+        static const int pct[VIDEO_VEHICLE_PARTICLE_COUNT] = { 25, 40, 50, 60, 70, 80, 90, 100 };
+        for (int i = 0; i < VIDEO_VEHICLE_PARTICLE_COUNT; i++) assert(video_vehicle_particle_pct[i] == pct[i]);
+        /* the table of the presets (her ruling: Performance 50 %, Balanced 70 %, Fidelity 80 %, Xtreme 100 %) */
+        assert(video_vehicle_particle_pct[video_presets[VIDEO_PRESET_PERFORMANCE].vehicle_particles] == 50 && video_vehicle_particle_pct[video_presets[VIDEO_PRESET_DEFAULT].vehicle_particles] == 70 &&
+               video_vehicle_particle_pct[video_presets[VIDEO_PRESET_FIDELITY].vehicle_particles] == 80 && video_vehicle_particle_pct[video_presets[VIDEO_PRESET_XTREME].vehicle_particles] == 100);
+        /* every step round trips, and the byte keeps the bits that were already there */
+        for (int i = 0; i < VIDEO_VEHICLE_PARTICLE_COUNT; i++) {
+            menu_init(&a);
+            a.video.armour_detail = i & 1; a.video.frame_rate = VIDEO_FPS_UNCAPPED; a.video.vehicle_particles = i;
+            settings_pack(&a, blob);
+            assert((blob[319] >> 3 & 15) == i + 1 && (blob[319] & 1) == (i & 1) && (blob[319] >> 7) == 1 && blob[4] == 38);
+            menu_init(&b);
+            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.vehicle_particles == i && b.video.armour_detail == (i & 1) && b.video.frame_rate == VIDEO_FPS_UNCAPPED);
+        }
+        /* a preset with its slider moved reads CUSTOM, and keeps the slider across a save */
+        menu_init(&a);
+        video_apply_preset(&a.video, VIDEO_PRESET_FIDELITY);
+        assert(video_preset_of(&a.video) == VIDEO_PRESET_FIDELITY);
+        a.video.vehicle_particles = 0;
+        assert(video_preset_of(&a.video) == VIDEO_PRESET_CUSTOM);
+        settings_pack(&a, blob);
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.vehicle_particles == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
+        /* a v38 save from before the option (the bits are zero): a save that was exactly a preset takes that preset's share, a hand-picked mix keeps OpenCE's counts (100 %) */
+        for (int p = 0; p < VIDEO_PRESETS; p++) {
+            menu_init(&a);
+            video_apply_preset(&a.video, p);
+            settings_pack(&a, blob);
+            blob[319] &= (uint8_t)~(15 << 3);
+            menu_init(&b);
+            b.video.vehicle_particles = 0;   /* whatever the menu held: the migration decides */
+            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == p && b.video.vehicle_particles == video_presets[p].vehicle_particles);
+        }
+        menu_init(&a);
+        video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
+        a.video.draw_distance = 3; a.video.bump_distance = 2;   /* a hand-picked mix */
+        settings_pack(&a, blob);
+        blob[319] &= (uint8_t)~(15 << 3);
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM && b.video.vehicle_particles == VIDEO_VEH_XTREME);
+        /* a bad index (the 4 bit field holds 9 to 15) falls to the same rule, never past the table */
+        blob[319] |= (uint8_t)(15 << 3);
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.vehicle_particles == VIDEO_VEH_XTREME);
+        /* an older save (v30..v37) never reads the bits, and the wildcard is gone from the menu's state */
+        menu_init(&a);
+        video_apply_preset(&a.video, VIDEO_PRESET_PERFORMANCE);
+        settings_pack(&a, blob); blob[4] = 37; blob[319] |= (uint8_t)(7 << 3);
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.vehicle_particles == video_presets[VIDEO_PRESET_PERFORMANCE].vehicle_particles && b.video.vehicle_particles != VIDEO_VEH_ANY);
+        /* the settings page's value always sanitises into the table */
+        menu_init(&a);
+        a.video.vehicle_particles = 99;
+        menu_sanitize(&a);
+        assert(a.video.vehicle_particles == VIDEO_VEHICLE_PARTICLE_COUNT - 1);
+        a.video.vehicle_particles = -4;
+        menu_sanitize(&a);
+        assert(a.video.vehicle_particles == 0);
     }
     puts("Settings pack/unpack, clamping and rejection: PASS");
     return 0;

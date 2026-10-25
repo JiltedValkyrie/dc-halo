@@ -53,9 +53,9 @@ static int draw_index(uint8_t b) {
  * presets migrate as presets; any custom mix is left exactly as the player saved it. */
 static int video_preset_of_v9(const video_t *v) {
     static const video_preset_t old[3] = {
-        { 0, VIDEO_DRAW_60, 0, 0, 0, 0, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0, VIDEO_AA_OFF, 0, 0 },   /* anti-aliasing, object distance and armour detail: not compared (version 9 had none) */
-        { 1, VIDEO_DRAW_60, 1, 1, 1, 3, 2, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_LIGHTMAP, 2, 2, VIDEO_AA_OFF, 0, 0 },
-        { 1, VIDEO_DRAW_COUNT - 1, 2, 2, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 3, VIDEO_AA_OFF, 0, 0 },
+        { 0, VIDEO_DRAW_60, 0, 0, 0, 0, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0, VIDEO_AA_OFF, 0, 0, 0 },   /* vehicle particles, anti-aliasing, object distance and armour detail: not compared (version 9 had none) */
+        { 1, VIDEO_DRAW_60, 1, 1, 1, 3, 2, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_LIGHTMAP, 2, 2, VIDEO_AA_OFF, 0, 0, 0 },
+        { 1, VIDEO_DRAW_COUNT - 1, 2, 2, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 3, VIDEO_AA_OFF, 0, 0, 0 },
     };
     for (int p = 0; p < 3; p++) {
         const video_preset_t *q = &old[p];
@@ -226,7 +226,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[VIDEO_MORE_AT + 12] = (uint8_t)m->video.object_shadows;
     out[VIDEO_MORE_AT + 13] = (uint8_t)m->video.reflection_distance;
     out[VIDEO_MORE_AT + 14] = (uint8_t)m->video.object_distance;
-    out[VIDEO_MORE_AT + 15] = (uint8_t)((m->video.armour_detail != 0) | (m->video.frame_rate != 0) << 7);
+    out[VIDEO_MORE_AT + 15] = (uint8_t)((m->video.armour_detail != 0) | ((m->video.vehicle_particles >= 0 && m->video.vehicle_particles < VIDEO_VEHICLE_PARTICLE_COUNT ? m->video.vehicle_particles + 1 : 0) & 15) << 3 | (m->video.frame_rate != 0) << 7);   /* bits 3-6: VEHICLE PARTICLES + 1 */
     out[SETTINGS_SIZE_V35] = (uint8_t)(m->video.age < 0 ? 0 : m->video.age > VIDEO_AGE_MAX ? VIDEO_AGE_MAX : m->video.age);   /* v38: AGE */
     out[SETTINGS_SIZE_V38] = (uint8_t)m->unlocks;   /* the unlocks (MENU_UNLOCK_* and MENU_FLAG_SCHEME_ASKED, the first start's control scheme question), byte 321, no version step */   /* bit 0 ARMOUR DETAIL, bits 1-2 CHEST MOTION (v35; bit 1 on / off in v30-34), bit 7 FRAME RATE UNCAPPED (v34) */
 }
@@ -251,6 +251,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     m->video.res_index = version < 4 ? (res >= OLD_RES_FULL ? 1 : 0) : res;
     m->debug_info = data[13];
     if (version >= 3) {   /* older saves leave the video options as they were (menu_init: the defaults) */
+        m->video.vehicle_particles = VIDEO_VEH_ANY;   /* the wildcard until the end of this function: every migration below asks "was this save a preset" and the byte is read last */
         m->video.draw_distance = draw_index(data[VIDEO_MORE_AT + 0]);
         m->video.object_detail = data[VIDEO_MORE_AT + 1];
         m->video.particles = data[VIDEO_MORE_AT + 2];
@@ -466,6 +467,18 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
             if (video_preset_of(&w) == moved[i]) { m->video = w; break; }
         }
         m->unlocks |= (int)MENU_FLAG_SHADOW_PRESETS;
+    }
+    if (version >= 3) {   /* VEHICLE PARTICLES (2026-10-25, no version step): byte 319 bits 3-6 hold index + 1; 0 = a save from before it, which takes the preset it was (a Performance save gets 50 %), else 100 %: what a hand-picked mix had */
+        const int stored = version >= 38 ? data[VIDEO_MORE_AT + 15] >> 3 & 15 : 0;   /* only a v38 blob carries it (an older build wrote zeros there) */
+        if (stored >= 1 && stored <= VIDEO_VEHICLE_PARTICLE_COUNT) m->video.vehicle_particles = stored - 1;
+        else {
+            m->video.vehicle_particles = VIDEO_VEH_XTREME;
+            for (int p = 0; p < VIDEO_PRESETS; p++) {
+                video_t w = m->video;
+                w.vehicle_particles = VIDEO_VEH_ANY;
+                if (video_preset_of(&w) == p) { m->video.vehicle_particles = video_presets[p].vehicle_particles; break; }
+            }
+        }
     }
     return 0;
 }

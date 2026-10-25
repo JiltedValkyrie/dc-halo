@@ -389,6 +389,10 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             if (v->particles == VIDEO_PARTICLE_XTREME) snprintf(value, cap, "< 256, ALL EMITTERS >");
             else snprintf(value, cap, "< %d >", video_particle_cap[v->particles]);
             break;
+        case VROW_VEHICLE_PARTICLES:   /* Halo: DCE DEPARTURE (src/vehicle_fx_density.h): visual only, no gameplay */
+            *label = "VEHICLE PARTICLES";
+            *note = "Tyre dust and spray, damage smoke and fire, exhaust and wreck flames: this share of Halo's count. Gameplay never changes.";
+            snprintf(value, cap, "< %d%% >", (int)video_vehicle_particle_pct[v->vehicle_particles]); break;
         case VROW_FLASHLIGHT:
             *label = "FLASHLIGHT ON OBJECTS"; *note = v->flash_objects ? "Flashlight also lights characters and props." : "Flashlight lights walls only.";
             snprintf(value, cap, "%s", v->flash_objects ? "ON" : "OFF"); break;
@@ -938,6 +942,11 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
         case VROW_VEHICLE_REFLECTIONS: chips_from(c, vehicle_levels, 4, v->reflection_vehicles); break;
         case VROW_ARMOUR_REFLECTIONS: chips_from(c, armour_levels, 4, v->reflection_armour); break;
         case VROW_PARTICLES: chips_from(c, particles, VIDEO_PARTICLE_COUNT, v->particles); break;
+        case VROW_VEHICLE_PARTICLES: {
+            static const char *const veh[VIDEO_VEHICLE_PARTICLE_COUNT] = { "25", "40", "50", "60", "70", "80", "90", "100" };
+            chips_from(c, veh, VIDEO_VEHICLE_PARTICLE_COUNT, v->vehicle_particles);
+            break;
+        }
         case VROW_ANTI_ALIASING: chips_from(c, aa, 2, v->anti_aliasing == VIDEO_AA_2X); break;
         default: break;
     }
