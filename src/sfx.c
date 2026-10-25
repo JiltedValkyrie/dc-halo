@@ -75,6 +75,12 @@ static uint64_t hw_now_ms(void) { return 0; }   /* a host test that does not mod
 
 #define FLAG_UNPLAYABLE 1u   /* index flags: SFX_ENTRY_UNPLAYABLE / SFX_ENTRY_LOOP in sfx.h */
 #define BLOCK_NAME_BYTES 16
+/* Block preload reads at most this many bytes at once (a clip larger than it is read alone): the one malloc'd read buffer
+ * comes out of the heap the actor mover reserves (actor_mover.h AMOVE_RAM_TRANSIENT 320 KB), and c10 / c40 / d40's
+ * footsteps blocks span 342-401 KB. Port adaptation: OpenCE streams sounds from the cache, it has no block. */
+#ifndef SFX_BLOCK_READ_MAX   /* tests/sfx_test.c lowers it */
+#define SFX_BLOCK_READ_MAX (128u << 10)
+#endif
 #define ALL_AREAS 0xffffffffu
 
 typedef struct {
@@ -318,26 +324,49 @@ int sfx_preload(uint32_t tag_index) {
     return loaded ? loaded : -1;
 }
 
+/* The clips of a block still to load, first..first+count-1, starting at *at: the run that one read brings in (consecutive
+ * clips while the run spans at most SFX_BLOCK_READ_MAX, at least one clip). Returns 0 when none is left. */
+static int block_run(uint32_t first, uint32_t count, uint32_t *at, uint32_t *run_start, uint32_t *run_end) {
+    uint32_t i = *at, start = 0, end = 0;
+    for (; i < count; i++) {
+        const sfx_entry *e = &entries[first + i];
+        if (!(e->flags & FLAG_UNPLAYABLE) && !slots[first + i].handle)
+            break;
+    }
+    if (i == count)
+        return *at = count, 0;
+    start = entries[first + i].offset;
+    end = start + entries[first + i].size;
+    for (++i; i < count; i++) {
+        const sfx_entry *e = &entries[first + i];
+        if ((e->flags & FLAG_UNPLAYABLE) || slots[first + i].handle)
+            continue;
+        if (e->offset + e->size - start > SFX_BLOCK_READ_MAX)
+            break;
+        end = e->offset + e->size;
+    }
+    *at = i;
+    *run_start = start;
+    *run_end = end;
+    return 1;
+}
+
 /* Block preload: the entries first..first+count-1 sit back to back in one group's pak (tools/assets/sfx_areas.py add_block),
- * so one sequential read brings in the whole range and each clip is then uploaded from RAM. The clips are pinned. All or
- * nothing on the budget: the block either fits (after evicting unpinned clips) or nothing loads. Returns the number of
- * playable resident clips in the block, -1 when it cannot load. */
+ * so a few sequential reads (runs of at most SFX_BLOCK_READ_MAX) bring in the whole range and each clip is then uploaded
+ * from RAM. The clips are pinned. All or nothing on the budget: the block either fits (after evicting unpinned clips) or
+ * nothing loads. Returns the number of playable resident clips in the block, -1 when it cannot load. */
 int sfx_preload_block(uint32_t first, uint32_t count) {
     if (!slots || !count || first > entry_count || count > entry_count - first)
         return -1;
     const uint8_t group = entries[first].group;
-    uint32_t span_start = ~0u, span_end = 0, need = 0, last_end = 0;
+    uint32_t need = 0, last_end = 0;
     for (uint32_t i = 0; i < count; i++) {
         const sfx_entry *e = &entries[first + i];
         if (e->group != group || (i && e->offset < last_end) || (e->offset & 31))
             return -1;   /* not one contiguous, 32 byte aligned range of one pak */
         last_end = e->offset + e->size;
-        if ((e->flags & FLAG_UNPLAYABLE) || slots[first + i].handle)
-            continue;
-        if (span_start == ~0u)
-            span_start = e->offset;
-        span_end = last_end;
-        need += e->size;
+        if (!(e->flags & FLAG_UNPLAYABLE) && !slots[first + i].handle)
+            need += e->size;
     }
     for (uint32_t i = 0; i < count; i++)
         if (slots[first + i].handle)
@@ -346,28 +375,35 @@ int sfx_preload_block(uint32_t first, uint32_t count) {
         if (!make_room(need))
             return -1;
         FILE *f = group_stream(group);
-        size_t span = (size_t)(span_end - span_start), padded_span = (span + 31) & ~(size_t)31;
-        uint8_t *buf = f ? memalign(32, padded_span) : NULL;
+        uint32_t at = 0, run_start, run_end, largest = 0;
+        while (block_run(first, count, &at, &run_start, &run_end))
+            if (run_end - run_start > largest)
+                largest = run_end - run_start;
+        size_t padded_largest = (largest + 31) & ~(size_t)31;
+        uint8_t *buf = f ? memalign(32, padded_largest) : NULL;   /* one buffer, reused by every run */
         if (!buf)
             return -1;
-        memset(buf, 0, padded_span);
-        if (!loading_read(f, (long)span_start, buf, span)) {   /* the one read */
-            free(buf);
-            return -1;
-        }
-        for (uint32_t i = 0; i < count; i++) {
-            const sfx_entry *e = &entries[first + i];
-            slot_t *s = &slots[first + i];
-            if ((e->flags & FLAG_UNPLAYABLE) || s->handle)
-                continue;
-            size_t padded = (e->size + 31) & ~31u;
-            uint8_t *clip = buf + (e->offset - span_start);
-            memset(clip + e->size, 0, padded - e->size);   /* the gap up to the next 32 byte boundary belongs to nobody */
-            sfxhnd_t h = hw_load(clip, padded, e->rate);
-            if (h == SFXHND_INVALID)
-                continue;
-            s->handle = h;
-            resident += e->size;
+        at = 0;
+        while (block_run(first, count, &at, &run_start, &run_end)) {
+            memset(buf, 0, padded_largest);
+            if (!loading_read(f, (long)run_start, buf, run_end - run_start)) {
+                free(buf);
+                return -1;
+            }
+            for (uint32_t i = 0; i < at; i++) {
+                const sfx_entry *e = &entries[first + i];
+                slot_t *s = &slots[first + i];
+                if ((e->flags & FLAG_UNPLAYABLE) || s->handle || e->offset < run_start || e->offset + e->size > run_end)
+                    continue;
+                size_t padded = (e->size + 31) & ~31u;
+                uint8_t *clip = buf + (e->offset - run_start);
+                memset(clip + e->size, 0, padded - e->size);   /* the gap up to the next 32 byte boundary belongs to nobody */
+                sfxhnd_t h = hw_load(clip, padded, e->rate);
+                if (h == SFXHND_INVALID)
+                    continue;
+                s->handle = h;
+                resident += e->size;
+            }
         }
         free(buf);
     }
