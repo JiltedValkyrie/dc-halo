@@ -1,0 +1,44 @@
+"""The MAIN MENU order (her ruling 2026-10-24): CAMPAIGN, FIREFIGHT, DREAMCAST MAGIC, DISCOGRAPHY, SETTINGS, VIDEO, CONTROLS, CREDITS, from ONE table (src/menu.c menu_main_order);
+every row found by id, so its behaviour is unchanged. Run: python tests/test_menu_order.py"""
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def read(path):
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+class Order(unittest.TestCase):
+    def test_the_one_table(self):
+        menu = read("src/menu.c")
+        table = menu[menu.index("menu_main_order[MAIN_ROWS] = {\n"):]
+        table = table[table.index("{\n") + 2:]
+        table = table[:table.index("};")]
+        ids = re.findall(r"MAIN_[A-Z]+", re.sub(r"#if[^\n]*|#endif", "", table))
+        self.assertEqual(ids, ["MAIN_CAMPAIGN", "MAIN_FIREFIGHT", "MAIN_GALLERY", "MAIN_DISCOGRAPHY", "MAIN_SETTINGS", "MAIN_VIDEO", "MAIN_CONTROLS", "MAIN_CREDITS"])
+        header = read("src/menu.h")
+        self.assertIn("MAIN_CAMPAIGN, MAIN_FIREFIGHT, MAIN_GALLERY, MAIN_DISCOGRAPHY, MAIN_SETTINGS, MAIN_VIDEO, MAIN_CONTROLS, MAIN_CREDITS, MAIN_IDS", header)
+        self.assertNotIn("static const menu_page_t pages[] = {\n            PAGE_CAMPAIGN", menu)   # no second, hand written order
+
+    def test_rows_are_found_by_id(self):
+        menu = read("src/menu.c")
+        for needle in ("id == MAIN_GALLERY", "id == MAIN_FIREFIGHT", "id == MAIN_DISCOGRAPHY", "id == MAIN_CREDITS && !m->campaign_active"):
+            self.assertIn(needle, menu)
+        self.assertNotIn("*row == 5", menu)
+        draw = read("src/menu_draw.c")
+        self.assertIn('labels[MAIN_IDS] = { "CAMPAIGN", "FIREFIGHT", "DREAMCAST MAGIC", "DISCOGRAPHY", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS" }', draw)
+        self.assertIn("labels[menu_main_order[i]]", draw)
+        self.assertIn('"RESUME"', draw)   # the pause menu's first row stays on top
+
+    def test_docs_agree(self):
+        self.assertIn("select Campaign, Firefight, DREAMCAST MAGIC, DISCOGRAPHY, Settings, Video, Controls, Credits", read("docs/CONTROLS.md"))
+        layout = read("docs/MENU_LAYOUT.md")
+        self.assertIn("## MAIN MENU order (2026-10-24)", layout)
+        self.assertIn("CAMPAIGN, FIREFIGHT** (the play modes)", layout)
+
+
+if __name__ == "__main__":
+    unittest.main()

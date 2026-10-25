@@ -1,7 +1,7 @@
 # FIREFIGHT (c5): a wave arena for Halo: DCE
 
 **DEPARTURE, not OpenCE.** OpenCE has no Firefight (it is a Halo 3: ODST mode). The user asked for it (2026-10-24); the lead approved it as an extras mode of the
-MAIN MENU, the row after DREAMCAST MAGIC. It never reads or writes a campaign save and changes no setting. Dreamcast only. Status: **pieces A (the arena) and B (the
+MAIN MENU, the second row (the row after DREAMCAST MAGIC until the 2026-10-24 reorder, docs/MENU_LAYOUT.md "MAIN MENU order"). It never reads or writes a campaign save and changes no setting. Dreamcast only. Status: **pieces A (the arena) and B (the
 waves, the units, the drops, the style and score, the FIGHT page) and C (the record, the HALOFIRE VMU file, the HIGH SCORES page) coded, compiled, host tested; boot pending.** D (menu rows MODE
 / ARENA), third person, F (TEST DRIVE DUMMY) follow; the full plan and her changes are in the session plan files (c5_firefight_plan.md, _plan_B.md: score formula, PURGATORY, drops,
 waves, Dummy).

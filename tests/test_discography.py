@@ -67,7 +67,7 @@ class Pins(unittest.TestCase):
         self.assertIn("#define DISCOGRAPHY_MODE 1", menu_h)
         self.assertIn("#define MAIN_ROWS (5 + GALLERY_MODE + FIREFIGHT_MODE + DISCOGRAPHY_MODE)", menu_h)
         self.assertIn('"DISCOGRAPHY"', draw)
-        self.assertIn("*row == 7", menu_c)   # the row after FIREFIGHT (6)
+        self.assertIn("id == MAIN_DISCOGRAPHY", menu_c)   # the row is found by id (menu_main_order is the display order)
         self.assertIn("if (m->campaign_active) return MENU_SILENT;", menu_c)
         self.assertIn("discog_host(&menu);", main_c)
         for fn in ("audio_player_open", "audio_player_pause", "audio_player_time_ms", "audio_player_ended", "audio_player_close", "audio_player_probe"):
