@@ -240,11 +240,11 @@ class FirefightPins(unittest.TestCase):
         branch = loop[loop.rindex("if (firefight_mode && pause_menu && pause_draw) {", 0, start):start]
         self.assertIn("if (ff_start_tap && walk_mode && code_progress != 10)", branch)   # START's tap (a hold may be the chat wheel: firefight_chat_input)
         self.assertLess(start, loop.index("int action=resident_pause();"))   # the campaign keeps resident_pause, behind the FIREFIGHT branch
-        self.assertIn("if(firefight_mode && (!ffo_player_input(&ff_overlay) || ff_chat_owns)) memset(&co,0,sizeof(co));", loop)   # the overlay or the chat's typing / wheel
+        self.assertIn("if(firefight_mode && (ff.report_on || !ffo_player_input(&ff_overlay) || ff_chat_owns)) memset(&co,0,sizeof(co));", loop)   # the overlay or the chat's typing / wheel
         self.assertLess(loop.index("memset(&co,0,sizeof(co));"), loop.index("controls_eval(") + 4000)
         frame = loop[loop.index("if(firefight_mode && ff_overlay.open) {"):loop.index("after_input:")]
         self.assertNotIn("continue;", frame[:frame.index("if(ff_overlay_was_open && !ff_overlay.open)") + 200])   # the frame goes on to the simulation
-        self.assertIn("const int ff_pad=ffo_player_input(&ff_overlay);", loop)   # the victory screen's A / B are not the menu's
+        self.assertIn("const int ff_pad=ffo_player_input(&ff_overlay) && !ff_chat_latch;", loop)   # the victory screen's A / B are not the menu's
         body = level[level.index("static ffo_t ff_overlay;"):level.index("static void firefight_hud(void) {")]
         for forbidden in ("settings_save(", "render_drain(", "pvr_mem_free(", "pvr_wait_ready(", "pause_active=", "pause_active =", "ambient_set_paused(", "hud_game_silence(", "resident_pause("):
             self.assertNotIn(forbidden, body, forbidden)
