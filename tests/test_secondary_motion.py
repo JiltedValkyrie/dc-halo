@@ -403,25 +403,17 @@ class ViewerSpin(unittest.TestCase):
 
 
 class Docs(unittest.TestCase):
-    def test_player_docs_say_what_the_row_does(self):
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        controls = (ROOT / "docs" / "CONTROLS.md").read_text(encoding="utf-8")
-        row = next(line for line in readme.splitlines() if line.startswith("| AGE (OBJECTS)"))
-        self.assertIn("Tomonobu Itagaki would be proud", row)   # the help text is that line only (user 2026-10-24)
-        self.assertIn("Cortana", row)
-        self.assertIn("never reads CUSTOM", row)
-        for word in ("age 1", "age 99", "age 30"):
-            self.assertIn(word, row.lower())
-        self.assertIn("| OBJECTS | Object detail, Object lighting, Object shadows, Armour detail, AGE |", readme)
-        self.assertIn("| OBJECTS | Object detail, Object lighting, Object shadows, Armour detail, AGE |", controls)
+    def test_public_docs_leave_the_row_out(self):
+        """Owner ruling 2026-10-24: this setting and its motion stay out of the repo's docs; the menu keeps its row and its one-line note."""
+        docs = [ROOT / "README.md"] + sorted((ROOT / "docs").glob("*.md")) + sorted((ROOT / "docs" / "plans").glob("*.md"))
+        for path in docs:
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn("| AGE (OBJECTS)", text, path.name)
+            self.assertNotIn("Armour detail, AGE", text, path.name)
         draw_c = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")   # video_row_text moved from main.c to menu_draw.c
         self.assertIn('*label = "AGE";', draw_c)
         self.assertIn('*note = "The \\"Tomonobu Itagaki would be proud\\" option.";', draw_c)   # no text about what it does
         self.assertNotIn("CHEST MOTION", draw_c)
-        self.assertIn("HALOCFG is version 38", controls)
-        self.assertIn("in dreamcast magic every age shows 10 %", row.lower())
-        self.assertIn("10 %", row)
-        self.assertIn("AGE is a general intensity setting; today it drives Cortana's physics", controls)
 
 
 if __name__ == "__main__":

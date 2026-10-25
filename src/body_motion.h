@@ -2,8 +2,9 @@
  * Existing secondary_motion.h solver is unchanged; admission/range gates are shared. Same paused clock,
  * cut/reset rules, SH4ZAM vectors. No SH4ZAM spring integrator exists: scalar Euler.
  * Five states per placement: old chest pair + hip pair + one head-driven scalar.
- * Hips: slower 0.8x frequency, calibrated gain, half chest displacement limit.
- * Hair: stiff, damped, outward-only, max 0.4% of the measured 0.02881 head height.
+ * Pelvis pair: 0.8x frequency; gain and displacement cap a little over the upper pair's
+ * (boot feedback 2026-10-24: half of it read as no motion). Head scalar: stiff, damped,
+ * outward only, at most 8% of the measured 0.02881 head height (0.4% was invisible).
  */
 #ifndef BODY_MOTION_H
 #define BODY_MOTION_H
@@ -15,10 +16,12 @@
 #define BODY_HIP_X (-0.014f)
 #define BODY_HIP_Z 0.095f
 #define BODY_HIP_FREQ 0.8f
-#define BODY_HIP_GAIN 0.228f
+#define BODY_HIP_GAIN 0.50f          /* walk peak a little over the upper pair's; 0.228 was half */
+#define BODY_HIP_LIMIT 1.15f         /* vector cap as a fraction of the upper pair's soft limit; was 0.5 */
 #define BODY_HIP_SIDE 0.10f
 #define BODY_HEAD_HEIGHT 0.02881f
-#define BODY_HAIR_CAP (BODY_HEAD_HEIGHT * 0.004f)
+#define BODY_HAIR_GAIN 2.0f          /* times the upper pair's gain; 0.10 stayed under the old cap */
+#define BODY_HAIR_CAP (BODY_HEAD_HEIGHT * 0.08f)
 #define BODY_FACE_X (-0.006f)
 #define BODY_FACE_Z 0.166f
 #define BODY_FACE_RADIUS 0.0094f

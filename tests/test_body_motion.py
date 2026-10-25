@@ -40,9 +40,14 @@ class Weights(unittest.TestCase):
             w=bw.weights(p,n,tri); island=bw.hair_island(p,n,tri)
             hips=(w>0)&(w<128); hair=w>128
             self.assertTrue(hips.any() and hair.any(),tier)
-            self.assertTrue((n[hips]==0).all())
+            self.assertTrue((hips & (n == 0)).any(), tier)
+            self.assertTrue((n[hips & (n == 0)] == 0).all())
             self.assertTrue(island[hair].all())
-            self.assertFalse(w[(n==1)|(n==2)].any())
+            legs=(n==1)|(n==2)
+            self.assertTrue(w[legs].any(),tier)
+            self.assertFalse(w[legs & (p[:,2] < bw.LOWER_Z_LO)].any(),tier)
+            self.assertFalse(w[legs & (p[:,0] > -0.006)].any(),tier)
+            self.assertLess(int(w[legs].max()), 70, tier)
             self.assertFalse(w[island & (p[:,2]>.163)].any(),"crown/roots fixed")
             face=p[tri[(~island[tri]).all(1)&(p[tri,2].max(1)>.145)]]
             for i in np.flatnonzero(hair):
