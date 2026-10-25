@@ -111,6 +111,7 @@
 #include "firefight_record.h"
 #include "firefight_gameover.h"   /* the all-dead screen: RETRY and MAIN MENU under the CARNAGE REPORT */
 #include "firefight_allies_drive.h"   /* FIREFIGHT allies: the Chief bots, the downed state and the revive circle (docs: D:/tmp/patches/d2_allies_plan.md) */
+#include "outpost_bodies.h"   /* the bots' bodies (REEF, KILN, QUILL) and the stable seed of a callsign (OUTPOST 8.1) */
 #include "discography.h"
 #include "sh4dow_dc.h"   /* sh4dow-dc/include: the soft limb self-shadow library (head_ss_*) */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
@@ -816,6 +817,14 @@ static int alt_chief_want;                 /* level_set_alt_chief */
 static const pak_texture *alt_chief_owner; /* the entries array the alternate maps were appended to (NULL none); a new array asks again */
 static uint32_t alt_chief_tag = UINT32_MAX, alt_chief_off, alt_chief_size;   /* the cyborg's tag and the blob's place in gallery.pak; size 0: off */
 static void alt_chief_prepare(void);   /* after the gallery code */
+/* FIREFIGHT's bot bodies (Halo: DCE DEPARTURE, not OpenCE: no Firefight, no bots; docs/plans/OUTPOST.md 3.8 / 8.1): a bot slot's companion body
+ * (outpost_bodies.h ob_bot_body) from its hidden gallery.pak row (GALLERY_ROW_BODY, catalog OB_ROW_CATALOG | row), bound to the Chief's rig and graph.
+ * The Chief's own body (KILN) has no row. Only FIREFIGHT calls these: the campaign never opens a body row. */
+static void ff_bodies_prepare(void);   /* after the gallery code: the rows' maps appended to the entries */
+static void ff_bodies_load(void);      /* after the player body: the rows' models */
+static int16_t ff_body_model[FFA_BOTS] = { -1, -1, -1 };   /* models[] index of each bot slot's body, -1: the Chief's (player_body) */
+static const pak_texture *ff_bodies_owner;   /* the entries array the rows' maps were appended to (NULL none) */
+static uint32_t ff_body_off[OB_BODIES], ff_body_size[OB_BODIES];   /* each body row's blob in gallery.pak; size 0: not prepared */
 #define GALLERY_PAK_MARK 0x47
 static const char *gallery_name_override;   /* load_slot: the tag path of a gallery pak model, whose local tag id has no name in any index */
 static uint32_t gallery_proxy_catalog = UINT32_MAX;   /* gallery proxy rows use catalog ids; local model ids repeat between entries */
@@ -1629,6 +1638,7 @@ static int load_assets(const char *name) {
             return -1;
         load_file_row("bitmaps.pak index", t_pak);
     }
+    if (firefight_mode) ff_bodies_prepare();
     alt_chief_prepare();
     make_glass_header();
 
@@ -1961,6 +1971,7 @@ static int load_assets_firefight(const char *name) {
         textures = calloc(entry_count, sizeof(gpu_texture));
         if (!entries || !textures || !loading_read(pak, 8, entries, entry_count * sizeof(pak_texture))) return -1;
     }
+    if (firefight_mode) ff_bodies_prepare();
     alt_chief_prepare();
     make_glass_header();
     {
@@ -2130,6 +2141,7 @@ static void unload_assets(void) {
     hud_keep = NULL; entries = NULL; textures = NULL; pak = NULL; entry_count = 0; entry_epoch++;
     max_part_vertices = 0;
     alt_chief_owner = NULL; alt_chief_size = 0;   /* the next map asks gallery.pak again */
+    ff_bodies_owner = NULL;   /* ... and so do the bot bodies */
 }
 
 /* Halo-64/OpenCE: collision BSP leaf -> authored structure leaf cluster.
@@ -4359,6 +4371,7 @@ static void unload_models(void) {
     actor_death_reset(1);   /* the bodies name models and graphs of this BSP; the deferred drops are spawned first */
     player_death_reset();   /* the dead camera and the revert clock die with the body model (player_body is a models[] index) */
     player_body = -1;
+    for (unsigned i = 0; i < FFA_BOTS; i++) ff_body_model[i] = -1;   /* the bot bodies are models[] of this BSP too */
     for (int i = 0; i < graph_count; i++) {
         free(graphs[i].blob);
         free(graphs[i].damage_blob);
@@ -6379,7 +6392,7 @@ static int load_models(const char *name) {
             goto done;
         mcount = pak_head[1];
         tier_pak_open();   /* latches OBJECT DETAIL's tier for the level (model_row) */
-        model_capacity = mcount + MODEL_EXTRA;
+        model_capacity = mcount + MODEL_EXTRA + (firefight_mode ? FFA_BOTS : 0);   /* FIREFIGHT: room for the bots' bodies (ff_bodies_load) */
         table = malloc((size_t)mcount * 12 + 4);
         models = calloc(model_capacity, sizeof(model_t));
         if (!table || !models || !loading_read(pakf, 8, table, mcount * 12)) goto fail;
@@ -6575,6 +6588,7 @@ static int load_models(const char *name) {
      * the next shot while the music is already playing. */
     if (!cinema_mode && !(resident_reload && gun_models[0])) load_viewmodel(pakf, table, mcount);   /* a resident reload keeps the first person guns and hands (load_viewmodel always loads new copies) */
     if (campaign_mode && !cinema_mode && player_body < 0) player_body_load(pakf, table, mcount);   /* M4: after the first person rigs, which need their slots first */
+    if (firefight_mode && player_body >= 0) ff_bodies_load();   /* the bots' bodies take the body's rig and graph */
     if (campaign_mode && !cinema_mode) vehicle_seats_setup();   /* P-B3: the Chief's seat clips and the vehicle seat markers, once the body exists */
     if (campaign_mode && !cinema_mode) vehicle_rider_rows_setup();   /* 9c P2: the AI riders' seat clips, seat weapons, hands and exit ends */
     static_placement_count=placement_count;
@@ -18313,7 +18327,8 @@ static void firefight_bot_bodies(void) {
         }
         placement_t *p = &placements[placement_count++];
         memset(p, 0, sizeof(*p));
-        p->model = (uint16_t)player_body; p->actor = -1; p->device = -1; p->script_name = -1; p->kind = 1; p->scale = 1.0f;
+        const int bm = ff_body_model[i] >= 0 ? ff_body_model[i] : player_body;   /* the slot's companion body (outpost_bodies.h) on the Chief's rig and graph, else the Chief's */
+        p->model = (uint16_t)bm; p->actor = -1; p->device = -1; p->script_name = -1; p->kind = 1; p->scale = 1.0f;
         p->bot = (uint8_t)(i + 1);   /* its armour colour: cc_colour_prepare picks the copy row of this bot */
         memcpy(p->pos, pos, sizeof(p->pos));
         rotation(yaw, 0.0f, 0.0f, p->r);
@@ -22259,6 +22274,7 @@ _Static_assert(sizeof(gallery_var_t) == 48, "gallery.pak colour variant");
 #define GALLERY_ROW_BUMP 8u         /* the model has a bump map (none of the 58 catalog models does: the HELP page says so for those) */
 #define GALLERY_ROW_DETAIL 16u      /* the model holds a MEDIUM and a HIGH geometry (DCMD tier table): the DETAIL row (the Halo 2 Chief) */
 #define GALLERY_ROW_ALT 32u         /* hidden: the campaign Chief's alternate model (SETTINGS > MASTER CHIEF, alt_chief_prepare) */
+#define GALLERY_ROW_BODY 64u        /* hidden: a FIREFIGHT bot body (tools/assets/outpost_bodies.py; ff_bodies_prepare) */
 static int gallery_has_bump;
 static int gallery_has_detail;
 static int gallery_detail = GALLERY_DETAIL_DEFAULT;   /* MODEL > DETAIL: GALLERY_DETAIL_MEDIUM (default) or HIGH; the default again on every load */
@@ -22332,6 +22348,74 @@ static void alt_chief_prepare(void) {
     alt_chief_off = row->model_off;
     alt_chief_size = row->model_size;
     printf("MASTER CHIEF: Halo 2 (%lu KB model, %lu maps)\n", (unsigned long)(alt_chief_size / 1024), (unsigned long)n);
+}
+
+/* FIREFIGHT: the bot slots' body rows (the match's bots only: ff_match_bots). Their maps go after the map's entries as the alternate Chief's do
+ * (GALLERY_PAK_MARK: upload_texture reads them from gallery.pak, which stays open); each row has its own tag id space (outpost_bodies.py ID_BASE), so
+ * two bodies and the alternate Chief never share an id. A missing row leaves that bot in the Chief's body. */
+static void ff_bodies_prepare(void) {
+    if (!firefight_mode || gallery_on || !entries || ff_bodies_owner == entries) return;
+    ff_bodies_owner = entries;
+    memset(ff_body_size, 0, sizeof(ff_body_size));
+    const unsigned bots = ff_match_bots < 0 ? 0u : ff_match_bots > FFA_BOTS ? FFA_BOTS : (unsigned)ff_match_bots;
+    for (unsigned slot = 1; slot <= bots; slot++) {
+        const int body = ob_bot_body(slot);
+        const unsigned want = ob_bodies[body].row;
+        if (want == OB_NO_ROW || ff_body_size[body]) continue;
+        if (!gallery_pak_file || !gallery_rows) gallery_pak_open();
+        const gallery_row_t *row = NULL;
+        for (uint32_t i = 0; i < gallery_row_count && !row; i++)
+            if ((gallery_rows[i].flags & GALLERY_ROW_BODY) && gallery_rows[i].catalog == (OB_ROW_CATALOG | want)) row = &gallery_rows[i];
+        if (!row || !row->model_size || row->tex_count > 64) { printf("FIREFIGHT body: no %s row in gallery.pak: the Chief's body\n", ob_bodies[body].name); continue; }
+        const uint32_t n = row->tex_count;
+        const pak_texture *old = entries;
+        pak_texture *grown = realloc(entries, (entry_count + n + 1) * sizeof(pak_texture));
+        if (grown) entries = grown;
+        if (alt_chief_owner == old) alt_chief_owner = entries;   /* realloc may have moved the alternate Chief's array too */
+        ff_bodies_owner = entries;
+        gpu_texture *tex = grown ? realloc(textures, (entry_count + n + 1) * sizeof(gpu_texture)) : NULL;
+        if (tex) textures = tex;
+        if (!grown || !tex || !read_at(gallery_pak_file, row->tex_off, entries + entry_count, n * sizeof(pak_texture))) {
+            printf("FIREFIGHT body: the maps of %s did not read: the Chief's body\n", ob_bodies[body].name);
+            continue;
+        }
+        memset(textures + entry_count, 0, (n + 1) * sizeof(gpu_texture));
+        for (uint32_t i = 0; i < n; i++) entries[entry_count + i].pad[1] = GALLERY_PAK_MARK;
+        entry_count += n;
+        entry_epoch++;   /* find_entry's cache describes the old array */
+        ff_body_off[body] = row->model_off;
+        ff_body_size[body] = row->model_size;
+        printf("FIREFIGHT body: %s (%lu KB model, %lu maps)\n", ob_bodies[body].name, (unsigned long)(row->model_size / 1024), (unsigned long)n);
+    }
+}
+
+/* After the player body: each prepared row as a model of its own (one per body: two slots of one body share it) on the Chief's rig and graph
+ * (load_anims_graph with the cyborg's rig map: the row's node table is the cyborg's, outpost_bodies.py). Never an impostor card. */
+static void ff_bodies_load(void) {
+    for (unsigned i = 0; i < FFA_BOTS; i++) ff_body_model[i] = -1;
+    if (!firefight_mode || player_body < 0 || !ff_bodies_owner || !gallery_pak_file) return;   /* prepared for this map (unload_assets clears it) */
+    const model_t *chief = &models[player_body];
+    if (!chief->graph) return;
+    int16_t of_body[OB_BODIES];
+    for (unsigned b = 0; b < OB_BODIES; b++) of_body[b] = -1;
+    for (unsigned slot = 1; slot <= FFA_BOTS; slot++) {
+        const int body = ob_bot_body(slot);
+        if (!ff_body_size[body]) continue;
+        if (of_body[body] < 0) {
+            if (model_count >= model_capacity) { printf("FIREFIGHT body: no model slot for %s\n", ob_bodies[body].name); continue; }
+            model_t *m = &models[model_count];
+            memset(m, 0, sizeof(*m));
+            const model_row_t row = { gallery_pak_file, ff_body_off[body], ff_body_size[body], 0, MODEL_TIER_PAK_NONE };
+            if (load_model(m, &row) < 0) { free_model(m); memset(m, 0, sizeof(*m)); printf("FIREFIGHT body: %s did not load\n", ob_bodies[body].name); continue; }
+            m->tag = 0xFE000000u | ob_bodies[body].row;   /* no actor, prop or card names it */
+            m->character = 1;
+            m->card_tried = m->motion_tried = 1;
+            load_anims_graph(m, chief->tag, chief->graph->tag);
+            if (!m->graph || !m->rig) { free_model(m); memset(m, 0, sizeof(*m)); printf("FIREFIGHT body: %s has no rig\n", ob_bodies[body].name); continue; }
+            of_body[body] = (int16_t)model_count++;
+        }
+        ff_body_model[slot - 1] = of_body[body];
+    }
 }
 
 static const gallery_row_t *gallery_row_of(unsigned catalog) {
