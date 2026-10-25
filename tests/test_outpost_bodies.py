@@ -219,5 +219,59 @@ class Wiring(unittest.TestCase):
         self.assertEqual(level.count("ff_bodies_load(pakf, table, mcount);"), 1)
 
 
+class Bones(unittest.TestCase):
+    """O2b's bone table (docs/plans/OUTPOST.md 3.8): Halo 2's 33 body and hand bones -> the cyborg's 19 nodes, name by name."""
+
+    def test_table(self):
+        import outpost_bodies as ob
+        bones = ob.H2_BODY_BONES
+        self.assertEqual(len(bones), 33)
+        self.assertEqual(len(ob.CYB_NAMES), 19)
+        self.assertEqual(len(ob.CYB_PARENTS), 19)
+        names = [b[0] for b in bones]
+        self.assertEqual(len(set(names)), 33)
+        for i, (name, parent, node) in enumerate(bones):
+            self.assertTrue(parent is None or names.index(parent) < i, name)   # parents first (the render model's order)
+            self.assertIn(node, range(19), name)
+            cyb = "bip01 " + name.replace("_", " ")
+            if cyb in ob.CYB_NAMES:   # a fitted bone: its own node, and its parent's node is the cyborg parent
+                self.assertEqual(ob.CYB_NAMES.index(cyb), node, name)
+                self.assertEqual(ob.CYB_PARENTS[node], -1 if parent is None else bones[names.index(parent)][2], name)
+            elif name.endswith("_toe"):
+                self.assertEqual(node, ob.CYB_NAMES.index("bip01 %s foot" % name[0]), name)
+            else:   # a finger rides its hand
+                self.assertRegex(name, r"^[lr]_(index|ring|thumb)[12]$")
+                self.assertEqual(node, ob.CYB_NAMES.index("bip01 %s hand" % name[0]), name)
+        fitted = [b[2] for b in bones if "bip01 " + b[0].replace("_", " ") in ob.CYB_NAMES]
+        self.assertEqual(sorted(fitted), list(range(19)))   # every cyborg node has exactly one H2 bone fitted onto it
+        self.assertEqual(ob.H2_DROPPED, 20)
+
+    def test_disc(self):
+        """With her Halo 2 disc's map: the table is the disc's skeleton, and the bend female_levels makes uses it."""
+        import h2map
+        import outpost_bodies as ob
+        if not h2map.find_map(ob.H2_MAP):
+            self.skipTest("needs export/h2/maps/01b_spacestation.map (her own Halo 2 disc)")
+        rm = h2map.H2Map(h2map.find_map(ob.H2_MAP)).render_model(ob.FEMALE)
+        names = [n["name"] for n in rm["nodes"]]
+        table = ob.check_h2_bones(names, [n["parent"] for n in rm["nodes"]])
+        self.assertEqual(len(table), 33)
+        self.assertEqual(sorted(set(names) - {b[0] for b in ob.H2_BODY_BONES}),
+                         sorted(["physics_control", "eye_left", "eye_right", "jaw"] + ["f_%s_%s" % (s, p) for s in "lr" for p in
+                                ("brow_inner", "brow_outer", "cheek", "eyelid_lower", "eyelid_upper", "lip_upper", "mouth", "lip_lower")]))
+
+
+class Budget(unittest.TestCase):
+    """docs/plans/OUTPOST.md 3.8: each body at its approved triangle count, the worst squad of four (four female marines) 3,384."""
+
+    def test_counts(self):
+        import re
+        h = read("src/outpost_bodies.h")
+        rows = dict((n, int(t)) for n, t in re.findall(r'\{ "([A-Z ]+)", OB_CLASS_\w+, (?:\d+|OB_NO_ROW), (\d+) \}', h))
+        self.assertEqual(rows, {"MARINE M MARCUS": 558, "MARINE M CHARLES": 558, "MARINE M CAP": 542, "MARINE F LAURA": 750, "MARINE F LORRAINE": 802,
+                                "MARINE F MICHELLE": 846, "SPARTAN F": 612, "SPARTAN M": 653})
+        self.assertEqual(4 * max(rows.values()), 3384)
+
+
 if __name__ == "__main__":
     unittest.main()
