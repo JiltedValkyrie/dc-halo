@@ -693,6 +693,9 @@ static int firefight_mode;
 #define FF_CAM_BACK 1.5f           /* wu behind the eye ... */
 #define FF_CAM_UP 0.30f            /* ... and above it */
 static ff_world_t ff_world;
+static int ff_prop_model[FF_PROP_KINDS] = { -1, -1, -1, -1, -1 };   /* models[] index of the host's model for each prop kind, -1 the primitive (firefight_load_prop_models) */
+static int ff_floor_entry = -1;           /* the host's floor bitmap (load_assets_firefight): its bitmaps.pak entry, -1 none (the floor stays a flat colour) */
+static pvr_poly_hdr_t ff_floor_header;     /* ... and its opaque textured header */
 static pvr_poly_hdr_t ff_flat_header, ff_glow_header;   /* the arena's props and floor: opaque, flat colour; the barrier: translucent additive, no depth write */
 static int firefight_extra_trace(const float a[3], const float b[3], float radius, coll_trace_t *t) {
     ff_hit_t h;
@@ -1945,6 +1948,38 @@ static int load_assets_firefight(const char *name) {
     loading_textures = 1;
     hud_keep_upload();
     load_phase("world textures");
+    /* The floor's picture (user 2026-10-25: "the floor must not be white"): one tiling bitmap of the host's own level, found by NAME in its bitmaps.pak (a list per host, the first present), uploaded once and tiled over the floor disc by
+     * uv = world position / FF_FLOOR_TILE. Nothing found: the flat colour as before. The arena's floor tint multiplies it (TERMINUS darker). */
+    ff_floor_entry = -1;
+    {
+        static const char *const wanted[][3] = {
+            { "d40", "levels\\d40\\bitmaps\\lt steel", "levels\\d40\\bitmaps\\d40_terrain" },
+            { "b30", "levels\\b30\\bitmaps\\metal plate floor", "levels\\b30\\bitmaps\\metal flat generic" },
+        };
+        const char *host_id = map_info(map_current())->id;
+        for (unsigned h = 0; h < sizeof(wanted) / sizeof(wanted[0]) && ff_floor_entry < 0; h++) {
+            if (strcmp(wanted[h][0], host_id)) continue;
+            for (unsigned k = 1; k < 3 && ff_floor_entry < 0; k++)
+                for (uint32_t i = 0; i < entry_count; i++) {
+                    const char *n = asset_tag_name(entries[i].tag);
+                    if (n && !strcmp(n, wanted[h][k]) && entries[i].data_index == 0 && entries[i].fmt != TEX_FMT_BUMP) { ff_floor_entry = (int)i; break; }
+                }
+        }
+        if (ff_floor_entry >= 0) {
+            const unsigned long before = (unsigned long)(pvr_mem_available() / 1024);
+            loading_show("Loading floor texture", asset_tag_name(entries[ff_floor_entry].tag));
+            gpu_texture *t = texture_for(ff_floor_entry);
+            if (t && t->mem) {
+                const pak_texture *e = &entries[ff_floor_entry];
+                pvr_poly_cxt_t c;
+                pvr_poly_cxt_txr(&c, PVR_LIST_OP_POLY, pvr_format(e), e->side, TEX_H(e), t->mem, PVR_FILTER_BILINEAR);
+                c.gen.culling = PVR_CULLING_NONE;
+                c.txr.mipmap = (e->flags & 4) ? PVR_MIPMAP_ENABLE : PVR_MIPMAP_DISABLE;
+                pvr_poly_compile(&ff_floor_header, &c);
+                printf("FIREFIGHT floor: %s (%ux%u, fmt %u), VRAM %lu KB free before, %lu KB after\n", asset_tag_name(e->tag), (unsigned)e->w, (unsigned)e->h, (unsigned)e->fmt, before, (unsigned long)(pvr_mem_available() / 1024));
+            } else { printf("FIREFIGHT floor: no VRAM for the floor bitmap: a flat floor\n"); ff_floor_entry = -1; }
+        } else printf("FIREFIGHT floor: the host has none of the wanted bitmaps: a flat floor\n");
+    }
     space_stars = space_galaxy = space_nebula = -1;
     space_threshold = space_basis = -1;
     preload_model_textures(0);
@@ -6094,6 +6129,43 @@ static void sync_vehicle_placements(void) {
 }
 
 
+/* FIREFIGHT's props as the host map's own scenery (user 2026-10-25, "real in-game props"; no new asset): per host a model by NAME for each prop kind, loaded like the held weapons are (load_slot, from the models.pak the map
+ * already carries), its bind box measured into ff_world.dim so the analytic collision uses the model's bounds. A kind without a model stays the flat primitive. d40 (the Maw: human structures only): the small
+ * barricade for the crates (216 triangles) and the large one for the walls (356). b30 (the Silent Cartographer): the covenant storage crate (208), a tree stump for the pillars (104), a fallen trunk for the walls (96) and a boulder for the
+ * slabs (31). At most FF_PROP_MODELS_MAX = 12 are models at once, the nearest, so the prop triangles are at most 4272 (d40) / 2496 (b30) a frame, usually well under half. */
+static void firefight_load_prop_models(FILE *pakf, const uint32_t *table, uint32_t mcount, int16_t *loaded_as) {
+    static const struct { const char *host; const char *model[FF_PROP_KINDS]; } want[] = {
+        { "d40", { NULL, "scenery\\h_barricade_small\\h_barricade_small", NULL, "scenery\\h_barricade_large\\h_barricade_large", NULL } },
+        { "b30", { NULL, "scenery\\c_storage\\c_storage", "scenery\\trees\\tree_leafy_stump\\tree_leafy_stump", "scenery\\trees\\tree_leafy_fallentrunk_short\\tree_leafy_fallentrunk_short", "scenery\\rocks\\boulder\\boulder" } },
+    };
+    const char *host_id = map_info(map_current())->id;
+    for (unsigned k = 0; k < FF_PROP_KINDS; k++) ff_prop_model[k] = -1;
+    for (unsigned h = 0; h < sizeof(want) / sizeof(want[0]); h++) {
+        if (strcmp(want[h].host, host_id)) continue;
+        for (unsigned k = 1; k < FF_PROP_KINDS; k++) {
+            if (!want[h].model[k]) continue;
+            const uint32_t tag = named_tag("edom", want[h].model[k]);
+            if (tag == UINT32_MAX) continue;
+            for (uint32_t slot = 0; slot < mcount; slot++) {
+                if (table[slot * 3] != tag) continue;
+                if (loaded_as[slot] < 0) { model_t *m = load_slot(pakf, table, slot, tag); if (m) loaded_as[slot] = (int16_t)(m - models); }
+                if (loaded_as[slot] >= 0) {
+                    model_t *m = &models[loaded_as[slot]];
+                    m->placement_mesh = 1;   /* a mesh: its textures are uploaded with the level's */
+                    const float hx = (m->hi[0] - m->lo[0]) * 0.5f, hy = (m->hi[1] - m->lo[1]) * 0.5f, hz = m->hi[2] - m->lo[2];
+                    ff_model_dim_t *d = &ff_world.dim[k];
+                    d->hx = fminf(fmaxf(hx, 0.1f), 1.4f); d->hy = fminf(fmaxf(hy, 0.1f), 1.4f); d->h = fminf(fmaxf(hz, 0.2f), 2.5f);
+                    d->cx = (m->hi[0] + m->lo[0]) * 0.5f; d->cy = (m->hi[1] + m->lo[1]) * 0.5f; d->z0 = m->lo[2];
+                    d->valid = 1;
+                    ff_prop_model[k] = loaded_as[slot];
+                    printf("FIREFIGHT prop %u: %s, box %.2f x %.2f x %.2f wu\n", k, want[h].model[k], (double)(hx * 2.0f), (double)(hy * 2.0f), (double)hz);
+                }
+                break;
+            }
+        }
+    }
+}
+
 /* FIREFIGHT's weapon ring as .pl rows (32 bytes: tag, x y z, yaw pitch roll, kind, representation, cull): the pickups are PLACEMENTS of kind 4 (weapon) and 3
  * (equipment), so populate_pickups, the pickup residency, the swap prompt and the drawing are the campaign's own. A weapon is offered only when the host
  * map's pak holds BOTH its world model and its first person model (a weapon the Chief could not hold or see is never put on the floor); the ring slots
@@ -6122,9 +6194,17 @@ static uint32_t firefight_ring_rows(const uint32_t *table, uint32_t mcount, uint
         else if (it->kind == WPN_ITEM_HEALTH && tags[10] == UINT32_MAX) tags[10] = it->model_tag;
     }
     tags[11] = tags[10];
+    for (unsigned s = 0; s < WPN_TYPES; s++) {   /* the outer ring: an ammo box for each gun of the inner ring that has a magazine (the batteries of the plasma weapons need none) */
+        const wpn_def_t *d = weapon_def(order[s]);
+        if (tags[s] == UINT32_MAX || !d || d->rounds_loaded_maximum <= 0) continue;
+        for (unsigned i = 0, n = weapon_item_count(); i < n; i++) {
+            const wpn_item_t *it = weapon_item_at(i);
+            if (it && it->kind == WPN_ITEM_AMMO && it->weapon_kind == order[s] && ff_pak_has(table, mcount, it->model_tag)) { tags[FF_RING_INNER + s] = it->model_tag; break; }
+        }
+    }
     uint32_t count = 0;
     for (unsigned i = 0; i < FF_RING_ITEMS; i++) {
-        if (tags[i] == UINT32_MAX) { printf("FIREFIGHT ring slot %u: nothing (the host map's pak lacks it)\n", i); continue; }
+        if (tags[i] == UINT32_MAX) { if (i < FF_RING_INNER) printf("FIREFIGHT ring slot %u: nothing (the host map's pak lacks it)\n", i); continue; }
         float pos[2], f[6];
         ff_ring_pos(i, ff_arena_of(&ff_world)->ring_r, pos);
         f[0] = pos[0]; f[1] = pos[1]; f[2] = 0.03f; f[3] = (float)i * 0.7f; f[4] = 0.0f; f[5] = 0.0f;
@@ -6132,7 +6212,7 @@ static uint32_t firefight_ring_rows(const uint32_t *table, uint32_t mcount, uint
         memset(r, 0, 32);
         memcpy(r, &tags[i], 4);
         memcpy(r + 4, f, sizeof(f));
-        r[28] = i < WPN_TYPES ? 4 : 3;   /* .pl kinds: 3 equipment, 4 weapon (convert_campaign.py OBJECT_TABLES) */
+        r[28] = i < WPN_TYPES ? 4 : 3;   /* .pl kinds: 3 equipment (grenades, health, ammo), 4 weapon (convert_campaign.py OBJECT_TABLES) */
         count++;
     }
     printf("FIREFIGHT ring: %u of %d items on the floor\n", (unsigned)count, FF_RING_ITEMS);
@@ -6357,6 +6437,7 @@ static int load_models(const char *name) {
                 break;
             }
         }
+        if(firefight_mode) firefight_load_prop_models(pakf,table,mcount,loaded_as);   /* the arena's props are the host map's scenery */
         for(unsigned g=0;g<2;g++) {   /* the thrown grenades (the player's and the actors') are cards of the equipment model */
             const wpn_grenade_def_t *gd=weapon_grenade(g);
             if(!gd || gd->model==0 || gd->model==0xFFFFu) continue;
@@ -13997,9 +14078,10 @@ static void player_shadow_enqueue(void) {
  * untextured flat colour through clip_emit (the near plane and the guard band), like the model viewer's floor: no VRAM, no model. Faces are drawn only when
  * they face the eye (the headers do no PVR culling). Counts: the floor 72 triangles, at most FF_PROPS_MAX props of <= 5 (box) or <= 12 (pillar) faces'
  * triangles, the barrier 32 translucent triangles. */
+#define FF_FLOOR_TILE 3.0f   /* wu of floor per repeat of the picture */
 static void ff_vert(const float w[3], const float rgb[3], float *v) {
     to_camera(w, v);
-    v[3] = v[4] = 0.0f;
+    v[3] = w[0] * (1.0f / FF_FLOOR_TILE); v[4] = w[1] * (1.0f / FF_FLOOR_TILE);   /* uv by world position: only the floor's textured header reads it */
     v[5] = rgb[0]; v[6] = rgb[1]; v[7] = rgb[2];
 }
 static void ff_quad(const float a[3], const float b[3], const float c[3], const float d[3], const float rgb[3]) {
@@ -14022,7 +14104,8 @@ static void firefight_draw(int translucent) {
     const uint8_t was_alpha = draw_alpha;
     if (!translucent) {
         draw_alpha = 255;
-        prim_world(&ff_flat_header);
+        const int floor_tex = ff_floor_entry >= 0 && textures[ff_floor_entry].mem;
+        prim_world(floor_tex ? &ff_floor_header : &ff_flat_header);
         if (cam[2] > 0.001f) {   /* the floor: a fan of rings, skipped while the eye is under it */
             enum { SEG = 24 };
             const ff_arena_t *arena = ff_arena_of(&ff_world);
@@ -14045,9 +14128,11 @@ static void firefight_draw(int translucent) {
                 clip_emit(ring[0][i], ring[1][n], ring[0][n]);
             }
         }
+        if (floor_tex) prim_world(&ff_flat_header);   /* the props are flat colour again */
         for (unsigned i = 0; i < ff_world.count; i++) {
             const ff_prop_t *p = &ff_world.prop[i];
             float rgb[3];
+            if (p->mesh && ff_prop_model[p->kind] >= 0) continue;   /* drawn as the host's model (firefight_prop_models_frame) */
             if (p->kind == FF_PROP_PILLAR) {
                 enum { SIDES = 8 };
                 float bot[SIDES][3], top[SIDES][3];
@@ -16521,7 +16606,8 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
             unsigned reserve=battery ? 0u : set_ammo ? v->drop_ammo_lo+(unsigned)((float)(v->drop_ammo_hi-v->drop_ammo_lo+1)*u2) : (unsigned)(d->rounds_total_initial-def_loaded);
             if(!battery && !set_loaded && set_loaded==0 && v->drop_loaded_hi<=0) frac=0;
             if(!battery && reserve>(unsigned)d->rounds_total_maximum) reserve=(unsigned)d->rounds_total_maximum;
-            unsigned age_q=battery ? (set_loaded ? (unsigned)((1.0f-frac)*255.0f+0.5f) : 0u) : 0u;   /* weapons.c:1330: a battery's loaded amount is 1 - age */
+            if(firefight_mode && !battery) { loaded=(unsigned)d->rounds_loaded_maximum; reserve=(unsigned)d->rounds_total_maximum/2u; }   /* FIREFIGHT: a dropped gun is full (its whole magazine) and carries half its maximum in reserve */
+            unsigned age_q=battery ? (set_loaded && !firefight_mode ? (unsigned)((1.0f-frac)*255.0f+0.5f) : 0u) : 0u;   /* weapons.c:1330: a battery's loaded amount is 1 - age (FIREFIGHT: a fresh battery) */
             actor_drop_weapon(id,drop_delay,kind,reserve,loaded,age_q,pos);   /* unit_died also drops the carried grenades and rolls the death wildfire: neither is ported (docs/WEAPON_AUDIT.md M4 adaptations) */
         }
     }
@@ -16924,6 +17010,26 @@ static void sync_cryo_choreography(void) {
 /* FIREFIGHT's third person Chief (DEPARTURE, not OpenCE): the player_body model (the cyborg and its graph, loaded with the campaign) as a placement at the player's feet facing his
  * aim, playing the graph's move clip while he is walking and its idle otherwise. The lean body graph of most maps keeps the stance idles but not the move clips (convert_anims.py
  * body_keep: `locomotion` is off), so on those he walks in his idle pose until the anims.pak of the host is baked with --body-trim-safe (docs/plans/FIREFIGHT.md). */
+/* FIREFIGHT's props as models (see firefight_load_prop_models): one placement per live mesh prop, rebuilt every frame with the actors', turned a whole number of quarters with the bind box's centre on the prop's cell spot so
+ * the model sits in the box the collision uses. */
+static void firefight_prop_models_frame(void) {
+    if (!firefight_mode) return;
+    static const float qs[4] = { 0.0f, 1.0f, 0.0f, -1.0f }, qc[4] = { 1.0f, 0.0f, -1.0f, 0.0f };
+    for (unsigned i = 0; i < ff_world.count && placement_count < placement_capacity; i++) {
+        const ff_prop_t *p = &ff_world.prop[i];
+        const int mi = ff_prop_model[p->kind];
+        if (!p->mesh || mi < 0 || (unsigned)mi >= model_count) continue;
+        const ff_model_dim_t *d = &ff_world.dim[p->kind];
+        const float s = qs[p->quarter & 3], c = qc[p->quarter & 3];
+        placement_t *pl = &placements[placement_count++];
+        memset(pl, 0, sizeof(*pl));
+        pl->model = (uint16_t)mi; pl->actor = -1; pl->device = -1; pl->script_name = -1; pl->kind = 0; pl->scale = 1.0f; pl->anim.anim = -1;
+        pl->pos[0] = p->x - (d->cx * c - d->cy * s); pl->pos[1] = p->y - (d->cx * s + d->cy * c); pl->pos[2] = -d->z0;
+        rotation((float)(p->quarter & 3) * 1.5707963f, 0.0f, 0.0f, pl->r);
+        placement_visibility(pl);
+    }
+}
+
 static void firefight_player_body(void) {
     if (!firefight_mode || !FIREFIGHT_THIRD_PERSON || !chase_view_on || player_body < 0 || (unsigned)player_body >= model_count || gameplay.player.dead || placement_count >= placement_capacity) return;
     const model_t *m = &models[player_body];
@@ -17011,6 +17117,7 @@ static void sync_actor_models(void) {
     sync_vehicle_placements();   /* P-B3: the gameplay vehicles and their seated riders, after the actors and the bodies */
     sync_cryo_choreography();
     firefight_player_body();   /* FIREFIGHT's third person Chief */
+    firefight_prop_models_frame();   /* ... and the props that are the host's models */
 }
 
 /* Footsteps of the moving actors (src/footstep.c, bipeds.c biped_try_to_make_footsteps): the foot frames of the move clip
@@ -17041,6 +17148,22 @@ static void actor_footsteps(void) {
     }
 }
 
+/* FIREFIGHT's ammo (DEPARTURE, not OpenCE; user 2026-10-25, "ammo was really scarce"): the campaign's pickup amounts are one magazine or two (an AR box 240, a weapon 180), tuned for a campaign with many fights between.
+ * Here a weapon lying on the floor carries a FULL reserve (the tag's `maximum rounds`: pistol 120, assault rifle 600, shotgun 60, rocket launcher 8, needler 80; the plasma weapons are batteries and are unchanged) and
+ * an ammo box half of that (pistol 60, AR 300, shotgun 30, rocket 4, needler 40). The boxes sit on the outer ring and, like the whole ring, are put out again at every wave. */
+static unsigned firefight_pickup_amount(unsigned kind, unsigned amount) {
+    if (kind >= GP_PICKUP_WEAPON && kind < GP_PICKUP_AMMO) {
+        const wpn_def_t *d = weapon_def(kind - GP_PICKUP_WEAPON);
+        return d && d->rounds_total_maximum > 0 ? (unsigned)d->rounds_total_maximum : amount;
+    }
+    if (kind >= GP_PICKUP_AMMO) {
+        const wpn_def_t *d = weapon_def(kind - GP_PICKUP_AMMO);
+        const unsigned half = d && d->rounds_total_maximum > 0 ? (unsigned)d->rounds_total_maximum / 2u : 0u;
+        return half > amount ? half : amount;
+    }
+    return amount;
+}
+
 static void populate_pickups(void) {
     float feet[3]={cam[0],cam[1],cam[2]-coll_eye_offset(player_head)-COLL_RADIUS};
     gameplay_update_pickup_residency(&gameplay,feet,4.0f);
@@ -17063,6 +17186,7 @@ static void populate_pickups(void) {
         for(unsigned k=0;k<gameplay.pickup_save_count;k++) if(gameplay.pickup_save[k].id==id && !gameplay.pickup_save[k].remaining) p->hidden=1;
         float dx=p->pos[0]-cam[0],dy=p->pos[1]-cam[1];
         if(p->hidden || p->absent || dx*dx+dy*dy>9) continue;   /* absent: a scripted object not created yet (object_create) */
+        if(firefight_mode) amount=firefight_pickup_amount(kind,amount);   /* FIREFIGHT's generous ammo */
         int slot=gameplay_spawn_pickup(&gameplay,id,models[p->model].tag,kind,amount,p->pos);
         if(slot==GP_SPAWN_DEAD) p->hidden=1;
     }
@@ -22313,8 +22437,10 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         ai_free(&ai_data);   /* no ai.bin: the units do what gameplay.c does (docs/CAMPAIGN_RUNTIME.md, "missing: the actors only do what gameplay.c does") */
         if (campaign_begin_state(1) < 0) { campaign_fail("FIREFIGHT start state failed (actor tables)"); break; }
         campaign_valid = 1;
-        weapon_init(&weapon);   /* the loadout: the pistol, two frag grenades; the rest is on the floor */
+        weapon_init(&weapon);   /* the loadout: the pistol and the assault rifle, both full to the tag's maximum (pistol 12 + 108, rifle 60 + 540), two frag grenades; the rest is on the floor */
         weapon.kind = WPN_PISTOL;
+        weapon_add_ammo(&weapon, WPN_PISTOL, (unsigned)weapon_def(WPN_PISTOL)->rounds_total_maximum);
+        weapon_give(&weapon, WPN_RIFLE, (unsigned)weapon_def(WPN_RIFLE)->rounds_total_maximum);   /* the host's data decides whether the rifle exists: weapon_give refuses a kind it has no data for */
         campaign_armed = 1;
         gameplay.player.grenades = 2;
         gameplay.player.plasma_grenades = 0;

@@ -22,7 +22,9 @@
 #define FF_CLEAR_R 3.0f         /* no prop within this of the start */
 #define FF_RING_R 5.0f          /* the weapon ring */
 #define FF_RING_CLEAR 0.9f      /* no prop within this of a ring item */
-#define FF_RING_ITEMS 12        /* 8 weapons, frag, plasma grenade, health, shield */
+#define FF_RING_INNER 12        /* the inner ring: 8 weapons, frag, plasma grenade, 2 health */
+#define FF_RING_OUTER 8         /* the outer ring: one ammo box per weapon kind that has a magazine (ammo for the guns on the inner ring) */
+#define FF_RING_ITEMS (FF_RING_INNER + FF_RING_OUTER)
 #define FF_BARRIER_FADE 3.0f    /* the barrier shows within this of its edge */
 
 /* The arenas (user 2026-10-25): one table, the FIREFIGHT page's ARENA row. PURGATORY is the first arena (white floor, R 18); TERMINUS the second (a smaller, darker ruin). Everything an arena changes is here:
@@ -51,7 +53,13 @@ typedef struct {
     float hx, hy;     /* half extents of a box (a pillar: radius in hx) */
     float h;          /* height above the floor */
     uint32_t colour;  /* 0xRRGGBB */
+    uint8_t quarter;  /* the yaw in quarter turns (0..3): a model prop is turned a whole number of quarters, so its box stays an axis aligned box */
+    uint8_t mesh;     /* drawn as the host map's own model (ff_props_build sets it for the nearest FF_PROP_MODELS_MAX props of a kind that has one); else a flat primitive */
 } ff_prop_t;
+#define FF_PROP_MODELS_MAX 12   /* props drawn as real models at once (the triangle budget: 12 x the heaviest host prop, d40 356, b30 208) */
+/* What the host's model of a prop kind measures (level.c firefight_load_prop_models, from the model's bind box): valid 0 = no model, the primitive. Half extents of the box in model space (x, y), its height, and where the box's
+ * centre sits relative to the model origin. */
+typedef struct { uint8_t valid; float hx, hy, h, cx, cy, z0; } ff_model_dim_t;
 
 typedef struct {
     uint32_t seed;
@@ -59,6 +67,7 @@ typedef struct {
     unsigned count;
     float centre[2];   /* where the set was last built (the player's cell, see ff_props_update) */
     int built;
+    ff_model_dim_t dim[FF_PROP_KINDS];   /* the host's models by prop kind (zeroed: none) */
     const ff_arena_t *arena;   /* NULL: PURGATORY (a zeroed world, the host tests) */
 } ff_world_t;
 static inline const ff_arena_t *ff_arena_of(const ff_world_t *w) { return w->arena ? w->arena : &ff_arenas[FF_ARENA_PURGATORY]; }
@@ -74,14 +83,16 @@ static inline uint32_t ff_hash(uint32_t seed, int32_t cx, int32_t cy) {
 
 /* The ring item i (0 .. FF_RING_ITEMS - 1) on the floor: x, y. Evenly spaced, the first at angle 0. */
 static inline void ff_ring_pos(unsigned i, float ring_r, float out[2]) {
-    const float a = (float)i * (6.2831853f / (float)FF_RING_ITEMS);
-    out[0] = ring_r * cosf(a);
-    out[1] = ring_r * sinf(a);
+    const int outer = i >= FF_RING_INNER;   /* the ammo ring: 1.6 wu further out, a half step round so a box sits between two inner items */
+    const float a = outer ? ((float)(i - FF_RING_INNER) + 0.5f) * (6.2831853f / (float)FF_RING_OUTER) : (float)i * (6.2831853f / (float)FF_RING_INNER);
+    const float r = outer ? ring_r + 1.6f : ring_r;
+    out[0] = r * cosf(a);
+    out[1] = r * sinf(a);
 }
 
 /* The prop of cell (cx, cy), or kind NONE. The jitter keeps a prop inside its own cell so neighbours never overlap. */
 static inline ff_prop_t ff_cell_prop(const ff_arena_t *arena, uint32_t seed, int32_t cx, int32_t cy) {
-    ff_prop_t p = { FF_PROP_NONE, 0, 0, 0, 0, 0, 0 };
+    ff_prop_t p = { FF_PROP_NONE, 0, 0, 0, 0, 0, 0, 0, 0 };
     const uint32_t h = ff_hash(seed, cx, cy);
     if ((h & 0xffu) >= 115u) return p;                     /* about 45 % of the cells hold a prop */
     const uint32_t k = (h >> 8) & 0xffu;
@@ -89,10 +100,12 @@ static inline ff_prop_t ff_cell_prop(const ff_arena_t *arena, uint32_t seed, int
     p.x = ((float)cx + 0.15f + 0.7f * jx) * FF_CELL;
     p.y = ((float)cy + 0.15f + 0.7f * jy) * FF_CELL;
     const int turned = (int)((h >> 3) & 1u);                  /* walls lie along x or along y */
+    p.quarter = 0;
     if (k < arena->mix[0]) { p.kind = FF_PROP_CRATE; p.hx = p.hy = 0.25f; p.h = 0.5f; p.colour = 0x8a7a5a; }
     else if (k < arena->mix[1]) { p.kind = FF_PROP_PILLAR; p.hx = p.hy = 0.2f; p.h = 1.6f; p.colour = 0x9aa0a8; }
     else if (k < arena->mix[2]) { p.kind = FF_PROP_WALL; p.hx = turned ? 0.15f : 0.9f; p.hy = turned ? 0.9f : 0.15f; p.h = 0.5f; p.colour = 0x707880; }
     else { p.kind = FF_PROP_SLAB; p.hx = p.hy = 0.35f; p.h = 0.28f; p.colour = 0xb09060; }
+    p.quarter = (uint8_t)(p.kind == FF_PROP_WALL ? (turned ? 1u : 0u) : ((h >> 5) & 3u));
     if (arena->prop_tint != 1.0f) {   /* the arena's palette: every channel scaled */
         const uint32_t r = (uint32_t)((float)(p.colour >> 16 & 255u) * arena->prop_tint), g = (uint32_t)((float)(p.colour >> 8 & 255u) * arena->prop_tint), b = (uint32_t)((float)(p.colour & 255u) * arena->prop_tint);
         p.colour = r << 16 | g << 8 | b;
@@ -130,6 +143,17 @@ static inline void ff_props_build(ff_world_t *w, float px, float py) {
             dist[at] = d;
             w->prop[at] = p;
         }
+    unsigned meshes = 0;   /* the nearest props of a kind the host has a model for become models: the box of the model replaces the primitive's (the same cell, the same place) */
+    for (unsigned i = 0; i < w->count && meshes < FF_PROP_MODELS_MAX; i++) {
+        ff_prop_t *p = &w->prop[i];
+        const ff_model_dim_t *m = &w->dim[p->kind];
+        if (!m->valid) continue;
+        const int odd = p->quarter & 1;
+        p->hx = odd ? m->hy : m->hx; p->hy = odd ? m->hx : m->hy; p->h = m->h;
+        if (p->kind == FF_PROP_PILLAR) p->hx = p->hy = p->hx > p->hy ? p->hx : p->hy;   /* a cylinder: the larger half extent */
+        p->mesh = 1;
+        meshes++;
+    }
     w->centre[0] = px; w->centre[1] = py;
     w->built = 1;
 }

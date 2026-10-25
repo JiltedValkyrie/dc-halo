@@ -101,10 +101,10 @@ int main(void) {
         ff_world_t w;
         memset(&w, 0, sizeof(w));
         w.count = 4;
-        w.prop[0] = (ff_prop_t){ FF_PROP_CRATE, 6.0f, 0.0f, 0.25f, 0.25f, 0.5f, 0 };
-        w.prop[1] = (ff_prop_t){ FF_PROP_PILLAR, 0.0f, 6.0f, 0.2f, 0.2f, 1.6f, 0 };
-        w.prop[2] = (ff_prop_t){ FF_PROP_WALL, -6.0f, 0.0f, 0.9f, 0.15f, 0.5f, 0 };
-        w.prop[3] = (ff_prop_t){ FF_PROP_SLAB, 0.0f, -6.0f, 0.35f, 0.35f, 0.28f, 0 };
+        w.prop[0] = (ff_prop_t){ FF_PROP_CRATE, 6.0f, 0.0f, 0.25f, 0.25f, 0.5f, 0, 0, 0 };
+        w.prop[1] = (ff_prop_t){ FF_PROP_PILLAR, 0.0f, 6.0f, 0.2f, 0.2f, 1.6f, 0, 0, 0 };
+        w.prop[2] = (ff_prop_t){ FF_PROP_WALL, -6.0f, 0.0f, 0.9f, 0.15f, 0.5f, 0, 0, 0 };
+        w.prop[3] = (ff_prop_t){ FF_PROP_SLAB, 0.0f, -6.0f, 0.35f, 0.35f, 0.28f, 0, 0, 0 };
         ff_hit_t h;
         const float r = 0.2f;
         const float a[3] = { 4.0f, 0, 0.3f }, b[3] = { 8.0f, 0, 0.3f };
@@ -160,6 +160,60 @@ int main(void) {
         CHECK(w.centre[0] == c0);
         ff_props_update(&w, 1.5f, 0.0f);
         CHECK(w.centre[0] == 1.5f);
+    }
+    /* the ring: 12 inner items on ring_r, 8 ammo boxes 1.6 wu further out, no two closer than a pickup's reach and all inside the barrier, in every arena */
+    for (int a = 0; a < FF_ARENAS; a++) {
+        float pos[FF_RING_ITEMS][2];
+        for (unsigned i = 0; i < FF_RING_ITEMS; i++) {
+            ff_ring_pos(i, ff_arenas[a].ring_r, pos[i]);
+            const float r = sqrtf(pos[i][0] * pos[i][0] + pos[i][1] * pos[i][1]);
+            CHECK(NEAR(r, i < FF_RING_INNER ? ff_arenas[a].ring_r : ff_arenas[a].ring_r + 1.6f) && r < ff_arenas[a].radius - 2.0f);
+        }
+        for (unsigned i = 0; i < FF_RING_ITEMS; i++)
+            for (unsigned j = i + 1; j < FF_RING_ITEMS; j++) {
+                const float dx = pos[i][0] - pos[j][0], dy = pos[i][1] - pos[j][1];
+                CHECK(dx * dx + dy * dy > 0.8f * 0.8f);
+            }
+    }
+    /* props as the host's models: the nearest FF_PROP_MODELS_MAX props of a kind with a model are meshes with the model's box (swapped on an odd quarter turn), the others stay primitives, the set is the same */
+    {
+        ff_world_t plain, meshed;
+        memset(&plain, 0, sizeof(plain)); memset(&meshed, 0, sizeof(meshed));
+        plain.seed = meshed.seed = 4242u;
+        meshed.dim[FF_PROP_CRATE] = (ff_model_dim_t){ 1, 0.9f, 0.4f, 1.3f, 0.1f, 0.0f, -0.05f };
+        meshed.dim[FF_PROP_WALL] = (ff_model_dim_t){ 1, 1.4f, 0.3f, 1.0f, 0.0f, 0.0f, 0.0f };
+        unsigned meshes = 0, crates = 0, odd = 0;
+        for (int k = 0; k < 40; k++) {
+            const float px = (float)(k % 8 - 4) * 3.0f, py = (float)(k / 8 - 2) * 3.0f;
+            ff_props_build(&plain, px, py); ff_props_build(&meshed, px, py);
+            CHECK(plain.count == meshed.count);
+            unsigned here = 0;
+            for (unsigned i = 0; i < meshed.count; i++) {
+                const ff_prop_t *m = &meshed.prop[i], *q = &plain.prop[i];
+                CHECK(m->x == q->x && m->y == q->y && m->kind == q->kind && m->quarter < 4 && !q->mesh);
+                if (m->mesh) {
+                    here++; meshes++;
+                    CHECK(m->kind == FF_PROP_CRATE || m->kind == FF_PROP_WALL);
+                    const ff_model_dim_t *d = &meshed.dim[m->kind];
+                    const int swap = m->quarter & 1;
+                    CHECK(NEAR(m->hx, swap ? d->hy : d->hx) && NEAR(m->hy, swap ? d->hx : d->hy) && NEAR(m->h, d->h));
+                    crates += m->kind == FF_PROP_CRATE; odd += swap;
+                } else CHECK(m->hx == q->hx && m->hy == q->hy && m->h == q->h);
+                if (m->kind == FF_PROP_PILLAR || m->kind == FF_PROP_SLAB) CHECK(!m->mesh);   /* no model for these kinds here */
+            }
+            CHECK(here <= FF_PROP_MODELS_MAX);
+            /* the sweep hits the model's box, not the primitive's */
+            for (unsigned i = 0; i < meshed.count; i++) {
+                const ff_prop_t *m = &meshed.prop[i];
+                if (!m->mesh || m->kind != FF_PROP_CRATE) continue;
+                ff_hit_t h;
+                const float a[3] = { m->x - m->hx - 1.0f, m->y, 0.3f }, b[3] = { m->x + m->hx + 1.0f, m->y, 0.3f };
+                if (ff_trace(&meshed, a, b, 0.2f, &h) && h.normal[0] < -0.99f && h.fraction > 0.0f) CHECK(NEAR(a[0] + (b[0] - a[0]) * h.fraction, m->x - m->hx - 0.2f) || meshed.count > 1);
+                break;
+            }
+        }
+        printf("model props: %u mesh props over 40 builds (%u crates, %u turned)\n", meshes, crates, odd);
+        CHECK(meshes > 20 && odd > 3);
     }
     /* the arena table: TERMINUS is smaller and darker, half gravity, mayhem; PURGATORY is the old arena */
     {

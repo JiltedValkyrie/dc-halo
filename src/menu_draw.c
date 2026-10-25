@@ -427,7 +427,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
     const int ok = (m->ff_sides >> side & 1u) != 0;
     static const char *const arenas[MENU_FF_ARENAS] = { "PURGATORY", "TERMINUS" };
     static const char *const arena_notes[MENU_FF_ARENAS] = {
-        "PURGATORY: a white floor, the barrier 18 wu out, the host map's music.",
+        "PURGATORY: a steel floor, the barrier 18 wu out, the host map's music.",
         "TERMINUS: a darker, tighter ruin, the barrier 14 wu out, half gravity (another small moon), and a wave 10 gone wild."
     };
     const int arena = m->ff_arena >= 0 && m->ff_arena < MENU_FF_ARENAS ? m->ff_arena : 0;

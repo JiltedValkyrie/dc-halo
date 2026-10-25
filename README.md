@@ -298,10 +298,14 @@ progress the row says "Quit the campaign first." This build has the arena, the w
 
 - **PURGATORY**: an arena with no end inside its barrier. The barrier is a circle of **18 wu** (about 55 m, ten seconds of
   running): a blue wall that only shows within 3 wu of it and glows brighter the closer you are; you cannot pass it. The
-  floor is white; the sky is the sky of the map that hosts the mode (disc 2: the Maw's; disc 1: the Silent Cartographer's).
-- **Props**: up to **24** crates, pillars, low walls and slabs stand within 9 wu of you and are made again from a random
+  floor is a steel plate taken from the map that hosts the mode (one tiling picture of that map's own level: disc 2 the Maw's "lt steel", disc 1 the Silent Cartographer's "metal plate floor"; one repeat
+  every 3 wu; a plain colour if the map lacks it); the sky is the sky of the map that hosts the mode (disc 2: the Maw's; disc 1: the Silent Cartographer's).
+- **Props**: up to **24** props stand within 9 wu of you (the nearest 12 are the host map's own scenery models, the rest flat boxes: on disc 2 the Maw's small and large barricades, on disc 1 the Silent Cartographer's storage crate, tree stump, fallen trunk and boulder, at most about 4,300 and 2,500 triangles) and are made again from a random
   **seed** (printed on the serial log, `FIREFIGHT PURGATORY seed`) as you run, so a seed always builds the same arena. None
   stand within 3 wu of the start. They are flat grey boxes: no texture memory.
+- **Ammo**: generous on purpose. You start with the pistol and the assault rifle, both full (pistol 12 + 108, rifle 60 + 540) and two frag grenades. A weapon lying on the floor carries a FULL reserve (the weapon's maximum: pistol 120, assault rifle 600, shotgun 60, rocket launcher 8, needler 80;
+  the plasma weapons are batteries), an outer ring of **ammo boxes** gives half the maximum each (pistol 60, rifle 300, shotgun 30, rocket 4, needler 40), and the whole ring is put out again at the start of every wave. A weapon an enemy drops is full:
+  its whole magazine and half its maximum in reserve (a battery weapon is fresh).
 - **Weapons**: a ring of pickups lies 5 wu from the start: the weapons the host map really has, 2 grenade kinds and 2 health
   packs. You start with the pistol and 2 frag grenades. Disc 2 (host d40): pistol, assault rifle, plasma pistol, plasma rifle,
   needler, shotgun, rocket launcher (the Maw's data has no sniper rifle). Disc 1 (host b30): pistol, assault rifle, plasma

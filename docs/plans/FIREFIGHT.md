@@ -59,6 +59,27 @@ placement scale unchecked, and the mover still uses the kind's pill (a giant can
 map's music pak with the fixed tags 0xDC00000x; the title stream of `audio.c` cannot coexist with it). A change is `dialogue_music_stop` then `dialogue_music_start` at `FF_EV_WAVE_START` (a cut: that path has no fade) and only when the wanted song changes. A pak without the arena copies
 (`DIALOGUE_MISSING`) falls back to the host map's own looping music, or silence; the serial line `FIREFIGHT music: wave N, wanted tag ..., the arena copy | the host map's loop | silence` says which. Boot-check with the discs that carry 83's loops.
 
+### Ammo (user 2026-10-25, after the first boot: "ammo was really scarce")
+`firefight_pickup_amount` (level.c, used by `populate_pickups` only in FIREFIGHT): a weapon pickup's reserve = the weapon's `rounds_total_maximum` (weapons.bin magazine row [loaded max, initial, total max]: pistol 12/60/120, AR 60/240/600, shotgun 12/24/60, rocket 2/4/8, needler 20/80/80; batteries 0), an ammo
+box = half of the total max (the tag's box amount if larger): pistol 60, AR 300, shotgun 30, rocket 4, needler 40 (the campaign's: AR box 240, weapon 180). `firefight_ring_rows` adds an OUTER ring (`FF_RING_OUTER` 8 slots, 1.6 wu further out, a half step round) of the host pak's ammo-box models for each gun on the
+inner ring that has a magazine; the ring refill each wave (`firefight_rearm_ring`) puts them out again. Drops (`combat_event`): `loaded` = the full magazine, `reserve` = half the total maximum, a battery fresh (age 0). Loadout: pistol topped to 12 + 108 and the assault rifle given at 60 + 540. The ring now has 20 slots
+(`FF_RING_ITEMS`), props keep clear of all of them. DEPARTURE, not OpenCE.
+
+### The floor texture (user 2026-10-25, "the floor must not be white")
+`load_assets_firefight` looks the host's floor bitmap up BY NAME in its bitmaps.pak (`wanted[]`: d40 "levels\d40\bitmaps\lt steel" (128x128), then "d40_terrain"; b30 "levels\b30\bitmaps\metal plate floor" (256x256), then "metal flat generic"), uploads it once (`texture_for`) and compiles
+an opaque textured header with no culling (`ff_floor_header`). `firefight_draw` draws the floor fan with it, uv = world x, y / `FF_FLOOR_TILE` 3 wu (the clipper interpolates uv in view space, so the repeat is perspective correct), the vertex colour the arena's floor tint
+(PURGATORY white = the picture as it is, TERMINUS slate multiplies it dark); the props switch back to the flat header. The pak entry is the converter's own (VQ / 16 bit with mips, `pvr_format`); VRAM: 128x128 about 43 KB, 256x256 about 171 KB at 16 bits with mips, taken from a pool that
+has no BSP textures in it; the serial line `FIREFIGHT floor: NAME (WxH, fmt), VRAM A KB free before, B KB after` prints the real cost. The choice of picture is by name and unseen (no PC viewer for the pak here): the look is a boot check, and the list is one line per host to change. No bitmap
+found or no VRAM: the flat colour of before.
+
+### Props as the host's models (user 2026-10-25, "real in-game props"; no new asset)
+Census of what the hosts carry (models.json, triangles): **d40**: `h_barricade_small` 216, `h_barricade_small_visor` 252, `h_barricade_large` 356, `h_barricade_large_gap` 372, `c_field_generator` 1004, `halo_destroyed` 2672 (the Maw is human structures: no rocks or crates);
+**b30**: `c_storage` 208 (a covenant storage crate), `rocks\boulder` 31, `boulder_crouch` 84, `boulder_doublewide` 98, `cutscene_small_rock` 44, `tree_leafy_stump` 104, `tree_leafy_stump_crouch` 120, `tree_leafy_fallentrunk_short` 96, `fallentrunk` 104, `shrub_large` 63, trees 159-717.
+Mapping (`firefight_load_prop_models`, by name, the model loaded like the held weapons are): d40 crates -> small barricade, walls -> large barricade (pillars and slabs stay primitives); b30 crates -> storage crate, pillars -> stump, walls -> fallen trunk, slabs -> boulder. Collision: the model's bind box
+(`model_t.lo/hi`, clamped 0.1-1.4 wu half extents, 0.2-2.5 high) becomes the prop's box in `ff_world.dim`, turned in quarter turns (`ff_prop_t.quarter`, odd swaps the half extents); the model sits with its box centre on the cell spot. The nearest `FF_PROP_MODELS_MAX` 12 props of a kind with a
+model are meshes (`ff_prop_t.mesh`, set in `ff_props_build`): at most 12 x 356 = 4,272 triangles (d40) or 12 x 208 = 2,496 (b30) a frame, usually a third of that (not all are in view); the rest stay flat boxes. Same seed, same cells, same caps. A model that fails to load leaves the primitive.
+Drawn as a placement per frame (`firefight_prop_models_frame`, with the actors'): the campaign's own model path (lighting is the default object light: no light grid here). Boot-check the look, the scale of each model against the Chief, and the frame cost.
+
 ## Piece B: the waves (`src/firefight_waves.h`, host tested by `tests/firefight_waves_test.c`)
 
 - **Director**: a pure state machine (`ff_dir_step`): told the frame's seconds, how many enemies live and where the player stands, it answers with spawn orders (roster entry,
