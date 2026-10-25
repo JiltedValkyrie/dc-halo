@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "menu.h"
+#include "outpost_docs.h"
 #include "campaign.h"
 #include "map.h"
 
@@ -250,13 +251,13 @@ int main(void) {
             tap(&m, INPUT_DOWN);
             assert(m.op_row == OP_ROW_CODEX);
             tap(&m, INPUT_ACCEPT);
-            assert(m.page == PAGE_OP_CODEX && m.cdx_row == 0);
+            assert(m.page == PAGE_OP_CODEX && m.cdx_row == 0 && m.cdx_tab == 0);
             tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN);
             assert(m.cdx_row == 2 && tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_OP_CODEX);   /* locked, and no TALK engine linked here: nothing opens */
             tap(&m, INPUT_UP); tap(&m, INPUT_UP); tap(&m, INPUT_UP);
             assert(m.cdx_row == OPS_ROSTER - 1);   /* wraps */
             menu_codex_max_scroll = 5; m.cdx_scroll = 0;
-            assert(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.cdx_scroll == 1 && tap(&m, INPUT_TAB_NEXT) == MENU_MOVE && m.cdx_scroll == 5);
+            assert(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.cdx_scroll == 1);
             tap(&m, INPUT_BACK);
             assert(m.page == PAGE_OUTPOST && m.op_row == OP_ROW_CODEX);
             {   /* TALK: B from the choices goes to the topics, from the topics to the CODEX */
@@ -270,13 +271,19 @@ int main(void) {
             }
             tap(&m, INPUT_DOWN);
             assert(m.op_row == OP_ROW_STORY);
-            {   /* STORY: the open documents (the opening, and the report of KESTREL YARD / FLOOD cleared above); A reads one (launch 11) */
-                assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_STORY && m.story_row == 0);
-                assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.launch_level == 11 && m.story_doc == 0);
+            {   /* STORY: the hub row is a shortcut to the CODEX's STORY section: all 26 entries, the opening (played above) and the report of KESTREL YARD / FLOOD (cleared above) open, the rest ??? */
+                assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_CODEX && m.cdx_tab == 1 && m.story_row == 0);
+                assert(od_open(&m.op, 0) && od_open(&m.op, 7) && !od_open(&m.op, 1) && !od_open(&m.op, OD_ENDING));
+                assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.launch_level == 11 && m.story_doc == 0);   /* the opening, again */
                 m.launch_level = 0;
-                assert(tap(&m, INPUT_DOWN) == MENU_MOVE && m.story_row == 1 && tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.story_doc == 1 + 2 * 3 + 0);   /* the report of arena 3, side FLOOD */
+                assert(tap(&m, INPUT_DOWN) == MENU_MOVE && m.story_row == 1 && tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.launch_level == 0);   /* a locked entry reads ??? and does not open */
+                m.story_row = 7;
+                assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.launch_level == 11 && m.story_doc == 7);   /* the report of arena 3, side FLOOD */
                 m.launch_level = 0;
-                assert(tap(&m, INPUT_DOWN) == MENU_MOVE && m.story_row == 0);   /* two documents: wraps */
+                m.story_row = OD_DOCS - 1;
+                assert(tap(&m, INPUT_DOWN) == MENU_MOVE && m.story_row == 0);   /* wraps over the 26 */
+                assert(tap(&m, INPUT_TAB_NEXT) == MENU_MOVE && m.cdx_tab == 0 && tap(&m, INPUT_TAB_PREV) == MENU_MOVE && m.cdx_tab == 1);   /* L / R: the two sections */
+                tap(&m, INPUT_TAB_NEXT);
                 tap(&m, INPUT_BACK);
                 assert(m.page == PAGE_OUTPOST && m.op_row == OP_ROW_STORY);
                 m.page = PAGE_OP_REWARD; m.reward_next = PAGE_OP_ARMOUR_UP;   /* the reward page goes on to the next */

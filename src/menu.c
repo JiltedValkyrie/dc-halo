@@ -559,10 +559,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             return MENU_BACK;
         }
         if (m->page == PAGE_OP_REWARD) { m->page = m->reward_next ? (menu_page_t)m->reward_next : PAGE_FIREFIGHT; return MENU_BACK; }
-        if (m->page == PAGE_OP_STORY) { m->page = PAGE_OUTPOST; return MENU_BACK; }
         if (m->page == PAGE_OP_CODEX) { m->page = PAGE_OUTPOST; return MENU_BACK; }
         if (m->page == PAGE_OP_BASE) { m->page = PAGE_OUTPOST; return MENU_BACK; }
-        if (m->page == PAGE_OP_ARMOUR_UP) { m->page = PAGE_FIREFIGHT; return MENU_BACK; }   /* B or A: on to the MISSIONS page, as after any run */
+        if (m->page == PAGE_OP_ARMOUR_UP) { m->page = m->au_next ? (menu_page_t)m->au_next : PAGE_FIREFIGHT; m->au_next = 0; return MENU_BACK; }   /* B or A: on to the MISSIONS page, as after any run (or back where the reading was) */
         if (m->page == PAGE_OP_ROSTER) { m->page = PAGE_OUTPOST; return MENU_BACK; }
         if (m->page == PAGE_OP_YOU && OUTPOST_RELEASE && !(m->op.flags & OPS_F_INTRO_SEEN)) m->launch_level = 12;   /* the first time out of YOUR SPARTAN: the OUTPOST opening (main.c) */
         if (m->page == PAGE_OP_YOU || m->page == PAGE_OP_INTERESTS) { m->page = m->page == PAGE_OP_YOU ? PAGE_OUTPOST : PAGE_OP_YOU; return MENU_BACK; }
@@ -682,8 +681,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->op_row == OP_ROW_ROSTER) { m->page = PAGE_OP_ROSTER; m->rost_row = 0; return MENU_ACCEPT; }
         if (m->op_row == OP_ROW_BASE) { m->page = PAGE_OP_BASE; m->base_row = 0; m->base_msg = BASE_MSG_NONE; return MENU_ACCEPT; }
         if (m->op_row == OP_ROW_YOU) { m->page = PAGE_OP_YOU; m->you_row = 0; m->you_edit = 0; return MENU_ACCEPT; }
-        if (m->op_row == OP_ROW_STORY) { m->page = PAGE_OP_STORY; m->story_row = 0; return MENU_ACCEPT; }
-        if (m->op_row == OP_ROW_CODEX) { m->page = PAGE_OP_CODEX; m->cdx_row = 0; m->cdx_scroll = 0; return MENU_ACCEPT; }
+        if (m->op_row == OP_ROW_STORY) { m->page = PAGE_OP_CODEX; m->cdx_tab = 1; m->cdx_scroll = 0; m->story_row = 0; return MENU_ACCEPT; }   /* the shortcut to the CODEX's STORY section */
+        if (m->op_row == OP_ROW_CODEX) { m->page = PAGE_OP_CODEX; m->cdx_tab = 0; m->cdx_row = 0; m->cdx_scroll = 0; return MENU_ACCEPT; }
         return MENU_SILENT;
     }
     if (m->page == PAGE_OP_REWARD) {   /* the reward: A goes on (B too, above) */
@@ -691,21 +690,20 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->page = m->reward_next ? (menu_page_t)m->reward_next : PAGE_FIREFIGHT;
         return MENU_ACCEPT;
     }
-    if (m->page == PAGE_OP_STORY) {   /* STORY: UP / DOWN pick a document, A reads it (main.c, launch 11), B goes back (above) */
-        uint8_t docs[OD_DOCS];
-        const int rows = (int)od_list(&m->op, docs);
-        m->story_row = clamp(m->story_row, 0, rows - 1);
-        if (movement & (INPUT_UP|INPUT_DOWN)) { m->story_row = (m->story_row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows; return MENU_MOVE; }
-        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
-        m->story_doc = docs[m->story_row];
-        m->launch_level = 11;
-        return MENU_ACCEPT;
-    }
-    if (m->page == PAGE_OP_CODEX) {   /* CODEX (OUTPOST): UP / DOWN pick a person, LEFT / RIGHT scroll the card (L / R a page), A talks to someone who is unlocked, B goes back (above) */
+    if (m->page == PAGE_OP_CODEX) {   /* CODEX (OUTPOST), two sections: L / R switch between ROSTER (the people: UP / DOWN pick one, LEFT / RIGHT scroll the card, A talks to someone unlocked) and STORY (the 26 documents: UP / DOWN pick, A reads an open one, main.c launch 11), B goes back (above) */
+        if (pressed & (INPUT_TAB_PREV | INPUT_TAB_NEXT)) { m->cdx_tab ^= 1; m->cdx_scroll = 0; return MENU_MOVE; }
+        if (m->cdx_tab) {
+            m->story_row = clamp(m->story_row, 0, OD_DOCS - 1);
+            if (movement & (INPUT_UP|INPUT_DOWN)) { m->story_row = (m->story_row + ((movement & INPUT_DOWN) ? 1 : OD_DOCS - 1)) % OD_DOCS; return MENU_MOVE; }
+            if (!(pressed & INPUT_ACCEPT) || !od_open(&m->op, (unsigned)m->story_row)) return MENU_SILENT;   /* a locked entry reads ??? */
+            m->story_doc = m->story_row;
+            m->launch_level = 11;
+            return MENU_ACCEPT;
+        }
         m->cdx_row = clamp(m->cdx_row, 0, OPS_ROSTER - 1);
         if (movement & (INPUT_UP|INPUT_DOWN)) { m->cdx_row = (m->cdx_row + ((movement & INPUT_DOWN) ? 1 : OPS_ROSTER - 1)) % OPS_ROSTER; m->cdx_scroll = 0; return MENU_MOVE; }
-        if (movement & (INPUT_LEFT|INPUT_RIGHT) || (pressed & (INPUT_TAB_PREV|INPUT_TAB_NEXT))) {
-            const int step = (movement & INPUT_RIGHT) ? 1 : (movement & INPUT_LEFT) ? -1 : (pressed & INPUT_TAB_NEXT) ? 6 : -6;
+        if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
+            const int step = (movement & INPUT_RIGHT) ? 1 : -1;
             const int was = m->cdx_scroll;
             m->cdx_scroll = clamp(m->cdx_scroll + step, 0, menu_codex_max_scroll);   /* menu_draw.c measures the card and sets the limit each frame */
             return m->cdx_scroll != was ? MENU_MOVE : MENU_SILENT;
@@ -753,7 +751,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     }
     if (m->page == PAGE_OP_ARMOUR_UP) {   /* ARMOUR UP: A continues (B too, above) */
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
-        m->page = PAGE_FIREFIGHT;
+        m->page = m->au_next ? (menu_page_t)m->au_next : PAGE_FIREFIGHT;
+        m->au_next = 0;
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_OP_ROSTER) {   /* ROSTER (docs/plans/OUTPOST.md O2): UP / DOWN pick a person; A recruits an unlocked one, then walks a recruited one through team slot 1, 2, 3 and out; B goes back (above) */
