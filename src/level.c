@@ -321,6 +321,7 @@ static int aim_mouse_last;         /* OpenCE halo_linux_mouse_aiming: the mouse 
 #define MOUSE_RADIANS_PER_PIXEL 0.0022f   /* OpenCE port/linux/src/xinput_sdl.c halo_linux_mouse_look, at look speed 5 */
 /* Script flags of the HUD (hud_game.h HUD_PIECE_*): what the a10 tutorial script switches on and off. Part of checkpoints. */
 static uint8_t hud_hide, hud_blink;
+static int ff_keyboard_seen;   /* the last frame's controls_dc_poll saw a keyboard: the FIREFIGHT overlay's CONTROLS tab shows the typing keys only then */
 static const controls_map_t *hud_controls;   /* the bindings of the scheme in use, for the help text */
 /* Scripted player state: player_enable_input (players.c:893: only the look stays), cinematic_start / _stop (cinematics.c:188, :242: input off, letterbox,
  * no HUD), unit_set_maximum_vitality (unit_scripting_commands.c:21), player0_look_invert_pitch, and camera_control / camera_set (camera_scripting.c:277:
@@ -706,9 +707,9 @@ static int firefight_mode;
  * video_firefight_profile (every QUALITY knob PERFORMANCE, UNCAPPED pacing). ff_profile_held: pause_menu->video holds that profile, not the saved set, so the
  * pause resume must not save it to HALOCFG (level_firefight puts the saved set back and decides the dirty flag on the way out). */
 static int ff_fps60, ff_profile_held;
-/* The match about to start (firefight_set_match, level.h): human players and Chief bots. A solo match is 1 and 0; the HIGH SCORES entry and the CARNAGE REPORT carry them. */
+/* The match about to start (level_firefight sets both from the PLAYERS bits of the HALOFIRE flags): human players and Chief bots. A solo match is 1 and 0; the HIGH SCORES entry and the CARNAGE REPORT
+ * carry them (ff.humans / ff.bots; the bots are the ones firefight_allies_start really stood up). */
 static int ff_match_humans = 1, ff_match_bots;
-void firefight_set_match(int humans, int bots) { ff_match_humans = humans < 1 ? 1 : humans > 4 ? 4 : humans; ff_match_bots = bots < 0 ? 0 : bots > 4 ? 4 : bots; }
 #define FIREFIGHT_THIRD_PERSON 1   /* 0: the first person view of piece A and B */
 /* TP2, the third person camera (Halo: DCE DEPARTURE; firefight_tp.h): over the shoulder after Mass Effect 1-3 (an explore camera and a tighter aim camera, offsets in the aim's own right / up / back
  * frame; BioWare published no numbers, these are ours). All of its constants: */
@@ -793,6 +794,7 @@ static ffa_t ff_allies;
 static int ff_allies_ready;
 static ffgo_t ff_gameover;   /* the all-dead screen's choice (firefight_gameover.h) */
 static unsigned ff_nav;      /* the directions held this frame (FFGO_NAV_*), set by level_view for the screen */
+static ffa_ghost_t ff_ghost;       /* the bots that are ALIVE with no actor slot: the retry and down clocks (firefight_allies_drive.h ffa_ghost_step) */
 static float ff_invuln_left;       /* seconds of invulnerability after the player's revive */
 static uint32_t ff_revive_sound_tick;
 static struct { uint32_t model_tag[FFA_BOTS], variant_tag[FFA_BOTS]; uint8_t ok[FFA_BOTS]; } ff_bot_ros;
@@ -14725,12 +14727,16 @@ static void firefight_overlay_settings_done(void) {
  *   (start_tap), so a tap and a hold never both act; the left stick picks the wedge, D-pad LEFT / RIGHT who gets it, B or Esc cancels (ffc_wheel_update).
  * Returns 1 while the chat owns the input this frame (level_view zeroes the player's controls then, as the overlay does); *start_tap: START asks for the overlay this frame. */
 #define FF_WHEEL_HOLD_S 0.35f
+static uint8_t ff_chat_fresh = 1, ff_chat_prime = 1, ff_tick_fresh = 1;   /* set by ff_input_reset at each run's start: the function-local edge statics below start again, the keys held now are not presses */
+static void ff_input_reset(void) { ff_chat_fresh = ff_chat_prime = ff_tick_fresh = 1; }
 static int firefight_chat_input(const controls_input_t *in, const controls_map_t *map, float dt, int *start_tap) {
     static float held;
     static uint8_t was, from_start, consumed, latch;
     static uint32_t pad_prev;
     ffc_t *c = &ff.chat;
     *start_tap = 0;
+    if (ff_chat_fresh) { ff_chat_fresh = 0; held = 0.0f; from_start = consumed = latch = 0; was = (uint8_t)in->start; pad_prev = in->pad; }
+    if (ff_chat_prime && ff_allies_ready) { ff_chat_prime = 0; memcpy(c->keys_prev, in->keys, sizeof(c->keys_prev)); }   /* ffc_init zeroed keys_prev: an Enter / T still held is not a press that opens the typing box */
     const int busy = ff.report_on || ff_overlay.open;
     if (ff_allies_ready && c->typing && !in->have_keyboard) { c->typing = 0; c->len = 0; c->text[0] = 0; }   /* the keyboard went away mid line: only Esc / Enter leave typing, which the pad cannot send */
     const int closed = ff_allies_ready && c->typing && ((((in->pad & ~pad_prev) >> PAD_B) & 1u) || (in->start && !was));   /* the pad's B or START (Esc too) closes an open line: else a pad player who bumped T has no way out */
@@ -14833,7 +14839,8 @@ static void firefight_overlay_draw(void) {
         }
         char hint[24];
         ffc_wheel_hint_text(map, hint, sizeof(hint));   /* the chat (83's firefight_chat.h): the wheel's input follows the live map */
-        snprintf(line, sizeof(line), "CHAT WHEEL  %s     TYPE  T OR ENTER, ENTER SENDS, ESC CANCELS", hint);
+        if (ff_keyboard_seen || pause_menu->controls.scheme == SCHEME_KEY_MOUSE) snprintf(line, sizeof(line), "CHAT WHEEL  %s     TYPE  T OR ENTER, ENTER SENDS, ESC CANCELS", hint);
+        else snprintf(line, sizeof(line), "CHAT WHEEL  %s", hint);   /* a pad only DC: no typing line */
         mw_text_fit(s, MW_FONT_SMALL, 54, 394, line, MW_MUTE, 530, 100, 70, 0);
     } else if (ff_overlay.tab == FFO_TAB_CHAT) {   /* the last lines, oldest at the top; UP / DOWN scroll back */
         const ffc_t *c = ff_overlay_chat();
@@ -17363,6 +17370,7 @@ static void firefight_allies_start(void) {
     memset(&ff_allies, 0, sizeof(ff_allies));
     ff_allies.event = ev; ff_allies.user = user;
     ffa_init(&ff_allies, 1u + want);
+    memset(&ff_ghost, 0, sizeof(ff_ghost));
     ff_allies.event = firefight_ally_event; ff_allies.user = NULL;   /* ffa_init keeps what was set; the run start cleared it */
     unsigned made = 0;
     for (unsigned i = 0; i < FFA_BOTS; i++) {
@@ -17426,6 +17434,18 @@ static void firefight_allies_frame(float dt) {
         if (b->state != FFA_ALIVE) continue;
         if (b->actor >= 0 && gameplay.actors[b->actor].occupied && gameplay.actors[b->actor].id == FF_BOT_ROW0 + i) continue;
         b->actor = (int16_t)firefight_bot_actor(i);
+    }
+    for (unsigned i = 0; i < FFA_BOTS; i++) {   /* a bot with no actor (the 32 slots were full when its row was made): its row again every 0.5 s, downed where it stood after 2 s */
+        ffa_bot_t *b = &ff_allies.bot[i];
+        const int ghost = ffa_ghost_step(&ff_ghost, &ff_allies, i, dt);
+        if (ghost == FFA_GHOST_RETRY) {
+            float at[3];
+            memcpy(at, b->pos, sizeof(at));
+            if (at[0] == 0.0f && at[1] == 0.0f && at[2] == 0.0f) memcpy(at, gameplay.player_pos, sizeof(at));   /* never placed: next to the player */
+            campaign_synth_unit(&campaign, FF_BOT_ROW0 + i, ff_bot_ros.model_tag[i], ff_bot_ros.variant_tag[i], GP_MARINE, GP_HUMAN, at, 0.0f, 1);
+            populate_actors();
+            b->actor = (int16_t)firefight_bot_actor(i);
+        } else if (ghost == FFA_GHOST_DOWN) ffa_bot_died(&ff_allies, i + 1, b->pos);   /* a normal down: the chat, the report, the player's revive */
     }
     int res[FFA_BOTS + 1];
     ffa_frame(&gameplay, &ff_allies, dt, ff.dir.clock, gameplay.player.crouched, res);
@@ -17497,6 +17517,7 @@ static void firefight_tick(float dt, int accept, int back) {
     for (uint32_t i = 0; i < campaign.spawn_count; i++) if (campaign_spawn_alive(&campaign, i) && !ff_is_bot_id(i)) live++;   /* the bots are not enemies */
     ff.live = live;
     static uint8_t prev_accept, prev_back, prev_overlay;
+    if (ff_tick_fresh) { ff_tick_fresh = 0; prev_accept = (uint8_t)accept; prev_back = (uint8_t)back; prev_overlay = (uint8_t)ff_overlay.open; }   /* a new run starts without the last run's edges */
     if (prev_overlay && !ff_overlay.open) { prev_accept = (uint8_t)accept; prev_back = (uint8_t)back; }   /* the press that closed the overlay is not the VICTORY screen's FINISH / ENDLESS */
     prev_overlay = (uint8_t)ff_overlay.open;
     const int accept_edge = accept && !prev_accept, back_edge = back && !prev_back;
@@ -17568,7 +17589,10 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         return;
     }
     if(kind&(GP_EVENT_ACTOR_HURT|GP_EVENT_ACTOR_SIGHTED|GP_EVENT_ACTOR_SCREAM|GP_EVENT_ACTOR_DEAD)) voice_event(kind,id,target);
-    if(firefight_mode && kind==GP_EVENT_ACTOR_HURT && target[2]>0.5f) ffrep_on_hit(&ff.rep);   /* the report's SHOTS HIT: a hit by the player that did not kill (gameplay.c emit_hurt target[2]) */
+    if(firefight_mode && kind==GP_EVENT_ACTOR_HURT && target[2]>0.5f) {
+        if(ff_is_bot_id(id)) { if(ff_allies_ready) ffa_event(&ff_allies,FFA_E_FRIENDLY_FIRE,(int)(id-FF_BOT_ROW0)+1,target[1]*100.0f); }   /* a friend: the bot answers (FFC_S_FRIENDLY_FIRE has its own 5 s cooldown); not a SHOT HIT */
+        else ffrep_on_hit(&ff.rep);
+    }   /* the report's SHOTS HIT: a hit by the player that did not kill (gameplay.c emit_hurt target[2]) */
     if(kind==GP_EVENT_ACTOR_DEAD && firefight_mode && ff_is_bot_id(id)) { campaign_set_dead(&campaign,id);return; }   /* a Chief bot: not a kill, no drop, no corpse (ffa_frame sees the dead actor and downs it; the circle marks the spot) */
     if(kind==GP_EVENT_ACTOR_DEAD) {
         if(firefight_mode) firefight_kill(id);   /* FIREFIGHT: the wave's kill ledger and the style (before the row is marked dead) */
@@ -20310,6 +20334,7 @@ resident_fallback:
         controls_input_t cin;
         controls_dc_poll(&cin, dt);
         controller_missing=!(cin.have_pad || cin.have_keyboard);   /* the keyboard plays too: it is a pause and move device */
+        ff_keyboard_seen=cin.have_keyboard;
         controls_out_t co;
         const controls_map_t *scheme_map=controls_effective_map(ctl->maps,ctl->scheme,&cin);   /* DUAL STICK on a pad without a second stick plays as CLASSIC (controls.h) */
         const int scheme_eff=controls_dual_fallback(ctl->scheme,&cin) ? SCHEME_CLASSIC : ctl->scheme;
@@ -24118,6 +24143,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         memset(&ff, 0, sizeof(ff));
         memset(&ff_overlay, 0, sizeof(ff_overlay));   /* a fresh run starts with the overlay closed */
         ff_tp_reset();   /* ... and the third person camera, legs and pending throw from rest */
+        ff_input_reset();   /* ... and the chat's and the director's held-button edges */
         memset(&ff_allies, 0, sizeof(ff_allies)); ff_allies_ready = 0; ff_invuln_left = 0.0f; ff_revive_sound_tick = 0;   /* the allies start with the run's first tick */
         ffrep_reset(&ff.rep);
         ff.side = side;

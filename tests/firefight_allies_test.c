@@ -11,6 +11,7 @@ static unsigned seen_reviver = 0xFFu;   /* ffa_t.reviving[0] as the REVIVING cal
 static void on_event(void *user, unsigned kind, int slot, float arg) { (void)arg; if (kind == FFA_E_REVIVING && slot == 0 && user) seen_reviver = ((const ffa_t *)user)->reviving[0]; if (event_count < 16) { events[event_count] = kind; event_slot[event_count++] = (unsigned)slot; } }
 static int saw(unsigned kind, unsigned slot) { for (unsigned i = 0; i < event_count; i++) if (events[i] == kind && event_slot[i] == slot) return 1; return 0; }
 static void place(ffa_t *a, unsigned slot, float x, float y, int crouched) { a->bot[slot - 1].pos[0] = x; a->bot[slot - 1].pos[1] = y; a->bot[slot - 1].pos[2] = 0; a->bot[slot - 1].crouched = (uint8_t)crouched; }
+static void init_linked(ffa_t *a, unsigned players) { ffa_init(a, players); for (unsigned i = 0; i < FFA_BOTS; i++) a->bot[i].actor = (int16_t)i; }   /* every bot has its actor (the level links them on its first frame) */
 static int run(ffa_t *a, float seconds, int res[4]) {
     int ev_any = 0;
     for (int i = 0; i < (int)(seconds * 30.0f + 0.5f); i++) { ffa_step(a, DT, res); for (int k = 0; k < 4; k++) ev_any |= res[k]; if (res[0] || res[1] || res[2] || res[3]) break; }
@@ -24,11 +25,11 @@ int main(void) {
     a.event = on_event;
     a.user = &a;
     /* the players: 1 alone, 2 you + REEF (the default), 4 everyone */
-    ffa_init(&a, 1);
+    init_linked(&a, 1);
     CHECK(ffa_alive_bots(&a) == 0 && ffa_bots_for(1) == 0 && ffa_bots_for(2) == 1 && ffa_bots_for(4) == 3 && ffa_bots_for(9) == 3 && ffa_bots_for(0) == 0, "bots for players");
     const float body[3] = { 5, 5, 0 };
     CHECK(ffa_player_died(&a, body) == 0 && a.player_state == FFA_DEAD, "alone: the death is final, as today");
-    ffa_init(&a, 2);
+    init_linked(&a, 2);
     CHECK(ffa_alive_bots(&a) == 1 && a.bot[0].state == FFA_ALIVE && a.bot[1].state == FFA_ABSENT, "2 players = REEF");
     /* the player dies with REEF alive: downed, 30 s, REEF comes and crouches 5 s */
     event_count = 0;
@@ -42,25 +43,25 @@ int main(void) {
     CHECK(res[0] == FFV_EV_REVIVED && a.player_state == FFA_ALIVE && saw(FFA_E_REVIVING, 0) && saw(FFA_E_PLAYER_REVIVED, 0), "REEF crouching in the circle revives the player");
     CHECK(seen_reviver == 1u, "the REVIVING callback already sees who revives: REEF = 1 (%u)", seen_reviver);
     /* nobody comes: dead after 30 s */
-    ffa_init(&a, 2); event_count = 0;
+    init_linked(&a, 2); event_count = 0;
     ffa_player_died(&a, body);
     place(&a, 1, 20, 20, 0);
     run(&a, 31.0f, res);
     CHECK(res[0] == FFV_EV_EXPIRED && a.player_state == FFA_DEAD && saw(FFA_E_PLAYER_DEAD, 0), "30 s and dead");
     /* the only bot dies after the player: all lost at once */
-    ffa_init(&a, 2); event_count = 0;
+    init_linked(&a, 2); event_count = 0;
     ffa_player_died(&a, body);
     CHECK(!ffa_all_lost(&a), "REEF is up: not lost yet");
     const float at[3] = { 8, 8, 0 };
     CHECK(ffa_bot_died(&a, 1, at) == 0 && a.bot[0].state == FFA_DEAD && ffa_all_lost(&a), "the last friend falls: lost");
     /* a bot dies while the player lives: downed, the player (crouched in its circle) revives it */
-    ffa_init(&a, 3); event_count = 0;
+    init_linked(&a, 3); event_count = 0;
     CHECK(ffa_bot_died(&a, 2, at) == 1 && a.bot[1].state == FFA_DOWNED && saw(FFA_E_BOT_DOWN, 2), "KILN downed");
     a.player_pos[0] = 8.3f; a.player_pos[1] = 8; a.player_pos[2] = 0; a.player_crouched = 1;
     run(&a, 6.0f, res);
     CHECK(res[2] == FFV_EV_REVIVED && a.bot[1].state == FFA_ALIVE && saw(FFA_E_BOT_REVIVED, 2), "the player revives KILN by crouching in its circle");
     /* a bot is revived by another bot too, but not by itself */
-    ffa_init(&a, 4); event_count = 0;
+    init_linked(&a, 4); event_count = 0;
     ffa_bot_died(&a, 2, at);
     place(&a, 2, at[0], at[1], 1);   /* the downed one's own record says crouched at its own body: it must not revive itself */
     place(&a, 1, 30, 30, 0);
@@ -71,13 +72,13 @@ int main(void) {
     run(&a, 6.0f, res);
     CHECK(a.bot[1].state == FFA_ALIVE, "QUILL crouching at the body revives it");
     /* the player is downed while a bot stands, then the bot falls: only then is the run lost */
-    ffa_init(&a, 4);
+    init_linked(&a, 4);
     ffa_bot_died(&a, 1, at);
     ffa_bot_died(&a, 2, at);
     CHECK(ffa_player_died(&a, body) == 1, "QUILL is still up: the player is downed");
     CHECK(ffa_bot_died(&a, 3, at) == 0 && ffa_all_lost(&a), "then QUILL falls and the run is lost");
     /* the picker: the nearest living bot, not an unsafe one */
-    ffa_init(&a, 4);
+    init_linked(&a, 4);
     place(&a, 1, 10, 0, 0); place(&a, 2, 3, 0, 0); place(&a, 3, 6, 0, 0);
     const float origin[3] = { 0, 0, 0 };
     uint8_t unsafe[3] = { 0, 0, 0 };
@@ -86,8 +87,19 @@ int main(void) {
     CHECK(ffa_pick_reviver(&a, origin, unsafe) == 2, "KILN is too hurt: QUILL goes");
     a.bot[2].state = FFA_DEAD; a.bot[1].state = FFA_DOWNED;
     CHECK(ffa_pick_reviver(&a, origin, NULL) == 0, "only the living are picked");
+    /* a ghost (ALIVE, no actor) cannot be sent and does not keep the run going */
+    init_linked(&a, 4);
+    place(&a, 1, 10, 0, 0); place(&a, 2, 3, 0, 0); place(&a, 3, 6, 0, 0);
+    a.bot[1].actor = -1;
+    CHECK(ffa_pick_reviver(&a, origin, NULL) == 2, "the nearest bot has no actor: the next one is picked");
+    CHECK(ffa_alive_bots(&a) == 3 && ffa_standing_bots(&a) == 2, "alive 3, standing 2");
+    a.player_state = FFA_DOWNED;
+    a.bot[0].actor = a.bot[2].actor = -1;
+    CHECK(ffa_all_lost(&a), "the player is down and every living bot is a ghost: lost");
+    a.bot[0].actor = 0;
+    CHECK(!ffa_all_lost(&a), "one bot with an actor: not lost");
     /* the plan */
-    ffa_init(&a, 2);
+    init_linked(&a, 2);
     ffa_bot_view_t in = { { 12, 0, 0 }, 1.0f, 1.0e9f, 1.0e9f, 100.0f };
     ffa_bot_plan_t plan;
     memcpy(a.player_pos, origin, sizeof(origin));
@@ -107,8 +119,20 @@ int main(void) {
     ffa_bot_decide(&a, 1, &in, 0, &plan);
     CHECK(plan.want == FFA_WANT_GO_REVIVE && plan.goal[0] == 5.0f, "the player is down and safe: go to the body");
     in.enemy_near_body = 2.0f;
+    a.player_v.downed_left = FFV_DOWNED_SECONDS;
     ffa_bot_decide(&a, 1, &in, 0, &plan);
     CHECK(plan.want == FFA_WANT_FOLLOW, "an enemy at the body: not safe, keep following");
+    a.player_v.downed_left = FFV_DOWNED_SECONDS - FFA_REVIVE_FALLBACK_S + 1.0f;   /* downed 11 s */
+    ffa_bot_decide(&a, 1, &in, 0, &plan);
+    CHECK(plan.want == FFA_WANT_FOLLOW, "11 s down with an enemy at the body: still waits");
+    a.player_v.downed_left = FFV_DOWNED_SECONDS - FFA_REVIVE_FALLBACK_S - 1.0f;   /* downed 13 s */
+    ffa_bot_decide(&a, 1, &in, 0, &plan);
+    CHECK(plan.want == FFA_WANT_GO_REVIVE, "13 s down with an enemy at 2 wu: the fallback sends it");
+    in.health_fraction = 0.1f; in.enemy_distance = 2.0f;
+    ffa_bot_decide(&a, 1, &in, 0, &plan);
+    CHECK(plan.want == FFA_WANT_FOLLOW, "the fallback does not send a bot that is too hurt with an enemy on it");
+    in.health_fraction = 1.0f; in.enemy_distance = 1.0e9f;
+    a.player_v.downed_left = FFV_DOWNED_SECONDS;
     a.orders[0].revive_first_until = 200.0f;
     ffa_bot_decide(&a, 1, &in, 0, &plan);
     CHECK(plan.want == FFA_WANT_GO_REVIVE, "revive first beats the enemy near the body");

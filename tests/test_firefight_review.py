@@ -94,5 +94,40 @@ class ChatInput(unittest.TestCase):
         self.assertIn("held >= FF_WHEEL_HOLD_S && c->bots_present) from_start = 1;", self.fn)
 
 
+class ReviewFix2(unittest.TestCase):
+    """03_review_fix_2: the 'not fixed' items of the review that were plain bugs."""
+
+    def test_the_player_hurting_a_bot_is_friendly_fire_not_a_shot_hit(self):
+        event = body("static void combat_event(")
+        hurt = event[event.index("kind==GP_EVENT_ACTOR_HURT && target[2]>0.5f) {"):]
+        hurt = hurt[:hurt.index("    }") + 5]
+        self.assertIn("if(ff_is_bot_id(id)) { if(ff_allies_ready) ffa_event(&ff_allies,FFA_E_FRIENDLY_FIRE,(int)(id-FF_BOT_ROW0)+1,target[1]*100.0f); }", hurt)
+        self.assertIn("else ffrep_on_hit(&ff.rep);", hurt)
+
+    def test_the_edge_statics_start_again_with_each_run(self):
+        self.assertIn("static void ff_input_reset(void) { ff_chat_fresh = ff_chat_prime = ff_tick_fresh = 1; }", LEVEL)
+        run = body("int level_firefight(")
+        self.assertLess(run.index("ff_tp_reset();"), run.index("ff_input_reset();"))
+        chat = body("static int firefight_chat_input(")
+        self.assertIn("if (ff_chat_fresh) { ff_chat_fresh = 0; held = 0.0f; from_start = consumed = latch = 0; was = (uint8_t)in->start; pad_prev = in->pad; }", chat)
+        self.assertIn("memcpy(c->keys_prev, in->keys, sizeof(c->keys_prev));", chat)   # an Enter / T held at the run's first tick is not a press
+        tick = body("static void firefight_tick(float dt, int accept, int back) {")
+        self.assertIn("if (ff_tick_fresh) { ff_tick_fresh = 0; prev_accept = (uint8_t)accept; prev_back = (uint8_t)back; prev_overlay = (uint8_t)ff_overlay.open; }", tick)
+
+    def test_the_controls_tab_types_only_with_a_keyboard(self):
+        draw = body("static void firefight_overlay_draw(void) {")
+        self.assertIn("if (ff_keyboard_seen || pause_menu->controls.scheme == SCHEME_KEY_MOUSE) snprintf(line, sizeof(line), \"CHAT WHEEL  %s     TYPE  T OR ENTER", draw)
+        self.assertIn('else snprintf(line, sizeof(line), "CHAT WHEEL  %s", hint);', draw)
+        self.assertIn("ff_keyboard_seen=cin.have_keyboard;", LEVEL)
+
+    def test_a_bot_without_an_actor_is_asked_for_again_then_downed(self):
+        frame = body("static void firefight_allies_frame(float dt) {")
+        self.assertIn("const int ghost = ffa_ghost_step(&ff_ghost, &ff_allies, i, dt);", frame)
+        self.assertIn("if (ghost == FFA_GHOST_RETRY) {", frame)
+        self.assertIn("else if (ghost == FFA_GHOST_DOWN) ffa_bot_died(&ff_allies, i + 1, b->pos);", frame)
+        self.assertLess(frame.index("const int ghost ="), frame.index("ffa_frame(&gameplay, &ff_allies"))   # before the plans: no bot without an actor is steered
+        self.assertIn("memset(&ff_ghost, 0, sizeof(ff_ghost));", body("static void firefight_allies_start(void) {"))
+
+
 if __name__ == "__main__":
     unittest.main()

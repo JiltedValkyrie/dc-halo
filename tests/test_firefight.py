@@ -123,7 +123,9 @@ class FirefightPins(unittest.TestCase):
         record = read("src/firefight_record.h")
         for needle in ("#define FFR_MAX 16", "#define FFR_ENTRY_BYTES 30", '#define FFR_MAGIC "FFR2"', "ffr_players_text"):
             self.assertIn(needle, record, needle)
-        self.assertIn("void firefight_set_match(int humans, int bots);", read("src/level.h"))
+        self.assertNotIn("firefight_set_match", read("src/level.h") + read("src/level.c"))   # PLAYERS (the HALOFIRE flag bits) is the one source of the match: no second setter
+        self.assertIn("ff_match_bots = (int)ffa_bots_for(ffa_players_from_flags(record ? record->flags : 0u));", level)
+        self.assertIn("ff.bots = (uint8_t)made;", level)   # the record carries the bots really stood up
         self.assertIn("e.humans = ff.humans; e.bots = ff.bots;", level)
 
     def test_third_person_wiring(self):
