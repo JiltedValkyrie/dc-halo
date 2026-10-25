@@ -2,13 +2,14 @@
 #define DCE_MENU_H
 #include "discog_player.h"
 #include "firefight_record.h"
+#include "firefight_bots.h"
 #include <stdint.h>
 
 #include "controls.h"
 typedef enum { PAGE_TITLE, PAGE_MAIN, PAGE_CAMPAIGN, PAGE_SETTINGS,
                PAGE_CONTROLS, PAGE_CREDITS, PAGE_GUIDE, PAGE_VIDEO, PAGE_PAUSE, PAGE_REMAP,
                PAGE_HELP, PAGE_VIDEO_CONFIRM, PAGE_VMU, PAGE_WIDE_TEST,
-               PAGE_SCHEME_ASK, PAGE_SCHEME_WARN, PAGE_FIREFIGHT, PAGE_FF_SCORES, PAGE_DISCOG } menu_page_t;   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
+               PAGE_SCHEME_ASK, PAGE_SCHEME_WARN, PAGE_FIREFIGHT, PAGE_FF_SCORES, PAGE_DISCOG, PAGE_FF_CODEX } menu_page_t;   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
 enum { INPUT_UP=1, INPUT_DOWN=2, INPUT_LEFT=4, INPUT_RIGHT=8,
        INPUT_ACCEPT=16, INPUT_BACK=32,
        INPUT_TAB_PREV=64, INPUT_TAB_NEXT=128 };   /* the L and R triggers (PAGE_VIDEO's tabs) */
@@ -58,10 +59,11 @@ typedef struct {
 #define FIREFIGHT_MODE 1
 #define MENU_FF_ARENAS 2   /* firefight.h FF_ARENAS (level.c asserts it) */
 #define MENU_FF_SIDES 2   /* firefight_waves.h FF_SIDES (level.c asserts it) */
-#define MENU_FF_ROWS 5    /* PAGE_FIREFIGHT: FIGHT, ARENA, FRAME RATE, START, HIGH SCORES */
+#define MENU_FF_ROWS 6    /* PAGE_FIREFIGHT: FIGHT, ARENA, FRAME RATE, START, HIGH SCORES, CODEX */
 #define MENU_FF_ROW_FPS 2
 #define MENU_FF_ROW_START 3
 #define MENU_FF_ROW_SCORES 4
+#define MENU_FF_ROW_CODEX 5   /* the CODEX of the bots (PAGE_FF_CODEX, src/firefight_bots.h) */
 /* DISCOGRAPHY (src/discography.h, discog_player.h; main.c discog_host): the music player of the main menu, after FIREFIGHT. A Halo: DCE DEPARTURE, not OpenCE. Kill switch: 0 hides the row. */
 #define DISCOGRAPHY_MODE 1
 #define MAIN_ROWS (5 + GALLERY_MODE + FIREFIGHT_MODE + DISCOGRAPHY_MODE)
@@ -69,6 +71,7 @@ typedef struct {
  * Every row keeps its id and its behaviour; only the order on screen is this table's. The pause menu's first row (RESUME) is the CAMPAIGN id and stays on top. */
 typedef enum { MAIN_CAMPAIGN, MAIN_FIREFIGHT, MAIN_GALLERY, MAIN_DISCOGRAPHY, MAIN_SETTINGS, MAIN_VIDEO, MAIN_CONTROLS, MAIN_CREDITS, MAIN_IDS } main_id_t;
 extern const uint8_t menu_main_order[MAIN_ROWS];
+extern int menu_codex_max_scroll;   /* see menu.c */
 int menu_main_row_of(int id);   /* the display row of an id, -1 when that mode is switched off */
 enum { DG_VIEW_LIST, DG_VIEW_ALBUM, DG_VIEW_PLAYER };   /* PAGE_DISCOG: PLAY ALL + albums, an album's tracks, the player */
 enum { DG_BUTTON_BACK, DG_BUTTON_PAUSE, DG_BUTTON_NEXT, DG_BUTTON_LOOP_ONE, DG_BUTTON_LOOP_ALL, DG_BUTTONS };
@@ -283,6 +286,7 @@ typedef struct {
     uint8_t dg_present[DISCOG_MAX_TRACKS];     /* the tracks whose file is on this disc (main.c probes them when the page opens); the lists show only these */
     uint32_t dg_length_ms[DISCOG_MAX_TRACKS];  /* each present track's length (its DCM header) */
     discog_player_t dg_player;                 /* what plays; main.c discog_host applies it to the audio stream and reports the clock back */
+    int ff_codex_row, ff_codex_scroll;   /* PAGE_FF_CODEX: the bot (0..FFB_BOTS - 1) and the first line of its profile shown; session only */
     ffr_table_t ff_table;      /* PAGE_FF_SCORES: the best sixteen runs (firefight_record.h), read from HALOFIRE at start by main.c, updated by level_firefight, saved by main.c */
     int ff_score_row, ff_saved;   /* the highlighted run; ff_saved: 1 the file is on the card, 0 no card or unwritten */
     unsigned ff_sides;         /* the sides this disc can host, one bit each (main.c sets it from level_firefight_sides) */

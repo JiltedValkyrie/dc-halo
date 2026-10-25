@@ -397,6 +397,39 @@ int main(int argc, char **argv) {
         CHECK(last && strstr(last->text, "SH4DOW-DC (c) 2026 Jilted Valkyrie") != NULL);
         CHECK(last->base <= 378 && last->x + last->width <= MD_CARD_R);
     }
+    /* --- the CODEX: every bot, scrolled from the top to the end: its text stays inside the card, nothing is cut with "...", the name, the full name and the namesake are all reachable;
+     * the scroll limit menu.c clamps to is set by the draw; at 4:3 and wide */
+    {
+        int states = 0;
+        for (int wide = 0; wide < 2; wide++)
+            for (int bot = 0; bot < FFB_BOTS; bot++) {
+                int max_seen = -1, saw_name = 0, saw_full = 0, saw_namesake = 0;
+                for (int scroll = 0; scroll <= max_seen + 1 && scroll < 60; scroll++) {
+                    menu_init(&m);
+                    m.page = PAGE_FF_CODEX; m.ff_codex_row = bot; m.ff_codex_scroll = scroll;
+                    if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                    snprintf(g_what, sizeof(g_what), "codex bot %d scroll %d wide %d", bot, scroll, wide);
+                    draw(&m);
+                    if (max_seen < 0) max_seen = menu_codex_max_scroll;
+                    CHECK(menu_codex_max_scroll == max_seen);
+                    for (int i = 0; i < text_count; i++) {
+                        CHECK(strstr(texts[i].text, "...") == NULL);
+                        if (texts[i].x >= MD_CARD_X - 12 && texts[i].base > 140 && texts[i].base < 406) {
+                            CHECK(texts[i].x + texts[i].width <= MD_CARD_R + 10);
+                            CHECK(texts[i].base <= 400);
+                        }
+                        if (!strcmp(texts[i].text, ffb_people[bot].name)) saw_name = 1;
+                        if (strstr(texts[i].text, ffb_people[bot].full)) saw_full = 1;
+                        if (!strcmp(texts[i].text, "NAMESAKE")) saw_namesake = 1;
+                    }
+                    states++;
+                }
+                CHECK(max_seen > 0);          /* a profile is longer than the window: it scrolls */
+                CHECK(saw_name && saw_full);  /* the header is always there */
+                CHECK(saw_namesake);          /* the last field is reachable by scrolling */
+            }
+        fprintf(stderr, "menu_layout: %d CODEX states inside the card\n", states);
+    }
     /* --- every page, every row index: nothing of any card leaves it (the card's text stays between its top and the status line, inside its width) */
     {
         int states = 0;

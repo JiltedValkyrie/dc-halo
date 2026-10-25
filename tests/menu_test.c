@@ -189,6 +189,26 @@ int main(void) {
         tap(&m, INPUT_BACK);
         assert(m.page == PAGE_FIREFIGHT && m.ff_row == MENU_FF_ROW_SCORES);
         tap(&m, INPUT_DOWN);
+        assert(m.ff_row == MENU_FF_ROW_CODEX);   /* CODEX: the three bots (src/firefight_bots.h) */
+        assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_FF_CODEX && m.ff_codex_row == 0 && m.ff_codex_scroll == 0);
+        assert(tap(&m, INPUT_LEFT) == MENU_SILENT && m.ff_codex_scroll == 0);   /* nothing to scroll back to */
+        menu_codex_max_scroll = 5;   /* menu_draw.c sets the real limit each frame: the wrapped profile's lines past the window */
+        assert(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.ff_codex_scroll == 1);
+        for (int i = 0; i < 9; i++) tap(&m, INPUT_RIGHT);
+        assert(m.ff_codex_scroll == 5);   /* stops at the limit */
+        tap(&m, INPUT_TAB_PREV);
+        assert(m.ff_codex_scroll == 0);   /* L: a page back, to the top */
+        tap(&m, INPUT_TAB_NEXT);
+        assert(m.ff_codex_scroll == 5);
+        tap(&m, INPUT_DOWN);
+        assert(m.ff_codex_row == 1 && m.ff_codex_scroll == 0);   /* another bot starts at its top */
+        tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN);
+        assert(m.ff_codex_row == 0);   /* wraps over FFB_BOTS == 3 */
+        tap(&m, INPUT_UP);
+        assert(m.ff_codex_row == FFB_BOTS - 1);
+        tap(&m, INPUT_BACK);
+        assert(m.page == PAGE_FIREFIGHT && m.ff_row == MENU_FF_ROW_CODEX);
+        tap(&m, INPUT_DOWN);
         assert(m.ff_row == 0);   /* FIGHT again */
         tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN);
         assert(m.ff_row == MENU_FF_ROW_SCORES);

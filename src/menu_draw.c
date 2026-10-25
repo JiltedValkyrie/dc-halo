@@ -450,6 +450,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
     list_row(p, MENU_FF_ROW_FPS, "FRAME RATE", rate_value, m->ff_row == MENU_FF_ROW_FPS);
     list_row(p, MENU_FF_ROW_START, "START", NULL, m->ff_row == MENU_FF_ROW_START);
     list_row(p, MENU_FF_ROW_SCORES, "HIGH SCORES", NULL, m->ff_row == MENU_FF_ROW_SCORES);
+    list_row(p, MENU_FF_ROW_CODEX, "CODEX", NULL, m->ff_row == MENU_FF_ROW_CODEX);
     card_t c = { 0 };
     if (m->ff_row == 0) {
         c.name = "FIGHT";
@@ -475,6 +476,9 @@ static void page_firefight(page_t *p, const menu_t *m) {
         c.option_count = 2;
         c.option_current = rate;
         c.note = rate_notes[rate];
+    } else if (m->ff_row == MENU_FF_ROW_CODEX) {
+        c.name = "CODEX";
+        c.note = "Who fights beside you: the three bots, their armour colours, names and backstories.";
     } else if (m->ff_row == MENU_FF_ROW_SCORES) {
         c.name = "HIGH SCORES";
         c.note = m->ff_table.count ? "Your best sixteen runs: score, players, wave, time and favourite weapon." : "No runs yet. Survive a wave to be on the list.";
@@ -1088,6 +1092,89 @@ static void page_discog(page_t *p, const menu_t *m) {
     footer(p, hints_select, 2, NULL, 0);
 }
 
+/* FIREFIGHT's CODEX (a Halo: DCE extra): the three bots of src/firefight_bots.h (the text is the data table, docs/plans/FIREFIGHT_BOTS.md is the same). The list names each bot with its armour colour chip;
+ * the card shows the highlighted bot: name, full name, pronouns, age, then the fields and the backstory, wrapped, scrolled by LEFT / RIGHT (L / R a page) with a scrollbar. Flat quads and the menu font only.
+ * The wrap is measured here (the font's widths), so the limit of the scroll is set for menu.c (menu_codex_max_scroll) each frame. */
+#define CODEX_LINES_MAX 120
+typedef struct { const char *text; int length; uint8_t kind; } codex_line_t;   /* kind 0 body, 1 field title */
+
+static int codex_wrap(const mw_sink_t *s, const char *text, int width, codex_line_t *lines, int count, int cap) {
+    const char *at = text;
+    while (*at && count < cap) {
+        while (*at == ' ') at++;
+        const char *start = at, *best = at;
+        int best_len = 0;
+        char probe[96];
+        for (const char *q = at; ; q++) {
+            if (*q == ' ' || *q == 0) {
+                const int n = (int)(q - start);
+                if (n >= (int)sizeof(probe)) break;
+                memcpy(probe, start, (size_t)n);
+                probe[n] = 0;
+                if (tw(s, MW_FONT_SMALL, probe, 100) > width && best_len) break;
+                best = q;
+                best_len = n;
+                if (*q == 0) break;
+            }
+        }
+        if (!best_len) { best = at + 1; best_len = 1; }
+        lines[count++] = (codex_line_t){ start, best_len, 0 };
+        at = best;
+    }
+    return count;
+}
+
+static void page_ff_codex(page_t *p, const menu_t *m) {
+    const mw_sink_t *s = p->s;
+    const int bot = m->ff_codex_row >= 0 && m->ff_codex_row < FFB_BOTS ? m->ff_codex_row : 0;
+    const ffb_person_t *who = &ffb_people[bot];
+    begin(p, "CODEX", 0, 0);
+    for (int i = 0; i < FFB_BOTS; i++) {
+        list_row(p, i, ffb_people[i].name, ffb_people[i].colour, i == bot);
+        const int base = p->list_top + i * p->pitch;
+        s->rect(s->user, LIST_X - 4, base - 12, 6, 14, ffb_people[i].argb);   /* the armour colour chip */
+    }
+    const int top = p->card_top, x = CARD_X, right = CARD_R;
+    mw_card(s, CARD_X - 10, top, CARD_W + 20, CARD_BOTTOM - top);
+    s->rect(s->user, x, top + 14, 14, 14, who->argb);
+    mw_text_fit(s, MW_FONT_HEADER, x + 22, top + 30, who->name, MW_HEAD, CARD_W - 120, 100, 80, 0);
+    char head[96];
+    snprintf(head, sizeof(head), "%s   %s   AGE %d", who->full, who->pronouns, who->age);
+    mw_text_fit(s, MW_FONT_SMALL, x, top + 52, head, MW_BODY, CARD_W, 100, 70, 0);
+    s->rect(s->user, x, top + 60, CARD_W, 1, MW_RULE);
+
+    /* the scrolling part: field titles and wrapped bodies */
+    codex_line_t lines[CODEX_LINES_MAX];
+    int count = 0;
+    struct { const char *title, *text; } fields[] = {
+        { "RANK AND ROLE", who->rank_role }, { "HOMETOWN", who->hometown }, { "RELATIONSHIP", who->relationship }, { "DRIVING", who->driving },
+        { "SAYING", who->saying }, { "IN A FIGHT", who->fight_tell }, { "BACKSTORY", who->backstory }, { "NAMESAKE", who->namesake },
+    };
+    for (unsigned f = 0; f < sizeof(fields) / sizeof(fields[0]) && count < CODEX_LINES_MAX - 1; f++) {
+        lines[count++] = (codex_line_t){ fields[f].title, (int)strlen(fields[f].title), 1 };
+        count = codex_wrap(s, fields[f].text, CARD_W - 16, lines, count, CODEX_LINES_MAX);
+    }
+    const int pitch = 16, first_y = top + 80, last_y = CARD_BOTTOM - 10;
+    const int visible = (last_y - first_y) / pitch + 1;
+    menu_codex_max_scroll = count > visible ? count - visible : 0;
+    int scroll = m->ff_codex_scroll < 0 ? 0 : m->ff_codex_scroll > menu_codex_max_scroll ? menu_codex_max_scroll : m->ff_codex_scroll;
+    for (int i = 0; i < visible && scroll + i < count; i++) {
+        const codex_line_t *l = &lines[scroll + i];
+        char buf[96];
+        const int n = l->length < (int)sizeof(buf) - 1 ? l->length : (int)sizeof(buf) - 1;
+        memcpy(buf, l->text, (size_t)n);
+        buf[n] = 0;
+        s->text(s->user, MW_FONT_SMALL, x + (l->kind ? 0 : 8), first_y + i * pitch, buf, l->kind ? MW_MUTE : MW_WHITE, 100);
+    }
+    if (count > visible) {
+        mw_scrollbar_t bar;
+        mw_scrollbar_layout(&bar, right + 4, first_y - 12, last_y - first_y + 8, scroll, visible, count);
+        mw_scrollbar_draw(s, &bar);
+    }
+    static const mw_hint_t hints[3] = { { MW_BTN_UPDOWN, "BOT" }, { MW_BTN_LEFTRIGHT, "SCROLL" }, { MW_BTN_B, "BACK" } };
+    footer(p, hints, 3, NULL, 0);
+}
+
 int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info) {
     page_t p = { s, info, 0, ROW_PITCH, 0, 0, 0 };
     mw_set_keyboard_keys(m->controls.scheme == SCHEME_KEY_MOUSE);   /* the chips name the keyboard's keys, the title says PRESS ENTER */
@@ -1097,6 +1184,7 @@ int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *
         case PAGE_PAUSE: page_pause(&p, m); return 1;
         case PAGE_FIREFIGHT: page_firefight(&p, m); return 1;
         case PAGE_FF_SCORES: page_ff_scores(&p, m); return 1;
+        case PAGE_FF_CODEX: page_ff_codex(&p, m); return 1;
         case PAGE_DISCOG: page_discog(&p, m); return 1;
         case PAGE_SETTINGS: page_settings(&p, m); return 1;
         case PAGE_VMU: page_vmu(&p, m); return 1;

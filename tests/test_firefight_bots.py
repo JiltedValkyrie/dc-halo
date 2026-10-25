@@ -1,0 +1,68 @@
+"""The FIREFIGHT bots' data (src/firefight_bots.h) against the bible (docs/plans/FIREFIGHT_BOTS.md) and the pages that show it. Run: python tests/test_firefight_bots.py"""
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CC = shutil.which(os.environ.get("CC", "gcc")) or shutil.which("cc")
+
+
+def read(path):
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+@unittest.skipUnless(CC, "no C compiler")
+class Data(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with tempfile.TemporaryDirectory() as t:
+            exe = Path(t) / "t.exe"
+            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/firefight_bots_test.c"), "-o", str(exe)], check=True)
+            cls.out = subprocess.run([str(exe)], capture_output=True, text=True)
+
+    def test_the_c_checks(self):
+        self.assertEqual(self.out.returncode, 0, self.out.stdout)
+        self.assertIn("firefight_bots_test: ok", self.out.stdout)
+
+    def test_the_bible_says_what_the_header_says(self):
+        bible = read("docs/plans/FIREFIGHT_BOTS.md")
+        rows = [l.split("|") for l in self.out.stdout.splitlines() if re.match(r"^\d\|", l)]
+        self.assertEqual(len(rows), 3)
+        for _, name, full, age, pronouns, colour in rows:
+            self.assertIn(f"**{name} ({full}).**", bible, name)
+            self.assertIn(full, bible)
+            self.assertIn(f"| {age} |", bible)
+            self.assertIn(pronouns, bible)
+            self.assertIn(f"bot {rows.index([_, name, full, age, pronouns, colour]) + 2}, {colour}", bible)
+        self.assertNotIn("Soren", bible)
+        self.assertIn("| she / her | he / him | she / her |", bible)   # REEF she, KILN he, QUILL she
+
+
+class Pages(unittest.TestCase):
+    def test_the_codex_reads_the_table(self):
+        draw = read("src/menu_draw.c")
+        for needle in ("ffb_people[i].name", "ffb_people[i].argb", "who->backstory", "who->namesake", "menu_codex_max_scroll = "):
+            self.assertIn(needle, draw, needle)
+        menu = read("src/menu.c")
+        self.assertIn("m->page = PAGE_FF_CODEX;", menu)
+        self.assertIn("MENU_FF_ROW_CODEX", read("src/menu.h"))
+
+    def test_docs_mention_the_codex(self):
+        for doc in ("README.md", "docs/CONTROLS.md", "docs/MENU_LAYOUT.md"):
+            self.assertIn("CODEX", read(doc), doc)
+        for secret in ("Itagaki", "jiggle", "Halo 2 Chief"):
+            self.assertNotIn(secret, read("README.md"))
+
+    def test_sources_are_cited(self):
+        bible = read("docs/plans/FIREFIGHT_BOTS.md")
+        self.assertGreaterEqual(len(re.findall(r"\]\(https://", bible)), 6)   # 1-2 sources per namesake
+        for word in ("**REEF.**", "**KILN.**", "**QUILL.**", "Source quality"):
+            self.assertIn(word, bible)
+
+
+if __name__ == "__main__":
+    unittest.main()
