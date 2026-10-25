@@ -118,6 +118,17 @@ int main(int argc, char **argv) {
             if (k == 1) CHECK(find("NONE") && find("0:00") && !find("ASSAULT RIFLE"));
             if (k == 2) CHECK(find("SHOTGUN") && !find("ASSAULT RIFLE"));   /* kills of no weapon: the list is empty, the favourite stays */
         }
+    /* the pause overlay's CARNAGE tab: no help strip, no scrim; the end of run screen keeps both */
+    rect_count = text_count = 0;
+    ffrep_draw(&sink, &big, "PURGATORY", "COVENANT", 0);
+    CHECK(find("CONTINUE") != NULL && rects[0].w == 640 && rects[0].h == 480);
+    rect_count = text_count = 0;
+    ffrep_draw_ex(&sink, &big, "PURGATORY", "COVENANT", 0, FFREP_NO_STRIP);
+    CHECK(find("CONTINUE") == NULL && find("CARNAGE REPORT") && find("FAVOURITE") && rects[0].w == 640);
+    for (int i = 0; i < text_count; i++) CHECK(texts[i].base < 404 || texts[i].font == MW_FONT_HEADER);   /* nothing at the strip's rows (y 408 and below) */
+    rect_count = text_count = 0;
+    ffrep_draw_ex(&sink, &big, "PURGATORY", "COVENANT", 0, FFREP_NO_STRIP | FFREP_NO_SCRIM);
+    CHECK(find("CONTINUE") == NULL && !(rects[0].w == 640 && rects[0].h == 480));
     if (failures) { printf("firefight_report_test: %d failures\n", failures); return 1; }
     printf("firefight_report_test: ok\n");
     return 0;

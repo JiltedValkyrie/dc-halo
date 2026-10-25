@@ -106,9 +106,12 @@ static inline void ffrep_row(const mw_sink_t *s, int x, int w, int base, const c
 static inline void ffrep_title(const mw_sink_t *s, int x, int base, const char *text) { mw_text_fit(s, MW_FONT_SMALL, x + 14, base, text, MW_MUTE, 160, 100, 80, 0); }
 
 /* r: the run; arena_name / side_name: the director's names (firefight.h ff_arenas, ff_side_names); controller: 0 shows the footer without button hints. */
-static inline void ffrep_draw(const mw_sink_t *s, const ffrep_t *r, const char *arena_name, const char *side_name, int victory) {
+/* flags of ffrep_draw_ex: FFREP_NO_STRIP leaves out the A / B CONTINUE help strip (the pause overlay's CARNAGE tab has its own buttons); FFREP_NO_SCRIM leaves out the full screen scrim. */
+#define FFREP_NO_STRIP 1u
+#define FFREP_NO_SCRIM 2u
+static inline void ffrep_draw_ex(const mw_sink_t *s, const ffrep_t *r, const char *arena_name, const char *side_name, int victory, unsigned flags) {
     char line[96], value[32];
-    s->rect(s->user, 0, 0, 640, 480, MW_SCRIM);
+    if (!(flags & FFREP_NO_SCRIM)) s->rect(s->user, 0, 0, 640, 480, MW_SCRIM);
     mw_text_fit(s, MW_FONT_HEADER, FFREP_X, 118, "CARNAGE REPORT", MW_HEAD, FFREP_R - FFREP_X, MW_HEADER_SCALE, 105, 0);
     s->rect(s->user, FFREP_X, 128, 64, 3, MW_ACCENT);
     char players[8];
@@ -167,8 +170,11 @@ static inline void ffrep_draw(const mw_sink_t *s, const ffrep_t *r, const char *
     }
     const int fav = ffrep_favourite(r);
     ffrep_row(s, rx, w, y + (n ? 0 : 0), "FAVOURITE", fav >= 0 ? ffr_weapon_names[fav] : "NONE", MW_WHITE);
+    if (flags & FFREP_NO_STRIP) return;
     static const mw_hint_t hints[2] = { { MW_BTN_A, "CONTINUE" }, { MW_BTN_B, "CONTINUE" } };
     mw_help_strip(s, hints, 2, FFREP_X, FFREP_R + 4, 432, 408, 640);
 }
+/* The end of run screen: the scrim, the report, the A / B CONTINUE strip. */
+static inline void ffrep_draw(const mw_sink_t *s, const ffrep_t *r, const char *arena_name, const char *side_name, int victory) { ffrep_draw_ex(s, r, arena_name, side_name, victory, 0); }
 
 #endif
