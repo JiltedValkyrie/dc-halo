@@ -17500,6 +17500,7 @@ static void ff_mix_apply_weapons(void) {
     }
 }
 
+static uint8_t ff_spawn_forced;   /* 1: the caller chose the roster entry (the Ghost's driver: firefight_ghost_wave_start); the wave composer does not pick for it and gives no other weapon */
 static int firefight_spawn(const ff_order_t *o) {
     const uint32_t pkg_all = campaign_package_spawns(&campaign), pkg = pkg_all > FF_BOT_ROWS ? pkg_all - FF_BOT_ROWS : 0;   /* the last rows are the bots' */
     if (!pkg || !ff_ros.count) return -1;
@@ -17509,7 +17510,7 @@ static int firefight_spawn(const ff_order_t *o) {
     ff.next_row = (row + 1u) % pkg;
     unsigned ri = o->roster_index < ff_ros.count ? o->roster_index : ff_ros.count - 1u;
     uint8_t row_weapon = 0xFF;
-    {   /* the composer: the wave's kind and weapon for this unit, from the run's seed (firefight_mix.h); the director's own pick stays the fallback */
+    if (!ff_spawn_forced) {   /* the composer: the wave's kind and weapon for this unit, from the run's seed (firefight_mix.h); the director's own pick stays the fallback */
         if (!ff_mix_ready) ff_mix_prepare();
         const int wave = ff.dir.wave < 1 ? 1 : ff.dir.wave;
         if (ff_mix.wave != wave || !ff_mix.count) ffm_compose(&ff_mix, ff_mix_e, ff_mix_n, wave, ff_wave_units(wave) + (ff_dir_is_mayhem(&ff.dir) ? FF_MAYHEM_EXTRA_UNITS : 0u), ff.dir.seed);
@@ -17867,7 +17868,9 @@ static void firefight_ghost_wave_start(void) {
     ff_veh.ghost_serial[gi] = vehicles.v[vi].serial;
     ff_veh.ghost_wave[gi] = (uint8_t)ff.dir.wave;
     const ff_order_t o = { (unsigned)roster, vehicles.v[vi].com[0], vehicles.v[vi].com[1], 0.0f, FF_WISH_NORMAL };
+    ff_spawn_forced = 1;   /* the driver is the roster's elite or jackal the seat takes, not the wave plan's next unit */
     const int row = firefight_spawn(&o);
+    ff_spawn_forced = 0;
     if (row < 0) return;   /* no free row: the Ghost is a prize at once */
     if (ff.dir.to_spawn) ff.dir.to_spawn--;   /* the driver is one of the wave's units */
     populate_actors();
