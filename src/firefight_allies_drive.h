@@ -16,16 +16,18 @@ static inline int ffa_enemy_faction(unsigned faction) { return faction == GP_COV
 static inline float ffa_dist2d(const float a[3], const float b[3]) { const float dx = a[0] - b[0], dy = a[1] - b[1]; return shz_sqrtf(dx * dx + dy * dy); }
 
 /* The nearest living enemy to a point, FFA_SIGHT_WU or 1e9 for none. */
-static inline float ffa_nearest_enemy(const gameplay_t *g, const float at[3]) {
+static inline float ffa_nearest_enemy_pos(const gameplay_t *g, const float at[3], float pos[3]) {
     float best = 1.0e9f;
+    if (pos) { pos[0] = at[0]; pos[1] = at[1]; pos[2] = at[2]; }
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         const gameplay_actor_t *e = &g->actors[i];
         if (!e->occupied || e->state == GP_DEAD || !ffa_enemy_faction(e->faction)) continue;
         const float d = ffa_dist2d(e->pos, at);
-        if (d < best && d <= FFA_SIGHT_WU) best = d;
+        if (d < best && d <= FFA_SIGHT_WU) { best = d; if (pos) { pos[0] = e->pos[0]; pos[1] = e->pos[1]; pos[2] = e->pos[2]; } }
     }
     return best;
 }
+static inline float ffa_nearest_enemy(const gameplay_t *g, const float at[3]) { return ffa_nearest_enemy_pos(g, at, NULL); }
 
 /* The bot's actor: orders it to a goal on the ground (the unit walks and shoots), or to stand (HOLD: shoots from there), crouched or not. */
 static inline void ffa_steer(gameplay_actor_t *b, const ffa_bot_plan_t *plan, unsigned stance, const float player[3]) {
@@ -42,13 +44,14 @@ static inline void ffa_steer(gameplay_actor_t *b, const ffa_bot_plan_t *plan, un
         break;
     }
     case FFA_WANT_GO_REVIVE: go = 1; break;
+    case FFA_WANT_ADVANCE: case FFA_WANT_STRAFE: case FFA_WANT_RETREAT: go = 1; break;   /* B1: the tactics' point, shooting on the way */
     default: break;   /* HOLD, REVIVE: stand */
     }
     b->goal_valid = (uint8_t)go;
     if (go) { b->goal[0] = goal[0]; b->goal[1] = goal[1]; b->goal[2] = goal[2]; }
     /* standing: shoots from where it is; walking: the goal wins; PUSH never holds (chases what it senses) */
     if (go || (plan->want == FFA_WANT_FOLLOW && stance == FFB_STANCE_PUSH)) b->ai_flags &= (uint16_t)~GP_AI_HOLD; else b->ai_flags |= GP_AI_HOLD;
-    if (plan->crouch) b->dcrouch |= (uint8_t)(GP_DCROUCH_HELD | GP_DCROUCH_DOWN); else b->dcrouch &= (uint8_t)~(GP_DCROUCH_HELD | GP_DCROUCH_DOWN);
+    if (plan->crouch || plan->cover_crouch) b->dcrouch |= (uint8_t)(GP_DCROUCH_HELD | GP_DCROUCH_DOWN); else b->dcrouch &= (uint8_t)~(GP_DCROUCH_HELD | GP_DCROUCH_DOWN);
 }
 
 /* The bot that goes to the downed player's body, -1 none (the player is not down, or nobody can). The nearest living bot that is not too hurt with an enemy on it (ffa_pick_reviver); a bot sitting in a vehicle
@@ -106,11 +109,13 @@ static inline void ffa_frame(gameplay_t *g, ffa_t *a, float dt, float clock, int
         ffa_bot_view_t view;
         memcpy(view.pos, b->pos, sizeof(view.pos));
         view.health_fraction = (b->health + b->shield) / 200.0f;
-        view.enemy_distance = ffa_nearest_enemy(g, b->pos);
+        view.fit = act->max_body + act->max_shield > 0.0f ? (act->health + act->shield) / (act->max_body + act->max_shield) : 1.0f;
+        view.enemy_distance = ffa_nearest_enemy_pos(g, b->pos, view.enemy_pos);
         view.enemy_near_body = enemy_near_body;
         view.clock = clock;
         ffa_bot_plan_t plan;
         ffa_bot_decide(a, i + 1, &view, reviver, &plan);
+        ffa_bot_tactics(a, i + 1, &view, dt, &a->tac[i], &plan);
         ffa_steer(act, &plan, a->orders[i].stance, g->player_pos);
         b->crouched = (uint8_t)plan.crouch;   /* it is in the circle and held crouched this tick */
     }
