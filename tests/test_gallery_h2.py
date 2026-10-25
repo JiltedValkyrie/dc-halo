@@ -51,11 +51,19 @@ class H2Entry(unittest.TestCase):
         bg = self.bg
         rows = self.rows()
         self.assertEqual(self.pak, self.disc2)
-        self.assertEqual(len(rows), 9)   # his row + L1-L4, fp arms, fp body, SMG L1-L2
+        # his row + L1-L4, fp arms, fp body, SMG L1-L2 (8 hidden), the ALT BODY row (9c piece B: SETTINGS > MASTER CHIEF) and the seven OUTPOST / FIREFIGHT
+        # bot bodies (9c bodies: male marine x3 heads, female marine x3 heads, female Spartan; outpost_bodies.py)
+        self.assertEqual(len(rows), 17)
         self.assertEqual((rows[0][0], rows[0][1]), (self.index, bg.ROW_ANIMS | bg.ROW_START_FIRST | bg.ROW_BUMP | bg.ROW_DETAIL))
+        kinds = {}
         for r in rows[1:]:
-            self.assertEqual((r[0], r[1]), (0xFFFF, bg.ROW_HIDDEN))
-        self.assertLess(len(self.pak), 2 * 1048576)
+            self.assertEqual(r[0] & 0xFF00 if r[1] & bg.ROW_BODY else r[0], 0xFE00 if r[1] & bg.ROW_BODY else 0xFFFF)   # a body row: catalog 0xFE00 | body id
+            self.assertTrue(r[1] & bg.ROW_HIDDEN)
+            self.assertEqual(r[1] & ~(bg.ROW_HIDDEN | bg.ROW_ALT | bg.ROW_BODY), 0)
+            kind = "alt" if r[1] & bg.ROW_ALT else "body" if r[1] & bg.ROW_BODY else "hidden"
+            kinds[kind] = kinds.get(kind, 0) + 1
+        self.assertEqual(kinds, {"hidden": 8, "alt": 1, "body": 7})
+        self.assertLess(len(self.pak), 3 * 1048576)   # a disc file read row by row (no RAM copy): 2.62 MiB with the ALT BODY row and the seven bot bodies (about 0.73 MiB)
 
     def test_bump_texels_ride_the_base_maps(self):
         bg = self.bg
