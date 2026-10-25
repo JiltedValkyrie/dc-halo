@@ -60,6 +60,8 @@ void fx_set_decal_quality(fx_t *fx, int level) {
 }
 
 static float gravity_scale = 1.0f;
+static float spark_scale = 1.0f;
+void fx_set_spark_scale(float scale) { spark_scale = scale > 0.0f && scale <= 1.0f ? scale : 1.0f; }
 void fx_set_gravity_scale(float scale) { gravity_scale = scale > 0.0f && scale < 16.0f ? scale : 1.0f; }
 
 void fx_set_cap(fx_t *fx, unsigned cap) {
@@ -191,11 +193,12 @@ void fx_impact(fx_t *fx, const float pos[3], const float normal[3]) {
 void fx_impact_ex(fx_t *fx, const float pos[3], const float normal[3], int decal) {
     if (decal) fx_decal(fx, pos, normal, FX_DECAL_BULLET);
     for (int i = 0; i < 4; i++) {
-        fx_particle_t *p = spawn(fx, FX_SHEET_SPARK, FX_ADDITIVE, pos, frange(fx, 0.18f, 0.32f), 0.010f, 0.004f);
+        fx_particle_t *p = spawn(fx, FX_SHEET_SPARK, FX_ADDITIVE, pos, frange(fx, 0.18f, 0.32f), 0.010f * spark_scale, 0.004f * spark_scale);
         cone(fx, normal, 0.7f, frange(fx, 0.25f, 0.7f), p->vel);
         p->grav = 3.2f;
         p->drag = 1.0f;
-        tint(p, 1.0f, 0.78f, 0.38f);
+        if (spark_scale < 1.0f) tint(p, 1.0f, 0.55f, 0.22f);   /* FIREFIGHT: orange-red, not the yellow of an ammo box's light shaft */
+        else tint(p, 1.0f, 0.78f, 0.38f);
     }
     fx_particle_t *s = spawn(fx, FX_SHEET_SMOKE, 0, pos, 0.5f, 0.015f, 0.05f);
     cone(fx, normal, 0.2f, 0.06f, s->vel);

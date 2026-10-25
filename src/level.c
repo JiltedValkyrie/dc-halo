@@ -19,6 +19,7 @@
 #include "firefight_mix.h"      /* FIREFIGHT's wave composer: each unit's kind and weapon by the wave (the director keeps the count and the timing) */      /* the player's grenade throw: wind-up, the hand at frame 2, the release at the clip's key frame (OpenCE units.c) */       /* FIREFIGHT's third person: the camera spring, the aim through the reticle, the legs */
 #include "outpost_intro.h"   /* the OUTPOST opening and its reader (level_outpost_intro) */
 #include "firefight_tags.h"   /* name tags and typing dots over the allies (firefight_tags_draw) */
+#include "ff_pickup_tags.h"   /* icons and names over the pickups, the legend (firefight_pickup_tags_draw, the overlay's ITEMS tab) */
 #include "firefight_wavehud.h"   /* the always-on WAVE plate and the last enemies' markers (firefight_wave_plate_draw) */
 #include "firefight_hits.h"   /* hit direction arrows (firefight_hits_draw) */
 #include "firefight_chat.h"     /* ... its CHAT LOG tab (83's chat lines) */
@@ -15693,6 +15694,8 @@ static void firefight_overlay_draw(void) {
     char line[96];
     const ff_dir_t *d = &ff.dir;
     if (ff_overlay.tab != FFO_TAB_CARNAGE) mw_card(s, 40, 90, 560, 316);
+    if (ff_overlay.tab == FFO_TAB_ITEMS) ffp_items_tab_draw(s, 40, 90, MW_MUTE);   /* what every icon and every light shaft colour means */
+    else
     if (ff_overlay.tab == FFO_TAB_CONTROLS) {   /* the live map of the scheme the player has (controls_effective_map: DUAL STICK on a one-stick pad reads as CLASSIC), as the BUTTON GUIDE lists it */
         const controls_map_t *map = hud_controls ? hud_controls : &pause_menu->controls.maps[pause_menu->controls.scheme];
         mw_text_fit(s, MW_FONT_SMALL, 54, 112, controls_scheme_name(pause_menu->controls.scheme), MW_MUTE, 530, 100, 80, 0);
@@ -15917,6 +15920,23 @@ static void firefight_wave_plate_draw(void) {
     }
 }
 
+/* FIREFIGHT's readable pickups (src/ff_pickup_tags.h; Halo: DCE DEPARTURE, her playtest 2 "Idk what these are"): an icon over every pickup lying in the arena within 28 wu and its name within 8 wu,
+ * from the loot list the sprites and the beams read (ff_loot_collect, once a frame in draw_cards). The allies' name tags' camera and sink. */
+static void firefight_pickup_tags_draw(void) {
+    if (!ff_loot_count) return;
+    float pos[FFS_LIST][3];
+    uint16_t kinds[FFS_LIST];
+    for (unsigned i = 0; i < ff_loot_count; i++) { memcpy(pos[i], ff_loot[i].pos, sizeof(pos[i])); kinds[i] = ff_loot[i].kind; }
+    fft_view_t v;
+    memcpy(v.cam, cam, sizeof(v.cam)); memcpy(v.right, right_axis, sizeof(v.right)); memcpy(v.up, up_axis, sizeof(v.up)); memcpy(v.fwd, fwd_axis, sizeof(v.fwd));
+    v.scr_cx = scr_cx; v.scr_cy = scr_cy; v.scr_sx = scr_sx; v.scr_sy = scr_sy;
+    v.hud_scale = hud_scale; v.hud_scale_x = hud_scale_x; v.hud_off = hud_off; v.aspect = hud_get_aspect();
+    if (v.hud_scale <= 0.0f || v.hud_scale_x <= 0.0f || v.aspect <= 0.0f) return;
+    ffp_tag_t tags[FFP_MAX];
+    const int count = ffp_collect(&v, (const float (*)[3])pos, kinds, (int)ff_loot_count, tags);
+    ffp_draw(gallery_mw(), tags, count);
+}
+
 static void firefight_hud(void) {
     if (!firefight_mode || !hud_text_ready()) return;
     if (ff.report_on) {   /* the CARNAGE REPORT replaces the rest of the screen: flat quads and the menus' text, no bitmap */
@@ -15926,6 +15946,7 @@ static void firefight_hud(void) {
     }
     firefight_hits_draw();   /* where the shots come from */
     firefight_tags_draw();   /* name tags and typing dots over the allies */
+    firefight_pickup_tags_draw();   /* an icon and a name over every pickup */
     ffc_draw(gallery_mw(), &ff.chat, ff_chat_hint());
     firefight_chat_hint_draw();   /* the line that names the chat input, and the START hold bar */   /* the bots' chat: the last lines with their fade, the typing box, the wheel (nothing when it is quiet) */
     char line[96];
@@ -26232,6 +26253,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     if (bsp_arena) arena = bsp_arena->arena;   /* its rules: the base arena's (ring, spawn circle, MAYHEM, music) */
     const int run_pick = bsp_arena ? pick : arena;
     firefight_gravity(bsp_arena ? 1.0f : ff_arenas[arena].gravity_scale);   /* a real level keeps Halo's gravity (TERMINUS's small moon is the flat one's) */
+    fx_set_spark_scale(FFP_SPARK_SCALE);   /* her playtest 2: the yellow flecks were bullet impact sparks, which read as pickups; smaller and redder in a run */
     level_set_start_section(0);
     section_volume = NULL;
     if (!asset_tag_count() && asset_tagindex_open(map_file("tagindex.bin")) < 0) snprintf(campaign_error, sizeof(campaign_error), "FIREFIGHT: no tag index on %s", map_info((unsigned)host)->id);
@@ -26327,6 +26349,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     vehicle_ai_set_kind_hook(NULL, NULL);   /* the campaign: OpenCE's driver kinds only (the Warthog's AI driver is a passenger, actors.c :1588-1636) */
     ff_invuln_left = 0.0f;   /* a revive's 2 s still running when the run ended: level_view reads it every frame of the next campaign */
     firefight_gravity(1.0f);
+    fx_set_spark_scale(1.0f);
     gameplay_set_player_damage_scale(1.0f);   /* the campaign takes full damage */
     vehicle_defs_free(); vehicle_player_clear();   /* FFVEH: the host's vehicles go with the run (a campaign start loads its map's own) */
     vehicle_ai_view = &vehicle_fighter_glue;       /* FFVEH2: the campaign's driver view (vehicle_combat_register sets it again at every load) */
