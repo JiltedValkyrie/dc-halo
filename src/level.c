@@ -1035,6 +1035,10 @@ static int read_at(FILE *f, uint32_t off, void *dst, size_t n) {
     return fseek(f, (long)off, SEEK_SET) == 0 && fread(dst, 1, n, f) == n;
 }
 
+/* FIREFIGHT's material responses keep this many permutations of each sound resident (Halo: DCE DEPARTURE, docs/plans/FIREFIGHT.md "Sound budget"): the run's sound set was 592 KB over the
+ * AICA budget on c40 and 417 KB over on d40, the responses alone 668 KB. The same sounds, fewer variations (sfx_play picks among the resident ones); the campaign loads every one. */
+#define FF_RESPONSE_PERMS 2u
+static void preload_sound_n(uint32_t tag, uint32_t permutations);
 static void preload_sound(uint32_t tag) {
     char fallback[32];
     const char *name = asset_tag_name(tag);
@@ -1044,6 +1048,16 @@ static void preload_sound(uint32_t tag) {
     }
     loading_show("Loading sound effect", name);
     sfx_preload(tag);
+}
+static void preload_sound_n(uint32_t tag, uint32_t permutations) {
+    char fallback[32];
+    const char *name = asset_tag_name(tag);
+    if (!name) {
+        snprintf(fallback, sizeof(fallback), "sound tag %lu", (unsigned long)tag);
+        name = fallback;
+    }
+    loading_show("Loading sound effect", name);
+    sfx_preload_n(tag, permutations);
 }
 
 static pvr_ptr_t upload_texture(const pak_texture *e) {
@@ -21732,7 +21746,11 @@ resident_fallback:
                 const wpn_def_t *vd=weapon_def_any(k);
                 for (unsigned t=0;vd && t<vd->trigger_count;t++) { const wpn_trigger_def_t *tr=weapon_trigger_any(k,t); if (tr) PRELOAD_ONCE(tr->effects[0].fire_sound); }
             }
-            for (unsigned i=0;i<rn;i++) { PRELOAD_ONCE(rs[i].default_sound); PRELOAD_ONCE(rs[i].potential_sound); PRELOAD_ONCE(rs[i].detonation_sound); }
+            /* the material responses' sounds: FIREFIGHT keeps FF_RESPONSE_PERMS permutations of each (the campaign every one) */
+            #define PRELOAD_RESPONSE(t_) do { uint32_t t__=(t_); if (t__!=WPN_NONE) { unsigned k__=0; while (k__<nseen && seen[k__]!=t__) k__++; \
+                if (k__==nseen) { if (nseen<sizeof(seen)/sizeof(seen[0])) seen[nseen++]=t__; if (firefight_mode) preload_sound_n(t__, FF_RESPONSE_PERMS); else preload_sound(t__); } } } while (0)
+            for (unsigned i=0;i<rn;i++) { PRELOAD_RESPONSE(rs[i].default_sound); PRELOAD_RESPONSE(rs[i].potential_sound); PRELOAD_RESPONSE(rs[i].detonation_sound); }
+            #undef PRELOAD_RESPONSE
             for (unsigned g=0;g<2;g++) {   /* frag, plasma (weapon_grenade) */
                 const wpn_grenade_def_t *gd=weapon_grenade(g);
                 if (gd) { PRELOAD_ONCE(gd->explosion_sound); PRELOAD_ONCE(gd->throw_sound); PRELOAD_ONCE(gd->pickup_sound); }

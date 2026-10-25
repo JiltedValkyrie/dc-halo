@@ -200,6 +200,16 @@ static void test_blocks_and_mask(const char *dir) {
     assert(sfx_preload(9) == -1);
     assert(sfx_preload(11) == 1);
 
+    /* FIREFIGHT's capped preload (Halo: DCE DEPARTURE): the first N playable permutations only; a play picks among the resident ones; a later full preload adds the rest */
+    sfx_shutdown();
+    assert(sfx_init() == 0);
+    reads = 0;
+    assert(sfx_preload_n(5, 2) == 2 && reads == 2);
+    assert(sfx_preload_n(5, 2) == 2 && reads == 2);   /* already resident: no new read */
+    assert(sfx_play(5, 100, 128) == play_chan);
+    assert(sfx_preload_n(5, 0) == -1);                /* a cap of none loads none (and leaves the two resident ones alone) */
+    assert(sfx_preload(5) == 3 && reads == 3);        /* the full preload adds the third */
+
     /* a block that does not fit loads nothing at all */
     sfx_shutdown();
     assert(sfx_init() == 0);

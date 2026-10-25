@@ -144,7 +144,7 @@ class LevelGlue(unittest.TestCase):
         first = view.index("ff_vs_ok = vehsound_load(map_file(\"sfx/vehsfx.bin\"), vehicle_sound_marker, NULL);")
         self.assertIn("if (firefight_mode && vehicle_ready) {\n            loading_show(\"Loading vehicle sound\",\"vehsfx.bin\");", view)
         self.assertLess(view.index("sfx_enter_area(name);"), first)
-        for later in ("preload_sound(x->fire_sound);", "PRELOAD_ONCE(rs[i].default_sound);", "weapon_melee_hit_sound(t);", "hud_game_sound_tags[i]",
+        for later in ("preload_sound(x->fire_sound);", "PRELOAD_RESPONSE(rs[i].default_sound);", "weapon_melee_hit_sound(t);", "hud_game_sound_tags[i]",
                       "footstep_preload()", "weapon_audio_load();", "ambient_init(name,"):
             self.assertLess(first, view.index(later), later)
         shots = view.index("shot_bytes = vehsound_preload_shots();")

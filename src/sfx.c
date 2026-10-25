@@ -308,12 +308,12 @@ static const tag_row *find_tag(uint32_t tag) {
     return (lo < tag_count && tags[lo].tag == tag) ? &tags[lo] : NULL;
 }
 
-int sfx_preload(uint32_t tag_index) {
+int sfx_preload_n(uint32_t tag_index, uint32_t max_permutations) {
     if (!slots) return -1;
     const tag_row *t = find_tag(tag_index);
     if (!t || !t->count) return -1;
     int loaded = 0;
-    for (uint32_t i = 0; i < t->count; i++) {
+    for (uint32_t i = 0; i < t->count && (uint32_t)loaded < max_permutations; i++) {
         uint32_t id = t->first + i;
         if (id >= entry_count || entries[id].tag != tag_index) continue;
         if (ensure_loaded(id) != SFXHND_INVALID) {
@@ -322,6 +322,10 @@ int sfx_preload(uint32_t tag_index) {
         }
     }
     return loaded ? loaded : -1;
+}
+
+int sfx_preload(uint32_t tag_index) {
+    return sfx_preload_n(tag_index, ~0u);
 }
 
 /* The clips of a block still to load, first..first+count-1, starting at *at: the run that one read brings in (consecutive

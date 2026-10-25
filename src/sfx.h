@@ -31,6 +31,9 @@ int sfx_init(void);                          /* 0 on success. Reads index versio
 uint32_t sfx_budget_bytes(void);             /* pool - dialogue_aica_reserved_bytes() - margin: 1728 KB campaign, 1792 KB Alpha */
 int sfx_enter_area(const char *bsp_name);    /* selects area, unpins everything, no bulk preload; returns 0, -1 on error */
 int sfx_preload(uint32_t tag_index);          /* load and pin one needed sound's playable permutations before gameplay */
+/* Halo: DCE DEPARTURE (FIREFIGHT only, src/level.c): the first max_permutations playable permutations of the tag only. sfx_play then picks among the resident ones (pick_permutation),
+ * so the sound is the same sound with fewer variations; the campaign keeps sfx_preload (every permutation). */
+int sfx_preload_n(uint32_t tag_index, uint32_t max_permutations);
 int sfx_play(uint32_t tag_index, int volume, int pan);    /* resident permutation only; never reads CD. volume and pan 0..255 (clamped),
                                                               pan 128 centre. A tag with several permutations never repeats the previous
                                                               one back to back and plays all of them before any twice. Returns the AICA
