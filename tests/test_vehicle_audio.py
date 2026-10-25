@@ -96,6 +96,12 @@ def write_fixture(base):
     data = va.pack(fixture_model())
     (sfx / "vehsfx.bin").write_bytes(data)
     (sfx / "vehsfx_marker.bin").write_bytes(va.pack(fixture_model(marker=7)))
+    shots = fixture_model()   # 9c FFVSND: the jeep's suspension sound is tag 302 (clip B), type 4's is tag 304 (clip D); every other row none
+    none = dict(tag=va.NONE32, gain=0.0, zero_gain=0.0, one_gain=0.0, min_dist=0.0, max_dist=0.0)
+    shots["shots"] = [none] * (2 * len(shots["types"]))
+    shots["shots"][0] = dict(none, tag=302, gain=1.0, one_gain=1.0, max_dist=20.0)
+    shots["shots"][8] = dict(none, tag=304, gain=1.0, one_gain=1.0, max_dist=20.0)
+    (sfx / "vehsfx_shots.bin").write_bytes(va.pack(shots))
     (sfx / "vehsfx_trunc.bin").write_bytes(data[:20])
     (sfx / "vehsfx_magic.bin").write_bytes(b"XXXX" + data[4:])
     bad = fixture_model()
@@ -397,7 +403,8 @@ class WiringTests(unittest.TestCase):
         for call in ("vehsound_load(map_file(\"sfx/vehsfx.bin\")", "vehsound_update(", "vehsound_shutdown()", "vehsound_set_paused(1)", "vehsound_set_paused(0)"):
             self.assertIn(call, level, call)
         self.assertLess(level.index("vehsound_shutdown();"), level.index("    sfx_shutdown();\n    if(campaign_mode && paused!=1)"))   # before the clips unload
-        self.assertLess(level.index("ambient_init(name"), level.index("vehsound_load(map_file"))                            # after ambient: a map that overfills sound RAM loses vehicles first
+        campaign = level.index("const int vs_ok = vehsound_load(map_file")   # the campaign's load (FIREFIGHT's engine loops come first: 9c FFVSND, tests/test_firefight_vehicles.py)
+        self.assertLess(level.index("ambient_init(name"), campaign)                                                        # after ambient: a map that overfills sound RAM loses vehicles first
 
 
 @unittest.skipUnless((A30 / "sfx" / "vehsfx.bin").exists() and (A30 / "vehicles.json").exists() and (A30 / "sfx" / "sfx_index.bin").exists(),

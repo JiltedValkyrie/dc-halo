@@ -134,6 +134,35 @@ class LevelGlue(unittest.TestCase):
         vs = (ROOT / "src/vehsound.c").read_text(encoding="utf-8")
         self.assertIn("for (uint32_t i = 0; i < vs_block_rows && !vs_type_mask; i++) {", vs)   # the campaign's area loop, untouched with no mask
 
+    def test_ffvsnd_the_engine_loops_load_first(self):
+        """9c FFVSND (her 2nd playtest, build 513: "Where are the vehicle sounds when driving?"): a FIREFIGHT run preloads every weapon, projectile, response and
+        melee sound of its host; on c40 and d40 that fills the AICA budget (about 1 KB / 3 KB left of 1,769,472 B), so the loops, loaded last, did not fit and the
+        Warthog drove silent. In FIREFIGHT with vehicles the loops now load before every other preload (the plane and the BSP arena share this level_view block),
+        the one-shots after the weapons; the campaign keeps its order (vehicle sound after ambient). The per-frame update is not gated: every created vehicle is a source."""
+        view = self.level[self.level.index("    if (sfx_up) {  /* missing sfx files just mean silence */"):]
+        view = view[:view.index('    load_phase("sounds");')]
+        first = view.index("ff_vs_ok = vehsound_load(map_file(\"sfx/vehsfx.bin\"), vehicle_sound_marker, NULL);")
+        self.assertIn("if (firefight_mode && vehicle_ready) {\n            loading_show(\"Loading vehicle sound\",\"vehsfx.bin\");", view)
+        self.assertLess(view.index("sfx_enter_area(name);"), first)
+        for later in ("preload_sound(x->fire_sound);", "PRELOAD_ONCE(rs[i].default_sound);", "weapon_melee_hit_sound(t);", "hud_game_sound_tags[i]",
+                      "footstep_preload()", "weapon_audio_load();", "ambient_init(name,"):
+            self.assertLess(first, view.index(later), later)
+        shots = view.index("shot_bytes = vehsound_preload_shots();")
+        self.assertLess(view.index("ambient_init(name,"), shots)
+        self.assertIn("FIREFIGHT vehicle sound: %s, %lu B of engine loops (first) + %lu B of impulse clips (AICA %lu of %lu B resident)", view)
+        campaign = view.index("} else if (vehicle_ready || campaign_mode) {")   # the campaign (and a FIREFIGHT host without vehicles.bin): after ambient, as before
+        self.assertLess(view.index("ambient_init(name,"), campaign)
+        self.assertEqual(view.count("vehsound_load("), 2)
+        vs = (ROOT / "src/vehsound.c").read_text(encoding="utf-8")
+        self.assertIn("if (!vs_type_mask) vs_preload_shots();", vs)               # a masked load: loops only; the campaign's load keeps its one-shots
+        self.assertIn("vs_loaded_bytes = 0;\n    vehsound_shutdown();", vs)       # a refused load prints 0 B, not the last load's bytes
+        frame = body(self.level, "static void vehicle_sound_frame(float dt) {")
+        self.assertIn("if (!v->created || v->type >= VEHICLE_TYPES_MAX || v->type >= vehicle_defs.type_count) continue;", frame)   # FIREFIGHT's Warthog and Ghosts, any driver
+        self.assertNotIn("firefight_mode", frame)
+        self.assertNotIn("player_vehicle", frame)
+        loop = self.level[self.level.index("        PROFILE_JOB(FP_AUDIO, ambient_frame(dt));"):]
+        self.assertTrue(loop.startswith("        PROFILE_JOB(FP_AUDIO, ambient_frame(dt));\n        PROFILE_JOB(FP_AUDIO, vehicle_sound_frame(dt));"))
+
     def test_warthog_inbound_line(self):
         """Her first playtest (2026-10-25): "I never saw a warthog spawn" (her image, build 463 = bc94a37, predates FFVEH). The Warthog now announces itself: a green
         HUD line WARTHOG INBOUND with its clock hour and distance from the view, live for FFVH_NOTICE_S when it is made (the run's start, a respawn at a wave's end),

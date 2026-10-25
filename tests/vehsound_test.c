@@ -57,7 +57,8 @@ static void hw_stop(int chan) { note(E_STOP, chan, 0, 0); }
 static void hw_stop_all(void) { note(E_STOPALL, 0, 0, 0); }
 static int hw_chn_alloc(void) { note(E_CHALLOC, next_chan, 0, 0); return next_chan++; }
 static void hw_chn_free(int chan) { note(E_CHFREE, chan, 0, 0); }
-static uint32_t hw_reserved_bytes(void) { return 0; }
+static uint32_t test_reserved;   /* 9c FFVSND: the AICA bytes the "dialogue streams" hold, so a test can shrink sfx_budget_bytes */
+static uint32_t hw_reserved_bytes(void) { return test_reserved; }
 static int hw_loop_play(int chan, sfxhnd_t h, int vol, int pan, uint32_t rate, uint32_t loopend) {
     (void)loopend;
     assert(hn[h].live);
@@ -455,6 +456,55 @@ static void test_runtime(const char *d) {
     run(pair, 2, 60);
     assert(chan_of(CLIP_A) >= 0 && chan_of(CLIP_D) < 0);
     vehsound_set_types(0);
+    vehsound_shutdown();
+    sfx_shutdown();
+
+    /* 9c FFVSND (her 2nd playtest, build 513: the Warthog drove silent): a FIREFIGHT run's weapon, projectile, response and melee sounds fill the AICA budget on
+     * c40 / d40, and the loops, loaded after them, found no room. Here the budget holds one clip. Loaded after another pinned sound (the old order) the masked load
+     * is refused and reports 0 B; loaded first (the level's FIREFIGHT order) the jeep's loop is resident, plays, and the later preload is what does not fit. */
+    use(d);
+    nev = 0;
+    assert(sfx_init() == 0);
+    (void)sfx_enter_area("ff");
+    bank_path("vehsfx.bin");
+    test_reserved = SFX_AICA_POOL_BYTES - SFX_MARGIN_BYTES - 64;   /* sfx_budget_bytes() = 64: one fixture clip */
+    assert(sfx_budget_bytes() == 64);
+    assert(sfx_preload(302) == 1 && sfx_resident_bytes() == 64);  /* clip B, pinned: the weapons' place */
+    vehsound_set_types(1u << 0);
+    assert(vehsound_load(bank, NULL, NULL) == -1 && vehsound_loaded_bytes() == 0 && vehsound_preload_shots() == 0);
+    sfx_shutdown();
+    use(d);
+    nev = 0;
+    assert(sfx_init() == 0);
+    (void)sfx_enter_area("ff");
+    assert(vehsound_load(bank, NULL, NULL) == 0 && vehsound_loaded_bytes() == 64);   /* first: the engine loop has its room */
+    assert(sfx_preload(302) == -1);                                                   /* the preload after it is what gives way */
+    vehsnd_source_t hog = mk(63, 0, 3.0f, 0.0f, 0.0f);
+    hog.in.seat_power[0] = 1.0f; hog.in.speed = hog.in.vel_forward = hog.in.vel_mag = 0.1275f;
+    run(&hog, 1, 30);
+    assert(chan_of(CLIP_A) >= 0 && vehsound_voice_count() == 1);
+    test_reserved = 0;
+    vehsound_set_types(0);
+    vehsound_shutdown();
+    sfx_shutdown();
+
+    /* 9c FFVSND: with a mask the load leaves the one-shots to vehsound_preload_shots (the level calls it after the weapons): the jeep's suspension (tag 302, clip B)
+     * loads there, the unmasked type 4's (tag 304, clip D) does not; without a mask the load keeps preloading them itself (the campaign, unchanged) */
+    use(d);
+    nev = 0;
+    assert(sfx_init() == 0);
+    (void)sfx_enter_area("ff");
+    bank_path("vehsfx_shots.bin");
+    vehsound_set_types(1u << 0);
+    assert(vehsound_load(bank, NULL, NULL) == 0 && count_ev(E_LOAD) == 1);   /* clip A: the loop only */
+    const uint32_t loop_bytes = vehsound_loaded_bytes();
+    assert(vehsound_preload_shots() == 64 && count_ev(E_LOAD) == 2 && vehsound_loaded_bytes() == loop_bytes + 64);
+    vehsound_set_types(0);
+    vehsound_shutdown();
+    sfx_shutdown();
+    begin(d, "bspA", "vehsfx_shots.bin");
+    assert(vehsound_load(bank, NULL, NULL) == 0 && count_ev(E_LOAD) == 5);   /* vehl0's four clips (B among them) and type 4's clip D */
+    assert(vehsound_preload_shots() == 0 && count_ev(E_LOAD) == 5);
     vehsound_shutdown();
     sfx_shutdown();
 }
