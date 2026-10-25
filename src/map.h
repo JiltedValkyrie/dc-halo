@@ -23,8 +23,11 @@ typedef struct {
 
 const map_info_t *map_info(unsigned map);   /* NULL past MAP_COUNT */
 unsigned map_current(void);
-/* Choose the map later loads read from. 1 when it differs from the current one (the caller drops the old map's state). */
+/* Choose the map later loads read from. 1 when it differs from the current one (the caller drops the old map's state). The map's own folder, /cd/<id>. */
 int map_select(unsigned map);
+/* The same with its files read from /cd/<folder> (NULL: /cd/<id>): FIREFIGHT's host copy of a map on the other disc (level.c firefight_host, "ffmaw": the Maw's
+ * FIREFIGHT-only files on disc 1). 1 when the map or the folder changed. A later map_select puts the map's own folder back. */
+int map_select_folder(unsigned map, const char *folder);
 const char *map_root(void);                 /* "/cd/<id>" of the current map */
 const char *map_bsp_name(unsigned bsp);     /* of the current map, NULL past its BSPs */
 const char *map_scene_bsp_name(unsigned bsp);   /* a baked cutscene's BSP: the full list, a10's cutscene sets included (a10_space, x10hangar); NULL past it */

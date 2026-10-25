@@ -31,11 +31,15 @@ const map_info_t *map_info(unsigned map) { return map < MAP_COUNT ? &maps[map] :
 unsigned map_current(void) { return current; }
 const char *map_root(void) { return root; }
 
-int map_select(unsigned map) {
+int map_select(unsigned map) { return map_select_folder(map, NULL); }
+
+int map_select_folder(unsigned map, const char *folder) {
     if (map >= MAP_COUNT) map = MAP_A10;
-    if (map == current) return 0;
+    char want[sizeof(root)];
+    snprintf(want, sizeof(want), "/cd/%s", folder && folder[0] ? folder : maps[map].id);
+    if (map == current && !strcmp(want, root)) return 0;
     current = map;
-    snprintf(root, sizeof(root), "/cd/%s", maps[map].id);
+    memcpy(root, want, sizeof(root));
     memset(&data, 0, sizeof(data));
     return 1;
 }

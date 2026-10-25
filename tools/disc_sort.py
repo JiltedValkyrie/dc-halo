@@ -10,7 +10,7 @@ the files of one BSP load (.dcb, then the pak indexes, then the .pl) are scatter
 Order (earlier = lower block address; weights count down from WEIGHT_TOP, below the padding file's INT_MAX):
   0. /1ST_READ.BIN (the boot executable mkdcdisc adds from -e), the first block;
   1. the root: the menu's boot files, the DREAMCAST MAGIC files, then the big files (music.dat, gallery_night.dcm, gallery.pak, credits.dcm, credits_art.pak) after the maps;
-  2. each map in src/map.c order (the disc 1 maps, or the disc 2 maps, or all ten on the dev image), and inside a map
+  2. each map in src/map.c order (the disc 1 maps, or the disc 2 maps, or all ten on the dev image), then FIREFIGHT_FOLDERS (disc 1's ffmaw, as a map with no BSP), and inside a map
      a. the campaign start: map.bin, weapons.bin, bodymesh.bin, tagindex.bin, shield.bin, vehicles.bin, vehpaths.bin, campaign/*;
      b. each BSP in scenario order: .dcb .dcv .dco .dcn .dlu .dcc .dcl .dyl .dcf .dcw .att .pl .dcm (level.c level_view's loads);
      c. the pak files: tags, models (+ the two tier paks), bitmaps, anims, hud_sprites, impostors, vehcoll, vehfeat, objcoll, objfeat;
@@ -35,6 +35,7 @@ BSP_EXTENSIONS = (".dcb", ".dcv", ".dco", ".dcn", ".dlu", ".dcc", ".dcl", ".dyl"
 PAK_FILES = ("tags.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "bitmaps.pak", "anims.pak", "hud_sprites.pak", "impostors.pak",
              "vehcoll.pak", "vehfeat.pak", "objcoll.pak", "objfeat.pak")
 SMALL_DIRS = ("sfx", "aivox", "ambient")
+FIREFIGHT_FOLDERS = ("ffmaw",)   # build_map.FIREFIGHT_HOST_FOLDER: a disc 1 folder laid out like a map (no BSPs), ordered after the maps
 STREAM_DIRS = ("audio", "video")
 
 
@@ -70,6 +71,7 @@ def order(folder, table=None):
         take("/" + name)
     for path in [p for p in left if p.count("/") == 1 and p[1:] not in ROOT_STREAMS]:   # any other root file (the menu's own)
         take(path)
+    table = list(table) + [(f, []) for f in FIREFIGHT_FOLDERS]
     ids = [m for m, _ in table]
     for map_id, bsps in table:
         prefix = f"/{map_id}/"

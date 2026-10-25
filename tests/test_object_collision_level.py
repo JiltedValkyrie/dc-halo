@@ -114,7 +114,7 @@ class ObjectCollisionLevelTests(unittest.TestCase):
         campaign = body(src, "int level_campaign(")
         self.assertIn('objcoll_load(map_file("campaign/objcoll.pak"))', campaign)
         self.assertLess(campaign.index('"campaign/doorcoll.pak"'), campaign.index('"campaign/objcoll.pak"'))
-        self.assertIn("objcoll_free()", body(src, "void level_set_map(unsigned map)"))
+        self.assertIn("objcoll_free()", body(src, "static void level_set_map_folder(unsigned map, const char *folder) {"))   # level_set_map(map) = level_set_map_folder(map, NULL)
 
 
 if __name__ == "__main__":

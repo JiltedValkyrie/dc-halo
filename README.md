@@ -265,8 +265,10 @@ progress the row says "Quit the campaign first." This build has the arena, the w
   **MAYHEM**: from wave 10 on (TERMINUS only) the wave goes wild: **48 enemies** instead of 36, one every 0.4 s in bursts of three, up to **16 alive** (12 in every other wave); about a fifth of them are
   **giants** (the side's smallest unit at 2.4 to 5 times its size, slow, four times the health, at most 4 at a time), up to 4 are carriers, the rest are a little bigger or smaller than usual. The screen says MAYHEM!
   Scoring is unchanged. High scores remember the arena.
-- **FIGHT / START**: the row opens a page. FIGHT (LEFT / RIGHT) picks what the waves are made of: **FLOOD** (disc 2 only) or
-  **COVENANT**; a side the inserted disc cannot host says NOT ON THIS DISC. START begins.
+- **FIGHT / START**: the row opens a page. FIGHT (LEFT / RIGHT) picks what the waves are made of: **FLOOD** (both discs) or
+  **COVENANT**; a side the inserted disc cannot host says NOT ON THIS DISC. START begins. The **host map** (its sky, floor, props, enemies, weapons, music): FLOOD fights on
+  the Maw on both discs (disc 1 carries only the Maw data FIREFIGHT reads, about 51 MB; the Maw is still a disc 2 campaign map), COVENANT on the Maw on disc 2 and on the
+  Silent Cartographer on disc 1.
 - **FRAME RATE**: **60** (the default) or **30** (departure: Halo runs at 30). **60**: for that run only, every video option is the **PERFORMANCE**
   preset's (resolution 640x480, 50 % draw distance, anti-aliasing off, and the rest of the Performance column of Presets in Video settings) and a frame is drawn every
   screen refresh, up to **60 fps**; screen shape and HUD margin stay yours. Changes made in the pause menu's VIDEO pages during that run last for the run
@@ -306,21 +308,21 @@ progress the row says "Quit the campaign first." This build has the arena, the w
 
 - **PURGATORY**: an arena with no end inside its barrier. The barrier is a circle of **18 wu** (about 55 m, ten seconds of
   running): a blue wall that only shows within 3 wu of it and glows brighter the closer you are; you cannot pass it. The
-  floor is a steel plate taken from the map that hosts the mode (one tiling picture of that map's own level: disc 2 the Maw's "lt steel", disc 1 the Silent Cartographer's "metal plate floor"; one repeat
-  every 3 wu; a plain colour if the map lacks it); the sky is the sky of the map that hosts the mode (disc 2: the Maw's; disc 1: the Silent Cartographer's).
-- **Props**: up to **24** props stand within 9 wu of you (the nearest 12 are the host map's own scenery models, the rest flat boxes: on disc 2 the Maw's small and large barricades, on disc 1 the Silent Cartographer's storage crate, tree stump, fallen trunk and boulder, at most about 4,300 and 2,500 triangles) and are made again from a random
+  floor is a steel plate taken from the map that hosts the mode (one tiling picture of that map's own level: the Maw's "lt steel", the Silent Cartographer's "metal plate floor"; one repeat
+  every 3 wu; a plain colour if the map lacks it); the sky is the sky of the map that hosts the mode (the Maw's or the Silent Cartographer's).
+- **Props**: up to **24** props stand within 9 wu of you (the nearest 12 are the host map's own scenery models, the rest flat boxes: on the Maw its small and large barricades, on the Silent Cartographer its storage crate, tree stump, fallen trunk and boulder, at most about 4,300 and 2,500 triangles) and are made again from a random
   **seed** (printed on the serial log, `FIREFIGHT PURGATORY seed`) as you run, so a seed always builds the same arena. None
   stand within 3 wu of the start. They are flat grey boxes: no texture memory.
 - **Ammo**: generous on purpose. You start with the pistol and the assault rifle, both full (pistol 12 + 108, rifle 60 + 540) and two frag grenades. A weapon lying on the floor carries a FULL reserve (the weapon's maximum: pistol 120, assault rifle 600, shotgun 60, rocket launcher 8, needler 80;
   the plasma weapons are batteries), an outer ring of **ammo boxes** gives half the maximum each (pistol 60, rifle 300, shotgun 30, rocket 4, needler 40), and the whole ring is put out again at the start of every wave. A weapon an enemy drops is full:
   its whole magazine and half its maximum in reserve (a battery weapon is fresh).
 - **Weapons**: a ring of pickups lies 5 wu from the start: the weapons the host map really has, 2 grenade kinds and 2 health
-  packs. You start with the pistol and 2 frag grenades. Disc 2 (host d40): pistol, assault rifle, plasma pistol, plasma rifle,
-  needler, shotgun, rocket launcher (the Maw's data has no sniper rifle). Disc 1 (host b30): pistol, assault rifle, plasma
+  packs. You start with the pistol and 2 frag grenades. The Maw (host d40, both discs): pistol, assault rifle, plasma pistol, plasma rifle,
+  needler, shotgun, rocket launcher (the Maw's data has no sniper rifle). The Silent Cartographer (host b30, COVENANT on disc 1): pistol, assault rifle, plasma
   pistol, plasma rifle, needler, rocket launcher (the Silent Cartographer's data has no shotgun and no sniper rifle). A weapon
   appears only when the host map's data holds both its model and its first person model.
 - **Music**: through the campaign's sound, at the MUSIC setting. PURGATORY plays "Svet Sinteze" all the way; TERMINUS plays "AnniH8tion (Terminus Arena Song)" for waves 1 to 9 and "No God Amongst Men" from wave 10 (the
-  songs the DISCOGRAPHY player lists, carried again on the disc as arena loops). A disc without those loops plays the host map's own looping music instead (the Maw's on disc 2).
+  songs the DISCOGRAPHY player lists, carried again on the disc as arena loops). A disc without those loops plays the host map's own looping music instead.
 - **Third person**: the camera sits 1.5 wu behind and 0.3 wu above your eye, pulled in by the arena and its props, looking the way you aim (the crosshair is
   where your shots go); you see the Chief, not his hands. On most maps the Chief's data has no walking animation yet, so he moves in his standing pose (the zoom view
   of the sniper and the scope overlays are off in this view). Pause (START) works as in the campaign; QUIT leaves to the main menu.
