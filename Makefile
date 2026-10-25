@@ -120,3 +120,7 @@ clean:
 
 .PHONY: all disc h2-map cutscene-profile-bake clean FORCE
 FORCE:
+
+# SH4ZAM v0.10.0: build/libsh4zam.a is rebuilt from source/ when the sources are newer (third_party/sh4zam/build_lib.mk; the dir is gitignored, so a fresh checkout without it keeps using a lib you built yourself).
+# A stale lib linked under new headers once shipped as the 0.9 build (10-25).
+-include $(SH4ZAM)/build_lib.mk
