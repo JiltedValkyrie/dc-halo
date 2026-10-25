@@ -338,6 +338,14 @@ progress the row says "Quit the campaign first." This build has the arena, the w
   button does in your control scheme), **CHAT LOG** (the last 24 chat lines), **WAVE** (the wave, enemies alive against the cap, seconds to the next wave, score, kills, time,
   side, arena, frame rate and your allies), **CARNAGE** (the run so far). **LEFT / RIGHT** and **A**: **RESUME**, **SETTINGS** (the usual settings pages, still over the
   running game; what you change is saved after the run, on the main menu), **QUIT RUN** (the run is kept on the list as it stands, then the FIREFIGHT page). **B** or **START** goes back to the fight.
+- **ALLY CHAT**: your allies REEF (blue), KILN (red) and QUILL (white) talk to you in the bottom left: the last 5 lines, each shown for 8 seconds and fading over 1.5 (the pause menu's CHAT LOG
+  tab keeps the last 24, the CARNAGE REPORT shows the last 12). They speak about the fight (your kills, headshots and multikills, a new wave, the last wave, big enemies and carriers, a weapon you
+  pick up, low health, running dry, being downed or revived, victory and game over) and each keeps its own manner; a downed ally only cries for help. **Type to them** on a
+  keyboard: **T** or **Enter** opens a line (up to 40 characters), **Enter** sends, **Esc** cancels; they understand plain words ("get close", "cover me", "hold here", "drive", "thanks") and answer
+  in character. Start a line with a name to send it to one of them (a first name, surname, call sign, colour, or a short form such as "tam", "rez" or "sorr"), otherwise all three answer. **On the
+  pad**, HOLD the chat button (the first D-pad direction that your control scheme does not use, or START held for a third of a second; a quick START tap is still the menu), pick one of eight
+  orders with the stick (FOLLOW ME, COVER ME, ATTACK, HELP ME, HOLD, GO AWAY, THANKS, NICE), LEFT / RIGHT chooses who gets it, release sends it, **B** cancels. The orders are real: your allies
+  stay closer or farther, take cover, hold, push or revive you first. The CONTROLS tab of the pause menu and the BUTTON GUIDE show the chat button for your scheme.
 
 Controls: [CONTROLS.md](docs/CONTROLS.md#firefight-controls).
 
