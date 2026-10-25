@@ -36,8 +36,8 @@ class ModuleTests(unittest.TestCase):
         self.assertEqual("b40", m.NAME)
         self.assertTrue(m.PLAYABLE)
         self.assertFalse(m.STRICT)
-        self.assertTrue(m.VEHICLES)      # 9c P5a: the palette is simulated (the Scorpion waits for P5b), vehicles.bin and vehpaths.bin are built
-        self.assertEqual(("ghost", "wraith", "banshee", "c gun turret", "warthog", "pelican", "c_dropship"), m.SIMULATED_VEHICLES)
+        self.assertTrue(m.VEHICLES)      # 9c P5a / P5b: the whole palette is simulated, vehicles.bin and vehpaths.bin are built
+        self.assertEqual(("ghost", "wraith", "banshee", "c gun turret", "warthog", "pelican", "c_dropship", "scorpion"), m.SIMULATED_VEHICLES)   # 9c P5b: the Scorpion
         self.assertEqual(("insertion_pelican", "pelican_a", "c_dropship_b"), m.VEHICLE_PATH_OBJECTS)
         self.assertEqual(0, m.FLAGS)
         self.assertTrue(m.PRUNE_UNUSED_GLOBALS)
@@ -130,14 +130,14 @@ class RealB40Tests(unittest.TestCase):
         self.assertEqual(9, len(comp.pruned_globals))
         self.assertLessEqual(comp.global_count, cc.SHAKE_TEMP)
 
-    # 141 skipped nodes in 28 ops (306 with VEHICLES False, 9c P1; 9c P5a turned 165 vehicle ops into real ones). The vehicle ops left are the Scorpion's (ai_vehicle_encounter 2,
-    # vehicle_test_seat_list 6: 9c P5b) and the recordings of units and of the game_win cutscene; the rest is cutscene, presentation and animation leftovers.
+    # 133 skipped nodes in 26 ops (306 with VEHICLES False, 9c P1; 9c P5a made 165 vehicle ops real, 9c P5b the Scorpion's 8). The vehicle ops left are the recordings of units and of
+    # the game_win cutscene; the rest is cutscene, presentation and animation leftovers.
     EXPECTED_SKIPS = {
-        "ai_allegiance": 2, "ai_follow_target_ai": 4, "ai_teleport_to_starting_location": 1, "ai_vehicle_encounter": 2, "cinematic_set_title": 3, "custom_animation": 24,
+        "ai_allegiance": 2, "ai_follow_target_ai": 4, "ai_teleport_to_starting_location": 1, "cinematic_set_title": 3, "custom_animation": 24,
         "device_one_sided_set": 4, "device_set_never_appears_locked": 4, "effect_new_on_object_marker": 1, "game_difficulty_get_real": 1, "object_create_containing": 13,
         "object_destroy_containing": 13, "object_pvs_activate": 3, "object_set_scale": 4, "object_teleport": 4, "objects_attach": 2, "rasterizer_model_ambient_reflection_tint": 2,
         "recording_kill": 2, "recording_play": 3, "recording_time": 1, "sound_class_set_gain": 2, "unit_get_custom_animation_time": 2, "unit_get_health": 4, "unit_set_emotion": 9,
-        "unit_set_seat": 2, "unit_stop_custom_animation": 22, "unit_suspended": 1, "vehicle_test_seat_list": 6,
+        "unit_set_seat": 2, "unit_stop_custom_animation": 22, "unit_suspended": 1,
     }
 
     def test_the_skip_census(self):
@@ -145,17 +145,17 @@ class RealB40Tests(unittest.TestCase):
         for row in self.report["audit"]["skipped"]:
             folded[row["op"]] = folded.get(row["op"], 0) + row["count"]
         self.assertEqual(self.EXPECTED_SKIPS, folded)
-        self.assertEqual(141, sum(folded.values()))   # cinematic_set_near_clip_distance is real since CE fidelity A5; ai_exit_vehicle since 9c P1; the palette since 9c P5a
+        self.assertEqual(133, sum(folded.values()))   # cinematic_set_near_clip_distance is real since CE fidelity A5; ai_exit_vehicle since 9c P1; the palette since 9c P5a / P5b
 
     def test_p3_vehicle_ai_ops_are_real_with_the_palette_simulated(self):
-        """9c P3 ops on the simulated palette (9c P5a): 40 ai_vehicle_encounter (the Scorpion's 2 stay skipped until P5b), 13 radii (Ghosts 10 / 15 / 20 wu, turrets), 3 turret
+        """9c P3 ops on the simulated palette (9c P5a / P5b): 42 ai_vehicle_encounter, 13 radii (Ghosts 10 / 15 / 20 wu, turrets), 3 turret
         types (grunt, port kind 2), 15 disables."""
         comp = self.report["compiler"]
         ops = {v: k for k, v in cc.VEH_OPS.items()}
         rows = [(ops[int(i[3]) & 255], int(i[2]), i[4]) for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["vehicle"] and 21 <= (int(i[3]) & 255) <= 26]
         count = {}
         for op, _, _ in rows: count[op] = count.get(op, 0) + 1
-        self.assertEqual({"ai_encounter": 40, "enterable_distance": 13, "enterable_type": 3, "enterable_disable": 15}, count)
+        self.assertEqual({"ai_encounter": 42, "enterable_distance": 13, "enterable_type": 3, "enterable_disable": 15}, count)
         self.assertEqual({10.0, 15.0, 20.0}, {v for op, _, v in rows if op == "enterable_distance"})
         self.assertEqual({2}, {a for op, a, _ in rows if op == "enterable_type"})
         self.assertTrue(all(a >> 30 <= 2 for op, a, _ in rows if op == "ai_encounter"))
@@ -186,9 +186,9 @@ class RealB40Tests(unittest.TestCase):
         self.assertEqual(list(m.SEAT_LABELS["scorpion"]), labels["scorpion"])
 
     def test_no_wait_can_deadlock(self):
-        """4 waits are made only of skipped predicates (7 before the palette was simulated, 9c P5a); every one passes with the proceed value of its call site: 0 deadlock risks."""
+        """1 wait is made only of skipped predicates (7 before the palette was simulated, 4 before the Scorpion, 9c P5a / P5b); it passes with the proceed value of its call site."""
         gated = self.report["audit"]["gated_waits"]
-        self.assertEqual(4, len(gated))
+        self.assertEqual(1, len(gated))
         self.assertEqual(0, sum(g["deadlock_risk"] for g in gated))
 
     def test_game_won_is_reachable(self):

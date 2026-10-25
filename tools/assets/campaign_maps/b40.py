@@ -9,10 +9,10 @@ PLAYABLE = True
 STRICT = False
 PRUNE_UNUSED_GLOBALS = True
 # 9c P5a: the palette is simulated as in OpenCE: the Ghost and the Wraith (alien scout, vehicle.c G solver, VEHICLES P4 drivers), the Banshee (alien fighter, the P-C4 pilot flown from its
-# command lists), the gun turrets (fixed, J2b), the Warthog (human jeep), the Pelican and the c_dropship (kinematic on baked paths, P-C2 / P-C3). The Scorpion (human tank) waits for
-# the tank solver (9c P5b, OpenCE units/vehicles.c:1877 update_human_tank_physics): its ops stay skipped and logged and it stands at its placement.
+# command lists), the gun turrets (fixed, J2b), the Warthog (human jeep), the Pelican and the c_dropship (kinematic on baked paths, P-C2 / P-C3). 9c P5b: the Scorpion (human tank,
+# OpenCE units/vehicles.c:1877 update_human_tank_physics) for the player and its marine riders; an AI never drives it (vehicle flags: bit 11 without 12 / 13).
 VEHICLES = True
-SIMULATED_VEHICLES = ("ghost", "wraith", "banshee", "c gun turret", "warthog", "pelican", "c_dropship")
+SIMULATED_VEHICLES = ("ghost", "wraith", "banshee", "c gun turret", "warthog", "pelican", "c_dropship", "scorpion")   # 9c P5b adds the Scorpion (human tank)
 SEAT_LABELS = {"warthog": ("W-driver", "W-passenger", "W-gunner"), "ghost": ("G-driver", "G-driver elite"), "wraith": ("wraith-driver",), "banshee": ("B-driver",),
                "c gun turret": ("GT-gunner",),
                "pelican": ("P-driver", "P-riderLF", "P-riderLM", "P-riderLB", "P-riderRF", "P-riderRM", "P-riderRB", "cargo", "P-riderRB01", "P-riderRB02", "P-riderLB02", "P-riderLB01"),

@@ -181,6 +181,7 @@ int vehicles_load(vehicle_defs_t *defs, const void *blob, size_t size);
 /* 1 when the runtime simulates this type on the new mass point solver (radius <= 0): the human jeep (the Warthog) and, since CE fidelity G / V4 piece G1,
  * the alien scout (the Ghost: units/vehicles.c update_alien_scout_physics, docs/plans/vehicles/GHOST_DESIGN.md). The plane / fighter / tank / boat solvers and
  * the radius > 0 physics stay kinematic. */
+#define DCVH_VEHICLE_HUMAN_TANK 0                       /* 9c P5b: units/vehicles.c _vehicle_type_human_tank (the Scorpion) */
 #define DCVH_VEHICLE_HUMAN_JEEP 1
 #define DCVH_VEHICLE_ALIEN_SCOUT 4
 int vehicle_type_simulated(const dcvh_type_t *t);

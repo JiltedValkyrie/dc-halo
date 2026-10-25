@@ -59,6 +59,15 @@ class VehicleSolverTests(unittest.TestCase):
             exe = build(self.directory.name, name, ["tests/vehicle_impromptu_test.c"], ["-Werror", *flags])
             self.run_exe(exe, self.blob)
 
+    def test_the_scorpion_drives_9c_p5b(self):
+        """9c P5b (tests/vehicle_tank_test.c): the human tank in the runtime solver on the built b40 vehicles.bin: simulated, settles, full throttle drives it forward with no tread
+        difference, a left facing turns it left by the tread speed (vehicle_update :2600-2616), no throttle stops it and its treads; plain and DC fast-math flags."""
+        b40 = ROOT / "assets_build/b40/vehicles.bin"
+        if not b40.exists(): self.skipTest("b40 vehicles.bin not built")
+        for name, flags in (("vehicle_tank_test.exe", []), ("vehicle_tank_test_fast.exe", ["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"])):
+            exe = build(self.directory.name, name, ["tests/vehicle_tank_test.c"], ["-Werror", *flags])
+            self.run_exe(exe, b40)
+
     def test_compiles_warning_free_on_the_dc_flags(self):
         """The DC build uses -O2 -Wall -Wextra and -ffast-math -ffp-contract=fast -fno-math-errno; vehicle.c must be clean on both."""
         for flags in ([], ["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"]):

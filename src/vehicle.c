@@ -66,8 +66,10 @@ static inline shz_mat3x3_t frame_of(shz_vec3_t fwd, shz_vec3_t up) {
 }
 static inline float sqrf(float x) { return x * x; }
 
-int vehicle_type_simulated(const dcvh_type_t *t) {   /* the jeep, and the alien scout since CE fidelity G / V4 piece G1 (update_alien_scout_physics) */
-    return (t->vehicle_type == DCVH_VEHICLE_HUMAN_JEEP || t->vehicle_type == DCVH_VEHICLE_ALIEN_SCOUT) && !(t->type_flags & DCVH_TYPE_PHYS_OLD) && t->point_count > 0;
+int vehicle_type_simulated(const dcvh_type_t *t) {   /* the jeep, the alien scout since CE fidelity G / V4 piece G1 (update_alien_scout_physics), the human tank since 9c P5b
+                                                       * (update_human_tank_physics, units/vehicles.c :1877: two powered tread points; another powered count runs physics_update unpowered, not ported) */
+    return (t->vehicle_type == DCVH_VEHICLE_HUMAN_JEEP || t->vehicle_type == DCVH_VEHICLE_ALIEN_SCOUT || (t->vehicle_type == DCVH_VEHICLE_HUMAN_TANK && t->powered_count == 2)) &&
+           !(t->type_flags & DCVH_TYPE_PHYS_OLD) && t->point_count > 0;
 }
 
 int vehicle_runs_over(const dcvh_type_t *t) {
@@ -324,8 +326,8 @@ static void make_drive(const dcvh_type_t *t, const vehicle_t *v, drive_t *d) {
     }
     if (t->vehicle_type == 0 && t->powered_count == 2) {
         /* update_human_tank_physics (units/vehicles.c :1877): the two powered points are the treads, left = speed - turn, right = turn + speed, with no
-         * steering rotation (rotation_pairs (0,0),(0,1)); `turn` of a tank is a speed (vehicle_update :2611), not an angle.  Used only by the offline cutscene
-         * bake (tests/vehicle_bake_probe.c, tools/assets/cinematic_vehicles.py): vehicle_type_simulated() still refuses a tank, so the runtime never gets here. */
+         * steering rotation (rotation_pairs (0,0),(0,1)); `turn` of a tank is a speed (vehicle_update :2600-2616), not an angle.  The offline cutscene bake
+         * (tests/vehicle_bake_probe.c, tools/assets/cinematic_vehicles.py) and, since 9c P5b, the runtime (b40's Scorpion). */
         d->n = 2;
         d->angle[0] = d->angle[1] = 0.0f;
         d->speed[0] = v->speed - v->turn; d->speed[1] = v->turn + v->speed;
@@ -915,10 +917,17 @@ static void vehicle_tick(const vehicle_defs_t *defs, vehicle_t *v, const vehicle
             speed_seek(&v->speed, speed_params, v->throttle_i, 1.0f);   /* the throttle IS the target speed in wu/tick, clamped by the maximum */
             speed_seek(&v->slide, slide_params, v->throttle_j, 1.0f);
         }
-        float desired = v->speed < 0.0f ? -v->steering_angle : v->steering_angle;
-        if (desired < t->turn_right) desired = t->turn_right;       /* turn_right is the lower limit (negative), turn_left the upper */
-        else if (desired > t->turn_left) desired = t->turn_left;
-        position_seek(&v->turn, t->turn_left, t->turn_right, desired, t->turn_rate * (1.0f / 30.0f));
+        if (t->vehicle_type == DCVH_VEHICLE_HUMAN_TANK) {
+            /* vehicle_update :2600-2616 (definition->vehicle_type 0): a tank's turn is a tread speed difference, seeked like the speed: to 0 while the tank stands, else to
+             * PIN(steering_angle * 2 / pi, -1, 1) * the maximum forward speed at twice the rate */
+            if (v->speed == 0.0f) speed_seek(&v->turn, speed_params, 0.0f, 1.0f);
+            else speed_seek(&v->turn, speed_params, shz_clampf(v->steering_angle * 0.63661975f, -1.0f, 1.0f) * t->max_fwd, 2.0f);
+        } else {
+            float desired = v->speed < 0.0f ? -v->steering_angle : v->steering_angle;
+            if (desired < t->turn_right) desired = t->turn_right;       /* turn_right is the lower limit (negative), turn_left the upper */
+            else if (desired > t->turn_left) desired = t->turn_left;
+            position_seek(&v->turn, t->turn_left, t->turn_right, desired, t->turn_rate * (1.0f / 30.0f));
+        }
     }
     /* the wake rule: any of the definition's wake flags with a non-zero value clears the at-rest state (Warthog flags 3281: bit 0, the speed) */
     if (((t->vehicle_flags & 1u) && v->speed != 0.0f) || ((t->vehicle_flags & 2u) && v->turn != 0.0f) ||

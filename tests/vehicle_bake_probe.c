@@ -13,7 +13,7 @@
  *                                     bit 0 crouch, bit 1 jump); out[24] = com xyz, forward xyz, up xyz, velocity xyz, angular xyz, speed, turn, ground points, traces
  *   vb_floor(x, y, z, reach, out)     the height of the first surface straight below (x, y, z) within reach, for the end-pose checks
  *
- * The Scorpion (human tank) is not simulated by the runtime: vehicle_type_simulated() refuses it.  Here it runs the same mass point solver with the tank's own
+ * The Scorpion (human tank): since 9c P5b the runtime simulates it too (vehicle.c vehicle_tick has the same turn rule); this probe keeps its own copy of the tank's
  * vehicle_update rules (turn is a speed seek, :2611; treads left = speed - turn, right = speed + turn, :1877; make_drive in vehicle.c).
  * Host only. */
 #include <math.h>
