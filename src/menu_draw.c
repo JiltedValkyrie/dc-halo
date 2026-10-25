@@ -1,6 +1,7 @@
 #include "menu_draw.h"
 #include "firefight_chat.h"   /* BUTTON GUIDE: the FIREFIGHT chat wheel line (ffc_wheel_hint_text) */
 #include "firefight_players.h"   /* PLAYERS: ffa_players_from_flags */
+#include "outpost_profile.h"    /* OUTPOST: your Spartan's picklists and colour */
 #include "map.h"
 #include "video_costs.h"
 #include <stdio.h>
@@ -408,7 +409,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
 /* ---- pages */
 static void page_main(page_t *p, const menu_t *m) {
     /* by id (menu.h main_id_t); the order on screen is menu.c menu_main_order */
-    static const char *const labels[MAIN_IDS] = { "CAMPAIGN", "OUTPOST FIREFIGHT", "DREAMCAST MAGIC", "DISCOGRAPHY", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS" };
+    static const char *const labels[MAIN_IDS] = { "CAMPAIGN", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "DREAMCAST MAGIC", "DISCOGRAPHY", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS" };
     static const char *const notes[MAIN_IDS] = {
         "Campaign: choose any level.",
         "Survive wave after wave of the Flood or the Covenant in a ruined arena. Play alone or with up to three Chief bots.",
@@ -435,13 +436,14 @@ static const char *arena_suffix(unsigned pick) {
 
 /* FIREFIGHT's start page (a Halo: DCE extra, not in the original game): FIGHT picks what the waves are made of, START begins. */
 static void page_firefight(page_t *p, const menu_t *m) {
-    static const char *const sides[MENU_FF_SIDES] = { "FLOOD", "COVENANT" };
+    static const char *const sides[MENU_FF_SIDES] = { "FLOOD", "COVENANT", "FORERUNNER" };
     static const char *const side_notes[MENU_FF_SIDES] = {
         "The Flood: infection forms, combat forms with the guns they carry, carriers. Their guns drop for you. Two Betrayals on both discs.",
-        "Grunts, jackals, elites and hunters; the weapons they carry drop for you. Two Betrayals on disc 2, the Silent Cartographer on disc 1."
+        "Grunts, jackals, elites and hunters; the weapons they carry drop for you. Two Betrayals on disc 2, the Silent Cartographer on disc 1.",
+        "The Forerunner sentinels: flying drones that fire beams, in numbers. Their wreckage drops nothing."
     };
     const int side = m->ff_side >= 0 && m->ff_side < MENU_FF_SIDES ? m->ff_side : 0;
-    const int ok = (m->ff_sides >> side & 1u) != 0;
+    const int ok = menu_ff_side_ok(m, side);
     static const char *const arenas[MENU_FF_ARENAS] = { "PURGATORY", "TERMINUS", "LANDFALL", "HIGH GROUND", "ICEFALL", "WHITEOUT" };   /* firefight.h ff_pick_names */
     static const char *const arena_notes[MENU_FF_ARENAS] = {
         "PURGATORY: a flat floor, the barrier 18 wu out, the host map's sky and music.",
@@ -465,7 +467,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
     const int rate = (m->ff_table.flags & FFR_FLAG_FPS30) ? 1 : 0;
     char value[24], arena_value[24], rate_value[12];
     snprintf(value, sizeof(value), ok ? "< %s >" : "NOT ON THIS DISC", sides[side]);
-    begin(p, "OUTPOST FIREFIGHT", 0, 0);
+    begin(p, OUTPOST_RELEASE ? "MISSIONS" : "OUTPOST FIREFIGHT", 0, 0);
     list_row(p, 0, "FIGHT", value, m->ff_row == 0);
     snprintf(arena_value, sizeof(arena_value), "< %s >", arenas[arena]);
     list_row(p, 1, "ARENA", arena_value, m->ff_row == 1);
@@ -532,9 +534,95 @@ static void page_firefight(page_t *p, const menu_t *m) {
     footer(p, hints_adjust, 2, NULL, 0);
 }
 
+/* The OUTPOST hub (docs/plans/OUTPOST.md O1, a Halo: DCE DEPARTURE): one row per screen. The values read the save (HALOPOST, outpost_save.h). */
+static void page_outpost(page_t *p, const menu_t *m) {
+    static const char *const names[OP_ROWS] = { "MISSIONS", "YOU", "CODEX" };
+    static const char *const notes[OP_ROWS] = {
+        "Pick an arena and an enemy, take your squad and hold the site for ten waves. A first clear opens the next arena and brings a new recruit.",
+        "Your Spartan: your tag, armour colour, background and what you like. Your squad uses them when it talks.",
+        "Who fights beside you: their armour colours, names and backstories."
+    };
+    const int row = m->op_row >= 0 && m->op_row < OP_ROWS ? m->op_row : 0;
+    char cleared[24];
+    unsigned done = 0;
+    for (unsigned a = 0; a < OPS_ARENAS; a++) for (unsigned s = 0; s < OPS_SIDES; s++) done += (unsigned)ops_contract_done(&m->op, a, s);
+    snprintf(cleared, sizeof(cleared), "%u OF %u CLEARED", done, (unsigned)OPS_CONTRACTS);
+    begin(p, "OUTPOST", 0, 0);
+    for (int i = 0; i < OP_ROWS; i++) list_row(p, i, names[i], i == OP_ROW_MISSIONS ? cleared : i == OP_ROW_YOU ? m->op.tag : NULL, i == row);
+    card_t c = { 0 };
+    c.name = names[row];
+    c.note = notes[row];
+    card_draw(p, &c);
+    footer(p, hints_select, 2, NULL, 0);
+}
+
+/* YOUR SPARTAN (OUTPOST O4, a Halo: DCE DEPARTURE): the tag, colour, gender, interests and five background picks that the squad's talk uses; the tag shows instead of CHIEF in the chat and the report. */
+static void page_op_you(page_t *p, const menu_t *m) {
+    const ops_t *o = &m->op;
+    const int row = m->you_row >= 0 && m->you_row < YOU_ROWS ? m->you_row : 0;
+    char tag[12], hue[12], picks[16];
+    { int n = 0; for (int i = 0; i < OPS_TAG_LEN; i++) { const int at = m->you_edit && i == m->you_pos; if (at) tag[n++] = '['; tag[n++] = o->tag[i]; if (at) tag[n++] = ']'; } tag[n] = 0; }   /* the letter being edited in brackets */
+    snprintf(hue, sizeof(hue), "%u", (unsigned)o->colour);
+    snprintf(picks, sizeof(picks), "%u OF %u", ops_interest_count(o), (unsigned)OPS_INTEREST_PICKS);
+    list_item_t items[YOU_ROWS];
+    memset(items, 0, sizeof(items));
+    items[YOU_TAG] = (list_item_t){ "TAG", tag, 0, 0 };
+    items[YOU_COLOUR] = (list_item_t){ "COLOUR", hue, 0, 0 };
+    items[YOU_GENDER] = (list_item_t){ "GENDER", o->gender == OPS_GENDER_FEMALE ? "FEMALE" : "MALE", 0, 0 };
+    items[YOU_INTERESTS] = (list_item_t){ "INTERESTS", picks, 0, 0 };
+    for (int f = 0; f < OPS_BACKSTORY; f++) items[YOU_FIELD0 + f] = (list_item_t){ opp_field_names[f], opp_choices[f][o->backstory[f] % OPS_BACKSTORY_CHOICES], 1, 0 };
+    items[YOU_ROMANCE] = (list_item_t){ "ROMANCE FLAVOUR", (o->flags & OPS_F_ROMANCE) ? "ON" : "OFF", 0, 0 };
+    items[YOU_DONE] = (list_item_t){ "DONE", NULL, 0, 0 };
+    begin(p, "YOUR SPARTAN", 0, 0);
+    list_rows(p, items, YOU_ROWS, row);
+    static const char *const genders[2] = { "MALE", "FEMALE" };
+    static const char *const onoff[2] = { "OFF", "ON" };
+    card_t c = { 0 };
+    if (row == YOU_TAG) {
+        c.name = "TAG"; c.value = tag;
+        c.note = m->you_edit ? "UP / DOWN change the letter in the brackets, LEFT / RIGHT move to the next, A or B when done." : "Three characters, A to Z and 0 to 9. A edits it. Your squad calls you by it, in the chat and on the carnage report.";
+    } else if (row == YOU_COLOUR) {
+        c.name = "COLOUR"; c.value = hue; c.adjustable = 1; c.slider_max = 255; c.slider_value = o->colour;
+        c.note = "Your armour's colour, around the whole circle. The squad keeps their own colours; the swatch above shows yours.";
+    } else if (row == YOU_GENDER) {
+        c.name = "GENDER"; c.value = items[YOU_GENDER].value; c.adjustable = 1; c.options = genders; c.option_count = 2; c.option_current = o->gender == OPS_GENDER_FEMALE;
+        c.note = "Your voice and how the squad talks to you. Your armour is the same for both.";
+    } else if (row == YOU_INTERESTS) {
+        c.name = "INTERESTS"; c.value = picks;
+        c.note = "Pick up to three things you like. A squad mate who likes the same gets on with you sooner. A opens the list.";
+    } else if (row >= YOU_FIELD0 && row < YOU_FIELD0 + OPS_BACKSTORY) {
+        const int f = row - YOU_FIELD0;
+        c.name = opp_field_names[f]; c.value = items[row].value; c.adjustable = 1; c.options = opp_choices[f]; c.option_count = OPS_BACKSTORY_CHOICES; c.option_current = o->backstory[f] % OPS_BACKSTORY_CHOICES;
+        c.note = opp_field_notes[f];
+    } else if (row == YOU_ROMANCE) {
+        c.name = "ROMANCE FLAVOUR"; c.value = items[YOU_ROMANCE].value; c.adjustable = 1; c.options = onoff; c.option_count = 2; c.option_current = (o->flags & OPS_F_ROMANCE) ? 1 : 0;
+        c.note = "ON: a squad mate who likes your kind may tease you in the talk, once you are close. Words only, never an outcome. OFF: none.";
+    } else {
+        c.name = "DONE"; c.note = "Back to the outpost. B does the same.";
+    }
+    card_draw(p, &c);
+    if (row == YOU_COLOUR) p->s->rect(p->s->user, CARD_R - 44, p->card_top + 8, 44, 22, opp_colour_argb(o->colour));   /* the swatch, by the tag line */
+    footer(p, m->you_edit ? hints_adjust : hints_select, 2, NULL, 0);
+}
+
+/* The 16 interests: a list, A toggles the highlighted one, three at most. */
+static void page_op_interests(page_t *p, const menu_t *m) {
+    list_item_t items[OPS_INTEREST_BITS];
+    for (int i = 0; i < OPS_INTEREST_BITS; i++) items[i] = (list_item_t){ opp_interest_names[i], ops_interest_has(&m->op, (unsigned)i) ? "YES" : NULL, 0, 0 };
+    const int row = m->int_row >= 0 && m->int_row < OPS_INTEREST_BITS ? m->int_row : 0;
+    begin(p, "INTERESTS", 0, 0);
+    list_rows(p, items, OPS_INTEREST_BITS, row);
+    card_t c = { 0 };
+    c.name = opp_interest_names[row];
+    c.value = ops_interest_has(&m->op, (unsigned)row) ? "YES" : "NO";
+    c.note = ops_interest_count(&m->op) >= OPS_INTEREST_PICKS && !ops_interest_has(&m->op, (unsigned)row) ? "Three are picked. Turn one off first." : "A toggles it. Up to three. Squad mates with the same interest warm to you faster.";
+    card_draw(p, &c);
+    footer(p, hints_select, 2, NULL, 0);
+}
+
 /* FIREFIGHT HIGH SCORES (a Halo: DCE extra): the sixteen best runs by score; the card shows the highlighted one: wave, side, time survived, kills and the weapon fired most. */
 static void page_ff_scores(page_t *p, const menu_t *m) {
-    static const char *const sides[MENU_FF_SIDES] = { "FLOOD", "COVENANT" };
+    static const char *const sides[MENU_FF_SIDES] = { "FLOOD", "COVENANT", "FORERUNNER" };
     const ffr_table_t *t = &m->ff_table;
     begin(p, "HIGH SCORES", 0, 0);
     char label[FFR_MAX][16], value[FFR_MAX][24];
@@ -1223,6 +1311,9 @@ int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *
         case PAGE_TITLE: page_title(&p); return 1;
         case PAGE_MAIN: page_main(&p, m); return 1;
         case PAGE_PAUSE: page_pause(&p, m); return 1;
+        case PAGE_OUTPOST: page_outpost(&p, m); return 1;
+        case PAGE_OP_YOU: page_op_you(&p, m); return 1;
+        case PAGE_OP_INTERESTS: page_op_interests(&p, m); return 1;
         case PAGE_FIREFIGHT: page_firefight(&p, m); return 1;
         case PAGE_FF_SCORES: page_ff_scores(&p, m); return 1;
         case PAGE_FF_CODEX: page_ff_codex(&p, m); return 1;

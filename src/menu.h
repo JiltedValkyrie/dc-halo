@@ -3,13 +3,15 @@
 #include "discog_player.h"
 #include "firefight_record.h"
 #include "firefight_bots.h"
+#include "outpost.h"        /* OUTPOST_RELEASE */
+#include "outpost_save.h"   /* the hub shows the save (HALOPOST) */
 #include <stdint.h>
 
 #include "controls.h"
 typedef enum { PAGE_TITLE, PAGE_MAIN, PAGE_CAMPAIGN, PAGE_SETTINGS,
                PAGE_CONTROLS, PAGE_GUIDE, PAGE_VIDEO, PAGE_PAUSE, PAGE_REMAP,
                PAGE_HELP, PAGE_VIDEO_CONFIRM, PAGE_VMU, PAGE_WIDE_TEST,
-               PAGE_SCHEME_ASK, PAGE_SCHEME_WARN, PAGE_FIREFIGHT, PAGE_FF_SCORES, PAGE_DISCOG, PAGE_FF_CODEX } menu_page_t;   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
+               PAGE_SCHEME_ASK, PAGE_SCHEME_WARN, PAGE_FIREFIGHT, PAGE_FF_SCORES, PAGE_DISCOG, PAGE_FF_CODEX, PAGE_OUTPOST, PAGE_OP_YOU, PAGE_OP_INTERESTS } menu_page_t;   /* PAGE_OUTPOST (OUTPOST_RELEASE): the hub that FIREFIGHT's main row opens: MISSIONS (PAGE_FIREFIGHT), CODEX; the roster, YOU and BASE rows join it with their pages */   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
 enum { INPUT_UP=1, INPUT_DOWN=2, INPUT_LEFT=4, INPUT_RIGHT=8,
        INPUT_ACCEPT=16, INPUT_BACK=32,
        INPUT_TAB_PREV=64, INPUT_TAB_NEXT=128 };   /* the L and R triggers (PAGE_VIDEO's tabs) */
@@ -61,13 +63,17 @@ typedef struct {
 /* FIREFIGHT (src/firefight.h, level.c level_firefight): the wave mode of the main menu, after DREAMCAST MAGIC. A Halo: DCE DEPARTURE, not OpenCE. Kill switch: 0 hides the row. */
 #define FIREFIGHT_MODE 1
 #define MENU_FF_ARENAS 6   /* firefight.h FF_PICKS (level.c asserts it): PURGATORY, TERMINUS, then the real-level LANDFALL, HIGH GROUND (b30), ICEFALL, WHITEOUT (c40) */
-#define MENU_FF_SIDES 2   /* firefight_waves.h FF_SIDES (level.c asserts it) */
+#define MENU_FF_SIDES 3   /* FLOOD, COVENANT, FORERUNNER (OUTPOST O10: the side is offered only with OUTPOST_RELEASE and only when level_firefight_sides has its bit); firefight_waves.h FF_SIDES may be smaller until the sentinels land (level.c asserts >=) */
 #define MENU_FF_ROWS 7    /* PAGE_FIREFIGHT: FIGHT, ARENA, FRAME RATE, PLAYERS, START, HIGH SCORES, CODEX */
 #define MENU_FF_ROW_FPS 2
 #define MENU_FF_ROW_PLAYERS 3   /* 1 to 4: you and up to three Chief bots (src/firefight_allies.h), kept in HALOFIRE (ffa_players_from_flags) */
 #define MENU_FF_ROW_START 4
 #define MENU_FF_ROW_SCORES 5
 #define MENU_FF_ROW_CODEX 6   /* the CODEX of the bots (PAGE_FF_CODEX, src/firefight_bots.h) */
+/* PAGE_OUTPOST (the hub): one row per OUTPOST screen, in this order; a piece that adds a screen adds its row here and in menu.c / menu_draw.c (op_*) */
+enum { OP_ROW_MISSIONS, OP_ROW_YOU, OP_ROW_CODEX, OP_ROWS };
+/* PAGE_OP_YOU (your Spartan, O4): TAG, COLOUR, GENDER, INTERESTS (PAGE_OP_INTERESTS), the five backstory picks, ROMANCE FLAVOUR, DONE */
+enum { YOU_TAG, YOU_COLOUR, YOU_GENDER, YOU_INTERESTS, YOU_FIELD0, YOU_ROMANCE = YOU_FIELD0 + OPS_BACKSTORY, YOU_DONE, YOU_ROWS };
 /* DISCOGRAPHY (src/discography.h, discog_player.h; main.c discog_host): the music player of the main menu, after FIREFIGHT. A Halo: DCE DEPARTURE, not OpenCE. Kill switch: 0 hides the row. */
 #define DISCOGRAPHY_MODE 1
 #define MAIN_ROWS (5 + GALLERY_MODE + FIREFIGHT_MODE + DISCOGRAPHY_MODE)
@@ -302,10 +308,13 @@ typedef struct {
     uint32_t dg_length_ms[DISCOG_MAX_TRACKS];  /* each present track's length (its DCM header) */
     discog_player_t dg_player;                 /* what plays; main.c discog_host applies it to the audio stream and reports the clock back */
     int ff_codex_row, ff_codex_scroll;   /* PAGE_FF_CODEX: the bot (0..FFB_BOTS - 1) and the first line of its profile shown; session only */
+    ops_t op;                  /* OUTPOST: the session copy of the save (HALOPOST); main.c loads it at start (menu.op = outpost) and writes it back when op_dirty is set and the player has left the editing pages, and around a run */
+    int op_dirty, you_row, you_edit, you_pos, int_row;   /* op changed; PAGE_OP_YOU: the highlighted row (YOU_*), the TAG being edited and its letter; PAGE_OP_INTERESTS: the highlighted interest (session only) */
+    int op_row, op_codex_hub;  /* PAGE_OUTPOST: the highlighted row (OP_ROW_*); op_codex_hub: the CODEX page was opened from the hub, so B goes back to the hub (session only) */
     ffr_table_t ff_table;      /* PAGE_FF_SCORES: the best sixteen runs (firefight_record.h), read from HALOFIRE at start by main.c, updated by level_firefight, saved by main.c */
     int ff_score_row, ff_saved;   /* the highlighted run; ff_saved: 1 the file is on the card, 0 no card or unwritten */
     unsigned ff_sides;         /* the sides this disc can host, one bit each (main.c sets it from level_firefight_sides) */
-    unsigned ff_arenas[2];     /* per side (FF_SIDE_*): the ARENA row's picks its host offers, one bit each (main.c, level_firefight_arenas); 0: PURGATORY and TERMINUS */
+    unsigned ff_arenas[MENU_FF_SIDES];     /* per side (FF_SIDE_*): the ARENA row's picks its host offers, one bit each (main.c, level_firefight_arenas); 0: PURGATORY and TERMINUS */
     int launch_level;          /* 1 new, 2 resume, 3 checkpoint, 4 abandon, 5 continue the VMU save, 6 DREAMCAST MAGIC (main.c level_gallery), 7 CREDITS (main.c level_credits), 9 FIREFIGHT (main.c level_firefight),
                                  * 8 SAVE, then abandon: XTREME picked in a running game (the host saves; saved -> it runs 4, not saved -> menu_save_failed and the game goes on) */
     int save_present, save_map, save_difficulty, save_won;   /* a campaign save on the VMU (main.c reads its header): the CAMPAIGN page then offers CONTINUE */
@@ -313,9 +322,11 @@ typedef struct {
     uint64_t repeat_at, hold_since;   /* hold_since: when the held direction started */
     uint32_t held_ms;                 /* how long it has been held (a number slider steps faster after 700 ms: menu.c MENU_SLIDER_FAST_MS) */
 } menu_t;
+/* FIGHT row: a side is offered when the disc can host it; FORERUNNER (side 2) only with OUTPOST_RELEASE */
+static inline int menu_ff_side_ok(const menu_t *m, int side) { return side >= 0 && side < MENU_FF_SIDES && (m->ff_sides >> side & 1u) && (OUTPOST_RELEASE || side < 2); }
 /* FIREFIGHT's ARENA row: the picks the chosen side's host offers (one bit each, MENU_FF_ARENAS; none known: the flat PURGATORY and TERMINUS), and a choice kept inside them. */
 static inline unsigned menu_ff_arena_mask(const menu_t *m) {
-    const unsigned mask = m->ff_side >= 0 && m->ff_side < 2 ? m->ff_arenas[m->ff_side] : 0u;
+    const unsigned mask = m->ff_side >= 0 && m->ff_side < MENU_FF_SIDES ? m->ff_arenas[m->ff_side] : 0u;
     return mask ? mask : 3u;
 }
 static inline void menu_ff_arena_fit(menu_t *m) {

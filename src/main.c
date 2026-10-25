@@ -10,6 +10,7 @@
 #include "audio.h"
 #include "scene.h"
 #include "firefight_vmu.h"
+#include "outpost_save.h"
 #include "level.h"
 #include "disc_prompt.h"
 #include "video.h"
@@ -252,9 +253,11 @@ int main(int argc, char **argv) {
     settings_load(&menu);   /* saved VMU settings, if any; the intro already honours the widescreen option */
     menu.save_present = level_save_peek((unsigned *)&menu.save_map, (unsigned *)&menu.save_difficulty, &menu.save_won);
     menu.ff_saved = firefight_vmu_load(&menu.ff_table) == 0;   /* HIGH SCORES: the best sixteen, if the card has them; the FRAME RATE choice (flags) with them */
+    outpost_load();   /* HALOPOST (OUTPOST, src/outpost_save.h): the roster, base and progress, or a new file; no card keeps the session in RAM */
+    menu.op = outpost;   /* the menu edits its own copy; it is written back below */
     uint8_t ff_flags_card = menu.ff_table.flags;   /* the FRAME RATE choice the card holds: a changed choice is written with the table */
     menu.ff_sides = level_firefight_sides();   /* FIREFIGHT's FIGHT row: the sides this disc can host (the host map must be on it) */
-    for (int s = 0; s < 2; s++) menu.ff_arenas[s] = level_firefight_arenas(s);   /* ... and its ARENA row: the flat two and the host's real-level arenas */
+    for (int s = 0; s < MENU_FF_SIDES; s++) menu.ff_arenas[s] = level_firefight_arenas(s);   /* ... and its ARENA row: the flat two and the host's real-level arenas */
     saved_ok = maple_enum_type(0, MAPLE_FUNC_MEMCARD) != NULL;
     bfont_set_encoding(BFONT_CODE_ISO8859_1);
     font_load("/cd/fonts.pak");   /* optional: without it the BIOS font is used */
@@ -283,6 +286,11 @@ int main(int argc, char **argv) {
         if (menu.dirty && (menu.page == PAGE_TITLE || menu.page == PAGE_MAIN || menu.page == PAGE_CAMPAIGN)) {
             saved_ok = settings_save(&menu) == 0;
             menu.dirty = 0;
+        }
+        if (menu.op_dirty && menu.page != PAGE_OP_YOU && menu.page != PAGE_OP_INTERESTS) {   /* OUTPOST: your Spartan changed; written once the player has left the editing pages (a VMU write stalls) */
+            outpost = menu.op;
+            outpost_store();
+            menu.op_dirty = 0;
         }
         if (menu.wide_test) {   /* RESOLUTION stepped to 768x480 WIDE: the live test, then the title scene again whatever it chose */
             pvr_wait_ready();
@@ -320,7 +328,9 @@ int main(int argc, char **argv) {
             } else if(action==9) {   /* FIREFIGHT (src/firefight.h, DEPARTURE not OpenCE): the arena, back to the main menu; no campaign save, no setting changes (FRAME RATE 60's video set is in memory only, level_firefight) */
                 {   /* the record: the table the run may enter, written to HALOFIRE when it changed */
                 ffr_table_t before=menu.ff_table;
+                outpost = menu.op;   /* the run reads and may change the save */
                 level_firefight(&menu.controls,&menu.video,menu.music_enabled?menu.music_volume*255/10:0,menu.ff_side,menu.ff_arena,&menu.ff_table);
+                menu.op = outpost;
                 if(memcmp(&before,&menu.ff_table,sizeof(before)) || menu.ff_table.flags!=ff_flags_card) { menu.ff_saved=firefight_vmu_save(&menu.ff_table)==0; ff_flags_card=menu.ff_table.flags; }
                 }
                 menu.page=PAGE_FIREFIGHT;   /* after the CARNAGE REPORT (or a pause menu QUIT): the FIREFIGHT page, as the lead asked */
@@ -344,7 +354,7 @@ int main(int argc, char **argv) {
             }
             }
             menu.ff_sides = level_firefight_sides();   /* the disc may have been swapped by the level just left */
-            for (int s = 0; s < 2; s++) menu.ff_arenas[s] = level_firefight_arenas(s);
+            for (int s = 0; s < MENU_FF_SIDES; s++) menu.ff_arenas[s] = level_firefight_arenas(s);
             menu.previous=~0u;menu.direction=0; /* Release START/B before a new menu action. */
             /* The title overlay needs its VRAM texture before scene_render(). */
             if (title_buffers_init() < 0 || scene_init() < 0) {
