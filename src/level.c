@@ -128,6 +128,9 @@
 #include "firefight_hog.h"   /* HOGDRV / FFVEH2: the bots' seats in the Warthog (ffh_assign) */   /* FFVEH: FIREFIGHT's Warthog (and, on the COVENANT side, the Ghost waves): the spawn point and the BREAK rules */
 #include "firefight_allies_drive.h"   /* FIREFIGHT allies: the Chief bots, the downed state and the revive circle (docs: D:/tmp/patches/d2_allies_plan.md) */
 #include "outpost_armour.h"   /* the player's earned armour: the body by tier (OUTPOST 3.7) */
+#include "outpost_roster_data.h"   /* OUTPOST O3: a slot's skill, weapon and driving come from its roster row */
+_Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)WPN_RIFLE && (int)FFS_W_PLASMA_RIFLE == (int)WPN_PLASMA_RIFLE && (int)FFS_W_SNIPER == (int)WPN_SNIPER && (int)FFS_W_SHOTGUN == (int)WPN_SHOTGUN && (int)FFS_W_ROCKET == (int)WPN_ROCKET && (int)FFS_WEAPONS == (int)WPN_TYPES,
+               "firefight_allies_skills.h weapon kinds follow weapon.h");
 #include "outpost_bodies.h"   /* the bots' bodies (REEF, KILN, QUILL) and the stable seed of a callsign (OUTPOST 8.1) */
 #include "discography.h"
 #include "sh4dow_dc.h"   /* sh4dow-dc/include: the soft limb self-shadow library (head_ss_*) */
@@ -859,6 +862,10 @@ static ffa_ghost_t ff_ghost;       /* the bots that are ALIVE with no actor slot
 static float ff_invuln_left;       /* seconds of invulnerability after the player's revive */
 static uint32_t ff_revive_sound_tick;
 static struct { uint32_t model_tag[FFA_BOTS], variant_tag[FFA_BOTS]; uint8_t ok[FFA_BOTS]; } ff_bot_ros;
+static ffs_bot_t ff_bot_skill[FFA_BOTS];   /* OUTPOST O3: each slot's skill (firefight_resolve_bots; all zero without OUTPOST_RELEASE) */
+static ffs_refill_t ff_refill[FFA_BOTS];   /* O3 ENGINEER: the idle clock, one refill a wave */
+static uint8_t ff_base_medbay;             /* O9: the MED BAY level of this run (outpost_base.h), 0 none */
+static uint8_t ff_bot_affinity[FFA_BOTS];  /* O7: each slot's affinity tier 0..4 (outpost_affinity.h oaf_tier) for the capped perks; 0 until the HALOPOST save fills it */
 static int firefight_route(void *user, const float from[3], const float to[3], float out[][3], int max);   /* 69 ARENA A2: the way over a BSP arena's portals (the bots' ffa_route_fn; below, with the AI's navigation glue) */
 static inline int ff_is_bot_id(uint32_t id) { return id >= FF_BOT_ROW0 && id < FF_SPAWN_ROWS; }
 /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): the viewer has no BSP and no light grid. These stand in for them: the floor's plane is the ray's receiver (gallery_ground_trace), the key
@@ -18332,6 +18339,7 @@ static void firefight_wave_end(int wave, int by_timer) {
     ff.wave_closed = 1;
     firefight_callouts(callouts);
     char t[48];
+    for (unsigned i = 0; i < FFA_BOTS; i++) ffs_refill_wave(&ff_refill[i]);   /* O3 ENGINEER: one refill a wave */
     if (!by_timer) firefight_rearm_ring();   /* WAVES: the rest (FF_BREAK_S) is the time to loot: the ring of weapons, ammo, grenades and health is out again now */
     snprintf(t, sizeof(t), by_timer ? "WAVE %d OVER  +%d" : "WAVE %d CLEARED  +%d  RESUPPLY", wave, gained);
     firefight_say(t);
@@ -18446,6 +18454,34 @@ static const struct { const char *model, *variant; } ff_bot_defs[FFA_BOTS][2] = 
     { { "characters\\marine_armored\\marine_armored", "characters\\marine_armored\\marine_armored assault rifle" }, { FF_FL_HUM, FF_FL_HUM " shotgun" } },
     { { "characters\\marine_armored\\marine_armored", "characters\\marine_armored\\marine_armored assault rifle" }, { FF_FL_HUM, FF_FL_HUM " pistol" } },
 };
+/* OUTPOST O3: what match slot i is: the roster row of the slot's callsign (ffa_name; d2's slot -> roster id replaces the lookup), its skill, kind, weapon and
+ * driving; a main companion keeps today's speed and health (plan section 8). NULL (today's bot) for a callsign the roster does not have. */
+static const ffs_row_t *firefight_bot_row(unsigned i) {
+    static ffs_row_t row;
+    if (i >= FFA_BOTS) return NULL;
+    const char *name = ffa_name((int)i + 1);
+    for (unsigned r = 0; r < OPR_COUNT; r++) {
+        const opr_row_t *o = &opr_rows[r];
+        if (strcmp(o->callsign, name)) continue;
+        row = ffs_row_from_roster(o->skill, o->kind == OPR_KIND_MAR, o->pref_weapon, o->drive_pref, o->drive_skill, ob_companion_index(name) >= 0);
+        row.affinity = ff_bot_affinity[i]; row.medbay = ff_base_medbay;
+        return &row;
+    }
+    return NULL;
+}
+/* O3: the skill on a bot's fresh actor (made at the start, by a revive or a ghost retry): its walk speed, its aim, its health and shield maxima, its grenades. */
+static int firefight_bot_actor(unsigned i);
+static void firefight_bot_apply_skill(unsigned i) {
+    const int s = firefight_bot_actor(i);
+    if (i >= FFA_BOTS || s < 0 || gameplay.actors[s].state == GP_DEAD) return;
+    const ffs_bot_t *k = &ff_bot_skill[i];
+    if (!k->skill) return;
+    gameplay_actor_t *a = &gameplay.actors[s];
+    gameplay_set_speed_scale(s, k->speed);
+    gameplay_set_aim_scale(s, k->aim_error, k->turret_error);
+    if (k->health > 0.0f && k->health != 1.0f) { a->max_body *= k->health; a->max_shield *= k->health; a->health *= k->health; a->shield *= k->health; }
+    if (k->grenades_add && a->grenade_type != GP_NO_WEAPON) a->grenades = (uint8_t)(a->grenades + k->grenades_add > GP_GRENADE_MAX ? GP_GRENADE_MAX : a->grenades + k->grenades_add);
+}
 static unsigned firefight_resolve_bots(void) {
     memset(&ff_bot_ros, 0, sizeof(ff_bot_ros));
     uint32_t *table = NULL, mcount = 0;
@@ -18458,9 +18494,14 @@ static unsigned firefight_resolve_bots(void) {
     }
     if (f) fclose(f);
     unsigned n = 0;
+    for (unsigned i = 0; i < FFA_BOTS; i++) { ffs_resolve(OUTPOST_RELEASE, firefight_bot_row(i), &ff_bot_skill[i]); memset(&ff_refill[i], 0, sizeof(ff_refill[i])); }
     for (unsigned i = 0; table && i < FFA_BOTS; i++)
         for (unsigned k = 0; k < 2; k++) {
-            const uint32_t model = named_tag("edom", ff_bot_defs[i][k].model), variant = named_tag("vtca", ff_bot_defs[i][k].variant);
+            const uint32_t model = named_tag("edom", ff_bot_defs[i][k].model);
+            uint32_t variant = UINT32_MAX;
+            const char *suffix = ffs_variant_suffix(ff_bot_skill[i].weapon);   /* O3: the skill's weapon, when this host has the stand-in carrying it */
+            if (suffix) { char v[160]; snprintf(v, sizeof(v), "%s%s", ff_bot_defs[i][k].model, suffix); variant = named_tag("vtca", v); }
+            if (variant == UINT32_MAX) variant = named_tag("vtca", ff_bot_defs[i][k].variant);
             int in_pak = 0;
             for (uint32_t m = 0; m < mcount && model != UINT32_MAX; m++) if (table[m * 3] == model) { in_pak = 1; break; }
             if (!in_pak || variant == UINT32_MAX) continue;
@@ -18507,6 +18548,8 @@ static void firefight_allies_start(void) {
     memset(&ff_allies, 0, sizeof(ff_allies));
     ff_allies.event = ev; ff_allies.user = user;
     ffa_init(&ff_allies, 1u + want);
+    memcpy(ff_allies.skill, ff_bot_skill, sizeof(ff_allies.skill));   /* O3: after ffa_init (it clears the record) */
+    ff_allies.player_revive_time = ffs_player_revive_time(OUTPOST_RELEASE, ff_base_medbay);   /* O9 MED BAY */
     memset(&ff_ghost, 0, sizeof(ff_ghost));
     ff_allies.event = firefight_ally_event; ff_allies.user = NULL;   /* ffa_init keeps what was set; the run start cleared it */
     gameplay.pickup_pack_range = FFA_PACK_RESIDENT_WU;   /* the bots can see the health and shield packs round the arena, not only the ones at the player's feet */
@@ -18527,7 +18570,11 @@ static void firefight_allies_start(void) {
     ff.chat.spartan = 1;   /* OUTPOST FIREFIGHT: she is a Spartan-IV volunteer, not the Chief: "Spartan" until a TAG exists (ffc_set_player) */
     ff.chat_pos[0] = gameplay.player_pos[0]; ff.chat_pos[1] = gameplay.player_pos[1];
     if (made) populate_actors();
+    for (unsigned i = 0; i < made; i++) firefight_bot_apply_skill(i);
     printf("FIREFIGHT players: %u (1 human, %u bots)\n", 1u + made, made);
+    for (unsigned i = 0; i < made; i++)
+        if (ff_bot_skill[i].skill) printf("OUTPOST bot %s: %s, weapon %u, speed %.2f, health %.2f, revive %.2f, aim %.2f / %.2f\n", ffa_name((int)i + 1), ffs_skills[ff_bot_skill[i].skill].word, (unsigned)ff_bot_skill[i].weapon,
+                                          (double)ff_bot_skill[i].speed, (double)ff_bot_skill[i].health, (double)ff_bot_skill[i].revive_time, (double)ff_bot_skill[i].aim_error, (double)ff_bot_skill[i].turret_error);
 }
 
 /* A bot revived: its dead actor's row is made again where it fell, with part of its health and shield. */
@@ -18540,6 +18587,7 @@ static void firefight_bot_revive(unsigned i) {
     gameplay_forget_actor(&gameplay, row);
     campaign_synth_unit(&campaign, row, ff_bot_ros.model_tag[i], ff_bot_ros.variant_tag[i], GP_MARINE, GP_HUMAN, at, yaw, 1);
     populate_actors();
+    firefight_bot_apply_skill(i);   /* O3: before the health below, which is a fraction of the (scaled) maximum */
     const int s = firefight_bot_actor(i);
     ff_allies.bot[i].actor = (int16_t)s;
     ff_allies.bot[i].crouched = 0;
@@ -18586,6 +18634,7 @@ static void firefight_allies_frame(float dt) {
             campaign_synth_unit(&campaign, FF_BOT_ROW0 + i, ff_bot_ros.model_tag[i], ff_bot_ros.variant_tag[i], GP_MARINE, GP_HUMAN, at, 0.0f, 1);
             populate_actors();
             b->actor = (int16_t)firefight_bot_actor(i);
+            firefight_bot_apply_skill(i);
         } else if (ghost == FFA_GHOST_DOWN) ffa_bot_died(&ff_allies, i + 1, b->pos);   /* a normal down: the chat, the report, the player's revive */
     }
     for (unsigned i = 0; i < FFA_BOTS; i++) ff_allies.bot[i].boarding = ff_veh.board[i] != 0;   /* walking to a Warthog seat: ffa_frame leaves it to the boarding code below */
@@ -18593,6 +18642,16 @@ static void firefight_allies_frame(float dt) {
     ffa_frame(&gameplay, &ff_allies, dt, ff.dir.clock, gameplay.player.crouched, res);
     if (res[0] == FFV_EV_REVIVED) firefight_player_up();   /* before the next ffa_frame sees player.dead with an ALIVE player */
     for (unsigned i = 0; i < FFA_BOTS; i++) if (res[i + 1] == FFV_EV_REVIVED) firefight_bot_revive(i);
+    for (unsigned i = 0; i < FFA_BOTS; i++) {   /* O3 ENGINEER: idle beside the player, nobody about: one magazine for each weapon he carries, once a wave */
+        const ffa_bot_t *b = &ff_allies.bot[i];
+        if (b->state != FFA_ALIVE || b->actor < 0 || !ffs_has(&ff_allies.skill[i], FFS_F_REFILL) || ff_allies.player_state != FFA_ALIVE) continue;
+        const float to_player = shz_sqrtf(shz_vec2_distance_sqr(shz_vec2_init(b->pos[0], b->pos[1]), shz_vec2_init(gameplay.player_pos[0], gameplay.player_pos[1])));
+        if (!ffs_refill_step(&ff_refill[i], &ff_allies.skill[i], dt, to_player, ffa_nearest_enemy(&gameplay, b->pos))) continue;
+        unsigned given = 0;
+        for (unsigned k = 0; k < WPN_TYPES; k++) if (weapon_has(&weapon, k)) given += weapon_add_ammo(&weapon, k, (unsigned)weapon_def(k)->rounds_loaded_maximum);
+        printf("OUTPOST %s refilled the player's ammo: %u rounds\n", ffa_name((int)i + 1), given);
+        if (given) firefight_say("AMMO REFILLED");
+    }
     if (ff_allies.player_state == FFA_DOWNED && ffa_all_lost(&ff_allies)) {   /* nobody left to come */
         ff_allies.player_state = FFA_DEAD;
         ffa_event(&ff_allies, FFA_E_PLAYER_DEAD, 0, 0.0f);
@@ -18824,6 +18883,7 @@ static void firefight_hog_seats(void) {
         o->role = -1;
         o->alive = b->state == FFA_ALIVE && b->actor >= 0;
         o->drive_pref = ffb_people[i].drive_pref;
+        o->drive_skill = ff_allies.skill[i].drive_skill; o->turret_first = (uint8_t)ffs_has(&ff_allies.skill[i], FFS_F_TURRET_FIRST);   /* O3 */
         o->order = ff_allies.orders[i].vehicle;
         o->reviver = reviver == (int)i;
         o->dist = o->alive ? shz_sqrtf(shz_vec2_distance_sqr(shz_vec2_init(b->pos[0], b->pos[1]), shz_vec2_init(v->com[0], v->com[1]))) : 1.0e9f;

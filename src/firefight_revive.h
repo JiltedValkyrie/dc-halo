@@ -48,13 +48,14 @@ static inline int ffv_inside(const ffv_t *v, const float who[3]) {
 
 /* One tick of dt seconds. reviver: a living friend inside the circle (the level decides who: the player, a bot); crouched: it is crouched now. Returns FFV_EV_REVIVED the tick the progress fills
  * (the body is then up: state NONE, invuln set), FFV_EV_EXPIRED the tick the countdown ends (state NONE, the body stays dead). invuln counts down after a revive whatever the state. */
-static inline int ffv_step(ffv_t *v, float dt, int reviver, int crouched) {
+/* rate: how fast this reviver fills the progress, 1 = FFV_REVIVE_SECONDS (OUTPOST: a MEDIC, the MED BAY, an affinity tier revive faster; src/outpost_caps.h caps it). */
+static inline int ffv_step_rate(ffv_t *v, float dt, int reviver, int crouched, float rate) {
     if (!(dt > 0.0f)) return FFV_EV_NONE;
     v->clock += dt;
     if (v->invuln > 0.0f) { v->invuln -= dt; if (v->invuln < 0.0f) v->invuln = 0.0f; }
     if (v->state != FFV_DOWNED) return FFV_EV_NONE;
     if (reviver && crouched) {
-        v->progress += dt / FFV_REVIVE_SECONDS;   /* her playtest 2: the death countdown is paused while a friend revives (it runs on when nobody is crouched in the circle) */
+        v->progress += dt * (rate > 0.0f ? rate : 1.0f) / FFV_REVIVE_SECONDS;   /* her playtest 2: the death countdown is paused while a friend revives (it runs on when nobody is crouched in the circle) */
     } else {
         v->downed_left -= dt;
         v->progress -= dt / FFV_DECAY_SECONDS;
@@ -67,6 +68,7 @@ static inline int ffv_step(ffv_t *v, float dt, int reviver, int crouched) {
     if (v->downed_left <= 0.0f) { v->state = FFV_NONE; v->downed_left = 0.0f; return FFV_EV_EXPIRED; }
     return FFV_EV_NONE;
 }
+static inline int ffv_step(ffv_t *v, float dt, int reviver, int crouched) { return ffv_step_rate(v, dt, reviver, crouched, 1.0f); }
 
 /* ---- the circle, as triangles on the ground ----
  * Look (a choice, not matched to a render of the Pillar of Autumn's engine bloom; the a10 material is scenery\vehicles\poa\shaders\poa engine exhaust, an additive hot exhaust): an orange-white

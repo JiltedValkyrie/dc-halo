@@ -39,6 +39,8 @@ typedef struct {
     uint8_t order;          /* ffb_orders_t.vehicle: FFB_DRIVE_* */
     uint8_t reviver;        /* ffa_pick_reviver chose it for the downed player */
     float dist;             /* wu to the vehicle */
+    uint8_t drive_skill;    /* OUTPOST O3 (ffs_bot_t): 0..3, the higher takes the wheel when two bots have the same rank; 0 for both = the nearer, as before */
+    uint8_t turret_first;   /* OUTPOST O3 GUNNER (FFS_F_TURRET_FIRST): the gunner seat ranks it with a REFUSES bot, and first of those */
 } ffh_bot_t;
 typedef struct {
     int8_t player_role;     /* the player's role in this vehicle, -1 not in it */
@@ -58,6 +60,7 @@ static inline unsigned ffh_rank(const ffh_bot_t *b, int role) {
     }
     if (role == FFH_ROLE_GUNNER) {
         if (b->order == FFB_DRIVE_GUNNER) return 0;
+        if (b->turret_first) return 1;
         return b->drive_pref == FFB_PREF_REFUSES ? 1 : b->drive_pref == FFB_PREF_IF_NOBODY ? 2 : 3;
     }
     return 0;
@@ -101,7 +104,8 @@ static inline void ffh_assign(const ffh_in_t *in, const ffh_bot_t bot[FFA_BOTS],
             if (!player_in && b->order != FFB_DRIVE_DRIVE && b->order != FFB_DRIVE_PICK_UP) continue;
             const unsigned r = ffh_rank(b, role);
             if (r >= 255) continue;
-            if (best < 0 || r < best_rank || (r == best_rank && b->dist < bot[best].dist)) { best = (int)i; best_rank = r; }
+            const unsigned pref = role == FFH_ROLE_DRIVER ? b->drive_skill : role == FFH_ROLE_GUNNER ? b->turret_first : 0u, best_pref = best < 0 ? 0u : role == FFH_ROLE_DRIVER ? bot[best].drive_skill : role == FFH_ROLE_GUNNER ? bot[best].turret_first : 0u;
+            if (best < 0 || r < best_rank || (r == best_rank && (pref > best_pref || (pref == best_pref && b->dist < bot[best].dist)))) { best = (int)i; best_rank = r; }
         }
         if (best >= 0) { out->bot[best].act = FFH_BOARD; out->bot[best].role = (int8_t)role; held[role] = 1; }
     }
