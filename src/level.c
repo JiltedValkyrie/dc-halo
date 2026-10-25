@@ -817,6 +817,7 @@ static struct {
     uint8_t retry, gameover_buttons;          /* the death report has RETRY / MAIN MENU buttons (ff_gameover); retry: RETRY was chosen, level_view ends the run with status 5 (a fresh run) */
     ffc_t chat;                               /* the bots' chat (firefight_chat.h, 83): lines, typing, wheel, the orders d2's bots read; ffc_init at the run's first tick (firefight_allies_start) */
     fhit_t hits;                              /* the hit direction arrows (src/firefight_hits.h, Halo: DCE DEPARTURE from OpenCE's four fixed arrows) */
+    float chat_hint_left; uint8_t chat_hint_n;   /* the one line that names the chat input: seconds left, and how many times it was shown this run (3 at most, none once the player has used the chat) */
     float chat_pos[2]; unsigned chat_shots; uint8_t chat_low, chat_dry;   /* what firefight_tick compared last tick: the player's place, the shots, low health and no ammo edges */
 } ff;
 /* The score of the wave in progress that is not in ff.score yet: 0 once firefight_wave_end has closed it (BREAK, FINISH). */
@@ -14860,6 +14861,7 @@ static void firefight_overlay_settings_done(void) {
  *   (start_tap), so a tap and a hold never both act; the left stick picks the wedge, D-pad LEFT / RIGHT who gets it, B or Esc cancels (ffc_wheel_update).
  * Returns 1 while the chat owns the input this frame (level_view zeroes the player's controls then, as the overlay does); *start_tap: START asks for the overlay this frame. */
 #define FF_WHEEL_HOLD_S 0.35f
+static float ff_chat_hold;   /* 0..1: how far START has been held towards the wheel (the hint's bar) */
 static uint8_t ff_chat_fresh = 1, ff_chat_prime = 1, ff_tick_fresh = 1;   /* set by ff_input_reset at each run's start: the function-local edge statics below start again, the keys held now are not presses */
 static void ff_input_reset(void) { ff_chat_fresh = ff_chat_prime = ff_tick_fresh = 1; }
 static int firefight_chat_input(const controls_input_t *in, const controls_map_t *map, float dt, int *start_tap) {
@@ -14889,6 +14891,8 @@ static int firefight_chat_input(const controls_input_t *in, const controls_map_t
         if (press) { held = 0.0f; from_start = 0; consumed = (uint8_t)(typing || busy || closed); if (busy) *start_tap = 1; }   /* the overlay open: START closes it at once */
         else if (in->start) held += dt;
         if (in->start && !consumed && held >= FF_WHEEL_HOLD_S && c->bots_present) from_start = 1;   /* no bots: no wheel, a long press is still the overlay on release */
+        ff_chat_hold = in->start && !consumed && c->bots_present ? held * (1.0f / FF_WHEEL_HOLD_S) : 0.0f;   /* the hint's bar */
+        if (release && held >= 0.2f) printf("FIREFIGHT chat: START held %.2f s: %s (consumed %d, bots %u, typing %d, busy %d)\n", (double)held, from_start ? "wheel" : "tap = menu", (int)consumed, (unsigned)c->bots_present, typing, busy);
         hold = in->start && from_start && !typing && !busy;
         if (release && !consumed && !from_start && !typing) *start_tap = 1;
     }
@@ -14970,10 +14974,8 @@ static void firefight_overlay_draw(void) {
             mw_text_fit(s, MW_FONT_SMALL, x, base, controls_action_name(a), MW_ITEM, 120, 100, 70, 0);
             mw_text_fit(s, MW_FONT_SMALL, x + 124, base, binding, MW_VALUE, 140, 100, 70, 0);
         }
-        char hint[24];
-        ffc_wheel_hint_text(map, hint, sizeof(hint));   /* the chat (83's firefight_chat.h): the wheel's input follows the live map */
-        if (ff_keyboard_seen || pause_menu->controls.scheme == SCHEME_KEY_MOUSE) snprintf(line, sizeof(line), "CHAT WHEEL  %s     TYPE  T OR ENTER, ENTER SENDS, ESC CANCELS", hint);
-        else snprintf(line, sizeof(line), "CHAT WHEEL  %s", hint);   /* a pad only DC: no typing line */
+        ffc_chat_help_line(map, line, sizeof(line));   /* the chat (83's firefight_chat.h): the wheel's exact input follows the live map, and what a tap of START does */
+        if (ff_keyboard_seen || pause_menu->controls.scheme == SCHEME_KEY_MOUSE) mw_text_fit(s, MW_FONT_SMALL, 54, 378, "TYPE: T OR ENTER, ENTER SENDS, ESC CANCELS", MW_MUTE, 530, 100, 70, 0);   /* a pad only DC: no typing line */
         if (ff_keyboard_port >= 0) { char kb[40]; snprintf(kb, sizeof(kb), "KEYBOARD FOUND ON PORT %c", 'A' + ff_keyboard_port); mw_text_fit(s, MW_FONT_SMALL, 54, 414, kb, MW_MUTE, 530, 100, 70, 0); }   /* any port: the pad's need not be the keyboard's */
         else mw_text_fit(s, MW_FONT_SMALL, 54, 414, "NO KEYBOARD FOUND ON PORT A B C OR D", MW_MUTE, 530, 100, 70, 0);
         mw_text_fit(s, MW_FONT_SMALL, 54, 394, line, MW_MUTE, 530, 100, 70, 0);
@@ -15106,6 +15108,28 @@ static void firefight_hits_draw(void) {
     }
 }
 
+/* The chat hint (her first playtest: she held START and only the menu came up): one line low on the screen that names the exact input of the scheme in use, the first three waves of a run for 8 s each
+ * (the last second fading), and a bar that fills while START is held for the wheel (ff_chat_hold, 0..1 over FF_WHEEL_HOLD_S), so a hold is seen to do something. Gone for the run once the wheel or the
+ * typing line has been opened. Not over the report or the overlay. */
+static void firefight_chat_hint_draw(void) {
+    if (!ff_allies_ready || !ff.chat.bots_present || ff.report_on || ff_overlay.open) return;
+    if (ff.chat.wheel_open || ff.chat.typing) { ff.chat_hint_n = 3; ff.chat_hint_left = 0.0f; return; }
+    const mw_sink_t *s = gallery_mw();
+    if (ff_chat_hold > 0.2f && ff_chat_hold < 1.0f) {   /* START is being held towards the wheel */
+        s->rect(s->user, 268, 404, 104, 6, 0x80000000u);
+        s->rect(s->user, 269, 405, (int)(102.0f * ff_chat_hold), 4, 0xffffd796u);
+        const int w = s->width(s->user, MW_FONT_SMALL, "CHAT WHEEL", 100);
+        s->text(s->user, MW_FONT_SMALL, 320 - w / 2, 398, "CHAT WHEEL", 0xffffd796u, 100);
+    }
+    if (ff.chat_hint_left <= 0.0f || !hud_controls) return;
+    char text[64];
+    ffc_chat_hint_line(hud_controls, pause_menu && pause_menu->controls.scheme == SCHEME_KEY_MOUSE, text, sizeof(text));
+    const float a = ff.chat_hint_left > 1.0f ? 1.0f : ff.chat_hint_left;
+    const int w = s->width(s->user, MW_FONT_SMALL, text, 100), x = 320 - w / 2;
+    s->text(s->user, MW_FONT_SMALL, x + 1, 431, text, ((uint32_t)(a * 190.0f) << 24), 100);
+    s->text(s->user, MW_FONT_SMALL, x, 430, text, ((uint32_t)(a * 255.0f) << 24) | 0x00e8f6ffu, 100);
+}
+
 static void firefight_hud(void) {
     if (!firefight_mode || !hud_text_ready()) return;
     if (ff.report_on) {   /* the CARNAGE REPORT replaces the rest of the screen: flat quads and the menus' text, no bitmap */
@@ -15115,7 +15139,8 @@ static void firefight_hud(void) {
     }
     firefight_hits_draw();   /* where the shots come from */
     firefight_tags_draw();   /* name tags and typing dots over the allies */
-    ffc_draw(gallery_mw(), &ff.chat, ff_chat_hint());   /* the bots' chat: the last lines with their fade, the typing box, the wheel (nothing when it is quiet) */
+    ffc_draw(gallery_mw(), &ff.chat, ff_chat_hint());
+    firefight_chat_hint_draw();   /* the line that names the chat input, and the START hold bar */   /* the bots' chat: the last lines with their fade, the typing box, the wheel (nothing when it is quiet) */
     char line[96];
     const ff_dir_t *d = &ff.dir;
     if (d->state == FF_DIR_PRE) {
@@ -18028,6 +18053,7 @@ static void firefight_tick(float dt, int accept, int back) {
     ff.banner_age += dt;
     if (ff_veh.notice) ff_veh.notice_age += dt;
     if (ff_allies_ready) ffc_tick(&ff.chat, dt);   /* 83: the bots keep talking under the report and the overlay too */
+    if (ff.chat_hint_left > 0.0f) ff.chat_hint_left -= dt;
     fhit_tick(&ff.hits, dt);                        /* the hit arrows age with the run, under the overlay too */
     if (ff.report_on && ff.gameover_buttons) {   /* the death report: RETRY (a fresh run, same side, arena and PLAYERS) or MAIN MENU */
         ff.report_age += dt;
@@ -18119,6 +18145,7 @@ static void firefight_tick(float dt, int accept, int back) {
         firefight_rearm_ring();
         firefight_music(ff.arena, ff.dir.wave);   /* TERMINUS: wave 10's song */
         ffc_event(&ff.chat, ff.dir.wave == FF_WAVES ? FFC_S_WAVE_10 : FFC_S_WAVE_START, FFC_NO_BOT);
+        if (ff.chat_hint_n < 3 && ff.chat.bots_present) { ff.chat_hint_n++; ff.chat_hint_left = 8.0f; }   /* the chat hint: the first three waves, 8 s each */
         char t[48];
         snprintf(t, sizeof(t), "WAVE %d", ff.dir.wave);
         firefight_say(t);
