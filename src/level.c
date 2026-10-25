@@ -788,7 +788,7 @@ static int firefight_extra_trace(const float a[3], const float b[3], float radiu
     }
     coll_trace_t o;   /* the props, for a ray (a bullet, a sight line): their OpenCE collision tags (objcoll.c, physics/collision_models.c), the live ones only (the others are hidden instances). A body meets the boxes in ff_trace:
                        * the fallback mover creeps through a tag it has stopped a hair inside of (tests/firefight_props_collide_test.c), and the box has no such fault. */
-    if (radius < FF_PROP_RAY_R && ff_world.live_count && objcoll_trace(a, b, radius, &o) && (!found || o.fraction < t->fraction)) {
+    if (radius < FF_PROP_RAY_R && (ff_world.live_count || ff_world.bsp) && objcoll_trace(a, b, radius, &o) && (!found || o.fraction < t->fraction)) {   /* a BSP arena: the level's scenery too (A1b) */
         *t = o;
         t->material = WPN_MAT_STONE;
         found = 1;
@@ -1671,12 +1671,14 @@ static void firefight_props_collide(void);
 static int firefight_extra_trace(const float a[3], const float b[3], float radius, coll_trace_t *t);
 static void ff_arena_headers(void);
 /* load_assets for a BSP arena, before load_models: what load_assets_firefight does round its models, on the level's collision (coll_load has run: the analytic world is off). */
+static int level_objects_gather(void *user, const float center[3], float radius, int ignore, bipmove_object_t *out, int cap);
 static void firefight_bsp_arena_before_models(void) {
     coll_set_analytic(0);
     ff_arena_headers();
     firefight_vehicles_load();   /* FFVEH: vehicles.bin before load_models (it loads the Warthog's model) */
     objcoll_free();
-    if (objcoll_load(map_file("campaign/objcoll.pak")) == 0) objcoll_load_features(map_file("campaign/objfeat.pak"));   /* the props' collision tags (P70) and their features: the .dcm mover reads them */
+    if (objcoll_load(map_file("campaign/objcoll.pak")) == 0) objcoll_load_features(map_file("campaign/objfeat.pak"));   /* the scenery's and the props' collision tags (P70) and their features: the .dcm mover reads them */
+    bipmove_set_objects(objcoll_features_loaded() ? level_objects_gather : NULL, NULL);   /* A1b: the OpenCE mover meets the level's scenery and the props, as the campaign start sets it */
 }
 static void firefight_bsp_arena_after_models(void) {
     firefight_props_collide();   /* every prop an objcoll instance (hidden until it is live) */
@@ -6624,6 +6626,37 @@ static uint32_t firefight_ring_rows(const uint32_t *table, uint32_t mcount, uint
     return count;
 }
 
+/* A1b (69 ARENA, Halo: DCE DEPARTURE): a BSP arena's own scenery. The rows of bsp/<name>.pl that are scenery (kind 0: rocks, trees, the Forerunner pieces placed as objects) or light
+ * fixtures (7), within the barrier's radius + FF_SCENERY_REACH of its centre (what the arena can see), into a new rows buffer with room for the ring after them; every other kind
+ * (bipeds, vehicles, equipment, weapons, machines, controls) is the campaign's and stays out. *out NULL on failure (the caller's goto done), the scenery row count otherwise. Not
+ * filtered: scenery a campaign script creates later (objects.bin is not read here), the same as the campaign's own .pl walk without an object table. */
+#define FF_SCENERY_REACH 40.0f
+static uint32_t firefight_bsp_scenery(const char *name, uint8_t **out) {
+    char path[96];
+    uint32_t head[2], kept = 0;
+    uint8_t *all = NULL;
+    *out = NULL;
+    snprintf(path, sizeof(path), "%s/bsp/%s.pl", map_root(), name);
+    FILE *f = fopen(path, "rb");
+    if (f && read_at(f, 0, head, 8) && !memcmp(head, "DCPL", 4) && head[1] <= 4096 && (all = malloc((size_t)head[1] * 32 + 1)) && loading_read(f, 8, all, (size_t)head[1] * 32)) {
+        const float reach = ff_radius(&ff_world) + FF_SCENERY_REACH, ox = ff_origin_x(&ff_world), oy = ff_origin_y(&ff_world);
+        for (uint32_t i = 0; i < head[1]; i++) {
+            const uint8_t *r = all + (size_t)i * 32;
+            float pos[3];
+            memcpy(pos, r + 4, sizeof(pos));
+            if ((r[28] != 0 && r[28] != 7) || shz_vec2_distance_sqr(shz_vec2_init(pos[0], pos[1]), shz_vec2_init(ox, oy)) > reach * reach) continue;
+            memmove(all + (size_t)kept * 32, r, 32);
+            kept++;
+        }
+    } else head[1] = 0;
+    if (f) fclose(f);
+    *out = malloc((size_t)(kept + FF_RING_ITEMS) * 32 + 1);
+    if (*out && kept) memcpy(*out, all, (size_t)kept * 32);
+    free(all);
+    printf("FIREFIGHT arena scenery: %lu of %lu rows of %s (kinds 0 and 7 within %.0f wu)\n", (unsigned long)kept, (unsigned long)head[1], path, (double)(ff_radius(&ff_world) + FF_SCENERY_REACH));
+    return kept;
+}
+
 static int load_models(const char *name) {
     char path[96];
     FILE *pl = NULL, *pakf = NULL;
@@ -6635,9 +6668,10 @@ static int load_models(const char *name) {
     loading_show("Preparing object placements",name);
     open_anims();
     for (int i = 0; i < VEHICLE_TYPES_MAX; i++) vehicle_model[i] = -1;   /* only the campaign gameplay branch below loads vehicle models */
-    uint32_t pcount = 0;
+    uint32_t pcount = 0, ff_scenery = 0;
     if (firefight_mode) {   /* no .pl: the weapon ring's rows are made below, once the pak's index says which weapons this host map has */
-        rows = malloc((size_t)FF_RING_ITEMS * 32 + 1);
+        if (ff_world.bsp) ff_scenery = firefight_bsp_scenery(name, &rows);   /* A1b: a BSP arena keeps its level's scenery (the .pl's scenery and light fixtures), the ring rows follow */
+        else rows = malloc((size_t)FF_RING_ITEMS * 32 + 1);
         if (!rows) goto done;
     } else {
     snprintf(path, sizeof(path), "%s/bsp/%s.pl", map_root(), name);
@@ -6670,7 +6704,7 @@ static int load_models(const char *name) {
         models = calloc(model_capacity, sizeof(model_t));
         if (!table || !models || !loading_read(pakf, 8, table, mcount * 12)) goto fail;
     }
-    if (firefight_mode) pcount = firefight_ring_rows(table, mcount, rows);
+    if (firefight_mode) pcount = ff_scenery + firefight_ring_rows(table, mcount, rows + (size_t)ff_scenery * 32);
     free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_floor_far); free(placement_matcap); free(placement_light);
     placement_light = NULL;
     placement_count = static_placement_count = 0;

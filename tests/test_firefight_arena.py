@@ -57,6 +57,18 @@ class ArenaWiring(unittest.TestCase):
         self.assertIn("memset(ff_route, 0, sizeof(ff_route));", level)
         self.assertIn("ffa_set_env(&ff_allies, firefight_route, ff_bot_los, NULL);", level)   # d2's bots walk the same portals
 
+    def test_scenery(self):
+        """A1b: a BSP arena keeps its level's scenery and light fixtures near the barrier (no units, vehicles, pickups or machines of the campaign); the mover and the rays meet it."""
+        level = read("src/level.c")
+        fn = level[level.index("static uint32_t firefight_bsp_scenery(const char *name, uint8_t **out) {"):]
+        fn = fn[:fn.index("\n}\n")]
+        for needle in ("if ((r[28] != 0 && r[28] != 7) || shz_vec2_distance_sqr(", "*out = malloc((size_t)(kept + FF_RING_ITEMS) * 32 + 1);"):
+            self.assertIn(needle, fn)
+        self.assertIn("if (ff_world.bsp) ff_scenery = firefight_bsp_scenery(name, &rows);", level)
+        self.assertIn("pcount = ff_scenery + firefight_ring_rows(table, mcount, rows + (size_t)ff_scenery * 32);", level)
+        self.assertIn("bipmove_set_objects(objcoll_features_loaded() ? level_objects_gather : NULL, NULL);   /* A1b", level)
+        self.assertIn("(ff_world.live_count || ff_world.bsp) && objcoll_trace(a, b, radius, &o)", level)
+
     def test_firefight_h_bsp_parts(self):
         h = read("src/firefight.h")
         self.assertIn("if (!w->bsp && b[2] < a[2] && b[2] < radius) {", h)   # the plane floor is not a BSP arena's
