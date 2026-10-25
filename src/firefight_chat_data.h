@@ -62,7 +62,7 @@ static const ffc_rule_t ffc_rules[] = {
 #define FFC_RULES ((int)(sizeof(ffc_rules) / sizeof(ffc_rules[0])))
 
 /* Who a typed command is for: a bot's name, callsign or armour colour addresses that bot only; these words address everyone. */
-static const char *const ffc_address_names[FFB_BOTS] = { "reef|blue|tamsin", "kiln|red|dov", "quill|white|soren" };
+static const char *const ffc_address_names[FFB_BOTS] = { "reef|blue|tamsin|ouko", "kiln|red|dov|reznik", "quill|white|sorrel|aldana" };
 static const char *const ffc_address_all = "all|everyone|team|squad|guys|everybody";
 
 /* An unknown line gets a shrug from one bot. A command that the table knows but the vehicle rules cannot act on (no vehicle in the arena) still gets its reply: "get in" with no vehicle
