@@ -4,8 +4,8 @@
  * Nobody starts as a Spartan in armour: a lifetime EARNED total (HALOPOST, never goes down, SUPPLY earned per run) unlocks the tier, it is never bought.
  *   0 VOLUNTEER (EARNED 0)   a LOW marine body, male or female (outpost_bodies.h class MARINE_M / MARINE_F; head by the TAG's HEAD ID)
  *   1 MARK V    (EARNED 150) female: the female Spartan cut; male: the Chief's low body; the player's colour
- *   2 MARK VI   (EARNED 900) male: the second armour model (the alternate player body path, level.c alt_chief_prepare); female: no cut exists yet (plan Question F),
- *                            so the Mark V body stays. The thresholds are placeholders (about 4-5 runs, about 20 runs).
+ *   2 MARK VI   (EARNED 900) male: the second armour model (the alternate player body path, level.c alt_chief_prepare); female: her hand cut of it (819 triangles,
+ *                            outpost_mark_vi_f.py, plan Question F). Its own colour: no swatch. The thresholds are placeholders (about 4-5 runs, about 20 runs).
  * The bonuses of each tier are outpost_caps.h (OC_SRC_ARMOUR rows). A missing second armour model (no Halo 2 import) shows MARK V at most; EARNED keeps counting
  * and the bonuses of the earned tier stay (3.7 "Save").
  * The campaign's SETTINGS > MASTER CHIEF is NOT read in OUTPOST: oa_alt_chief_wanted decides the alternate body from the tier alone. */
@@ -41,12 +41,12 @@ static inline unsigned oa_service_percent(uint32_t earned) {
  * tag: the player's three characters (the seed of a volunteer's head). */
 typedef struct { uint8_t body, spartan, alt_body, tier; } oa_body_t;
 static inline oa_body_t oa_body(unsigned shown_tier, int female, const char tag[3]) {
-    oa_body_t b = { OB_SPARTAN_M, 1, 0, (uint8_t)shown_tier };
+    oa_body_t b = { OB_SPARTAN_M, shown_tier < OA_MARK_VI, 0, (uint8_t)shown_tier };   /* the Mark VI keeps its own armour colour: no swatch */
     if (shown_tier == OA_VOLUNTEER) {
         const char key[4] = { tag ? tag[0] : 0, tag ? tag[1] : 0, tag ? tag[2] : 0, 0 };
         const ob_look_t l = ob_look(ob_class_of(0, female), ob_seed(key, 0));
         b.body = l.body; b.spartan = 0;
-    } else if (female) b.body = OB_SPARTAN_F;   /* Mark V and (until a female Mark VI is cut) Mark VI */
+    } else if (female) b.body = shown_tier >= OA_MARK_VI ? OB_SPARTAN_F_MARK_VI : OB_SPARTAN_F;   /* her approved cut of the Mark VI (tools/assets/outpost_mark_vi_f.py) */
     else b.alt_body = shown_tier >= OA_MARK_VI;
     return b;
 }

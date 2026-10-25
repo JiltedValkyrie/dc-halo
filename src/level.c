@@ -127,6 +127,7 @@
 #include "firefight_vehicles.h"
 #include "firefight_hog.h"   /* HOGDRV / FFVEH2: the bots' seats in the Warthog (ffh_assign) */   /* FFVEH: FIREFIGHT's Warthog (and, on the COVENANT side, the Ghost waves): the spawn point and the BREAK rules */
 #include "firefight_allies_drive.h"   /* FIREFIGHT allies: the Chief bots, the downed state and the revive circle (docs: D:/tmp/patches/d2_allies_plan.md) */
+#include "outpost_armour.h"   /* the player's earned armour: the body by tier (OUTPOST 3.7) */
 #include "outpost_bodies.h"   /* the bots' bodies (REEF, KILN, QUILL) and the stable seed of a callsign (OUTPOST 8.1) */
 #include "discography.h"
 #include "sh4dow_dc.h"   /* sh4dow-dc/include: the soft limb self-shadow library (head_ss_*) */
@@ -904,6 +905,12 @@ static uint32_t ff_body_off[OB_BODIES], ff_body_size[OB_BODIES];   /* each body 
 static ob_slot_t ff_slot[FFA_BOTS] = { { OB_MARINE_F_LORRAINE, OB_COMPANION_ROW0, OB_BLUE }, { OB_SPARTAN_M, OB_COMPANION_ROW0 + 1u, OB_RED },
                                        { OB_SPARTAN_F, OB_COMPANION_ROW0 + 2u, OB_WHITE } };
 static uint64_t ff_cc_rows;   /* the copy rows (OB_RECRUIT_ROW0 and up) the match's bots and player wear: the only ones of those rows cc_copies_decide counts */
+/* OUTPOST earned armour (outpost_armour.h; Halo: DCE DEPARTURE): the player's own body in a FIREFIGHT run, set by level_set_outpost_player before the load. Active only in firefight_mode. The campaign's
+ * SETTINGS > MASTER CHIEF is not read then: alt_chief_prepare takes the alternate body from the tier alone. ff_player_model: models[] index of a body row (marine, female Spartan), -1: the Chief's. */
+static int outpost_pl_on;
+static oa_body_t outpost_pl_body;
+static int16_t ff_player_model = -1;
+static inline int outpost_player_active(void) { return outpost_pl_on && firefight_mode; }
 static uint8_t ff_player_cc_row = OB_NO_CC_ROW;   /* O12 (03): the OUTPOST player's armour swatch, a palette row OB_RECRUIT_ROW0 + index; set before the load */
 #define GALLERY_PAK_MARK 0x47
 static const char *gallery_name_override;   /* load_slot: the tag path of a gallery pak model, whose local tag id has no name in any index */
@@ -4176,7 +4183,7 @@ static void shadow_model_flags(model_t *m, const char *name) {
 typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; uint8_t *damage_blob; anim_damage_t damage; int has_damage; uint8_t *fire_blob; uint32_t fire_size; uint8_t *melee_blob; uint32_t melee_size; uint8_t *aim_blob; uint32_t aim_size; } graph_t;   /* aim_blob: the DCAI row (the aiming screen bounds per class, anim_aim_find); NULL: no row */
 static void aim_cache_reset(void);
 #define MAX_GRAPHS 48   /* a10 + machine graphs + one first person graph per weapon kind: the largest anims.pak (d40) holds 28 + 5 graphs in all */
-typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held, blob_only, shadow_hero, bot; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; uint8_t aim_on, aim_moving; int16_t aim_idle; float aim[3], aim_yaw; } placement_t;   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; bot: FIREFIGHT's Chief bot slot 1..3 (0 none; firefight_bot_bodies), whose change colour is its armour copy row (ff_slot[bot - 1].row), shadow_hero: the editor's Hero shadow (cinematic OP_HERO, 0 rules / 1 force on / 2 force off), blob_only: the first person Chief's shadow stand-in (player_shadow_enqueue: hidden, never drawn, a round blob and no FAIRY cone), cine_held: a cutscene weapon in a non-hero's hand, drawn as the gameplay held-weapon card (cine_held_card_test, draw_models); an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
+typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held, blob_only, shadow_hero, bot; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; uint8_t aim_on, aim_moving; int16_t aim_idle; float aim[3], aim_yaw; uint8_t outpost_pl; } placement_t;   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; bot: FIREFIGHT's Chief bot slot 1..3 (0 none; firefight_bot_bodies), whose change colour is its armour copy row (ff_slot[bot - 1].row), shadow_hero: the editor's Hero shadow (cinematic OP_HERO, 0 rules / 1 force on / 2 force off), blob_only: the first person Chief's shadow stand-in (player_shadow_enqueue: hidden, never drawn, a round blob and no FAIRY cone), cine_held: a cutscene weapon in a non-hero's hand, drawn as the gameplay held-weapon card (cine_held_card_test, draw_models); an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
 /* placement_t.lod: the dce-map-editor per-instance LOD choice (0 auto: the character LOD rule; 1 high: never lowered by it; 2 low). */
 enum { PLACEMENT_LOD_AUTO, PLACEMENT_LOD_HIGH, PLACEMENT_LOD_LOW };
 static inline int placement_lod(const placement_t *pl) { return pl->lod <= PLACEMENT_LOD_LOW ? pl->lod : PLACEMENT_LOD_AUTO; }
@@ -7238,6 +7245,17 @@ static void cc_colour_prepare(const model_t *m, const placement_t *pl) {
             cc_colour.rgb[c][1] = (float)((s->argb >> 8) & 0xffu) / 255.0f;
             cc_colour.rgb[c][2] = (float)(s->argb & 0xffu) / 255.0f;
             cc_colour.row[c] = s->row;
+        }
+        cc_colour.m = m;
+        return;
+    }
+    if (pl->outpost_pl && ff_player_cc_row >= OB_RECRUIT_ROW0 && ff_player_cc_row < OB_RECRUIT_ROW0 + OB_RECRUIT_COLOURS) {   /* the OUTPOST player's armour swatch: a recruit palette copy row (O12) */
+        const uint32_t argb = ob_recruit_palette[ff_player_cc_row - OB_RECRUIT_ROW0];
+        for (unsigned c = 0; c < WPN_CHANGE_COLORS; c++) {
+            cc_colour.rgb[c][0] = (float)((argb >> 16) & 0xffu) / 255.0f;
+            cc_colour.rgb[c][1] = (float)((argb >> 8) & 0xffu) / 255.0f;
+            cc_colour.rgb[c][2] = (float)(argb & 0xffu) / 255.0f;
+            cc_colour.row[c] = ff_player_cc_row;
         }
         cc_colour.m = m;
         return;
@@ -19845,7 +19863,8 @@ static void firefight_player_body(void) {
     }
     placement_t *p = &placements[placement_count++];
     memset(p, 0, sizeof(*p));
-    p->model = (uint16_t)player_body; p->actor = -1; p->device = -1; p->script_name = -1; p->kind = 1; p->scale = 1.0f;
+    p->model = (uint16_t)(ff_player_model >= 0 && outpost_player_active() ? ff_player_model : player_body); p->actor = -1; p->device = -1; p->script_name = -1; p->kind = 1; p->scale = 1.0f;   /* OUTPOST: the tier's body on the Chief's rig and graph */
+    p->outpost_pl = (uint8_t)outpost_player_active();   /* cc_colour_prepare: the player's swatch row */
     p->pos[0] = cam[0]; p->pos[1] = cam[1]; p->pos[2] = cam[2] - coll_eye_offset(player_head) - COLL_RADIUS;
     rotation(yaw, 0.0f, 0.0f, p->r);
     p->anim.anim = -1;
@@ -20336,7 +20355,7 @@ static void vehicle_player_action(void) {
     vehicle_entrant_t rule;
     vehicle_player_rule(vi, &rule);
     const int state = vehicle_seat_state(&vehicle_defs, &vehicles.v[vi], seat, &rule);
-    if (state == VEHICLE_SEAT_AVAILABLE) { vehicle_player_enter(vi, seat); if (firefight_mode) ff_say(0, OV_VEHICLE); return; }   /* OUTPOST voices: the player's "getting in" line (a no-op without a cast) */
+    if (state == VEHICLE_SEAT_AVAILABLE) { vehicle_player_enter(vi, seat); return; }
     if (state == VEHICLE_SEAT_OCCUPIED && vehicle_evict_request(&vehicles, vi, seat)) printf("Vehicle: evict seat %d (slot %d)\n", seat, vi);
 }
 
@@ -23662,6 +23681,13 @@ int level_outpost_reader(const video_t *video, unsigned doc, const char tag[4], 
 
 int level_campaign_active(void) { return campaign_valid; }
 void level_set_alt_chief(int alternate) { alt_chief_want = alternate != 0; }
+/* OUTPOST (Halo: DCE DEPARTURE): the player's earned armour for the next FIREFIGHT load. active 0: the campaign's rules (the Chief and SETTINGS > MASTER CHIEF). shown_tier: oa_shown_tier of the
+ * EARNED total; tag: the three characters (a volunteer's head); swatch 0..7: the armour colour (ob_player_swatch), -1 none; a Mark VI and a marine have no swatch. */
+void level_set_outpost_player(int active, unsigned shown_tier, int female, const char tag[3], int swatch) {
+    outpost_pl_on = active != 0;
+    outpost_pl_body = oa_body(shown_tier, female != 0, tag);
+    ff_player_cc_row = active && oa_takes_colour(&outpost_pl_body) && swatch >= 0 ? ob_player_row((unsigned)swatch) : (uint8_t)OB_NO_CC_ROW;
+}
 
 void level_set_god_mode(int enabled) {
     god_mode = enabled != 0;
@@ -24141,7 +24167,7 @@ void gallery_reopen(void) { if (gallery_pak_file) { fclose(gallery_pak_file); ga
  * appends its maps (pad[1] GALLERY_PAK_MARK: upload_texture reads them from gallery.pak); model_row then serves the cyborg tag from it. Not in the
  * viewer (gallery_on: it owns gallery.pak and the entries). */
 static void alt_chief_prepare(void) {
-    if (!alt_chief_want || gallery_on || !entries || alt_chief_owner == entries) return;
+    if (!(outpost_player_active() ? outpost_pl_body.alt_body : alt_chief_want) || gallery_on || !entries || alt_chief_owner == entries) return;
     alt_chief_owner = entries;   /* asked once per entries array, found or not */
     alt_chief_size = 0;
     alt_chief_tag = named_tag("edom", CHIEF_MODEL_NAME);
@@ -24204,8 +24230,8 @@ static void ff_bodies_prepare(void) {
     ff_bodies_owner = entries;
     memset(ff_body_size, 0, sizeof(ff_body_size));
     const unsigned bots = ff_match_bots < 0 ? 0u : ff_match_bots > FFA_BOTS ? FFA_BOTS : (unsigned)ff_match_bots;
-    for (unsigned slot = 1; slot <= bots; slot++) {
-        const int body = ff_slot[slot - 1].body;
+    for (unsigned slot = outpost_player_active() ? 0u : 1u; slot <= bots; slot++) {   /* slot 0: the OUTPOST player's own body */
+        const int body = slot ? ff_slot[slot - 1].body : outpost_pl_body.body;
         const unsigned want = ob_bodies[body].row;
         if (want == OB_NO_ROW || ff_body_size[body]) continue;
         if (!gallery_pak_file || !gallery_rows) gallery_pak_open();
@@ -24239,6 +24265,7 @@ static void ff_bodies_prepare(void) {
  * (load_anims_graph with the cyborg's rig map: the row's node table is the cyborg's, outpost_bodies.py). Never an impostor card. */
 static void ff_bodies_load(FILE *pakf, const uint32_t *table, uint32_t mcount) {
     for (unsigned i = 0; i < FFA_BOTS; i++) ff_body_model[i] = -1;
+    ff_player_model = -1;
     if (!firefight_mode || player_body < 0) return;
     const model_t *chief = &models[player_body];
     if (!chief->graph) return;
@@ -24274,8 +24301,8 @@ static void ff_bodies_load(FILE *pakf, const uint32_t *table, uint32_t mcount) {
     if (!ff_bodies_owner || !gallery_pak_file) return;   /* prepared for this map (unload_assets clears it) */
     int16_t of_body[OB_BODIES];
     for (unsigned b = 0; b < OB_BODIES; b++) of_body[b] = -1;
-    for (unsigned slot = 1; slot <= FFA_BOTS; slot++) {
-        const int body = ff_slot[slot - 1].body;
+    for (unsigned slot = outpost_player_active() ? 0u : 1u; slot <= FFA_BOTS; slot++) {
+        const int body = slot ? ff_slot[slot - 1].body : outpost_pl_body.body;
         if (!ff_body_size[body]) continue;
         if (of_body[body] < 0) {
             if (model_count >= model_capacity) { printf("FIREFIGHT body: no model slot for %s\n", ob_bodies[body].name); continue; }
@@ -24290,7 +24317,7 @@ static void ff_bodies_load(FILE *pakf, const uint32_t *table, uint32_t mcount) {
             if (!m->graph || !m->rig) { free_model(m); memset(m, 0, sizeof(*m)); printf("FIREFIGHT body: %s has no rig\n", ob_bodies[body].name); continue; }
             of_body[body] = (int16_t)model_count++;
         }
-        ff_body_model[slot - 1] = of_body[body];
+        if (slot) ff_body_model[slot - 1] = of_body[body]; else ff_player_model = of_body[body];
     }
 }
 
