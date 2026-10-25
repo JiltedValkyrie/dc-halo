@@ -25055,10 +25055,11 @@ _Static_assert(MENU_FF_SIDES == FF_SIDES && FF_SIDE_FLOOD == 0 && FF_SIDE_COVENA
 #define FIREFIGHT_ALL_WEAPONS 0
 #endif
 #define FF_MAW_FOLDER "ffmaw"   /* disc 1: the Maw's files FIREFIGHT reads, nothing of its campaign (build_map.py stage_firefight_host); no map id, so the CAMPAIGN list, the disc prompt and DREAMCAST MAGIC never see it */
+#define FF_C40_FOLDER "ffc40"   /* disc 1 (69 ARENA A4): Two Betrayals' files FIREFIGHT reads plus bsp/c40_a, its BSP arena (build_map.py stage_firefight_disc1); staged instead of ffmaw, which stays the fallback */
 typedef struct { const char *map, *folder; } ff_host_t;   /* folder NULL: the map's own /cd/<id> */
 #define FF_HOSTS_MAX 4
 static const ff_host_t ff_hosts[FF_SIDES][FF_HOSTS_MAX] = {
-    [FF_SIDE_FLOOD]    = { { "c40", NULL }, { "d40", NULL }, { "d40", FF_MAW_FOLDER } },
+    [FF_SIDE_FLOOD]    = { { "c40", NULL }, { "d40", NULL }, { "c40", FF_C40_FOLDER }, { "d40", FF_MAW_FOLDER } },
     [FF_SIDE_COVENANT] = { { "c40", NULL }, { "d40", NULL }, { "b30", NULL }, { "d40", FF_MAW_FOLDER } },
 };
 static int firefight_map_index(const char *id, uint16_t disc) {

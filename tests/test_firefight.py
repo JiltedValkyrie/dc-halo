@@ -333,14 +333,14 @@ class FirefightPins(unittest.TestCase):
     def test_maw_on_disc_1(self):
         """Disc 1 hosts the Flood on the Maw's FIREFIGHT-only copy (ffmaw, build_map.stage_firefight_host); COVENANT stays b30 there; one table, side -> hosts in order."""
         level = read("src/level.c")
-        for needle in ('[FF_SIDE_FLOOD]    = { { "c40", NULL }, { "d40", NULL }, { "d40", FF_MAW_FOLDER } },', '[FF_SIDE_COVENANT] = { { "c40", NULL }, { "d40", NULL }, { "b30", NULL }, { "d40", FF_MAW_FOLDER } },',
+        for needle in ('[FF_SIDE_FLOOD]    = { { "c40", NULL }, { "d40", NULL }, { "c40", FF_C40_FOLDER }, { "d40", FF_MAW_FOLDER } },', '[FF_SIDE_COVENANT] = { { "c40", NULL }, { "d40", NULL }, { "b30", NULL }, { "d40", FF_MAW_FOLDER } },',
                        'snprintf(path, sizeof(path), "/cd/%s/models.pak", folder);', "level_set_map_folder((unsigned)host, host_folder);",
                        "static void level_set_map_folder(unsigned map, const char *folder) {", "if (!map_select_folder(map, folder)) return;"):
             self.assertIn(needle, level, needle)
         body = level[level.index("int level_firefight("):]
         self.assertLess(body.index("level_set_map_folder((unsigned)host, host_folder);"), body.index("level_set_map(entry_map);"))   # the menu's map and folder come back
         self.assertNotIn("disc 2 only", read("src/menu_draw.c"))
-        self.assertIn("Two Betrayals on disc 2, the Maw on disc 1.", read("src/menu_draw.c"))
+        self.assertIn("Two Betrayals on both discs.", read("src/menu_draw.c"))
         self.assertIn("int map_select_folder(unsigned map, const char *folder);", read("src/map.h"))
         readme = read("README.md")
         self.assertIn("**FLOOD** (both discs", readme)

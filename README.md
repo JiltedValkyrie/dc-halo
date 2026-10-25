@@ -267,7 +267,7 @@ progress the row is not listed. This build has the arena, the waves and the high
   Scoring is unchanged. High scores remember the arena.
 - **FIGHT / START**: the row opens a page. FIGHT (LEFT / RIGHT) picks what the waves are made of: **FLOOD** (both discs) or
   **COVENANT**; a side the inserted disc cannot host says NOT ON THIS DISC. START begins. The **host map** (its sky, floor, props, enemies, weapons, music): on disc 2 both sides fight on
-  Two Betrayals (c40); on disc 1 FLOOD fights on the Maw (disc 1 carries only the Maw data OUTPOST FIREFIGHT reads, about 51 MB; the Maw is still a disc 2 campaign map) and COVENANT on the
+  Two Betrayals (c40); on disc 1 FLOOD fights on Two Betrayals too (disc 1 carries only the Two Betrayals data OUTPOST FIREFIGHT reads; it is still a disc 2 campaign map) and COVENANT on the
   Silent Cartographer.
 - **FRAME RATE**: **60** (the default) or **30** (departure: Halo runs at 30). **60**: for that run only, every video option is the **PERFORMANCE**
   preset's (resolution 640x480, 50 % draw distance, anti-aliasing off, and the rest of the Performance column of Presets in Video settings) and a frame is drawn every
@@ -327,7 +327,7 @@ progress the row is not listed. This build has the arena, the waves and the high
   its whole magazine and half its maximum in reserve (a battery weapon is fresh).
 - **Weapons**: a ring of pickups lies 5 wu from the start: the weapons the host map really has, 2 grenade kinds and 2 health
   packs. You start with the pistol and 2 frag grenades. Two Betrayals (host c40, disc 2): all eight (pistol, assault rifle, plasma pistol, plasma rifle,
-  needler, shotgun, sniper rifle, rocket launcher). The Maw (host d40, FLOOD on disc 1): pistol, assault rifle, plasma pistol, plasma rifle,
+  needler, shotgun, sniper rifle, rocket launcher), FLOOD on disc 1 too. The Maw (host d40, an older disc 1): pistol, assault rifle, plasma pistol, plasma rifle,
   needler, shotgun, rocket launcher (the Maw's data has no sniper rifle). The Silent Cartographer (host b30, COVENANT on disc 1): pistol, assault rifle, plasma
   pistol, plasma rifle, needler, rocket launcher (the Silent Cartographer's data has no shotgun and no sniper rifle). A weapon
   appears only when the host map's data holds both its model and its first person model.

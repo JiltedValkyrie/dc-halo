@@ -138,11 +138,71 @@ def vehicle_collision_bytes(src):
     return pak.stat().st_size + feat.stat().st_size + (parts * ba.MOVER_PART_BYTES + ba.MOVER_OBJECT_CACHE_BYTES if parts else 0)
 
 
+# 69 ARENA A4 (Halo: DCE DEPARTURE): OUTPOST FIREFIGHT on a BSP arena (src/firefight_arenas.h) holds the arena's BSP like a campaign BSP, but not the campaign: no
+# scenario package, scripts, ai.bin or placements (A1 places no .pl), and its models are the run's, not the BSP's. An UPPER bound of those: every character model the map's
+# campaign spawns anywhere (the side's roster is a subset of the host's units), every weapon's world and first person model (the ring, the drops), every vehicle type's model
+# (FFVEH's Warthog / Ghost), the player's body (the bots share its model and graph, ff_bodies_load) and the graphs they name; plus the arena's props' collision (objcoll.pak +
+# objfeat.pak), ffbody.bin and the vehicle tables. Not counted, as for the campaign rows: the prop models (P70: the host's scenery, at most a few hundred KB of models.pak).
+FIREFIGHT_ARENAS = {"b30": ("b30a",), "c40": ("c40_a",)}
+
+
+def firefight_floors(name, root=None):
+    """{bsp: dict(...)} of the FIREFIGHT rows of a host map's arena BSPs (FIREFIGHT_ARENAS)."""
+    src = (root or ROOT) / "assets_build" / name
+    models = ba.model_entries(src)
+    apath = src / "anims.pak"
+    anims = ba.pak_entries(apath, b"DCAP")
+    wj = json.loads((src / "weapons.json").read_text(encoding="utf-8"))
+    weapons = wj["weapons"]
+    fp_models = [w["fp_model"] for w in weapons if w.get("fp_model") not in (None, 0xFFFFFFFF)]
+    world_models = {w["model"] for w in weapons if w.get("model") not in (None, 0xFFFFFFFF)}
+    audit = json.loads((src / "campaign" / "runtime_audit.json").read_text(encoding="utf-8"))
+    units = {spawn["model"] for spawn in audit["spawns"]}
+    vj = src / "vehicles.json"
+    vehicle_models = {t["model_tag"] for t in json.loads(vj.read_text(encoding="utf-8"))["model"]["types"]} if vj.exists() else set()
+    body = player_body.check(name, src)
+    index = (src / "tagindex.bin").read_bytes()
+    count, = struct.unpack_from("<I", index, 4)
+    hands = None
+    for i in range(count):
+        offset, = struct.unpack_from("<I", index, 8 + i * 12 + 4)
+        if index[8 + i * 12:12 + i * 12] == b"edom" and index[offset:index.index(0, offset)].decode("ascii") == fp_rigs.HANDS:
+            hands = i
+    needed = set(fp_models) | world_models | units | vehicle_models | {body["model_tag"]} | ({hands} if hands is not None else set())
+    sizes = lambda *names: sum((src / f).stat().st_size for f in names if (src / f).exists())
+    tables = sizes("bodymesh.bin", "ffbody.bin", "vehicles.bin", "campaign/objcoll.pak") + vehicle_collision_bytes(src) + ba.object_mover_bytes(src / "campaign")
+    proxies = proxy_rows(src)
+    out = {}
+    with apath.open("rb") as stream:
+        graphs = graph_keys_of(needed | {0x40000000 | t for t in fp_models}, anims, stream)
+        graphs.setdefault(body["graph_key"], [])
+        model_bytes = sum(models[t][1] for t in needed if t in models)
+        anim_bytes = ba.graph_bytes(anims, set(graphs))
+        proxy = sum(size for tag, size in proxies.items() if tag in needed)
+        for bsp in FIREFIGHT_ARENAS.get(name, ()):
+            area = src / "bsp" / bsp
+            bsp_bytes = area.with_suffix(".dcb").stat().st_size
+            collision = area.with_suffix(".dcc").stat().st_size
+            light = area.with_suffix(".dcl").stat().st_size if area.with_suffix(".dcl").exists() else 0
+            mover = ba.mover_bytes(area)
+            out[bsp] = dict(models=len(needed), model_bytes=model_bytes, graphs=len(graphs), anim_bytes=anim_bytes, tables=tables, proxy_bytes=proxy,
+                            bsp_bytes=bsp_bytes, collision_bytes=collision, light_bytes=light, mover_bytes=mover,
+                            floor=bsp_bytes + collision + light + mover + model_bytes + anim_bytes + tables + proxy)
+    return out
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("maps", nargs="+")
     parser.add_argument("--anims", help="read this anims.pak instead of the map's (compare a before copy)")
+    parser.add_argument("--firefight", action="store_true", help="the OUTPOST FIREFIGHT rows of the host's BSP arenas (FIREFIGHT_ARENAS) instead of the campaign's")
     args = parser.parse_args(argv)
+    if args.firefight:
+        for name in args.maps:
+            for bsp, a in firefight_floors(name).items():
+                print(f"{name} {bsp:14} FIREFIGHT  models {a['models']:3} {a['model_bytes'] / 1048576:5.2f} MiB  graphs {a['graphs']:2} {a['anim_bytes'] / 1048576:5.2f} MiB"
+                      f"  tables {a['tables'] / 1024:6.0f} KB  floor {a['floor'] / 1048576:5.2f} MiB  headroom {BUDGET - a['floor']:8d} B")
+        return
     for name in args.maps:
         for bsp, a in floors(name, args.anims).items():
             print(f"{name} {bsp:14} models {a['models']:3} {a['model_bytes'] / 1048576:5.2f} MiB  graphs {a['graphs']:2} {a['anim_bytes'] / 1048576:5.2f} MiB"

@@ -35,7 +35,8 @@ BSP_EXTENSIONS = (".dcb", ".dcv", ".dco", ".dcn", ".dlu", ".dcc", ".dcl", ".dyl"
 PAK_FILES = ("tags.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "bitmaps.pak", "anims.pak", "hud_sprites.pak", "impostors.pak",
              "vehcoll.pak", "vehfeat.pak", "objcoll.pak", "objfeat.pak")
 SMALL_DIRS = ("sfx", "aivox", "ambient")
-FIREFIGHT_FOLDERS = ("ffmaw",)   # build_map.FIREFIGHT_HOST_FOLDER: a disc 1 folder laid out like a map (no BSPs), ordered after the maps
+FIREFIGHT_FOLDERS = ("ffmaw", "ffc40")   # build_map.FIREFIGHT_HOST_FOLDER / FIREFIGHT_FLOOD_FOLDER: a disc 1 folder laid out like a map, ordered after the maps
+FIREFIGHT_BSPS = {"ffc40": ["c40_a"]}      # build_map.FIREFIGHT_FLOOD_BSPS: ffc40's arena BSP, loaded as a map's
 STREAM_DIRS = ("audio", "video")
 
 
@@ -71,7 +72,7 @@ def order(folder, table=None):
         take("/" + name)
     for path in [p for p in left if p.count("/") == 1 and p[1:] not in ROOT_STREAMS]:   # any other root file (the menu's own)
         take(path)
-    table = list(table) + [(f, []) for f in FIREFIGHT_FOLDERS]
+    table = list(table) + [(f, FIREFIGHT_BSPS.get(f, [])) for f in FIREFIGHT_FOLDERS]
     ids = [m for m, _ in table]
     for map_id, bsps in table:
         prefix = f"/{map_id}/"

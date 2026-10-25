@@ -39,8 +39,10 @@ def stage(src, dest):
             elif f.name in build_map.MAPS and build_map.MAPS[f.name] == disc:
                 shutil.copytree(f, target / f.name)
                 files += sum(1 for _ in (target / f.name).rglob("*") if _.is_file())
-        if disc == 1 and build_map.stage_firefight_host(target, src / build_map.FIREFIGHT_HOST):
-            files += sum(1 for _ in (target / build_map.FIREFIGHT_HOST_FOLDER).rglob("*") if _.is_file())
+        if disc == 1:   # FIREFIGHT's Flood host: ffc40 when src has c40 (69 ARENA A4), else ffmaw
+            folder, _ = build_map.stage_firefight_disc1(target, src)
+            if folder:
+                files += sum(1 for _ in (target / folder).rglob("*") if _.is_file())
         made[disc] = files
     return made
 

@@ -298,11 +298,20 @@ FIREFIGHT_HOST_FILES = ("tagindex.bin", "map.bin", "models.pak", "models_b.pak",
                         "campaign/objcoll.pak", "campaign/objfeat.pak")   # P70: the CE collision tags of the props (objcoll.pak 18,896 B, objfeat.pak the same parts' features); FFVEH: the Warthog of a FIREFIGHT run (45,132 B); never vehpaths.bin   # sfx/: every disc sfx file (disc_sfx_files)
 
 
-def stage_firefight_host(disc, src=None):
-    """disc/ffmaw from src, a folder holding d40's runtime files (a staged disc's d40, or assets_build/d40 by default). Returns the staged byte count; 0 (nothing
-    made) when src has no models.pak. tags.pak is stripped of its sbsp blobs as stage_map does (a second strip changes nothing)."""
-    src = Path(src) if src else B / FIREFIGHT_HOST
-    dst = Path(disc) / FIREFIGHT_HOST_FOLDER
+# 69 ARENA A4 (Halo: DCE DEPARTURE): disc 1's Flood host becomes ffc40, the same kind of copy of Two Betrayals (c40) plus the ONE BSP its arenas are pieces of (c40_a: PURGATORY the
+# canyon, TERMINUS the snow bowl; src/firefight_arenas.h). Staged instead of ffmaw when the source has c40 (level.c ff_hosts tries ffc40 before ffmaw: an older disc keeps the Maw).
+FIREFIGHT_FLOOD_HOST = "c40"
+FIREFIGHT_FLOOD_FOLDER = "ffc40"
+FIREFIGHT_FLOOD_BSPS = ("c40_a",)
+FIREFIGHT_BSP_SUFFIXES = (".dcb", ".dcv", ".dco", ".dcn", ".dlu", ".dcc", ".dcl", ".dyl", ".dcf", ".dcw", ".att", ".pl", ".dcm")   # what level.c load_assets opens of a BSP (tools/disc_sort.py BSP_EXTENSIONS)
+
+
+def stage_firefight_host(disc, src=None, host=FIREFIGHT_HOST, folder=FIREFIGHT_HOST_FOLDER, bsps=()):
+    """disc/<folder> (ffmaw by default) from src, a folder holding the host's runtime files (a staged disc's map, or assets_build/<host> by default), plus bsp/<b>.* of `bsps`
+    (a BSP arena's level). Returns the staged byte count; 0 (nothing made) when src has no models.pak. tags.pak is stripped of its sbsp blobs as stage_map does (a second strip
+    changes nothing)."""
+    src = Path(src) if src else B / host
+    dst = Path(disc) / folder
     if not (src / "models.pak").exists():
         return 0
     if dst.exists():
@@ -320,7 +329,21 @@ def stage_firefight_host(disc, src=None):
     if (src / "sfx").is_dir():
         for f in disc_sfx_files(src / "sfx"):
             copy(f, dst / "sfx" / f.name)
+    for b in bsps:
+        for suffix in FIREFIGHT_BSP_SUFFIXES:
+            if (src / "bsp" / (b + suffix)).exists():
+                copy(src / "bsp" / (b + suffix), dst / "bsp" / (b + suffix))
     return sum(p.stat().st_size for p in dst.rglob("*") if p.is_file())
+
+
+def stage_firefight_disc1(disc, root):
+    """Disc 1's FIREFIGHT Flood host from root (a folder of map folders): ffc40 when root has c40, else ffmaw from d40. (folder, bytes), (None, 0) for neither."""
+    root = Path(root)
+    n = stage_firefight_host(disc, root / FIREFIGHT_FLOOD_HOST, FIREFIGHT_FLOOD_HOST, FIREFIGHT_FLOOD_FOLDER, FIREFIGHT_FLOOD_BSPS)
+    if n:
+        return FIREFIGHT_FLOOD_FOLDER, n
+    n = stage_firefight_host(disc, root / FIREFIGHT_HOST)
+    return (FIREFIGHT_HOST_FOLDER, n) if n else (None, 0)
 
 
 def built(name):
@@ -368,9 +391,11 @@ def main(argv=None):
     if args.stage:
         maps = [m for m in BUILDABLE if args.disc is None or MAPS[m] == args.disc]
         sizes = stage_alpha_maps(Path(args.stage), maps)
-        if args.disc == 1 and built(FIREFIGHT_HOST):   # disc 1 hosts FIREFIGHT's Flood on the Maw's FIREFIGHT-only copy; the dev folder (no --disc) has d40 itself
-            sizes[FIREFIGHT_HOST_FOLDER] = stage_firefight_host(Path(args.stage))
-            print(f"staged {FIREFIGHT_HOST_FOLDER} (FIREFIGHT only, from {FIREFIGHT_HOST}): {sizes[FIREFIGHT_HOST_FOLDER] / 1048576:.1f} MB")
+        if args.disc == 1:   # disc 1 hosts FIREFIGHT's Flood on a FIREFIGHT-only copy (ffc40 when c40 is built, else the Maw's ffmaw); the dev folder (no --disc) has the maps themselves
+            folder, n = stage_firefight_disc1(Path(args.stage), B)
+            if folder:
+                sizes[folder] = n
+                print(f"staged {folder} (FIREFIGHT only): {n / 1048576:.1f} MB")
         print(json.dumps({k: round(v / 1048576, 1) for k, v in sizes.items()}))
 
 
