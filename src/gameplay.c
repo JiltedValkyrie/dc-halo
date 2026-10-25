@@ -3572,6 +3572,29 @@ void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float r
     }
 }
 
+unsigned gameplay_actor_take_pickup(gameplay_t *g, int actor, int pickup) {
+    if (!g || actor < 0 || actor >= GP_MAX_ACTORS || pickup < 0 || pickup >= GP_MAX_PICKUPS) return 0;
+    gameplay_actor_t *a = &g->actors[actor];
+    gameplay_pickup_t *p = &g->pickups[pickup];
+    if (!a->occupied || a->state == GP_DEAD || !p->occupied || (p->kind != GP_PICKUP_HEALTH && p->kind != GP_PICKUP_SHIELD)) return 0;
+    float *value = p->kind == GP_PICKUP_HEALTH ? &a->health : &a->shield;
+    const float max = p->kind == GP_PICKUP_HEALTH ? a->max_body : a->max_shield;
+    if (!(max > 0.0f) || *value >= max) return 0;
+    unsigned take = p->amount;
+    const float per = max * 0.01f;   /* one pack unit of the player's 100 */
+    const unsigned missing = (unsigned)((max - *value) / per + 0.999f);
+    if (take > missing) take = missing;
+    if (!take) return 0;
+    *value += (float)take * per;
+    if (*value > max) *value = max;
+    p->amount -= (uint16_t)take;
+    p->occupied = p->amount != 0;
+    for (unsigned k = 0; k < g->pickup_save_count; k++)
+        if (g->pickup_save[k].id == p->id) { g->pickup_save[k].remaining = p->amount; break; }
+    emit(g, NULL, GP_EVENT_PICKUP, p->id, p->pos, p->pos);
+    return take;
+}
+
 int gameplay_collect(gameplay_t *g, const float pos[3], unsigned ammo_room,
                       gameplay_collected_t *out, const gameplay_world_t *world) {
     gameplay_inventory_room_t room;
