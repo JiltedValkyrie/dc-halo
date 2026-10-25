@@ -240,7 +240,8 @@ class FirefightPins(unittest.TestCase):
             self.assertIn(needle, level, needle)
         self.assertNotIn("p->mesh", level)   # no primitive fallback: every live prop is a model
         table = level[level.index("static const struct { const char *host; unsigned n; ff_kind_row_t"):level.index("const char *host_id = map_info(map_current())->id;")]
-        self.assertNotIn("vehicles", table)   # her 2nd playtest, item 9: no wreck or other vehicle is a prop
+        self.assertNotIn("vehicles", table)
+        self.assertIn("d->cover = (uint8_t)ff_kind_is_cover(", level)   # her 2nd playtest, item 9: no wreck or other vehicle is a prop
         header = read("src/firefight.h")
         for needle in ("#define FF_KINDS_MAX 16", "#define FF_PROPS_ALL 128", "#define FF_LIVE_TRIS 3000", "#define FF_HEAVY_MAX 2", "ff_props_place(", "ff_box_sweep(", "#define FF_PROP_RAY_R 0.1f"):
             self.assertIn(needle, header, needle)

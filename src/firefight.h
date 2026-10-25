@@ -85,6 +85,7 @@ typedef struct {
     float cx, cy, z0;     /* the box centre relative to the model origin, and the model's lowest z */
     float roll;           /* radians about the model's x axis, applied before the yaw (a wreck on its side); hx, hy, h, cx, cy, z0 are already of the rolled box */
     uint8_t box_only;     /* no OpenCE collision tag: a ray meets the box too (a vehicle wreck) */
+    uint8_t cover;        /* low, cheap cover (the loader sets it from the model: FF_COVER_*): 69's cover posts (ff_cover_place) use only these kinds */
 } ff_kind_t;
 
 typedef struct {
@@ -97,6 +98,11 @@ typedef struct {
     float h;              /* height above the floor */
 } ff_prop_t;
 
+#define FF_COVER_TRIS 380       /* a cover kind has at most this many triangles ... */
+#define FF_COVER_H_MIN 0.5f     /* ... and stands this high (wu): waist to shoulder of the Chief behind it */
+#define FF_COVER_H_MAX 1.3f
+/* Low, cheap, standing and not a heavy kind or a vehicle: what 69's cover posts may use. */
+static inline int ff_kind_is_cover(unsigned tris, int heavy, int wreck, float h) { return !heavy && !wreck && tris <= FF_COVER_TRIS && h >= FF_COVER_H_MIN && h <= FF_COVER_H_MAX; }
 #define FF_PROPS_ALL 128        /* every prop of the arena (R 18 holds about 60) */
 #define FF_PROPS_MAX 28         /* live at once (the placement slots) */
 #define FF_HEAVY_MAX 2

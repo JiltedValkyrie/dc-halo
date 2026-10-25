@@ -11,10 +11,10 @@ static int failures, checks;
 /* a world with the kinds of a host (sizes of the d40 barricades, the oxy tank, the field generator) and every prop placed */
 static void world_for(ff_world_t *w, int arena, uint32_t seed) {
     memset(w, 0, sizeof(*w)); w->arena = &ff_arenas[arena]; w->seed = seed;
-    w->kind[1] = (ff_kind_t){ 1, 0, 30, 216, 0.30f, 0.28f, 0.88f, 0, 0, 0, 0.0f, 0 };
-    w->kind[2] = (ff_kind_t){ 1, 0, 22, 356, 0.62f, 0.63f, 0.87f, 0, 0, 0, 0.0f, 0 };
-    w->kind[3] = (ff_kind_t){ 1, 0, 14, 335, 0.51f, 0.51f, 0.83f, 0, 0, 0, 0.0f, 0 };
-    w->kind[4] = (ff_kind_t){ 1, 1, 4, 1004, 0.40f, 0.16f, 0.83f, 0, 0, 0, 0.0f, 0 };
+    w->kind[1] = (ff_kind_t){ 1, 0, 30, 216, 0.30f, 0.28f, 0.88f, 0, 0, 0, 0.0f, 0, 0 };
+    w->kind[2] = (ff_kind_t){ 1, 0, 22, 356, 0.62f, 0.63f, 0.87f, 0, 0, 0, 0.0f, 0, 0 };
+    w->kind[3] = (ff_kind_t){ 1, 0, 14, 335, 0.51f, 0.51f, 0.83f, 0, 0, 0, 0.0f, 0, 0 };
+    w->kind[4] = (ff_kind_t){ 1, 1, 4, 1004, 0.40f, 0.16f, 0.83f, 0, 0, 0, 0.0f, 0, 0 };
     ff_props_place(w);
 }
 
