@@ -353,11 +353,15 @@ progress the row is not listed. This build has the arena, the waves and the high
   pick up, low health, running dry, being downed or revived, victory and game over) and each keeps its own manner; a downed ally only cries for help. **Type to them** on a
   keyboard: **T** or **Enter** opens a line (up to 40 characters), **Enter** sends, **Esc** cancels; they understand plain words ("get close", "cover me", "hold here", "drive", "thanks") and answer
   in character. Start a line with a name to send it to one of them (a first name, surname, call sign, colour, or a short form such as "tam", "rez" or "sorr"), otherwise all three answer. **On the
-  pad**, HOLD the chat button (the first D-pad direction that your control scheme does not use, or START held for a third of a second; a quick START tap is still the menu), pick one of eight
+  pad**, HOLD the chat button (**B** where B is only your melee button, as on DUAL STICK and CLASSIC: a quick tap of B is still the melee, a hold of a third of a second opens the wheel; on SOUTHPAW B walks, so there it is the first D-pad direction your scheme does not use, or START held for a third of a second, a quick START tap being the menu), pick one of eight
   orders with the stick (FOLLOW ME, COVER ME, ATTACK, HELP ME, HOLD, GO AWAY, THANKS, NICE), LEFT / RIGHT chooses who gets it, release sends it, **B** cancels. The orders are real: your allies
   stay closer or farther, take cover, hold, push or revive you first. The CONTROLS tab of the pause menu and the BUTTON GUIDE show the chat button for your scheme.
-  The first three waves of a run also show a line low on the screen that names it ("HOLD START: CHAT WHEEL   (A QUICK TAP: MENU)" or "HOLD D-PAD UP: CHAT WHEEL   (START: MENU)"), and while you hold START
-  a small CHAT WHEEL bar fills for a third of a second: let go before it is full and START opens the menu instead.
+  The first three waves of a run also show a line low on the screen that names it ("HOLD B: CHAT WHEEL   (A QUICK TAP: MELEE)", "HOLD START: CHAT WHEEL   (A QUICK TAP: MENU)" or "HOLD D-PAD UP: CHAT WHEEL   (START: MENU)"), and while you hold B or START
+  a small CHAT WHEEL bar fills for a third of a second: let go before it is full and B is the melee (START opens the menu) instead. With a keyboard beside the pad the same line adds
+  "KEYBOARD ON PORT B: PRESS T TO CHAT" (the port it was found on): T or Enter then opens the typing line.
+- **WAVE PLATE**: a dark plate at the top of the screen is always there: "WAVE 3 OF 10" and the enemies left, the score and the kills; before the first wave "GET READY  WAVE 1 IN 5"; between waves
+  "WAVE 3 CLEARED  NEXT WAVE IN 8"; MAYHEM and ENDLESS say so. When **three enemies or fewer** are left and none is still to arrive, each gets an orange marker: a pointer over its head with the
+  distance in metres when it is on the screen, an arrow on the screen edge when it is not (seen through walls, so the last ones are found fast).
 - **NAME TAGS**: every ally's name floats over its head in its armour colour (REEF blue, KILN red, QUILL white, another player's 3 letter TAG), with a drop shadow so it reads on any floor. A tag is at full strength up to 18 world
   units, fades out by 30, and is left out when its owner is behind you or off the screen; a downed ally keeps a dim tag, a dead one has none, and your own tag is never shown (in third person it appears only while you
   type). At most 7 tags are drawn, the nearest. Tags are not hidden behind walls. Halo 2 floats names over allies; Halo: CE does not. **TYPING DOTS**: while an ally is typing, or about to answer (its line is queued),

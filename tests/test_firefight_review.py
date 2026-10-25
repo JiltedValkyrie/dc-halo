@@ -109,7 +109,7 @@ class ReviewFix2(unittest.TestCase):
         run = body("int level_firefight(")
         self.assertLess(run.index("ff_tp_reset();"), run.index("ff_input_reset();"))
         chat = body("static int firefight_chat_input(")
-        self.assertIn("if (ff_chat_fresh) { ff_chat_fresh = 0; held = 0.0f; from_start = consumed = latch = 0; was = (uint8_t)in->start; pad_prev = in->pad; }", chat)
+        self.assertIn("if (ff_chat_fresh) { ff_chat_fresh = 0; held = 0.0f; from_start = consumed = latch = 0; was = (uint8_t)in->start; pad_prev = in->pad; memset(&ff_bhold, 0, sizeof(ff_bhold)); key_diag = 0; }", chat)
         self.assertIn("memcpy(c->keys_prev, in->keys, sizeof(c->keys_prev));", chat)   # an Enter / T held at the run's first tick is not a press
         tick = body("static void firefight_tick(float dt, int accept, int back) {")
         self.assertIn("if (ff_tick_fresh) { ff_tick_fresh = 0; prev_accept = (uint8_t)accept; prev_back = (uint8_t)back; prev_overlay = (uint8_t)ff_overlay.open; }", tick)

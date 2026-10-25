@@ -542,8 +542,50 @@ static inline int ffc_wheel_pad(const controls_map_t *map) {
     }
     return -1;
 }
-/* "HOLD D-PAD UP" / "HOLD START": what the hint under the wheel and the controls page say. */
+/* HOLD B (her second playtest: "holding up and using the left stick is hard... hold B instead"): when the pad's B button is only the MELEE button of the live map (DUAL STICK and CLASSIC; in
+ * SOUTHPAW B walks, so there it is not offered), a HOLD of B opens the wheel and a TAP of B is still the melee (ffc_bhold_update below). Returns 1 when B can be the wheel button. */
+static inline int ffc_wheel_b(const controls_map_t *map) {
+    int melee = 0;
+    for (int a = 0; a < ACT_COUNT; a++)
+        for (int s = 0; s < CONTROLS_SLOTS; s++)
+            if (map->slot[a][s].input == IN_PAD + PAD_B) { if (a != ACT_MELEE) return 0; melee = 1; }
+    return melee;
+}
+/* The B button as the wheel's: B is held back from the game until it is known whether it is a tap or a hold. A press of B alone (no L or R held: those make the grenade chords) is "undecided" and
+ * is taken out of the pad bits the game reads; released before `thr` seconds it is a TAP: B is given to the game for two frames (the melee comes a tap's length late); held to `thr` it is the WHEEL
+ * (the function returns 1 while it is held, B stays out of the game). A B that began as a chord, or while `allowed` was 0 (typing, the overlay, the report), is left alone. pad is the frame's
+ * pad bits and is edited. Portable and host tested. */
+typedef struct { float held; uint8_t state, inject, prev_down; } ffc_bhold_t;   /* state 0 idle, 1 undecided, 2 wheel, 3 left alone */
+static inline int ffc_bhold_update(ffc_bhold_t *h, uint32_t *pad, int allowed, float dt, float thr) {
+    const int down = (int)((*pad >> PAD_B) & 1u);
+    const int chord = (int)(((*pad >> PAD_L) | (*pad >> PAD_R)) & 1u);
+    if (!allowed) {
+        h->state = 0; h->inject = 0; h->held = 0.0f; h->prev_down = (uint8_t)down;
+        return 0;
+    }
+    switch (h->state) {
+    case 0:
+        if (down && !h->prev_down) { if (chord) h->state = 3; else { h->state = 1; h->held = 0.0f; } }
+        break;
+    case 1:
+        if (chord) h->state = 3;                                      /* L or R came down: it is the grenade chord after all */
+        else if (down) { h->held += dt; if (h->held >= thr) h->state = 2; }
+        else { h->state = 0; h->inject = 2; }                         /* a tap: B goes to the game now */
+        break;
+    case 2:
+    case 3:
+        if (!down) h->state = 0;
+        break;
+    }
+    h->prev_down = (uint8_t)down;
+    if (h->state == 1 || h->state == 2) *pad &= ~(1u << PAD_B);
+    else if (h->inject) { *pad |= 1u << PAD_B; h->inject--; }
+    return h->state == 2;
+}
+
+/* "HOLD B" / "HOLD D-PAD UP" / "HOLD START": what the hint under the wheel and the controls page say. */
 static inline void ffc_wheel_hint_text(const controls_map_t *map, char *out, size_t size) {
+    if (ffc_wheel_b(map)) { snprintf(out, size, "HOLD B"); return; }
     const int pad = ffc_wheel_pad(map);
     snprintf(out, size, "HOLD %s", pad == PAD_DUP ? "D-PAD UP" : pad == PAD_DDOWN ? "D-PAD DOWN" : pad == PAD_DLEFT ? "D-PAD LEFT" : pad == PAD_DRIGHT ? "D-PAD RIGHT" : "START");
 }
@@ -552,12 +594,19 @@ static inline void ffc_wheel_hint_text(const controls_map_t *map, char *out, siz
  * wheel). keyboard_only: the scheme is KEYBOARD + MOUSE (no pad to hold). The wheel input is the live map's (ffc_wheel_pad): a D-pad direction no action uses, else START held. */
 static inline void ffc_chat_hint_line(const controls_map_t *map, int keyboard_only, char *out, size_t size) {
     if (keyboard_only) { snprintf(out, size, "T OR ENTER: CHAT"); return; }
+    if (ffc_wheel_b(map)) { snprintf(out, size, "HOLD B: CHAT WHEEL   (A QUICK TAP: MELEE)"); return; }
     const int pad = ffc_wheel_pad(map);
     if (pad < 0) { snprintf(out, size, "HOLD START: CHAT WHEEL   (A QUICK TAP: MENU)"); return; }
     snprintf(out, size, "HOLD %s: CHAT WHEEL   (START: MENU)", pad == PAD_DUP ? "D-PAD UP" : pad == PAD_DDOWN ? "D-PAD DOWN" : pad == PAD_DLEFT ? "D-PAD LEFT" : "D-PAD RIGHT");
 }
+/* The keyboard's line for a pad scheme: a keyboard was found (her second playtest: a keyboard beside the pad on DUAL STICK and "not sure how" to type). port: 0..3 = A..D, negative none (empty). */
+static inline void ffc_chat_keyboard_line(int port, char *out, size_t size) {
+    if (port < 0 || port > 3) { if (size) out[0] = 0; return; }
+    snprintf(out, size, "KEYBOARD ON PORT %c: PRESS T TO CHAT", 'A' + port);
+}
 /* The overlay's sentence about the wheel: the exact input, what the stick does, and what a tap of START does. */
 static inline void ffc_chat_help_line(const controls_map_t *map, char *out, size_t size) {
+    if (ffc_wheel_b(map)) { snprintf(out, size, "CHAT WHEEL: HOLD B, STICK PICKS, RELEASE SENDS. A TAP OF B IS STILL THE MELEE"); return; }
     const int pad = ffc_wheel_pad(map);
     if (pad < 0) { snprintf(out, size, "CHAT WHEEL: HOLD START 1/3 S, STICK PICKS, RELEASE SENDS. A TAP OPENS THIS MENU"); return; }
     snprintf(out, size, "CHAT WHEEL: HOLD %s, STICK PICKS, RELEASE SENDS. START OPENS THIS MENU", pad == PAD_DUP ? "D-PAD UP" : pad == PAD_DDOWN ? "D-PAD DOWN" : pad == PAD_DLEFT ? "D-PAD LEFT" : "D-PAD RIGHT");

@@ -407,23 +407,35 @@ int main(int argc, char **argv) {
     controls_scheme_defaults(&map, SCHEME_DUAL_STICK);
     CHECK(ffc_wheel_pad(&map) == PAD_DUP);   /* "D-pad up unused" */
     char hint[32];
-    ffc_wheel_hint_text(&map, hint, sizeof(hint)); CHECK(!strcmp(hint, "HOLD D-PAD UP"));
+    CHECK(ffc_wheel_b(&map));   /* DUAL STICK: B is only the melee: HOLD B is the wheel */
+    ffc_wheel_hint_text(&map, hint, sizeof(hint)); CHECK(!strcmp(hint, "HOLD B"));
     controls_bind(&map, ACT_JUMP, 1, IN_PAD + PAD_DUP);   /* a remap that takes the D-pad up: the next free direction, or START */
     CHECK(ffc_wheel_pad(&map) != PAD_DUP);
     controls_scheme_defaults(&map, SCHEME_CLASSIC);
-    CHECK(ffc_wheel_pad(&map) == -1);
-    ffc_wheel_hint_text(&map, hint, sizeof(hint)); CHECK(!strcmp(hint, "HOLD START"));
+    CHECK(ffc_wheel_pad(&map) == -1 && ffc_wheel_b(&map));   /* CLASSIC: B is the melee too */
+    ffc_wheel_hint_text(&map, hint, sizeof(hint)); CHECK(!strcmp(hint, "HOLD B"));
     controls_scheme_defaults(&map, SCHEME_FACE_MOVE);
-    CHECK(ffc_wheel_pad(&map) == -1);
+    CHECK(ffc_wheel_pad(&map) == -1 && !ffc_wheel_b(&map));   /* SOUTHPAW: B walks (strafe right): never the wheel */
+    ffc_wheel_hint_text(&map, hint, sizeof(hint)); CHECK(!strcmp(hint, "HOLD START"));
     controls_scheme_defaults(&map, SCHEME_KEY_MOUSE);
     CHECK(ffc_wheel_pad(&map) == PAD_DUP || ffc_wheel_pad(&map) == -1);   /* the keyboard map has no D-pad bindings: UP is free, the pad beside it plays classic (the caller passes the pad's map) */
 
     {   /* the hint lines: the exact input of each scheme, and they fit (the first waves' line at 640 wide, the overlay's at 530 px with the 70 % shrink the overlay allows) */
         char line[96];
         controls_scheme_defaults(&map, SCHEME_DUAL_STICK);
+        ffc_chat_hint_line(&map, 0, line, sizeof(line)); CHECK(!strcmp(line, "HOLD B: CHAT WHEEL   (A QUICK TAP: MELEE)"));
+        ffc_chat_help_line(&map, line, sizeof(line)); CHECK(strstr(line, "HOLD B") && strstr(line, "STICK PICKS") && strstr(line, "A TAP OF B IS STILL THE MELEE"));
+        CHECK(rec_width(NULL, MW_FONT_SMALL, line, 70) <= 530);
+        controls_bind(&map, ACT_JUMP, 1, IN_PAD + PAD_B);   /* B bound to a second thing: not the wheel any more; the free D-pad direction (UP) is */
+        CHECK(!ffc_wheel_b(&map));
         ffc_chat_hint_line(&map, 0, line, sizeof(line)); CHECK(!strcmp(line, "HOLD D-PAD UP: CHAT WHEEL   (START: MENU)"));
         ffc_chat_help_line(&map, line, sizeof(line)); CHECK(strstr(line, "HOLD D-PAD UP") && strstr(line, "STICK PICKS") && strstr(line, "START OPENS THIS MENU"));
         CHECK(rec_width(NULL, MW_FONT_SMALL, line, 70) <= 530);
+        controls_scheme_defaults(&map, SCHEME_DUAL_STICK);
+        ffc_chat_hint_line(&map, 0, line, 12); CHECK(strlen(line) == 11);
+        ffc_chat_keyboard_line(1, line, sizeof(line)); CHECK(!strcmp(line, "KEYBOARD ON PORT B: PRESS T TO CHAT") && rec_width(NULL, MW_FONT_SMALL, line, 100) <= 600);
+        ffc_chat_keyboard_line(-1, line, sizeof(line)); CHECK(!line[0]);
+        ffc_chat_keyboard_line(4, line, sizeof(line)); CHECK(!line[0]);
         controls_scheme_defaults(&map, SCHEME_FACE_MOVE);   /* the default scheme: no free D-pad direction, START held */
         ffc_chat_hint_line(&map, 0, line, sizeof(line)); CHECK(!strcmp(line, "HOLD START: CHAT WHEEL   (A QUICK TAP: MENU)"));
         CHECK(rec_width(NULL, MW_FONT_SMALL, line, 100) <= 600);
@@ -431,11 +443,52 @@ int main(int argc, char **argv) {
         CHECK(rec_width(NULL, MW_FONT_SMALL, line, 70) <= 530);
         ffc_chat_hint_line(&map, 1, line, sizeof(line)); CHECK(!strcmp(line, "T OR ENTER: CHAT"));
         controls_scheme_defaults(&map, SCHEME_CLASSIC);
-        ffc_chat_hint_line(&map, 0, line, sizeof(line)); CHECK(strstr(line, "HOLD START"));
+        ffc_chat_hint_line(&map, 0, line, sizeof(line)); CHECK(strstr(line, "HOLD B"));
         controls_scheme_defaults(&map, SCHEME_DUAL_STICK);
-        controls_bind(&map, ACT_JUMP, 1, IN_PAD + PAD_DUP);   /* a remap: the next free direction is named, not UP */
+        controls_bind(&map, ACT_JUMP, 1, IN_PAD + PAD_DUP);   /* a remap: the next free direction is named, not UP; B is still the wheel */
+        ffc_chat_hint_line(&map, 0, line, sizeof(line)); CHECK(strstr(line, "HOLD B"));
+        controls_bind(&map, ACT_JUMP, 0, IN_PAD + PAD_B);     /* ... and with B taken: a D-pad direction that is not UP */
         ffc_chat_hint_line(&map, 0, line, sizeof(line)); CHECK(!strstr(line, "D-PAD UP") && (strstr(line, "D-PAD") || strstr(line, "START")));
         ffc_chat_hint_line(&map, 0, line, 12); CHECK(strlen(line) == 11);   /* a short buffer is cut */
+    }
+
+    {   /* HOLD B: a tap is the melee a moment late, a hold is the wheel and B stays out of the game, a chord and a busy screen are left alone */
+        ffc_bhold_t h;
+        memset(&h, 0, sizeof(h));
+        uint32_t pad = 0;
+        CHECK(!ffc_bhold_update(&h, &pad, 1, 0.016f, 0.35f) && pad == 0);
+        pad = 1u << PAD_B;   /* B goes down: undecided, taken out of the game's pad */
+        CHECK(!ffc_bhold_update(&h, &pad, 1, 0.016f, 0.35f) && !(pad >> PAD_B & 1u) && h.state == 1);
+        for (int i = 0; i < 5; i++) { pad = 1u << PAD_B; CHECK(!ffc_bhold_update(&h, &pad, 1, 0.016f, 0.35f) && !(pad >> PAD_B & 1u)); }   /* still held back */
+        pad = 0;   /* released at 0.1 s: a tap: B is given to the game for two frames */
+        CHECK(!ffc_bhold_update(&h, &pad, 1, 0.016f, 0.35f) && (pad >> PAD_B & 1u) && h.state == 0);
+        pad = 0; CHECK(!ffc_bhold_update(&h, &pad, 1, 0.016f, 0.35f) && (pad >> PAD_B & 1u));
+        pad = 0; CHECK(!ffc_bhold_update(&h, &pad, 1, 0.016f, 0.35f) && !(pad >> PAD_B & 1u));   /* two frames, then nothing */
+        /* a hold */
+        int opened_at = -1;
+        for (int i = 0; i < 40; i++) { pad = 1u << PAD_B; const int w = ffc_bhold_update(&h, &pad, 1, 0.016f, 0.35f); CHECK(!(pad >> PAD_B & 1u)); if (w && opened_at < 0) opened_at = i; }
+        CHECK(opened_at >= 21 && opened_at <= 23 && h.state == 2);   /* about 0.35 s */
+        pad = 0;   /* released: the wheel ends, no melee after a hold */
+        CHECK(!ffc_bhold_update(&h, &pad, 1, 0.016f, 0.35f) && !(pad >> PAD_B & 1u) && h.state == 0);
+        pad = 0; CHECK(!ffc_bhold_update(&h, &pad, 1, 0.016f, 0.35f) && !(pad >> PAD_B & 1u));
+        /* the grenade chord: L down when B goes down: left alone, B reaches the game at once */
+        pad = (1u << PAD_L) | (1u << PAD_B);
+        CHECK(!ffc_bhold_update(&h, &pad, 1, 0.016f, 0.35f) && (pad >> PAD_B & 1u) && h.state == 3);
+        for (int i = 0; i < 40; i++) { pad = (1u << PAD_L) | (1u << PAD_B); CHECK(!ffc_bhold_update(&h, &pad, 1, 0.016f, 0.35f) && (pad >> PAD_B & 1u)); }   /* never a wheel */
+        pad = 0; ffc_bhold_update(&h, &pad, 1, 0.016f, 0.35f);
+        /* L comes down while B is undecided: it is the chord after all */
+        pad = 1u << PAD_B; ffc_bhold_update(&h, &pad, 1, 0.016f, 0.35f);
+        pad = (1u << PAD_L) | (1u << PAD_B); ffc_bhold_update(&h, &pad, 1, 0.016f, 0.35f);
+        CHECK(h.state == 3 && (pad >> PAD_B & 1u));
+        pad = 0; ffc_bhold_update(&h, &pad, 1, 0.016f, 0.35f);
+        /* not allowed (typing, the overlay, the report): B is the game's (or the menu's) own, nothing held back; a B held across the change is not a new press */
+        pad = 1u << PAD_B; CHECK(!ffc_bhold_update(&h, &pad, 0, 0.016f, 0.35f) && (pad >> PAD_B & 1u) && h.state == 0);
+        pad = 1u << PAD_B; CHECK(!ffc_bhold_update(&h, &pad, 1, 0.016f, 0.35f) && (pad >> PAD_B & 1u) && h.state == 0);   /* held on from before: no new press, left alone */
+        pad = 0; ffc_bhold_update(&h, &pad, 1, 0.016f, 0.35f);
+        /* the wheel is dropped when it stops being allowed (the overlay opened under it) */
+        for (int i = 0; i < 30; i++) { pad = 1u << PAD_B; ffc_bhold_update(&h, &pad, 1, 0.016f, 0.35f); }
+        CHECK(h.state == 2);
+        pad = 1u << PAD_B; CHECK(!ffc_bhold_update(&h, &pad, 0, 0.016f, 0.35f) && h.state == 0);
     }
 
     /* ---- drawing ---- */

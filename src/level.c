@@ -19,6 +19,7 @@
 #include "firefight_mix.h"      /* FIREFIGHT's wave composer: each unit's kind and weapon by the wave (the director keeps the count and the timing) */      /* the player's grenade throw: wind-up, the hand at frame 2, the release at the clip's key frame (OpenCE units.c) */       /* FIREFIGHT's third person: the camera spring, the aim through the reticle, the legs */
 #include "outpost_intro.h"   /* the OUTPOST opening and its reader (level_outpost_intro) */
 #include "firefight_tags.h"   /* name tags and typing dots over the allies (firefight_tags_draw) */
+#include "firefight_wavehud.h"   /* the always-on WAVE plate and the last enemies' markers (firefight_wave_plate_draw) */
 #include "firefight_hits.h"   /* hit direction arrows (firefight_hits_draw) */
 #include "firefight_chat.h"     /* ... its CHAT LOG tab (83's chat lines) */
 #include "firefight_allies.h"   /* ... its WAVE tab (the bots and their states) */
@@ -15255,28 +15256,36 @@ static void firefight_overlay_settings_done(void) {
 static float ff_chat_hold;   /* 0..1: how far START has been held towards the wheel (the hint's bar) */
 static uint8_t ff_chat_fresh = 1, ff_chat_prime = 1, ff_tick_fresh = 1;   /* set by ff_input_reset at each run's start: the function-local edge statics below start again, the keys held now are not presses */
 static void ff_input_reset(void) { ff_chat_fresh = ff_chat_prime = ff_tick_fresh = 1; }
-static int firefight_chat_input(const controls_input_t *in, const controls_map_t *map, float dt, int *start_tap) {
+static int ff_scheme_now;   /* the live scheme number, for the chat diagnostics */
+static ffc_bhold_t ff_bhold;   /* HOLD B: tap or hold (firefight_chat.h ffc_bhold_update) */
+static int firefight_chat_input(controls_input_t *in, const controls_map_t *map, float dt, int *start_tap) {
     static float held;
+    static uint8_t key_diag;
     static uint8_t was, from_start, consumed, latch;
     static uint32_t pad_prev;
     ffc_t *c = &ff.chat;
     *start_tap = 0;
-    if (ff_chat_fresh) { ff_chat_fresh = 0; held = 0.0f; from_start = consumed = latch = 0; was = (uint8_t)in->start; pad_prev = in->pad; }
+    const uint32_t raw_pad = in->pad;   /* what the player pressed: ffc_bhold_update below takes B out of in->pad while it may be the wheel */
+    if (ff_chat_fresh) { ff_chat_fresh = 0; held = 0.0f; from_start = consumed = latch = 0; was = (uint8_t)in->start; pad_prev = in->pad; memset(&ff_bhold, 0, sizeof(ff_bhold)); key_diag = 0; }
     if (ff_chat_prime && ff_allies_ready) { ff_chat_prime = 0; memcpy(c->keys_prev, in->keys, sizeof(c->keys_prev)); }   /* ffc_init zeroed keys_prev: an Enter / T still held is not a press that opens the typing box */
     const int busy = ff.report_on || ff_overlay.open;
     if (ff_allies_ready && c->typing && !in->have_keyboard) { c->typing = 0; c->len = 0; c->text[0] = 0; }   /* the keyboard went away mid line: only Esc / Enter leave typing, which the pad cannot send */
     const int closed = ff_allies_ready && c->typing && ((((in->pad & ~pad_prev) >> PAD_B) & 1u) || (in->start && !was));   /* the pad's B or START (Esc too) closes an open line: else a pad player who bumped T has no way out */
     if (closed) { c->typing = 0; c->len = 0; c->text[0] = 0; }
-    const int typed = ff_allies_ready ? ffc_type_update(c, in->keys, !busy && !c->wheel_open, dt) : FFC_TYPE_IDLE;   /* ff.chat is set up at the run's first tick (83) */
+    const int tkey = ff_allies_ready && ((((in->keys[FFC_HID_T >> 3] & ~c->keys_prev[FFC_HID_T >> 3]) >> (FFC_HID_T & 7)) | ((in->keys[KEY_ENTER >> 3] & ~c->keys_prev[KEY_ENTER >> 3]) >> (KEY_ENTER & 7))) & 1u);
+    const int typed = ff_allies_ready ? ffc_type_update(c, in->keys, !busy && !c->wheel_open, dt) : FFC_TYPE_IDLE;
+    if (tkey && !c->typing && typed == FFC_TYPE_IDLE && key_diag < 6) { key_diag++; printf("FIREFIGHT chat: T / Enter pressed, the typing line did not open (busy %d, wheel %d, keyboard %d, scheme %d)\n", busy, (int)c->wheel_open, (int)in->have_keyboard, (int)ff_scheme_now); }   /* a serial line for the next boot (her keyboard beside a pad) */   /* ff.chat is set up at the run's first tick (83) */
     const int typing = typed != FFC_TYPE_IDLE || closed;   /* the frame that closed it still owns the input */
-    const uint32_t edges = in->pad & ~pad_prev;
-    pad_prev = in->pad;
+    const uint32_t edges = raw_pad & ~pad_prev;
+    pad_prev = raw_pad;
     const int press = in->start && !was, release = !in->start && was;
     was = (uint8_t)in->start;
     const int wpad = ffc_wheel_pad(map);
+    const int wb = ff_allies_ready && c->bots_present && ffc_wheel_b(map);   /* HOLD B: B is only the melee here, so a hold may be the wheel and a tap stays the melee */
+    const int b_hold = ffc_bhold_update(&ff_bhold, &in->pad, wb && !typing && !busy, dt, FF_WHEEL_HOLD_S);
     int hold = 0;
-    if (wpad >= 0) {   /* the wheel has its D-pad direction: START is the overlay at once */
-        hold = !typing && !busy && ((in->pad >> wpad) & 1u);
+    if (wb || wpad >= 0) {   /* the wheel has B or its D-pad direction: START is the overlay at once */
+        hold = !typing && !busy && (wb ? b_hold : (int)((in->pad >> wpad) & 1u));
         if (press && !typing && !closed && !c->wheel_open) *start_tap = 1;   /* the START that closed a line is not the overlay's */
     } else {           /* HOLD START: a tap is the overlay (on release), a hold the wheel */
         if (press) { held = 0.0f; from_start = 0; consumed = (uint8_t)(typing || busy || closed); if (busy) *start_tap = 1; }   /* the overlay open: START closes it at once */
@@ -15290,7 +15299,8 @@ static int firefight_chat_input(const controls_input_t *in, const controls_map_t
     const int hold_raw = hold;   /* a cancelled wheel stays shut until the input that opened it is let go (else the held D-pad reopens it and its release sends the wedge) */
     if (!hold_raw) latch = 0;
     if (latch) hold = 0;
-    const int cancel = (int)((edges >> PAD_B) & 1u) || (wpad >= 0 && press && c->wheel_open);   /* B, or Esc / START while a D-pad wheel is open */
+    ff_chat_hold = wb ? (ff_bhold.state == 1 ? ff_bhold.held * (1.0f / FF_WHEEL_HOLD_S) : 0.0f) : wpad >= 0 ? 0.0f : ff_chat_hold;   /* the hint's bar: B held towards the wheel, or START (set above) */
+    const int cancel = (int)((edges >> PAD_B) & 1u) || ((wb || wpad >= 0) && press && c->wheel_open);   /* B, or Esc / START while a D-pad wheel is open */
     const float x = (float)in->lx * (1.0f / 127.0f), y = -(float)in->ly * (1.0f / 127.0f);   /* the left stick, y up */
     const int wheel = ff_allies_ready ? ffc_wheel_update(c, hold, x, y, (int)((edges >> PAD_DLEFT) & 1u), (int)((edges >> PAD_DRIGHT) & 1u), cancel) : FFC_WHEEL_NONE;
     if (wheel == FFC_WHEEL_CANCELLED && hold_raw) latch = 1;
@@ -15506,7 +15516,7 @@ static void firefight_chat_hint_draw(void) {
     if (!ff_allies_ready || !ff.chat.bots_present || ff.report_on || ff_overlay.open) return;
     if (ff.chat.wheel_open || ff.chat.typing) { ff.chat_hint_n = 3; ff.chat_hint_left = 0.0f; return; }
     const mw_sink_t *s = gallery_mw();
-    if (ff_chat_hold > 0.2f && ff_chat_hold < 1.0f) {   /* START is being held towards the wheel */
+    if (ff_chat_hold > 0.2f && ff_chat_hold < 1.0f) {   /* B or START is being held towards the wheel */
         s->rect(s->user, 268, 404, 104, 6, 0x80000000u);
         s->rect(s->user, 269, 405, (int)(102.0f * ff_chat_hold), 4, 0xffffd796u);
         const int w = s->width(s->user, MW_FONT_SMALL, "CHAT WHEEL", 100);
@@ -15519,6 +15529,63 @@ static void firefight_chat_hint_draw(void) {
     const int w = s->width(s->user, MW_FONT_SMALL, text, 100), x = 320 - w / 2;
     s->text(s->user, MW_FONT_SMALL, x + 1, 431, text, ((uint32_t)(a * 190.0f) << 24), 100);
     s->text(s->user, MW_FONT_SMALL, x, 430, text, ((uint32_t)(a * 255.0f) << 24) | 0x00e8f6ffu, 100);
+    if (ff_keyboard_seen && ff_keyboard_port >= 0 && !(pause_menu && pause_menu->controls.scheme == SCHEME_KEY_MOUSE)) {   /* a keyboard beside a pad: say how to type */
+        char kb[48];
+        ffc_chat_keyboard_line(ff_keyboard_port, kb, sizeof(kb));
+        const int kw = s->width(s->user, MW_FONT_SMALL, kb, 100), kx = 320 - kw / 2;
+        s->text(s->user, MW_FONT_SMALL, kx + 1, 415, kb, ((uint32_t)(a * 190.0f) << 24), 100);
+        s->text(s->user, MW_FONT_SMALL, kx, 414, kb, ((uint32_t)(a * 255.0f) << 24) | 0x00ffe27au, 100);
+    }
+}
+
+/* The WAVE plate (firefight_wavehud.h): always on, whatever the director is doing; and, with 3 enemies or fewer left and none to spawn, a marker on each (through walls: that is the point). */
+static void firefight_wave_plate_draw(void) {
+    const ff_dir_t *d = &ff.dir;
+    const unsigned left = ff.live + d->to_spawn;
+    const float health = (gameplay.player.health + gameplay.player.shield) * 0.5f;
+    const int now_score = ff.score + (!ff.over ? ff_open_wave_score(d->wave, health) : 0);
+    char top[40], bottom[80];
+    fwh_lines(d, left, now_score, ff.kills, top, sizeof(top), bottom, sizeof(bottom));
+    const mw_sink_t *s = gallery_mw();
+    const int few = (d->state == FF_DIR_WAVE || d->state == FF_DIR_FINISH) && left >= 1 && left <= FWH_LAST_MAX;
+    fwh_draw_plate(s, top, bottom, few);
+    if (!few || d->to_spawn != 0 || gameplay.player.dead) return;
+    fwh_enemy_t e[FWH_LAST_MAX + 2];
+    int n = 0;
+    for (int i = 0; i < GP_MAX_ACTORS && n < FWH_LAST_MAX + 2; i++) {
+        const gameplay_actor_t *a = &gameplay.actors[i];
+        if (!a->occupied || a->state == GP_DEAD || ff_is_bot_id(a->id) || a->id >= campaign.spawn_count || !campaign_spawn_alive(&campaign, a->id)) continue;
+        memcpy(e[n].feet, a->pos, sizeof(e[n].feet)); e[n].height = a->height; n++;
+    }
+    fft_view_t v;
+    memcpy(v.cam, cam, sizeof(v.cam)); memcpy(v.right, right_axis, sizeof(v.right)); memcpy(v.up, up_axis, sizeof(v.up)); memcpy(v.fwd, fwd_axis, sizeof(v.fwd));
+    v.scr_cx = scr_cx; v.scr_cy = scr_cy; v.scr_sx = scr_sx; v.scr_sy = scr_sy;
+    v.hud_scale = hud_scale; v.hud_scale_x = hud_scale_x; v.hud_off = hud_off; v.aspect = hud_get_aspect();
+    if (v.hud_scale <= 0.0f || v.hud_scale_x <= 0.0f || v.aspect <= 0.0f) return;
+    fwh_mark_t marks[FWH_LAST_MAX];
+    const int count = fwh_marks(&v, d, left, e, n, marks);
+    for (int i = 0; i < count; i++) {
+        float x[3], y[3];
+        char label[16];
+        snprintf(label, sizeof(label), "%d M", marks[i].metres);
+        const int lw = s->width(s->user, MW_FONT_SMALL, label, 100);
+        if (marks[i].on_screen) {
+            fwh_mark_triangle(&marks[i], x, y);
+            for (int k = 0; k < 3; k++) { x[k] += 1.0f; y[k] += 1.0f; }
+            ff_tri(x, y, 0xa0000000u);
+            fwh_mark_triangle(&marks[i], x, y);
+            ff_tri(x, y, FWH_MARK_ARGB);
+            s->text(s->user, MW_FONT_SMALL, (int)(marks[i].x + 0.5f) - lw / 2 + 1, (int)(marks[i].y) - 17, label, 0xa0000000u, 100);
+            s->text(s->user, MW_FONT_SMALL, (int)(marks[i].x + 0.5f) - lw / 2, (int)(marks[i].y) - 18, label, FWH_MARK_ARGB, 100);
+        } else {
+            const fhit_arrow_t *a = &marks[i].arrow;
+            fhit_triangle(a, 3.0f, x, y);
+            ff_tri(x, y, 0xa0000000u);
+            fhit_triangle(a, 0.0f, x, y);
+            ff_tri(x, y, FWH_MARK_ARGB);
+            s->text(s->user, MW_FONT_SMALL, (int)(a->x - a->dx * 30.0f + 0.5f) - lw / 2, (int)(a->y - a->dy * 24.0f + 4.0f), label, FWH_MARK_ARGB, 100);
+        }
+    }
 }
 
 static void firefight_hud(void) {
@@ -15534,25 +15601,12 @@ static void firefight_hud(void) {
     firefight_chat_hint_draw();   /* the line that names the chat input, and the START hold bar */   /* the bots' chat: the last lines with their fade, the typing box, the wheel (nothing when it is quiet) */
     char line[96];
     const ff_dir_t *d = &ff.dir;
-    if (d->state == FF_DIR_PRE) {
-        snprintf(line, sizeof(line), "WAVE 1 IN %d", (int)(d->pre_left + 0.99f));
-        ff_center(34.0f, line, 0.8f, 0xffe8f6ff);
-    } else {
-        snprintf(line, sizeof(line), "WAVE %d%s%s", d->wave, ff_dir_is_mayhem(d) ? "  MAYHEM" : "", d->endless ? "  ENDLESS" : "");
-        ff_center(34.0f, line, 0.8f, 0xffe8f6ff);
-    }
-    {
-        const unsigned left = ff.live + d->to_spawn;
-        const float health = (gameplay.player.health + gameplay.player.shield) * 0.5f;
-        const int now_score = ff.score + (!ff.over ? ff_open_wave_score(d->wave, health) : 0);
-        snprintf(line, sizeof(line), "ENEMIES %u    SCORE %d    KILLS %u", left, now_score, ff.kills);
-        hud_small_text(320.0f - 4.0f * (float)strlen(line), 66.0f, line, 0xffc8dcea);
-    }
+    firefight_wave_plate_draw();   /* WAVE n OF 10, the enemies left, the score: always on, every state of the director (her second playtest: no counter until a new wave began) */
     if (show_stats && frame_profile.valid) {   /* DEBUG INFO: what a frame costs in this wave (FRAME RATE 60 is a cap, not a promise): the mode, fps, the mean frame and its busy part, the worst, live / cap, triangles */
         const double busy = frame_profile.frame_ms - frame_profile.mean[FP_WAIT];
         snprintf(line, sizeof(line), "FF %s  %.0f fps  %.1f ms  busy %.1f  worst %lu  alive %u/%u  tris %lu", ff_fps60 ? "60" : "30", (double)fps_shown,
                  frame_profile.frame_ms, busy, (unsigned long)prof_worst_ms, ff.live, ff_dir_live_cap(d), (unsigned long)last_frame_tris);
-        hud_small_text(320.0f - 4.0f * (float)strlen(line), 80.0f, line, 0xffffe8a0);
+        hud_small_text(320.0f - 4.0f * (float)strlen(line), 92.0f, line, 0xffffe8a0);   /* under the wave plate (it ends at y 82) */
     }
     if (ff.banner[0] && ff.banner_age < 3.5f) ff_center(96.0f, ff.banner, 0.7f, ff_fade(0xffd796, 3.5f - ff.banner_age));
     if (ff_veh.notice && ff_veh.notice_age < FFVH_NOTICE_S) {   /* WARTHOG INBOUND: where it stands from the view, live (it may be driven off meanwhile) */
@@ -21634,6 +21688,9 @@ resident_fallback:
         const controls_map_t *scheme_map=controls_effective_map(ctl->maps,ctl->scheme,&cin);   /* DUAL STICK on a pad without a second stick plays as CLASSIC (controls.h) */
         const int scheme_eff=controls_dual_fallback(ctl->scheme,&cin) ? SCHEME_CLASSIC : ctl->scheme;
         hud_controls=scheme_map;
+        ff_scheme_now=ctl->scheme;
+        int ff_start_tap=0;
+        const int ff_chat_owns=firefight_mode && firefight_chat_input(&cin,scheme_map,dt,&ff_start_tap);   /* the chat's typing or wheel holds the input this frame; HOLD B takes B out of cin.pad first */
         controls_eval(scheme_map,ctl->scheme==SCHEME_KEY_MOUSE?controls_key_mouse_pad_map():controls_keyboard_mouse_extra_map(),&cin,&cstate,dt,&co);
         const controls_out_t raw=co;   /* what the player did: the scripts' action tests see it even while input is off (player_control.c:1805) */
         look_diag(&raw,&cin,ctl->scheme,dt);
@@ -21641,8 +21698,6 @@ resident_fallback:
             controls_input_off(&co);
         }
         const int ff_overlay_was_open=ff_overlay.open;
-        int ff_start_tap=0;
-        const int ff_chat_owns=firefight_mode && firefight_chat_input(&cin,scheme_map,dt,&ff_start_tap);   /* the chat's typing or wheel holds the input this frame */
         if(firefight_mode && (ff.report_on || !ffo_player_input(&ff_overlay) || ff_chat_owns)) memset(&co,0,sizeof(co));   /* ... and none behind the CARNAGE REPORT (after VICTORY he is alive) */   /* FIREFIGHT's overlay holds the pad: none of the player's input, look included (OpenCE player_control.c:655-659 csmemset) */
         pitch_sign=(look_invert_script>=0 ? look_invert_script : ctl->invert_y) ? -1.0f : 1.0f;
         look_inverted_now=pitch_sign<0.0f;
