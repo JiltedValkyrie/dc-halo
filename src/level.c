@@ -20355,7 +20355,7 @@ static void vehicle_player_action(void) {
     vehicle_entrant_t rule;
     vehicle_player_rule(vi, &rule);
     const int state = vehicle_seat_state(&vehicle_defs, &vehicles.v[vi], seat, &rule);
-    if (state == VEHICLE_SEAT_AVAILABLE) { vehicle_player_enter(vi, seat); return; }
+    if (state == VEHICLE_SEAT_AVAILABLE) { vehicle_player_enter(vi, seat); if (firefight_mode) ff_say(0, OV_VEHICLE); return; }   /* OUTPOST voices: the player's "getting in" line (a no-op without a cast) */
     if (state == VEHICLE_SEAT_OCCUPIED && vehicle_evict_request(&vehicles, vi, seat)) printf("Vehicle: evict seat %d (slot %d)\n", seat, vi);
 }
 
