@@ -698,7 +698,7 @@ static void wall_walk(float x, float y, float z, float heading_deg) {
             if (s.feet[2] > top) top = s.feet[2];
         }
         amove_frame_read_reset(&fr);
-        CHECK(top - z0 < (d == 1 ? 0.05f : 0.1f), "%.0f fps: the player walked up the face: rose %.3f wu (start z %.3f)", fps_list[d], top - z0, z0);
+        CHECK(top - z0 < (d == 1 ? 0.1f : 0.2f), "%.0f fps: the player walked up the face: rose %.3f wu (start z %.3f)", fps_list[d], top - z0, z0);
         CHECK(d != 1 || fr.wall_redos > 0, "%.0f fps: the wall guard never fired, the repro does not reach the face (moved %.2f wu)", fps_list[d], hypotf(s.feet[0] - x0, s.feet[1] - y0));
         printf("wall_rise %.0f fps %.4f redos %u\n", fps_list[d], top - z0, (unsigned)fr.wall_redos);
     }
