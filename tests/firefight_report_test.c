@@ -10,15 +10,15 @@ static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
 
 typedef struct { int x, y, w, h; uint32_t argb; } rect_t;
-typedef struct { mw_font_t font; int x, base, pct, width; char text[96]; } text_t;
+typedef struct { mw_font_t font; int x, base, pct, width; char text[96]; uint32_t argb; } text_t;
 static rect_t rects[256]; static int rect_count;
-static text_t texts[96]; static int text_count;
+static text_t texts[160]; static int text_count;
 static const font_id_t font_of[3] = { FONT_INTERSTATE, FONT_LARGE, FONT_SMALL };
 static void rec_rect(void *u, int x, int y, int w, int h, uint32_t argb) { (void)u; if (rect_count < 256) rects[rect_count++] = (rect_t){ x, y, w, h, argb }; }
 static int rec_width(void *u, mw_font_t f, const char *s, int pct) { (void)u; return font_width_scaled(font_of[f], s, pct); }
 static void rec_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t argb, int pct) {
-    (void)u; (void)argb;
-    if (text_count < 96) { text_t *t = &texts[text_count++]; t->font = f; t->x = x; t->base = b; t->pct = pct; t->width = rec_width(NULL, f, s, pct); snprintf(t->text, sizeof(t->text), "%s", s); }
+    (void)u;
+    if (text_count < 160) { text_t *t = &texts[text_count++]; t->font = f; t->x = x; t->base = b; t->pct = pct; t->argb = argb; t->width = rec_width(NULL, f, s, pct); snprintf(t->text, sizeof(t->text), "%s", s); }
 }
 static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, NULL };
 static const text_t *find(const char *s) {
@@ -108,15 +108,15 @@ int main(int argc, char **argv) {
             }
             for (int i = 0; i < rect_count; i++) CHECK(rects[i].x >= 0 && rects[i].y >= 0 && rects[i].x + rects[i].w <= 640 && rects[i].y + rects[i].h <= 480);
             CHECK(find("CARNAGE REPORT") && find("WAVE") && find("TIME") && find("SCORE") && find("KILLS") && find("HEADSHOTS") && find("MELEE KILLS") && find("GRENADE KILLS")
-                  && find("MULTIKILLS") && find("BEST CHAIN") && find("SHOTS FIRED") && find("SHOTS HIT") && find("ACCURACY") && find("DAMAGE TAKEN") && find("FAVOURITE"));
+                  && find("MULTIKILLS") && find("BEST CHAIN") && find("ACCURACY") && find("DAMAGE TAKEN") && find("TOP WEAPON") && find("FAVOURITE"));
             CHECK(find(victory ? "RUN SUMMARY    PURGATORY    COVENANT    1H 0B    VICTORY" : "RUN SUMMARY    PURGATORY    COVENANT    1H 0B    GAME OVER"));
             CHECK(!find("NEW HIGH SCORE  #0") && (k == 0) == (find("NEW HIGH SCORE  #10") != NULL));
             if (k == 0) {
                 CHECK(find("4000000000") && find("1092:15") && find("255 ENDLESS") && find("65 %") && find("123456"));
-                CHECK(find("ASSAULT RIFLE") && find("SHOTGUN") && find("NEEDLER") && !find("PISTOL"));   /* the top three by kills; the shot-only pistol is not there */
+                CHECK(find(ffr_weapon_names[1]) && find(ffr_weapon_names[5]) && find("PISTOL") == NULL);   /* the top weapon by kills (1) and the favourite by shots (5, the later of the tie) */
             }
-            if (k == 1) CHECK(find("NONE") && find("0:00") && !find("ASSAULT RIFLE"));
-            if (k == 2) CHECK(find("SHOTGUN") && !find("ASSAULT RIFLE"));   /* kills of no weapon: the list is empty, the favourite stays */
+            if (k == 1) CHECK(find("NONE") && find("0:00") && !find(ffr_weapon_names[1]));
+            if (k == 2) CHECK(find("NONE") && find(ffr_weapon_names[5]));   /* kills of no weapon: no top weapon, the favourite stays */
         }
     /* the pause overlay's CARNAGE tab: no help strip, no scrim; the end of run screen keeps both */
     rect_count = text_count = 0;
@@ -129,6 +129,87 @@ int main(int argc, char **argv) {
     rect_count = text_count = 0;
     ffrep_draw_ex(&sink, &big, "PURGATORY", "COVENANT", 0, FFREP_NO_STRIP | FFREP_NO_SCRIM);
     CHECK(find("CONTINUE") == NULL && !(rects[0].w == 640 && rects[0].h == 480));
+    /* the players table: the human + 3 bots, ranked by kills, the bots' kills taken off the human's */
+    ffrep_t team = sample();
+    team.bots = 3; team.humans = 1; team.kills = 95;
+    for (int i = 0; i < 20; i++) ffrep_on_bot_kill(&team, 0);
+    for (int i = 0; i < 50; i++) ffrep_on_bot_kill(&team, 1);
+    for (int i = 0; i < 5; i++) ffrep_on_bot_kill(&team, 2);
+    ffrep_on_down(&team, 0); ffrep_on_down(&team, 3); ffrep_on_down(&team, 3); ffrep_on_down(&team, 9);
+    ffrep_player_t pl[1 + FFB_BOTS];
+    CHECK(ffrep_players(&team, pl) == 4);
+    CHECK(pl[0].who == 2 && pl[0].kills == 50 && pl[1].who == 0 && pl[1].kills == 20 && pl[2].who == 1 && pl[2].kills == 20 && pl[3].who == 3 && pl[3].kills == 5);
+    CHECK(pl[1].has_score && !pl[0].has_score && pl[1].downs == 1 && pl[3].downs == 2);
+    CHECK(team.downs[0] == 1 && team.downs[3] == 2);   /* who 9 is no player */
+    ffrep_t solo = sample();
+    CHECK(ffrep_players(&solo, pl) == 1 && pl[0].kills == solo.kills);
+
+    /* the chat box: every canned line fits; part full, over full (the oldest fall off the top, the newest at the bottom) */
+    static ffc_t chat;
+    ffc_init(&chat, 7, 3);
+    rect_count = text_count = 0;
+    ffrep_draw_full(&sink, &team, "PURGATORY", "COVENANT", 0, FFREP_NO_STRIP | FFREP_NO_SCRIM, &chat);
+    CHECK(find("CHAT LOG") && find("PLAYER") && find("DOWNS") && find("CHIEF") && find("REEF") && find("KILN") && find("QUILL"));
+    int widest = 0, lines = 0;
+    for (int b = 0; b < FFB_BOTS; b++)
+        for (int sit = 0; sit < FFC_S_COUNT; sit++)
+            for (int v = 0; v < FFB_VARIANTS; v++) {
+                const char *line = ffb_say[b][sit][v];
+                if (!line || !line[0]) continue;
+                char head[16];
+                snprintf(head, sizeof(head), "%s:", ffb_people[b].name);
+                const int w = rec_width(NULL, MW_FONT_SMALL, head, 100) + 6 + rec_width(NULL, MW_FONT_SMALL, line, 100);
+                if (w > widest) widest = w;
+                lines++;
+            }
+    CHECK(lines == 1002 && widest > 0 && widest <= FFREP_CHAT_W - 16);
+    char name[24];
+    for (int i = 0; i < 30; i++) {
+        snprintf(name, sizeof(name), "LINE NUMBER %02d", i);
+        ffc_push(&chat, i % 4, name);
+        rect_count = text_count = 0;
+        ffrep_draw_full(&sink, &team, "PURGATORY", "COVENANT", 0, FFREP_NO_STRIP | FFREP_NO_SCRIM, &chat);
+        const int shown = i + 1 < FFREP_CHAT_LINES ? i + 1 : FFREP_CHAT_LINES;
+        int found = 0, prev_base = -1, last_base = 0;
+        for (int k = 0; k < text_count; k++) {
+            if (strncmp(texts[k].text, "LINE NUMBER ", 12)) continue;
+            found++;
+            CHECK(texts[k].base > prev_base);   /* top to bottom in arrival order */
+            prev_base = last_base = texts[k].base;
+            CHECK(texts[k].x >= FFREP_CHAT_X && texts[k].x + texts[k].width <= FFREP_CHAT_X + FFREP_CHAT_W && texts[k].base <= FFREP_BOTTOM - 4);
+        }
+        CHECK(found == shown);
+        char newest[24], oldest[24];
+        snprintf(newest, sizeof(newest), "LINE NUMBER %02d", i);
+        snprintf(oldest, sizeof(oldest), "LINE NUMBER %02d", i + 1 > FFREP_CHAT_LINES ? i + 1 - FFREP_CHAT_LINES : 0);
+        CHECK(find(newest) && find(oldest) && find(newest)->base == last_base);
+        if (i >= FFREP_CHAT_LINES) { snprintf(oldest, sizeof(oldest), "LINE NUMBER %02d", i - FFREP_CHAT_LINES); CHECK(find(oldest) == NULL); }
+    }
+    {   /* the name carries the speaker's colour; a long typed line shrinks into the box */
+        static ffc_t c2;
+        ffc_init(&c2, 1, 3);
+        ffc_push(&c2, 1, "A");
+        ffc_push(&c2, 0, "THIS IS A VERY LONG LINE THE PLAYER TYPED ON THE KEYBOARD AND IT GOES ON AND ON AND ON");
+        rect_count = text_count = 0;
+        ffrep_draw_full(&sink, &team, "PURGATORY", "COVENANT", 0, FFREP_NO_STRIP | FFREP_NO_SCRIM, &c2);
+        int coloured = 0;
+        for (int k = 0; k < text_count; k++) {
+            if (!strcmp(texts[k].text, "REEF:") && texts[k].argb == ffb_people[0].argb) coloured = 1;
+            if (!strncmp(texts[k].text, "THIS IS A VERY", 14)) CHECK(texts[k].x + texts[k].width <= FFREP_CHAT_X + FFREP_CHAT_W);
+        }
+        CHECK(coloured);
+    }
+    /* 4 players and a full box, with and without the strip (4:3 and 768 x 480 share the 640 x 480 menu space): inside the cards, nothing at the strip's rows when it is off */
+    for (int strip = 0; strip < 2; strip++) {
+        rect_count = text_count = 0;
+        ffrep_draw_full(&sink, &team, "PURGATORY", "COVENANT", 1, strip ? 0 : FFREP_NO_STRIP, &chat);
+        for (int k = 0; k < text_count; k++) {
+            CHECK(strstr(texts[k].text, "...") == NULL);
+            if (texts[k].base > 164 && texts[k].base < 404) CHECK(texts[k].x >= FFREP_X && texts[k].x + texts[k].width <= FFREP_R + 4);
+            if (!strip && texts[k].font != MW_FONT_HEADER) CHECK(texts[k].base < 404);
+        }
+        for (int k = 0; k < rect_count; k++) CHECK(rects[k].x + rects[k].w <= 640 && rects[k].y + rects[k].h <= 480);
+    }
     if (failures) { printf("firefight_report_test: %d failures\n", failures); return 1; }
     printf("firefight_report_test: ok\n");
     return 0;
