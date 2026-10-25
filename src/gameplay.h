@@ -376,6 +376,8 @@ void gameplay_set_media(int (*media)(void *user, const float from[3], const floa
  * (actor_stimulus.c:653): gameplay.c sets it on every hit, src/ai.c reads and clears it each decision (actors.c:1962-1963 actor_stimulus_clear). */
 #define GP_DCROUCH_PANIC 32u
 #define GP_DCROUCH_DAMAGED 64u
+/* FIREFIGHT allies (src/firefight_allies_drive.h): the level holds the unit crouched (a bot reviving a friend). defensive_crouch_update leaves DOWN alone while this bit is set. */
+#define GP_DCROUCH_HELD 128u
 #define GP_DCROUCH_AI (GP_DCROUCH_SEEK | GP_DCROUCH_COWER | GP_DCROUCH_PANIC | GP_DCROUCH_DAMAGED)   /* the bits src/ai.c owns */
 
 typedef int (*gameplay_move_actor_fn)(void *user, int slot, float pos[3], const float delta[3]);
