@@ -41,6 +41,7 @@
 #include "sfx.h"
 #include "weapon_audio.h"
 #include "footstep.h"
+#include "aim_screen.h"   /* the biped aiming screen (aim_layer) */
 #include "matfx.h"
 #include "ff_bullets.h"
 #include "ff_beacon.h"
@@ -4138,7 +4139,8 @@ static void shadow_model_flags(model_t *m, const char *name) {
  * antr, M4 fire overlay), resident for anim_fire_find / anim_fire_pick; NULL: no row, no actor of this graph shows a fire overlay.
  * melee_blob / melee_size: its DCMC row (the melee attack clip by weapon label, ANIM_MELEE_KEY | antr, AI melee animation), resident for
  * anim_melee_find at each swing; NULL: no row (a map that does not port the AI melee clips), the swing is gameplay.c's timer alone. */
-typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; uint8_t *damage_blob; anim_damage_t damage; int has_damage; uint8_t *fire_blob; uint32_t fire_size; uint8_t *melee_blob; uint32_t melee_size; } graph_t;
+typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; uint8_t *damage_blob; anim_damage_t damage; int has_damage; uint8_t *fire_blob; uint32_t fire_size; uint8_t *melee_blob; uint32_t melee_size; uint8_t *aim_blob; uint32_t aim_size; } graph_t;   /* aim_blob: the DCAI row (the aiming screen bounds per class, anim_aim_find); NULL: no row */
+static void aim_cache_reset(void);
 #define MAX_GRAPHS 48   /* a10 + machine graphs + one first person graph per weapon kind: the largest anims.pak (d40) holds 28 + 5 graphs in all */
 typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held, blob_only, shadow_hero, bot; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; } placement_t;   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; bot: FIREFIGHT's Chief bot slot 1..3 (0 none; firefight_bot_bodies), whose change colour is its armour copy row (FF_BOT_CC_ROW0 + bot - 1), shadow_hero: the editor's Hero shadow (cinematic OP_HERO, 0 rules / 1 force on / 2 force off), blob_only: the first person Chief's shadow stand-in (player_shadow_enqueue: hidden, never drawn, a round blob and no FAIRY cone), cine_held: a cutscene weapon in a non-hero's hand, drawn as the gameplay held-weapon card (cine_held_card_test, draw_models); an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
 /* placement_t.lod: the dce-map-editor per-instance LOD choice (0 auto: the character LOD rule; 1 high: never lowered by it; 2 low). */
@@ -4530,7 +4532,9 @@ static void unload_models(void) {
         free(graphs[i].damage_blob);
         free(graphs[i].fire_blob);
         free(graphs[i].melee_blob);
+        free(graphs[i].aim_blob);
     }
+    aim_cache_reset();   /* the cache keys graph pointers */
     close_anims();
     if (model_pak) fclose(model_pak);
     free(model_index);
@@ -4717,6 +4721,14 @@ static graph_t *load_graph(uint32_t antr_tag) {
                 g->melee_blob = NULL;
             }
         }
+    }
+    /* The aiming screen bounds: the DCAI row (convert_anims.py bake_aim, FIREFIGHT maps only; 8 to 300 B). Absent: no biped of this graph shows an aiming screen. */
+    g->aim_blob = NULL;
+    g->aim_size = 0;
+    if (anim_entry(ANIM_AIM_KEY | antr_tag, &size, &offset) && size >= 8 && size <= 4096) {
+        g->aim_blob = malloc(size);
+        if (g->aim_blob && loading_read(anim_pak, offset, g->aim_blob, size)) g->aim_size = size;
+        else { free(g->aim_blob); g->aim_blob = NULL; }
     }
     graph_count++;
     return g;
@@ -9670,7 +9682,44 @@ typedef struct {
     int fire_anim, fire_frame;
     int overlay_anim, overlay_frame;
     int prev_anim; float prev_t, blend_weight;
+    uint8_t aim_on; int aim_clip;   /* the aiming screen (aim_layer): after the ping overlay, before the blend; off by default */
+    int16_t aim_frame[4]; float aim_yaw_fraction, aim_pitch_fraction;
 } pose_layers_t;
+
+/* The aiming screen of a biped over its idle (or, moving, its move) clip: the class' aim-still / aim-move overlay (found by name from the idle, resolved once per graph and idle and kept in
+ * aim_cache) at the aiming vector `aim` (world) relative to the body's yaw (src/aim_screen.h). Fills l's aim fields and returns 1; 0 and l untouched when the graph has no DCAI row for
+ * this idle, the clip is not in the graph (the Chief's lean graph carries them only in ffbody.bin, FIREFIGHT hosts), or the aim is outside the grid. Moving without an aim-move clip uses
+ * aim-still (the class has the one or the other: the DCAI row exists for either). */
+typedef struct { const graph_t *g; int idle; int still, moving; anim_aim_t row; uint8_t state; } aim_cache_t;   /* state 0 empty, 1 resolved, 2 none */
+static aim_cache_t aim_cache[24];
+static unsigned aim_cache_next;
+static void aim_cache_reset(void) { memset(aim_cache, 0, sizeof(aim_cache)); aim_cache_next = 0; }
+static int aim_layer(const model_t *m, int idle, int moving, float body_yaw, const float aim[3], pose_layers_t *l) {
+    if (!m->graph || !m->graph->aim_blob || idle < 0) return 0;
+    aim_cache_t *e = NULL;
+    for (unsigned i = 0; i < sizeof(aim_cache) / sizeof(aim_cache[0]); i++)
+        if (aim_cache[i].state && aim_cache[i].g == m->graph && aim_cache[i].idle == idle) { e = &aim_cache[i]; break; }
+    if (!e) {
+        e = &aim_cache[aim_cache_next++ % (sizeof(aim_cache) / sizeof(aim_cache[0]))];
+        memset(e, 0, sizeof(*e));
+        e->g = m->graph; e->idle = idle; e->still = e->moving = -1; e->state = 2;
+        if (anim_aim_find(m->graph->aim_blob, m->graph->aim_size, idle, &e->row) == 0) {
+            e->still = anim_find_related(&m->graph->set, idle, "aim-still");
+            e->moving = anim_find_related(&m->graph->set, idle, "aim-move");
+            if (e->still >= 0 || e->moving >= 0) e->state = 1;
+        }
+    }
+    if (e->state != 1) return 0;
+    const int clip = moving && e->moving >= 0 ? e->moving : e->still >= 0 ? e->still : e->moving;
+    float yaw, pitch;
+    aimscr_cell_t cell;
+    aimscr_angles(body_yaw, aim, &yaw, &pitch);
+    if (!aimscr_cell(&e->row, yaw, pitch, &cell)) return 0;
+    l->aim_on = 1; l->aim_clip = clip;
+    memcpy(l->aim_frame, cell.frame, sizeof(l->aim_frame));
+    l->aim_yaw_fraction = cell.yaw_fraction; l->aim_pitch_fraction = cell.pitch_fraction;
+    return 1;
+}
 
 static void pose_layers(const model_t *m, const pose_layers_t *l, anim_mat_t skin[]) {
     anim_orient_t o[ANIM_MAX_NODES], from[ANIM_MAX_NODES];
@@ -9680,6 +9729,7 @@ static void pose_layers(const model_t *m, const pose_layers_t *l, anim_mat_t ski
     anim_orient_base(set, l->base_anim, l->base_t, o);
     if (l->fire_anim >= 0) anim_orient_overlay(set, l->fire_anim, l->fire_frame, 1.0f, o);
     if (l->overlay_anim >= 0) anim_orient_overlay(set, l->overlay_anim, l->overlay_frame, 1.0f, o);
+    if (l->aim_on) anim_orient_overlay_grid(set, l->aim_clip, l->aim_frame, l->aim_yaw_fraction, l->aim_pitch_fraction, o);   /* units.c:11481-11556 aiming_screen_apply, after the ping (:11368) */
     if (l->prev_anim >= 0 && l->blend_weight < 1.0f) {
         anim_orient_base(set, l->prev_anim, l->prev_t, from);
         anim_orient_blend(from, o, set->node_count, l->blend_weight);
