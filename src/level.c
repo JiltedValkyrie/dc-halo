@@ -14,7 +14,8 @@
 #include "menu_sink_hud.h"   /* mw_text_fit through the HUD quads (gallery_row_draw) */
 #include "firefight_report.h"   /* the CARNAGE REPORT: counters and the end of run screen */
 #include "firefight_overlay.h"  /* FIREFIGHT's pause overlay: START opens it over the running game */
-#include "firefight_tp.h"       /* FIREFIGHT's third person: the camera spring, the aim through the reticle, the legs */
+#include "firefight_tp.h"
+#include "grenade_throw.h"      /* the player's grenade throw: wind-up, the hand at frame 2, the release at the clip's key frame (OpenCE units.c) */       /* FIREFIGHT's third person: the camera spring, the aim through the reticle, the legs */
 #include "outpost_intro.h"   /* the OUTPOST opening and its reader (level_outpost_intro) */
 #include "firefight_chat.h"     /* ... its CHAT LOG tab (83's chat lines) */
 #include "firefight_allies.h"   /* ... its WAVE tab (the bots and their states) */
@@ -5717,6 +5718,7 @@ static chasecam_t chase_cam;
 static int chase_view_on, chase_view_seated;
 static float chase_view_pos[3];
 /* TP2 (FIREFIGHT third person, firefight_tp.h): the camera spring, the leg turn state, the stick, the shoulder, the body's one-shot clip (melee, throw) and the pending throw. */
+static gthrow_t player_throw;   /* the campaign's (and first person FIREFIGHT's) grenade throw under way (grenade_throw.h); FIREFIGHT third person keeps ff_tp_throw_pending */
 static fftp_spring_t ff_tp_cam;
 static fftp_turn_t ff_tp_turn;
 static float ff_tp_aim_k, ff_tp_side = 1.0f, ff_tp_stick[2], ff_tp_prev_eye[3];
@@ -19988,6 +19990,7 @@ static void look_diag(const controls_out_t *raw, const controls_input_t *cin, in
 int level_view(const char *name, const controls_t *controls, const video_t *video, int resume) {
     static float saved_cam[3], saved_yaw, saved_pitch;
     int paused = 0;
+    memset(&player_throw, 0, sizeof(player_throw));   /* no throw carries over a load, a revert or a new BSP */
     float fall_speed=campaign_mode?player_fall:0;
     int grounded=campaign_mode?player_grounded:0;
     static controls_t default_controls;
@@ -20321,10 +20324,14 @@ resident_fallback:
             if(ff_overlay_was_open && !ff_overlay.open) {   /* closed: no held button of the menu becomes a press for the player */
                 previous=~0u;controls_state_reset(&cstate);aim_pitch_held=aim_yaw_held=0;
             }
+            if(campaign_mode && gthrow_busy(&player_throw) && (gameplay.player.dead || player_vehicle>=0)) {   /* the throw left early: a seat releases a grenade in the hand at its power (units.c:5963-5965, 11903-11916); a death cancels it (2847-2848) */
+                const float power=gthrow_interrupt(&player_throw,gameplay.tick);
+                if(power>=0.0f && !gameplay.player.dead) { set_camera(); gameplay_throw_grenade_power(&gameplay,cam,fwd_axis,power); }
+            }
             if(campaign_mode && gameplay.player.dead) { zoom_level=-1;aim_has=0;weapon.melee_ticks=0;crouch_latched=0;previous=st->buttons;goto after_input; }
             if(campaign_mode && player_vehicle<0) {
                 /* shared crouch/swap button (controls.c): tap crouches (toggle), hold swaps. Dedicated crouch also toggles. */
-                if(((co.pressed>>ACT_SWITCH_WEAPON)&1) && campaign_armed && weapon_switch(&weapon)) { viewmodel_init();zoom_level=-1; }
+                if(((co.pressed>>ACT_SWITCH_WEAPON)&1) && campaign_armed && !gthrow_busy(&player_throw) && weapon_switch(&weapon)) { viewmodel_init();zoom_level=-1; }   /* not during a throw (units.c:5742-5743) */
                 if((co.pressed>>ACT_CROUCH)&1) crouch_latched=(uint8_t)!crouch_latched;
                 /* OpenCE bipeds.c ~3925: crouch moves toward its target by runtime_crouch_transition_velocity, the pill height and
                  * camera height following it (a10 cyborg: 0.2 s). A body that cannot stand stays crouched: on the OpenCE mover that is the exact standing pill against the features
@@ -20367,16 +20374,20 @@ resident_fallback:
                         const wpn_grenade_def_t *gd=weapon_grenade(gameplay.player.grenade_type&1u);
                         if(gd && gd->throw_sound!=WPN_NONE) sfx_play(gd->throw_sound,200,128);   /* units.c:4575: the throwing effect at the start of the throw */
                     }
-                } else if((co.pressed>>ACT_GRENADE)&1) {
-                    set_camera();
+                } else if(((co.pressed>>ACT_GRENADE)&1) && (gameplay.player.grenades || gameplay.player.plasma_grenades) && gthrow_begin(&player_throw,gameplay.tick)) {
+                    /* units.c:4482-4596 unit_throw_grenade_begin: the throw starts (the first person throw animation, unzoom, the matg throwing effect at the thrower); the grenade leaves at the key frame below */
                     unsigned thrown_type=gameplay.player.grenade_type&1u;
-                    if(gameplay_throw_grenade(&gameplay,cam,fwd_axis)) {
-                        zoom_level=-1;
-                        const wpn_grenade_def_t *gd=weapon_grenade(thrown_type);
-                        if(gd && gd->throw_sound!=WPN_NONE) sfx_play(gd->throw_sound,200,128);   /* units.c:4575 unit_throw_grenade_begin: the matg throwing effect at the thrower */
-                    }
+                    if(!(thrown_type ? gameplay.player.plasma_grenades : gameplay.player.grenades)) thrown_type^=1u;   /* the selected type is out: the other one is thrown (gameplay_throw_grenade) */
+                    zoom_level=-1;
+                    if(fp_ready) fp_message(&fp,FP_MSG_THROW_GRENADE);
+                    const wpn_grenade_def_t *gd=weapon_grenade(thrown_type);
+                    if(gd && gd->throw_sound!=WPN_NONE) sfx_play(gd->throw_sound,200,128);
                 }
-                if((co.pressed>>ACT_SWITCH_GRENADE)&1) gameplay_switch_grenade(&gameplay);   /* units.c grenade type switch: the next type the player has */
+                if(gthrow_step(&player_throw,gameplay.tick)==GTHROW_EV_RELEASE) {   /* units.c:10319-10324: the throw clip's key frame releases it, the aim read now (units.c:11877) */
+                    set_camera();
+                    gameplay_throw_grenade(&gameplay,cam,fwd_axis);
+                }
+                if(((co.pressed>>ACT_SWITCH_GRENADE)&1) && !gthrow_busy(&player_throw)) gameplay_switch_grenade(&gameplay);   /* units.c grenade type switch: the next type the player has; not during a throw (5753-5754) */
                 if((co.pressed>>ACT_ZOOM)&1) {
                     const aim_weapon_t *aw=aim_tags_load()==0?aim_tags_weapon(weapon.kind):NULL;
                     if(aw && aw->zoom_levels>0) zoom_level=aim_zoom_rotate(aw,zoom_level,weapon.reload_t>0);
@@ -20582,7 +20593,7 @@ after_input:
         update_placement_anims(dt);
         if (walk_mode && player_vehicle<0 && (!campaign_mode || (campaign_armed && !gameplay.player.dead))) {
             int mag_before = weapon.mag;
-            int fire_held = (co.held >> ACT_FIRE) & 1u;
+            int fire_held = ((co.held >> ACT_FIRE) & 1u) && !gthrow_busy(&player_throw);   /* the weapon is busy while a grenade is thrown (units.c:6007-6010) */
             hud_trigger = fire_held;
             /* player_aim_projectile (aim_assist.c:542): the shot bends toward the autoaim target, within the deviation cone */
             float fire_dir[3] = { fwd_axis[0], fwd_axis[1], fwd_axis[2] }, tp_hit[3];
@@ -20608,7 +20619,7 @@ after_input:
                 gameplay.player.dead=0;
                 weapon_refill(&weapon);   /* every carried weapon full (the player holds two); god mode no longer adds a rifle */
             }
-            int ev = weapon_update(&weapon, dt, fire_held, reload_command(((co.held >> ACT_RELOAD) & 1) && vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch, dt), cam, fire_dir);
+            int ev = weapon_update(&weapon, dt, fire_held, reload_command(((co.held >> ACT_RELOAD) & 1) && !gthrow_busy(&player_throw) && vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch, dt), cam, fire_dir);
             int melee_ev = weapon_melee_update(&weapon, dt);
             if (melee_ev & WPN_MELEE_SOUND) { uint32_t swing = weapon_melee(weapon.kind)->anim_sound; if (swing != WPN_NONE) sfx_play(swing, 200, 128); }
             if (melee_ev & WPN_MELEE_HIT) player_melee_blow();
@@ -20784,6 +20795,7 @@ after_input:
     memcpy(saved_cam, cam, sizeof(cam)); saved_yaw = yaw; saved_pitch = pitch;
     goto cleanup;
 resident_revert:   /* the checkpoint comes back in place (level_resident_ok said so): no cleanup, no driver round trip, no second level_view */
+    memset(&player_throw,0,sizeof(player_throw));   /* the tick goes back with the checkpoint: no throw survives it */
     if(level_resident_revert()==0) { paused=0;goto reload_scene; }
     paused=5;   /* the restore refused (a state that did not belong to this campaign) or the restored script leaves this BSP: the driver's status 5 does it all, the full cleanup below frees what is left */
 cleanup:

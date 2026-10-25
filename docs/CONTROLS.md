@@ -70,6 +70,9 @@ prompts are their letter in brackets, never the Xbox glyph): holding it for
 7 ticks drops the weapon in hand at your feet and readies the new one, a tap still reloads. The swap button switches between the
 two. The grenade type button cycles fragmentation / plasma (the HUD count follows the selected type; an empty type switches by
 itself). Zoom ends on a reload, a hit, a grenade throw, a pickup or swap and a weapon switch. The sniper zooms 2x then 8x.
+A grenade is thrown as in Halo (OpenCE units.c unit_throw_grenade_begin / release, `src/grenade_throw.h`): the button starts the throw (the first person throw animation, the throwing sound), the grenade
+leaves 7 ticks later (0.23 s, the throw clip's key frame 8) along where you aim THEN; while it is thrown the weapon cannot fire, reload, switch weapon or grenade type, and the button does not queue a second throw.
+Climbing into a seat with the grenade in the hand drops it at the throw's power so far; a death before it is in the hand (the first 2 ticks) cancels it.
 
 In a vehicle (a30 Warthogs, [VEHICLES.md](VEHICLES.md) "Driver mode"): walk to a seat (within about 1 wu of its door) and the hud message `enter_vehicle` ("Press <reload button> to <seat word> the <vehicle>", the words from the tag strings) replaces the weapon swap prompt; the
 press takes the seat (the reload button is OpenCE's action button; X on Classic and Dual stick, D-pad left on Southpaw, R on Keyboard + mouse). Wall health kits use that same press. Seated, the same physical controls read like this
@@ -105,7 +108,7 @@ MAIN MENU > FIREFIGHT (README "FIREFIGHT"; a Halo: DCE extra, DEPARTURE, not in 
 (move, look, fire, reload / pick up and swap, melee, grenade, zoom, crouch, jump, switch weapon). Walking into a weapon takes it; the swap prompt and
 the hold-to-swap rule are the campaign's. Third person (TP2, `src/firefight_tp.h`, level.c `FF_TP_*`; Halo: DCE DEPARTURE): the controls are unchanged; the shots, the grenade and the melee leave the Chief toward what the camera's reticle ray hits
 (`ff_tp_aim`: world and bodies, at most 25 degrees of bend, the eye's forward for a point closer than 0.6 wu); ZOOM also moves the camera in; a grenade leaves at the throw clip's key frame (8 ticks, OpenCE
-units.c:10319-10324; the campaign still throws on the press: a port departure the lead reviews); the shoulder swaps by itself when blocked (no button: the chat wheel holds every free D-pad direction).
+units.c:10319-10324; the campaign and first person throw on the same key frame, `src/grenade_throw.h`); the shoulder swaps by itself when blocked (no button: the chat wheel holds every free D-pad direction).
 START does NOT pause FIREFIGHT (Halo: DCE DEPARTURE from OpenCE's solo pause, ui_widget.c:3809-3819 game_time_set_paused; FIREFIGHT
 follows OpenCE's multiplayer pause, whose widgets pause nothing and zero only that player's input, player_control.c:606-621 / 655-659): it opens an overlay over the running game
 (`src/firefight_overlay.h`, level.c `firefight_overlay_*`). While it is open the Chief gets no input (he stands still and can be hurt or downed); the world, the enemies, the bots, the

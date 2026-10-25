@@ -656,6 +656,8 @@ void gameplay_player_pools(const gameplay_t *g, float *body, float *shield);
 
 /* Throws the selected grenade type (the player's grenade_type); returns 0 when there is none left or no pool slot. */
 int gameplay_throw_grenade(gameplay_t *g, const float eye[3], const float dir[3]);
+/* The same thrown early (OpenCE units.c:11903-11916): power 0..1 scales the throw speed and (1 - power) of a 0.6 to 1.4 wu/s drop along the aim is added; power >= 1 is gameplay_throw_grenade. */
+int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float dir[3], float power);
 /* Cycles the selected grenade type to the next one the player has (ACT_SWITCH_GRENADE). */
 int gameplay_switch_grenade(gameplay_t *g);
 

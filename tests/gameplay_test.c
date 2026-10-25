@@ -476,6 +476,19 @@ static void projectile_water(void) {
     gameplay_set_media(NULL);
 }
 
+static void grenade_power(void) {   /* units.c:11903-11916: a grenade thrown early (the throw left before its key frame) flies at power x the throw speed + (1 - power) x 0.6..1.4 wu/s */
+    bind_weapon_tables();
+    gameplay_init(&game, 1, 3);
+    game.player.grenades = 2; game.player.plasma_grenades = 0;
+    const float e[3] = { 0, 0, 1 }, d[3] = { 1, 0, 0 };
+    CHECK(gameplay_throw_grenade_power(&game, e, d, 0.5f) && game.player.grenades == 1, "an early release uses the grenade");
+    CHECK(gameplay_throw_grenade_power(&game, e, d, 1.0f) && game.player.grenades == 0, "a full one too");
+    float slow = -1.0f, full = -1.0f;
+    for (int i = 0; i < GP_MAX_PROJECTILES; i++) if (game.projectiles[i].active) { const float s = speed_of(&game.projectiles[i]); if (slow < 0.0f) slow = s; else full = s; }
+    CHECK(slow > 0.5f * 10.0f / 30.0f + 0.5f * 0.02f - 1e-4f && slow < 0.5f * 10.0f / 30.0f + 0.5f * 0.046666667f + 1e-4f, "half power: %f", slow);
+    CHECK(fabsf(full - 10.0f / 30.0f) < 1e-4f, "full power is gameplay_throw_grenade's 10 wu/s: %f", full);
+}
+
 static void projectiles_a10(void) {
     bind_weapon_tables();
     pfixture_t f = { .floor = 1, .floor_z = -0.5f };
@@ -3345,7 +3358,7 @@ int main(int argc, char **argv) {
     vitals(); shooting_and_persistence(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); weapons_on_ground(); seat_aim_clip();
     death_and_ping_tests(); voice_events(); disregard(); blind(); seated(); melee_fan(); perf_fidelity();
     flood_relations(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
-    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_given_back(); projectile_water(); projectiles_a10(); projectiles_bolts(); hitscan_defs(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10(); }
+    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_given_back(); projectile_water(); grenade_power(); projectiles_a10(); projectiles_bolts(); hitscan_defs(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10(); }
     else puts("SKIP projectile tests: no a10 weapons.bin given");
     if (argc > 2 && weapon_defs_load_file(argv[2]) == 0) { projectiles_c40(); seated_gunner(); voice_scream(); headshots_c40(); flood_c40(); flood_permutation(); flood_pops(); flood_contact_strikes(); ping_vs_swing(); }
     else puts("SKIP c40 projectile tests: no c40 weapons.bin given");
