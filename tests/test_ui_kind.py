@@ -78,7 +78,7 @@ class StubTests(unittest.TestCase):
             self.assertTrue(cb.stubbed_for_kind(B.join(("ui", "hud", "bitmaps", "combined", leaf)), cb.KIND_CAMPAIGN), leaf)
             self.assertFalse(cb.stubbed_for_kind(B.join(("ui", "hud", "bitmaps", "combined", leaf)), cb.KIND_MP), leaf)
             self.assertFalse(cb.stubbed_for_kind(B.join(("levels", "a10", "bitmaps", leaf)), cb.KIND_CAMPAIGN), leaf)
-        for leaf in ("hud_ammo_alphas", "hud_counter_numbers", "hud_msg_icons_sm", "hud_unit_backgrounds"):
+        for leaf in ("hud_ammo_alphas", "hud_counter_numbers", "hud_unit_backgrounds"):
             self.assertFalse(cb.stubbed_for_kind(B.join(("ui", "hud", "bitmaps", "combined", leaf)), cb.KIND_CAMPAIGN), leaf)
 
     def test_no_stubbed_sheet_is_ever_uploaded(self):
@@ -96,8 +96,8 @@ class StubTests(unittest.TestCase):
                 if not cb.stubbed_for_kind(name, cb.KIND_CAMPAIGN):
                     continue
                 checked += 1
-                if name.lower().endswith("hud_msg_icons"):
-                    continue   # hudg messaging icons: hud_game_each_texture skips this tag outright (prompts are text)
+                if name.lower().endswith(("hud_msg_icons", "hud_msg_icons_sm")):
+                    continue   # hudg messaging icons: hud_game_each_texture skips this tag outright (prompts are text); the _sm sheet (menu button glyphs, globals goo map2) is in the sprite table, but a size 0 stub is never marked or uploaded (hud_keep_mark)
                 drawn = [k for k in sprites if k not in metered]
                 self.assertEqual(drawn, [], f"{m}: {name} is stubbed but sprites {drawn} would be uploaded")
         if not checked:

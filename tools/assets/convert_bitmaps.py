@@ -163,10 +163,11 @@ def skipped_for_kind(path, kind):
 
 # Sheets the runtime never uploads, only measures (level_hud_size): the meter sheets are flat pips (hud_game.c draw_pips), the two crosshair
 # sheets are traced shapes (SHAPE_TAGS in export_hud_sprites.py), hud_msg_icons is the messaging icon sheet whose prompts are text
-# (hud_game_each_texture skips it). The campaign pak keeps their entry (pixel size w x h, side, format) with no texel data: size 0, 128 KB less
+# (hud_game_each_texture skips it), hud_msg_icons_sm the menus' Xbox button glyph sheet (OpenCE ui_widget.c draw_string_and_hack_in_icons; globals
+# interface bitmaps goo map2; the port's menus and prompts print the button as a letter, hud_game.c draw_runs), listed in the sprite table but never drawn. The campaign pak keeps their entry (pixel size w x h, side, format) with no texel data: size 0, 128 KB less
 # per sheet. level.c texture_for_scope refuses a size 0 entry, so an upload could never draw a stub. tests/test_ui_kind.py proves from the real
 # sprite tables that every sprite of a stubbed sheet is a meter or traced sprite (or the icon sheet). Kind mp keeps the texels.
-STUB_SHEETS = ("hud_unit_meters", "hud_ammo_meters", "hud_reticles", "hud_reticle_warnings", "hud_msg_icons")
+STUB_SHEETS = ("hud_unit_meters", "hud_ammo_meters", "hud_reticles", "hud_reticle_warnings", "hud_msg_icons", "hud_msg_icons_sm")
 
 
 def stubbed_for_kind(path, kind):
