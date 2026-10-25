@@ -5,14 +5,17 @@ This folder is the whole library. It stands alone: no game header, no game data.
 ## Files
 
 - `include/sh4dow_dc.h` is the API. `sh4dow_axes` and `sh4dow_strength` are inline in it.
-- `src/sh4dow_dc.c` is `sh4dow_prepare` and `sh4dow_shade`.
-- `test/shade_test.c` and `example/example.c` run with `make test`. `make dc SH4ZAM=...` builds the Dreamcast library.
-- `README.md` is the explanation. The shipped numbers and what raising them does live there. Do not paste that table into this file.
+- `src/sh4dow_dc.c` is `sh4dow_prepare` and `sh4dow_shade`: the soft limb self-shadow.
+- `src/sh4dow_foot.c` is the foot cones: `sh4dow_foot_place`, `sh4dow_foot_cone`, `sh4dow_foot_range_fade`, the picture and `sh4dow_pick_feet`. It needs no frame and nothing from `sh4dow_dc.c` but the header; link it only when you draw cones.
+- `test/shade_test.c`, `test/foot_test.c`, `example/example.c`, `example/quickstart.c` and `example/feet.c` run with `make test`; `make test-shz SH4ZAM=...` runs the two tests on the SH4ZAM path. `make dc SH4ZAM=...` builds the Dreamcast library from both sources.
+- `README.md` is the explanation. The shipped numbers and what raising them does live there. Do not paste those tables into this file.
 - `LICENSE` is the license.
 
-There is no `.s` file. On the Dreamcast the dots, the cross, the square root, and the smoothstep are inline SH-4 asm inside [SH4ZAM](https://github.com/gyrovorbis/sh4zam) (`FIPR`, `FSRRA`). Compile `sh4dow_dc.c` without `SH4DOW_DC_NO_SH4ZAM` and link SH4ZAM. Keep Falco Girgis's MIT notice with SH4ZAM.
+There is no `.s` file. On the Dreamcast the square roots and the reciprocals are FSRRA inside [SH4ZAM](https://github.com/gyrovorbis/sh4zam) (0.10 or later), and its vector and matrix routines do the dots, the cross and the 3x4 transform. Compile the sources without `SH4DOW_DC_NO_SH4ZAM` and link SH4ZAM. Use SH4ZAM as a library; do not copy its files into this folder. Keep Falco Girgis's MIT notice with SH4ZAM.
 
 `SH4DOW_DC_NO_SH4ZAM` compiles the same steps as plain C for a host tool or a game that does not ship SH4ZAM. That path does not need the SH4ZAM credit.
+
+Units. The soft shadow takes your vertex units. The foot cones' distances are in the original game's world units (1 unit = 3.048 m): `sh4dow_foot_params_scale` carries them to yours. Radii and slopes are ratios.
 
 ## Call order
 
@@ -40,3 +43,11 @@ The Halo hero skeleton uses first-bone 12 for the head, 9 for the neck, 6 for th
 Do not add a shadow-map pass, a modifier volume, a floor blob, or a tint toward another palette. Those are other shadows. This multiply is grey: `rgb *= 1 - dark * strength`, and the darkest column wins.
 
 If the shade points at the light, flip `direction`. If a column is the wrong size, the radius is not in vertex space.
+
+## Foot cones, call order
+
+1. Once per model: `sh4dow_pick_feet` over the bind pose node sphere centres and radii, with your up and left-right axes and the model's height range.
+2. Per character per frame, when `sh4dow_foot_range_fade` is above 0: per foot, `sh4dow_foot_place` from the posed foot sphere (character scale applied to the radius), then set `foot.away` to the light's travel at the foot (straight down when there is no light).
+3. `sh4dow_foot_cone` with the floor plane under the foot (a point and a normal from your collision), `up`, and the character's `forward`. A return of 0 means no quad. Otherwise draw the quad (TL, TR, BL, BR; u across, v along) with `sh4dow_foot_texture565` or `sh4dow_foot_texture`, blended `dst * (1 - src)`, at a grey strength of your darkness x the returned fade x the distance fade.
+
+If a cone points at the light, `away` is the wrong way: it travels from the light toward the foot. If cones vanish, the normal and `up` disagree (a wall) or the heel is more than `fade_height` above the plane. If the cone is the wrong size, the radii are not in the units of `sh4dow_foot_params_scale`.
