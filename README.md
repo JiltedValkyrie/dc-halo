@@ -286,7 +286,15 @@ progress the row says "Quit the campaign first." This build has the arena, the w
   (that wave counts as it stands); a run that never reached wave 1 is not kept. The table is its own VMU file, **HALOFIRE** (292 bytes at most, two blocks), written when
   a run changes it; settings and the campaign save are not touched. With no memory card the page says "No VMU: scores not saved" and the table lasts until you switch off.
 - **End**: clearing wave 10 is **VICTORY**: A goes on (ENDLESS: wave 11 and up, the same rules), B finishes. Dying shows GAME
-  OVER with the wave and the score, then a fresh run starts.
+  OVER with the wave and the score for 2.5 seconds. Both end on the **CARNAGE REPORT** (below); there is no automatic fresh run any more: the report leaves to the
+  FIREFIGHT page.
+- **CARNAGE REPORT**: the end-of-run screen, after GAME OVER or after VICTORY's finish (not after QUIT in the pause menu). It is the menus' own look (the same fonts, grey
+  plates and colours as HIGH SCORES) drawn with flat quads and text only: **no picture, nothing on the disc**. The title says RUN SUMMARY, the arena, the side and VICTORY or
+  GAME OVER, and NEW HIGH SCORE #n when the run made the list. **RESULT**: WAVE (ENDLESS past 10), TIME, SCORE, KILLS. **STYLE**: HEADSHOTS, MELEE KILLS, GRENADE KILLS,
+  MULTIKILLS (chains of two or more kills each within 3 seconds), BEST CHAIN (the longest chain). **AIM**: SHOTS FIRED, SHOTS HIT, ACCURACY (hits over shots, at most 100 %:
+  a shotgun blast can hit more than once), DAMAGE TAKEN (percent of one full health and shield bar; a full bar lost is 100, healing is not subtracted). **WEAPONS**: your top
+  three weapons by kills as flat bars, then your FAVOURITE (the most fired). A or B (Enter or Esc on the keyboard) continues, after half a second so a held button is no press.
+  The original game's counterpart is the multiplayer-only postgame carnage report (place, name, score, kills, assists, deaths); a run here has one life and no assists.
 
 - **PURGATORY**: an arena with no end inside its barrier. The barrier is a circle of **18 wu** (about 55 m, ten seconds of
   running): a blue wall that only shows within 3 wu of it and glows brighter the closer you are; you cannot pass it. The

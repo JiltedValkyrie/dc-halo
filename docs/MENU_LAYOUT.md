@@ -127,3 +127,13 @@ A third row, HIGH SCORES, opens `PAGE_FF_SCORES` (`page_ff_scores`): the list wi
 Host tests: `tests/menu_widgets_test.c` (tab window, scrollbar geometry and hit tests, chevrons, help strip bounds, wrap), `tests/font_test.c`
 (scaled text), `tests/menu_draw_test.c` (every page's draws stay inside 640x480, text inside its column, the card never overlaps the list or strip);
 menu, controls and settings suites unchanged. Dev image boot and the visual judgement belong to the user; no emulator boot by an agent.
+
+## FIREFIGHT CARNAGE REPORT (2026-10-24)
+
+The end-of-run screen of FIREFIGHT (`src/firefight_report.h ffrep_draw`, host tested by `tests/firefight_report_test.c` with the real fonts; hooks in `level.c firefight_hud` and `firefight_tick`). Not a menu page: it
+is drawn in the level over the frozen arena through the HUD sink (`gallery_mw`, `menu_sink_hud.c`), with the menus' widgets (`mw_card`, `mw_text_fit`, `mw_help_strip`) and palette, so it looks like
+HIGH SCORES. 640 x 480: a full scrim, the header CARNAGE REPORT (INTERSTATE at 150 %, the accent rule), a line RUN SUMMARY / arena / side / VICTORY or GAME OVER, NEW HIGH SCORE #n at the right when the
+run ranked; two cards (x 40..312 and 328..600, y 164..400): left RESULT (WAVE, TIME, SCORE, KILLS) and STYLE (HEADSHOTS, MELEE KILLS, GRENADE KILLS, MULTIKILLS, BEST CHAIN), right AIM (SHOTS FIRED, SHOTS HIT,
+ACCURACY, DAMAGE TAKEN) and WEAPONS (the top three by kills as flat bars, then FAVOURITE); rows are 17 px, the label left, the value right, every text through `mw_text_fit`. Footer: A CONTINUE and B CONTINUE
+(key plates under KEYBOARD + MOUSE). No bitmap, no texture, no VRAM, nothing on the disc. The test draws the worst case numbers, both outcomes, an empty run and a run with no weapon kill, and checks that no text
+leaves its card and none is cut with "...".

@@ -150,3 +150,21 @@ page; `menu_draw_test.c` the page in every state). Boot checklist for B: the FIG
 `wave 1 begins at 30 s`, `wave N end (...)`, `RUN OVER`; the clock then wave 1 enemies arriving at the rim and rushing; kills dropping weapons that can be taken (and +1 style looted);
 the callouts; at most 12 alive and the frame rate at wave 5 to 10 with 12 alive (the unmeasured cost); the ring full again each wave; the death screen then a fresh run; victory at wave 10
 (A goes on, B leaves).
+
+## Carnage report (2026-10-24, coded and host tested, not booted)
+
+**What OpenCE does (read).** `source/game/game_engine.c:2671 game_engine_post_rasterize_post_game` is the multiplayer postgame screen: the hud globals tag's `carnage_report_bitmap` (`source/interface/hud_definitions.h:147`,
+`ui\shell\bitmaps\postgame_carnage_report`, `port/assets/titles/titles.json`: 1024 x 512 DXT5, a panel with the title POSTGAME CARNAGE REPORT) stretched over 640 x 480 (:2710-2731); text in the hud globals'
+single player font (:2696) in the colours of `get_postgame_hilite_colors` (:4112: winner 0.459 / 0.729 / 1.0, the local player's row 1 / 1 / 0, the hilite = the menus' selected colour); six tab stops 50, 125, 250, 350, 410,
+500 (:2689-2694), a header row on line 7 (the strings 0x43-0x47 of `ui\multiplayer_game_text` and the game type's score name, :2778-2822), then up to 12 ranked players from line 8 (`select_players_to_display`, :2824): place
+(`get_place_string` :1036), name, score, `statistics.kills[0]`, `assists[0]`, `deaths` (:2864-2904), the best of a column in the hilite colour (`postgame_statistic_get_rating`); two team rows on lines 4-5 in a team game
+(:2733-2776); the prompt at y 410 fades in with `postgame_progress` (:2908-2960). `struct player_statistics` (`source/game/game.h:99-115`) also keeps kills_in_a_row, multiple_kills, shots_fired, shots_hit, suicides, seconds_online;
+the first two are zeroed at a death (`game_statistics.c:132-134`) and drive the kill messages (`game_engine.c:5182-5196`). Not read: the text of the string list, the bitmap's pixels, the postgame state machine near :4860. OpenCE
+has no single player report and no medals.
+**What this port does (DEPARTURE).** The same idea for a run: `src/firefight_report.h` draws it with flat quads and the menus' text, no bitmap (the campaign's carnage bitmaps stay dropped; zero texture KB). Rows and counters:
+README "FIREFIGHT" > CARNAGE REPORT. Counters added to level.c: headshots, melee, grenade and airborne kills, multikills and the best chain in `firefight_kill` (`ffrep_on_kill`, from the flags the director already computes);
+SHOTS HIT from `GP_EVENT_ACTOR_HURT` with the player as the source (gameplay.c `emit_hurt` target[2]) plus the killing blow (HYPOTHESIS: one hit per damaged actor, so a blast through several enemies counts several: ACCURACY is
+capped at 100 %); DAMAGE TAKEN from the drops of (health + shield) / 2 each tick; the rank of the run from `firefight_record_run`. Kills, the shots and the kills per weapon, the score, the wave and the time are c5's existing counters.
+Flow: death -> GAME OVER for 2.5 s -> the report; VICTORY then B (FINISH) -> the run is recorded -> the report; A or B (Enter, Esc) after half a second sets `ff.leave`, `level_firefight` returns, main.c shows the FIREFIGHT page. A death no longer
+starts a fresh run by itself (the campaign's death clock is skipped in FIREFIGHT: `if(!firefight_mode && death_timer_expired(...))`). Boot checks: the report after a death and after a finish, the numbers against the HUD (kills, score),
+SHOTS HIT and ACCURACY plausibility with the pistol, assault rifle and shotgun, DAMAGE TAKEN after a known hit, the NEW HIGH SCORE marker, A and B both leaving to the FIREFIGHT page, the pause menu QUIT unchanged.
