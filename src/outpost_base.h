@@ -103,6 +103,15 @@ static inline oba_range_t obase_range(const uint8_t levels[OBA_FACILITIES]) {
     return r;
 }
 
+/* where target k stands, decimetres from the player's start (x, y): rings of 8, 12, 16 and 20 wu, 1.885 rad (108 degrees) a turn: every two at least 7 wu apart;
+ * a walking target paces OBA_RANGE_LANE_DM either side of it, across the line from the player */
+#define OBA_RANGE_MAX 14
+#define OBA_RANGE_LANE_DM 30
+#define OBA_RANGE_RESPAWN_S 3          /* a target that went down stands again this many seconds later */
+static const int16_t oba_range_spots[OBA_RANGE_MAX][2] = {
+    { 80, 0 }, { -37, 114 }, { -129, -94 }, { 162, -118 }, { 25, 76 }, { -120, 0 }, { 49, -152 }, { 162, 118 }, { -65, 47 }, { -37, -114 }, { 160, 0 }, { -62, 190 }, { -65, -47 }, { 97, -70 },
+};
+
 /* ---- SUPPLY a run earns (plan 3.6 / 3.7): score / 100, +10 for the wave 10 clear, +2 a medal, +25 the first time this contract is cleared. Placeholders
  * until real HALOFIRE scores tune them; the BALANCE and EARNED both take it (outpost_save.h ops_add_supply, ops_add_earned). ---- */
 static inline uint32_t obase_run_supply(uint32_t score, int won, unsigned medals, int first_clear) {

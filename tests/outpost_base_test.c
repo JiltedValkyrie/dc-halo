@@ -82,6 +82,17 @@ int main(void) {
         CHECK(r.open == (l >= 1) && r.targets == tg[l] && r.walking == wk[l] && r.test_drive == (l == 3), "RANGE %u: %u targets, %u walking (got %u %u)", l, tg[l], wk[l], r.targets, r.walking);
     }
 
+    /* the range's spots: 8 to 20 wu out, none closer than 3 wu to another; every other one paces, enough odd slots for the walkers at every level */
+    for (unsigned i = 0; i < OBA_RANGE_MAX; i++) {
+        const long x = oba_range_spots[i][0], y = oba_range_spots[i][1], r2 = x * x + y * y;
+        CHECK(r2 >= 79L * 79L && r2 <= 201L * 201L, "spot %u at %ld dm", i, r2);
+        for (unsigned j = 0; j < i; j++) {
+            const long dx = x - oba_range_spots[j][0], dy = y - oba_range_spots[j][1];
+            CHECK(dx * dx + dy * dy >= 30L * 30L, "spots %u and %u 3 wu apart", i, j);
+        }
+    }
+    for (unsigned l = 0; l <= 3; l++) { m[OBA_RANGE] = (uint8_t)l; const oba_range_t r = obase_range(m); CHECK(r.targets <= OBA_RANGE_MAX && r.walking <= r.targets / 2u, "RANGE %u: room for %u walkers", l, r.walking); }
+
     /* SUPPLY a run earns */
     CHECK(obase_run_supply(0, 0, 0, 0) == 0 && obase_run_supply(12345, 0, 0, 0) == 123, "score / 100");
     CHECK(obase_run_supply(12345, 1, 3, 1) == 123 + 10 + 6 + 25, "+10 the clear, +2 a medal, +25 the first clear");
