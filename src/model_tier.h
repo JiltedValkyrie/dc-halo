@@ -120,9 +120,14 @@ static inline unsigned model_tier_cinematic(const model_tier_t *t, unsigned sett
  * draws the seated or dead unit at the slot its projected size picks (models.c:1046-1050); here a seated Chief is drawn on top of the vehicle he
  * rides (the a30 Warthog scene's triangle gate, test_vehicle_draw) and a death body under the dead camera, both SH4 vertex cost the player
  * rarely sees up close. */
-static inline unsigned model_tier_rider(unsigned tier, int seated_or_dead, int cinematic) {
+static inline unsigned model_tier_rider(unsigned tier, int seated_or_dead, int cinematic) {   /* also FIREFIGHT's Chief bots (level.c: placement_t.bot, her rule 2026-10-25: bots are always low) */
     return seated_or_dead && !cinematic ? MODEL_TIER_PERFORMANCE : tier;
 }
+
+/* FIREFIGHT's Chief bots (her rule 2026-10-25): drawn at Halo's low near tier (model_tier_rider) and NEVER on the far mesh (the far LOD is OpenCE's switch below far_pixels, models.c:1046-1051; a
+ * low projected size is not a reason here: the third person camera is close to them and the far models' arms break up close). model_tier_far's answer for a bot is always 0. level.c draw_models
+ * keeps the line `!pl->vehicle && !pl->bot && (...)`; tests/model_tier_test.c checks the rule from 0.5 to 40 wu. */
+static inline int model_tier_bot_far(int bot, int far) { return bot ? 0 : far; }
 
 /* Character tier side paks (tools/assets/convert_models.py CHARACTER_TIERS, user rulings 2026-10-22): a non-hero character with hand cuts of
  * Halo's low, medium and high slots is three whole blobs without a tier table; models.pak holds the Performance one (the low cut), models_b.pak

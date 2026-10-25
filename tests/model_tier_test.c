@@ -49,6 +49,21 @@ int main(void) {
     CHECK(model_tier_rider(MODEL_TIER_BALANCED, 1, 0) == MODEL_TIER_PERFORMANCE);
     CHECK(model_tier_rider(MODEL_TIER_FIDELITY, 1, 1) == MODEL_TIER_FIDELITY);
     CHECK(model_tier_rider(MODEL_TIER_FIDELITY, 0, 0) == MODEL_TIER_FIDELITY);
+    for (unsigned t = MODEL_TIER_PERFORMANCE; t <= MODEL_TIER_XTREME; t++) CHECK(model_tier_rider(t, 1, 0) == MODEL_TIER_PERFORMANCE);   /* a FIREFIGHT Chief bot (seated_or_dead argument true): low at every OBJECT DETAIL */
+    for (unsigned t = MODEL_TIER_PERFORMANCE; t <= MODEL_TIER_XTREME; t++) CHECK(model_tier_rider(t, 0, 0) == t);              /* the player's own body keeps its tier */
+    {   /* the Chief bots never take the far mesh: a Chief-like table (far below 60 px, radius 0.5 wu) at 0.5 .. 40 wu; the plain rule goes far at distance, the bot rule never */
+        uint8_t blob[200] = { 0 };
+        model_tier_t t = { blob, 3, 60.0f, 0.5f, { 0.0f, 0.0f, 0.0f } };
+        int far_somewhere = 0;
+        for (float depth = 0.5f; depth <= 40.0f; depth += 0.5f) {
+            const int plain = model_tier_far(&t, 320.0f, 1.0f, depth, 0);
+            far_somewhere |= plain;
+            CHECK(model_tier_bot_far(1, plain) == 0);
+            CHECK(model_tier_bot_far(0, plain) == plain);
+            CHECK(model_tier_rider(MODEL_TIER_XTREME, 1, 0) == MODEL_TIER_PERFORMANCE);
+        }
+        CHECK(far_somewhere);   /* the table does go far at distance: the test has teeth */
+    }
 
     /* Chief table (Halo LODs, three per row): far_pixels 50, radius 0.45, one permutation: balanced 2, fidelity 3, xtreme 4 */
     memset(blob, 0, sizeof(blob));
