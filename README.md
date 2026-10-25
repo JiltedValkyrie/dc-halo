@@ -259,7 +259,7 @@ Firefight). It is its own mode: no campaign map, no save is read or written, no 
 progress the row is not listed. This build has the arena, the waves and the high score table.
 
 - **ARENA**: PURGATORY (the arena below) or **TERMINUS**, a second, tighter arena (departure, not in Halo): the barrier 14 wu out (PURGATORY 18), enemies appear 11 wu out, the weapon ring 4 wu
-  from the start, a dark slate floor fading to black, a red-violet barrier glow, darker props with more pillars and walls than crates. Same 24-prop cap, same waves and scoring; both discs offer both.
+  from the start, a dark slate floor fading to black, a red-violet barrier glow. Fewer props (the same models), the same waves and scoring; both discs offer both.
   **Half gravity**: the gravity is halved for you, the enemies, bullets with drop, grenades, shell casings, sparks and dust (Halo has one fixed gravity; this is a departure): you jump twice as high and stay
   up twice as long (about 0.6 wu, 1.7 s against 0.3 wu, 0.9 s), grenades throw twice as far, falls are gentler.
   **MAYHEM**: from wave 10 on (TERMINUS only) the wave goes wild: **48 enemies** instead of 36, one every 0.4 s in bursts of three, up to **16 alive** (12 in every other wave); about a fifth of them are
@@ -315,9 +315,12 @@ progress the row is not listed. This build has the arena, the waves and the high
   running): a blue wall that only shows within 3 wu of it and glows brighter the closer you are; you cannot pass it. The
   floor is a steel plate taken from the map that hosts the mode (one tiling picture of that map's own level: the Maw's "lt steel", the Silent Cartographer's "metal plate floor"; one repeat
   every 3 wu; a plain colour if the map lacks it); the sky is the sky of the map that hosts the mode (the Maw's or the Silent Cartographer's).
-- **Props**: up to **24** props stand within 9 wu of you (the nearest 12 are the host map's own scenery models, the rest flat boxes: on the Maw its small and large barricades, on the Silent Cartographer its storage crate, tree stump, fallen trunk and boulder, at most about 4,300 and 2,500 triangles) and are made again from a random
-  **seed** (printed on the serial log, `FIREFIGHT PURGATORY seed`) as you run, so a seed always builds the same arena. None
-  stand within 3 wu of the start. They are flat grey boxes: no texture memory.
+- **Props**: every prop is a real model of the host map, none is a flat box, and every one is solid. About **30** stand in the PURGATORY arena (about 17 in TERMINUS), made from a random **seed** (printed on the serial log,
+  `FIREFIGHT PURGATORY seed`), so a seed always builds the same arena; none stands within 3 wu of the start or on a pickup, none overlaps another, and a prop can be turned any way. Nine kinds on the Maw (the Pillar of Autumn's
+  small and large barricades, the barricade with a visor and with a gap, an oxy tank, two computer banks, a gun rack and a field generator) and ten on the Silent Cartographer (a storage crate, two fallen trunks, two stumps,
+  three boulders, an uplink and a field generator); the field generator and the uplink (about 1,000 triangles) are at most 2 in an arena. The nearest props are drawn and solid, up to **3,000 triangles** of them
+  (at most 28), nearest first, with margin so a prop does not appear and vanish as you walk; everything within 4 wu of you is always there. You cannot walk, jump or shoot through one; a bullet meets the model's own collision shape (it passes through
+  the gap of the barricade with a gap), a body meets the model's bounding box.
 - **Ammo**: generous on purpose. You start with the pistol and the assault rifle, both full (pistol 12 + 108, rifle 60 + 540) and two frag grenades. A weapon lying on the floor carries a FULL reserve (the weapon's maximum: pistol 120, assault rifle 600, shotgun 60, rocket launcher 8, needler 80;
   the plasma weapons are batteries), an outer ring of **ammo boxes** gives half the maximum each (pistol 60, rifle 300, shotgun 30, rocket 4, needler 40), and the whole ring is put out again at the start of every wave. A weapon an enemy drops is full:
   its whole magazine and half its maximum in reserve (a battery weapon is fresh).

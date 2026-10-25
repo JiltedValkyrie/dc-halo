@@ -7,7 +7,15 @@
 static int failures, checks;
 #define CHECK(c, ...) do { checks++; if (!(c)) { failures++; printf("FAIL %d: ", __LINE__); printf(__VA_ARGS__); puts(""); } } while (0)
 
-static void world_for(ff_world_t *w, int arena, uint32_t seed) { memset(w, 0, sizeof(*w)); w->arena = &ff_arenas[arena]; w->seed = seed; }
+/* a world with the kinds of a host (sizes of the d40 barricades, the oxy tank, the field generator) and every prop placed */
+static void world_for(ff_world_t *w, int arena, uint32_t seed) {
+    memset(w, 0, sizeof(*w)); w->arena = &ff_arenas[arena]; w->seed = seed;
+    w->kind[1] = (ff_kind_t){ 1, 0, 30, 216, 0.30f, 0.28f, 0.88f, 0, 0, 0 };
+    w->kind[2] = (ff_kind_t){ 1, 0, 22, 356, 0.62f, 0.63f, 0.87f, 0, 0, 0 };
+    w->kind[3] = (ff_kind_t){ 1, 0, 14, 335, 0.51f, 0.51f, 0.83f, 0, 0, 0 };
+    w->kind[4] = (ff_kind_t){ 1, 1, 4, 1004, 0.40f, 0.16f, 0.83f, 0, 0, 0 };
+    ff_props_place(w);
+}
 
 int main(void) {
     ff_world_t w;
@@ -25,11 +33,11 @@ int main(void) {
             CHECK(r < ff_arenas[arena].radius - 2.0f, "inside the barrier (r %f of %f)", r, ff_arenas[arena].radius);
             CHECK(r >= FFVH_PLAYER_WU * 0.5f, "away from the player at the centre (%f)", r);
             CHECK(ffvh_spot_clear(&w, p[0], p[1], FFVH_CLEAR_WU), "clear of the props");
-            /* the same grid the live set streams: no live prop near it wherever the player stands */
-            ff_props_build(&w, p[0], p[1]);
+            /* every placed prop: none near it, wherever the player stands */
+            CHECK(w.count > 3, "props were placed (%u)", w.count);
             for (unsigned i = 0; i < w.count; i++) {
                 const float d = shz_sqrtf(shz_vec2_distance_sqr(shz_vec2_init(w.prop[i].x, w.prop[i].y), shz_vec2_init(p[0], p[1])));
-                CHECK(d >= FFVH_CLEAR_WU, "a live prop %f wu from the spawn", d);
+                CHECK(d >= FFVH_CLEAR_WU, "a prop %f wu from the spawn", d);
             }
             const float fx = shz_cosf(p[2]), fy = shz_sinf(p[2]);
             CHECK(fx * -p[0] + fy * -p[1] > 0.9f * r, "it faces the centre");
