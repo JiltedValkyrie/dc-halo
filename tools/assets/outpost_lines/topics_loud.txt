@@ -1,0 +1,78 @@
+# OUTPOST lines: the shared TALK-page topics in the LOUD voice (booming, boastful, big-hearted). Used by every bot of this voice that has no line of its own for the topic.
+# Format and rules: tools/assets/outpost_lines.py. Halo: DCE DEPARTURE, not OpenCE. Original text.
+@owner voice:LOUD
+
+GREETING 2 | There's my favourite, %T!
+GREETING 2 | HEY! Pull up a crate!
+GREETING 4 | %T! Come here, you!
+GREETING 4 | Best part of my day!
+HOW_ARE_YOU | LOUD! Always! You?
+HOW_ARE_YOU | Great! Ask me again!
+HOW_ARE_YOU | Never better!
+HOW_ARE_YOU 3 | Better now you're here!
+YOU | You're %T! The new one!
+YOU | %T! Remember the name!
+YOU 1 | From %H! Nice!
+YOU 2 | Before this: %J! Solid!
+YOU 2 | From %S! I can tell!
+YOU 2 fact=WHY_CHIEF | You served beside the Chief?!
+YOU 2 fact=WHY_STORY | You heard the story too!
+YOU 3 fact=LOSS_REAL | You lost %L. I'm sorry, pal.
+YOU 3 fact=SHARED_INTEREST | We like the same stuff! Ha!
+YOU 4 | I'd follow you anywhere. LOUDLY.
+PLATOON | The best crew in the debris!
+PLATOON | We're loud, we're lucky, we win!
+PLATOON 2 | Good folks! Wonderful folks!
+PLATOON 3 | I'd die for this lot. Hear me?
+LAST_MISSION fact=LAST_WIN | We took %M! BOOM!
+LAST_MISSION fact=LAST_WIN | %M! We owned it!
+LAST_MISSION fact=LAST_LOSS | Lost %M. Next time, louder!
+LAST_MISSION fact=LAST_LOSS | %M beat us. Rematch!
+LAST_MISSION fact=LAST_NONE | No mission yet! Let's GO!
+LAST_MISSION fact=SIDE_FLOOD | The Flood! Disgusting! Great!
+LAST_MISSION fact=SIDE_COVENANT | Remnants! They fight dirty!
+LAST_MISSION fact=SIDE_FORERUNNER | Sentinels! They float! Weird!
+MAP_HISTORY | A dead platform. We woke it up!
+MAP_HISTORY | Old debris! Lots of echoes!
+MAP_HISTORY fact=ARENA0 | Landfall! Hot drop! Love it!
+MAP_HISTORY fact=ARENA1 | The Salt Pan! Wide open! Loud!
+MAP_HISTORY fact=ARENA2 | Kestrel Yard! Walls! Echoes!
+MAP_HISTORY fact=ARENA3 | Varga Ring! Pipes! BANG!
+MAP_HISTORY fact=ARENA4 | Low Cairn! Rocks! Echoes!
+MAP_HISTORY fact=ARENA5 | The Dead Light! Dark! Spooky!
+MAP_HISTORY fact=ARENA6 | Purgatory! Nobody likes it!
+MAP_HISTORY fact=ARENA7 | Terminus! The big finish!
+HELP | Ask about me! Or the others!
+HELP | Ask about a mission, or a gun!
+JOKE | Why's a grenade shy? It pops!
+JOKE | A turret's favourite song? BOOM.
+JOKE 2 | Two marines, one crate. Guess who.
+MUSIC | LOUD music! Obviously!
+MUSIC | Anything with a drum!
+MUSIC 2 | I sing in the shower. Everyone hears.
+GOODBYE | See you out there!
+GOODBYE | Don't be a stranger!
+GOODBYE 2 | Stay loud, %T!
+SMALL_TALK | Nice day for a ruckus!
+SMALL_TALK | Who ate my biscuits?
+SMALL_TALK 2 | I love weather that rattles.
+LIKE_X fact=SHARED_INTEREST | %I?! My favourite thing!
+LIKE_X fact=SHARED_INTEREST | YES! %I! Talk to me!
+LIKE_X not=SHARED_INTEREST | %I? Meh! Convince me!
+LIKE_X not=SHARED_INTEREST | Not mine! Try me anyway!
+ABOUT_BOT rel=NEUTRAL | %B? Haven't met them properly!
+ABOUT_BOT rel=NEUTRAL | %B's around! That's all I know!
+ABOUT_BOT rel=FRIEND | %B! Best friend! Tell 'em!
+ABOUT_BOT rel=FRIEND | I'd follow %B anywhere!
+ABOUT_BOT rel=RIVAL | %B?! My rival! I'll win!
+ABOUT_BOT rel=RIVAL | %B thinks they're louder. Ha!
+ABOUT_BOT rel=MENTOR | I train %B! They're loud now!
+ABOUT_BOT rel=MENTOR | %B listens! I'm proud!
+ABOUT_BOT rel=STUDENT | %B taught me! I owe them!
+ABOUT_BOT rel=STUDENT | Everything I know? %B!
+ABOUT_BOT rel=KIN | %B's family! Don't touch!
+ABOUT_BOT rel=KIN | %B is my kid brother. Sort of!
+ABOUT_BOT rel=ESTRANGED | %B and I... don't speak.
+ABOUT_BOT rel=ESTRANGED | Ask something else about %B.
+FLIRT | Ha! Behave, %T!
+FLIRT | Not now! I'm loud, not smooth!

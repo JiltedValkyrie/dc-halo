@@ -1,0 +1,78 @@
+# OUTPOST lines: the shared TALK-page topics in the GENTLE voice (warm, careful, apologetic). Used by every bot of this voice that has no line of its own for the topic.
+# Format and rules: tools/assets/outpost_lines.py. Halo: DCE DEPARTURE, not OpenCE. Original text.
+@owner voice:GENTLE
+
+GREETING 2 | Oh, hello, %T! Lovely.
+GREETING 2 | Hi! I was hoping you'd come.
+GREETING 4 | There you are! I missed you.
+GREETING 4 | %T! Come in, sit down.
+HOW_ARE_YOU | I'm alright, thank you. You?
+HOW_ARE_YOU | Fine. A bit nervous. Always.
+HOW_ARE_YOU | Good! Mostly. Thanks for asking.
+HOW_ARE_YOU 3 | Better for you asking.
+YOU | You're %T. I'm glad to know you.
+YOU | %T. I'd like to know more.
+YOU 1 | From %H. How lovely.
+YOU 2 | Before this: %J. How nice.
+YOU 2 | From %S. I can tell.
+YOU 2 fact=WHY_CHIEF | You served beside the Chief? Oh.
+YOU 2 fact=WHY_STORY | You heard the story too. Me too.
+YOU 3 fact=LOSS_REAL | You lost %L. I'm so sorry.
+YOU 3 fact=SHARED_INTEREST | We like some of the same things!
+YOU 4 | You're someone I can trust.
+PLATOON | They're good people. Kind ones.
+PLATOON | We look after each other.
+PLATOON 2 | They've been so welcoming.
+PLATOON 3 | I'd do anything for them.
+LAST_MISSION fact=LAST_WIN | We held %M! Well done!
+LAST_MISSION fact=LAST_WIN | %M was ours. I'm so glad.
+LAST_MISSION fact=LAST_LOSS | We lost %M. I'm sorry.
+LAST_MISSION fact=LAST_LOSS | %M was hard. Next time.
+LAST_MISSION fact=LAST_NONE | No mission yet. Oh, good.
+LAST_MISSION fact=SIDE_FLOOD | The Flood. Oh, I hate them.
+LAST_MISSION fact=SIDE_COVENANT | Remnants. Frightening, but human.
+LAST_MISSION fact=SIDE_FORERUNNER | Sentinels. So strange. So quiet.
+MAP_HISTORY | An old platform. It has a past.
+MAP_HISTORY | Debris, mostly. Sad, really.
+MAP_HISTORY fact=ARENA0 | Landfall. Hot and dusty, sorry.
+MAP_HISTORY fact=ARENA1 | The Salt Pan. Open, windy.
+MAP_HISTORY fact=ARENA2 | Kestrel Yard. Old ships' bones.
+MAP_HISTORY fact=ARENA3 | Varga Ring. Noisy, all pipes.
+MAP_HISTORY fact=ARENA4 | Low Cairn. A mining town.
+MAP_HISTORY fact=ARENA5 | The Dead Light. I dislike it.
+MAP_HISTORY fact=ARENA6 | Purgatory. Please be careful.
+MAP_HISTORY fact=ARENA7 | Terminus. The last place.
+HELP | You can ask me about myself.
+HELP | Or a place. Or a friend of mine.
+JOKE | What do medics say? Ouch. Sorry!
+JOKE | I know a joke. I forgot it. Sorry.
+JOKE 2 | Why don't we trust stairs? Up to it.
+MUSIC | Soft songs. Lullabies, even.
+MUSIC | I hum while I work.
+MUSIC 2 | I know one song by heart.
+GOODBYE | Take care! Be safe!
+GOODBYE | Goodbye. Come back soon.
+GOODBYE 2 | Please be careful, %T.
+SMALL_TALK | Lovely day. I think.
+SMALL_TALK | Have you eaten?
+SMALL_TALK 2 | I always feel better after tea.
+LIKE_X fact=SHARED_INTEREST | Oh, %I! I love it.
+LIKE_X fact=SHARED_INTEREST | You like %I too? Lovely.
+LIKE_X not=SHARED_INTEREST | %I? Not sure. Tell me.
+LIKE_X not=SHARED_INTEREST | I haven't tried. Is it nice?
+ABOUT_BOT rel=NEUTRAL | %B? I don't know them well.
+ABOUT_BOT rel=NEUTRAL | %B seems nice. I think.
+ABOUT_BOT rel=FRIEND | %B is a dear friend.
+ABOUT_BOT rel=FRIEND | I'd do anything for %B.
+ABOUT_BOT rel=RIVAL | %B and I... compete. Politely.
+ABOUT_BOT rel=RIVAL | %B pushes me. I'm grateful.
+ABOUT_BOT rel=MENTOR | I look after %B. They're sweet.
+ABOUT_BOT rel=MENTOR | %B is learning so fast.
+ABOUT_BOT rel=STUDENT | %B taught me so much.
+ABOUT_BOT rel=STUDENT | I'd be lost without %B.
+ABOUT_BOT rel=KIN | %B is family to me.
+ABOUT_BOT rel=KIN | %B is like a sibling. Truly.
+ABOUT_BOT rel=ESTRANGED | %B and I... we don't talk.
+ABOUT_BOT rel=ESTRANGED | I'd rather not say about %B.
+FLIRT | Oh! That's... I'm flattered, %T.
+FLIRT | Oh my. Um. Thank you. Sorry.
