@@ -19,6 +19,7 @@
 #include "firefight_mix.h"      /* FIREFIGHT's wave composer: each unit's kind and weapon by the wave (the director keeps the count and the timing) */      /* the player's grenade throw: wind-up, the hand at frame 2, the release at the clip's key frame (OpenCE units.c) */       /* FIREFIGHT's third person: the camera spring, the aim through the reticle, the legs */
 #include "outpost_intro.h"   /* the OUTPOST opening and its reader (level_outpost_intro) */
 #include "firefight_tags.h"   /* name tags and typing dots over the allies (firefight_tags_draw) */
+#include "firefight_hits.h"   /* hit direction arrows (firefight_hits_draw) */
 #include "firefight_chat.h"     /* ... its CHAT LOG tab (83's chat lines) */
 #include "firefight_allies.h"   /* ... its WAVE tab (the bots and their states) */
 #include "vmu_bio.h"
@@ -815,6 +816,7 @@ static struct {
     uint8_t report_a, report_b, pool_valid;   /* the buttons held when it opened (a held one is no press) */
     uint8_t retry, gameover_buttons;          /* the death report has RETRY / MAIN MENU buttons (ff_gameover); retry: RETRY was chosen, level_view ends the run with status 5 (a fresh run) */
     ffc_t chat;                               /* the bots' chat (firefight_chat.h, 83): lines, typing, wheel, the orders d2's bots read; ffc_init at the run's first tick (firefight_allies_start) */
+    fhit_t hits;                              /* the hit direction arrows (src/firefight_hits.h, Halo: DCE DEPARTURE from OpenCE's four fixed arrows) */
     float chat_pos[2]; unsigned chat_shots; uint8_t chat_low, chat_dry;   /* what firefight_tick compared last tick: the player's place, the shots, low health and no ammo edges */
 } ff;
 /* The score of the wave in progress that is not in ff.score yet: 0 once firefight_wave_end has closed it (BREAK, FINISH). */
@@ -13726,7 +13728,7 @@ static void draw_weapon_effects(void) {
         f.unit_count = GP_MAX_ACTORS; f.unit_pos = unit_pos; f.unit_flags = unit_flag;
         if (gameplay.player.hit_serial != last_hit_serial) {   /* player_effects.c:1282: the damage arrows */
             last_hit_serial = gameplay.player.hit_serial;
-            hud_game_hit(f.ticks, gameplay.player.hit_source, cam, right_axis, fwd_axis, up_axis);
+            if (!firefight_mode) hud_game_hit(f.ticks, gameplay.player.hit_source, cam, right_axis, fwd_axis, up_axis);   /* OUTPOST FIREFIGHT draws its own (firefight_hits_draw): never two sets */
         }
         /* hud_update_nav_point_local_player (hud_nav_points.c:975): flag nav points to the cutscene flag position plus the script's z
          * offset; hud_get_nav_point_render_type (:639) is occluded when a line-of-sight test from the head hits anything. The hit test
@@ -15076,6 +15078,34 @@ static void firefight_tags_draw(void) {
     fft_draw(gallery_mw(), allies, tags, count);
 }
 
+/* HIT DIRECTION (src/firefight_hits.h): one red arrow per source direction at its true bearing round the screen edge, in the render camera's frame (the third person camera in third person), 1.5 s.
+ * OpenCE's own damage arrows (interface/hud_unit.c:614, fixed top / left / bottom / right, one second) are not drawn in this mode. Flat triangles in the HUD's layout space, a dark outline under each. */
+static void ff_tri(const float x[3], const float y[3], uint32_t argb) {
+    pvr_vertex_t v = { 0 };
+    v.argb = argb;
+    v.z = 1000.0f;
+    pvr_prim(&flat_header, sizeof(flat_header));
+    for (int i = 0; i < 4; i++) {   /* a triangle as a strip: the last vertex twice */
+        const int k = i < 3 ? i : 2;
+        v.flags = i == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+        v.x = (320.0f + (x[k] - 320.0f) * xsq) * hud_scale_x + hud_off;
+        v.y = y[k] * hud_scale;
+        pvr_prim(&v, sizeof(v));
+    }
+}
+static void firefight_hits_draw(void) {
+    if (gameplay.player.dead) return;
+    fhit_arrow_t a[FHIT_MAX];
+    const int n = fhit_arrows(&ff.hits, cam, right_axis, fwd_axis, a);
+    for (int i = 0; i < n; i++) {
+        float x[3], y[3];
+        fhit_triangle(&a[i], 3.0f, x, y);
+        ff_tri(x, y, fhit_argb(0xff000000u, a[i].alpha * 0.6f));   /* the outline */
+        fhit_triangle(&a[i], 0.0f, x, y);
+        ff_tri(x, y, fhit_argb(FHIT_RED, a[i].alpha));
+    }
+}
+
 static void firefight_hud(void) {
     if (!firefight_mode || !hud_text_ready()) return;
     if (ff.report_on) {   /* the CARNAGE REPORT replaces the rest of the screen: flat quads and the menus' text, no bitmap */
@@ -15083,6 +15113,7 @@ static void firefight_hud(void) {
         if (ff.gameover_buttons) ffgo_draw(gallery_mw(), &ff_gameover);
         return;
     }
+    firefight_hits_draw();   /* where the shots come from */
     firefight_tags_draw();   /* name tags and typing dots over the allies */
     ffc_draw(gallery_mw(), &ff.chat, ff_chat_hint());   /* the bots' chat: the last lines with their fade, the typing box, the wheel (nothing when it is quiet) */
     char line[96];
@@ -17997,6 +18028,7 @@ static void firefight_tick(float dt, int accept, int back) {
     ff.banner_age += dt;
     if (ff_veh.notice) ff_veh.notice_age += dt;
     if (ff_allies_ready) ffc_tick(&ff.chat, dt);   /* 83: the bots keep talking under the report and the overlay too */
+    fhit_tick(&ff.hits, dt);                        /* the hit arrows age with the run, under the overlay too */
     if (ff.report_on && ff.gameover_buttons) {   /* the death report: RETRY (a fresh run, same side, arena and PLAYERS) or MAIN MENU */
         ff.report_age += dt;
         const int chosen = ffgo_update(&ff_gameover, dt, accept, back, ff_nav);
@@ -18036,7 +18068,7 @@ static void firefight_tick(float dt, int accept, int back) {
         if (shots != ff.chat_shots) ff.chat_dry = (uint8_t)dry;
         ff.chat_shots = shots; ff.chat_pos[0] = gameplay.player_pos[0]; ff.chat_pos[1] = gameplay.player_pos[1];
     }
-    if (gameplay.player.hit_serial != ff.hit_serial) { ff.hit_serial = gameplay.player.hit_serial; ff.wave.damaged = 1; }
+    if (gameplay.player.hit_serial != ff.hit_serial) { ff.hit_serial = gameplay.player.hit_serial; ff.wave.damaged = 1; fhit_add(&ff.hits, gameplay.player.hit_source, gameplay.player_pos); }   /* the arrow: where the shot came from */
     unsigned live = 0;
     for (uint32_t i = 0; i < campaign.spawn_count; i++) if (campaign_spawn_alive(&campaign, i) && !ff_is_bot_id(i)) live++;   /* the bots are not enemies */
     ff.live = live;
@@ -18234,6 +18266,10 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
             if(!t || t->effects[0].fire_sound==WPN_NONE) t=ga->weapon<WPN_TYPES ? weapon_trigger(ga->weapon,0) : NULL;
             if(t && t->effects[0].fire_sound!=WPN_NONE) sound=t->effects[0].fire_sound;
             actor_fire_start(i,&gameplay.actors[i]);
+            if(firefight_mode && !ff_is_bot_id(id)) {   /* OUTPOST FIREFIGHT: a big flash at an enemy's muzzle you can see across the arena (fx_enemy_flash), only within 45 wu of the camera */
+                const float fdx=pos[0]-cam[0],fdy=pos[1]-cam[1];
+                if(fdx*fdx+fdy*fdy<45.0f*45.0f) fx_enemy_flash(&fx_pool,pos,t && !t->hitscan);
+            }
             break;
         }
         sfx_play(sound,100,128);

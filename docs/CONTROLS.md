@@ -123,6 +123,8 @@ Ally chat (OUTPOST FIREFIGHT; README "ALLY CHAT"): Keyboard: T or Enter opens a 
 
 Name tags and typing dots (OUTPOST FIREFIGHT; README "NAME TAGS"): nothing to press. Allies' names float over their heads (up to 30 wu, 7 at most; they show through walls); three dots walk over an ally that is typing or about to answer, and over your own head in third person while your chat line is open. No other button changes.
 
+Hit direction (OUTPOST FIREFIGHT; README "HIT DIRECTION"): nothing to press. A red arrow on the screen edge points the way a shot came from and turns with you for one and a half seconds; enemy guns flash when they fire.
+
 On the VICTORY screen (wave 10 cleared): A goes on into ENDLESS, B finishes. GAME OVER (2.5 s) and a finish both show the CARNAGE REPORT (README "OUTPOST FIREFIGHT"). After a death it has RETRY (a fresh run with the same side, arena and PLAYERS) and MAIN MENU (the OUTPOST FIREFIGHT page): LEFT / RIGHT (or UP / DOWN) choose, A (Enter) selects, B (Esc) is MAIN MENU, all after half a second. After a finish A or B (Enter or Esc) continues, after half a second, to the OUTPOST FIREFIGHT page.
 
 # DISCOGRAPHY controls

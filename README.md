@@ -355,6 +355,10 @@ progress the row is not listed. This build has the arena, the waves and the high
   units, fades out by 30, and is left out when its owner is behind you or off the screen; a downed ally keeps a dim tag, a dead one has none, and your own tag is never shown (in third person it appears only while you
   type). At most 7 tags are drawn, the nearest. Tags are not hidden behind walls. Halo 2 floats names over allies; Halo: CE does not. **TYPING DOTS**: while an ally is typing, or about to answer (its line is queued),
   three dots walk over its tag (one, two, three lit, a step every quarter second) and stop the very frame its line appears or is dropped; over your own head they show while your chat line is open.
+- **HIT DIRECTION**: when something hurts you, a red arrow appears on the screen edge at the direction the shot came from, all the way round (in front, behind, either side), in first and third
+  person, and it turns with you as you turn. One arrow per direction (a second hit from about the same way refreshes it), up to four at once, full for one second and gone by one and a half.
+  Halo: CE has four fixed arrows (top, left, bottom, right, one second) that the campaign keeps; here they are replaced by these. An **ENEMY MUZZLE FLASH** (a big bright flash, about five times the size of yours,
+  orange for bullets and blue for plasma, a tenth of a second) shows at every enemy gun that fires within 45 world units, so you can see who is shooting.
 
 Controls: [CONTROLS.md](docs/CONTROLS.md#outpost-firefight-controls).
 
