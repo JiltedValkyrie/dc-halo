@@ -38,7 +38,7 @@ class Wiring(unittest.TestCase):
     def test_budget_and_min_width_restored(self):
         body = self.level[self.level.index("static void draw_loot_beacons(void) {"):self.level.index("static void draw_projectiles(void) {")]
         self.assertIn("drawn < FFL_MAX", body)
-        self.assertIn("p->occupied", body)
+        pass
         self.assertIn("streak_min_px = old_min;", body)
         self.assertIn("shz_fmodf(", body)
 

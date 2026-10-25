@@ -43,6 +43,7 @@
 #include "matfx.h"
 #include "ff_bullets.h"
 #include "ff_beacon.h"
+#include "ff_sprites.h"
 #include "vehfx.h"
 #include "ambient.h"
 #include "vehsound.h"
@@ -10512,6 +10513,7 @@ static void draw_models(int translucent) {
     for (uint32_t k = 0; k < placement_count; k++) {
         const placement_t *pl = &placements[k];
         if(pl->hidden || pl->absent) continue;
+        if(firefight_mode && (pl->kind == 3 || pl->kind == 4)) continue;   /* the ring's pickups are sprites (ff_draw_loot_sprites) */
         const model_t *m = &models[pl->model];
         int reach_fades = 0;
         if (translucent) (void)object_reach_rule(m, pl, &reach_fades);
@@ -11075,6 +11077,9 @@ static void draw_held_cards(uint32_t argb) {
     held_count = actor_cards;   /* the dropped weapons are captured again next frame */
 }
 
+static void ff_draw_held_sprites(uint32_t n);
+static void ff_draw_loot_sprites(void);
+static void ff_loot_collect(void);
 static void draw_cards(void) {
     frame_cards = 0;
     float b = brightness < 1.0f ? brightness : 1.0f;
@@ -11128,6 +11133,12 @@ static void draw_cards(void) {
         ship_vfog_card = ship_vfog = 0;
         ship_fog_oargb = 0;
     }
+    if (firefight_mode) {   /* Halo: DCE DEPARTURE: FIREFIGHT's loot and held weapons are flat sprites, never a card or a mesh (src/ff_sprites.h); draw_held_cards and capture_held stay as the campaign's */
+        ff_loot_collect();
+        ff_draw_loot_sprites();
+        ff_draw_held_sprites(held_count);
+        return;
+    }
     draw_held_cards(argb);
 }
 
@@ -11141,6 +11152,10 @@ static void draw_cards(void) {
 #define CARD_VRAM_RESERVE_HELD (192u * 1024u)
 #define CARD_VRAM_MAX ((cinema_mode ? 4096u : 2048u) * 1024u)
 static void load_motion_cards(void);
+static int ff_held_weapon_model(uint32_t i) {   /* a weapon's world model (the one an actor holds) */
+    for (unsigned k = 0; k < WPN_TYPES; k++) if (held_models[k] == (int16_t)i) return 1;
+    return 0;
+}
 
 /* Before the scene begins: a lazy clip card (Cortana's) whose clip a placement plays is copied from RAM into the model's one VRAM slot. The
  * render in flight may still read the slot, so it is waited for first (once per clip change, not per frame). */
@@ -11215,6 +11230,7 @@ static void load_cards(void) {
         int pick = -1;
         for (uint32_t i = 0; i < model_count; i++) {
             int requested = model_card_requested(&models[i]);
+            if (firefight_mode && ff_held_weapon_model(i)) continue;   /* Halo: DCE DEPARTURE: FIREFIGHT's held weapons are sprites (ff_draw_held_sprites): no atlas takes the VRAM */
             int held = models[i].held_card && !cinema_mode;   /* a weapon an armed actor holds: drawn only as its card */
             int far = models[i].far_card && !cinema_mode;      /* far scenery: the card stands in past the mesh reach */
             int ship = models[i].enemy_ship && !cinema_mode;   /* an enemy ship's far card (user ruling 2026-10-21) */
@@ -11836,15 +11852,167 @@ static void draw_proj_streak(unsigned sheet, int add, const float head[3], const
 /* FIREFIGHT only (Halo: DCE DEPARTURE, src/ff_beacon.h): a light shaft, a pulsing glow at its base and a spark rising along it on every pickup within FFL_REACH, coloured by kind, so
  * the wave's drops and the wave-end loot are found across the arena. Additive streaks through draw_streak (3 quads a pickup); at most FFL_MAX, only while the frame has
  * vertices to spare. */
+/* ---- FIREFIGHT's loot and held weapons as flat sprites (Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only; src/ff_sprites.h) ----
+ * OpenCE draws a pickup and a weapon in a hand as the item's own model (source/items/items.c item_new; units.c:7639 unit_ready_desired_weapon / objects.c:3969 object_attach_to_marker). The port drew them as cards, or as the mesh
+ * when no atlas was resident (draw_weapon_mesh), and her playtest 2 (build 513) found the ring and the drops heavy and nobody seen holding a gun. Here every one is a flat untextured
+ * streak with the weapon's own length and height (the model's bounds, else a table), in a colour by kind, plus a lighter one over it: 8 vertices, no atlas, no VRAM, no mesh. */
+typedef struct { float pos[3], yaw; uint16_t kind; int16_t model; } ff_loot_t;
+static ff_loot_t ff_loot[FFS_LIST];
+static unsigned ff_loot_count;
+
+/* the models[] index of a weapon kind's world model (the one the actors hold), -1 when this host map's pak does not have it */
+static int weapon_world_model(unsigned wk) {
+    if (wk >= WPN_TYPES) return -1;
+    if (held_models[wk] >= 0) return held_models[wk];
+    const uint32_t tag = weapon_def(wk)->model_tag;
+    for (uint32_t m = 0; m < model_count && tag != WPN_NONE; m++) if (models[m].tag == tag) return (int)m;
+    return -1;
+}
+
+static void ff_loot_add(const float pos[3], float yaw, unsigned kind, int model) {
+    if (ff_loot_count >= FFS_LIST) return;
+    ff_loot_t *e = &ff_loot[ff_loot_count++];
+    memcpy(e->pos, pos, sizeof(e->pos));
+    e->yaw = yaw; e->kind = (uint16_t)kind; e->model = (int16_t)model;
+}
+
+/* Every pickup lying in the arena, once a frame (draw_cards): the ring's static placements that are not taken (a ring pickup becomes a gameplay pickup only within 3 wu of the player,
+ * populate_pickups, so the placement is the far record), then the drops (gameplay pickups with no model tag: the dead's weapons, the player's). The beacons read the same list. */
+static void ff_loot_collect(void) {
+    ff_loot_count = 0;
+    if (!firefight_mode) return;
+    for (uint32_t i = 0; i < static_placement_count && ff_loot_count < FFS_LIST; i++) {
+        const placement_t *p = &placements[i];
+        if ((p->kind != 3 && p->kind != 4) || p->hidden || p->absent) continue;
+        const wpn_item_t *item = weapon_item(models[p->model].tag);
+        unsigned kind;
+        if (!item) continue;
+        if (item->kind == WPN_ITEM_HEALTH) kind = GP_PICKUP_HEALTH;   /* populate_pickups' mapping */
+        else if (item->kind == WPN_ITEM_GRENADE && item->grenade_type < GP_GRENADE_TYPES) kind = GP_PICKUP_GRENADE + item->grenade_type;
+        else if (item->kind == WPN_ITEM_WEAPON && item->weapon_kind < WPN_PLAYABLE) kind = GP_PICKUP_WEAPON + item->weapon_kind;
+        else if (item->kind == WPN_ITEM_AMMO && item->weapon_kind < WPN_PLAYABLE) kind = GP_PICKUP_AMMO + item->weapon_kind;
+        else continue;
+        ff_loot_add(p->pos, shz_atan2f(p->r[3], p->r[0]), kind, p->model);
+    }
+    for (int i = 0; i < GP_MAX_PICKUPS; i++) {
+        const gameplay_pickup_t *p = &gameplay.pickups[i];
+        if (!p->occupied || p->model_tag) continue;
+        const int w = p->kind >= GP_PICKUP_WEAPON && p->kind < GP_PICKUP_AMMO ? weapon_world_model(p->kind - GP_PICKUP_WEAPON) : -1;
+        ff_loot_add(p->pos, (float)(p->id & 255u) * (6.2831853f / 256.0f), p->kind, w);
+    }
+}
+
+/* One untextured streak quad from head to tail (world points), `half` wide in wu, at least FFS_MIN_PX pixels: draw_streak's projection with a flat header (no sheet, no uv). */
+static void draw_solid_streak(const float head[3], const float tail[3], float half, uint32_t argb) {
+    static pvr_poly_hdr_t hdr;
+    static int hdr_ready;
+    if (verts_left <= 12) return;
+    if (!hdr_ready) {
+        pvr_poly_cxt_t c;
+        pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
+        c.gen.culling = PVR_CULLING_NONE;
+        c.depth.write = PVR_DEPTHWRITE_DISABLE;
+        pvr_poly_compile(&hdr, &c);
+        hdr_ready = 1;
+    }
+    float h[3], t[3];
+    to_camera(head, h); to_camera(tail, t);
+    if (h[2] < near_z && t[2] < near_z) return;
+    if (h[2] < near_z) { float k = (near_z - h[2]) / (t[2] - h[2]); for (int i = 0; i < 3; i++) h[i] += (t[i] - h[i]) * k; }
+    if (t[2] < near_z) { float k = (near_z - t[2]) / (h[2] - t[2]); for (int i = 0; i < 3; i++) t[i] += (h[i] - t[i]) * k; }
+    if (h[2] > FAR_Z && t[2] > FAR_Z) return;
+    float ih = shz_invf_fsrra(h[2]), it = shz_invf_fsrra(t[2]);
+    float hx = 320.0f * rscale + scr_off + h[0] * ih * focal * xsq * rscale, hy = 240.0f * rscale - h[1] * ih * focal * rscale;
+    float tx = 320.0f * rscale + scr_off + t[0] * it * focal * xsq * rscale, ty = 240.0f * rscale - t[1] * it * focal * rscale;
+    float dx = tx - hx, dy = ty - hy, len = sqrtf(dx * dx + dy * dy);
+    if (len < 0.5f) { dx = 1.0f; dy = 0.0f; len = 1.0f; }
+    float nx = -dy / len, ny = dx / len;
+    float wh = half * focal * ih * rscale, wt = half * focal * it * rscale;
+    if (wh < FFS_MIN_PX) wh = FFS_MIN_PX;
+    if (wt < FFS_MIN_PX) wt = FFS_MIN_PX;
+    pvr_prim(&hdr, sizeof(hdr));
+    const float px[4] = { hx + nx * wh, hx - nx * wh, tx + nx * wt, tx - nx * wt }, py[4] = { hy + ny * wh, hy - ny * wh, ty + ny * wt, ty - ny * wt };
+    const float vi[4] = { ih, ih, it, it };
+    for (int k = 0; k < 4; k++) {
+        pvr_vertex_t v;
+        v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+        v.oargb = 0; v.argb = argb;
+        v.x = px[k] * fsaa_x; v.y = py[k]; v.z = vi[k];
+        v.u = 0.0f; v.v = 0.0f;
+        pvr_prim(&v, sizeof(v));
+    }
+    verts_left = verts_left > 4 ? verts_left - 4 : 0;
+    frame_vertices += 4;
+    frame_triangles += 2;
+}
+
+/* A sprite: the body from a to b, `half` wide, and the lighter top streak (0.45 of the width, the middle 85 %, raised a little toward the viewer's up) over it */
+static void ff_sprite(const float a[3], const float b[3], float half, uint32_t rgb, uint32_t top_rgb) {
+    const float bright = brightness < 1.0f ? brightness : 1.0f;
+    draw_solid_streak(a, b, half, ffs_scale(rgb, bright));
+    if (verts_left <= 12) return;
+    float ta[3], tb[3];
+    for (int i = 0; i < 3; i++) { ta[i] = a[i] + (b[i] - a[i]) * 0.075f; tb[i] = a[i] + (b[i] - a[i]) * 0.925f; }
+    ta[2] += half * 0.4f; tb[2] += half * 0.4f;
+    draw_solid_streak(ta, tb, half * FFS_TOP_WIDTH, ffs_scale(top_rgb, bright));
+}
+
+/* the pickups lying in the arena as sprites, flat on the floor along their yaw */
+static void ff_draw_loot_sprites(void) {
+    for (unsigned i = 0; i < ff_loot_count && verts_left > FFS_VERTS; i++) {
+        const ff_loot_t *e = &ff_loot[i];
+        const float dx = e->pos[0] - cam[0], dy = e->pos[1] - cam[1], dz = e->pos[2] - cam[2];
+        if (dx * dx + dy * dy + dz * dz > FFS_REACH * FFS_REACH) continue;
+        float len = ffs_default_len(e->kind), half = ffs_half_from_len(len);
+        if (e->model >= 0 && (uint32_t)e->model < model_count) {   /* the model's own bounds: x its length, z its height */
+            const model_t *m = &models[e->model];
+            if (m->hi[0] - m->lo[0] > 0.04f) { len = m->hi[0] - m->lo[0]; half = (m->hi[2] - m->lo[2]) * 0.5f; if (half < 0.025f) half = 0.025f; }
+        }
+        len *= FFS_GROW; half *= FFS_GROW;
+        const shz_sincos_t sc = shz_sincosf(e->yaw);
+        const float a[3] = { e->pos[0] - sc.cos * len * 0.5f, e->pos[1] - sc.sin * len * 0.5f, e->pos[2] + half };
+        const float b[3] = { e->pos[0] + sc.cos * len * 0.5f, e->pos[1] + sc.sin * len * 0.5f, e->pos[2] + half };
+        const uint32_t rgb = ffs_rgb(e->kind);
+        ff_sprite(a, b, half, rgb, e->kind == GP_PICKUP_HEALTH ? 0xffd02020u : ffs_top_rgb(rgb));   /* a health kit: white with a red band */
+    }
+}
+
+/* the weapons the armed actors hold (capture_held, held_cards[0 .. n): an actor whose weapon has no model in this host's pak is not captured and holds nothing) as sprites along the weapon's own axis (its x, forward) from the grip: the model's bounds, else the kind's table */
+static void ff_draw_held_sprites(uint32_t n) {
+    for (uint32_t k = 0; k < n && verts_left > FFS_VERTS; k++) {
+        const held_card_t *h = &held_cards[k];
+        const float dx = h->pos[0] - cam[0], dy = h->pos[1] - cam[1], dz = h->pos[2] - cam[2];
+        if (dx * dx + dy * dy + dz * dz > FFS_REACH * FFS_REACH) continue;
+        unsigned wk = WPN_RIFLE;   /* the kind of the weapon whose model this is */
+        for (unsigned j = 0; j < WPN_TYPES; j++) if (held_models[j] == (int16_t)h->model) { wk = j; break; }
+        const model_t *m = &models[h->model];
+        float x0, x1, yc = 0.0f, zc = 0.0f, half;
+        if (m->hi[0] - m->lo[0] > 0.04f) {   /* the model's own bounds: x its length (forward), z its height */
+            x0 = m->lo[0]; x1 = m->hi[0]; yc = (m->lo[1] + m->hi[1]) * 0.5f; zc = (m->lo[2] + m->hi[2]) * 0.5f;
+            half = (m->hi[2] - m->lo[2]) * 0.5f;
+            if (half < 0.02f) half = 0.02f;
+        } else {   /* a model with no bounds: the table's length, the grip a quarter of the way in */
+            const float len = ffs_default_len(GP_PICKUP_WEAPON + wk);
+            x0 = -0.25f * len; x1 = 0.75f * len; half = ffs_half_from_len(len);
+        }
+        const shz_mat3x3_t *rot = (const shz_mat3x3_t *)h->r;   /* row-major read column-major: _transpose is r * v */
+        const shz_vec3_t o = shz_vec3_init(h->pos[0], h->pos[1], h->pos[2]);
+        const shz_vec3_t pa = shz_vec3_add(o, shz_mat3x3_transform_vec3_transpose(rot, shz_vec3_init(x0, yc, zc)));
+        const shz_vec3_t pb = shz_vec3_add(o, shz_mat3x3_transform_vec3_transpose(rot, shz_vec3_init(x1, yc, zc)));
+        const float a[3] = { pa.x, pa.y, pa.z }, b[3] = { pb.x, pb.y, pb.z };
+        const uint32_t rgb = ffs_weapon_rgb(wk);
+        ff_sprite(a, b, half, rgb, ffs_top_rgb(rgb));
+    }
+}
+
 static void draw_loot_beacons(void) {
     if (!firefight_mode || verts_left <= FFL_VERTS) return;
     const float old_min = streak_min_px;
     streak_min_px = FFL_MIN_PX;
     const float t = (float)gameplay.tick * (1.0f / 30.0f);
     int drawn = 0;
-    for (int i = 0; i < GP_MAX_PICKUPS && drawn < FFL_MAX && verts_left > FFL_VERTS; i++) {
-        const gameplay_pickup_t *p = &gameplay.pickups[i];
-        if (!p->occupied) continue;
+    for (unsigned i = 0; i < ff_loot_count && drawn < FFL_MAX && verts_left > FFL_VERTS; i++) {   /* ff_loot_collect: the ring's far records and the drops */
+        const ff_loot_t *p = &ff_loot[i];
         const float dx = p->pos[0] - cam[0], dy = p->pos[1] - cam[1], dz = p->pos[2] - cam[2];
         if (dx * dx + dy * dy + dz * dz > FFL_REACH * FFL_REACH) continue;
         const uint32_t rgb = ffl_rgb(p->kind);
