@@ -1,6 +1,7 @@
 /* FIREFIGHT, the record (piece C; docs/plans/FIREFIGHT.md). Portable (no KOS), host tested by tests/firefight_record_test.c.
  * DEPARTURE, not OpenCE: OpenCE has no Firefight. The best ten runs by score, kept in the VMU file HALOFIRE (firefight_vmu.c). HALOCFG and the campaign save are untouched.
- * File: "FFR1" | count u8 | pad 3 | crc32 u32 of the entries | count x 28 byte entries, little endian field by field (never a struct dump). 12 + 280 = 292 bytes. */
+ * File: "FFR1" | count u8 | flags u8 | pad 2 | crc32 u32 of the entries | count x 28 byte entries, little endian field by field (never a struct dump). 12 + 280 = 292 bytes.
+ * flags (byte 5, a pad byte before 2026-10-25: old files read 0, the format stays FFR1): FFR_FLAG_FPS30, the FIREFIGHT page's FRAME RATE row set to 30. */
 #ifndef DCE_FIREFIGHT_RECORD_H
 #define DCE_FIREFIGHT_RECORD_H
 
@@ -19,7 +20,8 @@ typedef struct {
     uint16_t seconds, kills;
     uint16_t shots[FFR_WEAPONS];        /* rounds fired with each weapon kind (WPN_ order): the favourite weapon is the most fired */
 } ffr_entry_t;
-typedef struct { uint8_t count; ffr_entry_t e[FFR_MAX]; } ffr_table_t;
+#define FFR_FLAG_FPS30 1u      /* FRAME RATE 30 chosen; clear = 60, the default (no file, an old file, a bad checksum) */
+typedef struct { uint8_t count, flags; ffr_entry_t e[FFR_MAX]; } ffr_table_t;   /* flags: FFR_FLAG_*, the page's remembered choices */
 
 static const char *const ffr_weapon_names[FFR_WEAPONS] = { "PISTOL", "ASSAULT RIFLE", "PLASMA PISTOL", "PLASMA RIFLE", "SNIPER RIFLE", "SHOTGUN", "ROCKET LAUNCHER", "NEEDLER" };
 
@@ -60,6 +62,7 @@ static inline unsigned ffr_pack(const ffr_table_t *t, uint8_t *out) {
     memcpy(out, "FFR1", 4);
     const unsigned n = t->count > FFR_MAX ? FFR_MAX : t->count;
     out[4] = (uint8_t)n;
+    out[5] = t->flags;
     uint8_t *p = out + 12;
     for (unsigned i = 0; i < n; i++, p += FFR_ENTRY_BYTES) {
         const ffr_entry_t *e = &t->e[i];
@@ -86,6 +89,7 @@ static inline int ffr_unpack(ffr_table_t *t, const uint8_t *d, unsigned size) {
         for (int k = 0; k < FFR_WEAPONS; k++) e.shots[k] = ffr_get16(p + 12 + 2 * k);
         ffr_insert(t, &e);
     }
+    t->flags = d[5];
     return 0;
 }
 

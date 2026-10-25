@@ -193,6 +193,40 @@ class FirefightPins(unittest.TestCase):
     def test_waves_host(self):
         self.assertIn("firefight_waves_test: ok", FirefightHost.run_c(self, ["tests/firefight_waves_test.c"]))
 
+    def test_frame_rate_host(self):
+        self.assertIn("firefight_fps_test: ok", FirefightHost.run_c(self, ["tests/firefight_fps_test.c", "src/settings.c", "src/menu.c", "src/controls.c", "src/map.c"]))
+
+    def test_frame_rate_writes_no_settings(self):
+        """FRAME RATE 60 runs on an in-memory video set: the pause resume never saves it, level_firefight puts the saved set back and keeps the dirty flag
+        unless something outside the video set changed (firefight_fps_test.c checks that the restored set packs to the same HALOCFG bytes)."""
+        level = read("src/level.c")
+        for needle in ("if(pause_menu->dirty && !ff_profile_held) {", "ff_fps60 = !(record && (record->flags & FFR_FLAG_FPS30));",
+                       "video_firefight_profile(video, 1, &ff_video);", "settings_pack(pause_menu, ff_cfg_before);", "pause_menu->video = ff_video;",
+                       "const int status = level_view(\"ff\", controls, run_video, 1);", "pause_menu->video = ff_video_saved;",
+                       "pause_menu->dirty = memcmp(ff_cfg_before, ff_cfg_after, SETTINGS_SIZE) ? 1 : ff_dirty_before;", "ff_profile_held = 0;"):
+            self.assertIn(needle, level, needle)
+        body = level[level.index("int level_firefight("):]
+        self.assertLess(body.index("pause_menu->video = ff_video_saved;"), body.index("return result;"))   # restored before every return after the hand-over
+        self.assertEqual(body[:body.index("return result;")].count("return "), 2)   # the two early returns come before the hand-over
+        self.assertLess(body.index("return -1; }"), body.index("ff_profile_held = 1;"))
+        self.assertIn("menu.ff_table.flags!=ff_flags_card", read("src/main.c"))   # the choice is written with the table, to HALOFIRE
+        menu_c = read("src/menu.c")
+        self.assertIn("video_apply_preset(out, VIDEO_PRESET_PERFORMANCE);", menu_c)
+        self.assertIn("m->ff_table.flags ^= FFR_FLAG_FPS30;", menu_c)
+
+    def test_frame_rate_debug_row_and_docs(self):
+        self.assertIn('"FF %s  %.0f fps  %.1f ms  busy %.1f  worst %lu  alive %u/%u  tris %lu"', read("src/level.c"))
+        draw = read("src/menu_draw.c")
+        self.assertIn('"FRAME RATE", rate_value', draw)
+        readme, controls = read("README.md"), read("docs/CONTROLS.md")
+        for text in (readme, controls):
+            self.assertIn("FRAME RATE", text)
+            self.assertIn("PERFORMANCE", text)
+        self.assertIn("FIGHT, ARENA, FRAME RATE, START and HIGH SCORES", controls)
+        self.assertIn("FIGHT, ARENA, FRAME RATE, START and HIGH SCORES", read("docs/MENU_LAYOUT.md"))
+        for word in ("RAM", "VRAM", "memory", "CPU", "GPU"):   # the lead's rule for menu notes: what the option does, not what it costs
+            self.assertNotIn(word, draw[draw.index("static const char *const rate_notes"):draw.index("const int rate =")])
+
 
 if __name__ == "__main__":
     unittest.main()

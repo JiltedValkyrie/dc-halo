@@ -165,9 +165,17 @@ int main(void) {
         assert(m.ff_arena == 1);
         assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.launch_level == 0);
         tap(&m, INPUT_DOWN);
-        assert(m.ff_row == 2);   /* START */
+        m.dirty = 0;   /* earlier steps changed settings; the row must not */
+        assert(m.ff_row == MENU_FF_ROW_FPS && !(m.ff_table.flags & FFR_FLAG_FPS30));   /* FRAME RATE: 60 by default */
+        tap(&m, INPUT_RIGHT);
+        assert(m.ff_table.flags & FFR_FLAG_FPS30);   /* 30 */
+        tap(&m, INPUT_LEFT);
+        assert(!(m.ff_table.flags & FFR_FLAG_FPS30));   /* 60 again */
+        assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.launch_level == 0 && !m.dirty);   /* not a HALOCFG setting */
         tap(&m, INPUT_DOWN);
-        assert(m.ff_row == 3);   /* HIGH SCORES */
+        assert(m.ff_row == MENU_FF_ROW_START);   /* START */
+        tap(&m, INPUT_DOWN);
+        assert(m.ff_row == MENU_FF_ROW_SCORES);   /* HIGH SCORES */
         m.ff_table.count = 3;
         tap(&m, INPUT_ACCEPT);
         assert(m.page == PAGE_FF_SCORES && m.ff_score_row == 0);
@@ -178,13 +186,13 @@ int main(void) {
         tap(&m, INPUT_UP);
         assert(m.ff_score_row == 2);
         tap(&m, INPUT_BACK);
-        assert(m.page == PAGE_FIREFIGHT && m.ff_row == 3);
+        assert(m.page == PAGE_FIREFIGHT && m.ff_row == MENU_FF_ROW_SCORES);
         tap(&m, INPUT_DOWN);
         assert(m.ff_row == 0);   /* FIGHT again */
-        tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN);
-        assert(m.ff_row == 3);
+        tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN);
+        assert(m.ff_row == MENU_FF_ROW_SCORES);
         tap(&m, INPUT_UP);
-        assert(m.ff_row == 2);   /* START */
+        assert(m.ff_row == MENU_FF_ROW_START);   /* START */
         m.ff_sides = 0u;   /* no host: START does nothing */
         assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_FIREFIGHT && m.launch_level == 0);
         m.ff_sides = 2u;

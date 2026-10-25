@@ -17,6 +17,26 @@ waves, Dummy).
   he has, as at a death); main.c compares the table before and after `level_firefight` and writes the file when it changed. Loaded at start (`menu.ff_table`).
 - **Not recorded**: names (no keyboard: the list is by rank), the seed.
 
+## FRAME RATE 30 / 60 (77, 2026-10-25; plan D:/tmp/patches/c5_firefight_60fps.md)
+
+**DEPARTURE, not OpenCE.** OpenCE ticks at 30 (`TICKS_PER_SECOND`, `main.c:2054`) and throttles the frame to a vblank interval of 60 / 30 = 2 (`main.c:2500-2506`, wait `main.c:2735-2770`);
+it has no 60 mode. The row: page rows FIGHT, ARENA, FRAME RATE, START, HIGH SCORES (`MENU_FF_ROWS` 5). **60** (default: no HALOFIRE, an old or bad file): `video_firefight_profile` (menu.c, pure) = the saved
+set, `video_apply_preset(PERFORMANCE)`, `frame_rate` UNCAPPED (`frame_pace_interval` 1: a present every vblank). Widescreen, HUD margin, AGE stay. **30**: the saved set as is.
+- **In memory only.** `pause_menu` is main.c's menu: the pause VIDEO page edits `pause_menu->video` and the resume applies it and saves when `dirty`. `level_firefight` packs HALOCFG's bytes
+  (`settings_pack`), puts the profile in `pause_menu->video` (`ff_profile_held`: the resume skips `settings_save`), runs, puts the saved set back, packs again: the same bytes keep the old `dirty`,
+  different ones (music, controls, debug info changed in the pause menu) set it and main.c saves on the main menu, with the saved video. `tests/firefight_fps_test.c`, `test_firefight.py`.
+- **Remembered** in HALOFIRE byte 5 (a pad byte of FFR1: `ffr_table_t.flags`, FFR_FLAG_FPS30). main.c writes the file when the table or that byte changed (`ff_flags_card`).
+- **Time.** Nothing to scale: the level loop already runs from real `dt` (UNCAPPED exists since HALOCFG v34); game logic and AI step in fixed 30 Hz ticks (`gameplay_update`, `GP_MAX_STEPS`),
+  so at 60 one frame in two has no tick (actors and physics stay 30 Hz, no interpolation); camera, aim, view model, particles and the HUD follow the frame. The director's clocks (30 s pre-wave,
+  spawn intervals, 40 s wave cap, style window) and the HUD clock are real seconds.
+- **Cost, estimated (nothing measured on the console).** 16.7 ms a frame. docs/PERF_NOTES.md: a light view 16.9 ms, campaign fights of 9-11 actors 49-66 ms with a BSP (13-30 ms of that). The arena
+  has no BSP, no light grid, no mover; what is left is actors (draw, AI, physics, animation), the HUD and the weapon. Expectation: waves 1-3 (<= 6 alive) near 60; waves 4-9 (12 alive) 30-60, not locked;
+  wave 10 MAYHEM on TERMINUS (16 alive, 4 giants, carriers' forms) 30 or under. A frame over 16.7 ms presents at 30, over 33.3 at 20. The boot reads it from the DEBUG INFO line in `firefight_hud`:
+  `FF 60  58 fps  17.2 ms  busy 15.1  worst 41  alive 9/12  tris 8123` (fps, mean frame ms, mean minus the vblank wait, worst ms, live / cap, triangles) and the serial `FIREFIGHT enter: ..., FRAME RATE 60 (PERFORMANCE)`.
+- **Boot checks.** The row (60 first, LEFT / RIGHT, the notes); a 60 run looks like Performance (no AA, 50 % draw), the debug line per wave (1, 5, 10 on both arenas); pause VIDEO changes during a run then QUIT:
+  the main menu VIDEO pages show the saved set, and a power cycle too (HALOCFG unchanged); a music volume change in that pause menu is saved; the choice survives a power cycle (HALOFIRE).
+- **Known limit.** QUALITY XTREME at 320x240 in the pause menu during a 60 run asks for the save-and-quit (launch 8) as in the campaign; `menu_save_failed` then puts back `video_before`, the profile.
+
 ## Third person (`FIREFIGHT_THIRD_PERSON`, level.c)
 
 `chase_camera_frame`: in FIREFIGHT on foot the view is `FF_CAM_BACK` 1.5 wu behind the eye and `FF_CAM_UP` 0.3 wu above it along the aim, `coll_trace` (radius 0.12, the arena's hook and

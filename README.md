@@ -143,7 +143,7 @@ until it is picked again. One black plasma-burn stamp for every weapon: tiny on 
 |---|---|---|
 | Screen shape (DISPLAY) | 4:3 / 16:10 / 16:9 | 4:3. Your TV's shape: the picture is squeezed into the frame so a TV set to stretch fills with the right proportions. The 3D view and the HUD squeeze to **1.0** (4:3), **0.833** (16:10) or **0.75** (16:9) of their width at 640x480, and **1.0** (16:10) or **0.9** (16:9) at 768x480 WIDE (no 4:3 there); the field of view gets wider, never taller. Menus and the intro movie are centred at 4:3 proportions. A save from before screen shape that had "widescreen on" loads as 16:9. |
 | Resolution (DISPLAY) | 320x240 / 640x480 / 768x480 WIDE (experimental) | 640x480. 768x480 WIDE is chosen on the main menu only, behind a test screen (below); it is never changeable in a running game. |
-| Frame rate (DISPLAY) | 30 cap / uncapped | 30 cap, in every preset (none sets it; RESTORE DEFAULTS puts it back). Halo ticks its game 30 times a second and throttles the picture to 30 (the screen's 60 Hz, one frame every second refresh). 30 cap does the same. Uncapped draws a frame every refresh, up to 60 (Dreamcast only): the game logic still runs at 30, so it mostly smooths the camera and aim, not the actors. Applies at once, also from the pause menu. DREAMCAST MAGIC (the model viewer) is always 30 and ignores the row. |
+| Frame rate (DISPLAY) | 30 cap / uncapped | 30 cap, in every preset (none sets it; RESTORE DEFAULTS puts it back). Halo ticks its game 30 times a second and throttles the picture to 30 (the screen's 60 Hz, one frame every second refresh). 30 cap does the same. Uncapped draws a frame every refresh, up to 60 (Dreamcast only): the game logic still runs at 30, so it mostly smooths the camera and aim, not the actors. Applies at once, also from the pause menu. DREAMCAST MAGIC (the model viewer) is always 30 and ignores the row. FIREFIGHT has its own FRAME RATE row (default 60: that run is uncapped on the Performance preset, your saved settings untouched; see FIREFIGHT). |
 | HUD margin | none / small / medium / large | medium (24x18 px in from the edges; none is OpenCE's edge placement) |
 
 ### Cost pips on the card
@@ -255,7 +255,7 @@ Controls: [CONTROLS.md](docs/CONTROLS.md#dreamcast-magic-controls).
 ## FIREFIGHT (extras: wave arena)
 
 MAIN MENU > FIREFIGHT is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE, which has no
-Firefight). It is its own mode: no campaign map, no save is read or written, no setting changes. While a campaign is in
+Firefight). It is its own mode: no campaign map, no save is read or written, no saved setting changes. While a campaign is in
 progress the row says "Quit the campaign first." This build has the arena, the waves and the high score table.
 
 - **ARENA**: PURGATORY (the arena below) or **TERMINUS**, a second, tighter arena (departure, not in Halo): the barrier 14 wu out (PURGATORY 18), enemies appear 11 wu out, the weapon ring 4 wu
@@ -267,6 +267,13 @@ progress the row says "Quit the campaign first." This build has the arena, the w
   Scoring is unchanged. High scores remember the arena.
 - **FIGHT / START**: the row opens a page. FIGHT (LEFT / RIGHT) picks what the waves are made of: **FLOOD** (disc 2 only) or
   **COVENANT**; a side the inserted disc cannot host says NOT ON THIS DISC. START begins.
+- **FRAME RATE**: **60** (the default) or **30** (departure: Halo runs at 30). **60**: for that run only, every video option is the **PERFORMANCE**
+  preset's (resolution 640x480, 50 % draw distance, anti-aliasing off, and the rest of the Performance column of Presets in Video settings) and a frame is drawn every
+  screen refresh, up to **60 fps**; screen shape, HUD margin and AGE stay yours. Changes made in the pause menu's VIDEO pages during that run last for the run
+  only. Your saved settings are not changed and nothing is written to HALOCFG for it. 60 is the most it can show, not a promise: a frame that takes longer than
+  a refresh shows at 30, and crowded waves (12 alive, 16 in MAYHEM) will run below 60. The game itself still ticks 30 times a second, so 60 smooths the camera,
+  aim, weapon and particles, not the enemies. **30**: your own video settings and FRAME RATE setting, as in the campaign. The choice is remembered in HALOFIRE.
+  With DEBUG INFO on, a line under the score shows the mode, fps, the frame time in ms (and its busy part), the worst frame, enemies alive against the cap, and triangles.
 - **Waves**: **30 seconds** after the start wave 1 comes (the clock is on the screen), then 10 waves. Wave *w* makes **6 + 3w**
   enemies (9 in wave 1, 36 in wave 10), one every **2.75 s** at first and one every **0.8 s** from wave 9 (two at a time from
   wave 6), never more than **12 alive at once**. The next wave comes when this one has made all its enemies and **3 or fewer**
@@ -280,7 +287,7 @@ progress the row says "Quit the campaign first." This build has the arena, the w
   enemy +1, a multikill (a kill within 3 s of the last) +1 each kill after the first, a wave with no damage taken +10 (the
   roadkill, 4, needs a vehicle and does not score here). The callouts (HEADSHOT +3, MULTIKILL +1, ...) show on the screen.
   Example: wave 3, 14 kills, 80 health, 12 style = 3 x 14 + 80 x 12 x 0.14 = 176.
-- **HIGH SCORES**: the FIREFIGHT page's third row lists your **best ten runs** by score (a tie ranks below the older run). The list shows the score and
+- **HIGH SCORES**: the FIREFIGHT page's last row lists your **best ten runs** by score (a tie ranks below the older run). The list shows the score and
   the wave reached (a star: all 10 waves cleared); the card shows the side you fought, whether it went on into endless, the **time survived**, the kills and the
   **favourite weapon** (the one you fired most). A run is kept when you die, when you finish after the victory, or when you quit from the pause menu during a wave
   (that wave counts as it stands); a run that never reached wave 1 is not kept. The table is its own VMU file, **HALOFIRE** (292 bytes at most, two blocks), written when

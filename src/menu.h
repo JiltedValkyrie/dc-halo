@@ -58,6 +58,10 @@ typedef struct {
 #define FIREFIGHT_MODE 1
 #define MENU_FF_ARENAS 2   /* firefight.h FF_ARENAS (level.c asserts it) */
 #define MENU_FF_SIDES 2   /* firefight_waves.h FF_SIDES (level.c asserts it) */
+#define MENU_FF_ROWS 5    /* PAGE_FIREFIGHT: FIGHT, ARENA, FRAME RATE, START, HIGH SCORES */
+#define MENU_FF_ROW_FPS 2
+#define MENU_FF_ROW_START 3
+#define MENU_FF_ROW_SCORES 4
 /* DISCOGRAPHY (src/discography.h, discog_player.h; main.c discog_host): the music player of the main menu, after FIREFIGHT. A Halo: DCE DEPARTURE, not OpenCE. Kill switch: 0 hides the row. */
 #define DISCOGRAPHY_MODE 1
 #define MAIN_ROWS (5 + GALLERY_MODE + FIREFIGHT_MODE + DISCOGRAPHY_MODE)    /* campaign, settings, video, controls, credits, DREAMCAST MAGIC, FIREFIGHT, DISCOGRAPHY */
@@ -233,6 +237,10 @@ typedef struct { int res_index, draw_distance, object_detail, particles, flash_o
 extern const video_preset_t video_presets[VIDEO_PRESETS];   /* performance, balanced, fidelity, xtreme */
 int video_preset_of(const video_t *video);   /* 0..VIDEO_PRESETS-1, or VIDEO_PRESET_CUSTOM */
 void video_apply_preset(video_t *video, int preset);
+/* FIREFIGHT's FRAME RATE row (Halo: DCE DEPARTURE, not OpenCE: the Xbox game is 30): the video options a run uses. 30 (rate60 0): the saved ones as they are.
+ * 60: the saved ones with every QUALITY knob set to PERFORMANCE (video_apply_preset) and the frame paced to every vblank (frame_rate UNCAPPED); what no preset sets
+ * (screen shape, HUD margin, AGE) stays the player's. In memory only: level_firefight hands it to the run and puts the saved set back (HALOCFG is not written for it). */
+void video_firefight_profile(const video_t *saved, int rate60, video_t *out);
 
 #define DEBUG_INFO_FOGGY 4   /* the Foggy Hill shadow screen: tubes and times, nothing else */
 #define DEBUG_INFO_TIERS 5   /* OFF, SIMPLE, VERBOSE, ASSETS, FOGGY */
@@ -264,7 +272,8 @@ typedef struct {
     int scheme_row;            /* PAGE_SCHEME_ASK: the highlighted scheme (CONTROLS_SCHEMES rows), session only */
     int scheme_warn_choice;    /* PAGE_SCHEME_WARN: 0 KEEP DUAL STICK, 1 CHOOSE ANOTHER, session only */
     int music_enabled, music_volume, effects_enabled;
-    int ff_side, ff_row, ff_arena;   /* PAGE_FIREFIGHT: the side the waves are made of (firefight_waves.h FF_SIDE_*: 0 FLOOD, 1 COVENANT), the arena (firefight.h FF_ARENA_*: 0 PURGATORY, 1 TERMINUS) and the row (0 FIGHT, 1 ARENA, 2 START, 3 HIGH SCORES); session only */
+    int ff_side, ff_row, ff_arena;   /* PAGE_FIREFIGHT: the side the waves are made of (firefight_waves.h FF_SIDE_*: 0 FLOOD, 1 COVENANT), the arena (firefight.h FF_ARENA_*: 0 PURGATORY, 1 TERMINUS) and the row (0 FIGHT, 1 ARENA, 2 FRAME RATE, 3 START, 4 HIGH SCORES); session only.
+                                      * FRAME RATE (30 / 60) is ff_table.flags FFR_FLAG_FPS30, kept in HALOFIRE (not HALOCFG) */
     int dg_view, dg_row, dg_album, dg_button;   /* PAGE_DISCOG: the view (DG_VIEW_*), the highlighted row of the list / album, the album being browsed, the player's button; session only */
     uint8_t dg_present[DISCOG_MAX_TRACKS];     /* the tracks whose file is on this disc (main.c probes them when the page opens); the lists show only these */
     uint32_t dg_length_ms[DISCOG_MAX_TRACKS];  /* each present track's length (its DCM header) */

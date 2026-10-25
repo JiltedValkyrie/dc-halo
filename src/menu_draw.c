@@ -431,14 +431,22 @@ static void page_firefight(page_t *p, const menu_t *m) {
         "TERMINUS: a darker, tighter ruin, the barrier 14 wu out, half gravity (another small moon), and a wave 10 gone wild."
     };
     const int arena = m->ff_arena >= 0 && m->ff_arena < MENU_FF_ARENAS ? m->ff_arena : 0;
-    char value[24], arena_value[24];
+    static const char *const rates[2] = { "60", "30" };   /* FRAME RATE, in the order of FFR_FLAG_FPS30 */
+    static const char *const rate_notes[2] = {
+        "60: this run only, every video option at PERFORMANCE and a frame every refresh, up to 60 fps (crowded waves can drop lower). Your saved settings are not changed.",
+        "30: your own video settings, as in the campaign. Halo: DCE extra, not in the original game."
+    };
+    const int rate = (m->ff_table.flags & FFR_FLAG_FPS30) ? 1 : 0;
+    char value[24], arena_value[24], rate_value[12];
     snprintf(value, sizeof(value), ok ? "< %s >" : "NOT ON THIS DISC", sides[side]);
     begin(p, "FIREFIGHT", 0, 0);
     list_row(p, 0, "FIGHT", value, m->ff_row == 0);
     snprintf(arena_value, sizeof(arena_value), "< %s >", arenas[arena]);
     list_row(p, 1, "ARENA", arena_value, m->ff_row == 1);
-    list_row(p, 2, "START", NULL, m->ff_row == 2);
-    list_row(p, 3, "HIGH SCORES", NULL, m->ff_row == 3);
+    snprintf(rate_value, sizeof(rate_value), "< %s >", rates[rate]);
+    list_row(p, MENU_FF_ROW_FPS, "FRAME RATE", rate_value, m->ff_row == MENU_FF_ROW_FPS);
+    list_row(p, MENU_FF_ROW_START, "START", NULL, m->ff_row == MENU_FF_ROW_START);
+    list_row(p, MENU_FF_ROW_SCORES, "HIGH SCORES", NULL, m->ff_row == MENU_FF_ROW_SCORES);
     card_t c = { 0 };
     if (m->ff_row == 0) {
         c.name = "FIGHT";
@@ -456,7 +464,15 @@ static void page_firefight(page_t *p, const menu_t *m) {
         c.option_count = MENU_FF_ARENAS;
         c.option_current = arena;
         c.note = arena_notes[arena];
-    } else if (m->ff_row == 3) {
+    } else if (m->ff_row == MENU_FF_ROW_FPS) {
+        c.name = "FRAME RATE";
+        c.value = rate_value;
+        c.adjustable = 1;
+        c.options = rates;
+        c.option_count = 2;
+        c.option_current = rate;
+        c.note = rate_notes[rate];
+    } else if (m->ff_row == MENU_FF_ROW_SCORES) {
         c.name = "HIGH SCORES";
         c.note = m->ff_table.count ? "Your best ten runs: score, wave, time and favourite weapon." : "No runs yet. Survive a wave to be on the list.";
     } else {
