@@ -239,3 +239,21 @@ capped at 100 %); DAMAGE TAKEN from the drops of (health + shield) / 2 each tick
 Flow: death -> GAME OVER for 2.5 s -> the report; VICTORY then B (FINISH) -> the run is recorded -> the report; A or B (Enter, Esc) after half a second sets `ff.leave`, `level_firefight` returns, main.c shows the FIREFIGHT page. A death no longer
 starts a fresh run by itself (the campaign's death clock is skipped in FIREFIGHT: `if(!firefight_mode && death_timer_expired(...))`). Boot checks: the report after a death and after a finish, the numbers against the HUD (kills, score),
 SHOTS HIT and ACCURACY plausibility with the pistol, assault rifle and shotgun, DAMAGE TAKEN after a known hit, the NEW HIGH SCORE marker, A and B both leaving to the FIREFIGHT page, the pause menu QUIT unchanged.
+
+## Allies: the Chief bots, downed and revive (Halo: DCE DEPARTURE, not OpenCE; 2026-10-25)
+
+OpenCE has no Firefight, no downed state and no bots. What the code does (`src/firefight_allies.h`, `firefight_allies_drive.h`, `firefight_revive.h`, hooks in level.c `firefight_allies_frame` / `firefight_tick`):
+- **PLAYERS** (HALOFIRE flags, default 2 = you and REEF): 1 alone, 2 REEF (Blue), 3 adds KILN (Red), 4 adds QUILL (White). A host that cannot stand a bot in for lack of a stand-in actor or the Chief body runs with fewer, said on the serial line.
+- **A bot** is a marine class actor of the last three package rows (faction human, so the campaign's own sight, aim, weapon, health and death run; b30: the armoured marine with the assault rifle, d40 and the Maw: the Flood human form
+  with the assault rifle / shotgun / pistol variant). It is not drawn as that actor: `firefight_bot_bodies` places the `player_body` model (the Chief and its lean graph, as the third person player) at the actor, idle or move clip.
+  Not enemies: out of the live count, the wave director, the kill ledger and the drops. Frame cost: one more actor and one more Chief per bot, not measured on hardware.
+- **Follow, shoot, revive** (`ffa_frame`): a bot walks to the player when farther than the order's distance (loose 8, normal 6, tight 3, far 14 wu, from 83's chat orders), stands and shoots otherwise (GP_AI_HOLD), goes to a downed
+  player when no enemy is within 4 wu of the body (or revive-first is ordered) and crouches in the circle (GP_DCROUCH_HELD). No friendly fire either way. Weapon pickup by bots is not in this version.
+- **Downed**: when the player dies with a bot alive, the run goes on for 30 s (the dead camera and body stay as the downed look, the waves keep coming, the countdown shows). A friend inside the 1.4 wu circle and crouched for 5 s revives
+  (progress falls back over 10 s when nobody is there): half the health and half the shield, 2 s invulnerable. The 30 s run out, or nobody left standing, ends the run as a death did. A bot that dies is downed the same way (its body is not
+  drawn, the circle marks the spot); the player revives it by crouching in the circle. The circle is `ffv_build`: an orange-white pulsing ring (the filled arc is the progress) and a pulsing fill, flat additive triangles in the
+  barrier's list, no texture, no VRAM. Sound: OpenCE's shield recharge clip (`sound\sfx\ui\shield_charge`, hud_unit.c:435-468 -> hud_sounds.c:55) while someone revives, once louder when it is done. (The health pack makes no sound in the
+  port, so there is none to reuse.)
+- **Not done / open**: the Chief is not tinted blue, red or white yet (the bots are olive like the player: the colours need the Chief's armour map baked per colour, CC copies, models.pak and bitmaps.pak of b30, d40 and ffmaw only); no
+  weapon in the bots' hands, no crouch or death pose; the PLAYERS menu row, RETRY / MAIN MENU on the game-over screen and the vehicles are the next pieces. First boot checks: a bot appears 2 wu from the player and follows; it shoots; die
+  with it alive and see DOWN 30, the circle, REEF walking in and crouching, the revive; a downed REEF and the CROUCH BY REEF prompt; the 30 s end; PLAYERS 1 (FIREFIGHT_BOTS 0) as before.

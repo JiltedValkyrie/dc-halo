@@ -106,6 +106,7 @@
 #include "firefight.h"
 #include "firefight_waves.h"
 #include "firefight_record.h"
+#include "firefight_allies_drive.h"   /* FIREFIGHT allies: the Chief bots, the downed state and the revive circle (docs: D:/tmp/patches/d2_allies_plan.md) */
 #include "discography.h"
 #include "sh4dow_dc.h"   /* sh4dow-dc/include: the soft limb self-shadow library (head_ss_*) */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
@@ -770,6 +771,20 @@ static struct {
     float report_age, pool_prev;    /* seconds since it opened; the last tick's (health + shield) percent, for the damage taken */
     uint8_t report_a, report_b, pool_valid;   /* the buttons held when it opened (a held one is no press) */
 } ff;
+/* FIREFIGHT allies (src/firefight_allies_drive.h; Halo: DCE DEPARTURE, not OpenCE: no Firefight, no bots). The Chief bots are the last FF_BOT_ROWS rows of the package: marine class actors (faction
+ * human, so the campaign's own fight, sight and death code runs) that are not drawn as actors but as the Chief's body (firefight_bot_bodies, like the third person player). They are not
+ * enemies: out of the live count, the wave director and the kill ledger. ff_allies is the match's state (who is downed, who revives whom). */
+#ifndef FIREFIGHT_BOTS
+#define FIREFIGHT_BOTS 1   /* 0: no bots, no downed state: the run is as before */
+#endif
+#define FF_BOT_ROWS FFA_BOTS
+#define FF_BOT_ROW0 (FF_SPAWN_ROWS - FF_BOT_ROWS)
+static ffa_t ff_allies;
+static int ff_allies_ready;
+static float ff_invuln_left;       /* seconds of invulnerability after the player's revive */
+static uint32_t ff_revive_sound_tick;
+static struct { uint32_t model_tag[FFA_BOTS], variant_tag[FFA_BOTS]; uint8_t ok[FFA_BOTS]; } ff_bot_ros;
+static inline int ff_is_bot_id(uint32_t id) { return id >= FF_BOT_ROW0 && id < FF_SPAWN_ROWS; }
 /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): the viewer has no BSP and no light grid. These stand in for them: the floor's plane is the ray's receiver (gallery_ground_trace), the key
  * light is the room's lighting (shadow_lighting), and shadow_in_cutscene is true so every character gets the volume and soft passes a cutscene does. */
 static float gallery_floor_z;                      /* world z of the floor plane */
@@ -14243,6 +14258,32 @@ static void ff_rgb(uint32_t colour, float shade, float out[3]) {
     out[1] = (float)(colour >> 8 & 255u) * (1.0f / 255.0f) * shade;
     out[2] = (float)(colour & 255u) * (1.0f / 255.0f) * shade;
 }
+/* The revive circles (src/firefight_revive.h ffv_build): flat additive triangles on the floor around each downed body, in the barrier's translucent list. The alpha is per primitive in
+ * this path (draw_alpha), so each triangle takes the mean of its vertices'; the colour is per vertex. */
+static void firefight_revive_circles(void) {
+    const ffv_t *v[1 + FFA_BOTS];
+    unsigned n = 0;
+    if (ff_allies.player_state == FFA_DOWNED) v[n++] = &ff_allies.player_v;
+    for (unsigned i = 0; i < FFA_BOTS; i++) if (ff_allies.bot[i].state == FFA_DOWNED) v[n++] = &ff_allies.bot_v[i];
+    if (!n) return;
+    static ffv_geo_t geo;
+    prim_world(&ff_glow_header);
+    for (unsigned k = 0; k < n; k++) {
+        ffv_build(v[k], &geo);
+        for (unsigned t = 0; t < geo.count; t++) {
+            const ffv_tri_t *tri = &geo.tri[t];
+            float vert[3][XF_STRIDE];
+            for (int c = 0; c < 3; c++) {
+                const float w[3] = { v[k]->pos[0] + tri->x[c], v[k]->pos[1] + tri->y[c], ff_floor_at(&ff_world, v[k]->pos[0] + tri->x[c], v[k]->pos[1] + tri->y[c]) + 0.03f };
+                const float rgb[3] = { (float)((tri->argb[c] >> 16) & 0xffu) * (1.0f / 255.0f), (float)((tri->argb[c] >> 8) & 0xffu) * (1.0f / 255.0f), (float)(tri->argb[c] & 0xffu) * (1.0f / 255.0f) };
+                ff_vert(w, rgb, vert[c]);
+            }
+            draw_alpha = (uint8_t)((((tri->argb[0] >> 24) + (tri->argb[1] >> 24) + (tri->argb[2] >> 24)) / 3u) & 0xffu);
+            clip_emit(vert[0], vert[1], vert[2]);
+        }
+    }
+}
+
 static void firefight_draw(int translucent) {
     if (!firefight_mode) return;
     const uint8_t was_alpha = draw_alpha;
@@ -14329,6 +14370,7 @@ static void firefight_draw(int translucent) {
             }
         }
     }
+    if (translucent) firefight_revive_circles();
     draw_alpha = was_alpha;
 }
 
@@ -14349,7 +14391,7 @@ static const mw_sink_t *gallery_mw(void);   /* the menus' widgets through the HU
 static ffo_t ff_overlay;
 /* The other FIREFIGHT pieces the tabs read, once they are in the level: d2's allies (ff_allies), 83's chat (level_firefight_chat) and live report (level_firefight_report_now).
  * NULL / 0 until those hooks land: the tabs then say there is nothing to show. */
-static const ffa_t *ff_overlay_allies(void) { return NULL; }
+static const ffa_t *ff_overlay_allies(void) { return &ff_allies; }
 static const ffc_t *ff_overlay_chat(void) { return NULL; }
 static int ff_overlay_report(ffrep_t *out) { (void)out; return 0; }
 #define FFO_CHAT_SHOWN 14
@@ -14484,7 +14526,7 @@ static void firefight_overlay_draw(void) {
         if (!listed) ffo_row(s, rx, w, 200, "ALLIES", "NONE");
     } else {   /* CARNAGE: the report of the run so far, the same layout as the end screen */
         ffrep_t r;
-        if (ff_overlay_report(&r)) ffrep_draw_ex(s, &r, ff_arenas[ff.arena].name, ff_side_names[ff.side], 0, FFREP_NO_STRIP | FFREP_NO_SCRIM);   /* no CONTINUE strip, no scrim of its own: the overlay has both */
+        if (ff_overlay_report(&r)) ffrep_draw_full(s, &r, ff_arenas[ff.arena].name, ff_side_names[ff.side], 0, FFREP_NO_STRIP | FFREP_NO_SCRIM, ff_overlay_chat());   /* no CONTINUE strip, no scrim of its own: the overlay has both */
         else { mw_card(s, 40, 90, 560, 316); mw_text_fit(s, MW_FONT_SMALL, 54, 120, "The carnage report of this run shows here as it goes.", MW_MUTE, 530, 100, 80, 0); }
     }
     for (int r = 0; r < FFO_ROWS; r++) {   /* the buttons */
@@ -14498,7 +14540,7 @@ static void firefight_overlay_draw(void) {
 static void firefight_hud(void) {
     if (!firefight_mode || !hud_text_ready()) return;
     if (ff.report_on) {   /* the CARNAGE REPORT replaces the rest of the screen: flat quads and the menus' text, no bitmap */
-        ffrep_draw(gallery_mw(), &ff.rep, ff_arenas[ff.arena].name, ff_side_names[ff.side], ff.report_victory);
+        ffrep_draw_full(gallery_mw(), &ff.rep, ff_arenas[ff.arena].name, ff_side_names[ff.side], ff.report_victory, 0, ff_overlay_chat());
         return;
     }
     char line[96];
@@ -14528,6 +14570,46 @@ static void firefight_hud(void) {
         if (!ff.call[i].text[0] || ff.call[i].age > 1.6f) continue;
         const float a = 1.6f - ff.call[i].age;
         ff_center(310.0f - ff.call[i].age * 14.0f + (float)i * 4.0f, ff.call[i].text, 0.6f, ff_fade(0xffe27a, a * 1.4f));
+    }
+    if (ff_allies.players > 1) {   /* the bots: name, health and shield bars, DOWN and the seconds */
+        for (unsigned i = 0; i < FFA_BOTS; i++) {
+            const ffa_bot_t *b = &ff_allies.bot[i];
+            if (b->state == FFA_ABSENT) continue;
+            const float y = 110.0f + (float)i * 22.0f;
+            hud_small_text(14.0f, y, ffa_name((int)i + 1), ffa_argb((int)i + 1));
+            if (b->state == FFA_ALIVE) {
+                rect(70.0f, y + 1.0f, 64.0f, 5.0f, 0x80000000u);
+                rect(70.0f, y + 1.0f, 64.0f * (b->health < 0.0f ? 0.0f : b->health > 100.0f ? 1.0f : b->health * 0.01f), 5.0f, 0xffe05a40u);
+                rect(70.0f, y + 7.0f, 64.0f, 3.0f, 0x80000000u);
+                rect(70.0f, y + 7.0f, 64.0f * (b->shield < 0.0f ? 0.0f : b->shield > 100.0f ? 1.0f : b->shield * 0.01f), 3.0f, 0xff60b0ffu);
+            } else {
+                snprintf(line, sizeof(line), b->state == FFA_DOWNED ? "DOWN %d" : "DEAD", (int)(ff_allies.bot_v[i].downed_left + 0.99f));
+                hud_small_text(70.0f, y, line, b->state == FFA_DOWNED ? 0xffffb060u : 0xff808080u);
+            }
+        }
+        for (unsigned i = 0; i < FFA_BOTS; i++)   /* a downed bot close by: what to do */
+            if (ff_allies.bot[i].state == FFA_DOWNED && ff_allies.player_state == FFA_ALIVE && !ff.over) {
+                const float dx = ff_allies.bot[i].pos[0] - gameplay.player_pos[0], dy = ff_allies.bot[i].pos[1] - gameplay.player_pos[1];
+                if (dx * dx + dy * dy < 6.0f * 6.0f) {
+                    snprintf(line, sizeof(line), "CROUCH BY %s TO REVIVE", ffa_name((int)i + 1));
+                    ff_center(330.0f, line, 0.6f, ffa_argb((int)i + 1));
+                    if (ff_allies.reviving[i + 1] != 0xFF && ff_allies.bot_v[i].progress > 0.0f) {
+                        rect(260.0f, 352.0f, 120.0f, 6.0f, 0x80000000u);
+                        rect(260.0f, 352.0f, 120.0f * ff_allies.bot_v[i].progress, 6.0f, 0xffffd796u);
+                    }
+                }
+            }
+    }
+    if (ff_allies.player_state == FFA_DOWNED && !ff.over) {   /* the player is down: the countdown and the reviver's progress */
+        snprintf(line, sizeof(line), "DOWN  %d", (int)(ff_allies.player_v.downed_left + 0.99f));
+        ff_center(150.0f, line, 1.2f, 0xffff6040);
+        rect(240.0f, 214.0f, 160.0f, 6.0f, 0x80000000u);
+        rect(240.0f, 214.0f, 160.0f * (ff_allies.player_v.downed_left / FFV_DOWNED_SECONDS), 6.0f, 0xffff6040u);
+        if (ff_allies.player_v.progress > 0.0f) {
+            ff_center(236.0f, "REVIVING", 0.6f, 0xffffd796);
+            rect(240.0f, 262.0f, 160.0f, 6.0f, 0x80000000u);
+            rect(240.0f, 262.0f, 160.0f * ff_allies.player_v.progress, 6.0f, 0xffffd796u);
+        }
     }
     if (ff.over) {
         ff_center(150.0f, "GAME OVER", 1.2f, 0xffff6040);
@@ -16618,6 +16700,10 @@ static void firefight_kill(uint32_t id) {
         if (weapon.kind < WPN_TYPES && ff.looted[weapon.kind]) flags |= FF_K_LOOTED;
         if (weapon.kind < WPN_TYPES) ff.kill_with[weapon.kind]++;
     }
+    if (dead && dead->death_source >= 0 && dead->death_source < GP_MAX_ACTORS) {   /* killed by an actor: a Chief bot's kill counts in the report */
+        const gameplay_actor_t *killer = &gameplay.actors[dead->death_source];
+        if (killer->occupied && ff_is_bot_id(killer->id)) ffa_event(&ff_allies, FFA_E_BOT_KILL, (int)(killer->id - FF_BOT_ROW0) + 1, dead->death_part == GP_PART_HEAD ? 1.0f : 0.0f);
+    }
     ff_wave_kill(&ff.wave, ff.dir.clock, flags, &callouts);
     ffrep_on_kill(&ff.rep, flags, weapon.kind, ff.wave.run);   /* the report: headshots, melee, grenade, airborne, multikills, the best chain */
     if (flags) ffrep_on_hit(&ff.rep);   /* the killing blow is a hit */
@@ -16695,7 +16781,7 @@ static void firefight_music(int arena, int wave) {
 /* One order of the director made real: a free package row (round robin: the oldest dead unit's), the unit written into it, the row's past cleared (the old record, the old
  * body, the old drop), the unit placed. A Hunter beyond FF_HEAVY_LIVE_MAX alive is made the unit before it in the roster. Returns the row, or -1 when none is free. */
 static int firefight_spawn(const ff_order_t *o) {
-    const uint32_t pkg = campaign_package_spawns(&campaign);
+    const uint32_t pkg_all = campaign_package_spawns(&campaign), pkg = pkg_all > FF_BOT_ROWS ? pkg_all - FF_BOT_ROWS : 0;   /* the last rows are the bots' */
     if (!pkg || !ff_ros.count) return -1;
     uint32_t row = UINT32_MAX;
     for (uint32_t k = 0; k < pkg; k++) { const uint32_t r = (ff.next_row + k) % pkg; if (!campaign_spawn_alive(&campaign, r)) { row = r; break; } }
@@ -16795,6 +16881,149 @@ static void firefight_report_open(int victory, int a_held, int b_held) {
     ff.report_on = 1; ff.report_victory = victory; ff.report_age = 0.0f; ff.report_a = (uint8_t)a_held; ff.report_b = (uint8_t)b_held;
 }
 
+/* ---- FIREFIGHT allies (src/firefight_allies_drive.h; docs: D:/tmp/patches/d2_allies_plan.md). Halo: DCE DEPARTURE, not OpenCE. ---- */
+/* The allies' events: the CARNAGE REPORT's counters (src/firefight_report.h: kills by bot, how often each player went down). 83's chat chains its own handler here. */
+static void firefight_ally_event(void *user, unsigned kind, int slot, float arg) {
+    (void)user; (void)arg;
+    if (kind == FFA_E_BOT_KILL && slot >= 1 && slot <= FFA_BOTS) ffrep_on_bot_kill(&ff.rep, (unsigned)slot - 1u);
+    else if (kind == FFA_E_BOT_DOWN || kind == FFA_E_PLAYER_DOWN) ffrep_on_down(&ff.rep, (unsigned)slot);
+}
+/* The bots' marine class stand-ins, by tag name, tried in order on the host (b30 has the armoured marine with the assault rifle; d40 and the Maw only the Flood's human forms, whose
+ * variants carry the weapons): the bot is an invisible logic actor of that model and variant (its sight, aim, weapon, health and death), drawn as the Chief (firefight_bot_bodies). */
+static const struct { const char *model, *variant; } ff_bot_defs[FFA_BOTS][2] = {
+    { { "characters\\marine_armored\\marine_armored", "characters\\marine_armored\\marine_armored assault rifle" }, { FF_FL_HUM, FF_FL_HUM " assault rifle" } },
+    { { "characters\\marine_armored\\marine_armored", "characters\\marine_armored\\marine_armored assault rifle" }, { FF_FL_HUM, FF_FL_HUM " shotgun" } },
+    { { "characters\\marine_armored\\marine_armored", "characters\\marine_armored\\marine_armored assault rifle" }, { FF_FL_HUM, FF_FL_HUM " pistol" } },
+};
+static unsigned firefight_resolve_bots(void) {
+    memset(&ff_bot_ros, 0, sizeof(ff_bot_ros));
+    uint32_t *table = NULL, mcount = 0;
+    FILE *f = fopen(map_file("models.pak"), "rb");
+    uint32_t head[2];
+    if (f && read_at(f, 0, head, 8) && !memcmp(head, "DCMP", 4) && head[1] <= 1024 && head[1]) {
+        mcount = head[1];
+        table = malloc((size_t)mcount * 12 + 4);
+        if (table && !read_at(f, 8, table, (size_t)mcount * 12)) { free(table); table = NULL; }
+    }
+    if (f) fclose(f);
+    unsigned n = 0;
+    for (unsigned i = 0; table && i < FFA_BOTS; i++)
+        for (unsigned k = 0; k < 2; k++) {
+            const uint32_t model = named_tag("edom", ff_bot_defs[i][k].model), variant = named_tag("vtca", ff_bot_defs[i][k].variant);
+            int in_pak = 0;
+            for (uint32_t m = 0; m < mcount && model != UINT32_MAX; m++) if (table[m * 3] == model) { in_pak = 1; break; }
+            if (!in_pak || variant == UINT32_MAX) continue;
+            ff_bot_ros.model_tag[i] = model; ff_bot_ros.variant_tag[i] = variant; ff_bot_ros.ok[i] = 1; n++;
+            break;
+        }
+    free(table);
+    printf("FIREFIGHT bots on %s: %u of %d have a stand-in actor\n", map_info(map_current())->id, n, FFA_BOTS);
+    return n;
+}
+
+/* The bots' actors by row id: the live one if there is one, else the dead one. */
+static int firefight_bot_actor(unsigned i) {
+    int dead = -1;
+    for (int s = 0; s < GP_MAX_ACTORS; s++) {
+        const gameplay_actor_t *a = &gameplay.actors[s];
+        if (!a->occupied || a->id != FF_BOT_ROW0 + i) continue;
+        if (a->state != GP_DEAD) return s;
+        dead = s;
+    }
+    return dead;
+}
+
+/* The run's first tick: the match's players (the human and the bots the host can stand in for), the bots placed round the player. */
+static void firefight_allies_start(void) {
+    ff_allies_ready = 1;
+    unsigned want = FIREFIGHT_BOTS ? ff.bots : 0u;
+    if (want > FFA_BOTS) want = FFA_BOTS;
+    const int body = player_body >= 0 && (unsigned)player_body < model_count && models[player_body].graph && models[player_body].rig;
+    if (want && !body) printf("FIREFIGHT bots: no Chief body on this host (player body not loaded): none this run\n");
+    ffa_event_fn ev = ff_allies.event;
+    void *user = ff_allies.user;
+    memset(&ff_allies, 0, sizeof(ff_allies));
+    ff_allies.event = ev; ff_allies.user = user;
+    ffa_init(&ff_allies, 1u + want);
+    ff_allies.event = firefight_ally_event; ff_allies.user = NULL;   /* ffa_init keeps what was set; the run start cleared it */
+    unsigned made = 0;
+    for (unsigned i = 0; i < FFA_BOTS; i++) {
+        ffa_bot_t *b = &ff_allies.bot[i];
+        if (i >= want || !ff_bot_ros.ok[i] || !body) { b->state = FFA_ABSENT; continue; }
+        const shz_sincos_t sc = shz_sincosf(0.5f + (float)i * 2.0943951f);
+        const float at[3] = { gameplay.player_pos[0] + sc.cos * 2.0f, gameplay.player_pos[1] + sc.sin * 2.0f, 0.0f };
+        campaign_synth_unit(&campaign, FF_BOT_ROW0 + i, ff_bot_ros.model_tag[i], ff_bot_ros.variant_tag[i], GP_MARINE, GP_HUMAN, at, shz_atan2f(-sc.sin, -sc.cos), 1);
+        made++;
+    }
+    ff.bots = (uint8_t)made;
+    ff_allies.players = (uint8_t)(1u + made);
+    if (made) populate_actors();
+    printf("FIREFIGHT players: %u (1 human, %u bots)\n", 1u + made, made);
+}
+
+/* A bot revived: its dead actor's row is made again where it fell, with part of its health and shield. */
+static void firefight_bot_revive(unsigned i) {
+    const uint32_t row = FF_BOT_ROW0 + i;
+    float at[3], yaw = 0.0f;
+    memcpy(at, ff_allies.bot_v[i].pos, sizeof(at));
+    const int old = firefight_bot_actor(i);
+    if (old >= 0) yaw = gameplay.actors[old].yaw;
+    gameplay_forget_actor(&gameplay, row);
+    campaign_synth_unit(&campaign, row, ff_bot_ros.model_tag[i], ff_bot_ros.variant_tag[i], GP_MARINE, GP_HUMAN, at, yaw, 1);
+    populate_actors();
+    const int s = firefight_bot_actor(i);
+    ff_allies.bot[i].actor = (int16_t)s;
+    ff_allies.bot[i].crouched = 0;
+    if (s >= 0 && gameplay.actors[s].state != GP_DEAD) {
+        gameplay_actor_t *a = &gameplay.actors[s];
+        a->health = a->max_body * FFV_HEALTH; a->shield = a->max_shield * FFV_SHIELD;
+    }
+}
+
+/* The player revived: up again with half the health and shield, invulnerable for two seconds (level_view reads ff_invuln_left). player_death_reset ends the dead camera, the corpse and the clock. */
+static void firefight_player_up(void) {
+    gameplay.player.dead = 0;
+    gameplay.player.health = 100.0f * FFV_HEALTH;
+    gameplay.player.shield = 100.0f * FFV_SHIELD;
+    player_death_reset();
+    ff_invuln_left = FFV_INVULN_SECONDS;
+}
+
+/* Once a tick before the rest of firefight_tick: the bots' decisions, the downed records, their results. */
+static void firefight_allies_frame(float dt) {
+    if (!ff_allies_ready) firefight_allies_start();
+    if (ff_invuln_left > 0.0f) {
+        ff_invuln_left -= dt;
+        if (ff_invuln_left <= 0.0f) { ff_invuln_left = 0.0f; if (!god_mode && campaign_armed) gameplay.player.invulnerable = 0; }
+    }
+    if (ff_allies.players <= 1 && ff_allies.player_state == FFA_ALIVE && !gameplay.player.dead) return;   /* alone and alive: nothing to do */
+    for (unsigned i = 0; i < FFA_BOTS; i++) {   /* the actor of each living bot */
+        ffa_bot_t *b = &ff_allies.bot[i];
+        if (b->state != FFA_ALIVE) continue;
+        if (b->actor >= 0 && gameplay.actors[b->actor].occupied && gameplay.actors[b->actor].id == FF_BOT_ROW0 + i) continue;
+        b->actor = (int16_t)firefight_bot_actor(i);
+    }
+    int res[FFA_BOTS + 1];
+    ffa_frame(&gameplay, &ff_allies, dt, ff.dir.clock, gameplay.player.crouched, res);
+    if (res[0] == FFV_EV_REVIVED) firefight_player_up();   /* before the next ffa_frame sees player.dead with an ALIVE player */
+    for (unsigned i = 0; i < FFA_BOTS; i++) if (res[i + 1] == FFV_EV_REVIVED) firefight_bot_revive(i);
+    if (ff_allies.player_state == FFA_DOWNED && ffa_all_lost(&ff_allies)) {   /* nobody left to come */
+        ff_allies.player_state = FFA_DEAD;
+        ffa_event(&ff_allies, FFA_E_PLAYER_DEAD, 0, 0.0f);
+    }
+    /* the revive's sound: OpenCE's shield recharge clip (sound\sfx\ui\shield_charge, hud_unit.c:435-468 -> hud_sounds.c:55) retriggered while a friend works, once more, louder, when it is done */
+    int working = 0;
+    for (unsigned b = 0; b <= FFA_BOTS; b++) {
+        const ffv_t *v = b == 0 ? &ff_allies.player_v : &ff_allies.bot_v[b - 1];
+        const int downed = b == 0 ? ff_allies.player_state == FFA_DOWNED : ff_allies.bot[b - 1].state == FFA_DOWNED;
+        if (downed && ff_allies.reviving[b] != 0xFF && v->progress > 0.0f) working = 1;
+    }
+    if (hud_sound_tags[0] != WPN_NONE) {
+        if (working && gameplay.tick - ff_revive_sound_tick >= 36u) { sfx_play(hud_sound_tags[0], HUD_SND_VOL_LOOP, 128); ff_revive_sound_tick = gameplay.tick; }
+        for (unsigned b = 0; b <= FFA_BOTS; b++) if (res[b] == FFV_EV_REVIVED) sfx_play(hud_sound_tags[0], 230, 128);
+    }
+}
+
 /* Once a frame, after the campaign step. accept / back: A and B (or Enter, Esc) held now, for the victory screen and the report. */
 static void firefight_tick(float dt, int accept, int back) {
     if (!firefight_mode) return;
@@ -16807,7 +17036,8 @@ static void firefight_tick(float dt, int accept, int back) {
         if (ff.report_age > 0.5f && (ea || eb)) ff.leave = 1;
         return;
     }
-    if (gameplay.player.dead) {
+    firefight_allies_frame(dt);   /* the bots, the downed records */
+    if (gameplay.player.dead && ff_allies.player_state != FFA_DOWNED) {   /* dead for good (a downed player waits for a friend: the run goes on) */
         if (!ff.over) firefight_over();
         ff.over_age += dt;
         if (ff.over_age > 2.5f) firefight_report_open(0, accept, back);   /* GAME OVER shows 2.5 s, then the report */
@@ -16820,7 +17050,7 @@ static void firefight_tick(float dt, int accept, int back) {
     }
     if (gameplay.player.hit_serial != ff.hit_serial) { ff.hit_serial = gameplay.player.hit_serial; ff.wave.damaged = 1; }
     unsigned live = 0;
-    for (uint32_t i = 0; i < campaign.spawn_count; i++) if (campaign_spawn_alive(&campaign, i)) live++;
+    for (uint32_t i = 0; i < campaign.spawn_count; i++) if (campaign_spawn_alive(&campaign, i) && !ff_is_bot_id(i)) live++;   /* the bots are not enemies */
     ff.live = live;
     static uint8_t prev_accept, prev_back;
     const int accept_edge = accept && !prev_accept, back_edge = back && !prev_back;
@@ -16890,6 +17120,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
     }
     if(kind&(GP_EVENT_ACTOR_HURT|GP_EVENT_ACTOR_SIGHTED|GP_EVENT_ACTOR_SCREAM|GP_EVENT_ACTOR_DEAD)) voice_event(kind,id,target);
     if(firefight_mode && kind==GP_EVENT_ACTOR_HURT && target[2]>0.5f) ffrep_on_hit(&ff.rep);   /* the report's SHOTS HIT: a hit by the player that did not kill (gameplay.c emit_hurt target[2]) */
+    if(kind==GP_EVENT_ACTOR_DEAD && firefight_mode && ff_is_bot_id(id)) { campaign_set_dead(&campaign,id);return; }   /* a Chief bot: not a kill, no drop, no corpse (ffa_frame sees the dead actor and downs it; the circle marks the spot) */
     if(kind==GP_EVENT_ACTOR_DEAD) {
         if(firefight_mode) firefight_kill(id);   /* FIREFIGHT: the wave's kill ledger and the style (before the row is marked dead) */
         campaign_set_dead(&campaign,id);
@@ -17442,6 +17673,35 @@ static void firefight_player_body(void) {
     placement_visibility(p);
 }
 
+/* FIREFIGHT's Chief bots (DEPARTURE, not OpenCE): each living bot is the player_body model (the Chief and its graph, loaded with the campaign) as a placement at its actor's feet facing the actor's
+ * heading, playing the graph's move clip while the actor walks and its idle otherwise, exactly as the third person player is drawn (firefight_player_body). No weapon in the hands and no
+ * crouch clip: the Chief's graph here is the lean body graph (docs/plans/FIREFIGHT.md). A downed bot has no body drawn; its revive circle marks the spot. */
+static void firefight_bot_bodies(void) {
+    if (!firefight_mode || ff_allies.players <= 1 || player_body < 0 || (unsigned)player_body >= model_count) return;
+    const model_t *m = &models[player_body];
+    if (!m->graph || !m->rig) return;
+    for (unsigned i = 0; i < FFA_BOTS; i++) {
+        const ffa_bot_t *b = &ff_allies.bot[i];
+        if (b->state != FFA_ALIVE || b->actor < 0 || placement_count >= placement_capacity) continue;
+        const gameplay_actor_t *a = &gameplay.actors[b->actor];
+        if (!a->occupied || a->state == GP_DEAD) continue;
+        const int clip = (a->state == GP_MOVE || a->moving) && m->move >= 0 ? m->move : m->idle;
+        placement_t *p = &placements[placement_count++];
+        memset(p, 0, sizeof(*p));
+        p->model = (uint16_t)player_body; p->actor = -1; p->device = -1; p->script_name = -1; p->kind = 1; p->scale = 1.0f;
+        memcpy(p->pos, a->pos, sizeof(p->pos));
+        rotation(a->yaw, 0.0f, 0.0f, p->r);
+        p->anim.anim = -1;
+        if (clip >= 0) {
+            const int frames = anim_frame_count(&m->graph->set, clip);
+            p->anim.anim = (int16_t)clip;
+            p->anim.t = frames > 0 ? (float)((gameplay.tick + 7u * i) % (uint32_t)frames) : 0.0f;
+            p->anim.looping = 1;
+        }
+        placement_visibility(p);
+    }
+}
+
 static void sync_actor_models(void) {
     if(!models || !placements || !placement_order) { loading_error=1;return; }
     placement_count=static_placement_count;
@@ -17455,6 +17715,7 @@ static void sync_actor_models(void) {
     for(int i=0;i<GP_MAX_ACTORS;i++) {
         gameplay_actor_t *a=&gameplay.actors[i];
         /* a dead actor whose clip is over, or whose body the pool draws, has no placement of its own */
+        if(firefight_mode && a->occupied && ff_is_bot_id(a->id)) continue;   /* a Chief bot is drawn by firefight_bot_bodies */
         if(!a->occupied || (a->state==GP_DEAD && (a->pop_done || gameplay_actor_death_done(a) || corpse_find_by_actor(&corpse_pool,a->id)>=0))) continue;
         unsigned model=model_count;
         for(unsigned j=0;j<model_count;j++) if(models[j].tag==a->model_tag) { model=j;break; }
@@ -17504,6 +17765,7 @@ static void sync_actor_models(void) {
     sync_vehicle_placements();   /* P-B3: the gameplay vehicles and their seated riders, after the actors and the bodies */
     sync_cryo_choreography();
     firefight_player_body();   /* FIREFIGHT's third person Chief */
+    firefight_bot_bodies();    /* ... and its Chief bots */
     firefight_prop_models_frame();   /* ... and the props that are the host's models */
 }
 
@@ -19779,7 +20041,7 @@ after_input:
                     campaign.state.door_position[i]=devices.dev[i].position;campaign.state.door_power[i]=devices.dev[i].power;
                 }
             }
-            gameplay.player.invulnerable=god_mode || !campaign_armed;
+            gameplay.player.invulnerable=god_mode || !campaign_armed || ff_invuln_left>0.0f;   /* FIREFIGHT: 2 s after a revive */
             gameplay.player.god_mode=(uint8_t)god_mode;
             PROFILE_JOB(FP_PHYSICS, vehicles_frame(dt,feet));   /* P-B3, vehicles spec D11: after the devices, before gameplay_update */
             PROFILE_JOB(FP_AI, ai_frame(dt));
@@ -23038,6 +23300,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     const int host = firefight_host(side, &host_folder);
     if (host < 0) { printf("FIREFIGHT: no host map for %s on this disc\n", ff_side_names[side]); return -1; }
     ff_fps60 = !(record && (record->flags & FFR_FLAG_FPS30));
+    ff_match_humans = 1; ff_match_bots = (int)ffa_bots_for(ffa_players_from_flags(record ? record->flags : 0u));   /* PLAYERS (HALOFIRE flags; default 2: you and REEF) */
     printf("FIREFIGHT enter: %s in %s on %s%s%s, FRAME RATE %s, %lu KB RAM free, %lu KB VRAM free\n", ff_side_names[side], ff_arenas[arena].name, map_info((unsigned)host)->id, host_folder ? " from /cd/" : "", host_folder ? host_folder : "", ff_fps60 ? "60 (PERFORMANCE)" : "30 (saved video)",
            (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
     /* FRAME RATE 60: the run's video set is video_firefight_profile (menu.c), in memory only. pause_menu is main.c's menu: its video is what the pause VIDEO page
@@ -23079,8 +23342,13 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         campaign_point_t start;
         memset(&start, 0, sizeof(start));   /* the floor is z 0, the player stands at the centre facing +x */
         if (campaign_synth(&campaign, &start, FF_SPAWN_ROWS) < 0) { snprintf(campaign_error, sizeof(campaign_error), "%s", campaign.error); break; }
+        firefight_resolve_bots();
         for (uint32_t row = 0; row < FF_SPAWN_ROWS; row++) {   /* every roster unit is in some row, so load_models makes its model (and its gun) resident: the waves retarget the rows */
             const unsigned r = row % ff_ros.count;
+            if (row >= FF_BOT_ROW0 && ff_bot_ros.ok[row - FF_BOT_ROW0]) {   /* the last rows are the bots' (their stand-in actors' models are resident too) */
+                campaign_synth_unit(&campaign, row, ff_bot_ros.model_tag[row - FF_BOT_ROW0], ff_bot_ros.variant_tag[row - FF_BOT_ROW0], GP_MARINE, GP_HUMAN, NULL, 0.0f, 0);
+                continue;
+            }
             campaign_synth_unit(&campaign, row, ff_ros.model_tag[r], ff_ros.variant_tag[r], ff_ros.kind[r], ff_ros.faction[r], NULL, 0.0f, 0);
         }
         campaign_dynamic_enable(&campaign);   /* a carrier and an infection form in the rows: spare rows for the forms a carrier bursts into */
@@ -23101,6 +23369,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         memset(&ff, 0, sizeof(ff));
         memset(&ff_overlay, 0, sizeof(ff_overlay));   /* a fresh run starts with the overlay closed */
         ff_tp_reset();   /* ... and the third person camera, legs and pending throw from rest */
+        memset(&ff_allies, 0, sizeof(ff_allies)); ff_allies_ready = 0; ff_invuln_left = 0.0f; ff_revive_sound_tick = 0;   /* the allies start with the run's first tick */
         ffrep_reset(&ff.rep);
         ff.side = side;
         ff.arena = arena;
