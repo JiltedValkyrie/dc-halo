@@ -185,6 +185,62 @@ int main(void) {
         tap(&m, INPUT_BACK);
         assert(m.page == PAGE_MAIN && m.main_row == 6);
         tap(&m, INPUT_DOWN);
+        assert(m.main_row == (DISCOGRAPHY_MODE ? 7 : 0));
+    }
+    if (DISCOGRAPHY_MODE) {   /* DISCOGRAPHY (the row after FIREFIGHT): the list, an album, the player; menu level only, never over a campaign in progress */
+        assert(m.main_row == 7);
+        m.campaign_active = 1;
+        assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MAIN);
+        m.campaign_active = 0;
+        memset(m.dg_present, 1, sizeof(m.dg_present));   /* main.c probes the disc: every track is on it here */
+        assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_DISCOG && m.dg_view == DG_VIEW_LIST && m.launch_level == 0);
+        tap(&m, INPUT_DOWN);
+        assert(m.dg_row == 1);   /* the HALO album (row 0 is PLAY ALL) */
+        tap(&m, INPUT_UP);
+        assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.dg_view == DG_VIEW_PLAYER);   /* PLAY ALL */
+        assert(m.dg_player.active && m.dg_player.scope == -1 && m.dg_player.flat == 0 && !m.dg_player.paused && m.dg_player.loop == DP_LOOP_OFF);
+        assert(m.dg_button == DG_BUTTON_PAUSE);
+        tap(&m, INPUT_ACCEPT);
+        assert(m.dg_player.paused);   /* PLAY / PAUSE */
+        tap(&m, INPUT_RIGHT);
+        assert(m.dg_button == DG_BUTTON_NEXT);
+        tap(&m, INPUT_ACCEPT);
+        assert(m.dg_player.flat == 1 && m.dg_player.paused);   /* NEXT keeps the pause */
+        tap(&m, INPUT_RIGHT);
+        tap(&m, INPUT_ACCEPT);
+        assert(m.dg_player.loop == DP_LOOP_ONE);
+        tap(&m, INPUT_RIGHT);
+        tap(&m, INPUT_ACCEPT);
+        assert(m.dg_player.loop == DP_LOOP_ALL);   /* LOOP ALL replaces LOOP 1 */
+        tap(&m, INPUT_RIGHT);
+        assert(m.dg_button == DG_BUTTON_BACK);   /* wraps */
+        tap(&m, INPUT_ACCEPT);
+        assert(m.dg_player.flat == 0);   /* BACK: the track before */
+        tap(&m, INPUT_BACK);
+        assert(m.page == PAGE_DISCOG && m.dg_view == DG_VIEW_LIST && m.dg_player.active);   /* B from the player: the list, the music goes on */
+        tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN);
+        assert(m.dg_row == 2);
+        tap(&m, INPUT_ACCEPT);
+        assert(m.dg_view == DG_VIEW_ALBUM && m.dg_album == 1 && m.dg_row == 0);   /* DC EVOLVED */
+        tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN);
+        assert(m.dg_row == 2);
+        tap(&m, INPUT_ACCEPT);
+        assert(m.dg_view == DG_VIEW_PLAYER && m.dg_player.scope == 1 && m.dg_player.flat == DISCOG_T_ANNIH8TION);
+        tap(&m, INPUT_BACK);
+        assert(m.dg_view == DG_VIEW_ALBUM);
+        tap(&m, INPUT_BACK);
+        assert(m.dg_view == DG_VIEW_LIST);
+        tap(&m, INPUT_BACK);
+        assert(m.page == PAGE_MAIN && !m.dg_player.active && m.main_row == 7);   /* leaving the page stops the player */
+        memset(m.dg_present, 0, sizeof(m.dg_present));
+        m.dg_present[DISCOG_T_SVET] = 1;   /* a disc with one track: PLAY ALL and the one album only */
+        tap(&m, INPUT_ACCEPT);
+        tap(&m, INPUT_DOWN);
+        assert(m.dg_row == 1);
+        tap(&m, INPUT_DOWN);
+        assert(m.dg_row == 0);   /* two rows: PLAY ALL, DC EVOLVED */
+        tap(&m, INPUT_BACK);
+        tap(&m, INPUT_DOWN);
         assert(m.main_row == 0);
     }
     tap(&m, INPUT_BACK);
