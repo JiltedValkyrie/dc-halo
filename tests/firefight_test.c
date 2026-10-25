@@ -13,12 +13,12 @@ static ff_world_t world_arena(uint32_t seed, int arena) {
     memset(&w, 0, sizeof(w));
     w.seed = seed;
     w.arena = &ff_arenas[arena];
-    w.kind[1] = (ff_kind_t){ 1, 0, 30, 216, 0.30f, 0.28f, 0.88f, 0.0f, 0.0f, 0.0f, 0.0f, 0 };
-    w.kind[2] = (ff_kind_t){ 1, 0, 14, 252, 0.30f, 0.28f, 0.87f, 0.0f, 0.0f, 0.0f, 0.0f, 0 };
-    w.kind[3] = (ff_kind_t){ 1, 0, 22, 356, 0.62f, 0.63f, 0.87f, 0.0f, 0.0f, 0.0f, 0.0f, 0 };
-    w.kind[4] = (ff_kind_t){ 1, 0, 14, 335, 0.51f, 0.51f, 0.83f, 0.0f, 0.0f, 0.0f, 0.0f, 0 };
-    w.kind[5] = (ff_kind_t){ 1, 0, 10, 124, 0.25f, 0.24f, 0.95f, 0.0f, 0.0f, 0.0f, 0.0f, 0 };
-    w.kind[6] = (ff_kind_t){ 1, 1, 4, 1004, 0.40f, 0.16f, 0.83f, 0.0f, 0.0f, 0.0f, 0.0f, 0 };
+    w.kind[1] = (ff_kind_t){ 1, 0, 30, 216, 0.30f, 0.28f, 0.88f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0 };
+    w.kind[2] = (ff_kind_t){ 1, 0, 14, 252, 0.30f, 0.28f, 0.87f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0 };
+    w.kind[3] = (ff_kind_t){ 1, 0, 22, 356, 0.62f, 0.63f, 0.87f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0 };
+    w.kind[4] = (ff_kind_t){ 1, 0, 14, 335, 0.51f, 0.51f, 0.83f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0 };
+    w.kind[5] = (ff_kind_t){ 1, 0, 10, 124, 0.25f, 0.24f, 0.95f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0 };
+    w.kind[6] = (ff_kind_t){ 1, 1, 4, 1004, 0.40f, 0.16f, 0.83f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0 };
     ff_props_place(&w);
     return w;
 }
@@ -98,8 +98,8 @@ int main(void) {
         ff_world_t w;
         memset(&w, 0, sizeof(w));
         w.arena = &ff_arenas[0];
-        w.kind[1] = (ff_kind_t){ 1, 0, 1, 100, 0.5f, 0.5f, 0.8f, 0, 0, 0, 0.0f, 0 };   /* tagged */
-        w.kind[2] = (ff_kind_t){ 1, 0, 1, 100, 0.5f, 0.5f, 0.8f, 0, 0, 0, 1.5707963f, 1 };   /* a wreck on its side */
+        w.kind[1] = (ff_kind_t){ 1, 0, 1, 100, 0.5f, 0.5f, 0.8f, 0, 0, 0, 0.0f, 0, 0 };   /* tagged */
+        w.kind[2] = (ff_kind_t){ 1, 0, 1, 100, 0.5f, 0.5f, 0.8f, 0, 0, 0, 1.5707963f, 1, 0 };   /* a wreck on its side */
         w.prop[0] = (ff_prop_t){ 1, 1, -1, 6.0f, 0.0f, 0.0f, 0.5f, 0.5f, 0.8f };
         w.prop[1] = (ff_prop_t){ 2, 1, -1, 0.0f, 6.0f, 0.0f, 0.5f, 0.5f, 0.8f };
         w.count = 2; w.live_count = 2;
@@ -108,6 +108,12 @@ int main(void) {
         CHECK(!ff_trace(&w, ra, rb, 0.0f, &h));                       /* the tagged prop: a ray is the objcoll tag's business */
         CHECK(ff_trace(&w, ra, rb, 0.2f, &h) && NEAR(ra[0] + (rb[0] - ra[0]) * h.fraction, 6.0f - 0.5f - 0.2f));   /* a body stops at its box */
         CHECK(ff_trace(&w, wa, wb, 0.0f, &h) && NEAR(wa[1] + (wb[1] - wa[1]) * h.fraction, 6.0f - 0.5f));   /* the wreck: the ray hits the box */
+    }
+    /* cover kinds: low and cheap and standing, never heavy or a vehicle */
+    {
+        CHECK(ff_kind_is_cover(216, 0, 0, 0.88f) && ff_kind_is_cover(356, 0, 0, 0.87f) && ff_kind_is_cover(31, 0, 0, 0.73f));   /* barricades, a boulder */
+        CHECK(!ff_kind_is_cover(1004, 1, 0, 0.83f) && !ff_kind_is_cover(764, 0, 1, 0.9f) && !ff_kind_is_cover(604, 0, 0, 0.8f));   /* the field generator, a wreck, a 604 triangle boulder */
+        CHECK(!ff_kind_is_cover(100, 0, 0, 0.3f) && !ff_kind_is_cover(100, 0, 0, 1.8f));   /* too low, too tall */
     }
     /* the live set: nearest first inside the triangle budget, the close ones always, hysteresis on the edge */
     {

@@ -6526,6 +6526,7 @@ static void firefight_load_prop_models(FILE *pakf, const uint32_t *table, uint32
                 d->hx = hx; d->hy = hy; d->h = hz;
                 d->cx = cx; d->cy = cy; d->z0 = cz - hz * 0.5f;
                 d->roll = row->roll; d->box_only = row->wreck;
+                d->cover = (uint8_t)ff_kind_is_cover(row->tris, row->heavy, row->wreck, hz);   /* low, cheap, standing: cover for 69's posts */
                 ff_prop_model[slot_kind] = loaded_as[slot];
                 ff_prop_entry[slot_kind] = entry;
                 printf("FIREFIGHT prop %u: %s, box %.2f x %.2f x %.2f wu, %u triangles, weight %u\n", slot_kind, row->model, (double)(hx * 2.0f), (double)(hy * 2.0f), (double)hz, (unsigned)row->tris, (unsigned)row->weight);

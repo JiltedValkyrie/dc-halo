@@ -69,7 +69,7 @@ static void one_pak(const char *path) {
             rot(yaw, r);
             memset(&g_world, 0, sizeof(g_world));
             g_world.arena = &ff_arenas[0];
-            g_world.kind[1] = (ff_kind_t){ 1, 0, 1, 100, sizes[e][0] * 0.5f, sizes[e][1] * 0.5f, sizes[e][2], cx, cy, bounds[e][2], 0.0f, 0 };
+            g_world.kind[1] = (ff_kind_t){ 1, 0, 1, 100, sizes[e][0] * 0.5f, sizes[e][1] * 0.5f, sizes[e][2], cx, cy, bounds[e][2], 0.0f, 0, 0 };
             g_world.prop[0] = (ff_prop_t){ 1, 1, -1, 0.0f, 0.0f, yaw, 0.0f, 0.0f, sizes[e][2] };
             g_world.count = 1; g_world.live_count = 1;
             CHECK(objcoll_add(entry, pos, r, 1.0f, 0) == 0, "add");
