@@ -4,7 +4,7 @@ Soft self-shadow for skinned characters, computed per vertex on the CPU. Each li
 
 Two files. C99. Made for the Sega Dreamcast (SH-4) with [SH4ZAM](https://github.com/gyrovorbis/sh4zam); builds in plain C anywhere else.
 
-Originally developed for [Halo: Dreamcast Evolved](https://github.com/JiltedValkyrie/dc-halo).
+Originally developed for Halo: Dreamcast Evolved.
 
 ## Contents
 
@@ -149,7 +149,7 @@ Symptoms: the shade falls toward the light, flip `direction`. The whole characte
 
 **Measured on the Dreamcast** by the original game (one cutscene, six characters, 84 columns, 5406 vertices, 33 ms frame): **14.70 ms** for the shade, with the every-column loop before it was sorted. That is 2.72 us, or 544 SH-4 cycles, per vertex.
 
-**Measured on a PC**, over the 1,063,664 skinned vertices of that game's shipped character models in the bind pose, under two lights (`tests/sh4dow_census.c` in the game's repository): columns visited per vertex, every column 13.3; the sorted loop 5.2; the column lists 2.6. Four vertices in a hundred belong to a bone no column reaches. The list loop and the every-column loop agree within 0.000063 of strength, which moves a packed 8-bit colour by one step on about one vertex in 75,000.
+**Measured on a PC**, over the 1,063,664 skinned vertices of that game's shipped character models in the bind pose, under two lights (a census program in the game's source tree): columns visited per vertex, every column 13.3; the sorted loop 5.2; the column lists 2.6. Four vertices in a hundred belong to a bone no column reaches. The list loop and the every-column loop agree within 0.000063 of strength, which moves a packed 8-bit colour by one step on about one vertex in 75,000.
 
 **Estimate**, from an SH-4 instruction model fitted to the one hardware number and not yet measured: the sorted loop at about half of the 14.70 ms, the column lists at about a fifth. Memory stalls on the vertex stream are not in the model, so expect the hardware figure above the model's; a reviewer's reading is 3.5 to 4.5 ms for that scene.
 
@@ -187,7 +187,6 @@ SH4DOW-DC
 Copyright (c) 2026 Emerald May
 
 Originally developed for Halo: Dreamcast Evolved
-https://github.com/JiltedValkyrie/dc-halo
 
 Permission is granted, free of charge, to use, modify, and incorporate SH4DOW-DC into personal and commercial software, including games, engines, and applications.
 
