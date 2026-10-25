@@ -166,8 +166,11 @@ enum { VEHICLE_LOAD_OK = 0, VEHICLE_LOAD_NULL = -1, VEHICLE_LOAD_ALIGN = -2, VEH
 /* Validate a DCVH v1 blob (4 byte aligned, stays owned by the caller) and fill defs.  Anything else, a table past the end, a type whose rows are
  * out of range, or a simulated type without mass or ground depth is refused, like weapon.c weapon_defs_load. */
 int vehicles_load(vehicle_defs_t *defs, const void *blob, size_t size);
-/* 1 when the runtime simulates this type (v1: a jeep with the new mass point solver; the plane / fighter / scout / tank solvers and the
- * radius > 0 physics are phase C and stay kinematic). */
+/* 1 when the runtime simulates this type on the new mass point solver (radius <= 0): the human jeep (the Warthog) and, since CE fidelity G / V4 piece G1,
+ * the alien scout (the Ghost: units/vehicles.c update_alien_scout_physics, docs/plans/vehicles/GHOST_DESIGN.md). The plane / fighter / tank / boat solvers and
+ * the radius > 0 physics stay kinematic. */
+#define DCVH_VEHICLE_HUMAN_JEEP 1
+#define DCVH_VEHICLE_ALIEN_SCOUT 4
 int vehicle_type_simulated(const dcvh_type_t *t);
 /* VEHICLES B: a type whose OpenCE physics pushes and hurts living bipeds (physics/physics.c:2232 physics_update -> physics_compute_unit_collisions :1298, new physics only,
  * radius <= 0): the simulated types, and the alien fighter (the Banshee, units/vehicles.c :2395 update_alien_fighter_physics_new) which the port flies kinematically.
@@ -197,6 +200,7 @@ typedef struct {
     float speed, slide, turn, wheel, steering_angle;
     float throttle_i, throttle_j, facing[3];            /* the last driver control (unit_update) */
     float seat_power[2];
+    float hover_level;                                  /* vehicle_datum.hover (alien scout only, G1): 0..1, the fraction of powered mass points antigraving x max(up.k, 0.4), moved 0.1 a tick */
     uint32_t flags;
     uint32_t serial;                                    /* creation order, for table-full eviction */
     uint16_t type, placement, stop_time, airborne_ticks;

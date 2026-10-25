@@ -993,3 +993,24 @@ Caveman note. `tests/banshee_rules_test.c` (run by `tests/test_banshee_rules.py`
 **FINDING, fixed by follow-up B (2026-10-22).** Before: of 20 strafing runs in A, B and E, 16 ended on the port's avoidance ray (8 wu ahead every 4 ticks) meeting the FLOOR while the ship dived at a ground target, 4 on OpenCE's rule. OpenCE: the avoidance only steers; a vehicle charge ends when `charge->unable_to_advance` (set only when `actor_move_to_prop` fails, action_charge.c:764-782), on the distance rules or at the target prop (actions.c:2449-2492). Now `fighter_tick` casts the ray only while fighting (it still drops a blocked firing position); a charge ends on the 5.5 / 11 wu rules or the stuck count (8 blocked ticks, the port's stand-in for unable_to_advance). After: A 8 of 8, B 8 of 8, E 4 of 4 runs end on OpenCE's rule, closest passes 1.9 / 3.5 / 2.2 wu, the harness checks no run ends on the ray. What it costs: the runs go lower: the lowest hull sphere on a whole fight in A is 0.15 wu under the floor (0.20 with fast math; was 0.02; the pathfinding spheres are coarser than the mesh) and after a floor contact the point ray response leaves the ship slow for 2-5 ticks in 2 minutes while it re-accelerates (counted apart as `blocked stops`). OpenCE's Banshee floats on its mass points and antigrav (powered points with antigrav height 0.75 / 0.25 wu, physics.c:1007-1041), which `fly_step` does not model (adaptation 2).
 
 **UNPROVEN (the harness prints them).** (1) Real firing positions: `level.c vf_positions` feeds the encounter's ai.bin positions (floor points) as 3D goals with no altitude; whether OpenCE flies a Banshee to the floor point or above it is not traced, and `fly_step` keeps only 0.6 wu off a surface. (2) Obstacle avoidance among real BSP walls, scenery and ships (only `banshee_route_test.c` on a30_a covers real geometry). (3) The `flying` evaluation context and the guard evaluator while searching (HYPOTHESES), the 64-candidate / 6-ray caps, the weights. (4) The 90 / 240 tick reselect is the port's squad rule, not an OpenCE driver timer. (5) The shots (phase G) and whether the pilot fires only in the strafing situation (action_charge.c:111).
+
+## Ghost (V4), piece G1: the alien scout solver (2026-10-24, coded, host tested, SH4 compiled `vehicle.o`, not booted)
+
+Design: [plans/vehicles/GHOST_DESIGN.md](plans/vehicles/GHOST_DESIGN.md). `vehicle_type_simulated` now takes vehicle type 4 (alien scout) as well as the jeep.
+OpenCE: `units/vehicles.c` `update_alien_scout_physics` :2105-2393 (the magic drive, yaw seek, air attitude, jump lift, hover state), `physics/physics.c`
+`physics_compute_new` :1007-1041 (antigrav of each powered mass point with the antigrav bit), `physics_update` :2301-2320 (magic force and torque added to the
+totals), `units/vehicles.c` `compute_airborne_ticks` :895-925 (:917-918 an antigraving point resets airborne ticks), `units/units.c` :6058-6098 (seat power,
+off while dead). Code: `src/vehicle.c` `antigrav_force`, `scout_magic`, `scout_add_magic`, `scout_hover`, `make_drive` (no tyres for the scout, antigrav
+fraction = seat power); `vehicle_t.hover_level` (+4 B a vehicle: `vehicles_t` 11,644 B of the 12,288 B cap).
+
+Measured on the host (`tests/vehicle_ghost_test.c`, b30 `vehicles.bin`, DC fast math): seat power full at tick 61; hover with antigrav = M g, point
+bottoms 0.38-0.46 wu over the floor, pitch 0.02 deg; top speed 0.2244 wu/tick (6.73 wu/s), 99 % at tick 48; jump held 0.1826; strafe and unit diagonal
+0.2244; a 90 degree turn peaks at 0.073 rad/tick and settles in 43 ticks with 1 degree overshoot; 10 traces a tick at most (5 ground rays + 5 sweeps).
+The Warthog stays bit identical (`tests/test_vehicle_ghost.py` WarthogIdentity, strict and fast hashes).
+
+Departures: D1 one ray per mass point for ground and antigrav (CPU, the ray reaches `radius + antigrav_height`; a surface less than `radius` above the point
+counts as height < 0), D2 no water (the `water_depth < 0.5` test always passes). Not in G1: the level wiring (strafe sign, unit-length throttle, camera
+marker fallback: G2), sound / camera (G3), the gun from the driver seat (G4), b40 enable (G5), rider falling damage (vehi flag 6), wrecks.
+Map effect: every map whose `vehicles.bin` has a Ghost row now treats it as simulated. Today that is b30 only (b40, c40, d20 build no vehicles): b30a's
+script-created Ghosts would be created and drawn once a script names them; `convert_campaign.py sim_vehicle` names only `SIMULATED_VEHICLES` types, so
+the b30 scripts do not create them, but `vehicle_models_load` now attaches the Ghost model on b30a (the floor already counts it, GHOST_DESIGN.md section 4).
