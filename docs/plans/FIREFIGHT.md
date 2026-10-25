@@ -17,6 +17,16 @@ waves, Dummy).
   he has, as at a death); main.c compares the table before and after `level_firefight` and writes the file when it changed. Loaded at start (`menu.ff_table`).
 - **Not recorded**: names (no keyboard: the list is by rank), the seed.
 
+## The Maw on disc 1 (77, 2026-10-25; plan D:/tmp/patches/77_ff_maw_disc1_plan.md)
+
+Disc 1 hosts FLOOD on `ffmaw`, a FIREFIGHT-only copy of d40's runtime files (`build_map.py` `FIREFIGHT_HOST_FILES` / `stage_firefight_host`, called by `stage_discs.py` for disc 1 and by
+`build_map.py --stage --disc 1`): tagindex, map.bin, models (+ tier paks), bitmaps, weapons, bodymesh, anims, impostors, shadow_proxy, hud_sprites, tags (sbsp stripped), shield, sfx/, audio/dialogue_index.bin +
+music.bin (the arena songs). Never bsp/, campaign/, the vehicle files, the dialogue or cutscene streams: a run opens none of them (load_assets_firefight builds one empty cluster, campaign_synth is in memory).
+About 41 MB, 51 MB with the arena songs (staged sizes of 2026-10-25). The folder is no map id, so the CAMPAIGN list, the disc prompt and DREAMCAST MAGIC (`gallery_disc_maps`) never see a d40 on disc 1.
+`level.c ff_hosts[]`: per side, the hosts tried in order: FLOOD d40, ffmaw; COVENANT d40, b30, ffmaw (the lead's pick: disc 1 Covenant on b30, 8 units against the Maw's 5; swap the last two for the Maw).
+`map_select_folder` (map.c) points map_root() at `/cd/ffmaw`; `level_set_map(entry_map)` on the way out puts the menu's map and folder back. Disc 2 and the dev image: unchanged (d40 itself).
+Still disc 2 only: the Flood models of DREAMCAST MAGIC (gallery.h map masks of disc 2 maps).
+
 ## FRAME RATE 30 / 60 (77, 2026-10-25; plan D:/tmp/patches/c5_firefight_60fps.md)
 
 **DEPARTURE, not OpenCE.** OpenCE ticks at 30 (`TICKS_PER_SECOND`, `main.c:2054`) and throttles the frame to a vblank interval of 60 / 30 = 2 (`main.c:2500-2506`, wait `main.c:2735-2770`);
@@ -125,7 +135,7 @@ Drawn as a placement per frame (`firefight_prop_models_frame`, with the actors')
   HYPOTHESIS), airborne 2 (the player off the ground or the enemy's vertical speed), a weapon taken from an enemy +1 (a pickup id of an enemy drop), multikill +1 each kill after the first
   of a run within 3 s, no damage in the wave +10 (`hit_serial`); roadkill 4 stays in the table and cannot score (no vehicle here). Callouts (`HEADSHOT +3` ...) rise on the screen,
   `firefight_hud` draws the wave, the clock, the enemies, the score and the end screens.
-- **The FIGHT page** (`PAGE_FIREFIGHT`): FIGHT picks FLOOD or COVENANT among `level_firefight_sides` (FLOOD needs d40, so disc 2; COVENANT needs d40 or b30); START is launch 9 with the side.
+- **The FIGHT page** (`PAGE_FIREFIGHT`): FIGHT picks FLOOD or COVENANT among `level_firefight_sides` (FLOOD needs d40: disc 2, or disc 1's ffmaw; COVENANT needs d40 or b30); START is launch 9 with the side.
 - **Not done in B**: the run's record (C: the table, the VMU file `HALOFIRE`, the favourite weapon's screen: the shots per weapon are counted and printed on the serial line `RUN OVER`);
   encounter AI (cover, retreat, flanking: the units rush); carriers' forms and the Hunter's weight on the frame are unmeasured; ENDLESS waves past 10 repeat the last roster. **Boot pending.**
 
@@ -157,7 +167,7 @@ host pak has both its world model and its first person model (`firefight_ring_ro
 palettes do not name them, so their `weapons.json` has no such weapon (`fp_model` None) and `weapons.bin` has no definition, no projectile, no sounds, no hands for it. Adding one to
 a host is therefore a cross-map import of its tags from a map that has it (c40 or d20: sniper 243 KB, shotgun 181 KB, plus the projectile and damage tables, its sounds and the
 hands graph), a new tool of the `build_gallery.py` kind, not a build list edit. `make EXTRA_CFLAGS=-DFIREFIGHT_ALL_WEAPONS=1` hosts disc 2 on d20 (Keyes) instead: all eight weapons,
-the Flood and a richer Covenant, but Keyes' sky, not the Maw's. Flood models exist on disc 2 only.
+the Flood and a richer Covenant, but Keyes' sky, not the Maw's. Flood models exist on disc 2, and on disc 1 in the FIREFIGHT-only ffmaw copy (above).
 
 ## Budgets (numbers)
 
@@ -187,7 +197,7 @@ built`, `seed`; the sky and the white floor; walk to the barrier (blue glow, sto
 it; the pause menu QUIT returns to the main menu with the title music back; die and see a fresh run; nothing written to the VMU.
 Piece B (`tests/firefight_waves_test.c`: the numbers of a wave, the roster reach and pick, the spawn spot, a perfect run's timeline to victory at about 258 s, a standing player's 40 s
 waves and the 12 cap, ENDLESS, the cap holding the queue, her score example 176 and every style rule; `tests/campaign_synth_test.c` the unit rows and the runtime rows; `menu_test.c` the
-page; `menu_draw_test.c` the page in every state). Boot checklist for B: the FIGHT page (FLOOD greyed on disc 1); the serial lines `FIREFIGHT roster ... N of M units` (the names that resolved),
+page; `menu_draw_test.c` the page in every state). Boot checklist for B: the FIGHT page (FLOOD offered on both discs since ffmaw); the serial lines `FIREFIGHT roster ... N of M units` (the names that resolved),
 `wave 1 begins at 30 s`, `wave N end (...)`, `RUN OVER`; the clock then wave 1 enemies arriving at the rim and rushing; kills dropping weapons that can be taken (and +1 style looted);
 the callouts; at most 12 alive and the frame rate at wave 5 to 10 with 12 alive (the unmeasured cost); the ring full again each wave; the death screen then a fresh run; victory at wave 10
 (A goes on, B leaves).

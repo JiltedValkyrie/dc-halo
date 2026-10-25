@@ -286,6 +286,40 @@ def stage_map(name, disc):
     return sum(p.stat().st_size for p in dst.rglob("*") if p.is_file())
 
 
+# FIREFIGHT's Flood host on disc 1 (Halo: DCE DEPARTURE, not OpenCE; src/level.c ff_hosts, FF_MAW_FOLDER): a copy of the Maw's files a FIREFIGHT run opens, in a folder that is no map id,
+# so the CAMPAIGN list, the disc prompt (/cd/<id>/map.bin) and DREAMCAST MAGIC (/cd/<id>/models.pak) never see a d40 on disc 1. Never the BSPs, campaign/, the vehicle files or the
+# dialogue / cutscene streams: level.c load_assets_firefight builds one empty cluster, campaign_synth is in memory (docs/plans/FIREFIGHT.md "The Maw on disc 1").
+FIREFIGHT_HOST = "d40"
+FIREFIGHT_HOST_FOLDER = "ffmaw"
+FIREFIGHT_HOST_FILES = ("tagindex.bin", "map.bin", "models.pak", "models_b.pak", "models_f.pak", "bitmaps.pak", "weapons.bin", "bodymesh.bin", "anims.pak", "impostors.pak",
+                        "shadow_proxy.pak", "hud_sprites.pak", "tags.pak", "shield.bin", "audio/dialogue_index.bin", "audio/music.bin")   # sfx/: every disc sfx file (disc_sfx_files)
+
+
+def stage_firefight_host(disc, src=None):
+    """disc/ffmaw from src, a folder holding d40's runtime files (a staged disc's d40, or assets_build/d40 by default). Returns the staged byte count; 0 (nothing
+    made) when src has no models.pak. tags.pak is stripped of its sbsp blobs as stage_map does (a second strip changes nothing)."""
+    src = Path(src) if src else B / FIREFIGHT_HOST
+    dst = Path(disc) / FIREFIGHT_HOST_FOLDER
+    if not (src / "models.pak").exists():
+        return 0
+    if dst.exists():
+        if dst.resolve().parent != Path(disc).resolve():
+            raise ValueError("staging path escapes the disc folder")
+        shutil.rmtree(dst)
+    for f in FIREFIGHT_HOST_FILES:
+        if not (src / f).exists():
+            continue
+        if f == "tags.pak":
+            dst.mkdir(parents=True, exist_ok=True)
+            (dst / f).write_bytes(strip_sbsp((src / f).read_bytes()))
+        else:
+            copy(src / f, dst / f)
+    if (src / "sfx").is_dir():
+        for f in disc_sfx_files(src / "sfx"):
+            copy(f, dst / "sfx" / f.name)
+    return sum(p.stat().st_size for p in dst.rglob("*") if p.is_file())
+
+
 def built(name):
     return all((B / name / f).exists() for f in ("map.bin", "tags.pak", "models.pak", f"campaign/{name}.dccp"))
 
@@ -331,6 +365,9 @@ def main(argv=None):
     if args.stage:
         maps = [m for m in BUILDABLE if args.disc is None or MAPS[m] == args.disc]
         sizes = stage_alpha_maps(Path(args.stage), maps)
+        if args.disc == 1 and built(FIREFIGHT_HOST):   # disc 1 hosts FIREFIGHT's Flood on the Maw's FIREFIGHT-only copy; the dev folder (no --disc) has d40 itself
+            sizes[FIREFIGHT_HOST_FOLDER] = stage_firefight_host(Path(args.stage))
+            print(f"staged {FIREFIGHT_HOST_FOLDER} (FIREFIGHT only, from {FIREFIGHT_HOST}): {sizes[FIREFIGHT_HOST_FOLDER] / 1048576:.1f} MB")
         print(json.dumps({k: round(v / 1048576, 1) for k, v in sizes.items()}))
 
 

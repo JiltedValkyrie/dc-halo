@@ -48,7 +48,7 @@ typedef struct { const char *model, *variant; uint8_t kind, faction, heavy; } ff
 
 /* From weakest to strongest. FLOOD: the infection forms, the human and elite combat forms with the guns the campaign hands them (the guns they drop are what the
  * player finds: pistol, plasma pistol, assault rifle, needler, plasma rifle, shotgun, rocket launcher), the carrier (it bursts into infection forms). The names are
- * d40's (the Maw hosts disc 2). */
+ * d40's (the Maw hosts disc 2, and disc 1 from its FIREFIGHT-only copy /cd/ffmaw). */
 #define FF_FL_INF  "characters\\flood_infection\\flood_infection"
 #define FF_FL_CAR  "characters\\floodcarrier\\floodcarrier"
 #define FF_FL_HUM  "characters\\floodcombat_human\\floodcombat_human"

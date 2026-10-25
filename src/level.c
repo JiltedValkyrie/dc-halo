@@ -259,6 +259,7 @@ static unsigned particle_cap = FX_MAX;   /* VIDEO MORE particles (video_apply_op
 static int decal_quality = 1;            /* VIDEO particles row / presets: 0 Performance, 1 Balanced, 2 Fidelity */
 static int campaign_mode, cinema_mode, campaign_armed, loading_bsp;
 static int god_mode;
+static void level_set_map_folder(unsigned map, const char *folder);
 /* A file of the current map: map_root()/rel. Several may be in use in one expression, so it rotates four buffers. */
 static const char *map_file(const char *rel) {
     static char paths[4][96];
@@ -20501,8 +20502,10 @@ void level_set_start_section(int section) {
 /* Level select: the map a new campaign loads (map.h). Another map than the current one drops every per-map table (tag index,
  * weapons.bin, HUD and aim tags, rumble, sound index, models and animations) and any game in progress: OpenCE
  * main_new_map / game_dispose_from_old_map tear the old map down before the next one loads. */
-void level_set_map(unsigned map) {
-    if (!map_select(map)) return;
+void level_set_map(unsigned map) { level_set_map_folder(map, NULL); }
+/* ... with the map's files read from /cd/<folder> (map_select_folder): FIREFIGHT's host copy of a map on the other disc. */
+static void level_set_map_folder(unsigned map, const char *folder) {
+    if (!map_select_folder(map, folder)) return;
     unload_models();
     objcoll_free();   /* the old map's objcoll.pak */
     scripted_objects_free();
@@ -22596,8 +22599,9 @@ _Static_assert(GP_COVENANT == 2 && GP_FLOOD == 3, "firefight_waves.h roster fact
 _Static_assert(MENU_FF_ARENAS == FF_ARENAS, "menu.h ff_arena is firefight.h FF_ARENA_*");
 _Static_assert(MENU_FF_SIDES == FF_SIDES && FF_SIDE_FLOOD == 0 && FF_SIDE_COVENANT == 1, "menu.h ff_side is firefight_waves.h FF_SIDE_*");
 
-/* The map whose tables host a side's arena: one models.pak holds the Chief's guns, the enemies, the sky. FLOOD: d40 (the Maw: its sky, music and Flood; disc 2 only).
- * COVENANT: d40 on disc 2 (the Maw's sky), b30 on disc 1 (the Silent Cartographer's sky and its Covenant). The map must be on this disc; -1 none. The weapons the host's pak
+/* The map whose tables host a side's arena: one models.pak holds the Chief's guns, the enemies, the sky. ff_hosts[]: per side, the hosts tried in order; the first on this
+ * disc wins. FLOOD: d40 (the Maw: its sky, music and Flood) on disc 2, its FIREFIGHT-only copy FF_MAW_FOLDER on disc 1. COVENANT: d40 on disc 2 (the Maw's sky), b30 on disc 1
+ * (the Silent Cartographer's sky and its 8 Covenant units against the Maw's 5; the lead's pick, 2026-10-25: swap the line's last two entries for the Maw on disc 1 too). -1 none. The weapons the host's pak
  * lacks are not on the floor (firefight_ring_rows): d40 has no sniper, b30 no shotgun and no sniper (the maps' own tags: their weapon palettes do not name them, so weapons.bin
  * has no such weapon there; adding one is a cross-map import of its tags, not a build list edit: docs/plans/FIREFIGHT.md). FIREFIGHT_ALL_WEAPONS 1 (make EXTRA_CFLAGS=-DFIREFIGHT_ALL_WEAPONS=1)
  * puts d20 (Keyes) first on disc 2 instead: it has all eight weapons, the Flood (infection, human and elite forms, carrier) and the Covenant (minor and major grunts, minor and specops
@@ -22605,22 +22609,45 @@ _Static_assert(MENU_FF_SIDES == FF_SIDES && FF_SIDE_FLOOD == 0 && FF_SIDE_COVENA
 #ifndef FIREFIGHT_ALL_WEAPONS
 #define FIREFIGHT_ALL_WEAPONS 0
 #endif
+#define FF_MAW_FOLDER "ffmaw"   /* disc 1: the Maw's files FIREFIGHT reads, nothing of its campaign (build_map.py stage_firefight_host); no map id, so the CAMPAIGN list, the disc prompt and DREAMCAST MAGIC never see it */
+typedef struct { const char *map, *folder; } ff_host_t;   /* folder NULL: the map's own /cd/<id> */
+#define FF_HOSTS_MAX 3
+static const ff_host_t ff_hosts[FF_SIDES][FF_HOSTS_MAX] = {
+    [FF_SIDE_FLOOD]    = { { "d40", NULL }, { "d40", FF_MAW_FOLDER } },
+    [FF_SIDE_COVENANT] = { { "d40", NULL }, { "b30", NULL }, { "d40", FF_MAW_FOLDER } },
+};
 static int firefight_map_index(const char *id, uint16_t disc) {
     for (unsigned m = 0; m < MAP_COUNT; m++) if ((disc >> m & 1u) && !strcmp(map_info(m)->id, id)) return (int)m;
     return -1;
 }
-static int firefight_host(int side) {
+static int firefight_folder_present(const char *folder) {
+    char path[48];
+    snprintf(path, sizeof(path), "/cd/%s/models.pak", folder);
+    FILE *f = fopen(path, "rb");
+    if (f) fclose(f);
+    return f != NULL;
+}
+/* The host map of a side on this disc, -1 none; *folder: where its files are (NULL its own folder). */
+static int firefight_host(int side, const char **folder) {
     const uint16_t disc = gallery_disc_maps();
+    *folder = NULL;
     const int d20 = FIREFIGHT_ALL_WEAPONS ? firefight_map_index("d20", disc) : -1;
-    const int d40 = firefight_map_index("d40", disc);
     if (d20 >= 0) return d20;
-    if (side == FF_SIDE_FLOOD) return d40;
-    return d40 >= 0 ? d40 : firefight_map_index("b30", disc);
+    if (side < 0 || side >= FF_SIDES) return -1;
+    for (int k = 0; k < FF_HOSTS_MAX && ff_hosts[side][k].map; k++) {
+        const ff_host_t *h = &ff_hosts[side][k];
+        int m = -1;
+        if (!h->folder) m = firefight_map_index(h->map, disc);
+        else if (firefight_folder_present(h->folder))
+            for (unsigned i = 0; i < MAP_COUNT; i++) if (!strcmp(map_info(i)->id, h->map)) m = (int)i;
+        if (m >= 0) { *folder = h->folder; return m; }
+    }
+    return -1;
 }
 /* The sides this disc can host, one bit each (FF_SIDE_*): the menu's FIGHT row offers these. */
 unsigned level_firefight_sides(void) {
     unsigned sides = 0;
-    for (int side = 0; side < FF_SIDES; side++) if (firefight_host(side) >= 0) sides |= 1u << side;
+    for (int side = 0; side < FF_SIDES; side++) { const char *folder; if (firefight_host(side, &folder) >= 0) sides |= 1u << side; }
     return sides;
 }
 
@@ -22692,10 +22719,11 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     ff_record_to = record;
     if (side < 0 || side >= FF_SIDES) side = FF_SIDE_COVENANT;
     if (arena < 0 || arena >= FF_ARENAS) arena = FF_ARENA_PURGATORY;
-    const int host = firefight_host(side);
+    const char *host_folder = NULL;
+    const int host = firefight_host(side, &host_folder);
     if (host < 0) { printf("FIREFIGHT: no host map for %s on this disc\n", ff_side_names[side]); return -1; }
     ff_fps60 = !(record && (record->flags & FFR_FLAG_FPS30));
-    printf("FIREFIGHT enter: %s in %s on %s, FRAME RATE %s, %lu KB RAM free, %lu KB VRAM free\n", ff_side_names[side], ff_arenas[arena].name, map_info((unsigned)host)->id, ff_fps60 ? "60 (PERFORMANCE)" : "30 (saved video)",
+    printf("FIREFIGHT enter: %s in %s on %s%s%s, FRAME RATE %s, %lu KB RAM free, %lu KB VRAM free\n", ff_side_names[side], ff_arenas[arena].name, map_info((unsigned)host)->id, host_folder ? " from /cd/" : "", host_folder ? host_folder : "", ff_fps60 ? "60 (PERFORMANCE)" : "30 (saved video)",
            (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
     /* FRAME RATE 60: the run's video set is video_firefight_profile (menu.c), in memory only. pause_menu is main.c's menu: its video is what the pause VIDEO page
      * edits and the resume applies, so it holds the profile for the run; on the way out the saved set comes back, the profile's edits are dropped, and the dirty
@@ -22723,7 +22751,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     firefight_mode = 1;
     firefight_gravity(ff_arenas[arena].gravity_scale);   /* the arena's gravity, put back to 1 on the way out (TERMINUS: another small moon) */
     int result = -1;
-    level_set_map((unsigned)host);
+    level_set_map_folder((unsigned)host, host_folder);   /* disc 1's Flood: the Maw from /cd/ffmaw; leaving puts the menu's map and its folder back (level_set_map below) */
     level_set_start_section(0);
     section_volume = NULL;
     if (!asset_tag_count() && asset_tagindex_open(map_file("tagindex.bin")) < 0) snprintf(campaign_error, sizeof(campaign_error), "FIREFIGHT: no tag index on %s", map_info((unsigned)host)->id);

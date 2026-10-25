@@ -33,6 +33,22 @@ class Order(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_firefight_folder_is_laid_out_like_a_map(self):
+        """disc 1's ffmaw (build_map.stage_firefight_host): after the maps, its start files, paks, sfx, then its audio; before the root streams."""
+        import build_map
+        self.assertEqual(ds.FIREFIGHT_FOLDERS, (build_map.FIREFIGHT_HOST_FOLDER,))
+        tree(self.tmp.name, ["ffmaw/map.bin", "ffmaw/tagindex.bin", "ffmaw/models.pak", "ffmaw/sfx/sfx_common.bin", "ffmaw/audio/music.bin"])
+        o = ds.order(self.tmp.name, TABLE)
+        at = {p: i for i, p in enumerate(o)}
+        self.assertEqual(len(o), len(NAMES) + 5)
+        self.assertLess(at["/b30/audio/d.bin"], at["/ffmaw/map.bin"])
+        self.assertLess(at["/ffmaw/map.bin"], at["/ffmaw/tagindex.bin"])
+        self.assertLess(at["/ffmaw/tagindex.bin"], at["/ffmaw/models.pak"])
+        self.assertLess(at["/ffmaw/models.pak"], at["/ffmaw/sfx/sfx_common.bin"])
+        self.assertLess(at["/ffmaw/sfx/sfx_common.bin"], at["/ffmaw/audio/music.bin"])
+        self.assertLess(at["/ffmaw/audio/music.bin"], at["/stray/file.bin"])
+        self.assertLess(at["/ffmaw/audio/music.bin"], at["/music.dat"])
+
     def test_every_file_exactly_once(self):
         order = ds.order(self.tmp.name, TABLE)
         self.assertEqual(sorted(order), sorted("/" + n for n in NAMES))

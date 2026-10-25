@@ -84,8 +84,8 @@ class FirefightPins(unittest.TestCase):
     def test_ring_only_what_the_host_has(self):
         level = read("src/level.c")
         self.assertIn("!ff_pak_has(table, mcount, d->model_tag) || !ff_pak_has(table, mcount, d->fp_model)", level)
-        self.assertIn('firefight_map_index("d40", disc)', level)
-        self.assertIn('firefight_map_index("b30", disc)', level)
+        self.assertIn('{ "d40", NULL }, { "b30", NULL }', level)   # the hosts: the Maw on disc 2, b30 for the Covenant on disc 1 (ff_hosts)
+        self.assertIn("if (!h->folder) m = firefight_map_index(h->map, disc);", level)
 
     def test_waves_wiring(self):
         level = read("src/level.c")
@@ -197,6 +197,21 @@ class FirefightPins(unittest.TestCase):
 
     def test_waves_host(self):
         self.assertIn("firefight_waves_test: ok", FirefightHost.run_c(self, ["tests/firefight_waves_test.c"]))
+
+    def test_maw_on_disc_1(self):
+        """Disc 1 hosts the Flood on the Maw's FIREFIGHT-only copy (ffmaw, build_map.stage_firefight_host); COVENANT stays b30 there; one table, side -> hosts in order."""
+        level = read("src/level.c")
+        for needle in ('[FF_SIDE_FLOOD]    = { { "d40", NULL }, { "d40", FF_MAW_FOLDER } },', '[FF_SIDE_COVENANT] = { { "d40", NULL }, { "b30", NULL }, { "d40", FF_MAW_FOLDER } },',
+                       'snprintf(path, sizeof(path), "/cd/%s/models.pak", folder);', "level_set_map_folder((unsigned)host, host_folder);",
+                       "static void level_set_map_folder(unsigned map, const char *folder) {", "if (!map_select_folder(map, folder)) return;"):
+            self.assertIn(needle, level, needle)
+        body = level[level.index("int level_firefight("):]
+        self.assertLess(body.index("level_set_map_folder((unsigned)host, host_folder);"), body.index("level_set_map(entry_map);"))   # the menu's map and folder come back
+        self.assertNotIn("disc 2 only", read("src/menu_draw.c"))
+        self.assertIn("The Maw, on both discs.", read("src/menu_draw.c"))
+        self.assertIn("int map_select_folder(unsigned map, const char *folder);", read("src/map.h"))
+        readme = read("README.md")
+        self.assertIn("**FLOOD** (both discs", readme)
 
     def test_frame_rate_host(self):
         self.assertIn("firefight_fps_test: ok", FirefightHost.run_c(self, ["tests/firefight_fps_test.c", "src/settings.c", "src/menu.c", "src/controls.c", "src/map.c"]))

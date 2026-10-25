@@ -171,7 +171,7 @@ The port (`convert_bsp.py water_env` / `water_ripple_layers` / `river_flow`, `le
    swaps the image without a lid event (the prompt looks again every 3 s). A swap breaks every open `/cd` handle (`iso_break_all`): none is open at the
    prompt (menu music shut down, the previous level's paks, sfx groups and dialogue closed). `DISC_SWAP_PROMPT 0` turns the prompt off (the old
    "<title> is on disc N" failure). Unlocks: `menu_map_unlocked` (src/menu.c) is the one place a save's unlocks plug in; today every map is unlocked.
-   Testing: `tools/stage_discs.py` splits the staged folder into `assets_build/discs/disc1` and `disc2`; `make disc DISC_ASSETS=<disc1> CDI_OUT=...` builds
+   Testing: `tools/stage_discs.py` splits the staged folder into `assets_build/discs/disc1` and `disc2` (disc 1 also gets `ffmaw`, the Maw's FIREFIGHT-only files: `build_map.stage_firefight_host`, docs/plans/FIREFIGHT.md); `make disc DISC_ASSETS=<disc1> CDI_OUT=...` builds
    each (docs/BUILD.md). In Demul the disc is changed with the GD-ROM plugin's image change while the game waits (UNVERIFIED here: the build cannot boot an
    emulator); on hardware, open the lid.
 4. **Alpha maps run no scripts.** They have no AI, vehicles, cutscenes, dialogue or music, and leave out the objects only

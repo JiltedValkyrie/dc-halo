@@ -41,6 +41,11 @@ int main(int argc, char **argv) {
     assert(!strcmp(map_bsp_name(12), "b40_c2") && !map_bsp_name(13));
     assert(!strcmp(map_scene_bsp_name(12), "b40_c2") && !map_scene_bsp_name(13));
     assert(map_select(99) && map_current() == MAP_A10);      /* out of range: back to a10 */
+    assert(map_select_folder(9, "ffmaw") && map_current() == 9 && !strcmp(map_root(), "/cd/ffmaw"));   /* FIREFIGHT's disc 1 copy of the Maw */
+    assert(!map_select_folder(9, "ffmaw"));                   /* the same map and folder: nothing to drop */
+    assert(map_select(9) && !strcmp(map_root(), "/cd/d40"));   /* the same map from its own folder: a change (its tables came from the other folder) */
+    assert(!map_select(9) && !map_select_folder(9, NULL) && !map_select_folder(9, ""));
+    assert(map_select_folder(9, "ffmaw") && map_select(MAP_A10) && !strcmp(map_root(), "/cd/a10"));   /* leaving puts the map's own folder back */
     for (unsigned i = 0; i < MAP_COUNT; i++) {   /* a baked scene sees every BSP the gameplay sees; only a10's cutscene sets (7, 8) are scene-only */
         map_select(i);
         for (unsigned b = 0; b <= map_info(i)->bsp_count; b++) {
