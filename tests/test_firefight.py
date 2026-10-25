@@ -108,6 +108,22 @@ class FirefightPins(unittest.TestCase):
         for needle in ("**30 seconds**", "**6 + 3w**", "**12 alive at once**", "**40 seconds**", "**3 or fewer**", "x 0.14", "= 176"):
             self.assertIn(needle, readme, needle)
 
+    def test_record_wiring(self):
+        level = read("src/level.c")
+        for needle in ("firefight_record_run();", "ffr_insert(ff_record_to, &e)", "_Static_assert(FFR_WEAPONS == WPN_TYPES"):
+            self.assertIn(needle, level, needle)
+        main_c = read("src/main.c")
+        self.assertIn("firefight_vmu_save(&menu.ff_table)", main_c)
+        self.assertIn("firefight_vmu_load(&menu.ff_table)", main_c)
+        self.assertIn("case PAGE_FF_SCORES: page_ff_scores(&p, m); return 1;", read("src/menu_draw.c"))
+        self.assertIn('#define FFR_FILE_NAME "HALOFIRE"', read("src/firefight_record.h"))
+        self.assertIn("#define VERSION 38", read("src/settings.c"))   # HALOCFG untouched
+        self.assertNotIn("settings_save(", read("src/firefight_vmu.c"))
+        self.assertIn("**best ten runs**", read("README.md"))
+
+    def test_record_host(self):
+        self.assertIn("firefight_record_test: ok", FirefightHost.run_c(self, ["tests/firefight_record_test.c"]))
+
     def test_waves_host(self):
         self.assertIn("firefight_waves_test: ok", FirefightHost.run_c(self, ["tests/firefight_waves_test.c"]))
 

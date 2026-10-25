@@ -108,6 +108,7 @@ campaign first." (the same rule as DREAMCAST MAGIC: both drop the map in memory)
 A opens the FIREFIGHT page (`PAGE_FIREFIGHT`, `menu_draw.c page_firefight`, `menu.c`): two list rows, FIGHT (`< FLOOD >` / `< COVENANT >`, or NOT ON THIS DISC; the card carries a note per side
 and the options) and START (note: "Halo: DCE extra, not in the original game. Wave 1 comes 30 seconds in; 10 waves, then endless."); START asks main.c for launch 9 with `menu_t.ff_side`; the
 sides on offer are `menu_t.ff_sides`, set by main.c from `level_firefight_sides` at start and after every level. The page is in `tests/menu_draw_test.c` (every row, both sides, every disc).
+A third row, HIGH SCORES, opens `PAGE_FF_SCORES` (`page_ff_scores`): the list windows (`list_rows`) over the best ten runs of `menu_t.ff_table`, each row the score and `W<wave>` (a star when all 10 were cleared); the card has `#rank  score` and the note "Wave N, vs SIDE[, endless]. Time m:ss. K kills. Favourite weapon: NAME."; the status line says Saved to VMU / No VMU. UP / DOWN walk, B returns to the FIREFIGHT page.
 
 ## Validation
 

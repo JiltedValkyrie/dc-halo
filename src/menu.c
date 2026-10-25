@@ -400,7 +400,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->page == PAGE_PAUSE) { m->launch_level=2; return MENU_ACCEPT; }
         if (m->page == PAGE_MAIN && m->campaign_active) { m->page=PAGE_PAUSE; return MENU_BACK; }
         m->page = m->page == PAGE_MAIN ? PAGE_TITLE : (m->page == PAGE_GUIDE || m->page == PAGE_REMAP) ? PAGE_CONTROLS :
-                  m->page == PAGE_VMU ? PAGE_SETTINGS : PAGE_MAIN;
+                  m->page == PAGE_VMU ? PAGE_SETTINGS : m->page == PAGE_FF_SCORES ? PAGE_FIREFIGHT : PAGE_MAIN;
         return MENU_BACK;
     }
     if (m->page == PAGE_VIDEO) {   /* L / R: the next tab, wrapping; the cursor starts at that tab's first setting. */
@@ -497,8 +497,14 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->remap_capture = 1;
         return MENU_ACCEPT;
     }
+    if (m->page == PAGE_FF_SCORES) {   /* HIGH SCORES: UP / DOWN walk the runs, B goes back (above) */
+        const int rows = m->ff_table.count ? m->ff_table.count : 1;
+        m->ff_score_row = clamp(m->ff_score_row, 0, rows - 1);
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->ff_score_row = (m->ff_score_row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows; return MENU_MOVE; }
+        return MENU_SILENT;
+    }
     if (m->page == PAGE_FIREFIGHT) {   /* FIGHT: LEFT / RIGHT pick the side among those the disc can host; START (A) begins (B goes back, above) */
-        if (movement & (INPUT_UP|INPUT_DOWN)) { m->ff_row ^= 1; return MENU_MOVE; }
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->ff_row = (m->ff_row + ((movement & INPUT_DOWN) ? 1 : 2)) % 3; return MENU_MOVE; }
         if (m->ff_row == 0) {
             if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
                 const int step = (movement & INPUT_RIGHT) ? 1 : MENU_FF_SIDES - 1;
@@ -508,6 +514,12 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 }
             }
             return MENU_SILENT;
+        }
+        if (m->ff_row == 2) {   /* HIGH SCORES */
+            if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+            m->page = PAGE_FF_SCORES;
+            m->ff_score_row = 0;
+            return MENU_ACCEPT;
         }
         if (!(pressed & INPUT_ACCEPT) || !(m->ff_sides >> m->ff_side & 1u)) return MENU_SILENT;
         m->launch_level = 9;
