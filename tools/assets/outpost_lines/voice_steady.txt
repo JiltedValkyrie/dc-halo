@@ -1,0 +1,230 @@
+# OUTPOST lines: the STEADY voice (plain, calm, professional; short sentences). Shared by every bot with this voice that has no lines of its own and by STEADY walk-ins.
+# Format and rules: tools/assets/outpost_lines.py. Halo: DCE DEPARTURE, not OpenCE. Original text.
+@owner voice:STEADY
+
+# ---- events ----
+KILL | Down.
+KILL | Good hit.
+KILL | One less.
+KILL | Clean.
+KILL | Nice work, %T.
+HEADSHOT | Head shot. Good.
+HEADSHOT | Right on the mark.
+HEADSHOT | Textbook.
+HEADSHOT | One round. Respect.
+HEADSHOT | Dead centre.
+MULTIKILL | Multiple down.
+MULTIKILL | That's a pile.
+MULTIKILL | Good run, %T.
+MULTIKILL | Efficient work.
+MULTIKILL | Back to back. Nice.
+BIG_ENEMY | Heavy contact.
+BIG_ENEMY | Big one. Spread out.
+BIG_ENEMY | Focus fire on it.
+BIG_ENEMY | Don't get close to that.
+BIG_ENEMY | Eyes up. Large target.
+CARRIER | Carrier. Range. Now.
+CARRIER | Pop it from far off.
+CARRIER | Keep it off us.
+CARRIER | Shoot it at distance.
+CARRIER | Back up and pop it.
+WAVE_START | Contact. Form up.
+WAVE_START | New wave. Eyes open.
+WAVE_START | Here they come.
+WAVE_START | Weapons ready.
+WAVE_START | Hold the line.
+WAVE_CLEAR | Clear.
+WAVE_CLEAR | Wave down. Take stock.
+WAVE_CLEAR | Reload. Check your kit.
+WAVE_CLEAR | Good. Catch a breath.
+WAVE_CLEAR | That's one more.
+WAVE_10 | Last wave. All in.
+WAVE_10 | This is the big one.
+WAVE_10 | Dig in. Everything's coming.
+WAVE_10 | Stay alive. That's the job.
+WAVE_10 | Final wave. Hold.
+PLAYER_LOW | %T, you're hurt. Fall back.
+PLAYER_LOW | Health's low. Get cover.
+PLAYER_LOW | Pull back. I'll cover.
+PLAYER_LOW | Find a kit, %T.
+PLAYER_LOW | Don't push. You're red.
+PLAYER_DOWN | %T is down! Moving!
+PLAYER_DOWN | Man down! Cover me!
+PLAYER_DOWN | Hold on, %T. Coming.
+PLAYER_DOWN | Keep them off us!
+PLAYER_DOWN | Down! I'm on it.
+REVIVING | Hold still.
+REVIVING | Reviving. Stay down.
+REVIVING | Working on you. Wait.
+REVIVING | Almost there.
+REVIVING | Easy. Nearly done.
+GOT_REVIVED | Back on your feet.
+GOT_REVIVED | Up. Good. Move.
+GOT_REVIVED | Welcome back, %T.
+GOT_REVIVED | Don't do that again.
+GOT_REVIVED | Glad you're up.
+BOT_DOWN | I'm hit. Need a hand.
+BOT_DOWN | Down. Cover me.
+BOT_DOWN | Man down. That's me.
+BOT_DOWN | Revive me, please.
+BOT_DOWN | Down! Keep shooting.
+BOT_REVIVED | Thanks. I'm up.
+BOT_REVIVED | Good looking out.
+BOT_REVIVED | Owe you one.
+BOT_REVIVED | Back in the fight.
+BOT_REVIVED | Appreciate it, %T.
+FRIENDLY_FIRE | Watch your fire.
+FRIENDLY_FIRE | Friendly! Check your aim.
+FRIENDLY_FIRE | That's me, %T.
+FRIENDLY_FIRE | Eyes on your target.
+FRIENDLY_FIRE | Easy. I'm on your side.
+PICKUP | Good weapon.
+PICKUP | Nice pickup.
+PICKUP | Make it count.
+PICKUP | That'll do.
+PICKUP | Keep it loaded.
+AMMO_OUT | You're dry. Reload.
+AMMO_OUT | Out of ammo. Swap.
+AMMO_OUT | Check your magazine.
+AMMO_OUT | Switch weapons now.
+AMMO_OUT | Dry! I'll cover you.
+IDLE | %T. Move.
+IDLE | Time's wasting.
+IDLE | Standing still gets you hit.
+IDLE | Something wrong?
+IDLE | Still with us?
+GAME_OVER | We lost %T...
+GAME_OVER | It's over.
+GAME_OVER | I'm sorry.
+GAME_OVER | We should have held.
+GAME_OVER | Damn it.
+VICTORY | Done. Good work.
+VICTORY | We held. Well done.
+VICTORY | That was a fight.
+VICTORY | Proud of this squad.
+VICTORY | Victory. Stay sharp.
+V_OFFER | I'll drive.
+V_OFFER | Nobody else? I'll drive.
+V_OFFER | Get in. I'll take it.
+V_OFFER | Fine. I'm driving.
+V_OFFER | I'll take the wheel.
+V_GET_IN | Get in.
+V_GET_IN | In. Now.
+V_GET_IN | Mount up, %T.
+V_GET_IN | Hop on.
+V_GET_IN | Don't make me wait.
+V_HOLD_ON | Hold on.
+V_HOLD_ON | Brace.
+V_HOLD_ON | Rough road. Hold.
+V_HOLD_ON | Stay low. Hold on.
+V_HOLD_ON | Here we go.
+V_REFUSE | Not driving. I'll gun.
+V_REFUSE | You drive. I shoot.
+V_REFUSE | Take the wheel. Gun's mine.
+V_REFUSE | Someone else drives.
+V_REFUSE | Gun seat for me.
+V_NICE_SHOT | Good shot, moving.
+V_NICE_SHOT | Nice shooting.
+V_NICE_SHOT | Clean hit.
+V_NICE_SHOT | That's how it's done.
+V_NICE_SHOT | Respect.
+V_CRASH | Rock. My fault.
+V_CRASH | Everyone alive?
+V_CRASH | Hit something. Moving on.
+V_CRASH | Fix it later.
+V_CRASH | That was the road.
+V_ABANDON | Out. Out now.
+V_ABANDON | Bail out.
+V_ABANDON | She's done. Move.
+V_ABANDON | Dismount.
+V_ABANDON | Abandon the vehicle.
+
+# ---- replies to orders and small talk ----
+R_FOLLOW_TIGHT | On you.
+R_FOLLOW_TIGHT | Close. Understood.
+R_FOLLOW_TIGHT | Right here.
+R_FOLLOW_TIGHT | Staying close.
+R_COVER | Covering.
+R_COVER | Got your six.
+R_COVER | Nothing gets through.
+R_COVER | Your back's mine.
+R_AWAY | Copy. Falling back.
+R_AWAY | Space. Fine.
+R_AWAY | Backing off.
+R_AWAY | Far side. Understood.
+R_HELP | Moving. Hold on.
+R_HELP | Coming, %T.
+R_HELP | On it.
+R_HELP | Revive first. Copy.
+R_ATTACK | Pushing.
+R_ATTACK | Going in.
+R_ATTACK | Copy. Attack.
+R_ATTACK | Moving up. Hard.
+R_HOLD | Holding here.
+R_HOLD | Not moving.
+R_HOLD | Position held.
+R_HOLD | Holding the line.
+R_FOLLOW | Following.
+R_FOLLOW | Lead on.
+R_FOLLOW | Right behind you.
+R_FOLLOW | Moving up.
+R_AMMO | Enough for now.
+R_AMMO | Half a magazine.
+R_AMMO | Counting rounds.
+R_AMMO | Low, but I'll manage.
+R_WEAPON | Rifle. Plain and reliable.
+R_WEAPON | Whatever works.
+R_WEAPON | The standard kit.
+R_WEAPON | Rifle. It's enough.
+R_THANKS | Any time.
+R_THANKS | Don't mention it.
+R_THANKS | That's the job.
+R_THANKS | You'd do the same.
+R_SORRY | No harm done.
+R_SORRY | It happens.
+R_SORRY | Forget it.
+R_SORRY | Let's move on.
+R_NICE | Thanks.
+R_NICE | Team effort.
+R_NICE | Appreciated.
+R_NICE | All of us.
+R_WTF | Same here.
+R_WTF | Stay calm.
+R_WTF | It's fine. Keep moving.
+R_WTF | We'll sort it out.
+R_LOL | Ha. Good one.
+R_LOL | Funny.
+R_LOL | Noted.
+R_LOL | Keep it light.
+R_HI | Hello, %T.
+R_HI | Hi. Ready.
+R_HI | Morning.
+R_HI | Good to see you.
+R_WHO | Steady and ready.
+R_WHO | A friend. Keep moving.
+R_WHO | Call me what you like.
+R_WHO | Same squad as you.
+R_UNKNOWN | Say again?
+R_UNKNOWN | Didn't catch that.
+R_UNKNOWN | Repeat that?
+R_UNKNOWN | Not sure what you mean.
+R_DRIVE | Driving.
+R_DRIVE | I'll take the wheel.
+R_DRIVE | Wheel's mine.
+R_DRIVE | Copy. Driving.
+R_GET_IN | On my way.
+R_GET_IN | Coming to you.
+R_GET_IN | Stay put. Picking you up.
+R_GET_IN | Be right there.
+R_GUNNER | On the gun.
+R_GUNNER | Taking the turret.
+R_GUNNER | Gunner. Copy.
+R_GUNNER | Gun seat. Got it.
+R_STOP | Stopping.
+R_STOP | Parked.
+R_STOP | Brakes on.
+R_STOP | Engine off.
+R_GET_OUT | Out.
+R_GET_OUT | Bailing out.
+R_GET_OUT | Dismounting.
+R_GET_OUT | Out we go.
