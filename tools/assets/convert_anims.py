@@ -156,6 +156,12 @@ MELEE_ROW = struct.Struct("<16shH")     # 20 bytes
 MELEE_CHAIN = struct.Struct("<hhfHH")   # 12 bytes
 # DCMA: 011, the last free prefix (>= 0x20000000; bit 29 is set, so test_fp_rigs's hands-map predicate 'top bits 01 and bit 29 clear' skips it).
 MOUTH_KEY = 0x60000000
+# DCAI: 0111, the 011 prefix of MOUTH_KEY with bit 28 set as MELEE_KEY does 001 (>= 0x20000000; bit 29 is set, so the hands-map predicate skips it; no antr tag index reaches bit 28).
+# Written only for FIREFIGHT_BODY_MAPS: every other map's anims.pak stays byte-identical.
+AIM_KEY = 0x70000000
+AIM_HEAD = struct.Struct("<4sHH")        # 'DCAI', version u16 (1), count u16
+AIM_ROW = struct.Struct("<h2x4B4f")      # 24 B: idle clip s16 (the class' idle, DCN2 index), 2 pad, yaw_neg yaw_pos pitch_neg pitch_pos frame counts u8, the four deltas f32 (radians per frame)
+SEAT_CLASS_AIMING_MOVING = 26            # units/units.h _unit_weapon_class_animation_aiming_moving
 STANCE_IDLE, STANCE_MOVE, STANCE_AIRBORNE = 0, 8, 16   # weapon class animation slots: idle, move-front, airborne (units/units.h unit weapon animations; units.c:10599 state airborne -> slot 16)
 DAMAGE_TYPES, DAMAGE_DIRECTIONS, DAMAGE_PARTS = 4, 4, 11   # models/model_animations.c; the table is 176 shorts
 DAMAGE_TABLE = DAMAGE_TYPES * DAMAGE_DIRECTIONS * DAMAGE_PARTS
@@ -287,6 +293,35 @@ def usable_index(anims, keep=None):
     """antr animation index -> DCN2 animation index (bake_values keeps only the clips with data, in order; `keep` narrows it the way bake_values does)."""
     usable = [i for i, a in enumerate(anims) if a.data is not None and a.frames > 0 and (keep is None or i in keep)]
     return {old: new for new, old in enumerate(usable)}
+
+
+def bake_aim(antr, index):
+    """antr node (units -> `stand` and `crouch` seats -> weapon classes) + usable_index -> 'DCAI' blob + rows [(seat, class label, idle, still, moving)].
+
+    OpenCE units.c unit_preprocess_node_orientations (:11481-11556): an armed biped's idle / move pose gets the AIMING SCREEN on top (aiming_screen_apply, models/model_animations.c:1756):
+    the weapon class' aiming_still (idle states) or aiming_moving (move states) overlay (class animation slots 25 / 26, units.c:10772-10800), a grid of (negative + positive yaw frames + 1) x
+    (negative + positive pitch frames + 1) frames blended at the aiming vector relative to the body, with the class' animation_aiming_screen_bounds (model_animation_definitions.h:115: the
+    frame counts and the radians per frame; negative = right yaw / down pitch).  The runtime finds the CLIPS by name from the class idle (anim_find_related "aim-still" / "aim-move": they may
+    live in ffbody.bin, appended after this table was made), so a row is just the class' idle clip and its bounds.  A class with no idle in `index`, or with no aiming clip at all, has no row."""
+    rows = []
+    blob = b""
+    for seat in antr["units"]:
+        label = (seat["label"] or "").lower()
+        if label not in ("stand", "crouch"):
+            continue
+        for ci, cls in enumerate(seat["weapons"]):
+            slots = [x["animation"] for x in cls["animations"]]
+            get = lambda k: slots[k] if k < len(slots) and slots[k] is not None and slots[k] >= 0 else -1
+            idle, still, moving = get(SEAT_CLASS_IDLE), get(SEAT_CLASS_AIMING_STILL), get(SEAT_CLASS_AIMING_MOVING)
+            if idle < 0 or idle not in index or (still < 0 and moving < 0):
+                continue
+            counts = [int(cls["right frame count"]), int(cls["left frame count"]), int(cls["down pitch frame count"]), int(cls["up pitch frame count"])]
+            if max(counts) > 255 or min(counts) < 0:
+                continue
+            deltas = [float(cls["right yaw per frame"]), float(cls["left yaw per frame"]), float(cls["down pitch per frame"]), float(cls["up pitch per frame"])]
+            blob += AIM_ROW.pack(index[idle], *counts, *deltas)
+            rows.append((label, ci, index[idle], still, moving))
+    return AIM_HEAD.pack(b"DCAI", 1, len(rows)) + blob, rows
 
 
 def bake_stances(antr, index, airborne=False):
@@ -955,6 +990,7 @@ FFBODY_TURN_CLASSES = ("rifle", "pistol", "missile")               # "stand <cla
 FFBODY_CROUCH_CLASSES = ("rifle", "pistol")                        # (the loadout classes; +30.6 KB on d40, all three classes +46 KB; a rocket launcher crouches in its crouch idle) "crouch <class> move-front / back / left / right" (the crouch base seat, OpenCE units.c unit_animation_set_state :10236)
 FFBODY_LAND_CLASSES = ("rifle", "pistol")                         # the loadout classes: +30.7 KB on d40 / b30 / ffmaw (6 clips: stand rifle and pistol, crouch rifle; lead 2026-10-25); the missile class and the unarmed column play on with the legs; add "missile" for its landings
 FFBODY_MOVES = ("move-front", "move-back", "move-left", "move-right")
+FFBODY_AIM_CLASSES = ("rifle", "pistol", "missile")             # "stand|crouch <class> aim-still / aim-move": the aiming screen overlays (9 to 15 frame grids) of the loadout classes (OpenCE slots 25 / 26)
 
 
 def firefight_body_extra(anims, keep, labels):
@@ -969,7 +1005,8 @@ def firefight_body_extra(anims, keep, labels):
         turn = len(words) == 3 and words[0] == "stand" and words[1] in FFBODY_TURN_CLASSES and words[2] in ("turn-left", "turn-right")
         crouch = len(words) == 3 and words[0] == "crouch" and words[1] in FFBODY_CROUCH_CLASSES and words[2] in FFBODY_MOVES
         land = len(words) == 3 and words[0] in ("stand", "crouch") and words[1] in FFBODY_LAND_CLASSES and words[2] in ("land-soft", "land-hard")
-        if melee or turn or crouch or land:
+        aim = len(words) == 3 and words[0] in ("stand", "crouch") and words[1] in FFBODY_AIM_CLASSES and words[2] in ("aim-still", "aim-move")
+        if melee or turn or crouch or land or aim:
             want.append(i)
     return want
 
@@ -1141,6 +1178,10 @@ def main(argv):
                 stance, stance_rows = bake_stances(by_index[at].node, index_of(at), airborne=melee)
                 add(STANCE_KEY | at, stance)
                 add(MOUTH_KEY | at, bake_mouth(by_index[at].node, index_of(at)))
+                if name in FIREFIGHT_BODY_MAPS:
+                    aim_blob, aim_rows = bake_aim(by_index[at].node, index_of(at))
+                    add(AIM_KEY | at, aim_blob)
+                    report[f"aim {by_index[at].path}"] = {"rows": len(aim_rows), "bytes": len(aim_blob)}
                 report[f"stances {by_index[at].path}"] = {label or "unarmed": list(v) for label, v in stance_rows.items()}
                 add_fire(at)
                 if melee:
@@ -1195,6 +1236,10 @@ def main(argv):
                 stance, stance_rows = bake_stances(node, index_of(at), airborne=melee)
                 add(STANCE_KEY | at, stance)
                 add(MOUTH_KEY | at, bake_mouth(node, index_of(at)))
+                if name in FIREFIGHT_BODY_MAPS:
+                    aim_blob, aim_rows = bake_aim(node, index_of(at))
+                    add(AIM_KEY | at, aim_blob)
+                    report[f"aim {by_index[at].path}"] = {"rows": len(aim_rows), "bytes": len(aim_blob)}
                 report[f"stances {by_index[at].path}"] = {label or "unarmed": list(v) for label, v in stance_rows.items()}
                 add_fire(at)
                 if melee:
