@@ -18070,11 +18070,46 @@ static void vehicle_death_fx(int vi,const float pos[3]) {
     matfx_effect(e.tag,pos,up);
     if(e.sound!=VEHFX_NO_TAG) world_sound(pos,e.sound,220);
 }
+/* 53 VF2b: the sounds of projectile and hitscan impacts (gameplay.c emits GP_EVENT_SOUND for the material response's effect sound, projectiles.c :1731-1745) are many (a shotgun's
+ * pellets, an assault rifle at 10 shots a second): each needs one of the AICA's one-shot channels, so the level lets the same sound play once per 3 ticks, never more than one
+ * every 2 ticks in all, and none farther than 40 wu (OpenCE's sound classes limit instances too; DREAMCAST ADAPTATION). A grenade's bounce goes through the same gate. */
+static int impact_sound_ok(const float pos[3],uint32_t tag) {
+    static uint32_t last_tag[8],last_tick[8],any_tick;
+    static unsigned next;
+    const float dx=pos[0]-cam[0],dy=pos[1]-cam[1],dz=pos[2]-cam[2];
+    if(dx*dx+dy*dy+dz*dz>40.0f*40.0f) return 0;
+    const uint32_t now=gameplay.tick;
+    if(now-any_tick<2u) return 0;
+    for(unsigned i=0;i<8;i++) if(last_tag[i]==tag && now-last_tick[i]<3u) return 0;
+    any_tick=now;
+    last_tag[next]=tag;last_tick[next]=now;next=(next+1u)&7u;
+    return 1;
+}
+/* 53 VF2b: GP_EVENT_PROJECTILE_IMPACT (gameplay.c collide: id the definition, pos the hit, target the surface normal). Nothing drew a plasma bolt's impact (the response's effect
+ * is a material effect the port does not export for projectiles); a cheap one now: a bolt gets a flash and sparks in its own colour, a bullet that an actor fired (the player's
+ * hitscan draws its own) the generic spark and dust, both only within 25 wu and at most 4 a frame. */
+static void projectile_impact_fx(uint32_t id,const float pos[3],const float normal[3]) {
+    static uint32_t frame_seen;static unsigned frame_count;
+    const wpn_projectile_def_t *d=weapon_projectile(id);
+    if(!d) return;
+    if(frame_seen!=gameplay.tick){frame_seen=gameplay.tick;frame_count=0;}
+    const float dx=pos[0]-cam[0],dy=pos[1]-cam[1],dz=pos[2]-cam[2];
+    if(dx*dx+dy*dy+dz*dz>25.0f*25.0f || frame_count>=4) return;
+    if(d->render_class==WPN_RENDER_BOLT) {
+        const uint32_t rgb=rgb565_to_rgb(d->light_rgb565 ? d->light_rgb565 : 0x3d9f,1.0f);
+        fx_plasma_impact(&fx_pool,pos,normal,(float)(rgb>>16&255u)*(1.0f/255.0f),(float)(rgb>>8&255u)*(1.0f/255.0f),(float)(rgb&255u)*(1.0f/255.0f));
+        frame_count++;
+    } else if(d->render_class==WPN_RENDER_BULLET) {
+        fx_impact_ex(&fx_pool,pos,normal,0);
+        frame_count++;
+    }
+}
 static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
     (void)user;
     if(kind==GP_EVENT_VEHICLE_DEATH) { vehicle_death_fx((int)id,pos);return; }
+    if(kind==GP_EVENT_PROJECTILE_IMPACT) { projectile_impact_fx(id,pos,target);return; }
     if(kind==GP_EVENT_PROJECTILE_WATER) { projectile_water_fx(id,pos,target);return; }
-    if(kind==GP_EVENT_SOUND) { world_sound(pos,id,200);return; }   /* a thrown grenade's bounce, armed and explosion sounds (gameplay.c collide / detonate) */
+    if(kind==GP_EVENT_SOUND) { if(impact_sound_ok(pos,id)) world_sound(pos,id,200);return; }   /* a thrown grenade's bounce, armed and explosion sounds (gameplay.c collide / detonate) */
     if(kind==GP_EVENT_GRENADE_RETURNED) {   /* Dreamcast safety net (gameplay.c grenade_lost): the log line says where, for the open fix */
         const char *bsp=map_bsp_name((unsigned)loading_bsp);
         printf("GRENADE LOST type %d at %.2f %.2f %.2f (bsp %s, last surface material %d): given back\n",(int)target[0],pos[0],pos[1],pos[2],

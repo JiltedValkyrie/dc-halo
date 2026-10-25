@@ -2387,8 +2387,11 @@ static void melee_update(gameplay_t *g, gameplay_actor_t *a, int slot, const gam
 }
 
 /* kind 0 none, 1 world, 2 body; part: GP_PART_* of a body hit (the height band, GP_PART_UNKNOWN for the player); sphere: body_hit's */
-typedef struct { float dist, point[3], normal[3]; int kind, body; unsigned material; uint8_t part, sphere; } hit_t;
+typedef struct { float dist, point[3], normal[3]; int kind, body; unsigned material; uint8_t part, sphere; unsigned surface; } hit_t;
 enum { HIT_NONE, HIT_WORLD, HIT_BODY, HIT_VEHICLE, HIT_MEDIA };   /* HIT_MEDIA: a water plane (collisions.c:618 _collision_result_media), material water */   /* HIT_VEHICLE (CE fidelity F): `body` is the vehicle id of gameplay_vehicle_ops_t */
+/* The material row an IMPACT EFFECT uses (53 VF2b): a world hit's response row (behaviour) is still the stone row (GP_MAT_STONE), but the sound of the struck BSP surface comes from
+ * the world's material trace (gameplay_world_t.trace_m) when it has one; every other hit's effect row is its response row. */
+static unsigned hit_surface(const hit_t *h) { return h->kind == HIT_WORLD ? h->surface : h->material; }
 
 /* The nearest thing on the segment from -> to: the world (one swept trace) and the bodies (the player is -1), skipping the owner and
  * the body to ignore. */
@@ -2410,7 +2413,12 @@ __attribute__((noinline)) static void find_hit(gameplay_t *g, int owner, int ign
             if (fraction > 1.0f) fraction = 1.0f;
         } else fraction = trace(world, from, to, radius);
         if (fraction < 1.0f) {
-            hit->kind = HIT_WORLD; hit->dist = len * fraction; hit->material = GP_MAT_STONE;
+            hit->kind = HIT_WORLD; hit->dist = len * fraction; hit->material = GP_MAT_STONE; hit->surface = GP_MAT_STONE;
+            if (world && world->trace_m) {   /* the surface's own material, for the impact sound only (one more trace, on a hit) */
+                unsigned m = WPN_MATERIALS; int device = -1;
+                world->trace_m(world->user, from, to, radius, &m, &device);
+                if (m < WPN_MATERIALS) hit->surface = m;
+            }
             float nl = length2(n);
             if (nl > 1.0e-8f) { float ni = shz_inv_sqrtf(nl); for (int k = 0; k < 3; k++) hit->normal[k] = n[k] * ni; }
             else for (int k = 0; k < 3; k++) hit->normal[k] = -dir[k];
@@ -2476,6 +2484,14 @@ static const float *owner_origin(const gameplay_t *g, int owner, const float *fa
 }
 
 /* ---- hitscan: a fast projectile shot as a ray ---- */
+/* The sound of a hitscan hit: the response row's default effect sound (projectiles.c :1731-1745 projectile_effect_new, the sound half) at the hit point, GP_EVENT_SOUND. A hitscan
+ * projectile has a response too (the fast bullets are projectiles in OpenCE); the potential response is not rolled here (the shot is a ray). The level limits how many play. */
+static void hitscan_sound(gameplay_t *g, const gameplay_world_t *world, const wpn_projectile_def_t *d, const hit_t *hit) {
+    if (d->render_class == WPN_RENDER_GRENADE) return;
+    const wpn_response_t *rs = response_for(d, hit_surface(hit));
+    if (rs->default_sound != WPN_NONE) emit(g, world, GP_EVENT_SOUND, rs->default_sound, hit->point, hit->point);
+}
+
 int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], const float direction[3], int owner,
                          const gameplay_world_t *world, gameplay_shot_t *shot) {
     const wpn_projectile_def_t *d = pdef(def);
@@ -2502,6 +2518,7 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
         if (hit.kind == HIT_WORLD) {
             memcpy(shot->point, hit.point, sizeof(shot->point)); memcpy(shot->normal, hit.normal, sizeof(shot->normal));
             shot->hit_world = 1;
+            hitscan_sound(g, world, d, &hit);
             break;
         }
         if (hit.kind == HIT_VEHICLE) {   /* CE fidelity F: a hull stops the shot (metal: no overpenetration), its impact damage goes to the vehicle */
@@ -2518,6 +2535,7 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
             }
             memcpy(shot->point, hit.point, sizeof(shot->point)); memcpy(shot->normal, hit.normal, sizeof(shot->normal));
             shot->hit_world = 1;   /* the impact effect at the hull */
+            hitscan_sound(g, world, d, &hit);
             break;
         }
         /* a body: projectile_collision :1545 impact damage, scaled for distance (damage range, projectiles.c:1110) */
@@ -2539,6 +2557,7 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
         }
         if (!got) { first = hit.body; got = 1; }
         shot->bodies++;
+        hitscan_sound(g, world, d, &hit);
         memcpy(shot->point, hit.point, sizeof(shot->point)); memcpy(shot->normal, hit.normal, sizeof(shot->normal));
         const wpn_response_t *r = response_for(d, hit.material);
         if (friendly || r->default_action != WPN_RESP_OVERPENETRATE) break;   /* allies block shots; only flesh that lets it through passes */
@@ -2971,14 +2990,17 @@ __attribute__((noinline)) static void collide(gameplay_t *g, gameplay_projectile
     }
     float info[3] = { hit->normal[0], hit->normal[1], hit->normal[2] };
     emit(g, world, GP_EVENT_PROJECTILE_IMPACT, p->def, hit->point, info);
-    if (hit->kind == HIT_MEDIA && impact_velocity > 1.0f / 120.0f) {   /* :1759 the water response's effect (the sound half plays here, the particles are the level's: matfx) */
+    if (impact_velocity > 1.0f / 120.0f && d->render_class != WPN_RENDER_GRENADE) {   /* :1731-1745 projectile_effect_new of the response's default / potential effect: the sound half of every hit (the particles are the level's); a grenade's own branch below */
+        const wpn_response_t *rs = response_for(d, hit_surface(hit));
+        const uint32_t impact_sound = potential ? rs->potential_sound : rs->default_sound;
+        if (impact_sound != WPN_NONE) emit(g, world, GP_EVENT_SOUND, impact_sound, hit->point, hit->point);
+    }
+    if (hit->kind == HIT_MEDIA && impact_velocity > 1.0f / 120.0f) {   /* :1759 the water response's effect (the sound half plays above, the particles are the level's: matfx) */
         float effect_scale = 1.0f;
         if (r->scale_by == 0) effect_scale = damage_scale;   /* _projectile_material_effect_scale_damage */
         else if (r->scale_by == 1) effect_scale = impact_angle * (2.0f / 3.14159265f);   /* _angle */
         effect_scale = fminf(fmaxf(effect_scale, 0.0f), 1.0f);
         emit(g, world, GP_EVENT_PROJECTILE_WATER, GP_WATER_ID(p->def, p->owner == -1, potential, effect_scale), hit->point, info);
-        uint32_t splash = potential ? r->potential_sound : r->default_sound;
-        if (d->render_class != WPN_RENDER_GRENADE && splash != WPN_NONE) emit(g, world, GP_EVENT_SOUND, splash, hit->point, hit->point);   /* a grenade's own branch below plays it */
     }
     if (d->render_class == WPN_RENDER_GRENADE) {   /* the grenade's own sounds (the port plays no other projectile's impact effects): projectiles.c:1685-1722 */
         uint32_t bounce = potential ? r->potential_sound : r->default_sound;
