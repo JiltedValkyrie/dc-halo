@@ -410,7 +410,7 @@ int menu_main_row_of(int id) {
 }
 
 /* Which ids a running campaign hides (menu.h menu_main_rows). */
-static int main_hidden(int id, int campaign) { return campaign && (id == MAIN_FIREFIGHT || id == MAIN_GALLERY || id == MAIN_DISCOGRAPHY); }
+static int main_hidden(int id, int campaign) { return campaign && (id == MAIN_FIREFIGHT || id == MAIN_GALLERY || id == MAIN_DISCOGRAPHY || id == MAIN_CREDITS); }
 static int main_rows_for(int campaign) {
     int n = 0;
     for (int i = 0; i < MAIN_ROWS; i++) n += !main_hidden(menu_main_order[i], campaign);
@@ -756,7 +756,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             m->launch_level = 7;
             return MENU_ACCEPT;
         }
-        m->page = id == MAIN_CAMPAIGN ? PAGE_CAMPAIGN : id == MAIN_SETTINGS ? PAGE_SETTINGS : id == MAIN_VIDEO ? PAGE_VIDEO : id == MAIN_CONTROLS ? PAGE_CONTROLS : PAGE_CREDITS;
+        m->page = id == MAIN_CAMPAIGN ? PAGE_CAMPAIGN : id == MAIN_SETTINGS ? PAGE_SETTINGS : id == MAIN_VIDEO ? PAGE_VIDEO : id == MAIN_CONTROLS ? PAGE_CONTROLS : PAGE_MAIN;   /* (CREDITS never gets here: it is hidden over a campaign and launches the real roll from the title) */
         return MENU_ACCEPT;
     }
     int accept = (pressed & INPUT_ACCEPT) != 0;

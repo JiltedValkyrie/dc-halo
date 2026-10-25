@@ -183,7 +183,7 @@ int main(int argc, char **argv) {
      * the budget is loose (a loaded machine) but an order of magnitude from the divisions and the per pixel loops of the old drawing */
     static const struct { menu_page_t page; int row; } pages[] = {
         { PAGE_TITLE, 0 }, { PAGE_MAIN, 5 }, { PAGE_CAMPAIGN, 2 }, { PAGE_SETTINGS, 3 }, { PAGE_CONTROLS, 0 }, { PAGE_VMU, 1 }, { PAGE_PAUSE, 0 }, { PAGE_VIDEO_CONFIRM, 0 },
-        { PAGE_HELP, 0 }, { PAGE_GUIDE, 0 }, { PAGE_CREDITS, 0 }, { PAGE_VIDEO, 0 }, { PAGE_REMAP, 9 }, { PAGE_WIDE_TEST, 0 },
+        { PAGE_HELP, 0 }, { PAGE_GUIDE, 0 }, { PAGE_VIDEO, 0 }, { PAGE_REMAP, 9 }, { PAGE_WIDE_TEST, 0 },
     };
     double worst = 0.0;
     for (unsigned p = 0; p < sizeof(pages) / sizeof(pages[0]); p++) {
