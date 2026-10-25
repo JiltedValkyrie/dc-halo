@@ -94,6 +94,8 @@ void fx_impact_ex(fx_t *fx, const float pos[3], const float normal[3], int decal
 void fx_explosion_ex(fx_t *fx, const float pos[3], float radius, int decal);
 /* One drifting grey smoke puff of about `radius` wu (53 VF1: the smoke of a badly damaged vehicle, the cheap stand-in of OpenCE's `partial damage` effect). */
 void fx_smoke_plume(fx_t *fx, const float pos[3], float radius);
+/* A plasma bolt's impact (53 VF2b, the cheap stand-in of its material effects): an additive flash and a few sparks thrown off the surface along `normal`, in the bolt's colour (r g b 0..1). */
+void fx_plasma_impact(fx_t *fx, const float pos[3], const float normal[3], float r, float g, float b);
 /* One plasma-burn scorch on a hit surface. radius is half-size in wu. */
 void fx_decal(fx_t *fx, const float pos[3], const float normal[3], float radius);
 

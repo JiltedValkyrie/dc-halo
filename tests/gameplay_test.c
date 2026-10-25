@@ -586,6 +586,70 @@ static void projectiles_bolts(void) {
     CHECK(gameplay_fire_projectile(&game, bolt, eye, direction, -1, GP_TARGET_NONE) == -1, "with only player shots the pool is full");
 }
 
+/* 53 VF2b: the sound of a projectile or hitscan impact is the material response's effect sound (projectiles.c :1731-1745): the row of the struck surface's material when the world
+ * reports one (trace_m), the stone row otherwise; the response's behaviour row stays the stone row. */
+static unsigned p_surface;
+static float p_trace_m(void *user, const float a[3], const float b[3], float radius, unsigned *material, int *device) {
+    pfixture_t *f = user;
+    float n[3];
+    const float fraction = plane_trace(f, a, b, n);
+    (void)radius;
+    *material = fraction < 1.0f ? p_surface : 255u;
+    *device = -1;
+    return fraction;
+}
+static uint32_t row_sound(unsigned def, unsigned material, int potential) {
+    const wpn_projectile_def_t *defs; const wpn_response_t *resp; unsigned nd, nr;
+    weapon_projectile_tables(&defs, &nd, &resp, &nr);
+    const wpn_response_t *r = &resp[defs[def].response_index[material]];
+    return potential ? r->potential_sound : r->default_sound;
+}
+static void impact_sounds(void) {
+    bind_weapon_tables();
+    pfixture_t f = { .wall = 1, .wall_x = 6.0f };
+    gameplay_world_t w = pworld(&f);
+    const unsigned pistol = def_of(WPN_PISTOL, 0), bolt = def_of(WPN_PLASMA_RIFLE, 0);
+    const float muzzle[3] = { 0, 0, 0.15f };
+    gameplay_shot_t shot;
+    /* hitscan on a wall, the world has no material trace: the stone row (GP_MAT_STONE 2) */
+    gameplay_init(&game, 1, 21);
+    p_sound_count = 0;
+    gameplay_hitscan_def(&game, pistol, muzzle, direction, -1, &w, &shot);
+    const uint32_t stone = row_sound(pistol, 2, 0);
+    CHECK(shot.hit_world, "the pistol round meets the wall");
+    CHECK(stone == WPN_NONE ? p_sound_count == 0 : (p_sound_count == 1 && p_sounds[0] == stone), "a hitscan hit plays the stone row's sound (%u, %d sounds)", (unsigned)stone, p_sound_count);
+    /* with a material trace, the struck surface's own row: dirt (0) */
+    w.trace_m = p_trace_m;
+    p_surface = 0;
+    p_sound_count = 0;
+    gameplay_hitscan_def(&game, pistol, muzzle, direction, -1, &w, &shot);
+    const uint32_t dirt = row_sound(pistol, 0, 0);
+    CHECK(dirt == WPN_NONE ? p_sound_count == 0 : (p_sound_count == 1 && p_sounds[0] == dirt), "on dirt the dirt row's sound plays (%u, %d sounds)", (unsigned)dirt, p_sound_count);
+    if (dirt != WPN_NONE && stone != WPN_NONE) CHECK(dirt != stone, "dirt and stone sound different");
+    /* an unknown material (255, a miss) falls back to the stone row */
+    p_surface = 255;
+    p_sound_count = 0;
+    gameplay_hitscan_def(&game, pistol, muzzle, direction, -1, &w, &shot);
+    CHECK(stone == WPN_NONE ? p_sound_count == 0 : (p_sound_count == 1 && p_sounds[0] == stone), "an unknown surface material uses the stone row");
+    /* a plasma bolt flown into the wall: the response's effect sound at the hit, once, and the projectile still ends as before */
+    w.trace_m = NULL;
+    gameplay_init(&game, 1, 22);
+    p_sound_count = 0;
+    gameplay_fire_projectile(&game, bolt, muzzle, direction, -1, GP_TARGET_NONE);
+    pticks(40, &w);
+    const uint32_t bolt_stone = row_sound(bolt, 2, 0), bolt_potential = row_sound(bolt, 2, 1);
+    int expected = (bolt_stone != WPN_NONE && p_heard(bolt_stone)) || (bolt_potential != WPN_NONE && p_heard(bolt_potential));
+    CHECK((bolt_stone == WPN_NONE && bolt_potential == WPN_NONE) ? p_sound_count == 0 : expected, "the bolt's impact plays the response's sound (%d sounds)", p_sound_count);
+    CHECK(live_projectiles() == 0, "and the bolt is gone");
+    /* a shot into the open: no hit, no sound */
+    f.wall_x = 1000.0f;
+    gameplay_init(&game, 1, 23);
+    p_sound_count = 0;
+    gameplay_hitscan_def(&game, pistol, muzzle, direction, -1, &w, &shot);
+    CHECK(!shot.hit_world && p_sound_count == 0, "a miss makes no impact sound");
+    printf("  impact sound rows: pistol stone %u dirt %u, plasma rifle bolt stone %u / potential %u (%u = none)\n", (unsigned)stone, (unsigned)dirt, (unsigned)bolt_stone, (unsigned)bolt_potential, (unsigned)WPN_NONE);
+}
+
 static void hitscan_defs(void) {
     pfixture_t f = {0};
     gameplay_world_t w = pworld(&f);
@@ -3358,7 +3422,7 @@ int main(int argc, char **argv) {
     vitals(); shooting_and_persistence(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); weapons_on_ground(); seat_aim_clip();
     death_and_ping_tests(); voice_events(); disregard(); blind(); seated(); melee_fan(); perf_fidelity();
     flood_relations(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
-    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_given_back(); projectile_water(); grenade_power(); projectiles_a10(); projectiles_bolts(); hitscan_defs(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10(); }
+    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_given_back(); projectile_water(); grenade_power(); projectiles_a10(); projectiles_bolts(); hitscan_defs(); impact_sounds(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10(); }
     else puts("SKIP projectile tests: no a10 weapons.bin given");
     if (argc > 2 && weapon_defs_load_file(argv[2]) == 0) { projectiles_c40(); seated_gunner(); voice_scream(); headshots_c40(); flood_c40(); flood_permutation(); flood_pops(); flood_contact_strikes(); ping_vs_swing(); }
     else puts("SKIP c40 projectile tests: no c40 weapons.bin given");

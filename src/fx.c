@@ -215,6 +215,18 @@ void fx_explosion(fx_t *fx, const float pos[3], float radius) {
     fx_explosion_ex(fx, pos, radius, 1);
 }
 
+void fx_plasma_impact(fx_t *fx, const float pos[3], const float normal[3], float r, float g, float b) {
+    fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE, pos, 0.10f, 0.05f, 0.22f);
+    tint(f, r, g, b);
+    for (int i = 0; i < 5; i++) {
+        fx_particle_t *p = spawn(fx, FX_SHEET_SPARK, FX_ADDITIVE, pos, frange(fx, 0.18f, 0.32f), 0.02f, 0.012f);
+        cone(fx, normal, 0.9f, frange(fx, 0.8f, 1.8f), p->vel);
+        p->grav = 3.2f;
+        p->drag = 1.0f;
+        tint(p, r, g, b);
+    }
+}
+
 void fx_smoke_plume(fx_t *fx, const float pos[3], float radius) {
     static const float up[3] = { 0, 0, 1 };
     fx_particle_t *p = spawn(fx, FX_SHEET_SMOKE, 0, pos, frange(fx, 0.9f, 1.4f), radius * 0.25f, radius);

@@ -352,6 +352,21 @@ int main(int argc, char **argv) {
         CHECK(fabsf(fall[1] - fall[0] * 0.5f) < 0.02f, "half gravity: %.3f vs %.3f", fall[1], fall[0] * 0.5f);
     }
 
+    /* 53 VF2b: a plasma bolt's impact: one additive flash and 5 sparks in the bolt's colour, thrown off the surface */
+    {
+        const float wall_normal[3] = { -1, 0, 0 };
+        fx_init(&fx);
+        fx_plasma_impact(&fx, origin, wall_normal, 0.2f, 0.9f, 0.4f);
+        CHECK(fx_live(&fx) == 6 && fx_decal_live(&fx) == 0, "plasma impact: a flash and 5 sparks (%u live)", (unsigned)fx_live(&fx));
+        unsigned flashes = 0, sparks = 0, off_wall = 0;
+        for (unsigned i = 0; i < FX_MAX; i++) {
+            if (!fx.p[i].live) continue;
+            flashes += fx.p[i].sheet == FX_SHEET_FLASH; sparks += fx.p[i].sheet == FX_SHEET_SPARK;
+            off_wall += fx.p[i].sheet == FX_SHEET_SPARK && fx.p[i].vel[0] < -0.1f && (fx.p[i].flags & FX_ADDITIVE) && fx.p[i].rgb[1] > fx.p[i].rgb[0];
+        }
+        CHECK(flashes == 1 && sparks == 5 && off_wall >= 4, "one flash, 5 additive green-ish sparks, most leaving the wall (%u %u %u)", flashes, sparks, off_wall);
+    }
+
     /* 53 VF1: the smoke of a badly damaged vehicle: one grey smoke puff, drifting up, living about a second, never a scorch */
     fx_init(&fx);
     fx_smoke_plume(&fx, origin, 0.9f);
