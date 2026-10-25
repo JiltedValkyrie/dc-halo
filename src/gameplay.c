@@ -1859,10 +1859,33 @@ static int gunner_attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gam
     return 1;
 }
 
+int gameplay_seat_clip_aim(const gameplay_seat_fire_t *s, const float from[3], float aim[3]) {   /* units.c:7543-7614 */
+    if (!s || !s->aim) return 0;
+    const shz_vec3_t d = shz_vec3_sub(shz_vec3_deref(aim), shz_vec3_deref(from));
+    const float len2 = shz_vec3_magnitude_sqr(d);
+    if (!(len2 > 1e-12f)) return 0;
+    const float len = shz_sqrtf(len2);
+    const shz_vec3_t f = shz_vec3_deref(s->forward), l = shz_vec3_deref(s->left), u = shz_vec3_deref(s->up);
+    const float i = shz_vec3_dot(d, f), j = shz_vec3_dot(d, l), k = shz_vec3_dot(d, u);   /* matrix4x3_inverse_transform_normal (the frame is orthonormal) */
+    float yaw = shz_atan2f(j, i), pitch = shz_atan2f(k, shz_sqrtf(i * i + j * j));       /* real_math.c:2478-2479 */
+    int clipped = 0;
+    if (yaw < s->bounds[0]) { yaw = s->bounds[0]; clipped = 1; } else if (yaw > s->bounds[1]) { yaw = s->bounds[1]; clipped = 1; }
+    if (pitch < s->bounds[2]) { pitch = s->bounds[2]; clipped = 1; } else if (pitch > s->bounds[3]) { pitch = s->bounds[3]; clipped = 1; }
+    if (!clipped) return 0;
+    const shz_sincos_t sy = shz_sincosf(yaw), sp = shz_sincosf(pitch);                   /* real_math.c:2493 vector3d_from_euler_angles2d */
+    const shz_vec3_t rel = shz_vec3_init(sy.cos * sp.cos, sy.sin * sp.cos, sp.sin);
+    const shz_vec3_t w = shz_vec3_add(shz_vec3_add(shz_vec3_scale(f, rel.x), shz_vec3_scale(l, rel.y)), shz_vec3_scale(u, rel.z));   /* matrix4x3_transform_normal */
+    aim[0] = from[0] + w.x * len; aim[1] = from[1] + w.y * len; aim[2] = from[2] + w.z * len;
+    return 1;
+}
+
 static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
-    if (a->ai_flags & GP_AI_SEATED) {   /* a seated unit fires only as its vehicle's gunner (CE fidelity G / V1, gunner_attack); a passenger does not */
-        if (!gunner_attack(g, a, slot, world)) { ai_fire_reset(&a->fire); a->vis = 0; }
-        return;
+    gameplay_seat_fire_t seat;
+    int seated = 0;
+    if (a->ai_flags & GP_AI_SEATED) {   /* the gunner fires its vehicle's weapon (CE fidelity G / V1, gunner_attack); 9c P2: a passenger its own, when its seat allows it */
+        if (gunner_attack(g, a, slot, world)) return;
+        if (!gunner_ops || !gunner_ops->passenger || !gunner_ops->passenger(world->user, slot, &seat)) { ai_fire_reset(&a->fire); a->vis = 0; return; }
+        seated = 1;
     }
     if (a->weapon == GP_NO_WEAPON || (a->ai_flags & GP_AI_BRAINDEAD)) { ai_fire_reset(&a->fire); a->vis = 0; return; }   /* an unarmed actor never fights */
     if (melee_only_weapon(a)) { ai_fire_reset(&a->fire); a->vis = 0; return; }   /* the energy sword has no trigger: nothing to pull (it strikes, "AI melee") */
@@ -1881,6 +1904,7 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_
     else if (a->target_ticks < 0xFFFFu) a->target_ticks++;                                  /* :1659 */
     const wpn_ai_fire_t *p = fire_profile(a);
     float from[3] = { a->pos[0], a->pos[1], a->pos[2] + actor_height_now(a) * 0.7f };
+    if (seated) memcpy(from, seat.muzzle, sizeof(from));   /* 9c P2: the hand of the seat pose */
     int fire = 1;
     if (a->fire.state != AIF_BURSTING) {   /* a burst under way keeps going (:1976); otherwise a target in range and in sight */
         if (((g->tick + (unsigned)slot) & 3u) == 0) {
@@ -1915,7 +1939,10 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_
     }
     fire_line_t line = { g, slot, { from[0], from[1], from[2] } };
     float aim[3];
-    if (ai_fire_step(&a->fire, &in, &g->rng, fire_line_clear, &line, aim)) actor_shoot(g, a, slot, from, aim, t, world);
+    if (ai_fire_step(&a->fire, &in, &g->rng, fire_line_clear, &line, aim)) {
+        if (seated) gameplay_seat_clip_aim(&seat, from, aim);   /* 9c P2: units.c:5844 the aiming vector is clipped to the seat's aiming screen; the shot goes where the unit can aim */
+        actor_shoot(g, a, slot, from, aim, t, world);
+    }
 }
 
 /* ---- projectiles (OpenCE items/projectiles.c; docs/plans/weapons/SPEC.md W4, docs/WEAPON_AUDIT.md W4) ----

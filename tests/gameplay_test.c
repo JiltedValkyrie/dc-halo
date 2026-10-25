@@ -2100,7 +2100,7 @@ static void g_fire(void *user, int slot, int pull, const float aim[3], float err
     if (aim) memcpy(g_aim, aim, 12);
 }
 static void seated_gunner(void) {
-    const gameplay_gunner_ops_t ops = { g_weapon_of, g_fire };
+    const gameplay_gunner_ops_t ops = { g_weapon_of, g_fire, NULL };   /* 9c P2: no passenger rule: a passenger never fires */
     unsigned turret = 0;
     for (unsigned i = 0; i < wpn_mount_count(); i++) {
         const wpn_def_t *d = weapon_def_any(wpn_mount_at(i)->weapon);
@@ -2129,6 +2129,93 @@ static void seated_gunner(void) {
     w = world(&f2);
     ticks(300, &w);
     CHECK(g_pulls == 0 && f2.shots == 0, "a passenger (no gun) never fires");
+    gameplay_set_gunner_ops(NULL);
+}
+
+/* 9c P2: units.c:7543 unit_clip_to_aiming_bounds over the seat frame (gameplay_seat_clip_aim), no assets */
+static void seat_aim_clip(void) {
+    gameplay_seat_fire_t s;
+    memset(&s, 0, sizeof(s));
+    s.forward[0] = 1.0f; s.left[1] = 1.0f; s.up[2] = 1.0f;
+    s.bounds[0] = -1.5707963f; s.bounds[1] = 1.5707963f; s.bounds[2] = -0.3926991f; s.bounds[3] = 0.5235988f;   /* the marine W-passenger rifle class */
+    s.aim = 1;
+    const float from[3] = { 0, 0, 0 };
+    float aim[3] = { 5.0f, 1.0f, 0.5f };
+    CHECK(!gameplay_seat_clip_aim(&s, from, aim) && aim[0] == 5.0f && aim[1] == 1.0f && aim[2] == 0.5f, "inside the aiming screen: unchanged");
+    float back[3] = { -5.0f, 0.01f, 0.0f };
+    CHECK(gameplay_seat_clip_aim(&s, from, back) && fabsf(back[0]) < 1e-3f && fabsf(back[1] - 5.0f) < 1e-3f && fabsf(back[2]) < 1e-3f,
+          "behind, a little left: yaw clipped to the left bound, the distance kept (%.3f %.3f %.3f)", back[0], back[1], back[2]);
+    float high[3] = { 5.0f, 0.0f, 5.0f };
+    const float len = sqrtf(50.0f);
+    CHECK(gameplay_seat_clip_aim(&s, from, high) && fabsf(high[2] - len * 0.5f) < 1e-3f && fabsf(high[0] - len * 0.8660254f) < 1e-3f, "45 degrees up: clipped to the 30 degree bound");
+    float low[3] = { 5.0f, 0.0f, -5.0f };
+    CHECK(gameplay_seat_clip_aim(&s, from, low) && fabsf(low[2] + len * 0.3826834f) < 1e-3f, "45 degrees down: clipped to -22.5");
+    s.aim = 0;
+    float any[3] = { -5.0f, 0.0f, 0.0f };
+    CHECK(!gameplay_seat_clip_aim(&s, from, any) && any[0] == -5.0f, "no aiming screen: never clipped (aiming_with_euler_screen FALSE)");
+}
+
+/* 9c P2: a seated unit that guns nothing fires its own weapon through the normal actor fire path when the level's passenger rule allows it (ai/actors.c:984 actor_get_weapon,
+ * units.c:2390 unit_can_use_weapon), from the muzzle the level gives (the seat pose's hand), clipped to the seat's aiming screen. */
+static int ps_allow = 1, ps_slot = -1;
+static float ps_forward[3] = { -1.0f, 0.0f, 0.0f };
+static uint8_t ps_aim;
+static int ps_weapon_of(void *user, int slot, unsigned *kind, float muzzle[3]) { (void)user; (void)slot; (void)kind; (void)muzzle; return 0; }
+static void ps_fire(void *user, int slot, int pull, const float aim[3], float error) { (void)user; (void)slot; (void)pull; (void)aim; (void)error; }
+static int ps_passenger(void *user, int slot, gameplay_seat_fire_t *out) {
+    (void)user;
+    if (!ps_allow || slot != ps_slot) return 0;
+    memset(out, 0, sizeof(*out));
+    memcpy(out->muzzle, game.actors[slot].pos, 12); out->muzzle[2] += 1.0f;
+    memcpy(out->forward, ps_forward, 12);
+    out->left[0] = -ps_forward[1]; out->left[1] = ps_forward[0];
+    out->up[2] = 1.0f;
+    out->bounds[0] = -1.5707963f; out->bounds[1] = 1.5707963f; out->bounds[2] = -0.4f; out->bounds[3] = 0.5f;
+    out->aim = ps_aim;
+    return 1;
+}
+static void seated_passenger(void) {
+    const gameplay_gunner_ops_t ops = { ps_weapon_of, ps_fire, ps_passenger };
+    bind_weapon_tables();
+    for (int round = 0; round < 3; round++) {
+        gameplay_init(&game, 1, 13);
+        float where[3] = { 6, 0, 0 };
+        ps_slot = gameplay_spawn(&game, 70, 1, 1, GP_GRUNT, GP_COVENANT, where, 3.14159f);
+        game.actors[ps_slot].ai_trigger = weapon_def(WPN_PLASMA_PISTOL)->first_trigger;
+        game.actors[ps_slot].weapon = WPN_PLASMA_PISTOL;
+        game.actors[ps_slot].cooldown = 0;
+        game.actors[ps_slot].ai_flags |= GP_AI_SEATED;
+        ps_allow = round != 1;
+        ps_aim = round == 2;
+        ps_forward[0] = round == 2 ? 1.0f : -1.0f;   /* round 2: the seat faces away from the player, its screen spans +-90 degrees */
+        gameplay_set_gunner_ops(&ops);
+        pfixture_t f = {0};
+        gameplay_world_t w = pworld(&f);
+        int shots = 0, near_muzzle = 1, sideways = 1;
+        unsigned seen[GP_MAX_PROJECTILES] = {0};
+        for (int t = 0; t < 400; t++) {
+            pticks(1, &w);
+            for (int i = 0; i < GP_MAX_PROJECTILES; i++) {
+                const gameplay_projectile_t *p = &game.projectiles[i];
+                if (!p->active || p->owner != ps_slot || seen[i] == p->serial + 1u) continue;
+                seen[i] = p->serial + 1u; shots++;
+                const float dz = p->prev[2] - (where[2] + 1.0f), dx = p->prev[0] - where[0];
+                if (dx * dx + dz * dz > 1.5f * 1.5f) near_muzzle = 0;
+                const float sp = speed_of(p);
+                if (sp > 0.0f && p->vel[0] / sp < -0.35f) sideways = 0;   /* toward the player (-x) */
+            }
+        }
+        if (round == 0) {
+            CHECK(shots > 0, "a passenger whose seat can use its weapon fires it (%d shots)", shots);
+            CHECK(near_muzzle, "from the seat's muzzle (1 wu over its feet here), not the standing chest");
+            CHECK(game.actors[ps_slot].pos[0] == where[0], "and does not walk");
+        } else if (round == 1) {
+            CHECK(shots == 0, "a seat that cannot use the weapon: no shot (%d)", shots);
+        } else {
+            CHECK(shots > 0 && sideways, "the player behind the seat's aiming screen: the shots leave along its edge, never toward him (%d shots)", shots);
+        }
+    }
+    ps_slot = -1;
     gameplay_set_gunner_ops(NULL);
 }
 
@@ -3255,10 +3342,10 @@ static void hunter_berserk(void) {
 }
 
 int main(int argc, char **argv) {
-    vitals(); shooting_and_persistence(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); weapons_on_ground();
+    vitals(); shooting_and_persistence(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); weapons_on_ground(); seat_aim_clip();
     death_and_ping_tests(); voice_events(); disregard(); blind(); seated(); melee_fan(); perf_fidelity();
     flood_relations(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
-    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_given_back(); projectile_water(); projectiles_a10(); projectiles_bolts(); hitscan_defs(); ai_projectiles(); hit_contexts_a10(); combat_a10(); }
+    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_given_back(); projectile_water(); projectiles_a10(); projectiles_bolts(); hitscan_defs(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10(); }
     else puts("SKIP projectile tests: no a10 weapons.bin given");
     if (argc > 2 && weapon_defs_load_file(argv[2]) == 0) { projectiles_c40(); seated_gunner(); voice_scream(); headshots_c40(); flood_c40(); flood_permutation(); flood_pops(); flood_contact_strikes(); ping_vs_swing(); }
     else puts("SKIP c40 projectile tests: no c40 weapons.bin given");

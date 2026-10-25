@@ -44,7 +44,7 @@
 #define GP_AI_PLAYFIGHT 2u   /* ai_playfight (ai_script.c:1290): bursts 1.7 times further apart (actor_combat.c:612) */
 #define GP_AI_OBEY 4u        /* a command list controls the unit: it does not chase its target */
 #define GP_AI_HOLD 8u        /* at its firing position: it shoots from there and does not chase */
-#define GP_AI_SEATED 32u     /* in a vehicle seat (vehicles spec P-B5, units.c unit_enter_seat): level.c holds its position at the seat marker, it neither moves nor fires and src/ai.c leaves it alone; damage and sight still apply */
+#define GP_AI_SEATED 32u     /* in a vehicle seat (vehicles spec P-B5, units.c unit_enter_seat): level.c holds its position at the seat marker, it does not move and src/ai.c leaves it alone; damage and sight still apply. It fires as the gunner (gunner_attack) or, 9c P2, its own weapon when its seat can use it (gameplay_gunner_ops_t.passenger) */
 #define GP_AI_IGNORED 16u    /* ai_disregard (ai_script.c:4044): other actors' perception skips this unit (actor_perception.c:3806 prop->ignore) */
 #define GP_AI_FORCE_ACTIVE 64u   /* ai_force_active (ai_script.c:1588 encounter->force_active): never dormant (actors.c:3972-3980) */
 #define GP_AI_BLIND 256u         /* ai_set_blind (ai_script.c:1707 encounter_set_blind, encounter->blind): the actor's encounter cannot see; sense() acquires nothing by sight (actor_perception.c:3795, :4007, :4140, :4173). Mirrored from ai.c each tick */
@@ -665,10 +665,20 @@ int gameplay_switch_grenade(gameplay_t *g);
  * nothing (a passenger, the vehicle has no weapon). fire: the gunner's decision of this 30 Hz tick: pull 1 = the trigger is pulled, aim = the world
  * point the burst aims at (NULL: no target, let go), error = the burst error in radians (< 0: the trigger's own). NULL ops (the default): a seated
  * unit never fires (before V1). */
+/* 9c P2: a seated unit that guns nothing fires its OWN weapon (ai/actors.c:984 actor_get_weapon: the vehicle's weapon for the gunner only, else the unit's), when the seat's
+ * animation lets the unit hold it (units.c:8151 unit_set_or_test_seat_and_weapon_label / :2390 unit_can_use_weapon: a weapon class of that seat has the weapon's type label;
+ * otherwise unit_enter_seat :3105-3127 readies no usable weapon and the unit sits unarmed). passenger (NULL: never): 1 when actor `slot` may fire from its seat now, with
+ * the muzzle (world: the weapon hand of the seat pose), the seat frame (unit forward / left / up, world) and the aiming screen: aim 1 when the seat's armed class has one
+ * (units.c:10051 the idle state's aiming_still), bounds x0 x1 (yaw, right negative) y0 y1 (pitch) in radians, units.c:7543 unit_clip_to_aiming_bounds. */
+typedef struct { float muzzle[3], forward[3], left[3], up[3], bounds[4]; uint8_t aim; } gameplay_seat_fire_t;
 typedef struct {
     int (*weapon_of)(void *user, int slot, unsigned *kind, float muzzle[3]);
     void (*fire)(void *user, int slot, int pull, const float aim[3], float error);
+    int (*passenger)(void *user, int slot, gameplay_seat_fire_t *out);
 } gameplay_gunner_ops_t;
+/* units.c:7543 unit_clip_to_aiming_bounds on the direction from `from` to the point `aim` (kept at its distance): the yaw / pitch relative to the seat frame
+ * (math/real_math.c:2474 euler_angles2d_from_vector3d) clamped to the bounds. Returns 1 when it clipped. Exposed for the tests. */
+int gameplay_seat_clip_aim(const gameplay_seat_fire_t *s, const float from[3], float aim[3]);
 void gameplay_set_gunner_ops(const gameplay_gunner_ops_t *ops);
 
 #endif

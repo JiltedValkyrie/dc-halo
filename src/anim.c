@@ -486,6 +486,60 @@ int anim_device_find(const void *blob, size_t size, int16_t *position, int16_t *
     return 0;
 }
 
+/* 'DCVS' kind 1: 12 B header {magic, version u16 (1), kind u16 (1), count u16, ext u16}, count x 48 {label[32], enter, exit, idle, acc x3, look s16, flags u16},
+ * then (ext 72) count x 72 {armed_idle s16, aim s16, flags u16, type_count u8, pad u8, x0 x1 y0 y1 f32, types[12][4]}. */
+enum { RIDER_HEAD = 12, RIDER_ROW = 48, RIDER_EXT = 72 };
+static char lower_ascii(char c) { return (char)(c >= 'A' && c <= 'Z' ? c + 32 : c); }
+int anim_rider_find(const void *blob, size_t size, const char *seat_label, anim_rider_t *out) {
+    const uint8_t *b = blob;
+    if (!b || !seat_label || !out || size < RIDER_HEAD || memcmp(b, "DCVS", 4)) return -1;
+    uint16_t version, kind, count, ext;
+    memcpy(&version, b + 4, 2); memcpy(&kind, b + 6, 2); memcpy(&count, b + 8, 2); memcpy(&ext, b + 10, 2);
+    if (version != 1 || kind != 1 || (ext != 0 && ext != RIDER_EXT)) return -1;
+    if ((size_t)RIDER_HEAD + (size_t)count * (RIDER_ROW + ext) > size) return -1;
+    for (unsigned k = 0; k < count; k++) {
+        const uint8_t *row = b + RIDER_HEAD + (size_t)k * RIDER_ROW;
+        size_t i = 0;
+        for (; i < 32; i++) {
+            const char a = lower_ascii((char)row[i]), w = lower_ascii(seat_label[i]);
+            if (a != w) break;
+            if (!a) { i = 32; break; }
+        }
+        if (i != 32) continue;
+        memset(out, 0, sizeof(*out));
+        memcpy(&out->enter, row + 32, 2); memcpy(&out->exit, row + 34, 2); memcpy(&out->idle, row + 36, 2);
+        out->armed_idle = out->aim = -1;
+        if (ext) {
+            const uint8_t *e = b + RIDER_HEAD + (size_t)count * RIDER_ROW + (size_t)k * RIDER_EXT;
+            uint16_t flags;
+            memcpy(&out->armed_idle, e, 2); memcpy(&out->aim, e + 2, 2); memcpy(&flags, e + 4, 2);
+            out->has_ext = 1;
+            out->armed = (uint8_t)(flags & 1u);
+            out->type_count = e[6] > ANIM_RIDER_TYPES ? ANIM_RIDER_TYPES : e[6];
+            memcpy(out->bounds, e + 8, 16);
+            memcpy(out->types, e + 24, sizeof(out->types));
+        }
+        return 0;
+    }
+    return -1;
+}
+
+int anim_rider_weapon_ok(const anim_rider_t *r, const char *label, size_t label_len) {
+    if (!r || !label) return 0;
+    size_t n = 0;
+    while (n < label_len && n < 4 && label[n]) n++;
+    if (!n || (n == 4 && label_len > 4 && label[4])) return 0;   /* the unarmed '' label is no weapon; a longer label is no 4 byte type */
+    for (unsigned k = 0; k < r->type_count && k < ANIM_RIDER_TYPES; k++) {
+        size_t m = 0;
+        while (m < 4 && r->types[k][m]) m++;
+        if (m != n) continue;
+        size_t i = 0;
+        while (i < n && lower_ascii(r->types[k][i]) == lower_ascii(label[i])) i++;
+        if (i == n) return 1;
+    }
+    return 0;
+}
+
 /* ---- unit damage animations: 'DCDA' (layout in tools/assets/convert_anims.py) ----
  * header 32: magic, table_count u16, clip_count u16, airborne_dead s16, landing_dead s16, variant_count u16, flags u16, table_off,
  * clips_off, variants_off, info_off u32.  table: s16 x table_count.  clips: 16 each {weight f32, next s16, main s16, info_type u8,

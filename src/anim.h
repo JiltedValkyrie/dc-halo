@@ -75,6 +75,21 @@ int anim_mouth_find(const void *blob, size_t size, int16_t *mouth);
  * indices, -1 none: `position` (overlay on the position) and `power` (overlay on power).  0 found, -1 absent or malformed. */
 #define ANIM_DEVICE_KEY 0x20000000u
 int anim_device_find(const void *blob, size_t size, int16_t *position, int16_t *power);
+/* 9c P2: 'DCVS' kind 1 (convert_anims.py bake_riders, the same key as DCDV, told apart by the magic): a biped graph's seat row for a vehicle seat label (case-insensitive,
+ * units.c unit_get_seat_entrance_point's _stricmp), with the extension row when the blob has one (ext word 72). Clips are DCN2 indices of the biped's own graph, -1 none.
+ * types: the lower case weapon type labels (4 bytes, unterminated when 4 long) a unit can use in the seat (units.c:8151 unit_set_or_test_seat_and_weapon_label);
+ * bounds: the armed class' aiming screen x0 x1 (yaw, radians, right negative) y0 y1 (pitch), meaningful when aim >= 0 (units.c:10051 the idle state's aiming screen). */
+#define ANIM_RIDER_TYPES 12
+typedef struct {
+    int16_t enter, exit, idle, armed_idle, aim;
+    uint8_t has_ext, armed, type_count;
+    char types[ANIM_RIDER_TYPES][4];
+    float bounds[4];
+} anim_rider_t;
+/* 0 found, -1 absent or malformed. A v1 blob (ext 0) gives has_ext 0, armed 0, no types, armed_idle / aim -1. */
+int anim_rider_find(const void *blob, size_t size, const char *seat_label, anim_rider_t *out);
+/* unit_can_use_weapon in that seat: the weapon tag label (the weapons.bin 4 byte label, maybe unterminated) is one of the seat's types (case-insensitive, whole). */
+int anim_rider_weapon_ok(const anim_rider_t *r, const char *label, size_t label_len);
 
 /* ---- unit damage animations: pings and deaths (M4) ----
  * 'DCDA' (convert_anims.py, anims.pak key ANIM_DAMAGE_KEY | antr tag): the biped graph's `unit damage` table with everything a ping
