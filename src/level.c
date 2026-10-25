@@ -862,7 +862,7 @@ static void alt_chief_prepare(void);   /* after the gallery code */
  * (outpost_bodies.h ob_bot_body) from its hidden gallery.pak row (GALLERY_ROW_BODY, catalog OB_ROW_CATALOG | row), bound to the Chief's rig and graph.
  * The Chief's own body (KILN) has no row. Only FIREFIGHT calls these: the campaign never opens a body row. */
 static void ff_bodies_prepare(void);   /* after the gallery code: the rows' maps appended to the entries */
-static void ff_bodies_load(void);      /* after the player body: the rows' models */
+static void ff_bodies_load(FILE *pakf, const uint32_t *table, uint32_t mcount);      /* after the player body: the rows' models */
 static int16_t ff_body_model[FFA_BOTS] = { -1, -1, -1 };   /* models[] index of each bot slot's body, -1: the Chief's (player_body) */
 static const pak_texture *ff_bodies_owner;   /* the entries array the rows' maps were appended to (NULL none) */
 static uint32_t ff_body_off[OB_BODIES], ff_body_size[OB_BODIES];   /* each body row's blob in gallery.pak; size 0: not prepared */
@@ -6678,7 +6678,7 @@ static int load_models(const char *name) {
      * the next shot while the music is already playing. */
     if (!cinema_mode && !(resident_reload && gun_models[0])) load_viewmodel(pakf, table, mcount);   /* a resident reload keeps the first person guns and hands (load_viewmodel always loads new copies) */
     if (campaign_mode && !cinema_mode && player_body < 0) player_body_load(pakf, table, mcount);   /* M4: after the first person rigs, which need their slots first */
-    if (firefight_mode && player_body >= 0) ff_bodies_load();   /* the bots' bodies take the body's rig and graph */
+    if (firefight_mode && player_body >= 0) ff_bodies_load(pakf, table, mcount);   /* the bots' bodies take the body's rig and graph */
     if (campaign_mode && !cinema_mode) vehicle_seats_setup();   /* P-B3: the Chief's seat clips and the vehicle seat markers, once the body exists */
     if (campaign_mode && !cinema_mode) vehicle_rider_rows_setup();   /* 9c P2: the AI riders' seat clips, seat weapons, hands and exit ends */
     static_placement_count=placement_count;
@@ -15098,7 +15098,7 @@ static void firefight_tags_draw(void) {
     }
     if (ff_tp_active() && chase_view_on && ffc_player_typing(&ff.chat) && !gameplay.player.dead) {   /* third person: his own tag and the dots while the chat line is open */
         fft_ally_t *t = &allies[n++];
-        t->name = ff.chat.tag[0] ? ff.chat.tag : "CHIEF";
+        t->name = ffc_who_name_c(&ff.chat, 0);
         t->argb = ffc_who_argb(0);
         t->feet[0] = ff_tp_prev_eye[0]; t->feet[1] = ff_tp_prev_eye[1]; t->feet[2] = ff_tp_prev_eye[2] - coll_eye_offset(player_head) - COLL_RADIUS;
         t->body = FFT_BODY_SPARTAN;
@@ -17761,6 +17761,7 @@ static void firefight_allies_start(void) {
     ff.bots = (uint8_t)made;
     ff_allies.players = (uint8_t)(1u + made);
     ffc_init(&ff.chat, (uint32_t)timer_us_gettime64() ^ 0x5bd1e995u, made);   /* 83: the bots' chat for this run (the orders start NORMAL) */
+    ff.chat.spartan = 1;   /* OUTPOST FIREFIGHT: she is a Spartan-IV volunteer, not the Chief: "Spartan" until a TAG exists (ffc_set_player) */
     ff.chat_pos[0] = gameplay.player_pos[0]; ff.chat_pos[1] = gameplay.player_pos[1];
     if (made) populate_actors();
     printf("FIREFIGHT players: %u (1 human, %u bots)\n", 1u + made, made);
@@ -23224,11 +23225,41 @@ static void ff_bodies_prepare(void) {
 
 /* After the player body: each prepared row as a model of its own (one per body: two slots of one body share it) on the Chief's rig and graph
  * (load_anims_graph with the cyborg's rig map: the row's node table is the cyborg's, outpost_bodies.py). Never an impostor card. */
-static void ff_bodies_load(void) {
+static void ff_bodies_load(FILE *pakf, const uint32_t *table, uint32_t mcount) {
     for (unsigned i = 0; i < FFA_BOTS; i++) ff_body_model[i] = -1;
-    if (!firefight_mode || player_body < 0 || !ff_bodies_owner || !gallery_pak_file) return;   /* prepared for this map (unload_assets clears it) */
+    if (!firefight_mode || player_body < 0) return;
     const model_t *chief = &models[player_body];
     if (!chief->graph) return;
+    /* An alternate player body (SETTINGS > MASTER CHIEF, alt_chief_prepare) replaces the cyborg's model row for the whole map, so a bot that wears "the Chief's own body" (KILN) would wear that mesh,
+     * which has none of the armour colour copies (convert_bitmaps.py CHIEF_BOT_COLOURS, FF_BOT_CC_ROW0): a bot in no colour at all (her playtest 2026-10-25). Such a bot gets the Halo 1 cyborg from the
+     * map's own models.pak row as a model of its own, on the same rig and graph, and so its colour copy. Cost: one more low Chief model (~650 triangles), only with the alternate body on. */
+    if (alt_chief_size && alt_chief_owner == entries && pakf && table) {
+        int16_t ce = -1;
+        for (unsigned slot = 1; slot <= FFA_BOTS; slot++) {
+            if (ob_bot_body(slot) != OB_SPARTAN_M) continue;
+            if (ce < 0) {
+                uint32_t row_slot = 0;
+                while (row_slot < mcount && table[row_slot * 3] != chief->tag) row_slot++;
+                if (row_slot == mcount || model_count >= model_capacity) { printf("FIREFIGHT body: no Halo 1 Chief for the bots (alternate body on)\n"); break; }
+                model_t *m = &models[model_count];
+                memset(m, 0, sizeof(*m));
+                model_row_t row;
+                const uint32_t kept = alt_chief_size;
+                alt_chief_size = 0;   /* model_row: the map's own row, not the alternate blob */
+                model_row(pakf, table, row_slot, 1, &row);
+                alt_chief_size = kept;
+                if (load_model(m, &row) < 0) { free_model(m); memset(m, 0, sizeof(*m)); printf("FIREFIGHT body: the Halo 1 Chief did not load\n"); break; }
+                m->tag = 0xFE000000u | OB_NO_ROW;   /* no actor, prop or card names it; the player's body keeps the cyborg's tag */
+                m->character = 1;
+                m->card_tried = m->motion_tried = 1;
+                load_anims_graph(m, chief->tag, chief->graph->tag);
+                if (!m->graph || !m->rig) { free_model(m); memset(m, 0, sizeof(*m)); printf("FIREFIGHT body: the Halo 1 Chief has no rig\n"); break; }
+                ce = (int16_t)model_count++;
+            }
+            ff_body_model[slot - 1] = ce;
+        }
+    }
+    if (!ff_bodies_owner || !gallery_pak_file) return;   /* prepared for this map (unload_assets clears it) */
     int16_t of_body[OB_BODIES];
     for (unsigned b = 0; b < OB_BODIES; b++) of_body[b] = -1;
     for (unsigned slot = 1; slot <= FFA_BOTS; slot++) {
