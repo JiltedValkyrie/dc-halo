@@ -209,13 +209,8 @@ int audio_music_track_count(void) {
 int audio_music_track(void) { return track_now; }
 const char *audio_music_track_name(int track) { return track >= 0 && track < TRACKS ? tracks[track].name : NULL; }
 
-int audio_music_cycle(void) {
-    if (stream == SND_STREAM_INVALID || !have_music) return -1;
-    scan_tracks();
-    uint8_t usable[TRACKS];
-    tracks_usable(usable);
-    const int next = music_track_next(usable, TRACKS, track_now);
-    if (next < 0) return -1;
+/* The one stream moves to track `next` (no stop, no restart: the old track's last 0.37 s in the AICA buffer plays out); the new index, -1 when it will not open. */
+static int switch_track(int next) {
     music_t fresh;
     if (music_open(&fresh, fopen(tracks[next].path, "rb"), ring_mem, &stats) != DCM_OK) {
         track_present[next] = 0;
@@ -232,6 +227,25 @@ int audio_music_cycle(void) {
     }
     music_stats_skip(&stats);   /* the prefill was a wait the caller asked for, not a hole */
     return track_now;
+}
+
+int audio_music_cycle(void) {
+    if (stream == SND_STREAM_INVALID || !have_music) return -1;
+    scan_tracks();
+    uint8_t usable[TRACKS];
+    tracks_usable(usable);
+    const int next = music_track_next(usable, TRACKS, track_now);
+    return next < 0 ? -1 : switch_track(next);
+}
+
+int audio_music_select(int track) {
+    if (stream == SND_STREAM_INVALID || !have_music || player_paused) return -1;
+    scan_tracks();
+    uint8_t usable[TRACKS];
+    tracks_usable(usable);
+    const int pick = music_track_pick(usable, TRACKS, track);
+    if (pick < 0) return -1;
+    return pick == track_now ? track_now : switch_track(pick);
 }
 
 /* ---- the DISCOGRAPHY player: one DCM file at a time on the title music's stream ---- */

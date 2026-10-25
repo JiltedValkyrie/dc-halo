@@ -257,6 +257,13 @@ static void track_cases(void) {
     CHECK(music_track_next(three, 3, 0) == 2 && music_track_next(three, 3, 2) == 0, "a missing track is skipped");
     CHECK(music_track_next(none, 2, 0) == -1, "no tracks");
     CHECK(music_track_next(both, 2, -1) == 0, "from nothing, the first");
+    /* music_track_pick: the wanted track when usable, else the title theme, else nothing (OUTPOST pages, audio_music_select) */
+    const uint8_t gap[5] = { 1, 0, 1, 0, 1 }, no_title[3] = { 0, 1, 1 };
+    CHECK(music_track_pick(gap, 5, 2) == 2 && music_track_pick(gap, 5, 4) == 4, "a usable wanted track is picked");
+    CHECK(music_track_pick(gap, 5, 1) == 0 && music_track_pick(gap, 5, 3) == 0, "a missing or hidden track falls back to the title theme");
+    CHECK(music_track_pick(gap, 5, 9) == 0 && music_track_pick(gap, 5, -1) == 0, "out of range falls back to the title theme");
+    CHECK(music_track_pick(no_title, 3, 2) == 2 && music_track_pick(no_title, 3, 0) == -1, "no title theme and a wanted track that is not there: nothing");
+    CHECK(music_track_pick(none, 2, 1) == -1 && music_track_pick(none, 0, 0) == -1, "no tracks: nothing");
 }
 
 static void bad_files(const char *dir) {

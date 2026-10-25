@@ -219,6 +219,11 @@ uint32_t music_position(const music_t *m, uint32_t lead_bytes) {
     return (uint32_t)(m->info.loop_byte + (at - payload) % (payload - m->info.loop_byte));
 }
 
+int music_track_pick(const uint8_t *usable, int count, int wanted) {
+    if (wanted >= 0 && wanted < count && usable[wanted]) return wanted;
+    return count > 0 && usable[0] ? 0 : -1;
+}
+
 int music_track_next(const uint8_t *present, int count, int current) {
     for (int step = 1; step < count; step++) {
         const int i = ((current + step) % count + count) % count;
