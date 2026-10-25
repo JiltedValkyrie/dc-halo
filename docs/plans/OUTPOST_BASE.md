@@ -12,7 +12,7 @@ Each level costs 100, 250, then 500 SUPPLY: 850 for one facility, 5,100 for the 
 |---|---|---|---|---|---|
 | ARMOURY | pistol, assault rifle, 2 frags | 3 frags | second weapon: rifle or plasma rifle | adds shotgun or rocket launcher | level.c run start (`obase_loadout`) |
 | BARRACKS | roster 6, 2 walk-ins | 10, 4, the card shows the skill | 15, 6 | 20, 8 | d2's roster page (`obase_can_recruit`, `obase_walkin_slots`, `obase_skill_shown`) |
-| MOTOR POOL | the Warthog | one vehicle more | two more | two more and a turret | `obase_motor_pool` (wiring: a later patch) |
+| MOTOR POOL | the Warthog | one vehicle more | two more | two more and a turret | level.c `firefight_pool_tick`: made once the Warthog stands; a Ghost on a COVENANT run (already loaded for the Ghost waves), else another Warthog; the gun turret on c40 / d40; back at a wave's end by the Warthog's rule; not counted against the Ghost waves' cap |
 | MED BAY | 5 s revive | 15 % faster | 30 % faster | 45 %, capped at 40 % | 03's `outpost_caps.h`, through O3's revive factor |
 | COMMS | affinity as earned | gains x1.1 | x1.2 | x1.3 | 83's affinity (`obase_comms_gain_pm`), topic tier `obase_comms_topics` |
 | SHOOTING RANGE | closed | 6 targets | 10, 4 walking | 14, 6 walking, a test drive | `obase_range` (practice run: a later patch) |

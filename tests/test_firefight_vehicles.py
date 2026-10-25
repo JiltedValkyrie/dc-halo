@@ -53,7 +53,7 @@ class LevelGlue(unittest.TestCase):
         rec = body(self.level, "static void vehicles_reconcile(void) {")
         self.assertLess(rec.index("if (firefight_mode) { vehicle_lost_riders(); return; }"), rec.index("for (unsigned pi = 0; pi < vehicle_defs.placement_count; pi++)"))
         models = body(self.level, "static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcount, int16_t *loaded_as) {")
-        self.assertIn("int used = firefight_mode && ((int)t == ff_veh.hog_type || (int)t == ff_veh.ghost_type);", models)
+        self.assertIn("int used = firefight_mode && ((int)t == ff_veh.hog_type || (int)t == ff_veh.ghost_type || (int)t == ff_veh.turret_type);", models)
         self.assertIn("!used && !firefight_mode", models)   # the campaign's placement rule is unchanged outside FIREFIGHT
 
     def test_respawn_uses_the_dead_flag(self):
@@ -107,7 +107,7 @@ class LevelGlue(unittest.TestCase):
         models = body(self.level, "static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcount, int16_t *loaded_as) {")
         self.assertIn("(int)t == ff_veh.ghost_type", models)
         start = body(self.level, "static void firefight_ghost_wave_start(void) {")
-        self.assertIn("ffvh_ghost_wave(ff.side, ff.dir.wave, ff_dir_is_mayhem(&ff.dir), host, roster >= 0 && gi >= 0, firefight_live_vehicles(), &extra)", start)
+        self.assertIn("ffvh_ghost_wave(ff.side, ff.dir.wave, ff_dir_is_mayhem(&ff.dir), host, roster >= 0 && gi >= 0, firefight_live_vehicles() - firefight_pool_live(), &extra)", start)
         self.assertIn("ff.dir.to_spawn += extra;", start)
         self.assertIn("if (ff.dir.to_spawn) ff.dir.to_spawn--;", start)
         self.assertIn("vehicle_enter_actor(&vehicles, &vehicle_defs, vi, seat, i)) a->ai_flags |= GP_AI_SEATED;", start)

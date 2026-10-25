@@ -81,6 +81,7 @@ static inline int obase_skill_shown(const uint8_t levels[OBA_FACILITIES]) { retu
 /* ---- MOTOR POOL: vehicles at the run's start beyond today's Warthog. extra: a Ghost where the host has one, else another Warthog; turret: the host's
  * Covenant gun turret (c40, d40) ---- */
 typedef struct { uint8_t extra, turret; } oba_motor_t;
+#define OBA_POOL_MAX 3                /* the most extra vehicles a run has: two plus the turret */
 static inline oba_motor_t obase_motor_pool(const uint8_t levels[OBA_FACILITIES]) {
     const unsigned l = obase_level(levels, OBA_MOTOR_POOL);
     oba_motor_t m = { (uint8_t)(l >= 2 ? 2 : l), (uint8_t)(l >= 3) };

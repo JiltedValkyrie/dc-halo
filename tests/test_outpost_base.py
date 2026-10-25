@@ -25,6 +25,18 @@ class BaseWiring(unittest.TestCase):
         self.assertNotIn("gameplay.player.grenades = 2;", level)
         self.assertLess(level.index("ff_base_medbay = (uint8_t)obase_medbay(ff_base);"), level.index("        firefight_resolve_bots();\n"))
 
+    def test_motor_pool(self):
+        """69_o9_motorpool: the extras are made once the Warthog stands, a Ghost only where the Ghost waves hold it, the turret only when bought; they do not take a Ghost wave's place."""
+        level = read("src/level.c")
+        tick = level[level.index("static void firefight_pool_tick(unsigned events) {"):]
+        tick = tick[:tick.index("\n}\n")]
+        self.assertIn("ff_veh.pool_type[k] = ff_veh.ghost_type >= 0 ? ff_veh.ghost_type : ff_veh.hog_type;", tick)
+        self.assertIn("if (!ffvh_hog_respawn(&st, ff_radius(&ff_world)) || (vi >= 0 && st.occupied)) continue;", tick)
+        self.assertIn("if (ff_veh.started) firefight_pool_tick(events);", level)
+        self.assertIn("firefight_live_vehicles() - firefight_pool_live(), &extra)", level)
+        self.assertIn("ff_veh.turret_type < 0 && obase_motor_pool(ff_base).turret; t++)", level)
+        self.assertIn("(int)t == ff_veh.turret_type);", level)
+
     def test_facility_order_is_halopost(self):
         h = read("src/outpost_base.h")
         self.assertIn("enum { OBA_ARMOURY, OBA_BARRACKS, OBA_MOTOR_POOL, OBA_MED_BAY, OBA_COMMS, OBA_RANGE, OBA_FACILITIES };", h)

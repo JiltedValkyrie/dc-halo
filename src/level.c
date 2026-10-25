@@ -746,7 +746,11 @@ static struct {
     uint8_t ghost_wave[2];      /* the wave each came with */
     uint8_t notice;             /* the WARTHOG HUD line: 0 none, 1 WARTHOG INBOUND (it was made), 2 the reminder (waves 2 .. FFVH_REMIND_LAST_WAVE, nobody aboard) */
     float notice_age;           /* seconds the line has shown (FFVH_NOTICE_S) */
-} ff_veh = { -1, 0, 0, 0, { 0, 0, 0 }, { 0, 0, 0 }, 0, { 0, 0, 0 }, -1, { 0, 0 }, { 0, 0 }, 0, 0.0f };
+    int16_t turret_type;        /* OUTPOST O9 MOTOR POOL 3: the host's gun turret type (DCVH_VEHICLE_TURRET: c40, d40), -1 none or not bought */
+    int16_t pool_type[OBA_POOL_MAX];      /* O9 MOTOR POOL: the run's extra vehicles (obase_motor_pool), -1 none */
+    uint32_t pool_serial[OBA_POOL_MAX];   /* ... vehicle_t.serial of each, 0 gone */
+    uint8_t pool_started;                 /* ... made once the Warthog is (the first tick it stands) */
+} ff_veh = { -1, 0, 0, 0, { 0, 0, 0 }, { 0, 0, 0 }, 0, { 0, 0, 0 }, -1, { 0, 0 }, { 0, 0 }, 0, 0.0f, -1, { -1, -1, -1 }, { 0, 0, 0 }, 0 };
 static void firefight_vehicles_load(void);
 static const vehicle_fighter_ops_t *firefight_vehicle_ops(void);   /* FFVEH2: the drivers' view of the arena (after vehicle_fighter_glue) */
 static int firefight_vehicle_find(uint32_t serial);   /* the WARTHOG HUD line (firefight_draw) reads it before its definition */
@@ -6153,6 +6157,13 @@ static void firefight_vehicles_load(void) {
         for (unsigned pi = 0; pi < vehicle_defs.placement_count && !placed; pi++) placed = vehicle_defs.placements[pi].type == t;
         if (ty->vehicle_type == DCVH_VEHICLE_ALIEN_SCOUT && vehicle_type_simulated(ty) && placed) ff_veh.ghost_type = (int16_t)t;
     }
+    ff_veh.turret_type = -1;
+    for (unsigned t = 0; t < vehicle_defs.type_count && t < VEHICLE_TYPES_MAX && ff_veh.turret_type < 0 && obase_motor_pool(ff_base).turret; t++) {   /* O9 MOTOR POOL 3: the host's gun turret */
+        const dcvh_type_t *ty = &vehicle_defs.types[t];
+        int placed = 0;
+        for (unsigned pi = 0; pi < vehicle_defs.placement_count && !placed; pi++) placed = vehicle_defs.placements[pi].type == t;
+        if (ty->vehicle_type == DCVH_VEHICLE_TURRET && placed) ff_veh.turret_type = (int16_t)t;
+    }
     if (vehicle_ready) vehicle_ai_view = firefight_vehicle_ops();   /* FFVEH2: after vehicle_combat_register: the arena's firing positions, a bot driver's target */
     {   /* FFVEH4: the loop clips of FIREFIGHT's types, whatever their block's area ("ff" is in none): the level's vehsound_load reads the mask */
         uint32_t mask = 0;
@@ -6313,7 +6324,7 @@ static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcou
     for (unsigned t = 0; t < vehicle_defs.type_count; t++) {
         const dcvh_type_t *ty = &vehicle_defs.types[t];
         if (!vehicle_type_simulated(ty) && !vehicle_type_kinematic(&vehicle_defs, t) && !vehicle_type_fixed(ty)) continue;   /* the lifepod_entry has its paths since P-C5, the Banshee since P-C4; the plain lifepod (no placement) has none; a50's gun turret is fixed (J2b) */
-        int used = firefight_mode && ((int)t == ff_veh.hog_type || (int)t == ff_veh.ghost_type);   /* FFVEH: FIREFIGHT's own types (no BSP places them) */
+        int used = firefight_mode && ((int)t == ff_veh.hog_type || (int)t == ff_veh.ghost_type || (int)t == ff_veh.turret_type);   /* FFVEH: FIREFIGHT's own types (no BSP places them); O9: the MOTOR POOL's turret */
         for (unsigned p = 0; p < vehicle_defs.placement_count && !used && !firefight_mode; p++) {
             const dcvh_placement_t *pl = &vehicle_defs.placements[p];
             used = pl->type == t && pl->bsp_mask != 0xFFFF && loading_bsp >= 0 && loading_bsp < 16 && (pl->bsp_mask >> loading_bsp & 1);
@@ -18711,6 +18722,12 @@ static int firefight_ghost_driver_roster(void) {
     }
     return -1;
 }
+/* O9: the MOTOR POOL's live vehicles: they do not take a Ghost wave's place under FFVH_CAP (the waves are the game; the pool is extra) */
+static unsigned firefight_pool_live(void) {
+    unsigned n = 0;
+    for (int k = 0; k < OBA_POOL_MAX; k++) n += firefight_vehicle_find(ff_veh.pool_serial[k]) >= 0;
+    return n;
+}
 static unsigned firefight_live_vehicles(void) {
     unsigned n = 0;
     for (int i = 0; i < VEHICLE_MAX; i++) n += vehicles.v[i].created;
@@ -18722,7 +18739,7 @@ static void firefight_ghost_wave_start(void) {
     const int roster = ff_veh.ghost_type >= 0 ? firefight_ghost_driver_roster() : -1;
     unsigned extra = 0;
     const int host = ff_veh.ghost_type >= 0 && vehicle_model[ff_veh.ghost_type] >= 0;
-    if (!ffvh_ghost_wave(ff.side, ff.dir.wave, ff_dir_is_mayhem(&ff.dir), host, roster >= 0 && gi >= 0, firefight_live_vehicles(), &extra)) {
+    if (!ffvh_ghost_wave(ff.side, ff.dir.wave, ff_dir_is_mayhem(&ff.dir), host, roster >= 0 && gi >= 0, firefight_live_vehicles() - firefight_pool_live(), &extra)) {
         if (extra) { ff.dir.to_spawn += extra; printf("FIREFIGHT wave %d: no Ghost (%s), %u more infantry\n", ff.dir.wave, host ? "no driver or the cap" : "not on this host", extra); }
         return;
     }
@@ -18758,8 +18775,44 @@ static void firefight_ghosts_wave_end(int ended_wave) {
     }
 }
 
+/* O9 MOTOR POOL (outpost_base.h obase_motor_pool; Halo: DCE DEPARTURE): the run's extra vehicles, made once the Warthog stands: level 1 one, 2 and 3 two (a Ghost on a COVENANT
+ * run, whose model and sound the Ghost waves already hold, else another Warthog: no new model or engine loop), level 3 also the host's gun turret (c40, d40). An extra that is
+ * gone, wrecked or upside down comes back at a wave's end by the Warthog's rule (ffvh_hog_respawn). */
+static void firefight_pool_spawn(int k) {
+    if (ff_veh.pool_type[k] < 0) return;
+    const int vi = firefight_vehicle_spawn(ff_veh.pool_type[k], FFVH_PLAYER_WU, 0);
+    ff_veh.pool_serial[k] = vi >= 0 ? vehicles.v[vi].serial : 0;
+    if (vi < 0) printf("OUTPOST MOTOR POOL: no free placement or spot for vehicle type %d\n", (int)ff_veh.pool_type[k]);
+}
+static void firefight_pool_tick(unsigned events) {
+    if (!ff_veh.pool_started) {
+        ff_veh.pool_started = 1;
+        const oba_motor_t mp = obase_motor_pool(ff_base);
+        for (int k = 0; k < OBA_POOL_MAX; k++) ff_veh.pool_type[k] = -1;
+        for (int k = 0; k < mp.extra && k < OBA_POOL_MAX - 1; k++) ff_veh.pool_type[k] = ff_veh.ghost_type >= 0 ? ff_veh.ghost_type : ff_veh.hog_type;
+        if (mp.turret) ff_veh.pool_type[OBA_POOL_MAX - 1] = ff_veh.turret_type;
+        for (int k = 0; k < OBA_POOL_MAX; k++) firefight_pool_spawn(k);
+        if (mp.extra || mp.turret) printf("OUTPOST MOTOR POOL %u: %u more vehicles, turret %s\n", obase_level(ff_base, OBA_MOTOR_POOL), (unsigned)mp.extra, ff_veh.turret_type >= 0 ? "yes" : mp.turret ? "not on this host" : "no");
+        return;
+    }
+    if (!(events & FF_EV_WAVE_END)) return;
+    for (int k = 0; k < OBA_POOL_MAX; k++) {
+        if (ff_veh.pool_type[k] < 0) continue;
+        const int vi = firefight_vehicle_find(ff_veh.pool_serial[k]);
+        ffvh_state_t st = { 0, 0, 0, 1.0f, 0.0f };
+        if (vi >= 0) {
+            const vehicle_t *v = &vehicles.v[vi];
+            st.exists = 1; st.dead = (v->flags & VEH_F_DEAD) != 0; st.occupied = (uint8_t)vehicle_occupied(v); st.up_k = v->up[2];
+            st.r = shz_sqrtf(shz_vec2_distance_sqr(shz_vec2_init(v->com[0], v->com[1]), shz_vec2_init(ff_origin_x(&ff_world), ff_origin_y(&ff_world))));
+        }
+        if (!ffvh_hog_respawn(&st, ff_radius(&ff_world)) || (vi >= 0 && st.occupied)) continue;
+        if (vi >= 0) vehicle_destroy(&vehicles, vi);
+        firefight_pool_spawn(k);
+    }
+}
 static void firefight_vehicles_tick(unsigned events) {
     if (!FIREFIGHT_VEHICLES || !vehicle_ready || ff_veh.hog_type < 0) return;
+    if (ff_veh.started) firefight_pool_tick(events);
     if (!ff_veh.started) {
         const int vi = firefight_vehicle_spawn(ff_veh.hog_type, FFVH_PLAYER_WU, 1);
         if (vi >= 0) { ff_veh.hog_serial = vehicles.v[vi].serial; ff_veh.started = 1; ff_veh.notice = 1; ff_veh.notice_age = 0.0f; }
@@ -26226,7 +26279,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         ff_world.seed = (uint32_t)timer_ms_gettime64() * 2654435761u + 0x1f123bb5u;
         memset(&ff, 0, sizeof(ff));
         memset(ff_route, 0, sizeof(ff_route));   /* A2: no unit of the last run keeps a route */
-        ff_veh.started = 0; ff_veh.hog_serial = 0; ff_veh.spawns = 0; ff_veh.seat_timer = 0; ff_veh.notice = 0;   /* FFVEH: the run's Warthog is made on its first tick (the table is emptied by the load) */
+        ff_veh.started = 0; ff_veh.hog_serial = 0; ff_veh.spawns = 0; ff_veh.seat_timer = 0; ff_veh.notice = 0; ff_veh.pool_started = 0; memset(ff_veh.pool_serial, 0, sizeof(ff_veh.pool_serial));   /* FFVEH: the run's Warthog is made on its first tick (the table is emptied by the load) */
         memset(ff_veh.board, 0, sizeof(ff_veh.board)); memset(ff_veh.board_vi, 0, sizeof(ff_veh.board_vi));
         memset(ff_veh.ghost_serial, 0, sizeof(ff_veh.ghost_serial)); memset(ff_veh.ghost_wave, 0, sizeof(ff_veh.ghost_wave));
         memset(&ff_overlay, 0, sizeof(ff_overlay));   /* a fresh run starts with the overlay closed */
