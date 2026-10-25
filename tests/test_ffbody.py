@@ -55,11 +55,10 @@ class Extra(unittest.TestCase):
                  "crouch rifle land-soft", "stand unarmed land-soft", "stand rifle move-front", "crouch rifle airborne", "crouch support move-front"]
         anims = [SimpleNamespace(name=n, data=b"x", frames=7) for n in names]
         got = [names[i] for i in self.ca.firefight_body_extra(anims, {0, 1, 14}, set())]
-        self.assertEqual(got, ["crouch rifle move-front", "crouch rifle move-back", "crouch rifle move-left", "crouch rifle move-right", "crouch pistol move-front%2"])
-        # the loadout classes only (the missile class crouches in its crouch idle, +15 KB each class); no landings by default (a pose without them goes on with the legs)
-        from unittest import mock
-        with mock.patch.object(self.ca, "FFBODY_LAND_CLASSES", ("rifle", "pistol")):
-            got = [names[i] for i in self.ca.firefight_body_extra(anims, {0, 1, 14}, set())]
+        self.assertEqual(got, ["crouch rifle move-front", "crouch rifle move-back", "crouch rifle move-left", "crouch rifle move-right", "crouch pistol move-front%2",
+                               "stand rifle land-soft", "stand pistol land-hard", "crouch rifle land-soft"])
+        self.assertEqual(self.ca.FFBODY_LAND_CLASSES, ("rifle", "pistol"))
+        # the loadout classes only (the missile class crouches in its crouch idle and lands with the legs); the landings of the loadout classes ride with them (land-soft / land-hard, stand and crouch)
         self.assertEqual(got[-3:], ["stand rifle land-soft", "stand pistol land-hard", "crouch rifle land-soft"])
 
 

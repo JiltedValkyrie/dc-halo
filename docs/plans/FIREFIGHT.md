@@ -45,9 +45,9 @@ The Chief's graph (antr `characters\cyborg\cyborg`, 191 distinct clip names) has
 move x4, airborne; crouch rifle / pistol / missile / unarmed: idle, move x4, turn-left / right, aim-still; crouch rifle also airborne, land-soft, land-hard. There is no walk, no run, no jump-start, no crouch-from-stand
 transition and no strafe-run: the "slow strafe" is move-left / move-right at the playback rate of the run. Support class (needler / plasma rifle labels): no locomotion clips (melee only).
 
-What the FIREFIGHT hosts (d40, b30, ffmaw) bake (`--body-trim-safe` + ffbody.bin): stand idle, move x4, airborne per class, the crouch idle per class, the stand turns and melee (ffbody). NEW in ffbody (this patch): the crouch
-move x4 of rifle and pistol (+30.6 KB, 8 clips). NOT baked (stand-ins): crouch moves of the missile class and the unarmed column (the crouch idle holds the low pose, the legs slide), crouch turns (the stand turn), the
-landings (`FFBODY_LAND_CLASSES = ()`; set it to rifle / pistol / missile for land-soft / land-hard, another +30.6 KB: until then the legs go on), crouch airborne (the stand's), aim-move (no aim pose in third person).
+What the FIREFIGHT hosts (d40, b30, ffmaw) bake (`--body-trim-safe` + ffbody.bin): stand idle, move x4, airborne per class, the crouch idle per class, the stand turns and melee (ffbody). NEW in ffbody (TP pose): the crouch
+move x4 of rifle and pistol (+30.6 KB, 8 clips) and their landings (+30.7 KB, 6 clips; ffbody.bin is 92.7 KB on d40 and ffmaw, 89.3 KB on b30, was 31.4 / 28.0). NOT baked (stand-ins): crouch moves of the missile class and the unarmed column (the crouch idle holds the low pose, the legs slide), crouch turns (the stand turn), the
+landings of the missile class and the unarmed column (the legs go on; the rifle and pistol landings, stand and crouch, ARE baked: `FFBODY_LAND_CLASSES = ("rifle", "pistol")`, +30.7 KB), crouch airborne (the stand's), aim-move (no aim pose in third person).
 
 Pose rules (fftp_pose): crouch seat while `gameplay.player.crouched`; the stick alone moves (dead zone 0.05, the controls' own dead zone is already out); a standing turn steps; airborne after 4 ticks off the floor (a ramp or
 stair edge is not a jump) shows the class's airborne clip, no clip -> the idle, never the run; a landing is `footstep_player_landing` (footstep.c already runs OpenCE's biped_start_landing for the sounds: soft / hard and the
