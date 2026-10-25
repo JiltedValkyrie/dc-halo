@@ -92,6 +92,16 @@ class DiscAndDocs(unittest.TestCase):
         text = read("src/credits_text.c")
         self.assertIn('H("Music"), N("Jilted Valkyrie"), N("X@GrimfelOfficial"), B,', text)
 
+    def test_the_unlockable_track_is_an_easter_egg_kept_out_of_the_docs(self):
+        header, main_c = read("src/discography.h"), read("src/main.c")
+        self.assertIn('"/cd/gallery_h2theme.dcm", 0, DISCOG_UNLOCK_H2_CHIEF', header)   # the viewer's file, one copy on the disc, needs the unlock
+        self.assertIn("discog_unlocked(f, m->unlocks)", main_c)   # a locked track is never probed, so never listed
+        self.assertIn("DISCOG_UNLOCK_H2_CHIEF == MENU_UNLOCK_H2_CHIEF", main_c)
+        self.assertEqual(len(re.findall(r"gallery_h2theme\.dcm", read("tools/disc_sort.py"))), 1)   # no second copy in the disc layout
+        secret = re.compile(r"halo 2 theme|h2[ _-]?theme|gallery_h2theme", re.I)
+        for path in ("README.md", "docs/CONTROLS.md", "docs/MENU_LAYOUT.md", "docs/AUDIO.md", "src/credits_text.c", "src/menu_draw.c", "src/menu.c"):
+            self.assertIsNone(secret.search(read(path)), path)   # no document, credit or help text announces it
+
     def test_docs_and_menu_agree(self):
         readme, controls, layout = read("README.md"), read("docs/CONTROLS.md"), read("docs/MENU_LAYOUT.md")
         for text in (readme, controls, layout):

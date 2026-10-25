@@ -204,6 +204,7 @@ static int wide_live_test(menu_t *m) {
 
 /* DISCOGRAPHY (src/discog_player.h; menu level only): applies the player's state to the audio stream and reports the clock back. The page opening probes which tracks are on
  * this disc; leaving the page closes the player, which brings the title music back. A file that will not open drops out of the lists. */
+_Static_assert(DISCOG_UNLOCK_H2_CHIEF == MENU_UNLOCK_H2_CHIEF, "the discography's unlock bit is the menu's");
 static void discog_host(menu_t *m) {
     static uint32_t host_serial;
     static int host_open, probed;
@@ -219,7 +220,7 @@ static void discog_host(menu_t *m) {
         host_serial = p->serial;
         for (int f = 0; f < discog_total(); f++) {
             uint32_t length = 0;
-            m->dg_present[f] = audio_music_ready() && audio_player_probe(discog_track(f)->path, &length) == 0;
+            m->dg_present[f] = audio_music_ready() && discog_unlocked(f, m->unlocks) && audio_player_probe(discog_track(f)->path, &length) == 0;
             m->dg_length_ms[f] = length;
         }
     }
