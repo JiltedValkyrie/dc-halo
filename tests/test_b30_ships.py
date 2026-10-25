@@ -50,7 +50,7 @@ class ModuleTests(unittest.TestCase):
         self.assertTrue(m.RECORDING_PLAY_ENDS_IN_HOVER and m.PELICAN_SQUAD_LOADS and m.CAMERA_RELATIVE_JUMP)
         # every ship flies while b30a is loaded (campaign_maps/b30.py "No SHIP_EXTRA_BSPS"): no ship mask names b30b
         self.assertFalse(getattr(m, "SHIP_EXTRA_BSPS", None))
-        self.assertEqual(tuple(f"falling_box_{i}" for i in range(1, 8)), tuple(m.NEVER_CREATED_VEHICLES))
+        self.assertEqual(tuple(f"falling_box_{i}" for i in range(1, 8)) + tuple(f"beach_ghost_{i}" for i in range(1, 5)), tuple(m.NEVER_CREATED_VEHICLES))
 
     def test_the_build_runs_the_vehicle_steps_in_order(self):
         import build_map
@@ -110,6 +110,8 @@ class BuiltAssetsTests(unittest.TestCase):
             self.assertEqual(1, by_name[name]["bsp_mask"], name)           # b30a only: no ship is made while b30b is loaded
         for i in range(1, 8):                                              # the falling boxes are never created: no BSP (not made, no model loaded)
             self.assertEqual(0xFFFF, by_name[f"falling_box_{i}"]["bsp_mask"], i)
+        for i in range(1, 5):                                              # 9c G: the not-placed beach Ghosts likewise (no Ghost model on b30a)
+            self.assertEqual(0xFFFF, by_name[f"beach_ghost_{i}"]["bsp_mask"], i)
 
     def test_vehpaths_holds_every_recording_the_scripts_play(self):
         paths = rp.unpack_paths((B30 / "vehpaths.bin").read_bytes())
@@ -244,12 +246,12 @@ class BuiltAssetsTests(unittest.TestCase):
         """The seven b30_falling_box vehicles are only object_teleport'ed (cutscene_extraction_exit); no compiled script creates one, so their placements have no BSP and no model is loaded."""
         report = {}
         cc.package(B30, None, self.module, dry_run=True, report=report)
-        boxes = {self.index[f"falling_box_{i}"] for i in range(1, 8)}
+        boxes = {self.index[f"falling_box_{i}"] for i in range(1, 8)} | {self.index[f"beach_ghost_{i}"] for i in range(1, 5)}
         created = {int(i[2]) for i in report["compiler"].code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["object"]}
         self.assertEqual(set(), boxes & created)
         self.assertTrue(created)                                                  # the census does see object events
         vj = json.loads((B30 / "vehicles.json").read_text())
-        self.assertEqual(7, vj["report"]["placements_never_created"])
+        self.assertEqual(11, vj["report"]["placements_never_created"])
         budget = vj["report"]["budget"]
         self.assertEqual(["0"], sorted(budget["vram_per_bsp"]))                    # only b30a holds a vehicle model now
         box_type = next(i for i, t in enumerate(vj["model"]["types"]) if t["path"].endswith("b30_falling_box"))
