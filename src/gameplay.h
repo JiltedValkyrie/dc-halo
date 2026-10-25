@@ -102,6 +102,13 @@ enum { GP_EVENT_PLAYER_HURT = 1, GP_EVENT_PLAYER_DEAD = 2,
 /* GP_EVENT_GRENADE_RETURNED (Dreamcast departure, gameplay.c grenade_lost): the player's grenade fell out of the world and went back to the
  * player: id = its definition index, pos = where it was lost, target[0] = the grenade type (0 frag, 1 plasma), target[1] = the material it
  * last struck + 1 (0: none, it never touched anything). */
+/* The last GRENADE LOST (Dreamcast diagnostics, gameplay.c grenade_lost): the lost grenade's last GP_GRENADE_TRAIL ticks, oldest first, valid while the event is delivered
+ * (read it from the combat_event of GP_EVENT_GRENADE_RETURNED). hit_kind: what the tick's trace met last (0 nothing, 1 the world, 2 a body, 3 a vehicle hull, 4 a water plane),
+ * hit_material its material (0xFF none), substeps the collisions that tick (GP_PROJ_MAX_SUBSTEPS stops the tick: the grenade stays where it is). */
+#define GP_GRENADE_TRAIL 8
+typedef struct { float pos[3], vel[3]; uint8_t hit_kind, hit_material, substeps, deferred; } gameplay_grenade_sample_t;
+typedef struct { uint32_t tick, serial; uint16_t flags; uint8_t count, type; float odometer; gameplay_grenade_sample_t s[GP_GRENADE_TRAIL]; } gameplay_grenade_loss_t;
+const gameplay_grenade_loss_t *gameplay_last_grenade_loss(void);
 /* GP_EVENT_ACTOR_MELEE: an actor began its melee swing (units.c:4334 unit_melee_attack_begin, from ai/action_charge.c:714): id = its id, pos = its
  * feet, target = its facing (unit, xy) and target[2] = the drawn melee attack permutation (0 the head clip of the weapon class' chain, 1 its next;
  * the same value stays in gameplay_actor_t.melee_perm for the whole swing, gameplay_actor_melee_perm). The swing runs gameplay_actor_t.melee_age

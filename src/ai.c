@@ -92,7 +92,7 @@ static float dist2d(const float a[3], const float b[3]) {
 }
 static float dist3(const float a[3], const float b[3]) {   /* SH4ZAM has the 3D difference and its length */
     shz_vec3_t d = shz_vec3_sub(shz_vec3_init(a[0], a[1], a[2]), shz_vec3_init(b[0], b[1], b[2]));
-    return shz_vec3_magnitude(d);
+    return shz_sqrtf(shz_vec3_magnitude_sqr(d));   /* not shz_vec3_magnitude: NaN at 0 (fsrra(0) * 0) */
 }
 
 static const ai_squad_t *squad_of(const ai_data_t *d, const ai_unit_t *u) {
@@ -795,7 +795,7 @@ static int pick_panic(const ai_state_t *s, const ai_data_t *d, const ai_world_t 
             const shz_vec2_t walk = shz_vec2_sub(shz_vec2_init(p->pos[0], p->pos[1]), from), to = shz_vec2_sub(target, from);
             const float len2 = shz_vec2_dot(walk, walk);
             const float along = len2 > 1.0e-6f ? shz_clampf(shz_vec2_dot(to, walk) / len2, 0.0f, 1.0f) : 0.0f;
-            const float closest = shz_vec2_magnitude(shz_vec2_sub(shz_vec2_add(from, shz_vec2_scale(walk, along)), target));
+            const float closest = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_sub(shz_vec2_add(from, shz_vec2_scale(walk, along)), target)));
             const float proximity = target_distance > 1.0e-3f ? 1.0f - closest / (target_distance * 0.8f) : 0.0f;
             if (proximity > 0.5f) rejected = 1;
             else rate += (1.0f - shz_clampf(proximity, 0.0f, 1.0f)) * 8.0f;

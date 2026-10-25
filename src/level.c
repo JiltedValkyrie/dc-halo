@@ -3294,7 +3294,7 @@ static void draw_chunk(const bsp_chunk *c) {
                 o[0] = p.x; o[1] = p.y; o[2] = p.z;
                 o[3] = src[i].u * detail_su - fu + detail_scroll_u;
                 o[4] = src[i].v * detail_sv - fv + detail_scroll_v;
-                o[5] = o[6] = o[7] = detail_fade_colour(detail_fade_at(detail_fade_p, shz_vec3_magnitude(p)));
+                o[5] = o[6] = o[7] = detail_fade_colour(detail_fade_at(detail_fade_p, shz_sqrtf(shz_vec3_magnitude_sqr(p)))); /* shz_sqrtf: shz_vec3_magnitude is NaN at 0 (fsrra(0) * 0) */
             }
             detail_xf_chunk = c;
         }
@@ -3605,7 +3605,7 @@ static void set_camera(void) {
         l = shz_vec3_normalize(shz_vec3_sub(l, shz_vec3_scale(u, roll)));
         shz_vec3_t eye_shift = shz_vec3_add(shz_vec3_scale(vf, vertical), shz_vec3_add(shz_vec3_scale(left, horizontal), shz_vec3_scale(vu, depth)));
         eye = shz_vec3_add(eye, eye_shift);
-        shake_eye = shz_vec3_magnitude(eye_shift);
+        shake_eye = shz_sqrtf(shz_vec3_magnitude_sqr(eye_shift)); /* shz_sqrtf: shz_vec3_magnitude is NaN at 0 (fsrra(0) * 0) */
         vf = f; vu = u; vr = shz_vec3_neg(l);
     }
     {   /* chunk_flash_d is measured from cam, the vertices from the shaken eye: widen the reach by the offset */
@@ -7729,7 +7729,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             }
             o[3] = uv[0] * du - fu;
             o[4] = uv[1] * dv - fv;
-            float dc = detail_fade_colour(detail_fade_at(detail_fade_p, shz_vec3_magnitude(p)));
+            float dc = detail_fade_colour(detail_fade_at(detail_fade_p, shz_sqrtf(shz_vec3_magnitude_sqr(p))));
             if (detail_mask) dc = detail_mask_colour(dc, pad_red(vb[15]), detail_mask == MODEL_DETAIL_MASK_RED_INVERSE);
             o[5] = o[6] = o[7] = dc;
             continue;
@@ -13559,7 +13559,7 @@ static void build_chunk_order(void) {
         if (chunk_cone && bsp_wound && chunk_cone[i][3] >= 0.0f) {   /* every triangle faces away from the eye: (e - p) . n <= 0 for all */
             const float *k = chunk_cone[i];
             shz_vec3_t ax = shz_vec3_init(k[0], k[1], k[2]), e = shz_vec3_init(cam[0], cam[1], cam[2]);
-            float dist = shz_vec3_magnitude(shz_vec3_sub(e, shz_vec3_init(k[5], k[6], k[7])));
+            float dist = shz_sqrtf(shz_vec3_magnitude_sqr(shz_vec3_sub(e, shz_vec3_init(k[5], k[6], k[7]))));
             if (shz_vec3_dot(e, ax) - k[4] < -(dist + k[8]) * k[3] - 1e-3f) { prof_cone_skipped++; continue; }
         }
         /* distance to the nearest point of the box, not its centre: a big floor under the eye has a far centre, sorted last it was
@@ -16697,6 +16697,13 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         const char *bsp=map_bsp_name((unsigned)loading_bsp);
         printf("GRENADE LOST type %d at %.2f %.2f %.2f (bsp %s, last surface material %d): given back\n",(int)target[0],pos[0],pos[1],pos[2],
                bsp ? bsp : "?",(int)target[1]-1);
+        const gameplay_grenade_loss_t *gl=gameplay_last_grenade_loss();   /* the cause is still open: the last ticks, oldest first (kind 0 none 1 world 2 body 3 hull 4 water) */
+        printf("  tick %lu serial %lu flags 0x%x odometer %.1f\n",(unsigned long)gl->tick,(unsigned long)gl->serial,(unsigned)gl->flags,(double)gl->odometer);
+        for(unsigned i=0;i<gl->count;i++) {
+            const gameplay_grenade_sample_t *s=&gl->s[i];
+            printf("  -%u pos %.3f %.3f %.3f vel %.3f %.3f %.3f hit %u mat %u steps %u deferred %u\n",gl->count-1-i,s->pos[0],s->pos[1],s->pos[2],s->vel[0],s->vel[1],s->vel[2],
+                   (unsigned)s->hit_kind,(unsigned)s->hit_material,(unsigned)s->substeps,(unsigned)s->deferred);
+        }
         return;
     }
     if(kind&(GP_EVENT_ACTOR_HURT|GP_EVENT_ACTOR_SIGHTED|GP_EVENT_ACTOR_SCREAM|GP_EVENT_ACTOR_DEAD)) voice_event(kind,id,target);
@@ -19867,7 +19874,7 @@ static void cinematic_projectiles(const cinematic_frame_t *fr) {
         while(k<cine_proj_count && !(cine_proj[k].object==a->object_index && cine_proj[k].start==a->velocity_start && cine_proj[k].bsp==fr->bsp)) k++;
         if(k==cine_proj_count) {
             const shz_vec3_t velocity=shz_vec3_init(a->velocity[0],a->velocity[1],a->velocity[2]), origin=shz_vec3_init(a->velocity_origin[0],a->velocity_origin[1],a->velocity_origin[2]);
-            const float speed=shz_vec3_magnitude(velocity);
+            const float speed=shz_sqrtf(shz_vec3_magnitude_sqr(velocity)); /* shz_sqrtf: shz_vec3_magnitude is NaN at 0 (fsrra(0) * 0) */
             if(!(speed>1e-3f)) continue;
             if(k==CINE_PROJ_CACHE) k=cine_proj_count=0;   /* a scene has a dozen bolts: start over rather than grow */
             cine_proj_count=k+1;
@@ -22182,7 +22189,7 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
      * fraction of it, so a surface in front of the eye is clipped at the near plane (clip_emit), never cut away by it. */
     const float nearest = gallery_surface >= 0.0f && (gallery_nearest < 0.0f || gallery_surface < gallery_nearest) ? gallery_surface : gallery_nearest;
     near_z = world_near_z = gallery_near_plane(nearest);
-    frame_far_z = c->dist + 2.0f * c->radius + shz_vec3_magnitude(shz_vec3_init(c->pivot[0], c->pivot[1], c->pivot[2])) + 16.0f;
+    frame_far_z = c->dist + 2.0f * c->radius + shz_sqrtf(shz_vec3_magnitude_sqr(shz_vec3_init(c->pivot[0], c->pivot[1], c->pivot[2]))) + 16.0f;
     pvr_free_valid = 0;
     light_frame++;
     model_detail_count = model_detail_skin_used = 0;

@@ -223,7 +223,14 @@ To check on boot (HYPOTHESES until played):
 
 ## Open items carried forward
 
-- **HIGH PRIORITY, fix later (the user, 2026-10-22): a thrown grenade sometimes falls under an a10 ship floor and never goes off.** Stopgap,
+- **A thrown grenade sometimes vanished (the user, 2026-10-22; cause found 2026-10-24, fix in the next image, boot pending).** Cause: SH4ZAM's `shz_vec3_magnitude` is
+  `shz_sqrtf_fsrra(|v|^2)` with no zero test (fsrra(0) is +inf, 0 * inf is NaN; `shz_sqrtf` has the test), so the length of a ZERO vector was NaN. A grenade or plasma bolt whose
+  velocity became exactly zero (stuck on a unit, stopped on a surface) fed that to `plan_step`: NaN speed, NaN velocity, NaN position, and the NaN grenade "fell out of the world"
+  into the give-back net below. Host reproduction `tests/grenade_loss_test.c` (a plasma grenade at a Jackal's or an Elite's feet, 10 of 120 cases lost before the fix, none after).
+  Same bug class fixed in `ai.c` (distance 0), `level.c` (a parked vehicle's speed, the eye shake, the detail fade at a vertex on the model origin, the light distance), `vehsound.c`, `shadow.c`,
+  `gallery.h`; `tests/test_zero_vector.py` forbids the bare calls. The stopgap below stays as a net, and its log line now prints the grenade's last 8 ticks (position, velocity, what it met).
+  Earlier host probes (BSP, placed scenery, bodies) had found no tunnelling because a rolling grenade has a non-zero velocity. Old text:
+- **(was HIGH PRIORITY) a thrown grenade sometimes falls under an a10 ship floor and never goes off.** Stopgap,
   a Dreamcast departure OpenCE does not have: `gameplay.c grenade_lost` gives a player's grenade that falls with no ground within 60 wu below it
   back to the player and prints `GRENADE LOST type .. at x y z (bsp .., last surface material ..): given back` on the log. Not reproduced
   on the host: about 60000 throws with the real gameplay.c over the a10 collision (`.dcc`, every section, all angles, Elites and Grunts hit

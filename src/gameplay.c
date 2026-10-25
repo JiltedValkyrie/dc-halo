@@ -39,6 +39,10 @@ static int finite_float(float value) {
     return (bits & 0x7f800000u) != 0x7f800000u;
 }
 
+/* The length of a vector. SH4ZAM's shz_vec3_magnitude is shz_sqrtf_fsrra(|v|^2) with no zero test: fsrra(0) is +inf and 0 * inf is NaN, so the length of a zero vector (a grenade or a bolt at rest,
+ * a unit exactly on its target) was NaN, and a NaN velocity made the projectile's position NaN. shz_sqrtf has the zero test. */
+static inline float vec3_length(shz_vec3_t v) { return shz_sqrtf(shz_vec3_magnitude_sqr(v)); }
+
 static int valid_pos(const float p[3]) {
     return p && finite_float(p[0]) && finite_float(p[1]) && finite_float(p[2]);
 }
@@ -2579,7 +2583,7 @@ static shz_vec3_t rotate_about(shz_vec3_t v, shz_vec3_t axis, float angle) {
 
 /* random_vector_in_cone3d about v: a random direction within `angle` of it, the speed kept. */
 static shz_vec3_t cone_about(gameplay_t *g, shz_vec3_t v, float angle) {
-    float speed = shz_vec3_magnitude(v);
+    float speed = vec3_length(v);
     if (speed < 1.0e-9f || angle <= 0.0f) return v;
     shz_vec3_t forward = shz_vec3_scale(v, 1.0f / speed);
     shz_vec3_t helper = shz_fabsf(forward.z) < 0.9f ? shz_vec3_init(0, 0, 1) : shz_vec3_init(1, 0, 0);
@@ -2827,7 +2831,7 @@ __attribute__((noinline)) static void detonate(gameplay_t *g, gameplay_projectil
 __attribute__((noinline)) static void collide(gameplay_t *g, gameplay_projectile_t *p, const wpn_projectile_def_t *d, const hit_t *hit, shz_vec3_t *velocity,
                     const gameplay_world_t *world) {
     shz_vec3_t normal = shz_vec3_init(hit->normal[0], hit->normal[1], hit->normal[2]);
-    float speed = shz_vec3_magnitude(*velocity), damage_scale = 1.0f;
+    float speed = vec3_length(*velocity), damage_scale = 1.0f;
     if (d->vf != d->v0) damage_scale = fminf(fmaxf((speed - d->vf) / (d->v0 - d->vf), 0.0f), 1.0f);
     int hit_unit = hit->kind == HIT_BODY;
     if (hit->kind == HIT_VEHICLE && d->impact_hi > 0.0f && vehicle_ops && vehicle_ops->info) {   /* CE fidelity F: projectile_collision :1545 impact damage on a hull */
@@ -2891,7 +2895,7 @@ __attribute__((noinline)) static void collide(gameplay_t *g, gameplay_projectile
     } else if (response != WPN_RESP_OVERPENETRATE) *velocity = shz_vec3_init(0, 0, 0);
     if (r->angular_noise != 0.0f) *velocity = cone_about(g, *velocity, r->angular_noise);
     if (r->velocity_noise != 0.0f) {
-        float magnitude = shz_vec3_magnitude(*velocity);
+        float magnitude = vec3_length(*velocity);
         if (magnitude > 0.0f) *velocity = shz_vec3_scale(*velocity, (magnitude + (frand(g) * 2.0f - 1.0f) * r->velocity_noise) / magnitude);
     }
     float speed2 = shz_vec3_dot(*velocity, *velocity);
@@ -2971,7 +2975,7 @@ __attribute__((noinline)) static void steer(gameplay_t *g, const gameplay_projec
         tp[0] += cp * cy * wander_scale; tp[1] += cp * sy * wander_scale; tp[2] += sp * wander_scale;
         shz_vec3_t to_target = shz_vec3_init(tp[0] - p->pos[0], tp[1] - p->pos[1], tp[2] - p->pos[2]);
         shz_vec3_t axis = shz_vec3_cross(v, to_target);
-        float axis_len = shz_vec3_magnitude(axis);
+        float axis_len = vec3_length(axis);
         if (shz_vec3_dot(to_target, v) > 0.0f && axis_len > 1.0e-9f)
             *new_v = rotate_about(v, shz_vec3_scale(axis, 1.0f / axis_len), angular);
     }
@@ -2983,7 +2987,7 @@ typedef struct { float new_v[3], to[3], speed, final_speed; } step_t;
  * gravity :872 and the range limit :885. Fills the new velocity, the end of the segment and the speeds the collision gives back. */
 __attribute__((noinline)) static void plan_step(gameplay_t *g, gameplay_projectile_t *p, const wpn_projectile_def_t *d, float t, step_t *out) {
     shz_vec3_t v = shz_vec3_init(p->vel[0], p->vel[1], p->vel[2]);
-    float speed = shz_vec3_magnitude(v);
+    float speed = vec3_length(v);
     shz_vec3_t new_v = v, average_v = v;
     float final_speed = speed, average_speed = speed;
     steer(g, p, d, v, &new_v);
@@ -3077,8 +3081,31 @@ static int grenade_lost(gameplay_t *g, const gameplay_projectile_t *p, const gam
     return trace(world, p->pos, below, 0.0f) >= 1.0f;
 }
 
+/* The last ticks of every player grenade (Dreamcast diagnostics for GRENADE LOST: the cause of the fall is still open). Module state, not saved, 8 samples a slot. */
+static gameplay_grenade_sample_t grenade_trail[GP_MAX_PROJECTILES][GP_GRENADE_TRAIL];
+static uint8_t grenade_trail_count[GP_MAX_PROJECTILES];
+static gameplay_grenade_loss_t grenade_loss;
+const gameplay_grenade_loss_t *gameplay_last_grenade_loss(void) { return &grenade_loss; }
+static void grenade_trail_push(const gameplay_t *g, const gameplay_projectile_t *p, int hit_kind, unsigned material, unsigned substeps) {
+    const int slot = (int)(p - g->projectiles);
+    if (slot < 0 || slot >= GP_MAX_PROJECTILES) return;
+    gameplay_grenade_sample_t *t = grenade_trail[slot];
+    if (grenade_trail_count[slot] == GP_GRENADE_TRAIL) memmove(t, t + 1, (GP_GRENADE_TRAIL - 1) * sizeof(*t));
+    else grenade_trail_count[slot]++;
+    gameplay_grenade_sample_t *s = &t[grenade_trail_count[slot] - 1];
+    memcpy(s->pos, p->pos, sizeof(s->pos)); memcpy(s->vel, p->vel, sizeof(s->vel));
+    s->hit_kind = (uint8_t)hit_kind; s->hit_material = (uint8_t)material; s->substeps = (uint8_t)substeps; s->deferred = p->deferred;
+}
+
 static void return_grenade(gameplay_t *g, gameplay_projectile_t *p, const gameplay_world_t *world) {
     unsigned type = p->def == grenade_defs[1] ? 1u : 0u;
+    const int slot = (int)(p - g->projectiles);
+    memset(&grenade_loss, 0, sizeof(grenade_loss));
+    grenade_loss.tick = g->tick; grenade_loss.serial = p->serial; grenade_loss.flags = p->flags; grenade_loss.type = (uint8_t)type; grenade_loss.odometer = p->odometer;
+    if (slot >= 0 && slot < GP_MAX_PROJECTILES) {
+        grenade_loss.count = grenade_trail_count[slot];
+        memcpy(grenade_loss.s, grenade_trail[slot], grenade_trail_count[slot] * sizeof(grenade_loss.s[0]));
+    }
     uint8_t *count = type ? &g->player.plasma_grenades : &g->player.grenades;
     if (*count < GP_GRENADE_MAX) (*count)++;
     float info[3] = { (float)type, (float)p->hit_material, 0.0f };
@@ -3108,7 +3135,8 @@ __attribute__((noinline)) static void update_projectile(gameplay_t *g, gameplay_
     }
     float remaining = 1.0f + (float)p->deferred;   /* a projectile that waited for the trace budget moves the time it missed */
     unsigned collisions = 0;
-    int traced = 0;
+    int traced = 0, last_kind = HIT_NONE;
+    unsigned last_material = 0xFFu;
     while (remaining > 0.0f &&
            (p->action == GP_PA_NONE || (p->action == GP_PA_DETONATE && d->arming_delta != 0.0f && p->arming < 1.0f)) &&
            !(p->flags & (GP_PF_ATTACHED | GP_PF_AT_REST))) {
@@ -3139,6 +3167,7 @@ __attribute__((noinline)) static void update_projectile(gameplay_t *g, gameplay_
             if (restored > step.speed) restored = step.speed;
             for (int k = 0; k < 3; k++) step.new_v[k] *= restored / step.final_speed;
         }
+        last_kind = hit.kind; last_material = hit.material;
         if (hit.normal[2] > 0.3f) p->flags |= GP_PF_COLLIDED_ONCE;
         p->ignore = GP_TARGET_NONE;
         p->odometer += shz_sqrtf(distance2(p->pos, hit.point));
@@ -3149,6 +3178,7 @@ __attribute__((noinline)) static void update_projectile(gameplay_t *g, gameplay_
         collisions++;
         if (p->flags & GP_PF_ATTACHED) break;
     }
+    if (p->owner == -1 && d->render_class == WPN_RENDER_GRENADE) grenade_trail_push(g, p, last_kind, last_material, collisions);
     p->deferred = 0;
     if (p->action == GP_PA_NONE && d->render_class == WPN_RENDER_GRENADE && grenade_lost(g, p, world)) {
         return_grenade(g, p, world);
