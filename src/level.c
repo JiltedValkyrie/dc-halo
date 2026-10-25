@@ -12797,6 +12797,10 @@ static void verbose_build(float y) {
                      (unsigned long)mw->water_tests,(unsigned long)mw->mat28,(unsigned long)mw->env_air,(unsigned long)mw->env_water,matfx_tier(),(unsigned long)water_set.plane_count,
                      (unsigned long)water_shots_fx,(unsigned long)water_shots);
             vb_row(y+224,line);
+            const footstep_stats_t *fs=footstep_stats();   /* the vehicle foot's sounds (footstep.h footstep_vehicle) */
+            snprintf(line,sizeof(line),"TYRE snd: %s  slip events %lu  played %lu  dropped %lu  culled %lu  silent %lu",footstep_vehicle_ready() ? "block resident" : "no block",
+                     (unsigned long)fs->vehicle_events,(unsigned long)fs->vehicle_played,(unsigned long)fs->vehicle_dropped,(unsigned long)fs->vehicle_culled,(unsigned long)fs->vehicle_silent);
+            vb_row(y+238,line);
         }
     }
 }
@@ -14631,7 +14635,10 @@ static void matfx_frame_update(float dt) {
     while (vehicle_pop_slip_event(&ev)) {
         if (ev.vehicle < 0 || ev.vehicle >= VEHICLE_MAX || !vehicles.v[ev.vehicle].created || vehicles.v[ev.vehicle].type >= vehicle_defs.type_count) continue;
         int foot = matfx_vehicle_foot(vehicle_defs.types[vehicles.v[ev.vehicle].type].vehi_tag);
-        if (foot >= 0) matfx_vehicle(foot, ev.event, ev.material, ev.pos, ev.forward, ev.scale, ev.vehicle == player_vehicle);
+        if (foot >= 0) {
+            matfx_vehicle(foot, ev.event, ev.material, ev.pos, ev.forward, ev.scale, ev.vehicle == player_vehicle);
+            footstep_vehicle(ev.event, ev.material, ev.scale, ev.pos);   /* the row's sound (material_effects.c :131), docs/AUDIO.md "Vehicle foot sounds" */
+        }
     }
     matfx_update(&fx_pool, dt);
 }

@@ -45,14 +45,22 @@ int sfx_play(uint32_t tag, int volume, int pan) {
 void sfx_stop(int chan) { if (stop_count < 64) stops[stop_count++] = chan; }
 uint32_t sfx_duration_ms(uint32_t tag) { (void)tag; return (uint32_t)fake_duration; }
 static int block_index = -1, in_area = 1, preload_calls, preload_result = 7;
+static int vblock_index = -1, vpreload_result = 4;   /* the "vehfoot" block: first 60, 4 clips */
 static uint32_t preload_first, preload_count;
 int sfx_block_find(const char *name, sfx_block_t *out) {
+    if (!strcmp(name, FOOT_VEHICLE_BLOCK)) {
+        if (vblock_index >= 0 && out) { memset(out, 0, sizeof(*out)); strcpy(out->name, name); out->first = 60; out->count = 4; }
+        return vblock_index;
+    }
     if (strcmp(name, FOOT_BLOCK)) return -1;
     if (block_index >= 0 && out) { memset(out, 0, sizeof(*out)); strcpy(out->name, name); out->first = 40; out->count = 13; }
     return block_index;
 }
 int sfx_block_in_area(uint32_t index) { (void)index; return in_area; }
-int sfx_preload_block(uint32_t first, uint32_t count) { preload_calls++; preload_first = first; preload_count = count; return preload_result; }
+int sfx_preload_block(uint32_t first, uint32_t count) {
+    if (first == 60) return vpreload_result;
+    preload_calls++; preload_first = first; preload_count = count; return preload_result;
+}
 
 /* ---- fake material effects (src/matfx.c has its own test, tests/matfx_test.c): emit() hands every probed hit over ---- */
 static int matfx_calls, matfx_last_material = -1, matfx_last_player = -1, matfx_last_event = -1;
@@ -461,8 +469,78 @@ static void anim_tests(const char *dcn2) {
     CHECK(anim_frame_count(&set, 0) == 20 && anim_loop_frame(&set, 0) == 0, "the foot bytes must not disturb the other fields");
 }
 
+/* The vehicle foot (units/vehicles.c create_slipping_effects -> material_effect_new :131): fixture tests/test_footsteps.py vehicle_fixture():
+ * foot 2, event 9 on water (28) plays tag 3000 (gain 0 at scale 0, 1 at scale 1, 2.0 .. 8.0 wu), event 10 has no sound. */
+enum { T_TYRE = 3000 };
+static void vehicle_tests(const char *path) {
+    float at[3] = { 3.0f, 0.0f, 0.62f }, far[3] = { 20.0f, 0.0f, 0.62f };
+    CHECK(footstep_load(path) == 0 && footstep_loaded(), "vehicle fixture refused");
+    restart();
+    block_index = -1; vblock_index = -1;
+    footstep_preload();
+    CHECK(!footstep_vehicle_ready(), "no vehfoot block: not ready");
+    footstep_vehicle(9, 28, 1.0f, at);
+    CHECK(play_count == 0 && footstep_stats()->vehicle_events == 0, "not ready: nothing is offered or played");
+    vblock_index = 3; vpreload_result = -1;
+    footstep_preload();
+    CHECK(!footstep_vehicle_ready(), "a block that does not fit leaves the vehicle sounds off");
+    vpreload_result = 4;
+    in_area = 0;
+    footstep_preload();
+    CHECK(!footstep_vehicle_ready(), "a block of another area is not resident");
+    in_area = 1;
+    CHECK(footstep_preload() == 0 && footstep_vehicle_ready(), "vehicle block resident (the biped block result stays its own)");
+
+    footstep_vehicle(9, 28, 1.0f, at);
+    CHECK(play_count == 1 && plays[0].tag == T_TYRE, "event 9 on water plays the tyre sound (%d plays)", play_count);
+    CHECK(plays[0].volume > 165 && plays[0].volume < 175, "scale 1 at 3 wu: gain 1 x min 2 / 3 = 0.667 (%d)", plays[0].volume);
+    restart();
+    footstep_vehicle(9, 28, 0.5f, at);
+    CHECK(play_count == 1 && plays[0].volume > 80 && plays[0].volume < 90, "scale 0.5: half the gain (%d)", play_count ? plays[0].volume : -1);
+    restart();
+    footstep_vehicle(9, 28, 0.0f, at);
+    footstep_vehicle(10, 28, 1.0f, at);
+    footstep_vehicle(9, 7, 1.0f, at);
+    footstep_vehicle(8, 28, 1.0f, at);
+    footstep_vehicle(11, 28, 1.0f, at);
+    footstep_vehicle(9, 99, 1.0f, at);
+    CHECK(play_count == 0 && footstep_stats()->vehicle_silent == 6, "scale 0, no row, other material, bad event, bad material: silent (%d, %u)", play_count,
+          footstep_stats()->vehicle_silent);
+    footstep_vehicle(9, 28, 1.0f, far);
+    CHECK(play_count == 0 && footstep_stats()->vehicle_culled == 1, "beyond the 8 wu maximum distance: culled");
+    footstep_vehicle(9, 28, 1.0f, (float[3]){ 8.5f, 0.0f, 0.62f });
+    CHECK(play_count == 0 && footstep_stats()->vehicle_culled == 2, "8.5 wu is past the maximum too");
+
+    /* the cap: 3 clips alive; a 4th inside 1000 ms is dropped; after 1000 ms the oldest is replaced */
+    restart();
+    fake_duration = 5000;
+    for (int i = 0; i < 3; i++) { footstep_vehicle(9, 28, 1.0f, at); footstep_frame(0.05f, EYE, FWD, RIGHT); }
+    CHECK(play_count == 3 && footstep_stats()->vehicle_played == 3, "three clips start (%d)", play_count);
+    footstep_vehicle(9, 28, 1.0f, at);
+    CHECK(play_count == 3 && footstep_stats()->vehicle_dropped == 1, "a 4th inside the preemption time is dropped (%d, dropped %u)", play_count, footstep_stats()->vehicle_dropped);
+    footstep_frame(1.0f, EYE, FWD, RIGHT);
+    footstep_vehicle(9, 28, 1.0f, at);
+    CHECK(play_count == 4 && stop_count == 1 && stops[0] == 1, "after 1000 ms the oldest clip (channel 1) is replaced (%d plays, %d stops)", play_count, stop_count);
+    CHECK(footstep_stats()->vehicle_played == 4 && footstep_stats()->vehicle_events == 5, "stats: played %u events %u", footstep_stats()->vehicle_played, footstep_stats()->vehicle_events);
+
+    /* clips that finished free their slot */
+    restart();
+    fake_duration = 200;
+    for (int i = 0; i < 3; i++) footstep_vehicle(9, 28, 1.0f, at);
+    footstep_frame(0.3f, EYE, FWD, RIGHT);
+    footstep_vehicle(9, 28, 1.0f, at);
+    CHECK(play_count == 4 && stop_count == 0, "an ended clip is not cut, its slot is free (%d plays, %d stops)", play_count, stop_count);
+    restart();
+    play_fails = 1;
+    footstep_vehicle(9, 28, 1.0f, at);
+    CHECK(play_count == 0 && footstep_stats()->vehicle_dropped == 1, "no AICA channel: dropped");
+    footstep_free();
+    CHECK(!footstep_vehicle_ready(), "free drops the vehicle table");
+    vblock_index = -1; block_index = -1;
+}
+
 int main(int argc, char **argv) {
-    if (argc < 5) { printf("usage: footstep_test good.bin truncated.bin bad_index.bin dcn2.bin\n"); return 2; }
+    if (argc < 6) { printf("usage: footstep_test good.bin truncated.bin bad_index.bin dcn2.bin vehicle.bin\n"); return 2; }
     load_tests(argv);
     cadence_tests();
     shuffle_jump_land_tests();
@@ -470,6 +548,7 @@ int main(int argc, char **argv) {
     limit_tests();
     actor_tests();
     footstep_free();
+    vehicle_tests(argv[5]);
     anim_tests(argv[4]);
     printf(failures ? "FAILED (%d)\n" : "footstep_test: ok\n", failures);
     return failures != 0;

@@ -174,6 +174,33 @@ def fake_foot(rows):
 
 
 class ExporterTests(unittest.TestCase):
+    def test_vehicle_foot_roundtrip(self):
+        got = ef.read_footsteps(vehicle_fixture())
+        self.assertEqual(got["vehicle_foot"], 2)
+        self.assertEqual(got["feet"][2][0][28], 7)
+        self.assertEqual(got["snds"][7], (3000, 0))
+        self.assertEqual(got["snd_ext"][7], (20, 16, 255))
+        self.assertEqual(got["snd_ext"][0], (0, 0, 128))   # a biped sound: no distances, the gain at scale 1 equals its gain
+        self.assertEqual(ef.read_footsteps(fixture())["vehicle_foot"], ef.NO_FOOT)
+
+    def test_vehicle_table_keeps_only_the_water_row(self):
+        effects = [{"materials": [{"sound": None} for _ in range(32)]} for _ in range(11)]
+        for e, m, tag in ((9, 28, 1789), (9, 0, 50), (9, 3, 51), (10, 28, None), (10, 2, 52)):
+            if tag:
+                effects[e]["materials"][m]["sound"] = type("D", (), {"tag": type("T", (), {"index": tag})()})()
+        table = ef.vehicle_table({"effects": effects}, {28, 0, 3, 2})
+        self.assertEqual(table[0][28], 1789)
+        self.assertEqual([row.count(None) for row in table], [31, 32, 32, 32, 32, 32])   # event 9 water only; event 10 has none on water
+        self.assertEqual(ef.vehicle_table({"effects": effects}, {0, 3, 2})[0], [None] * 32)   # a map whose floors have no water: no vehicle sound
+
+    def test_material_sets_per_bsp(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, area in (("b30a", {"28": 990.0, "1": 10.0}), ("b30b", {"7": 980.0, "9": 20.0})):
+                (Path(tmp) / f"{name}.materials.json").write_text(json.dumps({"walkable_area": area}), encoding="utf-8")
+            sets = ef.material_sets(tmp)
+        self.assertEqual(sets["b30a"], {28, 1})
+        self.assertEqual(sets["b30b"], {7, 9})
+
     def test_file_roundtrip(self):
         table = [[ef.NO_SND] * 32 for _ in range(6)]
         table[1][7], table[3][7] = 0, 1
@@ -310,6 +337,16 @@ def fixture():
     return ef.pack_footsteps([cyborg, alien], [(500, 1), (600, 0)], snds, 0, (1.5, 5.0, 8.0, 0.6, 1.0), clips)
 
 
+def vehicle_fixture():
+    """The fixture plus the vehicle foot (foot 2): event 9 on water (28) plays tag 3000, gain 0 at scale 0 and 1 at scale 1, 2.0 .. 8.0 wu; event 10 none."""
+    snds = [(1000, 128), (1001, 128), (1003, 128), (1004, 128), (1005, 128), (1010, 128), (2001, 255), (3000, 0, 20, 16, 255)]
+    cyborg = [[ef.NO_SND] * 32 for _ in range(6)]
+    cyborg[1][7] = 1
+    vehicle = [[ef.NO_SND] * 32 for _ in range(6)]
+    vehicle[0][28] = 7
+    return ef.pack_footsteps([cyborg, cyborg, vehicle], [(500, 1)], snds, 0, (1.5, 5.0, 8.0, 0.6, 1.0), [(0, 0, 0, 0)] * 16, vehicle_foot=2)
+
+
 def dcn2_fixture():
     """A DCN2 with three clips baked by convert_anims.bake_values: foot frames 3/17, 0/9 and none."""
     clips = []
@@ -335,6 +372,20 @@ class DcnFootBytesTests(unittest.TestCase):
         self.assertEqual(rows[0][0].rstrip(b"\0"), b"stand rifle move-front")
 
 
+class VehicleWiringTests(unittest.TestCase):
+    def test_level_calls_the_vehicle_foot_after_the_effect(self):
+        text = (ROOT / "src/level.c").read_text(encoding="utf8")
+        self.assertIn("footstep_vehicle(ev.event, ev.material, ev.scale, ev.pos);", text)
+        self.assertIn('"TYRE snd: %s', text)
+
+    def test_exporter_keeps_the_vehicle_foot_out_of_the_foot_list(self):
+        """export_matfx.py appends the vehicle foot to its own table: footsteps.json `feet` must not list it (the foot order test in test_matfx)."""
+        text = (ROOT / "tools/assets/export_footsteps.py").read_text(encoding="utf8")
+        self.assertIn('"feet": [feet[i][0].path for i in order]', text)
+        self.assertEqual(ef.VEHICLE_MATERIALS, {28})   # dirt_skid waits for the slack numbers (docs/AUDIO.md)
+        self.assertEqual(ef.VEHICLE_EVENTS, (9, 10))
+
+
 class RuntimeTests(unittest.TestCase):
     def test_footstep_runtime_on_the_host(self):
         compiler = shutil.which(os.environ.get("CC", "gcc"))
@@ -349,12 +400,13 @@ class RuntimeTests(unittest.TestCase):
             bad[ef.HEADER_SIZE:ef.HEADER_SIZE + 2] = struct.pack("<H", 99)          # a sound index past the table
             (tmp / "bad_index.bin").write_bytes(bytes(bad))
             (tmp / "dcn2.bin").write_bytes(dcn2_fixture())
+            (tmp / "vehicle.bin").write_bytes(vehicle_fixture())
             exe = tmp / "footstep_test.exe"
             subprocess.run([compiler, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-I" + str(ROOT / "src"),
                             "-I" + str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/footstep_test.c"), str(ROOT / "src/footstep.c"),
                             str(ROOT / "src/spatial.c"), str(ROOT / "src/anim.c"), str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)],
                            check=True, cwd=ROOT)
-            run = subprocess.run([str(exe), "good.bin", "truncated.bin", "bad_index.bin", "dcn2.bin"], capture_output=True, text=True, cwd=tmp)
+            run = subprocess.run([str(exe), "good.bin", "truncated.bin", "bad_index.bin", "dcn2.bin", "vehicle.bin"], capture_output=True, text=True, cwd=tmp)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertIn("footstep_test: ok", run.stdout)
 

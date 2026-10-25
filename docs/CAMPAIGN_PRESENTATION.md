@@ -1032,7 +1032,7 @@ The count is rounded at random (floor(c x k + random)) so the average holds. 24 
   effect never moves; OpenCE tests per generation) and once per foot event: one cluster lookup + one plane test, none when the BSP has no .dcw
   (`water_at` returns at once). A vehicle's tyre material stays the floor surface's (`vehicles.c :1865`: no override there, as OpenCE); its effect rows
   are filtered by the same environment test. Projectiles: see the next item. Not ported: buoyancy and water friction
-  (`physics.c :844-1047`, `vehicles.c :1996-2014`; the vehicle solver has no water, vehicle.c adaptation 5), the vehicle foot's sounds (below).
+  (`physics.c :844-1047`, `vehicles.c :1996-2014`; the vehicle solver has no water, vehicle.c adaptation 5), the vehicle foot's sounds (`water_tires` plays, see docs/AUDIO.md "Vehicle foot sounds").
   VERBOSE row `WATER fx: under=N of M  mat28 override=N  rows air-skip / water-skip  tier  planes` tells a boot which case happened (under 0 of 0 = no
   .dcw or no events; tier < 1 = the PARTICLES setting leaves the ridden vehicle out; mat28 > 0 = a foot over a non-28 floor under water).
 - Projectiles entering water (2026-10-24, `gameplay.c find_hit / collide / detonate`, `level.c world_media / projectile_water_fx`, `water.h water_media`,
@@ -1065,8 +1065,8 @@ The count is rounded at random (floor(c x k + random)) so the average holds. 24 
   for the rest of their life); no wind; no screen-size fade; no death effect (`particles.c particle_die :453-460`: `water burst small`
   would spawn `blood collision elite large`, a second burst) and no collision effect.
 - Effect parts (sound, light, decal blocks of an effect event) are not exported (the exporter reports any it meets).
-- The vehicle foot's sounds (`dirt_skid`, `water_tires`, `vehicle_impact`: `material_effect_new :131` for vehicles) are not played yet
-  (needs an sfx play block; left for plan G V3).
+- The vehicle foot's sounds (`material_effect_new :131` for vehicles): `water_tires` now plays on b30a and c10 exterior a / b (docs/AUDIO.md "Vehicle
+  foot sounds"); `dirt_skid`, `water_driving` and `vehicle_impact` are not loaded.
 - Random numbers: a module xorshift and a uniform sphere direction instead of OpenCE's seeds and geosphere table.
 
 ## Tests and boot checks

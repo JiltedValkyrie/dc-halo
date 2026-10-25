@@ -486,6 +486,38 @@ hollow, 6 metal thin, 7 metal thick, 9 glass, 28 water, 31 ice (the other types 
   clips live. The live ring tracks each clip's estimated end (`sfx_duration_ms` of the tag's first permutation).
 * `footstep_stats()` counts events, culled, no floor, silent, played, dropped, preempted (for a future verbose page).
 
+### Vehicle foot sounds (2026-10-24, `footstep_vehicle`, boot pending)
+
+OpenCE (CONFIRMED, source/): `units/vehicles.c create_slipping_effects :1820-1875` calls `material_effect_new(vehicle.material_effects, event 9 (10
+with the mass point's `metallic` flag), ground_material_type, ...)` every tick for every slipping mass point (ground speed over 0.03), the effect
+scale `PIN((speed - 0.03) * 4.545, 0, 1)`; no underwater override there (that is only `material_effect_new_from_point`, the biped foot).
+`effects/material_effects.c material_effect_new :95-150` starts the row's effect AND, when the row has a sound, `unattached_impulse_sound_new(sound,
+location, scale)`. The `vehicles\vehicle` foot tag has four sounds, all `sound\sfx\impulse\impacts\`: `dirt_skid` (events 9 and 10 on dirt 0
+and sand 1; class vehicle collision; 24 permutations, 90 KB), `water_driving` (event 9 on snow 3 and ice 31; 20 permutations, 75 KB), `water_tires`
+(event 9 on water 28; class slow particle impacts; 4 permutations, 28 KB) and `vehicle_impact` (event 10 on stone, wood and the metals; 10
+permutations, 34 KB). `water_tires` and `dirt_skid`: minimum distance 2.0, maximum 8.0, gain modifier zero 0.0 and one 1.0 (the sound's gain rises
+linearly with the effect scale, i.e. the wheel's slip speed), random gain 1.0 / 0.5. The class (`sound_classes.c`, row 15 `slow_particle_impacts`)
+allows 4 per definition, 1 per object, 1000 ms preemption: a slipping wheel keeps a few clips alive at all times.
+
+Port: `export_footsteps.py` appends the vehicle foot to `footsteps.bin` (header byte 13 `vehicle_foot`, a byte that was padding: an older file
+reads as none; the table's rows 0 and 1 are events 9 and 10; the sound rows carry the gain at scale 0 and at scale 1 and the tag's minimum and
+maximum distance in their old padding). It is NOT in `footsteps.json feet` (`export_matfx.py` appends the same foot to its own table). Only the
+materials in `VEHICLE_MATERIALS` (water, 28) and only where that BSP's floors use one (the exporter's own 1 % / 4 sq wu rule, per BSP): the sounds
+are the block `vehfoot`, every permutation, loaded in those BSPs only (b30a, c10 exterior a and b today; d20 has no water floor, so no block and no
+vehicle foot). `footstep_vehicle` (called from `level.c matfx_frame_update` next to `matfx_vehicle`, for every slip event, not tied to VIDEO
+PARTICLES) picks the permutation as the footsteps do, gain = the sound's gain at the event scale x the distance fade (`spatial_gains`, minimum 2.0),
+nothing beyond 8 wu, at most 3 clips alive (the lead's cap), a 4th is dropped unless the oldest is 1000 ms old (then it is cut). A `vehfoot` block that
+does not fit leaves the vehicle sounds off and the footsteps untouched. VERBOSE row `TYRE snd: block resident | no block  slip events  played
+dropped  culled  silent`.
+
+Why only `water_tires`: `water_driving` is the snow and ice row (no map has such a floor, so it would be 75 KB of RAM that never plays), `dirt_skid`
+waits for the numbers below. Sound RAM per BSP (`sfx_areas.json report.runtime`, with `vehfoot` in; the budget is 1 769 472 B on b30 and 1 835 008 B
+on c10 and d20): slack b30a 468 840 B (1 300 632 used), b30b 895 652; c10 exterior a 999 272, b 1 027 296, interior a 977 188, b 1 051 184, c
+1 020 884, d 1 009 452; d20 control 1 062 844, exterior 992 348, hangar 1 061 844, muster 1 033 164, start 1 030 620. Adding `dirt_skid` (90 336 B, every
+permutation) to the BSPs whose floors use dirt or sand (c10 exterior a and b; b30a's sand is 0.7 % of its floors, under the rule) leaves each of them
+with more than 900 KB of slack: adding it is `VEHICLE_MATERIALS = {28, 0, 1}` and a re-export. Not ported: the per-tick retarget of the clip's volume and pan (`sfxmgr` has none: fixed when the
+clip starts, like the footsteps), the per-object limit (no object), `vehicle_impact` (event 10 on the hard materials, not loaded).
+
 ### Departures (Dreamcast)
 
 1. **Foot position**, not the `left foot` / `right foot` marker transform: 32 actors x 2 feet per tick is not worth the CPU. The

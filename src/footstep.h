@@ -17,6 +17,7 @@ enum { FOOT_WALK, FOOT_RUN, FOOT_SLIDE, FOOT_SHUFFLE, FOOT_JUMP, FOOT_LAND, FOOT
 #define FOOT_MATERIALS 32            /* OpenCE global material types */
 #define FOOT_NO_SND 0xFFFFu
 #define FOOT_BLOCK "footsteps"       /* the sound block of the sfx index */
+#define FOOT_VEHICLE_BLOCK "vehfoot" /* the vehicle foot's sounds (the BSPs whose floors have a material with one) */
 #define FOOT_ACTOR_SLOTS 32          /* >= GP_MAX_ACTORS */
 #define FOOT_MAX_TICKS 4             /* 30 Hz ticks replayed per call */
 
@@ -31,6 +32,13 @@ enum { FOOT_WALK, FOOT_RUN, FOOT_SLIDE, FOOT_SHUFFLE, FOOT_JUMP, FOOT_LAND, FOOT
 #define FOOT_MIN_DISTANCE 0.9f
 /* Dreamcast: footstep clips alive at once, so weapon and dialogue channels are never starved (the AICA hands out ~27 one-shot slots) */
 #define FOOT_MAX_LIVE 6
+/* Vehicle foot (units/vehicles.c create_slipping_effects -> material_effect_new :131 unattached_impulse_sound_new): the slip effects' events 9 and
+ * 10 are rows 0 and 1 of the vehicle foot's table. The `slow particle impacts` class (sound_classes.c row 15) allows 4 per definition and 1 per
+ * object with a 1000 ms preemption time; a mass point slips every tick, so OpenCE keeps a few live clips at all times. Dreamcast: 3 clips at once
+ * (the lead's cap), the oldest is replaced only when it is 1000 ms old, else the new clip is dropped. */
+#define FOOT_VEHICLE_FIRST_EVENT 9
+#define FOOT_VEHICLE_MAX_LIVE 3
+#define FOOT_VEHICLE_PREEMPT_MS 1000
 
 typedef struct {
     uint32_t events;      /* foot events raised (each foot of a pair counts) */
@@ -40,6 +48,11 @@ typedef struct {
     uint32_t played;      /* sfx_play started a clip */
     uint32_t dropped;     /* over the per-tag limit inside the preemption time, over FOOT_MAX_LIVE, or no AICA channel */
     uint32_t preempted;   /* the oldest clip of a tag was cut for a new one (4 live, the oldest older than 200 ms) */
+    uint32_t vehicle_events;   /* tyre slip events offered to footstep_vehicle */
+    uint32_t vehicle_culled;   /* beyond the sound's maximum distance */
+    uint32_t vehicle_silent;   /* no sound for (event, material), or a gain of 0 after the scale and the distance */
+    uint32_t vehicle_played;   /* sfx_play started a clip */
+    uint32_t vehicle_dropped;  /* FOOT_VEHICLE_MAX_LIVE clips alive and the oldest under 1000 ms, or no AICA channel */
 } footstep_stats_t;
 
 typedef struct {
@@ -54,6 +67,7 @@ typedef struct {
 int footstep_load(const char *path);     /* footsteps.bin; 0 ok, -1 missing or bad (the feet stay silent) */
 void footstep_free(void);                /* call before sfx_shutdown: the clips it started are gone then */
 int footstep_loaded(void);
+int footstep_vehicle_ready(void);        /* the vehicle foot table is loaded and its "vehfoot" block is resident in this area */
 /* After sfx_enter_area: ONE sequential read of the "footsteps" block, pinned until the next sfx_enter_area. Returns the number of
  * resident clips, 0 when the map has no such block for this area, -1 when it does not fit the sound budget. */
 int footstep_preload(void);
@@ -80,6 +94,11 @@ void footstep_actor_stop(int slot);
 /* A scene's recorded biped (cinematic.h cinematic_path_sample, level.c cinematic_footsteps): the foot frame of its baked move clip was reached on
  * this tick, so one step now at feet: the run event (the stand seat), the same cull, probe, effect and sound as an actor's. */
 void footstep_scene_step(int foot, const float feet[3]);
+
+/* A vehicle's slipping wheel (vehicles.c create_slipping_effects; the same event as matfx_vehicle): event 9 / 10, the floor material, the effect scale
+ * 0..1 (speed), where. The sound plays with its own gain at that scale (sound_scale_value of the snd! tag's zero / one gain modifiers) and the
+ * tag's minimum / maximum distance; nothing beyond the maximum. Not tied to VIDEO PARTICLES (a sound, not a particle). */
+void footstep_vehicle(int event, unsigned material, float scale, const float pos[3]);
 
 const footstep_stats_t *footstep_stats(void);
 

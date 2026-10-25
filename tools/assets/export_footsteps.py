@@ -16,7 +16,7 @@ OpenCE evidence (docs/AUDIO.md, "Footsteps"):
   This tool flattens biped -> foot -> sound once so the runtime reads fixed records, the way export_weapons.py does for weapons.
 
 Layout of footsteps.bin ('DCFS', little endian, src/footstep.c reads it):
-  0   'DCFS', version u16 (1), foot_count u16, bipd_count u16, snd_count u16, player_foot u8 (255 none), 3 pad
+  0   'DCFS', version u16 (1), foot_count u16, bipd_count u16, snd_count u16, player_foot u8 (255 none), vehicle_foot u8 (255 none), 2 pad
   16  landing f32[5]: minimum soft landing velocity, minimum hard, maximum hard (world units per second), maximum soft landing
       time, maximum hard landing time (seconds) of the player biped (bipeds.c biped_start_landing :893)
   36  player clips: 16 x {frames u8, loop_frame u8, left_foot u8, right_foot u8}; index ((seat * 2 + armed) * 4 + direction),
@@ -25,7 +25,11 @@ Layout of footsteps.bin ('DCFS', little endian, src/footstep.c reads it):
   100 pad to 112
   112 feet   foot_count x 384:  u16 snd_index[6 events][32 materials], 0xFFFF = no sound
       bipds  bipd_count x 8:    model_tag u32, foot u8 (index into feet), flags u8, pad u16   (an AI actor carries the model tag)
-      snds   snd_count x 8:     snd tag index u32, gain u8 (255 = 1.0), pad 3
+      snds   snd_count x 8:     snd tag index u32, gain u8 (255 = 1.0, the gain at effect scale 0), min distance u8 (0.1 wu), max distance u8
+                                (0.5 wu), gain at effect scale 1 u8 (255 = 1.0); min / max 0 on a biped sound (the runtime uses the foot class's)
+  The vehicle foot (vehicle_foot, `vehicles\\vehicle`, appended after the feet, NOT listed in footsteps.json `feet`: export_matfx.py appends
+  the same foot to its own table) holds events 9 and 10 of the slip effects as rows 0 and 1 of its table: the materials whose sound this
+  exporter keeps (VEHICLE_MATERIALS). Its sounds live in the block "vehfoot", loaded only in the BSPs whose floors use those materials.
 Backward compatible: nothing else reads the file; a map without it simply has silent feet.
 
 Departures (all listed in docs/AUDIO.md): the tables hold only the events the port can raise (player: walk, run, shuffle, jump,
@@ -58,6 +62,11 @@ MIN_SHARE = 0.01        # a material is kept when it is at least this share of s
 MIN_AREA = 4.0          # ... and covers at least this many square world units
 MAX_PERMS = 3           # permutations kept per footstep sound: AICA RAM (1856 KB pool, c40 would need 690 KB with all of them)
 BLOCK = "footsteps"
+VEHICLE_FOOT = "vehicles\\vehicle"   # the Warthog, Ghost ... `material effects` foot tag (units/vehicles.c create_slipping_effects)
+VEHICLE_EVENTS = (9, 10)                 # a slipping mass point without / with the `metallic` flag: rows 0 and 1 of the vehicle foot's table
+VEHICLE_BLOCK = "vehfoot"
+VEHICLE_MATERIALS = frozenset({28})      # water (water_tires). dirt_skid (0, 1) waits for the per-map AICA slack numbers (docs/AUDIO.md);
+#                                          water_driving is the snow (3) and ice (31) row: no water map has such a floor, so it is never loaded
 AI_MAPS = {"a10", "a30", "b30"}   # maps with AI actors whose feet are wired (a30 / b30: CE fidelity plan D2, their water splashes): only they need the AI feet
 GAIN_ONE = 255
 
@@ -66,11 +75,11 @@ def clip_index(seat, armed, direction):
     return (seat * 2 + armed) * 4 + direction
 
 
-def pack_footsteps(feet, bipds, snds, player_foot, landing, clips):
-    """feet: [table[6][32] of snd indices]; bipds: [(model tag, foot index)]; snds: [(snd tag, gain 0..255)];
-    landing: 5 floats; clips: 16 (frames, loop, left, right)."""
+def pack_footsteps(feet, bipds, snds, player_foot, landing, clips, vehicle_foot=NO_FOOT):
+    """feet: [table[6][32] of snd indices]; bipds: [(model tag, foot index)]; snds: [(snd tag, gain 0..255)] or [(snd tag, gain, min distance
+    0.1 wu, max distance 0.5 wu, gain at scale 1)]; landing: 5 floats; clips: 16 (frames, loop, left, right)."""
     assert len(landing) == 5 and len(clips) == 16
-    out = bytearray(MAGIC + struct.pack("<4HB3x", VERSION, len(feet), len(bipds), len(snds), player_foot))
+    out = bytearray(MAGIC + struct.pack("<4HBB2x", VERSION, len(feet), len(bipds), len(snds), player_foot, vehicle_foot))
     out += struct.pack("<5f", *landing)
     for frames, loop, left, right in clips:
         out += struct.pack("<4B", frames, loop, left, right)
@@ -81,14 +90,16 @@ def pack_footsteps(feet, bipds, snds, player_foot, landing, clips):
             out += struct.pack(f"<{MATERIALS}H", *row)
     for model, foot in bipds:
         out += struct.pack("<IBBH", model, foot, 0, 0)
-    for tag, gain in snds:
-        out += struct.pack("<IB3x", tag, gain)
+    for row in snds:
+        tag, gain = row[:2]
+        near, far, gain_one = row[2:] if len(row) > 2 else (0, 0, gain)
+        out += struct.pack("<I4B", tag, gain, near, far, gain_one)
     return bytes(out)
 
 
 def read_footsteps(data):
     """The inverse of pack_footsteps (tests): dict(feet, bipds, snds, player_foot, landing, clips)."""
-    magic, version, nf, nb, ns, player = struct.unpack_from("<4s4HB", data)
+    magic, version, nf, nb, ns, player, vehicle = struct.unpack_from("<4s4HBB", data)
     if magic != MAGIC or version != VERSION:
         raise ValueError("not a DCFS version 1 file")
     if len(data) != HEADER_SIZE + nf * FOOT_SIZE + nb * BIPD_SIZE + ns * SND_SIZE:
@@ -101,7 +112,8 @@ def read_footsteps(data):
     bipds = [struct.unpack_from("<IBxH", data, at + BIPD_SIZE * i)[:2] for i in range(nb)]
     at += nb * BIPD_SIZE
     snds = [struct.unpack_from("<IB", data, at + SND_SIZE * i) for i in range(ns)]
-    return dict(feet=feet, bipds=bipds, snds=snds, player_foot=player, landing=struct.unpack_from("<5f", data, 16),
+    snd_ext = [struct.unpack_from("<BBB", data, at + SND_SIZE * i + 5) for i in range(ns)]   # (min distance 0.1 wu, max distance 0.5 wu, gain at scale 1)
+    return dict(feet=feet, bipds=bipds, snds=snds, snd_ext=snd_ext, player_foot=player, vehicle_foot=vehicle, landing=struct.unpack_from("<5f", data, 16),
                 clips=[struct.unpack_from("<4B", data, 36 + 4 * i) for i in range(16)])
 
 
@@ -154,6 +166,30 @@ def material_set(bsp_dir):
                 if a / total >= MIN_SHARE and a >= MIN_AREA:
                     kept.add(t)
     return kept, share
+
+
+def material_sets(bsp_dir):
+    """{bsp name: kept material set} by the same rule as material_set, per BSP (the vehicle block loads only where its floors are)."""
+    sets = {}
+    for f in sorted(Path(bsp_dir).glob("*.materials.json")):
+        area = {int(k): v for k, v in json.loads(f.read_text(encoding="utf-8"))["walkable_area"].items() if int(k) != MATERIAL_NONE}
+        total = sum(area.values())
+        sets[f.name[:-len(".materials.json")]] = {t for t, a in area.items() if t < MATERIALS and total > 0 and a / total >= MIN_SHARE and a >= MIN_AREA}
+    return sets
+
+
+def vehicle_table(foot_node, kept):
+    """table[6][32] of snd TAG indices for the vehicle foot: row 0 event 9, row 1 event 10, only the VEHICLE_MATERIALS that `kept` has."""
+    table = [[None] * MATERIALS for _ in range(EVENTS)]
+    effects = foot_node["effects"]
+    for row, e in enumerate(VEHICLE_EVENTS):
+        if e >= len(effects):
+            continue
+        for m in sorted(kept & VEHICLE_MATERIALS):
+            dep = effects[e]["materials"][m]["sound"] if m < len(effects[e]["materials"]) else None
+            if dep:
+                table[row][m] = dep.tag.index
+    return table
 
 
 def foot_table(foot_node, events, kept, gain_of):
@@ -239,6 +275,16 @@ def export(name, ai):
             for t in row:
                 if t is not None:
                     snd_tags.setdefault(t, None)
+    vehicle_foot, vehicle_snd_tags = NO_FOOT, set()
+    vfoot = next((t for t in m.find("foot") if t.path == VEHICLE_FOOT), None)
+    if vfoot is not None:
+        vtable = vehicle_table(vfoot.node, kept)
+        vehicle_snd_tags = {t for row in vtable for t in row if t is not None} - set(snd_tags)
+        if vehicle_snd_tags:
+            vehicle_foot = len(tables)   # appended after the feet: export_matfx.py's vehicle foot index too
+            tables.append(vtable)
+            for t in vehicle_snd_tags:
+                snd_tags.setdefault(t, None)
 
     snd_rows, sound_tags = [], []
     for t in sorted(snd_tags):
@@ -247,11 +293,13 @@ def export(name, ai):
             continue
         node = by_index[t].node
         gain = node["random gain modifier"] * node["zero gain modifier"]   # scale 0: sound_scale_value picks the zero modifier
-        if abs(node["zero gain modifier"] - node["one gain modifier"]) > 1e-6 and node["zero gain modifier"] != 1.0:
+        if t not in vehicle_snd_tags and abs(node["zero gain modifier"] - node["one gain modifier"]) > 1e-6 and node["zero gain modifier"] != 1.0:
             problems.append(f"snd tag {t}: zero/one gain modifiers differ ({node['zero gain modifier']}, {node['one gain modifier']})")
-        snd_rows.append((t, max(0, min(GAIN_ONE, round(gain * GAIN_ONE)))))
+        gain_one = node["random gain modifier"] * node["one gain modifier"]   # sound_scale_value at scale 1 (the slip effect's scale: speed)
+        near, far = max(0, min(255, round(node["minimum distance"] * 10))), max(0, min(255, round(node["maximum distance"] * 2)))
+        snd_rows.append((t, max(0, min(GAIN_ONE, round(gain * GAIN_ONE))), near, far, max(0, min(GAIN_ONE, round(gain_one * GAIN_ONE)))))
         sound_tags.append(t)
-    index = {t: i for i, (t, _) in enumerate(snd_rows)}
+    index = {row[0]: i for i, row in enumerate(snd_rows)}
     feet_tables = [[[index.get(t, NO_SND) if t is not None else NO_SND for t in row] for row in table] for table in tables]
 
     bipds = sorted((model, order.index(tag.index)) for model, tag in bipd_foot.items())
@@ -260,23 +308,35 @@ def export(name, ai):
     problems += clip_problems
     landing = (pnode["minimum soft landing velocity"], pnode["minimum hard landing velocity"], pnode["maximum hard landing velocity"],
                pnode["maximum soft landing time"], pnode["maximum hard landing time"])
-    data = pack_footsteps(feet_tables, bipds, snd_rows, 0, landing, clips)
+    data = pack_footsteps(feet_tables, bipds, snd_rows, 0, landing, clips, vehicle_foot)
     (root / "sfx").mkdir(parents=True, exist_ok=True)
     (root / "sfx" / "footsteps.bin").write_bytes(data)
 
-    block_entries = [{"tag": t, "max_perms": MAX_PERMS} for t in sound_tags]
-    block_bytes = sum(e["size"] for t in sound_tags for e in perms[t][:MAX_PERMS])
+    biped_tags = [t for t in sound_tags if t not in vehicle_snd_tags]
+    block_entries = [{"tag": t, "max_perms": MAX_PERMS} for t in biped_tags]
+    block_bytes = sum(e["size"] for t in biped_tags for e in perms[t][:MAX_PERMS])
     if block_entries:
         merge_blocks(root / "sfx" / "play_blocks.json", {"name": BLOCK, "bsps": None, "entries": block_entries})
     else:
         drop_block(root / "sfx" / "play_blocks.json", BLOCK)
+    # the vehicle foot's sounds: every permutation, in the BSPs whose own floors use a material that has one (docs/AUDIO.md "Vehicle foot sounds")
+    vehicle_tags = [t for t in sound_tags if t in vehicle_snd_tags]
+    vehicle_bsps = sorted(b for b, ms in material_sets(root / "bsp").items() if ms & VEHICLE_MATERIALS) if vehicle_tags else []
+    vehicle_bytes = sum(e["size"] for t in vehicle_tags for e in perms[t])
+    if vehicle_tags and vehicle_bsps:
+        merge_blocks(root / "sfx" / "play_blocks.json", {"name": VEHICLE_BLOCK, "bsps": vehicle_bsps, "entries": [{"tag": t} for t in vehicle_tags]})
+    else:
+        drop_block(root / "sfx" / "play_blocks.json", VEHICLE_BLOCK)
     report = {"map": name, "ai": ai, "player_biped": player.path, "player_foot": foot_tag.path, "materials_kept": sorted(kept),
               "material_share": {str(k): round(v, 4) for k, v in sorted(share.items())}, "feet": [feet[i][0].path for i in order],
               "sounds": len(sound_tags), "block_bytes": block_bytes, "max_perms": MAX_PERMS, "bipd_models": len(bipds),
-              "landing": landing, "problems": problems, "notes": clip_notes, "file_bytes": len(data)}
+              "landing": landing, "problems": problems, "notes": clip_notes, "file_bytes": len(data),
+              "vehicle_foot": None if vehicle_foot == NO_FOOT else vehicle_foot, "vehicle_sounds": [by_index[t].path for t in vehicle_tags],
+              "vehicle_block_bsps": vehicle_bsps, "vehicle_block_bytes": vehicle_bytes}
     (root / "footsteps.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
     print(f"footsteps.bin {len(data)} B: {len(order)} foot tag(s) {[feet[i][0].path for i in order]}, materials {sorted(kept)}, "
-          f"{len(sound_tags)} sounds, block '{BLOCK}' {block_bytes / 1024:.0f} KB at {MAX_PERMS} permutations")
+          f"{len(biped_tags)} sounds, block '{BLOCK}' {block_bytes / 1024:.0f} KB at {MAX_PERMS} permutations; vehicle foot "
+          f"{'none' if vehicle_foot == NO_FOOT else vehicle_foot}, {len(vehicle_tags)} sound(s), block '{VEHICLE_BLOCK}' {vehicle_bytes / 1024:.0f} KB in {vehicle_bsps}")
     for p in problems:
         print(f"  WARNING {p}")
     return report
