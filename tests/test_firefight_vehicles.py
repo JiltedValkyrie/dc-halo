@@ -122,6 +122,18 @@ class LevelGlue(unittest.TestCase):
         self.assertIn("order != FFB_DRIVE_DRIVE && order != FFB_DRIVE_PICK_UP", prize)
         self.assertIn("v->driver >= 0", prize)   # only a driverless Ghost is a prize
 
+    def test_ffveh4_the_engine_loops(self):
+        """FFVEH4: "ff" is in no sfx area, so the level gives vehsound the mask of FIREFIGHT's types (the loop entries of the Warthog / Ghost only; tests/vehsound_test.c)
+        and puts the campaign's area rule back at the run's end; the serial line prints the bytes against the budget."""
+        load = body(self.level, "static void firefight_vehicles_load(void) {")
+        self.assertIn("vehsound_set_types(vehicle_ready ? mask : 0u);", load)
+        self.assertLess(load.index("ff_veh.ghost_type = (int16_t)t;"), load.index("vehsound_set_types("))
+        lf = self.level[self.level.index("int level_firefight("):]
+        self.assertIn("vehsound_set_types(0);", lf)
+        self.assertIn("FIREFIGHT vehicle sound: %s, %lu B of loop and impulse clips", self.level)
+        vs = (ROOT / "src/vehsound.c").read_text(encoding="utf-8")
+        self.assertIn("for (uint32_t i = 0; i < vs_block_rows && !vs_type_mask; i++) {", vs)   # the campaign's area loop, untouched with no mask
+
 
 if __name__ == "__main__":
     unittest.main()

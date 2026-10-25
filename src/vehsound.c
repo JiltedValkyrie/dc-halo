@@ -95,6 +95,10 @@ static const vehsnd_mach_t *vs_machs;           /* version 3: the placed machine
 static uint32_t vs_mach_rows;
 static int vs_old_tiers;                        /* a version 1 or 2 file */
 static uint32_t vs_block_first[64];            /* first sfx entry of a bank block, ~0u not resident */
+static uint32_t vs_type_mask;                   /* FFVEH4: vehsound_set_types; 0 = the area rule */
+static uint32_t vs_loaded_bytes;
+void vehsound_set_types(uint32_t mask) { vs_type_mask = mask; }
+uint32_t vehsound_loaded_bytes(void) { return vs_loaded_bytes; }
 static float vs_marker_pos[VEHSND_MAX_TYPES][VEHSND_MAX_ATT][3];
 static vstate_t vs_states[MAX_STATES];
 static cand_t vs_cand[MAX_CAND];                /* static: 336 rows are too many for the Dreamcast stack */
@@ -459,7 +463,25 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
     /* this BSP's loop blocks: the sfx index names them (vehl<n>); one sequential read each, pinned until the next sfx_enter_area */
     const char *names = (const char *)(vs_blob + h.off_blocks);
     int resident = 0;
-    for (uint32_t i = 0; i < vs_block_rows; i++) {
+    const uint32_t bytes_before = sfx_resident_bytes();
+    if (vs_type_mask) {   /* FFVEH4: the loop entries of the masked types only, in any area */
+        for (uint32_t t = 0; t < vs_type_rows && t < 32; t++) {
+            if (!(vs_type_mask >> t & 1u)) continue;
+            for (unsigned a = 0; a < vs_types[t].att_count; a++) {
+                const int loop = vs_atts[vs_types[t].att_first + a].loop;
+                if (loop < 0) continue;
+                const vehsnd_loop_t *l = &vs_loops[loop];
+                char name[17];
+                memcpy(name, names + 16 * (size_t)l->block, 16);
+                name[16] = 0;
+                sfx_block_t blk;
+                if (sfx_block_find(name, &blk) < 0 || l->entry >= blk.count || sfx_preload_block(blk.first + l->entry, 1) <= 0) continue;
+                vs_block_first[l->block] = blk.first;   /* the block's base: vehsound_loop_entry adds the entry; an entry not loaded plays nothing */
+                resident++;
+            }
+        }
+    }
+    for (uint32_t i = 0; i < vs_block_rows && !vs_type_mask; i++) {
         char name[17];
         memcpy(name, names + 16 * (size_t)i, 16);
         name[16] = 0;
@@ -473,6 +495,7 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
     if (!resident) goto fail;                           /* no vehicle of this BSP has a clip: nothing to play */
     if (vs_shots)   /* the suspension and crash one-shots: pinned like the weapons (sfx_play plays resident clips only); a tag many types share loads once */
         for (uint32_t i = 0; i < 2u * vs_type_rows; i++) {
+            if (vs_type_mask && (i / 2u >= 32u || !(vs_type_mask >> (i / 2u) & 1u))) continue;   /* FFVEH4: the masked types' only */
             uint32_t tag = vs_shots[i].tag, earlier = 0;
             for (uint32_t k = 0; k < i; k++) if (vs_shots[k].tag == tag) earlier = 1;
             if (tag != 0xFFFFFFFFu && !earlier) sfx_preload(tag);
@@ -483,6 +506,7 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
                 const int m = vs_atts[vs_types[i].att_first + a].marker;
                 if (m >= 0) marker_local(user, i, m, vs_marker_pos[i][a]);
             }
+    vs_loaded_bytes = sfx_resident_bytes() - bytes_before;
     vs_ready = 1;
     return 0;
 fail:

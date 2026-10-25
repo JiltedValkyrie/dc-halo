@@ -438,6 +438,25 @@ static void test_runtime(const char *d) {
     assert(vehsound_voice_count() == 1 && chan_of(CLIP_D) >= 0);
     vehsound_shutdown();
     sfx_shutdown();
+
+    /* FFVEH4: FIREFIGHT's area "ff" is in no BSP: no loop block is in it, so the area rule loads nothing (53's finding); the type mask loads exactly the
+     * loop entries of the masked types (the jeep, type 0: clip A of vehl0), not the rest of the block (clips B C E) nor vehl1 (clip D) */
+    use(d);
+    nev = 0;
+    assert(sfx_init() == 0);
+    (void)sfx_enter_area("ff");
+    bank_path("vehsfx.bin");
+    assert(vehsound_load(bank, NULL, NULL) == -1 && count_ev(E_LOAD) == 0);
+    vehsound_set_types(1u << 0);
+    assert(vehsound_load(bank, NULL, NULL) == 0 && count_ev(E_LOAD) == 1 && vehsound_loaded_bytes() > 0);
+    vehsnd_source_t jeep = mk(61, 0, 3.0f, 0.0f, 0.0f), other = mk(62, 4, 3.0f, 0.0f, 0.0f);
+    jeep.in.seat_power[0] = 1.0f; jeep.in.speed = jeep.in.vel_forward = jeep.in.vel_mag = 0.1275f;   /* driven (by a bot or the player: the same vehicle_t, HOGDRV) */
+    vehsnd_source_t pair[2] = { jeep, other };
+    run(pair, 2, 60);
+    assert(chan_of(CLIP_A) >= 0 && chan_of(CLIP_D) < 0);
+    vehsound_set_types(0);
+    vehsound_shutdown();
+    sfx_shutdown();
 }
 
 /* a marker offset is applied in the model frame: the engine of a vehicle turned a quarter circle sits 4 wu to its left, here 4 wu nearer the listener */
