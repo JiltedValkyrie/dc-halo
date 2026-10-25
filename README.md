@@ -205,7 +205,7 @@ High and Super high only (Fidelity and Xtreme)**; Performance and Balanced keep 
 
 MAIN MENU > DREAMCAST MAGIC shows one model at a time on its own, outside any game. It is an extra, not part of Halo
 (a departure from OpenCE): it changes no setting and writes nothing to the VMU's memory. While a campaign is in progress the
-row says "Quit the campaign first." The title music keeps looping the whole time, through every model load, and is still
+row is not listed (the main menu over a running game shows RESUME, SETTINGS, VIDEO, CONTROLS and CREDITS only). The title music keeps looping the whole time, through every model load, and is still
 playing when you go back to the menu.
 
 - Tabs: HEROES (the Chief, Cortana's Halo 2 model, Keyes, Johnson, 343 Guilty Spark, the Halo ring), HUMANS, ENEMY
@@ -256,7 +256,7 @@ Controls: [CONTROLS.md](docs/CONTROLS.md#dreamcast-magic-controls).
 
 MAIN MENU > OUTPOST FIREFIGHT is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE, which has no
 Firefight). It is its own mode: no campaign map, no save is read or written, no saved setting changes. While a campaign is in
-progress the row says "Quit the campaign first." This build has the arena, the waves and the high score table.
+progress the row is not listed. This build has the arena, the waves and the high score table.
 
 - **ARENA**: PURGATORY (the arena below) or **TERMINUS**, a second, tighter arena (departure, not in Halo): the barrier 14 wu out (PURGATORY 18), enemies appear 11 wu out, the weapon ring 4 wu
   from the start, a dark slate floor fading to black, a red-violet barrier glow, darker props with more pillars and walls than crates. Same 24-prop cap, same waves and scoring; both discs offer both.
@@ -359,7 +359,7 @@ Controls: [CONTROLS.md](docs/CONTROLS.md#outpost-firefight-controls).
 
 MAIN MENU > DISCOGRAPHY is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE, which has no music player). It plays music from the
 menu: nothing else is loaded, so it uses no extra video memory and no extra main RAM (the title music's own stream and 256 KB read-ahead are reused). With a campaign
-in progress the row says "Quit the campaign first.", like the other extras. Leaving the page stops the player and the title music comes back.
+in progress the row is not listed, like the other extras. Leaving the page stops the player and the title music comes back.
 
 - **PLAY ALL** is the first row: every album, back to back, in the order below. Then the albums, one row each; A opens an album's track list, A on a track plays it
   (then NEXT and BACK walk that album only).

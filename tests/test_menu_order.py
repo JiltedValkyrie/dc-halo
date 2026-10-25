@@ -30,7 +30,11 @@ class Order(unittest.TestCase):
         self.assertNotIn("*row == 5", menu)
         draw = read("src/menu_draw.c")
         self.assertIn('labels[MAIN_IDS] = { "CAMPAIGN", "OUTPOST FIREFIGHT", "DREAMCAST MAGIC", "DISCOGRAPHY", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS" }', draw)
-        self.assertIn("labels[menu_main_order[i]]", draw)
+        self.assertIn("labels[menu_main_id(m, i)]", draw)   # the list shown now (a running campaign hides three modes)
+        self.assertNotIn("Quit the campaign first.", draw)   # hidden rows, not greyed ones
+        self.assertIn("menu_main_rows(m)", draw)
+        self.assertIn("main_hidden(int id, int campaign)", menu)
+        self.assertIn("id == MAIN_FIREFIGHT || id == MAIN_GALLERY || id == MAIN_DISCOGRAPHY", menu)
         self.assertIn('"RESUME"', draw)   # the pause menu's first row stays on top
 
     def test_docs_agree(self):
@@ -38,6 +42,9 @@ class Order(unittest.TestCase):
         layout = read("docs/MENU_LAYOUT.md")
         self.assertIn("## MAIN MENU order (2026-10-24)", layout)
         self.assertIn("CAMPAIGN, OUTPOST FIREFIGHT** (the play modes)", layout)
+        self.assertIn("a running campaign hides OUTPOST FIREFIGHT, DREAMCAST MAGIC and DISCOGRAPHY", layout)
+        self.assertNotIn("Quit the campaign first", read("README.md"))
+        self.assertIn("over a running campaign the main menu lists only", read("docs/CONTROLS.md"))
 
 
 if __name__ == "__main__":

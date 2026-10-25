@@ -73,7 +73,7 @@ typedef struct {
 typedef enum { MAIN_CAMPAIGN, MAIN_FIREFIGHT, MAIN_GALLERY, MAIN_DISCOGRAPHY, MAIN_SETTINGS, MAIN_VIDEO, MAIN_CONTROLS, MAIN_CREDITS, MAIN_IDS } main_id_t;
 extern const uint8_t menu_main_order[MAIN_ROWS];
 extern int menu_codex_max_scroll;   /* see menu.c */
-int menu_main_row_of(int id);   /* the display row of an id, -1 when that mode is switched off */
+int menu_main_row_of(int id);   /* the display row of an id in the full list (no campaign running), -1 when that mode is switched off */
 enum { DG_VIEW_LIST, DG_VIEW_ALBUM, DG_VIEW_PLAYER };   /* PAGE_DISCOG: PLAY ALL + albums, an album's tracks, the player */
 enum { DG_BUTTON_BACK, DG_BUTTON_PAUSE, DG_BUTTON_NEXT, DG_BUTTON_LOOP_ONE, DG_BUTTON_LOOP_ALL, DG_BUTTONS };
 #define SETTINGS_ROWS 7 /* music, volume, menu sounds, debug info, god mode, vmu screens, defaults */
@@ -259,6 +259,7 @@ void video_firefight_profile(const video_t *saved, int rate60, video_t *out);
 
 typedef struct {
     menu_page_t page;
+    uint8_t main_seen;   /* the campaign_active the MAIN MENU's rows were last laid out for (menu_main_rows): the cursor follows its row when it changes */
     int main_row, settings_row, controls_row, video_row, video_tab, campaign_row;   /* video_row: the row within the video_tab */
     int pause_row, debug_info, god_mode; /* diagnostics persistent; god mode is session-only. debug_info: 0 off, 1 simple, 2 verbose, 3 assets, 4 Foggy Hill */
     int vmu_screen[VMU_SLOTS], vmu_row;  /* VMU SCREENS: the screens persistent, the cursor session only */
@@ -303,6 +304,12 @@ typedef struct {
 } menu_t;
 
 void menu_init(menu_t *menu);
+/* The MAIN MENU rows shown now. With a campaign running (m->campaign_active: the pause / main menu over it) OUTPOST FIREFIGHT, DREAMCAST MAGIC and DISCOGRAPHY are not listed at all (her ruling
+ * 2026-10-25: they drop the map in memory, so they belong to the title); CAMPAIGN (RESUME), SETTINGS, VIDEO, CONTROLS and CREDITS stay. From the title every row shows. menu_main_order stays the one
+ * table of the order; main_row is a row of THIS list. */
+int menu_main_rows(const menu_t *menu);
+int menu_main_id(const menu_t *menu, int row);   /* the id (main_id_t) of a shown row, CAMPAIGN for a row out of range */
+int menu_main_shown_row_of(const menu_t *menu, int id);   /* the shown row of an id, -1 when it is hidden or switched off */
 /* The live test of 768x480 WIDE ended: accepted sets the resolution (and the wide rules, video_wide_fix); anything else leaves every value as it was. Clears wide_test. */
 void menu_wide_result(menu_t *menu, int accepted);
 /* The live test screen (PAGE_WIDE_TEST, drawn by main.c in the 768x480 mode): focus on CANCEL, ACCEPT CHANGES is LEFT then A; A on CANCEL, B or WIDE_TEST_MS without

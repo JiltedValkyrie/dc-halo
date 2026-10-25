@@ -409,11 +409,45 @@ int menu_main_row_of(int id) {
     return -1;
 }
 
+/* Which ids a running campaign hides (menu.h menu_main_rows). */
+static int main_hidden(int id, int campaign) { return campaign && (id == MAIN_FIREFIGHT || id == MAIN_GALLERY || id == MAIN_DISCOGRAPHY); }
+static int main_rows_for(int campaign) {
+    int n = 0;
+    for (int i = 0; i < MAIN_ROWS; i++) n += !main_hidden(menu_main_order[i], campaign);
+    return n;
+}
+static int main_id_for(int campaign, int row) {
+    int k = 0;
+    for (int i = 0; i < MAIN_ROWS; i++) {
+        if (main_hidden(menu_main_order[i], campaign)) continue;
+        if (k++ == row) return menu_main_order[i];
+    }
+    return MAIN_CAMPAIGN;
+}
+static int main_row_for(int campaign, int id) {
+    int k = 0;
+    for (int i = 0; i < MAIN_ROWS; i++) {
+        if (main_hidden(menu_main_order[i], campaign)) continue;
+        if (menu_main_order[i] == id) return k;
+        k++;
+    }
+    return -1;
+}
+int menu_main_rows(const menu_t *m) { return main_rows_for(m->campaign_active != 0); }
+int menu_main_id(const menu_t *m, int row) { return main_id_for(m->campaign_active != 0, row); }
+int menu_main_shown_row_of(const menu_t *m, int id) { return main_row_for(m->campaign_active != 0, id); }
+
 #define MENU_SLIDER_FAST_MS 700   /* a number slider (AGE): after this long a held LEFT / RIGHT steps 5 */
 static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     unsigned pressed = input & ~m->previous;
     unsigned direction = input & (INPUT_UP|INPUT_DOWN|INPUT_LEFT|INPUT_RIGHT);
     m->previous = input;
+    if (m->main_seen != (uint8_t)(m->campaign_active != 0)) {   /* the campaign started or ended since the MAIN MENU was laid out: the cursor stays on its row (CAMPAIGN if that row is gone) */
+        const int id = main_id_for(m->main_seen, m->main_row);
+        m->main_seen = (uint8_t)(m->campaign_active != 0);
+        const int row = main_row_for(m->main_seen, id);
+        m->main_row = row < 0 ? 0 : row;
+    }
     /* Opposing directions cancel. Repeat follows time, not frame rate. */
     if ((direction & (INPUT_UP|INPUT_DOWN)) == (INPUT_UP|INPUT_DOWN))
         direction &= ~(INPUT_UP|INPUT_DOWN);
@@ -692,13 +726,13 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                m->page == PAGE_VIDEO ? &m->video_row : &m->controls_row;
     if (movement & (INPUT_UP|INPUT_DOWN)) {
         int rows = m->page == PAGE_CONTROLS ? CONTROLS_ROWS : m->page == PAGE_VIDEO ? video_tab_row_count[m->video_tab] :
-                   m->page == PAGE_MAIN ? MAIN_ROWS : m->page == PAGE_SETTINGS ? menu_settings_rows(m) : 5;
+                   m->page == PAGE_MAIN ? menu_main_rows(m) : m->page == PAGE_SETTINGS ? menu_settings_rows(m) : 5;
         *row = (*row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows;
         return MENU_MOVE;
     }
     if (m->page == PAGE_MAIN) {
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
-        const int id = menu_main_order[*row >= 0 && *row < MAIN_ROWS ? *row : 0];
+        const int id = menu_main_id(m, *row);   /* a row of the list shown now (a running campaign hides the modes) */
         if (id == MAIN_GALLERY) {   /* DREAMCAST MAGIC: main.c runs level_gallery; not over a campaign in progress (it would drop that map's tables) */
             if (m->campaign_active) return MENU_SILENT;
             m->launch_level = 6;
