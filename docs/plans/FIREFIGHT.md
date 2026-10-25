@@ -226,6 +226,19 @@ It picks:
 
 The plane stays the default until a boot proves that this path loads and that the player can walk and shoot while the waves spawn.
 
+### Cover posts (69, her second playtest item 20: "need more cover points"; Halo: DCE DEPARTURE)
+`firefight.h ff_cover_place`, run first in `ff_props_place`, builds 8 short walls before the scatter. Each wall is 2 or 3 props of one cover kind (`ff_kind_t.cover`, set by 70's loader: at most 380 triangles, 0.5-1.3 wu high, not heavy, not a vehicle), laid along the tangent with the end props 0.35 wu further out, so a body behind the middle prop is hidden from the centre and the sides.
+- Placement: walls stand at 0.45-0.75 of the radius, evenly round with a seeded turn and jitter. Each prop passes the cells' rule (`ff_prop_spot_ok`: clear of the start and the ring, inside the barrier, on a BSP arena's flat walkable floor) and the overlap rule. Placement is deterministic in the seed.
+- Budget: the scatter thins from 100/256 to `FF_SCATTER_SHARE` 80/256 of the cells (70) to pay for the walls. The live budget is unchanged: `FF_LIVE_TRIS` 3000, `FF_PROPS_MAX` 28.
+- Counts, with d40's kinds over 500 seeds:
+
+| Arena | Props | Of them cover | Most props |
+|---|---|---|---|
+| PURGATORY | 40.8 | 17.3 | 56 |
+| TERMINUS | 28.6 | 16.9 | 39 |
+
+- `tests/firefight_cover_test.c`: 600 worlds plus the 4 BSP arenas checked. Every middle prop of a 3-prop wall hides a body 0.6 wu behind it from the centre (3637 of 3637).
+
 ## Piece B: the waves (`src/firefight_waves.h`, host tested by `tests/firefight_waves_test.c`)
 
 - **Director**: a pure state machine (`ff_dir_step`): told the frame's seconds, how many enemies live and where the player stands, it answers with spawn orders (roster entry,

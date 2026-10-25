@@ -106,6 +106,7 @@ static inline int ff_kind_is_cover(unsigned tris, int heavy, int wreck, float h)
 #define FF_PROPS_ALL 128        /* every prop of the arena (R 18 holds about 60) */
 #define FF_PROPS_MAX 28         /* live at once (the placement slots) */
 #define FF_HEAVY_MAX 2
+#define FF_SCATTER_SHARE 80u    /* of 256: the cells that hold a scatter prop (100 before 69's cover posts; 70, 2026-10-25) */
 #define FF_LIVE_TRIS 3000       /* the triangle budget of the live props */
 #define FF_LIVE_ENTER 0.85f     /* a prop becomes live while the running sum is under this share of the budget ... */
 #define FF_LIVE_KEEP 1.20f      /* ... and stays live while it is under this share: the gap is the hysteresis */
@@ -116,6 +117,7 @@ typedef struct {
     ff_kind_t kind[FF_KINDS_MAX];
     ff_prop_t prop[FF_PROPS_ALL];
     unsigned count;                 /* placed (ff_props_place) */
+    unsigned cover_count;           /* of them the cover posts' (ff_cover_place: the first cover_count) */
     unsigned live_count, live_tris;
     float centre[2];                /* where the live set was last chosen */
     int placed, chosen;
@@ -156,6 +158,8 @@ static inline void ff_ring_spot(const ff_world_t *w, unsigned i, float out[3]) {
     out[2] = 0.0f;
 }
 
+static inline int ff_prop_spot_ok(const ff_world_t *w, ff_prop_t *pp);
+
 /* The prop of cell (cx, cy), or kind NONE: a pure function of (seed, cell, the valid kinds). The jitter keeps a prop's centre inside its own cell; ff_props_place prunes the overlaps. */
 static inline ff_prop_t ff_cell_prop(const ff_world_t *w, int32_t cx, int32_t cy) {
     ff_prop_t p;
@@ -164,7 +168,7 @@ static inline ff_prop_t ff_cell_prop(const ff_world_t *w, int32_t cx, int32_t cy
     for (unsigned k = 1; k < FF_KINDS_MAX; k++) if (w->kind[k].valid) total += w->kind[k].weight;
     if (!total) return p;
     const uint32_t h = ff_hash(w->seed, cx, cy), h2 = ff_hash(w->seed ^ 0xa3c59ac3u, cx, cy);
-    if ((h & 0xffu) >= 100u) return p;                     /* about 39 % of the cells hold a prop */
+    if ((h & 0xffu) >= FF_SCATTER_SHARE) return p;         /* about 31 % of the cells hold a prop (39 % before the cover posts: 70) */
     unsigned pick = (((h >> 8) & 0xffu) * total) >> 8;
     unsigned kind = 0;
     for (unsigned k = 1; k < FF_KINDS_MAX; k++) {
@@ -184,30 +188,102 @@ static inline ff_prop_t ff_cell_prop(const ff_world_t *w, int32_t cx, int32_t cy
     p.hy = as * kd->hx + ac * kd->hy;
     p.h = kd->h;
     p.kind = (uint8_t)kind;
+    if (!ff_prop_spot_ok(w, &p)) p.kind = FF_PROP_NONE;
+    return p;
+}
+
+/* Where a prop may stand (the cells' and the cover posts' rule): clear of the start and of the ring spots, the footprint inside the barrier with a metre to spare and, on a BSP arena,
+ * on a walkable floor flat to 0.35 wu. p's x, y, hx, hy are set. */
+static inline int ff_prop_spot_ok(const ff_world_t *w, ff_prop_t *pp) {
+    ff_prop_t p = *pp;
     const float cl = FF_CLEAR_R + (p.hx > p.hy ? p.hx : p.hy);
     const float sx = w->bsp ? w->bsp->starts[0][0] : 0.0f, sy = w->bsp ? w->bsp->starts[0][1] : 0.0f;   /* the start */
-    if (shz_vec2_distance_sqr(shz_vec2_init(p.x, p.y), shz_vec2_init(sx, sy)) < cl * cl) { p.kind = FF_PROP_NONE; return p; }
+    if (shz_vec2_distance_sqr(shz_vec2_init(p.x, p.y), shz_vec2_init(sx, sy)) < cl * cl) return 0;
     for (unsigned i = 0; i < FF_RING_ITEMS; i++) {
         float r[3];
         ff_ring_spot(w, i, r);
         const float c = FF_RING_CLEAR + (p.hx > p.hy ? p.hx : p.hy);
-        if (shz_vec2_distance_sqr(shz_vec2_init(p.x, p.y), shz_vec2_init(r[0], r[1])) < c * c) { p.kind = FF_PROP_NONE; return p; }
+        if (shz_vec2_distance_sqr(shz_vec2_init(p.x, p.y), shz_vec2_init(r[0], r[1])) < c * c) return 0;
     }
     const float edge = ff_radius(w) - 1.0f - (p.hx > p.hy ? p.hx : p.hy);   /* the whole footprint inside the barrier, a metre to spare */
-    if (edge < 0.0f || shz_vec2_distance_sqr(shz_vec2_init(p.x, p.y), shz_vec2_init(ff_origin_x(w), ff_origin_y(w))) > edge * edge) { p.kind = FF_PROP_NONE; return p; }
+    if (edge < 0.0f || shz_vec2_distance_sqr(shz_vec2_init(p.x, p.y), shz_vec2_init(ff_origin_x(w), ff_origin_y(w))) > edge * edge) return 0;
     if (w->bsp && w->ground) {   /* a BSP arena: the footprint's floor must be there, walkable (normal z 0.8, about 37 degrees) and flat to 0.35 wu (no prop on a ramp, a ledge or a deck's edge) */
         float lo = 1e30f, hi = -1e30f;
         for (int k = 0; k < 5; k++) {
             const float qx = p.x + (k == 1 ? p.hx : k == 2 ? -p.hx : 0.0f), qy = p.y + (k == 3 ? p.hy : k == 4 ? -p.hy : 0.0f);
             float nz = 0.0f;
             const float z = w->ground(qx, qy, &nz);
-            if (z == FF_NO_GROUND || nz < 0.8f) { p.kind = FF_PROP_NONE; return p; }
+            if (z == FF_NO_GROUND || nz < 0.8f) return 0;
             lo = z < lo ? z : lo;
             hi = z > hi ? z : hi;
         }
-        if (hi - lo > 0.35f) p.kind = FF_PROP_NONE;
+        if (hi - lo > 0.35f) return 0;
     }
-    return p;
+    return 1;
+}
+
+/* Cover posts (69, her second playtest item 20: "need more cover points"; Halo: DCE DEPARTURE, not OpenCE): FF_COVER_POSTS short walls round the arena, each 2 or 3 props of ONE low, cheap
+ * kind (ff_kind_t.cover, 70's loader) side by side along the tangent, the ends bent away from the centre, so a body behind a post is hidden from the middle and from either side. The posts
+ * stand at FF_COVER_R0 .. FF_COVER_R1 of the radius, evenly round with a seeded turn and a seeded jitter; each prop passes the cells' rule (ff_prop_spot_ok: the start, the ring, the
+ * barrier, a BSP arena's floor) and the overlap rule, a prop that does not is left out (a post may have fewer). Placed before the cell scatter, so the scatter fills round them.
+ * Deterministic in (seed, kinds). The live set (FF_LIVE_TRIS, FF_PROPS_MAX) is unchanged: only the nearest posts are drawn and solid. */
+#define FF_COVER_POSTS 8
+#define FF_COVER_R0 0.45f
+#define FF_COVER_R1 0.75f
+#define FF_COVER_GAP 0.12f      /* wu between two props of a post */
+#define FF_COVER_BEND 0.35f     /* wu: a post's end props stand this much further out than its middle */
+static inline int ff_prop_clashes(const ff_world_t *w, const ff_prop_t *p) {
+    const float ra = p->hx > p->hy ? p->hx : p->hy;
+    for (unsigned i = 0; i < w->count; i++) {
+        const float rb = w->prop[i].hx > w->prop[i].hy ? w->prop[i].hx : w->prop[i].hy, r = ra + rb;
+        if (shz_vec2_distance_sqr(shz_vec2_init(p->x, p->y), shz_vec2_init(w->prop[i].x, w->prop[i].y)) < r * r) return 1;
+    }
+    return 0;
+}
+static inline unsigned ff_cover_place(ff_world_t *w) {
+    unsigned total = 0, made = 0;
+    for (unsigned k = 1; k < FF_KINDS_MAX; k++) if (w->kind[k].valid && w->kind[k].cover) total += w->kind[k].weight ? w->kind[k].weight : 1u;
+    if (!total) return 0;
+    const float R = ff_radius(w), ox = ff_origin_x(w), oy = ff_origin_y(w);
+    const uint32_t turn = ff_hash(w->seed ^ 0xc0fe1234u, 0, 0);
+    const float base = (float)(turn & 0xffffu) * (6.2831853f / 65536.0f);
+    for (int post = 0; post < FF_COVER_POSTS; post++) {
+        const uint32_t h = ff_hash(w->seed ^ 0xc0fe1234u, post + 1, 7);
+        unsigned pick = (((h >> 8) & 0xffu) * total) >> 8, kind = 0;
+        for (unsigned k = 1; k < FF_KINDS_MAX; k++) {
+            if (!w->kind[k].valid || !w->kind[k].cover) continue;
+            kind = k;
+            const unsigned wt = w->kind[k].weight ? w->kind[k].weight : 1u;
+            if (pick < wt) break;
+            pick -= wt;
+        }
+        const ff_kind_t *kd = &w->kind[kind];
+        const float a = base + (float)post * (6.2831853f / (float)FF_COVER_POSTS) + ((float)((h >> 16) & 0xffu) * (1.0f / 255.0f) - 0.5f) * 0.5f;
+        const float r = R * (FF_COVER_R0 + (FF_COVER_R1 - FF_COVER_R0) * (float)((h >> 24) & 0xffu) * (1.0f / 255.0f));
+        const shz_sincos_t sc = shz_sincosf(a);
+        const float tx = -sc.sin, ty = sc.cos;                       /* the tangent: the post's length */
+        const unsigned n = 2u + (h & 1u);                            /* 2 or 3 props */
+        const float half_long = kd->hx > kd->hy ? kd->hx : kd->hy;
+        const float yaw = shz_atan2f(ty, tx) + (kd->hx >= kd->hy ? 0.0f : 1.5707963f);   /* the model's long side along the tangent */
+        const shz_sincos_t ys = shz_sincosf(yaw);
+        const float ac = fabsf(ys.cos), as = fabsf(ys.sin);
+        for (unsigned i = 0; i < n; i++) {
+            const float along = ((float)i - 0.5f * (float)(n - 1)) * (2.0f * half_long + FF_COVER_GAP);
+            const float out = (i == 0 || i + 1 == n) && n > 1 ? FF_COVER_BEND : 0.0f;
+            ff_prop_t p;
+            p.kind = (uint8_t)kind; p.live = 0; p.inst = -1;
+            p.x = ox + (r + out) * sc.cos + along * tx;
+            p.y = oy + (r + out) * sc.sin + along * ty;
+            p.yaw = yaw;
+            p.hx = ac * kd->hx + as * kd->hy;
+            p.hy = as * kd->hx + ac * kd->hy;
+            p.h = kd->h;
+            if (w->count >= FF_PROPS_ALL || !ff_prop_spot_ok(w, &p) || ff_prop_clashes(w, &p)) continue;
+            w->prop[w->count++] = p;
+            made++;
+        }
+    }
+    return made;
 }
 
 /* Places every prop of the arena, once the kinds are known (level.c, after the models are loaded): the cells inside the barrier, row by row, so the first of two overlapping props wins
@@ -217,18 +293,13 @@ static inline void ff_props_place(ff_world_t *w) {
     const int32_t ox = (int32_t)floorf(ff_origin_x(w) / FF_CELL), oy = (int32_t)floorf(ff_origin_y(w) / FF_CELL);   /* the cells round the barrier's axis */
     unsigned heavy = 0;
     w->count = 0; w->live_count = w->live_tris = 0; w->chosen = 0;
+    w->cover_count = ff_cover_place(w);   /* 69: the cover posts first, the scatter round them */
     for (int32_t cy = oy - n; cy <= oy + n; cy++)
         for (int32_t cx = ox - n; cx <= ox + n; cx++) {
             ff_prop_t p = ff_cell_prop(w, cx, cy);
             if (p.kind == FF_PROP_NONE || w->count >= FF_PROPS_ALL) continue;
             if (w->kind[p.kind].heavy && heavy >= FF_HEAVY_MAX) continue;
-            const float ra = p.hx > p.hy ? p.hx : p.hy;
-            int clash = 0;
-            for (unsigned i = 0; i < w->count && !clash; i++) {
-                const float rb = w->prop[i].hx > w->prop[i].hy ? w->prop[i].hx : w->prop[i].hy, r = ra + rb;
-                clash = shz_vec2_distance_sqr(shz_vec2_init(p.x, p.y), shz_vec2_init(w->prop[i].x, w->prop[i].y)) < r * r;
-            }
-            if (clash) continue;
+            if (ff_prop_clashes(w, &p)) continue;
             heavy += w->kind[p.kind].heavy != 0;
             w->prop[w->count++] = p;
         }
