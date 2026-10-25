@@ -175,6 +175,10 @@ int dynlight_colour(const dynlight_light_def_t *L, float intensity, const float 
 /* find_point_light_for_object over the frame: the brightest DYNLIGHT_PER_OBJECT lights reaching the sphere (owner: the object's own placement
  * index, -1 none). Returns the count; idx[] are frame indexes. */
 int dynlight_pick(const dynlight_frame_t *f, const dynlight_set_t *s, const float centre[3], float radius, int owner, int idx[DYNLIGHT_PER_OBJECT]);
+/* The same test for more than DYNLIGHT_PER_OBJECT lights: every light reaching the sphere (find_point_light_for_object's test and intensity), the brightest `max`
+ * of them, brightest first; intensity[] the OpenCE intensity (brightness x attenuation), idx[] indexes into `lights` (a frame's l[], or the baked lamps). Returns the count. A Dreamcast addition for FAIRY's
+ * extra foot cones (shadow.h SHADOW_FOOT_LAYERS): OpenCE keeps only the two brightest for an object's lighting. */
+int dynlight_reach(const dynlight_frame_light_t *lights, int count, const dynlight_set_t *s, const float centre[3], float radius, int owner, int *idx, float *intensity, int max);
 /* A frame light into a draw light in world space (BSP: with its gel) scaled by gain. */
 void dynlight_draw_world(const dynlight_set_t *s, const dynlight_frame_light_t *fl, float gain, dynlight_draw_light_t *out);
 /* The gel's value toward a direction in gel space (texcoord rows applied), bilinear in the face; rgb 0..1. */

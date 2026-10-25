@@ -1,4 +1,4 @@
-"""SH4DOW-DC (sh4dow-dc/): the standalone soft limb self-shadow and foot cone library, and the game as its client."""
+"""SH4DOW-DC (third_party/sh4dow-dc/): the standalone soft limb self-shadow and foot cone library, and the game as its client."""
 import os
 import re
 import shutil
@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-LIB = ROOT / "sh4dow-dc"
+LIB = ROOT / "third_party" / "sh4dow-dc"
 
 
 def build_and_run(sources, shz=False, defines=()):
@@ -21,7 +21,7 @@ def build_and_run(sources, shz=False, defines=()):
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "t.exe"
         subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *mode, *defines, "-I", str(LIB / "include"),
-                        *[str(LIB / s) for s in sources], "-lm", "-o", str(exe)], check=True)
+                        *[str(LIB / s) for s in sources], *([str(ROOT / "third_party" / "sh4zam" / "source" / "sw" / "shz_xmtrx_sw.c")] if shz and not any("xmtrx" in x for x in sources) else []), "-lm", "-o", str(exe)], check=True)
         return subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout
 
 
@@ -101,12 +101,12 @@ class LibraryTests(unittest.TestCase):
         header = (LIB / "include" / "sh4dow_dc.h").read_text(encoding="utf-8")
         table = dict(re.findall(r"\| (SH4DOW_FOOT_[A-Z_]+) \| ([0-9.]+) \|", readme))
         macros = dict(re.findall(r"#define (SH4DOW_FOOT_[A-Z_]+)\s+([0-9.]+)f", header))
-        self.assertEqual(len(macros), 14)
+        self.assertEqual(len(macros), 17)   # 2026-10-25: + the three layer numbers (SH4DOW_FOOT_LAYERS is a count, an integer)
         self.assertEqual(set(table), set(macros))
         for name, value in macros.items():
             self.assertEqual(float(table[name]), float(value), name)
         for fn in ("sh4dow_foot_params_default", "sh4dow_foot_params_scale", "sh4dow_foot_place", "sh4dow_foot_cone", "sh4dow_foot_range_fade", "sh4dow_foot_texel",
-                   "sh4dow_foot_texture", "sh4dow_foot_texture565", "sh4dow_pick_feet"):
+                   "sh4dow_foot_texture", "sh4dow_foot_texture565", "sh4dow_pick_feet", "sh4dow_foot_layer_weight", "sh4dow_foot_layer_distinct"):
             self.assertIn(fn, readme)
             self.assertIn(fn + "(", header)
 
@@ -127,7 +127,7 @@ class LibraryTests(unittest.TestCase):
             if not path.is_file() or path.suffix not in {".c", ".h", ".md", ""}:
                 continue
             text = path.read_text(encoding="utf-8")
-            if path.suffix in {".c", ".h"}:
+            if path.suffix in {".c", ".h"} and "bench" not in path.relative_to(LIB).parts:   # bench/ is the on-console timing program: it includes KallistiOS
                 for inc in re.findall(r'#include\s+[<"]([^>"]+)[>"]', text):
                     self.assertTrue(inc in {"sh4dow_dc.h", "stddef.h", "stdint.h", "math.h", "stdio.h", "string.h", "sh4zam/shz_sh4zam.h"}
                                     or inc.endswith("sh4dow_dc.h"), f"{path.name} includes {inc}")
@@ -145,8 +145,8 @@ class FootParityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "parity.exe"
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *extra, "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
-                            "-I", str(LIB / "include"), str(ROOT / "tests/sh4dow_foot_parity.c"), str(ROOT / "src/shadow.c"), str(LIB / "src/sh4dow_foot.c"),
-                            "-lm", "-o", str(exe)], check=True)
+                            "-I", str(LIB / "include"), str(ROOT / "tests/sh4dow_foot_parity.c"), str(ROOT / "src/shadow.c"), str(ROOT / "src/dynlight.c"), str(ROOT / "src/objfunc.c"), str(LIB / "src/sh4dow_foot.c"),
+                            *([] if "-DSH4DOW_DC_NO_SH4ZAM" in extra else [str(ROOT / "third_party" / "sh4zam" / "source" / "sw" / "shz_xmtrx_sw.c")]), "-lm", "-o", str(exe)], check=True)
             return subprocess.run([str(exe)], capture_output=True, text=True).stdout
 
     def test_parity_on_the_sh4zam_path(self):
@@ -207,7 +207,7 @@ class ClientTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "census.exe"
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
-                            "-I", str(LIB / "include"), str(ROOT / "tests/sh4dow_census.c"), str(LIB / "src/sh4dow_dc.c"), "-lm", "-o", str(exe)], check=True)
+                            "-I", str(LIB / "include"), str(ROOT / "tests/sh4dow_census.c"), str(LIB / "src/sh4dow_dc.c"), str(ROOT / "third_party" / "sh4zam" / "source" / "sw" / "shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
             out = subprocess.run([str(exe), *[str(p) for p in paks]], capture_output=True, text=True).stdout
         self.assertIn("TOTAL", out, out)
         self.assertRegex(out, r"mismatches 0 ", out)

@@ -112,7 +112,7 @@ class AnimationTests(unittest.TestCase):
         self.assertLess(frame.index("draw_shadow_volumes();"), frame.index("pvr_list_begin(PVR_LIST_TR_POLY);"))
         self.assertLess(frame.index("gallery_model_pass(1);"), frame.index("draw_shadows();"))
         capture = function("gallery_shadow_capture")
-        for text in ("shadow_enqueue(0,", "fairy_capture(m, pl, 0)", "shadow_hero_capture(m, pl, 0)", "ws_capture(m, pl, 0,", "head_ss_prepare(m, pl, 0,"):
+        for text in ("shadow_enqueue(0,", "fairy_capture(m, pl, 0, dist2)", "shadow_hero_capture(m, pl, 0)", "ws_capture(m, pl, 0,", "head_ss_prepare(m, pl, 0,"):
             self.assertIn(text, capture, text)
         self.assertIn("gallery_shadow_capture(m, pl, dist2)", function("gallery_model_pass"))
         floor = function("gallery_floor_draw")

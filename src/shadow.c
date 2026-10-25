@@ -131,6 +131,32 @@ float shadow_foot_quad(const shadow_foot_t *f, const float axis_hint[3], const f
     return fade;
 }
 
+/* A bit test: under -ffast-math a float compare against NaN folds away (the library does the same). */
+static int finite_bits(float x) {
+    union { float f; uint32_t u; } v;
+    v.f = x;
+    return (v.u & 0x7f800000u) != 0x7f800000u;
+}
+
+float shadow_foot_layer_weight(float distance, float reach) {
+    if (!finite_bits(distance) || !finite_bits(reach)) return 0.0f;
+    if (!(reach > 0.0f)) return SHADOW_FOOT_LAYER_FAR;
+    return SHADOW_FOOT_LAYER_GAIN * shz_saturatef(1.0f - distance * distance * shz_invf(reach * reach));
+}
+
+int shadow_foot_layer_distinct(const float away_a[3], const float away_b[3]) {
+    const shz_vec2_t a = shz_vec2_init(away_a[0], away_a[1]), b = shz_vec2_init(away_b[0], away_b[1]);   /* across the floor (z up) */
+    const float la = shz_vec2_magnitude_sqr(a), lb = shz_vec2_magnitude_sqr(b), eps = 1e-8f;
+    if (la <= eps || lb <= eps) return (la <= eps) != (lb <= eps);   /* overhead against a side light differ; two overheads do not */
+    return shz_vec2_dot(a, b) * shz_invf(shz_sqrtf(la * lb)) < SHADOW_FOOT_LAYER_COS;
+}
+
+float shadow_foot_layer_range_fade(float dist, float zoom) {
+    const float z = zoom > 1.0f ? zoom : 1.0f, end = SHADOW_FOOT_LAYER_RANGE * z;
+    if (!(dist < end)) return 0.0f;
+    return 1.0f - shz_smoothstepf_safe(dist, end - SHADOW_FOOT_LAYER_FADE * z, end);
+}
+
 int shadow_volume_in_range(float dist2, int was_inside) {
     const float r = SHADOW_VOLUME_RANGE * (was_inside ? SHADOW_VOLUME_HYSTERESIS : 1.0f);
     return dist2 < r * r;

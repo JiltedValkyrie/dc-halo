@@ -54,6 +54,14 @@ static float smooth(float x, float e0, float e1) {
 
 static v3_t v3_of(const float p[3]) { return v3(p[0], p[1], p[2]); }
 
+/* A bit test: under -ffast-math a float compare against NaN folds away. */
+static int is_finite(float x) {
+    union { float f; uint32_t u; } v;
+
+    v.f = x;
+    return (v.u & 0x7f800000u) != 0x7f800000u;
+}
+
 /* Smaller than this is "no horizontal part": a light straight overhead, a facing straight up. */
 #define FLAT_EPS 1.0e-4f
 
@@ -70,6 +78,9 @@ void sh4dow_foot_params_default(sh4dow_foot_params_t *params) {
     params->width_max = SH4DOW_FOOT_WIDTH_MAX;
     params->range = SH4DOW_FOOT_RANGE;
     params->range_fade = SH4DOW_FOOT_RANGE_FADE;
+    params->layer_gain = SH4DOW_FOOT_LAYER_GAIN;
+    params->layer_far = SH4DOW_FOOT_LAYER_FAR;
+    params->layer_cos = SH4DOW_FOOT_LAYER_COS;
 }
 
 void sh4dow_foot_params_scale(sh4dow_foot_params_t *params, float units_per_unit) {
@@ -167,6 +178,44 @@ float sh4dow_foot_cone(const sh4dow_foot_t *foot, const sh4dow_foot_params_t *pa
     return fade;
 }
 
+float sh4dow_foot_layer_weight(const sh4dow_foot_params_t *params, float distance, float reach) {
+    sh4dow_foot_params_t shipped;
+
+    if(!params) {
+        sh4dow_foot_params_default(&shipped);
+        params = &shipped;
+    }
+    if(!is_finite(distance) || !is_finite(reach))
+        return 0.0f;
+    if(!(reach > 0.0f))
+        return params->layer_far;                               /* no position: a distant light */
+    return params->layer_gain * sh4dow_sat_(1.0f - distance * distance * inv(reach * reach));
+}
+
+int sh4dow_foot_layer_distinct(const sh4dow_foot_params_t *params, const float away_a[3],
+                              const float away_b[3], const float up[3]) {
+    sh4dow_foot_params_t shipped;
+    v3_t a, b, u, fa, fb;
+    float la, lb;
+
+    if(!away_a || !away_b || !up)
+        return 0;
+    if(!params) {
+        sh4dow_foot_params_default(&shipped);
+        params = &shipped;
+    }
+    a = v3_of(away_a);
+    b = v3_of(away_b);
+    u = v3_of(up);
+    fa = v3_sub(a, v3_scale(u, v3_dot(a, u)));                  /* across the floor */
+    fb = v3_sub(b, v3_scale(u, v3_dot(b, u)));
+    la = v3_len(fa);
+    lb = v3_len(fb);
+    if(la <= FLAT_EPS || lb <= FLAT_EPS)
+        return (la <= FLAT_EPS) != (lb <= FLAT_EPS);            /* overhead against a side light differ; two overheads do not */
+    return v3_dot(fa, fb) * inv(la * lb) < params->layer_cos;
+}
+
 float sh4dow_foot_range_fade(const sh4dow_foot_params_t *params, float dist, float zoom) {
     sh4dow_foot_params_t shipped;
     float z, end;
@@ -177,7 +226,7 @@ float sh4dow_foot_range_fade(const sh4dow_foot_params_t *params, float dist, flo
     }
     z = zoom > 1.0f ? zoom : 1.0f;
     end = params->range * z;
-    if(!(dist < end))
+    if(!is_finite(dist) || !(dist < end))
         return 0.0f;
     return 1.0f - smooth(dist, end - params->range_fade * z, end);
 }

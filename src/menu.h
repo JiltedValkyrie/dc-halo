@@ -198,25 +198,25 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_SHADOW_SOFT_FULL 9    /* "16 + FULL LIMBS" (user 2026-10-21, appended: no saved index moved): the soft columns from the legs and forearms too; retired 2026-10-23,
                                     * since 2026-10-24 the stored value of FOGGY HILL (HIGH) (VIDEO_SHADOW_FOGGY_HILL_HIGH; an older image reads it as FOGGY HILL) */
 #define VIDEO_SHADOW_SOFT_LIGHT 10  /* "16 + LIGHT LIMBS": the full limbs' columns follow the room's light (OpenCE's shadow vector) */
-#define VIDEO_SHADOW_WORLD_SERIES 11   /* "WORLD SERIES (LOW)" (user 2026-10-22, appended: no saved index moved, no HALOCFG step): the characters' own posed low mesh as hard shadow volumes (shadow_mesh.h,
+#define VIDEO_SHADOW_WORLD_SERIES_LOW 11   /* DEPRECATED 2026-10-25 (user: only the colour one stays; menu_sanitize loads it as WORLD SERIES, video_shadow_kept). Was "WORLD SERIES (LOW)" (user 2026-10-22, appended: no saved index moved, no HALOCFG step): the characters' own posed low mesh as hard shadow volumes (shadow_mesh.h,
                                         * after John Brooks' World Series Baseball 2K2 character shadows), with the LIGHT LIMBS soft shading over it; vehicles keep their box */
-#define VIDEO_SHADOW_WORLD_SERIES_COLOUR 12   /* "WORLD SERIES (COLOUR)": the stored value that was "(HIGH)" until 2026-10-23 (user 2026-10-22, appended, no HALOCFG step, in no preset): Brooks' two-volume tint on every
+#define VIDEO_SHADOW_WORLD_SERIES 12   /* "WORLD SERIES" (user 2026-10-25: the only WORLD SERIES value left, "(COLOUR)" dropped from the label; its stored value never moved). Was "WORLD SERIES (COLOUR)", the stored value that was "(HIGH)" until 2026-10-23 (user 2026-10-22, appended, no HALOCFG step, in no preset): Brooks' two-volume tint on every
                                                * receiver (64 B vertices: the floor's TA budget halves). Since 2026-10-23 it includes the vehicle volumes (a saved one loses nothing, it gains them) */
-#define VIDEO_SHADOW_CALIBUR_HIGH 13   /* "CALIBUR (HIGH)" (user 2026-10-23: "give vehicles shadows too. Offer it as new Low/High in shadow settings for both", appended: no saved index moved, no
+#define VIDEO_SHADOW_CALIBUR 13   /* "CALIBUR" (user 2026-10-25: CALIBUR (LOW) removed, the HIGH one is the only CALIBUR, "(HIGH)" dropped from the label; its stored value never moved). Was "CALIBUR (HIGH)" (user 2026-10-23: "give vehicles shadows too. Offer it as new Low/High in shadow settings for both", appended: no saved index moved, no
                                         * HALOCFG step): CALIBUR (LOW) and the vehicles' own body outline as volumes too */
-#define VIDEO_SHADOW_WORLD_SERIES_HIGH 14   /* "WORLD SERIES (HIGH)" (user 2026-10-23, appended): WORLD SERIES (LOW) and the vehicle volumes; the colour has its own name now */
+#define VIDEO_SHADOW_WORLD_SERIES_HIGH 14   /* DEPRECATED 2026-10-25 (loads as WORLD SERIES). Was "WORLD SERIES (HIGH)" (user 2026-10-23, appended): WORLD SERIES (LOW) and the vehicle volumes */
 /* Menu names (user 2026-10-22; Dreamcast-only values, OpenCE has no shadow option): 16 blobs ITALIAN, 16 CAST FAIRY, 16 VOLUME CALIBUR (HEDGEHOG (HIGH) until
  * 2026-10-23), 16 + LIGHT LIMBS FOGGY HILL. 4 and 8 blobs, 4 and 8 VOLUME (HEDGEHOG (LOW) / (MED)), 16 + SOFT LIMBS and 16 + FULL LIMBS are DEPRECATED: kept in the
  * code and the tables, never offered by the menu; menu_sanitize moves a saved one to the value that replaced it (video_shadow_kept). */
 #define VIDEO_SHADOW_ITALIAN 3
 #define VIDEO_SHADOW_FAIRY VIDEO_SHADOW_CAST
-#define VIDEO_SHADOW_CALIBUR VIDEO_SHADOW_VOLUME   /* "CALIBUR (LOW)" (user 2026-10-23: "Update Hedgehog to do the same as World Series ... Rename it CALIBUR ... ONE value"): HEDGEHOG (HIGH)'s stored value 7, now every
+#define VIDEO_SHADOW_CALIBUR_LOW VIDEO_SHADOW_VOLUME   /* DEPRECATED 2026-10-25 (loads as CALIBUR, video_shadow_kept). Was "CALIBUR (LOW)" (user 2026-10-23: "Update Hedgehog to do the same as World Series ... Rename it CALIBUR ... ONE value"): HEDGEHOG (HIGH)'s stored value 7, now every
                                                     * character's own body outline as the volume (clustered far mesh, shadow_mesh.h), our look (a darker shade than WORLD SERIES), no limb prisms */
-#define VIDEO_SHADOW_HEDGEHOG_LOW VIDEO_SHADOW_VOLUME_4   /* DEPRECATED 2026-10-23: HEDGEHOG (LOW) / (MED) are never offered; menu_sanitize loads them as CALIBUR (video_shadow_kept) */
+#define VIDEO_SHADOW_HEDGEHOG_LOW VIDEO_SHADOW_VOLUME_4   /* DEPRECATED 2026-10-23: HEDGEHOG (LOW) / (MED) are never offered; menu_sanitize loads them as CALIBUR (video_shadow_kept; 2026-10-25: the former CALIBUR (HIGH)) */
 #define VIDEO_SHADOW_HEDGEHOG_MED VIDEO_SHADOW_VOLUME_8
 #define VIDEO_SHADOW_FOGGY_HILL VIDEO_SHADOW_SOFT_LIGHT   /* "FOGGY HILL (LOW)" since 2026-10-24: a saved FOGGY HILL reads as it, no step */
 #define VIDEO_SHADOW_FOGGY_HILL_HIGH VIDEO_SHADOW_SOFT_FULL   /* "FOGGY HILL (HIGH)" (user 2026-10-24): LOW, and the nearest 4 characters' soft limb shade in gameplay */
-#define VIDEO_SHADOW_MENU 10   /* the values the menu steps through, cheapest first (video_shadow_order): OFF, ITALIAN, FAIRY, FOGGY HILL (LOW), FOGGY HILL (HIGH), CALIBUR (LOW), CALIBUR (HIGH), WORLD SERIES (LOW), (HIGH), (COLOUR) */
+#define VIDEO_SHADOW_MENU 7   /* the values the menu steps through, cheapest first (video_shadow_order): OFF, ITALIAN, FAIRY, FOGGY HILL (LOW), FOGGY HILL (HIGH), CALIBUR, WORLD SERIES (user 2026-10-25) */
 extern const uint8_t video_shadow_order[VIDEO_SHADOW_MENU];
 extern const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT];   /* a value -> itself, a deprecated one -> its replacement (4 / 8 blobs ITALIAN, 4 / 8 VOLUME CALIBUR, SOFT / FULL LIMBS FOGGY HILL) */
 extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 16 8 16 16 16 16 16 16 objects with a round shadow per frame, nearest first */

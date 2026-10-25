@@ -12,7 +12,7 @@ class CreditTests(unittest.TestCase):
         start = menu_draw.index("case VROW_OBJECT_SHADOWS:")
         row = menu_draw[start:menu_draw.index("break;", menu_draw.index("snprintf(value, cap", start))]
         notes = [line for line in row.splitlines() if "front-row seats" in line]
-        self.assertEqual(len(notes), 3, "the WORLD SERIES (LOW), (HIGH) and (COLOUR) help texts")
+        self.assertEqual(len(notes), 1, "the one WORLD SERIES help text (2026-10-25: (LOW) and (HIGH) removed)")
         for line in notes:
             self.assertIn(CREDIT, line)
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -21,8 +21,10 @@ class CreditTests(unittest.TestCase):
 
     def test_value_names(self):
         menu_draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
-        for name in ("ITALIAN", "FAIRY", "FOGGY HILL (LOW)", "FOGGY HILL (HIGH)", "CALIBUR (LOW)", "CALIBUR (HIGH)", "WORLD SERIES (LOW)", "WORLD SERIES (HIGH)", "WORLD SERIES (COLOUR)"):
+        for name in ("ITALIAN", "FAIRY", "FOGGY HILL (LOW)", "FOGGY HILL (HIGH)", "CALIBUR", "WORLD SERIES"):
             self.assertIn(f'"{name}"', menu_draw)
+        for gone in ("CALIBUR (LOW)", "CALIBUR (HIGH)", "WORLD SERIES (LOW)", "WORLD SERIES (HIGH)", "WORLD SERIES (COLOUR)"):   # user 2026-10-25: one CALIBUR, one WORLD SERIES
+            self.assertNotIn(f'"{gone}"', menu_draw)
 
 
 class FairyWiringTests(unittest.TestCase):
@@ -33,7 +35,7 @@ class FairyWiringTests(unittest.TestCase):
         self.assertIn("#define FAIRY_CASTERS SHADOW_FAIRY_CASTERS", level)
         self.assertIn("#define SHADOW_FAIRY_CASTERS 32", (ROOT / "src/shadow.h").read_text(encoding="utf-8"))
         self.assertIn("shadow_pick_feet(m->node_c, m->node_r, m->nodes", level)
-        self.assertIn("fairy_capture(m, pl, placement_order[k].i)", level)
+        self.assertIn("fairy_capture(m, pl, placement_order[k].i, dist2)", level)
         draw = level[level.index("static void draw_shadows(void) {"):]
         draw = draw[:draw.index("\n}\n")]
         for text in ("shadow_fairy_choice(shadow_fairy, fairy_rank++, fig_f != NULL)", "shadow_foot_quad(", "shadow_foot_hdr", "fig_f->lit"):
@@ -62,21 +64,56 @@ class FairyWiringTests(unittest.TestCase):
         self.assertIn("FOGGY HILL (HIGH) (index 9", controls)
 
 
+class FairyLayerTests(unittest.TestCase):
+    """FAIRY's extra cones (user 2026-10-25): up to 4 more per foot, one per further light, the farther the fainter; FAIRY and both FOGGY HILL values draw them."""
+
+    def test_wiring(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        shadow_h = (ROOT / "src/shadow.h").read_text(encoding="utf-8")
+        for text in ("#define SHADOW_FOOT_LAYERS 4", "#define SHADOW_FOOT_LAYER_GAIN 0.6f", "#define SHADOW_FOOT_LAYER_FAR 0.35f", "#define SHADOW_FOOT_LAYER_COS 0.9659f",
+                     "#define SHADOW_FOOT_LAYER_RANGE 8.0f", "#define SHADOW_FOOT_LAYER_FRAME 48u", "object_lights.c build_distant_lights :2354-2368", "find_point_light_for_object :1994-2056"):
+            self.assertIn(text, shadow_h)
+        capture = level[level.index("static void fairy_capture("):]
+        capture = capture[:capture.index("\n}\n")]
+        for text in ("dynlight_reach(lamps, lamp_count, &dyn_set, c, rr, (int)placement, idx, inten, SHADOW_FOOT_LAYERS + 1)", "idx[i] == dyn_obj_main", "lamp_bake.lights",
+                     "shadow_foot_layer_weight(shz_sqrtf(dx * dx + dy * dy + dz * dz), l->radius)", "dist2 < layer_range * layer_range"):
+            self.assertIn(text, capture)
+        layers = level[level.index("static unsigned fairy_layers("):]
+        layers = layers[:layers.index("\n}\n")]
+        for text in ("shadow_foot_layer_distinct(away, kept[k])", "shadow_foot_layer_weight(0.0f, 0.0f)", "f->lit"):
+            self.assertIn(text, layers)
+        draw = level[level.index("static void draw_shadows(void) {"):]
+        draw = draw[:draw.index("\n}\n")]
+        for text in ("fairy_layers(fig_f, L->shadow_dir, lay)", "shadow_foot_layer_range_fade(", "fairy_extra_quads < SHADOW_FOOT_LAYER_FRAME", "intensity * lay[li].w * ext * fade"):
+            self.assertIn(text, draw)
+        self.assertIn("int dynlight_reach(", (ROOT / "src/dynlight.h").read_text(encoding="utf-8"))
+
+    def test_documented(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        for text in ("Lamps add cones: within 8 wu of the camera", "up to 4 more a foot", "The farther the light, the fainter"):
+            self.assertIn(text, readme)
+        controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
+        for text in ("EXTRA LAYERS", "fairy_layers", "dynlight_reach", "shadow_foot_layer_weight"):
+            self.assertIn(text, controls)
+        self.assertIn("Within 8 wu, more lights add fainter cones of their own.", (ROOT / "src/menu_draw.c").read_text(encoding="utf-8"))
+
+
 class CaliburTests(unittest.TestCase):
     """CALIBUR (user 2026-10-23): HEDGEHOG (HIGH)'s stored value as the mesh volume; the range, FAIRY beyond it, HEDGEHOG (LOW) / (MED) deprecated."""
 
     def test_tables_names_and_migration(self):
         menu = (ROOT / "src/menu.c").read_text(encoding="utf-8")
         menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
-        self.assertIn("#define VIDEO_SHADOW_CALIBUR VIDEO_SHADOW_VOLUME", menu_h)
-        self.assertIn("#define VIDEO_SHADOW_MENU 10", menu_h)
+        self.assertIn("#define VIDEO_SHADOW_CALIBUR_LOW VIDEO_SHADOW_VOLUME", menu_h)   # deprecated 2026-10-25, loads as CALIBUR (13)
+        self.assertIn("#define VIDEO_SHADOW_CALIBUR 13", menu_h)
+        self.assertIn("#define VIDEO_SHADOW_MENU 7", menu_h)
         self.assertRegex(menu, r"video_shadow_mesh\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 2, 3, 1 \}")
-        self.assertIn("VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR_HIGH,\n", menu)
-        self.assertRegex(menu, r"video_shadow_kept\[VIDEO_SHADOW_COUNT\] = \{ 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, 3, 4, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR, 7,")
+        self.assertIn("VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH, VIDEO_SHADOW_CALIBUR,\n", menu)
+        self.assertRegex(menu, r"video_shadow_kept\[VIDEO_SHADOW_COUNT\] = \{ 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, 3, 4, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR,")
         self.assertRegex(menu, r"video_shadow_vehicles\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1 \}")
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
         self.assertNotIn("HEDGEHOG", draw)   # no HEDGEHOG name left in the menu
-        self.assertIn('"FAIRY", "", "", "CALIBUR (LOW)",', draw)
+        self.assertIn('"FAIRY", "", "", "",', draw)
 
     def test_the_wiring(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
@@ -135,7 +172,7 @@ class HeroRangeTests(unittest.TestCase):
     def test_notes_and_docs_say_heroes_3_wu_5_wu(self):
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
         self.assertIn("the heroes within 3 wu (Chief, Keyes, Johnson, speaking crew)", draw)
-        self.assertIn("a vehicle within 5 wu of its hull", draw)
+        self.assertIn("each vehicle within 5 wu of its hull", draw)
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         for text in ("the heroes within 3 wu of the camera", "within 5 wu of its hull", "Enemies (Covenant, Flood, sentinels) get no volume"):
             self.assertIn(text, readme)
@@ -209,7 +246,7 @@ class VehicleVolumeTests(unittest.TestCase):
         self.assertIn("shadow_vehicle_of(m, pl, placement_order[k].i, dist2, &sv_hull2) && shadow_vehicle_capture(placement_order[k].i)", models)
         self.assertIn("shadow_vehicle_volumes && gallery_vehicle && shadow_mod_cmd && shadow_volume_mode && shadow_vehicle_capture(0)", level)
         header = (ROOT / "src/menu.h").read_text(encoding="utf-8")
-        for text in ("#define VIDEO_SHADOW_COUNT 15", "#define VIDEO_SHADOW_CALIBUR_HIGH 13", "#define VIDEO_SHADOW_WORLD_SERIES_HIGH 14", "#define VIDEO_SHADOW_WORLD_SERIES_COLOUR 12"):
+        for text in ("#define VIDEO_SHADOW_COUNT 15", "#define VIDEO_SHADOW_CALIBUR 13", "#define VIDEO_SHADOW_WORLD_SERIES_HIGH 14", "#define VIDEO_SHADOW_WORLD_SERIES 12"):
             self.assertIn(text, header)
         for doc, text in (("README.md", "vehicle"), ("docs/CONTROLS.md", "shadow_vehicle_of"), ("docs/PERF_NOTES.md", "Vehicle volumes")):
             self.assertIn(text, (ROOT / doc).read_text(encoding="utf-8"), doc)
@@ -247,7 +284,7 @@ class TwoVolumeTests(unittest.TestCase):
     def test_readme_cost(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         row = next(line for line in readme.splitlines() if line.startswith("| Object shadows | off,"))
-        self.assertIn("World Series (high)", row)
+        self.assertIn("Calibur, World Series", row)   # the two values since 2026-10-25
         self.assertIn("SH4DOW-DC (c) 2026 Jilted Valkyrie", row)   # the Foggy Hill credit (menu text pass 2026-10-24); no cost wording in the row
 
 

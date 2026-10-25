@@ -437,7 +437,33 @@ static void test_pick_feet(void) {
     CHECK(sh4dow_pick_feet(&c[0][0], r, 7, 2, 1, 0.0f, 1.0f, NULL) == 0, "NULL out");
 }
 
+/* Extra lights: the share falls with distance, a distant light takes the far share, near-equal cones are one. */
+static void test_layers(void) {
+    static const float up[3] = { 0.0f, 0.0f, 1.0f };
+    static const float east[3] = { 1.0f, 0.0f, -1.0f }, east2[3] = { 2.0f, 0.1f, -1.0f }, north[3] = { 0.0f, 1.0f, -1.0f }, over[3] = { 0.0f, 0.0f, -1.0f }, over2[3] = { 0.0f, 0.0f, -3.0f };
+    sh4dow_foot_params_t p;
+
+    sh4dow_foot_params_default(&p);
+    CHECK(p.layer_gain == SH4DOW_FOOT_LAYER_GAIN && p.layer_far == SH4DOW_FOOT_LAYER_FAR && p.layer_cos == SH4DOW_FOOT_LAYER_COS, "shipped layer numbers");
+    CHECK(SH4DOW_FOOT_LAYERS == 4, "four extra layers");
+    NEAR(sh4dow_foot_layer_weight(NULL, 0.0f, 10.0f), SH4DOW_FOOT_LAYER_GAIN, 1.0e-6f, "at the light: the full share");
+    NEAR(sh4dow_foot_layer_weight(NULL, 5.0f, 10.0f), SH4DOW_FOOT_LAYER_GAIN * 0.75f, 1.0e-6f, "half the reach: 1 - 1/4");
+    NEAR(sh4dow_foot_layer_weight(NULL, 10.0f, 10.0f), 0.0f, 1.0e-6f, "at the reach: none");
+    NEAR(sh4dow_foot_layer_weight(NULL, 30.0f, 10.0f), 0.0f, 0, "beyond the reach: none");
+    CHECK(sh4dow_foot_layer_weight(NULL, 2.0f, 10.0f) > sh4dow_foot_layer_weight(NULL, 8.0f, 10.0f), "the farther light is fainter");
+    NEAR(sh4dow_foot_layer_weight(NULL, 3.0f, 0.0f), SH4DOW_FOOT_LAYER_FAR, 0, "a distant light");
+    NEAR(sh4dow_foot_layer_weight(NULL, NAN, 10.0f), 0.0f, 0, "NaN distance");
+    NEAR(sh4dow_foot_layer_weight(&p, 5.0f, 10.0f), sh4dow_foot_layer_weight(NULL, 5.0f, 10.0f), 0, "NULL is the shipped numbers");
+    CHECK(sh4dow_foot_layer_distinct(NULL, east, north, up) == 1, "90 degrees apart differ");
+    CHECK(sh4dow_foot_layer_distinct(NULL, east, east2, up) == 0, "a few degrees apart are one");
+    CHECK(sh4dow_foot_layer_distinct(NULL, east, east, up) == 0, "the same is one");
+    CHECK(sh4dow_foot_layer_distinct(NULL, east, over, up) == 1 && sh4dow_foot_layer_distinct(NULL, over, east, up) == 1, "overhead against a side light");
+    CHECK(sh4dow_foot_layer_distinct(NULL, over, over2, up) == 0, "two overhead lights are one");
+    CHECK(sh4dow_foot_layer_distinct(NULL, NULL, east, up) == 0, "NULL away");
+}
+
 int main(void) {
+    test_layers();
     test_shipped_numbers();
     test_cone_flat_floor();
     test_cone_rejects();

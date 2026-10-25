@@ -143,7 +143,7 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
                "firefight_allies_skills.h weapon kinds follow weapon.h");
 #include "outpost_bodies.h"   /* the bots' bodies (REEF, KILN, QUILL) and the stable seed of a callsign (OUTPOST 8.1) */
 #include "discography.h"
-#include "sh4dow_dc.h"   /* sh4dow-dc/include: the soft limb self-shadow library (head_ss_*) */
+#include "sh4dow_dc.h"   /* third_party/sh4dow-dc/include: the soft limb self-shadow library (head_ss_*) */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 #define NEAR_Z_WORLD 0.0625f   /* rasterizer_global_defaults.near_clip_distance */
@@ -4414,7 +4414,8 @@ static const soft_figure_t *soft_figure_of(uint32_t placement) {
 #define FAIRY_FOOT_MIN 0.03f      /* ... clamped to 3-12 cm */
 #define FAIRY_FOOT_MAX 0.12f
 #define FAIRY_HEEL_BACK 0.7f      /* the cone's start: this x the foot sphere's radius behind its centre, along the character's facing (the heel; boot check) */
-typedef struct { uint16_t placement; uint8_t feet, lit; float foot[2][3], radius[2], light[3]; } fairy_figure_t;
+typedef struct { uint16_t placement; uint8_t feet, lit, extra; float foot[2][3], radius[2], light[3];
+                 float xlight[SHADOW_FOOT_LAYERS][3], xweight[SHADOW_FOOT_LAYERS]; } fairy_figure_t;   /* extra: the further lights' cones (shadow.h SHADOW_FOOT_LAYERS): world position and darkness share each */
 #define FAIRY_CAPTURES (FAIRY_CASTERS + 4)   /* + WS_HEROES: CALIBUR / WORLD SERIES stand up to WS_HEROES of the nearest on a volume, the cones belong to the characters beyond the range (the six nearest of those) */
 static fairy_figure_t fairy_figures[FAIRY_CAPTURES];
 static uint8_t fairy_count;
@@ -7779,7 +7780,7 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
  * shadow direction is darkened by a column: full core within HEAD_SS_INNER x the limb sphere's radius of the column's axis, fading to nothing at
  * HEAD_SS_OUTER (a narrow edge), holding over the first HEAD_SS_HOLD of HEAD_SS_LENGTH wu below where the column starts and easing out to nothing at its
  * end. A column starts at its limb's centre, except the head's: at the neck's base (HEAD_SS_COLLAR), so the jaw and chin are never in it. A limb's own
- * vertices never take its column. Per vertex (SH4DOW-DC, sh4dow-dc/): one dot along the light, two across it only inside the tubes' span, then the tubes above the
+ * vertices never take its column. Per vertex (SH4DOW-DC, third_party/sh4dow-dc/): one dot along the light, two across it only inside the tubes' span, then the tubes above the
  * vertex (sorted by start) with a subtract each (most stop there) and a smoothstep in the feather (SH4ZAM). Past 5 wu none (shadow.h shadow_soft_strength).
  * The darkest column per vertex wins (max, not a product: overlapping columns do not stack to black).
  * Limbs by OBJECT SHADOWS (menu.h video_shadow_soft, shadow_soft_limbs): 1 (every value but OFF, "16 + SOFT LIMBS") five columns, straight down: the three
@@ -7801,7 +7802,7 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
                               * or collarbone", Keyes had a shadow on his lower jaw the whole time) */
 #define HEAD_SS_TOP 0.1f      /* 0.25 before 2026-10-22 (sharper start); x the limb sphere radius: the column fades in below its start instead of starting hard at its height (a vertex bobbing across
                               * that plane with the animation flickered, user boot 2026-10-21; 0.5 before the "more defined" boot) */
-/* The tubes are SH4DOW-DC's columns (sh4dow-dc/, the standalone library: sh4dow_prepare builds and sorts them, sh4dow_strength is the per-vertex test,
+/* The tubes are SH4DOW-DC's columns (third_party/sh4dow-dc/, the standalone library: sh4dow_prepare builds and sorts them, sh4dow_strength is the per-vertex test,
  * inline); this file picks the limbs, the light and the distance fade, and keeps its own tint and colour packing. head_ss_params: the HEAD_SS_* numbers above
  * (the library's defaults are the same numbers). str: shadow_soft_strength, the distance fade of this character's darkness. */
 static const sh4dow_params_t head_ss_params = { HEAD_SS_INNER, HEAD_SS_OUTER, HEAD_SS_LENGTH, HEAD_SS_HOLD, HEAD_SS_DARK, HEAD_SS_COLLAR, HEAD_SS_TOP };
@@ -7811,7 +7812,7 @@ static struct { int on; float str, scale, margin; const model_t *model; sh4dow_f
  * projection. The posed sphere is model_bounds.h's (node_c / node_r through draw_ctx.row[n], |scale| x MODEL_BOUNDS_REL plus its rounding guard) plus
  * head_ss.margin, the farthest the passes before this one move a vertex (part_vertices' CHEST MOTION jig, body_part_vertices' hip and hair springs): every
  * vertex whose first bone is n lies inside, so the list leaves out only columns that cannot touch it and the darkness is the one every column gives
- * (sh4dow-dc/test/shade_test.c ball_random, tests/sh4dow_census.c over the shipped models). A two-bone blended vertex lies in the hull of its two nodes'
+ * (third_party/sh4dow-dc/test/shade_test.c ball_random, tests/sh4dow_census.c over the shipped models). A two-bone blended vertex lies in the hull of its two nodes'
  * spheres: the pair's capsule list (head_ss_pair_list); past HEAD_SS_PAIRS pairs, every column (sh4dow_strength_rel). */
 #define HEAD_SS_PAIRS 48   /* two-bone pairs with a list this frame (a skeleton has about one per bone); past it a blend takes the generic path */
 static struct {
@@ -9156,13 +9157,16 @@ static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L) 
 
 /* find_point_lights_for_object (object_lights.c :1994-2056): the object's two brightest reaching lights, into view space for part_vertices'
  * pass (dyn_part_vertices). Called after build_ctx; dyn_obj.count goes back to 0 after the placement is drawn. */
+static int dyn_obj_main = -1;   /* the frame index of dyn_obj.l[0] (FAIRY's main cone: fairy_capture's extra layers skip it) */
 static void dyn_object_prepare(const model_t *m, const placement_t *pl, uint32_t index) {
     dyn_obj.count = 0;
+    dyn_obj_main = -1;
     if (!dyn_lights_on) return;
     float c[3];
     const float r = object_sphere(m, pl, c);
     int idx[DYNLIGHT_PER_OBJECT];
     const int n = dynlight_pick(&dyn_frame, &dyn_set, c, r, (int)index, idx);
+    if (n > 0) dyn_obj_main = idx[0];
     const float *ve = view_mat.elem;   /* column major: element 3 k + j is world axis k's j-th view coordinate, translation at 9..11 */
     for (int k = 0; k < n; k++) {
         dynlight_draw_light_t *d = &dyn_obj.l[dyn_obj.count++];
@@ -9183,7 +9187,8 @@ static void view_to_world(const float v[3], float out[3]) {
 
 /* FAIRY: after build_ctx and dyn_object_prepare, this character's posed feet (draw_ctx.row x its foot nodes' bind sphere centres, to the world) and the
  * brightest dynamic light reaching it. A character without a skinned pose or feet still takes a slot (the round blob, one of the six). */
-static void fairy_capture(const model_t *m, const placement_t *pl, uint32_t placement) {
+static float reflection_zoom(void);
+static void fairy_capture(const model_t *m, const placement_t *pl, uint32_t placement, float dist2) {
     fairy_figure_t *f = &fairy_figures[fairy_count++];
     f->placement = (uint16_t)placement;
     f->feet = 0;
@@ -9217,6 +9222,29 @@ static void fairy_capture(const model_t *m, const placement_t *pl, uint32_t plac
     if (dyn_obj.count > 0) {   /* dynlight_pick's first: the brightest light reaching the object (view space after dyn_object_prepare) */
         view_to_world(dyn_obj.l[0].pos, f->light);
         f->lit = 1;
+    }
+    f->extra = 0;
+    /* The further lights reaching the character: one fainter cone each (shadow.h SHADOW_FOOT_LAYERS), only for a character inside SHADOW_FOOT_LAYER_RANGE of the camera.
+     * ROOM + LAMPS and up: the frame's live lights (the main cone follows dyn_obj.l[0], skipped here, and the room's own light joins as a layer in draw_shadows); ROOM LIGHT:
+     * the baked lamps (lamp_bake, every present lamp fully on, the lights lamp_glow_object ranks), the main cone being the room's light. FIXED SUN: none. */
+    const float layer_range = SHADOW_FOOT_LAYER_RANGE * reflection_zoom();
+    const dynlight_frame_light_t *lamps = dyn_lights_on ? dyn_frame.l : object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP ? lamp_bake.lights : NULL;
+    const int lamp_count = dyn_lights_on ? dyn_frame.count : object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP ? (int)lamp_bake.light_count : 0;
+    if (f->feet && lamps && lamp_count > 0 && dist2 < layer_range * layer_range) {
+        float c[3];
+        const float rr = object_sphere(m, pl, c);
+        int idx[SHADOW_FOOT_LAYERS + 1];
+        float inten[SHADOW_FOOT_LAYERS + 1];
+        const int n = dynlight_reach(lamps, lamp_count, &dyn_set, c, rr, (int)placement, idx, inten, SHADOW_FOOT_LAYERS + 1);   /* + the main light, which is skipped */
+        for (int i = 0; i < n && f->extra < SHADOW_FOOT_LAYERS; i++) {
+            if (dyn_lights_on && idx[i] == dyn_obj_main) continue;
+            const dynlight_frame_light_t *l = &lamps[idx[i]];
+            const float dx = l->pos[0] - c[0], dy = l->pos[1] - c[1], dz = l->pos[2] - c[2];
+            const float w = shadow_foot_layer_weight(shz_sqrtf(dx * dx + dy * dy + dz * dz), l->radius);   /* the farther the light, the fainter */
+            if (!(w > 0.0f)) continue;
+            memcpy(f->xlight[f->extra], l->pos, sizeof(f->xlight[0]));
+            f->xweight[f->extra++] = w;
+        }
     }
 }
 
@@ -11168,7 +11196,7 @@ static void draw_models(int translucent) {
         dyn_object_prepare(m, pl, placement_order[k].i);   /* its dynamic lights (OBJECT LIGHTING value 2), count 0 otherwise */
         if (!translucent && shadow_fairy && fairy_count < FAIRY_CAPTURES && m->character && !pl->corpse && !pl->vehicle && shadow_caster(m, pl) && !pl->seated &&
             !(pl->actor >= 0 && pl->actor < GP_MAX_ACTORS && actor_vehicle[pl->actor]))
-            fairy_capture(m, pl, placement_order[k].i);   /* FAIRY: the nearest characters' feet, the opaque pass order (nearest first) */
+            fairy_capture(m, pl, placement_order[k].i, dist2);   /* FAIRY: the nearest characters' feet, the opaque pass order (nearest first) */
         if (m->ta) texanim_object(m, pl, placement_order[k].i);   /* texanim.h: this object's function values for its animated shaders */
         uint32_t tris_before = frame_triangles;
         const uint32_t verts_before = frame_vertices;
@@ -13122,6 +13150,40 @@ static void shadow_colour(const objlight_lighting_t *L, int vehicle, float out[3
  * bsp/<name>.dcl): no shadows, the grid is where the light comes from. A caster draw_shadow_volumes drew as a volume gets no disc. */
 static float shd_dark;   /* VERBOSE log: the darkness (OpenCE's 1 - brightness of the shadow colour, it needs more than 0.19) of the last caster that was too dim */
 static unsigned shd_why[6];   /* VERBOSE log: shadow_prepare calls, no lighting, intensity under 0.004 (a dim room), a zero size, no floor under the ray, prepared */
+/* FAIRY's extra layers of one character (shadow.h SHADOW_FOOT_LAYERS): its further lights' cones (fairy_capture's xlight / xweight) and, under a lamp, the room's own
+ * light (a distant light: SHADOW_FOOT_LAYER_FAR), the faintest last, each kept only if its direction across the floor differs from the main cone's and every kept one's
+ * (shadow_foot_layer_distinct). v: a position (positional) or the light's travel direction. Returns the count, up to SHADOW_FOOT_LAYERS. */
+typedef struct { float v[3], w; uint8_t positional; } fairy_layer_t;
+static unsigned fairy_layers(const fairy_figure_t *f, const float room[3], fairy_layer_t out[SHADOW_FOOT_LAYERS]) {
+    fairy_layer_t cand[SHADOW_FOOT_LAYERS + 1];
+    unsigned nc = 0;
+    for (unsigned i = 0; i < f->extra; i++) {
+        memcpy(cand[nc].v, f->xlight[i], sizeof(cand[nc].v));
+        cand[nc].w = f->xweight[i];
+        cand[nc++].positional = 1;
+    }
+    if (f->lit) {   /* the main cone follows a lamp: the room's light is a layer of its own */
+        memcpy(cand[nc].v, room, sizeof(cand[nc].v));
+        cand[nc].w = shadow_foot_layer_weight(0.0f, 0.0f);
+        cand[nc++].positional = 0;
+    }
+    for (unsigned i = 1; i < nc; i++)   /* strongest first (a handful of entries) */
+        for (unsigned j = i; j > 0 && cand[j].w > cand[j - 1].w; j--) { const fairy_layer_t t = cand[j]; cand[j] = cand[j - 1]; cand[j - 1] = t; }
+    float kept[SHADOW_FOOT_LAYERS + 1][3];   /* the travel directions at the first foot: the main cone's, then each kept layer's */
+    for (int a = 0; a < 3; a++) kept[0][a] = f->lit ? f->foot[0][a] - f->light[a] : room[a];
+    unsigned nk = 1, n = 0;
+    for (unsigned i = 0; i < nc && n < SHADOW_FOOT_LAYERS; i++) {
+        float away[3];
+        for (int a = 0; a < 3; a++) away[a] = cand[i].positional ? f->foot[0][a] - cand[i].v[a] : cand[i].v[a];
+        unsigned same = 0;
+        for (unsigned k = 0; k < nk && !same; k++) same = !shadow_foot_layer_distinct(away, kept[k]);
+        if (same) continue;
+        memcpy(kept[nk++], away, sizeof(away));
+        out[n++] = cand[i];
+    }
+    return n;
+}
+
 static void draw_shadows(void) {
     uint32_t count = shadow_count;
     shadow_count = 0;
@@ -13132,6 +13194,7 @@ static void draw_shadows(void) {
         return;
     int hdr_sent = 0;   /* 1 the disc's header, 2 the box's, 3 the foot cone's */
     unsigned fairy_rank = 0;   /* FAIRY: characters so far, nearest first (the queue's order) */
+    unsigned fairy_extra_quads = 0;   /* the extra layers' cones so far (SHADOW_FOOT_LAYER_FRAME a frame) */
     for (uint32_t pass = 0; pass < 2; pass++)   /* the vehicles' boxes first (user 2026-10-23: always), so a crowd of characters cannot spend the vertex budget before them */
     for (uint32_t i = 0; i < count && verts_left > 12; i++) {
         const shadow_queue_t *q = &shadow_queue[i];
@@ -13193,6 +13256,30 @@ static void draw_shadows(void) {
                 }
                 shadow_send_quad(quad, shadow_argb(colour, intensity * fade));
                 if (ft) foggy_cones++;
+            }
+            {   /* the extra layers (user 2026-10-25): a fainter cone per further light, in that light's direction, the farther the fainter (shadow.h SHADOW_FOOT_LAYERS) */
+                const float ext = (fig_f->extra || fig_f->lit) ? shadow_foot_layer_range_fade(shz_sqrtf(q->dist2), reflection_zoom()) : 0.0f;
+                fairy_layer_t lay[SHADOW_FOOT_LAYERS];
+                const unsigned nl = ext > 0.0f ? fairy_layers(fig_f, L->shadow_dir, lay) : 0;
+                for (unsigned li = 0; li < nl; li++)
+                    for (unsigned f = 0; f < fig_f->feet && verts_left > 12 && fairy_extra_quads < SHADOW_FOOT_LAYER_FRAME; f++) {
+                        shadow_foot_t foot;
+                        for (int a = 0; a < 3; a++) {
+                            foot.foot[a] = fig_f->foot[f][a];
+                            foot.away[a] = lay[li].positional ? fig_f->foot[f][a] - lay[li].v[a] : lay[li].v[a];
+                        }
+                        foot.radius = fig_f->radius[f];
+                        float quad[4][3];
+                        const float fade = shadow_foot_quad(&foot, hint, P->hit, P->normal, quad);
+                        if (fade <= 0.0f) continue;
+                        if (hdr_sent != 3) {
+                            pvr_prim(&shadow_foot_hdr, sizeof(shadow_foot_hdr));
+                            hdr_sent = 3;
+                        }
+                        shadow_send_quad(quad, shadow_argb(colour, intensity * lay[li].w * ext * fade));
+                        fairy_extra_quads++;
+                        if (ft) foggy_cones++;
+                    }
             }
             foggy_lap(&foggy_floor_us, ft);
             continue;
@@ -25524,7 +25611,7 @@ static void gallery_shadow_capture(const model_t *m, const placement_t *pl, floa
     if (!gallery_ground_on || !shadow_cap) return;
     const float dist = shz_sqrtf(dist2) > near_z ? shz_sqrtf(dist2) : near_z;
     shadow_enqueue(0, dist2, 2.0f * focal * m->radius * pl->scale / dist);
-    if (shadow_fairy && m->character) fairy_capture(m, pl, 0);
+    if (shadow_fairy && m->character) fairy_capture(m, pl, 0, dist2);
     if (shadow_mod_cmd && shadow_volume_mode && gallery_shadow_hero(m) && shadow_hero_capture(m, pl, 0)) {
         if (shadow_mesh_mode) shadow_heroes[shadow_hero_count - 1].mesh = (int8_t)ws_capture(m, pl, 0, SHADOW_CLASS_HERO, 0.0f);   /* the viewer: no range, no hero rule, the one model is first */
         prim_mod_cmd = shadow_mesh_mode && !(WS_SELF_CAST && shadow_mesh_mode != MESH_CALIBUR) ? 0 : shadow_mod_cmd;   /* as draw_models: WORLD SERIES self-casts, CALIBUR never */   /* its own opaque parts receive the limb prisms (the game's 7b), never a WORLD SERIES mesh's volumes (draw_models) */

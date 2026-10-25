@@ -289,8 +289,8 @@ static const char *const lighting_notes[] = { "One grey sun in every room.",
 static const char *const video_shape_names[VIDEO_SHAPE_COUNT] = { "4:3", "16:10", "16:9" };
 
 /* One row of a VIDEO tab, by id (menu.h video_row_id_t): its label, its value text ("" for an action row) and the help line under the list. */
-static const char *const shadow_names[VIDEO_SHADOW_COUNT] = { "OFF", "", "", "ITALIAN", "FAIRY", "", "", "CALIBUR (LOW)",
-                                                                "", "FOGGY HILL (HIGH)", "FOGGY HILL (LOW)", "WORLD SERIES (LOW)", "WORLD SERIES (COLOUR)", "CALIBUR (HIGH)", "WORLD SERIES (HIGH)" };   /* by stored value; "" = deprecated */
+static const char *const shadow_names[VIDEO_SHADOW_COUNT] = { "OFF", "", "", "ITALIAN", "FAIRY", "", "", "",
+                                                                "", "FOGGY HILL (HIGH)", "FOGGY HILL (LOW)", "", "WORLD SERIES", "CALIBUR", "" };   /* by stored value; "" = deprecated */
 
 static void video_row_text(const menu_t *m, video_row_id_t id, const char **label, char *value, size_t cap, const char **note) {
     const video_t *v = &m->video;
@@ -355,16 +355,16 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                 static const char *const notes[VIDEO_SHADOW_COUNT] = {
                     "No shadows at all.", "", "",
                     "A plumber's no-nonsense, \"it just works\" shadow: a soft blob under the 16 nearest.",
-                    "Almost makes you want to pick up the ocarina. Every character in view up to 20 wu gets a cone under each foot, pointing away from the nearest light.",
+                    "Almost makes you want to pick up the ocarina. Every character in view up to 20 wu gets a cone under each foot, pointing away from the nearest light. Within 8 wu, more lights add fainter cones of their own.",
                     "", "",
-                    "Soul still burns. In cutscenes the heroes within 3 wu (Chief, Keyes, Johnson, speaking crew) cast a dark, hard shadow laid flat on the floor, from the feet; others get Fairy's cones. Applies on reload.",
+                    "",
                     "",
                     "In your restless dreams, you see that shade... As LOW, and in play the 4 nearest characters, enemies too, get the soft limb shade. SH4DOW-DC (c) 2026 Jilted Valkyrie",
                     "In your restless dreams, you see that shade... Soft limb shade in cutscenes; every character in view up to 20 wu stands in a foot cone like Fairy. SH4DOW-DC (c) 2026 Jilted Valkyrie",
-                    "Like you've got front-row seats to the game. In cutscenes each hero within 3 wu casts a body-shaped soft grey shadow, others get Fairy's cones. Applies on reload. Used with permission by John Brooks.",
-                    "Like you've got front-row seats to the game, in colour. As HIGH, and the shadow turns the floor soft blue-grey. Applies on reload. Used with permission by John Brooks.",
-                    "Soul still burns, and so do the engines. As LOW, and a vehicle within 5 wu of its hull casts the same dark shadow. Applies on reload.",
-                    "Like you've got front-row seats to the game, pit crew too. As LOW, and a vehicle within 5 wu of its hull casts a soft grey shadow. Applies on reload. Used with permission by John Brooks." };
+                    "",
+                    "Like you've got front-row seats to the game, in colour. In cutscenes each hero within 3 wu and each vehicle within 5 wu of its hull casts a body-shaped soft shadow that turns the floor soft blue-grey, others get Fairy's cones. Applies on reload. Used with permission by John Brooks.",
+                    "Soul still burns, and so do the engines. In cutscenes the heroes within 3 wu (Chief, Keyes, Johnson, speaking crew) and each vehicle within 5 wu of its hull cast a dark, hard shadow laid flat on the floor; others get Fairy's cones. Applies on reload.",
+                    "" };
                 const int s = video_shadow_kept[v->object_shadows < 0 ? 0 : v->object_shadows >= VIDEO_SHADOW_COUNT ? VIDEO_SHADOW_COUNT - 1 : v->object_shadows];
                 *note = notes[s];
                 snprintf(value, cap, "< %s >", names[s]);
@@ -1365,7 +1365,7 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
         case VROW_OBJECT_LIGHTING: chips_from(c, lighting, VIDEO_LIGHTING_COUNT, v->object_lighting); break;
         case VROW_ARMOUR_DETAIL: chips_from(c, off_on, 2, !!v->armour_detail); break;
         case VROW_FLASHLIGHT: chips_from(c, off_on, 2, !!v->flash_objects); break;
-        case VROW_OBJECT_SHADOWS: {   /* the nine values of the menu in video_shadow_order; nine names never fit the card, the list needs them to choose its layout */
+        case VROW_OBJECT_SHADOWS: {   /* the seven values of the menu in video_shadow_order; the names never fit the card, the list needs them to choose its layout */
             const char *names[VIDEO_SHADOW_MENU];
             const int kept = video_shadow_kept[v->object_shadows < 0 ? 0 : v->object_shadows >= VIDEO_SHADOW_COUNT ? VIDEO_SHADOW_COUNT - 1 : v->object_shadows];
             for (int i = 0; i < VIDEO_SHADOW_MENU; i++) names[i] = shadow_names[video_shadow_order[i]];
@@ -1429,7 +1429,7 @@ static void page_video(page_t *p, const menu_t *m) {
             chips = row_chips;
             for (int i = 0; i < chips.count; i++) chips.chip[i] = chips.text[i];   /* the pointers of the copy */
             c.adjustable = value[0] != 0 && !locked;
-            if (locked || row_id == VROW_OBJECT_SHADOWS) chips.count = 0;   /* no chips on the card for OBJECT SHADOWS: its two WORLD SERIES names fill a row, two rows of seven chips push the credit line out of the card (the list row still uses the names) */
+            if (locked || row_id == VROW_OBJECT_SHADOWS) chips.count = 0;   /* no chips on the card for OBJECT SHADOWS: its seven names fill rows, two rows of chips push the credit line out of the card (the list row still uses the names) */
         }
     }
     list_rows(p, items, rows, m->video_row);

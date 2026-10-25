@@ -45,9 +45,9 @@ class SettingsTextTests(unittest.TestCase):
     def test_docs_name_the_value(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
-        self.assertIn("**Calibur (low)**", readme)   # HALOCFG v31 value names, HEDGEHOG (HIGH) became CALIBUR (user 2026-10-23)
-        self.assertIn("CALIBUR (LOW) (index 7, was HEDGEHOG (HIGH) = 16 VOLUME", controls)
-        self.assertIn('"CALIBUR (LOW)"', (ROOT / "src/menu_draw.c").read_text(encoding="utf-8"))   # video_row_text, menu_draw.c
+        self.assertIn("**Calibur**", readme)   # HALOCFG v31 value names, HEDGEHOG (HIGH) became CALIBUR (user 2026-10-23); the one CALIBUR since 2026-10-25
+        self.assertIn("CALIBUR's body (index 7 until 2026-10-25, was HEDGEHOG (HIGH) = 16 VOLUME", controls)
+        self.assertIn('"CALIBUR"', (ROOT / "src/menu_draw.c").read_text(encoding="utf-8"))   # video_row_text, menu_draw.c
 
 
 if __name__ == "__main__":

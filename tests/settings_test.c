@@ -251,7 +251,7 @@ int main(void) {
            b.video.detail_distance == VIDEO_DETAIL_DISTANCE_COUNT - 1 && b.video.bump_distance == VIDEO_BUMP_DISTANCE_COUNT - 1 &&
            b.video.reflection_environment == VIDEO_WALL_COUNT - 1 && b.video.reflection_vehicles == VIDEO_REFL_LEVELS - 1 &&
            b.video.reflection_armour == VIDEO_REFL_LEVELS - 1 && b.video.reflection_distance == VIDEO_REFLECTION_DISTANCE_COUNT - 1 &&
-           b.video.object_lighting == VIDEO_LIGHTING_COUNT - 1 && b.video.object_shadows == VIDEO_SHADOW_COUNT - 1);
+           b.video.object_lighting == VIDEO_LIGHTING_COUNT - 1 && b.video.object_shadows == video_shadow_kept[VIDEO_SHADOW_COUNT - 1]);
     /* versions 6 to 8 (reflection quality OFF / BASIC / FULL, a selected target, three toggles at 310-314): a save that was a preset stays that
      * preset (its new reflection levels, lighting, shadows, distance); the old presets stored BASIC / FULL / FULL with every toggle on */
     static const unsigned char old_quality[3] = { 1, 2, 2 };
@@ -422,7 +422,7 @@ int main(void) {
     a.video.particles = 0;   /* hand-picked 16 VOLUME */
     settings_pack(&a, blob); blob[4] = 23;
     menu_init(&b);
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_VOLUME);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == video_shadow_kept[VIDEO_SHADOW_VOLUME])   /* 16 VOLUME is CALIBUR now (2026-10-25) */;
     menu_init(&a);
     a.video.object_shadows = 2; a.video.particles = 0;   /* hand-picked 8 */
     settings_pack(&a, blob); blob[4] = 23;
@@ -558,7 +558,7 @@ int main(void) {
     settings_pack(&a, blob);
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_SOFT_LIGHT);
-    /* WORLD SERIES (11, user 2026-10-22), appended the same way: it round trips on the current version and is no preset, so a Balanced save with it reads CUSTOM */
+    /* WORLD SERIES (12 since 2026-10-25; 11 until then, user 2026-10-22), appended the same way: it round trips on the current version and is no preset, so a Balanced save with it reads CUSTOM */
     a.video.object_shadows = VIDEO_SHADOW_WORLD_SERIES;
     settings_pack(&a, blob);
     menu_init(&b);
@@ -706,9 +706,9 @@ int main(void) {
     {
         static const int want[VIDEO_SHADOW_COUNT] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_CALIBUR,   /* 5 and 6, HEDGEHOG (LOW) / (MED), load as CALIBUR (user 2026-10-23); 7, HEDGEHOG (HIGH), is it */
                                                       VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH,   /* 9: FOGGY HILL (HIGH) since 2026-10-24 */
-                                                      VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES_COLOUR, VIDEO_SHADOW_CALIBUR_HIGH, VIDEO_SHADOW_WORLD_SERIES_HIGH };   /* 13 and 14 (2026-10-23, appended, no version step) load as themselves */
+                                                      VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_WORLD_SERIES };   /* 2026-10-25: 11 and 14 (WORLD SERIES (LOW) / (HIGH)) load as WORLD SERIES (12, the former COLOUR), 13 is CALIBUR (the former HIGH), no version step */
         assert(video_presets[VIDEO_PRESET_PERFORMANCE].object_shadows == VIDEO_SHADOW_FAIRY);   /* 2026-10-24 */
-        for (int old = 25; old <= 31; old++)   /* WORLD SERIES (HIGH), 12, appended after v31 without a version step: it loads as itself */
+        for (int old = 25; old <= 31; old++)   /* the values appended after v31 without a version step: each loads as video_shadow_kept says */
             for (int sh = 0; sh < VIDEO_SHADOW_COUNT; sh++) {
                 if (old < 29 && sh > VIDEO_SHADOW_SOFT) continue;   /* 9-11 did not exist yet */
                 menu_init(&a);

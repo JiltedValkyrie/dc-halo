@@ -1,7 +1,8 @@
 #include "settings.h"
 #include <string.h>
 
-#define VERSION 38   /* (2026-10-23, no version step: a save whose CLASSIC map is still exactly the old default, face buttons looking and the D-pad the action diamond, loads the swapped default; a remapped one is kept, see settings_unpack.)
+#define VERSION 38   /* (2026-10-25, no version step, bytes unchanged: the OBJECT SHADOWS menu lost CALIBUR (LOW) and the WORLD SERIES (LOW) / (HIGH) values; a saved 5, 6, 7 reads CALIBUR (13, the former CALIBUR (HIGH)) and 11, 14 read WORLD SERIES (12, the former COLOUR) through menu.c video_shadow_kept, which menu_sanitize applies on every load, so no save can hold a removed value and an older build reads the stored byte as the value it always was.)
+                      * (2026-10-23, no version step: a save whose CLASSIC map is still exactly the old default, face buttons looking and the D-pad the action diamond, loads the swapped default; a remapped one is kept, see settings_unpack.)
                       * v38 (user 2026-10-22; v36 was reserved for it, 47's Balanced took v37): AGE 0..99 (0 = OFF) in its own byte 320 (the blob grows from 320 to 321 bytes: a VMU file is 512 byte
                       * blocks, so it stays one block); it replaces v35's CHEST MOTION OFF / NORMAL / HIGH (bits 1-2 of byte 319): v35-37 OFF -> 0, NORMAL -> 30 (the default), HIGH -> 99;
                       * a v30-34 ON -> 30, OFF -> 0; older saves 30. Bits 1-2 of byte 319 are no longer written.

@@ -43,7 +43,7 @@ static const row_cost_t table[] = {
      * no cap. GPU and VRAM: none (vertex colours; the lamps' glow is baked). */
     { VROW_OBJECT_LIGHTING, 4, "docs/CAMPAIGN_PRESENTATION.md DYN_WORLD_BUDGET 1500; PERF_NOTES BSP per vertex",
       { { 0, 0, 0 }, { 1, 0, 0 }, { 3, 0, 0 }, { 4, 0, 0 } } },
-    /* OBJECT SHADOWS by stored value (13; 1, 2, 8, 9 are deprecated and never shown). The hint text of each value gives the figure: ITALIAN 1 floor ray + one small quad each
+    /* OBJECT SHADOWS by stored value (2026-10-25: the menu offers seven, OFF, ITALIAN, FAIRY, FOGGY HILL (LOW) (10) / (HIGH) (9), CALIBUR (13, the former CALIBUR (HIGH)), WORLD SERIES (12, the former COLOUR); the older names below describe the rows of the deprecated values, which load as those two). (1, 2, 5, 6, 7, 8, 11, 14 are never shown.) The hint text of each value gives the figure: ITALIAN 1 floor ray + one small quad each
      * (16 casters); FAIRY 6 characters, two quads each; CALIBUR (stored 7; 5 and 6, the old HEDGEHOG LOW / MED, load as it) "CPU: medium", 70-262 KB VRAM (cutscenes only, characters within 3 wu: the mesh walk of the one to three bodies in range, FAIRY's cones beyond); FOGGY HILL "CPU: medium", GPU 1: FAIRY's foot cones for the 6 nearest characters plus the blobs, up to 22 small quads a frame against 16 (2 KB, always uploaded); WORLD SERIES
      * (LOW) "CPU: high", 70-262 KB; WORLD SERIES (COLOUR) (12) as (LOW) with the floor's detail halved (GPU) and the vehicles' volumes; CALIBUR (HIGH) (13) and WORLD SERIES (HIGH) (14) add the vehicles' volumes to (LOW) ("CPU: high": a vehicle's far mesh walked, 24-1,000 vertices, only within 1 wu of its hull). 70-262 KB is the dearest memory of the row: 3. The modifier volumes' GPU
      * cost is not measured: -1. */

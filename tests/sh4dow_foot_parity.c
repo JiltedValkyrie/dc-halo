@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "dynlight.h"
 #include "shadow.h"
 #include "sh4dow_dc.h"
 
@@ -53,6 +54,7 @@ static void constants(void) {
     CHECK(SH4DOW_NO_FOOT == SHADOW_NO_FOOT, "no foot");
     CHECK(SH4DOW_FOOT_RANGE == SHADOW_FAIRY_RANGE, "range");
     CHECK(SH4DOW_FOOT_RANGE_FADE == SHADOW_FAIRY_FADE, "range fade");
+    CHECK(SH4DOW_FOOT_LAYERS == SHADOW_FOOT_LAYERS && SH4DOW_FOOT_LAYER_GAIN == SHADOW_FOOT_LAYER_GAIN && SH4DOW_FOOT_LAYER_FAR == SHADOW_FOOT_LAYER_FAR && SH4DOW_FOOT_LAYER_COS == SHADOW_FOOT_LAYER_COS, "extra layers (2026-10-25)");
 }
 
 static void quads(void) {
@@ -165,12 +167,62 @@ static void feet_and_range(void) {
     }
 }
 
+/* FAIRY's extra layers: the game's weight and distinct test against the library's, then dynlight_reach (the light list the game's layers come from). */
+static void layers(void) {
+    static const float up[3] = { 0.0f, 0.0f, 1.0f };
+    sh4dow_foot_params_t p;
+    unsigned i;
+
+    sh4dow_foot_params_default(&p);
+    for(i = 0; i < 20000; i++) {
+        const float reach = i % 7 == 0 ? 0.0f : frand(0.5f, 15.0f), dist = frand(0.0f, 20.0f);
+        float a[3] = { frand(-1.0f, 1.0f), frand(-1.0f, 1.0f), frand(-1.0f, 0.2f) }, b[3] = { frand(-1.0f, 1.0f), frand(-1.0f, 1.0f), frand(-1.0f, 0.2f) };
+
+        CHECK(fabsf(shadow_foot_layer_weight(dist, reach) - sh4dow_foot_layer_weight(&p, dist, reach)) <= 1e-6f, "weight %u: dist %g reach %g", i, dist, reach);
+        if(i % 5 == 0) { a[0] = a[1] = 0.0f; }                                                   /* overhead */
+        if(i % 9 == 0) { b[0] = a[0] * 1.02f; b[1] = a[1] * 1.02f; }                              /* the same way */
+        if(i % 13 == 0) { b[0] = b[1] = 0.0f; }
+        CHECK(shadow_foot_layer_distinct(a, b) == sh4dow_foot_layer_distinct(&p, a, b, up), "distinct %u: (%g %g) (%g %g)", i, a[0], a[1], b[0], b[1]);
+    }
+    CHECK(shadow_foot_layer_weight(0.0f, 10.0f) == SHADOW_FOOT_LAYER_GAIN && shadow_foot_layer_weight(10.0f, 10.0f) == 0.0f && shadow_foot_layer_weight(5.0f, 0.0f) == SHADOW_FOOT_LAYER_FAR, "weight ends");
+    CHECK(shadow_foot_layer_weight(2.0f, 10.0f) > shadow_foot_layer_weight(8.0f, 10.0f), "the farther light is fainter");
+    CHECK(shadow_foot_layer_weight(NAN, 10.0f) == 0.0f && shadow_foot_layer_weight(3.0f, INFINITY) == 0.0f, "not finite");
+    CHECK(shadow_foot_layer_range_fade(0.0f, 1.0f) == 1.0f && shadow_foot_layer_range_fade(SHADOW_FOOT_LAYER_RANGE, 1.0f) == 0.0f && shadow_foot_layer_range_fade(7.0f, 1.0f) > 0.0f &&
+          shadow_foot_layer_range_fade(SHADOW_FOOT_LAYER_RANGE + 1.0f, 2.0f) > 0.0f && shadow_foot_layer_range_fade(2.0f * SHADOW_FOOT_LAYER_RANGE, 2.0f) == 0.0f, "the layers' own range, x the zoom");
+    {   /* dynlight_reach: the brightest first, capped; the owner's own light skipped; the first two are dynlight_pick's two */
+        dynlight_set_t set;
+        dynlight_frame_t f;
+        int idx[5], pick[DYNLIGHT_PER_OBJECT], n, k;
+        float inten[5];
+        int16_t placement[2] = { 7, 8 };
+        const float c[3] = { 0.0f, 0.0f, 0.0f };
+
+        memset(&set, 0, sizeof(set));
+        memset(&f, 0, sizeof(f));
+        set.placement = placement;
+        for(k = 0; k < 7; k++) {
+            f.l[k].pos[0] = 1.0f + (float)k; f.l[k].radius = 20.0f; f.l[k].inv_r2 = 1.0f / 400.0f; f.l[k].brightness = (k == 5) ? 3.0f : 1.0f;
+            f.l[k].object = (int16_t)(k == 2 ? 1 : 0);
+            f.l[k].flags = k == 2 ? DYNLIGHT_F_DONT_LIGHT_OWN : 0;
+        }
+        f.l[6].radius = 1.0f; f.l[6].inv_r2 = 1.0f;                                               /* too small to reach */
+        f.count = 7;
+        n = dynlight_reach(f.l, f.count, &set, c, 0.5f, 8, idx, inten, 5);
+        CHECK(n == 5 && idx[0] == 5, "five brightest, the strong light first: %d, %d", n, idx[0]);                        /* light 2 is owned by placement 8 */
+        for(k = 1; k < n; k++) CHECK(inten[k - 1] >= inten[k] && idx[k] != 2 && idx[k] != 6, "sorted, own light and the unreached skipped: %d", k);
+        CHECK(dynlight_pick(&f, &set, c, 0.5f, 8, pick) == 2 && ((pick[0] == idx[0] && pick[1] == idx[1]) || (pick[0] == idx[1] && pick[1] == idx[0])), "pick's two are reach's first two");
+        CHECK(dynlight_reach(f.l, f.count, &set, c, 0.5f, 8, idx, inten, 2) == 2, "capped at max");
+        CHECK(dynlight_reach(f.l, 0, &set, c, 0.5f, 8, idx, inten, 5) == 0, "no lights");
+    }
+}
+
 int main(void) {
     constants();
     quads();
     placement();
     picture();
     feet_and_range();
+    layers();
     if(fails) {
         printf("sh4dow_foot_parity: %d FAILED\n", fails);
         return 1;
