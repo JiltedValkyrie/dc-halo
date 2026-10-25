@@ -80,6 +80,24 @@ int main(void) {
     CHECK(female >= 70 && female <= 130, "female share %u", female);
     CHECK(ob_walkin_seed(7, 3) == ob_walkin_seed(7, 3), "walk-in stable");
 
+    {   /* squad slots: the companions' fixed rows 45..47 and colours; a seeded Spartan a recruit row 30..44 in its palette colour; a marine recruit no row; the worn mask */
+        const char *names[4] = { "REEF", "KILN", "ASHLAR", "BEANS" };
+        const uint8_t sp[4] = { 0, 1, 1, 0 }, fe[4] = { 1, 0, 0, 0 };
+        ob_slot_t s[4];
+        ob_squad_slots(names, sp, fe, 4, s);
+        CHECK(s[0].body == OB_MARINE_F_LORRAINE && s[0].row == 45 && s[0].argb == OB_BLUE, "REEF slot");
+        CHECK(s[1].body == OB_SPARTAN_M && s[1].row == 46 && s[1].argb == OB_RED, "KILN slot");
+        CHECK(s[2].body == OB_SPARTAN_M && s[2].row >= OB_RECRUIT_ROW0 && s[2].row < OB_RECRUIT_ROW0 + OB_RECRUIT_COLOURS
+              && s[2].argb == ob_recruit_palette[s[2].row - OB_RECRUIT_ROW0], "ASHLAR slot %u", s[2].row);
+        CHECK(ob_bodies[s[3].body].cls == OB_CLASS_MARINE_M && s[3].row == OB_NO_CC_ROW, "BEANS slot");
+        const uint64_t m = ob_rows_mask(s, 4);
+        CHECK(m == (((uint64_t)1 << 45) | ((uint64_t)1 << 46) | ((uint64_t)1 << s[2].row)), "worn rows");
+        CHECK(ob_rows_mask(s, 2) == (((uint64_t)1 << 45) | ((uint64_t)1 << 46)), "only the match's bots");
+        const char *twins[3] = { "FLINT", "FLINT", "FLINT" };   /* one callsign three times: three different looks */
+        const uint8_t sp3[3] = { 1, 1, 1 }, fe3[3] = { 0, 0, 0 };
+        ob_squad_slots(twins, sp3, fe3, 3, s);
+        CHECK(s[0].row != s[1].row && s[1].row != s[2].row && s[0].row != s[2].row, "no twins %u %u %u", s[0].row, s[1].row, s[2].row);
+    }
     printf(fails ? "outpost_bodies_test: %d FAILED\n" : "outpost_bodies_test: ok\n", fails);
     return fails != 0;
 }

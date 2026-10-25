@@ -316,6 +316,17 @@ CC_COPIES = {}               # base bitmap tag index -> [(palette row, rgb 0..1,
 CHIEF_BOT_ROW0 = 45
 CHIEF_BOT_COLOURS = ((0.30, 0.45, 0.90), (0.75, 0.18, 0.15), (0.90, 0.90, 0.90))   # Blue, Red, White (src/firefight_allies.h ffa_argb)
 CHIEF_BOT_MAPS = ("b30", "c40", "d40", "d20")
+# OUTPOST recruits (docs/plans/OUTPOST.md 8.1; Halo: DCE DEPARTURE): a seeded Spartan's armour colour, src/outpost_bodies.h ob_recruit_palette (ARGB, the same
+# order), copies at rows RECRUIT_ROW0.. (OB_RECRUIT_ROW0 = 30 .. 44) of the same maps. The runtime counts only the rows the match's bots wear (level.c ff_cc_rows).
+RECRUIT_ROW0 = 30
+RECRUIT_ARGB = (0xff2a2a2a, 0xff8a8a8a, 0xffd8c040, 0xff3c8c3c, 0xffe08cb0, 0xff7a4aa8, 0xff40c8d0, 0xff2848a0, 0xffe08030, 0xff2c8c84, 0xff9aa880,
+                0xff6a4a30, 0xffc8b088, 0xff702030, 0xffe8907a)
+RECRUIT_COLOURS = tuple(((a >> 16 & 255) / 255.0, (a >> 8 & 255) / 255.0, (a & 255) / 255.0) for a in RECRUIT_ARGB)
+
+
+def bot_copy_colours():
+    """[(copy row, rgb)] of every bot colour: the companions' three, then the recruit palette."""
+    return [(CHIEF_BOT_ROW0 + k, c) for k, c in enumerate(CHIEF_BOT_COLOURS)] + [(RECRUIT_ROW0 + k, c) for k, c in enumerate(RECRUIT_COLOURS)]
 
 
 def hsv_midpoint(lower, upper):
@@ -374,13 +385,13 @@ def cc_copy_table(m):
                     out[base].append(row)
     if MAP_ID in CHIEF_BOT_MAPS:   # the Chief bots' colours
         used = max((row[0] for rows in out.values() for row in rows), default=-1)
-        if used >= CHIEF_BOT_ROW0:
-            raise ValueError(f"the weapons.bin palette reaches row {used}: the Chief bots' copy rows start at {CHIEF_BOT_ROW0}")
+        if used >= RECRUIT_ROW0:
+            raise ValueError(f"the weapons.bin palette reaches row {used}: the bots' copy rows start at {RECRUIT_ROW0}")
         for base, (mask, _) in tint_table(m).items():
             if "\\fp\\" in m.tags[base].path:   # the first person hands are never a bot's
                 continue
-            for k, colour in enumerate(CHIEF_BOT_COLOURS):
-                out.setdefault(base, []).append((CHIEF_BOT_ROW0 + k, colour, mask, True))
+            for row, colour in bot_copy_colours():
+                out.setdefault(base, []).append((row, colour, mask, True))
     return out
 
 
