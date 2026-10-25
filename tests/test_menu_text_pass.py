@@ -1,0 +1,65 @@
+"""The menu text pass (user 2026-10-24, via the lead): the VIDEO notes, the README Video settings and docs/CONTROLS.md say only what an option DOES, in numbers a player can match.
+No RAM / VRAM / video memory / texture memory, no explanation of what the CPU or the GPU does or costs: the three pips on the card (src/video_costs.c) are the cost information.
+The removed wording and the engineering facts are in docs/PERF_NOTES.md "Video menu text pass". FOGGY HILL's note and README row carry 'SH4DOW-DC (c) 2026 Jilted Valkyrie'.
+Run: python tests/test_menu_text_pass.py"""
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+FORBIDDEN = re.compile(r"(?i)\bvram\b|video memory|texture memory|\bram\b|\bmemory\b|\bcpu\b|\bgpu\b|graphics chip|\bcosts?\b|\bcheap(?:er|est)\b|\bexpensive\b")
+CREDIT = "SH4DOW-DC (c) 2026 Jilted Valkyrie"
+
+
+def read(path):
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+def strip_comments(text):
+    return re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+
+
+class MenuText(unittest.TestCase):
+    def test_the_video_notes_say_what_the_option_does(self):
+        draw = read("src/menu_draw.c")
+        region = draw[draw.index("static const char *const levels[]"):draw.index("/* ---- pages */")]
+        found = FORBIDDEN.findall(strip_comments(region))
+        self.assertEqual(found, [], "cost or memory wording in video_row_text")
+        # the note of the wide-test page too
+        wide = draw[draw.index("May blank the screen."):][:120]
+        self.assertFalse(FORBIDDEN.search(wide), wide)
+
+    def test_readme_video_settings(self):
+        readme = read("README.md")
+        section = readme[readme.index("## Video settings"):readme.index("## DREAMCAST MAGIC")]
+        legend_start = section.index("### Cost pips on the card")
+        legend_end = section.index("### Every row, by tab")
+        text = section[:legend_start] + section[legend_end:]
+        self.assertEqual(FORBIDDEN.findall(text), [], "cost or memory wording in README Video settings")
+        legend = section[legend_start:legend_end]
+        self.assertIn("**CPU**, **GPU** and **VRAM**", legend)   # the pips' own legend stays
+
+    def test_controls_video_settings(self):
+        controls = read("docs/CONTROLS.md")
+        section = controls[controls.index("## Video settings (main menu > VIDEO)"):]
+        section = section[:section.index("\n# ")] if "\n# " in section else section
+        lines = [l for l in section.splitlines() if "pips" not in l.lower() and "VERBOSE GPU row" not in l]
+        self.assertEqual(FORBIDDEN.findall("\n".join(lines)), [], "cost or memory wording in CONTROLS.md Video settings")
+
+    def test_the_old_wording_is_kept(self):
+        perf = read("docs/PERF_NOTES.md")
+        self.assertIn("## Video menu text pass (2026-10-24)", perf)
+        self.assertIn("1379 KB", perf)   # an engineering fact that left CONTROLS.md
+
+    def test_foggy_hill_credit(self):
+        draw = read("src/menu_draw.c")
+        self.assertEqual(draw.count(CREDIT), 1)
+        i = draw.index(CREDIT)
+        self.assertIn("Soft limb shade in cutscenes", draw[i - 300:i])   # it is FOGGY HILL's note
+        row = next(line for line in read("README.md").splitlines() if line.startswith("| Object shadows | off,"))
+        self.assertIn(CREDIT, row)
+        self.assertNotIn("Itagaki", read("README.md"))
+
+
+if __name__ == "__main__":
+    unittest.main()

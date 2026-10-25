@@ -2382,3 +2382,75 @@ Full a10 rebuild also exposed build_a10.run treating every non-flag argument as 
 ## Flood soft groups, F2: the combat forms, random per actor (2026-10-24, 40; code, boot pending)
 
 The F1 spring, channel and slots unchanged; the combat forms (human, Elite) get the growth-colour x protrusion mask (docs/ASSETS.md). Her rule: each combat form actor rolls the motion ON for about 70% of them and a strength 0.6 .. 1.4 x the F1 tuning (`body_motion.h body_soft_pick`, a lowbias32 hash of the seed, no rand(), no state). Seed (`level.c soft_pick_of`): the actor's campaign spawn row (`gameplay.actors[pl->actor].id`, the same after a save reload; a firefight reuses rows, so a row keeps its roll) x 0x9E3779B1 ^ the model tag; a placement that is no actor (a cutscene row) its placement index + 0x10000. An actor that rolled off takes no slot (the schedule skips it), so the four shared slots go to moving Flood. Caps unchanged: 4 slots, 8 wu, 7 .. 8 wu fade, 3 groups. Host: 20,000 seeds roll 69.5% on, strength 0.600 .. 1.400, neighbours differ. Boot: a combat Flood crowd within 8 wu in c20 / d20: some lumps wobble a little after steps and hits, some not at all, each by its own amount; the head, arms, legs, antennas and spikes never move; the same actors after reloading the checkpoint behave the same.
+
+## Video menu text pass (2026-10-24): cost and memory wording moved out of the player text
+
+Her rule (via the lead): the VIDEO notes (src/menu_draw.c video_row_text), the README Video settings tables, docs/CONTROLS.md and the other menu text say only what an option DOES, in numbers a player can match; they no longer mention RAM, VRAM, video memory or texture memory and no longer explain what the CPU or the GPU does or costs. The three pips on the card (CPU, GPU, VRAM; src/video_costs.c, README "Cost pips on the card") are the cost information. Nothing was lost: the engineering facts and the removed wording are kept here.
+
+Engineering facts removed from docs/CONTROLS.md Video settings:
+
+- Texture RAM after init (KOS pvr_allocate_buffers, the level set-up with OPB 32 / 32): 640x480 1832 KB, 768x480 1379 KB (-453 KB); 640x480 with 2X anti-aliasing is 768 KB.
+- The VRAM guards read the live pool (pvr_mem_available: the HUD sprite reserve, fit_room, the card and colour-copy margins, the weapon slack), so at 768x480 they run against the smaller one.
+- Frame rate, before the row existed: the loop had no cap: KOS flips a finished render at a vblank and cannot start the next render until the flip (pvr_irq.c pvr_render_lists / pvr_vblank_handler), so it ran as fast as the CPU allowed, at most 60, quantised to 60 / 30 / 20 / 15.
+- Object detail: one model per character in memory (level.c model_row; every level_view).
+- Pillar of Autumn hull lightmap layer (src/lmlayer.h): 167 KB VRAM in that BSP only.
+- Cutscene-only 512 px base maps (src/hero512.h, level.c hero512_*): the entry is about 89 KB with mips; resident only with 32 KB (a baked cutscene) or 192 KB (an in-level cutscene) of video memory left over.
+- Anti-aliasing 2X: about 2x PVR fill time, no CPU, no texture memory; the OPB bins drop to 16 / 16 to keep their VRAM size.
+- Resolution 320x240: cheaper fill and tile work, a softer, chunkier HUD, about 1 MB more VRAM.
+- Bump map: OFF skips bump uploads and releases their VRAM on resume.
+- Wall reflections BASIC / MEDIUM: a Dreamcast fake for VRAM and CPU (src/matcap.h): the chrome picture is 8 KB VRAM made at first use, the colour comes from a 32 px RAM copy of the map. Vehicle BASIC: no sphere map VRAM.
+- Foggy Hill cutscene limb shade: a Dreamcast CPU budget, per vertex CPU, no modifier list, no VRAM; the cone texture is 2 KB VRAM (also under Fairy: no VRAM beyond the modifier list).
+- Vehicle boxes: a box is one quad, 4 vertices, so 8 vehicles cost at most 32 of the translucent list's vertices.
+- CALIBUR and WORLD SERIES open the modifier list, which costs VRAM (70 / 131 / 262 KB, level.c level_pvr_start) and applies on the next level load.
+- Distance fog costs nothing (atmofog.h, the PVR fog table).
+
+Fragments removed from the README Video settings section (verbatim, in document order; the figures behind the pips in src/video_costs.c still stand):
+
+- ("Off at 768x480: the wider picture needs the VRAM 2X takes.")
+- 768x480 costs about **a quarter of the texture memory**: the pool for textures is **1379 KB** instead of 1832 KB (453 KB less), so a map is loaded with the Performance texture cap (128 px actors and landscape), and a map that still does not fit goes back to 640x480 for that level with a note on the loading screen.
+- From the main menu with no game in memory every resolution change works as before.
+- Every row climbs from its cheapest value at Performance to its most expensive at Xtreme (HALOCFG v27), except Balanced, which is the user's own
+- (CPU per vertex, extra passes, video memory)
+- Each value's in-game hint says what it costs.
+- (Halo's own 7 light map pages over the hull: lit panels and sharp shadow edges; up to 18,000 more vertices a frame, 167 KB of video memory in that scene only)
+- (16 soft blobs leaning from the light, the 6 nearest characters on Fairy's foot cones instead of a blob; in cutscenes up to 14 limbs of each character within 5 wu shade its own body softly along the room's light, no video memory)
+- (Halo's own LOD names; cost: CPU per model vertex, low least)
+- (a second see-through layer over her, about 1700 / 2500 more triangles drawn and 7.5 KB of texture memory while she is on screen)
+- (a second pass over the hull, up to 18,000 vertices a frame, 167 KB of video memory in that scene only)
+- In cutscenes at Balanced and up the Master Chief's armour map and Cortana's body map are drawn from a 512x512 version (the original Xbox size, compressed to about 89 KB each with its mip chain) while the camera is within 1 wu of the character's surface; it is loaded when the cutscene loads, put into video memory as the camera comes in, and let go again after 20 frames beyond 1.5 wu, and only if at least 32 KB (192 KB in a cutscene inside a level) of video memory stays free; if it does not fit, or in Performance, he keeps the usual map.
+- (cost: CPU per live sprite and emitter)
+- (the graphics chip measured 6-14% busy)
+- (HALOCFG v25: the cheapest value)
+- Costs about 2x the graphics chip's drawing time, no CPU and no texture memory; the game is CPU limited, so the frame rate should not drop (not yet measured with 2X on).
+- Cost: one more pass over that water, within the 8000 vertex detail budget.
+- OFF skips bump uploads and releases their VRAM on resume.
+- Cost: one more pass over each wall in range and its small maps in video memory.
+- (its card, about 87 KB of video memory per ship type, turning to match its heading, pitch and bank)
+- (the Dreamcast has no vertex shader, so every vertex is CPU work; about 2-3 us each)
+- Fewer objects means fewer model vertices for the CPU.
+- (in that order, cheapest first)
+- (8 KB of video memory for every surface)
+- (some CPU)
+- (more CPU)
+- (most CPU, plus the maps in video memory)
+- (past it a pane keeps only its tint; OpenCE has no such limit, the Dreamcast needs it: shine at every range cost frames)
+- GLASS ONLY (the Balanced preset): the chrome picture on every glass, nothing on the walls: glass looks far better for little CPU (at most 3000 glass vertices a frame).
+- (CPU)
+- Cost: farther reaches more vertices. |
+- (little CPU, no video memory; shares a 4000 vertex chrome allowance with enemy armour, ahead of them)
+- (more CPU and video memory)
+- Cost: CPU per visor and armour vertex, more at each step. |
+- (the most CPU: about 2 us per lit wall vertex)
+- (a little cheaper per model vertex)
+- (cheapest first; the last five reserve video memory)
+- CPU: one floor ray each; graphics chip: one small quad each.
+- CPU: one floor ray per character (the feet use the same floor); graphics chip: two small quads per character; 2 KB of video memory for the cone picture.
+- CPU only (per character vertex only the columns above it are checked, at most 14; "soft" ms in DEBUG INFO VERBOSE, tubes and ms in DEBUG INFO FOGGY), no video memory, no level reload.
+- 250 to 560 hardware shadow triangles for a body; its extra CPU shows as "mesh" ms on the DEBUG INFO VERBOSE GPU row.
+- The cost is real: the floor and the heroes then send 64-byte vertices to the graphics chip instead of 32, so the 30,000-vertex list budget holds only about 15,000 floor vertices (far floor detail drops out sooner in big rooms) while this value is on.
+- DEBUG INFO VERBOSE shows the count as "m2" on the GPU row.
+- Calibur and World Series reserve video memory (about 70 KB at 320x240, 131 KB at 640x480, 262 KB at 640x480 with anti-aliasing 2X) and apply on the next level load.
+- (about 43 KB of video memory)
+- One 128x128 texture, shared by the armour and the hands and loaded with them; costs a second pass over the Chief: up to 4000 more vertices a frame of its own (the scenery and wall detail keep theirs) and the CPU to transform the hands (1300-1618 triangles) or the Chief (653-1767 triangles) again.
+- Distance fog is always on and costs nothing (the Dreamcast fog table): each map uses its sky's fog.
+- (user 2026-10-23: it cost frame time and looked bad there)
