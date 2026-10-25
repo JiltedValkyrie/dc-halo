@@ -5,6 +5,8 @@
 - Hold direction: repeat after 400 ms, then every 140 ms.
 - Settings left/right: adjust music volume, toggle options, or cycle debug info.
 - Settings GOD MODE: grants pistol and rifle with replenished ammo, full shields, and invulnerability in local campaign. Session-only; unavailable to any future multiplayer mode.
+- DEBUG INFO VERBOSE (the perf overlay, [PROFILING.md](PROFILING.md) "VERBOSE perf overlay"): in a level or a cutscene, HOLD L + R (both triggers past 25 %), then press X for the next view (Frame, Pie, Memory, Report) or Y to freeze / resume the numbers. While L + R are held the game gets no input (fire and zoom included), so the chord changes nothing in play; let go and the game is yours again. Nothing is bound to it, it only reads the pad while DEBUG INFO is VERBOSE.
+- DEBUG INFO VERBOSE (the perf overlay, [PROFILING.md](PROFILING.md) "VERBOSE perf overlay"): in a level or a cutscene, HOLD L + R (both triggers past 25 %), then press X for the next view (Frame, Pie, Memory, Report) or Y to freeze / resume the numbers. While L + R are held the game gets no input (fire and zoom included), so the chord changes nothing in play; let go and the game is yours again. Nothing is bound to it, it only reads the pad while DEBUG INFO is VERBOSE.
 - Settings VMU SCREENS: what each controller VMU LCD shows in a level (FPS, HALO LOGO, TRIS / VERTS, POSITION, FRAME TIME), one screen per VMU, VMU 1 = port A ([PROFILING.md](PROFILING.md)).
 - A/START: toggle the selected setting or restore defaults.
 - B: back. Credits/guide: A/START returns.

@@ -3,6 +3,13 @@
 Running log for [plans/PERF_PLAN.md](plans/PERF_PLAN.md). One entry per boot or decision: what landed, what the user reported, what moved,
 what did not. Numbers are the user's Demul/hardware reports; the agent never boots the emulator.
 
+## VERBOSE perf overlay (2026-10-25)
+
+DEBUG INFO VERBOSE is now a profiler panel (Frame / Pie / Memory / Report), see [PROFILING.md](PROFILING.md) "VERBOSE perf overlay". Diagnostic only: the OpenCE rule does not apply (no gameplay,
+OpenCE has no equivalent; `render_debug.c` only prints the camera). New frame_profile jobs: Input, Shadow (was FX), Vblank (was Other), Overlay (excluded). The existing rows (FRAME busy, FIREFIGHT
+frame line, hitch log) keep their meaning: busy is still frame minus PVR wait, the Vblank bucket is a split of what was Other. Nothing booted; the cost with the overlay off is an estimate (about
+a dozen timer reads a frame), the cost with it on is what the panel's "overlay N ms" note will say on the first boot: read it, and compare FPS with DEBUG INFO SIMPLE.
+
 ## Cutscene crew fidelity (2026-10-23)
 
 - Confirmed OpenCE behavior: `OpenCE/source/render/render_objects.c:object_get_level_of_detail_pixels` gives a cinematic `object_movie_star` `REAL_MAX`; `OpenCE/source/models/models.c:render_model` then selects geometry by its `detail_cutoff_pixels` ladder.

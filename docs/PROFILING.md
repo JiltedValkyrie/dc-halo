@@ -65,6 +65,31 @@ simulation unchanged. SH4ZAM `SHZ_RAD_TO_DEG` and `shz_fmodf` handle yaw convers
 Check a10a, a10f and a10g at spawn, in a long corridor, and in the biggest room.
 Emulator host CPU usage is not Dreamcast CPU load; compare on hardware when possible.
 
+## VERBOSE perf overlay (2026-10-25): the new VERBOSE
+
+DEBUG INFO VERBOSE opens on a profiler panel instead of the long text rows (shape taken from the in-game profiler of a Dreamcast game developer, cypressru: a phase table, share of frame bars,
+a frame time graph, tabs). Diagnostic only, no gameplay change: it reads `frame_profile.h`'s exclusive buckets and `perf_window.h`'s rolling windows. Code: `level.c perf_*` (data and drawing),
+`src/perf_window.h` (rings, percentiles, budget classes), `src/perf_layout.h` (regions and the phase table); host test `tests/perf_window_test.c`.
+
+- Views (tab strip along the bottom): **Frame** (default), **Pie**, **Memory**, **Report**. Hold L + R, press X for the next, Y to freeze or resume the numbers (the windows stop and the text stops
+  being rebuilt, FROZEN shows in the FPS line). While L + R are held the gameplay loop drops the frame's input. There is no Functions, Hotspots or Experiments view: the port has no sampling profiler
+  or experiment switches to feed them, and a tab with no data would be invented.
+- **Frame**: FPS and frame ms, p95 / max / min over the last 120 frames; the long window (480 to 600 frames, five blocks of 120: the oldest block is dropped whole, the line says how many frames it
+  holds); a row per phase with avg over 120, avg over the long window, p95, max (coloured from 33 ms) and a share of frame bar (share = avg 120 over the frame's avg 120); the Frame row; "overlay N ms
+  (excluded)"; a graph of the last 240 frames (2 px a frame, newest right) with guides at 16.7 / 33.3 / 66.7 ms (60, 30, 15 fps), bars green / yellow / orange / red by the budget they fit.
+- Phases (ours, each sums frame_profile jobs, exclusive so the rows add up to the frame): Audio, Input (controls_dc_poll + controls_eval), AI + gameplay (ai_frame, gameplay_update, carrier burst),
+  Script + actors (campaign / firefight / cinematic scripts, populate and sync of actors), Collision + physics (player move, devices, vehicles, actor settle), Animation + skin (every pose_*,
+  viewmodel_update), Texture upload, Pre-draw (cull) (set_camera, compute_visibility, chunk order: everything in render_world before the first wait), World draw (BSP: the chunk loop of draw_list),
+  Detail passes (lightmap layer, scenery and BSP detail, reflections, self illumination, planar fog), Model draw (first person rig, draw_models opaque and translucent), Particles + FX (fx_update,
+  draw_fx, projectiles, decals, weapon effects, attachments), Shadows (draw_shadows, draw_shadow_volumes: were inside FX), HUD / UI build (hud_game and the frame's HUD calls), PVR submit
+  (pvr_scene_begin / finish), PVR wait (pvr_wait_ready and the list begin waits), Vblank wait (frame_pace_wait: the idle out to the FRAME RATE cap; before 2026-10-25 it sat in Other), Update (rest)
+  and Other (what no job claims). The overlay's own build and draw is the FP_OVERLAY bucket, left out of all of them.
+- The overlay's cost: CPU only, measured (the note), about 100 text calls and 300 rects, text rebuilt twice a second with integer formatting. Its PVR render cost (a translucent panel over the
+  screen, about 1000 quads) is NOT in the note: it lands in the GPU row. With the overlay off the only cost is the extra timer reads of the new jobs (about a dozen a frame, a few microseconds).
+- **Memory** shows RAM / texture pool / TA vertex buffer / AICA used, free and peak, and the TEX rows. LOADRAM, STUCK and GRENADE LOST stay serial log lines. **Report** is the old VERBOSE
+  rows, unchanged (FRAME, DRAW, TRACE, COLL, CULL, SIM with MOVE bip|old, FXSPLIT, MODSPLIT, PARTS, HUDSPLIT, CHARS, SKY, POS, SCRIPT, ACTORS, CARDS, VEHICLES, TEX / VRAM, VIS, HOT, POSE, audio
+  rows, WATER, TYRE; in cutscenes SYNC, CAM, NEAR, CARDS), with the new Input / Shadow / Vblank buckets added to the ms rows.
+
 ## Deferred investigation: quiet scene CPU reading (2026-10-14)
 
 User screenshot: little visible activity, CPU~ 100%, GPU 14%, RAM 62%, VRAM 81%,
