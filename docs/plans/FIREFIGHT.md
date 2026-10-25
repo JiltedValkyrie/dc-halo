@@ -27,6 +27,38 @@ it keeps the stance idles, seat, damage and cryo clips and NOT the move clips, s
 `--body-trim-safe` (locomotion on) or `--no-body-trim`; that also feeds the campaign on that map (its RAM floor: the lean graph is 349 KB on d40, the whole one about 778 KB), so the choice is
 the lead's. The code takes the move clip the moment the graph has it. The sniper's zoom overlay is off in third person (`chase_view_on` disables it). Boot pending.
 
+## TERMINUS (the second arena; pieces T1 to T4)
+
+`ff_arenas[]` in `firefight.h` is the one table of an arena: barrier radius, weapon ring and spawn circle radii, the prop mix (crate / pillar / wall thresholds), prop tint, floor / rim / barrier tints,
+`gravity_scale` and `mayhem`. PURGATORY is row 0 (everything as before); TERMINUS row 1: R 14, ring 4, spawn 11 (the same share of distance from the player), mix 55 / 120 / 200 (more pillars and walls),
+tint 0.55, floor slate 0.22 / 0.26 / 0.34 to near black, barrier 1.0 / 0.35 / 0.45. `ff_world_t.arena` points at the row (NULL reads as PURGATORY, so a zeroed world and the old tests are unchanged). The menu's
+ARENA row (`menu_t.ff_arena`) and `level_firefight(..., side, arena, record)` carry it; the high score entry keeps it in the high nibble of `side` (FFR1 and its 28 bytes do not change; old entries read PURGATORY).
+Same cost as PURGATORY: 72 floor + 32 barrier triangles, at most 24 props. T3 wave 10 MAYHEM and T4 the music follow (plan c5_terminus_plan.md). DEPARTURE, not OpenCE.
+
+### Half gravity (T2)
+OpenCE has ONE gravity, `global_gravity = 0.0035651792` wu/tick^2 (`physics/physics.c:287`), read by the biped mover and `bipeds.c:1752`, items (`items.c:627`), projectiles times the tag's `air_gravity_scale` (`projectiles.c:875, 1863, 1911`),
+point physics for particles (`point_physics.c:162`) and vehicles times `gravity_scale` (`physics.c:784, 1680`); nothing changes it at run time. The port keeps the constant as the default of five file-static scales (1.0) and an
+arena sets them all from `ff_arena_t.gravity_scale` (`firefight_gravity` in level.c, back to 1.0 on the way out): `bipmove_set_gravity_scale` (`BIPMOVE_G`, the mover for the player and every actor, jump, fall and landing),
+`gameplay_set_gravity_scale` (`grav_per_tick2` of projectiles and grenades, three places), `fx_set_gravity_scale` (the particle integrator: casings, sparks, debris, dust), `vehicle_set_gravity_scale` (`VEHICLE_G`: weight, the
+suspension spring and a wreck's fall together), and the fallback mover's 3.2 in `level.c`. Tests: `bipmove_test.c` (a 0.8 wu fall lands sqrt(2) times later and slower at 0.5, 1.0 again gives the old tick; a bad scale reads 1.0),
+`fx_test.c` (a particle gains half the fall speed), every other host test unchanged at the default. A jump of 1.4 wu/s peaks at v^2/2g: 0.31 wu at g 3.2, 0.61 wu at 1.6, in the air 0.87 s against 1.75 s.
+
+### Wave 10 MAYHEM (T3; `firefight_waves.h`, level.c `firefight_spawn` / `firefight_mayhem_shape`)
+`ff_arena_t.mayhem` (TERMINUS) turns every wave from 10 on into MAYHEM (`ff_dir_is_mayhem`): `FF_MAYHEM_EXTRA_UNITS` 12 more units (36 -> 48), the spawn interval x `FF_MAYHEM_INTERVAL_K` 0.5, bursts of `FF_MAYHEM_BURST` 3, the live cap
+`FF_MAYHEM_LIVE_CAP` 16 (ONE constant; 12 in every other wave and in PURGATORY). Each order carries a wish from a hash (`ff_mayhem_wish`: 22 % giant, 15 % carrier, 20 % big, 20 % small, 23 % ordinary). level.c makes it real within caps:
+a GIANT is the side's weakest unit (an infection form on the Flood, a minor grunt on the Covenant) at placement scale 5.0 (infection) or 2.4, hit pill and autoaim width x the same, health and maximum x4, walking at 0.35 of its kind's speed
+(`gameplay_set_speed_scale`: a per-slot table in gameplay.c, no change to `gameplay_actor_t` or the saves); at most `FF_GIANTS_MAX` 4 alive. A CARRIER wish takes the Flood carrier row (`FF_CARRIERS_MAX` 4 alive; none on the Covenant), BIG
+is x1.3 and SMALL x0.7 (health with size). A wish over its cap is an ordinary unit. The placement scale is drawn by `sync_actor_models` (and the corpse keeps it); the posed body hit test follows the placement's matrix. The callout MAYHEM! and the
+HUD line "WAVE 10  MAYHEM" mark it; scoring is unchanged. Host test: wave 10 makes 48 units in 6 s against 36 in 13.6 s in PURGATORY, a player who kills nothing reaches 16 alive and never more, the earlier waves keep 12.
+Cost (estimate, nothing measured): at most 16 actors (the campaign runs up to 32 resident), at most 4 giants (one placement each, about the triangle count of an infection form x1; scale costs fill rate, not triangles) and 4 carriers (24 runtime rows for their forms,
+the campaign rule); no new VRAM; the actor AI/physics cost grows by 4 of 16 live units over PURGATORY's 12. KNOWN LIMITS: a giant's walk clip plays at the normal rate while it moves at 0.35 (it skates), its footstep sounds and shadow follow the
+placement scale unchecked, and the mover still uses the kind's pill (a giant can clip into a prop by its extra size). Boot-check all of these.
+
+### Music (T4; `firefight_music` in level.c, table in `discography.h`)
+`discog_arena_track(arena, wave)` -> `discog_campaign_tag(track)`: PURGATORY Svet Sinteze for every wave, TERMINUS AnniH8tion waves 1-9 and No God Amongst Men from wave 10 (endless keeps it). Played with `dialogue_music_start` (the campaign music path: AICA ADPCM loops of the host
+map's music pak with the fixed tags 0xDC00000x; the title stream of `audio.c` cannot coexist with it). A change is `dialogue_music_stop` then `dialogue_music_start` at `FF_EV_WAVE_START` (a cut: that path has no fade) and only when the wanted song changes. A pak without the arena copies
+(`DIALOGUE_MISSING`) falls back to the host map's own looping music, or silence; the serial line `FIREFIGHT music: wave N, wanted tag ..., the arena copy | the host map's loop | silence` says which. Boot-check with the discs that carry 83's loops.
+
 ## Piece B: the waves (`src/firefight_waves.h`, host tested by `tests/firefight_waves_test.c`)
 
 - **Director**: a pure state machine (`ff_dir_step`): told the frame's seconds, how many enemies live and where the player stands, it answers with spawn orders (roster entry,

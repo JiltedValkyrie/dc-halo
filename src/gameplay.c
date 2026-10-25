@@ -4,6 +4,8 @@
 #define AI_FIRE_IMPLEMENTATION   /* src/ai_fire.h: the burst state machine is compiled into this file */
 #include <sh4zam/shz_sh4zam.h>
 #include "gameplay.h"
+
+static float actor_speed_scale[GP_MAX_ACTORS];   /* per actor slot (gameplay_set_speed_scale); 0 reads as 1: a zeroed table is the old behaviour */
 #include "collision.h"
 #include "perf_counters.h"
 
@@ -291,6 +293,7 @@ int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
     if (slot < 0 || (record < 0 && free_record < 0 && g->persistent_count >= g->persistent_cap)) return GP_SPAWN_FULL;
     gameplay_actor_t *a = &g->actors[slot];
     memset(a, 0, sizeof(*a));
+    actor_speed_scale[slot] = 0.0f;   /* a fresh unit walks at its kind's speed */
     a->occupied = 1; a->id = id; a->encounter = encounter; a->model_tag = model_tag;
     a->variant_tag = GP_INVALID_ID; a->kind = kind; a->faction = faction;
     a->target = -2; a->yaw = yaw; a->radius = 0.18f; a->height = 0.60f;
@@ -696,6 +699,9 @@ static gameplay_body_test_fn body_test_fn;
 static uint32_t body_test_tick;
 static unsigned body_tests_now, body_capped_now, body_tests_last, body_capped_last;
 void gameplay_set_body_test(gameplay_body_test_fn fn) { body_test_fn = fn; }
+void gameplay_set_speed_scale(int slot, float scale) { if (slot >= 0 && slot < GP_MAX_ACTORS) actor_speed_scale[slot] = scale > 0.05f && scale < 8.0f ? scale : 0.0f; }
+static float gravity_scale = 1.0f;
+void gameplay_set_gravity_scale(float scale) { gravity_scale = scale > 0.0f && scale < 16.0f ? scale : 1.0f; }
 void gameplay_body_test_stats(unsigned *tested, unsigned *capped) { *tested = body_tests_last; *capped = body_capped_last; }
 #define GP_BODY_RAY_BACK 0.25f
 static int body_test(const gameplay_t *g, int slot, const gameplay_actor_t *a, const wpn_body_t *bt, const dmg_t *d, const gameplay_world_t *world) {
@@ -1535,6 +1541,8 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
     if (d2 < 0.0025f) { a->blocked = 0; face_target(a); return; }
     const kind_def_t *kd = kind_def(a->kind);
     float speed = kd ? kd->speed : a->kind == GP_HUNTER ? 0.55f : a->kind == GP_GRUNT ? 0.75f : 1.0f;
+    const int own_slot = (int)(a - g->actors);
+    if (own_slot >= 0 && own_slot < GP_MAX_ACTORS && actor_speed_scale[own_slot] > 0.0f) speed *= actor_speed_scale[own_slot];
     float step = speed * (GP_STEP * GP_MOVE_GROUPS);
     float inv = shz_inv_sqrtf(d2);
     if (step * step > d2) step = d2 * inv;
@@ -3001,8 +3009,8 @@ __attribute__((noinline)) static void plan_step(gameplay_t *g, gameplay_projecti
             new_v = shz_vec3_scale(new_v, d->vf / speed * 0.99f);
         }
     }
-    new_v.z -= d->grav_per_tick2 * t;
-    average_v.z -= d->grav_per_tick2 * t * 0.5f;
+    new_v.z -= d->grav_per_tick2 * gravity_scale * t;
+    average_v.z -= d->grav_per_tick2 * gravity_scale * t * 0.5f;
     float distance_fraction = 1.0f;
     if (d->max_range != 0.0f && average_speed * t + p->odometer > d->max_range) {
         distance_fraction = average_speed != 0.0f ? (d->max_range - p->odometer) / (average_speed * t) : 0.0f;
@@ -3125,7 +3133,7 @@ __attribute__((noinline)) static void update_projectile(gameplay_t *g, gameplay_
         }
         float used = (seg > 1.0e-9f ? hit.dist / seg : 0.0f) * t, left = t - used;
         remaining -= used;
-        step.new_v[2] += d->grav_per_tick2 * left;   /* :925 give back the gravity and the deceleration of the unused part of the tick */
+        step.new_v[2] += d->grav_per_tick2 * gravity_scale * left;   /* :925 give back the gravity and the deceleration of the unused part of the tick */
         if (step.final_speed != 0.0f) {
             float restored = left * d->decel + step.final_speed;
             if (restored > step.speed) restored = step.speed;

@@ -56,6 +56,7 @@ typedef struct {
 #define GALLERY_MODE 1
 /* FIREFIGHT (src/firefight.h, level.c level_firefight): the wave mode of the main menu, after DREAMCAST MAGIC. A Halo: DCE DEPARTURE, not OpenCE. Kill switch: 0 hides the row. */
 #define FIREFIGHT_MODE 1
+#define MENU_FF_ARENAS 2   /* firefight.h FF_ARENAS (level.c asserts it) */
 #define MENU_FF_SIDES 2   /* firefight_waves.h FF_SIDES (level.c asserts it) */
 /* DISCOGRAPHY (src/discography.h, discog_player.h; main.c discog_host): the music player of the main menu, after FIREFIGHT. A Halo: DCE DEPARTURE, not OpenCE. Kill switch: 0 hides the row. */
 #define DISCOGRAPHY_MODE 1
@@ -263,7 +264,7 @@ typedef struct {
     int scheme_row;            /* PAGE_SCHEME_ASK: the highlighted scheme (CONTROLS_SCHEMES rows), session only */
     int scheme_warn_choice;    /* PAGE_SCHEME_WARN: 0 KEEP DUAL STICK, 1 CHOOSE ANOTHER, session only */
     int music_enabled, music_volume, effects_enabled;
-    int ff_side, ff_row;       /* PAGE_FIREFIGHT: the side the waves are made of (firefight_waves.h FF_SIDE_*: 0 FLOOD, 1 COVENANT), and the row (0 FIGHT, 1 START); session only */
+    int ff_side, ff_row, ff_arena;   /* PAGE_FIREFIGHT: the side the waves are made of (firefight_waves.h FF_SIDE_*: 0 FLOOD, 1 COVENANT), the arena (firefight.h FF_ARENA_*: 0 PURGATORY, 1 TERMINUS) and the row (0 FIGHT, 1 ARENA, 2 START, 3 HIGH SCORES); session only */
     int dg_view, dg_row, dg_album, dg_button;   /* PAGE_DISCOG: the view (DG_VIEW_*), the highlighted row of the list / album, the album being browsed, the player's button; session only */
     uint8_t dg_present[DISCOG_MAX_TRACKS];     /* the tracks whose file is on this disc (main.c probes them when the page opens); the lists show only these */
     uint32_t dg_length_ms[DISCOG_MAX_TRACKS];  /* each present track's length (its DCM header) */

@@ -62,7 +62,7 @@ int main(int argc, char **argv) {
     /* every page, every row of the page */
     static const struct { menu_page_t page; int rows; } pages[] = {
         { PAGE_TITLE, 1 }, { PAGE_MAIN, MAIN_ROWS }, { PAGE_SETTINGS, SETTINGS_ROWS }, { PAGE_CONTROLS, CONTROLS_ROWS }, { PAGE_VMU, VMU_ROWS },
-        { PAGE_PAUSE, 5 }, { PAGE_CAMPAIGN, 7 }, { PAGE_VIDEO_CONFIRM, 1 }, { PAGE_HELP, 1 }, { PAGE_GUIDE, 1 }, { PAGE_CREDITS, 1 }, { PAGE_SCHEME_ASK, CONTROLS_SCHEMES }, { PAGE_SCHEME_WARN, 2 }, { PAGE_FIREFIGHT, 3 }, { PAGE_DISCOG, DISCOG_TRACKS }, { PAGE_FF_SCORES, 10 },
+        { PAGE_PAUSE, 5 }, { PAGE_CAMPAIGN, 7 }, { PAGE_VIDEO_CONFIRM, 1 }, { PAGE_HELP, 1 }, { PAGE_GUIDE, 1 }, { PAGE_CREDITS, 1 }, { PAGE_SCHEME_ASK, CONTROLS_SCHEMES }, { PAGE_SCHEME_WARN, 2 }, { PAGE_FIREFIGHT, 4 }, { PAGE_DISCOG, DISCOG_TRACKS }, { PAGE_FF_SCORES, 10 },
     };
     for (unsigned p = 0; p < sizeof(pages) / sizeof(pages[0]); p++)
         for (int row = 0; row < pages[p].rows; row++)
@@ -74,8 +74,8 @@ int main(int argc, char **argv) {
                 m.debug_info = row & 3;
                 m.ff_score_row = row; m.ff_saved = variant & 1;
                 m.ff_table.count = (uint8_t)(variant == 0 ? 0 : variant == 1 ? 1 : 10);
-                for (int q = 0; q < 10; q++) { m.ff_table.e[q].score = 999999u - (unsigned)q; m.ff_table.e[q].wave = 255; m.ff_table.e[q].won = 1; m.ff_table.e[q].endless = 1; m.ff_table.e[q].side = (uint8_t)(q & 1); m.ff_table.e[q].seconds = 65535; m.ff_table.e[q].kills = 65535; m.ff_table.e[q].shots[q % 8] = 9; }
-                m.ff_row = row % 3; m.ff_side = variant & 1; m.ff_sides = (unsigned)(variant & 3);   /* FIREFIGHT's page: both rows, both sides, the discs that host one, both or none */
+                for (int q = 0; q < 10; q++) { m.ff_table.e[q].score = 999999u - (unsigned)q; m.ff_table.e[q].wave = 255; m.ff_table.e[q].won = 1; m.ff_table.e[q].endless = 1; m.ff_table.e[q].side = (uint8_t)((q & 1) | (q & 2) << 3); m.ff_table.e[q].seconds = 65535; m.ff_table.e[q].kills = 65535; m.ff_table.e[q].shots[q % 8] = 9; }
+                m.ff_row = row % 4; m.ff_arena = variant & 1; m.ff_side = variant & 1; m.ff_sides = (unsigned)(variant & 3);   /* FIREFIGHT's page: both rows, both sides, the discs that host one, both or none */
                 m.dg_view = variant % 3; m.dg_row = row; m.dg_album = row & 1; m.dg_button = row % DG_BUTTONS;   /* DISCOGRAPHY: the list, an album, the player on every track */
                 memset(m.dg_present, 1, sizeof(m.dg_present));
                 for (int q = 0; q < DISCOG_TRACKS; q++) m.dg_length_ms[q] = 59000u + 61000u * (unsigned)q;

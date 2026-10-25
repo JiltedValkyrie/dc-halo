@@ -35,6 +35,11 @@
 #define BIPMOVE_MAX_FEATURES 256       /* MAXIMUM_COLLISION_FEATURES_PER_TEST (physics/collision_features.h:20), per feature kind */
 #define BIPMOVE_REAL_MAX 3.402823466e38f
 #define BIPMOVE_GRAVITY 0.0035651792f  /* physics/physics.c:287 global_gravity, wu per tick^2 (3.2087 wu/s^2 at 30 Hz) */
+/* Gravity scale (FIREFIGHT's TERMINUS arena; DEPARTURE, not OpenCE): OpenCE has ONE global_gravity (physics/physics.c:287) and never changes it at run time. 1.0 is that constant (every campaign and every host
+ * test); an arena may set another through the setter below and must put 1.0 back on exit. */
+void bipmove_set_gravity_scale(float scale);
+float bipmove_gravity_scale(void);
+#define BIPMOVE_G (BIPMOVE_GRAVITY * bipmove_gravity_scale())   /* what the mover subtracts per call now */
 #define BIPMOVE_TICKS_PER_SECOND 30.0f /* cseries.h TICKS_PER_SECOND */
 
 /* surface flags (collision_bsp_definitions.h): bit 0 two sided, 1 invisible, 2 climbable, 3 breakable */

@@ -316,7 +316,7 @@ int main(int argc, char **argv) {
             } else if(action==9) {   /* FIREFIGHT (src/firefight.h, DEPARTURE not OpenCE): the arena, back to the main menu; no campaign save, no setting changes */
                 {   /* the record: the table the run may enter, written to HALOFIRE when it changed */
                 ffr_table_t before=menu.ff_table;
-                level_firefight(&menu.controls,&menu.video,menu.music_enabled?menu.music_volume*255/10:0,menu.ff_side,&menu.ff_table);
+                level_firefight(&menu.controls,&menu.video,menu.music_enabled?menu.music_volume*255/10:0,menu.ff_side,menu.ff_arena,&menu.ff_table);
                 if(memcmp(&before,&menu.ff_table,sizeof(before))) menu.ff_saved=firefight_vmu_save(&menu.ff_table)==0;
                 }
                 menu.page=PAGE_MAIN;

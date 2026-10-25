@@ -333,6 +333,25 @@ int main(int argc, char **argv) {
     fx_t fx;
     const float origin[3] = { 1, 2, 3 }, up[3] = { 0, 0, 1 };
 
+    /* the arena's gravity scale (FIREFIGHT TERMINUS): a falling particle gains half the speed at 0.5, the old speed at 1.0 */
+    {
+        float fall[2];
+        for (int pass = 0; pass < 2; pass++) {
+            fx_set_gravity_scale(pass ? 0.5f : 1.0f);
+            fx_init(&fx);
+            const float uv[4] = { 0, 0, 1, 1 };
+            fx_particle_t *q = fx_spawn_sprite(&fx, 0, 0, uv, 0, origin, 5.0f, 0.1f, 0.1f);
+            CHECK(q != NULL, "gravity test particle");
+            if (!q) continue;
+            q->grav = 3.2f; q->drag = 0.0f; q->drag_k = 0.0f; q->vel[0] = q->vel[1] = q->vel[2] = 0.0f;
+            for (int i = 0; i < 10; i++) fx_update(&fx, 0.1f);
+            fall[pass] = fx.p[0].vel[2];
+        }
+        fx_set_gravity_scale(1.0f);
+        CHECK(fall[0] < -3.0f && fall[0] > -3.3f, "full gravity: 1 s of fall gives %.3f", fall[0]);
+        CHECK(fabsf(fall[1] - fall[0] * 0.5f) < 0.02f, "half gravity: %.3f vs %.3f", fall[1], fall[0] * 0.5f);
+    }
+
     fx_init(&fx);
     fx_weapon_vent(&fx, origin);
     CHECK(fx_live(&fx)==1 && fx_decal_live(&fx)==0,"vent makes one particle and no scorch");

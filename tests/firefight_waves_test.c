@@ -53,17 +53,28 @@ int main(void) {
         for (int k = 0; k < 400; k++) {
             const float player[2] = { (float)(k % 20 - 10) * 0.9f, (float)(k / 20 - 10) * 0.9f };
             float p[3];
-            ff_spawn_point(5u + (uint32_t)k, 1 + k % 10, (unsigned)k, player, p);
+            ff_spawn_point(5u + (uint32_t)k, 1 + k % 10, (unsigned)k, FF_SPAWN_R, player, p);
             CHECK(fabsf(sqrtf(p[0] * p[0] + p[1] * p[1]) - FF_SPAWN_R) < 1e-3f);
             const float dx = p[0] - player[0], dy = p[1] - player[1];
             CHECK(sqrtf(dx * dx + dy * dy) >= FF_SPAWN_MIN_DIST - 1e-3f || sqrtf(player[0] * player[0] + player[1] * player[1]) > FF_SPAWN_R - FF_SPAWN_MIN_DIST);
             CHECK(fabsf(cosf(p[2]) * (player[0] - p[0]) + sinf(p[2]) * (player[1] - p[1])) >= 0.0f);   /* a finite yaw */
         }
     }
+    /* the spawn circle follows the arena (TERMINUS 11 wu), and keeps the same share of distance from the player */
+    {
+        for (int k = 0; k < 200; k++) {
+            const float player[2] = { (float)(k % 10 - 5) * 0.6f, (float)(k / 10 - 10) * 0.5f };
+            float p[3];
+            ff_spawn_point(9u + (uint32_t)k, 1 + k % 10, (unsigned)k, 11.0f, player, p);
+            CHECK(fabsf(sqrtf(p[0] * p[0] + p[1] * p[1]) - 11.0f) < 1e-3f);
+            const float dx = p[0] - player[0], dy = p[1] - player[1];
+            CHECK(sqrtf(dx * dx + dy * dy) >= 11.0f * 10.0f / 14.0f - 1e-3f);
+        }
+    }
     /* the timeline of a run where enemies die as fast as they are made (live stays 0): 30 s, wave 1, waves back to back with 4 s breaks, victory after wave 10 */
     {
         ff_dir_t d;
-        ff_dir_init(&d, 99u, 6);
+        ff_dir_init(&d, 99u, 6, FF_SPAWN_R, 0);
         const float player[2] = { 0, 0 };
         ff_order_t orders[16];
         unsigned live = 0, events, total_made = 0;
@@ -98,7 +109,7 @@ int main(void) {
     /* a slow player: nobody ever dies, so the waves come every 40 s and the live cap holds */
     {
         ff_dir_t d;
-        ff_dir_init(&d, 7u, 17);
+        ff_dir_init(&d, 7u, 17, FF_SPAWN_R, 0);
         const float player[2] = { 3, 2 };
         ff_order_t orders[16];
         unsigned live = 0, events, peak = 0;
@@ -119,7 +130,7 @@ int main(void) {
     /* endless: after the victory the next wave is 11 */
     {
         ff_dir_t d;
-        ff_dir_init(&d, 3u, 5);
+        ff_dir_init(&d, 3u, 5, FF_SPAWN_R, 0);
         const float player[2] = { 0, 0 };
         ff_order_t orders[16];
         unsigned events;
@@ -137,10 +148,61 @@ int main(void) {
         }
         CHECK(started == 11);
     }
+    /* MAYHEM: only from wave 10 and only when the arena asks; 12 more units, twice the rate, bursts of 3, a 16 live cap; the earlier waves are untouched */
+    {
+        for (int arena_mayhem = 0; arena_mayhem < 2; arena_mayhem++) {
+            ff_dir_t d;
+            ff_dir_init(&d, 41u, 8, 11.0f, arena_mayhem);
+            const float player[2] = { 1, 1 };
+            ff_order_t orders[FF_MAYHEM_LIVE_CAP + 4];
+            unsigned events, live = 0, peak = 0, made_in_10 = 0, wishes[5] = { 0 }, mayhem_events = 0, start10 = 0;
+            float t10 = 0.0f, first10 = -1.0f, last10 = 0.0f;
+            int wave_before;
+            for (int frame = 0; frame < 30 * 1500; frame++) {
+                wave_before = d.wave;
+                const unsigned n = ff_dir_step(&d, 1.0f / 30.0f, live, player, orders, FF_MAYHEM_LIVE_CAP + 4, &events);
+                live += n;
+                if (live > peak && wave_before >= 10) peak = live;
+                if (wave_before < 10) CHECK(live <= FF_LIVE_CAP);   /* the normal cap holds before wave 10 */
+                if (events & FF_EV_MAYHEM) { mayhem_events++; CHECK(d.wave == 10); }
+                if (events & FF_EV_WAVE_START && d.wave == 10) { start10 = 1; t10 = 0.0f; }
+                if (start10) t10 += 1.0f / 30.0f;
+                if (wave_before == 10) {
+                    for (unsigned i = 0; i < n; i++) {
+                        made_in_10++;
+                        wishes[orders[i].wish]++;
+                        CHECK(arena_mayhem || orders[i].wish == FF_WISH_NORMAL);
+                        if (first10 < 0.0f) first10 = t10;
+                        last10 = t10;
+                    }
+                    CHECK(n <= FF_MAYHEM_BURST || !arena_mayhem);
+                }
+                if (frame % 7 == 0 && live > 2) live -= 1 + live / 4;   /* the player kills a few */
+                if (d.state == FF_DIR_VICTORY) break;
+                if (d.wave >= 11) break;
+            }
+            printf("arena mayhem %d: wave 10 made %u units, peak %u alive, wishes normal %u giant %u carrier %u big %u small %u, spawned over %.1f s\n", arena_mayhem, made_in_10, peak,
+                   wishes[0], wishes[1], wishes[2], wishes[3], wishes[4], (double)(last10 - first10));
+            CHECK(arena_mayhem ? mayhem_events == 1 && made_in_10 >= ff_wave_units(10) && peak <= FF_MAYHEM_LIVE_CAP && wishes[FF_WISH_GIANT] > 3 && wishes[FF_WISH_CARRIER] > 1 && wishes[FF_WISH_BIG] && wishes[FF_WISH_SMALL]
+                              : mayhem_events == 0 && made_in_10 == ff_wave_units(10) && peak <= FF_LIVE_CAP);
+        }
+        /* a player who kills nothing in a mayhem wave: the live count reaches the mayhem cap and never passes it; the same player in PURGATORY stops at 12 */
+        for (int arena_mayhem = 0; arena_mayhem < 2; arena_mayhem++) {
+            ff_dir_t d;
+            ff_dir_init(&d, 5u, 8, 11.0f, arena_mayhem);
+            d.wave = 9; d.state = FF_DIR_BREAK; d.break_left = 0.0f;   /* straight to wave 10 */
+            const float player[2] = { 0, 0 };
+            ff_order_t orders[FF_MAYHEM_LIVE_CAP + 4];
+            unsigned events, live = 0, peak = 0;
+            for (int frame = 0; frame < 30 * 30; frame++) { live += ff_dir_step(&d, 1.0f / 30.0f, live, player, orders, FF_MAYHEM_LIVE_CAP + 4, &events); if (live > peak) peak = live; }
+            CHECK(peak == (arena_mayhem ? (unsigned)FF_MAYHEM_LIVE_CAP : (unsigned)FF_LIVE_CAP));
+        }
+        CHECK(ff_wave_units(10) + FF_MAYHEM_EXTRA_UNITS == 48 && FF_MAYHEM_LIVE_CAP == 16 && FF_MAYHEM_BURST == 3u);
+    }
     /* the cap holds the queue and nothing is lost: a full house makes no unit, then catches up */
     {
         ff_dir_t d;
-        ff_dir_init(&d, 11u, 4);
+        ff_dir_init(&d, 11u, 4, FF_SPAWN_R, 0);
         const float player[2] = { 0, 0 };
         ff_order_t orders[16];
         unsigned events, made = 0;

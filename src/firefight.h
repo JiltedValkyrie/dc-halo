@@ -15,7 +15,7 @@
 #include <stddef.h>
 #include <math.h>
 
-#define FF_RADIUS 18.0f         /* the barrier: nobody leaves this circle (about 55 m, ten seconds of running) */
+#define FF_RADIUS 18.0f         /* PURGATORY's barrier: nobody leaves this circle (about 55 m, ten seconds of running); the arena table below has each arena's */
 #define FF_CELL 3.0f            /* the prop grid */
 #define FF_LIVE_R 9.0f          /* props exist this far from the player */
 #define FF_PROPS_MAX 24         /* the live prop budget (24 boxes or cylinders, flat shaded: no VRAM, no model) */
@@ -24,6 +24,24 @@
 #define FF_RING_CLEAR 0.9f      /* no prop within this of a ring item */
 #define FF_RING_ITEMS 12        /* 8 weapons, frag, plasma grenade, health, shield */
 #define FF_BARRIER_FADE 3.0f    /* the barrier shows within this of its edge */
+
+/* The arenas (user 2026-10-25): one table, the FIREFIGHT page's ARENA row. PURGATORY is the first arena (white floor, R 18); TERMINUS the second (a smaller, darker ruin). Everything an arena changes is here:
+ * the barrier radius, the weapon ring and spawn circle radii, the prop mix (the cumulative thresholds out of 255 of crate, pillar, wall, the rest slab) and colours, the floor, rim and barrier tints, the gravity scale
+ * (piece T2: 1.0 is the Halo constant) and whether wave 10 is MAYHEM (piece T3). DEPARTURE, not OpenCE. */
+enum { FF_ARENA_PURGATORY, FF_ARENA_TERMINUS, FF_ARENAS };
+typedef struct {
+    const char *name;
+    float radius, ring_r, spawn_r;       /* barrier; weapon ring; the circle enemies appear on (waves) */
+    uint8_t mix[3];                      /* crate < mix[0] <= pillar < mix[1] <= wall < mix[2] <= slab, of the cell's byte */
+    float prop_tint;                     /* x the prop colours (1 = as PURGATORY's) */
+    float floor_rgb[3], rim_rgb[3], barrier_rgb[3];
+    float gravity_scale;                 /* OpenCE global_gravity (physics.c:287) x this */
+    uint8_t mayhem;                      /* wave 10 is MAYHEM */
+} ff_arena_t;
+static const ff_arena_t ff_arenas[FF_ARENAS] = {
+    { "PURGATORY", 18.0f, 5.0f, 14.0f, { 90, 150, 205 }, 1.0f, { 1.00f, 1.00f, 1.00f }, { 0.86f, 0.88f, 0.92f }, { 0.30f, 0.62f, 1.00f }, 1.0f, 0 },
+    { "TERMINUS", 14.0f, 4.0f, 11.0f, { 55, 120, 200 }, 0.55f, { 0.22f, 0.26f, 0.34f }, { 0.04f, 0.05f, 0.08f }, { 1.00f, 0.35f, 0.45f }, 0.5f, 1 },
+};
 
 enum { FF_PROP_NONE, FF_PROP_CRATE, FF_PROP_PILLAR, FF_PROP_WALL, FF_PROP_SLAB, FF_PROP_KINDS };
 
@@ -41,7 +59,9 @@ typedef struct {
     unsigned count;
     float centre[2];   /* where the set was last built (the player's cell, see ff_props_update) */
     int built;
+    const ff_arena_t *arena;   /* NULL: PURGATORY (a zeroed world, the host tests) */
 } ff_world_t;
+static inline const ff_arena_t *ff_arena_of(const ff_world_t *w) { return w->arena ? w->arena : &ff_arenas[FF_ARENA_PURGATORY]; }
 
 /* One avalanche of (seed, cx, cy): a 32 bit hash with no state. */
 static inline uint32_t ff_hash(uint32_t seed, int32_t cx, int32_t cy) {
@@ -53,14 +73,14 @@ static inline uint32_t ff_hash(uint32_t seed, int32_t cx, int32_t cy) {
 }
 
 /* The ring item i (0 .. FF_RING_ITEMS - 1) on the floor: x, y. Evenly spaced, the first at angle 0. */
-static inline void ff_ring_pos(unsigned i, float out[2]) {
+static inline void ff_ring_pos(unsigned i, float ring_r, float out[2]) {
     const float a = (float)i * (6.2831853f / (float)FF_RING_ITEMS);
-    out[0] = FF_RING_R * cosf(a);
-    out[1] = FF_RING_R * sinf(a);
+    out[0] = ring_r * cosf(a);
+    out[1] = ring_r * sinf(a);
 }
 
 /* The prop of cell (cx, cy), or kind NONE. The jitter keeps a prop inside its own cell so neighbours never overlap. */
-static inline ff_prop_t ff_cell_prop(uint32_t seed, int32_t cx, int32_t cy) {
+static inline ff_prop_t ff_cell_prop(const ff_arena_t *arena, uint32_t seed, int32_t cx, int32_t cy) {
     ff_prop_t p = { FF_PROP_NONE, 0, 0, 0, 0, 0, 0 };
     const uint32_t h = ff_hash(seed, cx, cy);
     if ((h & 0xffu) >= 115u) return p;                     /* about 45 % of the cells hold a prop */
@@ -69,19 +89,23 @@ static inline ff_prop_t ff_cell_prop(uint32_t seed, int32_t cx, int32_t cy) {
     p.x = ((float)cx + 0.15f + 0.7f * jx) * FF_CELL;
     p.y = ((float)cy + 0.15f + 0.7f * jy) * FF_CELL;
     const int turned = (int)((h >> 3) & 1u);                  /* walls lie along x or along y */
-    if (k < 90u) { p.kind = FF_PROP_CRATE; p.hx = p.hy = 0.25f; p.h = 0.5f; p.colour = 0x8a7a5a; }
-    else if (k < 150u) { p.kind = FF_PROP_PILLAR; p.hx = p.hy = 0.2f; p.h = 1.6f; p.colour = 0x9aa0a8; }
-    else if (k < 205u) { p.kind = FF_PROP_WALL; p.hx = turned ? 0.15f : 0.9f; p.hy = turned ? 0.9f : 0.15f; p.h = 0.5f; p.colour = 0x707880; }
+    if (k < arena->mix[0]) { p.kind = FF_PROP_CRATE; p.hx = p.hy = 0.25f; p.h = 0.5f; p.colour = 0x8a7a5a; }
+    else if (k < arena->mix[1]) { p.kind = FF_PROP_PILLAR; p.hx = p.hy = 0.2f; p.h = 1.6f; p.colour = 0x9aa0a8; }
+    else if (k < arena->mix[2]) { p.kind = FF_PROP_WALL; p.hx = turned ? 0.15f : 0.9f; p.hy = turned ? 0.9f : 0.15f; p.h = 0.5f; p.colour = 0x707880; }
     else { p.kind = FF_PROP_SLAB; p.hx = p.hy = 0.35f; p.h = 0.28f; p.colour = 0xb09060; }
+    if (arena->prop_tint != 1.0f) {   /* the arena's palette: every channel scaled */
+        const uint32_t r = (uint32_t)((float)(p.colour >> 16 & 255u) * arena->prop_tint), g = (uint32_t)((float)(p.colour >> 8 & 255u) * arena->prop_tint), b = (uint32_t)((float)(p.colour & 255u) * arena->prop_tint);
+        p.colour = r << 16 | g << 8 | b;
+    }
     const float cl = FF_CLEAR_R + (p.hx > p.hy ? p.hx : p.hy);
     if (p.x * p.x + p.y * p.y < cl * cl) { p.kind = FF_PROP_NONE; return p; }
     for (unsigned i = 0; i < FF_RING_ITEMS; i++) {
         float r[2];
-        ff_ring_pos(i, r);
+        ff_ring_pos(i, arena->ring_r, r);
         const float dx = p.x - r[0], dy = p.y - r[1], c = FF_RING_CLEAR + (p.hx > p.hy ? p.hx : p.hy);
         if (dx * dx + dy * dy < c * c) { p.kind = FF_PROP_NONE; return p; }
     }
-    if (p.x * p.x + p.y * p.y > (FF_RADIUS - 1.0f) * (FF_RADIUS - 1.0f)) p.kind = FF_PROP_NONE;   /* none against the barrier */
+    if (p.x * p.x + p.y * p.y > (arena->radius - 1.0f) * (arena->radius - 1.0f)) p.kind = FF_PROP_NONE;   /* none against the barrier */
     return p;
 }
 
@@ -94,7 +118,7 @@ static inline void ff_props_build(ff_world_t *w, float px, float py) {
     w->count = 0;
     for (int32_t cy = c0y; cy <= c1y; cy++)
         for (int32_t cx = c0x; cx <= c1x; cx++) {
-            const ff_prop_t p = ff_cell_prop(w->seed, cx, cy);
+            const ff_prop_t p = ff_cell_prop(ff_arena_of(w), w->seed, cx, cy);
             if (p.kind == FF_PROP_NONE) continue;
             const float dx = p.x - px, dy = p.y - py, d = dx * dx + dy * dy;
             if (d > FF_LIVE_R * FF_LIVE_R) continue;
@@ -154,7 +178,7 @@ static inline int ff_trace(const ff_world_t *w, const float a[3], const float b[
     }
     /* the barrier: the centre stays within FF_RADIUS - radius of the axis; the normal faces the arena. */
     {
-        const float lim = FF_RADIUS - radius, lim2 = lim * lim;
+        const float lim = ff_arena_of(w)->radius - radius, lim2 = lim * lim;
         const float dx = b[0] - a[0], dy = b[1] - a[1];
         const float qa = dx * dx + dy * dy, c = a[0] * a[0] + a[1] * a[1] - lim2;
         if (qa > 1e-12f && b[0] * b[0] + b[1] * b[1] > lim2) {
@@ -212,8 +236,8 @@ static inline float ff_floor_at(const ff_world_t *w, float x, float y) {
 }
 
 /* The barrier's opacity 0..1 for a point at radius r from the axis: nothing beyond FF_BARRIER_FADE of the edge, quadratic towards it (the draw scales it). */
-static inline float ff_barrier_alpha(float r) {
-    const float d = FF_RADIUS - r;
+static inline float ff_barrier_alpha(const ff_arena_t *arena, float r) {
+    const float d = arena->radius - r;
     if (d >= FF_BARRIER_FADE) return 0.0f;
     if (d <= 0.0f) return 1.0f;
     const float k = 1.0f - d * (1.0f / FF_BARRIER_FADE);

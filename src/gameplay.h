@@ -381,6 +381,10 @@ void gameplay_set_move_actor(gameplay_move_actor_fn fn);
 #define GP_BODY_TESTS_PER_TICK 4
 typedef int (*gameplay_body_test_fn)(void *user, int slot, unsigned body, const float origin[3], const float dir[3], float length);
 void gameplay_set_body_test(gameplay_body_test_fn fn);
+/* The arena's gravity scale for projectiles and grenades (FIREFIGHT TERMINUS; DEPARTURE: OpenCE's global_gravity, physics.c:287, is a constant). 1.0 everywhere else. */
+void gameplay_set_gravity_scale(float scale);
+/* A walking speed multiplier for one actor slot (FIREFIGHT's MAYHEM giants; DEPARTURE, not OpenCE), 1.0 for every fresh spawn; kept outside gameplay_actor_t so its size and the saves do not change. */
+void gameplay_set_speed_scale(int slot, float scale);
 void gameplay_body_test_stats(unsigned *tested, unsigned *capped);   /* the last completed tick's tested and capped hits */
 
 /* CE fidelity F (docs/VEHICLES.md "Banshee combat and damage"): the vehicles in the combat world, registered like gameplay_set_move_actor (user = world->user).

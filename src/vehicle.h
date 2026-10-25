@@ -30,6 +30,9 @@
 #define VEHICLE_STEP (1.0f / 30.0f)
 #define VEHICLE_MAX_STEPS 4
 #define VEHICLE_GRAVITY 0.0035651792f  /* global_gravity, wu/tick^2 (physics.c; 3.2086 wu/s^2) */
+void vehicle_set_gravity_scale(float scale);   /* the arena's gravity (FIREFIGHT TERMINUS; DEPARTURE): the weight, the suspension's spring and a wreck's fall scale together; 1.0 elsewhere */
+float vehicle_gravity_scale(void);
+#define VEHICLE_G (VEHICLE_GRAVITY * vehicle_gravity_scale())
 #define VEHICLE_MATERIAL_NONE 255
 #define VEHICLE_DROP_MAX 8.0f          /* drop-to-ground of a created vehicle that is outside the simulation set: the one downward trace reaches this far */
 

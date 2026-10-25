@@ -29,6 +29,10 @@
 #endif
 #include <sh4zam/shz_sh4zam.h>
 #include "bipmove.h"
+
+static float gravity_scale = 1.0f;   /* see bipmove.h */
+void bipmove_set_gravity_scale(float scale) { gravity_scale = scale > 0.0f && scale < 16.0f ? scale : 1.0f; }
+float bipmove_gravity_scale(void) { return gravity_scale; }
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 #define NONE32 0xFFFFFFFFu
@@ -1545,7 +1549,7 @@ void bipmove_update_physics(bipmove_bsp_t *b, bipmove_physics_t *p) {
         else { change[0] = acc[0]; change[1] = acc[1]; }
         p->new_velocity[0] = change[0] + p->velocity[0];
         p->new_velocity[1] = change[1] + p->velocity[1];
-        p->new_velocity[2] = p->velocity[2] - BIPMOVE_GRAVITY;
+        p->new_velocity[2] = p->velocity[2] - BIPMOVE_G;
         p->out_flags = (in_flags & BIPMOVE_IN_SLIPPING) ? BIPMOVE_OUT_SLIPPING : 0;
     } else {                                                             /* the ground branch :2457 */
         float speed = shz_sqrtf(mag2(p->movement_desired));
@@ -1612,7 +1616,7 @@ void bipmove_update_physics(bipmove_bsp_t *b, bipmove_physics_t *p) {
         p->out_flags = slipping ? BIPMOVE_OUT_SLIPPING : 0;
         for (int i = 0; i < 3; i++) p->new_velocity[i] = change[i] + p->velocity[i];
         if (p->out_flags & BIPMOVE_OUT_SLIPPING)
-            p->new_velocity[2] -= BIPMOVE_GRAVITY;
+            p->new_velocity[2] -= BIPMOVE_G;
     }
 
     float position[3], velocity[3], clipped_position[3], clipped_velocity[3];

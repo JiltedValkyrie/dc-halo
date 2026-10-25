@@ -156,9 +156,18 @@ int main(void) {
         tap(&m, INPUT_LEFT);
         assert(m.ff_side == 1);   /* nothing else to pick */
         tap(&m, INPUT_DOWN);
-        assert(m.ff_row == 1);
+        assert(m.ff_row == 1 && m.ff_arena == 0);   /* ARENA */
+        tap(&m, INPUT_RIGHT);
+        assert(m.ff_arena == 1);   /* TERMINUS */
+        tap(&m, INPUT_RIGHT);
+        assert(m.ff_arena == 0);   /* wraps */
+        tap(&m, INPUT_LEFT);
+        assert(m.ff_arena == 1);
+        assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.launch_level == 0);
         tap(&m, INPUT_DOWN);
-        assert(m.ff_row == 2);   /* HIGH SCORES */
+        assert(m.ff_row == 2);   /* START */
+        tap(&m, INPUT_DOWN);
+        assert(m.ff_row == 3);   /* HIGH SCORES */
         m.ff_table.count = 3;
         tap(&m, INPUT_ACCEPT);
         assert(m.page == PAGE_FF_SCORES && m.ff_score_row == 0);
@@ -169,11 +178,13 @@ int main(void) {
         tap(&m, INPUT_UP);
         assert(m.ff_score_row == 2);
         tap(&m, INPUT_BACK);
-        assert(m.page == PAGE_FIREFIGHT && m.ff_row == 2);
+        assert(m.page == PAGE_FIREFIGHT && m.ff_row == 3);
         tap(&m, INPUT_DOWN);
         assert(m.ff_row == 0);   /* FIGHT again */
-        tap(&m, INPUT_DOWN);
-        assert(m.ff_row == 1);
+        tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN);
+        assert(m.ff_row == 3);
+        tap(&m, INPUT_UP);
+        assert(m.ff_row == 2);   /* START */
         m.ff_sides = 0u;   /* no host: START does nothing */
         assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_FIREFIGHT && m.launch_level == 0);
         m.ff_sides = 2u;
