@@ -22,6 +22,16 @@ PAK = ROOT / "assets_build/a10/anims.pak"
 B30_PAK = ROOT / "assets_build/b30/anims.pak"
 B30_WEAPONS = ROOT / "assets_build/b30/weapons.bin"
 
+# 9c P2 (d26a634 / b6d2c20): level.c's actor_locomotion and actor_seat_animate read the seat tables; the harness has no riders, so the rows
+# are the real typedefs (sliced from level.c) and the lookups answer 'not seated'.
+RIDER_STUBS = r'''
+enum { RIDER_PHASE_NONE = 0, RIDER_PHASE_ENTERING = 1, RIDER_PHASE_EXITING = 2 };
+typedef struct { uint32_t id; uint8_t phase, shown; uint16_t ticks, frames; int16_t clip; } rider_anim_t;
+static rider_anim_t actor_seat_anim[GP_MAX_ACTORS];
+static const vehicle_rider_row_t *actor_seat_row(const gameplay_actor_t *a, int *vi, int *seat) { (void)a; (void)vi; (void)seat; return NULL; }
+static int actor_seat_idle(const gameplay_actor_t *a, const vehicle_rider_row_t *r) { (void)a; (void)r; return -1; }
+'''
+
 HARNESS = r'''
 #include <assert.h>
 #include <math.h>
@@ -52,6 +62,7 @@ static unsigned frame_profile_enter(int *profile, unsigned job, uint64_t t) { (v
 #define PERF_ADD(counter) ((void)0)
 static int bip_step(unsigned body, const amove_body_t *who, float pos[3], const float delta[3]) { (void)body; (void)who; (void)pos; (void)delta; return 0; }
 
+%(rider_decls)s
 %(corpse_state)s
 %(blend_block)s
 %(m4_block)s
@@ -1090,6 +1101,7 @@ class ActorDeathHarness(unittest.TestCase):
         self.assertIsNotNone(graph)
         harness = HARNESS % {
             "graph_typedef": graph.group(),
+            "rider_decls": sliced(source, "#define VEHICLE_RIDER_ROWS 64", "static vehicle_rider_row_t vehicle_rider_rows[") + RIDER_STUBS,
             "corpse_state": sliced(source, "static corpse_pool_t corpse_pool;", "static uint32_t corpse_frame;") + "static uint32_t corpse_frame;",
             "blend_block": sliced(source, "#define DEATH_BLEND_TICKS", "static void pose_corpse("),
             "m4_block": sliced(source, "#define PING_BLEND_TICKS", "/* gameplay.c voice events to src/aivox.c"),

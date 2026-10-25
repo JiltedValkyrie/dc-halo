@@ -237,7 +237,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("(faction_hostile_to_player(a->faction) ? HUD_UNIT_ENEMY : 0)", level)                           # the motion sensor
         self.assertIn("int enemy=faction_hostile_to_player(s->faction);", level)                                       # scripted_actor_health
         self.assertIn("list[listed].enemy=(uint8_t)faction_hostile_to_player(a->faction)", level)                      # the one-sided machines
-        self.assertIn("|| faction_hostile_to_player(gameplay.actors[pl->actor].faction) ||", level)                   # OBJECT DISTANCE: a hostile actor keeps no fade
+        self.assertIn("(!firefight_mode && (actor_shooter(pl->actor) || faction_hostile_to_player(gameplay.actors[pl->actor].faction)))", level)   # OBJECT DISTANCE: a hostile actor keeps no fade in the campaign (784d83c: FIREFIGHT fades enemies too)
         self.assertIn("a->occupied && a->state != GP_DEAD && faction_hostile_to_player(a->faction)", level)           # placement_enemy: live hostile actors stay drawn far away
 
     def test_the_event_is_applied_after_the_ack_and_the_save_keeps_it(self):

@@ -100,7 +100,8 @@ class ArenaWiring(unittest.TestCase):
         self.assertIn("unsigned level_firefight_arenas(int side) {", level)
         self.assertIn("if (!FIREFIGHT_BSP_ARENA || ff_pick_flat_row(pick) >= 0) return NULL;", level)
         self.assertIn("firefight_gravity(bsp_arena ? 1.0f : ff_arenas[arena].gravity_scale);", level)
-        self.assertIn("for (int s = 0; s < MENU_FF_SIDES; s++) menu.ff_arenas[s] = level_firefight_arenas(s);", read("src/main.c"))   # every side, FORERUNNER included (d2's O1)
+        self.assertIn("for (int s = 0; s < MENU_FF_SIDES; s++) {", read("src/main.c"))
+        self.assertIn("const unsigned host = level_firefight_arenas(s);", read("src/main.c"))   # 569eb82: ff_arenas_refresh asks every side, then drops the locked OUTPOST missions   # every side, FORERUNNER included (d2's O1)
 
 
 class ArenaDisc(unittest.TestCase):

@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "outpost_files.h"
+#include "discio_route.h"   /* a disc loader: its reads take the same route as every other loader (tests/test_discio.py) */
 
 /* the host folders of tools/assets/build_map.py (FIREFIGHT_FLOOD_FOLDER, FIREFIGHT_HOST_FOLDER, then the maps that host a side); tests/test_outpost_story.py pins the list */
 static const char *const outpost_hosts[] = { "ffc40", "ffmaw", "c40", "d40", "b30" };

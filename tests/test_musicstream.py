@@ -137,8 +137,8 @@ class SourceTests(unittest.TestCase):
 
     def test_main_restarts_a_stream_that_died_in_the_viewer(self):
         main = (SRC / "main.c").read_text(encoding="utf-8")
-        self.assertIn("if(!keep_audio) audio_init();", main)   # keep_audio: the viewer (6) and the OUTPOST opening preview play on the title music's stream
-        self.assertIn("else if(!audio_music_ready()) { audio_shutdown(); audio_init(); }", main)
+        self.assertIn("if(!keep_audio) { audio_init(); om_last = -1; }", main)   # keep_audio: the viewer (6) and the OUTPOST opening preview play on the title music's stream
+        self.assertIn("else if(!audio_music_ready()) { audio_shutdown(); audio_init(); om_last = -1; }", main)
 
     def test_credits_read_any_dcm_rate(self):
         play = (SRC / "credits_play.c").read_text(encoding="utf-8")

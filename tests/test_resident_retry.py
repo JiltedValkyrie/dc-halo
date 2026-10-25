@@ -36,6 +36,9 @@ class ResidentRetryTests(unittest.TestCase):
     def test_every_status_5_site_tries_the_revert_first(self):
         view = body("level_view")
         sites = re.findall(r"[^\n]*paused=5;break;[^\n]*", view)
+        ff = [site for site in sites if "if(ff.retry)" in site]   # FIREFIGHT's RETRY is a fresh run (level_resident_ok needs campaign_mode): no revert
+        self.assertEqual(len(ff), 1)
+        sites = [site for site in sites if site not in ff]
         self.assertEqual(len(sites), 3, "skip, pause menu retry and death timer")
         for site in sites:
             self.assertIn("if(level_resident_ok(video)) goto resident_revert;paused=5;break;", site)

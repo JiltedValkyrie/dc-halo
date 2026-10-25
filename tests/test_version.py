@@ -49,7 +49,10 @@ class VersionTests(unittest.TestCase):
         self.assertIn("git rev-list --count HEAD", mk)
         self.assertIn("git rev-parse --short=7 HEAD", mk)
         self.assertIn("build/version.o: EXTRA_CFLAGS += -include $(VERSION_STAMP)", mk)
-        self.assertNotIn("HALO_BUILD_NUMBER", re.search(r"kos-cc -O2[^\n]*", mk).group(0))   # never on every object
+        compiles = re.findall(r"kos-cc \$\(OPTFLAGS\)[^\n]*", mk)   # the object rules (c8ea6d3: OPTFLAGS replaced the literal -O2)
+        self.assertTrue(compiles)
+        for line in compiles:
+            self.assertNotIn("HALO_BUILD_NUMBER", line)   # never on every object
 
     def test_drawn_on_title_and_pause(self):
         main = (ROOT / "src/main.c").read_text(encoding="utf-8")
