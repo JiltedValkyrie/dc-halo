@@ -19,6 +19,10 @@ CDI_OUT ?= $(DC_OUT)/$(NAME).cdi
 CDI_TMP = $(basename $(CDI_OUT)).tmp.cdi
 SRCS    = $(wildcard src/*.c)
 OBJS    = $(patsubst src/%.c,build/%.o,$(SRCS))
+# SH4DOW-DC (sh4dow-dc/, the standalone soft limb self-shadow library): the game is a client, its header on the include path, its one .c built with the game's flags
+SH4DOW_DC = sh4dow-dc
+MATHFLAGS += -I$(SH4DOW_DC)/include
+OBJS    += build/sh4dow_dc.o
 MKDCDISC ?= $(if $(wildcard third_party/mkdcdisc/build/mkdcdisc.exe),third_party/mkdcdisc/build/mkdcdisc.exe,$(if $(wildcard tools/bin/mkdcdisc.exe),tools/bin/mkdcdisc.exe,mkdcdisc))
 MENU_ASSETS ?= assets_build/menu
 # python tools/assets/build_a10.py stages menu files + a10/ (+ every built Alpha map) here; the disc uses it when present
@@ -47,6 +51,10 @@ build/version.o: EXTRA_CFLAGS += -include $(VERSION_STAMP)
 build/%.o: src/%.c
 	@mkdir -p build
 	kos-cc -O2 -Wall -Wextra $(MATHFLAGS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
+
+build/sh4dow_dc.o: $(SH4DOW_DC)/src/sh4dow_dc.c
+	@mkdir -p build
+	kos-cc -O2 -Wall -Wextra $(MATHFLAGS) -MMD -MP -c $< -o $@
 
 $(TARGET): $(OBJS) $(SH4ZAM_LIB)
 	@mkdir -p $(DC_OUT)

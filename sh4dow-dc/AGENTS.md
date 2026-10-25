@@ -1,12 +1,14 @@
-# SH4DOW-DC for other games
+# SH4DOW-DC: how to call it
 
-This folder is a package you can copy. Halo: Dreamcast Evolved still shades with `head_ss_prepare` and `head_ss_part_vertices` in `src/level.c`. Do not point the game at this folder, and do not retune one copy and leave the other behind, until someone chooses to switch.
+This folder is the whole library. It stands alone: no game header, no game data. Halo: Dreamcast Evolved is one client (it calls `sh4dow_prepare` and `sh4dow_strength` from its own vertex loop); tune the game in the game, and change the math here, once.
 
 ## Files
 
-- `include/sh4dow_dc.h` is the API.
-- `src/sh4dow_dc.c` is the implementation.
+- `include/sh4dow_dc.h` is the API. `sh4dow_axes` and `sh4dow_strength` are inline in it.
+- `src/sh4dow_dc.c` is `sh4dow_prepare` and `sh4dow_shade`.
+- `test/shade_test.c` and `example/example.c` run with `make test`. `make dc SH4ZAM=...` builds the Dreamcast library.
 - `README.md` is the explanation. The shipped numbers and what raising them does live there. Do not paste that table into this file.
+- `LICENSE` is the license.
 
 There is no `.s` file. On the Dreamcast the dots, the cross, the square root, and the smoothstep are inline SH-4 asm inside [SH4ZAM](https://github.com/gyrovorbis/sh4zam) (`FIPR`, `FSRRA`). Compile `sh4dow_dc.c` without `SH4DOW_DC_NO_SH4ZAM` and link SH4ZAM. Keep Falco Girgis's MIT notice with SH4ZAM.
 
@@ -19,6 +21,7 @@ There is no `.s` file. On the Dreamcast the dots, the cross, the square root, an
 3. Fill one `sh4dow_limb_t` per limb you want to cast. Position and radius are in the same space as the vertices. Radius is already scaled.
 4. `sh4dow_prepare` once per character per frame. `direction` is the way the shadow falls, away from the light, in that same space. It does not need to be unit length. Straight down is `(0, 0, -1)` when Z is up and `(0, -1, 0)` when Y is up.
 5. `sh4dow_shade` on the vertices you are about to draw. Then pack the color for the GPU yourself. There is no second draw and no video memory.
+   Or, in your own loop: `sh4dow_axes` once, then `sh4dow_strength` per vertex (0..1), and darken or tint the colour yourself.
 
 `xyz_stride` and `rgb_stride` are byte steps. A packed `float[3]` uses 12. A bone inside a vertex struct uses `sizeof` that struct as `bone_stride`. Pass `bone0 == NULL` to turn the first-bone skip off.
 
