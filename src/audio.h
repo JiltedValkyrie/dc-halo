@@ -22,6 +22,16 @@ const char *audio_music_track_name(int track);   /* NULL for an index past the l
 void audio_music_hide(unsigned mask);
 int audio_music_cycle(void);           /* next track on the same stream (no stop, no restart; the AICA buffer's last 0.37 s still plays out); the new index, -1 when there is no other track */
 
+/* ---- the DISCOGRAPHY player (src/discog_player.h; menu level only: it takes the title music's stream and gives it back) ---- */
+int audio_player_probe(const char *path, uint32_t *length_ms);   /* 0: a playable DCM file (its length in ms), else -1 */
+int audio_player_open(const char *path, int once, int paused);   /* the track from its start on the one stream (no second stream); paused: loaded and held at 0:00. 0 ok, -1 failed (the stream is left as it was) */
+void audio_player_set_once(int once);   /* 1: play to the end and then silence (the host reads audio_player_ended); 0: loop the file (LOOP 1) */
+void audio_player_pause(int paused);    /* the stream stops and the position is kept; resuming continues from the same byte */
+uint32_t audio_player_time_ms(void);    /* the position being heard (the stream's clock minus what the AICA buffer still holds: good to about 0.2 s) */
+uint32_t audio_player_length_ms(void);
+int audio_player_ended(void);           /* a once track reached its end */
+void audio_player_close(void);          /* the title theme again (from its start) */
+
 typedef struct {
     uint32_t max_gap_ms, late_polls, dry_polls, ring_misses, reads, unaligned_reads, gulps, max_gulp_ms, half_ms;
 } audio_music_stats_t;

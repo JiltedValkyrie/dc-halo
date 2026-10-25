@@ -400,11 +400,12 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
 
 /* ---- pages */
 static void page_main(page_t *p, const menu_t *m) {
-    static const char *const labels[7] = { "CAMPAIGN", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS", "DREAMCAST MAGIC", "FIREFIGHT" };
-    static const char *const notes[7] = {
+    static const char *const labels[8] = { "CAMPAIGN", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS", "DREAMCAST MAGIC", "FIREFIGHT", "DISCOGRAPHY" };
+    static const char *const notes[8] = {
         "Campaign: choose any level.", "Audio, debug info, VMU screens.", "Resolution, draw distance, detail.",
         "Dreamcast controller guide.", "The people behind Halo.", "Model viewer: heroes, enemies, vehicles, weapons.",
-        "Halo: DCE extra, not in the original game: survive waves in PURGATORY, an endless arena."
+        "Halo: DCE extra, not in the original game: survive waves in PURGATORY, an endless arena.",
+        "Halo: DCE extra, not in the original game: the music player. Play the albums back to back or one track at a time."
     };
     begin(p, "MAIN MENU", 0, 0);
     for (int i = 0; i < MAIN_ROWS; i++) list_row(p, i, i == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[i], NULL, i == m->main_row);
@@ -974,6 +975,80 @@ static void page_remap(page_t *p, const menu_t *m) {
     footer(p, hints, m->remap_capture ? 0 : 3, m->remap_capture ? "WAITING FOR AN INPUT" : NULL, 0);
 }
 
+/* DISCOGRAPHY (a Halo: DCE extra): PLAY ALL and the albums, an album's tracks, the player (src/discography.h, discog_player.h). The track's title is shown exactly as
+ * the table spells it; a subtitle is the second line of its list row and the first words of the player's note. */
+static void page_discog(page_t *p, const menu_t *m) {
+    static const char *const buttons[DG_BUTTONS] = { "BACK", "PLAY / PAUSE", "NEXT", "LOOP 1", "LOOP ALL" };
+    static const mw_hint_t hints_player[3] = { { MW_BTN_LEFTRIGHT, "BUTTON" }, { MW_BTN_A, "PRESS" }, { MW_BTN_B, "BACK" } };
+    const discog_player_t *dp = &m->dg_player;
+    int rows[DISCOG_ALBUMS + 1], flats[DISCOG_MAX_TRACKS];
+    card_t c = { 0 };
+    if (m->dg_view == DG_VIEW_PLAYER && discog_track(dp->flat)) {
+        const discog_track_t *tr = discog_track(dp->flat);
+        int album, track;
+        discog_unflat(dp->flat, &album, &track);
+        char note[200], now[16], total[16];
+        discog_time_text(dp->pos_ms, now, sizeof(now));
+        discog_time_text(dp->len_ms, total, sizeof(total));
+        snprintf(note, sizeof(note), "%s / %s. %s%s%s. %s%s", now, total, tr->subtitle, tr->subtitle[0] ? " " : "", discog_albums[album].name,
+                 dp->paused ? "Paused" : "Playing", dp->loop == DP_LOOP_ONE ? ". Loop 1." : dp->loop == DP_LOOP_ALL ? ". Loop all." : "");
+        begin(p, discog_albums[album].name, 0, 0);
+        list_row(p, 0, tr->title, NULL, 1);
+        c.name = tr->title;
+        c.value = discog_artist(dp->flat);
+        c.options = buttons;
+        c.option_count = DG_BUTTONS;
+        c.option_current = m->dg_button;
+        c.note = note;
+        card_draw(p, &c);
+        footer(p, hints_player, 3, NULL, 0);
+        return;
+    }
+    if (m->dg_view == DG_VIEW_ALBUM) {
+        const int n = dp_album_rows(m->dg_present, m->dg_album, flats);
+        list_item_t items[DISCOG_MAX_TRACKS] = { { 0 } };
+        char length[DISCOG_MAX_TRACKS][16];
+        begin(p, discog_albums[m->dg_album].name, 0, 0);
+        for (int i = 0; i < n; i++) {
+            const discog_track_t *tr = discog_track(flats[i]);
+            discog_time_text(m->dg_length_ms[flats[i]], length[i], sizeof(length[i]));
+            items[i] = (list_item_t){ tr->title, tr->subtitle[0] ? tr->subtitle : length[i], tr->subtitle[0] != 0, 0 };
+        }
+        const int sel = m->dg_row >= 0 && m->dg_row < n ? m->dg_row : 0;
+        list_rows(p, items, n, sel);
+        if (n) {
+            const discog_track_t *tr = discog_track(flats[sel]);
+            c.name = tr->title;
+            c.value = discog_artist(flats[sel]);
+            c.note = tr->subtitle[0] ? tr->subtitle : "Press A to play it.";
+        }
+        card_draw(p, &c);
+        footer(p, hints_select, 2, NULL, 0);
+        return;
+    }
+    const int n = dp_list_rows(m->dg_present, rows);
+    list_item_t items[DISCOG_ALBUMS + 1] = { { 0 } };
+    begin(p, "DISCOGRAPHY", 0, 0);
+    for (int i = 0; i < n; i++) items[i] = (list_item_t){ rows[i] < 0 ? "PLAY ALL" : discog_albums[rows[i]].name, NULL, 0, 0 };
+    const int row = m->dg_row >= 0 && m->dg_row < n ? m->dg_row : 0;
+    list_rows(p, items, n, row);
+    if (n) {
+        if (rows[row] < 0) {
+            c.name = "PLAY ALL";
+            c.note = "Every album, back to back.";
+        } else {
+            static char note[64];
+            const int count = dp_album_rows(m->dg_present, rows[row], flats);
+            snprintf(note, sizeof(note), "%d track%s. Press A to see them.", count, count == 1 ? "" : "s");
+            c.name = discog_albums[rows[row]].name;
+            c.value = discog_albums[rows[row]].artist[0] ? discog_albums[rows[row]].artist : NULL;
+            c.note = note;
+        }
+    }
+    card_draw(p, &c);
+    footer(p, hints_select, 2, NULL, 0);
+}
+
 int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info) {
     page_t p = { s, info, 0, ROW_PITCH, 0, 0, 0 };
     mw_set_keyboard_keys(m->controls.scheme == SCHEME_KEY_MOUSE);   /* the chips name the keyboard's keys, the title says PRESS ENTER */
@@ -983,6 +1058,7 @@ int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *
         case PAGE_PAUSE: page_pause(&p, m); return 1;
         case PAGE_FIREFIGHT: page_firefight(&p, m); return 1;
         case PAGE_FF_SCORES: page_ff_scores(&p, m); return 1;
+        case PAGE_DISCOG: page_discog(&p, m); return 1;
         case PAGE_SETTINGS: page_settings(&p, m); return 1;
         case PAGE_VMU: page_vmu(&p, m); return 1;
         case PAGE_CONTROLS: page_controls(&p, m); return 1;

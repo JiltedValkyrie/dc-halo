@@ -352,6 +352,37 @@ int main(int argc, char **argv) {
             CHECK(last && strstr(last->text, "John Brooks.") != NULL);
             CHECK(last->base <= 378 && last->x + last->width <= MD_CARD_R);
         }
+    /* --- DISCOGRAPHY: the list, an album, the player on every track, both widths: the card stays inside its box, a title is never cut ("..."), "AnniH8tion" is drawn exactly
+     * (capital H, the digit 8) and its subtitle is the second line of its list row */
+    {
+        int states = 0, exact_player = 0, exact_row = 0, subtitle_row = 0;
+        for (int wide = 0; wide < 2; wide++)
+            for (int view = 0; view < 3; view++)
+                for (int row = 0; row < DISCOG_TRACKS; row++) {
+                    menu_init(&m);
+                    m.page = PAGE_DISCOG; m.dg_view = view; m.dg_row = row % 3; m.dg_album = row >= DISCOG_T_SVET ? 1 : 0; m.dg_button = row % DG_BUTTONS;
+                    memset(m.dg_present, 1, sizeof(m.dg_present));
+                    for (int q = 0; q < DISCOG_TRACKS; q++) m.dg_length_ms[q] = 196240u;
+                    m.dg_player.active = 1; m.dg_player.flat = row; m.dg_player.scope = view == 1 ? m.dg_album : -1; m.dg_player.pos_ms = 125000u; m.dg_player.len_ms = 232590u;
+                    m.dg_player.loop = row % 3; m.dg_player.paused = row & 1;
+                    if (view == 1) m.dg_row = row >= DISCOG_T_SVET ? row - DISCOG_T_SVET : row;
+                    if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                    snprintf(g_what, sizeof(g_what), "discography view %d row %d wide %d", view, row, wide);
+                    draw(&m);
+                    for (int i = 0; i < text_count; i++) {
+                        if (texts[i].x >= MD_CARD_X && texts[i].x < MD_CARD_R && texts[i].base > 140 && texts[i].base < 404) {
+                            CHECK(texts[i].x + texts[i].width <= MD_CARD_R + 10);
+                            CHECK(texts[i].base <= 400);
+                        }
+                        CHECK(strstr(texts[i].text, "...") == NULL);
+                        if (strcmp(texts[i].text, "AnniH8tion") == 0) { if (view == 2) exact_player++; else exact_row++; }
+                        if (view == 1 && strcmp(texts[i].text, "(Terminus Arena Song)") == 0) subtitle_row++;
+                    }
+                    states++;
+                }
+        CHECK(exact_player >= 2 && exact_row >= 2 && subtitle_row >= 2);
+        fprintf(stderr, "menu_layout: %d DISCOGRAPHY states drawn, AnniH8tion exact %d + %d times\n", states, exact_player, exact_row);
+    }
     /* --- every page, every row index: nothing of any card leaves it (the card's text stays between its top and the status line, inside its width) */
     {
         int states = 0;

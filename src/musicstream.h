@@ -77,6 +77,8 @@ typedef struct {
     uint32_t src;                         /* next payload byte to read from the file */
     long file_at;                         /* the FILE position, -1 unknown */
     int failed;
+    int once;                             /* 1: play the payload once; past its end music_read returns silence instead of wrapping to the loop byte (the DISCOGRAPHY player) */
+    uint64_t consumed;                    /* stream bytes music_read has returned since the open or the last seek (silence after a once end counts) */
     music_stats_t *stats;                 /* may be NULL */
 } music_t;
 
@@ -91,6 +93,11 @@ int music_prefill(music_t *m);               /* fills every free slot; 0 ok */
 uint32_t music_topup(music_t *m, uint32_t min_free, uint32_t max_fill);
 /* The next n bytes of the stream (n a multiple of 4), looping at the end. Returns n; on a read error the rest is zeros, m->failed is set, the result is short. */
 size_t music_read(music_t *m, void *dst, size_t n);
+/* Moves the stream to payload byte `byte` (rounded down to 4, at most the payload size), the ring emptied: call music_prefill after it. Position and consumed follow. */
+void music_seek(music_t *m, uint32_t byte);
+/* The payload byte being heard: what music_read returned minus lead_bytes (what the AICA buffer still holds), wrapped like the stream (from the loop byte again; a once track stops at the
+ * payload size). The DISCOGRAPHY player's clock. */
+uint32_t music_position(const music_t *m, uint32_t lead_bytes);
 
 /* The track the viewer cycles to: the next present entry after current (wrapping), or -1 when no other track is present. */
 int music_track_next(const uint8_t *present, int count, int current);

@@ -116,7 +116,10 @@ void music_close(music_t *m) {
 /* The next run of the stream, at most `want` bytes, not past the payload end; whole sectors unless it ends there. Returns bytes read into dst, 0 on error. */
 static size_t read_run(music_t *m, uint8_t *dst, size_t want, int to_sector) {
     const dcm_info_t *d = &m->info;
-    if (m->src >= d->payload_bytes) m->src = d->loop_byte;
+    if (m->src >= d->payload_bytes) {
+        if (m->once) return 0;   /* the end of a once track: nothing more, music_read pads with silence */
+        m->src = d->loop_byte;
+    }
     uint64_t len = want;
     const uint64_t left = d->payload_bytes - m->src;
     if (len > left) len = left;
@@ -192,8 +195,28 @@ size_t music_read(music_t *m, void *dst_, size_t n) {
             m->slot_used = 0;
         }
     }
+    const size_t real = done;
     if (done < n) memset(dst + done, 0, n - done);
+    if (m->once && !m->failed && real < n && m->src >= m->info.payload_bytes && !m->count) done = n;   /* a once track past its end is silence, not a failure */
+    m->consumed += done;
     return done;
+}
+
+void music_seek(music_t *m, uint32_t byte) {
+    if (byte > m->info.payload_bytes) byte = m->info.payload_bytes;
+    byte &= ~3u;
+    m->first = m->count = m->slot_used = 0;
+    m->src = byte;
+    m->file_at = -1;
+    m->consumed = byte;
+}
+
+uint32_t music_position(const music_t *m, uint32_t lead_bytes) {
+    const uint64_t payload = m->info.payload_bytes;
+    uint64_t at = m->consumed > lead_bytes ? m->consumed - lead_bytes : 0;
+    if (at < payload) return (uint32_t)at;
+    if (m->once || payload <= m->info.loop_byte) return (uint32_t)payload;
+    return (uint32_t)(m->info.loop_byte + (at - payload) % (payload - m->info.loop_byte));
 }
 
 int music_track_next(const uint8_t *present, int count, int current) {

@@ -320,6 +320,61 @@ menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
     return sound;
 }
 
+/* DISCOGRAPHY (DEPARTURE, not OpenCE): PLAY ALL + the albums, an album's tracks, the player. The player's state is m->dg_player (discog_player.h); main.c applies it to the
+ * audio stream. B steps out one view; leaving the list stops the player (the title music comes back). */
+static menu_sound_t discog_page(menu_t *m, unsigned pressed, unsigned movement) {
+    discog_player_t *p = &m->dg_player;
+    int rows[DISCOG_ALBUMS + 1], flats[DISCOG_MAX_TRACKS];
+    if (pressed & INPUT_BACK) {
+        if (m->dg_view == DG_VIEW_PLAYER) { m->dg_view = p->scope < 0 ? DG_VIEW_LIST : DG_VIEW_ALBUM; return MENU_BACK; }
+        if (m->dg_view == DG_VIEW_ALBUM) { m->dg_view = DG_VIEW_LIST; return MENU_BACK; }
+        discog_stop(p);
+        m->page = PAGE_MAIN;
+        return MENU_BACK;
+    }
+    const int accept = (pressed & INPUT_ACCEPT) != 0;
+    if (m->dg_view == DG_VIEW_PLAYER) {
+        m->dg_button = clamp(m->dg_button, 0, DG_BUTTONS - 1);
+        if (movement & (INPUT_LEFT | INPUT_RIGHT)) {
+            m->dg_button = (m->dg_button + ((movement & INPUT_RIGHT) ? 1 : DG_BUTTONS - 1)) % DG_BUTTONS;
+            return MENU_MOVE;
+        }
+        if (!accept) return MENU_SILENT;
+        switch (m->dg_button) {
+            case DG_BUTTON_BACK: discog_back(p, m->dg_present); break;
+            case DG_BUTTON_PAUSE: discog_toggle_pause(p); break;
+            case DG_BUTTON_NEXT: discog_next(p, m->dg_present); break;
+            case DG_BUTTON_LOOP_ONE: discog_loop_one(p); break;
+            default: discog_loop_all(p); break;
+        }
+        return MENU_ACCEPT;
+    }
+    const int n = m->dg_view == DG_VIEW_LIST ? dp_list_rows(m->dg_present, rows) : dp_album_rows(m->dg_present, m->dg_album, flats);
+    if (n <= 0) return MENU_SILENT;
+    m->dg_row = clamp(m->dg_row, 0, n - 1);
+    if (movement & (INPUT_UP | INPUT_DOWN)) {
+        m->dg_row = (m->dg_row + ((movement & INPUT_DOWN) ? 1 : n - 1)) % n;
+        return MENU_MOVE;
+    }
+    if (!accept) return MENU_SILENT;
+    if (m->dg_view == DG_VIEW_LIST) {
+        if (rows[m->dg_row] < 0) {   /* PLAY ALL */
+            if (discog_play_all(p, m->dg_present)) return MENU_SILENT;
+            m->dg_view = DG_VIEW_PLAYER;
+            m->dg_button = DG_BUTTON_PAUSE;
+            return MENU_ACCEPT;
+        }
+        m->dg_album = rows[m->dg_row];
+        m->dg_view = DG_VIEW_ALBUM;
+        m->dg_row = 0;
+        return MENU_ACCEPT;
+    }
+    if (discog_play(p, m->dg_present, m->dg_album, flats[m->dg_row])) return MENU_SILENT;
+    m->dg_view = DG_VIEW_PLAYER;
+    m->dg_button = DG_BUTTON_PAUSE;
+    return MENU_ACCEPT;
+}
+
 #define MENU_SLIDER_FAST_MS 700   /* a number slider (AGE): after this long a held LEFT / RIGHT steps 5 */
 static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     unsigned pressed = input & ~m->previous;
@@ -406,6 +461,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->page = PAGE_MAIN;
         return MENU_ACCEPT;
     }
+    if (m->page == PAGE_DISCOG) return discog_page(m, pressed, movement);
     if (pressed & INPUT_BACK) {
         if (m->page == PAGE_TITLE) return MENU_SILENT;
         if (m->page == PAGE_PAUSE) { m->launch_level=2; return MENU_ACCEPT; }
@@ -585,6 +641,13 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             m->page = PAGE_FIREFIGHT;
             m->ff_row = 0;
             for (int k = 0; k < MENU_FF_SIDES && !(m->ff_sides >> m->ff_side & 1u); k++) m->ff_side = (m->ff_side + 1) % MENU_FF_SIDES;   /* the first side this disc can host */
+            return MENU_ACCEPT;
+        }
+        if (DISCOGRAPHY_MODE && *row == 7) {   /* DISCOGRAPHY (DEPARTURE, not OpenCE): the music player; menu level only, and not over a campaign in progress (as the other extras) */
+            if (m->campaign_active) return MENU_SILENT;
+            m->page = PAGE_DISCOG;
+            m->dg_view = DG_VIEW_LIST;
+            m->dg_row = 0;
             return MENU_ACCEPT;
         }
         if (*row == 4 && !m->campaign_active) {   /* CREDITS: the full roll (main.c level_credits); with a campaign in memory the short page, as DREAMCAST MAGIC cannot drop its tables */

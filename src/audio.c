@@ -18,6 +18,7 @@ static music_stats_t stats;
 static uint8_t *ring_mem;
 static uint32_t stream_rate;
 static int failed, ready, have_music, last_volume = -1, want_volume = 204;
+static int player_paused;   /* audio_player_pause: the stream is stopped, pump leaves it alone */
 static sfxhnd_t effects[3];
 
 /* The tracks of the one stream. 0 is the title music (assets_build/menu/music.dat, both discs); 1.. are the viewer's songs (menu/gallery_*.dcm,
@@ -127,6 +128,7 @@ void audio_shutdown(void) {
     failed = 0;
     last_volume = -1;
     tracks_scanned = 0;
+    player_paused = 0;
 }
 
 static void drop_music(void) {
@@ -137,11 +139,13 @@ static void drop_music(void) {
     music_close(&cur);
     have_music = 0;
     ready = 0;
+    player_paused = 0;
 }
 
 /* One pump of the stream. loading: the pump a model load makes after every 64 KB it read (loading_set_tick), 128 KB top-ups. */
 static void pump(int loading) {
     if (stream == SND_STREAM_INVALID) return;
+    if (player_paused) return;   /* the DISCOGRAPHY player holds the stream stopped */
     uint32_t gap = 0;
     const int verdict = music_stats_poll(&stats, timer_ms_gettime64(), &gap);
     if (verdict && underrun_lines++ < 24)
@@ -228,6 +232,103 @@ int audio_music_cycle(void) {
     }
     music_stats_skip(&stats);   /* the prefill was a wait the caller asked for, not a hole */
     return track_now;
+}
+
+/* ---- the DISCOGRAPHY player: one DCM file at a time on the title music's stream ---- */
+
+static int player_once;
+static uint32_t player_pos;   /* payload byte where a paused track waits */
+#define PLAYER_LEAD (BUFFER_BYTES / 4 * 3)   /* bytes the AICA buffer holds ahead of the ear, on average */
+
+int audio_player_probe(const char *path, uint32_t *length_ms) {
+    FILE *f = fopen(path, "rb");
+    dcm_info_t info;
+    const int ok = f && music_probe(f, &info) == DCM_OK;
+    if (f) fclose(f);
+    if (!ok) return -1;
+    if (length_ms) *length_ms = (uint32_t)((uint64_t)info.payload_bytes * 1000u / ((uint64_t)info.rate * 4u));
+    return 0;
+}
+
+static void player_start_stream(void) {
+    snd_stream_start(stream, stream_rate, 1);
+    snd_stream_volume(stream, want_volume);
+    last_volume = want_volume;
+    music_stats_skip(&stats);
+}
+
+int audio_player_open(const char *path, int once, int paused) {
+    if (stream == SND_STREAM_INVALID || !have_music) return -1;
+    music_t fresh;
+    if (music_open(&fresh, fopen(path, "rb"), ring_mem, &stats) != DCM_OK) return -1;
+    fresh.once = once != 0;
+    music_close(&cur);
+    cur = fresh;
+    player_once = once != 0;
+    if (music_prefill(&cur)) { drop_music(); return -1; }
+    player_pos = 0;
+    if (cur.info.rate != stream_rate) {
+        stream_end();
+        set_timing(cur.info.rate);
+        if (stream_begin() < 0) { drop_music(); return -1; }
+    } else if (player_paused) {
+        player_start_stream();   /* it was held: start the new track's stream again */
+    }
+    player_paused = 0;
+    music_stats_skip(&stats);
+    if (paused) audio_player_pause(1);
+    return 0;
+}
+
+void audio_player_set_once(int once) {
+    player_once = once != 0;
+    if (have_music) cur.once = player_once;
+}
+
+void audio_player_pause(int paused) {
+    if (!have_music || stream == SND_STREAM_INVALID || (paused != 0) == (player_paused != 0)) return;
+    if (paused) {
+        player_pos = music_position(&cur, PLAYER_LEAD);
+        snd_stream_stop(stream);
+        player_paused = 1;
+        return;
+    }
+    music_seek(&cur, player_pos);
+    if (music_prefill(&cur)) { drop_music(); player_paused = 0; return; }
+    player_start_stream();
+    player_paused = 0;
+}
+
+uint32_t audio_player_time_ms(void) {
+    if (!have_music) return 0;
+    const uint32_t at = player_paused ? player_pos : music_position(&cur, PLAYER_LEAD);
+    return (uint32_t)((uint64_t)at * 1000u / ((uint64_t)cur.info.rate * 4u));
+}
+
+uint32_t audio_player_length_ms(void) {
+    return have_music ? (uint32_t)((uint64_t)cur.info.payload_bytes * 1000u / ((uint64_t)cur.info.rate * 4u)) : 0;
+}
+
+int audio_player_ended(void) {
+    return have_music && cur.once && !player_paused && music_position(&cur, PLAYER_LEAD) >= cur.info.payload_bytes;
+}
+
+void audio_player_close(void) {
+    if (!have_music && stream == SND_STREAM_INVALID) return;
+    player_once = 0;
+    if (player_paused) { player_paused = 0; if (stream != SND_STREAM_INVALID) player_start_stream(); }
+    music_t fresh;
+    if (stream == SND_STREAM_INVALID || music_open(&fresh, fopen(tracks[0].path, "rb"), ring_mem, &stats) != DCM_OK) return;
+    music_close(&cur);
+    cur = fresh;
+    track_now = 0;
+    if (music_prefill(&cur)) { drop_music(); return; }
+    if (cur.info.rate != stream_rate) {
+        stream_end();
+        set_timing(cur.info.rate);
+        if (stream_begin() < 0) { drop_music(); return; }
+    }
+    music_stats_skip(&stats);
 }
 
 /* ---- the margin rows ---- */

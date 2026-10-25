@@ -149,6 +149,51 @@ static void ring_cases(const char *dir) {
     stream_case(p2, 2, 1, 1, 1, &miss, &off, 4096);
 }
 
+/* once, seek and position (the DISCOGRAPHY player): a once track plays its payload and then silence without a failure, never the loop; seek lands on any byte; position = consumed - lead */
+static void player_cases(const char *dir) {
+    char path[512];
+    snprintf(path, sizeof(path), "%s/p.dcm2", dir);
+    CHECK(!write_file(path, 2, 32000, LOOP_AT, N_PAYLOAD, 2048), "write player file");
+    music_stats_t stats;
+    memset(&stats, 0, sizeof(stats));
+    music_t m;
+    CHECK(music_open(&m, fopen(path, "rb"), MUSIC_READAHEAD ? alloc32(MUSIC_RING_BYTES) : NULL, &stats) == DCM_OK, "open once file");
+    m.once = 1;
+    CHECK(music_prefill(&m) == 0, "prefill");
+    static uint8_t buf[8192];
+    uint64_t at = 0;
+    int bad = 0;
+    while (at < N_PAYLOAD) {
+        const size_t got = music_read(&m, buf, sizeof(buf));
+        CHECK(got == sizeof(buf), "a once track never reads short");
+        for (size_t i = 0; i < sizeof(buf) && at + i < N_PAYLOAD; i++) if (buf[i] != pay(at + i)) bad++;
+        for (size_t i = 0; i < sizeof(buf); i++) if (at + i >= N_PAYLOAD && buf[i]) bad++;   /* past the end: zeros, not the loop */
+        at += sizeof(buf);
+        music_topup(&m, 1, 1);
+    }
+    CHECK(!bad && !m.failed, "once: the payload, then silence, no failure");
+    CHECK(music_position(&m, 0) == N_PAYLOAD, "a once track's position stops at the payload size");
+    CHECK(music_position(&m, (uint32_t)(m.consumed - 1000)) == 1000 || m.consumed < 1000, "position = consumed - lead");
+    /* seek: the next bytes are the payload from there, position follows, the loop wraps as before when once is off */
+    m.once = 0;
+    music_seek(&m, 250001);   /* not a multiple of 4: rounds down */
+    CHECK(music_position(&m, 0) == 250000, "seek rounds to 4 and the position follows");
+    CHECK(music_prefill(&m) == 0, "prefill after a seek");
+    CHECK(music_read(&m, buf, 4096) == 4096, "read after a seek");
+    int seek_bad = 0;
+    for (size_t i = 0; i < 4096; i++) if (buf[i] != pay(250000 + i)) seek_bad++;
+    CHECK(!seek_bad, "seek: the bytes are the payload from that byte");
+    CHECK(music_position(&m, 0) == 254096 && music_position(&m, 4096) == 250000, "position after a read");
+    music_seek(&m, N_PAYLOAD - 8);
+    music_prefill(&m);
+    CHECK(music_read(&m, buf, 16) == 16 && buf[0] == pay(N_PAYLOAD - 8) && buf[8] == pay(LOOP_AT), "a looping track wraps to the loop byte");
+    CHECK(music_position(&m, 0) == LOOP_AT + 8, "the position of a looping track wraps with the stream");
+    m.once = 1;
+    music_seek(&m, 0xFFFFFFF0u);   /* past the end: clamps to the payload size */
+    CHECK(music_position(&m, 0) == N_PAYLOAD, "seek clamps to the payload size");
+    music_close(&m);
+}
+
 static void topup_policy(const char *dir) {
 #if MUSIC_READAHEAD
     char p[512];
@@ -250,6 +295,7 @@ int main(int argc, char **argv) {
     parse_cases();
     ring_cases(argv[1]);
     topup_policy(argv[1]);
+    player_cases(argv[1]);
     stats_cases();
     track_cases();
     bad_files(argv[1]);

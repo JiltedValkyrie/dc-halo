@@ -202,6 +202,46 @@ static int wide_live_test(menu_t *m) {
     return result;
 }
 
+/* DISCOGRAPHY (src/discog_player.h; menu level only): applies the player's state to the audio stream and reports the clock back. The page opening probes which tracks are on
+ * this disc; leaving the page closes the player, which brings the title music back. A file that will not open drops out of the lists. */
+static void discog_host(menu_t *m) {
+    static uint32_t host_serial;
+    static int host_open, probed;
+    discog_player_t *p = &m->dg_player;
+    if (m->page != PAGE_DISCOG) {
+        probed = 0;
+        if (host_open) { audio_player_close(); host_open = 0; }
+        return;
+    }
+    if (!probed) {
+        probed = 1;
+        discog_player_init(p);
+        host_serial = p->serial;
+        for (int f = 0; f < discog_total(); f++) {
+            uint32_t length = 0;
+            m->dg_present[f] = audio_music_ready() && audio_player_probe(discog_track(f)->path, &length) == 0;
+            m->dg_length_ms[f] = length;
+        }
+    }
+    if (!p->active) {
+        if (host_open) { audio_player_close(); host_open = 0; }
+        return;
+    }
+    if (p->serial != host_serial) {
+        host_serial = p->serial;
+        const discog_track_t *t = discog_track(p->flat);
+        if (!t || audio_player_open(t->path, !discog_looping_one(p), p->paused)) {
+            m->dg_present[p->flat] = 0;
+            if (discog_next(p, m->dg_present) < 0) discog_stop(p);
+            return;
+        }
+        host_open = 1;
+    }
+    audio_player_set_once(!discog_looping_one(p));
+    audio_player_pause(p->paused);
+    discog_player_tick(p, m->dg_present, audio_player_time_ms(), audio_player_length_ms(), audio_player_ended());
+}
+
 int main(int argc, char **argv) {
     (void)argc; (void)argv;
     pvr_init_defaults();
@@ -235,6 +275,7 @@ int main(int argc, char **argv) {
         uint64_t now = timer_ms_gettime64();
         menu_sound_t event = menu_update(&menu, input, now);
         audio_update(&menu, event);
+        discog_host(&menu);
         /* Writing the VMU stalls for a moment: wait until the player leaves the editing pages (or starts the level). */
         if (menu.dirty && (menu.page == PAGE_TITLE || menu.page == PAGE_MAIN || menu.page == PAGE_CAMPAIGN)) {
             saved_ok = settings_save(&menu) == 0;
