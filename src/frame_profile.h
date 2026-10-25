@@ -5,11 +5,14 @@
 
 /* Exclusive wall-clock buckets. Nested work suspends its caller's bucket. */
 enum frame_job { FP_UPDATE, FP_VISIBILITY, FP_BSP, FP_MODELS, FP_ANIMATION,
-    FP_AUDIO, FP_UPLOAD, FP_WAIT, FP_PRESENT, FP_HUD, FP_OTHER, FP_AI, FP_PHYSICS, FP_SCRIPT, FP_ACTORS, FP_FX, FP_DETAIL, FP_JOBS };
+    FP_AUDIO, FP_UPLOAD, FP_WAIT, FP_PRESENT, FP_HUD, FP_OTHER, FP_AI, FP_PHYSICS, FP_SCRIPT, FP_ACTORS, FP_FX, FP_DETAIL,
+    FP_INPUT, FP_SHADOW, FP_VBLANK, FP_OVERLAY,   /* perf overlay split (src/perf_window.h): the pad read, object shadows, the idle out to the frame cap, and the overlay's own cost (excluded from its numbers) */
+    FP_JOBS };
 /* A frame longer than this is a hitch: its buckets are kept (hitch_us) for the caller to log. Diagnostics only. */
 #define FRAME_HITCH_US 100000
 typedef struct {
     uint64_t last, start, us[FP_JOBS], sum[FP_JOBS], window, peak;
+    uint64_t last_us[FP_JOBS], last_total;   /* the buckets and length of the frame frame_profile_finish closed last (the VERBOSE perf windows read them) */
     uint64_t hitch_us[FP_JOBS], hitch_total;   /* buckets and length of the latest hitch frame */
     double mean[FP_JOBS], frame_ms, worst_ms;
     unsigned job, frames, valid, active;
@@ -30,6 +33,8 @@ static inline void frame_profile_finish(frame_profile_t *p, uint64_t now) {
     if (p->active) {
         frame_profile_enter(p, FP_UPDATE, now);
         uint64_t elapsed = now - p->start;
+        memcpy(p->last_us, p->us, sizeof(p->last_us));
+        p->last_total = elapsed;
         p->window += elapsed;
         if (elapsed > p->peak) p->peak = elapsed;
         if (elapsed > FRAME_HITCH_US) {

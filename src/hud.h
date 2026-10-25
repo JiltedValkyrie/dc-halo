@@ -16,6 +16,7 @@ void hud_small_text(float x, float y, const char *text, uint32_t color);
 void hud_small_text_scaled(float x, float y, const char *text, float scale, uint32_t color);   /* the small font at `scale` (the menu's chip rows narrow to fit their card) */
 /* Advance of a line of hud_text at `scale`, and the height of a line, in 640x480 pixels (before the widescreen squeeze). */
 float hud_text_width(const char *text, float scale);
+float hud_small_text_width(const char *text);   /* the small font at scale 1 (hud_small_text): the perf overlay aligns its columns with it */
 float hud_text_height(float scale);
 /* MSGDIAG (real-hardware report: messages not shown): the glyph atlases are in VRAM (both), and the text calls / glyph quads drawn since boot. */
 int hud_text_ready(void);

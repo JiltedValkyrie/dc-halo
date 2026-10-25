@@ -112,4 +112,16 @@ float hud_text_width(const char *text,float scale) {
     }
     return w;
 }
+/* The small font's width of a line at scale 1 (hud_small_text), in layout px: the perf overlay right aligns its numbers with it. */
+float hud_small_text_width(const char *text) {
+    const text_atlas_t *font=&fonts[1];
+    float w=0;
+    if(!text || !font->atlas) return 0;
+    for(;*text;text++) {
+        unsigned c=(unsigned char)*text;
+        if(c<32 || c>126) c='?';
+        w+=font->advance[c-32];
+    }
+    return w;
+}
 float hud_text_height(float scale) { return font_line_height(FONT_LARGE)*scale*SIZE_BOOST; }

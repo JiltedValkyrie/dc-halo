@@ -39,6 +39,8 @@
 #include "save_world.h"
 #include "controls_dc.h"
 #include "frame_profile.h"
+#include "perf_window.h"
+#include "perf_layout.h"
 #include "audio.h"
 #include "collision.h"
 #include "actor_mover.h"
@@ -13962,7 +13964,7 @@ static void draw_list(int translucent) {
         PROFILE_JOB(FP_MODELS, MOD_TIMED(2, draw_models(1)));            /* blended things go over the world */
         draw_cards();
         PROFILE_JOB(FP_FX, FX_TIMED(1, draw_fx()));
-        PROFILE_JOB(FP_FX, FX_TIMED(1, draw_shadows()));   /* the object shadows the opaque model pass queued */
+        PROFILE_JOB(FP_SHADOW, FX_TIMED(1, draw_shadows()));   /* the object shadows the opaque model pass queued */
         PROFILE_JOB(FP_FX, FX_TIMED(1, draw_decals()));
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_projectiles()));
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_loot_beacons()));   /* FIREFIGHT: the loot's light shafts */
@@ -14101,9 +14103,9 @@ static void verbose_build(float y) {
         double busy=100.0*(frame_profile.frame_ms-m[FP_WAIT])/frame_profile.frame_ms;
         snprintf(line,sizeof(line),"FRAME %.1fms busy %.1f%% worst %.1fms hitches %u (0.5s avg)",frame_profile.frame_ms,busy,frame_profile.worst_ms,frame_profile.hitches);
         vb_row(y,line);
-        snprintf(line,sizeof(line),"ms update %.1f vis %.1f BSP %.1f models %.1f anim %.1f",m[FP_UPDATE],m[FP_VISIBILITY],m[FP_BSP],m[FP_MODELS],m[FP_ANIMATION]);
+        snprintf(line,sizeof(line),"ms update %.1f vis %.1f BSP %.1f models %.1f anim %.1f input %.1f",m[FP_UPDATE],m[FP_VISIBILITY],m[FP_BSP],m[FP_MODELS],m[FP_ANIMATION],m[FP_INPUT]);
         vb_row(y+14,line);
-        snprintf(line,sizeof(line),"ms audio %.1f upload %.1f wait %.1f present %.1f HUD %.1f other %.1f",m[FP_AUDIO],m[FP_UPLOAD],m[FP_WAIT],m[FP_PRESENT],m[FP_HUD],m[FP_OTHER]);
+        snprintf(line,sizeof(line),"ms audio %.1f upload %.1f wait %.1f present %.1f HUD %.1f other %.1f shadow %.1f vblank %.1f",m[FP_AUDIO],m[FP_UPLOAD],m[FP_WAIT],m[FP_PRESENT],m[FP_HUD],m[FP_OTHER],m[FP_SHADOW],m[FP_VBLANK]);
         vb_row(y+28,line);
         snprintf(line,sizeof(line),"ms AI %.1f physics %.1f script %.1f actors %.1f FX %.1f detail %.1f refl %.1f soft %.2f (mc %u wall %u obj)",m[FP_AI],m[FP_PHYSICS],m[FP_SCRIPT],m[FP_ACTORS],m[FP_FX],m[FP_DETAIL],refl_us_f*0.001f,soft_us_f*0.001f,(unsigned)mc_wall_f,(unsigned)mc_obj_f);
         vb_row(y+42,line);
@@ -14375,6 +14377,291 @@ static void draw_foggy(float y) {
     for (int i = 0; i < vb_n; i++) verbose_row(vb_y[i], vb_text[i]);
 }
 
+static void ff_tri(const float x[3], const float y[3], uint32_t argb);   /* the flat triangle of the HIT DIRECTION arrows, below */
+/* ---- the VERBOSE perf overlay (DEBUG INFO VERBOSE, the first view = Frame) ----
+ * A per phase frame table, share of frame bars, a 240 frame graph with the 60 / 30 / 15 fps guides, then Pie, Memory and Report (the old VERBOSE rows, kept whole in
+ * verbose_build). Diagnostic only: it reads frame_profile's exclusive buckets (src/frame_profile.h) and the rolling windows (src/perf_window.h) and changes nothing
+ * the game does. Its own CPU time is its own bucket (FP_OVERLAY) and is left out of every number it shows, in the overlay's "overlay N ms (excluded)" note. What
+ * it cannot measure is the PVR's time to render its polygons (the translucent panel and about 1000 quads): that lands in the GPU row of the frame, not in the note.
+ * Switch views with the pad: hold L + R, then X = next view, Y = freeze or resume the numbers (perf_pad_poll; the game gets no input while L + R are held).
+ * Text is built twice a second; formatting a millisecond value goes through integers (newlib's float printing cost ~3.9 ms for the 45 numbers of the old rows). */
+enum { PERF_VIEW_FRAME, PERF_VIEW_PIE, PERF_VIEW_MEMORY, PERF_VIEW_REPORT };
+static int perf_view;                 /* PERF_VIEW_*, not saved: VERBOSE always opens on Frame after a boot */
+static int perf_frozen;               /* Y: the windows stop taking frames and the text stops being rebuilt */
+static perf_window_t perf_win;
+static int perf_fed_prev;             /* the last render fed the windows: a gap (overlay off, other tier) starts them again */
+static float perf_overlay_ms;         /* the overlay's own CPU cost, smoothed over about 20 frames */
+
+typedef struct { char a120[8], a600[8], p95[8], mx[8], pct[6]; float share; unsigned mx_class; } perf_row_t;
+static struct {
+    int valid;
+    unsigned age, view;
+    perf_row_t row[PL_PHASES], frame;
+    char sys[120], fps[40], fps_r[64], win[120], note[48], mem[10][120];
+    int mem_n;
+    unsigned frame_class;
+    uint8_t order[PL_PHASES];         /* phases by share, largest first (the pie's legend) */
+} perf_ui;
+
+static void perf_feed(void) {
+    if (show_stats != 2) { perf_fed_prev = 0; perf_frozen = 0; return; }
+    if (pause_active || perf_frozen || !frame_profile.last_total) return;
+    if (!perf_fed_prev) { pw_reset(&perf_win); perf_overlay_ms = 0.0f; perf_ui.valid = 0; }
+    perf_fed_prev = 1;
+    uint64_t ph[PL_PHASES], total = 0;
+    for (unsigned i = 0; i < PL_PHASES; i++) {
+        uint64_t us = 0;
+        for (unsigned j = 0; j < pl_phases[i].jobs; j++) us += frame_profile.last_us[pl_phases[i].job[j]];
+        ph[i] = us;
+        total += us;
+    }
+    pw_push(&perf_win, ph, PL_PHASES, total);
+    const float ovl = (float)frame_profile.last_us[FP_OVERLAY] * 0.001f;
+    perf_overlay_ms = perf_overlay_ms > 0.0f ? perf_overlay_ms + (ovl - perf_overlay_ms) * 0.05f : ovl;
+}
+
+/* L + R held on the pad, then X / Y (the chord of the profiler this one follows: hold L+R, X next view, Y action). Called once a frame by the gameplay and cutscene loops with
+ * the raw pad (NULL without one); returns 1 while the chord is held and the overlay is VERBOSE (the gameplay loop then drops the frame's input). */
+static int perf_pad_poll(const cont_state_t *st) {
+    static unsigned prev;
+    const unsigned now = st ? st->buttons : 0, pressed = now & ~prev;
+    prev = now;
+    if (show_stats != 2 || pause_active || !st || st->ltrig <= 64 || st->rtrig <= 64) return 0;
+    if (pressed & CONT_X) { perf_view = (perf_view + 1) % PL_VIEWS; perf_ui.valid = 0; }
+    if (pressed & CONT_Y) { perf_frozen ^= 1; perf_ui.valid = 0; }
+    return 1;
+}
+
+static char *pf_put(char *o, unsigned v, unsigned min_digits) {
+    char t[11]; unsigned n = 0;
+    do { t[n++] = (char)('0' + v % 10); v /= 10; } while (v || n < min_digits);
+    while (n) *o++ = t[--n];
+    return o;
+}
+static void pf_ms(char out[8], float ms) {   /* "12.34", 0.01 ms steps, no printf */
+    if (ms < 0.0f) ms = 0.0f;
+    if (ms > 9999.0f) ms = 9999.0f;
+    const unsigned v = (unsigned)(ms * 100.0f + 0.5f);
+    char *o = pf_put(out, v / 100, 1);
+    *o++ = '.';
+    o = pf_put(o, v % 100, 2);
+    *o = 0;
+}
+static void pf_ms1(char out[8], float ms) {  /* "78.6" */
+    if (ms < 0.0f) ms = 0.0f;
+    if (ms > 9999.0f) ms = 9999.0f;
+    const unsigned v = (unsigned)(ms * 10.0f + 0.5f);
+    char *o = pf_put(out, v / 10, 1);
+    *o++ = '.';
+    o = pf_put(o, v % 10, 1);
+    *o = 0;
+}
+static void pf_pct(char out[6], float share) {
+    unsigned v = (unsigned)(share * 100.0f + 0.5f);
+    if (v > 100) v = 100;
+    char *o = pf_put(out, v, 1);
+    *o++ = '%';
+    *o = 0;
+}
+
+static void perf_fill_row(perf_row_t *r, pw_stat_t s, float avg_long, float frame_avg) {
+    pf_ms(r->a120, s.avg); pf_ms(r->a600, avg_long); pf_ms(r->p95, s.p95); pf_ms(r->mx, s.max);
+    r->share = frame_avg > 0.0f ? s.avg / frame_avg : 0.0f;
+    if (r->share > 1.0f) r->share = 1.0f;
+    pf_pct(r->pct, r->share);
+    r->mx_class = pw_budget_class(s.max);
+}
+
+static void perf_build(void) {
+    char a[8], b[8], c[8], d[8];
+    perf_ui.valid = 1; perf_ui.age = 0; perf_ui.view = (unsigned)perf_view;
+    const pw_stat_t ts = pw_total_window(&perf_win, PW_SHORT), tl = pw_total_window(&perf_win, PW_LONG);
+    for (unsigned i = 0; i < PL_PHASES; i++) perf_fill_row(&perf_ui.row[i], pw_phase_short(&perf_win, i), pw_phase_long_avg(&perf_win, i), ts.avg);
+    perf_fill_row(&perf_ui.frame, ts, tl.avg, ts.avg);
+    perf_ui.frame_class = pw_budget_class(ts.avg);
+    for (unsigned i = 0; i < PL_PHASES; i++) perf_ui.order[i] = (uint8_t)i;
+    for (unsigned i = 1; i < PL_PHASES; i++) {   /* insertion sort by share, ties in table order */
+        const uint8_t v = perf_ui.order[i];
+        unsigned j = i;
+        for (; j && perf_ui.row[perf_ui.order[j - 1]].share < perf_ui.row[v].share; j--) perf_ui.order[j] = perf_ui.order[j - 1];
+        perf_ui.order[j] = v;
+    }
+    unsigned ram, vram;
+    sys_usage(&ram, &vram);
+    if (stats_valid) snprintf(perf_ui.sys, sizeof(perf_ui.sys), "CPU~ %u%%  GPU %u%%  RAM %u%%  VRAM %u%%  UPFAIL %lu  Tris %lu", stats_cpu, stats_gpu, ram, vram,
+                              (unsigned long)prof_upload_fails, (unsigned long)frame_triangles);
+    else snprintf(perf_ui.sys, sizeof(perf_ui.sys), "CPU~ --%%  GPU --%%  RAM %u%%  VRAM %u%%  UPFAIL %lu  Tris %lu", ram, vram,
+                  (unsigned long)prof_upload_fails, (unsigned long)frame_triangles);
+    pf_ms1(a, ts.avg > 0.0f ? 1000.0f / ts.avg : 0.0f); pf_ms1(b, ts.avg);
+    snprintf(perf_ui.fps, sizeof(perf_ui.fps), "%s FPS  %s ms%s", a, b, perf_frozen ? "  FROZEN" : "");
+    pf_ms1(a, ts.p95); pf_ms1(b, ts.max); pf_ms1(c, ts.min);
+    snprintf(perf_ui.fps_r, sizeof(perf_ui.fps_r), "p95 %s  max %s  min %s ms", a, b, c);
+    pf_ms1(a, tl.avg); pf_ms1(b, tl.p95); pf_ms1(c, tl.max);
+    snprintf(perf_ui.win, sizeof(perf_ui.win), "last %u frames   long window %u frames: avg %s  p95 %s  max %s", ts.n, tl.n, a, b, c);
+    pf_ms(d, perf_overlay_ms);
+    snprintf(perf_ui.note, sizeof(perf_ui.note), "overlay %s ms (excluded)", d);
+    if (perf_view == PERF_VIEW_MEMORY) {   /* the numbers of sys_usage_now, the peaks of the PEAK row and the texture pool rows; the LOADRAM rows go to the serial log */
+        const size_t free_ram = sys_free_ram(), vram_total = vram_pool ? vram_pool : 8u * 1024 * 1024, free_vram = pvr_mem_available();
+        pvr_stats_t vs;
+        const unsigned long vtx = pvr_get_stats(&vs) == 0 ? (unsigned long)(vs.vtx_buffer_used_max / 1024) : 0;
+        int n = 0;
+        snprintf(perf_ui.mem[n++], 120, "MAIN RAM  %lu KB total  used %u%%  free %lu KB (free heap blocks + heap never taken)", (unsigned long)(HW_MEMSIZE / 1024), ram, (unsigned long)(free_ram / 1024));
+        snprintf(perf_ui.mem[n++], 120, "          peak used %lu KB since the campaign began (sampled each frame and after each BSP load)", (unsigned long)(resource_peak_ram / 1024));
+        snprintf(perf_ui.mem[n++], 120, "TEXTURE POOL  %lu KB  used %u%%  free %lu KB  peak used %lu KB", (unsigned long)(vram_total / 1024), vram, (unsigned long)(free_vram / 1024),
+                 (unsigned long)(resource_peak_vram / 1024));
+        snprintf(perf_ui.mem[n++], 120, "TA VERTEX BUFFER  largest frame %lu of %lu KB", vtx, (unsigned long)(level_pvr.vertex_buf_size / 1024));
+        snprintf(perf_ui.mem[n++], 120, "AICA  resident now %lu KB  peak %lu KB (SFX + stream buffers, not the KOS driver)", (unsigned long)((sfx_resident_bytes() + dialogue_aica_reserved_bytes()) / 1024),
+                 (unsigned long)(resource_peak_audio / 1024));
+        char vrows[6][96];
+        const int nv = vram_rows(vrows);
+        for (int i = 0; i < nv && n < 10; i++) snprintf(perf_ui.mem[n++], 120, "%s", vrows[i]);
+        perf_ui.mem_n = n;
+    }
+}
+
+/* ---- drawing: every text is drawn once (no shadow pass) over the panel ---- */
+static void perf_text(float x, float y, const char *s, uint32_t argb) { hud_small_text(x, y, s, argb); }
+static void perf_text_r(float right, float y, const char *s, uint32_t argb) { hud_small_text(right - hud_small_text_width(s), y, s, argb); }
+static void perf_text_c(float cx, float y, const char *s, uint32_t argb) { hud_small_text(cx - hud_small_text_width(s) * 0.5f, y, s, argb); }
+
+static uint32_t perf_class_argb(unsigned c) {
+    static const uint32_t col[4] = { 0xff48e070, 0xffe8dc50, 0xffff9440, 0xffff4868 };
+    return col[c > 3 ? 3 : c];
+}
+
+#define PERF_TEXT 0xffe0ecf8
+#define PERF_DIM 0xff8ca0b4
+#define PERF_HEAD 0xffffe8a0
+
+static void perf_chrome(const char *title, const char *footer) {
+    rect(PL_PANEL_X, PL_PANEL_Y, PL_PANEL_W, PL_PANEL_H, 0xdc060e18);
+    rect(PL_PANEL_X, PL_PANEL_Y, PL_PANEL_W, 1, 0xff4a7894);
+    rect(PL_PANEL_X, PL_PANEL_Y + PL_PANEL_H - 1, PL_PANEL_W, 1, 0xff4a7894);
+    rect(PL_PANEL_X, PL_PANEL_Y, 1, PL_PANEL_H, 0xff4a7894);
+    rect(PL_PANEL_X + PL_PANEL_W - 1, PL_PANEL_Y, 1, PL_PANEL_H, 0xff4a7894);
+    pl_rect_t r = pl_region(PL_TITLE);
+    perf_text_c(r.x + r.w * 0.5f, r.y, title, PERF_HEAD);
+    r = pl_region(PL_SYS);
+    perf_text(r.x, r.y, perf_ui.sys, PERF_DIM);
+    static const char *const tabs[PL_VIEWS] = { "Frame", "Pie", "Memory", "Report" };
+    for (int i = 0; i < PL_VIEWS; i++) {
+        r = pl_region(PL_TAB0 + i);
+        rect(r.x, r.y, r.w, r.h, i == perf_view ? 0xff2c5a80 : 0xff12202e);
+        rect(r.x, r.y, r.w, 1, 0xff4a7894);
+        perf_text_c(r.x + r.w * 0.5f, r.y + 1, tabs[i], i == perf_view ? 0xffffffff : PERF_DIM);
+    }
+    r = pl_region(PL_FOOTER);
+    perf_text(r.x, r.y, footer, PERF_DIM);
+}
+
+static void perf_draw_frame(void) {
+    perf_chrome("Performance - Frame", "pad: hold L+R, X next view, Y freeze / resume");
+    pl_rect_t r = pl_region(PL_FPS);
+    perf_text(r.x, r.y, perf_ui.fps, perf_class_argb(perf_ui.frame_class));
+    perf_text_r(r.x + r.w, r.y, perf_ui.fps_r, PERF_TEXT);
+    r = pl_region(PL_WINDOW);
+    perf_text(r.x, r.y, perf_ui.win, PERF_DIM);
+    r = pl_region(PL_HEADS);
+    perf_text(PL_X_NAME, r.y, "Phase", PERF_HEAD);
+    perf_text_r(PL_R_AVG120, r.y, "avg 120", PERF_HEAD); perf_text_r(PL_R_AVG600, r.y, "avg 600", PERF_HEAD);
+    perf_text_r(PL_R_P95, r.y, "p95", PERF_HEAD); perf_text_r(PL_R_MAX, r.y, "max", PERF_HEAD);
+    perf_text(PL_BAR_X, r.y, "share of frame", PERF_HEAD);
+    rect(r.x, r.y + PL_ROW_H, r.w, 1, 0xff4a7894);
+    for (unsigned i = 0; i < PL_PHASES; i++) {
+        const perf_row_t *w = &perf_ui.row[i];
+        r = pl_region(PL_ROW0 + (int)i);
+        rect(PL_X_SWATCH, r.y + 3, 8, 8, pl_phases[i].argb);
+        const uint32_t name = w->share >= 0.25f ? 0xffffffff : PERF_TEXT;
+        perf_text(PL_X_NAME, r.y, pl_phases[i].name, name);
+        perf_text_r(PL_R_AVG120, r.y, w->a120, name); perf_text_r(PL_R_AVG600, r.y, w->a600, PERF_TEXT);
+        perf_text_r(PL_R_P95, r.y, w->p95, PERF_TEXT); perf_text_r(PL_R_MAX, r.y, w->mx, w->mx_class >= 2 ? perf_class_argb(w->mx_class) : PERF_TEXT);
+        if (w->share > 0.004f) rect(PL_BAR_X, r.y + 3, w->share * PL_BAR_W, 8, pl_phases[i].argb);
+        perf_text_r(PL_R_PCT, r.y, w->pct, name);
+    }
+    r = pl_region(PL_FRAME);
+    rect(r.x, r.y - 2, r.w, 1, 0xff4a7894);
+    const uint32_t fc = perf_class_argb(perf_ui.frame_class);
+    perf_text(PL_X_NAME, r.y, "Frame", fc);
+    perf_text_r(PL_R_AVG120, r.y, perf_ui.frame.a120, fc); perf_text_r(PL_R_AVG600, r.y, perf_ui.frame.a600, fc);
+    perf_text_r(PL_R_P95, r.y, perf_ui.frame.p95, fc); perf_text_r(PL_R_MAX, r.y, perf_ui.frame.mx, perf_class_argb(perf_ui.frame.mx_class));
+    perf_text(PL_NOTE_X, r.y, perf_ui.note, PERF_DIM);
+    /* the graph: the newest frame on the right, two px a frame, bars coloured by the budget they fit; the guides at 16.7 / 33.3 / 66.7 ms */
+    r = pl_region(PL_GRAPH);
+    rect(PL_GRAPH_X, r.y, PL_GRAPH_W, r.h, 0xff020608);
+    const unsigned held = perf_win.frames < PW_GRAPH ? perf_win.frames : PW_GRAPH;
+    const float px = PL_GRAPH_W / (float)PW_GRAPH;
+    for (unsigned k = 0; k < held; k++) {
+        const float ms = pw_ms(pw_total_at(&perf_win, k));
+        float h = ms * (PL_GRAPH_H / PL_GRAPH_MS);
+        if (h > PL_GRAPH_H) h = PL_GRAPH_H;
+        if (h < 1.0f) h = 1.0f;
+        rect(PL_GRAPH_X + PL_GRAPH_W - px * (float)(k + 1), r.y + PL_GRAPH_H - h, px, h, perf_class_argb(pw_budget_class(ms)));
+    }
+    static const float guide[3] = { 16.7f, 33.3f, 66.7f };
+    static const char *const guide_text[3] = { "16.7", "33.3", "66.7" };
+    static const uint32_t guide_col[3] = { 0xff48e070, 0xffe8dc50, 0xffff4868 };
+    for (int g = 0; g < 3; g++) {
+        const float gy = r.y + PL_GRAPH_H - guide[g] * (PL_GRAPH_H / PL_GRAPH_MS);
+        rect(PL_GRAPH_X, gy < r.y ? r.y : gy, PL_GRAPH_W, 1, guide_col[g]);
+        perf_text_r(PL_GRAPH_X - 4, (gy < r.y ? r.y : gy) - 7, guide_text[g], guide_col[g]);
+    }
+    r = pl_region(PL_CAPTION);
+    perf_text(PL_GRAPH_X, r.y, "frame time, last 240 frames (ms)", PERF_DIM);
+}
+
+static void perf_draw_pie(void) {
+    perf_chrome("Performance - Pie", "pad: hold L+R, X next view, Y freeze / resume");
+    const pl_rect_t body = pl_body();
+    pl_rect_t r = pl_region(PL_FPS);
+    perf_text(r.x, r.y, perf_ui.fps, perf_class_argb(perf_ui.frame_class));
+    perf_text_r(r.x + r.w, r.y, perf_ui.fps_r, PERF_TEXT);
+    const float cx = body.x + 130.0f, cy = body.y + 36.0f + 135.0f, radius = 128.0f, tau = 6.2831853f;
+    float a0 = -tau * 0.25f;   /* from the top, clockwise */
+    for (unsigned k = 0; k < PL_PHASES; k++) {
+        const unsigned i = perf_ui.order[k];
+        const float share = perf_ui.row[i].share;
+        if (share <= 0.004f) continue;
+        const float a1 = a0 + tau * share;
+        const int steps = (int)((a1 - a0) / 0.3f) + 1;
+        const float da = (a1 - a0) / (float)steps;
+        shz_sincos_t prev = shz_sincosf(a0);
+        for (int s = 0; s < steps; s++) {
+            const shz_sincos_t next = shz_sincosf(a0 + da * (float)(s + 1));
+            const float x[3] = { cx, cx + radius * prev.cos, cx + radius * next.cos }, y[3] = { cy, cy + radius * prev.sin, cy + radius * next.sin };
+            ff_tri(x, y, pl_phases[i].argb);
+            prev = next;
+        }
+        a0 = a1;
+    }
+    const float lx = body.x + 290.0f;
+    perf_text(lx + 14, body.y + 20, "Phase", PERF_HEAD);
+    perf_text_r(lx + 250, body.y + 20, "avg 120", PERF_HEAD);
+    perf_text_r(lx + 296, body.y + 20, "share", PERF_HEAD);
+    for (unsigned k = 0; k < PL_PHASES; k++) {
+        const unsigned i = perf_ui.order[k];
+        const float y = body.y + 36.0f + PL_ROW_H * (float)k;
+        rect(lx, y + 3, 8, 8, pl_phases[i].argb);
+        perf_text(lx + 14, y, pl_phases[i].name, PERF_TEXT);
+        perf_text_r(lx + 250, y, perf_ui.row[i].a120, PERF_TEXT);
+        perf_text_r(lx + 296, y, perf_ui.row[i].pct, PERF_TEXT);
+    }
+    perf_text(lx, body.y + 36.0f + PL_ROW_H * (float)PL_PHASES + 6, perf_ui.note, PERF_DIM);
+}
+
+static void perf_draw_memory(void) {
+    perf_chrome("Performance - Memory", "pad: hold L+R, X next view.  LOADRAM rows: serial log");
+    const pl_rect_t body = pl_body();
+    for (int i = 0; i < perf_ui.mem_n; i++) perf_text(body.x, body.y + 16.0f + 16.0f * (float)i, perf_ui.mem[i], i < 5 ? PERF_TEXT : PERF_DIM);
+}
+
+/* Frame, Pie and Memory: called by draw_stats for the VERBOSE tier. Report is the old rows (draw_verbose). */
+static void draw_perf_overlay(void) {
+    if (!perf_ui.valid || perf_ui.view != (unsigned)perf_view || (!perf_frozen && ++perf_ui.age >= 15)) perf_build();
+    if (perf_view == PERF_VIEW_PIE) perf_draw_pie();
+    else if (perf_view == PERF_VIEW_MEMORY) perf_draw_memory();
+    else perf_draw_frame();
+}
+
 static void draw_stats(void) {
     char line[160],load[64];
     unsigned ram,vram;sys_usage(&ram,&vram);
@@ -14385,6 +14672,8 @@ static void draw_stats(void) {
     /* Under the objective in gameplay; inside the top letterbox in cutscenes. */
     float y=cinema_mode?2:94;
     if (show_stats == STATS_FOGGY) { draw_foggy(y); return; }
+    if (show_stats == 2 && perf_view != PERF_VIEW_REPORT) { draw_perf_overlay(); return; }   /* VERBOSE: Frame (the default), Pie, Memory; Report = the rows below */
+    if (show_stats == 2) snprintf(line + strlen(line), sizeof(line) - strlen(line), "  | Report: hold L+R, X next view");
     hud_small_text(19,y+1,line,0xe0000000);
     hud_small_text(18,y,line,0xffd0e8ff);
     if(cinema_mode) {
@@ -16121,7 +16410,7 @@ static void render_world(void) {
     firefight_draw(0);   /* FIREFIGHT: the floor and the props, after the sky */
     draw_list(0);
     pvr_list_finish();
-    PROFILE_JOB(FP_FX, draw_shadow_volumes());   /* the opaque modifier list: the shadow volumes the opaque model pass queued (shadow_volume.h) */
+    PROFILE_JOB(FP_SHADOW, draw_shadow_volumes());   /* the opaque modifier list: the shadow volumes the opaque model pass queued (shadow_volume.h) */
     pvr_list_begin(PVR_LIST_TR_POLY);
     if(!pause_active && walk_mode && !cinema_mode) hud_game_messages_first();   /* MSGFIRST (hud_game.h): the HUD messages go in before the world's translucent polygons, the last to be lost on a full TA buffer */
     draw_space_detail();
@@ -16150,7 +16439,7 @@ static void render_world(void) {
         hud_text(500,15,"START SKIP",.6f,12,0xffd0d0d0);
     }
     if (show_stats)
-        draw_stats();
+        PROFILE_JOB(FP_OVERLAY, draw_stats());   /* its own bucket: the perf overlay leaves it out of its numbers */
     else if(!campaign_mode) {
         unsigned fps = (unsigned)(fps_shown + 0.5f);
         int digits = 1;
@@ -16168,7 +16457,9 @@ static void render_world(void) {
     last_frame_tris = frame_triangles;
     if (last_frame_tris > ACTOR_TRIS_ON) { actor_tris_low = 1; actor_tris_calm = 0; }
     else if (actor_tris_low && last_frame_tris < ACTOR_TRIS_OFF && ++actor_tris_calm >= ACTOR_LOW_HOLD) actor_tris_low = 0;
+    unsigned vblank_job=frame_profile_enter(&frame_profile,FP_VBLANK,timer_us_gettime64());   /* the perf overlay's Vblank wait */
     frame_pace_wait(frame_interval);   /* the lists are built: idle out the rest of the frame's vblanks (30 CAP) before the render starts */
+    frame_profile_enter(&frame_profile,vblank_job,timer_us_gettime64());
     PROFILE_JOB(FP_PRESENT, pvr_scene_finish());
     ta_watch_frame();
     if(campaign_mode && show_stats) sample_resource_peaks();   /* mallinfo walks the free list: only when an overlay shows it (BSP loads sample too) */
@@ -16195,8 +16486,9 @@ static void render_world(void) {
     diag_track(stats_previous_end?elapsed:0);
     stats_previous_end=end;
     frame_profile_finish(&frame_profile,end);
+    perf_feed();   /* the VERBOSE perf windows take the frame just closed (zero cost with the overlay off) */
     if(frame_profile.hitch_new) {   /* Vita beta.3 style hitch log: which buckets ate a >100 ms frame. Capped so the console cannot become the hitch. */
-        static const char *const names[FP_JOBS]={"update","vis","bsp","models","anim","audio","upload","wait","present","hud","other","ai","physics","script","actors","fx","detail"};
+        static const char *const names[FP_JOBS]={"update","vis","bsp","models","anim","audio","upload","wait","present","hud","other","ai","physics","script","actors","fx","detail","input","shadow","vblank","overlay"};
         char buf[200];int n=snprintf(buf,sizeof(buf),"Hitch #%u %lums:",frame_profile.hitches,(unsigned long)(frame_profile.hitch_total/1000));
         for(unsigned i=0;i<FP_JOBS&&n>0&&n<(int)sizeof(buf);i++)
             if(frame_profile.hitch_us[i]>=1000) n+=snprintf(buf+n,sizeof(buf)-(size_t)n," %s %lu",names[i],(unsigned long)(frame_profile.hitch_us[i]/1000));
@@ -22478,7 +22770,7 @@ resident_fallback:
         if (firefight_mode && ff_props_update(&ff_world, cam[0], cam[1])) firefight_props_sync();   /* the live props: nearest first inside the triangle budget, with hysteresis (firefight.h) */
         if (fps_acc >= 0.5f) { fps_acc = 0; fps_frames = 0; }
         controls_input_t cin;
-        controls_dc_poll(&cin, dt);
+        PROFILE_JOB(FP_INPUT, controls_dc_poll(&cin, dt));
         controller_missing=!(cin.have_pad || cin.have_keyboard);   /* the keyboard plays too: it is a pause and move device */
         ff_keyboard_seen=cin.have_keyboard;
         {   maple_device_t *kbd_dev=cin.have_keyboard ? maple_enum_type(0,MAPLE_FUNC_KEYBOARD) : NULL; ff_keyboard_port=kbd_dev ? kbd_dev->port : -1; }
@@ -22489,7 +22781,8 @@ resident_fallback:
         ff_scheme_now=ctl->scheme;
         int ff_start_tap=0;
         const int ff_chat_owns=firefight_mode && firefight_chat_input(&cin,scheme_map,dt,&ff_start_tap);   /* the chat's typing or wheel holds the input this frame; HOLD B takes B out of cin.pad first */
-        controls_eval(scheme_map,ctl->scheme==SCHEME_KEY_MOUSE?controls_key_mouse_pad_map():controls_keyboard_mouse_extra_map(),&cin,&cstate,dt,&co);
+        PROFILE_JOB(FP_INPUT, controls_eval(scheme_map,ctl->scheme==SCHEME_KEY_MOUSE?controls_key_mouse_pad_map():controls_keyboard_mouse_extra_map(),&cin,&cstate,dt,&co));
+        if(perf_pad_poll(st)) memset(&co,0,sizeof(co));   /* VERBOSE perf overlay chord (hold L + R, X next view, Y freeze): the game gets no input while it is held */
         const controls_out_t raw=co;   /* what the player did: the scripts' action tests see it even while input is off (player_control.c:1805) */
         look_diag(&raw,&cin,ctl->scheme,dt);
         if(campaign_mode && player_input_off) {   /* players.c:4856: player_enable_input false - the player can still free-look, but nothing else */
@@ -23740,6 +24033,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         cont_state_t *st=pad?maple_dev_status(pad):NULL;
         if(skippable && st && (st->buttons&~previous&CONT_START)) { scene_skipped=1;break; }
         previous=st?st->buttons:0;
+        perf_pad_poll(st);   /* VERBOSE perf overlay: hold L + R, X next view, Y freeze */
         int playing;PROFILE_JOB(FP_SCRIPT, playing=cinematic_update(dt));
         if(playing<0) { char text[96];snprintf(text,sizeof(text),"Cutscene %u update failed at %.1f s",scene,cinematic_frame()->elapsed);campaign_fail(text);result=-1;break; }
         if(!playing) break;
