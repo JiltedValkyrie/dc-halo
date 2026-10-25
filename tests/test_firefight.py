@@ -255,6 +255,18 @@ class FirefightPins(unittest.TestCase):
     def test_waves_host(self):
         self.assertIn("firefight_waves_test: ok", FirefightHost.run_c(self, ["tests/firefight_waves_test.c"]))
 
+    def test_spread_and_hunt_wiring(self):
+        """Her second playtest: item 10 (spawns spread, also on a BSP arena's baked spots) and item 3 (the wave's last few close in)."""
+        level, waves = read("src/level.c"), read("src/firefight_waves.h")
+        self.assertIn("ff_spawn_point_spread(d->seed, d->wave, d->made, d->spawn_r, player, (const float (*)[2])d->recent, d->recent_n, p);", waves)
+        self.assertIn("ff_dir_note_spawn(d, p[0], p[1]);", waves)
+        self.assertIn("#define FF_HUNT_LIVE 3u", waves)
+        for needle in ("firefight_hunt_tick(dt, live);", "if (!ff_dir_hunt(&ff.dir, live)) { ff.hunt_left = 0.0f; return; }", "if (gameplay_actor_sees_target(a)) continue;",
+                       "if (a->last_seen < 1.0f) a->last_seen = 1.0f;", "if (!taken && dw < best_d) { best_d = dw; best = (int)i; }"):
+            self.assertIn(needle, level, needle)
+        body = level[level.index("firefight_drops_trim();\n    firefight_hunt_tick"):]
+        self.assertLess(body.index("firefight_hunt_tick(dt, live);"), body.index("firefight_routes_tick(dt);"))
+
     def test_overlay_host(self):
         self.assertIn("firefight_overlay_test: ok", FirefightHost.run_c(self, ["tests/firefight_overlay_test.c"]))
 

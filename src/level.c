@@ -833,6 +833,8 @@ static struct {
     fhit_t hits;                              /* the hit direction arrows (src/firefight_hits.h, Halo: DCE DEPARTURE from OpenCE's four fixed arrows) */
     float chat_hint_left; uint8_t chat_hint_n;   /* the one line that names the chat input: seconds left, and how many times it was shown this run (3 at most, none once the player has used the chat) */
     float chat_pos[2]; unsigned chat_shots; uint8_t chat_low, chat_dry;   /* what firefight_tick compared last tick: the player's place, the shots, low health and no ammo edges */
+    float bsp_recent[FF_SPAWN_RECENT][2]; unsigned bsp_recent_n, bsp_recent_at;   /* SPREAD on a BSP arena: the baked spots the last units took */
+    float hunt_left;                          /* HUNT: seconds to the next refresh of the survivors' knowledge of the player */
 } ff;
 /* The score of the wave in progress that is not in ff.score yet: 0 once firefight_wave_end has closed it (BREAK, FINISH). */
 static int ff_open_wave_score(int wave, float health) { return ff.wave_closed || wave <= 0 ? 0 : ff_wave_score(wave, ff.wave.kills, health, ff.wave.style); }
@@ -1641,23 +1643,33 @@ static float firefight_bsp_ground(float x, float y, float *normal_z) {
     if (normal_z) *normal_z = t.normal[2];
     return a[2] + (b[2] - a[2]) * t.fraction;
 }
-/* A wave's unit on a BSP arena: the director's point on its circle becomes the baked spawn spot nearest to it that is FF_SPAWN_MIN_DIST from the player (else the farthest spot). */
+/* A wave's unit on a BSP arena: the director's point on its circle becomes the baked spawn spot nearest to it that is FF_SPAWN_MIN_DIST from the player and FF_SPAWN_SEP from the spots the last
+ * FF_SPAWN_RECENT units took (SPREAD, her second playtest item 10: no stacked spawns); a spot near the player only when nothing else is allowed: the nearest far enough from him, else the farthest spot. */
 static void firefight_bsp_spawn_spot(ff_order_t *o, const float player[2]) {
     const ff_bsp_arena_t *a = ff_world.bsp;
     if (!a || !a->spawn_count) return;
     const float want[2] = { a->centre[0] + o->x, a->centre[1] + o->y };   /* the director's circle is round the origin: put it round the centre */
-    int best = -1, far = 0;
-    float best_d = 1e30f, far_d = -1.0f;
+    int best = -1, near_ok = -1, far = 0;
+    float best_d = 1e30f, near_d = 1e30f, far_d = -1.0f;
     for (unsigned i = 0; i < a->spawn_count; i++) {
-        const float dp = shz_vec2_distance_sqr(shz_vec2_init(a->spawns[i][0], a->spawns[i][1]), shz_vec2_init(player[0], player[1]));
+        const shz_vec2_t s = shz_vec2_init(a->spawns[i][0], a->spawns[i][1]);
+        const float dp = shz_vec2_distance_sqr(s, shz_vec2_init(player[0], player[1]));
         if (dp > far_d) { far_d = dp; far = (int)i; }
         if (dp < FF_SPAWN_MIN_DIST * FF_SPAWN_MIN_DIST) continue;
-        const float dw = shz_vec2_distance_sqr(shz_vec2_init(a->spawns[i][0], a->spawns[i][1]), shz_vec2_init(want[0], want[1]));
-        if (dw < best_d) { best_d = dw; best = (int)i; }
+        const float dw = shz_vec2_distance_sqr(s, shz_vec2_init(want[0], want[1]));
+        if (dw < near_d) { near_d = dw; near_ok = (int)i; }
+        int taken = 0;
+        for (unsigned r = 0; r < ff.bsp_recent_n && !taken; r++)
+            taken = shz_vec2_distance_sqr(s, shz_vec2_init(ff.bsp_recent[r][0], ff.bsp_recent[r][1])) < FF_SPAWN_SEP * FF_SPAWN_SEP;
+        if (!taken && dw < best_d) { best_d = dw; best = (int)i; }
     }
+    if (best < 0) best = near_ok;
     if (best < 0) best = far;
     o->x = a->spawns[best][0];
     o->y = a->spawns[best][1];
+    ff.bsp_recent[ff.bsp_recent_at][0] = o->x; ff.bsp_recent[ff.bsp_recent_at][1] = o->y;
+    ff.bsp_recent_at = (ff.bsp_recent_at + 1u) % FF_SPAWN_RECENT;
+    if (ff.bsp_recent_n < FF_SPAWN_RECENT) ff.bsp_recent_n++;
 }
 /* The floor of a spawn spot (exact: the order carries the spot's x, y), else the level's floor under the point; 0 on the plane. */
 static float firefight_bsp_spot_z(float x, float y) {
@@ -18268,6 +18280,23 @@ static void firefight_hog_seats(void) {
 }
 
 static void firefight_routes_tick(float dt);   /* 69 ARENA A2: below, with the AI's navigation glue */
+/* HUNT (her second playtest item 3; Halo: DCE DEPARTURE, FIREFIGHT has no encounter AI to send them): the wave's last FF_HUNT_LIVE units, nothing left to make, are given the player's position as their last
+ * known target every FF_HUNT_PERIOD (the same knowledge a hit or a wave 3+ spawn gives: target -1, last_target), so gameplay.c's chase (and a BSP arena's portal routes) brings them to him. last_seen is held at
+ * 1 s, under the sense pass's "seen now" value, so it is no sighting: a unit still shoots only through a clear sight ray (gameplay.c attack, sight_clear). One that sees what it fights (a bot) keeps it; a seated
+ * unit is the vehicle's. */
+static void firefight_hunt_tick(float dt, unsigned live) {
+    if (!ff_dir_hunt(&ff.dir, live)) { ff.hunt_left = 0.0f; return; }
+    if ((ff.hunt_left -= dt) > 0.0f) return;
+    ff.hunt_left = FF_HUNT_PERIOD;
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        gameplay_actor_t *a = &gameplay.actors[i];
+        if (!a->occupied || a->state == GP_DEAD || a->id >= FF_SPAWN_ROWS || ff_is_bot_id(a->id) || (a->ai_flags & GP_AI_SEATED)) continue;
+        if (gameplay_actor_sees_target(a)) continue;
+        a->target = -1;
+        if (a->last_seen < 1.0f) a->last_seen = 1.0f;
+        memcpy(a->last_target, gameplay.player_pos, sizeof(a->last_target));
+    }
+}
 static void firefight_tick(float dt, int accept, int back) {
     if (!firefight_mode) return;
     for (int i = 0; i < FF_CALL_MAX; i++) if (ff.call[i].text[0]) ff.call[i].age += dt;
@@ -18331,6 +18360,7 @@ static void firefight_tick(float dt, int accept, int back) {
         return;
     }
     firefight_drops_trim();
+    firefight_hunt_tick(dt, live);   /* the wave's last few close in (before the routes, which steer whoever chases) */
     firefight_routes_tick(dt);   /* a BSP arena: the chasing units walk the level's portals round its walls (A2) */
     ff_order_t orders[FF_MAYHEM_LIVE_CAP];
     unsigned events = 0;
