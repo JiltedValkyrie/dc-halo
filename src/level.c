@@ -4143,7 +4143,7 @@ static void shadow_model_flags(model_t *m, const char *name) {
 typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; uint8_t *damage_blob; anim_damage_t damage; int has_damage; uint8_t *fire_blob; uint32_t fire_size; uint8_t *melee_blob; uint32_t melee_size; uint8_t *aim_blob; uint32_t aim_size; } graph_t;   /* aim_blob: the DCAI row (the aiming screen bounds per class, anim_aim_find); NULL: no row */
 static void aim_cache_reset(void);
 #define MAX_GRAPHS 48   /* a10 + machine graphs + one first person graph per weapon kind: the largest anims.pak (d40) holds 28 + 5 graphs in all */
-typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held, blob_only, shadow_hero, bot; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; } placement_t;   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; bot: FIREFIGHT's Chief bot slot 1..3 (0 none; firefight_bot_bodies), whose change colour is its armour copy row (FF_BOT_CC_ROW0 + bot - 1), shadow_hero: the editor's Hero shadow (cinematic OP_HERO, 0 rules / 1 force on / 2 force off), blob_only: the first person Chief's shadow stand-in (player_shadow_enqueue: hidden, never drawn, a round blob and no FAIRY cone), cine_held: a cutscene weapon in a non-hero's hand, drawn as the gameplay held-weapon card (cine_held_card_test, draw_models); an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
+typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held, blob_only, shadow_hero, bot; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; uint8_t aim_on, aim_moving; int16_t aim_idle; float aim[3], aim_yaw; } placement_t;   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; bot: FIREFIGHT's Chief bot slot 1..3 (0 none; firefight_bot_bodies), whose change colour is its armour copy row (FF_BOT_CC_ROW0 + bot - 1), shadow_hero: the editor's Hero shadow (cinematic OP_HERO, 0 rules / 1 force on / 2 force off), blob_only: the first person Chief's shadow stand-in (player_shadow_enqueue: hidden, never drawn, a round blob and no FAIRY cone), cine_held: a cutscene weapon in a non-hero's hand, drawn as the gameplay held-weapon card (cine_held_card_test, draw_models); an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
 /* placement_t.lod: the dce-map-editor per-instance LOD choice (0 auto: the character LOD rule; 1 high: never lowered by it; 2 low). */
 enum { PLACEMENT_LOD_AUTO, PLACEMENT_LOD_HIGH, PLACEMENT_LOD_LOW };
 static inline int placement_lod(const placement_t *pl) { return pl->lod <= PLACEMENT_LOD_LOW ? pl->lod : PLACEMENT_LOD_AUTO; }
@@ -9775,6 +9775,14 @@ static void pose_actor(const model_t *m, const gameplay_animator_t *an, const ac
     pose_layers(m, &l, skin);
 }
 
+/* FIREFIGHT's Chief bots and the third person Chief (Halo: DCE DEPARTURE): their base clip (pl->anim) plus the aiming screen at pl->aim relative to pl->aim_yaw, in the class whose idle clip
+ * is pl->aim_idle; set by firefight_bot_bodies and firefight_player_body, never by anything else (aim_on 0: pose_placement as before). */
+static void pose_aim_placement(const model_t *m, const placement_t *pl, anim_mat_t skin[]) {
+    pose_layers_t l = { pl->anim.anim, pl->anim.t, -1, 0, -1, 0, -1, 0.0f, 1.0f };
+    aim_layer(m, pl->aim_idle, pl->aim_moving, pl->aim_yaw, pl->aim, &l);
+    pose_layers(m, &l, skin);
+}
+
 /* ---- 9c P2: the AI riders' seat clips and seat weapons (docs/VEHICLES.md "Riders' seats and weapons") ----
  * OpenCE: units.c:3075-3127 unit_enter_seat (the seat's enter clip, animations[7], then the seat's weapon class: unit_set_or_test_seat_and_weapon_label with the held weapon's
  * label, else the first class, and unit_weapon_next_index readies only a weapon the seat can use), :4855 unit_try_and_exit_seat (the exit clip, animations[8], then
@@ -10863,6 +10871,8 @@ static void draw_models(int translucent) {
         else if (posed && pl->actor >= 0 && !cinema_mode)
             PROFILE_JOB(FP_ANIMATION, pose_actor(m, &gameplay.actors[pl->actor].anim,
                          actor_fire[pl->actor].id == gameplay.actors[pl->actor].id ? &actor_fire[pl->actor] : NULL, &gameplay.actors[pl->actor], skin));
+        else if (posed && pl->aim_on && !cinema_mode)
+            PROFILE_JOB(FP_ANIMATION, pose_aim_placement(m, pl, skin));
         else if (posed)
             PROFILE_JOB(FP_ANIMATION, pose_placement(m, &pl->anim, pl->cinema_anim, pl->mouth_aperture, skin));
         if (!translucent && placement_matcap && mode == IMPOSTOR_DRAW_NEAR && fade >= 1.0f && m->has_sheen && m->env && armour_refl >= VIDEO_REFL_MEDIUM) {
@@ -19498,6 +19508,7 @@ static void firefight_player_body(void) {
     int one_shot = 0;
     int clip = fftp_pose(&pose_in, &one_shot), looping = !one_shot;
     float t_fixed = -1.0f;
+    int aim_ok = 1;   /* a melee or throw one-shot switches the aiming screen off (units.c unit_animation_aiming_screen :9990: an overlay action running) */
     if (one_shot && clip >= 0) {   /* the landing: from the touchdown, its last frame held */
         const int lf = anim_frame_count(&m->graph->set, clip);
         const uint32_t el = gameplay.tick - ff_tp_land_tick;
@@ -19506,7 +19517,7 @@ static void firefight_player_body(void) {
     if (ff_tp_action_clip >= 0) {
         const int frames = anim_frame_count(&m->graph->set, ff_tp_action_clip);
         const uint32_t el = gameplay.tick - ff_tp_action_tick;
-        if (frames > 0 && el < (uint32_t)frames) { clip = ff_tp_action_clip; looping = 0; t_fixed = (float)el; }
+        if (frames > 0 && el < (uint32_t)frames) { clip = ff_tp_action_clip; looping = 0; t_fixed = (float)el; aim_ok = 0; }
         else ff_tp_action_clip = -1;
     }
     placement_t *p = &placements[placement_count++];
@@ -19520,6 +19531,14 @@ static void firefight_player_body(void) {
         p->anim.anim = (int16_t)clip;
         p->anim.t = t_fixed >= 0.0f ? t_fixed : frames > 0 ? (float)(gameplay.tick % (uint32_t)frames) : 0.0f;
         p->anim.looping = (uint8_t)looping;
+    }
+    {   /* the aiming screen: the camera's forward (his body already faces the aim's yaw, so it is the pitch that raises the rifle), in the class of the seat he stands or crouches in */
+        const fftp_seat_t *seat = pose_in.crouched && pose_in.crouch && pose_in.crouch->idle >= 0 ? pose_in.crouch : pose_in.stand;
+        if (aim_ok && seat && seat->idle >= 0) {
+            p->aim_on = 1; p->aim_idle = seat->idle; p->aim_yaw = yaw;
+            p->aim_moving = fftp_move_slot_dz(ff_tp_stick[0], ff_tp_stick[1], FFTP_STICK_DEAD) != -2;
+            memcpy(p->aim, fwd_axis, sizeof(p->aim));
+        }
     }
     placement_visibility(p);
 }
@@ -19552,6 +19571,8 @@ static void firefight_bot_bodies(void) {
         int clip, looping = 1;
         float t = -1.0f, yaw;
         const float *pos;
+        int aim_idle = -1, aim_moving = 0;   /* the aiming screen (pose_aim_placement): the class idle, set for a live bot */
+        float aim_vec[3] = { 0.0f, 0.0f, 0.0f };
         if (down) {
             if (!was_down[i]) {   /* it went down this frame: the fall starts now */
                 was_down[i] = 1;
@@ -19590,6 +19611,9 @@ static void firefight_bot_bodies(void) {
                 const int c = m->stance_dir[k][walk_slot[i]] >= 0 ? m->stance_dir[k][walk_slot[i]] : m->move_dir_clip[walk_slot[i]];
                 clip = c >= 0 ? c : front >= 0 ? front : idle;
             } else clip = moving && front >= 0 ? front : idle;
+            aim_idle = ((a->dcrouch & GP_DCROUCH_DOWN) || b->crouched) && m->stance_crouch[k] >= 0 ? m->stance_crouch[k] : idle;   /* the class' idle: the DCAI row's key */
+            aim_moving = moving;
+            actor_aim_vector(a, aim_vec);   /* at its target's chest, else along its facing */
             yaw = a->yaw;
             pos = a->pos;
         }
@@ -19607,6 +19631,7 @@ static void firefight_bot_bodies(void) {
             p->anim.t = t >= 0.0f ? t : frames > 0 ? (float)((gameplay.tick + 7u * i) % (uint32_t)frames) : 0.0f;
             p->anim.looping = (uint8_t)looping;
         }
+        if (aim_idle >= 0) { p->aim_on = 1; p->aim_idle = (int16_t)aim_idle; p->aim_moving = (uint8_t)aim_moving; memcpy(p->aim, aim_vec, sizeof(p->aim)); p->aim_yaw = yaw; }
         placement_visibility(p);
     }
 }
