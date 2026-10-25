@@ -31,6 +31,16 @@
 #define FF_BREAK_S 12.0f
 #define FF_SPAWN_R 14.0f        /* PURGATORY's circle for units to appear on (the arena table has each arena's) ... */
 #define FF_SPAWN_MIN_DIST 10.0f /* ... at least this far from the player when the circle allows it */
+/* SPREAD (her second playtest 2026-10-25, item 10: "a lot of enemies seem to spawn all in the same spot so you can spawn camp them--disperse if close to a spawner"; Halo: DCE DEPARTURE): FF_SPAWN_TRIES spots round
+ * the circle, visited in a hashed order (not walked from the start: that piled the units on the edge of the spots too close to the player), the first FF_SPAWN_MIN_DIST from the player AND FF_SPAWN_SEP from each
+ * of the last FF_SPAWN_RECENT spawn points wins; else the allowed spot farthest from those; else the spot farthest from the player. The distances scale with the circle (TERMINUS). */
+#define FF_SPAWN_TRIES 32
+#define FF_SPAWN_SEP 4.0f
+#define FF_SPAWN_RECENT 8
+/* HUNT (the same playtest, item 3: "takes a while to find the last enemy in the waves"; Halo: DCE DEPARTURE): when every unit of the wave is made and FF_HUNT_LIVE or fewer live, the survivors are told where
+ * the player is (level.c firefight_hunt_tick: his position as their last known target, every FF_HUNT_PERIOD) and close in; they still shoot only what they see. */
+#define FF_HUNT_LIVE 3u
+#define FF_HUNT_PERIOD 0.5f
 /* MAYHEM (TERMINUS's wave 10 and every wave after it; DEPARTURE, not OpenCE; user 2026-10-25): more units, twice the spawn rate, bursts of three, a higher live cap. The cap is ONE constant (the lead lowers it
  * after the boot if the frame rate asks): FF_MAYHEM_LIVE_CAP applies only in a mayhem wave, every other wave keeps FF_LIVE_CAP. */
 #define FF_MAYHEM_LIVE_CAP 16
@@ -145,6 +155,8 @@ typedef struct {
     int ended_by_timer;     /* ... it ended because 40 s passed, not because it was beaten */
     float spawn_r;          /* the arena's spawn circle */
     int mayhem;             /* the arena's wave 10 is MAYHEM (ff_arena_t.mayhem) */
+    float recent[FF_SPAWN_RECENT][2];   /* SPREAD: the last spawn points (a ring) */
+    unsigned recent_n, recent_at;
 } ff_dir_t;
 static inline int ff_dir_is_mayhem(const ff_dir_t *d) { return d->mayhem && d->wave >= FF_WAVES; }
 static inline unsigned ff_dir_live_cap(const ff_dir_t *d) { return ff_dir_is_mayhem(d) ? (unsigned)FF_MAYHEM_LIVE_CAP : (unsigned)FF_LIVE_CAP; }
@@ -162,6 +174,11 @@ static inline void ff_dir_init(ff_dir_t *d, uint32_t seed, unsigned roster, floa
     d->mayhem = mayhem;
     d->seed = seed; d->roster = roster; d->state = FF_DIR_PRE; d->wave = 0; d->endless = 0; d->clock = 0.0f;
     d->pre_left = FF_PRE_WAVE_S; d->wave_t = 0.0f; d->next_spawn = 0.0f; d->break_left = 0.0f; d->to_spawn = d->made = 0; d->ended_wave = 0; d->ended_by_timer = 0;
+    d->recent_n = d->recent_at = 0;
+}
+/* HUNT: the wave's last few, nothing left to make: the survivors close in on the player. */
+static inline int ff_dir_hunt(const ff_dir_t *d, unsigned live) {
+    return (d->state == FF_DIR_WAVE || d->state == FF_DIR_FINISH) && d->to_spawn == 0 && live > 0 && live <= FF_HUNT_LIVE;
 }
 
 /* Where unit n of wave w appears: on the spawn circle, away from the player; of 8 spots round a hashed start the first that is FF_SPAWN_MIN_DIST away, else the farthest. */
@@ -178,6 +195,40 @@ static inline void ff_spawn_point(uint32_t seed, int wave, unsigned n, float spa
     }
     out[0] = bx; out[1] = by;
     out[2] = shz_atan2f(player[1] - by, player[0] - bx);   /* the yaw: facing the player */
+}
+
+/* SPREAD: where unit n of wave w appears, away from the player and from the last spawn points (recent, n_recent of them). */
+static inline void ff_spawn_point_spread(uint32_t seed, int wave, unsigned n, float spawn_r, const float player[2], const float (*recent)[2], unsigned n_recent, float out[3]) {
+    const float k_r = spawn_r * (1.0f / FF_SPAWN_R);
+    const float min_dist2 = (FF_SPAWN_MIN_DIST * k_r) * (FF_SPAWN_MIN_DIST * k_r), sep2 = (FF_SPAWN_SEP * k_r) * (FF_SPAWN_SEP * k_r);
+    const uint32_t h = ff_hash(seed, wave * 131 + 7, (int32_t)n);
+    const float start = (float)(h & 0xffffu) * (6.2831853f / 65536.0f);
+    const unsigned first = (h >> 16) % FF_SPAWN_TRIES, step = 2u * ((h >> 20) % (FF_SPAWN_TRIES / 2u)) + 1u;   /* odd: every spot once */
+    float ok_sep = -1.0f, ok_x = 0.0f, ok_y = 0.0f, far = -1.0f, far_x = spawn_r, far_y = 0.0f;
+    int done = 0;
+    for (unsigned i = 0; i < FF_SPAWN_TRIES && !done; i++) {
+        const unsigned k = (first + i * step) % FF_SPAWN_TRIES;
+        const shz_sincos_t sc = shz_sincosf(start + (float)k * (6.2831853f / (float)FF_SPAWN_TRIES));
+        const float x = spawn_r * sc.cos, y = spawn_r * sc.sin;
+        const float dp = shz_vec2_distance_sqr(shz_vec2_init(x, y), shz_vec2_init(player[0], player[1]));
+        if (dp > far) { far = dp; far_x = x; far_y = y; }
+        if (dp < min_dist2) continue;
+        float s = 1e30f;
+        for (unsigned r = 0; r < n_recent; r++) {
+            const float dr = shz_vec2_distance_sqr(shz_vec2_init(x, y), shz_vec2_init(recent[r][0], recent[r][1]));
+            if (dr < s) s = dr;
+        }
+        if (s > ok_sep) { ok_sep = s; ok_x = x; ok_y = y; }
+        if (s >= sep2) done = 1;
+    }
+    const float bx = ok_sep >= 0.0f ? ok_x : far_x, by = ok_sep >= 0.0f ? ok_y : far_y;
+    out[0] = bx; out[1] = by;
+    out[2] = shz_atan2f(player[1] - by, player[0] - bx);
+}
+static inline void ff_dir_note_spawn(ff_dir_t *d, float x, float y) {
+    d->recent[d->recent_at][0] = x; d->recent[d->recent_at][1] = y;
+    d->recent_at = (d->recent_at + 1u) % FF_SPAWN_RECENT;
+    if (d->recent_n < FF_SPAWN_RECENT) d->recent_n++;
 }
 
 static inline void ff_dir_begin_wave(ff_dir_t *d, int wave, unsigned *events) {
@@ -220,7 +271,8 @@ static inline unsigned ff_dir_step(ff_dir_t *d, float dt, unsigned live, const f
             float p[3];
             o->roster_index = ff_roster_pick(d->seed, d->wave, d->made, reach);
             o->wish = ff_dir_is_mayhem(d) ? ff_mayhem_wish(d->seed, d->wave, d->made) : (uint8_t)FF_WISH_NORMAL;
-            ff_spawn_point(d->seed, d->wave, d->made, d->spawn_r, player, p);
+            ff_spawn_point_spread(d->seed, d->wave, d->made, d->spawn_r, player, (const float (*)[2])d->recent, d->recent_n, p);
+            ff_dir_note_spawn(d, p[0], p[1]);
             o->x = p[0]; o->y = p[1]; o->yaw = p[2];
             d->made++; d->to_spawn--; made_now++;
         }

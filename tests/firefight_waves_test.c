@@ -256,6 +256,59 @@ int main(void) {
         w.damaged = 1;
         CHECK(ff_wave_close(&w, 1, 50.0f, &c) == 0 && c == 0);
     }
+    /* SPREAD (her second playtest item 10): a wave's units never stack; every one is FF_SPAWN_MIN_DIST from the player; with the player on the circle's edge (the camper) they still spread */
+    {
+        const float players[4][2] = { { 0.0f, 0.0f }, { 13.5f, 0.0f }, { -6.0f, 8.0f }, { 0.0f, -17.0f } };
+        for (int pi = 0; pi < 4; pi++)
+            for (uint32_t seed = 1; seed < 40; seed++) {
+                ff_dir_t d;
+                ff_dir_init(&d, seed * 7919u, 6, FF_SPAWN_R, 0);
+                float pts[24][2];
+                for (unsigned n = 0; n < 24; n++) {
+                    float p[3];
+                    ff_spawn_point_spread(d.seed, 5, n, d.spawn_r, players[pi], (const float (*)[2])d.recent, d.recent_n, p);
+                    ff_dir_note_spawn(&d, p[0], p[1]);
+                    pts[n][0] = p[0]; pts[n][1] = p[1];
+                    CHECK(fabsf(sqrtf(p[0] * p[0] + p[1] * p[1]) - FF_SPAWN_R) < 1e-3f);
+                    const float dx = p[0] - players[pi][0], dy = p[1] - players[pi][1];
+                    CHECK(sqrtf(dx * dx + dy * dy) >= FF_SPAWN_MIN_DIST - 1e-3f);
+                    for (unsigned m = n > FF_SPAWN_RECENT ? n - FF_SPAWN_RECENT : 0; m < n; m++) {   /* no two of the last 8 closer than FF_SPAWN_SEP */
+                        const float ex = p[0] - pts[m][0], ey = p[1] - pts[m][1];
+                        CHECK(sqrtf(ex * ex + ey * ey) >= FF_SPAWN_SEP - 1e-3f);
+                    }
+                }
+            }
+        /* the director uses it: a burst of a wave never lands two units on one spot */
+        ff_dir_t d;
+        ff_dir_init(&d, 4242u, 6, FF_SPAWN_R, 0);
+        const float player[2] = { 13.0f, 1.0f };
+        ff_order_t orders[16], all[64];
+        unsigned events, live = 0, got = 0;
+        for (int f = 0; f < 3000 && got < 40; f++) {
+            const unsigned n = ff_dir_step(&d, 1.0f / 30.0f, live, player, orders, 16, &events);
+            for (unsigned i = 0; i < n && got < 64; i++) all[got++] = orders[i];
+        }
+        CHECK(got >= 8);
+        for (unsigned i = 1; i < got; i++)
+            for (unsigned m = i > FF_SPAWN_RECENT ? i - FF_SPAWN_RECENT : 0; m < i; m++) {
+                const float ex = all[i].x - all[m].x, ey = all[i].y - all[m].y;
+                CHECK(sqrtf(ex * ex + ey * ey) >= FF_SPAWN_SEP - 1e-3f);
+            }
+    }
+    /* HUNT (item 3): only once the wave's units are all made, and FF_HUNT_LIVE or fewer live */
+    {
+        ff_dir_t d;
+        ff_dir_init(&d, 5u, 6, FF_SPAWN_R, 0);
+        CHECK(!ff_dir_hunt(&d, 1));   /* before wave 1 */
+        d.state = FF_DIR_WAVE; d.to_spawn = 2;
+        CHECK(!ff_dir_hunt(&d, 1));   /* units still to make */
+        d.to_spawn = 0;
+        CHECK(ff_dir_hunt(&d, 1) && ff_dir_hunt(&d, FF_HUNT_LIVE) && !ff_dir_hunt(&d, FF_HUNT_LIVE + 1) && !ff_dir_hunt(&d, 0));
+        d.state = FF_DIR_FINISH;
+        CHECK(ff_dir_hunt(&d, 2));
+        d.state = FF_DIR_BREAK;
+        CHECK(!ff_dir_hunt(&d, 2));
+    }
     printf(failures ? "firefight_waves_test: %d FAILED\n" : "firefight_waves_test: ok\n", failures);
     return failures != 0;
 }
