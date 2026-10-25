@@ -6932,11 +6932,11 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
 #define HEAD_SS_OUTER 1.35f
 #define HEAD_SS_LENGTH 1.8f   /* 1.4 ... a longer column */
 #define HEAD_SS_HOLD 0.8f     /* 0.5 before the user 2026-10-22 "less soft": fade only over the last 20%; x HEAD_SS_LENGTH: full strength this far down (the old fade was linear from the limb), so the centre reads dark */
+#define HEAD_SS_HOLD_AT (HEAD_SS_HOLD * HEAD_SS_LENGTH)
+#define HEAD_SS_INV_END (1.0f / (HEAD_SS_LENGTH - HEAD_SS_HOLD_AT))
 #define HEAD_SS_DARK 0.65f    /* 0.45 before the boot 2026-10-21 ("a weee bit hard to see"), 0.6 after it, 0.8 in 2a33b5d ("the centres should be darker"), then
                               * "too dark ... somewhere in between": 0.65 */
 #define HEAD_SS_COLLAR 0.8f   /* x the neck sphere radius below the neck's centre: where the head's column starts (user 2026-10-21: "start at the base of the neck
-#define HEAD_SS_HOLD_AT (HEAD_SS_HOLD * HEAD_SS_LENGTH)
-#define HEAD_SS_INV_END (1.0f / (HEAD_SS_LENGTH - HEAD_SS_HOLD_AT))
                               * or collarbone", Keyes had a shadow on his lower jaw the whole time) */
 #define HEAD_SS_TOP 0.1f      /* 0.25 before 2026-10-22 (sharper start); x the limb sphere radius: the column fades in below its start instead of starting hard at its height (a vertex bobbing across
                               * that plane with the animation flickered, user boot 2026-10-21; 0.5 before the "more defined" boot) */
@@ -7003,11 +7003,11 @@ static void head_ss_prepare(const model_t *m, const placement_t *pl, uint32_t pl
         l->inner = HEAD_SS_INNER * r;
         l->outer = HEAD_SS_OUTER * r;
         l->outer2 = l->outer * l->outer;
+        l->inner2 = l->inner * l->inner;
+        l->inv_feather = shz_invf(l->outer - l->inner);
         l->from = 0.0f;
         l->r = r;
         l->top = 1.0f / (HEAD_SS_TOP * r);
-        l->inner2 = l->inner * l->inner;
-        l->inv_feather = shz_invf(l->outer - l->inner);
     }
     if (!head_ss.count) { foggy_lap(&foggy_prep_us, ft); return; }
     if (hero) {   /* the head's column starts at the neck's base, not at the head's centre (the jaw): the neck sphere's centre + HEAD_SS_COLLAR radii, else a head radius below the head */
@@ -7021,9 +7021,6 @@ static void head_ss_prepare(const model_t *m, const placement_t *pl, uint32_t pl
             head->from = from > 0.0f ? from : head->r;   /* a light from below the head (the axis turned): the old head radius */
         }
     }
-    head_ss.on = 1;
-    mid = shz_vec3_scale(mid, 1.0f / (float)head_ss.count);
-    soft_figure_t *f = &soft_figures[soft_casters++];
     for (int i = 0; i < head_ss.count; i++) {   /* ascending start along the light: head_ss_part_vertices stops at the first tube that starts at or past the vertex (insertion sort, 14 at most) */
         head_ss_limb_t key;
         int j = i - 1;
@@ -7032,20 +7029,23 @@ static void head_ss_prepare(const model_t *m, const placement_t *pl, uint32_t pl
         while (j >= 0 && head_ss.l[j].t0 > key.t0) { head_ss.l[j + 1] = head_ss.l[j]; j--; }
         head_ss.l[j + 1] = key;
     }
+    head_ss.on = 1;
+    mid = shz_vec3_scale(mid, 1.0f / (float)head_ss.count);
+    soft_figure_t *f = &soft_figures[soft_casters++];
     f->placement = (uint16_t)placement;
     f->x = cam[0] + mid.x * right_axis[0] + mid.y * up_axis[0] + mid.z * fwd_axis[0];   /* view back to world: the axes are orthonormal */
     f->y = cam[1] + mid.x * right_axis[1] + mid.y * up_axis[1] + mid.z * fwd_axis[1];
     if (show_stats == STATS_FOGGY) { foggy_tubes += (unsigned)head_ss.count; foggy_chars++; }
     foggy_lap(&foggy_prep_us, ft);
 }
-static __attribute__((noinline)) void head_ss_part_vertices(const model_t *m, const uint8_t *src, uint32_t vertex_count) {
-    const draw_ctx_t *c = &draw_ctx;
-    const uint64_t t0 = show_stats ? timer_us_gettime64() : 0;
 /* Same cubic as shz_smoothstepf_safe once the edge is already 0..1. */
 static inline float head_ss_smooth01(float t) {
     t = shz_saturatef(t);
     return t * t * shz_fmaf(t, -2.0f, 3.0f);
 }
+static __attribute__((noinline)) void head_ss_part_vertices(const model_t *m, const uint8_t *src, uint32_t vertex_count) {
+    const draw_ctx_t *c = &draw_ctx;
+    const uint64_t t0 = show_stats ? timer_us_gettime64() : 0;
     const uint32_t alpha = (uint32_t)draw_alpha << 24;
     const shz_vec3_t dn = shz_vec3_init(head_ss.dir[0], head_ss.dir[1], head_ss.dir[2]);
     const shz_vec3_t un = shz_vec3_init(head_ss.u[0], head_ss.u[1], head_ss.u[2]);
@@ -7071,13 +7071,13 @@ static inline float head_ss_smooth01(float t) {
             along = t > HEAD_SS_HOLD_AT ? 1.0f - head_ss_smooth01((t - HEAD_SS_HOLD_AT) * HEAD_SS_INV_END) : 1.0f;
             s = core * shz_saturatef(t * l->top) * along;
             if (s > dark) dark = s;
+            if (dark >= 1.0f) break;
         }
         if (dark <= 0.0f) continue;
+        dark *= head_ss.str;   /* the distance fade (shadow_soft_strength) */
         if (MESH_WORLD_SERIES) {   /* WORLD SERIES: toward Brooks' blue-grey (ws_tint), the same depth on blue (CALIBUR keeps the grey) */
-            if (dark >= 1.0f) break;
             for (int ch = 0; ch < 3; ch++) o[5 + ch] *= 1.0f - dark * (1.0f - (1.0f - HEAD_SS_DARK) * ws_tint[ch]);
         } else {
-        dark *= head_ss.str;   /* the distance fade (shadow_soft_strength) */
             const float k = 1.0f - HEAD_SS_DARK * dark;
             o[5] *= k; o[6] *= k; o[7] *= k;
         }
