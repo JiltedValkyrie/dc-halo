@@ -14733,8 +14733,10 @@ static int firefight_chat_input(const controls_input_t *in, const controls_map_t
     *start_tap = 0;
     const int busy = ff.report_on || ff_overlay.open;
     if (ff_allies_ready && c->typing && !in->have_keyboard) { c->typing = 0; c->len = 0; c->text[0] = 0; }   /* the keyboard went away mid line: only Esc / Enter leave typing, which the pad cannot send */
+    const int closed = ff_allies_ready && c->typing && ((((in->pad & ~pad_prev) >> PAD_B) & 1u) || (in->start && !was));   /* the pad's B or START (Esc too) closes an open line: else a pad player who bumped T has no way out */
+    if (closed) { c->typing = 0; c->len = 0; c->text[0] = 0; }
     const int typed = ff_allies_ready ? ffc_type_update(c, in->keys, !busy && !c->wheel_open, dt) : FFC_TYPE_IDLE;   /* ff.chat is set up at the run's first tick (83) */
-    const int typing = typed != FFC_TYPE_IDLE;
+    const int typing = typed != FFC_TYPE_IDLE || closed;   /* the frame that closed it still owns the input */
     const uint32_t edges = in->pad & ~pad_prev;
     pad_prev = in->pad;
     const int press = in->start && !was, release = !in->start && was;
@@ -14743,9 +14745,9 @@ static int firefight_chat_input(const controls_input_t *in, const controls_map_t
     int hold = 0;
     if (wpad >= 0) {   /* the wheel has its D-pad direction: START is the overlay at once */
         hold = !typing && !busy && ((in->pad >> wpad) & 1u);
-        if (press && !typing && !c->wheel_open) *start_tap = 1;
+        if (press && !typing && !closed && !c->wheel_open) *start_tap = 1;   /* the START that closed a line is not the overlay's */
     } else {           /* HOLD START: a tap is the overlay (on release), a hold the wheel */
-        if (press) { held = 0.0f; from_start = 0; consumed = (uint8_t)(typing || busy); if (busy) *start_tap = 1; }   /* the overlay open: START closes it at once */
+        if (press) { held = 0.0f; from_start = 0; consumed = (uint8_t)(typing || busy || closed); if (busy) *start_tap = 1; }   /* the overlay open: START closes it at once */
         else if (in->start) held += dt;
         if (in->start && !consumed && held >= FF_WHEEL_HOLD_S && c->bots_present) from_start = 1;   /* no bots: no wheel, a long press is still the overlay on release */
         hold = in->start && from_start && !typing && !busy;
@@ -17269,6 +17271,7 @@ static void firefight_report_fill(ffrep_t *r) {
     r->humans = ff.humans; r->bots = ff.bots;
 }
 static void firefight_report_open(int victory, int a_held, int b_held) {
+    ff.chat.typing = 0; ff.chat.len = 0; ff.chat.text[0] = 0; ff.chat.wheel_open = 0;   /* the report takes the keys: an open chat line or wheel is dropped */
     firefight_report_fill(&ff.rep);
     ff.report_on = 1; ff.report_victory = victory; ff.report_age = 0.0f; ff.report_a = (uint8_t)a_held; ff.report_b = (uint8_t)b_held;
     ff.gameover_buttons = (uint8_t)!victory;   /* a death: RETRY or MAIN MENU; a victory: A or B continues as before */
@@ -17330,6 +17333,8 @@ static unsigned firefight_resolve_bots(void) {
             break;
         }
     free(table);
+    for (unsigned i = 0; n && i < FFA_BOTS; i++) if (!ff_bot_ros.ok[i])   /* a slot whose stand-in this host lacks borrows one that resolved: the bots are always slots 0 .. made - 1 (ffc bots_present, the report's rows) */
+        for (unsigned j = 0; j < FFA_BOTS; j++) if (ff_bot_ros.ok[j]) { ff_bot_ros.model_tag[i] = ff_bot_ros.model_tag[j]; ff_bot_ros.variant_tag[i] = ff_bot_ros.variant_tag[j]; ff_bot_ros.ok[i] = 1; n++; break; }
     printf("FIREFIGHT bots on %s: %u of %d have a stand-in actor\n", map_info(map_current())->id, n, FFA_BOTS);
     return n;
 }
@@ -18234,7 +18239,7 @@ static void firefight_bot_bodies(void) {
     for (unsigned i = 0; i < FFA_BOTS; i++) {
         const ffa_bot_t *b = &ff_allies.bot[i];
         if (b->state == FFA_ABSENT) { was_down[i] = 0; continue; }
-        const gameplay_actor_t *a = b->actor >= 0 && b->actor < GP_MAX_ACTORS ? &gameplay.actors[b->actor] : NULL;
+        const gameplay_actor_t *a = b->actor >= 0 && b->actor < GP_MAX_ACTORS && gameplay.actors[b->actor].id == FF_BOT_ROW0 + i ? &gameplay.actors[b->actor] : NULL;   /* still this bot's row */
         const int down = b->state == FFA_DOWNED || b->state == FFA_DEAD;
         if (!down && (!a || !a->occupied || a->state == GP_DEAD)) continue;
         if (placement_count >= placement_capacity) return;
@@ -20318,7 +20323,7 @@ resident_fallback:
         const int ff_overlay_was_open=ff_overlay.open;
         int ff_start_tap=0;
         const int ff_chat_owns=firefight_mode && firefight_chat_input(&cin,scheme_map,dt,&ff_start_tap);   /* the chat's typing or wheel holds the input this frame */
-        if(firefight_mode && (!ffo_player_input(&ff_overlay) || ff_chat_owns)) memset(&co,0,sizeof(co));   /* FIREFIGHT's overlay holds the pad: none of the player's input, look included (OpenCE player_control.c:655-659 csmemset) */
+        if(firefight_mode && (ff.report_on || !ffo_player_input(&ff_overlay) || ff_chat_owns)) memset(&co,0,sizeof(co));   /* ... and none behind the CARNAGE REPORT (after VICTORY he is alive) */   /* FIREFIGHT's overlay holds the pad: none of the player's input, look included (OpenCE player_control.c:655-659 csmemset) */
         pitch_sign=(look_invert_script>=0 ? look_invert_script : ctl->invert_y) ? -1.0f : 1.0f;
         look_inverted_now=pitch_sign<0.0f;
         joystick_normal_now=scheme_eff==SCHEME_DUAL_STICK || scheme_eff==SCHEME_KEY_MOUSE;
@@ -20815,7 +20820,10 @@ after_input:
              * player is dead (game.c:533, players.c:965 any_player_is_dead). */
             PROFILE_JOB(FP_SCRIPT, campaign_step(dt,cam));
             if(firefight_mode) {   /* FIREFIGHT: the director's frame; B / Esc on the victory screen leaves */
-                const int ff_pad=ffo_player_input(&ff_overlay);   /* the overlay's A / B are the menu's, not the victory screen's */
+                static uint8_t ff_chat_latch;   /* a press the chat took (Enter / Esc / B to send, cancel, close) is not the screen's until accept and back are all let go */
+                const int ff_ab=(int)((cin.pad>>PAD_A)&1u)|(int)((cin.pad>>PAD_B)&1u)|(int)((cin.keys[KEY_ENTER>>3]>>(KEY_ENTER&7))&1u)|(int)((cin.keys[KEY_ESCAPE>>3]>>(KEY_ESCAPE&7))&1u);
+                if(ff_chat_owns) ff_chat_latch=1; else if(!ff_ab) ff_chat_latch=0;
+                const int ff_pad=ffo_player_input(&ff_overlay) && !ff_chat_latch;   /* the overlay's A / B are the menu's, not the victory screen's */
                 const int ff_accept=ff_pad&&((int)((cin.pad>>PAD_A)&1u)|(int)((cin.keys[KEY_ENTER>>3]>>(KEY_ENTER&7))&1u));
                 const int ff_back=ff_pad&&((int)((cin.pad>>PAD_B)&1u)|(int)((cin.keys[KEY_ESCAPE>>3]>>(KEY_ESCAPE&7))&1u));
                 ff_nav=ff_pad ? ((((cin.pad>>PAD_DLEFT)&1u)|((cin.keys[0x50>>3]>>(0x50&7))&1u)) ? FFGO_NAV_LEFT : 0u) | ((((cin.pad>>PAD_DRIGHT)&1u)|((cin.keys[0x4f>>3]>>(0x4f&7))&1u)) ? FFGO_NAV_RIGHT : 0u) |
@@ -24125,12 +24133,13 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
             loading_show("Loading music", "dialogue_index.bin");
             if (dialogue_init(NULL) == 0) loading_set_tick(dialogue_poll);
         }
-        dialogue_set_volumes(255, music_volume);
+        dialogue_set_volumes(255, pause_menu ? (pause_menu->music_enabled ? pause_menu->music_volume * 255 / 10 : 0) : music_volume);   /* the live SOUND setting: the overlay may have changed it in an earlier run */
         if (!asset_tag_count()) asset_tagindex_open(map_file("tagindex.bin"));   /* a run after a death: the level's unload may have closed it */
         campaign_music_volume = 255;
         ff_music_cur = CAMPAIGN_NONE; ff_music_want = UINT32_MAX;
         firefight_music(arena, 1);   /* wave 1's song (the pre-wave plays it too) */
         const int status = level_view("ff", controls, run_video, 1);
+        dialogue_stop(); dialogue_music_kill();   /* the run's song ends with the run: nothing polls the stream through the teardown and the next run's set-up */
         firefight_record_run();   /* a quit or a finish (a death recorded itself) */
         if (status == 5) continue;   /* the player died */
         result = status == 6 || status == 1 ? 0 : -1;
