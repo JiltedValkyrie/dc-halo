@@ -103,6 +103,16 @@ static inline int gallery_default_clip(const anim_set_t *set, const uint16_t *li
     return 0;
 }
 
+/* The position (1 + list index) of the clip named `name` (its graph name, a permutation suffix %N ignored), 0 none. */
+static inline int gallery_clip_find(const anim_set_t *set, const uint16_t *list, int clips, const char *name) {
+    const size_t n = name ? strlen(name) : 0;
+    for (int i = 0; n && i < clips; i++) {
+        const char *c = gallery_clip_name(set, list[i]);
+        if (!strncmp(c, name, n) && (c[n] == 0 || c[n] == '%')) return i + 1;
+    }
+    return 0;
+}
+
 static inline void gallery_anim_reset(gallery_anim_t *a, int clips, int start_pos) {
     memset(a, 0, sizeof(*a));
     a->count = 1 + (clips > 0 ? clips : 0);

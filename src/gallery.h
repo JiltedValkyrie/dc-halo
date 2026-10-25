@@ -96,11 +96,33 @@ static const gallery_entry_t gallery_catalog[] = {
     /* The user's easter egg (docs/plans/DREAMCAST_MAGIC.md "The Halo 2 Master Chief"): the LAST row of the HEROES list with a BLANK label until the first A on it, built
      * from her Halo 2 disc by build_gallery.py (no map of the Halo CE disc holds him: maps 0, loaded from gallery.pak by his catalog index). */
     { GALLERY_TAB_HEROES, 0, "MASTER CHIEF (HALO 2)", "characters\\masterchief_h2\\masterchief_h2", NULL, 0x000u, 0x000u },
+    /* The OUTPOST female marines (her ask 2026-10-25: "add our female marines ... put them under Humans"): the bot bodies of tools/assets/outpost_bodies.py
+     * (her Halo 2 disc, like the Halo 2 Chief: maps 0, loaded from gallery.pak by catalog index), on the Chief's graph. Last in the catalog so no index moves. */
+    { GALLERY_TAB_HUMANS, 0, "FEMALE MARINE, LAURA", "outpost\\bodies\\marine_f_3", NULL, 0x000u, 0x000u },
+    { GALLERY_TAB_HUMANS, 0, "FEMALE MARINE, LORRAINE", "outpost\\bodies\\marine_f_4", NULL, 0x000u, 0x000u },
+    { GALLERY_TAB_HUMANS, 0, "FEMALE MARINE, MICHELLE", "outpost\\bodies\\marine_f_5", NULL, 0x000u, 0x000u },
 };
 #define GALLERY_ENTRIES (sizeof(gallery_catalog) / sizeof(gallery_catalog[0]))
 #define GALLERY_EGG_TAG "characters\\masterchief_h2\\masterchief_h2"
 /* The easter egg row: its label is blank (and its value empty) until it is revealed; revealed = the first A on it, kept in RAM until she leaves DREAMCAST MAGIC. */
 static inline int gallery_entry_is_egg(unsigned index) { return index < GALLERY_ENTRIES && !strcmp(gallery_catalog[index].tag, GALLERY_EGG_TAG); }
+/* An entry no Halo CE map holds (maps 0): built into gallery.pak from her Halo 2 disc (the egg, the OUTPOST female marines). */
+static inline int gallery_entry_pak_only(unsigned index) { return gallery_entry_is_egg(index) || (index < GALLERY_ENTRIES && !strncmp(gallery_catalog[index].tag, "outpost\\bodies\\", 15)); }
+/* The clip an entry starts on, by name, when its graph has it (her ask 2026-10-25): both Chiefs and the female marines "stand rifle move-front",
+ * Cortana "stand unarmed move-front", the pilot Cortana's side-hip "stand unarmed idle"; NULL: gallery_default_clip's rule (the stand idle). build_gallery.py gives the Halo CE
+ * Chief the gameplay graph, the Halo 2 Chief his play body on that graph, the female marines on that graph too, the pilot Cortana's. */
+static inline const char *gallery_entry_clip(unsigned index) {
+    static const struct { const char *tag, *clip; } want[] = {
+        { "characters\\cyborg\\cyborg", "stand rifle move-front" }, { "characters\\masterchief_h2\\masterchief_h2", "stand rifle move-front" },
+        { "characters\\cortana\\cortana", "stand unarmed move-front" }, { "characters\\pilot\\pilot", "stand unarmed idle" },
+        { "outpost\\bodies\\marine_f_3", "stand rifle move-front" }, { "outpost\\bodies\\marine_f_4", "stand rifle move-front" },
+        { "outpost\\bodies\\marine_f_5", "stand rifle move-front" },
+    };
+    if (index >= GALLERY_ENTRIES) return NULL;
+    for (size_t i = 0; i < sizeof(want) / sizeof(want[0]); i++) if (!strcmp(gallery_catalog[index].tag, want[i].tag)) return want[i].clip;
+    return NULL;
+}
+
 /* The CHEST row (AGE) works on Cortana only (the chest spring is hers): greyed for every other model (user 2026-10-23). */
 static inline int gallery_entry_has_chest(unsigned index) { return index < GALLERY_ENTRIES && !strcmp(gallery_catalog[index].tag, "characters\\cortana\\cortana"); }
 static inline const char *gallery_entry_label(unsigned index, int revealed) { return gallery_entry_is_egg(index) && !revealed ? "" : gallery_catalog[index].label; }

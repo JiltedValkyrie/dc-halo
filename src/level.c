@@ -25348,6 +25348,8 @@ static int gallery_load_entry(unsigned index) {
             if (gallery_entry_is_egg(index)) clips = gallery_clips_drop(&m->graph->set, gallery_clips, clips, "POSTER");   /* the Halo 2 Chief's reversed hands: hidden for now */
             for (int i = 0; i < clips; i++) if (gallery_clips[i] == m->idle) start = i + 1;
             if (m->character) start = gallery_default_clip(&m->graph->set, gallery_clips, clips, m->idle);   /* a character never starts in the bind pose when it has any fitting clip */
+            const int named = gallery_clip_find(&m->graph->set, gallery_clips, clips, gallery_entry_clip(index));   /* her picks (gallery.h gallery_entry_clip): the run */
+            if (named) start = named;
         }
         if (row && (row->flags & GALLERY_ROW_START_FIRST) && !start && clips > 0) start = 1;   /* a pose entry (66's H2 Chief): its first clip, not the bind pose */
         gallery_anim_reset(&gallery_anim, clips, start);
