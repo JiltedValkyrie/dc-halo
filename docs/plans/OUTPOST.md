@@ -2,7 +2,7 @@
 
 **Halo: DCE DEPARTURE, not OpenCE.** OpenCE has no Firefight, no bots, no roster, no base. Everything here is an invented Dreamcast layer on top of the existing FIREFIGHT
 (c5, docs/plans/FIREFIGHT.md), its allies (d2, `src/firefight_allies.h`), its chat (83, `src/firefight_chat.h`, `src/firefight_bots.h`) and its record file (HALOFIRE). It never reads or writes a campaign save and
-changes no campaign behaviour. Status: **plan only; revision 2 (2026-10-25) after her answers: voices and bodies for women from her own Halo 2 disc (a female marine exists there), romance flavour ON by default, all three enemy sides before it ships, a medium base, the strict-canon 2554 setting, earned armour, low near-tier bodies only.** Nothing in this file is coded.
+changes no campaign behaviour. Status: **plan only; revision 3 (2026-10-25; revision 2 answers kept, rev 3 adds her answers on armour bonuses, hand-cut bodies, Halo 2 voices for everyone and the simulation reward): voices and bodies for women from her own Halo 2 disc (a female marine exists there), romance flavour ON by default, all three enemy sides before it ships, a medium base, the strict-canon 2554 setting, earned armour, low near-tier bodies only.** Nothing in this file is coded.
 
 Pitch (hers): Peace Walker's Outer Ops (a base you grow, soldiers you recruit and place by skill) + Firefight (the wave battle) + Spartan Ops (a story told in short
 co-op missions after the campaign).
@@ -10,6 +10,7 @@ co-op missions after the campaign).
 **Setting (strict canon, from the story bible D:/tmp/patches/83_story_opening_draft.md, which holds the Halopedia sources):** 2554, after the war. The player is an adult volunteer of the SPARTAN-IV program (canon: the first class was
 selected in January 2553). The site is the debris of Alpha Halo at Basis; the enemies are Covenant remnants, surviving Flood and (third side) the Forerunner sentinels. The Chief is missing in action in 2554. The OUTPOST is a provisional
 detachment of Spartans and marines that holds one derelict platform at a time; each held site becomes a recruiting stop and a depot, so the roster grows map by map. Original text only; no canon person is a character.
+**Revision 3 in one paragraph:** armour tiers give small capped bonuses (not cosmetic only); no cap on marine bots, instead hand-cut LOW bodies (male marine, female marine, female Spartan) with a triangle budget per body; every voice (male and female) is imported from Halo 2 at 11 kHz, no crispness required; the reward is the WAR GAMES-style simulation `CHIEF (SIM)`.
 **Release gate:** the OUTPOST menu row stays hidden until every piece below is done and all three enemy sides work (her answer); the pieces are built and tested meanwhile behind one release switch.
 
 ## 0. Name
@@ -59,7 +60,7 @@ sergeants `sgt_gruff`, `sgt_cautious` (and the named `sgt_johnson`). So by the g
 | `marine_sassy` | female marine | 188 | 74 | `01b_spacestation` only |
 | `marine_perez` / `aussie` / `timid` / `cross` | male marine | 262 / 211 / 206 / 157 | 0 / 51 / 56 / 105 | `single_player_shared` (all campaign maps) |
 | `sgt_gruff` / `sgt_cautious` | sergeant | 215 / 199 | 53 / 69 | `single_player_shared` |
-| `miranda`, `cortana`, `masterchief`, `sgt_johnson`, `specops_com` | named characters / special ops | 13 and others | | **never used** (named characters, her rule) |
+| `miranda`, `cortana`, the main character's bank, `sgt_johnson`, `specops_com` | named characters / special ops | 13 and others | | **never used** (named characters, her rule) |
 
 Every marine bank has the same 21 groups (`01_alert` ... `22_roar`). Leaves of `marine_tough`, what each covers: **pain** `20_cry\pain, pain_mdm, pain_mjr, pain_fall`; **death** `dth, dth_slnt, dth_mjr, dth_slw, dth_hdsht, dth_fall`, `fall`;
 **surprise / panic** `21_yelp`; **enemy sighted / warning** `01_alert`, `02_danger` (incoming, vehicle, sniper, sword, stealth); **kill cheers** `07_exclaim\chr_kllfoe*` (also by enemy kind), lament for a dead ally; **taunts** `16_taunt` (9 leaves), `19_gloat` (8),
@@ -69,17 +70,18 @@ Format and size are **not yet read**: the tag index gives names and a 20 byte ta
 `convert_audio.py ima_wav`) but **unverified**. The size per voice is therefore an estimate: the CE lean plan (15 to 20 slots, 1 to 2 clips, 11025 Hz, ADPCM 4 bit, about 5.5 KB per second of clip) gives **50 to 80 KB per voice**,
 two female voices about 130 KB; piece O5a measures it.
 
-### 2.3 The rules (gender only; no equivalent = no voice)
+### 2.3 The rules (gender only; no equivalent = no voice) (revision 3: Halo 2 for everyone)
 
-- **Female** (the player or a bot) plays `marine_tough` or `marine_sassy` (a bot keeps one for good, the player's by the TAG checksum). **Male** plays a CE marine bank (aussie, bisenti, fitzgerald, mendoza, sargeant) or, optionally, an H2 male bank
-  (an even match in loudness and style next to the female ones; her choice, Question D). Never a named-character bank, never Cortana, the pilot, the sergeant Johnson or `miranda`.
+- **Every OUTPOST voice comes from Halo 2** (her answer): **female** = `marine_tough`, `marine_sassy`; **male** = `marine_perez`, `marine_aussie`, `marine_timid`, `marine_cross` and the sergeants `sgt_gruff`, `sgt_cautious` (older male bots). The CE banks stay in the campaign and are
+  not used by OUTPOST. A bot keeps one bank for good (a field of its roster row), the player's is chosen by the TAG checksum within the gender. **Never** a named-character bank: `miranda`, `cortana`, the main character's bank, `sgt_johnson`, `specops_com` (named characters).
+  8 banks for 20 bots: banks repeat, which is fine at 11 kHz (a bot is told apart by name, colour and lines). `marine_cross` has the most gaps (105 leaves missing against the fullest): it is the last choice.
+- **11 kHz is enough** (her answer): the lean plan stays at 11025 Hz ADPCM (the rate CE's vocals use); I propose **1 clip per slot, the shortest** and an optional 8 kHz pass if O0 shows less room than expected. Cost per voice (estimate): **35 to 60 KB**, so a match's 4 voices **140 to 240 KB** of AICA RAM (rev 2 had 50 to 80 KB).
 - The **action map** (one table, `outpost_voice.h`): a port event plays a clip only when the bank has the matching leaf, else NO voice. Events: hurt (pain, pain_mdm, pain_mjr), death (dth*), surprised (yelp), enemy sighted (alert), grenade / danger warning
   (`02_danger`), kill (`chr_kllfoe`), taunt (`tnt`), thanks (`thnk`), ok, enter vehicle (`entervcl_*`), ally down (`lmnt_deadally`). **Not mapped on purpose: jump and reload (no sound exists); the orders (the chat text speaks for the player).**
-- **Import path** (build time, her Halo 2 disc, like the Cortana model): `HALO2_XISO` (already required by the README) -> `tools/audio/xiso.py extract ... maps/01b_spacestation.map` (already needed for Cortana) -> a new `tools/assets/h2snd.py` reads the `snd!` tag, the
-  gestalt and the raw chunks through `h2map.H2Map.raw` -> `convert_audio.py ima_wav` + ffmpeg to 11025 Hz mono -> the port's AICA ADPCM (`wav2adpcm`) -> `aivox`-style clips under `voices/` and a `DCAV`-like table. The build asks for the extract command if the map is
-  missing (the `h2map.require_maps` pattern); **no Halo 2 map = the female characters are silent (and wear the fallback body), nothing else changes.** The voices and the tables are staged beside `ffmaw`, `d40` and `b30` (`FIREFIGHT_HOST_FILES`).
-- **AICA budget** (not measured): a FIREFIGHT run loads weapons, HUD, footsteps and the arena songs; the 1.77 to 1.84 MB pool has an unknown amount free. A match has at most 4 characters, so at most 4 voices are resident: worst case 2 female + 2 male
-  about 260 KB. O0 measures the free RAM on d40, b30 and `ffmaw`; if tight, the lean plan drops to 1 clip per slot (about 35 KB a voice).
+- **Import path** (build time, her Halo 2 disc, like the Cortana model): `HALO2_XISO` (already required by the README) -> `tools/audio/xiso.py extract ... maps/01b_spacestation.map` (the female banks; already needed for Cortana) and `single_player_shared.map` (the male banks; the H2 Chief and the
+  Cortana model already read it) -> a new `tools/assets/h2snd.py` reads the `snd!` tag, the gestalt and the raw chunks through `h2map.H2Map.raw` -> `convert_audio.py ima_wav` + ffmpeg to 11025 Hz mono -> the port's AICA ADPCM (`wav2adpcm`) -> `aivox`-style clips under `voices/` and a
+  `DCAV`-like table. The build asks for the extract command if a map is missing (the `h2map.require_maps` pattern); **no Halo 2 map = OUTPOST characters are silent, nothing else changes.** Staged beside `ffmaw`, `d40` and `b30` (`FIREFIGHT_HOST_FILES`).
+- **AICA budget** (not yet measured for a FIREFIGHT run; the O0 read-only numbers are in section 10): a match has at most 4 characters, so at most 4 voices are resident.
 
 ## 3. Features and designs
 
@@ -92,7 +94,7 @@ two female voices about 130 KB; piece O5a measures it.
   rifle, holds back 12 wu), MEDIC (revive time -25 %, heads for downed allies first), SHOTGUN (prefers the shotgun, pushes close), RUNNER (flanks, melee when close, +10 % speed), ANCHOR (holds a point, calls out hidden enemies), SCOUT
   (spots: the first sighting call-out, enemies near the squad are highlighted in the chat), DEMO (rockets and grenades, +1 grenade), ENGINEER (ammo box refill when idle, the base's MOTOR POOL discount, section 3.6), RIFLEMAN (a plain balanced marksman), MARKSMAN (the pistol).
   Weapon preference = a `pref_weapon` kind (the existing 8 weapon kinds of `ffr`), driving = `drive_pref` (loves / if nobody / refuses) plus `drive_skill` 0 to 3.
-- **Marines and ODST types**: slower (-10 % speed), health 0.8 of a Spartan's, a marine body (section 3.8: LOW near tier only, retargeted to the Chief's rig), voices by gender (section 2). Spartans use the Chief's body in a palette colour (the existing change-colour path).
+- **Marines and ODST types**: slower (-10 % speed), health 0.8 of a Spartan's, a hand-cut LOW marine body (section 3.8, no cap on how many marines a match has), voices by gender (section 2). Spartans use the Chief's body in a palette colour (the existing change-colour path).
 - **Roster screen**: LIST (20 rows: name, kind icon-less tag SP / MAR, skill word, a lock for the unrecruited), CARD (backstory, skill, weapon, driving, affinity tier), ASSIGN (put the highlighted bot in slot 1, 2 or 3), KICK (back to the pool, no loss), and
   RECRUIT (a recruited bot is one the player has unlocked and accepted: unlock = the mission clear, recruit = one A press and a 1 line scene, costs nothing in the tiny base, a SUPPLY cost with BARRACKS).
   "Manage" = assign, kick, view card. Barracks (3.6) caps how many may be recruited at once if she wants scarcity (default: no cap, all unlocked bots recruited).
@@ -150,7 +152,7 @@ when arenas 1 to 7 have each been cleared on at least one side.** First clears u
 | LOW CAIRN: F / C / FR | QUILL / PAPER / SALVE |
 | DEAD LIGHT: F / C / FR | LANTERN / CINDER / JUNEBUG |
 | PURGATORY: F / C / FR | BRIGAND / GANTRY / (a facility upgrade slot) |
-| TERMINUS: any | the reward entry: a **combat simulation built from recorded engagements of the missing Chief** (canon-safe: he is MIA in 2554), roster id 21, not recruitable by any other route (details in the local notes) |
+| TERMINUS: any | the reward entry `CHIEF (SIM)`: a **WAR GAMES-style combat simulation built from recorded engagements of the missing Chief** (83's option A: the platform's crew-training simulator core, brought back online by the survey AI once TERMINUS, the site's last hold, is cleared; War Games and recorded-scan environments are canon, the simulation of him is the story's labelled liberty), roster id 21, not recruitable by any other route (details in the local notes) |
 
 19 bots unlock from the first clears in this table (KESTREL YARD's third slot opens the BASE and PURGATORY's third a facility upgrade, so those two arenas give 2 bots each, the others 3) and REEF is there at the start: 20 recruitable bots in all.
 The TERMINUS clear grants one more, reserved entry (roster id 21, see the local notes), so the roster file has 21 rows. A host test lists every roster id with its single unlock source and fails if one is missing or doubled.
@@ -197,52 +199,58 @@ Cap: SUPPLY is stored as u32 (cap 99,999 shown). Recommendation: **MEDIUM withou
 
 **Canon label (to print in the in-game help):** SPARTAN-IV volunteers wore GEN2 armour; this port shows Mark V and Mark VI looks as a labelled liberty.
 
-| tier | name | body (third person, LOW near tier, section 3.8) | what it costs the hosts | EARNED needed |
+| tier | name | body (third person, LOW near tier, section 3.8) | bonuses (revision 3: small and capped) | EARNED needed |
 |---|---|---|---|---|
-| 0 | VOLUNTEER | a marine body: male = `marine_armored` (ODST-style helmet), female = the Halo 2 female marine | meshes only (3.8); the male one is on b30 / a30 today, d40 and `ffmaw` must carry it | 0 |
-| 1 | MARK V | the Halo CE cyborg (the Chief's body) in the player's colour | already on every host | 150 |
-| 2 | MARK VI | the second armour model: a build-time import from her own disc through the existing alt-body path (details only in the local notes) | already a gallery row (221,850 B blob), loaded on demand by the alt-body loader; resident only when worn | 900 |
+| 0 | VOLUNTEER | a hand-cut LOW marine body (male or female, section 3.8) | none | 0 |
+| 1 | MARK V | the hand-cut female Spartan body for a female player, the Halo CE cyborg (the Chief's body) for a male player; the player's colour | shield recharge delay -5 %, movement +2 % | 150 |
+| 2 | MARK VI | the second armour model (a build-time import from her own disc through the alt-body path; details only in the local notes; the female player's one is a hand cut, section 3.8) | shield recharge delay -10 %, movement +3 %, melee damage +5 % (these replace tier 1's, they do not add) | 900 |
 
-Two upgrades are enough: a third tier would need a new model, and a cheap "trim" (visor tint, shoulder colour from the palette's secondary) adds no cost but little meaning. **Recommend 3 steps (volunteer, Mark V, Mark VI), no trims.**
+Two upgrades are enough: a third tier would need another model; a cheap "trim" (visor tint, shoulder colour from the palette's secondary) adds no cost but little meaning. **Recommend 3 steps (volunteer, Mark V, Mark VI), no trims.**
 
+- **Capped bonuses, pinned by a host test.** The rule: **no stat may gain more than +10 % over its base value from all OUTPOST sources together** (armour + base facilities + the player's own affinity perks; the bots' affinity perks count the same way for each bot). Stats that can move: shield recharge delay, movement speed,
+  melee damage, revive time, accuracy. One table (`outpost_caps.h`: stat, base, the sources and their amounts, the clamp) and a host test (`tests/outpost_caps_test.c`) that sums every source at its maximum and fails if any stat is over 10 %; a second test pins today's FIREFIGHT numbers when OUTPOST is off (nothing changes outside OUTPOST).
+  **Labelled departure:** OpenCE's shield, speed and melee are tag values; OUTPOST scales them by these small factors in OUTPOST runs only. Balance risk: TERMINUS wave 10 MAYHEM is the hardest fight in the port; the bonuses are small, still tune them after a boot (the caps stay).
 - **Currency: one, SUPPLY.** A run earns SUPPLY (score / 100, +10 for a wave 10 clear, +2 per medal, +25 the first time a contract is cleared; tuned from real HALOFIRE scores). Two counters in HALOPOST: **BALANCE** (spent on the base) and **EARNED** (a lifetime total that never goes down).
   **Armour is unlocked by EARNED, never bought**, so it cannot compete with the base for the same points. The thresholds 150 and 900 are placeholders: about 4 to 5 runs for Mark V, about 20 for Mark VI, around the middle of the contract list.
-- **What changes**: the look only (**recommended**: purely cosmetic; the bots' affinity and the base already add stats, and every extra bonus is a balance risk at wave 10). If she wants a stat, one: +5 % shield recharge speed at Mark VI, inside the 10 % cap.
-- **Colour, TAG, gender** apply to every tier; the models are identical for male and female except tier 0 (male marine / female marine); nothing shows the Chief's olive or identity. First-person arms stay the CE arms tinted by the colour slider at every tier
-  (a marine arm model does not exist: a known cosmetic gap at tier 0).
-- **Presentation**: an ARMOUR UP page after the debrief when EARNED crosses a threshold: flat quads and text (the old and new name, the SERVICE bar, the colour chip), A to continue. The new body is seen in the next mission's third person view; the roster YOU card shows the tier name.
+- **Colour, TAG, gender** apply to every tier; nothing shows the Chief's olive or identity. First-person arms stay the CE arms tinted by the colour slider at every tier (a marine arm model does not exist: a known cosmetic gap at tier 0).
+- **Presentation**: an ARMOUR UP page after the debrief when EARNED crosses a threshold: flat quads and text (the old and new name, the SERVICE bar, the colour chip, the bonuses gained), A to continue. The new body is seen in the next mission's third person view; the roster YOU card shows the tier name and its bonuses.
 - **Interaction with the play-as-another-Chief setting** (SETTINGS > MASTER CHIEF, 9c): it swaps the player's own Chief body in the CAMPAIGN. Inside OUTPOST it is **ignored**: the body is chosen by the tier alone, so the OUTPOST player is never the Chief; the setting is neither read nor changed.
-- **Save**: tier u8 + EARNED u32, 5 bytes. A missing import (no Halo 2 disc) caps the shown tier at Mark V with a note on the page; EARNED keeps counting.
+- **Save**: tier u8 + EARNED u32, 5 bytes. A missing import (no Halo 2 disc) caps the shown tier at Mark V (its bonuses stay); EARNED keeps counting.
 
-### 3.8 Bodies and model tiers (her rule: every bot and the player use the LOW NEAR tier only)
+### 3.8 Bodies and model tiers (her rules: LOW near tier only; hand-cut bodies by 9c; no limit on marine bots)
 
-**Rule:** bots (every roster member) and the player's body use the **lowest NEAR tier** of their model, whatever OBJECT DETAIL says; **never the far / super-far LOD** (the Halo 1 marine's far model has broken arms up close). A far LOD of a bot body is not used at all
-(a safe switch distance would have to be measured on hardware; until then none). Triangles of the tiers the port builds today (b30 / a30 `models.json`, README):
+**Rule (unchanged):** bots (every roster member) and the player's body use the **lowest NEAR tier** of their model, whatever OBJECT DETAIL says; **never the far / super-far LOD** (the Halo 1 marine's far model has broken arms up close); a far LOD of a bot body is not used at all.
 
-| body | LOW near tier used | triangles | notes |
-|---|---|---|---|
-| Spartan bots and the Mark V player | the Chief's low | **653** (the far one is 313: not used) | on every host; the next tiers are 1,134 / 1,605 / 1,767 |
-| male marine (`marine_armored`) | the port's performance tier | **2,444** (balanced 2,986, fidelity 3,354) | b30 / a30 only; 185 KB model. This is already the lowest near tier the port keeps; its far model is not shipped for bots |
-| male marine (`marine`, unarmoured) | performance tier | **3,764** | a30 only; too heavy: not used |
-| female marine (Halo 2, imported) | the H2 low-medium level (the 4th of six slots; slots 1 to 3 share one 564 triangle section: that is the far set, not used) | **1,143** (body, arms, head, legs) + helmet 100 + packs about 100: **about 1,350** | the H2 model `marine_female`, heads laura / lorraine / michelle; its high level is 1,774. **Not yet seen on screen: the choice of the 1,143 level is mine; she should look at it (O5a / O2b)** |
-| Mark VI player (the second armour model) | the second armour model's lowest play tier | **819** | details in the local notes |
+**Revision 3: instead of capping the marine bots, the marine and female bodies are HAND CUTS by 9c** (LOW, reviewed by her by eye in the open Blender session, one body at a time, the sealed-cut rules of the Chief cuts), with a **triangle budget per body**. What exists today, for comparison
+(b30 / a30 `models.json`, README, the H2 model read with `h2map.render_model`):
 
-**Cost of 3 bots + the player, triangles per frame at LOW:** all Spartans and Mark V: 4 x 653 = **2,612**. Typical mixed squad (2 Spartans, 1 male marine, the player in Mark V): 653 x 3 + 2,444 = **4,403**. **Worst case** (3 male marine bots + a Mark V
-player): 3 x 2,444 + 653 = **7,985**; with 3 female marines + the player 3 x 1,350 + 653 = **4,703**. For scale: the same frame draws up to 16 enemies (the FLOOD infection form and combat forms are a few hundred triangles each). **Recommend: at most 2 male marine bots per match** (worst case 5,541) and the female marine body
-for female marines. The bodies are drawn through the existing actor path (`sync_actor_models`), no new draw code.
+| body | what exists today (LOW near) | proposed hand-cut budget |
+|---|---|---|
+| Spartan, male, Mark V (the CE cyborg) | **653** (far 313 not used) | stays (already low) |
+| Spartan, **female**, Mark V (new) | none | **<= 800** (feminine proportions, a Halo 4-style chest plate; a 19-node CE rig or the 33 H2 body bones, below) |
+| Spartan, Mark VI (second armour model) | **819** (existing lowest play tier) | stays; the **female** Mark VI is a hand cut **<= 900** (one more cut; Question F) |
+| marine, **male** | `marine_armored` **2,444** (the port's lowest; `marine` 3,764) | **<= 1,100** (about 45 % of today's, the ODST-style helmet kept) |
+| marine, **female** | the H2 `marine_female`: LOW near level 1,143 + helmet 100 + packs about 100, **about 1,350** (high 1,774; slots 1 to 3 share a 564 set that is the far set, not used) | **<= 1,100** (cut from that mesh and from the CE marine's outfit) |
 
-**Bodies are meshes on the Chief's rig.** Marines in a FIREFIGHT bot slot do not need their own animation graph: their meshes are retargeted ("bent") onto the cyborg's 19 node bind, the way the alt-body import does for the Halo 2 armour
-(the alt-body tooling and loader: a hidden `gallery.pak` row bound to the Halo 1 skeleton). So the host needs only the mesh and its map, **not the marine's clips** (the marine anim graph per host is the expensive part and stays out).
-**Cost on d40 / `ffmaw` (estimate, to be measured in O0):** `marine_armored` mesh 185 KB (its map extra, a few hundred KB VQ), the female marine about 60 to 90 KB plus a 256 px map (about 43 KB at 16 bit with mips, less VQ), so **about 0.3 to 0.5 MB of disc per host, one or two more resident models and maps in a run** (a few hundred KB of main RAM and VRAM). A model that is missing from a host leaves
-that roster member in a Spartan body (a note on the card), never an error.
+**Cost of 3 bots + the player (triangles per frame at LOW):** with the budgets above the **worst case is 4 x 1,100 = 4,400** whoever is in the squad, the all-Spartan case about 3,000; today's worst (3 male marine_armored + Chief) is 7,985. A budget per body replaces the count cap: any mix is allowed because no body is above 1,100
+(9c adjusts the cuts to what the by-eye review accepts; the host test pins the sum of the four LOW bodies, `tests/outpost_bodies_test.py`). For scale: the same frame draws up to 16 enemies at a few hundred triangles each.
+
+**The female Spartan body and the skeleton question (her "retarget to the Halo 2 female skeleton if the bones match").** Checked by name (`h2map.render_model`): the Halo 2 female marine's skeleton has **53 nodes** (`pelvis`, `l_thigh`, `spine`, `spine1`, `neck`, `head`, clavicles, upper arms, forearms, hands, 6 finger bones a hand, and
+**20 more**: `physics_control`, eyes, `jaw`, the `f_*` face bones). Its **33 body and hand bones carry exactly the names and order of the 33 node skeleton the existing Halo 2 alt-body import already retargets onto the Halo 1 rig** (CE / H2 name aliases only; details in the local notes). So **yes, the bones match**: a female Spartan hand-cut skinned to
+the 33 body bones goes through the same retarget; the 20 face / physics bones are dropped (the Spartan has a visor, the marines' faces are mesh only). The port has **no Halo 2 animation graph**, so the animation stays the Chief's (the 19-node rig) in every case: the H2 skeleton is a modelling target (proportions, weights), not an animation source.
+**Recommend:** 9c models on the H2 skeleton (it has the hips and shoulders a feminine body needs) and the build retargets to the Chief rig. First step of O2b: a name-by-name bone table (H2 33 -> CE 19) checked by a host test.
+
+**Costs on the hosts (estimate, O0 measures):** a hand-cut body is a few hundred to about 1,100 triangles: **30 to 60 KB each** plus a map (128 or 256 px, VQ, 15 to 45 KB), so the four LOW bodies about **0.2 to 0.4 MB of disc per host**, and in a run at most four resident bodies (the Chief's is already there) = a few hundred KB of main RAM and VRAM.
+A body missing from a host leaves that roster member in a Spartan body (a note on the card), never an error. The marines do not need their own animations: their meshes are bound to the Chief rig (the alt-body method), so no marine animation graph is added to d40 or `ffmaw`.
 
 ## 4. Data files and formats
 
 | file | where | contents | size |
 |---|---|---|---|
 | **HALOPOST** (VMU) | VMU file, "HPST" magic, version byte, crc32, `vmu_pkg` like HALOFIRE, `vmufs_write` overwrite, no card = RAM for the session | header 16 B; profile (tag 3, gender, colour, interests u16, flags: romance, intro seen) 12 B; progress (24 bit contract mask + pad, best wave per arena 8 B, supply u32, medals u16, counters) 24 B; base (6 x 4 bit + pad) 4 B; roster 21 x 8 B = 168 B (`state` unlocked / recruited / slot, `affinity`, `runs` u16, `flags` u16, `last` u8 u8); global flags 8 B | **245 B payload** (profile now 17 B with the five backstory bytes, progress 29 B with the tier and EARNED); with the 128 B header 373 B = **1 block**; recommended **fixed 2 blocks (payload <= 896)** with the rest reserved, like HALOFIRE, so the format never has to grow (a version bump needs a migration). Separate from HALOCFG v38 and HALOFIRE; HALOSAV untouched. |
-| `voices/` + `outpost_voice.bin` | disc, beside each host | the female (H2, imported) and male clips as AICA ADPCM, the action map | 4 voices about 260 KB (estimate) |
-| `outpost_bodies.bin` + maps | `gallery.pak`-style rows beside each host | the marine meshes bent onto the Chief rig (low near tier only), their maps | about 0.3 to 0.5 MB per host (estimate) |
+| `voices/` + `outpost_voice.bin` | disc, beside each host | the female (H2, imported) and male clips as AICA ADPCM, the action map | 4 voices about 140 to 240 KB of AICA RAM (11 kHz, 1 clip a slot; estimate) |
+| `outpost_bodies.bin` + maps | `gallery.pak`-style rows beside each host | the hand-cut LOW bodies (male marine, female marine, female Spartan Mark V and VI) bound to the Chief rig, their maps | about 0.2 to 0.4 MB per host (estimate) |
+| `outpost_caps.h` | code | the stat caps and their sources (3.7) | 1 KB |
 | `outpost_roster.bin` | disc, staged beside the host's tags | 20 + 1 reserved rows: callsign, full name, kind SP / MAR, gender, age, armour argb, skill, weapon pref, drive pref + skill, voice bank, interest mask, flirt, interested_in mask, talk, `unlock_source`; text pool for the codex card | 21 x 40 B + 8 KB text = about 9 KB |
 | `outpost_lines.bin` | disc, loaded in pieces | line records + string pool + relationship table + topic and intent tables (3.5) | about 120 KB (estimate) |
 | missions and unlock graph | code (`outpost_missions.h`: arena rows, the 24 contract unlocks, briefings) | tables only, host tested | 4 KB rodata |
@@ -260,22 +268,24 @@ The Forerunner AI is moved up because its depth is unknown and it gates the rele
 | **O1** | **hub + save** | the OUTPOST screen (MISSIONS = today's FIREFIGHT page, ROSTER, BASE, CODEX) behind the switch; `outpost_save.h`; HALOPOST read / write / migrate | 3 | `menu.c`, `menu_draw.c`, `menu.h`, `main.c`, new `outpost_save.h`, `firefight_vmu.c` (pattern) |
 | **O10a** | **Forerunner spike** | one sentinel type in the arena (flying AI, beam, hit boxes, death); a go / no-go for the whole piece | 3 | `firefight_waves.h` roster, level.c spawn, `gameplay.c` |
 | O2 | roster + recruiting | `outpost_roster.bin` (21 rows), the roster screen with locked silhouettes and unlock hints, slot indirection; REEF first | 4 | `firefight_bots.h`, `firefight_allies.h`, `menu.c` |
-| O2b | bodies | marine meshes (CE and the H2 female marine) bent onto the Chief rig, LOW near tier, host files for d40 / `ffmaw`, the fallback Spartan body | 5 | `tools/assets` (alt-body tooling), `build_map.py`, level.c bot bodies |
+| O2b | bodies (**asset piece, 9c models**) | the hand cuts: male marine, female marine, female Spartan Mark V (and female Mark VI): 9c in the open Blender session, her review by eye; my part: the bone table, the retarget to the Chief rig, host files for d40 / `ffmaw`, the fallback Spartan body, the triangle test | 5 code + 9c's modelling (about 2 to 3 days a body, **9c's estimate to ask**) | `tools/assets` (alt-body tooling), `build_map.py`, level.c bot bodies |
 | O3 | bot skills | skill / weapon / driving numbers into the AI | 4 | `firefight_allies.h`, `_allies_drive.h`, level.c |
 | O6 | missions + story | 6 new arena rows, contracts, the clear event, the unlock graph, briefings and debriefs (2554 text) | 5 | `firefight.h` (`ff_arenas[]`), level.c, `menu.c`, `outpost_missions.h` |
 | **First playable (internal, hidden row)** | O0, O1, O2 (REEF + 2 more), O3, O6 with 3 arenas on FLOOD and COVENANT, Spartan bodies only | | **about 20 days** | |
 | O10b | Forerunner side, finished | the full sentinel roster, scaling per wave, MAYHEM on TERMINUS, balance | 3 | as O10a |
 | O4 | your Spartan | profile screen, TAG into chat and carnage report (the "Chief" substitution), backstory bytes, colour path | 4 | `menu.c`, `firefight_chat.h`, `firefight_report.h`, level.c |
-| O12 | earned armour | EARNED, the three tiers, the armour-up page, the body swap in third person, the campaign setting ignored | 4 | `outpost_save.h`, level.c (player body), `menu.c` |
-| O5a | voice census 3 | decode 3 clips of each H2 bank (format, rate, size), by-ear gender check, the lean slot size; look at the female marine's level | 2 | scratch tools |
-| O5b | voice import | `h2snd.py`, the ADPCM conversion, host files, the build step | 4 | `tools/assets`, `build_map.py`, `aivox.py` pattern |
+| O12 | earned armour | EARNED, the three tiers, the capped bonuses (`outpost_caps.h` + its host test), the armour-up page, the body swap in third person, the campaign setting ignored | 5 | `outpost_save.h`, level.c (player body), `menu.c` |
+| O5a | voice census 3 | decode 3 clips of each of the 8 H2 banks (format, rate, size), by-ear gender check, the 11 kHz / 1 clip a slot size | 2 | scratch tools |
+| O5b | voice import | `h2snd.py`, the ADPCM conversion at 11 kHz, 8 banks, host files, the build step | 5 | `tools/assets`, `build_map.py`, `aivox.py` pattern |
 | O5c | voice gate | `outpost_voice.h` (the action map, the gender rule), the AICA preload, silent when a bank is missing | 2 | `aivox.c` (a FIREFIGHT consumer), level.c |
 | O7 | affinity | gains, tiers, benefits, the romance switch | 3 | `firefight_allies.h`, `firefight_report.h`, `outpost_save.h` |
 | O8 | chat mode + lines | slot parser, picker, TALK page, memory flags, relationship table, the lines (writing 3 to 5 days on top) | 6 + 4 | `firefight_chat.h`, `_chat_data.h`, `firefight_bots.h`, `menu.c` |
 | O9 | base (medium, no staffing) | BASE page, SUPPLY, six facilities | 4 | `outpost_base.h`, `firefight.h` loadout, `firefight_revive.h`, vehicle terminals |
 | O11 | the reward | the TERMINUS clear grants roster id 21 (the simulation; local notes) | 1 | `outpost_roster.bin`, `outpost_save.h` |
 | O13 | release | README OUTPOST paragraph with numbers, the switch on, the FIREFIGHT row renamed OUTPOST, tests | 2 | `README.md`, `menu.c`, `docs/MENU_LAYOUT.md` |
-| | **total** | about **65 days** (46 in revision 1: +O10 split, +bodies 5, +armour 4, +the H2 voice pipeline 8, +backstory) | | |
+| | **total** | about **67 days of code** (46 in revision 1) **plus 9c's hand cuts** (4 bodies, her review) that run in parallel from O2b; the first playable does not wait for them | | |
+
+The first playable (about 20 days) uses Spartan bodies only, so it does not wait for 9c's cuts; the marine and female bodies, the Mark V female body and the voices arrive with O2b / O12 / O5.
 
 Order rationale: O1 first (the hub and the save); O10a right after it because a no-go on sentinels changes the release; O2 / O3 / O6 give the first playable (about 20 days, Spartan bodies only: no marine mesh and no import needed yet); O2b, O4 and O12 follow because the bodies
 and the tag shape every screen; O5 can run in parallel with O7 / O8 (data side); O9 after O7 (COMMS); O13 last.
@@ -292,17 +302,17 @@ and the tag shape every screen; O5 can run in parallel with O7 / O8 (data side);
 8. **Scope**: one lead-visible commit per piece; the hub (O1) can ship alone and gives her the screen to react to.
 
 9. **The H2 voice and body pipeline is unproven**: format and size of the H2 clips are not read yet (O5a), the gestalt parser is new code, the female marine's mesh has to be bent onto the Chief rig and looked at (53 nodes to 19). If it fails, female characters keep a Spartan or CE-marine body and silence (the fallback); nothing else is lost.
-10. **Marine meshes on d40 and `ffmaw`**: 0.3 to 0.5 MB disc and a few hundred KB resident per host (O0 measures); the male marine bot count is capped at 2.
+10. **Hand cuts are someone else's time** (9c): four bodies reviewed by eye; if one is late the roster uses the Spartan body for it. No count cap on marines now, so the triangle budget per body (<= 1,100) is the safety.
+11. **Capped bonuses touch balance**: the 10 % cap per stat is pinned by a host test; the values are placeholders until a boot.
 
-## 7. Her decisions (revision 1 answers) and the remaining questions
+## 7. Her decisions (revisions 1 to 3) and the remaining questions
 
 **Decided by her (via the lead):** voices and bodies for women from her own Halo 2 disc; romance flavour ON by default (switch in YOU); all three enemy sides before OUTPOST ships; base MEDIUM, no staffing; start bot REEF; recruiting free; all 20 bots shown as locked
-silhouettes with unlock hints; name OUTPOST; setting 2554, strict canon; armour is earned (section 3.7); bots and the player use the LOW near tier only (section 3.8).
+silhouettes with unlock hints; name OUTPOST; setting 2554, strict canon; earned armour; bots and the player at the LOW near tier only; **rev 3: A armour = small capped bonuses (<= 10 % per stat, host-tested); B no marine count cap, 9c hand-cuts LOW male and female marines and a female Spartan; D Halo 2 voices for everyone, 11 kHz is enough; the reward is the WAR GAMES simulation `CHIEF (SIM)`.**
 
-**New questions (each with my recommended default):**
-- **A. Armour**: volunteer, Mark V, Mark VI only (recommended) or add cosmetic trims? Cosmetic only (recommended) or one small stat at Mark VI?
-- **B. Marines**: at most 2 male marine bots per match (recommended: 2,444 triangles each) and the female marine body for female marines, or no cap?
-- **D. Male voices**: keep the CE marines (recommended, already built) or use the H2 male banks beside the H2 female ones (more even sound, +disc)?
+**Remaining questions (each with my recommended default):**
+- **E. Female Spartan skeleton**: 9c models on the Halo 2 skeleton (its 33 body bones match the skeleton the existing alt-body import uses) and the build retargets to the Chief rig (recommended), or model directly on the Chief rig?
+- **F. Female Mark VI**: a second hand cut (<= 900 triangles) of the second armour model for a female player (recommended), or the same Mark VI body for both genders (cheaper, the one shape)?
 
 ### Revision 1 questions, kept for the record
  (each with my recommended default)
@@ -349,6 +359,28 @@ Spartans 12 (6 F / 6 M), marines 8 (2 F / 6 M): 8 women, 12 men. The 19 unlocks 
 
 83's chat parser and bot bible stay and grow, d2's allies and revive stay (the slot indirection is the only change), c5 / 77's FIREFIGHT page becomes OUTPOST > MISSIONS, the discography is untouched (OUTPOST screens play the title track like the other menus). README
 and in-game text follow the AGENTS.md rule when a piece ships: the README "FIREFIGHT" section gains an OUTPOST paragraph with numbers a player can match to the menu; no menu video option changes, so the Video settings tables are not touched.
+
+## 10. O0, the read-only measurements (2026-10-25; static, from the repo and `assets_build`; nothing was booted)
+
+**How a FIREFIGHT run loads sound** (`level_firefight` -> `level_view("ff", ...)`, `sfx_init`, `sfx_enter_area("ff")`, `dialogue_init(NULL)` for the arena songs): the sfx index is loaded, the area name `ff` matches **no area** of any host's index, so **no area-bound block loads**
+(footsteps, ambience, vehicle loops and the campaign's unit vocals are all area blocks); the run holds the explicit preloads only (every weapon's fire / empty / reload sounds, the projectile and grenade sounds, the HUD sounds) plus the dialogue streams' 64 KB reserve.
+A play block built with `bsps: None` (area mask ALL) counts as "in the area" (`sfx_block_in_area`), so **the OUTPOST voice blocks must be `bsps: None` and preloaded explicitly by the FIREFIGHT path** (they are not picked up the way the footsteps block is in the campaign).
+
+**Budget** (`sfx_budget_bytes`): pool 1,856 KB - dialogue reserve 64 KB - margin 64 KB = **1,728 KB = 1,769,472 B** on every host.
+
+**What the run keeps resident, upper bound** (sum of every port-encoded permutation of every weapon-class tag in the host's `sfx_index.bin`, matched by sound name; the real set is smaller: the port loads only the weapons, projectiles and grenades FIREFIGHT uses and caps permutations):
+
+| host | weapon-class tags | all their permutations | free of the 1,769,472 B budget, worst case |
+|---|---|---|---|
+| b30 | 68 | 1,406,071 B | **at least 363,401 B** |
+| d40 (and `ffmaw`, a copy of its sfx) | 78 | 1,515,953 B | **at least 253,519 B** |
+
+So even in the worst case the four voices (140 to 240 KB, section 2.3) fit on b30, and fit on d40 / `ffmaw` only barely (253 KB free against up to 240 KB): **the real resident number is the VERBOSE audio row of one boot (`audio=sfx_resident_bytes()+dialogue_aica_reserved_bytes()`, level.c) on each host; I cannot read it without running.** Until then the plan keeps the 1 clip per slot,
+the shortest-clip lean plan, and an optional 8 kHz pass for d40 / `ffmaw`. (Other numbers measured: all port clips of b30 10.7 MB / d40 14.0 MB, mostly footsteps and impulses that FIREFIGHT does not load.)
+
+**Marine model costs** (`assets_build/b30/models.json`; a30 has the same): `marine_armored` **185,344 B**, 2,444 triangles at its lowest kept tier (balanced 2,986, fidelity 3,354), 20 nodes, **26 bitmaps** (helmet, arms, legs, torso and their multipurpose maps, nine faces, hats; the texture bytes
+are not measured here: they sit in the host's `bitmaps.pak`); `marine` (unarmoured, a30) 144,912 B, 3,764 triangles. Neither is on d40 or `ffmaw`. The Chief (`cyborg`) is 246,234 B with tiers 653 / 1,134 / 1,605 / 1,767 and is on every host. These are the numbers the hand cuts (section 3.8) replace: a hand-cut body of at most 1,100 triangles is
+about 30 to 60 KB of mesh, so the four LOW bodies are well under the 185 KB of one `marine_armored`.
 
 ## Sources (design references; the Dreamcast design is original)
 
