@@ -56,6 +56,17 @@ class OutpostTalk(unittest.TestCase):
         talk = read("src/outpost_talk.h")
         self.assertEqual(talk.count("__attribute__((weak))"), 4)   # the menu host tests link menu.c without outpost_talk.c
         self.assertIn("TALK (O8", read("docs/MENU_LAYOUT.md"))
+        self.assertIn("PAGE_OP_STORY, PAGE_OP_REWARD", header)
+        self.assertIn("m->launch_level = 11;", menu)
+        self.assertIn("m->launch_level = 12;", menu)
+        self.assertIn("else if(action==11)", main)
+        self.assertIn("else if(action==12)", main)
+        self.assertIn("level_outpost_reader_doc(&menu.video,&story_doc.doc", main)
+        self.assertIn("menu.op.flags|=OPS_F_INTRO_SEEN;", main)
+        self.assertIn("menu.page=PAGE_OP_REWARD;", main)
+        self.assertIn("static void page_op_story(", draw)
+        self.assertIn("static void page_op_reward(", draw)
+        self.assertIn("**STORY** (the hub", read("README.md"))
         self.assertIn("**CODEX** (the hub's fourth row)", read("README.md"))
 
 

@@ -10,6 +10,7 @@
 #include "outpost_missions.h"        /* the ARENA row's contract briefings */
 #include "outpost_base.h"            /* the BASE page */
 #include "outpost_chat.h"            /* the TALK page's topic words */
+#include "outpost_docs.h"            /* the STORY page */
 #include "map.h"
 #include "video_costs.h"
 #include <stdio.h>
@@ -558,25 +559,27 @@ static void page_firefight(page_t *p, const menu_t *m) {
 
 /* The OUTPOST hub (docs/plans/OUTPOST.md O1, a Halo: DCE DEPARTURE): one row per screen. The values read the save (HALOPOST, outpost_save.h). */
 static void page_outpost(page_t *p, const menu_t *m) {
-    static const char *const names[OP_ROWS] = { "MISSIONS", "ROSTER", "BASE", "YOU", "CODEX" };
+    static const char *const names[OP_ROWS] = { "MISSIONS", "ROSTER", "BASE", "YOU", "CODEX", "STORY" };
     static const char *const notes[OP_ROWS] = {
         "Pick an arena and an enemy, take your squad and hold the site for ten waves. A first clear opens the next arena and brings a new recruit.",
         "The people of the outpost: who is unlocked, who you recruited, who flies with you. A first clear brings a new one.",
         "The base the outpost grows into: spend SUPPLY on the armoury, barracks, motor pool, med bay, comms and the shooting range. It opens at the first clear of KESTREL YARD.",
         "Your Spartan: your tag, armour colour, background and what you like. Your squad uses them when it talks.",
-        "Who fights beside you: their armour colours, names and backstories."
+        "Who fights beside you: their cards, and a talk with anyone you have unlocked.",
+        "The opening and a report for every contract you clear, and the ending: the story of the outpost, to read again."
     };
     const int row = m->op_row >= 0 && m->op_row < OP_ROWS ? m->op_row : 0;
     char cleared[24];
     unsigned done = 0;
     for (unsigned a = 0; a < OPS_ARENAS; a++) for (unsigned s = 0; s < OPS_SIDES; s++) done += (unsigned)ops_contract_done(&m->op, a, s);
     snprintf(cleared, sizeof(cleared), "%u OF %u CLEARED", done, (unsigned)OPS_CONTRACTS);
-    char roster_count[16], base_value[24];
+    char roster_count[16], base_value[24], story_value[16];
+    if (od_new(&m->op)) snprintf(story_value, sizeof(story_value), "%u NEW", od_new(&m->op)); else story_value[0] = 0;
     if (ops_base_open(&m->op)) snprintf(base_value, sizeof(base_value), "%lu SUPPLY", (unsigned long)m->op.supply);
     else snprintf(base_value, sizeof(base_value), "CLOSED");
     snprintf(roster_count, sizeof(roster_count), "%u OF %u", ops_recruited(&m->op), (unsigned)OPR_RECRUITABLE);
     begin(p, "OUTPOST", 0, 0);
-    for (int i = 0; i < OP_ROWS; i++) list_row(p, i, names[i], i == OP_ROW_MISSIONS ? cleared : i == OP_ROW_ROSTER ? roster_count : i == OP_ROW_BASE ? base_value : i == OP_ROW_YOU ? m->op.tag : NULL, i == row);
+    for (int i = 0; i < OP_ROWS; i++) list_row(p, i, names[i], i == OP_ROW_MISSIONS ? cleared : i == OP_ROW_ROSTER ? roster_count : i == OP_ROW_BASE ? base_value : i == OP_ROW_YOU ? m->op.tag : i == OP_ROW_STORY ? story_value : NULL, i == row);
     card_t c = { 0 };
     c.name = names[row];
     c.note = notes[row];
@@ -820,6 +823,41 @@ static void page_op_talk(page_t *p, const menu_t *m) {
     }
     static const mw_hint_t hints[2] = { { MW_BTN_A, "ASK" }, { MW_BTN_B, "BACK" } };
     footer(p, hints, 2, NULL, 0);
+}
+
+/* STORY (OUTPOST, a Halo: DCE DEPARTURE; docs/plans/OUTPOST.md 3.4): the open documents of 83's story file, NEW until read; A reads one in the reader (main.c launch 11). Reading to the end the first time earns EARNED points. */
+static void page_op_story(page_t *p, const menu_t *m) {
+    uint8_t docs[OD_DOCS];
+    const int n = (int)od_list(&m->op, docs);
+    const int row = m->story_row >= 0 && m->story_row < n ? m->story_row : 0;
+    list_item_t items[OD_DOCS];
+    char titles[OD_DOCS][40];
+    memset(items, 0, sizeof(items));
+    for (int i = 0; i < n; i++) { od_title(docs[i], titles[i], sizeof(titles[i])); items[i] = (list_item_t){ titles[i], od_read(&m->op, docs[i]) ? "READ" : "NEW", 0, 0 }; }
+    begin(p, "STORY", 0, 0);
+    list_rows(p, items, n, row);
+    card_t c = { 0 };
+    c.name = n ? titles[row] : "STORY"; c.value = n && !od_read(&m->op, docs[row]) ? "NEW" : "READ";
+    char note[200];
+    snprintf(note, sizeof(note), "%s", docs[row] == 0 ? "The opening: how the detachment came to the platform. A reads it." : docs[row] == OD_ENDING ? "The ending of the outpost's first chapter. A reads it." : "The report of this contract and a page from a diary. A reads it, up and down scroll, A pauses.");
+    c.note = note;
+    if (!od_read(&m->op, docs[row])) c.status = "READ IT TO THE END FOR 25 EARNED";
+    card_draw(p, &c);
+    static const mw_hint_t hints[2] = { { MW_BTN_A, "READ" }, { MW_BTN_B, "BACK" } };
+    footer(p, hints, 2, NULL, 0);
+}
+
+/* REWARD (OUTPOST O11): TERMINUS cleared for the first time brings the training core online: 83's public text, ten short lines. A goes on. */
+static void page_op_reward(page_t *p, const menu_t *m) {
+    (void)m;
+    begin(p, "SIMULATOR ONLINE", 0, 0);
+    list_row(p, 0, "NEW ENTRY", OCX_SIM_NAME, 1);
+    const mw_sink_t *s = p->s;
+    const int top = p->card_top, x = CARD_X;
+    mw_card(s, CARD_X - 10, top, CARD_W + 20, CARD_BOTTOM - top);
+    for (int i = 0; i < OCX_SIM_UNLOCK_LINES; i++) mw_text_fit(s, MW_FONT_SMALL, x, top + 34 + i * 20, ocx_sim_unlock[i], i == 0 || i == OCX_SIM_UNLOCK_LINES - 1 ? MW_HEAD : MW_WHITE, CARD_W, 100, 70, 0);
+    static const mw_hint_t hints[1] = { { MW_BTN_A, "CONTINUE" } };
+    footer(p, hints, 1, NULL, 0);
 }
 
 /* BASE (OUTPOST O9, a Halo: DCE DEPARTURE; docs/plans/OUTPOST_BASE.md): six facilities at levels 0 to 3 bought with SUPPLY, and PRACTICE (the SHOOTING RANGE run). The card: the level, the price of the next one, what the level does and what
@@ -1584,6 +1622,8 @@ int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *
         case PAGE_OP_BASE: page_op_base(&p, m); return 1;
         case PAGE_OP_CODEX: page_op_codex(&p, m); return 1;
         case PAGE_OP_TALK: page_op_talk(&p, m); return 1;
+        case PAGE_OP_STORY: page_op_story(&p, m); return 1;
+        case PAGE_OP_REWARD: page_op_reward(&p, m); return 1;
         case PAGE_OP_INTERESTS: page_op_interests(&p, m); return 1;
         case PAGE_FIREFIGHT: page_firefight(&p, m); return 1;
         case PAGE_FF_SCORES: page_ff_scores(&p, m); return 1;

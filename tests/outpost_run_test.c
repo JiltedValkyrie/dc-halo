@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include "outpost_run.h"
 #include "outpost_team.h"
+#include "outpost_docs.h"
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
@@ -20,6 +21,28 @@ int main(void) {
     /* the voices (53's numbering: male 0 perez .. 5 sgt_cautious, female 6 tough, 7 sassy) from 9d's voice_bank */
     CHECK(ot_voice_of(&opr_rows[0]) == 6 && ot_voice_of(&opr_rows[2]) == 7);   /* REEF tough, QUILL sassy: the women */
     for (unsigned i = 0; i < OPR_COUNT; i++) { const int v = ot_voice_of(&opr_rows[i]); CHECK(v >= -1 && v < 8); CHECK(v < 0 || (opr_is_female(&opr_rows[i]) == (v >= 6))); }   /* a bank matches the row's gender */
+    /* the documents: the opening always, a report once its contract is cleared, the ending after TERMINUS; read bits in global_hi */
+    {
+        ops_t d;
+        uint8_t list[OD_DOCS];
+        char title[40];
+        ops_default(&d);
+        CHECK(od_list(&d, list) == 1 && list[0] == 0 && od_new(&d) == 1 && !od_open(&d, 1) && !od_open(&d, OD_ENDING));
+        ops_contract_clear(&d, 1, 2);   /* SALT PAN / FORERUNNER */
+        CHECK(od_open(&d, 1 + 1 * 3 + 2) && od_list(&d, list) == 2 && list[1] == 6);
+        od_title(6, title, sizeof(title)); CHECK(!strcmp(title, "SALT PAN / FORERUNNER"));
+        od_title(0, title, sizeof(title)); CHECK(!strcmp(title, "OPENING"));
+        od_title(OD_ENDING, title, sizeof(title)); CHECK(!strcmp(title, "THE ENDING"));
+        ops_contract_clear(&d, 7, 1);   /* TERMINUS / COVENANT */
+        CHECK(od_open(&d, OD_ENDING) && od_open(&d, 1 + 7 * 3 + 1) && od_list(&d, list) == 4);
+        CHECK(!od_read(&d, 0) && od_new(&d) == 4);
+        od_mark_read(&d, 0); od_mark_read(&d, OD_ENDING);
+        CHECK(od_read(&d, 0) && od_read(&d, OD_ENDING) && !od_read(&d, 6) && od_new(&d) == 2 && (d.global_hi & 1u) && !(d.global_lo & 1u));
+        ops_t r2;
+        uint8_t file[OPS_FILE_BYTES];
+        ops_pack(&d, file);
+        CHECK(ops_unpack(&r2, file, OPS_FILE_BYTES) == 0 && od_read(&r2, OD_ENDING) && od_new(&r2) == 2);   /* kept in HALOPOST */
+    }
     /* a lost run: supply and earned, runs of the bots in the seats, nothing unlocked */
     ops_default(&o);
     orun_award(&o, 1234, 3, 0, 0, 0, 0, &r);
