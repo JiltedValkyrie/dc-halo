@@ -40,8 +40,11 @@ static inline int ffvh_spot_clear(const ff_world_t *w, float x, float y, float c
  * clear of props (FFVH_CLEAR_WU), at least min_player from the player and FFVH_OTHER_WU from every other live vehicle. nearest: the clear candidate nearest the
  * player (the Warthog), else the first clear one round the ring (a Ghost). out = x, y, yaw (facing the arena centre). Returns 0 when no candidate is clear (the
  * caller tries again later); the player distance is relaxed to half before that. */
+static inline int ffvh_spawn_point_bsp(const ff_world_t *w, uint32_t salt, const float player[2], float min_player, const float (*others)[2], unsigned n_others,
+                                       int nearest, float out[3]);
 static inline int ffvh_spawn_point(const ff_world_t *w, uint32_t salt, const float player[2], float min_player, const float (*others)[2], unsigned n_others,
                                    int nearest, float out[3]) {
+    if (w->bsp) return ffvh_spawn_point_bsp(w, salt, player, min_player, others, n_others, nearest, out);   /* 69 ARENA: the arena's baked vehicle spots */
     const ff_arena_t *arena = ff_arena_of(w);
     const float start = (float)(ff_hash(w->seed, (int32_t)salt, 0x5ee) & 0xffffu) * (6.2831853f / 65536.0f);
     for (int pass = 0; pass < 4; pass++) {
@@ -69,8 +72,43 @@ static inline int ffvh_spawn_point(const ff_world_t *w, uint32_t salt, const flo
     return 0;
 }
 
+/* 69 ARENA (a piece of a real level, firefight_arenas.h): the spot is one of the arena's baked vehicle spots (on the Warthog-drivable patch, at least 6 wu from every
+ * start, 10 wu apart, facing the centre), tried from a seeded first one round the list, with the same rules as the plane's rings: clear of the placed props (70's wrecks
+ * included), min_player from the player (halved on the later passes), FFVH_OTHER_WU from every live vehicle; nearest as above. An arena with no spot (vehicle_count 0, a rooms-only
+ * host) has no vehicle: 0 every time. out = x, y, yaw (the baked yaw). */
+static inline int ffvh_spawn_point_bsp(const ff_world_t *w, uint32_t salt, const float player[2], float min_player, const float (*others)[2], unsigned n_others,
+                                       int nearest, float out[3]) {
+    const ff_bsp_arena_t *a = w->bsp;
+    const unsigned n = a->vehicle_count;
+    if (!n) return 0;
+    const unsigned first = ff_hash(w->seed, (int32_t)salt, 0x5ee) % n;
+    for (int pass = 0; pass < 2; pass++) {
+        const float need = pass ? min_player * 0.5f : min_player;
+        int best = -1;
+        float best_d = 1.0e30f;
+        for (unsigned k = 0; k < n; k++) {
+            const unsigned i = (first + k) % n;
+            const float x = a->vehicles[i][0], y = a->vehicles[i][1];
+            const float dp = shz_vec2_distance_sqr(shz_vec2_init(x, y), shz_vec2_init(player[0], player[1]));
+            if (dp < need * need || !ffvh_spot_clear(w, x, y, FFVH_CLEAR_WU)) continue;
+            int near_other = 0;
+            for (unsigned o = 0; o < n_others && !near_other; o++)
+                near_other = shz_vec2_distance_sqr(shz_vec2_init(x, y), shz_vec2_init(others[o][0], others[o][1])) < FFVH_OTHER_WU * FFVH_OTHER_WU;
+            if (near_other) continue;
+            if (!nearest) { best = (int)i; break; }
+            if (dp < best_d) { best_d = dp; best = (int)i; }
+        }
+        if (best >= 0) {
+            out[0] = a->vehicles[best][0]; out[1] = a->vehicles[best][1]; out[2] = a->vehicles[best][3];
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* The Warthog at a BREAK. Respawn when it is gone (destroyed, or not in the table), or abandoned: empty and unusable (upside down or on its side, or outside the
- * barrier). An empty upright Warthog stays where it is; an occupied one is never taken away. */
+ * barrier: r is the distance from the arena's centre, ff_origin_x / ff_origin_y, and arena_radius ff_radius). An empty upright Warthog stays where it is; an occupied one is
+ * never taken away. */
 typedef struct { uint8_t exists, dead, occupied; float up_k, r; } ffvh_state_t;
 static inline int ffvh_hog_respawn(const ffvh_state_t *s, float arena_radius) {
     if (!s->exists || s->dead) return 1;
@@ -97,8 +135,17 @@ static inline int ffvh_ghost_wave(int side, int wave, int mayhem, int host_ghost
 #define FFVH_POSITIONS 12
 #define FFVH_POSITION_CLEAR 1.2f
 static inline int ffvh_positions(const ff_world_t *w, float out[][3], int16_t ids[], int max) {
-    const float R = ff_arena_of(w)->radius;
     int n = 0;
+    if (w->bsp) {   /* 69 ARENA: the arena's baked drive positions (open, gentle, 3 wu from walls, stable order: the id is the index), less any a placed prop covers */
+        for (unsigned i = 0; i < w->bsp->drive_count && i < FFVH_POSITIONS && n < max; i++) {
+            if (!ffvh_spot_clear(w, w->bsp->drive[i][0], w->bsp->drive[i][1], FFVH_POSITION_CLEAR)) continue;
+            out[n][0] = w->bsp->drive[i][0]; out[n][1] = w->bsp->drive[i][1]; out[n][2] = w->bsp->drive[i][2];
+            ids[n] = (int16_t)i;
+            n++;
+        }
+        return n;
+    }
+    const float R = ff_arena_of(w)->radius;
     for (int i = 0; i < FFVH_POSITIONS && n < max; i++) {
         const int outer = i >= FFVH_POSITIONS / 2;
         const float r = R * (outer ? 0.75f : 0.45f), a = ((float)(i % (FFVH_POSITIONS / 2)) + (outer ? 0.5f : 0.0f)) * (6.2831853f / (float)(FFVH_POSITIONS / 2));

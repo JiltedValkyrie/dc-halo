@@ -17992,7 +17992,6 @@ static int firefight_vehicle_find(uint32_t serial) {
     return -1;
 }
 static int firefight_vehicle_spawn(int type, float min_player, int nearest) {
-    if (ff_world.bsp) return -1;   /* 69 ARENA: FFVEH places round the origin; a BSP arena's vehicle spots (firefight_arenas.h) are 9c's next piece */
     int placement = -1;
     for (unsigned pi = 0; pi < vehicle_defs.placement_count && placement < 0; pi++)
         if ((int)vehicle_defs.placements[pi].type == type && vehicle_find_placement(&vehicles, (int)pi) < 0) placement = (int)pi;
@@ -18090,9 +18089,9 @@ static void firefight_vehicles_tick(unsigned events) {
     if (vi >= 0) {
         const vehicle_t *v = &vehicles.v[vi];
         st.exists = 1; st.dead = (v->flags & VEH_F_DEAD) != 0; st.occupied = (uint8_t)vehicle_occupied(v); st.up_k = v->up[2];
-        st.r = shz_sqrtf(v->com[0] * v->com[0] + v->com[1] * v->com[1]);
+        st.r = shz_sqrtf(shz_vec2_distance_sqr(shz_vec2_init(v->com[0], v->com[1]), shz_vec2_init(ff_origin_x(&ff_world), ff_origin_y(&ff_world))));   /* 69 ARENA: from the arena's centre */
     }
-    if (!ffvh_hog_respawn(&st, ff_arena_of(&ff_world)->radius)) return;
+    if (!ffvh_hog_respawn(&st, ff_radius(&ff_world))) return;
     if (vi >= 0 && !st.occupied) vehicle_destroy(&vehicles, vi);   /* an empty wreck or a flipped one: gone; a dead one with riders keeps them for vehicle_riders_frame */
     else if (vi >= 0) return;
     const int ni = firefight_vehicle_spawn(ff_veh.hog_type, FFVH_PLAYER_WU, 1);

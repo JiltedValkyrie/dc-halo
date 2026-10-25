@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "firefight_vehicles.h"
+#include "firefight_arenas.h"
 
 static int failures, checks;
 #define CHECK(c, ...) do { checks++; if (!(c)) { failures++; printf("FAIL %d: ", __LINE__); printf(__VA_ARGS__); puts(""); } } while (0)
@@ -112,6 +113,63 @@ int main(void) {
                 CHECK(ffvh_clock(5.0f * a.cos, 5.0f * a.sin, yaws[k]) == h, "hour %d (yaw %f)", h, (double)yaws[k]);
             }
         }
+    }
+    /* 69 ARENA: on a piece of a real level the vehicles use the arena's baked spots and drive positions (firefight_arenas.h), every arena of the table */
+    for (unsigned ai = 0; ai < FF_BSP_ARENA_COUNT; ai++) {
+        const ff_bsp_arena_t *a = &ff_bsp_arenas[ai];
+        ff_world_t w;
+        memset(&w, 0, sizeof(w)); w.arena = &ff_arenas[a->arena]; w.bsp = a; w.seed = 77u + ai;
+        CHECK(a->vehicle_count >= 1 && a->drive_count >= 6, "%s arena %d: %d vehicle spots, %d drive positions", a->map, a->arena, a->vehicle_count, a->drive_count);
+        const float player[2] = { a->starts[0][0], a->starts[0][1] };
+        float at[3];
+        for (uint32_t salt = 1; salt <= 20; salt++) {   /* the Warthog: a baked spot, the nearest clear one at least FFVH_PLAYER_WU from the player, the baked yaw */
+            CHECK(ffvh_spawn_point(&w, salt, player, FFVH_PLAYER_WU, NULL, 0, 1, at), "%s: a Warthog spot", a->map);
+            int on = -1;
+            for (int i = 0; i < a->vehicle_count; i++) if (a->vehicles[i][0] == at[0] && a->vehicles[i][1] == at[1] && a->vehicles[i][3] == at[2]) on = i;
+            CHECK(on >= 0, "%s: the spot is a baked one", a->map);
+            const float d = shz_sqrtf(shz_vec2_distance_sqr(shz_vec2_init(at[0], at[1]), shz_vec2_init(player[0], player[1])));
+            CHECK(d >= FFVH_PLAYER_WU * 0.5f, "%s: %.1f wu from the player", a->map, (double)d);
+            for (int i = 0; i < a->vehicle_count; i++) {   /* nearest: no clear baked spot nearer that keeps the full distance */
+                const float di = shz_sqrtf(shz_vec2_distance_sqr(shz_vec2_init(a->vehicles[i][0], a->vehicles[i][1]), shz_vec2_init(player[0], player[1])));
+                if (d >= FFVH_PLAYER_WU) CHECK(!(di >= FFVH_PLAYER_WU && di < d - 1e-4f), "%s: spot %d (%.1f) is nearer than the pick (%.1f)", a->map, i, (double)di, (double)d);
+            }
+        }
+        {   /* a wreck (a placed prop) on the pick: the next spot instead; the Warthog there: a Ghost goes elsewhere */
+            CHECK(ffvh_spawn_point(&w, 3, player, FFVH_PLAYER_WU, NULL, 0, 1, at), "first pick");
+            const float first[2] = { at[0], at[1] };
+            w.prop[0] = (ff_prop_t){ 0 };
+            w.prop[0].kind = 1; w.prop[0].x = first[0]; w.prop[0].y = first[1]; w.prop[0].hx = 1.3f; w.prop[0].hy = 0.6f;
+            w.count = 1;
+            if (a->vehicle_count > 1 && ffvh_spawn_point(&w, 3, player, FFVH_PLAYER_WU, NULL, 0, 1, at))
+                CHECK(at[0] != first[0] || at[1] != first[1], "%s: a wreck on the spot moves the Warthog", a->map);
+            w.count = 0;
+            const float hog[1][2] = { { first[0], first[1] } };
+            if (ffvh_spawn_point(&w, 5, player, FFVH_GHOST_PLAYER_WU, hog, 1, 0, at))
+                CHECK(shz_vec2_distance_sqr(shz_vec2_init(at[0], at[1]), shz_vec2_init(first[0], first[1])) >= FFVH_OTHER_WU * FFVH_OTHER_WU, "%s: the Ghost keeps off the Warthog", a->map);
+        }
+        {   /* the drive positions: the baked ones in their order (the id is the index), their own height */
+            float pos[FFVH_POSITIONS][3];
+            int16_t ids[FFVH_POSITIONS];
+            const int n = ffvh_positions(&w, pos, ids, FFVH_POSITIONS);
+            CHECK(n == (a->drive_count < FFVH_POSITIONS ? a->drive_count : FFVH_POSITIONS), "%s: %d drive positions", a->map, n);
+            for (int k = 0; k < n; k++)
+                CHECK(ids[k] == k && pos[k][0] == a->drive[k][0] && pos[k][1] == a->drive[k][1] && pos[k][2] == a->drive[k][2], "%s: drive %d", a->map, k);
+        }
+        {   /* the BREAK's barrier test is from the arena's centre: a Warthog parked at a baked spot is inside; one past the radius is out */
+            const float r_in = shz_sqrtf(shz_vec2_distance_sqr(shz_vec2_init(a->vehicles[0][0], a->vehicles[0][1]), shz_vec2_init(ff_origin_x(&w), ff_origin_y(&w))));
+            const ffvh_state_t in = { 1, 0, 0, 1.0f, r_in }, out = { 1, 0, 0, 1.0f, ff_radius(&w) + 1.0f };
+            CHECK(!ffvh_hog_respawn(&in, ff_radius(&w)), "%s: parked on its spot (%.1f wu from the centre): stays", a->map, (double)r_in);
+            CHECK(ffvh_hog_respawn(&out, ff_radius(&w)), "%s: outside the barrier: respawns", a->map);
+        }
+    }
+    {   /* an arena with no vehicle spot (a rooms-only host): no vehicle, ever */
+        ff_bsp_arena_t none;
+        memset(&none, 0, sizeof(none)); none.radius = 12.0f;
+        ff_world_t w;
+        memset(&w, 0, sizeof(w)); w.arena = &ff_arenas[0]; w.bsp = &none;
+        const float player[2] = { 0, 0 };
+        float at[3];
+        CHECK(!ffvh_spawn_point(&w, 1, player, FFVH_PLAYER_WU, NULL, 0, 1, at), "no spots: no Warthog");
     }
     printf("firefight_vehicles_test: %d checks, %d failures\n", checks, failures);
     if (!failures) printf("firefight_vehicles_test: ok\n");
