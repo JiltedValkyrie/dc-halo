@@ -545,10 +545,11 @@ static int validate(campaign_t *c) {
                 if (in->a==CAMP_CHOREO && (in->b>=CAMPAIGN_MAX_OBJECTS || in->c>CAMP_CHOREO_PLAYER_ENTER)) return 0;
                 if (in->a==CAMP_VEHICLE) {   /* aux = op | name << 8; value = hash | (n + 1) << 16 (an integer below 2^24) */
                     uint32_t op=in->c&255u;
-                    if (((in->c>>8)>=CAMPAIGN_MAX_OBJECTS && !(op==CAMP_VEH_EXIT && (in->c>>8)==CAMP_VEH_ANY)) || !(in->value>=0.0f) || in->value>=16777216.0f) return 0;
+                    if (((in->c>>8)>=CAMPAIGN_MAX_OBJECTS && !((op==CAMP_VEH_EXIT || op==CAMP_VEH_AI_EXIT) && (in->c>>8)==CAMP_VEH_ANY)) || !(in->value>=0.0f) || in->value>=16777216.0f) return 0;
                     if (op!=CAMP_VEH_TELEPORT && op!=CAMP_VEH_ENTER && op!=CAMP_VEH_EXIT && op!=CAMP_VEH_ENTERABLE && op!=CAMP_VEH_FREE_RIDERS &&
                         op!=CAMP_VEH_LOAD_MAGIC && op!=CAMP_VEH_HOVER && op!=CAMP_VEH_RECORDING && op!=CAMP_VEH_CARGO && op!=CAMP_VEH_LOAD_SQUAD && op!=CAMP_VEH_UNLOAD && op!=CAMP_VEH_CAMERA &&
-                        op!=CAMP_VEH_GO_TO && op!=CAMP_VEH_DOOR && op!=CAMP_VEH_COLLIDEABLE && op!=CAMP_VEH_FIRST_PERSON && op!=CAMP_VEH_AIM) return 0;
+                        op!=CAMP_VEH_GO_TO && op!=CAMP_VEH_DOOR && op!=CAMP_VEH_COLLIDEABLE && op!=CAMP_VEH_FIRST_PERSON && op!=CAMP_VEH_AIM && op!=CAMP_VEH_AI_EXIT) return 0;
+                    if (op==CAMP_VEH_AI_EXIT && ((in->c>>8)!=CAMP_VEH_ANY || in->value!=0.0f)) return 0;   /* 9c P1 ai_exit_vehicle (ai_script.c:3840): an ai reference, names no vehicle (CAMP_VEH_ANY) */
                     if (op==CAMP_VEH_FIRST_PERSON && (in->b>=16u || in->value!=0.0f)) return 0;   /* A2: a seat index of the vehicle type */
                     if (op==CAMP_VEH_AIM && (in->b>=1024u || in->value!=0.0f)) return 0;           /* A2: a recording index of the scenario */
                     if ((op==CAMP_VEH_DOOR || op==CAMP_VEH_COLLIDEABLE) && (in->b>1 || in->value!=0.0f)) return 0;   /* work item F: arg 0 / 1 */
