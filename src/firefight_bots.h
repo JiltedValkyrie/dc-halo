@@ -51,7 +51,7 @@ static const ffb_person_t ffb_people[FFB_BOTS] = {
         "Sergeant grade. Anchor: holds a point for the squad.", "Tern Landing, a tidal colony.",
         "Engaged to Bram Teague, a tug pilot, who taught her to drive.", "Loves to drive. Takes the wheel first.",
         "Slow water wins.", "Picks a spot and holds it; calls out the hidden and the flanking enemy; lets the fight come to her.",
-        "Eleven years as a hull rigger at Kestrel Yard, then three in the fleet and one as a Spartan. The yard shut when the war budget moved and the fleet wanted riggers who could work under fire, so she signed for the pay and the rank. A recruited adult, not raised for this. She hums old sea songs on the comm, names her rifles after ships, jokes when she is frightened and fears silence on the line. She thinks the Chief is the man the rest of them are practising for.",
+        "Eleven years as a hull rigger at Kestrel Yard, then four in the fleet, the last as a marine sergeant seconded to the Spartan detachment. The yard shut when the war budget moved and the fleet wanted riggers who could work under fire, so she signed for the pay and the rank. A recruited adult, not raised for this. She hums old sea songs on the comm, names her rifles after ships, jokes when she is frightened and fears silence on the line. She thinks the Chief is the man the rest of them are practising for.",
         "A reef is a living wall built slowly: it stops whatever rushes it and sits hidden under the surface, and old sailors blamed reefs for wrecks the way they blamed sirens for singing ships onto rocks. In the Yidinji story of the Sacred Fish the reef itself is made by a broken warning. So REEF is patient, a barrier that holds, a warner of what is hidden, and a hummer whose tune pulls fire.",
     },
     {   /* bot 3, Red */
@@ -116,7 +116,7 @@ static const char *const ffb_say[FFB_BOTS][FFC_S_COUNT][FFB_VARIANTS] = {
         [FFC_S_R_WTF] = { "I know, right?", "Same, boss. Same.", "Weird day, huh.", "Don't look at me!", "It's fine! It's fine!", "We'll sort it out." },
         [FFC_S_R_LOL] = { "Ha ha!", "Good one, Chief.", "I'm here all week.", "Ahaha, yes!", "Laughing on the inside.", "That's the spirit." },
         [FFC_S_R_HI] = { "Hey, Chief!", "Hello, boss!", "Hi! Ready when you are.", "Yo! Reef here.", "Morning, skipper.", "Well hello!" },
-        [FFC_S_R_WHO] = { "Reef. Hull rigger by trade.", "Tamsin Ouko, call me Reef.", "Reef. Yard rat. Spartan now.", "Reef! I fix and shoot things.", "Name's Reef. Fun is my job.", "Reef, Blue team. Pleased!" },
+        [FFC_S_R_WHO] = { "Reef. Hull rigger by trade.", "Tamsin Ouko, call me Reef.", "Reef. Yard rat. Sergeant now.", "Reef! I fix and shoot things.", "Name's Reef. Fun is my job.", "Reef, Blue team. Pleased!" },
         [FFC_S_R_UNKNOWN] = { "Uh, say again, Chief?", "Didn't catch that, boss.", "Sorry, lost me there.", "Pardon?", "Can you rephrase that?", "Huh? Anyway!" },
         [FFC_S_R_DRIVE] = { "Driver's seat, yes!", "I'll take the wheel!", "Finally! Hop on!", "Driving, Chief!", "Buckle up, boss.", "My favourite job!" },
         [FFC_S_R_GET_IN] = { "Coming to get you, boss!", "Wait there, I'm on my way!", "Taxi's coming, Chief!", "Hold still, picking you up!", "Be right there!", "Pickup in progress!" },

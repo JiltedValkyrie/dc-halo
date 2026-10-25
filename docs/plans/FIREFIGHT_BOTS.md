@@ -1,7 +1,7 @@
 # FIREFIGHT bots: the character bible (data first)
 
 Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight, no bots and no chat. The three allies of FIREFIGHT (players 2 to 4) are original characters, invented for this port: no canon character, name or backstory is used.
-They are the new Spartans: **recruited adults**, not raised for it like the Chief, up and coming in the Halo 4 era. Each keeps one slot, one name and one voice for good.
+KILN and QUILL are new Spartans and REEF is a marine sergeant seconded to their detachment: **recruited adults**, not raised for it like the Chief, up and coming in the Halo 4 era. Each keeps one slot, one name and one voice for good.
 
 **One place.** The text below is `src/firefight_bots.h` (`ffb_people[]`, the CODEX page reads it), and the lines the bots say are in the same file (`ffb_say[bot][situation][variant]`). A rename or an edit is made there; this file is the reading copy.
 The pin `tests/test_firefight_bots.py` checks the names, ages and colours here against the header.
@@ -21,7 +21,7 @@ The pin `tests/test_firefight_bots.py` checks the names, ages and colours here a
 
 ## Backstories
 
-**REEF (Tamsin Ouko).** Eleven years a hull rigger at Kestrel Yard, three in the fleet, one as a Spartan. The yard shut when the war budget moved and the fleet wanted riggers who could work under fire, so she signed for the pay and the rank. She hums old sea songs on the comm, names her rifles after ships, jokes when she is frightened and fears silence on the line. She thinks the Chief is the man the rest of them are practising for.
+**REEF (Tamsin Ouko).** Eleven years a hull rigger at Kestrel Yard, four in the fleet, the last as a marine sergeant seconded to the Spartan detachment. The yard shut when the war budget moved and the fleet wanted riggers who could work under fire, so she signed for the pay and the rank. She hums old sea songs on the comm, names her rifles after ships, jokes when she is frightened and fears silence on the line. She thinks the Chief is the man the rest of them are practising for.
 Voice: warm, quick, puns and yard and sailing talk ("off the manifest", "weld seam", "anchors aweigh"), calls the player Chief or boss, never swears, laughs at herself.
 
 **KILN (Dov Reznik).** Eighteen years a Marine gunnery sergeant, then the Spartan program took him as a veteran mentor, an adult in a unit of young ones. He did not want to retire. He counts rounds aloud, chews mints and carries a lopsided clay charm Anja fired at school, which he taps before every wave. He fears being the slow one and fears cracks in his kit. He calls the Chief Chief and means it.
