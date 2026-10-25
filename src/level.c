@@ -203,6 +203,9 @@ static float far_gameplay = 90.0f;   /* map_far x draw_scale */
 static float frame_far_z = 90.0f;   /* far clip of this frame: render_world sets it from cinema_mode / far_gameplay (was a per-use macro) */
 #define FAR_Z frame_far_z
 #define LIST_VERTEX_BUDGET 30000   /* 32-byte vertices per list; the 2 MB vertex buffer is 1 MB per list */
+#ifndef SHADOW_BENCH
+#define SHADOW_BENCH 0   /* make SHADOW_BENCH=1: the DREAMCAST MAGIC shadow bench (sb_draw); 0 compiles it out */
+#endif
 
 /* The default PVR setup has no punch-through list and only a 512 KB vertex buffer (about 5k triangles). */
 static const pvr_init_params_t level_pvr = {
@@ -22013,6 +22016,152 @@ static void gallery_hud_draw(const char *label, int back, const controls_map_t *
     if (rows[gallery_ui.row] == GUI_ROW_KEY) gallery_key_marker_draw();
 }
 
+/* SHADOW BENCH (her question 2026-10-24, via the lead: what does a FAIRY cone cost against an ITALIAN blob). Compiled only with
+ * `make SHADOW_BENCH=1` (a bench image; a normal image has none of this: zero cost, no setting). In DREAMCAST MAGIC with FLOOR on, the viewer
+ * draws N synthetic casters on a grid over the floor through the production shadow functions (shadow_ray + the viewer's ray, shadow_intensity,
+ * shadow_colour, shadow_quad / shadow_foot_quad, shadow_send_view_quad / shadow_send_quad, the production headers and textures), after the
+ * model's own draw_shadows, and cycles by itself through SB_PHASES phases of SB_PHASE_MS each: none, 16 blobs, 32 cones (16 casters x 2 feet),
+ * 100 blobs, 200 cones, first with the light still, then with the light sweeping round (the cones turn every frame). The queue (SHADOW_QUEUE 16)
+ * and FAIRY's six-character rank (SHADOW_FAIRY_CASTERS, FAIRY_CAPTURES) are bypassed, not lifted: the bench casters never enter the queue; the
+ * translucent list's vertex reserve (LIST_VERTEX_BUDGET 30000, verts_left) still applies and 200 cones are 800 vertices. Not measured here: the
+ * in-game BSP ray (the viewer's receiver is its floor plane; a still caster's ray is cached in the game too) and fairy_capture's posed feet (the
+ * character's own model pass). Readings: the bench's CPU submit (timer_us_gettime64), the frame's CPU work (after pvr_wait_ready to before the
+ * 30 fps pace), the PVR's registration and render times of the last frame (pvr_get_stats, ns), primitives, triangles, vertices, TA bytes; the
+ * first SB_WARM_MS of a phase is not counted. Each phase's averages stay on screen and go to the serial log. */
+#if SHADOW_BENCH
+#define SB_PHASES 10
+#define SB_PHASE_MS 5000u
+#define SB_WARM_MS 1000u
+#define SB_MAX 100           /* casters: 100 blobs, or 100 x 2 = 200 cones */
+#define SB_SPACING 0.12f     /* wu between grid casters */
+#define SB_SWEEP_MS 4000u    /* the moving light: one turn in 4 s, 45 degrees down */
+static const struct { uint8_t casters, cones, moving; const char *name, *tag; } sb_phase[SB_PHASES] = {
+    { 0, 0, 0, "NONE, LIGHT STILL", "none still" }, { 16, 0, 0, "16 BLOBS, LIGHT STILL", "16B still" }, { 16, 1, 0, "32 CONES, LIGHT STILL", "32C still" },
+    { 100, 0, 0, "100 BLOBS, LIGHT STILL", "100B still" }, { 100, 1, 0, "200 CONES, LIGHT STILL", "200C still" },
+    { 0, 0, 1, "NONE, LIGHT MOVING", "none moving" }, { 16, 0, 1, "16 BLOBS, LIGHT MOVING", "16B moving" }, { 16, 1, 1, "32 CONES, LIGHT MOVING", "32C moving" },
+    { 100, 0, 1, "100 BLOBS, LIGHT MOVING", "100B moving" }, { 100, 1, 1, "200 CONES, LIGHT MOVING", "200C moving" },
+};
+typedef struct { uint32_t frames, prims, verts, ta_bytes; uint64_t cpu_us, work_us, reg_ns, rnd_ns; uint32_t cpu_max, rnd_max; } sb_sum_t;
+static struct { uint64_t start; unsigned phase, done; uint64_t work0; sb_sum_t cur, res[SB_PHASES]; uint32_t last_prims, last_verts, last_cpu; } sb;
+static void sb_reset_phase(unsigned phase, uint64_t now_ms) { sb.phase = phase; sb.start = now_ms; memset(&sb.cur, 0, sizeof(sb.cur)); }
+/* The frame's CPU start: right after pvr_wait_ready (gallery_frame). */
+static void sb_frame_begin(void) { sb.work0 = timer_us_gettime64(); }
+/* The casters of the current phase, after the model's own shadows (the translucent list, the decals' blend). */
+static void sb_draw(void) {
+    const uint64_t now_ms = timer_ms_gettime64();
+    if (!sb.start) sb_reset_phase(0, now_ms);
+    if (now_ms - sb.start >= SB_PHASE_MS) {   /* the phase ends: keep its averages, print them, start the next */
+        sb.res[sb.phase] = sb.cur;
+        const sb_sum_t *r = &sb.cur;
+        const float f = r->frames ? (float)r->frames : 1.0f;
+        printf("SHADOW BENCH %s: prims %lu verts %lu TA %lu B, cpu %.3f ms (max %.3f), frame work %.2f ms, pvr reg %.2f ms, render %.2f ms (max %.2f), %lu frames\n",
+               sb_phase[sb.phase].name, (unsigned long)(r->prims / (r->frames ? r->frames : 1)), (unsigned long)(r->verts / (r->frames ? r->frames : 1)),
+               (unsigned long)(r->ta_bytes / (r->frames ? r->frames : 1)), r->cpu_us / f / 1000.0f, r->cpu_max / 1000.0f, r->work_us / f / 1000.0f,
+               r->reg_ns / f / 1e6f, r->rnd_ns / f / 1e6f, r->rnd_max / 1e6f, (unsigned long)r->frames);
+        if (sb.done < SB_PHASES) sb.done++;
+        sb_reset_phase((sb.phase + 1) % SB_PHASES, now_ms);
+    }
+    const unsigned n = sb_phase[sb.phase].casters, cones = sb_phase[sb.phase].cones;
+    const uint64_t t0 = timer_us_gettime64();
+    uint32_t prims = 0, verts0 = frame_vertices;
+    unsigned headers = 0;
+    if (n && gallery_ground_on && models && placements && shadow_tex_ready()) {
+        const model_t *m = &models[0];
+        const placement_t *pl = &placements[0];
+        float colour[3];
+        shadow_colour(&gallery_shadow_light, 0, colour);
+        float away[3];   /* the way a cone points: the key light's shadow vector, or the sweep */
+        if (sb_phase[sb.phase].moving) {
+            const float a = (float)(now_ms % SB_SWEEP_MS) * (6.2831853f / (float)SB_SWEEP_MS);
+            const shz_sincos_t sc = shz_sincosf(a);
+            away[0] = 0.7071f * sc.cos; away[1] = 0.7071f * sc.sin; away[2] = -0.7071f;
+        } else
+            for (int k = 0; k < 3; k++) away[k] = gallery_shadow_light.shadow_dir[k];
+        /* the caster: the viewer model's box, as shadow_prepare builds a round caster (radius the box's half diagonal, rho the mean half extent) */
+        const float s = shz_fabsf(pl->scale);
+        const float hx = 0.5f * (m->hi[0] - m->lo[0]) * s, hy = 0.5f * (m->hi[1] - m->lo[1]) * s, hz = 0.5f * (m->hi[2] - m->lo[2]) * s;
+        const shz_vec3_t diag = shz_vec3_init(m->hi[0] - m->lo[0], m->hi[1] - m->lo[1], m->hi[2] - m->lo[2]);
+        const float radius = 0.5f * shz_sqrtf(shz_vec3_dot(diag, diag)) * s, rho = shz_sqrtf(hx * hy);
+        const float foot_r = fairy_count && fairy_figures[0].feet ? fairy_figures[0].radius[0] : 0.06f;   /* a10 bipeds: the foot node spheres are 0.053 .. 0.086 wu (the marine 0.061) */
+        const unsigned cols = n <= 16 ? 4 : 10;
+        const float hint[3] = { 1.0f, 0.0f, 0.0f };
+        for (unsigned i = 0; i < n && verts_left > 12; i++) {
+            shadow_caster_t c;
+            const float gx = pl->pos[0] + ((float)(i % cols) - 0.5f * (float)(cols - 1)) * SB_SPACING;
+            const float gy = pl->pos[1] + ((float)(i / cols) - 0.5f * (float)((n + cols - 1) / cols - 1)) * SB_SPACING;
+            c.centre[0] = gx; c.centre[1] = gy; c.centre[2] = gallery_floor_z + hz;
+            for (int a = 0; a < 3; a++) {
+                c.axis_x[a] = a == 0 ? rho : 0.0f;
+                c.axis_y[a] = a == 1 ? rho : 0.0f;
+                c.dir[a] = a == 2 ? -1.0f : 0.0f;   /* ITALIAN and FAIRY: straight down */
+            }
+            c.radius = radius;
+            float end[3];
+            coll_trace_t t;
+            shadow_ray(&c, end);
+            if (!gallery_ground_trace(c.centre, end, &t)) continue;
+            float hit[3];
+            for (int a = 0; a < 3; a++) hit[a] = c.centre[a] + (end[a] - c.centre[a]) * t.fraction;
+            const float dx = gx - cam[0], dy = gy - cam[1], dz = c.centre[2] - cam[2];
+            const float dist = shz_sqrtf(dx * dx + dy * dy + dz * dz);
+            const float intensity = shadow_intensity(2.0f * focal * radius / (dist > near_z ? dist : near_z), colour, 0.0f);   /* as shadow_enqueue sizes it */
+            if (cones) {
+                for (unsigned f = 0; f < 2 && verts_left > 12; f++) {
+                    shadow_foot_t foot;
+                    foot.foot[0] = gx; foot.foot[1] = gy + (f ? -0.05f : 0.05f); foot.foot[2] = gallery_floor_z + 0.01f;
+                    for (int a = 0; a < 3; a++) foot.away[a] = away[a];
+                    foot.radius = foot_r;
+                    float quad[4][3];
+                    const float fade = shadow_foot_quad(&foot, hint, hit, t.normal, quad);
+                    if (fade <= 0.0f) continue;
+                    if (!headers) { pvr_prim(&shadow_foot_hdr, sizeof(shadow_foot_hdr)); headers = 1; }
+                    prims += (uint32_t)shadow_send_quad(quad, shadow_argb(colour, intensity * fade));
+                }
+            } else {
+                float quad[4][3];
+                const float fade = shadow_quad(&c, hit, t.normal, t.fraction, quad);
+                if (fade <= 0.0f) continue;
+                if (!headers) { pvr_prim(&shadow_hdr, sizeof(shadow_hdr)); headers = 1; }
+                prims += (uint32_t)shadow_send_quad(quad, shadow_argb(colour, intensity * fade));
+            }
+        }
+    }
+    const uint32_t cpu = (uint32_t)(timer_us_gettime64() - t0);
+    sb.last_prims = prims; sb.last_verts = frame_vertices - verts0; sb.last_cpu = cpu;
+    if (now_ms - sb.start >= SB_WARM_MS) {
+        pvr_stats_t st;
+        sb_sum_t *r = &sb.cur;
+        r->frames++; r->prims += prims; r->verts += sb.last_verts; r->ta_bytes += sb.last_verts * 32u + headers * 32u;
+        r->cpu_us += cpu; if (cpu > r->cpu_max) r->cpu_max = cpu;
+        if (pvr_get_stats(&st) == 0) {
+            r->reg_ns += st.reg_last_time; r->rnd_ns += st.rnd_last_time;
+            if (st.rnd_last_time > r->rnd_max) r->rnd_max = (uint32_t)(st.rnd_last_time > 0xFFFFFFFFull ? 0xFFFFFFFFull : st.rnd_last_time);
+        }
+    }
+}
+/* The frame's CPU work ends (before the 30 fps pace); the readings on screen: this phase live, every finished phase's averages. */
+static void sb_frame_end(void) {
+    const uint64_t work = timer_us_gettime64() - sb.work0;
+    if (sb.start && timer_ms_gettime64() - sb.start >= SB_WARM_MS) sb.cur.work_us += work;
+    char line[112];
+    const uint64_t left = sb.start ? (SB_PHASE_MS - (timer_ms_gettime64() - sb.start)) / 1000u : 0;
+    snprintf(line, sizeof(line), "SHADOW BENCH %u/%u %s  %lu s", sb.phase + 1, SB_PHASES, sb_phase[sb.phase].name, (unsigned long)left);
+    gallery_text(GR_NOTE, 24, 60, line);
+    snprintf(line, sizeof(line), "now: prims %lu  tris %lu  verts %lu  cpu %.3f ms  work %.1f ms", (unsigned long)sb.last_prims, (unsigned long)(2 * sb.last_prims),
+             (unsigned long)sb.last_verts, sb.last_cpu / 1000.0f, work / 1000.0f);
+    gallery_text(GR_HINT, 24, 78, line);
+    gallery_text(GR_HINT, 24, 96, "phase        prims  TA KB  cpu ms  work ms  reg ms  render ms (max)");
+    for (unsigned p = 0; p < SB_PHASES; p++) {
+        const sb_sum_t *r = &sb.res[p];
+        if (!r->frames) continue;
+        const float f = (float)r->frames;
+        snprintf(line, sizeof(line), "%-12.12s %5lu  %5.1f  %6.3f  %7.2f  %6.2f  %6.2f (%.2f)", sb_phase[p].tag, (unsigned long)(r->prims / r->frames),
+                 r->ta_bytes / f / 1024.0f, r->cpu_us / f / 1000.0f, r->work_us / f / 1000.0f, r->reg_ns / f / 1e6f, r->rnd_ns / f / 1e6f, r->rnd_max / 1e6f);
+        gallery_text(GR_HINT, 24, 112 + 15 * (float)p, line);
+    }
+}
+#endif
+
 /* One gallery frame from gallery_cam: the camera, the backdrop, the model's passes, its detail, then the picker or the controls text. */
 static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t *list, unsigned count, unsigned row, int back,
                           const char *label, const controls_map_t *map) {
@@ -22051,6 +22200,9 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
         gallery_shadow_dir_of(key, gallery_shadow_light.shadow_dir);   /* the key's travel direction, leant at most 45 degrees (gallery_ui.h) */
     }
     pvr_wait_ready();
+#if SHADOW_BENCH
+    sb_frame_begin();
+#endif
     pvr_scene_begin();
     pvr_list_begin(PVR_LIST_OP_POLY);
     verts_left = LIST_VERTEX_BUDGET;
@@ -22081,8 +22233,14 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
     draw_detail();   /* the object detail the opaque pass queued (the Chief's ARMOUR DETAIL, the rest within DETAIL DISTANCE) */
 #endif
     draw_shadows();   /* the round shadows and FAIRY cones of the casters queued above, on the floor plane */
+#if SHADOW_BENCH
+    if (!picker) sb_draw();   /* the bench's casters, after the model's own shadows */
+#endif
     if (picker) gallery_picker_draw(tab, sub, list, count, row, timer_ms_gettime64());
     else gallery_hud_draw(label, back, map, timer_ms_gettime64());
+#if SHADOW_BENCH
+    if (!picker) sb_frame_end();
+#endif
     pvr_list_finish();
     frame_pace_wait(FRAME_PACE_CAP30);   /* DREAMCAST MAGIC is locked to 30 fps, whatever FRAME RATE says (the user, 2026-10-22) */
     pvr_scene_finish();
