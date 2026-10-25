@@ -129,6 +129,30 @@ int main(void) {
     gameplay_damage_actor(&game, b, 10000.0f, NULL);
     ticks(3, &r, 0, NULL);
     CHECK(ffa_all_lost(&allies), "REEF falls too: lost");
+    /* a ghost bot: no actor for it (the slots were full): asked for again every 0.5 s, downed after 2 s, then the player can revive it */
+    {
+        ffa_t ghost_a;
+        ffa_ghost_t ghost;
+        memset(&ghost, 0, sizeof(ghost));
+        memset(&ghost_a, 0, sizeof(ghost_a));
+        ghost_a.event = ffa_on_event;
+        ffa_init(&ghost_a, 2);
+        event_count = 0;
+        int retries = 0, downs = 0;
+        for (int t = 0; t < 40 && !downs; t++) {   /* 0.25 s steps: exact in a float */
+            const int g = ffa_ghost_step(&ghost, &ghost_a, 0, 0.25f);
+            retries += g == FFA_GHOST_RETRY;
+            if (g == FFA_GHOST_DOWN) { downs++; CHECK(ffa_bot_died(&ghost_a, 1, origin) == 1, "the ghost is downed with the player up"); }
+        }
+        CHECK(retries == 3 && downs == 1, "a ghost: 3 retries (0.5 s each) then one down at 2 s (retries %d downs %d)", retries, downs);
+        CHECK(ghost_a.bot[0].state == FFA_DOWNED && saw(FFA_E_BOT_DOWN, 1), "a normal down: the record and the event");
+        ffa_init(&ghost_a, 2);
+        memset(&ghost, 0, sizeof(ghost));
+        for (int t = 0; t < 30; t++) ffa_ghost_step(&ghost, &ghost_a, 0, 1.0f / 30.0f);
+        ghost_a.bot[0].actor = 5;   /* a slot came free */
+        CHECK(ffa_ghost_step(&ghost, &ghost_a, 0, 1.0f / 30.0f) == FFA_GHOST_NONE && ghost.lost[0] == 0.0f, "an actor back: the clocks start again");
+        CHECK(ffa_ghost_step(&ghost, &ghost_a, 7, 1.0f) == FFA_GHOST_NONE, "a bot index out of range is nothing");
+    }
     /* alone: nothing to do, no crash */
     memset(&r, 0, sizeof(r)); setup(1, origin);
     game.player.dead = 1;

@@ -9,7 +9,7 @@ waves, Dummy).
 ## Piece C: the record (`src/firefight_record.h`, `src/firefight_vmu.c`, host tested by `tests/firefight_record_test.c`)
 
 - **Table**: the best sixteen runs by score (`ffr_insert`: a tie ranks below the older run, wave 0 is never kept, the worst falls off the end). Entry 30 bytes: score u32, wave, side, won, endless, seconds u16, kills u16, shots
-  per weapon kind u16 x 8, humans u8, bots u8 (the match as it started; `firefight_set_match` before `level_firefight`, 1 and 0 for a solo match; shown as `1H 1B` by `ffr_players_text`). The favourite weapon is the kind with the most shots (a tie to the later kind; `ffr_favourite`). Score is her formula summed over the waves (piece B).
+  per weapon kind u16 x 8, humans u8, bots u8 (the match as it started: the PLAYERS bits of the HALOFIRE flags decide the bots, `level_firefight` fixes 1 human and the bots really stood up, 1 and 0 for a solo match; shown as `1H 1B` by `ffr_players_text`). The favourite weapon is the kind with the most shots (a tie to the later kind; `ffr_favourite`). Score is her formula summed over the waves (piece B).
 - **File HALOFIRE**: "FFR2", count, crc32 of the entries, then the entries, 12 + 16 x 30 = 492 bytes at most, field by field little endian, wrapped in a `vmu_pkg` like HALOCFG (`firefight_vmu.c`,
   `vmufs_write` overwrite). A wrong magic, size or checksum reads as an empty table and the next write replaces it; entries are re-sorted on read. HALOCFG (v38) and HALOSAV are untouched.
   With the 128 byte package header 620 bytes: two blocks on the card, always (it was ten runs, 292 bytes; FFR1 files read as an empty table, nothing had shipped); no card = the table lives in RAM for the session and the page says so.

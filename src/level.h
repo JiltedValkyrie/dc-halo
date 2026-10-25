@@ -18,7 +18,6 @@ int level_campaign(int action, unsigned difficulty, const controls_t *controls, 
  * set-up, every texture and model freed and the settings untouched; the current map may be another one (level_set_map). Returns 0. */
 void ff_tp_swap_shoulder(void);   /* FIREFIGHT third person: the camera to the other shoulder (no button of its own yet: the chat wheel holds the free D-pad direction) */
 int level_firefight(const controls_t *controls, const video_t *video, int music_volume, int side, int arena, ffr_table_t *record);   /* FIREFIGHT (firefight.h, firefight_waves.h): side = FF_SIDE_FLOOD / FF_SIDE_COVENANT; 0 the run ended, -1 it did not start */
-void firefight_set_match(int humans, int bots);   /* before level_firefight: the human players and Chief bots of the match (1 and 0 by default); the HIGH SCORES entry and the CARNAGE REPORT show them */
 unsigned level_firefight_sides(void);   /* the sides this disc can host, one bit each (FF_SIDE_*): the FIREFIGHT page's FIGHT row */
 int level_gallery(const controls_t *controls, const video_t *video, int *unlocks);   /* unlocks: menu_t.unlocks (MENU_UNLOCK_*), the viewer may set bits */
 /* The viewer's gallery.pak handle after a disc swap (disc_swap calls it; the viewer itself closes the file when it exits, so it is only ever stale if a swap happens inside it). */

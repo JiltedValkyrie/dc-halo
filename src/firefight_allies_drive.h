@@ -98,4 +98,21 @@ static inline void ffa_frame(gameplay_t *g, ffa_t *a, float dt, float clock, int
     /* a downed bot's actor stays dead (its corpse is the downed body); a revived bot is the level's to respawn */
 }
 
+/* A bot that is ALIVE in the record but has no actor: its row was made when all GP_MAX_ACTORS slots were taken (16 live enemies, the other bots, carrier forms, dying bodies).
+ * The level asks for its row again every FFA_GHOST_RETRY_S; after FFA_GHOST_DOWN_S without a slot it is downed where it stood (ffa_bot_died), so the chat, the report and
+ * the player's revive see a normal down, and ffa_pick_reviver / ffa_all_lost never count it meanwhile. One ffa_ghost_step per bot per frame, after the actor refresh. */
+#define FFA_GHOST_RETRY_S 0.5f
+#define FFA_GHOST_DOWN_S 2.0f
+enum { FFA_GHOST_NONE, FFA_GHOST_RETRY, FFA_GHOST_DOWN };
+typedef struct { float lost[FFA_BOTS], retry[FFA_BOTS]; } ffa_ghost_t;
+static inline int ffa_ghost_step(ffa_ghost_t *g, const ffa_t *a, unsigned i, float dt) {
+    if (i >= FFA_BOTS) return FFA_GHOST_NONE;
+    const ffa_bot_t *b = &a->bot[i];
+    if (b->state != FFA_ALIVE || b->actor >= 0) { g->lost[i] = g->retry[i] = 0.0f; return FFA_GHOST_NONE; }
+    g->lost[i] += dt; g->retry[i] += dt;
+    if (g->lost[i] >= FFA_GHOST_DOWN_S) { g->lost[i] = g->retry[i] = 0.0f; return FFA_GHOST_DOWN; }
+    if (g->retry[i] >= FFA_GHOST_RETRY_S) { g->retry[i] = 0.0f; return FFA_GHOST_RETRY; }
+    return FFA_GHOST_NONE;
+}
+
 #endif

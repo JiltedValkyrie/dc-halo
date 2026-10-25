@@ -31,6 +31,7 @@ typedef struct { uint8_t follow, stance, vehicle; float revive_first_until; } ff
 #define FFA_REVIVE_SAFE_WU 4.0f   /* a bot goes to revive when no enemy is this close to the body, unless revive_first_until is in the future */
 #define FFA_BOT_FLEE_HEALTH 0.25f /* ... and gives up when its own health is below this with an enemy within FFA_BOT_FLEE_WU */
 #define FFA_BOT_FLEE_WU 3.0f
+#define FFA_REVIVE_FALLBACK_S 12.0f /* the player has been downed this long (FFV_DOWNED_SECONDS - downed_left) with an enemy still at the body: the picked bot goes anyway (a wave 10 swarm on the corpse) */
 
 enum { FFA_ABSENT, FFA_ALIVE, FFA_DOWNED, FFA_DEAD };   /* a bot's state; the player's is ffa_t.player_state (ALIVE, DOWNED, DEAD) */
 enum { FFA_E_BOT_DOWN, FFA_E_BOT_REVIVED, FFA_E_REVIVING, FFA_E_BOT_KILL, FFA_E_FRIENDLY_FIRE, FFA_E_PLAYER_DOWN, FFA_E_PLAYER_REVIVED, FFA_E_PLAYER_DEAD, FFA_E_BOT_DEAD };
@@ -76,6 +77,8 @@ static inline void ffa_init(ffa_t *a, unsigned players) {
 }
 
 static inline unsigned ffa_alive_bots(const ffa_t *a) { unsigned n = 0; for (unsigned i = 0; i < FFA_BOTS; i++) n += a->bot[i].state == FFA_ALIVE; return n; }
+/* The bots that can really come: ALIVE and with an actor (a bot whose row got no actor slot is a ghost, firefight_allies_drive.h ffa_ghost_step). */
+static inline unsigned ffa_standing_bots(const ffa_t *a) { unsigned n = 0; for (unsigned i = 0; i < FFA_BOTS; i++) n += a->bot[i].state == FFA_ALIVE && a->bot[i].actor >= 0; return n; }
 
 /* The player died: downed when a friend can still come (a bot is alive), else dead. 1 = downed (the level keeps the run going), 0 = dead (the run ends as before). */
 static inline int ffa_player_died(ffa_t *a, const float pos[3]) {
@@ -104,14 +107,14 @@ static inline int ffa_bot_died(ffa_t *a, unsigned slot, const float pos[3]) {
 }
 
 /* Every friend is down or dead: nobody can revive anybody (the player downed or dead, no bot standing): the run is over at once. */
-static inline int ffa_all_lost(const ffa_t *a) { return a->player_state != FFA_ALIVE && ffa_alive_bots(a) == 0; }
+static inline int ffa_all_lost(const ffa_t *a) { return a->player_state != FFA_ALIVE && ffa_standing_bots(a) == 0; }
 
 /* The nearest living bot to a body (the one that goes to revive it); -1 none. unsafe[i]: 1 when bot i must not go (too hurt with an enemy on it). */
 static inline int ffa_pick_reviver(const ffa_t *a, const float body[3], const uint8_t unsafe[FFA_BOTS]) {
     int best = -1;
     float bd = 1.0e30f;
     for (int i = 0; i < FFA_BOTS; i++) {
-        if (a->bot[i].state != FFA_ALIVE || (unsafe && unsafe[i])) continue;
+        if (a->bot[i].state != FFA_ALIVE || a->bot[i].actor < 0 || (unsafe && unsafe[i])) continue;   /* an actor-less bot cannot walk */
         const float dx = a->bot[i].pos[0] - body[0], dy = a->bot[i].pos[1] - body[1], d = dx * dx + dy * dy;
         if (d < bd) { bd = d; best = i; }
     }
@@ -179,7 +182,8 @@ static inline void ffa_bot_decide(const ffa_t *a, unsigned slot, const ffa_bot_v
     if (a->player_state == FFA_DOWNED && reviver_slot == (int)slot - 1) {
         const int forced = o->revive_first_until > in->clock;
         const int hurt = in->health_fraction < FFA_BOT_FLEE_HEALTH && in->enemy_distance < FFA_BOT_FLEE_WU;
-        if ((in->enemy_near_body >= FFA_REVIVE_SAFE_WU || forced) && !hurt) {
+        const float downed_for = FFV_DOWNED_SECONDS - a->player_v.downed_left;   /* the record's own countdown: no second timer */
+        if ((in->enemy_near_body >= FFA_REVIVE_SAFE_WU || forced || downed_for >= FFA_REVIVE_FALLBACK_S) && !hurt) {
             memcpy(out->goal, a->player_v.pos, sizeof(out->goal));
             const float dx = in->pos[0] - a->player_v.pos[0], dy = in->pos[1] - a->player_v.pos[1];
             out->want = dx * dx + dy * dy <= FFV_RADIUS * FFV_RADIUS * 0.64f ? FFA_WANT_REVIVE : FFA_WANT_GO_REVIVE;   /* inside 0.8 of the radius: stop and crouch */
