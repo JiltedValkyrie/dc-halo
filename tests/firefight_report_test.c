@@ -109,7 +109,7 @@ int main(int argc, char **argv) {
             for (int i = 0; i < rect_count; i++) CHECK(rects[i].x >= 0 && rects[i].y >= 0 && rects[i].x + rects[i].w <= 640 && rects[i].y + rects[i].h <= 480);
             CHECK(find("CARNAGE REPORT") && find("WAVE") && find("TIME") && find("SCORE") && find("KILLS") && find("HEADSHOTS") && find("MELEE KILLS") && find("GRENADE KILLS")
                   && find("MULTIKILLS") && find("BEST CHAIN") && find("SHOTS FIRED") && find("SHOTS HIT") && find("ACCURACY") && find("DAMAGE TAKEN") && find("FAVOURITE"));
-            CHECK(find(victory ? "RUN SUMMARY    PURGATORY    COVENANT    VICTORY" : "RUN SUMMARY    PURGATORY    COVENANT    GAME OVER"));
+            CHECK(find(victory ? "RUN SUMMARY    PURGATORY    COVENANT    1H 0B    VICTORY" : "RUN SUMMARY    PURGATORY    COVENANT    1H 0B    GAME OVER"));
             CHECK(!find("NEW HIGH SCORE  #0") && (k == 0) == (find("NEW HIGH SCORE  #10") != NULL));
             if (k == 0) {
                 CHECK(find("4000000000") && find("1092:15") && find("255 ENDLESS") && find("65 %") && find("123456"));
