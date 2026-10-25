@@ -128,6 +128,14 @@ Host tests: `tests/menu_widgets_test.c` (tab window, scrollbar geometry and hit 
 (scaled text), `tests/menu_draw_test.c` (every page's draws stay inside 640x480, text inside its column, the card never overlaps the list or strip);
 menu, controls and settings suites unchanged. Dev image boot and the visual judgement belong to the user; no emulator boot by an agent.
 
+## FIREFIGHT START overlay (2026-10-25)
+
+Not a menu page: drawn by level.c `firefight_overlay_draw` after `firefight_hud` (the game HUD stays under it) through the same widget sink as the CARNAGE REPORT (`gallery_mw`). A dim of
+`0x80000810` over the running world, `mw_draw_tabs` at baseline 72 (CONTROLS, CHAT LOG, WAVE, CARNAGE), a card 40, 90, 560 x 316 with the tab (CONTROLS: two columns of action and binding,
+`controls_binding_text` of the live scheme map; CHAT LOG: 14 lines of name and text, 83's `ffc_log_*`; WAVE: label / value rows `ffrep_row`, the bots in their colours; CARNAGE: `ffrep_draw` of the run so far), three
+buttons at baseline 440 (RESUME, SETTINGS, QUIT RUN, 190 px apart, `mw_selected_bar` on the chosen one) and the hint line at 468. SETTINGS hands the pad to the pause menu's PAGE_MAIN (drawn by `pause_draw` over the dimmed
+world); B back to PAGE_PAUSE returns to the overlay. A Halo: DCE DEPARTURE, not OpenCE (docs/CONTROLS.md FIREFIGHT controls).
+
 ## FIREFIGHT CARNAGE REPORT (2026-10-24)
 
 The end-of-run screen of FIREFIGHT (`src/firefight_report.h ffrep_draw`, host tested by `tests/firefight_report_test.c` with the real fonts; hooks in `level.c firefight_hud` and `firefight_tick`). Not a menu page: it

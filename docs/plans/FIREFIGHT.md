@@ -17,6 +17,16 @@ waves, Dummy).
   he has, as at a death); main.c compares the table before and after `level_firefight` and writes the file when it changed. Loaded at start (`menu.ff_table`).
 - **Not recorded**: names (no keyboard: the list is by rank), the seed.
 
+## START overlay (77, 2026-10-25; plan D:/tmp/patches/77_ff_pause_plan.md)
+
+START no longer runs `resident_pause` in FIREFIGHT: `firefight_overlay_start` toggles `ff_overlay` (`src/firefight_overlay.h`). OpenCE's solo pause stops the game (`ui_widget.c:3809-3819` game_time_set_paused + sound_pause,
+`game_time.c:379-384`); its multiplayer pause widgets pause nothing (`ui_widget.c:3758-3759`, `8268-8293`) and the menu's player gets zeroed input (`player_control.c:606-621`, `655-659`): FIREFIGHT follows the multiplayer rule
+(the user: replication later can never stop the other players). While open: `memset(&co, 0, ...)` after `controls_eval`, firefight_tick gets no A / B, everything else of the frame runs (no `continue`, `pause_active` 0,
+no silenced sound, no pvr_wait_ready / render_drain / texture free / settings_save). SETTINGS: the pause menu's pages, then `video_apply_options`, `shadow_proxy_sync`, `dialogue_set_volumes` (no bump free: a map switched
+off stops drawing, its textures stay to the run's end); the dirty flag is saved by main.c on the main menu. QUIT RUN: `paused = 6`, recorded as the old QUIT. Hooks for the tabs: `ff_overlay_allies` (d2's `ff_allies`),
+`ff_overlay_chat` (83's `level_firefight_chat`), `ff_overlay_report` (83's `level_firefight_report_now`): NULL / 0 until those land. Host test `tests/firefight_overlay_test.c`; boot checks: START mid-wave, enemies keep
+coming and hitting you, the music and HUD clock go on, no stall opening or closing, SETTINGS changes apply and are saved only on the main menu, QUIT RUN records the run.
+
 ## The Maw on disc 1 (77, 2026-10-25; plan D:/tmp/patches/77_ff_maw_disc1_plan.md)
 
 Disc 1 hosts FLOOD on `ffmaw`, a FIREFIGHT-only copy of d40's runtime files (`build_map.py` `FIREFIGHT_HOST_FILES` / `stage_firefight_host`, called by `stage_discs.py` for disc 1 and by

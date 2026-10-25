@@ -292,13 +292,13 @@ progress the row says "Quit the campaign first." This build has the arena, the w
 - **CODEX**: the FIREFIGHT page's last row opens a character codex of the three bots that fight beside you (REEF in blue armour, KILN in red, QUILL in white). UP / DOWN pick a bot; the card shows its name, full name and age, then rank and role, hometown, relationship, how it feels about driving, its saying, how it shows in a fight, its backstory and what its callsign means in legend; LEFT / RIGHT scroll the card a line (L / R a page), B goes back. Original characters invented for this port, not from the game.
 - **HIGH SCORES**: the FIREFIGHT page's last row lists your **best sixteen runs** by score (a tie ranks below the older run; the seventeenth best is dropped, so the list never grows). The list shows the score, the match's
   players (**1H 1B** = 1 human and 1 bot, as the match started) and the wave reached (a star: all 10 waves cleared); the card shows the side you fought, whether it went on into endless, the **time survived**, the kills and the
-  **favourite weapon** (the one you fired most). A run is kept when you die, when you finish after the victory, or when you quit from the pause menu during a wave
+  **favourite weapon** (the one you fired most). A run is kept when you die, when you finish after the victory, or when you choose QUIT RUN in the START menu during a wave
   (that wave counts as it stands); a run that never reached wave 1 is not kept. The table is its own VMU file, **HALOFIRE** (492 bytes at most, two blocks, the same size however many runs it holds), written when
   a run changes it; settings and the campaign save are not touched. With no memory card the page says "No VMU: scores not saved" and the table lasts until you switch off.
 - **End**: clearing wave 10 is **VICTORY**: A goes on (ENDLESS: wave 11 and up, the same rules), B finishes. Dying shows GAME
   OVER with the wave and the score for 2.5 seconds. Both end on the **CARNAGE REPORT** (below); there is no automatic fresh run any more: the report leaves to the
   FIREFIGHT page.
-- **CARNAGE REPORT**: the end-of-run screen, after GAME OVER or after VICTORY's finish (not after QUIT in the pause menu). It is the menus' own look (the same fonts, grey
+- **CARNAGE REPORT**: the end-of-run screen, after GAME OVER or after VICTORY's finish (not after QUIT RUN in the START menu). It is the menus' own look (the same fonts, grey
   plates and colours as HIGH SCORES) drawn with flat quads and text only: **no picture, nothing on the disc**. The title says RUN SUMMARY, the arena, the side and VICTORY or
   GAME OVER, and NEW HIGH SCORE #n when the run made the list. **RESULT**: WAVE (ENDLESS past 10), TIME, SCORE, KILLS. **STYLE**: HEADSHOTS, MELEE KILLS, GRENADE KILLS,
   MULTIKILLS (chains of two or more kills each within 3 seconds), BEST CHAIN (the longest chain). **AIM**: SHOTS FIRED, SHOTS HIT, ACCURACY (hits over shots, at most 100 %:
@@ -325,7 +325,13 @@ progress the row says "Quit the campaign first." This build has the arena, the w
   songs the DISCOGRAPHY player lists, carried again on the disc as arena loops). A disc without those loops plays the host map's own looping music instead.
 - **Third person**: the camera sits 1.5 wu behind and 0.3 wu above your eye, pulled in by the arena and its props, looking the way you aim (the crosshair is
   where your shots go); you see the Chief, not his hands. On most maps the Chief's data has no walking animation yet, so he moves in his standing pose (the zoom view
-  of the sniper and the scope overlays are off in this view). Pause (START) works as in the campaign; QUIT leaves to the main menu.
+  of the sniper and the scope overlays are off in this view). START does not pause (see PAUSE below).
+
+- **PAUSE**: START does **not** stop the game, as in Halo's multiplayer (departure: Halo pauses a solo game). It opens a menu over the running fight: the enemies,
+  your allies, the waves, the clock and the music go on, and you stand still and can be hurt or downed while it is open. **L / R** change the tab: **CONTROLS** (what each
+  button does in your control scheme), **CHAT LOG** (the last 24 chat lines), **WAVE** (the wave, enemies alive against the cap, seconds to the next wave, score, kills, time,
+  side, arena, frame rate and your allies), **CARNAGE** (the run so far). **LEFT / RIGHT** and **A**: **RESUME**, **SETTINGS** (the usual settings pages, still over the
+  running game; what you change is saved after the run, on the main menu), **QUIT RUN** (the run is kept on the list as it stands, then the FIREFIGHT page). **B** or **START** goes back to the fight.
 
 Controls: [CONTROLS.md](docs/CONTROLS.md#firefight-controls).
 
