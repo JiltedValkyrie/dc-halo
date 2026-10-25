@@ -47,6 +47,34 @@ H1_MAP = "a30"
 CYB_NAMES = ["bip01 pelvis", "bip01 l thigh", "bip01 r thigh", "bip01 spine", "bip01 l calf", "bip01 r calf", "bip01 spine1", "bip01 l clavicle",
              "bip01 l foot", "bip01 neck", "bip01 r clavicle", "bip01 r foot", "bip01 head", "bip01 l upperarm", "bip01 r upperarm", "bip01 l forearm",
              "bip01 r forearm", "bip01 l hand", "bip01 r hand"]
+CYB_PARENTS = [-1, 0, 0, 0, 1, 2, 3, 6, 4, 6, 6, 5, 9, 7, 10, 13, 14, 15, 16]   # the cyborg's node parents (Sources checks them against the a10 blob)
+# The bone table (docs/plans/OUTPOST.md 3.8, O2b's first step): Halo 2's marine_female has 53 nodes; these are its 33 body and hand bones in the
+# render model's order, each as (H2 name, H2 parent name, the cyborg node 0..18 its vertices end on). A bone of the same name ("l_upperarm" =
+# "bip01 l upperarm") is fitted onto that node; a toe rides its foot and a finger its hand (the cyborg has no toe or finger node). The other 20 nodes
+# (physics_control, the eyes, jaw and the 16 f_* face bones) are dropped: physics_control rides the pelvis and the face the head (female_levels).
+# Read from 01b_spacestation.map with h2map.render_model; female_levels refuses a disc whose skeleton differs.
+H2_BODY_BONES = [
+    ("pelvis", None, 0), ("l_thigh", "pelvis", 1), ("r_thigh", "pelvis", 2), ("spine", "pelvis", 3), ("l_calf", "l_thigh", 4), ("r_calf", "r_thigh", 5),
+    ("spine1", "spine", 6), ("l_foot", "l_calf", 8), ("r_foot", "r_calf", 11), ("l_clavicle", "spine1", 7), ("neck", "spine1", 9), ("r_clavicle", "spine1", 10),
+    ("l_toe", "l_foot", 8), ("r_toe", "r_foot", 11), ("l_upperarm", "l_clavicle", 13), ("head", "neck", 12), ("r_upperarm", "r_clavicle", 14),
+    ("l_forearm", "l_upperarm", 15), ("r_forearm", "r_upperarm", 16), ("l_hand", "l_forearm", 17), ("r_hand", "r_forearm", 18),
+    ("l_index1", "l_hand", 17), ("l_ring1", "l_hand", 17), ("l_thumb1", "l_hand", 17), ("r_index1", "r_hand", 18), ("r_ring1", "r_hand", 18),
+    ("r_thumb1", "r_hand", 18), ("l_index2", "l_index1", 17), ("l_ring2", "l_ring1", 17), ("l_thumb2", "l_thumb1", 17), ("r_index2", "r_index1", 18),
+    ("r_ring2", "r_ring1", 18), ("r_thumb2", "r_thumb1", 18)]
+H2_DROPPED = 20
+
+
+def check_h2_bones(names, parents):
+    """The disc's skeleton is the one the table was read from: 53 nodes, the 33 body bones in this order with these parents. -> {H2 index: cyborg node}."""
+    if len(names) != len(H2_BODY_BONES) + H2_DROPPED:
+        raise BodyError(f"marine_female has {len(names)} nodes, not {len(H2_BODY_BONES) + H2_DROPPED}")
+    body = [i for i, n in enumerate(names) if n in {b[0] for b in H2_BODY_BONES}]
+    got = [(names[i], names[parents[i]] if parents[i] >= 0 else None) for i in body]
+    if got != [(b[0], b[1]) for b in H2_BODY_BONES]:
+        raise BodyError(f"marine_female's body bones differ from the bone table: {got}")
+    return {i: b[2] for i, b in zip(body, H2_BODY_BONES)}
+
+
 BODIES = [("MARINE M MARCUS", "marine_m", "head_marcus"), ("MARINE M CHARLES", "marine_m", "head_charles"), ("MARINE M CAP", "marine_m", "head_marcus_cap"),
           ("MARINE F LAURA", "marine_f", "laura"), ("MARINE F LORRAINE", "marine_f", "lorraine"), ("MARINE F MICHELLE", "marine_f", "michelle"),
           ("SPARTAN F", "spartan_f", None)]
@@ -160,6 +188,8 @@ class Sources:
         count, parents, W1, node_bytes, markers, _head = hc.cyborg_skeleton(blob)
         if count != 19:
             raise BodyError(f"the cyborg has {count} nodes, not 19")
+        if list(parents) != CYB_PARENTS:
+            raise BodyError(f"the cyborg's node parents {list(parents)} differ from CYB_PARENTS (the bone table's targets)")
         self.parents, self.W_cyb, self.node_bytes, self.markers = parents, W1, node_bytes, markers
         self._h1 = None
         self._h2 = None
@@ -231,6 +261,7 @@ def female_levels(src):
     rm = mp.render_model(FEMALE)
     names = [n["name"] for n in rm["nodes"]]
     parents = [n["parent"] for n in rm["nodes"]]
+    table = check_h2_bones(names, parents)
     W2 = hc.bind_worlds(rm["nodes"])
     poses = hc.load_poses()
     cmp_ = hc.open_maps()
@@ -257,6 +288,8 @@ def female_levels(src):
     cyb_of = [hc.H1_OF_H2[n] if n in hc.H1_OF_H2 and not n.endswith("_toe") else None for n in names]
     bend, s = stretch_bend(W2, cyb_of, [ride.get(i) for i in range(len(names))], src.W_cyb, src.parents)
     h1map = np.array([cyb_of[i] if cyb_of[i] is not None else cyb_of[ride[i]] for i in range(len(names))])
+    if any(h1map[i] != c for i, c in table.items()):
+        raise BodyError("the bend's node map differs from the bone table (H2_BODY_BONES)")
     return dict(rm=rm, names=names, W2=W2, A=A, bend=bend, h1map=h1map, scale=s)
 
 
