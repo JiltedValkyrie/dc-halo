@@ -521,6 +521,7 @@ int main(int argc, char **argv) {
             { "Good shooting, Chief.", "Good shooting, XYZ." }, { "Chief's down! Chief's down!", "XYZ's down! XYZ's down!" }, { "Chief?! CHIEF?!", "XYZ?! XYZ?!" },
             { "Sir! You're alive!", "Ma'am! You're alive!" }, { "Hop in, sir!", "Hop in, ma'am!" }, { "Hello, boss!", "Hello, boss!" }, { "Chiefs and Sirius", "Chiefs and Sirius" },
             { "Quill! Chief's biggest fan.", "Quill! Chief's biggest fan." }, { "Rifle, sir. Always rifle.", "Rifle, ma'am. Always rifle." },
+            { "I served with the Chief.", "I served with the Chief." }, { "Master Chief? Chief! The Chief.", "Master Chief? XYZ! The Chief." }, { "the chief of the guard, Chief", "the chief of the guard, XYZ" },
         };
         for (int i = 0; i < (int)(sizeof(cases) / sizeof(cases[0])); i++) {
             ffc_push(&o, 1, cases[i][0]);

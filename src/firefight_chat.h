@@ -103,10 +103,11 @@ static inline void ffc_set_player(ffc_t *c, const char *tag, int female) {
     c->female = female ? 1u : 0u;
 }
 /* The bots' lines say "Chief" to the player and "sir": in OUTPOST the player is a new Spartan, so "Chief" (and "Chief's") becomes the TAG and "sir" follows the player's gender
- * ("ma'am"), the case of the first letter kept. Whole words only. One line is about the real Chief, not the player (Quill's "Chief's biggest fan": she is a fan of the legend, which is
+ * ("ma'am"), the case of the first letter kept. Whole words only; "the Chief" and "Master Chief" are left alone (the legend, which OUTPOST's lines mention). One line is about the real Chief, not the player (Quill's "Chief's biggest fan": she is a fan of the legend, which is
  * canon-safe), and stays as written; the swap cannot tell the two uses apart, so that line is the one exception. */
 static inline void ffc_subst(const ffc_t *c, const char *in, char *out, size_t cap) {
     size_t n = 0;
+    char prev[8] = { 0 };   /* the word before: "the Chief" and "Master Chief" are the legend, not the player (OUTPOST's lines, src/outpost_chat.h) */
     if (!cap) return;
     if ((!c->tag[0] && !c->spartan) || !strcmp(in, "Quill! Chief's biggest fan.")) { snprintf(out, cap, "%s", in); return; }
     for (size_t i = 0; in[i] && n + 1 < cap; ) {
@@ -119,10 +120,11 @@ static inline void ffc_subst(const ffc_t *c, const char *in, char *out, size_t c
         if (wl < sizeof(word)) for (size_t k = 0; k < wl; k++) word[k] = (char)(in[i + k] >= 'A' && in[i + k] <= 'Z' ? in[i + k] + 32 : in[i + k]);
         const char *swap = NULL;
         char buf[8];
-        if (!strcmp(word, "chief")) swap = c->tag[0] ? c->tag : "Spartan";
+        if (!strcmp(word, "chief") && strcmp(prev, "the") && strcmp(prev, "master")) swap = c->tag[0] ? c->tag : "Spartan";
         else if (c->female && !strcmp(word, "sir")) { snprintf(buf, sizeof(buf), "%s", in[i] >= 'A' && in[i] <= 'Z' ? "Ma'am" : "ma'am"); swap = buf; }
         if (swap) { for (size_t k = 0; swap[k] && n + 1 < cap; k++) out[n++] = swap[k]; }
         else for (size_t k = i; k < j && n + 1 < cap; k++) out[n++] = in[k];
+        memcpy(prev, word, sizeof(prev));
         i = j;
     }
     out[n] = 0;
