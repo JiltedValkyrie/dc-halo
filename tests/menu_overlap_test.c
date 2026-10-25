@@ -1,0 +1,151 @@
+/* tests/menu_overlap_test <fonts.pak>: no two texts of a menu page overlap (her playtest: "overlapping text on the FIREFIGHT start menu"). Every page is drawn through a recording sink with the real fonts, in every
+ * state that changes its text (every row, side, arena, players, frame rate, profile pick), at 640x480 and at the 768x480 WIDE mode; each text becomes a box (its width at the scale it was drawn, the capitals' height plus
+ * a descender) and two boxes that share more than one pixel in both directions fail the test, unless they are the same string drawn twice in the same place. Texts must also stay inside the screen. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "font.h"
+#include "menu.h"
+#include "menu_draw.h"
+#include "firefight_players.h"
+
+static const font_id_t font_of[3] = { FONT_INTERSTATE, FONT_LARGE, FONT_SMALL };
+typedef struct { mw_font_t font; int x, base, pct, width; char text[160]; } text_t;
+static text_t texts[512]; static int text_count;
+
+typedef struct { int x, y, w, h; } chip_t;
+static chip_t chips[64]; static int chip_count;
+static void rec_rect(void *u, int x, int y, int w, int h, uint32_t argb) {   /* the card's chips (0x99324858 off, MW_ACCENT on; 12 to 30 px tall, the rules and slider bars are not) */
+    (void)u;
+    if ((argb == 0x99324858u || argb == MW_ACCENT) && h >= 12 && h <= 30 && w > 12 && chip_count < 64) chips[chip_count++] = (chip_t){ x, y, w, h };
+}
+static int rec_width(void *u, mw_font_t f, const char *s, int pct) { (void)u; return font_width_scaled(font_of[f], s, pct); }
+static void rec_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t argb, int pct) {
+    (void)u; (void)argb;
+    if (text_count < 512) {
+        text_t *t = &texts[text_count++];
+        t->font = f; t->x = x; t->base = b; t->pct = pct; t->width = rec_width(NULL, f, s, pct);
+        snprintf(t->text, sizeof(t->text), "%s", s);
+    }
+}
+static void rec_glow(void *u, int x, int y, int w, int h) { (void)u; (void)x; (void)y; (void)w; (void)h; }
+static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, rec_glow };
+static const char *section_name(unsigned s) { return s == 0 ? "BEGINNING" : "FINAL"; }
+
+static void cap_of(mw_font_t f, int pct, int *top, int *bottom) {
+    const uint8_t *atlas;
+    int aw;
+    const font_glyph_t *g = font_glyph(font_of[f], 'H', &atlas, &aw);
+    int first = -1, last = -1;
+    for (int row = 0; row < g->h; row++) {
+        int ink = 0;
+        for (int col = 0; col < g->w; col++) if (atlas[(g->y + row) * aw + g->x + col] > 100) ink = 1;
+        if (ink) { if (first < 0) first = row; last = row; }
+    }
+    *top = (first - g->origin_y) * pct / 100;
+    *bottom = (last + 1 - g->origin_y) * pct / 100;
+    *bottom += (*bottom - *top) / 4;   /* a descender */
+}
+
+static int failures, states;
+static char what[200];
+
+static void analyse(int wide);
+static void check_page(const menu_t *m, int wide) {
+    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "0.3.9", "", "", section_name };
+    text_count = 0; chip_count = 0;
+    menu_draw_page(&sink, m, &info);
+    states++;
+    analyse(wide);
+}
+static void analyse(int wide) {
+    const int right = wide ? 768 : 640;
+    for (int i = 0; i < text_count; i++) {
+        const text_t *a = &texts[i];
+        if (a->x < 0 || a->x + a->width > right) {
+            if (failures++ < 12) fprintf(stderr, "OFF SCREEN [%s] x %d w %d: \"%s\"\n", what, a->x, a->width, a->text);
+        }
+        int at, ab;
+        cap_of(a->font, a->pct, &at, &ab);
+        for (int c = 0; c < chip_count; c++) {   /* a text either sits inside a chip (its label) or clear of it */
+            const chip_t *k = &chips[c];
+            const int inside = a->x >= k->x - 1 && a->x + a->width <= k->x + k->w + 1 && a->base + at >= k->y - 1 && a->base + ab <= k->y + k->h + 2;
+            const int hit = a->x < k->x + k->w - 1 && a->x + a->width > k->x + 1 && a->base + at < k->y + k->h - 1 && a->base + ab > k->y + 1;
+            if (hit && !inside && failures++ < 12)
+                fprintf(stderr, "CHIP [%s]: \"%s\" (x %d..%d base %d) crosses a chip (x %d..%d y %d..%d)\n", what, a->text, a->x, a->x + a->width, a->base, k->x, k->x + k->w, k->y, k->y + k->h);
+        }
+        for (int j = i + 1; j < text_count; j++) {
+            const text_t *b = &texts[j];
+            if (a->x == b->x && a->base == b->base && !strcmp(a->text, b->text)) continue;
+            int bt, bb;
+            cap_of(b->font, b->pct, &bt, &bb);
+            const int ox = (a->x + a->width < b->x + b->width ? a->x + a->width : b->x + b->width) - (a->x > b->x ? a->x : b->x);
+            const int y0 = a->base + at > b->base + bt ? a->base + at : b->base + bt, y1 = a->base + ab < b->base + bb ? a->base + ab : b->base + bb;
+            if (ox > 1 && y1 - y0 > 1 && failures++ < 12)
+                fprintf(stderr, "OVERLAP [%s]: \"%s\" (x %d..%d base %d %d%%) and \"%s\" (x %d..%d base %d %d%%)\n", what, a->text, a->x, a->x + a->width, a->base, a->pct, b->text, b->x, b->x + b->width, b->base, b->pct);
+        }
+    }
+}
+
+int main(int argc, char **argv) {
+    if (argc < 2 || font_load(argv[1]) != 0) { fprintf(stderr, "usage: menu_overlap_test fonts.pak\n"); return 2; }
+    static menu_t m;
+    {   /* the detector itself: two texts one line apart overlap, a text across a chip too, a text off the screen; clear texts do not */
+        const int before = failures;
+        text_count = 0; chip_count = 0;
+        rec_text(NULL, MW_FONT_SMALL, 100, 200, "HELLO WORLD", 0, 100);
+        rec_text(NULL, MW_FONT_SMALL, 130, 204, "OVERLAPPING", 0, 100);
+        rec_text(NULL, MW_FONT_SMALL, 100, 240, "CLEAR", 0, 100);
+        rec_text(NULL, MW_FONT_SMALL, 620, 300, "TOO FAR RIGHT", 0, 100);
+        rec_rect(NULL, 110, 232, 80, 20, 0x99324858u);
+        analyse(0);
+        if (failures - before != 3) { fprintf(stderr, "menu_overlap: the detector self test found %d problems, wanted 3\n", failures - before); return 2; }
+        failures = 0;
+    }
+    static const unsigned arena_masks[4] = { 0x33u, 0x0Fu, 0x3Fu, 0x03u };
+    for (int wide = 0; wide < 2; wide++) {
+        /* FIREFIGHT / MISSIONS: every row, every side, every arena the menu can offer, players, frame rate, every disc */
+        for (int row = 0; row < MENU_FF_ROWS; row++)
+            for (int side = 0; side < MENU_FF_SIDES; side++)
+                for (int arena = 0; arena < MENU_FF_ARENAS; arena++)
+                    for (int v = 0; v < 8; v++) {
+                        menu_init(&m);
+                        if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                        m.page = PAGE_FIREFIGHT; m.ff_row = row; m.ff_side = side; m.ff_arena = arena;
+                        m.ff_sides = (v & 1) ? 7u : (v & 2) ? 3u : 0u;
+                        for (int s = 0; s < MENU_FF_SIDES; s++) m.ff_arenas[s] = arena_masks[(v + s) & 3];
+                        m.ff_table.flags = (uint8_t)((v & 4) ? FFR_FLAG_FPS30 : 0);
+                        m.ff_table.flags = (uint8_t)ffa_flags_with_players(m.ff_table.flags, (unsigned)(v % 4) + 1u);
+                        snprintf(what, sizeof(what), "FIREFIGHT wide %d row %d side %d arena %d v %d", wide, row, side, arena, v);
+                        check_page(&m, wide);
+                    }
+        /* every other page, every row and a few states of each */
+        for (int page = 0; page <= PAGE_OP_INTERESTS; page++)
+            for (int row = 0; row < 24; row++)
+                for (int v = 0; v < 4; v++) {
+                    menu_init(&m);
+                    if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                    m.page = (menu_page_t)page;
+                    m.main_row = row % 6; m.settings_row = row % SETTINGS_ROWS; m.controls_row = row % CONTROLS_ROWS; m.campaign_row = row % 3; m.pause_row = row % 5; m.vmu_row = row % (VMU_SLOTS + 1); m.remap_row = row % REMAP_ROWS;
+                    m.op_row = row % OP_ROWS; m.you_row = row % YOU_ROWS; m.int_row = row % OPS_INTEREST_BITS; m.you_edit = v & 1; m.you_pos = v % OPS_TAG_LEN;
+                    m.ff_codex_row = row % FFB_BOTS; m.ff_score_row = row % 10; m.ff_table.count = (uint8_t)(v * 5); m.ff_saved = v & 1;
+                    for (int q = 0; q < FFR_MAX; q++) { m.ff_table.e[q].score = 999999u - (unsigned)q; m.ff_table.e[q].wave = 99; m.ff_table.e[q].side = (uint8_t)((q % 3) | (q % MENU_FF_ARENAS) << 4); m.ff_table.e[q].seconds = 5999; m.ff_table.e[q].kills = 9999; m.ff_table.e[q].humans = 4; m.ff_table.e[q].bots = 3; m.ff_table.e[q].shots[q % 8] = 9; }
+                    for (int q = 0; q < OPS_BACKSTORY; q++) m.op.backstory[q] = (uint8_t)((row + q + v) % OPS_BACKSTORY_CHOICES);
+                    m.op.interests = (uint16_t)(v == 1 ? 0x8001u : v == 2 ? 0xE000u : 0u); memcpy(m.op.tag, v == 3 ? "WWW" : "A0Z", 3);
+                    m.dg_view = v % 3; m.dg_row = row % DISCOG_TRACKS; m.dg_album = row & 1; m.dg_button = row % DG_BUTTONS;   /* DISCOGRAPHY, as menu_draw_test sets it */
+                    memset(m.dg_present, 1, sizeof(m.dg_present));
+                    for (int q = 0; q < DISCOG_TRACKS; q++) m.dg_length_ms[q] = 59000u + 61000u * (unsigned)q;
+                    m.dg_player.active = 1; m.dg_player.flat = row % DISCOG_TRACKS; m.dg_player.paused = v & 1; m.dg_player.loop = v % 3; m.dg_player.pos_ms = 3599000u; m.dg_player.len_ms = 3599000u;
+                    m.music_volume = 10; m.controls.scheme = v; m.campaign_active = v & 1; m.save_present = v >> 1; m.save_map = 4; m.save_difficulty = 3; m.difficulty = 3;
+                    snprintf(m.objective, sizeof(m.objective), "Return to the bridge, find Captain Keyes, then meet the marines at the hangar now.");
+                    snprintf(m.help, sizeof(m.help), "RESTORE THE POWER\nFind the three power cells and carry them to the lift.\n\nPress X to use a device.");
+                    if (page == PAGE_VIDEO) { m.video_tab = row % VIDEO_TABS; m.video_row = row / VIDEO_TABS; if (m.video_row >= video_tab_row_count[m.video_tab]) continue; }
+                    snprintf(what, sizeof(what), "page %d wide %d row %d v %d", page, wide, row, v);
+                    check_page(&m, wide);
+                }
+    }
+    fprintf(stderr, "menu_overlap: %d page states, %d problems\n", states, failures);
+    if (failures) return 2;
+    puts("menu_overlap_test: ok");
+    return 0;
+}
