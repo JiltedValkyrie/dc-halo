@@ -6702,6 +6702,7 @@ static void firefight_load_prop_models(FILE *pakf, const uint32_t *table, uint32
                 d->hx = hx; d->hy = hy; d->h = hz;
                 d->cx = cx; d->cy = cy; d->z0 = cz - hz * 0.5f;
                 d->roll = row->roll; d->box_only = row->wreck;
+                d->cls = outpost_prop_class(row->model);
                 d->cover = (uint8_t)ff_kind_is_cover(row->tris, row->heavy, row->wreck, hz);   /* low, cheap, standing: cover for 69's posts */
                 ff_prop_model[slot_kind] = loaded_as[slot];
                 ff_prop_entry[slot_kind] = entry;
@@ -26030,6 +26031,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         loading_bsp = 0;
         memset(&ff_world, 0, sizeof(ff_world));
         ff_world.arena = &ff_arenas[arena];   /* before level_view: the ring rows and the first props read it */
+        ff_world.prof = bsp_arena ? NULL : outpost_props_profile(ff_arenas[arena].name);   /* OUTPOST: the new arenas' prop mix by name (outpost_props.h) */
         ff_world.bsp = bsp_arena;
         ff_world.ground = bsp_arena ? firefight_bsp_ground : NULL;
         ff_world.seed = (uint32_t)timer_ms_gettime64() * 2654435761u + 0x1f123bb5u;

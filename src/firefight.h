@@ -14,6 +14,7 @@
 #include <stddef.h>
 #include <math.h>
 #include "sh4zam/shz_sh4zam.h"
+#include "outpost_props.h"
 
 #define FF_RADIUS 18.0f         /* PURGATORY's barrier: nobody leaves this circle (about 55 m, ten seconds of running); the arena table below has each arena's */
 #define FF_CELL 3.0f            /* the prop grid */
@@ -92,6 +93,7 @@ typedef struct {
     float roll;           /* radians about the model's x axis, applied before the yaw (a wreck on its side); hx, hy, h, cx, cy, z0 are already of the rolled box */
     uint8_t box_only;     /* no OpenCE collision tag: a ray meets the box too (a vehicle wreck) */
     uint8_t cover;        /* low, cheap cover (the loader sets it from the model: FF_COVER_*): 69's cover posts (ff_cover_place) use only these kinds */
+    uint8_t cls;          /* OPC_*: what the model is (outpost_prop_class), what an OUTPOST arena profile weighs */
 } ff_kind_t;
 
 typedef struct {
@@ -128,6 +130,10 @@ typedef struct {
     float centre[2];                /* where the live set was last chosen */
     int placed, chosen;
     const ff_arena_t *arena;        /* NULL: PURGATORY (a zeroed world, the host tests) */
+    const outpost_prop_profile_t *prof;   /* an OUTPOST arena's prop mix (outpost_props.h), NULL: the FIREFIGHT mix */
+    uint8_t prof_mix;                     /* ff_props_place: the profile's class weights are in wt[] and used (else the host's own) */
+    uint8_t prof_cover;                   /* ... and they leave at least one cover kind (else the cover posts use the host's weights) */
+    uint16_t wt[FF_KINDS_MAX];
     const ff_bsp_arena_t *bsp;      /* a BSP arena (level.c loads its BSP), NULL: the plane round the origin */
     ff_ground_fn ground;            /* with bsp: the level's floor (level.c, a down trace) */
 } ff_world_t;
@@ -166,22 +172,29 @@ static inline void ff_ring_spot(const ff_world_t *w, unsigned i, float out[3]) {
 
 static inline int ff_prop_spot_ok(const ff_world_t *w, ff_prop_t *pp);
 
+#define FF_COVER_POSTS 8u
+#define FF_COVER_POSTS_MAX 12u
+/* A kind's pick weight: the host's, or under an OUTPOST profile the profile's class multiple of it (ff_props_place decides whether the profile fits the host's kinds). */
+static inline unsigned ff_kind_wt(const ff_world_t *w, unsigned k) { return w->prof_mix ? w->wt[k] : w->kind[k].weight; }
+static inline unsigned ff_scatter_share(const ff_world_t *w) { return w->prof ? w->prof->share : FF_SCATTER_SHARE; }
+static inline unsigned ff_cover_posts(const ff_world_t *w) { if (!w->prof) return FF_COVER_POSTS; return w->prof->posts < FF_COVER_POSTS_MAX ? w->prof->posts : FF_COVER_POSTS_MAX; }
+
 /* The prop of cell (cx, cy), or kind NONE: a pure function of (seed, cell, the valid kinds). The jitter keeps a prop's centre inside its own cell; ff_props_place prunes the overlaps. */
 static inline ff_prop_t ff_cell_prop(const ff_world_t *w, int32_t cx, int32_t cy) {
     ff_prop_t p;
     p.kind = FF_PROP_NONE; p.live = 0; p.inst = -1; p.x = p.y = p.yaw = p.hx = p.hy = p.h = 0.0f;
     unsigned total = 0;
-    for (unsigned k = 1; k < FF_KINDS_MAX; k++) if (w->kind[k].valid) total += w->kind[k].weight;
+    for (unsigned k = 1; k < FF_KINDS_MAX; k++) if (w->kind[k].valid) total += ff_kind_wt(w, k);
     if (!total) return p;
     const uint32_t h = ff_hash(w->seed, cx, cy), h2 = ff_hash(w->seed ^ 0xa3c59ac3u, cx, cy);
-    if ((h & 0xffu) >= FF_SCATTER_SHARE) return p;         /* about 31 % of the cells hold a prop (39 % before the cover posts: 70) */
+    if ((h & 0xffu) >= ff_scatter_share(w)) return p;         /* about 31 % of the cells hold a prop (39 % before the cover posts: 70) */
     unsigned pick = (((h >> 8) & 0xffu) * total) >> 8;
     unsigned kind = 0;
     for (unsigned k = 1; k < FF_KINDS_MAX; k++) {
-        if (!w->kind[k].valid) continue;
+        if (!w->kind[k].valid || !ff_kind_wt(w, k)) continue;
         kind = k;
-        if (pick < w->kind[k].weight) break;
-        pick -= w->kind[k].weight;
+        if (pick < ff_kind_wt(w, k)) break;
+        pick -= ff_kind_wt(w, k);
     }
     const ff_kind_t *kd = &w->kind[kind];
     const float jx = (float)((h >> 16) & 0xffu) * (1.0f / 255.0f), jy = (float)((h >> 24) & 0xffu) * (1.0f / 255.0f);
@@ -233,7 +246,6 @@ static inline int ff_prop_spot_ok(const ff_world_t *w, ff_prop_t *pp) {
  * stand at FF_COVER_R0 .. FF_COVER_R1 of the radius, evenly round with a seeded turn and a seeded jitter; each prop passes the cells' rule (ff_prop_spot_ok: the start, the ring, the
  * barrier, a BSP arena's floor) and the overlap rule, a prop that does not is left out (a post may have fewer). Placed before the cell scatter, so the scatter fills round them.
  * Deterministic in (seed, kinds). The live set (FF_LIVE_TRIS, FF_PROPS_MAX) is unchanged: only the nearest posts are drawn and solid. */
-#define FF_COVER_POSTS 8
 #define FF_COVER_R0 0.45f
 #define FF_COVER_R1 0.75f
 #define FF_COVER_GAP 0.12f      /* wu between two props of a post */
@@ -246,25 +258,28 @@ static inline int ff_prop_clashes(const ff_world_t *w, const ff_prop_t *p) {
     }
     return 0;
 }
+/* A cover kind's weight: the host's (a zero counts 1, as before), or under a profile the profile's, where 0 means never. */
+static inline unsigned ff_cover_wt(const ff_world_t *w, unsigned k) { if (!w->prof_cover) return w->kind[k].weight ? w->kind[k].weight : 1u; return w->wt[k]; }
 static inline unsigned ff_cover_place(ff_world_t *w) {
     unsigned total = 0, made = 0;
-    for (unsigned k = 1; k < FF_KINDS_MAX; k++) if (w->kind[k].valid && w->kind[k].cover) total += w->kind[k].weight ? w->kind[k].weight : 1u;
+    for (unsigned k = 1; k < FF_KINDS_MAX; k++) if (w->kind[k].valid && w->kind[k].cover) total += ff_cover_wt(w, k);
     if (!total) return 0;
     const float R = ff_radius(w), ox = ff_origin_x(w), oy = ff_origin_y(w);
     const uint32_t turn = ff_hash(w->seed ^ 0xc0fe1234u, 0, 0);
     const float base = (float)(turn & 0xffffu) * (6.2831853f / 65536.0f);
-    for (int post = 0; post < FF_COVER_POSTS; post++) {
-        const uint32_t h = ff_hash(w->seed ^ 0xc0fe1234u, post + 1, 7);
+    const unsigned posts = ff_cover_posts(w);
+    for (unsigned post = 0; post < posts; post++) {
+        const uint32_t h = ff_hash(w->seed ^ 0xc0fe1234u, (int32_t)post + 1, 7);
         unsigned pick = (((h >> 8) & 0xffu) * total) >> 8, kind = 0;
         for (unsigned k = 1; k < FF_KINDS_MAX; k++) {
-            if (!w->kind[k].valid || !w->kind[k].cover) continue;
+            if (!w->kind[k].valid || !w->kind[k].cover || !ff_cover_wt(w, k)) continue;
             kind = k;
-            const unsigned wt = w->kind[k].weight ? w->kind[k].weight : 1u;
+            const unsigned wt = ff_cover_wt(w, k);
             if (pick < wt) break;
             pick -= wt;
         }
         const ff_kind_t *kd = &w->kind[kind];
-        const float a = base + (float)post * (6.2831853f / (float)FF_COVER_POSTS) + ((float)((h >> 16) & 0xffu) * (1.0f / 255.0f) - 0.5f) * 0.5f;
+        const float a = base + (float)post * (6.2831853f / (float)posts) + ((float)((h >> 16) & 0xffu) * (1.0f / 255.0f) - 0.5f) * 0.5f;
         const float r = R * (FF_COVER_R0 + (FF_COVER_R1 - FF_COVER_R0) * (float)((h >> 24) & 0xffu) * (1.0f / 255.0f));
         const shz_sincos_t sc = shz_sincosf(a);
         const float tx = -sc.sin, ty = sc.cos;                       /* the tangent: the post's length */
@@ -294,11 +309,23 @@ static inline unsigned ff_cover_place(ff_world_t *w) {
 
 /* Places every prop of the arena, once the kinds are known (level.c, after the models are loaded): the cells inside the barrier, row by row, so the first of two overlapping props wins
  * (their footprints' circles); at most FF_HEAVY_MAX heavy ones. Deterministic in (seed, kinds). Nothing is live yet. */
+static inline void ff_profile_mix(ff_world_t *w) {
+    unsigned sum = 0, cover = 0;
+    w->prof_mix = 0; w->prof_cover = 0;
+    if (!w->prof) return;
+    for (unsigned k = 1; k < FF_KINDS_MAX; k++) {
+        w->wt[k] = (uint16_t)(w->kind[k].valid ? outpost_prop_weight(w->prof, w->kind[k].weight, w->kind[k].cls) : 0u);
+        sum += w->wt[k];
+        cover += w->kind[k].cover ? w->wt[k] : 0u;
+    }
+    w->prof_mix = sum != 0; w->prof_cover = (uint8_t)(sum != 0 && cover != 0);   /* a host with no kind of the arena's classes keeps its own weights (the share and the posts still apply) */
+}
 static inline void ff_props_place(ff_world_t *w) {
     const int32_t n = (int32_t)ceilf(ff_radius(w) / FF_CELL) + 1;
     const int32_t ox = (int32_t)floorf(ff_origin_x(w) / FF_CELL), oy = (int32_t)floorf(ff_origin_y(w) / FF_CELL);   /* the cells round the barrier's axis */
     unsigned heavy = 0;
     w->count = 0; w->live_count = w->live_tris = 0; w->chosen = 0;
+    ff_profile_mix(w);   /* OUTPOST: the class weights of the arena, when they fit this host's kinds */
     w->cover_count = ff_cover_place(w);   /* 69: the cover posts first, the scatter round them */
     for (int32_t cy = oy - n; cy <= oy + n; cy++)
         for (int32_t cx = ox - n; cx <= ox + n; cx++) {
