@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Build SH4ZAM static lib (third_party/sh4zam). Run in MSYS2 MINGW64. Env: KOS_BASE
+# Build the SH4ZAM static lib (third_party/sh4zam/build/libsh4zam.a) from the checkout's source/. Run in MSYS2 MINGW64 (MSYSTEM=MINGW64: cc1 needs its DLLs). Env: KOS_BASE.
+# This is the ONLY place the lib is built: the Makefile includes the same rules (tools/sh4zam_lib.mk), so `make` rebuilds a stale lib by itself.
+# The upstream CMake files are not part of the 0.10 checkout here; build_lib.mk lists the 0.10.0 sources and uses the project's own flags.
 set -eu
 KOS_BASE="$(cygpath -u "$KOS_BASE")"
 set +u; . "$KOS_BASE/environ.sh"; set -u
-export CMAKE_GENERATOR="Unix Makefiles"
-SH4ZAM="$(dirname "$0")/../third_party/sh4zam"
-kos-cmake -S "$SH4ZAM" -B "$SH4ZAM/build" -DSHZ_ENABLE_TESTS=off -DSHZ_BACKEND=SH4
-make -C "$SH4ZAM/build" sh4zam
-ls -la "$SH4ZAM/build/libsh4zam.a"
+cd "$(dirname "$0")/.."
+make -f tools/sh4zam_lib.mk
+ls -la third_party/sh4zam/build/libsh4zam.a
