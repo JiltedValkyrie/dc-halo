@@ -106,6 +106,7 @@
 #include "firefight.h"
 #include "firefight_waves.h"
 #include "firefight_record.h"
+#include "firefight_gameover.h"   /* the all-dead screen: RETRY and MAIN MENU under the CARNAGE REPORT */
 #include "firefight_allies_drive.h"   /* FIREFIGHT allies: the Chief bots, the downed state and the revive circle (docs: D:/tmp/patches/d2_allies_plan.md) */
 #include "discography.h"
 #include "sh4dow_dc.h"   /* sh4dow-dc/include: the soft limb self-shadow library (head_ss_*) */
@@ -770,6 +771,7 @@ static struct {
     int report_on, report_victory;  /* the report is on screen (after GAME OVER: the player died; after VICTORY: B / FINISH); A / Enter or B / Esc leave */
     float report_age, pool_prev;    /* seconds since it opened; the last tick's (health + shield) percent, for the damage taken */
     uint8_t report_a, report_b, pool_valid;   /* the buttons held when it opened (a held one is no press) */
+    uint8_t retry, gameover_buttons;          /* the death report has RETRY / MAIN MENU buttons (ff_gameover); retry: RETRY was chosen, level_view ends the run with status 5 (a fresh run) */
 } ff;
 /* FIREFIGHT allies (src/firefight_allies_drive.h; Halo: DCE DEPARTURE, not OpenCE: no Firefight, no bots). The Chief bots are the last FF_BOT_ROWS rows of the package: marine class actors (faction
  * human, so the campaign's own fight, sight and death code runs) that are not drawn as actors but as the Chief's body (firefight_bot_bodies, like the third person player). They are not
@@ -781,6 +783,8 @@ static struct {
 #define FF_BOT_ROW0 (FF_SPAWN_ROWS - FF_BOT_ROWS)
 static ffa_t ff_allies;
 static int ff_allies_ready;
+static ffgo_t ff_gameover;   /* the all-dead screen's choice (firefight_gameover.h) */
+static unsigned ff_nav;      /* the directions held this frame (FFGO_NAV_*), set by level_view for the screen */
 static float ff_invuln_left;       /* seconds of invulnerability after the player's revive */
 static uint32_t ff_revive_sound_tick;
 static struct { uint32_t model_tag[FFA_BOTS], variant_tag[FFA_BOTS]; uint8_t ok[FFA_BOTS]; } ff_bot_ros;
@@ -14592,7 +14596,8 @@ static void firefight_overlay_draw(void) {
 static void firefight_hud(void) {
     if (!firefight_mode || !hud_text_ready()) return;
     if (ff.report_on) {   /* the CARNAGE REPORT replaces the rest of the screen: flat quads and the menus' text, no bitmap */
-        ffrep_draw_full(gallery_mw(), &ff.rep, ff_arenas[ff.arena].name, ff_side_names[ff.side], ff.report_victory, 0, ff_overlay_chat());
+        ffrep_draw_full(gallery_mw(), &ff.rep, ff_arenas[ff.arena].name, ff_side_names[ff.side], ff.report_victory, ff.gameover_buttons ? FFREP_NO_STRIP : 0u, ff_overlay_chat());
+        if (ff.gameover_buttons) ffgo_draw(gallery_mw(), &ff_gameover);
         return;
     }
     char line[96];
@@ -16931,6 +16936,8 @@ static void firefight_report_open(int victory, int a_held, int b_held) {
     ffrep_finish(r, ff.side, ff.arena, ff.dir.wave, ff.score > 0 ? (uint32_t)ff.score : 0u, (uint32_t)(ff.dir.clock > 65535.0f ? 65535.0f : ff.dir.clock), won, ff.dir.endless, r->rank);
     r->humans = ff.humans; r->bots = ff.bots;
     ff.report_on = 1; ff.report_victory = victory; ff.report_age = 0.0f; ff.report_a = (uint8_t)a_held; ff.report_b = (uint8_t)b_held;
+    ff.gameover_buttons = (uint8_t)!victory;   /* a death: RETRY or MAIN MENU; a victory: A or B continues as before */
+    if (ff.gameover_buttons) ffgo_open(&ff_gameover, a_held, b_held, ff_nav);
 }
 
 /* ---- FIREFIGHT allies (src/firefight_allies_drive.h; docs: D:/tmp/patches/d2_allies_plan.md). Halo: DCE DEPARTURE, not OpenCE. ---- */
@@ -17081,6 +17088,13 @@ static void firefight_tick(float dt, int accept, int back) {
     if (!firefight_mode) return;
     for (int i = 0; i < FF_CALL_MAX; i++) if (ff.call[i].text[0]) ff.call[i].age += dt;
     ff.banner_age += dt;
+    if (ff.report_on && ff.gameover_buttons) {   /* the death report: RETRY (a fresh run, same side, arena and PLAYERS) or MAIN MENU */
+        ff.report_age += dt;
+        const int chosen = ffgo_update(&ff_gameover, dt, accept, back, ff_nav);
+        if (chosen == FFGO_RETRY) ff.retry = 1;
+        else if (chosen == FFGO_MENU) ff.leave = 1;
+        return;
+    }
     if (ff.report_on) {   /* the report: the world runs behind it, nothing else; a press (not a held button) after half a second leaves */
         const int ea = accept && !ff.report_a, eb = back && !ff.report_b;
         ff.report_a = (uint8_t)accept; ff.report_b = (uint8_t)back;
@@ -20156,8 +20170,11 @@ after_input:
                 const int ff_pad=ffo_player_input(&ff_overlay);   /* the overlay's A / B are the menu's, not the victory screen's */
                 const int ff_accept=ff_pad&&((int)((cin.pad>>PAD_A)&1u)|(int)((cin.keys[KEY_ENTER>>3]>>(KEY_ENTER&7))&1u));
                 const int ff_back=ff_pad&&((int)((cin.pad>>PAD_B)&1u)|(int)((cin.keys[KEY_ESCAPE>>3]>>(KEY_ESCAPE&7))&1u));
+                ff_nav=ff_pad ? ((((cin.pad>>PAD_DLEFT)&1u)|((cin.keys[0x50>>3]>>(0x50&7))&1u)) ? FFGO_NAV_LEFT : 0u) | ((((cin.pad>>PAD_DRIGHT)&1u)|((cin.keys[0x4f>>3]>>(0x4f&7))&1u)) ? FFGO_NAV_RIGHT : 0u) |
+                    ((((cin.pad>>PAD_DUP)&1u)|((cin.keys[0x52>>3]>>(0x52&7))&1u)) ? FFGO_NAV_UP : 0u) | ((((cin.pad>>PAD_DDOWN)&1u)|((cin.keys[0x51>>3]>>(0x51&7))&1u)) ? FFGO_NAV_DOWN : 0u) : 0u;   /* HID: right 4f, left 50, down 51, up 52 */
                 PROFILE_JOB(FP_SCRIPT, firefight_tick(dt,ff_accept,ff_back));
                 if(ff.leave) { paused=6;break; }
+                if(ff.retry) { paused=5;break; }   /* RETRY on the all-dead screen: level_firefight's status 5 is a fresh run (same side, arena, PLAYERS) */
             }
             int transition;PROFILE_JOB(FP_SCRIPT, transition=campaign_events(dt));
             if(!gameplay.player.dead) autosave_frame(dt);
