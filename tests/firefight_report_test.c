@@ -198,6 +198,14 @@ int main(int argc, char **argv) {
             if (!strncmp(texts[k].text, "THIS IS A VERY", 14)) CHECK(texts[k].x + texts[k].width <= FFREP_CHAT_X + FFREP_CHAT_W);
         }
         CHECK(coloured);
+        /* OUTPOST: the player's TAG replaces CHIEF in the players table and the chat box */
+        ffc_set_player(&c2, "XYZ", 0);
+        rect_count = text_count = 0;
+        ffrep_draw_full(&sink, &team, "PURGATORY", "COVENANT", 0, FFREP_NO_STRIP | FFREP_NO_SCRIM, &c2);
+        CHECK(find("XYZ") != NULL && find("XYZ:") != NULL && find("CHIEF") == NULL && find("CHIEF:") == NULL);
+        rect_count = text_count = 0;
+        ffrep_draw_full(&sink, &team, "PURGATORY", "COVENANT", 0, FFREP_NO_STRIP | FFREP_NO_SCRIM, NULL);
+        CHECK(find("CHIEF") != NULL);   /* no chat: the campaign name */
     }
     /* 4 players and a full box, with and without the strip (4:3 and 768 x 480 share the 640 x 480 menu space): inside the cards, nothing at the strip's rows when it is off */
     for (int strip = 0; strip < 2; strip++) {

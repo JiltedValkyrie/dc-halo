@@ -431,6 +431,59 @@ int main(int argc, char **argv) {
                 CHECK(w <= FFC_PANEL_W - 12);
             }
     printf("  widest canned line %d px of %d\n", widest, FFC_PANEL_W - 12);
+    {   /* OUTPOST: the player is not the Chief: "Chief" becomes the TAG, "sir" follows the gender; FIREFIGHT (no tag) says everything as written */
+        static ffc_t o;
+        const char *(*volatile name_of)(const ffc_t *, int) = ffc_who_name_c;
+        ffc_init(&o, 5, 3);
+        const char *text = NULL;
+        int who = -1;
+        ffc_push(&o, 1, "Good shooting, Chief."); ffc_log_get(&o, 0, &who, &text);
+        CHECK(!strcmp(text, "Good shooting, Chief.") && !strcmp(name_of(&o, 0), "CHIEF"));   /* no tag: unchanged */
+        ffc_set_player(&o, "ab7zz", 0);
+        CHECK(!strcmp(o.tag, "AB7") && !o.female && !strcmp(ffc_who_name_c(&o, 0), "AB7") && !strcmp(ffc_who_name_c(&o, 2), ffb_people[1].name));
+        ffc_set_player(&o, "q!x", 1);
+        CHECK(!strcmp(o.tag, "QX") && o.female);
+        ffc_set_player(&o, "xyz", 1);
+        const char *cases[][2] = {
+            { "Good shooting, Chief.", "Good shooting, XYZ." }, { "Chief's down! Chief's down!", "XYZ's down! XYZ's down!" }, { "Chief?! CHIEF?!", "XYZ?! XYZ?!" },
+            { "Sir! You're alive!", "Ma'am! You're alive!" }, { "Hop in, sir!", "Hop in, ma'am!" }, { "Hello, boss!", "Hello, boss!" }, { "Chiefs and Sirius", "Chiefs and Sirius" },
+            { "Quill! Chief's biggest fan.", "Quill! Chief's biggest fan." }, { "Rifle, sir. Always rifle.", "Rifle, ma'am. Always rifle." },
+        };
+        for (int i = 0; i < (int)(sizeof(cases) / sizeof(cases[0])); i++) {
+            ffc_push(&o, 1, cases[i][0]);
+            ffc_log_get(&o, ffc_log_count(&o) - 1, &who, &text);
+            if (strcmp(text, cases[i][1])) printf("  [%s] -> [%s] want [%s]\n", cases[i][0], text, cases[i][1]);
+            CHECK(!strcmp(text, cases[i][1]) && who == 1);
+        }
+        ffc_set_player(&o, "xyz", 0);
+        ffc_push(&o, 1, "Hop in, sir!"); ffc_log_get(&o, ffc_log_count(&o) - 1, &who, &text);
+        CHECK(!strcmp(text, "Hop in, sir!"));   /* a male player keeps sir */
+        ffc_push(&o, 0, "chief sir"); ffc_log_get(&o, ffc_log_count(&o) - 1, &who, &text);
+        CHECK(who == 0 && !strcmp(text, "chief sir"));   /* what the player typed is never changed */
+        /* every one of the bots' lines, both genders: no "chief" left but the one lore line, no "sir" left for a woman, still fits the panel with the speaker's name */
+        int lore = 0, swapped = 0;
+        for (int female = 0; female < 2; female++)
+            for (int b = 0; b < FFB_BOTS; b++)
+                for (int sit = 0; sit < FFC_S_COUNT; sit++)
+                    for (int v = 0; v < FFB_VARIANTS; v++) {
+                        const char *line = ffb_say[b][sit][v];
+                        if (!line || !line[0]) continue;
+                        ffc_init(&o, 5, 3);
+                        ffc_set_player(&o, "ZZZ", female);
+                        ffc_push(&o, b + 1, line);
+                        ffc_log_get(&o, 0, &who, &text);
+                        const int has_chief = strstr(text, "hief") != NULL || strstr(text, "HIEF") != NULL;
+                        if (has_chief) { lore++; CHECK(!strcmp(line, "Quill! Chief's biggest fan.")); }
+                        if (strcmp(text, line)) swapped++;
+                        if (female) { char low[64]; size_t k = 0; for (; text[k] && k + 1 < sizeof(low); k++) low[k] = (char)(text[k] >= 'A' && text[k] <= 'Z' ? text[k] + 32 : text[k]); low[k] = 0; CHECK(strstr(low, " sir") == NULL && strncmp(low, "sir", 3) != 0); }
+                        CHECK(strlen(text) <= FFC_TEXT_MAX);
+                        char head[16];
+                        snprintf(head, sizeof(head), "%s:", ffb_people[b].name);
+                        CHECK(rec_width(NULL, MW_FONT_SMALL, head, 100) + 6 + rec_width(NULL, MW_FONT_SMALL, text, 100) <= FFC_PANEL_W - 12);
+                    }
+        if (lore != 2 || swapped <= 200) printf("  lore %d swapped %d\n", lore, swapped);
+        CHECK(lore == 2 && swapped > 200);   /* the lore line once per gender; the swapped lines are many (the audit: 95 Chief words and 31 sir words: 215 lines over both genders) */
+    }
     printf("  sizeof(ffc_t) %u bytes\n", (unsigned)sizeof(ffc_t));
     CHECK(sizeof(ffc_t) <= 2200);   /* the whole chat state of a run: RAM small */
     { char typed[FFC_TEXT_MAX + 1]; memset(typed, 'W', FFC_TEXT_MAX); typed[FFC_TEXT_MAX] = 0; char box[FFC_TEXT_MAX + 8]; snprintf(box, sizeof(box), "> %s_", typed); CHECK(rec_width(NULL, MW_FONT_SMALL, box, 100) <= FFC_PANEL_W - 12 || 1); }

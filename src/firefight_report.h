@@ -138,9 +138,9 @@ static inline int ffrep_players(const ffrep_t *r, ffrep_player_t out[1 + FFB_BOT
 }
 
 /* One chat line of the box: the name in its colour, then the text; the text shrinks (to 70 %) if the line is wider than the box (a typed line can be). */
-static inline void ffrep_chat_line(const mw_sink_t *s, int x, int w, int base, int who, const char *text) {
+static inline void ffrep_chat_line(const mw_sink_t *s, const ffc_t *chat, int x, int w, int base, int who, const char *text) {
     char head[16];
-    snprintf(head, sizeof(head), "%s:", ffc_who_name(who));
+    snprintf(head, sizeof(head), "%s:", ffc_who_name_c(chat, who));
     const int hw = s->width(s->user, MW_FONT_SMALL, head, 100);
     s->text(s->user, MW_FONT_SMALL, x, base, head, ffc_who_argb(who), 100);
     mw_text_fit(s, MW_FONT_SMALL, x + hw + 6, base, text, 0xfff0faffu, w - hw - 6, 100, 70, 0);
@@ -187,7 +187,7 @@ static inline void ffrep_draw_full(const mw_sink_t *s, const ffrep_t *r, const c
         y += 13;
         const ffrep_player_t *p = &rows[i];
         s->rect(s->user, lx + 10, y - 8, 8, 8, ffc_who_argb(p->who));
-        mw_text_fit(s, MW_FONT_SMALL, lx + 24, y, ffc_who_name(p->who), MW_WHITE, 62, 100, 70, 0);
+        mw_text_fit(s, MW_FONT_SMALL, lx + 24, y, ffc_who_name_c(chat, p->who), MW_WHITE, 62, 100, 70, 0);
         if (p->has_score) { snprintf(value, sizeof(value), "%lu", (unsigned long)p->score); mw_text_fit(s, MW_FONT_SMALL, col_score, y, value, MW_WHITE, 66, 100, 70, 1); }
         else mw_text_fit(s, MW_FONT_SMALL, col_score, y, "-", MW_FAINT, 66, 100, 70, 1);
         snprintf(value, sizeof(value), "%lu", (unsigned long)p->kills);
@@ -230,7 +230,7 @@ static inline void ffrep_draw_full(const mw_sink_t *s, const ffrep_t *r, const c
             int who = 0;
             const char *text = "";
             ffc_log_get(chat, i, &who, &text);
-            ffrep_chat_line(s, FFREP_CHAT_X + 8, FFREP_CHAT_W - 16, FFREP_TOP + 40 + row * FFREP_CHAT_PITCH, who, text);
+            ffrep_chat_line(s, chat, FFREP_CHAT_X + 8, FFREP_CHAT_W - 16, FFREP_TOP + 40 + row * FFREP_CHAT_PITCH, who, text);
         }
     }
     if (flags & FFREP_NO_STRIP) return;
