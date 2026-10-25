@@ -183,6 +183,15 @@ int main(int argc, char **argv) {
         oct_reply(&fx, &st, &m, 1, &about, out, sizeof(out));
         CHECK(!strcmp(out, "I barely know the sim."));
 
+        /* the arena the question is about gates the line; the last mission's arena is the default of LAST_MISSION */
+        oct_reply(&fx, &st, &m, 1, &(oct_ask_t){ OCT_T_MAP_HISTORY, -1, -1, 0 }, out, sizeof(out));
+        CHECK(!strcmp(out, "Landfall was a hard drop."));
+        oct_reply(&fx, &st, &m, 1, &(oct_ask_t){ OCT_T_MAP_HISTORY, -1, -1, 3 }, out, sizeof(out));
+        CHECK(!strcmp(out, "Never saw that one."));
+        m.last_result = 1; m.last_arena = 2;
+        oct_reply(&fx, &st, &m, 1, &(oct_ask_t){ OCT_T_LAST_MISSION, -1, -1, -1 }, out, sizeof(out));
+        CHECK(!strcmp(out, "We held Kestrel Yard."));
+        m.last_result = 0; m.last_arena = 0;
         /* "do you like X": the shared-interest fact is about X */
         oct_ask_t like = { OCT_T_LIKE_X, -1, OPX_I_COOKING, -1 };
         oct_reply(&fx, &st, &m, 4, &like, out, sizeof(out));
@@ -362,6 +371,7 @@ int main(int argc, char **argv) {
         for (unsigned i = 0; i < real.count; i++) {
             const uint8_t *r = oct_rec(&real, i);
             const char *text = oct_rec_text(&real, i);
+            const int limit = r[1] < FFC_S_COUNT ? FFC_PANEL_W - 12 : OCT_TALK_PANEL_W - 12;   /* a mission line fits the chat panel, a TALK line the TALK page's */
             CHECK((r[0] < OAF_BOTS || (r[0] >= OCT_VOICE_BASE && r[0] < OCT_VOICE_BASE + OPX_VOICES)) && r[1] < OCT_ALL_TOPICS && r[2] <= 4);
             CHECK((r[3] & ~127u) == 0);
             if (r[3] & OCT_L_FACT) CHECK(r[4] < OCT_F_COUNT);
@@ -377,22 +387,22 @@ int main(int argc, char **argv) {
                 CHECK(strlen(out) <= FFB_LINE_MAX);
                 const int px = word_px(out);
                 if (px > widest) widest = px;
-                CHECK(name_px + px <= FFC_PANEL_W - 12);
+                CHECK(name_px + px <= limit);
                 CHECK(!strchr(out, '%'));
             }
-            for (int i2 = 0; i2 < OPX_INTERESTS; i2++) { oct_fill(&m, text, 0, i2, 0, out, sizeof(out)); CHECK(strlen(out) <= FFB_LINE_MAX && name_px + word_px(out) <= FFC_PANEL_W - 12); }
-            for (int a = 0; a < 8; a++) { oct_fill(&m, text, 0, 0, a, out, sizeof(out)); CHECK(strlen(out) <= FFB_LINE_MAX && name_px + word_px(out) <= FFC_PANEL_W - 12); }
+            for (int i2 = 0; i2 < OPX_INTERESTS; i2++) { oct_fill(&m, text, 0, i2, 0, out, sizeof(out)); CHECK(strlen(out) <= FFB_LINE_MAX && name_px + word_px(out) <= limit); }
+            for (int a = 0; a < 8; a++) { oct_fill(&m, text, 0, 0, a, out, sizeof(out)); CHECK(strlen(out) <= FFB_LINE_MAX && name_px + word_px(out) <= limit); }
             for (int b = 0; b < OPX_BACKSTORY; b++)
                 for (int o = 0; o < OPX_B_OPTIONS; o++) {
                     memset(m.backstory, 0, sizeof(m.backstory));
                     m.backstory[b] = (uint8_t)o;
                     oct_fill(&m, text, 0, 0, 0, out, sizeof(out));
-                    CHECK(strlen(out) <= FFB_LINE_MAX && name_px + word_px(out) <= FFC_PANEL_W - 12);
+                    CHECK(strlen(out) <= FFB_LINE_MAX && name_px + word_px(out) <= limit);
                 }
             m = fresh();
             snprintf(m.tag, sizeof(m.tag), "%s", "WWW");
             oct_fill(&m, text, 0, 0, 0, out, sizeof(out));
-            CHECK(strlen(out) <= FFB_LINE_MAX && name_px + word_px(out) <= FFC_PANEL_W - 12);
+            CHECK(strlen(out) <= FFB_LINE_MAX && name_px + word_px(out) <= limit);
             /* the legend is only ever "the Chief" (or "Master Chief"): the player-name swap leaves it alone and never changes anything else of the line */
             ffc_t c;
             ffc_init(&c, 5, 3);
@@ -402,7 +412,7 @@ int main(int argc, char **argv) {
             ffc_subst(&c, out, swapped, sizeof(swapped));
             CHECK(!strcmp(out, swapped));
         }
-        printf("  real lines: %u, widest %d px of %d\n", real.count, widest, FFC_PANEL_W - 12 - name_px);
+        printf("  real lines: %u, widest %d px of %d\n", real.count, widest, OCT_TALK_PANEL_W - 12 - name_px);
         /* the whole table of a voice that has lines: every situation has at least 4 */
         for (int v = 0; v < OPX_VOICES; v++) {
             int any = 0;
@@ -417,6 +427,58 @@ int main(int argc, char **argv) {
                 }
                 if (n < 4) printf("  voice %d situation %d has %d lines\n", v, s, n);
                 CHECK(n >= 4);
+            }
+        }
+    }
+
+    /* ---- every named bot can answer everything the TALK page offers (the real lines) ---- */
+    {
+        static oct_state_t st;
+        static oct_mem_t m;
+        char out[96];
+        int owned = 0;
+        for (unsigned i = 0; i < real.count; i++) if (oct_rec(&real, i)[0] < OPX_SIM && oct_rec(&real, i)[1] >= FFC_S_COUNT) owned = 1;
+        if (owned) {
+            for (int bot = 0; bot < OPX_SIM; bot++) {
+                m = fresh();
+                m.romance = 1; m.affinity[bot] = 100; m.last_result = 1; m.last_arena = 3; m.last_side = OPX_SIDE_COVENANT; m.interests = 0x00ffu; m.cleared = 1;
+                uint8_t w[32];
+                const int n = oct_wheel(&real, &m, bot, w, 32);
+                static const uint8_t want[] = { OCT_T_GREETING, OCT_T_WHO_ARE_YOU, OCT_T_BACKSTORY, OCT_T_LAST_MISSION, OCT_T_ABOUT_BOT, OCT_T_LIKE_X, OCT_T_FAMILY, OCT_T_WHY_JOIN, OCT_T_SKILL,
+                                                OCT_T_FEARS, OCT_T_ADVICE, OCT_T_YOU, OCT_T_MAP_HISTORY, OCT_T_PLATOON, OCT_T_MUSIC, OCT_T_JOKE, OCT_T_SMALL_TALK, OCT_T_COMPLIMENT, OCT_T_GOODBYE };
+                for (unsigned k = 0; k < sizeof(want); k++) {
+                    int have = 0;
+                    for (int j = 0; j < n; j++) if (w[j] == want[k]) have = 1;
+                    if (!have) printf("  %s has no answer for topic %d\n", opx_people[bot].callsign, want[k]);
+                    CHECK(have);
+                }
+                int flirty = 0;
+                for (int j = 0; j < n; j++) if (w[j] == OCT_T_FLIRT) flirty = 1;
+                CHECK(flirty == (opx_people[bot].flirt && (opx_people[bot].interested_in & OPX_INTERESTED_M) ? 1 : 0));   /* the flirt topic is on the wheel for exactly the bots that flirt with a man (the player here) */
+                /* every pair, every interest, every arena, every result: a real line, never the dots */
+                for (int other = 0; other < OPX_SIM; other++) {
+                    if (other == bot) continue;
+                    oct_reply(&real, &st, &m, bot, &(oct_ask_t){ OCT_T_ABOUT_BOT, other, -1, -1 }, out, sizeof(out));
+                    CHECK(strcmp(out, "...") != 0);
+                }
+                for (int in = 0; in < OPX_INTERESTS; in++) { oct_reply(&real, &st, &m, bot, &(oct_ask_t){ OCT_T_LIKE_X, -1, in, -1 }, out, sizeof(out)); CHECK(strcmp(out, "...") != 0); }
+                for (int a = 0; a < 8; a++) { oct_reply(&real, &st, &m, bot, &(oct_ask_t){ OCT_T_MAP_HISTORY, -1, -1, a }, out, sizeof(out)); CHECK(strcmp(out, "...") != 0); }
+                for (int res = 0; res < 3; res++)
+                    for (int side = 0; side < 3; side++) {
+                        m.last_result = (uint8_t)res; m.last_side = (uint8_t)side;
+                        oct_reply(&real, &st, &m, bot, &(oct_ask_t){ OCT_T_LAST_MISSION, -1, -1, -1 }, out, sizeof(out));
+                        CHECK(strcmp(out, "...") != 0);
+                    }
+                /* a stranger and a close friend both get answers; the typed topics reachable from the keyboard too */
+                for (int tier_aff = 0; tier_aff <= 100; tier_aff += 25) {
+                    m = fresh(); m.affinity[bot] = (uint8_t)tier_aff;
+                    for (int t = OCT_T_GREETING; t < OCT_T_END; t++) {
+                        if (t == OCT_T_ABOUT_BOT || t == OCT_T_LIKE_X || t == OCT_T_MAP_HISTORY || t == OCT_T_LAST_MISSION || t == OCT_T_FLIRT) continue;
+                        oct_reply(&real, &st, &m, bot, &(oct_ask_t){ t, -1, -1, -1 }, out, sizeof(out));
+                        if (!strcmp(out, "...") && t != OCT_T_HELP && t != OCT_T_HOW_ARE_YOU && t != OCT_T_UNKNOWN) { printf("  %s tier-aff %d topic %d: dots\n", opx_people[bot].callsign, tier_aff, t); }
+                        if (t != OCT_T_HELP && t != OCT_T_HOW_ARE_YOU && t != OCT_T_UNKNOWN) CHECK(strcmp(out, "...") != 0);
+                    }
+                }
             }
         }
     }

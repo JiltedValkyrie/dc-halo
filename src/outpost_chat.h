@@ -22,6 +22,9 @@
 #include "outpost_affinity.h"
 #include "outpost_codex.h"
 
+/* The TALK page's text area is at least this wide (layout pixels, SMALL face at 100 %): a speaker's name, then the line. A mission's lines (the situations) fit firefight_chat.h's panel. */
+#define OCT_TALK_PANEL_W 400
+
 /* ---- topics: the situations of firefight_bots.h, then the chat topics ---- */
 enum {
     OCT_T_GREETING = FFC_S_COUNT, OCT_T_HOW_ARE_YOU, OCT_T_WHO_ARE_YOU, OCT_T_BACKSTORY, OCT_T_FAMILY, OCT_T_WHY_JOIN, OCT_T_FAV_WEAPON, OCT_T_DRIVING, OCT_T_FEARS, OCT_T_INTERESTS,
@@ -47,7 +50,9 @@ enum {
     OCT_F_GF_SPARE0, OCT_F_GF_SPARE1, OCT_F_GF_SPARE2, OCT_F_GF_SPARE3, OCT_F_GF_SPARE4, OCT_F_GF_SPARE5, OCT_F_GF_SPARE6, OCT_F_GF_SPARE7,
     /* 32..: derived by oct_facts */
     OCT_F_LOSS_REAL, OCT_F_SERVICE_RING, OCT_F_WHY_CHIEF, OCT_F_WHY_STORY, OCT_F_LAST_WIN, OCT_F_LAST_LOSS, OCT_F_LAST_NONE, OCT_F_SIDE_FLOOD, OCT_F_SIDE_COVENANT, OCT_F_SIDE_FORERUNNER,
-    OCT_F_SHARED_INTEREST, OCT_F_CLEARED_ANY, OCT_F_WALKIN, OCT_F_COUNT
+    OCT_F_SHARED_INTEREST, OCT_F_CLEARED_ANY, OCT_F_WALKIN,
+    /* 45..52: the arena the question is about (the slot, or the last mission's), set by oct_query_for */
+    OCT_F_ARENA0, OCT_F_ARENA1, OCT_F_ARENA2, OCT_F_ARENA3, OCT_F_ARENA4, OCT_F_ARENA5, OCT_F_ARENA6, OCT_F_ARENA7, OCT_F_COUNT
 };
 /* the line record flags */
 enum { OCT_L_FACT = 1, OCT_L_NOT = 2, OCT_L_FLIRT = 4, OCT_L_PM = 8, OCT_L_PF = 16, OCT_L_REL = 32, OCT_L_TARGET = 64 };
@@ -428,6 +433,7 @@ static inline void oct_query_for(const oct_mem_t *m, int bot, const oct_ask_t *a
     q->tier = oaf_tier(bot >= 0 && bot < OAF_BOTS ? m->affinity[bot] : 0u);
     q->player_female = m->gender == OAF_GENDER_FEMALE;
     q->facts = oct_facts(m, bot);
+    if (a->arena >= 0 && a->arena < 8) q->facts |= 1ull << (OCT_F_ARENA0 + a->arena);
     if (a->interest >= 0 && bot >= 0 && bot < OAF_BOTS) {   /* "do you like X": the shared-interest fact is about X */
         q->facts &= ~(1ull << OCT_F_SHARED_INTEREST);
         if (opx_people[bot].interests & OPX_I(a->interest)) q->facts |= 1ull << OCT_F_SHARED_INTEREST;
