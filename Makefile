@@ -12,6 +12,12 @@ DC_OUT ?= out
 # SH4ZAM (third_party/sh4zam, built with the KOS toolchain): XMTRX / FIPR math, fast sqrt, sincos, 1/x
 SH4ZAM ?= third_party/sh4zam
 SH4ZAM_LIB = $(SH4ZAM)/build/libsh4zam.a
+# OPTFLAGS: the game's own optimisation flags (KOS adds -O2 -fomit-frame-pointer etc. itself). PERF=1 adds the two KOS-documented speed flags, both are
+# whole-function reordering / points-to only (no LTO: asm clobbers, level.c size, UB risk). docs/plans/DC_GPU_FREE_WINS_AUDIT.md FLAGS C7: no hardware number yet, A/B the images.
+OPTFLAGS ?= -O2
+ifeq ($(PERF),1)
+OPTFLAGS += -fipa-pta -freorder-blocks-algorithm=simple
+endif
 MATHFLAGS = -I$(SH4ZAM)/include -ffast-math -ffp-contract=fast -mfsrra -mfsca -fno-math-errno
 NAME    = halo-dce
 TARGET  = $(DC_OUT)/$(NAME).elf
@@ -73,11 +79,11 @@ build/level.o: EXTRA_CFLAGS += -DFIREFIGHT_BSP_ARENA=$(FIREFIGHT_BSP_ARENA)
 
 build/%.o: src/%.c
 	@mkdir -p build
-	kos-cc -O2 -Wall -Wextra $(MATHFLAGS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
 
 build/sh4dow_dc.o: $(SH4DOW_DC)/src/sh4dow_dc.c
 	@mkdir -p build
-	kos-cc -O2 -Wall -Wextra $(MATHFLAGS) -MMD -MP -c $< -o $@
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) -MMD -MP -c $< -o $@
 
 $(TARGET): $(OBJS) $(SH4ZAM_LIB)
 	@mkdir -p $(DC_OUT)
