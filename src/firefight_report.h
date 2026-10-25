@@ -149,6 +149,12 @@ static inline void ffrep_chat_line(const mw_sink_t *s, int x, int w, int base, i
 /* flags: FFREP_NO_STRIP leaves out the A / B CONTINUE help strip (the pause overlay's CARNAGE tab has its own buttons); FFREP_NO_SCRIM leaves out the full screen scrim. */
 #define FFREP_NO_STRIP 1u
 #define FFREP_NO_SCRIM 2u
+/* One label / value row of a card (the pause overlay's tabs draw their rows with it). */
+static inline void ffrep_row(const mw_sink_t *s, int x, int w, int base, const char *label, const char *value, uint32_t value_argb) {
+    const int value_w = s->width(s->user, MW_FONT_SMALL, value, 100);
+    mw_text_fit(s, MW_FONT_SMALL, x + 14, base, label, MW_ITEM, w - 28 - value_w - 10, 100, 70, 0);
+    mw_text_fit(s, MW_FONT_SMALL, x + w - 14, base, value, value_argb, w - 28 - 10, 100, 70, 1);
+}
 /* r: the run; arena_name / side_name: the director's names (firefight.h ff_arenas, ff_side_names); chat: the live chat (NULL: an empty box). */
 static inline void ffrep_draw_full(const mw_sink_t *s, const ffrep_t *r, const char *arena_name, const char *side_name, int victory, unsigned flags, const ffc_t *chat) {
     char line[96], value[32];
