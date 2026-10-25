@@ -157,6 +157,12 @@ def steps(name):
         table["dialogue"] = [T + "build_dialogue.py", "--audio", f"assets_build/{name}/audio"]
         order[at:at] = ["stitch-music", "dialogue"]
         table = {k: table[k] for k in order}
+    if name in FIREFIGHT_HOSTS:   # DISCOGRAPHY: the arena songs as looping ADPCM sounds in the host's campaign sound files (discography_pack.py; a map with no dialogue gets an arena-only index); does nothing when the songs were not imported
+        order = list(table)
+        after = "dialogue" if "dialogue" in table else "audio"
+        order.insert(order.index(after) + 1, "discography-arena")
+        table["discography-arena"] = [T + "discography_pack.py", "--audio", f"assets_build/{name}/audio"]
+        table = {k: table[k] for k in order}
     import campaign_maps
     module = campaign_maps.load(name)
     if module is not None and name not in BUILT_BY_A10 and campaign_maps.cinematic_scenes(module):   # baked cutscenes (d40 x70): after the package (inventory, scripts) and the models / anims
@@ -267,7 +273,7 @@ def stage_map(name, disc):
     for f in disc_sfx_files(src / "sfx"):
         copy(f, dst / "sfx" / f.name)
     if (src / "audio" / "dialogue_index.bin").exists():   # the streamed campaign audio (a30, F4); aivox.bin and the manifest stay on the PC
-        for f in ("dialogue_index.bin", "music.bin", "dialog.bin", "cutscene.bin"):
+        for f in ("dialogue_index.bin", "music.bin", "dialog.bin", "cutscene.bin") if name in DIALOGUE_MAPS else ("dialogue_index.bin", "music.bin"):   # a host with only the DISCOGRAPHY arena songs (d40) has no dialog or cutscene stream: its stale PC-side files stay off the disc
             copy(src / "audio" / f, dst / "audio" / f)
     for f in ("cinematics.bin", "cinematic_paths.bin", "cinematic_vpaths.bin", "cinematic_anims.pak"):   # a map with baked cutscenes (build_cinematics.py); cinematics_report.json stays on the PC
         if (src / "campaign" / f).exists():

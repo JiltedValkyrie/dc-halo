@@ -34,10 +34,10 @@ enum {
 };
 _Static_assert(DISCOG_TRACKS <= DISCOG_MAX_TRACKS, "DISCOG_MAX_TRACKS");
 
-/* The arena copies' tags (dialogue index entries, tools/assets/discography_pack.py): far from any map's own tag numbers. */
-#define DISCOG_TAG_SVET 0xDC000001u
-#define DISCOG_TAG_NO_GOD 0xDC000002u
-#define DISCOG_TAG_ANNIH8TION 0xDC000003u
+/* The arena copies: the loop rows of the host map dialogue index (tools/assets/discography_pack.py; the index needs tags below 65536, these are far above any map tag number). */
+#define DISCOG_TAG_SVET 0xFFF1u
+#define DISCOG_TAG_NO_GOD 0xFFF2u
+#define DISCOG_TAG_ANNIH8TION 0xFFF3u
 
 static const discog_track_t discog_halo_tracks[] = {
     { "TITLE THEME", "", "Marty O'Donnell", "/cd/music.dat", 0 },
