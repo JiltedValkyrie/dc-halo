@@ -39,7 +39,7 @@ int main(void) {
     unsigned cortanas = 0;
     for (unsigned i = 0; i < GALLERY_ENTRIES; i++) {
         const gallery_entry_t *e = &gallery_catalog[i];
-        CHECK((e->maps || gallery_entry_is_egg(i)) && !(e->maps >> MAP_COUNT), "%s maps", e->label);   /* the Halo 2 egg is on no map: it is built into gallery.pak */
+        CHECK((e->maps || gallery_entry_pak_only(i)) && !(e->maps >> MAP_COUNT), "%s maps", e->label);   /* the Halo 2 egg and the female marines are on no map: built into gallery.pak */
         CHECK(!e->alt == !e->alt_maps, "%s alt", e->label);
         CHECK(e->tab == GALLERY_TAB_ENEMY || e->sub == 0, "%s sub", e->label);
         CHECK(strlen(e->label) < 24, "%s label width", e->label);

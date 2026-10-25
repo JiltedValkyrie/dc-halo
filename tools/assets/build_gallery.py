@@ -62,6 +62,15 @@ MAX_VARIANTS = 8
 BUMP_DATA_INDEX = 0xF4           # a base map's bump texels (FMT_BUMP) under the same local id (level.c reads them for a ROW_BUMP entry)
 H2_SOURCES = {"characters\\masterchief_h2\\masterchief_h2"}   # catalog tags built by h2_chief.py from the user's Halo 2 maps (no Halo CE map holds them)
 ROW_ANIMS, ROW_START_FIRST, ROW_HIDDEN, ROW_BUMP, ROW_DETAIL = 1, 2, 4, 8, 16
+# Borrowed animations (her asks 2026-10-25): the viewer's Halo CE Chief plays his gameplay graph (a10, the map he is built from, points his model at the x30
+# cutscene graph, which has no clip: b30's model row has the gameplay one, 95 clips with the rifle run); the Halo 2 Chief's viewer row is his play body on that
+# graph (h2_chief.alt_item, the Halo 1 skeleton: "he has the same skeleton as Halo 1 Chief"); the pilot (a10's x30 graph holds only death_pose) and the OUTPOST
+# female marines (the Chief's rig; Cortana's graph is her own, smaller, scale and would squash them) play the Chief's gameplay graph; the pilot plays Cortana's, matched by node name (borrowed_anims). gallery.h gallery_entry_clip names the clip each starts on.
+CYBORG = "characters\\cyborg\\cyborg"
+CHIEF_ANIM_MAP = "b30"
+CORTANA_GRAPH = ("a10", "characters\\cortana\\cortana")   # (map, antr tag path)
+BORROW = {"characters\\pilot\\pilot": CORTANA_GRAPH}
+BODY_VIEWS = {"outpost\\bodies\\marine_f_3": 3, "outpost\\bodies\\marine_f_4": 4, "outpost\\bodies\\marine_f_5": 5}   # catalog tag -> outpost_bodies body id
 ROW_BODY = 64  # a hidden OUTPOST / FIREFIGHT bot body (outpost_bodies.py; catalog 0xFE00 | body id): level.c loads it in FIREFIGHT only, beside the Chief
 ROW_ALT = 32   # a hidden row the campaign may load in place of a map's model row (level.c ALT BODY); the viewer never lists it   # pak row flags (level.c GALLERY_ROW_*); ROW_BUMP: the model has a bump map (66's H2 Chief), else HELP says none exists on the Xbox; ROW_DETAIL: its DCMD tier table holds a MEDIUM and a HIGH geometry (MORE > DETAIL)
 CC_COPY_DATA_INDEX = cbm.CC_COPY_DATA_INDEX
@@ -229,7 +238,59 @@ def build_iso_entry(entry, assets, raw_budget_kb, variants=None):
     maps, upgrades = encode_maps(m, src_ids, raw_budget_kb)
     variants = [(n, [tuple(c) for c in cols]) for n, cols in variants] if variants else cc_variants(m, tag, single=True)   # every map's actors (collect_variants), else this map's
     stats = dict(stats, variants=variants, copies=cc_copies(m, tag, variants))
+    if entry["tag"] == CYBORG:
+        stats["anims"] = chief_anims(assets)
+    elif entry["tag"] in BORROW:
+        names = [n["name"] for n in tag.node["nodes"]]
+        stats["anims"], mapping = borrowed_anims(assets, *BORROW[entry["tag"]], names)
+        blob = follow_parent(blob, mapping)
     return mapname, tag.index, blob, stats, maps, upgrades
+
+
+def map_anim_table(assets, mapname):
+    d = (Path(assets) / mapname / "anims.pak").read_bytes()
+    return {k: d[o:o + s] for k, o, s in (struct.unpack_from("<III", d, 8 + i * 12) for i in range(struct.unpack_from("<I", d, 4)[0]))}
+
+
+def chief_anims(assets):
+    """[("rig", DCAR), ("graph", DCN2)]: the Halo CE Chief's model row and gameplay graph of CHIEF_ANIM_MAP (the same cyborg node table on every map)."""
+    info = json.loads((Path(assets) / CHIEF_ANIM_MAP / "anims.json").read_text(encoding="utf-8"))[CYBORG]
+    table = map_anim_table(assets, CHIEF_ANIM_MAP)
+    rig = table[info["model_tag"]]
+    graph = table[GRAPH_KEY | struct.unpack_from("<I", rig, 4)[0]]
+    return [("rig", rig), ("graph", graph)]
+
+
+def borrowed_anims(assets, mapname, antr_path, model_names):
+    """Another model's graph for this model, node by node name (convert_anims' DCAR: graph node index, 255 none) -> ([("rig"), ("graph")], the map)."""
+    antr = next(t for t in get_map(mapname).tags if t.cls == "antr" and t.path == antr_path)
+    names = [n["name"] for n in antr.node["nodes"]]
+    mapping = [names.index(n) if n in names else 255 for n in model_names]
+    rig = struct.pack("<4sIHH", b"DCAR", antr.index, len(mapping), 0) + bytes(mapping)
+    rig += b"\0" * (-len(rig) % 4)
+    return [("rig", rig), ("graph", map_anim_table(assets, mapname)[GRAPH_KEY | antr.index])], mapping
+
+
+def follow_parent(blob, mapping):
+    """A DCMD whose vertices weighted to a node the borrowed graph lacks (255: the pilot's ponytail and visor) move with the nearest ancestor it has: a rigid
+    follow (rig_skin leaves an unmapped node at its bind pose, so the visor would stay behind while the head plays)."""
+    nodes, = struct.unpack_from("<H", blob, 4)
+    vcount, = struct.unpack_from("<I", blob, 20)
+    off = struct.unpack_from("<9I", blob, 36)
+    parent = [struct.unpack_from("<h", blob, off[0] + 44 * i)[0] for i in range(nodes)]
+    to = list(range(nodes))
+    for i in range(nodes):
+        j = i
+        while j >= 0 and mapping[j] == 255:
+            j = parent[j]
+        to[i] = j if j >= 0 else 0
+    if to == list(range(nodes)):
+        return blob
+    out = bytearray(blob)
+    for v in range(vcount):
+        p = off[7] + v * 24 + 20
+        out[p], out[p + 1] = to[out[p]] if out[p] < nodes else out[p], to[out[p + 1]] if out[p + 1] < nodes else out[p + 1]
+    return bytes(out)
 
 
 # ---------------------------------------------------------------- colour variants (47's change colours)
@@ -391,13 +452,37 @@ def item_anim_rows(stats, assets, mapname, model_tag, ids):
     return [(ids.model, bytes(rig)), (GRAPH_KEY | local_antr, own["graph"])]
 
 
-def h2_items(entry):
-    """The H2 Chief's items: its catalog row first (the entry's index), then its hidden rows (catalog 0xFFFF)."""
+def h2_items(entry, assets=None):
+    """The H2 Chief's items: its catalog row first (the entry's index), then its hidden rows (catalog 0xFFFF), the OUTPOST bodies and the female marines' viewer rows.
+    The viewer's Halo 2 Chief is his play body (the ALT row's mesh on the Halo 1 skeleton) on the Chief's gameplay graph; his own 33 node row with the poses
+    stays on the disc, hidden."""
     import h2_chief
+    assets = Path(assets) if assets else ROOT / "assets_build"
     items = h2_chief.build_items()
     first = items[0]
     import outpost_bodies   # the bot bodies ride with the Halo 2 group (the female marine is from her Halo 2 disc; each row keeps its maps)
-    return [(dict(first[0], index=entry["index"], label=entry["label"]),) + tuple(first[1:])] + items[1:] + outpost_bodies.build_items()
+    bodies = outpost_bodies.build_items()
+    cyborg_proxy = item_shadow_proxy({}, assets, "a10", json.loads((assets / "a10" / "anims.json").read_text(encoding="utf-8"))[CYBORG]["model_tag"])
+    alt = next((it for it in items if it[4].get("row_flags", 0) & ROW_ALT), None)
+    if alt is None:   # no built a10 models.pak: his own row as before
+        out = [(dict(first[0], index=entry["index"], label=entry["label"]),) + tuple(first[1:])]
+    else:
+        posed = (dict(first[0], index=0xFFFF, hidden=True),) + tuple(first[1:4]) + (dict(first[4], row_flags=first[4]["row_flags"] | ROW_HIDDEN),) + tuple(first[5:])
+        view_stats = dict(alt[4], row_flags=ROW_ANIMS, anims=chief_anims(assets), name=entry["tag"])
+        if cyborg_proxy:
+            view_stats["shadow_proxy"] = cyborg_proxy
+        out = [(dict(alt[0], index=entry["index"], label=entry["label"], tag=entry["tag"], hidden=False), alt[1], alt[2] + 1, alt[3], view_stats, alt[5], {}), posed]
+    cat = {e["tag"]: e for e in catalog()}
+    views = []
+    for tag, body in BODY_VIEWS.items():
+        it = next((b for b in bodies if b[4].get("body") == body), None)
+        if it is None or tag not in cat:
+            continue
+        st = dict(it[4], row_flags=ROW_ANIMS, anims=chief_anims(assets), name=tag)   # the Chief's rig: his gameplay graph (Cortana's is her own, much smaller, scale: it squashes this body to half height)
+        if cyborg_proxy:
+            st["shadow_proxy"] = cyborg_proxy
+        views.append((dict(it[0], index=cat[tag]["index"], tab=cat[tag]["tab"], label=cat[tag]["label"], tag=tag, hidden=False), it[1], it[2], it[3], st, it[5], {}))
+    return out + items[1:] + bodies + views
 
 
 def item_shadow_proxy(stats, assets, mapname, model_tag):
@@ -499,7 +584,7 @@ def main(argv):
     else:
         picked = [e for e in cat if not only or any(o.lower() == e["label"].lower() for o in only)]
     h2_picked = [e for e in picked if e["tag"] in H2_SOURCES]
-    picked = [e for e in picked if e["tag"] not in H2_SOURCES]
+    picked = [e for e in picked if e["tag"] not in H2_SOURCES and e["tag"] not in BODY_VIEWS]   # the female marines' rows ride with the Halo 2 group (h2_items)
     picked.sort(key=lambda e: 0 if e["label"] in PACKAGES else next((i for i in range(len(MAPS)) if e["maps"] >> i & 1), 0))   # map by map: one tag cache in memory
     body, rows, report = bytearray(), [], []
     proxy_rows = []   # catalog indices: entry-local model ids repeat between gallery rows
@@ -525,7 +610,7 @@ def main(argv):
     h2_built = []
     for entry in h2_picked:
         print(f"  h2: {entry['label']}", flush=True)
-        h2_built.extend(h2_items(entry))
+        h2_built.extend(h2_items(entry, assets))
     items.extend(h2_built)
     pak_budget = float(argv[argv.index("--pak-budget") + 1]) if "--pak-budget" in argv else ISO_BUDGET_MB
     n_iso = len(items) - len(h2_built)
