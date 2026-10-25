@@ -781,6 +781,7 @@ static struct {
 #endif
 #define FF_BOT_ROWS FFA_BOTS
 #define FF_BOT_ROW0 (FF_SPAWN_ROWS - FF_BOT_ROWS)
+#define FF_BOT_CC_ROW0 45   /* the Chief bots' armour copies: bitmaps.pak data index CC_COPY_DATA_INDEX + 45 .. 47 (convert_bitmaps.py CHIEF_BOT_ROW0), REEF Blue, KILN Red, QUILL White */
 static ffa_t ff_allies;
 static int ff_allies_ready;
 static ffgo_t ff_gameover;   /* the all-dead screen's choice (firefight_gameover.h) */
@@ -3965,7 +3966,7 @@ static void shadow_model_flags(model_t *m, const char *name) {
  * anim_melee_find at each swing; NULL: no row (a map that does not port the AI melee clips), the swing is gameplay.c's timer alone. */
 typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; uint8_t *damage_blob; anim_damage_t damage; int has_damage; uint8_t *fire_blob; uint32_t fire_size; uint8_t *melee_blob; uint32_t melee_size; } graph_t;
 #define MAX_GRAPHS 48   /* a10 + machine graphs + one first person graph per weapon kind: the largest anims.pak (d40) holds 28 + 5 graphs in all */
-typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held, blob_only, shadow_hero; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; } placement_t;   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; shadow_hero: the editor's Hero shadow (cinematic OP_HERO, 0 rules / 1 force on / 2 force off), blob_only: the first person Chief's shadow stand-in (player_shadow_enqueue: hidden, never drawn, a round blob and no FAIRY cone), cine_held: a cutscene weapon in a non-hero's hand, drawn as the gameplay held-weapon card (cine_held_card_test, draw_models); an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
+typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held, blob_only, shadow_hero, bot; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; } placement_t;   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; bot: FIREFIGHT's Chief bot slot 1..3 (0 none; firefight_bot_bodies), whose change colour is its armour copy row (FF_BOT_CC_ROW0 + bot - 1), shadow_hero: the editor's Hero shadow (cinematic OP_HERO, 0 rules / 1 force on / 2 force off), blob_only: the first person Chief's shadow stand-in (player_shadow_enqueue: hidden, never drawn, a round blob and no FAIRY cone), cine_held: a cutscene weapon in a non-hero's hand, drawn as the gameplay held-weapon card (cine_held_card_test, draw_models); an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
 /* placement_t.lod: the dce-map-editor per-instance LOD choice (0 auto: the character LOD rule; 1 high: never lowered by it; 2 low). */
 enum { PLACEMENT_LOD_AUTO, PLACEMENT_LOD_HIGH, PLACEMENT_LOD_LOW };
 static inline int placement_lod(const placement_t *pl) { return pl->lod <= PLACEMENT_LOD_LOW ? pl->lod : PLACEMENT_LOD_AUTO; }
@@ -6701,6 +6702,14 @@ static const float *draw_cc;   /* draw_part: the change colour of the part being
 static void cc_colour_prepare(const model_t *m, const placement_t *pl) {
     cc_colour.m = NULL;
     if (!ACTOR_CHANGE_COLOURS || !m || !pl || !m->has_cc) return;
+    if (pl->bot) {   /* a FIREFIGHT Chief bot: its armour map's copy of its colour (step 2), whichever change colour the shader names; the rgb is for a vertex masked shader (none on the Chief) */
+        for (unsigned c = 0; c < WPN_CHANGE_COLORS; c++) {
+            ffa_rgb(pl->bot, cc_colour.rgb[c]);
+            cc_colour.row[c] = (uint8_t)(FF_BOT_CC_ROW0 + pl->bot - 1u);
+        }
+        cc_colour.m = m;
+        return;
+    }
     uint32_t id;
     unsigned variant;
     if (pl->corpse) {
@@ -17755,6 +17764,7 @@ static void firefight_bot_bodies(void) {
         placement_t *p = &placements[placement_count++];
         memset(p, 0, sizeof(*p));
         p->model = (uint16_t)player_body; p->actor = -1; p->device = -1; p->script_name = -1; p->kind = 1; p->scale = 1.0f;
+        p->bot = (uint8_t)(i + 1);   /* its armour colour: cc_colour_prepare picks the copy row of this bot */
         memcpy(p->pos, a->pos, sizeof(p->pos));
         rotation(a->yaw, 0.0f, 0.0f, p->r);
         p->anim.anim = -1;

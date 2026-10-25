@@ -142,10 +142,10 @@ class Step2Copies(unittest.TestCase):
             self.skipTest(f"b30 tags unavailable: {e}")
         import convert_bitmaps as cb
         table = cb.cc_copy_table(m)
-        by_name = {m.tags[k].path.split("\\")[-1]: sorted((r, tuple(round(c, 2) for c in rgb)) for r, rgb, _ in v) for k, v in table.items()}
+        by_name = {m.tags[k].path.split("\\")[-1]: sorted((r, tuple(round(c, 2) for c in rgb)) for r, rgb, *_ in v if len(_) == 1) for k, v in table.items()}
         self.assertEqual([c for _, c in by_name["elite torso"]], [(0.31, 0.3, 0.53), (0.25, 0.08, 0.09)])   # minor blue, major dark red
         self.assertIn((0.84, 0.47, 0.16), [c for _, c in by_name["grunt torso"]])                           # grunt minor orange
-        self.assertTrue(all(r < cb.CC_COPY_ROWS for v in table.values() for r, _, _ in v))
+        self.assertTrue(all(r < cb.CC_COPY_ROWS for v in table.values() for r, *_ in v))
         path = ROOT / "assets_build/b30/weapons.json"
         if path.exists():
             import json

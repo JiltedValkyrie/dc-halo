@@ -308,7 +308,14 @@ def tint_table(m):
 # same tag at data index CC_COPY_DATA_INDEX + r. The runtime picks the actor's row and draws that entry while the VRAM guard allows it (level.c).
 CC_COPY_DATA_INDEX = 0xC0   # src/level.c CC_COPY_DATA_INDEX (0x80+ sky composites, 0x90 ripple, 0xA0 self-illum, 0xB0 hero 512, 0xF0 sheen)
 CC_COPY_ROWS = 0x30          # rows 0..47: data indices 0xC0..0xEF
-CC_COPIES = {}               # base bitmap tag index -> [(palette row, rgb 0..1, multipurpose tag)]
+CC_COPIES = {}               # base bitmap tag index -> [(palette row, rgb 0..1, multipurpose tag[, True])]
+# FIREFIGHT's Chief bots (docs/plans/FIREFIGHT.md "Allies"; Halo: DCE DEPARTURE, not OpenCE): the Chief's armour base map, UNTINTED, tinted once more per bot colour with the same
+# gain and saturation as the player's own olive bake (apply_tint), as copies at the high rows of the copy range (level.c FF_BOT_CC_ROW0 = 45: REEF Blue, KILN Red, QUILL White; the
+# weapons.bin palette rows stay below). Only the maps FIREFIGHT hosts carry them (b30, d40 and ffmaw, which is a copy of d40's files, d20 for the all-weapons build): ~7.5 KB of VRAM each,
+# read only when a bot is drawn and the VRAM guard allows copies at all.
+CHIEF_BOT_ROW0 = 45
+CHIEF_BOT_COLOURS = ((0.30, 0.45, 0.90), (0.75, 0.18, 0.15), (0.90, 0.90, 0.90))   # Blue, Red, White (src/firefight_allies.h ffa_argb)
+CHIEF_BOT_MAPS = ("b30", "d40", "d20")
 
 
 def hsv_midpoint(lower, upper):
@@ -365,6 +372,15 @@ def cc_copy_table(m):
                 row = (r, hsv_midpoint(bounds[:3], bounds[3:]), mask)
                 if row not in out.setdefault(base, []):
                     out[base].append(row)
+    if MAP_ID in CHIEF_BOT_MAPS:   # the Chief bots' colours
+        used = max((row[0] for rows in out.values() for row in rows), default=-1)
+        if used >= CHIEF_BOT_ROW0:
+            raise ValueError(f"the weapons.bin palette reaches row {used}: the Chief bots' copy rows start at {CHIEF_BOT_ROW0}")
+        for base, (mask, _) in tint_table(m).items():
+            if "\\fp\\" in m.tags[base].path:   # the first person hands are never a bot's
+                continue
+            for k, colour in enumerate(CHIEF_BOT_COLOURS):
+                out.setdefault(base, []).append((CHIEF_BOT_ROW0 + k, colour, mask, True))
     return out
 
 
@@ -847,10 +863,13 @@ def convert_tag(m, tag, cc=None):
             img = dilate_lightmap(img)   # every page: the per-pixel lightmap layer must not sample the padding (convert_bsp LIGHTMAP_LAYER)
         if bi == 0 and USE_IMPORT and cat not in ("env", "bump"):
             img = apply_texture_override(tag, img)
-        if bi == 0 and tag.index in TINT:
-            img = apply_tint(m, img, TINT[tag.index])
-        if bi == 0 and cc is not None:
-            img = apply_cc_copy(m, img.convert("RGBA"), cc[0], cc[1])
+        if bi == 0 and cc is not None and len(cc) == 3:   # a Chief bot's armour: the UNTINTED map tinted with the bot's colour, as the player's own bake is (not the olive map times a colour)
+            img = apply_tint(m, img.convert("RGBA"), (cc[1], cc[0]))
+        else:
+            if bi == 0 and tag.index in TINT:
+                img = apply_tint(m, img, TINT[tag.index])
+            if bi == 0 and cc is not None:
+                img = apply_cc_copy(m, img.convert("RGBA"), cc[0], cc[1])
         if bi == 0 and tag.index in ALPHA_FROM_BUMP:
             img = apply_bump_alpha(m, img, ALPHA_FROM_BUMP[tag.index])
         if bi == 0 and tag.path.lower() in CORTANA_SCALED:
@@ -1185,8 +1204,8 @@ def main(argv):
                 rows.append((t.index, HERO512_DATA_INDEX, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
                 blobs += blob
                 info["hero512"] = {"data index": HERO512_DATA_INDEX, "side": side, "bytes": len(blob)}
-        for row, colour, mask in CC_COPIES.get(t.index, []):   # change colours, step 2: one tinted copy per palette row
-            _, ents = convert_tag(m, t, (colour, mask))
+        for row, colour, mask, *chief in CC_COPIES.get(t.index, []):   # change colours, step 2: one tinted copy per palette row (chief: a Chief bot's colour)
+            _, ents = convert_tag(m, t, (colour, mask, True) if chief else (colour, mask))
             if ents and ents[0] is not None:
                 _, ow, oh, side, height, fmt, flags, mips, blob, _ = ents[0]
                 while len(blobs) % 32:
