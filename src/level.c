@@ -129,6 +129,7 @@
 #include "firefight_allies_drive.h"   /* FIREFIGHT allies: the Chief bots, the downed state and the revive circle (docs: D:/tmp/patches/d2_allies_plan.md) */
 #include "outpost_armour.h"   /* the player's earned armour: the body by tier (OUTPOST 3.7) */
 #include "outpost_roster_data.h"   /* OUTPOST O3: a slot's skill, weapon and driving come from its roster row */
+#include "outpost_base.h"          /* OUTPOST O9: the base's facilities (ARMOURY loadout, MED BAY) */
 _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)WPN_RIFLE && (int)FFS_W_PLASMA_RIFLE == (int)WPN_PLASMA_RIFLE && (int)FFS_W_SNIPER == (int)WPN_SNIPER && (int)FFS_W_SHOTGUN == (int)WPN_SHOTGUN && (int)FFS_W_ROCKET == (int)WPN_ROCKET && (int)FFS_WEAPONS == (int)WPN_TYPES,
                "firefight_allies_skills.h weapon kinds follow weapon.h");
 #include "outpost_bodies.h"   /* the bots' bodies (REEF, KILN, QUILL) and the stable seed of a callsign (OUTPOST 8.1) */
@@ -865,6 +866,8 @@ static struct { uint32_t model_tag[FFA_BOTS], variant_tag[FFA_BOTS]; uint8_t ok[
 static ffs_bot_t ff_bot_skill[FFA_BOTS];   /* OUTPOST O3: each slot's skill (firefight_resolve_bots; all zero without OUTPOST_RELEASE) */
 static ffs_refill_t ff_refill[FFA_BOTS];   /* O3 ENGINEER: the idle clock, one refill a wave */
 static uint8_t ff_base_medbay;             /* O9: the MED BAY level of this run (outpost_base.h), 0 none */
+static uint8_t ff_base[OBA_FACILITIES];    /* O9: the base's levels for the next run (level_outpost_base; all 0 = today's FIREFIGHT) */
+static uint8_t ff_armoury_pick;            /* O9: the ARMOURY's second weapon pick (obase_armoury_picks index) */
 static uint8_t ff_bot_affinity[FFA_BOTS];  /* O7: each slot's affinity tier 0..4 (outpost_affinity.h oaf_tier) for the capped perks; 0 until the HALOPOST save fills it */
 static int firefight_route(void *user, const float from[3], const float to[3], float out[][3], int max);   /* 69 ARENA A2: the way over a BSP arena's portals (the bots' ffa_route_fn; below, with the AI's navigation glue) */
 static inline int ff_is_bot_id(uint32_t id) { return id >= FF_BOT_ROW0 && id < FF_SPAWN_ROWS; }
@@ -23701,6 +23704,18 @@ void level_credits(const video_t *video, int music_volume) {
 
 /* OUTPOST (src/outpost_intro.h, outpost_reader.h; Halo: DCE DEPARTURE, not OpenCE): the opening after the player's Spartan is made, and the reader for the diaries and mission reports. The credits' own
  * setup (a copy of level_credits); the music is the DISCOGRAPHY player's stream, so the caller keeps audio alive (main.c). */
+/* OUTPOST O9: the base's levels (HALOPOST base[], d2's outpost_save.h) and the ARMOURY pick for the next FIREFIGHT run; d2 calls it before level_firefight.
+ * Without OUTPOST_RELEASE the levels stay 0: today's FIREFIGHT. */
+void level_outpost_base(const uint8_t levels[6], unsigned armoury_pick) {
+    _Static_assert(OBA_FACILITIES == 6, "level.h level_outpost_base takes the six HALOPOST base bytes");
+    memset(ff_base, 0, sizeof(ff_base));
+    ff_armoury_pick = 0;
+    if (!OUTPOST_RELEASE || !levels) return;
+    for (unsigned f = 0; f < OBA_FACILITIES; f++) ff_base[f] = (uint8_t)obase_level(levels, f);
+    ff_armoury_pick = (uint8_t)(armoury_pick < obase_armoury_picks(ff_base[OBA_ARMOURY], NULL) ? armoury_pick : 0u);
+    printf("OUTPOST base: ARMOURY %u (pick %u) BARRACKS %u MOTOR POOL %u MED BAY %u COMMS %u RANGE %u\n", ff_base[0], ff_armoury_pick, ff_base[1], ff_base[2], ff_base[3], ff_base[4], ff_base[5]);
+}
+
 void level_outpost_intro(const video_t *video, int music_volume, const char tag[4], int female) {
     wide_forced_off=1;   /* the scene runs at 640x480 */
     level_pvr_start(video);
@@ -26177,6 +26192,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         memset(&start, 0, sizeof(start));   /* the floor is z 0, the player stands at the centre facing +x */
         if (bsp_arena) { memcpy(start.pos, bsp_arena->starts[0], sizeof(start.pos)); start.yaw = bsp_arena->starts[0][3]; }
         if (campaign_synth(&campaign, &start, FF_SPAWN_ROWS) < 0) { snprintf(campaign_error, sizeof(campaign_error), "%s", campaign.error); break; }
+        ff_base_medbay = (uint8_t)obase_medbay(ff_base);   /* O9: before the bots' skills (firefight_resolve_bots) and the allies' start read it */
         firefight_resolve_bots();
         for (uint32_t row = 0; row < FF_SPAWN_ROWS; row++) {   /* every roster unit is in some row, so load_models makes its model (and its gun) resident: the waves retarget the rows */
             const unsigned r = row % ff_ros.count;
@@ -26191,12 +26207,16 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         if (campaign_begin_state(1) < 0) { campaign_fail("FIREFIGHT start state failed (actor tables)"); break; }
         campaign_valid = 1;
         weapon_init(&weapon);   /* the loadout: the pistol and the assault rifle, both full to the tag's maximum (pistol 12 + 108, rifle 60 + 540), two frag grenades; the rest is on the floor */
+        const oba_loadout_t kit = obase_loadout(ff_base, ff_armoury_pick);   /* O9 ARMOURY: level 0 is exactly the line above; 1 one grenade more; 2 and 3 another second weapon */
         weapon.kind = WPN_PISTOL;
         weapon_add_ammo(&weapon, WPN_PISTOL, (unsigned)weapon_def(WPN_PISTOL)->rounds_total_maximum);
-        weapon_give(&weapon, WPN_RIFLE, (unsigned)weapon_def(WPN_RIFLE)->rounds_total_maximum);   /* the host's data decides whether the rifle exists: weapon_give refuses a kind it has no data for */
+        if (!weapon_give(&weapon, kit.weapon[1], (unsigned)weapon_def(kit.weapon[1])->rounds_total_maximum) && kit.weapon[1] != WPN_RIFLE) {   /* the host's data decides whether the weapon exists: weapon_give refuses a kind it has no data for */
+            printf("OUTPOST ARMOURY: weapon %u is not on this host, the assault rifle instead\n", (unsigned)kit.weapon[1]);
+            weapon_give(&weapon, WPN_RIFLE, (unsigned)weapon_def(WPN_RIFLE)->rounds_total_maximum);
+        }
         campaign_armed = 1;
-        gameplay.player.grenades = 2;
-        gameplay.player.plasma_grenades = 0;
+        gameplay.player.grenades = kit.frags;
+        gameplay.player.plasma_grenades = kit.plasmas;
         loading_bsp = 0;
         memset(&ff_world, 0, sizeof(ff_world));
         ff_world.arena = &ff_arenas[arena];   /* before level_view: the ring rows and the first props read it */
