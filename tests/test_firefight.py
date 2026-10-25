@@ -115,11 +115,11 @@ class FirefightPins(unittest.TestCase):
 
     def test_waves_docs_agree_with_the_numbers(self):
         waves = read("src/firefight_waves.h")
-        for needle in ("#define FF_PRE_WAVE_S 30.0f", "#define FF_LIVE_CAP 12", "#define FF_WAVE_MAX_S 40.0f", "#define FF_CLEAR_LIVE 3", "#define FF_BREAK_S 4.0f", "6u + 3u *",
+        for needle in ("#define FF_PRE_WAVE_S 30.0f", "#define FF_LIVE_CAP 12", "#define FF_WAVE_MAX_S 150.0f", "#define FF_CLEAR_LIVE 0", "#define FF_BREAK_S 12.0f", "2u + 2u *",
                        "#define FF_STYLE_HEADSHOT 3u", "#define FF_STYLE_NO_DAMAGE 10u", "0.14f"):
             self.assertIn(needle, waves, needle)
         readme = read("README.md")
-        for needle in ("**30 seconds**", "**6 + 3w**", "**12 alive at once**", "**40 seconds**", "**3 or fewer**", "x 0.14", "= 176"):
+        for needle in ("**30 seconds**", "**2 + 2w**", "**12 alive at once**", "**ends when all its enemies are dead**", "**12 seconds**", "**40 %**", "x 0.14", "= 176"):
             self.assertIn(needle, readme, needle)
 
     def test_record_wiring(self):

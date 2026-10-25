@@ -53,8 +53,8 @@ int main(void) {
     CHECK(d.clock > 4.99f && d.clock < 5.01f && d.pre_left > 24.99f && d.pre_left < 25.01f);
     for (int f = 0; f < 60 * 30; f++) made += ff_dir_step(&d, 1.0f / 60.0f, 0, where, orders, FF_MAYHEM_LIVE_CAP, &events);
     CHECK(d.state == FF_DIR_WAVE && d.wave == 1 && made > 0);   /* wave 1 came and made units while the overlay stayed open */
-    CHECK(ffo_next_wave_s(1, 0, 0, 12.5f, 0, 0, FF_WAVE_MAX_S) == 12.5f && ffo_next_wave_s(0, 0, 1, 0, 0, 30.0f, FF_WAVE_MAX_S) == 10.0f);
-    CHECK(ffo_next_wave_s(0, 1, 0, 0, 3.0f, 0, FF_WAVE_MAX_S) == 3.0f && ffo_next_wave_s(0, 0, 1, 0, 0, 45.0f, FF_WAVE_MAX_S) == 0.0f && ffo_next_wave_s(0, 0, 0, 0, 0, 0, FF_WAVE_MAX_S) < 0.0f);
+    CHECK(ffo_next_wave_s(1, 0, 0, 12.5f, 0, 0, 40.0f) == 12.5f && ffo_next_wave_s(0, 0, 1, 0, 0, 30.0f, 40.0f) == 10.0f);
+    CHECK(ffo_next_wave_s(0, 1, 0, 0, 3.0f, 0, 40.0f) == 3.0f && ffo_next_wave_s(0, 0, 1, 0, 0, 45.0f, 40.0f) == 0.0f && ffo_next_wave_s(0, 0, 0, 0, 0, 0, 40.0f) < 0.0f);
     printf(failures ? "firefight_overlay_test: %d FAILED\n" : "firefight_overlay_test: ok\n", failures);
     return failures != 0;
 }

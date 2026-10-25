@@ -12,8 +12,26 @@ typedef struct { float born, die; } unit_t;
 
 int main(void) {
     /* the numbers of a wave */
-    CHECK(ff_wave_units(1) == 9 && ff_wave_units(10) == 36 && ff_wave_units(14) == 48);
-    CHECK(ff_wave_interval(1) == 2.75f && ff_wave_interval(9) == 0.8f && ff_wave_interval(20) == 0.8f);
+    CHECK(ff_wave_units(1) == 4 && ff_wave_units(2) == 6 && ff_wave_units(10) == 22 && ff_wave_units(14) == 30);   /* WAVES (playtest 2026-10-25): a fixed, smaller count */
+    CHECK(fabsf(ff_wave_interval(1) - 3.95f) < 1e-4f && fabsf(ff_wave_interval(10) - 1.25f) < 1e-4f && ff_wave_interval(11) == 1.0f && ff_wave_interval(20) == 1.0f);
+    CHECK(ff_wave_damage_scale(1) == 0.40f && ff_wave_damage_scale(5) == 0.80f && ff_wave_damage_scale(9) == 1.0f && ff_wave_damage_scale(12) == 1.0f && ff_wave_damage_scale(0) == 0.40f);
+    for (int w = 2; w <= 12; w++) CHECK(ff_wave_damage_scale(w) >= ff_wave_damage_scale(w - 1) && ff_wave_units(w) > ff_wave_units(w - 1));   /* a smooth ramp */
+    {   /* a wave ends when its units are all dead, not before: one survivor holds it (until the safety timer) */
+        ff_dir_t d;
+        ff_dir_init(&d, 3u, 5, FF_SPAWN_R, 0);
+        const float player[2] = { 0, 0 };
+        ff_order_t orders[16];
+        unsigned live = 0, events = 0, made = 0, ended = 0;
+        for (int frame = 0; frame < 30 * 120; frame++) {
+            const unsigned n = ff_dir_step(&d, 1.0f / 30.0f, live, player, orders, 16, &events);
+            made += n; live += n;
+            if (d.wave == 1 && made == ff_wave_units(1) && live > 1) live = 1;   /* all made, all but one killed */
+            if (events & FF_EV_WAVE_END) ended++;
+        }
+        CHECK(ended == 0 && d.state == FF_DIR_WAVE && d.wave == 1);   /* 90 s after wave 1 began: the last one alive still holds it */
+        live = 0;
+        CHECK(ff_dir_step(&d, 1.0f / 30.0f, live, player, orders, 16, &events) == 0 && (events & FF_EV_WAVE_END) && d.state == FF_DIR_BREAK && d.break_left == FF_BREAK_S);   /* killed: the rest */
+    }
     CHECK(ff_wave_burst(5) == 1 && ff_wave_burst(6) == 2 && ff_wave_burst(12) == 2);
     for (unsigned roster = 1; roster <= FF_ROSTER_MAX; roster++) {
         unsigned last = 0;
@@ -106,7 +124,7 @@ int main(void) {
         for (int w = 2; w <= 10; w++) CHECK(wave_start[w] - wave_start[w - 1] >= FF_BREAK_S);
         printf("a perfect run: 10 waves, %u units, victory at %.0f s\n", total_made, (double)t);
     }
-    /* a slow player: nobody ever dies, so the waves come every 40 s and the live cap holds */
+    /* a slow player: nobody ever dies, so only the safety timer ends a wave (every FF_WAVE_MAX_S) and the live cap holds */
     {
         ff_dir_t d;
         ff_dir_init(&d, 7u, 17, FF_SPAWN_R, 0);
@@ -115,7 +133,7 @@ int main(void) {
         unsigned live = 0, events, peak = 0;
         float t = 0, start[8] = { 0 };
         int waves = 0;
-        for (int frame = 0; frame < 30 * 330; frame++) {
+        for (int frame = 0; frame < 30 * 500; frame++) {
             const unsigned n = ff_dir_step(&d, 1.0f / 30.0f, live, player, orders, 16, &events);
             live += n;
             t += 1.0f / 30.0f;
@@ -123,7 +141,7 @@ int main(void) {
             if (events & FF_EV_WAVE_START) { waves = d.wave; if (waves < 8) start[waves] = t; }
         }
         CHECK(peak <= FF_LIVE_CAP);
-        CHECK(waves >= 8);   /* 30 s + 40 s each: wave 8 begins at 310 s */
+        CHECK(waves >= 4);   /* nobody dies: only the safety timer ends a wave: 30 s + 150 s each, wave 4 begins at 480 s */
         CHECK(fabsf(start[2] - start[1] - FF_WAVE_MAX_S) < 0.2f && fabsf(start[3] - start[2] - FF_WAVE_MAX_S) < 0.2f);
         printf("a standing player: peak %u alive, wave %d at %.0f s\n", peak, waves, (double)t);
     }
@@ -197,7 +215,7 @@ int main(void) {
             for (int frame = 0; frame < 30 * 30; frame++) { live += ff_dir_step(&d, 1.0f / 30.0f, live, player, orders, FF_MAYHEM_LIVE_CAP + 4, &events); if (live > peak) peak = live; }
             CHECK(peak == (arena_mayhem ? (unsigned)FF_MAYHEM_LIVE_CAP : (unsigned)FF_LIVE_CAP));
         }
-        CHECK(ff_wave_units(10) + FF_MAYHEM_EXTRA_UNITS == 48 && FF_MAYHEM_LIVE_CAP == 16 && FF_MAYHEM_BURST == 3u);
+        CHECK(ff_wave_units(10) + FF_MAYHEM_EXTRA_UNITS == 34 && FF_MAYHEM_LIVE_CAP == 16 && FF_MAYHEM_BURST == 3u);
     }
     /* the cap holds the queue and nothing is lost: a full house makes no unit, then catches up */
     {

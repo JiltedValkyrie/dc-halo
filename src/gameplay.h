@@ -661,6 +661,8 @@ int gameplay_set_actor_variant_tag(gameplay_t *g, int actor, uint32_t variant_ta
  * caller refills them (level.c apply_player_event). Default without a call: the cyborg of weapons.bin (75 / 75), else 100 / 100; (-1, -1)
  * returns to that default (a new map: only the a10 Normal tutorial's script sets 100 / 75, the cyborg is 75 / 75 everywhere else). */
 int gameplay_set_player_max(gameplay_t *g, float body, float shield);
+/* FIREFIGHT (Halo: DCE DEPARTURE): the player takes this share (0.05..1) of the damage an enemy deals; 1, the default, everywhere else (level_firefight puts it back). */
+void gameplay_set_player_damage_scale(float scale);
 /* The scaled maxima the player's damage divides by now (for the HUD, tests): friend rows applied. */
 void gameplay_player_pools(const gameplay_t *g, float *body, float *shield);
 

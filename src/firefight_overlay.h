@@ -62,7 +62,7 @@ static inline int ffo_input(ffo_t *o, unsigned held, int lines, int shown) {
     return FFO_ACT_NONE;
 }
 
-/* The WAVE tab's next-wave clock: seconds to wave 1 before it, the quiet after a wave, or the wave's 40 s cap during one (the next wave may come sooner: 3 or fewer left). -1: none (victory). */
+/* The WAVE tab's next-wave clock: seconds to wave 1 before it, the quiet after a wave, or the wave's safety cap (FF_WAVE_MAX_S) during one (the next wave may come sooner: 3 or fewer left). -1: none (victory). */
 static inline float ffo_next_wave_s(int state_pre, int state_break, int state_wave, float pre_left, float break_left, float wave_t, float wave_max_s) {
     if (state_pre) return pre_left;
     if (state_break) return break_left;

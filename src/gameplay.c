@@ -707,6 +707,8 @@ void gameplay_set_body_test(gameplay_body_test_fn fn) { body_test_fn = fn; }
 void gameplay_set_speed_scale(int slot, float scale) { if (slot >= 0 && slot < GP_MAX_ACTORS) actor_speed_scale[slot] = scale > 0.05f && scale < 8.0f ? scale : 0.0f; }
 static float gravity_scale = 1.0f;
 void gameplay_set_gravity_scale(float scale) { gravity_scale = scale > 0.0f && scale < 16.0f ? scale : 1.0f; }
+static float player_damage_scale = 1.0f;   /* FIREFIGHT's early waves (gameplay_set_player_damage_scale); 1 elsewhere */
+void gameplay_set_player_damage_scale(float scale) { player_damage_scale = scale > 0.05f && scale <= 1.0f ? scale : 1.0f; }
 void gameplay_body_test_stats(unsigned *tested, unsigned *capped) { *tested = body_tests_last; *capped = body_capped_last; }
 #define GP_BODY_RAY_BACK 0.25f
 static int body_test(const gameplay_t *g, int slot, const gameplay_actor_t *a, const wpn_body_t *bt, const dmg_t *d, const gameplay_world_t *world) {
@@ -763,6 +765,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
     int enemy_attack = d->attacker_faction != GP_NEUTRAL && enemy_of_player(g, d->attacker_faction);
     float enemy_damage = 1.0f;
     if (enemy_attack) { enemy_damage = team_row(g, WPN_DIFF_ENEMY_DAMAGE, 1); total *= enemy_damage; }   /* damage.c:1513 */
+    if (body < 0 && enemy_attack) total *= player_damage_scale;   /* FIREFIGHT's early waves: the player takes less (Halo: DCE DEPARTURE; 1 in the campaign) */
     if (!(total > 0.0f)) return;
     /* Phase 7: damage wakes a dormant actor this tick. Dreamcast stand-in: OpenCE wakes it through the stimulus of the player's shooting
      * (actors.c:3501-3507, actors_handle_unit_effect: a player prop heard shooting) and through the damage's own stimuli; the port has neither. */

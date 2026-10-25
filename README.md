@@ -280,13 +280,13 @@ progress the row is not listed. This build has the arena, the waves and the high
   (Red), **4** adds QUILL (White); **1** is you alone. A bot follows you (about 6 wu), shoots what it sees with its own gun and cannot hurt you. When you die with a bot alive you are **DOWN for 30 seconds**
   (the countdown shows, the waves go on) and a bot comes to **revive** you: it crouches inside the glowing ring on the ground around you for 5 seconds, and you get up with half your health and shield and
   2 seconds of invulnerability. If the 30 seconds run out, or every bot is down or dead, the run ends as usual. You can revive a downed bot the same way: crouch inside its ring for 5 seconds.
-- **Waves**: **30 seconds** after the start wave 1 comes (the clock is on the screen), then 10 waves. Wave *w* makes **6 + 3w**
-  enemies (9 in wave 1, 36 in wave 10), one every **2.75 s** at first and one every **0.8 s** from wave 9 (two at a time from
-  wave 6), never more than **12 alive at once**. The next wave comes when this one has made all its enemies and **3 or fewer**
-  live, or **40 seconds** after it began, whichever is first (so a slow player is overrun); 4 seconds of quiet follow a wave
-  with nobody left. The enemies are the campaign's own units, mixed per wave: waves 1-2 are grunts (or infection forms and unarmed Flood) with plasma pistols and pistols, jackals and minor elites from wave 3, heavier elites from
+- **Waves**: **30 seconds** after the start wave 1 comes (the clock is on the screen), then 10 waves. Wave *w* makes **2 + 2w**
+  enemies and no more (4 in wave 1, 6, 8 ... 22 in wave 10), one every **3.95 s** in wave 1 down to one every **1.25 s** in wave 10 (two at a time from
+  wave 6), never more than **12 alive at once**. A wave **ends when all its enemies are dead**: **12 seconds** of rest follow, with the ring of weapons,
+  ammo, grenades and health put out again (RESUPPLY), then the next wave. (A wave not cleared in 150 seconds lets the next one in, so a stuck enemy cannot stop the run.)
+  You take less damage early: **40 %** of it in wave 1, 50, 60, 70, 80, 85, 90, 95 %, the full damage from wave 9. In waves 1 and 2 the enemies have to find you; from wave 3 they come straight at you. The enemies are the campaign's own units, mixed per wave: waves 1-2 are grunts (or infection forms and unarmed Flood) with plasma pistols and pistols, jackals and minor elites from wave 3, heavier elites from
   5, stealth elites from 6, hunters (at most 2, never the first of a wave) from 7, the commander at 10; assault rifles and plasma rifles from wave 3, needlers from 5, shotguns, rocket launchers and fuel rods from 6.
-  A wave's threat grows with it (14 points in wave 1, 68 in wave 10; a grunt costs 1, a hunter 8), the count stays 6 + 3w. A unit may carry a lighter weapon than its kind usually does (it fires at that weapon's
+  A wave's threat grows with it (14 points in wave 1, 68 in wave 10; a grunt costs 1, a hunter 8), the count stays 2 + 2w. A unit may carry a lighter weapon than its kind usually does (it fires at that weapon's
   rate). What they carry drops
   for you (at most **8** drops lie on the ground; the oldest goes). Flood: infection forms, combat forms with the guns the
   campaign gives them (pistol, plasma pistol, assault rifle, needler, plasma rifle, shotgun, rocket launcher), carriers.
