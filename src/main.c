@@ -306,8 +306,9 @@ int main(int argc, char **argv) {
                 if(level_save_for_quit()) action=4;
                 else { menu_save_failed(&menu,level_save_message());menu.previous=~0u;menu.direction=0;continue; }
             }
+            const int keep_audio = action==6 || (action==7 && menu.debug_info && menu.god_mode);   /* the viewer, and the OUTPOST opening preview (below), play on the title music's stream */
             scene_shutdown();
-            if(action!=6) audio_shutdown();   /* DREAMCAST MAGIC keeps the title music looping through its loads (level_gallery feeds it) */
+            if(!keep_audio) audio_shutdown();   /* DREAMCAST MAGIC keeps the title music looping through its loads (level_gallery feeds it) */
             title_buffers_shutdown();
             level_set_debug_info(menu.debug_info);
             if(action==6) {   /* DREAMCAST MAGIC (src/gallery.h): its own mode, back to the main menu; no save, no setting changes */
@@ -323,7 +324,8 @@ int main(int argc, char **argv) {
                 }
                 menu.page=PAGE_FIREFIGHT;   /* after the CARNAGE REPORT (or a pause menu QUIT): the FIREFIGHT page, as the lead asked */
             } else if(action==7) {   /* CREDITS (src/credits.h): the roll with its music at the music setting, then the main menu */
-                level_credits(&menu.video,menu.music_enabled?menu.music_volume*255/10:0);
+                if(keep_audio) level_outpost_intro(&menu.video,menu.music_enabled?menu.music_volume*255/10:0,"DBG",menu.debug_info==2);   /* DEBUG INFO on and god mode on: the OUTPOST opening instead (no creation screen exists yet; male, VERBOSE: female) */
+                else level_credits(&menu.video,menu.music_enabled?menu.music_volume*255/10:0);
                 menu.page=PAGE_MAIN;
             } else {
             level_set_god_mode(menu.god_mode);
@@ -348,7 +350,7 @@ int main(int argc, char **argv) {
                 printf("Title UI texture unavailable after campaign\n");
                 return 1;
             }
-            if(action!=6) audio_init();   /* ... and it was never stopped */
+            if(!keep_audio) audio_init();   /* ... and it was never stopped */
             else if(!audio_music_ready()) { audio_shutdown(); audio_init(); }   /* unless the stream died in the viewer (a read error): start it again */
         }
     }

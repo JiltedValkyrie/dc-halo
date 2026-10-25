@@ -15,6 +15,7 @@
 #include "firefight_report.h"   /* the CARNAGE REPORT: counters and the end of run screen */
 #include "firefight_overlay.h"  /* FIREFIGHT's pause overlay: START opens it over the running game */
 #include "firefight_tp.h"       /* FIREFIGHT's third person: the camera spring, the aim through the reticle, the legs */
+#include "outpost_intro.h"   /* the OUTPOST opening and its reader (level_outpost_intro) */
 #include "firefight_chat.h"     /* ... its CHAT LOG tab (83's chat lines) */
 #include "firefight_allies.h"   /* ... its WAVE tab (the bots and their states) */
 #include "vmu_bio.h"
@@ -21700,6 +21701,28 @@ void level_credits(const video_t *video, int music_volume) {
     credits_roll(credits_music_path(),music_volume);
     hud_shutdown();
     menu_pvr_start();
+}
+
+/* OUTPOST (src/outpost_intro.h, outpost_reader.h; Halo: DCE DEPARTURE, not OpenCE): the opening after the player's Spartan is made, and the reader for the diaries and mission reports. The credits' own
+ * setup (a copy of level_credits); the music is the DISCOGRAPHY player's stream, so the caller keeps audio alive (main.c). */
+void level_outpost_intro(const video_t *video, int music_volume, const char tag[4], int female) {
+    wide_forced_off=1;   /* the scene runs at 640x480 */
+    level_pvr_start(video);
+    video_setup(video);
+    hud_init();
+    outpost_intro_play(tag, female, music_volume);
+    hud_shutdown();
+    menu_pvr_start();
+}
+int level_outpost_reader(const video_t *video, unsigned doc, const char tag[4], int female) {
+    wide_forced_off=1;
+    level_pvr_start(video);
+    video_setup(video);
+    hud_init();
+    const int finished = outpost_reader_play(doc, tag, female);
+    hud_shutdown();
+    menu_pvr_start();
+    return finished;
 }
 
 int level_campaign_active(void) { return campaign_valid; }
