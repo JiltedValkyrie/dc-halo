@@ -86,6 +86,25 @@ typedef struct {
     float bearing;              /* radians from straight ahead, positive to the right */
 } fhit_arrow_t;
 
+/* The arrow at the screen edge that points at a world point, from the render camera (position, right and forward axes): the bearing and the place on the ellipse. 0 when the point is straight
+ * above or below the camera (no horizontal direction). alpha is set to 1. */
+static inline int fhit_edge_arrow(const float cam[3], const float right[3], const float fwd[3], const float pos[3], fhit_arrow_t *a) {
+    const shz_vec3_t d = shz_vec3_init(pos[0] - cam[0], pos[1] - cam[1], pos[2] - cam[2]);
+    const float r = shz_vec3_dot(d, shz_vec3_init(right[0], right[1], right[2]));
+    const float f = shz_vec3_dot(d, shz_vec3_init(fwd[0], fwd[1], fwd[2]));
+    if (r * r + f * f < 1e-6f) return 0;
+    const float bearing = shz_atan2f(r, f);
+    const shz_sincos_t sc = shz_sincosf(bearing);
+    a->bearing = bearing;
+    a->x = 320.0f + sc.sin * FHIT_RX;
+    a->y = 240.0f - sc.cos * FHIT_RY;
+    const float ox = a->x - 320.0f, oy = a->y - 240.0f;   /* outward from the screen centre */
+    const float inv = shz_inv_sqrtf(ox * ox + oy * oy);
+    a->dx = ox * inv; a->dy = oy * inv;
+    a->alpha = 1.0f;
+    return 1;
+}
+
 /* The arrows to draw this frame from the render camera (position, right and forward axes). Returns how many. A source straight above or below the camera (no horizontal part) is skipped. */
 static inline int fhit_arrows(const fhit_t *h, const float cam[3], const float right[3], const float fwd[3], fhit_arrow_t out[FHIT_MAX]) {
     int n = 0;
@@ -94,20 +113,10 @@ static inline int fhit_arrows(const fhit_t *h, const float cam[3], const float r
         if (!s->used) continue;
         const float alpha = fhit_alpha(s->age);
         if (alpha <= 0.0f) continue;
-        const shz_vec3_t d = shz_vec3_init(s->pos[0] - cam[0], s->pos[1] - cam[1], s->pos[2] - cam[2]);
-        const float r = shz_vec3_dot(d, shz_vec3_init(right[0], right[1], right[2]));
-        const float f = shz_vec3_dot(d, shz_vec3_init(fwd[0], fwd[1], fwd[2]));
-        if (r * r + f * f < 1e-6f) continue;
-        const float bearing = shz_atan2f(r, f);
-        const shz_sincos_t sc = shz_sincosf(bearing);
-        fhit_arrow_t *a = &out[n++];
-        a->bearing = bearing;
-        a->x = 320.0f + sc.sin * FHIT_RX;
-        a->y = 240.0f - sc.cos * FHIT_RY;
-        float ox = a->x - 320.0f, oy = a->y - 240.0f;   /* outward from the screen centre */
-        const float inv = shz_inv_sqrtf(ox * ox + oy * oy);
-        a->dx = ox * inv; a->dy = oy * inv;
+        fhit_arrow_t *a = &out[n];
+        if (!fhit_edge_arrow(cam, right, fwd, s->pos, a)) continue;
         a->alpha = alpha;
+        n++;
     }
     return n;
 }
