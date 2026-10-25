@@ -689,6 +689,10 @@ static int gallery_on;
  * cluster that carries the host map's sky (load_assets_firefight), load_models takes its placements (the weapon ring) from firefight_ring_rows, and the world
  * the player and the actors touch is ff_world through collision.c's extra hook (firefight_extra_trace). */
 static int firefight_mode;
+/* FIREFIGHT's FRAME RATE row (HALOFIRE flags, FFR_FLAG_FPS30 clear = 60; Halo: DCE DEPARTURE, not OpenCE: the Xbox game is 30 fps). ff_fps60: this run is on
+ * video_firefight_profile (every QUALITY knob PERFORMANCE, UNCAPPED pacing). ff_profile_held: pause_menu->video holds that profile, not the saved set, so the
+ * pause resume must not save it to HALOCFG (level_firefight puts the saved set back and decides the dirty flag on the way out). */
+static int ff_fps60, ff_profile_held;
 #define FIREFIGHT_THIRD_PERSON 1   /* 0: the first person view of piece A and B */
 #define FF_CAM_BACK 1.5f           /* wu behind the eye ... */
 #define FF_CAM_UP 0.30f            /* ... and above it */
@@ -14220,6 +14224,12 @@ static void firefight_hud(void) {
         snprintf(line, sizeof(line), "ENEMIES %u    SCORE %d    KILLS %u", left, now_score, ff.kills);
         hud_small_text(320.0f - 4.0f * (float)strlen(line), 66.0f, line, 0xffc8dcea);
     }
+    if (show_stats && frame_profile.valid) {   /* DEBUG INFO: what a frame costs in this wave (FRAME RATE 60 is a cap, not a promise): the mode, fps, the mean frame and its busy part, the worst, live / cap, triangles */
+        const double busy = frame_profile.frame_ms - frame_profile.mean[FP_WAIT];
+        snprintf(line, sizeof(line), "FF %s  %.0f fps  %.1f ms  busy %.1f  worst %lu  alive %u/%u  tris %lu", ff_fps60 ? "60" : "30", (double)fps_shown,
+                 frame_profile.frame_ms, busy, (unsigned long)prof_worst_ms, ff.live, ff_dir_live_cap(d), (unsigned long)last_frame_tris);
+        hud_small_text(320.0f - 4.0f * (float)strlen(line), 80.0f, line, 0xffffe8a0);
+    }
     if (ff.banner[0] && ff.banner_age < 3.5f) ff_center(96.0f, ff.banner, 0.7f, ff_fade(0xffd796, 3.5f - ff.banner_age));
     for (int i = 0; i < FF_CALL_MAX; i++) {
         if (!ff.call[i].text[0] || ff.call[i].age > 1.6f) continue;
@@ -14809,7 +14819,7 @@ static int resident_pause(void) {
         free(bump_basis); bump_basis=NULL;
         free(detail_pool); free(detail_pool_slot); free(detail_pool_stamp); detail_pool=NULL; detail_pool_slot=NULL; detail_pool_stamp=NULL; detail_pool_used=0;
     }
-    if(pause_menu->dirty) {
+    if(pause_menu->dirty && !ff_profile_held) {   /* FIREFIGHT 60: the video set is the run's profile, never saved (level_firefight restores and keeps the flag) */
         settings_save(pause_menu);pause_menu->dirty=0;
     }
     dialogue_set_volumes(255,pause_menu->music_enabled?pause_menu->music_volume*255/10:0);
@@ -22408,7 +22418,28 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     if (arena < 0 || arena >= FF_ARENAS) arena = FF_ARENA_PURGATORY;
     const int host = firefight_host(side);
     if (host < 0) { printf("FIREFIGHT: no host map for %s on this disc\n", ff_side_names[side]); return -1; }
-    printf("FIREFIGHT enter: %s in %s on %s, %lu KB RAM free, %lu KB VRAM free\n", ff_side_names[side], ff_arenas[arena].name, map_info((unsigned)host)->id, (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
+    ff_fps60 = !(record && (record->flags & FFR_FLAG_FPS30));
+    printf("FIREFIGHT enter: %s in %s on %s, FRAME RATE %s, %lu KB RAM free, %lu KB VRAM free\n", ff_side_names[side], ff_arenas[arena].name, map_info((unsigned)host)->id, ff_fps60 ? "60 (PERFORMANCE)" : "30 (saved video)",
+           (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
+    /* FRAME RATE 60: the run's video set is video_firefight_profile (menu.c), in memory only. pause_menu is main.c's menu: its video is what the pause VIDEO page
+     * edits and the resume applies, so it holds the profile for the run; on the way out the saved set comes back, the profile's edits are dropped, and the dirty
+     * flag is as it was unless a setting outside the video set changed (main.c then saves HALOCFG on the main menu, with the saved video). */
+    video_t ff_video = { 0 }, ff_video_saved = { 0 };
+    uint8_t ff_cfg_before[SETTINGS_SIZE];
+    int ff_dirty_before = 0;
+    const video_t *run_video = video;
+    if (ff_fps60 && video) {
+        video_firefight_profile(video, 1, &ff_video);
+        run_video = &ff_video;
+        if (pause_menu) {
+            settings_pack(pause_menu, ff_cfg_before);
+            ff_dirty_before = pause_menu->dirty;
+            ff_video_saved = pause_menu->video;
+            pause_menu->video = ff_video;
+            run_video = &pause_menu->video;
+            ff_profile_held = 1;
+        }
+    }
     const unsigned entry_map = map_current();
     campaign_error[0] = 0;
     loading_error = 0;
@@ -22467,7 +22498,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         campaign_music_volume = 255;
         ff_music_cur = CAMPAIGN_NONE; ff_music_want = UINT32_MAX;
         firefight_music(arena, 1);   /* wave 1's song (the pre-wave plays it too) */
-        const int status = level_view("ff", controls, video, 1);
+        const int status = level_view("ff", controls, run_video, 1);
         firefight_record_run();   /* a quit or a finish (a death recorded itself) */
         if (status == 5) continue;   /* the player died */
         result = status == 6 || status == 1 ? 0 : -1;
@@ -22487,6 +22518,14 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     level_set_map(entry_map);   /* the menu's map again; the host's tables go, as a level select drops them */
     asset_tagindex_close();     /* reopened by the next load */
     ff_record_to = NULL;
+    if (ff_profile_held) {   /* FRAME RATE 60: the saved video set again; HALOCFG is not written for the profile */
+        pause_menu->video = ff_video_saved;
+        uint8_t ff_cfg_after[SETTINGS_SIZE];
+        settings_pack(pause_menu, ff_cfg_after);
+        pause_menu->dirty = memcmp(ff_cfg_before, ff_cfg_after, SETTINGS_SIZE) ? 1 : ff_dirty_before;
+        ff_profile_held = 0;
+        video_apply_options(&pause_menu->video);
+    }
     printf("FIREFIGHT leave: result %d, %lu KB RAM free, %lu KB VRAM free\n", result, (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
     return result;
 }

@@ -250,7 +250,8 @@ int main(int argc, char **argv) {
     level_set_pause_menu(&menu,draw_resident_menu);
     settings_load(&menu);   /* saved VMU settings, if any; the intro already honours the widescreen option */
     menu.save_present = level_save_peek((unsigned *)&menu.save_map, (unsigned *)&menu.save_difficulty, &menu.save_won);
-    menu.ff_saved = firefight_vmu_load(&menu.ff_table) == 0;   /* HIGH SCORES: the best ten, if the card has them */
+    menu.ff_saved = firefight_vmu_load(&menu.ff_table) == 0;   /* HIGH SCORES: the best ten, if the card has them; the FRAME RATE choice (flags) with them */
+    uint8_t ff_flags_card = menu.ff_table.flags;   /* the FRAME RATE choice the card holds: a changed choice is written with the table */
     menu.ff_sides = level_firefight_sides();   /* FIREFIGHT's FIGHT row: the sides this disc can host (the host map must be on it) */
     saved_ok = maple_enum_type(0, MAPLE_FUNC_MEMCARD) != NULL;
     bfont_set_encoding(BFONT_CODE_ISO8859_1);
@@ -313,11 +314,11 @@ int main(int argc, char **argv) {
                 level_gallery(&menu.controls,&menu.video,&menu.unlocks);
                 if(menu.unlocks!=unlocks_before) menu.dirty=1;   /* found the Halo 2 Chief: saved to HALOCFG on the main menu, as any setting */
                 menu.page=PAGE_MAIN;
-            } else if(action==9) {   /* FIREFIGHT (src/firefight.h, DEPARTURE not OpenCE): the arena, back to the main menu; no campaign save, no setting changes */
+            } else if(action==9) {   /* FIREFIGHT (src/firefight.h, DEPARTURE not OpenCE): the arena, back to the main menu; no campaign save, no setting changes (FRAME RATE 60's video set is in memory only, level_firefight) */
                 {   /* the record: the table the run may enter, written to HALOFIRE when it changed */
                 ffr_table_t before=menu.ff_table;
                 level_firefight(&menu.controls,&menu.video,menu.music_enabled?menu.music_volume*255/10:0,menu.ff_side,menu.ff_arena,&menu.ff_table);
-                if(memcmp(&before,&menu.ff_table,sizeof(before))) menu.ff_saved=firefight_vmu_save(&menu.ff_table)==0;
+                if(memcmp(&before,&menu.ff_table,sizeof(before)) || menu.ff_table.flags!=ff_flags_card) { menu.ff_saved=firefight_vmu_save(&menu.ff_table)==0; ff_flags_card=menu.ff_table.flags; }
                 }
                 menu.page=PAGE_FIREFIGHT;   /* after the CARNAGE REPORT (or a pause menu QUIT): the FIREFIGHT page, as the lead asked */
             } else if(action==7) {   /* CREDITS (src/credits.h): the roll with its music at the music setting, then the main menu */

@@ -144,6 +144,13 @@ void video_apply_preset(video_t *v, int preset) {
     v->armour_detail = p->armour_detail;
 }
 
+void video_firefight_profile(const video_t *saved, int rate60, video_t *out) {
+    *out = *saved;
+    if (!rate60) return;
+    video_apply_preset(out, VIDEO_PRESET_PERFORMANCE);
+    out->frame_rate = VIDEO_FPS_UNCAPPED;
+}
+
 static void video_defaults(menu_t *m) {
     m->video.widescreen = 0;
     m->video.hud_margin = HUD_MARGIN_DEFAULT;
@@ -571,7 +578,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_SILENT;
     }
     if (m->page == PAGE_FIREFIGHT) {   /* FIGHT: LEFT / RIGHT pick the side among those the disc can host; START (A) begins (B goes back, above) */
-        if (movement & (INPUT_UP|INPUT_DOWN)) { m->ff_row = (m->ff_row + ((movement & INPUT_DOWN) ? 1 : 3)) % 4; return MENU_MOVE; }
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->ff_row = (m->ff_row + ((movement & INPUT_DOWN) ? 1 : MENU_FF_ROWS - 1)) % MENU_FF_ROWS; return MENU_MOVE; }
         if (m->ff_row == 0) {
             if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
                 const int step = (movement & INPUT_RIGHT) ? 1 : MENU_FF_SIDES - 1;
@@ -589,7 +596,11 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             }
             return MENU_SILENT;
         }
-        if (m->ff_row == 3) {   /* HIGH SCORES */
+        if (m->ff_row == MENU_FF_ROW_FPS) {   /* FRAME RATE: 60 / 30, remembered in HALOFIRE (main.c writes it with the table) */
+            if (movement & (INPUT_LEFT|INPUT_RIGHT)) { m->ff_table.flags ^= FFR_FLAG_FPS30; return MENU_MOVE; }
+            return MENU_SILENT;
+        }
+        if (m->ff_row == MENU_FF_ROW_SCORES) {   /* HIGH SCORES */
             if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
             m->page = PAGE_FF_SCORES;
             m->ff_score_row = 0;
