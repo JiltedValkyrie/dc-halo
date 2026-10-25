@@ -50,13 +50,16 @@ typedef struct {
 typedef struct {
     float lt, lu, lw;  /* joint on the light axis and the two side axes */
     float from;        /* extra distance along the light before the column starts */
-    float inner, outer, outer2, top;
+    float t0;          /* lt + from: where the column starts on the light axis. sh4dow_prepare sorts the columns by it */
+    float inner, outer, outer2, inner2, inv_feather, top;
     uint8_t bone;
 } sh4dow_column_t;
 
 typedef struct {
     float dir[3], u[3], w[3];
     float length, hold, dark;
+    float hold_at;     /* hold * length: end fade is exactly 1 before this */
+    float inv_fade;    /* 1 / (length - hold_at) when that span is positive */
     int count;
     sh4dow_column_t column[SH4DOW_COLUMN_MAX];
 } sh4dow_frame_t;
@@ -65,6 +68,9 @@ void sh4dow_params_default(sh4dow_params_t *params);
 
 /* direction points the way the shadow falls (away from the light), in the same space as the joints.
  * It does not need to be normalized. A zero vector stores no columns.
+ * A null frame returns 0. A non-finite length, scale, hold, dark, fade, collar, or direction
+ * stores no columns. length must be > 0. inner_scale must be >= 0 and outer_scale must be
+ * above it. hold is clamped to 0..1, dark to 0..1, and a negative fade_in to 0.
  * A limb flagged HEAD starts at the neck (collar) when a NECK limb is present, otherwise one head
  * radius along the light. Every other limb starts at its joint.
  * Returns the number of columns stored, at most SH4DOW_COLUMN_MAX. */

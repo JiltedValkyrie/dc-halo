@@ -137,6 +137,12 @@ int shadow_volume_in_range(float dist2, int was_inside) {
     return dist2 < r * r;
 }
 
+float shadow_soft_strength(float dist2) {
+    if (!(dist2 < SHADOW_SOFT_END * SHADOW_SOFT_END)) return 0.0f;
+    if (dist2 <= SHADOW_SOFT_FULL * SHADOW_SOFT_FULL) return 1.0f;
+    return 1.0f - shz_smoothstepf_safe(shz_sqrtf(dist2), SHADOW_SOFT_FULL, SHADOW_SOFT_END);
+}
+
 float shadow_range_of(int cls) {
     return cls == SHADOW_CLASS_VEHICLE ? SHADOW_VEHICLE_RANGE : SHADOW_VOLUME_RANGE;
 }

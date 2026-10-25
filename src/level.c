@@ -3864,8 +3864,9 @@ static inline int shadow_in_cutscene(void) { return cinema_mode || cinematic_on 
 #define SOFT_CASTERS 6
 static uint8_t soft_casters;   /* this frame's count: head_ss_prepare counts, render() resets */
 static uint8_t shadow_soft_limbs;   /* menu.h video_shadow_soft of OBJECT SHADOWS */
-static int shadow_soft_hero(const model_t *m, const placement_t *pl) {
-    return shadow_cap && shadow_soft_limbs && shadow_in_cutscene() && !m->cortana && m->character && !pl->corpse && soft_casters < SOFT_CASTERS;
+/* dist2: the camera to the placement's origin squared (the viewer passes 0: no range). Past SHADOW_SOFT_END (shadow.h) a character takes no tubes and no soft slot. */
+static int shadow_soft_hero(const model_t *m, const placement_t *pl, float dist2) {
+    return shadow_cap && shadow_soft_limbs && shadow_in_cutscene() && !m->cortana && m->character && !pl->corpse && soft_casters < SOFT_CASTERS && shadow_soft_strength(dist2) > 0.0f;
 }
 /* A soft caster's floor blob (user 2026-10-21: "the blob beneath should be wider and centred underneath them in soft shadow modes, it looks dumb otherwise"):
  * straight down from the middle of its posed limb spheres (the bind pose box the round shadow centres on is wide across the arms and off the body in a
@@ -6751,12 +6752,14 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
 #define HEAD_SS_DARK 0.65f    /* 0.45 before the boot 2026-10-21 ("a weee bit hard to see"), 0.6 after it, 0.8 in 2a33b5d ("the centres should be darker"), then
                               * "too dark ... somewhere in between": 0.65 */
 #define HEAD_SS_COLLAR 0.8f   /* x the neck sphere radius below the neck's centre: where the head's column starts (user 2026-10-21: "start at the base of the neck
+#define HEAD_SS_HOLD_AT (HEAD_SS_HOLD * HEAD_SS_LENGTH)
+#define HEAD_SS_INV_END (1.0f / (HEAD_SS_LENGTH - HEAD_SS_HOLD_AT))
                               * or collarbone", Keyes had a shadow on his lower jaw the whole time) */
 #define HEAD_SS_TOP 0.1f      /* 0.25 before 2026-10-22 (sharper start); x the limb sphere radius: the column fades in below its start instead of starting hard at its height (a vertex bobbing across
                               * that plane with the animation flickered, user boot 2026-10-21; 0.5 before the "more defined" boot) */
 /* lt, lu, lw: the limb centre along the column axis and across it (the basis dir, u, w of head_ss); from: how far below lt the column starts; r: the sphere's radius */
-typedef struct { float lt, lu, lw, from, r, inner, outer, outer2, top; uint8_t node; } head_ss_limb_t;
-static struct { int on, count; float dir[3], u[3], w[3]; head_ss_limb_t l[HEAD_SS_MAX]; } head_ss;
+typedef struct { float lt, lu, lw, from, t0, r, inner, outer, outer2, inner2, inv_feather, top; uint8_t node; } head_ss_limb_t;   /* t0: lt + from, the order the tubes are sorted by */
+static struct { int on, count; float str, dir[3], u[3], w[3]; head_ss_limb_t l[HEAD_SS_MAX]; } head_ss;   /* str: shadow_soft_strength, the distance fade of this character's darkness */
 static uint32_t prof_soft_us, soft_us_f;   /* VERBOSE: head_ss_part_vertices' cost (the soft limbs) */
 static uint32_t foggy_prep_us, foggy_prep_f, foggy_floor_us, foggy_floor_f;   /* FOGGY tier: prepare the tubes, draw the floor blobs and cones */
 static unsigned foggy_tubes, foggy_chars, foggy_verts, foggy_blobs, foggy_cones;
@@ -6766,12 +6769,13 @@ static void foggy_lap(uint32_t *slot, uint64_t t0) {
 }
 static void dir_to_camera(const float d[3], float out[3]);
 /* light_dir: the room's shadow vector (world) for OBJECT SHADOWS value 3, NULL: straight down. */
-static void head_ss_prepare(const model_t *m, const placement_t *pl, uint32_t placement, const float *light_dir) {
+static void head_ss_prepare(const model_t *m, const placement_t *pl, uint32_t placement, const float *light_dir, float dist2) {
     const uint64_t ft = show_stats == STATS_FOGGY ? timer_us_gettime64() : 0;
     head_ss.on = head_ss.count = 0;
-    if (!draw_ctx.skinned || !m->nodes || !m->node_r || !m->node_c) { foggy_lap(&foggy_prep_us, ft); return; }
+    head_ss.str = shadow_soft_strength(dist2);
+    if (!(head_ss.str > 0.0f) || !draw_ctx.skinned || !m->nodes || !m->node_r || !m->node_c) { foggy_lap(&foggy_prep_us, ft); return; }
     const int hero = (m->chief || m->shadow_hero) && m->nodes > 14;   /* the three heroes' tags share the skeleton sv_four_limbs indexes */
-    const unsigned want = shadow_soft_limbs >= 2 ? HEAD_SS_MAX : SV_HERO_LIMBS;
+    const unsigned want = shadow_soft_limbs >= 2 && head_ss.str >= 0.5f ? HEAD_SS_MAX : SV_HERO_LIMBS;   /* past the fade's middle: the five fixed tubes */
     uint8_t pick[HEAD_SS_MAX + SV_HERO_LIMBS];
     unsigned count = 0;
     if (hero)
@@ -6819,6 +6823,8 @@ static void head_ss_prepare(const model_t *m, const placement_t *pl, uint32_t pl
         l->from = 0.0f;
         l->r = r;
         l->top = 1.0f / (HEAD_SS_TOP * r);
+        l->inner2 = l->inner * l->inner;
+        l->inv_feather = shz_invf(l->outer - l->inner);
     }
     if (!head_ss.count) { foggy_lap(&foggy_prep_us, ft); return; }
     if (hero) {   /* the head's column starts at the neck's base, not at the head's centre (the jaw): the neck sphere's centre + HEAD_SS_COLLAR radii, else a head radius below the head */
@@ -6835,6 +6841,14 @@ static void head_ss_prepare(const model_t *m, const placement_t *pl, uint32_t pl
     head_ss.on = 1;
     mid = shz_vec3_scale(mid, 1.0f / (float)head_ss.count);
     soft_figure_t *f = &soft_figures[soft_casters++];
+    for (int i = 0; i < head_ss.count; i++) {   /* ascending start along the light: head_ss_part_vertices stops at the first tube that starts at or past the vertex (insertion sort, 14 at most) */
+        head_ss_limb_t key;
+        int j = i - 1;
+        head_ss.l[i].t0 = head_ss.l[i].lt + head_ss.l[i].from;
+        key = head_ss.l[i];
+        while (j >= 0 && head_ss.l[j].t0 > key.t0) { head_ss.l[j + 1] = head_ss.l[j]; j--; }
+        head_ss.l[j + 1] = key;
+    }
     f->placement = (uint16_t)placement;
     f->x = cam[0] + mid.x * right_axis[0] + mid.y * up_axis[0] + mid.z * fwd_axis[0];   /* view back to world: the axes are orthonormal */
     f->y = cam[1] + mid.x * right_axis[1] + mid.y * up_axis[1] + mid.z * fwd_axis[1];
@@ -6844,6 +6858,11 @@ static void head_ss_prepare(const model_t *m, const placement_t *pl, uint32_t pl
 static __attribute__((noinline)) void head_ss_part_vertices(const model_t *m, const uint8_t *src, uint32_t vertex_count) {
     const draw_ctx_t *c = &draw_ctx;
     const uint64_t t0 = show_stats ? timer_us_gettime64() : 0;
+/* Same cubic as shz_smoothstepf_safe once the edge is already 0..1. */
+static inline float head_ss_smooth01(float t) {
+    t = shz_saturatef(t);
+    return t * t * shz_fmaf(t, -2.0f, 3.0f);
+}
     const uint32_t alpha = (uint32_t)draw_alpha << 24;
     const shz_vec3_t dn = shz_vec3_init(head_ss.dir[0], head_ss.dir[1], head_ss.dir[2]);
     const shz_vec3_t un = shz_vec3_init(head_ss.u[0], head_ss.u[1], head_ss.u[2]);
@@ -6853,22 +6872,29 @@ static __attribute__((noinline)) void head_ss_part_vertices(const model_t *m, co
         const unsigned own = c->skinned ? vb[20] : 0xFFu;
         float *o = &xf[i * XF_STRIDE];
         const shz_vec3_t v = shz_vec3_init(o[0], o[1], o[2]);
-        const float vt = shz_vec3_dot(v, dn), vu = shz_vec3_dot(v, un), vw = shz_vec3_dot(v, wn);   /* along the column axis, then across it */
+        const shz_vec3_t proj = shz_vec3_dot3(v, dn, un, wn);   /* along the column axis, then across it */
+        const float vt = proj.x, vu = proj.y, vw = proj.z;
         float dark = 0.0f;
         for (int j = 0; j < head_ss.count; j++) {
             const head_ss_limb_t *l = &head_ss.l[j];
-            const float t = vt - l->lt - l->from;   /* distance below the column's start along the shadow direction */
-            if (t <= 0.0f || t >= HEAD_SS_LENGTH || own == l->node) continue;   /* a limb's own vertices never take its column (the face stays lit) */
-            const float perp2 = shz_vec2_magnitude_sqr(shz_vec2_init(vu - l->lu, vw - l->lw));
+            const float t = vt - l->t0;   /* distance below the column's start along the shadow direction */
+            float perp2, core, along, s;
+            if (t <= 0.0f) break;   /* sorted by t0: every later tube starts further along */
+            if (t >= HEAD_SS_LENGTH || own == l->node) continue;   /* first bone skips only this column */
+            perp2 = shz_vec2_magnitude_sqr(shz_vec2_init(vu - l->lu, vw - l->lw));
             if (perp2 >= l->outer2) continue;
-            const float core = 1.0f - shz_smoothstepf_safe(shz_sqrtf(perp2), l->inner, l->outer);   /* the feathered edge */
-            const float s = core * shz_saturatef(t * l->top) * (1.0f - shz_smoothstepf_safe(t, HEAD_SS_HOLD * HEAD_SS_LENGTH, HEAD_SS_LENGTH));
+            if (perp2 <= l->inner2) core = 1.0f;   /* solid core: the square root would only feed a smoothstep of 0 */
+            else core = 1.0f - head_ss_smooth01((shz_sqrtf(perp2) - l->inner) * l->inv_feather);
+            along = t > HEAD_SS_HOLD_AT ? 1.0f - head_ss_smooth01((t - HEAD_SS_HOLD_AT) * HEAD_SS_INV_END) : 1.0f;
+            s = core * shz_saturatef(t * l->top) * along;
             if (s > dark) dark = s;
         }
         if (dark <= 0.0f) continue;
         if (MESH_WORLD_SERIES) {   /* WORLD SERIES: toward Brooks' blue-grey (ws_tint), the same depth on blue (CALIBUR keeps the grey) */
+            if (dark >= 1.0f) break;
             for (int ch = 0; ch < 3; ch++) o[5 + ch] *= 1.0f - dark * (1.0f - (1.0f - HEAD_SS_DARK) * ws_tint[ch]);
         } else {
+        dark *= head_ss.str;   /* the distance fade (shadow_soft_strength) */
             const float k = 1.0f - HEAD_SS_DARK * dark;
             o[5] *= k; o[6] *= k; o[7] *= k;
         }
@@ -9629,10 +9655,10 @@ static void draw_models(int translucent) {
         if (!translucent && !sv_hero && shadow_vehicle_of(m, pl, placement_order[k].i, dist2, &sv_hull2) && shadow_vehicle_capture(placement_order[k].i))
             shadow_heroes[shadow_hero_count - 1].mesh = (int8_t)ws_capture(m, pl, placement_order[k].i, SHADOW_CLASS_VEHICLE, sv_hull2);   /* CALIBUR (HIGH) / WORLD SERIES (HIGH): a vehicle's far mesh within range */
         /* the soft self-shadow: a cutscene rule of its own (user 2026-10-21), any OBJECT SHADOWS but OFF, no hard shadows needed (no VRAM) */
-        if (!translucent && shadow_soft_hero(m, pl)) {
+        if (!translucent && shadow_soft_hero(m, pl, dist2)) {
             /* OBJECT SHADOWS value 3 (LIGHT LIMBS): the columns follow the room's shadow vector (the lighting the shadow ray uses); no light grid: down */
             const objlight_lighting_t *sl = shadow_soft_limbs >= 3 ? (light ? light : placement_lighting(placement_order[k].i, m, pl)) : NULL;
-            head_ss_prepare(m, pl, placement_order[k].i, sl ? sl->shadow_dir : NULL);
+            head_ss_prepare(m, pl, placement_order[k].i, sl ? sl->shadow_dir : NULL, dist2);
         } else head_ss.on = 0;
         if ((m->has_env || draw_matcap) && !pose_skip) {   /* OpenCE's camera_distance for the reflection fraction (rasterizer_xbox_models.c:1736): the object along the camera forward */
             draw_env_distance = shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
@@ -20351,7 +20377,7 @@ static void gallery_shadow_capture(const model_t *m, const placement_t *pl, floa
         prim_mod_cmd = shadow_mesh_mode && !(WS_SELF_CAST && shadow_mesh_mode != MESH_CALIBUR) ? 0 : shadow_mod_cmd;   /* as draw_models: WORLD SERIES self-casts, CALIBUR never */   /* its own opaque parts receive the limb prisms (the game's 7b), never a WORLD SERIES mesh's volumes (draw_models) */
     } else if (shadow_vehicle_volumes && gallery_vehicle && shadow_mod_cmd && shadow_volume_mode && shadow_vehicle_capture(0))
         shadow_heroes[shadow_hero_count - 1].mesh = (int8_t)ws_capture(m, pl, 0, SHADOW_CLASS_VEHICLE, 0.0f);   /* a vehicle model: its mesh as the volume (no range in the viewer; prim_mod_cmd stays 0) */
-    if (shadow_soft_hero(m, pl)) head_ss_prepare(m, pl, 0, shadow_soft_limbs >= 3 ? gallery_shadow_light.shadow_dir : NULL);
+    if (shadow_soft_hero(m, pl, 0.0f)) head_ss_prepare(m, pl, 0, shadow_soft_limbs >= 3 ? gallery_shadow_light.shadow_dir : NULL, 0.0f);
 }
 
 /* DREAMCAST MAGIC (dc-halo-40): the viewer's bump pass over the Halo 2 Chief and his SMG: after the model's translucent pass, in the translucent list (the bump polygons multiply the frame, GEQUAL, no depth write), only for an entry with bump

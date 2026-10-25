@@ -140,7 +140,9 @@ Keep the strongest column only:
 dark = max(dark, s)
 ```
 
-Columns do not multiply. Two limbs on the same vertex are not blacker than the darker one.
+Columns do not multiply. Two limbs on the same vertex are not blacker than the darker one. Once `dark` is 1, later columns cannot win, so the search stops.
+
+Inside `inner` the core is exactly 1, so that vertex skips the square root. Before the hold distance the end fade is exactly 1, so that vertex skips the second smoothstep. The feather still uses the square root and the same cubic curve. The edge is not a squared-distance approximation.
 
 Then scale the vertex color:
 
@@ -154,7 +156,7 @@ The limbs shade the body, including each other. An arm column darkens the chest,
 
 ## Cost
 
-Each vertex is three dot products, then one subtract per column. Most columns reject on that subtract. A column that survives does one distance test and two smoothsteps. On the Dreamcast those operations are SH4ZAM calls. See Credits.
+Each vertex is three dot products (one SH4ZAM `dot3`), then one subtract per column. Most columns reject on that subtract or on the squared radius. A survivor takes the square root only in the feather ring, and the end smoothstep only past the hold. The fade widths are reciprocals computed once per column, not once per vertex. On the Dreamcast those operations are SH4ZAM calls. See Credits.
 
 Fourteen columns on one character is the original budget. The original also shades at most six characters a frame, nearest first. That six is a frame budget, not part of the shade math. Raise it, lower it, or drop it.
 
