@@ -9740,11 +9740,37 @@ static void pose_layers(const model_t *m, const pose_layers_t *l, anim_mat_t ski
 
 /* The gameplay animator of a live actor: the blend is (index + 1) / count while count is non-zero (objects.c:3843 index++ per tick,
  * then the animation is cleared at index >= count). The overlay frame is a whole tick (one frame per 30 Hz tick, no time scaling). */
-static void pose_actor(const model_t *m, const gameplay_animator_t *an, const actor_fire_t *fire, anim_mat_t skin[]) {
+/* The aiming vector of an actor (world, not normalised): toward its target's chest when it has one (the player: target -1; an actor slot), else straight ahead of its facing. OpenCE's
+ * unit.aiming_vector is the unit's own aim: at its target while it fights, along its facing otherwise (units.c unit_set_aiming_vectors). The eye is the standing 0.8 of its height, 0.55
+ * crouched (the port's eye rule, gameplay_actor_crouch_eye); the target's chest 0.6 of its height over its feet (the player's pill is about 0.9 wu). */
+static void actor_aim_vector(const gameplay_actor_t *a, float out[3]) {
+    const float eye = a->pos[2] + a->height * ((a->dcrouch & GP_DCROUCH_DOWN) ? 0.55f : 0.8f);
+    const float *tp = NULL;
+    float tz = 0.0f;
+    if (a->target == -1) { tp = gameplay.player_pos; tz = tp[2] + 0.5f; }
+    else if (a->target >= 0 && a->target < GP_MAX_ACTORS && gameplay.actors[a->target].occupied && gameplay.actors[a->target].state != GP_DEAD) {
+        tp = gameplay.actors[a->target].pos; tz = tp[2] + gameplay.actors[a->target].height * 0.6f;
+    }
+    if (tp) { out[0] = tp[0] - a->pos[0]; out[1] = tp[1] - a->pos[1]; out[2] = tz - eye; }
+    else { const shz_sincos_t sc = shz_sincosf(a->yaw); out[0] = sc.cos; out[1] = sc.sin; out[2] = 0.0f; }
+}
+
+/* FIREFIGHT only (Halo: DCE DEPARTURE; the campaign keeps its poses): the aiming screen of a live enemy actor, in its weapon class (the stance idle of its weapon, the crouch idle while it crouches). */
+static void actor_aim_layer(const model_t *m, const gameplay_actor_t *a, pose_layers_t *l) {
+    if (!firefight_mode || !a || a->state == GP_DEAD || (a->ai_flags & GP_AI_SEATED) || !m->graph || !m->graph->aim_blob) return;
+    const unsigned k = a->weapon < WPN_TYPES ? a->weapon : WPN_TYPES;   /* GP_NO_WEAPON / unknown: the unarmed column */
+    const int idle = (a->dcrouch & GP_DCROUCH_DOWN) && m->stance_crouch[k] >= 0 ? m->stance_crouch[k] : m->stance_idle[k] >= 0 ? m->stance_idle[k] : m->idle;
+    float aim[3];
+    actor_aim_vector(a, aim);
+    aim_layer(m, idle, a->state == GP_MOVE || a->moving, a->yaw, aim, l);
+}
+
+static void pose_actor(const model_t *m, const gameplay_animator_t *an, const actor_fire_t *fire, const gameplay_actor_t *actor, anim_mat_t skin[]) {
     int fire_anim = fire && fire->active ? fire->clip : -1;   /* the weapon overlay: after the base clip, before the soft ping (units.c:11358) */
     pose_layers_t l = { an->base.anim, an->base.t, fire_anim, fire_anim >= 0 ? fire->frame : 0, an->overlay.anim, (int)an->overlay.t,
                         an->blend.prev_anim, an->blend.prev_t, 1.0f };
     if (an->blend.count) l.blend_weight = (float)(an->blend.index + 1u) / (float)an->blend.count;
+    actor_aim_layer(m, actor, &l);   /* then the aiming screen: after the ping, before the blend (pose_layers) */
     pose_layers(m, &l, skin);
 }
 
@@ -10035,7 +10061,7 @@ static int body_test_slot(void *user, int slot, unsigned body, const float origi
     const model_t *m = &models[pl->model];
     if (!m->data || m->tag != b.model_tag || !m->graph || !m->rig || m->nodes > ANIM_MAX_NODES) return -1;   /* another model (a swap): the bands */
     anim_mat_t skin[ANIM_MAX_NODES];
-    pose_actor(m, &a->anim, actor_fire[slot].id == a->id ? &actor_fire[slot] : NULL, skin);
+    pose_actor(m, &a->anim, actor_fire[slot].id == a->id ? &actor_fire[slot] : NULL, a, skin);
     body_pose_t p = { .m = m, .skin = skin };
     placement_matrix(pl, &p.place);
     uint8_t shown[BODY_MESH_MAX_REGIONS], perm[BODY_MESH_MAX_REGIONS];
@@ -10835,7 +10861,7 @@ static void draw_models(int translucent) {
             PROFILE_JOB(FP_ANIMATION, pose_corpse(m, &corpse_pool.c[pl->corpse - 1], pl->corpse - 1, skin));
         else if (posed && pl->actor >= 0 && !cinema_mode)
             PROFILE_JOB(FP_ANIMATION, pose_actor(m, &gameplay.actors[pl->actor].anim,
-                         actor_fire[pl->actor].id == gameplay.actors[pl->actor].id ? &actor_fire[pl->actor] : NULL, skin));
+                         actor_fire[pl->actor].id == gameplay.actors[pl->actor].id ? &actor_fire[pl->actor] : NULL, &gameplay.actors[pl->actor], skin));
         else if (posed)
             PROFILE_JOB(FP_ANIMATION, pose_placement(m, &pl->anim, pl->cinema_anim, pl->mouth_aperture, skin));
         if (!translucent && placement_matcap && mode == IMPOSTOR_DRAW_NEAR && fade >= 1.0f && m->has_sheen && m->env && armour_refl >= VIDEO_REFL_MEDIUM) {
