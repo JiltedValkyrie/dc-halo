@@ -504,25 +504,34 @@ static void page_pause(page_t *p, const menu_t *m) {
 }
 
 static void page_settings(page_t *p, const menu_t *m) {
-    static const char *const labels[SETTINGS_ROWS] = { "MUSIC", "MUSIC VOLUME", "MENU SOUNDS", "DEBUG INFO", "GOD MODE", "VMU SCREENS", "RESTORE DEFAULTS" };
-    static const char *const notes[SETTINGS_ROWS] = {
+    static const char *const labels[SETTINGS_ROWS_MAX] = { "MUSIC", "MUSIC VOLUME", "MENU SOUNDS", "DEBUG INFO", "GOD MODE", "VMU SCREENS", "RESTORE DEFAULTS",
+                                                           "MASTER CHIEF" };
+    static const char *const notes[SETTINGS_ROWS_MAX] = {
         "Menu and level music.", "How loud the music plays, 0 to 100 percent.", "The cursor and button sounds.",
         "SIMPLE: frame rate. VERBOSE: timing rows. ASSETS: every model's vertices and triangles. FOGGY: Foggy Hill shadow times only.",
-        "The Chief takes no damage. Not saved: it resets when you quit.", "What each controller's VMU shows during a level.", "Music, sounds, debug info and VMU screens."
+        "The Chief takes no damage. Not saved: it resets when you quit.", "What each controller's VMU shows during a level.",
+        "Music, sounds, debug info and VMU screens.",
+        "Which Master Chief you see in the campaign: in vehicles, cutscenes and when he falls. Applies when the next level loads. "
+        "HALO 2 needs its file on this disc, else HALO 1 is shown."
     };
+    static const char *const chiefs[2] = { "HALO 1", "HALO 2" };
     char volume[16];
     snprintf(volume, sizeof(volume), "%d%%", m->music_volume * 10);
-    const char *values[SETTINGS_ROWS] = { on_off[!!m->music_enabled], volume, on_off[!!m->effects_enabled], debug_name(m->debug_info), on_off[!!m->god_mode], NULL, NULL };
+    const int alt = (m->unlocks & (int)MENU_FLAG_ALT_CHIEF) != 0;
+    const char *values[SETTINGS_ROWS_MAX] = { on_off[!!m->music_enabled], volume, on_off[!!m->effects_enabled], debug_name(m->debug_info), on_off[!!m->god_mode], NULL, NULL,
+                                              chiefs[alt] };
+    const int rows = menu_settings_rows(m);
     begin(p, "SETTINGS", 0, 0);
-    for (int i = 0; i < SETTINGS_ROWS; i++) list_row(p, i, labels[i], values[i], i == m->settings_row);
+    for (int i = 0; i < rows; i++) { const int id = menu_settings_row_id(m, i); list_row(p, i, labels[id], values[id], i == m->settings_row); }
+    const int r = menu_settings_row_id(m, m->settings_row);
     card_t c = { 0 };
-    c.name = labels[m->settings_row];
-    c.value = values[m->settings_row];
+    c.name = labels[r];
+    c.value = values[r];
     c.adjustable = c.value != NULL;
-    c.note = notes[m->settings_row];
-    const int r = m->settings_row;
-    if (r == 0 || r == 2 || r == 4) { c.options = on_off; c.option_count = 2; c.option_current = r == 0 ? !!m->music_enabled : r == 2 ? !!m->effects_enabled : !!m->god_mode; }
-    if (r == 3) { c.options = debug_options; c.option_count = DEBUG_INFO_TIERS; c.option_current = m->debug_info; }
+    c.note = notes[r];
+    if (r == SROW_MUSIC || r == SROW_SOUNDS || r == SROW_GOD) { c.options = on_off; c.option_count = 2; c.option_current = r == SROW_MUSIC ? !!m->music_enabled : r == SROW_SOUNDS ? !!m->effects_enabled : !!m->god_mode; }
+    if (r == SROW_DEBUG) { c.options = debug_options; c.option_count = DEBUG_INFO_TIERS; c.option_current = m->debug_info; }
+    if (r == SROW_CHIEF) { c.options = chiefs; c.option_count = 2; c.option_current = alt; }
     c.status = p->info->saved_ok ? "Saved to VMU." : "No VMU: settings not saved.";
     card_draw(p, &c);
     footer(p, hints_adjust, 2, NULL, 0);

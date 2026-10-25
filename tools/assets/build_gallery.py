@@ -61,7 +61,8 @@ assert VAR.size == 48
 MAX_VARIANTS = 8
 BUMP_DATA_INDEX = 0xF4           # a base map's bump texels (FMT_BUMP) under the same local id (level.c reads them for a ROW_BUMP entry)
 H2_SOURCES = {"characters\\masterchief_h2\\masterchief_h2"}   # catalog tags built by h2_chief.py from the user's Halo 2 maps (no Halo CE map holds them)
-ROW_ANIMS, ROW_START_FIRST, ROW_HIDDEN, ROW_BUMP, ROW_DETAIL = 1, 2, 4, 8, 16   # pak row flags (level.c GALLERY_ROW_*); ROW_BUMP: the model has a bump map (66's H2 Chief), else HELP says none exists on the Xbox; ROW_DETAIL: its DCMD tier table holds a MEDIUM and a HIGH geometry (MORE > DETAIL)
+ROW_ANIMS, ROW_START_FIRST, ROW_HIDDEN, ROW_BUMP, ROW_DETAIL = 1, 2, 4, 8, 16
+ROW_ALT = 32   # a hidden row the campaign may load in place of a map's model row (level.c ALT BODY); the viewer never lists it   # pak row flags (level.c GALLERY_ROW_*); ROW_BUMP: the model has a bump map (66's H2 Chief), else HELP says none exists on the Xbox; ROW_DETAIL: its DCMD tier table holds a MEDIUM and a HIGH geometry (MORE > DETAIL)
 CC_COPY_DATA_INDEX = cbm.CC_COPY_DATA_INDEX
 TEX = struct.Struct("<IIIHHHBBBBH8x")   # pak_texture, 32 B (level.c)
 # catalog entries built from a package already in assets_build (the Halo 2 Cortana is not on the ISO): label -> (map, model tag path)
@@ -542,8 +543,8 @@ def main(argv):
         # the pak_texture rows: the maps under their local ids
         tex_rows, tex_blobs, details = [], bytearray(), []
         for src, e in sorted(maps.items()):
-            if src in stats.get("bump_of", {}):
-                continue   # a bump map: below, under its base map's id
+            if src in stats.get("bump_of", {}) or src in stats.get("hero512_of", {}):
+                continue   # a bump map or a 512 twin: below, under its base map's id
             _, ow, oh, side, height, fmt, flags, mips, data = e[:9]
             details.append(dict(tag=src, w=ow, h=oh, side=side, height=height, fmt=fmt, vq=bool(flags & cbm.F_VQ), mips=mips, bytes=len(data)))
             tex_rows.append((ids(src), ow, oh, side, height, fmt, flags, mips, len(tex_blobs), len(data), 0))
@@ -553,6 +554,12 @@ def main(argv):
             _, ow, oh, side, height, fmt, flags, mips, data = maps[src][:9]
             details.append(dict(tag=src, bump_of=base, w=ow, h=oh, side=side, height=height, fmt=fmt, vq=False, mips=mips, bytes=len(data)))
             tex_rows.append((ids(base), ow, oh, side, height, fmt, flags, mips, len(tex_blobs), len(data), BUMP_DATA_INDEX))
+            tex_blobs += data
+            pad32(tex_blobs)
+        for src, base in sorted(stats.get("hero512_of", {}).items()):   # a map's 512 twin under its base map's id at HERO512_DATA_INDEX (level.c hero512_pick)
+            _, ow, oh, side, height, fmt, flags, mips, data = maps[src][:9]
+            details.append(dict(tag=src, hero512_of=base, w=ow, h=oh, side=side, height=height, fmt=fmt, vq=bool(flags & cbm.F_VQ), mips=mips, bytes=len(data)))
+            tex_rows.append((ids(base), ow, oh, side, height, fmt, flags, mips, len(tex_blobs), len(data), HERO512_DATA_INDEX))
             tex_blobs += data
             pad32(tex_blobs)
         for (src, v), e in sorted(stats.get("copies", {}).items()):   # the tinted copies of a base map: the same tag at data index 0xC0 + the variant

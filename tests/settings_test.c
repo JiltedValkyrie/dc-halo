@@ -599,6 +599,18 @@ int main(void) {
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.unlocks == MENU_UNLOCK_H2_CHIEF);
         b.unlocks = 7;
         assert(settings_unpack(&b, blob, SETTINGS_SIZE_V38) == 0 && b.unlocks == 0);   /* a save from before the byte */
+        a.unlocks = (int)(MENU_UNLOCK_H2_CHIEF | MENU_FLAG_SCHEME_ASKED | MENU_FLAG_ALT_CHIEF);   /* SETTINGS > MASTER CHIEF = HALO 2: bit 2, no version step */
+        settings_pack(&a, blob);
+        menu_init(&b);
+        assert(blob[4] == 38 && blob[321] == 7 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.unlocks == 7);
+        menu_sanitize(&b);
+        assert(b.unlocks == 7);   /* found and chosen: kept */
+        a.unlocks = (int)MENU_FLAG_ALT_CHIEF;   /* chosen but never found: the first model */
+        settings_pack(&a, blob);
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0);
+        menu_sanitize(&b);
+        assert(b.unlocks == 0);
     }
     /* Version 30: CHEST MOTION on / off, bit 1 of byte 319; version 35: OFF / NORMAL / HIGH in bits 1-2; version 38 (user 2026-10-22; v36 was reserved for it, 47's Balanced took v37): AGE 0..99 in its own byte 320
      * (the blob is 321 bytes now; older saves are 320). A v38 save is read from byte 320; v35-37 OFF -> 0, NORMAL -> 30, HIGH -> 99; a v30-34 ON -> 30, OFF -> 0; older -> 30. */

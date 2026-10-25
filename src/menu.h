@@ -58,6 +58,8 @@ typedef struct {
 #define MENU_FF_SIDES 2   /* firefight_waves.h FF_SIDES (level.c asserts it) */
 #define MAIN_ROWS (5 + GALLERY_MODE + FIREFIGHT_MODE)    /* campaign, settings, video, controls, credits, DREAMCAST MAGIC, FIREFIGHT */
 #define SETTINGS_ROWS 7 /* music, volume, menu sounds, debug info, god mode, vmu screens, defaults */
+#define SETTINGS_ROWS_MAX (SETTINGS_ROWS + 1)   /* + MASTER CHIEF before RESTORE DEFAULTS, only when MENU_UNLOCK_H2_CHIEF is set */
+enum { SROW_MUSIC, SROW_VOLUME, SROW_SOUNDS, SROW_DEBUG, SROW_GOD, SROW_VMU, SROW_DEFAULTS, SROW_CHIEF };   /* the SETTINGS rows by id */
 /* VMU SCREENS page (from SETTINGS): what each controller VMU LCD shows while a level plays (vmu.c draws them). VMU 1..4 are the
  * LCDs in Maple enumeration order, port A first. No screen shows on two VMUs: picking one another VMU shows swaps the two. */
 enum { VMU_SCREEN_FPS, VMU_SCREEN_LOGO, VMU_SCREEN_GEOMETRY, VMU_SCREEN_POSITION, VMU_SCREEN_FRAME, VMU_SCREEN_COUNT };
@@ -299,5 +301,10 @@ int menu_map_unlocked(unsigned map);
 /* The first start asks which control scheme the player has (user 2026-10-24: platform UI, not OpenCE). The answer is a by-content bit of the same byte 321, no version step: a save
  * without the bit (or no save at all, or a 321 byte save) asks once, the answer sets it and the settings save. */
 #define MENU_FLAG_SCHEME_ASKED 2u
+/* SETTINGS > MASTER CHIEF: 0 the first model, 1 the alternate one (level_set_alt_chief). Bit 2 of the same byte 321, no version step; offered and honoured only
+ * with MENU_UNLOCK_H2_CHIEF; RESTORE DEFAULTS clears it, never the unlock. */
+#define MENU_FLAG_ALT_CHIEF 4u
+int menu_settings_rows(const menu_t *m);              /* SETTINGS_ROWS, or SETTINGS_ROWS_MAX when the MASTER CHIEF row is offered */
+int menu_settings_row_id(const menu_t *m, int row);   /* the SROW_* id of a SETTINGS row */
 int menu_help_lines(const char *text);
 #endif

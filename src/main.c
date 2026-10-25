@@ -284,6 +284,7 @@ int main(int argc, char **argv) {
                 menu.page=PAGE_MAIN;
             } else {
             level_set_god_mode(menu.god_mode);
+            level_set_alt_chief((menu.unlocks&(int)MENU_UNLOCK_H2_CHIEF) && (menu.unlocks&(int)MENU_FLAG_ALT_CHIEF));   /* SETTINGS > MASTER CHIEF */
             if(action==1 && !disc_prompt_ensure((unsigned)menu.level)) {   /* a map on the other disc: INSERT DISC N first, before a running game is dropped; B: the menu as it was */
                 menu.page=PAGE_CAMPAIGN;
             } else {

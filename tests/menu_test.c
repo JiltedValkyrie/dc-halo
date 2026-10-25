@@ -940,5 +940,34 @@ int main(void) {
     assert(menu_help_lines(unbroken)==3);
     rest=menu_help_line("first\n\nlast",line); assert(!strcmp(line,"first"));
     rest=menu_help_line(rest,line); assert(!line[0] && !strcmp(rest,"last"));
+    /* SETTINGS > MASTER CHIEF (HALO 1 / HALO 2): no row until the Halo 2 Chief was found in DREAMCAST MAGIC (MENU_UNLOCK_H2_CHIEF); then before RESTORE
+     * DEFAULTS. Any key flips it; RESTORE DEFAULTS sets HALO 1 and keeps the find; a save that names HALO 2 without the find reads HALO 1. */
+    {
+        menu_t c;
+        menu_init(&c);
+        c.unlocks = (int)MENU_FLAG_SCHEME_ASKED;
+        tap(&c, INPUT_ACCEPT); tap(&c, INPUT_DOWN); tap(&c, INPUT_ACCEPT);
+        assert(c.page == PAGE_SETTINGS && menu_settings_rows(&c) == SETTINGS_ROWS);
+        for (int i = 0; i < SETTINGS_ROWS; i++) assert(menu_settings_row_id(&c, i) == i);   /* locked: the rows as before */
+        tap(&c, INPUT_UP);
+        assert(c.settings_row == SETTINGS_ROWS - 1 && menu_settings_row_id(&c, c.settings_row) == SROW_DEFAULTS);
+        c.unlocks |= (int)MENU_UNLOCK_H2_CHIEF;   /* found */
+        assert(menu_settings_rows(&c) == SETTINGS_ROWS_MAX && menu_settings_row_id(&c, SETTINGS_ROWS - 1) == SROW_CHIEF &&
+               menu_settings_row_id(&c, SETTINGS_ROWS) == SROW_DEFAULTS);
+        c.dirty = 0;
+        assert(tap(&c, INPUT_RIGHT) == MENU_ACCEPT && (c.unlocks & (int)MENU_FLAG_ALT_CHIEF) && c.dirty);   /* HALO 2 */
+        tap(&c, INPUT_ACCEPT);
+        assert(!(c.unlocks & (int)MENU_FLAG_ALT_CHIEF));   /* HALO 1 */
+        tap(&c, INPUT_LEFT);
+        tap(&c, INPUT_DOWN);
+        assert(menu_settings_row_id(&c, c.settings_row) == SROW_DEFAULTS);
+        tap(&c, INPUT_ACCEPT);   /* RESTORE DEFAULTS */
+        assert(!(c.unlocks & (int)MENU_FLAG_ALT_CHIEF) && (c.unlocks & (int)MENU_UNLOCK_H2_CHIEF) && (c.unlocks & (int)MENU_FLAG_SCHEME_ASKED));
+        tap(&c, INPUT_DOWN);
+        assert(c.settings_row == 0);   /* eight rows wrap */
+        c.unlocks = (int)MENU_FLAG_ALT_CHIEF; c.settings_row = SETTINGS_ROWS;   /* HALO 2 without the find (a damaged save) */
+        menu_sanitize(&c);
+        assert(!(c.unlocks & (int)MENU_FLAG_ALT_CHIEF) && c.settings_row == SETTINGS_ROWS - 1);
+    }
     puts("Menu navigation, repeat, volume bounds, toggles and reset: PASS");
 }

@@ -55,6 +55,19 @@ class Synthetic(unittest.TestCase):
         self.assertEqual(len(out["positions"]), len(dst["positions"]) + 3)
 
 
+class Wiring(unittest.TestCase):
+    def test_flags_and_the_swap(self):
+        import build_gallery as bg
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertEqual(hc.ROW_ALT, bg.ROW_ALT)
+        self.assertIn("#define GALLERY_ROW_ALT %du" % bg.ROW_ALT, level)
+        self.assertIn("if (alt_chief_size && tag == alt_chief_tag && gallery_pak_file && alt_chief_owner == entries) {", level)   # model_row serves the cyborg tag
+        self.assertEqual(level.count("    alt_chief_prepare();\n    make_glass_header();"), 2)   # load_assets and load_assets_firefight
+        self.assertIn("alt_chief_owner = NULL; alt_chief_size = 0;", level)   # unload_assets: the next map asks again
+        main = (ROOT / "src/main.c").read_text(encoding="utf-8")
+        self.assertIn("level_set_alt_chief((menu.unlocks&(int)MENU_UNLOCK_H2_CHIEF) && (menu.unlocks&(int)MENU_FLAG_ALT_CHIEF));", main)
+
+
 class Cuts(unittest.TestCase):
     def test_her_blender_geometry(self):
         cuts = hc.load_cuts()
@@ -107,6 +120,34 @@ class Real(unittest.TestCase):
     def test_a30_seated_gate(self):
         """test_vehicle_draw's own sum with the H2 rider (models.json "triangles" = near low + far): Warthog 588 + 819 + 378 + 2 x 588 <= 3000."""
         self.assertLessEqual(588 + len(self.tiers["performance"]["triangles"]) + len(self.tiers["far"]["triangles"]) + 2 * 588, 3000)
+
+    def test_alternate_body_row(self):
+        """The ALT BODY row (SETTINGS > MASTER CHIEF = HALO 2): play_tiers on the Halo 1 cyborg skeleton, its node table and markers byte for byte, the Halo 1
+        Chief's tier head (far 50 px, radius 0.45, ladder 120 / 250 / 400), lod0 the performance tier, lod1 the far, rows (balanced, fidelity, fidelity)."""
+        import struct
+        try:
+            cyborg = hc.cyborg_blob()
+        except (OSError, hc.H2ChiefError):
+            self.skipTest("no built a10 models.pak")
+        count, _parents, _W1, node_bytes, markers, head = hc.cyborg_skeleton(cyborg)
+        entry, _map, _id, blob, stats, maps, _up = hc.alt_item(self.mp, self.poses, cyborg=cyborg)
+        self.assertTrue(entry["hidden"] and stats["row_flags"] & hc.ROW_ALT and stats["row_flags"] & 4)
+        nodes, nmark = struct.unpack_from("<HH", blob, 4)
+        offs = struct.unpack_from("<9I", blob, 36)
+        self.assertEqual((nodes, nmark), (19, 8))
+        self.assertEqual(blob[offs[0]:offs[0] + 44 * 19], node_bytes)
+        self.assertEqual(blob[offs[3]:offs[3] + 68 * 8], markers[0])
+        self.assertEqual(struct.unpack_from("<hh", blob, offs[2] + 32), (0, 1))
+        tier_off, tier_count = struct.unpack_from("<II", blob, 88)
+        self.assertEqual(tier_count, (hc.LADDER_FLAG << 16) | (3 << 16) | 1)
+        self.assertEqual(struct.unpack_from("<3h", blob, tier_off + 20), (2, 3, 3))
+        self.assertEqual(stats["alt_triangles"], dict(performance=819, balanced=1680, fidelity=2124, far=378))
+        self.assertEqual(maps[hc.ID_DIFFUSE][3], hc.ALT_SIDE)                     # 256 in gameplay
+        self.assertEqual(stats["hero512_of"], {hc.ID_DIFFUSE | 0x100: hc.ID_DIFFUSE})   # its 512 twin, for the cutscenes
+        self.assertEqual(maps[hc.ID_DIFFUSE | 0x100][3], 512)
+        vcount = struct.unpack_from("<I", blob, 20)[0]
+        bones = np.frombuffer(blob, np.uint8, vcount * 24, offs[7]).reshape(vcount, 24)[:, 20:22]   # VOUT n0, n1
+        self.assertLess(int(bones.max()), 19)                                     # every vertex on a Halo 1 node
 
     def test_viewer_geometries_are_gripped(self):
         items = hc.build_items(self.mp, self.poses)

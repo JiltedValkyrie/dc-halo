@@ -9,7 +9,15 @@ static void defaults(menu_t *m) {
     m->music_volume = 8;
     m->effects_enabled = 1;
     m->debug_info = 0;
+    m->unlocks &= ~(int)MENU_FLAG_ALT_CHIEF;   /* MASTER CHIEF back to the first model; what was found stays found */
     vmu_screens_defaults(m->vmu_screen);
+}
+
+int menu_settings_rows(const menu_t *m) { return m->unlocks & (int)MENU_UNLOCK_H2_CHIEF ? SETTINGS_ROWS_MAX : SETTINGS_ROWS; }
+
+int menu_settings_row_id(const menu_t *m, int row) {
+    if (menu_settings_rows(m) == SETTINGS_ROWS_MAX && row >= SROW_DEFAULTS) return row == SROW_DEFAULTS ? SROW_CHIEF : SROW_DEFAULTS;
+    return row;
 }
 
 void vmu_screens_defaults(int screens[VMU_SLOTS]) {
@@ -157,6 +165,8 @@ void menu_sanitize(menu_t *m) {
     m->music_enabled = m->music_enabled != 0;
     m->effects_enabled = m->effects_enabled != 0;
     m->debug_info = clamp(m->debug_info, 0, DEBUG_INFO_TIERS - 1);   /* OFF, SIMPLE, VERBOSE, ASSETS, FOGGY */
+    if (!(m->unlocks & (int)MENU_UNLOCK_H2_CHIEF)) m->unlocks &= ~(int)MENU_FLAG_ALT_CHIEF;   /* the choice needs what it names */
+    m->settings_row = clamp(m->settings_row, 0, menu_settings_rows(m) - 1);
     _Static_assert(VMU_SCREEN_COUNT > VMU_SLOTS, "every VMU needs a screen of its own");
     for (int i = 0; i < VMU_SLOTS; i++) m->vmu_screen[i] = clamp(m->vmu_screen[i], 0, VMU_SCREEN_COUNT - 1);
     for (int i = 1; i < VMU_SLOTS; i++) {   /* no screen on two VMUs: a duplicate takes the first screen no earlier VMU shows */
@@ -297,12 +307,13 @@ int menu_help_lines(const char *p) {
 
 /* Persistent options and session GOD MODE use the existing dirty/save boundary. */
 menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
-    struct { int a, b, c, d, e; controls_t controls; video_t video; int vmu[VMU_SLOTS]; } before = {
-        m->music_enabled, m->music_volume, m->effects_enabled, m->debug_info, m->god_mode, m->controls, m->video,
+    struct { int a, b, c, d, e, f; controls_t controls; video_t video; int vmu[VMU_SLOTS]; } before = {
+        m->music_enabled, m->music_volume, m->effects_enabled, m->debug_info, m->god_mode, m->unlocks, m->controls, m->video,
         { m->vmu_screen[0], m->vmu_screen[1], m->vmu_screen[2], m->vmu_screen[3] }
     };
     menu_sound_t sound = update(m, input, now);
-    if (before.a != m->music_enabled || before.b != m->music_volume || before.c != m->effects_enabled || before.d != m->debug_info || before.e != m->god_mode ||
+    if (before.a != m->music_enabled || before.b != m->music_volume || before.c != m->effects_enabled || before.d != m->debug_info || before.e != m->god_mode || before.f != m->unlocks ||   /* f: SETTINGS > MASTER CHIEF (byte 321) */
+       
         memcmp(&before.controls, &m->controls, sizeof(controls_t)) || memcmp(&before.video, &m->video, sizeof(video_t)) ||
         memcmp(before.vmu, m->vmu_screen, sizeof(before.vmu)))
         m->dirty = 1;
@@ -555,7 +566,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                m->page == PAGE_VIDEO ? &m->video_row : &m->controls_row;
     if (movement & (INPUT_UP|INPUT_DOWN)) {
         int rows = m->page == PAGE_CONTROLS ? CONTROLS_ROWS : m->page == PAGE_VIDEO ? video_tab_row_count[m->video_tab] :
-                   m->page == PAGE_MAIN ? MAIN_ROWS : m->page == PAGE_SETTINGS ? SETTINGS_ROWS : 5;
+                   m->page == PAGE_MAIN ? MAIN_ROWS : m->page == PAGE_SETTINGS ? menu_settings_rows(m) : 5;
         *row = (*row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows;
         return MENU_MOVE;
     }
@@ -734,32 +745,35 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         }
         return MENU_ACCEPT;
     }
-    switch (*row) {
-        case 0:
+    switch (menu_settings_row_id(m, *row)) {
+        case SROW_MUSIC:
             m->music_enabled ^= 1;
             break;
-        case 1: {
+        case SROW_VOLUME: {
             if (!horizontal) return MENU_SILENT;
             int volume = m->music_volume + ((movement & INPUT_RIGHT) ? 1 : -1);
             if (volume < 0 || volume > 10) return MENU_SILENT;
             m->music_volume = volume;
             break;
         }
-        case 2:
+        case SROW_SOUNDS:
             m->effects_enabled ^= 1;
             break;
-        case 3:   /* OFF -> SIMPLE -> VERBOSE -> ASSETS -> FOGGY; LEFT steps back */
+        case SROW_DEBUG:   /* OFF -> SIMPLE -> VERBOSE -> ASSETS -> FOGGY; LEFT steps back */
             m->debug_info = (m->debug_info + ((movement & INPUT_LEFT) ? DEBUG_INFO_TIERS - 1 : 1)) % DEBUG_INFO_TIERS;
             break;
-        case 4:
+        case SROW_GOD:
             m->god_mode ^= 1;
             break;
-        case 5:
+        case SROW_VMU:
             if (!accept) return MENU_SILENT;
             m->page = PAGE_VMU;
             m->vmu_row = 0;
             break;
-        case 6:
+        case SROW_CHIEF:   /* two values: LEFT / RIGHT / A all flip it */
+            m->unlocks ^= (int)MENU_FLAG_ALT_CHIEF;
+            break;
+        case SROW_DEFAULTS:
             if (!accept) return MENU_SILENT;
             defaults(m);
             break;

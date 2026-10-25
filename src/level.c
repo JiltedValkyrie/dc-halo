@@ -733,6 +733,15 @@ static int gallery_ground_on;                      /* the floor is drawn: there 
 static objlight_lighting_t gallery_shadow_light;   /* the key light as a room's lighting: shadow_dir, shadow_color */
 static uint8_t gallery_bias;
 static FILE *gallery_pak_file;   /* gallery.pak, open while the viewer is: the textures of its entries are read from it (upload_texture, pak_texture.pad[1] == GALLERY_PAK_MARK) */
+/* SETTINGS > MASTER CHIEF = HALO 2 (menu.h MENU_FLAG_ALT_CHIEF, only once the Halo 2 Chief was found in DREAMCAST MAGIC): the campaign Chief's model row
+ * (characters\cyborg\cyborg: the placed Chief of the cutscenes, the seated driver, the death body) is read from gallery.pak's ROW_ALT row instead of the
+ * map's models.pak. That blob is the Halo 2 Chief bound to the Halo 1 cyborg skeleton (tools/assets/h2_chief.py alt_item: the same 19 nodes, markers and
+ * tier head), so every Halo 1 clip, seat and death plays on it unchanged; its maps (the 256 px base, its 512 hero twin, detail, sphere maps) are appended
+ * to the map's texture entries. No row, a short read or no file: the Halo 1 Chief, logged. Cosmetic only (not OpenCE: a Halo 2 asset, her choice). */
+static int alt_chief_want;                 /* level_set_alt_chief */
+static const pak_texture *alt_chief_owner; /* the entries array the alternate maps were appended to (NULL none); a new array asks again */
+static uint32_t alt_chief_tag = UINT32_MAX, alt_chief_off, alt_chief_size;   /* the cyborg's tag and the blob's place in gallery.pak; size 0: off */
+static void alt_chief_prepare(void);   /* after the gallery code */
 #define GALLERY_PAK_MARK 0x47
 static const char *gallery_name_override;   /* load_slot: the tag path of a gallery pak model, whose local tag id has no name in any index */
 static uint32_t gallery_proxy_catalog = UINT32_MAX;   /* gallery proxy rows use catalog ids; local model ids repeat between entries */
@@ -1546,6 +1555,7 @@ static int load_assets(const char *name) {
             return -1;
         load_file_row("bitmaps.pak index", t_pak);
     }
+    alt_chief_prepare();
     make_glass_header();
 
     material_texture = malloc(counts[0] * sizeof(int));
@@ -1877,6 +1887,7 @@ static int load_assets_firefight(const char *name) {
         textures = calloc(entry_count, sizeof(gpu_texture));
         if (!entries || !textures || !loading_read(pak, 8, entries, entry_count * sizeof(pak_texture))) return -1;
     }
+    alt_chief_prepare();
     make_glass_header();
     {
         pvr_poly_cxt_t c;
@@ -2012,6 +2023,7 @@ static void unload_assets(void) {
     free(entries); free(textures); free(hud_keep);
     hud_keep = NULL; entries = NULL; textures = NULL; pak = NULL; entry_count = 0; entry_epoch++;
     max_part_vertices = 0;
+    alt_chief_owner = NULL; alt_chief_size = 0;   /* the next map asks gallery.pak again */
 }
 
 /* Halo-64/OpenCE: collision BSP leaf -> authored structure leaf cluster.
@@ -4650,6 +4662,10 @@ static void tier_pak_open(void) {
  * goes through here (tests/test_character_tiers.py checks no other reader of the index remains). */
 static void model_row(FILE *pakf, const uint32_t *table, uint32_t slot, int base, model_row_t *row) {   /* base 1: the models.pak row even when a tier pak has one */
     const uint32_t tag = table[slot * 3];
+    if (alt_chief_size && tag == alt_chief_tag && gallery_pak_file && alt_chief_owner == entries) {   /* SETTINGS > MASTER CHIEF = HALO 2 */
+        *row = (model_row_t){ gallery_pak_file, alt_chief_off, alt_chief_size, 0, MODEL_TIER_PAK_NONE };
+        return;
+    }
     const int k = tier_pak && !base ? model_tier_pak_find(tier_index, tier_index_count, tag) : -1;
     if (k >= 0) {
         const uint32_t *r = tier_index + (uint32_t)k * MODEL_TIER_PAK_WORDS;
@@ -19942,6 +19958,8 @@ void level_credits(const video_t *video, int music_volume) {
 }
 
 int level_campaign_active(void) { return campaign_valid; }
+void level_set_alt_chief(int alternate) { alt_chief_want = alternate != 0; }
+
 void level_set_god_mode(int enabled) {
     god_mode = enabled != 0;
     gameplay.player.god_mode = (uint8_t)god_mode;
@@ -20369,6 +20387,7 @@ _Static_assert(sizeof(gallery_var_t) == 48, "gallery.pak colour variant");
 #define GALLERY_BUMP_DATA_INDEX 0xF4   /* build_gallery.py BUMP_DATA_INDEX: a base map's bump texels (FMT_BUMP) under the same local id */
 #define GALLERY_ROW_BUMP 8u         /* the model has a bump map (none of the 58 catalog models does: the HELP page says so for those) */
 #define GALLERY_ROW_DETAIL 16u      /* the model holds a MEDIUM and a HIGH geometry (DCMD tier table): the DETAIL row (the Halo 2 Chief) */
+#define GALLERY_ROW_ALT 32u         /* hidden: the campaign Chief's alternate model (SETTINGS > MASTER CHIEF, alt_chief_prepare) */
 static int gallery_has_bump;
 static int gallery_has_detail;
 static int gallery_detail = GALLERY_DETAIL_DEFAULT;   /* MODEL > DETAIL: GALLERY_DETAIL_MEDIUM (default) or HIGH; the default again on every load */
@@ -20410,6 +20429,39 @@ static void gallery_pak_open(void) {
     printf("GALLERY gallery.pak: %lu entries" "\n", (unsigned long)gallery_row_count);
 }
 void gallery_reopen(void) { if (gallery_pak_file) { fclose(gallery_pak_file); gallery_pak_file = fopen("/cd/gallery.pak", "rb"); } }
+
+/* SETTINGS > MASTER CHIEF = HALO 2: called once the map's texture entries exist (load_assets, load_assets_firefight). Finds gallery.pak's ROW_ALT row and
+ * appends its maps (pad[1] GALLERY_PAK_MARK: upload_texture reads them from gallery.pak); model_row then serves the cyborg tag from it. Not in the
+ * viewer (gallery_on: it owns gallery.pak and the entries). */
+static void alt_chief_prepare(void) {
+    if (!alt_chief_want || gallery_on || !entries || alt_chief_owner == entries) return;
+    alt_chief_owner = entries;   /* asked once per entries array, found or not */
+    alt_chief_size = 0;
+    alt_chief_tag = named_tag("edom", CHIEF_MODEL_NAME);
+    if (alt_chief_tag == UINT32_MAX) return;   /* no Chief in this map's tags */
+    if (!gallery_pak_file || !gallery_rows) gallery_pak_open();
+    const gallery_row_t *row = NULL;
+    for (uint32_t i = 0; i < gallery_row_count && !row; i++)
+        if (gallery_rows[i].flags & GALLERY_ROW_ALT) row = &gallery_rows[i];
+    if (!row || !row->model_size || row->tex_count > 64) { printf("MASTER CHIEF: no alternate row in gallery.pak: the Halo 1 Chief\n"); return; }
+    const uint32_t n = row->tex_count;
+    pak_texture *grown = realloc(entries, (entry_count + n + 1) * sizeof(pak_texture));
+    if (grown) entries = grown;
+    gpu_texture *tex = grown ? realloc(textures, (entry_count + n + 1) * sizeof(gpu_texture)) : NULL;
+    if (tex) textures = tex;
+    alt_chief_owner = entries;   /* realloc may have moved it */
+    if (!grown || !tex || !read_at(gallery_pak_file, row->tex_off, entries + entry_count, n * sizeof(pak_texture))) {
+        printf("MASTER CHIEF: its maps did not read: the Halo 1 Chief\n");
+        return;
+    }
+    memset(textures + entry_count, 0, (n + 1) * sizeof(gpu_texture));
+    for (uint32_t i = 0; i < n; i++) entries[entry_count + i].pad[1] = GALLERY_PAK_MARK;
+    entry_count += n;
+    entry_epoch++;   /* find_entry's cache describes the old array */
+    alt_chief_off = row->model_off;
+    alt_chief_size = row->model_size;
+    printf("MASTER CHIEF: Halo 2 (%lu KB model, %lu maps)\n", (unsigned long)(alt_chief_size / 1024), (unsigned long)n);
+}
 
 static const gallery_row_t *gallery_row_of(unsigned catalog) {
     for (uint32_t i = 0; i < gallery_row_count; i++)

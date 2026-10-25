@@ -252,9 +252,10 @@ class Model:
             alts.append(len(self.parts))
         self.alt_of[part_index] = tuple(alts)
 
-    def blob(self, geometry_parts, tiers=None) -> bytes:
+    def blob(self, geometry_parts, tiers=None, lods=(0, 0), markers=(b"", 0), tier_head=None) -> bytes:
         """geometry_parts: the part count of the one geometry (an int, parts 0..n-1) or [(first part, count), ...] one per geometry. tiers: None, or one
-        (balanced, fidelity, xtreme) geometry index per permutation (the DCMD tier table, model_tier.h, words 3)."""
+        (balanced, fidelity, xtreme) geometry index per permutation (the DCMD tier table, model_tier.h, words 3). lods: the permutation's (lod0, lod1);
+        markers: (the marker section bytes, count); tier_head: None (no far switch), or (far_pixels, radius, (ladder x3)) for a MODEL_TIER_LADDER head."""
         cm, er = self.cm, self.er
         geoms = [(0, geometry_parts)] if isinstance(geometry_parts, int) else list(geometry_parts)
         Va, Ia = np.concatenate(self.V), np.concatenate(self.I)
@@ -263,8 +264,8 @@ class Model:
         sec = {
             "nodes": self.nodes,
             "regions": cm.name32("default") + struct.pack("<HH4x", 0, 1),
-            "perms": cm.name32("base") + struct.pack("<hhHHIh2x", 0, 0, 0, 0, 0, 0),
-            "markers": b"",
+            "perms": cm.name32("base") + struct.pack("<hhHHIh2x", lods[0], lods[1], 0, 0, 0, 0),
+            "markers": markers[0],
             "shaders": b"".join(struct.pack("<IHHII", tag, 0, kind, base, 0) for tag, base, kind in self.shaders),
             "geoms": b"".join(struct.pack("<HH4x", first, count) for first, count in geoms),
             "parts": b"".join(struct.pack("<hHIIII3fHH4x", sh, fl, fv, nv, fi, ni, *c, *self.alt_of.get(k, (0, 0)))
@@ -277,15 +278,16 @@ class Model:
         if any(self.envs):
             sec["env"] = b"".join(er.ENV_ENTRY.pack(*(e if e else er.ENV_EMPTY)) for e in self.envs)
             order.append("env")
-        if tiers:   # the tier table: far_pixels f32, radius f32 (both 0: no far switch), then per permutation s16 balanced, fidelity, xtreme
-            sec["tier"] = struct.pack("<ff", 0.0, 0.0) + b"".join(struct.pack("<3h", *row) for row in tiers)
+        if tiers:   # the tier table: far_pixels f32, radius f32 (both 0: no far switch) [+ the ladder, 3 f32], then per permutation s16 balanced, fidelity, xtreme
+            head = struct.pack("<ff", 0.0, 0.0) if tier_head is None else struct.pack("<5f", tier_head[0], tier_head[1], *tier_head[2])
+            sec["tier"] = head + b"".join(struct.pack("<3h", *row) for row in tiers)
             order.append("tier")
         pos, offs = 96, []
         for k in order:
             pos = (pos + 31) & ~31
             offs.append(pos)
             pos += len(sec[k])
-        hdr = b"DCMD" + struct.pack("<8H2I2f9I2I", self.node_count, 0, 1, 1, len(self.shaders), len(geoms), len(self.parts), 2, len(Va), len(Ia),
+        hdr = b"DCMD" + struct.pack("<8H2I2f9I2I", self.node_count, markers[1], 1, 1, len(self.shaders), len(geoms), len(self.parts), 2, len(Va), len(Ia),
                                     self.us, self.vs, *offs[:9], offs[9], len(self.shaders))
         out = bytearray(hdr)
         for k, o in zip(order, offs):
@@ -294,7 +296,7 @@ class Model:
         if "env" in sec:
             out[80:88] = struct.pack("<II", offs[order.index("env")], len(self.shaders))
         if "tier" in sec:   # @88 tier_off, @92 tier_count: low 16 bits permutations, high 16 bits geometries per row (3)
-            out[88:96] = struct.pack("<II", offs[order.index("tier")], (3 << 16) | len(tiers))
+            out[88:96] = struct.pack("<II", offs[order.index("tier")], (3 << 16) | (0 if tier_head is None else LADDER_FLAG << 16) | len(tiers))
         return bytes(out)
 
 
@@ -601,6 +603,12 @@ def build_items(mp: h2map.H2Map | None = None, poses: dict | None = None):
     for k, (label, tag_path, src, lvl) in enumerate(hidden):
         own = {ID_FP_ARMS: (ID_FP_ARMS,) + encode_vq_small(cbm, mp.bitmap(FP_ARMS_DIFFUSE).convert("RGB")) + (None,)} if label.endswith("FP ARMS") else {}
         items.append(hidden_item(cm, er, bg, label, tag_path, src, lvl, MODEL_IDS + 1 + k, src is smg, own))
+    try:
+        cyborg = cyborg_blob()
+    except (OSError, H2ChiefError) as err:   # no built a10 models.pak: the row is left out (the game keeps the Halo 1 Chief)
+        print(f"h2_chief: no alternate body row ({err})")
+    else:
+        items.append(alt_item(mp, poses, cyborg=cyborg))
     return items
 
 
@@ -689,6 +697,160 @@ def play_tiers(mp: h2map.H2Map | None = None, poses: dict | None = None, cuts: d
                balanced=hands.transplant_hands(hands.grip(corner_level(cuts["balanced"], top), names, W, A), g4, names),
                fidelity=g4, far=hands.grip(l2, names, W, A))
     return out
+
+
+ROW_ALT = 32                  # build_gallery ROW_ALT (level.c GALLERY_ROW_ALT)
+LADDER_FLAG = 0x100           # model_tier.h MODEL_TIER_LADDER (@92 high half)
+ALT_TAG = MODEL_TAG + "_alt"  # the alternate body row (hidden; flag ROW_ALT): his play tiers on the Halo 1 cyborg skeleton
+ALT_SIDE = 256                # its base map in gameplay; the 512 map is its hero512 twin (HERO512_DATA_INDEX), drawn in cutscenes when it fits
+ID_BLACK = 0x7E0010           # the low tier's visor backing: an 8 px black map
+CYBORG = "characters\\cyborg\\cyborg"
+
+
+def cyborg_blob(assets: Path | None = None, map_name: str = "a10") -> bytes:
+    """The Halo 1 Chief's DCMD out of a built map's models.pak (its node table, markers and tier head are copied byte for byte)."""
+    import halotags as ht
+    assets = assets or ht.ROOT / "assets_build"
+    m = ht.load_map(map_name)
+    tag = next(t.index for t in m.find("mode") if t.path == CYBORG)
+    d = (Path(assets) / map_name / "models.pak").read_bytes()
+    for i in range(struct.unpack_from("<I", d, 4)[0]):
+        t, off, size = struct.unpack_from("<III", d, 8 + 12 * i)
+        if t == tag:
+            return d[off:off + size]
+    raise H2ChiefError(f"{map_name}/models.pak has no {CYBORG} row")
+
+
+def cyborg_skeleton(blob: bytes):
+    """-> (node count, parents, bind worlds (N, 4, 4), node bytes, (marker bytes, count), tier head (far_pixels, radius, ladder))."""
+    nodes, markers = struct.unpack_from("<HH", blob, 4)
+    offs = struct.unpack_from("<9I", blob, 36)
+    node_bytes = blob[offs[0]:offs[0] + 44 * nodes]
+    parents, W = [], []
+    for k in range(nodes):
+        parent, = struct.unpack_from("<h", node_bytes, 44 * k)
+        t = struct.unpack_from("<3f", node_bytes, 44 * k + 8)
+        x, y, z, w = struct.unpack_from("<4f", node_bytes, 44 * k + 20)   # stored: the conjugate (stored())
+        M = np.eye(4)
+        M[:3, :3] = quat_matrix((-x, -y, -z, w))
+        M[:3, 3] = t
+        parents.append(parent)
+        W.append(M if parent < 0 else W[parent] @ M)
+    tier_off, tier_count = struct.unpack_from("<II", blob, 88)
+    head = struct.unpack_from("<5f", blob, tier_off) if tier_count >> 16 & LADDER_FLAG else (50.0, 0.45, (120.0, 250.0, 400.0))
+    return nodes, parents, np.array(W), node_bytes, (blob[offs[3]:offs[3] + 68 * markers], markers), (head[0], head[1], tuple(head[2:5]))
+
+
+H1_OF_H2 = {"pelvis": 0, "l_thigh": 1, "r_thigh": 2, "spine": 3, "l_calf": 4, "r_calf": 5, "spine1": 6, "l_clavicle": 7, "l_foot": 8, "neck": 9,
+            "r_clavicle": 10, "r_foot": 11, "head": 12, "l_upperarm": 13, "r_upperarm": 14, "l_forearm": 15, "r_forearm": 16, "l_hand": 17, "r_hand": 18,
+            "l_toe": 8, "r_toe": 11}   # Halo 1's cyborg node order (bip01 ...); the toes ride their foot; the fingers are folded into the hands (h2_chief_hands)
+
+
+def to_cyborg(level: dict, names, W2: np.ndarray, W1: np.ndarray) -> dict:
+    """A gripped level bent from the Halo 2 bind into the Halo 1 cyborg bind (linear blend skinning of each node's delta W1 . W2^-1; a toe keeps its own
+    offset from its foot) and skinned to the 19 Halo 1 nodes."""
+    map_ = np.array([H1_OF_H2.get(n, -1) for n in names])
+    target = np.zeros_like(W2)
+    for i, n in enumerate(names):
+        j = map_[i]
+        if j < 0:
+            target[i] = W2[i]   # a folded finger bone: no vertex is weighted to it
+        elif n.endswith("_toe"):
+            f = names.index(n[0] + "_foot")
+            target[i] = W1[j] @ np.linalg.inv(W2[f]) @ W2[i]
+        else:
+            target[i] = W1[j]
+    bend = np.array([target[i] @ np.linalg.inv(W2[i]) for i in range(len(names))])
+    B = np.asarray(level["bones"])
+    WT = np.asarray(level["weights"], float)
+    WT = WT / np.maximum(WT.sum(1, keepdims=True), 1e-9)
+    P = np.c_[np.asarray(level["positions"], float), np.ones(len(B))]
+    N = np.asarray(level["normals"], float)
+    pos, nrm = np.zeros((len(B), 3)), np.zeros((len(B), 3))
+    for k in range(3):
+        pos += WT[:, k:k + 1] * np.einsum("nij,nj->ni", bend[B[:, k]], P)[:, :3]
+        nrm += WT[:, k:k + 1] * np.einsum("nij,nj->ni", bend[B[:, k]][:, :3, :3], N)
+    if (map_[B[WT > 0]] < 0).any():
+        raise H2ChiefError("a vertex is weighted to a finger bone: grip() first")
+    out = dict(level)
+    out.update(positions=pos, normals=nrm / np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-9), bones=map_[B].clip(0), weights=WT)
+    return out
+
+
+def alt_item(mp: h2map.H2Map, poses: dict, cuts: dict | None = None, cyborg: bytes | None = None):
+    """The ALT BODY row (hidden, flag ROW_ALT; the game swaps it in for the Halo 1 Chief's model row when the player picks it): play_tiers on the cyborg
+    skeleton, its markers and tier head, lod0 = performance, lod1 = far, tiers (balanced, fidelity, fidelity). Maps: the base at ALT_SIDE (VQ) with its
+    512 twin, the detail map, the two sphere maps, the backing's black."""
+    import convert_models as cm
+    import convert_bsp as cb
+    import convert_bitmaps as cbm
+    import env_reflect as er
+    import build_gallery as bg
+    from PIL import Image
+    cyborg = cyborg or cyborg_blob()
+    count, _parents, W1, node_bytes, markers, head = cyborg_skeleton(cyborg)
+    chief = model_levels(mp, CHIEF)
+    names = [nd["name"] for nd in chief["nodes"]]
+    W2 = bind_worlds(chief["nodes"])
+    tiers = {k: to_cyborg(v, names, W2, W1) for k, v in play_tiers(mp, poses, cuts).items()}
+    all_uv = np.concatenate([t["uvs"] for t in tiers.values()])
+    us = max(1.0, float(np.ceil(np.abs(all_uv[:, 0]).max())))
+    vs = max(1.0, float(np.ceil(np.abs(all_uv[:, 1]).max())))
+    top = chief["levels"][-1]
+    diffuse, alpha = tinted_diffuse(mp, top["uvs"][top["triangles"][top["materials"] == 2]])
+    red = armour_mask(alpha, diffuse)
+    small = diffuse.resize((ALT_SIDE, ALT_SIDE), Image.LANCZOS)
+    maps = {ID_DIFFUSE: (ID_DIFFUSE,) + encode_vq_small(cbm, small) + (None,),
+            ID_DIFFUSE | 0x100: (ID_DIFFUSE | 0x100,) + encode_vq(cbm, diffuse) + (None,),
+            ID_DETAIL: (ID_DETAIL,) + encode_raw(cbm, mp.bitmap(DETAIL)) + (None,),
+            ID_ARMOR_SPHERE: (ID_ARMOR_SPHERE,) + encode_raw(cbm, sphere_map(er, mp, ARMOR_CUBE)) + (None,),
+            ID_VISOR_SPHERE: (ID_VISOR_SPHERE,) + encode_raw(cbm, sphere_map(er, mp, VISOR_CUBE)) + (None,),
+            ID_BLACK: (ID_BLACK,) + encode_raw(cbm, Image.new("RGB", (8, 8), (0, 0, 0))) + (None,)}
+    model = Model(cm, er, node_bytes, count, us, vs)
+    detail = (ID_DETAIL, DETAIL_SCALE, DETAIL_SCALE, cb.DETAIL_FAR_UNLIMITED, cb.DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY, 0, cm.DETAIL_ELIGIBLE)
+    sh_armour = model.shader(ID_DIFFUSE, detail, env_row(er, ID_ARMOR_SPHERE, ARMOR_ENV, ENV_LEVEL_ARMOR))
+    sh_visor = model.shader(ID_DIFFUSE, None, env_row(er, ID_VISOR_SPHERE, VISOR_ENV, ENV_LEVEL_VISOR))
+    sh_black = model.shader(ID_BLACK)
+
+    def full(v, flat):
+        return np.full(len(v), 255, np.uint8)
+
+    def geometry(level, near):
+        n0, n1, w16, _ = two_bones(level["bones"], level["weights"])
+        mats = np.asarray(level["materials"])
+        visor = None
+        first = len(model.parts)
+        for sh, mask in ((sh_armour, (mats != 2) & (mats != BACKING_MATERIAL)), (sh_visor, mats == 2), (sh_black, mats == BACKING_MATERIAL)):
+            if not mask.any():
+                continue
+            used, tris = subset(level, mask)
+            v = vout(cm, level["positions"][used], level["normals"][used], level["uvs"][used], n0[used], n1[used], w16[used], us, vs)
+            index, v, flat = model.part(sh, v, tris)
+            v = v.copy()
+            if sh == sh_armour:
+                uv = v["uv"].astype(np.float64) / 32767.0 * np.array([us, vs])
+                v["pad"] = er.fit_vertex_mask(red, uv, flat)
+            else:
+                v["pad"] = full(v, flat)
+            model.V[-1] = v
+            if sh == sh_visor and near:
+                visor = (index, v, flat)
+        return (first, len(model.parts) - first), visor
+    order = ("performance", "far", "balanced", "fidelity")   # geometry 0 lod0, 1 lod1, 2 / 3 the tiers
+    geoms, visors = [], []
+    for k in order:
+        g, vis = geometry(tiers[k], k != "far")
+        geoms.append(g)
+        if vis:
+            visors.append(vis)
+    for vis in visors:
+        model.tessellate(*vis, full)
+    blob = model.blob(geoms, tiers=[(2, 3, 3)], lods=(0, 1), markers=markers, tier_head=head)
+    stats = dict(triangles=len(tiers["fidelity"]["triangles"]), vertices=len(tiers["fidelity"]["positions"]), row_flags=bg.ROW_HIDDEN | ROW_ALT,
+                 anims=[], name=ALT_TAG, hero512_of={ID_DIFFUSE | 0x100: ID_DIFFUSE},
+                 alt_triangles={k: len(v["triangles"]) for k, v in tiers.items()})
+    entry = dict(index=0xFFFF, tab="HEROES", sub=0, label="H2 CHIEF ALT", tag=ALT_TAG, alt=None, maps=0, h2=True, hidden=True)
+    return (entry, "a10", MODEL_IDS + 0x80, blob, stats, maps, {})
 
 
 def hidden_item(cm, er, bg, label, tag_path, src, lvl, model_id, is_smg, own_maps=None):
