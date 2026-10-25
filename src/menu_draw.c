@@ -835,7 +835,7 @@ static void page_op_talk(page_t *p, const menu_t *m) {
     }
     if (!count) items[count++] = (list_item_t){ "(NOTHING TO SAY)", NULL, 0, 1 };
     char title[40];
-    snprintf(title, sizeof(title), "TALK: %s", opr_rows[id].callsign);
+    snprintf(title, sizeof(title), "TALK: %.12s", opr_rows[id].callsign);
     begin(p, title, 0, 0);
     list_rows(p, items, count, sel);
     const int top = p->card_top, x = CARD_X;
@@ -849,7 +849,7 @@ static void page_op_talk(page_t *p, const menu_t *m) {
     char texts[MENU_TALK_LOG][MENU_TALK_LINE + 24];
     for (int i = 0; i < m->talk_log_n && i < MENU_TALK_LOG; i++) {
         const int who = m->talk_who[i];
-        snprintf(texts[i], sizeof(texts[i]), "%s: %s", who == 0 ? m->op.tag : who == 1 ? opr_rows[id].callsign : "NOTE", m->talk_log[i]);
+        snprintf(texts[i], sizeof(texts[i]), "%.12s: %.96s", who == 0 ? m->op.tag : who == 1 ? opr_rows[id].callsign : "NOTE", m->talk_log[i]);
         if (who == 2) snprintf(texts[i], sizeof(texts[i]), "%s", m->talk_log[i]);
         nl = codex_wrap(s, texts[i], CARD_W - 16, lines, nl, 48);
     }
