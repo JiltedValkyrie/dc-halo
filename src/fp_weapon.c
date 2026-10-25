@@ -62,6 +62,7 @@ static int state_slot(int state) {
         case FP_STATE_SHOTGUN_EXIT_EMPTY: return ANIM_SLOT_SHOTGUN_EXIT_EMPTY;
         case FP_STATE_SHOTGUN_EXIT_FULL: return ANIM_SLOT_SHOTGUN_EXIT_FULL;
         case FP_STATE_MELEE: return ANIM_SLOT_MELEE;
+        case FP_STATE_THROW_GRENADE: return ANIM_SLOT_THROW_GRENADE;   /* first_person_weapons.c:2313-2316 */
         default: return ANIM_SLOT_READY;
     }
 }
@@ -136,6 +137,9 @@ void fp_message(fp_weapon_t *fp, int message) {
             break;
         case FP_MSG_MELEE:   /* first_person_weapons.c:2251: any state may start the swing; it returns to idle (:1731) */
             set_state(fp, FP_STATE_MELEE);
+            break;
+        case FP_MSG_THROW_GRENADE:   /* first_person_weapons.c:2269-2270 (units.c:4568 sends it at the throw's start); render only: nothing is timed by it (:1870-1873); it returns to idle */
+            set_state(fp, FP_STATE_THROW_GRENADE);
             break;
     }
 }

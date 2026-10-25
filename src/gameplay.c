@@ -3243,7 +3243,9 @@ __attribute__((noinline)) static void update_projectiles(gameplay_t *g, const ga
         }
 }
 
-int gameplay_throw_grenade(gameplay_t *g, const float eye[3], const float direction[3]) {
+int gameplay_throw_grenade(gameplay_t *g, const float eye[3], const float direction[3]) { return gameplay_throw_grenade_power(g, eye, direction, 1.0f); }
+
+int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float direction[3], float power) {
     if (g->player.dead || !valid_pos(eye) || !valid_pos(direction)) return 0;
     unsigned type = g->player.grenade_type < GP_GRENADE_TYPES ? g->player.grenade_type : 0;
     uint8_t *count = type == 0 ? &g->player.grenades : &g->player.plasma_grenades;
@@ -3261,7 +3263,12 @@ int gameplay_throw_grenade(gameplay_t *g, const float eye[3], const float direct
     if (made < 0) return 0;
     float d2 = length2(direction), inv = shz_inv_sqrtf(d2);
     gameplay_projectile_t *p = &g->projectiles[made];
-    for (int k = 0; k < 3; k++) p->vel[k] = direction[k] * inv * GP_GRENADE_SPEED;
+    float speed = GP_GRENADE_SPEED;
+    if (power < 1.0f) {   /* units.c:11910: velocity * power + aim * random(0.02, 0.046666667) * (1 - power), per tick */
+        if (power < 0.0f) power = 0.0f;
+        speed = GP_GRENADE_SPEED * power + (0.02f + aif_unit(&g->rng) * 0.026666667f) * (1.0f - power);
+    }
+    for (int k = 0; k < 3; k++) p->vel[k] = direction[k] * inv * speed;
     (*count)--;
     g->player.grenade_type = (uint8_t)type;
     if (!*count && (type == 0 ? g->player.plasma_grenades : g->player.grenades)) g->player.grenade_type = (uint8_t)(type ^ 1u);   /* switch on empty */
