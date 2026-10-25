@@ -112,6 +112,18 @@ class OutpostSave(unittest.TestCase):
         self.assertIn("BASE (O9", read("docs/MENU_LAYOUT.md"))
         self.assertIn("**BASE** (the hub", read("README.md"))
 
+    def test_chat_follows_the_seats(self):
+        """O8: the chat names, colours, lines, talk weights and typed names follow the seated roster bots; the lines image is opened for a run with a team and freed after it."""
+        chat, level, slots = read("src/firefight_chat.h"), read("src/level.c"), read("src/firefight_slots.h")
+        for needle in ("static inline int ffc_persona(int bot)", "ffc_line_hook(bot, situation)", "static inline unsigned ffc_talk(int bot)", "ffc_names_make(int bot, ffc_names_t *n) {\n    const int pe = ffc_persona(bot);"):
+            self.assertIn(needle, chat, needle)
+        self.assertNotIn("ffb_people[c->wheel_target - 1]", chat)
+        for needle in ("static void firefight_lines_open(void)", "firefight_lines_open();   /* OUTPOST", "ffc_line_hook = firefight_chat_line;", "firefight_lines_close();", 'outpost_file_load("outpost_lines.bin", &n)'):
+            self.assertIn(needle, level, needle)
+        for needle in ("ffa_slot_callsign[3] __attribute__((weak))", "ffc_line_hook)(int slot, int situation) __attribute__((weak))"):
+            self.assertIn(needle, slots, needle)
+        self.assertIn('#include "firefight_slots.h"', read("src/firefight_allies.h"))
+
 
 if __name__ == "__main__":
     unittest.main()

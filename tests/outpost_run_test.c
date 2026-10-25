@@ -7,6 +7,10 @@
 static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
 
+static const char hooked_text[] = "Hooked line.";
+static int hook_slot = -1, hook_situation = -1;
+static const char *test_hook(int slot, int situation) { hook_slot = slot; hook_situation = situation; return hooked_text; }
+
 int main(void) {
     ops_t o;
     orun_result_t r;
@@ -62,6 +66,42 @@ int main(void) {
     CHECK(ot_apply(&o) == 2 && !strcmp(ffa_name(1), "REEF") && !strcmp(ffa_name(2), "TORQUE") && ffa_team_cap == 2);
     o.bot[5].state = OPS_BOT_UNLOCKED;   /* a bot that is not recruited cannot fly */
     CHECK(ot_apply(&o) == 1);
+    /* the chat follows the seats: a companion keeps its own lines in any seat, a roster bot speaks through the hook, the names she types follow */
+    {
+        static const char *hooked = "Hooked line.";
+        ops_default(&o);
+        ops_bot_unlock(&o, 5); ops_bot_recruit(&o, 5);
+        ops_slot_clear(&o, 0); ops_slot_assign(&o, 0, 5); ops_slot_assign(&o, 1, 0);   /* seat 1 TORQUE, seat 2 REEF */
+        ot_apply(&o);
+        ffc_t c;
+        ffc_init(&c, 7, 2);
+        CHECK(!strcmp(ffc_who_name(1), "TORQUE") && !strcmp(ffc_who_name(2), "REEF") && ffc_who_argb(2) == ffb_people[0].argb && ffc_persona(0) == 5 && ffc_persona(1) == 0);
+        const char *reef = ffc_pick(&c, 1, FFC_S_KILL);
+        int found = 0;
+        for (int v = 0; v < FFB_VARIANTS; v++) if (ffb_say[0][FFC_S_KILL][v] && reef == ffb_say[0][FFC_S_KILL][v]) found = 1;
+        CHECK(reef && found);                                            /* REEF in seat 2 says REEF's lines, not KILN's */
+        CHECK(ffc_pick(&c, 0, FFC_S_KILL) == NULL);                      /* TORQUE: no hook, no image: quiet */
+        ffc_line_hook = test_hook;
+        CHECK(ffc_pick(&c, 0, FFC_S_KILL) == hooked_text && hook_slot == 0 && hook_situation == FFC_S_KILL);
+        ffc_line_hook = NULL;
+        (void)hooked;
+        CHECK(ffc_talk(0) == opr_rows[5].talk && ffc_talk(1) == ffb_people[0].talk);
+        ffc_names_t names;
+        ffc_names_make(0, &names);
+        CHECK(!strcmp(names.call, "torque"));
+        ffc_names_make(1, &names);
+        CHECK(!strcmp(names.call, "reef") && !strcmp(names.first, "tamsin"));
+        oct_mem_t mem;
+        o.last_result = OPS_RESULT_CLEARED; o.bot[5].flags = 0x0102; memcpy(o.tag, "ABC", 4);
+        ot_mem(&o, &mem);
+        CHECK(mem.last_result == 1 && mem.bot_flags[5] == 0x0102 && !strcmp(mem.tag, "ABC") && mem.romance);
+        mem.bot_flags[5] = 0x0103;
+        ot_mem_store(&o, &mem);
+        CHECK(o.bot[5].flags == 0x0103);
+        ot_clear();
+        ffc_init(&c, 7, 2);
+        CHECK(!strcmp(ffc_who_name(1), "REEF") && !strcmp(ffc_who_name(2), "KILN") && ffc_persona(1) == 1);
+    }
     ot_clear();
     CHECK(ffa_team_cap == -1 && !strcmp(ffa_name(1), "REEF") && !strcmp(ffa_name(2), "KILN") && !strcmp(ffa_name(3), "QUILL") && ffa_argb(3) == 0xfff0f0f0u && !strcmp(ffa_name(0), "YOU"));
     if (failures) { printf("outpost_run_test: %d failures\n", failures); return 1; }
