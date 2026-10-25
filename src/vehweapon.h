@@ -13,9 +13,17 @@
  *     overheat cycle, :2373 trigger_create_projectiles (an invisible vehicle weapon fires from the VEHICLE's `primary trigger` / `secondary trigger`
  *     markers, :1885; one projectile set per marker when the trigger has `uses weapon origin`, else the first; a gunner's direction is the
  *     marker forward, use_aiming_vector FALSE).
- * Dreamcast adaptations and what is not there (docs/WEAPON_AUDIT.md "Vehicle weapons"): the shot direction is the clipped aiming vector where the weapon class has
- * an aiming screen (what the posed barrel's marker forward points along) and the marker's bind pose forward where it has none (Banshee); the origin is the marker on
- * the node the aiming screen posed (9c AIM: vehweapon_frame_t.posed, filled by the level while a trigger is held) and the BIND POSE position otherwise; no player autoaim (player_aim_projectile); the projectile does not inherit the
+ *   9c AIM_barrel, the shot direction (weapons.c:2420-2481): with a gunner, unit_adjust_projectile_ray keeps the marker's forward (use_aiming_vector FALSE, :2440-2445),
+ *     so a player gunner fires along the POSED barrel; an AI gunner's direction is then replaced by ai/actor_combat.c:1093 actor_aim_projectile: the burst aim vector
+ *     (projectiles.c:2061 projectile_aim: ballistic, :1878, for a projectile with the `AI must use ballistic aiming` flag and gravity, else linear, :2022, from the shot's
+ *     origin to the burst target), pulled back to within 30 degrees (GRENADE_AIMING_ANGLE, :233) of the weapon vector (:402 actor_get_weapon_vector: the vehicle's
+ *     clipped aiming vector, or its forward when `ai weapon cannot rotate`).
+ * Dreamcast adaptations and what is not there (docs/WEAPON_AUDIT.md "Vehicle weapons"): without a posed barrel (no aiming screen clip, the model not posable, or no
+ * trigger held so the level did not pose it) a player shot goes along the clipped aiming vector (screen) or the marker's bind pose forward (Banshee); the origin is
+ * the marker on the node the aiming screen posed (9c AIM: vehweapon_frame_t.posed, filled by the level while a trigger is held) and the BIND POSE position otherwise;
+ * the AI's ballistic aim never lobs (the actv `super ballistic range` is not exported: the Wraith lobs past 30 wu in OpenCE, :1882; its mortar reaches 31 wu at most,
+ * so only 30..31 wu differ) and is taken from the shot's origin, not from the gunner's estimated gun position (:2250-2275); the AI pilot of a fighter (the Banshee)
+ * does not go through actor_aim_projectile (its bolts leave along the hull); no player autoaim (player_aim_projectile); the projectile does not inherit the
  * vehicle's velocity (unit_adjust_projectile_ray :5007); the state is not checkpointed (a revert gives a fresh, loaded weapon).
  */
 #ifndef HALO_VEHWEAPON_H
@@ -55,7 +63,14 @@ typedef struct {
  * 9c AIM: posed_ok[t] = the trigger's markers ride a node the aiming screen moved; posed[t] is that node's posed-over-bind transform in the model frame (row major 3x4:
  * the skin matrix of level.c pose_vehicle), applied to the markers' bind positions so the shot leaves the turned barrel (objects.c object_get_marker_by_name reads the
  * posed node). Zero (as an initializer that names only origin and r leaves it): the bind pose markers, as before. */
-typedef struct { float origin[3], r[9]; uint8_t posed_ok[2], pad[2]; float posed[2][12]; } vehweapon_frame_t;
+typedef struct {
+    float origin[3], r[9];
+    uint8_t posed_ok[2], ai, pad;
+    float posed[2][12];
+    /* 9c AIM_barrel: ai = an AI gunner pulls the trigger: the shot goes at ai_target (its burst target) by actor_aim_projectile (above); gravity_scale = the level's gravity
+     * (vehicle_gravity_scale, FIREFIGHT TERMINUS; 0 reads as 1) for the ballistic solution */
+    float ai_target[3], gravity_scale;
+} vehweapon_frame_t;
 
 /* A fresh weapon (weapon_new): loaded magazine, aim along forward. kind WPN_TYPES.. (weapon_def_any), anything else: no weapon. */
 void vehweapon_reset(vehweapon_t *w, uint32_t serial, unsigned kind, const float forward[3]);
@@ -69,6 +84,10 @@ int vehweapon_tick(vehweapon_t *w, const wpn_mount_t *m, const vehweapon_frame_t
                    vehweapon_shot_t *out, int max);
 /* Where the weapon fires from now (the first primary marker, world), and the direction it points (the clipped aim, or the marker forward). */
 void vehweapon_muzzle(const vehweapon_t *w, const wpn_mount_t *m, const vehweapon_frame_t *f, float origin[3], float dir[3]);
+/* 9c AIM_barrel: items/projectiles.c:2061 projectile_aim for trigger `trigger` of weapon `kind`, lob FALSE, no velocity override: the unit launch direction from origin
+ * that reaches target (ballistic, :1878-1999, when the projectile has the ballistic aim flag and gravity; else the straight line, :2022). Returns 1 when a ballistic or
+ * linear solution exists, 0 when the target is out of the projectile's reach (the direction is then the one of the farthest reach, as OpenCE's t_max / v_min). */
+int vehweapon_projectile_aim(unsigned kind, int trigger, const float origin[3], const float target[3], float gravity_scale, float out[3]);
 /* Seconds-free helpers for the tests: yaw / pitch of a world vector in the vehicle frame (euler_angles2d_from_vector3d). */
 void vehweapon_local_angles(const vehweapon_frame_t *f, const float v[3], float *yaw, float *pitch);
 

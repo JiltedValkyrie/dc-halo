@@ -1163,7 +1163,7 @@ Measured on the posed models, the barrel's yaw follows the aim within 0.72 deg e
 * Shot origin: while a trigger is held, `vehicle_gun_posed` poses the vehicle once that frame. Each trigger gets the skin matrix of its marker's node (`vehweapon_frame_t.posed`), so the shot leaves the turned barrel.
 
 **Departures.**
-1. The shot DIRECTION stays the clipped aiming vector (the earlier port rule), not the posed marker forward that OpenCE uses (`weapons.c:2440-2445`). With the barrel drawn, they differ where the animators' pitch differs from the bounds: the Scorpion up to 25 deg high at full elevation, the Ghost 15 deg at full depression, the Wraith 33 deg at 90. It is not changed here because it changes where shots land; the lead decides. The change is two lines in `vehweapon.c direction`: use the posed marker forward when `posed_ok`.
+1. The shot direction: since 9c AIM_barrel as OpenCE ("Where the shots go (9c AIM_barrel)" below).
 2. Not checkpointed (as before): after a revert the gun starts along the hull and slews to the gunner's aim at the tag's rate.
 3. The posed marker uses the node of the FIRST marker of each trigger name for all its instances (the c gun turret's three primary instances; b40: one node).
 4. The vehicle's own idle base animation is still not played (`stand fixed idle`, the Scorpion and the Wraith: weapon class `animations[0]`, the idle state's base). The overlays go onto the bind pose, unchanged from P-B3.
@@ -1176,10 +1176,7 @@ Measured on the posed models, the barrel's yaw follows the aim within 0.72 deg e
 
 **Sound.** No vehicle on b40 / c40 has a turn or servo sound in its data. No vehicle function reads the unit's `aiming change` (`units.c:1154`). The inputs are driver seat power, jump, engine hack, speed absolute, hover and the tread positions; the vehicle weapons export illumination, rate of fire and charge, to lights only. Nothing is wired and no AICA packet is added; OpenCE plays nothing either.
 
-**Scorpion treads (not done).**
-* The data is there: `vehicles\scorpion\shaders\tread_left` / `tread_right` (soso) scroll u by `a out` / `b out` x -1. Those are the vehicle functions 0 / 1, which read `left tread position` / `right tread position` (`units/vehicles.c:716-722`: tread / wheel circumference; the tread distance runs at `:1890-1898`).
-* The port has no per-object shader u-animation. It needs the tread distances in `vehicle_t` (8 B a vehicle, checkpointed), the soso u-animation source / scale in the DCMD shader table (convert_models.py, a models.pak rebuild), and a per-part u offset in the model draw.
-* Medium sized; left for its own patch.
+**Scorpion treads:** done in 9c TREADS ("Scorpion treads (9c TREADS)" below).
 
 **Tests.**
 * `tests/test_vehicle_aim.py`: the baker on synthetic graphs, `tests/vehicle_aim_test.c` on the built b40 / c40, and the level.c wiring.
@@ -1214,3 +1211,84 @@ Tests: `tests/test_vehfx.py` (round trip, bad files, the magic `DCVD` against ve
 Tests: `tests/vehicle_damage_test.c` `test_death_blast` (the event once with the cutoff and falloff, the friend and the human both hurt 55..65, none past the cutoff, no blast when the body is not depleted or the type has no effect, flags bit 3 spare friends, flags 0 hurt the owner and bit 0 spares him), `tests/banshee_combat_test.c` (`vehicle_pop_rider_kill`, `vehicle_seated`), `tests/matfx_test.c` `death_tests` (tier 0 plays, burst of 10, two live, the third replaces the oldest, a slip effect keeps its slot), `tests/vehfx_test.c` (the loader), `tests/fx_test.c` (the smoke puff), `tests/test_vehfx.py` (wiring pins).
 **Boot checks:** shoot a Ghost to death (b30 beach), a Wraith (b40), a Banshee (a30): the flash and fireball, the burning particles for 2 to 5 s with no frame hitch, the explosion sound, 55 to 65 damage to the player two metres away, the driver dying with it; two Ghosts killed close together (chain), three deaths at once (the oldest effect is replaced); a damaged Ghost smokes; a Warthog and a Scorpion never explode. Restage (b30 b40 a30 d40): `build_map.py --map <m> --only matfx,vehfx`, then the usual restage.
 
+
+## Where the shots go (9c AIM_barrel, 2026-10-25, coded, host tested, SH4 compiled `vehweapon.o level.o`, not booted)
+
+The lead's decision: fire along the posed barrel, as OpenCE.
+
+**OpenCE trace.**
+* `items/weapons.c:2408-2445 trigger_create_projectiles`: the origin and forward are the posed `primary trigger` / `secondary trigger` marker of the vehicle; with a gunner, `use_aiming_vector = FALSE`, so `units.c:4975 unit_adjust_projectile_ray` keeps the marker's forward.
+* `weapons.c:2477`: an AI gunner's direction is then replaced by `ai/actor_combat.c:1093 actor_aim_projectile`: its burst aim vector (`:1891-1900 weapon_aim -> items/projectiles.c:2061 projectile_aim`: `:1878 projectile_aim_ballistic` for a projectile with the `AI must use ballistic aiming` flag and gravity, the Wraith mortar; else `:2022 projectile_aim_linear`, the line to the burst target), turned back to within 30 deg (`GRENADE_AIMING_ANGLE`, `:233`) of the weapon vector (`:402 actor_get_weapon_vector`: the vehicle's clipped aiming vector, its forward when `ai weapon cannot rotate`).
+* A player gunner's forward goes through `game/aim_assist.c:542 player_aim_projectile` (not ported, as before).
+
+**Port.**
+* `vehweapon.c direction`: an AI shot uses `ai_direction` (the above); a shot with a posed barrel (`vehweapon_frame_t.posed_ok`) uses the posed marker's forward; without one, the clipped aim / bind marker as before.
+* `vehweapon_projectile_aim`: `projectile_aim` with lob FALSE.
+* `level.c vehicle_guns_frame`: the AI gunner's vehicle aim is that aim vector, so the Wraith mortar lifts to its arc. It fires once the weapon vector is within 0.97 of it (`actor_combat.c:2013-2030`), with the burst target handed to the shot. The barrel is posed every tick a trigger is held, not once a frame.
+
+**Where shots land now vs before (`tests/vehicle_barrel_test.c`, b40).**
+
+Player gunner: the shot leaves along the drawn barrel. Before, it left along the clipped aim:
+
+| Vehicle | Change |
+|---|---|
+| Warthog chaingun, c gun turret | unchanged (the barrel is within 0.6 deg of the aim) |
+| Scorpion cannon at full elevation (aim +35) | now 60 deg, 25 deg higher |
+| Ghost at full depression (aim -45) | now -30 deg, 15 deg higher; at full elevation (+20) now +30, 10 deg higher |
+| Wraith mortar at aim 0 | now 10 deg up (its marker is tilted); at aim 90 now 57 deg |
+
+AI gunner: the shot goes at the burst target, from the barrel's posed muzzle. Misses in wu, the burst error aside, at 8 / 15 / 25 wu range and -2 / 0 / +3 wu height:
+
+| Vehicle | Now | Before |
+|---|---|---|
+| Warthog, Scorpion, c gun turret (ahead and 70 deg left), Ghost (ahead) | 0.00 everywhere | the line to the target, also on target |
+| Wraith mortar | 0.00 / 0.03 / 0.04, 0.15 / 0.01 / 0.30, 0.45 / 1.10 / 2.56 | the straight line, no ballistic aim: 1.64 / 0.29 / 1.24, 0.91 / 2.72 / 3.78, 6.06 / 7.70 / 9.15 |
+
+The mortar's remaining miss is OpenCE's own: projectile_aim solves a parabola, but `projectiles.c:857-862` holds a rising projectile at 0.99 x its final speed, so the shell carries past the solution (b40 blast radii 1.5 / 2.5 wu).
+
+A target more than 30 deg off a gun that cannot turn there (the Ghost, the Wraith's yaw) gets the 30 deg limit, as OpenCE: 60 deg off at 10 wu misses by 5.6 wu.
+
+**Departures.**
+* The AI's ballistic aim never lobs: the actv `super ballistic range` (30 wu on the Wraith and the Scorpion pilot) is not exported. Its mortar reaches 31 wu at most, so only 30..31 wu differ.
+* The aim is solved from the shot's origin, not from the gunner's estimated gun position (`actor_combat.c:2250-2275`).
+* The AI pilot of a fighter (the Banshee) does not go through actor_aim_projectile: its bolts still leave along the hull. In OpenCE they go at the target within 30 deg of the hull's forward. That is a more accurate Banshee, so the lead decides.
+* No player autoaim.
+
+**Cost.**
+* One extra vehicle pose per tick with a trigger held (was once a frame).
+* AI shots: one `projectile_aim` (a few sqrt) and the 30 deg cone test per shot.
+
+**Tests.** `tests/test_vehicle_barrel.py` (`vehicle_barrel_test.c` on b40 and c40, plain and fast-math flags, plus the wiring).
+
+## Scorpion treads (9c TREADS, 2026-10-25, coded, host tested, SH4 compiled `vehicle.o level.o`, not booted)
+
+**OpenCE trace.**
+* `units/vehicles.c:1877-1898 update_human_tank_physics`: each tick `left_tread += speed - turn` and `right_tread += turn + speed`, fmod the wheel circumference, kept non-negative.
+* `:716-722 vehicle_export_function_values`: `left / right tread position` = tread / wheel circumference.
+* The Scorpion's `vehi` takes them as `a in` / `b in`; functions 0 / 1 (`one` x a in / b in, clip 0..1) give `a out` / `b out`.
+* `vehicles\scorpion\shaders\tread_left` / `tread_right` (soso) scroll u by `a out` / `b out`: `shaders/shaders.c:563-697 shader_texture_animation_evaluate`, function `one`, scale -1. So the u offset is minus the tread position: the texture slides one repeat per circumference (2 wu).
+
+**Port.**
+* `vehicle_t.tread[2]` (+8 B a vehicle: `vehicles_t` 12,976 -> 13,264 of `VEHICLES_T_MAX_BYTES` 13,312).
+  * It runs in `vehicle.c physics_step` for a tank as above.
+  * It is in the RAM checkpoint (the table is copied whole).
+  * The disk save (`save_world.c`, explicit fields) does not write it: a loaded game starts the treads at 0, visual only. Old saves load unchanged.
+* The shader side already existed (CE fidelity Phase C, `texanim.h`, the DCMD v3 texanim section). The Scorpion's two records were baked, but their inputs read nothing:
+  * The vehicle sound state evaluates only the functions its sounds read.
+  * Its inputs had no tread mode.
+* `tools/assets/texanim.py rest_incoming` now gives a tread input its own kind (`TEXANIM_IN_TREAD_LEFT` / `_RIGHT` = 3 / 4).
+* `level.c texanim_object` hands the tank's tread / circumference to `texanim_object_values_tread`, which evaluates the model's own function chain with them.
+* An older models.pak (kind 1 there) and an older runtime (kind 3 / 4 read as rest 0) both keep the treads still, as before.
+
+**Rebuild.** b40 `models.pak` (the Scorpion model's texanim header). No other gameplay map has the Scorpion. Not done in my scratch copy: the test sets the kinds the new bake writes, and the bake's output was checked on the b40 cache map: `[3, 4, 0, 1]`.
+
+**Departures.** For a model with a tread input, the chain runs with the other vehicle inputs at rest, not the vehicle sound state's values. On the Scorpion only the tread shaders animate, so nothing else changes.
+
+**Cost.** Per Scorpion tick: 2 fmods. Per drawn Scorpion: one 4-function `objfunc_compute`.
+
+**Tests.** `tests/test_treads.py`:
+* the bake kinds;
+* `tests/treads_test.c` on the built b40: straight driving runs both treads 0.14 wu a tick; a left turn runs them 0.056 / 0.224 (right faster by 2 x turn); they stay in [0, 2); the tread records' u offset is -position; a Warthog has no treads;
+* the wiring.
+
+**Boot check (b40).** Drive the Scorpion: the treads roll with the speed, and in a turn the outer tread runs faster.

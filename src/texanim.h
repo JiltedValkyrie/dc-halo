@@ -34,7 +34,9 @@
 #define TEXANIM_UV 1u                    /* record flags: the uv moves */
 #define TEXANIM_GAIN 2u                  /* the colour follows the object's framebuffer fade function (fade_src) */
 #define TEXANIM_NONE 0xFFu               /* per shader / material lookup: no record */
-enum { TEXANIM_IN_REST = 0, TEXANIM_IN_VEHICLE = 1, TEXANIM_IN_MOUTH = 2 };   /* model header: where an incoming value a..d comes from */
+enum { TEXANIM_IN_REST = 0, TEXANIM_IN_VEHICLE = 1, TEXANIM_IN_MOUTH = 2,   /* model header: where an incoming value a..d comes from */
+       TEXANIM_IN_TREAD_LEFT = 3, TEXANIM_IN_TREAD_RIGHT = 4 };   /* 9c TREADS: units/vehicles.c:716-722 `left / right tread position` = tread / wheel circumference (an older
+                                                                   * reader takes them as rest values, 0: the treads hold still, as before) */
 
 /* The 80 byte record, as on disk (little endian). index: the DCMD shader / DCBS material it belongs to. */
 typedef struct {
@@ -103,18 +105,35 @@ static inline void texanim_read(const uint8_t *src, texanim_rec_t *out) { memcpy
  * object function records, the incoming values from in_kind (rest value, the vehicle's, the mouth). vehicle_out: the vehicle sound state's
  * outgoing values when the object is a live vehicle with one (vehsound_function_outputs), else NULL. Stateless per frame (st zeroed):
  * DREAMCAST ADAPTATION, an additive function (flag 2) does not accumulate (none of the texanim objects of a10 / a30 / a50 / b30 has one). */
-static inline void texanim_object_values(const texanim_model_hdr_t *h, const objfunc_def_t *defs, uint32_t abs_index, uint32_t ticks,
-                                         const float *vehicle_out, float mouth, float out[4]) {
-    if (vehicle_out) {
+/* 9c TREADS: 1 when an incoming value of the model is a tread position (the Scorpion's tread shaders scroll by it) */
+static inline int texanim_has_tread(const texanim_model_hdr_t *h) {
+    for (int i = 0; i < 4; i++) if (h->in_kind[i] == TEXANIM_IN_TREAD_LEFT || h->in_kind[i] == TEXANIM_IN_TREAD_RIGHT) return 1;
+    return 0;
+}
+/* The object's outgoing function values. tread: the vehicle's left / right tread positions (0..1), NULL none. A model with a tread input evaluates its own function chain
+ * (objects.c object_compute_function_values, objfunc_compute) with the tread positions for those inputs and the rest values for the others, so the scroll does not wait on
+ * the vehicle sound state, which evaluates only the functions its sounds read (vehsound.c, tools/assets/vehicle_audio.py). Otherwise as before: the vehicle sound state's
+ * outputs when there are any, else the chain at rest. */
+static inline void texanim_object_values_tread(const texanim_model_hdr_t *h, const objfunc_def_t *defs, uint32_t abs_index, uint32_t ticks,
+                                               const float *vehicle_out, float mouth, const float *tread, float out[4]) {
+    if (vehicle_out && !(tread && texanim_has_tread(h))) {
         for (int i = 0; i < 4; i++) out[i] = vehicle_out[i];
         return;
     }
     float in[4];
-    for (int i = 0; i < 4; i++) in[i] = h->in_kind[i] == TEXANIM_IN_MOUTH ? mouth : h->in_rest[i];
+    for (int i = 0; i < 4; i++) {
+        in[i] = h->in_kind[i] == TEXANIM_IN_MOUTH ? mouth : h->in_rest[i];
+        if (tread && h->in_kind[i] == TEXANIM_IN_TREAD_LEFT) in[i] = tread[0];
+        if (tread && h->in_kind[i] == TEXANIM_IN_TREAD_RIGHT) in[i] = tread[1];
+    }
     objfunc_state_t st;
     memset(&st, 0, sizeof(st));
     objfunc_compute(defs, h->fn_count > OBJFUNC_MAX ? OBJFUNC_MAX : h->fn_count, abs_index, ticks, in, &st);
     for (int i = 0; i < 4; i++) out[i] = st.out[i];
+}
+static inline void texanim_object_values(const texanim_model_hdr_t *h, const objfunc_def_t *defs, uint32_t abs_index, uint32_t ticks,
+                                         const float *vehicle_out, float mouth, float out[4]) {
+    texanim_object_values_tread(h, defs, abs_index, ticks, vehicle_out, mouth, NULL, out);
 }
 
 #endif

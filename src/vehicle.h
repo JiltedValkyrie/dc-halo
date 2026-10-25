@@ -17,7 +17,7 @@
 #define VEHICLE_MAX 36                 /* CE fidelity G0 (docs/VEHICLES.md "Caps"): the most vehicle placements one structure BSP holds, b40_a 35 (14 turrets, 10 ghosts, 3 wraiths, 2 hogs, 2 banshees,
                                         * 2 dropships, scorpion, pelican), plus 1; OpenCE keeps every created object alive, so no shipped BSP evicts. Was 10 (P-A1: a30 peak 8 + 2) */
 #define VEHICLES_T_MAX_BYTES 13312     /* vehicles_t is copied whole into every checkpoint (SPEC D11): RAM, two copies (live + checkpoint); was 4 KB at VEHICLE_MAX 10, 12 KB until 9c P3
-                                        * (vehicle_ai_t, 996 B: 11,980 -> 12,976 B with 9c P1's ignore rows and the Ghost's hover_level already in) */
+                                        * (vehicle_ai_t, 996 B: 11,980 -> 12,976 B with 9c P1's ignore rows and the Ghost's hover_level already in; 9c TREADS + 8 B a vehicle: 13,264 B) */
 #define VEHICLE_MAX_POINTS 32          /* OpenCE MAXIMUM_MASS_POINTS_PER_PHYSICS */
 #define VEHICLE_MAX_SEATS 16           /* P-B1: Pelican 12 seats, c_dropship 14 */
 #define VEHICLE_MAX_SUSPENSION 8       /* units/vehicles.c update_suspension keeps the first 8 */
@@ -268,6 +268,10 @@ typedef struct {
      * actor_stimulus_vehicle_eviction, actors.h:616 stimuli.vehicle_eviction). Its next decision reads and clears it (ai/actions.c:4214 / :4241). RAM checkpoint only (the table is
      * copied whole); the disk save does not write it: OpenCE keeps it at most one tick. */
     uint16_t evict, evict_pad;
+    /* 9c TREADS: vehicle.left_tread / right_tread (units/vehicles.c:1887-1898 update_human_tank_physics: the tread distance, wu, kept in [0, wheel circumference)); a tank only.
+     * The vehicle exports them as `left / right tread position` = tread / wheel circumference (:716-722), which the Scorpion's tread shaders scroll by (texanim.h).
+     * RAM checkpoint (the table is copied whole); the disk save does not write it (a loaded game starts the treads at 0: visual only). */
+    float tread[2];
 } vehicle_t;
 /* CE fidelity F: vehicle_t.flags bits (above the datum bits; the save writes the conditional fields only when they are set, so a SAVE_VERSION 6 file reads unchanged) */
 #define VEH_F_DAMAGED (1u << 6)                         /* body != 1: the save writes `body` */
