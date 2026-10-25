@@ -98,4 +98,31 @@ static inline int ffvh_ghost_wave(int side, int wave, int mayhem, int host_ghost
     return 0;
 }
 
+/* FFVEH2: the arena's firing positions for the vehicle drivers (vehicle_fighter_ops_t.positions: FIREFIGHT has no ai.bin). 6 on 0.45 x the barrier radius and 6 on 0.75,
+ * the outer ring turned half a step; a point within FFVH_POSITION_CLEAR of a prop of the grid moves 1.5 wu along or across the ring, or is left out. The lead's ruling (2026-10-25): in the arena the drivers go
+ * between these, not round HOGDRV's orbit ring. Returns the count; ids are 0..FFVH_POSITIONS-1 (stable for P4's discards). */
+#define FFVH_POSITIONS 12
+#define FFVH_POSITION_CLEAR 1.2f
+static inline int ffvh_positions(const ff_world_t *w, float out[][3], int16_t ids[], int max) {
+    const float R = ff_arena_of(w)->radius;
+    int n = 0;
+    for (int i = 0; i < FFVH_POSITIONS && n < max; i++) {
+        const int outer = i >= FFVH_POSITIONS / 2;
+        const float r = R * (outer ? 0.75f : 0.45f), a = ((float)(i % (FFVH_POSITIONS / 2)) + (outer ? 0.5f : 0.0f)) * (6.2831853f / (float)(FFVH_POSITIONS / 2));
+        const shz_sincos_t sc = shz_sincosf(a);
+        float x = r * sc.cos, y = r * sc.sin;
+        int ok = ffvh_spot_clear(w, x, y, FFVH_POSITION_CLEAR);
+        for (int k = 0; k < 4 && !ok; k++) {   /* a prop on it: 1.5 wu along the ring either way, then in and out */
+            const float t = k < 2 ? (k ? -1.5f : 1.5f) : 0.0f, q = k == 2 ? -1.5f : k == 3 ? (outer ? -3.0f : 1.5f) : 0.0f;   /* the outer ring only moves in (the barrier) */
+            x = (r + q) * sc.cos - t * sc.sin; y = (r + q) * sc.sin + t * sc.cos;
+            ok = ffvh_spot_clear(w, x, y, FFVH_POSITION_CLEAR);
+        }
+        if (!ok) continue;
+        out[n][0] = x; out[n][1] = y; out[n][2] = ff_floor_at(w, x, y);
+        ids[n] = (int16_t)i;
+        n++;
+    }
+    return n;
+}
+
 #endif

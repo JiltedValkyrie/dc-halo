@@ -90,10 +90,10 @@ typedef struct {
 void vehicle_ai_move(int kind, const vehicle_ai_tag_t *tag, const vehicle_ai_in_t *in, vehicle_ai_state_t *st, vehicle_ai_out_t *out);
 
 /* ---- Halo: DCE DEPARTURE, the directional ground driver (FIREFIGHT / OUTPOST only) ----
- * H2 retail (default.xbe of Halo 2 USA/Europe; VAs as in halo2-decompiled config/functions.csv, which has unmatched drafts of them and no names):
- *   0x001E3920 file: the mover kind (5: the ground driver of a human tank / jeep / boat that cannot sidestep); 0x001F38C0 the movement update (the dispatch,
+ * H2 retail (default.xbe of Halo 2 USA/Europe; VAs as in halo2-decompiled config/functions.csv, unnamed; 0x00298C30 byte-matched since batch r478, the others unmatched drafts):
+ *   0x001E3B60: the mover kind (5: the ground driver of a human tank / jeep / boat that cannot sidestep); 0x001F38C0 the movement update (the dispatch,
  *   the stuck counter); 0x0029A190 the jeep / tank driver (keep or replan the maneuver, the steering, the throttle and its speed loop); 0x00298D90 the
- *   candidate maneuvers (two turning circles, forward and reverse arcs); 0x00298C30 their score; 0x00299460 the arc trace; 0x001F9E70 the throttle scale;
+ *   candidate maneuvers (two turning circles, forward and reverse arcs); 0x00298C30 their score (byte-matched); 0x001E3920 the arrival radius; 0x00299460 the arc trace; 0x001F9E70 the throttle scale;
  *   0x001F9760 the waypoint test; 0x001BCAB0 / 0x001BCC50 vehicle_fight (keeps moving between firing positions). Port notes: vehicle_ai.c. */
 #define VAI_DIR_TURNING_RADIUS 5.0f         /* HYPOTHESIS (H2 reads it from the character tag's vehicle block +0x20; no H2 tag here): wu, the Warthog's measured
                                              * circle at about 0.12 rad of steering near top speed (host probe of vehicle.c) */
