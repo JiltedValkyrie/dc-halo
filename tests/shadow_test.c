@@ -243,6 +243,12 @@ int main(void) {
         CHECK(shadow_volume_in_range(3.15f * 3.15f, 1) && shadow_volume_in_range(3.57f * 3.57f, 1), "a caster inside last frame stays to 1.2 x the range");
         CHECK(!shadow_volume_in_range(3.63f * 3.63f, 1), "and leaves beyond it");
         CHECK(shadow_volume_in_range(0.0f, 0), "on top of the camera");
+        /* the soft limb self shade's cutoff: full to 3 wu, a smoothstep to nothing at 5 wu, none beyond */
+        CHECK(shadow_soft_strength(0.0f) == 1.0f && shadow_soft_strength(2.99f * 2.99f) == 1.0f && shadow_soft_strength(3.0f * 3.0f) == 1.0f, "soft shade: full inside 3 wu");
+        CHECK(NEAR(shadow_soft_strength(4.0f * 4.0f), 0.5f, 1e-4f), "soft shade: half at 4 wu (%g)", shadow_soft_strength(16.0f));
+        CHECK(shadow_soft_strength(4.99f * 4.99f) > 0.0f && shadow_soft_strength(4.99f * 4.99f) < 0.01f, "soft shade: nearly nothing at 4.99 wu");
+        CHECK(shadow_soft_strength(5.0f * 5.0f) == 0.0f && shadow_soft_strength(50.0f * 50.0f) == 0.0f, "soft shade: none from 5 wu");
+        CHECK(shadow_soft_strength(3.5f * 3.5f) > shadow_soft_strength(4.5f * 4.5f), "soft shade: falls with distance");
         CHECK(shadow_calibur_scale(0.0f) == 1.0f && shadow_calibur_scale(-1.0f) == 1.0f, "no intensity: no shadow");
         CHECK(NEAR(shadow_calibur_scale(1.0f), SHADOW_CALIBUR_KEEP, 1e-6f) && NEAR(shadow_calibur_scale(7.0f), SHADOW_CALIBUR_KEEP, 1e-6f), "full intensity keeps 30 %% of the lit floor (SoulCalibur's 20-30 %%)");
         CHECK(shadow_calibur_scale(0.5f) > shadow_calibur_scale(1.0f) && shadow_calibur_scale(0.5f) < 1.0f && SHADOW_CALIBUR_KEEP < 0.4f, "monotone, darker than the old floor of 0.4");

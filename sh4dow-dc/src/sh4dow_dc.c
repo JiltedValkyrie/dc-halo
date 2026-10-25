@@ -10,6 +10,39 @@
 #include <math.h>
 #endif
 
+/* NaN and infinity. A float compare is not enough when the build uses -ffast-math. */
+static int sh4dow_finite(float x) {
+    union { float f; uint32_t u; } bits;
+    bits.f = x;
+    return (bits.u & 0x7f800000u) != 0x7f800000u;
+}
+
+static float sh4dow_clamp01(float x) {
+    if (x < 0.0f) return 0.0f;
+    if (x > 1.0f) return 1.0f;
+    return x;
+}
+
+/* Cubic smoothstep on an already normalized 0..1 edge. Same curve as shz_smoothstepf_safe. */
+static float sh4dow_smooth01(float t) {
+#ifndef SH4DOW_DC_NO_SH4ZAM
+    t = shz_saturatef(t);
+    return t * t * shz_fmaf(t, -2.0f, 3.0f);
+#else
+    if (t <= 0.0f) return 0.0f;
+    if (t >= 1.0f) return 1.0f;
+    return t * t * (3.0f - 2.0f * t);
+#endif
+}
+
+static float sh4dow_inv(float x) {
+#ifndef SH4DOW_DC_NO_SH4ZAM
+    return shz_invf(x);
+#else
+    return 1.0f / x;
+#endif
+}
+
 void sh4dow_params_default(sh4dow_params_t *params) {
     params->inner_scale = SH4DOW_INNER;
     params->outer_scale = SH4DOW_OUTER;
@@ -20,30 +53,13 @@ void sh4dow_params_default(sh4dow_params_t *params) {
     params->fade_in = SH4DOW_FADE_IN;
 }
 
-#ifdef SH4DOW_DC_NO_SH4ZAM
-static float sh4dow_clampf(float x, float lo, float hi) {
-    if (x < lo) return lo;
-    if (x > hi) return hi;
-    return x;
-}
-
-static float sh4dow_smoothstep(float x, float edge0, float edge1) {
-    float span;
-    float t;
-    if (edge0 == edge1) return x < edge0 ? 0.0f : 1.0f;
-    span = edge1 - edge0;
-    t = sh4dow_clampf((x - edge0) / span, 0.0f, 1.0f);
-    return t * t * (3.0f - 2.0f * t);
-}
-#endif
-
 int sh4dow_prepare(sh4dow_frame_t *frame, const sh4dow_params_t *params,
                    const sh4dow_limb_t *limbs, unsigned limb_count,
                    const float direction[3]) {
     sh4dow_params_t local;
     unsigned i, n;
     int head_i, neck_i;
-    float head_r, neck_r;
+    float head_r, neck_r, span;
 #ifndef SH4DOW_DC_NO_SH4ZAM
     shz_vec3_t dn, un, wn, helper;
     float ex, ey, ez;
@@ -51,12 +67,19 @@ int sh4dow_prepare(sh4dow_frame_t *frame, const sh4dow_params_t *params,
     float dx, dy, dz, len, ex, ey, ez, hx, hy, hz, ulen, cx, cy, cz;
 #endif
 
+    if (!frame) return 0;
     frame->count = 0;
     if (!params) {
         sh4dow_params_default(&local);
         params = &local;
     }
+    if (!sh4dow_finite(params->length) || !(params->length > 0.0f)) return 0;
+    if (!sh4dow_finite(params->inner_scale) || !sh4dow_finite(params->outer_scale)) return 0;
+    if (!(params->inner_scale >= 0.0f) || !(params->outer_scale > params->inner_scale)) return 0;
+    if (!sh4dow_finite(params->hold) || !sh4dow_finite(params->dark)) return 0;
+    if (!sh4dow_finite(params->collar) || !sh4dow_finite(params->fade_in)) return 0;
     if (!limbs || !limb_count || !direction) return 0;
+    if (!sh4dow_finite(direction[0]) || !sh4dow_finite(direction[1]) || !sh4dow_finite(direction[2])) return 0;
 
 #ifndef SH4DOW_DC_NO_SH4ZAM
     dn = shz_vec3_normalize_safe(shz_vec3_init(direction[0], direction[1], direction[2]));
@@ -95,8 +118,11 @@ int sh4dow_prepare(sh4dow_frame_t *frame, const sh4dow_params_t *params,
 #endif
 
     frame->length = params->length;
-    frame->hold = params->hold;
-    frame->dark = params->dark;
+    frame->hold = sh4dow_clamp01(params->hold);
+    frame->dark = sh4dow_clamp01(params->dark);
+    frame->hold_at = frame->hold * frame->length;
+    span = frame->length - frame->hold_at;
+    frame->inv_fade = span > 0.0f ? sh4dow_inv(span) : 0.0f;
     n = limb_count > SH4DOW_COLUMN_MAX ? SH4DOW_COLUMN_MAX : limb_count;
     head_i = neck_i = -1;
     head_r = neck_r = 0.0f;
@@ -109,6 +135,7 @@ int sh4dow_prepare(sh4dow_frame_t *frame, const sh4dow_params_t *params,
         shz_vec3_t proj;
 #endif
         if (!(in->radius > 0.0f)) continue;
+        if (!sh4dow_finite(in->position[0]) || !sh4dow_finite(in->position[1]) || !sh4dow_finite(in->position[2])) continue;
         if (frame->count >= SH4DOW_COLUMN_MAX) break;
         col = &frame->column[frame->count];
         r = in->radius;
@@ -124,8 +151,11 @@ int sh4dow_prepare(sh4dow_frame_t *frame, const sh4dow_params_t *params,
         col->inner = params->inner_scale * r;
         col->outer = params->outer_scale * r;
         col->outer2 = col->outer * col->outer;
-        fade = params->fade_in * r;
-        col->top = fade > 0.0f ? 1.0f / fade : 1.0e8f;
+        col->inner2 = col->inner * col->inner;
+        fade = col->outer - col->inner;
+        col->inv_feather = fade > 0.0f ? sh4dow_inv(fade) : 0.0f;
+        fade = params->fade_in > 0.0f ? params->fade_in * r : 0.0f;
+        col->top = fade > 0.0f ? sh4dow_inv(fade) : 1.0e8f;
         col->bone = in->bone;
         if ((in->flags & SH4DOW_LIMB_HEAD) && head_i < 0) { head_i = frame->count; head_r = r; }
         if ((in->flags & SH4DOW_LIMB_NECK) && neck_i < 0) { neck_i = frame->count; neck_r = r; }
@@ -142,6 +172,16 @@ int sh4dow_prepare(sh4dow_frame_t *frame, const sh4dow_params_t *params,
         }
         head->from = from;
     }
+    /* Start on the light axis, then ascending: sh4dow_shade stops at the first column that starts at or past the vertex
+     * (every later one starts further along), so a vertex only visits the columns above it. Insertion sort, 32 at most. */
+    for (i = 0; i < (unsigned)frame->count; i++) {
+        sh4dow_column_t key;
+        int j = (int)i - 1;
+        frame->column[i].t0 = frame->column[i].lt + frame->column[i].from;
+        key = frame->column[i];
+        while (j >= 0 && frame->column[j].t0 > key.t0) { frame->column[j + 1] = frame->column[j]; j--; }
+        frame->column[j + 1] = key;
+    }
     return frame->count;
 }
 
@@ -151,7 +191,20 @@ void sh4dow_shade(const sh4dow_frame_t *frame,
                   float *rgb, size_t rgb_stride,
                   unsigned count) {
     unsigned i;
+    float length, hold_at, inv_fade, shade;
+#ifndef SH4DOW_DC_NO_SH4ZAM
+    shz_vec3_t dir, side_u, side_w;
+#endif
     if (!frame || frame->count <= 0 || !xyz || !rgb || !count) return;
+    length = frame->length;
+    hold_at = frame->hold_at;
+    inv_fade = frame->inv_fade;
+    shade = frame->dark;
+#ifndef SH4DOW_DC_NO_SH4ZAM
+    dir = shz_vec3_init(frame->dir[0], frame->dir[1], frame->dir[2]);
+    side_u = shz_vec3_init(frame->u[0], frame->u[1], frame->u[2]);
+    side_w = shz_vec3_init(frame->w[0], frame->w[1], frame->w[2]);
+#endif
     for (i = 0; i < count; i++) {
         const float *p = (const float *)((const char *)xyz + (size_t)i * xyz_stride);
         float *c = (float *)((char *)rgb + (size_t)i * rgb_stride);
@@ -159,10 +212,7 @@ void sh4dow_shade(const sh4dow_frame_t *frame,
         float vt, vu, vw, dark;
         int j;
 #ifndef SH4DOW_DC_NO_SH4ZAM
-        shz_vec3_t proj = shz_vec3_dot3(shz_vec3_init(p[0], p[1], p[2]),
-            shz_vec3_init(frame->dir[0], frame->dir[1], frame->dir[2]),
-            shz_vec3_init(frame->u[0], frame->u[1], frame->u[2]),
-            shz_vec3_init(frame->w[0], frame->w[1], frame->w[2]));
+        shz_vec3_t proj = shz_vec3_dot3(shz_vec3_init(p[0], p[1], p[2]), dir, side_u, side_w);
         vt = proj.x; vu = proj.y; vw = proj.z;
 #else
         vt = p[0] * frame->dir[0] + p[1] * frame->dir[1] + p[2] * frame->dir[2];
@@ -172,27 +222,39 @@ void sh4dow_shade(const sh4dow_frame_t *frame,
         dark = 0.0f;
         for (j = 0; j < frame->count; j++) {
             const sh4dow_column_t *col = &frame->column[j];
-            float t = vt - col->lt - col->from;
-            float du, dw, perp2, core, s, along;
-            if (t <= 0.0f || t >= frame->length) continue;
+            float t = vt - col->t0;
+            float du, dw, perp2, core, s, along, fade;
+            if (t <= 0.0f) break;   /* sorted by t0: every later column starts further along the light */
+            if (t >= length) continue;
             if (bone0 && col->bone != SH4DOW_BONE_NONE && own == col->bone) continue;
             du = vu - col->lu;
             dw = vw - col->lw;
             perp2 = du * du + dw * dw;
             if (perp2 >= col->outer2) continue;
+            if (perp2 <= col->inner2) core = 1.0f;
+            else {
 #ifndef SH4DOW_DC_NO_SH4ZAM
-            core = 1.0f - shz_smoothstepf_safe(shz_sqrtf(perp2), col->inner, col->outer);
-            along = 1.0f - shz_smoothstepf_safe(t, frame->hold * frame->length, frame->length);
-            s = core * shz_saturatef(t * col->top) * along;
+                core = 1.0f - sh4dow_smooth01((shz_sqrtf(perp2) - col->inner) * col->inv_feather);
 #else
-            core = 1.0f - sh4dow_smoothstep(sqrtf(perp2), col->inner, col->outer);
-            along = 1.0f - sh4dow_smoothstep(t, frame->hold * frame->length, frame->length);
-            s = core * sh4dow_clampf(t * col->top, 0.0f, 1.0f) * along;
+                core = 1.0f - sh4dow_smooth01((sqrtf(perp2) - col->inner) * col->inv_feather);
 #endif
+            }
+            /* End fade is exactly 1 until the hold. The square root is skipped inside the core. */
+            along = 1.0f;
+            if (t > hold_at) along = 1.0f - sh4dow_smooth01((t - hold_at) * inv_fade);
+#ifndef SH4DOW_DC_NO_SH4ZAM
+            fade = shz_saturatef(t * col->top);
+#else
+            fade = t * col->top;
+            if (fade < 0.0f) fade = 0.0f;
+            if (fade > 1.0f) fade = 1.0f;
+#endif
+            s = core * fade * along;
             if (s > dark) dark = s;
+            if (dark >= 1.0f) break;
         }
         if (dark > 0.0f) {
-            float k = 1.0f - frame->dark * dark;
+            float k = 1.0f - shade * dark;
             c[0] *= k; c[1] *= k; c[2] *= k;
         }
     }

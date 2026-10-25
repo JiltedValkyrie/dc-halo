@@ -57,6 +57,13 @@ int shadow_volume_in_range(float dist2, int was_inside);
  * on an actor with no source dialogue attached; the panic and sitting crew are such extras); the pilot of a scene with a lifepod is NOT one (too heavy a scene). Cortana never.
  * Enemies (the Covenant, the Flood, the sentinels, the engineer when it does not speak) get no volume unless flagged hero (override 1, the map editor's Hero checkbox). */
 #define SHADOW_VEHICLE_RANGE 5.0f
+/* FOGGY HILL / every soft limb self shade (head_ss_*): a distance cutoff, a port departure (OpenCE has no Foggy Hill; this is a Dreamcast CPU budget: the per-vertex tube test cost 14.7 ms
+ * for 84 tubes in the a10 line-up, boot 2026-10-24, and a character past 5 wu is under a tenth of the screen). No new number: full strength out to SHADOW_VOLUME_RANGE (the hard volumes' 3 wu), a
+ * smoothstep fade to nothing at SHADOW_VEHICLE_RANGE (the longest shadow range, 5 wu), none beyond (the character takes no tubes and uses no soft slot). Halfway along the fade the character
+ * drops to its SV_HERO_LIMBS five fixed tubes. dist2 is the caster queue's: the camera to the placement's origin, squared. */
+#define SHADOW_SOFT_FULL SHADOW_VOLUME_RANGE
+#define SHADOW_SOFT_END SHADOW_VEHICLE_RANGE
+float shadow_soft_strength(float dist2);
 enum { SHADOW_CLASS_NONE = 0, SHADOW_CLASS_HERO = 1, SHADOW_CLASS_VEHICLE = 2, SHADOW_CLASS_OTHER = 3 };   /* the order is the priority */
 enum { SHADOW_CREW_NONE = 0, SHADOW_CREW_CREWMAN, SHADOW_CREW_PILOT, SHADOW_CREW_ENGINEER };
 typedef struct {
