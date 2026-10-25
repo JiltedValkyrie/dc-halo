@@ -320,9 +320,13 @@ progress the row says "Quit the campaign first." This build has the arena, the w
   appears only when the host map's data holds both its model and its first person model.
 - **Music**: through the campaign's sound, at the MUSIC setting. PURGATORY plays "Svet Sinteze" all the way; TERMINUS plays "AnniH8tion (Terminus Arena Song)" for waves 1 to 9 and "No God Amongst Men" from wave 10 (the
   songs the DISCOGRAPHY player lists, carried again on the disc as arena loops). A disc without those loops plays the host map's own looping music instead.
-- **Third person**: the camera sits 1.5 wu behind and 0.3 wu above your eye, pulled in by the arena and its props, looking the way you aim (the crosshair is
-  where your shots go); you see the Chief, not his hands. On most maps the Chief's data has no walking animation yet, so he moves in his standing pose (the zoom view
-  of the sniper and the scope overlays are off in this view). START does not pause (see PAUSE below).
+- **Third person** (departure: Halo has no on-foot third person): the camera sits over the right shoulder, 1.6 wu behind, 0.45 wu beside and 0.22 wu above your eye, and follows
+  with a short lag (0.12 s, never more than 0.6 wu behind where it wants to be; turning and looking up or down never lag); while a zoom level is on (the ZOOM button) it moves in to
+  0.95 wu behind and 0.5 wu beside. It goes to the left shoulder by itself when a wall or prop is close on the right, and is pulled in by the arena and its props. Your shots, grenades
+  and melee go to what is under the reticle (the red reticle means that target), never bending more than 25 degrees from where you face. You see the Chief, not his hands: he faces
+  where you aim, walks forward, back and sideways with the stick (when the map's data has those clips), steps when you turn fast standing still, and plays the grenade throw (the
+  grenade leaves 0.27 s after the button, at the throw's release frame, as in Halo) and the melee swing when the data has them (the melee and turning clips come with a later data
+  update). The zoom view of the sniper and the scope overlays are off in this view. START does not pause (see PAUSE below).
 
 - **PAUSE**: START does **not** stop the game, as in Halo's multiplayer (departure: Halo pauses a solo game). It opens a menu over the running fight: the enemies,
   your allies, the waves, the clock and the music go on, and you stand still and can be hurt or downed while it is open. **L / R** change the tab: **CONTROLS** (what each

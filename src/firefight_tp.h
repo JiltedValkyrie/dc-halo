@@ -1,0 +1,97 @@
+/* FIREFIGHT third person, TP2 (Halo: DCE DEPARTURE: OpenCE has no on-foot third person; the rules it does have are kept: see below). Portable, host tested by tests/firefight_tp_test.c.
+ * - The camera (fftp_spring_*): an over-the-shoulder view after Mass Effect 1-3 (an explore camera and a tighter aim camera, offsets in the character's own right / up / back frame; no published
+ *   BioWare numbers, so the constants in level.c are ours), its POSITION following a critically damped spring (the yaw and pitch are the aim's and never lag).
+ * - The aim (fftp_converge): the shot leaves the eye toward what the camera ray through the reticle hits, so what is under the reticle is what is hit; a point too close or behind the eye
+ *   falls back to the eye's forward, and the bend is limited (a shot never points back past the body).
+ * - The legs (fftp_turn_step): the body faces the aim (Halo's rule); standing, a turn faster than FFTP_TURN_RATE plays the weapon class's turn clip (OpenCE units.c class slots 2 / 3, 7 frames,
+ *   not looping, interruptible to idle: units.c:8001-8005, 8033-8034), and fftp_move_slot picks the directional move clip of the stick against the body. */
+#ifndef DCE_FIREFIGHT_TP_H
+#define DCE_FIREFIGHT_TP_H
+
+#include <math.h>
+#include "sh4zam/shz_sh4zam.h"
+
+typedef struct { float pos[3], vel[3]; int valid; } fftp_spring_t;
+
+#define FFTP_SPRING_STEP (1.0f / 120.0f)   /* the integrator's longest step: stable for a lag down to 0.04 s */
+
+/* One frame: pos follows target with the lag `lag` seconds (w = 2 / lag: critically damped, no overshoot, about 90 % there after 2 lags). The first call (or lag <= 0) snaps. */
+static inline void fftp_spring_step(fftp_spring_t *s, const float target[3], float lag, float dt) {
+    if (!s->valid || lag <= 0.0f || dt <= 0.0f) {
+        for (int i = 0; i < 3; i++) { s->pos[i] = target[i]; s->vel[i] = 0.0f; }
+        s->valid = 1;
+        return;
+    }
+    if (dt > 0.25f) dt = 0.25f;
+    const float w = 2.0f * shz_invf(lag);
+    int n = (int)(dt * (1.0f / FFTP_SPRING_STEP)) + 1;
+    const float h = dt / (float)n;
+    while (n--)
+        for (int i = 0; i < 3; i++) {
+            const float a = -2.0f * w * s->vel[i] - w * w * (s->pos[i] - target[i]);
+            s->vel[i] += a * h;          /* semi-implicit Euler */
+            s->pos[i] += s->vel[i] * h;
+        }
+}
+/* The lag never leaves the camera farther than max from where it wants to be. */
+static inline void fftp_spring_clamp(fftp_spring_t *s, const float target[3], float max) {
+    const float d[3] = { s->pos[0] - target[0], s->pos[1] - target[1], s->pos[2] - target[2] };
+    const float l2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+    if (l2 <= max * max || l2 <= 0.0f) return;
+    const float k = max * shz_inv_sqrtf(l2);
+    for (int i = 0; i < 3; i++) s->pos[i] = target[i] + d[i] * k;
+}
+
+/* The fire direction from the eye toward p (the camera ray's hit, or its far point). fwd: the eye's unit forward. A p less than min_ahead along fwd (or behind the eye) gives fwd; the angle to fwd is at most
+ * the one whose cosine is cos_max. out: unit. Returns 1 when it bent the shot, 0 when it kept fwd. */
+static inline int fftp_converge(const float eye[3], const float fwd[3], const float p[3], float min_ahead, float cos_max, float out[3]) {
+    const float d[3] = { p[0] - eye[0], p[1] - eye[1], p[2] - eye[2] };
+    const float ahead = d[0] * fwd[0] + d[1] * fwd[1] + d[2] * fwd[2];
+    const float l2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+    if (ahead < min_ahead || l2 <= 1e-8f) { for (int i = 0; i < 3; i++) out[i] = fwd[i]; return 0; }
+    const float inv = shz_inv_sqrtf(l2);
+    float n[3] = { d[0] * inv, d[1] * inv, d[2] * inv };
+    const float c = ahead * inv;
+    if (c < cos_max) {   /* rotate fwd toward n by the largest angle allowed */
+        float perp[3] = { n[0] - fwd[0] * c, n[1] - fwd[1] * c, n[2] - fwd[2] * c };
+        const float p2 = perp[0] * perp[0] + perp[1] * perp[1] + perp[2] * perp[2];
+        const float pinv = p2 > 1e-12f ? shz_inv_sqrtf(p2) : 0.0f;
+        const float s = shz_sqrtf(1.0f - cos_max * cos_max);
+        for (int i = 0; i < 3; i++) n[i] = fwd[i] * cos_max + perp[i] * pinv * s;
+    }
+    for (int i = 0; i < 3; i++) out[i] = n[i];
+    return 1;
+}
+
+/* The legs. FFTP_TURN_RATE: a standing aim turning faster than this (rad/s) steps; FFTP_TURN_HOLD: how long after the turn slows the step clip may finish (interruptible to idle, OpenCE). */
+#define FFTP_TURN_RATE 1.2f
+#define FFTP_TURN_HOLD 0.12f
+typedef struct { float last_yaw, rate, hold; int dir, valid; } fftp_turn_t;   /* dir: +1 turning left (yaw rising), -1 right, 0 none */
+static inline float fftp_wrap(float a) {   /* to (-pi, pi] */
+    const float two_pi = 6.28318530718f;
+    while (a > 3.14159265359f) a -= two_pi;
+    while (a <= -3.14159265359f) a += two_pi;
+    return a;
+}
+/* One frame: the aim's yaw, whether the player moves (the stick), dt. Returns the turn direction to show: +1 left, -1 right, 0 none (moving never steps: OpenCE has no turn clip in biped_state_moving). */
+static inline int fftp_turn_step(fftp_turn_t *t, float yaw, int moving, float dt) {
+    if (!t->valid || dt <= 0.0f) { t->last_yaw = yaw; t->rate = 0.0f; t->dir = 0; t->hold = 0.0f; t->valid = 1; return 0; }
+    const float d = fftp_wrap(yaw - t->last_yaw);
+    t->last_yaw = yaw;
+    t->rate = d / dt;
+    if (moving) { t->dir = 0; t->hold = 0.0f; return 0; }
+    if (t->rate > FFTP_TURN_RATE || t->rate < -FFTP_TURN_RATE) { t->dir = t->rate > 0.0f ? 1 : -1; t->hold = FFTP_TURN_HOLD; }
+    else if (t->hold > 0.0f) { t->hold -= dt; if (t->hold <= 0.0f) t->dir = 0; }
+    else t->dir = 0;
+    return t->dir;
+}
+
+/* The directional move clip of the stick (forward, strafe right, in -1..1) against the body that faces the aim: -1 front, 0 back, 1 left, 2 right (level.c's stance_dir order); dead zone 0.2. -2: standing. */
+static inline int fftp_move_slot(float fwd, float right) {
+    const float af = fwd < 0.0f ? -fwd : fwd, ar = right < 0.0f ? -right : right;
+    if (af < 0.2f && ar < 0.2f) return -2;
+    if (af >= ar) return fwd >= 0.0f ? -1 : 0;
+    return right > 0.0f ? 2 : 1;
+}
+
+#endif

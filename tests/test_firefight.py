@@ -129,9 +129,39 @@ class FirefightPins(unittest.TestCase):
     def test_third_person_wiring(self):
         level = read("src/level.c")
         for needle in ("#define FIREFIGHT_THIRD_PERSON 1", "static void firefight_player_body(void)", "firefight_player_body();   /* FIREFIGHT's third person Chief */",
-                       "if (firefight_mode && FIREFIGHT_THIRD_PERSON && player_vehicle < 0) {", "|| (firefight_mode && chase_view_on))"):
+                       "if (ff_tp_active()) {", "|| (firefight_mode && chase_view_on))"):
             self.assertIn(needle, level, needle)
         self.assertIn("**Third person**", read("README.md"))
+
+    def test_tp2_host(self):
+        inc = sh4zam_include()
+        if inc is None:
+            self.skipTest("needs third_party/sh4zam")
+        self.assertIn("firefight_tp_test: ok", FirefightHost.run_c(self, ["tests/firefight_tp_test.c"], ["-I", str(inc)]))
+
+    def test_tp2_wiring(self):
+        """TP2 (FIREFIGHT third person): the Mass Effect style camera constants in one block, the spring, the aim through the reticle for shots, the melee and the grenade, the legs, the
+        melee / throw clips, the throw released at the clip's key frame; first person and the campaign keep the eye ray."""
+        level = read("src/level.c")
+        block = level[level.index("#define FF_TP_BACK"):level.index("#define FF_TP_GRENADE_KEY")]
+        for name in ("FF_TP_RIGHT", "FF_TP_UP", "FF_TP_AIM_BACK", "FF_TP_LAG", "FF_TP_LAG_MAX", "FF_TP_LOOKAHEAD", "FF_TP_SWAP_BLOCK", "FF_TP_MIN_AHEAD", "FF_TP_BEND_COS"):
+            self.assertIn("#define " + name + " ", block, name)
+        for needle in ("fftp_spring_step(&ff_tp_cam, want, FF_TP_LAG, dt);", "fftp_spring_clamp(&ff_tp_cam, want, FF_TP_LAG_MAX);",
+                       "reach = gameplay_ray_actors(&gameplay, o, fwd_axis, reach);", "fftp_converge(cam, fwd_axis, p, FF_TP_MIN_AHEAD, FF_TP_BEND_COS, out);",
+                       "const int tp_aim = ff_tp_aim(fire_dir, tp_hit);", "if(!ff_tp_aim(dir,NULL)) memcpy(dir,fwd_axis,sizeof(dir));",
+                       "ff_tp_action_start(FF_TP_ACT_MELEE);", "ff_tp_action_start(FF_TP_ACT_THROW);", "gameplay.tick-ff_tp_throw_tick>=FF_TP_GRENADE_KEY",
+                       'anim_find(&m->graph->set, "stand rifle throw-grenade")', 'snprintf(act, sizeof(act), "%.4s melee", d->label);',
+                       'ff_tp_turn.dir > 0 ? "turn-left" : "turn-right"', "const int slot = fftp_move_slot(ff_tp_stick[0], ff_tp_stick[1]);",
+                       "units.c:10319-10324", "bipeds.c:4373", "ff_tp_reset();"):
+            self.assertIn(needle, level, needle)
+        body = level[level.index("static void firefight_player_body(void) {"):]
+        self.assertIn("if (!ff_tp_active()", body[:300])   # no frame of waiting for chase_view_on
+        tp = level[level.index("static int ff_tp_aim(float out[3], float hit[3]) {"):]
+        self.assertIn("if (!ff_tp_active() || !chase_view_on) return 0;", tp[:200])   # first person: the eye ray, unchanged
+        self.assertIn("float gameplay_ray_actors(const gameplay_t *g, const float origin[3], const float dir[3], float limit);", read("src/gameplay.h"))
+        readme = read("README.md")
+        self.assertIn("over the right shoulder", readme)
+        self.assertNotIn("1.5 wu behind and 0.3 wu above", readme)
 
     def test_arena_wiring(self):
         level = read("src/level.c")
