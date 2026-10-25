@@ -407,9 +407,9 @@ static void page_main(page_t *p, const menu_t *m) {
     static const char *const labels[MAIN_IDS] = { "CAMPAIGN", "OUTPOST FIREFIGHT", "DREAMCAST MAGIC", "DISCOGRAPHY", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS" };
     static const char *const notes[MAIN_IDS] = {
         "Campaign: choose any level.",
-        "Halo: DCE extra, not in the original game: survive waves in PURGATORY, an endless arena.",
+        "Survive wave after wave of the Flood or the Covenant in a ruined arena. Play alone or with up to three Chief bots.",
         "Model viewer: heroes, enemies, vehicles, weapons.",
-        "Halo: DCE extra, not in the original game: the music player. Play the albums back to back or one track at a time.",
+        "The music player. Play the albums back to back or one track at a time.",
         "Audio, debug info, VMU screens.", "Resolution, draw distance, detail.", "Dreamcast controller guide.", "The people behind Halo."
     };
     begin(p, "MAIN MENU", 0, 0);
@@ -441,7 +441,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
     static const char *const rates[2] = { "60", "30" };   /* FRAME RATE, in the order of FFR_FLAG_FPS30 */
     static const char *const rate_notes[2] = {
         "60: this run only, every video option at PERFORMANCE and a frame every refresh, up to 60 fps (crowded waves can drop lower). Your saved settings are not changed.",
-        "30: your own video settings, as in the campaign. Halo: DCE extra, not in the original game."
+        "30: your own video settings, as in the campaign."
     };
     const int rate = (m->ff_table.flags & FFR_FLAG_FPS30) ? 1 : 0;
     char value[24], arena_value[24], rate_value[12];
@@ -507,7 +507,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
         c.note = m->ff_table.count ? "Your best sixteen runs: score, players, wave, time and favourite weapon." : "No runs yet. Survive a wave to be on the list.";
     } else {
         c.name = "START";
-        c.note = ok ? "Halo: DCE extra, not in the original game. Wave 1 comes 30 seconds in; 10 waves, then endless." : "This disc has no map to host that side.";
+        c.note = ok ? "Clear each wave to end it, rest and take the loot, then the next comes. 10 waves, then endless." : "This disc has no map to host that side.";
     }
     card_draw(p, &c);
     footer(p, hints_adjust, 2, NULL, 0);

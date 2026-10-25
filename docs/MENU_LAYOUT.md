@@ -103,7 +103,7 @@ matrix math) were added.
 ## DISCOGRAPHY main menu row (2026-10-24)
 
 The fourth row of the MAIN MENU since the 2026-10-24 reorder (it was the eighth; `menu.h` DISCOGRAPHY_MODE, `MAIN_ROWS` 8; `menu_draw.c page_main`; no launch number: nothing is loaded): label DISCOGRAPHY, card note
-"Halo: DCE extra, not in the original game: the music player. Play the albums back to back or one track at a time." Over a campaign in progress A does nothing and the card says "Quit the
+"The music player. Play the albums back to back or one track at a time." Over a campaign in progress A does nothing and the card says "Quit the
 campaign first." A Halo: DCE DEPARTURE, not OpenCE.
 One page, `PAGE_DISCOG` (`menu_draw.c page_discog`, `menu.c discog_page`), three views (`menu_t.dg_view`): the list (PLAY ALL, then an album per row; the card names the album, its artist and
 its track count), an album's tracks (a list row per present track: the title, its length on the right, or a subtitle as the row's second line; the card shows the title and artist), and the player
@@ -115,10 +115,10 @@ widths (nothing leaves the card, no title is cut with "...", "AnniH8tion" is dra
 ## OUTPOST FIREFIGHT main menu row (2026-10-24)
 
 The second row of the MAIN MENU since the 2026-10-24 reorder (it was the seventh, after DREAMCAST MAGIC; `menu.h` FIREFIGHT_MODE, `MAIN_ROWS`; `menu.c` launch 9; `menu_draw.c page_main`): label OUTPOST FIREFIGHT, card note
-"Halo: DCE extra, not in the original game: survive waves in PURGATORY, an endless arena." Over a campaign in progress A does nothing and the card says "Quit the
+"Survive wave after wave of the Flood or the Covenant in a ruined arena. Play alone or with up to three Chief bots." Over a campaign in progress A does nothing and the card says "Quit the
 campaign first." (the same rule as DREAMCAST MAGIC: both drop the map in memory). A Halo: DCE DEPARTURE, not OpenCE; docs/plans/FIREFIGHT.md.
 A opens the OUTPOST FIREFIGHT page (`PAGE_FIREFIGHT`, `menu_draw.c page_firefight`, `menu.c`): seven list rows (`MENU_FF_ROWS`), FIGHT, ARENA (`< PURGATORY >` / `< TERMINUS >`, `menu_t.ff_arena`, both offered on every disc), FRAME RATE (`< 60 >` / `< 30 >`, `menu_t.ff_table.flags` FFR_FLAG_FPS30, the card a note per value), PLAYERS (`< 1 >` .. `< 4 >`, `menu_t.ff_table.flags` bits 1-3 through `ffa_players_from_flags`, default 2, a note per value), START, HIGH SCORES and CODEX (the page list reads FIGHT, ARENA, FRAME RATE, PLAYERS, START, HIGH SCORES, CODEX); FIGHT (`< FLOOD >` / `< COVENANT >`, or NOT ON THIS DISC; the card carries a note per side
-and the options) and START (note: "Halo: DCE extra, not in the original game. Wave 1 comes 30 seconds in; 10 waves, then endless."); START asks main.c for launch 9 with `menu_t.ff_side`; the
+and the options) and START (note: "Clear each wave to end it, rest and take the loot, then the next comes. 10 waves, then endless."); START asks main.c for launch 9 with `menu_t.ff_side`; the
 sides on offer are `menu_t.ff_sides`, set by main.c from `level_firefight_sides` at start and after every level. The page is in `tests/menu_draw_test.c` (every row, both sides, every disc).
 The last row, HIGH SCORES, opens `PAGE_FF_SCORES` (`page_ff_scores`): the list windows (`list_rows`) over the best sixteen runs of `menu_t.ff_table`, each row the score and `1H 1B W<wave>` (players as the match started, a star when all 10 were cleared); the card has `#rank  score` and the note "Wave N, vs SIDE[, endless], 1H 1B. Time m:ss. K kills. Favourite weapon: NAME."; the status line says Saved to VMU / No VMU. UP / DOWN walk, B returns to the OUTPOST FIREFIGHT page.
 

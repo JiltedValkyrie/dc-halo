@@ -65,7 +65,7 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("not in the original Halo", read("README.md"))
         self.assertIn("DEPARTURE, not in OpenCE", read("docs/CONTROLS.md"))
         self.assertIn("DEPARTURE, not OpenCE", read("docs/MENU_LAYOUT.md"))
-        self.assertIn("not in the original game", read("src/menu_draw.c"))
+        self.assertIn("Survive wave after wave", read("src/menu_draw.c"))
 
     def test_menu_wiring(self):
         menu_h = read("src/menu.h")
