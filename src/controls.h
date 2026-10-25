@@ -127,7 +127,7 @@ int controls_actions_share_input(const controls_map_t *map, int a, int b);
  * the strafe pair the slide (the Warthog has none), the look pair and the look vector turn the facing, jump is the handbrake (_unit_control_jump_bit),
  * crouch is passed on. The action button exits (a press; it enters on foot). Fire, grenade, melee, zoom and the two switches do nothing. */
 typedef struct {
-    float throttle, strafe;       /* -1..1 */
+    float throttle, strafe;       /* -1..1; strafe positive LEFT, as OpenCE's throttle.j (input_abstraction.c :643-651; the Ghost slides along +left) */
     float look_yaw, look_pitch;   /* -1..1, right and up positive; the same values the on-foot look reads */
     int brake, crouch;            /* held */
     int action_pressed;           /* the action button went down this frame */

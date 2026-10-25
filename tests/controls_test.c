@@ -298,7 +298,11 @@ static void test_vehicle_map(void) {
     frame(0.033f);
     controls_vehicle_map(&out, &v);
     assert(v.throttle < -0.1f && v.throttle > -0.9f);
-    in.ly = 0; in.lx = 127;                            /* the same stick sideways: the slide, which the Warthog ignores */
+    in.ly = 0; in.lx = 127;                            /* the same stick sideways, right: the slide (the Ghost's; the Warthog ignores it), negative = right (OpenCE strafe is +left) */
+    frame(0.033f);
+    controls_vehicle_map(&out, &v);
+    assert(v.strafe < -0.99f && v.throttle == 0.0f);
+    in.lx = -128;                                      /* left: +1 */
     frame(0.033f);
     controls_vehicle_map(&out, &v);
     assert(v.strafe > 0.99f && v.throttle == 0.0f);
