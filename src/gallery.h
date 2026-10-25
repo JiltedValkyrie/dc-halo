@@ -193,7 +193,7 @@ static inline void gallery_pivot_clamp(gallery_cam_t *c) {
  * by at most that angle times dist (about 1.6 cm at 3 wu), which nothing on screen shows. */
 static inline void gallery_look_from(gallery_cam_t *c, shz_vec3_t e) {
     const shz_vec3_t d = shz_vec3_sub(shz_vec3_init(c->pivot[0], c->pivot[1], c->pivot[2]), e);
-    const float len = shz_vec3_magnitude(d);
+    const float len = shz_sqrtf(shz_vec3_magnitude_sqr(d));   /* not shz_vec3_magnitude: NaN at 0 (fsrra(0) * 0) */
     if (len < 1e-6f) return;
     c->dist = len;
     c->yaw = shz_atan2f(d.y, d.x);
