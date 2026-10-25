@@ -601,7 +601,7 @@ int main(void) {
     /* QUALITY preset row: Balanced by default, LEFT/RIGHT step and stop at the ends, A wraps, any single change reads CUSTOM */
     assert(m.video_row == 0 && video_preset_of(&m.video) == 1 && m.video.anti_aliasing == VIDEO_AA_2X);   /* Balanced and up: 2X */
     assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && video_preset_of(&m.video) == 0 && m.video.anti_aliasing == VIDEO_AA_OFF);   /* Performance: OFF (v25: cheapest first) */
-    assert(m.video.res_index == VIDEO_RES_DEFAULT && video_draw_scale[m.video.draw_distance] == 0.5f && m.video.object_detail == 0 && m.video.particles == 0 &&
+    assert(m.video.res_index == VIDEO_RES_DEFAULT && video_draw_scale[m.video.draw_distance] == 0.3f && m.video.object_detail == 0 && m.video.particles == 0 &&
            !m.video.flash_objects && m.video.detail_distance == 1 && m.video.bump_distance == 0 &&   /* 3 wu detail (v25) */
            m.video.reflection_environment == VIDEO_REFL_OFF && m.video.reflection_vehicles == VIDEO_REFL_OFF &&   /* no wall or vehicle chrome */
            m.video.reflection_armour == VIDEO_REFL_BASIC &&
@@ -1153,6 +1153,8 @@ int main(void) {
     m.video.res_index = 1; video_apply_preset(&m.video, VIDEO_PRESET_FIDELITY); m.video.res_index = 1; m.video_row = 0;
     tap(&m, INPUT_RIGHT);
     assert(m.page == PAGE_VIDEO_CONFIRM);
+    tap(&m, INPUT_DOWN); assert(m.video_confirm_choice == 1);   /* the two buttons are stacked: DOWN is KEEP CURRENT, UP is back on the first */
+    tap(&m, INPUT_UP); assert(m.video_confirm_choice == 0);
     tap(&m, INPUT_ACCEPT);
     assert(m.launch_level == 8 && m.video.res_index == 0 && m.video_before.res_index == 1 && video_preset_of(&m.video) == VIDEO_PRESET_XTREME);
     /* no VMU: the save fails, the options go back, the game stays and the VIDEO page says why; the next press clears it */
@@ -1238,6 +1240,11 @@ int main(void) {
         assert(menu_wide_test_step(&m, 0, t += 16) == -1 && menu_wide_test_step(&m, INPUT_LEFT, t += 16) == -1);
         assert(menu_wide_test_step(&m, INPUT_RIGHT, t += 16) == -1 && m.wide_choice == 1);   /* RIGHT goes back to CANCEL */
         assert(menu_wide_test_step(&m, 0, t += 16) == -1 && menu_wide_test_step(&m, INPUT_ACCEPT, t += 16) == 0);
+        menu_wide_test_begin(&m, t);   /* the two buttons are stacked: UP is ACCEPT CHANGES, DOWN is CANCEL */
+        assert(menu_wide_test_step(&m, 0, t += 16) == -1 && menu_wide_test_step(&m, INPUT_UP, t += 16) == -1 && m.wide_choice == 0);
+        assert(menu_wide_test_step(&m, 0, t += 16) == -1 && menu_wide_test_step(&m, INPUT_DOWN, t += 16) == -1 && m.wide_choice == 1);
+        assert(menu_wide_test_step(&m, 0, t += 16) == -1 && menu_wide_test_step(&m, INPUT_UP, t += 16) == -1);
+        assert(menu_wide_test_step(&m, 0, t += 16) == -1 && menu_wide_test_step(&m, INPUT_ACCEPT, t += 16) == 1);   /* UP, A */
         menu_wide_test_begin(&m, t);
         assert(menu_wide_test_step(&m, 0, t += 16) == -1 && menu_wide_test_step(&m, INPUT_BACK, t += 16) == 0);   /* B */
         menu_wide_test_begin(&m, t);

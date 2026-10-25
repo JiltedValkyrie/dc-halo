@@ -52,11 +52,11 @@ class FairyWiringTests(unittest.TestCase):
         shadow_c = (ROOT / "src/shadow.c").read_text(encoding="utf-8")
         self.assertIn("int shadow_fairy_choice(int mode, unsigned rank, int has_feet)", shadow_c)
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
-        self.assertIn("every character in view up to 20 wu stands in a foot cone like Fairy. SH4DOW-DC (c) 2026 Jilted Valkyrie", draw)
+        self.assertIn("every character in view up to 61 m stands in a foot cone like Fairy. SH4DOW-DC (c) 2026 Jilted Valkyrie", draw)
         self.assertIn("in play the 4 nearest characters, enemies too, get the soft limb shade. SH4DOW-DC (c) 2026 Jilted Valkyrie", draw)
-        self.assertIn("Every character in view up to 20 wu gets a cone under each foot", draw)   # FAIRY's own text says something else
+        self.assertIn("Every character in view up to 61 m gets a cone under each foot", draw)   # FAIRY's own text says something else
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("**Foggy Hill (low)** (Balanced): Fairy's two foot cones under every character in view up to 20 wu", readme)
+        self.assertIn("**Foggy Hill (low)** (Balanced): Fairy's two foot cones under every character in view up to 61 m", readme)
         self.assertIn("**Foggy Hill (high)** (Fidelity, Xtreme)", readme)
         self.assertIn("| Object shadows | Fairy | Foggy Hill (low) | Foggy Hill (high) | Foggy Hill (high) |", readme)
         controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
@@ -90,12 +90,12 @@ class FairyLayerTests(unittest.TestCase):
 
     def test_documented(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        for text in ("Lamps add cones: within 8 wu of the camera", "up to 4 more a foot", "The farther the light, the fainter"):
+        for text in ("Within 24 m, each further light adds fainter cones", "up to 4 more a foot"):
             self.assertIn(text, readme)
         controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
         for text in ("EXTRA LAYERS", "fairy_layers", "dynlight_reach", "shadow_foot_layer_weight"):
             self.assertIn(text, controls)
-        self.assertIn("Within 8 wu, more lights add fainter cones of their own.", (ROOT / "src/menu_draw.c").read_text(encoding="utf-8"))
+        self.assertIn("Within 24 m, more lights add fainter cones of their own.", (ROOT / "src/menu_draw.c").read_text(encoding="utf-8"))
 
 
 class CaliburTests(unittest.TestCase):
@@ -171,10 +171,10 @@ class HeroRangeTests(unittest.TestCase):
 
     def test_notes_and_docs_say_heroes_3_wu_5_wu(self):
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
-        self.assertIn("the heroes within 3 wu (Chief, Keyes, Johnson, speaking crew)", draw)
-        self.assertIn("each vehicle within 5 wu of its hull", draw)
+        self.assertIn("the heroes within 9 m (Chief, Keyes, Johnson, speaking crew)", draw)
+        self.assertIn("each vehicle within 15 m of its hull", draw)
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        for text in ("the heroes within 3 wu of the camera", "within 5 wu of its hull", "Enemies (Covenant, Flood, sentinels) get no volume"):
+        for text in ("the heroes within 9 m of the camera", "within 15 m of its hull", "Enemies (Covenant, Flood, sentinels) get no volume"):
             self.assertIn(text, readme)
         controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
         for text in ("shadow_character_class", "SHADOW_VEHICLE_RANGE", "shadow_slot_pick"):

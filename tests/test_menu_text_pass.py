@@ -46,6 +46,18 @@ class MenuText(unittest.TestCase):
         lines = [l for l in section.splitlines() if "pips" not in l.lower() and "VERBOSE GPU row" not in l]
         self.assertEqual(FORBIDDEN.findall("\n".join(lines)), [], "cost or memory wording in CONTROLS.md Video settings")
 
+    def test_no_wu_and_no_geometry_counts_in_player_text(self):
+        """Her ruling 2026-10-25: distances are metres (Halo's world unit is 3.048 m), and no triangle / vertex counts in any description: menu strings and the whole README.
+        Engineering docs, comments, debug logs and the DEBUG INFO tiers' own lists keep them."""
+        words = re.compile(r"(?i)(wu|tris?|triangles?|verts?|vertex|vertices|polys?|polygons?)")
+        readme = read("README.md")
+        self.assertEqual(words.findall(readme), [], "wu or a geometry count in the README")
+        draw = strip_comments(read("src/menu_draw.c"))
+        literals = re.findall(r'"((?:[^"\
+]|\.)*)"', draw)
+        self.assertEqual([t for t in literals if words.search(t)], [], "wu or a geometry count in a menu string")
+        self.assertIn("static int metres(float wu)", read("src/menu_draw.c"))
+
     def test_the_old_wording_is_kept(self):
         perf = read("docs/PERF_NOTES.md")
         self.assertIn("## Video menu text pass (2026-10-24)", perf)

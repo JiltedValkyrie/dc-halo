@@ -78,6 +78,8 @@ static const uint8_t shadows28[VIDEO_PRESETS] = { 0, VIDEO_SHADOW_SOFT, VIDEO_SH
 /* For preset p, undo every later change of a value the preset stores that a save of `version` predates, so an old preset save still reads as that
  * preset. Each HALOCFG step that moves a preset's stored value adds ONE line here (order free: each maps its old value to the preset's current one). */
 static void old_preset_values(video_t *w, int p, int version) {
+    /* 2026-10-25: Performance's DRAW DISTANCE 50 -> 30% (any older save: the old 50% reads as the preset's, so the later steps still see Performance) */
+    if (p == VIDEO_PRESET_PERFORMANCE && w->draw_distance == VIDEO_DRAW_INDEX(50)) w->draw_distance = video_presets[p].draw_distance;
     /* v20: Fidelity and Xtreme stored OBJECT SHADOWS 3 (16), now 16 CAST (Xtreme 16 VOLUME since v23) */
     if (version < 20 && w->object_shadows == 3 && shadows28[p] >= VIDEO_SHADOW_CAST) w->object_shadows = shadows28[p];
     /* v25 (user 2026-10-21: every preset from the cheapest value up): each changed preset value, read as the preset's */
@@ -457,6 +459,15 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
             w.object_shadows = VIDEO_SHADOW_FOGGY_HILL;
             if (video_preset_of(&w) == VIDEO_PRESET_DEFAULT) m->video = w;
         }
+    }
+    if (!(m->unlocks & (int)MENU_FLAG_DRAW30)) {   /* 2026-10-25, once (byte 321, no version step): a save that was exactly Performance but for DRAW DISTANCE 50% takes the preset's 30%; any other mix keeps its percent */
+        video_t w = m->video;
+        if (w.draw_distance == VIDEO_DRAW_INDEX(50)) {
+            w.draw_distance = video_presets[VIDEO_PRESET_PERFORMANCE].draw_distance;
+            if (w.object_shadows == VIDEO_SHADOW_FOGGY_HILL) w.object_shadows = video_presets[VIDEO_PRESET_PERFORMANCE].object_shadows;   /* the shadow step below moves that one */
+            if (video_preset_match(&w, 1) == VIDEO_PRESET_PERFORMANCE) m->video.draw_distance = w.draw_distance;
+        }
+        m->unlocks |= (int)MENU_FLAG_DRAW30;
     }
     if (!(m->unlocks & (int)MENU_FLAG_SHADOW_PRESETS)) {   /* 2026-10-24, once (the flag is byte 321's, no version step): a save that was exactly Performance, Fidelity or Xtreme
                                                             * with the old FOGGY HILL takes that preset's new OBJECT SHADOWS (FAIRY, FOGGY HILL (HIGH)); any other mix stays */

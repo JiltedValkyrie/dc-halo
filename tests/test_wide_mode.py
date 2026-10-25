@@ -140,7 +140,7 @@ class Centre(unittest.TestCase):
 class Docs(unittest.TestCase):
     def test_docs_and_menu_text(self):
         readme, controls, draw = text("README.md"), text("docs/CONTROLS.md"), text("src/menu_draw.c")
-        for needle in ("768x480 WIDE", "0.833", "0.9", "ACCEPT CHANGES", "10 seconds", "render_cameras.c:739-762", "greyed"):
+        for needle in ("768x480 WIDE", "0.833", "0.9", "ACCEPT CHANGES", "10 seconds", "greyed"):
             self.assertIn(needle, readme, needle)
         for needle in ("video_xsq", "768x480 WIDE", "WIDE_TEST_MS", "HALOCFG v32"):
             self.assertIn(needle, controls, needle)

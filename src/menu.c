@@ -178,7 +178,7 @@ void menu_init(menu_t *m) {
     video_defaults(m);
     ops_default(&m->op);
     m->difficulty = 1;
-    m->unlocks = (int)MENU_FLAG_SHADOW_PRESETS;   /* a new profile already has the 2026-10-24 shadow presets (settings_unpack) */
+    m->unlocks = (int)(MENU_FLAG_SHADOW_PRESETS | MENU_FLAG_DRAW30);   /* a new profile already has the 2026-10-24 shadow presets (settings_unpack) */
 }
 
 static int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -308,8 +308,8 @@ int menu_wide_test_step(menu_t *m, unsigned input, uint64_t now) {
     const unsigned pressed = input & ~m->previous;
     m->previous = input;
     if (now >= m->wide_deadline || (pressed & INPUT_BACK)) return 0;
-    if (pressed & INPUT_LEFT) m->wide_choice = 0;
-    if (pressed & INPUT_RIGHT) m->wide_choice = 1;
+    if (pressed & (INPUT_UP | INPUT_LEFT)) m->wide_choice = 0;      /* ACCEPT CHANGES is the top button, CANCEL the bottom one (LEFT / RIGHT still work) */
+    if (pressed & (INPUT_DOWN | INPUT_RIGHT)) m->wide_choice = 1;
     if (pressed & INPUT_ACCEPT) return m->wide_choice == 0;
     return -1;
 }
@@ -488,8 +488,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->launch_level = 2;
         return MENU_ACCEPT;
     }
-    if (m->page == PAGE_VIDEO_CONFIRM) {
-        if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
+    if (m->page == PAGE_VIDEO_CONFIRM) {   /* the two buttons are stacked: UP / DOWN choose (LEFT / RIGHT too) */
+        if (movement & (INPUT_UP|INPUT_DOWN|INPUT_LEFT|INPUT_RIGHT)) {
             m->video_confirm_choice ^= 1;
             return MENU_MOVE;
         }

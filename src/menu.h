@@ -138,7 +138,7 @@ float video_xsq(int res_index, int shape);
 #define VIDEO_DRAW_PERCENT_MIN 30   /* video_draw_scale[0] in percent (the saved byte is the percent) */
 #define VIDEO_DRAW_INDEX(pct) (((pct) - VIDEO_DRAW_PERCENT_MIN) / 5)
 #define VIDEO_DRAW_60 VIDEO_DRAW_INDEX(60)
-#define VIDEO_DRAW_PERFORMANCE VIDEO_DRAW_INDEX(50)   /* the presets (user 2026-10-21): 50 / 40 / 75 / 90% */
+#define VIDEO_DRAW_PERFORMANCE VIDEO_DRAW_INDEX(30)   /* the presets: 30 / 40 / 75 / 90% (Performance was 50%, above Balanced; 30% since 2026-10-25, lead 4d / her note 4) */
 #define VIDEO_DRAW_DEFAULT VIDEO_DRAW_INDEX(40)       /* the Balanced preset (HALOCFG v28: was 60%) */
 #define VIDEO_DRAW_FIDELITY VIDEO_DRAW_INDEX(75)
 #define VIDEO_DRAW_XTREME VIDEO_DRAW_INDEX(90)
@@ -392,6 +392,9 @@ int menu_map_unlocked(unsigned map);
 /* The OBJECT SHADOWS presets of 2026-10-24 (Performance FAIRY, Fidelity / Xtreme FOGGY HILL (HIGH)): a save that was exactly one of those presets with the
  * old FOGGY HILL takes the new value once (settings_unpack); this bit of byte 321 records that it ran, no version step. */
 #define MENU_FLAG_SHADOW_PRESETS 8u
+/* Performance's DRAW DISTANCE went from 50% to 30% (2026-10-25: Performance must be lower than Balanced's 40%): a save that was exactly Performance with 50% takes 30% once
+ * (settings_unpack); this bit of byte 321 records that it ran, no version step. */
+#define MENU_FLAG_DRAW30 16u
 int menu_settings_rows(const menu_t *m);              /* SETTINGS_ROWS, or SETTINGS_ROWS_MAX when the MASTER CHIEF row is offered */
 int menu_settings_row_id(const menu_t *m, int row);   /* the SROW_* id of a SETTINGS row */
 int menu_help_lines(const char *text);
