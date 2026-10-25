@@ -37,7 +37,7 @@ class Pins(unittest.TestCase):
         self.assertIsNotNone(m)
         body = m.group(1)
         for needle in ("if (!ff_allies_ready) return;", "ffc_bot_typing(&ff.chat, (int)i)", "ffc_player_typing(&ff.chat)", "ff_tp_active() && chase_view_on", "fft_collect(", "fft_draw(gallery_mw()",
-                       "b->state != FFA_ALIVE && b->state != FFA_DOWNED", "ob_bodies[ob_bot_body(i + 1)].cls", "ffa_argb((int)i + 1)", "hud_get_aspect()"):
+                       "b->state != FFA_ALIVE && b->state != FFA_DOWNED", "ob_bodies[ff_slot[i].body].cls", "ffa_argb((int)i + 1)", "hud_get_aspect()"):
             self.assertIn(needle, body, needle)
         hud = re.search(r"static void firefight_hud\(void\) \{\n(.*?)\n\}\n", level, re.S).group(1)
         self.assertLess(hud.index("if (ff.report_on) {"), hud.index("firefight_tags_draw();"))   # never over the CARNAGE REPORT

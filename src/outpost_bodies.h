@@ -135,6 +135,35 @@ static inline void ob_squad_looks(const char *const *callsigns, const uint8_t *s
     }
 }
 
+/* The armour colour copies of the Spartan bodies (convert_bitmaps.py / outpost_bodies.py bake them at data index 0xC0 + row): the companions' three at rows
+ * 45..47 (REEF, KILN, QUILL), the recruit palette's at OB_RECRUIT_ROW0 + its index (30..44). The weapons.bin palette of a host stays below 30 (the bake checks). */
+#define OB_COMPANION_ROW0 45u
+#define OB_RECRUIT_ROW0 30u
+#define OB_NO_CC_ROW 0xFFu
+_Static_assert(OB_RECRUIT_ROW0 + OB_RECRUIT_COLOURS <= OB_COMPANION_ROW0, "the recruit palette's copy rows run into the companions'");
+
+/* A squad slot as drawn: its body, its colour copy row (OB_NO_CC_ROW: a marine recruit, the uniform untinted) and its ARGB (the vertex mask's colour, the tag). */
+typedef struct { uint8_t body, row; uint32_t argb; } ob_slot_t;
+#define OB_SQUAD_MAX 8u
+static inline void ob_squad_slots(const char *const *callsigns, const uint8_t *spartan, const uint8_t *female, unsigned count, ob_slot_t *out) {
+    ob_look_t looks[OB_SQUAD_MAX];
+    if (count > OB_SQUAD_MAX) count = OB_SQUAD_MAX;
+    ob_squad_looks(callsigns, spartan, female, count, looks);
+    for (unsigned i = 0; i < count; i++) {
+        const int c = ob_companion_index(callsigns[i]);
+        if (c >= 0) { out[i].body = ob_companions[c].body; out[i].row = (uint8_t)(OB_COMPANION_ROW0 + (unsigned)c); out[i].argb = ob_companions[c].argb; continue; }
+        out[i].body = looks[i].body;
+        out[i].row = looks[i].colour == OB_NO_COLOUR ? (uint8_t)OB_NO_CC_ROW : (uint8_t)(OB_RECRUIT_ROW0 + looks[i].colour);
+        out[i].argb = looks[i].colour == OB_NO_COLOUR ? 0xffffffffu : ob_recruit_palette[looks[i].colour];
+    }
+}
+/* the copy rows a squad's first count slots wear (bit row): only these count against the VRAM guard */
+static inline uint64_t ob_rows_mask(const ob_slot_t *slots, unsigned count) {
+    uint64_t m = 0;
+    for (unsigned i = 0; i < count; i++) if (slots[i].row < 64u) m |= (uint64_t)1u << slots[i].row;
+    return m;
+}
+
 /* Walk-ins: the stable pick seed of a contract's first clear, and the gender it draws (her rule: 1 in 10 female). */
 static inline uint32_t ob_walkin_seed(uint16_t contract, uint8_t save_seed) {
     const uint8_t b[3] = { (uint8_t)(contract & 0xFFu), (uint8_t)(contract >> 8), save_seed };

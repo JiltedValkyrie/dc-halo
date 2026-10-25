@@ -546,12 +546,12 @@ def spartan_f(src):
 
 
 def spartan_copies(src, base_map, img):
-    """The bot colour copies of the untinted cyborg map: convert_bitmaps.apply_tint with the Chief bots' colours (rows 45..47)."""
+    """The bot colour copies of the untinted cyborg map: convert_bitmaps.apply_tint with the bots' colours (companions rows 45..47, recruits 30..44)."""
     import convert_bitmaps as cbm
     tint = cbm.tint_table(src.h1()).get(base_map)
     if tint is None:
         raise BodyError("the cyborg base map has no change colour mask")
-    return {CHIEF_BOT_ROW0 + k: cbm.apply_tint(src.h1(), img.convert("RGBA"), (tint[0], col)) for k, col in enumerate(cbm.CHIEF_BOT_COLOURS)}
+    return {row: cbm.apply_tint(src.h1(), img.convert("RGBA"), (tint[0], col)) for row, col in cbm.bot_copy_colours()}
 
 
 # ------------------------------------------------------------------------------------------------ rows

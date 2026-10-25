@@ -32,13 +32,29 @@ class Pins(unittest.TestCase):
         self.assertIn("characters" + BS * 2 + "cyborg" + BS * 2 + "cyborg", listing)
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         self.assertIn("if (pl->bot) {", level)
-        self.assertIn("cc_colour.row[c] = (uint8_t)(FF_BOT_CC_ROW0 + pl->bot - 1u);", level)
+        self.assertIn("const ob_slot_t *s = &ff_slot[pl->bot - 1u];", level)
+        self.assertIn("cc_colour.row[c] = s->row;", level)
         self.assertIn("p->bot = (uint8_t)(i + 1);", level)
 
     def test_only_the_firefight_hosts_carry_the_copies(self):
         text = (ROOT / "tools/assets/convert_bitmaps.py").read_text(encoding="utf-8")
         self.assertIn('CHIEF_BOT_MAPS = ("b30", "c40", "d40", "d20")', text)
         self.assertIn('if "' + BS * 2 + "fp" + BS * 2 + '" in m.tags[base].path:', text)   # not the first person hands
+
+    def test_recruit_rows_are_the_header_palette(self):
+        """OUTPOST 8.1: the recruit copy rows are outpost_bodies.h's palette, in its order, below the companions' rows; the VRAM guard counts only the worn ones."""
+        import convert_bitmaps as cb
+        h = (ROOT / "src/outpost_bodies.h").read_text(encoding="utf-8")
+        palette = [int(v, 16) for v in re.findall(r"0x([0-9a-f]{8})u", re.search(r"ob_recruit_palette\[\] = \{([^}]*)\}", h).group(1))]
+        self.assertEqual(list(cb.RECRUIT_ARGB), palette)
+        self.assertEqual(cb.RECRUIT_ROW0, int(re.search(r"#define OB_RECRUIT_ROW0 (\d+)u", h).group(1)))
+        self.assertEqual(cb.CHIEF_BOT_ROW0, int(re.search(r"#define OB_COMPANION_ROW0 (\d+)u", h).group(1)))
+        self.assertLessEqual(cb.RECRUIT_ROW0 + len(palette), cb.CHIEF_BOT_ROW0)
+        self.assertEqual([r for r, _ in cb.bot_copy_colours()], [45, 46, 47] + list(range(30, 45)))
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("if (row >= OB_RECRUIT_ROW0 && !(firefight_mode && ((ff_cc_rows >> row) & 1u))) continue;", level)
+        self.assertIn("ff_cc_rows = ob_rows_mask(ff_slot, bots);", level)
+        self.assertIn("    if (firefight_mode) ff_squad_prepare();\n    if (!firefight_mode || gallery_on", level)
 
 
 class RealTags(unittest.TestCase):
@@ -59,7 +75,7 @@ class RealTags(unittest.TestCase):
             self.assertEqual(len(chief), 1, "one base map: the body's armour, not the hands")
             (base, rows), = chief.items()
             self.assertEqual(BS.join(("characters", "cyborg", "bitmaps", "cyborg")), m.tags[base].path)
-            self.assertEqual([r[0] for r in rows], [45, 46, 47])
+            self.assertEqual([r[0] for r in rows], [45, 46, 47] + list(range(30, 45)))   # the companions, then the OUTPOST recruit palette
             cb.MAP_ID = "a10"
             self.assertFalse(any(len(r) == 4 for rs in cb.cc_copy_table(m).values() for r in rs), "a map FIREFIGHT does not host carries none")
         finally:
