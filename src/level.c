@@ -6451,12 +6451,12 @@ static void sync_vehicle_placements(void) {
  * NAME, each loaded like the held weapons are (load_slot, from the models.pak the map already carries) and each with its OpenCE collision tag in the map's campaign/objcoll.pak (objcoll_find_model): a model without
  * one is not a kind. The bind box is measured into ff_world.kind (footprint clearances, the draw's centring), the triangles are models.json's (what the live budget counts). d40 (the Maw, and disc 1's ffmaw copy of
  * it): the Pillar of Autumn's barricades, oxy tank, computer banks, gun rack and the Covenant field generator; b30 (the Silent Cartographer): the Covenant storage crate, fallen trunks, stumps, boulders, the uplink
- * and the field generator; c40 (Two Betrayals): the storage crate, b40's metal blocks, snow boulders, small snow pines, snow bushes, the field generator and the Warthog and Ghost wrecks (a row
+ * and the field generator; c40 (Two Betrayals): the storage crate, b40's metal blocks, snow boulders, small snow pines, snow bushes, and the field generator (a row
  * without a collision tag in c40's objcoll.pak, or bigger than the footprint limit, is left out at load, as everywhere). The weights set how often a kind is picked; heavy kinds (about 1000 triangles) are at most FF_HEAVY_MAX in an arena. */
 typedef struct { const char *model; uint8_t weight, heavy; uint16_t tris; float roll; uint8_t wreck; } ff_kind_row_t;   /* wreck: a vehicle model of the pak with no collision tag (box only); roll: radians about its x axis */
 static void firefight_load_prop_models(FILE *pakf, const uint32_t *table, uint32_t mcount, int16_t *loaded_as) {
     static const struct { const char *host; unsigned n; ff_kind_row_t k[FF_KINDS_MAX - 1]; } want[] = {
-        { "d40", 10, {
+        { "d40", 9, {
             { "scenery\\h_barricade_small\\h_barricade_small", 30, 0, 216, 0.0f, 0 },
             { "scenery\\h_barricade_small_visor\\h_barricade_small_visor", 14, 0, 252, 0.0f, 0 },
             { "scenery\\h_barricade_large\\h_barricade_large", 22, 0, 356, 0.0f, 0 },
@@ -6465,9 +6465,8 @@ static void firefight_load_prop_models(FILE *pakf, const uint32_t *table, uint32
             { "levels\\a10\\devices\\h computer bank\\h computer bank", 10, 0, 124, 0.0f, 0 },
             { "levels\\a10\\devices\\h computer bank burnt\\h computer bank burnt", 6, 0, 124, 0.0f, 0 },
             { "levels\\a10\\devices\\h gun rack\\h gun rack", 8, 0, 198, 0.0f, 0 },
-            { "scenery\\c_field_generator\\c_field_generator", 4, 1, 1004, 0.0f, 0 },
-            { "vehicles\\warthog\\warthog", 4, 0, 764, 1.5707963f, 1 } } },
-        { "b30", 12, {
+            { "scenery\\c_field_generator\\c_field_generator", 4, 1, 1004, 0.0f, 0 } } },
+        { "b30", 10, {
             { "scenery\\c_storage\\c_storage", 22, 0, 208, 0.0f, 0 },
             { "scenery\\trees\\tree_leafy_fallentrunk_short\\tree_leafy_fallentrunk_short", 12, 0, 96, 0.0f, 0 },
             { "scenery\\trees\\tree_leafy_fallentrunk\\tree_leafy_fallentrunk", 8, 0, 104, 0.0f, 0 },
@@ -6477,10 +6476,8 @@ static void firefight_load_prop_models(FILE *pakf, const uint32_t *table, uint32
             { "scenery\\rocks\\boulder_crouch\\boulder_crouch", 10, 0, 84, 0.0f, 0 },
             { "scenery\\rocks\\boulder_doublewide\\boulder_doublewide", 8, 0, 98, 0.0f, 0 },
             { "scenery\\c_uplink\\c_uplink", 4, 1, 993, 0.0f, 0 },
-            { "scenery\\c_field_generator\\c_field_generator", 3, 1, 1004, 0.0f, 0 },
-            { "vehicles\\warthog\\warthog", 4, 0, 764, 1.5707963f, 1 },
-            { "vehicles\\ghost\\ghost", 3, 0, 520, 1.5707963f, 1 } } },
-        { "c40", 12, {
+            { "scenery\\c_field_generator\\c_field_generator", 3, 1, 1004, 0.0f, 0 } } },
+        { "c40", 10, {
             { "scenery\\c_storage\\c_storage", 22, 0, 208, 0.0f, 0 },
             { "levels\\b40\\scenery\\b40_metal_small\\b40_metal_small", 14, 0, 24, 0.0f, 0 },
             { "levels\\b40\\scenery\\b40_metal_wide\\b40_metal_wide", 12, 0, 48, 0.0f, 0 },
@@ -6490,9 +6487,7 @@ static void firefight_load_prop_models(FILE *pakf, const uint32_t *table, uint32
             { "scenery\\trees\\tree_pine_snowsmall\\tree_pine_snowsmall", 10, 0, 249, 0.0f, 0 },
             { "levels\\c40\\scenery\\c40_snowbush_dark\\c40_snowbush_dark", 8, 0, 63, 0.0f, 0 },
             { "levels\\c40\\scenery\\c40_snowbushsmall_dark\\c40_snowbushsmall_dark", 8, 0, 54, 0.0f, 0 },
-            { "scenery\\c_field_generator\\c_field_generator", 4, 1, 1004, 0.0f, 0 },
-            { "vehicles\\warthog\\warthog", 4, 0, 764, 1.5707963f, 1 },
-            { "vehicles\\ghost\\ghost", 3, 0, 520, 1.5707963f, 1 } } },
+            { "scenery\\c_field_generator\\c_field_generator", 4, 1, 1004, 0.0f, 0 } } },
     };
     const char *host_id = map_info(map_current())->id;
     memset(ff_world.kind, 0, sizeof(ff_world.kind));
