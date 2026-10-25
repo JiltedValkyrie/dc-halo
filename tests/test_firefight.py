@@ -1,6 +1,7 @@
 """FIREFIGHT piece A (docs/plans/FIREFIGHT.md): the host tests of the arena and the in-memory campaign, and the source pins that keep the departure label, the
 hosted wiring and the agreement of the menu, README and CONTROLS. The arena itself runs in level.c and is booted by the user."""
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -28,6 +29,9 @@ class FirefightHost(unittest.TestCase):
             self.skipTest("needs a compiler")
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "t.exe"
+            inc = sh4zam_include()   # firefight.h / firefight_waves.h use SH4ZAM (9c cleanup); every host build gets its headers
+            if inc and str(inc) not in extra:
+                extra = ("-I", str(inc), *extra)
             subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), *extra, *[str(ROOT / s) for s in sources], "-lm", "-o", str(exe)], check=True)
             result = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -35,6 +39,16 @@ class FirefightHost(unittest.TestCase):
 
     def test_arena(self):
         self.assertIn("firefight_test: ok", self.run_c(["tests/firefight_test.c"]))
+
+    def test_sh4zam_cleanup(self):
+        """9c: the FIREFIGHT math moved to SH4ZAM gives the old results (the pre-cleanup bodies as *_ref), zero vectors included."""
+        if not sh4zam_include():
+            self.skipTest("needs third_party/sh4zam")
+        self.assertIn("sh4zam_firefight_test: ok", self.run_c(["tests/sh4zam_firefight_test.c"]))
+        for path in ("src/firefight.h", "src/firefight_waves.h", "src/firefight_tp.h", "src/firefight_allies.h", "src/firefight_revive.h"):
+            text = read(path)
+            for libm in ("cosf", "sinf", "atan2f", "sqrtf"):
+                self.assertIsNone(re.search(r"(?<![\w])" + libm + r"\(", text), path + ": " + libm)   # libm, not shz_
 
     def test_campaign_synth(self):
         inc = sh4zam_include()

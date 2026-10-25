@@ -43,8 +43,7 @@ static inline void ffv_start(ffv_t *v, const float pos[3]) {
 
 /* Inside the circle: the distance on the ground (z ignored, a revive is not a climb). A zero distance is inside (shz_sqrtf has the zero test; shz_vec2_magnitude does not). */
 static inline int ffv_inside(const ffv_t *v, const float who[3]) {
-    const float dx = who[0] - v->pos[0], dy = who[1] - v->pos[1];
-    return dx * dx + dy * dy <= FFV_RADIUS * FFV_RADIUS;
+    return shz_vec2_distance_sqr(shz_vec2_init(who[0], who[1]), shz_vec2_init(v->pos[0], v->pos[1])) <= FFV_RADIUS * FFV_RADIUS;
 }
 
 /* One tick of dt seconds. reviver: a living friend inside the circle (the level decides who: the player, a bot); crouched: it is crouched now. Returns FFV_EV_REVIVED the tick the progress fills

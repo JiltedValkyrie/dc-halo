@@ -14,6 +14,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <math.h>
+#include "sh4zam/shz_sh4zam.h"
 
 #define FF_RADIUS 18.0f         /* PURGATORY's barrier: nobody leaves this circle (about 55 m, ten seconds of running); the arena table below has each arena's */
 #define FF_CELL 3.0f            /* the prop grid */
@@ -86,8 +87,9 @@ static inline void ff_ring_pos(unsigned i, float ring_r, float out[2]) {
     const int outer = i >= FF_RING_INNER;   /* the ammo ring: 1.6 wu further out, a half step round so a box sits between two inner items */
     const float a = outer ? ((float)(i - FF_RING_INNER) + 0.5f) * (6.2831853f / (float)FF_RING_OUTER) : (float)i * (6.2831853f / (float)FF_RING_INNER);
     const float r = outer ? ring_r + 1.6f : ring_r;
-    out[0] = r * cosf(a);
-    out[1] = r * sinf(a);
+    const shz_sincos_t sc = shz_sincosf(a);
+    out[0] = r * sc.cos;
+    out[1] = r * sc.sin;
 }
 
 /* The prop of cell (cx, cy), or kind NONE. The jitter keeps a prop inside its own cell so neighbours never overlap. */
@@ -111,14 +113,14 @@ static inline ff_prop_t ff_cell_prop(const ff_arena_t *arena, uint32_t seed, int
         p.colour = r << 16 | g << 8 | b;
     }
     const float cl = FF_CLEAR_R + (p.hx > p.hy ? p.hx : p.hy);
-    if (p.x * p.x + p.y * p.y < cl * cl) { p.kind = FF_PROP_NONE; return p; }
+    if (shz_vec2_magnitude_sqr(shz_vec2_init(p.x, p.y)) < cl * cl) { p.kind = FF_PROP_NONE; return p; }
     for (unsigned i = 0; i < FF_RING_ITEMS; i++) {
         float r[2];
         ff_ring_pos(i, arena->ring_r, r);
-        const float dx = p.x - r[0], dy = p.y - r[1], c = FF_RING_CLEAR + (p.hx > p.hy ? p.hx : p.hy);
-        if (dx * dx + dy * dy < c * c) { p.kind = FF_PROP_NONE; return p; }
+        const float c = FF_RING_CLEAR + (p.hx > p.hy ? p.hx : p.hy);
+        if (shz_vec2_distance_sqr(shz_vec2_init(p.x, p.y), shz_vec2_init(r[0], r[1])) < c * c) { p.kind = FF_PROP_NONE; return p; }
     }
-    if (p.x * p.x + p.y * p.y > (arena->radius - 1.0f) * (arena->radius - 1.0f)) p.kind = FF_PROP_NONE;   /* none against the barrier */
+    if (shz_vec2_magnitude_sqr(shz_vec2_init(p.x, p.y)) > (arena->radius - 1.0f) * (arena->radius - 1.0f)) p.kind = FF_PROP_NONE;   /* none against the barrier */
     return p;
 }
 
@@ -133,7 +135,7 @@ static inline void ff_props_build(ff_world_t *w, float px, float py) {
         for (int32_t cx = c0x; cx <= c1x; cx++) {
             const ff_prop_t p = ff_cell_prop(ff_arena_of(w), w->seed, cx, cy);
             if (p.kind == FF_PROP_NONE) continue;
-            const float dx = p.x - px, dy = p.y - py, d = dx * dx + dy * dy;
+            const float d = shz_vec2_distance_sqr(shz_vec2_init(p.x, p.y), shz_vec2_init(px, py));
             if (d > FF_LIVE_R * FF_LIVE_R) continue;
             unsigned at = w->count;
             if (w->count < FF_PROPS_MAX) w->count++;
@@ -158,8 +160,7 @@ static inline void ff_props_build(ff_world_t *w, float px, float py) {
     w->built = 1;
 }
 static inline void ff_props_update(ff_world_t *w, float px, float py) {
-    const float dx = px - w->centre[0], dy = py - w->centre[1];
-    if (!w->built || dx * dx + dy * dy > (FF_CELL / 3.0f) * (FF_CELL / 3.0f)) ff_props_build(w, px, py);
+    if (!w->built || shz_vec2_distance_sqr(shz_vec2_init(px, py), shz_vec2_init(w->centre[0], w->centre[1])) > (FF_CELL / 3.0f) * (FF_CELL / 3.0f)) ff_props_build(w, px, py);
 }
 
 /* ---- the sweep (collision.c coll_extra_fn) ---- */
@@ -204,14 +205,15 @@ static inline int ff_trace(const ff_world_t *w, const float a[3], const float b[
     {
         const float lim = ff_arena_of(w)->radius - radius, lim2 = lim * lim;
         const float dx = b[0] - a[0], dy = b[1] - a[1];
-        const float qa = dx * dx + dy * dy, c = a[0] * a[0] + a[1] * a[1] - lim2;
-        if (qa > 1e-12f && b[0] * b[0] + b[1] * b[1] > lim2) {
-            const float qb = 2.0f * (a[0] * dx + a[1] * dy), disc = qb * qb - 4.0f * qa * c;
+        const shz_vec2_t va = shz_vec2_init(a[0], a[1]), vd = shz_vec2_init(dx, dy);
+        const float qa = shz_vec2_magnitude_sqr(vd), c = shz_vec2_magnitude_sqr(va) - lim2;
+        if (qa > 1e-12f && shz_vec2_magnitude_sqr(shz_vec2_init(b[0], b[1])) > lim2) {
+            const float qb = 2.0f * shz_vec2_dot(va, vd), disc = qb * qb - 4.0f * qa * c;
             float t = 0.0f;
             if (c >= 0.0f) t = 0.0f;                       /* already outside: stop, the slide pushes along the wall */
-            else if (disc > 0.0f) t = (-qb + sqrtf(disc)) / (2.0f * qa);
+            else if (disc > 0.0f) t = (-qb + shz_sqrtf(disc)) / (2.0f * qa);
             if (t < hit->fraction && t >= 0.0f && t < 1.0f) {
-                const float px = a[0] + dx * t, py = a[1] + dy * t, len = sqrtf(px * px + py * py);
+                const float px = a[0] + dx * t, py = a[1] + dy * t, len = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(px, py)));   /* shz_sqrtf: 0 stays 0 */
                 hit->fraction = t;
                 hit->normal[0] = len > 1e-6f ? -px / len : 0.0f; hit->normal[1] = len > 1e-6f ? -py / len : 0.0f; hit->normal[2] = 0.0f;
                 found = 1;
@@ -224,16 +226,17 @@ static inline int ff_trace(const ff_world_t *w, const float a[3], const float b[
         if (p->kind == FF_PROP_PILLAR) {
             const float rr = p->hx + radius;
             const float dx = b[0] - a[0], dy = b[1] - a[1], ox = a[0] - p->x, oy = a[1] - p->y;
-            const float qa = dx * dx + dy * dy, c = ox * ox + oy * oy - rr * rr;
+            const shz_vec2_t vo = shz_vec2_init(ox, oy), vd = shz_vec2_init(dx, dy);
+            const float qa = shz_vec2_magnitude_sqr(vd), c = shz_vec2_magnitude_sqr(vo) - rr * rr;
             if (a[2] >= p->h + radius && b[2] >= p->h + radius) continue;   /* above it the whole way */
             if (qa < 1e-12f || c <= 0.0f) continue;        /* not moving across, or already inside */
-            const float qb = 2.0f * (ox * dx + oy * dy), disc = qb * qb - 4.0f * qa * c;
+            const float qb = 2.0f * shz_vec2_dot(vo, vd), disc = qb * qb - 4.0f * qa * c;
             if (disc <= 0.0f || qb >= 0.0f) continue;
-            const float t = (-qb - sqrtf(disc)) / (2.0f * qa);
+            const float t = (-qb - shz_sqrtf(disc)) / (2.0f * qa);
             if (t <= 0.0f || t >= hit->fraction) continue;
             const float z = a[2] + (b[2] - a[2]) * t;
             if (z >= p->h + radius) continue;               /* it passes over the top */
-            const float hx = ox + dx * t, hy = oy + dy * t, len = sqrtf(hx * hx + hy * hy);
+            const float hx = ox + dx * t, hy = oy + dy * t, len = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(hx, hy)));   /* shz_sqrtf: 0 stays 0 */
             hit->fraction = t;
             hit->normal[0] = len > 1e-6f ? hx / len : 1.0f; hit->normal[1] = len > 1e-6f ? hy / len : 0.0f; hit->normal[2] = 0.0f;
             found = 1;
@@ -252,8 +255,7 @@ static inline float ff_floor_at(const ff_world_t *w, float x, float y) {
     for (unsigned i = 0; i < w->count; i++) {
         const ff_prop_t *p = &w->prop[i];
         if (p->kind == FF_PROP_PILLAR) {
-            const float dx = x - p->x, dy = y - p->y;
-            if (dx * dx + dy * dy < p->hx * p->hx && p->h > z) z = p->h;
+            if (shz_vec2_distance_sqr(shz_vec2_init(x, y), shz_vec2_init(p->x, p->y)) < p->hx * p->hx && p->h > z) z = p->h;
         } else if (fabsf(x - p->x) < p->hx && fabsf(y - p->y) < p->hy && p->h > z) z = p->h;
     }
     return z;

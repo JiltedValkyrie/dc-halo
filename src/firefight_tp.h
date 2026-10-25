@@ -36,7 +36,7 @@ static inline void fftp_spring_step(fftp_spring_t *s, const float target[3], flo
 /* The lag never leaves the camera farther than max from where it wants to be. */
 static inline void fftp_spring_clamp(fftp_spring_t *s, const float target[3], float max) {
     const float d[3] = { s->pos[0] - target[0], s->pos[1] - target[1], s->pos[2] - target[2] };
-    const float l2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+    const float l2 = shz_vec3_magnitude_sqr(shz_vec3_init(d[0], d[1], d[2]));
     if (l2 <= max * max || l2 <= 0.0f) return;
     const float k = max * shz_inv_sqrtf(l2);
     for (int i = 0; i < 3; i++) s->pos[i] = target[i] + d[i] * k;
@@ -46,15 +46,16 @@ static inline void fftp_spring_clamp(fftp_spring_t *s, const float target[3], fl
  * the one whose cosine is cos_max. out: unit. Returns 1 when it bent the shot, 0 when it kept fwd. */
 static inline int fftp_converge(const float eye[3], const float fwd[3], const float p[3], float min_ahead, float cos_max, float out[3]) {
     const float d[3] = { p[0] - eye[0], p[1] - eye[1], p[2] - eye[2] };
-    const float ahead = d[0] * fwd[0] + d[1] * fwd[1] + d[2] * fwd[2];
-    const float l2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+    const shz_vec3_t vd = shz_vec3_init(d[0], d[1], d[2]);
+    const float ahead = shz_vec3_dot(vd, shz_vec3_init(fwd[0], fwd[1], fwd[2]));
+    const float l2 = shz_vec3_magnitude_sqr(vd);
     if (ahead < min_ahead || l2 <= 1e-8f) { for (int i = 0; i < 3; i++) out[i] = fwd[i]; return 0; }
     const float inv = shz_inv_sqrtf(l2);
     float n[3] = { d[0] * inv, d[1] * inv, d[2] * inv };
     const float c = ahead * inv;
     if (c < cos_max) {   /* rotate fwd toward n by the largest angle allowed */
         float perp[3] = { n[0] - fwd[0] * c, n[1] - fwd[1] * c, n[2] - fwd[2] * c };
-        const float p2 = perp[0] * perp[0] + perp[1] * perp[1] + perp[2] * perp[2];
+        const float p2 = shz_vec3_magnitude_sqr(shz_vec3_init(perp[0], perp[1], perp[2]));
         const float pinv = p2 > 1e-12f ? shz_inv_sqrtf(p2) : 0.0f;
         const float s = shz_sqrtf(1.0f - cos_max * cos_max);
         for (int i = 0; i < 3; i++) n[i] = fwd[i] * cos_max + perp[i] * pinv * s;
