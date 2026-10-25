@@ -169,7 +169,7 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
    font and colour (`button_label` in `draw_runs`; the icon's own colour when `_hud_icon_use_color_bit` is set). OpenCE draws the Xbox
    glyph from `messaging_icons` (`hud_messaging.c` `render_state_bitmap` :522); the Dreamcast pad has no such buttons, and the glyph
    sheets (`hud_msg_icons` 128 KB + `hud_msg_icons_sm` 64 KB of ARGB4444) are VRAM the world needs, so they are never uploaded
-   (2026-10-20). The legacy layout messages (`*_1l`) are used because the pad has no right stick by default.
+   (2026-10-20; the `_sm` sheet only from the 2026-10-24 stub, `hud_game_each_texture` skips just the globals' `hud_msg_icons`). The legacy layout messages (`*_1l`) are used because the pad has no right stick by default.
 9. **Widescreen.** The video option squeezes x about the centre, as `rect()` does for everything else.
 10. **Margin.** OpenCE's HUD sits at the tag offsets from the screen edge and I found no safe-area handling in the source I traced.
     A television overscans that, so VIDEO > HUD MARGIN (default MEDIUM) moves every corner-anchored element in by 0, 12, 24 or 36
@@ -289,7 +289,9 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
   `tests/test_ui_kind.py` pins both lists. A map needs a `bitmaps` + `hud-sprites` rebuild to drop them.
 * Disc stubs, 2026-10-24 (job 17, campaign kind only): the sheets the runtime only measures, never uploads, keep their `bitmaps.pak` entry (pixel
   size, side, format) with no texels (size 0): `hud_unit_meters`, `hud_ammo_meters` (flat pips), `hud_reticles`, `hud_reticle_warnings` (traced
-  shapes), `hud_msg_icons` (prompts are text). 536 KB per map, 5.2 MiB over ten. `level.c` `texture_for_scope` returns nothing for a size 0 entry and
+  shapes), `hud_msg_icons` (prompts are text), `hud_msg_icons_sm` (menu button glyphs, OpenCE `ui_widget.c` `draw_string_and_hack_in_icons`, referenced only by the
+  globals `interface goo map2`; the port prints buttons as letters; it was in the sprite table, so `hud_keep_mark` uploaded its 27 sprites, 64 KB of VRAM on every
+  map, until it became a stub). 600 KB per map, 5.9 MiB over ten. `level.c` `texture_for_scope` returns nothing for a size 0 entry and
   `hud_keep_mark` skips it, so a stub can never be drawn as a texture; `level_hud_size` still answers. `tests/test_ui_kind.py` checks on the built
   sprite tables that every sprite of a stubbed sheet is a meter or traced sprite (or the icon sheet). Kind `mp` keeps the texels. Rebuild `bitmaps` to apply.
 
