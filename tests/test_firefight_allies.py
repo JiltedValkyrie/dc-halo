@@ -34,5 +34,21 @@ class AlliesTests(unittest.TestCase):
         self.assertIn('__has_include("firefight_chat_data.h")', text)
 
 
+class PlayersRowTests(unittest.TestCase):
+    """The PLAYERS row of the FIREFIGHT page (menu.c / menu_draw.c): between FRAME RATE and START, 1 to 4, the choice in the HALOFIRE flags."""
+    def test_the_row_is_wired(self):
+        menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
+        menu_c = (ROOT / "src/menu.c").read_text(encoding="utf-8")
+        draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
+        self.assertIn("#define MENU_FF_ROWS 7", menu_h)
+        self.assertIn("#define MENU_FF_ROW_PLAYERS 3", menu_h)
+        self.assertIn("#define MENU_FF_ROW_START 4", menu_h)
+        self.assertIn("#define MENU_FF_ROW_CODEX 6", menu_h)
+        self.assertIn("ffa_flags_with_players(m->ff_table.flags, next)", menu_c)
+        self.assertIn("ffa_players_from_flags(m->ff_table.flags)", draw)
+        self.assertIn('list_row(p, MENU_FF_ROW_PLAYERS, "PLAYERS"', draw)
+
+
+
 if __name__ == "__main__":
     unittest.main()

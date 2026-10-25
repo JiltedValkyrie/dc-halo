@@ -1,4 +1,5 @@
 #include "menu_draw.h"
+#include "firefight_players.h"   /* PLAYERS: ffa_players_from_flags */
 #include "map.h"
 #include "video_costs.h"
 #include <stdio.h>
@@ -449,6 +450,11 @@ static void page_firefight(page_t *p, const menu_t *m) {
     list_row(p, 1, "ARENA", arena_value, m->ff_row == 1);
     snprintf(rate_value, sizeof(rate_value), "< %s >", rates[rate]);
     list_row(p, MENU_FF_ROW_FPS, "FRAME RATE", rate_value, m->ff_row == MENU_FF_ROW_FPS);
+    const unsigned players = ffa_players_from_flags(m->ff_table.flags);
+    static const char *const players_options[4] = { "1", "2", "3", "4" };
+    char players_value[12];
+    snprintf(players_value, sizeof(players_value), "< %u >", players);
+    list_row(p, MENU_FF_ROW_PLAYERS, "PLAYERS", players_value, m->ff_row == MENU_FF_ROW_PLAYERS);
     list_row(p, MENU_FF_ROW_START, "START", NULL, m->ff_row == MENU_FF_ROW_START);
     list_row(p, MENU_FF_ROW_SCORES, "HIGH SCORES", NULL, m->ff_row == MENU_FF_ROW_SCORES);
     list_row(p, MENU_FF_ROW_CODEX, "CODEX", NULL, m->ff_row == MENU_FF_ROW_CODEX);
@@ -477,6 +483,20 @@ static void page_firefight(page_t *p, const menu_t *m) {
         c.option_count = 2;
         c.option_current = rate;
         c.note = rate_notes[rate];
+    } else if (m->ff_row == MENU_FF_ROW_PLAYERS) {
+        static const char *const players_notes[4] = {
+            "1: alone. A death ends the run.",
+            "2: you and REEF (Blue), a Chief bot who follows, shoots and revives you. The default.",
+            "3: you, REEF (Blue) and KILN (Red).",
+            "4: you, REEF (Blue), KILN (Red) and QUILL (White)."
+        };
+        c.name = "PLAYERS";
+        c.value = players_value;
+        c.adjustable = 1;
+        c.options = players_options;
+        c.option_count = 4;
+        c.option_current = (int)players - 1;
+        c.note = players_notes[players - 1];
     } else if (m->ff_row == MENU_FF_ROW_CODEX) {
         c.name = "CODEX";
         c.note = "Who fights beside you: the three bots, their armour colours, names and backstories.";
