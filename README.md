@@ -266,7 +266,11 @@ progress the row is not listed. This build has the arena, the waves and the high
   lighting, the barrier **22 wu** out round them and Halo's own gravity. On the Silent Cartographer (COVENANT on disc 1): **LANDFALL**, the landing beach under the Forerunner pylons
   and their stairs and decks, and **HIGH GROUND**, the plateau with its structure and slopes down to the shore. On Two Betrayals (disc 2, and FLOOD on disc 1): **ICEFALL**, the snow
   canyon with its cliffs and rock terraces, and **WHITEOUT**, the open snow bowl by a Forerunner door. LANDFALL and ICEFALL play like PURGATORY (its music), HIGH GROUND and
-  WHITEOUT like TERMINUS (its music and MAYHEM wave 10, without the half gravity). The Warthog and the Ghost drive on their open ground. So a host offers four arenas.
+  WHITEOUT like TERMINUS (its music and MAYHEM wave 10, without the half gravity). The Warthog and the Ghost drive on their open ground. So a host offers four arenas, and the mission arenas below.
+  **OUTPOST missions** (departure): six more flat arenas, all with normal gravity and PURGATORY's music: **LANDFALL** (barrier 13 wu, enemies 10 wu out; on the Silent Cartographer
+  LANDFALL is the real beach instead), **SALT PAN** (18 wu, a bare white flat), **KESTREL YARD** (15 wu, walls and crates), **VARGA RING** (16 wu, pillars, dark rust), **LOW CAIRN** (16 wu, rocks) and
+  **DEAD LIGHT** (16 wu, a floor near black at night). With PURGATORY and TERMINUS they are the eight missions, in that order: one fought against FLOOD, COVENANT or FORERUNNER is a contract (24 in all),
+  cleared by winning wave 10. LANDFALL is open at the start, clearing a mission on any side opens the next, and TERMINUS opens once the first seven are each cleared once.
   **Half gravity**: the gravity is halved for you, the enemies, bullets with drop, grenades, shell casings, sparks and dust (Halo has one fixed gravity; this is a departure): you jump twice as high and stay
   up twice as long (about 0.6 wu, 1.7 s against 0.3 wu, 0.9 s), grenades throw twice as far, falls are gentler.
   **MAYHEM**: from wave 10 on (TERMINUS only) the wave goes wild: **48 enemies** instead of 36, one every 0.4 s in bursts of three, up to **16 alive** (12 in every other wave); about a fifth of them are

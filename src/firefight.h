@@ -29,7 +29,9 @@
 /* The arenas (user 2026-10-25): one table, the FIREFIGHT page's ARENA row. PURGATORY is the first arena (white floor, R 18); TERMINUS the second (a smaller, darker ruin). Everything an arena changes is here:
  * the barrier radius, the weapon ring and spawn circle radii, the prop mix (the cumulative thresholds out of 255 of crate, pillar, wall, the rest slab) and colours, the floor, rim and barrier tints, the gravity scale
  * (piece T2: 1.0 is the Halo constant) and whether wave 10 is MAYHEM (piece T3). DEPARTURE, not OpenCE. */
-enum { FF_ARENA_PURGATORY, FF_ARENA_TERMINUS, FF_ARENAS };
+/* OUTPOST O6 (Halo: DCE DEPARTURE, docs/plans/OUTPOST.md 3.4): six more flat arenas for the missions, rows 2..7, knobs only (no new asset); their props and cover are 70's (the host's kinds, as every
+ * flat arena), DEAD LIGHT's night look too. The ARENA row reaches them as picks FF_PICK_FLAT2.. (after the real-level picks, so a saved HIGH SCORES pick keeps its meaning). */
+enum { FF_ARENA_PURGATORY, FF_ARENA_TERMINUS, FF_ARENA_LANDFALL, FF_ARENA_SALT_PAN, FF_ARENA_KESTREL_YARD, FF_ARENA_VARGA_RING, FF_ARENA_LOW_CAIRN, FF_ARENA_DEAD_LIGHT, FF_ARENAS };
 typedef struct {
     const char *name;
     float radius, ring_r, spawn_r;       /* barrier; weapon ring; the circle enemies appear on (waves) */
@@ -42,7 +44,16 @@ typedef struct {
 static const ff_arena_t ff_arenas[FF_ARENAS] = {
     { "PURGATORY", 18.0f, 5.0f, 14.0f, { 90, 150, 205 }, 1.0f, { 1.00f, 1.00f, 1.00f }, { 0.86f, 0.88f, 0.92f }, { 0.30f, 0.62f, 1.00f }, 1.0f, 0 },
     { "TERMINUS", 14.0f, 4.0f, 11.0f, { 55, 120, 200 }, 0.55f, { 0.22f, 0.26f, 0.34f }, { 0.04f, 0.05f, 0.08f }, { 1.00f, 0.35f, 0.45f }, 0.5f, 1 },
+    /* O6: LANDFALL small (the first mission), SALT PAN wide and bare (long sight lines), KESTREL YARD walls and crates, VARGA RING pillars and a dark rust, LOW CAIRN rocks, DEAD LIGHT night */
+    { "LANDFALL", 13.0f, 4.0f, 10.0f, { 170, 190, 220 }, 1.0f, { 0.86f, 0.80f, 0.66f }, { 0.62f, 0.56f, 0.44f }, { 0.40f, 0.80f, 1.00f }, 1.0f, 0 },
+    { "SALT PAN", 18.0f, 5.0f, 14.0f, { 20, 40, 70 }, 1.0f, { 0.95f, 0.94f, 0.90f }, { 0.80f, 0.78f, 0.72f }, { 1.00f, 0.85f, 0.50f }, 1.0f, 0 },
+    { "KESTREL YARD", 15.0f, 4.5f, 11.5f, { 100, 120, 230 }, 0.85f, { 0.55f, 0.52f, 0.50f }, { 0.35f, 0.30f, 0.28f }, { 1.00f, 0.60f, 0.25f }, 1.0f, 0 },
+    { "VARGA RING", 16.0f, 4.5f, 12.5f, { 30, 200, 230 }, 0.70f, { 0.40f, 0.36f, 0.33f }, { 0.18f, 0.15f, 0.13f }, { 1.00f, 0.45f, 0.15f }, 1.0f, 0 },
+    { "LOW CAIRN", 16.0f, 4.5f, 12.5f, { 60, 110, 140 }, 0.90f, { 0.66f, 0.60f, 0.52f }, { 0.45f, 0.40f, 0.34f }, { 0.80f, 0.90f, 1.00f }, 1.0f, 0 },
+    { "DEAD LIGHT", 16.0f, 4.5f, 12.5f, { 90, 150, 205 }, 0.35f, { 0.06f, 0.07f, 0.09f }, { 0.02f, 0.02f, 0.03f }, { 0.35f, 0.55f, 0.35f }, 1.0f, 0 },
 };
+/* The song set of an arena row (src/discography.h discog_arena_track has PURGATORY's and TERMINUS's): O6's rows play PURGATORY's. */
+static inline int ff_arena_music(int row) { return row == FF_ARENA_TERMINUS ? FF_ARENA_TERMINUS : FF_ARENA_PURGATORY; }
 
 /* BSP arenas (69 ARENA; Halo: DCE DEPARTURE, not OpenCE): an arena may be a piece of a real level instead of the plane. One row per (host map, arena) in src/firefight_arenas.h,
  * baked by tools/assets/arena_bake.py against the level's collision BSP: the BSP to load, the barrier's centre and radius, and every spot the run places things on (the player
@@ -68,8 +79,12 @@ typedef struct {
 } ff_bsp_arena_t;
 /* The ARENA row (menu.h MENU_FF_ARENAS, her 2nd playtest addendum 3 A): the two flat arenas, then the real-level ones; a host offers the flat two and its own BSP arenas. The rules
  * (barrier, ring, spawn circle, MAYHEM, music) of a BSP arena are its base arena's (ff_bsp_arena_t.arena), its gravity Halo's own (level.c). */
-#define FF_PICKS 6
-static const char *const ff_pick_names[FF_PICKS] = { "PURGATORY", "TERMINUS", "LANDFALL", "HIGH GROUND", "ICEFALL", "WHITEOUT" };
+#define FF_PICK_FLAT2 6   /* O6: the picks of flat rows 2..7 (LANDFALL .. DEAD LIGHT) */
+#define FF_PICKS 12
+static const char *const ff_pick_names[FF_PICKS] = { "PURGATORY", "TERMINUS", "LANDFALL", "HIGH GROUND", "ICEFALL", "WHITEOUT", "LANDFALL", "SALT PAN", "KESTREL YARD", "VARGA RING", "LOW CAIRN", "DEAD LIGHT" };
+/* A pick's flat arena row, -1 for a real-level pick; and a flat row's pick. */
+static inline int ff_pick_flat_row(int pick) { return pick == FF_ARENA_PURGATORY || pick == FF_ARENA_TERMINUS ? pick : pick >= FF_PICK_FLAT2 && pick < FF_PICK_FLAT2 + FF_ARENAS - 2 ? pick - FF_PICK_FLAT2 + 2 : -1; }
+static inline int ff_row_pick(int row) { return row < 2 ? row : row < FF_ARENAS ? row - 2 + FF_PICK_FLAT2 : FF_ARENA_PURGATORY; }
 #define FF_NO_GROUND (-1e30f)
 typedef float (*ff_ground_fn)(float x, float y, float *normal_z);   /* the floor z under (x, y) (and its normal's z), FF_NO_GROUND when there is none */
 

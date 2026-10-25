@@ -88,17 +88,19 @@ class ArenaWiring(unittest.TestCase):
         """Addendum 3 A: the ARENA row's six names agree in firefight.h, menu_draw.c and the baked table; each real-level row names its pick; level_firefight_arenas offers them per host."""
         import re
         names = ["PURGATORY", "TERMINUS", "LANDFALL", "HIGH GROUND", "ICEFALL", "WHITEOUT"]
-        quoted = ", ".join(f'"{n}"' for n in names)
+        o6 = ["LANDFALL", "SALT PAN", "KESTREL YARD", "VARGA RING", "LOW CAIRN", "DEAD LIGHT"]   # OUTPOST O6: the missions' flat arenas, picks 6..11
+        quoted = ", ".join(f'"{n}"' for n in names + o6)
         self.assertIn("static const char *const ff_pick_names[FF_PICKS] = { " + quoted + " };", read("src/firefight.h"))
-        self.assertIn("static const char *const arenas[MENU_FF_ARENAS] = { " + quoted + " };", read("src/menu_draw.c"))
+        menu_n = int(re.search(r"#define MENU_FF_ARENAS (\d+)", read("src/menu.h")).group(1))
+        self.assertIn(menu_n, (6, 12))   # 12 once d2's MISSIONS page offers O6's arenas
+        self.assertIn("static const char *const arenas[MENU_FF_ARENAS] = { " + ", ".join(f'"{n}"' for n in (names + o6)[:menu_n]) + " };", read("src/menu_draw.c"))
         table = read("src/firefight_arenas.h")
         self.assertEqual(re.findall(r'"([A-Z ]+)", (\d+),\n    \}', table), [("LANDFALL", "2"), ("HIGH GROUND", "3"), ("ICEFALL", "4"), ("WHITEOUT", "5")])
         level = read("src/level.c")
         self.assertIn("unsigned level_firefight_arenas(int side) {", level)
-        self.assertIn("if (!FIREFIGHT_BSP_ARENA || pick < FF_ARENAS) return NULL;", level)
+        self.assertIn("if (!FIREFIGHT_BSP_ARENA || ff_pick_flat_row(pick) >= 0) return NULL;", level)
         self.assertIn("firefight_gravity(bsp_arena ? 1.0f : ff_arenas[arena].gravity_scale);", level)
-        self.assertIn("for (int s = 0; s < 2; s++) menu.ff_arenas[s] = level_firefight_arenas(s);", read("src/main.c"))
-        self.assertIn("#define MENU_FF_ARENAS 6", read("src/menu.h"))
+        self.assertIn("for (int s = 0; s < MENU_FF_SIDES; s++) menu.ff_arenas[s] = level_firefight_arenas(s);", read("src/main.c"))   # every side, FORERUNNER included (d2's O1)
 
 
 class ArenaDisc(unittest.TestCase):
