@@ -288,6 +288,19 @@ class FirefightPins(unittest.TestCase):
             self.assertIn(needle, body, needle)
         self.assertIn("pos = b->pos;", body)   # where it fell
 
+    def test_object_reach_24(self):
+        """FIREFIGHT draws enemies, bots, props and allies to at least 24 wu at every quality; the saved settings untouched."""
+        level = read("src/level.c")
+        self.assertIn("#define FF_OBJECT_REACH 24.0f", level)
+        apply = level[level.index("static void video_apply_options(const video_t *video) {"):]
+        block = apply[apply.index("if (firefight_mode) {   /* FIREFIGHT: nothing in the arena is hidden by distance"):][:900]
+        for needle in ("if (model_far < FF_OBJECT_REACH) model_far = FF_OBJECT_REACH;", "if (object_far > 0.0f && object_far < FF_OBJECT_REACH) object_far = FF_OBJECT_REACH;",
+                       "far_gameplay = FF_OBJECT_REACH * (1.0f + REACH_FADE);"):
+            self.assertIn(needle, block, needle)
+        self.assertLess(apply.index("object_far = video_object_distance["), apply.index("if (firefight_mode) {   /* FIREFIGHT: nothing in the arena is hidden by distance"))   # after the slider
+        self.assertIn("placement_enemy(pl) || pl->bot ||", level)   # a bot keeps its animation past MODEL_ANIM_FAR
+        self.assertIn("at least **24 wu**", read("README.md"))
+
     def test_maw_on_disc_1(self):
         """Disc 1 hosts the Flood on the Maw's FIREFIGHT-only copy (ffmaw, build_map.stage_firefight_host); COVENANT stays b30 there; one table, side -> hosts in order."""
         level = read("src/level.c")

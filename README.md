@@ -333,6 +333,8 @@ progress the row says "Quit the campaign first." This build has the arena, the w
   grenade leaves 0.27 s after the button, at the throw's release frame, as in Halo) and the melee swing when the data has them (the melee and turning clips are a small FIREFIGHT-only file, about 30 KB per host map,
   read only in OUTPOST FIREFIGHT). The zoom view of the sniper and the scope overlays are off in this view. START does not pause (see PAUSE below).
 
+- **DRAW DISTANCE**: in FIREFIGHT everything in the arena (enemies, your allies, the props) is drawn out to at least **24 wu** at every quality, more when DRAW DISTANCE / OBJECT DISTANCE ask for
+  more; your saved settings are not changed.
 - **PAUSE**: START does **not** stop the game, as in Halo's multiplayer (departure: Halo pauses a solo game). It opens a menu over the running fight: the enemies,
   your allies, the waves, the clock and the music go on, and you stand still and can be hurt or downed while it is open. **L / R** change the tab: **CONTROLS** (what each
   button does in your control scheme), **CHAT LOG** (the last 24 chat lines), **WAVE** (the wave, enemies alive against the cap, seconds to the next wave, score, kills, time,
