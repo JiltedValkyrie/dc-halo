@@ -14607,7 +14607,7 @@ static void firefight_overlay_draw(void) {
             const char *text = "";
             if (first + i < 0 || !ffc_log_get(c, first + i, &who, &text)) continue;
             const int base = 120 + i * 20;
-            mw_text_fit(s, MW_FONT_SMALL, 54, base, ffc_who_name(who), ffc_who_argb(who), 90, 100, 70, 0);
+            mw_text_fit(s, MW_FONT_SMALL, 54, base, ffc_who_name_c(c, who), ffc_who_argb(who), 90, 100, 70, 0);
             mw_text_fit(s, MW_FONT_SMALL, 150, base, text, MW_BODY, 436, 100, 70, 0);
         }
     } else if (ff_overlay.tab == FFO_TAB_WAVE) {
