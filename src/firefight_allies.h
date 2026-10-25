@@ -10,6 +10,7 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "firefight_revive.h"
+#include "firefight_players.h"   /* PLAYERS: ffa_bots_for, the HALOFIRE flag helpers (portable, no SH4ZAM) */
 
 /* the orders (src/firefight_chat_data.h defines the real ones; this is the same layout for a build without that header) */
 #if defined(__has_include)
@@ -26,7 +27,6 @@ typedef struct { uint8_t follow, stance, vehicle; float revive_first_until; } ff
 #endif
 
 #define FFA_BOTS 3
-#define FFA_PLAYERS_DEFAULT 2     /* you + REEF (Blue): the frame budget's choice */
 #define FFA_FOLLOW_NORMAL_WU 6.0f /* how far from the player a bot stays, by order FFB_FOLLOW_* (the lead's 6-10 wu; TIGHT 3 and FAR 14 are 83's) */
 #define FFA_REVIVE_SAFE_WU 4.0f   /* a bot goes to revive when no enemy is this close to the body, unless revive_first_until is in the future */
 #define FFA_BOT_FLEE_HEALTH 0.25f /* ... and gives up when its own health is below this with an enemy within FFA_BOT_FLEE_WU */
@@ -58,20 +58,10 @@ typedef struct {
     void *user;
 } ffa_t;
 
-static inline unsigned ffa_bots_for(unsigned players) { return players < 1 ? 0u : players > 4 ? 3u : players - 1u; }
 static inline const char *ffa_name(int slot) { static const char *const n[4] = { "YOU", "REEF", "KILN", "QUILL" }; return slot >= 0 && slot <= 3 ? n[slot] : "?"; }
 /* the armour colour, ARGB (the names in the chat use the same) and the RGB 0..1 a change colour takes */
 static inline uint32_t ffa_argb(int slot) { static const uint32_t c[4] = { 0xff6b7a3cu, 0xff4f8cffu, 0xffe05050u, 0xfff0f0f0u }; return slot >= 0 && slot <= 3 ? c[slot] : 0xffffffffu; }
 static inline void ffa_rgb(int slot, float out[3]) { const uint32_t c = ffa_argb(slot); out[0] = (float)((c >> 16) & 0xff) / 255.0f; out[1] = (float)((c >> 8) & 0xff) / 255.0f; out[2] = (float)(c & 0xff) / 255.0f; }
-
-/* HALOFIRE (firefight_record.h): the flags byte keeps FFR_FLAG_FPS30 in bit 0; the players are bits 1-2 (players - 1) and bit 3 marks "set" (an older file, bit 3 clear, reads as the default). */
-#define FFA_FLAG_PLAYERS_SET 0x08u
-static inline unsigned ffa_players_from_flags(unsigned flags) { return (flags & FFA_FLAG_PLAYERS_SET) ? 1u + ((flags >> 1) & 3u) : (unsigned)FFA_PLAYERS_DEFAULT; }
-static inline unsigned ffa_flags_with_players(unsigned flags, unsigned players) {
-    if (players < 1) players = 1;
-    if (players > 4) players = 4;
-    return (flags & ~0x0Eu) | FFA_FLAG_PLAYERS_SET | ((players - 1u) << 1);
-}
 
 static inline void ffa_event(ffa_t *a, unsigned kind, int slot, float arg) { if (a->event) a->event(a->user, kind, slot, arg); }
 

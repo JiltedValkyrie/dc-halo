@@ -276,6 +276,10 @@ progress the row says "Quit the campaign first." This build has the arena, the w
   a refresh shows at 30, and crowded waves (12 alive, 16 in MAYHEM) will run below 60. The game itself still ticks 30 times a second, so 60 smooths the camera,
   aim, weapon and particles, not the enemies. **30**: your own video settings and FRAME RATE setting, as in the campaign. The choice is remembered in HALOFIRE.
   With DEBUG INFO on, a line under the score shows the mode, fps, the frame time in ms (and its busy part), the worst frame, enemies alive against the cap, and triangles.
+- **PLAYERS**: **1** to **4**, default **2** (Halo: DCE extra, not in the original game; remembered in HALOFIRE). The other players are Chief bots: **2** adds REEF (Blue), **3** adds KILN
+  (Red), **4** adds QUILL (White); **1** is you alone. A bot follows you (about 6 wu), shoots what it sees with its own gun and cannot hurt you. When you die with a bot alive you are **DOWN for 30 seconds**
+  (the countdown shows, the waves go on) and a bot comes to **revive** you: it crouches inside the glowing ring on the ground around you for 5 seconds, and you get up with half your health and shield and
+  2 seconds of invulnerability. If the 30 seconds run out, or every bot is down or dead, the run ends as usual. You can revive a downed bot the same way: crouch inside its ring for 5 seconds.
 - **Waves**: **30 seconds** after the start wave 1 comes (the clock is on the screen), then 10 waves. Wave *w* makes **6 + 3w**
   enemies (9 in wave 1, 36 in wave 10), one every **2.75 s** at first and one every **0.8 s** from wave 9 (two at a time from
   wave 6), never more than **12 alive at once**. The next wave comes when this one has made all its enemies and **3 or fewer**

@@ -59,11 +59,12 @@ typedef struct {
 #define FIREFIGHT_MODE 1
 #define MENU_FF_ARENAS 2   /* firefight.h FF_ARENAS (level.c asserts it) */
 #define MENU_FF_SIDES 2   /* firefight_waves.h FF_SIDES (level.c asserts it) */
-#define MENU_FF_ROWS 6    /* PAGE_FIREFIGHT: FIGHT, ARENA, FRAME RATE, START, HIGH SCORES, CODEX */
+#define MENU_FF_ROWS 7    /* PAGE_FIREFIGHT: FIGHT, ARENA, FRAME RATE, PLAYERS, START, HIGH SCORES, CODEX */
 #define MENU_FF_ROW_FPS 2
-#define MENU_FF_ROW_START 3
-#define MENU_FF_ROW_SCORES 4
-#define MENU_FF_ROW_CODEX 5   /* the CODEX of the bots (PAGE_FF_CODEX, src/firefight_bots.h) */
+#define MENU_FF_ROW_PLAYERS 3   /* 1 to 4: you and up to three Chief bots (src/firefight_allies.h), kept in HALOFIRE (ffa_players_from_flags) */
+#define MENU_FF_ROW_START 4
+#define MENU_FF_ROW_SCORES 5
+#define MENU_FF_ROW_CODEX 6   /* the CODEX of the bots (PAGE_FF_CODEX, src/firefight_bots.h) */
 /* DISCOGRAPHY (src/discography.h, discog_player.h; main.c discog_host): the music player of the main menu, after FIREFIGHT. A Halo: DCE DEPARTURE, not OpenCE. Kill switch: 0 hides the row. */
 #define DISCOGRAPHY_MODE 1
 #define MAIN_ROWS (5 + GALLERY_MODE + FIREFIGHT_MODE + DISCOGRAPHY_MODE)

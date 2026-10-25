@@ -1,5 +1,6 @@
 #include "map.h"
 #include "menu.h"
+#include "firefight_players.h"   /* PLAYERS: ffa_players_from_flags */
 #include "campaign.h"
 #include <stdio.h>
 #include <string.h>
@@ -633,6 +634,15 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         }
         if (m->ff_row == MENU_FF_ROW_FPS) {   /* FRAME RATE: 60 / 30, remembered in HALOFIRE (main.c writes it with the table) */
             if (movement & (INPUT_LEFT|INPUT_RIGHT)) { m->ff_table.flags ^= FFR_FLAG_FPS30; return MENU_MOVE; }
+            return MENU_SILENT;
+        }
+        if (m->ff_row == MENU_FF_ROW_PLAYERS) {   /* PLAYERS: 1 to 4, wrapping; the default 2 until a choice is made (HALOFIRE flags bits 1-3) */
+            if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
+                const unsigned now = ffa_players_from_flags(m->ff_table.flags);
+                const unsigned next = (movement & INPUT_RIGHT) ? (now % 4u) + 1u : (now == 1u ? 4u : now - 1u);
+                m->ff_table.flags = (uint8_t)ffa_flags_with_players(m->ff_table.flags, next);
+                return MENU_MOVE;
+            }
             return MENU_SILENT;
         }
         if (m->ff_row == MENU_FF_ROW_CODEX) {   /* CODEX: the three bots, their profiles (docs/plans/FIREFIGHT_BOTS.md) */

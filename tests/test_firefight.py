@@ -304,8 +304,8 @@ class FirefightPins(unittest.TestCase):
         for text in (readme, controls):
             self.assertIn("FRAME RATE", text)
             self.assertIn("PERFORMANCE", text)
-        self.assertIn("FIGHT, ARENA, FRAME RATE, START and HIGH SCORES", controls)
-        self.assertIn("FIGHT, ARENA, FRAME RATE, START and HIGH SCORES", read("docs/MENU_LAYOUT.md"))
+        self.assertIn("FIGHT, ARENA, FRAME RATE, PLAYERS, START and HIGH SCORES", controls)
+        self.assertIn("FIGHT, ARENA, FRAME RATE, PLAYERS, START, HIGH SCORES, CODEX", read("docs/MENU_LAYOUT.md"))
         for word in ("RAM", "VRAM", "memory", "CPU", "GPU"):   # the lead's rule for menu notes: what the option does, not what it costs
             self.assertNotIn(word, draw[draw.index("static const char *const rate_notes"):draw.index("const int rate =")])
 
