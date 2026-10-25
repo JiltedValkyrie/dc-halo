@@ -57,7 +57,7 @@ typedef struct {
 #define GALLERY_MODE 1
 /* FIREFIGHT (src/firefight.h, level.c level_firefight): the wave mode of the main menu, after DREAMCAST MAGIC. A Halo: DCE DEPARTURE, not OpenCE. Kill switch: 0 hides the row. */
 #define FIREFIGHT_MODE 1
-#define MENU_FF_ARENAS 2   /* firefight.h FF_ARENAS (level.c asserts it) */
+#define MENU_FF_ARENAS 6   /* firefight.h FF_PICKS (level.c asserts it): PURGATORY, TERMINUS, then the real-level LANDFALL, HIGH GROUND (b30), ICEFALL, WHITEOUT (c40) */
 #define MENU_FF_SIDES 2   /* firefight_waves.h FF_SIDES (level.c asserts it) */
 #define MENU_FF_ROWS 7    /* PAGE_FIREFIGHT: FIGHT, ARENA, FRAME RATE, PLAYERS, START, HIGH SCORES, CODEX */
 #define MENU_FF_ROW_FPS 2
@@ -295,6 +295,7 @@ typedef struct {
     ffr_table_t ff_table;      /* PAGE_FF_SCORES: the best sixteen runs (firefight_record.h), read from HALOFIRE at start by main.c, updated by level_firefight, saved by main.c */
     int ff_score_row, ff_saved;   /* the highlighted run; ff_saved: 1 the file is on the card, 0 no card or unwritten */
     unsigned ff_sides;         /* the sides this disc can host, one bit each (main.c sets it from level_firefight_sides) */
+    unsigned ff_arenas[2];     /* per side (FF_SIDE_*): the ARENA row's picks its host offers, one bit each (main.c, level_firefight_arenas); 0: PURGATORY and TERMINUS */
     int launch_level;          /* 1 new, 2 resume, 3 checkpoint, 4 abandon, 5 continue the VMU save, 6 DREAMCAST MAGIC (main.c level_gallery), 7 CREDITS (main.c level_credits), 9 FIREFIGHT (main.c level_firefight),
                                  * 8 SAVE, then abandon: XTREME picked in a running game (the host saves; saved -> it runs 4, not saved -> menu_save_failed and the game goes on) */
     int save_present, save_map, save_difficulty, save_won;   /* a campaign save on the VMU (main.c reads its header): the CAMPAIGN page then offers CONTINUE */
@@ -302,6 +303,14 @@ typedef struct {
     uint64_t repeat_at, hold_since;   /* hold_since: when the held direction started */
     uint32_t held_ms;                 /* how long it has been held (a number slider steps faster after 700 ms: menu.c MENU_SLIDER_FAST_MS) */
 } menu_t;
+/* FIREFIGHT's ARENA row: the picks the chosen side's host offers (one bit each, MENU_FF_ARENAS; none known: the flat PURGATORY and TERMINUS), and a choice kept inside them. */
+static inline unsigned menu_ff_arena_mask(const menu_t *m) {
+    const unsigned mask = m->ff_side >= 0 && m->ff_side < 2 ? m->ff_arenas[m->ff_side] : 0u;
+    return mask ? mask : 3u;
+}
+static inline void menu_ff_arena_fit(menu_t *m) {
+    if (m->ff_arena < 0 || m->ff_arena >= MENU_FF_ARENAS || !(menu_ff_arena_mask(m) >> m->ff_arena & 1u)) m->ff_arena = 0;
+}
 
 void menu_init(menu_t *menu);
 /* The MAIN MENU rows shown now. With a campaign running (m->campaign_active: the pause / main menu over it) OUTPOST FIREFIGHT, DREAMCAST MAGIC and DISCOGRAPHY are not listed at all (her ruling

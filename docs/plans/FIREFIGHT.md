@@ -227,6 +227,14 @@ It picks:
 
 The plane stays the default until a boot proves that this path loads and that the player can walk and shoot while the waves spawn.
 
+### The ARENA row: flat and real-level arenas (69, her 2nd playtest addendum 3 A, after she booted the arena image and liked it)
+`FIREFIGHT_BSP_ARENA` is 1 by default (Makefile and level.c). ARENA (`MENU_FF_ARENAS` 6 = `FF_PICKS`) lists PURGATORY and TERMINUS on every host, then the side's host's real-level arenas from
+`firefight_arenas.h` whose BSP is on the disc (`level_firefight_arenas`, one bit each per side in `menu_t.ff_arenas`). The names are LANDFALL (b30a beach), HIGH GROUND (b30a plateau), ICEFALL (c40_a canyon)
+and WHITEOUT (c40_a snow bowl); the bake carries them (`ff_bsp_arena_t.name`, `.pick`).
+
+A real-level arena takes its base arena's rules (`ff_bsp_arena_t.arena`: the ring and spawn radii are moot, MAYHEM and the music are kept) and Halo's gravity (1.0, not TERMINUS's half).
+`ff.pick` is the name the overlay and the report show, and the HIGH SCORES nibble (0 and 1 as before). A pick the host does not have falls back to PURGATORY flat, with a serial line.
+
 ### Cover posts (69, her second playtest item 20: "need more cover points"; Halo: DCE DEPARTURE)
 `firefight.h ff_cover_place`, run first in `ff_props_place`, builds 8 short walls before the scatter. Each wall is 2 or 3 props of one cover kind (`ff_kind_t.cover`, set by 70's loader: at most 380 triangles, 0.5-1.3 wu high, not heavy, not a vehicle), laid along the tangent with the end props 0.35 wu further out, so a body behind the middle prop is hidden from the centre and the sides.
 - Placement: walls stand at 0.45-0.75 of the radius, evenly round with a seeded turn and jitter. Each prop passes the cells' rule (`ff_prop_spot_ok`: clear of the start and the ring, inside the barrier, on a BSP arena's flat walkable floor) and the overlap rule. Placement is deterministic in the seed.

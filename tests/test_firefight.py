@@ -181,8 +181,8 @@ class FirefightPins(unittest.TestCase):
 
     def test_arena_wiring(self):
         level = read("src/level.c")
-        for needle in ("ff_world.arena = &ff_arenas[arena];", "int side, int arena, ffr_table_t *record", "ff_ring_spot(&ff_world, i, pos)", "(ff.side | ff.arena << 4)",
-                       '_Static_assert(MENU_FF_ARENAS == FF_ARENAS'):
+        for needle in ("ff_world.arena = &ff_arenas[arena];", "int side, int arena, ffr_table_t *record", "ff_ring_spot(&ff_world, i, pos)", "(ff.side | ff.pick << 4)",
+                       '_Static_assert(MENU_FF_ARENAS == FF_PICKS'):
             self.assertIn(needle, level, needle)
         self.assertIn("{ \"TERMINUS\", 14.0f", read("src/firefight.h"))
         self.assertIn("menu.ff_side,menu.ff_arena,&menu.ff_table", read("src/main.c"))
@@ -191,7 +191,7 @@ class FirefightPins(unittest.TestCase):
     def test_gravity_wiring(self):
         for path, needle in (("src/bipmove.c", "p->new_velocity[2] = p->velocity[2] - BIPMOVE_G;"), ("src/actor_mover.c", "BIPMOVE_G - AMOVE_PLAYER_GRAVITY * bipmove_gravity_scale()"),
                              ("src/gameplay.c", "d->grav_per_tick2 * gravity_scale * t;"), ("src/fx.c", "p->grav * gravity_scale * dt"), ("src/vehicle.c", "-ph->mass * ph->gravity_scale * VEHICLE_G)"),
-                             ("src/level.c", "fall_speed += 3.2f * bipmove_gravity_scale() * dt;"), ("src/level.c", "firefight_gravity(ff_arenas[arena].gravity_scale);"),
+                             ("src/level.c", "fall_speed += 3.2f * bipmove_gravity_scale() * dt;"), ("src/level.c", "firefight_gravity(bsp_arena ? 1.0f : ff_arenas[arena].gravity_scale);"),
                              ("src/level.c", "    firefight_gravity(1.0f);")):
             self.assertIn(needle, read(path), (path, needle))
         for path, needle in (("src/bipmove.c", "static float gravity_scale = 1.0f;"), ("src/gameplay.c", "static float gravity_scale = 1.0f;"), ("src/fx.c", "static float gravity_scale = 1.0f;"), ("src/vehicle.c", "static float gravity_scale = 1.0f;")):
@@ -315,9 +315,9 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("pos = b->pos;", body)   # where it fell
 
     def test_object_reach_24(self):
-        """FIREFIGHT draws enemies, bots, props and allies to at least 24 wu at every quality; the saved settings untouched."""
+        """FIREFIGHT draws enemies, bots, props, vehicles and allies to at least 40 wu (further than an arena is wide, fading in over the last 15%) at every quality, with the world's draw distance fixed at 30%; the saved settings untouched (tests/test_ff_fade.py)."""
         level = read("src/level.c")
-        self.assertIn("#define FF_OBJECT_REACH 24.0f", level)
+        self.assertIn("#define FF_OBJECT_REACH 40.0f", level)
         apply = level[level.index("static void video_apply_options(const video_t *video) {"):]
         block = apply[apply.index("if (firefight_mode) {   /* FIREFIGHT: nothing in the arena is hidden by distance"):][:900]
         for needle in ("if (model_far < FF_OBJECT_REACH) model_far = FF_OBJECT_REACH;", "if (object_far > 0.0f && object_far < FF_OBJECT_REACH) object_far = FF_OBJECT_REACH;",
@@ -325,7 +325,7 @@ class FirefightPins(unittest.TestCase):
             self.assertIn(needle, block, needle)
         self.assertLess(apply.index("object_far = video_object_distance["), apply.index("if (firefight_mode) {   /* FIREFIGHT: nothing in the arena is hidden by distance"))   # after the slider
         self.assertIn("placement_enemy(pl) || pl->bot ||", level)   # a bot keeps its animation past MODEL_ANIM_FAR
-        self.assertIn("at least **24 wu**", read("README.md"))
+        self.assertIn("at least **40 wu**", read("README.md"))
 
     def test_wave_mix_host(self):
         inc = sh4zam_include()

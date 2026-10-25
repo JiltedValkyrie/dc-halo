@@ -755,7 +755,8 @@ static int ff_match_humans = 1, ff_match_bots;
  * use MODEL_FAR (15 wu x the DRAW DISTANCE scale: 6 wu on Balanced, 7.5 on Performance, FRAME RATE 60's profile); props and allies use the slider (12 / 16 wu on Performance / Balanced). An arena is 28-36 wu across.
  * Applied by video_apply_options while firefight_mode (so the 60 fps profile and a pause-menu change get it too); a higher setting stays higher; the saved settings are never touched. The cost guards stay:
  * a character's low version past ACTOR_LOW_DISTANCE, the far mesh of bots and enemies only past 12.2 wu, ACTOR_TRIS_ON, OBJECT_VERTEX_BUDGET and the LOD pressure. Halo: DCE DEPARTURE. */
-#define FF_OBJECT_REACH 24.0f
+#define FF_OBJECT_REACH 40.0f   /* her second playtest (items 11 and 22): further than the arena is wide (28-36 wu), so the far side shows; every object fades in over the last 15% (6 wu) of it, enemies, bots and vehicles included */
+#define FF_DRAW_SCALE 0.30f     /* ... and the world's DRAW DISTANCE is fixed at 30% (the menu's lowest step, video_draw_scale[0]) whatever the quality: the world is cheap to leave short, the objects carry the arena */
 /* TP2, the third person camera (Halo: DCE DEPARTURE; firefight_tp.h): over the shoulder after Mass Effect 1-3 (an explore camera and a tighter aim camera, offsets in the aim's own right / up / back
  * frame; BioWare published no numbers, these are ours). All of its constants: */
 #define FF_TP_BACK 1.6f            /* explore: wu behind the eye ... */
@@ -809,7 +810,7 @@ static struct {
     const char *label[FF_ROSTER_MAX];
 } ff_ros;
 static struct {
-    int side, arena;
+    int side, arena, pick;   /* arena: the rules (ff_arenas: barrier, ring, MAYHEM, music); pick: the ARENA row's choice (FF_PICKS: the name, the record) */
     ff_dir_t dir;
     ff_wave_t wave;
     uint32_t next_row;
@@ -846,10 +847,10 @@ static int ff_open_wave_score(int wave, float health) { return ff.wave_closed ||
  * human, so the campaign's own fight, sight and death code runs) that are not drawn as actors but as the Chief's body (firefight_bot_bodies, like the third person player). They are not
  * enemies: out of the live count, the wave director and the kill ledger. ff_allies is the match's state (who is downed, who revives whom). */
 #ifndef FIREFIGHT_BOTS
-/* 69 ARENA (Halo: DCE DEPARTURE): 1 = an arena with a row in firefight_arenas.h for the host map is that piece of the real level (its BSP, its floor, ramps and decks, the
- * barrier round the baked centre, the baked starts, ring and spawn spots); 0 = every arena is the analytic plane (pieces A / B). Stays 0 until a boot proves the BSP path. */
+/* 69 ARENA (Halo: DCE DEPARTURE): 1 = the ARENA row offers, after the flat PURGATORY and TERMINUS, the host map's real-level arenas of firefight_arenas.h (its BSP, its floor, ramps
+ * and decks, the barrier round the baked centre, the baked starts, ring and spawn spots); 0 = the flat two only. 1 since her arena image boot (2026-10-25: "she likes the real-level arenas"). */
 #ifndef FIREFIGHT_BSP_ARENA
-#define FIREFIGHT_BSP_ARENA 0
+#define FIREFIGHT_BSP_ARENA 1
 #endif
 #define FIREFIGHT_BOTS 1   /* 0: no bots, no downed state: the run is as before */
 #endif
@@ -1637,12 +1638,12 @@ static void space_backdrop_load(void) {
 
 static int load_assets_firefight(const char *name);
 /* 69 ARENA (Halo: DCE DEPARTURE): FIREFIGHT on a piece of a real level. The arena's row of firefight_arenas.h for the host map, when FIREFIGHT_BSP_ARENA is on and the disc has its BSP. */
-static const ff_bsp_arena_t *firefight_bsp_arena_find(int arena) {
-    if (!FIREFIGHT_BSP_ARENA) return NULL;
+static const ff_bsp_arena_t *firefight_bsp_arena_find(int pick) {
+    if (!FIREFIGHT_BSP_ARENA || pick < FF_ARENAS) return NULL;   /* PURGATORY and TERMINUS are the flat ones */
     const char *id = map_info(map_current())->id;
     for (unsigned i = 0; i < FF_BSP_ARENA_COUNT; i++) {
         const ff_bsp_arena_t *a = &ff_bsp_arenas[i];
-        if ((int)a->arena != arena || strcmp(a->map, id)) continue;
+        if ((int)a->pick != pick || strcmp(a->map, id)) continue;
         char path[96];
         snprintf(path, sizeof(path), "%s/bsp/%s.dcb", map_root(), a->bsp);
         FILE *f = fopen(path, "rb");
@@ -10296,9 +10297,15 @@ static float reach_fade(float reach, float dist2) {
 
 /* 1: the vehicle in vehicles.v[slot] keeps the far clip and never fades: the player aboard (driver, gunner or passenger), or a shooter at its
  * controls or in any seat (placement_shooter: a Banshee or Ghost attacking the player must not vanish while its pilot is drawn). */
-static int vehicle_reach_exempt(int slot) {
+static int vehicle_player_aboard(int slot) {   /* the player drives, mans the gun or rides: his vehicle is never faded */
     const vehicle_t *v = &vehicles.v[slot];
     if (slot == player_vehicle || v->driver == 0 || v->gunner == 0) return 1;
+    for (int s = 0; s < VEHICLE_MAX_SEATS; s++) if (v->rider[s] == 1) return 1;
+    return 0;
+}
+static int vehicle_reach_exempt(int slot) {
+    const vehicle_t *v = &vehicles.v[slot];
+    if (vehicle_player_aboard(slot)) return 1;
     if (v->driver > 0 && actor_shooter(v->driver - 1)) return 1;
     if (v->gunner > 0 && actor_shooter(v->gunner - 1)) return 1;
     for (int s = 0; s < VEHICLE_MAX_SEATS; s++) {
@@ -10322,20 +10329,21 @@ static float object_reach_rule(const model_t *m, const placement_t *pl, int *fad
     if (pl->vehicle) {
         if (m->enemy_ship)   /* ENEMY_SHIP_MODELS: OpenCE's z_far, not the sliders; no fade (OpenCE fades nothing in; by then it is a fogged card) */
             return map_far > far_gameplay ? map_far : far_gameplay;
-        if (vehicle_reach_exempt(pl->vehicle - 1)) return far_gameplay;
+        if (firefight_mode ? vehicle_player_aboard(pl->vehicle - 1) : vehicle_reach_exempt(pl->vehicle - 1)) return far_gameplay;   /* FIREFIGHT fades a shooting vehicle too (it is inside the arena) */
         *fades = 1;
         return object_reach();
     }
     if (pl->seated) return far_gameplay;
+    if (firefight_mode && pl->bot) { *fades = 1; return object_reach(); }   /* a Chief bot (kind 1, no actor row) */
     if (pl->actor >= 0) {
         if (pl->actor >= GP_MAX_ACTORS || pl->cull || pl->corpse) return 0.0f;
         int veh = actor_vehicle[pl->actor];
         if (veh) {
-            if (vehicle_reach_exempt(veh - 1)) return far_gameplay;
+            if (firefight_mode ? vehicle_player_aboard(veh - 1) : vehicle_reach_exempt(veh - 1)) return far_gameplay;
             *fades = 1;
             return object_reach();
         }
-        if (actor_shooter(pl->actor) || faction_hostile_to_player(gameplay.actors[pl->actor].faction) || placement_may_card(m, pl)) return 0.0f;
+        if ((!firefight_mode && (actor_shooter(pl->actor) || faction_hostile_to_player(gameplay.actors[pl->actor].faction))) || placement_may_card(m, pl)) return 0.0f;   /* FIREFIGHT: enemies fade like everything else */
         *fades = 1;
         return object_reach();
     }
@@ -14346,6 +14354,7 @@ static void video_apply_options(const video_t *video) {
     hud_game_set_margin(video ? video->hud_margin : HUD_MARGIN_DEFAULT);
     hud_set_aspect(xsq);
     scenery_option = video_option(video ? video->draw_distance : -1, VIDEO_DRAW_COUNT, VIDEO_DRAW_DEFAULT);
+    if (firefight_mode && video_draw_scale[scenery_option] > FF_DRAW_SCALE) scenery_option = 0;   /* FIREFIGHT: the world at 30% whatever the quality (video_draw_scale[0]); the scenery goes low with it */
     draw_scale = video_draw_scale[scenery_option];
     far_gameplay = map_far * draw_scale;
     model_far = MODEL_FAR_BASE * draw_scale;
@@ -15514,7 +15523,7 @@ static void firefight_overlay_draw(void) {
         ffrep_time_text((uint32_t)d->clock, line, sizeof(line));
         ffo_row(s, lx, w, 236, "TIME", line);
         ffo_row(s, rx, w, 116, "SIDE", ff_side_names[ff.side]);
-        ffo_row(s, rx, w, 140, "ARENA", ff_arenas[ff.arena].name);
+        ffo_row(s, rx, w, 140, "ARENA", ff_pick_names[ff.pick]);
         ffo_row(s, rx, w, 164, "FRAME RATE", ff_fps60 ? "60" : "30");
         const ffa_t *a = ff_overlay_allies();
         int listed = 0;
@@ -15530,7 +15539,7 @@ static void firefight_overlay_draw(void) {
         if (!listed) ffo_row(s, rx, w, 200, "ALLIES", "NONE");
     } else {   /* CARNAGE: the report of the run so far, the same layout as the end screen */
         ffrep_t r;
-        if (ff_overlay_report(&r)) ffrep_draw_full(s, &r, ff_arenas[ff.arena].name, ff_side_names[ff.side], 0, FFREP_NO_STRIP | FFREP_NO_SCRIM, ff_overlay_chat());   /* no CONTINUE strip, no scrim of its own: the overlay has both */
+        if (ff_overlay_report(&r)) ffrep_draw_full(s, &r, ff_pick_names[ff.pick], ff_side_names[ff.side], 0, FFREP_NO_STRIP | FFREP_NO_SCRIM, ff_overlay_chat());   /* no CONTINUE strip, no scrim of its own: the overlay has both */
         else { mw_card(s, 40, 90, 560, 316); mw_text_fit(s, MW_FONT_SMALL, 54, 120, "The carnage report of this run shows here as it goes.", MW_MUTE, 530, 100, 80, 0); }
     }
     for (int r = 0; r < FFO_ROWS; r++) {   /* the buttons */
@@ -15693,7 +15702,7 @@ static void firefight_wave_plate_draw(void) {
 static void firefight_hud(void) {
     if (!firefight_mode || !hud_text_ready()) return;
     if (ff.report_on) {   /* the CARNAGE REPORT replaces the rest of the screen: flat quads and the menus' text, no bitmap */
-        ffrep_draw_full(gallery_mw(), &ff.rep, ff_arenas[ff.arena].name, ff_side_names[ff.side], ff.report_victory, ff.gameover_buttons ? FFREP_NO_STRIP : 0u, ff_overlay_chat());
+        ffrep_draw_full(gallery_mw(), &ff.rep, ff_pick_names[ff.pick], ff_side_names[ff.side], ff.report_victory, ff.gameover_buttons ? FFREP_NO_STRIP : 0u, ff_overlay_chat());
         if (ff.gameover_buttons) ffgo_draw(gallery_mw(), &ff_gameover);
         return;
     }
@@ -18155,7 +18164,7 @@ static void firefight_record_run(void) {
     memset(&e, 0, sizeof(e));
     e.score = score > 0 ? (uint32_t)score : 0u;
     e.wave = (uint8_t)(ff.dir.wave > 255 ? 255 : ff.dir.wave);
-    e.side = (uint8_t)(ff.side | ff.arena << 4);   /* the low nibble the side, the high one the arena (old entries: PURGATORY) */
+    e.side = (uint8_t)(ff.side | ff.pick << 4);   /* the low nibble the side, the high one the ARENA row's pick (old entries: PURGATORY; 0 / 1 are the flat two as before) */
     e.won = (uint8_t)(ff.dir.wave >= FF_WAVES && (ff.dir.state == FF_DIR_VICTORY || ff.dir.endless || ff.dir.wave > FF_WAVES));
     e.endless = (uint8_t)ff.dir.endless;
     e.seconds = (uint16_t)(ff.dir.clock > 65535.0f ? 65535 : (uint16_t)ff.dir.clock);
@@ -18174,7 +18183,7 @@ static void firefight_report_fill(ffrep_t *r) {
     r->shots_fired = 0;
     for (unsigned k = 0; k < WPN_TYPES && k < FFREP_WEAPONS; k++) { r->shots[k] = ff.shots[k]; r->kill_with[k] = ff.kill_with[k]; r->shots_fired += ff.shots[k]; }
     const int won = ff.dir.wave >= FF_WAVES && (ff.dir.state == FF_DIR_VICTORY || ff.dir.endless || ff.dir.wave > FF_WAVES);
-    ffrep_finish(r, ff.side, ff.arena, ff.dir.wave, ff.score > 0 ? (uint32_t)ff.score : 0u, (uint32_t)(ff.dir.clock > 65535.0f ? 65535.0f : ff.dir.clock), won, ff.dir.endless, r->rank);
+    ffrep_finish(r, ff.side, ff.pick, ff.dir.wave, ff.score > 0 ? (uint32_t)ff.score : 0u, (uint32_t)(ff.dir.clock > 65535.0f ? 65535.0f : ff.dir.clock), won, ff.dir.endless, r->rank);
     r->humans = ff.humans; r->bots = ff.bots;
 }
 static void firefight_report_open(int victory, int a_held, int b_held) {
@@ -25560,7 +25569,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
 
 _Static_assert(GP_GRUNT == 2 && GP_JACKAL == 3 && GP_ELITE == 4 && GP_HUNTER == 5 && GP_FLOODCOMBAT == 6 && GP_INFECTION == 7 && GP_CARRIER == 8, "firefight_waves.h roster kinds");
 _Static_assert(GP_COVENANT == 2 && GP_FLOOD == 3, "firefight_waves.h roster factions");
-_Static_assert(MENU_FF_ARENAS == FF_ARENAS, "menu.h ff_arena is firefight.h FF_ARENA_*");
+_Static_assert(MENU_FF_ARENAS == FF_PICKS, "menu.h ff_arena is firefight.h's ARENA row (FF_PICKS)");
 _Static_assert(MENU_FF_SIDES == FF_SIDES && FF_SIDE_FLOOD == 0 && FF_SIDE_COVENANT == 1, "menu.h ff_side is firefight_waves.h FF_SIDE_*");
 
 /* The map whose tables host a side's arena: one models.pak holds the Chief's guns, the enemies, the sky. ff_hosts[]: per side, the hosts tried in order; the first on this
@@ -25609,6 +25618,24 @@ static int firefight_host(int side, const char **folder) {
         if (m >= 0) { *folder = h->folder; return m; }
     }
     return -1;
+}
+/* The ARENA row's picks a side's host offers, one bit each (FF_PICKS): the flat PURGATORY and TERMINUS always, and (FIREFIGHT_BSP_ARENA) the host map's real-level arenas whose BSP
+ * is on this disc (/cd/<id or folder>/bsp/<name>.dcb). */
+unsigned level_firefight_arenas(int side) {
+    unsigned picks = (1u << FF_ARENA_PURGATORY) | (1u << FF_ARENA_TERMINUS);
+    const char *folder;
+    const int host = firefight_host(side, &folder);
+    if (!FIREFIGHT_BSP_ARENA || host < 0) return picks;
+    const char *id = map_info((unsigned)host)->id;
+    for (unsigned i = 0; i < FF_BSP_ARENA_COUNT; i++) {
+        const ff_bsp_arena_t *a = &ff_bsp_arenas[i];
+        if (strcmp(a->map, id) || a->pick >= FF_PICKS) continue;
+        char path[64];
+        snprintf(path, sizeof(path), "/cd/%s/bsp/%s.dcb", folder ? folder : id, a->bsp);
+        FILE *f = fopen(path, "rb");
+        if (f) { fclose(f); picks |= 1u << a->pick; }
+    }
+    return picks;
 }
 /* The sides this disc can host, one bit each (FF_SIDE_*): the menu's FIGHT row offers these. */
 unsigned level_firefight_sides(void) {
@@ -25684,7 +25711,8 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     if (!FIREFIGHT_MODE) return 0;
     ff_record_to = record;
     if (side < 0 || side >= FF_SIDES) side = FF_SIDE_COVENANT;
-    if (arena < 0 || arena >= FF_ARENAS) arena = FF_ARENA_PURGATORY;
+    const int pick = arena >= 0 && arena < FF_PICKS ? arena : FF_ARENA_PURGATORY;   /* the ARENA row's choice; `arena` becomes its rules below, once the host's folder is set */
+    arena = pick < FF_ARENAS ? pick : FF_ARENA_PURGATORY;
     const char *host_folder = NULL;
     const int host = firefight_host(side, &host_folder);
     if (host < 0) { printf("FIREFIGHT: no host map for %s on this disc\n", ff_side_names[side]); return -1; }
@@ -25718,9 +25746,13 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     campaign_mode = 1;
     firefight_mode = 1;
     vehicle_ai_set_kind_hook(vehicle_ai_dce_kind_hook, &vehicle_defs);   /* HOGDRV, Halo: DCE DEPARTURE: a bot at a Warthog's wheel drives it (FIREFIGHT / OUTPOST only; removed below) */
-    firefight_gravity(ff_arenas[arena].gravity_scale);   /* the arena's gravity, put back to 1 on the way out (TERMINUS: another small moon) */
     int result = -1;
     level_set_map_folder((unsigned)host, host_folder);   /* disc 1's Flood: the Maw from /cd/ffmaw; leaving puts the menu's map and its folder back (level_set_map below) */
+    const ff_bsp_arena_t *bsp_arena = firefight_bsp_arena_find(pick);   /* 69 ARENA: a real-level arena of this host (LANDFALL, HIGH GROUND, ICEFALL, WHITEOUT) */
+    if (pick >= FF_ARENAS && !bsp_arena) printf("FIREFIGHT arena: %s is not on this host, PURGATORY instead\n", ff_pick_names[pick]);
+    if (bsp_arena) arena = bsp_arena->arena;   /* its rules: the base arena's (ring, spawn circle, MAYHEM, music) */
+    const int run_pick = bsp_arena ? pick : arena;
+    firefight_gravity(bsp_arena ? 1.0f : ff_arenas[arena].gravity_scale);   /* a real level keeps Halo's gravity (TERMINUS's small moon is the flat one's) */
     level_set_start_section(0);
     section_volume = NULL;
     if (!asset_tag_count() && asset_tagindex_open(map_file("tagindex.bin")) < 0) snprintf(campaign_error, sizeof(campaign_error), "FIREFIGHT: no tag index on %s", map_info((unsigned)host)->id);
@@ -25732,7 +25764,6 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         if (!map_data()->loaded && map_data_load() < 0) { snprintf(campaign_error, sizeof(campaign_error), "FIREFIGHT: %s has no map.bin", map_info((unsigned)host)->id); break; }
         campaign_point_t start;
         memset(&start, 0, sizeof(start));   /* the floor is z 0, the player stands at the centre facing +x */
-        const ff_bsp_arena_t *bsp_arena = firefight_bsp_arena_find(arena);   /* 69 ARENA: a piece of the real level (FIREFIGHT_BSP_ARENA) */
         if (bsp_arena) { memcpy(start.pos, bsp_arena->starts[0], sizeof(start.pos)); start.yaw = bsp_arena->starts[0][3]; }
         if (campaign_synth(&campaign, &start, FF_SPAWN_ROWS) < 0) { snprintf(campaign_error, sizeof(campaign_error), "%s", campaign.error); break; }
         firefight_resolve_bots();
@@ -25775,6 +25806,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         ffrep_reset(&ff.rep);
         ff.side = side;
         ff.arena = arena;
+        ff.pick = run_pick;
         ff.humans = (uint8_t)ff_match_humans; ff.bots = (uint8_t)ff_match_bots;
         ff_dir_init(&ff.dir, ff_world.seed ^ 0xa5a55a5au, ff_ros.count, ff_arenas[arena].spawn_r, ff_arenas[arena].mayhem);
         ff_wave_reset(&ff.wave);

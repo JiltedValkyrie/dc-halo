@@ -29,7 +29,7 @@ class ArenaHost(unittest.TestCase):
 class ArenaWiring(unittest.TestCase):
     def test_switch_and_paths(self):
         level = read("src/level.c")
-        self.assertIn("#define FIREFIGHT_BSP_ARENA 0", level)   # the plane stays the default until a boot proves the BSP path
+        self.assertIn("#define FIREFIGHT_BSP_ARENA 1", level)   # the real-level arenas are offered by default since her arena boot (addendum 3 A)
         self.assertIn("if (firefight_mode && !ff_world.bsp) return load_assets_firefight(name);", level)
         self.assertIn("if (firefight_mode) firefight_bsp_arena_before_models();", level)
         self.assertIn("if (firefight_mode) firefight_bsp_arena_after_models();", level)
@@ -84,6 +84,22 @@ class ArenaWiring(unittest.TestCase):
         self.assertIn("if (!w->bsp && b[2] < a[2] && b[2] < radius) {", h)   # the plane floor is not a BSP arena's
         self.assertIn("const float lim = ff_radius(w) - radius, lim2 = lim * lim, ox = ff_origin_x(w), oy = ff_origin_y(w);", h)
 
+    def test_arena_row_names(self):
+        """Addendum 3 A: the ARENA row's six names agree in firefight.h, menu_draw.c and the baked table; each real-level row names its pick; level_firefight_arenas offers them per host."""
+        import re
+        names = ["PURGATORY", "TERMINUS", "LANDFALL", "HIGH GROUND", "ICEFALL", "WHITEOUT"]
+        quoted = ", ".join(f'"{n}"' for n in names)
+        self.assertIn("static const char *const ff_pick_names[FF_PICKS] = { " + quoted + " };", read("src/firefight.h"))
+        self.assertIn("static const char *const arenas[MENU_FF_ARENAS] = { " + quoted + " };", read("src/menu_draw.c"))
+        table = read("src/firefight_arenas.h")
+        self.assertEqual(re.findall(r'"([A-Z ]+)", (\d+),\n    \}', table), [("LANDFALL", "2"), ("HIGH GROUND", "3"), ("ICEFALL", "4"), ("WHITEOUT", "5")])
+        level = read("src/level.c")
+        self.assertIn("unsigned level_firefight_arenas(int side) {", level)
+        self.assertIn("if (!FIREFIGHT_BSP_ARENA || pick < FF_ARENAS) return NULL;", level)
+        self.assertIn("firefight_gravity(bsp_arena ? 1.0f : ff_arenas[arena].gravity_scale);", level)
+        self.assertIn("for (int s = 0; s < 2; s++) menu.ff_arenas[s] = level_firefight_arenas(s);", read("src/main.c"))
+        self.assertIn("#define MENU_FF_ARENAS 6", read("src/menu.h"))
+
 
 class ArenaDisc(unittest.TestCase):
     """A4: disc 1's Flood host is ffc40 (c40's FIREFIGHT files + bsp/c40_a, its arena) when the source has c40, else ffmaw; the make switch; the FIREFIGHT RAM rows."""
@@ -115,7 +131,7 @@ class ArenaDisc(unittest.TestCase):
 
     def test_make_switch(self):
         mk = read("Makefile")
-        for needle in ("FIREFIGHT_BSP_ARENA ?= 0", "build/level.o: $(ARENA_STAMP)", "build/level.o: EXTRA_CFLAGS += -DFIREFIGHT_BSP_ARENA=$(FIREFIGHT_BSP_ARENA)"):
+        for needle in ("FIREFIGHT_BSP_ARENA ?= 1", "build/level.o: $(ARENA_STAMP)", "build/level.o: EXTRA_CFLAGS += -DFIREFIGHT_BSP_ARENA=$(FIREFIGHT_BSP_ARENA)"):
             self.assertIn(needle, mk)
 
     def test_firefight_ram_rows(self):
