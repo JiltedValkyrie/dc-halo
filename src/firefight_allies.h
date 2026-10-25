@@ -115,7 +115,7 @@ static inline int ffa_pick_reviver(const ffa_t *a, const float body[3], const ui
     float bd = 1.0e30f;
     for (int i = 0; i < FFA_BOTS; i++) {
         if (a->bot[i].state != FFA_ALIVE || a->bot[i].actor < 0 || (unsafe && unsafe[i])) continue;   /* an actor-less bot cannot walk */
-        const float dx = a->bot[i].pos[0] - body[0], dy = a->bot[i].pos[1] - body[1], d = dx * dx + dy * dy;
+        const float d = shz_vec2_distance_sqr(shz_vec2_init(a->bot[i].pos[0], a->bot[i].pos[1]), shz_vec2_init(body[0], body[1]));
         if (d < bd) { bd = d; best = i; }
     }
     return best;
@@ -185,8 +185,7 @@ static inline void ffa_bot_decide(const ffa_t *a, unsigned slot, const ffa_bot_v
         const float downed_for = FFV_DOWNED_SECONDS - a->player_v.downed_left;   /* the record's own countdown: no second timer */
         if ((in->enemy_near_body >= FFA_REVIVE_SAFE_WU || forced || downed_for >= FFA_REVIVE_FALLBACK_S) && !hurt) {
             memcpy(out->goal, a->player_v.pos, sizeof(out->goal));
-            const float dx = in->pos[0] - a->player_v.pos[0], dy = in->pos[1] - a->player_v.pos[1];
-            out->want = dx * dx + dy * dy <= FFV_RADIUS * FFV_RADIUS * 0.64f ? FFA_WANT_REVIVE : FFA_WANT_GO_REVIVE;   /* inside 0.8 of the radius: stop and crouch */
+            out->want = shz_vec2_distance_sqr(shz_vec2_init(in->pos[0], in->pos[1]), shz_vec2_init(a->player_v.pos[0], a->player_v.pos[1])) <= FFV_RADIUS * FFV_RADIUS * 0.64f ? FFA_WANT_REVIVE : FFA_WANT_GO_REVIVE;   /* inside 0.8 of the radius: stop and crouch */
             out->crouch = out->want == FFA_WANT_REVIVE;
         }
     }

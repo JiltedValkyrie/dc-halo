@@ -18,6 +18,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <math.h>
+#include "sh4zam/shz_sh4zam.h"
 #include "firefight.h"
 
 #define FF_PRE_WAVE_S 30.0f
@@ -162,13 +163,14 @@ static inline void ff_spawn_point(uint32_t seed, int wave, unsigned n, float spa
     const float start = (float)(ff_hash(seed, wave * 131 + 7, (int32_t)n) & 0xffffu) * (6.2831853f / 65536.0f);
     float best = -1.0f, bx = spawn_r, by = 0.0f;
     for (int k = 0; k < 8; k++) {
-        const float a = start + (float)k * (6.2831853f / 8.0f), x = spawn_r * cosf(a), y = spawn_r * sinf(a);
-        const float dx = x - player[0], dy = y - player[1], d = sqrtf(dx * dx + dy * dy);
+        const shz_sincos_t sc = shz_sincosf(start + (float)k * (6.2831853f / 8.0f));
+        const float x = spawn_r * sc.cos, y = spawn_r * sc.sin;
+        const float d = shz_sqrtf(shz_vec2_distance_sqr(shz_vec2_init(x, y), shz_vec2_init(player[0], player[1])));   /* shz_sqrtf: 0 stays 0 */
         if (d >= min_dist) { best = d; bx = x; by = y; break; }
         if (d > best) { best = d; bx = x; by = y; }
     }
     out[0] = bx; out[1] = by;
-    out[2] = atan2f(player[1] - by, player[0] - bx);   /* the yaw: facing the player */
+    out[2] = shz_atan2f(player[1] - by, player[0] - bx);   /* the yaw: facing the player */
 }
 
 static inline void ff_dir_begin_wave(ff_dir_t *d, int wave, unsigned *events) {
