@@ -440,6 +440,22 @@ the shortest-clip lean plan, and an optional 8 kHz pass for d40 / `ffmaw`. (Othe
 
 **Update (FFVEH4, 9c, 2026-10-25):** FIREFIGHT loads no voices yet on d40 and the Warthog's loop (10,584 B) is now resident: the headroom is about 243 KB (the 253,519 B worst case minus the loop). The voice rule that follows from it is in section 2.3 (8 kHz on d40 / `ffmaw`, voices after the vehicle sound, the drop order and the load-time guard).
 
+**Correction (9c FFVSND, 2026-10-25, her 2nd playtest, build 513: the Warthog drove silent):** the "at least 253,519 B free" above was an estimate, and it was wrong. A host replay of the run's real preload list
+(level_view's `if (sfx_up)` block, the real `sfx.c` with the AICA faked, each host's own `weapons.bin` / `sfx_index.bin` / `map.bin`, 64 KB stream reserve) gives these numbers. Every permutation of every tag is loaded. The material responses are 667,873 B of it on c40 and d40.
+
+| host | player weapons | AI variants, projectiles, charge, vehicle weapons, responses, grenades | melee hits | HUD sounds | free before the vehicle sound |
+|---|---|---|---|---|---|
+| c40 (and `ffc40`) | 721,593 B | 1,014,638 B | 32,051 B of 147,417 (cut off) | 0 of about 69 KB (cut off) | 1,190 B |
+| d40 (and `ffmaw`) | 535,114 B | 1,014,638 B | 147,417 B | 69,429 B | 2,874 B |
+| b30 | 485,526 B | 961,678 B | 147,417 B | 121,164 B | 39,919 B (+ `wpncharge` 13,768 B) |
+
+- The footsteps block (all areas: c40 342,487 B, d40 355,063 B, b30 222,614 B) never fits in a FIREFIGHT run. The level prints "footsteps: the sound block does not fit".
+- The vehicle loops (Warthog 10,584 B, Ghost 14,568 B) came last, so they had no room on c40 and d40.
+- The fix: in FIREFIGHT the loops now load **first**, before every other preload. The engine loop is gameplay and never gives way. Their impulse one-shots load after the weapons, best effort.
+- On c40 the about 24 KB the loops take now come out of the tail: the melee hit sounds, which were already cut off.
+- On d40 the tail loses about 7.7 KB of the HUD sounds.
+- The voices (section 2.3) have **no** AICA room on any FIREFIGHT host until the run's sound set is trimmed: for example permutations of the large response tags, or an 8 kHz pass. That is 53's call.
+
 **Marine model costs** (`assets_build/b30/models.json`; a30 has the same): `marine_armored` **185,344 B**, 2,444 triangles at its lowest kept tier (balanced 2,986, fidelity 3,354), 20 nodes, **26 bitmaps** (helmet, arms, legs, torso and their multipurpose maps, nine faces, hats; the texture bytes
 are not measured here: they sit in the host's `bitmaps.pak`); `marine` (unarmoured, a30) 144,912 B, 3,764 triangles. Neither is on d40 or `ffmaw`. The Chief (`cyborg`) is 246,234 B with tiers 653 / 1,134 / 1,605 / 1,767 and is on every host. These are the numbers the hand cuts (section 3.8) replace: a hand-cut body of at most 1,100 triangles is
 about 30 to 60 KB of mesh, so the four LOW bodies are well under the 185 KB of one `marine_armored`.

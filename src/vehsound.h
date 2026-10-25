@@ -87,9 +87,13 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
 /* FFVEH4 (Halo: DCE DEPARTURE, OUTPOST FIREFIGHT only): FIREFIGHT's area ("ff") is in no BSP, so the vehicle loop blocks (vehl<n>) are never "in the area" and
  * vehsound_load had nothing to play. A mask set here (bit t = palette type t, the types FIREFIGHT makes) makes the next vehsound_load preload the loop ENTRIES those
  * types' attachments use, whatever their block's area, and only those (b30's vehl0 also holds the Pelican's, the Banshee's and the dropship's loops: 157,956 B for all,
- * the Warthog's `low` alone is about 10.6 KB), and their suspension / crash one-shots. 0 (the default, the campaign) = the area rule, unchanged. */
+ * the Warthog's `low` alone is about 10.6 KB). 0 (the default, the campaign) = the area rule, unchanged.
+ * 9c FFVSND: with a mask vehsound_load makes the loop entries resident and NOT the one-shots: FIREFIGHT calls it before every other preload (the engine loop is
+ * gameplay and never gives way: a FIREFIGHT run's weapon, projectile and response sounds fill the AICA budget on c40 / d40 and left the loops no room), then
+ * vehsound_preload_shots after them for the masked types' suspension / crash one-shots, best effort. */
 void vehsound_set_types(uint32_t mask);
-uint32_t vehsound_loaded_bytes(void);   /* the sfx bytes the last vehsound_load made resident (its serial line) */
+uint32_t vehsound_preload_shots(void);  /* with a mask: the masked types' impulse one-shots; the bytes it made resident (0 without a mask or a loaded table) */
+uint32_t vehsound_loaded_bytes(void);   /* the sfx bytes the last vehsound_load (+ vehsound_preload_shots) made resident (its serial line); 0 after a refused load */
 /* The machine and control tags that have a sound (version 3): how many, the type row of a tag (the tag index campaign/devfx.bin rows carry; -1 none), and whether a
  * machine of that type at `pos` can reach the listener at `cam` with any loop (the level hands only those: the room of 34 holo displays costs only its near ones). */
 unsigned vehsound_machine_count(void);

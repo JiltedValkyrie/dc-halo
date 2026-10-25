@@ -21552,6 +21552,15 @@ resident_fallback:
             loading_show("Selecting level sounds",name);
             sfx_enter_area(name);
         }
+        /* 9c FFVSND (Halo: DCE DEPARTURE, FIREFIGHT only): the engine loops of the run's Warthog and Ghost (vehsound_set_types, firefight_vehicles_load) before every
+         * other preload. A run preloads every weapon, projectile, material response and melee sound of its host; on c40 and d40 they fill the AICA budget, and the loops
+         * (loaded last, as the campaign does) found no room: the Warthog drove silent. The engine loop is gameplay (OpenCE attachments_new) and never gives way; the
+         * one-shots come after the weapons (vehsound_preload_shots below). The campaign's order is unchanged. */
+        int ff_vs_ok = -1;
+        if (firefight_mode && vehicle_ready) {
+            loading_show("Loading vehicle sound","vehsfx.bin");
+            ff_vs_ok = vehsound_load(map_file("sfx/vehsfx.bin"), vehicle_sound_marker, NULL);
+        }
         /* These are the effects gameplay can emit. Load their short clips before
          * the first frame so firing/reloading never seeks the CD mid-combat. */
         for (unsigned k=0;k<WPN_TYPES;k++) {   /* every weapon's firing / empty / reload sounds (actors fire the plasma ones) */
@@ -21644,11 +21653,15 @@ resident_fallback:
         ambient_init(name, map_file("sfx/ambient.bin"), cluster_at);
         /* vehicle sound (docs/AUDIO.md "Vehicle sound"): the lsnd attachments of the gameplay vehicles; the loop clips of this BSP's vehicles in one read
          * each. After ambient: a map that overfills the sound budget loses vehicle sound before gunfire, footsteps and ambience. No table = silent ships. */
-        if (vehicle_ready || campaign_mode) {   /* a map without gameplay vehicles (a10) still has the loops of its machines */
+        if (firefight_mode && vehicle_ready) {   /* 9c FFVSND: the loops are in (above); the Warthog's and the Ghost's suspension / crash one-shots, best effort */
+            const uint32_t loop_bytes = vehsound_loaded_bytes(), shot_bytes = vehsound_preload_shots();
+            printf("FIREFIGHT vehicle sound: %s, %lu B of engine loops (first) + %lu B of impulse clips (AICA %lu of %lu B resident)\n", ff_vs_ok == 0 ? "loaded" : "none",
+                   (unsigned long)loop_bytes, (unsigned long)shot_bytes, (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());
+        } else if (vehicle_ready || campaign_mode) {   /* a map without gameplay vehicles (a10) still has the loops of its machines */
             loading_show("Loading vehicle sound","vehsfx.bin");
             const int vs_ok = vehsound_load(map_file("sfx/vehsfx.bin"), vehicle_sound_marker, NULL);
             if (firefight_mode) printf("FIREFIGHT vehicle sound: %s, %lu B of loop and impulse clips (AICA %lu of %lu B resident)\n", vs_ok == 0 ? "loaded" : "none",
-                                       (unsigned long)vehsound_loaded_bytes(), (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());   /* FFVEH4 */
+                                       (unsigned long)vehsound_loaded_bytes(), (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());   /* FFVEH4: no vehicles.bin */
         }
     }
     load_phase("sounds");

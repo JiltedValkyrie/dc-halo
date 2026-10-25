@@ -96,7 +96,7 @@ static uint32_t vs_mach_rows;
 static int vs_old_tiers;                        /* a version 1 or 2 file */
 static uint32_t vs_block_first[64];            /* first sfx entry of a bank block, ~0u not resident */
 static uint32_t vs_type_mask;                   /* FFVEH4: vehsound_set_types; 0 = the area rule */
-static uint32_t vs_loaded_bytes;
+static uint32_t vs_loaded_bytes;                /* what the last vehsound_load made resident; 0 after a refused load */
 void vehsound_set_types(uint32_t mask) { vs_type_mask = mask; }
 uint32_t vehsound_loaded_bytes(void) { return vs_loaded_bytes; }
 static float vs_marker_pos[VEHSND_MAX_TYPES][VEHSND_MAX_ATT][3];
@@ -397,7 +397,29 @@ static int vs_section_ok(size_t size, uint32_t off, uint32_t count, size_t row) 
     return off >= sizeof(vehsnd_header_t) && off <= size && (off & 3u) == 0 && (size_t)count * row <= size - off;
 }
 
+/* The suspension and crash one-shots: pinned like the weapons (sfx_play plays resident clips only); a tag many types share loads once. With a mask, the masked types'
+ * only (FFVEH4). Returns the bytes they made resident. */
+static uint32_t vs_preload_shots(void) {
+    if (!vs_shots) return 0;
+    const uint32_t before = sfx_resident_bytes();
+    for (uint32_t i = 0; i < 2u * vs_type_rows; i++) {
+        if (vs_type_mask && (i / 2u >= 32u || !(vs_type_mask >> (i / 2u) & 1u))) continue;
+        uint32_t tag = vs_shots[i].tag, earlier = 0;
+        for (uint32_t k = 0; k < i; k++) if (vs_shots[k].tag == tag) earlier = 1;
+        if (tag != 0xFFFFFFFFu && !earlier) sfx_preload(tag);
+    }
+    return sfx_resident_bytes() - before;
+}
+
+uint32_t vehsound_preload_shots(void) {
+    if (!vs_ready || !vs_type_mask) return 0;   /* the area rule (mask 0) preloaded them in vehsound_load */
+    const uint32_t bytes = vs_preload_shots();
+    vs_loaded_bytes += bytes;
+    return bytes;
+}
+
 int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user) {
+    vs_loaded_bytes = 0;
     vehsound_shutdown();
     for (int i = 0; i < VEHSND_VOICES; i++) { vs_voices[i].chan = -1; vs_voices[i].att = -1; }
     vs_duck = 1.0f; vs_mute = vs_mute_goal = 1.0f; vs_paused = 0; vs_acc = 0.0f;
@@ -493,13 +515,7 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
         }
     }
     if (!resident) goto fail;                           /* no vehicle of this BSP has a clip: nothing to play */
-    if (vs_shots)   /* the suspension and crash one-shots: pinned like the weapons (sfx_play plays resident clips only); a tag many types share loads once */
-        for (uint32_t i = 0; i < 2u * vs_type_rows; i++) {
-            if (vs_type_mask && (i / 2u >= 32u || !(vs_type_mask >> (i / 2u) & 1u))) continue;   /* FFVEH4: the masked types' only */
-            uint32_t tag = vs_shots[i].tag, earlier = 0;
-            for (uint32_t k = 0; k < i; k++) if (vs_shots[k].tag == tag) earlier = 1;
-            if (tag != 0xFFFFFFFFu && !earlier) sfx_preload(tag);
-        }
+    if (!vs_type_mask) vs_preload_shots();              /* 9c FFVSND: with a mask the loops come first and the one-shots last (vehsound_preload_shots) */
     if (marker_local)
         for (uint32_t i = 0; i < vs_type_rows; i++)
             for (unsigned a = 0; a < vs_types[i].att_count; a++) {
