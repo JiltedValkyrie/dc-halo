@@ -253,6 +253,9 @@ typedef struct {
     gameplay_animator_t anim;
 } gameplay_actor_t;
 
+/* The biped tag's standing collision height, crouch scaled: the reference weapons.bin's height bands and the aim assist's axis are fractions of (gameplay.c "The shot volume"); a->height stays the AI's. */
+float gameplay_actor_pill_height(const gameplay_actor_t *a);
+
 typedef struct {
     uint32_t id;
     float pos[3], yaw, health, shield;

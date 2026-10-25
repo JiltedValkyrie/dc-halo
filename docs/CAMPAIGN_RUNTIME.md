@@ -1813,3 +1813,29 @@ The package is heap resident in play, so each map's floor (tools/assets/campaign
 the full 32.5 KB bodymesh under the 11.0 MiB tripwire), d20_hangar 10.979 -> 10.923, b40_a 10.812 -> 10.755, d40b 10.593 -> 10.503. A map with spare spawn rows
 (a carrier and a form) also saves 96 bytes on each of its 24 runtime rows.
 
+
+## Shot volume of the biped kinds (a pistol round at a Grunt's head went through it), 2026-10-24
+
+Cause (host test `tests/head_volume_test.c`, red on HEAD for grunt, marine, jackal and elite): every shot capsule stood on `a->height`, a number made up for the AI (grunt 0.38,
+marine 0.60, jackal 0.60, elite 0.72), while OpenCE tests a shot against the unit's collision model (`physics/collisions.c` `collision_model_test_vector`), which stands as tall
+as the drawn model, and reads the struck damage material from the model's z (`objects/damage.c` :1229-1252, `_damage_material_head_bit` with the damage's
+`_damage_can_cause_headshots_bit`). weapons.bin's height bands (`export_weapons.py` `Bodies`) are fractions of the biped tag's `standing collision height`, but `cause_damage` divided by
+`a->height`. The Grunt's head (collision model, head material, bind pose) spans z 0.355 .. 0.510 over a 0.38 capsule, so a round at the visible head passed over it, and
+the aim assist (`aim.c` `autoaim_point`, the port's stand-in for `object_compute_autoaim_target` / `biped_get_autoaim_pill`, pelvis to head node) pulled the round toward an
+axis that ended at z 0.32: red reticle, round through. A round that did land read the head band 0.639 .. 0.813 of 0.38 = z 0.243 .. 0.309, the Grunt's chest.
+
+| kind | tag standing height (band reference) | collision model top (capsule top now) | capsule top before | head region z |
+| --- | ---: | ---: | ---: | ---: |
+| crew, marine | 0.64 | 0.637 | 0.60 | 0.539 .. 0.637 |
+| grunt | 0.55 | 0.600 | 0.38 | 0.355 .. 0.510 |
+| jackal | 0.60 | 0.643 | 0.60 | 0.532 .. 0.643 |
+| elite | 0.80 | 0.787 | 0.72 | 0.563 .. 0.787 |
+| hunter | 0.80 | 0.973 | 0.90 | (armour from the front) |
+| flood combat form / elite form / carrier | 0.60 / 0.70 / 0.70 | 0.637 / 0.741 / 0.681 | 0.60 / 0.65 / 0.70 | none (no head material) |
+
+Fix (`gameplay.c` `pill_defs`, "The shot volume"): the shot capsule is as tall as the model, the height bands and the autoaim axis are read against the tag's standing height
+(`gameplay_actor_pill_height`); `a->height` and `a->radius` stay what the AI, the mover and the melee read, so nothing else moves. Dreamcast adaptation (the port tests one capsule
+per actor, not the model's regions); the posed-mesh material test (`gameplay_set_body_test`) is unchanged and still decides the struck material after the capsule. Known gap: the
+capsule's radius (0.16 grunt, 0.18 jackal and elite) leaves the tip of an elite's forward-leaning head (0.24 ahead of the origin) outside, the head's middle (0.15 ahead) inside.
+Evidence tool `tools/assets/probe_head_volumes.py`; `tests/test_head_volume.py` pins the table to the tags and runs the pistol round at the first, middle and last of the head band
+for every kind, a round 0.02 under the model's top (hits) and 0.12 over it (misses).
