@@ -25463,7 +25463,7 @@ static int gallery_load_entry(unsigned index) {
     xf_argb = memalign(32, XF_PAD32((size_t)nv * sizeof(uint32_t)));
     xf_scr = memalign(32, XF_PAD32((size_t)nv * 4 * sizeof(float)));
     if (!xf || !xf_out || !xf_argb || !xf_scr) {
-        snprintf(gallery_note, sizeof(gallery_note), "%s: no RAM for its vertices", e->label);
+        snprintf(gallery_note, sizeof(gallery_note), "%s: not enough room to load it", e->label);
         unload_models();
         return -1;
     }

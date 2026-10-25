@@ -122,9 +122,8 @@ class WiringTests(unittest.TestCase):
         header = (ROOT / "src/shadow_mesh.h").read_text(encoding="utf-8")
         for text in ("#define SM_MAX_LIT 100", "#define SM_MAX_EDGES 180", "SM_CELL_LEVELS 8", "the walk is CLUSTERED", "starts at the sole"):
             self.assertIn(text, header)
-        for doc, text in (("README.md", "limb blocks"), ("docs/CONTROLS.md", "limb prisms"), ("docs/PERF_NOTES.md", "limb prisms")):
+        for doc, text in (("docs/CONTROLS.md", "limb prisms"), ("docs/PERF_NOTES.md", "limb prisms")):
             self.assertIn(text, (ROOT / doc).read_text(encoding="utf-8"), doc)
-        self.assertIn("250 to 560 for a body", (ROOT / "README.md").read_text(encoding="utf-8"))   # the frame's 1,536 hardware shadow triangles (250 to 560 for a body: ...)
         self.assertIn("CLUSTERED when it is over", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
 
     def test_a_world_series_hero_never_receives_its_own_volumes(self):

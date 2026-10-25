@@ -253,21 +253,24 @@ static const char *const difficulty_names[4] = { "EASY", "NORMAL", "HEROIC", "LE
 static const mw_hint_t hints_select[2] = { { MW_BTN_A, "SELECT" }, { MW_BTN_B, "BACK" } };
 static const mw_hint_t hints_adjust[2] = { { MW_BTN_LEFTRIGHT, "ADJUST" }, { MW_BTN_B, "BACK" } };
 static const mw_hint_t hints_pause[2] = { { MW_BTN_A, "SELECT" }, { MW_BTN_B, "RESUME" } };
-static const mw_hint_t hints_choose[3] = { { MW_BTN_LEFTRIGHT, "CHOOSE" }, { MW_BTN_A, "SELECT" }, { MW_BTN_B, "CANCEL" } };
+static const mw_hint_t hints_choose[3] = { { MW_BTN_UPDOWN, "CHOOSE" }, { MW_BTN_A, "SELECT" }, { MW_BTN_B, "CANCEL" } };
 
 /* ---- VIDEO rows: the words of every value, as main.c had them (the hint of a value says what it costs) */
+/* Distances are shown in metres: Halo's world unit (wu) is 10 feet = 3.048 m (the cyborg's 0.70 wu standing height is the Chief's 2.13 m). Only the shown number changes. */
+static int metres(float wu) { return (int)(wu * 3.048f + 0.5f); }
+
 static const char *const presets[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >", "< XTREME >", "< CUSTOM >" };
 static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "< LARGE >" };
 /* Value names say what the value does (user 2026-10-21); the notes say what an option does, never what it costs: the pips on the card are the cost (user 2026-10-24) */
 static const char *const levels[] = { "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* Halo's own LOD names */
-static const char *const level_notes[] = { "Halo's low models (Chief 653 tris), cards past 12 wu. Characters: next load.",
-                                           "Halo's medium models (Chief 1134 tris), cards by size. Characters: next load.",
-                                           "Halo's high models (Chief 1605 tris) while the vertex limit allows. Characters: next load.",
-                                           "Halo's super high, hand cut (Chief 1767 tris). Characters: next load." };
+static const char *const level_notes[] = { "The simplest models; things past 37 m turn into flat cards. The Chief changes on resume, other characters on the next load.",
+                                           "Rounder models than LOW; small far things turn into flat cards. The Chief changes on resume, other characters on the next load.",
+                                           "Rounder, sharper models up close. The Chief changes on resume, other characters on the next load.",
+                                           "The sharpest, roundest Chief and models up close. The Chief changes on resume, other characters on the next load." };
 static const char *const wall_levels[] = { "< OFF >", "< CHROME >", "< TINTED CHROME >", "< REAL MAP >", "< GLASS ONLY >" };   /* by stored value (menu.h) */
 static const char *const wall_notes[] = { "No shine; glass is only tinted.",
-                                          "Chrome slides on metal walls (3000 verts) and on glass.",
-                                          "Chrome tinted by each map's colour (6000 verts), glass chrome.",
+                                          "Chrome slides on metal walls and on glass.",
+                                          "Chrome tinted by each map's colour, on twice as many walls, plus glass chrome.",
                                           "Halo's real reflection maps on walls and glass.",
                                           "Chrome on all glass only, no wall shine." };
 static const char *const vehicle_levels[] = { "< OFF >", "< CHROME, YOURS >", "< REAL, NEAR >", "< REAL, ALL >" };
@@ -316,8 +319,8 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             snprintf(value, cap, "< %dx%d >", width, video_res_height[v->res_index]); break;
         case VROW_FRAME_RATE:
             *label = "FRAME RATE";
-            *note = v->frame_rate == VIDEO_FPS_UNCAPPED ? "Draws as fast as the screen allows, up to 60. The game still ticks at 30, so mostly camera and aim feel lighter."
-                                                         : "Locks the picture to 30 frames a second, Halo's own rate: even, steady motion.";
+            *note = v->frame_rate == VIDEO_FPS_UNCAPPED ? "Draws as fast as the screen allows, up to 60 frames a second. Camera and aim feel lighter."
+                                                         : "Locks the picture to 30 frames a second: even, steady motion.";
             snprintf(value, cap, "< %s >", v->frame_rate == VIDEO_FPS_UNCAPPED ? "UNCAPPED" : "30 CAP"); break;
         case VROW_HUD_MARGIN:
             *label = "HUD MARGIN"; *note = "Keeps the HUD off the screen edges.";
@@ -325,22 +328,22 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_DEFAULTS:
             *label = "RESTORE DEFAULTS"; *note = "Balanced quality, all video options."; break;
         case VROW_DRAW_DISTANCE:
-            *label = "DRAW DISTANCE"; *note = "Far clip. Shorter: fewer world triangles; fog hides the edge. FIREFIGHT: 30%.";
+            *label = "DRAW DISTANCE"; *note = "How far the world is drawn, as a share of full range. Fog hides the edge.";
             snprintf(value, cap, "< %d%% >", (int)(video_draw_scale[v->draw_distance] * 100.0f + 0.5f)); break;
         case VROW_DETAIL_DISTANCE:
-            *label = "DETAIL DISTANCE"; *note = "Fine grain textures on near walls, wu.";
+            *label = "DETAIL DISTANCE"; *note = "Fine grain textures on near walls, up to this many metres.";
             if (video_detail_distance[v->detail_distance] <= 0.0f) { snprintf(value, cap, "< OFF >"); }
-            else { snprintf(value, cap, "< %d >", (int)video_detail_distance[v->detail_distance]); }
+            else { snprintf(value, cap, "< %d m >", metres(video_detail_distance[v->detail_distance])); }
             break;
         case VROW_BUMP:
-            *label = "BUMP MAP"; *note = "Real bump lighting on near walls, wu.";
+            *label = "BUMP MAP"; *note = "Real bump lighting on near walls, up to this many metres.";
             if (video_bump_distance[v->bump_distance] <= 0.0f) { snprintf(value, cap, "< OFF >"); }
-            else { snprintf(value, cap, "< %d >", (int)video_bump_distance[v->bump_distance]); }
+            else { snprintf(value, cap, "< %d m >", metres(video_bump_distance[v->bump_distance])); }
             break;
         case VROW_OBJECT_DISTANCE:   /* level.c object_reach: props, vehicles and allied / neutral bipeds fade out here; enemies keep their own rule */
-            *label = "OBJECT DISTANCE"; *note = "Props, vehicles, allies drawn to here, wu. FIREFIGHT: 40 at least.";
+            *label = "OBJECT DISTANCE"; *note = "Props, vehicles and allies are drawn up to this many metres.";
             if (video_object_distance[v->object_distance] <= 0.0f) { snprintf(value, cap, "< FAR >"); }
-            else { snprintf(value, cap, "< %d >", (int)video_object_distance[v->object_distance]); }
+            else { snprintf(value, cap, "< %d m >", metres(video_object_distance[v->object_distance])); }
             break;
         case VROW_OBJECT_DETAIL:
             *label = "OBJECT DETAIL"; *note = level_notes[v->object_detail];
@@ -355,15 +358,15 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                 static const char *const notes[VIDEO_SHADOW_COUNT] = {
                     "No shadows at all.", "", "",
                     "A plumber's no-nonsense, \"it just works\" shadow: a soft blob under the 16 nearest.",
-                    "Almost makes you want to pick up the ocarina. Every character in view up to 20 wu gets a cone under each foot, pointing away from the nearest light. Within 8 wu, more lights add fainter cones of their own.",
+                    "Almost makes you want to pick up the ocarina. Every character in view up to 61 m gets a cone under each foot, pointing away from the nearest light. Within 24 m, more lights add fainter cones of their own.",
                     "", "",
                     "",
                     "",
                     "In your restless dreams, you see that shade... As LOW, and in play the 4 nearest characters, enemies too, get the soft limb shade. SH4DOW-DC (c) 2026 Jilted Valkyrie",
-                    "In your restless dreams, you see that shade... Soft limb shade in cutscenes; every character in view up to 20 wu stands in a foot cone like Fairy. SH4DOW-DC (c) 2026 Jilted Valkyrie",
+                    "In your restless dreams, you see that shade... Soft limb shade in cutscenes; every character in view up to 61 m stands in a foot cone like Fairy. SH4DOW-DC (c) 2026 Jilted Valkyrie",
                     "",
-                    "Like you've got front-row seats to the game, in colour. In cutscenes each hero within 3 wu and each vehicle within 5 wu of its hull casts a body-shaped soft shadow that turns the floor soft blue-grey, others get Fairy's cones. Applies on reload. Used with permission by John Brooks.",
-                    "Soul still burns, and so do the engines. In cutscenes the heroes within 3 wu (Chief, Keyes, Johnson, speaking crew) and each vehicle within 5 wu of its hull cast a dark, hard shadow laid flat on the floor; others get Fairy's cones. Applies on reload.",
+                    "Like you've got front-row seats to the game, in colour. In cutscenes each hero within 9 m and each vehicle within 15 m of its hull casts a body-shaped soft shadow that turns the floor soft blue-grey, others get Fairy's cones. Applies on reload. Used with permission by John Brooks.",
+                    "Soul still burns, and so do the engines. In cutscenes the heroes within 9 m (Chief, Keyes, Johnson, speaking crew) and each vehicle within 15 m of its hull cast a dark, hard shadow laid flat on the floor; others get Fairy's cones. Applies on reload.",
                     "" };
                 const int s = video_shadow_kept[v->object_shadows < 0 ? 0 : v->object_shadows >= VIDEO_SHADOW_COUNT ? VIDEO_SHADOW_COUNT - 1 : v->object_shadows];
                 *note = notes[s];
@@ -382,8 +385,8 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "WALL + GLASS SHINE"; *note = wall_notes[v->reflection_environment];   /* every glass follows this row (menu.h video_wall_glass) */
             snprintf(value, cap, "%s", wall_levels[v->reflection_environment]); break;
         case VROW_REFLECTION_DISTANCE:
-            *label = "REFLECTION DISTANCE"; *note = "How far wall shine reaches, wu (more when zoomed).";
-            snprintf(value, cap, "< %d >", (int)video_reflection_distance[v->reflection_distance]); break;
+            *label = "REFLECTION DISTANCE"; *note = "How far wall shine reaches, in metres (more when zoomed).";
+            snprintf(value, cap, "< %d m >", metres(video_reflection_distance[v->reflection_distance])); break;
         case VROW_VEHICLE_REFLECTIONS:
             *label = "VEHICLE SHINE"; *note = vehicle_notes[v->reflection_vehicles];   /* vehicle glass follows WALL + GLASS SHINE */
             snprintf(value, cap, "%s", vehicle_levels[v->reflection_vehicles]); break;
@@ -407,7 +410,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "FLASHLIGHT ON OBJECTS"; *note = v->flash_objects ? "Flashlight also lights characters and props." : "Flashlight lights walls only.";
             snprintf(value, cap, "%s", v->flash_objects ? "ON" : "OFF"); break;
         case VROW_ANTI_ALIASING:   /* the PVR's horizontal supersample (level.c level_pvr_fsaa); the PVR is set up when a level starts */
-            *label = "ANTI-ALIASING"; *note = v->res_index == VIDEO_RES_WIDE ? "Off at 768x480: 2X does not fit the wider picture." : v->anti_aliasing == VIDEO_AA_2X ? "Smoother upright edges. On reload." : "No edge smoothing.";
+            *label = "ANTI-ALIASING"; *note = v->res_index == VIDEO_RES_WIDE ? "Off at 768x480." : v->anti_aliasing == VIDEO_AA_2X ? "Smoother upright edges. On reload." : "No edge smoothing.";
             snprintf(value, cap, "< %s >", v->anti_aliasing == VIDEO_AA_2X ? "2X" : "OFF"); break;
         default:
             *label = ""; *note = ""; break;
@@ -455,18 +458,18 @@ static void page_firefight(page_t *p, const menu_t *m) {
     const int ok = menu_ff_side_ok(m, side);
     static const char *const arenas[MENU_FF_ARENAS] = { "PURGATORY", "TERMINUS", "LANDFALL", "HIGH GROUND", "ICEFALL", "WHITEOUT", "LANDFALL", "SALT PAN", "KESTREL YARD", "VARGA RING", "LOW CAIRN", "DEAD LIGHT" };   /* firefight.h ff_pick_names */
     static const char *const arena_notes[MENU_FF_ARENAS] = {
-        "PURGATORY: a flat floor, the barrier 18 wu out, the host map's sky and music.",
-        "TERMINUS: a darker, tighter flat ruin, the barrier 14 wu out, half gravity (another small moon), and a wave 10 gone wild.",
-        "LANDFALL: the Silent Cartographer's landing beach, under the Forerunner pylons, its stairs and decks. Barrier 22 wu out.",
-        "HIGH GROUND: the Silent Cartographer's plateau, its Forerunner structure and the slopes to the shore. Barrier 22 wu out, a wave 10 gone wild.",
-        "ICEFALL: the snow canyon of Two Betrayals, cliffs for walls, rock terraces. Barrier 22 wu out.",
-        "WHITEOUT: the open snow bowl of Two Betrayals and its Forerunner door. Barrier 22 wu out, a wave 10 gone wild.",
-        "LANDFALL: a small field under the drop zone. Barrier 13 wu out.",
-        "SALT PAN: a wide dry flat, long sight lines, little cover. Barrier 18 wu out.",
-        "KESTREL YARD: an old shipyard, walls and crates in short lanes. Barrier 15 wu out.",
-        "VARGA RING: a dead refinery of pillars in dark rust, narrow lanes. Barrier 16 wu out.",
-        "LOW CAIRN: a rock field by the old dig site. Barrier 16 wu out.",
-        "DEAD LIGHT: a night arena, the floor and the barrier near black. Bring the flashlight. Barrier 16 wu out."
+        "PURGATORY: a flat floor, the barrier 55 m out, the host map's sky and music.",
+        "TERMINUS: a darker, tighter flat ruin, the barrier 43 m out, half gravity (another small moon), and a wave 10 gone wild.",
+        "LANDFALL: the Silent Cartographer's landing beach, under the Forerunner pylons, its stairs and decks. Barrier 67 m out.",
+        "HIGH GROUND: the Silent Cartographer's plateau, its Forerunner structure and the slopes to the shore. Barrier 67 m out, a wave 10 gone wild.",
+        "ICEFALL: the snow canyon of Two Betrayals, cliffs for walls, rock terraces. Barrier 67 m out.",
+        "WHITEOUT: the open snow bowl of Two Betrayals and its Forerunner door. Barrier 67 m out, a wave 10 gone wild.",
+        "LANDFALL: a small field under the drop zone. Barrier 40 m out.",
+        "SALT PAN: a wide dry flat, long sight lines, little cover. Barrier 55 m out.",
+        "KESTREL YARD: an old shipyard, walls and crates in short lanes. Barrier 46 m out.",
+        "VARGA RING: a dead refinery of pillars in dark rust, narrow lanes. Barrier 49 m out.",
+        "LOW CAIRN: a rock field by the old dig site. Barrier 49 m out.",
+        "DEAD LIGHT: a night arena, the floor and the barrier near black. Bring the flashlight. Barrier 49 m out."
     };
     const int arena = m->ff_arena >= 0 && m->ff_arena < MENU_FF_ARENAS ? m->ff_arena : 0;
     const unsigned arena_mask = menu_ff_arena_mask(m);   /* the card lists only the arenas this side's host offers (4 on a host with real-level arenas) */
@@ -1033,7 +1036,7 @@ static void page_settings(page_t *p, const menu_t *m) {
                                                            "MASTER CHIEF" };
     static const char *const notes[SETTINGS_ROWS_MAX] = {
         "Menu and level music.", "How loud the music plays, 0 to 100 percent.", "The cursor and button sounds.",
-        "SIMPLE: frame rate. VERBOSE: timing rows. ASSETS: every model's vertices and triangles. FOGGY: Foggy Hill shadow times only.",
+        "SIMPLE: frame rate. VERBOSE: timing rows. ASSETS: a list of the models in view. FOGGY: Foggy Hill shadow times only.",
         "The Chief takes no damage. Not saved: it resets when you quit.", "What each controller's VMU shows during a level.",
         "Music, sounds, debug info and VMU screens.",
         "Which Master Chief you see in the campaign: in vehicles, cutscenes and when he falls. Applies when the next level loads. "
@@ -1178,11 +1181,11 @@ static void page_confirm(page_t *p, const menu_t *m) {
     card_t c = { 0 };
     if (m->campaign_active) {   /* a running game: the resolution only changes through a save and a load (menu.c video_request) */
         c.name = low ? "SAVE AND GO TO MAIN MENU" : "KEEP CURRENT RESOLUTION";
-        c.note = low ? "XTREME wants 320x240, which needs a fresh start. The game SAVES and goes to the MAIN MENU. LOAD YOUR SAVE (CONTINUE) and it runs at 320x240."
+        c.note = low ? "XTREME uses 320x240. The game SAVES and goes to the MAIN MENU. LOAD YOUR SAVE (CONTINUE) and it runs at 320x240."
                      : "XTREME applies at the current resolution. You stay in your game.";
     } else {
     c.name = low ? "USE 320X240" : "KEEP CURRENT RESOLUTION";
-    c.note = "XTREME recommends 320x240 for the best performance. The game's resolution changes after you leave the menu and reload.";
+    c.note = "XTREME recommends 320x240. The resolution changes when you reload.";
     }
     card_draw(p, &c);
     footer(p, hints_choose, 3, NULL, 0);
@@ -1195,7 +1198,7 @@ static void page_wide_test(page_t *p, const menu_t *m) {
     list_row(p, 1, "CANCEL", NULL, m->wide_choice == 1);
     char note[160];
     const uint64_t left_ms = p->info->now < m->wide_deadline ? m->wide_deadline - p->info->now : 0;
-    snprintf(note, sizeof(note), mw_keyboard_keys() ? "If you can read this, press LEFT then ENTER. Otherwise" : "If you can read this, press LEFT then A. Otherwise do nothing: it goes back to 640x480 in %u s.", (unsigned)((left_ms + 999) / 1000));
+    snprintf(note, sizeof(note), "If you can read this, press UP then %s. Otherwise do nothing: it goes back to 640x480 in %u s.", mw_keyboard_keys() ? "ENTER" : "A", (unsigned)((left_ms + 999) / 1000));
     card_t c = { 0 };
     c.name = "TESTING 768x480";
     c.note = note;
@@ -1211,7 +1214,7 @@ static void page_scheme_ask(page_t *p, const menu_t *m) {
         "The stick moves, the D-pad looks, the face buttons act. One stick is enough.",
         "The face buttons move, the stick looks, the D-pad acts. One stick is enough. The default.",
         "The left stick moves and the second stick looks. Needs a PantherDC or a USB4Maple adapter.",
-        "A keyboard and a mouse, with OpenCE's own keys."
+        "A keyboard and a mouse."
     };
     begin(p, "CONTROLS", 0, 0);
     const char *names[CONTROLS_SCHEMES];
@@ -1334,7 +1337,7 @@ static void chips_distance(chips_t *c, const float *values, int count, int curre
     c->count = count > VIDEO_CHIPS ? VIDEO_CHIPS : count;
     for (int i = 0; i < c->count; i++) {
         if (values[i] <= 0.0f) snprintf(c->text[i], sizeof(c->text[i]), "%s", zero);
-        else snprintf(c->text[i], sizeof(c->text[i]), "%d", (int)values[i]);
+        else snprintf(c->text[i], sizeof(c->text[i]), "%d", metres(values[i]));
         c->chip[i] = c->text[i];
     }
     c->current = current;

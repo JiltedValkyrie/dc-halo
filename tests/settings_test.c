@@ -1,3 +1,4 @@
+#define MENU_FLAGS_NEW ((unsigned)(MENU_FLAG_SHADOW_PRESETS | MENU_FLAG_DRAW30))   /* what a new profile carries in byte 321 besides the player's own bits */
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -19,9 +20,9 @@ int main(void) {
     assert(!b.music_enabled && b.music_volume == 3 && !b.effects_enabled);
     assert(b.controls.scheme == SCHEME_FACE_MOVE && b.controls.invert_y && b.controls.look_sens == 9 && b.video.hud_margin == 3);
     assert(!memcmp(&a.controls, &b.controls, sizeof(a.controls)));   /* every binding, chord modifiers included, survives */
-    assert(!(b.unlocks & (int)MENU_FLAG_SCHEME_ASKED) && blob[SETTINGS_SIZE_V38] == MENU_FLAG_SHADOW_PRESETS);   /* a fresh install has not been asked which controls it has (it has the 2026-10-24 shadow presets) */
+    assert(!(b.unlocks & (int)MENU_FLAG_SCHEME_ASKED) && blob[SETTINGS_SIZE_V38] == MENU_FLAGS_NEW);   /* a fresh install has not been asked which controls it has (it has the 2026-10-24 shadow presets) */
     a.unlocks = MENU_UNLOCK_H2_CHIEF | (int)MENU_FLAG_SCHEME_ASKED; settings_pack(&a, blob);   /* the answer shares byte 321 with the unlocks, no version step */
-    assert(blob[SETTINGS_SIZE_V38] == 3 && blob[4] == 38 && settings_unpack(&b, blob, sizeof(blob)) == 0 && (b.unlocks & ~(int)MENU_FLAG_SHADOW_PRESETS) == 3);
+    assert(blob[SETTINGS_SIZE_V38] == 3 && blob[4] == 38 && settings_unpack(&b, blob, sizeof(blob)) == 0 && (b.unlocks & ~(int)MENU_FLAGS_NEW) == 3);
     a.unlocks = 0; settings_pack(&a, blob); settings_unpack(&b, blob, sizeof(blob));
     assert(b.controls.maps[SCHEME_FACE_MOVE].slot[ACT_JUMP][1].input == IN_KEY + KEY_SPACE);
     assert(b.controls.maps[SCHEME_FACE_MOVE].slot[ACT_GRENADE][0].modifier == IN_PAD + PAD_DRIGHT);
@@ -316,7 +317,7 @@ int main(void) {
         menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_draw_scale[b.video.draw_distance] == old_draw[old]);
     }
-    assert(video_draw_scale[VIDEO_DRAW_60] == 0.6f && video_draw_scale[video_presets[VIDEO_PRESET_PERFORMANCE].draw_distance] == 0.5f &&
+    assert(video_draw_scale[VIDEO_DRAW_60] == 0.6f && video_draw_scale[video_presets[VIDEO_PRESET_PERFORMANCE].draw_distance] == 0.3f &&
            video_draw_scale[video_presets[VIDEO_PRESET_FIDELITY].draw_distance] == 0.75f && video_draw_scale[video_presets[VIDEO_PRESET_XTREME].draw_distance] == 0.9f);
     assert(video_draw_scale[VIDEO_DRAW_DEFAULT] == 0.4f && video_particle_cap[VIDEO_PARTICLE_DEFAULT] == 64 &&   /* Balanced v28 (user 2026-10-21) */
            video_detail_distance[VIDEO_DETAIL_DISTANCE_DEFAULT] == 16.0f && video_bump_distance[VIDEO_BUMP_DISTANCE_DEFAULT] == 3.0f &&
@@ -498,7 +499,7 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.object_lighting == VIDEO_LIGHTING_LIGHTS);
     /* Version 27 (user 2026-10-21): DRAW DISTANCE presets 50 / 60 / 75 / 90% (were 60 / 80 / 100 / 100%), 30% the lowest. A v26 preset save takes its
      * preset's new percent; a hand-picked percent stays. */
-    static const int v26_pct[VIDEO_PRESETS] = { 60, 80, 100, 100 }, v27_pct[VIDEO_PRESETS] = { 50, 40, 75, 90 };   /* Balanced 40% since v28 */
+    static const int v26_pct[VIDEO_PRESETS] = { 60, 80, 100, 100 }, v27_pct[VIDEO_PRESETS] = { 30, 40, 75, 90 };   /* Balanced 40% since v28, Performance 30% since 2026-10-25 (was 50%) */
     for (int p = 0; p < VIDEO_PRESETS; p++) {
         menu_init(&a);
         video_apply_preset(&a.video, p);
@@ -507,6 +508,35 @@ int main(void) {
         blob[4] = 26;
         menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.draw_distance == VIDEO_DRAW_INDEX(v27_pct[p]) && video_preset_of(&b.video) == p);
+    }
+    {   /* 2026-10-25: Performance's DRAW DISTANCE 50 -> 30% (below Balanced's 40%), once, by content (MENU_FLAG_DRAW30, byte 321): an old Performance save takes it; a mix keeps its percent */
+        menu_init(&a);
+        video_apply_preset(&a.video, VIDEO_PRESET_PERFORMANCE);
+        a.video.draw_distance = VIDEO_DRAW_INDEX(50);
+        settings_pack(&a, blob);
+        blob[SETTINGS_SIZE_V38] = 0;   /* a save from before the bit */
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.draw_distance == VIDEO_DRAW_INDEX(30) && video_preset_of(&b.video) == VIDEO_PRESET_PERFORMANCE && (b.unlocks & (int)MENU_FLAG_DRAW30));
+        settings_pack(&b, blob);   /* saved again with the bit: a hand-picked 50% on Performance's other values now stays */
+        b.video.draw_distance = VIDEO_DRAW_INDEX(50);
+        settings_pack(&b, blob);
+        menu_init(&a);
+        assert(settings_unpack(&a, blob, sizeof(blob)) == 0 && a.video.draw_distance == VIDEO_DRAW_INDEX(50) && video_preset_of(&a.video) == VIDEO_PRESET_CUSTOM);
+        menu_init(&a);
+        video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
+        a.video.draw_distance = VIDEO_DRAW_INDEX(50);   /* not Performance's other values: stays */
+        settings_pack(&a, blob);
+        blob[SETTINGS_SIZE_V38] = 0;
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.draw_distance == VIDEO_DRAW_INDEX(50));
+        menu_init(&a);   /* an older save (v30) that was Performance at 50% with the old FOGGY HILL: both moves happen */
+        video_apply_preset(&a.video, VIDEO_PRESET_PERFORMANCE);
+        a.video.draw_distance = VIDEO_DRAW_INDEX(50);
+        a.video.object_shadows = VIDEO_SHADOW_FOGGY_HILL;
+        settings_pack(&a, blob);
+        blob[SETTINGS_SIZE_V38] = 0;
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_PERFORMANCE && b.video.draw_distance == VIDEO_DRAW_INDEX(30) && b.video.object_shadows == VIDEO_SHADOW_FAIRY);
     }
     menu_init(&a);
     video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
@@ -591,26 +621,26 @@ int main(void) {
     /* The unlocks (2026-10-23): byte 321, no version step. Round trip; a 321 byte v38 save reads none; an older reader of the 322 bytes ignores the byte. */
     {
         menu_init(&a);
-        assert(a.unlocks == (int)MENU_FLAG_SHADOW_PRESETS);   /* a new profile: the 2026-10-24 shadow presets need no move */
+        assert(a.unlocks == (int)MENU_FLAGS_NEW);   /* a new profile: the 2026-10-24 shadow presets need no move */
         a.unlocks = MENU_UNLOCK_H2_CHIEF;
         settings_pack(&a, blob);
         assert(blob[4] == 38 && blob[321] == MENU_UNLOCK_H2_CHIEF);
         menu_init(&b);
-        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && (b.unlocks & ~(int)MENU_FLAG_SHADOW_PRESETS) == MENU_UNLOCK_H2_CHIEF);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && (b.unlocks & ~(int)MENU_FLAGS_NEW) == MENU_UNLOCK_H2_CHIEF);
         b.unlocks = 7;
-        assert(settings_unpack(&b, blob, SETTINGS_SIZE_V38) == 0 && b.unlocks == (int)MENU_FLAG_SHADOW_PRESETS);   /* a save from before the byte: nothing found; the shadow presets checked */
+        assert(settings_unpack(&b, blob, SETTINGS_SIZE_V38) == 0 && b.unlocks == (int)MENU_FLAGS_NEW);   /* a save from before the byte: nothing found; the shadow presets checked */
         a.unlocks = (int)(MENU_UNLOCK_H2_CHIEF | MENU_FLAG_SCHEME_ASKED | MENU_FLAG_ALT_CHIEF);   /* SETTINGS > MASTER CHIEF = HALO 2: bit 2, no version step */
         settings_pack(&a, blob);
         menu_init(&b);
-        assert(blob[4] == 38 && blob[321] == 7 && settings_unpack(&b, blob, sizeof(blob)) == 0 && (b.unlocks & ~(int)MENU_FLAG_SHADOW_PRESETS) == 7);
+        assert(blob[4] == 38 && blob[321] == 7 && settings_unpack(&b, blob, sizeof(blob)) == 0 && (b.unlocks & ~(int)MENU_FLAGS_NEW) == 7);
         menu_sanitize(&b);
-        assert((b.unlocks & ~(int)MENU_FLAG_SHADOW_PRESETS) == 7);   /* found and chosen: kept */
+        assert((b.unlocks & ~(int)MENU_FLAGS_NEW) == 7);   /* found and chosen: kept */
         a.unlocks = (int)MENU_FLAG_ALT_CHIEF;   /* chosen but never found: the first model */
         settings_pack(&a, blob);
         menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0);
         menu_sanitize(&b);
-        assert((b.unlocks & ~(int)MENU_FLAG_SHADOW_PRESETS) == 0);
+        assert((b.unlocks & ~(int)MENU_FLAGS_NEW) == 0);
     }
     /* The OBJECT SHADOWS presets of 2026-10-24 (Performance FAIRY, Fidelity / Xtreme FOGGY HILL (HIGH)): a save that was exactly one of those presets with the old
      * FOGGY HILL takes the new value once (MENU_FLAG_SHADOW_PRESETS, byte 321, no version step); a mix stays; once the bit is there nothing moves. */
