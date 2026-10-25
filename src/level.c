@@ -772,6 +772,8 @@ static struct {
     float report_age, pool_prev;    /* seconds since it opened; the last tick's (health + shield) percent, for the damage taken */
     uint8_t report_a, report_b, pool_valid;   /* the buttons held when it opened (a held one is no press) */
     uint8_t retry, gameover_buttons;          /* the death report has RETRY / MAIN MENU buttons (ff_gameover); retry: RETRY was chosen, level_view ends the run with status 5 (a fresh run) */
+    ffc_t chat;                               /* the bots' chat (firefight_chat.h, 83): lines, typing, wheel, the orders d2's bots read; ffc_init at the run's first tick (firefight_allies_start) */
+    float chat_pos[2]; unsigned chat_shots; uint8_t chat_low, chat_dry;   /* what firefight_tick compared last tick: the player's place, the shots, low health and no ammo edges */
 } ff;
 /* FIREFIGHT allies (src/firefight_allies_drive.h; Halo: DCE DEPARTURE, not OpenCE: no Firefight, no bots). The Chief bots are the last FF_BOT_ROWS rows of the package: marine class actors (faction
  * human, so the campaign's own fight, sight and death code runs) that are not drawn as actors but as the Chief's body (firefight_bot_bodies, like the third person player). They are not
@@ -14459,8 +14461,11 @@ static ffo_t ff_overlay;
 /* The other FIREFIGHT pieces the tabs read, once they are in the level: d2's allies (ff_allies), 83's chat (level_firefight_chat) and live report (level_firefight_report_now).
  * NULL / 0 until those hooks land: the tabs then say there is nothing to show. */
 static const ffa_t *ff_overlay_allies(void) { return &ff_allies; }
-static const ffc_t *ff_overlay_chat(void) { return NULL; }
-static int ff_overlay_report(ffrep_t *out) { (void)out; return 0; }
+static const ffc_t *ff_overlay_chat(void) { return ff_allies_ready ? &ff.chat : NULL; }   /* 83: the live chat (ffc_init runs at the run's first tick) */
+static void firefight_report_fill(ffrep_t *r);
+static int ff_overlay_report(ffrep_t *out) { if (!ff_allies_ready) return 0; *out = ff.rep; firefight_report_fill(out); return 1; }   /* 83: the run so far, rank -1 */
+/* The words of the wheel input (ffc_wheel_hint_text), "HOLD" until 77's input part says which button opens it. */
+static const char *ff_chat_hint(void) { return NULL; }
 #define FFO_CHAT_SHOWN 14
 static int ff_overlay_lines(int *shown) {   /* the scrolled list of the open tab: lines, and how many fit */
     *shown = FFO_CHAT_SHOWN;
@@ -14611,6 +14616,7 @@ static void firefight_hud(void) {
         if (ff.gameover_buttons) ffgo_draw(gallery_mw(), &ff_gameover);
         return;
     }
+    ffc_draw(gallery_mw(), &ff.chat, ff_chat_hint());   /* the bots' chat: the last lines with their fade, the typing box, the wheel (nothing when it is quiet) */
     char line[96];
     const ff_dir_t *d = &ff.dir;
     if (d->state == FF_DIR_PRE) {
@@ -16773,7 +16779,9 @@ static void firefight_kill(uint32_t id) {
         if (killer->occupied && ff_is_bot_id(killer->id)) ffa_event(&ff_allies, FFA_E_BOT_KILL, (int)(killer->id - FF_BOT_ROW0) + 1, dead->death_part == GP_PART_HEAD ? 1.0f : 0.0f);
     }
     ff_wave_kill(&ff.wave, ff.dir.clock, flags, &callouts);
+    const uint32_t multi_before = ff.rep.multikills;
     ffrep_on_kill(&ff.rep, flags, weapon.kind, ff.wave.run);   /* the report: headshots, melee, grenade, airborne, multikills, the best chain */
+    if (flags) ffc_event(&ff.chat, ff.rep.multikills != multi_before ? FFC_S_MULTIKILL : (flags & FF_K_HEADSHOT) ? FFC_S_HEADSHOT : FFC_S_KILL, FFC_NO_BOT);   /* the bots talk about the player's kills (their own and the rest are not said) */
     if (flags) ffrep_on_hit(&ff.rep);   /* the killing blow is a hit */
     ff.kills++;
     firefight_callouts(callouts);
@@ -16883,6 +16891,8 @@ static int firefight_spawn(const ff_order_t *o) {
     else if (ff.row_fresh[row]) ff.row_scale[row] = wish == FF_WISH_BIG ? 1.3f : 0.7f;
     const float at[3] = { o->x, o->y, 0.0f };
     campaign_synth_unit(&campaign, row, ff_ros.model_tag[ri], ff_ros.variant_tag[ri], ff_ros.kind[ri], ff_ros.faction[ri], at, o->yaw, 1);
+    if (ff_ros.kind[ri] == GP_CARRIER) ffc_event(&ff.chat, FFC_S_CARRIER, FFC_NO_BOT);   /* 83: the bots call out a carrier and a big unit as it comes */
+    else if (ff_ros.heavy[ri] || wish == FF_WISH_GIANT) ffc_event(&ff.chat, FFC_S_BIG_ENEMY, FFC_NO_BOT);
     return (int)row;
 }
 
@@ -16896,6 +16906,7 @@ static void firefight_wave_end(int wave, int by_timer) {
     char t[48];
     snprintf(t, sizeof(t), "WAVE %d CLEARED  +%d", wave, gained);
     firefight_say(t);
+    ffc_event(&ff.chat, FFC_S_WAVE_CLEAR, FFC_NO_BOT);
     printf("FIREFIGHT wave %d end (%s): %u kills, style %u (+%u), health %.0f, +%d, score %d, %u alive, %.0f s\n", wave, by_timer ? "timer" : "beaten", kills, style_before,
            ff.wave.style - style_before, (double)health, gained, ff.score, ff.live, (double)ff.dir.clock);
 }
@@ -16905,6 +16916,7 @@ static void firefight_record_run(void);
 static void firefight_over(void) {
     ff.over = 1;
     ff.over_age = 0.0f;
+    ffc_event(&ff.chat, FFC_S_GAME_OVER, FFC_NO_BOT);
     if (ff.dir.wave > 0) ff.score += ff_wave_score(ff.dir.wave, ff.wave.kills, 0.0f, ff.wave.style);
     unsigned fav = 0;
     for (unsigned k = 1; k < WPN_TYPES; k++) if (ff.shots[k] >= ff.shots[fav]) fav = k;
@@ -16938,14 +16950,16 @@ static void firefight_record_run(void) {
 }
 
 /* The CARNAGE REPORT opens (DEPARTURE, not OpenCE; firefight_report.h): the run's numbers into ffrep_t, the screen on until A / Enter or B / Esc. After GAME OVER and after VICTORY's FINISH; a pause menu QUIT leaves without it. */
-static void firefight_report_open(int victory, int a_held, int b_held) {
-    ffrep_t *r = &ff.rep;
+static void firefight_report_fill(ffrep_t *r) {
     r->kills = ff.kills;
     r->shots_fired = 0;
     for (unsigned k = 0; k < WPN_TYPES && k < FFREP_WEAPONS; k++) { r->shots[k] = ff.shots[k]; r->kill_with[k] = ff.kill_with[k]; r->shots_fired += ff.shots[k]; }
     const int won = ff.dir.wave >= FF_WAVES && (ff.dir.state == FF_DIR_VICTORY || ff.dir.endless || ff.dir.wave > FF_WAVES);
     ffrep_finish(r, ff.side, ff.arena, ff.dir.wave, ff.score > 0 ? (uint32_t)ff.score : 0u, (uint32_t)(ff.dir.clock > 65535.0f ? 65535.0f : ff.dir.clock), won, ff.dir.endless, r->rank);
     r->humans = ff.humans; r->bots = ff.bots;
+}
+static void firefight_report_open(int victory, int a_held, int b_held) {
+    firefight_report_fill(&ff.rep);
     ff.report_on = 1; ff.report_victory = victory; ff.report_age = 0.0f; ff.report_a = (uint8_t)a_held; ff.report_b = (uint8_t)b_held;
     ff.gameover_buttons = (uint8_t)!victory;   /* a death: RETRY or MAIN MENU; a victory: A or B continues as before */
     if (ff.gameover_buttons) ffgo_open(&ff_gameover, a_held, b_held, ff_nav);
@@ -16957,6 +16971,25 @@ static void firefight_ally_event(void *user, unsigned kind, int slot, float arg)
     (void)user; (void)arg;
     if (kind == FFA_E_BOT_KILL && slot >= 1 && slot <= FFA_BOTS) ffrep_on_bot_kill(&ff.rep, (unsigned)slot - 1u);
     else if (kind == FFA_E_BOT_DOWN || kind == FFA_E_PLAYER_DOWN) ffrep_on_down(&ff.rep, (unsigned)slot);
+    /* 83's chat: what the bots say about it (a bot is chat bot slot - 1) */
+    const int bot = slot - 1;
+    switch (kind) {
+    case FFA_E_BOT_DOWN: ffc_event(&ff.chat, FFC_S_BOT_DOWN, bot); ffc_set_bot_down(&ff.chat, bot, 1); break;   /* its cry first, then it is quiet */
+    case FFA_E_BOT_REVIVED: ffc_set_bot_down(&ff.chat, bot, 0); ffc_event(&ff.chat, FFC_S_BOT_REVIVED, bot); break;
+    case FFA_E_BOT_DEAD: ffc_set_bot_down(&ff.chat, bot, 1); break;
+    case FFA_E_REVIVING: {   /* slot: who is being revived; the reviver is ff_allies.reviving[slot] (1..3 a bot, 0 the player) */
+        if (slot != 0) break;   /* only a friend reviving the player is said (a bot's own revive is not) */
+        int reviver = ff_allies.reviving[0] >= 1 && ff_allies.reviving[0] <= FFA_BOTS ? (int)ff_allies.reviving[0] - 1 : -1;
+        for (unsigned i = 0; reviver < 0 && i < FFA_BOTS; i++)   /* HEAD sets reviving[] after this event (d14_reviving_order fixes it): the crouching living bot in the circle */
+            if (ff_allies.bot[i].state == FFA_ALIVE && ff_allies.bot[i].crouched && ffv_inside(&ff_allies.player_v, ff_allies.bot[i].pos)) reviver = (int)i;
+        if (reviver >= 0) ffc_event(&ff.chat, FFC_S_REVIVING, reviver);
+        break;
+    }
+    case FFA_E_FRIENDLY_FIRE: ffc_event(&ff.chat, FFC_S_FRIENDLY_FIRE, bot); break;
+    case FFA_E_PLAYER_DOWN: ffc_event(&ff.chat, FFC_S_PLAYER_DOWN, FFC_NO_BOT); break;
+    case FFA_E_PLAYER_REVIVED: ffc_event(&ff.chat, FFC_S_GOT_REVIVED, FFC_NO_BOT); break;
+    default: break;
+    }
 }
 /* The bots' marine class stand-ins, by tag name, tried in order on the host (b30 has the armoured marine with the assault rifle; d40 and the Maw only the Flood's human forms, whose
  * variants carry the weapons): the bot is an invisible logic actor of that model and variant (its sight, aim, weapon, health and death), drawn as the Chief (firefight_bot_bodies). */
@@ -17027,6 +17060,8 @@ static void firefight_allies_start(void) {
     }
     ff.bots = (uint8_t)made;
     ff_allies.players = (uint8_t)(1u + made);
+    ffc_init(&ff.chat, (uint32_t)timer_us_gettime64() ^ 0x5bd1e995u, made);   /* 83: the bots' chat for this run (the orders start NORMAL) */
+    ff.chat_pos[0] = gameplay.player_pos[0]; ff.chat_pos[1] = gameplay.player_pos[1];
     if (made) populate_actors();
     printf("FIREFIGHT players: %u (1 human, %u bots)\n", 1u + made, made);
 }
@@ -17062,6 +17097,10 @@ static void firefight_player_up(void) {
 /* Once a tick before the rest of firefight_tick: the bots' decisions, the downed records, their results. */
 static void firefight_allies_frame(float dt) {
     if (!ff_allies_ready) firefight_allies_start();
+    for (unsigned i = 0; i < FFA_BOTS; i++) {   /* 83: the chat's orders are what the bots read; the revive-first deadline is on the chat's clock, the bots' is the director's */
+        ff_allies.orders[i] = ff.chat.orders[i];
+        if (ff.chat.orders[i].revive_first_until > 0.0f) ff_allies.orders[i].revive_first_until = ff.chat.orders[i].revive_first_until - ff.chat.clock + ff.dir.clock;
+    }
     if (ff_invuln_left > 0.0f) {
         ff_invuln_left -= dt;
         if (ff_invuln_left <= 0.0f) { ff_invuln_left = 0.0f; if (!god_mode && campaign_armed) gameplay.player.invulnerable = 0; }
@@ -17099,6 +17138,7 @@ static void firefight_tick(float dt, int accept, int back) {
     if (!firefight_mode) return;
     for (int i = 0; i < FF_CALL_MAX; i++) if (ff.call[i].text[0]) ff.call[i].age += dt;
     ff.banner_age += dt;
+    if (ff_allies_ready) ffc_tick(&ff.chat, dt);   /* 83: the bots keep talking under the report and the overlay too */
     if (ff.report_on && ff.gameover_buttons) {   /* the death report: RETRY (a fresh run, same side, arena and PLAYERS) or MAIN MENU */
         ff.report_age += dt;
         const int chosen = ffgo_update(&ff_gameover, dt, accept, back, ff_nav);
@@ -17124,6 +17164,18 @@ static void firefight_tick(float dt, int accept, int back) {
         const float pool = (gameplay.player.health + gameplay.player.shield) * 0.5f;
         if (ff.pool_valid) ffrep_on_pool(&ff.rep, ff.pool_prev, pool);
         ff.pool_prev = pool; ff.pool_valid = 1;
+        /* 83's chat: the player's state the events cannot say (a low health edge, no ammo left), and whether he is doing anything (the idle line) */
+        const int low = pool < 30.0f && !gameplay.player.dead;
+        if (low && !ff.chat_low) ffc_event(&ff.chat, FFC_S_PLAYER_LOW, FFC_NO_BOT);
+        ff.chat_low = (uint8_t)low;
+        unsigned shots = 0;
+        for (unsigned k = 0; k < WPN_TYPES; k++) shots += ff.shots[k];
+        const float mx = gameplay.player_pos[0] - ff.chat_pos[0], my = gameplay.player_pos[1] - ff.chat_pos[1];
+        if (shots != ff.chat_shots || mx * mx + my * my > 0.0004f) ffc_note_activity(&ff.chat);
+        const int dry = weapon.mag <= 0 && weapon.reserve <= 0 && shots != ff.chat_shots;
+        if (dry && !ff.chat_dry) ffc_event(&ff.chat, FFC_S_AMMO_OUT, FFC_NO_BOT);
+        if (shots != ff.chat_shots) ff.chat_dry = (uint8_t)dry;
+        ff.chat_shots = shots; ff.chat_pos[0] = gameplay.player_pos[0]; ff.chat_pos[1] = gameplay.player_pos[1];
     }
     if (gameplay.player.hit_serial != ff.hit_serial) { ff.hit_serial = gameplay.player.hit_serial; ff.wave.damaged = 1; }
     unsigned live = 0;
@@ -17166,6 +17218,7 @@ static void firefight_tick(float dt, int accept, int back) {
         ff.wave.damaged = 0;
         firefight_rearm_ring();
         firefight_music(ff.arena, ff.dir.wave);   /* TERMINUS: wave 10's song */
+        ffc_event(&ff.chat, ff.dir.wave == FF_WAVES ? FFC_S_WAVE_10 : FFC_S_WAVE_START, FFC_NO_BOT);
         char t[48];
         snprintf(t, sizeof(t), "WAVE %d", ff.dir.wave);
         firefight_say(t);
@@ -17174,6 +17227,7 @@ static void firefight_tick(float dt, int accept, int back) {
     }
     if (events & FF_EV_VICTORY) {
         firefight_say("VICTORY");
+        ffc_event(&ff.chat, FFC_S_VICTORY, FFC_NO_BOT);
         printf("FIREFIGHT VICTORY: score %d, %u kills, %.0f s\n", ff.score, ff.kills, (double)ff.dir.clock);
     }
 }
@@ -17975,7 +18029,7 @@ static int reload_command(int held,float dt) {
 static void take_weapon_pickup(const gameplay_collected_t *c) {
     unsigned kind=c->kind-GP_PICKUP_WEAPON;
     if(kind>=WPN_TYPES) return;
-    if(firefight_mode) ff.looted[kind]=c->id>=0x10000u && c->id<0x10000u+CAMPAIGN_MAX_SPAWNS;   /* FIREFIGHT: a weapon an enemy dropped earns +1 style on its kills */
+    if(firefight_mode) { ff.looted[kind]=c->id>=0x10000u && c->id<0x10000u+CAMPAIGN_MAX_SPAWNS; ffc_event(&ff.chat,FFC_S_PICKUP,FFC_NO_BOT); }   /* FIREFIGHT: a weapon an enemy dropped earns +1 style on its kills */
     const wpn_def_t *d=weapon_def(kind);
     unsigned loaded=c->loaded==GP_LOADED_FULL ? (unsigned)(d->rounds_loaded_maximum>0 ? d->rounds_loaded_maximum : 0) : c->loaded;
     if(weapon_take(&weapon,kind,(int)loaded,(int)c->amount,(float)c->age_q/255.0f)) { viewmodel_init();zoom_level=-1; }

@@ -1,0 +1,53 @@
+"""The chat's hooks in level.c (83_chat_hooks: events, the allies' events, the tick, the orders into d2's bots, the HUD, the overlay's readers). The chat itself is tested by
+tests/test_firefight_chat.py; the game loop is booted by hand, so this pins the wiring that a boot would miss silently. Run: python tests/test_firefight_chat_hooks.py"""
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+LEVEL = (ROOT / "src/level.c").read_text(encoding="utf-8")
+
+
+def body(name):
+    """The text of a function of level.c, from its signature to the next line that starts with a closing brace."""
+    m = re.search(r"^static [^\n]*\b" + re.escape(name) + r"\([^\n]*\{\n(.*?)^\}", LEVEL, re.S | re.M)
+    assert m, name
+    return m.group(1)
+
+
+class Hooks(unittest.TestCase):
+    def test_the_chat_lives_in_the_run_state(self):
+        self.assertIn("ffc_t chat;", LEVEL)
+        self.assertIn("ffc_init(&ff.chat,", body("firefight_allies_start"))   # at the run's first tick, with the bots made
+        self.assertIn("ffc_tick(&ff.chat, dt)", body("firefight_tick"))
+        tick = body("firefight_tick")
+        self.assertLess(tick.index("ffc_tick("), tick.index("if (ff.report_on && ff.gameover_buttons)"))   # the bots talk under the report and the overlay too
+
+    def test_the_events_are_said(self):
+        for situation, where in (("FFC_S_KILL", "firefight_kill"), ("FFC_S_HEADSHOT", "firefight_kill"), ("FFC_S_MULTIKILL", "firefight_kill"), ("FFC_S_WAVE_CLEAR", "firefight_wave_end"),
+                                 ("FFC_S_GAME_OVER", "firefight_over"), ("FFC_S_WAVE_START", "firefight_tick"), ("FFC_S_WAVE_10", "firefight_tick"), ("FFC_S_VICTORY", "firefight_tick"),
+                                 ("FFC_S_PLAYER_LOW", "firefight_tick"), ("FFC_S_AMMO_OUT", "firefight_tick"), ("FFC_S_CARRIER", "firefight_spawn"), ("FFC_S_BIG_ENEMY", "firefight_spawn"),
+                                 ("FFC_S_PICKUP", "take_weapon_pickup")):
+            self.assertIn(situation, body(where), (situation, where))
+        events = body("firefight_ally_event")
+        for situation in ("FFC_S_BOT_DOWN", "FFC_S_BOT_REVIVED", "FFC_S_REVIVING", "FFC_S_FRIENDLY_FIRE", "FFC_S_PLAYER_DOWN", "FFC_S_GOT_REVIVED"):
+            self.assertIn(situation, events, situation)
+        self.assertIn("ffc_set_bot_down", events)
+        self.assertIn("ffrep_on_bot_kill", events)   # d2's report counters stay
+
+    def test_the_orders_reach_the_bots(self):
+        frame = body("firefight_allies_frame")
+        self.assertIn("ff_allies.orders[i] = ff.chat.orders[i];", frame)
+        self.assertIn("ff.dir.clock", frame)   # the revive-first deadline is converted from the chat's clock to the director's
+        self.assertLess(frame.index("firefight_allies_start()"), frame.index("ff.chat.orders"))
+
+    def test_the_screens_show_it(self):
+        self.assertIn("ffc_draw(gallery_mw(), &ff.chat,", body("firefight_hud"))
+        self.assertIn("&ff.chat", re.search(r"static const ffc_t \*ff_overlay_chat\(void\)[^\n]*", LEVEL).group(0))
+        self.assertIn("firefight_report_fill(out)", LEVEL)   # the overlay's CARNAGE tab: the run so far
+        self.assertIn("static void firefight_report_fill(ffrep_t *r) {", LEVEL)
+        self.assertIn("firefight_report_fill(&ff.rep);", body("firefight_report_open"))
+
+
+if __name__ == "__main__":
+    unittest.main()
