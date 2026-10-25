@@ -797,7 +797,9 @@ def alt_item(mp: h2map.H2Map, poses: dict, cuts: dict | None = None, cyborg: byt
     us = max(1.0, float(np.ceil(np.abs(all_uv[:, 0]).max())))
     vs = max(1.0, float(np.ceil(np.abs(all_uv[:, 1]).max())))
     top = chief["levels"][-1]
-    diffuse, alpha = tinted_diffuse(mp, top["uvs"][top["triangles"][top["materials"] == 2]])
+    import outpost_mark_vi_f as mk6   # the Mark VI's look (darker forest green, the key light's bump relief baked in) and the player's colour copies
+    visor_uvs = top["uvs"][top["triangles"][top["materials"] == 2]]
+    diffuse, alpha = mk6.armour_diffuse(mp, None, None, visor_uvs)
     red = armour_mask(alpha, diffuse)
     small = diffuse.resize((ALT_SIDE, ALT_SIDE), Image.LANCZOS)
     maps = {ID_DIFFUSE: (ID_DIFFUSE,) + encode_vq_small(cbm, small) + (None,),
@@ -845,10 +847,10 @@ def alt_item(mp: h2map.H2Map, poses: dict, cuts: dict | None = None, cyborg: byt
             visors.append(vis)
     for vis in visors:
         model.tessellate(*vis, full)
-    blob = model.blob(geoms, tiers=[(2, 3, 3)], lods=(0, 1), markers=markers, tier_head=head)
+    blob = mk6.mark_shader_flags(model.blob(geoms, tiers=[(2, 3, 3)], lods=(0, 1), markers=markers, tier_head=head))
     stats = dict(triangles=len(tiers["fidelity"]["triangles"]), vertices=len(tiers["fidelity"]["positions"]), row_flags=bg.ROW_HIDDEN | ROW_ALT,
                  anims=[], name=ALT_TAG, hero512_of={ID_DIFFUSE | 0x100: ID_DIFFUSE},
-                 alt_triangles={k: len(v["triangles"]) for k, v in tiers.items()})
+                 alt_triangles={k: len(v["triangles"]) for k, v in tiers.items()}, copies=mk6.swatch_copies(mp, ID_DIFFUSE, visor_uvs, ALT_SIDE))
     entry = dict(index=0xFFFF, tab="HEROES", sub=0, label="H2 CHIEF ALT", tag=ALT_TAG, alt=None, maps=0, h2=True, hidden=True)
     return (entry, "a10", MODEL_IDS + 0x80, blob, stats, maps, {})
 
