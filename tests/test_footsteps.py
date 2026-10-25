@@ -190,8 +190,9 @@ class ExporterTests(unittest.TestCase):
                 effects[e]["materials"][m]["sound"] = type("D", (), {"tag": type("T", (), {"index": tag})()})()
         table = ef.vehicle_table({"effects": effects}, {28, 0, 3, 2})
         self.assertEqual(table[0][28], 1789)
-        self.assertEqual([row.count(None) for row in table], [31, 32, 32, 32, 32, 32])   # event 9 water only; event 10 has none on water
-        self.assertEqual(ef.vehicle_table({"effects": effects}, {0, 3, 2})[0], [None] * 32)   # a map whose floors have no water: no vehicle sound
+        self.assertEqual([row.count(None) for row in table], [30, 32, 32, 32, 32, 32])   # event 9 water and dirt; event 10 has none on water, dirt or sand here
+        self.assertEqual((table[0][0], table[0][3], table[0][2]), (50, None, None))   # snow (3) and stone (2) are never vehicle rows
+        self.assertEqual(ef.vehicle_table({"effects": effects}, {3, 2})[0], [None] * 32)   # a map whose floors have no water or dirt: no vehicle sound
 
     def test_material_sets_per_bsp(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -339,11 +340,13 @@ def fixture():
 
 def vehicle_fixture():
     """The fixture plus the vehicle foot (foot 2): event 9 on water (28) plays tag 3000, gain 0 at scale 0 and 1 at scale 1, 2.0 .. 8.0 wu; event 10 none."""
-    snds = [(1000, 128), (1001, 128), (1003, 128), (1004, 128), (1005, 128), (1010, 128), (2001, 255), (3000, 0, 20, 16, 255)]
+    snds = [(1000, 128), (1001, 128), (1003, 128), (1004, 128), (1005, 128), (1010, 128), (2001, 255), (3000, 0, 20, 16, 255), (3001, 0, 20, 16, 255)]
     cyborg = [[ef.NO_SND] * 32 for _ in range(6)]
     cyborg[1][7] = 1
     vehicle = [[ef.NO_SND] * 32 for _ in range(6)]
     vehicle[0][28] = 7
+    vehicle[0][0] = 8
+    vehicle[1][1] = 8
     return ef.pack_footsteps([cyborg, cyborg, vehicle], [(500, 1)], snds, 0, (1.5, 5.0, 8.0, 0.6, 1.0), [(0, 0, 0, 0)] * 16, vehicle_foot=2)
 
 
@@ -382,7 +385,8 @@ class VehicleWiringTests(unittest.TestCase):
         """export_matfx.py appends the vehicle foot to its own table: footsteps.json `feet` must not list it (the foot order test in test_matfx)."""
         text = (ROOT / "tools/assets/export_footsteps.py").read_text(encoding="utf8")
         self.assertIn('"feet": [feet[i][0].path for i in order]', text)
-        self.assertEqual(ef.VEHICLE_MATERIALS, {28})   # dirt_skid waits for the slack numbers (docs/AUDIO.md)
+        self.assertEqual(ef.VEHICLE_MATERIALS, {28, 0, 1})   # water_tires and dirt_skid; water_driving (snow, ice) is never loaded
+        self.assertEqual(ef.VEHICLE_DIRT_MAPS, {"c10"})   # dirt_skid on c10 only (the lead, 2026-10-24)
         self.assertEqual(ef.VEHICLE_EVENTS, (9, 10))
 
 

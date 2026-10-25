@@ -45,9 +45,14 @@ int sfx_play(uint32_t tag, int volume, int pan) {
 void sfx_stop(int chan) { if (stop_count < 64) stops[stop_count++] = chan; }
 uint32_t sfx_duration_ms(uint32_t tag) { (void)tag; return (uint32_t)fake_duration; }
 static int block_index = -1, in_area = 1, preload_calls, preload_result = 7;
+static int vdirt_index = -1;   /* the "vehdirt" block: first 70 */
 static int vblock_index = -1, vpreload_result = 4;   /* the "vehfoot" block: first 60, 4 clips */
 static uint32_t preload_first, preload_count;
 int sfx_block_find(const char *name, sfx_block_t *out) {
+    if (!strcmp(name, FOOT_VEHICLE_DIRT_BLOCK)) {
+        if (vdirt_index >= 0 && out) { memset(out, 0, sizeof(*out)); strcpy(out->name, name); out->first = 70; out->count = 2; }
+        return vdirt_index;
+    }
     if (!strcmp(name, FOOT_VEHICLE_BLOCK)) {
         if (vblock_index >= 0 && out) { memset(out, 0, sizeof(*out)); strcpy(out->name, name); out->first = 60; out->count = 4; }
         return vblock_index;
@@ -59,6 +64,7 @@ int sfx_block_find(const char *name, sfx_block_t *out) {
 int sfx_block_in_area(uint32_t index) { (void)index; return in_area; }
 int sfx_preload_block(uint32_t first, uint32_t count) {
     if (first == 60) return vpreload_result;
+    if (first == 70) return 2;
     preload_calls++; preload_first = first; preload_count = count; return preload_result;
 }
 
@@ -471,7 +477,7 @@ static void anim_tests(const char *dcn2) {
 
 /* The vehicle foot (units/vehicles.c create_slipping_effects -> material_effect_new :131): fixture tests/test_footsteps.py vehicle_fixture():
  * foot 2, event 9 on water (28) plays tag 3000 (gain 0 at scale 0, 1 at scale 1, 2.0 .. 8.0 wu), event 10 has no sound. */
-enum { T_TYRE = 3000 };
+enum { T_TYRE = 3000, T_SKID = 3001 };
 static void vehicle_tests(const char *path) {
     float at[3] = { 3.0f, 0.0f, 0.62f }, far[3] = { 20.0f, 0.0f, 0.62f };
     CHECK(footstep_load(path) == 0 && footstep_loaded(), "vehicle fixture refused");
@@ -510,6 +516,23 @@ static void vehicle_tests(const char *path) {
     CHECK(play_count == 0 && footstep_stats()->vehicle_culled == 1, "beyond the 8 wu maximum distance: culled");
     footstep_vehicle(9, 28, 1.0f, (float[3]){ 8.5f, 0.0f, 0.62f });
     CHECK(play_count == 0 && footstep_stats()->vehicle_culled == 2, "8.5 wu is past the maximum too");
+
+    /* dirt_skid is its own block: rows of dirt (0) and sand (1) play only when "vehdirt" is resident; the water row only with "vehfoot" */
+    restart();
+    footstep_vehicle(9, 0, 1.0f, at);
+    CHECK(play_count == 0 && footstep_stats()->vehicle_silent == 1, "dirt row, no vehdirt block: silent, never an unloaded sound");
+    vdirt_index = 4;
+    footstep_preload();
+    footstep_vehicle(9, 0, 1.0f, at);
+    footstep_vehicle(10, 1, 1.0f, at);
+    CHECK(play_count == 2 && plays[0].tag == T_SKID && plays[1].tag == T_SKID, "dirt and sand rows play dirt_skid once vehdirt is resident (%d)", play_count);
+    vblock_index = -1;
+    footstep_preload();
+    restart();
+    footstep_vehicle(9, 28, 1.0f, at);
+    CHECK(play_count == 0 && footstep_vehicle_ready(), "water row without vehfoot: silent while the dirt block is resident");
+    vblock_index = 3; vdirt_index = -1;
+    footstep_preload();
 
     /* the cap: 3 clips alive; a 4th inside 1000 ms is dropped; after 1000 ms the oldest is replaced */
     restart();

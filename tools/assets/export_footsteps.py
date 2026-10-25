@@ -65,7 +65,10 @@ BLOCK = "footsteps"
 VEHICLE_FOOT = "vehicles\\vehicle"   # the Warthog, Ghost ... `material effects` foot tag (units/vehicles.c create_slipping_effects)
 VEHICLE_EVENTS = (9, 10)                 # a slipping mass point without / with the `metallic` flag: rows 0 and 1 of the vehicle foot's table
 VEHICLE_BLOCK = "vehfoot"
-VEHICLE_MATERIALS = frozenset({28})      # water (water_tires). dirt_skid (0, 1) waits for the per-map AICA slack numbers (docs/AUDIO.md);
+VEHICLE_DIRT_BLOCK = "vehdirt"             # dirt_skid: its own block, loaded only in the BSPs with dirt or sand floors
+VEHICLE_DIRT = frozenset({0, 1})
+VEHICLE_DIRT_MAPS = frozenset({"c10"})     # the lead's yes: dirt_skid on c10 only (its exterior a / b), no other map's dirt floors
+VEHICLE_MATERIALS = frozenset({28}) | VEHICLE_DIRT   # water (water_tires 28), dirt and sand (dirt_skid 0, 1: the lead's yes on the per-BSP AICA slack, docs/AUDIO.md);
 #                                          water_driving is the snow (3) and ice (31) row: no water map has such a floor, so it is never loaded
 AI_MAPS = {"a10", "a30", "b30"}   # maps with AI actors whose feet are wired (a30 / b30: CE fidelity plan D2, their water splashes): only they need the AI feet
 GAIN_ONE = 255
@@ -275,11 +278,12 @@ def export(name, ai):
             for t in row:
                 if t is not None:
                     snd_tags.setdefault(t, None)
-    vehicle_foot, vehicle_snd_tags = NO_FOOT, set()
+    vehicle_foot, vehicle_snd_tags, dirt_snd_tags = NO_FOOT, set(), set()
     vfoot = next((t for t in m.find("foot") if t.path == VEHICLE_FOOT), None)
     if vfoot is not None:
-        vtable = vehicle_table(vfoot.node, kept)
+        vtable = vehicle_table(vfoot.node, kept if name in VEHICLE_DIRT_MAPS else kept - VEHICLE_DIRT)
         vehicle_snd_tags = {t for row in vtable for t in row if t is not None} - set(snd_tags)
+        dirt_snd_tags = {row[m] for row in vtable for m in VEHICLE_DIRT if row[m] is not None} & vehicle_snd_tags
         if vehicle_snd_tags:
             vehicle_foot = len(tables)   # appended after the feet: export_matfx.py's vehicle foot index too
             tables.append(vtable)
@@ -320,13 +324,19 @@ def export(name, ai):
     else:
         drop_block(root / "sfx" / "play_blocks.json", BLOCK)
     # the vehicle foot's sounds: every permutation, in the BSPs whose own floors use a material that has one (docs/AUDIO.md "Vehicle foot sounds")
+    # two blocks (water_tires, dirt_skid), each loaded only in the BSPs whose floors use its own materials; footstep.c plays a row only when its block is resident
     vehicle_tags = [t for t in sound_tags if t in vehicle_snd_tags]
-    vehicle_bsps = sorted(b for b, ms in material_sets(root / "bsp").items() if ms & VEHICLE_MATERIALS) if vehicle_tags else []
-    vehicle_bytes = sum(e["size"] for t in vehicle_tags for e in perms[t])
-    if vehicle_tags and vehicle_bsps:
-        merge_blocks(root / "sfx" / "play_blocks.json", {"name": VEHICLE_BLOCK, "bsps": vehicle_bsps, "entries": [{"tag": t} for t in vehicle_tags]})
-    else:
-        drop_block(root / "sfx" / "play_blocks.json", VEHICLE_BLOCK)
+    vehicle_bsps, vehicle_bytes = [], 0
+    sets = material_sets(root / "bsp")
+    for block, mats, tags in ((VEHICLE_BLOCK, VEHICLE_MATERIALS - VEHICLE_DIRT, [t for t in vehicle_tags if t not in dirt_snd_tags]),
+                              (VEHICLE_DIRT_BLOCK, VEHICLE_DIRT, [t for t in vehicle_tags if t in dirt_snd_tags])):
+        bsps = sorted(b for b, ms in sets.items() if ms & mats) if tags else []
+        if tags and bsps:
+            merge_blocks(root / "sfx" / "play_blocks.json", {"name": block, "bsps": bsps, "entries": [{"tag": t} for t in tags]})
+            vehicle_bsps += [f"{block}:{b}" for b in bsps]
+            vehicle_bytes += sum(e["size"] for t in tags for e in perms[t])
+        else:
+            drop_block(root / "sfx" / "play_blocks.json", block)
     report = {"map": name, "ai": ai, "player_biped": player.path, "player_foot": foot_tag.path, "materials_kept": sorted(kept),
               "material_share": {str(k): round(v, 4) for k, v in sorted(share.items())}, "feet": [feet[i][0].path for i in order],
               "sounds": len(sound_tags), "block_bytes": block_bytes, "max_perms": MAX_PERMS, "bipd_models": len(bipds),
@@ -336,7 +346,7 @@ def export(name, ai):
     (root / "footsteps.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
     print(f"footsteps.bin {len(data)} B: {len(order)} foot tag(s) {[feet[i][0].path for i in order]}, materials {sorted(kept)}, "
           f"{len(biped_tags)} sounds, block '{BLOCK}' {block_bytes / 1024:.0f} KB at {MAX_PERMS} permutations; vehicle foot "
-          f"{'none' if vehicle_foot == NO_FOOT else vehicle_foot}, {len(vehicle_tags)} sound(s), block '{VEHICLE_BLOCK}' {vehicle_bytes / 1024:.0f} KB in {vehicle_bsps}")
+          f"{'none' if vehicle_foot == NO_FOOT else vehicle_foot}, {len(vehicle_tags)} sound(s), blocks '{VEHICLE_BLOCK}' + '{VEHICLE_DIRT_BLOCK}' {vehicle_bytes / 1024:.0f} KB in {vehicle_bsps}")
     for p in problems:
         print(f"  WARNING {p}")
     return report

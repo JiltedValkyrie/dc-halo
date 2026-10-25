@@ -510,12 +510,16 @@ nothing beyond 8 wu, at most 3 clips alive (the lead's cap), a 4th is dropped un
 does not fit leaves the vehicle sounds off and the footsteps untouched. VERBOSE row `TYRE snd: block resident | no block  slip events  played
 dropped  culled  silent`.
 
-Why only `water_tires`: `water_driving` is the snow and ice row (no map has such a floor, so it would be 75 KB of RAM that never plays), `dirt_skid`
-waits for the numbers below. Sound RAM per BSP (`sfx_areas.json report.runtime`, with `vehfoot` in; the budget is 1 769 472 B on b30 and 1 835 008 B
+`dirt_skid` (events 9 and 10 on dirt 0 and sand 1, 90 336 B) is the block `vehdirt`, on c10 only (`VEHICLE_DIRT_MAPS`; the lead's yes), in the BSPs
+whose floors use dirt or sand by the same rule: c10 exterior a and b (d20's exterior also has dirt floors but is left out, b30a's sand is 0.7 %, under the
+rule). The two blocks are separate BSP sets, so `footstep_vehicle` plays a row only when its own block is resident (water 28: `vehfoot`; dirt, sand:
+`vehdirt`), never a sound that is not loaded.
+
+Why not `water_driving`: it is the snow and ice row (no map has such a floor, so it would be 75 KB of RAM that never plays). Sound RAM per BSP (`sfx_areas.json report.runtime`, with `vehfoot` in; the budget is 1 769 472 B on b30 and 1 835 008 B
 on c10 and d20): slack b30a 468 840 B (1 300 632 used), b30b 895 652; c10 exterior a 999 272, b 1 027 296, interior a 977 188, b 1 051 184, c
-1 020 884, d 1 009 452; d20 control 1 062 844, exterior 992 348, hangar 1 061 844, muster 1 033 164, start 1 030 620. Adding `dirt_skid` (90 336 B, every
-permutation) to the BSPs whose floors use dirt or sand (c10 exterior a and b; b30a's sand is 0.7 % of its floors, under the rule) leaves each of them
-with more than 900 KB of slack: adding it is `VEHICLE_MATERIALS = {28, 0, 1}` and a re-export. Not ported: the per-tick retarget of the clip's volume and pan (`sfxmgr` has none: fixed when the
+1 020 884, d 1 009 452; d20 control 1 062 844, exterior 992 348, hangar 1 061 844, muster 1 033 164, start 1 030 620. With `dirt_skid` (90 336 B, every
+permutation) in c10 exterior a and b the slack there is 908 936 B (exterior a, 926 072 used) and 936 960 B (exterior b, 898 048 used); every other BSP
+is unchanged. Not ported: the per-tick retarget of the clip's volume and pan (`sfxmgr` has none: fixed when the
 clip starts, like the footsteps), the per-object limit (no object), `vehicle_impact` (event 10 on the hard materials, not loaded).
 
 ### Departures (Dreamcast)
