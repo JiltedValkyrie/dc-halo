@@ -254,6 +254,7 @@ int main(int argc, char **argv) {
     menu.ff_saved = firefight_vmu_load(&menu.ff_table) == 0;   /* HIGH SCORES: the best sixteen, if the card has them; the FRAME RATE choice (flags) with them */
     uint8_t ff_flags_card = menu.ff_table.flags;   /* the FRAME RATE choice the card holds: a changed choice is written with the table */
     menu.ff_sides = level_firefight_sides();   /* FIREFIGHT's FIGHT row: the sides this disc can host (the host map must be on it) */
+    for (int s = 0; s < 2; s++) menu.ff_arenas[s] = level_firefight_arenas(s);   /* ... and its ARENA row: the flat two and the host's real-level arenas */
     saved_ok = maple_enum_type(0, MAPLE_FUNC_MEMCARD) != NULL;
     bfont_set_encoding(BFONT_CODE_ISO8859_1);
     font_load("/cd/fonts.pak");   /* optional: without it the BIOS font is used */
@@ -343,6 +344,7 @@ int main(int argc, char **argv) {
             }
             }
             menu.ff_sides = level_firefight_sides();   /* the disc may have been swapped by the level just left */
+            for (int s = 0; s < 2; s++) menu.ff_arenas[s] = level_firefight_arenas(s);
             menu.previous=~0u;menu.direction=0; /* Release START/B before a new menu action. */
             /* The title overlay needs its VRAM texture before scene_render(). */
             if (title_buffers_init() < 0 || scene_init() < 0) {

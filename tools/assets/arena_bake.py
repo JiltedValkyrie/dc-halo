@@ -36,6 +36,8 @@ ARENAS = [
     ("c40", 0, "c40_a", 46.84, -42.34, 22.0, "c40_a canyon"),
     ("c40", 1, "c40_a", 162.84, -114.84, 22.0, "c40_a snow bowl"),
 ]
+# The ARENA row's name of each and its index there (firefight.h FF_PICKS: 0 PURGATORY and 1 TERMINUS are the flat ones; her 2nd playtest, addendum 3 A: one name per real-level arena)
+PICKS = {"b30a beach": (2, "LANDFALL"), "b30a plateau": (3, "HIGH GROUND"), "c40_a canyon": (4, "ICEFALL"), "c40_a snow bowl": (5, "WHITEOUT")}
 STARTS, RING, SPAWNS, VEHICLES, DRIVE = 4, 20, 24, 6, 12
 RING_INNER, RING_R = 12, 5.0          # firefight.h FF_RING_INNER, PURGATORY's ring_r (ff_ring_pos: the outer ring is ring_r + 1.6)
 SPAWN_MIN = 10.0                      # firefight_waves.h FF_SPAWN_MIN_DIST
@@ -265,6 +267,8 @@ def emit(results):
         out.append(f"        {rows(r['spawns'], SPAWNS)},")
         out.append(f"        {rows(r['vehicles'], VEHICLES, True, True)},")
         out.append(f"        {rows(r['drive'], DRIVE)},")
+        pick, pick_name = PICKS[label]
+        out.append(f'        "{pick_name}", {pick},')
         out.append("    },")
     out += ["};", "#define FF_BSP_ARENA_COUNT (sizeof(ff_bsp_arenas) / sizeof(ff_bsp_arenas[0]))", "", "#endif", ""]
     return "\n".join(out)

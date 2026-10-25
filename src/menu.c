@@ -654,15 +654,19 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 const int step = (movement & INPUT_RIGHT) ? 1 : MENU_FF_SIDES - 1;
                 for (int k = 1; k < MENU_FF_SIDES; k++) {
                     const int side = (m->ff_side + step * k) % MENU_FF_SIDES;
-                    if (m->ff_sides >> side & 1u) { m->ff_side = side; return MENU_MOVE; }
+                    if (m->ff_sides >> side & 1u) { m->ff_side = side; menu_ff_arena_fit(m); return MENU_MOVE; }
                 }
             }
             return MENU_SILENT;
         }
-        if (m->ff_row == 1) {   /* ARENA: both discs offer both arenas (an arena needs no map of its own) */
+        if (m->ff_row == 1) {   /* ARENA: the flat PURGATORY and TERMINUS on every host, and the side's host's real-level arenas (menu_ff_arena_mask) */
             if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
-                m->ff_arena = (m->ff_arena + ((movement & INPUT_RIGHT) ? 1 : MENU_FF_ARENAS - 1)) % MENU_FF_ARENAS;
-                return MENU_MOVE;
+                const unsigned mask = menu_ff_arena_mask(m);
+                const int step = (movement & INPUT_RIGHT) ? 1 : MENU_FF_ARENAS - 1;
+                for (int k = 1; k <= MENU_FF_ARENAS; k++) {
+                    const int a = (m->ff_arena + step * k) % MENU_FF_ARENAS;
+                    if (mask >> a & 1u) { m->ff_arena = a; return MENU_MOVE; }
+                }
             }
             return MENU_SILENT;
         }
@@ -743,6 +747,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             m->page = PAGE_FIREFIGHT;
             m->ff_row = 0;
             for (int k = 0; k < MENU_FF_SIDES && !(m->ff_sides >> m->ff_side & 1u); k++) m->ff_side = (m->ff_side + 1) % MENU_FF_SIDES;   /* the first side this disc can host */
+            menu_ff_arena_fit(m);   /* an arena this side's host offers */
             return MENU_ACCEPT;
         }
         if (DISCOGRAPHY_MODE && id == MAIN_DISCOGRAPHY) {   /* DISCOGRAPHY (DEPARTURE, not OpenCE): the music player; menu level only, and not over a campaign in progress (as the other extras) */

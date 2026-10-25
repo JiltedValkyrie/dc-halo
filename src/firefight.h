@@ -62,7 +62,13 @@ typedef struct {
     float spawns[FFAR_SPAWNS][3];
     float vehicles[FFAR_VEHICLES][4];    /* x y z yaw (towards the centre) */
     float drive[FFAR_DRIVE][3];
+    const char *name;                    /* the ARENA row's name (LANDFALL, HIGH GROUND, ICEFALL, WHITEOUT) */
+    uint8_t pick;                        /* its index in the ARENA row (FF_PICKS) */
 } ff_bsp_arena_t;
+/* The ARENA row (menu.h MENU_FF_ARENAS, her 2nd playtest addendum 3 A): the two flat arenas, then the real-level ones; a host offers the flat two and its own BSP arenas. The rules
+ * (barrier, ring, spawn circle, MAYHEM, music) of a BSP arena are its base arena's (ff_bsp_arena_t.arena), its gravity Halo's own (level.c). */
+#define FF_PICKS 6
+static const char *const ff_pick_names[FF_PICKS] = { "PURGATORY", "TERMINUS", "LANDFALL", "HIGH GROUND", "ICEFALL", "WHITEOUT" };
 #define FF_NO_GROUND (-1e30f)
 typedef float (*ff_ground_fn)(float x, float y, float *normal_z);   /* the floor z under (x, y) (and its normal's z), FF_NO_GROUND when there is none */
 

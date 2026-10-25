@@ -76,6 +76,9 @@ int main(int argc, char **argv) {
                 m.ff_table.count = (uint8_t)(variant == 0 ? 0 : variant == 1 ? 1 : 10);
                 for (int q = 0; q < 10; q++) { m.ff_table.e[q].score = 999999u - (unsigned)q; m.ff_table.e[q].wave = 255; m.ff_table.e[q].won = 1; m.ff_table.e[q].endless = 1; m.ff_table.e[q].side = (uint8_t)((q & 1) | (q & 2) << 3); m.ff_table.e[q].seconds = 65535; m.ff_table.e[q].kills = 65535; m.ff_table.e[q].shots[q % 8] = 9; }
                 m.ff_row = row % MENU_FF_ROWS; m.ff_table.flags = (uint8_t)(variant >> 1 & 1); m.ff_arena = variant & 1; m.ff_side = variant & 1; m.ff_sides = (unsigned)(variant & 3);   /* FIREFIGHT's page: both rows, both sides, the discs that host one, both or none */
+                m.ff_arenas[0] = 0x33u; m.ff_arenas[1] = 0x0Fu;   /* the ARENA card with four chips: c40's ICEFALL, WHITEOUT; b30's LANDFALL, HIGH GROUND (the longest name) */
+                if (variant & 2) m.ff_arena = (variant & 1) ? 3 : 5;
+                for (int q = 0; q < 10; q++) m.ff_table.e[q].side = (uint8_t)((m.ff_table.e[q].side & 15u) | (unsigned)(q % MENU_FF_ARENAS) << 4);   /* every arena's name in a HIGH SCORES note */
                 m.ff_codex_row = row; m.ff_codex_scroll = variant * 7;   /* the CODEX: every bot, scrolled to the top and down the profile */
                 m.dg_view = variant % 3; m.dg_row = row; m.dg_album = row & 1; m.dg_button = row % DG_BUTTONS;   /* DISCOGRAPHY: the list, an album, the player on every track */
                 memset(m.dg_present, 1, sizeof(m.dg_present));

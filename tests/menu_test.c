@@ -158,6 +158,24 @@ int main(void) {
         assert(m.ff_arena == 0);   /* wraps */
         tap(&m, INPUT_LEFT);
         assert(m.ff_arena == 1);
+        m.ff_arenas[1] = 0x0Fu;   /* the side's host (b30) offers the flat two and LANDFALL, HIGH GROUND (69, addendum 3 A) */
+        tap(&m, INPUT_RIGHT);
+        assert(m.ff_arena == 2);   /* LANDFALL */
+        tap(&m, INPUT_RIGHT);
+        assert(m.ff_arena == 3);   /* HIGH GROUND */
+        tap(&m, INPUT_RIGHT);
+        assert(m.ff_arena == 0);   /* wraps past the c40 arenas this host has not */
+        tap(&m, INPUT_LEFT);
+        assert(m.ff_arena == 3);
+        m.ff_arenas[1] = 0x33u;   /* a c40 host: the flat two, ICEFALL, WHITEOUT */
+        menu_ff_arena_fit(&m);
+        assert(m.ff_arena == 0);   /* HIGH GROUND is not there: back to PURGATORY */
+        tap(&m, INPUT_LEFT);
+        assert(m.ff_arena == 5);   /* WHITEOUT */
+        m.ff_arenas[1] = 0u;   /* unknown: the flat two, as before */
+        menu_ff_arena_fit(&m);
+        tap(&m, INPUT_RIGHT);
+        assert(m.ff_arena == 1);
         assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.launch_level == 0);
         tap(&m, INPUT_DOWN);
         m.dirty = 0;   /* earlier steps changed settings; the row must not */

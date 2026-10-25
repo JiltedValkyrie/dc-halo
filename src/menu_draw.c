@@ -315,7 +315,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_DEFAULTS:
             *label = "RESTORE DEFAULTS"; *note = "Balanced quality, all video options."; break;
         case VROW_DRAW_DISTANCE:
-            *label = "DRAW DISTANCE"; *note = "Far clip. Shorter: fewer world triangles; fog hides the edge.";
+            *label = "DRAW DISTANCE"; *note = "Far clip. Shorter: fewer world triangles; fog hides the edge. FIREFIGHT: 30%.";
             snprintf(value, cap, "< %d%% >", (int)(video_draw_scale[v->draw_distance] * 100.0f + 0.5f)); break;
         case VROW_DETAIL_DISTANCE:
             *label = "DETAIL DISTANCE"; *note = "Fine grain textures on near walls, wu.";
@@ -328,7 +328,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             else { snprintf(value, cap, "< %d >", (int)video_bump_distance[v->bump_distance]); }
             break;
         case VROW_OBJECT_DISTANCE:   /* level.c object_reach: props, vehicles and allied / neutral bipeds fade out here; enemies keep their own rule */
-            *label = "OBJECT DISTANCE"; *note = "Props, vehicles, allies drawn to here, wu.";
+            *label = "OBJECT DISTANCE"; *note = "Props, vehicles, allies drawn to here, wu. FIREFIGHT: 40 at least.";
             if (video_object_distance[v->object_distance] <= 0.0f) { snprintf(value, cap, "< FAR >"); }
             else { snprintf(value, cap, "< %d >", (int)video_object_distance[v->object_distance]); }
             break;
@@ -423,6 +423,12 @@ static void page_main(page_t *p, const menu_t *m) {
     footer(p, hints_select, 2, NULL, 0);
 }
 
+/* A HIGH SCORES entry's arena (the high nibble of its side byte, firefight.h FF_PICKS): nothing for PURGATORY (old entries are PURGATORY), ", NAME" for the others. */
+static const char *arena_suffix(unsigned pick) {
+    static const char *const names[MENU_FF_ARENAS] = { "", ", TERMINUS", ", LANDFALL", ", HIGH GROUND", ", ICEFALL", ", WHITEOUT" };
+    return pick < MENU_FF_ARENAS ? names[pick] : "";
+}
+
 /* FIREFIGHT's start page (a Halo: DCE extra, not in the original game): FIGHT picks what the waves are made of, START begins. */
 static void page_firefight(page_t *p, const menu_t *m) {
     static const char *const sides[MENU_FF_SIDES] = { "FLOOD", "COVENANT" };
@@ -432,12 +438,21 @@ static void page_firefight(page_t *p, const menu_t *m) {
     };
     const int side = m->ff_side >= 0 && m->ff_side < MENU_FF_SIDES ? m->ff_side : 0;
     const int ok = (m->ff_sides >> side & 1u) != 0;
-    static const char *const arenas[MENU_FF_ARENAS] = { "PURGATORY", "TERMINUS" };
+    static const char *const arenas[MENU_FF_ARENAS] = { "PURGATORY", "TERMINUS", "LANDFALL", "HIGH GROUND", "ICEFALL", "WHITEOUT" };   /* firefight.h ff_pick_names */
     static const char *const arena_notes[MENU_FF_ARENAS] = {
-        "PURGATORY: a steel floor, the barrier 18 wu out, the host map's music.",
-        "TERMINUS: a darker, tighter ruin, the barrier 14 wu out, half gravity (another small moon), and a wave 10 gone wild."
+        "PURGATORY: a flat floor, the barrier 18 wu out, the host map's sky and music.",
+        "TERMINUS: a darker, tighter flat ruin, the barrier 14 wu out, half gravity (another small moon), and a wave 10 gone wild.",
+        "LANDFALL: the Silent Cartographer's landing beach, under the Forerunner pylons, its stairs and decks. Barrier 22 wu out.",
+        "HIGH GROUND: the Silent Cartographer's plateau, its Forerunner structure and the slopes to the shore. Barrier 22 wu out, a wave 10 gone wild.",
+        "ICEFALL: the snow canyon of Two Betrayals, cliffs for walls, rock terraces. Barrier 22 wu out.",
+        "WHITEOUT: the open snow bowl of Two Betrayals and its Forerunner door. Barrier 22 wu out, a wave 10 gone wild."
     };
     const int arena = m->ff_arena >= 0 && m->ff_arena < MENU_FF_ARENAS ? m->ff_arena : 0;
+    const unsigned arena_mask = menu_ff_arena_mask(m);   /* the card lists only the arenas this side's host offers (4 on a host with real-level arenas) */
+    const char *arena_list[MENU_FF_ARENAS];
+    int arena_count = 0, arena_at = 0;
+    for (int a = 0; a < MENU_FF_ARENAS; a++)
+        if (arena_mask >> a & 1u) { if (a == arena) arena_at = arena_count; arena_list[arena_count++] = arenas[a]; }
     static const char *const rates[2] = { "60", "30" };   /* FRAME RATE, in the order of FFR_FLAG_FPS30 */
     static const char *const rate_notes[2] = {
         "60: this run only, every video option at PERFORMANCE and a frame every refresh, up to 60 fps (crowded waves can drop lower). Your saved settings are not changed.",
@@ -473,9 +488,9 @@ static void page_firefight(page_t *p, const menu_t *m) {
         c.name = "ARENA";
         c.value = arena_value;
         c.adjustable = 1;
-        c.options = arenas;
-        c.option_count = MENU_FF_ARENAS;
-        c.option_current = arena;
+        c.options = arena_list;
+        c.option_count = arena_count;
+        c.option_current = arena_at;
         c.note = arena_notes[arena];
     } else if (m->ff_row == MENU_FF_ROW_FPS) {
         c.name = "FRAME RATE";
@@ -542,7 +557,7 @@ static void page_ff_scores(page_t *p, const menu_t *m) {
         char pl[8];
         ffr_players_text(pl, sizeof(pl), e->humans ? e->humans : 1u, e->bots);
         snprintf(note, sizeof(note), "Wave %u%s, vs %s%s%s, %s. Time %u:%02u. %u kills. Favourite weapon: %s.", (unsigned)e->wave, e->won ? " (all 10 cleared)" : "",
-                 sides[(e->side & 15) < MENU_FF_SIDES ? (e->side & 15) : 0], (e->side >> 4) == 1 ? ", TERMINUS" : "", e->endless ? ", endless" : "", pl, (unsigned)(e->seconds / 60u), (unsigned)(e->seconds % 60u), (unsigned)e->kills,
+                 sides[(e->side & 15) < MENU_FF_SIDES ? (e->side & 15) : 0], arena_suffix(e->side >> 4), e->endless ? ", endless" : "", pl, (unsigned)(e->seconds / 60u), (unsigned)(e->seconds % 60u), (unsigned)e->kills,
                  fav >= 0 ? ffr_weapon_names[fav] : "none");
         c.name = name;
         c.note = note;
