@@ -51,11 +51,29 @@ static inline void ffa_steer(gameplay_actor_t *b, const ffa_bot_plan_t *plan, un
     if (plan->crouch) b->dcrouch |= (uint8_t)(GP_DCROUCH_HELD | GP_DCROUCH_DOWN); else b->dcrouch &= (uint8_t)~(GP_DCROUCH_HELD | GP_DCROUCH_DOWN);
 }
 
+/* The bot that goes to the downed player's body, -1 none (the player is not down, or nobody can). The nearest living bot that is not too hurt with an enemy on it (ffa_pick_reviver); a bot sitting in a vehicle
+ * (GP_AI_SEATED, HOGDRV) counts as unsafe while another living bot is on foot and fit, so the ones on the ground go first and a driver is asked to climb out only when nobody else can (src/firefight_hog.h
+ * reads the same pick: ffh_bot_t.reviver). Pure: ffa_frame and the vehicle seat plan call it with the same arguments and get the same bot. */
+static inline int ffa_reviver(const gameplay_t *g, const ffa_t *a) {
+    if (a->player_state != FFA_DOWNED) return -1;
+    uint8_t unsafe[FFA_BOTS] = { 0, 0, 0 }, seated[FFA_BOTS] = { 0, 0, 0 };
+    int fit_on_foot = 0;
+    for (unsigned i = 0; i < FFA_BOTS; i++) {
+        const ffa_bot_t *b = &a->bot[i];
+        if (b->state != FFA_ALIVE || b->actor < 0 || b->actor >= GP_MAX_ACTORS) continue;
+        unsafe[i] = b->health + b->shield < FFA_BOT_FLEE_HEALTH * 200.0f && ffa_nearest_enemy(g, b->pos) < FFA_BOT_FLEE_WU;
+        seated[i] = (g->actors[b->actor].ai_flags & GP_AI_SEATED) != 0;
+        fit_on_foot |= !unsafe[i] && !seated[i];
+    }
+    if (fit_on_foot)
+        for (unsigned i = 0; i < FFA_BOTS; i++) if (seated[i]) unsafe[i] = 1;
+    return ffa_pick_reviver(a, a->player_v.pos, unsafe);
+}
+
 /* One tick. results[0..3] as ffa_step. player_alive: the human can be a reviver (not downed, not dead); player_crouched: the crouch control is held. */
 static inline void ffa_frame(gameplay_t *g, ffa_t *a, float dt, float clock, int player_crouched, int results[FFA_BOTS + 1]) {
     memcpy(a->player_pos, g->player_pos, sizeof(a->player_pos));
     a->player_crouched = (uint8_t)(player_crouched && a->player_state == FFA_ALIVE);
-    uint8_t unsafe[FFA_BOTS] = { 0, 0, 0 };
     /* the bots' records from their actors */
     for (unsigned i = 0; i < FFA_BOTS; i++) {
         ffa_bot_t *b = &a->bot[i];
@@ -72,12 +90,7 @@ static inline void ffa_frame(gameplay_t *g, ffa_t *a, float dt, float clock, int
     /* the human died this tick */
     if (g->player.dead && a->player_state == FFA_ALIVE) ffa_player_died(a, g->player_pos);
     /* who goes to the player's body, then each living bot's plan */
-    int reviver = -1;
-    if (a->player_state == FFA_DOWNED) {
-        for (unsigned i = 0; i < FFA_BOTS; i++)
-            if (a->bot[i].state == FFA_ALIVE) unsafe[i] = a->bot[i].health + a->bot[i].shield < FFA_BOT_FLEE_HEALTH * 200.0f && ffa_nearest_enemy(g, a->bot[i].pos) < FFA_BOT_FLEE_WU;
-        reviver = ffa_pick_reviver(a, a->player_v.pos, unsafe);
-    }
+    const int reviver = ffa_reviver(g, a);
     const float enemy_near_body = a->player_state == FFA_DOWNED ? ffa_nearest_enemy(g, a->player_v.pos) : 1.0e9f;
     for (unsigned i = 0; i < FFA_BOTS; i++) {
         ffa_bot_t *b = &a->bot[i];

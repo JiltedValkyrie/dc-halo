@@ -153,6 +153,29 @@ int main(void) {
         CHECK(ffa_ghost_step(&ghost, &ghost_a, 0, 1.0f / 30.0f) == FFA_GHOST_NONE && ghost.lost[0] == 0.0f, "an actor back: the clocks start again");
         CHECK(ffa_ghost_step(&ghost, &ghost_a, 7, 1.0f) == FFA_GHOST_NONE, "a bot index out of range is nothing");
     }
+    /* the reviver and the seats (HOGDRV): a bot in a vehicle seat is passed over while another living bot is on foot and fit; the nearest seated one is picked when nobody else can */
+    memset(&r, 0, sizeof(r)); setup(3, origin);
+    const int s1 = add_bot(1, 3, 0);
+    const int s2 = add_bot(2, 15, 0);
+    game.player.dead = 1;
+    ticks(3, &r, 0, NULL);
+    CHECK(ffa_reviver(&game, &allies) == 0, "the nearer bot is the reviver on foot (%d)", ffa_reviver(&game, &allies));
+    game.actors[s1].ai_flags |= GP_AI_SEATED;
+    ticks(1, &r, 0, NULL);
+    CHECK(ffa_reviver(&game, &allies) == 1, "REEF sits in the Warthog: KILN, on foot, goes (%d)", ffa_reviver(&game, &allies));
+    game.actors[s2].ai_flags |= GP_AI_SEATED;
+    ticks(1, &r, 0, NULL);
+    CHECK(ffa_reviver(&game, &allies) == 0, "both seated: the nearest is asked to climb out (%d)", ffa_reviver(&game, &allies));
+    game.actors[s1].ai_flags &= (uint16_t)~GP_AI_SEATED;
+    game.actors[s1].health = 1.0f; game.actors[s1].shield = 0.0f;   /* REEF is on foot but nearly dead with an enemy on him, KILN is seated: the hurt one is still unsafe, so nobody is fit on foot and KILN is picked */
+    const float foe_at[3] = { 4, 0, 0 };
+    const int foe = gameplay_spawn(&game, 9, 1, 1, GP_GRUNT, GP_COVENANT, foe_at, 3.14159265f);
+    game.actors[foe].cooldown = 1.0e9f; game.actors[foe].health = game.actors[foe].max_body = 1.0e6f;
+    ticks(1, &r, 0, NULL);
+    CHECK(ffa_reviver(&game, &allies) == 1, "a hurt bot on foot with an enemy on it does not count as fit (%d)", ffa_reviver(&game, &allies));
+    memset(&r, 0, sizeof(r)); setup(2, origin);
+    add_bot(1, 3, 0);
+    CHECK(ffa_reviver(&game, &allies) == -1, "the player is not down: nobody is picked");
     /* alone: nothing to do, no crash */
     memset(&r, 0, sizeof(r)); setup(1, origin);
     game.player.dead = 1;
