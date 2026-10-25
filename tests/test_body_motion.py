@@ -196,3 +196,95 @@ class FloodWiring(unittest.TestCase):
         self.assertIn("if (part_flags & PART_BODY_SOFT)", function("body_part_vertices"))
         self.assertIn("soft_model_flags(m);", LEVEL)
         self.assertEqual(bw.PART_BODY_SOFT, 0x1000)
+
+
+class FloodGrowth(unittest.TestCase):
+    """F2 (her pick: option 2): the combat forms' growth by the skin's growth colour AND protrusion, per-actor random on top."""
+
+    def test_growth_colour(self):
+        tex = np.zeros((8, 32, 3), np.uint8)
+        for i, rgb in enumerate(((225, 210, 160), (70, 92, 50), (110, 125, 140), (125, 72, 30))):   # cream growth, camo, Elite skin, fibres
+            tex[:, i * 8:(i + 1) * 8] = rgb
+        uv = np.array([[(i * 8 + 4) / 32.0, 0.5] for i in range(4)])
+        c = bw.growth_colour(tex, uv)
+        self.assertGreater(c[0], 0.9)
+        self.assertTrue((c[1:] < 0.05).all(), c)
+
+    def test_bump_is_relative_to_the_body(self):
+        """A lump on a curved body scores; the body's own curvature does not."""
+        import convert_models as conv
+        n = 9
+        xs = np.linspace(-1, 1, n)
+        pos, nrm = [], []
+        for y in xs:
+            for x in xs:
+                z = 0.3 * (1 - x * x)   # a convex bend (a shoulder)
+                pos.append((x, y, z + (0.12 if (x, y) == (0.0, 0.0) else 0.0)))   # and a lump in the middle
+                nrm.append((0, 0, 1))
+        tris = []
+        for j in range(n - 1):
+            for i in range(n - 1):
+                a = j * n + i
+                tris += [a, a + 1, a + n, a + 1, a + n + 1, a + n]
+        p = np.asarray(pos)
+        key, adj, boundary = bw.welded(p, np.array(tris))
+        b = bw.growth_bump(p, np.asarray(nrm, float), key, adj)
+        centre = (n // 2) * n + n // 2
+        self.assertGreater(b[centre], 0.9)
+        interior = [j * n + i for j in range(2, n - 2) for i in range(2, n - 2) if j * n + i != centre and abs(i - n // 2) + abs(j - n // 2) > 2]
+        self.assertLess(float(b[interior].max()), 0.2)
+        self.assertEqual(len(boundary), 4 * (n - 1))   # the open edge ring: the joins never move
+        del conv
+
+    def test_real_masks(self):
+        """The real combat forms (needs the Xbox image): only the torso bones' vertices move; the vertex bytes are unchanged; the anchors carry the roll bit."""
+        import convert_models as conv
+        import halotags as ht
+        if not ht.config().get("HALO_XISO"):
+            self.skipTest("HALO_XISO not set")
+        m = ht.load_map("c20")
+        for path in ("characters\\floodcombat_human\\floodcombat_human", "characters\\floodcombat elite\\floodcombat elite"):
+            tag = next(t for t in m.tags if t.path == path and t.cls in ("mod2", "mode"))
+            names = [nd["name"] for nd in tag.node["nodes"]]
+            torso = {names.index(x) for x in ("bip01 spine", "bip01 spine1", "bip01 l clavicle", "bip01 r clavicle")}
+            on, stats, _ = conv.convert(m, tag)
+            saved = dict(bw.SOFT_MODELS)
+            bw.SOFT_MODELS.clear()
+            try:
+                off, _, _ = conv.convert(m, tag)
+            finally:
+                bw.SOFT_MODELS.update(saved)
+            o = struct.unpack_from("<9I", on, 36)
+            nv, ni = struct.unpack_from("<2I", on, 20)
+            self.assertEqual(on[o[7]:o[7] + 24 * nv], off[o[7]:o[7] + 24 * nv])
+            self.assertEqual(on[o[8]:o[8] + 2 * ni], off[o[8]:o[8] + 2 * ni])
+            nodes, parts = struct.unpack_from("<H", on, 4)[0], struct.unpack_from("<H", on, 16)[0]
+            pads = sorted(p for p in (struct.unpack_from("<h", on, o[0] + 44 * k + 6)[0] for k in range(nodes)) if p)
+            self.assertEqual(pads, [bw.SOFT_RANDOM | 1, bw.SOFT_RANDOM | 2, bw.SOFT_RANDOM | 3])
+            moving = 0
+            for k in range(parts):
+                rec = on[o[6] + 40 * k:o[6] + 40 * k + 40]
+                if not struct.unpack_from("<H", rec, 2)[0] & bw.PART_BODY_SOFT:
+                    continue
+                fv = struct.unpack_from("<I", rec, 4)[0]
+                at = struct.unpack_from("<I", rec, 36)[0]
+                count = struct.unpack_from("<H", on, at)[0]
+                idx = np.frombuffer(on, "<u2", count, at + 2)
+                n0 = [on[o[7] + 24 * (fv + int(i)) + 20] for i in idx]
+                self.assertTrue(set(n0) <= torso, path)   # never the head, arms, legs, antennas or spikes
+                moving += count
+            self.assertGreater(moving, 40)
+            self.assertEqual(stats["soft_groups"]["version"], bw.SOFT_VERSION)
+
+    def test_wiring(self):
+        pick = function("soft_pick_of")
+        self.assertIn("gameplay.actors[pl->actor].id", pick)   # the spawn row: the same roll after a save reload
+        self.assertIn("body_soft_pick(", pick)
+        self.assertNotIn("rand(", pick)
+        self.assertIn("if (!m->soft_random) return 1;", pick)   # the infection form and the carrier always move (F1)
+        self.assertIn("!soft_pick_of(pm, p, placement_order[j].i, &strength)", function("draw_models"))   # rolled off: no slot
+        prep = function("soft_prepare")
+        self.assertIn("* strength", prep)
+        self.assertIn("BODY_SOFT_RANGE", prep)   # the 8 wu cap is unchanged
+        self.assertIn("#define BODY_PLACEMENTS 4", (ROOT / "src/body_motion.h").read_text(encoding="utf-8"))
+        self.assertLess(LEVEL.index("static int soft_pick_of("), LEVEL.index("#if CORTANA_JIGGLE\n#define JIG_POOL 4"))   # used by draw_models even when the kill switch is 0

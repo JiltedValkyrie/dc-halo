@@ -153,5 +153,24 @@ int main(int argc, char **argv) {
         body_weights_t sw=body_weights(sdata,sizeof(sdata),spart,3);
         assert(sw.count==2 && (sw.weight[0]>>6)==2 && (sw.weight[0]&63)==63);
     }
+    /* F2: the per-actor roll is a pure function of the seed (a reloaded save rolls the same), about 70 % on, strength 0.6 .. 1.4 */
+    {
+        unsigned on = 0; float lo = 9, hi = -9;
+        for (uint32_t seed = 0; seed < 20000; seed++) {
+            float s1, s2;
+            const int a = body_soft_pick(seed * 0x9E3779B1u ^ 0x1297u, &s1), b = body_soft_pick(seed * 0x9E3779B1u ^ 0x1297u, &s2);
+            assert(a == b && s1 == s2);
+            on += (unsigned)a;
+            if (s1 < lo) lo = s1;
+            if (s1 > hi) hi = s1;
+        }
+        printf("soft pick on %.1f%% strength %.3f..%.3f\n", on / 200.0f, lo, hi);
+        assert(on > 13600 && on < 14400);
+        assert(lo >= BODY_SOFT_STRENGTH_LO && hi <= BODY_SOFT_STRENGTH_HI && lo < 0.62f && hi > 1.38f);
+        float sa, sb;   /* neighbours differ: a crowd does not move in step */
+        unsigned same = 0;
+        for (uint32_t seed = 0; seed < 100; seed++) { body_soft_pick(seed, &sa); body_soft_pick(seed + 1, &sb); same += sa == sb; }
+        assert(same < 5);
+    }
     puts("body_motion_test: ok");return 0;
 }

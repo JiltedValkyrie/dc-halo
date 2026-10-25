@@ -300,6 +300,22 @@ static inline float body_soft_amount(const body_soft_t *s, unsigned groups) {
     return a;
 }
 
+/* F2 (her rule): a combat form's actor rolls the soft motion on (BODY_SOFT_ON_SHARE of them) or off, and a strength in
+ * BODY_SOFT_STRENGTH_LO .. HI x the tuning, from a per-actor seed (the spawn row, so a reloaded save rolls the same): no
+ * rand(), no state. An integer hash (lowbias32); the low 16 bits pick on / off, the high 16 the strength. */
+#define BODY_SOFT_ON_SHARE 0.7f
+#define BODY_SOFT_STRENGTH_LO 0.6f
+#define BODY_SOFT_STRENGTH_HI 1.4f
+static inline uint32_t body_soft_hash(uint32_t x) {
+    x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16;
+    return x;
+}
+static inline int body_soft_pick(uint32_t seed, float *strength) {
+    const uint32_t h = body_soft_hash(seed);
+    *strength = BODY_SOFT_STRENGTH_LO + (BODY_SOFT_STRENGTH_HI - BODY_SOFT_STRENGTH_LO) * (float)(h >> 16) * (1.0f / 65535.0f);
+    return (float)(h & 0xFFFFu) < BODY_SOFT_ON_SHARE * 65536.0f;
+}
+
 /* Runtime guard in posed head coordinates. Roots/crown have no weights. Reject
  * hair already in the face slab/sphere, and never add a face-facing component. */
 static inline float body_hair_guard(shz_vec3_t head, float side, float offset) {

@@ -3724,6 +3724,7 @@ typedef struct {
     uint8_t cortana;            /* additive hologram keeps its source colour */
     uint8_t soft_groups;        /* Flood soft groups (body_motion.h, lead spec F1): sac groups whose anchor node pad marks them (convert_models / body_weights), 0 none */
     uint8_t soft_node[BODY_SOFT_GROUPS];   /* each group's anchor node */
+    uint8_t soft_random;        /* F2 combat forms: each actor rolls on / off and a strength (body_soft_pick, soft_pick_of) */
     float soft_size;            /* the bind height (hi z - lo z), model units: the soft springs' scale */
     int rain_tex;               /* Cortana's code rain tile: the pak entry of the model's shader flagged MODEL_SHADER_RAIN (no parts), -1 none */
     uint8_t holo;               /* Cortana's chip stand and hologram effects: self-lit additive parts fade and flicker (holo_flicker) */
@@ -4859,12 +4860,18 @@ static int load_model_slot(model_t *m, FILE *pakf, const uint32_t *table, uint32
  * A model without them, or a pad out of range, has none: nothing moves. */
 static void soft_model_flags(model_t *m) {
     m->soft_groups = 0;
+    m->soft_random = 0;
     m->soft_size = m->hi[2] - m->lo[2];
     if (!m->data || !(m->soft_size > 1e-4f)) return;
     for (unsigned k = 0; k < m->nodes && k < ANIM_MAX_NODES; k++) {
         int16_t pad;
         memcpy(&pad, m->data + m->off[0] + 44 * k + 6, 2);
-        if (pad >= 1 && pad <= BODY_SOFT_GROUPS) { m->soft_node[pad - 1] = (uint8_t)k; if (pad > m->soft_groups) m->soft_groups = (uint8_t)pad; }
+        const int g = pad & 0x0F;   /* group + 1; bit 4 (body_weights.SOFT_RANDOM): the actors roll */
+        if (pad > 0 && pad <= (0x10 | BODY_SOFT_GROUPS) && g >= 1 && g <= BODY_SOFT_GROUPS) {
+            m->soft_node[g - 1] = (uint8_t)k;
+            if (g > m->soft_groups) m->soft_groups = (uint8_t)g;
+            if (pad & 0x10) m->soft_random = 1;
+        }
     }
 }
 
@@ -7739,6 +7746,15 @@ static void placement_matrix(const placement_t *pl, anim_mat_t *place) {
  * the node's skin), so the camera, orbiting or cutting, never moves it. The clock is texanim_ms, the frame time without the pause menu: paused, no time
  * passes and the spring stays where it is. Called by draw_models (and the gallery) before build_ctx; leaves jig_pending set when the placement's
  * vertices have to move. `skin` NULL (bind pose): placement movement still drives it. */
+/* F2: does this placement's actor move its soft growth, and how strongly. A combat form (m->soft_random) rolls from its
+ * spawn row (the campaign's, the same after a save reload) or, for a placement that is no actor (a cutscene row), its
+ * placement index; the model tag is mixed in so a human and an Elite on the same row differ. Other soft models: always, 1. */
+static int soft_pick_of(const model_t *m, const placement_t *pl, uint32_t placement, float *strength) {
+    *strength = 1.0f;
+    if (!m->soft_random) return 1;
+    const uint32_t row = pl->actor >= 0 && pl->actor < GP_MAX_ACTORS ? gameplay.actors[pl->actor].id : 0x10000u + placement;
+    return body_soft_pick(row * 0x9E3779B1u ^ m->tag, strength);
+}
 #if CORTANA_JIGGLE
 #define JIG_POOL 4
 #define JIG_REST 0.00005f   /* model units (about 0.1 px in the viewer): under this the springs count as settled and the vertex pass is not taken */
@@ -7802,7 +7818,8 @@ static void body_prepare(jig_state_t *chest, const model_t *m, const placement_t
  * origin in world space (no pose: the placement origin, so its own motion still drives it); the offset moves along world up, carried into model
  * space (R^T up), faded with the slot's handover and over the last wu of the range. */
 static void soft_prepare(const model_t *m, const placement_t *pl, int index, const anim_mat_t *skin, float dist2) {
-    if (dist2 >= BODY_SOFT_RANGE * BODY_SOFT_RANGE || pl->corpse) return;
+    float strength = 1.0f;
+    if (dist2 >= BODY_SOFT_RANGE * BODY_SOFT_RANGE || pl->corpse || !soft_pick_of(m, pl, (uint32_t)index, &strength)) return;
     jig_state_t *st = jig_state_of(index);
     if (!st) return;
     jig_slot_t *slot = NULL;
@@ -7820,8 +7837,8 @@ static void soft_prepare(const model_t *m, const placement_t *pl, int index, con
     const float fade = jig_budget.slot[slot_id].mix * shz_smoothstepf(BODY_SOFT_RANGE - shz_sqrtf(dist2),0.0f,1.0f);
     const shz_vec3_t up = shz_vec3_init(pl->r[6], pl->r[7], pl->r[8]);   /* R^T (0, 0, 1): world up in model space */
     for (unsigned g = 0; g < BODY_SOFT_GROUPS; g++)
-        body_soft_ms[g] = shz_vec3_scale(up, g < groups ? body_soft_offset(&slot->soft, g) * m->soft_size * fade : 0.0f);
-    body_soft_pad = BODY_SOFT_CAP * m->soft_size;
+        body_soft_ms[g] = shz_vec3_scale(up, g < groups ? body_soft_offset(&slot->soft, g) * m->soft_size * fade * strength : 0.0f);
+    body_soft_pad = BODY_SOFT_CAP * m->soft_size * strength;
     body_soft_pending = fade > 0.0f && body_soft_amount(&slot->soft, groups) > BODY_SOFT_REST;
 }
 static void jig_prepare(const model_t *m, const placement_t *pl, int index, const anim_mat_t *skin, float dist2) {
@@ -9684,7 +9701,9 @@ static void draw_models(int translucent) {
         for (unsigned j = 0; j < n && soft_cand_n < BODY_PLACEMENTS; j++) {
             const placement_t *p = &placements[placement_order[j].i];
             const model_t *pm = &models[p->model];
-            if (!pm->soft_groups || pm->cortana || p->corpse || placement_order[j].d >= BODY_SOFT_RANGE*BODY_SOFT_RANGE) continue;
+            float strength;
+            if (!pm->soft_groups || pm->cortana || p->corpse || placement_order[j].d >= BODY_SOFT_RANGE*BODY_SOFT_RANGE ||
+                !soft_pick_of(pm, p, placement_order[j].i, &strength)) continue;   /* F2: a combat form that rolled off takes no slot */
             soft_cand[soft_cand_n].key = (int)placement_order[j].i + 1;
             soft_cand[soft_cand_n++].d = placement_order[j].d;
         }
