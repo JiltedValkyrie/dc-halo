@@ -1065,8 +1065,8 @@ The count is rounded at random (floor(c x k + random)) so the average holds. 24 
   for the rest of their life); no wind; no screen-size fade; no death effect (`particles.c particle_die :453-460`: `water burst small`
   would spawn `blood collision elite large`, a second burst) and no collision effect.
 - Effect parts (sound, light, decal blocks of an effect event) are not exported (the exporter reports any it meets).
-- The vehicle foot's sounds (`material_effect_new :131` for vehicles): `water_tires` now plays on b30a and c10 exterior a / b (docs/AUDIO.md "Vehicle
-  foot sounds"); `dirt_skid`, `water_driving` and `vehicle_impact` are not loaded.
+- The vehicle foot's sounds (`material_effect_new :131` for vehicles): `water_tires` plays on b30a and c10 exterior a / b, `dirt_skid` on c10 exterior a / b (docs/AUDIO.md "Vehicle
+  foot sounds"); `water_driving` (snow, ice) and `vehicle_impact` are not loaded.
 - Random numbers: a module xorshift and a uniform sphere direction instead of OpenCE's seeds and geosphere table.
 
 ## Tests and boot checks

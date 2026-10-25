@@ -17,7 +17,11 @@ enum { FOOT_WALK, FOOT_RUN, FOOT_SLIDE, FOOT_SHUFFLE, FOOT_JUMP, FOOT_LAND, FOOT
 #define FOOT_MATERIALS 32            /* OpenCE global material types */
 #define FOOT_NO_SND 0xFFFFu
 #define FOOT_BLOCK "footsteps"       /* the sound block of the sfx index */
-#define FOOT_VEHICLE_BLOCK "vehfoot" /* the vehicle foot's sounds (the BSPs whose floors have a material with one) */
+#define FOOT_VEHICLE_BLOCK "vehfoot" /* the vehicle foot's water sound (the BSPs whose floors have water) */
+#define FOOT_VEHICLE_DIRT_BLOCK "vehdirt" /* dirt_skid, the dirt and sand rows (the BSPs whose floors have dirt or sand) */
+#define FOOT_MATERIAL_WATER 28
+#define FOOT_MATERIAL_DIRT 0
+#define FOOT_MATERIAL_SAND 1
 #define FOOT_ACTOR_SLOTS 32          /* >= GP_MAX_ACTORS */
 #define FOOT_MAX_TICKS 4             /* 30 Hz ticks replayed per call */
 

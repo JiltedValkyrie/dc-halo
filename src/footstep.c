@@ -26,7 +26,7 @@ typedef struct {
     uint8_t *buf;
     unsigned foot_count, bipd_count, snd_count;
     int player_foot, vehicle_foot;   /* vehicle_foot: -1 none */
-    int vehicle_ready;               /* the "vehfoot" block is resident (footstep_preload) */
+    int vehicle_ready;               /* bit 0: the "vehfoot" block is resident, bit 1: "vehdirt" (footstep_preload) */
     float landing[5];             /* minimum soft / hard / maximum hard landing velocity (wu/s), soft / hard landing time (s) */
     uint8_t clips[16][4];         /* frames, loop frame, left foot, right foot */
     const uint8_t *feet, *bipds, *snds;
@@ -123,7 +123,9 @@ int footstep_preload(void) {
     /* the vehicle foot's sounds: its own block, only in the BSPs whose floors use its materials. A block that does not fit leaves the
      * vehicle sounds off and never costs the footsteps their sound (the caller's -1 is about the biped block). */
     index = sfx_block_find(FOOT_VEHICLE_BLOCK, &b);
-    if (T.vehicle_foot >= 0 && index >= 0 && sfx_block_in_area((uint32_t)index)) T.vehicle_ready = sfx_preload_block(b.first, b.count) > 0;
+    if (T.vehicle_foot >= 0 && index >= 0 && sfx_block_in_area((uint32_t)index) && sfx_preload_block(b.first, b.count) > 0) T.vehicle_ready |= 1;
+    index = sfx_block_find(FOOT_VEHICLE_DIRT_BLOCK, &b);
+    if (T.vehicle_foot >= 0 && index >= 0 && sfx_block_in_area((uint32_t)index) && sfx_preload_block(b.first, b.count) > 0) T.vehicle_ready |= 2;
     return result;
 }
 
@@ -263,6 +265,9 @@ void footstep_vehicle(int event, unsigned material, float scale, const float pos
     stats.vehicle_events++;
     int row = event - FOOT_VEHICLE_FIRST_EVENT;
     if (row < 0 || row > 1 || material >= FOOT_MATERIALS) { stats.vehicle_silent++; return; }
+    /* each block is its own BSP set: a sound whose block is not resident here must not be played */
+    const int need = material == FOOT_MATERIAL_WATER ? 1 : (material == FOOT_MATERIAL_DIRT || material == FOOT_MATERIAL_SAND) ? 2 : 0;
+    if (!(T.vehicle_ready & need)) { stats.vehicle_silent++; return; }
     uint16_t snd = foot_snd((unsigned)T.vehicle_foot, (unsigned)row, material);
     if (snd == FOOT_NO_SND) { stats.vehicle_silent++; return; }
     const uint8_t *r = T.snds + snd * SND_BYTES;
