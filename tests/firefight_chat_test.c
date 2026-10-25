@@ -80,6 +80,23 @@ int main(int argc, char **argv) {
     CHECK(intent_of("this") == FFI_UNKNOWN && intent_of("history") == FFI_UNKNOWN);   /* "hi" inside a word is not a hello */
     CHECK(mask_of("get close") == 7u && mask_of("reef get close") == 1u && mask_of("kiln, red: cover me") == 2u && mask_of("quill help") == 4u && mask_of("reef and kiln attack") == 3u);
     CHECK(mask_of("everyone get close") == 7u && mask_of("reef everyone hold") == 7u);
+    {   /* each bot answers to its callsign, armour colour, first name and surname (the bible's), alone; the old QUILL name no longer matches; leading / trailing comma or colon */
+        static const char *const names[3][4] = { { "reef", "blue", "tamsin", "ouko" }, { "kiln", "red", "dov", "reznik" }, { "quill", "white", "sorrel", "aldana" } };
+        for (int b = 0; b < 3; b++)
+            for (int n = 0; n < 4; n++) {
+                char line[64];
+                snprintf(line, sizeof(line), "%s get close", names[b][n]);
+                CHECK(mask_of(line) == 1u << b);
+                snprintf(line, sizeof(line), "%s, get close", names[b][n]);
+                CHECK(mask_of(line) == 1u << b);
+                snprintf(line, sizeof(line), "get close %s:", names[b][n]);
+                CHECK(mask_of(line) == 1u << b);
+                snprintf(line, sizeof(line), "%s: Cover me!", names[b][n]);
+                CHECK(mask_of(line) == 1u << b);
+            }
+        CHECK(mask_of("Reef, get close") == 1u && mask_of("quill: cover me") == 4u && mask_of("Sorrel get close") == 4u && mask_of("Dov Reznik hold") == 2u && mask_of("Tamsin Ouko push") == 1u);
+        CHECK(mask_of("everyone cover me") == 7u && mask_of("soren get close") == 7u);   /* no bot is named soren any more */
+    }
 
     /* ---- orders and answers ---- */
     ffc_init(&c, 1234, 3);
