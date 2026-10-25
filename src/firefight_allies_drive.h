@@ -137,6 +137,10 @@ static inline void ffa_frame(gameplay_t *g, ffa_t *a, float dt, float clock, int
     /* who goes to the player's body, then each living bot's plan */
     const int reviver = ffa_reviver(g, a);
     const float enemy_near_body = a->player_state == FFA_DOWNED ? ffa_nearest_enemy(g, a->player_v.pos) : 1.0e9f;
+    float enemy_near_bots[FFA_BOTS];   /* O3 MEDIC: only scanned when a medic is in the squad and a bot is down */
+    int medic = 0;
+    for (unsigned i = 0; i < FFA_BOTS; i++) medic |= a->bot[i].state == FFA_ALIVE && ffs_has(&a->skill[i], FFS_F_REVIVE_BOTS);
+    for (unsigned i = 0; i < FFA_BOTS; i++) enemy_near_bots[i] = medic && a->bot[i].state == FFA_DOWNED ? ffa_nearest_enemy(g, a->bot_v[i].pos) : 1.0e9f;
     for (unsigned i = 0; i < FFA_BOTS; i++) {
         ffa_bot_t *b = &a->bot[i];
         if (b->state != FFA_ALIVE || b->actor < 0) continue;
@@ -156,6 +160,7 @@ static inline void ffa_frame(gameplay_t *g, ffa_t *a, float dt, float clock, int
         view.enemy_distance = ffa_nearest_enemy_pos(g, b->pos, view.enemy_pos);
         view.enemy_near_body = enemy_near_body;
         view.clock = clock;
+        memcpy(view.enemy_near_bots, enemy_near_bots, sizeof(view.enemy_near_bots));
         ffa_bot_plan_t plan;
         ffa_bot_decide(a, i + 1, &view, reviver, &plan);
         ffa_bot_pickup(g, a, i + 1, act, &view, &plan);   /* before the tactics: a pack in the middle of a fight turns the plan into PICKUP, which the tactics then leave alone */

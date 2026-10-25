@@ -15,7 +15,7 @@ static ffh_in_t hog(int player_role) {
     in.usable = 1;
     return in;
 }
-static ffh_bot_t bot(int pref, float dist) { ffh_bot_t b = { 1, -1, (uint8_t)pref, FFB_DRIVE_NONE, 0, dist }; return b; }
+static ffh_bot_t bot(int pref, float dist) { ffh_bot_t b = { 1, -1, (uint8_t)pref, FFB_DRIVE_NONE, 0, dist, 0, 0 }; return b; }
 
 int main(void) {
     ffh_out_t o;
@@ -100,6 +100,20 @@ int main(void) {
     in.taken[FFH_ROLE_GUNNER] = 1;
     ffh_assign(&in, f, &o);
     CHECK(o.bot[0].role == -1 && o.bot[1].role == FFH_ROLE_DRIVER && o.bot[2].role == -1, "REEF 40 wu away does not board; a marine on the gun: QUILL stays out");
+
+    /* OUTPOST O3: drive_skill breaks a tie of the driving rank (the higher drives, before the nearer); a GUNNER (turret_first) takes the gun before a REFUSES bot */
+    ffh_bot_t g[FFA_BOTS] = { bot(FFB_PREF_LOVES, 3), bot(FFB_PREF_LOVES, 9), bot(FFB_PREF_IF_NOBODY, 4) };
+    g[1].drive_skill = 3;
+    in = hog(FFH_ROLE_PASSENGER);
+    ffh_assign(&in, g, &o);
+    CHECK(o.bot[1].role == FFH_ROLE_DRIVER && o.bot[2].role == FFH_ROLE_GUNNER && o.bot[0].role == -1, "two lovers: the DRIVER (skill 3) drives though farther; the nearer gets no seat");
+    ffh_bot_t h[FFA_BOTS] = { bot(FFB_PREF_LOVES, 8), bot(FFB_PREF_IF_NOBODY, 9), bot(FFB_PREF_REFUSES, 6) };
+    h[1].turret_first = 1;
+    ffh_assign(&in, h, &o);
+    CHECK(o.bot[1].role == FFH_ROLE_GUNNER && o.bot[2].role == -1, "KILN the GUNNER takes the gun before QUILL (refuses)");
+    h[1].turret_first = 0;
+    ffh_assign(&in, h, &o);
+    CHECK(o.bot[2].role == FFH_ROLE_GUNNER, "without the skill: QUILL guns, as before");
 
     printf("firefight_hog_test: %d checks, %d failures\n", checks, failures);
     if (!failures) printf("firefight_hog_test: ok\n");

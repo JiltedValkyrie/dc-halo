@@ -11,6 +11,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "firefight_revive.h"
 #include "firefight_players.h"   /* PLAYERS: ffa_bots_for, the HALOFIRE flag helpers (portable, no SH4ZAM) */
+#include "firefight_allies_skills.h"   /* OUTPOST O3: ffa_t.skill, all zero = today's bot */
 
 /* the orders (src/firefight_chat_data.h defines the real ones; this is the same layout for a build without that header) */
 #if defined(__has_include)
@@ -97,6 +98,8 @@ typedef struct {
     void *env_user;
     ffa_event_fn event;
     void *user;
+    ffs_bot_t skill[FFA_BOTS];       /* OUTPOST O3: each slot's skill numbers (ffs_resolve after ffa_init); zero = today's */
+    float player_revive_time;        /* OUTPOST O9: the player's revive time factor (MED BAY), 0 = 1 */
 } ffa_t;
 
 static inline const char *ffa_name(int slot) { static const char *const n[4] = { "YOU", "REEF", "KILN", "QUILL" }; return slot >= 0 && slot <= 3 ? n[slot] : "?"; }
@@ -156,7 +159,8 @@ static inline int ffa_pick_reviver(const ffa_t *a, const float body[3], const ui
     float bd = 1.0e30f;
     for (int i = 0; i < FFA_BOTS; i++) {
         if (a->bot[i].state != FFA_ALIVE || a->bot[i].actor < 0 || (unsafe && unsafe[i])) continue;   /* an actor-less bot cannot walk */
-        const float d = shz_vec2_distance_sqr(shz_vec2_init(a->bot[i].pos[0], a->bot[i].pos[1]), shz_vec2_init(body[0], body[1]));
+        float d = shz_vec2_distance_sqr(shz_vec2_init(a->bot[i].pos[0], a->bot[i].pos[1]), shz_vec2_init(body[0], body[1]));
+        if (ffs_has(&a->skill[i], FFS_F_REVIVE_BOTS)) d *= 0.25f;   /* O3: a MEDIC heads for the downed first (it counts as half as far) */
         if (d < bd) { bd = d; best = i; }
     }
     return best;
@@ -178,7 +182,8 @@ static inline void ffa_step(ffa_t *a, float dt, int results[FFA_BOTS + 1]) {
             a->reviving[body] = (uint8_t)who;   /* before the event: the callback reads it (who is reviving: 0 the player, 1..3 a bot) */
             if (reviver && v->progress <= 0.0f) ffa_event(a, FFA_E_REVIVING, body == 0 ? 0 : (int)body, 0.0f);
         }
-        const int ev = ffv_step(v, dt, reviver, crouched);
+        const float time = who == 0 ? ffs_or(a->player_revive_time, 1.0f) : who >= 1 && who <= FFA_BOTS ? ffs_revive_time(&a->skill[who - 1]) : 1.0f;   /* O3 / O9: MEDIC, MED BAY, affinity T4 */
+        const int ev = ffv_step_rate(v, dt, reviver, crouched, 1.0f / time);
         if (!downed) continue;
         if (ev == FFV_EV_REVIVED) {
             results[body] = ev;
@@ -205,6 +210,7 @@ typedef struct {
     float enemy_near_body;          /* the nearest living enemy to the downed body, 1e9 none */
     float enemy_pos[3];             /* where that enemy is (xy) */
     float clock;                    /* the director clock, seconds (revive_first_until is on it) */
+    float enemy_near_bots[FFA_BOTS];/* O3 MEDIC: the nearest living enemy to each downed bot's body, 1e9 none (read only for a bot with FFS_F_REVIVE_BOTS) */
 } ffa_bot_view_t;
 typedef struct {
     int want;                       /* FFA_WANT_* */
@@ -233,6 +239,21 @@ static inline void ffa_bot_decide(const ffa_t *a, unsigned slot, const ffa_bot_v
         if ((in->enemy_near_body >= FFA_REVIVE_SAFE_WU || forced || downed_for >= FFA_REVIVE_FALLBACK_S) && !hurt) {
             memcpy(out->goal, a->player_v.pos, sizeof(out->goal));
             out->want = shz_vec2_distance_sqr(shz_vec2_init(in->pos[0], in->pos[1]), shz_vec2_init(a->player_v.pos[0], a->player_v.pos[1])) <= FFV_RADIUS * FFV_RADIUS * 0.64f ? FFA_WANT_REVIVE : FFA_WANT_GO_REVIVE;   /* inside 0.8 of the radius: stop and crouch */
+            out->crouch = out->want == FFA_WANT_REVIVE;
+        }
+    }
+    /* O3 MEDIC: a downed bot's body too (the nearest, safe, not its own), when the bot is free (following, not the player's reviver) and not hurt with an enemy on it */
+    if (out->want == FFA_WANT_FOLLOW && ffs_has(&a->skill[slot - 1], FFS_F_REVIVE_BOTS) && !(in->health_fraction < FFA_BOT_FLEE_HEALTH && in->enemy_distance < FFA_BOT_FLEE_WU)) {
+        int best = -1;
+        float bd = 1.0e30f;
+        for (unsigned j = 0; j < FFA_BOTS; j++) {
+            if (j + 1 == slot || a->bot[j].state != FFA_DOWNED || in->enemy_near_bots[j] < FFA_REVIVE_SAFE_WU) continue;
+            const float d = shz_vec2_distance_sqr(shz_vec2_init(in->pos[0], in->pos[1]), shz_vec2_init(a->bot_v[j].pos[0], a->bot_v[j].pos[1]));
+            if (d < bd) { bd = d; best = (int)j; }
+        }
+        if (best >= 0) {
+            memcpy(out->goal, a->bot_v[best].pos, sizeof(out->goal));
+            out->want = bd <= FFV_RADIUS * FFV_RADIUS * 0.64f ? FFA_WANT_REVIVE : FFA_WANT_GO_REVIVE;
             out->crouch = out->want == FFA_WANT_REVIVE;
         }
     }
@@ -281,7 +302,10 @@ static inline void ffa_bot_tactics(const ffa_t *a, unsigned slot, const ffa_bot_
     const int engaged = in->enemy_distance <= FFA_ENGAGE_WU;
     if (out->want != FFA_WANT_FOLLOW || o->stance == FFB_STANCE_HOLD || !engaged) { t->retreat = 0; t->timer = 0.0f; t->phase = 0; t->peek_ok = t->cover_ok = 0; return; }
     const shz_vec2_t P = shz_vec2_init(a->player_pos[0], a->player_pos[1]), B = shz_vec2_init(in->pos[0], in->pos[1]), E = shz_vec2_init(in->enemy_pos[0], in->enemy_pos[1]);
-    const float leash = out->follow_wu + (o->stance == FFB_STANCE_PUSH ? 30.0f : o->stance == FFB_STANCE_COVER ? 4.0f : FFA_LEASH_EXTRA_WU);
+    const ffs_bot_t *sk = &a->skill[slot - 1];   /* O3: the skill's ranges (zero: the constants) */
+    const float fight_wu = ffs_fight_wu(sk, FFA_FIGHT_WU), close_wu = ffs_too_close_wu(sk, FFA_TOO_CLOSE_WU), strafe_wu = ffs_strafe_wu(sk, FFA_STRAFE_WU);
+    const int flank = ffs_has(sk, FFS_F_FLANK);
+    const float leash = out->follow_wu + (o->stance == FFB_STANCE_PUSH ? 30.0f : o->stance == FFB_STANCE_COVER ? 4.0f : ffs_leash_extra_wu(sk, FFA_LEASH_EXTRA_WU));
     if (t->retreat) { if (in->fit >= FFA_RETREAT_RESUME) t->retreat = 0; }
     else if (in->fit < FFA_RETREAT_HEALTH && in->enemy_distance < FFA_RETREAT_WU) {
         t->retreat = 1;
@@ -297,10 +321,10 @@ static inline void ffa_bot_tactics(const ffa_t *a, unsigned slot, const ffa_bot_
     const float d = shz_vec2_distance(B, E);
     const shz_vec2_t away = shz_vec2_normalize_safe(shz_vec2_sub(B, E));
     const int cycling = o->stance == FFB_STANCE_COVER && a->los && t->peek_ok;   /* a hide spot is up to 5 wu off the fight position: the range test has that much more slack */
-    if (d > FFA_FIGHT_WU + (cycling ? 11.0f : 5.0f) || d < FFA_TOO_CLOSE_WU || t->phase == FFA_PH_ADVANCE) {   /* to the fight range: from far, or backing off from too near; keeps going until it is there */
-        shz_vec2_t g = shz_vec2_add(E, shz_vec2_scale(away, FFA_FIGHT_WU));
+    if (d > fight_wu + (cycling ? 11.0f : 5.0f) || d < close_wu || t->phase == FFA_PH_ADVANCE) {   /* to the fight range: from far, or backing off from too near; keeps going until it is there */
+        shz_vec2_t g = shz_vec2_add(E, shz_vec2_scale(away, fight_wu));
         if (shz_vec2_distance(g, P) > leash) g = shz_vec2_add(P, shz_vec2_scale(shz_vec2_normalize_safe(shz_vec2_sub(g, P)), leash));   /* never past the leash */
-        if (t->phase == FFA_PH_ADVANCE && ((d <= FFA_FIGHT_WU + 1.5f && d >= FFA_TOO_CLOSE_WU + 1.0f) || shz_vec2_distance_sqr(B, g) < 0.6f * 0.6f)) { t->phase = FFA_PH_STAND; t->timer = 0.0f; t->peek_ok = 0; }   /* there (or at the leash) */
+        if (t->phase == FFA_PH_ADVANCE && ((d <= fight_wu + 1.5f && d >= close_wu + 1.0f) || shz_vec2_distance_sqr(B, g) < 0.6f * 0.6f)) { t->phase = FFA_PH_STAND; t->timer = 0.0f; t->peek_ok = 0; }   /* there (or at the leash) */
         else {
             out->goal[0] = g.x; out->goal[1] = g.y;
             out->want = FFA_WANT_ADVANCE;
@@ -328,12 +352,12 @@ static inline void ffa_bot_tactics(const ffa_t *a, unsigned slot, const ffa_bot_
     if (t->timer <= 0.0f || (t->phase == FFA_PH_STRAFE && shz_vec2_distance_sqr(B, shz_vec2_init(t->goal[0], t->goal[1])) < 0.5f * 0.5f)) {   /* the next position: sidestep one way (until it gets there), then a crouched stand, then the other way */
         t->count++;
         t->timer = FFA_REPOS_MIN_S + (FFA_REPOS_MAX_S - FFA_REPOS_MIN_S) * ffa_hash01(slot, t->count);
-        t->phase = o->stance == FFB_STANCE_COVER ? FFA_PH_STAND : (uint8_t)(t->phase == FFA_PH_STRAFE ? FFA_PH_STAND : FFA_PH_STRAFE);
+        t->phase = o->stance == FFB_STANCE_COVER ? FFA_PH_STAND : (uint8_t)(t->phase == FFA_PH_STRAFE && !flank ? FFA_PH_STAND : FFA_PH_STRAFE);   /* O3 RUNNER: strafe after strafe, the same way round */
         if (t->phase == FFA_PH_STRAFE) {
             t->timer = FFA_STRAFE_MAX_S;
-            t->side = t->side >= 0 ? -1 : 1;
+            if (!flank || t->side == 0) t->side = t->side >= 0 ? -1 : 1;
             for (int tries = 0; tries < 2; tries++) {
-                const shz_vec2_t perp = shz_vec2_init(-away.y * (float)t->side, away.x * (float)t->side), g = shz_vec2_add(B, shz_vec2_scale(perp, FFA_STRAFE_WU));
+                const shz_vec2_t perp = shz_vec2_init(-away.y * (float)t->side, away.x * (float)t->side), g = shz_vec2_add(B, shz_vec2_scale(perp, strafe_wu));
                 t->goal[0] = g.x; t->goal[1] = g.y;
                 if (shz_vec2_distance_sqr(g, P) <= leash * leash) break;
                 t->side = (int8_t)-t->side;   /* the leash: the other way */

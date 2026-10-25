@@ -395,6 +395,8 @@ void gameplay_set_body_test(gameplay_body_test_fn fn);
 void gameplay_set_gravity_scale(float scale);
 /* A walking speed multiplier for one actor slot (FIREFIGHT's MAYHEM giants; DEPARTURE, not OpenCE), 1.0 for every fresh spawn; kept outside gameplay_actor_t so its size and the saves do not change. */
 void gameplay_set_speed_scale(int slot, float scale);
+/* OUTPOST O3: an actor's aim error scale on foot and from a vehicle gun (below 1 = more accurate; 0 = its own). Reset when the slot gets a fresh unit. */
+void gameplay_set_aim_scale(int slot, float foot, float turret);
 void gameplay_body_test_stats(unsigned *tested, unsigned *capped);   /* the last completed tick's tested and capped hits */
 
 /* CE fidelity F (docs/VEHICLES.md "Banshee combat and damage"): the vehicles in the combat world, registered like gameplay_set_move_actor (user = world->user).

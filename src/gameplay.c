@@ -6,6 +6,7 @@
 #include "gameplay.h"
 
 static float actor_speed_scale[GP_MAX_ACTORS];   /* per actor slot (gameplay_set_speed_scale); 0 reads as 1: a zeroed table is the old behaviour */
+static float actor_aim_scale[GP_MAX_ACTORS][2];  /* per actor slot (gameplay_set_aim_scale): [0] on foot, [1] a vehicle gun; 0 reads as 1 */
 #include "collision.h"
 #include "perf_counters.h"
 
@@ -298,6 +299,7 @@ int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
     gameplay_actor_t *a = &g->actors[slot];
     memset(a, 0, sizeof(*a));
     actor_speed_scale[slot] = 0.0f;   /* a fresh unit walks at its kind's speed */
+    actor_aim_scale[slot][0] = actor_aim_scale[slot][1] = 0.0f;   /* ... and aims with its own error */
     a->occupied = 1; a->id = id; a->encounter = encounter; a->model_tag = model_tag;
     a->variant_tag = GP_INVALID_ID; a->kind = kind; a->faction = faction;
     a->target = -2; a->yaw = yaw; a->radius = 0.18f; a->height = 0.60f;
@@ -705,6 +707,15 @@ static uint32_t body_test_tick;
 static unsigned body_tests_now, body_capped_now, body_tests_last, body_capped_last;
 void gameplay_set_body_test(gameplay_body_test_fn fn) { body_test_fn = fn; }
 void gameplay_set_speed_scale(int slot, float scale) { if (slot >= 0 && slot < GP_MAX_ACTORS) actor_speed_scale[slot] = scale > 0.05f && scale < 8.0f ? scale : 0.0f; }
+void gameplay_set_aim_scale(int slot, float foot, float turret) {
+    if (slot < 0 || slot >= GP_MAX_ACTORS) return;
+    actor_aim_scale[slot][0] = foot > 0.05f && foot < 8.0f ? foot : 0.0f;
+    actor_aim_scale[slot][1] = turret > 0.05f && turret < 8.0f ? turret : 0.0f;
+}
+static void aim_scale_rows(ai_fire_rows_t *r, int slot, int turret) {   /* OUTPOST O3: a bot's accuracy / turret aim (src/outpost_caps.h), the error rows scaled */
+    const float k = slot >= 0 && slot < GP_MAX_ACTORS ? actor_aim_scale[slot][turret ? 1 : 0] : 0.0f;
+    if (k > 0.0f) { r->projectile_error *= k; r->burst_error *= k; }
+}
 static float gravity_scale = 1.0f;
 void gameplay_set_gravity_scale(float scale) { gravity_scale = scale > 0.0f && scale < 16.0f ? scale : 1.0f; }
 static float player_damage_scale = 1.0f;   /* FIREFIGHT's early waves (gameplay_set_player_damage_scale); 1 elsewhere */
@@ -1844,6 +1855,7 @@ static int gunner_attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gam
     in.rows.burst_error = team_row(g, WPN_DIFF_BURST_ERROR, enemy);
     in.rows.new_target_delay = team_row(g, WPN_DIFF_NEW_TARGET_DELAY, enemy);
     in.rows.burst_separation = team_row(g, WPN_DIFF_BURST_SEPARATION, enemy);
+    aim_scale_rows(&in.rows, slot, 1);
     in.playfight = (a->ai_flags & GP_AI_PLAYFIGHT) != 0;
     in.berserk = is_berserk(a);   /* H2: actor_combat_get_firing_parameters :474-476 the berserk pattern */
     in.target_ticks = a->target_ticks;
@@ -1930,6 +1942,7 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_
     in.rows.burst_error = team_row(g, WPN_DIFF_BURST_ERROR, enemy);
     in.rows.new_target_delay = team_row(g, WPN_DIFF_NEW_TARGET_DELAY, enemy);
     in.rows.burst_separation = team_row(g, WPN_DIFF_BURST_SEPARATION, enemy);
+    aim_scale_rows(&in.rows, slot, 0);
     in.moving = a->moving > 0;
     in.playfight = (a->ai_flags & GP_AI_PLAYFIGHT) != 0;
     in.berserk = is_berserk(a);   /* H2: actor_combat_get_firing_parameters :474-476 the berserk pattern */
