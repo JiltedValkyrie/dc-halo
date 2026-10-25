@@ -106,7 +106,7 @@ MAIN MENU > FIREFIGHT (README "FIREFIGHT"; a Halo: DCE extra, DEPARTURE, not in 
 the hold-to-swap rule are the campaign's. START opens the pause menu: RESUME, SETTINGS, DEBUG INFO, QUIT TO TITLE (QUIT leaves FIREFIGHT to the main
 menu; nothing is saved). The barrier at 18 wu stops you and glows blue near it. No new button in the game.
 The start page (MAIN MENU > FIREFIGHT): UP / DOWN between FIGHT, ARENA, START and HIGH SCORES, LEFT / RIGHT on FIGHT pick FLOOD or COVENANT among the sides the disc can host, on ARENA PURGATORY or TERMINUS, A on START begins,
-B goes back; the third row, HIGH SCORES, opens the best ten runs (UP / DOWN walk them, B goes back). On the VICTORY screen (wave 10 cleared): A goes on into ENDLESS, B finishes and leaves.
+B goes back; the third row, HIGH SCORES, opens the best ten runs (UP / DOWN walk them, B goes back). On the VICTORY screen (wave 10 cleared): A goes on into ENDLESS, B finishes. GAME OVER (2.5 s) and a finish both show the CARNAGE REPORT (README "FIREFIGHT"): A or B (Enter or Esc) continues, after half a second, to the FIREFIGHT page.
 
 # DISCOGRAPHY controls
 

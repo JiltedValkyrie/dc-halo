@@ -319,7 +319,7 @@ int main(int argc, char **argv) {
                 level_firefight(&menu.controls,&menu.video,menu.music_enabled?menu.music_volume*255/10:0,menu.ff_side,menu.ff_arena,&menu.ff_table);
                 if(memcmp(&before,&menu.ff_table,sizeof(before))) menu.ff_saved=firefight_vmu_save(&menu.ff_table)==0;
                 }
-                menu.page=PAGE_MAIN;
+                menu.page=PAGE_FIREFIGHT;   /* after the CARNAGE REPORT (or a pause menu QUIT): the FIREFIGHT page, as the lead asked */
             } else if(action==7) {   /* CREDITS (src/credits.h): the roll with its music at the music setting, then the main menu */
                 level_credits(&menu.video,menu.music_enabled?menu.music_volume*255/10:0);
                 menu.page=PAGE_MAIN;

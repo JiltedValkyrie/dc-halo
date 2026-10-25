@@ -12,6 +12,7 @@
 #include "hud_game.h"
 #include "texcap.h"
 #include "menu_sink_hud.h"   /* mw_text_fit through the HUD quads (gallery_row_draw) */
+#include "firefight_report.h"   /* the CARNAGE REPORT: counters and the end of run screen */
 #include "vmu_bio.h"
 #include "gallery_bios.h"   /* the VMU bios (vmu_bio_set) */
 #include "frame_pace.h"
@@ -730,6 +731,10 @@ static struct {
     struct { char text[28]; float age; } call[FF_CALL_MAX];
     char banner[48];
     float banner_age, over_age;
+    ffrep_t rep;                    /* the CARNAGE REPORT (firefight_report.h): the run's counters, then what the screen shows */
+    int report_on, report_victory;  /* the report is on screen (after GAME OVER: the player died; after VICTORY: B / FINISH); A / Enter or B / Esc leave */
+    float report_age, pool_prev;    /* seconds since it opened; the last tick's (health + shield) percent, for the damage taken */
+    uint8_t report_a, report_b, pool_valid;   /* the buttons held when it opened (a held one is no press) */
 } ff;
 /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): the viewer has no BSP and no light grid. These stand in for them: the floor's plane is the ray's receiver (gallery_ground_trace), the key
  * light is the room's lighting (shadow_lighting), and shadow_in_cutscene is true so every character gets the volume and soft passes a cutscene does. */
@@ -14107,8 +14112,13 @@ static uint32_t ff_fade(uint32_t rgb, float alpha) {
     if (alpha > 1.0f) alpha = 1.0f;
     return (uint32_t)(alpha * 255.0f) << 24 | (rgb & 0xffffffu);
 }
+static const mw_sink_t *gallery_mw(void);   /* the menus' widgets through the HUD quads (defined with the viewer) */
 static void firefight_hud(void) {
     if (!firefight_mode || !hud_text_ready()) return;
+    if (ff.report_on) {   /* the CARNAGE REPORT replaces the rest of the screen: flat quads and the menus' text, no bitmap */
+        ffrep_draw(gallery_mw(), &ff.rep, ff_arenas[ff.arena].name, ff_side_names[ff.side], ff.report_victory);
+        return;
+    }
     char line[96];
     const ff_dir_t *d = &ff.dir;
     if (d->state == FF_DIR_PRE) {
@@ -16220,6 +16230,8 @@ static void firefight_kill(uint32_t id) {
         if (weapon.kind < WPN_TYPES) ff.kill_with[weapon.kind]++;
     }
     ff_wave_kill(&ff.wave, ff.dir.clock, flags, &callouts);
+    ffrep_on_kill(&ff.rep, flags, weapon.kind, ff.wave.run);   /* the report: headshots, melee, grenade, airborne, multikills, the best chain */
+    if (flags) ffrep_on_hit(&ff.rep);   /* the killing blow is a hit */
     ff.kills++;
     firefight_callouts(callouts);
 }
@@ -16376,19 +16388,44 @@ static void firefight_record_run(void) {
     e.kills = (uint16_t)(ff.kills > 65535u ? 65535u : ff.kills);
     for (unsigned k = 0; k < WPN_TYPES && k < FFR_WEAPONS; k++) e.shots[k] = (uint16_t)(ff.shots[k] > 65535u ? 65535u : ff.shots[k]);
     const int rank = ffr_insert(ff_record_to, &e);
+    ff.rep.rank = rank;   /* the report's NEW HIGH SCORE marker */
     printf("FIREFIGHT RECORD: score %lu wave %u, %u kills, %u s: %s\n", (unsigned long)e.score, (unsigned)e.wave, (unsigned)e.kills, (unsigned)e.seconds,
            rank >= 0 ? "on the list" : "not on the list");
 }
 
-/* Once a frame, after the campaign step. accept / back: A and B (or Enter, Esc) held now, for the victory screen. */
+/* The CARNAGE REPORT opens (DEPARTURE, not OpenCE; firefight_report.h): the run's numbers into ffrep_t, the screen on until A / Enter or B / Esc. After GAME OVER and after VICTORY's FINISH; a pause menu QUIT leaves without it. */
+static void firefight_report_open(int victory, int a_held, int b_held) {
+    ffrep_t *r = &ff.rep;
+    r->kills = ff.kills;
+    r->shots_fired = 0;
+    for (unsigned k = 0; k < WPN_TYPES && k < FFREP_WEAPONS; k++) { r->shots[k] = ff.shots[k]; r->kill_with[k] = ff.kill_with[k]; r->shots_fired += ff.shots[k]; }
+    const int won = ff.dir.wave >= FF_WAVES && (ff.dir.state == FF_DIR_VICTORY || ff.dir.endless || ff.dir.wave > FF_WAVES);
+    ffrep_finish(r, ff.side, ff.arena, ff.dir.wave, ff.score > 0 ? (uint32_t)ff.score : 0u, (uint32_t)(ff.dir.clock > 65535.0f ? 65535.0f : ff.dir.clock), won, ff.dir.endless, r->rank);
+    ff.report_on = 1; ff.report_victory = victory; ff.report_age = 0.0f; ff.report_a = (uint8_t)a_held; ff.report_b = (uint8_t)b_held;
+}
+
+/* Once a frame, after the campaign step. accept / back: A and B (or Enter, Esc) held now, for the victory screen and the report. */
 static void firefight_tick(float dt, int accept, int back) {
     if (!firefight_mode) return;
     for (int i = 0; i < FF_CALL_MAX; i++) if (ff.call[i].text[0]) ff.call[i].age += dt;
     ff.banner_age += dt;
+    if (ff.report_on) {   /* the report: the world runs behind it, nothing else; a press (not a held button) after half a second leaves */
+        const int ea = accept && !ff.report_a, eb = back && !ff.report_b;
+        ff.report_a = (uint8_t)accept; ff.report_b = (uint8_t)back;
+        ff.report_age += dt;
+        if (ff.report_age > 0.5f && (ea || eb)) ff.leave = 1;
+        return;
+    }
     if (gameplay.player.dead) {
         if (!ff.over) firefight_over();
         ff.over_age += dt;
+        if (ff.over_age > 2.5f) firefight_report_open(0, accept, back);   /* GAME OVER shows 2.5 s, then the report */
         return;
+    }
+    {   /* the damage taken: the drops of health + shield (percent of one full bar), a rise is no damage */
+        const float pool = (gameplay.player.health + gameplay.player.shield) * 0.5f;
+        if (ff.pool_valid) ffrep_on_pool(&ff.rep, ff.pool_prev, pool);
+        ff.pool_prev = pool; ff.pool_valid = 1;
     }
     if (gameplay.player.hit_serial != ff.hit_serial) { ff.hit_serial = gameplay.player.hit_serial; ff.wave.damaged = 1; }
     unsigned live = 0;
@@ -16399,7 +16436,7 @@ static void firefight_tick(float dt, int accept, int back) {
     prev_accept = (uint8_t)accept; prev_back = (uint8_t)back;
     if (ff.dir.state == FF_DIR_VICTORY) {
         if (accept_edge) { ff_dir_go_endless(&ff.dir); firefight_say("ENDLESS"); }
-        else if (back_edge) ff.leave = 1;
+        else if (back_edge) { firefight_record_run(); firefight_report_open(1, accept, back); }   /* FINISH: the run is recorded, then the report; leaving it leaves FIREFIGHT */
         return;
     }
     firefight_drops_trim();
@@ -16454,6 +16491,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         return;
     }
     if(kind&(GP_EVENT_ACTOR_HURT|GP_EVENT_ACTOR_SIGHTED|GP_EVENT_ACTOR_SCREAM|GP_EVENT_ACTOR_DEAD)) voice_event(kind,id,target);
+    if(firefight_mode && kind==GP_EVENT_ACTOR_HURT && target[2]>0.5f) ffrep_on_hit(&ff.rep);   /* the report's SHOTS HIT: a hit by the player that did not kill (gameplay.c emit_hurt target[2]) */
     if(kind==GP_EVENT_ACTOR_DEAD) {
         if(firefight_mode) firefight_kill(id);   /* FIREFIGHT: the wave's kill ledger and the style (before the row is marked dead) */
         campaign_set_dead(&campaign,id);
@@ -19224,7 +19262,7 @@ after_input:
              * was saved (level_campaign), never a no-op. A pause extends it (advance 0; the modal pause never ticks the game anyway). */
             if(gameplay.player.dead || map_lost) {   /* map_lost: main.c:2169 main_lost_map_private reverts a mission the scripts failed the same way */
                 death_timer_start(&death_clock,gameplay.tick);   /* no-op once player_died started it */
-                if(death_timer_expired(&death_clock,gameplay.tick,!pause_active)) { if(level_resident_ok(video)) goto resident_revert;paused=5;break; }
+                if(!firefight_mode && death_timer_expired(&death_clock,gameplay.tick,!pause_active)) { if(level_resident_ok(video)) goto resident_revert;paused=5;break; }   /* FIREFIGHT: the CARNAGE REPORT ends the run (ff.leave), not the revert */
             }
             /* OpenCE keeps the world running while the player is dead (game.c:330-403 game_tick has no death gate): scripts, encounters and
              * the AI go on. The old port skipped them (a departure, removed). Autosave stays blocked: game_safe_to_save is false while any
@@ -22285,6 +22323,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         ff_world.arena = &ff_arenas[arena];   /* before level_view: the ring rows and the first props read it */
         ff_world.seed = (uint32_t)timer_ms_gettime64() * 2654435761u + 0x1f123bb5u;
         memset(&ff, 0, sizeof(ff));
+        ffrep_reset(&ff.rep);
         ff.side = side;
         ff.arena = arena;
         ff_dir_init(&ff.dir, ff_world.seed ^ 0xa5a55a5au, ff_ros.count, ff_arenas[arena].spawn_r, ff_arenas[arena].mayhem);
