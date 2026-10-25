@@ -12,14 +12,18 @@ The mask is computed from geometry, not a blanket head-bone weight.
 from __future__ import annotations
 import numpy as np
 
-VERSION = 1
+VERSION = 2
 PART_BODY_MOTION = 0x2000
 HAIR = 128
 HEAD_HEIGHT = 0.02881
-HAIR_LIMIT = HEAD_HEIGHT * 0.004
+HAIR_LIMIT = HEAD_HEIGHT * 0.08  # same fraction as BODY_HAIR_CAP
 FACE_CLEARANCE = HEAD_HEIGHT * 0.02
 # Model faces +x; y is left/right. The measured hip band is pelvis-owned only.
 HIP_Z_LO, HIP_Z_HI = 0.086, 0.1055
+# The lowest band of the pelvis region skins to the thigh bones: a fraction of the
+# pelvis weight, rear only, faded out before the leg.
+LOWER_PEAK = 0.40
+LOWER_Z_LO, LOWER_Z_FULL, LOWER_Z_HOLD, LOWER_Z_HI = 0.080, 0.090, 0.096, 0.104
 
 
 def smooth(x, lo, hi):
@@ -114,6 +118,11 @@ def weights(pos, nodes, triangles):
     for side in (p[:,1]>=0,p[:,1]<0):
         peak = hip[side].max() if side.any() else 0
         if peak>0: hip[side]/=peak
+    lower = ((n == 1) | (n == 2)).astype(np.float64)
+    lower *= smooth(z, LOWER_Z_LO, LOWER_Z_FULL) * (1.0 - smooth(z, LOWER_Z_HOLD, LOWER_Z_HI))
+    lower *= (1.0 - smooth(p[:, 0], -0.016, -0.009))
+    lower *= smooth(np.abs(p[:, 1]), 0.003, 0.008)
+    hip = np.maximum(hip, lower * LOWER_PEAK)
     out = np.rint(127 * hip).astype(np.uint8)
     hair = hair_island(p, n, triangles)
     if hair.any():
