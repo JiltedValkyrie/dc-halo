@@ -15,6 +15,8 @@ OpenCE has no Halo 2: this is an asset source for a user request, like the H2 Co
   - Guns: the Halo 2 SMG (objects\\weapons\\rifle\\smg\\smg, top level 690 / 767), one mesh rigid on l_hand and one on r_hand, at the grip she posed.
   - Poses: no animation. Three ONE-FRAME clips of the entry's own graph: ICONIC (the Halo 2 key art, posed by her in Blender and read back), POSTER,
     AIM (h2_chief_poses.json: each node's posed world frame). The viewer's ANIMATION list shows them; the row flag START_FIRST opens ICONIC.
+  - Shadows: the approved custom humanoid shell retargeted to these H2 bones, through the existing silhouette/cost gate;
+    packed separately for CALIBUR / WORLD SERIES, never substituted for the visible body.
     POSTER and AIM re-posed by her in Blender and read back (2026-10-24).
   - Hands (her review 2026-10-24, h2_chief_hands.py): the fingers are baked into the AIM grip at CURL 0.75 and every finger bone folds into its hand, on
     every geometry (Halo 2's one ring chain carries the middle, ring and pinky fingers and tore the pinky when posed). The poses' finger frames no longer move
@@ -579,6 +581,14 @@ def build_items(mp: h2map.H2Map | None = None, poses: dict | None = None):
     stats = dict(triangles=tris_hi, vertices=verts_hi, medium_triangles=tris_md, medium_vertices=verts_md,   # the report and the pak's numbers are HIGH's
                  row_flags=bg.ROW_ANIMS | bg.ROW_START_FIRST | bg.ROW_BUMP | bg.ROW_DETAIL, anims=[("rig", dcar), ("graph", dcn2)],
                  bump_of={ID_BUMP: ID_DIFFUSE, ID_SMG_BUMP: ID_SMG}, dropped_third_weight=round(dropped, 4), name=MODEL_TAG)   # bump id -> its base map id
+    # The same approved shadow shell as the CE characters, on the H2 node indices.
+    # H2 calls CE's "bip01 l upperarm" "l_upperarm"; do not change the model's own skeleton.
+    import shadow_proxy
+    proxy, proxy_report = shadow_proxy.build_row(MODEL_TAG,
+        ["bip01 " + name.replace("_", " ") for name in names], parents, blob)
+    if proxy is None:
+        raise H2ChiefError(f"H2 Chief shadow proxy failed its silhouette gate: {proxy_report}")
+    stats.update(shadow_proxy=proxy, shadow_proxy_report=proxy_report)
     entry = dict(index=None, tab="HEROES", sub=0, label="MASTER CHIEF (HALO 2)", tag=MODEL_TAG, alt=None, maps=0, h2=True)
     items = [(entry, "a10", MODEL_IDS, blob, stats, maps, upgrades)]
     # hidden rows: on the disc for later mods, referenced by nothing; their shaders name the visible row's map ids, they carry no maps

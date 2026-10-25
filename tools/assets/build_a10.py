@@ -106,7 +106,7 @@ SOUND_RAM = 2 * 1024 * 1024  # AICA
 def run(step, profile_path=None):
     t = time.time()
     print(f"== {step}", flush=True)
-    command = [sys.executable, *[s if s.startswith("-") else str(ROOT / s) for s in STEPS[step]]]   # flags stay flags
+    command = [sys.executable, *[str(ROOT / s) if s.endswith(".py") else s for s in STEPS[step]]]   # script paths only: option values such as --map a10 stay literal
     if step in ("campaign-runtime", "placements", "cinematics") and profile_path:
         command.extend(("--profile", str(profile_path)))
     subprocess.run(command, check=True)
@@ -546,6 +546,9 @@ def main(argv):
     gallery_pak = (ROOT / gallery_dir if gallery_dir else B / "gallery" / "disc1") / "gallery.pak"
     if gallery_pak.is_file():
         copy(gallery_pak, DISC / "gallery.pak")
+        gallery_proxy = gallery_pak.with_name("gallery_shadow_proxy.pak")
+        if gallery_proxy.is_file():
+            copy(gallery_proxy, DISC / gallery_proxy.name)
     elif gallery_dir:
         raise ValueError(f"DISC_GALLERY={gallery_dir}: {gallery_pak} is not built (python tools/assets/build_gallery.py)")
     a = B / "a10"

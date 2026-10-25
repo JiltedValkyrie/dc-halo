@@ -732,6 +732,7 @@ static uint8_t gallery_bias;
 static FILE *gallery_pak_file;   /* gallery.pak, open while the viewer is: the textures of its entries are read from it (upload_texture, pak_texture.pad[1] == GALLERY_PAK_MARK) */
 #define GALLERY_PAK_MARK 0x47
 static const char *gallery_name_override;   /* load_slot: the tag path of a gallery pak model, whose local tag id has no name in any index */
+static uint32_t gallery_proxy_catalog = UINT32_MAX;   /* gallery proxy rows use catalog ids; local model ids repeat between entries */
 /* ... and gallery_ss: the PVR's super-sample texture bit (TSP bit 12, between the D-adjust and the filter field: the PVR samples each texel 2x2 and
  * averages, its anisotropic filter; KOS pvr.h names no macro for it, the bit layout is Flycast's TSP struct, SupSample). 4x the texture reads:
  * the gallery has one model on screen. */
@@ -3775,9 +3776,10 @@ static void shadow_proxy_attach(model_t *m) {
     memset(&m->proxy, 0, sizeof(m->proxy));
     free(m->proxy_row);
     m->proxy_row = NULL;
-    if (!shadow_proxy_ready || !shadow_mesh_mode || !m->character) return;   /* only WORLD SERIES / CALIBUR draw a mesh shadow: every other value pays no RAM */
+    if ((!shadow_proxy_ready && !gallery_on) || !shadow_mesh_mode || !m->character) return;   /* only WORLD SERIES / CALIBUR draw a mesh shadow: every other value pays no RAM */
     m->proxy_tried = 1;
-    FILE *f = fopen(map_file("shadow_proxy.pak"), "rb");
+    const int gallery_proxy = gallery_on && gallery_proxy_catalog != UINT32_MAX;
+    FILE *f = fopen(gallery_proxy ? "/cd/gallery_shadow_proxy.pak" : map_file("shadow_proxy.pak"), "rb");
     if (!f) return;
     uint8_t head[12];
     uint32_t version, count, found[3] = { 0, 0, 0 };
@@ -3793,7 +3795,7 @@ static void shadow_proxy_attach(model_t *m) {
         uint8_t r[12];
         if (fread(r, 1, 12, f) != 12) { have = 0; break; }
         memcpy(found, r, 12);
-        hit = found[0] == m->tag;
+        hit = found[0] == (gallery_proxy ? gallery_proxy_catalog : m->tag);
     }
     if (hit && (found[2] < SHADOW_PROXY_ROW_HEADER || found[2] > SHADOW_PROXY_ROW_MAX || found[1] > (uint32_t)total || found[2] > (uint32_t)total - found[1])) hit = 0;
     if (hit) {
@@ -3896,7 +3898,7 @@ static uint32_t model_count;
 /* The pause menu changed OBJECT SHADOWS (video_apply_options already moved shadow_mesh_mode): onto WORLD SERIES / CALIBUR the loaded characters take their rows (the same heap check;
  * a model searched already is not searched again), off it every row goes back to the heap. No level reload. */
 static void shadow_proxy_sync(void) {
-    if (!shadow_proxy_ready) return;
+    if (!shadow_proxy_ready && !gallery_on) return;
     for (uint32_t i = 0; i < model_count; i++) {
         model_t *m = &models[i];
         if (shadow_mesh_mode) {
@@ -4240,6 +4242,7 @@ static void unload_models(void) {
     model_pak = NULL; model_index = NULL; model_index_count = 0;
     tier_pak_close();
     shadow_proxy_ready = 0;
+    gallery_proxy_catalog = UINT32_MAX;
     graph_count = 0;
     free(models); free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_floor_far); free(placement_matcap); free(placement_light);
     models = NULL; placements = NULL; placement_order = NULL; card_queue = NULL; placement_card = NULL; placement_drew = NULL; placement_floor_far = NULL; placement_matcap = NULL; placement_light = NULL;
@@ -7705,12 +7708,12 @@ static void body_prepare(jig_state_t *chest, const model_t *m, const placement_t
     const float *head = skin ? skin[BODY_HEAD_NODE].elem : bind;
     float p[3], r[9];
     body_anchor(pl,pelvis,shz_vec3_init(BODY_HIP_X,0,BODY_HIP_Z),p,r);
-    jig_params_t hp = *params; hp.gain *= BODY_HIP_GAIN; hp.limit *= 0.5f;
+    jig_params_t hp = *params; hp.gain *= BODY_HIP_GAIN; hp.limit *= BODY_HIP_LIMIT;
     if (jig_budget.slot[slot_id].wanted) body_hip_step(&slot->hip,p,r,shz_fabsf(pl->scale),texanim_ms,&hp);
     else slot->hip.limit = hp.limit * JIG_CHEST_W;
     body_anchor(pl,head,shz_vec3_init(BODY_FACE_X,0,BODY_FACE_Z),p,r);
     const float hair_limit = BODY_HAIR_CAP * shz_fminf(shz_divf(params->limit,JIG_L99),1.0f);
-    if (jig_budget.slot[slot_id].wanted) body_hair_step(&slot->hair,p,r,shz_fabsf(pl->scale),texanim_ms,params->gain * 0.10f,hair_limit);
+    if (jig_budget.slot[slot_id].wanted) body_hair_step(&slot->hair,p,r,shz_fabsf(pl->scale),texanim_ms,params->gain * BODY_HAIR_GAIN,hair_limit);
     const float fade = jig_budget.slot[slot_id].mix * shz_smoothstepf((BODY_RANGE - shz_sqrtf(dist2)),0.0f,1.0f);
     shz_xmtrx_load_3x4((const shz_mat3x4_t *)pelvis);
     body_hip_ms[0] = shz_vec3_scale(shz_xmtrx_transform_vec3(body_hip_offset(&slot->hip,0)),fade);
@@ -20628,6 +20631,7 @@ static int gallery_load_entry(unsigned index) {
     }
     render_drain();
     unload_models();   /* the last entry's model, its graphs, the model index and the tier pak */
+    gallery_proxy_catalog = row ? index : UINT32_MAX;
     for (uint32_t i = gallery_map_entries; i < entry_count; i++)   /* the last entry's own maps leave with it */
         if (textures[i].mem) { pvr_mem_free(textures[i].mem); memset(&textures[i], 0, sizeof(textures[i])); }
     entry_count = gallery_map_entries;
@@ -21692,6 +21696,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
                         if (gallery_floor) {   /* the viewer's own setting: the next value, the switches at once (a modifier list value needs the list opened at the start: always open) */
                             gallery_shadow = (gallery_shadow + (ev.value < 0 ? GALLERY_SHADOWS - 1 : 1)) % GALLERY_SHADOWS;
                             shadow_options_set(video_shadow_order[gallery_shadow]);
+                            shadow_proxy_sync();   /* the viewer's shadow switch takes/frees its entry's shell, like pause/resume */
                         }
                         break;
                     case GUI_AGE:   /* the chest spring's AGE, live (f2's jig_set_age): the step is 1, 5 after 0.7 s held; A toggles OFF / 30; Cortana only */
