@@ -18627,8 +18627,26 @@ static void firefight_hunt_tick(float dt, unsigned live) {
         memcpy(a->last_target, gameplay.player_pos, sizeof(a->last_target));
     }
 }
+/* A body overlapped by a prop walks out of it (firefight.h ff_unstick): the player (cam), every walking actor, once a tick, at most 0.12 wu a tick (3.6 wu/s: a few ticks for any overlap). A prop that
+ * becomes live under a body, or a body that spawns inside one, never traps it. Her 2nd playtest: stuck in a sideways wreck. Halo: DCE DEPARTURE, not OpenCE (OpenCE's mover pushes a pill out of solid itself). */
+static void firefight_unstick(void) {
+    if (!ff_world.live_count) return;
+    float out[2];
+    if (!gameplay.player.dead && player_vehicle < 0) {
+        const float c[3] = { cam[0], cam[1], cam[2] - coll_eye_offset(player_head) };   /* the feet sphere centre */
+        if (ff_unstick(&ff_world, c, COLL_RADIUS, 0.12f, out)) { cam[0] += out[0]; cam[1] += out[1]; }
+    }
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        gameplay_actor_t *a = &gameplay.actors[i];
+        if (!a->occupied || a->state == GP_DEAD || (a->ai_flags & GP_AI_SEATED)) continue;
+        const float c[3] = { a->pos[0], a->pos[1], a->pos[2] + COLL_RADIUS };
+        if (ff_unstick(&ff_world, c, COLL_RADIUS, 0.12f, out)) { a->pos[0] += out[0]; a->pos[1] += out[1]; }
+    }
+}
+
 static void firefight_tick(float dt, int accept, int back) {
     if (!firefight_mode) return;
+    firefight_unstick();
     for (int i = 0; i < FF_CALL_MAX; i++) if (ff.call[i].text[0]) ff.call[i].age += dt;
     ff.banner_age += dt;
     if (ff_veh.notice) ff_veh.notice_age += dt;

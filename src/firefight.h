@@ -383,7 +383,10 @@ static inline int ff_box_sweep(const float a[3], const float b[3], const float l
             if (dl < best) { best = dl; n[0] = n[1] = n[2] = 0.0f; n[i] = -1.0f; }
             if (dh < best) { best = dh; n[0] = n[1] = n[2] = 0.0f; n[i] = 1.0f; }
         }
-        if ((b[0] - a[0]) * n[0] + (b[1] - a[1]) * n[1] + (b[2] - a[2]) * n[2] >= -1e-7f) return 0;   /* leaving: free */
+        {
+            const float mx = b[0] - a[0], my = b[1] - a[1], mz = b[2] - a[2];
+            if (mx * n[0] + my * n[1] + mz * n[2] >= -(1e-6f + 2e-3f * shz_sqrtf(mx * mx + my * my + mz * mz))) return 0;   /* leaving, or sliding along the face: free */
+        }
         hit->fraction = 0.0f; hit->normal[0] = n[0]; hit->normal[1] = n[1]; hit->normal[2] = n[2];
         return 1;
     }
@@ -415,7 +418,18 @@ static inline int ff_prop_trace(const ff_prop_t *p, const ff_kind_t *kd, const f
     const float la[3] = { sc.cos * ax + sc.sin * ay, -sc.sin * ax + sc.cos * ay, a[2] }, lb[3] = { sc.cos * bx + sc.sin * by, -sc.sin * bx + sc.cos * by, b[2] };
     const float lo[3] = { -kd->hx - radius, -kd->hy - radius, -1e3f }, hi[3] = { kd->hx + radius, kd->hy + radius, kd->h + radius };
     ff_hit_t h;
-    if (!ff_box_sweep(la, lb, lo, hi, &h)) return 0;
+    const float ex = kd->hx + radius - fabsf(la[0]), ey = kd->hy + radius - fabsf(la[1]);
+    if (ex > 1e-4f && ey > 1e-4f && la[2] < hi[2] - 1e-4f) {
+        /* A body already inside the grown box (a prop that came up round it, a spawn on one). Its two spheres (feet, head) must agree on the way out, or each blocks the other and the body is trapped:
+         * the way out is the nearest side face for any height up to the prop's top (the centre above the top leaves over it), never a mix. Moving out is free, moving deeper is stopped. */
+        float n[3] = { 0, 0, 0 };
+        if (la[2] >= kd->h) n[2] = 1.0f;
+        else if (ex < ey) n[0] = la[0] < 0.0f ? -1.0f : 1.0f;
+        else n[1] = la[1] < 0.0f ? -1.0f : 1.0f;
+        const float mx = lb[0] - la[0], my = lb[1] - la[1], mz = lb[2] - la[2];
+        if (mx * n[0] + my * n[1] + mz * n[2] >= -(1e-6f + 2e-3f * shz_sqrtf(mx * mx + my * my + mz * mz))) return 0;   /* leaving, or sliding along the face (the tolerance is the float noise of a clipped move) */
+        h.fraction = 0.0f; h.normal[0] = n[0]; h.normal[1] = n[1]; h.normal[2] = n[2];
+    } else if (!ff_box_sweep(la, lb, lo, hi, &h)) return 0;
     hit->fraction = h.fraction;
     hit->normal[0] = sc.cos * h.normal[0] - sc.sin * h.normal[1];
     hit->normal[1] = sc.sin * h.normal[0] + sc.cos * h.normal[1];
@@ -424,6 +438,31 @@ static inline int ff_prop_trace(const ff_prop_t *p, const ff_kind_t *kd, const f
 }
 
 static inline float ff_barrier_trace(const ff_world_t *w, const float a[3], const float b[3], float radius, float normal[3]);
+
+/* Walks a body out of a prop (P70 unstick, her 2nd playtest: she was stuck in a prop and could not get out). c: the body's lowest sphere centre, radius its radius. When it is inside the grown box of a LIVE
+ * prop below the prop's top, out[] gets the horizontal move (at most max_step) toward the nearest side face, plus a hair, and the function returns 1; else 0. The caller moves the player, a bot or an enemy by out[]
+ * once a tick, so a body that is overlapped by a prop (it became live under it, or the body spawned inside) leaves in a few ticks and is never trapped. */
+static inline int ff_unstick(const ff_world_t *w, const float c[3], float radius, float max_step, float out[2]) {
+    for (unsigned i = 0; i < w->count; i++) {
+        const ff_prop_t *p = &w->prop[i];
+        if (!p->live) continue;
+        const ff_kind_t *kd = &w->kind[p->kind];
+        const shz_sincos_t sc = shz_sincosf(p->yaw);
+        const float ax = c[0] - p->x, ay = c[1] - p->y;
+        const float lx = sc.cos * ax + sc.sin * ay, ly = -sc.sin * ax + sc.cos * ay;
+        const float ex = kd->hx + radius - fabsf(lx), ey = kd->hy + radius - fabsf(ly);
+        if (ex <= 1e-4f || ey <= 1e-4f || c[2] >= kd->h + radius || c[2] >= kd->h) continue;
+        float mx = 0.0f, my = 0.0f;
+        if (ex < ey) mx = (lx < 0.0f ? -1.0f : 1.0f) * (ex + 0.002f);
+        else my = (ly < 0.0f ? -1.0f : 1.0f) * (ey + 0.002f);
+        const float len = shz_sqrtf(mx * mx + my * my), k = len > max_step ? max_step / len : 1.0f;
+        mx *= k; my *= k;
+        out[0] = sc.cos * mx - sc.sin * my;
+        out[1] = sc.sin * mx + sc.cos * my;
+        return 1;
+    }
+    return 0;
+}
 
 /* The nearest hit of a sphere of `radius` swept a -> b against the arena's own shapes: the floor, the barrier from inside and, for a body (radius FF_PROP_RAY_R or more), the live props' boxes.
  * Returns 1 and fills hit. A ray (a bullet) meets the props' CE collision tags instead: level.c firefight_extra_trace asks objcoll_trace for it. */
