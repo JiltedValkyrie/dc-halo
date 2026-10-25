@@ -14,7 +14,7 @@ class Cover(unittest.TestCase):
     def test_wiring(self):
         h = read("src/firefight.h")
         self.assertIn("w->cover_count = ff_cover_place(w);", h)   # the posts before the scatter
-        self.assertIn("if ((h & 0xffu) >= FF_SCATTER_SHARE) return p;", h)
+        self.assertIn("if ((h & 0xffu) >= ff_scatter_share(w)) return p;", h)
         self.assertIn("#define FF_SCATTER_SHARE 80u", h)   # 70: the thinner scatter pays for the posts
         self.assertIn("#define FF_LIVE_TRIS 3000", h)      # the live budget is unchanged (her "too many polygons")
         post = h[h.index("static inline unsigned ff_cover_place(ff_world_t *w) {"):]
