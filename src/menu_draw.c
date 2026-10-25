@@ -246,33 +246,33 @@ static const mw_hint_t hints_choose[3] = { { MW_BTN_LEFTRIGHT, "CHOOSE" }, { MW_
 /* ---- VIDEO rows: the words of every value, as main.c had them (the hint of a value says what it costs) */
 static const char *const presets[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >", "< XTREME >", "< CUSTOM >" };
 static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "< LARGE >" };
-/* Value names say what the value does (user 2026-10-21); the hint of each value says what it costs */
+/* Value names say what the value does (user 2026-10-21); the notes say what an option does, never what it costs: the pips on the card are the cost (user 2026-10-24) */
 static const char *const levels[] = { "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* Halo's own LOD names */
-static const char *const level_notes[] = { "Halo's low models (Chief 653 tris), cards past 12 wu. Least CPU. Characters: next load.",
-                                           "Halo's medium models (Chief 1134 tris), cards by size. Some CPU. Characters: next load.",
-                                           "Halo's high models (Chief 1605) while the budget lasts. More CPU. Characters: next load.",
-                                           "Halo's super high, hand cut (Chief 1767). Most CPU. Characters: next load." };
+static const char *const level_notes[] = { "Halo's low models (Chief 653 tris), cards past 12 wu. Characters: next load.",
+                                           "Halo's medium models (Chief 1134 tris), cards by size. Characters: next load.",
+                                           "Halo's high models (Chief 1605 tris) while the vertex limit allows. Characters: next load.",
+                                           "Halo's super high, hand cut (Chief 1767 tris). Characters: next load." };
 static const char *const wall_levels[] = { "< OFF >", "< CHROME >", "< TINTED CHROME >", "< REAL MAP >", "< GLASS ONLY >" };   /* by stored value (menu.h) */
-static const char *const wall_notes[] = { "No shine; glass is only tinted. Costs nothing.",
-                                          "Chrome slides on metal walls (3000 verts) and on glass. Some CPU.",
-                                          "Chrome tinted by each map's colour (6000 verts), glass chrome. More CPU.",
-                                          "Halo's real reflection maps on walls and glass. Most CPU + VRAM.",
-                                          "Chrome on all glass only, no wall shine. Little CPU." };
+static const char *const wall_notes[] = { "No shine; glass is only tinted.",
+                                          "Chrome slides on metal walls (3000 verts) and on glass.",
+                                          "Chrome tinted by each map's colour (6000 verts), glass chrome.",
+                                          "Halo's real reflection maps on walls and glass.",
+                                          "Chrome on all glass only, no wall shine." };
 static const char *const vehicle_levels[] = { "< OFF >", "< CHROME, YOURS >", "< REAL, NEAR >", "< REAL, ALL >" };
-static const char *const vehicle_notes[] = { "No shine on vehicle bodies. Costs nothing.",
-                                             "Chrome on the vehicle you ride. Little CPU, no VRAM.",
-                                             "Real maps on yours and vehicles in reach. More CPU + VRAM.",
-                                             "Real maps on every vehicle. Most CPU + VRAM." };
+static const char *const vehicle_notes[] = { "No shine on vehicle bodies.",
+                                             "Chrome on the vehicle you ride.",
+                                             "Real maps on yours and vehicles in reach.",
+                                             "Real maps on every vehicle." };
 static const char *const armour_levels[] = { "< OFF >", "< VISOR >", "< FINE VISOR, FOES >", "< FULL ARMOUR >" };
-static const char *const armour_notes[] = { "No shine on the Chief's visor. Costs nothing.",
-                                            "Visor shine on its base mesh. Little CPU.",
-                                            "4x finer visor + chrome on near enemies' armour. More CPU.",
-                                            "16x finer visor + all his armour + enemies. Most CPU." };
+static const char *const armour_notes[] = { "No shine on the Chief's visor.",
+                                            "Visor shine on its base mesh.",
+                                            "4x finer visor + chrome on near enemies' armour.",
+                                            "16x finer visor + all his armour + enemies." };
 static const char *const lighting[] = { "< FIXED SUN >", "< ROOM LIGHT >", "< ROOM + LAMPS >", "< ROOM + ALL LAMPS >" };
-static const char *const lighting_notes[] = { "One grey sun in every room. Least CPU.",
-                                              "Models take the light under them, as Halo. Little CPU.",
-                                              "Also alarm lights, fires and screens light models and nearest walls. More CPU.",
-                                              "Lamps light every wall they reach, as Halo. Most CPU." };
+static const char *const lighting_notes[] = { "One grey sun in every room.",
+                                              "Models take the light under them, as Halo.",
+                                              "Also alarm lights, fires and screens light models and nearest walls.",
+                                              "Lamps light every wall they reach, as Halo." };
 
 static const char *const video_shape_names[VIDEO_SHAPE_COUNT] = { "4:3", "16:10", "16:9" };
 
@@ -298,13 +298,13 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_RESOLUTION:   /* the video mode of levels and cutscenes (level.c level_pvr_start); menus always run at 640x480 */
             *label = "RESOLUTION";
             if (m->campaign_active) { *note = "Locked in a running game. Quit to the title to change it."; snprintf(value, cap, "%dx%d", width, video_res_height[v->res_index]); break; }
-            *note = v->res_index == VIDEO_RES_WIDE ? "EXPERIMENTAL wider picture. A quarter less VRAM, no 2X anti-aliasing. May blank the screen. Applies on reload."
-                  : width >= 640 ? "640x480: sharp. Most VRAM for the picture. RIGHT tests 768x480 (EXPERIMENTAL): may blank the screen, goes back by itself in 10 s. Applies on reload."
-                                 : "320x240 doubled: frees VRAM and fill, softer. Applies on reload.";
+            *note = v->res_index == VIDEO_RES_WIDE ? "EXPERIMENTAL wider picture, no 2X anti-aliasing. May blank the screen. Applies on reload."
+                  : width >= 640 ? "640x480: sharp. RIGHT tests 768x480 (EXPERIMENTAL): may blank the screen, goes back by itself in 10 s. Applies on reload."
+                                 : "320x240 doubled: softer. Applies on reload.";
             snprintf(value, cap, "< %dx%d >", width, video_res_height[v->res_index]); break;
         case VROW_FRAME_RATE:
             *label = "FRAME RATE";
-            *note = v->frame_rate == VIDEO_FPS_UNCAPPED ? "Draws as fast as the screen allows, up to 60. The game still ticks at 30, so mostly camera and aim feel lighter. Uses every spare moment."
+            *note = v->frame_rate == VIDEO_FPS_UNCAPPED ? "Draws as fast as the screen allows, up to 60. The game still ticks at 30, so mostly camera and aim feel lighter."
                                                          : "Locks the picture to 30 frames a second, Halo's own rate: even, steady motion.";
             snprintf(value, cap, "< %s >", v->frame_rate == VIDEO_FPS_UNCAPPED ? "UNCAPPED" : "30 CAP"); break;
         case VROW_HUD_MARGIN:
@@ -313,20 +313,20 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_DEFAULTS:
             *label = "RESTORE DEFAULTS"; *note = "Balanced quality, all video options."; break;
         case VROW_DRAW_DISTANCE:
-            *label = "DRAW DISTANCE"; *note = "Far clip. Shorter: fewer world triangles (CPU); fog hides the edge.";
+            *label = "DRAW DISTANCE"; *note = "Far clip. Shorter: fewer world triangles; fog hides the edge.";
             snprintf(value, cap, "< %d%% >", (int)(video_draw_scale[v->draw_distance] * 100.0f + 0.5f)); break;
         case VROW_DETAIL_DISTANCE:
-            *label = "DETAIL DISTANCE"; *note = "Fine grain textures on near walls, wu. Each wall in range: 1 more pass.";
+            *label = "DETAIL DISTANCE"; *note = "Fine grain textures on near walls, wu.";
             if (video_detail_distance[v->detail_distance] <= 0.0f) { snprintf(value, cap, "< OFF >"); }
             else { snprintf(value, cap, "< %d >", (int)video_detail_distance[v->detail_distance]); }
             break;
         case VROW_BUMP:
-            *label = "BUMP MAP"; *note = "Real bump lighting on near walls, wu. 1 more pass + small maps in VRAM.";
+            *label = "BUMP MAP"; *note = "Real bump lighting on near walls, wu.";
             if (video_bump_distance[v->bump_distance] <= 0.0f) { snprintf(value, cap, "< OFF >"); }
             else { snprintf(value, cap, "< %d >", (int)video_bump_distance[v->bump_distance]); }
             break;
         case VROW_OBJECT_DISTANCE:   /* level.c object_reach: props, vehicles and allied / neutral bipeds fade out here; enemies keep their own rule */
-            *label = "OBJECT DISTANCE"; *note = "Props, vehicles, allies drawn to here, wu. Farther: more CPU.";
+            *label = "OBJECT DISTANCE"; *note = "Props, vehicles, allies drawn to here, wu.";
             if (video_object_distance[v->object_distance] <= 0.0f) { snprintf(value, cap, "< FAR >"); }
             else { snprintf(value, cap, "< %d >", (int)video_object_distance[v->object_distance]); }
             break;
@@ -341,24 +341,24 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             {   /* the user's names (2026-10-22); a deprecated value (never offered, menu_sanitize moves it) reads as its replacement */
                 const char *const *names = shadow_names;
                 static const char *const notes[VIDEO_SHADOW_COUNT] = {
-                    "No shadows at all. CPU: none. GPU: none.", "", "",
-                    "A plumber's no-nonsense, \"it just works\" shadow: a soft blob under the 16 nearest. CPU: 1 floor ray each. GPU: one small quad each.",
-                    "Almost makes you want to pick up the ocarina. The 6 nearest characters get a cone under each foot, pointing away from the nearest light. CPU: 1 floor ray each. GPU: two small quads each.",
+                    "No shadows at all.", "", "",
+                    "A plumber's no-nonsense, \"it just works\" shadow: a soft blob under the 16 nearest.",
+                    "Almost makes you want to pick up the ocarina. The 6 nearest characters get a cone under each foot, pointing away from the nearest light.",
                     "", "",
-                    "Soul still burns. In cutscenes the heroes within 3 wu (Chief, Keyes, Johnson, speaking crew) cast a dark, hard shadow laid flat on the floor, from the feet; others get Fairy's cones. CPU: medium. GPU: 70-262 KB VRAM, on reload.",
+                    "Soul still burns. In cutscenes the heroes within 3 wu (Chief, Keyes, Johnson, speaking crew) cast a dark, hard shadow laid flat on the floor, from the feet; others get Fairy's cones. Applies on reload.",
                     "", "",
-                    "In your restless dreams, you see that shade... In cutscenes soft limb shade follows the room's light, and the 6 nearest characters stand in a cone of shadow under each foot (like Fairy); everything else keeps a soft blob. CPU: medium. GPU: two small quads each, 2 KB VRAM.",
-                    "Like you've got front-row seats to the game. In cutscenes each hero within 3 wu casts a body-shaped soft grey shadow, others get Fairy's cones. CPU: high. GPU: 70-262 KB VRAM, on reload. Used with permission by John Brooks.",
-                    "Like you've got front-row seats to the game, in colour. As HIGH, and the shadow turns the floor soft blue-grey. CPU: high. GPU: 70-262 KB VRAM, floor detail about halved, on reload. Used with permission by John Brooks.",
-                    "Soul still burns, and so do the engines. As LOW, and a vehicle within 5 wu of its hull casts the same dark shadow. CPU: medium+. GPU: 70-262 KB VRAM, on reload.",
-                    "Like you've got front-row seats to the game, pit crew too. As LOW, and a vehicle within 5 wu of its hull casts a soft grey shadow. CPU: high. GPU: 70-262 KB VRAM, on reload. Used with permission by John Brooks." };
+                    "In your restless dreams, you see that shade... Soft limb shade in cutscenes; the 6 nearest characters stand in a foot cone like Fairy, the rest keep a soft blob. SH4DOW-DC (c) 2026 Jilted Valkyrie",
+                    "Like you've got front-row seats to the game. In cutscenes each hero within 3 wu casts a body-shaped soft grey shadow, others get Fairy's cones. Applies on reload. Used with permission by John Brooks.",
+                    "Like you've got front-row seats to the game, in colour. As HIGH, and the shadow turns the floor soft blue-grey. Applies on reload. Used with permission by John Brooks.",
+                    "Soul still burns, and so do the engines. As LOW, and a vehicle within 5 wu of its hull casts the same dark shadow. Applies on reload.",
+                    "Like you've got front-row seats to the game, pit crew too. As LOW, and a vehicle within 5 wu of its hull casts a soft grey shadow. Applies on reload. Used with permission by John Brooks." };
                 const int s = video_shadow_kept[v->object_shadows < 0 ? 0 : v->object_shadows >= VIDEO_SHADOW_COUNT ? VIDEO_SHADOW_COUNT - 1 : v->object_shadows];
                 *note = notes[s];
                 snprintf(value, cap, "< %s >", names[s]);
             }
             break;
         case VROW_ARMOUR_DETAIL:   /* level.c draw_hero_detail: OpenCE's detail map on the Chief's armour and first person hands */
-            *label = "ARMOUR DETAIL"; *note = "Metal grain on the Chief's armour and hands. 1 more pass on him.";
+            *label = "ARMOUR DETAIL"; *note = "Metal grain on the Chief's armour and hands.";
             snprintf(value, cap, "%s", v->armour_detail ? "ON" : "OFF"); break;
         case VROW_AGE:   /* level.c jig_prepare: Cortana's chest springs, a few vertices a frame; AGE is a general setting, today it drives Cortana's physics; not a QUALITY knob */
             *label = "AGE";
@@ -369,7 +369,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "WALL + GLASS SHINE"; *note = wall_notes[v->reflection_environment];   /* every glass follows this row (menu.h video_wall_glass) */
             snprintf(value, cap, "%s", wall_levels[v->reflection_environment]); break;
         case VROW_REFLECTION_DISTANCE:
-            *label = "REFLECTION DISTANCE"; *note = "How far wall shine reaches, wu (more when zoomed). Farther: more CPU.";
+            *label = "REFLECTION DISTANCE"; *note = "How far wall shine reaches, wu (more when zoomed).";
             snprintf(value, cap, "< %d >", (int)video_reflection_distance[v->reflection_distance]); break;
         case VROW_VEHICLE_REFLECTIONS:
             *label = "VEHICLE SHINE"; *note = vehicle_notes[v->reflection_vehicles];   /* vehicle glass follows WALL + GLASS SHINE */
@@ -379,18 +379,18 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             snprintf(value, cap, "%s", armour_levels[v->reflection_armour]); break;
         case VROW_PARTICLES:
             *label = "PARTICLES";
-            *note = v->particles == VIDEO_PARTICLE_XTREME ? "256 sprites, all emitters, 2 plasma floor lights. Most CPU."
+            *note = v->particles == VIDEO_PARTICLE_XTREME ? "256 sprites, all emitters, 2 plasma floor lights."
                   : v->particles == 2 ? "128 sprites, 16 emitters, splashes, 2 plasma floor lights."
-                  : v->particles == 1 ? "64 sprites, 8 nearest emitters at 3/4 rate, 2 plasma floor lights. Some CPU."
-                  : "32 sprites, 4 nearest emitters at half rate, 2 plasma floor lights. Least CPU.";
+                  : v->particles == 1 ? "64 sprites, 8 nearest emitters at 3/4 rate, 2 plasma floor lights."
+                  : "32 sprites, 4 nearest emitters at half rate, 2 plasma floor lights.";
             if (v->particles == VIDEO_PARTICLE_XTREME) snprintf(value, cap, "< 256, ALL EMITTERS >");
             else snprintf(value, cap, "< %d >", video_particle_cap[v->particles]);
             break;
         case VROW_FLASHLIGHT:
-            *label = "FLASHLIGHT ON OBJECTS"; *note = v->flash_objects ? "Flashlight also lights characters and props. CPU per vertex." : "Flashlight lights walls only. Cheaper.";
+            *label = "FLASHLIGHT ON OBJECTS"; *note = v->flash_objects ? "Flashlight also lights characters and props." : "Flashlight lights walls only.";
             snprintf(value, cap, "%s", v->flash_objects ? "ON" : "OFF"); break;
         case VROW_ANTI_ALIASING:   /* the PVR's horizontal supersample (level.c level_pvr_fsaa); the PVR is set up when a level starts */
-            *label = "ANTI-ALIASING"; *note = v->res_index == VIDEO_RES_WIDE ? "Off at 768x480: the wider picture needs the VRAM 2X takes." : v->anti_aliasing == VIDEO_AA_2X ? "Smoother upright edges. 2x graphics chip + picture VRAM. On reload." : "No edge smoothing. Least graphics chip work and VRAM.";
+            *label = "ANTI-ALIASING"; *note = v->res_index == VIDEO_RES_WIDE ? "Off at 768x480: 2X does not fit the wider picture." : v->anti_aliasing == VIDEO_AA_2X ? "Smoother upright edges. On reload." : "No edge smoothing.";
             snprintf(value, cap, "< %s >", v->anti_aliasing == VIDEO_AA_2X ? "2X" : "OFF"); break;
         default:
             *label = ""; *note = ""; break;
@@ -692,7 +692,7 @@ static void page_wide_test(page_t *p, const menu_t *m) {
     c.name = "TESTING 768x480";
     c.note = note;
     c.extra_title = "EXPERIMENTAL";
-    c.extra = "May blank the screen. About a quarter less texture memory; 2X anti-aliasing is forced off.";
+    c.extra = "May blank the screen. 2X anti-aliasing is forced off.";
     card_draw(p, &c);
     footer(p, hints_choose, 3, NULL, 0);
 }

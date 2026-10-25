@@ -48,7 +48,7 @@ class FairyWiringTests(unittest.TestCase):
         shadow_c = (ROOT / "src/shadow.c").read_text(encoding="utf-8")
         self.assertIn("int shadow_fairy_choice(int mode, unsigned rank, int has_feet)", shadow_c)
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
-        self.assertIn("the 6 nearest characters stand in a cone of shadow under each foot (like Fairy); everything else keeps a soft blob", draw)
+        self.assertIn("the 6 nearest characters stand in a foot cone like Fairy, the rest keep a soft blob. SH4DOW-DC (c) 2026 Jilted Valkyrie", draw)
         self.assertIn("The 6 nearest characters get a cone under each foot", draw)   # FAIRY's own text says something else
         for doc in ("README.md", "docs/CONTROLS.md"):
             text = (ROOT / doc).read_text(encoding="utf-8")
@@ -241,7 +241,7 @@ class TwoVolumeTests(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         row = next(line for line in readme.splitlines() if line.startswith("| Object shadows | off,"))
         self.assertIn("World Series (high)", row)
-        self.assertIn("15,000", row)   # the floor's vertex budget in numbers
+        self.assertIn("SH4DOW-DC (c) 2026 Jilted Valkyrie", row)   # the Foggy Hill credit (menu text pass 2026-10-24); no cost wording in the row
 
 
 class ViewerShadowReview(unittest.TestCase):

@@ -18703,7 +18703,7 @@ full_start:
     memset(&tex_cap_stats, 0, sizeof(tex_cap_stats));
     hud_init();
     if (resident_fallback_note) { resident_fallback_note=0;loading_show("Reloading everything",resident_why ? resident_why : "the quick retry gave up"); }
-    if (wide_note) { wide_note=0;loading_show("768x480 not used","Too little texture memory: 640x480");thd_sleep(2500); }   /* long enough to read */
+    if (wide_note) { wide_note=0;loading_show("768x480 not used","Does not fit this map: 640x480");thd_sleep(2500); }   /* long enough to read */
 reload_scene:   /* level_resident_revert comes back here: the PVR, the video options, the HUD fonts and sprites and everything the load keeps are as they were */
     fall_speed=campaign_mode?player_fall:0;grounded=campaign_mode?player_grounded:0;
     controls_state_reset(&cstate);previous_start=1;

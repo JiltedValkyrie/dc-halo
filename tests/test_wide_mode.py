@@ -86,9 +86,9 @@ class Pool(unittest.TestCase):
         self.assertAlmostEqual(p640, 1831.75, places=2)
         self.assertAlmostEqual(p768, 1378.75, places=2)
         self.assertAlmostEqual(p640 - p768, 453.0, places=2)
-        readme = text("README.md")
+        perf = text("docs/PERF_NOTES.md")   # the pool sizes left README / CONTROLS.md in the menu text pass (2026-10-24: no memory wording in player text)
         for needle in ("1379 KB", "1832 KB", "453 KB"):
-            self.assertIn(needle, readme)
+            self.assertIn(needle, perf)
 
     def test_guards_read_the_live_pool(self):
         level = text("src/level.c")

@@ -3,6 +3,7 @@
 /* Every figure is cpu, gpu, vram (0..4, -1 none) of one STORED value of the row (the order of the arrays is the order of the stored value, as menu.h names it).
  * The source line of each block says where the numbers come from; "estimate" means no measurement exists and the figure is the ordering the row's own hint text gives
  * (little / more / most) or a count ratio. Distance rows scale a surface the distance reaches: ceil(4 * (value / largest)^2), at least 1 for any value above off. */
+/* Menu text pass 2026-10-24: the README, docs/CONTROLS.md and the value notes no longer carry cost wording (the pips ARE the cost). The wording these figures were first read from ("little CPU", "frees VRAM", "a quarter less texture memory", ...) is recorded in docs/PERF_NOTES.md "Video menu text pass"; the figures and their reasons below stand. */
 #define MAXV 15
 
 typedef struct { video_row_id_t row; int count; const char *source; video_cost_t cost[MAXV]; } row_cost_t;
