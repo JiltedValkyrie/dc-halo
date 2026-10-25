@@ -413,11 +413,12 @@ static void page_main(page_t *p, const menu_t *m) {
         "Audio, debug info, VMU screens.", "Resolution, draw distance, detail.", "Dreamcast controller guide.", "The people behind Halo."
     };
     begin(p, "MAIN MENU", 0, 0);
-    for (int i = 0; i < MAIN_ROWS; i++) list_row(p, i, i == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[menu_main_order[i]], NULL, i == m->main_row);
-    const int sel = menu_main_order[m->main_row >= 0 && m->main_row < MAIN_ROWS ? m->main_row : 0];
+    const int rows = menu_main_rows(m), cursor = m->main_row >= 0 && m->main_row < rows ? m->main_row : 0;   /* a running campaign hides OUTPOST FIREFIGHT, DREAMCAST MAGIC and DISCOGRAPHY */
+    for (int i = 0; i < rows; i++) list_row(p, i, i == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[menu_main_id(m, i)], NULL, i == cursor);
+    const int sel = menu_main_id(m, cursor);
     card_t c = { 0 };
-    c.name = m->main_row == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[sel];
-    c.note = (sel == MAIN_GALLERY || sel == MAIN_FIREFIGHT || sel == MAIN_DISCOGRAPHY) && m->campaign_active ? "Quit the campaign first." : notes[sel];   /* DREAMCAST MAGIC and FIREFIGHT drop the map in memory */
+    c.name = cursor == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[sel];
+    c.note = notes[sel];
     card_draw(p, &c);
     footer(p, hints_select, 2, NULL, 0);
 }

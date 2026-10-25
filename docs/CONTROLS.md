@@ -1,7 +1,7 @@
 # Title controls
 
 - START or A: open menu; select highlighted item.
-- D-pad or stick up/down: select Campaign, Outpost Firefight, DREAMCAST MAGIC, DISCOGRAPHY, Settings, Video, Controls, Credits (OUTPOST FIREFIGHT, DREAMCAST MAGIC and DISCOGRAPHY are Halo: DCE extras, not in OpenCE; all three do nothing over a campaign in progress).
+- D-pad or stick up/down: select Campaign, Outpost Firefight, DREAMCAST MAGIC, DISCOGRAPHY, Settings, Video, Controls, Credits (over a running campaign the main menu lists only Resume, Settings, Video, Controls and Credits: the three modes are not listed) (OUTPOST FIREFIGHT, DREAMCAST MAGIC and DISCOGRAPHY are Halo: DCE extras, not in OpenCE).
 - Hold direction: repeat after 400 ms, then every 140 ms.
 - Settings left/right: adjust music volume, toggle options, or cycle debug info.
 - Settings GOD MODE: grants pistol and rifle with replenished ammo, full shields, and invulnerability in local campaign. Session-only; unavailable to any future multiplayer mode.

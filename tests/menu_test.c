@@ -135,16 +135,10 @@ int main(void) {
         tap(&m, INPUT_ACCEPT);
         assert(m.launch_level == 6 && m.page == PAGE_MAIN);
         m.launch_level = 0;
-        m.campaign_active = 1;
-        assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.launch_level == 0);
-        m.campaign_active = 0;
         m.main_row = menu_main_row_of(MAIN_FIREFIGHT);
     }
     if (FIREFIGHT_MODE) {   /* FIREFIGHT: A opens its page (FIGHT, START); never over a campaign in progress; START asks main.c for the arena (launch 9) */
         m.ff_sides = 3u;   /* both sides on this disc */
-        m.campaign_active = 1;
-        assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MAIN && m.launch_level == 0);
-        m.campaign_active = 0;
         tap(&m, INPUT_ACCEPT);
         assert(m.page == PAGE_FIREFIGHT && m.ff_row == 0 && m.ff_side == 0 && m.launch_level == 0);
         tap(&m, INPUT_RIGHT);
@@ -173,6 +167,8 @@ int main(void) {
         tap(&m, INPUT_LEFT);
         assert(!(m.ff_table.flags & FFR_FLAG_FPS30));   /* 60 again */
         assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.launch_level == 0 && !m.dirty);   /* not a HALOCFG setting */
+        tap(&m, INPUT_DOWN);
+        assert(m.ff_row == MENU_FF_ROW_PLAYERS);   /* PLAYERS (its own test is firefight_players_test; this step keeps the walk down the page) */
         tap(&m, INPUT_DOWN);
         assert(m.ff_row == MENU_FF_ROW_START);   /* START */
         tap(&m, INPUT_DOWN);
@@ -210,7 +206,7 @@ int main(void) {
         assert(m.page == PAGE_FIREFIGHT && m.ff_row == MENU_FF_ROW_CODEX);
         tap(&m, INPUT_DOWN);
         assert(m.ff_row == 0);   /* FIGHT again */
-        tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN);
+        for (int i = 0; i < MENU_FF_ROW_SCORES; i++) tap(&m, INPUT_DOWN);   /* down to HIGH SCORES (the PLAYERS row is one more than before) */
         assert(m.ff_row == MENU_FF_ROW_SCORES);
         tap(&m, INPUT_UP);
         assert(m.ff_row == MENU_FF_ROW_START);   /* START */
@@ -228,9 +224,6 @@ int main(void) {
     }
     if (DISCOGRAPHY_MODE) {   /* DISCOGRAPHY (the row after FIREFIGHT): the list, an album, the player; menu level only, never over a campaign in progress */
         assert(m.main_row == menu_main_row_of(MAIN_DISCOGRAPHY));
-        m.campaign_active = 1;
-        assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MAIN);
-        m.campaign_active = 0;
         memset(m.dg_present, 1, sizeof(m.dg_present));   /* main.c probes the disc: every track is on it here */
         assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_DISCOG && m.dg_view == DG_VIEW_LIST && m.launch_level == 0);
         tap(&m, INPUT_DOWN);
@@ -282,6 +275,44 @@ int main(void) {
         m.main_row = MAIN_ROWS - 1;
         tap(&m, INPUT_DOWN);
         assert(m.main_row == 0);   /* the list wraps */
+    }
+    {   /* a campaign running (her ruling 2026-10-25): OUTPOST FIREFIGHT, DREAMCAST MAGIC and DISCOGRAPHY are not listed at all; CAMPAIGN (RESUME), SETTINGS, VIDEO, CONTROLS and CREDITS stay; from the title every row shows */
+        const int modes = GALLERY_MODE + FIREFIGHT_MODE + DISCOGRAPHY_MODE;
+        menu_t h;
+        menu_init(&h);
+        h.page = PAGE_MAIN;
+        assert(menu_main_rows(&h) == MAIN_ROWS && menu_main_shown_row_of(&h, MAIN_FIREFIGHT) == menu_main_row_of(MAIN_FIREFIGHT));
+        for (int i = 0; i < MAIN_ROWS; i++) assert(menu_main_id(&h, i) == menu_main_order[i]);
+        h.main_row = menu_main_row_of(MAIN_VIDEO);
+        h.campaign_active = 1;
+        assert(menu_main_rows(&h) == MAIN_ROWS - modes);
+        assert(menu_main_id(&h, 0) == MAIN_CAMPAIGN && menu_main_id(&h, 1) == MAIN_SETTINGS && menu_main_id(&h, 2) == MAIN_VIDEO && menu_main_id(&h, 3) == MAIN_CONTROLS && menu_main_id(&h, 4) == MAIN_CREDITS);
+        assert(menu_main_shown_row_of(&h, MAIN_FIREFIGHT) == -1 && menu_main_shown_row_of(&h, MAIN_GALLERY) == -1 && menu_main_shown_row_of(&h, MAIN_DISCOGRAPHY) == -1 && menu_main_shown_row_of(&h, MAIN_VIDEO) == 2);
+        assert(menu_main_id(&h, 99) == MAIN_CAMPAIGN && menu_main_id(&h, -1) == MAIN_CAMPAIGN);
+        tap(&h, 0);
+        assert(h.main_row == 2);   /* the cursor stayed on VIDEO when the campaign started */
+        for (int i = 0; i < 3; i++) tap(&h, INPUT_DOWN);
+        assert(h.main_row == 0);   /* five rows: the list wraps after CREDITS (2 + 3 = 5) */
+        tap(&h, INPUT_UP);
+        assert(h.main_row == 4 && menu_main_id(&h, h.main_row) == MAIN_CREDITS);
+        h.main_row = 0;
+        for (int row = 0; row < menu_main_rows(&h); row++) {   /* A on a shown row never reaches a hidden mode */
+            h.page = PAGE_MAIN; h.main_row = row; h.launch_level = 0;
+            tap(&h, INPUT_ACCEPT);
+            assert(h.launch_level != 6 && h.launch_level != 9 && h.page != PAGE_FIREFIGHT && h.page != PAGE_DISCOG);
+            h.launch_level = 0;
+        }
+        h.page = PAGE_MAIN; h.main_row = 4;   /* the campaign ends with the cursor on CREDITS: it follows to its row of the full list */
+        h.campaign_active = 0;
+        tap(&h, 0);
+        assert(menu_main_rows(&h) == MAIN_ROWS && h.main_row == menu_main_row_of(MAIN_CREDITS));
+        h.main_row = menu_main_row_of(MAIN_GALLERY);   /* a campaign starts with the cursor on a mode that goes away: CAMPAIGN */
+        h.campaign_active = 1;
+        tap(&h, 0);
+        assert(h.main_row == 0);
+        h.campaign_active = 0;
+        tap(&h, 0);
+        assert(h.main_row == 0);
     }
     tap(&m, INPUT_BACK);
     assert(m.page == PAGE_TITLE);
