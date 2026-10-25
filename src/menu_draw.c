@@ -474,7 +474,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
         c.note = rate_notes[rate];
     } else if (m->ff_row == MENU_FF_ROW_SCORES) {
         c.name = "HIGH SCORES";
-        c.note = m->ff_table.count ? "Your best ten runs: score, wave, time and favourite weapon." : "No runs yet. Survive a wave to be on the list.";
+        c.note = m->ff_table.count ? "Your best sixteen runs: score, players, wave, time and favourite weapon." : "No runs yet. Survive a wave to be on the list.";
     } else {
         c.name = "START";
         c.note = ok ? "Halo: DCE extra, not in the original game. Wave 1 comes 30 seconds in; 10 waves, then endless." : "This disc has no map to host that side.";
@@ -483,7 +483,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
     footer(p, hints_adjust, 2, NULL, 0);
 }
 
-/* FIREFIGHT HIGH SCORES (a Halo: DCE extra): the ten best runs by score; the card shows the highlighted one: wave, side, time survived, kills and the weapon fired most. */
+/* FIREFIGHT HIGH SCORES (a Halo: DCE extra): the sixteen best runs by score; the card shows the highlighted one: wave, side, time survived, kills and the weapon fired most. */
 static void page_ff_scores(page_t *p, const menu_t *m) {
     static const char *const sides[MENU_FF_SIDES] = { "FLOOD", "COVENANT" };
     const ffr_table_t *t = &m->ff_table;
@@ -495,7 +495,9 @@ static void page_ff_scores(page_t *p, const menu_t *m) {
         if (!t->count) { snprintf(label[i], sizeof(label[i]), "NO RUNS YET"); value[i][0] = 0; }
         else {
             snprintf(label[i], sizeof(label[i]), "%lu", (unsigned long)t->e[i].score);
-            snprintf(value[i], sizeof(value[i]), "W%u%s", (unsigned)t->e[i].wave, t->e[i].won ? "*" : "");
+            char pl[8];
+            ffr_players_text(pl, sizeof(pl), t->e[i].humans ? t->e[i].humans : 1u, t->e[i].bots);
+            snprintf(value[i], sizeof(value[i]), "%s W%u%s", pl, (unsigned)t->e[i].wave, t->e[i].won ? "*" : "");
         }
         items[i] = (list_item_t){ label[i], value[i][0] ? value[i] : NULL, 0, 0 };
     }
@@ -507,8 +509,10 @@ static void page_ff_scores(page_t *p, const menu_t *m) {
         const ffr_entry_t *e = &t->e[k];
         const int fav = ffr_favourite(e);
         snprintf(name, sizeof(name), "#%d  %lu", k + 1, (unsigned long)e->score);
-        snprintf(note, sizeof(note), "Wave %u%s, vs %s%s%s. Time %u:%02u. %u kills. Favourite weapon: %s.", (unsigned)e->wave, e->won ? " (all 10 cleared)" : "",
-                 sides[(e->side & 15) < MENU_FF_SIDES ? (e->side & 15) : 0], (e->side >> 4) == 1 ? ", TERMINUS" : "", e->endless ? ", endless" : "", (unsigned)(e->seconds / 60u), (unsigned)(e->seconds % 60u), (unsigned)e->kills,
+        char pl[8];
+        ffr_players_text(pl, sizeof(pl), e->humans ? e->humans : 1u, e->bots);
+        snprintf(note, sizeof(note), "Wave %u%s, vs %s%s%s, %s. Time %u:%02u. %u kills. Favourite weapon: %s.", (unsigned)e->wave, e->won ? " (all 10 cleared)" : "",
+                 sides[(e->side & 15) < MENU_FF_SIDES ? (e->side & 15) : 0], (e->side >> 4) == 1 ? ", TERMINUS" : "", e->endless ? ", endless" : "", pl, (unsigned)(e->seconds / 60u), (unsigned)(e->seconds % 60u), (unsigned)e->kills,
                  fav >= 0 ? ffr_weapon_names[fav] : "none");
         c.name = name;
         c.note = note;

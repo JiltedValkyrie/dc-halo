@@ -287,10 +287,10 @@ progress the row says "Quit the campaign first." This build has the arena, the w
   enemy +1, a multikill (a kill within 3 s of the last) +1 each kill after the first, a wave with no damage taken +10 (the
   roadkill, 4, needs a vehicle and does not score here). The callouts (HEADSHOT +3, MULTIKILL +1, ...) show on the screen.
   Example: wave 3, 14 kills, 80 health, 12 style = 3 x 14 + 80 x 12 x 0.14 = 176.
-- **HIGH SCORES**: the FIREFIGHT page's last row lists your **best ten runs** by score (a tie ranks below the older run). The list shows the score and
-  the wave reached (a star: all 10 waves cleared); the card shows the side you fought, whether it went on into endless, the **time survived**, the kills and the
+- **HIGH SCORES**: the FIREFIGHT page's last row lists your **best sixteen runs** by score (a tie ranks below the older run; the seventeenth best is dropped, so the list never grows). The list shows the score, the match's
+  players (**1H 1B** = 1 human and 1 bot, as the match started) and the wave reached (a star: all 10 waves cleared); the card shows the side you fought, whether it went on into endless, the **time survived**, the kills and the
   **favourite weapon** (the one you fired most). A run is kept when you die, when you finish after the victory, or when you quit from the pause menu during a wave
-  (that wave counts as it stands); a run that never reached wave 1 is not kept. The table is its own VMU file, **HALOFIRE** (292 bytes at most, two blocks), written when
+  (that wave counts as it stands); a run that never reached wave 1 is not kept. The table is its own VMU file, **HALOFIRE** (492 bytes at most, two blocks, the same size however many runs it holds), written when
   a run changes it; settings and the campaign save are not touched. With no memory card the page says "No VMU: scores not saved" and the table lasts until you switch off.
 - **End**: clearing wave 10 is **VICTORY**: A goes on (ENDLESS: wave 11 and up, the same rules), B finishes. Dying shows GAME
   OVER with the wave and the score for 2.5 seconds. Both end on the **CARNAGE REPORT** (below); there is no automatic fresh run any more: the report leaves to the

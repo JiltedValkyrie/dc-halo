@@ -8,11 +8,11 @@ waves, Dummy).
 
 ## Piece C: the record (`src/firefight_record.h`, `src/firefight_vmu.c`, host tested by `tests/firefight_record_test.c`)
 
-- **Table**: the best ten runs by score (`ffr_insert`: a tie ranks below the older run, wave 0 is never kept). Entry 28 bytes: score u32, wave, side, won, endless, seconds u16, kills u16, shots
-  per weapon kind u16 x 8. The favourite weapon is the kind with the most shots (a tie to the later kind; `ffr_favourite`). Score is her formula summed over the waves (piece B).
-- **File HALOFIRE**: "FFR1", count, crc32 of the entries, then the entries, 12 + 280 = 292 bytes at most, field by field little endian, wrapped in a `vmu_pkg` like HALOCFG (`firefight_vmu.c`,
+- **Table**: the best sixteen runs by score (`ffr_insert`: a tie ranks below the older run, wave 0 is never kept, the worst falls off the end). Entry 30 bytes: score u32, wave, side, won, endless, seconds u16, kills u16, shots
+  per weapon kind u16 x 8, humans u8, bots u8 (the match as it started; `firefight_set_match` before `level_firefight`, 1 and 0 for a solo match; shown as `1H 1B` by `ffr_players_text`). The favourite weapon is the kind with the most shots (a tie to the later kind; `ffr_favourite`). Score is her formula summed over the waves (piece B).
+- **File HALOFIRE**: "FFR2", count, crc32 of the entries, then the entries, 12 + 16 x 30 = 492 bytes at most, field by field little endian, wrapped in a `vmu_pkg` like HALOCFG (`firefight_vmu.c`,
   `vmufs_write` overwrite). A wrong magic, size or checksum reads as an empty table and the next write replaces it; entries are re-sorted on read. HALOCFG (v38) and HALOSAV are untouched.
-  Two blocks on the card; no card = the table lives in RAM for the session and the page says so.
+  With the 128 byte package header 620 bytes: two blocks on the card, always (it was ten runs, 292 bytes; FFR1 files read as an empty table, nothing had shipped); no card = the table lives in RAM for the session and the page says so.
 - **When a run is recorded** (`firefight_record_run`, once a run): at death, at B on the victory screen, or when the pause menu quits in a wave (the wave in progress counts with the health
   he has, as at a death); main.c compares the table before and after `level_firefight` and writes the file when it changed. Loaded at start (`menu.ff_table`).
 - **Not recorded**: names (no keyboard: the list is by rank), the seed.
@@ -25,7 +25,7 @@ set, `video_apply_preset(PERFORMANCE)`, `frame_rate` UNCAPPED (`frame_pace_inter
 - **In memory only.** `pause_menu` is main.c's menu: the pause VIDEO page edits `pause_menu->video` and the resume applies it and saves when `dirty`. `level_firefight` packs HALOCFG's bytes
   (`settings_pack`), puts the profile in `pause_menu->video` (`ff_profile_held`: the resume skips `settings_save`), runs, puts the saved set back, packs again: the same bytes keep the old `dirty`,
   different ones (music, controls, debug info changed in the pause menu) set it and main.c saves on the main menu, with the saved video. `tests/firefight_fps_test.c`, `test_firefight.py`.
-- **Remembered** in HALOFIRE byte 5 (a pad byte of FFR1: `ffr_table_t.flags`, FFR_FLAG_FPS30). main.c writes the file when the table or that byte changed (`ff_flags_card`).
+- **Remembered** in HALOFIRE byte 5 (a pad byte of the header: `ffr_table_t.flags`, FFR_FLAG_FPS30). main.c writes the file when the table or that byte changed (`ff_flags_card`).
 - **Time.** Nothing to scale: the level loop already runs from real `dt` (UNCAPPED exists since HALOCFG v34); game logic and AI step in fixed 30 Hz ticks (`gameplay_update`, `GP_MAX_STEPS`),
   so at 60 one frame in two has no tick (actors and physics stay 30 Hz, no interpolation); camera, aim, view model, particles and the HUD follow the frame. The director's clocks (30 s pre-wave,
   spawn intervals, 40 s wave cap, style window) and the HUD clock are real seconds.
@@ -52,7 +52,7 @@ the lead's. The code takes the move clip the moment the graph has it. The sniper
 `ff_arenas[]` in `firefight.h` is the one table of an arena: barrier radius, weapon ring and spawn circle radii, the prop mix (crate / pillar / wall thresholds), prop tint, floor / rim / barrier tints,
 `gravity_scale` and `mayhem`. PURGATORY is row 0 (everything as before); TERMINUS row 1: R 14, ring 4, spawn 11 (the same share of distance from the player), mix 55 / 120 / 200 (more pillars and walls),
 tint 0.55, floor slate 0.22 / 0.26 / 0.34 to near black, barrier 1.0 / 0.35 / 0.45. `ff_world_t.arena` points at the row (NULL reads as PURGATORY, so a zeroed world and the old tests are unchanged). The menu's
-ARENA row (`menu_t.ff_arena`) and `level_firefight(..., side, arena, record)` carry it; the high score entry keeps it in the high nibble of `side` (FFR1 and its 28 bytes do not change; old entries read PURGATORY).
+ARENA row (`menu_t.ff_arena`) and `level_firefight(..., side, arena, record)` carry it; the high score entry keeps it in the high nibble of `side` (old entries read PURGATORY).
 Same cost as PURGATORY: 72 floor + 32 barrier triangles, at most 24 props. T3 wave 10 MAYHEM and T4 the music follow (plan c5_terminus_plan.md). DEPARTURE, not OpenCE.
 
 ### Half gravity (T2)

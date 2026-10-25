@@ -17,6 +17,7 @@
 
 typedef struct {
     /* the run, filled when it ends (ffrep_finish) */
+    uint8_t humans, bots;                /* the match as it started (ffr_players_text) */
     uint8_t side, arena, won, endless;   /* FF_SIDE_*, the arena number (firefight.h ff_arenas), the wave 10 was cleared, the run went on past it */
     int wave;
     uint32_t score, seconds;
@@ -110,7 +111,9 @@ static inline void ffrep_draw(const mw_sink_t *s, const ffrep_t *r, const char *
     s->rect(s->user, 0, 0, 640, 480, MW_SCRIM);
     mw_text_fit(s, MW_FONT_HEADER, FFREP_X, 118, "CARNAGE REPORT", MW_HEAD, FFREP_R - FFREP_X, MW_HEADER_SCALE, 105, 0);
     s->rect(s->user, FFREP_X, 128, 64, 3, MW_ACCENT);
-    snprintf(line, sizeof(line), "RUN SUMMARY    %s    %s    %s", arena_name, side_name, victory ? "VICTORY" : "GAME OVER");
+    char players[8];
+    ffr_players_text(players, sizeof(players), r->humans ? r->humans : 1u, r->bots);
+    snprintf(line, sizeof(line), "RUN SUMMARY    %s    %s    %s    %s", arena_name, side_name, players, victory ? "VICTORY" : "GAME OVER");
     mw_text_fit(s, MW_FONT_SMALL, FFREP_X, 152, line, MW_BODY, FFREP_R - FFREP_X, 100, 70, 0);
     if (r->rank >= 0) {
         snprintf(line, sizeof(line), "NEW HIGH SCORE  #%d", r->rank + 1);
