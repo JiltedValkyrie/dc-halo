@@ -2117,7 +2117,8 @@ static int load_assets_firefight(const char *name) {
     const map_data_t *md = map_data();
     clusters = (bsp_cluster *)bsp;
     counts[1] = 1;
-    clusters[0].sky = md->loaded && md->sky_count && md->skies[0].model != WPN_NONE ? 0 : -1;   /* a map without a sky model (b40, c10, c20, c40): the bg colour only */
+    clusters[0].sky = md->loaded && md->sky_count ? 0 : -1;   /* the host's first sky: its model (gsky), or for a sky tag without one (b40, c10, c20, c40) its fog colour behind everything, as a BSP's
+                                                                  * cluster of that sky shows it (render_world: pvr_set_bg_color of the sky's fog). It was -1 there: a black sky on the flat arenas of c40 (her 2nd playtest, addendum 3 B) */
     clusters[0].fog = clusters[0].sound_env = clusters[0].bg_sound = -1;
     for (int k = 0; k < 3; k++) { cluster_lo[0][k] = -1e9f; cluster_hi[0][k] = 1e9f; }
     if (!pak) {
@@ -16867,6 +16868,10 @@ static float bip_world_clip(const float origin[3],const float pos[3],float radiu
         f=devices_trace_unfeatured(&devices,a,b,radius,n);   /* the door panels at rest are features of the mover (level_objects_gather) */
         if(f<1.0f) memcpy(normal,n,12);
     }
+    if(firefight_mode) {   /* FIREFIGHT's barrier: the OpenCE mover walks the level's features, never coll_trace's extra hook (her 2nd playtest, addendum 3 G: walked through it on a BSP arena) */
+        float n[3],g=ff_barrier_trace(&ff_world,origin,pos,radius,n);
+        if(g<f) { f=g;memcpy(normal,n,12); }
+    }
     return f;
 }
 /* One step of a body that keeps state, then the door panel clip. pos = feet. Returns 1 when blocked. */
@@ -16915,6 +16920,10 @@ static int bip_probe(const amove_body_t *who,float pos[3],const float delta[3],f
 static float player_clip(void *user,const float a[3],const float b[3],float height,float normal[3]) {
     float f=1.0f,r=amove_player_radius();
     (void)user;
+    if(firefight_mode) {   /* FIREFIGHT's barrier (bip_world_clip says why): an upright cylinder, the feet sphere is enough */
+        float n[3],g=ff_barrier_trace(&ff_world,a,b,r,n);
+        if(g<f) { f=g;memcpy(normal,n,12); }
+    }
     if(!(campaign_mode && devices.count)) return f;
     for(int s=0;s<2;s++) {
         float pa[3]={a[0],a[1],a[2]+(s ? height : 0.0f)},pb[3]={b[0],b[1],b[2]+(s ? height : 0.0f)};

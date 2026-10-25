@@ -423,6 +423,8 @@ static inline int ff_prop_trace(const ff_prop_t *p, const ff_kind_t *kd, const f
     return 1;
 }
 
+static inline float ff_barrier_trace(const ff_world_t *w, const float a[3], const float b[3], float radius, float normal[3]);
+
 /* The nearest hit of a sphere of `radius` swept a -> b against the arena's own shapes: the floor, the barrier from inside and, for a body (radius FF_PROP_RAY_R or more), the live props' boxes.
  * Returns 1 and fills hit. A ray (a bullet) meets the props' CE collision tags instead: level.c firefight_extra_trace asks objcoll_trace for it. */
 static inline int ff_trace(const ff_world_t *w, const float a[3], const float b[3], float radius, ff_hit_t *hit) {
@@ -435,22 +437,9 @@ static inline int ff_trace(const ff_world_t *w, const float a[3], const float b[
     }
     /* the barrier: the centre stays within the radius - radius of the axis (a BSP arena's centre, else the origin); the normal faces the arena. */
     {
-        const float lim = ff_radius(w) - radius, lim2 = lim * lim, ox = ff_origin_x(w), oy = ff_origin_y(w);
-        const float dx = b[0] - a[0], dy = b[1] - a[1];
-        const shz_vec2_t va = shz_vec2_init(a[0] - ox, a[1] - oy), vd = shz_vec2_init(dx, dy);
-        const float qa = shz_vec2_magnitude_sqr(vd), c = shz_vec2_magnitude_sqr(va) - lim2;
-        if (qa > 1e-12f && shz_vec2_magnitude_sqr(shz_vec2_init(b[0] - ox, b[1] - oy)) > lim2) {
-            const float qb = 2.0f * shz_vec2_dot(va, vd), disc = qb * qb - 4.0f * qa * c;
-            float t = 0.0f;
-            if (c >= 0.0f) t = 0.0f;                       /* already outside: stop, the slide pushes along the wall */
-            else if (disc > 0.0f) t = (-qb + shz_sqrtf(disc)) / (2.0f * qa);
-            if (t < hit->fraction && t >= 0.0f && t < 1.0f) {
-                const float px = a[0] - ox + dx * t, py = a[1] - oy + dy * t, len = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(px, py)));   /* shz_sqrtf: 0 stays 0 */
-                hit->fraction = t;
-                hit->normal[0] = len > 1e-6f ? -px / len : 0.0f; hit->normal[1] = len > 1e-6f ? -py / len : 0.0f; hit->normal[2] = 0.0f;
-                found = 1;
-            }
-        }
+        float n[3];
+        const float t = ff_barrier_trace(w, a, b, radius, n);
+        if (t < hit->fraction) { hit->fraction = t; hit->normal[0] = n[0]; hit->normal[1] = n[1]; hit->normal[2] = n[2]; found = 1; }
     }
     for (unsigned i = 0; i < w->count; i++) {
             const ff_prop_t *p = &w->prop[i];
@@ -459,6 +448,33 @@ static inline int ff_trace(const ff_world_t *w, const float a[3], const float b[
             if (p->live && ff_prop_trace(p, &w->kind[p->kind], a, b, radius, &h) && h.fraction < hit->fraction) { *hit = h; found = 1; }
         }
     return found;
+}
+
+/* The barrier alone: the fraction (1 = none) of a sphere of `radius` swept a -> b before its centre leaves the circle of radius - radius round the axis, and the wall's normal (facing the
+ * arena, level). A body already outside stops at once (fraction 0) when it moves further out; moving back in is free. ff_trace uses it, and so does level.c for the OpenCE mover's walk
+ * (player_clip / bip_world_clip), which does not go through coll_trace (her second playtest, addendum 3 G: "she can walk through the barrier" on a BSP arena). */
+static inline float ff_barrier_trace(const ff_world_t *w, const float a[3], const float b[3], float radius, float normal[3]) {
+    float fraction = 1.0f;
+    {
+        const float lim = ff_radius(w) - radius, lim2 = lim * lim, ox = ff_origin_x(w), oy = ff_origin_y(w);
+        const float dx = b[0] - a[0], dy = b[1] - a[1];
+        const shz_vec2_t va = shz_vec2_init(a[0] - ox, a[1] - oy), vd = shz_vec2_init(dx, dy);
+        const float qa = shz_vec2_magnitude_sqr(vd), c = shz_vec2_magnitude_sqr(va) - lim2;
+        if (qa > 1e-12f && shz_vec2_magnitude_sqr(shz_vec2_init(b[0] - ox, b[1] - oy)) > lim2) {
+            const float qb = 2.0f * shz_vec2_dot(va, vd), disc = qb * qb - 4.0f * qa * c;
+            float t = 0.0f;
+            if (c >= 0.0f) {                                /* already outside: stop when going further out (the slide pushes along the wall); coming back in is free */
+                if (qb <= 0.0f) return 1.0f;
+                t = 0.0f;
+            } else if (disc > 0.0f) t = (-qb + shz_sqrtf(disc)) / (2.0f * qa);
+            if (t < fraction && t >= 0.0f && t < 1.0f) {
+                const float px = a[0] - ox + dx * t, py = a[1] - oy + dy * t, len = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(px, py)));   /* shz_sqrtf: 0 stays 0 */
+                fraction = t;
+                normal[0] = len > 1e-6f ? -px / len : 0.0f; normal[1] = len > 1e-6f ? -py / len : 0.0f; normal[2] = 0.0f;
+            }
+        }
+    }
+    return fraction;
 }
 
 /* The floor height under (x, y): 0 on the plane (z = 0); a BSP arena's level floor (w->ground), the centre's height where it has none. The props are not stood on here any more: their

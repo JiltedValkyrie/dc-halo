@@ -69,6 +69,16 @@ class ArenaWiring(unittest.TestCase):
         self.assertIn("bipmove_set_objects(objcoll_features_loaded() ? level_objects_gather : NULL, NULL);   /* A1b", level)
         self.assertIn("(ff_world.live_count || ff_world.bsp) && objcoll_trace(a, b, radius, &o)", level)
 
+    def test_barrier_on_foot_and_sky(self):
+        """Her 2nd playtest addendum 3: G, the barrier stops a body on the OpenCE mover too (the mover never asks coll_trace's hook); B, the flat arena keeps its host's first sky
+        index even when the sky tag has no model (c40), so the sky's fog colour is behind it, as on a BSP arena."""
+        level = read("src/level.c")
+        for fn in ("static float bip_world_clip(", "static float player_clip("):
+            body = level[level.index(fn):]
+            body = body[:body.index("\n}\n")]
+            self.assertIn("ff_barrier_trace(&ff_world,", body, fn)
+        self.assertIn("clusters[0].sky = md->loaded && md->sky_count ? 0 : -1;", level)
+
     def test_firefight_h_bsp_parts(self):
         h = read("src/firefight.h")
         self.assertIn("if (!w->bsp && b[2] < a[2] && b[2] < radius) {", h)   # the plane floor is not a BSP arena's
