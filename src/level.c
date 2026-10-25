@@ -6371,30 +6371,33 @@ static void sync_vehicle_placements(void) {
  * one is not a kind. The bind box is measured into ff_world.kind (footprint clearances, the draw's centring), the triangles are models.json's (what the live budget counts). d40 (the Maw, and disc 1's ffmaw copy of
  * it): the Pillar of Autumn's barricades, oxy tank, computer banks, gun rack and the Covenant field generator; b30 (the Silent Cartographer): the Covenant storage crate, fallen trunks, stumps, boulders, the uplink
  * and the field generator. The weights set how often a kind is picked; heavy kinds (about 1000 triangles) are at most FF_HEAVY_MAX in an arena. */
-typedef struct { const char *model; uint8_t weight, heavy; uint16_t tris; } ff_kind_row_t;
+typedef struct { const char *model; uint8_t weight, heavy; uint16_t tris; float roll; uint8_t wreck; } ff_kind_row_t;   /* wreck: a vehicle model of the pak with no collision tag (box only); roll: radians about its x axis */
 static void firefight_load_prop_models(FILE *pakf, const uint32_t *table, uint32_t mcount, int16_t *loaded_as) {
     static const struct { const char *host; unsigned n; ff_kind_row_t k[FF_KINDS_MAX - 1]; } want[] = {
-        { "d40", 9, {
-            { "scenery\\h_barricade_small\\h_barricade_small", 30, 0, 216 },
-            { "scenery\\h_barricade_small_visor\\h_barricade_small_visor", 14, 0, 252 },
-            { "scenery\\h_barricade_large\\h_barricade_large", 22, 0, 356 },
-            { "scenery\\h_barricade_large_gap\\h_barricade_large_gap", 10, 0, 372 },
-            { "levels\\a10\\devices\\h oxy tank\\h oxy tank", 14, 0, 335 },
-            { "levels\\a10\\devices\\h computer bank\\h computer bank", 10, 0, 124 },
-            { "levels\\a10\\devices\\h computer bank burnt\\h computer bank burnt", 6, 0, 124 },
-            { "levels\\a10\\devices\\h gun rack\\h gun rack", 8, 0, 198 },
-            { "scenery\\c_field_generator\\c_field_generator", 4, 1, 1004 } } },
-        { "b30", 10, {
-            { "scenery\\c_storage\\c_storage", 22, 0, 208 },
-            { "scenery\\trees\\tree_leafy_fallentrunk_short\\tree_leafy_fallentrunk_short", 12, 0, 96 },
-            { "scenery\\trees\\tree_leafy_fallentrunk\\tree_leafy_fallentrunk", 8, 0, 104 },
-            { "scenery\\trees\\tree_leafy_stump\\tree_leafy_stump", 10, 0, 104 },
-            { "scenery\\trees\\tree_leafy_stump_crouch\\tree_leafy_stump_crouch", 10, 0, 120 },
-            { "scenery\\rocks\\boulder\\boulder", 14, 0, 31 },
-            { "scenery\\rocks\\boulder_crouch\\boulder_crouch", 10, 0, 84 },
-            { "scenery\\rocks\\boulder_doublewide\\boulder_doublewide", 8, 0, 98 },
-            { "scenery\\c_uplink\\c_uplink", 4, 1, 993 },
-            { "scenery\\c_field_generator\\c_field_generator", 3, 1, 1004 } } },
+        { "d40", 10, {
+            { "scenery\\h_barricade_small\\h_barricade_small", 30, 0, 216, 0.0f, 0 },
+            { "scenery\\h_barricade_small_visor\\h_barricade_small_visor", 14, 0, 252, 0.0f, 0 },
+            { "scenery\\h_barricade_large\\h_barricade_large", 22, 0, 356, 0.0f, 0 },
+            { "scenery\\h_barricade_large_gap\\h_barricade_large_gap", 10, 0, 372, 0.0f, 0 },
+            { "levels\\a10\\devices\\h oxy tank\\h oxy tank", 14, 0, 335, 0.0f, 0 },
+            { "levels\\a10\\devices\\h computer bank\\h computer bank", 10, 0, 124, 0.0f, 0 },
+            { "levels\\a10\\devices\\h computer bank burnt\\h computer bank burnt", 6, 0, 124, 0.0f, 0 },
+            { "levels\\a10\\devices\\h gun rack\\h gun rack", 8, 0, 198, 0.0f, 0 },
+            { "scenery\\c_field_generator\\c_field_generator", 4, 1, 1004, 0.0f, 0 },
+            { "vehicles\\warthog\\warthog", 4, 0, 764, 1.5707963f, 1 } } },
+        { "b30", 12, {
+            { "scenery\\c_storage\\c_storage", 22, 0, 208, 0.0f, 0 },
+            { "scenery\\trees\\tree_leafy_fallentrunk_short\\tree_leafy_fallentrunk_short", 12, 0, 96, 0.0f, 0 },
+            { "scenery\\trees\\tree_leafy_fallentrunk\\tree_leafy_fallentrunk", 8, 0, 104, 0.0f, 0 },
+            { "scenery\\trees\\tree_leafy_stump\\tree_leafy_stump", 10, 0, 104, 0.0f, 0 },
+            { "scenery\\trees\\tree_leafy_stump_crouch\\tree_leafy_stump_crouch", 10, 0, 120, 0.0f, 0 },
+            { "scenery\\rocks\\boulder\\boulder", 14, 0, 31, 0.0f, 0 },
+            { "scenery\\rocks\\boulder_crouch\\boulder_crouch", 10, 0, 84, 0.0f, 0 },
+            { "scenery\\rocks\\boulder_doublewide\\boulder_doublewide", 8, 0, 98, 0.0f, 0 },
+            { "scenery\\c_uplink\\c_uplink", 4, 1, 993, 0.0f, 0 },
+            { "scenery\\c_field_generator\\c_field_generator", 3, 1, 1004, 0.0f, 0 },
+            { "vehicles\\warthog\\warthog", 4, 0, 764, 1.5707963f, 1 },
+            { "vehicles\\ghost\\ghost", 3, 0, 520, 1.5707963f, 1 } } },
     };
     const char *host_id = map_info(map_current())->id;
     memset(ff_world.kind, 0, sizeof(ff_world.kind));
@@ -6406,20 +6409,33 @@ static void firefight_load_prop_models(FILE *pakf, const uint32_t *table, uint32
             const ff_kind_row_t *row = &want[h].k[r];
             const uint32_t tag = named_tag("edom", row->model);
             if (tag == UINT32_MAX) { printf("FIREFIGHT prop: %s is not in this map\n", row->model); continue; }
-            const int entry = objcoll_find_model(tag);
-            if (entry < 0) { printf("FIREFIGHT prop: %s has no collision tag\n", row->model); continue; }
+            const int entry = row->wreck ? -1 : objcoll_find_model(tag);
+            if (!row->wreck && entry < 0) { printf("FIREFIGHT prop: %s has no collision tag\n", row->model); continue; }
             for (uint32_t slot = 0; slot < mcount; slot++) {
                 if (table[slot * 3] != tag) continue;
                 if (loaded_as[slot] < 0) { model_t *m = load_slot(pakf, table, slot, tag); if (m) loaded_as[slot] = (int16_t)(m - models); }
                 if (loaded_as[slot] < 0) break;
                 model_t *m = &models[loaded_as[slot]];
-                const float hx = (m->hi[0] - m->lo[0]) * 0.5f, hy = (m->hi[1] - m->lo[1]) * 0.5f, hz = m->hi[2] - m->lo[2];
+                float hx = (m->hi[0] - m->lo[0]) * 0.5f, hy = (m->hi[1] - m->lo[1]) * 0.5f, hz = m->hi[2] - m->lo[2];
+                float cx = (m->hi[0] + m->lo[0]) * 0.5f, cy = (m->hi[1] + m->lo[1]) * 0.5f, cz = (m->hi[2] + m->lo[2]) * 0.5f;
+                if (row->roll != 0.0f) {   /* a wreck on its side: the bind box turned about the model's x axis (the mover reads the turned box) */
+                    float r0[9];
+                    rotation(0.0f, 0.0f, row->roll, r0);
+                    const float c[3] = { cx, cy, cz }, e[3] = { hx, hy, hz * 0.5f };
+                    float cw[3], ew[3];
+                    for (int k = 0; k < 3; k++) {
+                        cw[k] = r0[k * 3] * c[0] + r0[k * 3 + 1] * c[1] + r0[k * 3 + 2] * c[2];
+                        ew[k] = fabsf(r0[k * 3]) * e[0] + fabsf(r0[k * 3 + 1]) * e[1] + fabsf(r0[k * 3 + 2]) * e[2];
+                    }
+                    hx = ew[0]; hy = ew[1]; hz = ew[2] * 2.0f; cx = cw[0]; cy = cw[1]; cz = cw[2] - ew[2] + hz * 0.5f;   /* cz: the middle of the turned box above its lowest point */
+                }
                 if (hx > 1.6f || hy > 1.6f || hz > 3.0f || hx < 0.05f || hy < 0.05f) { printf("FIREFIGHT prop: %s is %.2f x %.2f x %.2f wu: left out\n", row->model, (double)(hx * 2.0f), (double)(hy * 2.0f), (double)hz); break; }
                 m->placement_mesh = 1;   /* a mesh: its textures are uploaded with the level's */
                 ff_kind_t *d = &ff_world.kind[slot_kind];
                 d->valid = 1; d->heavy = row->heavy; d->weight = row->weight; d->tris = row->tris;
                 d->hx = hx; d->hy = hy; d->h = hz;
-                d->cx = (m->hi[0] + m->lo[0]) * 0.5f; d->cy = (m->hi[1] + m->lo[1]) * 0.5f; d->z0 = m->lo[2];
+                d->cx = cx; d->cy = cy; d->z0 = cz - hz * 0.5f;
+                d->roll = row->roll; d->box_only = row->wreck;
                 ff_prop_model[slot_kind] = loaded_as[slot];
                 ff_prop_entry[slot_kind] = entry;
                 printf("FIREFIGHT prop %u: %s, box %.2f x %.2f x %.2f wu, %u triangles, weight %u\n", slot_kind, row->model, (double)(hx * 2.0f), (double)(hy * 2.0f), (double)hz, (unsigned)row->tris, (unsigned)row->weight);
@@ -6438,19 +6454,20 @@ static void firefight_prop_transform(const ff_prop_t *p, float pos[3], float r[9
     pos[0] = p->x - (d->cx * sc.cos - d->cy * sc.sin);
     pos[1] = p->y - (d->cx * sc.sin + d->cy * sc.cos);
     pos[2] = ff_floor_at(&ff_world, p->x, p->y) - d->z0;
-    rotation(p->yaw, 0.0f, 0.0f, r);
+    rotation(p->yaw, 0.0f, d->roll, r);
 }
 static void firefight_props_collide(void) {
-    if (!firefight_mode || !objcoll_loaded()) return;
+    if (!firefight_mode) return;
     ff_props_place(&ff_world);
     for (unsigned i = 0; i < ff_world.count; i++) {
         ff_prop_t *p = &ff_world.prop[i];
         float pos[3], r[9];
         firefight_prop_transform(p, pos, r);
+        if (ff_prop_entry[p->kind] < 0 || !objcoll_loaded()) continue;   /* a wreck, or a host without the pak: the box alone */
         p->inst = (int16_t)objcoll_add(ff_prop_entry[p->kind], pos, r, 1.0f, 0x40000000 + (int)i);
         if (p->inst >= 0) objcoll_set_hidden(p->inst, 1);
     }
-    if (objcoll_build() != 0) printf("FIREFIGHT props: objcoll_build failed\n");
+    if (objcoll_loaded() && objcoll_build() != 0) printf("FIREFIGHT props: objcoll_build failed\n");
     printf("FIREFIGHT props: %u placed of %u kinds, %u instances (budget %u triangles live)\n", ff_world.count, (unsigned)FF_KINDS_MAX - 1u, objcoll_count(), (unsigned)FF_LIVE_TRIS);
 }
 /* Shows the instances of the live props and hides the rest (the objcoll grid needs no rebuild for it). */

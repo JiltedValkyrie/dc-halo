@@ -13,12 +13,12 @@ static ff_world_t world_arena(uint32_t seed, int arena) {
     memset(&w, 0, sizeof(w));
     w.seed = seed;
     w.arena = &ff_arenas[arena];
-    w.kind[1] = (ff_kind_t){ 1, 0, 30, 216, 0.30f, 0.28f, 0.88f, 0.0f, 0.0f, 0.0f };
-    w.kind[2] = (ff_kind_t){ 1, 0, 14, 252, 0.30f, 0.28f, 0.87f, 0.0f, 0.0f, 0.0f };
-    w.kind[3] = (ff_kind_t){ 1, 0, 22, 356, 0.62f, 0.63f, 0.87f, 0.0f, 0.0f, 0.0f };
-    w.kind[4] = (ff_kind_t){ 1, 0, 14, 335, 0.51f, 0.51f, 0.83f, 0.0f, 0.0f, 0.0f };
-    w.kind[5] = (ff_kind_t){ 1, 0, 10, 124, 0.25f, 0.24f, 0.95f, 0.0f, 0.0f, 0.0f };
-    w.kind[6] = (ff_kind_t){ 1, 1, 4, 1004, 0.40f, 0.16f, 0.83f, 0.0f, 0.0f, 0.0f };
+    w.kind[1] = (ff_kind_t){ 1, 0, 30, 216, 0.30f, 0.28f, 0.88f, 0.0f, 0.0f, 0.0f, 0.0f, 0 };
+    w.kind[2] = (ff_kind_t){ 1, 0, 14, 252, 0.30f, 0.28f, 0.87f, 0.0f, 0.0f, 0.0f, 0.0f, 0 };
+    w.kind[3] = (ff_kind_t){ 1, 0, 22, 356, 0.62f, 0.63f, 0.87f, 0.0f, 0.0f, 0.0f, 0.0f, 0 };
+    w.kind[4] = (ff_kind_t){ 1, 0, 14, 335, 0.51f, 0.51f, 0.83f, 0.0f, 0.0f, 0.0f, 0.0f, 0 };
+    w.kind[5] = (ff_kind_t){ 1, 0, 10, 124, 0.25f, 0.24f, 0.95f, 0.0f, 0.0f, 0.0f, 0.0f, 0 };
+    w.kind[6] = (ff_kind_t){ 1, 1, 4, 1004, 0.40f, 0.16f, 0.83f, 0.0f, 0.0f, 0.0f, 0.0f, 0 };
     ff_props_place(&w);
     return w;
 }
@@ -92,6 +92,22 @@ int main(void) {
             CHECK(fabsf(p->hx - (c * kd->hx + sn * kd->hy)) < 2e-3f);
             CHECK(fabsf(p->hy - (sn * kd->hx + c * kd->hy)) < 2e-3f && NEAR(p->h, kd->h));
         }
+    }
+    /* a wreck (box_only): a ray meets its box too; a tagged prop leaves the ray to the CE collision tag (objcoll); a body meets the box of either */
+    {
+        ff_world_t w;
+        memset(&w, 0, sizeof(w));
+        w.arena = &ff_arenas[0];
+        w.kind[1] = (ff_kind_t){ 1, 0, 1, 100, 0.5f, 0.5f, 0.8f, 0, 0, 0, 0.0f, 0 };   /* tagged */
+        w.kind[2] = (ff_kind_t){ 1, 0, 1, 100, 0.5f, 0.5f, 0.8f, 0, 0, 0, 1.5707963f, 1 };   /* a wreck on its side */
+        w.prop[0] = (ff_prop_t){ 1, 1, -1, 6.0f, 0.0f, 0.0f, 0.5f, 0.5f, 0.8f };
+        w.prop[1] = (ff_prop_t){ 2, 1, -1, 0.0f, 6.0f, 0.0f, 0.5f, 0.5f, 0.8f };
+        w.count = 2; w.live_count = 2;
+        ff_hit_t h;
+        const float ra[3] = { 3.0f, 0.0f, 0.4f }, rb[3] = { 9.0f, 0.0f, 0.4f }, wa[3] = { 0.0f, 3.0f, 0.4f }, wb[3] = { 0.0f, 9.0f, 0.4f };
+        CHECK(!ff_trace(&w, ra, rb, 0.0f, &h));                       /* the tagged prop: a ray is the objcoll tag's business */
+        CHECK(ff_trace(&w, ra, rb, 0.2f, &h) && NEAR(ra[0] + (rb[0] - ra[0]) * h.fraction, 6.0f - 0.5f - 0.2f));   /* a body stops at its box */
+        CHECK(ff_trace(&w, wa, wb, 0.0f, &h) && NEAR(wa[1] + (wb[1] - wa[1]) * h.fraction, 6.0f - 0.5f));   /* the wreck: the ray hits the box */
     }
     /* the live set: nearest first inside the triangle budget, the close ones always, hysteresis on the edge */
     {
