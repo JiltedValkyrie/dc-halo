@@ -708,7 +708,47 @@ static int codex_wrap(const mw_sink_t *s, const char *text, int width, codex_lin
 }
 
 /* CODEX (OUTPOST, a Halo: DCE DEPARTURE): the 21 people as a list (a locked one is a silhouette), the selected one's card scrolls: name, age, then the eight fields of outpost_codex.h ocx_card (rank and role ... namesake). A talks. */
+static void codex_tabs(page_t *p, int tab) {
+    static const char *const names[2] = { "ROSTER", "STORY" };
+    mw_draw_tabs(p->s, names, 2, tab, LIST_X, LIST_X + LIST_W, 152, NULL, NULL);
+}
+
+/* The CODEX's STORY section (OUTPOST, a Halo: DCE DEPARTURE; docs/plans/OUTPOST.md 3.4): the 26 documents of 83's story file: the opening (listed once it has played), a report for each contract (once cleared), the ending (once TERMINUS is held);
+ * a locked one reads ???. A reads an open one in the reader (main.c launch 11); reading it to the end the first time earns EARNED, reading it again never does. */
+static void page_op_codex_story(page_t *p, const menu_t *m) {
+    const ops_t *o = &m->op;
+    const int row = m->story_row >= 0 && m->story_row < OD_DOCS ? m->story_row : 0;
+    list_item_t items[OD_DOCS];
+    char titles[OD_DOCS][40];
+    memset(items, 0, sizeof(items));
+    for (unsigned id = 0; id < OD_DOCS; id++) {
+        const int open = od_open(o, id);
+        od_title(id, titles[id], sizeof(titles[id]));
+        items[id] = (list_item_t){ open ? titles[id] : "? ? ?", open ? (od_read(o, id) ? "READ" : "NEW") : NULL, 0, !open };
+    }
+    begin(p, "CODEX", 1, 0);
+    codex_tabs(p, 1);
+    list_rows(p, items, OD_DOCS, row);
+    const int open = od_open(o, (unsigned)row);
+    char note[160];
+    card_t c = { 0 };
+    if (open) {
+        c.name = titles[row]; c.value = od_read(o, (unsigned)row) ? "READ" : "NEW";
+        snprintf(note, sizeof(note), "%s", row == 0 ? "The opening: how the detachment came to the platform. A reads it again." : row == OD_ENDING ? "The ending of the outpost's first chapter. A reads it." :
+                 "The report of this contract and a page from a diary. UP and DOWN scroll while it reads, A pauses.");
+        if (!od_read(o, (unsigned)row)) c.status = "READ IT TO THE END ONCE FOR 25 EARNED";
+    } else {
+        c.name = "LOCKED";
+        od_locked_hint((unsigned)row, note, sizeof(note));
+    }
+    c.note = note;
+    card_draw(p, &c);
+    static const mw_hint_t hints[4] = { { MW_BTN_L, "TAB" }, { MW_BTN_R, "TAB" }, { MW_BTN_A, "READ" }, { MW_BTN_B, "BACK" } };
+    footer(p, hints, 4, NULL, 0);
+}
+
 static void page_op_codex(page_t *p, const menu_t *m) {
+    if (m->cdx_tab) { page_op_codex_story(p, m); return; }
     const mw_sink_t *s = p->s;
     const ops_t *o = &m->op;
     const int row = m->cdx_row >= 0 && m->cdx_row < OPS_ROSTER ? m->cdx_row : 0;
@@ -718,7 +758,8 @@ static void page_op_codex(page_t *p, const menu_t *m) {
         const int st = o->bot[i].state;
         items[i] = (list_item_t){ st == OPS_BOT_LOCKED ? "? ? ?" : opr_rows[i].callsign, st == OPS_BOT_LOCKED ? NULL : oaf_tier_name[ops_affinity_tier(o, (unsigned)i)], 0, st == OPS_BOT_LOCKED };
     }
-    begin(p, "CODEX", 0, 0);
+    begin(p, "CODEX", 1, 0);
+    codex_tabs(p, 0);
     list_rows(p, items, OPS_ROSTER, row);
     const opr_row_t *r = &opr_rows[row];
     const int locked = o->bot[row].state == OPS_BOT_LOCKED;
@@ -769,8 +810,8 @@ static void page_op_codex(page_t *p, const menu_t *m) {
         mw_scrollbar_layout(&bar, right + 4, first_y - 12, last_y - first_y + 8, scroll, visible, count);
         mw_scrollbar_draw(s, &bar);
     }
-    static const mw_hint_t hints[3] = { { MW_BTN_UPDOWN, "PERSON" }, { MW_BTN_A, "TALK" }, { MW_BTN_B, "BACK" } };
-    footer(p, hints, 3, NULL, 0);
+    static const mw_hint_t hints[5] = { { MW_BTN_L, "TAB" }, { MW_BTN_R, "TAB" }, { MW_BTN_LEFTRIGHT, "SCROLL" }, { MW_BTN_A, "TALK" }, { MW_BTN_B, "BACK" } };
+    footer(p, hints, 5, NULL, 0);
 }
 
 /* TALK (OUTPOST O8, a Halo: DCE DEPARTURE; docs/plans/OUTPOST.md 3.5): the list is what the person can answer now (the topic wheel, new topics first), or the choices of a topic about someone, something or somewhere; the card is the log
@@ -822,28 +863,6 @@ static void page_op_talk(page_t *p, const menu_t *m) {
         s->text(s->user, MW_FONT_SMALL, x, first_y + (i - from) * pitch, buf, MW_WHITE, 100);
     }
     static const mw_hint_t hints[2] = { { MW_BTN_A, "ASK" }, { MW_BTN_B, "BACK" } };
-    footer(p, hints, 2, NULL, 0);
-}
-
-/* STORY (OUTPOST, a Halo: DCE DEPARTURE; docs/plans/OUTPOST.md 3.4): the open documents of 83's story file, NEW until read; A reads one in the reader (main.c launch 11). Reading to the end the first time earns EARNED points. */
-static void page_op_story(page_t *p, const menu_t *m) {
-    uint8_t docs[OD_DOCS];
-    const int n = (int)od_list(&m->op, docs);
-    const int row = m->story_row >= 0 && m->story_row < n ? m->story_row : 0;
-    list_item_t items[OD_DOCS];
-    char titles[OD_DOCS][40];
-    memset(items, 0, sizeof(items));
-    for (int i = 0; i < n; i++) { od_title(docs[i], titles[i], sizeof(titles[i])); items[i] = (list_item_t){ titles[i], od_read(&m->op, docs[i]) ? "READ" : "NEW", 0, 0 }; }
-    begin(p, "STORY", 0, 0);
-    list_rows(p, items, n, row);
-    card_t c = { 0 };
-    c.name = n ? titles[row] : "STORY"; c.value = n && !od_read(&m->op, docs[row]) ? "NEW" : "READ";
-    char note[200];
-    snprintf(note, sizeof(note), "%s", docs[row] == 0 ? "The opening: how the detachment came to the platform. A reads it." : docs[row] == OD_ENDING ? "The ending of the outpost's first chapter. A reads it." : "The report of this contract and a page from a diary. A reads it, up and down scroll, A pauses.");
-    c.note = note;
-    if (!od_read(&m->op, docs[row])) c.status = "READ IT TO THE END FOR 25 EARNED";
-    card_draw(p, &c);
-    static const mw_hint_t hints[2] = { { MW_BTN_A, "READ" }, { MW_BTN_B, "BACK" } };
     footer(p, hints, 2, NULL, 0);
 }
 
@@ -1622,7 +1641,6 @@ int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *
         case PAGE_OP_BASE: page_op_base(&p, m); return 1;
         case PAGE_OP_CODEX: page_op_codex(&p, m); return 1;
         case PAGE_OP_TALK: page_op_talk(&p, m); return 1;
-        case PAGE_OP_STORY: page_op_story(&p, m); return 1;
         case PAGE_OP_REWARD: page_op_reward(&p, m); return 1;
         case PAGE_OP_INTERESTS: page_op_interests(&p, m); return 1;
         case PAGE_FIREFIGHT: page_firefight(&p, m); return 1;

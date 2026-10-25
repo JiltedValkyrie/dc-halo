@@ -38,7 +38,10 @@ int main(void) {
         uint8_t list[OD_DOCS];
         char title[40];
         ops_default(&d);
-        CHECK(od_list(&d, list) == 1 && list[0] == 0 && od_new(&d) == 1 && !od_open(&d, 1) && !od_open(&d, OD_ENDING));
+        CHECK(od_list(&d, list) == 0 && !od_open(&d, 0) && od_new(&d) == 0 && !od_open(&d, 1) && !od_open(&d, OD_ENDING));   /* nothing listed before the opening has played */
+        d.flags |= OPS_F_INTRO_SEEN;
+        CHECK(od_list(&d, list) == 1 && list[0] == 0 && od_new(&d) == 1);
+        od_locked_hint(1, title, sizeof(title) < 5 ? 0 : sizeof(title)); od_locked_hint(7, title, sizeof(title)); CHECK(strstr(title, "SALT PAN") == NULL && strstr(title, "KESTREL") != NULL && strstr(title, "FLOOD") != NULL);
         ops_contract_clear(&d, 1, 2);   /* SALT PAN / FORERUNNER */
         CHECK(od_open(&d, 1 + 1 * 3 + 2) && od_list(&d, list) == 2 && list[1] == 6);
         od_title(6, title, sizeof(title)); CHECK(!strcmp(title, "SALT PAN / FORERUNNER"));

@@ -45,7 +45,7 @@ class OutpostTalk(unittest.TestCase):
     def test_wiring(self):
         header, menu, draw, main = read("src/menu.h"), read("src/menu.c"), read("src/menu_draw.c"), read("src/main.c")
         self.assertIn("PAGE_OP_CODEX, PAGE_OP_TALK", header)
-        self.assertIn("m->page = PAGE_OP_CODEX; m->cdx_row = 0; m->cdx_scroll = 0;", menu)
+        self.assertIn("m->page = PAGE_OP_CODEX; m->cdx_tab = 0; m->cdx_row = 0; m->cdx_scroll = 0;", menu)
         self.assertIn("outpost_talk_open(m, m->cdx_row);", menu)
         self.assertIn("outpost_talk_pick(m)", menu)
         self.assertIn("if (outpost_talk_close) outpost_talk_close();", menu)
@@ -56,7 +56,8 @@ class OutpostTalk(unittest.TestCase):
         talk = read("src/outpost_talk.h")
         self.assertEqual(talk.count("__attribute__((weak))"), 4)   # the menu host tests link menu.c without outpost_talk.c
         self.assertIn("TALK (O8", read("docs/MENU_LAYOUT.md"))
-        self.assertIn("PAGE_OP_STORY, PAGE_OP_REWARD", header)
+        self.assertIn("PAGE_OP_TALK, PAGE_OP_REWARD", header)
+        self.assertNotIn("PAGE_OP_STORY", header)
         self.assertIn("m->launch_level = 11;", menu)
         self.assertIn("m->launch_level = 12;", menu)
         self.assertIn("else if(action==11)", main)
@@ -64,9 +65,10 @@ class OutpostTalk(unittest.TestCase):
         self.assertIn("level_outpost_reader_doc(&menu.video,&story_doc.doc", main)
         self.assertIn("menu.op.flags|=OPS_F_INTRO_SEEN;", main)
         self.assertIn("menu.page=PAGE_OP_REWARD;", main)
-        self.assertIn("static void page_op_story(", draw)
+        self.assertIn("static void page_op_codex_story(", draw)
+        self.assertIn("if (m->cdx_tab) { page_op_codex_story(p, m); return; }", draw)
         self.assertIn("static void page_op_reward(", draw)
-        self.assertIn("**STORY** (the hub", read("README.md"))
+        self.assertIn("**STORY** (the CODEX", read("README.md"))
         self.assertIn("**CODEX** (the hub's fourth row)", read("README.md"))
 
     def test_trust_wiring(self):
