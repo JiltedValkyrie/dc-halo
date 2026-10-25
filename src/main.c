@@ -14,6 +14,9 @@
 #include "outpost_team.h"
 #include "outpost_armour.h"
 #include "outpost_missions.h"
+#include "outpost_music.h"
+#include "outpost_voice.h"
+#include "outpost_profile.h"
 #include "level.h"
 #include "disc_prompt.h"
 #include "video.h"
@@ -247,6 +250,37 @@ static void discog_host(menu_t *m) {
     discog_player_tick(p, m->dg_present, audio_player_time_ms(), audio_player_length_ms(), audio_player_ended());
 }
 
+/* OUTPOST music (53, outpost_music.h): the track of the page on screen, chosen when the page changes (a short CD read at menu level; the same track is not restarted). om_last -1: ask again (audio_init restarts the title theme). */
+static int om_last = -1;
+static int om_of_page(const menu_t *m) {
+    if (!OUTPOST_RELEASE) return OM_NONE;
+    switch (m->page) {
+        case PAGE_OUTPOST: return OM_HUB;
+        case PAGE_FIREFIGHT: case PAGE_FF_SCORES: return OM_MISSIONS;
+        case PAGE_OP_ROSTER: return OM_ROSTER;
+        case PAGE_OP_YOU: case PAGE_OP_INTERESTS: return OM_PROFILE;
+        case PAGE_FF_CODEX: return m->op_codex_hub ? OM_CODEX : OM_MISSIONS;
+        case PAGE_OP_ARMOUR_UP: return OM_ARMOUR_UP;
+        default: return OM_NONE;
+    }
+}
+/* The player and the team for the next OUTPOST run (03: the body, the swatch; 53: the voices; 69: the base). Every run sets them: the cast is kept across loads. */
+static void outpost_run_setup(const ops_t *o) {
+    const int female = o->gender == OPS_GENDER_FEMALE, vi = level_outpost_mark_vi_available();
+    level_set_outpost_player(1, oa_shown_tier(oa_tier_for(o->earned), vi), female, o->tag, (int)ob_player_swatch_nearest(opp_colour_argb(o->colour)));
+    uint8_t cast[OV_CAST];
+    cast[0] = (uint8_t)ov_pick((unsigned)female, ops_tag_seed(o));
+    for (unsigned k = 0; k < 3; k++) {
+        cast[k + 1] = OV_NONE;
+        if (ffa_slot_id[k] < 0) continue;
+        const opr_row_t *r = &opr_rows[ffa_slot_id[k]];
+        const int v = ot_voice_of(r);
+        cast[k + 1] = (uint8_t)(v >= 0 ? v : (int)ov_pick(opr_is_female(r), ob_crc32(r->callsign, strlen(r->callsign), 0)));
+    }
+    ov_set_cast(cast);
+    level_outpost_base(o->base, o->armoury_pick);
+}
+
 /* The ARENA row's picks per side: what the side's host offers, with the OUTPOST missions that are still locked left out (outpost_missions.h opm_picks_open: LANDFALL is open at the start, each clear opens the next arena). */
 static void ff_arenas_refresh(menu_t *m) {
     unsigned missions = 0;
@@ -295,6 +329,7 @@ int main(int argc, char **argv) {
         uint64_t now = timer_ms_gettime64();
         menu_sound_t event = menu_update(&menu, input, now);
         audio_update(&menu, event);
+        { const int om = om_of_page(&menu); if (om != om_last) { om_last = om; audio_music_select(outpost_music_track(om)); } }   /* OUTPOST: the page's song (53) */
         discog_host(&menu);
         /* Writing the VMU stalls for a moment: wait until the player leaves the editing pages (or starts the level). */
         if (menu.dirty && (menu.page == PAGE_TITLE || menu.page == PAGE_MAIN || menu.page == PAGE_CAMPAIGN)) {
@@ -316,7 +351,7 @@ int main(int argc, char **argv) {
                 printf("Title UI texture unavailable after the 768x480 test\n");
                 return 1;
             }
-            if (!audio_music_ready()) { audio_shutdown(); audio_init(); }
+            if (!audio_music_ready()) { audio_shutdown(); audio_init(); om_last = -1; }
             continue;
         }
         draw_menu(&menu, have_input, now);
@@ -344,7 +379,7 @@ int main(int argc, char **argv) {
                 {   /* the record: the table the run may enter, written to HALOFIRE when it changed */
                 ffr_table_t before=menu.ff_table;
                 outpost = menu.op;   /* the run reads and may change the save */
-                if (OUTPOST_RELEASE) ot_apply(&outpost);   /* the team that flies: the seats of the ROSTER page */
+                if (OUTPOST_RELEASE) { ot_apply(&outpost); outpost_run_setup(&outpost); }   /* the team that flies (the seats of the ROSTER page), its voices, the player's body, the base */
                 level_firefight(&menu.controls,&menu.video,menu.music_enabled?menu.music_volume*255/10:0,menu.ff_side,menu.ff_arena,&menu.ff_table);
                 menu.op = outpost;
                 ot_clear();
@@ -352,9 +387,9 @@ int main(int argc, char **argv) {
                 if(memcmp(&before,&menu.ff_table,sizeof(before)) || menu.ff_table.flags!=ff_flags_card) { menu.ff_saved=firefight_vmu_save(&menu.ff_table)==0; ff_flags_card=menu.ff_table.flags; }
                 }
                 menu.page=PAGE_FIREFIGHT;   /* after the CARNAGE REPORT (or a pause menu QUIT): the FIREFIGHT page, as the lead asked */
-                {   /* OUTPOST: EARNED crossed a tier -> the ARMOUR UP page first (03: the second model check replaces the 1, "Mark VI available") */
-                    const int up=OUTPOST_RELEASE ? oa_armour_up(earned_before,outpost.earned,1) : -1;
-                    if(up>=0) { menu.au_old=(int)oa_shown_tier(oa_tier_for(earned_before),1); menu.au_new=up; menu.page=PAGE_OP_ARMOUR_UP; }
+                {   /* OUTPOST: EARNED crossed a tier -> the ARMOUR UP page first (the shown tier falls back to MARK V when the alternate body is not on the disc) */
+                    const int up=OUTPOST_RELEASE ? oa_armour_up(earned_before,outpost.earned,level_outpost_mark_vi_available()) : -1;
+                    if(up>=0) { menu.au_old=(int)oa_shown_tier(oa_tier_for(earned_before),level_outpost_mark_vi_available()); menu.au_new=up; menu.page=PAGE_OP_ARMOUR_UP; }
                 }
             } else if(action==7) {   /* CREDITS (src/credits.h): the roll with its music at the music setting, then the main menu */
                 if(keep_audio) level_outpost_intro(&menu.video,menu.music_enabled?menu.music_volume*255/10:0,"DBG",menu.debug_info==2);   /* DEBUG INFO on and god mode on: the OUTPOST opening instead (no creation screen exists yet; male, VERBOSE: female) */
@@ -384,8 +419,8 @@ int main(int argc, char **argv) {
                 printf("Title UI texture unavailable after campaign\n");
                 return 1;
             }
-            if(!keep_audio) audio_init();   /* ... and it was never stopped */
-            else if(!audio_music_ready()) { audio_shutdown(); audio_init(); }   /* unless the stream died in the viewer (a read error): start it again */
+            if(!keep_audio) { audio_init(); om_last = -1; }   /* ... and it was never stopped (OUTPOST: the page asks for its song again) */
+            else if(!audio_music_ready()) { audio_shutdown(); audio_init(); om_last = -1; }   /* unless the stream died in the viewer (a read error): start it again */
         }
     }
 }

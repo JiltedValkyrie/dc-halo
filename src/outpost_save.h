@@ -3,7 +3,7 @@
  * File = 16 byte header + body, always OPS_FILE_BYTES (896) long so it is two VMU blocks with the 128 byte package header and never has to grow; the body now uses OPS_BODY_BYTES, the rest is zero and reserved.
  *   header: "HPST" | version u8 | pad u8 | used u16 (the body bytes the crc covers) | crc32 u32 of the body[used] | pad u32
  *   body (little endian, field by field, never a struct dump):
- *     0  profile (16): tag[3] A-Z 0-9 | gender u8 | colour u8 | interests u16 | flags u8 | backstory[5] | pad 3
+ *     0  profile (16): tag[3] A-Z 0-9 | gender u8 | colour u8 | interests u16 | flags u8 | backstory[5] | armoury_pick u8 (the BASE page's ARMOURY choice, 0..3) | pad 2
  *     16 progress (32): contracts u32 (24 bits: arena * 3 + side) | best_wave[8] | supply u32 | earned u32 | medals u16 | tier u8 | seed u8 | runs u16 | wins u16 | last_arena | last_side | last_result | pad
  *     48 base (8): level[6] 0..3 | pad 2
  *     56 team (8): slot[3] roster id or 0xFF | pad 5
@@ -69,6 +69,7 @@ typedef struct {
     uint16_t interests;
     uint8_t flags;
     uint8_t backstory[OPS_BACKSTORY];
+    uint8_t armoury_pick;      /* the BASE page's ARMOURY choice: an index into outpost_base.h obase_armoury_picks (0..3); 0 in a file from before it */
     /* progress */
     uint32_t contracts;        /* bit arena * 3 + side: cleared at wave 10 */
     uint8_t best_wave[OPS_ARENAS];
@@ -118,6 +119,7 @@ static inline void ops_sanitize(ops_t *o) {
     o->interests = (uint16_t)(o->interests);
     { unsigned n = 0; for (int b = 0; b < OPS_INTEREST_BITS; b++) if (o->interests >> b & 1u) { if (++n > OPS_INTEREST_PICKS) o->interests &= (uint16_t)~(1u << b); } }
     for (int i = 0; i < OPS_BACKSTORY; i++) if (o->backstory[i] >= OPS_BACKSTORY_CHOICES) o->backstory[i] = 0;
+    if (o->armoury_pick > 3) o->armoury_pick = 0;
     o->contracts &= (1u << OPS_CONTRACTS) - 1u;
     for (int i = 0; i < OPS_ARENAS; i++) if (o->best_wave[i] > 99) o->best_wave[i] = 99;
     if (o->supply > OPS_SUPPLY_MAX) o->supply = OPS_SUPPLY_MAX;
@@ -151,6 +153,7 @@ static inline unsigned ops_pack(const ops_t *src, uint8_t *out) {
     memcpy(b, o.tag, OPS_TAG_LEN);
     b[3] = o.gender; b[4] = o.colour; ops_put16(b + 5, o.interests); b[7] = o.flags;
     memcpy(b + 8, o.backstory, OPS_BACKSTORY);
+    b[13] = o.armoury_pick;
     uint8_t *p = b + 16;
     ops_put32(p, o.contracts);
     memcpy(p + 4, o.best_wave, OPS_ARENAS);
@@ -187,6 +190,7 @@ static inline int ops_unpack(ops_t *o, const uint8_t *d, unsigned size) {
     memcpy(o->tag, b, OPS_TAG_LEN); o->tag[OPS_TAG_LEN] = 0;
     o->gender = b[3]; o->colour = b[4]; o->interests = ops_get16(b + 5); o->flags = b[7];
     memcpy(o->backstory, b + 8, OPS_BACKSTORY);
+    o->armoury_pick = b[13];
     const uint8_t *p = b + 16;
     o->contracts = ops_get32(p);
     memcpy(o->best_wave, p + 4, OPS_ARENAS);

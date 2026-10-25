@@ -12,6 +12,10 @@ int main(void) {
     orun_result_t r;
     /* SUPPLY */
     CHECK(orun_supply(1234, 0, 0, 0) == 12 && orun_supply(20000, 1, 3, 1) == 200 + 10 + 6 + 25 && orun_supply(99, 0, 0, 0) == 0);
+    CHECK(orun_supply(0xFFFFFFFFu, 1, 1000, 1) == OPS_SUPPLY_MAX && orun_supply(12345, 1, 3, 1) == obase_run_supply(12345, 1, 3, 1));   /* 69's formula, saturating */
+    /* the voices (53's numbering: male 0 perez .. 5 sgt_cautious, female 6 tough, 7 sassy) from 9d's voice_bank */
+    CHECK(ot_voice_of(&opr_rows[0]) == 6 && ot_voice_of(&opr_rows[2]) == 7);   /* REEF tough, QUILL sassy: the women */
+    for (unsigned i = 0; i < OPR_COUNT; i++) { const int v = ot_voice_of(&opr_rows[i]); CHECK(v >= -1 && v < 8); CHECK(v < 0 || (opr_is_female(&opr_rows[i]) == (v >= 6))); }   /* a bank matches the row's gender */
     /* a lost run: supply and earned, runs of the bots in the seats, nothing unlocked */
     ops_default(&o);
     orun_award(&o, 1234, 3, 0, 0, 0, 0, &r);

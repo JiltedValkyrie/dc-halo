@@ -80,11 +80,23 @@ class OutpostSave(unittest.TestCase):
         self.assertIn("ot_apply(&outpost)", main)
         self.assertIn("ot_clear();", main)
         self.assertIn("static void ff_arenas_refresh(menu_t *m)", main)
-        self.assertIn("oa_armour_up(earned_before,outpost.earned,1)", main)
+        self.assertIn("oa_armour_up(earned_before,outpost.earned,level_outpost_mark_vi_available())", main)
         allies = read("src/firefight_allies.h")
         self.assertIn("ffa_slot_callsign[slot - 1]", allies)
         self.assertIn("ROSTER (O2", read("docs/MENU_LAYOUT.md"))
         self.assertIn("**ROSTER** lists 21 people", read("README.md"))
+
+    def test_run_setup_wiring(self):
+        """Before every OUTPOST run main.c sets the player's body (03), the voices (53) and the base (69); the page's song follows the page (53); Mark VI comes from the disc, not a literal."""
+        main, level, header = read("src/main.c"), read("src/level.c"), read("src/level.h")
+        for needle in ("level_set_outpost_player(1, oa_shown_tier(oa_tier_for(o->earned), vi)", "ob_player_swatch_nearest(opp_colour_argb(o->colour))", "ov_set_cast(cast);", "level_outpost_base(o->base, o->armoury_pick);",
+                       "ot_apply(&outpost); outpost_run_setup(&outpost);", "audio_music_select(outpost_music_track(om))", "om_last = -1;", "level_outpost_mark_vi_available()"):
+            self.assertIn(needle, main, needle)
+        self.assertNotIn("oa_armour_up(earned_before,outpost.earned,1)", main)
+        self.assertIn("int level_outpost_mark_vi_available(void)", header)
+        self.assertIn("int level_outpost_mark_vi_available(void) {", level)
+        self.assertIn("obase_run_supply(score, won, medals, first_clear)", read("src/outpost_run.h"))
+        self.assertIn("b[13] = o.armoury_pick;", read("src/outpost_save.h"))
 
 
 if __name__ == "__main__":
