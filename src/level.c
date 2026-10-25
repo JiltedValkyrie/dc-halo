@@ -686,6 +686,9 @@ static int gallery_on;
  * cluster that carries the host map's sky (load_assets_firefight), load_models takes its placements (the weapon ring) from firefight_ring_rows, and the world
  * the player and the actors touch is ff_world through collision.c's extra hook (firefight_extra_trace). */
 static int firefight_mode;
+#define FIREFIGHT_THIRD_PERSON 1   /* 0: the first person view of piece A and B */
+#define FF_CAM_BACK 1.5f           /* wu behind the eye ... */
+#define FF_CAM_UP 0.30f            /* ... and above it */
 static ff_world_t ff_world;
 static pvr_poly_hdr_t ff_flat_header, ff_glow_header;   /* the arena's props and floor: opaque, flat colour; the barrier: translucent additive, no depth write */
 static int firefight_extra_trace(const float a[3], const float b[3], float radius, coll_trace_t *t) {
@@ -10517,7 +10520,7 @@ static void draw_viewmodel(int translucent) {
     if (!translucent) fp_arms_detail = 0;
     /* dead: the first person weapon is gone the tick the unit dies (first_person_weapons.c:654 render_update shows it only when the
      * director's perspective is first person, and the dead camera is neutral, camera/director.c:300-326) */
-    if (!viewmodel || !walk_mode || cinema_mode || (campaign_mode && (!campaign_armed || gameplay.player.dead)) || cinematic_on || (scam.on && scam.have) || player_vehicle >= 0 || chasecam_busy(&chase_cam))
+    if (!viewmodel || !walk_mode || cinema_mode || (campaign_mode && (!campaign_armed || gameplay.player.dead)) || cinematic_on || (scam.on && scam.have) || player_vehicle >= 0 || chasecam_busy(&chase_cam) || (firefight_mode && chase_view_on))   /* FIREFIGHT's third person view shows the Chief, not his hands */
         return;   /* seated: the driver has no weapon (a seat of the Warthog allows none in v1) */
     placement_t pl;
     viewmodel_place(&pl);
@@ -16642,6 +16645,34 @@ static void sync_cryo_choreography(void) {
 
 /* The actors' and the bodies' placements, rebuilt every frame from persistent state (M4): each actor's animator in gameplay_actor_t,
  * advanced by the ticks since the last call (no more tick % frames), and the corpse pool. Called once per frame. */
+/* FIREFIGHT's third person Chief (DEPARTURE, not OpenCE): the player_body model (the cyborg and its graph, loaded with the campaign) as a placement at the player's feet facing his
+ * aim, playing the graph's move clip while he is walking and its idle otherwise. The lean body graph of most maps keeps the stance idles but not the move clips (convert_anims.py
+ * body_keep: `locomotion` is off), so on those he walks in his idle pose until the anims.pak of the host is baked with --body-trim-safe (docs/plans/FIREFIGHT.md). */
+static void firefight_player_body(void) {
+    if (!firefight_mode || !FIREFIGHT_THIRD_PERSON || !chase_view_on || player_body < 0 || (unsigned)player_body >= model_count || gameplay.player.dead || placement_count >= placement_capacity) return;
+    const model_t *m = &models[player_body];
+    if (!m->graph || !m->rig) return;
+    static float last[2];
+    static uint32_t last_tick;
+    const float dx = cam[0] - last[0], dy = cam[1] - last[1];
+    const int walking = gameplay.tick != last_tick && dx * dx + dy * dy > 0.0004f;
+    last[0] = cam[0]; last[1] = cam[1]; last_tick = gameplay.tick;
+    int clip = walking && m->move >= 0 ? m->move : m->idle;
+    placement_t *p = &placements[placement_count++];
+    memset(p, 0, sizeof(*p));
+    p->model = (uint16_t)player_body; p->actor = -1; p->device = -1; p->script_name = -1; p->kind = 1; p->scale = 1.0f;
+    p->pos[0] = cam[0]; p->pos[1] = cam[1]; p->pos[2] = cam[2] - coll_eye_offset(player_head) - COLL_RADIUS;
+    rotation(yaw, 0.0f, 0.0f, p->r);
+    p->anim.anim = -1;
+    if (clip >= 0) {
+        const int frames = anim_frame_count(&m->graph->set, clip);
+        p->anim.anim = (int16_t)clip;
+        p->anim.t = frames > 0 ? (float)(gameplay.tick % (uint32_t)frames) : 0.0f;
+        p->anim.looping = 1;
+    }
+    placement_visibility(p);
+}
+
 static void sync_actor_models(void) {
     if(!models || !placements || !placement_order) { loading_error=1;return; }
     placement_count=static_placement_count;
@@ -16701,6 +16732,7 @@ static void sync_actor_models(void) {
     }
     sync_vehicle_placements();   /* P-B3: the gameplay vehicles and their seated riders, after the actors and the bodies */
     sync_cryo_choreography();
+    firefight_player_body();   /* FIREFIGHT's third person Chief */
 }
 
 /* Footsteps of the moving actors (src/footstep.c, bipeds.c biped_try_to_make_footsteps): the foot frames of the move clip
@@ -17172,6 +17204,18 @@ static void chase_camera_frame(float dt) {
     chase_view_on = chase_view_seated = 0;
     if (!campaign_mode || cinema_mode || gameplay.player.dead || (scam.on && scam.have) || dead_view_on) {
         chasecam_reset(&chase_cam);   /* a scripted or dead camera owns the picture: the observer is cut, as OpenCE's scripted camera resets it */
+        return;
+    }
+    if (firefight_mode && FIREFIGHT_THIRD_PERSON && player_vehicle < 0) {   /* FIREFIGHT: the camera behind and above the Chief's shoulder, pulled in by the arena (firefight.h) and whatever else coll_trace knows */
+        const shz_sincos_t y = shz_sincosf(yaw), p = shz_sincosf(pitch);
+        const float f[3] = { p.cos * y.cos, p.cos * y.sin, p.sin };
+        const float want[3] = { cam[0] - f[0] * FF_CAM_BACK, cam[1] - f[1] * FF_CAM_BACK, cam[2] - f[2] * FF_CAM_BACK + FF_CAM_UP };
+        coll_trace_t t;
+        float k = 1.0f;
+        if (coll_trace(cam, want, 0.12f, &t) && t.fraction < 1.0f) k = t.fraction * 0.92f;
+        for (int i = 0; i < 3; i++) chase_view_pos[i] = cam[i] + (want[i] - cam[i]) * k;
+        chase_view_on = 1;
+        chase_view_seated = 0;
         return;
     }
     chasecam_cmd_t cmd;
