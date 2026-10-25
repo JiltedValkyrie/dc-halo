@@ -318,6 +318,9 @@ class FirefightPins(unittest.TestCase):
                        "const wpn_trigger_def_t *t=weapon_trigger_at(ga->ai_trigger);"):
             self.assertIn(needle, level, needle)
         self.assertIn("waves 1-2 are grunts", read("README.md"))
+        ghost = level[level.index("static void firefight_ghost_wave_start(void) {"):]
+        self.assertIn("ff_spawn_forced = 1;", ghost[:2500])   # the Ghost's driver keeps its roster entry: the composer does not pick it
+        self.assertIn("if (!ff_spawn_forced) {   /* the composer", spawn[:3000])
 
     def test_maw_on_disc_1(self):
         """Disc 1 hosts the Flood on the Maw's FIREFIGHT-only copy (ffmaw, build_map.stage_firefight_host); COVENANT stays b30 there; one table, side -> hosts in order."""
