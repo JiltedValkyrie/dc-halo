@@ -456,6 +456,17 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
             if (video_preset_of(&w) == VIDEO_PRESET_DEFAULT) m->video = w;
         }
     }
+    if (!(m->unlocks & (int)MENU_FLAG_SHADOW_PRESETS)) {   /* 2026-10-24, once (the flag is byte 321's, no version step): a save that was exactly Performance, Fidelity or Xtreme
+                                                            * with the old FOGGY HILL takes that preset's new OBJECT SHADOWS (FAIRY, FOGGY HILL (HIGH)); any other mix stays */
+        static const int moved[] = { VIDEO_PRESET_PERFORMANCE, VIDEO_PRESET_FIDELITY, VIDEO_PRESET_XTREME };
+        for (unsigned i = 0; i < sizeof(moved) / sizeof(moved[0]); i++) {
+            video_t w = m->video;
+            if (w.object_shadows != VIDEO_SHADOW_FOGGY_HILL) break;
+            w.object_shadows = video_presets[moved[i]].object_shadows;
+            if (video_preset_of(&w) == moved[i]) { m->video = w; break; }
+        }
+        m->unlocks |= (int)MENU_FLAG_SHADOW_PRESETS;
+    }
     return 0;
 }
 

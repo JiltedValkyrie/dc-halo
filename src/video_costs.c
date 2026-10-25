@@ -48,7 +48,7 @@ static const row_cost_t table[] = {
      * (LOW) "CPU: high", 70-262 KB; WORLD SERIES (COLOUR) (12) as (LOW) with the floor's detail halved (GPU) and the vehicles' volumes; CALIBUR (HIGH) (13) and WORLD SERIES (HIGH) (14) add the vehicles' volumes to (LOW) ("CPU: high": a vehicle's far mesh walked, 24-1,000 vertices, only within 1 wu of its hull). 70-262 KB is the dearest memory of the row: 3. The modifier volumes' GPU
      * cost is not measured: -1. */
     { VROW_OBJECT_SHADOWS, 15, "the value hints in menu_draw.c video_row_text (CPU / GPU / KB figures)",
-      { { 0, 0, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 2, -1, 3 }, { 2, -1, 3 }, { 2, -1, 3 }, { 2, 1, 0 }, { 2, 1, 0 }, { 2, 1, 0 }, { 3, -1, 3 }, { 3, 3, 3 }, { 3, -1, 3 }, { 3, -1, 3 } } },
+      { { 0, 0, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 2, -1, 3 }, { 2, -1, 3 }, { 2, -1, 3 }, { 2, 1, 0 }, { 3, 1, 0 }, { 2, 1, 0 }, { 3, -1, 3 }, { 3, 3, 3 }, { 3, -1, 3 }, { 3, -1, 3 } } },
     /* WALL + GLASS SHINE by stored value: 0 OFF, 1 CHROME, 2 TINTED CHROME, 3 REAL MAP, 4 GLASS ONLY. Hints: chrome slides on metal walls "3000 verts", tinted "6000 verts",
      * real "most CPU + VRAM", glass only "little CPU". The chrome picture is the 8 KB matcap (PERF_NOTES "matcap"), one additive pass (GPU 1 glass only, 2 chrome / tinted). The
      * real maps' size is not measured (VRAM 4 from the hint: "Most CPU + VRAM"; GPU 4 an estimate). */

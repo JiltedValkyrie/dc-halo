@@ -4135,9 +4135,12 @@ static inline int shadow_in_cutscene(void) { return cinema_mode || cinematic_on 
 #define SOFT_CASTERS 6
 static uint8_t soft_casters;   /* this frame's count: head_ss_prepare counts, render() resets */
 static uint8_t shadow_soft_limbs;   /* menu.h video_shadow_soft of OBJECT SHADOWS */
+static uint8_t shadow_soft_actors;   /* menu.h video_shadow_soft_actors: FOGGY HILL (HIGH) 4, the nearest characters in gameplay too (user 2026-10-24); 0 cutscenes only */
 /* dist2: the camera to the placement's origin squared (the viewer passes 0: no range). Past SHADOW_SOFT_END (shadow.h) a character takes no tubes and no soft slot. */
 static int shadow_soft_hero(const model_t *m, const placement_t *pl, float dist2) {
-    return shadow_cap && shadow_soft_limbs && shadow_in_cutscene() && !m->cortana && m->character && !pl->corpse && soft_casters < SOFT_CASTERS && shadow_soft_strength(dist2) > 0.0f;
+    if (!shadow_cap || !shadow_soft_limbs || m->cortana || !m->character || pl->corpse || !(shadow_soft_strength(dist2) > 0.0f)) return 0;
+    if (shadow_in_cutscene()) return soft_casters < SOFT_CASTERS;
+    return soft_casters < shadow_soft_actors;   /* gameplay: any character, enemies included, the nearest first (the opaque pass order) */
 }
 /* A soft caster's floor blob (user 2026-10-21: "the blob beneath should be wider and centred underneath them in soft shadow modes, it looks dumb otherwise"):
  * straight down from the middle of its posed limb spheres (the bind pose box the round shadow centres on is wide across the arms and off the body in a
@@ -4157,8 +4160,9 @@ static const soft_figure_t *soft_figure_of(uint32_t placement) {
  * The opaque model pass records each of the FAIRY_CASTERS nearest characters' posed feet (fairy_capture: m->foot's node sphere centres) and the light that sets the
  * cones: the brightest dynamic light reaching it (OBJECT LIGHTING ROOM + LAMPS, dyn_object_prepare: OpenCE's find_point_light_for_object order), else the room's
  * shadow vector (objlight shadow_dir, OpenCE's lightmap light). draw_shadows puts one cone per foot (shadow_foot_quad) on the floor plane of the caster's own
- * straight down ray (shadow_prepare: no extra ray). A character past the sixth casts nothing; a character without feet (a card, a hovering or legless model) in
- * the six takes the round blob; bodies take the round blob and do not count; vehicles keep their box. */
+ * straight down ray (shadow_prepare: no extra ray). Since 2026-10-24 (user) every visible character within SHADOW_FAIRY_RANGE wu (x the scope's zoom) has its
+ * cones, FAIRY and FOGGY HILL alike, up to the queue's safety cap (32 characters, video_shadow_cap); a character without feet (a hovering or legless model) takes
+ * the round blob; bodies take the round blob and do not count; vehicles keep their box; past the range FAIRY casts nothing, FOGGY HILL the blob. */
 #define FAIRY_CASTERS SHADOW_FAIRY_CASTERS   /* shadow.h: 6 */
 #define FAIRY_FOOT_SCALE 0.8f     /* the cone's half width at the foot: the foot node sphere's radius x this, ... */
 #define FAIRY_FOOT_MIN 0.03f      /* ... clamped to 3-12 cm */
@@ -11869,6 +11873,7 @@ static int shadow_tex_ready(void) {
 }
 
 static const placement_light_t *shadow_prepare(const shadow_queue_t *q, shadow_caster_t *out, const objlight_lighting_t **Lout, float *intensity_out);
+static float reflection_zoom(void);
 /* One shadow quad (TL, TR, BL, BR as the decals; view space, at least one corner in range) after its header: four vertices, the near corners clamped. */
 static void shadow_send_view_quad(const float vx[4], const float vy[4], float vz[4], uint32_t argb) {
     for (int k = 0; k < 4; k++) {
@@ -11938,11 +11943,21 @@ static void draw_shadows(void) {
             if (choice == SHADOW_CHOICE_SKIP) continue;
             if (choice == SHADOW_CHOICE_BLOB) fig_f = NULL;
         }
+        float cone_range = 1.0f;
+        if (fig_f) {   /* the cones' own range (shadow.h SHADOW_FAIRY_RANGE x the scope's zoom), past it FAIRY nothing, FOGGY HILL the blob */
+            cone_range = shadow_fairy_range_fade(shz_sqrtf(q->dist2), reflection_zoom());
+            if (!(cone_range > 0.0f)) {
+                if (shadow_fairy == 1) continue;
+                fig_f = NULL;
+            }
+        }
+        shadow_queue_t cone_q;
+        if (fig_f) { cone_q = *q; cone_q.diameter = 1e30f; }   /* a cone takes its range, not OpenCE's 30-45 px size fade (the darkness gate stays) */
         shadow_caster_t sc;
         const objlight_lighting_t *L;
         float intensity;
         const uint64_t ft = (show_stats == STATS_FOGGY && shadow_fairy == 2 && !box) ? timer_us_gettime64() : 0;
-        const placement_light_t *P = shadow_prepare(q, &sc, &L, &intensity);
+        const placement_light_t *P = shadow_prepare(fig_f ? &cone_q : q, &sc, &L, &intensity);
         if (!P) { foggy_lap(&foggy_floor_us, ft); continue; }
         if (q->volume == 2) {   /* a volume hero keeps a wider, fainter blob under the hard limbs: a soft rim on the floor (user 2026-10-21) */
             for (int a = 0; a < 3; a++) { sc.axis_x[a] *= HERO_BLOB_SCALE; sc.axis_y[a] *= HERO_BLOB_SCALE; }
@@ -11951,7 +11966,9 @@ static void draw_shadows(void) {
             for (int a = 0; a < 3; a++) { sc.axis_x[a] *= SOFT_BLOB_SCALE; sc.axis_y[a] *= SOFT_BLOB_SCALE; }
             intensity *= SOFT_BLOB_INTENSITY;
         }
+        intensity *= SHADOW_FLOOR_STRENGTH;   /* every floor shadow at half its darkness (user 2026-10-24) */
         if (fig_f) {   /* FAIRY: a cone per foot, on the plane of the caster's straight down ray, along the light at the foot */
+            intensity *= cone_range;
             float colour[3];
             shadow_colour(L, 0, colour);
             const float *r = placements[q->placement].r;
@@ -13357,6 +13374,7 @@ static void shadow_options_set(int s) {
     shadow_fairy = video_shadow_fairy[s];
     shadow_volume_mode = video_shadow_volume[s];
     shadow_soft_limbs = video_shadow_soft[s];
+    shadow_soft_actors = video_shadow_soft_actors[s];
     shadow_mesh_mode = video_shadow_mesh[s];
     shadow_vehicle_volumes = video_shadow_vehicles[s];
     shadow_tint = shadow_mesh_mode == 2;   /* WORLD SERIES (HIGH): two-volume receivers (prim_world, ta_mod2) */
@@ -22708,14 +22726,14 @@ static void sb_draw(void) {
                     const float fade = shadow_foot_quad(&foot, hint, hit, t.normal, quad);
                     if (fade <= 0.0f) continue;
                     if (!headers) { pvr_prim(&shadow_foot_hdr, sizeof(shadow_foot_hdr)); headers = 1; }
-                    prims += (uint32_t)shadow_send_quad(quad, shadow_argb(colour, intensity * fade));
+                    prims += (uint32_t)shadow_send_quad(quad, shadow_argb(colour, SHADOW_FLOOR_STRENGTH * intensity * fade));
                 }
             } else {
                 float quad[4][3];
                 const float fade = shadow_quad(&c, hit, t.normal, t.fraction, quad);
                 if (fade <= 0.0f) continue;
                 if (!headers) { pvr_prim(&shadow_hdr, sizeof(shadow_hdr)); headers = 1; }
-                prims += (uint32_t)shadow_send_quad(quad, shadow_argb(colour, intensity * fade));
+                prims += (uint32_t)shadow_send_quad(quad, shadow_argb(colour, SHADOW_FLOOR_STRENGTH * intensity * fade));
             }
         }
     }

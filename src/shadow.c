@@ -123,9 +123,8 @@ float shadow_foot_quad(const shadow_foot_t *f, const float axis_hint[3], const f
     }
     const shz_vec3_t side = shz_vec3_cross(n, flat);
     const float len = f->radius * (SHADOW_FOOT_MIN_LEN + SHADOW_FOOT_GAIN * slope);
-    const float back = SHADOW_FOOT_APEX * len, ahead = len - back;
-    for (int k = 0; k < 4; k++) {   /* TL, TR (v 0: the light side), BL, BR (v 1: the far end) */
-        const float sx = (k & 1) ? 1.0f : -1.0f, along = (k & 2) ? ahead : -back;
+    for (int k = 0; k < 4; k++) {   /* TL, TR (v 0: the tip, at the heel), BL, BR (v 1: the far end, away from the light) */
+        const float sx = (k & 1) ? 1.0f : -1.0f, along = (k & 2) ? len : 0.0f;
         const shz_vec3_t q = shz_vec3_add(base, shz_vec3_add(shz_vec3_scale(side, sx * f->radius), shz_vec3_scale(flat, along)));
         quad[k][0] = q.x; quad[k][1] = q.y; quad[k][2] = q.z;
     }
@@ -198,6 +197,12 @@ unsigned shadow_pick_feet(const float *node_c, const float *node_r, unsigned nod
         }
     }
     return (out[0] != SHADOW_NO_FOOT) + (out[1] != SHADOW_NO_FOOT);
+}
+
+float shadow_fairy_range_fade(float dist, float zoom) {
+    const float z = zoom > 1.0f ? zoom : 1.0f, end = SHADOW_FAIRY_RANGE * z;
+    if (!(dist < end)) return 0.0f;
+    return 1.0f - shz_smoothstepf_safe(dist, end - SHADOW_FAIRY_FADE * z, end);
 }
 
 int shadow_fairy_choice(int mode, unsigned rank, int has_feet) {

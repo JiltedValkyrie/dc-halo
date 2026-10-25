@@ -278,7 +278,7 @@ static const char *const video_shape_names[VIDEO_SHAPE_COUNT] = { "4:3", "16:10"
 
 /* One row of a VIDEO tab, by id (menu.h video_row_id_t): its label, its value text ("" for an action row) and the help line under the list. */
 static const char *const shadow_names[VIDEO_SHADOW_COUNT] = { "OFF", "", "", "ITALIAN", "FAIRY", "", "", "CALIBUR (LOW)",
-                                                                "", "", "FOGGY HILL", "WORLD SERIES (LOW)", "WORLD SERIES (COLOUR)", "CALIBUR (HIGH)", "WORLD SERIES (HIGH)" };   /* by stored value; "" = deprecated */
+                                                                "", "FOGGY HILL (HIGH)", "FOGGY HILL (LOW)", "WORLD SERIES (LOW)", "WORLD SERIES (COLOUR)", "CALIBUR (HIGH)", "WORLD SERIES (HIGH)" };   /* by stored value; "" = deprecated */
 
 static void video_row_text(const menu_t *m, video_row_id_t id, const char **label, char *value, size_t cap, const char **note) {
     const video_t *v = &m->video;
@@ -343,11 +343,12 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                 static const char *const notes[VIDEO_SHADOW_COUNT] = {
                     "No shadows at all.", "", "",
                     "A plumber's no-nonsense, \"it just works\" shadow: a soft blob under the 16 nearest.",
-                    "Almost makes you want to pick up the ocarina. The 6 nearest characters get a cone under each foot, pointing away from the nearest light.",
+                    "Almost makes you want to pick up the ocarina. Every character in view up to 20 wu gets a cone under each foot, pointing away from the nearest light.",
                     "", "",
                     "Soul still burns. In cutscenes the heroes within 3 wu (Chief, Keyes, Johnson, speaking crew) cast a dark, hard shadow laid flat on the floor, from the feet; others get Fairy's cones. Applies on reload.",
-                    "", "",
-                    "In your restless dreams, you see that shade... Soft limb shade in cutscenes; the 6 nearest characters stand in a foot cone like Fairy, the rest keep a soft blob. SH4DOW-DC (c) 2026 Jilted Valkyrie",
+                    "",
+                    "In your restless dreams, you see that shade... As LOW, and in play the 4 nearest characters, enemies too, get the soft limb shade. SH4DOW-DC (c) 2026 Jilted Valkyrie",
+                    "In your restless dreams, you see that shade... Soft limb shade in cutscenes; every character in view up to 20 wu stands in a foot cone like Fairy. SH4DOW-DC (c) 2026 Jilted Valkyrie",
                     "Like you've got front-row seats to the game. In cutscenes each hero within 3 wu casts a body-shaped soft grey shadow, others get Fairy's cones. Applies on reload. Used with permission by John Brooks.",
                     "Like you've got front-row seats to the game, in colour. As HIGH, and the shadow turns the floor soft blue-grey. Applies on reload. Used with permission by John Brooks.",
                     "Soul still burns, and so do the engines. As LOW, and a vehicle within 5 wu of its hull casts the same dark shadow. Applies on reload.",

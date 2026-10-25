@@ -70,8 +70,8 @@ int main(void) {
         float q[4][3];
         CHECK(NEAR(shadow_foot_quad(&f, hint, flat_p, upn, q), 1.0f - 0.05f / SHADOW_FOOT_LIFT, 1e-5f), "foot 5 cm up: nearly full");
         const float len = 0.08f * (SHADOW_FOOT_MIN_LEN + SHADOW_FOOT_GAIN * 1.0f);
-        /* TL/TR at the light side (x smaller), BL/BR ahead; the foot at a quarter of the length */
-        CHECK(NEAR(q[0][0], 2.0f - SHADOW_FOOT_APEX * len, 1e-4f) && NEAR(q[2][0], 2.0f + (1.0f - SHADOW_FOOT_APEX) * len, 1e-4f), "cone along +x from the foot (%g %g)", q[0][0], q[2][0]);
+        /* TL/TR at the tip (the heel), BL/BR ahead: the cone runs from the tip away from the light only (2026-10-24) */
+        CHECK(NEAR(q[0][0], 2.0f, 1e-4f) && NEAR(q[2][0], 2.0f + len, 1e-4f), "cone along +x from the tip (%g %g)", q[0][0], q[2][0]);
         CHECK(NEAR(q[0][1] + q[1][1], 2.0f, 1e-4f) && NEAR(fabsf(q[0][1] - q[1][1]), 0.16f, 1e-4f), "centred on the foot across, 2 radii wide");
         CHECK(NEAR(q[0][2], SHADOW_LIFT, 1e-5f) && NEAR(q[3][2], SHADOW_LIFT, 1e-5f), "on the lifted floor");
         f.away[0] = 3.0f; f.away[2] = -1.0f;   /* a low light: capped at SHADOW_FOOT_MAX_SLOPE */
@@ -82,7 +82,7 @@ int main(void) {
         CHECK(NEAR(q[2][0] - q[0][0], 0.08f * SHADOW_FOOT_MIN_LEN, 1e-4f) && NEAR(q[0][1] + q[1][1], 2.0f, 1e-4f), "overhead: short, along the hint");
         f.away[0] = -1.0f; f.away[2] = -1.0f;   /* the light from the other side: the cone turns, the foot stays */
         shadow_foot_quad(&f, hint, flat_p, upn, q);
-        CHECK(q[2][0] < 2.0f && q[0][0] > 2.0f, "the cone follows the light");
+        CHECK(q[2][0] < 2.0f && NEAR(q[0][0], 2.0f, 1e-4f), "the cone follows the light, the tip stays");
         f.foot[2] = SHADOW_FOOT_LIFT + 0.01f;
         CHECK(shadow_foot_quad(&f, hint, flat_p, upn, q) == 0.0f, "foot in the air: none");
         f.foot[2] = 0.0f;
@@ -108,13 +108,13 @@ int main(void) {
 
     /* FAIRY / FOGGY HILL: what a character's floor shadow is (user 2026-10-22: FOGGY HILL "use the fairy shadows instead of blobs for bipeds ... in addition to the soft shadows") */
     {
-        CHECK(SHADOW_FAIRY_CASTERS == 6, "the nearest six");
-        for (unsigned rank = 0; rank < 12; rank++) {
+        CHECK(SHADOW_FAIRY_CASTERS == 32 && SHADOW_FAIRY_CASTERS <= SHADOW_QUEUE, "every visible character, the queue's cap (2026-10-24; six before)");
+        for (unsigned rank = 0; rank < 40; rank++) {
             CHECK(shadow_fairy_choice(0, rank, 1) == SHADOW_CHOICE_BLOB && shadow_fairy_choice(0, rank, 0) == SHADOW_CHOICE_BLOB, "neither mode: the blob (rank %u)", rank);
             const int near = rank < SHADOW_FAIRY_CASTERS;
             CHECK(shadow_fairy_choice(1, rank, 1) == (near ? SHADOW_CHOICE_CONES : SHADOW_CHOICE_SKIP), "FAIRY biped rank %u", rank);
             CHECK(shadow_fairy_choice(1, rank, 0) == (near ? SHADOW_CHOICE_BLOB : SHADOW_CHOICE_SKIP), "FAIRY without feet rank %u", rank);
-            CHECK(shadow_fairy_choice(2, rank, 1) == (near ? SHADOW_CHOICE_CONES : SHADOW_CHOICE_BLOB), "FOGGY HILL biped rank %u: cones for the nearest six, the blob after", rank);
+            CHECK(shadow_fairy_choice(2, rank, 1) == (near ? SHADOW_CHOICE_CONES : SHADOW_CHOICE_BLOB), "FOGGY HILL biped rank %u: cones within the cap, the blob after", rank);
             CHECK(shadow_fairy_choice(2, rank, 0) == SHADOW_CHOICE_BLOB, "FOGGY HILL without feet rank %u: the blob", rank);
         }
     }
