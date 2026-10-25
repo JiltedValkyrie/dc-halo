@@ -49,5 +49,48 @@ class ArenaWiring(unittest.TestCase):
         self.assertIn("const float lim = ff_radius(w) - radius, lim2 = lim * lim, ox = ff_origin_x(w), oy = ff_origin_y(w);", h)
 
 
+class ArenaDisc(unittest.TestCase):
+    """A4: disc 1's Flood host is ffc40 (c40's FIREFIGHT files + bsp/c40_a, its arena) when the source has c40, else ffmaw; the make switch; the FIREFIGHT RAM rows."""
+    def test_ffc40_staging(self):
+        import tempfile
+        sys.path.insert(0, str(ROOT / "tools" / "assets"))
+        import build_map
+        with tempfile.TemporaryDirectory() as tmp:
+            src, disc = Path(tmp) / "src", Path(tmp) / "disc1"
+            for m in ("c40", "d40"):
+                for f in ("models.pak", "map.bin", "weapons.bin", "campaign/objcoll.pak", f"campaign/{m}.dccp"):
+                    (src / m / f).parent.mkdir(parents=True, exist_ok=True)
+                    (src / m / f).write_bytes(b"x")
+            for f in ("c40_a.dcb", "c40_a.dcc", "c40_a.dcm", "c40_a.pl", "c40_a.features.json", "c40_b.dcb"):
+                (src / "c40/bsp" / f).parent.mkdir(parents=True, exist_ok=True)
+                (src / "c40/bsp" / f).write_bytes(b"x")
+            disc.mkdir()
+            folder, n = build_map.stage_firefight_disc1(disc, src)
+            self.assertEqual(folder, build_map.FIREFIGHT_FLOOD_FOLDER)
+            got = sorted(p.relative_to(disc / folder).as_posix() for p in (disc / folder).rglob("*") if p.is_file())
+            self.assertEqual(got, ["bsp/c40_a.dcb", "bsp/c40_a.dcc", "bsp/c40_a.dcm", "bsp/c40_a.pl", "campaign/objcoll.pak", "map.bin", "models.pak", "weapons.bin"])   # one BSP, no json, no campaign package
+            self.assertFalse((disc / build_map.FIREFIGHT_HOST_FOLDER).exists())
+            (src / "c40/models.pak").unlink()   # no c40: the Maw's copy, as before
+            disc2 = Path(tmp) / "disc1b"
+            disc2.mkdir()
+            self.assertEqual(build_map.stage_firefight_disc1(disc2, src)[0], build_map.FIREFIGHT_HOST_FOLDER)
+        self.assertNotIn(build_map.FIREFIGHT_FLOOD_FOLDER, build_map.MAPS)
+        self.assertIn(f'#define FF_C40_FOLDER "{build_map.FIREFIGHT_FLOOD_FOLDER}"', read("src/level.c"))
+
+    def test_make_switch(self):
+        mk = read("Makefile")
+        for needle in ("FIREFIGHT_BSP_ARENA ?= 0", "build/level.o: $(ARENA_STAMP)", "build/level.o: EXTRA_CFLAGS += -DFIREFIGHT_BSP_ARENA=$(FIREFIGHT_BSP_ARENA)"):
+            self.assertIn(needle, mk)
+
+    def test_firefight_ram_rows(self):
+        if not all((ROOT / "assets_build" / m / "campaign/runtime_audit.json").exists() for m in ("b30", "c40")):
+            self.skipTest("needs the built b30 and c40")
+        sys.path.insert(0, str(ROOT / "tools" / "assets"))
+        import campaign_floor
+        for m, bsp in (("b30", "b30a"), ("c40", "c40_a")):
+            row = campaign_floor.firefight_floors(m)[bsp]
+            self.assertLess(row["floor"], campaign_floor.BUDGET, (m, bsp, row["floor"]))   # the arena fits the 11 MiB floor: no gameplay degrades for it
+
+
 if __name__ == "__main__":
     unittest.main()

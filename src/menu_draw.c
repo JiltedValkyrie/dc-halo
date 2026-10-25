@@ -427,7 +427,7 @@ static void page_main(page_t *p, const menu_t *m) {
 static void page_firefight(page_t *p, const menu_t *m) {
     static const char *const sides[MENU_FF_SIDES] = { "FLOOD", "COVENANT" };
     static const char *const side_notes[MENU_FF_SIDES] = {
-        "The Flood: infection forms, combat forms with the guns they carry, carriers. Their guns drop for you. Two Betrayals on disc 2, the Maw on disc 1.",
+        "The Flood: infection forms, combat forms with the guns they carry, carriers. Their guns drop for you. Two Betrayals on both discs.",
         "Grunts, jackals, elites and hunters; the weapons they carry drop for you. Two Betrayals on disc 2, the Silent Cartographer on disc 1."
     };
     const int side = m->ff_side >= 0 && m->ff_side < MENU_FF_SIDES ? m->ff_side : 0;

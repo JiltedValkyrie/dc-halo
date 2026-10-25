@@ -59,6 +59,18 @@ $(BENCH_STAMP): FORCE
 build/level.o: $(BENCH_STAMP)
 build/level.o: EXTRA_CFLAGS += -DSHADOW_BENCH=$(SHADOW_BENCH)
 
+# FIREFIGHT_BSP_ARENA=1 (make argument or environment): OUTPOST FIREFIGHT's arenas are pieces of the real levels (level.c, src/firefight_arenas.h; 69 ARENA) for an arena
+# test image; 0, the default, keeps the analytic plane. The stamp rebuilds level.o whenever the value changes, so an arena object never reaches a default image.
+#   PowerShell: $env:CDI_OUT = "out/halo-dce-arena.cdi"; .\tools\build-game.ps1 -MakeArgs disc,FIREFIGHT_BSP_ARENA=1
+FIREFIGHT_BSP_ARENA ?= 0
+ARENA_STAMP = build/arena_stamp.txt
+$(ARENA_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(FIREFIGHT_BSP_ARENA)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/level.o: $(ARENA_STAMP)
+build/level.o: EXTRA_CFLAGS += -DFIREFIGHT_BSP_ARENA=$(FIREFIGHT_BSP_ARENA)
+
 build/%.o: src/%.c
 	@mkdir -p build
 	kos-cc -O2 -Wall -Wextra $(MATHFLAGS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@

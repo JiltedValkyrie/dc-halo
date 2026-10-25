@@ -36,7 +36,8 @@ class Order(unittest.TestCase):
     def test_firefight_folder_is_laid_out_like_a_map(self):
         """disc 1's ffmaw (build_map.stage_firefight_host): after the maps, its start files, paks, sfx, then its audio; before the root streams."""
         import build_map
-        self.assertEqual(ds.FIREFIGHT_FOLDERS, (build_map.FIREFIGHT_HOST_FOLDER,))
+        self.assertEqual(ds.FIREFIGHT_FOLDERS, (build_map.FIREFIGHT_HOST_FOLDER, build_map.FIREFIGHT_FLOOD_FOLDER))
+        self.assertEqual(ds.FIREFIGHT_BSPS, {build_map.FIREFIGHT_FLOOD_FOLDER: list(build_map.FIREFIGHT_FLOOD_BSPS)})
         tree(self.tmp.name, ["ffmaw/map.bin", "ffmaw/tagindex.bin", "ffmaw/models.pak", "ffmaw/sfx/sfx_common.bin", "ffmaw/audio/music.bin"])
         o = ds.order(self.tmp.name, TABLE)
         at = {p: i for i, p in enumerate(o)}
