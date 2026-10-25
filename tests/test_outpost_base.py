@@ -37,6 +37,21 @@ class BaseWiring(unittest.TestCase):
         self.assertIn("ff_veh.turret_type < 0 && obase_motor_pool(ff_base).turret; t++)", level)
         self.assertIn("(int)t == ff_veh.turret_type);", level)
 
+    def test_range(self):
+        """69_o9_range: no waves on the range, no record, solo; targets braindead or unarmed walkers; level_outpost_range opens only when bought."""
+        level = read("src/level.c")
+        self.assertIn("if (ff_range.on) { firefight_drops_trim(); firefight_range_tick(dt); if (ff_range.cfg.test_drive) firefight_vehicles_tick(0); return; }", level)
+        self.assertIn("if (ff.recorded || !ff_record_to || ff.dir.wave < 1 || ff_range.on) return;", level)
+        self.assertIn("unsigned want = FIREFIGHT_BOTS && !ff_range.on ? ff.bots : 0u;", level)
+        spawn = level[level.index("static void firefight_range_spawn(unsigned k) {"):]
+        spawn = spawn[:spawn.index("\n}\n")]
+        for needle in ("a->ai_flags |= GP_AI_BRAINDEAD;", "a->weapon = GP_NO_WEAPON;", "!gameplay_actor_melee_only(a)"):
+            self.assertIn(needle, spawn)
+        fn = level[level.index("int level_outpost_range(const controls_t *controls, const video_t *video, int music_volume, int side, ffr_table_t *record) {"):]
+        fn = fn[:fn.index("\n}\n")]
+        self.assertIn("if (!OUTPOST_RELEASE || !cfg.open) return -1;", fn)
+        self.assertIn("int level_outpost_range(const controls_t *controls, const video_t *video, int music_volume, int side, ffr_table_t *record);", read("src/level.h"))
+
     def test_facility_order_is_halopost(self):
         h = read("src/outpost_base.h")
         self.assertIn("enum { OBA_ARMOURY, OBA_BARRACKS, OBA_MOTOR_POOL, OBA_MED_BAY, OBA_COMMS, OBA_RANGE, OBA_FACILITIES };", h)

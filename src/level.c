@@ -873,6 +873,17 @@ static ffs_refill_t ff_refill[FFA_BOTS];   /* O3 ENGINEER: the idle clock, one r
 static uint8_t ff_base_medbay;             /* O9: the MED BAY level of this run (outpost_base.h), 0 none */
 static uint8_t ff_base[OBA_FACILITIES];    /* O9: the base's levels for the next run (level_outpost_base; all 0 = today's FIREFIGHT) */
 static uint8_t ff_armoury_pick;            /* O9: the ARMOURY's second weapon pick (obase_armoury_picks index) */
+/* O9 SHOOTING RANGE (level_outpost_range): a run with no waves, no score and no record; the side's own units stand (or pace) as targets */
+static struct {
+    uint8_t on, started;
+    oba_range_t cfg;
+    int16_t row[OBA_RANGE_MAX];        /* the spawn row of target k, -1 none */
+    float down[OBA_RANGE_MAX];         /* seconds since target k went down (respawn at OBA_RANGE_RESPAWN_S) */
+    float at[OBA_RANGE_MAX][2];        /* where it stands (the lane's middle) */
+    float lane[OBA_RANGE_MAX][2];      /* its pacing direction (unit), zero for a standing one */
+    uint8_t leg[OBA_RANGE_MAX];        /* which lane end it walks to */
+    unsigned downs;                    /* targets down this run (the HUD line) */
+} ff_range;
 static uint8_t ff_bot_affinity[FFA_BOTS];  /* O7: each slot's affinity tier 0..4 (outpost_affinity.h oaf_tier) for the capped perks; 0 until the HALOPOST save fills it */
 static int firefight_route(void *user, const float from[3], const float to[3], float out[][3], int max);   /* 69 ARENA A2: the way over a BSP arena's portals (the bots' ffa_route_fn; below, with the AI's navigation glue) */
 static inline int ff_is_bot_id(uint32_t id) { return id >= FF_BOT_ROW0 && id < FF_SPAWN_ROWS; }
@@ -18400,7 +18411,7 @@ static void firefight_over(void) {
  * counts as at a death or a quit: its kills, the health he has). A run that never reached wave 1 is not kept. *table is the menu's; main.c writes HALOFIRE when this says it changed. */
 static ffr_table_t *ff_record_to;
 static void firefight_record_run(void) {
-    if (ff.recorded || !ff_record_to || ff.dir.wave < 1) return;
+    if (ff.recorded || !ff_record_to || ff.dir.wave < 1 || ff_range.on) return;   /* O9: the SHOOTING RANGE keeps no record */
     ff.recorded = 1;
     int score = ff.score;
     if (!ff.over && ff.dir.state != FF_DIR_VICTORY) score += ff_open_wave_score(ff.dir.wave, (gameplay.player.health + gameplay.player.shield) * 0.5f);
@@ -18574,7 +18585,7 @@ static int ff_bot_los(void *user, const float a[3], const float b[3]) {
 }
 static void firefight_allies_start(void) {
     ff_allies_ready = 1;
-    unsigned want = FIREFIGHT_BOTS ? ff.bots : 0u;
+    unsigned want = FIREFIGHT_BOTS && !ff_range.on ? ff.bots : 0u;   /* O9: the SHOOTING RANGE is solo */
     if (want > FFA_BOTS) want = FFA_BOTS;
     const int body = player_body >= 0 && (unsigned)player_body < model_count && models[player_body].graph && models[player_body].rig;
     if (want && !body) printf("FIREFIGHT bots: no Chief body on this host (player body not loaded): none this run\n");
@@ -19082,6 +19093,70 @@ static void firefight_unstick(void) {
     }
 }
 
+/* O9 SHOOTING RANGE (Halo: DCE DEPARTURE, outpost_base.h obase_range): the director never starts a wave. Target k is a unit of the side's roster at oba_range_spots[k]
+ * (pulled inside the barrier): a standing one is braindead (it neither moves nor shoots, ai.c / gameplay.c skip it); a walking one carries no weapon (an unarmed unit never fights,
+ * gameplay.c attack) and walks its lane with the campaign mover (a goal at each end); a Flood melee form only stands. A target that goes down stands again 3 s later. */
+static void firefight_range_spawn(unsigned k) {
+    const ff_order_t o = { k % (ff_ros.count ? ff_ros.count : 1u), ff_range.at[k][0], ff_range.at[k][1], 0.0f, FF_WISH_NORMAL };
+    ff_spawn_forced = 1;
+    const int row = firefight_spawn(&o);
+    ff_spawn_forced = 0;
+    ff_range.row[k] = (int16_t)row;
+    ff_range.down[k] = 0.0f;
+    if (row < 0) return;
+    populate_actors();
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        gameplay_actor_t *a = &gameplay.actors[i];
+        if (!a->occupied || a->id != (uint32_t)row || a->state == GP_DEAD) continue;
+        const int walk = (ff_range.lane[k][0] != 0.0f || ff_range.lane[k][1] != 0.0f) && !gameplay_actor_melee_only(a);
+        if (walk) { a->weapon = GP_NO_WEAPON; a->grenades = 0; a->ai_flags &= (uint16_t)~(GP_AI_HOLD | GP_AI_BRAINDEAD); }
+        else { a->ai_flags |= GP_AI_BRAINDEAD; a->goal_valid = 0; }
+        a->target = -2; a->last_seen = 0.0f;
+        break;
+    }
+}
+static void firefight_range_tick(float dt) {
+    if (!ff_range.started) {
+        ff_range.started = 1;
+        const float lim = ff_radius(&ff_world) - 2.0f, ox = gameplay.player_pos[0], oy = gameplay.player_pos[1];
+        unsigned walking = ff_range.cfg.walking;
+        for (unsigned k = 0; k < OBA_RANGE_MAX; k++) {
+            ff_range.row[k] = -1;
+            if (k >= ff_range.cfg.targets) continue;
+            float x = (float)oba_range_spots[k][0] * 0.1f, y = (float)oba_range_spots[k][1] * 0.1f;
+            const float r = shz_sqrtf(x * x + y * y), keep = r > lim && r > 0.0f ? lim / r : 1.0f;
+            x *= keep; y *= keep;
+            ff_range.at[k][0] = ox + x; ff_range.at[k][1] = oy + y;
+            const int walk = walking && (k & 1u);   /* every other target paces, the first `walking` of them */
+            walking -= (unsigned)walk;
+            const float inv = r > 0.0f ? 1.0f / r : 0.0f;
+            ff_range.lane[k][0] = walk ? -y * inv : 0.0f; ff_range.lane[k][1] = walk ? x * inv : 0.0f;
+            firefight_range_spawn(k);
+        }
+        firefight_say("SHOOTING RANGE  NO SCORE");
+        printf("OUTPOST SHOOTING RANGE: %u targets, %u walking, test drive %s\n", (unsigned)ff_range.cfg.targets, (unsigned)ff_range.cfg.walking, ff_range.cfg.test_drive ? "yes" : "no");
+    }
+    for (unsigned k = 0; k < ff_range.cfg.targets && k < OBA_RANGE_MAX; k++) {
+        const int row = ff_range.row[k];
+        if (row < 0 || !campaign_spawn_alive(&campaign, (uint32_t)row)) {
+            if (row >= 0) { ff_range.row[k] = -1; ff_range.downs++; char t[40]; snprintf(t, sizeof(t), "TARGETS DOWN  %u", ff_range.downs); firefight_say(t); }
+            if ((ff_range.down[k] += dt) >= (float)OBA_RANGE_RESPAWN_S) firefight_range_spawn(k);
+            continue;
+        }
+        if (ff_range.lane[k][0] == 0.0f && ff_range.lane[k][1] == 0.0f) continue;
+        for (int i = 0; i < GP_MAX_ACTORS; i++) {   /* the pacing: a goal at one lane end, then the other */
+            gameplay_actor_t *a = &gameplay.actors[i];
+            if (!a->occupied || a->id != (uint32_t)row || a->state == GP_DEAD || (a->ai_flags & GP_AI_BRAINDEAD)) continue;
+            const float s = ff_range.leg[k] ? -0.1f * OBA_RANGE_LANE_DM : 0.1f * OBA_RANGE_LANE_DM;
+            const float g[2] = { ff_range.at[k][0] + ff_range.lane[k][0] * s, ff_range.at[k][1] + ff_range.lane[k][1] * s };
+            if (shz_vec2_distance_sqr(shz_vec2_init(a->pos[0], a->pos[1]), shz_vec2_init(g[0], g[1])) < 0.5f * 0.5f) ff_range.leg[k] ^= 1u;
+            a->goal[0] = g[0]; a->goal[1] = g[1]; a->goal[2] = a->pos[2]; a->goal_valid = 1;
+            a->target = -2; a->last_seen = 0.0f;
+            break;
+        }
+    }
+}
+
 static void firefight_tick(float dt, int accept, int back) {
     if (!firefight_mode) return;
     firefight_unstick();
@@ -19145,6 +19220,7 @@ static void firefight_tick(float dt, int accept, int back) {
         else if (back_edge) { firefight_record_run(); firefight_report_open(1, accept, back); }   /* FINISH: the run is recorded, then the report; leaving it leaves FIREFIGHT */
         return;
     }
+    if (ff_range.on) { firefight_drops_trim(); firefight_range_tick(dt); if (ff_range.cfg.test_drive) firefight_vehicles_tick(0); return; }   /* O9 SHOOTING RANGE: no waves; the Warthog only for the test drive */
     firefight_drops_trim();
     firefight_hunt_tick(dt, live);   /* the wave's last few close in (before the routes, which steer whoever chases) */
     if (ff.side == FF_SIDE_FORERUNNER) firefight_sentinels_tick(dt);   /* O10: the sentinels fly */
@@ -23790,6 +23866,18 @@ void level_outpost_base(const uint8_t levels[6], unsigned armoury_pick) {
     printf("OUTPOST base: ARMOURY %u (pick %u) BARRACKS %u MOTOR POOL %u MED BAY %u COMMS %u RANGE %u\n", ff_base[0], ff_armoury_pick, ff_base[1], ff_base[2], ff_base[3], ff_base[4], ff_base[5]);
 }
 
+/* OUTPOST O9 SHOOTING RANGE: a practice run on PURGATORY's flat arena against the side's units as targets (firefight_range_tick): no waves, no score, no record
+ * (the HALOFIRE table is read for its flags, never written), solo. The facility must be bought (level_outpost_base). Returns level_firefight's result, -1 when the range is closed. */
+int level_outpost_range(const controls_t *controls, const video_t *video, int music_volume, int side, ffr_table_t *record) {
+    const oba_range_t cfg = obase_range(ff_base);
+    if (!OUTPOST_RELEASE || !cfg.open) return -1;
+    memset(&ff_range, 0, sizeof(ff_range));
+    ff_range.on = 1; ff_range.cfg = cfg;
+    const int status = level_firefight(controls, video, music_volume, side, 0, record);   /* the table for its FRAME RATE flag only: firefight_record_run writes nothing on the range */
+    memset(&ff_range, 0, sizeof(ff_range));
+    return status;
+}
+
 void level_outpost_intro(const video_t *video, int music_volume, const char tag[4], int female) {
     wide_forced_off=1;   /* the scene runs at 640x480 */
     level_pvr_start(video);
@@ -26300,6 +26388,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         ff_world.ground = bsp_arena ? firefight_bsp_ground : NULL;
         ff_world.seed = (uint32_t)timer_ms_gettime64() * 2654435761u + 0x1f123bb5u;
         memset(&ff, 0, sizeof(ff));
+        ff_range.started = 0; ff_range.downs = 0;   /* O9: a retried range run sets its targets again */
         memset(ff_route, 0, sizeof(ff_route));   /* A2: no unit of the last run keeps a route */
         ff_veh.started = 0; ff_veh.hog_serial = 0; ff_veh.spawns = 0; ff_veh.seat_timer = 0; ff_veh.notice = 0; ff_veh.pool_started = 0; memset(ff_veh.pool_serial, 0, sizeof(ff_veh.pool_serial));   /* FFVEH: the run's Warthog is made on its first tick (the table is emptied by the load) */
         memset(ff_veh.board, 0, sizeof(ff_veh.board)); memset(ff_veh.board_vi, 0, sizeof(ff_veh.board_vi));

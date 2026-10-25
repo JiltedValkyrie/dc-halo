@@ -26,6 +26,7 @@ void gallery_reopen(void);
 /* The credits roll (src/credits.h) from the main menu's CREDITS, never with a campaign in progress: sets up its own PVR, leaves the menu's again. */
 void level_credits(const video_t *video, int music_volume);
 void level_outpost_base(const uint8_t levels[6], unsigned armoury_pick);   /* OUTPOST O9: the base's six levels (HALOPOST base[]) and the ARMOURY pick for the next FIREFIGHT run (src/outpost_base.h) */
+int level_outpost_range(const controls_t *controls, const video_t *video, int music_volume, int side, ffr_table_t *record);   /* OUTPOST O9: the SHOOTING RANGE practice run (no waves, no score, no record); -1 when it is not bought */
 void level_outpost_intro(const video_t *video, int music_volume, const char tag[4], int female);   /* the OUTPOST opening (src/outpost_intro.h); the title music's stream must be alive (main.c keeps it for this) */
 int level_outpost_reader(const video_t *video, unsigned doc, const char tag[4], int female);   /* a diary or mission report (outpost_reader.h): 1 when read to the end */
 void level_set_god_mode(int enabled);
