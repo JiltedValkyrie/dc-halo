@@ -49,7 +49,8 @@ VEH_OPS = {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 
            "load_squad": 12, "unload": 13, "camera": 14,                                                              # P-C3, P-C5 (camera_set_relative)
            "go_to": 15,                                                                                               # work item E: ai_go_to_vehicle (CAMP_VEH_GO_TO)
            "door": 16, "collideable": 17,                                                                             # work item F: unit_open / unit_close (CAMP_VEH_DOOR), object_set_collideable (CAMP_VEH_COLLIDEABLE)
-           "first_person": 18, "aim": 19}                                                                             # A2: camera_set_first_person / recording_play of a CAMERA_UNITS biped (CAMP_VEH_FIRST_PERSON, CAMP_VEH_AIM)
+           "first_person": 18, "aim": 19,                                                                             # A2: camera_set_first_person / recording_play of a CAMERA_UNITS biped (CAMP_VEH_FIRST_PERSON, CAMP_VEH_AIM)
+           "ai_exit": 20}                                                                                             # 9c P1: ai_exit_vehicle (CAMP_VEH_AI_EXIT)
 CAMP_AI_NAMED = 0xC0000000   # src/campaign.h: an ai reference of a named biped (kind 3 | the scenario object name)
 SPAWN_NAMED_SHIFT = 8        # src/campaign.h CAMPAIGN_SPAWN_NAMED_SHIFT: the object name + 1 of a named biped in the spawn row flags
 BANSHEE_RECORDING_BASE = 900   # P-C4: the "recording" of a Banshee flight = this + the scenario command list index (a30's real recordings are 0..62); the path is baked from the command list, not from a recording
@@ -1509,6 +1510,12 @@ class Compiler:
             if self.nodes[args[1]]["data"] != self.named_bipeds[index]["ref"]:
                 raise ValueError(f"{self.owner}: ai_attach of {self.named_bipeds[index]['object']} to a squad other than the module's NAMED_BIPEDS squad at {datum}")
             self.note(datum, f"ai_attach of the named biped {self.named_bipeds[index]['object']}: its spawn row already belongs to the squad")
+        elif name == "ai_exit_vehicle":
+            # 9c P1: ai/ai_script.c:3840 ai_scripting_exit_vehicle: every actor of the reference that sits in a vehicle calls unit_try_and_exit_seat. It names no vehicle, so it is
+            # real on every map (where nothing is seated, as on b40 whose palette is not simulated, it does nothing at run time, as OpenCE's iterator finds no rider there).
+            ref = self.nodes[args[0]]["data"]
+            if not self.nodes[args[0]]["flags"] & 1: raise ValueError(f"{self.owner}: ai_exit_vehicle of something other than an ai reference at {datum}")
+            self.veh_event("ai_exit", VEH_ANY, ref, 0.0)
         elif name in ("ai_go_to_vehicle", "ai_go_to_vehicle_override"):
             # ai/ai_script.c ai_scripting_go_to_vehicle(_override) -> :4500 (work item E): the units of the reference walk to the free seats whose lower case label holds the text, nearest first,
             # one seat each (src/vehicle.c vehicle_board_order). The seat text is a compile time mask like vehicle_load_magic's; bit 16 of the value is the override form.

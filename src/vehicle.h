@@ -231,6 +231,10 @@ typedef struct {
     int16_t fly_discard[2];                             /* the positions it left last (actor_discard_firing_position, actor_firing_position.c:1078; id + 1, 0 none) */
     uint16_t fly_timer, fly_charge;                     /* ticks to the next firing position choice; ticks since the last strafing charge (actions.c:2370 last_vehicle_charge_time) */
     uint8_t fly_atom, fly_mode, fly_stuck, fly_pad;     /* the list's next atom; VEH_FLY_*; ticks the sweep was blocked in a row */
+    /* 9c P1 (riders get out): bit s = the AI rider of seat s got the eviction stimulus (ai/ai.c:876 ai_try_vehicle_eviction(.., TRUE) -> ai/actor_stimulus.c:926
+     * actor_stimulus_vehicle_eviction, actors.h:616 stimuli.vehicle_eviction). Its next decision reads and clears it (ai/actions.c:4214 / :4241). RAM checkpoint only (the table is
+     * copied whole); the disk save does not write it: OpenCE keeps it at most one tick. */
+    uint16_t evict, evict_pad;
 } vehicle_t;
 /* CE fidelity F: vehicle_t.flags bits (above the datum bits; the save writes the conditional fields only when they are set, so a SAVE_VERSION 6 file reads unchanged) */
 #define VEH_F_DAMAGED (1u << 6)                         /* body != 1: the save writes `body` */
@@ -256,6 +260,12 @@ typedef struct {
     uint8_t has_dest, pad2[3];
 } vehicle_board_t;                                      /* 36 */
 typedef struct { int16_t spawn, slot; } vehicle_lost_t; /* spawn id + 1 (0 none) and actor slot + 1 (0 none) of a unit that rode a vehicle that was deleted */
+/* 9c P1: ai/actions.c:4232-4233 actor->emotions.vehicle_ignore_index / vehicle_ignore_time = game_time + 180 after an AI exit; actor_action_allowed_to_enter_vehicle (:3771) refuses that
+ * vehicle until then. OpenCE keeps one pair per actor; the port keys the row by the unit's spawn id (actor slots are reused) and names the vehicle by its creation serial (a table slot is
+ * reused by the next vehicle, OpenCE's object index carries a salt). */
+#define VEHICLE_IGNORE_MAX 16
+#define VEHICLE_IGNORE_TICKS 180
+typedef struct { uint16_t spawn, pad; uint32_t serial, until; } vehicle_ignore_t;   /* spawn id + 1 (0 a free row), the vehicle's serial, vs->tick it ends at */
 typedef struct {
     vehicle_t v[VEHICLE_MAX];
     uint32_t tick, serial_next;
@@ -270,6 +280,7 @@ typedef struct {
     int16_t gone[4];                                    /* P-C2: placements whose recording_play_and_delete ended (the vehicle is destroyed), -1 free; the level reads and clears them (vehicle_pop_gone) */
     vehicle_board_t board[VEHICLE_BOARD_MAX];           /* work item E: units walking to a seat (the checkpoint keeps them with the table) */
     vehicle_lost_t lost[VEHICLE_LOST_MAX];              /* work item E: the riders of a vehicle object_delete removed (objects.c object_delete_recursive deletes the children too) */
+    vehicle_ignore_t ignore[VEHICLE_IGNORE_MAX];        /* 9c P1: units that got out and will not board that vehicle again for 180 ticks (RAM checkpoint; the disk save does not write it) */
 } vehicles_t;
 typedef char vehicles_t_must_fit_checkpoint[(sizeof(vehicles_t) <= VEHICLES_T_MAX_BYTES) ? 1 : -1];
 
@@ -398,15 +409,37 @@ enum { VEHICLE_SEAT_NONE = 0, VEHICLE_SEAT_OCCUPIED = 1, VEHICLE_SEAT_AVAILABLE 
 #define VEHICLE_ENTER_FAR_SCALE 1.5f       /* a non-driver seat after a driver seat is measured 1.5 times as far */
 #define VEHICLE_FLIP_MIN_UP_Z 0.70710678f  /* cos(pi/2 - minimum_vehicle_flipping_angle); matg player control block of a30: 45 degrees */
 #define VEHICLE_EXAMINE_SPEED2 0.01f       /* wu^2/tick^2: the player's and the vehicle's (rad/tick) squared speed must be below this */
+/* 9c P1: what the level knows about the units aboard, for the player who looks at a seat (the port's vehicle table has no teams).
+ * evictable: bit s = seat s holds an AI actor that ai/ai.c:876 ai_try_vehicle_eviction(occupant, player, FALSE) accepts (the entrant is a player and NOT an enemy of the actor's team).
+ * enemy_aboard: a unit of a team hostile to the player rides this vehicle: units.c:2984 unit_can_enter_seat is FALSE for a player at every seat (the occupant of a seat is still
+ * reported, so a friendly rider's seat can still be evicted). NULL = nobody evictable, no enemy aboard. */
+typedef struct { uint32_t evictable; uint8_t enemy_aboard; } vehicle_entrant_t;
+/* units.c:2984 unit_can_enter_seat for the player plus the eviction test of unit_find_nearby_seat (units.c:5196-5216), for one seat of the type, without the reach test:
+ * VEHICLE_SEAT_AVAILABLE (the seat may be entered now), VEHICLE_SEAT_OCCUPIED (taken by an evictable AI rider), VEHICLE_SEAT_NONE. */
+int vehicle_seat_state(const vehicle_defs_t *defs, const vehicle_t *v, int seat, const vehicle_entrant_t *entrant);
 /* unit_find_nearby_seat for the player. markers: one per seat of the vehicle's type (seat index within the type). `centre` is the player's bounding
- * sphere centre. Returns VEHICLE_SEAT_NONE / AVAILABLE and the seat (index within the type) and its distance. An occupied seat is never offered:
- * OpenCE only offers it when the occupant is an AI actor that ai_try_vehicle_eviction accepts, and the port has no eviction (a player or script
- * occupant is never stolen, P-B5 owns actor riders). */
+ * sphere centre. Returns VEHICLE_SEAT_NONE / OCCUPIED / AVAILABLE and the seat (index within the type) and its distance. An occupied seat is offered only
+ * when its occupant is an AI actor that ai_try_vehicle_eviction accepts (entrant->evictable; 9c P1), any seat, the driver's too; a player or script occupant
+ * that is no actor (a cargo vehicle, a reserved squad unit that is not resident) is never offered. vehicle_find_seat is the NULL entrant. */
 int vehicle_find_seat(const vehicle_defs_t *defs, const vehicle_t *v, const vehicle_marker_t markers[], const float centre[3], int *seat, float *distance);
+int vehicle_find_seat_for(const vehicle_defs_t *defs, const vehicle_t *v, const vehicle_marker_t markers[], const float centre[3], const vehicle_entrant_t *entrant,
+                          int *seat, float *distance);
 /* player_examine_nearby_vehicle: a live, enterable vehicle that is upright, not turning fast, with a player who is nearly still, and a seat in
- * reach becomes an ENTER_VEHICLE offer (through vehicle_action_offer). The un-flip action is not modelled (F13). Returns 1 when the offer was taken. */
+ * reach becomes an ENTER_VEHICLE offer, or EVICT_VEHICLE for an occupied seat (players.c :4117-4155, through vehicle_action_offer). A tipped vehicle is
+ * the FLIP_VEHICLE offer. Returns 1 when the offer was taken. vehicle_examine_player is the NULL entrant. */
 int vehicle_examine_player(const vehicle_defs_t *defs, const vehicle_t *v, int object, const vehicle_marker_t markers[], const float centre[3],
                            float player_speed2, vehicle_action_t *action);
+int vehicle_examine_player_for(const vehicle_defs_t *defs, const vehicle_t *v, int object, const vehicle_marker_t markers[], const float centre[3],
+                               float player_speed2, const vehicle_entrant_t *entrant, vehicle_action_t *action);
+/* players.c:1953 ai_try_vehicle_eviction(occupant, player, TRUE): the AI rider of `seat` gets the eviction stimulus (vehicle_t.evict). Returns 0 when the seat holds no actor. */
+int vehicle_evict_request(vehicles_t *vs, int vi, int seat);
+/* 9c P1, rider_ejection (units/bipeds.c:536, an hs global, TRUE by default; no map script sets it) in biped_update (:4252-4256): every biped seated in a vehicle whose up.k < 0 and
+ * that is on the ground (_object_on_ground_bit, physics.c:1653: a mass point on the ground, the port's ground_points) leaves at once (unit_exit_seat_end, no exit clip). */
+int vehicle_ejects_riders(const vehicle_t *v);
+/* actor_action_handle_vehicle_exit (ai/actions.c:4185) is the level's (it knows the props); this is its bookkeeping: the unit `spawn` left vehicle vi, it ignores it for
+ * VEHICLE_IGNORE_TICKS (:4232). vehicle_ignored: actor_action_allowed_to_enter_vehicle (:3771), 1 while that window runs. */
+void vehicle_ignore_set(vehicles_t *vs, unsigned spawn, int vi);
+int vehicle_ignored(const vehicles_t *vs, unsigned spawn, int vi);
 /* CE fidelity G / V2 un-flip (game/players.c :4161-4168 the FLIP_VEHICLE offer, :1962-1991 the action, units/vehicles.c :2500-2561 the upending torque):
  * a vehicle that is not upright (up.z <= VEHICLE_FLIP_MIN_UP_Z), not upending, not dead and has no driver is offered to the player whose bounding sphere
  * touches its own (objects_in_sphere of the player's bounding sphere: the cyborg's radius 0.45, matg player unit of every map). vehicle_flip sets the
