@@ -1,0 +1,201 @@
+/* FIREFIGHT, the allies: the state of the match's players (the human, up to three Chief bots), who is downed, who revives whom, and what a bot wants to do this frame
+ * (docs: D:/tmp/patches/d2_allies_plan.md). Portable (no KOS), host tested by tests/firefight_allies_test.c. DEPARTURE, not OpenCE: OpenCE has no Firefight, no downed state, no bots.
+ * The level owns the actors and the world: it fills the inputs (positions, health, who is crouched), calls ffa_step once a frame, and acts on the answers (spawn the revived body, send a
+ * bot to a goal, play the sounds). Slot 1..3 = players 2..4: REEF (Blue), KILN (Red), QUILL (White); array index slot - 1 (src/firefight_bots.h has their names, colours and lines). */
+#ifndef DCE_FIREFIGHT_ALLIES_H
+#define DCE_FIREFIGHT_ALLIES_H
+
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+#include <sh4zam/shz_sh4zam.h>
+#include "firefight_revive.h"
+
+/* the orders (src/firefight_chat_data.h defines the real ones; this is the same layout for a build without that header) */
+#if defined(__has_include)
+#if __has_include("firefight_chat_data.h")
+#include "firefight_chat_data.h"
+#endif
+#endif
+#ifndef FFB_ORDERS_DEFINED
+#define FFB_ORDERS_DEFINED 1
+enum { FFB_FOLLOW_LOOSE, FFB_FOLLOW_NORMAL, FFB_FOLLOW_TIGHT, FFB_FOLLOW_FAR };
+enum { FFB_STANCE_NORMAL, FFB_STANCE_COVER, FFB_STANCE_HOLD, FFB_STANCE_PUSH };
+enum { FFB_DRIVE_NONE, FFB_DRIVE_DRIVE, FFB_DRIVE_PICK_UP, FFB_DRIVE_GUNNER, FFB_DRIVE_STOP, FFB_DRIVE_GET_OUT };
+typedef struct { uint8_t follow, stance, vehicle; float revive_first_until; } ffb_orders_t;
+#endif
+
+#define FFA_BOTS 3
+#define FFA_PLAYERS_DEFAULT 2     /* you + REEF (Blue): the frame budget's choice */
+#define FFA_FOLLOW_NORMAL_WU 6.0f /* how far from the player a bot stays, by order FFB_FOLLOW_* (the lead's 6-10 wu; TIGHT 3 and FAR 14 are 83's) */
+#define FFA_REVIVE_SAFE_WU 4.0f   /* a bot goes to revive when no enemy is this close to the body, unless revive_first_until is in the future */
+#define FFA_BOT_FLEE_HEALTH 0.25f /* ... and gives up when its own health is below this with an enemy within FFA_BOT_FLEE_WU */
+#define FFA_BOT_FLEE_WU 3.0f
+
+enum { FFA_ABSENT, FFA_ALIVE, FFA_DOWNED, FFA_DEAD };   /* a bot's state; the player's is ffa_t.player_state (ALIVE, DOWNED, DEAD) */
+enum { FFA_E_BOT_DOWN, FFA_E_BOT_REVIVED, FFA_E_REVIVING, FFA_E_BOT_KILL, FFA_E_FRIENDLY_FIRE, FFA_E_PLAYER_DOWN, FFA_E_PLAYER_REVIVED, FFA_E_PLAYER_DEAD, FFA_E_BOT_DEAD };
+/* event(user, kind, slot, arg): slot 1..3 the bot (0 the player); arg: FFA_E_REVIVING the progress, BOT_KILL 1 for a headshot, FRIENDLY_FIRE the damage to the friend */
+typedef void (*ffa_event_fn)(void *user, unsigned kind, int slot, float arg);
+
+typedef struct {
+    uint8_t state;         /* FFA_* */
+    int16_t actor;         /* the gameplay actor slot, -1 none */
+    uint8_t crouched;      /* the level sets it: the bot is standing in a circle and crouched (gameplay_actor_t dcrouch DOWN) */
+    float pos[3];
+    float health, shield;  /* 0..100 percent, the level's copy for the HUD and the decisions */
+} ffa_bot_t;
+
+typedef struct {
+    uint8_t players;       /* 1..4 */
+    uint8_t player_state;  /* FFA_ALIVE, FFA_DOWNED, FFA_DEAD */
+    uint8_t player_crouched;
+    float player_pos[3];
+    ffa_bot_t bot[FFA_BOTS];
+    ffb_orders_t orders[FFA_BOTS];   /* 83's chat sets them; read-only here */
+    ffv_t player_v, bot_v[FFA_BOTS]; /* the downed records (the circle on the ground around each body) */
+    uint8_t reviving[FFA_BOTS + 1];  /* who is reviving whom this frame: index 0 the player's body, 1..3 the bots'; the value is the reviver (0 the player, 1..3 a bot), 0xFF nobody */
+    ffa_event_fn event;
+    void *user;
+} ffa_t;
+
+static inline unsigned ffa_bots_for(unsigned players) { return players < 1 ? 0u : players > 4 ? 3u : players - 1u; }
+static inline const char *ffa_name(int slot) { static const char *const n[4] = { "YOU", "REEF", "KILN", "QUILL" }; return slot >= 0 && slot <= 3 ? n[slot] : "?"; }
+/* the armour colour, ARGB (the names in the chat use the same) and the RGB 0..1 a change colour takes */
+static inline uint32_t ffa_argb(int slot) { static const uint32_t c[4] = { 0xff6b7a3cu, 0xff4f8cffu, 0xffe05050u, 0xfff0f0f0u }; return slot >= 0 && slot <= 3 ? c[slot] : 0xffffffffu; }
+static inline void ffa_rgb(int slot, float out[3]) { const uint32_t c = ffa_argb(slot); out[0] = (float)((c >> 16) & 0xff) / 255.0f; out[1] = (float)((c >> 8) & 0xff) / 255.0f; out[2] = (float)(c & 0xff) / 255.0f; }
+
+/* HALOFIRE (firefight_record.h): the flags byte keeps FFR_FLAG_FPS30 in bit 0; the players are bits 1-2 (players - 1) and bit 3 marks "set" (an older file, bit 3 clear, reads as the default). */
+#define FFA_FLAG_PLAYERS_SET 0x08u
+static inline unsigned ffa_players_from_flags(unsigned flags) { return (flags & FFA_FLAG_PLAYERS_SET) ? 1u + ((flags >> 1) & 3u) : (unsigned)FFA_PLAYERS_DEFAULT; }
+static inline unsigned ffa_flags_with_players(unsigned flags, unsigned players) {
+    if (players < 1) players = 1;
+    if (players > 4) players = 4;
+    return (flags & ~0x0Eu) | FFA_FLAG_PLAYERS_SET | ((players - 1u) << 1);
+}
+
+static inline void ffa_event(ffa_t *a, unsigned kind, int slot, float arg) { if (a->event) a->event(a->user, kind, slot, arg); }
+
+static inline void ffa_init(ffa_t *a, unsigned players) {
+    ffa_event_fn ev = a->event; void *user = a->user;
+    memset(a, 0, sizeof(*a));
+    a->event = ev; a->user = user;
+    a->players = (uint8_t)(players < 1 ? 1 : players > 4 ? 4 : players);
+    a->player_state = FFA_ALIVE;
+    for (unsigned i = 0; i < FFA_BOTS; i++) { a->bot[i].actor = -1; a->bot[i].state = i < ffa_bots_for(a->players) ? FFA_ALIVE : FFA_ABSENT; a->bot[i].health = a->bot[i].shield = 100.0f; a->orders[i].follow = FFB_FOLLOW_NORMAL; a->orders[i].stance = FFB_STANCE_NORMAL; }
+    memset(a->reviving, 0xFF, sizeof(a->reviving));
+}
+
+static inline unsigned ffa_alive_bots(const ffa_t *a) { unsigned n = 0; for (unsigned i = 0; i < FFA_BOTS; i++) n += a->bot[i].state == FFA_ALIVE; return n; }
+
+/* The player died: downed when a friend can still come (a bot is alive), else dead. 1 = downed (the level keeps the run going), 0 = dead (the run ends as before). */
+static inline int ffa_player_died(ffa_t *a, const float pos[3]) {
+    if (a->player_state != FFA_ALIVE) return a->player_state == FFA_DOWNED;
+    if (ffa_alive_bots(a) == 0) { a->player_state = FFA_DEAD; ffa_event(a, FFA_E_PLAYER_DEAD, 0, 0.0f); return 0; }
+    a->player_state = FFA_DOWNED;
+    ffv_start(&a->player_v, pos);
+    ffa_event(a, FFA_E_PLAYER_DOWN, 0, 0.0f);
+    return 1;
+}
+
+/* A bot died (its corpse stays where it fell): downed when the player or another bot can still come, else dead. */
+static inline int ffa_bot_died(ffa_t *a, unsigned slot, const float pos[3]) {
+    if (slot < 1 || slot > FFA_BOTS) return 0;
+    ffa_bot_t *b = &a->bot[slot - 1];
+    if (b->state != FFA_ALIVE) return b->state == FFA_DOWNED;
+    memcpy(b->pos, pos, sizeof(b->pos));
+    b->crouched = 0;
+    unsigned other_bots = 0;
+    for (unsigned i = 0; i < FFA_BOTS; i++) other_bots += i + 1 != slot && a->bot[i].state == FFA_ALIVE;
+    if (a->player_state != FFA_ALIVE && other_bots == 0) { b->state = FFA_DEAD; ffa_event(a, FFA_E_BOT_DEAD, (int)slot, 0.0f); return 0; }
+    b->state = FFA_DOWNED;
+    ffv_start(&a->bot_v[slot - 1], pos);
+    ffa_event(a, FFA_E_BOT_DOWN, (int)slot, 0.0f);
+    return 1;
+}
+
+/* Every friend is down or dead: nobody can revive anybody (the player downed or dead, no bot standing): the run is over at once. */
+static inline int ffa_all_lost(const ffa_t *a) { return a->player_state != FFA_ALIVE && ffa_alive_bots(a) == 0; }
+
+/* The nearest living bot to a body (the one that goes to revive it); -1 none. unsafe[i]: 1 when bot i must not go (too hurt with an enemy on it). */
+static inline int ffa_pick_reviver(const ffa_t *a, const float body[3], const uint8_t unsafe[FFA_BOTS]) {
+    int best = -1;
+    float bd = 1.0e30f;
+    for (int i = 0; i < FFA_BOTS; i++) {
+        if (a->bot[i].state != FFA_ALIVE || (unsafe && unsafe[i])) continue;
+        const float dx = a->bot[i].pos[0] - body[0], dy = a->bot[i].pos[1] - body[1], d = dx * dx + dy * dy;
+        if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+}
+
+/* One frame of dt seconds. The inputs are in the record (positions, crouched flags, player_pos); the outputs: the events fired through the callback and the per-body results (FFV_EV_*).
+ * results[0] the player's body, results[1..3] the bots'. A revived body is ALIVE again here (the level respawns the actor / stands the player up); an expired body is DEAD. */
+static inline void ffa_step(ffa_t *a, float dt, int results[FFA_BOTS + 1]) {
+    for (unsigned i = 0; i <= FFA_BOTS; i++) results[i] = FFV_EV_NONE;
+    memset(a->reviving, 0xFF, sizeof(a->reviving));
+    for (unsigned body = 0; body <= FFA_BOTS; body++) {
+        ffv_t *v = body == 0 ? &a->player_v : &a->bot_v[body - 1];
+        const int downed = body == 0 ? a->player_state == FFA_DOWNED : a->bot[body - 1].state == FFA_DOWNED;
+        int reviver = 0, crouched = 0, who = 0xFF;
+        if (downed) {
+            if (body != 0 && a->player_state == FFA_ALIVE && a->player_crouched && ffv_inside(v, a->player_pos)) { reviver = crouched = 1; who = 0; }
+            for (unsigned i = 0; i < FFA_BOTS && !reviver; i++)
+                if (i + 1 != body && a->bot[i].state == FFA_ALIVE && a->bot[i].crouched && ffv_inside(v, a->bot[i].pos)) { reviver = crouched = 1; who = (int)i + 1; }
+            if (reviver && v->progress <= 0.0f) ffa_event(a, FFA_E_REVIVING, body == 0 ? 0 : (int)body, 0.0f);
+            a->reviving[body] = (uint8_t)who;
+        }
+        const int ev = ffv_step(v, dt, reviver, crouched);
+        if (!downed) continue;
+        if (ev == FFV_EV_REVIVED) {
+            results[body] = ev;
+            if (body == 0) { a->player_state = FFA_ALIVE; ffa_event(a, FFA_E_PLAYER_REVIVED, 0, 0.0f); }
+            else { a->bot[body - 1].state = FFA_ALIVE; ffa_event(a, FFA_E_BOT_REVIVED, (int)body, 0.0f); }
+        } else if (ev == FFV_EV_EXPIRED) {
+            results[body] = ev;
+            if (body == 0) { a->player_state = FFA_DEAD; ffa_event(a, FFA_E_PLAYER_DEAD, 0, 0.0f); }
+            else { a->bot[body - 1].state = FFA_DEAD; ffa_event(a, FFA_E_BOT_DEAD, (int)body, 0.0f); }
+        }
+    }
+}
+
+/* ---- what a living bot wants this frame ---- */
+enum { FFA_WANT_FOLLOW, FFA_WANT_GO_REVIVE, FFA_WANT_REVIVE, FFA_WANT_HOLD };
+typedef struct {
+    float pos[3];
+    float health_fraction;          /* 0..1 of its own health + shield */
+    float enemy_distance;           /* to the nearest living enemy it can see, 1e9 none */
+    float enemy_near_body;          /* the nearest living enemy to the downed body, 1e9 none */
+    float clock;                    /* the director clock, seconds (revive_first_until is on it) */
+} ffa_bot_view_t;
+typedef struct {
+    int want;                       /* FFA_WANT_* */
+    float goal[3];                  /* where to stand (FOLLOW: a point FFA_follow_wu from the player on the bot's side; GO_REVIVE / REVIVE: the body) */
+    float follow_wu;                /* the distance the follow order keeps */
+    int crouch;                     /* REVIVE: crouch in the circle */
+} ffa_bot_plan_t;
+
+static inline float ffa_follow_wu(unsigned follow) {
+    switch (follow) { case FFB_FOLLOW_TIGHT: return 3.0f; case FFB_FOLLOW_LOOSE: return 8.0f; case FFB_FOLLOW_FAR: return 14.0f; default: return FFA_FOLLOW_NORMAL_WU; }
+}
+
+/* slot 1..3. reviver_slot: the bot ffa_pick_reviver chose for the player's body (-1 none). The player's body is the only one a bot revives on its own account; a downed bot is the player's to revive. */
+static inline void ffa_bot_decide(const ffa_t *a, unsigned slot, const ffa_bot_view_t *in, int reviver_slot, ffa_bot_plan_t *out) {
+    const ffb_orders_t *o = &a->orders[slot - 1];
+    memset(out, 0, sizeof(*out));
+    out->want = FFA_WANT_FOLLOW;
+    out->follow_wu = ffa_follow_wu(o->follow);
+    memcpy(out->goal, a->player_pos, sizeof(out->goal));
+    if (o->stance == FFB_STANCE_HOLD) { out->want = FFA_WANT_HOLD; memcpy(out->goal, in->pos, sizeof(out->goal)); }
+    if (a->player_state == FFA_DOWNED && reviver_slot == (int)slot - 1) {
+        const int forced = o->revive_first_until > in->clock;
+        const int hurt = in->health_fraction < FFA_BOT_FLEE_HEALTH && in->enemy_distance < FFA_BOT_FLEE_WU;
+        if ((in->enemy_near_body >= FFA_REVIVE_SAFE_WU || forced) && !hurt) {
+            memcpy(out->goal, a->player_v.pos, sizeof(out->goal));
+            const float dx = in->pos[0] - a->player_v.pos[0], dy = in->pos[1] - a->player_v.pos[1];
+            out->want = dx * dx + dy * dy <= FFV_RADIUS * FFV_RADIUS * 0.64f ? FFA_WANT_REVIVE : FFA_WANT_GO_REVIVE;   /* inside 0.8 of the radius: stop and crouch */
+            out->crouch = out->want == FFA_WANT_REVIVE;
+        }
+    }
+}
+
+#endif

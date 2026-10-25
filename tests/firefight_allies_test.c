@@ -1,0 +1,133 @@
+/* Host: gcc -std=gnu17 -O2 -Wall -Wextra -Werror -ffast-math -Isrc -Ithird_party/sh4zam/include tests/firefight_allies_test.c -lm
+ * The match's players (src/firefight_allies.h): the downed rules, who revives whom, the bot's plan, the HALOFIRE flags. */
+#include <stdio.h>
+#include "firefight_allies.h"
+
+static int failures;
+#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAIL: " __VA_ARGS__); puts(""); } } while (0)
+static const float DT = 1.0f / 30.0f;
+static unsigned events[16], event_slot[16], event_count;
+static void on_event(void *user, unsigned kind, int slot, float arg) { (void)user; (void)arg; if (event_count < 16) { events[event_count] = kind; event_slot[event_count++] = (unsigned)slot; } }
+static int saw(unsigned kind, unsigned slot) { for (unsigned i = 0; i < event_count; i++) if (events[i] == kind && event_slot[i] == slot) return 1; return 0; }
+static void place(ffa_t *a, unsigned slot, float x, float y, int crouched) { a->bot[slot - 1].pos[0] = x; a->bot[slot - 1].pos[1] = y; a->bot[slot - 1].pos[2] = 0; a->bot[slot - 1].crouched = (uint8_t)crouched; }
+static int run(ffa_t *a, float seconds, int res[4]) {
+    int ev_any = 0;
+    for (int i = 0; i < (int)(seconds * 30.0f + 0.5f); i++) { ffa_step(a, DT, res); for (int k = 0; k < 4; k++) ev_any |= res[k]; if (res[0] || res[1] || res[2] || res[3]) break; }
+    return ev_any;
+}
+
+int main(void) {
+    int res[4];
+    ffa_t a;
+    memset(&a, 0, sizeof(a));
+    a.event = on_event;
+    /* the players: 1 alone, 2 you + REEF (the default), 4 everyone */
+    ffa_init(&a, 1);
+    CHECK(ffa_alive_bots(&a) == 0 && ffa_bots_for(1) == 0 && ffa_bots_for(2) == 1 && ffa_bots_for(4) == 3 && ffa_bots_for(9) == 3 && ffa_bots_for(0) == 0, "bots for players");
+    const float body[3] = { 5, 5, 0 };
+    CHECK(ffa_player_died(&a, body) == 0 && a.player_state == FFA_DEAD, "alone: the death is final, as today");
+    ffa_init(&a, 2);
+    CHECK(ffa_alive_bots(&a) == 1 && a.bot[0].state == FFA_ALIVE && a.bot[1].state == FFA_ABSENT, "2 players = REEF");
+    /* the player dies with REEF alive: downed, 30 s, REEF comes and crouches 5 s */
+    event_count = 0;
+    CHECK(ffa_player_died(&a, body) == 1 && a.player_state == FFA_DOWNED && saw(FFA_E_PLAYER_DOWN, 0), "downed");
+    memcpy(a.player_pos, body, sizeof(body));
+    place(&a, 1, 5.5f, 5.0f, 0);
+    run(&a, 10.0f, res);
+    CHECK(a.player_state == FFA_DOWNED && a.player_v.progress == 0.0f, "REEF in the circle standing does nothing");
+    place(&a, 1, 5.5f, 5.0f, 1);
+    run(&a, 6.0f, res);
+    CHECK(res[0] == FFV_EV_REVIVED && a.player_state == FFA_ALIVE && saw(FFA_E_REVIVING, 0) && saw(FFA_E_PLAYER_REVIVED, 0), "REEF crouching in the circle revives the player");
+    /* nobody comes: dead after 30 s */
+    ffa_init(&a, 2); event_count = 0;
+    ffa_player_died(&a, body);
+    place(&a, 1, 20, 20, 0);
+    run(&a, 31.0f, res);
+    CHECK(res[0] == FFV_EV_EXPIRED && a.player_state == FFA_DEAD && saw(FFA_E_PLAYER_DEAD, 0), "30 s and dead");
+    /* the only bot dies after the player: all lost at once */
+    ffa_init(&a, 2); event_count = 0;
+    ffa_player_died(&a, body);
+    CHECK(!ffa_all_lost(&a), "REEF is up: not lost yet");
+    const float at[3] = { 8, 8, 0 };
+    CHECK(ffa_bot_died(&a, 1, at) == 0 && a.bot[0].state == FFA_DEAD && ffa_all_lost(&a), "the last friend falls: lost");
+    /* a bot dies while the player lives: downed, the player (crouched in its circle) revives it */
+    ffa_init(&a, 3); event_count = 0;
+    CHECK(ffa_bot_died(&a, 2, at) == 1 && a.bot[1].state == FFA_DOWNED && saw(FFA_E_BOT_DOWN, 2), "KILN downed");
+    a.player_pos[0] = 8.3f; a.player_pos[1] = 8; a.player_pos[2] = 0; a.player_crouched = 1;
+    run(&a, 6.0f, res);
+    CHECK(res[2] == FFV_EV_REVIVED && a.bot[1].state == FFA_ALIVE && saw(FFA_E_BOT_REVIVED, 2), "the player revives KILN by crouching in its circle");
+    /* a bot is revived by another bot too, but not by itself */
+    ffa_init(&a, 4); event_count = 0;
+    ffa_bot_died(&a, 2, at);
+    place(&a, 2, at[0], at[1], 1);   /* the downed one's own record says crouched at its own body: it must not revive itself */
+    place(&a, 1, 30, 30, 0);
+    a.player_pos[0] = 40; a.player_pos[1] = 40;
+    run(&a, 6.0f, res);
+    CHECK(a.bot[1].state == FFA_DOWNED, "a downed bot does not revive itself");
+    place(&a, 3, 8.2f, 8.1f, 1);
+    run(&a, 6.0f, res);
+    CHECK(a.bot[1].state == FFA_ALIVE, "QUILL crouching at the body revives it");
+    /* the player is downed while a bot stands, then the bot falls: only then is the run lost */
+    ffa_init(&a, 4);
+    ffa_bot_died(&a, 1, at);
+    ffa_bot_died(&a, 2, at);
+    CHECK(ffa_player_died(&a, body) == 1, "QUILL is still up: the player is downed");
+    CHECK(ffa_bot_died(&a, 3, at) == 0 && ffa_all_lost(&a), "then QUILL falls and the run is lost");
+    /* the picker: the nearest living bot, not an unsafe one */
+    ffa_init(&a, 4);
+    place(&a, 1, 10, 0, 0); place(&a, 2, 3, 0, 0); place(&a, 3, 6, 0, 0);
+    const float origin[3] = { 0, 0, 0 };
+    uint8_t unsafe[3] = { 0, 0, 0 };
+    CHECK(ffa_pick_reviver(&a, origin, unsafe) == 1, "KILN is nearest");
+    unsafe[1] = 1;
+    CHECK(ffa_pick_reviver(&a, origin, unsafe) == 2, "KILN is too hurt: QUILL goes");
+    a.bot[2].state = FFA_DEAD; a.bot[1].state = FFA_DOWNED;
+    CHECK(ffa_pick_reviver(&a, origin, NULL) == 0, "only the living are picked");
+    /* the plan */
+    ffa_init(&a, 2);
+    ffa_bot_view_t in = { { 12, 0, 0 }, 1.0f, 1.0e9f, 1.0e9f, 100.0f };
+    ffa_bot_plan_t plan;
+    memcpy(a.player_pos, origin, sizeof(origin));
+    ffa_bot_decide(&a, 1, &in, -1, &plan);
+    CHECK(plan.want == FFA_WANT_FOLLOW && plan.follow_wu == FFA_FOLLOW_NORMAL_WU, "follows at 6 wu by default");
+    a.orders[0].follow = FFB_FOLLOW_TIGHT;
+    ffa_bot_decide(&a, 1, &in, -1, &plan);
+    CHECK(plan.follow_wu == 3.0f, "tight 3 wu");
+    a.orders[0].follow = FFB_FOLLOW_FAR;
+    ffa_bot_decide(&a, 1, &in, -1, &plan);
+    CHECK(plan.follow_wu == 14.0f, "far 14 wu");
+    a.orders[0].follow = FFB_FOLLOW_NORMAL; a.orders[0].stance = FFB_STANCE_HOLD;
+    ffa_bot_decide(&a, 1, &in, -1, &plan);
+    CHECK(plan.want == FFA_WANT_HOLD && plan.goal[0] == 12.0f, "HOLD stays where it is");
+    a.orders[0].stance = FFB_STANCE_NORMAL;
+    ffa_player_died(&a, body);
+    ffa_bot_decide(&a, 1, &in, 0, &plan);
+    CHECK(plan.want == FFA_WANT_GO_REVIVE && plan.goal[0] == 5.0f, "the player is down and safe: go to the body");
+    in.enemy_near_body = 2.0f;
+    ffa_bot_decide(&a, 1, &in, 0, &plan);
+    CHECK(plan.want == FFA_WANT_FOLLOW, "an enemy at the body: not safe, keep following");
+    a.orders[0].revive_first_until = 200.0f;
+    ffa_bot_decide(&a, 1, &in, 0, &plan);
+    CHECK(plan.want == FFA_WANT_GO_REVIVE, "revive first beats the enemy near the body");
+    in.health_fraction = 0.1f; in.enemy_distance = 2.0f;
+    ffa_bot_decide(&a, 1, &in, 0, &plan);
+    CHECK(plan.want == FFA_WANT_FOLLOW, "too hurt with an enemy on it: no");
+    in.health_fraction = 1.0f; in.enemy_distance = 1.0e9f; in.pos[0] = 5.4f; in.pos[1] = 5.0f;
+    ffa_bot_decide(&a, 1, &in, 0, &plan);
+    CHECK(plan.want == FFA_WANT_REVIVE && plan.crouch, "inside the circle: stop and crouch");
+    ffa_bot_decide(&a, 1, &in, -1, &plan);
+    CHECK(plan.want == FFA_WANT_FOLLOW, "not the chosen reviver: follows");
+    /* the flags */
+    CHECK(ffa_players_from_flags(0) == FFA_PLAYERS_DEFAULT && ffa_players_from_flags(1) == FFA_PLAYERS_DEFAULT, "an old file reads the default 2");
+    for (unsigned p = 1; p <= 4; p++) {
+        const unsigned f = ffa_flags_with_players(1u, p);
+        CHECK(ffa_players_from_flags(f) == p && (f & 1u) == 1u, "players %u survive the flags and bit 0 stays", p);
+    }
+    CHECK(ffa_players_from_flags(ffa_flags_with_players(0, 1)) == 1, "1 player is remembered, not read as the default");
+    CHECK(ffa_argb(1) == 0xff4f8cffu && ffa_argb(2) == 0xffe05050u && ffa_argb(3) == 0xfff0f0f0u, "the armour colours match the chat's");
+    float rgb[3];
+    ffa_rgb(1, rgb);
+    CHECK(rgb[2] > rgb[0] && rgb[2] > 0.9f, "REEF is blue");
+    printf("firefight_allies_test: %s\n", failures ? "FAILED" : "ok");
+    return failures != 0;
+}
