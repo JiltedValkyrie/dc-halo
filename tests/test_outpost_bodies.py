@@ -82,16 +82,141 @@ class Tables(unittest.TestCase):
         self.assertEqual([body + tris[h] for h in ("head_marcus", "head_charles", "head_marcus_cap")], [558, 558, 542])
 
 
+def _sources():
+    """The body tool's sources (the Halo 1 ISO of config/config.local, assets_build/a10/models.pak), or a skip reason."""
+    import halotags as ht
+    assets = Path(os.environ.get("DCE_ASSETS", ROOT / "assets_build"))
+    if not ht.config().get("HALO_XISO") or not (assets / "a10" / "models.pak").exists():
+        return None, "needs HALO_XISO and assets_build/a10/models.pak"
+    import outpost_bodies as ob
+    return ob.Sources(assets), None
+
+
+def _face_agreement(P, T, N):
+    """Share of triangles whose (b-a)x(c-a) agrees with the sum of their corners' normals."""
+    import numpy as np
+    fn = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    return float(np.mean(np.einsum("ij,ij->i", fn, N[T].sum(1)) > 0))
+
+
+def _dcmd_parts(blob):
+    """(shader, vertices p, n, tris) of each part of a DCMD blob, and the env records (None without a table)."""
+    import struct
+    import numpy as np
+    import convert_models as cm
+    import env_reflect as er
+    nshaders, ngeom, nparts = struct.unpack_from("<3H", blob, 12)
+    offs = struct.unpack_from("<9I", blob, 36)
+    V = np.frombuffer(blob, cm.VOUT, struct.unpack_from("<I", blob, 20)[0], offs[7])
+    I = np.frombuffer(blob, "<u2", struct.unpack_from("<I", blob, 24)[0], offs[8])
+    parts = []
+    for k in range(nparts):
+        sh, _fl, fv, nv, fi, ni = struct.unpack_from("<hHIIII", blob, offs[6] + 40 * k)
+        alts = struct.unpack_from("<HH", blob, offs[6] + 40 * k + 32)
+        v = V[fv:fv + nv]
+        parts.append((sh, v["p"].astype(float), v["n"].astype(float), I[fi:fi + ni].astype(int).reshape(-1, 3), alts))
+    env_off, env_count = struct.unpack_from("<II", blob, 80)
+    envs = [er.ENV_ENTRY.unpack_from(blob, env_off + er.ENV_ENTRY.size * i) for i in range(env_count)] if env_off else None
+    return parts, envs
+
+
+class Winding(unittest.TestCase):
+    """Her playtest, build 513: QUILL (SPARTAN F) was drawn inside out with no visor. Halo 1's strips are clockwise-front; the tool took its normals
+    from the winding, so every normal pointed in and the row was wound inside out. Each body row's triangles must face out (the face normal along
+    its corners' vertex normals) and agree with the Halo 1 Chief low's own normals; QUILL's visor keeps KILN's reflection."""
+
+    def test_spartan_f_faces_like_the_chief_low(self):
+        import numpy as np
+        src, why = _sources()
+        if src is None:
+            self.skipTest(why)
+        import outpost_bodies as ob
+        import convert_models as cm
+        n = ob.h1_tag(src, ob.CYBORG).node
+        g = n["regions"][0]["permutations"][0]["low"]
+        normals = {}
+        for p in n["geometries"][g]["parts"]:
+            if p["vertex count"] and p["triangle count"]:
+                v, _ = cm.read_part(src.h1(), p)
+                normals[n["shaders"][p["shader index"]]["shader"].path.split("\\")[-1]] = v["n"].astype(float)
+        parts, _tex, info = ob.spartan_f(src)
+        self.assertEqual(sorted(k for k, _ in parts), ["armor", "visor"])
+        allP, allT, base = [], [], 0
+        for key, p in parts:
+            self.assertGreater(_face_agreement(p["positions"], p["triangles"], normals[key]), 0.95, key)
+            self.assertGreater(_face_agreement(p["positions"], p["triangles"], ob.vertex_normals(p["positions"], p["triangles"])), 0.95, key)
+            allP.append(p["positions"]); allT.append(p["triangles"] + base); base += len(p["positions"])
+        P, T = np.concatenate(allP), np.concatenate(allT)
+        vol = np.einsum("ij,ij->i", P[T[:, 0]], np.cross(P[T[:, 1]], P[T[:, 2]])).sum() / 6.0
+        self.assertGreater(vol, 0.0)   # the closed armour + visor: outward winding has a positive signed volume
+        self.assertIn("visor", info.get("env", {}))   # the visor's reflection source (KILN's record)
+
+    def test_spartan_f_row(self):
+        src, why = _sources()
+        if src is None:
+            self.skipTest(why)
+        import outpost_bodies as ob
+        body = [b[0] for b in ob.BODIES].index("SPARTAN F")
+        entry, _map, _tag, blob, stats, maps, _ = ob.build_body(src, body)
+        parts, envs = _dcmd_parts(blob)
+        self.assertIsNotNone(envs, "no env table: the visor lost its reflection")
+        visor = [k for k, e in enumerate(envs) if e[0] != 0xFFFFFFFF]
+        self.assertEqual(len(visor), 1)
+        self.assertIn(envs[visor[0]][0], maps)   # its sphere map travels in the row
+        geom = struct_unpack_parts(blob)
+        drawn = 0
+        for k, (sh, P, N, T, alts) in enumerate(parts[:geom]):
+            self.assertGreater(_face_agreement(P, T, N), 0.95, f"part {k}")
+            drawn += len(T)
+            if sh == visor[0]:
+                self.assertNotEqual(alts, (0, 0))   # the 4x / 16x alternatives
+                for a in alts:
+                    self.assertGreater(_face_agreement(parts[a - 1][1], parts[a - 1][3], parts[a - 1][2]), 0.95, f"alternative {a - 1}")
+        self.assertGreaterEqual(drawn, 612)   # Model.part doubles the few edge-on (weak) triangles two sided
+        self.assertEqual(stats["triangles"], 612)
+
+    def test_every_row_faces_out(self):
+        """Every body row's drawn mesh has a positive signed volume (outward winding). The male marines (Halo 1 order in outpost_bodies_marine.json)
+        were inside out the same way as QUILL; the female marines (Halo 2) need her Halo 2 maps and are skipped without them."""
+        import numpy as np
+        src, why = _sources()
+        if src is None:
+            self.skipTest(why)
+        import outpost_bodies as ob
+        F = None
+        for body, (label, kind, _head) in enumerate(ob.BODIES):
+            if kind == "marine_f":
+                try:
+                    F = F or ob.female_levels(src)
+                except SystemExit:
+                    continue
+            blob = ob.build_body(src, body, F)[3]
+            parts, _ = _dcmd_parts(blob)
+            P, T, base = [], [], 0
+            for _sh, p, _n, t, _alts in parts[:struct_unpack_parts(blob)]:
+                P.append(p); T.append(t + base); base += len(p)
+            P, T = np.concatenate(P), np.concatenate(T)
+            vol = np.einsum("ij,ij->i", P[T[:, 0]], np.cross(P[T[:, 1]], P[T[:, 2]])).sum() / 6.0
+            self.assertGreater(vol, 0.0, label)
+
+
+def struct_unpack_parts(blob):
+    """The geometry's part count (geoms section: first, count)."""
+    import struct
+    offs = struct.unpack_from("<9I", blob, 36)
+    return struct.unpack_from("<HH", blob, offs[5])[1]
+
+
 class Wiring(unittest.TestCase):
     def test_level(self):
         level = read("src/level.c")
-        for needle in ('#include "outpost_bodies.h"', "static void ff_bodies_prepare(void) {", "static void ff_bodies_load(void) {",
-                       "    if (firefight_mode) ff_bodies_prepare();\n    alt_chief_prepare();\n    make_glass_header();", "if (firefight_mode && player_body >= 0) ff_bodies_load();",
+        for needle in ('#include "outpost_bodies.h"', "static void ff_bodies_prepare(void) {", "static void ff_bodies_load(FILE *pakf, const uint32_t *table, uint32_t mcount) {",
+                       "    if (firefight_mode) ff_bodies_prepare();\n    alt_chief_prepare();\n    make_glass_header();", "if (firefight_mode && player_body >= 0) ff_bodies_load(pakf, table, mcount);",
                        "const int bm = ff_body_model[i] >= 0 ? ff_body_model[i] : player_body;"):
             self.assertIn(needle, level, needle)
         # the campaign never reads the rows: every caller is behind firefight_mode
         self.assertEqual(level.count("if (firefight_mode) ff_bodies_prepare();"), 2)   # load_assets and load_assets_firefight
-        self.assertEqual(level.count("ff_bodies_load();"), 1)
+        self.assertEqual(level.count("ff_bodies_load(pakf, table, mcount);"), 1)
 
 
 if __name__ == "__main__":
