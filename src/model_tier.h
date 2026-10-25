@@ -125,9 +125,12 @@ static inline unsigned model_tier_rider(unsigned tier, int seated_or_dead, int c
 }
 
 /* FIREFIGHT's Chief bots (her rule 2026-10-25): drawn at Halo's low near tier (model_tier_rider) and NEVER on the far mesh (the far LOD is OpenCE's switch below far_pixels, models.c:1046-1051; a
- * low projected size is not a reason here: the third person camera is close to them and the far models' arms break up close). model_tier_far's answer for a bot is always 0. level.c draw_models
- * keeps the line `!pl->vehicle && !pl->bot && (...)`; tests/model_tier_test.c checks the rule from 0.5 to 40 wu. */
-static inline int model_tier_bot_far(int bot, int far) { return bot ? 0 : far; }
+ * low projected size is not a reason here: the third person camera is close to them and the far models' arms break up close). The far mesh is allowed, only not up close: see
+ * model_tier_far_allowed below. */
+#define MODEL_TIER_FAR_MIN_WU 12.2f   /* the marine's near floor: OpenCE's super low cutoff of 30 px of projected diameter (models.c:1046-1050), about 12.2 wu (convert_models.py CHARACTER_FLOOR) */
+/* Her refinement (2026-10-25): the far mesh may be used, but never up close: a Chief bot or an enemy takes it only at or past MODEL_TIER_FAR_MIN_WU from the camera (squared distance in,
+ * the world distance, not the view depth). The player's own body is not asked. level.c draw_models: lod_far for a bot, floor_near for an enemy without a far head of its own. */
+static inline int model_tier_far_allowed(float dist2) { return dist2 >= MODEL_TIER_FAR_MIN_WU * MODEL_TIER_FAR_MIN_WU; }
 
 /* Character tier side paks (tools/assets/convert_models.py CHARACTER_TIERS, user rulings 2026-10-22): a non-hero character with hand cuts of
  * Halo's low, medium and high slots is three whole blobs without a tier table; models.pak holds the Performance one (the low cut), models_b.pak

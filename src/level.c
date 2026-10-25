@@ -10297,8 +10297,8 @@ static void draw_models(int translucent) {
         const int char_floor = character_floor(m, pl);
         uint8_t *const floor_far_state = char_floor && placement_floor_far ? &placement_floor_far[placement_order[k].i] : NULL;
         /* The floor's edge holds its state within CHAR_FLOOR_HOLD wu (model_tier_far_hold); the translucent pass reads what the opaque pass left. */
-        /* a FIREFIGHT Chief bot never takes the far mesh (her rule 2026-10-25: the camera is close in third person; model_tier_bot_far) */
-        const int lod_far = !pl->vehicle && !pl->bot && (floor_far_state ? model_tier_far_hold(&m->tier, focal, pl->scale, lod_depth, (cinema_mode && pl->movie_star) || johnson_high,
+        /* a FIREFIGHT Chief bot may take the far mesh, never up close (her rule 2026-10-25: the camera is close in third person and the far model's arms break up close; model_tier_far_allowed) */
+        const int lod_far = !pl->vehicle && (!pl->bot || model_tier_far_allowed(dist2)) && (floor_far_state ? model_tier_far_hold(&m->tier, focal, pl->scale, lod_depth, (cinema_mode && pl->movie_star) || johnson_high,
                                                                                   *floor_far_state, CHAR_FLOOR_HOLD)
                                                               : model_tier_far(&m->tier, focal, pl->scale, lod_depth, (cinema_mode && pl->movie_star) || johnson_high));
         if (floor_far_state && !translucent) *floor_far_state = (uint8_t)lod_far;
@@ -10307,7 +10307,10 @@ static void draw_models(int translucent) {
          * (the marine 30 px of projected diameter, about 12.2 wu). Inside it the near mesh (impostor_choice_t floor_near: no Performance card or
          * always_far, no budget or pressure far, not the character LOD rule below); past it super low, or a card where the port's rules pick one.
          * Only a full list (list_full) still drops a character inside the floor. */
-        const int floor_near = char_floor && !lod_far;
+        /* her rule 2026-10-25, "no far model up close unless the game has to": a character without a far head of its own (no char_floor: its far or card pick is the port's budget and pressure rules) that is
+         * a living enemy or a Chief bot stays near inside MODEL_TIER_FAR_MIN_WU; only a full list (list_full) still drops it. The player and the other allies are not asked. */
+        const int near_guard = !char_floor && (placement_enemy(pl) || pl->bot) && !model_tier_far_allowed(dist2);
+        const int floor_near = (char_floor && !lod_far) || near_guard;
         const int halo_lod_far = lod_far && !char_floor;   /* the Chief and the vehicles: the far mesh is forced (force_mesh), as before */
         impostor_choice_t choice = {
             .has_card = !translucent && (motion != NULL ||

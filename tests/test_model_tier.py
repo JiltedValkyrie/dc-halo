@@ -42,7 +42,7 @@ class RuleTests(unittest.TestCase):
         self.assertIn("if (!lod && m->tier.rows) g = (int16_t)model_tier_geom(&m->tier, perm, draw_tier, g, m->geoms);", body)   # near only, far untouched
         start = LEVEL.index("static void draw_models(")
         body = LEVEL[start:LEVEL.index("\n}\n", start)]
-        self.assertIn("const int lod_far = !pl->vehicle && !pl->bot && (floor_far_state ? model_tier_far_hold(&m->tier, focal, pl->scale, lod_depth,", body)   # a gameplay vehicle keeps vehicle_lod
+        self.assertIn("const int lod_far = !pl->vehicle && (!pl->bot || model_tier_far_allowed(dist2)) && (floor_far_state ? model_tier_far_hold(&m->tier, focal, pl->scale, lod_depth,", body)   # a gameplay vehicle keeps vehicle_lod
         self.assertIn("static inline int cinematic_johnson_high", LEVEL)
         self.assertIn("(cinema_mode && pl->movie_star) || johnson_high", body)
         self.assertIn("const int halo_lod_far = lod_far && !char_floor;", body)   # characters: the near floor (test_character_floor)
@@ -65,7 +65,9 @@ class RuleTests(unittest.TestCase):
         """FIREFIGHT's Chief bots (placement_t.bot) draw Halo's low whatever OBJECT DETAIL says (her rule 2026-10-25); the player's own body keeps its tier."""
         self.assertIn("pl->seated || pl->corpse || pl->bot", LEVEL)
         self.assertIn("p->bot = (uint8_t)(i + 1);", LEVEL)   # firefight_bot_bodies marks the placement
-        self.assertIn("const int lod_far = !pl->vehicle && !pl->bot && (floor_far_state ? model_tier_far_hold(", LEVEL)   # never the far mesh
+        self.assertIn("const int lod_far = !pl->vehicle && (!pl->bot || model_tier_far_allowed(dist2)) && (floor_far_state ? model_tier_far_hold(", LEVEL)   # the far mesh, never up close
+        self.assertIn("const int near_guard = !char_floor && (placement_enemy(pl) || pl->bot) && !model_tier_far_allowed(dist2);", LEVEL)   # enemies without a far head of their own
+        self.assertIn("const int floor_near = (char_floor && !lod_far) || near_guard;", LEVEL)
         self.assertNotIn("p->bot", LEVEL[LEVEL.index("static void firefight_player_body(void) {"):LEVEL.index("static void sync_actor_models(void) {")].split("static void firefight_bot_bodies")[0])   # the third person player is not a bot
 
     def test_johnson_cutscene_high_source(self):

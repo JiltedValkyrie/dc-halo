@@ -263,5 +263,8 @@ OpenCE has no Firefight, no downed state and no bots. What the code does (`src/f
   armour shader carries the copy flag; the player's own Chief is an actor-less placement and never picks a copy. `cc_colour_prepare` gives a bot placement (`placement_t.bot`) the copy row of its slot
   (`FF_BOT_CC_ROW0`). The copies obey the existing VRAM guard (a refused copy keeps the olive base map). **Needs a rebuild of bitmaps.pak and models.pak of b30 and d40** (`convert_bitmaps.py`, `convert_models.py`, then the stage);
   until then the bots are olive.
+- **Detail** (her rules 2026-10-25): a Chief bot is always Halo's low near mesh at any OBJECT DETAIL (`model_tier_rider`); the far mesh is allowed for a bot and for an enemy only at `MODEL_TIER_FAR_MIN_WU` (12.2 wu, the
+  marine's own near floor) and past it, never up close unless the game has to (a full vertex list still drops a character). Enemy biped models with a far head keep their existing near floor; any other living enemy and every bot is held
+  near inside the minimum (`near_guard` in draw_models). The player's own body is not asked.
 - **Not done / open**: no weapon in the bots' hands, no crouch or death pose; the vehicles. First boot checks: a Blue Chief appears 2 wu from the player and follows; it shoots; die with it alive and see DOWN 30, the circle, REEF
   walking in and crouching, the revive; a downed REEF and the CROUCH BY REEF prompt; the 30 s end; PLAYERS 1 (FIREFIGHT_BOTS 0) as before; with 3 or 4 players KILN is red and QUILL white.
