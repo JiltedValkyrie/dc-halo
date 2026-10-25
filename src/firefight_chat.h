@@ -227,6 +227,102 @@ static inline int ffc_best_phrase(const char *text, const char *list) {
     }
     return best;
 }
+/* ---- the names a bot answers to ---- */
+/* The forms of one bot's name, lower case: ffc_names_make fills it from the bible, a test fills it by hand. */
+typedef struct { char call[16], colour[16], first[16], sur[16]; const char *nicks; } ffc_names_t;
+static inline void ffc_lower_copy(char *out, size_t cap, const char *in, size_t n) {
+    size_t i = 0;
+    for (; i < n && i + 1 < cap && in[i]; i++) out[i] = (char)(in[i] >= 'A' && in[i] <= 'Z' ? in[i] + 32 : in[i]);
+    out[i] = 0;
+}
+static inline void ffc_names_make(int bot, ffc_names_t *n) {
+    const ffb_person_t *p = &ffb_people[bot];
+    const char *space = strchr(p->full, ' '), *last = strrchr(p->full, ' ');
+    ffc_lower_copy(n->call, sizeof(n->call), p->name, 15);
+    ffc_lower_copy(n->colour, sizeof(n->colour), p->colour, 15);
+    ffc_lower_copy(n->first, sizeof(n->first), p->full, space ? (size_t)(space - p->full) : 15);
+    ffc_lower_copy(n->sur, sizeof(n->sur), last ? last + 1 : p->full, 15);
+    n->nicks = ffc_nicknames[bot];
+}
+/* every run of one letter shortened to that letter once ("reeeef" and "reef" are both "ref"); has3: the word has a run of 3 or more */
+static inline int ffc_collapse(const char *w, char *out, size_t cap) {
+    size_t n = 0;
+    int run = 0, has3 = 0;
+    for (size_t i = 0; w[i]; i++) {
+        run = i && w[i] == w[i - 1] ? run + 1 : 1;
+        if (run >= 3) has3 = 1;
+        if (run == 1 && n + 1 < cap) out[n++] = w[i];
+    }
+    out[n] = 0;
+    return has3;
+}
+static inline int ffc_squash_eq(const char *w_collapsed, const char *form) {
+    char f[24];
+    ffc_collapse(form, f, sizeof(f));
+    return strcmp(f, w_collapsed) == 0;
+}
+/* Does the typed word (lower case, apostrophes dropped) name this bot? sep: a comma or colon follows it. Whole words only: "sorry" is not "sor" and "tamper" is not "tam".
+ * Full forms: the callsign, colour, first name, surname, a nickname of 3+ letters; prefixes of 3+ letters of the callsign, first name and surname; a nickname of 1-2 letters only with sep.
+ * A word with a run of 3+ of one letter ("REEEF", "kilnnn") matches a full form or nickname of 3+ letters when both are the same once every run is one letter (never a prefix, never a nickname of 1-2 letters). */
+static inline int ffc_word_names(const ffc_names_t *n, const char *w, int sep) {
+    const size_t wl = strlen(w);
+    if (wl == 0) return 0;
+    const char *full[4] = { n->call, n->colour, n->first, n->sur };
+    char sq[24];
+    const int squashed = ffc_collapse(w, sq, sizeof(sq));
+    for (int i = 0; i < 4; i++) {
+        if (!full[i][0]) continue;
+        if (strcmp(w, full[i]) == 0) return 1;
+        if (squashed && ffc_squash_eq(sq, full[i])) return 1;
+    }
+    if (wl >= 3) for (int i = 0; i < 4; i++) {
+        if (i == 1) continue;   /* the colour has no prefixes */
+        if (strlen(full[i]) > wl && strncmp(full[i], w, wl) == 0) return 1;
+    }
+    for (const char *p = n->nicks; p && *p; ) {
+        char nick[16];
+        size_t k = 0;
+        while (*p && *p != '|' && k + 1 < sizeof(nick)) nick[k++] = *p++;
+        nick[k] = 0;
+        while (*p && *p != '|') p++;
+        if (*p == '|') p++;
+        if (!k) continue;
+        if (k < 3) { if (sep && strcmp(w, nick) == 0) return 1; }
+        else if (strcmp(w, nick) == 0 || (squashed && ffc_squash_eq(sq, nick))) return 1;
+    }
+    return 0;
+}
+/* The bots a typed line names (a bit each) among `count` name tables. A word that names two bots names neither. */
+static inline unsigned ffc_named_in(const char *typed, const ffc_names_t *names, int count) {
+    unsigned named = 0;
+    if (!typed) return 0;
+    char w[24];
+    size_t n = 0;
+    int over = 0;
+    for (const char *p = typed; ; p++) {
+        const unsigned char ch = (unsigned char)*p;
+        const int letter = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9');
+        if (letter) {
+            if (n + 1 < sizeof(w)) w[n++] = (char)(ch >= 'A' && ch <= 'Z' ? ch + 32 : ch);
+            else over = 1;
+        } else if (ch != '\'' || !ch) {
+            if (n && !over) {
+                w[n] = 0;
+                unsigned hit = 0;
+                for (int b = 0; b < count; b++) if (ffc_word_names(&names[b], w, ch == ',' || ch == ':')) hit |= 1u << b;
+                if (hit && !(hit & (hit - 1u))) named |= hit;
+            }
+            n = 0; over = 0;
+        }
+        if (!ch) break;
+    }
+    return named;
+}
+static inline unsigned ffc_named(const char *typed) {
+    ffc_names_t names[FFB_BOTS];
+    for (int b = 0; b < FFB_BOTS; b++) ffc_names_make(b, &names[b]);
+    return ffc_named_in(typed, names, FFB_BOTS);
+}
 typedef struct { int rule, intent, reply; unsigned bot_mask; int addressed; } ffc_parse_t;   /* rule -1: unknown; bot_mask: bit per bot; addressed: a bot was named */
 static inline void ffc_parse(const char *typed, ffc_parse_t *out) {
     char text[FFC_TEXT_MAX * 2 + 8];
@@ -237,8 +333,7 @@ static inline void ffc_parse(const char *typed, ffc_parse_t *out) {
         const int score = ffc_best_phrase(text, ffc_rules[r].phrases);
         if (score > best) { best = score; out->rule = r; out->intent = ffc_rules[r].intent; out->reply = ffc_rules[r].reply; }
     }
-    unsigned named = 0;
-    for (int b = 0; b < FFB_BOTS; b++) if (ffc_best_phrase(text, ffc_address_names[b])) named |= 1u << b;
+    const unsigned named = ffc_named(typed);
     if (named && !ffc_best_phrase(text, ffc_address_all)) { out->bot_mask = named; out->addressed = 1; }
 }
 
