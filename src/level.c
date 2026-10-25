@@ -328,6 +328,7 @@ static int aim_mouse_last;         /* OpenCE halo_linux_mouse_aiming: the mouse 
 /* Script flags of the HUD (hud_game.h HUD_PIECE_*): what the a10 tutorial script switches on and off. Part of checkpoints. */
 static uint8_t hud_hide, hud_blink;
 static int ff_keyboard_seen;   /* the last frame's controls_dc_poll saw a keyboard: the FIREFIGHT overlay's CONTROLS tab shows the typing keys only then */
+static int ff_keyboard_port = -1;   /* the Maple port (0 = A) of that keyboard, -1 none: shown beside the typing keys so a keyboard in another port than the pad is seen to be found */
 static const controls_map_t *hud_controls;   /* the bindings of the scheme in use, for the help text */
 /* Scripted player state: player_enable_input (players.c:893: only the look stays), cinematic_start / _stop (cinematics.c:188, :242: input off, letterbox,
  * no HUD), unit_set_maximum_vitality (unit_scripting_commands.c:21), player0_look_invert_pitch, and camera_control / camera_set (camera_scripting.c:277:
@@ -14951,6 +14952,8 @@ static void firefight_overlay_draw(void) {
         ffc_wheel_hint_text(map, hint, sizeof(hint));   /* the chat (83's firefight_chat.h): the wheel's input follows the live map */
         if (ff_keyboard_seen || pause_menu->controls.scheme == SCHEME_KEY_MOUSE) snprintf(line, sizeof(line), "CHAT WHEEL  %s     TYPE  T OR ENTER, ENTER SENDS, ESC CANCELS", hint);
         else snprintf(line, sizeof(line), "CHAT WHEEL  %s", hint);   /* a pad only DC: no typing line */
+        if (ff_keyboard_port >= 0) { char kb[40]; snprintf(kb, sizeof(kb), "KEYBOARD FOUND ON PORT %c", 'A' + ff_keyboard_port); mw_text_fit(s, MW_FONT_SMALL, 54, 414, kb, MW_MUTE, 530, 100, 70, 0); }   /* any port: the pad's need not be the keyboard's */
+        else mw_text_fit(s, MW_FONT_SMALL, 54, 414, "NO KEYBOARD FOUND ON PORT A B C OR D", MW_MUTE, 530, 100, 70, 0);
         mw_text_fit(s, MW_FONT_SMALL, 54, 394, line, MW_MUTE, 530, 100, 70, 0);
     } else if (ff_overlay.tab == FFO_TAB_CHAT) {   /* the last lines, oldest at the top; UP / DOWN scroll back */
         const ffc_t *c = ff_overlay_chat();
@@ -21006,6 +21009,7 @@ resident_fallback:
         controls_dc_poll(&cin, dt);
         controller_missing=!(cin.have_pad || cin.have_keyboard);   /* the keyboard plays too: it is a pause and move device */
         ff_keyboard_seen=cin.have_keyboard;
+        {   maple_device_t *kbd_dev=cin.have_keyboard ? maple_enum_type(0,MAPLE_FUNC_KEYBOARD) : NULL; ff_keyboard_port=kbd_dev ? kbd_dev->port : -1; }
         controls_out_t co;
         const controls_map_t *scheme_map=controls_effective_map(ctl->maps,ctl->scheme,&cin);   /* DUAL STICK on a pad without a second stick plays as CLASSIC (controls.h) */
         const int scheme_eff=controls_dual_fallback(ctl->scheme,&cin) ? SCHEME_CLASSIC : ctl->scheme;
