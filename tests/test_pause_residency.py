@@ -134,7 +134,7 @@ int main(void) {
     tap(CONT_B);check(2);
     /* a VIDEO tab from the resident menu: an option change applies on resume without a PVR restart (a new resolution waits for the next level) */
     begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);   /* SETTINGS / MAIN MENU */
-    for (int row = 0; row < menu_main_row_of(MAIN_VIDEO); row++) tap(CONT_DPAD_DOWN);
+    for (int row = 0; row < 2; row++) tap(CONT_DPAD_DOWN);   /* a campaign running hides FIREFIGHT / DREAMCAST MAGIC / DISCOGRAPHY / CREDITS (menu.c main_hidden): CAMPAIGN, SETTINGS, VIDEO */
     tap(CONT_A);                                                    /* VIDEO (the main menu order is menu_main_order, menu.h) */
     tap(CONT_LTRIG);                                                /* L wraps from DISPLAY to EFFECTS */
     tap(CONT_DPAD_LEFT);                                            /* EFFECTS starts on particles: 128 -> 64 */
@@ -146,7 +146,7 @@ int main(void) {
     /* XTREME at 320x240 in a running game: a failed save keeps the game, the options go back and the page says why; a saved one quits (4) */
     menu.video.res_index=1;
     begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);   /* SETTINGS / MAIN MENU */
-    for (int row = 0; row < menu_main_row_of(MAIN_VIDEO); row++) tap(CONT_DPAD_DOWN);
+    for (int row = 0; row < 2; row++) tap(CONT_DPAD_DOWN);   /* a campaign running hides FIREFIGHT / DREAMCAST MAGIC / DISCOGRAPHY / CREDITS (menu.c main_hidden): CAMPAIGN, SETTINGS, VIDEO */
     tap(CONT_A);   /* VIDEO */
     video_apply_preset(&menu.video,VIDEO_PRESET_FIDELITY);menu.video.res_index=1;
     save_result=0;save_calls=0;

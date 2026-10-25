@@ -952,10 +952,14 @@ FIREFIGHT_BODY_MAPS = frozenset({"d40", "b30"})
 FFBODY_FILE = "ffbody.bin"
 FFBODY_MELEE_CLASSES = ("rifle", "pistol", "missile", "support")   # the stand seat weapon classes: "stand <class> <label> melee" (weapon type slot 8, OpenCE bipeds.c:4373)
 FFBODY_TURN_CLASSES = ("rifle", "pistol", "missile")               # "stand <class> turn-left / turn-right" (class slots 2 / 3)
+FFBODY_CROUCH_CLASSES = ("rifle", "pistol")                        # (the loadout classes; +30.6 KB on d40, all three classes +46 KB; a rocket launcher crouches in its crouch idle) "crouch <class> move-front / back / left / right" (the crouch base seat, OpenCE units.c unit_animation_set_state :10236)
+FFBODY_LAND_CLASSES = ()                                          # (off: +30.6 KB for rifle / pistol / missile, the pose just goes on with the legs; set ("rifle", "pistol", "missile") to bake them) "stand|crouch <class> land-soft / land-hard" (class slots land_soft / land_hard, biped_update_landing bipeds.c:2198)
+FFBODY_MOVES = ("move-front", "move-back", "move-left", "move-right")
 
 
 def firefight_body_extra(anims, keep, labels):
-    """antr indices of the FIREFIGHT clips the lean graph (keep) lacks: the melee of each weapon label the map carries and the stand turns; usable clips only, in antr order."""
+    """antr indices of the FIREFIGHT clips the lean graph (keep) lacks: the melee of each weapon label the map carries, the stand turns, the crouch seat's moves and the landings of both seats
+    (the third person pose, src/firefight_tp.h fftp_pose); usable clips only, in antr order."""
     want = []
     for i, a in enumerate(anims):
         if a.data is None or a.frames <= 0 or (keep is not None and i in keep):
@@ -963,7 +967,9 @@ def firefight_body_extra(anims, keep, labels):
         words = a.name.split("%")[0].split(" ")
         melee = len(words) == 4 and words[0] == "stand" and words[1] in FFBODY_MELEE_CLASSES and words[2] in labels and words[3] == "melee"
         turn = len(words) == 3 and words[0] == "stand" and words[1] in FFBODY_TURN_CLASSES and words[2] in ("turn-left", "turn-right")
-        if melee or turn:
+        crouch = len(words) == 3 and words[0] == "crouch" and words[1] in FFBODY_CROUCH_CLASSES and words[2] in FFBODY_MOVES
+        land = len(words) == 3 and words[0] in ("stand", "crouch") and words[1] in FFBODY_LAND_CLASSES and words[2] in ("land-soft", "land-hard")
+        if melee or turn or crouch or land:
             want.append(i)
     return want
 
@@ -1236,7 +1242,7 @@ def main(argv):
             ffbody.write_bytes(b"DCFB" + struct.pack("<I", at) + blob)
             made_ffbody = True
             report[f"ffbody {by_index[at].path}"] = {"antr_tag": at, "clips": [clips_of(at)[i].name for i in extra], "bytes": len(blob) + 8}
-            print(f"  ffbody {by_index[at].path:47} {count} FIREFIGHT clips (melee, turns), {(len(blob) + 8) / 1024:.1f} KB in {FFBODY_FILE}")
+            print(f"  ffbody {by_index[at].path:47} {count} FIREFIGHT clips (melee, turns, crouch moves, landings), {(len(blob) + 8) / 1024:.1f} KB in {FFBODY_FILE}")
             break
     if not made_ffbody and ffbody.exists():   # never deleted (AGENTS.md): harmless, the runtime skips clips the graph already has and another graph's file
         print(f"  ffbody {FFBODY_FILE} of an earlier bake left in place (not this bake's: the runtime ignores it when it does not fit)")

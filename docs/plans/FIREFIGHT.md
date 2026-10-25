@@ -30,6 +30,30 @@ turn-left|right") into `assets_build/<map>/ffbody.bin` ('DCFB' | antr | DCN2 of 
 appends it to his graph at FIREFIGHT load (`anim.c anim_set_append`, base clips keep their indices; `tests/anim_append_test.c`). The campaign never reads it: its headroom is unchanged. Census: +31.3 KB d40, +27.8 KB b30 (disc only).
 Data to rebuild: `convert_anims.py --map d40` / `--map b30` (anims step), then restage d40, b30 and disc 1's ffmaw.
 
+### TP pose: crouch, slow strafe, jump (03, 2026-10-25; her first playtest; `src/firefight_tp.h fftp_pose`, `tests/firefight_tp_test.c`, `tests/test_firefight_tp_pose.py`)
+
+OpenCE (confirmed): `bipeds.c biped_update_turning / moving / airborne / landing` (:4329-4346) each overwrite `animation->state_desired` in that order, so an airborne body is airborne whatever the throttle and a landing
+beats both. `biped_update_moving` (:3601-3634) picks the move state from the THROTTLE alone: any non-zero throttle, front when |i| >= |j| and i >= 0, back when i < 0, else left / right. There is NO walk clip and no
+speed switch: a gentle push plays the same move clip as a hard one. `units.c unit_animation_set_state` (:10225-10620) takes the clip from the unit's base seat (`crouch` when crouching, else `stand`) and the weapon
+class slot of the state (idle, turning_left / right, moving_front / back / left / right, airborne, land_soft, land_hard ...). A jump is `biped_jump` (physics) then the airborne state, a landing `biped_start_landing`
+(:893, soft / hard from the landing velocity, recovery time) then `land_soft` / `land_hard` for the recovery.
+
+Why the three things failed (old `firefight_player_body`): it never read the crouch (so the crouch seat did not exist for the body); a move needed the eye to have moved 0.02 wu in a tick AND the stick past a 0.2 dead
+zone (a slow strafe is neither); it never read the air (a jump was the run while the eye kept moving, or the idle).
+
+The Chief's graph (antr `characters\cyborg\cyborg`, 191 distinct clip names) has, per weapon class: stand rifle / pistol / missile: idle, move-front / back / left / right, turn-left / right, airborne, land-soft, land-hard, aim-move; stand unarmed:
+move x4, airborne; crouch rifle / pistol / missile / unarmed: idle, move x4, turn-left / right, aim-still; crouch rifle also airborne, land-soft, land-hard. There is no walk, no run, no jump-start, no crouch-from-stand
+transition and no strafe-run: the "slow strafe" is move-left / move-right at the playback rate of the run. Support class (needler / plasma rifle labels): no locomotion clips (melee only).
+
+What the FIREFIGHT hosts (d40, b30, ffmaw) bake (`--body-trim-safe` + ffbody.bin): stand idle, move x4, airborne per class, the crouch idle per class, the stand turns and melee (ffbody). NEW in ffbody (this patch): the crouch
+move x4 of rifle and pistol (+30.6 KB, 8 clips). NOT baked (stand-ins): crouch moves of the missile class and the unarmed column (the crouch idle holds the low pose, the legs slide), crouch turns (the stand turn), the
+landings (`FFBODY_LAND_CLASSES = ()`; set it to rifle / pistol / missile for land-soft / land-hard, another +30.6 KB: until then the legs go on), crouch airborne (the stand's), aim-move (no aim pose in third person).
+
+Pose rules (fftp_pose): crouch seat while `gameplay.player.crouched`; the stick alone moves (dead zone 0.05, the controls' own dead zone is already out); a standing turn steps; airborne after 4 ticks off the floor (a ramp or
+stair edge is not a jump) shows the class's airborne clip, no clip -> the idle, never the run; a landing is `footstep_player_landing` (footstep.c already runs OpenCE's biped_start_landing for the sounds: soft / hard and the
+recovery ticks) and plays the land clip as a one-shot from the touchdown, its last frame held, when the graph has it. A melee or throw one-shot still replaces the pose to its end. The Chief bots keep their own selection
+(`firefight_bot_bodies`: the displacement of the actor, their crouch idle) and are not changed here.
+
 ## START overlay (77, 2026-10-25; plan D:/tmp/patches/77_ff_pause_plan.md)
 
 START no longer runs `resident_pause` in FIREFIGHT: `firefight_overlay_start` toggles `ff_overlay` (`src/firefight_overlay.h`). OpenCE's solo pause stops the game (`ui_widget.c:3809-3819` game_time_set_paused + sound_pause,

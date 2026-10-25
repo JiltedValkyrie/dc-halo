@@ -87,6 +87,7 @@ void footstep_frame(float dt, const float eye[3], const float forward[3], const 
 void footstep_player_update(float dt, const footstep_player_t *in);
 void footstep_player_jump(const float feet[3]);
 void footstep_player_land(float speed, const float feet[3]);
+int footstep_player_landing(int *ticks_left);   /* the landing state the footsteps track: 0 none, 1 soft, 2 hard (FIREFIGHT's third person body plays land-soft / land-hard); *ticks_left: recovery ticks left */
 
 /* Actors. foot_for_model: the foot table of an actor's model tag, -1 silent (captain, cortana, monitor ...). actor_step is called
  * once per render frame for a living actor in the move state with its move clip's frame count and foot frames (anim_foot_frames),

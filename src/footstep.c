@@ -54,6 +54,7 @@ static struct {
     int stop_ticks;               /* bipeds.c biped.stop_ticks */
     int land_ticks;               /* ticks until the landing sound, 0 none */
     int land_hold;                /* ticks left in the landing state: not a move state, bipeds.c:2186 forces land_soft / land_hard */
+    int land_hard;                /* that landing is the hard one (bipeds.c:2198 biped.landing == 1): FIREFIGHT's third person body plays land-hard, else land-soft */
     float land_feet[3];
     footstep_player_t in;
 } player = { .clip = -1 };
@@ -341,6 +342,7 @@ void footstep_player_jump(const float feet[3]) {
     player.stop_ticks = 0;
     player.land_ticks = 0;
     player.land_hold = 0;
+    player.land_hard = 0;
 }
 
 /* bipeds.c biped_start_landing (:893): below the minimum soft landing velocity nothing happens; a soft landing scales its recovery
@@ -358,6 +360,14 @@ void footstep_player_land(float speed, const float feet[3]) {
     memcpy(player.land_feet, feet, sizeof(player.land_feet));
     player.land_ticks = recovery < 2 ? 1 : 2;
     player.land_hold = recovery < 1 ? 1 : recovery;   /* biped_update_landing sets the land state for max(recovery time, 1) updates */
+    player.land_hard = speed >= T.landing[1];
+}
+
+/* The player's landing state now (bipeds.c biped_update_landing :2186-2198): 0 none, 1 land_soft, 2 land_hard; *ticks_left the recovery ticks that remain. The footstep clock replays the ticks, so
+ * this is the state of the last tick it ran. */
+int footstep_player_landing(int *ticks_left) {
+    if (ticks_left) *ticks_left = player.land_hold;
+    return player.land_hold > 0 ? (player.land_hard ? 2 : 1) : 0;
 }
 
 /* ---- actors ---- */

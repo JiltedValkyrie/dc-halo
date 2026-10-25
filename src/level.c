@@ -5784,6 +5784,10 @@ static float ff_tp_aim_k, ff_tp_side = 1.0f, ff_tp_stick[2], ff_tp_prev_eye[3];
 static int ff_tp_side_manual = 1;   /* +1 right, -1 left: ff_tp_swap_shoulder (no button of its own: every pad scheme's free D-pad direction is the chat wheel's) */
 enum { FF_TP_ACT_MELEE, FF_TP_ACT_THROW };
 static int ff_tp_action_clip = -1;
+static fftp_seat_t ff_tp_seat[WPN_TYPES + 1][2];   /* [weapon class][0 stand, 1 crouch]: the player's graph clips for the pose (resolved once per class: they are name lookups) */
+static uint8_t ff_tp_seat_ok[WPN_TYPES + 1][2];
+static uint32_t ff_tp_pose_tick, ff_tp_land_tick;   /* the tick the air clock last ran; the tick the landing under way began */
+static int ff_tp_air_ticks, ff_tp_land_prev;        /* ticks the body has been off the floor; the landing state of the last tick (footstep_player_landing) */
 static uint32_t ff_tp_action_tick;
 static void vehicle_checkpoint_eye(float eye[3]);
 static void vehicle_checkpoint_save(void);
@@ -18369,6 +18373,7 @@ static int ff_tp_active(void) {
 }
 static void ff_tp_reset(void) {
     memset(&ff_tp_cam, 0, sizeof(ff_tp_cam)); memset(&ff_tp_turn, 0, sizeof(ff_tp_turn));
+    memset(ff_tp_seat_ok, 0, sizeof(ff_tp_seat_ok)); ff_tp_air_ticks = ff_tp_land_prev = 0; ff_tp_pose_tick = ff_tp_land_tick = 0;   /* a new run: the clips are resolved again, the air and landing clocks at rest */
     ff_tp_aim_k = 0.0f; ff_tp_side = (float)ff_tp_side_manual; ff_tp_stick[0] = ff_tp_stick[1] = 0.0f;
     ff_tp_action_clip = -1;
 }
@@ -18871,33 +18876,59 @@ static void firefight_prop_models_frame(void) {
     }
 }
 
+/* The clips of one seat (stand or crouch) of the player's graph for a weapon class, as fftp_pose wants them. The stand seat's come from the stance tables load_anims_graph filled (idle, move, the move directions,
+ * airborne); everything else, and the whole crouch seat, by name from the seat's idle (OpenCE units.c unit_animation_set_state: the same seat and weapon class, another slot). -1: the graph has none. The lean
+ * body graph (BODY_TRIM_MAPS) leaves out the crouch moves, the turns and the landings; the FIREFIGHT hosts' ffbody.bin brings them (convert_anims.py firefight_body_extra). */
+static const fftp_seat_t *ff_tp_seat_get(const model_t *m, int k, int crouch) {
+    fftp_seat_t *s = &ff_tp_seat[k][crouch];
+    if (ff_tp_seat_ok[k][crouch]) return s;
+    ff_tp_seat_ok[k][crouch] = 1;
+    const anim_set_t *set = &m->graph->set;
+    memset(s, 0xff, sizeof(*s));   /* every clip -1 */
+    const int idle = crouch ? m->stance_crouch[k] : m->stance_idle[k] >= 0 ? m->stance_idle[k] : m->idle;
+    if (idle < 0) return s;
+    s->idle = (int16_t)idle;
+    if (crouch) {
+        s->front = (int16_t)anim_find_related(set, idle, "move-front"); s->back = (int16_t)anim_find_related(set, idle, "move-back");
+        s->left = (int16_t)anim_find_related(set, idle, "move-left"); s->right = (int16_t)anim_find_related(set, idle, "move-right");
+        s->air = (int16_t)anim_find_related(set, idle, "airborne");
+    } else {
+        s->front = (int16_t)(m->stance_move[k] >= 0 ? m->stance_move[k] : m->move);
+        for (int d = 0; d < 3; d++) {
+            const int c = m->stance_dir[k][d] >= 0 ? m->stance_dir[k][d] : m->move_dir_clip[d];
+            if (d == 0) s->back = (int16_t)c; else if (d == 1) s->left = (int16_t)c; else s->right = (int16_t)c;
+        }
+        s->air = (int16_t)(m->stance_air[k] >= 0 ? m->stance_air[k] : anim_find_related(set, idle, "airborne"));
+    }
+    s->turn_left = (int16_t)anim_find_related(set, idle, "turn-left"); s->turn_right = (int16_t)anim_find_related(set, idle, "turn-right");
+    s->land_soft = (int16_t)anim_find_related(set, idle, "land-soft"); s->land_hard = (int16_t)anim_find_related(set, idle, "land-hard");
+    return s;
+}
+
 static void firefight_player_body(void) {
     if (!ff_tp_active() || player_body < 0 || (unsigned)player_body >= model_count || placement_count >= placement_capacity) return;
     const model_t *m = &models[player_body];
     if (!m->graph || !m->rig) return;
-    static float last[2];
-    static uint32_t last_tick;
-    static int walking;
-    if (gameplay.tick != last_tick) {   /* moved this tick (a frame without a tick keeps the last answer: at 60 fps every second frame has none) */
-        const float dx = cam[0] - last[0], dy = cam[1] - last[1];
-        walking = dx * dx + dy * dy > 0.0004f;
-        last[0] = cam[0]; last[1] = cam[1]; last_tick = gameplay.tick;
+    if (gameplay.tick != ff_tp_pose_tick) {   /* the air clock and the landing's start, once a tick (a frame without a tick keeps the last answer: at 60 fps every second frame has none) */
+        const uint32_t dtk = gameplay.tick - ff_tp_pose_tick;
+        ff_tp_air_ticks = player_grounded ? 0 : ff_tp_air_ticks + (int)(dtk > 8u ? 8u : dtk);
+        ff_tp_pose_tick = gameplay.tick;
     }
-    /* TP2: the weapon class's own clips (the stance columns); the stick against the body that faces the aim picks front / back / left / right (firefight_tp.h fftp_move_slot); standing and turning fast
-     * plays the class's turn-left / turn-right (OpenCE class slots 2 / 3), or, with none in the graph, the walk clip steps (the lead's fallback); a one-shot (melee, throw) replaces them all to its end. */
+    /* TP2: the weapon class's own clips; the pose is OpenCE's (firefight_tp.h fftp_pose: the stick alone moves, the crouch seat when crouched, the air and then the landing beat the legs, a standing turn steps).
+     * The air pose needs 4 ticks off the floor (a ramp or a stair edge is not a jump); the landing is the footsteps' own state (footstep_player_landing: biped_start_landing's soft / hard and its recovery). */
     const int k = ff_tp_class();
-    const int idle = m->stance_idle[k] >= 0 ? m->stance_idle[k] : m->idle;
-    const int front = m->stance_move[k] >= 0 ? m->stance_move[k] : m->move;
-    const int slot = fftp_move_slot(ff_tp_stick[0], ff_tp_stick[1]);
-    int clip = idle, looping = 1;
+    int landing = footstep_player_landing(NULL);
+    if (landing && !ff_tp_land_prev) ff_tp_land_tick = gameplay.tick;
+    ff_tp_land_prev = landing;
+    fftp_pose_in_t pose_in = { ff_tp_seat_get(m, k, 0), ff_tp_seat_get(m, k, 1), gameplay.player.crouched != 0, ff_tp_air_ticks < 4, landing == 2 ? FFTP_LAND_HARD : landing == 1 ? FFTP_LAND_SOFT : FFTP_LAND_NONE,
+                               ff_tp_turn.dir, ff_tp_stick[0], ff_tp_stick[1] };
+    int one_shot = 0;
+    int clip = fftp_pose(&pose_in, &one_shot), looping = !one_shot;
     float t_fixed = -1.0f;
-    if (walking && slot >= 0) {
-        const int c = m->stance_dir[k][slot] >= 0 ? m->stance_dir[k][slot] : m->move_dir_clip[slot];
-        clip = c >= 0 ? c : front >= 0 ? front : idle;
-    } else if (walking && front >= 0) clip = front;
-    else if (ff_tp_turn.dir) {
-        const int c = anim_find_related(&m->graph->set, idle, ff_tp_turn.dir > 0 ? "turn-left" : "turn-right");
-        clip = c >= 0 ? c : front >= 0 ? front : idle;
+    if (one_shot && clip >= 0) {   /* the landing: from the touchdown, its last frame held */
+        const int lf = anim_frame_count(&m->graph->set, clip);
+        const uint32_t el = gameplay.tick - ff_tp_land_tick;
+        t_fixed = lf > 0 ? (float)(el < (uint32_t)lf ? el : (uint32_t)lf - 1u) : 0.0f;
     }
     if (ff_tp_action_clip >= 0) {
         const int frames = anim_frame_count(&m->graph->set, ff_tp_action_clip);
@@ -19632,7 +19663,7 @@ static void chase_camera_frame(float dt) {
             for (int i = 0; i < 3; i++) { ff_tp_cam.pos[i] = cam[i] + (ff_tp_cam.pos[i] - cam[i]) * k; ff_tp_cam.vel[i] = 0.0f; }
         }
         memcpy(chase_view_pos, ff_tp_cam.pos, sizeof(chase_view_pos));
-        fftp_turn_step(&ff_tp_turn, yaw, fftp_move_slot(ff_tp_stick[0], ff_tp_stick[1]) != -2, dt);   /* the legs: a fast standing turn steps (the body reads it next sync) */
+        fftp_turn_step(&ff_tp_turn, yaw, fftp_move_slot_dz(ff_tp_stick[0], ff_tp_stick[1], FFTP_STICK_DEAD) != -2, dt);   /* the legs: a fast standing turn steps (the body reads it next sync) */
         chase_view_on = 1;
         chase_view_seated = 0;
         return;
