@@ -284,7 +284,10 @@ progress the row is not listed. This build has the arena, the waves and the high
   enemies (9 in wave 1, 36 in wave 10), one every **2.75 s** at first and one every **0.8 s** from wave 9 (two at a time from
   wave 6), never more than **12 alive at once**. The next wave comes when this one has made all its enemies and **3 or fewer**
   live, or **40 seconds** after it began, whichever is first (so a slow player is overrun); 4 seconds of quiet follow a wave
-  with nobody left. The enemies are the campaign's own units: later waves draw from stronger ones, and what they carry drops
+  with nobody left. The enemies are the campaign's own units, mixed per wave: waves 1-2 are grunts (or infection forms and unarmed Flood) with plasma pistols and pistols, jackals and minor elites from wave 3, heavier elites from
+  5, stealth elites from 6, hunters (at most 2, never the first of a wave) from 7, the commander at 10; assault rifles and plasma rifles from wave 3, needlers from 5, shotguns, rocket launchers and fuel rods from 6.
+  A wave's threat grows with it (14 points in wave 1, 68 in wave 10; a grunt costs 1, a hunter 8), the count stays 6 + 3w. A unit may carry a lighter weapon than its kind usually does (it fires at that weapon's
+  rate). What they carry drops
   for you (at most **8** drops lie on the ground; the oldest goes). Flood: infection forms, combat forms with the guns the
   campaign gives them (pistol, plasma pistol, assault rifle, needler, plasma rifle, shotgun, rocket launcher), carriers.
   Covenant: grunts, jackals, elites, hunters (two at a time at most). The ring of pickups is full again at the start of every wave.

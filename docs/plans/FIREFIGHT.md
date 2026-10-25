@@ -142,7 +142,9 @@ Drawn as a placement per frame (`firefight_prop_models_frame`, with the actors')
 - **Roster**: the side's units from weakest to strongest, by tag NAME (`ff_roster_flood`: infection, combat forms with the guns the campaign gives them, carrier; `ff_roster_covenant`:
   grunts, jackals, elites, the Hunter last). `firefight_resolve` keeps an entry only when the host's tag index has its model and its actor variant and the model is in the host's
   models.pak (read as an index): d40 gives the Flood 17 units and the Covenant 5 (specops grunts and elites, hunter), b30 the Covenant 8 (minor grunts, jackal, minor elites, stealth
-  elite, commander, hunter) and no Flood. A wave draws from a growing prefix of the roster (`ff_roster_reach`), the newest weighted most (`ff_roster_pick`), so the enemies, and the
+  elite, commander, hunter) and no Flood. A wave draws from a growing prefix of the roster (`ff_roster_reach`), the newest weighted most (`ff_roster_pick`; since 77_ff_wavemix the director's pick is only the fallback: `src/firefight_mix.h` composes each wave from kind tiers
+(cost, first wave, cap, heavy) and weapon tiers by wave within a threat budget 8 + 6w, overriding a too strong variant weapon with one the kind's graph and the host have: `ff_mix_prepare`, `ff_row_weapon`,
+`ff_mix_apply_weapons`; the burst / rate stay the variant's), so the enemies, and the
   guns they carry and drop, get stronger with the wave. A Hunter is heavy: two alive at most.
 - **Units are campaign rows**: the in-memory package has 64 unit rows (`FF_SPAWN_ROWS`); every roster unit is written into some row at load so `load_models` makes its model and its gun
   resident; a spawn retargets the oldest dead row (`campaign_synth_unit`: model, variant, kind, faction, spot, alive as a CAMP_SPAWN does), clears the row's old record, body and

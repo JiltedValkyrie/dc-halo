@@ -301,6 +301,24 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("placement_enemy(pl) || pl->bot ||", level)   # a bot keeps its animation past MODEL_ANIM_FAR
         self.assertIn("at least **24 wu**", read("README.md"))
 
+    def test_wave_mix_host(self):
+        inc = sh4zam_include()
+        if inc is None:
+            self.skipTest("needs third_party/sh4zam")
+        self.assertIn("firefight_mix_test: ok", FirefightHost.run_c(self, ["tests/firefight_mix_test.c"], ["-I", str(inc)]))
+
+    def test_wave_mix_wiring(self):
+        """The composer picks every unit (kind and weapon by the wave); the weapon override is applied every tick; the shot's sound follows the actor's own trigger."""
+        level = read("src/level.c")
+        spawn = level[level.index("static int firefight_spawn(const ff_order_t *o) {"):]
+        for needle in ("ffm_compose(&ff_mix, ff_mix_e, ff_mix_n, wave, ff_wave_units(wave) + (ff_dir_is_mayhem(&ff.dir) ? FF_MAYHEM_EXTRA_UNITS : 0u), ff.dir.seed);",
+                       "const ffm_unit_t *mu = ffm_next(&ff_mix);", "ff_row_weapon[row] = row_weapon;"):
+            self.assertIn(needle, spawn[:4000], needle)
+        for needle in ("a->ai_trigger = ff_kind_trigger[k];", "ff_mix_apply_weapons();", "ff_mix_reset();", "m->stance_idle[k] >= 0) e->override_mask |=",
+                       "const wpn_trigger_def_t *t=weapon_trigger_at(ga->ai_trigger);"):
+            self.assertIn(needle, level, needle)
+        self.assertIn("waves 1-2 are grunts", read("README.md"))
+
     def test_maw_on_disc_1(self):
         """Disc 1 hosts the Flood on the Maw's FIREFIGHT-only copy (ffmaw, build_map.stage_firefight_host); COVENANT stays b30 there; one table, side -> hosts in order."""
         level = read("src/level.c")

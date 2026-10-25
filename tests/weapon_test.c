@@ -156,6 +156,7 @@ static void v3_tables(void) {
     const wpn_trigger_def_t *t = weapon_trigger(WPN_PISTOL, 0);
     const wpn_projectile_def_t *p = weapon_projectile(t->projectile_def);
     CHECK(p && p->tag == 2159 && fabsf(p->v0 - 10.0f) < 1e-4f && fabsf(p->vf - 10.0f) < 1e-4f && p->max_range == 40.0f, "pistol bullet projectile");
+    CHECK(WPN_RENDER_TRACER == 4 && WPN_RENDER_GRENADE == 3, "the render classes (53 VF2 added 4, a tracer: a model-less explosive shell drawn as a streak)");
     CHECK(p && p->impact_lo == 25.0f && p->render_class == WPN_RENDER_BULLET && p->decel == 0.0f, "pistol bullet damage");
     const wpn_response_t *r = weapon_projectile_response(p, 9);   /* glass */
     CHECK(r && r->default_action == WPN_RESP_OVERPENETRATE, "bullets pass through glass");
