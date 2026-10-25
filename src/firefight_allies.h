@@ -131,8 +131,8 @@ static inline void ffa_step(ffa_t *a, float dt, int results[FFA_BOTS + 1]) {
             if (body != 0 && a->player_state == FFA_ALIVE && a->player_crouched && ffv_inside(v, a->player_pos)) { reviver = crouched = 1; who = 0; }
             for (unsigned i = 0; i < FFA_BOTS && !reviver; i++)
                 if (i + 1 != body && a->bot[i].state == FFA_ALIVE && a->bot[i].crouched && ffv_inside(v, a->bot[i].pos)) { reviver = crouched = 1; who = (int)i + 1; }
+            a->reviving[body] = (uint8_t)who;   /* before the event: the callback reads it (who is reviving: 0 the player, 1..3 a bot) */
             if (reviver && v->progress <= 0.0f) ffa_event(a, FFA_E_REVIVING, body == 0 ? 0 : (int)body, 0.0f);
-            a->reviving[body] = (uint8_t)who;
         }
         const int ev = ffv_step(v, dt, reviver, crouched);
         if (!downed) continue;

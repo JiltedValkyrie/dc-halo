@@ -7,7 +7,8 @@ static int failures;
 #define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAIL: " __VA_ARGS__); puts(""); } } while (0)
 static const float DT = 1.0f / 30.0f;
 static unsigned events[16], event_slot[16], event_count;
-static void on_event(void *user, unsigned kind, int slot, float arg) { (void)user; (void)arg; if (event_count < 16) { events[event_count] = kind; event_slot[event_count++] = (unsigned)slot; } }
+static unsigned seen_reviver = 0xFFu;   /* ffa_t.reviving[0] as the REVIVING callback sees it */
+static void on_event(void *user, unsigned kind, int slot, float arg) { (void)arg; if (kind == FFA_E_REVIVING && slot == 0 && user) seen_reviver = ((const ffa_t *)user)->reviving[0]; if (event_count < 16) { events[event_count] = kind; event_slot[event_count++] = (unsigned)slot; } }
 static int saw(unsigned kind, unsigned slot) { for (unsigned i = 0; i < event_count; i++) if (events[i] == kind && event_slot[i] == slot) return 1; return 0; }
 static void place(ffa_t *a, unsigned slot, float x, float y, int crouched) { a->bot[slot - 1].pos[0] = x; a->bot[slot - 1].pos[1] = y; a->bot[slot - 1].pos[2] = 0; a->bot[slot - 1].crouched = (uint8_t)crouched; }
 static int run(ffa_t *a, float seconds, int res[4]) {
@@ -21,6 +22,7 @@ int main(void) {
     ffa_t a;
     memset(&a, 0, sizeof(a));
     a.event = on_event;
+    a.user = &a;
     /* the players: 1 alone, 2 you + REEF (the default), 4 everyone */
     ffa_init(&a, 1);
     CHECK(ffa_alive_bots(&a) == 0 && ffa_bots_for(1) == 0 && ffa_bots_for(2) == 1 && ffa_bots_for(4) == 3 && ffa_bots_for(9) == 3 && ffa_bots_for(0) == 0, "bots for players");
@@ -38,6 +40,7 @@ int main(void) {
     place(&a, 1, 5.5f, 5.0f, 1);
     run(&a, 6.0f, res);
     CHECK(res[0] == FFV_EV_REVIVED && a.player_state == FFA_ALIVE && saw(FFA_E_REVIVING, 0) && saw(FFA_E_PLAYER_REVIVED, 0), "REEF crouching in the circle revives the player");
+    CHECK(seen_reviver == 1u, "the REVIVING callback already sees who revives: REEF = 1 (%u)", seen_reviver);
     /* nobody comes: dead after 30 s */
     ffa_init(&a, 2); event_count = 0;
     ffa_player_died(&a, body);
