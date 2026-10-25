@@ -1031,11 +1031,29 @@ The count is rounded at random (floor(c x k + random)) so the average holds. 24 
   its `water only` rows in air (`effects.c effect_allowed_by_environment :2595-2631`), `vacuum` never. Tested once at effect start (an unattached
   effect never moves; OpenCE tests per generation) and once per foot event: one cluster lookup + one plane test, none when the BSP has no .dcw
   (`water_at` returns at once). A vehicle's tyre material stays the floor surface's (`vehicles.c :1865`: no override there, as OpenCE); its effect rows
-  are filtered by the same environment test. Not ported: the media collision plane for projectiles (`collisions.c :585-640`, `projectiles.c :1647`:
-  water splash on a bullet / plasma entering water: the port has no projectile material-effect system), buoyancy and water friction
+  are filtered by the same environment test. Projectiles: see the next item. Not ported: buoyancy and water friction
   (`physics.c :844-1047`, `vehicles.c :1996-2014`; the vehicle solver has no water, vehicle.c adaptation 5), the vehicle foot's sounds (below).
   VERBOSE row `WATER fx: under=N of M  mat28 override=N  rows air-skip / water-skip  tier  planes` tells a boot which case happened (under 0 of 0 = no
   .dcw or no events; tier < 1 = the PARTICLES setting leaves the ridden vehicle out; mat28 > 0 = a foot over a non-28 floor under water).
+- Projectiles entering water (2026-10-24, `gameplay.c find_hit / collide / detonate`, `level.c world_media / projectile_water_fx`, `water.h water_media`,
+  `export_matfx.py` projectile feet). CONFIRMED (OpenCE): `collisions.c :582-640` collision_test_vector's media test (the segment against the fog plane
+  of the cluster it ends in, `collision_cluster_fog_plane :327-385`: bit 15 designator, the plane has a runtime material; plane.d -= fog->plane_distance;
+  crossed when `(distance > 0) != (n . v > 0)` and `|distance| < |n . v|`; normal faces the start; material water from below, else the plane's) returns a
+  media hit, as the nearest of structure / media / objects. `projectiles.c projectile_collision :1501-1829` takes the material's response row
+  (`material_type` 28 = `_material_water`): its default or potential response (bullets and needles overpenetrate, plasma bolts and the pistol bullet
+  disappear, the rocket detonates, grenades overpenetrate or reflect), `:1645-1657` overpenetrate through media flips `_object_wholly_under_media_bit`
+  and moves the point 0.001 past the plane, `:1733-1744` effect scale (damage or angle), `:1759` the effect when `impact_velocity > 1/120`, `:1465`
+  the detonation effect of the last struck material. The port now has the media hit (`gameplay_set_media`, one registered callback like the projectile
+  tables; a cheap plane-sign pre-test before any cluster lookup, so a shot that stays on one side costs two dot products) and the response runs
+  through the same `collide` as any other surface: **this changes gameplay on b30, c10 and d20 to what OpenCE does** (a plasma bolt dies on the
+  water, a rocket explodes at the surface, a bullet goes through). The effect: `export_matfx.py` adds one foot table per projectile tag whose water
+  response has an effect (event 0 default, 1 potential, 2 detonation, material 28), listed with the vehi rows (tag indexes are one space), so
+  `matfx_vehicle_foot(tag)` finds it and the recipe starts at the hit through the vehicle tier gate (a player's shot counts as ridden). Sounds: the
+  response's `default_sound` / `potential_sound` play as GP_EVENT_SOUND at the hit (a grenade's own branch already did). DCWT is version 2 (plane
+  material). NOT ported: the water gravity scale and water damage range (`projectiles.c :872`, `:1174-1199`; weapons.bin has the air values only), the
+  deceleration restart on entry (`:1653`), hitscan shots (the port's actor and player hitscan are not projectiles), the cinematic projectiles
+  (`level.c cinematic_projectiles`). Hypothesis, unverified on a boot: the splash particles at the surface point face up; `air only` rows at the
+  surface depend on the plane test of the point.
 - Sliding (event 2) is not raised: the port's player mover does not hand slipping to the feet (`bipeds.c :368`, `:2215-2216`). Landing in
   a cutscene is skipped as OpenCE (`bipeds.c :2189`; the port runs no feet in cinema mode at all).
 - Biped cull: the port measures the 10 wu from the foot point, OpenCE from the biped's bounding sphere centre (`bipeds.c:1997`).

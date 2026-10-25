@@ -172,6 +172,7 @@ static void pfog_load(const char *path) {
 /* Water media (src/water.h): bsp/<name>.dcw, the fog planes of a BSP whose fog tag is water (b30, c10, d20); water_at answers matfx / footsteps
  * "is this point under water" from the point's cluster designator (bsp_cluster.fog). No file: every point is in air. */
 static water_set_t water_set;
+static uint32_t water_shots,water_shots_fx;   /* VERBOSE WATER row: water entries the gameplay raised / the ones whose projectile tag has a splash recipe */
 static uint32_t *water_data;         /* the .dcw (water_set points into it) */
 static void water_load(const char *path) {
     free(water_data);
@@ -12773,8 +12774,9 @@ static void verbose_build(float y) {
         sfx_diag_line(line,sizeof(line));vb_row(y+210,line);
         {   /* WATER fx: which case a boot hit (no .dcw = tests 0; mat28 override = a foot on a floor that is not material 28 but under water) */
             const matfx_stats_t *mw=matfx_stats();
-            snprintf(line,sizeof(line),"WATER fx: under=%lu of %lu  mat28 override=%lu  rows air-skip %lu water-skip %lu  tier %d  planes %lu",(unsigned long)mw->under,
-                     (unsigned long)mw->water_tests,(unsigned long)mw->mat28,(unsigned long)mw->env_air,(unsigned long)mw->env_water,matfx_tier(),(unsigned long)water_set.plane_count);
+            snprintf(line,sizeof(line),"WATER fx: under=%lu of %lu  mat28 override=%lu  rows air-skip %lu water-skip %lu  tier %d  planes %lu  shots %lu/%lu",(unsigned long)mw->under,
+                     (unsigned long)mw->water_tests,(unsigned long)mw->mat28,(unsigned long)mw->env_air,(unsigned long)mw->env_water,matfx_tier(),(unsigned long)water_set.plane_count,
+                     (unsigned long)water_shots_fx,(unsigned long)water_shots);
             vb_row(y+224,line);
         }
     }
@@ -14566,6 +14568,29 @@ static int water_at(const float p[3]) {
     return c >= 0 && (uint32_t)c < counts[1] && water_underwater(&water_set, clusters[c].fog, p);
 }
 
+/* gameplay_world_t.media: collision_test_vector's media test for a projectile segment (collisions.c:582-640, src/water.h water_media). OpenCE reads the
+ * fog plane of the cluster the segment ENDS in (collision->location, :573-576); the port asks that cluster, and the start's when the end is in none. */
+static int world_media(void *user,const float from[3],const float to[3],float *fraction,float normal[3]) {
+    (void)user;
+    if(!water_set.plane_count || !water_segment_may_cross(&water_set,from,to)) return 0;
+    int c=cluster_at(to);
+    if(c<0) c=cluster_at(from);
+    int material;
+    return c>=0 && (uint32_t)c<counts[1] && water_media(&water_set,clusters[c].fog,from,to,fraction,normal,&material);
+}
+
+/* GP_EVENT_PROJECTILE_WATER: the projectile's water effect (gameplay.c collide / detonate): the recipe the projectile tag's water response names
+ * (tools/assets/export_matfx.py, the tag listed with the vehi rows) started at the hit through the vehicle tier gate (matfx_vehicle: a shot the player
+ * fired counts as ridden, others within the cull distance at PARTICLES 2, all at 3). */
+static void projectile_water_fx(uint32_t id,const float pos[3],const float normal[3]) {
+    const wpn_projectile_def_t *d=weapon_projectile(GP_WATER_DEF(id));
+    if(!d) return;
+    water_shots++;
+    int foot=matfx_vehicle_foot(d->tag);
+    if(foot>=0) water_shots_fx++;
+    if(foot>=0) matfx_vehicle(foot,(int)GP_WATER_WHICH(id),WATER_MATERIAL,pos,normal,GP_WATER_SCALE(id),(int)GP_WATER_MINE(id));
+}
+
 /* Material effects (src/matfx.h, docs/CAMPAIGN_PRESENTATION.md "Material effects"). effects.c effect_update :2297-2324 keeps an effect only while
  * its cluster is in the camera's potentially visible set (scenario_location_potentially_visible_local): the camera cluster's PVS row, before
  * the portal rectangles narrow it. No PVS on the disc: everything is visible. A point in no cluster (outside the world) is not. */
@@ -15020,6 +15045,7 @@ static void bind_projectile_tables(void) {
     const wpn_projectile_def_t *defs;const wpn_response_t *responses;unsigned def_count,response_count;
     weapon_projectile_tables(&defs,&def_count,&responses,&response_count);
     gameplay_set_projectile_defs(defs,def_count,responses,response_count);
+    gameplay_set_media(world_media);   /* a projectile entering water (OpenCE collisions.c media test; water.h) */
     const wpn_grenade_def_t *frag=weapon_grenade(0),*plasma=weapon_grenade(1);
     gameplay_set_grenade_defs(frag ? frag->projectile_def : WPN_NO_PROJECTILE,plasma ? plasma->projectile_def : WPN_NO_PROJECTILE);
 }
@@ -16329,6 +16355,7 @@ static void firefight_tick(float dt, int accept, int back) {
 
 static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
     (void)user;
+    if(kind==GP_EVENT_PROJECTILE_WATER) { projectile_water_fx(id,pos,target);return; }
     if(kind==GP_EVENT_SOUND) { world_sound(pos,id,200);return; }   /* a thrown grenade's bounce, armed and explosion sounds (gameplay.c collide / detonate) */
     if(kind==GP_EVENT_GRENADE_RETURNED) {   /* Dreamcast safety net (gameplay.c grenade_lost): the log line says where, for the open fix */
         const char *bsp=map_bsp_name((unsigned)loading_bsp);
@@ -20109,6 +20136,7 @@ void level_set_map(unsigned map) {
     weapon_defs_reset();
     body_mesh_unload();
     gameplay_set_projectile_defs(NULL,0,NULL,0);
+    gameplay_set_media(NULL);
     aim_tags_reset();
     campaign_free(&campaign);
     campaign_valid = checkpoint_valid = 0;
