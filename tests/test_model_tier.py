@@ -42,7 +42,7 @@ class RuleTests(unittest.TestCase):
         self.assertIn("if (!lod && m->tier.rows) g = (int16_t)model_tier_geom(&m->tier, perm, draw_tier, g, m->geoms);", body)   # near only, far untouched
         start = LEVEL.index("static void draw_models(")
         body = LEVEL[start:LEVEL.index("\n}\n", start)]
-        self.assertIn("const int lod_far = !pl->vehicle && (floor_far_state ? model_tier_far_hold(&m->tier, focal, pl->scale, lod_depth,", body)   # a gameplay vehicle keeps vehicle_lod
+        self.assertIn("const int lod_far = !pl->vehicle && !pl->bot && (floor_far_state ? model_tier_far_hold(&m->tier, focal, pl->scale, lod_depth,", body)   # a gameplay vehicle keeps vehicle_lod
         self.assertIn("static inline int cinematic_johnson_high", LEVEL)
         self.assertIn("(cinema_mode && pl->movie_star) || johnson_high", body)
         self.assertIn("const int halo_lod_far = lod_far && !char_floor;", body)   # characters: the near floor (test_character_floor)
@@ -55,11 +55,18 @@ class RuleTests(unittest.TestCase):
         self.assertLess(body.index("draw_tier = drawn_tier;"), body.index("draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);"))
         self.assertIn("q->tier = (uint8_t)drawn_tier;", body)   # the detail layer lies on the same geometry
         # the Chief seated in a gameplay vehicle or dead: Halo's low; cutscenes keep their pick (user ruling 2026-10-24)
-        self.assertIn("const unsigned drawn_tier = model_tier_rider(tier, m->chief && (pl->seated || pl->corpse), cinema_mode || cinematic_on);", body)
+        self.assertIn("const unsigned drawn_tier = model_tier_rider(tier, m->chief && (pl->seated || pl->corpse || pl->bot), cinema_mode || cinematic_on);", body)
         start = LEVEL.index("static void draw_model_detail(")
         self.assertIn("draw_tier = q->tier;", LEVEL[start:LEVEL.index("\n}\n", start)])
         self.assertIn("draw_tier = hero_tier;", LEVEL[LEVEL.index("static void video_apply_options("):])
         self.assertNotIn("performance_chief_far", LEVEL)   # the old 12 wu Performance cutscene switch is gone
+
+    def test_bots_are_always_low(self):
+        """FIREFIGHT's Chief bots (placement_t.bot) draw Halo's low whatever OBJECT DETAIL says (her rule 2026-10-25); the player's own body keeps its tier."""
+        self.assertIn("pl->seated || pl->corpse || pl->bot", LEVEL)
+        self.assertIn("p->bot = (uint8_t)(i + 1);", LEVEL)   # firefight_bot_bodies marks the placement
+        self.assertIn("const int lod_far = !pl->vehicle && !pl->bot && (floor_far_state ? model_tier_far_hold(", LEVEL)   # never the far mesh
+        self.assertNotIn("p->bot", LEVEL[LEVEL.index("static void firefight_player_body(void) {"):LEVEL.index("static void sync_actor_models(void) {")].split("static void firefight_bot_bodies")[0])   # the third person player is not a bot
 
     def test_johnson_cutscene_high_source(self):
         self.assertEqual(cm.CINEMATIC_HIGH_MODELS["characters\\marine_armored\\marine_armored"], "medium")

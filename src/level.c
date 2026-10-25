@@ -10084,7 +10084,8 @@ static void draw_models(int translucent) {
         const int char_floor = character_floor(m, pl);
         uint8_t *const floor_far_state = char_floor && placement_floor_far ? &placement_floor_far[placement_order[k].i] : NULL;
         /* The floor's edge holds its state within CHAR_FLOOR_HOLD wu (model_tier_far_hold); the translucent pass reads what the opaque pass left. */
-        const int lod_far = !pl->vehicle && (floor_far_state ? model_tier_far_hold(&m->tier, focal, pl->scale, lod_depth, (cinema_mode && pl->movie_star) || johnson_high,
+        /* a FIREFIGHT Chief bot never takes the far mesh (her rule 2026-10-25: the camera is close in third person; model_tier_bot_far) */
+        const int lod_far = !pl->vehicle && !pl->bot && (floor_far_state ? model_tier_far_hold(&m->tier, focal, pl->scale, lod_depth, (cinema_mode && pl->movie_star) || johnson_high,
                                                                                   *floor_far_state, CHAR_FLOOR_HOLD)
                                                               : model_tier_far(&m->tier, focal, pl->scale, lod_depth, (cinema_mode && pl->movie_star) || johnson_high));
         if (floor_far_state && !translucent) *floor_far_state = (uint8_t)lod_far;
@@ -10290,8 +10291,9 @@ static void draw_models(int translucent) {
                                    shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
                                                 shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2])), pl->movie_star || (cinematic_on && !cinema_mode))
             : hero_tier;
-        /* the Chief seated in a gameplay vehicle or the player's death body: Halo's low (model_tier_rider, user ruling 2026-10-24); cutscenes keep the pick above */
-        const unsigned drawn_tier = model_tier_rider(tier, m->chief && (pl->seated || pl->corpse), cinema_mode || cinematic_on);
+        /* the Chief seated in a gameplay vehicle or the player's death body: Halo's low (model_tier_rider, user ruling 2026-10-24); cutscenes keep the pick above. FIREFIGHT's Chief bots
+         * (placement_t.bot) are always Halo's low, whatever OBJECT DETAIL says (her rule 2026-10-25: all bots use low models only; the player's own body keeps its tier) */
+        const unsigned drawn_tier = model_tier_rider(tier, m->chief && (pl->seated || pl->corpse || pl->bot), cinema_mode || cinematic_on);
         draw_tier = drawn_tier;
         /* a WORLD SERIES hero's own opaque parts do NOT receive its volumes (the user's boot: hard triangular holes across Keyes' face and chest: the coarse far mesh's
          * columns shading the near mesh it was cut from); they receive nothing, the soft limb shade is the self shadow. The HEDGEHOG limb prisms keep receiving (7b). */
