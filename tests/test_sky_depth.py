@@ -16,8 +16,9 @@ class SkyDepthPins(unittest.TestCase):
         self.assertIn("pvr_set_zclip(sky_zclip(sky_depth_legacy))", LEVEL[i:i + 200])
 
     def test_planar_fog_only_fidelity_and_up(self):
-        i = LEVEL.index("const int has = sky_cluster")
-        self.assertIn("hero_tier >= MODEL_TIER_FIDELITY", LEVEL[i:i + 250])
+        i = LEVEL.index("const int has = PLANAR_FOG_ENABLED && sky_cluster")   # her ruling 2026-10-25: the whole pass is behind PLANAR_FOG_ENABLED (0); the tier gate stays for when it comes back
+        self.assertIn("hero_tier >= MODEL_TIER_FIDELITY", LEVEL[i:i + 300])
+        self.assertIn("#define PLANAR_FOG_ENABLED 0", LEVEL)
 
     def test_docs_say_it(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")

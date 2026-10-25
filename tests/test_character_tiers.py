@@ -148,9 +148,11 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(re.findall(r"(?:table|model_index)\[[^\]]*\*\s*3\s*\+\s*[12]\]", outside), [])
         calls = [m.start() for m in re.finditer(r"\bload_model\(", LEVEL)]
         slot = body("static int load_model_slot(")
+        bodies = body("static void ff_bodies_load(FILE *pakf, const uint32_t *table, uint32_t mcount) {")   # FIREFIGHT's Halo 1 Chief for a bot when an alternate player body is on: its row comes from model_row(.., 1, &row) just above the load_model
+        self.assertIn("model_row(pakf, table, row_slot, 1, &row);", bodies)
         for c in calls:
             line = LEVEL[LEVEL.rindex("\n", 0, c) + 1:LEVEL.index("\n", c)]
-            self.assertTrue(line.startswith("static int load_model(") or line.strip() in slot, line)
+            self.assertTrue(line.startswith("static int load_model(") or line.strip() in slot or line.strip() in bodies, line)
         self.assertNotRegex(LEVEL, r"(?:loading_read|read_at)\(\s*(?:model_pak|pakf)\s*,\s*(?:table|model_index)")
 
     def test_latched_at_level_load(self):
