@@ -30,12 +30,12 @@ FIXTURE = r'''
 #define MODEL_FAR 12.0f
 #define CARD_FAR 70.0f
 typedef struct { int distant; void *card_mem; int enemy_ship; } model_t;
-typedef struct { int kind, cinema_anim, cull, actor, corpse, vehicle, seated, representation; } placement_t;
+typedef struct { int kind, cinema_anim, cull, actor, corpse, vehicle, seated, representation, bot; } placement_t;
 typedef struct { unsigned faction; } gameplay_actor_t;
 static struct { gameplay_actor_t actors[GP_MAX_ACTORS]; } gameplay;
 typedef struct { int8_t driver, gunner; uint8_t rider[VEHICLE_MAX_SEATS], rider_actor[VEHICLE_MAX_SEATS]; } vehicle_t;
 static struct { vehicle_t v[4]; } vehicles;
-static int cinema_mode, player_vehicle = -1, shooter[GP_MAX_ACTORS];
+static int cinema_mode, player_vehicle = -1, shooter[GP_MAX_ACTORS], firefight_mode;
 static float far_gameplay = 72.0f, object_far, map_far = 90.0f;
 static uint8_t actor_vehicle[GP_MAX_ACTORS];
 static int actor_shooter(int a) { return a >= 0 && shooter[a]; }
@@ -106,6 +106,21 @@ int main(void) {
     vehicles.v[0].rider[1] = 0;
     assert(near(placement_reach(&m, &veh, 0), 36.0f) && near(placement_reach(&m, &veh, 1), 36.0f));
 
+    /* FIREFIGHT (Halo: DCE DEPARTURE, level.c object_reach_rule): a shooting crew does not exempt a vehicle (it is inside the arena and fades like a prop), only the player's own seat does; a Chief bot fades */
+    firefight_mode = 1;
+    shooter[5] = 1; vehicles.v[0].driver = 6;
+    assert(near(object_reach_rule(&m, &veh, &fades), 36.0f) && fades);    /* an attacking driver still fades */
+    shooter[5] = 0; vehicles.v[0].driver = -1;
+    player_vehicle = 0;
+    assert(near(object_reach_rule(&m, &veh, &fades), 72.0f) && !fades);   /* the player's vehicle never */
+    player_vehicle = -1;
+    vehicles.v[0].gunner = 0;
+    assert(near(object_reach_rule(&m, &veh, &fades), 72.0f) && !fades);
+    vehicles.v[0].gunner = -1;
+    placement_t bot = {0}; bot.actor = -1; bot.bot = 1;
+    assert(near(object_reach_rule(&m, &bot, &fades), 36.0f) && fades);
+    firefight_mode = 0;
+
     /* the seated Chief: his vehicle's reach, the far clip, no fade */
     assert(near(object_reach_rule(&m, &seat, &fades), 72.0f) && !fades);
 
@@ -165,7 +180,7 @@ class ReachRuleTests(unittest.TestCase):
             self.skipTest("host C compiler unavailable")
         fade = re.search(r"^#define REACH_FADE .*$", LEVEL, re.M).group()
         cull = re.search(r"^#define CULL_UNIT .*$", LEVEL, re.M).group()
-        body = "\n".join(function(n) for n in ("object_reach", "far_scenery", "reach_fade", "vehicle_reach_exempt",
+        body = "\n".join(function(n) for n in ("object_reach", "far_scenery", "reach_fade", "vehicle_player_aboard", "vehicle_reach_exempt",
                                                 "object_reach_rule", "placement_reach"))
         source = FIXTURE + fade + "\n" + body + "\n" + MAIN
         with tempfile.TemporaryDirectory() as folder:
