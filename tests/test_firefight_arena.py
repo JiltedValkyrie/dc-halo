@@ -43,6 +43,19 @@ class ArenaWiring(unittest.TestCase):
             self.assertIn(needle, before)
         self.assertIn("if (!ff_world.bsp && cam[2] > 0.001f) {", level)   # no floor disc over a level
 
+    def test_routes(self):
+        """A2: on a BSP arena the chasing units steer by the BSP's portals (ai_nav_path); the bots (d2) and seated units are left alone; the plane chases straight."""
+        level = read("src/level.c")
+        tick = level[level.index("static void firefight_routes_tick(float dt) {"):]
+        tick = tick[:tick.index("\n}\n")]
+        for needle in ("if (!ff_world.bsp) return;", "ff_is_bot_id(a->id)", "(a->ai_flags & GP_AI_SEATED)", "a->goal_valid = 1; r->owns = 1;",
+                       "const int n = firefight_route(NULL, a->pos, a->last_target, r->pts, FF_ROUTE_POINTS);"):
+            self.assertIn(needle, tick)
+        route = level[level.index("static int firefight_route(void *user"):]
+        self.assertIn("return ai_nav_path(&ai_navigation, from, to, out, max);", route[:600])
+        self.assertIn("    firefight_routes_tick(dt);", level)
+        self.assertIn("memset(ff_route, 0, sizeof(ff_route));", level)
+
     def test_firefight_h_bsp_parts(self):
         h = read("src/firefight.h")
         self.assertIn("if (!w->bsp && b[2] < a[2] && b[2] < radius) {", h)   # the plane floor is not a BSP arena's
