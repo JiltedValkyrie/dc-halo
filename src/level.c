@@ -14465,7 +14465,12 @@ static const ffc_t *ff_overlay_chat(void) { return ff_allies_ready ? &ff.chat : 
 static void firefight_report_fill(ffrep_t *r);
 static int ff_overlay_report(ffrep_t *out) { if (!ff_allies_ready) return 0; *out = ff.rep; firefight_report_fill(out); return 1; }   /* 83: the run so far, rank -1 */
 /* The words of the wheel input (ffc_wheel_hint_text), "HOLD" until 77's input part says which button opens it. */
-static const char *ff_chat_hint(void) { return NULL; }
+static const char *ff_chat_hint(void) {   /* the wheel's input in words for the panel ("HOLD D-PAD UP" / "HOLD START"): the live map of the scheme in use (77) */
+    static char hint[24];
+    if (!hud_controls) return NULL;
+    ffc_wheel_hint_text(hud_controls, hint, sizeof(hint));
+    return hint;
+}
 #define FFO_CHAT_SHOWN 14
 static int ff_overlay_lines(int *shown) {   /* the scrolled list of the open tab: lines, and how many fit */
     *shown = FFO_CHAT_SHOWN;
@@ -14483,6 +14488,43 @@ static void firefight_overlay_settings_done(void) {
     dialogue_set_volumes(255, pause_menu->music_enabled ? pause_menu->music_volume * 255 / 10 : 0);
 }
 /* START: open, or close (the settings pages too). Not over the CARNAGE REPORT and the screens on it: they hold the pad (ff.report_on). */
+/* BOT CHAT input (83's src/firefight_chat.h on ff.chat; Halo: DCE DEPARTURE, not OpenCE: no chat, no bots there). Once a frame in FIREFIGHT, before the START handling:
+ * - typing: T or Enter opens the line (not over the overlay or the report), Enter sends, Esc cancels (ffc_type_update with the frame's HID keys);
+ * - the command wheel: held on the first free D-pad direction of the live map (ffc_wheel_pad), or, with none free (CLASSIC), on START held FF_WHEEL_HOLD_S: then a START TAP (released sooner) is the overlay
+ *   (start_tap), so a tap and a hold never both act; the left stick picks the wedge, D-pad LEFT / RIGHT who gets it, B or Esc cancels (ffc_wheel_update).
+ * Returns 1 while the chat owns the input this frame (level_view zeroes the player's controls then, as the overlay does); *start_tap: START asks for the overlay this frame. */
+#define FF_WHEEL_HOLD_S 0.35f
+static int firefight_chat_input(const controls_input_t *in, const controls_map_t *map, float dt, int *start_tap) {
+    static float held;
+    static uint8_t was, from_start, consumed;
+    static uint32_t pad_prev;
+    ffc_t *c = &ff.chat;
+    *start_tap = 0;
+    const int busy = ff.report_on || ff_overlay.open;
+    const int typed = ff_allies_ready ? ffc_type_update(c, in->keys, !busy && !c->wheel_open, dt) : FFC_TYPE_IDLE;   /* ff.chat is set up at the run's first tick (83) */
+    const int typing = typed != FFC_TYPE_IDLE;
+    const uint32_t edges = in->pad & ~pad_prev;
+    pad_prev = in->pad;
+    const int press = in->start && !was, release = !in->start && was;
+    was = (uint8_t)in->start;
+    const int wpad = ffc_wheel_pad(map);
+    int hold = 0;
+    if (wpad >= 0) {   /* the wheel has its D-pad direction: START is the overlay at once */
+        hold = !typing && !busy && ((in->pad >> wpad) & 1u);
+        if (press && !typing && !c->wheel_open) *start_tap = 1;
+    } else {           /* HOLD START: a tap is the overlay (on release), a hold the wheel */
+        if (press) { held = 0.0f; from_start = 0; consumed = (uint8_t)(typing || busy); if (busy) *start_tap = 1; }   /* the overlay open: START closes it at once */
+        else if (in->start) held += dt;
+        if (in->start && !consumed && held >= FF_WHEEL_HOLD_S) from_start = 1;
+        hold = in->start && from_start && !typing && !busy;
+        if (release && !consumed && !from_start && !typing) *start_tap = 1;
+    }
+    const int cancel = (int)((edges >> PAD_B) & 1u) || (wpad >= 0 && press && c->wheel_open);   /* B, or Esc / START while a D-pad wheel is open */
+    const float x = (float)in->lx * (1.0f / 127.0f), y = -(float)in->ly * (1.0f / 127.0f);   /* the left stick, y up */
+    const int wheel = ff_allies_ready ? ffc_wheel_update(c, hold, x, y, (int)((edges >> PAD_DLEFT) & 1u), (int)((edges >> PAD_DRIGHT) & 1u), cancel) : FFC_WHEEL_NONE;
+    return typing || wheel != FFC_WHEEL_NONE;
+}
+
 static void firefight_overlay_start(void) {
     if (ff.report_on) return;
     if (!ff_overlay.open) { ffo_open(&ff_overlay); return; }
@@ -14551,6 +14593,10 @@ static void firefight_overlay_draw(void) {
             mw_text_fit(s, MW_FONT_SMALL, x, base, controls_action_name(a), MW_ITEM, 120, 100, 70, 0);
             mw_text_fit(s, MW_FONT_SMALL, x + 124, base, binding, MW_VALUE, 140, 100, 70, 0);
         }
+        char hint[24];
+        ffc_wheel_hint_text(map, hint, sizeof(hint));   /* the chat (83's firefight_chat.h): the wheel's input follows the live map */
+        snprintf(line, sizeof(line), "CHAT WHEEL  %s     TYPE  T OR ENTER, ENTER SENDS, ESC CANCELS", hint);
+        mw_text_fit(s, MW_FONT_SMALL, 54, 394, line, MW_MUTE, 530, 100, 70, 0);
     } else if (ff_overlay.tab == FFO_TAB_CHAT) {   /* the last lines, oldest at the top; UP / DOWN scroll back */
         const ffc_t *c = ff_overlay_chat();
         const int count = c ? ffc_log_count(c) : 0;
@@ -19733,7 +19779,9 @@ resident_fallback:
             controls_input_off(&co);
         }
         const int ff_overlay_was_open=ff_overlay.open;
-        if(firefight_mode && !ffo_player_input(&ff_overlay)) memset(&co,0,sizeof(co));   /* FIREFIGHT's overlay holds the pad: none of the player's input, look included (OpenCE player_control.c:655-659 csmemset) */
+        int ff_start_tap=0;
+        const int ff_chat_owns=firefight_mode && firefight_chat_input(&cin,scheme_map,dt,&ff_start_tap);   /* the chat's typing or wheel holds the input this frame */
+        if(firefight_mode && (!ffo_player_input(&ff_overlay) || ff_chat_owns)) memset(&co,0,sizeof(co));   /* FIREFIGHT's overlay holds the pad: none of the player's input, look included (OpenCE player_control.c:655-659 csmemset) */
         pitch_sign=(look_invert_script>=0 ? look_invert_script : ctl->invert_y) ? -1.0f : 1.0f;
         look_inverted_now=pitch_sign<0.0f;
         joystick_normal_now=scheme_eff==SCHEME_DUAL_STICK || scheme_eff==SCHEME_KEY_MOUSE;
@@ -19781,8 +19829,8 @@ resident_fallback:
             }
             int start_edge = cin.start && !previous_start;
             previous_start = cin.start;
-            if (start_edge && walk_mode && code_progress != 10 && firefight_mode && pause_menu && pause_draw) {
-                firefight_overlay_start();   /* FIREFIGHT: the overlay over the running game, never resident_pause (OpenCE's multiplayer pause, player_control.c:606-621) */
+            if (firefight_mode && pause_menu && pause_draw) {   /* FIREFIGHT: START's tap (firefight_chat_input: a hold may be the chat wheel) opens the overlay, never resident_pause (OpenCE's multiplayer pause, player_control.c:606-621) */
+                if (ff_start_tap && walk_mode && code_progress != 10) firefight_overlay_start();
             } else if (start_edge && walk_mode && code_progress != 10) {
                 if(pause_menu && pause_draw) {
                     int action=resident_pause();

@@ -1,4 +1,5 @@
 #include "menu_draw.h"
+#include "firefight_chat.h"   /* BUTTON GUIDE: the FIREFIGHT chat wheel line (ffc_wheel_hint_text) */
 #include "firefight_players.h"   /* PLAYERS: ffa_players_from_flags */
 #include "map.h"
 #include "video_costs.h"
@@ -818,6 +819,13 @@ static void page_guide(page_t *p, const menu_t *m) {
         mw_text_fit(s, MW_FONT_SMALL, x, base + 16, binding, MW_VALUE, col_w, 100, 80, 0);
     }
     mw_text_fit(s, MW_FONT_SMALL, LIST_X + 2 * (col_w + 12), 178 + 5 * 38 + 16, m->controls.scheme == SCHEME_KEY_MOUSE ? "ESC: pause  mouse: aim" : "START: pause", MW_MUTE, col_w, 100, 80, 0);
+    {   /* FIREFIGHT's bot chat (src/firefight_chat.h, a Halo: DCE extra): the wheel's input in this scheme, as the game finds it (the first free D-pad direction, else START held) */
+        char hint[24], wheel[48];
+        ffc_wheel_hint_text(map, hint, sizeof(hint));
+        if (m->controls.scheme == SCHEME_KEY_MOUSE) snprintf(wheel, sizeof(wheel), "chat: T or ENTER");
+        else snprintf(wheel, sizeof(wheel), "chat wheel: %s", hint);
+        mw_text_fit(s, MW_FONT_SMALL, LIST_X + 2 * (col_w + 12), 178 + 5 * 38, wheel, MW_MUTE, col_w, 100, 70, 0);
+    }
     static const mw_hint_t back[1] = { { MW_BTN_B, "BACK" } };
     footer(p, back, 1, NULL, 0);
 }
