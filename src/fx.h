@@ -81,6 +81,9 @@ float fx_decal_fade(const fx_decal_t *d);
 
 /* pos: muzzle (world), right/up: camera axes so the flash faces the player. */
 void fx_muzzle(fx_t *fx, const float pos[3], int plasma);
+/* OUTPOST FIREFIGHT (Halo: DCE DEPARTURE): the flash at an ENEMY's muzzle, big enough to see across an arena (her first playtest: "I can't see when the enemies are shooting"): 0.12 s,
+ * about 5 times the player's muzzle flash, additive and depth tested (the world hides it), a white core, no smoke; plasma blue, bullets orange. */
+void fx_enemy_flash(fx_t *fx, const float pos[3], int plasma);
 /* Bullet hit on a surface: sparks fly along the normal, a puff of dust/smoke stays. */
 void fx_impact(fx_t *fx, const float pos[3], const float normal[3]);
 /* A rocket's exhaust: one grey puff, born at the rocket and left behind. */

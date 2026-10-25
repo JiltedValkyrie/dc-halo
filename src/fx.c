@@ -149,6 +149,14 @@ void fx_muzzle(fx_t *fx, const float pos[3], int plasma) {
     tint(s, 0.55f, 0.55f, 0.55f);
 }
 
+void fx_enemy_flash(fx_t *fx, const float pos[3], int plasma) {
+    fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE, pos, 0.12f, 0.34f, 0.14f);
+    f->spin = frange(fx, -4.0f, 4.0f);
+    if (plasma) tint(f, 0.4f, 0.65f, 1.0f); else tint(f, 1.0f, 0.7f, 0.3f);
+    fx_particle_t *core = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE, pos, 0.08f, 0.15f, 0.05f);
+    tint(core, 1.0f, 1.0f, 1.0f);
+}
+
 void fx_decal(fx_t *fx, const float pos[3], const float normal[3], float radius) {
     unsigned cap = fx->decal_cap ? fx->decal_cap : 1;
     if (cap > FX_DECAL_MAX)

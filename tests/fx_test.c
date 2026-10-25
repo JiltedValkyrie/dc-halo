@@ -395,6 +395,12 @@ int main(int argc, char **argv) {
     fx_update(&fx, 1.0f);
     CHECK(fx_live(&fx) == 0, "all dead after 1.1 s");
 
+    fx_enemy_flash(&fx, origin, 0);
+    CHECK(fx_live(&fx) == 2, "an enemy flash is a flash and a core, got %u", fx_live(&fx));
+    CHECK(fx.p[(fx.next + FX_MAX - 2) % FX_MAX].size0 > 4.0f * 0.045f, "bigger than the player's muzzle flash");
+    fx_update(&fx, 0.2f);
+    CHECK(fx_live(&fx) == 0, "an enemy flash is gone in 0.2 s, no smoke left, got %u", fx_live(&fx));
+
     fx_impact(&fx, origin, up);
     CHECK(fx_live(&fx) == 5, "impact spawns 4 sparks + puff, got %u", fx_live(&fx));
     CHECK(fx_decal_live(&fx) == 1, "impact stamps one scorch, got %u", fx_decal_live(&fx));
