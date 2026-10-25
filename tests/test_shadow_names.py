@@ -21,17 +21,17 @@ class CreditTests(unittest.TestCase):
 
     def test_value_names(self):
         menu_draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
-        for name in ("ITALIAN", "FAIRY", "FOGGY HILL", "CALIBUR (LOW)", "CALIBUR (HIGH)", "WORLD SERIES (LOW)", "WORLD SERIES (HIGH)", "WORLD SERIES (COLOUR)"):
+        for name in ("ITALIAN", "FAIRY", "FOGGY HILL (LOW)", "FOGGY HILL (HIGH)", "CALIBUR (LOW)", "CALIBUR (HIGH)", "WORLD SERIES (LOW)", "WORLD SERIES (HIGH)", "WORLD SERIES (COLOUR)"):
             self.assertIn(f'"{name}"', menu_draw)
 
 
 class FairyWiringTests(unittest.TestCase):
-    """FAIRY (user 2026-10-22): the six nearest characters' feet are captured in the opaque pass and drawn as two cones on the caster's floor plane."""
+    """FAIRY (user 2026-10-22; every visible character within 20 wu since 2026-10-24): the characters' feet are captured in the opaque pass and drawn as two cones on the caster's floor plane."""
 
     def test_wiring(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         self.assertIn("#define FAIRY_CASTERS SHADOW_FAIRY_CASTERS", level)
-        self.assertIn("#define SHADOW_FAIRY_CASTERS 6", (ROOT / "src/shadow.h").read_text(encoding="utf-8"))
+        self.assertIn("#define SHADOW_FAIRY_CASTERS 32", (ROOT / "src/shadow.h").read_text(encoding="utf-8"))
         self.assertIn("shadow_pick_feet(m->node_c, m->node_r, m->nodes", level)
         self.assertIn("fairy_capture(m, pl, placement_order[k].i)", level)
         draw = level[level.index("static void draw_shadows(void) {"):]
@@ -41,18 +41,25 @@ class FairyWiringTests(unittest.TestCase):
         self.assertIn("shadow_fairy = video_shadow_fairy[s];", level)
         self.assertIn("shadow_fairy == 1;", level)   # only FAIRY drops the shadow straight down; FOGGY HILL's blobs lean with the light
 
-    def test_foggy_hill_stands_the_nearest_six_on_fairy_cones_and_differs_from_fairy(self):
+    def test_foggy_hill_stands_every_character_on_fairy_cones_and_differs_from_fairy(self):
         menu = (ROOT / "src/menu.c").read_text(encoding="utf-8")
-        self.assertRegex(menu, r"video_shadow_fairy\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 2, 1, 1, 1, 1 \}")   # CALIBUR and WORLD SERIES: FOGGY HILL's cones beyond the volume range
-        self.assertRegex(menu, r"video_shadow_soft\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 0, 0, 0, 0 \}")
+        self.assertRegex(menu, r"video_shadow_fairy\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 1, 0, 0, 1, 0, 2, 2, 1, 1, 1, 1 \}")   # both FOGGY HILL values 2; CALIBUR and WORLD SERIES FAIRY beyond the volume range
+        self.assertRegex(menu, r"video_shadow_soft\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 3, 0, 0, 0, 0 \}")
+        self.assertRegex(menu, r"video_shadow_soft_actors\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0 \}")   # FOGGY HILL (HIGH): the nearest 4 in gameplay
+        self.assertRegex(menu, r"video_shadow_cap\[VIDEO_SHADOW_COUNT\] = \{ 0, 4, 8, 16, 32, 8, 16, 16, 16, 32, 32, 16, 16, 16, 16 \}")
         shadow_c = (ROOT / "src/shadow.c").read_text(encoding="utf-8")
         self.assertIn("int shadow_fairy_choice(int mode, unsigned rank, int has_feet)", shadow_c)
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
-        self.assertIn("the 6 nearest characters stand in a foot cone like Fairy, the rest keep a soft blob. SH4DOW-DC (c) 2026 Jilted Valkyrie", draw)
-        self.assertIn("The 6 nearest characters get a cone under each foot", draw)   # FAIRY's own text says something else
-        for doc in ("README.md", "docs/CONTROLS.md"):
-            text = (ROOT / doc).read_text(encoding="utf-8")
-            self.assertIn("foot cones instead of a blob", text, doc)
+        self.assertIn("every character in view up to 20 wu stands in a foot cone like Fairy. SH4DOW-DC (c) 2026 Jilted Valkyrie", draw)
+        self.assertIn("in play the 4 nearest characters, enemies too, get the soft limb shade. SH4DOW-DC (c) 2026 Jilted Valkyrie", draw)
+        self.assertIn("Every character in view up to 20 wu gets a cone under each foot", draw)   # FAIRY's own text says something else
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("**Foggy Hill (low)** (Balanced): Fairy's two foot cones under every character in view up to 20 wu", readme)
+        self.assertIn("**Foggy Hill (high)** (Fidelity, Xtreme)", readme)
+        self.assertIn("| Object shadows | Fairy | Foggy Hill (low) | Foggy Hill (high) | Foggy Hill (high) |", readme)
+        controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
+        self.assertIn("| Object shadows | FAIRY | FOGGY HILL (LOW) | FOGGY HILL (HIGH) | FOGGY HILL (HIGH) |", controls)
+        self.assertIn("FOGGY HILL (HIGH) (index 9", controls)
 
 
 class CaliburTests(unittest.TestCase):
@@ -62,9 +69,9 @@ class CaliburTests(unittest.TestCase):
         menu = (ROOT / "src/menu.c").read_text(encoding="utf-8")
         menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
         self.assertIn("#define VIDEO_SHADOW_CALIBUR VIDEO_SHADOW_VOLUME", menu_h)
-        self.assertIn("#define VIDEO_SHADOW_MENU 9", menu_h)
+        self.assertIn("#define VIDEO_SHADOW_MENU 10", menu_h)
         self.assertRegex(menu, r"video_shadow_mesh\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 2, 3, 1 \}")
-        self.assertIn("VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR_HIGH,\n", menu)
+        self.assertIn("VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR_HIGH,\n", menu)
         self.assertRegex(menu, r"video_shadow_kept\[VIDEO_SHADOW_COUNT\] = \{ 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, 3, 4, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR, 7,")
         self.assertRegex(menu, r"video_shadow_vehicles\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1 \}")
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")

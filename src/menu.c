@@ -59,17 +59,20 @@ const float video_draw_scale[VIDEO_DRAW_COUNT] = { 0.3f, 0.35f, 0.4f, 0.45f, 0.5
 const int video_particle_cap[VIDEO_PARTICLE_COUNT] = { 32, 64, 128, 256 };   /* index 3 XTREME: the whole pool (fx.h FX_MAX) */
 const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
 const float video_bump_distance[VIDEO_BUMP_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
-const int video_shadow_cap[VIDEO_SHADOW_COUNT] = { 0, 4, 8, 16, 16, 8, 16, 16, 16, 16, 16, 16, 16, 16, 16 };
+const int video_shadow_cap[VIDEO_SHADOW_COUNT] = { 0, 4, 8, 16, 32, 8, 16, 16, 16, 32, 32, 16, 16, 16, 16 };   /* FAIRY and both FOGGY HILL: every visible character up to 32 (user 2026-10-24) */
 const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
-const uint8_t video_shadow_fairy[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 2, 1, 1, 1, 1 };   /* FAIRY 1 (user 2026-10-22); FOGGY HILL 2: the cones for the nearest six bipeds, the blob for the rest; CALIBUR and WORLD SERIES 1, plain FAIRY (user 2026-10-23: beyond the volume range a character takes FAIRY's behaviour; "I don't want Foggy Hill on anything except Foggy Hill": no blob for the rest) */
+const uint8_t video_shadow_fairy[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 0, 1, 0, 2, 2, 1, 1, 1, 1 };   /* FAIRY 1 (user 2026-10-22); FOGGY HILL (LOW) / (HIGH) 2: the cones for every visible character within 20 wu (2026-10-24; the nearest six before), the blob past it; CALIBUR and WORLD SERIES 1, plain FAIRY (user 2026-10-23: beyond the volume range a character takes FAIRY's behaviour; "I don't want Foggy Hill on anything except Foggy Hill": no blob for the rest) */
 const uint8_t video_shadow_volume[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 1, 1, 2, 0, 0, 0, 2, 2, 2, 2 };
 const uint8_t video_shadow_mesh[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 2, 3, 1 };   /* WORLD SERIES (LOW) / (HIGH) (user 2026-10-22); CALIBUR 3 (user 2026-10-23) */
-const uint8_t video_shadow_soft[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 0, 0, 0, 0 };   /* only FOGGY HILL (10, and the deprecated 8 / 9 that load as it) has the soft limbs (user 2026-10-23: "I don't want Foggy Hill on anything except Foggy Hill"): ITALIAN, FAIRY, CALIBUR and WORLD SERIES none, not even in cutscenes */
+const uint8_t video_shadow_soft[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 3, 0, 0, 0, 0 };   /* only FOGGY HILL (10, and the deprecated 8 / 9 that load as it) has the soft limbs (user 2026-10-23: "I don't want Foggy Hill on anything except Foggy Hill"): ITALIAN, FAIRY, CALIBUR and WORLD SERIES none, not even in cutscenes */
 const uint8_t video_shadow_vehicles[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1 };   /* CALIBUR (HIGH), WORLD SERIES (HIGH) and (COLOUR): the vehicles' volumes too (user 2026-10-23) */
 const uint8_t video_shadow_heroes[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 4, 8, 16, 0, 0, 0, 16, 16, 16, 16 };
-const uint8_t video_shadow_order[VIDEO_SHADOW_MENU] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR_HIGH,
+/* FOGGY HILL (HIGH) (user 2026-10-24: stored value 9, the 16 + FULL LIMBS value retired 2026-10-23, so an older image reads it as FOGGY HILL): the soft limb shade
+ * on the nearest 4 characters in gameplay too, enemies included (level.c shadow_soft_hero); cutscenes keep their 6 on both FOGGY HILL values. */
+const uint8_t video_shadow_soft_actors[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0 };
+const uint8_t video_shadow_order[VIDEO_SHADOW_MENU] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR_HIGH,
                                                          VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES_HIGH, VIDEO_SHADOW_WORLD_SERIES_COLOUR };
-const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, 3, 4, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR, 7, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL, 10, 11, 12, 13, 14 };
+const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, 3, 4, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR, 7, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 10, 11, 12, 13, 14 };
 const uint8_t video_wall_order[VIDEO_WALL_COUNT] = { VIDEO_REFL_OFF, VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL };
 const uint8_t video_wall_glass[VIDEO_WALL_COUNT] = { 0, 1, 1, 2, 1 };
 const uint8_t video_wall_shine[VIDEO_WALL_COUNT] = { VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_REFL_OFF };
@@ -94,16 +97,16 @@ const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f,
  * adding 24 wu detail, 24 wu bump relief, 24 wu reflections and the Chief's super high geometry (OBJECT DETAIL XTREME, src/model_tier.h). Particles also sets the scorch pool (OpenCE 2048; Dreamcast cap)
  * and the attachment emitters (steam, fire, smoke: 4 / 8 / 16 nearest, Xtreme every visible one at the tag's rate; HALOCFG v21).
  * ARMOUR DETAIL (the Chief's and his hands' detail map): Performance off, Balanced and up on (the user's ruling 2026-10-21).
- * OBJECT SHADOWS (HALOCFG v31, user 2026-10-22): every preset FOGGY HILL (16 + LIGHT LIMBS; Performance had 16 + SOFT LIMBS in v29-30), Balanced too since 2026-10-23 (FAIRY in v37-38)
+ * OBJECT SHADOWS (user 2026-10-24): Performance FAIRY, Balanced FOGGY HILL (LOW), Fidelity and Xtreme FOGGY HILL (HIGH). Before (HALOCFG v31, user 2026-10-22): every preset FOGGY HILL (16 + LIGHT LIMBS; Performance had 16 + SOFT LIMBS in v29-30), Balanced too since 2026-10-23 (FAIRY in v37-38)
  * since v37 (user 2026-10-22; the foot cones, 2 KB VRAM) (CALIBUR and the WORLD SERIES values stay selectable by hand). Every value but OFF has the soft self-shadow in cutscenes.
  * OBJECT LIGHTING: Performance SIMPLE, Balanced LIGHTMAP, Fidelity and Xtreme LIGHTMAP + LIGHTS (the placed objects' dynamic lights; HALOCFG v22). */
 const video_preset_t video_presets[VIDEO_PRESETS] = {
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, 0, 0, 0, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, VIDEO_SHADOW_FOGGY_HILL, 0, VIDEO_AA_OFF, 2, 0 },
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, 0, 0, 0, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 2, 0 },
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_DEFAULT, VIDEO_DETAIL_DEFAULT, VIDEO_PARTICLE_DEFAULT, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
       VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_FULL, VIDEO_LIGHTING_DEFAULT, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_DISTANCE_DEFAULT, VIDEO_AA_2X,
       VIDEO_OBJECT_DISTANCE_DEFAULT, 1 },
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, 2, 2, 1, 5, 4, VIDEO_REFL_FULL, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS, VIDEO_SHADOW_SOFT_LIGHT, 3, VIDEO_AA_2X, 4, 1 },
-    { 0, VIDEO_DRAW_XTREME, 3, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_SOFT_LIGHT, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1 },
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, 2, 2, 1, 5, 4, VIDEO_REFL_FULL, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 3, VIDEO_AA_2X, 4, 1 },
+    { 0, VIDEO_DRAW_XTREME, 3, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1 },
 };
 
 int video_preset_of(const video_t *v) { return video_preset_match(v, 0); }
@@ -164,6 +167,7 @@ void menu_init(menu_t *m) {
     controls_defaults(m);
     video_defaults(m);
     m->difficulty = 1;
+    m->unlocks = (int)MENU_FLAG_SHADOW_PRESETS;   /* a new profile already has the 2026-10-24 shadow presets (settings_unpack) */
 }
 
 static int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }

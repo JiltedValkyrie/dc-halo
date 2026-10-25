@@ -53,9 +53,11 @@ class MenuText(unittest.TestCase):
 
     def test_foggy_hill_credit(self):
         draw = read("src/menu_draw.c")
-        self.assertEqual(draw.count(CREDIT), 1)
+        self.assertEqual(draw.count(CREDIT), 2)   # FOGGY HILL (LOW) and (HIGH), 2026-10-24
         i = draw.index(CREDIT)
-        self.assertIn("Soft limb shade in cutscenes", draw[i - 300:i])   # it is FOGGY HILL's note
+        self.assertIn("the soft limb shade", draw[i - 300:i])   # FOGGY HILL (HIGH)'s note (stored value 9 comes first)
+        j = draw.index(CREDIT, i + 1)
+        self.assertIn("Soft limb shade in cutscenes", draw[j - 300:j])   # FOGGY HILL (LOW)'s note
         row = next(line for line in read("README.md").splitlines() if line.startswith("| Object shadows | off,"))
         self.assertIn(CREDIT, row)
         self.assertNotIn("Itagaki", read("README.md"))

@@ -19,9 +19,9 @@ int main(void) {
     assert(!b.music_enabled && b.music_volume == 3 && !b.effects_enabled);
     assert(b.controls.scheme == SCHEME_FACE_MOVE && b.controls.invert_y && b.controls.look_sens == 9 && b.video.hud_margin == 3);
     assert(!memcmp(&a.controls, &b.controls, sizeof(a.controls)));   /* every binding, chord modifiers included, survives */
-    assert(!(b.unlocks & (int)MENU_FLAG_SCHEME_ASKED) && blob[SETTINGS_SIZE_V38] == 0);   /* a fresh install has not been asked which controls it has */
+    assert(!(b.unlocks & (int)MENU_FLAG_SCHEME_ASKED) && blob[SETTINGS_SIZE_V38] == MENU_FLAG_SHADOW_PRESETS);   /* a fresh install has not been asked which controls it has (it has the 2026-10-24 shadow presets) */
     a.unlocks = MENU_UNLOCK_H2_CHIEF | (int)MENU_FLAG_SCHEME_ASKED; settings_pack(&a, blob);   /* the answer shares byte 321 with the unlocks, no version step */
-    assert(blob[SETTINGS_SIZE_V38] == 3 && blob[4] == 38 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.unlocks == 3);
+    assert(blob[SETTINGS_SIZE_V38] == 3 && blob[4] == 38 && settings_unpack(&b, blob, sizeof(blob)) == 0 && (b.unlocks & ~(int)MENU_FLAG_SHADOW_PRESETS) == 3);
     a.unlocks = 0; settings_pack(&a, blob); settings_unpack(&b, blob, sizeof(blob));
     assert(b.controls.maps[SCHEME_FACE_MOVE].slot[ACT_JUMP][1].input == IN_KEY + KEY_SPACE);
     assert(b.controls.maps[SCHEME_FACE_MOVE].slot[ACT_GRENADE][0].modifier == IN_PAD + PAD_DRIGHT);
@@ -360,11 +360,11 @@ int main(void) {
      * hand-picked mix with 16 keeps straight-down 16. */
     menu_init(&a);
     video_apply_preset(&a.video, VIDEO_PRESET_FIDELITY);
-    assert(a.video.object_shadows == VIDEO_SHADOW_SOFT_LIGHT);   /* 16 CAST until v24 */
+    assert(a.video.object_shadows == video_presets[VIDEO_PRESET_FIDELITY].object_shadows);   /* 16 CAST until v24 */
     a.video.object_shadows = 3;
     settings_pack(&a, blob); blob[4] = 19;
     menu_init(&b);
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.object_shadows == VIDEO_SHADOW_SOFT_LIGHT);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.object_shadows == video_presets[VIDEO_PRESET_FIDELITY].object_shadows);
     a.video.particles = 0;   /* hand-picked */
     settings_pack(&a, blob); blob[4] = 19;
     menu_init(&b);
@@ -378,12 +378,12 @@ int main(void) {
      * (16) too; a hand-picked 16 CAST stays; a v23 save keeps what it stored. */
     menu_init(&a);
     video_apply_preset(&a.video, VIDEO_PRESET_XTREME);
-    assert(a.video.object_shadows == VIDEO_SHADOW_SOFT_LIGHT && video_shadow_volume[VIDEO_SHADOW_VOLUME] == 2 && video_shadow_volume[VIDEO_SHADOW_CAST] == 0);
+    assert(a.video.object_shadows == video_presets[VIDEO_PRESET_XTREME].object_shadows && video_shadow_volume[VIDEO_SHADOW_VOLUME] == 2 && video_shadow_volume[VIDEO_SHADOW_CAST] == 0);
     a.video.object_shadows = VIDEO_SHADOW_CAST;
     for (int version = 20; version <= 22; version++) {
         settings_pack(&a, blob); blob[4] = (uint8_t)version;
         menu_init(&b);
-        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_XTREME && b.video.object_shadows == VIDEO_SHADOW_SOFT_LIGHT);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_XTREME && b.video.object_shadows == video_presets[VIDEO_PRESET_XTREME].object_shadows);
     }
     settings_pack(&a, blob);   /* v23: a hand-picked 16 CAST on top of Xtreme stays (CUSTOM) */
     menu_init(&b);
@@ -391,7 +391,7 @@ int main(void) {
     a.video.object_shadows = 3;
     settings_pack(&a, blob); blob[4] = 19;
     menu_init(&b);
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_XTREME && b.video.object_shadows == VIDEO_SHADOW_SOFT_LIGHT);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_XTREME && b.video.object_shadows == video_presets[VIDEO_PRESET_XTREME].object_shadows);
     a.video.object_shadows = VIDEO_SHADOW_CAST; a.video.particles = 0;   /* hand-picked at v22: stays 16 CAST */
     settings_pack(&a, blob); blob[4] = 22;
     menu_init(&b);
@@ -401,7 +401,7 @@ int main(void) {
     a.video.object_shadows = VIDEO_SHADOW_CAST;
     settings_pack(&a, blob); blob[4] = 22;
     menu_init(&b);
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.object_shadows == VIDEO_SHADOW_SOFT_LIGHT);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.object_shadows == video_presets[VIDEO_PRESET_FIDELITY].object_shadows);
     /* Version 24: 4 / 8 / 16 VOLUME at 5 / 6 / 7. A v23 Balanced save (8) takes 4 VOLUME, a v23 Fidelity save (16 CAST) 8 VOLUME, a v23 Xtreme save
      * (16 VOLUME at index 5) stays Xtreme at 7; a hand-picked v23 16 VOLUME stays 16 VOLUME; a hand-picked 8 stays 8. */
     menu_init(&a);
@@ -413,12 +413,12 @@ int main(void) {
     a.video.object_shadows = VIDEO_SHADOW_CAST;
     settings_pack(&a, blob); blob[4] = 23;
     menu_init(&b);
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.object_shadows == VIDEO_SHADOW_SOFT_LIGHT);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.object_shadows == video_presets[VIDEO_PRESET_FIDELITY].object_shadows);
     video_apply_preset(&a.video, VIDEO_PRESET_XTREME);
     a.video.object_shadows = 5;
     settings_pack(&a, blob); blob[4] = 23;
     menu_init(&b);
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_XTREME && b.video.object_shadows == VIDEO_SHADOW_SOFT_LIGHT);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_XTREME && b.video.object_shadows == video_presets[VIDEO_PRESET_XTREME].object_shadows);
     a.video.particles = 0;   /* hand-picked 16 VOLUME */
     settings_pack(&a, blob); blob[4] = 23;
     menu_init(&b);
@@ -553,7 +553,7 @@ int main(void) {
     a.video.object_shadows = VIDEO_SHADOW_SOFT_FULL;
     settings_pack(&a, blob);
     menu_init(&b);
-    assert(blob[4] == 38 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT);   /* Balanced is FAIRY since v37: FOGGY HILL is a hand pick */
+    assert(blob[4] == 38 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);   /* since 2026-10-24 stored 9 is FOGGY HILL (HIGH) itself: on Balanced a mix (it loaded as FOGGY HILL before) */
     a.video.object_shadows = VIDEO_SHADOW_SOFT_LIGHT;
     settings_pack(&a, blob);
     menu_init(&b);
@@ -571,8 +571,8 @@ int main(void) {
      * 8 VOLUME, 16 VOLUME). A v28 save of an old preset loads as the preset; a hand-picked mix keeps its shadows. */
     {
         static const int v28_shadows[VIDEO_PRESETS] = { 0, VIDEO_SHADOW_SOFT, VIDEO_SHADOW_VOLUME_8, VIDEO_SHADOW_VOLUME };
-        assert(video_presets[0].object_shadows == VIDEO_SHADOW_FOGGY_HILL && video_presets[1].object_shadows == VIDEO_SHADOW_FOGGY_HILL &&
-               video_presets[2].object_shadows == VIDEO_SHADOW_SOFT_LIGHT && video_presets[3].object_shadows == VIDEO_SHADOW_SOFT_LIGHT);
+        assert(video_presets[0].object_shadows == VIDEO_SHADOW_FAIRY && video_presets[1].object_shadows == VIDEO_SHADOW_FOGGY_HILL &&
+               video_presets[2].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH && video_presets[3].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH);   /* 2026-10-24 */
         for (int pr = 0; pr < VIDEO_PRESETS; pr++) {
             menu_init(&a);
             video_apply_preset(&a.video, pr);
@@ -591,26 +591,64 @@ int main(void) {
     /* The unlocks (2026-10-23): byte 321, no version step. Round trip; a 321 byte v38 save reads none; an older reader of the 322 bytes ignores the byte. */
     {
         menu_init(&a);
-        assert(a.unlocks == 0);
+        assert(a.unlocks == (int)MENU_FLAG_SHADOW_PRESETS);   /* a new profile: the 2026-10-24 shadow presets need no move */
         a.unlocks = MENU_UNLOCK_H2_CHIEF;
         settings_pack(&a, blob);
         assert(blob[4] == 38 && blob[321] == MENU_UNLOCK_H2_CHIEF);
         menu_init(&b);
-        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.unlocks == MENU_UNLOCK_H2_CHIEF);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && (b.unlocks & ~(int)MENU_FLAG_SHADOW_PRESETS) == MENU_UNLOCK_H2_CHIEF);
         b.unlocks = 7;
-        assert(settings_unpack(&b, blob, SETTINGS_SIZE_V38) == 0 && b.unlocks == 0);   /* a save from before the byte */
+        assert(settings_unpack(&b, blob, SETTINGS_SIZE_V38) == 0 && b.unlocks == (int)MENU_FLAG_SHADOW_PRESETS);   /* a save from before the byte: nothing found; the shadow presets checked */
         a.unlocks = (int)(MENU_UNLOCK_H2_CHIEF | MENU_FLAG_SCHEME_ASKED | MENU_FLAG_ALT_CHIEF);   /* SETTINGS > MASTER CHIEF = HALO 2: bit 2, no version step */
         settings_pack(&a, blob);
         menu_init(&b);
-        assert(blob[4] == 38 && blob[321] == 7 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.unlocks == 7);
+        assert(blob[4] == 38 && blob[321] == 7 && settings_unpack(&b, blob, sizeof(blob)) == 0 && (b.unlocks & ~(int)MENU_FLAG_SHADOW_PRESETS) == 7);
         menu_sanitize(&b);
-        assert(b.unlocks == 7);   /* found and chosen: kept */
+        assert((b.unlocks & ~(int)MENU_FLAG_SHADOW_PRESETS) == 7);   /* found and chosen: kept */
         a.unlocks = (int)MENU_FLAG_ALT_CHIEF;   /* chosen but never found: the first model */
         settings_pack(&a, blob);
         menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0);
         menu_sanitize(&b);
-        assert(b.unlocks == 0);
+        assert((b.unlocks & ~(int)MENU_FLAG_SHADOW_PRESETS) == 0);
+    }
+    /* The OBJECT SHADOWS presets of 2026-10-24 (Performance FAIRY, Fidelity / Xtreme FOGGY HILL (HIGH)): a save that was exactly one of those presets with the old
+     * FOGGY HILL takes the new value once (MENU_FLAG_SHADOW_PRESETS, byte 321, no version step); a mix stays; once the bit is there nothing moves. */
+    {
+        static const int presets[3] = { VIDEO_PRESET_PERFORMANCE, VIDEO_PRESET_FIDELITY, VIDEO_PRESET_XTREME };
+        assert(video_presets[VIDEO_PRESET_PERFORMANCE].object_shadows == VIDEO_SHADOW_FAIRY && video_presets[VIDEO_PRESET_DEFAULT].object_shadows == VIDEO_SHADOW_FOGGY_HILL &&
+               video_presets[VIDEO_PRESET_FIDELITY].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH && video_presets[VIDEO_PRESET_XTREME].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH);
+        for (int k = 0; k < 3; k++) {
+            menu_init(&a);
+            video_apply_preset(&a.video, presets[k]);
+            const int now = a.video.object_shadows;
+            a.video.object_shadows = VIDEO_SHADOW_FOGGY_HILL;   /* the old preset */
+            a.unlocks = 0;
+            settings_pack(&a, blob);
+            menu_init(&b);
+            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == now && video_preset_of(&b.video) == presets[k] && (b.unlocks & (int)MENU_FLAG_SHADOW_PRESETS));
+            a.unlocks = (int)MENU_FLAG_SHADOW_PRESETS;   /* already moved: a player's FOGGY HILL (LOW) on that preset stays */
+            settings_pack(&a, blob);
+            menu_init(&b);
+            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL);
+        }
+        menu_init(&a);
+        video_apply_preset(&a.video, VIDEO_PRESET_FIDELITY);
+        a.video.object_shadows = VIDEO_SHADOW_FOGGY_HILL;
+        a.video.particles = 0;   /* a mix: not the preset */
+        a.unlocks = 0;
+        settings_pack(&a, blob);
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && (b.unlocks & (int)MENU_FLAG_SHADOW_PRESETS));
+        menu_init(&a);   /* Balanced keeps FOGGY HILL, now named (LOW) */
+        a.unlocks = 0;
+        settings_pack(&a, blob);
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT);
+        a.video.object_shadows = VIDEO_SHADOW_FOGGY_HILL_HIGH;   /* stored value 9: itself now (it read as FOGGY HILL before) */
+        settings_pack(&a, blob);
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH);
     }
     /* Version 30: CHEST MOTION on / off, bit 1 of byte 319; version 35: OFF / NORMAL / HIGH in bits 1-2; version 38 (user 2026-10-22; v36 was reserved for it, 47's Balanced took v37): AGE 0..99 in its own byte 320
      * (the blob is 321 bytes now; older saves are 320). A v38 save is read from byte 320; v35-37 OFF -> 0, NORMAL -> 30, HIGH -> 99; a v30-34 ON -> 30, OFF -> 0; older -> 30. */
@@ -667,9 +705,9 @@ int main(void) {
      * itself, from every older version; a Performance save (16 + SOFT LIMBS in v29-30, OFF before) is Performance with FOGGY HILL; RESTORE DEFAULTS is Balanced's. */
     {
         static const int want[VIDEO_SHADOW_COUNT] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_CALIBUR,   /* 5 and 6, HEDGEHOG (LOW) / (MED), load as CALIBUR (user 2026-10-23); 7, HEDGEHOG (HIGH), is it */
-                                                      VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL,
+                                                      VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH,   /* 9: FOGGY HILL (HIGH) since 2026-10-24 */
                                                       VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES_COLOUR, VIDEO_SHADOW_CALIBUR_HIGH, VIDEO_SHADOW_WORLD_SERIES_HIGH };   /* 13 and 14 (2026-10-23, appended, no version step) load as themselves */
-        assert(video_presets[VIDEO_PRESET_PERFORMANCE].object_shadows == VIDEO_SHADOW_FOGGY_HILL);
+        assert(video_presets[VIDEO_PRESET_PERFORMANCE].object_shadows == VIDEO_SHADOW_FAIRY);   /* 2026-10-24 */
         for (int old = 25; old <= 31; old++)   /* WORLD SERIES (HIGH), 12, appended after v31 without a version step: it loads as itself */
             for (int sh = 0; sh < VIDEO_SHADOW_COUNT; sh++) {
                 if (old < 29 && sh > VIDEO_SHADOW_SOFT) continue;   /* 9-11 did not exist yet */
@@ -688,7 +726,7 @@ int main(void) {
             settings_pack(&a, blob);
             blob[4] = (uint8_t)old;
             menu_init(&b);
-            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_PERFORMANCE && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL);
+            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_PERFORMANCE && b.video.object_shadows == VIDEO_SHADOW_FAIRY);   /* FOGGY HILL, then the 2026-10-24 Performance: FAIRY */
         }
         menu_init(&b);
         assert(b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && VIDEO_SHADOW_DEFAULT == VIDEO_SHADOW_FOGGY_HILL);   /* RESTORE DEFAULTS / a new save: Balanced FOGGY HILL (2026-10-23) */

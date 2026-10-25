@@ -374,12 +374,12 @@ static inline void gallery_floor_match(const float colour[3], float out[3]) {
 }
 
 /* ---- SHADOW (the viewer's own OBJECT SHADOWS; the user 2026-10-22: "offer the various shadow options here, separate from settings. Default it to World Series Low") ----
- * The nine values the VIDEO menu offers (menu.c video_shadow_order), as a viewer setting that is never saved. They need the FLOOR (the receiver the shadows fall on;
+ * The ten values the VIDEO menu offers (menu.c video_shadow_order), as a viewer setting that is never saved. They need the FLOOR (the receiver the shadows fall on;
  * the shadow code ray traces a BSP in the game, a plane here); with the floor off the row is greyed. The light is the KEY of LIGHTS: its direction leant to at most
  * 45 degrees from the vertical, as OpenCE's shadow vector is (object_lights.c:2354-2368). KEY + FILL and SUN alike: the shadow follows the key. */
 #define GALLERY_SHADOWS VIDEO_SHADOW_MENU
-#define GALLERY_SHADOW_DEFAULT 6   /* the position of WORLD SERIES (LOW) in video_shadow_order */
-static const char *const gallery_shadow_names[GALLERY_SHADOWS] = { "OFF", "ITALIAN", "FAIRY", "FOGGY HILL", "CALIBUR (LOW)", "CALIBUR (HIGH)", "WORLD SERIES (LOW)", "WORLD SERIES (HIGH)",
+#define GALLERY_SHADOW_DEFAULT 7   /* the position of WORLD SERIES (LOW) in video_shadow_order (6 before FOGGY HILL (HIGH), 2026-10-24) */
+static const char *const gallery_shadow_names[GALLERY_SHADOWS] = { "OFF", "ITALIAN", "FAIRY", "FOGGY HILL (LOW)", "FOGGY HILL (HIGH)", "CALIBUR (LOW)", "CALIBUR (HIGH)", "WORLD SERIES (LOW)", "WORLD SERIES (HIGH)",
                                                                    "WORLD SERIES (COLOUR)" };
 /* What a value asks of the viewer: the passes level.c draws for it, a bit each. */
 enum { GALLERY_SH_BLOB = 1, GALLERY_SH_FAIRY = 2, GALLERY_SH_SOFT = 4, GALLERY_SH_LIMBS = 8, GALLERY_SH_MESH = 16, GALLERY_SH_TINT = 32, GALLERY_SH_VOLUMES = 64, GALLERY_SH_VEHICLES = 128 };

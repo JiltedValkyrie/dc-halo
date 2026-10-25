@@ -124,7 +124,7 @@ int shadow_is_caster(int distant, int machine, int actor, int vehicle_slot, int 
 
 /* The caster queue (level.c shadow_enqueue): the nearest SHADOW_QUEUE characters (the OBJECT SHADOWS cap), and, outside that count, the nearest SHADOW_VEHICLES
  * vehicles (user 2026-10-23: "vehicles ALWAYS get a shadow ... there are not that many vehicles"): a crowd of characters can no longer push a vehicle's box out. */
-#define SHADOW_QUEUE 16
+#define SHADOW_QUEUE 32   /* FAIRY and FOGGY HILL (user 2026-10-24): every visible character up to 32 (video_shadow_cap); the other values 16 */
 #define SHADOW_VEHICLES 8
 typedef struct { uint16_t placement; float dist2, diameter; uint8_t volume, vehicle; } shadow_queue_t;   /* volume: 1 a volume drew it (no disc), 2 a hero's volume drew (a wider, fainter disc) */
 /* One caster into q (count entries, nearest first, room for SHADOW_QUEUE + SHADOW_VEHICLES): a character counts against char_cap (clamped to SHADOW_QUEUE), a
@@ -134,9 +134,9 @@ unsigned shadow_queue_add(shadow_queue_t *q, unsigned count, unsigned char_cap, 
 
 /* FAIRY (OBJECT SHADOWS value 4, user 2026-10-22: "like Ocarina of Time ... two shadows that change based on nearest light source but always stay under the
  * feet ... conal, both feet"; a Dreamcast-only value, OpenCE has one projected silhouette per object). Per character two foot shadows: each a cone that starts
- * round under the foot and widens away from the light, anchored at the foot (never offset). The texture: across u (-1..1), along v (0 the light side, 1 the
- * far end), the foot's centre at v = SHADOW_FOOT_APEX; white = full shadow, the shadow_hdr blend (dst x (1 - texel x colour)). */
-#define SHADOW_FOOT_APEX 0.25f      /* the foot along the cone: a quarter of its length behind it toward the light, three quarters away */
+ * at the heel and widens away from the light. The texture: across u (-1..1), along v (0 the cone's start, its tip, 1 the far end), a round heel ending at
+ * v = SHADOW_FOOT_APEX; white = full shadow, the shadow_hdr blend (dst x (1 - texel x colour)). */
+#define SHADOW_FOOT_APEX 0.25f      /* the texture's round heel: its centre a quarter of the cone's length from the tip */
 #define SHADOW_FOOT_MIN_LEN 3.0f    /* the shortest cone, in foot radii (a light straight overhead: a short round-ended cone) */
 #define SHADOW_FOOT_GAIN 3.0f       /* extra length per unit of the light's slope (horizontal / vertical) */
 #define SHADOW_FOOT_MAX_SLOPE 2.0f  /* a light near the horizon: the cone stops growing (9 radii) */
@@ -144,13 +144,15 @@ unsigned shadow_queue_add(shadow_queue_t *q, unsigned count, unsigned char_cap, 
 void shadow_foot_texture(uint16_t *out, unsigned side);
 
 typedef struct {
-    float foot[3];        /* the foot's world position (its posed node sphere centre) */
+    float foot[3];        /* the cone's start, its tip: the heel (fairy_capture: the posed foot sphere's centre, FAIRY_HEEL_BACK radii back along the facing) */
     float away[3];        /* the light's travel direction at the foot (any length; from the light toward the foot) */
     float radius;         /* the foot shadow's half width at the foot, wu */
 } shadow_foot_t;
 
-/* The cone quad (TL, TR, BL, BR as shadow_quad; v 0 at TL / TR) on the plane (point, normal facing the caster), lifted SHADOW_LIFT. The foot is dropped onto the
- * plane along the normal, so the cone never leaves the foot; its axis is `away` flattened onto the plane (no horizontal part: the caster's own axis_hint).
+/* The cone quad (TL, TR, BL, BR as shadow_quad; v 0 at TL / TR) on the plane (point, normal facing the caster), lifted SHADOW_LIFT. The tip (f->foot) is dropped
+ * onto the plane along the normal and the quad runs from it away from the light only (user 2026-10-24: "the cone tip must start at the right spot on the
+ * heel"; it reached a quarter of its length back toward the light before, out from under the foot); its axis is `away` flattened onto the plane (no
+ * horizontal part: the caster's own axis_hint).
  * Returns the fade (1 on the plane, 0 at SHADOW_FOOT_LIFT above it), 0 when no quad. */
 float shadow_foot_quad(const shadow_foot_t *f, const float axis_hint[3], const float point[3], const float normal[3], float quad[4][3]);
 
@@ -164,7 +166,15 @@ unsigned shadow_pick_feet(const float *node_c, const float *node_r, unsigned nod
  * shadow is. mode: video_shadow_fairy (1 FAIRY, 2 FOGGY HILL, 0 neither); rank: the character's place among the casters of the frame, nearest first; has_feet: fairy_capture
  * recorded its posed feet. The nearest SHADOW_FAIRY_CASTERS characters with feet get a cone under each foot; one without feet gets the round blob; past the sixth FAIRY casts
  * nothing (user: "cap it to nearest 6") and FOGGY HILL keeps the round blob (its 16 blobs are the shadow of everything that is no biped and of the crowd behind the six). */
-#define SHADOW_FAIRY_CASTERS 6
+#define SHADOW_FAIRY_CASTERS 32   /* user 2026-10-24: every visible character (was 6); the safety cap is the queue's */
+/* The cones' own range (user 2026-10-24: "every character ... up to 20 wu from the camera, as long as the character is visible, or zoomed into through a
+ * scope"): full to SHADOW_FAIRY_RANGE - SHADOW_FAIRY_FADE, nothing at SHADOW_FAIRY_RANGE, both x zoom (the scope's magnification, >= 1). It stands in for
+ * OpenCE's 30-45 px size fade, which a cone does not take (a character 12 wu away is under 30 px). Beyond it FAIRY draws nothing, FOGGY HILL the blob. */
+#define SHADOW_FAIRY_RANGE 20.0f
+#define SHADOW_FAIRY_FADE 2.0f
+float shadow_fairy_range_fade(float dist, float zoom);
+/* Every floor shadow (blobs, the vehicles' boxes, the cones) at half its darkness (user 2026-10-24: "all too dark now"): draw_shadows' intensity x this. */
+#define SHADOW_FLOOR_STRENGTH 0.5f
 enum { SHADOW_CHOICE_SKIP, SHADOW_CHOICE_BLOB, SHADOW_CHOICE_CONES };
 int shadow_fairy_choice(int mode, unsigned rank, int has_feet);
 

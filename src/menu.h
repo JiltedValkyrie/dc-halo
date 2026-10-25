@@ -170,7 +170,8 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_SHADOW_VOLUME_8 6     /* "8 VOLUME": the Fidelity preset's */
 #define VIDEO_SHADOW_VOLUME 7       /* "16 VOLUME": the Xtreme preset's (index 5 in HALOCFG v23) */
 #define VIDEO_SHADOW_SOFT 8         /* "16 + SOFT LIMBS": the Balanced preset's since HALOCFG v28 (appended as a test value, so no saved index moved) */
-#define VIDEO_SHADOW_SOFT_FULL 9    /* "16 + FULL LIMBS" (user 2026-10-21, appended: no saved index moved): the soft columns from the legs and forearms too */
+#define VIDEO_SHADOW_SOFT_FULL 9    /* "16 + FULL LIMBS" (user 2026-10-21, appended: no saved index moved): the soft columns from the legs and forearms too; retired 2026-10-23,
+                                    * since 2026-10-24 the stored value of FOGGY HILL (HIGH) (VIDEO_SHADOW_FOGGY_HILL_HIGH; an older image reads it as FOGGY HILL) */
 #define VIDEO_SHADOW_SOFT_LIGHT 10  /* "16 + LIGHT LIMBS": the full limbs' columns follow the room's light (OpenCE's shadow vector) */
 #define VIDEO_SHADOW_WORLD_SERIES 11   /* "WORLD SERIES (LOW)" (user 2026-10-22, appended: no saved index moved, no HALOCFG step): the characters' own posed low mesh as hard shadow volumes (shadow_mesh.h,
                                         * after John Brooks' World Series Baseball 2K2 character shadows), with the LIGHT LIMBS soft shading over it; vehicles keep their box */
@@ -188,13 +189,15 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
                                                     * character's own body outline as the volume (clustered far mesh, shadow_mesh.h), our look (a darker shade than WORLD SERIES), no limb prisms */
 #define VIDEO_SHADOW_HEDGEHOG_LOW VIDEO_SHADOW_VOLUME_4   /* DEPRECATED 2026-10-23: HEDGEHOG (LOW) / (MED) are never offered; menu_sanitize loads them as CALIBUR (video_shadow_kept) */
 #define VIDEO_SHADOW_HEDGEHOG_MED VIDEO_SHADOW_VOLUME_8
-#define VIDEO_SHADOW_FOGGY_HILL VIDEO_SHADOW_SOFT_LIGHT
-#define VIDEO_SHADOW_MENU 9   /* the values the menu steps through, cheapest first (video_shadow_order): OFF, ITALIAN, FAIRY, FOGGY HILL, CALIBUR (LOW), CALIBUR (HIGH), WORLD SERIES (LOW), (HIGH), (COLOUR) */
+#define VIDEO_SHADOW_FOGGY_HILL VIDEO_SHADOW_SOFT_LIGHT   /* "FOGGY HILL (LOW)" since 2026-10-24: a saved FOGGY HILL reads as it, no step */
+#define VIDEO_SHADOW_FOGGY_HILL_HIGH VIDEO_SHADOW_SOFT_FULL   /* "FOGGY HILL (HIGH)" (user 2026-10-24): LOW, and the nearest 4 characters' soft limb shade in gameplay */
+#define VIDEO_SHADOW_MENU 10   /* the values the menu steps through, cheapest first (video_shadow_order): OFF, ITALIAN, FAIRY, FOGGY HILL (LOW), FOGGY HILL (HIGH), CALIBUR (LOW), CALIBUR (HIGH), WORLD SERIES (LOW), (HIGH), (COLOUR) */
 extern const uint8_t video_shadow_order[VIDEO_SHADOW_MENU];
 extern const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT];   /* a value -> itself, a deprecated one -> its replacement (4 / 8 blobs ITALIAN, 4 / 8 VOLUME CALIBUR, SOFT / FULL LIMBS FOGGY HILL) */
 extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 16 8 16 16 16 16 16 16 objects with a round shadow per frame, nearest first */
 /* N VOLUME: at most N heroes get the hard limb volumes (user ruling 2026-10-21: 4 / 8 / 16); every other caster keeps the round shadow */
 extern const uint8_t video_shadow_heroes[VIDEO_SHADOW_COUNT];
+extern const uint8_t video_shadow_soft_actors[VIDEO_SHADOW_COUNT];   /* FOGGY HILL (HIGH) 4: the nearest characters' soft limb shade in gameplay too */
 /* 1: the Chief also gets a volume while seated in a vehicle (CALIBUR (HIGH), WORLD SERIES (HIGH) / (COLOUR), user 2026-10-23: both his volume and the vehicle's); 0: none while he rides.
  * Volume shadows are cutscenes only otherwise (user ruling 2026-10-21); gameplay keeps the round shadows. */
 extern const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT];
@@ -332,6 +335,9 @@ int menu_map_unlocked(unsigned map);
 /* SETTINGS > MASTER CHIEF: 0 the first model, 1 the alternate one (level_set_alt_chief). Bit 2 of the same byte 321, no version step; offered and honoured only
  * with MENU_UNLOCK_H2_CHIEF; RESTORE DEFAULTS clears it, never the unlock. */
 #define MENU_FLAG_ALT_CHIEF 4u
+/* The OBJECT SHADOWS presets of 2026-10-24 (Performance FAIRY, Fidelity / Xtreme FOGGY HILL (HIGH)): a save that was exactly one of those presets with the
+ * old FOGGY HILL takes the new value once (settings_unpack); this bit of byte 321 records that it ran, no version step. */
+#define MENU_FLAG_SHADOW_PRESETS 8u
 int menu_settings_rows(const menu_t *m);              /* SETTINGS_ROWS, or SETTINGS_ROWS_MAX when the MASTER CHIEF row is offered */
 int menu_settings_row_id(const menu_t *m, int row);   /* the SROW_* id of a SETTINGS row */
 int menu_help_lines(const char *text);
