@@ -23,7 +23,7 @@
  * the marker on the node the aiming screen posed (9c AIM: vehweapon_frame_t.posed, filled by the level while a trigger is held) and the BIND POSE position otherwise;
  * the AI's ballistic aim never lobs (the actv `super ballistic range` is not exported: the Wraith lobs past 30 wu in OpenCE, :1882; its mortar reaches 31 wu at most,
  * so only 30..31 wu differ) and is taken from the shot's origin, not from the gunner's estimated gun position (:2250-2275); the AI pilot of a fighter (the Banshee)
- * does not go through actor_aim_projectile (its bolts leave along the hull); no player autoaim (player_aim_projectile); the projectile does not inherit the
+ * goes through actor_aim_projectile too since 9c BANSHEE_AIM (the weapon vector is the hull's forward: `ai weapon cannot rotate`); no player autoaim (player_aim_projectile); the projectile does not inherit the
  * vehicle's velocity (unit_adjust_projectile_ray :5007); the state is not checkpointed (a revert gives a fresh, loaded weapon).
  */
 #ifndef HALO_VEHWEAPON_H
