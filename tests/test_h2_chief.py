@@ -81,10 +81,11 @@ class Entry(unittest.TestCase):
         labels = [it[0]["label"] for it in self.items]
         self.assertEqual(labels[0], "MASTER CHIEF (HALO 2)")
         self.assertEqual(labels[1:], ["H2 CHIEF L1", "H2 CHIEF L2", "H2 CHIEF L3", "H2 CHIEF L4", "H2 CHIEF FP ARMS", "H2 CHIEF FP BODY",
-                                      "H2 SMG L1", "H2 SMG L2"])
+                                      "H2 SMG L1", "H2 SMG L2", "H2 CHIEF ALT"])   # ALT: the hidden row the campaign loads in place of the cyborg when the player picked the Halo 2 Chief
         import build_gallery as bg
         self.assertEqual(self.items[0][4]["row_flags"], bg.ROW_ANIMS | bg.ROW_START_FIRST | bg.ROW_BUMP | bg.ROW_DETAIL)   # DETAIL: MEDIUM / HIGH
-        self.assertTrue(all(it[4]["row_flags"] == bg.ROW_HIDDEN and it[0]["index"] == 0xFFFF for it in self.items[1:]))
+        self.assertTrue(all(it[4]["row_flags"] == bg.ROW_HIDDEN and it[0]["index"] == 0xFFFF for it in self.items[1:-1]))
+        self.assertEqual(self.items[-1][4]["row_flags"], bg.ROW_HIDDEN | bg.ROW_ALT)   # the ALT row is hidden and flagged ROW_ALT
         self.assertEqual(self.items[0][4]["triangles"], 3086 - 44 + 2 * 690)   # the emblem left out, two SMGs
         total = sum(len(it[3]) + sum(len(e[8]) for e in it[5].values()) + sum(len(b) for _, b in it[4]["anims"]) for it in self.items)
         self.assertEqual(self.items[0][6], {})   # no raw 16 bit upgrade: every base map VQ (the viewer's VRAM pool, lead 2026-10-22)
