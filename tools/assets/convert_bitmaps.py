@@ -311,11 +311,11 @@ CC_COPY_ROWS = 0x30          # rows 0..47: data indices 0xC0..0xEF
 CC_COPIES = {}               # base bitmap tag index -> [(palette row, rgb 0..1, multipurpose tag[, True])]
 # FIREFIGHT's Chief bots (docs/plans/FIREFIGHT.md "Allies"; Halo: DCE DEPARTURE, not OpenCE): the Chief's armour base map, UNTINTED, tinted once more per bot colour with the same
 # gain and saturation as the player's own olive bake (apply_tint), as copies at the high rows of the copy range (level.c FF_BOT_CC_ROW0 = 45: REEF Blue, KILN Red, QUILL White; the
-# weapons.bin palette rows stay below). Only the maps FIREFIGHT hosts carry them (b30, d40 and ffmaw, which is a copy of d40's files, d20 for the all-weapons build): ~7.5 KB of VRAM each,
+# weapons.bin palette rows stay below). Only the maps FIREFIGHT hosts carry them (c40, b30, d40 and ffmaw, which is a copy of d40's files, d20 for the all-weapons build): ~7.5 KB of VRAM each,
 # read only when a bot is drawn and the VRAM guard allows copies at all.
 CHIEF_BOT_ROW0 = 45
 CHIEF_BOT_COLOURS = ((0.30, 0.45, 0.90), (0.75, 0.18, 0.15), (0.90, 0.90, 0.90))   # Blue, Red, White (src/firefight_allies.h ffa_argb)
-CHIEF_BOT_MAPS = ("b30", "d40", "d20")
+CHIEF_BOT_MAPS = ("b30", "c40", "d40", "d20")
 
 
 def hsv_midpoint(lower, upper):

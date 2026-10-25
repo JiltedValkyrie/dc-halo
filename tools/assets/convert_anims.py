@@ -948,7 +948,7 @@ def body_keep(antr, anims, fields, clip_key_rows, index, melee, seat_labels, loc
 # TP2b (FIREFIGHT's third person Chief; Halo: DCE DEPARTURE): the clips of the player's graph the lean body graph leaves out and FIREFIGHT plays, in their own file assets_build/<map>/ffbody.bin
 # ('DCFB' | antr u32 | a DCN2 of the same node tree holding only them; src/level.c ff_body_merge appends it to the graph for a FIREFIGHT run, src/anim.c anim_set_append). The campaign never reads it, so its
 # headroom is untouched (the lead's ruling 2026-10-25). Maps: FIREFIGHT's hosts (src/level.c ff_hosts; ffmaw copies d40's folder).
-FIREFIGHT_BODY_MAPS = frozenset({"d40", "b30"})
+FIREFIGHT_BODY_MAPS = frozenset({"c40", "d40", "b30"})
 FFBODY_FILE = "ffbody.bin"
 FFBODY_MELEE_CLASSES = ("rifle", "pistol", "missile", "support")   # the stand seat weapon classes: "stand <class> <label> melee" (weapon type slot 8, OpenCE bipeds.c:4373)
 FFBODY_TURN_CLASSES = ("rifle", "pistol", "missile")               # "stand <class> turn-left / turn-right" (class slots 2 / 3)

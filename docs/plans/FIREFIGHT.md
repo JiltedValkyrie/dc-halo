@@ -224,12 +224,15 @@ Every prop is a real model of the host map, solid, in several kinds; there is no
 
 One host map's tables are all there is (its models.pak, weapons.bin, tag index, sky). Census of the built paks (first person gun models): d40 has pistol, assault rifle, plasma
 pistol, plasma rifle, needler, shotgun, rocket launcher, **no sniper**; b30 has pistol, assault rifle, plasma pistol, plasma rifle, needler, rocket launcher, **no shotgun, no
-sniper**; c40 and d20 have all eight. Default: **disc 2 d40** (the Maw's sky and music, Flood and Covenant), **disc 1 b30** (sky, Covenant). The ring offers a weapon only when the
+sniper**; c40 and d20 have all eight. Default: **disc 2 c40** (Two Betrayals' sky and music, Flood and Covenant; the lead's pick 2026-10-25, it was d40, which stays the next entry for an image
+without c40), **disc 1 b30** (sky, Covenant) and the FIREFIGHT-only ffmaw (Flood). c40 census of the built data (`firefight_resolve`'s rule): Flood 17 of 17, Covenant 9 of 13 (no specops grunt with a
+needler, no specops elite, no stealth elite), all eight weapons; its props are its own (storage crate, b40 metal blocks, snow boulders and pines, snow bushes, field generator), its floor b30's
+"metal plate floor" that c40 carries. The ring offers a weapon only when the
 host pak has both its world model and its first person model (`firefight_ring_rows`). The sniper is NOT in d40's data and the shotgun and sniper are NOT in b30's: those maps' weapon
 palettes do not name them, so their `weapons.json` has no such weapon (`fp_model` None) and `weapons.bin` has no definition, no projectile, no sounds, no hands for it. Adding one to
 a host is therefore a cross-map import of its tags from a map that has it (c40 or d20: sniper 243 KB, shotgun 181 KB, plus the projectile and damage tables, its sounds and the
 hands graph), a new tool of the `build_gallery.py` kind, not a build list edit. `make EXTRA_CFLAGS=-DFIREFIGHT_ALL_WEAPONS=1` hosts disc 2 on d20 (Keyes) instead: all eight weapons,
-the Flood and a richer Covenant, but Keyes' sky, not the Maw's. Flood models exist on disc 2, and on disc 1 in the FIREFIGHT-only ffmaw copy (above).
+the Flood and a richer Covenant, but Keyes' sky, not Two Betrayals'. Flood models exist on disc 2, and on disc 1 in the FIREFIGHT-only ffmaw copy (above).
 
 ## Budgets (numbers)
 

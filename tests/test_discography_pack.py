@@ -113,7 +113,7 @@ class Wiring(unittest.TestCase):
         mod = importlib.util.module_from_spec(imp)
         imp.loader.exec_module(mod)
         self.assertEqual([v[1] for v in mod.SONGS.values()], [v[0] for v in pack.SONGS.values()])   # the same files, the same order
-        self.assertEqual(set(pack.FIREFIGHT_HOSTS), {"d40", "b30"})
+        self.assertEqual(set(pack.FIREFIGHT_HOSTS), {"c40", "d40", "b30"})
 
     def test_no_private_path_in_the_tool(self):
         text = (ROOT / "tools/assets/discography_pack.py").read_text(encoding="utf-8")
