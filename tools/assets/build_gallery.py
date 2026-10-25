@@ -62,6 +62,7 @@ MAX_VARIANTS = 8
 BUMP_DATA_INDEX = 0xF4           # a base map's bump texels (FMT_BUMP) under the same local id (level.c reads them for a ROW_BUMP entry)
 H2_SOURCES = {"characters\\masterchief_h2\\masterchief_h2"}   # catalog tags built by h2_chief.py from the user's Halo 2 maps (no Halo CE map holds them)
 ROW_ANIMS, ROW_START_FIRST, ROW_HIDDEN, ROW_BUMP, ROW_DETAIL = 1, 2, 4, 8, 16
+ROW_BODY = 64  # a hidden OUTPOST / FIREFIGHT bot body (outpost_bodies.py; catalog 0xFE00 | body id): level.c loads it in FIREFIGHT only, beside the Chief
 ROW_ALT = 32   # a hidden row the campaign may load in place of a map's model row (level.c ALT BODY); the viewer never lists it   # pak row flags (level.c GALLERY_ROW_*); ROW_BUMP: the model has a bump map (66's H2 Chief), else HELP says none exists on the Xbox; ROW_DETAIL: its DCMD tier table holds a MEDIUM and a HIGH geometry (MORE > DETAIL)
 CC_COPY_DATA_INDEX = cbm.CC_COPY_DATA_INDEX
 TEX = struct.Struct("<IIIHHHBBBBH8x")   # pak_texture, 32 B (level.c)
@@ -395,7 +396,8 @@ def h2_items(entry):
     import h2_chief
     items = h2_chief.build_items()
     first = items[0]
-    return [(dict(first[0], index=entry["index"], label=entry["label"]),) + tuple(first[1:])] + items[1:]
+    import outpost_bodies   # the bot bodies ride with the Halo 2 group (the female marine is from her Halo 2 disc; each row keeps its maps)
+    return [(dict(first[0], index=entry["index"], label=entry["label"]),) + tuple(first[1:])] + items[1:] + outpost_bodies.build_items()
 
 
 def item_shadow_proxy(stats, assets, mapname, model_tag):
@@ -537,7 +539,7 @@ def main(argv):
         proxy = None if entry.get("hidden") else item_shadow_proxy(stats, assets, mapname, model_tag)
         if proxy:
             proxy_rows.append((entry["index"], proxy))
-        ids = Ids(LOCAL_BASE)
+        ids = Ids(stats.get("id_base", LOCAL_BASE))   # a body row has its own id space: several are resident with the map at once
         ids.model = ids(model_tag | 0x08000000) & 0xFFFFFF
         local_blob = renumber(blob, ids)
         # the pak_texture rows: the maps under their local ids
