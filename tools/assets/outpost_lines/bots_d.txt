@@ -1,0 +1,82 @@
+# OUTPOST lines: the romance flavour and the pair lines (the TALK page). PG-13, text only, optional (a profile switch, default on), never changes a stat or the story: a bot flirts only from tier CLOSE
+# and only when its row says flirt and the player's gender is in its interested_in mask (src/outpost_persona.h). The pair lines answer ABOUT <BOT> for the pairs of src/outpost_chat.h oct_pairs.
+# Format and rules: tools/assets/outpost_lines.py. Halo: DCE DEPARTURE, not OpenCE. Original text.
+
+# ---- romance flavour ----
+@owner FLINT
+FLIRT 3 flirt | You watch the horizon like me.
+FLIRT 3 flirt | You'd make a fine spotter, %T.
+FLIRT 4 flirt | I'd let you read my range card.
+@owner SALVE
+FLIRT 3 flirt | A boiled sweet? I save the good ones.
+FLIRT 3 flirt | Hurt? Let me look. Slowly.
+FLIRT 4 flirt | Stay safe, %T. I mean it.
+@owner TORQUE
+FLIRT 3 flirt | Ride with me. I'll drive slow.
+FLIRT 3 flirt | You're the only bump I like.
+FLIRT 4 flirt | Name a road. I'll take you.
+@owner SLOE
+FLIRT 3 flirt | Catch me, and we'll see.
+FLIRT 3 flirt | You keep up. I like that.
+FLIRT 4 flirt | I'd stand still for you. Once.
+@owner LANTERN
+FLIRT 3 flirt | You're my favourite lamp, %T.
+FLIRT 3 flirt | I'd show you the stars.
+FLIRT 4 flirt | With you, the dark is fine.
+@owner BRIGAND
+FLIRT 3 flirt | I'd blow up a wall for you.
+FLIRT 3 flirt | Boom. That was my heart. Ha.
+FLIRT 4 flirt | Don't tell my sisters. Please.
+@owner SPUD
+FLIRT 3 flirt | Um. Hi. You're... nice. Wow.
+FLIRT 3 flirt | Can I drive you somewhere? Um.
+FLIRT 4 flirt | I wrote your name. Don't look.
+@owner JUNEBUG
+FLIRT 3 flirt | Race me. Winner picks dinner.
+FLIRT 3 flirt | I'd slow down for you. Maybe.
+FLIRT 4 flirt | You light up like a flare, %T.
+@owner CINDER
+FLIRT 3 flirt | You're hot. I mean the fire.
+FLIRT 3 flirt | Stay warm with me, %T.
+FLIRT 4 flirt | I'd light a candle for you.
+
+# ---- pair lines: ABOUT <BOT> for a pair that has something to say ----
+@owner REEF
+ABOUT_BOT target=TORQUE | Torque drives like me. Faster.
+ABOUT_BOT target=SPUD | Spud's my driving student. Learning.
+ABOUT_BOT target=KILN | Kiln's the anvil. I'm the anchor.
+ABOUT_BOT target=QUILL | Quill's my little sister. Near enough.
+@owner KILN
+ABOUT_BOT target=GANTRY | Gantry's old corps. Solid.
+ABOUT_BOT target=QUILL | Quill's young. I watch her back.
+ABOUT_BOT target=MOTHBALL | Mothball was there too. We don't say.
+@owner QUILL
+ABOUT_BOT target=PAPER | Paper writes everything down. Like me!
+ABOUT_BOT target=KILN | Kiln's gruff. Uh, he's kind.
+@owner FLINT
+ABOUT_BOT target=MOTHBALL | Mothball taught me patience.
+@owner MOTHBALL
+ABOUT_BOT target=FLINT | Flint's good. A little eager.
+ABOUT_BOT target=BRIGAND | Brigand says he saw the Chief. Hm.
+@owner BRIGAND
+ABOUT_BOT target=MOTHBALL | Mothball won't believe my stories.
+ABOUT_BOT target=GANTRY | Gantry's louder. Not better.
+@owner TORQUE
+ABOUT_BOT target=SPUD | Spud will learn. The wheel too.
+@owner SPUD
+ABOUT_BOT target=TORQUE | Torque's amazing! He fixed a crane!
+@owner SLOE
+ABOUT_BOT target=JUNEBUG | Junebug thinks she's faster. Ha.
+@owner JUNEBUG
+ABOUT_BOT target=SLOE | Sloe? I beat her last race.
+ABOUT_BOT target=LANTERN | Lantern loves my flares.
+@owner HASP
+ABOUT_BOT target=NAILS | Nails shoots straight. I breach.
+@owner GANTRY
+ABOUT_BOT target=HOLLER | Holler's loud. I like that.
+@owner BISCUIT
+ABOUT_BOT target=SPUD | Spud's my littlest sibling. Sort of.
+@owner SALVE
+ABOUT_BOT target=PAPER | Paper keeps my records. Bless her.
+@owner LANTERN
+ABOUT_BOT target=JUNEBUG | Junebug brings the flares. Bless her.

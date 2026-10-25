@@ -1,0 +1,78 @@
+# OUTPOST lines: the shared TALK-page topics in the QUIET voice (soft, sparse, watchful). Used by every bot of this voice that has no line of its own for the topic.
+# Format and rules: tools/assets/outpost_lines.py. Halo: DCE DEPARTURE, not OpenCE. Original text.
+@owner voice:QUIET
+
+GREETING 2 | Hello, %T. Sit, if you like.
+GREETING 2 | Ah. Good to see you.
+GREETING 4 | I hoped you'd come.
+GREETING 4 | %T. Stay a while.
+HOW_ARE_YOU | Well enough. And you?
+HOW_ARE_YOU | Quiet. As I like it.
+HOW_ARE_YOU | Fine. Thank you.
+HOW_ARE_YOU 3 | Better with company.
+YOU | You're %T. I'm learning.
+YOU | %T. Not much yet.
+YOU 1 | From %H. I'll remember.
+YOU 2 | Before this: %J. I see it.
+YOU 2 | From %S. It shows.
+YOU 2 fact=WHY_CHIEF | You served beside the Chief. Hm.
+YOU 2 fact=WHY_STORY | You heard the story too.
+YOU 3 fact=LOSS_REAL | You lost %L. I'm sorry.
+YOU 3 fact=SHARED_INTEREST | We like some of the same things.
+YOU 4 | You listen. Few do.
+PLATOON | Good people. Few words.
+PLATOON | We hold. That's enough.
+PLATOON 2 | They're kinder than they look.
+PLATOON 3 | I'd trust any of them.
+LAST_MISSION fact=LAST_WIN | We held %M. Quietly.
+LAST_MISSION fact=LAST_WIN | %M was ours.
+LAST_MISSION fact=LAST_LOSS | %M slipped. We go again.
+LAST_MISSION fact=LAST_LOSS | We lost %M. I'm sorry.
+LAST_MISSION fact=LAST_NONE | Nothing yet. Soon enough.
+LAST_MISSION fact=SIDE_FLOOD | The Flood. Keep your distance.
+LAST_MISSION fact=SIDE_COVENANT | Remnants. They plan. Be careful.
+LAST_MISSION fact=SIDE_FORERUNNER | The sentinels. They watch too.
+MAP_HISTORY | An old platform. Still ours.
+MAP_HISTORY | Debris. Wind. Not much else.
+MAP_HISTORY fact=ARENA0 | Landfall. Loud. Dusty.
+MAP_HISTORY fact=ARENA1 | The Salt Pan. Good sight lines.
+MAP_HISTORY fact=ARENA2 | Kestrel Yard. Old, cold steel.
+MAP_HISTORY fact=ARENA3 | Varga Ring. Pipes and echoes.
+MAP_HISTORY fact=ARENA4 | Low Cairn. A hard little town.
+MAP_HISTORY fact=ARENA5 | The Dead Light. Very dark.
+MAP_HISTORY fact=ARENA6 | Purgatory. I dislike it.
+MAP_HISTORY fact=ARENA7 | Terminus. The end of it.
+HELP | Ask me about myself. Or a place.
+HELP | I'll answer what I can.
+JOKE | I don't tell jokes. This was one.
+JOKE | A sniper walks into a bar. Silence.
+JOKE 2 | I once laughed. Don't spread it.
+MUSIC | Something slow. A single voice.
+MUSIC | I like the quiet between notes.
+MUSIC 2 | I hum when I think I'm alone.
+GOODBYE | Take care.
+GOODBYE | Until later.
+GOODBYE 2 | Be safe, %T.
+SMALL_TALK | Quiet today.
+SMALL_TALK | The wind's changed.
+SMALL_TALK 2 | I like the early hours.
+LIKE_X fact=SHARED_INTEREST | %I. Yes. I like it.
+LIKE_X fact=SHARED_INTEREST | Ah, %I. A good choice.
+LIKE_X not=SHARED_INTEREST | %I? Not really. Tell me.
+LIKE_X not=SHARED_INTEREST | I haven't tried it.
+ABOUT_BOT rel=NEUTRAL | %B? I know them little.
+ABOUT_BOT rel=NEUTRAL | %B is quiet too. Perhaps.
+ABOUT_BOT rel=FRIEND | %B is a friend. A good one.
+ABOUT_BOT rel=FRIEND | I trust %B.
+ABOUT_BOT rel=RIVAL | %B and I compete. Gently.
+ABOUT_BOT rel=RIVAL | %B pushes me. I'm better for it.
+ABOUT_BOT rel=MENTOR | I teach %B. They learn.
+ABOUT_BOT rel=MENTOR | %B listens. It's a pleasure.
+ABOUT_BOT rel=STUDENT | %B taught me. I'm grateful.
+ABOUT_BOT rel=STUDENT | Most of it, I learned from %B.
+ABOUT_BOT rel=KIN | %B is like family.
+ABOUT_BOT rel=KIN | %B and I are close. Nearly kin.
+ABOUT_BOT rel=ESTRANGED | %B and I have little to say.
+ABOUT_BOT rel=ESTRANGED | I'd rather not speak of %B.
+FLIRT | Oh. That's kind. But no.
+FLIRT | I'm not good at this, %T.

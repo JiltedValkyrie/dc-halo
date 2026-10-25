@@ -1,0 +1,78 @@
+# OUTPOST lines: the shared TALK-page topics in the WIRED voice (quick, jumpy, never still). Used by every bot of this voice that has no line of its own for the topic.
+# Format and rules: tools/assets/outpost_lines.py. Halo: DCE DEPARTURE, not OpenCE. Original text.
+@owner voice:WIRED
+
+GREETING 2 | Hey, %T! Walk with me!
+GREETING 2 | There you are! Come on!
+GREETING 4 | Finally! I was pacing!
+GREETING 4 | %T! Best part of my day!
+HOW_ARE_YOU | Fast! You?
+HOW_ARE_YOU | Fine! Bouncing! You?
+HOW_ARE_YOU | Great! Can't sit still!
+HOW_ARE_YOU 3 | Better with you here!
+YOU | You're %T! Got it!
+YOU | %T! New volunteer! Great!
+YOU 1 | From %H! Nice!
+YOU 2 | Before this: %J! Cool!
+YOU 2 | From %S! Makes sense!
+YOU 2 fact=WHY_CHIEF | You served beside the Chief?! Wow!
+YOU 2 fact=WHY_STORY | You heard the story too! Same!
+YOU 3 fact=LOSS_REAL | You lost %L. I'm sorry.
+YOU 3 fact=SHARED_INTEREST | We like the same stuff!
+YOU 4 | You keep up. That's rare.
+PLATOON | Good crew! Fast crew!
+PLATOON | We move! That's the job!
+PLATOON 2 | They're family. Loud family!
+PLATOON 3 | I'd run through fire for them.
+LAST_MISSION fact=LAST_WIN | We took %M! Fast!
+LAST_MISSION fact=LAST_WIN | %M! Done! Next!
+LAST_MISSION fact=LAST_LOSS | Lost %M. Again! Faster!
+LAST_MISSION fact=LAST_LOSS | %M got away. We'll catch it.
+LAST_MISSION fact=LAST_NONE | No mission yet! Let's GO!
+LAST_MISSION fact=SIDE_FLOOD | The Flood! Don't stop moving!
+LAST_MISSION fact=SIDE_COVENANT | Remnants! They aim well! Move!
+LAST_MISSION fact=SIDE_FORERUNNER | Sentinels! They're fast. Hm.
+MAP_HISTORY | Old platform! Lots of ground!
+MAP_HISTORY | Debris! Great for running!
+MAP_HISTORY fact=ARENA0 | Landfall! Good drop!
+MAP_HISTORY fact=ARENA1 | The Salt Pan! Run all day!
+MAP_HISTORY fact=ARENA2 | Kestrel Yard! Walls! Corners!
+MAP_HISTORY fact=ARENA3 | Varga Ring! Pipes! Jump!
+MAP_HISTORY fact=ARENA4 | Low Cairn! Rocks! Climb!
+MAP_HISTORY fact=ARENA5 | The Dead Light! Bring flares!
+MAP_HISTORY fact=ARENA6 | Purgatory! Don't stop there!
+MAP_HISTORY fact=ARENA7 | Terminus! The last sprint!
+HELP | Ask me anything! Quick!
+HELP | About me! A place! A friend!
+JOKE | Why'd the runner leave? Gone!
+JOKE | I tell jokes fast. Missed it?
+JOKE 2 | Race you to the punchline!
+MUSIC | Fast music! Always!
+MUSIC | Drums! Anything with drums!
+MUSIC 2 | I run to a beat. Always.
+GOODBYE | Gotta run! Bye!
+GOODBYE | Catch you later!
+GOODBYE 2 | Stay fast, %T!
+SMALL_TALK | Can't sit still, sorry!
+SMALL_TALK | Race you to the wall?
+SMALL_TALK 2 | I dream about running. Weird?
+LIKE_X fact=SHARED_INTEREST | %I?! Love it!
+LIKE_X fact=SHARED_INTEREST | Yes! %I! Talk to me!
+LIKE_X not=SHARED_INTEREST | %I? Eh! Maybe!
+LIKE_X not=SHARED_INTEREST | Not really! Try me!
+ABOUT_BOT rel=NEUTRAL | %B? Barely know them!
+ABOUT_BOT rel=NEUTRAL | %B's around! That's it!
+ABOUT_BOT rel=FRIEND | %B! Great friend!
+ABOUT_BOT rel=FRIEND | I'd run for %B any day!
+ABOUT_BOT rel=RIVAL | %B? My rival! I'll win!
+ABOUT_BOT rel=RIVAL | %B and I race! I win!
+ABOUT_BOT rel=MENTOR | I'm teaching %B! They're quick!
+ABOUT_BOT rel=MENTOR | %B listens! I'm proud!
+ABOUT_BOT rel=STUDENT | %B taught me! Everything!
+ABOUT_BOT rel=STUDENT | I owe %B a lot!
+ABOUT_BOT rel=KIN | %B's family! Total!
+ABOUT_BOT rel=KIN | %B's like a sibling to me!
+ABOUT_BOT rel=ESTRANGED | %B and I... don't talk.
+ABOUT_BOT rel=ESTRANGED | Let's skip %B!
+FLIRT | Ha! Careful, %T!
+FLIRT | Aw! You! Catch me first!

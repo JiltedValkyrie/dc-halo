@@ -1,0 +1,221 @@
+# OUTPOST lines: the topic lines of REEF, KILN, QUILL, FLINT, SALVE, TORQUE, SLOE (the TALK page). Each answers in its own voice, deeper with affinity (tier 0 STRANGER .. 4 BONDED).
+# Format and rules: tools/assets/outpost_lines.py. Halo: DCE DEPARTURE, not OpenCE. Original text; the people are in src/firefight_bots.h and src/outpost_codex.h.
+
+@owner REEF
+WHO_ARE_YOU | Reef. Hull rigger by trade.
+WHO_ARE_YOU | Sergeant Ouko. Call me Reef.
+WHO_ARE_YOU 2 | Tamsin, if you've earned it.
+BACKSTORY | Eleven years rigging hulls.
+BACKSTORY | Yard rat turned sergeant.
+BACKSTORY 1 | Kestrel Yard shut. I signed up.
+BACKSTORY 3 | Tern Landing. Tides, mud, gulls.
+BACKSTORY 4 | I still hear the yard bell.
+FAMILY | Engaged. Bram flies a tug.
+FAMILY | Bram's my fiance. Tug pilot.
+FAMILY 3 | Bram taught me to drive. Bless him.
+WHY_JOIN | The yard shut. The fleet paid.
+WHY_JOIN 2 | I wanted work that mattered.
+WHY_JOIN 4 | The Chief is who we practise for.
+FAV_WEAPON | An AR. I name them for ships.
+FAV_WEAPON | Mine's the Marigold. Reliable.
+DRIVING | I love driving. Give me wheels.
+DRIVING | Bram's lessons stuck. I adore it.
+FEARS | Not telling a stranger.
+FEARS 2 | Silence on the comm. I hate it.
+FEARS 2 | Dead air. That's what scares me.
+FEARS 4 | Losing the squad, and the quiet.
+INTERESTS | Boats, engines, old sea songs.
+INTERESTS | Anything with a hull or a wheel.
+SKILL | I hold a point. Anchor work.
+SKILL | I call the flank and stay put.
+ADVICE | Pick a spot. Let them come.
+ADVICE | Slow water wins. Don't rush.
+MAP_HISTORY fact=ARENA2 | Kestrel Yard. I rigged half of it.
+SMALL_TALK | Tea's the only fuel I trust.
+
+@owner KILN
+WHO_ARE_YOU | Kiln. Gunner.
+WHO_ARE_YOU | Dov Reznik. Master Sergeant.
+WHO_ARE_YOU 2 | Dov, if you must.
+BACKSTORY | Eighteen years in the corps.
+BACKSTORY | Gunnery. Then this program.
+BACKSTORY 2 | I was on the ring when it fell.
+BACKSTORY 4 | I still count the ones we lost.
+FAMILY | A daughter. Anja. Twelve.
+FAMILY | Divorced. I write every week.
+FAMILY 3 | Anja made me a clay charm.
+WHY_JOIN | I didn't want to retire.
+WHY_JOIN 2 | Young ones need an old hand.
+WHY_JOIN 4 | I owe the Chief. That's all.
+FAV_WEAPON | Shotgun. Close and honest.
+FAV_WEAPON | A turret, if you'll allow.
+DRIVING | If nobody else will.
+DRIVING | I'd rather ride the gun.
+FEARS | None of your business.
+FEARS 2 | Being the slow one.
+FEARS 2 | Cracks in my kit.
+FEARS 4 | Letting the young ones down.
+INTERESTS | Shotguns. Turrets. Cards.
+INTERESTS | Old war stories. I have plenty.
+SKILL | Short bursts. Hold the front.
+SKILL | I take an order and finish it.
+ADVICE | Count your rounds out loud.
+ADVICE | Pressure is the point.
+MAP_HISTORY fact=ARENA3 | Varga. I grew up on that ring.
+SMALL_TALK | Mint?
+
+@owner QUILL
+WHO_ARE_YOU | Quill! Uh, sorry. Scout.
+WHO_ARE_YOU | Sorrel Aldana. Quill, mostly.
+WHO_ARE_YOU 2 | Sorrel. Only my friends say it.
+BACKSTORY | Logistics clerk. Half a degree.
+BACKSTORY | The tests found me, uh, oddly.
+BACKSTORY 1 | I paid for Pilar's last year.
+BACKSTORY 3 | Low Cairn. Mines. Mud. Home.
+BACKSTORY 4 | I write it down so it happened.
+FAMILY | Pilar. My girlfriend. A med tech.
+FAMILY | We write letters. Paper ones.
+FAMILY 3 | Pilar says I whistle when I'm scared.
+WHY_JOIN | To pay for Pilar's last year.
+WHY_JOIN 2 | I wanted to be useful. Uh, sorry.
+WHY_JOIN 4 | The Chief is a hero. I said so.
+FAV_WEAPON | Something light. I keep close.
+FAV_WEAPON | An SMG. Sorry, boring answer.
+DRIVING | I don't drive. Sorry! No.
+DRIVING | Give me the gun seat. Please.
+FEARS | Uh, nothing. Heights. Sorry.
+FEARS 2 | Falling behind. Deep water.
+FEARS 2 | Being the one who slows us.
+FEARS 4 | That I'm not enough. Uh. Yes.
+INTERESTS | Books, stars, quiet, a tune.
+INTERESTS | I keep a logbook. Does that count?
+SKILL | I scout. I log. I stay close.
+SKILL | I hit what comes near. Sorry.
+ADVICE | Write it down. You'll remember.
+ADVICE | Stay close. Never start long fights.
+MAP_HISTORY fact=ARENA4 | Low Cairn. My town. Hello, mud.
+SMALL_TALK | Oh! Uh, lovely weather. I think.
+
+@owner FLINT
+WHO_ARE_YOU | Flint. Marksman.
+WHO_ARE_YOU | Ansel Brandt. Long eye.
+WHO_ARE_YOU 2 | Ansel. Few use it.
+BACKSTORY | Fourteen years a marksman.
+BACKSTORY | I held a relay. Alone.
+BACKSTORY 1 | Five months on the Salt Pan.
+BACKSTORY 3 | Ostra Bluff. Salt and wind.
+BACKSTORY 4 | I heard the ring fall on the relay.
+FAMILY | A brother. Teo. Salt works.
+FAMILY | We trade a postcard a month.
+FAMILY 3 | He thinks I'm a clerk. Let him.
+WHY_JOIN | Someone had to see what mattered.
+WHY_JOIN 2 | I wanted a place that mattered.
+FAV_WEAPON | The sniper rifle. Naturally.
+FAV_WEAPON | One shot, one word.
+DRIVING | No. Give me a high place.
+DRIVING | I don't drive. I watch.
+FEARS | Not for strangers.
+FEARS 2 | Being the last one watching.
+FEARS 2 | A target I can't name.
+FEARS 4 | That I'll stop noticing.
+INTERESTS | Stars, quiet, dogs. Pepper, mine.
+INTERESTS | Long shots, longer silences.
+SKILL | I name each target, then fire.
+SKILL | I take the farthest spot.
+ADVICE | Count your breaths. Then squeeze.
+ADVICE | Get high. See everything.
+MAP_HISTORY fact=ARENA1 | The Salt Pan. Quiet. Hot. Mine.
+SMALL_TALK | The wind's picking up.
+
+@owner SALVE
+WHO_ARE_YOU | Salve. Medic.
+WHO_ARE_YOU | Marit Okonkwo. Combat medic.
+WHO_ARE_YOU 2 | Marit. Sit down and breathe.
+BACKSTORY | A nurse's daughter. Corpsman at 19.
+BACKSTORY | Nine years of field medicine.
+BACKSTORY 1 | I found a clinic needing me.
+BACKSTORY 3 | Orrin Ford. River port. Humid.
+BACKSTORY 4 | I stitched people from the ring.
+FAMILY | My mother runs a clinic.
+FAMILY | We talk on the first of the month.
+FAMILY 3 | She says I never rest. She's right.
+WHY_JOIN | They needed medics who could fight.
+WHY_JOIN 2 | I couldn't leave people hurting.
+FAV_WEAPON | A pistol. Light. I need hands free.
+FAV_WEAPON | Something I can drop for a patient.
+DRIVING | Only if I have to. Gently.
+DRIVING | Like a bus. A careful bus.
+FEARS | Not today.
+FEARS 2 | The day my hands shake.
+FEARS 2 | Not reaching someone in time.
+FEARS 4 | That I'll stop feeling it.
+INTERESTS | Cooking, music, a good dog.
+INTERESTS | Boiled sweets for the frightened.
+SKILL | I reach the downed first.
+SKILL | I patch and I keep shooting.
+ADVICE | Breathe. Then move.
+ADVICE | Stay hydrated. Seriously.
+MAP_HISTORY fact=ARENA4 | Low Cairn. I worked nights there.
+SMALL_TALK | Have you eaten? Eat something.
+
+@owner TORQUE
+WHO_ARE_YOU | Torque. Driver.
+WHO_ARE_YOU | Calder Voss. Best hands on a wheel.
+WHO_ARE_YOU 2 | Calder. Call me anything but late.
+BACKSTORY | Hauler's son. Truck at eleven.
+BACKSTORY | Transport at nineteen. Never slowed.
+BACKSTORY 1 | Found me fixing a crane. For fun.
+BACKSTORY 3 | Dunmere Yards. Rails and rust.
+BACKSTORY 4 | I drove a column through fire once.
+FAMILY | Sister Ines. Freight pilot.
+FAMILY | She beats me at cards. By post.
+FAMILY 3 | Ines says I'll die behind a wheel.
+WHY_JOIN | The kit lets me carry more.
+WHY_JOIN 2 | I wanted to carry more than a crane.
+FAV_WEAPON | An AR. One hand on the wheel.
+FAV_WEAPON | Whatever fits in the cab.
+DRIVING | Best there is. It's only a bump.
+DRIVING | I talk to every engine I drive.
+FEARS | Ha. No.
+FEARS 2 | A vehicle I can't fix.
+FEARS 2 | Silence in the engine bay.
+FEARS 4 | That the wheel won't be enough.
+INTERESTS | Engines, music, cards, rail yards.
+INTERESTS | If it rolls, I love it.
+SKILL | I run the squad where it must be.
+SKILL | Hands on any wheel. Any road.
+ADVICE | Hold the wheel loose.
+ADVICE | Never brake in a skid. Trust me.
+MAP_HISTORY fact=ARENA2 | Kestrel Yard. Great motor pool.
+SMALL_TALK | You hear that engine? Gorgeous.
+
+@owner SLOE
+WHO_ARE_YOU | Sloe. Runner.
+WHO_ARE_YOU | Bethan Achterberg. Fast.
+WHO_ARE_YOU 2 | Bethan. Keep up.
+BACKSTORY | Peat village. Emptied in the war.
+BACKSTORY | I ran supplies between posts.
+BACKSTORY 1 | The trucks were gone. I wasn't.
+BACKSTORY 2 | My instructor was Palmer's year.
+BACKSTORY 4 | I write to the old schoolteacher.
+FAMILY | None close. The village emptied.
+FAMILY | A schoolteacher writes to me.
+FAMILY 3 | Strange to have no one to run to.
+WHY_JOIN | Standing still was killing me.
+WHY_JOIN 2 | I wanted to run toward something.
+FAV_WEAPON | Shotgun. Close, quick, done.
+FAV_WEAPON | Anything I can swing.
+DRIVING | If nobody else will. Fast.
+DRIVING | Window down. Always.
+FEARS | Briefing rooms.
+FEARS 2 | Waiting in the open.
+FEARS 2 | Sitting still. Honestly.
+FEARS 4 | That the running stops one day.
+INTERESTS | Running, music, board games.
+INTERESTS | I play games like I fight. Fast.
+SKILL | I flank and I'm back before they turn.
+SKILL | Fast hands, faster feet.
+ADVICE | Keep moving. Targets don't.
+ADVICE | Knot your laces twice.
+MAP_HISTORY fact=ARENA1 | The Salt Pan. I ran every inch.
+SMALL_TALK | Race you to the wall.

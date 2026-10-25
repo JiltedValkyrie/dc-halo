@@ -1,0 +1,78 @@
+# OUTPOST lines: the shared TALK-page topics in the CHEERY voice (bright, jokey, fond of snacks and wheels). Used by every bot of this voice that has no line of its own for the topic.
+# Format and rules: tools/assets/outpost_lines.py. Halo: DCE DEPARTURE, not OpenCE. Original text.
+@owner voice:CHEERY
+
+GREETING 2 | Hey, %T! Pull up a chair!
+GREETING 2 | There you are! Kettle's on.
+GREETING 4 | My favourite person! Sit!
+GREETING 4 | %T! I saved you a seat.
+HOW_ARE_YOU | Great! Brilliant! You?
+HOW_ARE_YOU | Can't complain. Tried. No luck.
+HOW_ARE_YOU | Fantastic! Slightly sticky.
+HOW_ARE_YOU 3 | Better with you around!
+YOU | You're %T! Welcome aboard!
+YOU | %T! I'll remember that.
+YOU 1 | From %H! Lovely!
+YOU 2 | Before: %J! Good for you!
+YOU 2 | From %S! Makes sense!
+YOU 2 fact=WHY_CHIEF | You served with the Chief?! Wow!
+YOU 2 fact=WHY_STORY | You heard the story too! Same!
+YOU 3 fact=LOSS_REAL | You lost %L. I'm sorry.
+YOU 3 fact=SHARED_INTEREST | We like the same things! Brilliant!
+YOU 4 | You're my favourite recruit.
+PLATOON | The best bunch in the debris!
+PLATOON | Lovely folks. Mad, but lovely.
+PLATOON 2 | They feel like family now.
+PLATOON 3 | I'd walk into fire for them.
+LAST_MISSION fact=LAST_WIN | We held %M! Drinks on me!
+LAST_MISSION fact=LAST_WIN | %M! Look at us!
+LAST_MISSION fact=LAST_LOSS | We lost %M. Next time, pal.
+LAST_MISSION fact=LAST_LOSS | %M got away. We'll fix it.
+LAST_MISSION fact=LAST_NONE | No mission yet! Exciting!
+LAST_MISSION fact=SIDE_FLOOD | The Flood. Yuck. Not hugging.
+LAST_MISSION fact=SIDE_COVENANT | Remnants! Rude, but beatable!
+LAST_MISSION fact=SIDE_FORERUNNER | Sentinels! They float! Cute. Deadly.
+MAP_HISTORY | An old platform. Lovely bones!
+MAP_HISTORY | Debris! Spooky, but fun!
+MAP_HISTORY fact=ARENA0 | Landfall! Wide open!
+MAP_HISTORY fact=ARENA1 | The Salt Pan! Gorgeous. Sunburn.
+MAP_HISTORY fact=ARENA2 | Kestrel Yard! Great old ships!
+MAP_HISTORY fact=ARENA3 | Varga Ring! Echoes! Pipes!
+MAP_HISTORY fact=ARENA4 | Low Cairn! Dusty. Friendly.
+MAP_HISTORY fact=ARENA5 | The Dead Light! Bring a torch!
+MAP_HISTORY fact=ARENA6 | Purgatory! Nobody's favourite!
+MAP_HISTORY fact=ARENA7 | Terminus! The big one!
+HELP | Ask me anything! About me, or them!
+HELP | Ask about a place! Or a friend!
+JOKE | Why did the Spartan cross the road?
+JOKE | Why is a pistol modest? It's small!
+JOKE 2 | I'd tell a better joke. I forgot.
+MUSIC | Anything cheerful! And loud!
+MUSIC | I sing in the engine bay.
+MUSIC 2 | I know a song for every road.
+GOODBYE | See you soon! Take care!
+GOODBYE | Bye for now!
+GOODBYE 2 | Stay safe, %T! Bring snacks!
+SMALL_TALK | Lovely day! Is it day?
+SMALL_TALK | Fancy a biscuit?
+SMALL_TALK 2 | Tea fixes everything. Mostly.
+LIKE_X fact=SHARED_INTEREST | %I?! I love it!
+LIKE_X fact=SHARED_INTEREST | Ooh, %I! Tell me more!
+LIKE_X not=SHARED_INTEREST | %I? Haven't! Teach me!
+LIKE_X not=SHARED_INTEREST | Not really. Is it fun?
+ABOUT_BOT rel=NEUTRAL | %B? Nice! Don't know them.
+ABOUT_BOT rel=NEUTRAL | %B's on the roster! That's all.
+ABOUT_BOT rel=FRIEND | %B! Best mate! Honestly!
+ABOUT_BOT rel=FRIEND | I'd share my biscuit with %B.
+ABOUT_BOT rel=RIVAL | %B? Friendly rival! Probably.
+ABOUT_BOT rel=RIVAL | %B and I race. I win. Sometimes.
+ABOUT_BOT rel=MENTOR | I'm teaching %B! They're quick!
+ABOUT_BOT rel=MENTOR | %B listens! It's lovely!
+ABOUT_BOT rel=STUDENT | %B taught me everything!
+ABOUT_BOT rel=STUDENT | Without %B I'd be lost!
+ABOUT_BOT rel=KIN | %B's family! Total family!
+ABOUT_BOT rel=KIN | %B's my little sibling. Sort of!
+ABOUT_BOT rel=ESTRANGED | %B and I... aren't talking.
+ABOUT_BOT rel=ESTRANGED | Let's not talk about %B.
+FLIRT | Aw! You! Behave!
+FLIRT | Ha! I'm blushing. Stop it!

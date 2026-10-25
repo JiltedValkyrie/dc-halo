@@ -1,0 +1,189 @@
+# OUTPOST lines: the topic lines of SPUD, MOTHBALL, NAILS, PAPER, JUNEBUG, CINDER (the TALK page). Each answers in its own voice, deeper with affinity (tier 0 STRANGER .. 4 BONDED).
+# Format and rules: tools/assets/outpost_lines.py. Halo: DCE DEPARTURE, not OpenCE. Original text; the people are in src/outpost_codex.h.
+
+@owner SPUD
+WHO_ARE_YOU | Spud! Driver! New guy!
+WHO_ARE_YOU | Wendell Pruitt. Hi!
+WHO_ARE_YOU 2 | Wendell! You can say it too.
+BACKSTORY | Orchard farm. Tuck Hollow.
+BACKSTORY | I drove a tractor through a fight!
+BACKSTORY 1 | First real fight. I'm shaking.
+BACKSTORY 3 | I never left the orchard before.
+BACKSTORY 4 | I write home on every page.
+FAMILY | Mum, dad, two big brothers.
+FAMILY | And Crumb! Our dog!
+FAMILY 3 | My brothers think I won't last.
+WHY_JOIN | They opened the door to anyone!
+WHY_JOIN 2 | I wanted to be useful. Really.
+FAV_WEAPON | The AR! It's so loud!
+FAV_WEAPON | Whatever you hand me. Please.
+DRIVING | I love it! I'm not good yet!
+DRIVING | Can I drive? Please can I?
+FEARS | Messing up. Is that okay to say?
+FEARS 2 | My brothers thinking I didn't try.
+FEARS 2 | Dropping something important.
+FEARS 4 | Not being enough for you.
+INTERESTS | Vehicles, dogs, music, the sea?
+INTERESTS | I've never seen the sea! Soon!
+SKILL | I drive! Badly! With joy!
+SKILL | I volunteer for every job!
+ADVICE | Ask questions! I do. A lot.
+ADVICE | Say sorry to the enemy. Kidding!
+MAP_HISTORY fact=ARENA0 | Landfall! That tractor saved me!
+SMALL_TALK | Can I go next? Whatever it is?
+
+@owner MOTHBALL
+WHO_ARE_YOU | Mothball. Marksman.
+WHO_ARE_YOU | Aldous Fennimore. Retired, twice.
+WHO_ARE_YOU 2 | Aldous. Sit. Rest your feet.
+BACKSTORY | Thirty-four years a marine.
+BACKSTORY | Retired once. Recalled twice.
+BACKSTORY 1 | I rested on a wall. With a rifle.
+BACKSTORY 2 | I got off the ring. Not much more.
+BACKSTORY 4 | I think of the ring most nights.
+FAMILY | A widow, once. A granddaughter.
+FAMILY | She writes to me. I read it twice.
+FAMILY 3 | Hester's photograph is in my pocket.
+WHY_JOIN | They asked. I could not say no.
+WHY_JOIN 2 | I'm old. I can still be useful.
+FAV_WEAPON | A rifle. A good, plain one.
+FAV_WEAPON | One I don't have to think about.
+DRIVING | No. I'm slow and careful.
+DRIVING | I have opinions on road speed.
+FEARS | Rushing. Being rushed.
+FEARS 2 | Being too old to be useful.
+FEARS 2 | A shot that I can't take back.
+FEARS 4 | Forgetting their faces.
+INTERESTS | Quiet, books, old war stories.
+INTERESTS | A long shot and a longer rest.
+SKILL | Slow is smooth. Smooth is fast.
+SKILL | I find the quietest spot.
+ADVICE | Slow is smooth. Smooth is fast.
+ADVICE | Fold your gear. It saves time.
+MAP_HISTORY fact=ARENA1 | The Salt Pan. A good wall there.
+SMALL_TALK | Mind your hat in this wind.
+
+@owner NAILS
+WHO_ARE_YOU | Nails.
+WHO_ARE_YOU | Torben Aiello. Sergeant.
+WHO_ARE_YOU 2 | Torben. Don't make a thing of it.
+BACKSTORY | Eleven years dropping in.
+BACKSTORY | Mining depot kid. Black Quarry.
+BACKSTORY 1 | I held a breach alone. By accident.
+BACKSTORY 3 | I was there at the ring's last hour.
+BACKSTORY 4 | A quiet landing is what scares me.
+FAMILY | A brother, lost. A sister, Karin.
+FAMILY | Karin writes monthly.
+FAMILY 3 | Mads would have liked you.
+WHY_JOIN | They send me where it's hard.
+WHY_JOIN 2 | I don't know how to stop.
+FAV_WEAPON | Shotgun. Straight at them.
+FAV_WEAPON | Close and plain.
+DRIVING | If nobody else will.
+DRIVING | Like a drop pod. With wheels.
+FEARS | No.
+FEARS 2 | Falling back. I won't.
+FEARS 2 | A landing with no fight in it.
+FEARS 4 | That I'll be the one who stays.
+INTERESTS | Shotguns. Running. Old stories.
+INTERESTS | I keep nails in my pocket.
+SKILL | I walk at them. I take the hit.
+SKILL | I don't fall back till told twice.
+ADVICE | Don't retreat. Hold your ground.
+ADVICE | Hard as nails. Remember it.
+MAP_HISTORY fact=ARENA3 | Varga Ring. I held that breach.
+SMALL_TALK | Quiet landing today. Strange.
+
+@owner PAPER
+WHO_ARE_YOU | Paper. Medic.
+WHO_ARE_YOU | Rosalind Teague-Ng. I note things.
+WHO_ARE_YOU 2 | Rosalind. Write it down.
+BACKSTORY | A records clerk at a hospital.
+BACKSTORY | A corpsman since the war.
+BACKSTORY 1 | I filed the infirmary's records.
+BACKSTORY 3 | Quillon Park. A university town.
+BACKSTORY 4 | I have three notebooks. All full.
+FAMILY | A husband who teaches. Two boys.
+FAMILY | They send drawings of the war.
+FAMILY 3 | I answer them in print. Neatly.
+WHY_JOIN | Someone should keep the record.
+WHY_JOIN 2 | The best medicine is a record.
+FAV_WEAPON | A pistol. Small, tidy, quiet.
+FAV_WEAPON | Whatever leaves a hand free.
+DRIVING | If nobody else will. Clipboard up.
+DRIVING | Carefully. A clipboard on the dash.
+FEARS | I'd rather not say.
+FEARS 2 | Being the last to know.
+FEARS 2 | An entry I can't finish.
+FEARS 4 | Writing your name in the wrong book.
+INTERESTS | Books, quiet, cooking, board games.
+INTERESTS | Lists. Lists of lists.
+SKILL | I number each wound. In order.
+SKILL | I revive the squad by turn.
+ADVICE | Write it down. It happened.
+ADVICE | A hot drink. A steady hand.
+PLATOON 3 | Rumour: the Office holds the maker.
+MAP_HISTORY fact=ARENA4 | Low Cairn. I filed its last boxes.
+SMALL_TALK | Mind if I note that?
+
+@owner JUNEBUG
+WHO_ARE_YOU | Junebug! Runner!
+WHO_ARE_YOU | Odalys Quintero-Reid. Fast.
+WHO_ARE_YOU 2 | Odalys! Try to keep up.
+BACKSTORY | A launch town sprinter.
+BACKSTORY | Skylark Mesa. Dust and ramps.
+BACKSTORY 1 | I ran flares across a dark field.
+BACKSTORY 3 | I heard the ring survivors on radio.
+BACKSTORY 4 | I enlisted the same week.
+FAMILY | My grandfather. He built the ramp.
+FAMILY | I send him pressed flowers.
+FAMILY 3 | He says I run from stillness.
+WHY_JOIN | The ring's survivors on the radio.
+WHY_JOIN 2 | I wanted to run to the glow.
+FAV_WEAPON | An SMG! And a flare gun!
+FAV_WEAPON | Light, fast, loud enough.
+DRIVING | If it's fast, I'm in.
+DRIVING | Flare gun on the dash. Perfect.
+FEARS | Not afraid of anything I outrun.
+FEARS 2 | Being caught in a corner.
+FEARS 2 | A fight I can't run from.
+FEARS 4 | Stopping. Just stopping.
+INTERESTS | Running, stars, music, wheels!
+INTERESTS | Anything that glows. Or goes.
+SKILL | I streak, I flare, I'm gone.
+SKILL | I'm moved before it lands.
+ADVICE | Move first. Think second.
+ADVICE | Keep a flare in your pocket.
+MAP_HISTORY fact=ARENA5 | The Dead Light! My flares!
+SMALL_TALK | Is it a race? Say it's a race.
+
+@owner CINDER
+WHO_ARE_YOU | Cinder. Demolitions.
+WHO_ARE_YOU | Marisol Tanaka-Wren. Hello.
+WHO_ARE_YOU 2 | Marisol. Careful with that name.
+BACKSTORY | A smelter hand's daughter.
+BACKSTORY | Dropped in at nineteen.
+BACKSTORY 1 | I lit a supply stack. For fun.
+BACKSTORY 3 | Ember Flats. Smelters and soot.
+BACKSTORY 4 | The ring stories made me want in.
+FAMILY | A little brother. Ko. Smelter.
+FAMILY | We argue about my hair.
+FAMILY 3 | Ko calls me when I'm quiet.
+WHY_JOIN | I heard the ring stories.
+WHY_JOIN 2 | I wanted to be in one.
+FAV_WEAPON | Rockets. I sing to them.
+FAV_WEAPON | The launcher. Obviously.
+DRIVING | Like a pod drop. With wheels.
+DRIVING | If nobody else will. Hold on.
+FEARS | Ha. What's fear?
+FEARS 2 | Being sent home.
+FEARS 2 | Cold hands. Cold aim.
+FEARS 4 | Burning out. Not blowing up.
+INTERESTS | Rockets, music, cooking, games.
+INTERESTS | I roast things over wreckage.
+SKILL | I call the shot. I count it out.
+SKILL | I grin first. Then I fire.
+ADVICE | Stay warm. Cold hands miss.
+ADVICE | Count out loud. Trust the count.
+MAP_HISTORY fact=ARENA5 | The Dead Light. Pretty fires there.
+SMALL_TALK | Something will burn. It always does.
