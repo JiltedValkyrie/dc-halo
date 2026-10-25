@@ -38,6 +38,8 @@ class H2Entry(unittest.TestCase):
                 bg.main(["--only", cls.label, "--out", tmp, "--assets", str(Path(tmp) / "no_assets")])
                 cls.pak = (Path(tmp) / "disc1" / "gallery.pak").read_bytes()
                 cls.disc2 = (Path(tmp) / "disc2" / "gallery.pak").read_bytes()
+                cls.proxies = (Path(tmp) / "disc1" / "gallery_shadow_proxy.pak").read_bytes()
+                cls.proxies2 = (Path(tmp) / "disc2" / "gallery_shadow_proxy.pak").read_bytes()
         finally:
             bg.catalog = real
 
@@ -69,6 +71,24 @@ class H2Entry(unittest.TestCase):
             self.assertIn(b[0], plain)   # the same local id as a base map of the entry
             self.assertNotEqual(plain[b[0]][6], cbm.FMT_BUMP)
         self.assertEqual(sorted(b[5] for b in bumps), [self.hc.SMG_BUMP_SIDE, self.hc.BUMP_SIDE])
+
+    def test_custom_shadow_shell_is_packed_on_h2_bones_under_catalog_id(self):
+        import shadow_proxy as sp
+        self.assertEqual(self.proxies, self.proxies2)
+        rows = sp.read_pak(self.proxies)
+        self.assertEqual([tag for tag, _ in rows], [self.index])   # hidden LODs never shadow
+        row = rows[0][1]
+        nv, nt = sp.ROW_HEADER.unpack_from(row)
+        points, bones, triangles = sp.load_proxy()
+        self.assertEqual((nv, nt), (len(points), len(triangles)))
+        self.assertEqual(len(row), sp.ROW_HEADER.size + nv * sp.ROW_VERTEX.size + nt * sp.ROW_TRIANGLE.size)
+        h2_names = self.hc.load_poses()["nodes"]
+        actual = []
+        for i in range(nv):
+            *_, node = sp.ROW_VERTEX.unpack_from(row, sp.ROW_HEADER.size + i * sp.ROW_VERTEX.size)
+            self.assertLess(node, len(h2_names))
+            actual.append("bip01 " + h2_names[node].replace("_", " "))
+        self.assertCountEqual(actual, bones)   # encoded rows group vertices by target bone
 
     def test_own_rig_and_pose_graph(self):
         bg = self.bg

@@ -5,6 +5,7 @@ from pathlib import Path
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("build_a10", ROOT / "tools/assets/build_a10.py")
@@ -23,6 +24,13 @@ def pack(path, magic, entries):
 
 
 class CampaignStagingTests(unittest.TestCase):
+    def test_a10_converter_receives_literal_map_option(self):
+        with patch.object(builder.subprocess, "run") as run:
+            builder.run("vehicle-audio")
+        command = run.call_args.args[0]
+        self.assertEqual(command[1], str(ROOT / "tools/assets/vehicle_audio.py"))
+        self.assertEqual(command[2:], ["--map", "a10"])
+
     def test_v2_streamed_audio_index_stages(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -30,7 +30,8 @@ gallery.pak: 'DCGP' | version u32 (1) | count u32 | 32 bytes padding | count x r
   texture row data index (TEX, last u8 but one): 0 the picture, 0xB0 the hero 512 twin, 0xC0-0xEF the tinted colour copies, 0xF0 the sheen mask,
        0xF4 the BUMP texels of a ROW_BUMP entry's base map (FMT_BUMP, PVR S/R angles, twiddled, no mips: BUMP_DATA_INDEX; the H2 Chief's and his SMG's).
 Output: <out>/disc1/gallery.pak and <out>/disc2/gallery.pak (the same file: the whole gallery on both discs) and <out>/gallery.json (the per-entry report:
-geometry, each map, encoding, bytes). Default out: assets_build/gallery. Staged by build_a10.py (DISC_GALLERY=assets_build/gallery/disc1|disc2)."""
+geometry, each map, encoding, bytes). gallery_shadow_proxy.pak beside each gallery.pak holds approved shadow rows keyed by catalog index.
+Default out: assets_build/gallery. Both paks are staged by build_a10.py (DISC_GALLERY=assets_build/gallery/disc1|disc2)."""
 import json
 import re
 import struct
@@ -44,6 +45,7 @@ import convert_models as cm  # noqa: E402
 import convert_bitmaps as cbm  # noqa: E402
 import env_reflect as er  # noqa: E402
 import ring_sheen as rs  # noqa: E402
+import shadow_proxy as sproxy  # noqa: E402
 
 ROOT = ht.ROOT
 LOCAL_BASE = 0x00800000          # entry-local tag ids: above every map's ids, below 2^24 (the env record keeps a mask tag in 24 bits)
@@ -395,6 +397,14 @@ def h2_items(entry):
     return [(dict(first[0], index=entry["index"], label=entry["label"]),) + tuple(first[1:])] + items[1:]
 
 
+def item_shadow_proxy(stats, assets, mapname, model_tag):
+    """An item's own proxy (H2), else its map's approved shell on the same skeleton."""
+    if "shadow_proxy" in stats:
+        return stats["shadow_proxy"]
+    path = assets / mapname / sproxy.PAK_NAME
+    return dict(sproxy.read_pak(path.read_bytes())).get(model_tag) if path.is_file() else None
+
+
 # ---------------------------------------------------------------- the budget
 def estimate(items, chosen, assets):
     """Bytes of the pak the items would make with the chosen maps: models, maps, rigs, each distinct graph once."""
@@ -489,6 +499,7 @@ def main(argv):
     picked = [e for e in picked if e["tag"] not in H2_SOURCES]
     picked.sort(key=lambda e: 0 if e["label"] in PACKAGES else next((i for i in range(len(MAPS)) if e["maps"] >> i & 1), 0))   # map by map: one tag cache in memory
     body, rows, report = bytearray(), [], []
+    proxy_rows = []   # catalog indices: entry-local model ids repeat between gallery rows
     graph_pool = {}   # sha1 of a graph blob -> its offset in body: entries that share a graph (the marines, the elites) store it once
     import hashlib
     import subprocess
@@ -522,6 +533,9 @@ def main(argv):
     if used + h2_used > TOTAL_CAP_MB:
         raise SystemExit(f"gallery.pak would be {used + h2_used:.2f} MB, over the {TOTAL_CAP_MB} MB cap")
     for entry, mapname, model_tag, blob, stats, maps, _upgrades in items:
+        proxy = None if entry.get("hidden") else item_shadow_proxy(stats, assets, mapname, model_tag)
+        if proxy:
+            proxy_rows.append((entry["index"], proxy))
         ids = Ids(LOCAL_BASE)
         ids.model = ids(model_tag | 0x08000000) & 0xFFFFFF
         local_blob = renumber(blob, ids)
@@ -597,7 +611,8 @@ def main(argv):
                          var_off=var_off, var_count=len(variants)))
         report.append(dict(label=entry["label"], map=mapname, triangles=stats.get("triangles"), vertices=stats.get("vertices"), model_bytes=len(local_blob),
                            maps=details, map_bytes=sum(d["bytes"] for d in details), animations=len(arows) > 0, anim_bytes=sum(len(b) for _, b in arows),
-                           variants=[n for n, _ in variants]))
+                           variants=[n for n, _ in variants], shadow_proxy_bytes=len(proxy) if proxy else 0,
+                           shadow_proxy_report=stats.get("shadow_proxy_report")))
         print(f"  {entry['label']:<20} {mapname}: {stats.get('triangles')} tris, model {len(local_blob) // 1024} KB, {len(details)} maps "
               f"{sum(d['bytes'] for d in details) // 1024} KB ({sum(1 for d in details if not d['vq'])} raw 16 bit), anims {sum(len(b) for _, b in arows) // 1024} KB")
     hdr_size = (64 + ROW.size * len(rows) + 31) & ~31
@@ -617,6 +632,7 @@ def main(argv):
     for disc in ("disc1", "disc2"):   # the whole gallery on both discs (user ruling 2026-10-22): the same file, staged by DISC_GALLERY
         (out / disc).mkdir(parents=True, exist_ok=True)
         (out / disc / "gallery.pak").write_bytes(pak)
+        (out / disc / "gallery_shadow_proxy.pak").write_bytes(sproxy.write_pak(proxy_rows))
     (out / "gallery.json").write_text(json.dumps(report, indent=1))
     print(f"gallery.pak: {len(rows)} entries, {len(pak) / 1048576:.2f} MB on each disc -> {out}/disc1, {out}/disc2")
 
