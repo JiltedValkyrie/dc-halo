@@ -245,7 +245,7 @@ At 10 Hz that is 1.6 KB/s, inside 3 KB/s. MAYHEM's 16 enemies: +28 B, which is 1
   - **Client:** OFFLINE → LINK → JOINING (send HELLO {version, build hash, name, colour} every 500 ms for 10 s) → LOBBY (host's WELCOME {slot, seed, arena, players, rules}) → READY → IN GAME → END.
   - **Version check:** build hash equal or refuse ("different build").
 - **Drop-in / drop-out:**
-  - Drop-out: timeout 5 s without packets. The slot's Spartan becomes a bot (REEF / KILN / QUILL) with the existing `firefight_allies` code.
+  - Drop-out: timeout 5 s without packets. The slot's Spartan is removed (no bot takes over; decided 2026-10-25). The match goes on with the players who are left.
   - Drop-in mid-match: the joiner takes a bot's slot at the next wave break. The host sends the full state: seed, wave, all live entities (one full snapshot, over 2-3 packets), then normal. v1 may allow joining only in the lobby.
 - **Pause:** none (the overlay). The host's QUIT ends it for all.
 
@@ -286,6 +286,6 @@ Total about 15-18 days to full 4-player co-op; about 8-10 days to milestone 1 (N
 1. **Four players over a modem host:** accept slower enemy updates (2-4 a second per enemy, smoothed), or require a BBA host for 3-4 players? **Default:** allow it, with the rotation, and show "BBA HOST RECOMMENDED" on the lobby when a modem host has more than 1 client.
 2. **Hit feel:** host decides with no rewind in v1 (lead your shots, as Halo PC), rewind later? **Default:** no rewind in v1, hitscan rewind in N6.
 3. **Drop-in mid-match:** lobby only in v1, or join at the next wave break? **Default:** lobby only in v1; wave-break join in N5.
-4. **A dropped player:** their Spartan becomes a bot (REEF / KILN / QUILL), or disappears? **Default:** becomes a bot.
+4. **A dropped player:** DECIDED: they just drop, no bot takes the slot.
 5. **Port:** fixed 4730, editable on the NETWORK page? **Default:** fixed 4730 shown on the host page, editable on both.
 6. **Emulator target for testing:** Flycast (modem + BBA + DCNet), not Demul? **Default:** Flycast.
