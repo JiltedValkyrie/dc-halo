@@ -148,6 +148,7 @@ static inline void ffa_frame(gameplay_t *g, ffa_t *a, float dt, float clock, int
             act->dcrouch &= (uint8_t)~(GP_DCROUCH_HELD | GP_DCROUCH_DOWN);
             continue;
         }
+        if (b->boarding) { b->crouched = 0; continue; }   /* walking to a seat: level.c sets its goal after this frame (9c, playtest 2 item 17), no plan of ours may touch it */
         ffa_bot_view_t view;
         memcpy(view.pos, b->pos, sizeof(view.pos));
         view.health_fraction = (b->health + b->shield) / 200.0f;
