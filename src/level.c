@@ -5059,6 +5059,39 @@ static uint32_t named_tag(const char cls[4], const char *name) {
 
 static uint32_t player_body_bipd = UINT32_MAX;   /* the cyborg's bipd tag: its DCDA thresholds row (flags, reorient) */
 
+/* TP2b (FIREFIGHT only; Halo: DCE DEPARTURE): the Chief's clips the campaign's lean graph leaves out (tools/assets/convert_anims.py firefight_body_extra: his melee per weapon label, OpenCE weapon type slot 8, and the
+ * stand turns, class slots 2 / 3) come from the host folder's ffbody.bin ('DCFB' | antr u32 | DCN2) and are appended to his graph in memory for the run (anim_set_append: the base clips keep their indices). No file, another
+ * graph, a mismatch: nothing changes (the body keeps its pose for those, as before). The campaign never reads the file. */
+static void ff_body_merge(uint32_t gtag) {
+    graph_t *g = load_graph(gtag);
+    uint32_t bsize, boff;
+    if (!g || !anim_entry(GRAPH_KEY | gtag, &bsize, &boff)) return;
+    FILE *f = fopen(map_file("ffbody.bin"), "rb");
+    if (!f) return;
+    fseek(f, 0, SEEK_END);
+    const long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t *x = size >= 72 && size <= 512 * 1024 ? malloc((size_t)size) : NULL;
+    const int ok = x && fread(x, 1, (size_t)size, f) == (size_t)size;
+    fclose(f);
+    uint32_t antr = 0;
+    if (ok) memcpy(&antr, x + 4, 4);
+    anim_set_t e;
+    if (!ok || memcmp(x, "DCFB", 4) || antr != gtag || anim_set_init(&e, x + 8, (size_t)size - 8) || anim_find(&g->set, (const char *)e.table) >= 0) { free(x); return; }   /* the first extra clip already there: merged */
+    const size_t total = anim_set_append_size(g->blob, bsize, x + 8, (size_t)size - 8);
+    uint8_t *nb = total ? memalign(32, (total + 31) & ~(size_t)31) : NULL;
+    if (!nb || anim_set_append(g->blob, bsize, x + 8, (size_t)size - 8, nb, total) || anim_set_init(&g->set, nb, total)) {
+        if (nb) { free(nb); anim_set_init(&g->set, g->blob, bsize); }
+        printf("FIREFIGHT body: ffbody.bin does not fit graph %lu, not merged\n", (unsigned long)gtag);
+        free(x);
+        return;
+    }
+    printf("FIREFIGHT body: %u extra clips (%lu KB) appended to graph %lu\n", (unsigned)e.anim_count, (unsigned long)(((size_t)size + 1023) / 1024), (unsigned long)gtag);
+    free(g->blob);
+    g->blob = nb;
+    free(x);
+}
+
 static void player_body_load(FILE *pakf, const uint32_t *table, uint32_t mcount) {
     player_body = -1;
     player_body_bipd = UINT32_MAX;
@@ -5100,6 +5133,7 @@ static void player_body_load(FILE *pakf, const uint32_t *table, uint32_t mcount)
     m->tag = mtag;
     m->hero = 1; m->chief = 1; m->character = 1;   /* HERO_MODELS: it keeps its near version under LOD pressure */
     m->card_tried = m->motion_tried = 1;   /* never an impostor atlas: the VRAM is the 7.5 KB texture only */
+    if (firefight_mode) ff_body_merge(gtag);   /* TP2b: FIREFIGHT's extra clips of the Chief (melee, turns) before his clip columns are read */
     load_anims_graph(m, mtag, gtag);
     if (!m->graph || !m->rig || !m->graph->has_damage || m->graph->tag != gtag) {
         free_model(m);

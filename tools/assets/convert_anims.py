@@ -856,6 +856,29 @@ def body_keep(antr, anims, fields, clip_key_rows, index, melee, seat_labels, loc
     return keep
 
 
+# TP2b (FIREFIGHT's third person Chief; Halo: DCE DEPARTURE): the clips of the player's graph the lean body graph leaves out and FIREFIGHT plays, in their own file assets_build/<map>/ffbody.bin
+# ('DCFB' | antr u32 | a DCN2 of the same node tree holding only them; src/level.c ff_body_merge appends it to the graph for a FIREFIGHT run, src/anim.c anim_set_append). The campaign never reads it, so its
+# headroom is untouched (the lead's ruling 2026-10-25). Maps: FIREFIGHT's hosts (src/level.c ff_hosts; ffmaw copies d40's folder).
+FIREFIGHT_BODY_MAPS = frozenset({"d40", "b30"})
+FFBODY_FILE = "ffbody.bin"
+FFBODY_MELEE_CLASSES = ("rifle", "pistol", "missile", "support")   # the stand seat weapon classes: "stand <class> <label> melee" (weapon type slot 8, OpenCE bipeds.c:4373)
+FFBODY_TURN_CLASSES = ("rifle", "pistol", "missile")               # "stand <class> turn-left / turn-right" (class slots 2 / 3)
+
+
+def firefight_body_extra(anims, keep, labels):
+    """antr indices of the FIREFIGHT clips the lean graph (keep) lacks: the melee of each weapon label the map carries and the stand turns; usable clips only, in antr order."""
+    want = []
+    for i, a in enumerate(anims):
+        if a.data is None or a.frames <= 0 or (keep is not None and i in keep):
+            continue
+        words = a.name.split("%")[0].split(" ")
+        melee = len(words) == 4 and words[0] == "stand" and words[1] in FFBODY_MELEE_CLASSES and words[2] in labels and words[3] == "melee"
+        turn = len(words) == 3 and words[0] == "stand" and words[1] in FFBODY_TURN_CLASSES and words[2] in ("turn-left", "turn-right")
+        if melee or turn:
+            want.append(i)
+    return want
+
+
 def actor_palette_bipeds(scn):
     """The bipd tags the scenario ACTOR palette spawns (OpenCE actors/actor_definitions.c: actv `unit` -> the bipd the actor is created
     as, units/units.c unit_new reads its model + animation graph; actor_create_for_unit.  The encounter squads name palette entries, so a
@@ -1110,6 +1133,24 @@ def main(argv):
                                                  "seat_clip_bytes": sum(sizes[c] for c in used), "seat_clips": len(used)}
         print(f"  riders {by_index[at].path:47} {len(seats):2} vehicle seats, {len(used):3} clips = {sum(sizes[c] for c in used) / 1024:6.1f} KB of the "
               f"{len(graph_blobs[at]) / 1024:.0f} KB graph (already resident), new data {len(blob)} B")
+    ffbody = root / FFBODY_FILE
+    made_ffbody = False
+    if name in FIREFIGHT_BODY_MAPS:
+        labels = {(t.node["label"] or "").lower() for t in weapons} - {""}
+        for at in sorted(player_graphs):
+            if at not in pak or keep_of.get(at) is None:
+                continue   # no lean graph: the whole graph is baked, nothing to add
+            extra = firefight_body_extra(clips_of(at), keep_of[at], labels)
+            if not extra:
+                continue
+            blob, count, _ = bake_graph(pak[at][1], keep=set(extra))
+            ffbody.write_bytes(b"DCFB" + struct.pack("<I", at) + blob)
+            made_ffbody = True
+            report[f"ffbody {by_index[at].path}"] = {"antr_tag": at, "clips": [clips_of(at)[i].name for i in extra], "bytes": len(blob) + 8}
+            print(f"  ffbody {by_index[at].path:47} {count} FIREFIGHT clips (melee, turns), {(len(blob) + 8) / 1024:.1f} KB in {FFBODY_FILE}")
+            break
+    if not made_ffbody and ffbody.exists():   # never deleted (AGENTS.md): harmless, the runtime skips clips the graph already has and another graph's file
+        print(f"  ffbody {FFBODY_FILE} of an earlier bake left in place (not this bake's: the runtime ignores it when it does not fit)")
     hdr =(8 + 12 * len(rows) + 31) & ~31
     out = bytearray(b"DCAP" + struct.pack("<I", len(rows)))
     for key, off, size in rows:

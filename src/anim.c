@@ -26,6 +26,50 @@ int anim_set_init(anim_set_t *set, const void *blob, size_t size) {
     return 0;
 }
 
+size_t anim_set_append_size(const uint8_t *base, size_t base_size, const uint8_t *extra, size_t extra_size) {
+    anim_set_t b, e;
+    if (anim_set_init(&b, base, base_size) || anim_set_init(&e, extra, extra_size) || b.node_count != e.node_count || !e.anim_count) return 0;
+    if (memcmp(b.parent, e.parent, (size_t)b.node_count * 2) || (size_t)b.anim_count + e.anim_count > 0x7fff) return 0;
+    const size_t bt = (size_t)(b.table - base), et = (size_t)(e.table - extra);
+    const size_t bdata = bt + (size_t)b.anim_count * 48, edata = et + (size_t)e.anim_count * 48;
+    if (bdata > base_size || edata > extra_size) return 0;
+    const size_t head = bt + ((size_t)b.anim_count + e.anim_count) * 48 + (base_size - bdata);
+    return ((head + 3) & ~(size_t)3) + (extra_size - edata);
+}
+
+int anim_set_append(const uint8_t *base, size_t base_size, const uint8_t *extra, size_t extra_size, uint8_t *out, size_t out_size) {
+    const size_t total = anim_set_append_size(base, base_size, extra, extra_size);
+    if (!total || out_size < total) return -1;
+    anim_set_t b, e;
+    anim_set_init(&b, base, base_size);
+    anim_set_init(&e, extra, extra_size);
+    const size_t bt = (size_t)(b.table - base), et = (size_t)(e.table - extra);
+    const size_t bn = b.anim_count, en = e.anim_count;
+    const size_t bdata = bt + bn * 48, edata = et + en * 48;
+    const size_t shift = en * 48;                                              /* the base's data moves down by the extra table */
+    const size_t estart = ((bt + (bn + en) * 48 + (base_size - bdata)) + 3) & ~(size_t)3;   /* the extra data, 4 aligned like every clip's */
+    memset(out, 0, total);
+    memcpy(out, base, bt);
+    const uint16_t count = (uint16_t)(bn + en);
+    memcpy(out + 6, &count, 2);
+    for (size_t i = 0; i < bn; i++) {
+        entry_t x;
+        memcpy(&x, b.table + 48 * i, 48);
+        x.offset += (uint32_t)shift;
+        memcpy(out + bt + 48 * i, &x, 48);
+    }
+    for (size_t i = 0; i < en; i++) {
+        entry_t x;
+        memcpy(&x, e.table + 48 * i, 48);
+        x.offset = (uint32_t)(estart + (x.offset - edata));
+        x.next = x.next >= 0 ? (int16_t)(x.next + (int)bn) : (int16_t)-1;
+        memcpy(out + bt + 48 * (bn + i), &x, 48);
+    }
+    memcpy(out + bt + (bn + en) * 48, base + bdata, base_size - bdata);
+    memcpy(out + estart, extra + edata, extra_size - edata);
+    return 0;
+}
+
 static const entry_t *entry(const anim_set_t *s, int i) {
     return (const entry_t *)(s->table + 48 * i);
 }
