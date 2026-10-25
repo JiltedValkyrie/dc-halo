@@ -10,6 +10,7 @@
 #include "outpost_save.h"
 #include "outpost_armour.h"
 #include "outpost_roster_data.h"
+#include "outpost_base.h"   /* obase_run_supply: the one formula */
 
 #define ORUN_SUPPLY_PER_SCORE 100u
 #define ORUN_SUPPLY_CLEAR 10u
@@ -17,7 +18,7 @@
 #define ORUN_SUPPLY_FIRST_CLEAR 25u
 
 static inline uint32_t orun_supply(uint32_t score, int won, unsigned medals, int first_clear) {
-    return score / ORUN_SUPPLY_PER_SCORE + (won ? ORUN_SUPPLY_CLEAR : 0u) + medals * ORUN_SUPPLY_MEDAL + (first_clear ? ORUN_SUPPLY_FIRST_CLEAR : 0u);
+    return obase_run_supply(score, won, medals, first_clear);   /* 69's: score / 100, +10 the clear, +2 a medal, +25 the first clear, never past 99,999 */
 }
 
 typedef struct {

@@ -9,6 +9,13 @@
 #include "outpost_save.h"
 #include "outpost_roster_data.h"
 
+/* The voice (53's outpost_voice.h numbering: male 0 perez, 1 aussie, 2 timid, 3 cross, 4 sgt_gruff, 5 sgt_cautious; female 6 tough, 7 sassy) of a roster row: its voice_bank field (9d's OPR_VOICE_*), or -1 when the row has
+ * none a bank maps to (the caller picks one by gender and the callsign's checksum, ov_pick). */
+static inline int ot_voice_of(const opr_row_t *r) {
+    static const int8_t map[OPR_VOICE_CE_CHIEF_HURT] = { 6, 7, 0, 1, 2, 3, 4, 5 };   /* tough, sassy, perez, aussie, timid, cross, gruff, cautious */
+    return r->voice_bank < OPR_VOICE_CE_CHIEF_HURT ? map[r->voice_bank] : -1;
+}
+
 static inline void ot_clear(void) {
     for (int k = 0; k < 3; k++) { ffa_slot_callsign[k] = NULL; ffa_slot_argb[k] = 0; ffa_slot_id[k] = -1; }
     ffa_team_cap = -1;

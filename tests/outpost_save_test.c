@@ -24,7 +24,7 @@ int main(void) {
     ops_note_wave(&o, 3, 7); ops_note_wave(&o, 3, 4);
     ops_add_supply(&o, 1234); ops_add_earned(&o, 777); o.medals = 9; o.tier = OPS_TIER_MARK_V; o.seed = 200; o.runs = 12; o.wins = 3;
     o.last_arena = 5; o.last_side = 2; o.last_result = OPS_RESULT_CLEARED;
-    o.base[OPS_FAC_MED_BAY] = 2; o.base[OPS_FAC_RANGE] = 3;
+    o.base[OPS_FAC_MED_BAY] = 2; o.base[OPS_FAC_RANGE] = 3; o.armoury_pick = 2;
     CHECK(ops_bot_unlock(&o, 5) == 1 && ops_bot_unlock(&o, 5) == 0 && ops_bot_recruit(&o, 5) == 1 && ops_bot_recruit(&o, 6) == 0);
     CHECK(ops_slot_assign(&o, 2, 5) == 1 && ops_slot_assign(&o, 1, 5) == 1 && o.slot[1] == 5 && o.slot[2] == OPS_SLOT_NONE && ops_slot_of(&o, 5) == 1);
     CHECK(ops_slot_assign(&o, 2, 6) == 0 && ops_slot_assign(&o, 3, 5) == 0);   /* a locked bot, a bad slot */
@@ -46,6 +46,7 @@ int main(void) {
     CHECK(!strcmp(r.tag, "A7Z") && r.colour == 77 && r.interests == 0x0111 && r.contracts == o.contracts && r.best_wave[3] == 7 && r.supply == 1234 && r.earned == 777);
     CHECK(r.slot[1] == 5 && r.walkin[2].name == 40 && r.base[OPS_FAC_RANGE] == 3 && r.last_arena == 5 && r.bot[5].flags == 0x8000);
 
+    CHECK(r.armoury_pick == 2);   /* the BASE page's ARMOURY choice, in the profile's old pad byte */
     /* a bad file reads as the default */
     uint8_t bad[OPS_FILE_BYTES];
     memcpy(bad, file, sizeof(bad)); bad[OPS_HEADER_BYTES + 20] ^= 1;
@@ -63,13 +64,13 @@ int main(void) {
     memcpy(h.tag, "a!z", 4); h.gender = 9; h.flags = 0xFF; h.interests = 0xFFFF; h.contracts = 0xFFFFFFFFu; h.supply = 0xFFFFFFFFu; h.earned = 0xFFFFFFFFu; h.tier = 9;
     h.last_arena = 99; h.last_side = 99; h.last_result = 99; for (int i = 0; i < OPS_FACILITIES; i++) h.base[i] = 200;
     h.slot[0] = 3; h.slot[1] = 0; h.slot[2] = 0; h.bot[3].state = 77; h.bot[7].affinity = 250; h.walkin[1].affinity = 99; h.walkin[1].archetype = 9; h.bot[0].state = OPS_BOT_LOCKED;
-    h.backstory[2] = 200;
+    h.backstory[2] = 200; h.armoury_pick = 9;
     CHECK(ops_pack(&h, file) == OPS_FILE_BYTES && ops_unpack(&r, file, OPS_FILE_BYTES) == 0);
     CHECK(!strcmp(r.tag, "SPC") && r.gender == OPS_GENDER_MALE && r.flags == (OPS_F_ROMANCE | OPS_F_INTRO_SEEN | OPS_F_PROFILE) && ops_interest_count(&r) == OPS_INTEREST_PICKS);
     CHECK(r.contracts == (1u << OPS_CONTRACTS) - 1u && r.supply == OPS_SUPPLY_MAX && r.earned == OPS_EARNED_MAX && r.tier == OPS_TIER_VOLUNTEER);
     CHECK(r.last_arena == 0 && r.last_side == 0 && r.last_result == OPS_RESULT_NONE && r.base[0] == OPS_FACILITY_MAX && r.bot[7].affinity == 100 && r.walkin[1].affinity == 45 && r.walkin[1].archetype == 0);
     CHECK(r.bot[3].state == OPS_BOT_LOCKED && r.slot[0] == OPS_SLOT_NONE && r.slot[1] == 0 && r.slot[2] == OPS_SLOT_NONE);   /* a locked bot cannot hold a slot; a bot holds one slot; REEF is always recruited */
-    CHECK(r.bot[0].state == OPS_BOT_RECRUITED && r.backstory[2] == 0);
+    CHECK(r.bot[0].state == OPS_BOT_RECRUITED && r.backstory[2] == 0 && r.armoury_pick == 0);
 
     /* supply and earned saturate; spending needs the balance */
     ops_default(&o);

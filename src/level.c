@@ -24441,6 +24441,24 @@ static void gallery_pak_open(void) {
     gallery_row_count = head[2];
     printf("GALLERY gallery.pak: %lu entries" "\n", (unsigned long)gallery_row_count);
 }
+/* OUTPOST: is the alternate player body (the male Mark VI) in gallery.pak? A probe at the menu: the header and the rows, nothing kept. Cached once the file has opened. */
+int level_outpost_mark_vi_available(void) {
+    static int known = -1;
+    if (known >= 0) return known;
+    FILE *f = fopen("/cd/gallery.pak", "rb");
+    if (!f) return 0;
+    int found = 0;
+    uint32_t head[3];
+    if (read_at(f, 0, head, sizeof(head)) && !memcmp(head, "DCGP", 4) && head[1] == 1 && head[2] <= 256) {
+        gallery_row_t *rows = malloc((size_t)head[2] * sizeof(gallery_row_t) + 4);
+        if (rows && read_at(f, 64, rows, (size_t)head[2] * sizeof(gallery_row_t)))
+            for (uint32_t i = 0; i < head[2] && !found; i++) found = (rows[i].flags & GALLERY_ROW_ALT) && rows[i].model_size;
+        free(rows);
+    }
+    fclose(f);
+    known = found != 0;
+    return known;
+}
 void gallery_reopen(void) { if (gallery_pak_file) { fclose(gallery_pak_file); gallery_pak_file = fopen("/cd/gallery.pak", "rb"); } }
 
 /* SETTINGS > MASTER CHIEF = HALO 2: called once the map's texture entries exist (load_assets, load_assets_firefight). Finds gallery.pak's ROW_ALT row and
