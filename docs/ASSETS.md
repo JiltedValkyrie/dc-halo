@@ -414,3 +414,14 @@ engine drops what the oracle sees there, as OpenCE does).
 | `characters\floodcarrier\floodcarrier` | `frame sack root` + `frame sack center`; `frame sack left`; `frame sack right` | 177 of 590 | +546 B (22,164 -> 22,710) |
 
 Vertices, indices, the pad byte (byte 15) and every other part byte are identical with and without the channel (`tests/test_body_motion.py FloodSoft`, needs the Xbox image). The viewer's pak (GALLERY) and low-only builds carry none. Rebuild: models.pak of the maps that load these two models (c10, c20, c40, d20, d40) and restage; nothing else changes.
+
+## Flood soft groups, combat forms (F2, 2026-10-24; cosmetic departure, boot pending)
+
+Her pick (option 2 of `69_flood_F2_STOP.md`): the combat forms have one body shader for host and growth and no growth bone, so `body_weights.growth_weights` (SOFT_VERSION 2) finds the growth by the skin texture's growth colour AND the mesh. Weight = growth colour (HSV box round the pale cream-yellow growth: hue 45 deg +- 20..32, saturation under 0.42..0.58, value over 0.42..0.56; a 5 x 5 texel average at the vertex uv; camo green, leather brown, the Elite's grey-blue skin and the brown fibres score 0) x (0.3 + 0.7 x protrusion), where protrusion is the vertex's height along its normal above its welded neighbours over the mean edge length MINUS the same measure averaged over its 2-ring (a cyst, lump or hanging end stands out; a convex shoulder or chest does not). Only vertices whose first bone is `bip01 spine`, `spine1`, `l clavicle` or `r clavicle`; the part's open edges (the joins to the other regions) and every other vertex stay still, faded over 1 ring. Groups: spine1 + spine, l clavicle, r clavicle. The anchors' node pad carries bit 0x10 (SOFT_RANDOM): the runtime rolls each actor.
+
+| Model | Moving vertices (all geometries) | Super high, base: strong / light | Blob growth |
+|---|---|---|---|
+| `characters\floodcombat_human\floodcombat_human` | 202 | torso 15 / 85, shoulders 0 / 26 | +626 B (112,092 -> 112,718) |
+| `characters\floodcombat elite\floodcombat elite` | 88 | torso 3 / 13, shoulder hump 2 / 32, head-region hump 0 / 10 | +284 B (74,460 -> 74,744) |
+
+Strong = weight 0.6 .. 1 (protruding growth), light = under 0.6 (flat growth skin), none = host anatomy and the joins. Vertex, index and pad bytes unchanged (`tests/test_body_motion.py FloodGrowth`). The preview stills for her approval: `J:\halo_scratch\dc-halo-69\flood\f2_mask_*.png` (scratch, not shipped). Rebuild: models.pak of c10 c20 c40 d20 d40.

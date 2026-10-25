@@ -249,8 +249,10 @@ HARNESS = r"""
 #include <math.h>
 #include "body_motion.h"
 shz_xmtrx__t *shz_xmtrx_state_(void) { static shz_xmtrx__t state; return &state; }
-typedef struct { uint8_t cortana; unsigned nodes; uint8_t soft_groups, soft_node[BODY_SOFT_GROUPS]; float soft_size; } model_t;
-typedef struct { float pos[3], r[9], scale; int corpse; } placement_t;
+typedef struct { uint8_t cortana; unsigned nodes; uint8_t soft_groups, soft_node[BODY_SOFT_GROUPS]; float soft_size; uint8_t soft_random; uint32_t tag; } model_t;
+typedef struct { float pos[3], r[9], scale; int corpse; int actor; } placement_t;
+#define GP_MAX_ACTORS 4
+static struct { struct { uint32_t id; } actors[GP_MAX_ACTORS]; } gameplay;
 typedef struct { float elem[12]; } anim_mat_t;
 static uint32_t texanim_ms;
 static float jig_viewer_scale = 1.0f;
@@ -296,7 +298,7 @@ static float run(model_t *m, int turn, int slide) {   /* the viewer with no clip
     return peak;
 }
 int main(void) {
-    model_t m = { (uint8_t)is_cortana_model_name("characters\\cortana\\cortana"), 41, 0, { 0 }, 0.0f };   /* the viewer's Cortana entry (build_gallery.py PACKAGES) */
+    model_t m = { (uint8_t)is_cortana_model_name("characters\\cortana\\cortana"), 41, 0, { 0 }, 0.0f, 0, 0 };   /* the viewer's Cortana entry (build_gallery.py PACKAGES) */
     if (!m.cortana) { printf("not cortana\n"); return 1; }
     const float turn = run(&m, 1, 0), slide = run(&m, 0, 1);
     printf("turn peak %.1f%% slide peak %.1f%% of chest width\n", 100.0f * turn / JIG_CHEST_W, 100.0f * slide / JIG_CHEST_W);
@@ -311,7 +313,7 @@ int main(void) {
     printf("viewer turn peak %.2f%% (game %.1f%%)\n", 100.0f * viewer / JIG_CHEST_W, 100.0f * turn / JIG_CHEST_W);
     if (!(viewer > 0.0f) || !(viewer < 0.11f * turn) || !(viewer > 0.09f * turn)) return 6;
     jig_viewer_scale = 1.0f;
-    model_t chief = { 0, 41, 0, { 0 }, 0.0f };
+    model_t chief = { 0, 41, 0, { 0 }, 0.0f, 0, 0 };
     if (run(&chief, 1, 0) != 0.0f) return 5;   /* only the models with the weights */
     printf("viewer_path: ok\n");
     return 0;
@@ -331,7 +333,7 @@ class ViewerPath(unittest.TestCase):
         pool = re.search(r"typedef struct \{ jig_state_t st, hip;[^\n]*\nstatic jig_slot_t jig_pool\[JIG_POOL\];\nstatic body_budget_t jig_budget;", LEVEL).group(0)
         src = HARNESS
         for key, text in (("NAMES", names), ("CORTANA", function("is_cortana_model_name")), ("REST", rest), ("POOL", pool),
-                          ("STATE_OF", "\n".join(function(f) for f in ("jig_state_of","jig_schedule","body_anchor","body_prepare","soft_prepare"))), ("PREPARE", function("jig_prepare"))):
+                          ("STATE_OF", "\n".join(function(f) for f in ("soft_pick_of","jig_state_of","jig_schedule","body_anchor","body_prepare","soft_prepare"))), ("PREPARE", function("jig_prepare"))):
             src = src.replace("@" + key + "@", text)
         with tempfile.TemporaryDirectory() as tmp:
             c = Path(tmp) / "viewer_path.c"
@@ -383,7 +385,7 @@ class ViewerSpin(unittest.TestCase):
         for key, text in (("NAMES", "\n".join(re.findall(r"#define CORTANA_(?:ENHANCED_)?MODEL_NAME [^\n]*", LEVEL))), ("CORTANA", function("is_cortana_model_name")),
                           ("REST", re.search(r"#define JIG_REST [^\n]*", LEVEL).group(0)),
                           ("POOL", re.search(r"typedef struct \{ jig_state_t st, hip;[^\n]*\nstatic jig_slot_t jig_pool\[JIG_POOL\];\nstatic body_budget_t jig_budget;", LEVEL).group(0)),
-                          ("STATE_OF", "\n".join(function(f) for f in ("jig_state_of","jig_schedule","body_anchor","body_prepare","soft_prepare"))), ("PREPARE", function("jig_prepare"))):
+                          ("STATE_OF", "\n".join(function(f) for f in ("soft_pick_of","jig_state_of","jig_schedule","body_anchor","body_prepare","soft_prepare"))), ("PREPARE", function("jig_prepare"))):
             head = head.replace("@" + key + "@", text)
         m = re.search(r"\n(?:static )?[^\n;]*\bgallery_spin_step\([^;{]*\)\s*\{", gallery)
         depth, i = 0, gallery.index("{", m.end() - 1)

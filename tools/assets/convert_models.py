@@ -763,6 +763,20 @@ def convert(m, tag, only_low=False):
     soft_groups = bw.soft_groups(tag.path, node_names) if not only_low and not GALLERY else []
     soft_on = bool(soft_groups)
     soft_channels = {}   # part index -> channel packet (b'' none)
+    soft_textures = {}   # shader index -> its base map, H x W x 3 uint8 (F2: the growth colour of the combat forms), None when it has none
+
+    def soft_texture(sh):
+        if not soft_on or not bw.SOFT_MODELS[tag.path].get("growth"):
+            return None
+        if sh not in soft_textures:
+            soft_textures[sh] = None
+            bm = cb.base_map(shaders[sh]["shader"])[0]
+            bt = next((t for t in m.tags if t.index == bm), None) if bm is not None else None
+            if bt is not None and bt.cls == "bitm" and bt.node["bitmap data"]:
+                import convert_bitmaps as cbm   # noqa: E402 (as elsewhere in this file: imported where used)
+                img = cbm.decode(m, bt.node["bitmap data"][0])
+                soft_textures[sh] = np.asarray(img.convert("RGB")) if img is not None else None
+        return soft_textures[sh]
 
     def emit_part(p, v, tris, role, tier=False):
         """One stored part: winding, bone order, reflection mask, cinematic flag; appended to parts / V / I. tier: a hero tier (HERO_TIERS),
@@ -794,7 +808,7 @@ def convert(m, tag, only_low=False):
             tess_jobs.append((len(parts), sh, v, tris))   # the tessellated alternatives are made once the geometry is complete
         soft = b""
         if soft_on and 0 <= sh < len(shaders) and shaders[sh]["shader"]:
-            soft = bw.soft_channel(bw.soft_weights(tag.path, node_names, shaders[sh]["shader"].path, v, tris))
+            soft = bw.soft_channel(bw.soft_weights(tag.path, node_names, shaders[sh]["shader"].path, v, tris, soft_texture(sh), (uscale, vscale)))
         if soft:
             flags |= bw.PART_BODY_MOTION | bw.PART_BODY_SOFT
         soft_channels[len(parts)] = soft
@@ -927,7 +941,8 @@ def convert(m, tag, only_low=False):
 
     sec = {}
     b = bytearray()
-    soft_anchor = {anchor: g + 1 for g, (anchor, _) in enumerate(soft_groups)}   # node pad (+6): its soft group + 1, 0 elsewhere
+    soft_random = bw.SOFT_RANDOM if soft_groups and bw.SOFT_MODELS[tag.path].get("growth") else 0   # F2: each actor rolls on / off and a strength
+    soft_anchor = {anchor: (g + 1) | soft_random for g, (anchor, _) in enumerate(soft_groups)}   # node pad (+6): its soft group + 1 (| SOFT_RANDOM), 0 elsewhere
     for ni, nd in enumerate(nodes):
         b += struct.pack("<hhhh3f4ff4x", nd["parent node index"], nd["first child node index"], nd["next sibling node index"], soft_anchor.get(ni, 0),
                          *nd["default translation"], *nd["default rotation"], nd["node distance from parent"])
