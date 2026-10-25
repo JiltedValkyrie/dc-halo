@@ -182,6 +182,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("else if (who - 1u < FFA_BOTS) world_sound(ff_allies.bot[who - 1u].pos, tag, 220);", self.level)
         self.assertIn("    ff_voice_ally(kind, slot);\n", self.level)
         self.assertIn("    if(firefight_mode) {   /* OUTPOST voices:", self.level)
+        self.assertIn("vehicle_player_enter(vi, seat); if (firefight_mode) ff_say(0, OV_VEHICLE); return; }", self.level)   # the player boards: the only trivial call site of the unmapped events
         for line in ("kind==GP_EVENT_ACTOR_HURT) ff_say(", "kind==GP_EVENT_ACTOR_SIGHTED) ff_say(", "kind==GP_EVENT_ACTOR_SCREAM) ff_say(", "kind==GP_EVENT_PLAYER_HURT) ff_say(0,OV_HURT)"):
             self.assertIn(line, self.level)
 
