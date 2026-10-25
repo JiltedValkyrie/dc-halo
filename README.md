@@ -143,7 +143,7 @@ until it is picked again. One black plasma-burn stamp for every weapon: tiny on 
 |---|---|---|
 | Screen shape (DISPLAY) | 4:3 / 16:10 / 16:9 | 4:3. Your TV's shape: the picture is squeezed into the frame so a TV set to stretch fills with the right proportions. The 3D view and the HUD squeeze to **1.0** (4:3), **0.833** (16:10) or **0.75** (16:9) of their width at 640x480, and **1.0** (16:10) or **0.9** (16:9) at 768x480 WIDE (no 4:3 there); the field of view gets wider, never taller. Menus and the intro movie are centred at 4:3 proportions. A save from before screen shape that had "widescreen on" loads as 16:9. |
 | Resolution (DISPLAY) | 320x240 / 640x480 / 768x480 WIDE (experimental) | 640x480. 768x480 WIDE is chosen on the main menu only, behind a test screen (below); it is never changeable in a running game. |
-| Frame rate (DISPLAY) | 30 cap / uncapped | 30 cap, in every preset (none sets it; RESTORE DEFAULTS puts it back). Halo ticks its game 30 times a second and throttles the picture to 30 (the screen's 60 Hz, one frame every second refresh). 30 cap does the same. Uncapped draws a frame every refresh, up to 60 (Dreamcast only): the game logic still runs at 30, so it mostly smooths the camera and aim, not the actors. Applies at once, also from the pause menu. DREAMCAST MAGIC (the model viewer) is always 30 and ignores the row. FIREFIGHT has its own FRAME RATE row (default 60: that run is uncapped on the Performance preset, your saved settings untouched; see FIREFIGHT). |
+| Frame rate (DISPLAY) | 30 cap / uncapped | 30 cap, in every preset (none sets it; RESTORE DEFAULTS puts it back). Halo ticks its game 30 times a second and throttles the picture to 30 (the screen's 60 Hz, one frame every second refresh). 30 cap does the same. Uncapped draws a frame every refresh, up to 60 (Dreamcast only): the game logic still runs at 30, so it mostly smooths the camera and aim, not the actors. Applies at once, also from the pause menu. DREAMCAST MAGIC (the model viewer) is always 30 and ignores the row. OUTPOST FIREFIGHT has its own FRAME RATE row (default 60: that run is uncapped on the Performance preset, your saved settings untouched; see OUTPOST FIREFIGHT). |
 | HUD margin | none / small / medium / large | medium (24x18 px in from the edges; none is OpenCE's edge placement) |
 
 ### Cost pips on the card
@@ -252,9 +252,9 @@ playing when you go back to the menu.
 
 Controls: [CONTROLS.md](docs/CONTROLS.md#dreamcast-magic-controls).
 
-## FIREFIGHT (extras: wave arena)
+## OUTPOST FIREFIGHT (extras: wave arena)
 
-MAIN MENU > FIREFIGHT is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE, which has no
+MAIN MENU > OUTPOST FIREFIGHT is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE, which has no
 Firefight). It is its own mode: no campaign map, no save is read or written, no saved setting changes. While a campaign is in
 progress the row says "Quit the campaign first." This build has the arena, the waves and the high score table.
 
@@ -267,7 +267,7 @@ progress the row says "Quit the campaign first." This build has the arena, the w
   Scoring is unchanged. High scores remember the arena.
 - **FIGHT / START**: the row opens a page. FIGHT (LEFT / RIGHT) picks what the waves are made of: **FLOOD** (both discs) or
   **COVENANT**; a side the inserted disc cannot host says NOT ON THIS DISC. START begins. The **host map** (its sky, floor, props, enemies, weapons, music): FLOOD fights on
-  the Maw on both discs (disc 1 carries only the Maw data FIREFIGHT reads, about 51 MB; the Maw is still a disc 2 campaign map), COVENANT on the Maw on disc 2 and on the
+  the Maw on both discs (disc 1 carries only the Maw data OUTPOST FIREFIGHT reads, about 51 MB; the Maw is still a disc 2 campaign map), COVENANT on the Maw on disc 2 and on the
   Silent Cartographer on disc 1.
 - **FRAME RATE**: **60** (the default) or **30** (departure: Halo runs at 30). **60**: for that run only, every video option is the **PERFORMANCE**
   preset's (resolution 640x480, 50 % draw distance, anti-aliasing off, and the rest of the Performance column of Presets in Video settings) and a frame is drawn every
@@ -293,16 +293,16 @@ progress the row says "Quit the campaign first." This build has the arena, the w
   enemy +1, a multikill (a kill within 3 s of the last) +1 each kill after the first, a wave with no damage taken +10 (the
   roadkill, 4, needs a vehicle and does not score here). The callouts (HEADSHOT +3, MULTIKILL +1, ...) show on the screen.
   Example: wave 3, 14 kills, 80 health, 12 style = 3 x 14 + 80 x 12 x 0.14 = 176.
-- **CODEX**: the FIREFIGHT page's last row opens a character codex of the three bots that fight beside you (REEF in blue armour, KILN in red, QUILL in white). UP / DOWN pick a bot; the card shows its name, full name and age, then rank and role, hometown, relationship, how it feels about driving, its saying, how it shows in a fight, its backstory and what its callsign means in legend; LEFT / RIGHT scroll the card a line (L / R a page), B goes back. Original characters invented for this port, not from the game.
-- **HIGH SCORES**: the FIREFIGHT page's last row lists your **best sixteen runs** by score (a tie ranks below the older run; the seventeenth best is dropped, so the list never grows). The list shows the score, the match's
+- **CODEX**: the OUTPOST FIREFIGHT page's last row opens a character codex of the three bots that fight beside you (REEF in blue armour, KILN in red, QUILL in white). UP / DOWN pick a bot; the card shows its name, full name and age, then rank and role, hometown, relationship, how it feels about driving, its saying, how it shows in a fight, its backstory and what its callsign means in legend; LEFT / RIGHT scroll the card a line (L / R a page), B goes back. Original characters invented for this port, not from the game.
+- **HIGH SCORES**: the OUTPOST FIREFIGHT page's last row lists your **best sixteen runs** by score (a tie ranks below the older run; the seventeenth best is dropped, so the list never grows). The list shows the score, the match's
   players (**1H 1B** = 1 human and 1 bot, as the match started) and the wave reached (a star: all 10 waves cleared); the card shows the side you fought, whether it went on into endless, the **time survived**, the kills and the
   **favourite weapon** (the one you fired most). A run is kept when you die, when you finish after the victory, or when you choose QUIT RUN in the START menu during a wave
   (that wave counts as it stands); a run that never reached wave 1 is not kept. The table is its own VMU file, **HALOFIRE** (492 bytes at most, two blocks, the same size however many runs it holds), written when
   a run changes it; settings and the campaign save are not touched. With no memory card the page says "No VMU: scores not saved" and the table lasts until you switch off.
 - **End**: clearing wave 10 is **VICTORY**: A goes on (ENDLESS: wave 11 and up, the same rules), B finishes. Dying shows GAME
   OVER with the wave and the score for 2.5 seconds (when every player is down or dead, or the 30 seconds of being down run out). Both end on the **CARNAGE REPORT** (below). After a death the
-  report has two buttons under it: **RETRY** starts a fresh run at once with the same side, arena and PLAYERS, **MAIN MENU** (or B) leaves to the FIREFIGHT page (LEFT / RIGHT choose, A
-  selects, after half a second). After VICTORY, A or B leaves to the FIREFIGHT page as before.
+  report has two buttons under it: **RETRY** starts a fresh run at once with the same side, arena and PLAYERS, **MAIN MENU** (or B) leaves to the OUTPOST FIREFIGHT page (LEFT / RIGHT choose, A
+  selects, after half a second). After VICTORY, A or B leaves to the OUTPOST FIREFIGHT page as before.
 - **CARNAGE REPORT**: the end-of-run screen, after GAME OVER or after VICTORY's finish (not after QUIT RUN in the START menu). It is the menus' own look (the same fonts, grey
   plates and colours as HIGH SCORES) drawn with flat quads and text only: **no picture, nothing on the disc**. The title says RUN SUMMARY, the arena, the side and VICTORY or
   GAME OVER, and NEW HIGH SCORE #n when the run made the list. **PLAYERS** (left, top): you and your allies in their armour colours, ranked by kills, with SCORE (yours), KILLS and DOWNS; the best KILLS is lit. **Under it**: WAVE (ENDLESS past 10), TIME, HEADSHOTS, MELEE KILLS, GRENADE KILLS, MULTIKILLS (chains of two or more kills each within 3 seconds), BEST CHAIN (the longest chain), ACCURACY (hits over shots fired, at most 100 %: a shotgun blast can hit more than once), DAMAGE TAKEN (percent of one full health and shield bar; a full bar lost is 100, healing is not subtracted), TOP WEAPON (the most kills) and your FAVOURITE (the most fired). **CHAT LOG** (right): the last 12 lines your allies said, newest at the bottom, in their armour colours; the chat goes on while the report is up (and in the pause menu's CARNAGE tab), and when the box is full the oldest line falls off the top (the pause menu's CHAT LOG tab keeps the last 24). A or B (Enter or Esc on the keyboard) continues, after half a second so a held button is no press.
@@ -331,13 +331,13 @@ progress the row says "Quit the campaign first." This build has the arena, the w
   and melee go to what is under the reticle (the red reticle means that target), never bending more than 25 degrees from where you face. You see the Chief, not his hands: he faces
   where you aim, walks forward, back and sideways with the stick (when the map's data has those clips), steps when you turn fast standing still, and plays the grenade throw (the
   grenade leaves 0.27 s after the button, at the throw's release frame, as in Halo) and the melee swing when the data has them (the melee and turning clips are a small FIREFIGHT-only file, about 30 KB per host map,
-  read only in FIREFIGHT). The zoom view of the sniper and the scope overlays are off in this view. START does not pause (see PAUSE below).
+  read only in OUTPOST FIREFIGHT). The zoom view of the sniper and the scope overlays are off in this view. START does not pause (see PAUSE below).
 
 - **PAUSE**: START does **not** stop the game, as in Halo's multiplayer (departure: Halo pauses a solo game). It opens a menu over the running fight: the enemies,
   your allies, the waves, the clock and the music go on, and you stand still and can be hurt or downed while it is open. **L / R** change the tab: **CONTROLS** (what each
   button does in your control scheme), **CHAT LOG** (the last 24 chat lines), **WAVE** (the wave, enemies alive against the cap, seconds to the next wave, score, kills, time,
   side, arena, frame rate and your allies), **CARNAGE** (the run so far). **LEFT / RIGHT** and **A**: **RESUME**, **SETTINGS** (the usual settings pages, still over the
-  running game; what you change is saved after the run, on the main menu), **QUIT RUN** (the run is kept on the list as it stands, then the FIREFIGHT page). **B** or **START** goes back to the fight.
+  running game; what you change is saved after the run, on the main menu), **QUIT RUN** (the run is kept on the list as it stands, then the OUTPOST FIREFIGHT page). **B** or **START** goes back to the fight.
 - **ALLY CHAT**: your allies REEF (blue), KILN (red) and QUILL (white) talk to you in the bottom left: the last 5 lines, each shown for 8 seconds and fading over 1.5 (the pause menu's CHAT LOG
   tab keeps the last 24, the CARNAGE REPORT shows the last 12). They speak about the fight (your kills, headshots and multikills, a new wave, the last wave, big enemies and carriers, a weapon you
   pick up, low health, running dry, being downed or revived, victory and game over) and each keeps its own manner; a downed ally only cries for help. **Type to them** on a
@@ -347,7 +347,7 @@ progress the row says "Quit the campaign first." This build has the arena, the w
   orders with the stick (FOLLOW ME, COVER ME, ATTACK, HELP ME, HOLD, GO AWAY, THANKS, NICE), LEFT / RIGHT chooses who gets it, release sends it, **B** cancels. The orders are real: your allies
   stay closer or farther, take cover, hold, push or revive you first. The CONTROLS tab of the pause menu and the BUTTON GUIDE show the chat button for your scheme.
 
-Controls: [CONTROLS.md](docs/CONTROLS.md#firefight-controls).
+Controls: [CONTROLS.md](docs/CONTROLS.md#outpost-firefight-controls).
 
 ## DISCOGRAPHY (extras: music player)
 

@@ -404,7 +404,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
 /* ---- pages */
 static void page_main(page_t *p, const menu_t *m) {
     /* by id (menu.h main_id_t); the order on screen is menu.c menu_main_order */
-    static const char *const labels[MAIN_IDS] = { "CAMPAIGN", "FIREFIGHT", "DREAMCAST MAGIC", "DISCOGRAPHY", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS" };
+    static const char *const labels[MAIN_IDS] = { "CAMPAIGN", "OUTPOST FIREFIGHT", "DREAMCAST MAGIC", "DISCOGRAPHY", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS" };
     static const char *const notes[MAIN_IDS] = {
         "Campaign: choose any level.",
         "Halo: DCE extra, not in the original game: survive waves in PURGATORY, an endless arena.",
@@ -445,7 +445,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
     const int rate = (m->ff_table.flags & FFR_FLAG_FPS30) ? 1 : 0;
     char value[24], arena_value[24], rate_value[12];
     snprintf(value, sizeof(value), ok ? "< %s >" : "NOT ON THIS DISC", sides[side]);
-    begin(p, "FIREFIGHT", 0, 0);
+    begin(p, "OUTPOST FIREFIGHT", 0, 0);
     list_row(p, 0, "FIGHT", value, m->ff_row == 0);
     snprintf(arena_value, sizeof(arena_value), "< %s >", arenas[arena]);
     list_row(p, 1, "ARENA", arena_value, m->ff_row == 1);
@@ -547,7 +547,7 @@ static void page_ff_scores(page_t *p, const menu_t *m) {
         c.note = note;
     } else {
         c.name = "HIGH SCORES";
-        c.note = "Survive at least one wave in FIREFIGHT and your run is kept here.";
+        c.note = "Survive at least one wave in OUTPOST FIREFIGHT and your run is kept here.";
     }
     c.status = m->ff_saved ? "Saved to VMU." : "No VMU: scores not saved.";
     card_draw(p, &c);

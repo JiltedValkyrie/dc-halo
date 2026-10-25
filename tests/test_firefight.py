@@ -75,7 +75,7 @@ class FirefightPins(unittest.TestCase):
         main_c = read("src/main.c")
         self.assertIn("level_firefight(&menu.controls,&menu.video,", main_c)
         self.assertIn("if(!keep_audio) audio_shutdown();", main_c)   # the title stream is shut down: the campaign's sound runs
-        self.assertIn('"FIREFIGHT"', read("src/menu_draw.c"))
+        self.assertIn('"OUTPOST FIREFIGHT"', read("src/menu_draw.c"))
 
     def test_hosted_wiring(self):
         level = read("src/level.c")
@@ -266,15 +266,15 @@ class FirefightPins(unittest.TestCase):
             self.assertNotIn(forbidden, body, forbidden)
         self.assertIn("player_control_port_menu_has_controller", level)   # the OpenCE citation
         for needle in ("if (ff.report_on) return;", "pause_menu->page = PAGE_MAIN;", "video_apply_options(&pause_menu->video);",
-                       "menu_save_failed(pause_menu, \"No save in FIREFIGHT", "static const ffa_t *ff_overlay_allies(void)", "static const ffc_t *ff_overlay_chat(void)", "static int ff_overlay_report(ffrep_t *out)"):
+                       "menu_save_failed(pause_menu, \"No save in OUTPOST FIREFIGHT", "static const ffa_t *ff_overlay_allies(void)", "static const ffc_t *ff_overlay_chat(void)", "static int ff_overlay_report(ffrep_t *out)"):
             self.assertIn(needle, body, needle)
         self.assertIn("firefight_overlay_draw();", level)
         self.assertIn("memset(&ff_overlay, 0, sizeof(ff_overlay));", level)
         readme, controls = read("README.md"), read("docs/CONTROLS.md")
         self.assertIn("- **PAUSE**: START does **not** stop the game", readme)
-        self.assertIn("START does NOT pause FIREFIGHT", controls)
+        self.assertIn("START does NOT pause OUTPOST FIREFIGHT", controls)
         self.assertNotIn("Pause (START) works as in the campaign", readme)
-        self.assertIn("## FIREFIGHT START overlay", read("docs/MENU_LAYOUT.md"))
+        self.assertIn("## OUTPOST FIREFIGHT START overlay", read("docs/MENU_LAYOUT.md"))
 
     def test_bot_poses(self):
         """The Chief-body bots: the stance clips of the weapon they carry, the directional walk, the crouch of a revive, and a downed or dead bot lying where it fell (a hard kill clip held at its last frame)."""

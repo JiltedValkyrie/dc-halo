@@ -29,15 +29,15 @@ class Order(unittest.TestCase):
             self.assertIn(needle, menu)
         self.assertNotIn("*row == 5", menu)
         draw = read("src/menu_draw.c")
-        self.assertIn('labels[MAIN_IDS] = { "CAMPAIGN", "FIREFIGHT", "DREAMCAST MAGIC", "DISCOGRAPHY", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS" }', draw)
+        self.assertIn('labels[MAIN_IDS] = { "CAMPAIGN", "OUTPOST FIREFIGHT", "DREAMCAST MAGIC", "DISCOGRAPHY", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS" }', draw)
         self.assertIn("labels[menu_main_order[i]]", draw)
         self.assertIn('"RESUME"', draw)   # the pause menu's first row stays on top
 
     def test_docs_agree(self):
-        self.assertIn("select Campaign, Firefight, DREAMCAST MAGIC, DISCOGRAPHY, Settings, Video, Controls, Credits", read("docs/CONTROLS.md"))
+        self.assertIn("select Campaign, Outpost Firefight, DREAMCAST MAGIC, DISCOGRAPHY, Settings, Video, Controls, Credits", read("docs/CONTROLS.md"))
         layout = read("docs/MENU_LAYOUT.md")
         self.assertIn("## MAIN MENU order (2026-10-24)", layout)
-        self.assertIn("CAMPAIGN, FIREFIGHT** (the play modes)", layout)
+        self.assertIn("CAMPAIGN, OUTPOST FIREFIGHT** (the play modes)", layout)
 
 
 if __name__ == "__main__":
