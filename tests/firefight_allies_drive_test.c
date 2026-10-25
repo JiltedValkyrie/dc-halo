@@ -57,6 +57,24 @@ static int ticks(unsigned n, run_t *r, int player_crouched, int (*stop)(void)) {
 }
 static int player_up(void) { return allies.player_state == FFA_ALIVE; }
 
+
+/* B3's fake world: a wall at x 17.5 .. 18.5, y -6 .. 6 that blocks the line of sight, and a route that sends anything starting beyond x 15 through (10, 8) */
+static int test_los(void *u, const float a[3], const float b[3]) {
+    (void)u;
+    const float lo = a[0] < b[0] ? a[0] : b[0], hi = a[0] < b[0] ? b[0] : a[0];
+    if (!(lo < 18.0f && hi > 18.0f)) return 1;
+    const float t = (18.0f - a[0]) / (b[0] - a[0]);
+    const float y = a[1] + t * (b[1] - a[1]);
+    return !(y > -6.0f && y < 6.0f);
+}
+static int test_route(void *u, const float from[3], const float to[3], float out[][3], int max) {
+    (void)to;
+    if (u) (*(int *)u)++;
+    if (from[0] > 10.5f && max >= 1) { out[0][0] = 10.0f; out[0][1] = 8.0f; out[0][2] = 0.0f; return 1; }
+    return 0;
+}
+static int test_route_none(void *u, const float from[3], const float to[3], float out[][3], int max) { (void)u; (void)from; (void)to; (void)out; (void)max; return -1; }
+
 int main(void) {
     const float origin[3] = { 0, 0, 0 };
     run_t r;
@@ -263,6 +281,58 @@ int main(void) {
         ticks(30 * 10, &r, 0, NULL);
         left = 0; for (int k = 0; k < GP_MAX_PICKUPS; k++) left += game.pickups[k].occupied;
         CHECK(left == 1, "an enemy within 15 wu: it does not go for the pack");
+    }
+    /* B3: the level's eyes. A fake world with a wall (x 17.5 .. 18.5, y -6 .. 6) blocks the line of sight; the COVER stance hides behind what hides it and peeks back out; a fake route sends a far bot round a corner */
+    {
+        static int route_calls;
+        route_calls = 0;
+        memset(&r, 0, sizeof(r)); setup(2, origin);
+        ffa_set_env(&allies, NULL, test_los, NULL);
+        b = add_bot(1, 4, 0);
+        allies.orders[0].stance = FFB_STANCE_COVER;
+        const float cover_foe_at[3] = { 25, 0, 0 };
+        const int cf = gameplay_spawn(&game, 24, 1, 1, GP_GRUNT, GP_COVENANT, cover_foe_at, 3.14159265f);
+        game.actors[cf].cooldown = 1.0e9f; game.actors[cf].health = game.actors[cf].max_body = 1.0e6f; game.actors[cf].ai_flags |= GP_AI_BRAINDEAD;
+        unsigned hide_ticks = 0, peek_ticks = 0;
+        for (int i = 0; i < 30 * 40; i++) {
+            ticks(1, &r, 0, NULL);
+            hide_ticks += allies.tac[0].phase == FFA_PH_HIDE;
+            peek_ticks += allies.tac[0].phase == FFA_PH_STAND;
+        }
+        CHECK(hide_ticks > 30 * 3 && peek_ticks > 30 * 3, "COVER: it hides and peeks (hide %u, peek %u ticks)", hide_ticks, peek_ticks);
+        CHECK(ffa_dist2d(game.actors[b].pos, origin) < 6.0f + 4.0f + 1.5f, "and stays inside the cover leash (%f)", ffa_dist2d(game.actors[b].pos, origin));
+        /* no los callback: COVER only crouches in place */
+        memset(&r, 0, sizeof(r)); setup(2, origin);
+        b = add_bot(1, 4, 0);
+        allies.orders[0].stance = FFB_STANCE_COVER;
+        const int cf2 = gameplay_spawn(&game, 25, 1, 1, GP_GRUNT, GP_COVENANT, cover_foe_at, 3.14159265f);
+        game.actors[cf2].cooldown = 1.0e9f; game.actors[cf2].health = game.actors[cf2].max_body = 1.0e6f; game.actors[cf2].ai_flags |= GP_AI_BRAINDEAD;
+        unsigned hid = 0;
+        for (int i = 0; i < 30 * 20; i++) { ticks(1, &r, 0, NULL); hid += allies.tac[0].phase == FFA_PH_HIDE; }
+        CHECK(hid == 0, "no line of sight callback: it never hides (%u)", hid);
+        /* the route: a bot 20 wu from the player walks through the waypoint (10, 8) on its way */
+        memset(&r, 0, sizeof(r)); setup(2, origin);
+        ffa_set_env(&allies, test_route, NULL, &route_calls);
+        b = add_bot(1, 20, 0);
+        float closest = 1.0e9f;
+        for (int i = 0; i < 30 * 40; i++) {
+            ticks(1, &r, 0, NULL);
+            const float wp[3] = { 10, 8, 0 };
+            const float dd = ffa_dist2d(game.actors[b].pos, wp);
+            if (dd < closest) closest = dd;
+        }
+        CHECK(closest < 1.6f, "the route: it went through the waypoint (closest %f)", closest);
+        CHECK(route_calls > 0 && route_calls < 30 * 40 / 15 + 4, "and asked the route at most every half second (%d calls in 40 s)", route_calls);
+        CHECK(ffa_dist2d(game.actors[b].pos, origin) < 7.5f, "then reached the player's side (%f)", ffa_dist2d(game.actors[b].pos, origin));
+        /* a route of 0 or -1: straight, as without one */
+        memset(&r, 0, sizeof(r)); setup(2, origin);
+        ffa_set_env(&allies, test_route_none, NULL, NULL);
+        b = add_bot(1, 20, 0);
+        ticks(30 * 40, &r, 0, NULL);
+        CHECK(ffa_dist2d(game.actors[b].pos, origin) < 7.5f, "no route (-1): straight at the goal (%f)", ffa_dist2d(game.actors[b].pos, origin));
+        ffa_set_env(&allies, NULL, NULL, NULL);
+        ffa_init(&allies, 2);
+        CHECK(allies.route == NULL && allies.los == NULL, "ffa_init keeps what the level set (here: nothing)");
     }
     /* alone: nothing to do, no crash */
     memset(&r, 0, sizeof(r)); setup(1, origin);
