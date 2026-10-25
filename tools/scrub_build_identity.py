@@ -40,7 +40,7 @@ def leaks(data):
     found = []
     for rx in LEAKS:
         for m in rx.finditer(data):
-            if m.group().startswith(NEUTRAL[:-len(b"KallistiOS")]):   # the neutral banner this script writes
+            if m.group().startswith(NEUTRAL[:-len(b"KallistiOS")]) or m.group().startswith(b"builder@build:/kos"):   # the neutral banner this script writes, or the byte patch already in libkallisti.a
                 continue
             found.append((m.start(), data[max(0, m.start() - 10):m.end() + 20].decode("latin1")))
     return found
