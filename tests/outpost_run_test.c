@@ -21,6 +21,17 @@ int main(void) {
     /* the voices (53's numbering: male 0 perez .. 5 sgt_cautious, female 6 tough, 7 sassy) from 9d's voice_bank */
     CHECK(ot_voice_of(&opr_rows[0]) == 6 && ot_voice_of(&opr_rows[2]) == 7);   /* REEF tough, QUILL sassy: the women */
     for (unsigned i = 0; i < OPR_COUNT; i++) { const int v = ot_voice_of(&opr_rows[i]); CHECK(v >= -1 && v < 8); CHECK(v < 0 || (opr_is_female(&opr_rows[i]) == (v >= 6))); }   /* a bank matches the row's gender */
+    /* trust after a run: oaf_commit's gain times COMMS, rounded half up, never past 100, never down */
+    CHECK(orun_trust(10, 18, 1000) == 18 && orun_trust(10, 18, 1300) == 20 && orun_trust(10, 11, 1100) == 11 && orun_trust(10, 12, 1100) == 12 && orun_trust(95, 103, 1300) == 100 && orun_trust(50, 40, 1300) == 50 && orun_trust(0, 0, 1300) == 0);
+    {   /* a run's tracker through the real oaf rules: 3 waves together, a revive and a shared interest x1.5 */
+        oaf_run_t run;
+        uint16_t interests[OAF_BOTS] = { 0 };
+        interests[5] = 1u << 4;
+        oaf_run_begin(&run, 1u << 4, interests);
+        for (int w = 0; w < 3; w++) oaf_wave_won(&run, 1u << 5 | 1u << 0);
+        oaf_revived(&run, 5);
+        CHECK(orun_trust(0, oaf_commit(&run, 0, 0, 0), 1000) == 3 && orun_trust(0, oaf_commit(&run, 5, 0, 0), 1000) == 8 && orun_trust(0, oaf_commit(&run, 5, 0, 0), 1300) == 10);   /* 3 waves = 3; with the shared interest 3 x 1.5 + 2 x 1.5 = 7.5 points, +8 after rounding; COMMS 3: 10 */
+    }
     /* the documents: the opening always, a report once its contract is cleared, the ending after TERMINUS; read bits in global_hi */
     {
         ops_t d;

@@ -11,6 +11,7 @@
 #include "outpost_armour.h"
 #include "outpost_roster_data.h"
 #include "outpost_base.h"   /* obase_run_supply: the one formula */
+#include "outpost_affinity.h"   /* OAF_MAX */
 
 #define ORUN_SUPPLY_PER_SCORE 100u
 #define ORUN_SUPPLY_CLEAR 10u
@@ -19,6 +20,13 @@
 
 static inline uint32_t orun_supply(uint32_t score, int won, unsigned medals, int first_clear) {
     return obase_run_supply(score, won, medals, first_clear);   /* 69's: score / 100, +10 the clear, +2 a medal, +25 the first clear, never past 99,999 */
+}
+
+/* The trust byte after a run: `raw_after` is oaf_commit's answer (the run's gain, +8 at most, x1.5 with a shared interest), the gain is multiplied by COMMS (obase_comms_gain_pm: 1000 + 100 per level, permille) and rounded half up; never past 100. */
+static inline unsigned orun_trust(unsigned before, unsigned raw_after, unsigned comms_pm) {
+    const unsigned raw = raw_after > before ? raw_after - before : 0u;
+    const unsigned after = before + (raw * comms_pm + 500u) / 1000u;
+    return after > OAF_MAX ? (unsigned)OAF_MAX : after;
 }
 
 typedef struct {
