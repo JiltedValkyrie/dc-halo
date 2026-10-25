@@ -2,7 +2,7 @@
 
 **Halo: DCE DEPARTURE, not OpenCE.** OpenCE has no Firefight, no bots, no roster, no base. Everything here is an invented Dreamcast layer on top of the existing FIREFIGHT
 (c5, docs/plans/FIREFIGHT.md), its allies (d2, `src/firefight_allies.h`), its chat (83, `src/firefight_chat.h`, `src/firefight_bots.h`) and its record file (HALOFIRE). It never reads or writes a campaign save and
-changes no campaign behaviour. Status: **plan only; revision 3 (2026-10-25; revision 2 answers kept, rev 3 adds her answers on armour bonuses, hand-cut bodies, Halo 2 voices for everyone and the simulation reward): voices and bodies for women from her own Halo 2 disc (a female marine exists there), romance flavour ON by default, all three enemy sides before it ships, a medium base, the strict-canon 2554 setting, earned armour, low near-tier bodies only.** Nothing in this file is coded.
+changes no campaign behaviour. Status: **plan only; revision 4 (2026-10-25; the main companions' bodies, the random recruits and their name list added to rev 3, which added her answers on armour bonuses, hand-cut bodies, Halo 2 voices for everyone and the simulation reward): voices and bodies for women from her own Halo 2 disc (a female marine exists there), romance flavour ON by default, all three enemy sides before it ships, a medium base, the strict-canon 2554 setting, earned armour, low near-tier bodies only.** Nothing in this file is coded.
 
 Pitch (hers): Peace Walker's Outer Ops (a base you grow, soldiers you recruit and place by skill) + Firefight (the wave battle) + Spartan Ops (a story told in short
 co-op missions after the campaign).
@@ -241,15 +241,16 @@ the 33 body bones goes through the same retarget; the 20 face / physics bones ar
 **Recommend:** 9c models on the H2 skeleton (it has the hips and shoulders a feminine body needs) and the build retargets to the Chief rig. First step of O2b: a name-by-name bone table (H2 33 -> CE 19) checked by a host test.
 
 **Costs on the hosts (estimate, O0 measures):** a hand-cut body is a few hundred to about 1,100 triangles: **30 to 60 KB each** plus a map (128 or 256 px, VQ, 15 to 45 KB), so the four LOW bodies about **0.2 to 0.4 MB of disc per host**, and in a run at most four resident bodies (the Chief's is already there) = a few hundred KB of main RAM and VRAM.
-A body missing from a host leaves that roster member in a Spartan body (a note on the card), never an error. The marines do not need their own animations: their meshes are bound to the Chief rig (the alt-body method), so no marine animation graph is added to d40 or `ffmaw`.
+The main companions' fixed looks, the seed rule and the walk-in recruits are section 8. A body missing from a host leaves that roster member in a Spartan body (a note on the card), never an error. The marines do not need their own animations: their meshes are bound to the Chief rig (the alt-body method), so no marine animation graph is added to d40 or `ffmaw`.
 
 ## 4. Data files and formats
 
 | file | where | contents | size |
 |---|---|---|---|
-| **HALOPOST** (VMU) | VMU file, "HPST" magic, version byte, crc32, `vmu_pkg` like HALOFIRE, `vmufs_write` overwrite, no card = RAM for the session | header 16 B; profile (tag 3, gender, colour, interests u16, flags: romance, intro seen) 12 B; progress (24 bit contract mask + pad, best wave per arena 8 B, supply u32, medals u16, counters) 24 B; base (6 x 4 bit + pad) 4 B; roster 21 x 8 B = 168 B (`state` unlocked / recruited / slot, `affinity`, `runs` u16, `flags` u16, `last` u8 u8); global flags 8 B | **245 B payload** (profile now 17 B with the five backstory bytes, progress 29 B with the tier and EARNED); with the 128 B header 373 B = **1 block**; recommended **fixed 2 blocks (payload <= 896)** with the rest reserved, like HALOFIRE, so the format never has to grow (a version bump needs a migration). Separate from HALOCFG v38 and HALOFIRE; HALOSAV untouched. |
+| **HALOPOST** (VMU) | VMU file, "HPST" magic, version byte, crc32, `vmu_pkg` like HALOFIRE, `vmufs_write` overwrite, no card = RAM for the session | header 16 B; profile (tag 3, gender, colour, interests u16, flags: romance, intro seen) 12 B; progress (24 bit contract mask + pad, best wave per arena 8 B, supply u32, medals u16, counters) 24 B; base (6 x 4 bit + pad) 4 B; roster 21 x 8 B = 168 B (`state` unlocked / recruited / slot, `affinity`, `runs` u16, `flags` u16, `last` u8 u8); global flags 8 B | **277 B payload** (profile 17 B with the five backstory bytes, progress 29 B with the tier and EARNED, the 8 walk-in slots 32 B, see 8.2); with the 128 B header 405 B = **1 block**; recommended **fixed 2 blocks (payload <= 896)** with the rest reserved, like HALOFIRE, so the format never has to grow (a version bump needs a migration). Separate from HALOCFG v38 and HALOFIRE; HALOSAV untouched. |
 | `voices/` + `outpost_voice.bin` | disc, beside each host | the female (H2, imported) and male clips as AICA ADPCM, the action map | 4 voices about 140 to 240 KB of AICA RAM (11 kHz, 1 clip a slot; estimate) |
 | `outpost_bodies.bin` + maps | `gallery.pak`-style rows beside each host | the hand-cut LOW bodies (male marine, female marine, female Spartan Mark V and VI) bound to the Chief rig, their maps | about 0.2 to 0.4 MB per host (estimate) |
+| `tools/assets/outpost_names.json` | repo data, read by the body seed rule and the name picker | 60 recruit names (8.3) | 6 KB source, about 1.2 KB as a C table |
 | `outpost_caps.h` | code | the stat caps and their sources (3.7) | 1 KB |
 | `outpost_roster.bin` | disc, staged beside the host's tags | 20 + 1 reserved rows: callsign, full name, kind SP / MAR, gender, age, armour argb, skill, weapon pref, drive pref + skill, voice bank, interest mask, flirt, interested_in mask, talk, `unlock_source`; text pool for the codex card | 21 x 40 B + 8 KB text = about 9 KB |
 | `outpost_lines.bin` | disc, loaded in pieces | line records + string pool + relationship table + topic and intent tables (3.5) | about 120 KB (estimate) |
@@ -268,7 +269,7 @@ The Forerunner AI is moved up because its depth is unknown and it gates the rele
 | **O1** | **hub + save** | the OUTPOST screen (MISSIONS = today's FIREFIGHT page, ROSTER, BASE, CODEX) behind the switch; `outpost_save.h`; HALOPOST read / write / migrate | 3 | `menu.c`, `menu_draw.c`, `menu.h`, `main.c`, new `outpost_save.h`, `firefight_vmu.c` (pattern) |
 | **O10a** | **Forerunner spike** | one sentinel type in the arena (flying AI, beam, hit boxes, death); a go / no-go for the whole piece | 3 | `firefight_waves.h` roster, level.c spawn, `gameplay.c` |
 | O2 | roster + recruiting | `outpost_roster.bin` (21 rows), the roster screen with locked silhouettes and unlock hints, slot indirection; REEF first | 4 | `firefight_bots.h`, `firefight_allies.h`, `menu.c` |
-| O2b | bodies (**asset piece, 9c models**) | the hand cuts: male marine, female marine, female Spartan Mark V (and female Mark VI): 9c in the open Blender session, her review by eye; my part: the bone table, the retarget to the Chief rig, host files for d40 / `ffmaw`, the fallback Spartan body, the triangle test | 5 code + 9c's modelling (about 2 to 3 days a body, **9c's estimate to ask**) | `tools/assets` (alt-body tooling), `build_map.py`, level.c bot bodies |
+| O2b | bodies (**asset piece, 9c models**) | the hand cuts: male marine (3 heads), female marine (3 heads: laura, lorraine, michelle), female Spartan Mark V (and female Mark VI), the male Spartan stays the Chief's low body: 9c in the open Blender session, her review by eye; 9c's `src/outpost_bodies.h` holds the seed rule (8.1); my part: the bone table, the retarget to the Chief rig, `outpost_names.json` and its host test, host files for d40 / `ffmaw`, the fallback Spartan body, the triangle test | 5 code + 9c's modelling (about 2 to 3 days a body, **9c's estimate to ask**) | `tools/assets` (alt-body tooling), `build_map.py`, level.c bot bodies |
 | O3 | bot skills | skill / weapon / driving numbers into the AI | 4 | `firefight_allies.h`, `_allies_drive.h`, level.c |
 | O6 | missions + story | 6 new arena rows, contracts, the clear event, the unlock graph, briefings and debriefs (2554 text) | 5 | `firefight.h` (`ff_arenas[]`), level.c, `menu.c`, `outpost_missions.h` |
 | **First playable (internal, hidden row)** | O0, O1, O2 (REEF + 2 more), O3, O6 with 3 arenas on FLOOD and COVENANT, Spartan bodies only | | **about 20 days** | |
@@ -310,7 +311,10 @@ and the tag shape every screen; O5 can run in parallel with O7 / O8 (data side);
 **Decided by her (via the lead):** voices and bodies for women from her own Halo 2 disc; romance flavour ON by default (switch in YOU); all three enemy sides before OUTPOST ships; base MEDIUM, no staffing; start bot REEF; recruiting free; all 20 bots shown as locked
 silhouettes with unlock hints; name OUTPOST; setting 2554, strict canon; earned armour; bots and the player at the LOW near tier only; **rev 3: A armour = small capped bonuses (<= 10 % per stat, host-tested); B no marine count cap, 9c hand-cuts LOW male and female marines and a female Spartan; D Halo 2 voices for everyone, 11 kHz is enough; the reward is the WAR GAMES simulation `CHIEF (SIM)`.**
 
+**Rev 4 (via the lead): the main companions are DCE canon with a fixed look each (REEF female Spartan blue, KILN male Spartan red, QUILL female marine Michelle white); the other recruits and the walk-ins get random names and bodies by a seed of the callsign (section 8).**
+
 **Remaining questions (each with my recommended default):**
+- **G. QUILL's kind** (section 8 note): marine (rank Private, the lead's mapping; three lines of her bible edited), or a female Spartan body? Default: marine.
 - **E. Female Spartan skeleton**: 9c models on the Halo 2 skeleton (its 33 body bones match the skeleton the existing alt-body import uses) and the build retargets to the Chief rig (recommended), or model directly on the Chief rig?
 - **F. Female Mark VI**: a second hand cut (<= 900 triangles) of the second armour model for a female player (recommended), or the same Mark VI body for both genders (cheaper, the one shape)?
 
@@ -326,34 +330,77 @@ silhouettes with unlock hints; name OUTPOST; setting 2554, strict canon; earned 
 7. **How many bots at the start of the roster screen**: show all 20 as locked silhouettes with their unlock hint (recommended) or only the unlocked ones?
 8. **Name check**: OUTPOST (the lead's choice) with FORWARD BASE and THE LONG WATCH as runner-ups: fine?
 
-## 8. The 20 recruitable bots (original callsigns; 12 Spartans + 8 marine / ODST types)
+## 8. The 20 named bots, their bodies and the random recruits (revision 4)
 
-Armour colours of Spartans come from the palette (REEF blue, KILN red, QUILL white stay). Gender decides voice and lines only. `drive`: L = loves, N = if nobody, R = refuses. Unlock = the table in 3.4 (REEF at start).
+**Three kinds of people.** (1) The **three main companions** REEF, KILN and QUILL are DCE canon (`firefight_bots.h`): each has a **different, fixed body** (8.1). (2) The **17 other named bots** keep their role (skill, weapon, drive, unlock, gender, kind) from the table below;
+their body is drawn by the **stable seed rule** (8.1). (3) **Random recruits** met along the way beyond the 20 (8.2) have a random name and body from the same seed rule. The roster file holds 21 rows (20 + the reserved reward entry); recruits are generated, not rows.
 
-| # | callsign | kind | gender | skill | weapon | drive | style in one line | unlock |
-|---|---|---|---|---|---|---|---|---|
-| 1 | REEF | Spartan | F | ANCHOR | AR | L | holds a point, calls the flank, hums | start |
-| 2 | KILN | Spartan | M | GUNNER | shotgun | N | short bursts, takes orders literally, prefers the turret | LANDFALL / flood |
-| 3 | QUILL | Spartan | F | SCOUT | SMG-class | R | scribe, stays close, rides the gun | LOW CAIRN / flood |
-| 4 | FLINT | Spartan | M | SNIPER | sniper | R | patient, far, one shot one call-out | SALT PAN / flood |
-| 5 | SALVE | Spartan | F | MEDIC | pistol | N | heads for the downed first, calm | LOW CAIRN / forerunner |
-| 6 | TORQUE | Spartan | M | DRIVER | AR | L | best driver, takes the wheel and a crash is "a bump" | KESTREL YARD / flood |
-| 7 | SLOE | Spartan | F | RUNNER | shotgun | N | flanks and melees, never stands still | SALT PAN / forerunner |
-| 8 | HASP | Spartan | M | SHOTGUN | shotgun | N | breaches close, cheerful, bad at waiting | VARGA RING / flood |
-| 9 | LANTERN | Spartan | F | SCOUT | AR | R | spots and marks, quiet, afraid of the dark and says so | DEAD LIGHT / flood |
-| 10 | BRIGAND | Spartan | M | DEMO | rocket | N | grenades first, laughs at his own plans | PURGATORY / flood |
-| 11 | TALLOW | Spartan | F | ENGINEER | AR | L | refills ammo, fixes the motor pool, talks to machines | LANDFALL / covenant |
-| 12 | GANTRY | Spartan | M | GUNNER | rocket | N | turret man, loud, loyal | PURGATORY / covenant |
-| 13 | BISCUIT | marine | M | MARKSMAN | pistol | N | the squad cook, brings snacks to every briefing | VARGA RING / forerunner |
-| 14 | HOLLER | marine | M | GUNNER | AR | N | turret and noise, shouts every call-out | KESTREL YARD / covenant |
-| 15 | SPUD | marine | M | DRIVER | AR | L | green driver, huge enthusiasm | LANDFALL / forerunner |
-| 16 | MOTHBALL | marine | M | SNIPER | sniper | R | old, slow, careful, keeps a pocket photo | SALT PAN / covenant |
-| 17 | NAILS | marine (armoured) | M | SHOTGUN | shotgun | N | ODST type, does not retreat | VARGA RING / covenant |
-| 18 | PAPER | marine | M | MEDIC | pistol | N | a medic who writes everything down | LOW CAIRN / covenant |
-| 19 | JUNEBUG | marine | F | RUNNER | SMG-class | N | small, fast, likes the flares | DEAD LIGHT / forerunner |
-| 20 | CINDER | marine (armoured) | F | DEMO | rocket | N | ODST type, grins before every launch | DEAD LIGHT / covenant |
+Armour colours of Spartans come from the palette (REEF blue, KILN red, QUILL white are the main companions' and are never given to anyone else). Gender decides voice and lines only. `drive`: L = loves, N = if nobody, R = refuses. Unlock = the table in 3.4 (REEF at start).
 
-Spartans 12 (6 F / 6 M), marines 8 (2 F / 6 M): 8 women, 12 men. The 19 unlocks are the rows of 3.4. REEF's, KILN's and QUILL's text stays in `firefight_bots.h`; the other 17 get new bible text in `docs/plans/FIREFIGHT_BOTS.md` (original names and stories only, no canon person).
+| # | callsign | kind | gender | body | skill | weapon | drive | style in one line | unlock |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | REEF | Spartan | F | **female Spartan, blue (fixed)** | ANCHOR | AR | L | holds a point, calls the flank, hums | start |
+| 2 | KILN | Spartan | M | **male Spartan (the Chief's low body), red (fixed)** | GUNNER | shotgun | N | short bursts, takes orders literally, prefers the turret | LANDFALL / flood |
+| 3 | QUILL | marine (see the note) | F | **female marine, head Michelle, white (fixed)** | SCOUT | SMG-class | R | scribe, stays close, rides the gun | LOW CAIRN / flood |
+| 4 | FLINT | Spartan | M | seeded (male Spartan) | SNIPER | sniper | R | patient, far, one shot one call-out | SALT PAN / flood |
+| 5 | SALVE | Spartan | F | seeded (female Spartan) | MEDIC | pistol | N | heads for the downed first, calm | LOW CAIRN / forerunner |
+| 6 | TORQUE | Spartan | M | seeded (male Spartan) | DRIVER | AR | L | best driver, a crash is "a bump" | KESTREL YARD / flood |
+| 7 | SLOE | Spartan | F | seeded (female Spartan) | RUNNER | shotgun | N | flanks and melees, never stands still | SALT PAN / forerunner |
+| 8 | HASP | Spartan | M | seeded (male Spartan) | SHOTGUN | shotgun | N | breaches close, cheerful, bad at waiting | VARGA RING / flood |
+| 9 | LANTERN | Spartan | F | seeded (female Spartan) | SCOUT | AR | R | spots and marks, quiet, afraid of the dark and says so | DEAD LIGHT / flood |
+| 10 | BRIGAND | Spartan | M | seeded (male Spartan) | DEMO | rocket | N | grenades first, laughs at his own plans | PURGATORY / flood |
+| 11 | TALLOW | Spartan | F | seeded (female Spartan) | ENGINEER | AR | L | refills ammo, fixes the motor pool, talks to machines | LANDFALL / covenant |
+| 12 | GANTRY | Spartan | M | seeded (male Spartan) | GUNNER | rocket | N | turret man, loud, loyal | PURGATORY / covenant |
+| 13 | BISCUIT | marine | M | seeded (male marine) | MARKSMAN | pistol | N | the squad cook, brings snacks to every briefing | VARGA RING / forerunner |
+| 14 | HOLLER | marine | M | seeded (male marine) | GUNNER | AR | N | turret and noise, shouts every call-out | KESTREL YARD / covenant |
+| 15 | SPUD | marine | M | seeded (male marine) | DRIVER | AR | L | green driver, huge enthusiasm | LANDFALL / forerunner |
+| 16 | MOTHBALL | marine | M | seeded (male marine) | SNIPER | sniper | R | old, slow, careful, keeps a pocket photo | SALT PAN / covenant |
+| 17 | NAILS | marine (armoured) | M | seeded (male marine) | SHOTGUN | shotgun | N | ODST type, does not retreat | VARGA RING / covenant |
+| 18 | PAPER | marine | M | seeded (male marine) | MEDIC | pistol | N | a medic who writes everything down | LOW CAIRN / covenant |
+| 19 | JUNEBUG | marine | F | seeded (female marine) | RUNNER | SMG-class | N | small, fast, likes the flares | DEAD LIGHT / forerunner |
+| 20 | CINDER | marine (armoured) | F | seeded (female marine) | DEMO | rocket | N | ODST type, grins before every launch | DEAD LIGHT / covenant |
+
+Spartans 11 (5 F / 6 M), marines 9 (3 F / 6 M): 8 women, 12 men. The 19 unlocks are the rows of 3.4.
+
+**Note on QUILL (decision needed, default as the lead mapped it).** The bible (`FIREFIGHT_BOTS.md`) calls all three "new Spartans" and QUILL a "Private grade" scout. A marine body for QUILL fits her rank but not the word Spartan: **proposed edit**, three lines in her codex text and `ffb_people[2]`:
+she is a marine volunteer who rides with the Spartans (the detachment mixes both anyway, section 0); her stats are the marine's (speed -10 %, health 0.8). If the marine's white tint is not cheap (the swap rule: "white if cheap, else the nearest light grey"), 9c decides on the model.
+The other option is a female Spartan body for QUILL (two female Spartan bodies then differ by colour only). Default: the marine body.
+
+### 8.1 Bodies and the stable seed (with 9c; the code is 9c's `src/outpost_bodies.h`)
+
+The body classes follow **kind and gender** (a marine bot never wears Spartan armour, a Spartan never a marine's): five shapes, three of them with a choice of head.
+
+| class | shape (the hand cuts, section 3.8) | heads | colour |
+|---|---|---|---|
+| Spartan, male | the Chief's low body (653) | none | palette |
+| Spartan, female | the new female Spartan (<= 800) | none | palette |
+| marine, male | the new male marine (<= 1,100) | 3 male heads (9c picks from the CE marine faces) | the marine's uniform tint, variant by seed |
+| marine, female | the new female marine (<= 1,100) | 3 female heads: laura, lorraine, michelle (the Halo 2 marine's own) | uniform tint variant |
+
+**Seed rule (stable across runs):** `seed = crc32(callsign in upper ASCII)`. **Head** = `(seed >> 16) % heads` (marine classes). **Colour** = `palette[(seed >> 8) % N]` with the three main companions' colours (blue, red, white) removed from the palette, so no recruit ever shows a main companion's colour;
+a seeded body therefore never reproduces a main companion's exact look (REEF female Spartan blue, KILN male Spartan red, QUILL female marine Michelle white). **Two recruits in one match** that draw the same colour in the same class re-roll with `seed = crc32(seed bytes + 1)` until they differ, so a squad never has twins.
+**Her first idea, "the body is drawn from the whole pool", is filtered by kind and gender** (otherwise a marine would come out as a Spartan and the voice, the stats and the story would disagree); inside the class the draw is as above. The **random part** is thus the head and the colour, plus, for recruits (8.2), the name, gender, kind and skill.
+Same callsign = same body every run, because the seed is the name.
+
+### 8.2 Random recruits beyond the 20 (walk-ins)
+
+Each contract cleared for the first time can bring **one walk-in recruit** to the outpost (a stable pick: `seed = crc32(contract id + the save's seed byte)` chooses a name from the list below; a name already in the roster is skipped). A walk-in is a **generic bot**: a name, a body (8.1), a kind and gender (from the list), a skill and weapon from the
+six archetypes (RIFLEMAN, GUNNER, SNIPER, MEDIC, DRIVER, RUNNER by `seed % 6`), the archetype's chat lines with `{NAME}` filled in, affinity capped at TRUSTED (tier 2: no deep topics, no flirt), no unlock graph role. They fill the roster beyond the 20 up to **8 field recruit slots** (a kicked walk-in can be replaced); BARRACKS level sets how many are kept.
+Cost: HALOPOST gains 8 x 4 bytes (name index u8, archetype u8, affinity u8, flags u8): payload 245 -> **277 B**, still one block with the 128 B header (405 B of 512; the fixed 2 block file stays the recommendation); no new disc data except the names (below) and no authored text beyond the archetype tables that O8 writes anyway.
+
+### 8.3 The name list (data, owned here; 9c's seed rule reads it)
+
+`tools/assets/outpost_names.json` (added by this patch, **data only**): 60 original callsigns with a full name, gender and kind, none of the 20 roster callsigns, no canon person, all A-Z, at most 8 letters (they fit the chat panel's 38 characters with the name in front):
+
+| gender / kind | count | callsigns |
+|---|---|---|
+| male, Spartan | 15 | ASHLAR, BOLLARD, CLEAT, DRAYMAN, FLUME, GIMBAL, HALYARD, KEDGE, LATHE, MALLET, PINION, RIVET, STAVE, TRESTLE, WEDGE |
+| female, Spartan | 12 | BRACKEN, DAPPLE, GLEAN, HEATH, LARKSPUR, MARLIN, NETTLE, OSIER, PLOVER, RUSHES, SEDGE, THISTLE |
+| male, marine | 21 | BEANS, CABOOSE, DOZER, EGGS, FUDGE, GRITS, HAMMOCK, INKY, JUMBO, KIPPER, LEDGER, MUFFIN, NOODLE, OATS, PRETZEL, QUARTER, RADISH, SPROUT, TOAST, WAFFLES, ZIPPER |
+| female, marine | 12 | BUTTONS, CLOVER, DUSTY, FIDDLE, GINGER, HONEY, JUBILEE, LOLLY, MARBLE, PEPPER, POPPY, TANSY |
+
+The numbers are chosen so the random pick has room: 3 times the roster's own count per class (Spartan male 5 named, female 4; marine male 6, female 3 with QUILL) except marine female, which has 12 for 3 heads. The full names are in the JSON (e.g. ASHLAR is Ewan Pryce, BRACKEN Imara Soto, BEANS Walt Kimura, BUTTONS Luz Armitage).
+A host test (`tests/test_outpost_names.py`, in O2b) checks: 60 entries, callsigns unique and A-Z, none equal to a roster callsign, full names unique, the four class counts, and that the seed rule never returns a main companion's colour.
 
 ## 9. What the existing code keeps
 
