@@ -1364,7 +1364,7 @@ float gameplay_random_unit(gameplay_t *g) { return aif_unit(&g->rng); }
  * (the port has no danger emotion). */
 static void defensive_crouch_update(const gameplay_t *g, gameplay_actor_t *a) {
     const wpn_defense_t *d = gameplay_actor_defense(a);
-    if (!d) { a->dcrouch = 0; a->dcrouch_timer = 0; return; }
+    if (!d) { a->dcrouch = (a->dcrouch & GP_DCROUCH_HELD) ? (uint8_t)(GP_DCROUCH_HELD | GP_DCROUCH_DOWN) : 0u; a->dcrouch_timer = 0; return; }   /* a bot held crouched by the level stays so */
     if (!JACKAL_CROUCH) {   /* the J2a kill switch: no defensive crouch; J2b / J2c's flee and cower (src/ai.c, their own switches) still crouch the body */
         a->dcrouch &= (uint8_t)GP_DCROUCH_AI; a->dcrouch_timer = 0;
         if ((a->dcrouch & (GP_DCROUCH_SEEK | GP_DCROUCH_COWER)) && !a->moving) a->dcrouch |= GP_DCROUCH_DOWN;

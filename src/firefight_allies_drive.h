@@ -1,0 +1,101 @@
+/* FIREFIGHT, the allies' frame: reads the bots' actors, decides (src/firefight_allies.h), steers them through the campaign's own actor controls (gameplay.c move_actor: a goal walks the unit while it
+ * still senses and shoots, GP_AI_HOLD stands and shoots, a target is sensed by gameplay.c itself), and runs the downed records. Host tested against the real gameplay.c by
+ * tests/firefight_allies_drive_test.c. DEPARTURE, not OpenCE (no Firefight, no bots); the shooting, the sight, the death and the weapons are the campaign marine's.
+ * The level calls ffa_frame once a game tick (or per frame with its dt) after gameplay_update; it acts on the results: a revived bot is respawned, the player stood up, a sound played. */
+#ifndef DCE_FIREFIGHT_ALLIES_DRIVE_H
+#define DCE_FIREFIGHT_ALLIES_DRIVE_H
+
+#include "gameplay.h"
+#include "firefight_allies.h"
+
+#define FFA_SIGHT_WU 30.0f   /* an enemy farther than this does not count for the decisions */
+#define FFA_ARRIVE_WU 0.35f
+
+static inline int ffa_enemy_faction(unsigned faction) { return faction == GP_COVENANT || faction == GP_FLOOD || faction == GP_SENTINEL; }
+
+static inline float ffa_dist2d(const float a[3], const float b[3]) { const float dx = a[0] - b[0], dy = a[1] - b[1]; return shz_sqrtf(dx * dx + dy * dy); }
+
+/* The nearest living enemy to a point, FFA_SIGHT_WU or 1e9 for none. */
+static inline float ffa_nearest_enemy(const gameplay_t *g, const float at[3]) {
+    float best = 1.0e9f;
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        const gameplay_actor_t *e = &g->actors[i];
+        if (!e->occupied || e->state == GP_DEAD || !ffa_enemy_faction(e->faction)) continue;
+        const float d = ffa_dist2d(e->pos, at);
+        if (d < best && d <= FFA_SIGHT_WU) best = d;
+    }
+    return best;
+}
+
+/* The bot's actor: orders it to a goal on the ground (the unit walks and shoots), or to stand (HOLD: shoots from there), crouched or not. */
+static inline void ffa_steer(gameplay_actor_t *b, const ffa_bot_plan_t *plan, unsigned stance, const float player[3]) {
+    int go = 0;
+    float goal[3] = { plan->goal[0], plan->goal[1], b->pos[2] };
+    switch (plan->want) {
+    case FFA_WANT_FOLLOW: {
+        const float d = ffa_dist2d(b->pos, player);
+        if (d > plan->follow_wu + 1.0f) {   /* too far: walk to a point on the line to the player, follow_wu * 0.8 short of him */
+            const float keep = plan->follow_wu * 0.8f, dx = b->pos[0] - player[0], dy = b->pos[1] - player[1], inv = d > 1.0e-4f ? 1.0f / d : 0.0f;
+            goal[0] = player[0] + dx * inv * keep; goal[1] = player[1] + dy * inv * keep;
+            go = 1;
+        }
+        break;
+    }
+    case FFA_WANT_GO_REVIVE: go = 1; break;
+    default: break;   /* HOLD, REVIVE: stand */
+    }
+    b->goal_valid = (uint8_t)go;
+    if (go) { b->goal[0] = goal[0]; b->goal[1] = goal[1]; b->goal[2] = goal[2]; }
+    /* standing: shoots from where it is; walking: the goal wins; PUSH never holds (chases what it senses) */
+    if (go || (plan->want == FFA_WANT_FOLLOW && stance == FFB_STANCE_PUSH)) b->ai_flags &= (uint16_t)~GP_AI_HOLD; else b->ai_flags |= GP_AI_HOLD;
+    if (plan->crouch) b->dcrouch |= (uint8_t)(GP_DCROUCH_HELD | GP_DCROUCH_DOWN); else b->dcrouch &= (uint8_t)~(GP_DCROUCH_HELD | GP_DCROUCH_DOWN);
+}
+
+/* One tick. results[0..3] as ffa_step. player_alive: the human can be a reviver (not downed, not dead); player_crouched: the crouch control is held. */
+static inline void ffa_frame(gameplay_t *g, ffa_t *a, float dt, float clock, int player_crouched, int results[FFA_BOTS + 1]) {
+    memcpy(a->player_pos, g->player_pos, sizeof(a->player_pos));
+    a->player_crouched = (uint8_t)(player_crouched && a->player_state == FFA_ALIVE);
+    uint8_t unsafe[FFA_BOTS] = { 0, 0, 0 };
+    /* the bots' records from their actors */
+    for (unsigned i = 0; i < FFA_BOTS; i++) {
+        ffa_bot_t *b = &a->bot[i];
+        if (b->state == FFA_ABSENT || b->actor < 0 || b->actor >= GP_MAX_ACTORS) continue;
+        const gameplay_actor_t *act = &g->actors[b->actor];
+        if (b->state == FFA_ALIVE) {
+            if (!act->occupied || act->state == GP_DEAD) { ffa_bot_died(a, i + 1, act->occupied ? act->pos : b->pos); continue; }
+            memcpy(b->pos, act->pos, sizeof(b->pos));
+            b->health = act->max_body > 0.0f ? act->health * 100.0f / act->max_body : 100.0f;
+            b->shield = act->max_shield > 0.0f ? act->shield * 100.0f / act->max_shield : 0.0f;
+            b->crouched = (act->dcrouch & GP_DCROUCH_DOWN) != 0;
+        }
+    }
+    /* the human died this tick */
+    if (g->player.dead && a->player_state == FFA_ALIVE) ffa_player_died(a, g->player_pos);
+    /* who goes to the player's body, then each living bot's plan */
+    int reviver = -1;
+    if (a->player_state == FFA_DOWNED) {
+        for (unsigned i = 0; i < FFA_BOTS; i++)
+            if (a->bot[i].state == FFA_ALIVE) unsafe[i] = a->bot[i].health + a->bot[i].shield < FFA_BOT_FLEE_HEALTH * 200.0f && ffa_nearest_enemy(g, a->bot[i].pos) < FFA_BOT_FLEE_WU;
+        reviver = ffa_pick_reviver(a, a->player_v.pos, unsafe);
+    }
+    const float enemy_near_body = a->player_state == FFA_DOWNED ? ffa_nearest_enemy(g, a->player_v.pos) : 1.0e9f;
+    for (unsigned i = 0; i < FFA_BOTS; i++) {
+        ffa_bot_t *b = &a->bot[i];
+        if (b->state != FFA_ALIVE || b->actor < 0) continue;
+        gameplay_actor_t *act = &g->actors[b->actor];
+        ffa_bot_view_t view;
+        memcpy(view.pos, b->pos, sizeof(view.pos));
+        view.health_fraction = (b->health + b->shield) / 200.0f;
+        view.enemy_distance = ffa_nearest_enemy(g, b->pos);
+        view.enemy_near_body = enemy_near_body;
+        view.clock = clock;
+        ffa_bot_plan_t plan;
+        ffa_bot_decide(a, i + 1, &view, reviver, &plan);
+        ffa_steer(act, &plan, a->orders[i].stance, g->player_pos);
+        b->crouched = (uint8_t)plan.crouch;   /* it is in the circle and held crouched this tick */
+    }
+    ffa_step(a, dt, results);
+    /* a downed bot's actor stays dead (its corpse is the downed body); a revived bot is the level's to respawn */
+}
+
+#endif

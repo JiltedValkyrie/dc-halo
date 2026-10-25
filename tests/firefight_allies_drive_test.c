@@ -1,0 +1,139 @@
+/* Host: gcc -std=gnu17 -O2 -Wall -Wextra -Werror -ffast-math "-Dmemalign(a,n)=malloc(n)" -Isrc -Ithird_party/sh4zam/include tests/firefight_allies_drive_test.c src/gameplay.c src/weapon.c src/collision.c -lm
+ * The bots over the real gameplay.c (src/firefight_allies_drive.h): they follow, stand and shoot, go to a downed player and revive it, go down themselves. An open flat world. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "firefight_allies_drive.h"
+
+static int failures;
+#define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAIL: " __VA_ARGS__); puts(""); } } while (0)
+static gameplay_t game;
+static ffa_t allies;
+static unsigned events[32], event_slot[32], event_count;
+
+static float trace(void *u, const float a[3], const float b[3], float r) { (void)u; (void)a; (void)b; (void)r; return 1.0f; }
+static float trace_n(void *u, const float a[3], const float b[3], float r, float n[3]) { (void)u; (void)a; (void)b; (void)r; n[0] = n[1] = 0; n[2] = 1; return 1.0f; }
+static int move(void *u, float pos[3], const float d[3]) { (void)u; for (int k = 0; k < 3; k++) pos[k] += d[k]; return 0; }
+static void world_event(void *u, unsigned k, uint32_t id, const float p[3], const float t[3]) { (void)u; (void)k; (void)id; (void)p; (void)t; }
+static void ffa_on_event(void *user, unsigned kind, int slot, float arg) { (void)user; (void)arg; if (event_count < 32) { events[event_count] = kind; event_slot[event_count++] = (unsigned)slot; } }
+static int saw(unsigned kind, unsigned slot) { for (unsigned i = 0; i < event_count; i++) if (events[i] == kind && event_slot[i] == slot) return 1; return 0; }
+
+typedef struct { int res[4]; float clock; } run_t;
+static gameplay_world_t world(void) { gameplay_world_t w = { trace, move, world_event, NULL, trace_n, NULL, NULL, NULL }; return w; }
+
+static void setup(unsigned players, const float player_at[3]) {
+    gameplay_init(&game, 1, 33);
+    game.player.invulnerable = 1;
+    memset(&allies, 0, sizeof(allies));
+    allies.event = ffa_on_event;
+    ffa_init(&allies, players);
+    event_count = 0;
+    memcpy(game.player_pos, player_at, 12);
+}
+static int add_bot(unsigned slot, float x, float y) {
+    const float at[3] = { x, y, 0 };
+    const int s = gameplay_spawn(&game, 100 + slot, 1, 1, GP_MARINE, GP_HUMAN, at, 0.0f);
+    game.actors[s].cooldown = 0.0f;
+    allies.bot[slot - 1].actor = (int16_t)s;
+    memcpy(allies.bot[slot - 1].pos, at, 12);
+    return s;
+}
+/* n game ticks; stop when stop() says so */
+static int ticks(unsigned n, run_t *r, int player_crouched, int (*stop)(void)) {
+    const gameplay_world_t w = world();
+    for (unsigned i = 0; i < n; i++) {
+        gameplay_update(&game, GP_STEP, game.player_pos, &w);
+        r->clock += GP_STEP;
+        ffa_frame(&game, &allies, GP_STEP, r->clock, player_crouched, r->res);
+        for (int k = 1; k <= 3; k++)   /* the level stands a revived bot up the frame ffa_frame says so (here: the same actor, full again) */
+            if (r->res[k] == FFV_EV_REVIVED && allies.bot[k - 1].actor >= 0) {
+                gameplay_actor_t *act = &game.actors[allies.bot[k - 1].actor];
+                act->state = GP_IDLE; act->health = act->max_body * FFV_HEALTH; act->shield = act->max_shield * FFV_SHIELD;
+            }
+        if (stop && stop()) return (int)i + 1;
+    }
+    return (int)n;
+}
+static int player_up(void) { return allies.player_state == FFA_ALIVE; }
+
+int main(void) {
+    const float origin[3] = { 0, 0, 0 };
+    run_t r;
+    /* a bot far away walks to the player and stops at his side (follow 6 wu) */
+    memset(&r, 0, sizeof(r)); setup(2, origin);
+    int b = add_bot(1, 20, 0);
+    ticks(30 * 40, &r, 0, NULL);
+    float d = ffa_dist2d(game.actors[b].pos, origin);
+    CHECK(d < 7.5f, "it follows to within 6 wu + slack (%f)", d);
+    CHECK(d > 0.5f, "and does not stand on top of him (%f)", d);
+    float rested[3]; memcpy(rested, game.actors[b].pos, 12);
+    ticks(30 * 5, &r, 0, NULL);
+    CHECK(ffa_dist2d(game.actors[b].pos, rested) < 0.5f, "inside the distance it stays put (moved %f)", ffa_dist2d(game.actors[b].pos, rested));
+    /* TIGHT keeps it close, FAR lets it stay out */
+    memset(&r, 0, sizeof(r)); setup(2, origin);
+    b = add_bot(1, 10, 0);
+    allies.orders[0].follow = FFB_FOLLOW_TIGHT;
+    ticks(30 * 30, &r, 0, NULL);
+    CHECK(ffa_dist2d(game.actors[b].pos, origin) < 4.6f, "tight: about 3 wu (%f)", ffa_dist2d(game.actors[b].pos, origin));
+    memset(&r, 0, sizeof(r)); setup(2, origin);
+    b = add_bot(1, 10, 0);
+    allies.orders[0].follow = FFB_FOLLOW_FAR;
+    ticks(30 * 5, &r, 0, NULL);
+    CHECK(ffa_dist2d(game.actors[b].pos, origin) > 9.0f, "far: it does not close in (%f)", ffa_dist2d(game.actors[b].pos, origin));
+    /* it shoots an enemy it senses: a grunt 6 wu from the bot dies or is hurt */
+    memset(&r, 0, sizeof(r)); setup(2, origin);
+    b = add_bot(1, 3, 0);
+    const float grunt_at[3] = { 9, 0, 0 };
+    const int e = gameplay_spawn(&game, 7, 1, 1, GP_GRUNT, GP_COVENANT, grunt_at, 3.14159265f);
+    game.actors[e].cooldown = 1.0e9f;
+    ticks(30 * 20, &r, 0, NULL);
+    CHECK(game.actors[e].state == GP_DEAD || game.actors[e].health < game.actors[e].max_body, "the bot shoots the grunt (health %f of %f)", game.actors[e].health, game.actors[e].max_body);
+    /* the player goes down: REEF comes from 15 wu, crouches inside the circle, 5 s, and he is up again */
+    memset(&r, 0, sizeof(r)); setup(2, origin);
+    b = add_bot(1, 15, 0);
+    game.player.dead = 1;
+    const int n = ticks(30 * 60, &r, 0, player_up);
+    CHECK(allies.player_state == FFA_ALIVE && saw(FFA_E_PLAYER_DOWN, 0) && saw(FFA_E_PLAYER_REVIVED, 0), "the bot revives the player (state %u after %.1f s)", allies.player_state, (double)n / 30.0);
+    CHECK(n > 30 * 18 && n < 30 * 40, "15 wu of walking and 5 s of crouching take 20 .. 40 s (%.1f)", (double)n / 30.0);
+    CHECK(saw(FFA_E_REVIVING, 0), "the revive began (the chat's REVIVING)");
+    CHECK(game.actors[b].dcrouch & GP_DCROUCH_DOWN || allies.bot[0].crouched, "it crouched for it");
+    /* an enemy at the body keeps the bot away unless revive-first is ordered */
+    memset(&r, 0, sizeof(r)); setup(2, origin);
+    b = add_bot(1, 15, 0);
+    game.player.dead = 1;
+    const float guard_at[3] = { 1, 1, 0 };
+    const int g1 = gameplay_spawn(&game, 8, 1, 1, GP_GRUNT, GP_COVENANT, guard_at, 0.0f);
+    game.actors[g1].cooldown = 1.0e9f;
+    game.actors[g1].health = game.actors[g1].max_body = 1.0e6f;   /* it stays */
+    ticks(30 * 8, &r, 0, NULL);
+    CHECK(allies.player_state == FFA_DOWNED && allies.player_v.progress == 0.0f, "an enemy at the body: not revived in 8 s");
+    allies.orders[0].revive_first_until = 1.0e6f;
+    ticks(30 * 12, &r, 0, NULL);
+    CHECK(ffa_dist2d(game.actors[b].pos, origin) < 3.0f || allies.player_state != FFA_DOWNED, "revive first: it goes in (distance %f)", ffa_dist2d(game.actors[b].pos, origin));
+    /* a bot goes down: its record says so, the player (crouched in its circle) brings it back */
+    memset(&r, 0, sizeof(r)); setup(2, origin);
+    b = add_bot(1, 4, 0);
+    game.actors[b].health = 1.0f;
+    gameplay_damage_actor(&game, b, 10000.0f, NULL);
+    ticks(2, &r, 0, NULL);
+    CHECK(allies.bot[0].state == FFA_DOWNED && saw(FFA_E_BOT_DOWN, 1), "REEF went down (state %u)", allies.bot[0].state);
+    memcpy(game.player_pos, game.actors[b].pos, 12); game.player_pos[0] += 0.5f;
+    ticks(30 * 7, &r, 1, NULL);
+    CHECK(allies.bot[0].state == FFA_ALIVE && saw(FFA_E_BOT_REVIVED, 1), "the player crouching in the circle revives REEF (state %u)", allies.bot[0].state);
+    /* the last friend gone: the run is lost at once */
+    memset(&r, 0, sizeof(r)); setup(2, origin);
+    b = add_bot(1, 4, 0);
+    game.player.dead = 1;
+    ticks(3, &r, 0, NULL);
+    CHECK(allies.player_state == FFA_DOWNED, "downed with REEF up");
+    gameplay_damage_actor(&game, b, 10000.0f, NULL);
+    ticks(3, &r, 0, NULL);
+    CHECK(ffa_all_lost(&allies), "REEF falls too: lost");
+    /* alone: nothing to do, no crash */
+    memset(&r, 0, sizeof(r)); setup(1, origin);
+    game.player.dead = 1;
+    ticks(10, &r, 0, NULL);
+    CHECK(allies.player_state == FFA_DEAD, "alone: dead for good");
+    printf("firefight_allies_drive_test: %s\n", failures ? "FAILED" : "ok");
+    return failures != 0;
+}
