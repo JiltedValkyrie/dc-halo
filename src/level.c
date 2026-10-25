@@ -18235,6 +18235,7 @@ static void firefight_hog_seats(void) {
     vehicle_ai_go_to(&vehicles, vi, side);   /* DRIVE / PICK_UP without him aboard: to his side */
 }
 
+static void firefight_routes_tick(float dt);   /* 69 ARENA A2: below, with the AI's navigation glue */
 static void firefight_tick(float dt, int accept, int back) {
     if (!firefight_mode) return;
     for (int i = 0; i < FF_CALL_MAX; i++) if (ff.call[i].text[0]) ff.call[i].age += dt;
@@ -18298,6 +18299,7 @@ static void firefight_tick(float dt, int accept, int back) {
         return;
     }
     firefight_drops_trim();
+    firefight_routes_tick(dt);   /* a BSP arena: the chasing units walk the level's portals round its walls (A2) */
     ff_order_t orders[FF_MAYHEM_LIVE_CAP];
     unsigned events = 0;
     const float where[2] = { gameplay.player_pos[0], gameplay.player_pos[1] };
@@ -18848,6 +18850,48 @@ static void ai_nav_build(void) {
     }
     ai_navigation.portals=ai_nav_portals;ai_navigation.portal_count=(int)counts[5];ai_navigation.cluster_count=(int)counts[1];
     ai_navigation.cluster_at=ai_cluster;ai_navigation.user=NULL;ai_navigation.portal_blocked=ai_portal_blocked;
+}
+
+/* 69 ARENA A2 (Halo: DCE DEPARTURE; FIREFIGHT has no ai.bin, so src/ai.c never steers its units): on a BSP arena a unit that chases (gameplay.c move_actor walks
+ * straight at last_target) would walk into the level's walls and cliffs. Every FF_ROUTE_PERIOD it asks the BSP's portal graph (ai_nav_path, the port's cluster A*: OpenCE's
+ * pathfinding surfaces are not exported, ai_nav.h) for the way to what it chases and steers by the first portal still ahead (gameplay goal / goal_valid, as src/ai.c's
+ * path points do); in the target's cluster, or on the plane, it chases straight as before. The bots are d2's (firefight_allies) and the seated units the vehicles'. */
+#define FF_ROUTE_PERIOD 0.5f   /* s between two searches of one unit (d2: the bots cache theirs as long) */
+#define FF_ROUTE_POINTS 6
+#define FF_ROUTE_REACH 0.6f    /* wu: a portal this close (xy) is passed */
+typedef struct { uint32_t id; float age; uint8_t count, at, owns; float pts[FF_ROUTE_POINTS][3]; } ff_route_t;
+static ff_route_t ff_route[GP_MAX_ACTORS];
+/* The way from `from` to `to` over the BSP's portals (ai_nav_path): n > 0 portal centres in order, 0 in one cluster (or no BSP arena: go straight), -1 no route. d2's ffa_route_fn. */
+static int firefight_route(void *user, const float from[3], const float to[3], float out[][3], int max) {
+    (void)user;
+    if (!ff_world.bsp) return 0;
+    ai_nav_build();
+    if (ai_navigation.portal_count <= 0) return 0;
+    return ai_nav_path(&ai_navigation, from, to, out, max);
+}
+static void firefight_routes_tick(float dt) {
+    if (!ff_world.bsp) return;
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        gameplay_actor_t *a = &gameplay.actors[i];
+        ff_route_t *r = &ff_route[i];
+        if (!a->occupied || a->state == GP_DEAD || ff_is_bot_id(a->id) || (a->ai_flags & GP_AI_SEATED) || r->id != a->id) {
+            if (r->owns && a->occupied && r->id == a->id) a->goal_valid = 0;
+            memset(r, 0, sizeof(*r));
+            r->id = a->occupied ? a->id : UINT32_MAX;
+            continue;
+        }
+        const int chasing = a->last_seen > 0.0f && a->target != -2;
+        if (!chasing) { if (r->owns) { a->goal_valid = 0; r->owns = 0; } r->count = 0; continue; }
+        if ((r->age -= dt) <= 0.0f) {
+            r->age = FF_ROUTE_PERIOD + 0.02f * (float)(i & 7);   /* spread the searches over the frames */
+            const int n = firefight_route(NULL, a->pos, a->last_target, r->pts, FF_ROUTE_POINTS);
+            r->count = n > 0 ? (uint8_t)n : 0;
+            r->at = 0;
+        }
+        while (r->at < r->count && shz_vec2_distance_sqr(shz_vec2_init(a->pos[0], a->pos[1]), shz_vec2_init(r->pts[r->at][0], r->pts[r->at][1])) < FF_ROUTE_REACH * FF_ROUTE_REACH) r->at++;
+        if (r->at < r->count) { memcpy(a->goal, r->pts[r->at], 12); a->goal_valid = 1; r->owns = 1; }
+        else if (r->owns) { a->goal_valid = 0; r->owns = 0; }   /* in the target's cluster: the chase of gameplay.c (the armed 4 wu keep, the melee contact) */
+    }
 }
 
 /* One or more 30 Hz AI ticks before the combat update. */
@@ -25242,6 +25286,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         ff_world.ground = bsp_arena ? firefight_bsp_ground : NULL;
         ff_world.seed = (uint32_t)timer_ms_gettime64() * 2654435761u + 0x1f123bb5u;
         memset(&ff, 0, sizeof(ff));
+        memset(ff_route, 0, sizeof(ff_route));   /* A2: no unit of the last run keeps a route */
         ff_veh.started = 0; ff_veh.hog_serial = 0; ff_veh.spawns = 0; ff_veh.seat_timer = 0; ff_veh.notice = 0;   /* FFVEH: the run's Warthog is made on its first tick (the table is emptied by the load) */
         memset(ff_veh.board, 0, sizeof(ff_veh.board)); memset(ff_veh.board_vi, 0, sizeof(ff_veh.board_vi));
         memset(ff_veh.ghost_serial, 0, sizeof(ff_veh.ghost_serial)); memset(ff_veh.ghost_wave, 0, sizeof(ff_veh.ghost_wave));
