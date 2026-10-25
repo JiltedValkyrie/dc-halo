@@ -107,7 +107,7 @@ Compatible second stick needs adapter exposing Maple second-stick axes.
 MAIN MENU > FIREFIGHT (README "FIREFIGHT"; a Halo: DCE extra, DEPARTURE, not in OpenCE). The game controls are the campaign's own, the scheme you chose
 (move, look, fire, reload / pick up and swap, melee, grenade, zoom, crouch, jump, switch weapon). Walking into a weapon takes it; the swap prompt and
 the hold-to-swap rule are the campaign's. Third person (TP2, `src/firefight_tp.h`, level.c `FF_TP_*`; Halo: DCE DEPARTURE): the controls are unchanged; the shots, the grenade and the melee leave the Chief toward what the camera's reticle ray hits
-(`ff_tp_aim`: world and bodies, at most 25 degrees of bend, the eye's forward for a point closer than 0.6 wu); ZOOM also moves the camera in; a grenade leaves at the throw clip's key frame (8 ticks, OpenCE
+(`ff_tp_aim`: world and bodies, at most 25 degrees of bend, the eye's forward for a point closer than 0.6 wu); ZOOM also moves the camera in; a grenade leaves at the throw clip's key frame (7 ticks after the press, the same throw as first person, OpenCE
 units.c:10319-10324; the campaign and first person throw on the same key frame, `src/grenade_throw.h`); the shoulder swaps by itself when blocked (no button: the chat wheel holds every free D-pad direction).
 START does NOT pause FIREFIGHT (Halo: DCE DEPARTURE from OpenCE's solo pause, ui_widget.c:3809-3819 game_time_set_paused; FIREFIGHT
 follows OpenCE's multiplayer pause, whose widgets pause nothing and zero only that player's input, player_control.c:606-621 / 655-659): it opens an overlay over the running game

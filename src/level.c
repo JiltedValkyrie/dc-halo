@@ -726,7 +726,6 @@ void firefight_set_match(int humans, int bots) { ff_match_humans = humans < 1 ? 
 #define FF_TP_SWAP_BLOCK 0.5f      /* the shoulder swaps when its side is blocked within this share of the offset and the other side is clearer */
 #define FF_TP_MIN_AHEAD 0.6f       /* aim: a reticle point less than this ahead of the eye fires along the eye's forward */
 #define FF_TP_BEND_COS 0.906f      /* ... and the shot bends at most 25 degrees from it */
-#define FF_TP_GRENADE_KEY 8u       /* ticks from the throw to the release: the cyborg's "stand rifle throw-grenade" primary key frame (OpenCE units.c:10319-10324 releases at it) */
 static ff_world_t ff_world;
 static int ff_prop_model[FF_PROP_KINDS] = { -1, -1, -1, -1, -1 };   /* models[] index of the host's model for each prop kind, -1 the primitive (firefight_load_prop_models) */
 static int ff_floor_entry = -1;           /* the host's floor bitmap (load_assets_firefight): its bitmaps.pak entry, -1 none (the floor stays a flat colour) */
@@ -5718,14 +5717,14 @@ static chasecam_t chase_cam;
 static int chase_view_on, chase_view_seated;
 static float chase_view_pos[3];
 /* TP2 (FIREFIGHT third person, firefight_tp.h): the camera spring, the leg turn state, the stick, the shoulder, the body's one-shot clip (melee, throw) and the pending throw. */
-static gthrow_t player_throw;   /* the campaign's (and first person FIREFIGHT's) grenade throw under way (grenade_throw.h); FIREFIGHT third person keeps ff_tp_throw_pending */
+static gthrow_t player_throw;   /* the player's grenade throw under way (grenade_throw.h): the campaign, first person and FIREFIGHT third person alike */
 static fftp_spring_t ff_tp_cam;
 static fftp_turn_t ff_tp_turn;
 static float ff_tp_aim_k, ff_tp_side = 1.0f, ff_tp_stick[2], ff_tp_prev_eye[3];
 static int ff_tp_side_manual = 1;   /* +1 right, -1 left: ff_tp_swap_shoulder (no button of its own: every pad scheme's free D-pad direction is the chat wheel's) */
 enum { FF_TP_ACT_MELEE, FF_TP_ACT_THROW };
-static int ff_tp_action_clip = -1, ff_tp_throw_pending;
-static uint32_t ff_tp_action_tick, ff_tp_throw_tick;
+static int ff_tp_action_clip = -1;
+static uint32_t ff_tp_action_tick;
 static void vehicle_checkpoint_eye(float eye[3]);
 static void vehicle_checkpoint_save(void);
 static void vehicle_checkpoint_restore(void);
@@ -17653,7 +17652,7 @@ static int ff_tp_active(void) {
 static void ff_tp_reset(void) {
     memset(&ff_tp_cam, 0, sizeof(ff_tp_cam)); memset(&ff_tp_turn, 0, sizeof(ff_tp_turn));
     ff_tp_aim_k = 0.0f; ff_tp_side = (float)ff_tp_side_manual; ff_tp_stick[0] = ff_tp_stick[1] = 0.0f;
-    ff_tp_action_clip = -1; ff_tp_throw_pending = 0;
+    ff_tp_action_clip = -1;
 }
 /* The other shoulder (for a binding: 83's chat wheel holds every free D-pad direction, so none is free today). */
 void ff_tp_swap_shoulder(void) { ff_tp_side_manual = -ff_tp_side_manual; }
@@ -20360,21 +20359,7 @@ resident_fallback:
                     if(fp_ready) fp_message(&fp,FP_MSG_MELEE);
                     ff_tp_action_start(FF_TP_ACT_MELEE);   /* TP2: the third person melee clip on the same tick (cosmetic, OpenCE bipeds.c:4373) */
                 }
-                if(ff_tp_throw_pending && gameplay.tick-ff_tp_throw_tick>=FF_TP_GRENADE_KEY) {   /* TP2: the release at the throw clip's key frame (OpenCE units.c:10319-10324 unit_throw_grenade_release) */
-                    ff_tp_throw_pending=0;
-                    set_camera();
-                    float dir[3];
-                    if(!ff_tp_aim(dir,NULL)) memcpy(dir,fwd_axis,sizeof(dir));
-                    gameplay_throw_grenade(&gameplay,cam,dir);
-                }
-                if(((co.pressed>>ACT_GRENADE)&1) && ff_tp_active()) {   /* FIREFIGHT third person: the throw clip from the press, the grenade leaves at its key frame, toward the reticle */
-                    if(!ff_tp_throw_pending && gameplay.player.grenades+gameplay.player.plasma_grenades>0) {
-                        ff_tp_throw_pending=1; ff_tp_throw_tick=gameplay.tick; zoom_level=-1;
-                        ff_tp_action_start(FF_TP_ACT_THROW);
-                        const wpn_grenade_def_t *gd=weapon_grenade(gameplay.player.grenade_type&1u);
-                        if(gd && gd->throw_sound!=WPN_NONE) sfx_play(gd->throw_sound,200,128);   /* units.c:4575: the throwing effect at the start of the throw */
-                    }
-                } else if(((co.pressed>>ACT_GRENADE)&1) && (gameplay.player.grenades || gameplay.player.plasma_grenades) && gthrow_begin(&player_throw,gameplay.tick)) {
+                if(((co.pressed>>ACT_GRENADE)&1) && (gameplay.player.grenades || gameplay.player.plasma_grenades) && gthrow_begin(&player_throw,gameplay.tick)) {
                     /* units.c:4482-4596 unit_throw_grenade_begin: the throw starts (the first person throw animation, unzoom, the matg throwing effect at the thrower); the grenade leaves at the key frame below */
                     unsigned thrown_type=gameplay.player.grenade_type&1u;
                     if(!(thrown_type ? gameplay.player.plasma_grenades : gameplay.player.grenades)) thrown_type^=1u;   /* the selected type is out: the other one is thrown (gameplay_throw_grenade) */
@@ -20382,10 +20367,13 @@ resident_fallback:
                     if(fp_ready) fp_message(&fp,FP_MSG_THROW_GRENADE);
                     const wpn_grenade_def_t *gd=weapon_grenade(thrown_type);
                     if(gd && gd->throw_sound!=WPN_NONE) sfx_play(gd->throw_sound,200,128);
+                    ff_tp_action_start(FF_TP_ACT_THROW);   /* FIREFIGHT third person: the body's throw clip from the press (nothing otherwise) */
                 }
                 if(gthrow_step(&player_throw,gameplay.tick)==GTHROW_EV_RELEASE) {   /* units.c:10319-10324: the throw clip's key frame releases it, the aim read now (units.c:11877) */
                     set_camera();
-                    gameplay_throw_grenade(&gameplay,cam,fwd_axis);
+                    float dir[3];
+                    if(!ff_tp_aim(dir,NULL)) memcpy(dir,fwd_axis,sizeof(dir));   /* FIREFIGHT third person: toward what is under the reticle; else the eye's forward */
+                    gameplay_throw_grenade(&gameplay,cam,dir);
                 }
                 if(((co.pressed>>ACT_SWITCH_GRENADE)&1) && !gthrow_busy(&player_throw)) gameplay_switch_grenade(&gameplay);   /* units.c grenade type switch: the next type the player has; not during a throw (5753-5754) */
                 if((co.pressed>>ACT_ZOOM)&1) {
