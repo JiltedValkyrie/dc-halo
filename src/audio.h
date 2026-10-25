@@ -20,6 +20,13 @@ const char *audio_music_track_name(int track);   /* NULL for an index past the l
 /* Tracks the cycle skips while their bit is set (bit = track index). AUDIO_TRACK_H2_THEME starts hidden: DREAMCAST MAGIC shows it once the Halo 2 Chief is found. */
 #define AUDIO_TRACK_H2_THEME 5
 void audio_music_hide(unsigned mask);
+/* The track names of the one stream (src/audio.c tracks[]): the viewer's songs and the title theme. AUDIO_TRACK_H2_THEME is above. */
+#define AUDIO_TRACK_TITLE 0
+#define AUDIO_TRACK_NIGHT 1
+#define AUDIO_TRACK_OPENING 2
+#define AUDIO_TRACK_LONG 3
+#define AUDIO_TRACK_ENDING 4
+int audio_music_select(int track);     /* the wanted track on the same stream (no stop, no restart), the title theme when it is missing or hidden; the playing index, -1 when there is no music, the player holds the stream, or the file will not open. Already playing: nothing happens. Menu level only (a CD read); OUTPOST pages call it with src/outpost_music.h */
 int audio_music_cycle(void);           /* next track on the same stream (no stop, no restart; the AICA buffer's last 0.37 s still plays out); the new index, -1 when there is no other track */
 
 /* ---- the DISCOGRAPHY player (src/discog_player.h; menu level only: it takes the title music's stream and gives it back) ---- */

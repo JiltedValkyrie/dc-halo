@@ -101,5 +101,7 @@ uint32_t music_position(const music_t *m, uint32_t lead_bytes);
 
 /* The track the viewer cycles to: the next present entry after current (wrapping), or -1 when no other track is present. */
 int music_track_next(const uint8_t *present, int count, int current);
+/* The track a caller asked for (an OUTPOST page's track, src/outpost_music.h): `wanted` when it is usable, else the title theme (index 0) when that is, else -1. */
+int music_track_pick(const uint8_t *usable, int count, int wanted);
 
 #endif
