@@ -695,8 +695,8 @@ The Warthog's gun still fires nothing (D14, below).
   reserves the gun seat by spawn (`vehicle_ride_reserve`, resident or not), the `ai_attach` compiles to nothing (it is the squad's row already; any other squad is a skipped op). It counts for `ai_living_count first_marine` from its
   object_create on. The jeep may be lifted with the gunner in it (`vehicle_cargo_load` refuses only a vehicle the player sits in; OpenCE `object_attach_to_marker` moves the children).
 * **Departures (constraint, smallest adaptation, what remains different).**
-  1. *No enter clip, no facing test.* The baker has only the Chief's seat clips; the marines' are not baked. The unit takes the seat the tick it is within 0.7 wu of the seat marker and appears in it (OpenCE walks a
-     clip and checks `facing_dot > 0.6`). It stands in the idle pose in the seat.
+  1. *No facing test.* The unit takes the seat the tick it is within 0.7 wu of the seat marker (OpenCE walks a clip and checks `facing_dot > 0.6`). Since 9c P2 it then plays its graph's enter clip and
+     sits in the seat's idle ("Riders' seats and weapons"); before that it appeared in the seat in the stand idle.
   2. *The walk goes to the floor under the seat marker* (`VEHICLE_BOARD_FLOOR_DROP` 12 wu, retried 3 wu higher), not to the enter animation's entry point (`unit_get_seat_entrance_point`; those offsets are baked for the
      Chief's seats only). Under a hovering Pelican that is the ground below its belly. No floor within 12 wu: the walk fails after 50 steps like a pathfinding failure. HYPOTHESIS: the Pelican hovers low enough over its
      landing spots for that; not measured on the real BSP.
@@ -909,12 +909,36 @@ OpenCE trace:
 
 Port: `vehicle.c vehicle_seat_state / vehicle_find_seat_for / vehicle_examine_player_for` (the entrant rule `vehicle_entrant_t`: evictable seats and enemy aboard, filled by `level.c vehicle_player_rule` from the resident actors), `vehicle_evict_request` (`vehicle_t.evict`, a seat bit), `vehicle_ejects_riders`, `vehicle_ignore_set / vehicle_ignored` (`vehicles_t.ignore`, 16 rows keyed by spawn id and the vehicle's creation serial). `level.c vehicle_player_action` (the press), `vehicle_riders_tick` (every 30 Hz AI tick, before the helps-players rule). State: `vehicles_t` 11,500 -> 11,836 B (cap 12,288), copied whole by the checkpoint.
 Dreamcast adaptations and remaining differences:
-1. The marines and covenant have no seat exit clip (phase C bakes none yet), so `unit_try_and_exit_seat` of an actor ends at once (`unit_exit_seat_end`) and the unit stands at the seat's exit spot (`vehicle_actor_place_at_seat`); ejection drops it onto the floor below.
+1. The ejection is `unit_exit_seat_end` at once and drops the unit onto the floor below (the port has no gravity for actors). The AI exits play the seat's exit clip since 9c P2 ("Riders' seats and weapons").
 2. The enemy-player prop rule uses the seated player of a hostile faction (the port tracks no per-actor props). In the campaign the player is never hostile to a rider, so it is generic only.
 3. The enemy-aboard refusal and the eviction see only resident actors; a reserved squad seat whose unit is not resident counts as neither (it is far from the player).
 4. The disk save does not write the stimulus (at most one tick in OpenCE) or the ignore window (180 ticks); the RAM checkpoint keeps both. A Continue within 6 s of an exit lets that unit board again at once.
 5. `ai_handle_exit_vehicle`'s `_ai_communication_vehicle_exit` line is not spoken (aivox has no vehicle exit event).
 Boot checks (a30): drive a hog with marines aboard, get out, walk to the gunner seat: the prompt reads as for entering; press: the gunner jumps out, press again: the player takes the gun; the marine does not hop back for about 6 s. Roll the hog onto its roof: everybody, the player too, is thrown out.
+
+## Riders' seats and weapons (9c P2, 2026-10-24, coded, host tested, SH4 compiled `anim.o gameplay.o level.o vehicle.o`, not booted; the lead rebuilds the paks)
+
+OpenCE trace:
+* `ai/actors.c:984 actor_get_weapon`: the vehicle's weapon for the gunner only; every other rider uses its own unit weapon. `actors.c:1588-1636 actor_input_update`: `vehicle_passenger` = the driver type is at most `unknown`, so everyone but the AI driver of a vehicle it can drive (the Banshee pilot) is a passenger, the Warthog's AI driver and gunner too.
+* `units/units.c:3075-3127 unit_enter_seat`: the seat's enter clip (unit seat animation 7), then `unit_weapon_next_index` readies only a weapon `unit_can_use_weapon` (`:2390`) accepts and the seat's weapon class is set by `unit_set_or_test_seat_and_weapon_label` (`:8151`: a weapon class of that seat with a weapon type whose label is the weapon tag's `label`; else the first class). A seat whose classes hold only the unarmed `''` type has the weapon put away.
+* `units.c:4855 unit_try_and_exit_seat`: refused while the unit is busy; the seat's exit clip (animation 8), then `unit_exit_seat_end`.
+* `units.c:10051 unit_animation_state_get_aiming_screen_index`: the idle state's aiming screen is the weapon class' `aiming still` (slot 25); `:11539-11549` its bounds (right yaw frames x delta .. left, down .. up); `:7543 unit_clip_to_aiming_bounds` clips the aiming vector to them in the unit's frame (the attached unit's frame is the seat marker's).
+* `units.c:5998`: a busy unit's weapon gets `_weapon_control_user_busy_bit` (no shot during a seat transition).
+
+The marine graph's seats (a30 data, `tests/test_rider_seats.py`): `W-driver` (unarmed) and `W-gunner` (fixed) cannot use a hand weapon; `W-passenger` takes `ar sg sr ne pr` (not the pistol or plasma pistol), aiming screen yaw +-90, pitch -22.5 .. +30; `P-riderLF/LM/LB/RF/RM/RB` take `ar sg sr hp`; `P-riderRB01/02`, `LB01/02` none. The covenant dropship seats (`CD-passenger*` of the grunt, jackal and elite) are unarmed: the units fire after they get out.
+
+Port:
+* Bake: `convert_anims.py bake_riders` writes extension rows after the DCVS kind 1 rows (header word 10 = 72; a v1 reader ignores it): the armed class' idle and aiming still clips, its bounds and the seat's weapon type labels. The clips are the graph's own (resident already); a30's anims.pak grows by 3.5 KB on disc, nothing else in it changes. **The lead must rebuild the paks** (`convert_anims.py --map <map> --vehicles` through build_map) for the riders to use them; an old pak reads as before (no extension: riders keep the stand pose and do not fire, as before P2).
+* Runtime (`level.c`): `vehicle_rider_rows_setup` (after `vehicle_seats_setup`) reads the DCVS of every loaded biped graph, matches the loaded vehicle types' seat labels and keeps a 64 row index (60 B each, 3.8 KB BSS) with the weapon kinds the seat can use, the hand of the seat idle (frame 0) and the exit clip's last root. A seated actor is drawn in the seat marker frame and plays the seat's idle (`actor_locomotion`), the enter clip after a boarding walk (`board_done` -> `rider_enter_start`) and the exit clip on `unit_try_and_exit_seat` (`vehicle_actor_try_exit`: eviction, enemy player, stuck grenade, `ai_exit_vehicle`, `unit_exit_vehicle`); it stands at the clip's end (`vehicle_actor_place_at_seat` with the hint). The upside down ejection and `vehicle_unload` stay immediate (`unit_exit_seat_end`). A weapon the seat cannot use is not drawn in the hand.
+* Fire (`gameplay.c attack` + `level.c vg_passenger`): a seated unit that guns nothing runs the normal actor fire model from the seat pose's hand, when its seat can use its weapon, no transition runs and it is no flying pilot; the burst aim is clipped to the seat's aiming screen (`gameplay_seat_clip_aim`).
+* Cost: per seated rider per frame a few table scans (model by tag, then <= 64 rows) and two 3x4 products; per AI tick one more for the passenger test. Estimated well under 0.1 ms with the 16 riders of two loaded ships. RAM: 4.4 KB BSS (rows, transition state, enter flags); the DCVS blob is read into a short-lived malloc at load.
+Dreamcast adaptations and remaining differences:
+1. No aiming screen pose: the seated unit holds the seat idle and does not turn its upper body or gun toward the aim (on foot the port has no aiming overlay either); the shot direction follows the clipped aim.
+2. The muzzle is the weapon hand of the idle's first frame in the seat marker frame (the weapon's own muzzle marker is not used); without a hand marker 0.5 wu over the seat marker (HYPOTHESIS).
+3. No seat fire overlay: the stand seat's fire overlay is not played in a seat (the vehicle seats' weapon types have no fire-1 clip in the a30 data; other maps' seats are not checked).
+4. The transition clips run on the AI tick and are not checkpointed (a revert mid-clip ends it); only a unit that walked to its seat plays the enter clip (scripted magic loads and the reserved squads appear seated, as `vehicle_load_magic` does).
+5. A rider's own projectiles start at the hand: whether they can hit their own vehicle's hull is the existing projectile rule, not checked against OpenCE here.
+Boot checks (a30): marines in the hog's passenger seat shoot at covenant with their rifles, the driver and gunner seats hold the weapon away; the Pelican riders fire on the way; marines climb in and out with the seat clips instead of popping.
 
 ## Un-flip and run-over (CE fidelity G / V2, first slices, 2026-10-21, coded, host tested, SH4 compiled, not booted)
 

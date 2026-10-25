@@ -98,11 +98,20 @@ Output: assets_build/<map>/anims.pak   'DCAP' | count | count x {key u32, offset
          vehicle_update_animation; -1 none), 12 suspension_count u16 (<= 8, as update_suspension keeps), 14 pad, 16 steering_frames u16, 18
          ground_speed_frames u16, 20 yaw_bound f32 (the steering overlay is a grid, models/model_animations.c aiming_screen_apply: yaw / yaw_bound
          is the frame offset from the middle one; asserted symmetric, no pitch rows), then suspension_count x {mass point s16, DCN2 clip s16}.
-  kind 1, a biped graph that can sit in the palette vehicles' seats: 8 count u16, 10 pad, then count x 48 {label[32] (the antr seat label, case kept;
+  kind 1, a biped graph that can sit in the palette vehicles' seats: 8 count u16, 10 ext u16 (0: none; 9c P2: RIDER_EXT.size, the size of one
+         extension row), then count x 48 {label[32] (the antr seat label, case kept;
          units.c unit_get_seat_entrance_point matches it with _stricmp), enter s16, exit s16, idle s16, acc_front_back s16, acc_left_right s16,
          acc_up_down s16, look s16, flags u16 (bit 0 the seat has an enter clip)}.  The values are the antr seat's animations[7], [8], the first
          weapon class' animations[0], [2], [3], [4] and [9] (units/units.h _unit_seat_animation_*); every one is a DCN2 index of the SAME biped graph
          key 0x80000000 | antr, whose clips the graph already carries (the seat clips are no new clip data, only an index).
+         9c P2: then count x 72 extension rows, in the same order (a v1 reader that ignores the ext word reads the 48 B rows as before):
+         {armed_idle s16, aim s16 (DCN2 indices, -1 none), flags u16 (bit 0: the seat has an armed weapon class), type_count u8, pad u8,
+         x0 x1 y0 y1 f32 (radians), types[12][4]}.  The armed class is the LAST weapon class of the seat with a non-empty weapon type label
+         (units.c:8151 unit_set_or_test_seat_and_weapon_label walks every class and, with change_flag, the last match sets the animation); its
+         animations[0] (idle) and [25] (_unit_weapon_class_animation_aiming_still: units.c:10051 the idle state's aiming screen) and its aiming screen
+         bounds (units.c:11539-11549: x0 = -(negative yaw frames * delta) = -(right frame count * right yaw per frame), x1 = left, y0 = -down, y1 = up).
+         types = the lower case weapon type labels of every armed class of the seat (the weapon tag `label` a unit can use there: unit_can_use_weapon,
+         units.c:2390; a seat with only the unarmed '' type has none, so a unit seated there puts its weapon away).
 Compressed animations (the cinematic graphs) are skipped.
 Machine graphs (every `scnr` machine palette entry with a model and an animation graph: doors, platforms, lights, cryotubes): a
 door's antr has no node list of its own, OpenCE poses the model's own nodes (devices.c device_preprocess_node_orientations: the
@@ -167,6 +176,9 @@ VEHICLE_HEAD = struct.Struct("<4sHHhhHHHHf")   # 24 bytes (DCVS kind 0)
 VEHICLE_SUSPENSION = struct.Struct("<hh")      # 4 bytes
 RIDER_HEAD = struct.Struct("<4sHHHH")          # 12 bytes (DCVS kind 1)
 RIDER_ROW = struct.Struct("<32s7hH")           # 48 bytes
+RIDER_EXT = struct.Struct("<hhHBB4f48s")       # 72 bytes (9c P2): armed idle, aim, flags, type count, pad, aiming screen x0 x1 y0 y1, 12 weapon type labels of 4 (the cyborg W-passenger has 11)
+RIDER_TYPES_MAX, RIDER_TYPE_LEN = 12, 4
+SEAT_CLASS_IDLE, SEAT_CLASS_AIMING_STILL = 0, 25   # units/units.h _unit_weapon_class_animation_idle / _aiming_still
 DCVS_VERSION = 1
 VEHICLE_ANIMATION_STEERING, VEHICLE_ANIMATION_GROUND_SPEED = 0, 5   # models/model_animation_definitions.c vehicle_animation_list_entries
 SUSPENSION_MAX = 8                                                  # units/vehicles.c: only the first 8 suspensions move
@@ -685,9 +697,35 @@ def seat_clips(seat, index):
             "acc_lr": pick(antr_of(SEAT_ACC_LR)), "acc_ud": pick(antr_of(SEAT_ACC_UD)), "look": pick(antr_of(SEAT_LOOK))}, antr_of(SEAT_ENTER)
 
 
+def seat_weapons(seat, index):
+    """9c P2: the armed weapon class of one antr unit seat (units.c:8151 unit_set_or_test_seat_and_weapon_label): -> dict(armed_idle, aim (DCN2, -1), armed (0 / 1),
+    types (lower case weapon type labels a unit can use in the seat), bounds (x0, x1, y0, y1 radians of the armed class' aiming screen))"""
+    pick = lambda a: index.get(a, -1) if a is not None and a >= 0 else -1  # noqa: E731
+    out = {"armed_idle": -1, "aim": -1, "armed": 0, "types": [], "bounds": (0.0, 0.0, 0.0, 0.0)}
+    for cls in seat["weapons"]:
+        types = [(ty["label"] or "").lower() for ty in cls["weapon types"]]
+        types = [t for t in types if t]
+        if not types:
+            continue   # the unarmed '' type, or no type: no weapon is usable through this class
+        for t in types:
+            if len(t) > RIDER_TYPE_LEN:
+                raise ValueError(f"weapon type label too long: {t!r}")
+            if t not in out["types"]:
+                out["types"].append(t)
+        slots = [x["animation"] for x in cls["animations"]]
+        out["armed_idle"] = pick(slots[SEAT_CLASS_IDLE] if len(slots) > SEAT_CLASS_IDLE else -1)
+        out["aim"] = pick(slots[SEAT_CLASS_AIMING_STILL] if len(slots) > SEAT_CLASS_AIMING_STILL else -1)
+        out["armed"] = 1
+        out["bounds"] = (-float(cls["right frame count"]) * float(cls["right yaw per frame"]), float(cls["left frame count"]) * float(cls["left yaw per frame"]),
+                         -float(cls["down pitch frame count"]) * float(cls["down pitch per frame"]), float(cls["up pitch frame count"]) * float(cls["up pitch per frame"]))
+    if len(out["types"]) > RIDER_TYPES_MAX:
+        raise ValueError(f"seat {seat['label']!r} has {len(out['types'])} weapon types, the row holds {RIDER_TYPES_MAX}")
+    return out
+
+
 def bake_riders(antr, index, labels):
-    """'DCVS' kind 1 for a biped graph: one row per antr seat whose label (case-insensitive) is in `labels` (the palette vehicles' seat labels).
-    -> (blob or None when no seat matches, rows[dict])"""
+    """'DCVS' kind 1 for a biped graph: one row per antr seat whose label (case-insensitive) is in `labels` (the palette vehicles' seat labels), then the 9c P2
+    extension rows (seat_weapons). -> (blob or None when no seat matches, rows[dict])"""
     rows = []
     for seat in antr["units"]:
         label = seat["label"] or ""
@@ -698,26 +736,34 @@ def bake_riders(antr, index, labels):
         clips, _ = seat_clips(seat, index)
         if all(v < 0 for v in clips.values()):
             continue   # a seat the graph has a label for but no clip at all (the x30 cinematic graph): nothing to play
-        rows.append(dict(clips, label=label))
+        rows.append(dict(clips, label=label, **seat_weapons(seat, index)))
     if not rows:
         return None, rows
-    blob = RIDER_HEAD.pack(b"DCVS", DCVS_VERSION, 1, len(rows), 0)
+    blob = RIDER_HEAD.pack(b"DCVS", DCVS_VERSION, 1, len(rows), RIDER_EXT.size)
     for r in rows:
         blob += RIDER_ROW.pack(r["label"].encode("latin-1"), r["enter"], r["exit"], r["idle"], r["acc_fb"], r["acc_lr"], r["acc_ud"], r["look"],
                                1 if r["enter"] >= 0 else 0)
+    for r in rows:
+        types = b"".join(t.encode("latin-1").ljust(RIDER_TYPE_LEN, b"\0") for t in r["types"]).ljust(RIDER_TYPES_MAX * RIDER_TYPE_LEN, b"\0")
+        blob += RIDER_EXT.pack(r["armed_idle"], r["aim"], r["armed"], len(r["types"]), 0, *r["bounds"], types)
     return blob, rows
 
 
 def read_riders(blob):
     """'DCVS' kind 1 -> {label.lower(): dict(label, enter, exit, idle, acc_fb, acc_lr, acc_ud, look, flags)}"""
-    magic, version, kind, count, _ = RIDER_HEAD.unpack_from(blob, 0)
+    magic, version, kind, count, ext = RIDER_HEAD.unpack_from(blob, 0)
     assert magic == b"DCVS" and version == DCVS_VERSION and kind == 1, (magic, version, kind)
+    assert ext in (0, RIDER_EXT.size), ext
     out = {}
     for i in range(count):
         label, enter, exit_, idle, fb, lr, ud, look, flags = RIDER_ROW.unpack_from(blob, RIDER_HEAD.size + RIDER_ROW.size * i)
         label = label.rstrip(b"\0").decode("latin-1")
         out[label.lower()] = {"label": label, "enter": enter, "exit": exit_, "idle": idle, "acc_fb": fb, "acc_lr": lr, "acc_ud": ud,
                               "look": look, "flags": flags}
+        if ext:   # 9c P2
+            armed_idle, aim, armed, n, _, x0, x1, y0, y1, types = RIDER_EXT.unpack_from(blob, RIDER_HEAD.size + RIDER_ROW.size * count + RIDER_EXT.size * i)
+            out[label.lower()].update({"armed_idle": armed_idle, "aim": aim, "armed": armed, "bounds": (x0, x1, y0, y1),
+                                       "types": [types[k * RIDER_TYPE_LEN:(k + 1) * RIDER_TYPE_LEN].rstrip(b"\0").decode("latin-1") for k in range(n)]})
     return out
 
 

@@ -168,6 +168,38 @@ static void synthetic_device(void) {
     CHECK(anim_device_find(dcdv, sizeof(dcdv), &position, &power) == -1 && anim_device_find(dcdv, 4, &position, &power) == -1, "bad DCDV rejected");
 }
 
+/* 9c P2: 'DCVS' kind 1 with the extension rows (convert_anims.py bake_riders): the seat row by label, case-insensitive, the armed class and its weapon types */
+static void rput16(uint8_t *p, int v) { p[0] = (uint8_t)(v & 255); p[1] = (uint8_t)((v >> 8) & 255); }
+static void synthetic_rider(void) {
+    static uint8_t b[12 + 2 * 48 + 2 * 72];
+    memset(b, 0, sizeof(b));
+    memcpy(b, "DCVS", 4); rput16(b + 4, 1); rput16(b + 6, 1); rput16(b + 8, 2); rput16(b + 10, 72);
+    memcpy(b + 12, "W-passenger", 11); rput16(b + 12 + 32, 50); rput16(b + 12 + 34, 51); rput16(b + 12 + 36, 53);
+    memcpy(b + 60, "W-driver", 8); rput16(b + 60 + 32, 34); rput16(b + 60 + 34, 35); rput16(b + 60 + 36, 37);
+    uint8_t *e = b + 12 + 2 * 48;
+    rput16(e, 53); rput16(e + 2, 52); rput16(e + 4, 1); e[6] = 5;
+    const float bounds[4] = { -1.5707963f, 1.5707963f, -0.3926991f, 0.5235988f };
+    memcpy(e + 8, bounds, 16);
+    memcpy(e + 24, "ar\0\0sg\0\0sr\0\0ne\0\0pr\0\0", 20);
+    uint8_t *e2 = e + 72;
+    rput16(e2, -1); rput16(e2 + 2, -1);
+    anim_rider_t r;
+    CHECK(anim_rider_find(b, sizeof(b), "w-PASSENGER", &r) == 0 && r.enter == 50 && r.exit == 51 && r.idle == 53, "the seat row by label, case-insensitive");
+    CHECK(r.has_ext && r.armed && r.armed_idle == 53 && r.aim == 52 && r.type_count == 5 && fabsf(r.bounds[3] - 0.5235988f) < 1e-6f, "its extension row");
+    CHECK(anim_rider_weapon_ok(&r, "ar", 4) && anim_rider_weapon_ok(&r, "AR", 2) && anim_rider_weapon_ok(&r, "pr\0\0", 4), "the assault rifle and plasma rifle labels can be used there");
+    CHECK(!anim_rider_weapon_ok(&r, "hp", 4) && !anim_rider_weapon_ok(&r, "", 4) && !anim_rider_weapon_ok(&r, "a", 1), "the pistol, unarmed and a prefix cannot");
+    CHECK(anim_rider_find(b, sizeof(b), "W-driver", &r) == 0 && r.idle == 37 && !r.armed && r.type_count == 0 && r.aim == -1, "the driver seat: unarmed only");
+    CHECK(!anim_rider_weapon_ok(&r, "ar", 4), "a rifle is put away in it");
+    CHECK(anim_rider_find(b, sizeof(b), "W-passenger2", &r) == -1 && anim_rider_find(b, sizeof(b), "W-pass", &r) == -1, "whole labels only");
+    CHECK(anim_rider_find(b, sizeof(b) - 1, "W-driver", &r) == -1, "a short blob is refused");
+    rput16(b + 10, 0);   /* a v1 blob (no extension rows): the old 48 B rows read as before */
+    CHECK(anim_rider_find(b, 12 + 2 * 48, "W-passenger", &r) == 0 && r.idle == 53 && !r.has_ext && !r.armed && r.armed_idle == -1, "a v1 blob reads, unarmed");
+    rput16(b + 10, 40);
+    CHECK(anim_rider_find(b, sizeof(b), "W-passenger", &r) == -1, "an unknown extension size is refused");
+    rput16(b + 6, 0);
+    CHECK(anim_rider_find(b, sizeof(b), "W-passenger", &r) == -1, "kind 0 (a vehicle's own graph) is no rider blob");
+}
+
 /* ---- the speech mouth overlay on synthetic data (no assets): `stand talk`, ONE frame, jaw rotation + lip translation, the root unflagged.
  * OpenCE units.c:11424-11442 overlay_animation_apply_scaled(clip, 0, mouth_aperture); model_animations.c:1197-1295 applies the flagged nodes only,
  * rotation lerped from the identity by the scale (overlay * orientation), translation added times the scale.  tools/assets/convert_anims.py bake_mouth
@@ -943,6 +975,7 @@ static void fire_real(void) {
 int main(int argc, char **argv) {
     size_t mn, an;
     synthetic_device();
+    synthetic_rider();
     synthetic_mouth();
     synthetic_damage();
     synthetic_hold();

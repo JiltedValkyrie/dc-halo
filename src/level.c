@@ -5703,6 +5703,7 @@ static float vehicle_player_last[3];
 static int vehicle_player_last_valid;
 static void vehicle_player_frame(float feet[3]);
 static void vehicle_riders_frame(void);
+static void vehicle_rider_rows_setup(void);   /* 9c P2: below, after pose_layers */
 static void vehicle_lost_riders(void);
 static int vehicle_moving_near_player(void);
 static void vehicle_player_request_exit(void);
@@ -6556,6 +6557,7 @@ static int load_models(const char *name) {
     if (!cinema_mode && !(resident_reload && gun_models[0])) load_viewmodel(pakf, table, mcount);   /* a resident reload keeps the first person guns and hands (load_viewmodel always loads new copies) */
     if (campaign_mode && !cinema_mode && player_body < 0) player_body_load(pakf, table, mcount);   /* M4: after the first person rigs, which need their slots first */
     if (campaign_mode && !cinema_mode) vehicle_seats_setup();   /* P-B3: the Chief's seat clips and the vehicle seat markers, once the body exists */
+    if (campaign_mode && !cinema_mode) vehicle_rider_rows_setup();   /* 9c P2: the AI riders' seat clips, seat weapons, hands and exit ends */
     static_placement_count=placement_count;
     /* Later actors and BSP shots use the same model/animation archives.
      * Keep their already-open handles and index: reopening models.pak while
@@ -9331,6 +9333,211 @@ static void pose_actor(const model_t *m, const gameplay_animator_t *an, const ac
     pose_layers(m, &l, skin);
 }
 
+/* ---- 9c P2: the AI riders' seat clips and seat weapons (docs/VEHICLES.md "Riders' seats and weapons") ----
+ * OpenCE: units.c:3075-3127 unit_enter_seat (the seat's enter clip, animations[7], then the seat's weapon class: unit_set_or_test_seat_and_weapon_label with the held weapon's
+ * label, else the first class, and unit_weapon_next_index readies only a weapon the seat can use), :4855 unit_try_and_exit_seat (the exit clip, animations[8], then
+ * unit_exit_seat_end), :8151 unit_set_or_test_seat_and_weapon_label, :2390 unit_can_use_weapon, :10051 / :10785 / :11539 the idle state's aiming screen and its bounds,
+ * :7543 unit_clip_to_aiming_bounds; ai/actors.c:984 actor_get_weapon (the unit's own weapon unless it is the gunner), :1631 vehicle_passenger.
+ * Data: anims.pak DCVS kind 1 of every biped graph that can sit in a palette seat (tools/assets/convert_anims.py bake_riders, with the 9c P2 extension rows); the clips are the
+ * graph's own (already resident), the table below is an index (vehicle_rider_rows, VEHICLE_RIDER_ROWS x 60 B). The hand of the seat pose (the muzzle the passenger fires from)
+ * and the exit clip's last root (where the unit stands after it, units.c unit_exit_seat_end) are measured once here, from the clip's frame 0 / last frame. */
+#define VEHICLE_RIDER_ROWS 64
+typedef struct {
+    uint32_t graph_tag;
+    uint8_t type, seat, aim, hand_ok;
+    int16_t enter, exit, idle, armed_idle;
+    uint16_t weapons;                       /* bit k: weapon kind k (weapon.h WPN_*) usable in the seat (its label is one of the seat's weapon types) */
+    uint8_t hint_ok, pad;
+    float bounds[4], hand[3], hint[3];      /* aiming screen x0 x1 y0 y1; the weapon hand and the exit end in the seat marker frame */
+} vehicle_rider_row_t;
+static vehicle_rider_row_t vehicle_rider_rows[VEHICLE_RIDER_ROWS];
+static unsigned vehicle_rider_row_count;
+enum { RIDER_PHASE_NONE = 0, RIDER_PHASE_ENTERING = 1, RIDER_PHASE_EXITING = 2 };
+typedef struct { uint32_t id; uint8_t phase, shown; uint16_t ticks, frames; int16_t clip; } rider_anim_t;
+static rider_anim_t actor_seat_anim[GP_MAX_ACTORS];   /* the seat transition a seated actor plays (by actor id: a reused slot starts clean) */
+static uint8_t rider_enter_pending[(CAMPAIGN_MAX_SPAWNS + 7) / 8];   /* spawns that just took a seat by walking to it (board_done): their enter clip starts once bound */
+
+static void vehicle_rider_rows_setup(void) {
+    vehicle_rider_row_count = 0;
+    memset(actor_seat_anim, 0, sizeof(actor_seat_anim));
+    memset(rider_enter_pending, 0, sizeof(rider_enter_pending));
+    if (!vehicle_ready || !models) return;
+    static anim_mat_t skin[ANIM_MAX_NODES];
+    unsigned dropped = 0;
+    for (uint32_t mi = 0; mi < model_count; mi++) {
+        const model_t *m = &models[mi];
+        if (!m->graph || !m->rig || (int)mi == player_body) continue;   /* the Chief's seats are vehicle_seats_setup's */
+        int seen = 0;
+        for (unsigned k = 0; k < vehicle_rider_row_count && !seen; k++) seen = vehicle_rider_rows[k].graph_tag == m->graph->tag;
+        if (seen) continue;   /* one graph, one set of rows (the first model of it gives the hand) */
+        uint32_t size, offset;
+        if (!anim_entry(ANIM_DEVICE_KEY | m->graph->tag, &size, &offset) || size < 12 || size > 16384) continue;
+        uint8_t *blob = malloc(size);   /* load time only: the rows below keep what the runtime needs */
+        if (!blob) continue;
+        if (!read_at(anim_pak, offset, blob, size) || memcmp(blob, "DCVS", 4)) { free(blob); continue; }
+        const anim_set_t *set = &m->graph->set;
+        for (unsigned t = 0; t < vehicle_defs.type_count && t < VEHICLE_TYPES_MAX; t++) {
+            if (vehicle_model[t] < 0) continue;
+            const dcvh_type_t *ty = &vehicle_defs.types[t];
+            for (unsigned s = 0; s < ty->seat_count && s < VEHICLE_MAX_SEATS; s++) {
+                const dcvh_seat_t *seat = &vehicle_defs.seats[ty->first_seat + s];
+                anim_rider_t r;
+                if (!seat->label[0] || anim_rider_find(blob, size, seat->label, &r) < 0) continue;
+                if (vehicle_rider_row_count >= VEHICLE_RIDER_ROWS) { dropped++; continue; }
+                vehicle_rider_row_t *row = &vehicle_rider_rows[vehicle_rider_row_count++];
+                memset(row, 0, sizeof(*row));
+                row->graph_tag = m->graph->tag; row->type = (uint8_t)t; row->seat = (uint8_t)s;
+                const int16_t clips[4] = { r.enter, r.exit, r.idle, r.armed_idle };
+                int16_t *dst[4] = { &row->enter, &row->exit, &row->idle, &row->armed_idle };
+                for (int k = 0; k < 4; k++) *dst[k] = clips[k] >= 0 && clips[k] < set->anim_count ? clips[k] : (int16_t)-1;
+                row->aim = r.armed && r.aim >= 0 && r.aim < set->anim_count;
+                memcpy(row->bounds, r.bounds, sizeof(row->bounds));
+                for (unsigned k = 0; k < WPN_TYPES && k < 16; k++) {
+                    const wpn_def_t *d = weapon_def(k);
+                    if (d && d->tag != WPN_NONE && anim_rider_weapon_ok(&r, d->label, sizeof(d->label))) row->weapons |= (uint16_t)(1u << k);
+                }
+                const int pose = row->armed_idle >= 0 ? row->armed_idle : row->idle;
+                if (m->hand_ok && pose >= 0) {   /* the weapon hand in the seat's idle, frame 0 (the clip's root is the seat marker frame) */
+                    pose_layers_t l = { pose, 0.0f, -1, 0, -1, 0, -1, 0.0f, 1.0f };
+                    anim_mat_t local;
+                    pose_layers(m, &l, skin);
+                    anim_mat_mul(&skin[m->hand_node], &m->hand_local, &local);
+                    memcpy(row->hand, local.elem + 9, 12);
+                    row->hand_ok = 1;
+                }
+                const int n = row->exit >= 0 ? anim_frame_count(set, row->exit) : 0;
+                if (n > 0 && set->node_count > 0 && set->node_count <= ANIM_MAX_NODES) {   /* as vehicle_exit_hint: the exit clip's root on its last frame */
+                    anim_orient_t o[ANIM_MAX_NODES];
+                    anim_orient_base(set, row->exit, (float)(n - 1), o);
+                    memcpy(row->hint, o[0].pos, 12);
+                    row->hint_ok = 1;
+                }
+            }
+        }
+        free(blob);
+    }
+    printf("Vehicle riders: %u seat rows%s\n", vehicle_rider_row_count, dropped ? " (table full, some seats keep the stand pose)" : "");
+}
+
+static const model_t *rider_model_of(const gameplay_actor_t *a) {
+    for (uint32_t j = 0; j < model_count; j++) if (models[j].tag == a->model_tag) return models[j].graph && models[j].rig ? &models[j] : NULL;
+    return NULL;
+}
+static const vehicle_rider_row_t *vehicle_rider_row(const model_t *m, unsigned type, unsigned seat) {
+    if (!m || !m->graph) return NULL;
+    for (unsigned k = 0; k < vehicle_rider_row_count; k++) {
+        const vehicle_rider_row_t *r = &vehicle_rider_rows[k];
+        if (r->graph_tag == m->graph->tag && r->type == type && r->seat == seat) return r;
+    }
+    return NULL;
+}
+/* the row of a seated actor and its vehicle slot / seat; NULL when it rides nothing or its graph has no row for that seat (it keeps the stand pose) */
+static const vehicle_rider_row_t *actor_seat_row(const gameplay_actor_t *a, int *vi_out, int *seat_out) {
+    const int slot = (int)(a - gameplay.actors);
+    if (slot < 0 || slot >= GP_MAX_ACTORS || !(a->ai_flags & GP_AI_SEATED) || !actor_vehicle[slot]) return NULL;
+    const int vi = actor_vehicle[slot] - 1;
+    const vehicle_t *v = &vehicles.v[vi];
+    const int seat = vehicle_actor_seat(v, slot);
+    if (seat < 0 || v->type >= VEHICLE_TYPES_MAX) return NULL;
+    if (vi_out) *vi_out = vi;
+    if (seat_out) *seat_out = seat;
+    return vehicle_rider_row(rider_model_of(a), v->type, (unsigned)seat);
+}
+/* the seat marker frame in the world (object_attach_to_marker): the vehicle's model matrix times the marker at rest */
+static int vehicle_seat_world(int vi, int seat, anim_mat_t *world) {
+    const vehicle_t *v = &vehicles.v[vi];
+    if (!v->created || v->type >= VEHICLE_TYPES_MAX || seat < 0 || seat >= VEHICLE_MAX_SEATS || !vehicle_seat_marker[v->type][seat].ok) return 0;
+    const vehicle_marker_t *mk = &vehicle_seat_marker[v->type][seat];
+    float m12[12];
+    anim_mat_t place, marker;
+    vehicle_model_matrix(&vehicle_defs, v, m12);
+    for (int c = 0; c < 3; c++) for (int r = 0; r < 3; r++) place.elem[c * 3 + r] = m12[r * 4 + c];
+    for (int r = 0; r < 3; r++) place.elem[9 + r] = m12[r * 4 + 3];
+    memcpy(marker.elem, mk->r, 36); memcpy(marker.elem + 9, mk->pos, 12);
+    anim_mat_mul(&place, &marker, world);
+    return 1;
+}
+static void seat_world_point(const anim_mat_t *w, const float p[3], float out[3]) {
+    const shz_vec3_t q = shz_mat3x3_transform_vec3((const shz_mat3x3_t *)w->elem, shz_vec3_deref(p));
+    out[0] = q.x + w->elem[9]; out[1] = q.y + w->elem[10]; out[2] = q.z + w->elem[11];
+}
+/* The actor's weapon is put away in a seat that cannot use it (units.c:3105-3127: no usable weapon is readied); the seat's class idle is the armed one when it can. */
+static int actor_seat_armed(const gameplay_actor_t *a, const vehicle_rider_row_t *r) { return r && a->weapon < WPN_TYPES && (r->weapons >> a->weapon & 1u); }
+static int actor_seat_idle(const gameplay_actor_t *a, const vehicle_rider_row_t *r) { return actor_seat_armed(a, r) && r->armed_idle >= 0 ? r->armed_idle : r->idle; }
+
+/* level.c vehicle_riders_tick / vehicle_actor_try_exit / board_done / vehicle_riders_frame: the seat transitions */
+static int rider_busy(int slot, const gameplay_actor_t *a) { return actor_seat_anim[slot].id == a->id && actor_seat_anim[slot].phase != RIDER_PHASE_NONE; }
+/* one 30 Hz tick of the transition clip: 0 none runs (the unit decides), 1 one runs (unit_animation_busy), 2 the exit clip ended now (unit_exit_seat_end) */
+static int rider_phase_tick(int slot, const gameplay_actor_t *a) {
+    rider_anim_t *s = &actor_seat_anim[slot];
+    if (!rider_busy(slot, a)) return 0;
+    if (s->ticks) s->ticks--;
+    if (s->ticks) return 1;
+    if (s->phase == RIDER_PHASE_EXITING) return 2;
+    s->phase = RIDER_PHASE_NONE;   /* the enter clip ended: the idle loop (actor_seat_animate) */
+    return 0;
+}
+/* unit_try_and_exit_seat's clip: 1 started, 0 the seat has no exit clip (leave now), -1 busy (refused) */
+static int rider_exit_clip(int slot, const gameplay_actor_t *a, int vi, int seat) {
+    (void)vi; (void)seat;
+    if (rider_busy(slot, a)) return -1;
+    const vehicle_rider_row_t *r = actor_seat_row(a, NULL, NULL);
+    const model_t *m = rider_model_of(a);
+    const int n = r && m && r->exit >= 0 ? anim_frame_count(&m->graph->set, r->exit) : 0;
+    if (n <= 0) return 0;
+    rider_anim_t *s = &actor_seat_anim[slot];
+    s->id = a->id; s->phase = RIDER_PHASE_EXITING; s->clip = r->exit; s->frames = (uint16_t)(n > 0xffff ? 0xffff : n); s->ticks = s->frames;
+    return 1;
+}
+/* after unit_exit_seat_end: the clip is over, the locomotion starts fresh (no blend from a seat pose) */
+static void rider_phase_clear(int slot, gameplay_actor_t *a) {
+    rider_anim_t *s = &actor_seat_anim[slot];
+    if (s->id == a->id && s->shown) a->anim.base.anim = -1;
+    memset(s, 0, sizeof(*s));
+}
+static int vehicle_actor_exit_hint(const gameplay_actor_t *a, int vi, int seat, float hint[3]) {
+    (void)vi; (void)seat;
+    const vehicle_rider_row_t *r = actor_seat_row(a, NULL, NULL);
+    if (!r || !r->hint_ok) return 0;
+    memcpy(hint, r->hint, 12);
+    return 1;
+}
+static void rider_enter_mark(unsigned spawn) { if (spawn < CAMPAIGN_MAX_SPAWNS) rider_enter_pending[spawn >> 3] |= (uint8_t)(1u << (spawn & 7)); }
+/* unit_enter_seat of a unit that walked to its seat: the enter clip plays in the seat (the seat is held from the first tick, as OpenCE attaches at once) */
+static void rider_enter_start(int slot, const gameplay_actor_t *a, int vi, int seat) {
+    (void)vi; (void)seat;
+    if (a->id >= CAMPAIGN_MAX_SPAWNS || !(rider_enter_pending[a->id >> 3] >> (a->id & 7) & 1)) return;
+    rider_enter_pending[a->id >> 3] &= (uint8_t)~(1u << (a->id & 7));
+    const vehicle_rider_row_t *r = actor_seat_row(a, NULL, NULL);
+    const model_t *m = rider_model_of(a);
+    const int n = r && m && r->enter >= 0 ? anim_frame_count(&m->graph->set, r->enter) : 0;
+    if (n <= 0 || rider_busy(slot, a)) return;
+    rider_anim_t *s = &actor_seat_anim[slot];
+    s->id = a->id; s->phase = RIDER_PHASE_ENTERING; s->clip = r->enter; s->frames = (uint16_t)(n > 0xffff ? 0xffff : n); s->ticks = s->frames; s->shown = 0;
+}
+
+/* gameplay_gunner_ops_t.passenger (gameplay.c attack): a seated unit that guns nothing fires its own weapon from its seat when the seat can use it, not while a seat transition
+ * runs (unit_animation_busy sets _weapon_control_user_busy_bit, units.c:5998), and not the AI driver of a vehicle it flies (actors.c:1631: no passenger). The muzzle is the seat
+ * pose's weapon hand (no hand marker: 0.5 wu over the seat marker, HYPOTHESIS); the frame is the seat marker's (object_get_orientation of the attached unit). */
+static int vg_passenger(void *user, int slot, gameplay_seat_fire_t *out) {
+    (void)user;
+    if (!vehicle_ready || slot < 0 || slot >= GP_MAX_ACTORS) return 0;
+    const gameplay_actor_t *a = &gameplay.actors[slot];
+    int vi = -1, seat = -1;
+    const vehicle_rider_row_t *r = actor_seat_row(a, &vi, &seat);
+    if (!r || !actor_seat_armed(a, r) || rider_busy(slot, a)) return 0;
+    const vehicle_t *v = &vehicles.v[vi];
+    if (v->pilot == VEH_PILOT_SEATED && v->pilot_seat == seat) return 0;
+    anim_mat_t w;
+    if (!vehicle_seat_world(vi, seat, &w)) return 0;
+    memcpy(out->forward, w.elem, 12); memcpy(out->left, w.elem + 3, 12); memcpy(out->up, w.elem + 6, 12);
+    if (r->hand_ok) seat_world_point(&w, r->hand, out->muzzle);
+    else { const float up[3] = { 0.0f, 0.0f, 0.5f }; seat_world_point(&w, up, out->muzzle); }
+    out->aim = r->aim;
+    memcpy(out->bounds, r->bounds, sizeof(out->bounds));
+    return 1;
+}
+
 /* ---- J0 / J1 / H1: the actors' collision meshes (src/body_mesh.h, bodymesh.bin from tools/assets/body_mesh.py; docs/ENEMY_BEHAVIOUR.md) ----
  * gameplay.c picks the actor with its capsule and asks here which collision material the shot strikes: this poses that actor as it is drawn
  * (pose_actor, placement_matrix) and runs body_mesh_ray over the region permutations the renderer shows, the shield-swap region on its
@@ -9840,6 +10047,10 @@ static uint32_t frame_card_missing;
 static void capture_held(const model_t *m, const placement_t *pl, const anim_mat_t *skin) {
     const gameplay_actor_t *a = &gameplay.actors[pl->actor];
     if (a->weapon >= WPN_TYPES || a->state == GP_DEAD || !m->hand_ok || held_count >= GP_MAX_ACTORS) return;
+    if (a->ai_flags & GP_AI_SEATED) {   /* 9c P2: a seat that cannot use the weapon has it put away (units.c:3105-3127); a graph with no row for the seat keeps it in hand */
+        const vehicle_rider_row_t *r = actor_seat_row(a, NULL, NULL);
+        if (r && !actor_seat_armed(a, r)) return;
+    }
     int w = held_models[a->weapon];
     if (w < 0) return;   /* no model of it in this BSP; its card, or failing that its mesh, is chosen when drawn (draw_held_cards) */
     anim_mat_t place, local, world;
@@ -16059,6 +16270,10 @@ static int actor_move_clip(const gameplay_actor_t *a, const model_t *m) {
 }
 
 static void actor_locomotion(const gameplay_actor_t *a, const model_t *m, int *idle, int *move) {
+    if (a->ai_flags & GP_AI_SEATED) {   /* 9c P2: a rider idles in its seat's weapon class (units.c:3118-3127), it never walks (actor_moving.c:3289) */
+        const vehicle_rider_row_t *r = actor_seat_row(a, NULL, NULL);
+        if (r && actor_seat_idle(a, r) >= 0) { *idle = actor_seat_idle(a, r); *move = -1; return; }
+    }
     int stance = a->weapon < WPN_TYPES ? (int)a->weapon : a->weapon == GP_NO_WEAPON ? WPN_TYPES : -1;   /* the weapon class */
     *idle = stance >= 0 && m->stance_idle[stance] >= 0 ? m->stance_idle[stance] : m->idle;
     if ((a->dcrouch & GP_DCROUCH_DOWN) && stance >= 0 && m->stance_crouch[stance] >= 0) *idle = m->stance_crouch[stance];   /* J2a: crouched behind the shield (actor_moving.c:3451) */
@@ -16182,6 +16397,7 @@ static int actor_unit_state(int slot, const gameplay_actor_t *a) {
  * not list, or a weapon type with no fire-1 clip (the elite rifle, sword) changes nothing. */
 static void actor_fire_start(int slot, const gameplay_actor_t *a) {
     actor_fire_t *f = &actor_fire[slot];
+    if (a->ai_flags & GP_AI_SEATED) return;   /* 9c P2: DCFA is the stand seat's; the overlay is the SEAT's weapon type fire-1 (units.c:3517), and no palette vehicle seat has one (W-passenger ar slot 4 is -1) */
     const model_t *m = animated_model(a->model_tag);
     if (!m || !m->graph->fire_blob) return;
     const wpn_def_t *d = a->weapon < WPN_TYPES ? weapon_def(a->weapon) : NULL;
@@ -16350,7 +16566,29 @@ static void actor_ping_start(int slot, gameplay_actor_t *a, const model_t *m) {
 
 /* One living actor's animator for this frame: the ticks since the last call, split at a ping's tick or at the tick a swing began (the clip of a
  * swing already running when the actor is first seen here, a checkpoint restored in one, starts at the frame's first tick). */
+/* 9c P2: the enter / exit clip of a seat transition is the base state while it runs (units.c :3075 unit_enter_seat clip 7, :4855 unit_try_and_exit_seat clip 8, one frame a
+ * tick, held to the end); after the enter clip the seat idle blends in. 1 when the transition owns the pose this frame. */
+static int actor_seat_animate(int slot, gameplay_actor_t *a, const model_t *m) {
+    rider_anim_t *s = &actor_seat_anim[slot];
+    if (s->id != a->id) return 0;
+    gameplay_animator_t *an = &a->anim;
+    if (s->phase != RIDER_PHASE_NONE && s->clip >= 0 && s->clip < m->graph->set.anim_count) {
+        const float last = s->frames > 0 ? (float)(s->frames - 1) : 0.0f, t = (float)(s->frames - s->ticks);
+        an->base.anim = s->clip; an->base.t = t > last ? last : t; an->base.looping = 0; an->base.done = 0; an->blend.count = 0;
+        s->shown = 1;
+        return 1;
+    }
+    if (s->shown) {
+        s->shown = 0;
+        int idle, move;
+        actor_locomotion(a, m, &idle, &move);
+        if (idle >= 0) animator_start(an, idle, 1, STATE_BLEND_TICKS);
+    }
+    return 0;
+}
+
 static void actor_animate(int slot, gameplay_actor_t *a, const model_t *m, unsigned delta) {
+    if ((a->ai_flags & GP_AI_SEATED) && actor_seat_animate(slot, a, m)) return;
     int idle, move;
     actor_locomotion(a, m, &idle, &move);
     int locomotion = a->moving > 0 && move >= 0 ? move : idle;   /* WP7: the throttle (gameplay.c a->moving), not a->state: a shot sets GP_ATTACK while the legs keep walking (bipeds.c:3607-3634) */
@@ -17538,8 +17776,9 @@ static int board_floor(void *user,const float seat[3],float out[3]) {
 }
 /* the walk ended: the unit sits (vehicle_riders_frame holds it) or goes back to its squad */
 static void board_done(void *user,unsigned spawn,int seated) {
-    (void)user;(void)seated;
+    (void)user;
     ai_set_boarding(&ai_state,spawn,0);
+    if(seated) rider_enter_mark(spawn);   /* 9c P2: its enter clip plays once vehicle_riders_frame binds it (unit_enter_seat) */
 }
 /* ai_world_t.board_dest */
 static int level_board_dest(void *user,uint32_t spawn,float dest[3]) {
@@ -17914,6 +18153,11 @@ static void sync_actor_models(void) {
             p->lod=(uint8_t)((campaign.spawns[a->id].flags&CAMPAIGN_SPAWN_LOD_MASK)>>CAMPAIGN_SPAWN_LOD_SHIFT);
         /* a dead actor with no death clip (a model with no DCDA row) keeps the old death: the idle pose rolled 90 degrees */
         memcpy(p->pos,a->pos,12);rotation(a->yaw,0,a->state==GP_DEAD?1.5707963f:0,p->r);
+        if(a->ai_flags&GP_AI_SEATED) {   /* 9c P2: a rider with seat clips is drawn in the seat marker frame (object_attach_to_marker; the clip root is the seat), as the Chief is */
+            int svi=-1,sseat=-1;
+            anim_mat_t sw;
+            if(actor_seat_row(a,&svi,&sseat) && vehicle_seat_world(svi,sseat,&sw)) { memcpy(p->pos,sw.elem+9,12);shz_mat3x3_transpose((const shz_mat3x3_t *)sw.elem,(shz_mat3x3_t *)p->r); }
+        }
         if(firefight_mode && a->id<FF_SPAWN_ROWS && ff.row_scale[a->id]>0.0f) p->scale=ff.row_scale[a->id];   /* FIREFIGHT MAYHEM: a giant, a big or a small unit */
         const model_t *mm=&models[model];
         if(mm->graph && mm->rig) {
@@ -18574,15 +18818,15 @@ static int vehicle_script_actor(uint32_t ref, unsigned n) {
     return -1;
 }
 
-/* where a unit leaves the seat (the feet sphere centre), without the exit clip's hint: an actor has no baked exit clip */
-static int vehicle_seat_exit_spot(int vi, int seat, float feet[3]) {
+/* where a unit leaves the seat (the feet sphere centre); hint: the end of its exit clip in the seat marker frame (9c P2, the rider's graph), NULL none */
+static int vehicle_seat_exit_spot(int vi, int seat, const float hint[3], float feet[3]) {
     const vehicle_t *v = &vehicles.v[vi];
     if (!v->created || v->type >= VEHICLE_TYPES_MAX || seat < 0 || seat >= VEHICLE_MAX_SEATS) return 0;
     const vehicle_marker_t *mk = &vehicle_seat_marker[v->type][seat];
     vehicle_exit_ctx_t ctx = { { 0, 0, 0 }, vi };
     vehicle_model_to_world(&vehicle_defs, v, mk->ok ? mk->pos : (const float[3]){ 0, 0, 0 }, ctx.seat);
     vehicle_body_t body = { vehicle_exit_fit, &ctx, COLL_RADIUS, vehicle_hull_solid(v->type) };
-    if (vehicle_exit_position(&vehicle_defs, v, seat, mk, NULL, &body, feet)) return 1;
+    if (vehicle_exit_position(&vehicle_defs, v, seat, mk, hint, &body, feet)) return 1;
     memcpy(feet, ctx.seat, 12);
     return 1;
 }
@@ -18590,8 +18834,8 @@ static int vehicle_seat_exit_spot(int vi, int seat, float feet[3]) {
 /* The unit stands at the seat's exit spot (units.c unit_exit_seat_end). `drop` (P-C3, a hovering dropship): it lands on the floor below the spot, up to 40 wu down, at
  * once: the port has no exit clip for the marines and covenant and no gravity for actors (actor_move snaps 0.4 wu), so a unit left in the air would stay in it. */
 static void vehicle_actor_place_at_seat(int vi, int seat, gameplay_actor_t *a, int drop) {
-    float feet[3];
-    if (!vehicle_seat_exit_spot(vi, seat, feet)) return;
+    float feet[3], hint[3];
+    if (!vehicle_seat_exit_spot(vi, seat, vehicle_actor_exit_hint(a, vi, seat, hint) ? hint : NULL, feet)) return;
     if (drop && !coll_ground(feet, 40.0f)) {   /* a sphere that starts inside solid reports a miss (collision.c): the hover pose can leave the spot under the floor, so start higher */
         feet[2] += VEHICLE_EXIT_LIFT;
         if (!coll_ground(feet, 40.0f + VEHICLE_EXIT_LIFT)) feet[2] -= VEHICLE_EXIT_LIFT;
@@ -18610,6 +18854,22 @@ static void vehicle_actor_leave(int slot) {
         break;
     }
     a->ai_flags &= (uint16_t)~GP_AI_SEATED;
+    rider_phase_clear(slot, a);
+}
+
+/* units.c:4855 unit_try_and_exit_seat for an actor: refused while it is busy (an enter or exit clip runs); the seat's exit clip plays (9c P2) and unit_exit_seat_end follows at
+ * its end (vehicle_riders_tick); a seat with no exit clip ends at once. Returns 1 when the exit began. */
+static int vehicle_actor_try_exit(int slot) {
+    gameplay_actor_t *a = &gameplay.actors[slot];
+    for (int vi = 0; vi < VEHICLE_MAX; vi++) {
+        const int seat = vehicle_actor_seat(&vehicles.v[vi], slot);
+        if (seat < 0) continue;
+        const int clip = rider_exit_clip(slot, a, vi, seat);
+        if (clip < 0) return 0;
+        if (clip == 0) vehicle_actor_leave(slot);
+        return 1;
+    }
+    return 0;
 }
 
 /* 9c P1, riders get out. One 30 Hz tick (vehicle_boarding_tick, before the AI tick), for every resident AI rider:
@@ -18620,9 +18880,9 @@ static void vehicle_actor_leave(int slot) {
  *   AI driver of a vehicle it can fly, actors.c:1631: the Banshee pilot) with a delayed attached projectile (actors.c:1792, gameplay_actor_attached_delayed: a stuck grenade or
  *   super-detonating needles; forced). unit_try_and_exit_seat then ignores that vehicle for 180 ticks (:4232, vehicle_ignore_set). The stimulus is cleared every call (:4241).
  * Dreamcast adaptations: the decision runs every tick for every resident rider (OpenCE: every actor update tick, the same rate); the enemy player prop is the seated player of a
- * hostile faction (the port's props are not tracked per actor; the campaign's player is never hostile to a rider, so the rule is generic only); the marines and covenant have no
- * seat exit clip (docs/VEHICLES.md), so unit_try_and_exit_seat ends at once (unit_exit_seat_end) and the unit stands at the seat's exit spot (vehicle_actor_place_at_seat);
- * ai_handle_exit_vehicle's _ai_communication_vehicle_exit line is not spoken (aivox has no vehicle exit event). */
+ * hostile faction (the port's props are not tracked per actor; the campaign's player is never hostile to a rider, so the rule is generic only); unit_try_and_exit_seat plays the
+ * seat's exit clip of the rider's graph (9c P2, vehicle_actor_try_exit; refused while an enter or exit clip runs) and unit_exit_seat_end puts the unit at the clip's end
+ * (vehicle_actor_place_at_seat); a seat with no exit clip ends at once. ai_handle_exit_vehicle's _ai_communication_vehicle_exit line is not spoken (aivox has no vehicle exit event). */
 static void vehicle_riders_tick(void) {
     if(!vehicle_ready) return;
     for(int vi=0;vi<VEHICLE_MAX;vi++) {
@@ -18642,15 +18902,19 @@ static void vehicle_riders_tick(void) {
                 vehicle_actor_place_at_seat(vi,s,a,1);
                 vehicle_exit_actor(&vehicles,vi,s);
                 a->ai_flags&=(uint16_t)~GP_AI_SEATED;
+                rider_phase_clear(slot,a);   /* unit_exit_seat_end: a clip under way ends with it */
                 printf("Vehicle: rider %u thrown out of slot %d (upside down)\n",(unsigned)a->id,vi);
                 continue;
             }
+            const int phase=rider_phase_tick(slot,a);   /* 9c P2: the seat transition clip */
+            if(phase==2) { vehicle_actor_leave(slot);continue; }   /* the exit clip ended: unit_exit_seat_end */
+            if(phase) continue;   /* busy: unit_try_and_exit_seat would refuse (the stimulus of this tick is dropped, as :4241 clears it) */
             if((a->ai_flags&GP_AI_BRAINDEAD) || (a->kind!=GP_MARINE && a->kind!=GP_GRUNT && a->kind!=GP_JACKAL && a->kind!=GP_ELITE)) continue;
             const int passenger=!(v->pilot==VEH_PILOT_SEATED && v->pilot_seat==s);
             const int enemy_player=player_vehicle==vi && vehicle_player_seat(v)>=0 && !gameplay.player.dead && gameplay_factions_hostile(&gameplay,a->faction,GP_HUMAN);
             if(!(enemy_player || stimulus || (passenger && gameplay_actor_attached_delayed(&gameplay,slot)))) continue;
             const unsigned id=a->id;
-            vehicle_actor_leave(slot);   /* unit_try_and_exit_seat: no exit clip for the actors, unit_exit_seat_end now */
+            if(!vehicle_actor_try_exit(slot)) continue;   /* unit_try_and_exit_seat: the exit clip, or unit_exit_seat_end now */
             vehicle_ignore_set(&vehicles,id,vi);
             printf("Vehicle: rider %u got out of slot %d (%s)\n",id,vi,stimulus ? "evicted" : enemy_player ? "enemy player" : "stuck grenade");
         }
@@ -18850,7 +19114,7 @@ static void vg_fire(void *user, int slot, int pull, const float aim[3], float er
     }
 }
 
-static const gameplay_gunner_ops_t vehicle_gunner_glue = { vg_weapon_of, vg_fire };
+static const gameplay_gunner_ops_t vehicle_gunner_glue = { vg_weapon_of, vg_fire, vg_passenger };   /* 9c P2: passengers fire their own weapons */
 static void vehicle_gun_register(void) { gameplay_set_gunner_ops(&vehicle_gunner_glue); }
 
 /* The shots of a vehicle gun. The visuals follow fire_player_shot: the trigger's firing effect (weapons.c :2373 at the effect object = the vehicle, :1885) is the
@@ -19021,10 +19285,12 @@ static void vehicle_riders_frame(void) {
         if (seat < 0 || !a->occupied || a->state == GP_DEAD) {
             if (seat >= 0) vehicle_exit_actor(&vehicles, vi, seat);
             a->ai_flags &= (uint16_t)~GP_AI_SEATED;
+            rider_phase_clear(slot, a);
             continue;
         }
         const vehicle_t *v = &vehicles.v[vi];
         actor_vehicle[slot] = (uint8_t)(vi + 1);
+        rider_enter_start(slot, a, vi, seat);   /* 9c P2: a unit that walked in plays its seat's enter clip */
         if (v->type >= VEHICLE_TYPES_MAX) continue;
         const vehicle_marker_t *mk = &vehicle_seat_marker[v->type][seat];
         float seat_w[3];
@@ -19168,7 +19434,7 @@ static void vehicle_script_event(const campaign_event_t *e) {
         for (int k = 0; k < GP_MAX_ACTORS; k++) {
             const gameplay_actor_t *a = &gameplay.actors[k];
             if (!a->occupied || a->state == GP_DEAD || !(a->ai_flags & GP_AI_SEATED) || a->id >= campaign.spawn_count || !campaign_spawn_matches(&campaign.spawns[a->id], e->arg)) continue;
-            vehicle_actor_leave(k);
+            vehicle_actor_try_exit(k);   /* the exit clip (9c P2), refused while busy */
         }
         return;
     }
@@ -19178,7 +19444,7 @@ static void vehicle_script_event(const campaign_event_t *e) {
             if (vi >= 0) vehicle_cargo_unload(&vehicles, vi);   /* a vehicle in a carrier's cargo seat: unit_exit_seat_end (P-C2) */
         } else {
             int slot = vehicle_script_actor(e->arg, count);
-            if (slot >= 0 && (gameplay.actors[slot].ai_flags & GP_AI_SEATED)) vehicle_actor_leave(slot);
+            if (slot >= 0 && (gameplay.actors[slot].ai_flags & GP_AI_SEATED)) vehicle_actor_try_exit(slot);   /* unit_try_and_exit_seat: the exit clip (9c P2) */
         }
     }
 }

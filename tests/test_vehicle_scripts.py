@@ -365,7 +365,7 @@ PREFIX += "static void script_camera_set_first_person(uint32_t name, uint32_t se
 PREFIX += "static void script_camera_aim_recording(uint32_t name, uint32_t recording) { (void)name; (void)recording; }\n"
 
 SCRIPT_FUNCTIONS = ("vehicle_slot_of_name", "vehicle_campaign_query", "vehicle_moving_near_player", "vehicle_script_actor", "vehicle_seat_exit_spot",
-                    "vehicle_actor_place_at_seat", "vehicle_actor_leave", "vehicle_riders_tick", "vehicle_player_rule", "vehicle_ride_slot", "vehicle_pilot_die", "vehicle_lost_riders", "vehicle_riders_frame", "vehicle_script_event",
+                    "vehicle_actor_place_at_seat", "vehicle_actor_leave", "vehicle_actor_try_exit", "vehicle_riders_tick", "vehicle_player_rule", "vehicle_ride_slot", "vehicle_pilot_die", "vehicle_lost_riders", "vehicle_riders_frame", "vehicle_script_event",
                     "board_actor", "board_floor", "board_done", "level_board_dest", "vehicle_help_player_tick", "vehicle_boarding_tick")   # work item E: the boarding glue is level.c copied, too
 
 HARNESS = PREFIX.replace("static void vehicle_riders_frame(void) {}   /* P-B5: tests/test_vehicle_scripts.py runs the real one against real actors */\n"
@@ -375,6 +375,13 @@ HARNESS = PREFIX.replace("static void vehicle_riders_frame(void) {}   /* P-B5: t
              "static void vehicle_player_rule(int vi, vehicle_entrant_t *rule);\n") \
     + "static int stuck_slot = -1;   /* 9c P1: the actor slot with a delayed attached projectile (gameplay.c is not linked) */\n" \
     + "__attribute__((weak)) int gameplay_actor_attached_delayed(const gameplay_t *g, int slot) { (void)g; return slot == stuck_slot; }\n" \
+    + "/* 9c P2: the seat transition clips need the riders' graphs (models.pak, anims.pak): none here, so every exit ends at once (tests/test_rider_seats.py checks the clip rules) */\n" \
+    + "static int rider_phase_tick(int slot, const gameplay_actor_t *a) { (void)slot; (void)a; return 0; }\n" \
+    + "static int rider_exit_clip(int slot, const gameplay_actor_t *a, int vi, int seat) { (void)slot; (void)a; (void)vi; (void)seat; return 0; }\n" \
+    + "static void rider_phase_clear(int slot, gameplay_actor_t *a) { (void)slot; (void)a; }\n" \
+    + "static int vehicle_actor_exit_hint(const gameplay_actor_t *a, int vi, int seat, float hint[3]) { (void)a; (void)vi; (void)seat; (void)hint; return 0; }\n" \
+    + "static void rider_enter_mark(unsigned spawn) { (void)spawn; }\n" \
+    + "static void rider_enter_start(int slot, const gameplay_actor_t *a, int vi, int seat) { (void)slot; (void)a; (void)vi; (void)seat; }\n" \
     + "#define BOARD_FLOOR_LIFT 3.0f   /* level.c: the same value */\n" \
     + "static unsigned forgotten[16]; static int forgotten_count;\n" \
     + "__attribute__((weak)) void gameplay_forget_actor(gameplay_t *g, uint32_t id) { (void)g; if (forgotten_count < 16) forgotten[forgotten_count++] = id; }   /* gameplay.c is not linked */\n" \
