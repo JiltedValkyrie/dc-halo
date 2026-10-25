@@ -1,0 +1,230 @@
+# OUTPOST lines: the QUIET voice (soft, sparse, watchful; snipers, scouts, the old and the patient). Shared by every bot with this voice that has no lines of its own and by QUIET walk-ins.
+# Format and rules: tools/assets/outpost_lines.py. Halo: DCE DEPARTURE, not OpenCE. Original text.
+@owner voice:QUIET
+
+# ---- events ----
+KILL | Mm. Down.
+KILL | One.
+KILL | Quiet work.
+KILL | Good. Next.
+KILL | That's settled.
+HEADSHOT | Clean.
+HEADSHOT | One shot. Good.
+HEADSHOT | Nicely placed.
+HEADSHOT | Just so.
+HEADSHOT | I couldn't do better.
+MULTIKILL | Several. Good hands.
+MULTIKILL | Neatly done.
+MULTIKILL | That was tidy, %T.
+MULTIKILL | Mm. Impressive.
+MULTIKILL | They fell together.
+BIG_ENEMY | Something big.
+BIG_ENEMY | Large one. Careful.
+BIG_ENEMY | Keep your distance.
+BIG_ENEMY | Slowly. Aim low.
+BIG_ENEMY | Heavy. I'll find a gap.
+CARRIER | A carrier. Far shot.
+CARRIER | Don't let it close.
+CARRIER | Pop it from here.
+CARRIER | Gently. Then step back.
+CARRIER | It's full. Be careful.
+WAVE_START | They're coming.
+WAVE_START | Quiet. Listen.
+WAVE_START | Here we go.
+WAVE_START | I see movement.
+WAVE_START | Steady now.
+WAVE_CLEAR | It's quiet again.
+WAVE_CLEAR | Clear. For now.
+WAVE_CLEAR | Breathe. Reload.
+WAVE_CLEAR | That's one more.
+WAVE_CLEAR | Good. Rest a moment.
+WAVE_10 | The last one. Steady.
+WAVE_10 | Everything, at once.
+WAVE_10 | Hold. Don't rush.
+WAVE_10 | This is the long night.
+WAVE_10 | Final wave. Breathe.
+PLAYER_LOW | %T, you're hurt. Easy.
+PLAYER_LOW | Step back. I have you.
+PLAYER_LOW | Find cover, quietly.
+PLAYER_LOW | Your shield's gone.
+PLAYER_LOW | Slow down, %T.
+PLAYER_DOWN | %T is down. Moving.
+PLAYER_DOWN | Hold on. Coming.
+PLAYER_DOWN | Stay with me, %T.
+PLAYER_DOWN | Covering. Going in.
+PLAYER_DOWN | Don't move. I'm coming.
+REVIVING | Easy. Stay still.
+REVIVING | I have you.
+REVIVING | Almost. Breathe.
+REVIVING | Just a moment.
+REVIVING | There. There now.
+GOT_REVIVED | You're back.
+GOT_REVIVED | Slowly now.
+GOT_REVIVED | Welcome back, %T.
+GOT_REVIVED | Good. Stay close.
+GOT_REVIVED | I'm glad.
+BOT_DOWN | I'm hit.
+BOT_DOWN | Down. Need help.
+BOT_DOWN | I can't move.
+BOT_DOWN | Please. Revive me.
+BOT_DOWN | Man down. It's me.
+BOT_REVIVED | Thank you.
+BOT_REVIVED | I owe you, %T.
+BOT_REVIVED | That was kind.
+BOT_REVIVED | Back on my feet.
+BOT_REVIVED | I won't forget it.
+FRIENDLY_FIRE | That was me.
+FRIENDLY_FIRE | Careful. Friendly.
+FRIENDLY_FIRE | Mind your aim.
+FRIENDLY_FIRE | Please. Look first.
+FRIENDLY_FIRE | I'm on your side.
+PICKUP | A good one.
+PICKUP | That suits you.
+PICKUP | Take care of it.
+PICKUP | Use it wisely.
+PICKUP | Mm. Nice find.
+AMMO_OUT | You're empty.
+AMMO_OUT | Reload. I'm watching.
+AMMO_OUT | Out of rounds.
+AMMO_OUT | Switch. I'll cover you.
+AMMO_OUT | Dry. Take a moment.
+IDLE | %T? Are you there?
+IDLE | It's very quiet.
+IDLE | We should keep moving.
+IDLE | Waiting is fine. Mostly.
+IDLE | I'll keep watch.
+GAME_OVER | We lost %T.
+GAME_OVER | It's over.
+GAME_OVER | I'm sorry.
+GAME_OVER | I should have seen it.
+GAME_OVER | Rest now.
+VICTORY | It's done.
+VICTORY | We held.
+VICTORY | Quiet, at last.
+VICTORY | Well done, all of you.
+VICTORY | A good fight.
+V_OFFER | I'll drive.
+V_OFFER | I can drive. Slowly.
+V_OFFER | Let me take the wheel.
+V_OFFER | If no one else will.
+V_OFFER | I'll get us there.
+V_GET_IN | Get in, %T.
+V_GET_IN | Come on. Quietly.
+V_GET_IN | There's room.
+V_GET_IN | Climb in.
+V_GET_IN | Don't be long.
+V_HOLD_ON | Hold on.
+V_HOLD_ON | Rough ahead.
+V_HOLD_ON | Brace.
+V_HOLD_ON | Steady. Hold on.
+V_HOLD_ON | Easy now.
+V_REFUSE | I'd rather not drive.
+V_REFUSE | You drive. I'll watch.
+V_REFUSE | The gun, please.
+V_REFUSE | I'll take the high seat.
+V_REFUSE | Not me. The gun.
+V_NICE_SHOT | Good shot, moving.
+V_NICE_SHOT | That was well done.
+V_NICE_SHOT | A fine shot.
+V_NICE_SHOT | Mm. Smoothly done.
+V_NICE_SHOT | On the move. Impressive.
+V_CRASH | Oh. A rock.
+V_CRASH | Is everyone alright?
+V_CRASH | My mistake.
+V_CRASH | That was the road.
+V_CRASH | We'll fix it later.
+V_ABANDON | Out. Quickly.
+V_ABANDON | Leave it. Out.
+V_ABANDON | She's finished.
+V_ABANDON | Get out, %T.
+V_ABANDON | Step away from it.
+
+# ---- replies to orders and small talk ----
+R_FOLLOW_TIGHT | Close behind you.
+R_FOLLOW_TIGHT | Yes. Staying near.
+R_FOLLOW_TIGHT | Here.
+R_FOLLOW_TIGHT | Right with you.
+R_COVER | I'll cover you.
+R_COVER | Watching your back.
+R_COVER | Go. I'm here.
+R_COVER | Nothing will pass me.
+R_AWAY | I'll give you room.
+R_AWAY | Of course. Stepping back.
+R_AWAY | I'll watch from here.
+R_AWAY | Understood.
+R_HELP | Coming, %T.
+R_HELP | Hold on. I'm near.
+R_HELP | Yes. Revive first.
+R_HELP | Almost there.
+R_ATTACK | Moving up.
+R_ATTACK | Very well. Advancing.
+R_ATTACK | Understood. Going in.
+R_ATTACK | I'll follow.
+R_HOLD | I'll hold here.
+R_HOLD | Staying put.
+R_HOLD | I won't move.
+R_HOLD | Holding.
+R_FOLLOW | Following.
+R_FOLLOW | Lead on.
+R_FOLLOW | I'm behind you.
+R_FOLLOW | Yes. Moving.
+R_AMMO | Enough for now.
+R_AMMO | A few rounds. Careful.
+R_AMMO | I count them. Fine.
+R_AMMO | Low, but I'll manage.
+R_WEAPON | The rifle. Always.
+R_WEAPON | Something with reach.
+R_WEAPON | A rifle and patience.
+R_WEAPON | Whatever is quiet.
+R_THANKS | Any time.
+R_THANKS | Of course.
+R_THANKS | It was nothing.
+R_THANKS | You're welcome, %T.
+R_SORRY | It's alright.
+R_SORRY | No need.
+R_SORRY | Forgotten already.
+R_SORRY | Don't worry.
+R_NICE | Thank you.
+R_NICE | That's kind.
+R_NICE | I try.
+R_NICE | You flatter me.
+R_WTF | I know.
+R_WTF | Take a breath.
+R_WTF | It's strange, yes.
+R_WTF | We'll manage.
+R_LOL | Heh.
+R_LOL | That was good.
+R_LOL | I smiled. Truly.
+R_LOL | Mm. Funny.
+R_HI | Hello, %T.
+R_HI | Hello.
+R_HI | Good to see you.
+R_HI | Hm. Hello.
+R_WHO | A quiet friend.
+R_WHO | Someone watching.
+R_WHO | Call me what you like.
+R_WHO | A friend. That's all.
+R_UNKNOWN | Sorry. Say that again?
+R_UNKNOWN | I didn't follow.
+R_UNKNOWN | Pardon?
+R_UNKNOWN | Could you rephrase?
+R_DRIVE | I'll drive.
+R_DRIVE | Yes. The wheel.
+R_DRIVE | Taking the wheel.
+R_DRIVE | Driving.
+R_GET_IN | On my way.
+R_GET_IN | Stay there. Coming.
+R_GET_IN | One moment.
+R_GET_IN | I'll pick you up.
+R_GUNNER | I'll take the gun.
+R_GUNNER | Gunner. Yes.
+R_GUNNER | The high seat.
+R_GUNNER | On the gun.
+R_STOP | Stopping.
+R_STOP | Parked.
+R_STOP | Brakes on.
+R_STOP | Engine off.
+R_GET_OUT | Out.
+R_GET_OUT | Stepping out.
+R_GET_OUT | Getting out.
+R_GET_OUT | We're out.
