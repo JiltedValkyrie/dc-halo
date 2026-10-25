@@ -615,6 +615,9 @@ int gameplay_spawn_weapon_pickup(gameplay_t *g, uint32_t id, uint32_t model_tag,
 int gameplay_nearest_weapon(const gameplay_t *g, const float pos[3], float reach, gameplay_collected_t *out, const gameplay_world_t *world);
 /* Remove a resident pickup after the player took it (swap). */
 void gameplay_remove_pickup(gameplay_t *g, int slot);
+/* FIREFIGHT (Halo: DCE DEPARTURE, a bot takes a health or shield pack): the actor takes as much of pickup `pickup` (kind HEALTH or SHIELD) as it is missing, the pack keeping the rest as the player's does
+ * (gameplay_collect_inventory). The pack's amount is in the player's 0..100 units; the actor gets that share of its max body / shield. Returns the amount taken (0: nothing missing, not a pack). */
+unsigned gameplay_actor_take_pickup(gameplay_t *g, int actor, int pickup);
 /* Evict distant resident pickups; restore nearby persistent drops (model_tag=0).
  * Call at the residency refresh rate, not once per actor or once per tick. */
 void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float range);

@@ -236,6 +236,34 @@ int main(void) {
         ticks(30 * 12, &r, 0, NULL);
         CHECK(!allies.tac[0].retreat && ffa_dist2d(game.actors[b].pos, near_at) < FFA_FIGHT_WU + 4.0f, "healed: back to the fight (%f, retreat %u, health %f)", ffa_dist2d(game.actors[b].pos, near_at), allies.tac[0].retreat, allies.bot[0].health);
     }
+    /* B4: a calm, hurt bot takes a health pack within reach; a full one leaves it; an enemy near keeps it from going */
+    {
+        memset(&r, 0, sizeof(r)); setup(2, origin);
+        b = add_bot(1, 3, 0);
+        const float pack_at[3] = { 8, 2, 0 };
+        gameplay_spawn_pickup(&game, 0x10001u, 0, GP_PICKUP_HEALTH, 50, pack_at);
+        game.actors[b].health = game.actors[b].max_body * 0.3f;
+        ticks(30 * 20, &r, 0, NULL);
+        CHECK(game.actors[b].health > game.actors[b].max_body * 0.7f, "a hurt bot takes the health pack (health %f of %f)", game.actors[b].health, game.actors[b].max_body);
+        int left = 0; for (int k = 0; k < GP_MAX_PICKUPS; k++) left += game.pickups[k].occupied;
+        CHECK(left == 0, "and the pack (50 units, 50 missing) is gone (%d left)", left);
+        memset(&r, 0, sizeof(r)); setup(2, origin);
+        b = add_bot(1, 3, 0);
+        gameplay_spawn_pickup(&game, 0x10002u, 0, GP_PICKUP_HEALTH, 50, pack_at);
+        ticks(30 * 10, &r, 0, NULL);
+        left = 0; for (int k = 0; k < GP_MAX_PICKUPS; k++) left += game.pickups[k].occupied;
+        CHECK(left == 1, "a bot at full health leaves it");
+        memset(&r, 0, sizeof(r)); setup(2, origin);
+        b = add_bot(1, 3, 0);
+        gameplay_spawn_pickup(&game, 0x10003u, 0, GP_PICKUP_HEALTH, 50, pack_at);
+        game.actors[b].health = game.actors[b].max_body * 0.3f;
+        const float foe2_at[3] = { 12, 0, 0 };
+        const int foe2 = gameplay_spawn(&game, 23, 1, 1, GP_GRUNT, GP_COVENANT, foe2_at, 3.14159265f);
+        game.actors[foe2].cooldown = 1.0e9f; game.actors[foe2].health = game.actors[foe2].max_body = 1.0e6f; game.actors[foe2].ai_flags |= GP_AI_BRAINDEAD;
+        ticks(30 * 10, &r, 0, NULL);
+        left = 0; for (int k = 0; k < GP_MAX_PICKUPS; k++) left += game.pickups[k].occupied;
+        CHECK(left == 1, "an enemy within 15 wu: it does not go for the pack");
+    }
     /* alone: nothing to do, no crash */
     memset(&r, 0, sizeof(r)); setup(1, origin);
     game.player.dead = 1;

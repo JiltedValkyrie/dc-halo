@@ -45,6 +45,10 @@ typedef struct { uint8_t follow, stance, vehicle; float revive_first_until; } ff
 #define FFA_RETREAT_HEALTH 0.40f  /* health + shield fraction at which it falls back to the player ... */
 #define FFA_RETREAT_RESUME 0.65f  /* ... and goes back to the fight at this (the shield recharges) */
 #define FFA_RETREAT_WU 20.0f      /* only with an enemy this near */
+#define FFA_PICKUP_FIT 0.75f      /* B4: a bot below this (health + shield over their maxima) with no enemy within FFA_PICKUP_CALM_WU goes for a health or shield pack ... */
+#define FFA_PICKUP_CALM_WU 15.0f
+#define FFA_PICKUP_SEEK_WU 12.0f  /* ... within this of the bot and within the leash of the player */
+#define FFA_PICKUP_TAKE_WU 0.7f   /* and takes it this near */
 typedef struct { float timer; float goal[3]; int8_t side; uint8_t retreat, phase; uint16_t count; } ffa_tac_t;   /* one bot: the reposition timer, the strafe goal, the side, retreating, strafe (0), crouched stand (1) or walking to the fight (2) */
 #define FFA_REVIVE_FALLBACK_S 12.0f /* the player has been downed this long (FFV_DOWNED_SECONDS - downed_left) with an enemy still at the body: the picked bot goes anyway (a wave 10 swarm on the corpse) */
 
@@ -170,7 +174,8 @@ static inline void ffa_step(ffa_t *a, float dt, int results[FFA_BOTS + 1]) {
 /* ---- what a living bot wants this frame ---- */
 enum { FFA_WANT_FOLLOW, FFA_WANT_GO_REVIVE, FFA_WANT_REVIVE, FFA_WANT_HOLD,
        FFA_WANT_ADVANCE, FFA_WANT_STRAFE, FFA_WANT_RETREAT,   /* walk to plan.goal and shoot on the way (B1) */
-       FFA_WANT_FIGHT };                                      /* stand and shoot, crouched when plan.cover_crouch */
+       FFA_WANT_FIGHT,                                        /* stand and shoot, crouched when plan.cover_crouch */
+       FFA_WANT_PICKUP };                                     /* walk to a health or shield pack (B4, ffa_bot_pickup) */
 typedef struct {
     float pos[3];
     float health_fraction;          /* 0..1 of its own health + shield, each as a percent over 200 (a bot with no shield tops out at 0.5) */
