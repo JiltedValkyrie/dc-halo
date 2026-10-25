@@ -57,6 +57,7 @@ static void video_wide_fix(video_t *v) {
 }
 /* Dreamcast performance options; the last (draw, particles) or 12 wu (detail) step is the behaviour before the options existed. */
 const float video_draw_scale[VIDEO_DRAW_COUNT] = { 0.3f, 0.35f, 0.4f, 0.45f, 0.5f, 0.55f, 0.6f, 0.65f, 0.7f, 0.75f, 0.8f, 0.85f, 0.9f, 0.95f, 1.0f };
+const uint8_t video_vehicle_particle_pct[VIDEO_VEHICLE_PARTICLE_COUNT] = { 25, 40, 50, 60, 70, 80, 90, 100 };   /* VEHICLE PARTICLES (src/vehicle_fx_density.h); the presets pick 50 / 70 / 80 / 100 */
 const int video_particle_cap[VIDEO_PARTICLE_COUNT] = { 32, 64, 128, 256 };   /* index 3 XTREME: the whole pool (fx.h FX_MAX) */
 const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
 const float video_bump_distance[VIDEO_BUMP_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
@@ -84,9 +85,9 @@ const video_row_id_t video_tab_rows[VIDEO_TABS][VIDEO_TAB_MAX_ROWS] = {
     { VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE },
     { VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE },
     { VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
-    { VROW_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING },
+    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING },
 };
-const int video_tab_row_count[VIDEO_TABS] = { 6, 4, 5, 4, 3 };
+const int video_tab_row_count[VIDEO_TABS] = { 6, 4, 5, 4, 4 };
 const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f, 9.0f, 12.0f, 16.0f, 24.0f, 32.0f };
 
 /* Performance: 640x480 and the cheapest scene settings (24 scorches, fixed sun, 16 + SOFT LIMBS shadows (CPU only), no anti-aliasing). No wall or vehicle reflections (glass keeps its chrome, level.c draw_glass_chunk); the
@@ -102,12 +103,12 @@ const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f,
  * since v37 (user 2026-10-22; the foot cones, 2 KB VRAM) (CALIBUR and the WORLD SERIES values stay selectable by hand). Every value but OFF has the soft self-shadow in cutscenes.
  * OBJECT LIGHTING: Performance SIMPLE, Balanced LIGHTMAP, Fidelity and Xtreme LIGHTMAP + LIGHTS (the placed objects' dynamic lights; HALOCFG v22). */
 const video_preset_t video_presets[VIDEO_PRESETS] = {
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, 0, 0, 0, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 2, 0 },
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, 0, 0, 0, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 2, 0, VIDEO_VEH_PERFORMANCE },
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_DEFAULT, VIDEO_DETAIL_DEFAULT, VIDEO_PARTICLE_DEFAULT, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
       VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_FULL, VIDEO_LIGHTING_DEFAULT, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_DISTANCE_DEFAULT, VIDEO_AA_2X,
-      VIDEO_OBJECT_DISTANCE_DEFAULT, 1 },
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, 2, 2, 1, 5, 4, VIDEO_REFL_FULL, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 3, VIDEO_AA_2X, 4, 1 },
-    { 0, VIDEO_DRAW_XTREME, 3, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1 },
+      VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_DEFAULT },
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, 2, 2, 1, 5, 4, VIDEO_REFL_FULL, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 3, VIDEO_AA_2X, 4, 1, VIDEO_VEH_FIDELITY },
+    { 0, VIDEO_DRAW_XTREME, 3, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME },
 };
 
 int video_preset_of(const video_t *v) { return video_preset_match(v, 0); }
@@ -121,7 +122,8 @@ int video_preset_match(const video_t *v, int ignore_res) {
             v->bump_distance == p->bump_distance && v->object_distance == p->object_distance &&
             v->reflection_environment == p->reflection_environment && v->reflection_vehicles == p->reflection_vehicles &&
             v->reflection_armour == p->reflection_armour && v->object_lighting == p->object_lighting && v->object_shadows == p->object_shadows &&
-            v->reflection_distance == p->reflection_distance && (wide || v->anti_aliasing == p->anti_aliasing) && v->armour_detail == p->armour_detail)
+            v->reflection_distance == p->reflection_distance && (wide || v->anti_aliasing == p->anti_aliasing) && v->armour_detail == p->armour_detail &&
+            (v->vehicle_particles == VIDEO_VEH_ANY || v->vehicle_particles == p->vehicle_particles))   /* ANY: an old save mid-migration (settings_unpack) */
             return i;
     }
     return VIDEO_PRESET_CUSTOM;
@@ -146,6 +148,7 @@ void video_apply_preset(video_t *v, int preset) {
     v->reflection_distance = p->reflection_distance;
     v->anti_aliasing = p->anti_aliasing;
     v->armour_detail = p->armour_detail;
+    v->vehicle_particles = p->vehicle_particles;
 }
 
 void video_firefight_profile(const video_t *saved, int rate60, video_t *out) {
@@ -213,6 +216,7 @@ void menu_sanitize(menu_t *m) {
     m->video.reflection_distance = clamp(m->video.reflection_distance, 0, VIDEO_REFLECTION_DISTANCE_COUNT - 1);
     m->video.anti_aliasing = clamp(m->video.anti_aliasing, 0, VIDEO_AA_COUNT - 1);
     m->video.armour_detail = m->video.armour_detail != 0;
+    if (m->video.vehicle_particles != VIDEO_VEH_ANY) m->video.vehicle_particles = clamp(m->video.vehicle_particles, 0, VIDEO_VEHICLE_PARTICLE_COUNT - 1);
     m->video.age = clamp(m->video.age, 0, VIDEO_AGE_MAX);
     m->video.frame_rate = clamp(m->video.frame_rate, 0, VIDEO_FPS_COUNT - 1);
     video_wide_fix(&m->video);
@@ -875,6 +879,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 break;
             case VROW_PARTICLES:
                 if (!step_option(&m->video.particles, VIDEO_PARTICLE_COUNT, movement, accept)) return MENU_SILENT;
+                break;
+            case VROW_VEHICLE_PARTICLES:
+                if (!step_option(&m->video.vehicle_particles, VIDEO_VEHICLE_PARTICLE_COUNT, movement, accept)) return MENU_SILENT;
                 break;
             case VROW_FLASHLIGHT: m->video.flash_objects ^= 1; break;
             case VROW_ANTI_ALIASING:

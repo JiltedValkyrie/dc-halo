@@ -50,6 +50,9 @@ typedef struct {
     int frame_rate;       /* FRAME RATE (VIDEO_FPS_*): 0 = 30 CAP (the default, OpenCE's rate), 1 = UNCAPPED. Not a QUALITY knob (no preset sets it). HALOCFG v34: byte 319 bit 7. level.c video_apply_options -> frame_pace.h */
     int age;              /* AGE 0..99 (0 = OFF; user 2026-10-22, "the DOA2 age slider"): a GENERAL intensity setting, stored in its own byte (HALOCFG v38); today it drives
                            * CHEST MOTION (secondary_motion.h age_to_chest, level.c jig_prepare). Default 30. Not a QUALITY knob: no preset sets it and changing it never reads CUSTOM */
+    int vehicle_particles;   /* VEHICLE PARTICLES (Halo: DCE DEPARTURE, her ruling 2026-10-25): index into video_vehicle_particle_pct[], the share of OpenCE's particles the vehicles' effects make (tyre dust and spray, damage smoke
+                              * and fire, exhaust, the wreck's flames: src/vehicle_fx_density.h). QUALITY: Performance 50 %, Balanced 70 %, Fidelity 80 %, Xtreme 100 %. Stored in HALOCFG byte 319 bits 3-6 (index + 1, 0 = never
+                              * stored: an older save takes its preset's, else 100 %), no version step. VIDEO_VEH_ANY is the wildcard settings_unpack uses while it migrates an old save (never a value the menu holds) */
     int armour_detail;    /* the Chief's detail map (OpenCE soso detail on his armour and first person hands, level.c draw_hero_detail); QUALITY: Performance
                            * off, Balanced and up on (the user's ruling 2026-10-21). Inside DETAIL DISTANCE like every detail layer */
 } video_t;
@@ -95,7 +98,7 @@ typedef enum {
     VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE,                             /* WORLD */
     VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE, /* OBJECTS: the CHEST MOTION row (AGE) */
     VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, /* REFLECTIONS */
-    VROW_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING                                                   /* EFFECTS */
+    VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING                                                   /* EFFECTS */
 } video_row_id_t;
 #define VIDEO_TAB_MAX_ROWS 6
 #define VIDEO_FPS_CAP30 0
@@ -132,6 +135,13 @@ extern const float video_draw_scale[VIDEO_DRAW_COUNT];   /* 0.30 to 1.00 in 0.05
 #define VIDEO_PARTICLE_DEFAULT 1   /* 64 */
 #define VIDEO_PARTICLE_XTREME 3
 extern const int video_particle_cap[VIDEO_PARTICLE_COUNT];   /* 32 64 128 256 (fx.h FX_MAX) */
+#define VIDEO_VEHICLE_PARTICLE_COUNT 8
+#define VIDEO_VEH_ANY 255          /* settings_unpack's wildcard while an old save is migrated: video_preset_match ignores the field */
+#define VIDEO_VEH_PERFORMANCE 2    /* 50 % */
+#define VIDEO_VEH_DEFAULT 4        /* 70 % (Balanced) */
+#define VIDEO_VEH_FIDELITY 5       /* 80 % */
+#define VIDEO_VEH_XTREME 7         /* 100 %: OpenCE's counts */
+extern const uint8_t video_vehicle_particle_pct[VIDEO_VEHICLE_PARTICLE_COUNT];   /* 25 40 50 60 70 80 90 100 */
 #define VIDEO_DETAIL_DISTANCE_COUNT 7
 #define VIDEO_DETAIL_DISTANCE_DEFAULT 5   /* 16 wu: Balanced (v28; 6 wu before) */
 extern const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT];   /* world units: 0 (off) 3 6 9 12 16 24 */
@@ -245,7 +255,7 @@ extern const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT];  
 #define VIDEO_PRESET_XTREME 3
 typedef struct { int res_index, draw_distance, object_detail, particles, flash_objects, detail_distance, bump_distance,
                  reflection_environment, reflection_vehicles, reflection_armour, object_lighting, object_shadows,
-                 reflection_distance, anti_aliasing, object_distance, armour_detail; } video_preset_t;
+                 reflection_distance, anti_aliasing, object_distance, armour_detail, vehicle_particles; } video_preset_t;
 extern const video_preset_t video_presets[VIDEO_PRESETS];   /* performance, balanced, fidelity, xtreme */
 int video_preset_of(const video_t *video);   /* 0..VIDEO_PRESETS-1, or VIDEO_PRESET_CUSTOM */
 void video_apply_preset(video_t *video, int preset);

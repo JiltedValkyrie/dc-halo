@@ -42,6 +42,7 @@
 #include "sfx.h"
 #include "weapon_audio.h"
 #include "footstep.h"
+#include "vehicle_fx_density.h"   /* VEHICLE PARTICLES: one density for every vehicle emitter */
 #include "outpost_voice.h"   /* OUTPOST voices (Halo 2 banks, Halo: DCE DEPARTURE) */
 #include "aim_screen.h"   /* the biped aiming screen (aim_layer) */
 #include "matfx.h"
@@ -12612,6 +12613,7 @@ static void att_restart(void) {
 static void att_run(uint32_t i, float dt, float rate, uint32_t ticks) {
     fx_emitter_t *em = &att_em[i];
     const fx_inst_def_t *d = &att_set.insts[em->def];
+    if (i >= att_insts && i < att_script0) rate *= vehicle_fx_density();   /* DEPARTURE: a vehicle's emitter (exhaust, engine steam, damage fire and smoke) makes VEHICLE PARTICLES' share (src/vehicle_fx_density.h) */
     em->rate_scale = rate;
     if (!att_running[i]) {
         fx_emitter_start(&fx_pool, em, em->def);
@@ -14615,6 +14617,7 @@ static void video_apply_options(const video_t *video) {
     flash_objects = video ? video->flash_objects != 0 : 1;
     flash_models = flash_objects;
     armour_detail = video ? video->armour_detail != 0 : 1;
+    vehicle_fx_set_percent(video && video->vehicle_particles >= 0 && video->vehicle_particles < VIDEO_VEHICLE_PARTICLE_COUNT ? video_vehicle_particle_pct[video->vehicle_particles] : 100);   /* VEHICLE PARTICLES (Halo: DCE DEPARTURE, src/vehicle_fx_density.h) */
     jig_set_age(video ? video->age : JIG_AGE_DEFAULT);
     surf_layers = video && video_preset_of(video) == VIDEO_PRESET_PERFORMANCE ? 1 : 2;   /* beach surf: one layer on Performance */
     tex_cap_on = video && (video_preset_of(video) == VIDEO_PRESET_PERFORMANCE || (WIDE_TEXCAP && screen_wide));   /* 128 px actors + landscape: Performance, and 768x480 (its pool is 453 KB smaller) (texcap.h) */
@@ -16559,7 +16562,7 @@ static void vehicle_damage_smoke(float dt) {
     static float timer;
     if(!vehicle_ready || !vehfx_loaded()) return;
     timer+=dt;
-    if(timer<0.25f) return;
+    if(timer<vehicle_fx_period(0.25f,vehicle_fx_density())) return;   /* DEPARTURE: VEHICLE PARTICLES: a puff every 0.25 s at 100 %, 1 s at 25 % (src/vehicle_fx_density.h) */
     timer=0.0f;
     int pick[VEH_SMOKE_MAX]={-1,-1};
     float best[VEH_SMOKE_MAX]={VEH_SMOKE_RANGE*VEH_SMOKE_RANGE,VEH_SMOKE_RANGE*VEH_SMOKE_RANGE};

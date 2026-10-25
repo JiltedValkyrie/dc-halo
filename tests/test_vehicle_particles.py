@@ -1,0 +1,86 @@
+"""VEHICLE PARTICLES (Halo: DCE DEPARTURE, her ruling 2026-10-25): the share of OpenCE's particle count the vehicles' effects make, set by QUALITY (50 / 70 / 80 / 100 %) and the VIDEO EFFECTS row
+(25 to 100 %). The function and its rounding are host tested in C (tests/vehicle_fx_density_test.c), the tyre effects in tests/matfx_test.c, the menu row in tests/menu_test.c and the byte in
+tests/settings_test.c; level.c cannot be built on the host, so its glue is pinned as source text, and the README and docs/CONTROLS.md must say the same table (AGENTS.md).
+Run: python -m unittest tests.test_vehicle_particles"""
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def source(rel):
+    return (ROOT / rel).read_text(encoding="utf8").replace("\r\n", "\n")
+
+
+class Numbers(unittest.TestCase):
+    def test_c_density(self):
+        cc = shutil.which("gcc")
+        if not cc:
+            self.skipTest("no gcc")
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "vehicle_fx_density_test.exe"
+            build = subprocess.run([cc, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-I" + str(ROOT / "src"), str(ROOT / "tests/vehicle_fx_density_test.c"),
+                                    str(ROOT / "src/vehicle_fx_density.c"), "-lm", "-o", str(exe)], capture_output=True, text=True)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            run = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertIn("vehicle_fx_density_test: ok", run.stdout)
+
+
+class Wiring(unittest.TestCase):
+    level = source("src/level.c")
+    menu_c = source("src/menu.c")
+    menu_h = source("src/menu.h")
+    matfx = source("src/matfx.c")
+
+    def test_the_table_is_hers(self):
+        self.assertIn("const uint8_t video_vehicle_particle_pct[VIDEO_VEHICLE_PARTICLE_COUNT] = { 25, 40, 50, 60, 70, 80, 90, 100 };", self.menu_c)
+        pct = [25, 40, 50, 60, 70, 80, 90, 100]
+        for name, want in (("VIDEO_VEH_PERFORMANCE", 50), ("VIDEO_VEH_DEFAULT", 70), ("VIDEO_VEH_FIDELITY", 80), ("VIDEO_VEH_XTREME", 100)):
+            index = int(re.search(r"#define %s (\d)" % name, self.menu_h).group(1))
+            self.assertEqual(pct[index], want, name)
+        rows = re.findall(r"VIDEO_VEH_(PERFORMANCE|DEFAULT|FIDELITY|XTREME) \}", self.menu_c)
+        self.assertEqual(rows, ["PERFORMANCE", "DEFAULT", "FIDELITY", "XTREME"])   # one per preset, in the presets' order
+
+    def test_every_emitter_reads_the_one_function(self):
+        self.assertIn("vehicle_fx_set_percent(video && video->vehicle_particles >= 0 && video->vehicle_particles < VIDEO_VEHICLE_PARTICLE_COUNT ? video_vehicle_particle_pct[video->vehicle_particles] : 100);", self.level)
+        self.assertIn("if(timer<vehicle_fx_period(0.25f,vehicle_fx_density())) return;", self.level)                       # the damaged vehicles' smoke
+        self.assertIn("if (i >= att_insts && i < att_script0) rate *= vehicle_fx_density();", self.level)                     # the vehicles' attachment emitters
+        self.assertIn("if (e->vehicle) c = (float)vehicle_fx_count((unsigned)c, vehicle_fx_density());", self.matfx)          # tyre effects and the death effect
+        self.assertIn("start((unsigned)r, point, forward, 0.0f, 1, 1);", self.matfx)                                          # matfx_effect: the vehicle death effect
+        self.assertIn("start((unsigned)r, point, forward, scale, 0, 1);", self.matfx)                                         # matfx_vehicle: a tyre slip event
+        self.assertIn("start((unsigned)r, point, normal, 0.0f, 0, 0);", self.matfx)                                           # a foot effect is not a vehicle's
+        # no random number in the density itself
+        density = source("src/vehicle_fx_density.c")
+        for word in ("rand", "frand", "random"):
+            self.assertNotIn(word, density)
+
+    def test_the_row_is_on_effects_and_the_byte_is_free(self):
+        self.assertIn("{ VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING },", self.menu_c)
+        self.assertIn("const int video_tab_row_count[VIDEO_TABS] = { 6, 4, 5, 4, 4 };", self.menu_c)
+        settings = source("src/settings.c")
+        self.assertIn("bits 3-6: VEHICLE PARTICLES + 1", settings)
+        self.assertIn("const int stored = version >= 38 ? data[VIDEO_MORE_AT + 15] >> 3 & 15 : 0;", settings)
+        self.assertIn("SETTINGS_SIZE 322", source("src/settings.h"))   # no new byte, no new version: the blob and its version are as before
+        self.assertIn("v.vehicle_particles = VIDEO_VEHICLE_PARTICLE_COUNT - 1;", source("src/gallery.h"))   # the extras viewer: everything on
+
+    def test_readme_and_controls_say_the_same_table(self):
+        readme, controls = source("README.md"), source("docs/CONTROLS.md")
+        self.assertIn("| Vehicle particles (the vehicles' own dust, spray, smoke, fire and exhaust, as a share of Halo's count) | 50% | 70% | 80% | 100% |", readme)
+        self.assertIn("| EFFECTS | Particles, Vehicle particles, Flashlight on objects, Anti-aliasing |", readme)
+        self.assertIn("| Vehicle particles | 25, 40, 50, 60, 70, 80, 90, 100 % |", readme)
+        self.assertIn("  | Vehicle particles | 50% | 70% | 80% | 100% |", controls)
+        self.assertIn("| EFFECTS | Particles, Vehicle particles, Flashlight on objects, Anti-aliasing |", controls)
+        self.assertIn("**Vehicle particles** (Halo: DCE DEPARTURE", controls)
+        # the in-game hint says what the row does, in the HUD's capitals
+        draw = source("src/menu_draw.c")
+        self.assertIn('*label = "VEHICLE PARTICLES";', draw)
+        self.assertIn("Gameplay never changes.", draw)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -714,17 +714,26 @@ int main(void) {
     m.dirty = 0;
     tap(&m, INPUT_LEFT);
     assert(m.video.reflection_armour == VIDEO_REFL_MEDIUM && m.dirty);   /* from Balanced's FULL ARMOUR (v28) */
-    /* EFFECTS: particles, flashlight on objects, anti-aliasing */
+    /* EFFECTS: particles, vehicle particles, flashlight on objects, anti-aliasing */
     tap(&m, INPUT_TAB_NEXT);
     assert(m.video_tab == VIDEO_TAB_EFFECTS && m.video_row == 0);
     for (int i = 0; i < 5; ++i) tap(&m, INPUT_LEFT);
     assert(m.video.particles == 0 && video_particle_cap[0] == 32);
+    tap(&m, INPUT_DOWN);   /* VEHICLE PARTICLES (Halo: DCE DEPARTURE): 25 40 50 60 70 80 90 100 %; Balanced (this menu's preset) set 70 */
+    assert(m.video_row == 1 && video_tab_rows[VIDEO_TAB_EFFECTS][1] == VROW_VEHICLE_PARTICLES && m.video.vehicle_particles == VIDEO_VEH_DEFAULT && video_vehicle_particle_pct[m.video.vehicle_particles] == 70);
+    m.dirty = 0;
+    tap(&m, INPUT_LEFT);
+    assert(video_vehicle_particle_pct[m.video.vehicle_particles] == 60 && m.dirty && video_preset_of(&m.video) == VIDEO_PRESET_CUSTOM);   /* the slider overrides: QUALITY reads CUSTOM */
+    for (int i = 0; i < 6; ++i) tap(&m, INPUT_LEFT);
+    assert(m.video.vehicle_particles == 0 && video_vehicle_particle_pct[0] == 25);   /* stops at the lowest step */
+    for (int i = 0; i < 9; ++i) tap(&m, INPUT_RIGHT);
+    assert(m.video.vehicle_particles == VIDEO_VEHICLE_PARTICLE_COUNT - 1 && video_vehicle_particle_pct[7] == 100);   /* and at OpenCE's counts */
     tap(&m, INPUT_DOWN);
     m.dirty = 0;
     tap(&m, INPUT_ACCEPT);
     assert(!m.video.flash_objects && m.dirty);
     tap(&m, INPUT_DOWN);   /* ANTI-ALIASING: OFF, 2X; Balanced (this menu's preset) set 2X */
-    assert(m.video_row == 2 && video_tab_rows[VIDEO_TAB_EFFECTS][m.video_row] == VROW_ANTI_ALIASING && m.video.anti_aliasing == VIDEO_AA_2X);
+    assert(m.video_row == 3 && video_tab_rows[VIDEO_TAB_EFFECTS][m.video_row] == VROW_ANTI_ALIASING && m.video.anti_aliasing == VIDEO_AA_2X);
     assert(tap(&m, INPUT_RIGHT) == MENU_SILENT);
     m.dirty = 0;
     assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && m.video.anti_aliasing == VIDEO_AA_OFF && m.dirty);
@@ -1016,8 +1025,8 @@ int main(void) {
         tap(&m, INPUT_RIGHT);
         assert(m.video.res_index == VIDEO_RES_WIDE && !m.wide_test);   /* the end of the list */
         /* AA row (EFFECTS tab) is dead at 768x480; SCREEN SHAPE (row 1) offers 16:10 and 16:9 only */
-        m.video_tab = VIDEO_TAB_EFFECTS; m.video_row = 2;
-        assert(video_tab_rows[VIDEO_TAB_EFFECTS][2] == VROW_ANTI_ALIASING);
+        m.video_tab = VIDEO_TAB_EFFECTS; m.video_row = 3;
+        assert(video_tab_rows[VIDEO_TAB_EFFECTS][3] == VROW_ANTI_ALIASING);
         assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.video.anti_aliasing == VIDEO_AA_OFF);
         m.video_tab = VIDEO_TAB_DISPLAY; m.video_row = 1;
         tap(&m, INPUT_LEFT);

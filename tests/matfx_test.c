@@ -6,6 +6,7 @@
 #include <string.h>
 #include "fx.h"
 #include "matfx.h"
+#include "vehicle_fx_density.h"
 
 static int failures;
 #define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -152,6 +153,26 @@ static void vehicle_tests(void) {
     matfx_vehicle(1, 10, METAL, near, fwd, 1.0f, 1);
     matfx_update(&fx, 0.0f);
     CHECK(live_particles(BITMAP) == 3 && matfx_live() == 0, "skipped event: %u particles, live %u", live_particles(BITMAP), matfx_live());
+    /* VEHICLE PARTICLES (src/vehicle_fx_density.h): a tyre effect makes its share of OpenCE's count, rounded half up and never 0 while OpenCE's count is above 0; the same effect at 100 % is untouched */
+    vehicle_fx_set_percent(25);
+    restart(3);
+    matfx_vehicle(1, 10, METAL, near, fwd, 1.0f, 1);
+    matfx_update(&fx, 0.0f);
+    CHECK(live_particles(BITMAP) == 1, "metal event at 25 %%: %u of 3", live_particles(BITMAP));
+    restart(3);
+    matfx_vehicle(1, 9, DIRT, near, fwd, 1.0f, 1);
+    matfx_update(&fx, 0.0f);
+    CHECK(live_particles(BITMAP) == 2, "dirt event 0 at 25 %%: %u of 8", live_particles(BITMAP));
+    vehicle_fx_set_percent(50);
+    restart(3);
+    matfx_vehicle(1, 9, DIRT, near, fwd, 1.0f, 1);
+    matfx_update(&fx, 0.0f);
+    CHECK(live_particles(BITMAP) == 4, "dirt event 0 at 50 %%: %u of 8", live_particles(BITMAP));
+    vehicle_fx_set_percent(100);
+    restart(3);
+    matfx_vehicle(1, 10, METAL, near, fwd, 1.0f, 1);
+    matfx_update(&fx, 0.0f);
+    CHECK(live_particles(BITMAP) == 3, "metal event at 100 %%: %u of 3", live_particles(BITMAP));
     /* a material the vehicle foot has no effect for */
     restart(3);
     matfx_vehicle(1, 9, SAND, near, fwd, 1.0f, 1);

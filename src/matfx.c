@@ -4,6 +4,7 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "matfx.h"
+#include "vehicle_fx_density.h"   /* VEHICLE PARTICLES: the vehicles' effects at the option's share of OpenCE's counts */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 /* matfx.bin ('DCMX', tools/assets/export_matfx.py) */
@@ -57,6 +58,7 @@ static struct {
 typedef struct {
     uint8_t live, fresh, in_duration, recipe;
     uint8_t death;                    /* a vehicle death effect (matfx_effect): at most MATFX_DEATH_LIVE of them run at once */
+    uint8_t vehicle;                  /* a vehicle's effect (a tyre slip event, the death effect): its counts take VEHICLE PARTICLES' share (vehicle_fx_density) */
     uint8_t event;                    /* index inside the recipe */
     uint8_t under;                    /* the effect's point is under water (tested once at start: an unattached effect never moves) */
     uint8_t counts[MATFX_EMITTERS];   /* effect->particle_counts of the event in duration */
@@ -389,6 +391,7 @@ static void roll_counts(live_t *e, const event_t *ev) {
         get_emitter(ev->first_emitter + i, &m);
         float c = (float)(uint8_t)(long)row_range(e, &m, (float)m.count[0], (float)m.count[1], BIT_COUNT);
         if (k < 1.0f) c = shz_floorf(c * k + frand());   /* DREAMCAST ADAPTATION: the tier's share, rounded at random */
+        if (e->vehicle) c = (float)vehicle_fx_count((unsigned)c, vehicle_fx_density());   /* DEPARTURE: VEHICLE PARTICLES (src/vehicle_fx_density.h), deterministic, at least 1 */
         e->counts[i] = (uint8_t)(c > 255.0f ? 255.0f : c);
     }
 }
@@ -461,7 +464,7 @@ static __attribute__((noinline)) void marker_frame(live_t *e, const float forwar
     e->left[0] = l.x; e->left[1] = l.y; e->left[2] = l.z;
 }
 
-static void start(unsigned recipe, const float point[3], const float forward[3], float scale, int death) {
+static void start(unsigned recipe, const float point[3], const float forward[3], float scale, int death, int vehicle) {
     live_t *e = NULL;
     if (death) {   /* DREAMCAST ADAPTATION: the third live death effect replaces the oldest one (the Dreamcast pool is 32..128 sprites, the tag runs 240 to 360 burning particles) */
         unsigned count = 0;
@@ -485,6 +488,7 @@ static void start(unsigned recipe, const float point[3], const float forward[3],
     e->live = 1;
     e->fresh = 1;
     e->death = (uint8_t)(death != 0);
+    e->vehicle = (uint8_t)(vehicle != 0);
     e->recipe = (uint8_t)recipe;
     e->serial = ++serial;
     e->scale_a = shz_clampf(scale, 0.0f, 1.0f);
@@ -523,7 +527,7 @@ void matfx_foot(int foot, int event, unsigned material, const float point[3], co
     if (!player && tier < 2) { stats.tier_skip++; return; }
     int r = recipe_for(foot, event, material);
     if (r < 0) { stats.no_recipe++; return; }
-    start((unsigned)r, point, normal, 0.0f, 0);
+    start((unsigned)r, point, normal, 0.0f, 0, 0);
 }
 
 static __attribute__((noinline)) float distance_sqr_to_eye(const float p[3]) {
@@ -536,7 +540,7 @@ int matfx_effect(uint32_t effect_tag, const float point[3], const float forward[
     const int r = recipe_for(foot, 0, 0);
     if (r < 0) return 0;
     stats.deaths++;
-    start((unsigned)r, point, forward, 0.0f, 1);
+    start((unsigned)r, point, forward, 0.0f, 1, 1);
     return 1;
 }
 
@@ -548,5 +552,5 @@ void matfx_vehicle(int foot, int event, unsigned material, const float point[3],
     if (!allowed) { stats.tier_skip++; return; }
     int r = recipe_for(foot, event, material);
     if (r < 0) { stats.no_recipe++; return; }
-    start((unsigned)r, point, forward, scale, 0);
+    start((unsigned)r, point, forward, scale, 0, 1);
 }
