@@ -53,6 +53,7 @@ HARNESS = r'''
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "vehicle.h"
+#include "vehicle_ai.h"
 #include "collision.h"
 #include "controls.h"
 #include "anim.h"
@@ -116,6 +117,10 @@ static vehicle_seat_draw_t vehicle_seat_draw[VEHICLE_TYPES_MAX][VEHICLE_SEATS_DR
 static int player_vehicle = -1, player_seat = -1, player_body = -1;
 static vehicle_marker_t vehicle_seat_marker[VEHICLE_TYPES_MAX][VEHICLE_MAX_SEATS], vehicle_cam_marker[VEHICLE_TYPES_MAX][VEHICLE_MAX_SEATS];
 static vehicle_control_t vehicle_ctl[VEHICLE_MAX];
+static const vehicle_fighter_ops_t *vehicle_ai_view;   /* VEHICLES P4: the AI ground drivers; tests/test_vehicle_ai.py runs the real vehicle_ai.c */
+int vehicle_ai_frame(const vehicles_t *vs, const vehicle_defs_t *defs, const vehicle_fighter_ops_t *ops, const vehicle_world_t *world, vehicle_control_t ctl[VEHICLE_MAX]) {
+    (void)vs; (void)defs; (void)ops; (void)world; (void)ctl; return 0;
+}
 static unsigned vehicle_gun_player_held;   /* CE fidelity G / V1: the seated player's triggers and facing (vehicle_seated_input) */
 static float vehicle_gun_player_aim[3];
 static void vehicle_guns_frame(float dt) { (void)dt; }   /* the vehicle weapons: tests/vehweapon_test.c (test_weapons.py VehicleWeaponTests) */

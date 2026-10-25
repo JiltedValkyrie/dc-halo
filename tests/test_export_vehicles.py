@@ -52,7 +52,7 @@ class FormatTests(unittest.TestCase):
     def test_struct_sizes_are_the_spec_constants(self):
         """SPEC D5: HEADER 52, TYPE 184, PHYSICS 152, POINT 60, POWERED 28, SUSPENSION 12, SEAT 152, PLACEMENT 44, CAMERA_TRACK 108, MATERIAL 20"""
         self.assertEqual({k: s.size for k, (s, _) in ev.SIZES.items()},
-                         dict(HEADER=56, TYPE=244, PHYSICS=152, POINT=60, POWERED=28, SUSPENSION=12, SEAT=152, PLACEMENT=44, CAMERA_TRACK=108, MATERIAL=20,
+                         dict(HEADER=60, DRIVER=24, TYPE=244, PHYSICS=152, POINT=60, POWERED=28, SUSPENSION=12, SEAT=152, PLACEMENT=44, CAMERA_TRACK=108, MATERIAL=20,
                               SPHERE=16))   # v2 (CE fidelity F): header + off_spheres, type row + body / AI tail, the hull spheres
         self.assertEqual((ca.VEHICLE_HEAD.size, ca.VEHICLE_SUSPENSION.size, ca.RIDER_HEAD.size, ca.RIDER_ROW.size), (24, 4, 12, 48))
 
@@ -73,10 +73,11 @@ class FormatTests(unittest.TestCase):
 
     def test_tables_are_four_byte_aligned_and_in_order(self):
         blob = ev.pack(sample_model())
-        offsets = struct.unpack_from("<11I", blob, 12)
+        offsets = struct.unpack_from("<12I", blob, 12)
         self.assertTrue(all(o % 4 == 0 for o in offsets), offsets)
         self.assertEqual(list(offsets), sorted(offsets))
-        self.assertEqual(offsets[0], 56)
+        self.assertEqual(offsets[0], 60)                                     # v3 (VEHICLES P4): the header carries the driver table's offset
+        self.assertEqual(len(blob) - offsets[11], 24 * 2)                     # one 24 byte driver row per type, the last table
 
     def test_the_reader_refuses_what_it_cannot_read(self):
         blob = ev.pack(sample_model())
