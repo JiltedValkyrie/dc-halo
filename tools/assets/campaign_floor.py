@@ -70,6 +70,7 @@ def floors(name, anims_path=None, root=None):
     campaign_bytes = campaign_resident_bytes(src, name)
     bodymesh = (src / "bodymesh.bin").stat().st_size if (src / "bodymesh.bin").exists() else 0   # per map, loaded with weapons.bin (level.c)
     vehcoll = vehicle_collision_bytes(src)   # the ship hulls (VEHICLES B): per map, loaded with vehicles.bin
+    vehbin = sum((src / f).stat().st_size for f in ("vehicles.bin", "vehpaths.bin") if (src / f).exists())   # 9c P5: the vehicle table file and the baked ship paths, resident per map (level.c)
     proxies = proxy_rows(src)   # src/level.c shadow_proxy_attach: one resident row (2.4 KB) per character model the BSP loads
     out = {}
     ladder = ram_ladder.load()   # tools/assets/ram_ladder.json: the steps a tight BSP takes by data (docs/plans/RAM_DEGRADE_LADDER.md)
@@ -95,8 +96,8 @@ def floors(name, anims_path=None, root=None):
             out[bsp] = dict(models=len(needed), model_bytes=model_bytes, graphs=len(graphs), anim_bytes=anim_bytes, body_bytes=body_share,
                             per_graph={g & 0x7FFFFFFF: ba.graph_bytes(anims, {g}) for g in graphs},
                             bsp_bytes=bsp_bytes, collision_bytes=collision, light_bytes=light, mover_bytes=mover, object_bytes=objects, campaign_bytes=campaign_bytes,
-                            bodymesh_bytes=bodymesh, vehcoll_bytes=vehcoll, proxy_bytes=proxy, ladder=ram_ladder.steps_of(name, bsp, ladder),
-                            floor=bsp_bytes + collision + light + mover + objects + model_bytes + anim_bytes + campaign_bytes + bodymesh + vehcoll + proxy)
+                            bodymesh_bytes=bodymesh, vehcoll_bytes=vehcoll, vehbin_bytes=vehbin, proxy_bytes=proxy, ladder=ram_ladder.steps_of(name, bsp, ladder),
+                            floor=bsp_bytes + collision + light + mover + objects + model_bytes + anim_bytes + campaign_bytes + bodymesh + vehcoll + vehbin + proxy)
     return out
 
 

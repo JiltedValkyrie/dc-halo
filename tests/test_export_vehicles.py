@@ -154,7 +154,9 @@ class FormatTests(unittest.TestCase):
         self.assertTrue(bm.has_vehicles("a50"))   # work item J1: the c_dropship, gun turret, pelican and wraith palette
         self.assertTrue(bm.has_vehicles("b30"))   # work item K2: the Pelicans, c_dropships and the beach Warthog
         self.assertTrue(bm.has_vehicles("d40"))   # disc 2: the Warthog of the escape
-        for name in ("a10", "b40", "c40"):
+        self.assertTrue(bm.has_vehicles("b40"))   # 9c P5a: the whole palette but the Scorpion
+        self.assertTrue(bm.has_vehicles("c40"))   # 9c P5a
+        for name in ("a10", "c10", "c20", "d20"):
             self.assertFalse(bm.has_vehicles(name), name)
         steps = bm.steps("a30")
         self.assertIn("--vehicle-lod", steps["models"])
@@ -163,7 +165,7 @@ class FormatTests(unittest.TestCase):
         self.assertEqual(order[order.index("anims") + 1], "vehicles")
         self.assertLess(order.index("models"), order.index("vehicles"))
         self.assertLess(order.index("bsp"), order.index("vehicles"))
-        for name in ("b40", "c20"):
+        for name in ("d20", "c20"):   # b40 has vehicles since 9c P5a
             other = bm.steps(name)
             self.assertNotIn("vehicles", other)
             self.assertNotIn("--vehicle-lod", other["models"])

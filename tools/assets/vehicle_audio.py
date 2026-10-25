@@ -364,7 +364,13 @@ def census(m, name, index, boxes, report):
             dcmd_names, _, _, _ = ev.dcmd_tables(models_pak, v["model"].tag.index)
             sounds = ev.sound_attachments(v, dcmd_names)
         if sounds:
-            fns = function_rows(v, defs, tag.path)
+            # 9c P5a: only the functions the sound chains read must be evaluable, as for the machines (machine_function_rows): the b40 / c40 Wraith's function 3 is a periodic
+            # 'jitter' no sound attachment reads; the rest of the block is inert rows (the runtime evaluates only the chains of the attachments)
+            refs = raw_function_refs(v, tag.path)
+            needed = set()
+            for s in sounds:
+                if 0 <= s["function"] < len(refs): needed |= dependencies(refs, s["function"])[0]
+            fns = machine_function_rows(v, defs, tag.path, needed)
             if len(sounds) > MAX_ATT:
                 raise ValueError(f"{tag.path}: {len(sounds)} lsnd attachments, the runtime keeps {MAX_ATT}")
             row["fn_count"] = len(fns)

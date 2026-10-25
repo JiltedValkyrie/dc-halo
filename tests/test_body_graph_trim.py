@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/assets"))
 
 BODY = "characters\\cyborg\\cyborg"
-MAPS = ("a30", "b40")   # a30: a vehicle map with the Warthog seats; b40: the Ghost / scorpion / turret palette, VEHICLES still off
+MAPS = ("a30", "b40")   # a30: a vehicle map with the Warthog seats; b40: the Ghost / scorpion / turret palette (VEHICLES on since 9c P5a)
 ALL_MAPS = ("a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
 SEAT_FIELDS = ("enter", "exit", "idle", "acc_fb", "acc_lr", "acc_ud", "look")
 

@@ -709,13 +709,13 @@ class StagingMarkerTests(unittest.TestCase):
                     os.environ.pop("DC_VEHICLE_PREVIEW")
                     bm.stage_map("a30", disc)
                     self.assertFalse((disc / "a30" / bm.PREVIEW_MARKER).exists())
-                # a map without vehicles never gets it, whatever the environment says (b40 is the first Alpha map; b30 has vehicles since K2)
-                (built / "b40").mkdir()
-                mover_fixture.write_pair(built / "b40" / "bsp", "b40_a")
-                (built / "b40" / "map.bin").write_bytes(b"map")
+                # a map without vehicles never gets it, whatever the environment says (d20; b30 has vehicles since K2, b40 / c40 since 9c P5a)
+                (built / "d20").mkdir()
+                mover_fixture.write_pair(built / "d20" / "bsp", "d20_start")
+                (built / "d20" / "map.bin").write_bytes(b"map")
                 with unittest.mock.patch.dict(os.environ, {"DC_VEHICLE_PREVIEW": "1"}):
-                    bm.stage_map("b40", disc)
-                self.assertFalse((disc / "b40" / bm.PREVIEW_MARKER).exists())
+                    bm.stage_map("d20", disc)
+                self.assertFalse((disc / "d20" / bm.PREVIEW_MARKER).exists())
             finally:
                 bm.B = old
 
