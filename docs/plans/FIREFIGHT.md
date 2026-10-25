@@ -169,6 +169,62 @@ Every prop is a real model of the host map, solid, in several kinds; there is no
 - **Cost**: disc: `campaign/objcoll.pak` 18,896 B + `objfeat.pak` 16,660 B staged into `ffmaw` (disc 1's Maw copy, `FIREFIGHT_HOST_FILES`); d40 on disc 2 and b30 already carry both (b30 36,544 + 19,520 B). RAM: the pak (19 / 37 KB) and about 30 instances of 100 B; the `objfeat.pak` is not loaded here (the OpenCE mover's features, for 69's BSP). VRAM: one set of textures per kind (barricades share their bitmaps; the oxy tank, banks and rack have their own);
   the serial line prints each kind. Triangles: at most about 3,000 + the protected ones (was up to 4,272).
 
+## BSP arenas (69 ARENA, 2026-10-25, her first playtest: "I still see primitives all over the place ... Build a world with bridges and ramps"; Halo: DCE DEPARTURE, not OpenCE; behind `FIREFIGHT_BSP_ARENA`, default 0, boot pending)
+
+**What it is.** An arena can be a piece of a real level instead of the analytic plane: the host map's BSP, loaded by the campaign's own `load_assets`. That brings:
+- the renderer's lightmaps and PVS;
+- the level's collision;
+- the `.dcm` mover and the light grid.
+
+Its floor, ramps, decks and walls are the level's own meshes. The analytic world (`firefight.h`) keeps two jobs:
+- the barrier, round the arena's centre;
+- the props, round that centre on the level's floor.
+
+`coll_trace` sweeps the BSP first and then `firefight_extra_trace` (collision.c), so every caller sees all three.
+
+**Where.** The census (`tools/assets/arena_census.py`; `D:/tmp/patches/69_arena_census.md`) picked one outdoor spot per host that the Warthog can use:
+
+| Arena | Map / BSP | Spot | Centre (x, y) | Radius |
+|---|---|---|---|---|
+| PURGATORY | b30a | the landing beach under the Forerunner pylons | (-61.75, -13.75) | 22 |
+| TERMINUS | b30a | the plateau with its structure and slopes | (28.75, -15.75) | 22 |
+| PURGATORY | c40_a | the canyon | (46.84, -42.34) | 22 |
+| TERMINUS | c40_a | the snow bowl | (162.84, -114.84) | 22 |
+
+d40 has no outdoor ground: its BSPs are ship interiors, the escape lane and a backdrop.
+
+**The bake.** `tools/assets/arena_bake.py` writes `src/firefight_arenas.h` (`ff_bsp_arena_t`, one row per host map and arena). It finds every spot against the level's collision tree (`bsp/<name>.dcc`, collision.c's point test). A spot must:
+- be standable: a floor within 3 wu, flat to 0.3 wu over 0.8 wu, body room 0.75 wu high and 0.4 wu round;
+- be inside radius − 1.5;
+- be joined to the start on foot: 1 wu cells, steps of 0.6 wu, two floors per cell, so a deck reached by a ramp counts.
+
+It picks:
+- 4 starts nearest the centre, facing the most open way;
+- the 20 ring spots nearest `ff_ring_pos`'s places round the start;
+- 24 spawn spots at least 10 wu from the start, out of its sight where there are enough, spread by farthest point;
+- 6 vehicle spots and 12 drive positions on open, gentle ground (9c's FFVEH reads them next).
+
+`tests/test_firefight_arena.py` checks that the header is current against the staged BSPs.
+
+**The run (level.c).**
+- `firefight_bsp_arena_find` takes the row for the host map and arena, only when the disc has the BSP.
+- The player starts on `starts[0]`; the bots on starts 1-3; the ring rows on the ring spots.
+- `load_assets` takes the level path:
+  - `firefight_bsp_arena_before_models`: analytic off, the arena's headers, `vehicles.bin`, objcoll + objfeat;
+  - `firefight_bsp_arena_after_models`: the props' instances, the arena's hook.
+- The director's circle point becomes the nearest baked spawn spot 10 wu from the player (`firefight_bsp_spawn_spot`), standing on that spot's floor.
+- `ff_world.ground` is a point trace down the BSP alone (`firefight_bsp_ground`). The props stand on it, and a prop needs a walkable floor (normal z ≥ 0.8) flat to 0.35 wu under its footprint.
+- No floor disc. The barrier is drawn as a band from 3 wu under the eye to 3 wu over it, because the ground rises and falls.
+
+**Not yet:**
+- The vehicles: FFVEH places round the origin, so `firefight_vehicle_spawn` makes none on a BSP arena until 9c switches it to the baked spots.
+- The level's own scenery placements (`.pl` rocks and trees): A1b.
+- The units' nav on the BSP (`ai_nav_path`): A2.
+- The disc-1 Flood copy: ffc40.
+- The FIREFIGHT RAM rows: A4.
+
+The plane stays the default until a boot proves that this path loads and that the player can walk and shoot while the waves spawn.
+
 ## Piece B: the waves (`src/firefight_waves.h`, host tested by `tests/firefight_waves_test.c`)
 
 - **Director**: a pure state machine (`ff_dir_step`): told the frame's seconds, how many enemies live and where the player stands, it answers with spawn orders (roster entry,

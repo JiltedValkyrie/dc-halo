@@ -79,7 +79,7 @@ class FirefightPins(unittest.TestCase):
 
     def test_hosted_wiring(self):
         level = read("src/level.c")
-        for needle in ("if (firefight_mode) return load_assets_firefight(name);", "coll_set_analytic(1);", "coll_set_extra(firefight_extra_trace);",
+        for needle in ("if (firefight_mode && !ff_world.bsp) return load_assets_firefight(name);", "coll_set_analytic(1);", "coll_set_extra(firefight_extra_trace);",
                        "if (firefight_mode) pcount = firefight_ring_rows(table, mcount, rows);", "campaign_synth(&campaign, &start, FF_SPAWN_ROWS)",
                        "firefight_draw(0);", "firefight_draw(1);", "ff_props_update(&ff_world, cam[0], cam[1])) firefight_props_sync();", "coll_set_analytic(0);",
                        "!weapon_has(&weapon,k) && !firefight_mode"):
@@ -181,7 +181,7 @@ class FirefightPins(unittest.TestCase):
 
     def test_arena_wiring(self):
         level = read("src/level.c")
-        for needle in ("ff_world.arena = &ff_arenas[arena];", "int side, int arena, ffr_table_t *record", "ff_arena_of(&ff_world)->ring_r", "(ff.side | ff.arena << 4)",
+        for needle in ("ff_world.arena = &ff_arenas[arena];", "int side, int arena, ffr_table_t *record", "ff_ring_spot(&ff_world, i, pos)", "(ff.side | ff.arena << 4)",
                        '_Static_assert(MENU_FF_ARENAS == FF_ARENAS'):
             self.assertIn(needle, level, needle)
         self.assertIn("{ \"TERMINUS\", 14.0f", read("src/firefight.h"))
@@ -354,7 +354,7 @@ class FirefightPins(unittest.TestCase):
         level = read("src/level.c")
         for needle in ("if(pause_menu->dirty && !ff_profile_held) {", "ff_fps60 = !(record && (record->flags & FFR_FLAG_FPS30));",
                        "video_firefight_profile(video, 1, &ff_video);", "settings_pack(pause_menu, ff_cfg_before);", "pause_menu->video = ff_video;",
-                       "const int status = level_view(\"ff\", controls, run_video, 1);", "pause_menu->video = ff_video_saved;",
+                       "const int status = level_view(bsp_arena ? bsp_arena->bsp : \"ff\", controls, run_video, 1);", "pause_menu->video = ff_video_saved;",
                        "pause_menu->dirty = memcmp(ff_cfg_before, ff_cfg_after, SETTINGS_SIZE) ? 1 : ff_dirty_before;", "ff_profile_held = 0;"):
             self.assertIn(needle, level, needle)
         body = level[level.index("int level_firefight("):]
