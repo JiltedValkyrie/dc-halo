@@ -33,11 +33,12 @@ class Host(unittest.TestCase):
 
 
 class Wiring(unittest.TestCase):
-    def test_only_firefight_calls_it(self):
+    def test_both_modes_call_it_with_their_profile(self):
         level = read("src/level.c")
-        self.assertIn("if (firefight_mode) rumble_fire_weapon(weapon.kind, (ev & WPN_EV_FIRE2) != 0);", level)
-        self.assertIn("if (firefight_mode && player)", level)
-        self.assertIn("rumble_fire_vehicle(vehicle_defs.types[v->type].vehicle_type, shots[s].trigger);", level)
+        self.assertIn("rumble_fire_weapon(weapon.kind, (ev & WPN_EV_FIRE2) != 0, firefight_mode);", level)
+        self.assertIn("if (player)   /* the gunner feels each round", level)
+        self.assertIn("shots[s].trigger, firefight_mode);", level)
+        self.assertNotIn("if (firefight_mode) rumble_fire_weapon", level)   # the campaign rumbles too (her answer): OpenCE's own table
         self.assertEqual(level.count("rumble_fire_weapon("), 1)
         self.assertEqual(level.count("rumble_fire_vehicle("), 1)
 
@@ -46,9 +47,9 @@ class Wiring(unittest.TestCase):
         self.assertIn("#define RF_SQRTF(x) shz_sqrtf(x)", c)
         self.assertIn("shz_sincosf", c)
         self.assertIn('#include "rumble_fire.h"', c)
-        self.assertIn("#define RUMBLE_FIRE_PROFILE RF_H2", c)
-        self.assertIn("rf_motor_value(RUMBLE_FIRE_PROFILE,", c)
-        self.assertIn("static void fire_kick(int cls) {", c)
+        self.assertIn("(firefight ? rf_h2 : rf_ce)[cls]", c)   # FIREFIGHT: Halo 2's table, the campaign: OpenCE's
+        self.assertIn("rf_motor_value(motor->h2 == 1 ? RF_H2 : RF_CE,", c)
+        self.assertIn("static void fire_kick(int cls, int firefight) {", c)
 
     def test_weapon_kinds_map_to_classes(self):
         c = read("src/rumble.c")
