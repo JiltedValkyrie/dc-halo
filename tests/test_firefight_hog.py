@@ -27,6 +27,18 @@ class HogSeatTests(unittest.TestCase):
         loop = drive[drive.index("for (unsigned i = 0; i < FFA_BOTS; i++) {\n        ffa_bot_t *b = &a->bot[i];\n        if (b->state != FFA_ALIVE || b->actor < 0) continue;"):]
         self.assertLess(loop.index("GP_AI_SEATED"), loop.index("ffa_bot_decide("))
 
+    def test_a_bot_dying_in_a_seat_frees_it(self):
+        """FFVEH0 (d2 note 3): combat_event returns early for the bot rows, so the seat must be freed by level.c vehicle_riders_frame itself: every
+        GP_AI_SEATED slot is visited, and a dead or vacated actor leaves its seat (vehicle_exit_actor) before the flag is dropped. The seat code is
+        vehicle.c's (vehicle_exit_actor clears rider, driver / gunner: tests/test_vehicle.py)."""
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        frame = level[level.index("static void vehicle_riders_frame(void) {"):]
+        frame = frame[:frame.index("\n}\n")]
+        loop = frame[frame.index("for (int slot = 0; slot < GP_MAX_ACTORS; slot++) {"):]
+        self.assertIn("if (!(a->ai_flags & GP_AI_SEATED)) continue;", loop)
+        self.assertRegex(loop, r"if \(seat < 0 \|\| !a->occupied \|\| a->state == GP_DEAD\) \{\s*if \(seat >= 0\) vehicle_exit_actor\(&vehicles, vi, seat\);")
+        self.assertNotIn("ff_is_bot_id", frame)   # no bot exception
+
 
 if __name__ == "__main__":
     unittest.main()

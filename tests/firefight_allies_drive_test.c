@@ -176,6 +176,17 @@ int main(void) {
     memset(&r, 0, sizeof(r)); setup(2, origin);
     add_bot(1, 3, 0);
     CHECK(ffa_reviver(&game, &allies) == -1, "the player is not down: nobody is picked");
+    /* FFVEH0 (d2): a bot that boarded while its crouch was held sits uncrouched: the vehicle stopped inside the downed player's circle revives nobody */
+    memset(&r, 0, sizeof(r)); setup(2, origin);
+    b = add_bot(1, 0.5f, 0);
+    game.actors[b].dcrouch |= (uint8_t)(GP_DCROUCH_HELD | GP_DCROUCH_DOWN);
+    allies.bot[0].crouched = 1;
+    game.actors[b].ai_flags |= GP_AI_SEATED;   /* level.c vehicle_enter_actor's state: in a seat, held at the marker */
+    game.player.dead = 1;
+    ticks(30 * 3, &r, 0, NULL);
+    CHECK(!allies.bot[0].crouched && !(game.actors[b].dcrouch & (GP_DCROUCH_HELD | GP_DCROUCH_DOWN)), "seated: the held crouch is dropped (crouched %u, dcrouch %u)",
+          allies.bot[0].crouched, game.actors[b].dcrouch);
+    CHECK(allies.player_state == FFA_DOWNED && allies.player_v.progress == 0.0f, "and the seated bot inside the circle does not revive (progress %f)", allies.player_v.progress);
     /* alone: nothing to do, no crash */
     memset(&r, 0, sizeof(r)); setup(1, origin);
     game.player.dead = 1;
