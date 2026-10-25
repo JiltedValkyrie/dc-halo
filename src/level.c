@@ -110,6 +110,7 @@
 #include "firefight_waves.h"
 #include "firefight_record.h"
 #include "firefight_gameover.h"   /* the all-dead screen: RETRY and MAIN MENU under the CARNAGE REPORT */
+#include "firefight_vehicles.h"   /* FFVEH: FIREFIGHT's Warthog (and, on the COVENANT side, the Ghost waves): the spawn point and the BREAK rules */
 #include "firefight_allies_drive.h"   /* FIREFIGHT allies: the Chief bots, the downed state and the revive circle (docs: D:/tmp/patches/d2_allies_plan.md) */
 #include "outpost_bodies.h"   /* the bots' bodies (REEF, KILN, QUILL) and the stable seed of a callsign (OUTPOST 8.1) */
 #include "discography.h"
@@ -704,6 +705,19 @@ static int gallery_on;
  * cluster that carries the host map's sky (load_assets_firefight), load_models takes its placements (the weapon ring) from firefight_ring_rows, and the world
  * the player and the actors touch is ff_world through collision.c's extra hook (firefight_extra_trace). */
 static int firefight_mode;
+/* FFVEH (Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only; docs: D:/tmp/patches/9c_ffveh_plan.md): the host's vehicles.bin is loaded for the run and FIREFIGHT owns its
+ * vehicles (vehicles_reconcile leaves them alone): the friendly Warthog near the player at the start, again at a wave's end when it is gone or abandoned
+ * (firefight_vehicles.h). FIREFIGHT_VEHICLES 0 (make EXTRA_CFLAGS=-DFIREFIGHT_VEHICLES=0) turns the whole piece off: no vehicles.bin, no vehicle, as before. */
+#ifndef FIREFIGHT_VEHICLES
+#define FIREFIGHT_VEHICLES 1
+#endif
+static struct {
+    int16_t hog_type;      /* the palette type of the Warthog (the first simulated human jeep with a model), -1 none */
+    uint8_t started;       /* the run's Warthog was made */
+    uint32_t hog_serial;   /* vehicle_t.serial of the run's Warthog, 0 none */
+    uint32_t spawns;       /* spawn point salt: every spawn of the run asks for a new seeded point */
+} ff_veh = { -1, 0, 0, 0 };
+static void firefight_vehicles_load(void);
 /* FIREFIGHT's FRAME RATE row (HALOFIRE flags, FFR_FLAG_FPS30 clear = 60; Halo: DCE DEPARTURE, not OpenCE: the Xbox game is 30 fps). ff_fps60: this run is on
  * video_firefight_profile (every QUALITY knob PERFORMANCE, UNCAPPED pacing). ff_profile_held: pause_menu->video holds that profile, not the saved set, so the
  * pause resume must not save it to HALOCFG (level_firefight puts the saved set back and decides the dirty flag on the way out). */
@@ -2003,6 +2017,7 @@ static int load_assets_firefight(const char *name) {
     }
     if (!body_meshes_data && weapon_defs_loaded()) body_mesh_load_map();
     bind_projectile_tables();
+    firefight_vehicles_load();   /* FFVEH: vehicles.bin before load_models (it loads the Warthog's model) */
     if (load_models(name) < 0) return -1;
     coll_set_extra(firefight_extra_trace);   /* after load_models: nothing it did may replace the arena's hook */
     load_phase("models");
@@ -5796,7 +5811,7 @@ static void vehicle_defs_load(const char *path, const char *preview_path, const 
     vehicle_blob = buf;
     vehicle_ready = 1;
     vehicle_defs.seat_markers = &vehicle_seat_marker[0][0];   /* a cargo seat's pose (vehicle.c cargo_pose); filled per type by vehicle_markers_setup */
-    FILE *q = fopen(paths_path, "rb");   /* P-C2: absent = the ships stay where the scenario puts them (a map without VEHICLE_PATH_OBJECTS) */
+    FILE *q = paths_path ? fopen(paths_path, "rb") : NULL;   /* P-C2: absent = the ships stay where the scenario puts them (a map without VEHICLE_PATH_OBJECTS); FFVEH: NULL */
     if (q) {
         fseek(q, 0, SEEK_END);
         long psize = ftell(q);
@@ -5808,7 +5823,7 @@ static void vehicle_defs_load(const char *path, const char *preview_path, const 
         if (pr != VEHICLE_LOAD_OK) { printf("vehpaths.bin refused (%d): the scripted ships stay put\n", pr); free(pb); }
         else vehicle_paths_blob = pb;
     }
-    FILE *p = fopen(preview_path, "rb");   /* the marker is the file's existence; the build writes it only when asked (tools/assets/build_map.py) */
+    FILE *p = preview_path ? fopen(preview_path, "rb") : NULL;   /* the marker is the file's existence; the build writes it only when asked (tools/assets/build_map.py); FFVEH: NULL */
     if (p) { fclose(p); vehicle_preview = 1; printf("Vehicle preview: the Warthogs of each BSP are created at load (dev image)\n"); }
 }
 
@@ -5819,6 +5834,23 @@ static void vehicle_coll_load(const char *pak_path, const char *feat_path) {
     if (vehcoll_load(&vehicle_coll, pak_path, feat_path, vehicle_defs.type_count)) { printf("vehcoll.pak missing or stale: the ships are walk-through\n"); return; }
     printf("vehcoll: %u hull parts, %u bytes\n", (unsigned)vehicle_coll.part_count, (unsigned)vehcoll_bytes(&vehicle_coll));
     if (vehicle_coll.part_count) bipmove_set_objects(level_objects_gather, NULL);
+}
+
+/* FFVEH: the host's vehicles for a FIREFIGHT run (load_assets_firefight, before load_models: vehicle_models_load then loads the Warthog's model). ffmaw carries the three
+ * files since FFVEH (build_map.FIREFIGHT_HOST_FILES); a host without them, or FIREFIGHT_VEHICLES 0, runs without vehicles as before. */
+static void firefight_vehicles_load(void) {
+    ff_veh.hog_type = -1;
+    vehicle_defs_free();
+    if (!FIREFIGHT_VEHICLES) return;
+    vehicle_defs_load(map_file("vehicles.bin"), NULL, NULL);
+    vehicle_coll_load(map_file("vehcoll.pak"), map_file("vehfeat.pak"));
+    for (unsigned t = 0; t < vehicle_defs.type_count && t < VEHICLE_TYPES_MAX && ff_veh.hog_type < 0; t++) {
+        const dcvh_type_t *ty = &vehicle_defs.types[t];
+        int placed = 0;
+        for (unsigned pi = 0; pi < vehicle_defs.placement_count && !placed; pi++) placed = vehicle_defs.placements[pi].type == t;
+        if (ty->vehicle_type == DCVH_VEHICLE_HUMAN_JEEP && vehicle_type_simulated(ty) && placed) ff_veh.hog_type = (int16_t)t;
+    }
+    printf("FIREFIGHT vehicles: %s, Warthog type %d\n", vehicle_ready ? "vehicles.bin loaded" : "no vehicles.bin", (int)ff_veh.hog_type);
 }
 
 /* bipmove_objects_fn's ship part (level_objects_gather): OpenCE collision_move_pill sees every vehicle's coll model (physics/collisions.c:1847-1881, the living biped flags
@@ -5971,8 +6003,8 @@ static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcou
     for (unsigned t = 0; t < vehicle_defs.type_count; t++) {
         const dcvh_type_t *ty = &vehicle_defs.types[t];
         if (!vehicle_type_simulated(ty) && !vehicle_type_kinematic(&vehicle_defs, t) && !vehicle_type_fixed(ty)) continue;   /* the lifepod_entry has its paths since P-C5, the Banshee since P-C4; the plain lifepod (no placement) has none; a50's gun turret is fixed (J2b) */
-        int used = 0;
-        for (unsigned p = 0; p < vehicle_defs.placement_count && !used; p++) {
+        int used = firefight_mode && (int)t == ff_veh.hog_type;   /* FFVEH: FIREFIGHT's own types (no BSP places them) */
+        for (unsigned p = 0; p < vehicle_defs.placement_count && !used && !firefight_mode; p++) {
             const dcvh_placement_t *pl = &vehicle_defs.placements[p];
             used = pl->type == t && pl->bsp_mask != 0xFFFF && loading_bsp >= 0 && loading_bsp < 16 && (pl->bsp_mask >> loading_bsp & 1);
         }
@@ -6164,6 +6196,7 @@ static int vehicle_placement_grounded(unsigned pi) {
 static void vehicles_reconcile(void) {
     for (int gone; (gone = vehicle_pop_gone(&vehicles)) >= 0;)   /* a recording_play_and_delete ended: hs_object_destroy, so the scripted object is not created again */
         if (gone < (int)vehicle_defs.placement_count && vehicle_defs.placements[gone].name_index >= 0) campaign_object_end(&campaign, (uint32_t)vehicle_defs.placements[gone].name_index);
+    if (firefight_mode) { vehicle_lost_riders(); return; }   /* FFVEH: FIREFIGHT makes and removes its vehicles itself (firefight_vehicles_tick); no placement is in a BSP */
     for (unsigned pi = 0; pi < vehicle_defs.placement_count; pi++) {
         const dcvh_placement_t *pl = &vehicle_defs.placements[pi];
         if (pl->type >= VEHICLE_TYPES_MAX || vehicle_model[pl->type] < 0) continue;
@@ -17496,6 +17529,50 @@ static void firefight_allies_frame(float dt) {
 }
 
 /* Once a frame, after the campaign step. accept / back: A and B (or Enter, Esc) held now, for the victory screen and the report. */
+/* FFVEH: the vehicles of the run (firefight_vehicles.h). The Warthog spawns on the run's first tick near the player, facing the arena centre; at every wave's end it
+ * comes back when it is gone or abandoned (ffvh_hog_respawn); an empty one that is still usable stays where it is. */
+static int firefight_vehicle_find(uint32_t serial) {
+    for (int i = 0; i < VEHICLE_MAX; i++) if (serial && vehicles.v[i].created && vehicles.v[i].serial == serial) return i;
+    return -1;
+}
+static int firefight_vehicle_spawn(int type, float min_player, int nearest) {
+    int placement = -1;
+    for (unsigned pi = 0; pi < vehicle_defs.placement_count && placement < 0; pi++)
+        if ((int)vehicle_defs.placements[pi].type == type && vehicle_find_placement(&vehicles, (int)pi) < 0) placement = (int)pi;
+    if (placement < 0) return -1;
+    float others[VEHICLE_MAX][2], at[3];
+    unsigned n = 0;
+    for (int i = 0; i < VEHICLE_MAX; i++) if (vehicles.v[i].created) { others[n][0] = vehicles.v[i].com[0]; others[n][1] = vehicles.v[i].com[1]; n++; }
+    const float player[2] = { gameplay.player_pos[0], gameplay.player_pos[1] };
+    if (!ffvh_spawn_point(&ff_world, ++ff_veh.spawns, player, min_player, (const float (*)[2])others, n, nearest, at)) return -1;
+    const float pos[3] = { at[0], at[1], ff_floor_at(&ff_world, at[0], at[1]) }, rot[3] = { at[2], 0.0f, 0.0f };
+    const int vi = vehicle_create(&vehicles, &vehicle_defs, &(vehicle_world_t){ vehicle_trace, NULL }, placement, pos, rot, 0);
+    if (vi >= 0) printf("FIREFIGHT vehicle: type %d at (%.1f, %.1f), slot %d\n", type, (double)pos[0], (double)pos[1], vi);
+    return vi;
+}
+static void firefight_vehicles_tick(unsigned events) {
+    if (!FIREFIGHT_VEHICLES || !vehicle_ready || ff_veh.hog_type < 0) return;
+    if (!ff_veh.started) {
+        const int vi = firefight_vehicle_spawn(ff_veh.hog_type, FFVH_PLAYER_WU, 1);
+        if (vi >= 0) { ff_veh.hog_serial = vehicles.v[vi].serial; ff_veh.started = 1; }
+        return;   /* no clear point yet: the next tick tries again */
+    }
+    if (!(events & FF_EV_WAVE_END)) return;
+    const int vi = firefight_vehicle_find(ff_veh.hog_serial);
+    ffvh_state_t st = { 0, 0, 0, 1.0f, 0.0f };
+    if (vi >= 0) {
+        const vehicle_t *v = &vehicles.v[vi];
+        st.exists = 1; st.dead = (v->flags & VEH_F_DEAD) != 0; st.occupied = (uint8_t)vehicle_occupied(v); st.up_k = v->up[2];
+        st.r = shz_sqrtf(v->com[0] * v->com[0] + v->com[1] * v->com[1]);
+    }
+    if (!ffvh_hog_respawn(&st, ff_arena_of(&ff_world)->radius)) return;
+    if (vi >= 0 && !st.occupied) vehicle_destroy(&vehicles, vi);   /* an empty wreck or a flipped one: gone; a dead one with riders keeps them for vehicle_riders_frame */
+    else if (vi >= 0) return;
+    const int ni = firefight_vehicle_spawn(ff_veh.hog_type, FFVH_PLAYER_WU, 1);
+    ff_veh.hog_serial = ni >= 0 ? vehicles.v[ni].serial : 0;
+    if (ni < 0) ff_veh.started = 0;   /* no point now: the next tick tries again */
+}
+
 static void firefight_tick(float dt, int accept, int back) {
     if (!firefight_mode) return;
     for (int i = 0; i < FF_CALL_MAX; i++) if (ff.call[i].text[0]) ff.call[i].age += dt;
@@ -17574,6 +17651,7 @@ static void firefight_tick(float dt, int accept, int back) {
             }
     }
     if (events & FF_EV_WAVE_END) firefight_wave_end(ff.dir.ended_wave, ff.dir.ended_by_timer);
+    firefight_vehicles_tick(events);   /* FFVEH: the Warthog at the run's start and at a wave's end */
     if (events & FF_EV_MAYHEM) {   /* wave 10 of an arena that has one */
         firefight_callouts(FF_C_MAYHEM);
         printf("FIREFIGHT MAYHEM: wave %d, live cap %d, %u units, burst %u\n", ff.dir.wave, FF_MAYHEM_LIVE_CAP, ff.dir.to_spawn, FF_MAYHEM_BURST);
@@ -24294,6 +24372,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         ff_world.arena = &ff_arenas[arena];   /* before level_view: the ring rows and the first props read it */
         ff_world.seed = (uint32_t)timer_ms_gettime64() * 2654435761u + 0x1f123bb5u;
         memset(&ff, 0, sizeof(ff));
+        ff_veh.started = 0; ff_veh.hog_serial = 0; ff_veh.spawns = 0;   /* FFVEH: the run's Warthog is made on its first tick (the table is emptied by the load) */
         memset(&ff_overlay, 0, sizeof(ff_overlay));   /* a fresh run starts with the overlay closed */
         ff_tp_reset();   /* ... and the third person camera, legs and pending throw from rest */
         ff_input_reset();   /* ... and the chat's and the director's held-button edges */
@@ -24334,6 +24413,8 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     vehicle_ai_set_kind_hook(NULL, NULL);   /* the campaign: OpenCE's driver kinds only (the Warthog's AI driver is a passenger, actors.c :1588-1636) */
     ff_invuln_left = 0.0f;   /* a revive's 2 s still running when the run ended: level_view reads it every frame of the next campaign */
     firefight_gravity(1.0f);
+    vehicle_defs_free(); vehicle_player_clear();   /* FFVEH: the host's vehicles go with the run (a campaign start loads its map's own) */
+    ff_veh.hog_type = -1;
     campaign_free(&campaign);
     campaign_valid = checkpoint_valid = 0;
     if (result < 0) printf("FIREFIGHT: %s\n", campaign_error[0] ? campaign_error : "the arena did not load");

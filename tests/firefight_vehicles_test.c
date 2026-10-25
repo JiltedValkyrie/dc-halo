@@ -1,0 +1,79 @@
+/* Host: gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include tests/firefight_vehicles_test.c -lm
+ * FIREFIGHT / OUTPOST vehicles (FFVEH, Halo: DCE DEPARTURE): the spawn point, the BREAK rules and the Ghost wave rule of src/firefight_vehicles.h. */
+#include <stdio.h>
+#include <string.h>
+#include "firefight_vehicles.h"
+
+static int failures, checks;
+#define CHECK(c, ...) do { checks++; if (!(c)) { failures++; printf("FAIL %d: ", __LINE__); printf(__VA_ARGS__); puts(""); } } while (0)
+
+static void world_for(ff_world_t *w, int arena, uint32_t seed) { memset(w, 0, sizeof(*w)); w->arena = &ff_arenas[arena]; w->seed = seed; }
+
+int main(void) {
+    ff_world_t w;
+    const float origin[2] = { 0, 0 };
+    float p[3];
+    /* every seed of both arenas: a Warthog point inside the barrier, off every prop, 6 wu or more from the player */
+    int found = 0, tried = 0;
+    for (int arena = 0; arena < FF_ARENAS; arena++)
+        for (uint32_t seed = 1; seed < 400; seed++) {
+            world_for(&w, arena, seed * 2654435761u);
+            tried++;
+            if (!ffvh_spawn_point(&w, 1, origin, FFVH_PLAYER_WU, NULL, 0, 1, p)) continue;
+            found++;
+            const float r = shz_sqrtf(p[0] * p[0] + p[1] * p[1]);
+            CHECK(r < ff_arenas[arena].radius - 2.0f, "inside the barrier (r %f of %f)", r, ff_arenas[arena].radius);
+            CHECK(r >= FFVH_PLAYER_WU * 0.5f, "away from the player at the centre (%f)", r);
+            CHECK(ffvh_spot_clear(&w, p[0], p[1], FFVH_CLEAR_WU), "clear of the props");
+            /* the same grid the live set streams: no live prop near it wherever the player stands */
+            ff_props_build(&w, p[0], p[1]);
+            for (unsigned i = 0; i < w.count; i++) {
+                const float d = shz_sqrtf(shz_vec2_distance_sqr(shz_vec2_init(w.prop[i].x, w.prop[i].y), shz_vec2_init(p[0], p[1])));
+                CHECK(d >= FFVH_CLEAR_WU, "a live prop %f wu from the spawn", d);
+            }
+            const float fx = shz_cosf(p[2]), fy = shz_sinf(p[2]);
+            CHECK(fx * -p[0] + fy * -p[1] > 0.9f * r, "it faces the centre");
+        }
+    CHECK(found * 100 >= tried * 99, "a point is found for at least 99%% of the seeds (%d of %d)", found, tried);
+    printf("  spawn points: %d of %d seeds\n", found, tried);
+    /* the same seed and salt: the same point; nearest picks the one nearest the player */
+    world_for(&w, FF_ARENA_PURGATORY, 12345u);
+    float a[3], b[3];
+    const float player[2] = { 6.0f, 0.0f };
+    int ok = ffvh_spawn_point(&w, 3, player, FFVH_PLAYER_WU, NULL, 0, 1, a) && ffvh_spawn_point(&w, 3, player, FFVH_PLAYER_WU, NULL, 0, 1, b);
+    CHECK(ok && a[0] == b[0] && a[1] == b[1], "deterministic");
+    /* another live vehicle keeps the next 6 wu away */
+    const float others[1][2] = { { a[0], a[1] } };
+    if (ffvh_spawn_point(&w, 3, player, FFVH_GHOST_PLAYER_WU, others, 1, 0, b)) {
+        const float d = shz_sqrtf(shz_vec2_distance_sqr(shz_vec2_init(a[0], a[1]), shz_vec2_init(b[0], b[1])));
+        CHECK(d >= FFVH_OTHER_WU, "a Ghost spawns away from the Warthog (%f)", d);
+        const float dp = shz_sqrtf(shz_vec2_distance_sqr(shz_vec2_init(player[0], player[1]), shz_vec2_init(b[0], b[1])));
+        CHECK(dp >= FFVH_GHOST_PLAYER_WU * 0.5f, "and away from the player (%f)", dp);
+    }
+    /* the BREAK rules */
+    const float R = ff_arenas[FF_ARENA_PURGATORY].radius;
+    ffvh_state_t s = { 1, 0, 0, 1.0f, 5.0f };
+    CHECK(!ffvh_hog_respawn(&s, R), "an empty upright Warthog stays");
+    s.exists = 0; CHECK(ffvh_hog_respawn(&s, R), "gone: back");
+    s.exists = 1; s.dead = 1; CHECK(ffvh_hog_respawn(&s, R), "destroyed: back");
+    s.dead = 0; s.up_k = 0.2f; CHECK(ffvh_hog_respawn(&s, R), "abandoned upside down: back");
+    s.occupied = 1; CHECK(!ffvh_hog_respawn(&s, R), "occupied: never taken away");
+    s.occupied = 0; s.up_k = 1.0f; s.r = R; CHECK(ffvh_hog_respawn(&s, R), "abandoned outside the barrier: back");
+    ffvh_state_t g = { 1, 0, 0, 1.0f, 5.0f };
+    CHECK(!ffvh_ghost_despawn(&g, 0), "this wave's Ghost stays");
+    CHECK(ffvh_ghost_despawn(&g, 1), "an empty prize a wave old goes");
+    g.occupied = 1; CHECK(!ffvh_ghost_despawn(&g, 3), "a ridden prize stays");
+    /* the Ghost wave */
+    unsigned extra = 9;
+    CHECK(ffvh_ghost_wave(FF_SIDE_COVENANT, 4, 0, 1, 1, 1, &extra) == 1 && extra == 0, "wave 4, COVENANT, host has it: a Ghost");
+    CHECK(ffvh_ghost_wave(FF_SIDE_COVENANT, 8, 0, 1, 1, 2, &extra) == 1, "wave 8 with the Warthog and wave 4's prize: still under the cap");
+    CHECK(ffvh_ghost_wave(FF_SIDE_COVENANT, 8, 0, 1, 1, 3, &extra) == 0 && extra == FFVH_GHOST_INFANTRY, "the cap full: infantry");
+    CHECK(ffvh_ghost_wave(FF_SIDE_COVENANT, 4, 0, 0, 1, 1, &extra) == 0 && extra == FFVH_GHOST_INFANTRY, "d40 / ffmaw (no Ghost): +3 infantry");
+    CHECK(ffvh_ghost_wave(FF_SIDE_COVENANT, 4, 0, 1, 0, 1, &extra) == 0 && extra == FFVH_GHOST_INFANTRY, "no elite or jackal for the seat: infantry");
+    CHECK(ffvh_ghost_wave(FF_SIDE_FLOOD, 4, 0, 1, 1, 1, &extra) == 0 && extra == 0, "FLOOD: nothing, nothing extra");
+    CHECK(ffvh_ghost_wave(FF_SIDE_COVENANT, 5, 0, 1, 1, 1, &extra) == 0 && extra == 0, "wave 5: nothing");
+    CHECK(ffvh_ghost_wave(FF_SIDE_COVENANT, 10, 1, 1, 1, 1, &extra) == 0 && extra == 0, "wave 10 MAYHEM: nothing new");
+    printf("firefight_vehicles_test: %d checks, %d failures\n", checks, failures);
+    if (!failures) printf("firefight_vehicles_test: ok\n");
+    return failures ? 1 : 0;
+}

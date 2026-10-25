@@ -48,7 +48,7 @@ class Staging(unittest.TestCase):
 
 
     def test_disc1_gets_the_firefight_maw(self):
-        """FIREFIGHT's Flood host on disc 1 (Halo: DCE DEPARTURE): ffmaw holds only what a run opens (build_map.FIREFIGHT_HOST_FILES and the sfx); no BSP, campaign, vehicle or
+        """FIREFIGHT's Flood host on disc 1 (Halo: DCE DEPARTURE): ffmaw holds only what a run opens (build_map.FIREFIGHT_HOST_FILES and the sfx; FFVEH: vehicles.bin and the hulls for the Warthog); no BSP, campaign, vehicle path or
         dialogue file; disc 2 keeps the full d40 and has no ffmaw; a source with no d40 models.pak makes none."""
         sys.path.insert(0, str(ROOT / "tools"))
         import build_map
@@ -59,7 +59,7 @@ class Staging(unittest.TestCase):
             src = Path(tmp) / "disc"
             names = ["music.dat"] + [f"{m}/map.bin" for m in build_map.MAPS]
             runtime = [f for f in build_map.FIREFIGHT_HOST_FILES if f not in ("map.bin", "tags.pak")]
-            left_out = ["bsp/d40a.dcb", "bsp/d40a.pl", "campaign/d40.dccp", "campaign/ai.bin", "campaign/cinematics.bin", "vehicles.bin", "vehcoll.pak", "vehpaths.bin",
+            left_out = ["bsp/d40a.dcb", "bsp/d40a.pl", "campaign/d40.dccp", "campaign/ai.bin", "campaign/cinematics.bin", "vehpaths.bin",
                         "audio/dialog.bin", "audio/cutscene.bin"]
             for name in names + [f"d40/{f}" for f in runtime + left_out] + ["d40/sfx/sfx_index.bin", "d40/sfx/sfx_common.bin"]:
                 (src / name).parent.mkdir(parents=True, exist_ok=True)
