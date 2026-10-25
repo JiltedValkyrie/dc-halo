@@ -83,6 +83,8 @@ static inline void ffa_frame(gameplay_t *g, ffa_t *a, float dt, float clock, int
         ffa_bot_t *b = &a->bot[i];
         if (b->state != FFA_ALIVE || b->actor < 0) continue;
         gameplay_actor_t *act = &g->actors[b->actor];
+        if (act->ai_flags & GP_AI_SEATED) continue;   /* HOGDRV: a bot in a vehicle seat is the seat's (level.c holds it at the marker, b->pos follows it above); its seat plan is
+                                                       * src/firefight_hog.h (ffh_assign: a reviver gets out first), so no foot plan fights the seat */
         ffa_bot_view_t view;
         memcpy(view.pos, b->pos, sizeof(view.pos));
         view.health_fraction = (b->health + b->shield) / 200.0f;

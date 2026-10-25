@@ -1044,8 +1044,8 @@ map is re-exported.
 Departures (Dreamcast): no vehicle pathfinding (a straight line to the destination; a firing position counts as reachable when one ray from the centre of
 mass to 0.6 wu above it is clear), no begin-moving wall test (no pathfinding surface), the driver memory is not checkpointed (the `vehicles_t` cap),
 at most 6 candidates are ray tested per choice. Hypotheses: the actr begin moving angle (30 degrees, as gameplay.c), a driver that knows a target faces it.
-A later opt-in mode (a Firefight bot at a Warthog's wheel) plugs in through `vehicle_ai_set_kind_hook` with a kind from `VAI_DRIVER_DEPARTURE_FIRST`
-up; none exists, the campaign installs no hook.
+A later opt-in mode plugs in through `vehicle_ai_set_kind_hook` with a kind from `VAI_DRIVER_DEPARTURE_FIRST` up; the campaign installs no hook.
+FIREFIGHT / OUTPOST installs one: "Bot drivers" below.
 Not here: `vehicle_load_magic` still refuses driver seats outside a fighter (`vehicle_ride_load`), so a script-loaded Ghost driver needs that rule
 widened in G5; ground command lists (`ai_command_list` atoms are compiled for Banshee pilots only); hovering ground's jump.
 
@@ -1053,6 +1053,56 @@ Tests: `tests/test_vehicle_ai.py` (`tests/vehicle_ai_test.c`: kinds, hand comput
 to (25, 12) and stops 0.27 wu from it, a 5 wu sidestep without turning, the kind hook), `tests/test_export_vehicles.py` (v3 sizes).
 Cost: host 0.05 us a driver tick (x25 for the SH4: about 0.001 ms) plus a firing position choice every 3 s (at most 12 rays); a driven Ghost 0.3 us a
 solver tick against the Warthog's 0.8 us, 10 traces against 30.
+
+## Bot drivers (HOGDRV, Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only; 2026-10-25, coded, host tested, SH4 compiled, not booted)
+
+In FIREFIGHT a bot at a Warthog's wheel drives it, and the player rides on the gun or in the passenger seat. OpenCE has no such driver (the Warthog's AI
+driver is `unknown`, a passenger: `ai/actors.c` :1588-1636) and the campaign keeps that: `level_firefight` installs `vehicle_ai_dce_kind_hook` right after
+`firefight_mode = 1` and puts NULL back right after `firefight_mode = 0`; nothing else calls `vehicle_ai_set_kind_hook` (pinned by
+`tests/test_vehicle_ai.py`). The hook turns `unknown` into `VAI_DRIVER_DCE_DIRECTIONAL_GROUND` for a human jeep, or a simulated human tank whose OpenCE kind
+is unknown; the Ghost, the Wraith and a Scorpion OpenCE already drives keep their kinds.
+
+The driver (`src/vehicle_ai.c vehicle_ai_move_directional`) is Halo 2's jeep / tank driver, recovered from the retail `default.xbe` (Halo 2 USA/Europe) with the
+halo2-decompiled tooling; that decomp has unmatched, unnamed drafts of these functions (`src/unknown_298c30.cpp`, `unknown_1f5560.cpp`, `unknown_1f38c0.cpp`).
+H2 retail VAs: 0x001E3920 file (mover kind 5), 0x001F38C0 (the movement update, the stuck counter), 0x0029A190 (the driver), 0x00298D90 (candidate maneuvers),
+0x00298C30 (their score), 0x00299460 (the arc trace), 0x001F9E70 (the throttle scale), 0x001F9760 (the waypoint test), 0x001BCAB0 / 0x001BCC50 (vehicle_fight).
+
+- Two turning circles (radius R) beside the vehicle; per circle the two tangent points to the goal, each driven forward (arc th) or in reverse (th - 2 pi);
+  a goal inside the circle gives the quarter turns. Score 10, divided for reversing while rolling forward, for reversing near the circle, x 0.8 when the end
+  points away from the goal, / (0.2 |arc| + 1); the held maneuver x 1.25. The maneuver is kept while the heading is far from its end heading.
+- Steering: the remaining arc x the oversteer scale, clamped; the desired facing is the forward rotated by it (vehicle.c steers by the facing as for the player).
+- Throttle: -1 on a reverse arc; else min(facing scale, approach scale inside the deceleration distance) x the velocity alignment; then the speed loop
+  t += (t - v / Vmax) x 4.02, which brakes when too fast; a rise limit. The fraction is scaled to the solver's target speed (max_fwd / max_rev).
+- Arrival within max(ai destination radius, 0.2) (the Warthog's 1.75 wu); stuck after 2 s within 0.03 wu.
+- Goals: P4's firing positions within 80 wu or a go to; with a rider who can shoot (the gunner, or a P2 passenger) the driver keeps moving (no slow down)
+  and takes the next position when two arrival radii are left (H2 vehicle_fight); engaged with no position (the FIREFIGHT arena has none) it circles the
+  target at 12 to 25 wu, 0.6 rad ahead, and alone it holds at that range.
+
+Dreamcast adaptations: one world ray (along the first 45 degrees of the arc, or 8 wu of a straight leg) instead of H2's arc trace through pathfinding sectors,
+at most one ray a tick; a reverse-and-turn recovery when stuck (H2's driver has none of its own); a reverse arc is also divided by (1 + d / 4R) so a far goal
+behind is reached by turning round. Hypotheses: the character tag numbers H2 reads (turning radius 5 wu, steering limit 0.35 rad, oversteer 1, goal and
+facing throttle minimums, rise 0.05 a tick: `VAI_DIR_*` in `vehicle_ai.h`).
+
+Seats (`src/firefight_hog.h ffh_assign`, the bots' drive trait and 83's orders): bots board while the player rides or when DRIVE / PICK_UP sends one to the
+wheel; the wheel goes to an ordered bot, then LOVES, then IF_NOBODY (REFUSES never unordered); the gun to an ordered bot, then REFUSES, IF_NOBODY, LOVES;
+the passenger seat to the nearest left; within 25 wu. A seated bot stays; it gets out on GET_OUT, as the chosen reviver, when the vehicle is dead or upside
+down, when the player takes its seat (9c P1 eviction), or when the player has left without a DRIVE / PICK_UP order. STOP holds the bot driver.
+`firefight_allies_drive.h ffa_frame` skips a seated bot's foot plan.
+
+Sound and effects: `vehsound_sample` reads only the type and `vehicle_t` of every created vehicle, and the solver's slip and suspension events are every
+vehicle's, so a bot driven Warthog sounds and shows like a player driven one (`tests/vehicle_ai_test.c`: a bot's control replayed as the player's gives the
+same state every tick). The PARTICLES 1 gate `ridden` is the player aboard in any seat.
+
+Not wired yet: FIREFIGHT has no vehicles (`level_firefight` loads no `vehicles.bin`; the arena is `ff_world`). When the MOTOR POOL brings them:
+`vehicle_defs_load` and a `vehicle_world_t` for the arena, `ffh_assign` from `firefight_allies_frame` (BOARD -> `vehicle_board_impromptu`, EXIT ->
+`vehicle_exit_actor`, driver_hold -> `vehicle_ai_go_to`), a bot driver's goal (`vehicle_ai_go_to` the player's side while not engaged), `ff_allies.bot[i].pos`
+from the seat and the seat freed before `ffa_bot_died`, and the sound blocks: `sfx_enter_area("ff")` matches no area, so `vehl<n>`, `vehfoot`, `vehdirt` need
+explicit preloads (`footstep.c` / `vehsound.c` gate on `sfx_block_in_area`). The arena floor reads stone (`firefight_extra_trace`, `WPN_MAT_STONE`), so the
+dirt skid and dust rows would not fire on it.
+
+Tests: `tests/test_vehicle_ai.py` (`vehicle_ai_test.c`: the campaign hook NULL, the kinds with the hook, the driver's math, stuck recovery, the engaged goal,
+a five goal slalom on the real Warthog solver that ends 0.41 wu from the last goal and stops, circling a target with a gunner, P1 eviction of a bot driver, the
+bot / player replay), `tests/test_firefight_hog.py` (`firefight_hog_test.c`, 20 checks).
 
 ## AI boarding vehicles on their own (9c P3, 2026-10-24, coded, host tested, SH4 compiled, not booted)
 

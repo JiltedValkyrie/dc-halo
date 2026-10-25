@@ -1,5 +1,7 @@
 /* Host test for the AI ground driver (VEHICLES P4, src/vehicle_ai.c): the driver kinds, actor_move_calculate_movement against hand computed OpenCE
- * numbers, the Warthog's driver that never drives, and a Ghost (the alien scout solver of G1) driven by its AI driver to a point.
+ * numbers, the Warthog's driver that never drives, and a Ghost (the alien scout solver of G1) driven by its AI driver to a point. HOGDRV (Halo: DCE DEPARTURE, FIREFIGHT /
+ * OUTPOST only): the campaign leaves the kind hook NULL, the directional ground driver's math, its stuck recovery, the engaged goal, a Warthog slalom on the real
+ * solver, circling with a gunner, the P1 eviction of a bot driver, and a bot's control replayed as the player's giving the same state (the same sound and effects).
  *   vehicle_ai_test <vehicles.bin, v3, with a Warthog and a Ghost row (tests/test_vehicle_ai.py packs one from assets_build/b30)>
  * vehicle.c and vehicle_ai.c are included, not linked; the world is the synthetic floor of tests/vehicle_ghost_test.c. */
 #include <math.h>
@@ -203,7 +205,7 @@ static void test_ghost_drives_to_a_point(void) {
     printf("  sidestep to (0, 5): y %.2f, largest yaw %.3f rad\n", vs.v[vi].com[1], max_yaw);
 }
 
-static int hook(void *user, const vehicle_t *v, int kind) { (void)user; (void)v; (void)kind; return VAI_DRIVER_DEPARTURE_FIRST; }
+static int hook(void *user, const vehicle_t *v, int kind) { (void)user; (void)v; (void)kind; return VAI_DRIVER_DEPARTURE_FIRST + 1; }   /* past the one implemented */
 static void test_kind_hook(void) {
     vehicles_init(&vs); vehicle_ai_reset(); memset(ctl, 0, sizeof(ctl));
     int vi = spawn(ghost_placement, 0.0f, 0.0f);
@@ -216,6 +218,233 @@ static void test_kind_hook(void) {
     CHECK(ctl[vi].throttle_i == 0.0f && ctl[vi].facing[0] == 0.0f, "a hook's departure kind with no driver behind it leaves the control alone");
     vehicle_ai_set_kind_hook(NULL, NULL);
     CHECK(defs.drivers != NULL && NEAR(defs.drivers[ghost_type].sideslip, 6.0f, 1e-6f), "the v3 driver row of the Ghost: sideslip 6 wu");
+}
+
+/* ---- Halo: DCE DEPARTURE, the directional ground driver (FIREFIGHT / OUTPOST only) ---- */
+static void test_campaign_hook_null(void) {
+    CHECK(vehicle_ai_kind_hook() == NULL, "the campaign path installs no kind hook (NULL at start)");
+    vehicles_init(&vs); vehicle_ai_reset();
+    int vi = spawn(hog_placement, 0.0f, 0.0f);
+    seat_actor(vi, 4);
+    CHECK(vehicle_ai_kind_of(&defs, &vs.v[vi]) == VAI_DRIVER_UNKNOWN, "no hook: the Warthog's driver is OpenCE's unknown (actors.c :1588-1636)");
+    vehicle_ai_set_kind_hook(vehicle_ai_dce_kind_hook, &defs);
+    CHECK(vehicle_ai_kind_of(&defs, &vs.v[vi]) == VAI_DRIVER_DCE_DIRECTIONAL_GROUND, "FIREFIGHT's hook: the Warthog's bot driver drives (the departure kind)");
+    int gi = spawn(ghost_placement, 0.0f, 20.0f);
+    CHECK(vehicle_ai_kind_of(&defs, &vs.v[gi]) == VAI_DRIVER_NONDIRECTIONAL_GROUND, "FIREFIGHT's hook keeps the Ghost's OpenCE kind");
+    vehicle_ai_set_kind_hook(NULL, NULL);
+    CHECK(vehicle_ai_kind_hook() == NULL && vehicle_ai_kind_of(&defs, &vs.v[vi]) == VAI_DRIVER_UNKNOWN, "the hook removed: unknown again");
+}
+
+static vehicle_ai_tag_t hog_tag(void) {
+    vehicle_ai_tag_t t;
+    vehicle_ai_tag_of(&defs, (unsigned)hog_type, &t);
+    return t;
+}
+static vehicle_ai_in_t hog_at(float x, float y, float fx, float fy, float gx, float gy) {
+    vehicle_ai_in_t in;
+    memset(&in, 0, sizeof(in));
+    in.position[0] = x; in.position[1] = y; in.position[2] = 1.0f;
+    in.facing[0] = fx; in.facing[1] = fy; in.up[2] = 1.0f; in.up_k = 1.0f;
+    in.has_destination = 1; in.destination[0] = gx; in.destination[1] = gy;
+    return in;
+}
+
+static void test_dir_math(void) {
+    const vehicle_ai_tag_t tag = hog_tag();
+    const float max_rev = defs.types[hog_type].max_rev;
+    vehicle_ai_dir_state_t st;
+    vehicle_ai_out_t o;
+    int traces = 0;
+    memset(&st, 0, sizeof(st)); st.cand = st.traced = -1;
+    vehicle_ai_in_t in = hog_at(0, 0, 1, 0, 40, 0);
+    vehicle_ai_move_directional(&tag, max_rev, &in, &st, NULL, &o, &traces);
+    CHECK(o.moving && o.throttle[0] > 0.0f && NEAR(o.facing[0], 1.0f, 1e-3f), "40 wu ahead: forward, no steering (%f, facing %f %f)", o.throttle[0], o.facing[0], o.facing[1]);
+    CHECK(o.throttle[0] <= VAI_DIR_RISE * tag.max_fwd + 1e-6f, "from rest the throttle rises at most VAI_DIR_RISE a tick (%f)", o.throttle[0]);
+    memset(&st, 0, sizeof(st)); st.cand = st.traced = -1;
+    in = hog_at(0, 0, 1, 0, 0, 30);   /* 90 degrees left, far: a left arc, the steering clamped to the maximum */
+    vehicle_ai_move_directional(&tag, max_rev, &in, &st, NULL, &o, &traces);
+    CHECK(st.left && st.arc > 0.0f && NEAR(atan2f(o.facing[1], o.facing[0]), VAI_DIR_MAX_STEER, 0.01f), "goal to the left: a forward left arc at the steering limit (arc %f, steer %f)",
+          st.arc, atan2f(o.facing[1], o.facing[0]));
+    memset(&st, 0, sizeof(st)); st.cand = st.traced = -1;
+    in = hog_at(0, 0, 1, 0, 0, -30);
+    vehicle_ai_move_directional(&tag, max_rev, &in, &st, NULL, &o, &traces);
+    CHECK(!st.left && NEAR(atan2f(o.facing[1], o.facing[0]), -VAI_DIR_MAX_STEER, 0.01f), "goal to the right: the right circle, steering right");
+    /* reverse when the goal is behind and close; turn round when it is far */
+    memset(&st, 0, sizeof(st)); st.cand = st.traced = -1;
+    in = hog_at(0, 0, 1, 0, -7, 0);
+    vehicle_ai_move_directional(&tag, max_rev, &in, &st, NULL, &o, &traces);
+    CHECK(st.arc < 0.0f && o.throttle[0] < 0.0f, "7 wu behind: a reverse arc, throttle back (arc %f, throttle %f)", st.arc, o.throttle[0]);
+    memset(&st, 0, sizeof(st)); st.cand = st.traced = -1;
+    in = hog_at(0, 0, 1, 0, -60, 0);
+    vehicle_ai_move_directional(&tag, max_rev, &in, &st, NULL, &o, &traces);
+    CHECK(st.arc > 0.0f && o.throttle[0] >= 0.0f, "60 wu behind: turn round forward (arc %f, throttle %f)", st.arc, o.throttle[0]);
+    /* arrival */
+    in = hog_at(0, 0, 1, 0, 1.0f, 0);
+    vehicle_ai_move_directional(&tag, max_rev, &in, &st, NULL, &o, &traces);
+    CHECK(o.complete && !o.moving && o.throttle[0] == 0.0f, "1 wu from the goal: inside the 1.75 wu destination radius, complete");
+    /* the speed loop brakes: near the goal at top speed the throttle is below zero */
+    memset(&st, 0, sizeof(st)); st.cand = st.traced = -1;
+    in = hog_at(0, 0, 1, 0, 4.0f, 0); in.forward_speed = tag.max_fwd; in.velocity[0] = tag.max_fwd;
+    st.last_throttle = 1.0f;
+    vehicle_ai_move_directional(&tag, max_rev, &in, &st, NULL, &o, &traces);
+    CHECK(o.throttle[0] < 0.0f, "4 wu from the goal at top speed: the speed loop brakes (%f)", o.throttle[0]);
+    in.keep_moving = 1;
+    memset(&st, 0, sizeof(st)); st.cand = st.traced = -1; st.last_throttle = 1.0f;
+    vehicle_ai_move_directional(&tag, max_rev, &in, &st, NULL, &o, &traces);
+    CHECK(o.throttle[0] > 0.0f, "keep moving (a gunner aboard, H2 vehicle_fight): no slow down at the goal (%f)", o.throttle[0]);
+    CHECK(traces == 0, "no world: no ray (%d)", traces);
+}
+
+static void test_dir_stuck_recovery(void) {
+    const vehicle_ai_tag_t tag = hog_tag();
+    const float max_rev = defs.types[hog_type].max_rev;
+    vehicle_ai_dir_state_t st;
+    vehicle_ai_out_t o;
+    int traces = 0, recover_at = -1, back = 0, after = 0;
+    memset(&st, 0, sizeof(st)); st.cand = st.traced = -1;
+    for (int i = 0; i < 200; i++) {   /* the hog pushes against something: it does not move, its throttle stays up */
+        vehicle_ai_in_t in = hog_at(0, 0, 1, 0, 40, 10);
+        vehicle_ai_move_directional(&tag, max_rev, &in, &st, NULL, &o, &traces);
+        if (recover_at < 0 && st.recover_ticks) recover_at = i;
+        if (recover_at >= 0 && i > recover_at && i <= recover_at + VAI_DIR_RECOVER_TICKS) back += o.throttle[0] < 0.0f;
+        if (recover_at >= 0 && i == recover_at + VAI_DIR_RECOVER_TICKS + 3) after = o.throttle[0] > 0.0f;
+    }
+    CHECK(recover_at >= VAI_DIR_STUCK_TICKS && recover_at < VAI_DIR_STUCK_TICKS + 30, "stuck after 2 s of no movement (tick %d)", recover_at);
+    CHECK(back == VAI_DIR_RECOVER_TICKS, "it reverses for the recovery (%d ticks of %d)", back, VAI_DIR_RECOVER_TICKS);
+    CHECK(after, "then it drives forward again (a replan)");
+    vehicle_ai_in_t in = hog_at(0, 0, 1, 0, 40, 10);
+    st.recover_ticks = 10; st.recover_dir = -1;
+    vehicle_ai_move_directional(&tag, max_rev, &in, &st, NULL, &o, &traces);
+    CHECK(o.throttle[0] < 0.0f && atan2f(o.facing[1], o.facing[0]) < 0.0f, "reversing with the goal to the left: the facing goes right (the wheels left, vehicle.c inverts in reverse), the nose swings to the goal");
+}
+
+static void test_dir_engage_goal(void) {
+    const float tgt[3] = { 0, 0, 0 }, com[3] = { 20, 0, 1 }, fwd[3] = { 0, 1, 0 };
+    float g[3];
+    int keep = 0;
+    CHECK(vehicle_ai_dir_engage_goal(com, fwd, tgt, 1, g, &keep) == 1 && keep, "a gunner aboard: circle the target");
+    const float r = sqrtf(g[0] * g[0] + g[1] * g[1]);
+    CHECK(NEAR(r, 20.0f, 0.01f) && g[1] > 0.0f, "on the 20 wu ring, ahead in the sense it drives (%f %f)", g[0], g[1]);
+    CHECK(vehicle_ai_dir_engage_goal(com, fwd, tgt, 0, g, &keep) == 0 && !keep, "alone at 20 wu: hold at range");
+    const float far[3] = { 40, 0, 1 }, near[3] = { 5, 0, 1 };
+    CHECK(vehicle_ai_dir_engage_goal(far, fwd, tgt, 0, g, &keep) == 1 && NEAR(g[0], VAI_DIR_ORBIT_MAX, 0.01f), "alone at 40 wu: close to 25 wu (%f)", g[0]);
+    CHECK(vehicle_ai_dir_engage_goal(near, fwd, tgt, 0, g, &keep) == 1 && NEAR(g[0], VAI_DIR_ORBIT_MIN, 0.01f), "alone at 5 wu: back off to 12 wu (%f)", g[0]);
+}
+
+/* the hog drives a slalom of goals on the real Warthog solver and stops at the radius of the last */
+static void test_hog_slalom(void) {
+    vehicles_init(&vs); vehicle_ai_reset(); memset(ctl, 0, sizeof(ctl));
+    vehicle_ai_set_kind_hook(vehicle_ai_dce_kind_hook, &defs);
+    int vi = spawn(hog_placement, 0.0f, 0.0f);
+    CHECK(seat_actor(vi, 4), "a bot in the Warthog's driver seat");
+    const float goals[5][3] = { { 30, 8, 0 }, { 55, -8, 0 }, { 80, 8, 0 }, { 80, 40, 0 }, { 50, 40, 0 } };
+    int worst_ai = 0, total_ticks = 0, ok = 1;
+    for (int k = 0; k < 5; k++) {
+        vehicle_ai_go_to(&vs, vi, goals[k]);
+        int reached = -1;
+        for (int i = 0; i < 1200 && reached < 0; i++) {
+            memset(ctl, 0, sizeof(ctl));
+            const int n = vehicle_ai_frame(&vs, &defs, NULL, &world, ctl);
+            if (n > worst_ai) worst_ai = n;
+            vehicles_update(&vs, &defs, &world, ctl, NULL);
+            total_ticks++;
+            if (vehicle_ai_driver(vi)->arrived) reached = i;
+        }
+        const float dx = vs.v[vi].com[0] - goals[k][0], dy = vs.v[vi].com[1] - goals[k][1];
+        printf("  slalom goal %d (%.0f, %.0f): reached at tick %d, %.2f wu off, speed %.3f\n", k, goals[k][0], goals[k][1], reached, sqrtf(dx * dx + dy * dy),
+               sqrtf(vs.v[vi].vel[0] * vs.v[vi].vel[0] + vs.v[vi].vel[1] * vs.v[vi].vel[1]));
+        if (reached < 0) ok = 0;
+        CHECK(reached >= 0, "slalom goal %d reached", k);
+    }
+    for (int i = 0; i < 240; i++) { memset(ctl, 0, sizeof(ctl)); vehicle_ai_frame(&vs, &defs, NULL, &world, ctl); vehicles_update(&vs, &defs, &world, ctl, NULL); }
+    const vehicle_t *v = &vs.v[vi];
+    const float dx = v->com[0] - goals[4][0], dy = v->com[1] - goals[4][1], d = sqrtf(dx * dx + dy * dy), speed = sqrtf(v->vel[0] * v->vel[0] + v->vel[1] * v->vel[1]);
+    CHECK(ok && d < defs.types[hog_type].ai_destination_radius + 1.5f, "it stops near the last goal's radius: %.2f wu (radius %.2f)", d, defs.types[hog_type].ai_destination_radius);
+    CHECK(speed < 0.01f, "and stays (speed %.4f)", speed);
+    CHECK(v->up[2] > 0.9f, "upright (up.k %.3f)", v->up[2]);
+    CHECK(worst_ai <= 1, "the driver casts at most one ray a tick (%d)", worst_ai);
+    printf("  slalom: %d ticks for 5 goals, the end %.2f wu from the last, speed %.4f\n", total_ticks, d, speed);
+    vehicle_ai_set_kind_hook(NULL, NULL);
+}
+
+/* a gunner aboard and a target, no firing positions (the FIREFIGHT arena): the driver keeps circling */
+static int ops_target(void *user, int slot, float pos[3]) { (void)user; (void)slot; pos[0] = 60.0f; pos[1] = 0.0f; pos[2] = 1.0f; return 1; }
+static void test_hog_circles_with_gunner(void) {
+    vehicles_init(&vs); vehicle_ai_reset(); memset(ctl, 0, sizeof(ctl));
+    vehicle_ai_set_kind_hook(vehicle_ai_dce_kind_hook, &defs);
+    int vi = spawn(hog_placement, 0.0f, 0.0f);
+    seat_actor(vi, 4);
+    int gunner_seat = -1;
+    const dcvh_type_t *t = &defs.types[hog_type];
+    for (int s = 0; s < t->seat_count; s++) if (defs.seats[t->first_seat + s].flags & DCVH_SEAT_GUNNER) gunner_seat = s;
+    CHECK(gunner_seat >= 0 && vehicle_enter_actor(&vs, &defs, vi, gunner_seat, 6), "a bot in the gunner seat");
+    vehicle_fighter_ops_t ops = { NULL, ops_target, NULL, NULL, NULL };
+    float min_r = 1e9f, max_r = 0.0f, path = 0.0f;
+    for (int i = 0; i < 1500; i++) {
+        memset(ctl, 0, sizeof(ctl));
+        vehicle_ai_frame(&vs, &defs, &ops, &world, ctl);
+        const float x0 = vs.v[vi].com[0], y0 = vs.v[vi].com[1];
+        vehicles_update(&vs, &defs, &world, ctl, NULL);
+        path += sqrtf((vs.v[vi].com[0] - x0) * (vs.v[vi].com[0] - x0) + (vs.v[vi].com[1] - y0) * (vs.v[vi].com[1] - y0));
+        if (i > 600) {
+            const float r = sqrtf((vs.v[vi].com[0] - 60.0f) * (vs.v[vi].com[0] - 60.0f) + vs.v[vi].com[1] * vs.v[vi].com[1]);
+            if (r < min_r) min_r = r;
+            if (r > max_r) max_r = r;
+        }
+    }
+    CHECK(min_r > VAI_DIR_ORBIT_MIN - 6.0f && max_r < VAI_DIR_ORBIT_MAX + 25.0f, "it circles the target at range (%.1f .. %.1f wu)", min_r, max_r);
+    CHECK(path > 100.0f, "and keeps moving (%.0f wu in 50 s)", path);
+    printf("  circling with a gunner: %.1f .. %.1f wu from the target, %.0f wu driven\n", min_r, max_r, path);
+    /* the player evicts the bot driver to drive (9c P1): the eviction stimulus reaches the bot's seat */
+    const int ds = vehicle_driver_seat(&defs, hog_type);
+    CHECK(vehicle_evict_request(&vs, vi, ds) && (vs.v[vi].evict & (1u << ds)), "P1: the player can evict the bot driver of the departure kind");
+    vehicle_ai_set_kind_hook(NULL, NULL);
+}
+
+/* the same control from a bot or from the player gives the same vehicle state, so the same sound (vehsound_sample reads only the type and vehicle_t: speed,
+ * seat power, velocity, forward, flags, airborne ticks) and the same tyre slip / suspension events (matfx, footstep_vehicle, vehsound_play_shot) */
+#define REPLAY_TICKS 600
+static vehicle_control_t replay[REPLAY_TICKS];
+static void test_bot_and_player_same_state(void) {
+    vehicles_init(&vs); vehicle_ai_reset(); memset(ctl, 0, sizeof(ctl));
+    vehicle_ai_set_kind_hook(vehicle_ai_dce_kind_hook, &defs);
+    vehicle_slip_event_t se; vehicle_sound_event_t so;
+    while (vehicle_pop_slip_event(&se)) {}
+    while (vehicle_pop_sound_event(&so)) {}
+    int vi = spawn(hog_placement, 0.0f, 0.0f);
+    seat_actor(vi, 4);
+    const float goal[3] = { 25.0f, 20.0f, 0.0f };
+    vehicle_ai_go_to(&vs, vi, goal);
+    static vehicle_t bot_state[REPLAY_TICKS];
+    int bot_slips = 0, bot_sounds = 0;
+    for (int i = 0; i < REPLAY_TICKS; i++) {
+        memset(ctl, 0, sizeof(ctl));
+        vehicle_ai_frame(&vs, &defs, NULL, &world, ctl);
+        replay[i] = ctl[vi];
+        vehicles_update(&vs, &defs, &world, ctl, NULL);
+        bot_state[i] = vs.v[vi];
+        while (vehicle_pop_slip_event(&se)) bot_slips++;
+        while (vehicle_pop_sound_event(&so)) bot_sounds++;
+    }
+    vehicle_ai_set_kind_hook(NULL, NULL);
+    vehicles_init(&vs); vehicle_ai_reset();
+    vi = spawn(hog_placement, 0.0f, 0.0f);
+    const int ds = vehicle_driver_seat(&defs, hog_type);
+    vs.v[vi].rider[ds] = 1; vs.v[vi].driver = 0; vehicle_wake(&vs, vi);   /* the player at the wheel (vehicle_enter's end state) */
+    int same = 1, player_slips = 0, player_sounds = 0, first_diff = -1;
+    for (int i = 0; i < REPLAY_TICKS; i++) {
+        memset(ctl, 0, sizeof(ctl));
+        ctl[vi] = replay[i];
+        vehicles_update(&vs, &defs, &world, ctl, NULL);
+        const vehicle_t *a = &bot_state[i], *b = &vs.v[vi];
+        if (memcmp(a->com, b->com, 12) || memcmp(a->vel, b->vel, 12) || memcmp(a->forward, b->forward, 12) || a->speed != b->speed || a->slide != b->slide ||
+            a->seat_power[0] != b->seat_power[0] || a->flags != b->flags || a->airborne_ticks != b->airborne_ticks) { if (first_diff < 0) first_diff = i; same = 0; }
+        while (vehicle_pop_slip_event(&se)) player_slips++;
+        while (vehicle_pop_sound_event(&so)) player_sounds++;
+    }
+    CHECK(same, "a bot's control replayed as the player's gives the same vehicle state every tick (first difference at tick %d)", first_diff);
+    CHECK(bot_slips == player_slips && bot_sounds == player_sounds, "and the same slip (%d / %d) and sound (%d / %d) events", bot_slips, player_slips, bot_sounds, player_sounds);
+    printf("  bot vs player replay: %d ticks identical, %d slip and %d sound events each\n", REPLAY_TICKS, bot_slips, bot_sounds);
 }
 
 int main(int argc, char **argv) {
@@ -242,11 +471,18 @@ int main(int argc, char **argv) {
     if (ghost_placement < 0 || hog_placement < 0) { printf("need a Ghost and a Warthog placement\n"); return 2; }
     printf("vehicle_ai_test on %s: Ghost type %d, Warthog type %d, Banshee type %d\n", argv[1], ghost_type, hog_type, fighter_type);
     vehicle_ai_reset();
+    test_campaign_hook_null();   /* first: nothing has installed a hook yet */
     test_kinds();
     test_math();
     test_warthog_never_driven();
     test_ghost_drives_to_a_point();
     test_kind_hook();
+    test_dir_math();
+    test_dir_stuck_recovery();
+    test_dir_engage_goal();
+    test_hog_slalom();
+    test_hog_circles_with_gunner();
+    test_bot_and_player_same_state();
     printf("%d checks, %d failures\n", checks, failures);
     printf(failures ? "FAILED\n" : "ok\n");
     return failures ? 1 : 0;

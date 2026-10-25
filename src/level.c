@@ -24185,6 +24185,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     loading_error = 0;
     campaign_mode = 1;
     firefight_mode = 1;
+    vehicle_ai_set_kind_hook(vehicle_ai_dce_kind_hook, &vehicle_defs);   /* HOGDRV, Halo: DCE DEPARTURE: a bot at a Warthog's wheel drives it (FIREFIGHT / OUTPOST only; removed below) */
     firefight_gravity(ff_arenas[arena].gravity_scale);   /* the arena's gravity, put back to 1 on the way out (TERMINUS: another small moon) */
     int result = -1;
     level_set_map_folder((unsigned)host, host_folder);   /* disc 1's Flood: the Maw from /cd/ffmaw; leaving puts the menu's map and its folder back (level_set_map below) */
@@ -24262,6 +24263,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     dialogue_shutdown();
     campaign_mode = 0;
     firefight_mode = 0;
+    vehicle_ai_set_kind_hook(NULL, NULL);   /* the campaign: OpenCE's driver kinds only (the Warthog's AI driver is a passenger, actors.c :1588-1636) */
     ff_invuln_left = 0.0f;   /* a revive's 2 s still running when the run ended: level_view reads it every frame of the next campaign */
     firefight_gravity(1.0f);
     campaign_free(&campaign);

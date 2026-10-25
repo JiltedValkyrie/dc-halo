@@ -70,10 +70,37 @@ class SourceRules(unittest.TestCase):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         self.assertIn("vehicle_ai_frame(", level)
         self.assertIn("vehicle_ai_reset()", level)
-        self.assertNotIn("vehicle_ai_set_kind_hook", level)   # the campaign installs no departure kind
+        # HOGDRV (Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only): the campaign installs no departure kind. The only non-NULL install is FIREFIGHT's, in
+        # level_firefight right after firefight_mode = 1, and the run's end puts NULL back right after firefight_mode = 0.
+        import re
+        calls = re.findall(r"vehicle_ai_set_kind_hook\(([^;]*)\);", level)
+        self.assertEqual(sorted(calls), sorted(["vehicle_ai_dce_kind_hook, &vehicle_defs", "NULL, NULL"]), calls)
+        ff = level[level.index("int level_firefight("):]
+        self.assertRegex(ff, r"firefight_mode = 1;\s*vehicle_ai_set_kind_hook\(vehicle_ai_dce_kind_hook, &vehicle_defs\);")
+        self.assertRegex(ff, r"firefight_mode = 0;\s*vehicle_ai_set_kind_hook\(NULL, NULL\);")
+        self.assertLess(level.index("int level_firefight("), level.index("vehicle_ai_set_kind_hook(vehicle_ai_dce_kind_hook"))
+        for cite in ("0x0029A190", "0x00298D90", "0x00298C30", "0x001F9E70", "0x001F38C0"):
+            self.assertIn(cite, (ROOT / "src/vehicle_ai.c").read_text(encoding="utf-8"), cite)
         ai = (ROOT / "src/vehicle_ai.c").read_text(encoding="utf-8")
         for cite in ("actors.c :1601-1603", ":2641", ":2650-2675", ":3397-3398", "actor_move_calculate_free"):
             self.assertIn(cite, ai, cite)
+
+    def test_bot_driven_sound_and_effects_read_the_vehicle(self):
+        """HOGDRV: a bot driven Warthog sounds and shows like a player driven one: the engine / gear loops sample the vehicle_t of every created vehicle,
+        never the player's input; the tyre slip effects go to every vehicle's events (the PARTICLES tier gate `ridden` is the player aboard, any seat)."""
+        vs = (ROOT / "src/vehsound.c").read_text(encoding="utf-8")
+        body = vs[vs.index("void vehsound_sample("):]
+        body = body[:body.index("\n}\n")]
+        for word in ("ctl", "player", "controls"):
+            self.assertNotIn(word, body, word)
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        frame = level[level.index("static void vehicle_sound_frame("):]
+        frame = frame[:frame.index("\n}\n")]
+        self.assertIn("vehsound_sample(&vehicle_defs.types[v->type], v, &s->in)", frame)
+        self.assertNotIn("player_vehicle", frame)
+        fx = level[level.index("static void matfx_frame_update("):]
+        fx = fx[:fx.index("\n}\n")]
+        self.assertIn("ev.vehicle == player_vehicle", fx)   # the tier gate only: every vehicle's slip events are read
 
 
 if __name__ == "__main__":
