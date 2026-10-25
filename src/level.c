@@ -1973,6 +1973,15 @@ static int load_assets(const char *name) {
     snprintf(path, sizeof(path), "%s/bsp/%s.dcc", map_root(), name);
     loading_show("Loading collision",path);
     LOAD_FILE("collision dcc", coll_load(path));   /* optional: without it walk mode falls back to the render triangles for floors */
+    /* OpenCE's biped mover (bsp/<name>.dcm) FIRST among the loads that can be left out (1:1 gameplay: our additions degrade, the mover is never dropped for RAM; campaign_floor.py counts it in every
+     * floor): the models, cards, the player's other bodies and the shadow proxies come after it and take what is left. No heap probe: only a failed allocation declines it. */
+    if(coll_loaded() && !cinema_mode) {
+        amove_set_heap_probe(NULL);
+        snprintf(path, sizeof(path), "%s/bsp/%s.dcm", map_root(), name);
+        if(objcoll_part_count() && !objcoll_features_loaded()) printf("OpenCE mover off: %s has scenery collision but no usable objfeat.pak (rebuild with tools/assets/convert_object_collision.py) - old mover\n", name);
+        else LOAD_FILE("mover dcm", amove_load(path));
+        load_phase("mover");
+    }
     gameplay_set_body_test(body_test_slot);   /* the struck material of a hit on an actor from its posed collision mesh (J0 / J1 / H1, docs/ENEMY_BEHAVIOUR.md) */
     gameplay_set_move_actor(actor_move_slot);ai_set_body_trace_actor(ai_body_trace_actor);   /* the walking actors on OpenCE's mover when this BSP has one (actor_move_slot falls back to actor_move) */
     vehicle_combat_register();   /* CE fidelity F: hull hits, vehicle damage, the AI pilots of the fighters */
@@ -2122,13 +2131,7 @@ static int load_assets(const char *name) {
     xf_argb = memalign(32, XF_PAD32((size_t)max_chunk_vertices * sizeof(uint32_t)));
     xf_scr = memalign(32, XF_PAD32((size_t)max_chunk_vertices * 4 * sizeof(float)));
     chunk_order = malloc((counts[2] + 1) * sizeof(chunk_key_t));
-    if(xf && xf_out && xf_argb && xf_scr && chunk_order && coll_loaded() && !cinema_mode) {   /* the OpenCE biped mover's collision features (bsp/<name>.dcm), the gameplay actors' and the player's mover; a cutscene moves neither. LAST of the loads: when the heap is short it is the mover that is declined (amove_load checks the free heap), never a model, animation or texture. Missing or refused: amove_load says why and the old mover runs */
-        amove_set_heap_probe(sys_free_ram);
-        snprintf(path, sizeof(path), "%s/bsp/%s.dcm", map_root(), name);   /* DC (RAM, docs/PERF_NOTES.md): ~0.3-0.5 MB per BSP, the player walks in every one of them (it used to load only where a walking unit is placed); a short heap declines it and the old mover runs */
-        if(objcoll_part_count() && !objcoll_features_loaded()) printf("OpenCE mover off: %s has scenery collision but no usable objfeat.pak (rebuild with tools/assets/convert_object_collision.py) - old mover\n",path);   /* the props are features of the mover (stage 6): without them it would walk through every rock */
-        else LOAD_FILE("mover dcm", amove_load(path));
-    }
-    load_phase("mover");
+    /* (the OpenCE mover loaded right after the collision tables above: it is no longer the last load that a short heap declines) */
     shadow_proxy_attach_all();   /* the characters' shadow proxies: after the mover took its share, each only if the reserve stays free (shadow_proxy_attach) */
     if(xf && xf_out && xf_argb && xf_scr && chunk_order && campaign_mode) sample_resource_peaks();
     if (!(xf && xf_out && xf_argb && xf_scr && chunk_order)) {   /* name it: the failure screen shows the last stage and asset */
