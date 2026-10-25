@@ -15,6 +15,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "controls.h"
 #include "firefight_chat_data.h"
+#include "firefight_slots.h"   /* OUTPOST: who sits in the bot slots */
 #include "menu_widgets.h"
 
 #define FFC_TEXT_MAX 40          /* the longest typed line (a bot's line is at most FFB_LINE_MAX) */
@@ -75,10 +76,20 @@ static inline void ffc_init(ffc_t *c, uint32_t seed, unsigned bots) {
     c->wheel_sel = -1;
 }
 
+/* OUTPOST: who a bot slot is. A slot with no callsign is the companion of that slot (today); a seated roster bot is its roster row: 0..2 the companions (their own text, whichever seat), 3.. a roster bot (the lines image). */
+static inline int ffc_persona(int bot) { return bot >= 0 && bot < FFB_BOTS && ffa_slot_callsign[bot] ? ffa_slot_id[bot] : bot; }
 /* the name and colour of a speaker: 0 the player (CHIEF; ffc_who_name_c: the TAG once ffc_set_player gave one), 1..3 the bots */
-static inline const char *ffc_who_name(int who) { return who >= 1 && who <= FFB_BOTS ? ffb_people[who - 1].name : "CHIEF"; }
+static inline const char *ffc_who_name(int who) {
+    if (who < 1 || who > FFB_BOTS) return "CHIEF";
+    const int p = ffc_persona(who - 1);
+    return p < FFB_BOTS ? ffb_people[p].name : ffa_slot_callsign[who - 1];
+}
 static inline const char *ffc_who_name_c(const ffc_t *c, int who) { return who == 0 && c && c->tag[0] ? c->tag : who == 0 && c && c->spartan ? "SPARTAN" : ffc_who_name(who); }
-static inline uint32_t ffc_who_argb(int who) { return who >= 1 && who <= FFB_BOTS ? ffb_people[who - 1].argb : 0xfff8e8a0u; }
+static inline uint32_t ffc_who_argb(int who) {
+    if (who < 1 || who > FFB_BOTS) return 0xfff8e8a0u;
+    const int p = ffc_persona(who - 1);
+    return p < FFB_BOTS ? ffb_people[p].argb : ffa_slot_argb[who - 1] ? ffa_slot_argb[who - 1] : 0xffffffffu;
+}
 
 /* ---- the log ---- */
 /* Copies printable ASCII only, at most FFC_TEXT_MAX characters, always NUL terminated. */
@@ -157,12 +168,14 @@ static inline int ffc_variants(int bot, int situation) {
 }
 static inline const char *ffc_pick(ffc_t *c, int bot, int situation) {
     if (bot < 0 || bot >= FFB_BOTS || situation < 0 || situation >= FFC_S_COUNT) return NULL;
-    const int n = ffc_variants(bot, situation);
+    const int p = ffc_persona(bot);
+    if (p >= FFB_BOTS) return ffc_line_hook ? ffc_line_hook(bot, situation) : NULL;   /* a roster bot: OUTPOST's lines image (outpost_chat.h oct_event_line, level.c); no image, no line */
+    const int n = ffc_variants(p, situation);
     if (!n) return NULL;
     int r = (int)(ffc_rand(c) % (uint32_t)n);
     if (n > 1 && r == c->last_variant[bot][situation]) r = (r + 1) % n;
     c->last_variant[bot][situation] = (uint8_t)r;
-    return ffb_say[bot][situation][r];
+    return ffb_say[p][situation][r];
 }
 static inline void ffc_say(ffc_t *c, int bot, int situation) {
     const char *line = ffc_pick(c, bot, situation);
@@ -171,16 +184,21 @@ static inline void ffc_say(ffc_t *c, int bot, int situation) {
 
 /* ---- who speaks ---- */
 static inline int ffc_bot_ready(const ffc_t *c, int bot) { return bot >= 0 && bot < c->bots_present && !c->bot_down[bot]; }
+/* how often a bot speaks up: a companion's from the bible, a roster bot's from its row (outpost_team.h fills ffa_slot_talk) */
+static inline unsigned ffc_talk(int bot) {
+    const int p = ffc_persona(bot);
+    return p < FFB_BOTS ? ffb_people[p].talk : (ffa_slot_talk[bot] ? ffa_slot_talk[bot] : 2u);
+}
 /* a bot picked by talkativeness among those present and up; -1 when none */
 static inline int ffc_speaker(ffc_t *c) {
     unsigned total = 0;
-    for (int b = 0; b < FFB_BOTS; b++) if (ffc_bot_ready(c, b)) total += ffb_people[b].talk;
+    for (int b = 0; b < FFB_BOTS; b++) if (ffc_bot_ready(c, b)) total += ffc_talk(b);
     if (!total) return FFC_NO_BOT;
     unsigned r = ffc_rand(c) % total;
     for (int b = 0; b < FFB_BOTS; b++) {
         if (!ffc_bot_ready(c, b)) continue;
-        if (r < ffb_people[b].talk) return b;
-        r -= ffb_people[b].talk;
+        if (r < ffc_talk(b)) return b;
+        r -= ffc_talk(b);
     }
     return FFC_NO_BOT;
 }
@@ -288,13 +306,26 @@ static inline void ffc_lower_copy(char *out, size_t cap, const char *in, size_t 
     out[i] = 0;
 }
 static inline void ffc_names_make(int bot, ffc_names_t *n) {
-    const ffb_person_t *p = &ffb_people[bot];
+    const int pe = ffc_persona(bot);
+    if (pe >= FFB_BOTS) {   /* a roster bot: its callsign, and its full name's first and last word when the team gave one */
+        memset(n, 0, sizeof(*n));
+        ffc_lower_copy(n->call, sizeof(n->call), ffa_slot_callsign[bot], 15);
+        const char *full = ffa_slot_full[bot];
+        if (full) {
+            const char *space = strchr(full, ' '), *last = strrchr(full, ' ');
+            ffc_lower_copy(n->first, sizeof(n->first), full, space ? (size_t)(space - full) : 15);
+            ffc_lower_copy(n->sur, sizeof(n->sur), last ? last + 1 : full, 15);
+        }
+        n->nicks = "";
+        return;
+    }
+    const ffb_person_t *p = &ffb_people[pe];
     const char *space = strchr(p->full, ' '), *last = strrchr(p->full, ' ');
     ffc_lower_copy(n->call, sizeof(n->call), p->name, 15);
     ffc_lower_copy(n->colour, sizeof(n->colour), p->colour, 15);
     ffc_lower_copy(n->first, sizeof(n->first), p->full, space ? (size_t)(space - p->full) : 15);
     ffc_lower_copy(n->sur, sizeof(n->sur), last ? last + 1 : p->full, 15);
-    n->nicks = ffc_nicknames[bot];
+    n->nicks = ffc_nicknames[pe];
 }
 /* every run of one letter shortened to that letter once ("reeeef" and "reef" are both "ref"); has3: the word has a run of 3 or more */
 static inline int ffc_collapse(const char *w, char *out, size_t cap) {
@@ -523,7 +554,7 @@ static inline int ffc_wheel_update(ffc_t *c, int hold, float x, float y, int lef
     for (size_t i = 1; echo[i]; i++) if (echo[i] >= 'A' && echo[i] <= 'Z') echo[i] = (char)(echo[i] + 32);
     if (c->wheel_target) {
         char to[32];
-        snprintf(to, sizeof(to), "%s, %s", ffb_people[c->wheel_target - 1].name, echo);
+        snprintf(to, sizeof(to), "%s, %s", ffc_who_name(c->wheel_target), echo);
         ffc_push(c, 0, to);
     } else ffc_push(c, 0, echo);
     ffc_note_activity(c);
@@ -646,12 +677,12 @@ static inline void ffc_draw_wheel(const mw_sink_t *s, const ffc_t *c, const char
             s->rect(s->user, px - 2, py - 2, 5, 5, MW_VALUE);
         }
     }
-    const char *to = c->wheel_target ? ffb_people[c->wheel_target - 1].name : "ALL";
+    const char *to = c->wheel_target ? ffc_who_name(c->wheel_target) : "ALL";
     char line[32];
     snprintf(line, sizeof(line), "TO: %s", to);
     s->rect(s->user, cx - 54, cy - 18, 108, 36, MW_CARD);
     s->rect(s->user, cx - 54, cy - 18, 108, 2, 0xe678cdf5u);
-    if (c->wheel_target) s->rect(s->user, cx - 48, cy - 8, 6, 14, ffb_people[c->wheel_target - 1].argb);
+    if (c->wheel_target) s->rect(s->user, cx - 48, cy - 8, 6, 14, ffc_who_argb(c->wheel_target));
     mw_text_fit(s, MW_FONT_SMALL, cx - 38, cy + 4, line, MW_WHITE, 88, 100, 70, 0);
     char footer[96];
     snprintf(footer, sizeof(footer), "%s   RELEASE: SEND   B: CANCEL   LEFT / RIGHT: WHO", hint ? hint : "HOLD");

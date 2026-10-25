@@ -19,6 +19,8 @@
 #include "firefight_mix.h"      /* FIREFIGHT's wave composer: each unit's kind and weapon by the wave (the director keeps the count and the timing) */      /* the player's grenade throw: wind-up, the hand at frame 2, the release at the clip's key frame (OpenCE units.c) */       /* FIREFIGHT's third person: the camera spring, the aim through the reticle, the legs */
 #include "outpost_intro.h"   /* the OUTPOST opening and its reader (level_outpost_intro) */
 #include "outpost_run.h"     /* OUTPOST: what a finished run earns, and what a first clear unlocks (orun_award) */
+#include "outpost_team.h"    /* ... the seated team, and what a bot knows (ot_mem) */
+#include "outpost_files.h"   /* the lines image on the disc */
 #include "firefight_tags.h"   /* name tags and typing dots over the allies (firefight_tags_draw) */
 #include "ff_pickup_tags.h"   /* icons and names over the pickups, the legend (firefight_pickup_tags_draw, the overlay's ITEMS tab) */
 #include "firefight_wavehud.h"   /* the always-on WAVE plate and the last enemies' markers (firefight_wave_plate_draw) */
@@ -18384,6 +18386,36 @@ static int firefight_spawn(const ff_order_t *o) {
     return (int)row;
 }
 
+/* OUTPOST O8 (d2, Halo: DCE DEPARTURE): the chat lines of the roster bots beyond the three companions. 83's image (outpost_lines.bin, about 70 KB, beside the FIREFIGHT hosts) is read when a run's chat starts and freed when the run
+ * ends; firefight_chat.h ffc_pick asks ffc_line_hook for a seated roster bot (outpost_chat.h oct_event_line: its own lines first, then its voice's shared ones, gated by trust and what the bot knows). No image on the disc: those bots stay silent. */
+static void *ff_lines_data;
+static oct_img_t ff_lines;
+static oct_state_t ff_lines_state;
+static oct_mem_t ff_lines_mem;
+static char ff_lines_buf[96];
+static const char *firefight_chat_line(int slot, int situation) {
+    if (!ff_lines.d || slot < 0 || slot >= 3 || !ffa_slot_callsign[slot] || ffa_slot_id[slot] < 0) return NULL;
+    return oct_event_line(&ff_lines, &ff_lines_state, &ff_lines_mem, ffa_slot_id[slot], -1, situation, ff_lines_buf, sizeof(ff_lines_buf));
+}
+static void firefight_lines_close(void) {
+    ffc_line_hook = NULL;
+    memset(&ff_lines, 0, sizeof(ff_lines));
+    free(ff_lines_data);
+    ff_lines_data = NULL;
+}
+static void firefight_lines_open(void) {
+    firefight_lines_close();
+    if (!OUTPOST_RELEASE || ffa_team_cap < 0) return;   /* only a run with a seated team */
+    size_t n = 0;
+    ff_lines_data = outpost_file_load("outpost_lines.bin", &n);
+    if (!ff_lines_data || !oct_img_open(&ff_lines, ff_lines_data, n)) { printf("OUTPOST chat: no lines image on this disc: the roster bots stay quiet\n"); firefight_lines_close(); return; }
+    memset(&ff_lines_state, 0, sizeof(ff_lines_state));
+    ff_lines_state.rng = (uint32_t)timer_us_gettime64() | 1u;
+    ot_mem(&outpost, &ff_lines_mem);
+    ffc_line_hook = firefight_chat_line;
+    printf("OUTPOST chat: %u lines (%u KB) for the roster bots\n", ff_lines.count, (unsigned)(n / 1024u));
+}
+
 /* OUTPOST O6 (Halo: DCE DEPARTURE): the mission clear event. The wave 10 victory of a run whose pick plays a mission (outpost_missions.h opm_of_pick) clears the contract (arena, side) in HALOPOST's RAM copy
  * (outpost_save.h ops_contract_clear: the first clear says so), with the win, the best wave and the last result; firefight_record_run writes the file when the run ends (no VMU write in the middle of
  * the fight). d2's hub grants a first clear's unlock (outpost_roster_data.h opr_contract_unlock) and its SUPPLY here, from ff.mission and ff.mission_first. */
@@ -18659,6 +18691,7 @@ static void firefight_allies_start(void) {
     }
     ff.bots = (uint8_t)made;
     ff_allies.players = (uint8_t)(1u + made);
+    firefight_lines_open();   /* OUTPOST: 83's lines for the seated roster bots (the hook ffc_pick asks) */
     ffc_init(&ff.chat, (uint32_t)timer_us_gettime64() ^ 0x5bd1e995u, made);   /* 83: the bots' chat for this run (the orders start NORMAL) */
     ff.chat.spartan = 1;   /* OUTPOST FIREFIGHT: she is a Spartan-IV volunteer, not the Chief: "Spartan" until a TAG exists (ffc_set_player) */
     ff.chat_pos[0] = gameplay.player_pos[0]; ff.chat_pos[1] = gameplay.player_pos[1];
@@ -26537,6 +26570,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     level_set_map(entry_map);   /* the menu's map again; the host's tables go, as a level select drops them */
     asset_tagindex_close();     /* reopened by the next load */
     ff_record_to = NULL;
+    firefight_lines_close();
     if (pause_menu) pause_menu->campaign_active = menu_campaign_active;
     if (ff_profile_held) {   /* FRAME RATE 60: the saved video set again; HALOCFG is not written for the profile */
         pause_menu->video = ff_video_saved;

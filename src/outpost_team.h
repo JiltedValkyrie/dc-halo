@@ -8,6 +8,8 @@
 #include "firefight_allies.h"
 #include "outpost_save.h"
 #include "outpost_roster_data.h"
+#include "outpost_codex.h"   /* the cards: a bot's full name */
+#include "outpost_chat.h"    /* oct_mem_t: what a bot knows */
 
 /* The voice (53's outpost_voice.h numbering: male 0 perez, 1 aussie, 2 timid, 3 cross, 4 sgt_gruff, 5 sgt_cautious; female 6 tough, 7 sassy) of a roster row: its voice_bank field (9d's OPR_VOICE_*), or -1 when the row has
  * none a bank maps to (the caller picks one by gender and the callsign's checksum, ov_pick). */
@@ -17,7 +19,7 @@ static inline int ot_voice_of(const opr_row_t *r) {
 }
 
 static inline void ot_clear(void) {
-    for (int k = 0; k < 3; k++) { ffa_slot_callsign[k] = NULL; ffa_slot_argb[k] = 0; ffa_slot_id[k] = -1; }
+    for (int k = 0; k < 3; k++) { ffa_slot_callsign[k] = NULL; ffa_slot_full[k] = NULL; ffa_slot_argb[k] = 0; ffa_slot_talk[k] = 0; ffa_slot_id[k] = -1; }
     ffa_team_cap = -1;
 }
 /* Returns the bots the team has (0..3). */
@@ -29,11 +31,31 @@ static inline unsigned ot_apply(const ops_t *o) {
         if (id >= OPS_ROSTER || id >= OPR_COUNT || o->bot[id].state != OPS_BOT_RECRUITED) continue;
         ffa_slot_callsign[n] = opr_rows[id].callsign;
         ffa_slot_id[n] = (int8_t)id;
+        ffa_slot_talk[n] = opr_rows[id].talk;
+        { ocx_card_t card; ffa_slot_full[n] = ocx_card((int)id, &card) ? card.full : NULL; }   /* the names she may type: callsign, first name, surname */
         ffa_slot_argb[n] = (opr_rows[id].flags & OPR_F_FIXED_COLOUR) ? opr_rows[id].argb : 0u;   /* a seeded recruit takes its body's colour at the squad prepare (level.c) */
         n++;
     }
     ffa_team_cap = (int)n;
     return n;
+}
+
+/* What a bot knows about the player, for the chat (outpost_chat.h): HALOPOST's profile, contracts, last mission, flags and trust. oct_mem_t keeps the last result as 0 none / 1 won / 2 lost. */
+static inline void ot_mem(const ops_t *o, oct_mem_t *m) {
+    memset(m, 0, sizeof(*m));
+    memcpy(m->tag, o->tag, sizeof(m->tag));
+    m->gender = o->gender; m->romance = (o->flags & OPS_F_ROMANCE) != 0;
+    for (int i = 0; i < OPS_BACKSTORY && i < OPX_BACKSTORY; i++) m->backstory[i] = o->backstory[i];
+    m->interests = o->interests; m->cleared = o->contracts;
+    m->last_arena = o->last_arena; m->last_side = o->last_side;
+    m->last_result = o->last_result == OPS_RESULT_CLEARED ? 1 : o->last_result == OPS_RESULT_LOST ? 2 : 0;
+    m->global = (uint64_t)o->global_lo | (uint64_t)o->global_hi << 32;
+    for (int b = 0; b < OAF_BOTS && b < OPS_ROSTER; b++) { m->bot_flags[b] = o->bot[b].flags; m->affinity[b] = o->bot[b].affinity; }
+}
+/* The chat marked topics said (bot flags) and game flags: back into the save. */
+static inline void ot_mem_store(ops_t *o, const oct_mem_t *m) {
+    for (int b = 0; b < OAF_BOTS && b < OPS_ROSTER; b++) o->bot[b].flags = m->bot_flags[b];
+    o->global_lo = (uint32_t)m->global; o->global_hi = (uint32_t)(m->global >> 32);
 }
 
 #endif
