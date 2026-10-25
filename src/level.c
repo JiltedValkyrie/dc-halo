@@ -42,6 +42,7 @@
 #include "footstep.h"
 #include "matfx.h"
 #include "ff_bullets.h"
+#include "ff_beacon.h"
 #include "vehfx.h"
 #include "ambient.h"
 #include "vehsound.h"
@@ -11596,6 +11597,36 @@ static void draw_proj_streak(unsigned sheet, int add, const float head[3], const
     if (verts_left > FFB_CORE_VERTS) draw_streak(FX_SHEET_FLASH, 1, head, tail, ffb_core_size(size), FFB_CORE_RGB);
 }
 
+/* FIREFIGHT only (Halo: DCE DEPARTURE, src/ff_beacon.h): a light shaft, a pulsing glow at its base and a spark rising along it on every pickup within FFL_REACH, coloured by kind, so
+ * the wave's drops and the wave-end loot are found across the arena. Additive streaks through draw_streak (3 quads a pickup); at most FFL_MAX, only while the frame has
+ * vertices to spare. */
+static void draw_loot_beacons(void) {
+    if (!firefight_mode || verts_left <= FFL_VERTS) return;
+    const float old_min = streak_min_px;
+    streak_min_px = FFL_MIN_PX;
+    const float t = (float)gameplay.tick * (1.0f / 30.0f);
+    int drawn = 0;
+    for (int i = 0; i < GP_MAX_PICKUPS && drawn < FFL_MAX && verts_left > FFL_VERTS; i++) {
+        const gameplay_pickup_t *p = &gameplay.pickups[i];
+        if (!p->occupied) continue;
+        const float dx = p->pos[0] - cam[0], dy = p->pos[1] - cam[1], dz = p->pos[2] - cam[2];
+        if (dx * dx + dy * dy + dz * dz > FFL_REACH * FFL_REACH) continue;
+        const uint32_t rgb = ffl_rgb(p->kind);
+        const float pulse = 0.75f + 0.25f * shz_sinf(shz_fmodf(t * 4.0f + (float)i * 1.3f, 6.2831853f));   /* wrapped: -mfsca's ftrc overflows past ~3.8 h of ticks */
+        const float base[3] = { p->pos[0], p->pos[1], p->pos[2] + FFL_BASE_LIFT };
+        const float top[3] = { base[0], base[1], base[2] + FFL_SHAFT_HEIGHT };
+        draw_streak(FX_SHEET_FLASH, 1, top, base, FFL_SHAFT_WIDTH, ffl_scale(rgb, 0.55f * pulse));
+        const float glow_top[3] = { base[0], base[1], base[2] + FFL_GLOW_SIZE };   /* a short upright streak: a zero length one draws as a sliver */
+        draw_streak(FX_SHEET_FLASH, 1, glow_top, base, FFL_GLOW_SIZE * pulse, ffl_scale(rgb, 0.8f * pulse));
+        const float rise = shz_fmodf(t * 0.65f + (float)i * 0.37f, 1.0f);
+        const float spark[3] = { base[0], base[1], base[2] + rise * FFL_SHAFT_HEIGHT };
+        const float spark_top[3] = { spark[0], spark[1], spark[2] + 2.0f * FFL_SPARK_SIZE };
+        draw_streak(FX_SHEET_FLASH, 1, spark_top, spark, FFL_SPARK_SIZE, ffl_scale(0xffffffffu, 1.0f - rise));
+        drawn++;
+    }
+    streak_min_px = old_min;
+}
+
 static void draw_projectiles(void) {
     streak_min_px = firefight_mode ? FFB_MIN_PX : 0.6f;   /* reset at the end of this function (the tracers below use it too) */
     if (!walk_mode || cinema_mode || !campaign_mode) return;
@@ -13177,6 +13208,7 @@ static void draw_list(int translucent) {
         PROFILE_JOB(FP_FX, FX_TIMED(1, draw_shadows()));   /* the object shadows the opaque model pass queued */
         PROFILE_JOB(FP_FX, FX_TIMED(1, draw_decals()));
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_projectiles()));
+        PROFILE_JOB(FP_FX, FX_TIMED(2, draw_loot_beacons()));   /* FIREFIGHT: the loot's light shafts */
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_plasma_floor()));
 #if DETAIL_PASS
         PROFILE_JOB(FP_DETAIL, draw_detail());   /* last: the rest of the list keeps its budget */
