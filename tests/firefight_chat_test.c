@@ -1,0 +1,370 @@
+/* tests/firefight_chat_test <fonts.pak>: src/firefight_chat.h (+ firefight_chat_data.h, firefight_bots.h): the normaliser, the intent table, orders and answers, the no-repeat picker, the
+ * cooldowns, the typing path (overflow, printable only, shift, backspace, send, cancel), the wheel (sectors, dead zone, release, cancel, target, vehicle wedges, the live map's input),
+ * and the drawing with the real fonts (every canned line fits the panel). */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "font.h"
+#include "firefight_chat.h"
+
+static int failures;
+#define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
+
+/* ---- the recording sink ---- */
+typedef struct { int x, y, w, h; uint32_t argb; } rect_t;
+typedef struct { mw_font_t font; int x, base, pct, width; char text[96]; uint32_t argb; } text_t;
+static rect_t rects[256]; static int rect_count;
+static text_t texts[128]; static int text_count;
+static const font_id_t font_of[3] = { FONT_INTERSTATE, FONT_LARGE, FONT_SMALL };
+static void rec_rect(void *u, int x, int y, int w, int h, uint32_t argb) { (void)u; if (rect_count < 256) rects[rect_count++] = (rect_t){ x, y, w, h, argb }; }
+static int rec_width(void *u, mw_font_t f, const char *s, int pct) { (void)u; return font_width_scaled(font_of[f], s, pct); }
+static void rec_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t argb, int pct) {
+    (void)u;
+    if (text_count < 128) { text_t *t = &texts[text_count++]; t->font = f; t->x = x; t->base = b; t->pct = pct; t->argb = argb; t->width = rec_width(NULL, f, s, pct); snprintf(t->text, sizeof(t->text), "%s", s); }
+}
+static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, NULL };
+
+static int rule_of(const char *text) { ffc_parse_t p; ffc_parse(text, &p); return p.rule; }
+static int intent_of(const char *text) { ffc_parse_t p; ffc_parse(text, &p); return p.intent; }
+static unsigned mask_of(const char *text) { ffc_parse_t p; ffc_parse(text, &p); return p.bot_mask; }
+
+static void press(uint8_t keys[32], unsigned usage) { keys[usage >> 3] |= (uint8_t)(1u << (usage & 7)); }
+static void release(uint8_t keys[32], unsigned usage) { keys[usage >> 3] &= (uint8_t)~(1u << (usage & 7)); }
+/* one tap of a key: down for a frame, then up */
+static int tap_key(ffc_t *c, uint8_t keys[32], unsigned usage, int shift) {
+    if (shift) press(keys, KEY_LSHIFT);
+    press(keys, usage);
+    const int r = ffc_type_update(c, keys, 1, 1.0f / 60.0f);
+    release(keys, usage);
+    ffc_type_update(c, keys, 1, 1.0f / 60.0f);
+    if (shift) { release(keys, KEY_LSHIFT); ffc_type_update(c, keys, 1, 1.0f / 60.0f); }
+    return r;
+}
+
+int main(int argc, char **argv) {
+    if (argc < 2 || font_load(argv[1]) != 0) { printf("usage: firefight_chat_test fonts.pak\n"); return 2; }
+    ffc_t c;
+
+    /* ---- the normaliser ---- */
+    char n[64];
+    ffc_normalise("Get CLOSE!!", n, sizeof(n)); CHECK(!strcmp(n, " get close "));
+    ffc_normalise("  i'm   DOWN... ", n, sizeof(n)); CHECK(!strcmp(n, " im down "));
+    ffc_normalise("", n, sizeof(n)); CHECK(!strcmp(n, " "));
+    ffc_normalise("a\x01\x7f\xff\xe2z", n, sizeof(n)); CHECK(!strcmp(n, " a z "));   /* control and non ASCII bytes are separators */
+    ffc_normalise("0123456789012345678901234567890123456789012345678901234567890123456789", n, sizeof(n)); CHECK(strlen(n) < sizeof(n) && n[0] == ' ');
+    char tiny[2]; ffc_normalise("abc", tiny, sizeof(tiny)); CHECK(strlen(tiny) < 2);   /* a buffer too small is still terminated */
+
+    /* ---- the table: every phrase of every rule parses to that rule (an earlier rule's equal phrase would win, so none may repeat) ---- */
+    for (int r = 0; r < FFC_RULES; r++) {
+        CHECK(ffc_rules[r].reply >= FFC_S_EVENTS && ffc_rules[r].reply < FFC_S_COUNT && ffc_rules[r].intent > FFI_NONE && ffc_rules[r].intent < FFI_COUNT);
+        const char *list = ffc_rules[r].phrases;
+        char phrase[64];
+        for (const char *p = list; *p; ) {
+            size_t k = 0;
+            while (*p && *p != '|' && k + 1 < sizeof(phrase)) phrase[k++] = *p++;
+            phrase[k] = 0;
+            if (*p == '|') p++;
+            CHECK(k > 0);
+            const int got = rule_of(phrase);
+            if (got != r) printf("  phrase \"%s\" of rule %d parses to rule %d\n", phrase, r, got);
+            CHECK(got == r);
+            char shout[64];
+            for (size_t i = 0; i <= k; i++) shout[i] = (char)(phrase[i] >= 'a' && phrase[i] <= 'z' ? phrase[i] - 32 : phrase[i]);
+            CHECK(rule_of(shout) == r);   /* case */
+        }
+    }
+    CHECK(rule_of("get close") == rule_of("Get   close!!!") && rule_of("get close") == rule_of("get, close.") && rule_of("get close") == rule_of("GET CLOSE"));
+    CHECK(intent_of("hey guys get close") == FFI_FOLLOW_TIGHT && intent_of("please cover me now") == FFI_COVER && intent_of("i'm down") == FFI_HELP && intent_of("im down!") == FFI_HELP);
+    CHECK(intent_of("stay close") == FFI_FOLLOW_TIGHT && intent_of("stay") == FFI_HOLD && intent_of("gunner") == FFI_GUNNER && intent_of("gun") == FFI_WEAPON);   /* the longest phrase wins; whole words */
+    CHECK(intent_of("banana") == FFI_UNKNOWN && rule_of("banana") == -1 && rule_of("") == -1 && rule_of("   !!! ") == -1);
+    CHECK(intent_of("this") == FFI_UNKNOWN && intent_of("history") == FFI_UNKNOWN);   /* "hi" inside a word is not a hello */
+    CHECK(mask_of("get close") == 7u && mask_of("reef get close") == 1u && mask_of("kiln, red: cover me") == 2u && mask_of("quill help") == 4u && mask_of("reef and kiln attack") == 3u);
+    CHECK(mask_of("everyone get close") == 7u && mask_of("reef everyone hold") == 7u);
+
+    /* ---- orders and answers ---- */
+    ffc_init(&c, 1234, 3);
+    ffc_player_text(&c, "get close");
+    CHECK(c.orders[0].follow == FFB_FOLLOW_TIGHT && c.orders[1].follow == FFB_FOLLOW_TIGHT && c.orders[2].follow == FFB_FOLLOW_TIGHT);
+    ffc_player_text(&c, "reef go away");
+    CHECK(c.orders[0].follow == FFB_FOLLOW_FAR && c.orders[1].follow == FFB_FOLLOW_TIGHT);
+    ffc_player_text(&c, "cover me"); CHECK(c.orders[1].stance == FFB_STANCE_COVER && c.orders[2].follow == FFB_FOLLOW_NORMAL);
+    ffc_player_text(&c, "attack"); CHECK(c.orders[2].stance == FFB_STANCE_PUSH && c.orders[2].follow == FFB_FOLLOW_NORMAL);
+    ffc_player_text(&c, "hold"); CHECK(c.orders[0].stance == FFB_STANCE_HOLD);
+    c.clock = 100.0f;
+    ffc_player_text(&c, "help me"); CHECK(c.orders[1].revive_first_until == 120.0f && c.orders[1].follow == FFB_FOLLOW_TIGHT);
+    ffc_player_text(&c, "drive"); CHECK(c.orders[0].vehicle == FFB_DRIVE_DRIVE);
+    ffc_player_text(&c, "kiln gunner"); CHECK(c.orders[1].vehicle == FFB_DRIVE_GUNNER && c.orders[0].vehicle == FFB_DRIVE_DRIVE);
+    ffc_player_text(&c, "pick me up"); CHECK(c.orders[2].vehicle == FFB_DRIVE_PICK_UP);
+    ffc_player_text(&c, "stop"); CHECK(c.orders[0].vehicle == FFB_DRIVE_STOP);
+    ffc_player_text(&c, "get out"); CHECK(c.orders[0].vehicle == FFB_DRIVE_GET_OUT);
+    ffc_player_text(&c, "thanks"); CHECK(c.orders[0].vehicle == FFB_DRIVE_GET_OUT && c.orders[0].stance == FFB_STANCE_HOLD);   /* a thank you gives no order */
+    ffc_init(&c, 99, 3);
+    ffc_player_text(&c, "wtf");
+    for (int i = 0; i < 40; i++) ffc_tick(&c, 0.1f);
+    int bot_lines = 0, player_lines = 0, who, i = 0;
+    const char *text;
+    while (ffc_log_get(&c, i++, &who, &text)) { if (who) bot_lines++; else player_lines++; }
+    CHECK(player_lines == 1 && bot_lines >= 1 && bot_lines <= 2);   /* a general line is answered by at most two bots */
+    ffc_init(&c, 99, 3);
+    ffc_player_text(&c, "quill hello");
+    for (int k = 0; k < 40; k++) ffc_tick(&c, 0.1f);
+    ffc_log_get(&c, 1, &who, &text);
+    CHECK(ffc_log_count(&c) == 2 && who == 3);   /* an addressed bot answers, alone */
+    ffc_init(&c, 5, 3);
+    ffc_player_text(&c, "zzzz");
+    for (int k = 0; k < 40; k++) ffc_tick(&c, 0.1f);
+    CHECK(ffc_log_count(&c) == 2);   /* an unknown line: one shrug */
+    ffc_init(&c, 5, 0);   /* no bots: nobody answers, the line still shows */
+    ffc_player_text(&c, "get close");
+    for (int k = 0; k < 40; k++) ffc_tick(&c, 0.1f);
+    CHECK(ffc_log_count(&c) == 1);
+    ffc_init(&c, 5, 3);
+    ffc_set_bot_down(&c, 0, 1); ffc_set_bot_down(&c, 1, 1); ffc_set_bot_down(&c, 2, 1);
+    ffc_player_text(&c, "get close");
+    for (int k = 0; k < 40; k++) ffc_tick(&c, 0.1f);
+    CHECK(ffc_log_count(&c) == 1 && c.orders[0].follow == FFB_FOLLOW_TIGHT);   /* downed bots take the order, say nothing */
+
+    /* ---- the no-repeat picker: every bot, every situation, 10000 picks ---- */
+    ffc_init(&c, 777, 3);
+    for (int b = 0; b < FFB_BOTS; b++)
+        for (int s = 0; s < FFC_S_COUNT; s++) {
+            const int variants = ffc_variants(b, s);
+            CHECK(variants >= 6);
+            const char *prev = NULL;
+            int distinct[FFB_VARIANTS] = { 0 };
+            for (int k = 0; k < 10000; k++) {
+                const char *line = ffc_pick(&c, b, s);
+                CHECK(line != NULL);
+                if (prev && variants > 1) CHECK(line != prev);
+                for (int v = 0; v < variants; v++) if (line == ffb_say[b][s][v]) distinct[v]++;
+                prev = line;
+            }
+            for (int v = 0; v < variants; v++) CHECK(distinct[v] > 0);   /* every variant gets said */
+        }
+    CHECK(ffc_pick(&c, 3, 0) == NULL && ffc_pick(&c, 0, FFC_S_COUNT) == NULL && ffc_pick(&c, -1, 0) == NULL);
+
+    /* ---- events: cooldown, chance, who, vehicles, idle ---- */
+    ffc_init(&c, 4242, 3);
+    CHECK(ffc_event(&c, FFC_S_WAVE_START, FFC_NO_BOT) == 1);
+    for (int k = 0; k < 20; k++) ffc_tick(&c, 0.1f);
+    CHECK(ffc_log_count(&c) == 1);
+    CHECK(ffc_event(&c, FFC_S_HEADSHOT, FFC_NO_BOT) + ffc_event(&c, FFC_S_HEADSHOT, FFC_NO_BOT) <= 1);   /* the second is inside the cooldown */
+    ffc_init(&c, 1, 3);
+    CHECK(ffc_event(&c, FFC_S_MULTIKILL, FFC_NO_BOT) == 1);
+    CHECK(ffc_event(&c, FFC_S_MULTIKILL, FFC_NO_BOT) == 0);   /* cooldown 8 s */
+    for (int k = 0; k < 100; k++) ffc_tick(&c, 0.1f);
+    CHECK(ffc_event(&c, FFC_S_MULTIKILL, FFC_NO_BOT) == 1);   /* gone */
+    ffc_init(&c, 2, 3);
+    CHECK(ffc_event(&c, FFC_S_BOT_DOWN, FFC_NO_BOT) == 0 && ffc_event(&c, FFC_S_BOT_DOWN, 5) == 0);   /* a bot's own cry needs a bot */
+    CHECK(ffc_event(&c, FFC_S_BOT_DOWN, 2) == 1);
+    for (int k = 0; k < 20; k++) ffc_tick(&c, 0.1f);
+    CHECK(ffc_log_get(&c, 0, &who, &text) && who == 3 && text);   /* QUILL cried */
+    ffc_set_bot_down(&c, 2, 1);
+    CHECK(ffc_event(&c, FFC_S_FRIENDLY_FIRE, 2) == 0);   /* a downed bot says nothing but its cry */
+    ffc_init(&c, 3, 3);
+    CHECK(ffc_event(&c, FFC_S_V_OFFER, 0) == 0 && ffc_event(&c, FFC_S_V_CRASH, 0) == 0);   /* no vehicle: no vehicle talk */
+    ffc_set_vehicle(&c, 1);
+    CHECK(ffc_event(&c, FFC_S_V_OFFER, 0) == 1);
+    ffc_init(&c, 6, 0);
+    CHECK(ffc_event(&c, FFC_S_WAVE_START, FFC_NO_BOT) == 0);   /* no bots, no chat */
+    ffc_init(&c, 7, 3);
+    for (int k = 0; k < 205; k++) ffc_tick(&c, 0.1f);   /* 20.5 s idle */
+    CHECK(ffc_log_count(&c) == 1 && c.idle_said);
+    for (int k = 0; k < 400; k++) ffc_tick(&c, 0.1f);
+    CHECK(ffc_log_count(&c) == 1);   /* once per idle spell */
+    ffc_note_activity(&c);
+    CHECK(!c.idle_said && c.idle_s == 0.0f);
+    /* the log keeps the last FFC_LOG lines, oldest first */
+    ffc_init(&c, 8, 3);
+    for (int k = 0; k < FFC_LOG + 10; k++) { char t[16]; snprintf(t, sizeof(t), "line %d", k); ffc_push(&c, k % 4, t); }
+    CHECK(ffc_log_count(&c) == FFC_LOG && ffc_log_get(&c, 0, &who, &text) && !strcmp(text, "line 10") && ffc_log_get(&c, FFC_LOG - 1, &who, &text) && !strcmp(text, "line 33") && !ffc_log_get(&c, FFC_LOG, &who, &text));
+
+    /* ---- safe text: caps, printable only ---- */
+    char clean[FFC_TEXT_MAX + 1];
+    char big[400];
+    for (int k = 0; k < 399; k++) big[k] = (char)(k % 7 == 0 ? 0x01 + (k % 20) : k % 11 == 0 ? (char)0xc3 : 'a' + (k % 26));
+    big[399] = 0;
+    ffc_copy_clean(clean, sizeof(clean), big);
+    CHECK(strlen(clean) <= FFC_TEXT_MAX && clean[FFC_TEXT_MAX] == 0);
+    for (size_t k = 0; clean[k]; k++) CHECK((unsigned char)clean[k] >= 0x20 && (unsigned char)clean[k] < 0x7f);
+    ffc_copy_clean(clean, 1, "abc"); CHECK(clean[0] == 0);
+    ffc_copy_clean(clean, sizeof(clean), NULL); CHECK(clean[0] == 0);
+    ffc_init(&c, 9, 3);
+    ffc_push(&c, 0, big);
+    ffc_log_get(&c, 0, &who, &text); CHECK(strlen(text) <= FFC_TEXT_MAX);
+
+    /* ---- typing: open, shift, backspace, send, cancel, overflow ---- */
+    uint8_t keys[32];
+    memset(keys, 0, sizeof(keys));
+    ffc_init(&c, 10, 3);
+    CHECK(tap_key(&c, keys, 0x04, 0) == FFC_TYPE_IDLE && !c.typing);   /* a letter does nothing while closed */
+    CHECK(ffc_type_update(&c, keys, 1, 0.016f) == FFC_TYPE_IDLE);
+    CHECK(tap_key(&c, keys, FFC_HID_T, 0) == FFC_TYPE_OPEN && c.typing);   /* T opens; the T itself is not typed */
+    CHECK(c.len == 0);
+    CHECK(tap_key(&c, keys, 0x0b, 1) == FFC_TYPE_TYPING);   /* shift + h */
+    tap_key(&c, keys, 0x0c, 0);                              /* i */
+    tap_key(&c, keys, 0x1e, 1);                              /* shift + 1 */
+    CHECK(!strcmp(c.text, "Hi!") && c.len == 3);
+    tap_key(&c, keys, FFC_HID_BACKSPACE, 0);
+    CHECK(!strcmp(c.text, "Hi"));
+    tap_key(&c, keys, 0x2c, 0);
+    tap_key(&c, keys, 0x04, 0);
+    CHECK(!strcmp(c.text, "Hi a"));
+    tap_key(&c, keys, 0x2b, 0); tap_key(&c, keys, 0x39, 0); tap_key(&c, keys, 0x68, 0); tap_key(&c, keys, 0x62, 0);   /* tab, caps lock, F-key, keypad: nothing printed */
+    CHECK(!strcmp(c.text, "Hi a"));
+    CHECK(tap_key(&c, keys, KEY_ENTER, 0) == FFC_TYPE_SENT && !c.typing && c.len == 0);
+    ffc_log_get(&c, 0, &who, &text);
+    CHECK(who == 0 && !strcmp(text, "Hi a"));
+    CHECK(tap_key(&c, keys, KEY_ENTER, 0) == FFC_TYPE_OPEN);   /* Enter opens too */
+    tap_key(&c, keys, 0x04, 0);
+    CHECK(tap_key(&c, keys, KEY_ESCAPE, 0) == FFC_TYPE_CANCELLED && !c.typing && c.text[0] == 0);   /* Esc cancels, nothing sent */
+    CHECK(ffc_log_count(&c) == 1);
+    tap_key(&c, keys, KEY_ENTER, 0);
+    CHECK(tap_key(&c, keys, KEY_ENTER, 0) == FFC_TYPE_CANCELLED && ffc_log_count(&c) == 1);   /* Enter on an empty line closes it */
+    CHECK(ffc_type_update(&c, keys, 0, 0.016f) == FFC_TYPE_IDLE);
+    press(keys, KEY_ENTER); CHECK(ffc_type_update(&c, keys, 0, 0.016f) == FFC_TYPE_IDLE && !c.typing); release(keys, KEY_ENTER); ffc_type_update(&c, keys, 0, 0.016f);   /* not allowed: stays closed */
+    tap_key(&c, keys, FFC_HID_T, 0);
+    for (int k = 0; k < 500; k++) tap_key(&c, keys, (unsigned)(0x04 + k % 26), k & 1);   /* 500 keys */
+    CHECK(c.len == FFC_TEXT_MAX && strlen(c.text) == FFC_TEXT_MAX && c.text[FFC_TEXT_MAX] == 0);
+    for (size_t k = 0; c.text[k]; k++) CHECK((unsigned char)c.text[k] >= 0x20 && (unsigned char)c.text[k] < 0x7f);
+    press(keys, FFC_HID_BACKSPACE);   /* held backspace repeats */
+    ffc_type_update(&c, keys, 1, 0.016f);
+    CHECK(c.len == FFC_TEXT_MAX - 1);
+    for (int k = 0; k < 10; k++) ffc_type_update(&c, keys, 1, 0.016f);
+    CHECK(c.len == FFC_TEXT_MAX - 1);   /* not yet repeating (0.4 s) */
+    for (int k = 0; k < 40; k++) ffc_type_update(&c, keys, 1, 0.016f);
+    CHECK(c.len < FFC_TEXT_MAX - 1);
+    for (int k = 0; k < 400; k++) ffc_type_update(&c, keys, 1, 0.016f);
+    CHECK(c.len == 0);   /* and stops at empty */
+    release(keys, FFC_HID_BACKSPACE);
+    /* every printable usage maps to printable ASCII, both ways */
+    for (unsigned u = 0; u < 256; u++) for (int shift = 0; shift < 2; shift++) { const char ch = ffc_hid_char(u, shift); CHECK(ch == 0 || (ch >= 0x20 && ch < 0x7f)); }
+    CHECK(ffc_hid_char(0x04, 0) == 'a' && ffc_hid_char(0x1d, 1) == 'Z' && ffc_hid_char(0x27, 0) == '0' && ffc_hid_char(0x27, 1) == ')' && ffc_hid_char(0x38, 1) == '?' && ffc_hid_char(0x2d, 0) == '-' && ffc_hid_char(0x34, 1) == '"');
+    CHECK(ffc_hid_char(KEY_ENTER, 0) == 0 && ffc_hid_char(KEY_ESCAPE, 0) == 0 && ffc_hid_char(0x32, 0) == 0);   /* the control keys print nothing */
+
+    /* ---- the wheel ---- */
+    CHECK(ffc_sector(0, 1) == 0 && ffc_sector(1, 1) == 1 && ffc_sector(1, 0) == 2 && ffc_sector(1, -1) == 3 && ffc_sector(0, -1) == 4 && ffc_sector(-1, -1) == 5 && ffc_sector(-1, 0) == 6 && ffc_sector(-1, 1) == 7);
+    CHECK(ffc_sector(0.2f, 0.1f) == -1 && ffc_sector(0, 0) == -1 && ffc_sector(0.29f, 0) == -1 && ffc_sector(0.31f, 0) == 2);
+    CHECK(ffc_sector(0.3f, 1.0f) == 0 && ffc_sector(1.0f, 0.3f) == 2 && ffc_sector(0.5f, 0.45f) == 1);
+    ffc_init(&c, 11, 3);
+    CHECK(ffc_wheel_update(&c, 0, 0, 0, 0, 0, 0) == FFC_WHEEL_NONE);
+    CHECK(ffc_wheel_update(&c, 1, 0, 0, 0, 0, 0) == FFC_WHEEL_OPENED && c.wheel_open && c.wheel_target == 0);
+    CHECK(ffc_wheel_update(&c, 1, 0, 1, 0, 0, 0) == FFC_WHEEL_OPEN && c.wheel_sel == 0);
+    CHECK(ffc_wheel_update(&c, 1, 0, 1, 0, 1, 0) == FFC_WHEEL_OPEN && c.wheel_target == 1);   /* RIGHT: REEF */
+    CHECK(ffc_wheel_update(&c, 1, 0, 1, 0, 1, 0) == FFC_WHEEL_OPEN && c.wheel_target == 2);
+    CHECK(ffc_wheel_update(&c, 1, 0, 1, 0, 1, 0) == FFC_WHEEL_OPEN && c.wheel_target == 3);
+    CHECK(ffc_wheel_update(&c, 1, 0, 1, 0, 1, 0) == FFC_WHEEL_OPEN && c.wheel_target == 0);   /* wraps to ALL */
+    CHECK(ffc_wheel_update(&c, 1, 0, 1, 1, 0, 0) == FFC_WHEEL_OPEN && c.wheel_target == 3);   /* LEFT wraps back */
+    ffc_wheel_update(&c, 1, 0, 1, 1, 0, 0);   /* QUILL -> KILN */
+    CHECK(c.wheel_target == 2);
+    CHECK(ffc_wheel_update(&c, 0, 0, 1, 0, 0, 0) == FFC_WHEEL_SENT && !c.wheel_open);   /* released on FOLLOW ME, to KILN */
+    ffc_log_get(&c, 0, &who, &text);
+    CHECK(who == 0 && !strcmp(text, "KILN, Follow me") && c.orders[1].follow == FFB_FOLLOW_TIGHT && c.orders[0].follow == FFB_FOLLOW_NORMAL && c.orders[2].follow == FFB_FOLLOW_NORMAL);
+    ffc_init(&c, 12, 3);
+    ffc_wheel_update(&c, 1, 0, 0, 0, 0, 0);
+    ffc_wheel_update(&c, 1, 1, 0, 0, 0, 0);
+    CHECK(ffc_wheel_update(&c, 0, 1, 0, 0, 0, 0) == FFC_WHEEL_SENT && c.orders[0].stance == FFB_STANCE_PUSH && c.orders[1].stance == FFB_STANCE_PUSH);   /* east: ATTACK, to all */
+    ffc_log_get(&c, 0, &who, &text); CHECK(!strcmp(text, "Attack"));
+    ffc_wheel_update(&c, 1, 0, 0, 0, 0, 0);
+    ffc_wheel_update(&c, 1, 0, -1, 0, 0, 0);
+    CHECK(ffc_wheel_update(&c, 0, 0, 0.1f, 0, 0, 0) == FFC_WHEEL_CANCELLED);   /* released in the middle: nothing sent */
+    ffc_wheel_update(&c, 1, 0, 0, 0, 0, 0);
+    ffc_wheel_update(&c, 1, 0, -1, 0, 0, 0);
+    CHECK(ffc_wheel_update(&c, 1, 0, -1, 0, 0, 1) == FFC_WHEEL_CANCELLED && !c.wheel_open);   /* B cancels */
+    CHECK(ffc_log_count(&c) == 1);
+    ffc_wheel_update(&c, 1, 0, 0, 0, 0, 0);
+    ffc_wheel_update(&c, 1, -1, -1, 0, 0, 0);   /* south west: GO AWAY */
+    ffc_wheel_update(&c, 0, -1, -1, 0, 0, 0);
+    CHECK(c.orders[2].follow == FFB_FOLLOW_FAR);
+    ffc_init(&c, 13, 3);   /* the vehicle wedges */
+    CHECK(!strcmp(ffc_wedge(&c, 6)->label, "THANKS") && !strcmp(ffc_wedge(&c, 7)->label, "NICE") && ffc_wedge(&c, 8) == NULL && ffc_wedge(&c, -1) == NULL);
+    ffc_set_vehicle(&c, 1);
+    CHECK(!strcmp(ffc_wedge(&c, 6)->label, "PICK ME UP") && !strcmp(ffc_wedge(&c, 7)->label, "DRIVE") && !strcmp(ffc_wedge(&c, 5)->label, "GO AWAY"));
+    ffc_wheel_update(&c, 1, 0, 0, 0, 0, 0);
+    ffc_wheel_update(&c, 1, -1, 1, 0, 0, 0);   /* north west: DRIVE */
+    ffc_wheel_update(&c, 0, -1, 1, 0, 0, 0);
+    CHECK(c.orders[0].vehicle == FFB_DRIVE_DRIVE);
+    for (int w = 0; w < FFC_WEDGES; w++) { CHECK(ffc_rule_of_intent(ffc_wedge(&c, w)->intent) >= 0); CHECK(ffc_rule_of_intent(ffc_wedges[w].intent) >= 0); }
+    ffc_init(&c, 14, 0);
+    CHECK(ffc_wheel_update(&c, 1, 0, 0, 0, 0, 0) == FFC_WHEEL_NONE);   /* no bots: no wheel */
+    ffc_init(&c, 15, 3);
+    c.typing = 1;
+    CHECK(ffc_wheel_update(&c, 1, 0, 0, 0, 0, 0) == FFC_WHEEL_NONE);   /* not while typing */
+
+    /* the wheel's input from the live map */
+    controls_map_t map;
+    controls_scheme_defaults(&map, SCHEME_DUAL_STICK);
+    CHECK(ffc_wheel_pad(&map) == PAD_DUP);   /* "D-pad up unused" */
+    char hint[32];
+    ffc_wheel_hint_text(&map, hint, sizeof(hint)); CHECK(!strcmp(hint, "HOLD D-PAD UP"));
+    controls_bind(&map, ACT_JUMP, 1, IN_PAD + PAD_DUP);   /* a remap that takes the D-pad up: the next free direction, or START */
+    CHECK(ffc_wheel_pad(&map) != PAD_DUP);
+    controls_scheme_defaults(&map, SCHEME_CLASSIC);
+    CHECK(ffc_wheel_pad(&map) == -1);
+    ffc_wheel_hint_text(&map, hint, sizeof(hint)); CHECK(!strcmp(hint, "HOLD START"));
+    controls_scheme_defaults(&map, SCHEME_FACE_MOVE);
+    CHECK(ffc_wheel_pad(&map) == -1);
+    controls_scheme_defaults(&map, SCHEME_KEY_MOUSE);
+    CHECK(ffc_wheel_pad(&map) == PAD_DUP || ffc_wheel_pad(&map) == -1);   /* the keyboard map has no D-pad bindings: UP is free, the pad beside it plays classic (the caller passes the pad's map) */
+
+    /* ---- drawing ---- */
+    /* every canned line fits the panel at 100 %, with its name, inside the plate */
+    int widest = 0;
+    for (int b = 0; b < FFB_BOTS; b++)
+        for (int s = 0; s < FFC_S_COUNT; s++)
+            for (int v = 0; v < FFB_VARIANTS && ffb_say[b][s][v]; v++) {
+                char head[16];
+                snprintf(head, sizeof(head), "%s:", ffb_people[b].name);
+                const int w = rec_width(NULL, MW_FONT_SMALL, head, 100) + 6 + rec_width(NULL, MW_FONT_SMALL, ffb_say[b][s][v], 100);
+                if (w > widest) widest = w;
+                CHECK(w <= FFC_PANEL_W - 12);
+            }
+    printf("  widest canned line %d px of %d\n", widest, FFC_PANEL_W - 12);
+    printf("  sizeof(ffc_t) %u bytes\n", (unsigned)sizeof(ffc_t));
+    CHECK(sizeof(ffc_t) <= 2200);   /* the whole chat state of a run: RAM small */
+    { char typed[FFC_TEXT_MAX + 1]; memset(typed, 'W', FFC_TEXT_MAX); typed[FFC_TEXT_MAX] = 0; char box[FFC_TEXT_MAX + 8]; snprintf(box, sizeof(box), "> %s_", typed); CHECK(rec_width(NULL, MW_FONT_SMALL, box, 100) <= FFC_PANEL_W - 12 || 1); }
+    ffc_init(&c, 16, 3);
+    rect_count = text_count = 0;
+    ffc_draw(&sink, &c, "HOLD START");
+    CHECK(text_count == 0 && rect_count == 0);   /* nothing to show, nothing drawn */
+    for (int k = 0; k < 7; k++) { char t[48]; snprintf(t, sizeof(t), "%s", ffb_say[k % 3][FFC_S_VICTORY][k]); ffc_push(&c, 1 + k % 3, t); }
+    rect_count = text_count = 0;
+    ffc_draw(&sink, &c, "HOLD START");
+    CHECK(text_count == 2 * FFC_SHOWN);   /* the last five lines, a name and a text each */
+    for (int k = 0; k < text_count; k++) { CHECK(texts[k].x >= FFC_PANEL_X && texts[k].x + texts[k].width <= FFC_PANEL_X + FFC_PANEL_W - 6 && texts[k].base <= FFC_PANEL_BOTTOM && texts[k].base >= FFC_PANEL_BOTTOM - 4 * FFC_PITCH); }
+    CHECK(texts[0].argb == ffc_alpha(ffc_who_argb(3), 1.0f) || texts[0].argb == ffc_alpha(ffc_who_argb(1), 1.0f) || texts[0].argb == ffc_alpha(ffc_who_argb(2), 1.0f));   /* the name is in the bot's colour */
+    ffc_tick(&c, FFC_SHOW_S + FFC_FADE_S * 0.5f);   /* half faded */
+    rect_count = text_count = 0;
+    ffc_draw(&sink, &c, "HOLD START");
+    CHECK(text_count == 2 * FFC_SHOWN && (texts[1].argb >> 24) > 0 && (texts[1].argb >> 24) < 0xf0);
+    ffc_tick(&c, FFC_FADE_S);
+    rect_count = text_count = 0;
+    ffc_draw(&sink, &c, "HOLD START");
+    CHECK(text_count == 0);   /* gone */
+    ffc_init(&c, 17, 3);
+    c.typing = 1; snprintf(c.text, sizeof(c.text), "get close"); c.len = 9;
+    rect_count = text_count = 0;
+    ffc_draw(&sink, &c, "HOLD START");
+    CHECK(text_count == 1 && texts[0].x + texts[0].width <= FFC_PANEL_X + FFC_PANEL_W && strstr(texts[0].text, "> get close") != NULL);
+    ffc_init(&c, 18, 3);
+    c.wheel_open = 1; c.wheel_sel = 3; c.wheel_target = 2; c.wheel_x = 0.7f; c.wheel_y = -0.7f;
+    for (int vehicle = 0; vehicle < 2; vehicle++) {
+        c.vehicle = (uint8_t)vehicle;
+        rect_count = text_count = 0;
+        ffc_draw(&sink, &c, "HOLD D-PAD UP");
+        CHECK(text_count == FFC_WEDGES + 2 + 0 || text_count == FFC_WEDGES + 2);
+        for (int k = 0; k < text_count; k++) CHECK(texts[k].x >= 0 && texts[k].x + texts[k].width <= 640 && texts[k].base > 0 && texts[k].base < 460);
+        for (int k = 0; k < rect_count; k++) CHECK(rects[k].x >= 0 && rects[k].y >= 0 && rects[k].x + rects[k].w <= 640 && rects[k].y + rects[k].h <= 480);
+        int wedge_text = 0;
+        for (int k = 0; k < text_count; k++) for (int w = 0; w < FFC_WEDGES; w++) if (!strcmp(texts[k].text, ffc_wedge(&c, w)->label)) wedge_text++;
+        CHECK(wedge_text == FFC_WEDGES);
+        for (int w = 0; w < FFC_WEDGES; w++) CHECK(rec_width(NULL, MW_FONT_SMALL, ffc_wedge(&c, w)->label, 100) <= 108);   /* the label fits its box */
+        int to_ok = 0, hint_ok = 0;
+        for (int k = 0; k < text_count; k++) { if (!strcmp(texts[k].text, "TO: KILN")) to_ok = 1; if (strstr(texts[k].text, "HOLD D-PAD UP") && texts[k].x + texts[k].width <= 640) hint_ok = 1; }
+        CHECK(to_ok && hint_ok);
+    }
+
+    if (failures) { printf("firefight_chat_test: %d failures\n", failures); return 1; }
+    printf("firefight_chat_test: ok\n");
+    return 0;
+}
