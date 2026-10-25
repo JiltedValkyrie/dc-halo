@@ -34,6 +34,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 ROOT = Path(__file__).resolve().parents[2]
 B = ROOT / "assets_build"
+FIREFIGHT_HOSTS = ("d40", "b30")   # the maps that host FIREFIGHT (src/level.c firefight_host)
 T = "tools/assets/"
 
 # OpenCE main/main.c:712 scenario_paths, and the release disc of each (docs/MAPS.md)
@@ -112,7 +113,8 @@ def steps(name):
         "collision": [T + "convert_collision.py", *m],
         "door-collision": [T + "convert_door_collision.py", *m],
         "object-collision": [T + "convert_object_collision.py", *m],   # scenery / control / light fixture coll tags
-        "anims": [T + "convert_anims.py", *m] + (["--vehicles"] if vehicles else []),
+        # FIREFIGHT (docs/plans/FIREFIGHT.md): the host maps bake the player body's walk clips too (--body-trim-safe, about 105 KB more on the body graph), so the third person Chief walks
+        "anims": [T + "convert_anims.py", *m] + (["--vehicles"] if vehicles else []) + (["--body-trim-safe"] if name in FIREFIGHT_HOSTS else []),
         "preferred-models": [T + "apply_preferred_models.py", *m],  # opt-in import/prefer/<retail tag path>.dcactor geometry swaps
         "impostors": [T + "bake_impostors.py", *m],
         "audio": ["tools/audio/convert_audio.py", *m, "--categories", "sfx"],
