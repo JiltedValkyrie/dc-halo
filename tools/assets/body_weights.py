@@ -144,3 +144,87 @@ def weights(pos, nodes, triangles):
             if weight:
                 out[i] = HAIR | weight
     return out
+
+
+# ---- Flood soft groups (lead spec F1): the infection form's sac and the carrier's sacks -------------------------
+# PART_BODY_SOFT (0x1000) with PART_BODY_MOTION on the part: the same sparse channel, the weight byte read as group
+# (bits 6..7) and weight / 63 (bits 0..5). The anchor of group g is the node whose DCMD node record pad (+6, s16,
+# 0 on every other node) is g + 1. Only the sac bones' vertices move: their skin weight to the group's bones, faded
+# to 0 over SOFT_RINGS welded mesh rings from any vertex that is not skinned to a sac (tentacles, body-tail,
+# antennas, legs, arms stay still, so no join tears). Only the listed shaders: the infection form's tentacle part
+# never gets a channel. Deterministic: bone names + mesh topology, no hand paint.
+SOFT_VERSION = 1
+PART_BODY_SOFT = 0x1000
+SOFT_GROUP_SHIFT = 6
+SOFT_WEIGHT_MAX = 63
+SOFT_RINGS = 2
+SOFT_MODELS = {
+    "characters\\flood_infection\\flood_infection": {
+        "shaders": ("characters\\flood_infection\\shaders\\flood_infection",),
+        "groups": (("frame body-sac",),),
+    },
+    "characters\\floodcarrier\\floodcarrier": {
+        "shaders": ("characters\\floodcarrier\\shaders\\floodcarrier skin",),
+        "groups": (("frame sack root", "frame sack center"), ("frame sack left",), ("frame sack right",)),
+    },
+}
+
+
+def soft_groups(model_path, node_names):
+    """-> [(anchor node, (node, ...)), ...] for a soft model whose sac bones all exist, else []."""
+    spec = SOFT_MODELS.get(model_path)
+    if not spec:
+        return []
+    index = {name: i for i, name in enumerate(node_names)}
+    if any(name not in index for group in spec["groups"] for name in group):
+        return []   # an unknown skeleton fails closed: nothing moves
+    return [(index[group[0]], tuple(index[name] for name in group)) for group in spec["groups"]]
+
+
+def soft_weights(model_path, node_names, shader_path, verts, triangles):
+    """One part's soft channel bytes (len(verts), 0 = still), or an all-zero array. verts: convert_models VOUT."""
+    out = np.zeros(len(verts), np.uint8)
+    spec = SOFT_MODELS.get(model_path)
+    groups = soft_groups(model_path, node_names)
+    if not groups or shader_path not in spec["shaders"] or not len(verts):
+        return out
+    n0, n1 = verts["n0"].astype(int), verts["n1"].astype(int)
+    w0 = verts["w"].astype(np.float64) / 32767.0
+    skin = np.zeros((len(groups), len(verts)))
+    for g, (_, nodes) in enumerate(groups):
+        skin[g] = np.isin(n0, nodes) * w0 + (np.isin(n1, nodes) & (n1 != 255)) * (1.0 - w0)
+    total = skin.sum(0)
+    p = verts["p"].astype(np.float64)
+    key = [tuple(np.round(v, 7)) for v in p]
+    adjacency = {k: set() for k in key}
+    for a, b, c in np.asarray(triangles).reshape(-1, 3):
+        for u, v in ((a, b), (b, c), (c, a)):
+            adjacency[key[u]].add(key[v]); adjacency[key[v]].add(key[u])
+    still = {key[i] for i in range(len(p)) if total[i] <= 1e-6}
+    distance = {k: 0 for k in still}   # rings from the nearest vertex that does not move
+    frontier = set(still)
+    for ring in range(1, SOFT_RINGS + 1):
+        follow = set()
+        for k in frontier:
+            for neighbour in adjacency[k]:
+                if neighbour not in distance:
+                    distance[neighbour] = ring
+                    follow.add(neighbour)
+        frontier = follow
+    fade = smooth(np.array([distance.get(k, SOFT_RINGS) for k in key], float), 0, SOFT_RINGS)
+    weight = np.clip(total, 0, 1) * fade
+    group = skin.argmax(0)
+    q = np.rint(SOFT_WEIGHT_MAX * weight).astype(int)
+    moving = q > 0
+    out[moving] = (group[moving] << SOFT_GROUP_SHIFT) | q[moving]
+    return out
+
+
+def soft_channel(weights):
+    """A channel packet (count, indices, weights, even pad) for a part's soft weights, b'' when nothing moves."""
+    import struct
+    ids = np.flatnonzero(weights).astype("<u2")
+    if not len(ids):
+        return b""
+    packet = struct.pack("<H", len(ids)) + ids.tobytes() + weights[ids].astype(np.uint8).tobytes()
+    return packet + b"\0" * (len(packet) & 1)

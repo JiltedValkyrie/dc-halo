@@ -3721,6 +3721,9 @@ typedef struct {
     uint8_t euler_ce;           /* cinematics\scenery\planets\*: a cutscene actor of it is oriented by OpenCE's matrix4x3_rotation_from_angles (rotation_ce), not the port's yaw / pitch / roll */
     uint8_t enemy_ship;         /* ENEMY_SHIP_MODELS (Banshee, Ghost, Wraith, c_dropship): as a gameplay vehicle, seen out to the map's fog distance */
     uint8_t cortana;            /* additive hologram keeps its source colour */
+    uint8_t soft_groups;        /* Flood soft groups (body_motion.h, lead spec F1): sac groups whose anchor node pad marks them (convert_models / body_weights), 0 none */
+    uint8_t soft_node[BODY_SOFT_GROUPS];   /* each group's anchor node */
+    float soft_size;            /* the bind height (hi z - lo z), model units: the soft springs' scale */
     int rain_tex;               /* Cortana's code rain tile: the pak entry of the model's shader flagged MODEL_SHADER_RAIN (no parts), -1 none */
     uint8_t holo;               /* Cortana's chip stand and hologram effects: self-lit additive parts fade and flicker (holo_flicker) */
     uint8_t character;          /* character model; cutscenes keep its mesh */
@@ -4851,6 +4854,19 @@ static int load_model_slot(model_t *m, FILE *pakf, const uint32_t *table, uint32
     return -1;
 }
 
+/* The Flood soft groups of a loaded model: node pad (+6 of a DCMD node) g + 1 marks group g's anchor (convert_models, body_weights.SOFT_MODELS).
+ * A model without them, or a pad out of range, has none: nothing moves. */
+static void soft_model_flags(model_t *m) {
+    m->soft_groups = 0;
+    m->soft_size = m->hi[2] - m->lo[2];
+    if (!m->data || !(m->soft_size > 1e-4f)) return;
+    for (unsigned k = 0; k < m->nodes && k < ANIM_MAX_NODES; k++) {
+        int16_t pad;
+        memcpy(&pad, m->data + m->off[0] + 44 * k + 6, 2);
+        if (pad >= 1 && pad <= BODY_SOFT_GROUPS) { m->soft_node[pad - 1] = (uint8_t)k; if (pad > m->soft_groups) m->soft_groups = (uint8_t)pad; }
+    }
+}
+
 static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint32_t anim_key) {
     if(!models || model_count>=model_capacity) return NULL;
     loading_show("Loading model and animation",asset_tag_name(table[slot*3]));
@@ -4867,6 +4883,7 @@ static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint
         if (!strcmp(name, HERO_MODELS[h])) m->hero = 1;
     m->chief = name && !strcmp(name, CHIEF_MODEL_NAME);
     m->cortana = is_cortana_model_name(name);
+    soft_model_flags(m);
     m->holo = name && (!strcmp(name, "scenery\\cortana_chip\\cortana_chip") || !strcmp(name, "cinematics\\effects\\cortana effects\\cortana effects"));
     m->character = name && !strncmp(name, "characters\\", 11);
     m->shadow_hero = shadow_hero_kind(name);
@@ -6384,13 +6401,17 @@ typedef struct {
     int body_on;
     shz_vec3_t body_hip[2];
     float body_hair;
+    int body_soft_on;                     /* Flood soft groups: PART_BODY_SOFT vertices move by body_soft[group] (view space) times weight / 63 */
+    shz_vec3_t body_soft[BODY_SOFT_GROUPS];
     float jig_pad;                        /* model units: how far the spring can move a vertex (the node spheres of the pose cull grow by it) */
 } draw_ctx_t;
 /* CHEST MOTION (src/secondary_motion.h): jig_prepare (draw_models) steps this placement's spring and leaves its offset in model space in jig_ms; the next
  * build_ctx turns it into draw_ctx.jig. 0 pending: the placement is drawn exactly as before. */
-static int jig_pending, body_pending;
-static shz_vec3_t body_hip_ms[2];
-static float body_hair_ms;
+static int jig_pending, body_pending, body_soft_pending;
+static shz_vec3_t body_hip_ms[2], body_soft_ms[BODY_SOFT_GROUPS];
+static float body_hair_ms, body_soft_pad;
+static struct { int key; float d; } soft_cand[BODY_PLACEMENTS];   /* the opaque pass's nearest soft placements for this frame's schedule (draw_models) */
+static unsigned soft_cand_n;
 static float jig_ms[2][3];   /* per breast (0 left, 1 right), model space of the pose */
 static draw_ctx_t draw_ctx;
 
@@ -6550,6 +6571,13 @@ static void build_ctx(const model_t *m, const placement_t *pl, const anim_mat_t 
         draw_ctx.body_hair = body_hair_ms;
         draw_ctx.jig_pad = JIG_PAD;   /* larger than either the hip or hair cap */
     }
+    draw_ctx.body_soft_on = body_soft_pending;
+    body_soft_pending = 0;
+    if (draw_ctx.body_soft_on) {
+        shz_xmtrx_load_3x4(&base);
+        for (unsigned g = 0; g < BODY_SOFT_GROUPS; g++) draw_ctx.body_soft[g] = shz_xmtrx_transform_vec3(body_soft_ms[g]);
+        draw_ctx.jig_pad = body_soft_pad;   /* the soft cap in this model's units */
+    }
     /* the light in model space: r^T * l (normals are rotated by r only) */
     const float sx = L ? -L->light0_dir[0] : -0.30f, sy = L ? -L->light0_dir[1] : -0.40f, sz = L ? -L->light0_dir[2] : 0.86f;
     shz_vec3_t lm = shz_vec3_init(pl->r[0] * sx + pl->r[3] * sy + pl->r[6] * sz,
@@ -6637,7 +6665,7 @@ static int pose_cull_setup(const model_t *m, const placement_t *pl) {
     const mb_frustum_t f = mb_frustum(frustum_x, frustum_y, near_z, frame_far_z);
     const float *radii = m->node_r;
     float grown[ANIM_MAX_NODES];
-    if (draw_ctx.jig_on || draw_ctx.body_on) {   /* CHEST / BODY MOTION: the chest's vertices leave their node's sphere by up to the spring's cap */
+    if (draw_ctx.jig_on || draw_ctx.body_on || draw_ctx.body_soft_on) {   /* CHEST / BODY MOTION: the chest's vertices leave their node's sphere by up to the spring's cap */
         for (unsigned i = 0; i < m->nodes && i < ANIM_MAX_NODES; i++) grown[i] = m->node_r[i] + draw_ctx.jig_pad;
         radii = grown;
     }
@@ -7294,11 +7322,40 @@ static void screen_feather_part(const uint8_t *src, const uint16_t *idx, uint32_
 
 /* Sparse body channel: same posed displacement in base, glass/reflection and
  * detail passes. No shadow-mesh walk calls this; its caster remains unjiggled. */
+static void body_moved_vertex(unsigned i, shz_vec3_t delta) {
+    float *o = &xf[i * XF_STRIDE];
+    const shz_vec3_t moved = shz_vec3_add(shz_vec3_init(o[0],o[1],o[2]),delta);
+    o[0] = moved.x; o[1] = moved.y; o[2] = moved.z;
+    xf_out[i] = outcode_k(o[0],o[1],o[2],frustum_x,frustum_y,GUARD*frustum_x,GUARD*frustum_y,near_z,frame_far_z);
+    if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD))) {
+        const float inv = shz_invf_fsrra(o[2]);
+        float *screen = &xf_scr[i * 4];
+        screen[0] = scr_cx + o[0] * inv * scr_sx;
+        screen[1] = scr_cy - o[1] * inv * scr_sy;
+        screen[2] = inv;
+        xf_argb[i] = pack_rgb((uint32_t)draw_alpha << 24,o[5],o[6],o[7]);   /* a previously clipped vertex had no packed colour */
+    }
+}
+static void body_soft_vertices(const body_weights_t *w) {
+    for (unsigned k = 0; k < w->count; k++) {
+        const uint8_t weight = w->weight[k];
+        const unsigned g = weight >> 6;
+        if (g >= BODY_SOFT_GROUPS || !(weight & 63u)) continue;
+        body_moved_vertex(w->index[k], shz_vec3_scale(draw_ctx.body_soft[g], (weight & 63u) * (1.0f / 63.0f)));
+    }
+}
 static __attribute__((noinline)) void body_part_vertices(const model_t *m, const uint8_t *part, const uint8_t *src, uint32_t nv) {
     const draw_ctx_t *c = &draw_ctx;
-    if (!c->body_on) return;
+    if (!c->body_on && !c->body_soft_on) return;
     const body_weights_t w = body_weights(m->data, m->data_bytes, part, nv);
     if (!w.count) return;
+    uint16_t part_flags;
+    memcpy(&part_flags, part + 2, 2);
+    if (part_flags & PART_BODY_SOFT) {   /* Flood soft groups: bits 6..7 the group, 0..5 the weight / 63, along world up */
+        if (c->body_soft_on) body_soft_vertices(&w);
+        return;
+    }
+    if (!c->body_on) return;
     const float *e = c->node[c->skinned ? BODY_HEAD_NODE : 0].elem;
     const shz_vec3_t ax = shz_vec3_init(e[0],e[1],e[2]);
     const shz_vec3_t ay = shz_vec3_init(e[3],e[4],e[5]);
@@ -7684,7 +7741,7 @@ static void placement_matrix(const placement_t *pl, anim_mat_t *place) {
 #if CORTANA_JIGGLE
 #define JIG_POOL 4
 #define JIG_REST 0.00005f   /* model units (about 0.1 px in the viewer): under this the springs count as settled and the vertex pass is not taken */
-typedef struct { jig_state_t st, hip; body_hair_t hair; uint32_t generation; } jig_slot_t;
+typedef struct { jig_state_t st, hip; body_hair_t hair; body_soft_t soft; uint32_t generation; } jig_slot_t;
 static jig_slot_t jig_pool[JIG_POOL];
 static body_budget_t jig_budget;
 static jig_state_t *jig_state_of(int index) {
@@ -7693,7 +7750,7 @@ static jig_state_t *jig_state_of(int index) {
         if (a->key != index + 1) continue;
         if (jig_pool[i].generation != a->generation) {
             jig_reset(&jig_pool[i].st); jig_reset(&jig_pool[i].hip);
-            body_hair_reset(&jig_pool[i].hair);
+            body_hair_reset(&jig_pool[i].hair); body_soft_reset(&jig_pool[i].soft);
             jig_pool[i].generation = a->generation;
         }
         return &jig_pool[i].st;
@@ -7740,8 +7797,35 @@ static void body_prepare(jig_state_t *chest, const model_t *m, const placement_t
     body_hair_ms = shz_fminf(slot->hair.x,hair_limit) * fade;
     body_pending = jig_amount(&slot->hip) > JIG_REST || body_hair_ms > 0.0000001f;
 }
+/* Flood soft groups (lead spec F1; fixed tuning, never AGE): within BODY_SOFT_RANGE, sharing the four slots. Each group's anchor is its node's posed
+ * origin in world space (no pose: the placement origin, so its own motion still drives it); the offset moves along world up, carried into model
+ * space (R^T up), faded with the slot's handover and over the last wu of the range. */
+static void soft_prepare(const model_t *m, const placement_t *pl, int index, const anim_mat_t *skin, float dist2) {
+    if (dist2 >= BODY_SOFT_RANGE * BODY_SOFT_RANGE || pl->corpse) return;
+    jig_state_t *st = jig_state_of(index);
+    if (!st) return;
+    jig_slot_t *slot = NULL;
+    unsigned slot_id = 0;
+    for (unsigned i = 0; i < JIG_POOL; i++) if (&jig_pool[i].st == st) { slot = &jig_pool[i]; slot_id = i; }
+    if (!slot) return;
+    const unsigned groups = m->soft_groups;
+    float anchor[BODY_SOFT_GROUPS][3];
+    static const float bind[12] __attribute__((aligned(16))) = {1,0,0,0,1,0,0,0,1,0,0,0};
+    for (unsigned g = 0; g < groups; g++) {
+        float rot[9];
+        body_anchor(pl, skin && m->soft_node[g] < m->nodes ? skin[m->soft_node[g]].elem : bind, shz_vec3_init(0,0,0), anchor[g], rot);
+    }
+    if (jig_budget.slot[slot_id].wanted) body_soft_step(&slot->soft, (const float (*)[3])anchor, groups, shz_fabsf(pl->scale), m->soft_size, texanim_ms);
+    const float fade = jig_budget.slot[slot_id].mix * shz_smoothstepf(BODY_SOFT_RANGE - shz_sqrtf(dist2),0.0f,1.0f);
+    const shz_vec3_t up = shz_vec3_init(pl->r[6], pl->r[7], pl->r[8]);   /* R^T (0, 0, 1): world up in model space */
+    for (unsigned g = 0; g < BODY_SOFT_GROUPS; g++)
+        body_soft_ms[g] = shz_vec3_scale(up, g < groups ? body_soft_offset(&slot->soft, g) * m->soft_size * fade : 0.0f);
+    body_soft_pad = BODY_SOFT_CAP * m->soft_size;
+    body_soft_pending = fade > 0.0f && body_soft_amount(&slot->soft, groups) > BODY_SOFT_REST;
+}
 static void jig_prepare(const model_t *m, const placement_t *pl, int index, const anim_mat_t *skin, float dist2) {
-    jig_pending = body_pending = 0;
+    jig_pending = body_pending = body_soft_pending = 0;
+    if (m->soft_groups && !m->cortana) { soft_prepare(m, pl, index, skin, dist2); return; }
     if (!m->cortana || m->nodes <= JIG_CHEST_NODE) return;
     if (dist2 >= BODY_RANGE * BODY_RANGE || pl->corpse) return;
     jig_state_t *st = jig_state_of(index);
@@ -7779,7 +7863,7 @@ static void jig_prepare(const model_t *m, const placement_t *pl, int index, cons
     jig_pending = 1;
 }
 #else
-static void jig_prepare(const model_t *m, const placement_t *pl, int index, const anim_mat_t *skin, float dist2) { (void)m; (void)pl; (void)index; (void)skin; (void)dist2; jig_pending = body_pending = 0; }
+static void jig_prepare(const model_t *m, const placement_t *pl, int index, const anim_mat_t *skin, float dist2) { (void)m; (void)pl; (void)index; (void)skin; (void)dist2; jig_pending = body_pending = body_soft_pending = 0; }
 static void jig_schedule(const int *keys, unsigned count) { (void)keys; (void)count; }
 static void jig_set_age(int age) { (void)age; }
 static void jig_set_viewer_scale(float scale) { (void)scale; }
@@ -9591,13 +9675,34 @@ static void draw_models(int translucent) {
         placement_order[n++].i = (uint16_t)k;
     }
     qsort(placement_order, n, sizeof(chunk_key_t), chunk_key_cmp);
-    int jig_keys[BODY_PLACEMENTS]; unsigned jig_count = 0;
-    for (unsigned j = 0; j < n && jig_count < BODY_PLACEMENTS; j++) {
-        const placement_t *p = &placements[placement_order[j].i];
-        if (!models[p->model].cortana || p->corpse || placement_order[j].d >= BODY_RANGE*BODY_RANGE) continue;
-        jig_keys[jig_count++] = (int)placement_order[j].i + 1;
+    /* The four shared motion slots (body_motion.h), nearest first: H2 Cortana within BODY_RANGE is additive (this list in the translucent pass), the
+     * Flood soft groups within BODY_SOFT_RANGE are opaque (the opaque pass keeps its nearest four in soft_cand); the translucent pass schedules once a
+     * frame from both. A soft placement admitted this frame starts moving next frame (the slot fades in over 0.3 s anyway). */
+    if (!translucent) {
+        soft_cand_n = 0;
+        for (unsigned j = 0; j < n && soft_cand_n < BODY_PLACEMENTS; j++) {
+            const placement_t *p = &placements[placement_order[j].i];
+            const model_t *pm = &models[p->model];
+            if (!pm->soft_groups || pm->cortana || p->corpse || placement_order[j].d >= BODY_SOFT_RANGE*BODY_SOFT_RANGE) continue;
+            soft_cand[soft_cand_n].key = (int)placement_order[j].i + 1;
+            soft_cand[soft_cand_n++].d = placement_order[j].d;
+        }
+    } else {
+        struct { int key; float d; } cand[2 * BODY_PLACEMENTS];
+        unsigned count = 0;
+        for (unsigned j = 0; j < soft_cand_n; j++) { cand[count].key = soft_cand[j].key; cand[count++].d = soft_cand[j].d; }
+        unsigned cortanas = 0;
+        for (unsigned j = 0; j < n && cortanas < BODY_PLACEMENTS; j++) {
+            const placement_t *p = &placements[placement_order[j].i];
+            if (!models[p->model].cortana || p->corpse || placement_order[j].d >= BODY_RANGE*BODY_RANGE) continue;
+            cand[count].key = (int)placement_order[j].i + 1; cand[count++].d = placement_order[j].d; cortanas++;
+        }
+        for (unsigned a = 1; a < count; a++)   /* nearest first (insertion sort, 8 at most) */
+            for (unsigned b = a; b > 0 && cand[b - 1].d > cand[b].d; b--) { const int k = cand[b].key; const float d = cand[b].d; cand[b] = cand[b - 1]; cand[b - 1].key = k; cand[b - 1].d = d; }
+        int jig_keys[BODY_PLACEMENTS] = { 0 }; unsigned jig_count = 0;
+        for (unsigned j = 0; j < count && jig_count < BODY_PLACEMENTS; j++) jig_keys[jig_count++] = cand[j].key;
+        jig_schedule(jig_keys,jig_count);
     }
-    if (translucent) jig_schedule(jig_keys,jig_count);   /* Stage C: H2 Cortana is additive */
 
     /* Reserve submission for Halo and soldiers before nearer props spend the list.
      * PVR depth still resolves ship/ring occlusion normally. */
@@ -21052,7 +21157,7 @@ static void gallery_model_pass(int translucent) {
         }
         cc_colour.m = m;
     }
-    const int jig_key = 1; jig_schedule(&jig_key, m->cortana && !pl->corpse && dist2 < BODY_RANGE*BODY_RANGE ? 1 : 0);
+    const int jig_key = 1; jig_schedule(&jig_key, !pl->corpse && ((m->cortana && dist2 < BODY_RANGE*BODY_RANGE) || (m->soft_groups && dist2 < BODY_SOFT_RANGE*BODY_SOFT_RANGE)) ? 1 : 0);
     jig_prepare(m, pl, 0, gallery_posed ? gallery_skin : NULL, dist2);   /* CHEST MOTION: Cortana's spring follows the clip's skin (paused: it settles, the skin is the same); the bind pose leaves it at rest */
     objlight_lighting_t key_fill;
     if (GALLERY_LIGHTS_USE_KEY(gallery_lights)) {   /* two fixed world lights + ambient (gallery_ui.h LIGHTS): the model's placement turns under them */

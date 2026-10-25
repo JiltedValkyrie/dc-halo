@@ -403,3 +403,14 @@ Verified by `tests/objfeat_test.c` (python: `tests/test_object_features.py`): ra
 points, widths 0.12-0.3, heights 0 and 0.2-0.5) against an independent double precision polygon oracle (slab over each polygon, cylinder per marked edge, the two vertical prisms of an edge,
 sphere and vertical cylinder per vertex, all moved by the pill height as OpenCE does): 0 disagree beyond 2 mm (float noise); the 150 queries that fill a 256 entry feature list are skipped (the
 engine drops what the oracle sees there, as OpenCE does).
+
+## Flood soft groups channel (F1, 2026-10-24; cosmetic departure, boot pending)
+
+`convert_models.convert` writes the Stage C sparse channel (part flag 0x2000 PART_BODY_MOTION, part +36 the model-relative channel offset) on the sac parts of two retail models, flagged 0x1000 PART_BODY_SOFT so the weight byte reads differently: bits 6..7 the group, bits 0..5 the weight / 63. `body_weights.py` SOFT_MODELS / `soft_weights` (SOFT_VERSION 1) decide it from bone names and mesh topology, no hand paint: a vertex's skin weight to its group's bones, faded to 0 over 2 welded mesh rings from any vertex skinned to no sac bone. Only the listed shaders: the infection form's `infection_tentacles` part never has a channel; the tentacle, `body-tail` and antenna bones are never in a group. Each group's anchor is the node whose DCMD node pad (+6, 0 elsewhere) is group + 1; the runtime (`level.c soft_model_flags`) reads the pads at load. An unknown skeleton gets nothing.
+
+| Model | Groups (anchor first) | Moving vertices (all geometries) | Blob growth |
+|---|---|---|---|
+| `characters\flood_infection\flood_infection` | `frame body-sac` | 61 (the sac's 13 .. 33 per LOD; 0 on the tentacle part) | +212 B (19,816 -> 20,028) |
+| `characters\floodcarrier\floodcarrier` | `frame sack root` + `frame sack center`; `frame sack left`; `frame sack right` | 177 of 590 | +546 B (22,164 -> 22,710) |
+
+Vertices, indices, the pad byte (byte 15) and every other part byte are identical with and without the channel (`tests/test_body_motion.py FloodSoft`, needs the Xbox image). The viewer's pak (GALLERY) and low-only builds carry none. Rebuild: models.pak of the maps that load these two models (c10, c20, c40, d20, d40) and restage; nothing else changes.
