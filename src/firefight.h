@@ -43,6 +43,29 @@ static const ff_arena_t ff_arenas[FF_ARENAS] = {
     { "TERMINUS", 14.0f, 4.0f, 11.0f, { 55, 120, 200 }, 0.55f, { 0.22f, 0.26f, 0.34f }, { 0.04f, 0.05f, 0.08f }, { 1.00f, 0.35f, 0.45f }, 0.5f, 1 },
 };
 
+/* BSP arenas (69 ARENA; Halo: DCE DEPARTURE, not OpenCE): an arena may be a piece of a real level instead of the plane. One row per (host map, arena) in src/firefight_arenas.h,
+ * baked by tools/assets/arena_bake.py against the level's collision BSP: the BSP to load, the barrier's centre and radius, and every spot the run places things on (the player
+ * starts, the weapon ring in ff_ring_pos's order, the enemies' spawn spots, the vehicles' spawn spots and the drivers' positions). The level's own floor, walls, ramps and decks
+ * are the BSP's (collision.c sweeps it before the extra hook); the analytic world keeps the barrier and the props. */
+#define FFAR_STARTS 4
+#define FFAR_SPAWNS 24
+#define FFAR_VEHICLES 6
+#define FFAR_DRIVE 12
+typedef struct {
+    const char *map;                     /* the host map's id (map_info()->id): "b30", "c40" */
+    uint8_t arena;                       /* FF_ARENA_PURGATORY / FF_ARENA_TERMINUS */
+    const char *bsp;                     /* bsp/<name>.dcb */
+    float centre[3], radius;             /* the barrier's axis (z: the start's floor) and radius */
+    uint8_t start_count, ring_count, spawn_count, vehicle_count, drive_count;
+    float starts[FFAR_STARTS][4];        /* x y z yaw */
+    float ring[FF_RING_ITEMS][3];
+    float spawns[FFAR_SPAWNS][3];
+    float vehicles[FFAR_VEHICLES][4];    /* x y z yaw (towards the centre) */
+    float drive[FFAR_DRIVE][3];
+} ff_bsp_arena_t;
+#define FF_NO_GROUND (-1e30f)
+typedef float (*ff_ground_fn)(float x, float y, float *normal_z);   /* the floor z under (x, y) (and its normal's z), FF_NO_GROUND when there is none */
+
 /* ---- the props (P70, Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight) ----
  * Every prop is a real mesh of the host map (level.c firefight_load_prop_models: a table of CE scenery / device models per host, each with its OpenCE collision tag in the map's
  * objcoll.pak) and its collision is that tag (objcoll_trace, physics/collision_models.c), not a box. The kinds are slots 1 .. FF_KINDS_MAX - 1 of ff_world_t.kind (0 is "none"); a slot
@@ -91,8 +114,14 @@ typedef struct {
     float centre[2];                /* where the live set was last chosen */
     int placed, chosen;
     const ff_arena_t *arena;        /* NULL: PURGATORY (a zeroed world, the host tests) */
+    const ff_bsp_arena_t *bsp;      /* a BSP arena (level.c loads its BSP), NULL: the plane round the origin */
+    ff_ground_fn ground;            /* with bsp: the level's floor (level.c, a down trace) */
 } ff_world_t;
 static inline const ff_arena_t *ff_arena_of(const ff_world_t *w) { return w->arena ? w->arena : &ff_arenas[FF_ARENA_PURGATORY]; }
+/* The barrier's axis and radius: a BSP arena's own, else the origin and the arena table's. */
+static inline float ff_radius(const ff_world_t *w) { return w->bsp ? w->bsp->radius : ff_arena_of(w)->radius; }
+static inline float ff_origin_x(const ff_world_t *w) { return w->bsp ? w->bsp->centre[0] : 0.0f; }
+static inline float ff_origin_y(const ff_world_t *w) { return w->bsp ? w->bsp->centre[1] : 0.0f; }
 
 
 /* One avalanche of (seed, cx, cy): a 32 bit hash with no state. */
@@ -114,11 +143,17 @@ static inline void ff_ring_pos(unsigned i, float ring_r, float out[2]) {
     out[1] = r * sc.sin;
 }
 
+/* The ring item i's spot of this world: a BSP arena's baked one, else ff_ring_pos round the origin. */
+static inline void ff_ring_spot(const ff_world_t *w, unsigned i, float out[3]) {
+    if (w->bsp && i < w->bsp->ring_count) { out[0] = w->bsp->ring[i][0]; out[1] = w->bsp->ring[i][1]; out[2] = w->bsp->ring[i][2]; return; }
+    ff_ring_pos(i, ff_arena_of(w)->ring_r, out);
+    out[2] = 0.0f;
+}
+
 /* The prop of cell (cx, cy), or kind NONE: a pure function of (seed, cell, the valid kinds). The jitter keeps a prop's centre inside its own cell; ff_props_place prunes the overlaps. */
 static inline ff_prop_t ff_cell_prop(const ff_world_t *w, int32_t cx, int32_t cy) {
     ff_prop_t p;
     p.kind = FF_PROP_NONE; p.live = 0; p.inst = -1; p.x = p.y = p.yaw = p.hx = p.hy = p.h = 0.0f;
-    const ff_arena_t *arena = ff_arena_of(w);
     unsigned total = 0;
     for (unsigned k = 1; k < FF_KINDS_MAX; k++) if (w->kind[k].valid) total += w->kind[k].weight;
     if (!total) return p;
@@ -144,27 +179,40 @@ static inline ff_prop_t ff_cell_prop(const ff_world_t *w, int32_t cx, int32_t cy
     p.h = kd->h;
     p.kind = (uint8_t)kind;
     const float cl = FF_CLEAR_R + (p.hx > p.hy ? p.hx : p.hy);
-    if (shz_vec2_magnitude_sqr(shz_vec2_init(p.x, p.y)) < cl * cl) { p.kind = FF_PROP_NONE; return p; }
+    const float sx = w->bsp ? w->bsp->starts[0][0] : 0.0f, sy = w->bsp ? w->bsp->starts[0][1] : 0.0f;   /* the start */
+    if (shz_vec2_distance_sqr(shz_vec2_init(p.x, p.y), shz_vec2_init(sx, sy)) < cl * cl) { p.kind = FF_PROP_NONE; return p; }
     for (unsigned i = 0; i < FF_RING_ITEMS; i++) {
-        float r[2];
-        ff_ring_pos(i, arena->ring_r, r);
+        float r[3];
+        ff_ring_spot(w, i, r);
         const float c = FF_RING_CLEAR + (p.hx > p.hy ? p.hx : p.hy);
         if (shz_vec2_distance_sqr(shz_vec2_init(p.x, p.y), shz_vec2_init(r[0], r[1])) < c * c) { p.kind = FF_PROP_NONE; return p; }
     }
-    const float edge = arena->radius - 1.0f - (p.hx > p.hy ? p.hx : p.hy);   /* the whole footprint inside the barrier, a metre to spare */
-    if (edge < 0.0f || shz_vec2_magnitude_sqr(shz_vec2_init(p.x, p.y)) > edge * edge) p.kind = FF_PROP_NONE;
+    const float edge = ff_radius(w) - 1.0f - (p.hx > p.hy ? p.hx : p.hy);   /* the whole footprint inside the barrier, a metre to spare */
+    if (edge < 0.0f || shz_vec2_distance_sqr(shz_vec2_init(p.x, p.y), shz_vec2_init(ff_origin_x(w), ff_origin_y(w))) > edge * edge) { p.kind = FF_PROP_NONE; return p; }
+    if (w->bsp && w->ground) {   /* a BSP arena: the footprint's floor must be there, walkable (normal z 0.8, about 37 degrees) and flat to 0.35 wu (no prop on a ramp, a ledge or a deck's edge) */
+        float lo = 1e30f, hi = -1e30f;
+        for (int k = 0; k < 5; k++) {
+            const float qx = p.x + (k == 1 ? p.hx : k == 2 ? -p.hx : 0.0f), qy = p.y + (k == 3 ? p.hy : k == 4 ? -p.hy : 0.0f);
+            float nz = 0.0f;
+            const float z = w->ground(qx, qy, &nz);
+            if (z == FF_NO_GROUND || nz < 0.8f) { p.kind = FF_PROP_NONE; return p; }
+            lo = z < lo ? z : lo;
+            hi = z > hi ? z : hi;
+        }
+        if (hi - lo > 0.35f) p.kind = FF_PROP_NONE;
+    }
     return p;
 }
 
 /* Places every prop of the arena, once the kinds are known (level.c, after the models are loaded): the cells inside the barrier, row by row, so the first of two overlapping props wins
  * (their footprints' circles); at most FF_HEAVY_MAX heavy ones. Deterministic in (seed, kinds). Nothing is live yet. */
 static inline void ff_props_place(ff_world_t *w) {
-    const ff_arena_t *arena = ff_arena_of(w);
-    const int32_t n = (int32_t)ceilf(arena->radius / FF_CELL) + 1;
+    const int32_t n = (int32_t)ceilf(ff_radius(w) / FF_CELL) + 1;
+    const int32_t ox = (int32_t)floorf(ff_origin_x(w) / FF_CELL), oy = (int32_t)floorf(ff_origin_y(w) / FF_CELL);   /* the cells round the barrier's axis */
     unsigned heavy = 0;
     w->count = 0; w->live_count = w->live_tris = 0; w->chosen = 0;
-    for (int32_t cy = -n; cy <= n; cy++)
-        for (int32_t cx = -n; cx <= n; cx++) {
+    for (int32_t cy = oy - n; cy <= oy + n; cy++)
+        for (int32_t cx = ox - n; cx <= ox + n; cx++) {
             ff_prop_t p = ff_cell_prop(w, cx, cy);
             if (p.kind == FF_PROP_NONE || w->count >= FF_PROPS_ALL) continue;
             if (w->kind[p.kind].heavy && heavy >= FF_HEAVY_MAX) continue;
@@ -303,24 +351,24 @@ static inline int ff_prop_trace(const ff_prop_t *p, const ff_kind_t *kd, const f
 static inline int ff_trace(const ff_world_t *w, const float a[3], const float b[3], float radius, ff_hit_t *hit) {
     hit->fraction = 1.0f; hit->normal[0] = hit->normal[1] = 0.0f; hit->normal[2] = 1.0f;
     int found = 0;
-    /* the floor: the sphere centre may not go below `radius`. A body already at or under it that moves down stops there at once (it cannot fall through). */
-    if (b[2] < a[2] && b[2] < radius) {
+    /* the floor: the sphere centre may not go below `radius`. A body already at or under it that moves down stops there at once (it cannot fall through). A BSP arena's floor is the level's. */
+    if (!w->bsp && b[2] < a[2] && b[2] < radius) {
         float f = a[2] <= radius + 1e-5f ? 0.0f : (a[2] - radius) / (a[2] - b[2]);
         if (f < 1.0f) { hit->fraction = f; hit->normal[0] = hit->normal[1] = 0.0f; hit->normal[2] = 1.0f; found = 1; }
     }
-    /* the barrier: the centre stays within FF_RADIUS - radius of the axis; the normal faces the arena. */
+    /* the barrier: the centre stays within the radius - radius of the axis (a BSP arena's centre, else the origin); the normal faces the arena. */
     {
-        const float lim = ff_arena_of(w)->radius - radius, lim2 = lim * lim;
+        const float lim = ff_radius(w) - radius, lim2 = lim * lim, ox = ff_origin_x(w), oy = ff_origin_y(w);
         const float dx = b[0] - a[0], dy = b[1] - a[1];
-        const shz_vec2_t va = shz_vec2_init(a[0], a[1]), vd = shz_vec2_init(dx, dy);
+        const shz_vec2_t va = shz_vec2_init(a[0] - ox, a[1] - oy), vd = shz_vec2_init(dx, dy);
         const float qa = shz_vec2_magnitude_sqr(vd), c = shz_vec2_magnitude_sqr(va) - lim2;
-        if (qa > 1e-12f && shz_vec2_magnitude_sqr(shz_vec2_init(b[0], b[1])) > lim2) {
+        if (qa > 1e-12f && shz_vec2_magnitude_sqr(shz_vec2_init(b[0] - ox, b[1] - oy)) > lim2) {
             const float qb = 2.0f * shz_vec2_dot(va, vd), disc = qb * qb - 4.0f * qa * c;
             float t = 0.0f;
             if (c >= 0.0f) t = 0.0f;                       /* already outside: stop, the slide pushes along the wall */
             else if (disc > 0.0f) t = (-qb + shz_sqrtf(disc)) / (2.0f * qa);
             if (t < hit->fraction && t >= 0.0f && t < 1.0f) {
-                const float px = a[0] + dx * t, py = a[1] + dy * t, len = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(px, py)));   /* shz_sqrtf: 0 stays 0 */
+                const float px = a[0] - ox + dx * t, py = a[1] - oy + dy * t, len = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(px, py)));   /* shz_sqrtf: 0 stays 0 */
                 hit->fraction = t;
                 hit->normal[0] = len > 1e-6f ? -px / len : 0.0f; hit->normal[1] = len > 1e-6f ? -py / len : 0.0f; hit->normal[2] = 0.0f;
                 found = 1;
@@ -336,9 +384,14 @@ static inline int ff_trace(const ff_world_t *w, const float a[3], const float b[
     return found;
 }
 
-/* The floor height under (x, y): 0 (the arena floor is the plane z = 0). The props are not stood on here any more: their collision is the CE tag (objcoll), whose top the mover walks on. The draw and
- * the pickups' resting height read it. */
-static inline float ff_floor_at(const ff_world_t *w, float x, float y) { (void)w; (void)x; (void)y; return 0.0f; }
+/* The floor height under (x, y): 0 on the plane (z = 0); a BSP arena's level floor (w->ground), the centre's height where it has none. The props are not stood on here any more: their
+ * collision is the CE tag (objcoll), whose top the mover walks on. The draw and the pickups' resting height read it. */
+static inline float ff_floor_at(const ff_world_t *w, float x, float y) {
+    if (!w->bsp || !w->ground) return 0.0f;
+    float nz;
+    const float z = w->ground(x, y, &nz);
+    return z == FF_NO_GROUND ? w->bsp->centre[2] : z;
+}
 
 /* The barrier's opacity 0..1 for a point at radius r from the axis: nothing beyond FF_BARRIER_FADE of the edge, quadratic towards it (the draw scales it). */
 static inline float ff_barrier_alpha(const ff_arena_t *arena, float r) {

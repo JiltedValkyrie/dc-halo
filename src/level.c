@@ -113,6 +113,7 @@
 #include "secondary_motion.h"
 #include "body_motion.h"
 #include "firefight.h"
+#include "firefight_arenas.h"   /* 69 ARENA: the BSP arenas (tools/assets/arena_bake.py) */
 #include "firefight_waves.h"
 #include "firefight_record.h"
 #include "firefight_gameover.h"   /* the all-dead screen: RETRY and MAIN MENU under the CARNAGE REPORT */
@@ -839,6 +840,11 @@ static int ff_open_wave_score(int wave, float health) { return ff.wave_closed ||
  * human, so the campaign's own fight, sight and death code runs) that are not drawn as actors but as the Chief's body (firefight_bot_bodies, like the third person player). They are not
  * enemies: out of the live count, the wave director and the kill ledger. ff_allies is the match's state (who is downed, who revives whom). */
 #ifndef FIREFIGHT_BOTS
+/* 69 ARENA (Halo: DCE DEPARTURE): 1 = an arena with a row in firefight_arenas.h for the host map is that piece of the real level (its BSP, its floor, ramps and decks, the
+ * barrier round the baked centre, the baked starts, ring and spawn spots); 0 = every arena is the analytic plane (pieces A / B). Stays 0 until a boot proves the BSP path. */
+#ifndef FIREFIGHT_BSP_ARENA
+#define FIREFIGHT_BSP_ARENA 0
+#endif
 #define FIREFIGHT_BOTS 1   /* 0: no bots, no downed state: the run is as before */
 #endif
 #define FF_BOT_ROWS FFA_BOTS
@@ -1609,9 +1615,75 @@ static void space_backdrop_load(void) {
 }
 
 static int load_assets_firefight(const char *name);
+/* 69 ARENA (Halo: DCE DEPARTURE): FIREFIGHT on a piece of a real level. The arena's row of firefight_arenas.h for the host map, when FIREFIGHT_BSP_ARENA is on and the disc has its BSP. */
+static const ff_bsp_arena_t *firefight_bsp_arena_find(int arena) {
+    if (!FIREFIGHT_BSP_ARENA) return NULL;
+    const char *id = map_info(map_current())->id;
+    for (unsigned i = 0; i < FF_BSP_ARENA_COUNT; i++) {
+        const ff_bsp_arena_t *a = &ff_bsp_arenas[i];
+        if ((int)a->arena != arena || strcmp(a->map, id)) continue;
+        char path[96];
+        snprintf(path, sizeof(path), "%s/bsp/%s.dcb", map_root(), a->bsp);
+        FILE *f = fopen(path, "rb");
+        if (!f) { printf("FIREFIGHT arena: %s not on this disc, the plane instead\n", path); return NULL; }
+        fclose(f);
+        return a;
+    }
+    return NULL;
+}
+/* The level's floor under (x, y) for the arena (ff_world.ground): a point trace down the BSP alone (no barrier, no props) from 25 wu over the centre's height. */
+static float firefight_bsp_ground(float x, float y, float *normal_z) {
+    const float z0 = ff_world.bsp ? ff_world.bsp->centre[2] : 0.0f;
+    const float a[3] = { x, y, z0 + 25.0f }, b[3] = { x, y, z0 - 25.0f };
+    coll_trace_t t;
+    if (!coll_trace_vision(a, b, &t) || t.fraction <= 0.0f) { if (normal_z) *normal_z = 0.0f; return FF_NO_GROUND; }
+    if (normal_z) *normal_z = t.normal[2];
+    return a[2] + (b[2] - a[2]) * t.fraction;
+}
+/* A wave's unit on a BSP arena: the director's point on its circle becomes the baked spawn spot nearest to it that is FF_SPAWN_MIN_DIST from the player (else the farthest spot). */
+static void firefight_bsp_spawn_spot(ff_order_t *o, const float player[2]) {
+    const ff_bsp_arena_t *a = ff_world.bsp;
+    if (!a || !a->spawn_count) return;
+    const float want[2] = { a->centre[0] + o->x, a->centre[1] + o->y };   /* the director's circle is round the origin: put it round the centre */
+    int best = -1, far = 0;
+    float best_d = 1e30f, far_d = -1.0f;
+    for (unsigned i = 0; i < a->spawn_count; i++) {
+        const float dp = shz_vec2_distance_sqr(shz_vec2_init(a->spawns[i][0], a->spawns[i][1]), shz_vec2_init(player[0], player[1]));
+        if (dp > far_d) { far_d = dp; far = (int)i; }
+        if (dp < FF_SPAWN_MIN_DIST * FF_SPAWN_MIN_DIST) continue;
+        const float dw = shz_vec2_distance_sqr(shz_vec2_init(a->spawns[i][0], a->spawns[i][1]), shz_vec2_init(want[0], want[1]));
+        if (dw < best_d) { best_d = dw; best = (int)i; }
+    }
+    if (best < 0) best = far;
+    o->x = a->spawns[best][0];
+    o->y = a->spawns[best][1];
+}
+/* The floor of a spawn spot (exact: the order carries the spot's x, y), else the level's floor under the point; 0 on the plane. */
+static float firefight_bsp_spot_z(float x, float y) {
+    const ff_bsp_arena_t *a = ff_world.bsp;
+    if (!a) return 0.0f;
+    for (unsigned i = 0; i < a->spawn_count; i++) if (a->spawns[i][0] == x && a->spawns[i][1] == y) return a->spawns[i][2];
+    return ff_floor_at(&ff_world, x, y);
+}
+static void firefight_vehicles_load(void);
+static void firefight_props_collide(void);
+static int firefight_extra_trace(const float a[3], const float b[3], float radius, coll_trace_t *t);
+static void ff_arena_headers(void);
+/* load_assets for a BSP arena, before load_models: what load_assets_firefight does round its models, on the level's collision (coll_load has run: the analytic world is off). */
+static void firefight_bsp_arena_before_models(void) {
+    coll_set_analytic(0);
+    ff_arena_headers();
+    firefight_vehicles_load();   /* FFVEH: vehicles.bin before load_models (it loads the Warthog's model) */
+    objcoll_free();
+    if (objcoll_load(map_file("campaign/objcoll.pak")) == 0) objcoll_load_features(map_file("campaign/objfeat.pak"));   /* the props' collision tags (P70) and their features: the .dcm mover reads them */
+}
+static void firefight_bsp_arena_after_models(void) {
+    firefight_props_collide();   /* every prop an objcoll instance (hidden until it is live) */
+    coll_set_extra(firefight_extra_trace);   /* the barrier and the props over the level's own collision (coll_trace sweeps the BSP first) */
+}
 static int load_assets(const char *name) {
     char path[96];
-    if (firefight_mode) return load_assets_firefight(name);   /* FIREFIGHT: no BSP files, see below */
+    if (firefight_mode && !ff_world.bsp) return load_assets_firefight(name);   /* FIREFIGHT: no BSP files, see below (a BSP arena loads its level here, as a campaign BSP) */
     loading_set_stage_hook(load_ram_row);
     snprintf(path, sizeof(path), "%s/bsp/%s.dcb", map_root(), name);
     loading_show("Loading level geometry",path);
@@ -1858,8 +1930,10 @@ static int load_assets(const char *name) {
     if (!body_meshes_data && weapon_defs_loaded()) body_mesh_load_map();   /* bodymesh.bin rides with weapons.bin: per map, its body order */
     load_phase("coll/lights/tables");
     bind_projectile_tables();
+    if (firefight_mode) firefight_bsp_arena_before_models();   /* 69 ARENA: the barrier's headers, the vehicles, the scenery collision of a BSP arena */
     if (load_models(name) < 0)
         return -1;
+    if (firefight_mode) firefight_bsp_arena_after_models();   /* ... its props as objcoll instances and the arena's hook over the level's collision */
     load_phase("models");
     dyn_bind();   /* the dynamic lights' placements and creation poses (the static placements exist now) */
     if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS) LOAD_FILE("lamp bake (cpu)", lamp_bake_apply());   /* FIXED SUN / ROOM LIGHT: the lamps' glow baked into the walls */
@@ -1994,6 +2068,20 @@ static int load_assets(const char *name) {
  * carries the host map's first sky (render_world draws gsky from clusters[0].sky), no materials, no chunks, no portals, no PVS, no light grid, no .dcm mover.
  * The world is collision.c's extra hook (firefight_extra_trace) with coll_set_analytic on, so every coll_trace caller has a floor, a barrier and props.
  * Everything else of load_assets is the same: the bitmaps pak, the HUD, weapons.bin, the models (load_models makes the weapon ring), the cards, the render buffers. */
+/* The arena's flat (opaque) and glow (the barrier: translucent additive, no depth write) headers. */
+static void ff_arena_headers(void) {
+    pvr_poly_cxt_t c;
+    pvr_poly_cxt_col(&c, PVR_LIST_OP_POLY);
+    c.gen.culling = PVR_CULLING_NONE;
+    pvr_poly_compile(&ff_flat_header, &c);
+    pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
+    c.gen.culling = PVR_CULLING_NONE;
+    c.depth.write = PVR_DEPTHWRITE_DISABLE;
+    c.blend.src = PVR_BLEND_SRCALPHA;
+    c.blend.dst = PVR_BLEND_ONE;   /* additive: the barrier glows like the shield */
+    pvr_poly_compile(&ff_glow_header, &c);
+}
+
 static int load_assets_firefight(const char *name) {
     loading_set_stage_hook(load_ram_row);
     loading_show("Building the arena", name);
@@ -2027,18 +2115,7 @@ static int load_assets_firefight(const char *name) {
     if (firefight_mode) ff_bodies_prepare();
     alt_chief_prepare();
     make_glass_header();
-    {
-        pvr_poly_cxt_t c;
-        pvr_poly_cxt_col(&c, PVR_LIST_OP_POLY);
-        c.gen.culling = PVR_CULLING_NONE;
-        pvr_poly_compile(&ff_flat_header, &c);
-        pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
-        c.gen.culling = PVR_CULLING_NONE;
-        c.depth.write = PVR_DEPTHWRITE_DISABLE;
-        c.blend.src = PVR_BLEND_SRCALPHA;
-        c.blend.dst = PVR_BLEND_ONE;   /* additive: the barrier glows like the shield */
-        pvr_poly_compile(&ff_glow_header, &c);
-    }
+    ff_arena_headers();
     coll_set_analytic(1);
     coll_set_extra(firefight_extra_trace);
     gameplay_set_body_test(body_test_slot);
@@ -6532,9 +6609,9 @@ static uint32_t firefight_ring_rows(const uint32_t *table, uint32_t mcount, uint
     uint32_t count = 0;
     for (unsigned i = 0; i < FF_RING_ITEMS; i++) {
         if (tags[i] == UINT32_MAX) { if (i < FF_RING_INNER) printf("FIREFIGHT ring slot %u: nothing (the host map's pak lacks it)\n", i); continue; }
-        float pos[2], f[6];
-        ff_ring_pos(i, ff_arena_of(&ff_world)->ring_r, pos);
-        f[0] = pos[0]; f[1] = pos[1]; f[2] = 0.03f; f[3] = (float)i * 0.7f; f[4] = 0.0f; f[5] = 0.0f;
+        float pos[3], f[6];
+        ff_ring_spot(&ff_world, i, pos);   /* a BSP arena's baked spot on the level's floor, else the circle round the origin on z 0 */
+        f[0] = pos[0]; f[1] = pos[1]; f[2] = pos[2] + 0.03f; f[3] = (float)i * 0.7f; f[4] = 0.0f; f[5] = 0.0f;
         uint8_t *r = rows + count * 32;
         memset(r, 0, 32);
         memcpy(r, &tags[i], 4);
@@ -14859,7 +14936,7 @@ static void firefight_draw(int translucent) {
         draw_alpha = 255;
         const int floor_tex = ff_floor_entry >= 0 && textures[ff_floor_entry].mem;
         prim_world(floor_tex ? &ff_floor_header : &ff_flat_header);
-        if (cam[2] > 0.001f) {   /* the floor: a fan of rings, skipped while the eye is under it */
+        if (!ff_world.bsp && cam[2] > 0.001f) {   /* the floor: a fan of rings, skipped while the eye is under it (a BSP arena: the level is the floor) */
             enum { SEG = 24 };
             const ff_arena_t *arena = ff_arena_of(&ff_world);
             const float outer = arena->radius + 10.0f, inner = arena->radius * 0.5f;
@@ -14885,16 +14962,18 @@ static void firefight_draw(int translucent) {
         /* the props are the host's own models (firefight_prop_models_frame): nothing flat is drawn for them any more */
     } else {
         const ff_arena_t *arena = ff_arena_of(&ff_world);
-        const float near_edge = ff_barrier_alpha(arena, sqrtf(cam[0] * cam[0] + cam[1] * cam[1]));
+        const float ox = ff_origin_x(&ff_world), oy = ff_origin_y(&ff_world), radius = ff_radius(&ff_world);
+        const float ex = cam[0] - ox, ey = cam[1] - oy;
+        const float near_edge = ff_barrier_alpha(arena, sqrtf(ex * ex + ey * ey) + (arena->radius - radius));   /* the fade by the distance to this world's edge */
         if (near_edge > 0.01f) {   /* the barrier: a ring wall that only shows near it, brightest at the touch */
             enum { SEG = 16 };
-            const float height = 2.4f;
+            const float base = ff_world.bsp ? cam[2] - 3.0f : 0.0f, height = ff_world.bsp ? cam[2] + 3.0f : 2.4f;   /* a BSP arena's ground rises and falls: a band round the eye */
             draw_alpha = (uint8_t)(255.0f * (0.15f + 0.55f * near_edge));
             prim_world(&ff_glow_header);
             const float *tint = arena->barrier_rgb;
             for (int i = 0; i < SEG; i++) {
                 const shz_sincos_t a = shz_sincosf((float)i * (6.2831853f / (float)SEG)), b = shz_sincosf((float)(i + 1) * (6.2831853f / (float)SEG));
-                const float p0[3] = { arena->radius * a.cos, arena->radius * a.sin, 0.0f }, p1[3] = { arena->radius * b.cos, arena->radius * b.sin, 0.0f };
+                const float p0[3] = { ox + radius * a.cos, oy + radius * a.sin, base }, p1[3] = { ox + radius * b.cos, oy + radius * b.sin, base };
                 const float p2[3] = { p1[0], p1[1], height }, p3[3] = { p0[0], p0[1], height };
                 ff_quad(p0, p1, p2, p3, tint);
             }
@@ -17641,7 +17720,7 @@ static int firefight_spawn(const ff_order_t *o) {
     ff.row_fresh[row] = (uint8_t)(ff.row_wish[row] != FF_WISH_NORMAL);
     if (ff.row_fresh[row] && wish == FF_WISH_GIANT) ff.row_scale[row] = ff_ros.kind[ri] == GP_INFECTION ? 5.0f : 2.4f;   /* known now so the draw never shows it small */
     else if (ff.row_fresh[row]) ff.row_scale[row] = wish == FF_WISH_BIG ? 1.3f : 0.7f;
-    const float at[3] = { o->x, o->y, 0.0f };
+    const float at[3] = { o->x, o->y, firefight_bsp_spot_z(o->x, o->y) };   /* z 0 on the plane; a BSP arena's spot's floor */
     campaign_synth_unit(&campaign, row, ff_ros.model_tag[ri], ff_ros.variant_tag[ri], ff_ros.kind[ri], ff_ros.faction[ri], at, o->yaw, 1);
     if (ff_ros.kind[ri] == GP_CARRIER) ffc_event(&ff.chat, FFC_S_CARRIER, FFC_NO_BOT);   /* 83: the bots call out a carrier and a big unit as it comes */
     else if (ff_ros.heavy[ri] || wish == FF_WISH_GIANT) ffc_event(&ff.chat, FFC_S_BIG_ENEMY, FFC_NO_BOT);
@@ -17812,7 +17891,8 @@ static void firefight_allies_start(void) {
         ffa_bot_t *b = &ff_allies.bot[i];
         if (i >= want || !ff_bot_ros.ok[i] || !body) { b->state = FFA_ABSENT; continue; }
         const shz_sincos_t sc = shz_sincosf(0.5f + (float)i * 2.0943951f);
-        const float at[3] = { gameplay.player_pos[0] + sc.cos * 2.0f, gameplay.player_pos[1] + sc.sin * 2.0f, 0.0f };
+        float at[3] = { gameplay.player_pos[0] + sc.cos * 2.0f, gameplay.player_pos[1] + sc.sin * 2.0f, 0.0f };
+        if (ff_world.bsp && i + 1 < ff_world.bsp->start_count) memcpy(at, ff_world.bsp->starts[i + 1], sizeof(at));   /* 69 ARENA: the baked starts beside the player's */
         campaign_synth_unit(&campaign, FF_BOT_ROW0 + i, ff_bot_ros.model_tag[i], ff_bot_ros.variant_tag[i], GP_MARINE, GP_HUMAN, at, shz_atan2f(-sc.sin, -sc.cos), 1);
         made++;
     }
@@ -17912,6 +17992,7 @@ static int firefight_vehicle_find(uint32_t serial) {
     return -1;
 }
 static int firefight_vehicle_spawn(int type, float min_player, int nearest) {
+    if (ff_world.bsp) return -1;   /* 69 ARENA: FFVEH places round the origin; a BSP arena's vehicle spots (firefight_arenas.h) are 9c's next piece */
     int placement = -1;
     for (unsigned pi = 0; pi < vehicle_defs.placement_count && placement < 0; pi++)
         if ((int)vehicle_defs.placements[pi].type == type && vehicle_find_placement(&vehicles, (int)pi) < 0) placement = (int)pi;
@@ -18212,6 +18293,7 @@ static void firefight_tick(float dt, int accept, int back) {
     unsigned events = 0;
     const float where[2] = { gameplay.player_pos[0], gameplay.player_pos[1] };
     unsigned n = ff_dir_step(&ff.dir, dt, live, where, orders, FF_MAYHEM_LIVE_CAP, &events);
+    for (unsigned i = 0; i < n; i++) firefight_bsp_spawn_spot(&orders[i], where);   /* a BSP arena: the circle's point becomes a baked spawn spot */
     int rows[FF_MAYHEM_LIVE_CAP], made = 0;
     for (unsigned i = 0; i < n; i++) { const int r = firefight_spawn(&orders[i]); if (r >= 0) rows[made++] = r; }
     if (made) {
@@ -25120,6 +25202,8 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         if (!map_data()->loaded && map_data_load() < 0) { snprintf(campaign_error, sizeof(campaign_error), "FIREFIGHT: %s has no map.bin", map_info((unsigned)host)->id); break; }
         campaign_point_t start;
         memset(&start, 0, sizeof(start));   /* the floor is z 0, the player stands at the centre facing +x */
+        const ff_bsp_arena_t *bsp_arena = firefight_bsp_arena_find(arena);   /* 69 ARENA: a piece of the real level (FIREFIGHT_BSP_ARENA) */
+        if (bsp_arena) { memcpy(start.pos, bsp_arena->starts[0], sizeof(start.pos)); start.yaw = bsp_arena->starts[0][3]; }
         if (campaign_synth(&campaign, &start, FF_SPAWN_ROWS) < 0) { snprintf(campaign_error, sizeof(campaign_error), "%s", campaign.error); break; }
         firefight_resolve_bots();
         for (uint32_t row = 0; row < FF_SPAWN_ROWS; row++) {   /* every roster unit is in some row, so load_models makes its model (and its gun) resident: the waves retarget the rows */
@@ -25144,6 +25228,8 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         loading_bsp = 0;
         memset(&ff_world, 0, sizeof(ff_world));
         ff_world.arena = &ff_arenas[arena];   /* before level_view: the ring rows and the first props read it */
+        ff_world.bsp = bsp_arena;
+        ff_world.ground = bsp_arena ? firefight_bsp_ground : NULL;
         ff_world.seed = (uint32_t)timer_ms_gettime64() * 2654435761u + 0x1f123bb5u;
         memset(&ff, 0, sizeof(ff));
         ff_veh.started = 0; ff_veh.hog_serial = 0; ff_veh.spawns = 0; ff_veh.seat_timer = 0; ff_veh.notice = 0;   /* FFVEH: the run's Warthog is made on its first tick (the table is emptied by the load) */
@@ -25174,7 +25260,9 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         campaign_music_volume = 255;
         ff_music_cur = CAMPAIGN_NONE; ff_music_want = UINT32_MAX;
         firefight_music(arena, 1);   /* wave 1's song (the pre-wave plays it too) */
-        const int status = level_view("ff", controls, run_video, 1);
+        if (bsp_arena) printf("FIREFIGHT arena: %s %s, centre (%.2f, %.2f, %.2f), radius %.1f, %u spawn spots\n", bsp_arena->map, bsp_arena->bsp, (double)bsp_arena->centre[0],
+                              (double)bsp_arena->centre[1], (double)bsp_arena->centre[2], (double)bsp_arena->radius, (unsigned)bsp_arena->spawn_count);
+        const int status = level_view(bsp_arena ? bsp_arena->bsp : "ff", controls, run_video, 1);
         dialogue_stop(); dialogue_music_kill();   /* the run's song ends with the run: nothing polls the stream through the teardown and the next run's set-up */
         firefight_record_run();   /* a quit or a finish (a death recorded itself) */
         if (status == 5) continue;   /* the player died */

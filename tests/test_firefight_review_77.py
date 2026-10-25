@@ -31,7 +31,7 @@ class Review77(unittest.TestCase):
     def test_music_per_run(self):
         run = LEVEL[LEVEL.index("int level_firefight("):]
         self.assertIn("dialogue_set_volumes(255, pause_menu ? (pause_menu->music_enabled ? pause_menu->music_volume * 255 / 10 : 0) : music_volume);", run)
-        view = run.index('const int status = level_view("ff", controls, run_video, 1);')
+        view = run.index('const int status = level_view(bsp_arena ? bsp_arena->bsp : "ff", controls, run_video, 1);')
         self.assertIn("dialogue_stop(); dialogue_music_kill();", run[view:view + 300])
 
 
