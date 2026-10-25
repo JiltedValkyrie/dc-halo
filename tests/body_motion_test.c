@@ -104,5 +104,54 @@ int main(int argc, char **argv) {
     int has_new=0,has_old=0;
     for(unsigned i=0;i<4;i++){has_new|=budget.slot[i].key==5;has_old|=budget.slot[i].key==1;}
     assert(has_new && !has_old);
+    /* Flood soft groups: the chest walk's input (a 2 Hz bob of 1.18 % of the height) on a 0.67 high model; the chest above did not move
+     * (bit-for-bit pins), the soft walk peak in model heights is 0.6x the chest's (lead spec F1), never over the cap. */
+    {
+        jig_state_t chest; jig_reset(&chest);
+        body_soft_t soft; body_soft_reset(&soft);
+        const float S = 0.67f;
+        float cpeak = 0, speak = 0;
+        for (int i = 0; i < 180; i++) {
+            const float t = (float)i / 60.0f;
+            float p[3] = {0,0,0.13f}, q[2][3] = {{0,0,0.4f},{0.1f,0,0.4f}};
+            if (t >= 0.2f && t < 2.0f) {
+                p[2] += (0.02f / (1.7f/0.18f)) * sinf(6.2831853f*2.0f*(t-0.2f));
+                q[0][2] += (0.02f / 1.7f) * S * sinf(6.2831853f*2.0f*(t-0.2f));
+                q[1][2] = q[0][2];
+            }
+            const uint32_t ms = (uint32_t)(t*1000.0f+0.5f);
+            jig_step(&chest,p,r,1,ms,&jp);
+            body_soft_step(&soft,(const float (*)[3])q,2,1,S,ms);
+            float a[3]; jig_offset_model(&chest,0,a);
+            if (fabsf(a[2]) > cpeak) cpeak = fabsf(a[2]);
+            const float o = body_soft_offset(&soft,0);
+            assert(fabsf(o) <= BODY_SOFT_CAP + 1e-7f);
+            assert(o == body_soft_offset(&soft,1));   /* two groups, same input: same answer */
+            if (fabsf(o) > speak) speak = fabsf(o);
+        }
+        printf("walk soft %.9g chest %.9g ratio %.6g\n", speak, cpeak / JIG_HEIGHT, speak / (cpeak / JIG_HEIGHT));
+        assert(speak / (cpeak / JIG_HEIGHT) >= 0.57f && speak / (cpeak / JIG_HEIGHT) <= 0.63f);
+        assert(BODY_SOFT_FREQ < 0.61f * JIG_FREQ_LZ && BODY_SOFT_ZETA < JIG_ZETA_L);   /* slower and less damped than the upper pair */
+        body_soft_t frozen = soft;   /* paused: the same clock keeps everything */
+        const float jump[1][3] = {{50,50,50}};
+        body_soft_step(&soft,jump,1,1,S,soft.ms);
+        assert(!memcmp(&soft,&frozen,sizeof(soft)));
+        body_soft_step(&soft,jump,1,1,S,soft.ms+16);   /* a cut (the anchor jumped): reseeds, no push */
+        assert(soft.x[0] == 0 && soft.v[0] == 0 && soft.seeded);
+        const float still[1][3] = {{50,50,50}};
+        body_soft_step(&soft,still,1,1,S,soft.ms+JIG_GAP_MS+1);   /* a long gap reseeds too */
+        assert(soft.x[0] == 0 && !soft.have_motion);
+        const float bad[1][3] = {{NAN,0,0}};
+        body_soft_step(&soft,bad,1,1,S,soft.ms+16);
+        assert(!soft.seeded && soft.x[0] == 0);
+        body_soft_step(&soft,still,4,1,S,100);   /* more groups than the state has: refused */
+        assert(!soft.seeded);
+        /* the soft flag rides on the same sparse channel parser */
+        uint8_t sdata[64]={0},spart[40]={0}; uint16_t sflag=PART_BODY_MOTION|PART_BODY_SOFT,scount=2; uint32_t soff=32;
+        memcpy(spart+2,&sflag,2);memcpy(spart+36,&soff,4);memcpy(sdata+soff,&scount,2);
+        uint16_t six[2]={1,2};memcpy(sdata+soff+2,six,4);sdata[soff+6]=(2u<<6)|63u;sdata[soff+7]=(0u<<6)|1u;
+        body_weights_t sw=body_weights(sdata,sizeof(sdata),spart,3);
+        assert(sw.count==2 && (sw.weight[0]>>6)==2 && (sw.weight[0]&63)==63);
+    }
     puts("body_motion_test: ok");return 0;
 }

@@ -78,6 +78,7 @@ import ring_sheen as rs  # noqa: E402  (the Halo ring water sheen: x10 masked pa
 import decimate as decimate_mod  # noqa: E402  (quadric edge collapse, from halo-64)
 import shadow_proxy as sproxy  # noqa: E402  (the WORLD SERIES / CALIBUR shadow proxy rows, shadow_proxy.pak)
 import texanim as ta  # noqa: E402  (shader texture animation records, DCMD v3: CE fidelity Phase C)
+import body_weights as bw  # noqa: E402  (the Flood soft groups: sparse channel at part +36, body_weights.SOFT_MODELS)
 
 VDT = np.dtype([("p", "<f4", 3), ("n", "<u4"), ("b", "<u4"), ("t", "<u4"), ("u", "<i2"), ("v", "<i2"),
                 ("n0", "u1"), ("n1", "u1"), ("w", "<u2")])
@@ -756,6 +757,13 @@ def convert(m, tag, only_low=False):
     wind = {}   # shader -> [weakly wound triangles, triangles]: a shader whose normals do not tell front from back stays two sided
     vcount = icount = 0
 
+    # Flood soft groups (body_weights.SOFT_MODELS, lead spec F1): a sparse weight channel per part of the sac shaders, every geometry
+    # (near, far, tiers); the vertices, the pad byte and the indices are unchanged. Not in the viewer's pak (GALLERY) or a low-only build.
+    node_names = [nd["name"] for nd in nodes]
+    soft_groups = bw.soft_groups(tag.path, node_names) if not only_low and not GALLERY else []
+    soft_on = bool(soft_groups)
+    soft_channels = {}   # part index -> channel packet (b'' none)
+
     def emit_part(p, v, tris, role, tier=False):
         """One stored part: winding, bone order, reflection mask, cinematic flag; appended to parts / V / I. tier: a hero tier (HERO_TIERS),
         no two sided vote and no tessellated alternatives."""
@@ -784,6 +792,12 @@ def convert(m, tag, only_low=False):
             flags |= PART_CINEMATIC_ONLY
         if sh in env_src and role == "near" and env_src[sh][2].tess and not tier:
             tess_jobs.append((len(parts), sh, v, tris))   # the tessellated alternatives are made once the geometry is complete
+        soft = b""
+        if soft_on and 0 <= sh < len(shaders) and shaders[sh]["shader"]:
+            soft = bw.soft_channel(bw.soft_weights(tag.path, node_names, shaders[sh]["shader"].path, v, tris))
+        if soft:
+            flags |= bw.PART_BODY_MOTION | bw.PART_BODY_SOFT
+        soft_channels[len(parts)] = soft
         parts.append((sh, flags, vcount, nv, icount, len(tris), p["centroid"]))
         V.append(v)
         I.append(np.array(tris, np.uint16))
@@ -830,7 +844,7 @@ def convert(m, tag, only_low=False):
                 v2["pad"] = er.part_vertex_mask(m, env_src[sh][0], v2, t2, uscale, vscale)
                 if sh in cc_src:
                     v2, _ = cc_pad(v2, t2, sh, True)
-                parts.append((sh, base[1], vcount, len(v2), icount, len(t2), base[6]))
+                parts.append((sh, base[1] & ~(bw.PART_BODY_MOTION | bw.PART_BODY_SOFT), vcount, len(v2), icount, len(t2), base[6]))   # an alternative carries no soft channel
                 V.append(v2)
                 I.append(np.array(t2, np.uint16))
                 vcount += len(v2)
@@ -913,8 +927,9 @@ def convert(m, tag, only_low=False):
 
     sec = {}
     b = bytearray()
-    for nd in nodes:
-        b += struct.pack("<hhhh3f4ff4x", nd["parent node index"], nd["first child node index"], nd["next sibling node index"], 0,
+    soft_anchor = {anchor: g + 1 for g, (anchor, _) in enumerate(soft_groups)}   # node pad (+6): its soft group + 1, 0 elsewhere
+    for ni, nd in enumerate(nodes):
+        b += struct.pack("<hhhh3f4ff4x", nd["parent node index"], nd["first child node index"], nd["next sibling node index"], soft_anchor.get(ni, 0),
                          *nd["default translation"], *nd["default rotation"], nd["node distance from parent"])
     sec["nodes"] = bytes(b)
     sec["regions"] = b"".join(name32(nm) + struct.pack("<HH4x", f, c) for nm, f, c in regions)
@@ -983,6 +998,9 @@ def convert(m, tag, only_low=False):
         tier_words = 1
         sec["tier"] = struct.pack("<2f", *floor) + struct.pack(f"<{len(perms)}h", *([-1] * len(perms)))
         order.append("tier")
+    if any(soft_channels.values()):   # last, so the header's fixed section indices (detail 9, env 10) keep their places
+        sec["soft"] = b"".join(soft_channels.get(k, b"") for k in range(len(parts)))
+        order.append("soft")
     pos, offs = 96, []
     for k in order:
         pos = (pos + 31) & ~31
@@ -1002,6 +1020,13 @@ def convert(m, tag, only_low=False):
     texanim_sec = ta.model_section(m, tag, shaders, texanim_notes)
     if texanim_sec:
         out = bytearray(ta.extend_dcmd(bytes(out), texanim_sec))
+    if "soft" in order:   # each soft part's +36: the model-relative offset of its channel packet (after extend_dcmd, which moves every section)
+        moved = struct.unpack_from("<I", out, 36 + 6 * 4)[0] - offs[order.index("parts")]
+        cursor = offs[order.index("soft")] + moved
+        for k in range(len(parts)):
+            if soft_channels.get(k):
+                struct.pack_into("<I", out, offs[order.index("parts")] + moved + k * 40 + 36, cursor)
+                cursor += len(soft_channels[k])
     stats = dict(tag=tag.index, name=tag.path, nodes=len(nodes), regions=len(regions), perms=len(perms), markers=len(markers),
                  parts=len(parts), vertices=geom_vcount, triangles=geom_icount // 3, bytes=len(out),
                  shaders=[s["shader"].path for s in shaders if s["shader"]],
@@ -1016,6 +1041,9 @@ def convert(m, tag, only_low=False):
         stats["floor"] = {"far_pixels": floor[0], "radius": floor[1]}
     if texanim_notes:
         stats["texanim"] = texanim_notes
+    if "soft" in order:
+        stats["soft_groups"] = dict(version=bw.SOFT_VERSION, groups=len(soft_groups), bytes=len(sec["soft"]),
+                                    vertices=sum(struct.unpack_from("<H", c)[0] for c in soft_channels.values() if c))
     if prop:
         far_total = sum(max((gtris(l, True) for _, _, l, _, _ in perms[f:f + c] if l >= 0), default=0) for _, f, c in regions)
         stats["prop_lod"] = {"near_tris": model_total, "far_tris": far_total, "hand_cut": bool(OVERRIDE)}

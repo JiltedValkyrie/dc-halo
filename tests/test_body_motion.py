@@ -86,3 +86,113 @@ class Weights(unittest.TestCase):
         self.assertLess(stats["body_motion_bytes"],1000)
         self.assertGreater(moving,30)
         self.assertIn("+body"+str(bw.VERSION),ap.signature(package,"explicit",True))
+
+
+class FloodSoft(unittest.TestCase):
+    """Lead spec F1: the infection form's sac and the carrier's sacks, deterministic by bone, never the tentacles or the tail."""
+
+    @staticmethod
+    def strip():
+        """A row of 6 quads along x: vertices 0..13, bottom row y 0, top row y 1; columns 0..2 skinned to 'sac', 3..6 to 'body'."""
+        import convert_models as conv
+        v = np.zeros(14, conv.VOUT)
+        for i in range(7):
+            for j in range(2):
+                k = i * 2 + j
+                v["p"][k] = (i * 0.01, j * 0.01, 0.1)
+                v["n0"][k] = 1 if i <= 2 else 0
+                v["n1"][k] = 255
+                v["w"][k] = 32767
+        tris = []
+        for i in range(6):
+            a, b, c, d = i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 3
+            tris += [a, b, c, b, d, c]
+        return v, np.array(tris)
+
+    def test_groups_by_bone_name_fail_closed(self):
+        path = "characters\\flood_infection\\flood_infection"
+        self.assertEqual(bw.soft_groups(path, ["frame body-base", "frame body-sac"]), [(1, (1,))])
+        self.assertEqual(bw.soft_groups(path, ["frame body-base"]), [])   # unknown skeleton: nothing moves
+        self.assertEqual(bw.soft_groups("characters\\marine\\marine", ["frame body-sac"]), [])
+        carrier = ["frame sack root", "frame sack center", "frame sack left", "frame sack right"]
+        self.assertEqual(bw.soft_groups("characters\\floodcarrier\\floodcarrier", carrier), [(0, (0, 1)), (2, (2,)), (3, (3,))])
+        self.assertLessEqual(max(len(s["groups"]) for s in bw.SOFT_MODELS.values()), 3)   # max 3 scalar groups per placement
+        for spec in bw.SOFT_MODELS.values():
+            for group in spec["groups"]:
+                for name in group:
+                    self.assertNotRegex(name, "tentacle|tail|antenna|arm|leg|thigh|knee|foot|head")
+
+    def test_mask_sac_only_faded_over_the_join(self):
+        v, tris = self.strip()
+        path = "characters\\flood_infection\\flood_infection"
+        names = ["frame body-base", "frame body-sac"]
+        w = bw.soft_weights(path, names, "characters\\flood_infection\\shaders\\flood_infection", v, tris)
+        self.assertFalse(w[v["n0"] == 0].any())                                   # the body never moves
+        self.assertTrue(((w[w > 0] >> bw.SOFT_GROUP_SHIFT) == 0).all())           # one group
+        self.assertEqual(int(w[0] & 63), bw.SOFT_WEIGHT_MAX)                      # 2 rings in: full
+        self.assertEqual(int(w[4] & 63), 32)                                      # one ring from the body: half (the blend across the join)
+        self.assertFalse(w[6:].any())                                             # the body's own column and beyond: still
+        self.assertGreaterEqual(int(w[2] & 63), int(w[4] & 63) + 1)               # falling toward the join
+        tentacles = bw.soft_weights(path, names, "characters\\flood_infection\\shaders\\infection_tentacles", v, tris)
+        self.assertFalse(tentacles.any())                                         # the tentacle part: no channel
+        packet = bw.soft_channel(w)
+        n = struct.unpack_from("<H", packet)[0]
+        self.assertEqual(n, int((w > 0).sum()))
+        self.assertEqual(len(packet) % 2, 0)
+        self.assertEqual(bw.soft_channel(np.zeros(5, np.uint8)), b"")
+
+    def test_converter_leaves_every_vertex_byte(self):
+        """The real models (needs the Xbox image): vertices, indices, the pad byte equal with and without the channel; anchors in the node pad."""
+        import convert_models as conv
+        import halotags as ht
+        if not ht.config().get("HALO_XISO"):
+            self.skipTest("HALO_XISO not set")
+        for mp, path, groups in (("c10", "characters\\flood_infection\\flood_infection", 1), ("c20", "characters\\floodcarrier\\floodcarrier", 3)):
+            m = ht.load_map(mp)
+            tag = next(t for t in m.tags if t.path == path and t.cls in ("mod2", "mode"))
+            on, stats, _ = conv.convert(m, tag)
+            saved = dict(bw.SOFT_MODELS)
+            bw.SOFT_MODELS.clear()
+            try:
+                off, _, _ = conv.convert(m, tag)
+            finally:
+                bw.SOFT_MODELS.update(saved)
+            o = struct.unpack_from("<9I", on, 36)
+            self.assertEqual(o, struct.unpack_from("<9I", off, 36))
+            nv, ni = struct.unpack_from("<2I", on, 20)
+            self.assertEqual(on[o[7]:o[7] + 24 * nv], off[o[7]:o[7] + 24 * nv])
+            self.assertEqual(on[o[8]:o[8] + 2 * ni], off[o[8]:o[8] + 2 * ni])
+            nodes, parts = struct.unpack_from("<H", on, 4)[0], struct.unpack_from("<H", on, 16)[0]
+            pads = sorted(struct.unpack_from("<h", on, o[0] + 44 * k + 6)[0] for k in range(nodes))
+            self.assertEqual([p for p in pads if p], list(range(1, groups + 1)))
+            soft_parts = 0
+            for k in range(parts):
+                a, b = on[o[6] + 40 * k:o[6] + 40 * k + 40], off[o[6] + 40 * k:o[6] + 40 * k + 40]
+                self.assertEqual((a[:2], a[4:36]), (b[:2], b[4:36]))
+                if struct.unpack_from("<H", a, 2)[0] & bw.PART_BODY_SOFT:
+                    soft_parts += 1
+                    at = struct.unpack_from("<I", a, 36)[0]
+                    count = struct.unpack_from("<H", on, at)[0]
+                    w = np.frombuffer(on, "u1", count, at + 2 + 2 * count)
+                    self.assertTrue(((w >> 6) < groups).all() and (w & 63).all())
+            self.assertGreater(soft_parts, 0)
+            self.assertEqual(stats["soft_groups"]["groups"], groups)
+            self.assertLess(len(on) - len(off), 1024)   # under a KB per model
+
+
+class FloodWiring(unittest.TestCase):
+    def test_schedule_range_and_passes(self):
+        draw = function("draw_models")
+        self.assertIn("placement_order[j].d >= BODY_SOFT_RANGE*BODY_SOFT_RANGE", draw)   # 8 wu
+        self.assertIn("soft_cand[soft_cand_n++].d = placement_order[j].d;", draw)        # the opaque pass's nearest
+        self.assertIn("jig_schedule(jig_keys,jig_count);", draw)                          # one schedule a frame, the shared four
+        prep = function("soft_prepare")
+        self.assertIn("pl->corpse", prep)                                                 # bodies never
+        self.assertIn("jig_budget.slot[slot_id].mix", prep)                               # the 0.3 s handover fade
+        self.assertIn("BODY_SOFT_RANGE - shz_sqrtf(dist2)", prep)                         # the last wu fade
+        self.assertNotIn("chest_age", prep)                                               # fixed tuning, never AGE
+        self.assertIn("draw_ctx.body_soft_on", function("pose_cull_setup"))
+        self.assertNotIn("body_part_vertices", function("ws_part"))                       # shadows use the unmoved mesh
+        self.assertIn("if (part_flags & PART_BODY_SOFT)", function("body_part_vertices"))
+        self.assertIn("soft_model_flags(m);", LEVEL)
+        self.assertEqual(bw.PART_BODY_SOFT, 0x1000)

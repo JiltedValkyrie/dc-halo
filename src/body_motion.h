@@ -230,6 +230,76 @@ static inline void body_hair_step(body_hair_t *s, const float p[3], const float 
     s->u[0]=u.x; s->u[1]=u.y; s->u[2]=u.z; s->omega=omega;
     s->ms=ms; s->have_motion=1;
 }
+/* Soft groups (lead spec F1, fixed tuning, no setting): up to BODY_SOFT_GROUPS scalar springs per placement, one per sac
+ * group of a model whose parts carry PART_BODY_SOFT. Each group's anchor is its sac node's posed origin in world space;
+ * the spring is driven by that anchor's acceleration along world up (the root motion and the clip, no other physics)
+ * and moves the weighted vertices along world up. Size-relative: the state is in model heights (`size`, the bind
+ * z extent), so a small and a large form respond alike. 0.6x the upper pair's vertical frequency, a quarter less
+ * damping, walk peak and cap 0.6x the upper pair's at its default (test pinned). Same paused clock, cut and gap rules.
+ * Weight byte of a PART_BODY_SOFT part: bits 6..7 the group, bits 0..5 the weight / 63. */
+#define PART_BODY_SOFT 0x1000u
+#define BODY_SOFT_GROUPS 3
+#define BODY_SOFT_RANGE 8.0f
+#define BODY_SOFT_FREQ (0.6f * JIG_FREQ_LZ)
+#define BODY_SOFT_ZETA (0.75f * JIG_ZETA_L)
+#define BODY_SOFT_GAIN 0.33f                                    /* calibrated: walk peak 0.6x the upper pair's (body_motion_test) */
+#define BODY_SOFT_CAP (0.6f * JIG_L30 * JIG_CHEST_W / JIG_HEIGHT) /* model heights: 0.6x the upper pair's default soft limit */
+#define BODY_SOFT_REST 0.0004f                                   /* model heights: below this the vertex pass is skipped */
+typedef struct {
+    float x[BODY_SOFT_GROUPS], v[BODY_SOFT_GROUPS];   /* model heights, model heights / s */
+    float p[BODY_SOFT_GROUPS][3], u[BODY_SOFT_GROUPS];   /* anchor (world), its up velocity (model heights / s) */
+    uint32_t ms;
+    uint8_t seeded, have_motion;
+} body_soft_t;
+static inline void body_soft_reset(body_soft_t *s) { memset(s, 0, sizeof(*s)); }
+/* anchor: groups x world position; scale: the placement scale; size: the model's bind height (model units). */
+static inline void body_soft_step(body_soft_t *s, const float anchor[][3], unsigned groups, float scale, float size, uint32_t ms) {
+    int ok = groups <= BODY_SOFT_GROUPS && body_finite(scale) && scale > 1e-6f && body_finite(size) && size > 1e-6f;
+    for (unsigned g = 0; g < groups && ok; g++) for (int i = 0; i < 3; i++) ok &= body_finite(anchor[g][i]);
+    if (!ok) { body_soft_reset(s); return; }
+    if (s->seeded) {
+        if (ms == s->ms) return;   /* no time passed (paused): frozen where it is */
+        if (ms < s->ms || ms - s->ms > JIG_GAP_MS) s->seeded = 0;
+        for (unsigned g = 0; g < groups && s->seeded; g++) {   /* a cut: an anchor jumped */
+            const shz_vec3_t d = shz_vec3_sub(shz_vec3_init(anchor[g][0],anchor[g][1],anchor[g][2]), shz_vec3_init(s->p[g][0],s->p[g][1],s->p[g][2]));
+            if (shz_vec3_dot(d,d) > JIG_CUT_H*JIG_CUT_H*size*size*scale*scale) s->seeded = 0;
+        }
+    }
+    if (!s->seeded) {
+        body_soft_reset(s); s->seeded = 1; s->ms = ms;
+        for (unsigned g = 0; g < groups; g++) memcpy(s->p[g], anchor[g], sizeof(s->p[g]));
+        return;
+    }
+    const float dt = (ms - s->ms) * 0.001f, invdt = shz_invf(dt), inv_h = shz_invf(scale * size);
+    int n = (int)(dt / JIG_STEP_S + 0.999f);
+    n = n < 1 ? 1 : n > JIG_MAX_SUBSTEPS ? JIG_MAX_SUBSTEPS : n;
+    const float h = shz_divf(dt,(float)n), wn = 6.2831853f * BODY_SOFT_FREQ, k = wn * wn, c = 2.0f * BODY_SOFT_ZETA * wn;
+    for (unsigned g = 0; g < groups; g++) {
+        const float u = (anchor[g][2] - s->p[g][2]) * invdt * inv_h;   /* world up, model heights / s */
+        const float drive = s->have_motion ? -BODY_SOFT_GAIN * (u - s->u[g]) * invdt : 0.0f;   /* the sac lags the body */
+        float x = s->x[g], v = s->v[g];
+        for (int step = 0; step < n; step++) {   /* semi-implicit Euler, as the upper pair */
+            v += (drive - k * x - c * v) * h;
+            x += v * h;
+        }
+        if (x > JIG_BOUND * BODY_SOFT_CAP) { x = JIG_BOUND * BODY_SOFT_CAP; if (v > 0.0f) v = 0.0f; }
+        if (x < -JIG_BOUND * BODY_SOFT_CAP) { x = -JIG_BOUND * BODY_SOFT_CAP; if (v < 0.0f) v = 0.0f; }
+        if (!body_finite(x) || !body_finite(v)) { body_soft_reset(s); return; }
+        s->x[g] = x; s->v[g] = v; s->u[g] = u;
+        memcpy(s->p[g], anchor[g], sizeof(s->p[g]));
+    }
+    s->ms = ms; s->have_motion = 1;
+}
+/* Group g's shown offset along world up, model heights (soft limit at BODY_SOFT_CAP). */
+static inline float body_soft_offset(const body_soft_t *s, unsigned g) {
+    return BODY_SOFT_CAP * jig_soft(s->x[g] * (1.0f / BODY_SOFT_CAP));
+}
+static inline float body_soft_amount(const body_soft_t *s, unsigned groups) {
+    float a = 0.0f;
+    for (unsigned g = 0; g < groups; g++) a += shz_fabsf(s->x[g]) + 0.05f * shz_fabsf(s->v[g]);
+    return a;
+}
+
 /* Runtime guard in posed head coordinates. Roots/crown have no weights. Reject
  * hair already in the face slab/sphere, and never add a face-facing component. */
 static inline float body_hair_guard(shz_vec3_t head, float side, float offset) {
