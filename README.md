@@ -346,6 +346,10 @@ progress the row says "Quit the campaign first." This build has the arena, the w
   pad**, HOLD the chat button (the first D-pad direction that your control scheme does not use, or START held for a third of a second; a quick START tap is still the menu), pick one of eight
   orders with the stick (FOLLOW ME, COVER ME, ATTACK, HELP ME, HOLD, GO AWAY, THANKS, NICE), LEFT / RIGHT chooses who gets it, release sends it, **B** cancels. The orders are real: your allies
   stay closer or farther, take cover, hold, push or revive you first. The CONTROLS tab of the pause menu and the BUTTON GUIDE show the chat button for your scheme.
+- **NAME TAGS**: every ally's name floats over its head in its armour colour (REEF blue, KILN red, QUILL white, another player's 3 letter TAG), with a drop shadow so it reads on any floor. A tag is at full strength up to 18 world
+  units, fades out by 30, and is left out when its owner is behind you or off the screen; a downed ally keeps a dim tag, a dead one has none, and your own tag is never shown (in third person it appears only while you
+  type). At most 7 tags are drawn, the nearest. Tags are not hidden behind walls. Halo 2 floats names over allies; Halo: CE does not. **TYPING DOTS**: while an ally is typing, or about to answer (its line is queued),
+  three dots walk over its tag (one, two, three lit, a step every quarter second) and stop the very frame its line appears or is dropped; over your own head they show while your chat line is open.
 
 Controls: [CONTROLS.md](docs/CONTROLS.md#outpost-firefight-controls).
 

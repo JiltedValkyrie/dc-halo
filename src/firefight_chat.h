@@ -213,6 +213,13 @@ static inline int ffc_event(ffc_t *c, int situation, int bot) {
     return 1;
 }
 /* The bot state the events cannot say: a downed bot does not talk (except to cry), a revived one does again. */
+/* The typing dots over an ally's head (src/firefight_tags.h): a bot is "about to type" from the moment its line is queued (an event or a reply: the delay before ffc_tick shows it) until the line
+ * is shown or dropped (ffc_tick removes the entry in the same tick it shows or drops it, so the dots stop on that very frame); the player is typing while the chat line is open. No new timer. */
+static inline int ffc_bot_typing(const ffc_t *c, int bot) {
+    for (unsigned i = 0; i < c->pending_count; i++) if (c->pending[i].bot == bot) return 1;
+    return 0;
+}
+static inline int ffc_player_typing(const ffc_t *c) { return c->typing != 0; }
 static inline void ffc_set_bot_down(ffc_t *c, int bot, int down) { if (bot >= 0 && bot < FFB_BOTS) c->bot_down[bot] = down != 0; }
 static inline void ffc_set_bots(ffc_t *c, unsigned count) { c->bots_present = (uint8_t)(count > FFB_BOTS ? FFB_BOTS : count); }
 static inline void ffc_set_vehicle(ffc_t *c, int present) { c->vehicle = present != 0; }
