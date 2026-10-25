@@ -865,6 +865,29 @@ int anim_melee_find(const void *blob, size_t size, const char *label, size_t lab
     return -1;
 }
 
+enum { AIM_HEADER = 8, AIM_ROW = 24 };
+
+int anim_aim_find(const void *blob, size_t size, int idle, anim_aim_t *out) {
+    const uint8_t *b = blob;
+    uint16_t version, count;
+    if (!b || !out || idle < 0 || idle > INT16_MAX || size < AIM_HEADER || memcmp(b, "DCAI", 4)) return -1;
+    memcpy(&version, b + 4, 2);
+    memcpy(&count, b + 6, 2);
+    if (version != 1 || (size - AIM_HEADER) / AIM_ROW < count) return -1;
+    for (unsigned i = 0; i < count; i++) {
+        const uint8_t *row = b + AIM_HEADER + (size_t)i * AIM_ROW;
+        int16_t clip;
+        memcpy(&clip, row, 2);
+        if (clip != idle) continue;
+        out->idle = clip;
+        out->yaw_neg = row[4]; out->yaw_pos = row[5]; out->pitch_neg = row[6]; out->pitch_pos = row[7];
+        memcpy(&out->yaw_neg_delta, row + 8, 4); memcpy(&out->yaw_pos_delta, row + 12, 4);
+        memcpy(&out->pitch_neg_delta, row + 16, 4); memcpy(&out->pitch_pos_delta, row + 20, 4);
+        return 0;
+    }
+    return -1;
+}
+
 int anim_melee_next(const void *blob, size_t size, int clip, int16_t *next) {
     const uint8_t *b = blob;
     uint16_t count, chains;

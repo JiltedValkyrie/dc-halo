@@ -245,6 +245,12 @@ int anim_fire_pick(const void *blob, size_t size, int head, float r);
 /* The clip of a weapon type label ("" = unarmed; case-insensitive; label may be unterminated within label_len).  0 found, *attack = the head clip or -1
  * (a class without a melee animation); -1 absent, malformed or no such label. */
 int anim_melee_find(const void *blob, size_t size, const char *label, size_t label_len, int16_t *attack);
+/* 'DCAI' (convert_anims.py bake_aim, anims.pak key ANIM_AIM_KEY | antr tag; FIREFIGHT maps only): per stand / crouch weapon class of a biped graph, its idle clip and the class' aiming screen bounds
+ * (OpenCE animation_aiming_screen_bounds: the right / left yaw and down / up pitch frame counts and the radians per frame). The aim-still / aim-move CLIPS are found by name from the idle
+ * (anim_find_related), they may sit in ffbody.bin. src/aim_screen.h turns a row and an aiming vector into the grid cell. */
+#define ANIM_AIM_KEY 0x70000000u
+typedef struct { int16_t idle; uint8_t yaw_neg, yaw_pos, pitch_neg, pitch_pos; float yaw_neg_delta, yaw_pos_delta, pitch_neg_delta, pitch_pos_delta; } anim_aim_t;
+int anim_aim_find(const void *blob, size_t size, int idle, anim_aim_t *out);   /* 0 found, -1 none or a bad blob */
 /* The chain row of `clip` (a head anim_melee_find gave, or a clip an earlier call returned): 0 found, *next = the permutation that follows it (-1 the
  * chain ends here); -1 when the clip is not listed (a bake that cut the chain, or a clip that is no melee animation), the blob is malformed, or clip < 0.
  * gameplay.c draws the permutation (0 the head, 1 its next, GP_EVENT_ACTOR_MELEE target[2]); the caller steps `perm` times from the head and stops where
