@@ -83,7 +83,7 @@ class ScreenFeatherTests(unittest.TestCase):
         self.assertIn("if (screen) screen_flick = screen_flicker(draw_seed);", regions)
         self.assertIn("screen_feather = screen ? 2 : 0;", regions)   # the tint pass: multiply toward white inside
         self.assertIn("kind == 2 || screen ?", regions)                # the diffuse pass is additive on a pane
-        part = LEVEL[LEVEL.index("void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cull) {"):]
+        part = LEVEL[LEVEL.index("void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cull, const pvr_poly_hdr_t *receiver_header) {"):]
         self.assertIn("screen_feather_part(src, idx, index_count, vertex_count, us, vs_, cull);", part[:part.index("\n}\n")])
         self.assertIn("draw_seed = placement_order[k].i;", function("draw_models"))
 

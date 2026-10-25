@@ -291,7 +291,7 @@ class SpriteTableTests(unittest.TestCase):
                     seen.add(leaf)
                 else:
                     self.assertFalse(vq, r["name"])
-        self.assertEqual(seen, set(cb.VQ_INTERFACE))
+        self.assertEqual(seen, {n for n in cb.VQ_INTERFACE if not cb.skipped_for_kind("ui" + chr(92) + "hud" + chr(92) + n, cb.KIND_CAMPAIGN)})   # the campaign bitmaps.pak leaves the scope masks out (skipped_for_kind)
 
     def test_prompt_labels_cover_every_button_icon(self):
         """draw_runs prints a label for every icon number expand_icon / expand_action put (controls_input_icon), so no prompt

@@ -235,8 +235,8 @@ class WiringTests(unittest.TestCase):
         sync = sync[:sync.index("\n}\n")]
         self.assertIn("if (!m->proxy_tried) shadow_proxy_attach(m);", sync)   # onto the value: the loaded characters take their rows
         self.assertIn("free(m->proxy_row);", sync)                              # off it: the rows go back to the heap
-        apply = level.index("video_apply_options(&pause_menu->video);")
-        self.assertEqual(level.index("shadow_proxy_sync();", apply), level.index("shadow_proxy_sync();   /* OBJECT SHADOWS may have moved", apply))   # the pause menu resume, no reload
+        apply = level.index("video_apply_options(&pause_menu->video);\n    shadow_proxy_sync();   /* OBJECT SHADOWS may have moved")
+        self.assertEqual(level.index("shadow_proxy_sync();", apply), level.index("shadow_proxy_sync();   /* OBJECT SHADOWS may have moved", apply))   # the pause menu resume, no reload (the FIREFIGHT overlay's settings page closes with its own call)
         self.assertLess(level.index("static uint8_t shadow_mesh_mode;"), level.index("static void shadow_proxy_attach(model_t *m) {"))
         self.assertIn("video_setup(video);   /* before load_assets", level)   # the value is applied before the models load (run time order, so no text order test)
         self.assertIn("hit = found[0] == (gallery_proxy ? gallery_proxy_catalog : m->tag);", body)

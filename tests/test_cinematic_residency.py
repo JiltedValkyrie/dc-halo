@@ -264,6 +264,9 @@ static uint32_t portal_adj_start[257], entry_epoch;   /* find_entry's cache stam
 static int *material_texture, *material_env_texture;
 static unsigned char *hud_keep;   /* level.c HUD VRAM reserve: NULL = no HUD entries kept */
 static void *world_env;
+static struct { int unused; } water_set; static uint32_t *water_data;   /* level.c flowing water (.dcw): none in this fixture */
+static void coll_set_analytic(int on) { (void)on; }   /* level.c: FIREFIGHT's arena (firefight.h) is not under test */
+static const pak_texture *alt_chief_owner; static uint32_t alt_chief_size;   /* level.c: the alternate Chief blob from gallery.pak */
 static const void *flow_row(uint32_t material) { (void)material; return NULL; }   /* level.c flowing water (FLOW_ROW): no world_env rows in this fixture */
 static float matcap_cap;   /* the wall matcap budget reach (level.c unload_bsp resets it) */
 static int (*material_detail_texture)[2];   /* DCBS v5 detail layers: none in this fixture */

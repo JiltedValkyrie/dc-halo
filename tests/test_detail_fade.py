@@ -64,8 +64,8 @@ class DetailFadeTests(unittest.TestCase):
         regions = self.body(text, "static void draw_regions(")
         layer = regions.index("detail_mode) {   /* object detail")
         scaled = regions.index("emit_z_scale = OBJECT_DETAIL_Z_BIAS;", layer)
-        self.assertLess(scaled, regions.index("draw_part(m, part, 0, m->cull[shader]);", scaled))
-        self.assertLess(regions.index("draw_part(m, part, 0, m->cull[shader]);", scaled), regions.index("emit_z_scale = 1.0f;", scaled))
+        self.assertLess(scaled, regions.index("draw_part(m, part, 0, m->cull[shader], NULL);", scaled))
+        self.assertLess(regions.index("draw_part(m, part, 0, m->cull[shader], NULL);", scaled), regions.index("emit_z_scale = 1.0f;", scaled))
         self.assertEqual(text.count("emit_z_scale = OBJECT_DETAIL_Z_BIAS;"), 1)
         self.assertRegex((ROOT / "src/env_reflect.h").read_text(encoding="utf-8"), r"#define OBJECT_DETAIL_Z_BIAS 1\.0003f")   # the ladder (test_model_depth_ladder_has_no_ties)
 

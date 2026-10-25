@@ -617,7 +617,7 @@ int main(void) {
         self.assertIn("env_header(t, &entries[ev->tex], &header);", env)
         self.assertIn("env_mode = 1;", env)
         self.assertIn("part = mesh == 2 ? alt2 : alt1;", env)
-        self.assertIn("draw_part(m, part, 0, m->cull[shader]);", env)         # use_nrm 0: the flat position loop of the base pass
+        self.assertIn("draw_part(m, part, 0, m->cull[shader], NULL);", env)         # use_nrm 0: the flat position loop of the base pass
         self.assertIn("env_reflection_fraction(draw_env_distance, ev->falloff, ev->cutoff)", env)
         alt = self.body(text, "static const uint8_t *env_alt_part(")
         self.assertIn("memcmp(a, part, 2) == 0", alt)                          # the same shader
@@ -668,6 +668,7 @@ int main(void) {
 #include "anim.h"
 #include "env_reflect.h"
 #define XF_STRIDE 8
+#define BODY_SOFT_GROUPS 3   /* body_motion.h: draw_ctx_t carries the soft group springs */
 #define OUT_NEAR 1
 #define OUT_GUARD 64
 typedef struct { float pos[3], r[9], scale; } placement_t;
