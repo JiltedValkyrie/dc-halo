@@ -276,6 +276,20 @@ leans 45 degrees from straight down at most, so below a key elevation of 45 degr
 the raw diffuse ("GALLERY bump" row, BUMP NO VRAM); the look of MEDIUM next to HIGH; the KEY LIGHT marker's place at 4:3 and 16:9. Not done: the 4000 vertex
 `HERO_DETAIL_VERTEX_BUDGET` leaves 55 % of his armour without the detail layer in HIGH (and about 35 % in MEDIUM); raising it is game code, not this change.
 
+### The hands, her review (2026-10-24, session 9c)
+
+Her report: the pinky mangled on every tier, then "something is inside here". Cause: Halo 2 skins the middle, ring and pinky fingers to ONE chain (ring1 ->
+ring2, no pinky or middle bone). Her AIM grip curls that chain 85 + 72 degrees about the ring finger's knuckles; the pinky sits 1-2 cm across and splays about
+20 degrees, so it swung off its own knuckle (finger triangles up to 8.3x their length), and the full curl drove the fingertips through the palm.
+`tools/assets/h2_chief_hands.py` bakes the grip into the bind mesh once and folds every finger bone into its hand (rigid fingers, as Halo 1's third person
+Chief): each chain finger (found by connectivity) turns about its own root and middle joint, along its own direction, rotations blended by Halo's weights;
+the palm seam stays; CURL 0.75 of the AIM curl. Worst finger triangle stretch 1.97x (top) / 2.25x (level 4). All three viewer poses show the same grip.
+POSTER and AIM are her Blender re-poses (h2_chief_poses.json).
+
+Playing as him (piece A: geometry, `h2_chief.play_tiers`; piece B: Halo 1 rig + loader + setting): Performance, the seated rider and the death body
+Halo 2 level 3 + the top level's 66 triangle visor + a 27 triangle black backing (819); Balanced her Blender cut of the top level with level 4's hands
+(1680, `h2_chief_cuts.json`); Fidelity / Xtreme level 4 (2124); far level 2 (378). The a30 Warthog gate: 588 + 819 + 378 + 2 x 588 = 2961 of 3000.
+
 ## Size estimate (to be measured in G1)
 
 - About 8-10 MB of gallery paks per disc. The full set is on both discs (user ruling 2).
