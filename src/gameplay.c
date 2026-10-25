@@ -469,6 +469,7 @@ typedef struct {
     const float *point;           /* the hit on the actor's capsule (a shot or a blow): the per-shot mesh test starts here (body_test); NULL: the bands */
 } dmg_t;
 static int vehicle_cause_damage(gameplay_t *g, int vehicle, const dmg_t *d, const gameplay_hit_t *hit, const gameplay_world_t *world);
+static int (*media_fn)(void *user, const float from[3], const float to[3], float *fraction, float normal[3]);   /* gameplay.h gameplay_set_media, NULL none */
 static const gameplay_vehicle_ops_t *vehicle_ops;   /* CE fidelity F (gameplay.h gameplay_set_vehicle_ops): the vehicles in the combat world, NULL none */
 
 static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay_hit_t *hit, const float source[3],
@@ -1440,6 +1441,7 @@ static const float *contact_goal(const gameplay_t *g, const gameplay_actor_t *a,
 static gameplay_move_actor_fn move_actor_fn;
 void gameplay_set_move_actor(gameplay_move_actor_fn fn) { move_actor_fn = fn; }
 void gameplay_set_vehicle_ops(const gameplay_vehicle_ops_t *ops) { vehicle_ops = ops; }
+void gameplay_set_media(int (*media)(void *user, const float from[3], const float to[3], float *fraction, float normal[3])) { media_fn = media; }
 static int world_move(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *world, const float delta[3]) {
     if (move_actor_fn && world->move) return move_actor_fn(world->user, (int)(a - g->actors), a->pos, delta);
     return world->move ? world->move(world->user, a->pos, delta) : 0;
@@ -2301,12 +2303,12 @@ static void melee_update(gameplay_t *g, gameplay_actor_t *a, int slot, const gam
 
 /* kind 0 none, 1 world, 2 body; part: GP_PART_* of a body hit (the height band, GP_PART_UNKNOWN for the player); sphere: body_hit's */
 typedef struct { float dist, point[3], normal[3]; int kind, body; unsigned material; uint8_t part, sphere; } hit_t;
-enum { HIT_NONE, HIT_WORLD, HIT_BODY, HIT_VEHICLE };   /* HIT_VEHICLE (CE fidelity F): `body` is the vehicle id of gameplay_vehicle_ops_t */
+enum { HIT_NONE, HIT_WORLD, HIT_BODY, HIT_VEHICLE, HIT_MEDIA };   /* HIT_MEDIA: a water plane (collisions.c:618 _collision_result_media), material water */   /* HIT_VEHICLE (CE fidelity F): `body` is the vehicle id of gameplay_vehicle_ops_t */
 
 /* The nearest thing on the segment from -> to: the world (one swept trace) and the bodies (the player is -1), skipping the owner and
  * the body to ignore. */
 __attribute__((noinline)) static void find_hit(gameplay_t *g, int owner, int ignore, const float from[3], const float to[3], float radius,
-                     const gameplay_world_t *world, int world_trace, hit_t *hit) {
+                     const gameplay_world_t *world, int world_trace, int media, hit_t *hit) {
     float seg[3] = { to[0] - from[0], to[1] - from[1], to[2] - from[2] };
     float len2 = length2(seg);
     memset(hit, 0, sizeof(*hit));
@@ -2327,6 +2329,17 @@ __attribute__((noinline)) static void find_hit(gameplay_t *g, int owner, int ign
             float nl = length2(n);
             if (nl > 1.0e-8f) { float ni = shz_inv_sqrtf(nl); for (int k = 0; k < 3; k++) hit->normal[k] = n[k] * ni; }
             else for (int k = 0; k < 3; k++) hit->normal[k] = -dir[k];
+        }
+    }
+    if (media && media_fn) {   /* collisions.c:582: after the structure, a nearer media hit wins; the bodies below test against what is left */
+        float end[3] = { from[0] + dir[0] * hit->dist, from[1] + dir[1] * hit->dist, from[2] + dir[2] * hit->dist }, fraction, mn[3];
+        if (media_fn(world ? world->user : NULL, from, end, &fraction, mn) && finite_float(fraction) && fraction >= 0.0f && fraction < 1.0f) {
+            float nl = length2(mn);
+            if (nl > 1.0e-8f) {
+                float ni = shz_inv_sqrtf(nl);
+                hit->kind = HIT_MEDIA; hit->dist *= fraction; hit->material = WPN_MAT_WATER;
+                for (int k = 0; k < 3; k++) hit->normal[k] = mn[k] * ni;
+            }
         }
     }
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
@@ -2398,7 +2411,7 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
     for (int pass = 0; pass < 3; pass++) {   /* at most three bodies per shot */
         float to[3] = { from[0] + dir[0] * (range - travelled), from[1] + dir[1] * (range - travelled), from[2] + dir[2] * (range - travelled) };
         hit_t hit;
-        find_hit(g, owner, ignore, from, to, 0.0f, world, 1, &hit);
+        find_hit(g, owner, ignore, from, to, 0.0f, world, 1, 0, &hit);
         if (hit.kind == HIT_NONE) break;
         float at = travelled + hit.dist;
         if (hit.kind == HIT_WORLD) {
@@ -2750,6 +2763,10 @@ __attribute__((noinline)) static void detonate(gameplay_t *g, gameplay_projectil
     if (p->hit_material) {   /* :1465 the struck material's detonation effect */
         uint32_t material = response_for(d, (unsigned)p->hit_material - 1u)->detonation_sound;
         if (material != WPN_NONE) emit(g, world, GP_EVENT_SOUND, material, at, at);
+        if (p->hit_material - 1u == WPN_MAT_WATER) {   /* its particles when the last surface was water (scale 0, marker forward up: :1431-1447) */
+            float up[3] = { 0.0f, 0.0f, 1.0f };
+            emit(g, world, GP_EVENT_PROJECTILE_WATER, GP_WATER_ID(p->def, p->owner == -1, 2, 0.0f), at, up);
+        }
     }
     if (!super_done && parent != GP_TARGET_NONE && (d->attached_hi > 0.0f || d->attached_lo > 0.0f)) {   /* :1449 attached damage goes to the parent */
         /* projectiles.c:1456: the damage direction is the projectile's orientation, flying into the parent; an attached projectile has no
@@ -2818,7 +2835,9 @@ __attribute__((noinline)) static void collide(gameplay_t *g, gameplay_projectile
     else response = r->default_action;
     p->hit_material = hit->material < WPN_MATERIALS ? (uint8_t)(hit->material + 1u) : 0;
     if (response == WPN_RESP_OVERPENETRATE) {
-        if (hit_unit) {
+        if (hit->kind == HIT_MEDIA) {   /* :1647 through the water plane: the point goes 0.001 past it (the flag flip and the water gravity / damage range are not ported) */
+            for (int k = 0; k < 3; k++) p->pos[k] -= hit->normal[k] * 0.001f;
+        } else if (hit_unit) {
             *velocity = shz_vec3_scale(*velocity, 1.0f - r->initial_friction);
             p->ignore = (int16_t)hit->body;
         } else if (d->timer_delta_hi > 0.0f || d->timer_delta_lo > 0.0f) {
@@ -2847,6 +2866,15 @@ __attribute__((noinline)) static void collide(gameplay_t *g, gameplay_projectile
     }
     float info[3] = { hit->normal[0], hit->normal[1], hit->normal[2] };
     emit(g, world, GP_EVENT_PROJECTILE_IMPACT, p->def, hit->point, info);
+    if (hit->kind == HIT_MEDIA && impact_velocity > 1.0f / 120.0f) {   /* :1759 the water response's effect (the sound half plays here, the particles are the level's: matfx) */
+        float effect_scale = 1.0f;
+        if (r->scale_by == 0) effect_scale = damage_scale;   /* _projectile_material_effect_scale_damage */
+        else if (r->scale_by == 1) effect_scale = impact_angle * (2.0f / 3.14159265f);   /* _angle */
+        effect_scale = fminf(fmaxf(effect_scale, 0.0f), 1.0f);
+        emit(g, world, GP_EVENT_PROJECTILE_WATER, GP_WATER_ID(p->def, p->owner == -1, potential, effect_scale), hit->point, info);
+        uint32_t splash = potential ? r->potential_sound : r->default_sound;
+        if (d->render_class != WPN_RENDER_GRENADE && splash != WPN_NONE) emit(g, world, GP_EVENT_SOUND, splash, hit->point, hit->point);   /* a grenade's own branch below plays it */
+    }
     if (d->render_class == WPN_RENDER_GRENADE) {   /* the grenade's own sounds (the port plays no other projectile's impact effects): projectiles.c:1685-1722 */
         uint32_t bounce = potential ? r->potential_sound : r->default_sound;
         if (impact_velocity > 1.0f / 120.0f && bounce != WPN_NONE) emit(g, world, GP_EVENT_SOUND, bounce, hit->point, hit->point);
@@ -3054,7 +3082,7 @@ __attribute__((noinline)) static void update_projectile(gameplay_t *g, gameplay_
         int collided = 0;
         if (p->action != GP_PA_DISAPPEAR) {
             if (!traced) { traced = 1; (*budget)--; }
-            find_hit(g, p->owner, p->ignore, p->pos, step.to, d->collision_radius, world, 1, &hit);
+            find_hit(g, p->owner, p->ignore, p->pos, step.to, d->collision_radius, world, 1, 1, &hit);
             collided = hit.kind != HIT_NONE;
         }
         float seg = shz_sqrtf(distance2(p->pos, step.to));

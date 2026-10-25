@@ -82,13 +82,23 @@ enum { GP_PICKUP_HEALTH, GP_PICKUP_SHIELD, GP_PICKUP_GRENADE,
        GP_PICKUP_AMMO = GP_PICKUP_WEAPON + GP_WEAPON_KINDS,
        GP_PICKUP_KINDS = GP_PICKUP_AMMO + GP_WEAPON_KINDS };
 /* GP_EVENT_EXPLOSION: a projectile detonated: id = its definition index, pos, target[0] = the damage cutoff radius (0: none).
- * GP_EVENT_PROJECTILE_IMPACT: a projectile hit something: id = its definition index, pos, target = the surface normal. */
+ * GP_EVENT_PROJECTILE_IMPACT: a projectile hit something: id = its definition index, pos, target = the surface normal.
+ * GP_EVENT_PROJECTILE_WATER: a projectile's water material effect (projectiles.c projectile_collision :1759 / :1775 and projectile_detonate :1465
+ *   with the water material): id = GP_WATER_ID (definition index, the player's own, which effect, the effect scale), pos, target = the normal. */
 enum { GP_EVENT_PLAYER_HURT = 1, GP_EVENT_PLAYER_DEAD = 2,
        GP_EVENT_ACTOR_SHOT = 4, GP_EVENT_ACTOR_DEAD = 8,
        GP_EVENT_PICKUP = 16, GP_EVENT_EXPLOSION = 32, GP_EVENT_PROJECTILE_IMPACT = 64,
        GP_EVENT_ACTOR_PING = 128,
        GP_EVENT_ACTOR_HURT = 256, GP_EVENT_ACTOR_SIGHTED = 512, GP_EVENT_ACTOR_SCREAM = 1024, GP_EVENT_SOUND = 2048,
-       GP_EVENT_ACTOR_MELEE = 4096, GP_EVENT_CARRIER_BURST = 8192, GP_EVENT_GRENADE_RETURNED = 16384 };
+       GP_EVENT_ACTOR_MELEE = 4096, GP_EVENT_CARRIER_BURST = 8192, GP_EVENT_GRENADE_RETURNED = 16384,
+       GP_EVENT_PROJECTILE_WATER = 32768 };
+/* GP_EVENT_PROJECTILE_WATER id: bits 0-12 the projectile definition index (wpn_projectile_def_t), bit 13 the player fired it, bits 14-15 the
+ * effect (0 the response's default effect, 1 its potential effect, 2 its detonation effect), bits 16-23 the effect scale 0..1 as 0..255. */
+#define GP_WATER_ID(def, mine, which, scale) ((uint32_t)(def) | ((uint32_t)(mine) << 13) | ((uint32_t)(which) << 14) | ((uint32_t)((scale) * 255.0f + 0.5f) << 16))
+#define GP_WATER_DEF(id) ((id) & 0x1FFFu)
+#define GP_WATER_MINE(id) (((id) >> 13) & 1u)
+#define GP_WATER_WHICH(id) (((id) >> 14) & 3u)
+#define GP_WATER_SCALE(id) ((float)(((id) >> 16) & 0xFFu) * (1.0f / 255.0f))
 /* GP_EVENT_GRENADE_RETURNED (Dreamcast departure, gameplay.c grenade_lost): the player's grenade fell out of the world and went back to the
  * player: id = its definition index, pos = where it was lost, target[0] = the grenade type (0 frag, 1 plasma), target[1] = the material it
  * last struck + 1 (0: none, it never touched anything). */
@@ -332,6 +342,10 @@ typedef struct {
     float (*trace_sight)(void *user, const float from[3], const float to[3]);
     int (*coarse_vis)(void *user, int a, int b);
 } gameplay_world_t;
+/* The water media a projectile crosses (OpenCE collision_test_vector's media test, collisions.c:582-640): 1 when the segment from -> to crosses the fog
+ * plane of the cluster it ends in (a water plane); *fraction of the segment, normal the plane's facing `from`. Projectiles only. Registered like the
+ * projectile tables (a new gameplay_world_t member would break every positional initialiser); user = world->user. NULL (the default): no media. */
+void gameplay_set_media(int (*media)(void *user, const float from[3], const float to[3], float *fraction, float normal[3]));
 /* The walking actor in slot `slot` moves by `delta` (xy, per tick) through OpenCE's biped mover (src/actor_mover.c, level.c actor_move_slot): the mover keeps a ground plane, a
  * velocity and an airborne flag per actor, so it must know WHICH actor, which gameplay_world_t.move does not say. Same contract as move (pos is the feet, returns 1 when the move
  * was blocked). Registered like the projectile tables (below): a callback does not belong in the snapshot and a new gameplay_world_t member would break every positional

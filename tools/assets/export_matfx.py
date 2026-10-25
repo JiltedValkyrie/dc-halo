@@ -24,6 +24,8 @@ Layout of matfx.bin ('DCMX', little endian, src/matfx.c reads it):
   32  feet      foot_count x 352: u8 recipe[11 events][32 materials], 255 none. Foot i = footsteps.bin foot i; vehicle_foot = the
                 vehicles\\vehicle table appended after them
       vehis     vehi_count x 8:    vehi tag index u32, foot u8, pad 3   (the vehi's `material effects`)
+                (also one row per projectile tag with a water response effect: its foot has events 0 default / 1 potential /
+                2 detonation effect on material 28, src/level.c projectile_water_fx; tag indexes are one space)
       recipes   recipe_count x 4:  first_event u16, event_count u16      (one effe tag)
       events    event_count x 24:  skip, delay lo, delay hi, duration lo, duration hi f32, first_emitter u16, emitter_count u16
       emitters  emitter_count x 112: part u16, flags u8, distribution u8, environment u8, disposition u8, camera u8, pad u8,
@@ -53,6 +55,7 @@ EVENTS, MATERIALS = 11, 32
 NONE8, NONE16 = 255, 0xFFFF
 HEADER_SIZE, FOOT_SIZE, VEHI_SIZE, RECIPE_SIZE, EVENT_SIZE, EMITTER_SIZE, PART_SIZE, SPRITE_SIZE = 32, EVENTS * MATERIALS, 8, 4, 24, 112, 44, 20
 VEHICLE_FOOT = "vehicles\\vehicle"
+PROJECTILE_WATER = 28   # game_globals.h _material_water: the projectile material response row whose effects the projectiles' water entry plays
 GRAVITY = 0.0035651792 * 30.0 * 30.0    # physics.c:287 global_gravity (wu/tick^2) x TICKS_PER_SECOND^2 (point_physics.c :160)
 AIR_MASS = 0.0011 * 118613.34           # point_physics.c:44 global_air_mass_over_radius_cubed (global_air_density 0.0011)
 MAX_RECIPES = 254                       # u8 recipe index, 255 = none
@@ -320,12 +323,30 @@ def export(name):
                     table[e][mat] = add_recipe(row["effect"])
         feet.append(table)
 
-    vehi_rows = sorted((tag, vehicle_foot) for tag, f in vehis if vehicle_foot is not None and f.index == vehicle_foot_tag.index)
+    # Projectile water effects (projectiles.c projectile_collision :1759 and :1775, projectile_detonate :1465): one more foot table per projectile
+    # tag whose water response (material 28) has an effect: event 0 the response's default effect, 1 its potential effect, 2 its detonation effect,
+    # all on material 28. Listed with the vehi rows (the tag index -> foot, matfx_vehicle_foot): tag indexes are one space.
+    proj_rows, proj_report = [], {}
+    for t in m.find("proj"):
+        responses = t.node["projectile material response"]
+        if len(responses) <= PROJECTILE_WATER:
+            continue
+        row = responses[PROJECTILE_WATER]
+        effects = {e: row[k] for e, k in enumerate(("default effect", "potential effect", "detonation effect")) if row[k] and row[k].tag}
+        if not effects:
+            continue
+        table = [[None] * MATERIALS for _ in range(EVENTS)]
+        for e, dep in effects.items():
+            table[e][PROJECTILE_WATER] = add_recipe(dep)
+        proj_rows.append((t.index, len(feet)))
+        proj_report[t.path] = {str(e): dep.path for e, dep in effects.items()}
+        feet.append(table)
+    vehi_rows = sorted([(tag, vehicle_foot) for tag, f in vehis if vehicle_foot is not None and f.index == vehicle_foot_tag.index] + proj_rows)
     data = pack_matfx(feet, vehicle_foot, vehi_rows, recipes, events, emitters, parts, sprites)
     (root / "sfx").mkdir(parents=True, exist_ok=True)
     (root / "sfx" / "matfx.bin").write_bytes(data)
     used = {(f, e, mat): r for f, t in enumerate(feet) for e, row in enumerate(t) for mat, r in enumerate(row) if r is not None}
-    report = {"map": name, "feet": [t.path for t in feet_tags], "vehicle_foot": vehicle_foot, "vehis": [[t, f] for t, f in vehi_rows],
+    report = {"map": name, "feet": [t.path for t in feet_tags], "vehicle_foot": vehicle_foot, "vehis": [[t, f] for t, f in vehi_rows], "projectile_water": proj_report,
               "materials_kept": sorted(kept), "vehicle_extra_materials": sorted(extra),
               "material_share": {str(k): round(v, 4) for k, v in sorted(share.items())},
               "recipes": report_recipes, "table": {f"{f}/{e}/{mat}": report_recipes[r] for (f, e, mat), r in sorted(used.items())},

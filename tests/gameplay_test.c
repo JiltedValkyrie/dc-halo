@@ -431,6 +431,51 @@ static void grenade_given_back(void) {
     CHECK(game.player.grenades == 1 && returned_events == 0, "a grenade that lands is not given back (%d, %d)", game.player.grenades, returned_events);
 }
 
+/* OpenCE collisions.c:582-640 media test, projectiles.c projectile_collision: a projectile crossing the water plane gets a media hit with the water material
+ * (28): its response row decides (the frag grenade overpenetrates by default and bounces by chance), the effect and the splash sound go out as events. */
+static float water_z;
+static int water_events, water_sounds, water_mine, water_which = -1, water_def = -1;
+static float water_at_z;
+static int test_media(void *user, const float from[3], const float to[3], float *fraction, float normal[3]) {
+    (void)user;
+    if ((from[2] - water_z) * (to[2] - water_z) >= 0.0f || from[2] == to[2]) return 0;
+    *fraction = (from[2] - water_z) / (from[2] - to[2]);
+    normal[0] = normal[1] = 0.0f; normal[2] = from[2] > water_z ? 1.0f : -1.0f;
+    return 1;
+}
+static void water_event(void *user, unsigned kind, uint32_t id, const float pos[3], const float to[3]) {
+    (void)user; (void)to;
+    if (kind == GP_EVENT_PROJECTILE_WATER && !water_events++) {
+        water_def = (int)GP_WATER_DEF(id); water_which = (int)GP_WATER_WHICH(id); water_mine = (int)GP_WATER_MINE(id); water_at_z = pos[2];
+    }
+    if (kind == GP_EVENT_SOUND) water_sounds++;
+}
+static void projectile_water(void) {
+    bind_weapon_tables();
+    pfixture_t f = { .floor = 1, .floor_z = -0.9f };
+    gameplay_world_t w = { p_trace, NULL, water_event, &f, p_trace_n, NULL, NULL, NULL };
+    const float down[3] = { 0.3f, 0, -1 };
+    water_z = -0.3f;
+    gameplay_init(&game, 1, 8);
+    game.player.grenades = 2;
+    water_events = water_sounds = 0;
+    CHECK(gameplay_throw_grenade(&game, eye, down), "frag thrown at the water");
+    pticks(60, &w);
+    CHECK(water_events == 0, "no media registered: the grenade falls through the water unseen (%d)", water_events);
+    gameplay_set_media(test_media);
+    gameplay_init(&game, 1, 8);
+    game.player.grenades = 2;
+    water_events = water_sounds = 0;
+    CHECK(gameplay_throw_grenade(&game, eye, down), "frag thrown again");
+    pticks(60, &w);
+    CHECK(water_events >= 1, "the grenade crossing the water plane starts the water effect (%d)", water_events);
+    CHECK(water_def == (int)grenade_def_for_test() && water_mine == 1, "the effect is the frag's, fired by the player (def %d mine %d)", water_def, water_mine);
+    CHECK(water_which == 0 || water_which == 1, "the response's default or potential effect (%d)", water_which);
+    CHECK(fabsf(water_at_z - water_z) < 0.01f, "at the plane (z %f)", water_at_z);
+    CHECK(water_sounds >= 1, "the grenade's splash sound plays (%d)", water_sounds);
+    gameplay_set_media(NULL);
+}
+
 static void projectiles_a10(void) {
     bind_weapon_tables();
     pfixture_t f = { .floor = 1, .floor_z = -0.5f };
@@ -3213,7 +3258,7 @@ int main(int argc, char **argv) {
     vitals(); shooting_and_persistence(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); weapons_on_ground();
     death_and_ping_tests(); voice_events(); disregard(); blind(); seated(); melee_fan(); perf_fidelity();
     flood_relations(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
-    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_given_back(); projectiles_a10(); projectiles_bolts(); hitscan_defs(); ai_projectiles(); hit_contexts_a10(); combat_a10(); }
+    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_given_back(); projectile_water(); projectiles_a10(); projectiles_bolts(); hitscan_defs(); ai_projectiles(); hit_contexts_a10(); combat_a10(); }
     else puts("SKIP projectile tests: no a10 weapons.bin given");
     if (argc > 2 && weapon_defs_load_file(argv[2]) == 0) { projectiles_c40(); seated_gunner(); voice_scream(); headshots_c40(); flood_c40(); flood_permutation(); flood_pops(); flood_contact_strikes(); ping_vs_swing(); }
     else puts("SKIP c40 projectile tests: no c40 weapons.bin given");

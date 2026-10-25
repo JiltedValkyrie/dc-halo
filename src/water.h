@@ -11,23 +11,30 @@
  *   effects/effects.c:2595-2631  effect_allowed_by_environment: anywhere always, air = !underwater, water = underwater, vacuum never
  *   effects/material_effects.c:179-184  a foot's material is 28 (_material_effect_underwater_material_type) when the hit point is underwater
  *   (a vehicle's tyre material is the floor surface's, units/vehicles.c:1865: no override there)
+ *   physics/collisions.c:582-640 collision_test_vector's media test (projectiles, point physics): the segment against the cluster's fog plane
+ *                                (collisions.c:327-385 collision_cluster_fog_plane: the cluster's fog_reference has bit 15, the plane has a
+ *                                runtime_material_type, its region -> palette -> fog), the plane shifted by the fog's plane_distance
+ *                                (:600-601 plane.d -= fog->plane_distance); crossed when (distance > 0) != (n . vector > 0) and
+ *                                |distance| < |n . vector| and |n . vector| >= _real_epsilon; t = -distance / (n . vector); the normal faces
+ *                                the start (negated when the start is under it); material: water from below, else the plane's own
  * DREAMCAST ADAPTATION: none in the test itself; the callers test once per foot event / per effect start, not per frame. */
 #ifndef HALO_WATER_H
 #define HALO_WATER_H
 
+#include <math.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
 #include <sh4zam/shz_sh4zam.h>
 
-#define WATER_VERSION 1
+#define WATER_VERSION 2
 #define WATER_HEADER_BYTES 16
-#define WATER_PLANE_BYTES 20
+#define WATER_PLANE_BYTES 24
 #define WATER_REGION_BYTES 8
 #define WATER_MATERIAL 28   /* material_effects.c _material_effect_underwater_material_type */
 
-typedef struct { float n[3], d; uint32_t region; } water_plane_t;
+typedef struct { float n[3], d; uint32_t region; int32_t material; } water_plane_t;   /* material: the plane's runtime_material_type (28 water), -1 none */
 typedef struct { uint32_t water; float plane_distance; } water_region_t;
 typedef struct {
     const water_plane_t *planes;
@@ -76,6 +83,41 @@ static inline int water_region_at(const water_set_t *s, int designator, const fl
 static inline int water_underwater(const water_set_t *s, int designator, const float p[3]) {
     const int r = water_region_at(s, designator, p);
     return r >= 0 && s->regions[r].water;
+}
+
+/* Cheap pre-test for the media test: 1 when the segment's ends are on different sides of any media plane of the BSP (the cluster lookup and the exact
+ * test only run then). The sides are the plane's shifted distance sign, as water_media takes them (not OpenCE: a Dreamcast saving, the answer
+ * is the same because water_media needs the sign change too). */
+static inline int water_segment_may_cross(const water_set_t *s, const float from[3], const float to[3]) {
+    for (uint32_t i = 0; i < s->plane_count; i++) {
+        const water_plane_t *pl = &s->planes[i];
+        if (pl->material < 0) continue;
+        const shz_vec3_t pn = shz_vec3_init(pl->n[0], pl->n[1], pl->n[2]);
+        const float d = pl->d - s->regions[pl->region].plane_distance;
+        const float a = shz_vec3_dot(shz_vec3_init(from[0], from[1], from[2]), pn) - d, b = shz_vec3_dot(shz_vec3_init(to[0], to[1], to[2]), pn) - d;
+        if ((a > 0.0f) != (b > 0.0f)) return 1;
+    }
+    return 0;
+}
+
+/* collision_test_vector's media test for one cluster designator: 1 when the segment from -> to crosses that cluster's fog plane (a plane with a
+ * material): *t the fraction of the segment, n the plane normal facing `from`, *material the struck material (28 water). 0 otherwise. */
+static inline int water_media(const water_set_t *s, int designator, const float from[3], const float to[3], float *t, float n[3], int *material) {
+    if (designator == -1 || !s->plane_count) return 0;
+    const unsigned raw = (unsigned)designator & 0xFFFFu;
+    if (!(raw & 0x8000u) || (raw & 0x7FFFu) >= s->plane_count) return 0;
+    const water_plane_t *pl = &s->planes[raw & 0x7FFFu];
+    if (pl->material < 0) return 0;
+    const shz_vec3_t pn = shz_vec3_init(pl->n[0], pl->n[1], pl->n[2]);
+    const float d = pl->d - s->regions[pl->region].plane_distance;
+    const float distance = shz_vec3_dot(shz_vec3_init(from[0], from[1], from[2]), pn) - d;
+    const float along = shz_vec3_dot(shz_vec3_init(to[0] - from[0], to[1] - from[1], to[2] - from[2]), pn);
+    if (!((distance > 0.0f) != (along > 0.0f)) || !(fabsf(distance) < fabsf(along)) || fabsf(along) < 1.0e-4f) return 0;
+    *t = -(distance / along);
+    const float side = distance < 0.0f ? -1.0f : 1.0f;
+    n[0] = pl->n[0] * side; n[1] = pl->n[1] * side; n[2] = pl->n[2] * side;
+    *material = distance < 0.0f ? WATER_MATERIAL : pl->material;
+    return 1;
 }
 
 #endif

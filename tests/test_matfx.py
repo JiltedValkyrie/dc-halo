@@ -144,7 +144,17 @@ class RealMapTests(unittest.TestCase):
             self.skipTest(f"{name} matfx not built")
         data = em.read_matfx(path.read_bytes())
         feet = json.loads(report.read_text(encoding="utf-8"))["feet"]
-        self.assertEqual(len(data["feet"]), len(feet) + (1 if data["vehicle_foot"] is not None else 0), "foot order of footsteps.bin")
+        side = ROOT / "assets_build" / name / "matfx.json"
+        proj = json.loads(side.read_text(encoding="utf-8")).get("projectile_water", {}) if side.exists() else {}
+        first_proj = len(feet) + (1 if data["vehicle_foot"] is not None else 0)
+        self.assertEqual(len(data["feet"]), first_proj + len(proj), "foot order of footsteps.bin, the vehicle foot, then one foot per projectile water response")
+        for f in range(first_proj, len(data["feet"])):   # a projectile foot: effects on material 28 only (projectiles.c :1759, :1775, :1465)
+            self.assertTrue(any(data["feet"][f][e][28] is not None for e in range(3)), f"projectile foot {f} has a water effect")
+            for e in range(em.EVENTS):
+                for m in range(em.MATERIALS):
+                    if m != 28 or e > 2:
+                        self.assertIsNone(data["feet"][f][e][m], f"{name} projectile foot {f} event {e} material {m}")
+        self.assertEqual(sum(1 for t, f in data["vehis"] if f >= first_proj), len(proj), "each projectile tag is listed with its foot")
         if water:
             self.assertIsNotNone(data["feet"][0][1][28], "the player's run in water has the splash")
         for f in range(len(feet)):   # no foot dust: a biped foot has an effect only on water (Halo CE tags)

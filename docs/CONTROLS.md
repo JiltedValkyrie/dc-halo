@@ -244,7 +244,8 @@ The options that used to be on the MORE page:
   An emitter not picked pauses (its timers freeze) until it is picked again. The index also
   picks who makes material effects (`src/matfx.c` `matfx_set_tier`, OpenCE `material_effect_new` effect half: foot splashes in water,
   vehicle tyre slip; no foot dust, Halo CE has none): 32 the player's feet, count x 0.25; 64 + the ridden vehicle's tyres, x 0.34;
-  128 + actors' feet and vehicles within 10 wu, x 0.5; Xtreme every vehicle, OpenCE counts. Player table:
+  128 + actors' feet and vehicles within 10 wu, x 0.5; Xtreme every vehicle, OpenCE counts. Projectiles entering water (the splash of each
+  projectile tag's water response, `matfx_vehicle`'s gate): 32 none, 64 the player's shots, 128 + enemies' shots within 10 wu, Xtreme all. Player table:
   [README.md Video settings](../README.md#video-settings).
 - **Flashlight on objects**: ON (default) or OFF. OFF keeps the beam on the BSP only (actors and scenery stay unlit).
 - **Moving beach surf** (no menu row; QUALITY sets it, `level.c surf_layers`): b30's surf band (`levels\b30\shaders\waves`) draws OpenCE's two sliding wave layers (14 s and 19 s per repeat), each one more pass over about 1,100 vertices; Performance draws layer A only, every other tier and any custom mix both. The cover mask is sampled into the strip's vertices at conversion (`convert_bsp.py surf_scroll`); OpenCE's fine ripple detail is not drawn. b30's clouds drift once round every 180 s (`sky_composite_period`).
