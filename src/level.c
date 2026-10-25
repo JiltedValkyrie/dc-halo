@@ -21401,6 +21401,8 @@ static void vehicle_guns_frame(float dt) {
             vehweapon_shot_t shots[VEHWEAPON_MAX_SHOTS];
             int n = vehweapon_tick(w, m, &f, held, error, shots, VEHWEAPON_MAX_SHOTS);
             vehicle_gun_shots(shots, n, owner, GP_TARGET_NONE);
+            if (firefight_mode && player)   /* Halo: DCE DEPARTURE (FIREFIGHT only): the gunner feels each round (rumble_fire.h) */
+                for (int s = 0; s < n; s++) if (shots[s].projectile_def != WPN_NO_PROJECTILE) rumble_fire_vehicle(vehicle_defs.types[v->type].vehicle_type, shots[s].trigger);
         }
     }
     vehicle_gun_player_held = 0;
@@ -22760,6 +22762,7 @@ after_input:
             if (melee_ev & WPN_MELEE_HIT) player_melee_blow();
             if (ev & (WPN_EV_FIRE | WPN_EV_FIRE2)) {
                 if (weapon_fire_sound(&weapon)!=WPN_NONE) sfx_play(weapon_fire_sound(&weapon),220,128);
+                if (firefight_mode) rumble_fire_weapon(weapon.kind, (ev & WPN_EV_FIRE2) != 0);   /* Halo: DCE DEPARTURE (FIREFIGHT only): a subtle kick per round (src/rumble_fire.h, docs/RUMBLE.md) */
                 float muzzle[3];   /* barrel tip of the first-person gun (TP2: the third person Chief's hands, ahead of the chest; seated: the seat pose's hand, weapons.c:2440-2445) */
                 const float m_up = ff_tp_active() ? 0.30f : 0.06f, m_right = ff_tp_active() ? 0.16f : 0.10f;
                 for (int k = 0; k < 3; k++)

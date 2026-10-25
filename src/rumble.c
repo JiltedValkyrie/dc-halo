@@ -8,8 +8,13 @@
 #include "assets.h"
 #include "gameplay.h"
 #include "rumble.h"
+#include "weapon.h"   /* WPN_ kinds: the gunfire kick classes */
+#define RF_SQRTF(x) shz_sqrtf(x)
+#define RF_COSF(a) (shz_sincosf((a) + 1.5707964f).sin)   /* cos a = sin(a + pi / 2) */
+#include "rumble_fire.h"   /* the gunfire kicks (Halo: DCE DEPARTURE, FIREFIGHT; docs/RUMBLE.md) */
 
 #define RUMBLE_IMPULSES 8
+#define RUMBLE_FIRE_PROFILE RF_H2   /* RF_CE: OpenCE's own trigger effects (docs/RUMBLE.md) */
 #define RUMBLE_CACHE 32
 
 enum { ACTOR_VARIANT_WEAPON = 100, ACTOR_VARIANT_UNIT = 20,
@@ -20,7 +25,8 @@ enum { ACTOR_VARIANT_WEAPON = 100, ACTOR_VARIANT_UNIT = 20,
        DAMAGE_HIGH_SCALE = 112, DAMAGE_HIGH_DURATION = 116, DAMAGE_HIGH_TRANSITION = 120,
        DAMAGE_SCALE_FLOOR = 132 };
 
-typedef struct { float scale, duration; short transition; } motor_t;
+/* h2 0: OpenCE's impulse (scale * transition(1 - t / duration)); 1: a gunfire kick (rumble_fire.h: scale * rf_motor_value of {start, end, duration, curve = transition}) */
+typedef struct { float scale, duration; short transition; float start, end; uint8_t h2; } motor_t;
 typedef struct { motor_t motor[2]; float time; } impulse_t;
 typedef struct { uint32_t tag; motor_t motor[2]; float scale_floor; int valid; } damage_cache_t;
 typedef struct { uint32_t variant, damage; int valid; } variant_cache_t;
@@ -192,9 +198,33 @@ void rumble_impulse(float low_scale, float low_duration, short low_transition,
         if (impulses[i].time > impulses[slot].time) slot = i;
     impulses[slot].time = 0.0f;
     /* OpenCE applies scale here, then clamps the mixed motor output. */
-    impulses[slot].motor[0] = (motor_t){ low_scale, low_duration, low_transition };
-    impulses[slot].motor[1] = (motor_t){ high_scale, high_duration, high_transition };
+    impulses[slot].motor[0] = (motor_t){ low_scale, low_duration, low_transition, 0.0f, 0.0f, 0 };
+    impulses[slot].motor[1] = (motor_t){ high_scale, high_duration, high_transition, 0.0f, 0.0f, 0 };
 }
+
+/* A gunfire kick of a class (rumble_fire.h): both motors, subtle (RF_SCALE), at least the pack's floor long. Halo: DCE DEPARTURE (FIREFIGHT only, the call sites gate it). */
+static void fire_kick(int cls) {
+    if (cls < 0 || cls >= RF_CLASSES) return;
+    const rf_kick_t *k = &(RUMBLE_FIRE_PROFILE == RF_CE ? rf_ce : rf_h2)[cls];
+    unsigned slot = 0;
+    for (unsigned i = 1; i < RUMBLE_IMPULSES; ++i)
+        if (impulses[i].time > impulses[slot].time) slot = i;
+    impulses[slot].time = 0.0f;
+    const rf_motor_t *src[2] = { &k->low, &k->high };
+    for (unsigned m = 0; m < 2; ++m)
+        impulses[slot].motor[m] = (motor_t){ RF_SCALE, rf_duration(src[m]->duration), src[m]->curve, src[m]->start, src[m]->end, 1 };
+}
+
+/* The player's weapon (a WPN_ kind, level.c weapon.kind) fired; secondary: the plasma pistol's charged shot. */
+void rumble_fire_weapon(unsigned wpn_kind, int secondary) {
+    static const int8_t cls[WPN_TYPES] = { [WPN_PISTOL] = RF_PISTOL, [WPN_RIFLE] = RF_RIFLE, [WPN_PLASMA_PISTOL] = RF_PLASMA_PISTOL, [WPN_PLASMA_RIFLE] = RF_PLASMA_RIFLE,
+                                           [WPN_SNIPER] = RF_SNIPER, [WPN_SHOTGUN] = RF_SHOTGUN, [WPN_ROCKET] = RF_ROCKET, [WPN_NEEDLER] = RF_NEEDLER };
+    if (wpn_kind >= WPN_TYPES) return;
+    fire_kick(wpn_kind == WPN_PLASMA_PISTOL && secondary ? RF_PLASMA_PISTOL_CHARGED : cls[wpn_kind]);
+}
+
+/* A vehicle gun the player works fired (units/vehicles.h vehicle_type; trigger 1: the banshee's fuel rod). */
+void rumble_fire_vehicle(int vehicle_type, int trigger) { fire_kick(rf_vehicle_class(vehicle_type, trigger)); }
 
 void rumble_player_damage(uint32_t source, float effect_scale) {
     uint32_t damage_tag = source == GP_DAMAGE_SOURCE_FRAG_GRENADE ? frag_explosion_tag : damage_tag_for_variant(source);
@@ -258,7 +288,9 @@ void rumble_update(float dt) {
         impulse_t *impulse = &impulses[i];
         for (unsigned m = 0; m < 2; ++m) {
             motor_t *motor = &impulse->motor[m];
-            if (motor->duration > impulse->time) {
+            if (motor->h2) {   /* a gunfire kick */
+                levels[m] += motor->scale * rf_motor_value(RUMBLE_FIRE_PROFILE, &(rf_motor_t){ motor->start, motor->end, motor->duration, (uint8_t)motor->transition }, impulse->time);
+            } else if (motor->duration > impulse->time) {
                 float t = clamp01(1.0f - impulse->time / motor->duration);
                 levels[m] += motor->scale * transition_value(motor->transition, t);
             }
