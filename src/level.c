@@ -18405,7 +18405,7 @@ static void firefight_lines_close(void) {
 }
 static void firefight_lines_open(void) {
     firefight_lines_close();
-    if (!OUTPOST_RELEASE || ffa_team_cap < 0) return;   /* only a run with a seated team */
+    if (!OUTPOST_RELEASE || ffa_team_cap_get() < 0) return;   /* only a run with a seated team */
     size_t n = 0;
     ff_lines_data = outpost_file_load("outpost_lines.bin", &n);
     if (!ff_lines_data || !oct_img_open(&ff_lines, ff_lines_data, n)) { printf("OUTPOST chat: no lines image on this disc: the roster bots stay quiet\n"); firefight_lines_close(); return; }
@@ -19078,7 +19078,7 @@ static void firefight_hog_seats(void) {
         memset(o, 0, sizeof(*o));
         o->role = -1;
         o->alive = b->state == FFA_ALIVE && b->actor >= 0;
-        o->drive_pref = ffb_people[i].drive_pref;
+        o->drive_pref = ffa_slot_callsign[i] && ffa_slot_id[i] >= 0 ? opr_rows[ffa_slot_id[i]].drive_pref : ffb_people[i].drive_pref;   /* the seated bot's own (OPR_DRIVE_* is the order of FFB_PREF_*), else the slot's companion */
         o->drive_skill = ff_allies.skill[i].drive_skill; o->turret_first = (uint8_t)ffs_has(&ff_allies.skill[i], FFS_F_TURRET_FIRST);   /* O3 */
         o->order = ff_allies.orders[i].vehicle;
         o->reviver = reviver == (int)i;
@@ -26451,7 +26451,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     if (host < 0) { printf("FIREFIGHT: no host map for %s on this disc\n", ff_side_names[side]); return -1; }
     ff_fps60 = !(record && (record->flags & FFR_FLAG_FPS30));
     ff_match_humans = 1; ff_match_bots = (int)ffa_bots_for(ffa_players_from_flags(record ? record->flags : 0u));   /* PLAYERS (HALOFIRE flags; default 2: you and REEF) */
-    if (ffa_team_cap >= 0 && ff_match_bots > ffa_team_cap) ff_match_bots = ffa_team_cap;   /* OUTPOST: no more bots than the team has (outpost_team.h) */
+    if (ffa_team_cap_get() >= 0 && ff_match_bots > ffa_team_cap_get()) ff_match_bots = ffa_team_cap_get();   /* OUTPOST: no more bots than the team has (outpost_team.h) */
     printf("FIREFIGHT enter: %s in %s on %s%s%s, FRAME RATE %s, %lu KB RAM free, %lu KB VRAM free\n", ff_side_names[side], ff_arenas[arena].name, map_info((unsigned)host)->id, host_folder ? " from /cd/" : "", host_folder ? host_folder : "", ff_fps60 ? "60 (PERFORMANCE)" : "30 (saved video)",
            (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
     /* FRAME RATE 60: the run's video set is video_firefight_profile (menu.c), in memory only. pause_menu is main.c's menu: its video is what the pause VIDEO page

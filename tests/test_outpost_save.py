@@ -20,7 +20,7 @@ class OutpostSave(unittest.TestCase):
             self.skipTest("needs a compiler")
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "t.exe"
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/outpost_save_test.c"), str(ROOT / "src/outpost_vmu.c"), "-lm", "-o", str(exe)], check=True)
+            subprocess.run([cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/outpost_save_test.c"), str(ROOT / "src/outpost_vmu.c"), "-lm", "-o", str(exe)], check=True)
             result = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("outpost_save_test: ok", result.stdout)
@@ -59,7 +59,7 @@ class OutpostSave(unittest.TestCase):
             self.skipTest("needs a compiler and third_party/sh4zam")
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "t.exe"
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/outpost_run_test.c"), str(ROOT / "src/outpost_vmu.c"), "-lm", "-o", str(exe)], check=True)
+            subprocess.run([cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/outpost_run_test.c"), str(ROOT / "src/outpost_vmu.c"), "-lm", "-o", str(exe)], check=True)
             result = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("outpost_run_test: ok", result.stdout)
@@ -75,7 +75,7 @@ class OutpostSave(unittest.TestCase):
         self.assertIn("ops_bot_recruit(&m->op, id)", menu)
         record = level[level.index("static void firefight_record_run(void) {"):][:2200]
         self.assertLess(record.index("firefight_outpost_award(e.score, e.won);"), record.index("firefight_mission_record();"))   # SUPPLY first, then the file
-        self.assertIn("ffa_team_cap >= 0 && ff_match_bots > ffa_team_cap", level)
+        self.assertIn("ffa_team_cap_get() >= 0 && ff_match_bots > ffa_team_cap_get()", level)
         self.assertIn("ffa_slot_callsign[k]", level)
         self.assertIn("ot_apply(&outpost)", main)
         self.assertIn("ot_clear();", main)

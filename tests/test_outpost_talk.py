@@ -36,7 +36,7 @@ class OutpostTalk(unittest.TestCase):
             image = Path(directory) / "lines.bin"
             image.write_bytes(lines.pack(lines.load(ROOT / "tools/assets/outpost_lines")))
             exe = Path(directory) / "t.exe"
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/outpost_talk_test.c"),
+            subprocess.run([cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/outpost_talk_test.c"),
                             *[str(ROOT / "src" / s) for s in ("outpost_talk.c", "menu.c", "controls.c", "map.c")], "-lm", "-o", str(exe)], check=True)
             result = subprocess.run([str(exe), str(image)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -81,6 +81,11 @@ class OutpostTalk(unittest.TestCase):
         award = level[level.index("static void firefight_outpost_award("):][:600]
         self.assertLess(award.index("firefight_oaf_commit();"), award.index("orun_award("))
         self.assertIn("static inline unsigned orun_trust(", read("src/outpost_run.h"))
+
+    def test_seated_bot_drives_by_its_own_trait(self):
+        """A roster bot in a seat decides about the Warthog by its own driving trait, not by the companion of that seat (level.c ffh_bot_t)."""
+        self.assertIn("o->drive_pref = ffa_slot_callsign[i] && ffa_slot_id[i] >= 0 ? opr_rows[ffa_slot_id[i]].drive_pref : ffb_people[i].drive_pref;", read("src/level.c"))
+        self.assertIn("_Static_assert((int)OPR_DRIVE_LOVES == (int)FFB_PREF_LOVES", read("src/outpost_team.h"))
 
 
 if __name__ == "__main__":

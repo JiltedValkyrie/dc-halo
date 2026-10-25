@@ -18,9 +18,11 @@ static inline int ot_voice_of(const opr_row_t *r) {
     return r->voice_bank < OPR_VOICE_CE_CHIEF_HURT ? map[r->voice_bank] : -1;
 }
 
+_Static_assert((int)OPR_DRIVE_LOVES == (int)FFB_PREF_LOVES && (int)OPR_DRIVE_IF_NOBODY == (int)FFB_PREF_IF_NOBODY && (int)OPR_DRIVE_REFUSES == (int)FFB_PREF_REFUSES, "level.c reads a seated bot's driving trait from the roster row");
+
 static inline void ot_clear(void) {
     for (int k = 0; k < 3; k++) { ffa_slot_callsign[k] = NULL; ffa_slot_full[k] = NULL; ffa_slot_argb[k] = 0; ffa_slot_talk[k] = 0; ffa_slot_id[k] = -1; }
-    ffa_team_cap = -1;
+    ffa_team_cap_set(-1);
 }
 /* Returns the bots the team has (0..3). */
 static inline unsigned ot_apply(const ops_t *o) {
@@ -36,7 +38,7 @@ static inline unsigned ot_apply(const ops_t *o) {
         ffa_slot_argb[n] = (opr_rows[id].flags & OPR_F_FIXED_COLOUR) ? opr_rows[id].argb : 0u;   /* a seeded recruit takes its body's colour at the squad prepare (level.c) */
         n++;
     }
-    ffa_team_cap = (int)n;
+    ffa_team_cap_set((int)n);
     return n;
 }
 

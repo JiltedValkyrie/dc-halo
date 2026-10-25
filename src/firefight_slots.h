@@ -12,14 +12,16 @@ extern const char *ffa_slot_full[3];     /* the full name, for the names she may
 extern uint32_t ffa_slot_argb[3];        /* the armour colour (0: the slot's own table colour) */
 extern uint8_t ffa_slot_talk[3];         /* how often the bot speaks up, 1 (rarely) .. 4 (always first); 0: 2 */
 extern int8_t ffa_slot_id[3];
-extern int ffa_team_cap;
+extern uint8_t ffa_team_seats;       /* the team's bots + 1; 0: PLAYERS decides (an initialised weak variable crashes a MinGW host test at -O2, so the zero is the default); use ffa_team_cap_get / _set */
 extern const char *(*ffc_line_hook)(int slot, int situation);
 const char *ffa_slot_callsign[3] __attribute__((weak));
 const char *ffa_slot_full[3] __attribute__((weak));
 uint32_t ffa_slot_argb[3] __attribute__((weak));
 uint8_t ffa_slot_talk[3] __attribute__((weak));
 int8_t ffa_slot_id[3] __attribute__((weak));
-int ffa_team_cap __attribute__((weak)) = -1;
+uint8_t ffa_team_seats __attribute__((weak));
+static inline int ffa_team_cap_get(void) { return (int)ffa_team_seats - 1; }
+static inline void ffa_team_cap_set(int bots) { ffa_team_seats = (uint8_t)(bots + 1); }
 const char *(*ffc_line_hook)(int slot, int situation) __attribute__((weak));
 
 #endif
