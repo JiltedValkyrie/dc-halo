@@ -166,7 +166,7 @@ class RealBuildTests(unittest.TestCase):
         sides = sorted(m["side"] for m in chief["maps"])
         self.assertIn(512, sides)                        # his authored 512 px base map
         base = max(chief["maps"], key=lambda m: m["side"])
-        self.assertFalse(base["vq"])                     # uncompressed twiddled 16 bit while the entry's maps stay within the budget
+        self.assertTrue(base["vq"])                      # every gallery map is VQ (RAW_BUDGET_DEFAULT 0, her ruling 2026-10-25); only the 128 px sphere maps and bump maps stay raw
         self.assertLessEqual(chief["map_bytes"], 1100 * 1024)
 
     def test_every_tag_the_blob_names_has_a_row_and_every_offset_is_inside(self):

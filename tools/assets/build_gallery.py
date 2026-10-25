@@ -11,7 +11,7 @@ What it does, per catalog entry (the table in src/gallery.h):
   ISO entries   the model tag of the first map that has it: convert_models.convert with convert_models.GALLERY on (the super high slot whole, no hand cut,
                 no budget, no vehicle policy) and every bitmap its shaders name through convert_bitmaps.convert_tag with the gallery limits (authored side
                 up to the PVR's 1024; the Chief's armour tint and the env sphere maps as the game bakes them). Each base map is stored as uncompressed
-                twiddled 16 bit with its full mip chain when the entry's maps stay within --raw-budget KB (resident VRAM, default 1100), else VQ at the
+                twiddled 16 bit with its full mip chain when the entry's maps stay within --raw-budget KB (resident VRAM, default 0 = all VQ), else VQ at the
                 same authored size, never below.
   Package entries   (Cortana: the Halo 2 package, apply_preferred_models.py) the model blob and bitmaps already built into assets_build/<map>, the largest
                 entry of each tag (the 512 px twin included).
@@ -33,6 +33,7 @@ Output: <out>/disc1/gallery.pak and <out>/disc2/gallery.pak (the same file: the 
 geometry, each map, encoding, bytes). gallery_shadow_proxy.pak beside each gallery.pak holds approved shadow rows keyed by catalog index.
 Default out: assets_build/gallery. Both paks are staged by build_a10.py (DISC_GALLERY=assets_build/gallery/disc1|disc2)."""
 import json
+import os
 import re
 import struct
 import sys
@@ -53,7 +54,7 @@ MAPS = ["a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"]
 HERO512_DATA_INDEX = 0xB0
 MASK_LEVELS = (rs.ENV_LEVEL_RING, rs.ENV_LEVEL_SKY_RING)   # the env records whose ext bits 8..31 name a mask bitmap (src/env_levels.h)
 GRAPH_KEY = 0x80000000
-RAW_BUDGET_DEFAULT = 1100        # KB of one entry's maps resident in VRAM at most when its base maps are 16 bit
+RAW_BUDGET_DEFAULT = 0           # KB of one entry's maps resident in VRAM at most when its base maps are 16 bit. 0 = every gallery map is VQ (her ruling 2026-10-25: the 1100 KB raw rule was a mistake, Keyes' 972 KB raw maps failed to upload and the viewer crawled)
 ROW = struct.Struct("<HHIIIIIIIIBB26x")   # 64 B: ... anim_count, var_off, map, var_count
 assert ROW.size == 64
 VAR = struct.Struct("<24s12B12x")   # 48 B colour variant: name, the four change colours rgb888 (white = none)
@@ -462,7 +463,8 @@ def h2_items(entry, assets=None):
     first = items[0]
     import outpost_bodies   # the bot bodies ride with the Halo 2 group (the female marine is from her Halo 2 disc; each row keeps its maps)
     bodies = outpost_bodies.build_items()
-    cyborg_proxy = item_shadow_proxy({}, assets, "a10", json.loads((assets / "a10" / "anims.json").read_text(encoding="utf-8"))[CYBORG]["model_tag"])
+    anims_json = assets / "a10" / "anims.json"   # no built a10 (the host test's empty assets dir): no cyborg proxy, as before
+    cyborg_proxy = item_shadow_proxy({}, assets, "a10", json.loads(anims_json.read_text(encoding="utf-8"))[CYBORG]["model_tag"]) if anims_json.is_file() else None
     alt = next((it for it in items if it[4].get("row_flags", 0) & ROW_ALT), None)
     if alt is None:   # no built a10 models.pak: his own row as before
         out = [(dict(first[0], index=entry["index"], label=entry["label"]),) + tuple(first[1:])]
@@ -601,10 +603,16 @@ def main(argv):
         print("  colour variants over all maps", flush=True)
         variants = {} if "--variants-first-map" in argv else collect_variants(picked)   # the flag: the test builds fast, one map per entry
         (Path(spool) / "variants.json").write_text(json.dumps(variants))
-        for mapname, labels in groups.items():
+        from concurrent.futures import ThreadPoolExecutor
+
+        def run_group(mapname, labels):   # one worker process per map group; the groups are independent (each writes its own entries' pickles), so they run side by side
             print(f"  {mapname}: {len(labels)} entries", flush=True)
             subprocess.run([sys.executable, "-W", "ignore", str(Path(__file__).resolve()), "--worker", "--spool", spool, "--labels", ";".join(labels),
                             "--assets", str(assets), "--raw-budget", str(raw_budget), "--variants", str(Path(spool) / "variants.json")], check=True)
+
+        with ThreadPoolExecutor(max_workers=max(1, min(len(groups), int(os.environ.get("GALLERY_JOBS", "6"))))) as pool:
+            for job in [pool.submit(run_group, mapname, labels) for mapname, labels in groups.items()]:
+                job.result()
         for entry in picked:
             items.append(pickle.loads((Path(spool) / f"{entry['index']}.pkl").read_bytes()))
     h2_built = []
