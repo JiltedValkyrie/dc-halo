@@ -51,10 +51,11 @@ class ArenaWiring(unittest.TestCase):
         for needle in ("if (!ff_world.bsp) return;", "ff_is_bot_id(a->id)", "(a->ai_flags & GP_AI_SEATED)", "a->goal_valid = 1; r->owns = 1;",
                        "const int n = firefight_route(NULL, a->pos, a->last_target, r->pts, FF_ROUTE_POINTS);"):
             self.assertIn(needle, tick)
-        route = level[level.index("static int firefight_route(void *user"):]
+        route = level[level.index("static int firefight_route(void *user, const float from[3], const float to[3], float out[][3], int max) {"):]
         self.assertIn("return ai_nav_path(&ai_navigation, from, to, out, max);", route[:600])
         self.assertIn("    firefight_routes_tick(dt);", level)
         self.assertIn("memset(ff_route, 0, sizeof(ff_route));", level)
+        self.assertIn("ffa_set_env(&ff_allies, firefight_route, ff_bot_los, NULL);", level)   # d2's bots walk the same portals
 
     def test_firefight_h_bsp_parts(self):
         h = read("src/firefight.h")

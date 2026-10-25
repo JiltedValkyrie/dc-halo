@@ -858,6 +858,7 @@ static ffa_ghost_t ff_ghost;       /* the bots that are ALIVE with no actor slot
 static float ff_invuln_left;       /* seconds of invulnerability after the player's revive */
 static uint32_t ff_revive_sound_tick;
 static struct { uint32_t model_tag[FFA_BOTS], variant_tag[FFA_BOTS]; uint8_t ok[FFA_BOTS]; } ff_bot_ros;
+static int firefight_route(void *user, const float from[3], const float to[3], float out[][3], int max);   /* 69 ARENA A2: the way over a BSP arena's portals (the bots' ffa_route_fn; below, with the AI's navigation glue) */
 static inline int ff_is_bot_id(uint32_t id) { return id >= FF_BOT_ROW0 && id < FF_SPAWN_ROWS; }
 /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): the viewer has no BSP and no light grid. These stand in for them: the floor's plane is the ray's receiver (gallery_ground_trace), the key
  * light is the room's lighting (shadow_lighting), and shadow_in_cutscene is true so every character gets the volume and soft passes a cutscene does. */
@@ -17895,7 +17896,7 @@ static void firefight_allies_start(void) {
     ffa_init(&ff_allies, 1u + want);
     memset(&ff_ghost, 0, sizeof(ff_ghost));
     ff_allies.event = firefight_ally_event; ff_allies.user = NULL;   /* ffa_init keeps what was set; the run start cleared it */
-    ffa_set_env(&ff_allies, NULL, ff_bot_los, NULL);   /* B3: the COVER stance and a hurt bot look for a hidden spot; the route is the arena piece's */
+    ffa_set_env(&ff_allies, firefight_route, ff_bot_los, NULL);   /* B3: the COVER stance and a hurt bot look for a hidden spot; the route: the BSP arena's portals (A2; 0 on the plane: straight) */
     unsigned made = 0;
     for (unsigned i = 0; i < FFA_BOTS; i++) {
         ffa_bot_t *b = &ff_allies.bot[i];
