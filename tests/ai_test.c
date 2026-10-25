@@ -1206,6 +1206,12 @@ int main(int argc, char **argv) {
         ai_op(&state, &d, &campaign, &game, AI_OP_ALLOW_DORMANT, 0x00000000u, 0, 1);    /* allowed again */
         ai_apply_actor(&state, 0, &game.actors[0]); ai_apply_actor(&state, 2, &game.actors[2]);
         CHECK(!(game.actors[0].ai_flags & GP_AI_FORCE_ACTIVE) && !(game.actors[2].ai_flags & GP_AI_FORCE_ACTIVE));
+        /* 9c (her playtest 2): populate_actors calls ai_apply_actor on a RESIDENT unit every 8 ticks; a seated unit must stay seated (units.c unit_enter_seat), or the rider walks
+         * out of the Warthog and the vehicle keeps a stale rider in its seat */
+        game.actors[0].ai_flags |= GP_AI_SEATED | GP_AI_HOLD;
+        ai_apply_actor(&state, 0, &game.actors[0]);
+        CHECK((game.actors[0].ai_flags & GP_AI_SEATED) && !(game.actors[0].ai_flags & GP_AI_HOLD));   /* the seat kept, the rest from the unit as before */
+        game.actors[0].ai_flags &= (uint16_t)~GP_AI_SEATED;
 
         /* ai_set_blind / ai_set_deaf (ai_script.c:1707 / :1681 -> encounters.c:1097 / :1107): the ENCOUNTER of the reference (a squad reference means its encounter), mirrored to the encounter's
          * resident actors at once and every tick, and kept per encounter in the state (ai_senses_get / _set carry it to the save) */
