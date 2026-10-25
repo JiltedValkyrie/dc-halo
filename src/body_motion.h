@@ -2,8 +2,9 @@
  * Existing secondary_motion.h solver is unchanged; admission/range gates are shared. Same paused clock,
  * cut/reset rules, SH4ZAM vectors. No SH4ZAM spring integrator exists: scalar Euler.
  * Five states per placement: old chest pair + hip pair + one head-driven scalar.
- * Pelvis pair: 0.8x frequency; gain and displacement cap a little over the upper pair's
- * (boot feedback 2026-10-24: half of it read as no motion). Head scalar: stiff, damped,
+ * Pelvis pair: 0.8x frequency. Its WEIGHT with the AGE slider is the upper pair's, whole (her rule 2026-10-25: "keep it the same weight with the age slider"; the hips used
+ * to be 50 % of the gain, 115 % of the cap and 0 / 10 % of the fore-aft and side push, so a turn moved them at 15 % of the chest): body_tuning() below is the one place
+ * AGE reaches the hips and the hair, and tests/cortana_motion_age_test.c holds it to that. Head scalar: stiff, damped,
  * outward only, at most 8% of the measured 0.02881 head height (0.4% was invisible).
  */
 #ifndef BODY_MOTION_H
@@ -16,9 +17,12 @@
 #define BODY_HIP_X (-0.014f)
 #define BODY_HIP_Z 0.095f
 #define BODY_HIP_FREQ 0.8f
-#define BODY_HIP_GAIN 0.50f          /* walk peak a little over the upper pair's; 0.228 was half */
-#define BODY_HIP_LIMIT 1.15f         /* vector cap as a fraction of the upper pair's soft limit; was 0.5 */
-#define BODY_HIP_SIDE 0.10f
+#define BODY_HIP_GAIN 1.0f           /* times the upper pair's gain: the same weight with AGE (was 0.5, the walk peak came out a little over the upper pair's through the slower spring) */
+#define BODY_HIP_LIMIT 1.0f          /* vector cap as a fraction of the upper pair's soft limit (was 1.15; 0.5 before the first boot) */
+/* the hips push along the three axes by the upper pair's axis gains (fore-aft 0.55, side 0.7, vertical 1.0): they were {0, 0.10, 1.0}, a vertical bounce only */
+#define BODY_HIP_AXIS_X JIG_AXIS_GAIN_X
+#define BODY_HIP_AXIS_Y JIG_AXIS_GAIN_Y
+#define BODY_HIP_AXIS_Z JIG_AXIS_GAIN_Z
 #define BODY_HEAD_HEIGHT 0.02881f
 #define BODY_HAIR_GAIN 2.0f          /* times the upper pair's gain; 0.10 stayed under the old cap */
 #define BODY_HAIR_CAP (BODY_HEAD_HEIGHT * 0.08f)
@@ -28,6 +32,22 @@
 #define BODY_FACE_SIDE 0.005f
 #define BODY_RANGE 12.0f
 #define BODY_FADE_SECONDS 0.3f
+
+/* How AGE reaches the hips and the hair: the upper pair's params (jig_age_params(age), with the viewer's scale in them when DREAMCAST MAGIC is open) in, what the
+ * hip spring (body_hip_step) and the hair scalar (body_hair_step: gain, cap) take out. level.c body_prepare and tests/cortana_motion_age_test.c both call it. The hips take the
+ * params unchanged; the hair's cap grows with the soft limit from nothing to BODY_HAIR_CAP at AGE 99 (the cap is a length: 8 % of the head height is the most the hair
+ * may leave the head by). */
+typedef struct { jig_params_t hip; float hair_gain, hair_cap; } body_tuning_t;
+static inline body_tuning_t body_tuning(const jig_params_t *chest) {
+    body_tuning_t t;
+    t.hip = *chest;
+    t.hip.gain *= BODY_HIP_GAIN;
+    t.hip.limit *= BODY_HIP_LIMIT;
+    t.hair_gain = chest->gain * BODY_HAIR_GAIN;
+    const float ratio = chest->limit / JIG_L99;
+    t.hair_cap = BODY_HAIR_CAP * (ratio < 1.0f ? (ratio > 0.0f ? ratio : 0.0f) : 1.0f);
+    return t;
+}
 
 /* Shared admission: four slots. Retiring output fades for 0.3 s before its
  * slot admits another placement; no fifth visible jiggle during handover.
@@ -140,7 +160,7 @@ static inline void body_hip_step(jig_state_t *s, const float anchor[3], const fl
     }
     const shz_vec3_t wc = jig_to_chest(rot, w);
     const float gain = prm.gain, turn = prm.turn, lim = s->limit;
-    static const float axis_gain[3] = { 0.0f, BODY_HIP_SIDE, 1.0f };
+    static const float axis_gain[3] = { BODY_HIP_AXIS_X, BODY_HIP_AXIS_Y, BODY_HIP_AXIS_Z };
     static const float freq[2][3] = { { JIG_FREQ_LX * BODY_HIP_FREQ, JIG_FREQ_LY * BODY_HIP_FREQ, JIG_FREQ_LZ * BODY_HIP_FREQ }, { JIG_FREQ_RX * BODY_HIP_FREQ, JIG_FREQ_RY * BODY_HIP_FREQ, JIG_FREQ_RZ * BODY_HIP_FREQ } };
     static const float zeta[2] = { JIG_ZETA_L, JIG_ZETA_R };
     int n = (int)(dt / JIG_STEP_S + 0.999f);

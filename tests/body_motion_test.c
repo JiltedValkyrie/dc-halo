@@ -8,7 +8,7 @@ static void previews(void) {
     const char *names[3]={"idle","hard_turn","landing"};
     for(int scenario=0;scenario<3;scenario++) {
         jig_state_t hip={0};jig_reset(&hip);body_hair_t hair;body_hair_reset(&hair);
-        jig_params_t prm=jig_age_params(30), hp=prm;hp.gain*=BODY_HIP_GAIN;hp.limit*=BODY_HIP_LIMIT;
+        jig_params_t prm=jig_age_params(30); const body_tuning_t tune=body_tuning(&prm); jig_params_t hp=tune.hip;
         float yaw=0,z=0,vz=0,best=-1,chosen[7]={0};
         for(int i=0;i<180;i++) {
             const float t=i/60.0f,dt=1.0f/60.0f;
@@ -24,7 +24,7 @@ static void previews(void) {
             const float pelvis[3]={-.014f*co,-.014f*si,.095f+z},head[3]={BODY_FACE_X*co,BODY_FACE_X*si,BODY_FACE_Z+z};
             const uint32_t ms=(uint32_t)(t*1000+.5f);
             body_hip_step(&hip,pelvis,r,1,ms,&hp);
-            body_hair_step(&hair,head,r,1,ms,prm.gain*BODY_HAIR_GAIN,BODY_HAIR_CAP*prm.limit/JIG_L99);
+            body_hair_step(&hair,head,r,1,ms,tune.hair_gain,tune.hair_cap);
             shz_vec3_t l=body_hip_offset(&hip,0),right=body_hip_offset(&hip,1);
             assert(body_finite(hair.x) && body_finite(hair.v));
             const float score=shz_sqrtf(shz_vec3_dot(l,l))+hair.x*(scenario==1?100.0f:1.0f);
@@ -40,8 +40,9 @@ int main(int argc, char **argv) {
     jig_reset(&old); jig_reset(&live); jig_reset(&hip);
     body_hair_t hair; body_hair_reset(&hair);
     const float r[9] = {1,0,0,0,1,0,0,0,1};
-    jig_params_t jp = jig_age_params(30), hp = jp;
-    hp.gain *= BODY_HIP_GAIN; hp.limit *= BODY_HIP_LIMIT;
+    jig_params_t jp = jig_age_params(30), hp = body_tuning(&jp).hip;
+    /* the same weight with AGE (her rule 2026-10-25): the hips take the upper pair's params unchanged */
+    assert(hp.gain == jp.gain && hp.limit == jp.limit && hp.turn == jp.turn);
     float peak = 0, hpeak = 0;
     for (int i = 0; i < 180; i++) {
         const float t = (float)i / 60.0f;
@@ -64,7 +65,7 @@ int main(int argc, char **argv) {
         }
     }
     printf("walk chest %.9g hip %.9g ratio %.6g\n",peak,hpeak,hpeak/peak);
-    assert(hpeak / peak >= 1.05f && hpeak / peak <= 1.17f);
+    assert(hpeak / peak >= 1.0f && hpeak / peak <= 2.0f);   /* same params, the slower pelvis spring answers a walk a little more (1.66) */
     /* Freeze: same clock must preserve complete scalar state. */
     body_hair_t frozen=hair;
     const float far[3]={90,90,90};

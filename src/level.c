@@ -8683,12 +8683,13 @@ static void body_prepare(jig_state_t *chest, const model_t *m, const placement_t
     const float *head = skin ? skin[BODY_HEAD_NODE].elem : bind;
     float p[3], r[9];
     body_anchor(pl,pelvis,shz_vec3_init(BODY_HIP_X,0,BODY_HIP_Z),p,r);
-    jig_params_t hp = *params; hp.gain *= BODY_HIP_GAIN; hp.limit *= BODY_HIP_LIMIT;
+    const body_tuning_t tune = body_tuning(params);   /* AGE (with the viewer's scale) to the hips and the hair: body_motion.h, one place, tested */
+    const jig_params_t hp = tune.hip;
     if (jig_budget.slot[slot_id].wanted) body_hip_step(&slot->hip,p,r,shz_fabsf(pl->scale),texanim_ms,&hp);
     else slot->hip.limit = hp.limit * JIG_CHEST_W;
     body_anchor(pl,head,shz_vec3_init(BODY_FACE_X,0,BODY_FACE_Z),p,r);
-    const float hair_limit = BODY_HAIR_CAP * shz_fminf(shz_divf(params->limit,JIG_L99),1.0f);
-    if (jig_budget.slot[slot_id].wanted) body_hair_step(&slot->hair,p,r,shz_fabsf(pl->scale),texanim_ms,params->gain * BODY_HAIR_GAIN,hair_limit);
+    const float hair_limit = tune.hair_cap;
+    if (jig_budget.slot[slot_id].wanted) body_hair_step(&slot->hair,p,r,shz_fabsf(pl->scale),texanim_ms,tune.hair_gain,hair_limit);
     const float fade = jig_budget.slot[slot_id].mix * shz_smoothstepf((BODY_RANGE - shz_sqrtf(dist2)),0.0f,1.0f);
     shz_xmtrx_load_3x4((const shz_mat3x4_t *)pelvis);
     body_hip_ms[0] = shz_vec3_scale(shz_xmtrx_transform_vec3(body_hip_offset(&slot->hip,0)),fade);
