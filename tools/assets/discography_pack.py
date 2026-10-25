@@ -45,7 +45,7 @@ SONGS = {
 }
 OUR_ENTRY_TAGS = {v[1] for v in SONGS.values()}
 OUR_LOOP_TAGS = {v[2] for v in SONGS.values()}
-FIREFIGHT_HOSTS = ("d40", "b30")   # tools/assets/build_map.py FIREFIGHT_HOSTS
+FIREFIGHT_HOSTS = ("c40", "d40", "b30")   # tools/assets/build_map.py FIREFIGHT_HOSTS
 
 
 def parse_index(data):

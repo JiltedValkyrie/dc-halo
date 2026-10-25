@@ -37,7 +37,7 @@ class Pins(unittest.TestCase):
 
     def test_only_the_firefight_hosts_carry_the_copies(self):
         text = (ROOT / "tools/assets/convert_bitmaps.py").read_text(encoding="utf-8")
-        self.assertIn('CHIEF_BOT_MAPS = ("b30", "d40", "d20")', text)
+        self.assertIn('CHIEF_BOT_MAPS = ("b30", "c40", "d40", "d20")', text)
         self.assertIn('if "' + BS * 2 + "fp" + BS * 2 + '" in m.tags[base].path:', text)   # not the first person hands
 
 

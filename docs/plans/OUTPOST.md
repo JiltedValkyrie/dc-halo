@@ -23,7 +23,7 @@ The existing FIREFIGHT main row is not renamed until the OUTPOST hub exists (pie
 
 | thing | where | facts the plan relies on |
 |---|---|---|
-| Wave battle | `firefight.h`, `firefight_waves.h`, level.c `level_firefight` | wave w = 2 + 2w units, ends when all are dead (12 s rest, resupply), player damage x0.40 at wave 1 to x1.0 from wave 9, 12 alive cap, wave 10 over = VICTORY (the win condition), ENDLESS after; arenas = rows of `ff_arenas[]` (PURGATORY row 0, TERMINUS row 1: R 14, half gravity, wave 10 MAYHEM, 16 alive cap); enemy side FLOOD or COVENANT; host map per disc (`ff_hosts[]`: FLOOD d40, ffmaw; COVENANT d40, b30, ffmaw). |
+| Wave battle | `firefight.h`, `firefight_waves.h`, level.c `level_firefight` | wave w = 2 + 2w units, ends when all are dead (12 s rest, resupply), player damage x0.40 at wave 1 to x1.0 from wave 9, 12 alive cap, wave 10 over = VICTORY (the win condition), ENDLESS after; arenas = rows of `ff_arenas[]` (PURGATORY row 0, TERMINUS row 1: R 14, half gravity, wave 10 MAYHEM, 16 alive cap); enemy side FLOOD or COVENANT; host map per disc (`ff_hosts[]`: FLOOD c40, d40, ffmaw; COVENANT c40, d40, b30, ffmaw). |
 | Allies | `firefight_allies.h`, `_allies_drive.h`, `_revive.h`, `_players.h` | `FFA_BOTS` 3 slots (players 2 to 4), orders (follow, stance, vehicle), downed + revive, PLAYERS 1 to 4 in HALOFIRE flag bits 1-3. |
 | The three bots | `firefight_bots.h` `ffb_people[3]` | REEF (Tamsin Ouko, F, 34, loves driving), KILN (Dov Reznik, M, 41, drives if nobody does), QUILL (Sorrel Aldana, F, 24, refuses, rides the gun); name, colour, `talk` 1-4, `drive_pref`, codex card text. Gender is not a field: it is in the backstory text. |
 | Chat | `firefight_chat.h`, `_chat_data.h` | 49 situations x 3 bots x up to 8 variants = 1002 lines, <= 38 chars, about 35 KB rodata, 1.7 KB state; 21 rules (intent from normalised whole-word phrases, longest wins) set orders; log of 24 lines; no LLM. |
@@ -143,7 +143,7 @@ two female voices about 130 KB; piece O5a measures it.
 | 7 | **PURGATORY** | the existing row 0 | second to last |
 | 8 | **TERMINUS** | the existing row 1: half gravity, wave 10 MAYHEM | the final map |
 
-**Sides**: FLOOD (host d40 or ffmaw), COVENANT (d40, b30, ffmaw), and **FORERUNNER** (the sentinels; their models exist on d40, c20, c40 only; needs a roster in `ff_roster_*`, flying actors, their beam; see risks). **All three sides must work before OUTPOST ships** (her answer): O10 is early in the order and gates the release; during development the hidden OUTPOST row can offer two.
+**Sides**: FLOOD (host c40, d40 or ffmaw), COVENANT (c40, d40, b30, ffmaw), and **FORERUNNER** (the sentinels; their models exist on d40, c20, c40 only; needs a roster in `ff_roster_*`, flying actors, their beam; see risks). **All three sides must work before OUTPOST ships** (her answer): O10 is early in the order and gates the release; during development the hidden OUTPOST row can offer two.
 
 **What "clear" means and the unlock graph.** 8 arenas x 3 sides = 24 contract slots, tracked by a 24 bit mask. A contract is open when the arena is open. Arena 1 is open at the start; clearing arena n on any side opens arena n+1; **TERMINUS opens
 when arenas 1 to 7 have each been cleared on at least one side.** First clears unlock content:

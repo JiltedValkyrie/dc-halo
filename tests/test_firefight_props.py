@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-PAKS = [ROOT / "assets_build" / m / "campaign" / "objcoll.pak" for m in ("d40", "b30")]
+PAKS = [ROOT / "assets_build" / m / "campaign" / "objcoll.pak" for m in ("c40", "d40", "b30")]
 
 
 class FirefightPropsCollision(unittest.TestCase):

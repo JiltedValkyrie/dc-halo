@@ -2083,6 +2083,7 @@ static int load_assets_firefight(const char *name) {
         static const char *const wanted[][3] = {
             { "d40", "levels\\d40\\bitmaps\\lt steel", "levels\\d40\\bitmaps\\d40_terrain" },
             { "b30", "levels\\b30\\bitmaps\\metal plate floor", "levels\\b30\\bitmaps\\metal flat generic" },
+            { "c40", "levels\\b30\\bitmaps\\metal plate floor", "levels\\b30\\bitmaps\\metal flat generic" },   /* c40 carries b30's Covenant metal */
         };
         const char *host_id = map_info(map_current())->id;
         for (unsigned h = 0; h < sizeof(wanted) / sizeof(wanted[0]) && ff_floor_entry < 0; h++) {
@@ -6370,7 +6371,8 @@ static void sync_vehicle_placements(void) {
  * NAME, each loaded like the held weapons are (load_slot, from the models.pak the map already carries) and each with its OpenCE collision tag in the map's campaign/objcoll.pak (objcoll_find_model): a model without
  * one is not a kind. The bind box is measured into ff_world.kind (footprint clearances, the draw's centring), the triangles are models.json's (what the live budget counts). d40 (the Maw, and disc 1's ffmaw copy of
  * it): the Pillar of Autumn's barricades, oxy tank, computer banks, gun rack and the Covenant field generator; b30 (the Silent Cartographer): the Covenant storage crate, fallen trunks, stumps, boulders, the uplink
- * and the field generator. The weights set how often a kind is picked; heavy kinds (about 1000 triangles) are at most FF_HEAVY_MAX in an arena. */
+ * and the field generator; c40 (Two Betrayals): the storage crate, b40's metal blocks, snow boulders, small snow pines, snow bushes, the field generator and the Warthog and Ghost wrecks (a row
+ * without a collision tag in c40's objcoll.pak, or bigger than the footprint limit, is left out at load, as everywhere). The weights set how often a kind is picked; heavy kinds (about 1000 triangles) are at most FF_HEAVY_MAX in an arena. */
 typedef struct { const char *model; uint8_t weight, heavy; uint16_t tris; float roll; uint8_t wreck; } ff_kind_row_t;   /* wreck: a vehicle model of the pak with no collision tag (box only); roll: radians about its x axis */
 static void firefight_load_prop_models(FILE *pakf, const uint32_t *table, uint32_t mcount, int16_t *loaded_as) {
     static const struct { const char *host; unsigned n; ff_kind_row_t k[FF_KINDS_MAX - 1]; } want[] = {
@@ -6396,6 +6398,19 @@ static void firefight_load_prop_models(FILE *pakf, const uint32_t *table, uint32
             { "scenery\\rocks\\boulder_doublewide\\boulder_doublewide", 8, 0, 98, 0.0f, 0 },
             { "scenery\\c_uplink\\c_uplink", 4, 1, 993, 0.0f, 0 },
             { "scenery\\c_field_generator\\c_field_generator", 3, 1, 1004, 0.0f, 0 },
+            { "vehicles\\warthog\\warthog", 4, 0, 764, 1.5707963f, 1 },
+            { "vehicles\\ghost\\ghost", 3, 0, 520, 1.5707963f, 1 } } },
+        { "c40", 12, {
+            { "scenery\\c_storage\\c_storage", 22, 0, 208, 0.0f, 0 },
+            { "levels\\b40\\scenery\\b40_metal_small\\b40_metal_small", 14, 0, 24, 0.0f, 0 },
+            { "levels\\b40\\scenery\\b40_metal_wide\\b40_metal_wide", 12, 0, 48, 0.0f, 0 },
+            { "levels\\b40\\scenery\\b40_metal_tall\\b40_metal_tall", 10, 0, 44, 0.0f, 0 },
+            { "scenery\\rocks\\boulder_snow_small\\boulder_snow_small", 12, 0, 604, 0.0f, 0 },
+            { "scenery\\rocks\\boulder_granite_large\\boulder_granite_large", 6, 0, 604, 0.0f, 0 },
+            { "scenery\\trees\\tree_pine_snowsmall\\tree_pine_snowsmall", 10, 0, 249, 0.0f, 0 },
+            { "levels\\c40\\scenery\\c40_snowbush_dark\\c40_snowbush_dark", 8, 0, 63, 0.0f, 0 },
+            { "levels\\c40\\scenery\\c40_snowbushsmall_dark\\c40_snowbushsmall_dark", 8, 0, 54, 0.0f, 0 },
+            { "scenery\\c_field_generator\\c_field_generator", 4, 1, 1004, 0.0f, 0 },
             { "vehicles\\warthog\\warthog", 4, 0, 764, 1.5707963f, 1 },
             { "vehicles\\ghost\\ghost", 3, 0, 520, 1.5707963f, 1 } } },
     };
@@ -24938,8 +24953,9 @@ _Static_assert(MENU_FF_ARENAS == FF_ARENAS, "menu.h ff_arena is firefight.h FF_A
 _Static_assert(MENU_FF_SIDES == FF_SIDES && FF_SIDE_FLOOD == 0 && FF_SIDE_COVENANT == 1, "menu.h ff_side is firefight_waves.h FF_SIDE_*");
 
 /* The map whose tables host a side's arena: one models.pak holds the Chief's guns, the enemies, the sky. ff_hosts[]: per side, the hosts tried in order; the first on this
- * disc wins. FLOOD: d40 (the Maw: its sky, music and Flood) on disc 2, its FIREFIGHT-only copy FF_MAW_FOLDER on disc 1. COVENANT: d40 on disc 2 (the Maw's sky), b30 on disc 1
- * (the Silent Cartographer's sky and its 8 Covenant units against the Maw's 5; the lead's pick, 2026-10-25: swap the line's last two entries for the Maw on disc 1 too). -1 none. The weapons the host's pak
+ * disc wins. Disc 2: c40 (Two Betrayals: its sky, music, all 8 weapons, all 17 Flood and 9 of the 13 Covenant units; the lead's pick 2026-10-25, it was d40), d40 next for a disc 2 image
+ * without c40. FLOOD on disc 1: the Maw's FIREFIGHT-only copy FF_MAW_FOLDER. COVENANT on disc 1: b30 (the Silent Cartographer's sky and its 9 Covenant units against the Maw's 5; the lead's pick,
+ * 2026-10-25: swap the line's last two entries for the Maw on disc 1 too). -1 none. The weapons the host's pak
  * lacks are not on the floor (firefight_ring_rows): d40 has no sniper, b30 no shotgun and no sniper (the maps' own tags: their weapon palettes do not name them, so weapons.bin
  * has no such weapon there; adding one is a cross-map import of its tags, not a build list edit: docs/plans/FIREFIGHT.md). FIREFIGHT_ALL_WEAPONS 1 (make EXTRA_CFLAGS=-DFIREFIGHT_ALL_WEAPONS=1)
  * puts d20 (Keyes) first on disc 2 instead: it has all eight weapons, the Flood (infection, human and elite forms, carrier) and the Covenant (minor and major grunts, minor and specops
@@ -24949,10 +24965,10 @@ _Static_assert(MENU_FF_SIDES == FF_SIDES && FF_SIDE_FLOOD == 0 && FF_SIDE_COVENA
 #endif
 #define FF_MAW_FOLDER "ffmaw"   /* disc 1: the Maw's files FIREFIGHT reads, nothing of its campaign (build_map.py stage_firefight_host); no map id, so the CAMPAIGN list, the disc prompt and DREAMCAST MAGIC never see it */
 typedef struct { const char *map, *folder; } ff_host_t;   /* folder NULL: the map's own /cd/<id> */
-#define FF_HOSTS_MAX 3
+#define FF_HOSTS_MAX 4
 static const ff_host_t ff_hosts[FF_SIDES][FF_HOSTS_MAX] = {
-    [FF_SIDE_FLOOD]    = { { "d40", NULL }, { "d40", FF_MAW_FOLDER } },
-    [FF_SIDE_COVENANT] = { { "d40", NULL }, { "b30", NULL }, { "d40", FF_MAW_FOLDER } },
+    [FF_SIDE_FLOOD]    = { { "c40", NULL }, { "d40", NULL }, { "d40", FF_MAW_FOLDER } },
+    [FF_SIDE_COVENANT] = { { "c40", NULL }, { "d40", NULL }, { "b30", NULL }, { "d40", FF_MAW_FOLDER } },
 };
 static int firefight_map_index(const char *id, uint16_t disc) {
     for (unsigned m = 0; m < MAP_COUNT; m++) if ((disc >> m & 1u) && !strcmp(map_info(m)->id, id)) return (int)m;

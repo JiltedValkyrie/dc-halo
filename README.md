@@ -266,9 +266,9 @@ progress the row is not listed. This build has the arena, the waves and the high
   **giants** (the side's smallest unit at 2.4 to 5 times its size, slow, four times the health, at most 4 at a time), up to 4 are carriers, the rest are a little bigger or smaller than usual. The screen says MAYHEM!
   Scoring is unchanged. High scores remember the arena.
 - **FIGHT / START**: the row opens a page. FIGHT (LEFT / RIGHT) picks what the waves are made of: **FLOOD** (both discs) or
-  **COVENANT**; a side the inserted disc cannot host says NOT ON THIS DISC. START begins. The **host map** (its sky, floor, props, enemies, weapons, music): FLOOD fights on
-  the Maw on both discs (disc 1 carries only the Maw data OUTPOST FIREFIGHT reads, about 51 MB; the Maw is still a disc 2 campaign map), COVENANT on the Maw on disc 2 and on the
-  Silent Cartographer on disc 1.
+  **COVENANT**; a side the inserted disc cannot host says NOT ON THIS DISC. START begins. The **host map** (its sky, floor, props, enemies, weapons, music): on disc 2 both sides fight on
+  Two Betrayals (c40); on disc 1 FLOOD fights on the Maw (disc 1 carries only the Maw data OUTPOST FIREFIGHT reads, about 51 MB; the Maw is still a disc 2 campaign map) and COVENANT on the
+  Silent Cartographer.
 - **FRAME RATE**: **60** (the default) or **30** (departure: Halo runs at 30). **60**: for that run only, every video option is the **PERFORMANCE**
   preset's (resolution 640x480, 50 % draw distance, anti-aliasing off, and the rest of the Performance column of Presets in Video settings) and a frame is drawn every
   screen refresh, up to **60 fps**; screen shape and HUD margin stay yours. Changes made in the pause menu's VIDEO pages during that run last for the run
@@ -313,19 +313,21 @@ progress the row is not listed. This build has the arena, the waves and the high
 
 - **PURGATORY**: an arena with no end inside its barrier. The barrier is a circle of **18 wu** (about 55 m, ten seconds of
   running): a blue wall that only shows within 3 wu of it and glows brighter the closer you are; you cannot pass it. The
-  floor is a steel plate taken from the map that hosts the mode (one tiling picture of that map's own level: the Maw's "lt steel", the Silent Cartographer's "metal plate floor"; one repeat
-  every 3 wu; a plain colour if the map lacks it); the sky is the sky of the map that hosts the mode (the Maw's or the Silent Cartographer's).
+  floor is a steel plate taken from the map that hosts the mode (one tiling picture of that map's own level: the Maw's "lt steel", the Silent Cartographer's and Two Betrayals' "metal plate floor"; one repeat
+  every 3 wu; a plain colour if the map lacks it); the sky is the sky of the map that hosts the mode (Two Betrayals', the Maw's or the Silent Cartographer's).
 - **Props**: every prop is a real model of the host map, none is a flat box, and every one is solid. About **30** stand in the PURGATORY arena (about 17 in TERMINUS), made from a random **seed** (printed on the serial log,
   `FIREFIGHT PURGATORY seed`), so a seed always builds the same arena; none stands within 3 wu of the start or on a pickup, none overlaps another, and a prop can be turned any way. Ten kinds on the Maw (the Pillar of Autumn's
   small and large barricades, the barricade with a visor and with a gap, an oxy tank, two computer banks, a gun rack, a field generator and the Warthog wreck) and twelve on the Silent Cartographer (a storage crate, two fallen trunks, two stumps,
-  three boulders, an uplink, a field generator and the Warthog and Ghost wrecks); the field generator and the uplink (about 1,000 triangles) are at most 2 in an arena. The wreck of a **Warthog** lies on its side on both maps and the wreck of a **Ghost** on the Silent Cartographer's (the vehicle models the run already holds: no extra memory, you cannot get in them; a bullet and a body both meet their box). The nearest props are drawn and solid, up to **3,000 triangles** of them
+  three boulders, an uplink, a field generator and the Warthog and Ghost wrecks) and up to twelve on Two Betrayals (a storage crate, three Covenant metal blocks, two boulders, a small
+  snow pine, two snow bushes, a field generator and the Warthog and Ghost wrecks; a kind that has no collision shape in the map's data is left out); the field generator and the uplink (about 1,000 triangles) are at most 2 in an arena. The wreck of a **Warthog** lies on its side on every host and the wreck of a **Ghost** on the Silent Cartographer's and Two Betrayals' (the vehicle models the run already holds: no extra memory, you cannot get in them; a bullet and a body both meet their box). The nearest props are drawn and solid, up to **3,000 triangles** of them
   (at most 28), nearest first, with margin so a prop does not appear and vanish as you walk; everything within 4 wu of you is always there. You cannot walk, jump or shoot through one; a bullet meets the model's own collision shape (it passes through
   the gap of the barricade with a gap), a body meets the model's bounding box.
 - **Ammo**: generous on purpose. You start with the pistol and the assault rifle, both full (pistol 12 + 108, rifle 60 + 540) and two frag grenades. A weapon lying on the floor carries a FULL reserve (the weapon's maximum: pistol 120, assault rifle 600, shotgun 60, rocket launcher 8, needler 80;
   the plasma weapons are batteries), an outer ring of **ammo boxes** gives half the maximum each (pistol 60, rifle 300, shotgun 30, rocket 4, needler 40), and the whole ring is put out again at the start of every wave. A weapon an enemy drops is full:
   its whole magazine and half its maximum in reserve (a battery weapon is fresh).
 - **Weapons**: a ring of pickups lies 5 wu from the start: the weapons the host map really has, 2 grenade kinds and 2 health
-  packs. You start with the pistol and 2 frag grenades. The Maw (host d40, both discs): pistol, assault rifle, plasma pistol, plasma rifle,
+  packs. You start with the pistol and 2 frag grenades. Two Betrayals (host c40, disc 2): all eight (pistol, assault rifle, plasma pistol, plasma rifle,
+  needler, shotgun, sniper rifle, rocket launcher). The Maw (host d40, FLOOD on disc 1): pistol, assault rifle, plasma pistol, plasma rifle,
   needler, shotgun, rocket launcher (the Maw's data has no sniper rifle). The Silent Cartographer (host b30, COVENANT on disc 1): pistol, assault rifle, plasma
   pistol, plasma rifle, needler, rocket launcher (the Silent Cartographer's data has no shotgun and no sniper rifle). A weapon
   appears only when the host map's data holds both its model and its first person model.
