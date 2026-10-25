@@ -17926,6 +17926,7 @@ static void firefight_allies_start(void) {
     ffa_init(&ff_allies, 1u + want);
     memset(&ff_ghost, 0, sizeof(ff_ghost));
     ff_allies.event = firefight_ally_event; ff_allies.user = NULL;   /* ffa_init keeps what was set; the run start cleared it */
+    gameplay.pickup_pack_range = FFA_PACK_RESIDENT_WU;   /* the bots can see the health and shield packs round the arena, not only the ones at the player's feet */
     ffa_set_env(&ff_allies, firefight_route, ff_bot_los, NULL);   /* B3: the COVER stance and a hurt bot look for a hidden spot; the route: the BSP arena's portals (A2; 0 on the plane: straight) */
     unsigned made = 0;
     for (unsigned i = 0; i < FFA_BOTS; i++) {
@@ -19396,7 +19397,8 @@ static void populate_pickups(void) {
         id^=models[p->model].tag;
         for(unsigned k=0;k<gameplay.pickup_save_count;k++) if(gameplay.pickup_save[k].id==id && !gameplay.pickup_save[k].remaining) p->hidden=1;
         float dx=p->pos[0]-cam[0],dy=p->pos[1]-cam[1];
-        if(p->hidden || p->absent || dx*dx+dy*dy>9) continue;   /* absent: a scripted object not created yet (object_create) */
+        const float reach=firefight_mode && kind==GP_PICKUP_HEALTH ? gameplay.pickup_pack_range : 3.0f;   /* FIREFIGHT: a health pack is on the floor for the bots from further away (ffa_bot_pickup) */
+        if(p->hidden || p->absent || dx*dx+dy*dy>reach*reach) continue;   /* absent: a scripted object not created yet (object_create) */
         if(firefight_mode) amount=firefight_pickup_amount(kind,amount);   /* FIREFIGHT's generous ammo */
         int slot=gameplay_spawn_pickup(&gameplay,id,models[p->model].tag,kind,amount,p->pos);
         if(slot==GP_SPAWN_DEAD) p->hidden=1;

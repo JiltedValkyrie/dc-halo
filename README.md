@@ -279,7 +279,7 @@ progress the row is not listed. This build has the arena, the waves and the high
 - **PLAYERS**: **1** to **4**, default **2** (remembered in HALOFIRE). The other players are Chief bots: **2** adds REEF (Blue), **3** adds KILN
   (Red), **4** adds QUILL (White); **1** is you alone. A bot follows you (about 6 wu), shoots what it sees with its own gun and cannot hurt you. When you die with a bot alive you are **DOWN for 30 seconds**
   (the countdown shows, the waves go on) and a bot comes to **revive** you: it crouches inside the glowing ring on the ground around you for 5 seconds, and you get up with half your health and shield and
-  2 seconds of invulnerability. If the 30 seconds run out, or every bot is down or dead, the run ends as usual. You can revive a downed bot the same way: crouch inside its ring for 5 seconds.
+  2 seconds of invulnerability. The countdown stops while someone is crouched in the ring. If the 30 seconds run out, or every bot is down or dead, the run ends as usual. You can revive a downed bot the same way: crouch inside its ring for 5 seconds.
 - **Waves**: **30 seconds** after the start wave 1 comes (the clock is on the screen), then 10 waves. Wave *w* makes **2 + 2w**
   enemies and no more (4 in wave 1, 6, 8 ... 22 in wave 10), one every **3.95 s** in wave 1 down to one every **1.25 s** in wave 10 (two at a time from
   wave 6), never more than **12 alive at once**. A wave **ends when all its enemies are dead**: **12 seconds** of rest follow, with the ring of weapons,

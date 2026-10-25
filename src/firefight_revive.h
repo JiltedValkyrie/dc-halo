@@ -53,10 +53,10 @@ static inline int ffv_step(ffv_t *v, float dt, int reviver, int crouched) {
     v->clock += dt;
     if (v->invuln > 0.0f) { v->invuln -= dt; if (v->invuln < 0.0f) v->invuln = 0.0f; }
     if (v->state != FFV_DOWNED) return FFV_EV_NONE;
-    v->downed_left -= dt;
     if (reviver && crouched) {
-        v->progress += dt / FFV_REVIVE_SECONDS;
+        v->progress += dt / FFV_REVIVE_SECONDS;   /* her playtest 2: the death countdown is paused while a friend revives (it runs on when nobody is crouched in the circle) */
     } else {
+        v->downed_left -= dt;
         v->progress -= dt / FFV_DECAY_SECONDS;
         if (v->progress < 0.0f) v->progress = 0.0f;
     }

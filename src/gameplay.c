@@ -3552,10 +3552,12 @@ int gameplay_nearest_weapon(const gameplay_t *g, const float pos[3], float reach
 void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float range) {
     if (!valid_pos(pos) || !finite_float(range) || range <= 0.0f) return;
     float radius2 = range * range;
+    const float pack_range = g->pickup_pack_range > range ? g->pickup_pack_range : range, pack2 = pack_range * pack_range;   /* packs reach further (FIREFIGHT bots) */
     unsigned drops = 0;
     for (int i = 0; i < GP_MAX_PICKUPS; i++) {
         if (!g->pickups[i].occupied) continue;
-        if (distance2(g->pickups[i].pos, pos) > radius2 ||
+        const int pack = g->pickups[i].kind == GP_PICKUP_HEALTH || g->pickups[i].kind == GP_PICKUP_SHIELD;
+        if (distance2(g->pickups[i].pos, pos) > (pack ? pack2 : radius2) ||
             (!g->pickups[i].model_tag && drops == GP_MAX_DROP_RESIDENT))
             g->pickups[i].occupied = 0;
         else if (!g->pickups[i].model_tag) drops++;
@@ -3564,7 +3566,7 @@ void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float r
      * lack a placement list, so those need their own small persisted position. */
     for (unsigned i = 0; i < g->pickup_save_count && drops < GP_MAX_DROP_RESIDENT; i++) {
         const gameplay_pickup_save_t *p = &g->pickup_save[i];
-        if (p->model_tag || !p->remaining || distance2(p->pos, pos) > radius2) continue;
+        if (p->model_tag || !p->remaining || distance2(p->pos, pos) > (p->kind == GP_PICKUP_HEALTH || p->kind == GP_PICKUP_SHIELD ? pack2 : radius2)) continue;
         int present = 0;
         for (int k = 0; k < GP_MAX_PICKUPS; k++) present |= g->pickups[k].occupied && g->pickups[k].id == p->id;
         if (!present && spawn_pickup(g, p->id, p->model_tag, p->kind, is_weapon_pickup(p->kind) ? p->remaining - 1u : p->remaining,

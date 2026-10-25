@@ -280,7 +280,26 @@ int main(void) {
         game.actors[foe2].cooldown = 1.0e9f; game.actors[foe2].health = game.actors[foe2].max_body = 1.0e6f; game.actors[foe2].ai_flags |= GP_AI_BRAINDEAD;
         ticks(30 * 10, &r, 0, NULL);
         left = 0; for (int k = 0; k < GP_MAX_PICKUPS; k++) left += game.pickups[k].occupied;
-        CHECK(left == 1, "an enemy within 15 wu: it does not go for the pack");
+        CHECK(left == 1, "an enemy within 15 wu and the pack not at its feet: it does not go for the pack");
+        /* a pack at its feet in the middle of a fight, the enemy 9 wu off: it grabs it */
+        memset(&r, 0, sizeof(r)); setup(2, origin);
+        b = add_bot(1, 3, 0);
+        const float near_pack[3] = { 5, 1, 0 };
+        gameplay_spawn_pickup(&game, 0x10004u, 0, GP_PICKUP_HEALTH, 50, near_pack);
+        game.actors[b].health = game.actors[b].max_body * 0.3f;
+        const int foe3 = gameplay_spawn(&game, 26, 1, 1, GP_GRUNT, GP_COVENANT, foe2_at, 3.14159265f);
+        game.actors[foe3].cooldown = 1.0e9f; game.actors[foe3].health = game.actors[foe3].max_body = 1.0e6f; game.actors[foe3].ai_flags |= GP_AI_BRAINDEAD;
+        ticks(30 * 10, &r, 0, NULL);
+        CHECK(game.actors[b].health > game.actors[b].max_body * 0.6f, "a pack at its feet, the enemy 9 wu off: it grabs it (health %f)", game.actors[b].health);
+        /* residency: a health pack 12 wu from the player stays on the floor with the pack range, a weapon pickup does not */
+        memset(&r, 0, sizeof(r)); setup(2, origin);
+        game.pickup_pack_range = FFA_PACK_RESIDENT_WU;
+        const float far_pack[3] = { 12, 0, 0 };
+        gameplay_spawn_pickup(&game, 0x10005u, 0, GP_PICKUP_HEALTH, 50, far_pack);
+        gameplay_spawn_pickup(&game, 0x10006u, 0, GP_PICKUP_GRENADE, 1, far_pack);
+        gameplay_update_pickup_residency(&game, origin, 4.0f);
+        int packs = 0, grens = 0; for (int k = 0; k < GP_MAX_PICKUPS; k++) { packs += game.pickups[k].occupied && game.pickups[k].kind == GP_PICKUP_HEALTH; grens += game.pickups[k].occupied && game.pickups[k].kind == GP_PICKUP_GRENADE; }
+        CHECK(packs == 1 && grens == 0, "the pack range keeps the health pack resident 12 wu off, not the grenade (%d, %d)", packs, grens);
     }
     /* B3: the level's eyes. A fake world with a wall (x 17.5 .. 18.5, y -6 .. 6) blocks the line of sight; the COVER stance hides behind what hides it and peeks back out; a fake route sends a far bot round a corner */
     {

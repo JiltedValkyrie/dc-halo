@@ -45,9 +45,13 @@ typedef struct { uint8_t follow, stance, vehicle; float revive_first_until; } ff
 #define FFA_RETREAT_HEALTH 0.40f  /* health + shield fraction at which it falls back to the player ... */
 #define FFA_RETREAT_RESUME 0.65f  /* ... and goes back to the fight at this (the shield recharges) */
 #define FFA_RETREAT_WU 20.0f      /* only with an enemy this near */
-#define FFA_PICKUP_FIT 0.75f      /* B4: a bot below this (health + shield over their maxima) with no enemy within FFA_PICKUP_CALM_WU goes for a health or shield pack ... */
+#define FFA_PICKUP_HEALTH 0.80f   /* B4: a bot with less health than this fraction goes for a health pack, one with less shield than FFA_PICKUP_SHIELD for a shield pack (her playtest 2: it never did; the packs were not resident beyond 4 wu of the player, FFA_PACK_RESIDENT_WU) ... */
+#define FFA_PICKUP_SHIELD 0.50f
+#define FFA_PACK_RESIDENT_WU 16.0f   /* health and shield packs stay on the floor this far from the player in FIREFIGHT (gameplay_t.pickup_pack_range) */
+#define FFA_PICKUP_NEAR_WU 4.0f   /* ... with no enemy within FFA_PICKUP_CALM_WU, or a pack this near and no enemy within FFA_PICKUP_CLOSE_ENEMY_WU: a grab in the middle of a fight */
+#define FFA_PICKUP_CLOSE_ENEMY_WU 6.0f
 #define FFA_PICKUP_CALM_WU 15.0f
-#define FFA_PICKUP_SEEK_WU 12.0f  /* ... within this of the bot and within the leash of the player */
+#define FFA_PICKUP_SEEK_WU 15.0f  /* ... within this of the bot and within the leash of the player */
 #define FFA_PICKUP_TAKE_WU 0.7f   /* and takes it this near */
 /* The level's eyes (set with ffa_set_env; NULL: the bots steer straight and find no cover, as before). route: the waypoints from a point to another through the map's portals (69's ff_route: n > 0 points in order,
  * 0 the same cluster or the open arena, -1 no route); los: 1 when the segment between two points is clear of the world (level.c coll_trace). */

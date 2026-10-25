@@ -450,6 +450,7 @@ typedef struct {
     float player_aim[3];   /* J2a: the player's aiming vector (unit, level.c sets it from the view each update): the facing of the player's prop (actor_perception.c:3956) */
     uint32_t rng, tick, events, dropped_ticks, projectile_serial;
     uint16_t persistent_count, pickup_save_count, persistent_cap;
+    float pickup_pack_range;   /* FIREFIGHT (Halo: DCE DEPARTURE): health and shield packs stay resident this far from the player (0: the same range as every pickup), so the bots can see them (level.c) */
     uint8_t difficulty, friendly_fire, sense_cursor;
     /* game_allegiance_globals.friendly_bitvector (game/game_allegiance.c): friend_mask[a] bit b = faction b is not an enemy of faction a.
      * gameplay_init sets what OpenCE's game_allegiance_initialize_for_new_map sets (every team friendly to itself only); the mission script's
