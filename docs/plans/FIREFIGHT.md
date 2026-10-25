@@ -106,11 +106,11 @@ the lead's. The code takes the move clip the moment the graph has it. The sniper
 
 ## TERMINUS (the second arena; pieces T1 to T4)
 
-`ff_arenas[]` in `firefight.h` is the one table of an arena: barrier radius, weapon ring and spawn circle radii, the prop mix (crate / pillar / wall thresholds), prop tint, floor / rim / barrier tints,
+`ff_arenas[]` in `firefight.h` is the one table of an arena: barrier radius, weapon ring and spawn circle radii, the prop mix and tint (unused since P70: the props are the host's models), floor / rim / barrier tints,
 `gravity_scale` and `mayhem`. PURGATORY is row 0 (everything as before); TERMINUS row 1: R 14, ring 4, spawn 11 (the same share of distance from the player), mix 55 / 120 / 200 (more pillars and walls),
 tint 0.55, floor slate 0.22 / 0.26 / 0.34 to near black, barrier 1.0 / 0.35 / 0.45. `ff_world_t.arena` points at the row (NULL reads as PURGATORY, so a zeroed world and the old tests are unchanged). The menu's
 ARENA row (`menu_t.ff_arena`) and `level_firefight(..., side, arena, record)` carry it; the high score entry keeps it in the high nibble of `side` (old entries read PURGATORY).
-Same cost as PURGATORY: 72 floor + 32 barrier triangles, at most 24 props. T3 wave 10 MAYHEM and T4 the music follow (plan c5_terminus_plan.md). DEPARTURE, not OpenCE.
+Same cost as PURGATORY: 72 floor + 32 barrier triangles, fewer props (about 17 against 31). T3 wave 10 MAYHEM and T4 the music follow (plan c5_terminus_plan.md). DEPARTURE, not OpenCE.
 
 ### Half gravity (T2)
 OpenCE has ONE gravity, `global_gravity = 0.0035651792` wu/tick^2 (`physics/physics.c:287`), read by the biped mover and `bipeds.c:1752`, items (`items.c:627`), projectiles times the tag's `air_gravity_scale` (`projectiles.c:875, 1863, 1911`),
@@ -145,17 +145,28 @@ inner ring that has a magazine; the ring refill each wave (`firefight_rearm_ring
 ### The floor texture (user 2026-10-25, "the floor must not be white")
 `load_assets_firefight` looks the host's floor bitmap up BY NAME in its bitmaps.pak (`wanted[]`: d40 "levels\d40\bitmaps\lt steel" (128x128), then "d40_terrain"; b30 "levels\b30\bitmaps\metal plate floor" (256x256), then "metal flat generic"), uploads it once (`texture_for`) and compiles
 an opaque textured header with no culling (`ff_floor_header`). `firefight_draw` draws the floor fan with it, uv = world x, y / `FF_FLOOR_TILE` 3 wu (the clipper interpolates uv in view space, so the repeat is perspective correct), the vertex colour the arena's floor tint
-(PURGATORY white = the picture as it is, TERMINUS slate multiplies it dark); the props switch back to the flat header. The pak entry is the converter's own (VQ / 16 bit with mips, `pvr_format`); VRAM: 128x128 about 43 KB, 256x256 about 171 KB at 16 bits with mips, taken from a pool that
+(PURGATORY white = the picture as it is, TERMINUS slate multiplies it dark). The pak entry is the converter's own (VQ / 16 bit with mips, `pvr_format`); VRAM: 128x128 about 43 KB, 256x256 about 171 KB at 16 bits with mips, taken from a pool that
 has no BSP textures in it; the serial line `FIREFIGHT floor: NAME (WxH, fmt), VRAM A KB free before, B KB after` prints the real cost. The choice of picture is by name and unseen (no PC viewer for the pak here): the look is a boot check, and the list is one line per host to change. No bitmap
 found or no VRAM: the flat colour of before.
 
-### Props as the host's models (user 2026-10-25, "real in-game props"; no new asset)
-Census of what the hosts carry (models.json, triangles): **d40**: `h_barricade_small` 216, `h_barricade_small_visor` 252, `h_barricade_large` 356, `h_barricade_large_gap` 372, `c_field_generator` 1004, `halo_destroyed` 2672 (the Maw is human structures: no rocks or crates);
-**b30**: `c_storage` 208 (a covenant storage crate), `rocks\boulder` 31, `boulder_crouch` 84, `boulder_doublewide` 98, `cutscene_small_rock` 44, `tree_leafy_stump` 104, `tree_leafy_stump_crouch` 120, `tree_leafy_fallentrunk_short` 96, `fallentrunk` 104, `shrub_large` 63, trees 159-717.
-Mapping (`firefight_load_prop_models`, by name, the model loaded like the held weapons are): d40 crates -> small barricade, walls -> large barricade (pillars and slabs stay primitives); b30 crates -> storage crate, pillars -> stump, walls -> fallen trunk, slabs -> boulder. Collision: the model's bind box
-(`model_t.lo/hi`, clamped 0.1-1.4 wu half extents, 0.2-2.5 high) becomes the prop's box in `ff_world.dim`, turned in quarter turns (`ff_prop_t.quarter`, odd swaps the half extents); the model sits with its box centre on the cell spot. The nearest `FF_PROP_MODELS_MAX` 12 props of a kind with a
-model are meshes (`ff_prop_t.mesh`, set in `ff_props_build`): at most 12 x 356 = 4,272 triangles (d40) or 12 x 208 = 2,496 (b30) a frame, usually a third of that (not all are in view); the rest stay flat boxes. Same seed, same cells, same caps. A model that fails to load leaves the primitive.
-Drawn as a placement per frame (`firefight_prop_models_frame`, with the actors'): the campaign's own model path (lighting is the default object light: no light grid here). Boot-check the look, the scale of each model against the Chief, and the frame cost.
+### Props (P70, user 2026-10-25: "walk through props", "one type of prop", "primitives all over the place"; Halo: DCE DEPARTURE, not OpenCE)
+Every prop is a real model of the host map, solid, in several kinds; there is no flat box left. Plan: `D:/tmp/patches/70_props_plan.md`.
+- **Kinds** (`firefight_load_prop_models`, a table per host, models by name, loaded like the held weapons are; weight = share of a cell's pick, triangles from models.json): **d40** (also disc 1's `ffmaw` copy): `h_barricade_small` 30 / 216, `h_barricade_small_visor` 14 / 252,
+  `h_barricade_large` 22 / 356, `h_barricade_large_gap` 10 / 372, `h oxy tank` 14 / 335, `h computer bank` 10 / 124, `h computer bank burnt` 6 / 124, `h gun rack` 8 / 198, `c_field_generator` 4 / 1004 (heavy). **b30**: `c_storage` 22 / 208,
+  `tree_leafy_fallentrunk_short` 12 / 96, `fallentrunk` 8 / 104, `tree_leafy_stump` 10 / 104, `stump_crouch` 10 / 120, `boulder` 14 / 31, `boulder_crouch` 10 / 84, `boulder_doublewide` 8 / 98, `c_uplink` 4 / 993 (heavy), `c_field_generator` 3 / 1004 (heavy).
+  A model that is not in the pak, has no collision tag in the map's `campaign/objcoll.pak` (`objcoll_find_model`) or is bigger than 3.2 wu is left out with a serial line (`FIREFIGHT prop: ...`); a host with no kind has no props (nothing draws as a primitive). Up to `FF_KINDS_MAX` 16 kinds.
+- **Placement** (`ff_cell_prop`, `ff_props_place`, `firefight.h`): the cell hash of the seed picks a kind by weight (about 39 % of the cells) and a free yaw; the whole arena is placed once at load, row by row, a later prop that would overlap an earlier one (circles of the turned footprints) or a third heavy one
+  (`FF_HEAVY_MAX` 2) is dropped, and none stands within `FF_CLEAR_R` of the start, `FF_RING_CLEAR` of a ring item, or with its footprint past the barrier less a metre. Measured over 300 seeds with the d40 kinds: PURGATORY 31 props on average (most 41), TERMINUS 17 (most 25); `tests/firefight_test.c`.
+- **Live set** (`ff_props_update`): nearest first inside `FF_LIVE_TRIS` 3000 triangles and `FF_PROPS_MAX` 28 placements; a prop enters while the running sum is under 85 % of the budget and stays while it is under 120 % (hysteresis: walking across the whole arena a prop changes state twice at most, tested), everything within
+  `FF_LIVE_PROTECT` 4 wu is live whatever the sum, and the choice runs when the player has moved a third of a cell. A prop that is not live is neither drawn nor solid (no invisible wall). The old 12-model cap and the flat boxes (4,272 triangles at worst) are gone: at most about 3,000 + the protected ones.
+- **Collision**: a *body* (radius 0.1 wu or more: the player, the actors, grenades, vehicles, the camera) meets the prop's bind box turned by its yaw (`ff_prop_trace`, `ff_box_sweep`: a body that touches a face and moves into it is stopped at once, one already inside may only move out); a *ray* (a bullet, a sight line, radius under 0.1)
+  meets the OpenCE collision tag of the model through `objcoll_trace` (physics/collision_models.c, the tags the campaign's placed scenery uses; the barricade with a gap lets a bullet through its gap). The tags are instances of `objcoll.c` added once at load (`firefight_props_collide`, hidden until live, shown by `firefight_props_sync`) at the exact transform of the drawn model
+  (`firefight_prop_transform`), so mesh, box and tag coincide by construction. DEPARTURE: OpenCE's body mover (`collision_move_pill` with the tag's features, the campaign's mover when a BSP's .dcm is loaded) is not available in this BSP-less arena; the fallback mover (`coll_slide_height`) creeps through a CE tag it has stopped a hair inside of, measured
+  by `tests/firefight_props_collide_test.c` on the real `objcoll.pak` of d40 and b30 (792 head-on walks, 16 directions x 3 yaws x 19 tags): with the tags as the body's collision 40 walks (5 %, the big barricades, stumps and boulders 10 %) went on into the middle of the prop; with the boxes none (0). Once an arena is a real BSP (69's plan) the OpenCE mover reads the tags exactly and the boxes are only the other traces' shape.
+- **Why she walked through**: the old analytic boxes pass the same harness (0 of 64 head-on walks per shape through the real mover) and a 4,800-walk sweep with the live set reshuffling (2 of 4,556 ended inside a prop, at a corner), so the cause was not reproduced on the player's own move; what the new code changes for certain: the box is the model's (no primitive/mesh swap, one transform
+  for mesh, box and tag), a touching body is stopped instead of let in (`ff_ray_box`'s `t0 <= 0` was a miss), and the harness above is a regression test (`tests/test_firefight_props.py`). Boot-check: walk into every kind from every side, jump onto a barricade, shoot through the gap barricade, and watch for a prop appearing or vanishing near you.
+- **Cost**: disc: `campaign/objcoll.pak` 18,896 B + `objfeat.pak` 16,660 B staged into `ffmaw` (disc 1's Maw copy, `FIREFIGHT_HOST_FILES`); d40 on disc 2 and b30 already carry both (b30 36,544 + 19,520 B). RAM: the pak (19 / 37 KB) and about 30 instances of 100 B; the `objfeat.pak` is not loaded here (the OpenCE mover's features, for 69's BSP). VRAM: one set of textures per kind (barricades share their bitmaps; the oxy tank, banks and rack have their own);
+  the serial line prints each kind. Triangles: at most about 3,000 + the protected ones (was up to 4,272).
 
 ## Piece B: the waves (`src/firefight_waves.h`, host tested by `tests/firefight_waves_test.c`)
 
@@ -192,9 +203,9 @@ Drawn as a placement per frame (`firefight_prop_models_frame`, with the actors')
 ## How the arena is built with no new map
 
 - `src/firefight.h` (portable, `tests/firefight_test.c`): the arena is a function. A floor plane z = 0, a barrier cylinder of `FF_RADIUS` 18 wu swept from inside, and a streamed set
-  of props. The world is cut into `FF_CELL` 3 wu cells; a cell's prop (crate, pillar, low wall, slab, or none: about 45 % hold one) is a pure hash of (seed, cell), so a seed always
-  makes the same arena and nothing is stored. Only props within `FF_LIVE_R` 9 wu of the player exist, at most `FF_PROPS_MAX` 24 (the nearest). None within 3 wu of the start or
-  1 wu of a ring item. Measured over 1800 builds: mean 9.7 props, most 19.
+  of props (P70: the host's models, section "Props"). The world is cut into `FF_CELL` 3 wu cells; a cell's prop (a kind of the host, or none) is a pure hash of (seed, cell, kinds), so a seed always
+  makes the same arena and nothing is stored. All are placed once; the live ones are the nearest inside a triangle budget. None within 3 wu of the start or
+  1 wu of a ring item.
 - `ff_trace` sweeps a sphere against that function. `collision.c coll_set_analytic(1)` makes `coll_loaded()` true and `coll_set_extra(firefight_extra_trace)` makes the function the
   whole world: with no BSP loaded `coll_trace` returns the hook's answer alone. So the player's body, the actors (`actor_move`), the projectiles, the camera rays and the pickups
   all collide with the arena through the code they already use.
@@ -203,7 +214,7 @@ Drawn as a placement per frame (`firefight_prop_models_frame`, with the actors')
   (as d40_space's no-surface set does), no materials, chunks, portals, PVS, light grid or `.dcm` mover; the bitmaps pak, HUD, `weapons.bin`, models, cards and render buffers are
   the normal path. `load_models` makes the weapon ring: `.pl` rows (kind 4 weapon, kind 3 equipment) built from the host pak's index, so `populate_pickups`, the pickup residency,
   the swap prompt and the drawing are the campaign's own code.
-- `firefight_draw` (render_world): the white floor disc (72 triangles), the props (flat colour, faces drawn only when facing the eye) and the barrier (32 translucent additive
+- `firefight_draw` (render_world): the white floor disc (72 triangles), the barrier (the props are models, section "Props") and the barrier (32 translucent additive
   triangles, alpha rising to 1 at the edge) through `clip_emit`: no texture, no VRAM.
 - `level_firefight` (level.c) runs one pass per run: `campaign_synth`, `campaign_begin_state`, the loadout (pistol, 2 frag), the seed, the host map's music through the
   campaign's dialogue music path, `level_view("ff", ...)`. Death (status 5) is a fresh run, not a revert. Leaving frees everything and puts the menu's map back.
@@ -221,7 +232,7 @@ the Flood and a richer Covenant, but Keyes' sky, not the Maw's. Flood models exi
 
 ## Budgets (numbers)
 
-Props 24 at most (flat boxes, no VRAM); floor 72 triangles; barrier 32 translucent triangles; ring 12 placements (models of the host pak, 10 to 60 triangles each);
+Props: about 3,000 triangles of the host's models at most (P70); floor 72 triangles; barrier 32 translucent triangles; ring 12 placements (models of the host pak, 10 to 60 triangles each);
 actors 0 in A (B: 12 live, a pool of 48 records, `FF_SPAWN_ROWS` 64 here); no BSP, no light grid, no mover (about a campaign BSP's worth of RAM less); music the host's own stream.
 The campaign floors (`campaign_floor.py`) do not move: nothing here changes a campaign load.
 
@@ -241,7 +252,7 @@ the host map's own looping music plays instead); `ai.bin` (no encounter AI: the 
 
 ## Test plan
 
-Host: `tests/firefight_test.c` (props deterministic, budget, clear zones, floor, barrier, boxes and pillars, 36 walks never leave the barrier), `tests/campaign_synth_test.c`,
+Host: `tests/firefight_test.c` (props deterministic, placement, clear zones, live set with hysteresis, floor, barrier, 36 walks never leave the barrier), `tests/firefight_props_collide_test.c` (no walk through the CE tags of d40 and b30), `tests/campaign_synth_test.c`,
 `tests/menu_test.c` (the row, launch 9), `tests/test_firefight.py` (source pins). Boot checklist for A: the loading screen; the serial lines `FIREFIGHT enter`, `ring: N of 12`, `arena
 built`, `seed`; the sky and the white floor; walk to the barrier (blue glow, stopped, no sinking through the floor); props solid from every side; take a weapon from the ring and fire
 it; the pause menu QUIT returns to the main menu with the title music back; die and see a fresh run; nothing written to the VMU.

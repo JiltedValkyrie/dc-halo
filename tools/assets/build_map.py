@@ -288,13 +288,14 @@ def stage_map(name, disc):
 
 
 # FIREFIGHT's Flood host on disc 1 (Halo: DCE DEPARTURE, not OpenCE; src/level.c ff_hosts, FF_MAW_FOLDER): a copy of the Maw's files a FIREFIGHT run opens, in a folder that is no map id,
-# so the CAMPAIGN list, the disc prompt (/cd/<id>/map.bin) and DREAMCAST MAGIC (/cd/<id>/models.pak) never see a d40 on disc 1. Never the BSPs, campaign/, the vehicle paths or the
-# dialogue / cutscene streams: level.c load_assets_firefight builds one empty cluster, campaign_synth is in memory (docs/plans/FIREFIGHT.md "The Maw on disc 1").
+# so the CAMPAIGN list, the disc prompt (/cd/<id>/map.bin) and DREAMCAST MAGIC (/cd/<id>/models.pak) never see a d40 on disc 1. Never the BSPs, the campaign package, the vehicle paths or the
+# dialogue / cutscene streams (campaign/objcoll.pak + objfeat.pak are the props' collision, P70): level.c load_assets_firefight builds one empty cluster, campaign_synth is in memory (docs/plans/FIREFIGHT.md "The Maw on disc 1").
 FIREFIGHT_HOST = "d40"
 FIREFIGHT_HOST_FOLDER = "ffmaw"
 FIREFIGHT_HOST_FILES = ("tagindex.bin", "map.bin", "models.pak", "models_b.pak", "models_f.pak", "bitmaps.pak", "weapons.bin", "bodymesh.bin", "anims.pak", "impostors.pak",
                         "shadow_proxy.pak", "hud_sprites.pak", "tags.pak", "shield.bin", "audio/dialogue_index.bin", "audio/music.bin", "ffbody.bin",
-                        "vehicles.bin", "vehcoll.pak", "vehfeat.pak")   # FFVEH: the Warthog of a FIREFIGHT run (45,132 B); never vehpaths.bin   # sfx/: every disc sfx file (disc_sfx_files)
+                        "vehicles.bin", "vehcoll.pak", "vehfeat.pak",
+                        "campaign/objcoll.pak", "campaign/objfeat.pak")   # P70: the CE collision tags of the props (objcoll.pak 18,896 B, objfeat.pak the same parts' features); FFVEH: the Warthog of a FIREFIGHT run (45,132 B); never vehpaths.bin   # sfx/: every disc sfx file (disc_sfx_files)
 
 
 def stage_firefight_host(disc, src=None):

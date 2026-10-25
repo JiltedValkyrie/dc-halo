@@ -7,65 +7,122 @@ static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
 #define NEAR(a, b) (fabsf((a) - (b)) < 1e-3f)
 
-static ff_world_t world(uint32_t seed, float x, float y) {
+/* A world with the kinds of a host: the d40 barricades, the oxy tank and the field generator (sizes of the collision tags, triangles of models.json), every prop of the arena placed. */
+static ff_world_t world_arena(uint32_t seed, int arena) {
     ff_world_t w;
     memset(&w, 0, sizeof(w));
     w.seed = seed;
-    ff_props_build(&w, x, y);
+    w.arena = &ff_arenas[arena];
+    w.kind[1] = (ff_kind_t){ 1, 0, 30, 216, 0.30f, 0.28f, 0.88f, 0.0f, 0.0f, 0.0f };
+    w.kind[2] = (ff_kind_t){ 1, 0, 14, 252, 0.30f, 0.28f, 0.87f, 0.0f, 0.0f, 0.0f };
+    w.kind[3] = (ff_kind_t){ 1, 0, 22, 356, 0.62f, 0.63f, 0.87f, 0.0f, 0.0f, 0.0f };
+    w.kind[4] = (ff_kind_t){ 1, 0, 14, 335, 0.51f, 0.51f, 0.83f, 0.0f, 0.0f, 0.0f };
+    w.kind[5] = (ff_kind_t){ 1, 0, 10, 124, 0.25f, 0.24f, 0.95f, 0.0f, 0.0f, 0.0f };
+    w.kind[6] = (ff_kind_t){ 1, 1, 4, 1004, 0.40f, 0.16f, 0.83f, 0.0f, 0.0f, 0.0f };
+    ff_props_place(&w);
+    return w;
+}
+static ff_world_t world(uint32_t seed, float x, float y) {
+    ff_world_t w = world_arena(seed, FF_ARENA_PURGATORY);
+    ff_props_update(&w, x, y);
     return w;
 }
 
 int main(void) {
-    /* the same seed and place always make the same arena; another seed does not */
+    /* the same seed always makes the same arena; another seed does not; no kinds, no props */
     {
         ff_world_t a = world(1234u, 0, 0), b = world(1234u, 0, 0), c = world(99u, 0, 0);
         CHECK(a.count == b.count && a.count > 0);
         CHECK(!memcmp(a.prop, b.prop, sizeof(ff_prop_t) * a.count));
-        int same = a.count == c.count && !memcmp(a.prop, c.prop, sizeof(ff_prop_t) * a.count);
-        CHECK(!same);
+        CHECK(!(a.count == c.count && !memcmp(a.prop, c.prop, sizeof(ff_prop_t) * a.count)));
+        ff_world_t none;
+        memset(&none, 0, sizeof(none));
+        none.seed = 1234u;
+        ff_props_place(&none);
+        CHECK(none.count == 0 && ff_props_update(&none, 0, 0) == 0);   /* a host with no kind has no props, and nothing draws as a primitive */
     }
-    /* the budget, the clear zone, the ring, the barrier margin, over many seeds and places */
-    {
-        unsigned most = 0, total = 0, runs = 0;
-        for (uint32_t seed = 1; seed < 200; seed++)
-            for (int k = 0; k < 9; k++) {
-                const float px = (float)(k % 3 - 1) * 8.0f, py = (float)(k / 3 - 1) * 8.0f;
-                ff_world_t w = world(seed, px, py);
-                CHECK(w.count <= FF_PROPS_MAX);
-                if (w.count > most) most = w.count;
-                total += w.count; runs++;
-                for (unsigned i = 0; i < w.count; i++) {
-                    const ff_prop_t *p = &w.prop[i];
-                    CHECK(p->kind != FF_PROP_NONE && p->kind < FF_PROP_KINDS);
-                    CHECK(p->x * p->x + p->y * p->y >= FF_CLEAR_R * FF_CLEAR_R);
-                    CHECK(p->x * p->x + p->y * p->y <= (FF_RADIUS - 1.0f) * (FF_RADIUS - 1.0f) + 1e-3f);
-                    for (unsigned r = 0; r < FF_RING_ITEMS; r++) {
-                        float rp[2];
-                        ff_ring_pos(r, ff_arenas[0].ring_r, rp);
-                        CHECK((p->x - rp[0]) * (p->x - rp[0]) + (p->y - rp[1]) * (p->y - rp[1]) >= FF_RING_CLEAR * FF_RING_CLEAR);
-                    }
-                    const float dx = p->x - px, dy = p->y - py;
-                    CHECK(dx * dx + dy * dy <= FF_LIVE_R * FF_LIVE_R + 1e-3f);
-                    if (i) {
-                        const float ex = w.prop[i - 1].x - px, ey = w.prop[i - 1].y - py;
-                        CHECK(ex * ex + ey * ey <= dx * dx + dy * dy + 1e-3f);   /* nearest first */
-                    }
+    /* the placed set over many seeds and both arenas: valid kinds, inside the barrier with the whole footprint, off the start and the ring, no two overlapping, at most FF_HEAVY_MAX heavy ones */
+    for (int arena = 0; arena < FF_ARENAS; arena++) {
+        unsigned total = 0, runs = 0, most = 0;
+        for (uint32_t seed = 1; seed < 300; seed++) {
+            ff_world_t w = world_arena(seed, arena);
+            const ff_arena_t *ar = &ff_arenas[arena];
+            CHECK(w.count <= FF_PROPS_ALL);
+            unsigned heavy = 0;
+            total += w.count; runs++;
+            if (w.count > most) most = w.count;
+            for (unsigned i = 0; i < w.count; i++) {
+                const ff_prop_t *p = &w.prop[i];
+                CHECK(p->kind > 0 && p->kind < FF_KINDS_MAX && w.kind[p->kind].valid && p->inst == -1 && !p->live);
+                heavy += w.kind[p->kind].heavy != 0;
+                const float ra = p->hx > p->hy ? p->hx : p->hy;
+                CHECK(p->x * p->x + p->y * p->y >= FF_CLEAR_R * FF_CLEAR_R);
+                CHECK(sqrtf(p->x * p->x + p->y * p->y) + ra <= ar->radius - 1.0f + 1e-3f);
+                for (unsigned r = 0; r < FF_RING_ITEMS; r++) {
+                    float rp[2];
+                    ff_ring_pos(r, ar->ring_r, rp);
+                    CHECK((p->x - rp[0]) * (p->x - rp[0]) + (p->y - rp[1]) * (p->y - rp[1]) >= FF_RING_CLEAR * FF_RING_CLEAR);
+                }
+                for (unsigned j = 0; j < i; j++) {
+                    const ff_prop_t *q = &w.prop[j];
+                    const float rb = q->hx > q->hy ? q->hx : q->hy, d2 = (p->x - q->x) * (p->x - q->x) + (p->y - q->y) * (p->y - q->y);
+                    CHECK(d2 >= (ra + rb) * (ra + rb) - 1e-3f);
                 }
             }
-        printf("props per build: mean %.1f, most %u of %d\n", (double)total / runs, most, FF_PROPS_MAX);
-        CHECK(total / runs >= 4 && total / runs <= FF_PROPS_MAX);
-    }
-    /* the cap keeps the NEAREST: a crowded set loses its far end */
-    {
-        ff_world_t w;
-        memset(&w, 0, sizeof(w));
-        int found = 0;
-        for (uint32_t seed = 1; seed < 5000 && !found; seed++) {
-            w.seed = seed;
-            ff_props_build(&w, 9.0f, 0.0f);
-            if (w.count == FF_PROPS_MAX) found = 1;
+            CHECK(heavy <= FF_HEAVY_MAX);
         }
-        printf("a full set %s\n", found ? "exists" : "was not hit (fine: the cap is a ceiling)");
+        printf("%s: %.1f props placed on average, most %u\n", ff_arenas[arena].name, (double)total / runs, most);
+        CHECK(total / runs >= 8);
+    }
+    /* every kind of the host is picked somewhere, and the weights order them */
+    {
+        unsigned seen[FF_KINDS_MAX] = { 0 };
+        for (uint32_t seed = 1; seed < 100; seed++) { ff_world_t w = world_arena(seed, 0); for (unsigned i = 0; i < w.count; i++) seen[w.prop[i].kind]++; }
+        for (unsigned k = 1; k <= 6; k++) CHECK(seen[k] > 0);
+        CHECK(seen[7] == 0 && seen[0] == 0);
+        CHECK(seen[1] > seen[5]);
+    }
+    /* the footprint turns with the yaw: the axis aligned bound of the kind's box at that angle */
+    {
+        ff_world_t w = world_arena(77u, 0);
+        for (unsigned i = 0; i < w.count; i++) {
+            const ff_prop_t *p = &w.prop[i];
+            const ff_kind_t *kd = &w.kind[p->kind];
+            const float c = fabsf(cosf(p->yaw)), sn = fabsf(sinf(p->yaw));
+            CHECK(fabsf(p->hx - (c * kd->hx + sn * kd->hy)) < 2e-3f);
+            CHECK(fabsf(p->hy - (sn * kd->hx + c * kd->hy)) < 2e-3f && NEAR(p->h, kd->h));
+        }
+    }
+    /* the live set: nearest first inside the triangle budget, the close ones always, hysteresis on the edge */
+    {
+        ff_world_t w = world_arena(4242u, 0);
+        CHECK(w.live_count == 0);
+        CHECK(ff_props_update(&w, 6.0f, 2.0f) == 1 && w.live_count > 0 && w.live_count <= FF_PROPS_MAX);
+        CHECK(w.live_tris <= FF_LIVE_TRIS + 1004u + 4u * 356u);   /* the budget, plus whatever stands within the protected radius */
+        for (unsigned i = 0; i < w.count; i++) {
+            const float d2 = (w.prop[i].x - 6.0f) * (w.prop[i].x - 6.0f) + (w.prop[i].y - 2.0f) * (w.prop[i].y - 2.0f);
+            if (d2 <= FF_LIVE_PROTECT * FF_LIVE_PROTECT) CHECK(w.prop[i].live);   /* solid ground near the player, whatever the budget */
+        }
+        CHECK(ff_props_update(&w, 6.2f, 2.0f) == 0);   /* a third of a cell has not passed: no new choice */
+        /* walking a straight line over the whole arena: a prop comes on once and goes off once, never flickers; the running sum stays near the budget */
+        unsigned flips[FF_PROPS_ALL] = { 0 }, most_tris = 0;
+        uint8_t was[FF_PROPS_ALL] = { 0 };
+        for (int step = 0; step <= 360; step++) {
+            ff_props_update(&w, -17.0f + 0.1f * (float)step, 3.0f);
+            for (unsigned i = 0; i < w.count; i++) { if (w.prop[i].live != was[i]) flips[i]++; was[i] = w.prop[i].live; }
+            if (w.live_tris > most_tris) most_tris = w.live_tris;
+        }
+        unsigned worst = 0;
+        for (unsigned i = 0; i < w.count; i++) if (flips[i] > worst) worst = flips[i];
+        printf("walk across: a prop changes state %u times at most; live triangles at most %u of %d\n", worst, most_tris, FF_LIVE_TRIS);
+        CHECK(worst <= 2);
+        CHECK(most_tris <= (unsigned)((float)FF_LIVE_TRIS * FF_LIVE_KEEP) + 1004u + 4u * 356u);
+        /* standing and stepping back and forth across the edge: after the first choices nothing changes */
+        w = world_arena(4242u, 0);
+        ff_props_update(&w, 1.0f, 8.0f);
+        unsigned changes = 0;
+        for (int n = 0; n < 40; n++) changes += (unsigned)ff_props_update(&w, 1.0f + (float)(n & 1) * 1.1f, 8.0f);
+        CHECK(changes <= 4);
     }
     /* the floor: a body falling stops with its centre at the radius; one resting there does not fall; one rising is free */
     {
@@ -96,38 +153,6 @@ int main(void) {
         const float inside[3] = { 5.0f, 0, 0.2f }, still[3] = { 5.2f, 0, 0.2f };
         CHECK(!ff_trace(&w, inside, still, 0.2f, &h));
     }
-    /* a crate, a pillar, a wall, a slab: stopped from the side, landed on from above, passed over when high, escaped from inside */
-    {
-        ff_world_t w;
-        memset(&w, 0, sizeof(w));
-        w.count = 4;
-        w.prop[0] = (ff_prop_t){ FF_PROP_CRATE, 6.0f, 0.0f, 0.25f, 0.25f, 0.5f, 0, 0, 0 };
-        w.prop[1] = (ff_prop_t){ FF_PROP_PILLAR, 0.0f, 6.0f, 0.2f, 0.2f, 1.6f, 0, 0, 0 };
-        w.prop[2] = (ff_prop_t){ FF_PROP_WALL, -6.0f, 0.0f, 0.9f, 0.15f, 0.5f, 0, 0, 0 };
-        w.prop[3] = (ff_prop_t){ FF_PROP_SLAB, 0.0f, -6.0f, 0.35f, 0.35f, 0.28f, 0, 0, 0 };
-        ff_hit_t h;
-        const float r = 0.2f;
-        const float a[3] = { 4.0f, 0, 0.3f }, b[3] = { 8.0f, 0, 0.3f };
-        CHECK(ff_trace(&w, a, b, r, &h) && NEAR(a[0] + (b[0] - a[0]) * h.fraction, 6.0f - 0.25f - r) && h.normal[0] < -0.99f);
-        const float top0[3] = { 6.0f, 0, 1.0f }, top1[3] = { 6.0f, 0, 0.0f };
-        CHECK(ff_trace(&w, top0, top1, r, &h) && NEAR(top0[2] + (top1[2] - top0[2]) * h.fraction, 0.5f + r) && h.normal[2] > 0.99f);
-        const float hi0[3] = { 4.0f, 0, 1.5f }, hi1[3] = { 8.0f, 0, 1.5f };
-        CHECK(!ff_trace(&w, hi0, hi1, r, &h));
-        const float p0[3] = { 0.0f, 4.0f, 0.3f }, p1[3] = { 0.0f, 8.0f, 0.3f };
-        CHECK(ff_trace(&w, p0, p1, r, &h) && NEAR(p0[1] + (p1[1] - p0[1]) * h.fraction, 6.0f - 0.2f - r) && h.normal[1] < -0.99f);
-        const float over0[3] = { 0.0f, 4.0f, 2.5f }, over1[3] = { 0.0f, 8.0f, 2.5f };
-        CHECK(!ff_trace(&w, over0, over1, r, &h));
-        const float q0[3] = { -9.0f, 0.1f, 0.3f }, q1[3] = { -3.0f, 0.1f, 0.3f };
-        CHECK(ff_trace(&w, q0, q1, r, &h) && NEAR(q0[0] + (q1[0] - q0[0]) * h.fraction, -6.0f - 0.9f - r) && h.normal[0] < -0.99f);
-        const float s0[3] = { 0.0f, -4.0f, 0.3f }, s1[3] = { 0.0f, -8.0f, 0.3f };
-        CHECK(ff_trace(&w, s0, s1, r, &h) && h.normal[1] > 0.99f);
-        const float in0[3] = { 6.0f, 0, 0.3f }, in1[3] = { 6.1f, 0, 0.3f };   /* the centre inside the grown crate: free */
-        CHECK(!ff_trace(&w, in0, in1, r, &h));
-        CHECK(NEAR(ff_floor_at(&w, 6.0f, 0.0f), 0.5f) && NEAR(ff_floor_at(&w, 0.0f, 6.0f), 1.6f) && ff_floor_at(&w, 3.0f, 3.0f) == 0.0f);
-        /* the nearest of two wins: the barrier before a crate placed beyond it cannot happen, the crate before the barrier does */
-        const float far0[3] = { 4.0f, 0, 0.3f }, far1[3] = { 30.0f, 0, 0.3f };
-        CHECK(ff_trace(&w, far0, far1, r, &h) && far0[0] + (far1[0] - far0[0]) * h.fraction < 6.0f);
-    }
     /* the barrier's glow: nothing far, rising, 1 at the edge and past it */
     {
         CHECK(ff_barrier_alpha(&ff_arenas[0], 0.0f) == 0.0f && ff_barrier_alpha(&ff_arenas[0], FF_RADIUS - FF_BARRIER_FADE) == 0.0f);
@@ -152,15 +177,6 @@ int main(void) {
             }
         }
     }
-    /* ff_props_update rebuilds only after a third of a cell */
-    {
-        ff_world_t w = world(5u, 0, 0);
-        const float c0 = w.centre[0];
-        ff_props_update(&w, 0.2f, 0.0f);
-        CHECK(w.centre[0] == c0);
-        ff_props_update(&w, 1.5f, 0.0f);
-        CHECK(w.centre[0] == 1.5f);
-    }
     /* the ring: 12 inner items on ring_r, 8 ammo boxes 1.6 wu further out, no two closer than a pickup's reach and all inside the barrier, in every arena */
     for (int a = 0; a < FF_ARENAS; a++) {
         float pos[FF_RING_ITEMS][2];
@@ -175,95 +191,21 @@ int main(void) {
                 CHECK(dx * dx + dy * dy > 0.8f * 0.8f);
             }
     }
-    /* props as the host's models: the nearest FF_PROP_MODELS_MAX props of a kind with a model are meshes with the model's box (swapped on an odd quarter turn), the others stay primitives, the set is the same */
-    {
-        ff_world_t plain, meshed;
-        memset(&plain, 0, sizeof(plain)); memset(&meshed, 0, sizeof(meshed));
-        plain.seed = meshed.seed = 4242u;
-        meshed.dim[FF_PROP_CRATE] = (ff_model_dim_t){ 1, 0.9f, 0.4f, 1.3f, 0.1f, 0.0f, -0.05f };
-        meshed.dim[FF_PROP_WALL] = (ff_model_dim_t){ 1, 1.4f, 0.3f, 1.0f, 0.0f, 0.0f, 0.0f };
-        unsigned meshes = 0, crates = 0, odd = 0;
-        for (int k = 0; k < 40; k++) {
-            const float px = (float)(k % 8 - 4) * 3.0f, py = (float)(k / 8 - 2) * 3.0f;
-            ff_props_build(&plain, px, py); ff_props_build(&meshed, px, py);
-            CHECK(plain.count == meshed.count);
-            unsigned here = 0;
-            for (unsigned i = 0; i < meshed.count; i++) {
-                const ff_prop_t *m = &meshed.prop[i], *q = &plain.prop[i];
-                CHECK(m->x == q->x && m->y == q->y && m->kind == q->kind && m->quarter < 4 && !q->mesh);
-                if (m->mesh) {
-                    here++; meshes++;
-                    CHECK(m->kind == FF_PROP_CRATE || m->kind == FF_PROP_WALL);
-                    const ff_model_dim_t *d = &meshed.dim[m->kind];
-                    const int swap = m->quarter & 1;
-                    CHECK(NEAR(m->hx, swap ? d->hy : d->hx) && NEAR(m->hy, swap ? d->hx : d->hy) && NEAR(m->h, d->h));
-                    crates += m->kind == FF_PROP_CRATE; odd += swap;
-                } else CHECK(m->hx == q->hx && m->hy == q->hy && m->h == q->h);
-                if (m->kind == FF_PROP_PILLAR || m->kind == FF_PROP_SLAB) CHECK(!m->mesh);   /* no model for these kinds here */
-            }
-            CHECK(here <= FF_PROP_MODELS_MAX);
-            /* the sweep hits the model's box, not the primitive's */
-            for (unsigned i = 0; i < meshed.count; i++) {
-                const ff_prop_t *m = &meshed.prop[i];
-                if (!m->mesh || m->kind != FF_PROP_CRATE) continue;
-                ff_hit_t h;
-                const float a[3] = { m->x - m->hx - 1.0f, m->y, 0.3f }, b[3] = { m->x + m->hx + 1.0f, m->y, 0.3f };
-                if (ff_trace(&meshed, a, b, 0.2f, &h) && h.normal[0] < -0.99f && h.fraction > 0.0f) CHECK(NEAR(a[0] + (b[0] - a[0]) * h.fraction, m->x - m->hx - 0.2f) || meshed.count > 1);
-                break;
-            }
-        }
-        printf("model props: %u mesh props over 40 builds (%u crates, %u turned)\n", meshes, crates, odd);
-        CHECK(meshes > 20 && odd > 3);
-    }
     /* the arena table: TERMINUS is smaller and darker, half gravity, mayhem; PURGATORY is the old arena */
     {
-        CHECK(FF_ARENAS == 2 && ff_arenas[0].radius == FF_RADIUS && ff_arenas[0].gravity_scale == 1.0f && !ff_arenas[0].mayhem && ff_arenas[0].prop_tint == 1.0f);
+        CHECK(FF_ARENAS == 2 && ff_arenas[0].radius == FF_RADIUS && ff_arenas[0].gravity_scale == 1.0f && !ff_arenas[0].mayhem);
         CHECK(ff_arenas[1].radius == 14.0f && ff_arenas[1].gravity_scale == 0.5f && ff_arenas[1].mayhem && ff_arenas[1].ring_r == 4.0f);
         for (int a = 0; a < FF_ARENAS; a++) {
             const ff_arena_t *ar = &ff_arenas[a];
-            CHECK(ar->mix[0] < ar->mix[1] && ar->mix[1] < ar->mix[2] && ar->ring_r > FF_CLEAR_R && ar->ring_r < ar->radius - 2.0f && ar->spawn_r < ar->radius - 1.0f && ar->spawn_r > ar->ring_r + 3.0f);
-            unsigned total = 0, runs = 0, pillars = 0;
-            for (uint32_t seed = 1; seed < 120; seed++)
-                for (int k = 0; k < 9; k++) {
-                    ff_world_t w;
-                    memset(&w, 0, sizeof(w));
-                    w.seed = seed; w.arena = ar;
-                    const float px = (float)(k % 3 - 1) * 6.0f, py = (float)(k / 3 - 1) * 6.0f;
-                    ff_props_build(&w, px, py);
-                    CHECK(w.count <= FF_PROPS_MAX);
-                    total += w.count; runs++;
-                    for (unsigned i = 0; i < w.count; i++) {
-                        const ff_prop_t *p = &w.prop[i];
-                        CHECK(p->x * p->x + p->y * p->y <= (ar->radius - 1.0f) * (ar->radius - 1.0f) + 1e-3f && p->x * p->x + p->y * p->y >= FF_CLEAR_R * FF_CLEAR_R);
-                        pillars += p->kind == FF_PROP_PILLAR;
-                        for (unsigned r = 0; r < FF_RING_ITEMS; r++) {
-                            float rp[2];
-                            ff_ring_pos(r, ar->ring_r, rp);
-                            CHECK((p->x - rp[0]) * (p->x - rp[0]) + (p->y - rp[1]) * (p->y - rp[1]) >= FF_RING_CLEAR * FF_RING_CLEAR);
-                        }
-                    }
-                    /* the barrier of this arena */
-                    ff_hit_t h;
-                    const float a0[3] = { ar->radius - 1.0f, 0, 0.2f }, b0[3] = { ar->radius + 1.0f, 0, 0.2f };
-                    if (seed == 1 && k == 4) { CHECK(ff_trace(&w, a0, b0, 0.2f, &h) && NEAR(a0[0] + (b0[0] - a0[0]) * h.fraction, ar->radius - 0.2f)); }
-                }
-            printf("%s: mean props %.1f, pillars %u\n", ar->name, (double)total / runs, pillars);
-            CHECK(total / runs >= 3);
+            CHECK(ar->ring_r > FF_CLEAR_R && ar->ring_r < ar->radius - 2.0f && ar->spawn_r < ar->radius - 1.0f && ar->spawn_r > ar->ring_r + 3.0f);
+            /* the barrier of this arena */
+            ff_world_t w = world_arena(1u, a);
+            ff_hit_t h;
+            const float a0[3] = { ar->radius - 1.0f, 0, 0.2f }, b0[3] = { ar->radius + 1.0f, 0, 0.2f };
+            CHECK(ff_trace(&w, a0, b0, 0.2f, &h) && NEAR(a0[0] + (b0[0] - a0[0]) * h.fraction, ar->radius - 0.2f));
         }
-        /* TERMINUS has the more pillars-and-walls ruin mix and darker props */
-        unsigned crates_p = 0, crates_t = 0;
-        for (int c = 0; c < 2; c++) {
-            for (uint32_t seed = 1; seed < 60; seed++)
-                for (int cy = -4; cy < 4; cy++) for (int cx = -4; cx < 4; cx++) {
-                    const ff_prop_t p = ff_cell_prop(&ff_arenas[c], seed, cx, cy);
-                    if (p.kind == FF_PROP_CRATE) { if (c) crates_t++; else crates_p++; CHECK(c ? (p.colour >> 16 & 255u) < 0x8a : (p.colour >> 16 & 255u) == 0x8a); }
-                }
-        }
-        CHECK(crates_t < crates_p);
         /* a walk inside TERMINUS never ends outside its smaller barrier */
-        ff_world_t w;
-        memset(&w, 0, sizeof(w));
-        w.seed = 77u; w.arena = &ff_arenas[1];
+        ff_world_t w = world_arena(77u, 1);
         for (int dir = 0; dir < 36; dir++) {
             float pos[3] = { 0, 0, 0.2f };
             const float ca = cosf((float)dir * 0.17453f), sa = sinf((float)dir * 0.17453f);

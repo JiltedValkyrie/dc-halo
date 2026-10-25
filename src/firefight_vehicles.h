@@ -26,22 +26,13 @@
 #define FFVH_NOTICE_S 6.0f         /* WARTHOG INBOUND: the HUD line stays this long (her first playtest, 2026-10-25: "I never saw a warthog spawn") */
 #define FFVH_REMIND_LAST_WAVE 3    /* the line comes back at the start of waves 2 .. this one while nobody sits in the Warthog */
 
-/* 1 when no prop of the arena's grid (ff_cell_prop: the same deterministic cells the live set streams from, so it holds wherever the player is) comes within
- * `clear` of (x, y). Uses the prop box of the host's model when it has one (ff_model_dim_t), else the primitive's. */
+/* 1 when no placed prop of the arena (ff_props_place: every prop of the seed, so it holds wherever the player is) comes within `clear` of (x, y), by its turned footprint. */
 static inline int ffvh_spot_clear(const ff_world_t *w, float x, float y, float clear) {
-    const ff_arena_t *arena = ff_arena_of(w);
-    const int32_t c0x = (int32_t)floorf((x - clear - FF_CELL) / FF_CELL), c1x = (int32_t)floorf((x + clear + FF_CELL) / FF_CELL);
-    const int32_t c0y = (int32_t)floorf((y - clear - FF_CELL) / FF_CELL), c1y = (int32_t)floorf((y + clear + FF_CELL) / FF_CELL);
-    for (int32_t cy = c0y; cy <= c1y; cy++)
-        for (int32_t cx = c0x; cx <= c1x; cx++) {
-            const ff_prop_t p = ff_cell_prop(arena, w->seed, cx, cy);
-            if (p.kind == FF_PROP_NONE) continue;
-            float hx = p.hx, hy = p.hy;
-            const ff_model_dim_t *m = &w->dim[p.kind];
-            if (m->valid) { hx = m->hx > hx ? m->hx : hx; hy = m->hy > hy ? m->hy : hy; hx = hy = hx > hy ? hx : hy; }   /* either quarter */
-            const float r = clear + (hx > hy ? hx : hy);
-            if (shz_vec2_distance_sqr(shz_vec2_init(p.x, p.y), shz_vec2_init(x, y)) < r * r) return 0;
-        }
+    for (unsigned i = 0; i < w->count; i++) {   /* the placed props (ff_props_place), live or not: they are solid whenever the player comes near */
+        const ff_prop_t *p = &w->prop[i];
+        const float r = clear + (p->hx > p->hy ? p->hx : p->hy);
+        if (shz_vec2_distance_sqr(shz_vec2_init(p->x, p->y), shz_vec2_init(x, y)) < r * r) return 0;
+    }
     return 1;
 }
 

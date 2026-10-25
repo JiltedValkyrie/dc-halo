@@ -81,7 +81,7 @@ class FirefightPins(unittest.TestCase):
         level = read("src/level.c")
         for needle in ("if (firefight_mode) return load_assets_firefight(name);", "coll_set_analytic(1);", "coll_set_extra(firefight_extra_trace);",
                        "if (firefight_mode) pcount = firefight_ring_rows(table, mcount, rows);", "campaign_synth(&campaign, &start, FF_SPAWN_ROWS)",
-                       "firefight_draw(0);", "firefight_draw(1);", "ff_props_update(&ff_world, cam[0], cam[1]);", "coll_set_analytic(0);",
+                       "firefight_draw(0);", "firefight_draw(1);", "ff_props_update(&ff_world, cam[0], cam[1])) firefight_props_sync();", "coll_set_analytic(0);",
                        "!weapon_has(&weapon,k) && !firefight_mode"):
             self.assertIn(needle, level, needle)
         self.assertIn("int coll_loaded(void) { return nodes != NULL || analytic_on; }", read("src/collision.c"))
@@ -234,9 +234,17 @@ class FirefightPins(unittest.TestCase):
     def test_prop_models_wiring(self):
         level = read("src/level.c")
         for needle in ("static void firefight_load_prop_models(", "if(firefight_mode) firefight_load_prop_models(pakf,table,mcount,loaded_as);", "static void firefight_prop_models_frame(void)", "firefight_prop_models_frame();",
-                       "if (p->mesh && ff_prop_model[p->kind] >= 0) continue;", "scenery\\\\h_barricade_small\\\\h_barricade_small", "scenery\\\\c_storage\\\\c_storage"):
+                       "static void firefight_props_collide(void)", "firefight_props_collide();   /* every prop an objcoll instance", "objcoll_load(map_file(\"campaign/objcoll.pak\"));",
+                       "radius < FF_PROP_RAY_R && ff_world.live_count && objcoll_trace(a, b, radius, &o)", "scenery\\\\h_barricade_small\\\\h_barricade_small", "scenery\\\\c_storage\\\\c_storage",
+                       "h oxy tank", "h computer bank", "c_uplink", "tree_leafy_fallentrunk_short", "boulder_doublewide", "has no collision tag"):
             self.assertIn(needle, level, needle)
-        self.assertIn("#define FF_PROP_MODELS_MAX 12", read("src/firefight.h"))
+        self.assertNotIn("p->mesh", level)   # no primitive fallback: every live prop is a model
+        header = read("src/firefight.h")
+        for needle in ("#define FF_KINDS_MAX 16", "#define FF_PROPS_ALL 128", "#define FF_LIVE_TRIS 3000", "#define FF_HEAVY_MAX 2", "ff_props_place(", "ff_box_sweep(", "#define FF_PROP_RAY_R 0.1f"):
+            self.assertIn(needle, header, needle)
+        self.assertNotIn("FF_PROP_MODELS_MAX", header)
+        build = read("tools/assets/build_map.py")
+        self.assertIn('"campaign/objcoll.pak", "campaign/objfeat.pak"', build)   # the props' collision tags ride on disc 1's ffmaw too
 
     def test_record_host(self):
         self.assertIn("firefight_record_test: ok", FirefightHost.run_c(self, ["tests/firefight_record_test.c"]))
