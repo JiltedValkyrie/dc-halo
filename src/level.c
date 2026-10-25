@@ -6725,14 +6725,21 @@ static float ta_values[4];
 static void texanim_object(const model_t *m, const placement_t *pl, uint32_t abs_index) {
     ta_model = m;
     if (!m->ta) return;
-    float veh[4];
-    const float *vehicle_out = NULL;
+    float veh[4], tread[2];
+    const float *vehicle_out = NULL, *tread_in = NULL;
     texanim_model_hdr_t h = m->ta_hdr;
     if (pl && pl->vehicle && pl->vehicle <= VEHICLE_MAX && vehsound_function_outputs(vehicles.v[pl->vehicle - 1].serial, veh))
         vehicle_out = veh;   /* the vehicle sound state's functions (vehsound.c: OpenCE's chain over its derived hover / thrust / seat power) */
     else if (pl && pl->cinema_anim)   /* a recording / clip poses it: the seat is powered (recorded_animations.c:747), the vehicle inputs read 1 */
         for (int i = 0; i < 4; i++) if (h.in_kind[i] == TEXANIM_IN_VEHICLE) h.in_rest[i] = 1.0f;
-    texanim_object_values(&h, m->ta_fn, abs_index, texanim_ticks, vehicle_out, pl ? pl->mouth_aperture : 0.0f, ta_values);
+    if (pl && pl->vehicle && pl->vehicle <= VEHICLE_MAX && texanim_has_tread(&h)) {   /* 9c TREADS: units/vehicles.c:716-722 tread / wheel circumference */
+        const vehicle_t *v = &vehicles.v[pl->vehicle - 1];
+        const float circ = v->type < vehicle_defs.type_count ? vehicle_defs.types[v->type].wheel_circumference : 0.0f;
+        const float inv = circ > 0.0f ? shz_invf(circ) : 0.0f;
+        tread[0] = v->tread[0] * inv; tread[1] = v->tread[1] * inv;
+        tread_in = tread;
+    }
+    texanim_object_values_tread(&h, m->ta_fn, abs_index, texanim_ticks, vehicle_out, pl ? pl->mouth_aperture : 0.0f, tread_in, ta_values);
 }
 /* The transform of a part's shader this frame, NULL when it does not animate. */
 static const texanim_rec_t *texanim_part(const model_t *m, const uint8_t *part, texanim_xf_t *t) {
@@ -19888,7 +19895,6 @@ static void vehicle_guns_frame(float dt) {
         vehweapon_t *w = vehicle_gun_state(vi, m);
         vehweapon_frame_t f;
         vehicle_gun_frame(v, &f);
-        int posed = 0;
         for (int k = 0; k < ticks; k++) {
             unsigned held = 0;
             float desired[3], error = -1.0f;
@@ -19899,13 +19905,21 @@ static void vehicle_guns_frame(float dt) {
             } else if (ai >= 0) {
                 owner = ai;
                 if (vehicle_gun_has_aim[vi]) {
-                    float o[3], d[3];
+                    /* 9c AIM_barrel: the gunner's aim is its burst aim vector (actor_combat.c:1891-1900 weapon_aim -> projectiles.c:2061 projectile_aim: the Wraith mortar's
+                     * ballistic low arc, a straight line for the rest) from the muzzle to the burst target; the vehicle's aim follows it (units.c:5590), so the mortar lifts */
+                    float o[3], d[3], wv[3];
+                    f.ai = 0;
                     vehweapon_muzzle(w, m, &f, o, d);
-                    for (int c = 0; c < 3; c++) desired[c] = vehicle_gun_aim[vi][c] - o[c];
+                    vehweapon_projectile_aim(m->weapon, 0, o, vehicle_gun_aim[vi], vehicle_gravity_scale(), desired);
                     want = desired;
-                    float l2 = desired[0] * desired[0] + desired[1] * desired[1] + desired[2] * desired[2];
-                    float along = l2 > 1.0e-8f ? (d[0] * desired[0] + d[1] * desired[1] + d[2] * desired[2]) * shz_inv_sqrtf(l2) : 0.0f;
-                    if (vehicle_gun_pulls[vi] && along >= VEHICLE_GUN_ALIGNED) held = 1;   /* actor_combat.c:2013-2030: no burst before the gun is aligned */
+                    /* actor_combat.c:2013-2030: no burst before the WEAPON VECTOR (:402 actor_get_weapon_vector: the clipped aiming vector, the hull's forward when the
+                     * weapon cannot rotate) is aligned with the aim */
+                    if (m->flags & WPN_MOUNT_CANNOT_ROTATE) memcpy(wv, v->forward, 12); else vehweapon_clip(m, &f, w->aim, wv);
+                    const float along = shz_vec3_dot(shz_vec3_init(wv[0], wv[1], wv[2]), shz_vec3_init(desired[0], desired[1], desired[2]));
+                    if (vehicle_gun_pulls[vi] && along >= VEHICLE_GUN_ALIGNED) held = 1;
+                    f.ai = 1;   /* the shots go at the burst target by actor_aim_projectile (vehweapon.c ai_direction) */
+                    memcpy(f.ai_target, vehicle_gun_aim[vi], 12);
+                    f.gravity_scale = vehicle_gravity_scale();
                 }
                 if (vehicle_gun_pulls[vi]) vehicle_gun_pulls[vi]--;
                 error = vehicle_gun_error[vi];
@@ -19935,7 +19949,7 @@ static void vehicle_guns_frame(float dt) {
                 } else vehicle_pilot_burst[vi] = 0;   /* target lost or not aligned: the burst ends (the gap, once started, still runs out) */
             }
             vehweapon_aim(w, m, &f, want);
-            if (held && !posed) { vehicle_gun_posed(vi, &f); posed = 1; }   /* 9c AIM: the shots leave the turned barrel */
+            if (held) vehicle_gun_posed(vi, &f);   /* 9c AIM: the shots leave the turned barrel; AIM_barrel: posed every tick a trigger is held, so they go along it */
             vehweapon_shot_t shots[VEHWEAPON_MAX_SHOTS];
             int n = vehweapon_tick(w, m, &f, held, error, shots, VEHWEAPON_MAX_SHOTS);
             vehicle_gun_shots(shots, n, owner, GP_TARGET_NONE);

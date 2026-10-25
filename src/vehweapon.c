@@ -145,20 +145,87 @@ static void marker_world(const wpn_mount_t *m, const vehweapon_frame_t *f, int t
     fwd[0] = d.x; fwd[1] = d.y; fwd[2] = d.z;
 }
 
-static void direction(const vehweapon_t *w, const wpn_mount_t *m, const vehweapon_frame_t *f, const float marker_fwd[3], float out[3]) {
-    if (screen(m)) vehweapon_clip(m, f, w->aim, out);   /* the posed barrel points along the clipped aim */
-    else memcpy(out, marker_fwd, 12);                    /* no aiming screen: the gun does not move (the Banshee) */
-    float l2 = out[0] * out[0] + out[1] * out[1] + out[2] * out[2];
+int vehweapon_projectile_aim(unsigned kind, int trigger, const float origin[3], const float target[3], float gravity_scale, float out[3]) {
+    const shz_vec3_t delta = shz_vec3_sub(shz_vec3_init(target[0], target[1], target[2]), shz_vec3_init(origin[0], origin[1], origin[2]));
+    const wpn_trigger_def_t *t = weapon_trigger_any(kind, trigger);
+    const wpn_projectile_def_t *pd = t && t->projectile_def != WPN_NO_PROJECTILE ? weapon_projectile(t->projectile_def) : NULL;
+    const float acceleration = pd ? pd->grav_per_tick2 * (gravity_scale > 0.0f ? gravity_scale : 1.0f) : 0.0f;   /* global_gravity x air gravity scale (:1863) */
+    const float c = shz_vec3_magnitude_sqr(delta);
+    int result = 1;
+    shz_vec3_t aim = delta;
+    if (pd && (pd->flags & 2u) && acceleration > 0.0f && c > 1.0e-12f) {   /* :2083-2084 the ballistic aim flag and an air gravity scale above 0 */
+        const float a = acceleration * acceleration * 0.25f, b = -shz_sqrtf(4.0f * a * c);
+        const float t_max = shz_sqrtf(-b / (2.0f * a));
+        const float height = acceleration * delta.z;
+        const float v_min = height - b < 0.0f ? 0.0f : shz_sqrtf(height - b);
+        const float v = pd->v0;                          /* no ballistic fraction, no forced velocity: v_desired = v_max (:796-799) */
+        float ticks = t_max;
+        int solution = 0;
+        if (v >= v_min) {
+            const float bd = height - v * v, disc = bd * bd - 4.0f * a * c;
+            if (bd < 0.0f && disc >= 0.0f) {
+                const float t2 = (-shz_sqrtf(disc) - bd) / (2.0f * a);   /* lob FALSE: the low arc (:838-840) */
+                if (t2 > 0.0f) { ticks = shz_sqrtf(t2); solution = 1; }
+            }
+        }
+        if (!solution) { result = 0; ticks = t_max; }    /* :847-852 */
+        const float inv_t = shz_invf(ticks);
+        aim = shz_vec3_init(delta.x * inv_t, delta.y * inv_t, delta.z * inv_t + ticks * acceleration * 0.5f);   /* :854-857 */
+    }
+    const float l2 = shz_vec3_magnitude_sqr(aim);
+    if (!(l2 > 1.0e-12f)) { out[0] = 0.0f; out[1] = 0.0f; out[2] = 1.0f; return 0; }   /* :864-866 global_up3d */
+    aim = shz_vec3_scale(aim, shz_inv_sqrtf(l2));
+    out[0] = aim.x; out[1] = aim.y; out[2] = aim.z;
+    return result;
+}
+
+/* ai/actor_combat.c:1145-1181: a burst vector more than 30 degrees off the weapon vector is the weapon vector turned 30 degrees toward it (rotate_vector_about_axis about
+ * weapon x vector, sine 0.5, cosine 0.866: the axis is normal to the weapon vector, so the turn is wv cos + (axis x wv) sin) */
+#define VEHWEAPON_AI_CONE_COS 0.8660254f   /* GRENADE_AIMING_ANGLE_COSINE (actor_combat.c:233) */
+#define VEHWEAPON_AI_CONE_SIN 0.5f
+static void ai_direction(const vehweapon_t *w, const wpn_mount_t *m, const vehweapon_frame_t *f, int trigger, const float origin[3], float out[3]) {
+    float v[3], wvf[3];
+    vehweapon_projectile_aim(w->kind, trigger, origin, f->ai_target, f->gravity_scale, v);
+    if (m->flags & WPN_MOUNT_CANNOT_ROTATE) { wvf[0] = f->r[0]; wvf[1] = f->r[3]; wvf[2] = f->r[6]; }   /* :418-428 the vehicle's forward */
+    else vehweapon_clip(m, f, w->aim, wvf);                                                             /* :432-434 the clipped aiming vector */
+    shz_vec3_t wv = shz_vec3_init(wvf[0], wvf[1], wvf[2]), vec = shz_vec3_init(v[0], v[1], v[2]);
+    const float wl2 = shz_vec3_magnitude_sqr(wv);
+    if (wl2 > 1.0e-12f) {
+        wv = shz_vec3_scale(wv, shz_inv_sqrtf(wl2));
+        if (shz_vec3_dot(wv, vec) < VEHWEAPON_AI_CONE_COS) {
+            shz_vec3_t axis = shz_vec3_cross(wv, vec);
+            float al2 = shz_vec3_magnitude_sqr(axis);
+            if (!(al2 > 1.0e-12f)) {                                                               /* :1157-1163 perpendicular3d */
+                axis = shz_vec3_cross(wv, shz_fabsf(wv.z) < 0.9f ? shz_vec3_init(0.0f, 0.0f, 1.0f) : shz_vec3_init(1.0f, 0.0f, 0.0f));
+                al2 = shz_vec3_magnitude_sqr(axis);
+            }
+            vec = wv;
+            if (al2 > 1.0e-12f) {
+                axis = shz_vec3_scale(axis, shz_inv_sqrtf(al2));
+                vec = shz_vec3_add(shz_vec3_scale(wv, VEHWEAPON_AI_CONE_COS), shz_vec3_scale(shz_vec3_cross(axis, wv), VEHWEAPON_AI_CONE_SIN));
+            }
+        }
+    }
+    out[0] = vec.x; out[1] = vec.y; out[2] = vec.z;
+}
+
+static void direction(const vehweapon_t *w, const wpn_mount_t *m, const vehweapon_frame_t *f, int trigger, const float origin[3], const float marker_fwd[3], float out[3]) {
+    if (f->ai) ai_direction(w, m, f, trigger, origin, out);                  /* actor_aim_projectile (weapons.c:2477) */
+    else if (f->posed_ok[trigger & 1]) memcpy(out, marker_fwd, 12);         /* weapons.c:2440-2445: the posed barrel's forward */
+    else if (screen(m)) vehweapon_clip(m, f, w->aim, out);                  /* no posed barrel: the clipped aim stands for it */
+    else memcpy(out, marker_fwd, 12);                                        /* no aiming screen: the gun does not move (the Banshee) */
+    const shz_vec3_t d = shz_vec3_init(out[0], out[1], out[2]);
+    const float l2 = shz_vec3_magnitude_sqr(d);
     if (l2 < 1.0e-12f) { out[0] = f->r[0]; out[1] = f->r[3]; out[2] = f->r[6]; return; }
-    float inv = shz_inv_sqrtf(l2);
-    out[0] *= inv; out[1] *= inv; out[2] *= inv;
+    const shz_vec3_t n = shz_vec3_scale(d, shz_inv_sqrtf(l2));
+    out[0] = n.x; out[1] = n.y; out[2] = n.z;
 }
 
 void vehweapon_muzzle(const vehweapon_t *w, const wpn_mount_t *m, const vehweapon_frame_t *f, float origin[3], float dir[3]) {
     float fwd[3] = { f->r[0], f->r[3], f->r[6] };
     memcpy(origin, f->origin, 12);
     if (m && m->marker_count[0]) marker_world(m, f, 0, 0, origin, fwd);
-    direction(w, m, f, fwd, dir);
+    direction(w, m, f, 0, origin, fwd, dir);
 }
 
 /* random_vector_in_cone3d around a unit vector: an angle between inner and error, a random roll */
@@ -233,7 +300,7 @@ int vehweapon_tick(vehweapon_t *w, const wpn_mount_t *m, const vehweapon_frame_t
             float origin[3], fwd[3] = { f->r[0], f->r[3], f->r[6] }, dir[3];
             memcpy(origin, f->origin, 12);
             if (m->marker_count[ti]) marker_world(m, f, (int)ti, k, origin, fwd);
-            direction(w, m, f, fwd, dir);
+            direction(w, m, f, (int)ti, origin, fwd, dir);
             for (int p = 0; p < per && made < max; p++) {
                 vehweapon_shot_t *s = &out[made++];
                 memcpy(s->origin, origin, 12);

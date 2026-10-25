@@ -742,6 +742,15 @@ static void physics_step(const vehicle_defs_t *defs, vehicle_t *v, const dcvh_ty
         v->wheel = shz_fmodf(v->wheel + v->speed, t->wheel_circumference);
         if (v->wheel < 0.0f) v->wheel += t->wheel_circumference;
     }
+    /* 9c TREADS, update_human_tank_physics (units/vehicles.c:1887-1898): each tread runs by its speed (left = speed - turn, right = turn + speed), kept in [0, circumference).
+     * OpenCE divides by the tag's circumference unguarded; a tank without one keeps its treads at 0 here. Visual only (the shader scroll), no force. */
+    if (t->vehicle_type == DCVH_VEHICLE_HUMAN_TANK && t->wheel_circumference > 0.0f) {
+        const float run[2] = { v->speed - v->turn, v->turn + v->speed };
+        for (int k = 0; k < 2; k++) {
+            v->tread[k] = shz_fmodf(v->tread[k] + run[k], t->wheel_circumference);
+            if (v->tread[k] < 0.0f) v->tread[k] += t->wheel_circumference;
+        }
+    }
     float prev_vel[3];
     memcpy(prev_vel, v->vel, 12);   /* vehicle_update's previous_velocity, for create_crashing_effects */
     const int scout = t->vehicle_type == DCVH_VEHICLE_ALIEN_SCOUT;

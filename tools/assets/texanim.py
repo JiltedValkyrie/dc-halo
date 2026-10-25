@@ -34,6 +34,8 @@ MODEL_HEADER = struct.Struct("<BBH4B4f8x")              # src/texanim.h texanim_
 assert MODEL_HEADER.size == 32
 UV, GAIN = 1, 2                                         # record flags (TEXANIM_UV, TEXANIM_GAIN)
 IN_REST, IN_VEHICLE, IN_MOUTH = 0, 1, 2                 # TEXANIM_IN_*
+IN_TREAD_LEFT, IN_TREAD_RIGHT = 3, 4                    # 9c TREADS: a vehicle's `left / right tread position` (units/vehicles.c:716-722), read from the runtime's tank state
+TREAD_MODES = {"left tread position": IN_TREAD_LEFT, "right tread position": IN_TREAD_RIGHT}
 WAVES = of.WAVES
 SOURCES = ["none", "a out", "b out", "c out", "d out"]  # Invader FunctionOut = OpenCE shader animation source
 AXES = (("u", "u animation"), ("v", "v animation"), ("r", "rotation animation"))
@@ -190,7 +192,7 @@ def rest_incoming(obj):
                 if mode == "mouth aperture":
                     kinds[i] = IN_MOUTH
         if f"vehicle {k} in" in n and str(n[f"vehicle {k} in"] or "none") != "none":
-            kinds[i], values[i] = IN_VEHICLE, 0.0
+            kinds[i], values[i] = TREAD_MODES.get(str(n[f"vehicle {k} in"]), IN_VEHICLE), 0.0   # 9c TREADS: the tread inputs have their own kind
     return kinds, values
 
 
