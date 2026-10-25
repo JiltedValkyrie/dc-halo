@@ -51,18 +51,21 @@ int main(void) {
     CHECK(model_tier_rider(MODEL_TIER_FIDELITY, 0, 0) == MODEL_TIER_FIDELITY);
     for (unsigned t = MODEL_TIER_PERFORMANCE; t <= MODEL_TIER_XTREME; t++) CHECK(model_tier_rider(t, 1, 0) == MODEL_TIER_PERFORMANCE);   /* a FIREFIGHT Chief bot (seated_or_dead argument true): low at every OBJECT DETAIL */
     for (unsigned t = MODEL_TIER_PERFORMANCE; t <= MODEL_TIER_XTREME; t++) CHECK(model_tier_rider(t, 0, 0) == t);              /* the player's own body keeps its tier */
-    {   /* the Chief bots never take the far mesh: a Chief-like table (far below 60 px, radius 0.5 wu) at 0.5 .. 40 wu; the plain rule goes far at distance, the bot rule never */
+    {   /* the Chief bots and the enemies: the far mesh only at MODEL_TIER_FAR_MIN_WU and past it, never up close (her rule 2026-10-25), 0.5 .. 40 wu; the plain far switch of a Chief-like table
+         * (far below 60 px, radius 0.5 wu) goes far from about 5 wu, so the minimum is what holds it back between */
         uint8_t blob[200] = { 0 };
         model_tier_t t = { blob, 3, 60.0f, 0.5f, { 0.0f, 0.0f, 0.0f } };
-        int far_somewhere = 0;
-        for (float depth = 0.5f; depth <= 40.0f; depth += 0.5f) {
-            const int plain = model_tier_far(&t, 320.0f, 1.0f, depth, 0);
-            far_somewhere |= plain;
-            CHECK(model_tier_bot_far(1, plain) == 0);
-            CHECK(model_tier_bot_far(0, plain) == plain);
-            CHECK(model_tier_rider(MODEL_TIER_XTREME, 1, 0) == MODEL_TIER_PERFORMANCE);
+        int plain_far_inside = 0, allowed_far = 0;
+        for (float d = 0.5f; d <= 40.0f; d += 0.5f) {
+            const int plain = model_tier_far(&t, 320.0f, 1.0f, d, 0);
+            const int allowed = plain && model_tier_far_allowed(d * d);   /* what level.c asks of a bot: the OpenCE switch AND the minimum distance */
+            if (d < MODEL_TIER_FAR_MIN_WU) { CHECK(!allowed); plain_far_inside |= plain; }
+            else if (plain) { CHECK(allowed); allowed_far = 1; }
+            CHECK(model_tier_rider(MODEL_TIER_XTREME, 1, 0) == MODEL_TIER_PERFORMANCE);   /* near: always low */
         }
-        CHECK(far_somewhere);   /* the table does go far at distance: the test has teeth */
+        CHECK(plain_far_inside);   /* the test has teeth: the plain switch does go far inside the minimum */
+        CHECK(allowed_far);        /* and far is still used at distance */
+        CHECK(!model_tier_far_allowed(12.1f * 12.1f) && model_tier_far_allowed(12.2f * 12.2f) && model_tier_far_allowed(40.0f * 40.0f) && !model_tier_far_allowed(0.0f));
     }
 
     /* Chief table (Halo LODs, three per row): far_pixels 50, radius 0.45, one permutation: balanced 2, fidelity 3, xtreme 4 */
