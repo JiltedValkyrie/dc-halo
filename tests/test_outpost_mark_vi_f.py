@@ -68,6 +68,58 @@ class Feminize(unittest.TestCase):
         self.assertEqual(ob.BODIES[mf.ROW][0], "SPARTAN F MARK VI")
 
 
+class Colour(unittest.TestCase):
+    """Her request 2026-10-25: darker, a little more foresty green; the key light's bump relief baked in; the player's swatch as copy rows of the same map set."""
+
+    def test_swatches_are_the_headers(self):
+        import re
+        h = (ROOT / "src/outpost_bodies.h").read_text(encoding="utf-8")
+        m = re.search(r"ob_player_swatch\[OB_PLAYER_SWATCHES\] = \{ ([0-9, ]+) \}", h)
+        self.assertEqual(tuple(int(x) for x in m.group(1).split(",")), mf.PLAYER_SWATCH)
+        import convert_bitmaps as cbm
+        for idx in mf.PLAYER_SWATCH:   # never the companions' blue, red or white
+            self.assertNotIn(cbm.RECRUIT_ARGB[idx], (0xff4f8cff, 0xffe05050, 0xfff0f0f0))
+        self.assertEqual(cbm.RECRUIT_ROW0, 30)
+
+    def test_the_default_is_darker_and_greener_than_the_olive(self):
+        import h2_chief as hc
+        lum = lambda c: float(0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2])
+        self.assertLess(lum(mf.FOREST), lum(hc.OLIVE))
+        self.assertGreater(mf.FOREST[1] - mf.FOREST[0], hc.OLIVE[1] - hc.OLIVE[0])   # green over red by more than the olive
+
+    def test_swatch_colours_stay_armour(self):
+        for argb in (0xff2a2a2a, 0xffd8c040, 0xff7a4aa8):
+            p, s = mf.swatch_colours(argb)
+            self.assertTrue((p > 0.1).all() and (p < 0.7).all())   # lifted off black, scaled under the x1.5 gain
+            self.assertTrue((s < p).all())                         # the secondary is darker
+        light, dark = mf.swatch_colours(0xffe0e0e0)[0], mf.swatch_colours(0xff303030)[0]
+        self.assertTrue((light > dark).all())
+
+    def test_the_relief_map(self):
+        self.assertTrue(mf.RELIEF.exists())
+        g = mf.relief_gain(512)
+        self.assertEqual(g.shape, (512, 512))
+        self.assertGreater(float(g.min()), 0.4)
+        self.assertLess(float(g.max()), 1.6)
+        self.assertLess(float(g.mean()), 1.0)      # a relief mostly darkens (her split gains: 1.25 dark, 0.5 light)
+        self.assertGreater(float(g.mean()), 0.85)
+        self.assertEqual(mf.relief_gain(256).shape, (256, 256))
+
+    def test_shader_flag(self):
+        import convert_models as cm
+        blob = bytearray(256)
+        struct.pack_into("<9I", blob, 36, 96, 96, 96, 96, 128, 160, 160, 160, 160)   # shaders at 128
+        out = mf.mark_shader_flags(bytes(blob))
+        self.assertEqual(struct.unpack_from("<I", out, 128 + 12)[0], cm.SHADER_CC_MAP)
+        self.assertEqual(struct.unpack_from("<I", out, 128 + 16 + 12)[0], 0)   # the visor's shader is untouched
+
+    def test_the_male_row_gets_the_same_look_and_copies(self):
+        text = (ROOT / "tools/assets/h2_chief.py").read_text(encoding="utf-8")
+        self.assertIn("mk6.armour_diffuse(mp, None, None, visor_uvs)", text)
+        self.assertIn("mk6.mark_shader_flags(model.blob(geoms,", text)
+        self.assertIn("copies=mk6.swatch_copies(mp, ID_DIFFUSE, visor_uvs, ALT_SIDE)", text)
+
+
 class Row(unittest.TestCase):
     def test_visor_is_its_own_part_with_baked_alternatives(self):
         try:
@@ -85,6 +137,8 @@ class Row(unittest.TestCase):
         self.assertEqual(len(visor), 1)
         self.assertEqual(visor[0][0], 1)                     # the visor shader, not the armour's
         self.assertEqual(stats["triangles"], 819)
+        self.assertEqual(sorted(r for _, r in stats["copies"]), sorted(30 + i for i in mf.PLAYER_SWATCH))   # the 8 swatches as copy rows
+        self.assertEqual(struct.unpack_from("<I", blob, struct.unpack_from("<9I", blob, 36)[4] + 12)[0], 16)   # the armour shader carries copies (SHADER_CC_MAP)
         self.assertLessEqual(stats["triangles"], 900)
 
 

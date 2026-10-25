@@ -22,7 +22,7 @@ int main(void) {
         CHECK(m5.body == (female ? OB_SPARTAN_F : OB_SPARTAN_M) && m5.spartan && !m5.alt_body && oa_takes_colour(&m5), "mark v %d", female);
         const oa_body_t m6 = oa_body(OA_MARK_VI, female, "MAY");
         CHECK(m6.alt_body == !female && m6.body == (female ? OB_SPARTAN_F_MARK_VI : OB_SPARTAN_M), "mark vi %d", female);
-        CHECK(!oa_takes_colour(&m6), "the Mark VI keeps its own colour, no swatch");
+        CHECK(oa_takes_colour(&m6), "the Mark VI takes the player's swatch like the Mark V");
     }
     CHECK(oa_body(0, 0, "MAY").body == oa_body(0, 0, "MAY").body, "stable");
     int seen[OB_BODIES] = { 0 };
@@ -40,6 +40,14 @@ int main(void) {
             CHECK(row == OB_RECRUIT_ROW0 + idx && row < OB_COMPANION_ROW0, "swatch row %u", k);
         }
         CHECK(ob_player_row(OB_PLAYER_SWATCHES) == OB_NO_CC_ROW, "no swatch past 8");
+        for (unsigned k = 0; k < OB_PLAYER_SWATCHES; k++) CHECK(ob_player_swatch_nearest(ob_recruit_palette[ob_player_swatch[k]]) == k, "nearest of swatch %u is itself", k);
+        CHECK(ob_player_swatch_nearest(0xff101010u) == 0 && ob_player_swatch_nearest(0xffffd040u) == 1, "nearest: black is charcoal, yellow is gold");
+        static const char *tags[] = { "MAY", "ZED", "A1B", "REEF", "KILN", "QUILL", "XYZ" };
+        for (unsigned i = 0; i < sizeof(tags) / sizeof(tags[0]); i++) {
+            const uint8_t row = ob_tag_row(tags[i]);
+            const uint32_t c = ob_recruit_palette[row - OB_RECRUIT_ROW0];
+            CHECK(row >= OB_RECRUIT_ROW0 && row < OB_COMPANION_ROW0 && c != OB_BLUE && c != OB_RED && c != OB_WHITE && ob_tag_row(tags[i]) == row, "tag row %s", tags[i]);
+        }
     }
     {   /* the campaign setting: ignored in OUTPOST, read outside it */
         const oa_body_t m6 = oa_body(OA_MARK_VI, 0, "MAY"), m5 = oa_body(OA_MARK_V, 0, "MAY");

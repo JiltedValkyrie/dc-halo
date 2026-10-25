@@ -148,6 +148,23 @@ _Static_assert(OB_RECRUIT_ROW0 + OB_RECRUIT_COLOURS <= OB_COMPANION_ROW0, "the r
 #define OB_PLAYER_SWATCHES 8u
 static const uint8_t ob_player_swatch[OB_PLAYER_SWATCHES] = { 0, 2, 3, 5, 6, 7, 8, 13 };   /* charcoal, gold, green, purple, cyan, navy, orange, maroon */
 static inline uint8_t ob_player_row(unsigned swatch) { return swatch < OB_PLAYER_SWATCHES ? (uint8_t)(OB_RECRUIT_ROW0 + ob_player_swatch[swatch]) : (uint8_t)OB_NO_CC_ROW; }
+/* The swatch (0..7) nearest an ARGB colour (squared distance in RGB): the YOU page's colour choice, whatever form it is kept in, picks the baked copy that is worn. */
+static inline unsigned ob_player_swatch_nearest(uint32_t argb) {
+    unsigned best = 0;
+    long best_d = -1;
+    for (unsigned k = 0; k < OB_PLAYER_SWATCHES; k++) {
+        const uint32_t c = ob_recruit_palette[ob_player_swatch[k]];
+        const long dr = (long)((argb >> 16) & 255u) - (long)((c >> 16) & 255u), dg = (long)((argb >> 8) & 255u) - (long)((c >> 8) & 255u), db = (long)(argb & 255u) - (long)(c & 255u);
+        const long d = dr * dr + dg * dg + db * db;
+        if (best_d < 0 || d < best_d) { best_d = d; best = k; }
+    }
+    return best;
+}
+/* A colour GENERATED from a TAG or callsign (a bot, another player): the stable seed's recruit palette entry, as a Spartan recruit gets it (never blue, red or white). -> its copy row. */
+static inline uint8_t ob_tag_row(const char *tag) {
+    const ob_look_t l = ob_look(OB_CLASS_SPARTAN_M, ob_seed(tag, 0));
+    return (uint8_t)(OB_RECRUIT_ROW0 + l.colour);
+}
 
 /* A squad slot as drawn: its body, its colour copy row (OB_NO_CC_ROW: a marine recruit, the uniform untinted) and its ARGB (the vertex mask's colour, the tag). */
 typedef struct { uint8_t body, row; uint32_t argb; } ob_slot_t;

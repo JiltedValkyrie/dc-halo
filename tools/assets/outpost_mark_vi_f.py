@@ -11,6 +11,7 @@ visor part with its own reflection and the baked 4x / 16x tessellation (h2_chief
 """
 from __future__ import annotations
 
+import struct
 import sys
 from pathlib import Path
 
@@ -20,6 +21,12 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 ROW = 7                      # gallery row = its place in outpost_bodies.BODIES (src/outpost_bodies.h ob_bodies[OB_SPARTAN_F_MARK_VI].row): catalog OB_ROW_CATALOG | ROW
+PLAYER_SWATCH = (0, 2, 3, 5, 6, 7, 8, 13)   # src/outpost_bodies.h ob_player_swatch: indices into the recruit palette (pinned by tests/test_outpost_mark_vi_f.py)
+RELIEF = HERE / "h2_chief_relief_512.png"   # her key light's bump relief baked over the armour map (see armour_diffuse)
+# The armour's change colour (the H2 shader's primary and secondary: tools/assets/h2_chief.tinted_diffuse, the mask masterchief_cc: red primary, green secondary, black untinted).
+# Her request (2026-10-25): darker and a little more foresty than the olive h2_chief.OLIVE, and the player's colour in place of it.
+FOREST = np.array([0.26, 0.36, 0.17], np.float32)
+FOREST_SECOND = np.array([0.42, 0.36, 0.13], np.float32)
 TUNE = dict(limb=1.5, torso=1.35, chest=1.6, hip_w=0.12, butt=0.022)   # her pick v2; hips and rear added at her request (v3: hip_w widens the hips, butt pushes the rear back, wu)
 
 
@@ -88,6 +95,72 @@ def feminize(P, bones, weights, W1, parents, names, v4, tune=None):
     return Q
 
 
+def swatch_colours(argb):
+    """A swatch (ARGB, the recruit palette) -> the (primary, secondary) the H2 colour mask takes. The mask's multiply is followed by a x1.5 gain (h2_chief.tinted_diffuse), so the
+    swatch is lifted off black (a charcoal stays armour, not a hole) and scaled toward the olive's brightness; the secondary is the same colour two steps darker."""
+    c = np.array([(argb >> 16) & 255, (argb >> 8) & 255, argb & 255], np.float32) / 255.0
+    primary = 0.12 + 0.46 * c
+    return primary.astype(np.float32), (primary * 0.55).astype(np.float32)
+
+
+def relief_gain(side=512):
+    """The bump relief as a gain map (float, side x side): I = 1 + 1.25 * min(D, 0) + 0.5 * max(D, 0), D = dot(n_bump, L) - dot(n_geom, L), L = (0.55, -0.45, 0.70), s = 1.0
+    (memory bump-bake-keylight, her approved armour split gains), baked from 9c's Cycles EMIT bakes of the H2 Chief bind (bake_bump / bake_flat, 2048 px) by
+    J:/halo_scratch/dc-halo-03/mk6_relief.py into h2_chief_relief_512.png (L, I / 2). The Dreamcast has no runtime bump for a model that is not the viewer's."""
+    from PIL import Image
+    img = Image.open(RELIEF).convert("L")
+    if img.size != (side, side):
+        img = img.resize((side, side), Image.BILINEAR)
+    return np.asarray(img, np.float32) / 255.0 * 2.0
+
+
+def armour_diffuse(mp, primary=None, secondary=None, visor_uv_tris=None):
+    """His 512 px diffuse (h2_chief.tinted_diffuse's recipe) with the colour mask taking (primary, secondary), the bump relief baked in (gamma space multiply), and the visor's
+    amber island painted last (the relief leaves it alone: its lines are the reflection's). -> (RGB PIL image, the diffuse alpha uint8)."""
+    import h2_chief as hc
+    from PIL import Image, ImageDraw
+    primary = FOREST if primary is None else primary
+    secondary = FOREST_SECOND if secondary is None else secondary
+    d = np.asarray(mp.bitmap(hc.DIFFUSE).convert("RGBA")).astype(np.float32) / 255.0
+    cc = mp.bitmap(hc.CC_MASK).convert("RGB").resize((d.shape[1], d.shape[0]), Image.BILINEAR)
+    cc = np.asarray(cc).astype(np.float32) / 255.0
+    r, g = cc[..., 0:1], cc[..., 1:2]
+    tint = r * primary + g * secondary + (1.0 - np.clip(r + g, 0.0, 1.0))
+    rgb = np.clip(d[..., :3] * tint * 1.5 * relief_gain(d.shape[0])[..., None], 0.0, 1.0)
+    img = Image.fromarray(np.rint(rgb * 255).astype(np.uint8), "RGB")
+    if visor_uv_tris is not None:
+        draw = ImageDraw.Draw(img)
+        w, h = img.size
+        col = tuple(int(round(c * 255)) for c in hc.VISOR_AMBER)
+        for tri in visor_uv_tris:
+            draw.polygon([(float(u) * w, float(v) * h) for u, v in tri], fill=col)
+    return img, np.rint(d[..., 3] * 255).astype(np.uint8)
+
+
+def swatch_copies(mp, base_id, visor_uv_tris, side):
+    """The player's armour colours as copy rows of the base map: {(base id, copy row): the VQ entry}, one per swatch of the 8, row = RECRUIT_ROW0 + palette index
+    (the same rows 9c's palette copies use: level.c cc_copy_texture draws the row the player's ff_player_cc_row names, and only a worn row costs VRAM)."""
+    import convert_bitmaps as cbm
+    import h2_chief as hc
+    from PIL import Image
+    out = {}
+    for idx in PLAYER_SWATCH:
+        primary, secondary = swatch_colours(cbm.RECRUIT_ARGB[idx])
+        img, _alpha = armour_diffuse(mp, primary, secondary, visor_uv_tris)
+        small = img.resize((side, side), Image.LANCZOS)
+        out[(base_id, cbm.RECRUIT_ROW0 + idx)] = (base_id,) + hc.encode_vq_small(cbm, small) + (None,)
+    return out
+
+
+def mark_shader_flags(blob, shader=0):
+    """Mark the armour shader as one with tinted copies of its base map (convert_models SHADER_CC_MAP, change colour index 0): the runtime then draws the copy row a placement names."""
+    import convert_models as cm
+    out = bytearray(blob)
+    sh_off = struct.unpack_from("<9I", out, 36)[4]
+    struct.pack_into("<I", out, sh_off + shader * 16 + 12, cm.SHADER_CC_MAP)
+    return bytes(out)
+
+
 def build_item(src=None, body=ROW, mp=None, poses=None, cuts=None):
     """-> one build_gallery item for the body row (outpost_bodies.build_body's shape): (entry, map, model tag, DCMD blob, stats, maps, upgrades)."""
     import convert_models as cm
@@ -110,7 +183,8 @@ def build_item(src=None, body=ROW, mp=None, poses=None, cuts=None):
     us = max(1.0, float(np.ceil(np.abs(uv[:, 0]).max())))
     vs = max(1.0, float(np.ceil(np.abs(uv[:, 1]).max())))
     top = chief["levels"][-1]
-    diffuse, alpha = hc.tinted_diffuse(mp, top["uvs"][top["triangles"][top["materials"] == 2]])
+    visor_uvs = top["uvs"][top["triangles"][top["materials"] == 2]]
+    diffuse, alpha = armour_diffuse(mp, None, None, visor_uvs)   # forest green, her bump relief baked in; the swatch copies below
     red = hc.armour_mask(alpha, diffuse)
     small = diffuse.resize((hc.ALT_SIDE, hc.ALT_SIDE), Image.LANCZOS)
     maps = {hc.ID_DIFFUSE: (hc.ID_DIFFUSE,) + hc.encode_vq_small(cbm, small) + (None,),
@@ -149,9 +223,9 @@ def build_item(src=None, body=ROW, mp=None, poses=None, cuts=None):
     geometry_parts = len(model.parts)
     if visor and er.ENV_SPECS[er.VISOR].tess:   # the visor's baked 4x / 16x, as the male's near tiers
         model.tessellate(*visor, full)
-    blob = model.blob(geometry_parts, markers=markers)
+    blob = mark_shader_flags(model.blob(geometry_parts, markers=markers))
     stats = dict(triangles=len(level["triangles"]), vertices=len(level["positions"]), row_flags=4 | ob.ROW_BODY, anims=[], name="SPARTAN F MARK VI",
-                 id_base=ob.ID_BASE + body * ob.ID_STRIDE, body=body, info=dict(tune=TUNE))
+                 id_base=ob.ID_BASE + body * ob.ID_STRIDE, body=body, info=dict(tune=TUNE), copies=swatch_copies(mp, hc.ID_DIFFUSE, visor_uvs, hc.ALT_SIDE))
     entry = dict(index=ob.CATALOG_BODY | body, tab="HEROES", sub=0, label="SPARTAN F MARK VI", tag="outpost\\bodies\\spartan_f_mark_vi", alt=None, maps=0, h2=True,
                  hidden=True)
     return (entry, "a10", ob.MODEL_SRC + body, bytes(blob), stats, maps, {})
