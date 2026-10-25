@@ -257,6 +257,11 @@ OpenCE has no Firefight, no downed state and no bots. What the code does (`src/f
   drawn, the circle marks the spot); the player revives it by crouching in the circle. The circle is `ffv_build`: an orange-white pulsing ring (the filled arc is the progress) and a pulsing fill, flat additive triangles in the
   barrier's list, no texture, no VRAM. Sound: OpenCE's shield recharge clip (`sound\sfx\ui\shield_charge`, hud_unit.c:435-468 -> hud_sounds.c:55) while someone revives, once louder when it is done. (The health pack makes no sound in the
   port, so there is none to reuse.)
-- **Not done / open**: the Chief is not tinted blue, red or white yet (the bots are olive like the player: the colours need the Chief's armour map baked per colour, CC copies, models.pak and bitmaps.pak of b30, d40 and ffmaw only); no
-  weapon in the bots' hands, no crouch or death pose; the PLAYERS menu row, RETRY / MAIN MENU on the game-over screen and the vehicles are the next pieces. First boot checks: a bot appears 2 wu from the player and follows; it shoots; die
-  with it alive and see DOWN 30, the circle, REEF walking in and crouching, the revive; a downed REEF and the CROUCH BY REEF prompt; the 30 s end; PLAYERS 1 (FIREFIGHT_BOTS 0) as before.
+- **Colours** (2026-10-25): REEF is Blue, KILN Red, QUILL White. The Chief's armour base map is baked once more per colour from the UNTINTED map with the same gain and saturation as the player's own olive bake
+  (`convert_bitmaps.py apply_tint`; `CHIEF_BOT_COLOURS`), as copies at data indices 0xC0 + 45 .. 47 of the armour bitmap (`characters\cyborgitmaps\cyborg`, 23.9 KB each, the first person hands
+  excluded), only on the maps FIREFIGHT hosts (`CHIEF_BOT_MAPS`: b30, d40 and ffmaw, which is a copy of d40's files, and d20). The cyborg is a step 2 change colour model (`convert_models.py CC_BITMAP_MODELS`), so its
+  armour shader carries the copy flag; the player's own Chief is an actor-less placement and never picks a copy. `cc_colour_prepare` gives a bot placement (`placement_t.bot`) the copy row of its slot
+  (`FF_BOT_CC_ROW0`). The copies obey the existing VRAM guard (a refused copy keeps the olive base map). **Needs a rebuild of bitmaps.pak and models.pak of b30 and d40** (`convert_bitmaps.py`, `convert_models.py`, then the stage);
+  until then the bots are olive.
+- **Not done / open**: no weapon in the bots' hands, no crouch or death pose; the vehicles. First boot checks: a Blue Chief appears 2 wu from the player and follows; it shoots; die with it alive and see DOWN 30, the circle, REEF
+  walking in and crouching, the revive; a downed REEF and the CROUCH BY REEF prompt; the 30 s end; PLAYERS 1 (FIREFIGHT_BOTS 0) as before; with 3 or 4 players KILN is red and QUILL white.

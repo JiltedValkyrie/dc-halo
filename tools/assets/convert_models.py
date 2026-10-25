@@ -344,7 +344,8 @@ SHADER_CC_MAP = 16
 # Warthog's gauges) is a masked meter driven by a weapon value that OpenCE draws EMPTY at rest. The viewer shows it charging: the gauge's bitmap as an additive part
 # (kind 2) flagged SHADER_METER, whose brightness the runtime breathes between 0.25 and 1.0 (level.c meter_tint).
 SHADER_METER = 32
-CC_BITMAP_MODELS = ("characters\\elite\\elite", "characters\\grunt\\grunt", "characters\\elite\\elite_special\\elite_special")
+CC_BITMAP_MODELS = ("characters\\elite\\elite", "characters\\grunt\\grunt", "characters\\elite\\elite_special\\elite_special",
+                    "characters\\cyborg\\cyborg")   # the Chief: FIREFIGHT's Chief bots draw his armour map in their own colour (convert_bitmaps.py CHIEF_BOT_COLOURS); an actor-less Chief draws the base map as before
 _CC_MASKS = {}
 
 
