@@ -35,7 +35,7 @@ class H2Entry(unittest.TestCase):
         cls.label = next(r["label"] for r in catalog() if r["tag"] in bg.H2_SOURCES)
         try:
             with tempfile.TemporaryDirectory() as tmp:
-                bg.main(["--only", cls.label, "--out", tmp, "--assets", str(Path(tmp) / "no_assets")])
+                bg.main(["--only", cls.label, "--out", tmp])   # the real assets_build: the viewer patch (50a7609) reads a10 and b30 anims.json
                 cls.pak = (Path(tmp) / "disc1" / "gallery.pak").read_bytes()
                 cls.disc2 = (Path(tmp) / "disc2" / "gallery.pak").read_bytes()
                 cls.proxies = (Path(tmp) / "disc1" / "gallery_shadow_proxy.pak").read_bytes()
