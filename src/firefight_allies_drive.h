@@ -95,6 +95,22 @@ static inline int ffa_reviver(const gameplay_t *g, const ffa_t *a) {
     return ffa_pick_reviver(a, a->player_v.pos, unsafe);
 }
 
+/* B3b. The bot's goal through the map: every FFA_REPATH_S (or when the goal moved FFA_REPATH_WU) the level's route is asked from the bot to the goal; the actor walks to the next waypoint, then the next,
+ * then the goal. No route callback, 0 (the same cluster / the open arena) or -1 (none): straight at the goal, as before. */
+static inline void ffa_route_goal(const ffa_t *a, ffa_tac_t *t, gameplay_actor_t *act, float dt) {
+    if (!act->goal_valid || !a->route) { t->path_n = t->path_i = 0; return; }
+    t->repath -= dt;
+    if (t->repath <= 0.0f || ffa_dist2d(act->goal, (float[3]){ t->path_goal[0], t->path_goal[1], 0.0f }) > FFA_REPATH_WU) {
+        const int n = a->route(a->env_user, act->pos, act->goal, t->path, FFA_PATH_MAX);
+        t->path_n = (uint8_t)(n > 0 ? (n > FFA_PATH_MAX ? FFA_PATH_MAX : n) : 0);
+        t->path_i = 0;
+        t->path_goal[0] = act->goal[0]; t->path_goal[1] = act->goal[1];
+        t->repath = FFA_REPATH_S;
+    }
+    while (t->path_i < t->path_n && ffa_dist2d(act->pos, t->path[t->path_i]) < FFA_WAYPOINT_WU) t->path_i++;
+    if (t->path_i < t->path_n) { act->goal[0] = t->path[t->path_i][0]; act->goal[1] = t->path[t->path_i][1]; act->goal[2] = act->pos[2]; }
+}
+
 /* One tick. results[0..3] as ffa_step. player_alive: the human can be a reviver (not downed, not dead); player_crouched: the crouch control is held. */
 static inline void ffa_frame(gameplay_t *g, ffa_t *a, float dt, float clock, int player_crouched, int results[FFA_BOTS + 1]) {
     memcpy(a->player_pos, g->player_pos, sizeof(a->player_pos));
@@ -140,6 +156,7 @@ static inline void ffa_frame(gameplay_t *g, ffa_t *a, float dt, float clock, int
         ffa_bot_tactics(a, i + 1, &view, dt, &a->tac[i], &plan);
         ffa_bot_pickup(g, a, i + 1, act, &view, &plan);
         ffa_steer(act, &plan, a->orders[i].stance, g->player_pos);
+        ffa_route_goal(a, &a->tac[i], act, dt);
         b->crouched = (uint8_t)plan.crouch;   /* it is in the circle and held crouched this tick */
     }
     ffa_step(a, dt, results);

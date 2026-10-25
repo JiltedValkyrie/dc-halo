@@ -49,7 +49,19 @@ typedef struct { uint8_t follow, stance, vehicle; float revive_first_until; } ff
 #define FFA_PICKUP_CALM_WU 15.0f
 #define FFA_PICKUP_SEEK_WU 12.0f  /* ... within this of the bot and within the leash of the player */
 #define FFA_PICKUP_TAKE_WU 0.7f   /* and takes it this near */
-typedef struct { float timer; float goal[3]; int8_t side; uint8_t retreat, phase; uint16_t count; } ffa_tac_t;   /* one bot: the reposition timer, the strafe goal, the side, retreating, strafe (0), crouched stand (1) or walking to the fight (2) */
+/* The level's eyes (set with ffa_set_env; NULL: the bots steer straight and find no cover, as before). route: the waypoints from a point to another through the map's portals (69's ff_route: n > 0 points in order,
+ * 0 the same cluster or the open arena, -1 no route); los: 1 when the segment between two points is clear of the world (level.c coll_trace). */
+typedef int (*ffa_route_fn)(void *user, const float from[3], const float to[3], float out[][3], int max);
+typedef int (*ffa_los_fn)(void *user, const float from[3], const float to[3]);
+#define FFA_PATH_MAX 6
+#define FFA_PH_STRAFE 0
+#define FFA_PH_STAND 1
+#define FFA_PH_ADVANCE 2
+#define FFA_PH_HIDE 3
+#define FFA_REPATH_S 0.5f         /* a bot asks the route at most this often, and when its goal moved FFA_REPATH_WU */
+#define FFA_REPATH_WU 2.0f
+#define FFA_WAYPOINT_WU 1.0f      /* a waypoint is reached this near */
+typedef struct { float timer; float goal[3]; int8_t side; uint8_t retreat, phase, peek_ok, cover_ok, path_n, path_i; uint16_t count; float peek[3], path[FFA_PATH_MAX][3], path_goal[2], repath; } ffa_tac_t;   /* one bot: the reposition timer, the strafe goal, the side, retreating, strafe (0), crouched stand (1) or walking to the fight (2) */
 #define FFA_REVIVE_FALLBACK_S 12.0f /* the player has been downed this long (FFV_DOWNED_SECONDS - downed_left) with an enemy still at the body: the picked bot goes anyway (a wave 10 swarm on the corpse) */
 
 enum { FFA_ABSENT, FFA_ALIVE, FFA_DOWNED, FFA_DEAD };   /* a bot's state; the player's is ffa_t.player_state (ALIVE, DOWNED, DEAD) */
@@ -75,6 +87,9 @@ typedef struct {
     ffv_t player_v, bot_v[FFA_BOTS]; /* the downed records (the circle on the ground around each body) */
     uint8_t reviving[FFA_BOTS + 1];  /* who is reviving whom this frame: index 0 the player's body, 1..3 the bots'; the value is the reviver (0 the player, 1..3 a bot), 0xFF nobody */
     ffa_tac_t tac[FFA_BOTS];         /* the bots' tactics (ffa_bot_tactics) */
+    ffa_route_fn route;              /* the level's route through the portals, NULL none (ffa_set_env) */
+    ffa_los_fn los;                  /* the level's line of sight, NULL none */
+    void *env_user;
     ffa_event_fn event;
     void *user;
 } ffa_t;
@@ -88,8 +103,9 @@ static inline void ffa_event(ffa_t *a, unsigned kind, int slot, float arg) { if 
 
 static inline void ffa_init(ffa_t *a, unsigned players) {
     ffa_event_fn ev = a->event; void *user = a->user;
+    ffa_route_fn route = a->route; ffa_los_fn los = a->los; void *env_user = a->env_user;
     memset(a, 0, sizeof(*a));
-    a->event = ev; a->user = user;
+    a->event = ev; a->user = user; a->route = route; a->los = los; a->env_user = env_user;
     a->players = (uint8_t)(players < 1 ? 1 : players > 4 ? 4 : players);
     a->player_state = FFA_ALIVE;
     for (unsigned i = 0; i < FFA_BOTS; i++) { a->bot[i].actor = -1; a->bot[i].state = i < ffa_bots_for(a->players) ? FFA_ALIVE : FFA_ABSENT; a->bot[i].health = a->bot[i].shield = 100.0f; a->orders[i].follow = FFB_FOLLOW_NORMAL; a->orders[i].stance = FFB_STANCE_NORMAL; }
@@ -224,44 +240,91 @@ static inline float ffa_hash01(unsigned slot, unsigned n) {
     return (float)(h & 0xffffu) / 65535.0f;
 }
 
-/* B1. Called by ffa_frame on a plan that is plain FOLLOW; it may turn it into ADVANCE (walk to the fight), STRAFE (a sidestep), FIGHT (stand and shoot, crouched when COVER or in the crouched half of
- * the cycle) or RETREAT (fall back to the player when hurt). Cheap: a handful of 2D vector operations per bot per tick, on the nearest-enemy scan the frame already made. HOLD, the revive plans and a bot
- * with no enemy within FFA_ENGAGE_WU are left alone (FOLLOW: the old behaviour). PUSH advances far and then chases by itself (gameplay.c move_actor, the sensed target), never stands. */
+/* The level's route and line of sight (see the typedefs). Kept across ffa_init. */
+static inline void ffa_set_env(ffa_t *a, ffa_route_fn route, ffa_los_fn los, void *user) { a->route = route; a->los = los; a->env_user = user; }
+
+/* B3. A spot hidden from the enemy: sampled round the bot at 3 and 5 wu in 8 directions, inside the leash of the player, walkable from the bot in a straight line, and with no line of sight to the enemy at
+ * crouch height. The nearest wins. 1 found (out = the spot), 0 none (no los callback, or nothing hides). Up to 32 traces, asked once per hide, not per tick. */
+static inline int ffa_find_cover(const ffa_t *a, const float B[3], const float E[3], const shz_vec2_t P, float leash, float out[3]) {
+    if (!a->los) return 0;
+    static const float dir[8][2] = { { 1.0f, 0.0f }, { 0.70711f, 0.70711f }, { 0.0f, 1.0f }, { -0.70711f, 0.70711f }, { -1.0f, 0.0f }, { -0.70711f, -0.70711f }, { 0.0f, -1.0f }, { 0.70711f, -0.70711f } };
+    const float lift = 0.5f;   /* a crouched eye */
+    const float from[3] = { B[0], B[1], B[2] + lift }, foe[3] = { E[0], E[1], B[2] + lift };
+    for (int ring = 0; ring < 2; ring++) {
+        const float r = ring ? 5.0f : 3.0f;
+        int best = -1;
+        for (int k = 0; k < 8; k++) {
+            const float c[3] = { B[0] + dir[k][0] * r, B[1] + dir[k][1] * r, B[2] + lift };
+            if (shz_vec2_distance_sqr(shz_vec2_init(c[0], c[1]), P) > leash * leash) continue;
+            if (!a->los(a->env_user, from, c)) continue;      /* not reachable in a straight line */
+            if (a->los(a->env_user, c, foe)) continue;         /* the enemy sees it */
+            best = k;
+            break;
+        }
+        if (best >= 0) { out[0] = B[0] + dir[best][0] * r; out[1] = B[1] + dir[best][1] * r; out[2] = B[2]; return 1; }
+    }
+    return 0;
+}
+
+/* B1 + B3. Called by ffa_frame on a plan that is plain FOLLOW; it may turn it into ADVANCE (walk to the fight), STRAFE (a sidestep), FIGHT (stand and shoot, crouched when COVER or in the crouched half of
+ * the cycle) or RETREAT (fall back when hurt). The COVER stance peeks and hides: it walks to a hidden spot (ffa_find_cover) and crouches there for the reposition time, then steps back to where it was
+ * and shoots (Halo: DCE DEPARTURE; the unit that leaves cover to attack is OpenCE's ai/action_uncover.c, HYPOTHESIS for the timings). A hurt bot hides the same way if it can, else falls back behind the player.
+ * Cheap: a handful of 2D vector operations per bot per tick, on the nearest-enemy scan the frame already made. HOLD, the revive plans and a bot with no enemy within FFA_ENGAGE_WU are left alone (FOLLOW:
+ * the old behaviour). PUSH advances far and then chases by itself (gameplay.c move_actor, the sensed target), never stands. */
 static inline void ffa_bot_tactics(const ffa_t *a, unsigned slot, const ffa_bot_view_t *in, float dt, ffa_tac_t *t, ffa_bot_plan_t *out) {
     const ffb_orders_t *o = &a->orders[slot - 1];
     const int engaged = in->enemy_distance <= FFA_ENGAGE_WU;
-    if (out->want != FFA_WANT_FOLLOW || o->stance == FFB_STANCE_HOLD || !engaged) { t->retreat = 0; t->timer = 0.0f; t->phase = 0; return; }
+    if (out->want != FFA_WANT_FOLLOW || o->stance == FFB_STANCE_HOLD || !engaged) { t->retreat = 0; t->timer = 0.0f; t->phase = 0; t->peek_ok = t->cover_ok = 0; return; }
     const shz_vec2_t P = shz_vec2_init(a->player_pos[0], a->player_pos[1]), B = shz_vec2_init(in->pos[0], in->pos[1]), E = shz_vec2_init(in->enemy_pos[0], in->enemy_pos[1]);
+    const float leash = out->follow_wu + (o->stance == FFB_STANCE_PUSH ? 30.0f : o->stance == FFB_STANCE_COVER ? 4.0f : FFA_LEASH_EXTRA_WU);
     if (t->retreat) { if (in->fit >= FFA_RETREAT_RESUME) t->retreat = 0; }
-    else if (in->fit < FFA_RETREAT_HEALTH && in->enemy_distance < FFA_RETREAT_WU) t->retreat = 1;
-    if (t->retreat) {   /* behind the player: the point 2 wu past him from the enemy */
-        const shz_vec2_t to_p = shz_vec2_normalize_safe(shz_vec2_sub(P, E)), g = shz_vec2_add(P, shz_vec2_scale(to_p, 2.0f));
+    else if (in->fit < FFA_RETREAT_HEALTH && in->enemy_distance < FFA_RETREAT_WU) {
+        t->retreat = 1;
+        t->cover_ok = (uint8_t)ffa_find_cover(a, in->pos, in->enemy_pos, P, leash + 6.0f, t->goal);   /* once, as the retreat starts */
+    }
+    if (t->retreat) {   /* a hidden spot if there is one, else behind the player: the point 2 wu past him from the enemy */
+        const shz_vec2_t to_p = shz_vec2_normalize_safe(shz_vec2_sub(P, E)), g = t->cover_ok ? shz_vec2_init(t->goal[0], t->goal[1]) : shz_vec2_add(P, shz_vec2_scale(to_p, 2.0f));
         out->goal[0] = g.x; out->goal[1] = g.y;
         if (shz_vec2_distance_sqr(B, g) < 1.5f * 1.5f) { out->want = FFA_WANT_FIGHT; out->cover_crouch = 1; } else out->want = FFA_WANT_RETREAT;
         return;
     }
-    const float leash = out->follow_wu + (o->stance == FFB_STANCE_PUSH ? 30.0f : o->stance == FFB_STANCE_COVER ? 4.0f : FFA_LEASH_EXTRA_WU);
     if (shz_vec2_distance_sqr(B, P) > leash * leash) return;   /* too far from the player: plain FOLLOW brings it back */
     const float d = shz_vec2_distance(B, E);
     const shz_vec2_t away = shz_vec2_normalize_safe(shz_vec2_sub(B, E));
-    if (d > FFA_FIGHT_WU + 5.0f || d < FFA_TOO_CLOSE_WU || t->phase == 2) {   /* to the fight range: from far, or backing off from too near; keeps going (phase 2) until it is there */
+    const int cycling = o->stance == FFB_STANCE_COVER && a->los && t->peek_ok;   /* a hide spot is up to 5 wu off the fight position: the range test has that much more slack */
+    if (d > FFA_FIGHT_WU + (cycling ? 11.0f : 5.0f) || d < FFA_TOO_CLOSE_WU || t->phase == FFA_PH_ADVANCE) {   /* to the fight range: from far, or backing off from too near; keeps going until it is there */
         shz_vec2_t g = shz_vec2_add(E, shz_vec2_scale(away, FFA_FIGHT_WU));
         if (shz_vec2_distance(g, P) > leash) g = shz_vec2_add(P, shz_vec2_scale(shz_vec2_normalize_safe(shz_vec2_sub(g, P)), leash));   /* never past the leash */
-        if (t->phase == 2 && ((d <= FFA_FIGHT_WU + 1.5f && d >= FFA_TOO_CLOSE_WU + 1.0f) || shz_vec2_distance_sqr(B, g) < 0.6f * 0.6f)) { t->phase = 1; t->timer = 0.0f; }   /* there (or at the leash) */
+        if (t->phase == FFA_PH_ADVANCE && ((d <= FFA_FIGHT_WU + 1.5f && d >= FFA_TOO_CLOSE_WU + 1.0f) || shz_vec2_distance_sqr(B, g) < 0.6f * 0.6f)) { t->phase = FFA_PH_STAND; t->timer = 0.0f; t->peek_ok = 0; }   /* there (or at the leash) */
         else {
             out->goal[0] = g.x; out->goal[1] = g.y;
             out->want = FFA_WANT_ADVANCE;
-            t->phase = 2;
+            t->phase = FFA_PH_ADVANCE; t->peek_ok = 0;
             return;
         }
     }
     if (o->stance == FFB_STANCE_PUSH) return;   /* PUSH never stands: move_actor chases what it senses */
     t->timer -= dt;
-    if (t->timer <= 0.0f || (!t->phase && shz_vec2_distance_sqr(B, shz_vec2_init(t->goal[0], t->goal[1])) < 0.5f * 0.5f)) {   /* the next position: sidestep one way (until it gets there), then a crouched stand, then the other way */
+    if (o->stance == FFB_STANCE_COVER && a->los) {   /* hide, peek, hide ... */
+        if (t->timer <= 0.0f) {
+            t->count++;
+            t->timer = FFA_REPOS_MIN_S + (FFA_REPOS_MAX_S - FFA_REPOS_MIN_S) * ffa_hash01(slot, t->count);
+            if (t->phase == FFA_PH_HIDE) t->phase = FFA_PH_STAND;   /* back out to where it was and shoot */
+            else {
+                t->peek[0] = in->pos[0]; t->peek[1] = in->pos[1]; t->peek_ok = 1;
+                t->phase = ffa_find_cover(a, in->pos, in->enemy_pos, P, leash, t->goal) ? FFA_PH_HIDE : FFA_PH_STAND;
+            }
+        }
+        const float *to = t->phase == FFA_PH_HIDE ? t->goal : t->peek_ok ? t->peek : NULL;
+        if (to && shz_vec2_distance_sqr(B, shz_vec2_init(to[0], to[1])) > 0.6f * 0.6f) { out->goal[0] = to[0]; out->goal[1] = to[1]; out->want = FFA_WANT_STRAFE; }
+        else { out->want = FFA_WANT_FIGHT; out->cover_crouch = 1; }
+        return;
+    }
+    if (t->timer <= 0.0f || (t->phase == FFA_PH_STRAFE && shz_vec2_distance_sqr(B, shz_vec2_init(t->goal[0], t->goal[1])) < 0.5f * 0.5f)) {   /* the next position: sidestep one way (until it gets there), then a crouched stand, then the other way */
         t->count++;
         t->timer = FFA_REPOS_MIN_S + (FFA_REPOS_MAX_S - FFA_REPOS_MIN_S) * ffa_hash01(slot, t->count);
-        t->phase = o->stance == FFB_STANCE_COVER ? 1 : (uint8_t)!t->phase;
-        if (!t->phase) {
+        t->phase = o->stance == FFB_STANCE_COVER ? FFA_PH_STAND : (uint8_t)(t->phase == FFA_PH_STRAFE ? FFA_PH_STAND : FFA_PH_STRAFE);
+        if (t->phase == FFA_PH_STRAFE) {
             t->timer = FFA_STRAFE_MAX_S;
             t->side = t->side >= 0 ? -1 : 1;
             for (int tries = 0; tries < 2; tries++) {
@@ -272,8 +335,8 @@ static inline void ffa_bot_tactics(const ffa_t *a, unsigned slot, const ffa_bot_
             }
         }
     }
-    if (t->phase) { out->want = FFA_WANT_FIGHT; out->cover_crouch = 1; }
-    else { out->want = FFA_WANT_STRAFE; out->goal[0] = t->goal[0]; out->goal[1] = t->goal[1]; }
+    if (t->phase == FFA_PH_STRAFE) { out->want = FFA_WANT_STRAFE; out->goal[0] = t->goal[0]; out->goal[1] = t->goal[1]; }
+    else { out->want = FFA_WANT_FIGHT; out->cover_crouch = 1; }
 }
 
 #endif

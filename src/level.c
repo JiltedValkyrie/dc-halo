@@ -17873,6 +17873,15 @@ static int firefight_bot_actor(unsigned i) {
 }
 
 /* The run's first tick: the match's players (the human and the bots the host can stand in for), the bots placed round the player. */
+/* The bots' line of sight (ffa_los_fn, B3 cover): the world and the arena's props and barrier (coll_trace with the arena hook), a point ray. The route (ffa_route_fn, over the BSP's portals) is set the same way by the arena piece (69). */
+static int ff_bot_los(void *user, const float a[3], const float b[3]) {
+    (void)user;
+    coll_trace_t t;
+    memset(&t, 0, sizeof(t));
+    t.fraction = 1.0f;
+    coll_trace(a, b, 0.0f, &t);
+    return t.fraction >= 0.999f;
+}
 static void firefight_allies_start(void) {
     ff_allies_ready = 1;
     unsigned want = FIREFIGHT_BOTS ? ff.bots : 0u;
@@ -17886,6 +17895,7 @@ static void firefight_allies_start(void) {
     ffa_init(&ff_allies, 1u + want);
     memset(&ff_ghost, 0, sizeof(ff_ghost));
     ff_allies.event = firefight_ally_event; ff_allies.user = NULL;   /* ffa_init keeps what was set; the run start cleared it */
+    ffa_set_env(&ff_allies, NULL, ff_bot_los, NULL);   /* B3: the COVER stance and a hurt bot look for a hidden spot; the route is the arena piece's */
     unsigned made = 0;
     for (unsigned i = 0; i < FFA_BOTS; i++) {
         ffa_bot_t *b = &ff_allies.bot[i];
