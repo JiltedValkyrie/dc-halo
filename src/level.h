@@ -24,6 +24,7 @@ void gallery_reopen(void);
 /* The credits roll (src/credits.h) from the main menu's CREDITS, never with a campaign in progress: sets up its own PVR, leaves the menu's again. */
 void level_credits(const video_t *video, int music_volume);
 void level_set_god_mode(int enabled);
+void level_set_alt_chief(int alternate);   /* SETTINGS > MASTER CHIEF: the alternate model in place of the campaign Chief's (gallery.pak row ROW_ALT), from the next load */
 void level_set_debug_info(int enabled);
 /* CAMPAIGN_SECTIONS index (campaign.h) a new campaign begins at; 0 is the very beginning. Call before level_campaign(1, ...). */
 void level_set_start_section(int section);
