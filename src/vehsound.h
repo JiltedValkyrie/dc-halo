@@ -84,6 +84,12 @@ typedef int (*vehsound_marker_fn)(void *user, unsigned type, int marker_index, f
 /* Reads the table and preloads this BSP's loop blocks (sfx_preload_block, after sfx_enter_area). 0 on success, -1 when there is no table, it is
  * refused, or it names no sound for this BSP (silence; every other call is then a no-op). */
 int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user);
+/* FFVEH4 (Halo: DCE DEPARTURE, OUTPOST FIREFIGHT only): FIREFIGHT's area ("ff") is in no BSP, so the vehicle loop blocks (vehl<n>) are never "in the area" and
+ * vehsound_load had nothing to play. A mask set here (bit t = palette type t, the types FIREFIGHT makes) makes the next vehsound_load preload the loop ENTRIES those
+ * types' attachments use, whatever their block's area, and only those (b30's vehl0 also holds the Pelican's, the Banshee's and the dropship's loops: 157,956 B for all,
+ * the Warthog's `low` alone is about 10.6 KB), and their suspension / crash one-shots. 0 (the default, the campaign) = the area rule, unchanged. */
+void vehsound_set_types(uint32_t mask);
+uint32_t vehsound_loaded_bytes(void);   /* the sfx bytes the last vehsound_load made resident (its serial line) */
 /* The machine and control tags that have a sound (version 3): how many, the type row of a tag (the tag index campaign/devfx.bin rows carry; -1 none), and whether a
  * machine of that type at `pos` can reach the listener at `cam` with any loop (the level hands only those: the room of 34 holo displays costs only its near ones). */
 unsigned vehsound_machine_count(void);

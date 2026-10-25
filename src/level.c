@@ -5874,6 +5874,12 @@ static void firefight_vehicles_load(void) {
         if (ty->vehicle_type == DCVH_VEHICLE_ALIEN_SCOUT && vehicle_type_simulated(ty) && placed) ff_veh.ghost_type = (int16_t)t;
     }
     if (vehicle_ready) vehicle_ai_view = firefight_vehicle_ops();   /* FFVEH2: after vehicle_combat_register: the arena's firing positions, a bot driver's target */
+    {   /* FFVEH4: the loop clips of FIREFIGHT's types, whatever their block's area ("ff" is in none): the level's vehsound_load reads the mask */
+        uint32_t mask = 0;
+        if (ff_veh.hog_type >= 0 && ff_veh.hog_type < 32) mask |= 1u << ff_veh.hog_type;
+        if (ff_veh.ghost_type >= 0 && ff_veh.ghost_type < 32) mask |= 1u << ff_veh.ghost_type;
+        vehsound_set_types(vehicle_ready ? mask : 0u);
+    }
     printf("FIREFIGHT vehicles: %s, Warthog type %d, Ghost type %d\n", vehicle_ready ? "vehicles.bin loaded" : "no vehicles.bin", (int)ff_veh.hog_type, (int)ff_veh.ghost_type);
 }
 
@@ -20850,7 +20856,9 @@ resident_fallback:
          * each. After ambient: a map that overfills the sound budget loses vehicle sound before gunfire, footsteps and ambience. No table = silent ships. */
         if (vehicle_ready || campaign_mode) {   /* a map without gameplay vehicles (a10) still has the loops of its machines */
             loading_show("Loading vehicle sound","vehsfx.bin");
-            vehsound_load(map_file("sfx/vehsfx.bin"), vehicle_sound_marker, NULL);
+            const int vs_ok = vehsound_load(map_file("sfx/vehsfx.bin"), vehicle_sound_marker, NULL);
+            if (firefight_mode) printf("FIREFIGHT vehicle sound: %s, %lu B of loop and impulse clips (AICA %lu of %lu B resident)\n", vs_ok == 0 ? "loaded" : "none",
+                                       (unsigned long)vehsound_loaded_bytes(), (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());   /* FFVEH4 */
         }
     }
     load_phase("sounds");
@@ -24807,6 +24815,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     firefight_gravity(1.0f);
     vehicle_defs_free(); vehicle_player_clear();   /* FFVEH: the host's vehicles go with the run (a campaign start loads its map's own) */
     vehicle_ai_view = &vehicle_fighter_glue;       /* FFVEH2: the campaign's driver view (vehicle_combat_register sets it again at every load) */
+    vehsound_set_types(0);                         /* FFVEH4: the campaign's area rule */
     ff_veh.hog_type = ff_veh.ghost_type = -1;
     campaign_free(&campaign);
     campaign_valid = checkpoint_valid = 0;
