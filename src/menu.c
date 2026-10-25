@@ -382,6 +382,25 @@ static menu_sound_t discog_page(menu_t *m, unsigned pressed, unsigned movement) 
     return MENU_ACCEPT;
 }
 
+/* the display order of the MAIN MENU (menu.h main_id_t): CAMPAIGN, FIREFIGHT (play modes), DREAMCAST MAGIC, DISCOGRAPHY (extras), SETTINGS, VIDEO, CONTROLS (options), CREDITS */
+const uint8_t menu_main_order[MAIN_ROWS] = {
+    MAIN_CAMPAIGN,
+#if FIREFIGHT_MODE
+    MAIN_FIREFIGHT,
+#endif
+#if GALLERY_MODE
+    MAIN_GALLERY,
+#endif
+#if DISCOGRAPHY_MODE
+    MAIN_DISCOGRAPHY,
+#endif
+    MAIN_SETTINGS, MAIN_VIDEO, MAIN_CONTROLS, MAIN_CREDITS
+};
+int menu_main_row_of(int id) {
+    for (int i = 0; i < MAIN_ROWS; i++) if (menu_main_order[i] == id) return i;
+    return -1;
+}
+
 #define MENU_SLIDER_FAST_MS 700   /* a number slider (AGE): after this long a held LEFT / RIGHT steps 5 */
 static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     unsigned pressed = input & ~m->previous;
@@ -645,34 +664,32 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_MOVE;
     }
     if (m->page == PAGE_MAIN) {
-        static const menu_page_t pages[] = {
-            PAGE_CAMPAIGN, PAGE_SETTINGS, PAGE_VIDEO, PAGE_CONTROLS, PAGE_CREDITS
-        };
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
-        if (*row == 5) {   /* DREAMCAST MAGIC: main.c runs level_gallery; not over a campaign in progress (it would drop that map's tables) */
+        const int id = menu_main_order[*row >= 0 && *row < MAIN_ROWS ? *row : 0];
+        if (id == MAIN_GALLERY) {   /* DREAMCAST MAGIC: main.c runs level_gallery; not over a campaign in progress (it would drop that map's tables) */
             if (m->campaign_active) return MENU_SILENT;
             m->launch_level = 6;
             return MENU_ACCEPT;
         }
-        if (FIREFIGHT_MODE && *row == 6) {   /* FIREFIGHT (DEPARTURE, not OpenCE): its start page (FIGHT, START), then main.c runs level_firefight; not over a campaign in progress (it would drop that map's tables) */
+        if (FIREFIGHT_MODE && id == MAIN_FIREFIGHT) {   /* FIREFIGHT (DEPARTURE, not OpenCE): its start page (FIGHT, START), then main.c runs level_firefight; not over a campaign in progress (it would drop that map's tables) */
             if (m->campaign_active) return MENU_SILENT;
             m->page = PAGE_FIREFIGHT;
             m->ff_row = 0;
             for (int k = 0; k < MENU_FF_SIDES && !(m->ff_sides >> m->ff_side & 1u); k++) m->ff_side = (m->ff_side + 1) % MENU_FF_SIDES;   /* the first side this disc can host */
             return MENU_ACCEPT;
         }
-        if (DISCOGRAPHY_MODE && *row == 7) {   /* DISCOGRAPHY (DEPARTURE, not OpenCE): the music player; menu level only, and not over a campaign in progress (as the other extras) */
+        if (DISCOGRAPHY_MODE && id == MAIN_DISCOGRAPHY) {   /* DISCOGRAPHY (DEPARTURE, not OpenCE): the music player; menu level only, and not over a campaign in progress (as the other extras) */
             if (m->campaign_active) return MENU_SILENT;
             m->page = PAGE_DISCOG;
             m->dg_view = DG_VIEW_LIST;
             m->dg_row = 0;
             return MENU_ACCEPT;
         }
-        if (*row == 4 && !m->campaign_active) {   /* CREDITS: the full roll (main.c level_credits); with a campaign in memory the short page, as DREAMCAST MAGIC cannot drop its tables */
+        if (id == MAIN_CREDITS && !m->campaign_active) {   /* CREDITS: the full roll (main.c level_credits); with a campaign in memory the short page, as DREAMCAST MAGIC cannot drop its tables */
             m->launch_level = 7;
             return MENU_ACCEPT;
         }
-        m->page = pages[*row];
+        m->page = id == MAIN_CAMPAIGN ? PAGE_CAMPAIGN : id == MAIN_SETTINGS ? PAGE_SETTINGS : id == MAIN_VIDEO ? PAGE_VIDEO : id == MAIN_CONTROLS ? PAGE_CONTROLS : PAGE_CREDITS;
         return MENU_ACCEPT;
     }
     int accept = (pressed & INPUT_ACCEPT) != 0;

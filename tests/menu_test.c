@@ -56,9 +56,9 @@ int main(void) {
     assert(m.page == PAGE_CAMPAIGN);
     tap(&m, INPUT_BACK);
     assert(m.page == PAGE_MAIN);
-    tap(&m, INPUT_DOWN);
+    m.main_row = menu_main_row_of(MAIN_SETTINGS);   /* the display order is menu.c menu_main_order: the tests name rows by id */
     tap(&m, INPUT_ACCEPT);
-    assert(m.page == PAGE_SETTINGS && m.main_row == 1);
+    assert(m.page == PAGE_SETTINGS && m.main_row == menu_main_row_of(MAIN_SETTINGS));
     tap(&m, INPUT_ACCEPT);
     assert(!m.music_enabled);
     tap(&m, INPUT_DOWN);
@@ -112,23 +112,25 @@ int main(void) {
     assert(m.effects_enabled && m.music_enabled && m.music_volume == 8 && m.debug_info == 0 && m.god_mode);
     assert(m.vmu_screen[0] == VMU_SCREEN_FPS && m.vmu_screen[1] == VMU_SCREEN_LOGO);   /* RESTORE DEFAULTS covers the VMU screens */
     tap(&m, INPUT_BACK);
-    assert(m.page == PAGE_MAIN && m.main_row == 1);
+    const int base_row = menu_main_row_of(MAIN_SETTINGS);
+    assert(m.page == PAGE_MAIN && m.main_row == base_row);
     tap(&m, INPUT_DOWN);
     uint64_t start = now;
-    assert(m.main_row == 2);
+    assert(m.main_row == (base_row + 1) % MAIN_ROWS);
     menu_update(&m, INPUT_DOWN, start + 399);
-    assert(m.main_row == 2);
+    assert(m.main_row == (base_row + 1) % MAIN_ROWS);
     menu_update(&m, INPUT_DOWN, start + 400);
-    assert(m.main_row == 3);
+    assert(m.main_row == (base_row + 2) % MAIN_ROWS);
     menu_update(&m, INPUT_DOWN, start + 539);
-    assert(m.main_row == 3);
+    assert(m.main_row == (base_row + 2) % MAIN_ROWS);
     menu_update(&m, INPUT_DOWN, start + 540);
-    assert(m.main_row == 4);
+    assert(m.main_row == (base_row + 3) % MAIN_ROWS);
     menu_update(&m, INPUT_DOWN, start + 680);
-    assert(m.main_row == 5 % MAIN_ROWS);   /* the DREAMCAST MAGIC row (GALLERY_MODE), or the wrap */
+    assert(m.main_row == (base_row + 4) % MAIN_ROWS);   /* the last row (CREDITS), or the wrap */
     now = start + 750;
     tap(&m, INPUT_UP | INPUT_DOWN);
-    assert(m.main_row == 5 % MAIN_ROWS);
+    assert(m.main_row == (base_row + 4) % MAIN_ROWS);
+    m.main_row = menu_main_row_of(MAIN_GALLERY);
     if (GALLERY_MODE) {   /* DREAMCAST MAGIC: A asks main.c for the gallery (launch 6); never over a campaign in progress */
         tap(&m, INPUT_ACCEPT);
         assert(m.launch_level == 6 && m.page == PAGE_MAIN);
@@ -136,8 +138,7 @@ int main(void) {
         m.campaign_active = 1;
         assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.launch_level == 0);
         m.campaign_active = 0;
-        tap(&m, INPUT_DOWN);
-        assert(m.main_row == (FIREFIGHT_MODE ? 6 : 0));
+        m.main_row = menu_main_row_of(MAIN_FIREFIGHT);
     }
     if (FIREFIGHT_MODE) {   /* FIREFIGHT: A opens its page (FIGHT, START); never over a campaign in progress; START asks main.c for the arena (launch 9) */
         m.ff_sides = 3u;   /* both sides on this disc */
@@ -202,12 +203,11 @@ int main(void) {
         tap(&m, INPUT_ACCEPT);   /* the page again: B goes back to the main menu */
         assert(m.page == PAGE_FIREFIGHT);
         tap(&m, INPUT_BACK);
-        assert(m.page == PAGE_MAIN && m.main_row == 6);
-        tap(&m, INPUT_DOWN);
-        assert(m.main_row == (DISCOGRAPHY_MODE ? 7 : 0));
+        assert(m.page == PAGE_MAIN && m.main_row == menu_main_row_of(MAIN_FIREFIGHT));
+        m.main_row = menu_main_row_of(MAIN_DISCOGRAPHY);
     }
     if (DISCOGRAPHY_MODE) {   /* DISCOGRAPHY (the row after FIREFIGHT): the list, an album, the player; menu level only, never over a campaign in progress */
-        assert(m.main_row == 7);
+        assert(m.main_row == menu_main_row_of(MAIN_DISCOGRAPHY));
         m.campaign_active = 1;
         assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MAIN);
         m.campaign_active = 0;
@@ -250,7 +250,7 @@ int main(void) {
         tap(&m, INPUT_BACK);
         assert(m.dg_view == DG_VIEW_LIST);
         tap(&m, INPUT_BACK);
-        assert(m.page == PAGE_MAIN && !m.dg_player.active && m.main_row == 7);   /* leaving the page stops the player */
+        assert(m.page == PAGE_MAIN && !m.dg_player.active && m.main_row == menu_main_row_of(MAIN_DISCOGRAPHY));   /* leaving the page stops the player */
         memset(m.dg_present, 0, sizeof(m.dg_present));
         m.dg_present[DISCOG_T_SVET] = 1;   /* a disc with one track: PLAY ALL and the one album only */
         tap(&m, INPUT_ACCEPT);
@@ -259,15 +259,14 @@ int main(void) {
         tap(&m, INPUT_DOWN);
         assert(m.dg_row == 0);   /* two rows: PLAY ALL, DC EVOLVED */
         tap(&m, INPUT_BACK);
+        m.main_row = MAIN_ROWS - 1;
         tap(&m, INPUT_DOWN);
-        assert(m.main_row == 0);
+        assert(m.main_row == 0);   /* the list wraps */
     }
     tap(&m, INPUT_BACK);
     assert(m.page == PAGE_TITLE);
     tap(&m, INPUT_ACCEPT);
-    tap(&m, INPUT_DOWN);
-    tap(&m, INPUT_DOWN);
-    tap(&m, INPUT_DOWN);
+    m.main_row = menu_main_row_of(MAIN_CONTROLS);
     tap(&m, INPUT_ACCEPT);
     assert(m.page == PAGE_CONTROLS);
     assert(m.controls.scheme == SCHEME_FACE_MOVE && !m.controls.invert_y && m.controls.look_sens == 5);   /* SOUTHPAW is the default (user 2026-10-23) */
@@ -328,7 +327,7 @@ int main(void) {
     tap(&m, INPUT_ACCEPT);
     assert(m.controls.scheme == SCHEME_FACE_MOVE && !m.controls.invert_y && m.controls.look_sens == 5);   /* RESTORE DEFAULTS: SOUTHPAW */
     tap(&m, INPUT_BACK);
-    assert(m.page == PAGE_MAIN && m.main_row == 3);
+    assert(m.page == PAGE_MAIN && m.main_row == menu_main_row_of(MAIN_CONTROLS));
     tap(&m, INPUT_UP);
     tap(&m, INPUT_ACCEPT);
     assert(m.page == PAGE_VIDEO);
@@ -703,10 +702,9 @@ int main(void) {
     tap(&m, INPUT_TAB_NEXT);   /* a tab the page is left from: B goes to the main menu, the tab is remembered */
     assert(m.video_tab == VIDEO_TAB_WORLD);
     tap(&m, INPUT_BACK);
-    assert(m.page == PAGE_MAIN && m.main_row == 2);
+    assert(m.page == PAGE_MAIN && m.main_row == menu_main_row_of(MAIN_VIDEO));
     assert(tap(&m, INPUT_TAB_NEXT) == MENU_SILENT && tap(&m, INPUT_TAB_PREV) == MENU_SILENT && m.page == PAGE_MAIN);   /* the triggers mean nothing here */
-    tap(&m, INPUT_DOWN);
-    tap(&m, INPUT_DOWN);
+    m.main_row = menu_main_row_of(MAIN_CREDITS);
     tap(&m, INPUT_ACCEPT);
     assert(m.page == PAGE_MAIN && m.launch_level == 7);   /* CREDITS runs the roll (main.c level_credits) ... */
     m.launch_level = 0;
@@ -1021,7 +1019,7 @@ int main(void) {
         menu_t c;
         menu_init(&c);
         c.unlocks = (int)MENU_FLAG_SCHEME_ASKED;
-        tap(&c, INPUT_ACCEPT); tap(&c, INPUT_DOWN); tap(&c, INPUT_ACCEPT);
+        tap(&c, INPUT_ACCEPT); c.main_row = menu_main_row_of(MAIN_SETTINGS); tap(&c, INPUT_ACCEPT);
         assert(c.page == PAGE_SETTINGS && menu_settings_rows(&c) == SETTINGS_ROWS);
         for (int i = 0; i < SETTINGS_ROWS; i++) assert(menu_settings_row_id(&c, i) == i);   /* locked: the rows as before */
         tap(&c, INPUT_UP);

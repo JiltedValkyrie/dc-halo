@@ -400,18 +400,21 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
 
 /* ---- pages */
 static void page_main(page_t *p, const menu_t *m) {
-    static const char *const labels[8] = { "CAMPAIGN", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS", "DREAMCAST MAGIC", "FIREFIGHT", "DISCOGRAPHY" };
-    static const char *const notes[8] = {
-        "Campaign: choose any level.", "Audio, debug info, VMU screens.", "Resolution, draw distance, detail.",
-        "Dreamcast controller guide.", "The people behind Halo.", "Model viewer: heroes, enemies, vehicles, weapons.",
+    /* by id (menu.h main_id_t); the order on screen is menu.c menu_main_order */
+    static const char *const labels[MAIN_IDS] = { "CAMPAIGN", "FIREFIGHT", "DREAMCAST MAGIC", "DISCOGRAPHY", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS" };
+    static const char *const notes[MAIN_IDS] = {
+        "Campaign: choose any level.",
         "Halo: DCE extra, not in the original game: survive waves in PURGATORY, an endless arena.",
-        "Halo: DCE extra, not in the original game: the music player. Play the albums back to back or one track at a time."
+        "Model viewer: heroes, enemies, vehicles, weapons.",
+        "Halo: DCE extra, not in the original game: the music player. Play the albums back to back or one track at a time.",
+        "Audio, debug info, VMU screens.", "Resolution, draw distance, detail.", "Dreamcast controller guide.", "The people behind Halo."
     };
     begin(p, "MAIN MENU", 0, 0);
-    for (int i = 0; i < MAIN_ROWS; i++) list_row(p, i, i == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[i], NULL, i == m->main_row);
+    for (int i = 0; i < MAIN_ROWS; i++) list_row(p, i, i == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[menu_main_order[i]], NULL, i == m->main_row);
+    const int sel = menu_main_order[m->main_row >= 0 && m->main_row < MAIN_ROWS ? m->main_row : 0];
     card_t c = { 0 };
-    c.name = m->main_row == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[m->main_row];
-    c.note = m->main_row >= 5 && m->campaign_active ? "Quit the campaign first." : notes[m->main_row];   /* DREAMCAST MAGIC and FIREFIGHT drop the map in memory */
+    c.name = m->main_row == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[sel];
+    c.note = (sel == MAIN_GALLERY || sel == MAIN_FIREFIGHT || sel == MAIN_DISCOGRAPHY) && m->campaign_active ? "Quit the campaign first." : notes[sel];   /* DREAMCAST MAGIC and FIREFIGHT drop the map in memory */
     card_draw(p, &c);
     footer(p, hints_select, 2, NULL, 0);
 }

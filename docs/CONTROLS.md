@@ -1,7 +1,7 @@
 # Title controls
 
 - START or A: open menu; select highlighted item.
-- D-pad or stick up/down: select Campaign, Settings, Video, Controls, Credits, DREAMCAST MAGIC, FIREFIGHT, DISCOGRAPHY (Halo: DCE extras, not in OpenCE; all three do nothing over a campaign in progress).
+- D-pad or stick up/down: select Campaign, Firefight, DREAMCAST MAGIC, DISCOGRAPHY, Settings, Video, Controls, Credits (FIREFIGHT, DREAMCAST MAGIC and DISCOGRAPHY are Halo: DCE extras, not in OpenCE; all three do nothing over a campaign in progress).
 - Hold direction: repeat after 400 ms, then every 140 ms.
 - Settings left/right: adjust music volume, toggle options, or cycle debug info.
 - Settings GOD MODE: grants pistol and rifle with replenished ammo, full shields, and invulnerability in local campaign. Session-only; unavailable to any future multiplayer mode.

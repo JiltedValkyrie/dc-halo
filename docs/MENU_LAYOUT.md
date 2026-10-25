@@ -102,7 +102,7 @@ matrix math) were added.
 
 ## DISCOGRAPHY main menu row (2026-10-24)
 
-The eighth row of the MAIN MENU, after FIREFIGHT (`menu.h` DISCOGRAPHY_MODE, `MAIN_ROWS` 8; `menu_draw.c page_main`; no launch number: nothing is loaded): label DISCOGRAPHY, card note
+The fourth row of the MAIN MENU since the 2026-10-24 reorder (it was the eighth; `menu.h` DISCOGRAPHY_MODE, `MAIN_ROWS` 8; `menu_draw.c page_main`; no launch number: nothing is loaded): label DISCOGRAPHY, card note
 "Halo: DCE extra, not in the original game: the music player. Play the albums back to back or one track at a time." Over a campaign in progress A does nothing and the card says "Quit the
 campaign first." A Halo: DCE DEPARTURE, not OpenCE.
 One page, `PAGE_DISCOG` (`menu_draw.c page_discog`, `menu.c discog_page`), three views (`menu_t.dg_view`): the list (PLAY ALL, then an album per row; the card names the album, its artist and
@@ -114,7 +114,7 @@ widths (nothing leaves the card, no title is cut with "...", "AnniH8tion" is dra
 
 ## FIREFIGHT main menu row (2026-10-24)
 
-The seventh row of the MAIN MENU, after DREAMCAST MAGIC (`menu.h` FIREFIGHT_MODE, `MAIN_ROWS`; `menu.c` launch 9; `menu_draw.c page_main`): label FIREFIGHT, card note
+The second row of the MAIN MENU since the 2026-10-24 reorder (it was the seventh, after DREAMCAST MAGIC; `menu.h` FIREFIGHT_MODE, `MAIN_ROWS`; `menu.c` launch 9; `menu_draw.c page_main`): label FIREFIGHT, card note
 "Halo: DCE extra, not in the original game: survive waves in PURGATORY, an endless arena." Over a campaign in progress A does nothing and the card says "Quit the
 campaign first." (the same rule as DREAMCAST MAGIC: both drop the map in memory). A Halo: DCE DEPARTURE, not OpenCE; docs/plans/FIREFIGHT.md.
 A opens the FIREFIGHT page (`PAGE_FIREFIGHT`, `menu_draw.c page_firefight`, `menu.c`): five list rows (`MENU_FF_ROWS`), FIGHT, ARENA (`< PURGATORY >` / `< TERMINUS >`, `menu_t.ff_arena`, both offered on every disc), FRAME RATE (`< 60 >` / `< 30 >`, `menu_t.ff_table.flags` FFR_FLAG_FPS30, the card a note per value), START and HIGH SCORES (the page list reads FIGHT, ARENA, FRAME RATE, START and HIGH SCORES); FIGHT (`< FLOOD >` / `< COVENANT >`, or NOT ON THIS DISC; the card carries a note per side
@@ -137,3 +137,7 @@ run ranked; two cards (x 40..312 and 328..600, y 164..400): left RESULT (WAVE, T
 ACCURACY, DAMAGE TAKEN) and WEAPONS (the top three by kills as flat bars, then FAVOURITE); rows are 17 px, the label left, the value right, every text through `mw_text_fit`. Footer: A CONTINUE and B CONTINUE
 (key plates under KEYBOARD + MOUSE). No bitmap, no texture, no VRAM, nothing on the disc. The test draws the worst case numbers, both outcomes, an empty run and a run with no weapon kill, and checks that no text
 leaves its card and none is cut with "...".
+
+## MAIN MENU order (2026-10-24)
+
+Her ruling: the logical order. Top to bottom: **CAMPAIGN, FIREFIGHT** (the play modes), **DREAMCAST MAGIC, DISCOGRAPHY** (the extras), **SETTINGS, VIDEO, CONTROLS** (the options), **CREDITS** last. Before: CAMPAIGN, SETTINGS, VIDEO, CONTROLS, CREDITS, DREAMCAST MAGIC, FIREFIGHT, DISCOGRAPHY. The display order is ONE table, `menu.c menu_main_order` (row -> id, ids in `menu.h main_id_t`; `menu_main_row_of(id)` finds a row; the `*_MODE` switches drop their rows from it, `MAIN_ROWS` counts them); `menu_draw.c page_main` and the accept handler look rows up by id, so every row keeps its behaviour (launch ids 5-9, the pages, "Quit the campaign first." for DREAMCAST MAGIC, FIREFIGHT and DISCOGRAPHY over a campaign). The pause menu's first row stays RESUME on top (the CAMPAIGN id). The tests name rows by id (`menu_test.c`, `menu_draw_test.c` and `menu_layout_test.c` draw every row of every page).
