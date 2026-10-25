@@ -763,6 +763,7 @@ static struct {
     unsigned shots[WPN_TYPES], kill_with[WPN_TYPES];
     uint8_t looted[WPN_TYPES];      /* the weapon in the player's hand now came from an enemy */
     int over, leave, recorded;
+    uint8_t wave_closed;            /* firefight_wave_end scored the wave (BREAK, or FINISH): its kills and style are in score, so no total adds them again; cleared when the next wave starts */
     uint8_t humans, bots;   /* the match as it started (ff_match_humans / bots), read when the run is recorded and the report opens */
     uint32_t hit_serial;
     unsigned live;
@@ -777,6 +778,8 @@ static struct {
     ffc_t chat;                               /* the bots' chat (firefight_chat.h, 83): lines, typing, wheel, the orders d2's bots read; ffc_init at the run's first tick (firefight_allies_start) */
     float chat_pos[2]; unsigned chat_shots; uint8_t chat_low, chat_dry;   /* what firefight_tick compared last tick: the player's place, the shots, low health and no ammo edges */
 } ff;
+/* The score of the wave in progress that is not in ff.score yet: 0 once firefight_wave_end has closed it (BREAK, FINISH). */
+static int ff_open_wave_score(int wave, float health) { return ff.wave_closed || wave <= 0 ? 0 : ff_wave_score(wave, ff.wave.kills, health, ff.wave.style); }
 /* FIREFIGHT allies (src/firefight_allies_drive.h; Halo: DCE DEPARTURE, not OpenCE: no Firefight, no bots). The Chief bots are the last FF_BOT_ROWS rows of the package: marine class actors (faction
  * human, so the campaign's own fight, sight and death code runs) that are not drawn as actors but as the Chief's body (firefight_bot_bodies, like the third person player). They are not
  * enemies: out of the live count, the wave director and the kill ledger. ff_allies is the match's state (who is downed, who revives whom). */
@@ -14724,11 +14727,12 @@ static void firefight_overlay_settings_done(void) {
 #define FF_WHEEL_HOLD_S 0.35f
 static int firefight_chat_input(const controls_input_t *in, const controls_map_t *map, float dt, int *start_tap) {
     static float held;
-    static uint8_t was, from_start, consumed;
+    static uint8_t was, from_start, consumed, latch;
     static uint32_t pad_prev;
     ffc_t *c = &ff.chat;
     *start_tap = 0;
     const int busy = ff.report_on || ff_overlay.open;
+    if (ff_allies_ready && c->typing && !in->have_keyboard) { c->typing = 0; c->len = 0; c->text[0] = 0; }   /* the keyboard went away mid line: only Esc / Enter leave typing, which the pad cannot send */
     const int typed = ff_allies_ready ? ffc_type_update(c, in->keys, !busy && !c->wheel_open, dt) : FFC_TYPE_IDLE;   /* ff.chat is set up at the run's first tick (83) */
     const int typing = typed != FFC_TYPE_IDLE;
     const uint32_t edges = in->pad & ~pad_prev;
@@ -14743,13 +14747,17 @@ static int firefight_chat_input(const controls_input_t *in, const controls_map_t
     } else {           /* HOLD START: a tap is the overlay (on release), a hold the wheel */
         if (press) { held = 0.0f; from_start = 0; consumed = (uint8_t)(typing || busy); if (busy) *start_tap = 1; }   /* the overlay open: START closes it at once */
         else if (in->start) held += dt;
-        if (in->start && !consumed && held >= FF_WHEEL_HOLD_S) from_start = 1;
+        if (in->start && !consumed && held >= FF_WHEEL_HOLD_S && c->bots_present) from_start = 1;   /* no bots: no wheel, a long press is still the overlay on release */
         hold = in->start && from_start && !typing && !busy;
         if (release && !consumed && !from_start && !typing) *start_tap = 1;
     }
+    const int hold_raw = hold;   /* a cancelled wheel stays shut until the input that opened it is let go (else the held D-pad reopens it and its release sends the wedge) */
+    if (!hold_raw) latch = 0;
+    if (latch) hold = 0;
     const int cancel = (int)((edges >> PAD_B) & 1u) || (wpad >= 0 && press && c->wheel_open);   /* B, or Esc / START while a D-pad wheel is open */
     const float x = (float)in->lx * (1.0f / 127.0f), y = -(float)in->ly * (1.0f / 127.0f);   /* the left stick, y up */
     const int wheel = ff_allies_ready ? ffc_wheel_update(c, hold, x, y, (int)((edges >> PAD_DLEFT) & 1u), (int)((edges >> PAD_DRIGHT) & 1u), cancel) : FFC_WHEEL_NONE;
+    if (wheel == FFC_WHEEL_CANCELLED && hold_raw) latch = 1;
     return typing || wheel != FFC_WHEEL_NONE;
 }
 
@@ -14849,7 +14857,7 @@ static void firefight_overlay_draw(void) {
         if (next >= 0.0f) snprintf(line, sizeof(line), "%s%d s", d->state == FF_DIR_WAVE ? "AT MOST " : "", (int)(next + 0.99f)); else snprintf(line, sizeof(line), "NONE");
         ffo_row(s, lx, w, 164, "NEXT WAVE", line);
         const float health = (gameplay.player.health + gameplay.player.shield) * 0.5f;
-        snprintf(line, sizeof(line), "%d", ff.score + (d->wave > 0 && !ff.over ? ff_wave_score(d->wave, ff.wave.kills, health, ff.wave.style) : 0));
+        snprintf(line, sizeof(line), "%d", ff.score + (!ff.over ? ff_open_wave_score(d->wave, health) : 0));
         ffo_row(s, lx, w, 188, "SCORE", line);
         snprintf(line, sizeof(line), "%u", ff.kills);
         ffo_row(s, lx, w, 212, "KILLS", line);
@@ -14903,7 +14911,7 @@ static void firefight_hud(void) {
     {
         const unsigned left = ff.live + d->to_spawn;
         const float health = (gameplay.player.health + gameplay.player.shield) * 0.5f;
-        const int now_score = ff.score + (d->wave > 0 && !ff.over ? ff_wave_score(d->wave, ff.wave.kills, health, ff.wave.style) : 0);
+        const int now_score = ff.score + (!ff.over ? ff_open_wave_score(d->wave, health) : 0);
         snprintf(line, sizeof(line), "ENEMIES %u    SCORE %d    KILLS %u", left, now_score, ff.kills);
         hud_small_text(320.0f - 4.0f * (float)strlen(line), 66.0f, line, 0xffc8dcea);
     }
@@ -17203,6 +17211,7 @@ static void firefight_wave_end(int wave, int by_timer) {
     const unsigned kills = ff.wave.kills, style_before = ff.wave.style;
     const int gained = ff_wave_close(&ff.wave, wave, health, &callouts);
     ff.score += gained;
+    ff.wave_closed = 1;
     firefight_callouts(callouts);
     char t[48];
     snprintf(t, sizeof(t), "WAVE %d CLEARED  +%d", wave, gained);
@@ -17218,7 +17227,7 @@ static void firefight_over(void) {
     ff.over = 1;
     ff.over_age = 0.0f;
     ffc_event(&ff.chat, FFC_S_GAME_OVER, FFC_NO_BOT);
-    if (ff.dir.wave > 0) ff.score += ff_wave_score(ff.dir.wave, ff.wave.kills, 0.0f, ff.wave.style);
+    ff.score += ff_open_wave_score(ff.dir.wave, 0.0f);
     unsigned fav = 0;
     for (unsigned k = 1; k < WPN_TYPES; k++) if (ff.shots[k] >= ff.shots[fav]) fav = k;
     firefight_record_run();
@@ -17232,7 +17241,7 @@ static void firefight_record_run(void) {
     if (ff.recorded || !ff_record_to || ff.dir.wave < 1) return;
     ff.recorded = 1;
     int score = ff.score;
-    if (!ff.over && ff.dir.state != FF_DIR_VICTORY) score += ff_wave_score(ff.dir.wave, ff.wave.kills, (gameplay.player.health + gameplay.player.shield) * 0.5f, ff.wave.style);
+    if (!ff.over && ff.dir.state != FF_DIR_VICTORY) score += ff_open_wave_score(ff.dir.wave, (gameplay.player.health + gameplay.player.shield) * 0.5f);
     ffr_entry_t e;
     memset(&e, 0, sizeof(e));
     e.score = score > 0 ? (uint32_t)score : 0u;
@@ -17482,7 +17491,9 @@ static void firefight_tick(float dt, int accept, int back) {
     unsigned live = 0;
     for (uint32_t i = 0; i < campaign.spawn_count; i++) if (campaign_spawn_alive(&campaign, i) && !ff_is_bot_id(i)) live++;   /* the bots are not enemies */
     ff.live = live;
-    static uint8_t prev_accept, prev_back;
+    static uint8_t prev_accept, prev_back, prev_overlay;
+    if (prev_overlay && !ff_overlay.open) { prev_accept = (uint8_t)accept; prev_back = (uint8_t)back; }   /* the press that closed the overlay is not the VICTORY screen's FINISH / ENDLESS */
+    prev_overlay = (uint8_t)ff_overlay.open;
     const int accept_edge = accept && !prev_accept, back_edge = back && !prev_back;
     prev_accept = (uint8_t)accept; prev_back = (uint8_t)back;
     if (ff.dir.state == FF_DIR_VICTORY) {
@@ -17517,6 +17528,7 @@ static void firefight_tick(float dt, int accept, int back) {
     if (events & FF_EV_WAVE_START) {
         ff_wave_reset(&ff.wave);
         ff.wave.damaged = 0;
+        ff.wave_closed = 0;
         firefight_rearm_ring();
         firefight_music(ff.arena, ff.dir.wave);   /* TERMINUS: wave 10's song */
         ffc_event(&ff.chat, ff.dir.wave == FF_WAVES ? FFC_S_WAVE_10 : FFC_S_WAVE_START, FFC_NO_BOT);
@@ -24051,6 +24063,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         }
     }
     const unsigned entry_map = map_current();
+    const int menu_campaign_active = pause_menu ? pause_menu->campaign_active : 0;   /* the overlay's SETTINGS pages set it (they are the pause menu's); put back on the way out */
     campaign_error[0] = 0;
     loading_error = 0;
     campaign_mode = 1;
@@ -24130,6 +24143,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     dialogue_shutdown();
     campaign_mode = 0;
     firefight_mode = 0;
+    ff_invuln_left = 0.0f;   /* a revive's 2 s still running when the run ended: level_view reads it every frame of the next campaign */
     firefight_gravity(1.0f);
     campaign_free(&campaign);
     campaign_valid = checkpoint_valid = 0;
@@ -24137,6 +24151,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     level_set_map(entry_map);   /* the menu's map again; the host's tables go, as a level select drops them */
     asset_tagindex_close();     /* reopened by the next load */
     ff_record_to = NULL;
+    if (pause_menu) pause_menu->campaign_active = menu_campaign_active;
     if (ff_profile_held) {   /* FRAME RATE 60: the saved video set again; HALOCFG is not written for the profile */
         pause_menu->video = ff_video_saved;
         uint8_t ff_cfg_after[SETTINGS_SIZE];
