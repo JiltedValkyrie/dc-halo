@@ -43,13 +43,14 @@ _Static_assert(sizeof(dcvp_key_t) == 14, "DCVP key");
 #define COAST_DAMP 0.835f                    /* slowly_stop_vehicle */
 
 typedef struct { const vehicle_world_t *world; int traces; } sim_t;
-typedef struct { int n; float angle[2], speed[2]; } drive_t;
+typedef struct { int n; float angle[2], speed[2]; float antigrav; } drive_t;   /* antigrav: powered_mass_point_datum.antigrav_fraction (the scout: seat_power[0]) */
 typedef struct {
     shz_vec3_t pos, r, vel, fwd, up;
     float depth, dist, ndup;                 /* depth: signed, > 0 in contact; dist: distance from the point to the surface along its normal */
     int probed, hit, ground, rest;
     shz_vec3_t n, slip;                      /* ground plane normal; velocity_relative_to_ground (physics.c :1829-1835, + the powered part :1869) */
     uint8_t material;                        /* ground_material_type, VEHICLE_MATERIAL_NONE none */
+    int antigrav;                            /* _point_antigraving_bit (physics.c :1039): the point's antigrav ray found the ground this tick */
 } mp_t;
 
 static inline shz_vec3_t vget(const float *a) { return shz_vec3_init(a[0], a[1], a[2]); }
@@ -63,8 +64,8 @@ static inline shz_mat3x3_t frame_of(shz_vec3_t fwd, shz_vec3_t up) {
 }
 static inline float sqrf(float x) { return x * x; }
 
-int vehicle_type_simulated(const dcvh_type_t *t) {
-    return t->vehicle_type == 1 && !(t->type_flags & DCVH_TYPE_PHYS_OLD) && t->point_count > 0;
+int vehicle_type_simulated(const dcvh_type_t *t) {   /* the jeep, and the alien scout since CE fidelity G / V4 piece G1 (update_alien_scout_physics) */
+    return (t->vehicle_type == DCVH_VEHICLE_HUMAN_JEEP || t->vehicle_type == DCVH_VEHICLE_ALIEN_SCOUT) && !(t->type_flags & DCVH_TYPE_PHYS_OLD) && t->point_count > 0;
 }
 
 int vehicle_runs_over(const dcvh_type_t *t) {
@@ -305,6 +306,13 @@ static void make_drive(const dcvh_type_t *t, const vehicle_t *v, drive_t *d) {
      * (the quaternion (0, 0, sin(turn/2), cos(turn/2)) is a rotation of `turn` about the vertical; the matrix transpose OpenCE applies afterwards
      * is a convention of its row-vector matrices.  The sign is fixed by the physical result and tested: a positive turn yaws the vehicle left). */
     d->n = 0;
+    d->antigrav = 0.0f;
+    if (t->vehicle_type == DCVH_VEHICLE_ALIEN_SCOUT) {
+        /* update_alien_scout_physics :2124-2140: every powered mass point gets antigrav_fraction = seat_power[0] and the identity rotation (no tyre steering,
+         * no drive speed): the scout moves by its magic force (scout_magic), not by powered ground friction */
+        d->antigrav = v->seat_power[0];
+        return;
+    }
     if (t->vehicle_type == 0 && t->powered_count == 2) {
         /* update_human_tank_physics (units/vehicles.c :1877): the two powered points are the treads, left = speed - turn, right = turn + speed, with no
          * steering rotation (rotation_pairs (0,0),(0,1)); `turn` of a tank is a speed (vehicle_update :2611), not an angle.  Used only by the offline cutscene
@@ -326,6 +334,28 @@ static void make_drive(const dcvh_type_t *t, const vehicle_t *v, drive_t *d) {
 static __attribute__((noinline)) void steer_axes(float angle, shz_vec3_t *lf, shz_vec3_t *lu) {
     *lf = shz_vec3_rotate_z(*lf, angle);
     *lu = shz_vec3_rotate_z(*lu, angle);
+}
+
+#define POWERED_ANTIGRAV_BIT (1u << 6)       /* _powered_mass_point_antigrav_bit (the Ghost's powered rows: flags 64) */
+
+/* physics.c physics_compute_new :1007-1041, the antigrav of one powered mass point: a ray straight down from the point, `radius + antigrav_height` long
+ * (the 0xC0A0 ground set), and on a hit a force along the plane normal
+ *     (ground_effect^2 g - dot(n, v) damp) x antigrav_fraction x strength x total mass x pin_fraction(up.k, k0, k1),
+ * ground_effect = 1 - height / antigrav_height above the surface (height = distance - radius), 1 at or under it; the point is then antigraving (bit 4).
+ * DEPARTURE D1 (Dreamcast CPU, vehicle traces are budgeted, D13): no ray of its own. The point's ground ray (ground_probe, the same vertical line and
+ * the same flags) is extended to reach `radius + antigrav_height` below the point (compute_forces) and its hit is read here: `vdist` is the vertical
+ * distance from the point to the surface. Remaining difference: the ground ray starts `radius` above the point, so a surface between the point and
+ * that start counts as height < 0 (ground effect 1) where OpenCE's ray, which starts at the point, would not see it; a wall (normal z <= 0.05) is no
+ * hit for either use. Returns 1 when the point is antigraving. */
+static __attribute__((noinline)) int antigrav_force(const dcvh_powered_t *pd, float radius, float vdist, shz_vec3_t n, shz_vec3_t vel, shz_vec3_t up, float fraction,
+                                                    float mass, shz_vec3_t *force) {
+    if (!(vdist <= radius + pd->height)) return 0;
+    const float height = vdist - radius;
+    const float alignment = pin_fraction(up.z, pd->k0, pd->k1);
+    const float ground_effect = height > 0.0f && pd->height > 0.0f ? 1.0f - height / pd->height : 1.0f;
+    const float magnitude = (ground_effect * ground_effect * VEHICLE_G - shz_vec3_dot(n, vel) * pd->damp) * fraction * pd->antigrav_strength * mass * alignment;
+    *force = shz_vec3_add(*force, shz_vec3_scale(n, magnitude));
+    return 1;
 }
 
 /* One mass point of physics.c physics_compute_new: its place, the ground contact and the force and torque it adds.  A function of its own (noinline)
@@ -397,6 +427,11 @@ static __attribute__((noinline)) void point_forces(const point_ctx_t *c, const d
     }
     shz_vec3_t air = shz_vec3_scale(m->vel, -d->mass * ph->air_friction);
     force = shz_vec3_add(force, friction_evaluate(d->friction_type, d->friction_par, d->friction_perp, air, m->fwd, m->up));
+    if (m->hit && d->powered_index >= 0 && d->powered_index < (int)t->powered_count) {
+        const dcvh_powered_t *pd = &defs->powered[t->first_powered + d->powered_index];
+        if (pd->flags & POWERED_ANTIGRAV_BIT)
+            m->antigrav = antigrav_force(pd, d->radius, n.z > 0.05f ? dist / n.z : 0.0f, n, m->vel, m->up, drv->antigrav, ph->mass, &force);
+    }
     m->ground = m->hit && depth > 0.0f;
     m->n = n;
     m->material = m->hit ? material : VEHICLE_MATERIAL_NONE;
@@ -415,6 +450,13 @@ static void compute_forces(const vehicle_defs_t *defs, const dcvh_type_t *t, con
     for (unsigned k = 0; k < t->susp_count && k < VEHICLE_MAX_SUSPENSION; k++) {
         const dcvh_susp_t *su = &defs->suspension[t->first_susp + k];
         if (su->point_index >= 0 && su->point_index < (int)t->point_count && -su->extension > reach[su->point_index]) reach[su->point_index] = -su->extension;
+    }
+    for (unsigned i = 0; i < t->point_count; i++) {          /* DEPARTURE D1: an antigrav point's ground ray also serves its antigrav probe (antigrav_force) */
+        const int pw = pts[i].powered_index;
+        if (pw >= 0 && pw < (int)t->powered_count && (defs->powered[t->first_powered + pw].flags & POWERED_ANTIGRAV_BIT)) {
+            const float probe = pts[i].radius + defs->powered[t->first_powered + pw].height;
+            if (probe > reach[i]) reach[i] = probe;
+        }
     }
     for (unsigned i = 0; i < t->point_count; i++) {
         shz_vec3_t force;
@@ -554,6 +596,122 @@ int vehicle_rest_test(int rest_points, int points, int ground_points, float lin_
 }
 
 /* ---------------------------------------------------------------------------------------------------------------------------------------------
+ * the alien scout (the Ghost, CE fidelity G / V4 piece G1, docs/plans/vehicles/GHOST_DESIGN.md): units/vehicles.c update_alien_scout_physics :2105-2393.
+ * The mass points, ground contact, friction and gravity are the jeep's (physics_compute_new); the antigrav is antigrav_force; what is the scout's own
+ * is the magic force and torque (scout_magic, added to the solver's totals as physics.c physics_update :2301-2320 does) and the hover state (scout_hover).
+ * DEPARTURE D2 (adaptation 5, the port has no water depth or forces): the `water_depth < 0.5` test of :2142 always passes. */
+
+/* math/real_math.h normalize2d: a vector shorter than _real_epsilon stays as it is (OpenCE leaves it and returns 0) */
+static inline shz_vec2_t scout_normalize2d(shz_vec2_t v) {
+    const float m = shz_sqrtf(shz_vec2_magnitude_sqr(v));
+    return m >= 0.0001f ? shz_vec2_scale(v, 1.0f / m) : v;
+}
+
+#define SCOUT_STEER_CUT_ANGLE 0.785398185f   /* :2172 45 degrees */
+#define SCOUT_YAW_GAIN 0.0069813174f         /* :2192 desired yaw rate = sqrt(|steering| x this) rad/tick */
+#define SCOUT_YAW_ACCEL 0.0034906587f        /* :2198 the yaw rate error clamp, rad/tick^2 (0.2 degrees) */
+#define SCOUT_CONTROL_TORQUE 0.0015514038f   /* :2253-2256 the stick's air attitude torque */
+#define SCOUT_LEVEL_TORQUE 0.0038785094f     /* :2258 */
+#define SCOUT_JUMP_PITCH (-0.005817764f)     /* :2307 */
+
+/* update_alien_scout_physics :2124-2352: the magic force and torque of one tick from the vehicle's state BEFORE the physics step (seat power, hover,
+ * throttle, steering angle, the brake flag, on ground / airborne ticks). t->max_fwd is the definition's `unknown2f8` (maximum forward speed, 0.225 on the
+ * Ghost), t->accel its `unknown300` (acceleration, 0.005). Both outputs are written. */
+static __attribute__((noinline)) void scout_magic(const dcvh_type_t *t, const dcvh_physics_t *ph, const vehicle_t *v, shz_vec3_t *force_out, shz_vec3_t *torque_out) {
+    shz_vec3_t force = shz_vec3_fill(0.0f), torque = shz_vec3_fill(0.0f);
+    const float antigrav = v->seat_power[0], hover = v->hover_level, steering = v->steering_angle;
+    const shz_vec3_t fwd = vget(v->forward), up = vget(v->up), w = vget(v->ang), vel = vget(v->vel);
+    if (up.z > -0.2f) {                                  /* :2142 (water: DEPARTURE D2) */
+        const shz_mat3x3_t F = frame_of(fwd, up);
+        const shz_vec3_t local = shz_mat3x3_transform_vec3_transpose(&F, vel);
+        if (hover > 0.0f) {                              /* :2153-2185 the drive: a target LOCAL velocity, forward and sideways */
+            float maximum_speed = t->max_fwd, maximum_acceleration = t->accel;
+            if (v->flags & VEH_F_BRAKE) maximum_speed *= 0.8f;
+            shz_vec3_t acceleration = shz_vec3_init(maximum_speed * v->throttle_i - local.x, maximum_speed * v->throttle_j - local.y, 0.0f);
+            if (v->on_ground_ticks > 0 && shz_fabsf(steering) > SCOUT_STEER_CUT_ANGLE)
+                maximum_acceleration *= 1.0f - shz_fminf((float)v->on_ground_ticks * 0.05f, 0.98f);
+            const float a2 = shz_vec3_magnitude_sqr(acceleration);   /* limit3d */
+            if (a2 > maximum_acceleration * maximum_acceleration) acceleration = shz_vec3_scale(acceleration, maximum_acceleration * shz_inv_sqrtf(a2));
+            force = shz_vec3_add(force, shz_vec3_scale(shz_mat3x3_transform_vec3(&F, acceleration), ph->mass * hover));
+        }
+        if (hover > 0.0f) {                              /* :2187-2206 the yaw seek toward the look */
+            const float current = shz_vec3_dot(up, w);
+            const float sign = steering != 0.0f ? (steering < 0.0f ? -1.0f : 1.0f) : 0.0f;
+            float desired = shz_sqrtf(shz_fabsf(steering) * SCOUT_YAW_GAIN) * sign;
+            if (shz_fabsf(desired) > 0.0001f && steering / desired < 2.0f) desired = steering * 0.5f;
+            const float error = shz_clampf(desired - current, -SCOUT_YAW_ACCEL, SCOUT_YAW_ACCEL);
+            torque = shz_vec3_add(torque, shz_vec3_scale(up, error * ph->zz * hover));
+        }
+        if (hover < 1.0f) {                              /* :2208-2294 the air attitude: level seeking plus the stick */
+            const shz_vec3_t left = shz_vec3_cross(up, fwd);
+            const shz_vec2_t forward2d = scout_normalize2d(shz_vec2_init(fwd.x, fwd.y)), left2d = scout_normalize2d(shz_vec2_init(left.x, left.y));
+            float control_i = 0.0f, control_j = 0.0f, torque_a, torque_b;
+            if (up.z > 0.0f) {
+                const shz_vec2_t up2d = shz_vec2_init(up.x, up.y), w2d = shz_vec2_init(w.x, w.y);
+                const float level_i = -shz_vec2_dot(up2d, forward2d) - 15.0f * shz_vec2_dot(w2d, left2d);
+                const float level_j = -shz_vec2_dot(up2d, left2d) + 15.0f * shz_vec2_dot(w2d, forward2d);
+                const float pa = v->throttle_i * level_i, pb = v->throttle_j * level_j;
+                const float weight_a = shz_fabsf(level_i) * (pa != 0.0f ? (pa < 0.0f ? -1.0f : 1.0f) : 0.0f);
+                const float weight_b = shz_fabsf(level_j) * (pb != 0.0f ? (pb < 0.0f ? -1.0f : 1.0f) : 0.0f);
+                control_i += v->throttle_i * shz_clampf(weight_a + 1.0f, 0.3f, 2.5f) * SCOUT_CONTROL_TORQUE;
+                control_j += v->throttle_j * shz_clampf(weight_b + 1.0f, 0.3f, 2.5f) * SCOUT_CONTROL_TORQUE;
+                const float level_scale = (1.0f - up.z) * SCOUT_LEVEL_TORQUE;
+                torque_a = level_scale * level_i + control_i;
+                torque_b = level_scale * level_j;
+            } else {
+                torque_a = v->throttle_i * SCOUT_CONTROL_TORQUE + control_i;
+                torque_b = v->throttle_j * SCOUT_CONTROL_TORQUE;
+            }
+            torque_b += control_j;
+            const shz_vec3_t air = shz_vec3_add(shz_vec3_scale(left, ph->yy * torque_a), shz_vec3_scale(fwd, -(ph->xx * torque_b)));
+            torque = shz_vec3_add(torque, shz_vec3_scale(air, 1.0f - hover));
+        }
+        if (v->flags & VEH_F_BRAKE) {                    /* :2296-2344 jump held: nose up and lift with forward speed, a fading push while airborne */
+            const float speed = t->max_fwd > 0.0f ? shz_clampf(shz_vec3_dot(fwd, vel) / t->max_fwd, 0.0f, 1.0f) : 0.0f;
+            const shz_vec3_t left = shz_vec3_cross(up, fwd);
+            if (speed > 0.0f) {
+                torque = shz_vec3_add(torque, shz_vec3_scale(left, ph->yy * speed * hover * SCOUT_JUMP_PITCH));
+                force.z += ph->mass * speed * hover * 0.004f;
+            }
+            if (v->airborne_ticks > 0) {
+                shz_vec3_t axis = shz_vec3_cross(left, shz_vec3_init(0.0f, 0.0f, 1.0f));
+                const float m = shz_sqrtf(shz_vec3_magnitude_sqr(axis));   /* normalize3d: 0 below _real_epsilon */
+                if (m >= 0.0001f) {
+                    axis = shz_vec3_scale(axis, 1.0f / m);
+                    const float fade = shz_clampf(1.0f - (float)v->airborne_ticks * (1.0f / 30.0f), 0.0f, 1.0f);
+                    force = shz_vec3_add(force, shz_vec3_scale(axis, (1.0f - hover) * ph->mass * fade * 0.002f));
+                    force.z += (1.0f - hover) * ph->mass * fade * 0.001f;
+                }
+            }
+        }
+        force = shz_vec3_scale(force, antigrav);        /* :2346-2352 */
+        torque = shz_vec3_scale(torque, antigrav);
+    }
+    *force_out = force;
+    *torque_out = torque;
+}
+
+/* The magic terms added to the solver's totals (physics.c physics_update :2301-2320). Its own noinline function so the jeep's force sums are never
+ * merged with a zero magic term: with -ffast-math the Warthog must stay bit identical (tests/test_vehicle_ghost.py WarthogIdentity). */
+static __attribute__((noinline)) void scout_add_magic(const dcvh_type_t *t, const dcvh_physics_t *ph, const vehicle_t *v, shz_vec3_t *total_force, shz_vec3_t *total_torque) {
+    shz_vec3_t magic_force, magic_torque;
+    scout_magic(t, ph, v, &magic_force, &magic_torque);
+    *total_force = shz_vec3_add(*total_force, magic_force);
+    *total_torque = shz_vec3_add(*total_torque, magic_torque);
+}
+
+/* update_alien_scout_physics :2356-2388, after the physics step: ratio = the powered mass points antigraving / the powered mass points (the points whose
+ * powered_mass_point_index is set), target PIN(ratio x max(up.k, 0.4), 0, 1), moved by at most 0.1 a tick. */
+static void scout_hover(vehicle_t *v, int powered_points, int antigraving_points) {
+    const float maximum = shz_fmaxf(v->up[2], 0.4f);
+    const float ratio = powered_points > 0 ? (float)antigraving_points / (float)powered_points : 0.0f;
+    float target = shz_clampf(ratio * maximum, 0.0f, 1.0f);
+    if (target - v->hover_level > 0.1f) target = v->hover_level + 0.1f;
+    else if (target - v->hover_level < -0.1f) target = v->hover_level - 0.1f;
+    v->hover_level = target;
+}
+
+/* ---------------------------------------------------------------------------------------------------------------------------------------------
  * physics_update_new for one jeep tick */
 
 static void physics_step(const vehicle_defs_t *defs, vehicle_t *v, const dcvh_type_t *t, sim_t *sim) {
@@ -570,9 +728,11 @@ static void physics_step(const vehicle_defs_t *defs, vehicle_t *v, const dcvh_ty
     }
     float prev_vel[3];
     memcpy(prev_vel, v->vel, 12);   /* vehicle_update's previous_velocity, for create_crashing_effects */
+    const int scout = t->vehicle_type == DCVH_VEHICLE_ALIEN_SCOUT;
     make_drive(t, v, &drv);
     compute_forces(defs, t, ph, v, &drv, sim, mp, &tf, &tt);
     /* vehicle.collision_force / torque are zero (vehicle-vehicle contact is dropped, adaptation 5); no magic force for the jeep */
+    if (scout) scout_add_magic(t, ph, v, &tf, &tt);      /* physics.c physics_update :2301-2320; v is still the state before the step */
 
     shz_vec3_t lin_acc = shz_vec3_scale(tf, shz_invf(ph->mass));
     shz_vec3_t lin_vel = shz_vec3_add(lin_acc, vget(v->vel));
@@ -637,18 +797,26 @@ static void physics_step(const vehicle_defs_t *defs, vehicle_t *v, const dcvh_ty
     memcpy(v->forward, fwd, 12);
     memcpy(v->up, up, 12);
 
-    int rest_points = 0, ground = 0;
-    for (unsigned i = 0; i < t->point_count; i++) { rest_points += mp[i].rest; ground += mp[i].ground; }
+    int rest_points = 0, ground = 0, antigraving = 0;
+    for (unsigned i = 0; i < t->point_count; i++) { rest_points += mp[i].rest; ground += mp[i].ground; antigraving += mp[i].antigrav; }
     v->ground_points = (uint8_t)ground;
     v->at_rest = (uint8_t)vehicle_rest_test(rest_points, (int)t->point_count, ground, shz_vec3_magnitude_sqr(lin_vel), shz_vec3_magnitude_sqr(ang_vel),
                                             shz_vec3_magnitude_sqr(lin_acc), shz_vec3_magnitude_sqr(ang_acc));
 
-    /* compute_airborne_ticks */
+    if (scout) {                                         /* update_alien_scout_physics :2356-2388: the hover state after physics_update */
+        int powered = 0;
+        for (unsigned i = 0; i < t->point_count; i++) powered += pts[i].powered_index >= 0;
+        scout_hover(v, powered, antigraving);
+    }
+    /* compute_airborne_ticks; :917-918: an antigraving point also resets airborne_ticks but is no ground (the jeep has none) */
     if (v->airborne_ticks < 0xff) v->airborne_ticks++;
     if (ground) {
         v->airborne_ticks = 0;
         if (v->on_ground_ticks < 0xff) v->on_ground_ticks++;
-    } else v->on_ground_ticks = 0;
+    } else {
+        v->on_ground_ticks = 0;
+        if (antigraving) v->airborne_ticks = 0;
+    }
 
     slip_events(t, pts, mp);                             /* vehicle_update :2669 create_slipping_effects, before update_suspension */
     if (!suspension_sound(suspension_update(defs, v, t, mp)))
@@ -691,8 +859,8 @@ static void vehicle_tick(const vehicle_defs_t *defs, vehicle_t *v, const vehicle
         memset(v->facing, 0, 12);                        /* HYPOTHESIS: an empty seat leaves desired_facing_vector zero, so the steering angle is 0 */
         v->flags &= ~VEH_F_CROUCH;
     }
-    {
-        float target = v->driver >= 0 ? 1.0f : 0.0f;
+    {   /* units.c :6058-6098: seat 0 is powered while there is a driver and the unit is not dead (:6079 _object_dead_bit) */
+        float target = v->driver >= 0 && !(v->flags & VEH_F_DEAD) ? 1.0f : 0.0f;
         float up_rate = t->powered_seat_up > 0.0f ? 1.0f / (t->powered_seat_up * 30.0f) : 1.0f;
         float down_rate = t->powered_seat_down > 0.0f ? 1.0f / (t->powered_seat_down * 30.0f) : 1.0f;
         float *sp = &v->seat_power[0];
