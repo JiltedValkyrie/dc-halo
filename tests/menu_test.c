@@ -139,8 +139,72 @@ int main(void) {
     }
     if (FIREFIGHT_MODE) {   /* FIREFIGHT: A opens its page (FIGHT, START); never over a campaign in progress; START asks main.c for the arena (launch 9) */
         m.ff_sides = 3u;   /* both sides on this disc */
+        if (OUTPOST_RELEASE) {   /* the first visit asks for your Spartan; B leaves it for the hub and it is not asked again */
+            tap(&m, INPUT_ACCEPT);
+            assert(m.page == PAGE_OP_YOU && m.you_row == YOU_TAG);
+            tap(&m, INPUT_ACCEPT);   /* A on TAG: edit the first letter */
+            assert(m.you_edit && m.you_pos == 0);
+            tap(&m, INPUT_UP);
+            assert(m.op.tag[0] == 'T' && m.op_dirty);   /* S -> T */
+            tap(&m, INPUT_RIGHT);
+            assert(m.you_pos == 1);
+            tap(&m, INPUT_LEFT); tap(&m, INPUT_LEFT);
+            assert(m.you_pos == 2);   /* wraps */
+            tap(&m, INPUT_DOWN);
+            assert(m.op.tag[2] == 'B');   /* C -> B */
+            tap(&m, INPUT_BACK);
+            assert(!m.you_edit && m.page == PAGE_OP_YOU);   /* B ends the edit, it does not leave */
+            tap(&m, INPUT_DOWN);
+            tap(&m, INPUT_RIGHT);
+            assert(m.you_row == YOU_COLOUR && m.op.colour == 164);
+            tap(&m, INPUT_DOWN); tap(&m, INPUT_RIGHT);
+            assert(m.op.gender == OPS_GENDER_FEMALE);
+            tap(&m, INPUT_DOWN); tap(&m, INPUT_ACCEPT);
+            assert(m.page == PAGE_OP_INTERESTS);
+            tap(&m, INPUT_ACCEPT); tap(&m, INPUT_DOWN); tap(&m, INPUT_ACCEPT); tap(&m, INPUT_DOWN); tap(&m, INPUT_ACCEPT); tap(&m, INPUT_DOWN);
+            assert(ops_interest_count(&m.op) == 3 && tap(&m, INPUT_ACCEPT) == MENU_SILENT && ops_interest_count(&m.op) == 3);   /* a fourth is refused */
+            tap(&m, INPUT_BACK);
+            assert(m.page == PAGE_OP_YOU);
+            tap(&m, INPUT_DOWN); tap(&m, INPUT_RIGHT);
+            assert(m.you_row == YOU_FIELD0 && m.op.backstory[0] == 1);
+            tap(&m, INPUT_LEFT); tap(&m, INPUT_LEFT);
+            assert(m.op.backstory[0] == OPS_BACKSTORY_CHOICES - 1);   /* wraps */
+            tap(&m, INPUT_UP); tap(&m, INPUT_UP); tap(&m, INPUT_UP); tap(&m, INPUT_UP);
+            assert(m.you_row == YOU_TAG);
+            tap(&m, INPUT_UP);
+            assert(m.you_row == YOU_DONE);   /* wraps */
+            tap(&m, INPUT_BACK);
+            assert(m.page == PAGE_OUTPOST && (m.op.flags & OPS_F_PROFILE) && m.op_dirty);
+            tap(&m, INPUT_BACK);
+            assert(m.page == PAGE_MAIN);
+        }
         tap(&m, INPUT_ACCEPT);
+        if (OUTPOST_RELEASE) {   /* OUTPOST: the hub first; CODEX from it goes back to it, MISSIONS is the FIREFIGHT page */
+            assert(m.page == PAGE_OUTPOST && m.op_row == OP_ROW_MISSIONS && m.launch_level == 0);
+            tap(&m, INPUT_DOWN);
+            assert(m.op_row == OP_ROW_YOU);
+            tap(&m, INPUT_DOWN);
+            assert(m.op_row == OP_ROW_CODEX);
+            tap(&m, INPUT_ACCEPT);
+            assert(m.page == PAGE_FF_CODEX && m.op_codex_hub);
+            tap(&m, INPUT_BACK);
+            assert(m.page == PAGE_OUTPOST && m.op_row == OP_ROW_CODEX);
+            tap(&m, INPUT_DOWN);
+            assert(m.op_row == OP_ROW_MISSIONS);   /* wraps */
+            tap(&m, INPUT_UP);
+            assert(m.op_row == OP_ROW_CODEX);
+            tap(&m, INPUT_UP);
+            tap(&m, INPUT_UP);
+            assert(m.op_row == OP_ROW_MISSIONS);
+            assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT);
+        }
         assert(m.page == PAGE_FIREFIGHT && m.ff_row == 0 && m.ff_side == 0 && m.launch_level == 0);
+        m.ff_sides = 7u;   /* FORERUNNER on this disc too: offered with the switch, never without it */
+        m.ff_side = 1;
+        tap(&m, INPUT_RIGHT);
+        assert(m.ff_side == (OUTPOST_RELEASE ? 2 : 0));
+        m.ff_side = 0;
+        m.ff_sides = 3u;
         tap(&m, INPUT_RIGHT);
         assert(m.ff_side == 1);   /* COVENANT */
         tap(&m, INPUT_RIGHT);
@@ -234,9 +298,11 @@ int main(void) {
         tap(&m, INPUT_ACCEPT);
         assert(m.launch_level == 9 && m.page == PAGE_MAIN);
         m.launch_level = 0;
-        tap(&m, INPUT_ACCEPT);   /* the page again: B goes back to the main menu */
+        tap(&m, INPUT_ACCEPT);   /* the page again: B goes back to the main menu (through the hub with OUTPOST_RELEASE) */
+        if (OUTPOST_RELEASE) { assert(m.page == PAGE_OUTPOST); tap(&m, INPUT_ACCEPT); m.op_row = OP_ROW_MISSIONS; }
         assert(m.page == PAGE_FIREFIGHT);
         tap(&m, INPUT_BACK);
+        if (OUTPOST_RELEASE) { assert(m.page == PAGE_OUTPOST); tap(&m, INPUT_BACK); }
         assert(m.page == PAGE_MAIN && m.main_row == menu_main_row_of(MAIN_FIREFIGHT));
         m.main_row = menu_main_row_of(MAIN_DISCOGRAPHY);
     }
