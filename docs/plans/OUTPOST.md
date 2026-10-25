@@ -230,9 +230,9 @@ Two upgrades are enough: a third tier would need another model; a cheap "trim" (
 | Spartan, **female**, Mark V (new) | none | **644 (approved mesh)**; feminine proportions, a Halo 4-style chest plate; a 19-node CE rig or the 33 H2 body bones, below |
 | Spartan, Mark VI (second armour model) | **819** (existing lowest play tier) | stays; the **female** Mark VI is a hand cut **<= 900** (one more cut; Question F) |
 | marine, **male** | `marine_armored` **2,444** (the port's lowest; `marine` 3,764) | **558 (approved low mesh)**, the ODST-style helmet kept |
-| marine, **female** | the H2 `marine_female`: LOW near level 1,143 + helmet 100 + packs about 100, **about 1,350** (high 1,774; slots 1 to 3 share a 564 set that is the far set, not used) | **<= 1,450**; the approved heads come to **1,347 / 1,399 / 1,443** triangles (three heads on one body) |
+| marine, **female** | the H2 `marine_female`: LOW near level 1,143 + helmet 100 + packs about 100, **about 1,350** (high 1,774; slots 1 to 3 share a 564 set that is the far set, not used) | **846 (the approved cut, her "yes 846 is good")**, all three heads about that; the first cuts were 1,347 / 1,399 / 1,443 |
 
-**Cost of 3 bots + the player (triangles per frame at LOW), with the APPROVED meshes (rev 5: the budgets follow the meshes 9c cut and she approved, not the plan numbers):** male Spartan 653, female Spartan 644, male marine 558, female marine up to 1,450 (heads 1,347 / 1,399 / 1,443). **Worst case 4 x 1,450 = 5,800** (a squad of four female marines), the all-Spartan case about 2,600, a typical mix about 3,000 to 3,500; today's worst (3 male marine_armored + Chief) is 7,985. The host test `tests/outpost_bodies_test.py` pins each body at its approved count and the worst sum at 5,800. The female Mark VI (<= 900) stays a class in the plan for a later piece. For scale: the same frame draws up to 16 enemies at a few hundred triangles each.
+**Cost of 3 bots + the player (triangles per frame at LOW), with the APPROVED meshes (rev 5: the budgets follow the meshes 9c cut and she approved, not the plan numbers):** male Spartan 653, female Spartan 644, male marine 558, female marine **846** (the final cut; the first one was up to 1,450). **Worst case 4 x 846 = 3,384** (a squad of four female marines; the Chief's low body is 653, so the heaviest single body is the female marine), the all-Spartan case about 2,600, a typical mix about 2,600 to 3,200; today's worst (3 male marine_armored + Chief) is 7,985. The host test `tests/outpost_bodies_test.py` pins each body at its approved count and the worst sum at 3,384. The female Mark VI (<= 900) stays a class in the plan for a later piece. For scale: the same frame draws up to 16 enemies at a few hundred triangles each.
 (9c adjusts the cuts to what the by-eye review accepts; the host test pins the sum of the four LOW bodies, `tests/outpost_bodies_test.py`). For scale: the same frame draws up to 16 enemies at a few hundred triangles each.
 
 **The female Spartan body and the skeleton question (her "retarget to the Halo 2 female skeleton if the bones match").** Checked by name (`h2map.render_model`): the Halo 2 female marine's skeleton has **53 nodes** (`pelvis`, `l_thigh`, `spine`, `spine1`, `neck`, `head`, clavicles, upper arms, forearms, hands, 6 finger bones a hand, and
@@ -303,7 +303,7 @@ and the tag shape every screen; O5 can run in parallel with O7 / O8 (data side);
 8. **Scope**: one lead-visible commit per piece; the hub (O1) can ship alone and gives her the screen to react to.
 
 9. **The H2 voice and body pipeline is unproven**: format and size of the H2 clips are not read yet (O5a), the gestalt parser is new code, the female marine's mesh has to be bent onto the Chief rig and looked at (53 nodes to 19). If it fails, female characters keep a Spartan or CE-marine body and silence (the fallback); nothing else is lost.
-10. **Hand cuts are someone else's time** (9c): four bodies reviewed by eye; if one is late the roster uses the Spartan body for it. No count cap on marines now, so the triangle budget per body (the approved meshes: 558 to 1,450) is the safety.
+10. **Hand cuts are someone else's time** (9c): four bodies reviewed by eye; if one is late the roster uses the Spartan body for it. No count cap on marines now, so the triangle budget per body (the approved meshes: 558 to 846) is the safety.
 11. **Capped bonuses touch balance**: the 10 % cap per stat is pinned by a host test; the values are placeholders until a boot.
 
 ## 7. Her decisions (revisions 1 to 3) and the remaining questions
@@ -382,7 +382,7 @@ The body classes follow **kind and gender** (a marine bot never wears Spartan ar
 | Spartan, male | the Chief's low body (653) | none | palette |
 | Spartan, female | the female Spartan (644 approved) | none | palette |
 | marine, male | the male marine (558 approved low) | 3 male heads (9c picks from the CE marine faces) | the marine's uniform tint, variant by seed |
-| marine, female | the female marine (<= 1,450; heads 1,347 / 1,399 / 1,443) | 3 female heads: laura, lorraine, michelle (the Halo 2 marine's own) | uniform tint variant |
+| marine, female | the female marine (846 approved; all three heads about that) | 3 female heads: laura, lorraine, michelle (the Halo 2 marine's own) | uniform tint variant |
 
 **Seed rule (stable across runs):** `seed = crc32(callsign in upper ASCII)`. **Head** = `(seed >> 16) % heads` (marine classes). **Colour** = `palette[(seed >> 8) % N]` with the three main companions' colours (blue, red, white) removed from the palette, so no recruit ever shows a main companion's colour;
 a seeded body therefore never reproduces a main companion's exact look (REEF female marine Lorraine blue, KILN male Spartan red, QUILL female Spartan white). **Two recruits in one match** that draw the same colour in the same class re-roll with `seed = crc32(seed bytes + 1)` until they differ, so a squad never has twins.
