@@ -1,0 +1,139 @@
+# OUTPOST story, arena 8: TERMINUS. The site's last hold: a snow bowl under low gravity, the hardest fight of the outpost. Open after the seven other arenas have each been cleared once. The first clear on any side brings the platform's training core online (the reward entry) and opens the ending. 2554, strict canon; the reward is only ever "a combat simulation built from the Chief's recorded engagements".
+
+@brief TERMINUS
+L LAST LINE. LOW GRAVITY, HIGH NOISE.
+L EVERYTHING WE HAVE IS IN THAT BOWL.
+L NOBODY LEAVES UNTIL IT IS DONE.
+
+@debrief TERMINUS FLOOD
+L THE LAST HOLD HELD. THE BOWL IS QUIET.
+L THE TRAINING CORE CAME BACK ONLINE.
+
+@debrief TERMINUS COVENANT
+L THE REMNANT'S FLEET TURNED FOR HOME.
+L THE TRAINING CORE CAME BACK ONLINE.
+
+@debrief TERMINUS FORERUNNER
+L THE SENTINELS FELL SILENT AT LAST.
+L THE TRAINING CORE CAME BACK ONLINE.
+
+@doc 22 MISSION REPORT
+@unlock 21
+H TERMINUS / FLOOD
+N SITE: TERMINUS, A SNOW BOWL.
+N HALF GRAVITY. ONE RIM.
+N FOE: THE FLOOD, IN EVERY FORM
+N THEY HAVE, AT ONCE.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: THE OLD TRAINING CORE
+N CAME BACK ONLINE.
+-
+H DIARY OF KILN
+N Dov Reznik, Master Sergeant,
+N Marine, and tired. Not in the
+N bad way. In the earned way.
+-
+N The Flood filled the bowl. In
+N half gravity they jump high
+N and fall slow. A man could
+N watch one fall for a week.
+N I shot every one on the way down.
+-
+N Ten waves. The last wave was
+N all of them. {TAG} stood at the
+N rim with us and did not fall
+N back. I told them so after.
+N They turned red. Good.
+-
+N I tapped Anja's charm at the
+N start. It was warm at the end.
+N It did not crack. Not once.
+-
+N The core woke when it was over.
+N A record of the Chief's fights,
+N to train with. A record, not the
+N man. I stood in front of it a
+N while. I did not salute.
+N I nearly did.
+-
+N Anja, I am coming home. Not
+N yet. But the road is clear.
+-
+@doc 23 MISSION REPORT
+@unlock 22
+H TERMINUS / COVENANT
+N SITE: TERMINUS, A SNOW BOWL.
+N HALF GRAVITY. ONE RIM.
+N FOE: THE COVENANT REMNANT, ALL
+N OF IT, WITH ITS BIGGEST SHIP.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: THE OLD TRAINING CORE
+N CAME BACK ONLINE.
+-
+H DIARY OF REEF
+N Tamsin Ouko, sergeant. The
+N yard was one thing. This is
+N the whole sea.
+-
+N The remnant came in the dark
+N half of the day with everything.
+N Elites, the big ones, the small
+N ones, and a ship overhead that
+N kept lighting the snow blue.
+-
+N I held the rim. I do not move
+N when I hold. {TAG} held beside me
+N and I said, aloud, that this
+N one was a sailor. They did not
+N understand. I meant it kindly.
+-
+N Slow water wins. We did not
+N win. We held. That is the
+N whole of my trade.
+-
+N The core woke after. A thing
+N built from the Chief's records.
+N I am a marine. I have heard
+N his name since boot.
+N It is a record. It is not him.
+N I told it so. It did not argue.
+-
+N Bram, I hummed. All ten waves.
+N Wait for me. I will drive.
+-
+@doc 24 MISSION REPORT
+@unlock 23
+H TERMINUS / FORERUNNER
+N SITE: TERMINUS, A SNOW BOWL.
+N HALF GRAVITY. ONE RIM.
+N FOE: THE SENTINELS, IN THE
+N HUNDREDS, FROM THE ICE.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: THE OLD TRAINING CORE
+N CAME BACK ONLINE.
+-
+H DIARY OF QUILL
+N Log, the last day. Uh, I
+N think it is the last day. I
+N kept writing in case it was.
+-
+N Wave one. Sentinels, three.
+N Wave five, thirty. Wave nine, I
+N stopped counting and started
+N whistling. Kiln did not mind.
+-
+N Wave ten. They came out of the
+N ice in a ring. In half gravity
+N their light line hung in the
+N air like thread. We went
+N through it, together, {TAG} first.
+-
+N The core woke. Sorry, I wrote it
+N down twice. A record of the
+N Chief's fights. A training thing.
+N A record is not a person. I know.
+N I wrote that down three times.
+-
+N Pilar, I am going to be fine.
+N I held on. The logbook is full.
+-

@@ -23887,6 +23887,16 @@ void level_outpost_intro(const video_t *video, int music_volume, const char tag[
     hud_shutdown();
     menu_pvr_start();
 }
+int level_outpost_reader_doc(const video_t *video, const struct oi_doc *doc, const char tag[4], int female) {
+    wide_forced_off=1;
+    level_pvr_start(video);
+    video_setup(video);
+    hud_init();
+    const int finished = outpost_reader_play_doc(doc, tag, female);
+    hud_shutdown();
+    menu_pvr_start();
+    return finished;
+}
 int level_outpost_reader(const video_t *video, unsigned doc, const char tag[4], int female) {
     wide_forced_off=1;
     level_pvr_start(video);

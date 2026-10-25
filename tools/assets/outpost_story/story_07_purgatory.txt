@@ -1,0 +1,125 @@
+# OUTPOST story, arena 7: PURGATORY. A canyon pass nobody likes, cut deep: the enemy keeps coming up it. Second to last. The first clear on the third side upgrades a facility of the base. 2554, strict canon.
+
+@brief PURGATORY
+L THEY KEEP COMING. SO DO WE.
+L THE CANYON IS THE LAST GATE.
+L ONE MORE BEFORE THE END.
+
+@debrief PURGATORY FLOOD
+L THE PASS WAS MINED AND THE MINES WENT.
+L THE MAN WHO MINED IT DEMANDED A VOTE.
+
+@debrief PURGATORY COVENANT
+L THE MOUNT STOOD WITH ITS BARREL WARM.
+L THE GUNNER WAS RELIEVED. HE SULKED.
+
+@debrief PURGATORY FORERUNNER
+L THE FACILITY'S POWER IS STABLE NOW.
+L THE ENGINEER TOOK A BOW.
+
+@doc 19 MISSION REPORT
+@unlock 18
+H PURGATORY / FLOOD
+N SITE: PURGATORY, A DEEP CANYON
+N PASS. ONE WAY IN.
+N FOE: THE FLOOD, WAVE ON WAVE
+N UP THE FLOOR OF THE PASS.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: THE CHARGES LAID FOR THE
+N EVACUATION STILL WORKED.
+-
+H DIARY OF BRIGAND
+N Ruben Okafor, demolitions, sorry
+N for the noise. I laid the charges
+N for the evacuation, and nobody
+N asked me first. I am not upset.
+-
+N The Flood kept coming up the
+N pass. So I kept lighting it.
+N Every one of them walked into
+N a perfectly good plan.
+-
+N {TAG} stood by the second charge
+N and counted down with me. We
+N both laughed at the wrong
+N moment. Nobody died of it.
+-
+N I served in sight of the Chief
+N once. I do not say how near.
+N Mothball does not believe me.
+N I do not blame him.
+-
+N Dear sisters: I do sell
+N insurance. It covers fire.
+-
+@doc 20 MISSION REPORT
+@unlock 19
+H PURGATORY / COVENANT
+N SITE: PURGATORY, A DEEP CANYON
+N PASS. ONE WAY IN.
+N FOE: A COVENANT REMNANT IN
+N FORCE, WITH ARMOUR.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: THE TURRET MOUNT STOOD.
+N SO DID ITS CREW.
+-
+H DIARY OF GANTRY
+N Tomasz Idowu, turret, and I did
+N not leave my post. I was told
+N to wait. I waited with the
+N barrel warm.
+-
+N Twenty years on a gun. Every
+N one I remember. This one had a
+N bad seat and a good sight and
+N it never jammed.
+-
+N The remnant came up the pass in
+N armour. Heavy ones, with the big
+N shields. {TAG} fed the mount. The
+N squad held the sides. It was
+N a clean fight.
+-
+N Pavel, they gave me a desk
+N once. I broke it. Tell your
+N mother I am still alive.
+-
+N The ring is happening for me
+N still, some nights. The gun
+N helps. It is loud enough.
+-
+@doc 21 MISSION REPORT
+@unlock 20
+H PURGATORY / FORERUNNER
+N SITE: PURGATORY, A DEEP CANYON
+N PASS. ONE WAY IN.
+N FOE: SENTINELS, IN FILE ALONG
+N THE CANYON WALLS.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: THE POWER ROOM IS OURS.
+N A FACILITY GOT AN UPGRADE.
+-
+H DIARY OF TALLOW
+N Nessa Ferreira-Boyd, engineer.
+N I went down into the power room
+N under the pass with a torch and
+N a manual I have read four times.
+-
+N The sentinels do not like power.
+N They are drawn to it. I rerouted
+N the mains and they drifted
+N the wrong way. I felt clever.
+-
+N {TAG} stood in the door and
+N kept me alive. I said thank you
+N out loud. We were both very
+N surprised.
+-
+N The base has more power now.
+N The med bay, the motor pool,
+N the armoury: all of it a notch
+N stronger. Gran, I fixed a big one.
+-
+N Duchess, the field generator,
+N will be jealous. I will tell her.
+-

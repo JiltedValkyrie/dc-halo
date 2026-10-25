@@ -33,6 +33,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import outpost_roster   # OUTPOST roster data (docs/plans/OUTPOST.md): its file is staged beside the FIREFIGHT hosts
+import outpost_lines    # OUTPOST's authored chat lines and story texts: repo data too, packed by their tools and staged beside the hosts
+import outpost_story
+# the OUTPOST files the build writes from repo data (a host source folder may hold its own, which wins): name -> the tool's bytes
+OUTPOST_REPO_FILES = {outpost_roster.BIN_NAME: outpost_roster.roster_bytes, outpost_lines.BIN_NAME: outpost_lines.lines_bytes, outpost_story.BIN_NAME: outpost_story.story_bytes}
 ROOT = Path(__file__).resolve().parents[2]
 B = ROOT / "assets_build"
 FIREFIGHT_HOSTS = ("c40", "d40", "b30")   # the maps that host FIREFIGHT (src/level.c firefight_host)
@@ -268,7 +272,8 @@ def stage_map(name, disc):
         (dst / "tags.pak").write_bytes(strip_sbsp((src / "tags.pak").read_bytes()))
     if name in FIREFIGHT_HOSTS:   # OUTPOST's roster (Halo: DCE DEPARTURE): FIREFIGHT hosts only, the campaign never reads it
         dst.mkdir(parents=True, exist_ok=True)
-        (dst / outpost_roster.BIN_NAME).write_bytes((src / outpost_roster.BIN_NAME).read_bytes() if (src / outpost_roster.BIN_NAME).exists() else outpost_roster.roster_bytes())
+        for f, make in OUTPOST_REPO_FILES.items():
+            (dst / f).write_bytes((src / f).read_bytes() if (src / f).exists() else make())
     import ram_ladder   # docs/plans/RAM_DEGRADE_LADDER.md: a tight BSP leaves out the files its ladder steps name (tools/assets/ram_ladder.json), by data
     ladder = ram_ladder.load()
     for f in (src / "bsp").glob("*"):
@@ -303,7 +308,7 @@ FIREFIGHT_HOST = "d40"
 FIREFIGHT_HOST_FOLDER = "ffmaw"
 FIREFIGHT_HOST_FILES = ("tagindex.bin", "map.bin", "models.pak", "models_b.pak", "models_f.pak", "bitmaps.pak", "weapons.bin", "bodymesh.bin", "anims.pak", "impostors.pak",
                         "shadow_proxy.pak", "hud_sprites.pak", "tags.pak", "shield.bin", "audio/dialogue_index.bin", "audio/music.bin", "ffbody.bin",
-                        "vehicles.bin", "vehcoll.pak", "vehfeat.pak", "outpost_roster.bin",
+                        "vehicles.bin", "vehcoll.pak", "vehfeat.pak", "outpost_roster.bin", "outpost_lines.bin", "outpost_story.bin",
                         "campaign/objcoll.pak", "campaign/objfeat.pak")   # P70: the CE collision tags of the props (objcoll.pak 18,896 B, objfeat.pak the same parts' features); FFVEH: the Warthog of a FIREFIGHT run (45,132 B); never vehpaths.bin   # sfx/: every disc sfx file (disc_sfx_files)
 
 
@@ -328,9 +333,9 @@ def stage_firefight_host(disc, src=None, host=FIREFIGHT_HOST, folder=FIREFIGHT_H
             raise ValueError("staging path escapes the disc folder")
         shutil.rmtree(dst)
     for f in FIREFIGHT_HOST_FILES:
-        if f == outpost_roster.BIN_NAME:   # OUTPOST's roster (Halo: DCE DEPARTURE): repo data, not a map conversion; a host source without one gets the file the tool writes
+        if f in OUTPOST_REPO_FILES:   # OUTPOST's roster, lines and story (Halo: DCE DEPARTURE): repo data, not a map conversion; a host source without one gets the file the tool writes
             (dst / f).parent.mkdir(parents=True, exist_ok=True)
-            (dst / f).write_bytes((src / f).read_bytes() if (src / f).exists() else outpost_roster.roster_bytes())
+            (dst / f).write_bytes((src / f).read_bytes() if (src / f).exists() else OUTPOST_REPO_FILES[f]())
             continue
         if not (src / f).exists():
             continue

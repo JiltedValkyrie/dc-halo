@@ -1,0 +1,125 @@
+# OUTPOST story, arena 6: DEAD LIGHT. A navigation beacon station at night: the lamps are out, the floor is nearly black, a flashlight matters. 2554, strict canon.
+
+@brief DEAD LIGHT
+L THE LAMPS ARE OUT. WATCH YOUR SIX.
+L WATCH YOUR BATTERY TOO.
+L LIGHT IS THE ONLY FRIEND HERE.
+
+@debrief DEAD LIGHT FLOOD
+L SHE LIT THE LAMPS AND THEY CAME.
+L SHE ASKED TO BRING THE LAMPS ALONG.
+
+@debrief DEAD LIGHT COVENANT
+L A SUPPLY STACK BURNED BRIGHT.
+L THE ARSONIST WAS DELIGHTED.
+
+@debrief DEAD LIGHT FORERUNNER
+L A LINE OF FLARES SAVED A PATROL.
+L THE RUNNER KEPT ONE FOR LUCK.
+
+@doc 16 MISSION REPORT
+@unlock 15
+H DEAD LIGHT / FLOOD
+N SITE: THE DEAD LIGHT, A BEACON
+N STATION. NIGHT. NO POWER.
+N FOE: THE FLOOD, ATTRACTED
+N BY OUR LAMPS.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: A SCOUT LIT THE LAMPS BY
+N HAND. WE KEPT HER LIGHT.
+-
+H DIARY OF LANTERN
+N I am afraid of the dark. I say
+N so out loud, on purpose, so
+N the dark does not hear it first.
+N It works better than you think.
+-
+N I had lit forty lamps by hand
+N before the squad came. The Flood
+N came to them like moths. It was
+N terrible. It was also a map.
+-
+N {TAG} held my lamp when my hands
+N shook. I did not need to ask.
+N I marked each shape in the dark
+N for the squad. I got them all.
+-
+N I kept a notebook of the stars
+N I lost track of. There are
+N nine now. I will find them again.
+-
+N Anselm, I am coming home with
+N a lamp. A very large one.
+-
+@doc 17 MISSION REPORT
+@unlock 16
+H DEAD LIGHT / COVENANT
+N SITE: THE DEAD LIGHT, A BEACON
+N STATION. NIGHT. NO POWER.
+N FOE: A COVENANT REMNANT, WITH
+N A SUPPLY STACK AND A GUARD.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: THE STACK BURNED. THE
+N REMNANT LOST ITS MEAL.
+-
+H DIARY OF CINDER
+N Marisol Tanaka-Wren, demo,
+N reporting that it is dark and
+N I have a flare and a joke
+N about marshmallows.
+-
+N The remnant stacked its supplies
+N in the open, so I lit them.
+N It was the most beautiful fire
+N I have ever started, and I
+N have started some.
+-
+N {TAG} watched my back while I
+N counted down. Ten, nine, I sing
+N to the rocket. It sings back.
+N The Elites did not like the
+N song. They liked the fire less.
+-
+N I heard the ring stories on the
+N radio. I wanted to be in a
+N story. This is one. It is warm.
+-
+N Ko, I did not cut my hair.
+N I know you asked. No.
+-
+@doc 18 MISSION REPORT
+@unlock 17
+H DEAD LIGHT / FORERUNNER
+N SITE: THE DEAD LIGHT, A BEACON
+N STATION. NIGHT. NO POWER.
+N FOE: SENTINELS, DRAWN BY
+N THE FLARES.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: A LINE OF FLARES SAVED A
+N LOST PATROL. IT WAS HERS.
+-
+H DIARY OF JUNEBUG
+N I ran a line of flares across
+N the dark field, one after the
+N next, so a lost patrol could
+N find the way back. It worked.
+-
+N The floaters like light too.
+N They followed me. That was
+N not the plan. I ran in circles
+N until the squad caught up.
+-
+N {TAG} dropped a flare behind me
+N each time. We were a string
+N of lamps. Lantern cried. She
+N said it was the nicest thing.
+-
+N I keep one flare lit in my
+N pocket for luck. It has burned
+N down to the last inch. I will
+N need another by Tuesday.
+-
+N Grandfather, I ran in the dark
+N and was not afraid. I wanted
+N you to know.
+-
