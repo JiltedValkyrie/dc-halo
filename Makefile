@@ -48,6 +48,17 @@ $(VERSION_STAMP): FORCE
 build/version.o: $(VERSION_STAMP)
 build/version.o: EXTRA_CFLAGS += -include $(VERSION_STAMP)
 
+# SHADOW_BENCH=1 (make argument or environment): the DREAMCAST MAGIC shadow bench (level.c sb_draw) for a bench image; 0, the default,
+# compiles it out. The stamp rebuilds level.o whenever the value changes, so a bench object never reaches a normal image.
+SHADOW_BENCH ?= 0
+BENCH_STAMP = build/bench_stamp.txt
+$(BENCH_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(SHADOW_BENCH)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/level.o: $(BENCH_STAMP)
+build/level.o: EXTRA_CFLAGS += -DSHADOW_BENCH=$(SHADOW_BENCH)
+
 build/%.o: src/%.c
 	@mkdir -p build
 	kos-cc -O2 -Wall -Wextra $(MATHFLAGS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
