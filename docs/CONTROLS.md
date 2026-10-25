@@ -81,7 +81,7 @@ press takes the seat (the reload button is OpenCE's action button; X on Classic 
 | Look left / right (and the mouse) | Turns the facing at the seat's rate (60 deg/s for the Warthog driver); the truck **steers toward the facing**, so holding the look stick right turns it right |
 | Look up / down | Pitch of the facing, held to the seat's range (-30 to +15 degrees) and eased toward -18 degrees while the truck moves; it moves the camera along the seat's camera track |
 | Jump | Handbrake (held) |
-| Strafe | Slide, which the Warthog ignores; crouch is passed on and unused |
+| Strafe | Slide: the Ghost slides sideways at up to its full speed (left stick sideways, OpenCE's strafe, left positive); the Warthog ignores it. In the Ghost, forward and strafe together are held to unit length (a full diagonal is not faster than straight); crouch is passed on and unused |
 | Reload button (press) | Get out (not while climbing in or out) |
 | Fire, grenade, melee, zoom, swap weapon, grenade type | Nothing (the driver has no weapon in v1) |
 

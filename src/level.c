@@ -5923,6 +5923,12 @@ static void vehicle_markers_setup(unsigned t) {
             model_node_bind(m, node, &bind);
             anim_mat_mul(&bind, &marker, &world);
             vehicle_marker_from(&world, &vehicle_cam_marker[t][s]);
+        } else if (seat->camera_marker[0] && ty->vehicle_type == DCVH_VEHICLE_ALIEN_SCOUT && m->nodes > 0) {
+            /* units.c :7406-7419 unit_get_camera_position -> objects.c :1979-1993 object_get_marker_by_name: a named marker the model lacks (the Ghost's
+             * `driver camera`) is node 0's matrix. The scout only (9c GC): the Banshee, the lifepods and the Pelican riders also name missing camera markers
+             * and keep the centre of mass until their own piece checks them (their cameras stay as they are) */
+            model_node_bind(m, 0, &bind);
+            vehicle_marker_from(&bind, &vehicle_cam_marker[t][s]);
         }
     }
 }
@@ -18779,7 +18785,13 @@ static void vehicle_seated_input(const controls_out_t *co, float dt, float look_
     vehicle_control_t *c = &vehicle_ctl[player_vehicle];
     memset(c, 0, sizeof(*c));
     c->throttle_i = cv.throttle < -1.0f ? -1.0f : cv.throttle > 1.0f ? 1.0f : cv.throttle;   /* the target speed in wu/tick (spec D10) */
-    c->throttle_j = cv.strafe < -1.0f ? -1.0f : cv.strafe > 1.0f ? 1.0f : cv.strafe;
+    c->throttle_j = cv.strafe < -1.0f ? -1.0f : cv.strafe > 1.0f ? 1.0f : cv.strafe;           /* +left (controls_vehicle_map, OpenCE input_abstraction.c :643-651) */
+    if (vehicle_defs.types[v->type].vehicle_type == DCVH_VEHICLE_ALIEN_SCOUT) {
+        /* player_control.c :1593-1598: a throttle longer than 1 is scaled to unit length (a full diagonal drives 0.225, not 0.318). Applied to the scout only:
+         * DEPARTURE by the lead's ruling (9c GC, 2026-10-25): the Warthog's input mapping stays as it was (per axis), so it moves by not one bit */
+        const float m2 = c->throttle_i * c->throttle_i + c->throttle_j * c->throttle_j;
+        if (m2 > 1.0f) { const float k = 1.0f / shz_sqrtf(m2); c->throttle_i *= k; c->throttle_j *= k; }
+    }
     memcpy(c->facing, fwd_axis, 12);
     c->flags = (cv.brake ? VEHICLE_CTL_JUMP : 0u) | (cv.crouch ? VEHICLE_CTL_CROUCH : 0u);
     /* CE fidelity G / V1 (units.c :5590): the seat's gunner aims along the facing and pulls the primary trigger with fire, the secondary with the grenade

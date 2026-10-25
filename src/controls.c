@@ -448,7 +448,7 @@ unsigned controls_look_latch(const controls_out_t *out, float threshold) {
 
 void controls_vehicle_map(const controls_out_t *co, controls_vehicle_t *out) {
     out->throttle = co->value[ACT_FORWARD] - co->value[ACT_BACK];
-    out->strafe = co->value[ACT_STRAFE_RIGHT] - co->value[ACT_STRAFE_LEFT];
+    out->strafe = co->value[ACT_STRAFE_LEFT] - co->value[ACT_STRAFE_RIGHT];   /* OpenCE input_abstraction.c :643-651: strafe is positive to the LEFT (unit throttle.j) */
     out->look_yaw = co->value[ACT_LOOK_RIGHT] - co->value[ACT_LOOK_LEFT];
     out->look_pitch = co->value[ACT_LOOK_UP] - co->value[ACT_LOOK_DOWN];
     out->brake = (int)((co->held >> ACT_JUMP) & 1u);
