@@ -18205,28 +18205,83 @@ static void firefight_player_body(void) {
 /* FIREFIGHT's Chief bots (DEPARTURE, not OpenCE): each living bot is the player_body model (the Chief and its graph, loaded with the campaign) as a placement at its actor's feet facing the actor's
  * heading, playing the graph's move clip while the actor walks and its idle otherwise, exactly as the third person player is drawn (firefight_player_body). No weapon in the hands and no
  * crouch clip: the Chief's graph here is the lean body graph (docs/plans/FIREFIGHT.md). A downed bot has no body drawn; its revive circle marks the spot. */
+/* The Chief-body bots (Halo: DCE DEPARTURE: OpenCE has no bots). ALIVE: the weapon class's own stance clips of the weapon the bot carries (the stance columns load_anims_graph fills per WPN_* kind), the move clip of the
+ * direction it walks against its facing (front / back / left / right, fftp_move_slot), the class's crouch idle while it crouches (a revive, gameplay_actor_t.dcrouch DOWN). DOWNED and DEAD: the body falls with a kill clip of the
+ * graph's unit damage table (OpenCE units.c unit_ping_animation's hard kill, front, gut; else the seat's landing-dead) from the moment it went down and holds its last frame, where it fell, facing as it last faced, so a downed
+ * bot is seen lying there (the revive circle marks it as before) and a dead one stays until the run ends. A revived bot stands at once in its stance (no get-up clip in OpenCE). No held weapon (the third person Chief has
+ * none either) and no fire overlay yet. */
 static void firefight_bot_bodies(void) {
+    static uint32_t down_tick[FFA_BOTS], last_tick[FFA_BOTS];
+    static int16_t down_clip[FFA_BOTS];
+    static uint8_t was_down[FFA_BOTS];
+    static float down_yaw[FFA_BOTS], last_pos[FFA_BOTS][2];
+    static int8_t walk_slot[FFA_BOTS];
     if (!firefight_mode || ff_allies.players <= 1 || player_body < 0 || (unsigned)player_body >= model_count) return;
     const model_t *m = &models[player_body];
     if (!m->graph || !m->rig) return;
     for (unsigned i = 0; i < FFA_BOTS; i++) {
         const ffa_bot_t *b = &ff_allies.bot[i];
-        if (b->state != FFA_ALIVE || b->actor < 0 || placement_count >= placement_capacity) continue;
-        const gameplay_actor_t *a = &gameplay.actors[b->actor];
-        if (!a->occupied || a->state == GP_DEAD) continue;
-        const int clip = (a->state == GP_MOVE || a->moving) && m->move >= 0 ? m->move : m->idle;
+        if (b->state == FFA_ABSENT) { was_down[i] = 0; continue; }
+        const gameplay_actor_t *a = b->actor >= 0 && b->actor < GP_MAX_ACTORS ? &gameplay.actors[b->actor] : NULL;
+        const int down = b->state == FFA_DOWNED || b->state == FFA_DEAD;
+        if (!down && (!a || !a->occupied || a->state == GP_DEAD)) continue;
+        if (placement_count >= placement_capacity) return;
+        int clip, looping = 1;
+        float t = -1.0f, yaw;
+        const float *pos;
+        if (down) {
+            if (!was_down[i]) {   /* it went down this frame: the fall starts now */
+                was_down[i] = 1;
+                down_tick[i] = gameplay.tick;
+                down_yaw[i] = a ? a->yaw : 0.0f;
+                int c = -1;
+                if (m->graph->has_damage) {
+                    const int head = anim_damage_head(&m->graph->damage, ANIM_DAMAGE_HARD_KILL, ANIM_DAMAGE_FRONT, ANIM_PART_GUT);
+                    c = head >= 0 ? anim_damage_pick(&m->graph->damage, head, (float)((gameplay.tick * 2654435761u + i * 40503u) >> 8 & 0xffffu) * (1.0f / 65536.0f)) : -1;
+                    if (c < 0) c = m->graph->damage.landing_dead;
+                }
+                down_clip[i] = (int16_t)c;
+            }
+            clip = down_clip[i];
+            looping = 0;
+            const int frames = clip >= 0 ? anim_frame_count(&m->graph->set, clip) : 0;
+            const uint32_t el = gameplay.tick - down_tick[i];
+            t = frames > 0 ? (float)(el < (uint32_t)frames ? el : (uint32_t)frames - 1u) : 0.0f;   /* the fall, then its last frame held */
+            yaw = down_yaw[i];
+            pos = b->pos;
+        } else {
+            was_down[i] = 0;
+            const unsigned k = a->weapon < WPN_TYPES ? a->weapon : WPN_TYPES;   /* GP_NO_WEAPON / unknown: the unarmed column */
+            const int idle = m->stance_idle[k] >= 0 ? m->stance_idle[k] : m->idle;
+            const int front = m->stance_move[k] >= 0 ? m->stance_move[k] : m->move;
+            if (gameplay.tick != last_tick[i]) {   /* the walk's direction against the facing, once a tick */
+                const float dx = a->pos[0] - last_pos[i][0], dy = a->pos[1] - last_pos[i][1];
+                const shz_sincos_t sc = shz_sincosf(a->yaw);
+                const float f = dx * sc.cos + dy * sc.sin, r = dx * sc.sin - dy * sc.cos;
+                walk_slot[i] = (int8_t)(dx * dx + dy * dy > 1e-6f ? fftp_move_slot(f * 30.0f, r * 30.0f) : -2);   /* wu per tick -> roughly the stick's -1..1 */
+                last_pos[i][0] = a->pos[0]; last_pos[i][1] = a->pos[1]; last_tick[i] = gameplay.tick;
+            }
+            const int moving = a->state == GP_MOVE || a->moving;
+            if ((a->dcrouch & GP_DCROUCH_DOWN) || b->crouched) clip = m->stance_crouch[k] >= 0 ? m->stance_crouch[k] : idle;
+            else if (moving && walk_slot[i] >= 0) {
+                const int c = m->stance_dir[k][walk_slot[i]] >= 0 ? m->stance_dir[k][walk_slot[i]] : m->move_dir_clip[walk_slot[i]];
+                clip = c >= 0 ? c : front >= 0 ? front : idle;
+            } else clip = moving && front >= 0 ? front : idle;
+            yaw = a->yaw;
+            pos = a->pos;
+        }
         placement_t *p = &placements[placement_count++];
         memset(p, 0, sizeof(*p));
         p->model = (uint16_t)player_body; p->actor = -1; p->device = -1; p->script_name = -1; p->kind = 1; p->scale = 1.0f;
         p->bot = (uint8_t)(i + 1);   /* its armour colour: cc_colour_prepare picks the copy row of this bot */
-        memcpy(p->pos, a->pos, sizeof(p->pos));
-        rotation(a->yaw, 0.0f, 0.0f, p->r);
+        memcpy(p->pos, pos, sizeof(p->pos));
+        rotation(yaw, 0.0f, 0.0f, p->r);
         p->anim.anim = -1;
         if (clip >= 0) {
             const int frames = anim_frame_count(&m->graph->set, clip);
             p->anim.anim = (int16_t)clip;
-            p->anim.t = frames > 0 ? (float)((gameplay.tick + 7u * i) % (uint32_t)frames) : 0.0f;
-            p->anim.looping = 1;
+            p->anim.t = t >= 0.0f ? t : frames > 0 ? (float)((gameplay.tick + 7u * i) % (uint32_t)frames) : 0.0f;
+            p->anim.looping = (uint8_t)looping;
         }
         placement_visibility(p);
     }

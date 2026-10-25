@@ -260,6 +260,18 @@ class FirefightPins(unittest.TestCase):
         self.assertNotIn("Pause (START) works as in the campaign", readme)
         self.assertIn("## FIREFIGHT START overlay", read("docs/MENU_LAYOUT.md"))
 
+    def test_bot_poses(self):
+        """The Chief-body bots: the stance clips of the weapon they carry, the directional walk, the crouch of a revive, and a downed or dead bot lying where it fell (a hard kill clip held at its last frame)."""
+        level = read("src/level.c")
+        body = level[level.index("static void firefight_bot_bodies(void) {"):level.index("static void sync_actor_models(void) {")]
+        for needle in ("const unsigned k = a->weapon < WPN_TYPES ? a->weapon : WPN_TYPES;", "m->stance_idle[k] >= 0 ? m->stance_idle[k] : m->idle", "fftp_move_slot(f * 30.0f, r * 30.0f)",
+                       "m->stance_dir[k][walk_slot[i]]", "(a->dcrouch & GP_DCROUCH_DOWN) || b->crouched", "m->stance_crouch[k]",
+                       "anim_damage_head(&m->graph->damage, ANIM_DAMAGE_HARD_KILL, ANIM_DAMAGE_FRONT, ANIM_PART_GUT)", "m->graph->damage.landing_dead",
+                       "const int down = b->state == FFA_DOWNED || b->state == FFA_DEAD;", "t = frames > 0 ? (float)(el < (uint32_t)frames ? el : (uint32_t)frames - 1u) : 0.0f;",
+                       "p->bot = (uint8_t)(i + 1);"):
+            self.assertIn(needle, body, needle)
+        self.assertIn("pos = b->pos;", body)   # where it fell
+
     def test_maw_on_disc_1(self):
         """Disc 1 hosts the Flood on the Maw's FIREFIGHT-only copy (ffmaw, build_map.stage_firefight_host); COVENANT stays b30 there; one table, side -> hosts in order."""
         level = read("src/level.c")
