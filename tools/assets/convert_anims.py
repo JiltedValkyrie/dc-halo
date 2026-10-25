@@ -953,7 +953,7 @@ FFBODY_FILE = "ffbody.bin"
 FFBODY_MELEE_CLASSES = ("rifle", "pistol", "missile", "support")   # the stand seat weapon classes: "stand <class> <label> melee" (weapon type slot 8, OpenCE bipeds.c:4373)
 FFBODY_TURN_CLASSES = ("rifle", "pistol", "missile")               # "stand <class> turn-left / turn-right" (class slots 2 / 3)
 FFBODY_CROUCH_CLASSES = ("rifle", "pistol")                        # (the loadout classes; +30.6 KB on d40, all three classes +46 KB; a rocket launcher crouches in its crouch idle) "crouch <class> move-front / back / left / right" (the crouch base seat, OpenCE units.c unit_animation_set_state :10236)
-FFBODY_LAND_CLASSES = ()                                          # (off: +30.6 KB for rifle / pistol / missile, the pose just goes on with the legs; set ("rifle", "pistol", "missile") to bake them) "stand|crouch <class> land-soft / land-hard" (class slots land_soft / land_hard, biped_update_landing bipeds.c:2198)
+FFBODY_LAND_CLASSES = ("rifle", "pistol")                         # the loadout classes: +30.7 KB on d40 / b30 / ffmaw (6 clips: stand rifle and pistol, crouch rifle; lead 2026-10-25); the missile class and the unarmed column play on with the legs; add "missile" for its landings
 FFBODY_MOVES = ("move-front", "move-back", "move-left", "move-right")
 
 

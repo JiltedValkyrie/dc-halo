@@ -66,10 +66,10 @@ class PoseTests(unittest.TestCase):
 
 
 class ConverterTests(unittest.TestCase):
-    def test_the_extra_clip_set_is_the_loadout_classes_and_no_landings_by_default(self):
+    def test_the_extra_clip_set_is_the_loadout_classes_with_their_landings(self):
         text = (ROOT / "tools/assets/convert_anims.py").read_text(encoding="utf-8")
         self.assertRegex(text, r'FFBODY_CROUCH_CLASSES = \("rifle", "pistol"\)')
-        self.assertRegex(text, r"FFBODY_LAND_CLASSES = \(\)")
+        self.assertRegex(text, r'FFBODY_LAND_CLASSES = \("rifle", "pistol"\)')
         self.assertIn('FFBODY_MOVES = ("move-front", "move-back", "move-left", "move-right")', text)
 
 
