@@ -1,0 +1,110 @@
+/* Host test of FIREFIGHT's cover posts (69, her second playtest item 20; src/firefight.h ff_cover_place): 8 short walls of one low, cheap kind each, round the arena between 0.45 and
+ * 0.75 of the radius, every prop on a legal spot (the cells' rule) with no overlap, only cover kinds, deterministic in the seed, on the plane and on a BSP arena's floor; a body behind a
+ * post's middle prop is hidden from the arena's centre by it.
+ * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/sh4zam/include tests/firefight_cover_test.c -lm */
+#include <stdio.h>
+#include <string.h>
+#include "firefight_arenas.h"
+
+static int failures;
+#define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
+
+/* d40's kinds as 70's loader sets them (P70 sizes): barricades small / visor / large / gap and the oxy tank are cover, the field generator is heavy, a computer bank too tall here */
+static void kinds(ff_world_t *w) {
+    w->kind[1] = (ff_kind_t){ 1, 0, 30, 216, 0.30f, 0.28f, 0.88f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 1 };
+    w->kind[2] = (ff_kind_t){ 1, 0, 14, 252, 0.30f, 0.28f, 0.87f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 1 };
+    w->kind[3] = (ff_kind_t){ 1, 0, 22, 356, 0.62f, 0.20f, 0.87f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 1 };
+    w->kind[4] = (ff_kind_t){ 1, 0, 14, 335, 0.51f, 0.51f, 1.83f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0 };
+    w->kind[5] = (ff_kind_t){ 1, 0, 10, 124, 0.25f, 0.24f, 0.95f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 1 };
+    w->kind[6] = (ff_kind_t){ 1, 1, 4, 1004, 0.40f, 0.16f, 0.83f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0 };
+}
+
+static float cover_ground(float x, float y, float *nz);
+
+static float d2(float ax, float ay, float bx, float by) { return (ax - bx) * (ax - bx) + (ay - by) * (ay - by); }
+
+static void check_world(const ff_world_t *w, unsigned *posts_total) {
+    const float R = ff_radius(w), ox = ff_origin_x(w), oy = ff_origin_y(w);
+    CHECK(w->cover_count <= w->count && w->count <= FF_PROPS_ALL);
+    *posts_total += w->cover_count;
+    for (unsigned i = 0; i < w->count; i++) {
+        ff_prop_t p = w->prop[i];
+        CHECK(ff_prop_spot_ok(w, &p));
+        for (unsigned j = i + 1; j < w->count; j++) {   /* no two footprints' circles overlap */
+            const float ra = p.hx > p.hy ? p.hx : p.hy, rb = w->prop[j].hx > w->prop[j].hy ? w->prop[j].hx : w->prop[j].hy;
+            CHECK(d2(p.x, p.y, w->prop[j].x, w->prop[j].y) >= (ra + rb) * (ra + rb) - 1e-4f);
+        }
+        if (i < w->cover_count) {
+            CHECK(w->kind[p.kind].cover && !w->kind[p.kind].heavy);
+            const float r = sqrtf(d2(p.x, p.y, ox, oy));
+            CHECK(r >= FF_COVER_R0 * R - 2.5f && r <= FF_COVER_R1 * R + FF_COVER_BEND + 2.5f);   /* round its post (a post is at most ~4 wu long) */
+        }
+    }
+}
+
+int main(void) {
+    unsigned total = 0, worlds = 0, hidden = 0, middles = 0, min_posts = 1000;
+    for (uint32_t seed = 1; seed <= 300; seed++) {
+        for (int arena = 0; arena < FF_ARENAS; arena++) {
+            ff_world_t w;
+            memset(&w, 0, sizeof(w));
+            w.seed = seed * 2654435761u;
+            w.arena = &ff_arenas[arena];
+            kinds(&w);
+            ff_props_place(&w);
+            check_world(&w, &total);
+            worlds++;
+            if (w.cover_count < min_posts) min_posts = w.cover_count;
+            /* determinism */
+            ff_world_t v;
+            memset(&v, 0, sizeof(v));
+            v.seed = w.seed; v.arena = w.arena;
+            kinds(&v);
+            ff_props_place(&v);
+            CHECK(v.count == w.count && v.cover_count == w.cover_count && !memcmp(v.prop, w.prop, w.count * sizeof(ff_prop_t)));
+            /* hidden: a body 0.6 wu behind a 3-prop post's middle prop (away from the centre) is hidden from the centre by that prop's box */
+            for (unsigned i = 1; i + 1 < w.cover_count; i++) {
+                const ff_prop_t *m = &w.prop[i], *a = &w.prop[i - 1], *b = &w.prop[i + 1];
+                if (a->kind != m->kind || b->kind != m->kind) continue;   /* the middle of three of one post */
+                const float len = sqrtf(m->x * m->x + m->y * m->y);
+                if (len < 1.0f) continue;
+                const float body[3] = { m->x + m->x / len * 0.6f, m->y + m->y / len * 0.6f, 0.5f }, eye[3] = { 0.0f, 0.0f, 0.5f };
+                ff_hit_t h;
+                middles++;
+                ff_prop_t live = *m;
+                live.live = 1;
+                if (ff_prop_trace(&live, &w.kind[m->kind], eye, body, 0.05f, &h)) hidden++;
+            }
+        }
+    }
+    /* a BSP arena: the posts round its centre, on the floor test (the same ledge and hole as firefight_arena_test.c) */
+    for (unsigned i = 0; i < FF_BSP_ARENA_COUNT; i++) {
+        ff_world_t w;
+        memset(&w, 0, sizeof(w));
+        w.seed = 77u;
+        w.bsp = &ff_bsp_arenas[i];
+        w.arena = &ff_arenas[w.bsp->arena];
+        w.ground = cover_ground;
+        kinds(&w);
+        ff_props_place(&w);
+        unsigned dummy = 0;
+        check_world(&w, &dummy);
+        CHECK(w.cover_count >= 8);
+        for (unsigned k = 0; k < w.cover_count; k++) CHECK(!(w.prop[k].x - w.prop[k].hx <= w.bsp->centre[0] + 6.0f && w.prop[k].x + w.prop[k].hx > w.bsp->centre[0] + 6.0f));
+    }
+    CHECK(min_posts >= 8);                     /* at least 8 cover props in every arena of every seed (8 posts of 2 or 3, some cut by the ring or the start) */
+    CHECK(middles > 100 && hidden == middles);  /* every middle prop hides the body behind it from the centre */
+    if (failures) return 1;
+    printf("firefight_cover_test: ok, %u worlds, %.1f cover props per arena (fewest %u), %u of %u middles hide the body\n", worlds, (double)total / (double)worlds, min_posts, hidden, middles);
+    return 0;
+}
+
+static const ff_bsp_arena_t *cur;
+static float cover_ground(float x, float y, float *nz) {
+    for (unsigned i = 0; i < FF_BSP_ARENA_COUNT; i++) {
+        const ff_bsp_arena_t *a = &ff_bsp_arenas[i];
+        if ((x - a->centre[0]) * (x - a->centre[0]) + (y - a->centre[1]) * (y - a->centre[1]) < 40.0f * 40.0f) cur = a;
+    }
+    *nz = 1.0f;
+    return cur ? cur->centre[2] + (x > cur->centre[0] + 6.0f ? 2.0f : 0.0f) : 0.0f;
+}
