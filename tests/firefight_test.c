@@ -1,0 +1,166 @@
+/* Host test of src/firefight.h (FIREFIGHT piece A): the streamed props, the analytic sweep, the barrier. gcc -std=c11 -Wall -Wextra -Werror -I src tests/firefight_test.c -lm */
+#include <stdio.h>
+#include <string.h>
+#include "firefight.h"
+
+static int failures;
+#define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
+#define NEAR(a, b) (fabsf((a) - (b)) < 1e-3f)
+
+static ff_world_t world(uint32_t seed, float x, float y) {
+    ff_world_t w;
+    memset(&w, 0, sizeof(w));
+    w.seed = seed;
+    ff_props_build(&w, x, y);
+    return w;
+}
+
+int main(void) {
+    /* the same seed and place always make the same arena; another seed does not */
+    {
+        ff_world_t a = world(1234u, 0, 0), b = world(1234u, 0, 0), c = world(99u, 0, 0);
+        CHECK(a.count == b.count && a.count > 0);
+        CHECK(!memcmp(a.prop, b.prop, sizeof(ff_prop_t) * a.count));
+        int same = a.count == c.count && !memcmp(a.prop, c.prop, sizeof(ff_prop_t) * a.count);
+        CHECK(!same);
+    }
+    /* the budget, the clear zone, the ring, the barrier margin, over many seeds and places */
+    {
+        unsigned most = 0, total = 0, runs = 0;
+        for (uint32_t seed = 1; seed < 200; seed++)
+            for (int k = 0; k < 9; k++) {
+                const float px = (float)(k % 3 - 1) * 8.0f, py = (float)(k / 3 - 1) * 8.0f;
+                ff_world_t w = world(seed, px, py);
+                CHECK(w.count <= FF_PROPS_MAX);
+                if (w.count > most) most = w.count;
+                total += w.count; runs++;
+                for (unsigned i = 0; i < w.count; i++) {
+                    const ff_prop_t *p = &w.prop[i];
+                    CHECK(p->kind != FF_PROP_NONE && p->kind < FF_PROP_KINDS);
+                    CHECK(p->x * p->x + p->y * p->y >= FF_CLEAR_R * FF_CLEAR_R);
+                    CHECK(p->x * p->x + p->y * p->y <= (FF_RADIUS - 1.0f) * (FF_RADIUS - 1.0f) + 1e-3f);
+                    for (unsigned r = 0; r < FF_RING_ITEMS; r++) {
+                        float rp[2];
+                        ff_ring_pos(r, rp);
+                        CHECK((p->x - rp[0]) * (p->x - rp[0]) + (p->y - rp[1]) * (p->y - rp[1]) >= FF_RING_CLEAR * FF_RING_CLEAR);
+                    }
+                    const float dx = p->x - px, dy = p->y - py;
+                    CHECK(dx * dx + dy * dy <= FF_LIVE_R * FF_LIVE_R + 1e-3f);
+                    if (i) {
+                        const float ex = w.prop[i - 1].x - px, ey = w.prop[i - 1].y - py;
+                        CHECK(ex * ex + ey * ey <= dx * dx + dy * dy + 1e-3f);   /* nearest first */
+                    }
+                }
+            }
+        printf("props per build: mean %.1f, most %u of %d\n", (double)total / runs, most, FF_PROPS_MAX);
+        CHECK(total / runs >= 4 && total / runs <= FF_PROPS_MAX);
+    }
+    /* the cap keeps the NEAREST: a crowded set loses its far end */
+    {
+        ff_world_t w;
+        memset(&w, 0, sizeof(w));
+        int found = 0;
+        for (uint32_t seed = 1; seed < 5000 && !found; seed++) {
+            w.seed = seed;
+            ff_props_build(&w, 9.0f, 0.0f);
+            if (w.count == FF_PROPS_MAX) found = 1;
+        }
+        printf("a full set %s\n", found ? "exists" : "was not hit (fine: the cap is a ceiling)");
+    }
+    /* the floor: a body falling stops with its centre at the radius; one resting there does not fall; one rising is free */
+    {
+        ff_world_t w = world(7u, 0, 0);
+        ff_hit_t h;
+        const float a[3] = { 0, 0, 1.0f }, b[3] = { 0, 0, 0.0f };
+        CHECK(ff_trace(&w, a, b, 0.2f, &h) && NEAR(h.fraction, 0.8f / 1.0f) && h.normal[2] == 1.0f);
+        const float r0[3] = { 0, 0, 0.2f }, r1[3] = { 0, 0, 0.15f };
+        CHECK(ff_trace(&w, r0, r1, 0.2f, &h) && h.fraction == 0.0f);
+        const float u1[3] = { 0, 0, 0.5f };
+        CHECK(!ff_trace(&w, r0, u1, 0.2f, &h));
+        const float low[3] = { 0, 0, 0.1f }, climbing[3] = { 0, 0, 0.12f };
+        CHECK(!ff_trace(&w, low, climbing, 0.2f, &h));   /* under the floor and moving up: free to come out */
+    }
+    /* the barrier: walking out stops at FF_RADIUS - radius with the normal back into the arena; walking in from outside is free */
+    {
+        ff_world_t w = world(7u, 0, 0);
+        ff_hit_t h;
+        const float a[3] = { FF_RADIUS - 1.0f, 0, 0.2f }, b[3] = { FF_RADIUS + 1.0f, 0, 0.2f };
+        CHECK(ff_trace(&w, a, b, 0.2f, &h));
+        const float stop = a[0] + (b[0] - a[0]) * h.fraction;
+        CHECK(NEAR(stop, FF_RADIUS - 0.2f));
+        CHECK(h.normal[0] < -0.99f && NEAR(h.normal[2], 0.0f));
+        const float c[3] = { 0, -(FF_RADIUS - 1.0f), 0.2f }, d[3] = { 0, -(FF_RADIUS + 2.0f), 0.2f };
+        CHECK(ff_trace(&w, c, d, 0.2f, &h) && h.normal[1] > 0.99f);
+        const float out[3] = { FF_RADIUS + 1.0f, 0, 0.2f }, in[3] = { FF_RADIUS - 2.0f, 0, 0.2f };
+        CHECK(!ff_trace(&w, out, in, 0.2f, &h));
+        const float inside[3] = { 5.0f, 0, 0.2f }, still[3] = { 5.2f, 0, 0.2f };
+        CHECK(!ff_trace(&w, inside, still, 0.2f, &h));
+    }
+    /* a crate, a pillar, a wall, a slab: stopped from the side, landed on from above, passed over when high, escaped from inside */
+    {
+        ff_world_t w;
+        memset(&w, 0, sizeof(w));
+        w.count = 4;
+        w.prop[0] = (ff_prop_t){ FF_PROP_CRATE, 6.0f, 0.0f, 0.25f, 0.25f, 0.5f, 0 };
+        w.prop[1] = (ff_prop_t){ FF_PROP_PILLAR, 0.0f, 6.0f, 0.2f, 0.2f, 1.6f, 0 };
+        w.prop[2] = (ff_prop_t){ FF_PROP_WALL, -6.0f, 0.0f, 0.9f, 0.15f, 0.5f, 0 };
+        w.prop[3] = (ff_prop_t){ FF_PROP_SLAB, 0.0f, -6.0f, 0.35f, 0.35f, 0.28f, 0 };
+        ff_hit_t h;
+        const float r = 0.2f;
+        const float a[3] = { 4.0f, 0, 0.3f }, b[3] = { 8.0f, 0, 0.3f };
+        CHECK(ff_trace(&w, a, b, r, &h) && NEAR(a[0] + (b[0] - a[0]) * h.fraction, 6.0f - 0.25f - r) && h.normal[0] < -0.99f);
+        const float top0[3] = { 6.0f, 0, 1.0f }, top1[3] = { 6.0f, 0, 0.0f };
+        CHECK(ff_trace(&w, top0, top1, r, &h) && NEAR(top0[2] + (top1[2] - top0[2]) * h.fraction, 0.5f + r) && h.normal[2] > 0.99f);
+        const float hi0[3] = { 4.0f, 0, 1.5f }, hi1[3] = { 8.0f, 0, 1.5f };
+        CHECK(!ff_trace(&w, hi0, hi1, r, &h));
+        const float p0[3] = { 0.0f, 4.0f, 0.3f }, p1[3] = { 0.0f, 8.0f, 0.3f };
+        CHECK(ff_trace(&w, p0, p1, r, &h) && NEAR(p0[1] + (p1[1] - p0[1]) * h.fraction, 6.0f - 0.2f - r) && h.normal[1] < -0.99f);
+        const float over0[3] = { 0.0f, 4.0f, 2.5f }, over1[3] = { 0.0f, 8.0f, 2.5f };
+        CHECK(!ff_trace(&w, over0, over1, r, &h));
+        const float q0[3] = { -9.0f, 0.1f, 0.3f }, q1[3] = { -3.0f, 0.1f, 0.3f };
+        CHECK(ff_trace(&w, q0, q1, r, &h) && NEAR(q0[0] + (q1[0] - q0[0]) * h.fraction, -6.0f - 0.9f - r) && h.normal[0] < -0.99f);
+        const float s0[3] = { 0.0f, -4.0f, 0.3f }, s1[3] = { 0.0f, -8.0f, 0.3f };
+        CHECK(ff_trace(&w, s0, s1, r, &h) && h.normal[1] > 0.99f);
+        const float in0[3] = { 6.0f, 0, 0.3f }, in1[3] = { 6.1f, 0, 0.3f };   /* the centre inside the grown crate: free */
+        CHECK(!ff_trace(&w, in0, in1, r, &h));
+        CHECK(NEAR(ff_floor_at(&w, 6.0f, 0.0f), 0.5f) && NEAR(ff_floor_at(&w, 0.0f, 6.0f), 1.6f) && ff_floor_at(&w, 3.0f, 3.0f) == 0.0f);
+        /* the nearest of two wins: the barrier before a crate placed beyond it cannot happen, the crate before the barrier does */
+        const float far0[3] = { 4.0f, 0, 0.3f }, far1[3] = { 30.0f, 0, 0.3f };
+        CHECK(ff_trace(&w, far0, far1, r, &h) && far0[0] + (far1[0] - far0[0]) * h.fraction < 6.0f);
+    }
+    /* the barrier's glow: nothing far, rising, 1 at the edge and past it */
+    {
+        CHECK(ff_barrier_alpha(0.0f) == 0.0f && ff_barrier_alpha(FF_RADIUS - FF_BARRIER_FADE) == 0.0f);
+        float last = 0.0f;
+        for (float r = FF_RADIUS - FF_BARRIER_FADE; r <= FF_RADIUS; r += 0.1f) { const float v = ff_barrier_alpha(r); CHECK(v >= last); last = v; }
+        CHECK(ff_barrier_alpha(FF_RADIUS) == 1.0f && ff_barrier_alpha(FF_RADIUS + 5.0f) == 1.0f);
+    }
+    /* a walk: a body pushed at the barrier from many directions never gets a step that ends outside it */
+    {
+        ff_world_t w = world(31u, 0, 0);
+        for (int dir = 0; dir < 36; dir++) {
+            float pos[3] = { 0, 0, 0.2f };
+            const float ca = cosf((float)dir * 0.17453f), sa = sinf((float)dir * 0.17453f);
+            for (int step = 0; step < 400; step++) {
+                const float to[3] = { pos[0] + ca * 0.1f, pos[1] + sa * 0.1f, pos[2] };
+                ff_hit_t h;
+                if (ff_trace(&w, pos, to, 0.2f, &h)) {   /* what coll_slide does with a hit: stop at the fraction */
+                    pos[0] += (to[0] - pos[0]) * h.fraction; pos[1] += (to[1] - pos[1]) * h.fraction;
+                } else { pos[0] = to[0]; pos[1] = to[1]; }
+                ff_props_update(&w, pos[0], pos[1]);
+                CHECK(pos[0] * pos[0] + pos[1] * pos[1] <= (FF_RADIUS - 0.2f + 1e-3f) * (FF_RADIUS - 0.2f + 1e-3f));
+            }
+        }
+    }
+    /* ff_props_update rebuilds only after a third of a cell */
+    {
+        ff_world_t w = world(5u, 0, 0);
+        const float c0 = w.centre[0];
+        ff_props_update(&w, 0.2f, 0.0f);
+        CHECK(w.centre[0] == c0);
+        ff_props_update(&w, 1.5f, 0.0f);
+        CHECK(w.centre[0] == 1.5f);
+    }
+    printf(failures ? "firefight_test: %d FAILED\n" : "firefight_test: ok\n", failures);
+    return failures != 0;
+}

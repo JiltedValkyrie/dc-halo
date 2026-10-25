@@ -1,7 +1,7 @@
 # Title controls
 
 - START or A: open menu; select highlighted item.
-- D-pad or stick up/down: select Campaign, Settings, Video, Controls, Credits, DREAMCAST MAGIC.
+- D-pad or stick up/down: select Campaign, Settings, Video, Controls, Credits, DREAMCAST MAGIC, FIREFIGHT (a Halo: DCE extra, not in OpenCE; both extras do nothing over a campaign in progress).
 - Hold direction: repeat after 400 ms, then every 140 ms.
 - Settings left/right: adjust music volume, toggle options, or cycle debug info.
 - Settings GOD MODE: grants pistol and rifle with replenished ammo, full shields, and invulnerability in local campaign. Session-only; unavailable to any future multiplayer mode.
@@ -98,6 +98,13 @@ watched paths keep same mission handoff. Hardware input/timing checks still need
 Skipping a cutscene: a30's opening can be skipped with A (pad), Enter or Space (keyboard) once the game has saved its first checkpoint (a second or two into it); the button must be pressed, not held from the title screen. OpenCE's accept button (`player_control.c` :1804) reverts to the save the cutscene's script made; the Dreamcast reloads the BSP for it, so there is a loading screen. The three ending cutscenes of a30 cannot be skipped yet. START still pauses.
 
 Compatible second stick needs adapter exposing Maple second-stick axes.
+
+# FIREFIGHT controls
+
+MAIN MENU > FIREFIGHT (README "FIREFIGHT"; a Halo: DCE extra, DEPARTURE, not in OpenCE). The game controls are the campaign's own, the scheme you chose
+(move, look, fire, reload / pick up and swap, melee, grenade, zoom, crouch, jump, switch weapon). Walking into a weapon takes it; the swap prompt and
+the hold-to-swap rule are the campaign's. START opens the pause menu: RESUME, SETTINGS, DEBUG INFO, QUIT TO TITLE (QUIT leaves FIREFIGHT to the main
+menu; nothing is saved). The barrier at 18 wu stops you and glows blue near it. No new button.
 
 # DREAMCAST MAGIC controls
 

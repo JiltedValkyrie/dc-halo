@@ -400,16 +400,17 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
 
 /* ---- pages */
 static void page_main(page_t *p, const menu_t *m) {
-    static const char *const labels[MAIN_ROWS] = { "CAMPAIGN", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS", "DREAMCAST MAGIC" };
-    static const char *const notes[MAIN_ROWS] = {
+    static const char *const labels[7] = { "CAMPAIGN", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS", "DREAMCAST MAGIC", "FIREFIGHT" };
+    static const char *const notes[7] = {
         "Campaign: choose any level.", "Audio, debug info, VMU screens.", "Resolution, draw distance, detail.",
-        "Dreamcast controller guide.", "The people behind Halo.", "Model viewer: heroes, enemies, vehicles, weapons."
+        "Dreamcast controller guide.", "The people behind Halo.", "Model viewer: heroes, enemies, vehicles, weapons.",
+        "Halo: DCE extra, not in the original game: survive waves in PURGATORY, an endless arena."
     };
     begin(p, "MAIN MENU", 0, 0);
     for (int i = 0; i < MAIN_ROWS; i++) list_row(p, i, i == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[i], NULL, i == m->main_row);
     card_t c = { 0 };
     c.name = m->main_row == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[m->main_row];
-    c.note = m->main_row == MAIN_ROWS - 1 && m->campaign_active ? "Quit the campaign first." : notes[m->main_row];
+    c.note = m->main_row >= 5 && m->campaign_active ? "Quit the campaign first." : notes[m->main_row];   /* DREAMCAST MAGIC and FIREFIGHT drop the map in memory */
     card_draw(p, &c);
     footer(p, hints_select, 2, NULL, 0);
 }

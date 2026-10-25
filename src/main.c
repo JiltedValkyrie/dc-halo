@@ -269,6 +269,9 @@ int main(int argc, char **argv) {
                 level_gallery(&menu.controls,&menu.video,&menu.unlocks);
                 if(menu.unlocks!=unlocks_before) menu.dirty=1;   /* found the Halo 2 Chief: saved to HALOCFG on the main menu, as any setting */
                 menu.page=PAGE_MAIN;
+            } else if(action==9) {   /* FIREFIGHT (src/firefight.h, DEPARTURE not OpenCE): the arena, back to the main menu; no campaign save, no setting changes */
+                level_firefight(&menu.controls,&menu.video,menu.music_enabled?menu.music_volume*255/10:0);
+                menu.page=PAGE_MAIN;
             } else if(action==7) {   /* CREDITS (src/credits.h): the roll with its music at the music setting, then the main menu */
                 level_credits(&menu.video,menu.music_enabled?menu.music_volume*255/10:0);
                 menu.page=PAGE_MAIN;

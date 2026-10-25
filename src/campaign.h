@@ -375,6 +375,8 @@ typedef struct {
 
 /* Zero-initialize campaign_t before first load; load replaces any existing package. */
 int campaign_load(campaign_t *c, const char *path);
+/* FIREFIGHT: an in-memory package with `start`, `spawns` empty unit rows and nothing to script (campaign.c). 0 ok, -1 failed (c->error). */
+int campaign_synth(campaign_t *c, const campaign_point_t *start, uint32_t spawns);
 void campaign_free(campaign_t *c);
 void campaign_start(campaign_t *c, unsigned difficulty); /* Halo easy=0, normal=1 */
 /* hud_messaging.c:808 scripted_hud_get_timer_ticks at game time c->game_ticks: 0 while the timer is not shown, -1 (NONE) once it has run out and been drawn, else the ticks left

@@ -540,6 +540,11 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             m->launch_level = 6;
             return MENU_ACCEPT;
         }
+        if (FIREFIGHT_MODE && *row == 6) {   /* FIREFIGHT (DEPARTURE, not OpenCE): main.c runs level_firefight; not over a campaign in progress (it would drop that map's tables) */
+            if (m->campaign_active) return MENU_SILENT;
+            m->launch_level = 9;
+            return MENU_ACCEPT;
+        }
         if (*row == 4 && !m->campaign_active) {   /* CREDITS: the full roll (main.c level_credits); with a campaign in memory the short page, as DREAMCAST MAGIC cannot drop its tables */
             m->launch_level = 7;
             return MENU_ACCEPT;

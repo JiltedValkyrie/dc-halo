@@ -137,6 +137,16 @@ int main(void) {
         assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.launch_level == 0);
         m.campaign_active = 0;
         tap(&m, INPUT_DOWN);
+        assert(m.main_row == (FIREFIGHT_MODE ? 6 : 0));
+    }
+    if (FIREFIGHT_MODE) {   /* FIREFIGHT: A asks main.c for the arena (launch 9); never over a campaign in progress */
+        tap(&m, INPUT_ACCEPT);
+        assert(m.launch_level == 9 && m.page == PAGE_MAIN);
+        m.launch_level = 0;
+        m.campaign_active = 1;
+        assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.launch_level == 0);
+        m.campaign_active = 0;
+        tap(&m, INPUT_DOWN);
         assert(m.main_row == 0);
     }
     tap(&m, INPUT_BACK);

@@ -633,6 +633,40 @@ int campaign_load(campaign_t *c, const char *path) {
     return 0;
 }
 
+/* FIREFIGHT (firefight.h, DEPARTURE not OpenCE): a package built in memory, no file: one start point, `spawns` zeroed unit rows (the wave rows level.c fills at run
+ * time), one track holding one CAMP_OP_END (a script that has finished), no volumes, switches, doors, groups or predicates, the 128 globals at zero. Everything
+ * the engine asks of a campaign (spawn alive bits, the state snapshot, campaign_update) then works with nothing to script. campaign_free frees it as any package. */
+int campaign_synth(campaign_t *c, const campaign_point_t *start, uint32_t spawns) {
+    campaign_free(c);
+    if (!start || spawns > CAMPAIGN_MAX_SPAWNS) return failure(c, "Synthetic campaign oversized");
+    const size_t bytes = sizeof(campaign_point_t) + spawns * sizeof(campaign_spawn_t) + sizeof(campaign_track_t) + sizeof(campaign_instruction_t) + CAMPAIGN_MAX_GLOBALS * sizeof(float);
+    unsigned char *data = calloc(1, bytes), *cursor = data;
+    if (!data) return failure(c, "Synthetic campaign allocation failed");
+    c->storage = data;
+    c->package_id = 0x46495245u;   /* "FIRE" */
+    c->flags = 0;
+    c->volumes = NULL; c->volume_count = 0;
+    c->switches = NULL; c->switch_count = 0;
+    c->points = (campaign_point_t *)cursor; c->point_count = 1; cursor += sizeof(campaign_point_t);
+    c->spawns = (campaign_spawn_t *)cursor; c->spawn_count = spawns; cursor += spawns * sizeof(campaign_spawn_t);
+    c->doors = NULL; c->door_count = 0;
+    c->tracks = (campaign_track_t *)cursor; c->track_count = 1; cursor += sizeof(campaign_track_t);
+    c->instructions = (campaign_instruction_t *)cursor; c->instruction_count = 1; cursor += sizeof(campaign_instruction_t);
+    c->predicates = NULL; c->predicate_count = 0;
+    c->initial_globals = (float *)cursor; c->global_count = CAMPAIGN_MAX_GLOBALS;
+    c->groups = NULL; c->group_count = 0;
+    c->waypoints = NULL; c->waypoint_point_count = 0;
+    c->points[0] = *start;
+    snprintf(c->points[0].name, sizeof(c->points[0].name), "__start_0");   /* campaign_start_point(c, 0) finds the start by this name */
+    c->points[0].bsp = 0;
+    c->tracks[0].start = 0; c->tracks[0].count = 1; c->tracks[0].gate = 0;
+    snprintf(c->tracks[0].name, sizeof(c->tracks[0].name), "firefight");
+    c->instructions[0].op = CAMP_OP_END;
+    for (uint32_t i = 0; i < spawns; i++) c->spawns[i].id = i;
+    campaign_start(c, 1);
+    return 0;
+}
+
 int campaign_hud_timer_ticks(const campaign_t *c) {   /* hud_messaging.c:808 */
     const campaign_snapshot_t *s=&c->state;
     if (!s->timer_enabled) return 0;

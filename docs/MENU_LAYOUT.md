@@ -100,6 +100,12 @@ layout engine; exact coordinates are port choices, not original Halo measurement
 hard breaks handle long words. Only integer text / index layout and a fixed point bilinear glyph resample (no SH4ZAM equivalent: it is not vector or
 matrix math) were added.
 
+## FIREFIGHT main menu row (2026-10-24)
+
+The seventh row of the MAIN MENU, after DREAMCAST MAGIC (`menu.h` FIREFIGHT_MODE, `MAIN_ROWS`; `menu.c` launch 9; `menu_draw.c page_main`): label FIREFIGHT, card note
+"Halo: DCE extra, not in the original game: survive waves in PURGATORY, an endless arena." Over a campaign in progress A does nothing and the card says "Quit the
+campaign first." (the same rule as DREAMCAST MAGIC: both drop the map in memory). A Halo: DCE DEPARTURE, not OpenCE; docs/plans/FIREFIGHT.md.
+
 ## Validation
 
 Host tests: `tests/menu_widgets_test.c` (tab window, scrollbar geometry and hit tests, chevrons, help strip bounds, wrap), `tests/font_test.c`
