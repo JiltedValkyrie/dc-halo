@@ -263,8 +263,7 @@ Controls: [CONTROLS.md](docs/CONTROLS.md#dreamcast-magic-controls).
 
 MAIN MENU > FIREFIGHT is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE, which has no
 Firefight). It is its own mode: no campaign map, no save is read or written, no setting changes. While a campaign is in
-progress the row says "Quit the campaign first." This build has the arena and the waves (pieces A and B); the high score
-table and its screen come next.
+progress the row says "Quit the campaign first." This build has the arena, the waves and the high score table.
 
 - **FIGHT / START**: the row opens a page. FIGHT (LEFT / RIGHT) picks what the waves are made of: **FLOOD** (disc 2 only) or
   **COVENANT**; a side the inserted disc cannot host says NOT ON THIS DISC. START begins.
@@ -281,6 +280,11 @@ table and its screen come next.
   enemy +1, a multikill (a kill within 3 s of the last) +1 each kill after the first, a wave with no damage taken +10 (the
   roadkill, 4, needs a vehicle and does not score here). The callouts (HEADSHOT +3, MULTIKILL +1, ...) show on the screen.
   Example: wave 3, 14 kills, 80 health, 12 style = 3 x 14 + 80 x 12 x 0.14 = 176.
+- **HIGH SCORES**: the FIREFIGHT page's third row lists your **best ten runs** by score (a tie ranks below the older run). The list shows the score and
+  the wave reached (a star: all 10 waves cleared); the card shows the side you fought, whether it went on into endless, the **time survived**, the kills and the
+  **favourite weapon** (the one you fired most). A run is kept when you die, when you finish after the victory, or when you quit from the pause menu during a wave
+  (that wave counts as it stands); a run that never reached wave 1 is not kept. The table is its own VMU file, **HALOFIRE** (292 bytes at most, two blocks), written when
+  a run changes it; settings and the campaign save are not touched. With no memory card the page says "No VMU: scores not saved" and the table lasts until you switch off.
 - **End**: clearing wave 10 is **VICTORY**: A goes on (ENDLESS: wave 11 and up, the same rules), B finishes. Dying shows GAME
   OVER with the wave and the score, then a fresh run starts.
 
@@ -297,7 +301,7 @@ table and its screen come next.
   appears only when the host map's data holds both its model and its first person model.
 - **Music**: the host map's own looping music (the Maw's on disc 2), through the campaign's sound, at the MUSIC setting.
 - The view is first person for now; the third person camera is next. Pause (START) works as in the campaign; QUIT leaves to
-  the main menu. Nothing of a run is saved yet.
+  the main menu.
 
 Controls: [CONTROLS.md](docs/CONTROLS.md#firefight-controls).
 

@@ -100,6 +100,7 @@
 #include "body_motion.h"
 #include "firefight.h"
 #include "firefight_waves.h"
+#include "firefight_record.h"
 #include "sh4dow_dc.h"   /* sh4dow-dc/include: the soft limb self-shadow library (head_ss_*) */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
@@ -714,7 +715,7 @@ static struct {
     unsigned kills;
     unsigned shots[WPN_TYPES], kill_with[WPN_TYPES];
     uint8_t looted[WPN_TYPES];      /* the weapon in the player's hand now came from an enemy */
-    int over, leave;
+    int over, leave, recorded;
     uint32_t hit_serial;
     unsigned live;
     struct { char text[28]; float age; } call[FF_CALL_MAX];
@@ -16108,13 +16109,38 @@ static void firefight_wave_end(int wave, int by_timer) {
 }
 
 /* The player died: the wave he was in counts its kills (the health at its end is 0), the run is over, the campaign's death clock then starts a fresh run. */
+static void firefight_record_run(void);
 static void firefight_over(void) {
     ff.over = 1;
     ff.over_age = 0.0f;
     if (ff.dir.wave > 0) ff.score += ff_wave_score(ff.dir.wave, ff.wave.kills, 0.0f, ff.wave.style);
     unsigned fav = 0;
     for (unsigned k = 1; k < WPN_TYPES; k++) if (ff.shots[k] >= ff.shots[fav]) fav = k;
+    firefight_record_run();
     printf("FIREFIGHT RUN OVER: wave %d, %u kills, score %d, %.0f s, favourite weapon kind %u (%u shots)\n", ff.dir.wave, ff.kills, ff.score, (double)ff.dir.clock, fav, ff.shots[fav]);
+}
+
+/* The run into the table (firefight_record.h), once per run: when the player dies, when he finishes after the victory, or when he quits the pause menu in a wave (the wave he was in
+ * counts as at a death or a quit: its kills, the health he has). A run that never reached wave 1 is not kept. *table is the menu's; main.c writes HALOFIRE when this says it changed. */
+static ffr_table_t *ff_record_to;
+static void firefight_record_run(void) {
+    if (ff.recorded || !ff_record_to || ff.dir.wave < 1) return;
+    ff.recorded = 1;
+    int score = ff.score;
+    if (!ff.over && ff.dir.state != FF_DIR_VICTORY) score += ff_wave_score(ff.dir.wave, ff.wave.kills, (gameplay.player.health + gameplay.player.shield) * 0.5f, ff.wave.style);
+    ffr_entry_t e;
+    memset(&e, 0, sizeof(e));
+    e.score = score > 0 ? (uint32_t)score : 0u;
+    e.wave = (uint8_t)(ff.dir.wave > 255 ? 255 : ff.dir.wave);
+    e.side = (uint8_t)ff.side;
+    e.won = (uint8_t)(ff.dir.wave >= FF_WAVES && (ff.dir.state == FF_DIR_VICTORY || ff.dir.endless || ff.dir.wave > FF_WAVES));
+    e.endless = (uint8_t)ff.dir.endless;
+    e.seconds = (uint16_t)(ff.dir.clock > 65535.0f ? 65535 : (uint16_t)ff.dir.clock);
+    e.kills = (uint16_t)(ff.kills > 65535u ? 65535u : ff.kills);
+    for (unsigned k = 0; k < WPN_TYPES && k < FFR_WEAPONS; k++) e.shots[k] = (uint16_t)(ff.shots[k] > 65535u ? 65535u : ff.shots[k]);
+    const int rank = ffr_insert(ff_record_to, &e);
+    printf("FIREFIGHT RECORD: score %lu wave %u, %u kills, %u s: %s\n", (unsigned long)e.score, (unsigned)e.wave, (unsigned)e.kills, (unsigned)e.seconds,
+           rank >= 0 ? "on the list" : "not on the list");
 }
 
 /* Once a frame, after the campaign step. accept / back: A and B (or Enter, Esc) held now, for the victory screen. */
@@ -21877,8 +21903,10 @@ static unsigned firefight_resolve(int side) {
     return ff_ros.count;
 }
 
-int level_firefight(const controls_t *controls, const video_t *video, int music_volume, int side) {
+_Static_assert(FFR_WEAPONS == WPN_TYPES, "firefight_record.h weapon kinds");
+int level_firefight(const controls_t *controls, const video_t *video, int music_volume, int side, ffr_table_t *record) {
     if (!FIREFIGHT_MODE) return 0;
+    ff_record_to = record;
     if (side < 0 || side >= FF_SIDES) side = FF_SIDE_COVENANT;
     const int host = firefight_host(side);
     if (host < 0) { printf("FIREFIGHT: no host map for %s on this disc\n", ff_side_names[side]); return -1; }
@@ -21938,6 +21966,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
             dialogue_music_start(campaign_music, campaign_music_volume);
         } else { campaign_music = CAMPAIGN_NONE; printf("FIREFIGHT music: the host map has no looping sound named music: silence\n"); }
         const int status = level_view("ff", controls, video, 1);
+        firefight_record_run();   /* a quit or a finish (a death recorded itself) */
         if (status == 5) continue;   /* the player died */
         result = status == 6 || status == 1 ? 0 : -1;
         break;
@@ -21954,6 +21983,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     if (result < 0) printf("FIREFIGHT: %s\n", campaign_error[0] ? campaign_error : "the arena did not load");
     level_set_map(entry_map);   /* the menu's map again; the host's tables go, as a level select drops them */
     asset_tagindex_close();     /* reopened by the next load */
+    ff_record_to = NULL;
     printf("FIREFIGHT leave: result %d, %lu KB RAM free, %lu KB VRAM free\n", result, (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
     return result;
 }

@@ -429,6 +429,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
     begin(p, "FIREFIGHT", 0, 0);
     list_row(p, 0, "FIGHT", value, m->ff_row == 0);
     list_row(p, 1, "START", NULL, m->ff_row == 1);
+    list_row(p, 2, "HIGH SCORES", NULL, m->ff_row == 2);
     card_t c = { 0 };
     if (m->ff_row == 0) {
         c.name = "FIGHT";
@@ -438,12 +439,53 @@ static void page_firefight(page_t *p, const menu_t *m) {
         c.option_count = MENU_FF_SIDES;
         c.option_current = side;
         c.note = side_notes[side];
+    } else if (m->ff_row == 2) {
+        c.name = "HIGH SCORES";
+        c.note = m->ff_table.count ? "Your best ten runs: score, wave, time and favourite weapon." : "No runs yet. Survive a wave to be on the list.";
     } else {
         c.name = "START";
         c.note = ok ? "Halo: DCE extra, not in the original game. Wave 1 comes 30 seconds in; 10 waves, then endless." : "This disc has no map to host that side.";
     }
     card_draw(p, &c);
     footer(p, hints_adjust, 2, NULL, 0);
+}
+
+/* FIREFIGHT HIGH SCORES (a Halo: DCE extra): the ten best runs by score; the card shows the highlighted one: wave, side, time survived, kills and the weapon fired most. */
+static void page_ff_scores(page_t *p, const menu_t *m) {
+    static const char *const sides[MENU_FF_SIDES] = { "FLOOD", "COVENANT" };
+    const ffr_table_t *t = &m->ff_table;
+    begin(p, "HIGH SCORES", 0, 0);
+    char label[FFR_MAX][16], value[FFR_MAX][24];
+    const int rows = t->count ? t->count : 1;
+    list_item_t items[FFR_MAX];
+    for (int i = 0; i < rows; i++) {
+        if (!t->count) { snprintf(label[i], sizeof(label[i]), "NO RUNS YET"); value[i][0] = 0; }
+        else {
+            snprintf(label[i], sizeof(label[i]), "%lu", (unsigned long)t->e[i].score);
+            snprintf(value[i], sizeof(value[i]), "W%u%s", (unsigned)t->e[i].wave, t->e[i].won ? "*" : "");
+        }
+        items[i] = (list_item_t){ label[i], value[i][0] ? value[i] : NULL, 0, 0 };
+    }
+    list_rows(p, items, rows, m->ff_score_row);
+    card_t c = { 0 };
+    char name[24], note[160];
+    if (t->count) {
+        const int k = m->ff_score_row >= 0 && m->ff_score_row < t->count ? m->ff_score_row : 0;
+        const ffr_entry_t *e = &t->e[k];
+        const int fav = ffr_favourite(e);
+        snprintf(name, sizeof(name), "#%d  %lu", k + 1, (unsigned long)e->score);
+        snprintf(note, sizeof(note), "Wave %u%s, vs %s%s. Time %u:%02u. %u kills. Favourite weapon: %s.", (unsigned)e->wave, e->won ? " (all 10 cleared)" : "",
+                 sides[e->side < MENU_FF_SIDES ? e->side : 0], e->endless ? ", endless" : "", (unsigned)(e->seconds / 60u), (unsigned)(e->seconds % 60u), (unsigned)e->kills,
+                 fav >= 0 ? ffr_weapon_names[fav] : "none");
+        c.name = name;
+        c.note = note;
+    } else {
+        c.name = "HIGH SCORES";
+        c.note = "Survive at least one wave in FIREFIGHT and your run is kept here.";
+    }
+    c.status = m->ff_saved ? "Saved to VMU." : "No VMU: scores not saved.";
+    card_draw(p, &c);
+    footer(p, hints_select + 1, 1, NULL, 0);
 }
 
 static void page_pause(page_t *p, const menu_t *m) {
@@ -931,6 +973,7 @@ int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *
         case PAGE_MAIN: page_main(&p, m); return 1;
         case PAGE_PAUSE: page_pause(&p, m); return 1;
         case PAGE_FIREFIGHT: page_firefight(&p, m); return 1;
+        case PAGE_FF_SCORES: page_ff_scores(&p, m); return 1;
         case PAGE_SETTINGS: page_settings(&p, m); return 1;
         case PAGE_VMU: page_vmu(&p, m); return 1;
         case PAGE_CONTROLS: page_controls(&p, m); return 1;

@@ -2,9 +2,20 @@
 
 **DEPARTURE, not OpenCE.** OpenCE has no Firefight (it is a Halo 3: ODST mode). The user asked for it (2026-10-24); the lead approved it as an extras mode of the
 MAIN MENU, the row after DREAMCAST MAGIC. It never reads or writes a campaign save and changes no setting. Dreamcast only. Status: **pieces A (the arena) and B (the
-waves, the units, the drops, the style and score, the FIGHT page) coded, compiled, host tested; boot pending.** C (the HALOFIRE VMU file and the HIGH SCORE screen), D (menu rows MODE
-/ ARENA, more docs), F (TEST DRIVE DUMMY) follow; the full plan and her changes are in the session plan files (c5_firefight_plan.md, _plan_B.md: score formula, PURGATORY, drops,
+waves, the units, the drops, the style and score, the FIGHT page) and C (the record, the HALOFIRE VMU file, the HIGH SCORES page) coded, compiled, host tested; boot pending.** D (menu rows MODE
+/ ARENA), third person, F (TEST DRIVE DUMMY) follow; the full plan and her changes are in the session plan files (c5_firefight_plan.md, _plan_B.md: score formula, PURGATORY, drops,
 waves, Dummy).
+
+## Piece C: the record (`src/firefight_record.h`, `src/firefight_vmu.c`, host tested by `tests/firefight_record_test.c`)
+
+- **Table**: the best ten runs by score (`ffr_insert`: a tie ranks below the older run, wave 0 is never kept). Entry 28 bytes: score u32, wave, side, won, endless, seconds u16, kills u16, shots
+  per weapon kind u16 x 8. The favourite weapon is the kind with the most shots (a tie to the later kind; `ffr_favourite`). Score is her formula summed over the waves (piece B).
+- **File HALOFIRE**: "FFR1", count, crc32 of the entries, then the entries, 12 + 280 = 292 bytes at most, field by field little endian, wrapped in a `vmu_pkg` like HALOCFG (`firefight_vmu.c`,
+  `vmufs_write` overwrite). A wrong magic, size or checksum reads as an empty table and the next write replaces it; entries are re-sorted on read. HALOCFG (v38) and HALOSAV are untouched.
+  Two blocks on the card; no card = the table lives in RAM for the session and the page says so.
+- **When a run is recorded** (`firefight_record_run`, once a run): at death, at B on the victory screen, or when the pause menu quits in a wave (the wave in progress counts with the health
+  he has, as at a death); main.c compares the table before and after `level_firefight` and writes the file when it changed. Loaded at start (`menu.ff_table`).
+- **Not recorded**: names (no keyboard: the list is by rank), the seed.
 
 ## Piece B: the waves (`src/firefight_waves.h`, host tested by `tests/firefight_waves_test.c`)
 
