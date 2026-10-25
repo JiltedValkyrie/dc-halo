@@ -63,7 +63,7 @@ int main(int argc, char **argv) {
     /* every page, every row of the page */
     static const struct { menu_page_t page; int rows; } pages[] = {
         { PAGE_TITLE, 1 }, { PAGE_MAIN, MAIN_ROWS }, { PAGE_SETTINGS, SETTINGS_ROWS }, { PAGE_CONTROLS, CONTROLS_ROWS }, { PAGE_VMU, VMU_ROWS },
-        { PAGE_PAUSE, 5 }, { PAGE_CAMPAIGN, 7 }, { PAGE_VIDEO_CONFIRM, 1 }, { PAGE_HELP, 1 }, { PAGE_GUIDE, 1 }, { PAGE_SCHEME_ASK, CONTROLS_SCHEMES }, { PAGE_SCHEME_WARN, 2 }, { PAGE_FIREFIGHT, MENU_FF_ROWS }, { PAGE_DISCOG, DISCOG_TRACKS }, { PAGE_FF_CODEX, FFB_BOTS }, { PAGE_FF_SCORES, 10 }, { PAGE_OUTPOST, OP_ROWS }, { PAGE_OP_YOU, YOU_ROWS }, { PAGE_OP_INTERESTS, OPS_INTEREST_BITS }, { PAGE_OP_ROSTER, OPS_ROSTER }, { PAGE_OP_ARMOUR_UP, 3 }, { PAGE_OP_BASE, BASE_ROWS }, { PAGE_OP_CODEX, OPS_ROSTER }, { PAGE_OP_TALK, 4 },
+        { PAGE_PAUSE, 5 }, { PAGE_CAMPAIGN, 7 }, { PAGE_VIDEO_CONFIRM, 1 }, { PAGE_HELP, 1 }, { PAGE_GUIDE, 1 }, { PAGE_SCHEME_ASK, CONTROLS_SCHEMES }, { PAGE_SCHEME_WARN, 2 }, { PAGE_FIREFIGHT, MENU_FF_ROWS }, { PAGE_DISCOG, DISCOG_TRACKS }, { PAGE_FF_CODEX, FFB_BOTS }, { PAGE_FF_SCORES, 10 }, { PAGE_OUTPOST, OP_ROWS }, { PAGE_OP_YOU, YOU_ROWS }, { PAGE_OP_INTERESTS, OPS_INTEREST_BITS }, { PAGE_OP_ROSTER, OPS_ROSTER }, { PAGE_OP_ARMOUR_UP, 3 }, { PAGE_OP_BASE, BASE_ROWS }, { PAGE_OP_CODEX, OPS_ROSTER }, { PAGE_OP_TALK, 4 }, { PAGE_OP_STORY, 6 }, { PAGE_OP_REWARD, 1 },
     };
     for (unsigned p = 0; p < sizeof(pages) / sizeof(pages[0]); p++)
         for (int row = 0; row < pages[p].rows; row++)
@@ -80,6 +80,7 @@ int main(int argc, char **argv) {
                 m.ff_arenas[0] = 0x33u; m.ff_arenas[1] = 0x0Fu;   /* the ARENA card with four chips: c40's ICEFALL, WHITEOUT; b30's LANDFALL, HIGH GROUND (the longest name) */
                 if (variant & 2) m.ff_arena = (variant & 1) ? 3 : 5;
                 for (int q = 0; q < 10; q++) m.ff_table.e[q].side = (uint8_t)((m.ff_table.e[q].side & 15u) | (unsigned)(q % MENU_FF_ARENAS) << 4);   /* every arena's name in a HIGH SCORES note */
+                m.story_row = row; m.op.global_hi = variant & 1 ? 0xFFFFFFFFu : 0u;
                 m.cdx_row = row; m.cdx_scroll = variant * 5;
                 m.talk_id = row; m.talk_stage = variant & 1; m.talk_sel = row; m.talk_choice_kind = 1 + variant % 3;
                 m.talk_topic_n = 20; m.talk_choice_n = 16;

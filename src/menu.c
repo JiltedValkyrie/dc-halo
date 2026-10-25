@@ -5,6 +5,7 @@
 #include "outpost_roster_data.h"  /* OUTPOST: the ROSTER page */
 #include "outpost_base.h"         /* ... BARRACKS caps the recruits */
 #include "outpost_talk.h"         /* the TALK page's answers (weak: NULL where outpost_talk.c is not linked) */
+#include "outpost_docs.h"         /* the STORY page: which documents are open and read */
 #include "campaign.h"
 #include <stdio.h>
 #include <string.h>
@@ -557,10 +558,13 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             m->page = PAGE_OP_CODEX;
             return MENU_BACK;
         }
+        if (m->page == PAGE_OP_REWARD) { m->page = m->reward_next ? (menu_page_t)m->reward_next : PAGE_FIREFIGHT; return MENU_BACK; }
+        if (m->page == PAGE_OP_STORY) { m->page = PAGE_OUTPOST; return MENU_BACK; }
         if (m->page == PAGE_OP_CODEX) { m->page = PAGE_OUTPOST; return MENU_BACK; }
         if (m->page == PAGE_OP_BASE) { m->page = PAGE_OUTPOST; return MENU_BACK; }
         if (m->page == PAGE_OP_ARMOUR_UP) { m->page = PAGE_FIREFIGHT; return MENU_BACK; }   /* B or A: on to the MISSIONS page, as after any run */
         if (m->page == PAGE_OP_ROSTER) { m->page = PAGE_OUTPOST; return MENU_BACK; }
+        if (m->page == PAGE_OP_YOU && OUTPOST_RELEASE && !(m->op.flags & OPS_F_INTRO_SEEN)) m->launch_level = 12;   /* the first time out of YOUR SPARTAN: the OUTPOST opening (main.c) */
         if (m->page == PAGE_OP_YOU || m->page == PAGE_OP_INTERESTS) { m->page = m->page == PAGE_OP_YOU ? PAGE_OUTPOST : PAGE_OP_YOU; return MENU_BACK; }
         m->page = m->page == PAGE_MAIN ? PAGE_TITLE : (m->page == PAGE_GUIDE || m->page == PAGE_REMAP) ? PAGE_CONTROLS :
                   m->page == PAGE_VMU ? PAGE_SETTINGS : (m->page == PAGE_FF_SCORES || m->page == PAGE_FF_CODEX) ? (m->page == PAGE_FF_CODEX && m->op_codex_hub ? PAGE_OUTPOST : PAGE_FIREFIGHT) :
@@ -678,8 +682,24 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->op_row == OP_ROW_ROSTER) { m->page = PAGE_OP_ROSTER; m->rost_row = 0; return MENU_ACCEPT; }
         if (m->op_row == OP_ROW_BASE) { m->page = PAGE_OP_BASE; m->base_row = 0; m->base_msg = BASE_MSG_NONE; return MENU_ACCEPT; }
         if (m->op_row == OP_ROW_YOU) { m->page = PAGE_OP_YOU; m->you_row = 0; m->you_edit = 0; return MENU_ACCEPT; }
+        if (m->op_row == OP_ROW_STORY) { m->page = PAGE_OP_STORY; m->story_row = 0; return MENU_ACCEPT; }
         if (m->op_row == OP_ROW_CODEX) { m->page = PAGE_OP_CODEX; m->cdx_row = 0; m->cdx_scroll = 0; return MENU_ACCEPT; }
         return MENU_SILENT;
+    }
+    if (m->page == PAGE_OP_REWARD) {   /* the reward: A goes on (B too, above) */
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        m->page = m->reward_next ? (menu_page_t)m->reward_next : PAGE_FIREFIGHT;
+        return MENU_ACCEPT;
+    }
+    if (m->page == PAGE_OP_STORY) {   /* STORY: UP / DOWN pick a document, A reads it (main.c, launch 11), B goes back (above) */
+        uint8_t docs[OD_DOCS];
+        const int rows = (int)od_list(&m->op, docs);
+        m->story_row = clamp(m->story_row, 0, rows - 1);
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->story_row = (m->story_row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows; return MENU_MOVE; }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        m->story_doc = docs[m->story_row];
+        m->launch_level = 11;
+        return MENU_ACCEPT;
     }
     if (m->page == PAGE_OP_CODEX) {   /* CODEX (OUTPOST): UP / DOWN pick a person, LEFT / RIGHT scroll the card (L / R a page), A talks to someone who is unlocked, B goes back (above) */
         m->cdx_row = clamp(m->cdx_row, 0, OPS_ROSTER - 1);
@@ -779,6 +799,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->op.flags |= OPS_F_PROFILE;
         m->op_dirty = 1;
         m->page = PAGE_OUTPOST;
+        if (OUTPOST_RELEASE && !(m->op.flags & OPS_F_INTRO_SEEN)) m->launch_level = 12;   /* the OUTPOST opening, once (main.c sets OPS_F_INTRO_SEEN) */
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_OP_INTERESTS) {   /* INTERESTS: A toggles the highlighted one, three at most; B goes back (above) */

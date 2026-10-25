@@ -175,8 +175,13 @@ int main(void) {
             assert(m.you_row == YOU_DONE);   /* wraps */
             tap(&m, INPUT_BACK);
             assert(m.page == PAGE_OUTPOST && (m.op.flags & OPS_F_PROFILE) && m.op_dirty);
+            assert(m.launch_level == 12);   /* the first time out of YOUR SPARTAN: the OUTPOST opening (main.c plays it and sets OPS_F_INTRO_SEEN) */
+            m.launch_level = 0; m.op.flags |= OPS_F_INTRO_SEEN;
             tap(&m, INPUT_BACK);
             assert(m.page == PAGE_MAIN);
+            m.page = PAGE_OP_YOU; tap(&m, INPUT_BACK);
+            assert(m.page == PAGE_OUTPOST && m.launch_level == 0);   /* once only */
+            m.page = PAGE_MAIN;
         }
         tap(&m, INPUT_ACCEPT);
         if (OUTPOST_RELEASE) {   /* OUTPOST: the hub first; CODEX from it goes back to it, MISSIONS is the FIREFIGHT page */
@@ -264,7 +269,27 @@ int main(void) {
                 m.page = PAGE_OUTPOST;
             }
             tap(&m, INPUT_DOWN);
+            assert(m.op_row == OP_ROW_STORY);
+            {   /* STORY: the open documents (the opening, and the report of KESTREL YARD / FLOOD cleared above); A reads one (launch 11) */
+                assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_STORY && m.story_row == 0);
+                assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.launch_level == 11 && m.story_doc == 0);
+                m.launch_level = 0;
+                assert(tap(&m, INPUT_DOWN) == MENU_MOVE && m.story_row == 1 && tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.story_doc == 1 + 2 * 3 + 0);   /* the report of arena 3, side FLOOD */
+                m.launch_level = 0;
+                assert(tap(&m, INPUT_DOWN) == MENU_MOVE && m.story_row == 0);   /* two documents: wraps */
+                tap(&m, INPUT_BACK);
+                assert(m.page == PAGE_OUTPOST && m.op_row == OP_ROW_STORY);
+                m.page = PAGE_OP_REWARD; m.reward_next = PAGE_OP_ARMOUR_UP;   /* the reward page goes on to the next */
+                assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_ARMOUR_UP);
+                m.page = PAGE_OP_REWARD; m.reward_next = 0;
+                tap(&m, INPUT_BACK);
+                assert(m.page == PAGE_FIREFIGHT);
+                m.page = PAGE_OUTPOST;
+            }
+            tap(&m, INPUT_DOWN);
             assert(m.op_row == OP_ROW_MISSIONS);   /* wraps */
+            tap(&m, INPUT_UP);
+            assert(m.op_row == OP_ROW_STORY);
             tap(&m, INPUT_UP);
             assert(m.op_row == OP_ROW_CODEX);
             tap(&m, INPUT_UP);

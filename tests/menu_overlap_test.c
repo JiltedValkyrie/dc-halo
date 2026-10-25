@@ -122,13 +122,14 @@ int main(int argc, char **argv) {
                         check_page(&m, wide);
                     }
         /* every other page, every row and a few states of each */
-        for (int page = 0; page <= PAGE_OP_TALK; page++)
+        for (int page = 0; page <= PAGE_OP_REWARD; page++)
             for (int row = 0; row < 24; row++)
                 for (int v = 0; v < 4; v++) {
                     menu_init(&m);
                     if (wide) m.video.res_index = VIDEO_RES_WIDE;
                     m.page = (menu_page_t)page;
                     m.main_row = row % 6; m.settings_row = row % SETTINGS_ROWS; m.controls_row = row % CONTROLS_ROWS; m.campaign_row = row % 3; m.pause_row = row % 5; m.vmu_row = row % (VMU_SLOTS + 1); m.remap_row = row % REMAP_ROWS;
+                    m.story_row = row; m.op.global_hi = v & 1 ? 0xFFFFFFFFu : 0u; m.op.contracts = (row & 1) ? 0xFFFFFFu : (uint32_t)(row * 11);
                     m.cdx_row = row % OPS_ROSTER; m.cdx_scroll = v * 5;
                     m.talk_id = row % OPS_ROSTER; m.talk_stage = v & 1; m.talk_sel = row % 10; m.talk_choice_kind = 1 + v % 3; m.talk_topic_n = 20; m.talk_choice_n = 16;
                     for (int q = 0; q < 24; q++) { m.talk_topics[q] = (uint8_t)(OCT_T_GREETING + q % 28); m.talk_choice[q] = (uint8_t)(q % 8); }

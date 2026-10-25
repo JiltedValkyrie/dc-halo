@@ -13,6 +13,10 @@
 #include "outpost_save.h"
 #include "outpost_team.h"
 #include "outpost_talk.h"
+#include "outpost_docs.h"
+#include "outpost_story.h"
+#include "outpost_files.h"
+#include "outpost_codex.h"
 #include "outpost_armour.h"
 #include "outpost_missions.h"
 #include "outpost_music.h"
@@ -262,6 +266,8 @@ static int om_of_page(const menu_t *m) {
         case PAGE_OP_BASE: return OM_BASE;
         case PAGE_OP_CODEX: return OM_CODEX;
         case PAGE_OP_TALK: return OM_TALK;
+        case PAGE_OP_STORY: return OM_CODEX;
+        case PAGE_OP_REWARD: return OM_REWARD;
         case PAGE_OP_YOU: case PAGE_OP_INTERESTS: return OM_PROFILE;
         case PAGE_FF_CODEX: return m->op_codex_hub ? OM_CODEX : OM_MISSIONS;
         case PAGE_OP_ARMOUR_UP: return OM_ARMOUR_UP;
@@ -340,7 +346,7 @@ int main(int argc, char **argv) {
             saved_ok = settings_save(&menu) == 0;
             menu.dirty = 0;
         }
-        if (menu.op_dirty && menu.page != PAGE_OP_YOU && menu.page != PAGE_OP_INTERESTS && menu.page != PAGE_OP_ROSTER && menu.page != PAGE_OP_BASE && menu.page != PAGE_OP_CODEX && menu.page != PAGE_OP_TALK) {   /* OUTPOST: your Spartan changed; written once the player has left the editing pages (a VMU write stalls) */
+        if (menu.op_dirty && menu.page != PAGE_OP_YOU && menu.page != PAGE_OP_INTERESTS && menu.page != PAGE_OP_ROSTER && menu.page != PAGE_OP_BASE && menu.page != PAGE_OP_CODEX && menu.page != PAGE_OP_TALK && menu.page != PAGE_OP_STORY) {   /* OUTPOST: your Spartan changed; written once the player has left the editing pages (a VMU write stalls) */
             outpost = menu.op;
             outpost_store();
             menu.op_dirty = 0;
@@ -368,7 +374,7 @@ int main(int argc, char **argv) {
                 if(level_save_for_quit()) action=4;
                 else { menu_save_failed(&menu,level_save_message());menu.previous=~0u;menu.direction=0;continue; }
             }
-            const int keep_audio = action==6 || (action==7 && menu.debug_info && menu.god_mode);   /* the viewer, and the OUTPOST opening preview (below), play on the title music's stream */
+            const int keep_audio = action==6 || action==11 || action==12 || (action==7 && menu.debug_info && menu.god_mode);   /* the viewer, and the OUTPOST opening preview (below), play on the title music's stream */
             scene_shutdown();
             if(!keep_audio) audio_shutdown();   /* DREAMCAST MAGIC keeps the title music looping through its loads (level_gallery feeds it) */
             title_buffers_shutdown();
@@ -380,6 +386,7 @@ int main(int argc, char **argv) {
                 menu.page=PAGE_MAIN;
             } else if(action==9) {   /* FIREFIGHT (src/firefight.h, DEPARTURE not OpenCE): the arena, back to the main menu; no campaign save, no setting changes (FRAME RATE 60's video set is in memory only, level_firefight) */
                 const uint32_t earned_before = menu.op.earned;   /* the EARNED total the run starts from (ARMOUR UP) */
+                const int sim_before = menu.op.bot[OPS_ROSTER_REWARD].state != OPS_BOT_LOCKED;   /* the reward was there already */
                 {   /* the record: the table the run may enter, written to HALOFIRE when it changed */
                 ffr_table_t before=menu.ff_table;
                 outpost = menu.op;   /* the run reads and may change the save */
@@ -396,6 +403,34 @@ int main(int argc, char **argv) {
                     const int up=OUTPOST_RELEASE ? oa_armour_up(earned_before,outpost.earned,level_outpost_mark_vi_available()) : -1;
                     if(up>=0) { menu.au_old=(int)oa_shown_tier(oa_tier_for(earned_before),level_outpost_mark_vi_available()); menu.au_new=up; menu.page=PAGE_OP_ARMOUR_UP; }
                 }
+                if(OUTPOST_RELEASE && !sim_before && menu.op.bot[OPS_ROSTER_REWARD].state!=OPS_BOT_LOCKED) {   /* TERMINUS cleared the first time: the simulator comes online (O11) */
+                    menu.reward_next=menu.page==PAGE_OP_ARMOUR_UP ? (int)PAGE_OP_ARMOUR_UP : (int)PAGE_FIREFIGHT;
+                    menu.page=PAGE_OP_REWARD;
+                }
+            } else if(action==11) {   /* OUTPOST STORY (outpost_story.h, outpost_reader.h): a document of 83's story file in the reader, on the title music's stream; read to the end the first time earns EARNED */
+                size_t story_n=0;
+                void *story_data=outpost_file_load(OST_FILE,&story_n);
+                static ost_img_t story_img;
+                static ost_doc_t story_doc;
+                if(story_data && ost_open(&story_img,story_data,story_n) && ost_load_doc(&story_img,(unsigned)menu.story_doc,&story_doc)) {
+                    const int finished=level_outpost_reader_doc(&menu.video,&story_doc.doc,menu.op.tag,menu.op.gender==OPS_GENDER_FEMALE);
+                    if(finished && !od_read(&menu.op,(unsigned)menu.story_doc)) {
+                        const uint32_t before=menu.op.earned;
+                        od_mark_read(&menu.op,(unsigned)menu.story_doc);
+                        ops_add_earned(&menu.op,OD_READ_POINTS);
+                        menu.op_dirty=1;
+                        const int up=oa_armour_up(before,menu.op.earned,level_outpost_mark_vi_available());
+                        menu.op.tier=(uint8_t)oa_tier_for(menu.op.earned);
+                        if(up>=0) { menu.au_old=(int)oa_shown_tier(oa_tier_for(before),level_outpost_mark_vi_available()); menu.au_new=up; menu.page=PAGE_OP_ARMOUR_UP; }
+                    }
+                } else printf("OUTPOST STORY: document %d is not on this disc\n",menu.story_doc);
+                free(story_data);
+                if(menu.page!=PAGE_OP_ARMOUR_UP) menu.page=PAGE_OP_STORY;
+            } else if(action==12) {   /* OUTPOST opening: after YOUR SPARTAN was made, once (the tag and gender are hers) */
+                level_outpost_intro(&menu.video,menu.music_enabled?menu.music_volume*255/10:0,menu.op.tag,menu.op.gender==OPS_GENDER_FEMALE);
+                menu.op.flags|=OPS_F_INTRO_SEEN;
+                menu.op_dirty=1;
+                menu.page=PAGE_OUTPOST;
             } else if(action==10) {   /* OUTPOST SHOOTING RANGE (69, outpost_base.h): a practice run on the flat arena, solo, no waves, no score; back to the BASE page */
                 outpost = menu.op;
                 ot_clear();

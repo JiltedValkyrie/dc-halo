@@ -11,7 +11,7 @@
 typedef enum { PAGE_TITLE, PAGE_MAIN, PAGE_CAMPAIGN, PAGE_SETTINGS,
                PAGE_CONTROLS, PAGE_GUIDE, PAGE_VIDEO, PAGE_PAUSE, PAGE_REMAP,
                PAGE_HELP, PAGE_VIDEO_CONFIRM, PAGE_VMU, PAGE_WIDE_TEST,
-               PAGE_SCHEME_ASK, PAGE_SCHEME_WARN, PAGE_FIREFIGHT, PAGE_FF_SCORES, PAGE_DISCOG, PAGE_FF_CODEX, PAGE_OUTPOST, PAGE_OP_YOU, PAGE_OP_INTERESTS, PAGE_OP_ROSTER, PAGE_OP_ARMOUR_UP, PAGE_OP_BASE, PAGE_OP_CODEX, PAGE_OP_TALK } menu_page_t;   /* PAGE_OUTPOST (OUTPOST_RELEASE): the hub that FIREFIGHT's main row opens: MISSIONS (PAGE_FIREFIGHT), CODEX; the roster, YOU and BASE rows join it with their pages */   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
+               PAGE_SCHEME_ASK, PAGE_SCHEME_WARN, PAGE_FIREFIGHT, PAGE_FF_SCORES, PAGE_DISCOG, PAGE_FF_CODEX, PAGE_OUTPOST, PAGE_OP_YOU, PAGE_OP_INTERESTS, PAGE_OP_ROSTER, PAGE_OP_ARMOUR_UP, PAGE_OP_BASE, PAGE_OP_CODEX, PAGE_OP_TALK, PAGE_OP_STORY, PAGE_OP_REWARD } menu_page_t;   /* PAGE_OUTPOST (OUTPOST_RELEASE): the hub that FIREFIGHT's main row opens: MISSIONS (PAGE_FIREFIGHT), CODEX; the roster, YOU and BASE rows join it with their pages */   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
 enum { INPUT_UP=1, INPUT_DOWN=2, INPUT_LEFT=4, INPUT_RIGHT=8,
        INPUT_ACCEPT=16, INPUT_BACK=32,
        INPUT_TAB_PREV=64, INPUT_TAB_NEXT=128 };   /* the L and R triggers (PAGE_VIDEO's tabs) */
@@ -71,7 +71,7 @@ typedef struct {
 #define MENU_FF_ROW_SCORES 5
 #define MENU_FF_ROW_CODEX 6   /* the CODEX of the bots (PAGE_FF_CODEX, src/firefight_bots.h) */
 /* PAGE_OUTPOST (the hub): one row per OUTPOST screen, in this order; a piece that adds a screen adds its row here and in menu.c / menu_draw.c (op_*) */
-enum { OP_ROW_MISSIONS, OP_ROW_ROSTER, OP_ROW_BASE, OP_ROW_YOU, OP_ROW_CODEX, OP_ROWS };
+enum { OP_ROW_MISSIONS, OP_ROW_ROSTER, OP_ROW_BASE, OP_ROW_YOU, OP_ROW_CODEX, OP_ROW_STORY, OP_ROWS };
 /* PAGE_OP_BASE (docs/plans/OUTPOST_BASE.md): the six facilities (outpost_base.h OBA_*, the order of HALOPOST base[]), then PRACTICE (the SHOOTING RANGE run, launch 10) */
 #define BASE_ROW_PRACTICE OPS_FACILITIES
 #define BASE_ROWS (OPS_FACILITIES + 1)
@@ -319,6 +319,7 @@ typedef struct {
     ops_t op;                  /* OUTPOST: the session copy of the save (HALOPOST); main.c loads it at start (menu.op = outpost) and writes it back when op_dirty is set and the player has left the editing pages, and around a run */
     int op_dirty, you_row, you_edit, you_pos, int_row;   /* op changed; PAGE_OP_YOU: the highlighted row (YOU_*), the TAG being edited and its letter; PAGE_OP_INTERESTS: the highlighted interest (session only) */
     int au_old, au_new;        /* PAGE_OP_ARMOUR_UP: the tier before the run and the one it reached (outpost_armour.h OA_*); main.c sets them with the page after a run */
+    int story_row, story_doc, reward_next;   /* PAGE_OP_STORY: the highlighted document (an index into od_list); story_doc: the document main.c reads (launch 11); PAGE_OP_REWARD: the page A goes on to */
     int cdx_row, cdx_scroll;   /* PAGE_OP_CODEX: the highlighted person (0..OPS_ROSTER - 1) and the first line of the card shown */
     int talk_id, talk_sel, talk_stage, talk_pending, talk_choice_kind, talk_choice_n, talk_topic_n, talk_log_n;   /* PAGE_OP_TALK: who, the highlighted row, 0 topics / 1 choices, the topic waiting for its choice, ... (outpost_talk.c fills the lists) */
     uint8_t talk_topics[MENU_TALK_MAX], talk_choice[MENU_TALK_MAX], talk_who[MENU_TALK_LOG];   /* topic ids (outpost_chat.h OCT_T_*), the choices of a slot topic, who said each log line: 0 you, 1 the bot, 2 a note */
