@@ -56,6 +56,7 @@ static struct {
 
 typedef struct {
     uint8_t live, fresh, in_duration, recipe;
+    uint8_t death;                    /* a vehicle death effect (matfx_effect): at most MATFX_DEATH_LIVE of them run at once */
     uint8_t event;                    /* index inside the recipe */
     uint8_t under;                    /* the effect's point is under water (tested once at start: an unattached effect never moves) */
     uint8_t counts[MATFX_EMITTERS];   /* effect->particle_counts of the event in duration */
@@ -460,8 +461,18 @@ static __attribute__((noinline)) void marker_frame(live_t *e, const float forwar
     e->left[0] = l.x; e->left[1] = l.y; e->left[2] = l.z;
 }
 
-static void start(unsigned recipe, const float point[3], const float forward[3], float scale) {
+static void start(unsigned recipe, const float point[3], const float forward[3], float scale, int death) {
     live_t *e = NULL;
+    if (death) {   /* DREAMCAST ADAPTATION: the third live death effect replaces the oldest one (the Dreamcast pool is 32..128 sprites, the tag runs 240 to 360 burning particles) */
+        unsigned count = 0;
+        live_t *oldest = NULL;
+        for (unsigned i = 0; i < MATFX_LIVE; i++)
+            if (live[i].live && live[i].death) {
+                count++;
+                if (!oldest || (int32_t)(live[i].serial - oldest->serial) < 0) oldest = &live[i];
+            }
+        if (count >= MATFX_DEATH_LIVE && oldest) { e = oldest; stats.death_recycled++; }
+    }
     for (unsigned i = 0; i < MATFX_LIVE && !e; i++)
         if (!live[i].live) e = &live[i];
     if (!e) {   /* full: the oldest goes */
@@ -473,6 +484,7 @@ static void start(unsigned recipe, const float point[3], const float forward[3],
     memset(e, 0, sizeof(*e));
     e->live = 1;
     e->fresh = 1;
+    e->death = (uint8_t)(death != 0);
     e->recipe = (uint8_t)recipe;
     e->serial = ++serial;
     e->scale_a = shz_clampf(scale, 0.0f, 1.0f);
@@ -511,11 +523,21 @@ void matfx_foot(int foot, int event, unsigned material, const float point[3], co
     if (!player && tier < 2) { stats.tier_skip++; return; }
     int r = recipe_for(foot, event, material);
     if (r < 0) { stats.no_recipe++; return; }
-    start((unsigned)r, point, normal, 0.0f);
+    start((unsigned)r, point, normal, 0.0f, 0);
 }
 
 static __attribute__((noinline)) float distance_sqr_to_eye(const float p[3]) {
     return shz_vec3_distance_sqr(shz_vec3_init(eye[0], eye[1], eye[2]), shz_vec3_init(p[0], p[1], p[2]));
+}
+
+int matfx_effect(uint32_t effect_tag, const float point[3], const float forward[3]) {
+    if (!T.buf) return 0;
+    const int foot = matfx_vehicle_foot(effect_tag);
+    const int r = recipe_for(foot, 0, 0);
+    if (r < 0) return 0;
+    stats.deaths++;
+    start((unsigned)r, point, forward, 0.0f, 1);
+    return 1;
 }
 
 void matfx_vehicle(int foot, int event, unsigned material, const float point[3], const float forward[3], float scale, int ridden) {
@@ -526,5 +548,5 @@ void matfx_vehicle(int foot, int event, unsigned material, const float point[3],
     if (!allowed) { stats.tier_skip++; return; }
     int r = recipe_for(foot, event, material);
     if (r < 0) { stats.no_recipe++; return; }
-    start((unsigned)r, point, forward, scale);
+    start((unsigned)r, point, forward, scale, 0);
 }

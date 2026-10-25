@@ -15,7 +15,7 @@ A map in DIALOGUE_MAPS (a30, F4) converts every audio category, stitches the mus
 Steps per Alpha map (each converter gets --map X): tags, bitmaps, hud-sprites, bsp, models (--vehicle-lod on a map with VEHICLES), placements
 (--skip-not-automatic on an Alpha map; a30 keeps its script-created rows, absent until object_create), weapons, map-info, collision, door-collision, object-collision, anims (--vehicles on a map with VEHICLES), vehicles (only a map
 with VEHICLES: export_vehicles.py, vehicles.bin), impostors, audio (sound effects only), ambient, aivox (nothing
-without unit dialog audio), footsteps (sfx/footsteps.bin + play block), matfx (sfx/matfx.bin), sfx, campaign (inspect_campaign),
+without unit dialog audio), footsteps (sfx/footsteps.bin + play block), matfx (sfx/matfx.bin), vehfx (sfx/vehfx.bin), sfx, campaign (inspect_campaign),
 campaign-runtime (convert_campaign --alpha).
 
 Staging copies only what the runtime reads, and leaves the sbsp blobs out of tags.pak: the console reads the BSPs from
@@ -121,6 +121,7 @@ def steps(name):
         "aivox": [T + "aivox.py", *m],   # no unit vocal audio on an Alpha map yet (no AI): removes stale outputs and does nothing else
         "footsteps": [T + "export_footsteps.py", *m],   # sfx/footsteps.bin + the "footsteps" play block; needs collision, audio; before sfx
         "matfx": [T + "export_matfx.py", *m],   # sfx/matfx.bin: the material effects (water splashes, tyre slip); needs bitmaps + footsteps
+        "vehfx": [T + "export_vehfx.py", *m],   # sfx/vehfx.bin: the vehicles' death blast and sound (DCVD); after matfx (the death effect's particles are matfx recipes)
         "ambient": [T + "ambient_bank.py", *m],   # background sounds, sound scenery loops: play blocks + sfx/ambient.bin; before sfx
         "weapon-audio": [T + "weapon_audio.py", *m],
         "sfx": [T + "sfx_areas.py", *m],

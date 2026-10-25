@@ -91,7 +91,8 @@ enum { GP_EVENT_PLAYER_HURT = 1, GP_EVENT_PLAYER_DEAD = 2,
        GP_EVENT_ACTOR_PING = 128,
        GP_EVENT_ACTOR_HURT = 256, GP_EVENT_ACTOR_SIGHTED = 512, GP_EVENT_ACTOR_SCREAM = 1024, GP_EVENT_SOUND = 2048,
        GP_EVENT_ACTOR_MELEE = 4096, GP_EVENT_CARRIER_BURST = 8192, GP_EVENT_GRENADE_RETURNED = 16384,
-       GP_EVENT_PROJECTILE_WATER = 32768 };
+       GP_EVENT_PROJECTILE_WATER = 32768,
+       GP_EVENT_VEHICLE_DEATH = 65536 };   /* a vehicle's body was depleted (damage.c:1346 object_deplete_body): id = the vehicle table slot, pos = where it blew (its centre), target[0] = the blast's cutoff radius, target[1] = its falloff radius (0 / 0: no blast). The area damage has been dealt by gameplay.c; the effect, the sound and the riders' deaths are the level's. */
 /* GP_EVENT_PROJECTILE_WATER id: bits 0-12 the projectile definition index (wpn_projectile_def_t), bit 13 the player fired it, bits 14-15 the
  * effect (0 the response's default effect, 1 its potential effect, 2 its detonation effect), bits 16-23 the effect scale 0..1 as 0..255. */
 #define GP_WATER_ID(def, mine, which, scale) ((uint32_t)(def) | ((uint32_t)(mine) << 13) | ((uint32_t)(which) << 14) | ((uint32_t)((scale) * 255.0f + 0.5f) << 16))
@@ -414,6 +415,14 @@ typedef struct {
     int16_t driver;                 /* actor slot of the AI driver, -1 none */
     uint16_t pad;
 } gameplay_vehicle_info_t;
+/* The death blast of a vehicle (objects/damage.c object_deplete_body :549 -> the collision model's body depleted effect -> effects.c :1739-1759 the effect's damage part
+ * -> area_of_effect_cause_damage): where it blows and the jpt's numbers (tools/assets/export_vehfx.py, src/vehfx.h). flags: the jpt's damage flags (bit 0 does not hurt the owner,
+ * bit 3 does not hurt friends: 0 hurts both, the Ghost / Wraith / Banshee death explosion). */
+typedef struct {
+    float pos[3];
+    float falloff, cutoff, lower, lo, hi;
+    uint32_t flags;
+} gameplay_vehicle_blast_t;
 typedef struct {
     /* the nearest hull of a hittable vehicle on from + dir * [0, max_dist] (dir unit), grown by radius; skip: a vehicle not tested (-1 none). id >= 0 or -1 */
     int (*ray)(void *user, const float from[3], const float dir[3], float max_dist, float radius, int skip, float *dist, float normal[3]);
@@ -422,6 +431,7 @@ typedef struct {
     int (*seat_of)(void *user, int slot);                                         /* the vehicle an actor slot sits in, -1 none */
     float (*distance)(void *user, int vehicle, const float point[3]);             /* point to the hull (0 inside), -1 not hittable */
     int count;                                                                    /* vehicle ids are 0 .. count - 1 */
+    int (*death)(void *user, int vehicle, gameplay_vehicle_blast_t *out);         /* optional (NULL: none): the vehicle's body was just depleted; 1 and the blast when its type has one (called once, the same tick, after damage) */
 } gameplay_vehicle_ops_t;
 void gameplay_set_vehicle_ops(const gameplay_vehicle_ops_t *ops);
 

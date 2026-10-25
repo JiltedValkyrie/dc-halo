@@ -352,6 +352,14 @@ int main(int argc, char **argv) {
         CHECK(fabsf(fall[1] - fall[0] * 0.5f) < 0.02f, "half gravity: %.3f vs %.3f", fall[1], fall[0] * 0.5f);
     }
 
+    /* 53 VF1: the smoke of a badly damaged vehicle: one grey smoke puff, drifting up, living about a second, never a scorch */
+    fx_init(&fx);
+    fx_smoke_plume(&fx, origin, 0.9f);
+    CHECK(fx_live(&fx) == 1 && fx_decal_live(&fx) == 0 && fx.p[0].sheet == FX_SHEET_SMOKE && !(fx.p[0].flags & FX_ADDITIVE), "smoke plume: one smoke puff (live %u)", (unsigned)fx_live(&fx));
+    CHECK(fx.p[0].vel[2] > 0.3f && fx.p[0].life >= 0.9f && fx.p[0].life <= 1.4f, "it drifts up (%.2f) and lives 0.9 to 1.4 s (%.2f)", fx.p[0].vel[2], fx.p[0].life);
+    for (int i = 0; i < 20; i++) fx_update(&fx, 0.1f);
+    CHECK(fx_live(&fx) == 0, "and is gone after 2 s");
+
     fx_init(&fx);
     fx_weapon_vent(&fx, origin);
     CHECK(fx_live(&fx)==1 && fx_decal_live(&fx)==0,"vent makes one particle and no scorch");

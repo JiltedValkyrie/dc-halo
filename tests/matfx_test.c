@@ -200,12 +200,39 @@ static void water_tests(void) {
     matfx_set_water_fn(NULL);
 }
 
+/* 53 VF1: a vehicle death effect (objects/damage.c object_deplete_body: effect_new_from_object): foot 2 of the fixture, event 0, keyed by the effect tag 9000. Not gated by the tier,
+ * at most MATFX_DEATH_LIVE at once (the third replaces the oldest). */
+static void death_tests(void) {
+    enum { DEATH = 9000 };
+    restart(0);   /* the lowest tier: a death still plays */
+    CHECK(matfx_effect(DEATH, ORIGIN, UP) == 1 && matfx_live() == 1 && matfx_stats()->deaths == 1, "a death effect starts at tier 0 (live %u)", matfx_live());
+    CHECK(matfx_effect(1234, ORIGIN, UP) == 0 && matfx_effect(555, ORIGIN, UP) == 0, "a tag that is no death effect (the vehicle's own, an unknown one) starts nothing: it has no event 0 / material 0 recipe or foot");
+    restart(3);
+    matfx_effect(DEATH, ORIGIN, UP);
+    matfx_update(&fx, 0.1f);
+    CHECK(live_particles(BITMAP) == 10 && matfx_live() == 0, "its burst: %u particles, then it ends", live_particles(BITMAP));
+    restart(3);
+    matfx_effect(DEATH, ORIGIN, UP);
+    matfx_effect(DEATH, ORIGIN, UP);
+    CHECK(matfx_live() == 2 && matfx_stats()->death_recycled == 0, "two live death effects");
+    matfx_effect(DEATH, ORIGIN, UP);
+    CHECK(matfx_live() == 2 && matfx_stats()->death_recycled == 1 && matfx_stats()->deaths == 3, "the third replaces the oldest: live %u recycled %u", matfx_live(), matfx_stats()->death_recycled);
+    float far[3] = { 40, 0, 0.01f };
+    restart(3);
+    matfx_effect(DEATH, far, UP);
+    matfx_vehicle(1, 9, DIRT, ORIGIN, UP, 1.0f, 1);
+    matfx_effect(DEATH, ORIGIN, UP);
+    matfx_effect(DEATH, ORIGIN, UP);
+    CHECK(matfx_live() == 3, "a slip effect is not a death effect: it keeps its slot (live %u)", matfx_live());
+}
+
 int main(int argc, char **argv) {
     if (argc < 4) { printf("usage: matfx_test good.bin truncated.bin bad_index.bin\n"); return 2; }
     load_tests(argv);
     helper_tests();
     foot_tests();
     vehicle_tests();
+    death_tests();
     water_tests();
     matfx_free();
     CHECK(!matfx_loaded() && matfx_vehicle_foot(VEHI) == -1, "free left tables");

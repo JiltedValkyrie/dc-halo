@@ -215,6 +215,15 @@ void fx_explosion(fx_t *fx, const float pos[3], float radius) {
     fx_explosion_ex(fx, pos, radius, 1);
 }
 
+void fx_smoke_plume(fx_t *fx, const float pos[3], float radius) {
+    static const float up[3] = { 0, 0, 1 };
+    fx_particle_t *p = spawn(fx, FX_SHEET_SMOKE, 0, pos, frange(fx, 0.9f, 1.4f), radius * 0.25f, radius);
+    cone(fx, up, 0.35f, 0.6f, p->vel);
+    p->drag = 1.0f;
+    p->spin = frange(fx, -1.0f, 1.0f);
+    tint(p, 0.22f, 0.21f, 0.2f);
+}
+
 void fx_explosion_ex(fx_t *fx, const float pos[3], float radius, int decal) {
     static const float up[3] = { 0, 0, 1 };
     float burn = radius * FX_DECAL_BLAST;

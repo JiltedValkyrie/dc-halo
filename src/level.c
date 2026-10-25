@@ -39,6 +39,7 @@
 #include "weapon_audio.h"
 #include "footstep.h"
 #include "matfx.h"
+#include "vehfx.h"
 #include "ambient.h"
 #include "vehsound.h"
 #include "aivox.h"
@@ -718,9 +719,13 @@ static struct {
     uint8_t started;       /* the run's Warthog was made */
     uint32_t hog_serial;   /* vehicle_t.serial of the run's Warthog, 0 none */
     uint32_t spawns;       /* spawn point salt: every spawn of the run asks for a new seeded point */
-    uint8_t board[3];      /* FFVEH2: a bot walking to a Warthog seat: its ffh role + 1, 0 none (FFA_BOTS) */
+    uint8_t board[3];      /* FFVEH2: a bot walking to a seat: its ffh role + 1, 0 none (FFA_BOTS) */
     uint16_t board_ticks[3], seat_timer;
-} ff_veh = { -1, 0, 0, 0, { 0, 0, 0 }, { 0, 0, 0 }, 0 };
+    uint8_t board_vi[3];   /* FFVEH3: ... of vehicles.v[board_vi - 1] (the Warthog, or a prize Ghost) */
+    int16_t ghost_type;    /* FFVEH3: the Ghost's palette type on a COVENANT run whose host has it (b30), -1 none (d40, ffmaw, the FLOOD side) */
+    uint32_t ghost_serial[2];   /* the Ghosts of the run (FFVH_CAP: the Warthog and two Ghosts), 0 none */
+    uint8_t ghost_wave[2];      /* the wave each came with */
+} ff_veh = { -1, 0, 0, 0, { 0, 0, 0 }, { 0, 0, 0 }, 0, { 0, 0, 0 }, -1, { 0, 0 }, { 0, 0 } };
 static void firefight_vehicles_load(void);
 static const vehicle_fighter_ops_t *firefight_vehicle_ops(void);   /* FFVEH2: the drivers' view of the arena (after vehicle_fighter_glue) */
 static int vehicle_seat_exit_spot(int vi, int seat, const float hint[3], float feet[3]);
@@ -5846,7 +5851,7 @@ static void vehicle_coll_load(const char *pak_path, const char *feat_path) {
 /* FFVEH: the host's vehicles for a FIREFIGHT run (load_assets_firefight, before load_models: vehicle_models_load then loads the Warthog's model). ffmaw carries the three
  * files since FFVEH (build_map.FIREFIGHT_HOST_FILES); a host without them, or FIREFIGHT_VEHICLES 0, runs without vehicles as before. */
 static void firefight_vehicles_load(void) {
-    ff_veh.hog_type = -1;
+    ff_veh.hog_type = ff_veh.ghost_type = -1;
     vehicle_defs_free();
     if (!FIREFIGHT_VEHICLES) return;
     vehicle_defs_load(map_file("vehicles.bin"), NULL, NULL);
@@ -5857,8 +5862,14 @@ static void firefight_vehicles_load(void) {
         for (unsigned pi = 0; pi < vehicle_defs.placement_count && !placed; pi++) placed = vehicle_defs.placements[pi].type == t;
         if (ty->vehicle_type == DCVH_VEHICLE_HUMAN_JEEP && vehicle_type_simulated(ty) && placed) ff_veh.hog_type = (int16_t)t;
     }
+    for (unsigned t = 0; t < vehicle_defs.type_count && t < VEHICLE_TYPES_MAX && ff_veh.ghost_type < 0 && ff.side == FF_SIDE_COVENANT; t++) {   /* FFVEH3: the Ghost waves */
+        const dcvh_type_t *ty = &vehicle_defs.types[t];
+        int placed = 0;
+        for (unsigned pi = 0; pi < vehicle_defs.placement_count && !placed; pi++) placed = vehicle_defs.placements[pi].type == t;
+        if (ty->vehicle_type == DCVH_VEHICLE_ALIEN_SCOUT && vehicle_type_simulated(ty) && placed) ff_veh.ghost_type = (int16_t)t;
+    }
     if (vehicle_ready) vehicle_ai_view = firefight_vehicle_ops();   /* FFVEH2: after vehicle_combat_register: the arena's firing positions, a bot driver's target */
-    printf("FIREFIGHT vehicles: %s, Warthog type %d\n", vehicle_ready ? "vehicles.bin loaded" : "no vehicles.bin", (int)ff_veh.hog_type);
+    printf("FIREFIGHT vehicles: %s, Warthog type %d, Ghost type %d\n", vehicle_ready ? "vehicles.bin loaded" : "no vehicles.bin", (int)ff_veh.hog_type, (int)ff_veh.ghost_type);
 }
 
 /* bipmove_objects_fn's ship part (level_objects_gather): OpenCE collision_move_pill sees every vehicle's coll model (physics/collisions.c:1847-1881, the living biped flags
@@ -6011,7 +6022,7 @@ static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcou
     for (unsigned t = 0; t < vehicle_defs.type_count; t++) {
         const dcvh_type_t *ty = &vehicle_defs.types[t];
         if (!vehicle_type_simulated(ty) && !vehicle_type_kinematic(&vehicle_defs, t) && !vehicle_type_fixed(ty)) continue;   /* the lifepod_entry has its paths since P-C5, the Banshee since P-C4; the plain lifepod (no placement) has none; a50's gun turret is fixed (J2b) */
-        int used = firefight_mode && (int)t == ff_veh.hog_type;   /* FFVEH: FIREFIGHT's own types (no BSP places them) */
+        int used = firefight_mode && ((int)t == ff_veh.hog_type || (int)t == ff_veh.ghost_type);   /* FFVEH: FIREFIGHT's own types (no BSP places them) */
         for (unsigned p = 0; p < vehicle_defs.placement_count && !used && !firefight_mode; p++) {
             const dcvh_placement_t *pl = &vehicle_defs.placements[p];
             used = pl->type == t && pl->bsp_mask != 0xFFFF && loading_bsp >= 0 && loading_bsp < 16 && (pl->bsp_mask >> loading_bsp & 1);
@@ -15591,6 +15602,7 @@ static int matfx_pvs(const float p[3]) {
 
 /* Once per frame after the feet and the vehicles: the camera, the tyre slip events of this frame's vehicle ticks (vehicles.c create_slipping_effects,
  * a vehi with a `material effects` foot tag only), then the live effects spawn into the fx pool. */
+static void vehicle_damage_smoke(float dt);   /* below */
 static void matfx_frame_update(float dt) {
     int scripted = scam.on && scam.have;
     matfx_frame(scripted ? scam.cur : cam, walk_mode && !cinema_mode && !scripted && player_vehicle < 0);
@@ -15605,6 +15617,40 @@ static void matfx_frame_update(float dt) {
         }
     }
     matfx_update(&fx_pool, dt);
+    vehicle_damage_smoke(dt);
+}
+
+/* OpenCE objects/damage.c :1366-1376: the body damaged effect starts when the body passes the collision model's `body damaged threshold` (the Ghost, Wraith and Banshee's `partial
+ * damage`: sparks and smoke, 250 particles each, 4 events for 60 s). DREAMCAST ADAPTATION: one grey puff every 0.25 s from the (at most VEH_SMOKE_MAX) nearest such vehicles within
+ * VEH_SMOKE_RANGE, living or wrecked: about 12 puffs alive at once. */
+#define VEH_SMOKE_MAX 2
+#define VEH_SMOKE_RANGE 60.0f
+static void vehicle_damage_smoke(float dt) {
+    static float timer;
+    if(!vehicle_ready || !vehfx_loaded()) return;
+    timer+=dt;
+    if(timer<0.25f) return;
+    timer=0.0f;
+    int pick[VEH_SMOKE_MAX]={-1,-1};
+    float best[VEH_SMOKE_MAX]={VEH_SMOKE_RANGE*VEH_SMOKE_RANGE,VEH_SMOKE_RANGE*VEH_SMOKE_RANGE};
+    for(int vi=0;vi<VEHICLE_MAX;vi++) {
+        const vehicle_t *v=&vehicles.v[vi];
+        if(!v->created || !(v->flags&VEH_F_DAMAGED) || v->type>=vehicle_defs.type_count) continue;
+        const vehfx_vehicle_t *row=vehfx_vehicle(vehicle_defs.types[v->type].vehi_tag);
+        if(!row || !row->damaged || !(row->damaged_threshold>0.0f) || !(v->body<row->damaged_threshold)) continue;
+        const float dx=v->com[0]-cam[0],dy=v->com[1]-cam[1],dz=v->com[2]-cam[2],d2=dx*dx+dy*dy+dz*dz;
+        for(int k=0;k<VEH_SMOKE_MAX;k++)
+            if(d2<best[k]) {
+                for(int j=VEH_SMOKE_MAX-1;j>k;j--) { best[j]=best[j-1];pick[j]=pick[j-1]; }
+                best[k]=d2;pick[k]=vi;
+                break;
+            }
+    }
+    for(int k=0;k<VEH_SMOKE_MAX;k++) {
+        if(pick[k]<0) continue;
+        float at[3]={vehicles.v[pick[k]].com[0],vehicles.v[pick[k]].com[1],vehicles.v[pick[k]].com[2]+0.3f};
+        fx_smoke_plume(&fx_pool,at,0.9f);
+    }
 }
 
 /* OpenCE ui_widget.c: opening/closing a pause widget changes game-time state,
@@ -17601,6 +17647,68 @@ static int firefight_vehicle_spawn(int type, float min_player, int nearest) {
     if (vi >= 0) printf("FIREFIGHT vehicle: type %d at (%.1f, %.1f), slot %d\n", type, (double)pos[0], (double)pos[1], vi);
     return vi;
 }
+/* FFVEH3: the COVENANT Ghost of waves 4 and 8 (ffvh_ghost_wave). It appears with the wave on a spawn point at least FFVH_GHOST_PLAYER_WU from the player, its driver one of
+ * the wave's own units: the roster's elite, else its jackal, when the driver seat's actor kinds take it (dcvh_seat_t.ai_kinds; 0 = an older file: the elite only). The driver
+ * drives with P4's OpenCE ground driver between the arena's firing positions and fights (the Ghost's driver seat is its gunner). Once its driver is gone (shot out: the seat is
+ * freed by vehicle_riders_frame) it stands as a prize for the player (the enter prompt) or a bot (firefight_ghost_prize_seats). A host without the Ghost, no driver kind, or
+ * the cap full: FFVH_GHOST_INFANTRY more units this wave instead. At a wave's end an empty Ghost from an earlier wave goes. 53's vehicle death (riders die with the vehicle)
+ * is theirs: a destroyed Ghost is VEH_F_DEAD here. */
+static int firefight_ghost_driver_roster(void) {
+    const int seat = vehicle_driver_seat(&vehicle_defs, ff_veh.ghost_type);
+    if (seat < 0) return -1;
+    const unsigned kinds = vehicle_defs.seats[vehicle_defs.types[ff_veh.ghost_type].first_seat + (unsigned)seat].ai_kinds;
+    const uint8_t want[2] = { GP_ELITE, GP_JACKAL };
+    for (int k = 0; k < 2; k++) {
+        if (kinds ? !(kinds >> want[k] & 1u) : want[k] != GP_ELITE) continue;
+        for (unsigned r = 0; r < ff_ros.count; r++) if (ff_ros.kind[r] == want[k]) return (int)r;
+    }
+    return -1;
+}
+static unsigned firefight_live_vehicles(void) {
+    unsigned n = 0;
+    for (int i = 0; i < VEHICLE_MAX; i++) n += vehicles.v[i].created;
+    return n;
+}
+static void firefight_ghost_wave_start(void) {
+    int gi = -1;
+    for (int k = 0; k < 2 && gi < 0; k++) if (firefight_vehicle_find(ff_veh.ghost_serial[k]) < 0) gi = k;   /* a free Ghost record */
+    const int roster = ff_veh.ghost_type >= 0 ? firefight_ghost_driver_roster() : -1;
+    unsigned extra = 0;
+    const int host = ff_veh.ghost_type >= 0 && vehicle_model[ff_veh.ghost_type] >= 0;
+    if (!ffvh_ghost_wave(ff.side, ff.dir.wave, ff_dir_is_mayhem(&ff.dir), host, roster >= 0 && gi >= 0, firefight_live_vehicles(), &extra)) {
+        if (extra) { ff.dir.to_spawn += extra; printf("FIREFIGHT wave %d: no Ghost (%s), %u more infantry\n", ff.dir.wave, host ? "no driver or the cap" : "not on this host", extra); }
+        return;
+    }
+    const int vi = firefight_vehicle_spawn(ff_veh.ghost_type, FFVH_GHOST_PLAYER_WU, 0);
+    if (vi < 0) { ff.dir.to_spawn += FFVH_GHOST_INFANTRY; return; }   /* no clear point: infantry */
+    ff_veh.ghost_serial[gi] = vehicles.v[vi].serial;
+    ff_veh.ghost_wave[gi] = (uint8_t)ff.dir.wave;
+    const ff_order_t o = { (unsigned)roster, vehicles.v[vi].com[0], vehicles.v[vi].com[1], 0.0f, FF_WISH_NORMAL };
+    const int row = firefight_spawn(&o);
+    if (row < 0) return;   /* no free row: the Ghost is a prize at once */
+    if (ff.dir.to_spawn) ff.dir.to_spawn--;   /* the driver is one of the wave's units */
+    populate_actors();
+    const int seat = vehicle_driver_seat(&vehicle_defs, ff_veh.ghost_type);
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        gameplay_actor_t *a = &gameplay.actors[i];
+        if (!a->occupied || a->id != (uint32_t)row || a->state == GP_DEAD) continue;
+        a->target = -1; a->last_seen = 2.0f;
+        memcpy(a->last_target, gameplay.player_pos, sizeof(a->last_target));
+        if (seat >= 0 && vehicle_enter_actor(&vehicles, &vehicle_defs, vi, seat, i)) a->ai_flags |= GP_AI_SEATED;
+        printf("FIREFIGHT wave %d: a Ghost (slot %d) driven by %s\n", ff.dir.wave, vi, ff_ros.kind[roster] == GP_ELITE ? "an elite" : "a jackal");
+        break;
+    }
+}
+static void firefight_ghosts_wave_end(int ended_wave) {
+    for (int k = 0; k < 2; k++) {
+        const int vi = firefight_vehicle_find(ff_veh.ghost_serial[k]);
+        if (vi < 0) { ff_veh.ghost_serial[k] = 0; continue; }
+        const vehicle_t *v = &vehicles.v[vi];
+        const ffvh_state_t st = { 1, (uint8_t)((v->flags & VEH_F_DEAD) != 0), (uint8_t)vehicle_occupied(v), v->up[2], 0.0f };
+        if (ffvh_ghost_despawn(&st, ended_wave - (int)ff_veh.ghost_wave[k])) { vehicle_destroy(&vehicles, vi); ff_veh.ghost_serial[k] = 0; }
+    }
+}
+
 static void firefight_vehicles_tick(unsigned events) {
     if (!FIREFIGHT_VEHICLES || !vehicle_ready || ff_veh.hog_type < 0) return;
     if (!ff_veh.started) {
@@ -17608,6 +17716,8 @@ static void firefight_vehicles_tick(unsigned events) {
         if (vi >= 0) { ff_veh.hog_serial = vehicles.v[vi].serial; ff_veh.started = 1; }
         return;   /* no clear point yet: the next tick tries again */
     }
+    if (events & FF_EV_WAVE_END) firefight_ghosts_wave_end(ff.dir.ended_wave);
+    if (events & FF_EV_WAVE_START) firefight_ghost_wave_start();
     if (!(events & FF_EV_WAVE_END)) return;
     const int vi = firefight_vehicle_find(ff_veh.hog_serial);
     ffvh_state_t st = { 0, 0, 0, 1.0f, 0.0f };
@@ -17648,22 +17758,50 @@ static int firefight_hog_seat_role(const vehicle_t *v, int seat) {
     for (int r = 0; r < FFH_ROLES; r++) if (seat >= 0 && firefight_hog_role_seat(v, r) == seat) return r;
     return -1;
 }
+/* FFVEH3: a prize Ghost (no driver, not dead, upright) takes a bot only by an order: a bot told to DRIVE or PICK_UP, on foot, not the reviver, within FFH_BOARD_WU, while
+ * the Warthog's wheel is someone else's (or there is no Warthog). A bot in a Ghost gets out on GET_OUT, as the reviver, or when the Ghost is dead or upside down. Its
+ * driving is P4's (the Ghost's OpenCE kind) with ff_vehicle_glue's friendly target. */
+static void firefight_ghost_prize_seats(void) {
+    const int reviver = ffa_reviver(&gameplay, &ff_allies);
+    const int hog = firefight_vehicle_find(ff_veh.hog_serial);
+    const int hog_wheel_taken = hog < 0 || vehicles.v[hog].driver >= 0;
+    for (int k = 0; k < 2; k++) {
+        const int vi = firefight_vehicle_find(ff_veh.ghost_serial[k]);
+        if (vi < 0) continue;
+        const vehicle_t *v = &vehicles.v[vi];
+        const int seat = vehicle_driver_seat(&vehicle_defs, v->type);
+        const int usable = !(v->flags & VEH_F_DEAD) && v->up[2] > FFVH_UPRIGHT_K;
+        for (unsigned i = 0; i < FFA_BOTS; i++) {
+            const ffa_bot_t *b = &ff_allies.bot[i];
+            if (b->state != FFA_ALIVE || b->actor < 0) continue;
+            const int in_it = vehicle_actor_seat(v, b->actor) >= 0;
+            const uint8_t order = ff_allies.orders[i].vehicle;
+            if (in_it && (order == FFB_DRIVE_GET_OUT || reviver == (int)i || !usable)) { vehicle_actor_try_exit(b->actor); continue; }
+            if (in_it || seat < 0 || v->rider[seat] || v->driver >= 0 || !usable || !hog_wheel_taken || ff_veh.board[i] || reviver == (int)i) continue;
+            if ((order != FFB_DRIVE_DRIVE && order != FFB_DRIVE_PICK_UP) || (gameplay.actors[b->actor].ai_flags & GP_AI_SEATED)) continue;
+            if (shz_vec2_distance_sqr(shz_vec2_init(b->pos[0], b->pos[1]), shz_vec2_init(v->com[0], v->com[1])) > FFH_BOARD_WU * FFH_BOARD_WU) continue;
+            int walking = 0;
+            for (unsigned j = 0; j < FFA_BOTS; j++) walking |= ff_veh.board[j] && ff_veh.board_vi[j] == vi + 1;
+            if (walking) continue;
+            ff_veh.board[i] = (uint8_t)(FFH_ROLE_DRIVER + 1); ff_veh.board_vi[i] = (uint8_t)(vi + 1); ff_veh.board_ticks[i] = 0;
+        }
+    }
+}
 static void firefight_hog_seats(void) {
     if (!FIREFIGHT_VEHICLES || !vehicle_ready || ff_allies.players <= 1) return;
-    const int vi = firefight_vehicle_find(ff_veh.hog_serial);
-    if (vi < 0) { memset(ff_veh.board, 0, sizeof(ff_veh.board)); return; }
-    const vehicle_t *v = &vehicles.v[vi];
     /* the walks under way: the goal beside the seat (after ffa_frame), sit when there */
     for (unsigned i = 0; i < FFA_BOTS; i++) {
         if (!ff_veh.board[i]) continue;
         const ffa_bot_t *b = &ff_allies.bot[i];
-        const int seat = firefight_hog_role_seat(v, ff_veh.board[i] - 1);
+        const int wi = (int)ff_veh.board_vi[i] - 1;
+        const vehicle_t *wv = wi >= 0 && wi < VEHICLE_MAX ? &vehicles.v[wi] : NULL;
+        const int seat = wv && wv->created ? firefight_hog_role_seat(wv, ff_veh.board[i] - 1) : -1;
         float feet[3];
-        if (b->state != FFA_ALIVE || b->actor < 0 || seat < 0 || v->rider[seat] || ++ff_veh.board_ticks[i] > FFVH_BOARD_TICKS || !vehicle_seat_exit_spot(vi, seat, NULL, feet)) { ff_veh.board[i] = 0; continue; }
+        if (b->state != FFA_ALIVE || b->actor < 0 || seat < 0 || wv->rider[seat] || ++ff_veh.board_ticks[i] > FFVH_BOARD_TICKS || !vehicle_seat_exit_spot(wi, seat, NULL, feet)) { ff_veh.board[i] = 0; continue; }
         gameplay_actor_t *a = &gameplay.actors[b->actor];
         if (a->ai_flags & GP_AI_SEATED) { ff_veh.board[i] = 0; continue; }
         if (shz_vec2_distance_sqr(shz_vec2_init(a->pos[0], a->pos[1]), shz_vec2_init(feet[0], feet[1])) < FFVH_BOARD_SIT_WU * FFVH_BOARD_SIT_WU) {
-            if (vehicle_enter_actor(&vehicles, &vehicle_defs, vi, seat, b->actor)) a->ai_flags |= GP_AI_SEATED;
+            if (vehicle_enter_actor(&vehicles, &vehicle_defs, wi, seat, b->actor)) a->ai_flags |= GP_AI_SEATED;
             ff_veh.board[i] = 0;
             continue;
         }
@@ -17671,6 +17809,10 @@ static void firefight_hog_seats(void) {
     }
     if (++ff_veh.seat_timer < FFVH_SEAT_PERIOD) return;
     ff_veh.seat_timer = 0;
+    firefight_ghost_prize_seats();
+    const int vi = firefight_vehicle_find(ff_veh.hog_serial);
+    if (vi < 0) return;
+    const vehicle_t *v = &vehicles.v[vi];
     ffh_in_t in;
     memset(&in, 0, sizeof(in));
     in.player_role = (int8_t)(player_vehicle == vi && player_seat >= 0 ? firefight_hog_seat_role(v, player_seat) : -1);
@@ -17694,7 +17836,8 @@ static void firefight_hog_seats(void) {
         o->reviver = reviver == (int)i;
         o->dist = o->alive ? shz_sqrtf(shz_vec2_distance_sqr(shz_vec2_init(b->pos[0], b->pos[1]), shz_vec2_init(v->com[0], v->com[1]))) : 1.0e9f;
         if (o->alive) o->role = (int8_t)firefight_hog_seat_role(v, vehicle_actor_seat(v, b->actor));
-        if (ff_veh.board[i]) o->role = (int8_t)(ff_veh.board[i] - 1);   /* walking to it: it holds that seat for the plan */
+        if (ff_veh.board[i] && ff_veh.board_vi[i] == vi + 1) o->role = (int8_t)(ff_veh.board[i] - 1);   /* walking to it: it holds that seat for the plan */
+        else if (ff_veh.board[i]) o->alive = 0;   /* walking to a prize Ghost: not the Warthog's */
     }
     ffh_out_t out;
     ffh_assign(&in, bots, &out);
@@ -17703,7 +17846,7 @@ static void firefight_hog_seats(void) {
         const ffa_bot_t *b = &ff_allies.bot[i];
         if (!bots[i].alive) { ff_veh.board[i] = 0; continue; }
         const int seated = (gameplay.actors[b->actor].ai_flags & GP_AI_SEATED) != 0;
-        if (out.bot[i].act == FFH_BOARD && !ff_veh.board[i] && !seated) { ff_veh.board[i] = (uint8_t)(out.bot[i].role + 1); ff_veh.board_ticks[i] = 0; }
+        if (out.bot[i].act == FFH_BOARD && !ff_veh.board[i] && !seated) { ff_veh.board[i] = (uint8_t)(out.bot[i].role + 1); ff_veh.board_vi[i] = (uint8_t)(vi + 1); ff_veh.board_ticks[i] = 0; }
         else if (out.bot[i].act == FFH_EXIT) { if (seated) vehicle_actor_try_exit(b->actor); ff_veh.board[i] = 0; }
         if (seated && out.bot[i].act == FFH_STAY && out.bot[i].role == FFH_ROLE_DRIVER) driver_bot = (int)i;
     }
@@ -17820,8 +17963,22 @@ static void firefight_tick(float dt, int accept, int back) {
     }
 }
 
+/* 53 VF1: GP_EVENT_VEHICLE_DEATH (gameplay.c vehicle_death_blast, the area damage is dealt): the explosion's flash and fireball (the size of the effect's shock wave, 3.5 wu),
+ * its particle events as a matfx recipe (the burst, then the burning events, capped; at most MATFX_DEATH_LIVE at once) and its sound (the frag grenade explosion). No scorch: the
+ * epicentre is the vehicle's centre, in the air. Not drawn: the effect's light, decal and particle system, the shock wave's camera shake and push (the port has none of them). */
+static void vehicle_death_fx(int vi,const float pos[3]) {
+    if(!vehicle_ready || vi<0 || vi>=VEHICLE_MAX || vehicles.v[vi].type>=vehicle_defs.type_count) return;
+    const vehfx_vehicle_t *row=vehfx_vehicle(vehicle_defs.types[vehicles.v[vi].type].vehi_tag);
+    vehfx_effect_t e;
+    if(!row || row->depleted==VEHFX_NONE || !vehfx_effect(row->depleted,&e)) return;
+    const float up[3]={0.0f,0.0f,1.0f};
+    fx_explosion_ex(&fx_pool,pos,e.visual>0.0f ? e.visual : e.blast.cutoff>0.0f ? e.blast.cutoff*1.4f : 2.5f,0);
+    matfx_effect(e.tag,pos,up);
+    if(e.sound!=VEHFX_NO_TAG) world_sound(pos,e.sound,220);
+}
 static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
     (void)user;
+    if(kind==GP_EVENT_VEHICLE_DEATH) { vehicle_death_fx((int)id,pos);return; }
     if(kind==GP_EVENT_PROJECTILE_WATER) { projectile_water_fx(id,pos,target);return; }
     if(kind==GP_EVENT_SOUND) { world_sound(pos,id,200);return; }   /* a thrown grenade's bounce, armed and explosion sounds (gameplay.c collide / detonate) */
     if(kind==GP_EVENT_GRENADE_RETURNED) {   /* Dreamcast safety net (gameplay.c grenade_lost): the log line says where, for the open fix */
@@ -19434,9 +19591,23 @@ static int fx_on_vehicle_hull(const float pos[3]) {
     return 0;
 }
 static int vc_damage(void *user, int vi, float fraction) { (void)user; return vehicle_ready ? vehicle_damage(&vehicles, &vehicle_defs, vi, fraction) : 0; }
+/* 53 VF1: the death blast of a vehicle whose body was just depleted (objects/damage.c object_deplete_body :549 -> the collision model's body depleted effect -> effects.c :1739
+ * the effect's damage part; sfx/vehfx.bin, src/vehfx.h): the Ghost, Wraith and Banshee only (the Warthog and the Scorpion have a maximum body vitality of 0 and no effect). */
+static int vc_death(void *user, int vi, gameplay_vehicle_blast_t *out) {
+    (void)user;
+    if (!vehicle_ready || vi < 0 || vi >= VEHICLE_MAX || !vehicles.v[vi].created || vehicles.v[vi].type >= vehicle_defs.type_count) return 0;
+    const vehfx_vehicle_t *row = vehfx_vehicle(vehicle_defs.types[vehicles.v[vi].type].vehi_tag);
+    vehfx_effect_t e;
+    if (!row || row->depleted == VEHFX_NONE || !vehfx_effect(row->depleted, &e) || !e.has_blast) return 0;
+    memcpy(out->pos, vehicles.v[vi].com, sizeof(out->pos));
+    out->falloff = e.blast.falloff; out->cutoff = e.blast.cutoff;
+    out->lower = e.blast.lower; out->lo = e.blast.lo; out->hi = e.blast.hi;
+    out->flags = e.blast.flags;
+    return 1;
+}
 static int vc_seat_of(void *user, int slot) { (void)user; return slot >= 0 && slot < GP_MAX_ACTORS && actor_vehicle[slot] ? actor_vehicle[slot] - 1 : -1; }
 static float vc_distance(void *user, int vi, const float point[3]) { (void)user; return vehicle_ready ? vehicle_hull_distance(&vehicles, &vehicle_defs, vi, point) : -1.0f; }
-static const gameplay_vehicle_ops_t vehicle_combat_ops = { vc_ray, vc_info, vc_damage, vc_seat_of, vc_distance, VEHICLE_MAX };
+static const gameplay_vehicle_ops_t vehicle_combat_ops = { vc_ray, vc_info, vc_damage, vc_seat_of, vc_distance, VEHICLE_MAX, vc_death };
 
 static int vf_atom(void *user, int list, int index, vehicle_fly_atom_t *out) {
     (void)user;
@@ -19813,10 +19984,27 @@ static void vehicle_lost_riders(void) {
     }
 }
 
+/* damage.c:577-595 object_deplete_body: a vehicle whose body is depleted kills every seated biped (unit_kill: the AI driver, the gunner, the riders, the player). Run the frame after the
+ * depletion (vehicle_damage queued the slot): the kill goes through the one damage chain, so the actor's death plays as any other. */
+static void vehicle_riders_die(int vi) {
+    int actors[VEHICLE_MAX_SEATS+2],player=0;
+    if(vi<0 || vi>=VEHICLE_MAX) return;
+    const int n=vehicle_seated(&vehicles.v[vi],actors,&player);
+    for(int i=0;i<n;i++) {
+        if(actors[i]<0 || actors[i]>=GP_MAX_ACTORS) continue;
+        gameplay_actor_t *a=&gameplay.actors[actors[i]];
+        if(!a->occupied || a->state==GP_DEAD) continue;
+        a->flags &= (uint8_t)~GP_ACTOR_INVULNERABLE;
+        gameplay_damage_actor(&gameplay,actors[i],10000,&combat_world);
+    }
+    if(player && !gameplay.player.dead) gameplay_damage_player(&gameplay,10000,&combat_world);
+}
+
 static void vehicle_riders_frame(void) {
     memset(actor_vehicle, 0, sizeof(actor_vehicle));   /* rebuilt below: the vehicle each seated AI rider is in (OBJECT DISTANCE: the crew follows its vehicle's reach) */
     vehicle_lost_riders();
     for (int k; (k = vehicle_pop_pilot_kill(&vehicles)) >= 0;) vehicle_pilot_die(k);   /* P-C4: a flight that ended with `die` */
+    for (int k; (k = vehicle_pop_rider_kill(&vehicles)) >= 0;) vehicle_riders_die(k);   /* 53 VF1: a vehicle whose body was depleted kills everything seated in it */
     vehicle_ride_bind(&vehicles, vehicle_ride_slot, NULL);   /* P-C3: the reserved dropship seats find their actors (or lose a dead unit) */
     for (int vi = 0; vi < VEHICLE_MAX; vi++)
         for (int s = 0; s < VEHICLE_MAX_SEATS; s++) {
@@ -20373,6 +20561,7 @@ static int level_resident_revert(void) {
     aivox_shutdown(&aivox);
     footstep_free();
     matfx_free();
+    vehfx_free();
     ambient_shutdown();
     vehsound_shutdown();
     weapon_audio_silence();
@@ -20626,6 +20815,8 @@ resident_fallback:
         if (matfx_load(map_file("sfx/matfx.bin")) != 0) printf("matfx: no sfx/matfx.bin, no material effects\n");
         matfx_set_visible_fn(matfx_pvs);
         matfx_set_water_fn(water_at);   /* feet and effects under a water fog (docs/CAMPAIGN_PRESENTATION.md "Material effects": water) */
+        vehfx_free();   /* the vehicles' death blast and sound (docs/VEHICLES.md "Vehicle death effects"); no file = no death effects */
+        if (vehfx_load(map_file("sfx/vehfx.bin")) != 0) printf("vehfx: no sfx/vehfx.bin, no vehicle death effects\n");
         /* ambient sound (docs/AUDIO.md, Ambient): the bank table, then the BSP's loop and detail blocks (sfx_preload_block). Last: a map that
          * overfills the sound budget loses ambience before gunfire and footsteps. No bank = silence. */
         weapon_audio_load();   /* reserve the held gun loop before ambience */
@@ -21232,6 +21423,7 @@ cleanup:
     aivox_shutdown(&aivox);   /* before sfx_shutdown: the voices it started play out of clips that unload */
     footstep_free();   /* before sfx_shutdown: the clips it started are gone with it */
     matfx_free();
+    vehfx_free();
     ambient_shutdown();   /* its loops hold channels snd_sfx_stop_all skips and play out of the clips sfx_shutdown unloads */
     vehsound_shutdown();  /* so do the vehicles' */
     weapon_audio_silence();
@@ -24547,7 +24739,8 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         ff_world.seed = (uint32_t)timer_ms_gettime64() * 2654435761u + 0x1f123bb5u;
         memset(&ff, 0, sizeof(ff));
         ff_veh.started = 0; ff_veh.hog_serial = 0; ff_veh.spawns = 0; ff_veh.seat_timer = 0;   /* FFVEH: the run's Warthog is made on its first tick (the table is emptied by the load) */
-        memset(ff_veh.board, 0, sizeof(ff_veh.board));
+        memset(ff_veh.board, 0, sizeof(ff_veh.board)); memset(ff_veh.board_vi, 0, sizeof(ff_veh.board_vi));
+        memset(ff_veh.ghost_serial, 0, sizeof(ff_veh.ghost_serial)); memset(ff_veh.ghost_wave, 0, sizeof(ff_veh.ghost_wave));
         memset(&ff_overlay, 0, sizeof(ff_overlay));   /* a fresh run starts with the overlay closed */
         ff_tp_reset();   /* ... and the third person camera, legs and pending throw from rest */
         ff_input_reset();   /* ... and the chat's and the director's held-button edges */
@@ -24590,7 +24783,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     firefight_gravity(1.0f);
     vehicle_defs_free(); vehicle_player_clear();   /* FFVEH: the host's vehicles go with the run (a campaign start loads its map's own) */
     vehicle_ai_view = &vehicle_fighter_glue;       /* FFVEH2: the campaign's driver view (vehicle_combat_register sets it again at every load) */
-    ff_veh.hog_type = -1;
+    ff_veh.hog_type = ff_veh.ghost_type = -1;
     campaign_free(&campaign);
     campaign_valid = checkpoint_valid = 0;
     if (result < 0) printf("FIREFIGHT: %s\n", campaign_error[0] ? campaign_error : "the arena did not load");

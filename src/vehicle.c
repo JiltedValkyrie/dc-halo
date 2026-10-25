@@ -957,7 +957,7 @@ void vehicles_init(vehicles_t *vs) {
     memset(vs, 0, sizeof(*vs));
     vs->last_evicted_placement = -1;
     vs->last_exit_vehicle = -1;
-    for (int i = 0; i < 4; i++) vs->gone[i] = vs->pilot_kill[i] = -1;
+    for (int i = 0; i < 4; i++) vs->gone[i] = vs->pilot_kill[i] = vs->rider_kill[i] = -1;
 }
 
 void vehicle_destroy(vehicles_t *vs, int vi) {
@@ -2465,6 +2465,36 @@ int vehicle_pop_gone(vehicles_t *vs) {
     return -1;
 }
 
+int vehicle_pop_rider_kill(vehicles_t *vs) {
+    for (int i = 0; i < 4; i++) {
+        if (vs->rider_kill[i] < 0) continue;
+        int p = vs->rider_kill[i];
+        vs->rider_kill[i] = -1;
+        return p;
+    }
+    return -1;
+}
+
+int vehicle_seated(const vehicle_t *v, int actors[VEHICLE_MAX_SEATS + 2], int *player) {
+    int n = 0;
+    *player = 0;
+    if (!v->created) return 0;
+    int slot[VEHICLE_MAX_SEATS + 2], count = 0;
+    if (v->driver == 0 || v->gunner == 0) *player = 1;
+    if (v->driver > 0 && v->driver != VEHICLE_RESERVED_SLOT) slot[count++] = v->driver - 1;
+    if (v->gunner > 0 && v->gunner != VEHICLE_RESERVED_SLOT) slot[count++] = v->gunner - 1;
+    for (int s = 0; s < VEHICLE_MAX_SEATS; s++) {
+        if (v->rider[s] == 1) *player = 1;
+        else if (v->rider[s] == 2 && v->rider_actor[s]) slot[count++] = v->rider_actor[s] - 1;
+    }
+    for (int i = 0; i < count; i++) {
+        int dup = 0;
+        for (int k = 0; k < n; k++) dup |= actors[k] == slot[i];
+        if (!dup) actors[n++] = slot[i];
+    }
+    return n;
+}
+
 int vehicle_pop_pilot_kill(vehicles_t *vs) {
     for (int i = 0; i < 4; i++) {
         if (vs->pilot_kill[i] < 0) continue;
@@ -2710,6 +2740,7 @@ int vehicle_damage(vehicles_t *vs, const vehicle_defs_t *defs, int vi, float fra
     }
     if (v->body >= 0.0f) return 0;
     v->flags |= VEH_F_DEAD;                              /* damage.c:1346 body_vitality < 0 -> object_deplete_body: _object_dead_bit */
+    for (int i = 0; i < 4; i++) if (vs->rider_kill[i] < 0) { vs->rider_kill[i] = (int16_t)vi; break; }   /* :577-595 every seated biped is killed (the level, next frame) */
     v->flags &= ~VEH_F_FLY_LIST;
     v->fly_mode = VEH_FLY_NONE;
     if (v->pilot == VEH_PILOT_SEATED) {                  /* :577-595 unit_kill of every seated biped: the pilot (the level kills him); the ship has no power and falls (fall_tick) */

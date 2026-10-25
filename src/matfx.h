@@ -26,6 +26,7 @@
 #define MATFX_MAX_EVENTS_PER_UPDATE 8   /* effects.c:194 MAXIMUM_EFFECT_EVENTS_PER_UPDATE */
 #define MATFX_CULL_DISTANCE 10.0f    /* material_effects.c material_effect_visible: 10 wu; the tier 2 vehicle reach too */
 #define MATFX_TIERS 4
+#define MATFX_DEATH_LIVE 2           /* live vehicle death effects (matfx_effect): the third replaces the oldest (DREAMCAST ADAPTATION, lead's cap) */
 #define MATFX_EVENT_SLIP 9           /* vehicles.c :1866 a mass point without the `metallic` flag (HYPOTHESIS: names of 9 / 10) */
 #define MATFX_EVENT_SLIP_METALLIC 10 /* ... with it */
 
@@ -42,6 +43,8 @@ typedef struct {
     uint32_t mat28;       /* a foot event whose floor material was replaced by 28 (water) because the hit point is under water */
     uint32_t env_air;     /* particle rows left out: `air only` under water */
     uint32_t env_water;   /* particle rows left out: `water only` in air */
+    uint32_t deaths;      /* vehicle death effects started (matfx_effect) */
+    uint32_t death_recycled;   /* a third death effect started: the oldest was replaced (MATFX_DEATH_LIVE) */
 } matfx_stats_t;
 
 int matfx_load(const char *path);     /* sfx/matfx.bin; 0 ok, -1 missing or bad (no material effects) */
@@ -75,6 +78,11 @@ void matfx_foot(int foot, int event, unsigned material, const float point[3], co
 /* A vehicle mass point slipping (create_slipping_effects): foot from matfx_vehicle_foot, event 9 / 10, the contact point and the
  * effect forward, scale = PIN((speed - 0.03) * 4.545). ridden: the player sits in it. */
 void matfx_vehicle(int foot, int event, unsigned material, const float point[3], const float forward[3], float scale, int ridden);
+
+/* A vehicle death effect (objects/damage.c object_deplete_body :549 body_depleted_effect, effect_new_from_object): the effect tag `effect_tag` (the key of its
+ * foot in matfx.bin, tools/assets/export_matfx.py: event 0, material 0) runs at `point` with `forward` as its marker direction. Not gated by the PARTICLES tier (a
+ * death is rare; the particle counts still follow matfx_count_scale), at most MATFX_DEATH_LIVE at once. Returns 1 when it started, 0 when there is no recipe. */
+int matfx_effect(uint32_t effect_tag, const float point[3], const float forward[3]);
 
 /* Advance the live effects by dt and spawn their particles into fx. An effect started since the last call first runs the zero step
  * effect_new_unattached_from_markers runs at creation (effect_update(index, 0)). */

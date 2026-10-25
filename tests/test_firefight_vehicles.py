@@ -53,7 +53,7 @@ class LevelGlue(unittest.TestCase):
         rec = body(self.level, "static void vehicles_reconcile(void) {")
         self.assertLess(rec.index("if (firefight_mode) { vehicle_lost_riders(); return; }"), rec.index("for (unsigned pi = 0; pi < vehicle_defs.placement_count; pi++)"))
         models = body(self.level, "static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcount, int16_t *loaded_as) {")
-        self.assertIn("int used = firefight_mode && (int)t == ff_veh.hog_type;", models)
+        self.assertIn("int used = firefight_mode && ((int)t == ff_veh.hog_type || (int)t == ff_veh.ghost_type);", models)
         self.assertIn("!used && !firefight_mode", models)   # the campaign's placement rule is unchanged outside FIREFIGHT
 
     def test_respawn_uses_the_dead_flag(self):
@@ -89,13 +89,38 @@ class LevelGlue(unittest.TestCase):
         tick = body(self.level, "static void firefight_tick(float dt, int accept, int back) {")
         self.assertRegex(tick, r"firefight_allies_frame\(dt\);[^\n]*\n\s*firefight_hog_seats\(\);")
         seats = body(self.level, "static void firefight_hog_seats(void) {")
-        self.assertIn("if (vehicle_enter_actor(&vehicles, &vehicle_defs, vi, seat, b->actor)) a->ai_flags |= GP_AI_SEATED;", seats)
+        self.assertIn("if (vehicle_enter_actor(&vehicles, &vehicle_defs, wi, seat, b->actor)) a->ai_flags |= GP_AI_SEATED;", seats)
         self.assertIn("vehicle_actor_try_exit(b->actor)", seats)
         self.assertIn("ffa_reviver(&gameplay, &ff_allies)", seats)   # the same pick as ffa_frame's (d2)
         self.assertIn("ffh_assign(&in, bots, &out);", seats)
         self.assertIn("if (vehicle_ai_driver(vi)->order) vehicle_ai_go_to(&vehicles, vi, NULL);", seats)   # P4's choice is not reset every check
         tgt = body(self.level, "static int ffv_target(void *user, int slot, float pos[3]) {")
         self.assertIn("if (!ff_is_bot_id(a->id)) return vf_target(user, slot, pos);", tgt)
+
+    def test_ffveh3_the_ghost_waves(self):
+        """FFVEH3: COVENANT waves 4 and 8 (ffvh_ghost_wave, host tested above): one Ghost with the roster's elite (else its jackal, as the seat's actor kinds allow)
+        seated by the campaign's way, the driver counted as one of the wave's units; no Ghost: +3 infantry; an empty Ghost from an earlier wave goes at a wave's end;
+        a prize Ghost takes a bot only by a DRIVE / PICK_UP order."""
+        load = body(self.level, "static void firefight_vehicles_load(void) {")
+        self.assertIn("ff.side == FF_SIDE_COVENANT", load)
+        self.assertIn("DCVH_VEHICLE_ALIEN_SCOUT", load)
+        models = body(self.level, "static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcount, int16_t *loaded_as) {")
+        self.assertIn("(int)t == ff_veh.ghost_type", models)
+        start = body(self.level, "static void firefight_ghost_wave_start(void) {")
+        self.assertIn("ffvh_ghost_wave(ff.side, ff.dir.wave, ff_dir_is_mayhem(&ff.dir), host, roster >= 0 && gi >= 0, firefight_live_vehicles(), &extra)", start)
+        self.assertIn("ff.dir.to_spawn += extra;", start)
+        self.assertIn("if (ff.dir.to_spawn) ff.dir.to_spawn--;", start)
+        self.assertIn("vehicle_enter_actor(&vehicles, &vehicle_defs, vi, seat, i)) a->ai_flags |= GP_AI_SEATED;", start)
+        roster = body(self.level, "static int firefight_ghost_driver_roster(void) {")
+        self.assertIn("const uint8_t want[2] = { GP_ELITE, GP_JACKAL };", roster)
+        self.assertIn("ai_kinds", roster)
+        end = body(self.level, "static void firefight_ghosts_wave_end(int ended_wave) {")
+        self.assertIn("ffvh_ghost_despawn(&st, ended_wave - (int)ff_veh.ghost_wave[k])", end)
+        tick = body(self.level, "static void firefight_vehicles_tick(unsigned events) {")
+        self.assertLess(tick.index("firefight_ghosts_wave_end(ff.dir.ended_wave);"), tick.index("firefight_ghost_wave_start();"))
+        prize = body(self.level, "static void firefight_ghost_prize_seats(void) {")
+        self.assertIn("order != FFB_DRIVE_DRIVE && order != FFB_DRIVE_PICK_UP", prize)
+        self.assertIn("v->driver >= 0", prize)   # only a driverless Ghost is a prize
 
 
 if __name__ == "__main__":

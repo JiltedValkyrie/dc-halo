@@ -6,6 +6,9 @@
  *   - only_hurt_while_occupied: no driver, no body damage (:1179);
  *   - an area blast damages the hull and never a rider unless the vehicle passes area damage to its children (objects.c:1843-1850, damage.c:2600);
  *   - the pass-through (1 - jpt penalty) x child_damage_fraction reaches an AI driver with its shield bypassed (:1588-1630).
+ *   - 53 VF1, the death blast: a body that this hit depletes runs the jpt of the vehicle's body depleted effect (damage.c:1346-1368 object_deplete_body, effects.c:1739-1759
+ *     area_of_effect_cause_damage: radius 1.5 / 2.5, damage 55..65, flags 0 = the owner and friends are hurt too), once, with GP_EVENT_VEHICLE_DEATH; a type with no effect
+ *     (the Warthog) or a hit that does not deplete blasts nothing.
  * Host: gcc -std=gnu17 -O2 -Isrc -Ithird_party/sh4zam/include -Dmemalign(a,n)=malloc(n) tests/vehicle_damage_test.c src/gameplay.c src/weapon.c src/collision.c -lm
  *   vehicle_damage_test <weapons.bin> */
 #include <math.h>
@@ -33,6 +36,8 @@ static float hull[3] = { 5.0f, 0.0f, 0.5f }, hull_r = 1.0f;
 static gameplay_vehicle_info_t info;
 static int pilot = -1, damage_calls;
 static float damage_sum;
+static int depleted_result, has_blast = 1, death_calls, dead;   /* dead: the fake body was depleted (vehicle.c: VEH_F_DEAD, not hittable any more) */
+static uint32_t blast_flags;
 static int f_ray(void *user, const float from[3], const float dir[3], float max_dist, float radius, int skip, float *dist, float normal[3]) {
     (void)user;
     if (skip == 0) return -1;
@@ -48,15 +53,24 @@ static int f_ray(void *user, const float from[3], const float dir[3], float max_
     normal[0] = -dir[0]; normal[1] = -dir[1]; normal[2] = -dir[2];
     return 0;
 }
-static int f_info(void *user, int v, gameplay_vehicle_info_t *out) { (void)user; if (v != 0) return 0; *out = info; out->driver = (int16_t)pilot; return 1; }
-static int f_damage(void *user, int v, float fraction) { (void)user; (void)v; damage_calls++; damage_sum += fraction; return 0; }
+static int f_info(void *user, int v, gameplay_vehicle_info_t *out) { (void)user; if (v != 0 || dead) return 0; *out = info; out->driver = (int16_t)pilot; return 1; }
+static int f_damage(void *user, int v, float fraction) { (void)user; (void)v; damage_calls++; damage_sum += fraction; if (depleted_result) dead = 1; return depleted_result; }
+static int f_death(void *user, int v, gameplay_vehicle_blast_t *out) {
+    (void)user; (void)v;
+    death_calls++;
+    if (!has_blast) return 0;
+    memcpy(out->pos, hull, sizeof(out->pos));
+    out->falloff = 1.5f; out->cutoff = 2.5f; out->lower = 55.0f; out->lo = 55.0f; out->hi = 65.0f; out->flags = blast_flags;
+    return 1;
+}
 static int f_seat_of(void *user, int slot) { (void)user; return slot == pilot ? 0 : -1; }
 static float f_distance(void *user, int v, const float p[3]) {
     (void)user; (void)v;
+    if (dead) return -1.0f;
     const float d = sqrtf((p[0] - hull[0]) * (p[0] - hull[0]) + (p[1] - hull[1]) * (p[1] - hull[1]) + (p[2] - hull[2]) * (p[2] - hull[2])) - hull_r;
     return d > 0.0f ? d : 0.0f;
 }
-static const gameplay_vehicle_ops_t ops = { f_ray, f_info, f_damage, f_seat_of, f_distance, 1 };
+static const gameplay_vehicle_ops_t ops = { f_ray, f_info, f_damage, f_seat_of, f_distance, 1, f_death };
 
 static int hitscan_def = -1, blast_def = -1;
 static void find_defs(void) {
@@ -73,7 +87,7 @@ static void reset(unsigned flags, int driven) {
     memset(&info, 0, sizeof(info));
     info.max_body = 100.0f; info.body_mult = 1.0f; info.child_fraction = 0.0f; info.resist_flags = flags; info.material = 7;   /* the Banshee coll */
     info.faction = GP_COVENANT; info.driven = (uint8_t)driven;
-    damage_calls = 0; damage_sum = 0.0f;
+    damage_calls = 0; damage_sum = 0.0f; depleted_result = 0; has_blast = 1; death_calls = 0; blast_flags = 0; dead = 0;
     hull[0] = 5.0f; hull[1] = 0.0f; hull[2] = 0.5f;
     const float seat[3] = { 30.0f, 0.0f, 0.0f };
     pilot = gameplay_spawn(&game, 9, 1, 400, GP_ELITE, GP_COVENANT, seat, 0.0f);
@@ -148,6 +162,84 @@ static void test_blast(void) {
     CHECK(game.actors[pilot].health < hp || game.actors[pilot].shield < sp, "with children-take-area-damage the rider takes it");
 }
 
+/* 53 VF1: the events of the death test */
+static int death_events;
+static float death_pos[3], death_to[3];
+static uint32_t death_id;
+static void capture_event(void *user, unsigned kind, uint32_t id, const float pos[3], const float to[3]) {
+    (void)user;
+    if (kind == GP_EVENT_VEHICLE_DEATH) { death_events++; death_id = id; memcpy(death_pos, pos, sizeof(death_pos)); memcpy(death_to, to, sizeof(death_to)); }
+}
+static const gameplay_world_t death_world = { floor_trace, no_move, capture_event, NULL, NULL, NULL, NULL, NULL };
+
+static float pools(int slot) { return game.actors[slot].health + game.actors[slot].shield; }
+
+static void test_death_blast(void) {
+    gameplay_shot_t shot;
+    const float eye[3] = { 0.0f, 0.0f, 0.5f }, ahead[3] = { 1.0f, 0.0f, 0.0f };
+    /* a hit that depletes the body: the blast at the vehicle, once. A friend (covenant, as the vehicle) 1.0 wu from the epicentre, one at 2.2 wu (scale 0.3), one past the cutoff,
+     * and a human: flags 0 hurts every one inside the cutoff, at most 65, never below the lower bound 55 inside the cutoff. */
+    reset(0x40u, 1);
+    depleted_result = 1;
+    game.actors[pilot].pos[0] = 40.0f;
+    const float near_pos[3] = { 5.0f, 1.0f, 0.0f }, mid_pos[3] = { 5.0f, 2.2f, 0.0f }, far_pos[3] = { 5.0f, 3.0f, 0.0f }, hum_pos[3] = { 5.0f, -1.2f, 0.0f };
+    const int a = gameplay_spawn(&game, 20, 1, 400, GP_ELITE, GP_COVENANT, near_pos, 0.0f);
+    const int b = gameplay_spawn(&game, 21, 1, 400, GP_ELITE, GP_COVENANT, mid_pos, 0.0f);
+    const int c = gameplay_spawn(&game, 22, 1, 400, GP_ELITE, GP_COVENANT, far_pos, 0.0f);
+    const int h = gameplay_spawn(&game, 23, 1, 400, GP_ELITE, GP_HUMAN, hum_pos, 0.0f);
+    const float pa = pools(a), pb = pools(b), pc = pools(c), ph = pools(h);
+    death_events = 0;
+    gameplay_hitscan_def(&game, (unsigned)hitscan_def, eye, ahead, -1, &death_world, &shot);
+    CHECK(death_events == 1 && death_id == 0 && fabsf(death_pos[0] - 5.0f) < 1e-4f && death_to[0] == 2.5f && death_to[1] == 1.5f,
+          "GP_EVENT_VEHICLE_DEATH once: id %u at x %.2f, cutoff %.2f falloff %.2f (%d events)", (unsigned)death_id, death_pos[0], death_to[0], death_to[1], death_events);
+    CHECK(death_calls == 1, "the type's death data is asked once (%d)", death_calls);
+    CHECK(pools(a) < pa, "the friend 1.0 wu away is hurt: flags 0 spare nobody (%.1f -> %.1f)", pa, pools(a));
+    CHECK(pools(h) < ph, "the human 1.2 wu away too (%.1f -> %.1f)", ph, pools(h));
+    /* damage = (1 - s) * lower + random(lo, hi) * s with s 1 inside the falloff and 0 at the cutoff (damage.c:2548-2570, weapons damage_amount): the jpt's lower bound is 55, so the
+     * one at 2.2 wu (s about 0.2) still takes 55 to 57 and the near one 55 to 65: both in [55, 65] */
+    CHECK(pb - pools(b) >= 54.9f && pb - pools(b) <= 65.1f && pa - pools(a) >= 54.9f && pa - pools(a) <= 65.1f, "both take 55 to 65 (%.2f at 2.2 wu, %.2f near)", pb - pools(b), pa - pools(a));
+    CHECK(pools(c) == pc, "past the 2.5 cutoff nobody is hurt");
+    /* the damage spans 55 to 65 at full scale: no more than the upper bound (as a percent of the pools, which are scaled; the nearest loses more than the 2.2 wu one) */
+    /* the second hit: the body is already depleted in the real table (f_damage returns 0 for a dead one), so no second blast */
+    depleted_result = 0;
+    death_events = 0;
+    gameplay_hitscan_def(&game, (unsigned)hitscan_def, eye, ahead, -1, &death_world, &shot);
+    CHECK(death_events == 0, "a hit that does not deplete the body blasts nothing");
+    /* the jpt flags: does not hurt friends (bit 3) spares the covenant ally, still hurts the human; does not hurt the owner (bit 0) is the driver, not here */
+    reset(0x40u, 1);
+    depleted_result = 1; blast_flags = 8u;
+    game.actors[pilot].pos[0] = 40.0f;
+    const int fa = gameplay_spawn(&game, 20, 1, 400, GP_ELITE, GP_COVENANT, near_pos, 0.0f);
+    const int fh = gameplay_spawn(&game, 23, 1, 400, GP_ELITE, GP_HUMAN, hum_pos, 0.0f);
+    const float p1 = pools(fa), p2 = pools(fh);
+    gameplay_hitscan_def(&game, (unsigned)hitscan_def, eye, ahead, -1, &death_world, &shot);
+    CHECK(pools(fa) == p1 && pools(fh) < p2, "flags bit 3 spare the friend, not the enemy (%.1f, %.1f)", pools(fa) - p1, pools(fh) - p2);
+    /* a type with no blast (the Warthog): nothing happens, no event */
+    reset(0x40u, 1);
+    depleted_result = 1; has_blast = 0;
+    game.actors[pilot].pos[0] = 40.0f;
+    const int wa = gameplay_spawn(&game, 20, 1, 400, GP_ELITE, GP_COVENANT, near_pos, 0.0f);
+    const float p3 = pools(wa);
+    death_events = 0;
+    gameplay_hitscan_def(&game, (unsigned)hitscan_def, eye, ahead, -1, &death_world, &shot);
+    CHECK(death_events == 0 && pools(wa) == p3, "a vehicle type with no death effect blasts nothing (%d events)", death_events);
+    /* the owner: the driver, an actor in the sphere with the owner bit set in the jpt is spared, without it hurt */
+    reset(0x42u, 1);
+    depleted_result = 1;
+    game.actors[pilot].ai_flags &= (uint8_t)~GP_AI_SEATED;   /* a driver standing in the sphere: the blast finds him as an actor */
+    game.actors[pilot].pos[0] = 5.0f; game.actors[pilot].pos[1] = 1.0f; game.actors[pilot].pos[2] = 0.0f;
+    const float p4 = pools(pilot);
+    gameplay_hitscan_def(&game, (unsigned)hitscan_def, eye, ahead, -1, &death_world, &shot);
+    CHECK(pools(pilot) < p4 || game.actors[pilot].state == GP_DEAD, "flags 0: the owner (the driver) is hurt by his own vehicle's blast (%.1f -> %.1f)", p4, pools(pilot));
+    reset(0x42u, 1);
+    depleted_result = 1; blast_flags = 1u;
+    game.actors[pilot].ai_flags &= (uint8_t)~GP_AI_SEATED;
+    game.actors[pilot].pos[0] = 5.0f; game.actors[pilot].pos[1] = 1.0f; game.actors[pilot].pos[2] = 0.0f;
+    const float p5 = pools(pilot);
+    gameplay_hitscan_def(&game, (unsigned)hitscan_def, eye, ahead, -1, &death_world, &shot);
+    CHECK(pools(pilot) == p5, "flags bit 0 spare the owner");
+}
+
 int main(int argc, char **argv) {
     if (argc < 2 || weapon_defs_load_file(argv[1]) != 0) { printf("usage: vehicle_damage_test <weapons.bin>\n"); return 2; }
     find_defs();
@@ -158,6 +250,7 @@ int main(int argc, char **argv) {
     gameplay_set_vehicle_ops(&ops);
     test_shots();
     test_blast();
+    test_death_blast();
     gameplay_set_vehicle_ops(NULL);
     printf("%d checks, %d failures\n", checks, failures);
     printf(failures ? "FAILED\n" : "ok\n");
