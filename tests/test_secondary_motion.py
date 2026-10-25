@@ -44,8 +44,8 @@ class HostTests(unittest.TestCase):
         self.assertIn("#define CORTANA_JIGGLE 1", h)
         self.assertIn("shz_vec3_cross", h)   # SH4ZAM first; the spring itself is scalar (SH4ZAM has no spring)
         self.assertIn("frequency, Hz", h)    # the one table at the top
-        # the four AGE anchors: 1 barely moves, 30 the v2 NORMAL (the default), 50 the v1 amount, 99 the v2 HIGH, nothing above it; the viewer's factor is 10 %
-        for k, want in (("G99", 2.2), ("T99", 10.0), ("L99", 0.45), ("G50", 1.1), ("T50", 8.4), ("L50", 0.25), ("G30", 1.0), ("T30", 2.5), ("L30", 0.18), ("VIEWER_SCALE", 0.10)):
+        # the four AGE anchors: 1 barely moves, 30 the v2 NORMAL (the default), 50 the v1 amount, 99 the v2 HIGH, nothing above it; the viewer's factor is 50 % (it was 10 %: the slider could not be seen there)
+        for k, want in (("G99", 2.2), ("T99", 10.0), ("L99", 0.45), ("G50", 1.1), ("T50", 8.4), ("L50", 0.25), ("G30", 1.0), ("T30", 2.5), ("L30", 0.18), ("VIEWER_SCALE", 0.50)):
             self.assertEqual(float(re.search(rf"#define JIG_{k} ([0-9.]+)f", h).group(1)), want, k)
         self.assertIn("#define JIG_AGE_ANCHORS 4", h)
         self.assertIn("{ 1.0f, 30.0f, 50.0f, 99.0f }", h)
@@ -172,7 +172,7 @@ class RuntimeWiring(unittest.TestCase):
         self.assertIn("if (!m->cortana || m->nodes <= JIG_CHEST_NODE) return;", body)   # every other model: nothing, no state
         self.assertIn("const float *S = skin ? skin[JIG_CHEST_NODE].elem : bind;", body)   # no skin (the viewer's bind pose): the placement still drives it
         self.assertIn("jig_params_t jp = jig_age_params(chest_age);", body)                 # the AGE reaches the spring ...
-        self.assertIn("jp.gain *= jig_viewer_scale;", body)                                 # ... times the viewer's 10 % (1 in the game): gain and limit, not the turn gain
+        self.assertIn("jp.gain *= jig_viewer_scale;", body)                                 # ... times the viewer's scale (1 in the game): gain and limit, not the turn gain
         self.assertIn("jp.limit *= jig_viewer_scale;", body)
         self.assertNotIn("jp.turn *=", body)
         self.assertIn("texanim_ms, &jp);", body)
@@ -227,7 +227,7 @@ class RuntimeWiring(unittest.TestCase):
         gallery_h = (ROOT / "src/gallery.h").read_text(encoding="utf-8")
         self.assertIn("v.age = player ? player->age : VIDEO_AGE_DEFAULT;", gallery_h)   # the viewer's profile: the player's saved AGE
         gallery = function("level_gallery")
-        self.assertIn("jig_set_viewer_scale(JIG_VIEWER_SCALE);", gallery)   # 10 % of the amplitude on entering the viewer ...
+        self.assertIn("jig_set_viewer_scale(JIG_VIEWER_SCALE);", gallery)   # JIG_VIEWER_SCALE of the amplitude on entering the viewer ...
         self.assertIn("jig_set_viewer_scale(1.0f);", gallery)               # ... and the game's full amplitude again on leaving it
         self.assertLess(gallery.index("jig_set_viewer_scale(JIG_VIEWER_SCALE);"), gallery.index("jig_set_viewer_scale(1.0f);"))
 
@@ -308,10 +308,10 @@ int main(void) {
     chest_age = 1;
     if (!(run(&m, 1, 0) < 0.5f * turn)) return 4;   /* AGE 1 is the calmer one */
     chest_age = JIG_AGE_MAX;
-    jig_viewer_scale = JIG_VIEWER_SCALE;   /* DREAMCAST MAGIC: 10 % of the same AGE */
+    jig_viewer_scale = JIG_VIEWER_SCALE;   /* DREAMCAST MAGIC: JIG_VIEWER_SCALE of the same AGE */
     const float viewer = run(&m, 1, 0);
     printf("viewer turn peak %.2f%% (game %.1f%%)\n", 100.0f * viewer / JIG_CHEST_W, 100.0f * turn / JIG_CHEST_W);
-    if (!(viewer > 0.0f) || !(viewer < 0.11f * turn) || !(viewer > 0.09f * turn)) return 6;
+    if (!(viewer > 0.0f) || !(viewer < (JIG_VIEWER_SCALE + 0.01f) * turn) || !(viewer > (JIG_VIEWER_SCALE - 0.01f) * turn)) return 6;
     jig_viewer_scale = 1.0f;
     model_t chief = { 0, 41, 0, { 0 }, 0.0f, 0, 0 };
     if (run(&chief, 1, 0) != 0.0f) return 5;   /* only the models with the weights */

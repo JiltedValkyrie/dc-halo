@@ -15,7 +15,7 @@ static int failures;
 #define NEAR(a, b, eps) (fabsf((a) - (b)) <= (eps))
 #define PX_PER_U (240.0f / (1.15f * 0.112f))   /* the viewer's default framing (gallery_cam_reset: radius 0.112 for her box) */
 
-static float viewer_scale = 1.0f;   /* the viewer's 10 % (level.c jig_prepare: gain and limit times it) */
+static float viewer_scale = 1.0f;   /* the viewer's JIG_VIEWER_SCALE (level.c jig_prepare: gain and limit times it) */
 
 static void step_age(jig_state_t *s, const float anchor[3], const float rot[9], float scale, uint32_t ms, int age) {
     jig_params_t jp = jig_age_params(age);
@@ -129,7 +129,7 @@ int main(void) {
     /* jig_age_params: the four anchors 1 / 30 / 50 / 99 exactly, continuous and monotone in gain and limit, the turn gain from 2.5 up to 10, clamped outside, nothing above 99 */
     {
         jig_params_t p1 = jig_age_params(1), p30 = jig_age_params(30), p50 = jig_age_params(50), p99 = jig_age_params(99);
-        CHECK(JIG_AGE_DEFAULT == 30 && JIG_AGE_MAX == 99 && NEAR(JIG_VIEWER_SCALE, 0.10f, 1e-6f), "default 30, top 99, viewer 10 %%");
+        CHECK(JIG_AGE_DEFAULT == 30 && JIG_AGE_MAX == 99 && NEAR(JIG_VIEWER_SCALE, 0.50f, 1e-6f), "default 30, top 99, viewer 50 %%");
         CHECK(NEAR(p1.gain, 0.03f, 1e-5f) && NEAR(p1.turn, 2.5f, 1e-5f) && NEAR(p1.limit, 0.0054f, 1e-6f), "AGE 1 (%g %g %g)", p1.gain, p1.turn, p1.limit);
         CHECK(NEAR(p30.gain, 1.0f, 1e-5f) && NEAR(p30.turn, 2.5f, 1e-5f) && NEAR(p30.limit, 0.18f, 1e-5f), "AGE 30 is the v2 NORMAL numbers (%g %g %g)", p30.gain, p30.turn, p30.limit);
         CHECK(NEAR(p50.gain, 1.1f, 1e-4f) && NEAR(p50.turn, 8.4f, 1e-3f) && NEAR(p50.limit, 0.25f, 1e-5f), "AGE 50 (%g %g %g)", p50.gain, p50.turn, p50.limit);
@@ -172,14 +172,14 @@ int main(void) {
     CHECK(NEAR(100.0f * at50[2] / W, 25.0f, 0.6f), "AGE 50 landing %.1f%% (v1: 25.0%%)", 100.0f * at50[2] / W);
     for (int k = 0; k < 3; k++) CHECK(at1[k] < 0.06f * at30[k], "AGE 1 barely moves (axis %d: %.1f%% of AGE 30)", k, 100.0f * at1[k] / at30[k]);
     CHECK(at99[0] > at50[0] && at99[2] > at50[2] && at99[2] <= 0.45f * W + 1e-6f, "AGE 99 is the most (landing %.1f%%)", 100.0f * at99[2] / W);
-    /* DREAMCAST MAGIC: gain and soft limit times 10 %: every peak is 10 % of what the game shows at the same AGE (the soft limit scales with the push, so the shape is the same) */
+    /* DREAMCAST MAGIC: gain and soft limit times JIG_VIEWER_SCALE (50 %; it was 10 % and the slider could not be seen there): every peak is that share of what the game shows at the same AGE (the soft limit scales with the push, so the shape is the same) */
     for (int age = 1; age <= JIG_AGE_MAX; age += 7) {
         run_t g = turn_stop(age, 60.0f, 1.0f), gw = walk(age, 2.0f);
         viewer_scale = JIG_VIEWER_SCALE;
         run_t v = turn_stop(age, 60.0f, 1.0f), vw = walk(age, 2.0f);
         viewer_scale = 1.0f;
-        CHECK(NEAR(v.peak[1], 0.10f * g.peak[1], 0.01f * g.peak[1] + 1e-7f) && NEAR(vw.peak[2], 0.10f * gw.peak[2], 0.01f * gw.peak[2] + 1e-7f),
-              "AGE %d viewer peaks %.5f / %.5f vs 10 %% of %.5f / %.5f", age, v.peak[1], vw.peak[2], g.peak[1], gw.peak[2]);
+        CHECK(NEAR(v.peak[1], JIG_VIEWER_SCALE * g.peak[1], 0.01f * g.peak[1] + 1e-7f) && NEAR(vw.peak[2], JIG_VIEWER_SCALE * gw.peak[2], 0.01f * gw.peak[2] + 1e-7f),
+              "AGE %d viewer peaks %.5f / %.5f vs the viewer share of %.5f / %.5f", age, v.peak[1], vw.peak[2], g.peak[1], gw.peak[2]);
     }
     /* the two breasts are independent at the top: the turn twists them (forward opposite) and after the stop they drift out of step */
     run_t hi = turn_stop(JIG_AGE_MAX, 60.0f, 1.0f);

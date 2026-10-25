@@ -19,7 +19,7 @@
  *     AGE 30   the v2 NORMAL amplitude, the game's default: gain 1.0, turn gain 2.5, soft limit 18 % of her chest width (walk 9 %, a 240 deg/s snap stop 6 %)
  *     AGE 50   the original v1 amount (5 % of her height): calibrated against the v1 header (D-Pad snap stop and landing within 1 %)
  *     AGE 99   the v2 HIGH amplitude: gain 2.2, turn gain 10, soft limit 45 %
- * DREAMCAST MAGIC applies JIG_VIEWER_SCALE (10 %) to gain and soft limit on top of whatever AGE gives (level.c jig_set_viewer_scale; the turn gain is not scaled).
+ * DREAMCAST MAGIC applies JIG_VIEWER_SCALE (50 %) to gain and soft limit on top of whatever AGE gives (level.c jig_set_viewer_scale; the turn gain is not scaled).
  * The breasts' frequencies and damping differ a little, so they drift out of step. What is shown is a soft limit of the state, L tanh(x / L): a big kick
  * stays smooth, nothing is clamped hard.
  * Time is the caller's clock in milliseconds that stands still while the game is paused: no elapsed time, no step, the springs are frozen where they are.
@@ -52,7 +52,10 @@
  *   99  (the top)         2.200   10.0        0.45        (the v2 HIGH) */
 #define JIG_AGE_MAX 99
 #define JIG_AGE_DEFAULT 30
-#define JIG_VIEWER_SCALE 0.10f     /* DREAMCAST MAGIC: gain and soft limit times this, whatever AGE says (user 2026-10-22: "reduce the amount in the model viewer to 10 %") */
+/* DREAMCAST MAGIC: gain and soft limit times this, whatever AGE says. It was 0.10 (user 2026-10-22: "reduce the amount in the model viewer to 10 %", when the amplitude was the v1
+ * one); with today's AGE 30 default the viewer showed a chest peak of under 1 px and a hip peak of 1 px at the orbit's closest, 1.5 / 2.8 px even at AGE 99: the slider could not be seen
+ * there (her report 2026-10-25). 0.5 shows AGE 1 .. 99 about 0.1 .. 8 px (chest) and 0.2 .. 14 px (hips) in a walk; tests/cortana_motion_age_test.c pins a clear difference. */
+#define JIG_VIEWER_SCALE 0.50f
 #define JIG_FREQ_LZ 2.6f
 #define JIG_FREQ_LY 2.2f
 #define JIG_FREQ_LX 3.0f
