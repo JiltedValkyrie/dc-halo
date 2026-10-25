@@ -113,7 +113,7 @@ def model_fixture(shaders):
     verts["w"] = 32767
     verts["uv"] = [(0, 0), (32767, 0), (32767, 32767), (0, 32767)]
     tris = [0, 1, 2, 0, 2, 3]
-    node = {"parent node index": -1, "first child node index": -1, "next sibling node index": -1,
+    node = {"name": "root", "parent node index": -1, "first child node index": -1, "next sibling node index": -1,
             "default translation": (0, 0, 0), "default rotation": (0, 0, 0, 1), "node distance from parent": 0}
     perm = {"name": "base", "markers": [], "flags": 0, **{key: 0 for key in ("super high", "high", "medium", "low", "super low")}}
     parts = [{"vertex count": 4, "triangle count": 2, "shader index": i, "flags": 0, "centroid": (0, 0, 0)} for i in range(len(shaders))]

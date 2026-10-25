@@ -106,7 +106,7 @@ class ObjectDetailRuntimeTests(unittest.TestCase):
         self.assertLess(body.index("o[0] = p.x; o[1] = p.y; o[2] = p.z;"), branch)   # positions written before the branch
         self.assertIn("o[3] = uv[0] * du - fu;", body)
         self.assertIn("du = us * detail_su; dv = vs_ * detail_sv;", body)          # runtime base uv x su / sv
-        self.assertIn("detail_fade_colour(detail_fade_at(detail_fade_p, shz_vec3_magnitude(p)))", body)
+        self.assertIn("detail_fade_colour(detail_fade_at(detail_fade_p, shz_sqrtf(shz_vec3_magnitude_sqr(p))))", body)   # shz_sqrtf: shz_vec3_magnitude is NaN at zero (611ebb7)
         self.assertIn("detail_mask_colour(dc, pad_red(vb[15]), detail_mask == MODEL_DETAIL_MASK_RED_INVERSE)", body)   # the vertex pad byte: RED (pad_red: a packed part's high nibble)
         self.assertEqual(text.count("draw_part("), text.count("draw_part(m, part,") + 1)   # one definition, no second copy
 

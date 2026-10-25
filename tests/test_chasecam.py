@@ -61,7 +61,7 @@ class ChaseCamTests(unittest.TestCase):
         self.assertIn("memcpy(cam,chase_view_pos,sizeof(cam));", render)
         self.assertIn("if(chase_view_seated) {", render)         # the on-foot field stays during the ease back
         # the first person weapon stays hidden for the pause, as director_get_perspective keeps perspective 1
-        self.assertIn("player_vehicle >= 0 || chasecam_busy(&chase_cam))", text)
+        self.assertIn("player_vehicle >= 0 || chasecam_busy(&chase_cam) || (firefight_mode && chase_view_on))", text)
         # a revert, a death, a BSP unload and the level exit clear the ease
         self.assertIn("chasecam_reset(&chase_cam);", function(text, "static void player_death_reset(void) {"))
 

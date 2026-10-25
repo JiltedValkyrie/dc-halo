@@ -477,7 +477,7 @@ class CarrierBurstHarness(unittest.TestCase):
         source = level_source()
         harness = HARNESS % {
             "corpse_state": sliced(source, "static corpse_pool_t corpse_pool;", "/* The weapon overlay an actor shows"),
-            "burst": sliced(source, "_Static_assert(GP_INFECTION==CAMPAIGN_KIND_INFECTION", "static void combat_event("),
+            "burst": sliced(source, "_Static_assert(GP_INFECTION==CAMPAIGN_KIND_INFECTION", "/* ---- FIREFIGHT piece B (firefight_waves.h"),   # the carrier code ends where the FIREFIGHT director begins
             "spawn_actor": sliced(source, "/* ai_spawn_actor (ai_script.c:3013 -> encounters.c:1846", "static int campaign_events(float dt) {"),
         }
         with tempfile.TemporaryDirectory() as tmp:

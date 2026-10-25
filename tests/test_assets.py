@@ -156,7 +156,7 @@ class ModelTests(unittest.TestCase):
         edges = Counter(tuple(sorted(edge)) for a, b, c in np.array(tris).reshape(-1, 3)
                         for edge in ((a, b), (b, c), (c, a)))
         boundary = {i for edge, count in edges.items() if count == 1 for i in edge}
-        node = {"parent node index": -1, "first child node index": -1, "next sibling node index": -1,
+        node = {"name": "root", "parent node index": -1, "first child node index": -1, "next sibling node index": -1,
                 "default translation": (0, 0, 0), "default rotation": (0, 0, 0, 1), "node distance from parent": 0}
         perm = {"name": "body", "markers": [], "flags": 0,
                 **{key: 0 for key in ("super high", "high", "medium", "low", "super low")}}
@@ -183,7 +183,7 @@ class ModelTests(unittest.TestCase):
         verts["n1"] = 255
         verts["w"] = 32767
         tris = [0, 1, 2]
-        node = {"parent node index": -1, "first child node index": -1, "next sibling node index": -1,
+        node = {"name": "root", "parent node index": -1, "first child node index": -1, "next sibling node index": -1,
                 "default translation": (0, 0, 0), "default rotation": (0, 0, 0, 1), "node distance from parent": 0}
         perm = {"name": "base", "markers": [], "flags": 0,
                 **{key: 0 for key in ("super high", "high", "medium", "low", "super low")}}
@@ -206,7 +206,7 @@ class ModelTests(unittest.TestCase):
         verts["p"] = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
         verts["n"][:, 2] = 127
         verts["n1"] = 255
-        node = {"parent node index": -1, "first child node index": -1, "next sibling node index": -1,
+        node = {"name": "root", "parent node index": -1, "first child node index": -1, "next sibling node index": -1,
                 "default translation": (0, 0, 0), "default rotation": (0, 0, 0, 1), "node distance from parent": 0}
         perm = lambda name, number: {"name": name, "markers": [], "flags": 0, "permutation number": number,
                                      **{key: 0 for key in ("super high", "high", "medium", "low", "super low")}}
@@ -226,7 +226,7 @@ class ModelTests(unittest.TestCase):
         verts["p"] = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
         verts["n"][:, 2] = 127
         verts["n1"] = 255
-        node = {"parent node index": -1, "first child node index": -1, "next sibling node index": -1,
+        node = {"name": "root", "parent node index": -1, "first child node index": -1, "next sibling node index": -1,
                 "default translation": (0, 0, 0), "default rotation": (0, 0, 0, 1), "node distance from parent": 0}
         old = {"name": "old", "node index": 0, "rotation": (0, 0, 0, 1), "translation": (1, 2, 3)}
         perm = lambda name, markers: {"name": name, "markers": markers, "flags": 0,

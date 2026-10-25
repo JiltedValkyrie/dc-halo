@@ -601,7 +601,7 @@ class WiringSourceRules(unittest.TestCase):
         self.assertIn("vehicles_init(&vehicles);vehicle_accum=0;vehicle_retry_tick=0;", function("vehicle_checkpoint_restore"))
         self.assertIn("vehicles_init(&vehicles);vehicle_accum=0;vehicle_retry_tick=0;", function("campaign_begin_state"))
         self.assertIn('vehicle_defs_load(map_file("vehicles.bin"),map_file("vehicle_preview.flag"),map_file("vehpaths.bin"))', LEVEL)
-        self.assertIn("vehicle_defs_free();", function("level_set_map"))
+        self.assertIn("vehicle_defs_free();", function("level_set_map_folder"))   # level_set_map(map) = level_set_map_folder(map, NULL)
 
     def test_only_simulated_and_path_driven_types_are_loaded_and_created(self):
         load = function("vehicle_models_load")
@@ -639,7 +639,7 @@ class WiringSourceRules(unittest.TestCase):
         self.assertIn("campaign_armed && player_vehicle<0 && gameplay_collect_inventory", view)                                      # no pickups seated
         self.assertIn("foot.grounded=walk_mode && grounded && player_vehicle<0;", view)                                              # no footsteps seated
         # the reload command is held back while the seat is on offer, and the offer is made before the weapon swap looks
-        self.assertIn("reload_command(((co.held >> ACT_RELOAD) & 1) && vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch, dt)", view)   # G / V2: the flip offer (11) outranks reload too
+        self.assertIn("reload_command(((co.held >> ACT_RELOAD) & 1) && !gthrow_busy(&player_throw) && vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch, dt)", view)   # G / V2: the flip offer (11) outranks reload too
         self.assertLess(view.index("vehicle_offer_update(dt,feet);"), view.index("update_weapon_swap(feet);"))
         self.assertIn("if(vehicle_offer.result>=VEH_ACT_ENTER_VEHICLE || control_offer>=0) { reload_hold=0;return; }", function("update_weapon_swap"))   # touch_device (10) and flip (11, G / V2) outrank enter_vehicle (8) and swap (6): doors spec F1
         self.assertLess(view.index("vehicle_offer_update(dt,feet);"), view.index("control_offer_update();"))   # a control on offer is examined after the seat and clears it
@@ -652,7 +652,7 @@ class WiringSourceRules(unittest.TestCase):
         # the picture: the chase camera is swapped in for the frame, first, and the first person weapon is not drawn
         render = function("render")
         self.assertLess(render.index("chase_view_on"), render.index("dead_view_on"))   # P-B4 smoothing: chase_camera_frame (tests/test_chasecam.py) fills it
-        self.assertIn("|| player_vehicle >= 0 || chasecam_busy(&chase_cam))\n        return;", function("draw_viewmodel").replace("\r\n", "\n"))
+        self.assertRegex(function("draw_viewmodel").replace("\r\n", "\n"), r"\|\| player_vehicle >= 0 \|\| chasecam_busy\(&chase_cam\) \|\| \(firefight_mode && chase_view_on\)\)[^\n]*\n\s+return;")
         self.assertIn("(!campaign_armed || player_vehicle >= 0) ? -1", LEVEL)                                                     # the driver has the empty weapon HUD
         # a revert and a save: the player is on foot, the saved eye is the spot outside the seat
         self.assertIn("vehicle_checkpoint_eye(checkpoint.eye);", function("save_checkpoint"))

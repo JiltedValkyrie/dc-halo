@@ -44,7 +44,7 @@ typedef struct { unsigned buttons; int joyx,joyy; } cont_state_t;
 static menu_t menu,*pause_menu=&menu;
 static int pause_active,controller_missing,show_stats,campaign_mode=1,stats_valid;
 static uint64_t stats_previous_end;
-static unsigned sequence[64],cursor,length,draws,polls,saves,video_changes;
+static unsigned sequence[256],cursor,length,draws,polls,saves,video_changes;
 static cont_state_t pad;
 static maple_device_t device;
 static maple_device_t *maple_enum_type(int a,int b) { (void)a;(void)b;return &device; }
@@ -134,7 +134,8 @@ int main(void) {
     tap(CONT_B);check(2);
     /* a VIDEO tab from the resident menu: an option change applies on resume without a PVR restart (a new resolution waits for the next level) */
     begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);   /* SETTINGS / MAIN MENU */
-    tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);            /* VIDEO */
+    for (int row = 0; row < menu_main_row_of(MAIN_VIDEO); row++) tap(CONT_DPAD_DOWN);
+    tap(CONT_A);                                                    /* VIDEO (the main menu order is menu_main_order, menu.h) */
     tap(CONT_LTRIG);                                                /* L wraps from DISPLAY to EFFECTS */
     tap(CONT_DPAD_LEFT);                                            /* EFFECTS starts on particles: 128 -> 64 */
     tap(CONT_B);tap(CONT_B);tap(CONT_B);                            /* main menu, pause, resume */
@@ -144,7 +145,9 @@ int main(void) {
     assert(draws==length && !pause_active);
     /* XTREME at 320x240 in a running game: a failed save keeps the game, the options go back and the page says why; a saved one quits (4) */
     menu.video.res_index=1;
-    begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);   /* SETTINGS / MAIN MENU, VIDEO */
+    begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);   /* SETTINGS / MAIN MENU */
+    for (int row = 0; row < menu_main_row_of(MAIN_VIDEO); row++) tap(CONT_DPAD_DOWN);
+    tap(CONT_A);   /* VIDEO */
     video_apply_preset(&menu.video,VIDEO_PRESET_FIDELITY);menu.video.res_index=1;
     save_result=0;save_calls=0;
     tap(CONT_DPAD_RIGHT);tap(CONT_A);                                /* XTREME: the warning, SAVE, MAIN MENU: the stub's save fails (first call) and the game goes on */
