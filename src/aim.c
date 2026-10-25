@@ -113,8 +113,8 @@ static void put(float out[3], shz_vec3_t v) { out[0] = v.x; out[1] = v.y; out[2]
 /* object_compute_autoaim_target: closest point of the body axis to the aim line, pulled toward the line by at most the body width.
  * The axis is the actor capsule: pelvis at 30% of its height to the head at 85%, width its radius. */
 static void autoaim_point(const gameplay_actor_t *a, shz_vec3_t position, shz_vec3_t dir, float out[3]) {
-    shz_vec3_t base = shz_vec3_init(a->pos[0], a->pos[1], a->pos[2] + a->height * 0.30f);
-    shz_vec3_t height = shz_vec3_init(0.0f, 0.0f, a->height * 0.55f);
+    shz_vec3_t base = shz_vec3_init(a->pos[0], a->pos[1], a->pos[2] + gameplay_actor_pill_height(a) * 0.30f);
+    shz_vec3_t height = shz_vec3_init(0.0f, 0.0f, gameplay_actor_pill_height(a) * 0.55f);
     float width = a->autoaim_width;
     shz_vec3_t normal = shz_vec3_cross(height, dir);
     float nn = shz_vec3_dot(normal, normal);

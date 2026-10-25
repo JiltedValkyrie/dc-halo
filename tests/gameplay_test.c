@@ -1020,7 +1020,7 @@ static void hit_contexts_a10(void) {
     gameplay_world_t pw = pworld(&pf);
     float feet[3] = { 3, 0, 0 };
     float muzzle[3] = { 0, 0, 0.15f };
-    /* hitscan definition (a pistol round): the ray, the player, the height band of the grunt (0.38 tall: 0.15 is the gut, 0.33 the head) */
+    /* hitscan definition (a pistol round): the ray, the player, the height band of the grunt (the tag's 0.55 standing height: 0.15 is the gut, 0.45 the head) */
     gameplay_init(&game, 1, 51);
     game.player.invulnerable = 1;
     int g1 = gameplay_spawn(&game, 1, 1, 1, GP_GRUNT, GP_COVENANT, feet, 0);
@@ -1032,15 +1032,15 @@ static void hit_contexts_a10(void) {
     gameplay_init(&game, 1, 52);
     g1 = gameplay_spawn(&game, 1, 1, 1, GP_GRUNT, GP_COVENANT, feet, 0);
     game.actors[g1].cooldown = 1000; game.actors[g1].health = 1;
-    float high[3] = { 0, 0, 0.33f };
+    float high[3] = { 0, 0, 0.45f };
     gameplay_hitscan_def(&game, def_of(WPN_PISTOL, 0), high, direction, -1, &pw, NULL);
-    CHECK(game.actors[g1].death_part == GP_PART_HEAD, "a round at 0.33 of a 0.38 grunt is a head hit (%u)", game.actors[g1].death_part);
+    CHECK(game.actors[g1].death_part == GP_PART_HEAD, "a round at 0.45 of a 0.55 grunt is a head hit (%u)", game.actors[g1].death_part);
     /* projectile impact (collide): the plasma rifle bolt's velocity is the direction */
     gameplay_init(&game, 1, 53);
     game.player.invulnerable = 1;
     g1 = gameplay_spawn(&game, 1, 1, 1, GP_GRUNT, GP_COVENANT, feet, 0);
     game.actors[g1].cooldown = 1000; game.actors[g1].health = 1;
-    float chest[3] = { 0, 0, 0.25f };
+    float chest[3] = { 0, 0, 0.30f };
     gameplay_fire_projectile(&game, def_of(WPN_PLASMA_RIFLE, 0), chest, direction, -1, GP_TARGET_NONE);
     pticks(30, &pw);
     a = &game.actors[g1];
@@ -1499,7 +1499,7 @@ static int head_kill(unsigned weapon_kind, int variant, float z_fraction, float 
     float where[3] = {3, 0, 0};
     int a = spawn_variant(variant, 1, GP_COVENANT, where, yaw);
     gameplay_actor_t *act = &game.actors[a];
-    float muzzle[3] = {0, 0, act->height * z_fraction};
+    float muzzle[3] = {0, 0, gameplay_actor_pill_height(act) * z_fraction};   /* the bands are fractions of the tag's standing height */
     float dir[3] = {1, 0, 0};
     gameplay_hitscan_def(&game, def_of(weapon_kind, 0), muzzle, dir, -1, &pw, NULL);
     *flagged = (act->death_flags & GP_HITF_KILLED_INSTANTLY) != 0;
@@ -1535,7 +1535,7 @@ static void headshots(void) {
     const wpn_body_t *eb = wpn_body_at(wpn_ai_fire_at((unsigned)elite_minor)->body);
     float elite_head = 0.0f;
     for (int i = 0; i < eb->band_count[WPN_VIEW_FRONT]; i++) if (eb->bands[WPN_VIEW_FRONT][i].material == eb->head_material) elite_head = eb->bands[WPN_VIEW_FRONT][i].z_lo;
-    float muzzle[3] = {0, 0, game.actors[e].height * (elite_head + 0.04f)}, dir[3] = {1, 0, 0};
+    float muzzle[3] = {0, 0, gameplay_actor_pill_height(&game.actors[e]) * (elite_head + 0.04f)}, dir[3] = {1, 0, 0};
     gameplay_hitscan_def(&game, def_of(WPN_PISTOL, 0), muzzle, dir, -1, &pw, NULL);
     CHECK(game.actors[e].state != GP_DEAD && game.actors[e].shield < game.actors[e].max_shield && game.actors[e].health == game.actors[e].max_body,
           "a pistol head hit on a shielded elite is stopped by the shield (shield %f)", game.actors[e].shield);
@@ -1549,7 +1549,7 @@ static void headshots(void) {
     const wpn_body_t *mb = wpn_body_at(wpn_ai_fire_at((unsigned)marine)->body);
     float marine_head = 0.0f;
     for (int i = 0; i < mb->band_count[WPN_VIEW_FRONT]; i++) if (mb->bands[WPN_VIEW_FRONT][i].material == mb->head_material) marine_head = mb->bands[WPN_VIEW_FRONT][i].z_lo;
-    float mmuzzle[3] = {0, 0, game.actors[m].height * (marine_head + 0.04f)};
+    float mmuzzle[3] = {0, 0, gameplay_actor_pill_height(&game.actors[m]) * (marine_head + 0.04f)};
     gameplay_hitscan_def(&game, def_of(WPN_PISTOL, 0), mmuzzle, dir, -1, &pw, NULL);
     CHECK(game.actors[m].state == GP_DEAD, "a marine's head hit kills through the leaking shield");
     /* never the player: a covenant pistol (a bullet that can headshot) on the cyborg's head does damage, not death */

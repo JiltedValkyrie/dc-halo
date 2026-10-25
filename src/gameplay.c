@@ -498,6 +498,7 @@ static const wpn_body_t *actor_body(const gameplay_actor_t *a) {
     return f ? wpn_body_at(f->body) : NULL;
 }
 static float actor_height_now(const gameplay_actor_t *a);   /* J2a: the crouching height while crouched (below) */
+static float shot_top_now(const gameplay_actor_t *a);   /* the model-tall shot capsule ("The shot volume", below) */
 static void berserk_from_damage(gameplay_actor_t *a);       /* H2 (below) */
 
 /* J2a's per-actor state lives in what was padding: the struct, its copies (gameplay_copy, the checkpoint) and the VMU save (save_actor_t) are unchanged. */
@@ -710,7 +711,7 @@ static int body_test(const gameplay_t *g, int slot, const gameplay_actor_t *a, c
     float inv = shz_inv_sqrtf(d2);
     float dir[3] = { d->dir[0] * inv, d->dir[1] * inv, d->dir[2] * inv };
     float from[3] = { d->point[0] - dir[0] * GP_BODY_RAY_BACK, d->point[1] - dir[1] * GP_BODY_RAY_BACK, d->point[2] - dir[2] * GP_BODY_RAY_BACK };
-    float length = GP_BODY_RAY_BACK + 2.0f * a->radius + a->height;
+    float length = GP_BODY_RAY_BACK + 2.0f * a->radius + shot_top_now(a);
     return body_test_fn(world->user, slot, (unsigned)(bt - wpn_body_at(0)), from, dir, length);
 }
 
@@ -765,7 +766,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
     float max_body, max_shield, shield_abs, feet_z, height, yaw = 0.0f;
     if (a) {
         max_body = a->max_body; max_shield = a->max_shield; shield_abs = a->shield;
-        feet_z = a->pos[2]; height = actor_height_now(a); yaw = a->yaw;
+        feet_z = a->pos[2]; height = gameplay_actor_pill_height(a); yaw = a->yaw;   /* the bands are fractions of the tag's standing height */
     } else {
         player_pools(g, d->falling, &max_body, &max_shield);
         shield_abs = pl->shield * max_shield / 100.0f;
@@ -1010,6 +1011,36 @@ void gameplay_damage_actor(gameplay_t *g, int slot, float damage, const gameplay
     gameplay_damage_actor_ex(g, slot, damage, NULL, world);
 }
 
+/* The shot volume of a biped. OpenCE tests a shot against the unit's collision MODEL (collisions.c, the model's regions: head, body, legs), which stands as tall as
+ * the drawn model, and takes the struck material's z from the model; weapons.bin's height bands (export_weapons.py Bodies) are fractions of the biped tag's
+ * `standing collision height`. The port stood every shot capsule on a->height, a number made up for the AI (grunt 0.38, marine and elite the old defaults), which is
+ * not either of those: the grunt's head (collision model, head material, bind pose: z 0.355 .. 0.510) sat above its 0.38 capsule, so a pistol shot at the visible
+ * head passed over it, and the bands (fractions of 0.55) were read against a 0.38 height, so a hit that did land read a head where the chest is. Dreamcast
+ * adaptation of the per-region model test (the port tests one capsule of the actor's radius): the capsule is as tall as the model (`top`), the bands are read against the
+ * tag's standing height (`ref`), the autoaim axis (aim.c) stands on the same `ref`. a->height and a->radius stay what the AI, the mover and the melee read.
+ * Numbers: biped tags `standing collision height`, collision model z extent in the bind pose (tools/assets/probe_head_volumes.py prints them; tests/test_head_volume.py
+ * pins them to the tags). 0: the kind keeps a->height (infection, sentinel, monitor: their height already is the model top). */
+typedef struct { float ref, top; } pill_def_t;
+static const pill_def_t pill_defs[GP_KINDS] = {
+    [GP_CREW] = { 0.64f, 0.637f }, [GP_MARINE] = { 0.64f, 0.637f }, [GP_GRUNT] = { 0.55f, 0.600f }, [GP_JACKAL] = { 0.60f, 0.643f },
+    [GP_ELITE] = { 0.80f, 0.787f }, [GP_HUNTER] = { 0.80f, 0.973f }, [GP_FLOODCOMBAT] = { 0.60f, 0.637f }, [GP_CARRIER] = { 0.70f, 0.681f },
+};
+#define GP_FLOOD_ELITE_FORM_TOP 0.741f   /* the floodcombat elite's collision model top (standing collision height 0.7) */
+static float standing_pill(const gameplay_actor_t *a) {
+    const pill_def_t *d = a->kind < GP_KINDS ? &pill_defs[a->kind] : NULL;
+    if (a->kind == GP_FLOODCOMBAT && a->height >= GP_FLOOD_ELITE_FORM_HEIGHT) return a->height;   /* the elite form, set at the variant link */
+    return d && d->ref > 0.0f ? d->ref : a->height;
+}
+static float standing_top(const gameplay_actor_t *a) {
+    const pill_def_t *d = a->kind < GP_KINDS ? &pill_defs[a->kind] : NULL;
+    if (a->kind == GP_FLOODCOMBAT && a->height >= GP_FLOOD_ELITE_FORM_HEIGHT) return GP_FLOOD_ELITE_FORM_TOP;
+    return d && d->top > 0.0f ? (d->top > d->ref ? d->top : d->ref) : a->height;
+}
+/* both scale with the crouch (the body's crouching / standing collision heights, actor_height_now over a->height) */
+static float crouch_scale(const gameplay_actor_t *a) { return a->height > 0.0f ? actor_height_now(a) / a->height : 1.0f; }
+float gameplay_actor_pill_height(const gameplay_actor_t *a) { return standing_pill(a) * crouch_scale(a); }
+static float shot_top_now(const gameplay_actor_t *a) { return standing_top(a) * crouch_scale(a); }
+
 /* The part of a hit on a body from the height of the hit point (the DC adaptation above); GP_PART_UNKNOWN without a usable height. */
 static uint8_t body_part(float z, const float feet[3], float height) {
     if (!(height > 0.0f) || !finite_float(z)) return GP_PART_UNKNOWN;
@@ -1060,7 +1091,7 @@ static float body_hit(const float origin[3], const float dir[3], const float fee
 #define GP_SENTINEL_VOLUME_Z 0.0165f   /* (-0.1997 + 0.2329) / 2 above the origin */
 typedef struct { float feet[3], height, radius; } volume_t;
 static volume_t body_volume(const gameplay_actor_t *a) {
-    volume_t v = { { a->pos[0], a->pos[1], a->pos[2] }, actor_height_now(a), a->radius };   /* J2a: the crouching height while crouched */
+    volume_t v = { { a->pos[0], a->pos[1], a->pos[2] }, shot_top_now(a), a->radius };   /* J2a: the crouching height while crouched; the model's top (shot_top_now) */
     if (a->kind == GP_SENTINEL_K) {
         v.radius = GP_SENTINEL_VOLUME_RADIUS; v.height = 2.0f * GP_SENTINEL_VOLUME_RADIUS;
         v.feet[2] = a->pos[2] + GP_SENTINEL_VOLUME_Z - GP_SENTINEL_VOLUME_RADIUS;
@@ -1095,7 +1126,7 @@ int gameplay_hitscan_kind(gameplay_t *g, const float origin[3], const float dire
         if (hostile(g, GP_HUMAN, a->faction) || g->friendly_fire) {
             float point[3] = { origin[0] + dir[0] * nearest, origin[1] + dir[1] * nearest, origin[2] + dir[2] * nearest };
             gameplay_hit_t ctx;
-            fill_hit(&ctx, kind <= GP_HIT_SCRIPTED ? kind : GP_HIT_BULLET, dir, point, body_part(point[2], a->pos, a->height), -1);
+            fill_hit(&ctx, kind <= GP_HIT_SCRIPTED ? kind : GP_HIT_BULLET, dir, point, body_part(point[2], a->pos, gameplay_actor_pill_height(a)), -1);
             dmg_t shot = { .amount = damage, .attacker = -1, .attacker_faction = GP_HUMAN, .slot = WPN_DAMAGE_IMPACT, .weapon = 1,
                            .has_z = 1, .point_z = point[2], .dir = dir, .point = point };
             cause_damage(g, hit, &shot, &ctx, g->player_pos, GP_INVALID_ID, world);
@@ -1691,7 +1722,7 @@ static void flat_shot(gameplay_t *g, gameplay_actor_t *a, int slot, const float 
         cause_damage(g, -1, &d, NULL, a->pos, a->variant_tag, world);
     } else if (hit >= 0 && (hostile(g, a->faction, g->actors[hit].faction) || g->friendly_fire)) {
         gameplay_hit_t ctx;
-        fill_hit(&ctx, GP_HIT_BULLET, dir, point, body_part(point[2], g->actors[hit].pos, g->actors[hit].height), slot);
+        fill_hit(&ctx, GP_HIT_BULLET, dir, point, body_part(point[2], g->actors[hit].pos, gameplay_actor_pill_height(&g->actors[hit])), slot);
         cause_damage(g, hit, &d, &ctx, a->pos, a->variant_tag, world);
     }
 }
@@ -1992,7 +2023,7 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
         gameplay_actor_t *a = &g->actors[out.actor];
         if (hostile(g, GP_HUMAN, a->faction) || g->friendly_fire) {   /* :9260 only a biped takes the blow */
             gameplay_hit_t ctx;
-            fill_hit(&ctx, GP_HIT_MELEE, best_dir, best_point, body_part(best_point[2], a->pos, a->height), -1);
+            fill_hit(&ctx, GP_HIT_MELEE, best_dir, best_point, body_part(best_point[2], a->pos, gameplay_actor_pill_height(a)), -1);
             dmg_t blow = { .amount = damage_amount(g, melee->damage_min, melee->damage_lo, melee->damage_hi, scale), .attacker = -1,
                            .attacker_faction = GP_HUMAN, .slot = WPN_DAMAGE_IMPACT, .def = tables_on() ? wpn_damage_at(melee->damage) : NULL,
                            .has_z = 1, .point_z = best_point[2], .dir = best_dir, .point = best_point };
@@ -2157,7 +2188,7 @@ static void melee_blow(gameplay_t *g, gameplay_actor_t *a, int slot, const melee
         } else {
             const gameplay_actor_t *o = &g->actors[i];
             if (i == slot || !o->occupied || o->state == GP_DEAD || !(hostile(g, a->faction, o->faction) || g->friendly_fire)) continue;
-            memcpy(pos, o->pos, sizeof(pos)); radius = o->radius; height = o->height;
+            memcpy(pos, o->pos, sizeof(pos)); radius = o->radius; height = gameplay_actor_pill_height(o);
             volume = body_volume(o); has_volume = 1;
         }
         float middle[3] = { pos[0], pos[1], pos[2] + height * 0.5f };
@@ -2371,7 +2402,7 @@ __attribute__((noinline)) static void find_hit(gameplay_t *g, int owner, int ign
     for (int k = 0; k < 3; k++) hit->point[k] = from[k] + dir[k] * hit->dist;
     if (hit->kind == HIT_BODY) {   /* the normal of a body: away from its centre line */
         const float *feet = hit->body < 0 ? g->player_pos : g->actors[hit->body].pos;
-        float h = hit->body < 0 ? player_eye_height(g) : g->actors[hit->body].height;
+        float h = hit->body < 0 ? player_eye_height(g) : gameplay_actor_pill_height(&g->actors[hit->body]);
         float away[3] = { hit->point[0] - feet[0], hit->point[1] - feet[1], hit->point[2] - (feet[2] + h * 0.5f) };
         float l2 = length2(away);
         if (l2 > 1.0e-8f) { float ni = shz_inv_sqrtf(l2); for (int k = 0; k < 3; k++) hit->normal[k] = away[k] * ni; }
