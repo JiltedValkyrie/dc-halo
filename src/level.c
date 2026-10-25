@@ -99,6 +99,7 @@
 #include "secondary_motion.h"
 #include "body_motion.h"
 #include "firefight.h"
+#include "sh4dow_dc.h"   /* sh4dow-dc/include: the soft limb self-shadow library (head_ss_*) */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 #define NEAR_Z_WORLD 0.0625f   /* rasterizer_global_defaults.near_clip_distance */
@@ -6917,7 +6918,8 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
  * shadow direction is darkened by a column: full core within HEAD_SS_INNER x the limb sphere's radius of the column's axis, fading to nothing at
  * HEAD_SS_OUTER (a narrow edge), holding over the first HEAD_SS_HOLD of HEAD_SS_LENGTH wu below where the column starts and easing out to nothing at its
  * end. A column starts at its limb's centre, except the head's: at the neck's base (HEAD_SS_COLLAR), so the jaw and chin are never in it. A limb's own
- * vertices never take its column. Per vertex: three dots, then per limb one subtract (most limbs stop there) and a smoothstep (SH4ZAM).
+ * vertices never take its column. Per vertex (SH4DOW-DC, sh4dow-dc/): one dot along the light, two across it only inside the tubes' span, then the tubes above the
+ * vertex (sorted by start) with a subtract each (most stop there) and a smoothstep in the feather (SH4ZAM). Past 5 wu none (shadow.h shadow_soft_strength).
  * The darkest column per vertex wins (max, not a product: overlapping columns do not stack to black).
  * Limbs by OBJECT SHADOWS (menu.h video_shadow_soft, shadow_soft_limbs): 1 (every value but OFF, "16 + SOFT LIMBS") five columns, straight down: the three
  * heroes' head, neck, torso, both arms (sv_four_limbs), another character's five largest node spheres (sv_pick_nodes); 2 ("16 + FULL LIMBS") up to
@@ -6932,17 +6934,17 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
 #define HEAD_SS_OUTER 1.35f
 #define HEAD_SS_LENGTH 1.8f   /* 1.4 ... a longer column */
 #define HEAD_SS_HOLD 0.8f     /* 0.5 before the user 2026-10-22 "less soft": fade only over the last 20%; x HEAD_SS_LENGTH: full strength this far down (the old fade was linear from the limb), so the centre reads dark */
-#define HEAD_SS_HOLD_AT (HEAD_SS_HOLD * HEAD_SS_LENGTH)
-#define HEAD_SS_INV_END (1.0f / (HEAD_SS_LENGTH - HEAD_SS_HOLD_AT))
 #define HEAD_SS_DARK 0.65f    /* 0.45 before the boot 2026-10-21 ("a weee bit hard to see"), 0.6 after it, 0.8 in 2a33b5d ("the centres should be darker"), then
                               * "too dark ... somewhere in between": 0.65 */
 #define HEAD_SS_COLLAR 0.8f   /* x the neck sphere radius below the neck's centre: where the head's column starts (user 2026-10-21: "start at the base of the neck
                               * or collarbone", Keyes had a shadow on his lower jaw the whole time) */
 #define HEAD_SS_TOP 0.1f      /* 0.25 before 2026-10-22 (sharper start); x the limb sphere radius: the column fades in below its start instead of starting hard at its height (a vertex bobbing across
                               * that plane with the animation flickered, user boot 2026-10-21; 0.5 before the "more defined" boot) */
-/* lt, lu, lw: the limb centre along the column axis and across it (the basis dir, u, w of head_ss); from: how far below lt the column starts; r: the sphere's radius */
-typedef struct { float lt, lu, lw, from, t0, r, inner, outer, outer2, inner2, inv_feather, top; uint8_t node; } head_ss_limb_t;   /* t0: lt + from, the order the tubes are sorted by */
-static struct { int on, count; float str, dir[3], u[3], w[3]; head_ss_limb_t l[HEAD_SS_MAX]; } head_ss;   /* str: shadow_soft_strength, the distance fade of this character's darkness */
+/* The tubes are SH4DOW-DC's columns (sh4dow-dc/, the standalone library: sh4dow_prepare builds and sorts them, sh4dow_strength is the per-vertex test,
+ * inline); this file picks the limbs, the light and the distance fade, and keeps its own tint and colour packing. head_ss_params: the HEAD_SS_* numbers above
+ * (the library's defaults are the same numbers). str: shadow_soft_strength, the distance fade of this character's darkness. */
+static const sh4dow_params_t head_ss_params = { HEAD_SS_INNER, HEAD_SS_OUTER, HEAD_SS_LENGTH, HEAD_SS_HOLD, HEAD_SS_DARK, HEAD_SS_COLLAR, HEAD_SS_TOP };
+static struct { int on; float str; sh4dow_frame_t frame; } head_ss;
 static uint32_t prof_soft_us, soft_us_f;   /* VERBOSE: head_ss_part_vertices' cost (the soft limbs) */
 static uint32_t foggy_prep_us, foggy_prep_f, foggy_floor_us, foggy_floor_f;   /* FOGGY tier: prepare the tubes, draw the floor blobs and cones */
 static unsigned foggy_tubes, foggy_chars, foggy_verts, foggy_blobs, foggy_cones;
@@ -6954,7 +6956,7 @@ static void dir_to_camera(const float d[3], float out[3]);
 /* light_dir: the room's shadow vector (world) for OBJECT SHADOWS value 3, NULL: straight down. */
 static void head_ss_prepare(const model_t *m, const placement_t *pl, uint32_t placement, const float *light_dir, float dist2) {
     const uint64_t ft = show_stats == STATS_FOGGY ? timer_us_gettime64() : 0;
-    head_ss.on = head_ss.count = 0;
+    head_ss.on = 0;
     head_ss.str = shadow_soft_strength(dist2);
     if (!(head_ss.str > 0.0f) || !draw_ctx.skinned || !m->nodes || !m->node_r || !m->node_c) { foggy_lap(&foggy_prep_us, ft); return; }
     const int hero = (m->chief || m->shadow_hero) && m->nodes > 14;   /* the three heroes' tags share the skeleton sv_four_limbs indexes */
@@ -6981,98 +6983,42 @@ static void head_ss_prepare(const model_t *m, const placement_t *pl, uint32_t pl
     if (light_dir) for (int a = 0; a < 3; a++) dir[a] = light_dir[a];
     float dv[3];
     dir_to_camera(dir, dv);
-    const shz_vec3_t dn = shz_vec3_normalize_safe(shz_vec3_init(dv[0], dv[1], dv[2]));
-    const float ex = shz_fabsf(dn.x), ey = shz_fabsf(dn.y), ez = shz_fabsf(dn.z);   /* two axes across dir: dir x (the view axis least along it) */
-    const shz_vec3_t helper = ex <= ey && ex <= ez ? shz_vec3_init(1.0f, 0.0f, 0.0f) : ey <= ez ? shz_vec3_init(0.0f, 1.0f, 0.0f) : shz_vec3_init(0.0f, 0.0f, 1.0f);
-    const shz_vec3_t un = shz_vec3_normalize_safe(shz_vec3_cross(dn, helper)), wn = shz_vec3_cross(dn, un);
-    head_ss.dir[0] = dn.x; head_ss.dir[1] = dn.y; head_ss.dir[2] = dn.z;
-    head_ss.u[0] = un.x; head_ss.u[1] = un.y; head_ss.u[2] = un.z;
-    head_ss.w[0] = wn.x; head_ss.w[1] = wn.y; head_ss.w[2] = wn.z;
     const float s = shz_fabsf(pl->scale);
     shz_vec3_t mid = shz_vec3_init(0.0f, 0.0f, 0.0f);   /* the middle of the posed limb spheres, view space (the floor blob's centre) */
+    sh4dow_limb_t limbs[HEAD_SS_MAX + SV_HERO_LIMBS];
+    unsigned nl = 0;
     for (unsigned i = 0; i < count; i++) {
         const unsigned n = pick[i];
         if (!(m->node_r[n] > 0.0f)) continue;
-        head_ss_limb_t *l = &head_ss.l[head_ss.count++];
         const shz_vec4_t c = shz_vec4_init(m->node_c[n * 3], m->node_c[n * 3 + 1], m->node_c[n * 3 + 2], 1.0f);
         const shz_vec3_t p = shz_vec3_init(shz_vec4_dot(draw_ctx.row[n][0], c), shz_vec4_dot(draw_ctx.row[n][1], c), shz_vec4_dot(draw_ctx.row[n][2], c));
         mid = shz_vec3_add(mid, p);
-        const float r = m->node_r[n] * s;
-        l->lt = shz_vec3_dot(p, dn); l->lu = shz_vec3_dot(p, un); l->lw = shz_vec3_dot(p, wn);
-        l->node = (uint8_t)n;
-        l->inner = HEAD_SS_INNER * r;
-        l->outer = HEAD_SS_OUTER * r;
-        l->outer2 = l->outer * l->outer;
-        l->inner2 = l->inner * l->inner;
-        l->inv_feather = shz_invf(l->outer - l->inner);
-        l->from = 0.0f;
-        l->r = r;
-        l->top = 1.0f / (HEAD_SS_TOP * r);
+        sh4dow_limb_t *l = &limbs[nl++];
+        l->position[0] = p.x; l->position[1] = p.y; l->position[2] = p.z;
+        l->radius = m->node_r[n] * s;
+        l->bone = (uint8_t)n;   /* a limb's own vertices (first bone) never take its column */
+        /* the heroes' head column starts at the neck's base, not at the head's centre (the jaw): the neck sphere's centre + HEAD_SS_COLLAR radii, else a head radius below the head */
+        l->flags = !hero ? 0u : n == HEAD_SS_NODE ? SH4DOW_LIMB_HEAD : n == HEAD_SS_NECK ? SH4DOW_LIMB_NECK : 0u;
     }
-    if (!head_ss.count) { foggy_lap(&foggy_prep_us, ft); return; }
-    if (hero) {   /* the head's column starts at the neck's base, not at the head's centre (the jaw): the neck sphere's centre + HEAD_SS_COLLAR radii, else a head radius below the head */
-        head_ss_limb_t *head = NULL, *neck = NULL;
-        for (int i = 0; i < head_ss.count; i++) {
-            if (head_ss.l[i].node == HEAD_SS_NODE) head = &head_ss.l[i];
-            else if (head_ss.l[i].node == HEAD_SS_NECK) neck = &head_ss.l[i];
-        }
-        if (head) {
-            const float from = neck ? neck->lt + HEAD_SS_COLLAR * neck->r - head->lt : head->r;
-            head->from = from > 0.0f ? from : head->r;   /* a light from below the head (the axis turned): the old head radius */
-        }
-    }
-    for (int i = 0; i < head_ss.count; i++) {   /* ascending start along the light: head_ss_part_vertices stops at the first tube that starts at or past the vertex (insertion sort, 14 at most) */
-        head_ss_limb_t key;
-        int j = i - 1;
-        head_ss.l[i].t0 = head_ss.l[i].lt + head_ss.l[i].from;
-        key = head_ss.l[i];
-        while (j >= 0 && head_ss.l[j].t0 > key.t0) { head_ss.l[j + 1] = head_ss.l[j]; j--; }
-        head_ss.l[j + 1] = key;
-    }
+    if (!nl || sh4dow_prepare(&head_ss.frame, &head_ss_params, limbs, nl, dv) <= 0) { foggy_lap(&foggy_prep_us, ft); return; }
     head_ss.on = 1;
-    mid = shz_vec3_scale(mid, 1.0f / (float)head_ss.count);
+    mid = shz_vec3_scale(mid, 1.0f / (float)nl);
     soft_figure_t *f = &soft_figures[soft_casters++];
     f->placement = (uint16_t)placement;
     f->x = cam[0] + mid.x * right_axis[0] + mid.y * up_axis[0] + mid.z * fwd_axis[0];   /* view back to world: the axes are orthonormal */
     f->y = cam[1] + mid.x * right_axis[1] + mid.y * up_axis[1] + mid.z * fwd_axis[1];
-    if (show_stats == STATS_FOGGY) { foggy_tubes += (unsigned)head_ss.count; foggy_chars++; }
+    if (show_stats == STATS_FOGGY) { foggy_tubes += (unsigned)head_ss.frame.count; foggy_chars++; }
     foggy_lap(&foggy_prep_us, ft);
-}
-/* Same cubic as shz_smoothstepf_safe once the edge is already 0..1. */
-static inline float head_ss_smooth01(float t) {
-    t = shz_saturatef(t);
-    return t * t * shz_fmaf(t, -2.0f, 3.0f);
 }
 static __attribute__((noinline)) void head_ss_part_vertices(const model_t *m, const uint8_t *src, uint32_t vertex_count) {
     const draw_ctx_t *c = &draw_ctx;
     const uint64_t t0 = show_stats ? timer_us_gettime64() : 0;
     const uint32_t alpha = (uint32_t)draw_alpha << 24;
-    const shz_vec3_t dn = shz_vec3_init(head_ss.dir[0], head_ss.dir[1], head_ss.dir[2]);
-    const shz_vec3_t un = shz_vec3_init(head_ss.u[0], head_ss.u[1], head_ss.u[2]);
-    const shz_vec3_t wn = shz_vec3_init(head_ss.w[0], head_ss.w[1], head_ss.w[2]);
+    const sh4dow_axes_t axes = sh4dow_axes(&head_ss.frame);
     for (uint32_t i = 0; i < vertex_count; i++) {
-        const uint8_t *vb = src + i * 24;
-        const unsigned own = c->skinned ? vb[20] : 0xFFu;
         float *o = &xf[i * XF_STRIDE];
-        const shz_vec3_t v = shz_vec3_init(o[0], o[1], o[2]);
-        const shz_vec3_t proj = shz_vec3_dot3(v, dn, un, wn);   /* along the column axis, then across it */
-        const float vt = proj.x, vu = proj.y, vw = proj.z;
-        float dark = 0.0f;
-        for (int j = 0; j < head_ss.count; j++) {
-            const head_ss_limb_t *l = &head_ss.l[j];
-            const float t = vt - l->t0;   /* distance below the column's start along the shadow direction */
-            float perp2, core, along, s;
-            if (t <= 0.0f) break;   /* sorted by t0: every later tube starts further along */
-            if (t >= HEAD_SS_LENGTH || own == l->node) continue;   /* first bone skips only this column */
-            perp2 = shz_vec2_magnitude_sqr(shz_vec2_init(vu - l->lu, vw - l->lw));
-            if (perp2 >= l->outer2) continue;
-            if (perp2 <= l->inner2) core = 1.0f;   /* solid core: the square root would only feed a smoothstep of 0 */
-            else core = 1.0f - head_ss_smooth01((shz_sqrtf(perp2) - l->inner) * l->inv_feather);
-            along = t > HEAD_SS_HOLD_AT ? 1.0f - head_ss_smooth01((t - HEAD_SS_HOLD_AT) * HEAD_SS_INV_END) : 1.0f;
-            s = core * shz_saturatef(t * l->top) * along;
-            if (s > dark) dark = s;
-            if (dark >= 1.0f) break;
-        }
+        const unsigned own = c->skinned ? src[i * 24 + 20] : SH4DOW_BONE_NONE;
+        float dark = sh4dow_strength(&head_ss.frame, &axes, o[0], o[1], o[2], own);   /* SH4DOW-DC: the light axis first, then the sorted columns */
         if (dark <= 0.0f) continue;
         dark *= head_ss.str;   /* the distance fade (shadow_soft_strength) */
         if (MESH_WORLD_SERIES) {   /* WORLD SERIES: toward Brooks' blue-grey (ws_tint), the same depth on blue (CALIBUR keeps the grey) */
