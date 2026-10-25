@@ -738,6 +738,11 @@ static int ff_fps60, ff_profile_held;
  * carry them (ff.humans / ff.bots; the bots are the ones firefight_allies_start really stood up). */
 static int ff_match_humans = 1, ff_match_bots;
 #define FIREFIGHT_THIRD_PERSON 1   /* 0: the first person view of piece A and B */
+/* FIREFIGHT (OUTPOST too): every object draws to at least this far, at every quality (the user, 2026-10-25: "too hard to see anything"). Enemies and the bots' bodies are not on the OBJECT DISTANCE slider: they
+ * use MODEL_FAR (15 wu x the DRAW DISTANCE scale: 6 wu on Balanced, 7.5 on Performance, FRAME RATE 60's profile); props and allies use the slider (12 / 16 wu on Performance / Balanced). An arena is 28-36 wu across.
+ * Applied by video_apply_options while firefight_mode (so the 60 fps profile and a pause-menu change get it too); a higher setting stays higher; the saved settings are never touched. The cost guards stay:
+ * a character's low version past ACTOR_LOW_DISTANCE, the far mesh of bots and enemies only past 12.2 wu, ACTOR_TRIS_ON, OBJECT_VERTEX_BUDGET and the LOD pressure. Halo: DCE DEPARTURE. */
+#define FF_OBJECT_REACH 24.0f
 /* TP2, the third person camera (Halo: DCE DEPARTURE; firefight_tp.h): over the shoulder after Mass Effect 1-3 (an explore camera and a tighter aim camera, offsets in the aim's own right / up / back
  * frame; BioWare published no numbers, these are ours). All of its constants: */
 #define FF_TP_BACK 1.6f            /* explore: wu behind the eye ... */
@@ -10381,7 +10386,7 @@ static void draw_models(int translucent) {
         int posed_vehicle = pl->vehicle && vehicle_posable(m);   /* at any range: a parked Warthog far away keeps its wheels, as an open door stays open */
         int posed = posed_device || posed_vehicle || (pl->anim.anim >= 0 &&
                     (pl->cinema_anim ? m->cinema_rig != NULL : m->graph && m->rig) &&
-                    (cinema_mode || pl->corpse || pl->seated || placement_enemy(pl) || (pl->actor >= 0 && object_reach_wu > 0.0f) || dist2 < MODEL_ANIM_FAR * MODEL_ANIM_FAR));   /* a body never falls back to the bind pose (a standing T-pose popping in); nor does an ally or rider inside its OBJECT DISTANCE (its reach passes MODEL_ANIM_FAR) */
+                    (cinema_mode || pl->corpse || pl->seated || placement_enemy(pl) || pl->bot || (pl->actor >= 0 && object_reach_wu > 0.0f) || dist2 < MODEL_ANIM_FAR * MODEL_ANIM_FAR));   /* pl->bot: a FIREFIGHT bot is drawn to FF_OBJECT_REACH, past MODEL_ANIM_FAR */   /* a body never falls back to the bind pose (a standing T-pose popping in); nor does an ally or rider inside its OBJECT DISTANCE (its reach passes MODEL_ANIM_FAR) */
         /* Cinematics keep meshes and use cards only where an actor asks for one (REPRESENTATION 2).
          * Gameplay retains its normal distance and vertex-budget LOD policy. */
         float size = m->radius * pl->scale * focal;
@@ -13796,6 +13801,11 @@ static void video_apply_options(const video_t *video) {
                                                 VIDEO_BUMP_DISTANCE_DEFAULT)];
     object_far = video_object_distance[video_option(video ? video->object_distance : -1, VIDEO_OBJECT_DISTANCE_COUNT,
                                                     VIDEO_OBJECT_DISTANCE_DEFAULT)];   /* 0 = the far clip (object_reach) */
+    if (firefight_mode) {   /* FIREFIGHT: nothing in the arena is hidden by distance (FF_OBJECT_REACH): enemies and bots (MODEL_FAR), props and allies (the slider), the far clip under them */
+        if (model_far < FF_OBJECT_REACH) model_far = FF_OBJECT_REACH;
+        if (object_far > 0.0f && object_far < FF_OBJECT_REACH) object_far = FF_OBJECT_REACH;
+        if (far_gameplay < FF_OBJECT_REACH * (1.0f + REACH_FADE)) far_gameplay = FF_OBJECT_REACH * (1.0f + REACH_FADE);   /* object_reach never passes the far clip: keep the fade's share beyond 24 */
+    }
     object_lighting_mode = video_option(video ? video->object_lighting : -1, VIDEO_LIGHTING_COUNT, VIDEO_LIGHTING_DEFAULT);
     if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) {   /* the lamp glow bake follows OBJECT LIGHTING: out at ROOM + LAMPS, in below it */
         if (lamp_bake.on) lamp_bake_revert();
