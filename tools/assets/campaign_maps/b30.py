@@ -36,7 +36,9 @@ CAMERA_RELATIVE_JUMP = True  # cutscene_extraction_exit: camera_set_relative 13:
 # Placements no script ever creates: the seven b30_falling_box objects are only object_teleport'ed by cutscene_extraction_exit (hs_library_external.c hs_object_teleport :1037 does nothing for an
 # object that is not there) and no object_create / object_create_anew / *_containing names them. export_vehicles.py gives their placements no BSP (0xFFFF: never created, no model loaded);
 # tests/test_b30_ships.py proves from the compiled scripts that nothing creates them.
-NEVER_CREATED_VEHICLES = tuple(f"falling_box_{i}" for i in range(1, 8))
+# The same holds for the four Ghosts beach_ghost_1..4 (placement flag bit 0, `not placed`, and no script names them): since 9c G simulates the alien scout, a live Ghost placement would load
+# the Ghost model and textures into b30a for an object that can never exist.
+NEVER_CREATED_VEHICLES = tuple(f"falling_box_{i}" for i in range(1, 8)) + tuple(f"beach_ghost_{i}" for i in range(1, 5))
 # The seat labels of the three simulated types are the a30 tags' (the same warthog, pelican and c_dropship tags): units.c matches the script's text as a lower case substring ("rider",
 # "w-driver", "gunner", "passenger", "p-riderlf"). tests/test_b30_ships.py compares them with assets_build/b30/vehicles.json.
 SEAT_LABELS = {"warthog": ("W-driver", "W-passenger", "W-gunner"),
