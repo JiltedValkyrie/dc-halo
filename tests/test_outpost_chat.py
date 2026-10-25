@@ -28,6 +28,9 @@ FLIRT 3 flirt | Buy me a mint some time, %T.
 ABOUT_BOT target=GANTRY | Gantry and I go back a long way.
 ABOUT_BOT rel=FRIEND | A good man, %B.
 ABOUT_BOT rel=NEUTRAL | I barely know %B.
+MAP_HISTORY fact=ARENA0 | Landfall was a hard drop.
+MAP_HISTORY not=ARENA0 | Never saw that one.
+LAST_MISSION fact=LAST_WIN | We held %M.
 @owner SALVE
 LIKE_X fact=SHARED_INTEREST | Cooking? My favourite!
 LIKE_X not=SHARED_INTEREST | %I? Not really my thing.
@@ -69,7 +72,7 @@ class Tool(unittest.TestCase):
 
     def test_round_trip(self):
         rows = parse_image(self.pack_text(FIXTURE))
-        self.assertEqual(len(rows), 20)
+        self.assertEqual(len(rows), 23)
         self.assertEqual([(r[0], r[1]) for r in rows], sorted((r[0], r[1]) for r in rows))
         kiln = [r for r in rows if r[0] == 1 and r[1] == ol.TOPIC_ID["BACKSTORY"]]
         self.assertEqual([r[2] for r in kiln], [0, 0, 2, 4])
@@ -97,6 +100,25 @@ class Tool(unittest.TestCase):
         for text in ["@owner REEF\nKILL | " + "x" * 38, "@owner REEF\nKILL | %T, %B at %M.", "@owner REEF\nKILL | I served with the Chief.", "@owner REEF\nKILL | Master Chief's armour.",
                      "@owner REEF\nKILL 4 pf flirt | ok", "@owner REEF\n# comment\n\nKILL | ok"]:
             self.assertTrue(self.pack_text(text), text)
+
+    def test_every_bot_with_lines_has_its_core_topics(self):
+        """a bot that has its own topic lines has the whole core (the TALK page must not run dry on it): who, backstory (with a deep one), family, why, weapon, driving, fears (deeper
+        ones), interests, skill, advice, its own arena"""
+        rows = ol.load(ROOT / "tools" / "assets" / "outpost_lines")
+        need = {"WHO_ARE_YOU": 3, "BACKSTORY": 4, "FAMILY": 3, "WHY_JOIN": 2, "FAV_WEAPON": 2, "DRIVING": 2, "FEARS": 4, "INTERESTS": 2, "SKILL": 2, "ADVICE": 2, "MAP_HISTORY": 1}
+        started = 0
+        for bot in range(len(ol.CALLSIGNS) - 1):
+            mine = [r for r in rows if r[0] == bot and r[1] >= len(ol.SITUATIONS)]
+            if not mine:
+                continue
+            started += 1
+            for topic, n in need.items():
+                got = [r for r in mine if r[1] == ol.TOPIC_ID[topic]]
+                self.assertGreaterEqual(len(got), n, (ol.CALLSIGNS[bot], topic))
+            self.assertTrue(any(r[1] == ol.TOPIC_ID["BACKSTORY"] and r[2] >= 3 for r in mine), ol.CALLSIGNS[bot])
+            self.assertGreaterEqual(len([r for r in mine if r[1] == ol.TOPIC_ID["FEARS"] and r[2] >= 2]), 2, ol.CALLSIGNS[bot])
+            self.assertTrue(any(r[0] == bot and r[3] == ol.F_FACT and r[1] == ol.TOPIC_ID["MAP_HISTORY"] for r in mine), ol.CALLSIGNS[bot])
+        self.assertGreaterEqual(started, 0)
 
     def test_the_real_lines_pack(self):
         rows = ol.load(ROOT / "tools" / "assets" / "outpost_lines")

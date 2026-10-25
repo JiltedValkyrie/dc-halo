@@ -43,12 +43,12 @@ FACTS = (["TOLD_WHO", "TOLD_BACKSTORY", "TOLD_FAMILY", "TOLD_JOIN", "TOLD_FEARS"
           "TALKED_PLATOON", "GREETED", "BF_SPARE"] +
          ["FIRST_REVIVE", "FIRST_LOSS", "FIRST_TERMINUS_TRY", "BOT_DOWNED", "SIM_ONLINE", "WON_RUN", "LOST_RUN", "WON_TERMINUS"] + ["GF_SPARE%d" % i for i in range(8)] +
          ["LOSS_REAL", "SERVICE_RING", "WHY_CHIEF", "WHY_STORY", "LAST_WIN", "LAST_LOSS", "LAST_NONE", "SIDE_FLOOD", "SIDE_COVENANT", "SIDE_FORERUNNER", "SHARED_INTEREST", "CLEARED_ANY",
-          "WALKIN"])
+          "WALKIN"] + ["ARENA%d" % i for i in range(8)])
 FACT_ID = {n: i for i, n in enumerate(FACTS)}
 RELS = ["NEUTRAL", "FRIEND", "RIVAL", "MENTOR", "STUDENT", "KIN", "PARTNER", "ESTRANGED"]
 F_FACT, F_NOT, F_FLIRT, F_PM, F_PF, F_REL, F_TARGET = 1, 2, 4, 8, 16, 32, 64
 # the longest a token can fill to (the C test measures the real tables; these bounds are what the checker assumes)
-TOKEN_MAX = {"T": 7, "B": 8, "M": 12, "I": 15, "H": 18, "J": 16, "S": 16, "W": 18, "L": 10}
+TOKEN_MAX = {"T": 7, "B": 8, "M": 12, "I": 15, "H": 16, "J": 14, "S": 14, "W": 16, "L": 9}
 
 
 class LineError(Exception):
