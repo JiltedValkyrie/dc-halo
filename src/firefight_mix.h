@@ -32,7 +32,8 @@ static inline int ffm_weapon_of(const char *variant) {
 
 /* ---- kinds (threat tiers) ---- */
 enum { FFM_K_GRUNT, FFM_K_JACKAL, FFM_K_ELITE_MINOR, FFM_K_GRUNT_HIGH, FFM_K_ELITE_HIGH, FFM_K_ELITE_STEALTH, FFM_K_HUNTER, FFM_K_COMMANDER,
-       FFM_K_INFECTION, FFM_K_FLOOD_UNARMED, FFM_K_FLOOD_HUMAN, FFM_K_CARRIER, FFM_K_FLOOD_ELITE, FFM_K_COUNT };
+       FFM_K_INFECTION, FFM_K_FLOOD_UNARMED, FFM_K_FLOOD_HUMAN, FFM_K_CARRIER, FFM_K_FLOOD_ELITE,
+       FFM_K_SENTINEL, FFM_K_SENTINEL_MAJOR, FFM_K_SENTINEL_SHIELDED, FFM_K_COUNT };
 typedef struct { const char *name; uint8_t cost, wave, cap, heavy; } ffm_kind_t;   /* cap: at most this many in one wave; heavy: never a wave's first unit */
 static const ffm_kind_t ffm_kinds[FFM_K_COUNT] = {
     { "grunt",            1, 1, 64, 0 },
@@ -48,6 +49,9 @@ static const ffm_kind_t ffm_kinds[FFM_K_COUNT] = {
     { "armed human form", 2, 3, 12, 0 },
     { "carrier",          3, 4, 4, 0 },
     { "armed elite form", 3, 5, 8, 0 },
+    { "sentinel",         2, 1, 64, 0 },   /* O10: the beam from wave 1 (it is the sentinel's only weapon), costed like a jackal */
+    { "major sentinel",   3, 4, 8, 0 },
+    { "shielded sentinel", 4, 6, 6, 0 },
 };
 /* The kind of a roster entry: the gameplay kind (firefight_waves.h FF_K_*: 2 grunt, 3 jackal, 4 elite, 5 hunter, 6 flood combat, 7 infection, 8 carrier) and the variant name. */
 static inline int ffm_kind_of(unsigned gp_kind, const char *variant) {
@@ -59,6 +63,7 @@ static inline int ffm_kind_of(unsigned gp_kind, const char *variant) {
     case 5: return FFM_K_HUNTER;
     case 7: return FFM_K_INFECTION;
     case 8: return FFM_K_CARRIER;
+    case 9: return strstr(v, "shielded") ? FFM_K_SENTINEL_SHIELDED : strstr(v, "major") ? FFM_K_SENTINEL_MAJOR : FFM_K_SENTINEL;
     default: return ffm_weapon_of(v) == FFM_W_NONE ? FFM_K_FLOOD_UNARMED : strstr(v, "elite") ? FFM_K_FLOOD_ELITE : FFM_K_FLOOD_HUMAN;
     }
 }
