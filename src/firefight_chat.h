@@ -55,6 +55,7 @@ typedef struct {
     /* the player's name in OUTPOST: the 3 character TAG (the player is not the Chief there); tag[0] == 0: FIREFIGHT, the bots say Chief and sir as written */
     char tag[4];
     uint8_t female;
+    uint8_t spartan;   /* OUTPOST FIREFIGHT with no TAG yet (no creation screen exists): the player is a Spartan-IV volunteer, not the Chief, so the bots say "Spartan" where a line says "Chief" and the log names her SPARTAN (level.c sets it at the run's start; ffc_init leaves it 0) */
 } ffc_t;
 
 /* ---- small helpers ---- */
@@ -76,7 +77,7 @@ static inline void ffc_init(ffc_t *c, uint32_t seed, unsigned bots) {
 
 /* the name and colour of a speaker: 0 the player (CHIEF; ffc_who_name_c: the TAG once ffc_set_player gave one), 1..3 the bots */
 static inline const char *ffc_who_name(int who) { return who >= 1 && who <= FFB_BOTS ? ffb_people[who - 1].name : "CHIEF"; }
-static inline const char *ffc_who_name_c(const ffc_t *c, int who) { return who == 0 && c && c->tag[0] ? c->tag : ffc_who_name(who); }
+static inline const char *ffc_who_name_c(const ffc_t *c, int who) { return who == 0 && c && c->tag[0] ? c->tag : who == 0 && c && c->spartan ? "SPARTAN" : ffc_who_name(who); }
 static inline uint32_t ffc_who_argb(int who) { return who >= 1 && who <= FFB_BOTS ? ffb_people[who - 1].argb : 0xfff8e8a0u; }
 
 /* ---- the log ---- */
@@ -107,7 +108,7 @@ static inline void ffc_set_player(ffc_t *c, const char *tag, int female) {
 static inline void ffc_subst(const ffc_t *c, const char *in, char *out, size_t cap) {
     size_t n = 0;
     if (!cap) return;
-    if (!c->tag[0] || !strcmp(in, "Quill! Chief's biggest fan.")) { snprintf(out, cap, "%s", in); return; }
+    if ((!c->tag[0] && !c->spartan) || !strcmp(in, "Quill! Chief's biggest fan.")) { snprintf(out, cap, "%s", in); return; }
     for (size_t i = 0; in[i] && n + 1 < cap; ) {
         const int letter = (in[i] >= 'a' && in[i] <= 'z') || (in[i] >= 'A' && in[i] <= 'Z');
         if (!letter) { out[n++] = in[i++]; continue; }
@@ -118,7 +119,7 @@ static inline void ffc_subst(const ffc_t *c, const char *in, char *out, size_t c
         if (wl < sizeof(word)) for (size_t k = 0; k < wl; k++) word[k] = (char)(in[i + k] >= 'A' && in[i + k] <= 'Z' ? in[i + k] + 32 : in[i + k]);
         const char *swap = NULL;
         char buf[8];
-        if (!strcmp(word, "chief")) swap = c->tag;
+        if (!strcmp(word, "chief")) swap = c->tag[0] ? c->tag : "Spartan";
         else if (c->female && !strcmp(word, "sir")) { snprintf(buf, sizeof(buf), "%s", in[i] >= 'A' && in[i] <= 'Z' ? "Ma'am" : "ma'am"); swap = buf; }
         if (swap) { for (size_t k = 0; swap[k] && n + 1 < cap; k++) out[n++] = swap[k]; }
         else for (size_t k = i; k < j && n + 1 < cap; k++) out[n++] = in[k];

@@ -480,6 +480,22 @@ int main(int argc, char **argv) {
         CHECK(!strcmp(text, "Hop in, sir!"));   /* a male player keeps sir */
         ffc_push(&o, 0, "chief sir"); ffc_log_get(&o, ffc_log_count(&o) - 1, &who, &text);
         CHECK(who == 0 && !strcmp(text, "chief sir"));   /* what the player typed is never changed */
+        {   /* OUTPOST FIREFIGHT with no TAG: she is a Spartan-IV volunteer, "Spartan" where a line says "Chief" */
+            static ffc_t sp;
+            ffc_init(&sp, 5, 3);
+            sp.spartan = 1;
+            const char *cases2[][2] = { { "Good shooting, Chief.", "Good shooting, Spartan." }, { "Chief's down! Chief's down!", "Spartan's down! Spartan's down!" }, { "Hello, boss!", "Hello, boss!" },
+                                        { "Quill! Chief's biggest fan.", "Quill! Chief's biggest fan." }, { "Hop in, sir!", "Hop in, sir!" } };
+            for (int i = 0; i < (int)(sizeof(cases2) / sizeof(cases2[0])); i++) {
+                ffc_push(&sp, 1, cases2[i][0]);
+                ffc_log_get(&sp, ffc_log_count(&sp) - 1, &who, &text);
+                if (strcmp(text, cases2[i][1])) printf("  [%s] -> [%s] want [%s]\n", cases2[i][0], text, cases2[i][1]);
+                CHECK(!strcmp(text, cases2[i][1]) && who == 1);
+            }
+            CHECK(!strcmp(name_of(&sp, 0), "SPARTAN") && !strcmp(name_of(&sp, 1), ffb_people[0].name));
+            ffc_set_player(&sp, "xyz", 0);
+            CHECK(!strcmp(name_of(&sp, 0), "XYZ"));   /* a TAG wins once she has one */
+        }
         /* every one of the bots' lines, both genders: no "chief" left but the one lore line, no "sir" left for a woman, still fits the panel with the speaker's name */
         int lore = 0, swapped = 0;
         for (int female = 0; female < 2; female++)
