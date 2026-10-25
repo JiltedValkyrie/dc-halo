@@ -52,6 +52,9 @@ typedef struct {
     uint8_t wheel_open, wheel_target;                  /* wheel_target: 0 all bots, 1..FFB_BOTS one bot */
     int8_t wheel_sel;                                  /* the wedge under the stick, -1 none */
     float wheel_x, wheel_y;                            /* the stick as last given (x right, y up), for the pointer */
+    /* the player's name in OUTPOST: the 3 character TAG (the player is not the Chief there); tag[0] == 0: FIREFIGHT, the bots say Chief and sir as written */
+    char tag[4];
+    uint8_t female;
 } ffc_t;
 
 /* ---- small helpers ---- */
@@ -71,8 +74,9 @@ static inline void ffc_init(ffc_t *c, uint32_t seed, unsigned bots) {
     c->wheel_sel = -1;
 }
 
-/* the name and colour of a speaker: 0 the player (CHIEF), 1..3 the bots */
+/* the name and colour of a speaker: 0 the player (CHIEF; ffc_who_name_c: the TAG once ffc_set_player gave one), 1..3 the bots */
 static inline const char *ffc_who_name(int who) { return who >= 1 && who <= FFB_BOTS ? ffb_people[who - 1].name : "CHIEF"; }
+static inline const char *ffc_who_name_c(const ffc_t *c, int who) { return who == 0 && c && c->tag[0] ? c->tag : ffc_who_name(who); }
 static inline uint32_t ffc_who_argb(int who) { return who >= 1 && who <= FFB_BOTS ? ffb_people[who - 1].argb : 0xfff8e8a0u; }
 
 /* ---- the log ---- */
@@ -86,8 +90,46 @@ static inline void ffc_copy_clean(char *out, size_t cap, const char *in) {
     }
     out[n] = 0;
 }
+/* OUTPOST: who the player is. tag: 3 characters A-Z / 0-9 (anything else is dropped, upper case), "" or NULL: back to FIREFIGHT (nothing is swapped). */
+static inline void ffc_set_player(ffc_t *c, const char *tag, int female) {
+    int n = 0;
+    for (; tag && *tag && n < 3; tag++) {
+        char ch = *tag;
+        if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 32);
+        if ((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')) c->tag[n++] = ch;
+    }
+    memset(c->tag + n, 0, 4u - (unsigned)n);
+    c->female = female ? 1u : 0u;
+}
+/* The bots' lines say "Chief" to the player and "sir": in OUTPOST the player is a new Spartan, so "Chief" (and "Chief's") becomes the TAG and "sir" follows the player's gender
+ * ("ma'am"), the case of the first letter kept. Whole words only. One line is about the real Chief, not the player (Quill's "Chief's biggest fan": she is a fan of the legend, which is
+ * canon-safe), and stays as written; the swap cannot tell the two uses apart, so that line is the one exception. */
+static inline void ffc_subst(const ffc_t *c, const char *in, char *out, size_t cap) {
+    size_t n = 0;
+    if (!cap) return;
+    if (!c->tag[0] || !strcmp(in, "Quill! Chief's biggest fan.")) { snprintf(out, cap, "%s", in); return; }
+    for (size_t i = 0; in[i] && n + 1 < cap; ) {
+        const int letter = (in[i] >= 'a' && in[i] <= 'z') || (in[i] >= 'A' && in[i] <= 'Z');
+        if (!letter) { out[n++] = in[i++]; continue; }
+        size_t j = i;
+        while ((in[j] >= 'a' && in[j] <= 'z') || (in[j] >= 'A' && in[j] <= 'Z')) j++;
+        char word[8] = { 0 };
+        const size_t wl = j - i;
+        if (wl < sizeof(word)) for (size_t k = 0; k < wl; k++) word[k] = (char)(in[i + k] >= 'A' && in[i + k] <= 'Z' ? in[i + k] + 32 : in[i + k]);
+        const char *swap = NULL;
+        char buf[8];
+        if (!strcmp(word, "chief")) swap = c->tag;
+        else if (c->female && !strcmp(word, "sir")) { snprintf(buf, sizeof(buf), "%s", in[i] >= 'A' && in[i] <= 'Z' ? "Ma'am" : "ma'am"); swap = buf; }
+        if (swap) { for (size_t k = 0; swap[k] && n + 1 < cap; k++) out[n++] = swap[k]; }
+        else for (size_t k = i; k < j && n + 1 < cap; k++) out[n++] = in[k];
+        i = j;
+    }
+    out[n] = 0;
+}
 static inline void ffc_push(ffc_t *c, int who, const char *text) {
     ffc_line_t *l = &c->log[c->log_head];
+    char swapped[2 * FFC_TEXT_MAX + 8];
+    if (who >= 1 && text) { ffc_subst(c, text, swapped, sizeof(swapped)); text = swapped; }
     l->who = (uint8_t)who;
     l->age = 0.0f;
     ffc_copy_clean(l->text, sizeof(l->text), text);
@@ -558,7 +600,7 @@ static inline void ffc_draw(const mw_sink_t *s, const ffc_t *c, const char *hint
         const ffc_line_t *l = &c->log[shown[k]];
         const float a = c->typing ? 1.0f : ffc_line_alpha(l->age);
         char head[16];
-        snprintf(head, sizeof(head), "%s:", ffc_who_name(l->who));
+        snprintf(head, sizeof(head), "%s:", ffc_who_name_c(c, l->who));
         const int y = top + row * FFC_PITCH, hw = s->width(s->user, MW_FONT_SMALL, head, 100);
         s->text(s->user, MW_FONT_SMALL, FFC_PANEL_X, y, head, ffc_alpha(ffc_who_argb(l->who), a), 100);
         s->text(s->user, MW_FONT_SMALL, FFC_PANEL_X + hw + 6, y, l->text, ffc_alpha(0xfff0faffu, a), 100);
