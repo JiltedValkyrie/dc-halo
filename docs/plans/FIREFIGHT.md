@@ -17,6 +17,16 @@ waves, Dummy).
   he has, as at a death); main.c compares the table before and after `level_firefight` and writes the file when it changed. Loaded at start (`menu.ff_table`).
 - **Not recorded**: names (no keyboard: the list is by rank), the seed.
 
+## TP2, third person polish (77, 2026-10-25; plan D:/tmp/patches/77_tp2_plan.md)
+
+TP2a (code): `src/firefight_tp.h` (spring, convergence, turn machine, move slot; `tests/firefight_tp_test.c`). Camera: `FF_TP_*` in one block (explore 1.6 back / 0.45 right / 0.22 up, aim 0.95 / 0.50 / 0.15 while a zoom level is on,
+0.15 s blends, 0.12 s critically damped position lag clamped to 0.6 wu, 0.06 s look-ahead, sphere 0.12 pull-in at once, auto shoulder swap when the side is blocked within half the offset; `ff_tp_swap_shoulder` for a
+future binding). Aim: `ff_tp_aim` traces the camera ray (world + `gameplay_ray_actors`) to P and fires from the eye toward it (`fftp_converge`); `aim_find_c` runs on the camera ray (the red reticle), shots, melee and the
+grenade use the converged direction; first person and the campaign keep the eye ray. Body (`firefight_player_body`, gated by `ff_tp_active`, no frame of lag): weapon class stance clips, directional moves by the stick,
+turn-left / turn-right on a standing turn faster than 1.2 rad/s (fallback the walk clip), one-shot melee (`stand <class> <label> melee`, cosmetic, OpenCE bipeds.c:4373) and throw (`stand rifle throw-grenade`); the grenade leaves at
+`FF_TP_GRENADE_KEY` 8 ticks (OpenCE units.c:10319-10324). Hands: the muzzle flash and the tracer start 0.30 below and 0.16 right of the eye. OPEN (lead): the campaign's instant throw vs OpenCE's key frame release.
+TP2b (data): the melee and turn clips in a FIREFIGHT-only pak (the lead's decision 1).
+
 ## START overlay (77, 2026-10-25; plan D:/tmp/patches/77_ff_pause_plan.md)
 
 START no longer runs `resident_pause` in FIREFIGHT: `firefight_overlay_start` toggles `ff_overlay` (`src/firefight_overlay.h`). OpenCE's solo pause stops the game (`ui_widget.c:3809-3819` game_time_set_paused + sound_pause,

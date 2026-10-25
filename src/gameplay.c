@@ -1109,6 +1109,18 @@ static volume_t body_volume(const gameplay_actor_t *a) {
     return v;
 }
 
+float gameplay_ray_actors(const gameplay_t *g, const float origin[3], const float dir[3], float limit) {
+    float nearest = limit;
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        const gameplay_actor_t *a = &g->actors[i];
+        if (!a->occupied || a->state == GP_DEAD) continue;
+        const volume_t v = body_volume(a);
+        const float d = body_hit(origin, dir, v.feet, v.height, v.radius, nearest, NULL);
+        if (d < nearest) nearest = d;
+    }
+    return nearest;
+}
+
 int gameplay_hitscan(gameplay_t *g, const float origin[3], const float direction[3],
                      float range, float damage, const gameplay_world_t *world) {
     return gameplay_hitscan_kind(g, origin, direction, range, damage, GP_HIT_BULLET, world);

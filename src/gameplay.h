@@ -578,6 +578,8 @@ float gameplay_actor_body_vitality(const gameplay_actor_t *actor);
 int gameplay_enemies_endanger_player(const gameplay_t *g);   /* an enemy aware of the player, or within 4 wu */
 int gameplay_danger_near_player(const gameplay_t *g);        /* a projectile in flight, or a unit still dying */
 int gameplay_projectiles_near_player(const gameplay_t *g);   /* a projectile in flight (game_safe_to_speak) */
+/* How far along the ray (unit dir) the nearest living actor's shot volume is (the hitscan's body test), limit when none. No side effect: FIREFIGHT's third person reticle trace (level.c ff_tp_aim). */
+float gameplay_ray_actors(const gameplay_t *g, const float origin[3], const float dir[3], float limit);
 /* Unit or non-unit dir accepted. Returns nearest actor slot, -1 for miss/wall.
  * Allies block shots; damage follows g->friendly_fire (off by default). */
 int gameplay_hitscan(gameplay_t *g, const float origin[3], const float dir[3],

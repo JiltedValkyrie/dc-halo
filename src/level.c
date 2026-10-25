@@ -14,6 +14,7 @@
 #include "menu_sink_hud.h"   /* mw_text_fit through the HUD quads (gallery_row_draw) */
 #include "firefight_report.h"   /* the CARNAGE REPORT: counters and the end of run screen */
 #include "firefight_overlay.h"  /* FIREFIGHT's pause overlay: START opens it over the running game */
+#include "firefight_tp.h"       /* FIREFIGHT's third person: the camera spring, the aim through the reticle, the legs */
 #include "firefight_chat.h"     /* ... its CHAT LOG tab (83's chat lines) */
 #include "firefight_allies.h"   /* ... its WAVE tab (the bots and their states) */
 #include "vmu_bio.h"
@@ -704,8 +705,23 @@ static int ff_fps60, ff_profile_held;
 static int ff_match_humans = 1, ff_match_bots;
 void firefight_set_match(int humans, int bots) { ff_match_humans = humans < 1 ? 1 : humans > 4 ? 4 : humans; ff_match_bots = bots < 0 ? 0 : bots > 4 ? 4 : bots; }
 #define FIREFIGHT_THIRD_PERSON 1   /* 0: the first person view of piece A and B */
-#define FF_CAM_BACK 1.5f           /* wu behind the eye ... */
-#define FF_CAM_UP 0.30f            /* ... and above it */
+/* TP2, the third person camera (Halo: DCE DEPARTURE; firefight_tp.h): over the shoulder after Mass Effect 1-3 (an explore camera and a tighter aim camera, offsets in the aim's own right / up / back
+ * frame; BioWare published no numbers, these are ours). All of its constants: */
+#define FF_TP_BACK 1.6f            /* explore: wu behind the eye ... */
+#define FF_TP_RIGHT 0.45f          /* ... beside it, over the right shoulder (the left one when that side is blocked) ... */
+#define FF_TP_UP 0.22f             /* ... and above it */
+#define FF_TP_AIM_BACK 0.95f       /* aim (a zoom level on, the ZOOM action): closer ... */
+#define FF_TP_AIM_RIGHT 0.50f
+#define FF_TP_AIM_UP 0.15f
+#define FF_TP_MODE_S 0.15f         /* seconds to blend explore <-> aim and one shoulder to the other */
+#define FF_TP_LAG 0.12f            /* the position's critically damped lag, seconds (the yaw and pitch never lag) */
+#define FF_TP_LAG_MAX 0.6f         /* wu the lag may leave it from where it wants to be */
+#define FF_TP_LOOKAHEAD 0.06f      /* seconds of the planar velocity the camera leads by */
+#define FF_TP_RADIUS 0.12f         /* the pull-in sphere (coll_trace: the arena and its props) */
+#define FF_TP_SWAP_BLOCK 0.5f      /* the shoulder swaps when its side is blocked within this share of the offset and the other side is clearer */
+#define FF_TP_MIN_AHEAD 0.6f       /* aim: a reticle point less than this ahead of the eye fires along the eye's forward */
+#define FF_TP_BEND_COS 0.906f      /* ... and the shot bends at most 25 degrees from it */
+#define FF_TP_GRENADE_KEY 8u       /* ticks from the throw to the release: the cyborg's "stand rifle throw-grenade" primary key frame (OpenCE units.c:10319-10324 releases at it) */
 static ff_world_t ff_world;
 static int ff_prop_model[FF_PROP_KINDS] = { -1, -1, -1, -1, -1 };   /* models[] index of the host's model for each prop kind, -1 the primitive (firefight_load_prop_models) */
 static int ff_floor_entry = -1;           /* the host's floor bitmap (load_assets_firefight): its bitmaps.pak entry, -1 none (the floor stays a flat colour) */
@@ -5636,6 +5652,14 @@ static int vehicle_view_position(float pos[3]) __attribute__((unused));   /* the
 static chasecam_t chase_cam;
 static int chase_view_on, chase_view_seated;
 static float chase_view_pos[3];
+/* TP2 (FIREFIGHT third person, firefight_tp.h): the camera spring, the leg turn state, the stick, the shoulder, the body's one-shot clip (melee, throw) and the pending throw. */
+static fftp_spring_t ff_tp_cam;
+static fftp_turn_t ff_tp_turn;
+static float ff_tp_aim_k, ff_tp_side = 1.0f, ff_tp_stick[2], ff_tp_prev_eye[3];
+static int ff_tp_side_manual = 1;   /* +1 right, -1 left: ff_tp_swap_shoulder (no button of its own: every pad scheme's free D-pad direction is the chat wheel's) */
+enum { FF_TP_ACT_MELEE, FF_TP_ACT_THROW };
+static int ff_tp_action_clip = -1, ff_tp_throw_pending;
+static uint32_t ff_tp_action_tick, ff_tp_throw_tick;
 static void vehicle_checkpoint_eye(float eye[3]);
 static void vehicle_checkpoint_save(void);
 static void vehicle_checkpoint_restore(void);
@@ -14381,7 +14405,13 @@ static int firefight_overlay_frame(void) {
     }
     return 0;
 }
-static void ffo_row(const mw_sink_t *s, int x, int w, int base, const char *label, const char *value) { ffrep_row(s, x, w, base, label, value, MW_WHITE); }
+/* A label on the left, its value on the right, as the report's rows (the overlay's own: the report's helpers are its internals). */
+static void ffo_row_c(const mw_sink_t *s, int x, int w, int base, const char *label, const char *value, uint32_t value_argb) {
+    const int value_w = s->width(s->user, MW_FONT_SMALL, value, 100);
+    mw_text_fit(s, MW_FONT_SMALL, x + 14, base, label, MW_ITEM, w - 28 - value_w - 10, 100, 70, 0);
+    mw_text_fit(s, MW_FONT_SMALL, x + w - 14, base, value, value_argb, w - 28 - 10, 100, 70, 1);
+}
+static void ffo_row(const mw_sink_t *s, int x, int w, int base, const char *label, const char *value) { ffo_row_c(s, x, w, base, label, value, MW_WHITE); }
 static void firefight_overlay_draw(void) {
     if (!firefight_mode || !ff_overlay.open || !hud_text_ready()) return;
     if (ff_overlay.settings) {   /* the pause menu's pages, the world running dimmed behind them */
@@ -14448,13 +14478,13 @@ static void firefight_overlay_draw(void) {
             if (st == FFA_ALIVE) snprintf(line, sizeof(line), "%d / %d", (int)a->bot[i].health, (int)a->bot[i].shield);
             else if (st == FFA_DOWNED) snprintf(line, sizeof(line), "DOWN %d s", (int)(a->bot_v[i].downed_left + 0.99f));
             else snprintf(line, sizeof(line), "DEAD");
-            ffrep_row(s, rx, w, 200 + listed * 24, ffa_name(i + 1), line, ffa_argb(i + 1));
+            ffo_row_c(s, rx, w, 200 + listed * 24, ffa_name(i + 1), line, ffa_argb(i + 1));
             listed++;
         }
         if (!listed) ffo_row(s, rx, w, 200, "ALLIES", "NONE");
     } else {   /* CARNAGE: the report of the run so far, the same layout as the end screen */
         ffrep_t r;
-        if (ff_overlay_report(&r)) ffrep_draw(s, &r, ff_arenas[ff.arena].name, ff_side_names[ff.side], 0);
+        if (ff_overlay_report(&r)) ffrep_draw_ex(s, &r, ff_arenas[ff.arena].name, ff_side_names[ff.side], 0, FFREP_NO_STRIP | FFREP_NO_SCRIM);   /* no CONTINUE strip, no scrim of its own: the overlay has both */
         else { mw_card(s, 40, 90, 560, 316); mw_text_fit(s, MW_FONT_SMALL, 54, 120, "The carnage report of this run shows here as it goes.", MW_MUTE, 530, 100, 80, 0); }
     }
     for (int r = 0; r < FFO_ROWS; r++) {   /* the buttons */
@@ -16952,6 +16982,54 @@ static void player_script_damage(uint32_t lower_bits, float upper) {
     if(amount>0.0f) gameplay_damage_player(&gameplay,amount,&combat_world);
 }
 
+/* TP2: FIREFIGHT's third person is on (the gate chase_camera_frame and the body share, so the body does not wait a frame for chase_view_on). */
+static int ff_tp_active(void) {
+    return firefight_mode && FIREFIGHT_THIRD_PERSON && campaign_mode && !cinema_mode && player_vehicle < 0 && !gameplay.player.dead && !(scam.on && scam.have) && !dead_view_on;
+}
+static void ff_tp_reset(void) {
+    memset(&ff_tp_cam, 0, sizeof(ff_tp_cam)); memset(&ff_tp_turn, 0, sizeof(ff_tp_turn));
+    ff_tp_aim_k = 0.0f; ff_tp_side = (float)ff_tp_side_manual; ff_tp_stick[0] = ff_tp_stick[1] = 0.0f;
+    ff_tp_action_clip = -1; ff_tp_throw_pending = 0;
+}
+/* The other shoulder (for a binding: 83's chat wheel holds every free D-pad direction, so none is free today). */
+void ff_tp_swap_shoulder(void) { ff_tp_side_manual = -ff_tp_side_manual; }
+/* What is under the reticle is what is hit: the camera ray (chase_view_pos along fwd_axis) is traced through the world and the actors' bodies to P (128 wu out when nothing), and the shot leaves the
+ * EYE toward P (fftp_converge: a P under FF_TP_MIN_AHEAD ahead of the eye keeps the eye's forward, the bend is at most 25 degrees). 0: first person (the eye ray, unchanged). hit: P. */
+static int ff_tp_aim(float out[3], float hit[3]) {
+    if (!ff_tp_active() || !chase_view_on) return 0;
+    const float *o = chase_view_pos;
+    const float end[3] = { o[0] + fwd_axis[0] * 128.0f, o[1] + fwd_axis[1] * 128.0f, o[2] + fwd_axis[2] * 128.0f };
+    float reach = 128.0f * world_trace(NULL, o, end, 0.0f);
+    reach = gameplay_ray_actors(&gameplay, o, fwd_axis, reach);
+    float p[3];
+    for (int k = 0; k < 3; k++) p[k] = o[k] + fwd_axis[k] * reach;
+    if (hit) memcpy(hit, p, sizeof(p));
+    fftp_converge(cam, fwd_axis, p, FF_TP_MIN_AHEAD, FF_TP_BEND_COS, out);
+    return 1;
+}
+/* The body's weapon class: the weapon kind's stance columns, [WPN_TYPES] unarmed. */
+static int ff_tp_class(void) { return campaign_armed && weapon.kind < WPN_TYPES ? (int)weapon.kind : WPN_TYPES; }
+/* The Chief's melee: weapon-type slot 8, "stand <class> <label> melee" (OpenCE bipeds.c:4373 unit_animation_start_action(_unit_animation_action_melee), units.c:3454-3465). -1 when the graph lacks it. */
+static int ff_tp_clip_melee(const model_t *m) {
+    const int k = ff_tp_class();
+    if (k >= WPN_TYPES || m->stance_idle[k] < 0) return -1;
+    const wpn_def_t *d = weapon_def((unsigned)k);
+    if (!d) return -1;
+    char act[16];
+    snprintf(act, sizeof(act), "%.4s melee", d->label);
+    return anim_find_related(&m->graph->set, m->stance_idle[k], act);
+}
+/* A one-shot on the third person body from this tick: the melee (cosmetic: the blow's timing is the first person swing's, OpenCE bipeds.c:4389-4411) or the throw (class slot 20, units.c:10594). No clip in the
+ * graph: the body keeps its pose (the lean d40 / b30 body graph has no melee; TP2b's FIREFIGHT clips bring them). */
+static void ff_tp_action_start(int action) {
+    if (!ff_tp_active() || player_body < 0 || (unsigned)player_body >= model_count || !models[player_body].graph) return;
+    const model_t *m = &models[player_body];
+    const int clip = action == FF_TP_ACT_MELEE ? ff_tp_clip_melee(m) : anim_find(&m->graph->set, "stand rifle throw-grenade");
+    if (clip < 0) return;
+    ff_tp_action_clip = clip;
+    ff_tp_action_tick = gameplay.tick;
+}
+
 /* The blow of the player's melee, on the tick the swing's key frame lands (bipeds.c:4410 -> units.c:8996 unit_cause_player_melee_damage).
  * The damage scale is units.c:9237-9257: the forward speed over the run speed, 0 to 1 (the port's player moves by its throttle, 1 is the
  * run: a Dreamcast adaptation, there is no translational velocity object), and 1.5 once airborne more than 15 ticks. A door struck
@@ -16963,7 +17041,9 @@ static void player_melee_blow(void) {
     float scale=throttle_forward*(gameplay.player.crouched ? .55f : 1.0f);
     scale=scale<0.0f ? 0.0f : scale>1.0f ? 1.0f : scale;
     if(air_time>15.0f/30.0f) scale=1.5f;
-    gameplay_melee_t r=gameplay_melee(&gameplay,cam,fwd_axis,m,scale,&combat_world);
+    float dir[3];
+    if(!ff_tp_aim(dir,NULL)) memcpy(dir,fwd_axis,sizeof(dir));   /* FIREFIGHT third person: toward what is under the reticle */
+    gameplay_melee_t r=gameplay_melee(&gameplay,cam,dir,m,scale,&combat_world);
     if(r.device>=0) devices_melee_open(&devices,(unsigned)r.device);
     if(r.hit && r.material!=0xFFFFu) {
         uint32_t surface=weapon_melee_hit_sound(r.material);
@@ -17314,15 +17394,39 @@ static void firefight_prop_models_frame(void) {
 }
 
 static void firefight_player_body(void) {
-    if (!firefight_mode || !FIREFIGHT_THIRD_PERSON || !chase_view_on || player_body < 0 || (unsigned)player_body >= model_count || gameplay.player.dead || placement_count >= placement_capacity) return;
+    if (!ff_tp_active() || player_body < 0 || (unsigned)player_body >= model_count || placement_count >= placement_capacity) return;
     const model_t *m = &models[player_body];
     if (!m->graph || !m->rig) return;
     static float last[2];
     static uint32_t last_tick;
-    const float dx = cam[0] - last[0], dy = cam[1] - last[1];
-    const int walking = gameplay.tick != last_tick && dx * dx + dy * dy > 0.0004f;
-    last[0] = cam[0]; last[1] = cam[1]; last_tick = gameplay.tick;
-    int clip = walking && m->move >= 0 ? m->move : m->idle;
+    static int walking;
+    if (gameplay.tick != last_tick) {   /* moved this tick (a frame without a tick keeps the last answer: at 60 fps every second frame has none) */
+        const float dx = cam[0] - last[0], dy = cam[1] - last[1];
+        walking = dx * dx + dy * dy > 0.0004f;
+        last[0] = cam[0]; last[1] = cam[1]; last_tick = gameplay.tick;
+    }
+    /* TP2: the weapon class's own clips (the stance columns); the stick against the body that faces the aim picks front / back / left / right (firefight_tp.h fftp_move_slot); standing and turning fast
+     * plays the class's turn-left / turn-right (OpenCE class slots 2 / 3), or, with none in the graph, the walk clip steps (the lead's fallback); a one-shot (melee, throw) replaces them all to its end. */
+    const int k = ff_tp_class();
+    const int idle = m->stance_idle[k] >= 0 ? m->stance_idle[k] : m->idle;
+    const int front = m->stance_move[k] >= 0 ? m->stance_move[k] : m->move;
+    const int slot = fftp_move_slot(ff_tp_stick[0], ff_tp_stick[1]);
+    int clip = idle, looping = 1;
+    float t_fixed = -1.0f;
+    if (walking && slot >= 0) {
+        const int c = m->stance_dir[k][slot] >= 0 ? m->stance_dir[k][slot] : m->move_dir_clip[slot];
+        clip = c >= 0 ? c : front >= 0 ? front : idle;
+    } else if (walking && front >= 0) clip = front;
+    else if (ff_tp_turn.dir) {
+        const int c = anim_find_related(&m->graph->set, idle, ff_tp_turn.dir > 0 ? "turn-left" : "turn-right");
+        clip = c >= 0 ? c : front >= 0 ? front : idle;
+    }
+    if (ff_tp_action_clip >= 0) {
+        const int frames = anim_frame_count(&m->graph->set, ff_tp_action_clip);
+        const uint32_t el = gameplay.tick - ff_tp_action_tick;
+        if (frames > 0 && el < (uint32_t)frames) { clip = ff_tp_action_clip; looping = 0; t_fixed = (float)el; }
+        else ff_tp_action_clip = -1;
+    }
     placement_t *p = &placements[placement_count++];
     memset(p, 0, sizeof(*p));
     p->model = (uint16_t)player_body; p->actor = -1; p->device = -1; p->script_name = -1; p->kind = 1; p->scale = 1.0f;
@@ -17332,8 +17436,8 @@ static void firefight_player_body(void) {
     if (clip >= 0) {
         const int frames = anim_frame_count(&m->graph->set, clip);
         p->anim.anim = (int16_t)clip;
-        p->anim.t = frames > 0 ? (float)(gameplay.tick % (uint32_t)frames) : 0.0f;
-        p->anim.looping = 1;
+        p->anim.t = t_fixed >= 0.0f ? t_fixed : frames > 0 ? (float)(gameplay.tick % (uint32_t)frames) : 0.0f;
+        p->anim.looping = (uint8_t)looping;
     }
     placement_visibility(p);
 }
@@ -17496,8 +17600,9 @@ static void fire_player_shot(const float aim[3]) {
                 float range=pd->max_range>0 ? pd->max_range : 60.0f,end[3];
                 if(shot.hit_world || shot.bodies) memcpy(end,shot.point,12);
                 else for(int k=0;k<3;k++) end[k]=cam[k]+dirs[i][k]*range;
-                float start[3]={cam[0]+fwd_axis[0]*0.5f+right_axis[0]*0.10f-up_axis[0]*0.06f,cam[1]+fwd_axis[1]*0.5f+right_axis[1]*0.10f-up_axis[1]*0.06f,
-                                cam[2]+fwd_axis[2]*0.5f+right_axis[2]*0.10f-up_axis[2]*0.06f};
+                const float m_up=ff_tp_active()?0.30f:0.06f,m_right=ff_tp_active()?0.16f:0.10f;   /* TP2: from the third person Chief's hands */
+                float start[3]={cam[0]+fwd_axis[0]*0.5f+right_axis[0]*m_right-up_axis[0]*m_up,cam[1]+fwd_axis[1]*0.5f+right_axis[1]*m_right-up_axis[1]*m_up,
+                                cam[2]+fwd_axis[2]*0.5f+right_axis[2]*m_right-up_axis[2]*m_up};
                 add_tracer(start,end,0.07f,0.012f,0xffffe0a0u);
             }
         } else {
@@ -17889,16 +17994,38 @@ static void chase_camera_frame(float dt) {
     chase_view_on = chase_view_seated = 0;
     if (!campaign_mode || cinema_mode || gameplay.player.dead || (scam.on && scam.have) || dead_view_on) {
         chasecam_reset(&chase_cam);   /* a scripted or dead camera owns the picture: the observer is cut, as OpenCE's scripted camera resets it */
+        ff_tp_cam.valid = 0;          /* FIREFIGHT's spring starts again from where it wants to be */
         return;
     }
-    if (firefight_mode && FIREFIGHT_THIRD_PERSON && player_vehicle < 0) {   /* FIREFIGHT: the camera behind and above the Chief's shoulder, pulled in by the arena (firefight.h) and whatever else coll_trace knows */
+    if (ff_tp_active()) {   /* FIREFIGHT, TP2: over the shoulder (FF_TP_* above), the position on a critically damped spring, pulled in by the arena (firefight.h) and whatever else coll_trace knows */
         const shz_sincos_t y = shz_sincosf(yaw), p = shz_sincosf(pitch);
         const float f[3] = { p.cos * y.cos, p.cos * y.sin, p.sin };
-        const float want[3] = { cam[0] - f[0] * FF_CAM_BACK, cam[1] - f[1] * FF_CAM_BACK, cam[2] - f[2] * FF_CAM_BACK + FF_CAM_UP };
+        const float r[3] = { y.sin, -y.cos, 0.0f };   /* set_camera's right_axis */
+        const float step = dt > 0.0f ? dt * shz_invf(FF_TP_MODE_S) : 0.0f;
+        ff_tp_aim_k = shz_clampf(ff_tp_aim_k + (zoom_level >= 0 ? step : -step), 0.0f, 1.0f);   /* the aim camera while a zoom level is on */
+        const float back = shz_lerpf(FF_TP_BACK, FF_TP_AIM_BACK, ff_tp_aim_k), side = shz_lerpf(FF_TP_RIGHT, FF_TP_AIM_RIGHT, ff_tp_aim_k), up = shz_lerpf(FF_TP_UP, FF_TP_AIM_UP, ff_tp_aim_k);
         coll_trace_t t;
-        float k = 1.0f;
-        if (coll_trace(cam, want, 0.12f, &t) && t.fraction < 1.0f) k = t.fraction * 0.92f;
-        for (int i = 0; i < 3; i++) chase_view_pos[i] = cam[i] + (want[i] - cam[i]) * k;
+        int want_side = ff_tp_side_manual;
+        {   /* the chosen shoulder, unless its side is blocked close and the other is clearer */
+            float a[3], b[3];
+            for (int i = 0; i < 3; i++) { a[i] = cam[i] + r[i] * (float)want_side * side; b[i] = cam[i] - r[i] * (float)want_side * side; }
+            const float fa = coll_trace(cam, a, FF_TP_RADIUS, &t) ? t.fraction : 1.0f;
+            if (fa < FF_TP_SWAP_BLOCK) { const float fb = coll_trace(cam, b, FF_TP_RADIUS, &t) ? t.fraction : 1.0f; if (fb > fa) want_side = -want_side; }
+        }
+        ff_tp_side += shz_clampf((float)want_side - ff_tp_side, -2.0f * step, 2.0f * step);
+        float vel[2] = { 0.0f, 0.0f };
+        if (ff_tp_cam.valid && dt > 0.0f) { const float inv = shz_invf(dt); vel[0] = (cam[0] - ff_tp_prev_eye[0]) * inv; vel[1] = (cam[1] - ff_tp_prev_eye[1]) * inv; }
+        memcpy(ff_tp_prev_eye, cam, sizeof(ff_tp_prev_eye));
+        float want[3];
+        for (int i = 0; i < 3; i++) want[i] = cam[i] + r[i] * ff_tp_side * side - f[i] * back + (i == 2 ? up : vel[i] * FF_TP_LOOKAHEAD);
+        fftp_spring_step(&ff_tp_cam, want, FF_TP_LAG, dt);
+        fftp_spring_clamp(&ff_tp_cam, want, FF_TP_LAG_MAX);
+        if (coll_trace(cam, ff_tp_cam.pos, FF_TP_RADIUS, &t) && t.fraction < 1.0f) {   /* in at once; out again through the spring */
+            const float k = t.fraction * 0.92f;
+            for (int i = 0; i < 3; i++) { ff_tp_cam.pos[i] = cam[i] + (ff_tp_cam.pos[i] - cam[i]) * k; ff_tp_cam.vel[i] = 0.0f; }
+        }
+        memcpy(chase_view_pos, ff_tp_cam.pos, sizeof(chase_view_pos));
+        fftp_turn_step(&ff_tp_turn, yaw, fftp_move_slot(ff_tp_stick[0], ff_tp_stick[1]) != -2, dt);   /* the legs: a fast standing turn steps (the body reads it next sync) */
         chase_view_on = 1;
         chase_view_seated = 0;
         return;
@@ -19312,8 +19439,25 @@ resident_fallback:
                  * with L for a grenade, and L alone for the OpenCE zoom control (_button_scope_zoom). */
                 /* bipeds.c:4355: the swing starts when none is under way, the weapon allows it and the unit is not zoomed; the first
                  * person weapon plays its melee animation and the blow lands at the animation's key frame (player_melee_blow) */
-                if(((co.pressed>>ACT_MELEE)&1) && weapon_melee_begin(&weapon,zoom_level>=0) && fp_ready) fp_message(&fp,FP_MSG_MELEE);
-                if((co.pressed>>ACT_GRENADE)&1) {
+                if(((co.pressed>>ACT_MELEE)&1) && weapon_melee_begin(&weapon,zoom_level>=0)) {
+                    if(fp_ready) fp_message(&fp,FP_MSG_MELEE);
+                    ff_tp_action_start(FF_TP_ACT_MELEE);   /* TP2: the third person melee clip on the same tick (cosmetic, OpenCE bipeds.c:4373) */
+                }
+                if(ff_tp_throw_pending && gameplay.tick-ff_tp_throw_tick>=FF_TP_GRENADE_KEY) {   /* TP2: the release at the throw clip's key frame (OpenCE units.c:10319-10324 unit_throw_grenade_release) */
+                    ff_tp_throw_pending=0;
+                    set_camera();
+                    float dir[3];
+                    if(!ff_tp_aim(dir,NULL)) memcpy(dir,fwd_axis,sizeof(dir));
+                    gameplay_throw_grenade(&gameplay,cam,dir);
+                }
+                if(((co.pressed>>ACT_GRENADE)&1) && ff_tp_active()) {   /* FIREFIGHT third person: the throw clip from the press, the grenade leaves at its key frame, toward the reticle */
+                    if(!ff_tp_throw_pending && gameplay.player.grenades+gameplay.player.plasma_grenades>0) {
+                        ff_tp_throw_pending=1; ff_tp_throw_tick=gameplay.tick; zoom_level=-1;
+                        ff_tp_action_start(FF_TP_ACT_THROW);
+                        const wpn_grenade_def_t *gd=weapon_grenade(gameplay.player.grenade_type&1u);
+                        if(gd && gd->throw_sound!=WPN_NONE) sfx_play(gd->throw_sound,200,128);   /* units.c:4575: the throwing effect at the start of the throw */
+                    }
+                } else if((co.pressed>>ACT_GRENADE)&1) {
                     set_camera();
                     unsigned thrown_type=gameplay.player.grenade_type&1u;
                     if(gameplay_throw_grenade(&gameplay,cam,fwd_axis)) {
@@ -19377,6 +19521,7 @@ resident_fallback:
             float speed = (walk_mode ? 1.6f : st->ltrig > 64 ? 12.0f : 3.0f) * dt;
             if(campaign_mode && gameplay.player.crouched) speed*=.55f;
             float move_f = co.value[ACT_FORWARD] - co.value[ACT_BACK], move_s = co.value[ACT_STRAFE_RIGHT] - co.value[ACT_STRAFE_LEFT];
+            ff_tp_stick[0] = move_f; ff_tp_stick[1] = move_s;   /* TP2: the legs' directional clip (firefight_player_body) */
             if (walk_mode && aim_tags_load() == 0) {
                 /* OpenCE player_control.c:1131-1361: the look input goes through the matg look function (fine near the centre, up to
                  * 120/60 degrees a second, yaw accelerating while it is pegged), is slowed by the zoom, bent by the target's
@@ -19408,7 +19553,8 @@ resident_fallback:
                 if (campaign_mode && campaign_armed && !gameplay.player.dead) {
                     aim_params_t ap;
                     set_camera();
-                    if (aw && aim_parameters(aw, zoom_level, &ap)) aim_has = aim_find_c(&gameplay, ac, &ap, cam, fwd_axis, &combat_world, &aim_cur);
+                    const float *aim_from = ff_tp_active() && chase_view_on ? chase_view_pos : cam;   /* TP2: the reticle's ray is the camera's in FIREFIGHT third person (the red reticle shows what that ray finds) */
+                    if (aw && aim_parameters(aw, zoom_level, &ap)) aim_has = aim_find_c(&gameplay, ac, &ap, aim_from, fwd_axis, &combat_world, &aim_cur);
                     float moved[2] = { look[0], look[1] };
                     aim_magnetism(ac, &aim_track, aim_has ? &aim_cur : NULL, cam, moved, dt);
                     if (aim_has && !aim_mouse_last && (yin != 0 || pin != 0 || move_f != 0 || move_s != 0)) { look[0] = moved[0]; look[1] = moved[1]; }
@@ -19529,13 +19675,17 @@ after_input:
             int fire_held = (co.held >> ACT_FIRE) & 1u;
             hud_trigger = fire_held;
             /* player_aim_projectile (aim_assist.c:542): the shot bends toward the autoaim target, within the deviation cone */
-            float fire_dir[3] = { fwd_axis[0], fwd_axis[1], fwd_axis[2] };
+            float fire_dir[3] = { fwd_axis[0], fwd_axis[1], fwd_axis[2] }, tp_hit[3];
+            const int tp_aim = ff_tp_aim(fire_dir, tp_hit);   /* TP2: from the eye toward what is under the reticle (FIREFIGHT third person); first person: the eye's forward */
             if (campaign_mode && fire_held && weapon.cooldown <= 0 && (weapon.mag > 0 || weapon_mag_capacity(&weapon) == 0) && weapon.reload_t <= 0 && aim_tags_load() == 0) {
                 const aim_weapon_t *aw = aim_tags_weapon(weapon.kind);
                 aim_params_t ap;
                 if (aw && aim_parameters(aw, zoom_level, &ap)) {
-                    aim_has = aim_find_c(&gameplay, aim_tags_control(), &ap, cam, fwd_axis, &combat_world, &aim_cur);
-                    if (aim_has) {
+                    aim_has = aim_find_c(&gameplay, aim_tags_control(), &ap, tp_aim ? chase_view_pos : cam, fwd_axis, &combat_world, &aim_cur);
+                    if (aim_has && tp_aim) {   /* TP2: the target found along the camera ray, the bend from the eye's converged direction */
+                        const float base[3] = { fire_dir[0], fire_dir[1], fire_dir[2] };
+                        aim_projectile(&ap, &aim_cur, cam, base, tp_hit, fire_dir);
+                    } else if (aim_has) {
                         float end[3] = { cam[0] + fwd_axis[0] * 128.0f, cam[1] + fwd_axis[1] * 128.0f, cam[2] + fwd_axis[2] * 128.0f };
                         float frac = world_trace(NULL, cam, end, 0.0f), hit[3];
                         for (int k = 0; k < 3; k++) hit[k] = cam[k] + (end[k] - cam[k]) * frac;
@@ -19554,9 +19704,10 @@ after_input:
             if (melee_ev & WPN_MELEE_HIT) player_melee_blow();
             if (ev & (WPN_EV_FIRE | WPN_EV_FIRE2)) {
                 if (weapon_fire_sound(&weapon)!=WPN_NONE) sfx_play(weapon_fire_sound(&weapon),220,128);
-                float muzzle[3];   /* barrel tip of the first-person gun */
+                float muzzle[3];   /* barrel tip of the first-person gun (TP2: the third person Chief's hands, ahead of the chest) */
+                const float m_up = ff_tp_active() ? 0.30f : 0.06f, m_right = ff_tp_active() ? 0.16f : 0.10f;
                 for (int k = 0; k < 3; k++)
-                    muzzle[k] = cam[k] + fwd_axis[k] * 0.5f + right_axis[k] * 0.10f - up_axis[k] * 0.06f;
+                    muzzle[k] = cam[k] + fwd_axis[k] * 0.5f + right_axis[k] * m_right - up_axis[k] * m_up;
                 fx_muzzle(&fx_pool, muzzle, !weapon_hitscan(&weapon));
                 if(campaign_mode) fire_player_shot(fire_dir);
                 else if (ev & WPN_EV_HIT) {
@@ -22949,6 +23100,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         ff_world.seed = (uint32_t)timer_ms_gettime64() * 2654435761u + 0x1f123bb5u;
         memset(&ff, 0, sizeof(ff));
         memset(&ff_overlay, 0, sizeof(ff_overlay));   /* a fresh run starts with the overlay closed */
+        ff_tp_reset();   /* ... and the third person camera, legs and pending throw from rest */
         ffrep_reset(&ff.rep);
         ff.side = side;
         ff.arena = arena;

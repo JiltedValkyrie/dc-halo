@@ -1053,7 +1053,7 @@ class ActorDeathWiring(unittest.TestCase):
 
     def test_melee_and_scripted_kills(self):
         source = level_source()
-        self.assertIn("gameplay_melee(&gameplay,cam,fwd_axis,m,scale,&combat_world)", source)   # the player's melee fan, GP_HIT_MELEE inside gameplay.c
+        self.assertIn("gameplay_melee(&gameplay,cam,dir,m,scale,&combat_world)", source)   # the player's melee fan, GP_HIT_MELEE inside gameplay.c
         self.assertIn("weapon_melee_begin(&weapon,zoom_level>=0)", source)
         events = re.search(r"^static int campaign_events\(float dt\) \{.*?^\}", source, re.M | re.S).group()
         # CAMP_KILL is a scripted kill (NULL hit context: SCRIPTED, BACK, no facing snap) through the REAL combat world, so GP_EVENT_ACTOR_DEAD
