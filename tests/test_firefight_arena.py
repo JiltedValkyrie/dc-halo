@@ -36,7 +36,7 @@ class ArenaWiring(unittest.TestCase):
         self.assertIn("ff_world.ground = bsp_arena ? firefight_bsp_ground : NULL;", level)
         self.assertIn("const int status = level_view(bsp_arena ? bsp_arena->bsp : \"ff\", controls, run_video, 1);", level)
         self.assertIn("for (unsigned i = 0; i < n; i++) firefight_bsp_spawn_spot(&orders[i], where);", level)
-        self.assertIn("if (ff_world.bsp) return -1;", level)   # no vehicle until FFVEH reads the baked spots (9c)
+        self.assertNotIn("if (ff_world.bsp) return -1;", level)   # 9c: FFVEH reads the baked vehicle spots (firefight_vehicles.h ffvh_spawn_point_bsp)
         before = level[level.index("static void firefight_bsp_arena_before_models(void) {"):]
         before = before[:before.index("\n}\n")]
         for needle in ("coll_set_analytic(0);", "firefight_vehicles_load();", "objcoll_load_features(map_file(\"campaign/objfeat.pak\"))"):

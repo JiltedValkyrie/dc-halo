@@ -60,7 +60,7 @@ class LevelGlue(unittest.TestCase):
         """53 / the coordinator: destroyed is VEH_F_DEAD (the Warthog has max body 0 and never dies by OpenCE data, so abandoned = empty and flipped / outside)."""
         tick = body(self.level, "static void firefight_vehicles_tick(unsigned events) {")
         self.assertIn("st.dead = (v->flags & VEH_F_DEAD) != 0;", tick)
-        self.assertIn("ffvh_hog_respawn(&st, ff_arena_of(&ff_world)->radius)", tick)
+        self.assertIn("ffvh_hog_respawn(&st, ff_radius(&ff_world))", tick)   # 69 ARENA: the barrier of a BSP arena too
 
     def test_arena_gravity_reaches_the_vehicles(self):
         """Item 7: TERMINUS's gravity scale (T2) is firefight_gravity, which sets the vehicles' too; every vehicle force reads VEHICLE_G."""
@@ -147,6 +147,18 @@ class LevelGlue(unittest.TestCase):
         self.assertIn("if (ff_veh.notice) ff_veh.notice_age += dt;", self.level)
         self.assertIn("ff_veh.seat_timer = 0; ff_veh.notice = 0;", self.level)   # a fresh run forgets the line
         self.assertIn('printf("FIREFIGHT vehicle: type %d at (%.1f, %.1f), slot %d\\n"', self.level)   # the serial line of a spawn stays
+
+    def test_bsp_arena_spots(self):
+        """69 ARENA: on a piece of a real level the Warthog and the Ghost spawn on the arena's baked vehicle spots, the drivers use its baked drive positions, and the
+        BREAK's barrier test is from the arena's centre (the C test runs every arena of firefight_arenas.h); A1's placeholder guard is gone."""
+        spawn = body(self.level, "static int firefight_vehicle_spawn(int type, float min_player, int nearest) {")
+        self.assertNotIn("if (ff_world.bsp) return -1;", spawn)
+        tick = body(self.level, "static void firefight_vehicles_tick(unsigned events) {")
+        self.assertIn("ff_origin_x(&ff_world), ff_origin_y(&ff_world)", tick)
+        self.assertIn("ffvh_hog_respawn(&st, ff_radius(&ff_world))", tick)
+        vh = (ROOT / "src/firefight_vehicles.h").read_text(encoding="utf-8")
+        self.assertIn("if (w->bsp) return ffvh_spawn_point_bsp(", vh)
+        self.assertIn("for (unsigned i = 0; i < w->bsp->drive_count && i < FFVH_POSITIONS && n < max; i++) {", vh)
 
 
 if __name__ == "__main__":
