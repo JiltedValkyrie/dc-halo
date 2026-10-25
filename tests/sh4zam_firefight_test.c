@@ -38,7 +38,7 @@ static inline int ff_trace_ref(const ff_world_t *w, const float a[3], const floa
         if (qa > 1e-12f && b[0] * b[0] + b[1] * b[1] > lim2) {
             const float qb = 2.0f * (a[0] * dx + a[1] * dy), disc = qb * qb - 4.0f * qa * c;
             float t = 0.0f;
-            if (c >= 0.0f) t = 0.0f;                       /* already outside: stop, the slide pushes along the wall */
+            if (c >= 0.0f) t = qb > 0.0f ? 0.0f : 2.0f;   /* already outside: stop going further out, back in is free (69, addendum 3 G: 2 = no hit) */
             else if (disc > 0.0f) t = (-qb + sqrtf(disc)) / (2.0f * qa);
             if (t < hit->fraction && t >= 0.0f && t < 1.0f) {
                 const float px = a[0] + dx * t, py = a[1] + dy * t, len = sqrtf(px * px + py * py);
