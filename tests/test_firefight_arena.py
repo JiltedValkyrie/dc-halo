@@ -120,7 +120,7 @@ class ArenaDisc(unittest.TestCase):
             folder, n = build_map.stage_firefight_disc1(disc, src)
             self.assertEqual(folder, build_map.FIREFIGHT_FLOOD_FOLDER)
             got = sorted(p.relative_to(disc / folder).as_posix() for p in (disc / folder).rglob("*") if p.is_file())
-            self.assertEqual(got, ["bsp/c40_a.dcb", "bsp/c40_a.dcc", "bsp/c40_a.dcm", "bsp/c40_a.pl", "campaign/objcoll.pak", "map.bin", "models.pak", "weapons.bin"])   # one BSP, no json, no campaign package
+            self.assertEqual(got, ["bsp/c40_a.dcb", "bsp/c40_a.dcc", "bsp/c40_a.dcm", "bsp/c40_a.pl", "campaign/objcoll.pak", "map.bin", "models.pak", "outpost_roster.bin", "weapons.bin"])   # one BSP, no json, no campaign package; OUTPOST's roster is repo data the staging always writes
             self.assertFalse((disc / build_map.FIREFIGHT_HOST_FOLDER).exists())
             (src / "c40/models.pak").unlink()   # no c40: the Maw's copy, as before
             disc2 = Path(tmp) / "disc1b"
