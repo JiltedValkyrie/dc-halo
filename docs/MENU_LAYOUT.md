@@ -136,6 +136,10 @@ Not a menu page: drawn by level.c `firefight_overlay_draw` after `firefight_hud`
 buttons at baseline 440 (RESUME, SETTINGS, QUIT RUN, 190 px apart, `mw_selected_bar` on the chosen one) and the hint line at 468. SETTINGS hands the pad to the pause menu's PAGE_MAIN (drawn by `pause_draw` over the dimmed
 world); B back to PAGE_PAUSE returns to the overlay. A Halo: DCE DEPARTURE, not OpenCE (docs/CONTROLS.md FIREFIGHT controls).
 
+## FIREFIGHT ALLY CHAT (2026-10-25)
+
+Not a menu page: `ffc_draw` (src/firefight_chat.h) in level.c `firefight_hud` through the HUD widget sink. 640 x 480: the panel at x 24, 340 wide, the last line's baseline at 372, 16 px apart, 5 lines newest at the bottom, `NAME:` in the speaker's armour colour (REEF 0xff4f8cff, KILN 0xffe05050, QUILL 0xfff0f0f0, the player light yellow) then the text on a faint plate; a line shows 8 s and fades over 1.5 s. The typing box sits under the panel (`> text_`, 40 characters at most). The order wheel is drawn alone (the panel is hidden while it is open): the pointer, 8 wedges, a `TO: ALL / REEF / KILN / QUILL` box and a footer with the input's words. Every canned line fits the panel (widest 287 of 328 px; `tests/firefight_chat_test.c` measures all 1002). The pause menu's CHAT LOG tab lists the last 24 lines; the CARNAGE REPORT's box the last 12 (`ffrep_draw_full`). The hooks are pinned by `tests/test_firefight_chat_hooks.py`.
+
 ## FIREFIGHT CARNAGE REPORT (2026-10-24)
 
 The end-of-run screen of FIREFIGHT (`src/firefight_report.h ffrep_draw`, host tested by `tests/firefight_report_test.c` with the real fonts; hooks in `level.c firefight_hud` and `firefight_tick`). Not a menu page: it
