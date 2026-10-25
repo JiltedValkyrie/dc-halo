@@ -940,6 +940,31 @@ Dreamcast adaptations and remaining differences:
 5. A rider's own projectiles start at the hand: whether they can hit their own vehicle's hull is the existing projectile rule, not checked against OpenCE here.
 Boot checks (a30): marines in the hog's passenger seat shoot at covenant with their rifles, the driver and gunner seats hold the weapon away; the Pelican riders fire on the way; marines climb in and out with the seat clips instead of popping.
 
+## The player's weapon in a seat (9c_hog_passenger_fire, 2026-10-25, coded, host tested, SH4 compiled, not booted; the lead rebuilds the paks)
+
+Her playtest 2, item 5: "only passenger [shoots] (unlimited ammo when passenger)". Before this the seated player had no weapon in any seat.
+
+OpenCE trace (the AI riders' rules above, now for the player):
+* `units.c:2390 unit_can_use_weapon` -> `:8151 unit_set_or_test_seat_and_weapon_label`: a weapon whose label one of the seat's weapon classes lists is usable in the seat. The cyborg's `W-passenger` lists 11 labels (`ar sg sr pr f`, `hp pp ne b`, `rl`, `ft`), `W-driver` and `W-gunner` none.
+* `units.c:3105-3127 unit_enter_seat` -> `:7829 unit_weapon_next_index(current, 0)`: the weapon in hand when the seat can use it, else the other carried one, else it is put away; the next-weapon control walks the same usable list.
+* `units.c:10051 / :11539`: the class' aiming screen and its bounds; `:7543 unit_clip_to_aiming_bounds` clips the aiming vector in the seat (the attached unit's) frame. `units.c:4974 unit_adjust_projectile_ray` gives the shot the (clipped) aiming vector.
+* `items/weapons.c:2425-2445`: the gunner fires the vehicle weapon (`gunner_object_index`), not his own; the shot leaves the weapon's marker.
+* `game/players.c:4858-4866`: the action press reloads only a unit on foot (`parent_object_index == NONE`); seated it is the exit. The magazine still reloads itself when empty (`weapons.c:3152-3156`).
+* Ammo: `weapons.c:1546` (a reload spends `rounds_total` unless `cheat.infinite_ammo`), `:2636` (a shot spends `rounds_loaded` unless `cheat.bottomless_clip`), `:2793` (a player's weapon ages per round unless `cheat.infinite_ammo`).
+
+Port:
+* `src/seat_fire.h` (host tested, `tests/test_seat_fire.py`): the rule (`seat_fire_allowed`: seated, not the driver, not the gunner, the seat row lists the kind), the readying (`seat_fire_ready`), the switch (`seat_fire_switch_ok`), the clip of the look direction (`seat_fire_clip_dir` over `gameplay_seat_clip_aim`) and FIREFIGHT's ammo keep.
+* `level.c`: `vehicle_rider_rows_setup` now reads the Chief's graph too (its rows were skipped before: the 64 row table gains the cyborg's seats of the loaded vehicle types, at most 8 on a30); `player_seat_fire_update` once a frame before the input; the weapon block after the input runs for a seat that can fire: the aim is the look direction clipped to the seat's screen, then the autoaim bends it as on foot; `weapon_update` and `fire_player_shot` take the seat pose's hand as the muzzle (`seat_fire_frame`, shared with `vg_passenger`); no first person weapon. The HUD shows the weapon and its reticle while the seat allows fire. FIREFIGHT third person: the seated Chief holds the weapon (`capture_player_seat_held`, its sprite) in the seat's armed idle.
+* Bake fix (`convert_anims.py seat_weapons`): a row keeps the FIRST armed class with an idle clip (it kept the last; the cyborg's last class, the flamethrower's, has no clips and blanked the idle, aiming clip and bounds). The marine rows are unchanged; the paks must be rebuilt for the cyborg row to carry its screen (an old pak: the player fires unclipped from the seat).
+* Cost: per seated frame two row scans (<= 64) and one aim search (as on foot); no RAM beyond 52 B of statics.
+
+Departures and remaining differences:
+1. Halo: DCE DEPARTURE (FIREFIGHT only, her request): a player passenger's magazine, reserve and battery are not spent (`seat_fire_keep_ammo`, as OpenCE's infinite_ammo + bottomless_clip would); the heat still builds. The campaign spends ammo as OpenCE; AI riders are unchanged.
+2. One weapon class per seat row (the 72 B DCVS extension, P2): every usable weapon takes the first armed class' idle and aiming screen (the cyborg's rifle class: yaw +-90, pitch -22 .. +30); OpenCE picks the class of the weapon's label (the pistol and missile classes have their own clips).
+3. The muzzle is the seat idle's hand, as P2's (no weapon marker); the campaign's seated Chief shows no weapon in his hand and keeps the seat idle (chase camera, HUD and reticle only); FIREFIGHT draws the held sprite.
+4. No zoom, grenade or melee from a seat in the port (the passenger's zoom is not wired); the readying has no last-used-time tie break (the port keeps none).
+Boot checks: a30 and OUTPOST FIREFIGHT: take the hog's passenger seat with the rifle: the reticle shows, fire hits what it shows within the seat's screen and stops turning past 90 degrees; FIREFIGHT: the ammo count never drops; campaign: it drops and the magazine reloads itself; the driver and gunner seats: no own weapon, the gun still fires from the gunner seat.
+
 ## Un-flip and run-over (CE fidelity G / V2, first slices, 2026-10-21, coded, host tested, SH4 compiled, not booted)
 
 Caveman: tipped hog, press action, it rolls back. Fast hog hits marine or Covenant, they fly and die (1000 damage, OpenCE number).

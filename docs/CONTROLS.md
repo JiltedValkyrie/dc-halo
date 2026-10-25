@@ -90,6 +90,8 @@ press takes the seat (the reload button is OpenCE's action button; X on Classic 
 
 The view is the third-person chase camera while seated; START pauses as always.
 
+In the Warthog's **passenger** seat the Chief keeps his own weapon when the seat can use it (OpenCE `units.c` `unit_set_or_test_seat_and_weapon_label`; the cyborg's W-passenger takes every hand weapon of a30): fire shoots it from his hand, aimed along the look direction held to the seat's screen (90 degrees left and right, 22 down, 30 up for the rifle class), the weapon HUD and reticle show, the magazine reloads itself when empty (the reload button is the exit), and swap weapon picks the other weapon only when the seat can use it too. Grenades, melee and zoom do nothing there. The driver's and gunner's seats keep the weapon away; the gunner fires the vehicle's gun. In FIREFIGHT the passenger's ammo does not run out (a Halo: DCE departure she asked for); in the campaign it is spent as on foot.
+
 Pistol: 12-round magazine. Rifle: 60-round magazine. Ammo, health and grenades
 collect nearby. Shield recharges after four seconds without damage. Death uses
 checkpoint retry. Session checkpoints survive pause and BSP loading; the last one is saved to the VMU on quit and win, and the CAMPAIGN page's

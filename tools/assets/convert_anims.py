@@ -791,11 +791,15 @@ def seat_weapons(seat, index):
             if t not in out["types"]:
                 out["types"].append(t)
         slots = [x["animation"] for x in cls["animations"]]
-        out["armed_idle"] = pick(slots[SEAT_CLASS_IDLE] if len(slots) > SEAT_CLASS_IDLE else -1)
-        out["aim"] = pick(slots[SEAT_CLASS_AIMING_STILL] if len(slots) > SEAT_CLASS_AIMING_STILL else -1)
+        armed_idle = pick(slots[SEAT_CLASS_IDLE] if len(slots) > SEAT_CLASS_IDLE else -1)
+        # 9c_hog_passenger_fire: one class's clips and screen per row; the FIRST armed class with an idle clip gives them (the cyborg's W-passenger has rifle, pistol,
+        # missile and an empty flamethrower class: a later class without clips no longer blanks the row)
+        if not out["armed"] or (out["armed_idle"] < 0 and armed_idle >= 0):
+            out["armed_idle"] = armed_idle
+            out["aim"] = pick(slots[SEAT_CLASS_AIMING_STILL] if len(slots) > SEAT_CLASS_AIMING_STILL else -1)
+            out["bounds"] = (-float(cls["right frame count"]) * float(cls["right yaw per frame"]), float(cls["left frame count"]) * float(cls["left yaw per frame"]),
+                             -float(cls["down pitch frame count"]) * float(cls["down pitch per frame"]), float(cls["up pitch frame count"]) * float(cls["up pitch per frame"]))
         out["armed"] = 1
-        out["bounds"] = (-float(cls["right frame count"]) * float(cls["right yaw per frame"]), float(cls["left frame count"]) * float(cls["left yaw per frame"]),
-                         -float(cls["down pitch frame count"]) * float(cls["down pitch per frame"]), float(cls["up pitch frame count"]) * float(cls["up pitch per frame"]))
     if len(out["types"]) > RIDER_TYPES_MAX:
         raise ValueError(f"seat {seat['label']!r} has {len(out['types'])} weapon types, the row holds {RIDER_TYPES_MAX}")
     return out
