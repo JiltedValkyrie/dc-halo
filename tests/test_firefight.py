@@ -121,6 +121,13 @@ class FirefightPins(unittest.TestCase):
         self.assertNotIn("settings_save(", read("src/firefight_vmu.c"))
         self.assertIn("**best ten runs**", read("README.md"))
 
+    def test_third_person_wiring(self):
+        level = read("src/level.c")
+        for needle in ("#define FIREFIGHT_THIRD_PERSON 1", "static void firefight_player_body(void)", "firefight_player_body();   /* FIREFIGHT's third person Chief */",
+                       "if (firefight_mode && FIREFIGHT_THIRD_PERSON && player_vehicle < 0) {", "|| (firefight_mode && chase_view_on))"):
+            self.assertIn(needle, level, needle)
+        self.assertIn("**Third person**", read("README.md"))
+
     def test_record_host(self):
         self.assertIn("firefight_record_test: ok", FirefightHost.run_c(self, ["tests/firefight_record_test.c"]))
 

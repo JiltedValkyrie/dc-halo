@@ -294,8 +294,9 @@ progress the row says "Quit the campaign first." This build has the arena, the w
   pistol, plasma rifle, needler, rocket launcher (the Silent Cartographer's data has no shotgun and no sniper rifle). A weapon
   appears only when the host map's data holds both its model and its first person model.
 - **Music**: the host map's own looping music (the Maw's on disc 2), through the campaign's sound, at the MUSIC setting.
-- The view is first person for now; the third person camera is next. Pause (START) works as in the campaign; QUIT leaves to
-  the main menu.
+- **Third person**: the camera sits 1.5 wu behind and 0.3 wu above your eye, pulled in by the arena and its props, looking the way you aim (the crosshair is
+  where your shots go); you see the Chief, not his hands. On most maps the Chief's data has no walking animation yet, so he moves in his standing pose (the zoom view
+  of the sniper and the scope overlays are off in this view). Pause (START) works as in the campaign; QUIT leaves to the main menu.
 
 Controls: [CONTROLS.md](docs/CONTROLS.md#firefight-controls).
 

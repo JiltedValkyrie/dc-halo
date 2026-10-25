@@ -17,6 +17,16 @@ waves, Dummy).
   he has, as at a death); main.c compares the table before and after `level_firefight` and writes the file when it changed. Loaded at start (`menu.ff_table`).
 - **Not recorded**: names (no keyboard: the list is by rank), the seed.
 
+## Third person (`FIREFIGHT_THIRD_PERSON`, level.c)
+
+`chase_camera_frame`: in FIREFIGHT on foot the view is `FF_CAM_BACK` 1.5 wu behind the eye and `FF_CAM_UP` 0.3 wu above it along the aim, `coll_trace` (radius 0.12, the arena's hook and
+props) pulls it in (fraction x 0.92); `render` already swaps `chase_view_pos` in for the frame, so aiming and shots stay on the eye (the crosshair is where they go, parallel to the view).
+`firefight_player_body` (end of `sync_actor_models`): a placement of `player_body` (the cyborg, loaded with the campaign) at the feet facing the aim, `m->move` while he moved this tick,
+`m->idle` otherwise. The first person hands are not drawn in this view. ASSET FINDING: the player body graph is baked lean on every map but a10 (`convert_anims.py body_keep`, `locomotion` off):
+it keeps the stance idles, seat, damage and cryo clips and NOT the move clips, so `m->move` is -1 and the Chief slides in his idle pose. Walking needs the host's anims.pak baked with
+`--body-trim-safe` (locomotion on) or `--no-body-trim`; that also feeds the campaign on that map (its RAM floor: the lean graph is 349 KB on d40, the whole one about 778 KB), so the choice is
+the lead's. The code takes the move clip the moment the graph has it. The sniper's zoom overlay is off in third person (`chase_view_on` disables it). Boot pending.
+
 ## Piece B: the waves (`src/firefight_waves.h`, host tested by `tests/firefight_waves_test.c`)
 
 - **Director**: a pure state machine (`ff_dir_step`): told the frame's seconds, how many enemies live and where the player stands, it answers with spawn orders (roster entry,
@@ -91,7 +101,7 @@ player starts with, here replaced: the pistol and two frag grenades, a FIREFIGHT
 
 ## Not done in A (open, said plainly)
 
-Third person camera and the Chief's body on foot (the `chase_cam` path exists for the vehicle seat; the on-foot body needs a walking pose); the shield flash on touching the barrier
+Third person (written, boot pending; see below); the shield flash on touching the barrier
 (only the glow today); the score record (C); the viewer's own Maw song `gallery_long.dcm` (it is the title music stream, which cannot run beside the campaign's sound;
 the host map's own looping music plays instead); `ai.bin` (no encounter AI: the units do what `gameplay.c` does). Ramps (non-flat analytic ground) are not in A.
 **Boot pending: the whole hosted path is compiled and host tested only.**
