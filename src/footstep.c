@@ -25,7 +25,8 @@
 typedef struct {
     uint8_t *buf;
     unsigned foot_count, bipd_count, snd_count;
-    int player_foot;
+    int player_foot, vehicle_foot;   /* vehicle_foot: -1 none */
+    int vehicle_ready;               /* the "vehfoot" block is resident (footstep_preload) */
     float landing[5];             /* minimum soft / hard / maximum hard landing velocity (wu/s), soft / hard landing time (s) */
     uint8_t clips[16][4];         /* frames, loop frame, left foot, right foot */
     const uint8_t *feet, *bipds, *snds;
@@ -40,6 +41,9 @@ static float ms_fraction;
 typedef struct { uint32_t tag; int chan; uint32_t start, end; } live_t;
 static live_t live[FOOT_MAX_LIVE];
 static unsigned live_count;
+
+static live_t vlive[FOOT_VEHICLE_MAX_LIVE];   /* the vehicle foot's clips, separate from the biped ring so the two caps never fight */
+static unsigned vlive_count;
 
 typedef struct { uint32_t id; uint32_t last_tick; uint8_t moving; } actor_t;
 static actor_t actors[FOOT_ACTOR_SLOTS];
@@ -60,10 +64,13 @@ void footstep_free(void) {
     free(T.buf);
     memset(&T, 0, sizeof(T));
     T.player_foot = -1;
+    T.vehicle_foot = -1;
     live_count = 0;
+    vlive_count = 0;
 }
 
 int footstep_loaded(void) { return T.buf != NULL; }
+int footstep_vehicle_ready(void) { return T.buf != NULL && T.vehicle_foot >= 0 && T.vehicle_ready; }
 
 static uint16_t foot_snd(unsigned foot, unsigned event, unsigned material) {
     uint16_t v;
@@ -88,6 +95,7 @@ int footstep_load(const char *path) {
     T.buf = buf;
     T.foot_count = feet; T.bipd_count = bipds; T.snd_count = snds;
     T.player_foot = buf[12] == NO_FOOT ? -1 : buf[12];
+    T.vehicle_foot = buf[13] == NO_FOOT ? -1 : buf[13];   /* byte 13 was padding: an older file reads as no vehicle foot */
     memcpy(T.landing, buf + 16, sizeof(T.landing));
     memcpy(T.clips, buf + 36, sizeof(T.clips));
     T.feet = buf + HEADER_BYTES;
@@ -101,15 +109,22 @@ int footstep_load(const char *path) {
             }
     for (unsigned i = 0; i < bipds; i++)
         if (T.bipds[i * BIPD_BYTES + 4] >= feet) { footstep_free(); return -1; }
+    if (T.vehicle_foot >= feet) { footstep_free(); return -1; }
     return 0;
 }
 
 int footstep_preload(void) {
     if (!T.buf) return 0;
+    T.vehicle_ready = 0;
     sfx_block_t b;
+    int result = 0;
     int index = sfx_block_find(FOOT_BLOCK, &b);
-    if (index < 0 || !sfx_block_in_area((uint32_t)index)) return 0;
-    return sfx_preload_block(b.first, b.count);
+    if (index >= 0 && sfx_block_in_area((uint32_t)index)) result = sfx_preload_block(b.first, b.count);
+    /* the vehicle foot's sounds: its own block, only in the BSPs whose floors use its materials. A block that does not fit leaves the
+     * vehicle sounds off and never costs the footsteps their sound (the caller's -1 is about the biped block). */
+    index = sfx_block_find(FOOT_VEHICLE_BLOCK, &b);
+    if (T.vehicle_foot >= 0 && index >= 0 && sfx_block_in_area((uint32_t)index)) T.vehicle_ready = sfx_preload_block(b.first, b.count) > 0;
+    return result;
 }
 
 int footstep_foot_for_model(uint32_t model_tag) {
@@ -127,6 +142,7 @@ void footstep_reset(void) {
     memset(actors, 0, sizeof(actors));
     memset(&player, 0, sizeof(player));
     player.clip = -1;
+    vlive_count = 0;
     now_ms = 0;
     ms_fraction = 0;
 }
@@ -213,6 +229,55 @@ static void emit(int foot, int event, const float pos[3], int player) {
 static void emit_both(int foot, int event, const float pos[3]) {   /* the player's feet */
     emit(foot, event, pos, 1);   /* contact point 0 and 1: jump, land and shuffle sound on both feet */
     emit(foot, event, pos, 1);
+}
+
+/* ---- the vehicle foot ---- */
+
+static void vlive_expire(void) {
+    for (unsigned i = 0; i < vlive_count;)
+        if ((int32_t)(vlive[i].end - now_ms) <= 0) vlive[i] = vlive[--vlive_count]; else i++;
+}
+
+/* sound_classes[15] slow_particle_impacts, as the Dreamcast keeps it: FOOT_VEHICLE_MAX_LIVE clips; a new one replaces the oldest only when that one
+ * started FOOT_VEHICLE_PREEMPT_MS ago (sound_find_like_channel), else it is dropped. */
+static void vehicle_start_clip(uint32_t tag, int volume, int pan) {
+    vlive_expire();
+    if (vlive_count >= FOOT_VEHICLE_MAX_LIVE) {
+        unsigned oldest = 0;
+        for (unsigned i = 1; i < vlive_count; i++)
+            if ((int32_t)(vlive[i].start - vlive[oldest].start) < 0) oldest = i;
+        if (now_ms - vlive[oldest].start < FOOT_VEHICLE_PREEMPT_MS) { stats.vehicle_dropped++; return; }
+        sfx_stop(vlive[oldest].chan);
+        vlive[oldest] = vlive[--vlive_count];
+        stats.preempted++;
+    }
+    int chan = sfx_play(tag, volume, pan);
+    if (chan < 0) { stats.vehicle_dropped++; return; }
+    uint32_t ms = sfx_duration_ms(tag);
+    vlive[vlive_count++] = (live_t){ tag, chan, now_ms, now_ms + (ms ? ms : DEFAULT_CLIP_MS) };
+    stats.vehicle_played++;
+}
+
+void footstep_vehicle(int event, unsigned material, float scale, const float pos[3]) {
+    if (!footstep_vehicle_ready()) return;
+    stats.vehicle_events++;
+    int row = event - FOOT_VEHICLE_FIRST_EVENT;
+    if (row < 0 || row > 1 || material >= FOOT_MATERIALS) { stats.vehicle_silent++; return; }
+    uint16_t snd = foot_snd((unsigned)T.vehicle_foot, (unsigned)row, material);
+    if (snd == FOOT_NO_SND) { stats.vehicle_silent++; return; }
+    const uint8_t *r = T.snds + snd * SND_BYTES;
+    uint32_t tag;
+    memcpy(&tag, r, 4);
+    const float near = (float)r[5] * 0.1f, far = (float)r[6] * 0.5f;   /* the snd! tag's minimum / maximum distance */
+    if (distance_sqr_to_eye(pos) >= far * far) { stats.vehicle_culled++; return; }
+    const float k = shz_clampf(scale, 0.0f, 1.0f);
+    const float gain = ((float)r[4] + ((float)r[7] - (float)r[4]) * k) * (1.0f / 255.0f);   /* sound_scale_value: zero modifier to one modifier by the scale */
+    float fade;
+    int pan;
+    spatial_gains(eye, forward_axis, right_axis, pos, near > 0.0f ? near : FOOT_MIN_DISTANCE, &fade, &pan);
+    int volume = (int)(255.0f * gain * fade + 0.5f);
+    if (volume <= 0) { stats.vehicle_silent++; return; }
+    vehicle_start_clip(tag, volume > 255 ? 255 : volume, pan);
 }
 
 /* ---- the player ---- */
