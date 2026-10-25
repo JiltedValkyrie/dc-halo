@@ -263,8 +263,26 @@ Controls: [CONTROLS.md](docs/CONTROLS.md#dreamcast-magic-controls).
 
 MAIN MENU > FIREFIGHT is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE, which has no
 Firefight). It is its own mode: no campaign map, no save is read or written, no setting changes. While a campaign is in
-progress the row says "Quit the campaign first." This build has the arena only (piece A: no enemies, no score yet; the
-waves, the score and the HIGH SCORE screen come in the next pieces).
+progress the row says "Quit the campaign first." This build has the arena and the waves (pieces A and B); the high score
+table and its screen come next.
+
+- **FIGHT / START**: the row opens a page. FIGHT (LEFT / RIGHT) picks what the waves are made of: **FLOOD** (disc 2 only) or
+  **COVENANT**; a side the inserted disc cannot host says NOT ON THIS DISC. START begins.
+- **Waves**: **30 seconds** after the start wave 1 comes (the clock is on the screen), then 10 waves. Wave *w* makes **6 + 3w**
+  enemies (9 in wave 1, 36 in wave 10), one every **2.75 s** at first and one every **0.8 s** from wave 9 (two at a time from
+  wave 6), never more than **12 alive at once**. The next wave comes when this one has made all its enemies and **3 or fewer**
+  live, or **40 seconds** after it began, whichever is first (so a slow player is overrun); 4 seconds of quiet follow a wave
+  with nobody left. The enemies are the campaign's own units: later waves draw from stronger ones, and what they carry drops
+  for you (at most **8** drops lie on the ground; the oldest goes). Flood: infection forms, combat forms with the guns the
+  campaign gives them (pistol, plasma pistol, assault rifle, needler, plasma rifle, shotgun, rocket launcher), carriers.
+  Covenant: grunts, jackals, elites, hunters (two at a time at most). The ring of pickups is full again at the start of every wave.
+- **Score**: each wave scores **wave x kills in the wave + health at its end (0 to 100) x style points x 0.14**, and the run is
+  the sum. Style: headshot 3, melee 2, grenade kill 2, airborne 2 (you or the enemy off the ground), a weapon taken from an
+  enemy +1, a multikill (a kill within 3 s of the last) +1 each kill after the first, a wave with no damage taken +10 (the
+  roadkill, 4, needs a vehicle and does not score here). The callouts (HEADSHOT +3, MULTIKILL +1, ...) show on the screen.
+  Example: wave 3, 14 kills, 80 health, 12 style = 3 x 14 + 80 x 12 x 0.14 = 176.
+- **End**: clearing wave 10 is **VICTORY**: A goes on (ENDLESS: wave 11 and up, the same rules), B finishes. Dying shows GAME
+  OVER with the wave and the score, then a fresh run starts.
 
 - **PURGATORY**: an arena with no end inside its barrier. The barrier is a circle of **18 wu** (about 55 m, ten seconds of
   running): a blue wall that only shows within 3 wu of it and glows brighter the closer you are; you cannot pass it. The
@@ -274,12 +292,12 @@ waves, the score and the HIGH SCORE screen come in the next pieces).
   stand within 3 wu of the start. They are flat grey boxes: no texture memory.
 - **Weapons**: a ring of pickups lies 5 wu from the start: the weapons the host map really has, 2 grenade kinds and 2 health
   packs. You start with the pistol and 2 frag grenades. Disc 2 (host d40): pistol, assault rifle, plasma pistol, plasma rifle,
-  needler, shotgun, rocket launcher (no sniper rifle yet). Disc 1 (host b30): pistol, assault rifle, plasma pistol, plasma
-  rifle, needler, rocket launcher (no shotgun, no sniper rifle yet). A weapon appears only when the host map's data holds both
-  its model and its first person model.
+  needler, shotgun, rocket launcher (the Maw's data has no sniper rifle). Disc 1 (host b30): pistol, assault rifle, plasma
+  pistol, plasma rifle, needler, rocket launcher (the Silent Cartographer's data has no shotgun and no sniper rifle). A weapon
+  appears only when the host map's data holds both its model and its first person model.
 - **Music**: the host map's own looping music (the Maw's on disc 2), through the campaign's sound, at the MUSIC setting.
-- The view is first person for now; the third person camera and the waves are next. Pause (START) works as in the campaign;
-  QUIT leaves to the main menu, and dying starts a fresh run.
+- The view is first person for now; the third person camera is next. Pause (START) works as in the campaign; QUIT leaves to
+  the main menu. Nothing of a run is saved yet.
 
 Controls: [CONTROLS.md](docs/CONTROLS.md#firefight-controls).
 

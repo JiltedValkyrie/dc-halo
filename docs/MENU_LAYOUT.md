@@ -105,6 +105,9 @@ matrix math) were added.
 The seventh row of the MAIN MENU, after DREAMCAST MAGIC (`menu.h` FIREFIGHT_MODE, `MAIN_ROWS`; `menu.c` launch 9; `menu_draw.c page_main`): label FIREFIGHT, card note
 "Halo: DCE extra, not in the original game: survive waves in PURGATORY, an endless arena." Over a campaign in progress A does nothing and the card says "Quit the
 campaign first." (the same rule as DREAMCAST MAGIC: both drop the map in memory). A Halo: DCE DEPARTURE, not OpenCE; docs/plans/FIREFIGHT.md.
+A opens the FIREFIGHT page (`PAGE_FIREFIGHT`, `menu_draw.c page_firefight`, `menu.c`): two list rows, FIGHT (`< FLOOD >` / `< COVENANT >`, or NOT ON THIS DISC; the card carries a note per side
+and the options) and START (note: "Halo: DCE extra, not in the original game. Wave 1 comes 30 seconds in; 10 waves, then endless."); START asks main.c for launch 9 with `menu_t.ff_side`; the
+sides on offer are `menu_t.ff_sides`, set by main.c from `level_firefight_sides` at start and after every level. The page is in `tests/menu_draw_test.c` (every row, both sides, every disc).
 
 ## Validation
 

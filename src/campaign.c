@@ -653,8 +653,8 @@ int campaign_synth(campaign_t *c, const campaign_point_t *start, uint32_t spawns
     c->tracks = (campaign_track_t *)cursor; c->track_count = 1; cursor += sizeof(campaign_track_t);
     c->instructions = (campaign_instruction_t *)cursor; c->instruction_count = 1; cursor += sizeof(campaign_instruction_t);
     c->predicates = NULL; c->predicate_count = 0;
-    c->initial_globals = (float *)cursor; c->global_count = CAMPAIGN_MAX_GLOBALS;
-    c->groups = NULL; c->group_count = 0;
+    c->initial_globals = (float *)cursor; c->global_count = CAMPAIGN_MAX_GLOBALS; cursor += CAMPAIGN_MAX_GLOBALS * sizeof(float);
+    c->groups = (campaign_group_t *)cursor; c->group_count = 0;   /* zero rows, at the end of the storage: campaign_dynamic_enable finds the package's end by it */
     c->waypoints = NULL; c->waypoint_point_count = 0;
     c->points[0] = *start;
     snprintf(c->points[0].name, sizeof(c->points[0].name), "__start_0");   /* campaign_start_point(c, 0) finds the start by this name */
@@ -665,6 +665,26 @@ int campaign_synth(campaign_t *c, const campaign_point_t *start, uint32_t spawns
     for (uint32_t i = 0; i < spawns; i++) c->spawns[i].id = i;
     campaign_start(c, 1);
     return 0;
+}
+
+/* FIREFIGHT: row `id` of a synthetic package becomes the unit (model tag, variant tag, kind, faction) at pos facing yaw. place 0 only writes the row (the load
+ * reads the rows to make every roster model resident); place 1 also puts the unit in the world, as a CAMP_SPAWN does (campaign_ack): a fresh body vitality, no old
+ * object flags, the start position, one more generation, alive. The encounter, squad and platoon are 0 for every row. */
+void campaign_synth_unit(campaign_t *c, uint32_t id, uint32_t model_tag, uint32_t variant_tag, uint32_t kind, uint32_t faction, const float pos[3], float yaw, int place) {
+    if (!c->storage || id >= c->spawn_count) return;
+    campaign_spawn_t *s = c->spawns + id;
+    s->id = id; s->encounter = s->squad = s->platoon = 0; s->bsp = 0;
+    s->model_tag = model_tag; s->variant_tag = variant_tag; s->kind = kind; s->faction = faction;
+    s->flags = 0; s->waypoint_first = s->waypoint_count = 0;
+    if (pos) { s->pos[0] = pos[0]; s->pos[1] = pos[1]; s->pos[2] = pos[2]; }
+    s->yaw = yaw;
+    if (!place) return;
+    c->state.spawn_body_vitality[id] = 1.0f;
+    c->state.spawn_flags[id] = 0;
+    if (id < CAMPAIGN_MAX_SPAWNS) c->landing[id] = 0;
+    if (c->state.spawn_original_count[id] < UINT16_MAX) ++c->state.spawn_original_count[id];
+    bit_set(c->state.spawn_dead, id, 0);
+    bit_set(c->state.spawn_active, id, 1);
 }
 
 int campaign_hud_timer_ticks(const campaign_t *c) {   /* hud_messaging.c:808 */

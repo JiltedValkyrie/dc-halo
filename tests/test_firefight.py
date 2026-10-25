@@ -84,7 +84,32 @@ class FirefightPins(unittest.TestCase):
     def test_ring_only_what_the_host_has(self):
         level = read("src/level.c")
         self.assertIn("!ff_pak_has(table, mcount, d->model_tag) || !ff_pak_has(table, mcount, d->fp_model)", level)
-        self.assertIn('prefer[] = { "d40", "b30" }', level)
+        self.assertIn('firefight_map_index("d40", disc)', level)
+        self.assertIn('firefight_map_index("b30", disc)', level)
+
+    def test_waves_wiring(self):
+        level = read("src/level.c")
+        for needle in ("PROFILE_JOB(FP_SCRIPT, firefight_tick(dt,ff_accept,ff_back));", "if(firefight_mode) firefight_kill(id);", "firefight_hud();",
+                       "if(firefight_mode && weapon.kind<WPN_TYPES) ff.shots[weapon.kind]++;", "campaign_synth_unit(&campaign, row,", "campaign_dynamic_enable(&campaign);",
+                       "named_tag(\"edom\", list[i].model)", "named_tag(\"vtca\", list[i].variant)", "loading_bsp = 0;", "ff_dir_init(&ff.dir,",
+                       "if(ff.leave) { paused=6;break; }", "firefight_drops_trim();", "firefight_rearm_ring();"):
+            self.assertIn(needle, level, needle)
+        self.assertIn("_Static_assert(MENU_FF_SIDES == FF_SIDES", level)
+        self.assertIn("unsigned level_firefight_sides(void)", level)
+        self.assertIn("menu.ff_sides = level_firefight_sides();", read("src/main.c"))
+        self.assertIn("case PAGE_FIREFIGHT: page_firefight(&p, m); return 1;", read("src/menu_draw.c"))
+
+    def test_waves_docs_agree_with_the_numbers(self):
+        waves = read("src/firefight_waves.h")
+        for needle in ("#define FF_PRE_WAVE_S 30.0f", "#define FF_LIVE_CAP 12", "#define FF_WAVE_MAX_S 40.0f", "#define FF_CLEAR_LIVE 3", "#define FF_BREAK_S 4.0f", "6u + 3u *",
+                       "#define FF_STYLE_HEADSHOT 3u", "#define FF_STYLE_NO_DAMAGE 10u", "0.14f"):
+            self.assertIn(needle, waves, needle)
+        readme = read("README.md")
+        for needle in ("**30 seconds**", "**6 + 3w**", "**12 alive at once**", "**40 seconds**", "**3 or fewer**", "x 0.14", "= 176"):
+            self.assertIn(needle, readme, needle)
+
+    def test_waves_host(self):
+        self.assertIn("firefight_waves_test: ok", FirefightHost.run_c(self, ["tests/firefight_waves_test.c"]))
 
 
 if __name__ == "__main__":
