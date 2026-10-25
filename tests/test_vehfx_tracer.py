@@ -28,7 +28,7 @@ class Source(unittest.TestCase):
     def test_level_draws_it(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf8")
         self.assertIn("} else if (d->render_class == WPN_RENDER_TRACER) {", level)
-        self.assertIn("if (d->contrail_tag != WPN_NONE) draw_streak(FX_SHEET_FLASH, 1, head, tail, 0.07f, 0xffffe8b0u);", level)
+        self.assertIn("if (d->contrail_tag != WPN_NONE) draw_proj_streak(FX_SHEET_FLASH, 1, head, tail, 0.07f, 0xffffe8b0u);", level)
         self.assertIn("pd->render_class==WPN_RENDER_TRACER && pd->contrail_tag==WPN_NONE", level)   # the mortar's smoke trail, not the shell's
 
     def test_a_bullet_is_still_invisible(self):

@@ -190,6 +190,8 @@ typedef struct { uint32_t tag; uint32_t size; uint8_t data_index; } pak_texture;
 typedef struct { void *mem; int tried; uint32_t fail_free; } gpu_texture;
 static pak_texture entries[8]; static gpu_texture textures[8]; static uint32_t entry_count; static int cinema_mode;
 static size_t avail; static int uploads;
+#define OB_RECRUIT_ROW0 30u   /* outpost_bodies.h: the recruits' copy rows; cc_copies_decide counts them only when a FIREFIGHT match's bots wear them */
+static int firefight_mode; static uint64_t ff_cc_rows;
 static size_t pvr_mem_available(void) { return avail; }
 static size_t vram_free_now(void) { return avail; }
 static int find_entry(uint32_t tag, int di) { for (uint32_t i = 0; i < entry_count; i++) if (entries[i].tag == tag && entries[i].data_index == di) return (int)i; return -1; }

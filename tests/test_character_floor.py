@@ -48,7 +48,7 @@ class Rule(unittest.TestCase):
         self.assertIn("if (floor_far_state && !translucent) *floor_far_state = (uint8_t)lod_far;", draw)   # only the opaque pass moves the state
         self.assertIn("placement_floor_far = calloc(placement_capacity, 1);", LEVEL)
         self.assertEqual(LEVEL.count("free(placement_floor_far);"), 3)
-        self.assertIn("const int floor_near = char_floor && !lod_far;", draw)
+        self.assertIn("const int floor_near = (char_floor && !lod_far) || near_guard;", draw)   # near_guard: her rule 2026-10-25, no far model up close for an enemy or bot without a floor of its own
         self.assertIn("const int halo_lod_far = lod_far && !char_floor;", draw)   # the Chief and the vehicles keep the forced far mesh
         self.assertIn(".floor_near = floor_near,", draw)
         self.assertIn("mode = lod_far ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NEAR;", draw)

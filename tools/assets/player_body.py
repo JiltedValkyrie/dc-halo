@@ -56,6 +56,7 @@ DAMAGE_TABLE = 176
 S_KILL_FRONT_GUT = (2 * 4 + 0) * 11 + 0   # OpenCE models/model_animations.c: ((type * 4) + direction) * 11 + part
 # The body is ~0.83 MB today (graph 760 KB + mesh 55 KB + rows 9 KB).  1 MiB is the ceiling in the sense of fp_rigs.FP_LIMIT: above
 # it the build fails and the integrator takes the camera-only dead camera (module docstring).
+CC_COPY_DATA_INDEX = 0xC0   # convert_bitmaps.py CC_COPY_DATA_INDEX: data indices 0xC0..0xEF are the armour copies of the change colours (CC_COPY_ROWS 0x30)
 HERO512_DATA_INDEX = 0xB0   # convert_bitmaps.py: the cutscene-only 512 px VQ second entry of the Chief's and Cortana's base maps (tests/test_chief_body.py pins the value)
 PLAYER_BODY_LIMIT = 1048576
 
@@ -233,6 +234,8 @@ def report(name, assets=None):
             tag, _, size = struct.unpack_from("<III", bdata, 8 + 32 * i)
             if bdata[8 + 32 * i + 21] == HERO512_DATA_INDEX:   # the second pak entry of the hero base map (454c026): cutscene only, not the body's resident texture
                 hero512[tag] = hero512.get(tag, 0) + size
+                continue
+            if CC_COPY_DATA_INDEX <= bdata[8 + 32 * i + 21] < CC_COPY_DATA_INDEX + 0x30:   # a change colour copy row of the base map (src/level.c, convert_bitmaps.py CC_COPY_ROWS): uploaded lazily per bot / recruit colour, not the body's resident texture
                 continue
             sizes[tag] = sizes.get(tag, 0) + size
         for t in bitmap_tags:

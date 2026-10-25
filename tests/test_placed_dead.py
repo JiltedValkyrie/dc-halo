@@ -315,7 +315,7 @@ class PlacedBodiesHarness(unittest.TestCase):
             "graph_typedef": graph.group(),
             "corpse_state": blend + "static uint32_t corpse_frame;",
             "placed_state": sliced(source, "/* Scenario bipeds placed dead (OpenCE units.c:4731 unit_place", "static unsigned placed_resident_count;") + "static unsigned placed_resident_count;",
-            "placed_block": sliced(source, "static void placed_bodies_free(void)", "static void apply_scripted_objects(void) {"),
+            "placed_block": sliced(source, "static void placed_bodies_free(void)", "/* ---- STUCK hunt (VERBOSE / DEBUG INFO 2+ only;")   # the debug hunt (her a10 report 2026-10-25) sits between the bodies and apply_scripted_objects and is not part of the placed bodies,
         }
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / "placed_dead.c"

@@ -260,7 +260,7 @@ static int dir_circle(shz_vec2_t p, shz_vec2_t F, shz_vec2_t P, float R, int sid
     const shz_vec2_t L = shz_vec2_init(-F.y, F.x);
     const shz_vec2_t C = shz_vec2_add(p, shz_vec2_scale(L, R * (float)side));
     const shz_vec2_t rel = shz_vec2_sub(P, C), from = shz_vec2_sub(p, C);
-    const float d = shz_vec2_magnitude(rel), phi0 = shz_vec2_angle(from), dist_goal = shz_vec2_magnitude(shz_vec2_sub(P, p));
+    const float d = shz_sqrtf(shz_vec2_magnitude_sqr(rel)), phi0 = shz_vec2_angle(from), dist_goal = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_sub(P, p)));   /* shz_sqrtf, not shz_vec2_magnitude: that one is NaN at 0 (fsrra(0) * 0) */
     const int base = side > 0 ? 0 : 4;
     int n = 0;
     if (d < R) {                                         /* inside the inner turning radius (HYPOTHESIS: H2 +0x24 = R): the quarter turns, score 1 */
@@ -322,7 +322,7 @@ void vehicle_ai_move_directional(const vehicle_ai_tag_t *tag, float max_rev, con
         return;
     }
     const shz_vec2_t P = shz_vec2_init(in->destination[0], in->destination[1]), G = shz_vec2_sub(P, p);
-    const float d = shz_vec2_magnitude(G);
+    const float d = shz_sqrtf(shz_vec2_magnitude_sqr(G));
     const float tolerance = tag->destination_radius > 0.2f ? tag->destination_radius : 0.2f;
     if (d < tolerance) {                                 /* 0x001F9760: the last point reached, the path is done */
         out->complete = 1;
@@ -407,7 +407,7 @@ void vehicle_ai_move_directional(const vehicle_ai_tag_t *tag, float max_rev, con
     else {
         const float facing = VAI_DIR_FACING_MIN + (1.0f - VAI_DIR_FACING_MIN) * (shz_cosf(steer) > 0.0f ? shz_cosf(steer) : 0.0f);
         shz_vec2_t vel = shz_vec2_init(in->velocity[0], in->velocity[1]);
-        const float vm = shz_vec2_magnitude(vel);
+        const float vm = shz_sqrtf(shz_vec2_magnitude_sqr(vel));
         const float vel_scale = vm > 0.001f ? (shz_vec2_dot(F, shz_vec2_scale(vel, 1.0f / vm)) + 2.0f) / 3.0f : 1.0f;
         float approach = 1.0f;
         const float D = tag->accel > 0.0f ? tag->max_fwd * tag->max_fwd / (2.0f * tag->accel) : 0.0f;   /* the deceleration distance: P4's stopping rule */
@@ -425,7 +425,7 @@ void vehicle_ai_move_directional(const vehicle_ai_tag_t *tag, float max_rev, con
 
 int vehicle_ai_dir_engage_goal(const float com[3], const float forward[3], const float target[3], int riders, float goal[3], int *keep_moving) {
     shz_vec2_t rel = shz_vec2_init(com[0] - target[0], com[1] - target[1]);
-    float r = shz_vec2_magnitude(rel);
+    float r = shz_sqrtf(shz_vec2_magnitude_sqr(rel));
     const shz_vec2_t F = shz_vec2_init(forward[0], forward[1]);
     if (r < 0.001f) { rel = shz_vec2_scale(F, -1.0f); r = 1.0f; }
     const shz_vec2_t dir = shz_vec2_scale(rel, 1.0f / r);

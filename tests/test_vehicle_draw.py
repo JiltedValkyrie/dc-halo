@@ -98,6 +98,8 @@ int coll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t
 static vehicle_defs_t vehicle_defs;
 static int vehicle_ready = 1, vehicle_preview, vehicle_preview_placed, vehicle_bsp;
 static int firefight_mode;   /* level.c: FIREFIGHT (FFVEH: vehicles_reconcile leaves a FIREFIGHT run's vehicles alone); 0 here, the campaign */
+enum { OV_VEHICLE = 0 };   /* outpost_voice.h: the player's "getting in" line; vehicle_player_action says it only in FIREFIGHT */
+static void ff_say(unsigned who, unsigned what) { (void)who; (void)what; }
 static unsigned char actor_vehicle[32];   /* level.c: the vehicle each seated AI rider is in (OBJECT DISTANCE); vehicles_frame clears it */
 static vehicles_t vehicles;
 static float vehicle_accum;

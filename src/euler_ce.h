@@ -19,9 +19,9 @@
 static inline void euler_ce_rotation(float yaw, float pitch, float roll, float world_yaw, float *r) {
     shz_mat3x3_t m;
     shz_xmtrx_init_rotation_z(world_yaw);
-    shz_xmtrx_apply_rotation_x(roll);
-    shz_xmtrx_apply_rotation_y(-pitch);
-    shz_xmtrx_apply_rotation_z(yaw);   /* Rz(world_yaw) * Rx(roll) * Ry(-pitch) * Rz(yaw) */
+    shz_xmtrx_rotate_x(roll);
+    shz_xmtrx_rotate_y(-pitch);
+    shz_xmtrx_rotate_z(yaw);   /* Rz(world_yaw) * Rx(roll) * Ry(-pitch) * Rz(yaw) */
     shz_xmtrx_store_3x3(&m);
     for (int row = 0; row < 3; row++)
         for (int column = 0; column < 3; column++) r[3 * row + column] = m.elem2D[column][row];

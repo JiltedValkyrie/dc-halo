@@ -255,6 +255,7 @@ static int cinema_mode,loading_bsp;
 static model_t models[1];
 static uint32_t model_count=1,counts[7],entry_count=7;
 static pak_texture *entries;
+static const pak_texture *ff_bodies_owner;   /* level.c FIREFIGHT bot bodies: unload_assets clears the owner (nothing prepared here) */
 static gpu_texture *textures;
 static FILE *pak;
 static void *bsp,*xf,*xf_out,*xf_argb,*xf_scr,*chunk_order,*pvs,*chunk_owner,*portal_adj_items,*chunk_cone,*chunk_group_first,*group_box;
@@ -405,6 +406,8 @@ typedef struct { pvr_ptr_t mem; pvr_poly_hdr_t tr, add_full; } gpu_texture;
 static model_t *models; static uint32_t model_count, placement_count, card_vram, motion_card_ram;
 static placement_t *placements;
 static int cinema_mode; static unsigned stats_scene;
+static int firefight_mode;   /* FIREFIGHT: its held weapons are sprites (level.c ff_held_weapon_model); the campaign cards here are not */
+static int ff_held_weapon_model(uint32_t i) { (void)i; return 0; }
 static const char *path_static, *path_scripted;
 static FILE *fake_fopen(const char *path, const char *mode) {
     const char *real = strstr(path, "scripted_impostors") ? path_scripted : path_static;

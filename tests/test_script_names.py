@@ -161,6 +161,7 @@ static uint8_t created[65536];
 static int hidden_calls;
 static int campaign_object_alive(const campaign_t *c, uint32_t name, int initially) { (void)c; return created[name & 0xffff] ? 1 : initially; }
 static void placed_bodies_sync(void) {}
+static void stuck_watch_placements(void) {}   /* level.c: the VERBOSE x10 dressing log of her a10 stuck hunt; not under test */
 static void objcoll_set_hidden_by_placement(int placement, int hidden) { (void)placement; (void)hidden; hidden_calls++; }
 static void devices_set_absent(int *d, unsigned device, int absent) { (void)d; (void)device; (void)absent; }
 @FUNCS@
