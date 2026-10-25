@@ -548,8 +548,13 @@ static int validate(campaign_t *c) {
                     if (((in->c>>8)>=CAMPAIGN_MAX_OBJECTS && !((op==CAMP_VEH_EXIT || op==CAMP_VEH_AI_EXIT) && (in->c>>8)==CAMP_VEH_ANY)) || !(in->value>=0.0f) || in->value>=16777216.0f) return 0;
                     if (op!=CAMP_VEH_TELEPORT && op!=CAMP_VEH_ENTER && op!=CAMP_VEH_EXIT && op!=CAMP_VEH_ENTERABLE && op!=CAMP_VEH_FREE_RIDERS &&
                         op!=CAMP_VEH_LOAD_MAGIC && op!=CAMP_VEH_HOVER && op!=CAMP_VEH_RECORDING && op!=CAMP_VEH_CARGO && op!=CAMP_VEH_LOAD_SQUAD && op!=CAMP_VEH_UNLOAD && op!=CAMP_VEH_CAMERA &&
-                        op!=CAMP_VEH_GO_TO && op!=CAMP_VEH_DOOR && op!=CAMP_VEH_COLLIDEABLE && op!=CAMP_VEH_FIRST_PERSON && op!=CAMP_VEH_AIM && op!=CAMP_VEH_AI_EXIT) return 0;
-                    if (op==CAMP_VEH_AI_EXIT && ((in->c>>8)!=CAMP_VEH_ANY || in->value!=0.0f)) return 0;   /* 9c P1 ai_exit_vehicle (ai_script.c:3840): an ai reference, names no vehicle (CAMP_VEH_ANY) */
+                        op!=CAMP_VEH_GO_TO && op!=CAMP_VEH_DOOR && op!=CAMP_VEH_COLLIDEABLE && op!=CAMP_VEH_FIRST_PERSON && op!=CAMP_VEH_AIM &&
+                        op!=CAMP_VEH_AI_EXIT && (op<CAMP_VEH_AI_ENCOUNTER || op>CAMP_VEH_ENTERABLE_DISABLE)) return 0;
+                    if (op==CAMP_VEH_AI_EXIT && ((in->c>>8)!=CAMP_VEH_ANY || in->value!=0.0f)) return 0;   /* 9c P1 ai_exit_vehicle: names no vehicle (CAMP_VEH_ANY); 9c P3 found it was refused here */
+                    if ((op==CAMP_VEH_AI_ENCOUNTER || op==CAMP_VEH_ENTERABLE_ACTORS) && (in->value!=0.0f || (in->b!=CAMPAIGN_NONE && (in->b>>30)>2))) return 0;   /* 9c P3: an encounter / platoon / squad reference (NONE: none) */
+                    if ((op==CAMP_VEH_ENTERABLE_TEAM || op==CAMP_VEH_ENTERABLE_TYPE) && ((in->b>=16u && in->b!=255u) || in->value!=0.0f)) return 0;   /* a port faction / kind, 255 none */
+                    if ((op==CAMP_VEH_ENTERABLE_DISTANCE || op==CAMP_VEH_ENTERABLE_DISABLE) && in->b!=0) return 0;   /* DISTANCE: the radius is the value */
+                    if (op==CAMP_VEH_ENTERABLE_DISABLE && in->value!=0.0f) return 0;
                     if (op==CAMP_VEH_FIRST_PERSON && (in->b>=16u || in->value!=0.0f)) return 0;   /* A2: a seat index of the vehicle type */
                     if (op==CAMP_VEH_AIM && (in->b>=1024u || in->value!=0.0f)) return 0;           /* A2: a recording index of the scenario */
                     if ((op==CAMP_VEH_DOOR || op==CAMP_VEH_COLLIDEABLE) && (in->b>1 || in->value!=0.0f)) return 0;   /* work item F: arg 0 / 1 */

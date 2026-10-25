@@ -109,8 +109,11 @@ class CompilerTests(unittest.TestCase):
             self.assertIn(f"CAMP_VEH_{name} = {value}" if name != "FREE_RIDERS" else f"CAMP_VEH_{name} = {value}", header)
         self.assertEqual(cc.VEH_OPS, {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 10, "load_magic": 7, "hover": 8, "recording": 9, "cargo": 11,
                                       "load_squad": 12, "unload": 13, "camera": 14, "go_to": 15, "door": 16, "collideable": 17,
-                                      "first_person": 18, "aim": 19, "ai_exit": 20})   # P-C2 added the first four of the second row, P-C3 the squads, P-C5 the relative camera, work item E go_to, work item F door and collideable, CE fidelity A2 the Chief's first person camera and aim, 9c P1 ai_exit_vehicle
+                                      "first_person": 18, "aim": 19, "ai_exit": 20, "ai_encounter": 21, "enterable_distance": 22,
+                                      "enterable_team": 23, "enterable_type": 24, "enterable_actors": 25, "enterable_disable": 26})   # P-C2 added the first four of the second row, P-C3 the squads, P-C5 the relative camera, work item E go_to, work item F door and collideable, CE fidelity A2 the Chief's first person camera and aim, 9c P1 ai_exit_vehicle, 9c P3 the AI's own vehicle ops
         self.assertIn("CAMP_VEH_AI_EXIT = 20", header)
+        for name, value in (("AI_ENCOUNTER", 21), ("ENTERABLE_DISTANCE", 22), ("ENTERABLE_TEAM", 23), ("ENTERABLE_TYPE", 24), ("ENTERABLE_ACTORS", 25), ("ENTERABLE_DISABLE", 26)):
+            self.assertIn(f"CAMP_VEH_{name} = {value}", header)   # 9c P3
         self.assertEqual(pnames.index("CAMP_P_VEH_GOING"), cc.PRED["veh_going"])
         self.assertIn("CAMP_VEH_GO_TO = 15", header)
         self.assertIn("CAMP_VQ_GOING", header)
@@ -365,8 +368,10 @@ PREFIX += "static void script_camera_set_first_person(uint32_t name, uint32_t se
 PREFIX += "static void script_camera_aim_recording(uint32_t name, uint32_t recording) { (void)name; (void)recording; }\n"
 
 SCRIPT_FUNCTIONS = ("vehicle_slot_of_name", "vehicle_campaign_query", "vehicle_moving_near_player", "vehicle_script_actor", "vehicle_seat_exit_spot",
-                    "vehicle_actor_place_at_seat", "vehicle_actor_leave", "vehicle_actor_try_exit", "vehicle_riders_tick", "vehicle_player_rule", "vehicle_ride_slot", "vehicle_pilot_die", "vehicle_lost_riders", "vehicle_riders_frame", "vehicle_script_event",
-                    "board_actor", "board_floor", "board_done", "level_board_dest", "vehicle_help_player_tick", "vehicle_boarding_tick")   # work item E: the boarding glue is level.c copied, too
+                    "vehicle_actor_place_at_seat", "vehicle_actor_leave", "vehicle_actor_try_exit", "vehicle_riders_tick", "vehicle_player_rule", "vehicle_ride_slot", "vehicle_pilot_die", "vehicle_lost_riders", "vehicle_riders_frame",
+                    "vehicle_seat_spawn", "vehicle_ai_script", "vehicle_script_event",
+                    "board_actor", "board_floor", "board_done", "level_board_dest", "vehicle_help_player_tick", "vehicle_rider_encounters", "vehicle_impromptu_tick",
+                    "vehicle_boarding_tick")   # work item E: the boarding glue is level.c copied, too; 9c P3: the AI's own vehicle glue
 
 HARNESS = PREFIX.replace("static void vehicle_riders_frame(void) {}   /* P-B5: tests/test_vehicle_scripts.py runs the real one against real actors */\n"
                          "static void vehicle_lost_riders(void) {}    /* work item E: the units of a deleted vehicle (vehicles_reconcile ends with it); tests/test_vehicle_scripts.py runs the real one */\n",
@@ -387,6 +392,11 @@ HARNESS = PREFIX.replace("static void vehicle_riders_frame(void) {}   /* P-B5: t
     + "__attribute__((weak)) void gameplay_forget_actor(gameplay_t *g, uint32_t id) { (void)g; if (forgotten_count < 16) forgotten[forgotten_count++] = id; }   /* gameplay.c is not linked */\n" \
     + "__attribute__((weak)) int ai_member(const ai_state_t *s, uint32_t index, uint32_t ref) { (void)s; return index < campaign.spawn_count && campaign_spawn_matches(&campaign.spawns[index], ref); }   /* ai.c is not linked: the plain squad match */\n" \
     + "__attribute__((weak)) void ai_set_boarding(ai_state_t *s, uint32_t spawn, int on) { if (on) s->unit[spawn].flags |= AI_U_BOARD; else s->unit[spawn].flags &= (uint8_t)~AI_U_BOARD; }\n" \
+    + "__attribute__((weak)) int ai_unit_held(const ai_state_t *s, uint32_t spawn) { (void)s; (void)spawn; return 0; }   /* 9c P3: ai.c is not linked; tests/ai_test.c covers the real ones */\n" \
+    + "__attribute__((weak)) int ai_vehicle_target(const ai_data_t *d, uint32_t ref, int *e, int *q) { (void)d; *e = *q = -1; if (ref == CAMPAIGN_NONE || ref >> 30 > 2) return 0; *e = (int)(ref & 0xffffu); *q = ref >> 30 == 2 ? (int)(ref >> 16 & 255u) : 0; return 1; }\n" \
+    + "__attribute__((weak)) int ai_unit_group(const ai_state_t *s, uint32_t spawn, unsigned *e, unsigned *q, unsigned *p) { if (spawn >= s->rows) return 0; if (e) *e = s->unit[spawn].encounter; if (q) *q = s->unit[spawn].squad; if (p) *p = s->unit[spawn].platoon; return 1; }\n" \
+    + "__attribute__((weak)) int ai_vehicle_should_migrate(const ai_state_t *s, const ai_data_t *d, uint32_t spawn, unsigned e, unsigned q) { (void)d; return s->unit[spawn].encounter != e || s->unit[spawn].squad != q; }\n" \
+    + "__attribute__((weak)) void ai_change_encounter(ai_state_t *s, const ai_data_t *d, gameplay_t *g, uint32_t spawn, unsigned e, unsigned q) { (void)d; (void)g; s->unit[spawn].encounter = (uint16_t)e; s->unit[spawn].squad = (uint8_t)q; }\n" \
     + "__attribute__((weak)) int gameplay_factions_hostile(const gameplay_t *g, unsigned a, unsigned b) { (void)g; return a != b; }   /* gameplay.c is not linked: the default allegiance */\n" \
     + "static const gameplay_world_t combat_world = { 0 };   /* P-C4: vehicle_pilot_die kills through it; no test in this harness has a pilot flight end */\n" \
     + "__attribute__((weak)) void gameplay_damage_actor(gameplay_t *g, int a, float d, const gameplay_world_t *w) { (void)g; (void)a; (void)d; (void)w; }   /* the Pelican harness does not link gameplay.c */\n" \
@@ -855,6 +865,57 @@ int main(int argc, char **argv) {
     vehicle_op(CAMP_VEH_AI_EXIT, CAMP_VEH_ANY, 1u, 0);
     assert(hv->rider[0] == 0 && hv->rider[2] == 0 && hv->driver == -1 && hv->gunner == -1 && !vehicle_ignored(&vehicles, 0, slot));
     assert(!(gameplay.actors[10].ai_flags & GP_AI_SEATED) && !(gameplay.actors[11].ai_flags & GP_AI_SEATED));
+
+    /* 9c P3: ai_vehicle_enterable_distance gives the jeep a slot; a marine in certain combat for 60 ticks boards it on its own (actions.c :3875-3975) at its slot's 46 tick check */
+    create_object(12, 1);
+    vehicles_reconcile();
+    slot = vehicle_find_placement(&vehicles, jeep);
+    assert(slot >= 0);
+    memset(vehicles.v[slot].vel, 0, 12);
+    vehicle_op(CAMP_VEH_ENTERABLE_DISTANCE, 13, 0, 8.0f);                              /* no such vehicle: swallowed (hs NONE) */
+    assert(vehicles.ai.enterable_count == 0);
+    vehicle_op(CAMP_VEH_ENTERABLE_DISTANCE, 12, 0, 8.0f);
+    assert(vehicles.ai.enterable_count == 1 && vehicle_enterable_find(&vehicles, jeep) && vehicle_enterable_find(&vehicles, jeep)->radius == 8.0f);
+    for (unsigned s = 0; s < vehicle_defs.types[0].seat_count; s++) ((dcvh_seat_t *)&vehicle_defs.seats[vehicle_defs.types[0].first_seat + s])->ai_kinds = 1u << GP_MARINE;
+    {
+        gameplay_actor_t *a = &gameplay.actors[10];
+        memset(a, 0, sizeof(*a));
+        a->occupied = 1; a->id = 0; a->state = GP_IDLE; a->kind = GP_MARINE; a->faction = GP_HUMAN;
+        a->pos[0] = vehicles.v[slot].com[0] + 3.0f; a->pos[1] = vehicles.v[slot].com[1]; a->pos[2] = vehicles.v[slot].com[2];
+        ai_state.unit[0].encounter = 1; ai_state.unit[0].squad = 0; ai_state.unit[0].flags = 0;
+        for (int t = 0; t < 120; t++) { ai_state.tick++; vehicle_boarding_tick(); }
+        assert(vehicle_board_find(&vehicles, 0) < 0);                                  /* not in combat: no entry */
+        a->target = -1; a->last_seen = 2.0f;                                           /* it perceives the player as its target (the port's certain combat status) */
+        a->ai_flags = GP_AI_OBEY;
+        for (int t = 0; t < 120; t++) { ai_state.tick++; vehicle_boarding_tick(); }
+        assert(vehicle_board_find(&vehicles, 0) < 0);                                  /* obeying a command list: no entry (:3807) */
+        a->ai_flags = 0;
+        int t = 0;
+        for (; t < 60 + 46 && vehicle_board_find(&vehicles, 0) < 0; t++) { ai_state.tick++; vehicle_boarding_tick(); }
+        const int row = vehicle_board_find(&vehicles, 0);
+        assert(row >= 0 && vehicles.board[row].impromptu == 1 && vehicles.board[row].attempt_q == 88 && (ai_state.unit[0].flags & AI_U_BOARD));
+        const int seat = vehicles.board[row].seat;
+        float seat_w[3];
+        vehicle_model_to_world(&vehicle_defs, &vehicles.v[slot], vehicle_seat_marker[0][seat].pos, seat_w);
+        a->pos[0] = seat_w[0] + 0.2f; a->pos[1] = seat_w[1];
+        vehicle_boarding_tick();
+        assert(vehicles.v[slot].rider[seat] == 2 && vehicles.v[slot].rider_spawn[seat] == 1 && !(ai_state.unit[0].flags & AI_U_BOARD));
+        /* ai_vehicle_encounter: the rider moves into the vehicle's encounter and squad, its own are stored once, a second call moves it on, the exit takes it back */
+        vehicle_op(CAMP_VEH_AI_ENCOUNTER, 12, 0x80010002u, 0.0f);                    /* squad 1 of encounter 2 */
+        vehicle_boarding_tick();
+        unsigned pe = 0, ps = 0;
+        assert(ai_state.unit[0].encounter == 2 && ai_state.unit[0].squad == 1 && vehicle_migrated_get(&vehicles, 0, &pe, &ps) && pe == 1 && ps == 0);
+        vehicle_op(CAMP_VEH_AI_ENCOUNTER, 12, 3u, 0.0f);                              /* encounter 3: the riders of the previous one move at once (:3150-3163) */
+        assert(ai_state.unit[0].encounter == 3 && ai_state.unit[0].squad == 0);
+        vehicle_boarding_tick();
+        assert(vehicle_migrated_get(&vehicles, 0, &pe, &ps) && pe == 1 && ps == 0);    /* still the encounter it had before the vehicle */
+        a->target = -2; a->last_seen = 0.0f;                                           /* out of combat, so it does not board again at once (P1 adds the 180 tick ignore) */
+        vehicle_exit_actor(&vehicles, slot, seat);
+        ai_state.tick++; vehicle_boarding_tick();
+        assert(ai_state.unit[0].encounter == 1 && ai_state.unit[0].squad == 0 && !vehicle_migrated_get(&vehicles, 0, NULL, NULL));
+        vehicle_op(CAMP_VEH_ENTERABLE_DISABLE, 12, 0, 0.0f);
+        assert(vehicles.ai.enterable_count == 0);
+    }
 
     printf("0 failures\n");
     return 0;

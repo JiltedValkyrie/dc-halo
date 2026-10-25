@@ -508,6 +508,45 @@ static void hunter_charge(void) {
     puts("hunter charge: checked");
 }
 
+/* 9c P3: ai_vehicle_encounter's target (ai_script.c :3063-3141), the rider migration rule (actors.c :1638-1675) and actor_change_encounter */
+static void vehicle_encounter_checks(void) {
+    ai_data_t d = data();
+    int e, q;
+    CHECK(!ai_vehicle_target(&d, CAMPAIGN_NONE, &e, &q) && e == -1 && q == -1);           /* NONE: the fake encounter is cleared */
+    CHECK(ai_vehicle_target(&d, 0x00000000u, &e, &q) && e == 0 && q == 0);               /* an encounter: its squad 0 */
+    CHECK(ai_vehicle_target(&d, 0x00000001u, &e, &q) && e == 1 && q == 0);
+    CHECK(ai_vehicle_target(&d, 0x40000000u, &e, &q) && e == 0 && q == 0);               /* platoon 0 of "left": its first squad (a) */
+    CHECK(ai_vehicle_target(&d, 0x40010001u, &e, &q) && e == 1 && q == 0);               /* a platoon no squad of "right" has: squad 0 */
+    CHECK(ai_vehicle_target(&d, 0x80010000u, &e, &q) && e == 0 && q == 1);               /* a squad: that squad */
+    CHECK(!ai_vehicle_target(&d, 0x80050000u, &e, &q) && e == -1);                        /* a squad the encounter does not have: invalid */
+    CHECK(!ai_vehicle_target(&d, 0x00000007u, &e, &q) && e == -1);                        /* an encounter the scenario does not have */
+    CHECK(!ai_vehicle_target(&d, 0xC0000003u, &e, &q));                                   /* a named biped's reference names no encounter */
+    setup();
+    ai_reset(&state, &campaign, &d);
+    unsigned ue = 9, us = 9, up = 9;
+    CHECK(ai_unit_group(&state, 2, &ue, &us, &up) && ue == 0 && us == 1 && up == 0);
+    CHECK(!ai_unit_group(&state, 999, &ue, &us, &up));
+    CHECK(ai_vehicle_should_migrate(&state, &d, 0, 1, 0));                               /* another encounter */
+    CHECK(!ai_vehicle_should_migrate(&state, &d, 0, 0, 0));                              /* already there */
+    CHECK(ai_vehicle_should_migrate(&state, &d, 0, 0, 1));                               /* another squad, the encounter does not follow */
+    ai_change_encounter(&state, &d, &game, 0, 1, 0);
+    CHECK(state.unit[0].encounter == 1 && state.unit[0].squad == 0 && state.unit[0].platoon == 0 && state.unit[0].position == -1);
+    for (int k = 0; k < GP_MAX_ACTORS; k++) if (game.actors[k].occupied && game.actors[k].id == 0) CHECK(game.actors[k].encounter == 1);
+    CHECK(ai_member(&state, 0, 0x00000001u) && !ai_member(&state, 0, 0x00000000u));
+    ai_change_encounter(&state, &d, &game, 0, 0, 0);                                      /* back (the exit of the vehicle) */
+    CHECK(state.unit[0].encounter == 0 && state.unit[0].squad == 0);
+    /* follow + both squads automatic migration targets: a rider in another squad of the vehicle's encounter stays (actors.c :1658-1672) */
+    ai_data_t am = d;
+    am.encounters = auto_encounters; am.encounter_count = 1; am.squads = auto_squads; am.squad_count = 3; am.positions = auto_positions; am.position_count = 2;
+    setup();
+    for (unsigned i = 0; i < 5; i++) { spawns[i].encounter = 0; spawns[i].squad = i == 2 ? 1u : (i == 4 ? 2u : 0u); }
+    ai_reset(&state, &campaign, &am);
+    CHECK(ai_vehicle_should_migrate(&state, &am, 0, 0, 1));                              /* no follow yet */
+    ai_op(&state, &am, &campaign, &game, AI_OP_FOLLOW, 0x00000000u, 0, 1);
+    CHECK(!ai_vehicle_should_migrate(&state, &am, 0, 0, 1));                             /* squads 0 and 1 both carry the bit */
+    CHECK(ai_vehicle_should_migrate(&state, &am, 0, 0, 2));                              /* squad 2 does not */
+}
+
 int main(int argc, char **argv) {
     ai_data_t d = data();
 
@@ -1250,6 +1289,7 @@ int main(int argc, char **argv) {
         CHECK(state.unit[0].squad == 0 && state.unit[2].squad == 0);                    /* the player came back: group 0 is nearest */
     }
 
+    vehicle_encounter_checks();
     jackal_cover();   /* last: it loads the b30 weapon tables */
     jackal_panic();   /* after jackal_cover: the tables it loaded */
     hunter_charge();

@@ -113,7 +113,13 @@ enum { CAMP_VEH_TELEPORT = 2, CAMP_VEH_ENTER = 3, CAMP_VEH_EXIT = 4, CAMP_VEH_EN
        CAMP_VEH_FIRST_PERSON = 18, CAMP_VEH_AIM = 19,
        /* 9c P1: AI_EXIT = ai_exit_vehicle (ai/ai_script.c:3840 ai_scripting_exit_vehicle): every living actor of the ai reference (arg) that sits in a vehicle tries to get out
         * (unit_try_and_exit_seat); aux names CAMP_VEH_ANY, value 0. */
-       CAMP_VEH_AI_EXIT = 20 };
+       CAMP_VEH_AI_EXIT = 20,
+       /* 9c P3 (AI boarding vehicles on their own): AI_ENCOUNTER = ai_vehicle_encounter (ai/ai_script.c :3063): arg the ai reference (CAMPAIGN_NONE: none), value 0; the riders move into
+        * that encounter and squad and go back on exit (src/level.c vehicle_rider_encounters). ENTERABLE_DISTANCE / _TEAM / _TYPE / _ACTORS / _DISABLE = ai_vehicle_enterable_* (:1774-1915):
+        * DISTANCE value the radius (wu), arg 0; TEAM arg the port faction (GP_*, 255: a team with no port faction), value 0; TYPE arg the port actor kind (GP_*, 255: an actor type
+        * with no port kind), value 0; ACTORS arg the ai reference, value 0; DISABLE arg 0, value 0. src/vehicle.h vehicle_enterable_*. */
+       CAMP_VEH_AI_ENCOUNTER = 21, CAMP_VEH_ENTERABLE_DISTANCE = 22, CAMP_VEH_ENTERABLE_TEAM = 23, CAMP_VEH_ENTERABLE_TYPE = 24, CAMP_VEH_ENTERABLE_ACTORS = 25,
+       CAMP_VEH_ENTERABLE_DISABLE = 26 };
 /* An ai reference of a NAMED biped (work item E, a30 gunner): a scenario biped that the script ai_attach turns into a unit of a squad is a campaign spawn row of that squad, created by its
  * object_create, never by an ai_place. Kind 3 (the top two bits; 0..2 are encounter / platoon / squad) | the scenario object name: matches the one spawn whose flags name that object.
  * Its membership in the encounter and squad (ai_living_count, ai_go_to_vehicle, migration) is the plain encounter / squad match. */

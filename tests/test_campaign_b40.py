@@ -145,6 +145,26 @@ class RealB40Tests(unittest.TestCase):
         self.assertEqual(self.EXPECTED_SKIPS, folded)
         self.assertEqual(306, sum(folded.values()))   # cinematic_set_near_clip_distance is real since CE fidelity A5; ai_exit_vehicle since 9c P1
 
+    def test_p3_vehicle_ai_ops_compile_once_the_palette_is_simulated(self):
+        """9c P3: ai_vehicle_encounter and ai_vehicle_enterable_* are real ops (CAMP_VEH_AI_ENCOUNTER ..). With VEHICLES False they stay skipped (the census above); with the palette
+        simulated, as P5 will set it, every call compiles: 42 encounters, 13 radii (Ghosts 10 / 15 / 20 wu, turrets), 3 turret types (grunt, port kind 2), 15 disables."""
+        import types
+        m = campaign_maps.load("b40")
+        p = types.SimpleNamespace(**{k: getattr(m, k) for k in dir(m) if not k.startswith("__")})
+        p.SIMULATED_VEHICLES = ("ghost", "wraith", "banshee", "c gun turret", "warthog", "scorpion")
+        report = {}
+        cc.package(B40, None, p, dry_run=True, report=report)
+        comp = report["compiler"]
+        ops = {v: k for k, v in cc.VEH_OPS.items()}
+        rows = [(ops[int(i[3]) & 255], int(i[2]), i[4]) for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["vehicle"] and 21 <= (int(i[3]) & 255) <= 26]
+        count = {}
+        for op, _, _ in rows: count[op] = count.get(op, 0) + 1
+        self.assertEqual({"ai_encounter": 42, "enterable_distance": 13, "enterable_type": 3, "enterable_disable": 15}, count)
+        self.assertEqual({10.0, 15.0, 20.0}, {v for op, _, v in rows if op == "enterable_distance"})
+        self.assertEqual({2}, {a for op, a, _ in rows if op == "enterable_type"})
+        self.assertTrue(all(a >> 30 <= 2 for op, a, _ in rows if op == "ai_encounter"))
+        self.assertEqual([], [k for k in comp.skips if k["op"].startswith("ai_vehicle_e")])
+
     def test_no_wait_can_deadlock(self):
         """7 waits are made only of skipped predicates; every one passes with the proceed value of its call site: 0 deadlock risks."""
         gated = self.report["audit"]["gated_waits"]

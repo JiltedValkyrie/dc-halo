@@ -234,6 +234,16 @@ void ai_senses_set(ai_state_t *s, const uint32_t blind[CAMPAIGN_MAX_ENCOUNTERS /
 void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g, const ai_world_t *w);
 /* ai_go_to_vehicle sent the unit to a seat (on), or its walk ended (off): AI_U_BOARD. The squad and command list state stay as they were and carry on afterwards. */
 void ai_set_boarding(ai_state_t *s, uint32_t spawn, int on);
+/* 9c P3, ai_vehicle_encounter (ai/ai_script.c :3063): the encounter and squad an ai reference names as a vehicle's fake encounter (an encounter reference: squad 0; a platoon: its first
+ * squad, else 0; a squad: that squad). 0 and -1 / -1 when the reference is NONE or invalid (the vehicle's fake encounter becomes NONE). */
+int ai_vehicle_target(const ai_data_t *d, uint32_t ref, int *encounter, int *squad);
+/* The unit's encounter, squad and platoon now (migration included); 0 for a row outside the table. */
+int ai_unit_group(const ai_state_t *s, uint32_t spawn, unsigned *encounter, unsigned *squad, unsigned *platoon);
+/* actors.c :1638-1675 actor_input_update: whether a rider of a vehicle whose fake encounter is (encounter, squad) moves into it: another encounter, or another squad of it unless the
+ * encounter follows (follow_target_type > 0) and both squads are automatic migration targets. */
+int ai_vehicle_should_migrate(const ai_state_t *s, const ai_data_t *d, uint32_t spawn, unsigned encounter, unsigned squad);
+/* actor_change_encounter: the unit becomes a unit of that squad of that encounter (the same reset as ai_migrate's). */
+void ai_change_encounter(ai_state_t *s, const ai_data_t *d, gameplay_t *g, uint32_t spawn, unsigned encounter, unsigned squad);
 /* The steering of ai_update for one actor, for a caller that owns the destination (the boarding walk of work item E drives it through ai_world_t.board_dest; tests/ai_walk_test.c). Sets
  * the actor's goal toward `dest` through the nav portals, with the stuck detour. Returns 1 when the unit has given up (stuck GIVE_UP_STRIKES times in a row). */
 int ai_walk_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const float dest[3]);
