@@ -165,6 +165,28 @@ class FirefightPins(unittest.TestCase):
             self.assertIn(needle, level, needle)
         self.assertIn("discog_arena_track", read("src/discography.h"))
 
+    def test_ammo_wiring(self):
+        level = read("src/level.c")
+        for needle in ("static unsigned firefight_pickup_amount(unsigned kind, unsigned amount)", "amount=firefight_pickup_amount(kind,amount);", "tags[FF_RING_INNER + s] = it->model_tag;",
+                       "reserve=(unsigned)d->rounds_total_maximum/2u;", "weapon_give(&weapon, WPN_RIFLE, (unsigned)weapon_def(WPN_RIFLE)->rounds_total_maximum);"):
+            self.assertIn(needle, level, needle)
+        self.assertIn("#define FF_RING_ITEMS (FF_RING_INNER + FF_RING_OUTER)", read("src/firefight.h"))
+        self.assertIn("**ammo boxes**", read("README.md"))
+
+    def test_floor_texture_wiring(self):
+        level = read("src/level.c")
+        for needle in ("static int ff_floor_entry = -1;", "pvr_poly_compile(&ff_floor_header, &c);", "prim_world(floor_tex ? &ff_floor_header : &ff_flat_header);", "if (floor_tex) prim_world(&ff_flat_header);",
+                       "#define FF_FLOOR_TILE 3.0f", "gpu_texture *t = texture_for(ff_floor_entry);", 'levels\\\\d40\\\\bitmaps\\\\lt steel', 'levels\\\\b30\\\\bitmaps\\\\metal plate floor'):
+            self.assertIn(needle, level, needle)
+        self.assertIn("steel plate taken from the map", read("README.md"))
+
+    def test_prop_models_wiring(self):
+        level = read("src/level.c")
+        for needle in ("static void firefight_load_prop_models(", "if(firefight_mode) firefight_load_prop_models(pakf,table,mcount,loaded_as);", "static void firefight_prop_models_frame(void)", "firefight_prop_models_frame();",
+                       "if (p->mesh && ff_prop_model[p->kind] >= 0) continue;", "scenery\\\\h_barricade_small\\\\h_barricade_small", "scenery\\\\c_storage\\\\c_storage"):
+            self.assertIn(needle, level, needle)
+        self.assertIn("#define FF_PROP_MODELS_MAX 12", read("src/firefight.h"))
+
     def test_record_host(self):
         self.assertIn("firefight_record_test: ok", FirefightHost.run_c(self, ["tests/firefight_record_test.c"]))
 
