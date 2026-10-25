@@ -526,6 +526,9 @@ const wpn_item_t *weapon_item(uint32_t model_tag) {
     return lo < (table.loaded ? table.item_count : 0) && table.items[lo].model_tag == model_tag ? &table.items[lo] : NULL;
 }
 
+unsigned weapon_item_count(void) { return table.loaded ? table.item_count : 0; }
+const wpn_item_t *weapon_item_at(unsigned index) { return index < weapon_item_count() ? &table.items[index] : NULL; }
+
 int weapon_kind_for_tag(uint32_t tag) {
     for (unsigned k = 0; k < WPN_TYPES; k++) if (weapon_def(k)->tag == tag && tag != WPN_NONE) return (int)k;
     return -1;

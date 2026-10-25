@@ -259,6 +259,30 @@ playing when you go back to the menu.
 
 Controls: [CONTROLS.md](docs/CONTROLS.md#dreamcast-magic-controls).
 
+## FIREFIGHT (extras: wave arena)
+
+MAIN MENU > FIREFIGHT is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE, which has no
+Firefight). It is its own mode: no campaign map, no save is read or written, no setting changes. While a campaign is in
+progress the row says "Quit the campaign first." This build has the arena only (piece A: no enemies, no score yet; the
+waves, the score and the HIGH SCORE screen come in the next pieces).
+
+- **PURGATORY**: an arena with no end inside its barrier. The barrier is a circle of **18 wu** (about 55 m, ten seconds of
+  running): a blue wall that only shows within 3 wu of it and glows brighter the closer you are; you cannot pass it. The
+  floor is white; the sky is the sky of the map that hosts the mode (disc 2: the Maw's; disc 1: the Silent Cartographer's).
+- **Props**: up to **24** crates, pillars, low walls and slabs stand within 9 wu of you and are made again from a random
+  **seed** (printed on the serial log, `FIREFIGHT PURGATORY seed`) as you run, so a seed always builds the same arena. None
+  stand within 3 wu of the start. They are flat grey boxes: no texture memory.
+- **Weapons**: a ring of pickups lies 5 wu from the start: the weapons the host map really has, 2 grenade kinds and 2 health
+  packs. You start with the pistol and 2 frag grenades. Disc 2 (host d40): pistol, assault rifle, plasma pistol, plasma rifle,
+  needler, shotgun, rocket launcher (no sniper rifle yet). Disc 1 (host b30): pistol, assault rifle, plasma pistol, plasma
+  rifle, needler, rocket launcher (no shotgun, no sniper rifle yet). A weapon appears only when the host map's data holds both
+  its model and its first person model.
+- **Music**: the host map's own looping music (the Maw's on disc 2), through the campaign's sound, at the MUSIC setting.
+- The view is first person for now; the third person camera and the waves are next. Pause (START) works as in the campaign;
+  QUIT leaves to the main menu, and dying starts a fresh run.
+
+Controls: [CONTROLS.md](docs/CONTROLS.md#firefight-controls).
+
 ## dce-map-editor
 
 ![dce-map-editor: a cutscene open with an actor selected, the Outliner, Details and Budget & Issues panels](docs/images/dce-map-editor.png)

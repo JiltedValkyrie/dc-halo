@@ -98,6 +98,7 @@
 #include "actor_tint.h"
 #include "secondary_motion.h"
 #include "body_motion.h"
+#include "firefight.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 #define NEAR_Z_WORLD 0.0625f   /* rasterizer_global_defaults.near_clip_distance */
@@ -678,6 +679,22 @@ static float matcap_cap = 1e30f;   /* the wall matcap pass's reach the vertex bu
  * the texture side limit (texture_for_scope); gallery_bias, when not 0, is the mip D-adjust (TSP bits 11:8, KOS pvr.h PVR_TA_PM2_MIPBIAS) every
  * header through here takes for this frame. */
 static int gallery_on;
+/* FIREFIGHT (firefight.h, DEPARTURE not OpenCE; level_firefight): set only while the mode runs. The level it hosts has no BSP: load_assets builds one empty
+ * cluster that carries the host map's sky (load_assets_firefight), load_models takes its placements (the weapon ring) from firefight_ring_rows, and the world
+ * the player and the actors touch is ff_world through collision.c's extra hook (firefight_extra_trace). */
+static int firefight_mode;
+static ff_world_t ff_world;
+static pvr_poly_hdr_t ff_flat_header, ff_glow_header;   /* the arena's props and floor: opaque, flat colour; the barrier: translucent additive, no depth write */
+static int firefight_extra_trace(const float a[3], const float b[3], float radius, coll_trace_t *t) {
+    ff_hit_t h;
+    t->fraction = 1.0f;
+    if (!firefight_mode || !ff_trace(&ff_world, a, b, radius, &h)) return 0;
+    t->fraction = h.fraction;
+    memcpy(t->normal, h.normal, sizeof(t->normal));
+    t->push[0] = t->push[1] = 0.0f;
+    t->material = WPN_MAT_STONE;   /* the floor, the props and the barrier: footsteps, impacts and decals read stone (OpenCE material type 2) */
+    return 1;
+}
 /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): the viewer has no BSP and no light grid. These stand in for them: the floor's plane is the ray's receiver (gallery_ground_trace), the key
  * light is the room's lighting (shadow_lighting), and shadow_in_cutscene is true so every character gets the volume and soft passes a cutscene does. */
 static float gallery_floor_z;                      /* world z of the floor plane */
@@ -1415,8 +1432,10 @@ static void space_backdrop_load(void) {
     }
 }
 
+static int load_assets_firefight(const char *name);
 static int load_assets(const char *name) {
     char path[96];
+    if (firefight_mode) return load_assets_firefight(name);   /* FIREFIGHT: no BSP files, see below */
     loading_set_stage_hook(load_ram_row);
     snprintf(path, sizeof(path), "%s/bsp/%s.dcb", map_root(), name);
     loading_show("Loading level geometry",path);
@@ -1792,6 +1811,117 @@ static int load_assets(const char *name) {
     return 0;
 }
 
+/* FIREFIGHT (firefight.h): load_assets for a level with no BSP. DEPARTURE, not OpenCE (OpenCE has no such level). What the renderer and the game read of "the
+ * BSP" is built in memory: ONE cluster that spans the world (cluster_at finds it everywhere, as it does d40_space's, convert_bsp.py convert_set) and
+ * carries the host map's first sky (render_world draws gsky from clusters[0].sky), no materials, no chunks, no portals, no PVS, no light grid, no .dcm mover.
+ * The world is collision.c's extra hook (firefight_extra_trace) with coll_set_analytic on, so every coll_trace caller has a floor, a barrier and props.
+ * Everything else of load_assets is the same: the bitmaps pak, the HUD, weapons.bin, the models (load_models makes the weapon ring), the cards, the render buffers. */
+static int load_assets_firefight(const char *name) {
+    loading_set_stage_hook(load_ram_row);
+    loading_show("Building the arena", name);
+    bsp = memalign(32, 64);
+    if (!bsp) return -1;
+    memset(bsp, 0, 64);
+    bsp_wound = bsp_strips = 1;
+    memset(counts, 0, sizeof(counts));
+    memset(offsets, 0, sizeof(offsets));
+    memset(start_pos, 0, sizeof(start_pos));
+    materials = NULL; chunks = NULL; vertices = NULL; indices = NULL; portals = NULL; portal_verts = NULL;
+    detail_layers = NULL; world_env = NULL; flow_materials = 0;
+    if (!map_data()->loaded) LOAD_FILE("map.bin", map_data_load());
+    const map_data_t *md = map_data();
+    clusters = (bsp_cluster *)bsp;
+    counts[1] = 1;
+    clusters[0].sky = md->loaded && md->sky_count && md->skies[0].model != WPN_NONE ? 0 : -1;   /* a map without a sky model (b40, c10, c20, c40): the bg colour only */
+    clusters[0].fog = clusters[0].sound_env = clusters[0].bg_sound = -1;
+    for (int k = 0; k < 3; k++) { cluster_lo[0][k] = -1e9f; cluster_hi[0][k] = 1e9f; }
+    if (!pak) {
+        loading_show("Loading texture index", "bitmaps.pak");
+        pak = fopen(map_file("bitmaps.pak"), "rb");
+        uint32_t head[2];
+        if (!pak || !read_at(pak, 0, head, 8) || memcmp(head, "DCBM", 4)) return -1;
+        entry_count = head[1];
+        entry_epoch++;
+        entries = malloc(entry_count * sizeof(pak_texture));
+        textures = calloc(entry_count, sizeof(gpu_texture));
+        if (!entries || !textures || !loading_read(pak, 8, entries, entry_count * sizeof(pak_texture))) return -1;
+    }
+    make_glass_header();
+    {
+        pvr_poly_cxt_t c;
+        pvr_poly_cxt_col(&c, PVR_LIST_OP_POLY);
+        c.gen.culling = PVR_CULLING_NONE;
+        pvr_poly_compile(&ff_flat_header, &c);
+        pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
+        c.gen.culling = PVR_CULLING_NONE;
+        c.depth.write = PVR_DEPTHWRITE_DISABLE;
+        c.blend.src = PVR_BLEND_SRCALPHA;
+        c.blend.dst = PVR_BLEND_ONE;   /* additive: the barrier glows like the shield */
+        pvr_poly_compile(&ff_glow_header, &c);
+    }
+    coll_set_analytic(1);
+    coll_set_extra(firefight_extra_trace);
+    gameplay_set_body_test(body_test_slot);
+    gameplay_set_move_actor(actor_move_slot); ai_set_body_trace_actor(ai_body_trace_actor);   /* actor_move_slot falls back to actor_move: the analytic hook through coll_trace */
+    vehicle_combat_register();
+    if (!asset_tag_count()) LOAD_FILE("tagindex", asset_tagindex_open(map_file("tagindex.bin")));
+    resolve_fx_sheets();
+    shield_fx_state = 0;
+    if (md->loaded && md->hud_sounds[0] != WPN_NONE) hud_sound_set_tags(md->hud_sounds);
+    map_far = md->loaded && md->far_clip > 0.0f ? md->far_clip : 90.0f;
+    far_gameplay = map_far * draw_scale;
+    if (!weapon_defs_loaded() && weapon_defs_load_file(map_file("weapons.bin")) < 0) {
+        snprintf(campaign_error, sizeof(campaign_error), "weapons.bin missing or outdated: restage the assets");
+        return -1;
+    }
+    if (!body_meshes_data && weapon_defs_loaded()) body_mesh_load_map();
+    bind_projectile_tables();
+    if (load_models(name) < 0) return -1;
+    coll_set_extra(firefight_extra_trace);   /* after load_models: nothing it did may replace the arena's hook */
+    load_phase("models");
+    dyn_bind();
+    att_bind();
+    sky_available = clusters[0].sky >= 0;
+    space_exterior = 0;
+    hud_keep_build();
+    prof_upload_fails = upload_fail_logged = 0;
+    fit_levels = fit_saved = 0;
+    trim_scene_textures();
+    space_engine_shader = UINT32_MAX;
+    space_engine_ready = 0;
+    loading_textures = 1;
+    hud_keep_upload();
+    load_phase("world textures");
+    space_stars = space_galaxy = space_nebula = -1;
+    space_threshold = space_basis = -1;
+    preload_model_textures(0);
+    load_cards();
+    resolve_card_requests();
+    load_phase("model tex/cards");
+    fit_short = !fit_room(FIT_SLACK);
+    loading_textures = 0;
+    cc_copies_decide();
+    load_phase("fit room");
+    if (max_part_vertices > max_chunk_vertices) max_chunk_vertices = max_part_vertices;
+    xf = memalign(32, (size_t)max_chunk_vertices * XF_STRIDE * sizeof(float));
+    xf_out = malloc(max_chunk_vertices);
+    xf_argb = memalign(32, XF_PAD32((size_t)max_chunk_vertices * sizeof(uint32_t)));
+    xf_scr = memalign(32, XF_PAD32((size_t)max_chunk_vertices * 4 * sizeof(float)));
+    chunk_order = malloc((counts[2] + 1) * sizeof(chunk_key_t));
+    shadow_proxy_attach_all();
+    if (xf && xf_out && xf_argb && xf_scr && chunk_order) sample_resource_peaks();
+    if (!(xf && xf_out && xf_argb && xf_scr && chunk_order)) {
+        char need[40];
+        snprintf(need, sizeof(need), "%lu KB free, %lu KB needed", (unsigned long)(sys_free_ram() / 1024), (unsigned long)(render_buffer_bytes() / 1024));
+        printf("LOAD FAILED: %s: render buffers (%lu verts): %s\n", name, (unsigned long)max_chunk_vertices, need);
+        loading_show("Out of RAM: render buffers", need);
+        return -1;
+    }
+    printf("FIREFIGHT arena built: host %s, sky %d, %lu KB RAM free, %lu KB VRAM free\n", map_info(map_current())->id, (int)clusters[0].sky,
+           (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
+    return 0;
+}
+
 static void unload_models(void);
 /* M4 (defined with the actor animation code): empties the corpse pool and the deferred weapon drops and resyncs the animator clock;
  * drops != 0 spawns the deferred drops first (the BSP unloads), 0 discards them (the game state reverts). */
@@ -1812,6 +1942,7 @@ static void unload_bsp(void) {
     dyn_obj.count = 0;
     amove_unload();   /* borrows the collision tables: before coll_free */
     coll_free();
+    coll_set_analytic(0);   /* FIREFIGHT's arena (firefight.h) */
     coll_set_extra(NULL);   /* scenery instances belong to this BSP's placements (load_models builds them) */
     objcoll_clear();
     bsp_texanim_free();
@@ -5879,6 +6010,51 @@ static void sync_vehicle_placements(void) {
 }
 
 
+/* FIREFIGHT's weapon ring as .pl rows (32 bytes: tag, x y z, yaw pitch roll, kind, representation, cull): the pickups are PLACEMENTS of kind 4 (weapon) and 3
+ * (equipment), so populate_pickups, the pickup residency, the swap prompt and the drawing are the campaign's own. A weapon is offered only when the host
+ * map's pak holds BOTH its world model and its first person model (a weapon the Chief could not hold or see is never put on the floor); the ring slots
+ * 0..7 are the weapons in WPN_ order, 8 the frag grenade, 9 the plasma grenade, 10 and 11 health. Returns the row count. */
+static int ff_pak_has(const uint32_t *table, uint32_t mcount, uint32_t tag) {
+    if (tag == WPN_NONE || tag == UINT32_MAX) return 0;
+    for (uint32_t k = 0; k < mcount; k++) if (table[k * 3] == tag) return 1;
+    return 0;
+}
+static uint32_t firefight_ring_rows(const uint32_t *table, uint32_t mcount, uint8_t *rows) {
+    uint32_t tags[FF_RING_ITEMS];
+    for (unsigned i = 0; i < FF_RING_ITEMS; i++) tags[i] = UINT32_MAX;
+    static const uint8_t order[WPN_TYPES] = { WPN_PISTOL, WPN_RIFLE, WPN_PLASMA_PISTOL, WPN_PLASMA_RIFLE, WPN_SNIPER, WPN_SHOTGUN, WPN_ROCKET, WPN_NEEDLER };
+    for (unsigned s = 0; s < WPN_TYPES; s++) {
+        const wpn_def_t *d = weapon_def(order[s]);
+        if (!d || d->tag == WPN_NONE || !ff_pak_has(table, mcount, d->model_tag) || !ff_pak_has(table, mcount, d->fp_model)) continue;
+        const wpn_item_t *it = weapon_item(d->model_tag);
+        if (!it || it->kind != WPN_ITEM_WEAPON || it->weapon_kind >= WPN_PLAYABLE) continue;
+        tags[s] = d->model_tag;
+    }
+    for (unsigned i = 0, n = weapon_item_count(); i < n; i++) {
+        const wpn_item_t *it = weapon_item_at(i);
+        if (!it || !ff_pak_has(table, mcount, it->model_tag)) continue;
+        if (it->kind == WPN_ITEM_GRENADE && it->grenade_type == 0 && tags[8] == UINT32_MAX) tags[8] = it->model_tag;
+        else if (it->kind == WPN_ITEM_GRENADE && it->grenade_type == 1 && tags[9] == UINT32_MAX) tags[9] = it->model_tag;
+        else if (it->kind == WPN_ITEM_HEALTH && tags[10] == UINT32_MAX) tags[10] = it->model_tag;
+    }
+    tags[11] = tags[10];
+    uint32_t count = 0;
+    for (unsigned i = 0; i < FF_RING_ITEMS; i++) {
+        if (tags[i] == UINT32_MAX) { printf("FIREFIGHT ring slot %u: nothing (the host map's pak lacks it)\n", i); continue; }
+        float pos[2], f[6];
+        ff_ring_pos(i, pos);
+        f[0] = pos[0]; f[1] = pos[1]; f[2] = 0.03f; f[3] = (float)i * 0.7f; f[4] = 0.0f; f[5] = 0.0f;
+        uint8_t *r = rows + count * 32;
+        memset(r, 0, 32);
+        memcpy(r, &tags[i], 4);
+        memcpy(r + 4, f, sizeof(f));
+        r[28] = i < WPN_TYPES ? 4 : 3;   /* .pl kinds: 3 equipment, 4 weapon (convert_campaign.py OBJECT_TABLES) */
+        count++;
+    }
+    printf("FIREFIGHT ring: %u of %d items on the floor\n", (unsigned)count, FF_RING_ITEMS);
+    return count;
+}
+
 static int load_models(const char *name) {
     char path[96];
     FILE *pl = NULL, *pakf = NULL;
@@ -5890,18 +6066,24 @@ static int load_models(const char *name) {
     loading_show("Preparing object placements",name);
     open_anims();
     for (int i = 0; i < VEHICLE_TYPES_MAX; i++) vehicle_model[i] = -1;   /* only the campaign gameplay branch below loads vehicle models */
+    uint32_t pcount = 0;
+    if (firefight_mode) {   /* no .pl: the weapon ring's rows are made below, once the pak's index says which weapons this host map has */
+        rows = malloc((size_t)FF_RING_ITEMS * 32 + 1);
+        if (!rows) goto done;
+    } else {
     snprintf(path, sizeof(path), "%s/bsp/%s.pl", map_root(), name);
     loading_show("Opening object placements",path);
     pl = fopen(path, "rb");
     if (!pl || !read_at(pl, 0, head, 8) || memcmp(head, "DCPL", 4) || head[1] > 4096)
         goto done;
-    uint32_t pcount = head[1];
+    pcount = head[1];
     rows = malloc((size_t)pcount * 32 + 1);
     if (!rows) goto done;
     loading_show("Loading object placements",path);
     if (!loading_read(pl, 8, rows, (size_t)pcount * 32)) goto done;
     fclose(pl);
     pl = NULL;
+    }
     uint32_t mcount;
     if (model_pak) {
         pakf = model_pak; model_pak = NULL;
@@ -5919,6 +6101,7 @@ static int load_models(const char *name) {
         models = calloc(model_capacity, sizeof(model_t));
         if (!table || !models || !loading_read(pakf, 8, table, mcount * 12)) goto fail;
     }
+    if (firefight_mode) pcount = firefight_ring_rows(table, mcount, rows);
     free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_floor_far); free(placement_matcap); free(placement_light);
     placement_light = NULL;
     placement_count = static_placement_count = 0;
@@ -6084,7 +6267,7 @@ static int load_models(const char *name) {
             if(held_models[k]>=0) continue;
             uint32_t wm=weapon_def(k)->model_tag;
             for(uint32_t slot=0;slot<mcount;slot++) if(table[slot*3]==wm) {
-                if(loaded_as[slot]<0 && !weapon_has(&weapon,k)) break;   /* not carried, not placed: no drop of it can happen */
+                if(loaded_as[slot]<0 && !weapon_has(&weapon,k) && !firefight_mode) break;   /* not carried, not placed: no drop of it can happen (FIREFIGHT: every ring weapon can be dropped) */
                 if(loaded_as[slot]<0) { model_t *m=load_slot(pakf,table,slot,wm);if(m) loaded_as[slot]=(int16_t)(m-models); }
                 if(loaded_as[slot]>=0) { models[loaded_as[slot]].held_card=1;held_models[k]=loaded_as[slot]; }
                 break;
@@ -13676,6 +13859,114 @@ static void player_shadow_enqueue(void) {
     shadow_enqueue((uint32_t)(p - placements), 0.0f, 1000.0f);   /* nearest first; a size past the intensity ramp (30-45 px): the body is at the camera */
 }
 
+/* FIREFIGHT's arena, drawn (firefight.h): the white floor disc and the props in the opaque list after the sky, the barrier in the translucent list. All of it is
+ * untextured flat colour through clip_emit (the near plane and the guard band), like the model viewer's floor: no VRAM, no model. Faces are drawn only when
+ * they face the eye (the headers do no PVR culling). Counts: the floor 72 triangles, at most FF_PROPS_MAX props of <= 5 (box) or <= 12 (pillar) faces'
+ * triangles, the barrier 32 translucent triangles. */
+static void ff_vert(const float w[3], const float rgb[3], float *v) {
+    to_camera(w, v);
+    v[3] = v[4] = 0.0f;
+    v[5] = rgb[0]; v[6] = rgb[1]; v[7] = rgb[2];
+}
+static void ff_quad(const float a[3], const float b[3], const float c[3], const float d[3], const float rgb[3]) {
+    float va[XF_STRIDE], vb[XF_STRIDE], vc[XF_STRIDE], vd[XF_STRIDE];
+    ff_vert(a, rgb, va); ff_vert(b, rgb, vb); ff_vert(c, rgb, vc); ff_vert(d, rgb, vd);
+    clip_emit(va, vb, vc);
+    clip_emit(va, vc, vd);
+}
+static float ff_shade(const float n[3]) {
+    const float k = n[0] * 0.40f + n[1] * 0.30f + n[2] * 0.86f;   /* a fixed key light, high and a little to the side */
+    return 0.55f + 0.45f * (k > 0.0f ? k : 0.0f);
+}
+static void ff_rgb(uint32_t colour, float shade, float out[3]) {
+    out[0] = (float)(colour >> 16 & 255u) * (1.0f / 255.0f) * shade;
+    out[1] = (float)(colour >> 8 & 255u) * (1.0f / 255.0f) * shade;
+    out[2] = (float)(colour & 255u) * (1.0f / 255.0f) * shade;
+}
+static void firefight_draw(int translucent) {
+    if (!firefight_mode) return;
+    const uint8_t was_alpha = draw_alpha;
+    if (!translucent) {
+        draw_alpha = 255;
+        prim_world(&ff_flat_header);
+        if (cam[2] > 0.001f) {   /* the floor: a fan of rings, skipped while the eye is under it */
+            enum { SEG = 24 };
+            const float outer = FF_RADIUS + 10.0f, inner = FF_RADIUS * 0.5f;
+            float ring[2][SEG][XF_STRIDE], centre[XF_STRIDE];
+            const float white[3] = { 1.0f, 1.0f, 1.0f }, rim[3] = { 0.86f, 0.88f, 0.92f };
+            for (int i = 0; i < SEG; i++) {
+                const shz_sincos_t a = shz_sincosf((float)i * (6.2831853f / (float)SEG));
+                for (int r = 0; r < 2; r++) {
+                    const float rad = r ? outer : inner, w[3] = { rad * a.cos, rad * a.sin, 0.0f };
+                    ff_vert(w, r ? rim : white, ring[r][i]);
+                }
+            }
+            const float c0[3] = { 0, 0, 0 };
+            ff_vert(c0, white, centre);
+            for (int i = 0; i < SEG; i++) {
+                const int n = (i + 1) % SEG;
+                clip_emit(centre, ring[0][i], ring[0][n]);
+                clip_emit(ring[0][i], ring[1][i], ring[1][n]);
+                clip_emit(ring[0][i], ring[1][n], ring[0][n]);
+            }
+        }
+        for (unsigned i = 0; i < ff_world.count; i++) {
+            const ff_prop_t *p = &ff_world.prop[i];
+            float rgb[3];
+            if (p->kind == FF_PROP_PILLAR) {
+                enum { SIDES = 8 };
+                float bot[SIDES][3], top[SIDES][3];
+                for (int k = 0; k < SIDES; k++) {
+                    const shz_sincos_t a = shz_sincosf((float)k * (6.2831853f / (float)SIDES));
+                    bot[k][0] = top[k][0] = p->x + p->hx * a.cos; bot[k][1] = top[k][1] = p->y + p->hx * a.sin;
+                    bot[k][2] = 0.0f; top[k][2] = p->h;
+                }
+                for (int k = 0; k < SIDES; k++) {
+                    const int n = (k + 1) % SIDES;
+                    const shz_sincos_t m = shz_sincosf(((float)k + 0.5f) * (6.2831853f / (float)SIDES));
+                    const float nrm[3] = { m.cos, m.sin, 0.0f };
+                    if ((cam[0] - p->x) * nrm[0] + (cam[1] - p->y) * nrm[1] <= p->hx) continue;
+                    ff_rgb(p->colour, ff_shade(nrm), rgb);
+                    ff_quad(bot[k], bot[n], top[n], top[k], rgb);
+                }
+                if (cam[2] > p->h) {
+                    const float up[3] = { 0, 0, 1 };
+                    ff_rgb(p->colour, ff_shade(up), rgb);
+                    for (int k = 1; k + 1 < SIDES; k++) {
+                        float va[XF_STRIDE], vb[XF_STRIDE], vc[XF_STRIDE];
+                        ff_vert(top[0], rgb, va); ff_vert(top[k], rgb, vb); ff_vert(top[k + 1], rgb, vc);
+                        clip_emit(va, vb, vc);
+                    }
+                }
+                continue;
+            }
+            const float x0 = p->x - p->hx, x1 = p->x + p->hx, y0 = p->y - p->hy, y1 = p->y + p->hy, h = p->h;
+            const float c[8][3] = { { x0, y0, 0 }, { x1, y0, 0 }, { x1, y1, 0 }, { x0, y1, 0 }, { x0, y0, h }, { x1, y0, h }, { x1, y1, h }, { x0, y1, h } };
+            if (cam[2] > h) { const float up[3] = { 0, 0, 1 }; ff_rgb(p->colour, ff_shade(up), rgb); ff_quad(c[4], c[5], c[6], c[7], rgb); }
+            if (cam[1] < y0) { const float n[3] = { 0, -1, 0 }; ff_rgb(p->colour, ff_shade(n), rgb); ff_quad(c[0], c[1], c[5], c[4], rgb); }
+            if (cam[1] > y1) { const float n[3] = { 0, 1, 0 };  ff_rgb(p->colour, ff_shade(n), rgb); ff_quad(c[2], c[3], c[7], c[6], rgb); }
+            if (cam[0] < x0) { const float n[3] = { -1, 0, 0 }; ff_rgb(p->colour, ff_shade(n), rgb); ff_quad(c[3], c[0], c[4], c[7], rgb); }
+            if (cam[0] > x1) { const float n[3] = { 1, 0, 0 };  ff_rgb(p->colour, ff_shade(n), rgb); ff_quad(c[1], c[2], c[6], c[5], rgb); }
+        }
+    } else {
+        const float near_edge = ff_barrier_alpha(sqrtf(cam[0] * cam[0] + cam[1] * cam[1]));
+        if (near_edge > 0.01f) {   /* the barrier: a ring wall that only shows near it, brightest at the touch */
+            enum { SEG = 16 };
+            const float height = 2.4f;
+            draw_alpha = (uint8_t)(255.0f * (0.15f + 0.55f * near_edge));
+            prim_world(&ff_glow_header);
+            const float tint[3] = { 0.30f, 0.62f, 1.0f };
+            for (int i = 0; i < SEG; i++) {
+                const shz_sincos_t a = shz_sincosf((float)i * (6.2831853f / (float)SEG)), b = shz_sincosf((float)(i + 1) * (6.2831853f / (float)SEG));
+                const float p0[3] = { FF_RADIUS * a.cos, FF_RADIUS * a.sin, 0.0f }, p1[3] = { FF_RADIUS * b.cos, FF_RADIUS * b.sin, 0.0f };
+                const float p2[3] = { p1[0], p1[1], height }, p3[3] = { p0[0], p0[1], height };
+                ff_quad(p0, p1, p2, p3, tint);
+            }
+        }
+    }
+    draw_alpha = was_alpha;
+}
+
 static void render_world(void) {
     frame_profile_enter(&frame_profile, FP_VISIBILITY, timer_us_gettime64());
     frame_far_z = cinema_mode ? (space_exterior ? 8192.0f : 2048.0f) : far_gameplay;   /* every a10_space shot, not only x10's: x20's lifepod and Autumn hull shots stand farther than 2048 wu from the camera and were clipped away, leaving only the sky (sky_depth.h's band tops out under 1/8192) */
@@ -13741,6 +14032,7 @@ static void render_world(void) {
     scene_first_list(PVR_LIST_OP_POLY);   /* waits for last frame's render, which ran during update() */
     stats_present_ns=last_render_ns();
     draw_space_backdrop();
+    firefight_draw(0);   /* FIREFIGHT: the floor and the props, after the sky */
     draw_list(0);
     pvr_list_finish();
     PROFILE_JOB(FP_FX, draw_shadow_volumes());   /* the opaque modifier list: the shadow volumes the opaque model pass queued (shadow_volume.h) */
@@ -13750,6 +14042,7 @@ static void render_world(void) {
     draw_sun();
     draw_space_planets();
     draw_list(1);
+    firefight_draw(1);   /* FIREFIGHT: the barrier */
     frame_profile_enter(&frame_profile, FP_HUD, timer_us_gettime64());
     if(pause_active) flash_last_ms=0;   /* the light power does not advance while paused (OpenCE ticks only in play): the first frame back has dt 0 */
     if(!pause_active) {
@@ -17938,6 +18231,7 @@ resident_fallback:
         last = now;
         if (dt > 0.1f) dt = 0.1f;
         fps_acc += dt; fps_frames++;
+        if (firefight_mode) ff_props_update(&ff_world, cam[0], cam[1]);   /* PURGATORY: the props round the player (firefight.h) */
         if (fps_acc >= 0.5f) { fps_acc = 0; fps_frames = 0; }
         controls_input_t cin;
         controls_dc_poll(&cin, dt);
@@ -21276,4 +21570,99 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
     }
     printf("GALLERY leave: %lu KB RAM free, %lu KB VRAM free\n", (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
     return 0;
+}
+
+/* ---- FIREFIGHT (src/firefight.h, docs/plans/FIREFIGHT.md): the wave mode of the main menu. DEPARTURE, not OpenCE: OpenCE has no Firefight. Piece A, the arena:
+ * PURGATORY, a bounded, endless, seeded arena (firefight.h), the host map's sky, a white floor, a ring of the weapons the host map really has, the campaign's own
+ * player, weapons, HUD and pickups. It runs INSIDE level_view as a campaign with a package built in memory (campaign_synth: no script, no BSP, FF_SPAWN_ROWS unit
+ * rows the waves of piece B will fill). Nothing of a campaign save is read or written: no CONTINUE, no checkpoint file, the pause menu's quit just leaves. ---- */
+#define FF_SPAWN_ROWS 64   /* the unit rows of the in-memory package: a multiple of 32 (the spawn bit arrays); piece B's wave slots */
+
+/* The map whose tables host the arena: one models.pak holds the Chief's guns, the enemies, the sky. Disc 2: d40 (the Maw: its sky, Flood and Covenant); disc 1: b30
+ * (the Silent Cartographer: its sky and the Covenant). The first of the list that is on this disc; -1 none. The weapons the host's pak lacks are not on the floor
+ * (firefight_ring_rows): d40 has no sniper, b30 no shotgun and no sniper until the extras are built (docs/plans/c5_firefight_plan_B.md B3 / B4). */
+static int firefight_host(void) {
+    static const char *const prefer[] = { "d40", "b30" };
+    const uint16_t disc = gallery_disc_maps();
+    for (unsigned i = 0; i < sizeof(prefer) / sizeof(prefer[0]); i++)
+        for (unsigned m = 0; m < MAP_COUNT; m++)
+            if ((disc >> m & 1u) && !strcmp(map_info(m)->id, prefer[i])) return (int)m;
+    return -1;
+}
+
+/* The host map's own music: the first looping sound ("dnsl", lsnd reversed) of the tag index whose name holds "music". The model viewer's songs (audio.c) are a
+ * separate stream that cannot run beside the campaign's sound (snd_stream_init_ex of audio.c against the dialogue streams), so the arena plays the map's loop through
+ * the campaign's own music path (dialogue_music_start). UINT32_MAX: none found (silence, said on the serial line). */
+static uint32_t firefight_music_tag(void) {
+    for (uint32_t i = 0; i < asset_tag_count(); i++) {
+        const char *c = asset_tag_class(i), *n = asset_tag_name(i);
+        if (c && n && !memcmp(c, "dnsl", 4) && strstr(n, "music")) return i;
+    }
+    return UINT32_MAX;
+}
+
+int level_firefight(const controls_t *controls, const video_t *video, int music_volume) {
+    if (!FIREFIGHT_MODE) return 0;
+    const int host = firefight_host();
+    if (host < 0) { printf("FIREFIGHT: no host map (d40, b30) on this disc\n"); return -1; }
+    printf("FIREFIGHT enter: host %s, %lu KB RAM free, %lu KB VRAM free\n", map_info((unsigned)host)->id, (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
+    const unsigned entry_map = map_current();
+    campaign_error[0] = 0;
+    loading_error = 0;
+    campaign_mode = 1;
+    firefight_mode = 1;
+    int result = -1;
+    level_set_map((unsigned)host);
+    level_set_start_section(0);
+    section_volume = NULL;
+    for (;;) {   /* one pass = one run: a death (status 5) is a fresh run in a fresh arena, not a revert */
+        campaign_free(&campaign);
+        campaign_valid = checkpoint_valid = 0;
+        gameplay_release(&gameplay); gameplay_release(&checkpoint.combat); ai_state_release(&ai_state); ai_state_release(&checkpoint.ai); spawn_tables_reserve(0);
+        if (!map_data()->loaded && map_data_load() < 0) { snprintf(campaign_error, sizeof(campaign_error), "FIREFIGHT: %s has no map.bin", map_info((unsigned)host)->id); break; }
+        campaign_point_t start;
+        memset(&start, 0, sizeof(start));   /* the floor is z 0, the player stands at the centre facing +x */
+        if (campaign_synth(&campaign, &start, FF_SPAWN_ROWS) < 0) { snprintf(campaign_error, sizeof(campaign_error), "%s", campaign.error); break; }
+        ai_free(&ai_data);   /* no ai.bin: the units do what gameplay.c does (docs/CAMPAIGN_RUNTIME.md, "missing: the actors only do what gameplay.c does") */
+        if (campaign_begin_state(1) < 0) { campaign_fail("FIREFIGHT start state failed (actor tables)"); break; }
+        campaign_valid = 1;
+        weapon_init(&weapon);   /* the loadout: the pistol, two frag grenades; the rest is on the floor */
+        weapon.kind = WPN_PISTOL;
+        campaign_armed = 1;
+        gameplay.player.grenades = 2;
+        gameplay.player.plasma_grenades = 0;
+        memset(&ff_world, 0, sizeof(ff_world));
+        ff_world.seed = (uint32_t)timer_ms_gettime64() * 2654435761u + 0x1f123bb5u;
+        printf("FIREFIGHT PURGATORY seed %08lx\n", (unsigned long)ff_world.seed);
+        if (map_has_dialogue(map_current())) {   /* the campaign's sound: the dialogue streams carry the music (level_campaign does the same before its first BSP) */
+            loading_show("Loading music", "dialogue_index.bin");
+            if (dialogue_init(NULL) == 0) loading_set_tick(dialogue_poll);
+        }
+        dialogue_set_volumes(255, music_volume);
+        if (!asset_tag_count()) asset_tagindex_open(map_file("tagindex.bin"));
+        campaign_music = firefight_music_tag();
+        campaign_music_volume = 255;
+        if (campaign_music != CAMPAIGN_NONE && campaign_music != UINT32_MAX) {
+            printf("FIREFIGHT music: %s\n", asset_tag_name(campaign_music));
+            dialogue_music_start(campaign_music, campaign_music_volume);
+        } else { campaign_music = CAMPAIGN_NONE; printf("FIREFIGHT music: the host map has no looping sound named music: silence\n"); }
+        const int status = level_view("ff", controls, video, 1);
+        if (status == 5) continue;   /* the player died */
+        result = status == 6 || status == 1 ? 0 : -1;
+        break;
+    }
+    dialogue_stop();
+    dialogue_music_kill();
+    loading_set_tick(NULL);
+    loading_set_banner(NULL);
+    dialogue_shutdown();
+    campaign_mode = 0;
+    firefight_mode = 0;
+    campaign_free(&campaign);
+    campaign_valid = checkpoint_valid = 0;
+    if (result < 0) printf("FIREFIGHT: %s\n", campaign_error[0] ? campaign_error : "the arena did not load");
+    level_set_map(entry_map);   /* the menu's map again; the host's tables go, as a level select drops them */
+    asset_tagindex_close();     /* reopened by the next load */
+    printf("FIREFIGHT leave: result %d, %lu KB RAM free, %lu KB VRAM free\n", result, (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
+    return result;
 }

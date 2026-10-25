@@ -16,7 +16,9 @@ typedef struct {
 
 int coll_load(const char *path);                 /* 0 ok */
 void coll_free(void);
-int coll_loaded(void);
+int coll_loaded(void);   /* a BSP is loaded, or coll_set_analytic is on */
+/* FIREFIGHT's arena has no BSP: 1 makes coll_loaded true with nothing but the coll_set_extra hook as the world (every trace is the hook's). 0 undoes it (the BSP unload). */
+void coll_set_analytic(int on);
 /* Per-frame cost counters (PERF_PLAN phase 0): BSP point descents, sheets that got a bounds test, sheets that reached the face test. */
 typedef struct { uint32_t point_traces, sheet_boxtests, sheet_facetests; } coll_stats_t;
 void coll_stats_read_reset(coll_stats_t *out);

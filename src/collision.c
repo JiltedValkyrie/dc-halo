@@ -41,7 +41,9 @@ static float grid_lo[2], grid_inv[2];
 static const sheet_t *grid_sheets;       /* the sheet array the grid describes: a swapped in coll model's sheets get the linear scan */
 static int grid_enabled = 1;
 
-int coll_loaded(void) { return nodes != NULL; }
+static int analytic_on;   /* FIREFIGHT (firefight.h): the world is the extra hook alone, no BSP; collision "is loaded" for every caller that only needs coll_trace */
+int coll_loaded(void) { return nodes != NULL || analytic_on; }
+void coll_set_analytic(int on) { analytic_on = on != 0; }
 
 int coll_tables(const uint32_t **out_nodes, uint32_t *out_node_count, const float **out_planes, uint32_t *out_plane_count) {
     if (!nodes || !planes) return -1;
