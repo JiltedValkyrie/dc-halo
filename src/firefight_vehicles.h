@@ -23,6 +23,8 @@
 #define FFVH_GHOST_PLAYER_WU 10.0f /* a Ghost: at least this far */
 #define FFVH_GHOST_INFANTRY 3u
 #define FFVH_UPRIGHT_K 0.5f        /* up.k below this: upside down or on its side, unusable */
+#define FFVH_NOTICE_S 6.0f         /* WARTHOG INBOUND: the HUD line stays this long (her first playtest, 2026-10-25: "I never saw a warthog spawn") */
+#define FFVH_REMIND_LAST_WAVE 3    /* the line comes back at the start of waves 2 .. this one while nobody sits in the Warthog */
 
 /* 1 when no prop of the arena's grid (ff_cell_prop: the same deterministic cells the live set streams from, so it holds wherever the player is) comes within
  * `clear` of (x, y). Uses the prop box of the host's model when it has one (ff_model_dim_t), else the primitive's. */
@@ -123,6 +125,15 @@ static inline int ffvh_positions(const ff_world_t *w, float out[][3], int16_t id
         n++;
     }
     return n;
+}
+
+/* Where a point (dx, dy from the player) lies from the view, as a clock hour: 12 ahead, 3 right, 6 behind, 9 left. yaw: the camera's (forward = cos yaw, sin yaw;
+ * level.c set_camera: right = (sin yaw, -cos yaw), so an angle to the left is positive and the hour runs the other way). */
+static inline int ffvh_clock(float dx, float dy, float yaw) {
+    const float rel = shz_atan2f(dy, dx) - yaw;
+    int h = (int)shz_fmodf(shz_roundf(-rel * (12.0f / 6.2831853f)), 12.0f);
+    if (h <= 0) h += 12;
+    return h;
 }
 
 #endif

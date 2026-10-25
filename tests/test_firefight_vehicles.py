@@ -134,6 +134,20 @@ class LevelGlue(unittest.TestCase):
         vs = (ROOT / "src/vehsound.c").read_text(encoding="utf-8")
         self.assertIn("for (uint32_t i = 0; i < vs_block_rows && !vs_type_mask; i++) {", vs)   # the campaign's area loop, untouched with no mask
 
+    def test_warthog_inbound_line(self):
+        """Her first playtest (2026-10-25): "I never saw a warthog spawn" (her image, build 463 = bc94a37, predates FFVEH). The Warthog now announces itself: a green
+        HUD line WARTHOG INBOUND with its clock hour and distance from the view, live for FFVH_NOTICE_S when it is made (the run's start, a respawn at a wave's end),
+        and the reminder at the start of waves 2 .. FFVH_REMIND_LAST_WAVE while nobody sits in it."""
+        tick = body(self.level, "static void firefight_vehicles_tick(unsigned events) {")
+        self.assertEqual(tick.count("ff_veh.notice = 1; ff_veh.notice_age = 0.0f;"), 2)   # the start spawn and the respawn
+        self.assertIn("ff.dir.wave >= 2 && ff.dir.wave <= FFVH_REMIND_LAST_WAVE", tick)
+        self.assertIn("!vehicle_occupied(&vehicles.v[hv])) { ff_veh.notice = 2;", tick)
+        draw = self.level[self.level.index("static void firefight_draw(int translucent) {"):]
+        self.assertIn('"WARTHOG INBOUND" : "WARTHOG", ffvh_clock(dx, dy, yaw), metres);', draw)
+        self.assertIn("if (ff_veh.notice) ff_veh.notice_age += dt;", self.level)
+        self.assertIn("ff_veh.seat_timer = 0; ff_veh.notice = 0;", self.level)   # a fresh run forgets the line
+        self.assertIn('printf("FIREFIGHT vehicle: type %d at (%.1f, %.1f), slot %d\\n"', self.level)   # the serial line of a spawn stays
+
 
 if __name__ == "__main__":
     unittest.main()
