@@ -1,274 +1,187 @@
 # SH4DOW-DC
 
-Soft self-shadow for a skinned character. This is the Foggy Hill self-shadow from [Halo: Dreamcast Evolved](https://github.com/JiltedValkyrie/dc-halo). It requires [SH4ZAM](https://github.com/gyrovorbis/sh4zam) by Falco Girgis. The dots, the cross, the square root, and the smoothstep are that library.
+Soft self-shadow for skinned characters, computed per vertex on the CPU. Each limb casts a soft column away from the light; a vertex inside a column gets darker. No shadow map, no second mesh, no extra draw, no video memory.
+
+Two files. C99. Made for the Sega Dreamcast (SH-4) with [SH4ZAM](https://github.com/gyrovorbis/sh4zam); builds in plain C anywhere else.
+
+Originally developed for [Halo: Dreamcast Evolved](https://github.com/JiltedValkyrie/dc-halo).
 
 ## Contents
 
-- [In a nutshell](#in-a-nutshell)
-- [Why it is this fast](#why-it-is-this-fast)
-- [Credits](#credits)
-- [What you need](#what-you-need)
-- [Columns](#columns)
-- [Per vertex](#per-vertex)
-- [Cost](#cost)
-- [Adjust it](#adjust-it)
+- [What it looks like](#what-it-looks-like)
+- [Quick start](#quick-start)
+- [How it works](#how-it-works)
 - [API](#api)
-- [Build](#build)
-- [Example](#example)
-- [Tests](#tests)
-- [License](#license)
+- [Tuning](#tuning)
+- [Cost](#cost)
+- [Build and test](#build-and-test)
+- [Credits and license](#credits-and-license)
 
-## In a nutshell
+## What it looks like
 
-The light picks the direction. Each limb grows a dark tube on the far side, pointing away from the light. The head tube starts at the neck. The other tubes start at their joint.
+<!-- PLACEHOLDER: two screenshots of the same shot, supplied after the next hardware build.
+     1. before: the hard limb volumes            2. after: SH4DOW-DC
+     Keep the same camera, the same light, the same character. -->
 
-A dot on the body inside a tube gets darker. The middle is darkest. The edge is only a little dark. Past the end of the tube, the color is normal. A dot on the bright side, between the limb and the light, stays normal.
+A dark band under the chin, the arm's shade across the chest, the chest's shade down the belly. The edge is a thin feather. The colour under the shade is the lit colour, darker: a red light stays red.
 
-The game does not shoot a ray to see if the light hits the tube. It puts the tube where the shadow falls and darkens the dots inside it.
+## Quick start
 
-If two tubes cover the same dot, the darker one wins. They do not add together and turn the spot black.
+Add `include/` to your include path and `src/sh4dow_dc.c` to your build. On the Dreamcast, SH4ZAM must be on the include path too. Anywhere else, define `SH4DOW_DC_NO_SH4ZAM`.
 
-The arm tube does not paint dots whose main bone is that arm. The chest tube still paints those dots, so the arm still looks shadowed. The face works the same way. The head tube skips the head's own dots. An arm tube can still fall across the cheek and darken it.
+```c
+#include <stdio.h>
+#include "sh4dow_dc.h"
 
-The tube does not paint grey. The lights write their color first, and the tube multiplies red, green, and blue by the same amount. A red light stays red inside the shadow. It is only darker. A normal shadow volume throws that color away and leaves a flat dark shape. This one keeps it, and the multiply is the same work it was already doing.
+int main(void) {
+    /* Posed joints in the vertices' space, their sphere radii, their bone ids: a head, a neck, a chest. */
+    const sh4dow_limb_t limbs[3] = {
+        { { 0.0f, 0.0f, 1.70f }, 0.10f, 12, SH4DOW_LIMB_HEAD },
+        { { 0.0f, 0.0f, 1.55f }, 0.06f,  9, SH4DOW_LIMB_NECK },
+        { { 0.0f, 0.0f, 1.30f }, 0.18f,  6, 0 },
+    };
+    const float down[3] = { 0.0f, 0.0f, -1.0f };         /* the way the shadow falls: Z up, light overhead */
+    float xyz[3] = { 0.03f, 0.0f, 1.00f };                /* one lit vertex on the chest ... */
+    float rgb[3] = { 1.0f, 0.9f, 0.8f };                  /* ... with its lit colour */
+    uint8_t bone = 6;                                     /* its first bone: the chest */
+    sh4dow_frame_t frame;
 
-No shadow map. No second draw. No video memory. Each dot only asks if it is inside a tube.
-
-## Why it is this fast
-
-A normal shadow volume builds a second mesh. It extrudes the character's outline away from the light, sends those extra triangles to the graphics chip, and asks every pixel "am I inside?" That test is yes or no, so the edge is hard. A soft edge means another pass, a blur, or a shadow map. The character has to be drawn again as the thing that receives the shadow. On the Dreamcast the cheap-shadow hardware also reserves a chunk of video memory just to hold that test.
-
-SH4DOW-DC never builds that mesh. The SH-4 is already holding each vertex to transform it, because it has no vertex shader. While the vertex is in hand, the test is smaller: is this dot inside one of the limb tubes? Most tubes die on one subtract, because the dot is not past that limb. A tube that survives does a distance check and a fade. That darkness is multiplied into the color about to be sent. Nothing extra is drawn. Nothing is stored in video memory. The soft edge is the fade, so it costs the same as a hard one.
-
-The tube is the trade. It is not the real outline of the arm. It is a radius around the bone. That is why the test can be a few dots instead of a silhouette.
-
-The idea came on 21 October 2026, after the hard limb volumes were already in. Those cannot fade. Each pixel is inside or it is not. The question on the table was whether the planar fog trick could act as a soft volume. Fog already softens a vertex and does not submit a second mesh. The same idea works for a shadow: write the darkness into the vertex color and do not submit the body again. It started as one column under the head. The other limbs, darker centers, and tubes aimed along the room light came next. After a boot it was fast enough to become the shadow the presets use.
-
-## Credits
-
-SH4DOW-DC is by Emerald May, 2026, made for [Halo: Dreamcast Evolved](https://github.com/JiltedValkyrie/dc-halo).
-GitHub: [JiltedValkyrie](https://github.com/JiltedValkyrie)
-
-The package requires [SH4ZAM](https://github.com/gyrovorbis/sh4zam) by Falco Girgis. SH4ZAM is MIT, Copyright (c) 2025, 2026 Falco Girgis. Keep that notice with the library.
-
-## What you need
-
-- [SH4ZAM](https://github.com/gyrovorbis/sh4zam). `sh4dow_dc.h` includes `<sh4zam/shz_sh4zam.h>`. The Dreamcast build does not compile without it.
-- Vertex positions in one space. View space or world space both work. Joints must use that same space.
-- A position and a radius for each limb you want to cast. A joint plus a sphere around it is enough.
-- The vertex's first bone id. A column skips a vertex whose first bone is that same bone. Every other column still shades it, so the limb still goes dark.
-- One direction: the way the shadow falls. Point it from the light toward the dark, then normalize it. If you have no light, use straight down in that same space. Down is `(0, 0, -1)` when Z is up, and `(0, -1, 0)` when Y is up.
-
-The original limb radius is the skeleton node's sphere radius times the character's scale.
-
-## Columns
-
-Use up to 14 columns. More than that still works. Fourteen is the cap the Dreamcast version spends. These are the numbers that shipped.
-
-On the Halo hero skeleton the first columns are fixed, then the rest are the largest remaining joint spheres:
-
-| Column | Halo node | Limb |
-| --- | --- | --- |
-| head | 12 | head |
-| neck | 9 | neck |
-| torso | 6 | torso |
-| arm | 13 | one arm |
-| arm | 14 | the other arm |
-| the rest | largest spheres left | forearms, legs, hips, and so on |
-
-Those node numbers are that skeleton only. In your game, name your own bones.
-
-Build two axes across the light so a column has a center line and a radius. Pick the world axis least aligned with the light, cross it with the light, and cross again. That pair does not collapse when the light is almost along X, Y, or Z.
-
-For each limb store:
-
-- `lt`, `lu`, `lw`: the joint center on the light axis and on the two side axes
-- `from`: how far along the light the column waits before it starts. `0` for every limb except the head
-- `inner = 1.25 * radius`
-- `outer = 1.35 * radius`
-- `top = 1 / (0.1 * radius)`
-
-The head column does not start at the head joint. It starts at the neck. With the neck center `neck_lt` and neck radius `neck_r`:
-
-```
-from = neck_lt + 0.8 * neck_r - head_lt
-if from <= 0, use the head radius instead
+    if(sh4dow_prepare(&frame, NULL, limbs, 3, down) <= 0)   /* once per character per frame, after posing */
+        return 1;
+    sh4dow_shade(&frame, xyz, sizeof(xyz), &bone, 1, rgb, sizeof(rgb), 1);   /* after lighting, before packing */
+    printf("rgb %.3f %.3f %.3f\n", rgb[0], rgb[1], rgb[2]);                   /* 0.350 0.315 0.280: under the head and neck */
+    return 0;
+}
 ```
 
-`from <= 0` happens when the light comes up from under the head. The column then starts one head radius along the light, which keeps the head column off the face. A character with no neck joint uses that same head-radius start.
+That file is `example/quickstart.c`. `make test` builds and runs it; the test suite checks that it matches this page. It prints `rgb 0.350 0.315 0.280`: the vertex sits under the head and neck columns, so it keeps 35% of its colour.
 
-## Per vertex
+What you pass in:
 
-Project the vertex onto the same three axes: `vt` along the light, `vu` and `vw` across it.
+- **Limbs.** For each limb you want to cast: the joint's position, a sphere radius around it, and the bone id of the vertices that belong to it. Positions and radii in the same space as your vertices (view space or world space, your choice). A skeleton's node sphere times the character's scale is the usual radius.
+- **Direction.** The way the shadow falls, from the light toward the dark, in that same space. Any length. With no light, use straight down: `(0, 0, -1)` for Z up, `(0, -1, 0)` for Y up.
+- **Vertices.** Position, lit colour, and first bone id. Call after lighting: the shade multiplies the colour by `1 - dark * strength`, it does not replace it.
 
-For each column:
+Flag the head `SH4DOW_LIMB_HEAD` and the neck `SH4DOW_LIMB_NECK` and the head's column starts at the base of the neck, so the chin stays lit. Leave the flags off and every column starts at its joint.
 
-```
-t = vt - lt - from
-```
+## How it works
 
-`t` is how far the vertex sits past the start, along the light. Skip the column when any of these is true:
+- Each limb is a column: a cylinder of radius `outer` that starts at the joint and runs `length` units along the light.
+- A vertex inside a column is shaded. Full strength within `inner` of the axis, fading to zero at `outer`. Full along the first `hold` of the length, fading to zero at the end. A short fade-in just past the start, so a vertex crossing the start plane does not pop.
+- Columns do not add. The darkest one wins.
+- A column skips the vertices of its own bone (first bone only). The other columns still shade them, so the limb is still shaded by the body.
+- The colour is scaled: `rgb *= 1 - dark * strength`. At the default `dark` 0.65 a fully shaded vertex keeps 35%.
 
-- `t <= 0` (the vertex is on the lit side of the start)
-- `t >= 1.8` (the column is 1.8 units long)
-- the vertex's first bone is this column's bone. The second bone is not checked. Other columns still shade that vertex, so the limb still goes dark.
+Two ways to evaluate a vertex:
 
-If the vertex is farther than `outer` from the center line, skip it. The squared distance avoids the square root:
-
-```
-perp2 = (vu - lu)^2 + (vw - lw)^2
-if perp2 >= outer * outer, skip
-```
-
-Otherwise the column's strength is:
-
-```
-core = 1 - smoothstep(inner, outer, sqrt(perp2))
-s    = core
-     * saturate(t * top)
-     * (1 - smoothstep(1.44, 1.8, t))
-```
-
-`smoothstep(a, b, x)` is 0 at `x <= a`, 1 at `x >= b`, and the usual smooth curve between them. `saturate` clamps to 0..1.
-
-That product does three things:
-
-- Inside `1.25 * radius` of the center line, `core` is 1. It falls to 0 at `1.35 * radius`. The edge is thin.
-- `saturate(t * top)` fades the column in over the first `0.1 * radius`. A vertex that wobbles across the start plane does not pop.
-- Strength stays full until `t = 1.44` (`0.8 * 1.8`), then fades out and hits 0 at `t = 1.8`.
-
-Keep the strongest column only:
-
-```
-dark = max(dark, s)
-```
-
-Columns do not multiply. Two limbs on the same vertex are not blacker than the darker one. Once `dark` is 1, later columns cannot win, so the search stops.
-
-Inside `inner` the core is exactly 1, so that vertex skips the square root. Before the hold distance the end fade is exactly 1, so that vertex skips the second smoothstep. The feather still uses the square root and the same cubic curve. The edge is not a squared-distance approximation.
-
-Then scale the vertex color:
-
-```
-rgb *= 1 - 0.65 * dark
-```
-
-At full strength the color is 35% of what it was. `dark == 0` leaves the color alone.
-
-The limbs shade the body, including each other. An arm column darkens the chest, the other arm, and the face. A vertex whose first bone is the arm skips only the arm column, and the chest column still darkens it. The head column starts at the neck and skips vertices whose first bone is the head. Another limb still darkens the face. A blended vertex skips only bone 0's column.
-
-## Cost
-
-`sh4dow_prepare` sorts the columns by where they start along the light and builds the fast path tables (one 32 byte row per column). Two per-vertex loops exist.
-
-**Simple loop** (`sh4dow_strength`, `sh4dow_shade`). Per vertex:
-
-1. One dot product puts the vertex on the light axis. A vertex before the first column's start, or past the last column's end, is in no column. It stops there.
-2. Otherwise two more dot products (one SH4ZAM `dot2`) put it across the light.
-3. The columns run in order. The first one that starts at or past the vertex ends the search, because every later one starts further along. So a vertex only visits the columns above it.
-4. Most of those reject on the length or on the squared radius. A survivor takes the square root only in the feather ring, and the end smoothstep only past the hold. The fade widths are reciprocals computed once per column, not once per vertex.
-
-**Ball lists** (`sh4dow_ball_columns`, `sh4dow_capsule_columns`, `sh4dow_strength_list`). Skinned vertices come in groups that share a bone, and a game usually knows a sphere that holds every vertex of a bone (its posed node sphere). Once per bone per frame, `sh4dow_ball_columns` keeps only the columns that ball can touch: the columns whose disc the ball reaches, within its span along the light, less the bone's own column. A column whose full-strength span (past the fade-in, before the end fade) holds the whole ball is flagged FULL: for those the disc alone decides, no fade math per vertex. A vertex blended between two bones lies between its two bone images, inside the hull of the two balls: `sh4dow_capsule_columns` lists for that hull. Per vertex:
-
-1. `frame->rows` puts the vertex on the light axis and the two side axes, relative to the frame's origin. On the Dreamcast that is the 3x4 in XMTRX: three loads and one FTRV.
-2. Each listed column costs one 4-wide dot (FIPR) and one compare: the row c = (-2 lu', -2 lw', 1, lu'^2 + lw'^2 - outer^2) against (vu', vw', vu'^2 + vw'^2, 1) is perp^2 - outer^2. At or above 0: outside, next. At or below inner^2 - outer^2: the solid core, strength 1, and a FULL entry ends the search.
-3. The feather ring recovers perp^2 with one add and takes the square root (FSRRA) and the cubic. A non-FULL entry adds the start test, the fade-in and the end fade, as the simple loop.
-
-The list drops only columns that cannot touch the ball, so the darkest column is the same one. The two loops measure the distance to the axis differently (two products, or one expanded dot product relative to the frame's origin), so their strengths agree to float rounding, not to the bit: over the 1,063,664 skinned vertices of the client's shipped models, the largest difference is 0.000063, and a packed colour moves by one step on about one vertex in 75,000. The SH-4 FIPR rounds its own way, within the same margin. The expanded square does lose precision for a column much thinner than its distance from the mean joint (about one colour step at 1:100, wrong near 1:3000): keep tiny limbs out of the list loop.
-
-Measured by the client, Halo: Dreamcast Evolved, on the Dreamcast, with the simple loop over every column, unsorted: 14.70 ms for 84 columns over 5406 vertices of six characters, 544 SH-4 cycles a vertex. The sorted loop and the ball lists are not measured on hardware yet. A cycle model fitted to that one number puts them near half and a fifth of it; the model counts instructions and leaves out the cache misses on the vertex stream, which the list loop still pays, so expect the hardware figure above the model's.
-
-Fourteen columns on one character is the original budget. The original also shades at most six characters a frame, nearest first, and fades a character's shade out with distance: full to 3 units from the camera, nothing at 5, and only five columns past 4. Those are frame budgets, not part of the shade math. The library leaves them to you: pass fewer limbs, or scale the strength yourself.
-
-## Adjust it
-
-All distances use the same units as your joint positions. Change one number and look at one character in a close shot before you change the next.
-
-| Number | Ships as | What it does | Raise it | Lower it |
-| --- | --- | --- | --- | --- |
-| column count | 14 | how many limbs cast | more of the body casts, more CPU | cheaper, holes in the shade |
-| `inner / radius` | 1.25 | width of the solid core | fatter shade | thinner shade |
-| `outer / radius` | 1.35 | where the shade hits zero | wider, softer edge | harder edge. Keep it above `inner` |
-| length | 1.8 | how far the column runs along the light | shade reaches farther down the body | shade stops close to the limb |
-| hold | 0.8 | fraction of the length that stays at full strength | the end stays dark longer | the column fades sooner and looks softer |
-| dark | 0.65 | `rgb *= 1 - dark * strength` | darker. 1.0 leaves 0% at full strength | lighter. 0 leaves the color untouched |
-| collar | 0.8 | neck radii past the neck center where the head column starts | the head column starts lower and misses more of the jaw | it starts higher and can stain the chin |
-| fade-in | 0.1 | radii along the light before the column is at full strength | softer start, less flicker | sharper start, a vertex can flicker as it crosses the plane |
-| first-bone skip | on | a column skips vertices whose first bone is that column | turn it off and a column also darkens its own bone, so the face can sit in the head column | leave it on. Other columns still shade that limb |
-| blend | max | overlapping columns | a multiply makes overlaps much darker | max keeps one darkness |
-
-Map the head and the neck yourself if you want the chin rule. Any other limb can start at its joint (`from = 0`).
-
-If your radii are in a different unit from the vertices, the columns are the wrong size. Scale the radii into vertex space before you multiply by 1.25 and 1.35.
-
-If the shade falls toward the light instead of away from it, flip the direction.
-
-If the whole character darkens, `outer` is far bigger than the body. If nothing darkens, the direction is flipped, the radii are tiny, or the vertex position and the joint position are in different spaces.
-
-Run this after the vertex already has its normal lighting. The multiply dims that color. It does not replace it.
+1. **Every column** (`sh4dow_strength`, `sh4dow_shade`). One dot product puts the vertex on the light axis; a vertex outside every column's span stops there. The columns are sorted by start, so the loop stops at the first column that starts past the vertex.
+2. **Column lists** (`sh4dow_ball_columns`, `sh4dow_strength_list`). If you know a ball that holds every vertex of a bone (its posed node sphere, grown by anything that moves vertices after skinning), list once per bone per frame the columns that ball can touch. A column whose full-strength span holds the whole ball is flagged, and costs one dot product and one compare per vertex. A vertex blended between two bones lies in the hull of two balls: `sh4dow_capsule_columns`. The list only drops columns that cannot reach the ball, so the result is the same strength up to float rounding (see Cost).
 
 ## API
+
+Everything is in `include/sh4dow_dc.h`. The per-vertex functions are `static inline`: no call per vertex.
+
+| Function | When | What |
+| --- | --- | --- |
+| `sh4dow_params_default` | once | fills `sh4dow_params_t` with the shipped tuning (the Tuning table) |
+| `sh4dow_prepare` | per character, per frame | builds the frame: the columns, sorted by start, and the fast-path tables. Returns the column count; 0 means nothing to shade |
+| `sh4dow_shade` | per vertex batch | multiplies float rgb triples by the shade. Byte strides; `bone0` NULL turns the own-bone skip off |
+| `sh4dow_axes`, `sh4dow_strength` | per vertex | the strength 0..1 of one vertex against every column, for your own colour math |
+| `sh4dow_project` | per ball, per vertex | a point onto the frame's axes, origin-relative. On the Dreamcast, `frame->rows` in XMTRX does the same with one FTRV |
+| `sh4dow_ball_columns` | per bone, per frame | the columns a ball can touch, at most `frame->count` bytes |
+| `sh4dow_capsule_columns` | per bone pair, per frame | the same for the hull of two balls (a blended vertex) |
+| `sh4dow_strength_list` | per vertex | the strength from the projection, against a list |
+| `sh4dow_strength_rel` | per vertex | the strength from the projection, against every column |
+
+The prototypes, as the header declares them (the test suite compiles this block against the header):
 
 ```c
 #include "sh4dow_dc.h"
 
 void sh4dow_params_default(sh4dow_params_t *params);
-int  sh4dow_prepare(sh4dow_frame_t *frame, const sh4dow_params_t *params,   /* params NULL: the shipped numbers */
-                    const sh4dow_limb_t *limbs, unsigned limb_count, const float direction[3]);
+int sh4dow_prepare(sh4dow_frame_t *frame, const sh4dow_params_t *params,
+                   const sh4dow_limb_t *limbs, unsigned limb_count, const float direction[3]);
+unsigned sh4dow_ball_columns(const sh4dow_frame_t *frame, float ct, float cu, float cw, float r,
+                             unsigned own, uint8_t out[SH4DOW_COLUMN_MAX]);
+unsigned sh4dow_capsule_columns(const sh4dow_frame_t *frame, const float a[3], float ra,
+                                const float b[3], float rb, unsigned own, uint8_t out[SH4DOW_COLUMN_MAX]);
 void sh4dow_shade(const sh4dow_frame_t *frame, const float *xyz, size_t xyz_stride,
                   const uint8_t *bone0, size_t bone_stride, float *rgb, size_t rgb_stride, unsigned count);
-
-/* inline, for your own vertex loop: the simple loop */
-sh4dow_axes_t sh4dow_axes(const sh4dow_frame_t *frame);
-float sh4dow_strength(const sh4dow_frame_t *frame, const sh4dow_axes_t *axes, float x, float y, float z, unsigned own);
-
-/* the ball lists: once per bone (or bone pair) per frame, then the fast loop per vertex */
-void     sh4dow_project(const sh4dow_frame_t *frame, float x, float y, float z, float out[3]);   /* or frame->rows through XMTRX */
-unsigned sh4dow_ball_columns(const sh4dow_frame_t *frame, float ct, float cu, float cw, float r, unsigned own, uint8_t out[SH4DOW_COLUMN_MAX]);
-unsigned sh4dow_capsule_columns(const sh4dow_frame_t *frame, const float a[3], float ra, const float b[3], float rb, unsigned own, uint8_t out[SH4DOW_COLUMN_MAX]);
-float    sh4dow_strength_list(const sh4dow_frame_t *frame, float vt, float vu, float vw, const uint8_t *list, unsigned n);
-float    sh4dow_strength_rel(const sh4dow_frame_t *frame, float vt, float vu, float vw, unsigned own);   /* every column, from the projection */
+static inline sh4dow_axes_t sh4dow_axes(const sh4dow_frame_t *frame);
+static inline void sh4dow_project(const sh4dow_frame_t *frame, float x, float y, float z, float out[3]);
+static inline float sh4dow_strength(const sh4dow_frame_t *frame, const sh4dow_axes_t *axes,
+                                    float x, float y, float z, unsigned own);
+static inline float sh4dow_strength_rel(const sh4dow_frame_t *frame, float vt, float vu, float vw, unsigned own);
+static inline float sh4dow_strength_list(const sh4dow_frame_t *frame, float vt, float vu, float vw,
+                                         const uint8_t *list, unsigned n);
 ```
 
-- `sh4dow_prepare` once per character per frame. It returns the number of columns stored (0: nothing to shade, skip the character).
-- `sh4dow_shade` multiplies float `rgb` triples by `1 - dark * strength`. Use it when your lit colours are floats.
-- `sh4dow_axes` plus `sh4dow_strength` when you pack colours yourself or tint the shadow. Call `sh4dow_axes` once before the loop, then `sh4dow_strength` per vertex. It returns 0..1 and is inline, so there is no call per vertex. `own` is the vertex's first bone, or `SH4DOW_BONE_NONE`.
-- The ball lists when your vertices come grouped by bone and you know a sphere that holds every vertex of a bone (grow it by anything that moves vertices after skinning). `sh4dow_project` the sphere's centre, `sh4dow_ball_columns` once per bone per frame (the list is at most `frame->count` bytes), then per vertex `sh4dow_project` (or `frame->rows` in XMTRX) and `sh4dow_strength_list`. A vertex blended between two bones takes `sh4dow_capsule_columns` of its two spheres, or `sh4dow_strength_rel`. Pass the ball a radius that really holds the vertices: the list is exact for points inside the ball and says nothing about points outside.
-- `sh4dow_frame_t` is about 3 KB (32 columns and their fast path rows). One per character you are drawing, or one you reuse.
+Types: `sh4dow_limb_t` (position, radius, bone, flags), `sh4dow_params_t` (the Tuning table), `sh4dow_frame_t` (about 3 KB: up to `SH4DOW_COLUMN_MAX` = 32 columns and their tables; one per character drawn, or one reused). `own` is a vertex's first bone, or `SH4DOW_BONE_NONE` for no skip. The lists: `SH4DOW_LIST_INDEX` masks the column, `SH4DOW_LIST_FULL` marks an entry the fades do not touch.
 
-## Build
+Rules of use:
 
-Two files: `include/sh4dow_dc.h` and `src/sh4dow_dc.c`. Add the `.c` to your build and `include/` to your include path, or build the library:
+- Call `sh4dow_prepare` after posing and before the vertex pass. `direction` may be any length; a zero or non-finite direction, or bad params, store no columns and return 0.
+- The list functions are exact for points inside the ball and say nothing about points outside it. Give the ball a radius that really holds the vertices.
+- `sh4dow_strength_list` expands the distance test algebraically, so a column far thinner than its distance from the frame's origin (the mean joint) loses precision: about one colour step at a ratio of 1:100, a wrong answer near 1:3000. Keep such limbs out of the list loop, or use `sh4dow_strength`.
+- Nothing allocates, touches globals or needs a floating point mode. Separate frames are independent, so separate threads may use separate frames.
+
+## Tuning
+
+Distances are in your vertex units. The `_scale` values multiply the limb's radius. Change one number and look at one character up close before the next.
+
+| Field of `sh4dow_params_t` | Macro | Default | Means | Raise it | Lower it |
+| --- | --- | --- | --- | --- | --- |
+| `inner_scale` | SH4DOW_INNER | 1.25 | solid core radius, in limb radii | fatter shade | thinner shade |
+| `outer_scale` | SH4DOW_OUTER | 1.35 | radius where the shade reaches zero, in limb radii | wider, softer edge | harder edge. Keep it above `inner_scale` |
+| `length` | SH4DOW_LENGTH | 1.8 | how far the column runs along the light | shade reaches farther down the body | shade stops near the limb |
+| `hold` | SH4DOW_HOLD | 0.8 | fraction of the length at full strength | the end stays dark longer | the column fades sooner |
+| `dark` | SH4DOW_DARK | 0.65 | colour lost at full strength | darker. 1.0 leaves black | lighter. 0 leaves the colour alone |
+| `collar` | SH4DOW_COLLAR | 0.8 | neck radii past the neck centre where the head column starts | starts lower, misses more of the jaw | starts higher, can stain the chin |
+| `fade_in` | SH4DOW_FADE_IN | 0.1 | limb radii past the start before full strength | softer start, less flicker | sharper start |
+
+`sh4dow_params_default` fills these. Pass `NULL` to `sh4dow_prepare` for the same. The header's macros are the source of truth; the test suite checks this table against them.
+
+Budgets the library leaves to you: how many limbs cast (the original game spends 14 on a character: the head, neck, torso and both arms, then the largest joint spheres), how many characters a frame (the original: the six nearest), and any fade with distance.
+
+Symptoms: the shade falls toward the light, flip `direction`. The whole character darkens, `outer_scale` times your radii is bigger than the body. Nothing darkens, the direction is flipped, the radii are in another unit than the vertices, or joints and vertices are in different spaces.
+
+## Cost
+
+**Measured on the Dreamcast** by the original game (one cutscene, six characters, 84 columns, 5406 vertices, 33 ms frame): **14.70 ms** for the shade, with the every-column loop before it was sorted. That is 2.72 us, or 544 SH-4 cycles, per vertex.
+
+**Measured on a PC**, over the 1,063,664 skinned vertices of that game's shipped character models in the bind pose, under two lights (`tests/sh4dow_census.c` in the game's repository): columns visited per vertex, every column 13.3; the sorted loop 5.2; the column lists 2.6. Four vertices in a hundred belong to a bone no column reaches. The list loop and the every-column loop agree within 0.000063 of strength, which moves a packed 8-bit colour by one step on about one vertex in 75,000.
+
+**Estimate**, from an SH-4 instruction model fitted to the one hardware number and not yet measured: the sorted loop at about half of the 14.70 ms, the column lists at about a fifth. Memory stalls on the vertex stream are not in the model, so expect the hardware figure above the model's; a reviewer's reading is 3.5 to 4.5 ms for that scene.
+
+<!-- PLACEHOLDER: after the next hardware build, the same scene measured again. Fill in and delete the estimate above.
+| Scene                        | Columns | Vertices | Before   | After |
+| --- | --- | --- | --- | --- |
+| six characters, 33 ms frame  | 84      | 5406     | 14.70 ms |       | -->
+
+Why it is cheap: the CPU already holds every vertex to transform it (the SH-4 has no vertex shader). The shade is a few dot products on that vertex, and the colour write it was already going to do. Nothing extra is drawn or stored. The soft edge is a fade, so it costs the same as a hard one.
+
+## Build and test
 
 ```sh
-make test                       # host: plain C path, runs test/shade_test and example/example
-make dc SH4ZAM=/path/to/sh4zam  # Dreamcast: build/libsh4dow_dc.a (KallistiOS environment sourced)
+make test                        # host, plain C: test/shade_test, example/example, example/quickstart
+make dc SH4ZAM=/path/to/sh4zam   # Dreamcast: build/libsh4dow_dc.a (KallistiOS environment sourced)
 ```
 
-The Dreamcast build needs SH4ZAM's headers (`-I<sh4zam>/include`) and these flags, the ones SH4ZAM's fast paths expect: `-ffast-math -ffp-contract=fast -mfsrra -mfsca -fno-math-errno`. Link SH4ZAM's library as you already do. The library itself needs no KallistiOS header.
+The Dreamcast build wants SH4ZAM's include path and the flags its fast paths expect: `-ffast-math -ffp-contract=fast -mfsrra -mfsca -fno-math-errno`. Link SH4ZAM's library as you already do. The library needs no KallistiOS header.
 
-`SH4DOW_DC_NO_SH4ZAM` builds the same steps in plain C, for a host tool or a test. It is not the Dreamcast path.
+`test/shade_test.c`: one column's core, feather, fade-out, lit side and own-bone skip; a grid and random 14-limb frames against the plain formula with no early-outs; ball lists and capsule lists against the every-column loop, with a shrunk ball and a shrunk capsule that must be caught; a figure under a straight-down and a leaning light: the shade falls away from the light, the chin stays lit, a mirrored figure mirrors.
 
-## Example
+## Credits and license
 
-`example/example.c`: a head, a neck and a chest, the light straight down, four vertices. `make test` runs it:
+SH4DOW-DC is by Emerald May, 2026. GitHub: [JiltedValkyrie](https://github.com/JiltedValkyrie). The line the game shows: `SH4DOW-DC (c) 2026 Jilted Valkyrie`.
 
-```
-chin         rgb 1.000 1.000 1.000
-upper chest  rgb 0.350 0.350 0.350
-belly        rgb 0.350 0.350 0.350
-hand         rgb 1.000 1.000 1.000
-```
+Dreamcast math: [SH4ZAM](https://github.com/gyrovorbis/sh4zam), Copyright (c) 2025, 2026 Falco Girgis, MIT. Keep that notice with the library.
 
-The chin stays lit (the head column starts at the neck). The chest and belly sit under the neck and head columns. The hand is out to the side.
+A credits line you can copy:
 
-## Tests
+> Soft self-shadow: SH4DOW-DC by Emerald May (JiltedValkyrie), from Halo: Dreamcast Evolved. Dreamcast math: SH4ZAM by Falco Girgis.
 
-`test/shade_test.c` (in `make test`): one column's core, feather, fade-out, lit side and own-bone skip; a grid and 50 random 14-limb frames against the formula above (every column, no early outs); ball lists (60 frames x 40 balls x 25 points inside each, some frames 10 units from the origin) and capsule lists (40 x 40 x 25 blended points) against `sh4dow_strength`, with a shrunk ball and a shrunk capsule that must be caught; and a hand-made figure under a straight-down and a leaning light: the shade falls away from the light, the chin stays lit, a mirrored figure mirrors.
-
-## License
-
-The same text is in [LICENSE](LICENSE).
+The license, the same text as [LICENSE](LICENSE):
 
 SH4DOW-DC
 Copyright (c) 2026 Emerald May
@@ -285,9 +198,3 @@ The original implementation, or substantially similar derivatives, may not be so
 Commercial distribution of larger products incorporating this implementation is expressly permitted.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
-A credits line you can copy:
-
-> Soft self-shadow: SH4DOW-DC by Emerald May (JiltedValkyrie), from Halo: Dreamcast Evolved.
-
-> Dreamcast math: SH4ZAM by Falco Girgis.

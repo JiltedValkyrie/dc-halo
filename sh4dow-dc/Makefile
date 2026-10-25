@@ -1,6 +1,6 @@
 # SH4DOW-DC
 #
-#   make test                  host check of the plain C path: test/shade_test and example/example
+#   make test                  host check of the plain C path: test/shade_test, example/example, example/quickstart
 #   make dc SH4ZAM=<checkout>  Dreamcast library build/libsh4dow_dc.a (KallistiOS environment sourced)
 #   make clean
 
@@ -16,9 +16,10 @@ DC_FLAGS = -O2 -Wall -Wextra -Iinclude -I$(SH4ZAM)/include -ffast-math -ffp-cont
 
 .PHONY: test dc clean
 
-test: $(BUILD)/shade_test $(BUILD)/example
+test: $(BUILD)/shade_test $(BUILD)/example $(BUILD)/quickstart
 	$(BUILD)/shade_test
 	$(BUILD)/example
+	$(BUILD)/quickstart
 
 $(BUILD)/%: src/sh4dow_dc.c include/sh4dow_dc.h
 	@mkdir -p $(BUILD)
@@ -26,6 +27,7 @@ $(BUILD)/%: src/sh4dow_dc.c include/sh4dow_dc.h
 
 $(BUILD)/shade_test: test/shade_test.c
 $(BUILD)/example: example/example.c
+$(BUILD)/quickstart: example/quickstart.c
 
 dc: $(BUILD)/libsh4dow_dc.a
 

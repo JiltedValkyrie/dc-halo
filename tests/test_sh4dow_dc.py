@@ -31,6 +31,42 @@ class LibraryTests(unittest.TestCase):
         self.assertRegex(out, r"chin\s+rgb 1\.000")
         self.assertRegex(out, r"belly\s+rgb 0\.350")
 
+    def test_quickstart(self):
+        self.assertIn("rgb 0.350 0.315 0.280", build_and_run(["example/quickstart.c", "src/sh4dow_dc.c"]))
+
+    def test_readme_snippets_compile(self):
+        """Every C block of the README compiles against the header: the quick start block is example/quickstart.c itself (built and run), the
+        prototype block is compiled with -fsyntax-only so a prototype that drifts from the header is a conflicting declaration."""
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            raise unittest.SkipTest("host gcc unavailable")
+        readme = (LIB / "README.md").read_text(encoding="utf-8")
+        blocks = re.findall(r"```c\n(.*?)```", readme, re.S)
+        self.assertGreaterEqual(len(blocks), 2)
+        mains = [b for b in blocks if "int main(" in b]
+        self.assertEqual(len(mains), 1)
+        self.assertEqual(mains[0].rstrip(), (LIB / "example" / "quickstart.c").read_text(encoding="utf-8").rstrip())
+        with tempfile.TemporaryDirectory() as tmp:
+            for i, block in enumerate(blocks):
+                if block is mains[0]:
+                    continue
+                src = Path(tmp) / f"block{i}.c"
+                src.write_text(block if '#include "sh4dow_dc.h"' in block else '#include "sh4dow_dc.h"\n' + block, encoding="utf-8")
+                subprocess.run([cc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", "-DSH4DOW_DC_NO_SH4ZAM", "-I", str(LIB / "include"), str(src)], check=True)
+
+    def test_readme_tuning_table_matches_header(self):
+        """The Tuning table's Default column is the header's SH4DOW_* value, and every tuning macro of the header is in the table."""
+        readme = (LIB / "README.md").read_text(encoding="utf-8")
+        header = (LIB / "include" / "sh4dow_dc.h").read_text(encoding="utf-8")
+        table = dict(re.findall(r"\| (SH4DOW_[A-Z_]+) \| ([0-9.]+) \|", readme))
+        macros = dict(re.findall(r"#define (SH4DOW_(?:INNER|OUTER|LENGTH|HOLD|DARK|COLLAR|FADE_IN))\s+([0-9.]+)f", header))
+        self.assertEqual(len(macros), 7)
+        self.assertEqual(set(table), set(macros))
+        for name, value in macros.items():
+            self.assertEqual(float(table[name]), float(value), name)
+        for word in ("Halo 2", "jiggle", "Cortana", "AGE"):
+            self.assertIsNone(re.search(r"\b" + re.escape(word) + r"\b", readme), word)   # the README is for the library's users: no game internals
+
     def test_standalone(self):
         """No game header, no local path, no game data in the library."""
         for path in LIB.rglob("*"):
