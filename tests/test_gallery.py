@@ -537,8 +537,8 @@ class WiringTests(unittest.TestCase):
 
     def test_music_keeps_looping(self):
         main_c = (ROOT / "src/main.c").read_text(encoding="utf-8")
-        self.assertIn("if(action!=6) audio_shutdown();", main_c)
-        self.assertIn("if(action!=6) audio_init();", main_c)
+        self.assertIn("if(!keep_audio) audio_shutdown();", main_c)
+        self.assertIn("if(!keep_audio) audio_init();", main_c)
         g = function("level_gallery")
         self.assertIn("loading_set_tick(audio_music_loading_tick);", g)
         self.assertIn('audio_music_stats_reset("GALLERY");', g)
