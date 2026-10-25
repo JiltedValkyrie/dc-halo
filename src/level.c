@@ -17,6 +17,7 @@
 #include "firefight_tp.h"
 #include "grenade_throw.h"      /* the player's grenade throw: wind-up, the hand at frame 2, the release at the clip's key frame (OpenCE units.c) */       /* FIREFIGHT's third person: the camera spring, the aim through the reticle, the legs */
 #include "outpost_intro.h"   /* the OUTPOST opening and its reader (level_outpost_intro) */
+#include "firefight_tags.h"   /* name tags and typing dots over the allies (firefight_tags_draw) */
 #include "firefight_chat.h"     /* ... its CHAT LOG tab (83's chat lines) */
 #include "firefight_allies.h"   /* ... its WAVE tab (the bots and their states) */
 #include "vmu_bio.h"
@@ -14960,6 +14961,48 @@ static void firefight_overlay_draw(void) {
     mw_text_fit(s, MW_FONT_SMALL, 40, 468, "L / R  TABS     LEFT / RIGHT  CHOOSE     A  SELECT     B / START  BACK TO THE FIGHT", MW_MUTE, 560, 100, 70, 0);
 }
 
+/* NAME TAGS and TYPING DOTS (src/firefight_tags.h; Halo: DCE DEPARTURE: Halo 2 floats names over allies, CE does not). Drawn inside render_world, so `cam` and the axes are the render camera (the third
+ * person camera when it is on); the screen constants are this frame's. Every living ally has its tag in its armour colour over its head (a downed one dim, a dead one none); the local player's own
+ * tag is never drawn in first person, and in third person only while he types (the dots over his own head). The dots show from the moment a bot's line is queued until it is shown. Not drawn over
+ * the CARNAGE REPORT (firefight_hud returns first). No occlusion test (see the header). */
+static int ff_tp_active(void);
+static void firefight_tags_draw(void) {
+    if (!ff_allies_ready) return;
+    fft_ally_t allies[FFA_BOTS + 1];
+    unsigned n = 0;
+    for (unsigned i = 0; i < FFA_BOTS; i++) {
+        const ffa_bot_t *b = &ff_allies.bot[i];
+        if (b->state != FFA_ALIVE && b->state != FFA_DOWNED) continue;   /* absent or dead: no tag */
+        const gameplay_actor_t *a = b->actor >= 0 && b->actor < GP_MAX_ACTORS && gameplay.actors[b->actor].id == FF_BOT_ROW0 + i ? &gameplay.actors[b->actor] : NULL;
+        const float *feet = b->state == FFA_DOWNED || !a || !a->occupied ? b->pos : a->pos;
+        fft_ally_t *t = &allies[n++];
+        t->name = ffa_name((int)i + 1);
+        t->argb = ffa_argb((int)i + 1);
+        memcpy(t->feet, feet, sizeof(t->feet));
+        t->body = ob_bodies[ob_bot_body(i + 1)].cls >= OB_CLASS_MARINE_M ? FFT_BODY_MARINE : FFT_BODY_SPARTAN;
+        t->downed = b->state == FFA_DOWNED;
+        t->typing = ffc_bot_typing(&ff.chat, (int)i);
+    }
+    if (ff_tp_active() && chase_view_on && ffc_player_typing(&ff.chat) && !gameplay.player.dead) {   /* third person: his own tag and the dots while the chat line is open */
+        fft_ally_t *t = &allies[n++];
+        t->name = ff.chat.tag[0] ? ff.chat.tag : "CHIEF";
+        t->argb = ffc_who_argb(0);
+        t->feet[0] = ff_tp_prev_eye[0]; t->feet[1] = ff_tp_prev_eye[1]; t->feet[2] = ff_tp_prev_eye[2] - coll_eye_offset(player_head) - COLL_RADIUS;
+        t->body = FFT_BODY_SPARTAN;
+        t->downed = ff_allies.player_state == FFA_DOWNED;
+        t->typing = 1;
+    }
+    if (!n) return;
+    fft_view_t v;
+    memcpy(v.cam, cam, sizeof(v.cam)); memcpy(v.right, right_axis, sizeof(v.right)); memcpy(v.up, up_axis, sizeof(v.up)); memcpy(v.fwd, fwd_axis, sizeof(v.fwd));
+    v.scr_cx = scr_cx; v.scr_cy = scr_cy; v.scr_sx = scr_sx; v.scr_sy = scr_sy;
+    v.hud_scale = hud_scale; v.hud_scale_x = hud_scale_x; v.hud_off = hud_off; v.aspect = hud_get_aspect();
+    if (v.hud_scale <= 0.0f || v.hud_scale_x <= 0.0f || v.aspect <= 0.0f) return;
+    fft_tag_t tags[FFT_MAX_TAGS];
+    const int count = fft_collect(&v, allies, (int)n, ff.chat.clock, tags);
+    fft_draw(gallery_mw(), allies, tags, count);
+}
+
 static void firefight_hud(void) {
     if (!firefight_mode || !hud_text_ready()) return;
     if (ff.report_on) {   /* the CARNAGE REPORT replaces the rest of the screen: flat quads and the menus' text, no bitmap */
@@ -14967,6 +15010,7 @@ static void firefight_hud(void) {
         if (ff.gameover_buttons) ffgo_draw(gallery_mw(), &ff_gameover);
         return;
     }
+    firefight_tags_draw();   /* name tags and typing dots over the allies */
     ffc_draw(gallery_mw(), &ff.chat, ff_chat_hint());   /* the bots' chat: the last lines with their fade, the typing box, the wheel (nothing when it is quiet) */
     char line[96];
     const ff_dir_t *d = &ff.dir;
