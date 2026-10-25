@@ -236,7 +236,7 @@ class FirefightPins(unittest.TestCase):
         for needle in ("static void firefight_load_prop_models(", "if(firefight_mode) firefight_load_prop_models(pakf,table,mcount,loaded_as);", "static void firefight_prop_models_frame(void)", "firefight_prop_models_frame();",
                        "static void firefight_props_collide(void)", "firefight_props_collide();   /* every prop an objcoll instance", "objcoll_load(map_file(\"campaign/objcoll.pak\"));",
                        "radius < FF_PROP_RAY_R && ff_world.live_count && objcoll_trace(a, b, radius, &o)", "scenery\\\\h_barricade_small\\\\h_barricade_small", "scenery\\\\c_storage\\\\c_storage",
-                       "h oxy tank", "h computer bank", "c_uplink", "tree_leafy_fallentrunk_short", "boulder_doublewide", "has no collision tag"):
+                       "h oxy tank", "h computer bank", "box_only", "ff_prop_entry[p->kind] < 0 || !objcoll_loaded()", "uint8_t wreck;", "c_uplink", "tree_leafy_fallentrunk_short", "boulder_doublewide", "has no collision tag"):
             self.assertIn(needle, level, needle)
         self.assertNotIn("p->mesh", level)   # no primitive fallback: every live prop is a model
         header = read("src/firefight.h")

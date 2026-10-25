@@ -60,6 +60,8 @@ typedef struct {
     uint16_t tris;        /* the model's triangles (models.json), what the live budget counts */
     float hx, hy, h;      /* half extents of the model's bind box (model space, x then y) and its height */
     float cx, cy, z0;     /* the box centre relative to the model origin, and the model's lowest z */
+    float roll;           /* radians about the model's x axis, applied before the yaw (a wreck on its side); hx, hy, h, cx, cy, z0 are already of the rolled box */
+    uint8_t box_only;     /* no OpenCE collision tag: a ray meets the box too (a vehicle wreck) */
 } ff_kind_t;
 
 typedef struct {
@@ -279,7 +281,7 @@ static inline int ff_box_sweep(const float a[3], const float b[3], const float l
     return 1;
 }
 
-#define FF_PROP_RAY_R 0.1f   /* a trace thinner than this (a bullet, a sight line) is a ray: level.c asks the prop's CE collision tag; a body (the player, an actor, a grenade, the camera) hits the box below */
+#define FF_PROP_RAY_R 0.1f   /* a trace thinner than this (a bullet, a sight line) is a ray: level.c asks the prop's CE collision tag (a box_only kind, a vehicle wreck, has none: its box); a body (the player, an actor, a grenade, the camera) hits the box below */
 
 /* A body's sweep against one live prop: its bind box turned by the yaw (the CE tag's bounds, centred on the prop's spot), from the floor up, grown by the radius. Returns 1 and fills hit (world normal). */
 static inline int ff_prop_trace(const ff_prop_t *p, const ff_kind_t *kd, const float a[3], const float b[3], float radius, ff_hit_t *hit) {
@@ -325,10 +327,10 @@ static inline int ff_trace(const ff_world_t *w, const float a[3], const float b[
             }
         }
     }
-    if (radius >= FF_PROP_RAY_R)
-        for (unsigned i = 0; i < w->count; i++) {
+    for (unsigned i = 0; i < w->count; i++) {
             const ff_prop_t *p = &w->prop[i];
             ff_hit_t h;
+            if (radius < FF_PROP_RAY_R && !w->kind[p->kind].box_only) continue;   /* a ray meets a tagged prop's CE collision tag instead */
             if (p->live && ff_prop_trace(p, &w->kind[p->kind], a, b, radius, &h) && h.fraction < hit->fraction) { *hit = h; found = 1; }
         }
     return found;
