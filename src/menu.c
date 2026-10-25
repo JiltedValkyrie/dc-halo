@@ -4,6 +4,7 @@
 #include "outpost_profile.h"    /* OUTPOST: the YOU page's picklists */
 #include "outpost_roster_data.h"  /* OUTPOST: the ROSTER page */
 #include "outpost_base.h"         /* ... BARRACKS caps the recruits */
+#include "outpost_talk.h"         /* the TALK page's answers (weak: NULL where outpost_talk.c is not linked) */
 #include "campaign.h"
 #include <stdio.h>
 #include <string.h>
@@ -550,6 +551,13 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->page == PAGE_PAUSE) { m->launch_level=2; return MENU_ACCEPT; }
         if (m->page == PAGE_MAIN && m->campaign_active) { m->page=PAGE_PAUSE; return MENU_BACK; }
         if (m->page == PAGE_OP_YOU && !(m->op.flags & OPS_F_PROFILE)) { m->op.flags |= OPS_F_PROFILE; m->op_dirty = 1; }   /* seen once: the first visit does not ask again */
+        if (m->page == PAGE_OP_TALK) {   /* a choice list goes back to the topics, the topics back to the CODEX (the lines image is freed) */
+            if (m->talk_stage) { m->talk_stage = 0; m->talk_sel = 0; return MENU_BACK; }
+            if (outpost_talk_close) outpost_talk_close();
+            m->page = PAGE_OP_CODEX;
+            return MENU_BACK;
+        }
+        if (m->page == PAGE_OP_CODEX) { m->page = PAGE_OUTPOST; return MENU_BACK; }
         if (m->page == PAGE_OP_BASE) { m->page = PAGE_OUTPOST; return MENU_BACK; }
         if (m->page == PAGE_OP_ARMOUR_UP) { m->page = PAGE_FIREFIGHT; return MENU_BACK; }   /* B or A: on to the MISSIONS page, as after any run */
         if (m->page == PAGE_OP_ROSTER) { m->page = PAGE_OUTPOST; return MENU_BACK; }
@@ -670,8 +678,30 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->op_row == OP_ROW_ROSTER) { m->page = PAGE_OP_ROSTER; m->rost_row = 0; return MENU_ACCEPT; }
         if (m->op_row == OP_ROW_BASE) { m->page = PAGE_OP_BASE; m->base_row = 0; m->base_msg = BASE_MSG_NONE; return MENU_ACCEPT; }
         if (m->op_row == OP_ROW_YOU) { m->page = PAGE_OP_YOU; m->you_row = 0; m->you_edit = 0; return MENU_ACCEPT; }
-        if (m->op_row == OP_ROW_CODEX) { m->page = PAGE_FF_CODEX; m->op_codex_hub = 1; m->ff_codex_row = 0; m->ff_codex_scroll = 0; return MENU_ACCEPT; }
+        if (m->op_row == OP_ROW_CODEX) { m->page = PAGE_OP_CODEX; m->cdx_row = 0; m->cdx_scroll = 0; return MENU_ACCEPT; }
         return MENU_SILENT;
+    }
+    if (m->page == PAGE_OP_CODEX) {   /* CODEX (OUTPOST): UP / DOWN pick a person, LEFT / RIGHT scroll the card (L / R a page), A talks to someone who is unlocked, B goes back (above) */
+        m->cdx_row = clamp(m->cdx_row, 0, OPS_ROSTER - 1);
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->cdx_row = (m->cdx_row + ((movement & INPUT_DOWN) ? 1 : OPS_ROSTER - 1)) % OPS_ROSTER; m->cdx_scroll = 0; return MENU_MOVE; }
+        if (movement & (INPUT_LEFT|INPUT_RIGHT) || (pressed & (INPUT_TAB_PREV|INPUT_TAB_NEXT))) {
+            const int step = (movement & INPUT_RIGHT) ? 1 : (movement & INPUT_LEFT) ? -1 : (pressed & INPUT_TAB_NEXT) ? 6 : -6;
+            const int was = m->cdx_scroll;
+            m->cdx_scroll = clamp(m->cdx_scroll + step, 0, menu_codex_max_scroll);   /* menu_draw.c measures the card and sets the limit each frame */
+            return m->cdx_scroll != was ? MENU_MOVE : MENU_SILENT;
+        }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->op.bot[m->cdx_row].state == OPS_BOT_LOCKED || m->cdx_row == OPS_ROSTER_REWARD || !outpost_talk_open) return MENU_SILENT;
+        outpost_talk_open(m, m->cdx_row);
+        m->page = PAGE_OP_TALK;
+        return MENU_ACCEPT;
+    }
+    if (m->page == PAGE_OP_TALK) {   /* TALK: UP / DOWN pick a topic (or a choice), A asks, B goes back (above) */
+        const int rows = m->talk_stage ? m->talk_choice_n : m->talk_topic_n;
+        if (rows > 0) m->talk_sel = clamp(m->talk_sel, 0, rows - 1); else m->talk_sel = 0;
+        if (rows > 0 && (movement & (INPUT_UP|INPUT_DOWN))) { m->talk_sel = (m->talk_sel + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows; return MENU_MOVE; }
+        if (!(pressed & INPUT_ACCEPT) || rows <= 0 || !outpost_talk_pick) return MENU_SILENT;
+        return outpost_talk_pick(m) ? MENU_ACCEPT : MENU_SILENT;
     }
     if (m->page == PAGE_OP_BASE) {   /* BASE (docs/plans/OUTPOST_BASE.md O9): UP / DOWN pick a facility; A buys its next level with SUPPLY; LEFT / RIGHT pick the ARMOURY's second weapon; PRACTICE starts the SHOOTING RANGE; B goes back (above) */
         m->base_row = clamp(m->base_row, 0, BASE_ROWS - 1);

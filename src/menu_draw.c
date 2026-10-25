@@ -9,6 +9,7 @@
 #include "outpost_caps.h"            /* ... and the bonuses it lists */
 #include "outpost_missions.h"        /* the ARENA row's contract briefings */
 #include "outpost_base.h"            /* the BASE page */
+#include "outpost_chat.h"            /* the TALK page's topic words */
 #include "map.h"
 #include "video_costs.h"
 #include <stdio.h>
@@ -671,6 +672,153 @@ static void page_op_roster(page_t *p, const menu_t *m) {
     card_draw(p, &c);
     if (st != OPS_BOT_LOCKED && (r->flags & OPR_F_FIXED_COLOUR)) p->s->rect(p->s->user, CARD_R - 44, p->card_top + 8, 44, 22, r->argb);   /* the armour colour of a companion */
     static const mw_hint_t hints[2] = { { MW_BTN_A, "RECRUIT / SEAT" }, { MW_BTN_B, "BACK" } };
+    footer(p, hints, 2, NULL, 0);
+}
+
+#define CODEX_LINES_MAX 120
+typedef struct { const char *text; int length; uint8_t kind; } codex_line_t;   /* kind 0 body, 1 field title */
+
+static int codex_wrap(const mw_sink_t *s, const char *text, int width, codex_line_t *lines, int count, int cap) {
+    const char *at = text;
+    while (*at && count < cap) {
+        while (*at == ' ') at++;
+        const char *start = at, *best = at;
+        int best_len = 0;
+        char probe[96];
+        for (const char *q = at; ; q++) {
+            if (*q == ' ' || *q == 0) {
+                const int n = (int)(q - start);
+                if (n >= (int)sizeof(probe)) break;
+                memcpy(probe, start, (size_t)n);
+                probe[n] = 0;
+                if (tw(s, MW_FONT_SMALL, probe, 100) > width && best_len) break;
+                best = q;
+                best_len = n;
+                if (*q == 0) break;
+            }
+        }
+        if (!best_len) { best = at + 1; best_len = 1; }
+        lines[count++] = (codex_line_t){ start, best_len, 0 };
+        at = best;
+    }
+    return count;
+}
+
+/* CODEX (OUTPOST, a Halo: DCE DEPARTURE): the 21 people as a list (a locked one is a silhouette), the selected one's card scrolls: name, age, then the eight fields of outpost_codex.h ocx_card (rank and role ... namesake). A talks. */
+static void page_op_codex(page_t *p, const menu_t *m) {
+    const mw_sink_t *s = p->s;
+    const ops_t *o = &m->op;
+    const int row = m->cdx_row >= 0 && m->cdx_row < OPS_ROSTER ? m->cdx_row : 0;
+    list_item_t items[OPS_ROSTER];
+    memset(items, 0, sizeof(items));
+    for (int i = 0; i < OPS_ROSTER; i++) {
+        const int st = o->bot[i].state;
+        items[i] = (list_item_t){ st == OPS_BOT_LOCKED ? "? ? ?" : opr_rows[i].callsign, st == OPS_BOT_LOCKED ? NULL : oaf_tier_name[ops_affinity_tier(o, (unsigned)i)], 0, st == OPS_BOT_LOCKED };
+    }
+    begin(p, "CODEX", 0, 0);
+    list_rows(p, items, OPS_ROSTER, row);
+    const opr_row_t *r = &opr_rows[row];
+    const int locked = o->bot[row].state == OPS_BOT_LOCKED;
+    const int top = p->card_top, x = CARD_X, right = CARD_R;
+    mw_card(s, CARD_X - 10, top, CARD_W + 20, CARD_BOTTOM - top);
+    ocx_card_t card;
+    const int have = ocx_card(row, &card);
+    codex_line_t lines[CODEX_LINES_MAX];
+    int count = 0;
+    if (locked || !have) {
+        mw_text_fit(s, MW_FONT_HEADER, x, top + 30, "LOCKED", MW_HEAD, CARD_W, 100, 80, 0);
+        static char hint[120];
+        if (r->flags & OPR_F_REWARD) snprintf(hint, sizeof(hint), "%s", OCX_SIM_LOCKED_HINT);
+        else if (r->unlock_arena < OPS_ARENAS) snprintf(hint, sizeof(hint), "Clear %s against %s to bring this person to the outpost.", opr_arena_names[r->unlock_arena], opr_side_names[r->unlock_side < OPS_SIDES ? r->unlock_side : 0]);
+        else hint[0] = 0;
+        count = codex_wrap(s, hint, CARD_W - 16, lines, 0, CODEX_LINES_MAX);
+    } else {
+        char head[96];
+        if (r->flags & OPR_F_FIXED_COLOUR) s->rect(s->user, x, top + 14, 14, 14, r->argb);
+        mw_text_fit(s, MW_FONT_HEADER, x + ((r->flags & OPR_F_FIXED_COLOUR) ? 22 : 0), top + 30, r->callsign, MW_HEAD, CARD_W - 120, 100, 80, 0);
+        snprintf(head, sizeof(head), "%s   AGE %d", card.full ? card.full : "", card.age);
+        mw_text_fit(s, MW_FONT_SMALL, x, top + 52, head, MW_BODY, CARD_W, 100, 70, 0);
+        s->rect(s->user, x, top + 60, CARD_W, 1, MW_RULE);
+        struct { const char *title, *text; } fields[] = {
+            { "RANK AND ROLE", card.rank_role }, { "HOMETOWN", card.hometown }, { "RELATIONSHIP", card.relationship }, { "DRIVING", card.driving },
+            { "SAYING", card.saying }, { "IN A FIGHT", card.fight_tell }, { "BACKSTORY", card.backstory }, { "NAMESAKE", card.namesake },
+        };
+        for (unsigned f = 0; f < sizeof(fields) / sizeof(fields[0]) && count < CODEX_LINES_MAX - 1; f++) {
+            if (!fields[f].text || !fields[f].text[0]) continue;
+            lines[count++] = (codex_line_t){ fields[f].title, (int)strlen(fields[f].title), 1 };
+            count = codex_wrap(s, fields[f].text, CARD_W - 16, lines, count, CODEX_LINES_MAX);
+        }
+    }
+    const int pitch = 16, first_y = top + 80, last_y = CARD_BOTTOM - 10;
+    const int visible = (last_y - first_y) / pitch + 1;
+    menu_codex_max_scroll = count > visible ? count - visible : 0;
+    int scroll = m->cdx_scroll < 0 ? 0 : m->cdx_scroll > menu_codex_max_scroll ? menu_codex_max_scroll : m->cdx_scroll;
+    for (int i = 0; i < visible && scroll + i < count; i++) {
+        const codex_line_t *l = &lines[scroll + i];
+        char buf[96];
+        const int n = l->length < (int)sizeof(buf) - 1 ? l->length : (int)sizeof(buf) - 1;
+        memcpy(buf, l->text, (size_t)n);
+        buf[n] = 0;
+        s->text(s->user, MW_FONT_SMALL, x + (l->kind ? 0 : 8), first_y + i * pitch, buf, l->kind ? MW_MUTE : MW_WHITE, 100);
+    }
+    if (count > visible) {
+        mw_scrollbar_t bar;
+        mw_scrollbar_layout(&bar, right + 4, first_y - 12, last_y - first_y + 8, scroll, visible, count);
+        mw_scrollbar_draw(s, &bar);
+    }
+    static const mw_hint_t hints[3] = { { MW_BTN_UPDOWN, "PERSON" }, { MW_BTN_A, "TALK" }, { MW_BTN_B, "BACK" } };
+    footer(p, hints, 3, NULL, 0);
+}
+
+/* TALK (OUTPOST O8, a Halo: DCE DEPARTURE; docs/plans/OUTPOST.md 3.5): the list is what the person can answer now (the topic wheel, new topics first), or the choices of a topic about someone, something or somewhere; the card is the log
+ * of the talk, newest at the bottom. Words are 83's lines (outpost_chat.h), picked by outpost_talk.c. */
+static void page_op_talk(page_t *p, const menu_t *m) {
+    const mw_sink_t *s = p->s;
+    const int id = m->talk_id >= 0 && m->talk_id < OPS_ROSTER ? m->talk_id : 0;
+    const int rows = m->talk_stage ? m->talk_choice_n : m->talk_topic_n;
+    const int sel = rows > 0 ? (m->talk_sel < 0 ? 0 : m->talk_sel >= rows ? rows - 1 : m->talk_sel) : 0;
+    list_item_t items[MENU_TALK_MAX + 1];
+    memset(items, 0, sizeof(items));
+    int count = 0;
+    for (int i = 0; i < rows && i < MENU_TALK_MAX; i++) {
+        const int v = m->talk_stage ? m->talk_choice[i] : m->talk_topics[i];
+        const char *label;
+        if (!m->talk_stage) label = v >= OCT_T_GREETING && v < OCT_T_END ? oct_topic_label[v - OCT_T_GREETING] : "?";
+        else if (m->talk_choice_kind == OCT_SLOT_BOT) label = v < OPR_COUNT ? opr_rows[v].callsign : "?";
+        else if (m->talk_choice_kind == OCT_SLOT_INTEREST) label = v < OPX_INTERESTS ? opx_interest_name[v] : "?";
+        else label = v < 8 ? opr_arena_names[v] : "?";
+        items[count++] = (list_item_t){ label, NULL, 0, 0 };
+    }
+    if (!count) items[count++] = (list_item_t){ "(NOTHING TO SAY)", NULL, 0, 1 };
+    char title[40];
+    snprintf(title, sizeof(title), "TALK: %s", opr_rows[id].callsign);
+    begin(p, title, 0, 0);
+    list_rows(p, items, count, sel);
+    const int top = p->card_top, x = CARD_X;
+    mw_card(s, CARD_X - 10, top, CARD_W + 20, CARD_BOTTOM - top);
+    char head[48];
+    snprintf(head, sizeof(head), "%s   %s", m->op.tag, m->talk_stage ? "CHOOSE" : oaf_tier_name[ops_affinity_tier(&m->op, (unsigned)id)]);
+    mw_text_fit(s, MW_FONT_SMALL, x, top + 26, head, MW_MUTE, CARD_W, 100, 70, 0);
+    s->rect(s->user, x, top + 34, CARD_W, 1, MW_RULE);
+    codex_line_t lines[48];
+    int nl = 0;
+    char texts[MENU_TALK_LOG][MENU_TALK_LINE + 24];
+    for (int i = 0; i < m->talk_log_n && i < MENU_TALK_LOG; i++) {
+        const int who = m->talk_who[i];
+        snprintf(texts[i], sizeof(texts[i]), "%s: %s", who == 0 ? m->op.tag : who == 1 ? opr_rows[id].callsign : "NOTE", m->talk_log[i]);
+        if (who == 2) snprintf(texts[i], sizeof(texts[i]), "%s", m->talk_log[i]);
+        nl = codex_wrap(s, texts[i], CARD_W - 16, lines, nl, 48);
+    }
+    const int pitch = 16, first_y = top + 58, last_y = CARD_BOTTOM - 10, visible = (last_y - first_y) / pitch + 1;
+    const int from = nl > visible ? nl - visible : 0;   /* the newest at the bottom */
+    for (int i = from; i < nl; i++) {
+        char buf[96];
+        const int n = lines[i].length < (int)sizeof(buf) - 1 ? lines[i].length : (int)sizeof(buf) - 1;
+        memcpy(buf, lines[i].text, (size_t)n);
+        buf[n] = 0;
+        s->text(s->user, MW_FONT_SMALL, x, first_y + (i - from) * pitch, buf, MW_WHITE, 100);
+    }
+    static const mw_hint_t hints[2] = { { MW_BTN_A, "ASK" }, { MW_BTN_B, "BACK" } };
     footer(p, hints, 2, NULL, 0);
 }
 
@@ -1370,34 +1518,6 @@ static void page_discog(page_t *p, const menu_t *m) {
 /* FIREFIGHT's CODEX (a Halo: DCE extra): the three bots of src/firefight_bots.h (the text is the data table, docs/plans/FIREFIGHT_BOTS.md is the same). The list names each bot with its armour colour chip;
  * the card shows the highlighted bot: name, full name, age, then the fields and the backstory, wrapped, scrolled by LEFT / RIGHT (L / R a page) with a scrollbar. Flat quads and the menu font only.
  * The wrap is measured here (the font's widths), so the limit of the scroll is set for menu.c (menu_codex_max_scroll) each frame. */
-#define CODEX_LINES_MAX 120
-typedef struct { const char *text; int length; uint8_t kind; } codex_line_t;   /* kind 0 body, 1 field title */
-
-static int codex_wrap(const mw_sink_t *s, const char *text, int width, codex_line_t *lines, int count, int cap) {
-    const char *at = text;
-    while (*at && count < cap) {
-        while (*at == ' ') at++;
-        const char *start = at, *best = at;
-        int best_len = 0;
-        char probe[96];
-        for (const char *q = at; ; q++) {
-            if (*q == ' ' || *q == 0) {
-                const int n = (int)(q - start);
-                if (n >= (int)sizeof(probe)) break;
-                memcpy(probe, start, (size_t)n);
-                probe[n] = 0;
-                if (tw(s, MW_FONT_SMALL, probe, 100) > width && best_len) break;
-                best = q;
-                best_len = n;
-                if (*q == 0) break;
-            }
-        }
-        if (!best_len) { best = at + 1; best_len = 1; }
-        lines[count++] = (codex_line_t){ start, best_len, 0 };
-        at = best;
-    }
-    return count;
-}
 
 static void page_ff_codex(page_t *p, const menu_t *m) {
     const mw_sink_t *s = p->s;
@@ -1462,6 +1582,8 @@ int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *
         case PAGE_OP_ROSTER: page_op_roster(&p, m); return 1;
         case PAGE_OP_ARMOUR_UP: page_op_armour_up(&p, m); return 1;
         case PAGE_OP_BASE: page_op_base(&p, m); return 1;
+        case PAGE_OP_CODEX: page_op_codex(&p, m); return 1;
+        case PAGE_OP_TALK: page_op_talk(&p, m); return 1;
         case PAGE_OP_INTERESTS: page_op_interests(&p, m); return 1;
         case PAGE_FIREFIGHT: page_firefight(&p, m); return 1;
         case PAGE_FF_SCORES: page_ff_scores(&p, m); return 1;

@@ -245,9 +245,24 @@ int main(void) {
             tap(&m, INPUT_DOWN);
             assert(m.op_row == OP_ROW_CODEX);
             tap(&m, INPUT_ACCEPT);
-            assert(m.page == PAGE_FF_CODEX && m.op_codex_hub);
+            assert(m.page == PAGE_OP_CODEX && m.cdx_row == 0);
+            tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN);
+            assert(m.cdx_row == 2 && tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_OP_CODEX);   /* locked, and no TALK engine linked here: nothing opens */
+            tap(&m, INPUT_UP); tap(&m, INPUT_UP); tap(&m, INPUT_UP);
+            assert(m.cdx_row == OPS_ROSTER - 1);   /* wraps */
+            menu_codex_max_scroll = 5; m.cdx_scroll = 0;
+            assert(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.cdx_scroll == 1 && tap(&m, INPUT_TAB_NEXT) == MENU_MOVE && m.cdx_scroll == 5);
             tap(&m, INPUT_BACK);
             assert(m.page == PAGE_OUTPOST && m.op_row == OP_ROW_CODEX);
+            {   /* TALK: B from the choices goes to the topics, from the topics to the CODEX */
+                m.page = PAGE_OP_TALK; m.talk_stage = 1; m.talk_choice_n = 3; m.talk_sel = 2;
+                assert(tap(&m, INPUT_DOWN) == MENU_MOVE && m.talk_sel == 0 && tap(&m, INPUT_ACCEPT) == MENU_SILENT);   /* wraps; no engine, no answer */
+                tap(&m, INPUT_BACK);
+                assert(m.page == PAGE_OP_TALK && m.talk_stage == 0);
+                tap(&m, INPUT_BACK);
+                assert(m.page == PAGE_OP_CODEX);
+                m.page = PAGE_OUTPOST;
+            }
             tap(&m, INPUT_DOWN);
             assert(m.op_row == OP_ROW_MISSIONS);   /* wraps */
             tap(&m, INPUT_UP);

@@ -12,6 +12,7 @@
 #include "firefight_vmu.h"
 #include "outpost_save.h"
 #include "outpost_team.h"
+#include "outpost_talk.h"
 #include "outpost_armour.h"
 #include "outpost_missions.h"
 #include "outpost_music.h"
@@ -259,6 +260,8 @@ static int om_of_page(const menu_t *m) {
         case PAGE_FIREFIGHT: case PAGE_FF_SCORES: return OM_MISSIONS;
         case PAGE_OP_ROSTER: return OM_ROSTER;
         case PAGE_OP_BASE: return OM_BASE;
+        case PAGE_OP_CODEX: return OM_CODEX;
+        case PAGE_OP_TALK: return OM_TALK;
         case PAGE_OP_YOU: case PAGE_OP_INTERESTS: return OM_PROFILE;
         case PAGE_FF_CODEX: return m->op_codex_hub ? OM_CODEX : OM_MISSIONS;
         case PAGE_OP_ARMOUR_UP: return OM_ARMOUR_UP;
@@ -337,7 +340,7 @@ int main(int argc, char **argv) {
             saved_ok = settings_save(&menu) == 0;
             menu.dirty = 0;
         }
-        if (menu.op_dirty && menu.page != PAGE_OP_YOU && menu.page != PAGE_OP_INTERESTS && menu.page != PAGE_OP_ROSTER && menu.page != PAGE_OP_BASE) {   /* OUTPOST: your Spartan changed; written once the player has left the editing pages (a VMU write stalls) */
+        if (menu.op_dirty && menu.page != PAGE_OP_YOU && menu.page != PAGE_OP_INTERESTS && menu.page != PAGE_OP_ROSTER && menu.page != PAGE_OP_BASE && menu.page != PAGE_OP_CODEX && menu.page != PAGE_OP_TALK) {   /* OUTPOST: your Spartan changed; written once the player has left the editing pages (a VMU write stalls) */
             outpost = menu.op;
             outpost_store();
             menu.op_dirty = 0;
@@ -380,6 +383,7 @@ int main(int argc, char **argv) {
                 {   /* the record: the table the run may enter, written to HALOFIRE when it changed */
                 ffr_table_t before=menu.ff_table;
                 outpost = menu.op;   /* the run reads and may change the save */
+                if (OUTPOST_RELEASE && outpost_talk_new_run) outpost_talk_new_run();   /* the trust the TALK page can earn counts from this run on */
                 if (OUTPOST_RELEASE) { ot_apply(&outpost); outpost_run_setup(&outpost); }   /* the team that flies (the seats of the ROSTER page), its voices, the player's body, the base */
                 level_firefight(&menu.controls,&menu.video,menu.music_enabled?menu.music_volume*255/10:0,menu.ff_side,menu.ff_arena,&menu.ff_table);
                 menu.op = outpost;
