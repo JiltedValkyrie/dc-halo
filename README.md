@@ -299,6 +299,29 @@ progress the row says "Quit the campaign first." This build has the arena, the w
 
 Controls: [CONTROLS.md](docs/CONTROLS.md#firefight-controls).
 
+## DISCOGRAPHY (extras: music player)
+
+MAIN MENU > DISCOGRAPHY is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE, which has no music player). It plays music from the
+menu: nothing else is loaded, so it uses no extra video memory and no extra main RAM (the title music's own stream and 256 KB read-ahead are reused). With a campaign
+in progress the row says "Quit the campaign first.", like the other extras. Leaving the page stops the player and the title music comes back.
+
+- **PLAY ALL** is the first row: every album, back to back, in the order below. Then the albums, one row each; A opens an album's track list, A on a track plays it
+  (then NEXT and BACK walk that album only).
+- **HALO** (artist Marty O'Donnell): the six whole pieces of Halo's music this port carries, in this order: TITLE THEME, PILLAR OF AUTUMN OPENING, UNDER COVER OF NIGHT,
+  THE MAW: LONG ENCOUNTER, ENDING, CREDITS. They are the same files the title screen, DREAMCAST MAGIC and the credits already play (no extra disc space). Halo's
+  other music exists in the game as loop layers its scripts mix, not as songs, so it is not listed.
+- **DC EVOLVED**: Svet Sinteze (Jilted Valkyrie), No God Amongst Men (X@GrimfelOfficial) and AnniH8tion (Terminus Arena Song) (X@GrimfelOfficial). These come from
+  your own files: put the full path of each WAV in `config/config.local` (git-ignored) as `DISCOGRAPHY_SVET_SINTEZE`, `DISCOGRAPHY_NO_GOD` and `DISCOGRAPHY_ANNIH8TION`
+  (the empty keys are in `config/paths.example.cfg`), then run `python tools/import-discography.py`. It writes three 32000 Hz stereo files into
+  `assets_build/menu`: 25.1 MB, 24.9 MB and 29.8 MB, **79.8 MB on each disc**. A song whose key is not set is simply not on the disc and not in the list.
+- **The player** shows the title, the artist, the album, and the time as `M:SS / M:SS`. Five buttons, LEFT / RIGHT to pick, A to press: **BACK** (more than 3 seconds
+  into a track it restarts the track, otherwise it goes to the one before), **PLAY / PAUSE**, **NEXT**, **LOOP 1** (repeat this track) and **LOOP ALL** (repeat the album,
+  or all albums after PLAY ALL). Both loops are off when the page opens; LOOP 1 and LOOP ALL switch each other off. With no loop, the last track of the list stops and waits at 0:00.
+  B goes back one step (the music keeps playing while you browse; B on the first list stops it). The keyboard + mouse scheme uses Enter, Esc and the arrow keys, drawn as key plates.
+- Not booted yet: the clock is the stream's position minus what the sound chip has buffered, good to about 0.2 s.
+
+Controls: [CONTROLS.md](docs/CONTROLS.md#discography-controls).
+
 ## dce-map-editor
 
 ![dce-map-editor: a cutscene open with an actor selected, the Outliner, Details and Budget & Issues panels](docs/images/dce-map-editor.png)

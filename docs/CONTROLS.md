@@ -1,7 +1,7 @@
 # Title controls
 
 - START or A: open menu; select highlighted item.
-- D-pad or stick up/down: select Campaign, Settings, Video, Controls, Credits, DREAMCAST MAGIC, FIREFIGHT (a Halo: DCE extra, not in OpenCE; both extras do nothing over a campaign in progress).
+- D-pad or stick up/down: select Campaign, Settings, Video, Controls, Credits, DREAMCAST MAGIC, FIREFIGHT, DISCOGRAPHY (Halo: DCE extras, not in OpenCE; all three do nothing over a campaign in progress).
 - Hold direction: repeat after 400 ms, then every 140 ms.
 - Settings left/right: adjust music volume, toggle options, or cycle debug info.
 - Settings GOD MODE: grants pistol and rifle with replenished ammo, full shields, and invulnerability in local campaign. Session-only; unavailable to any future multiplayer mode.
@@ -107,6 +107,14 @@ the hold-to-swap rule are the campaign's. START opens the pause menu: RESUME, SE
 menu; nothing is saved). The barrier at 18 wu stops you and glows blue near it. No new button in the game.
 The start page (MAIN MENU > FIREFIGHT): UP / DOWN between FIGHT and START, LEFT / RIGHT on FIGHT pick FLOOD or COVENANT among the sides the disc can host, A on START begins,
 B goes back; the third row, HIGH SCORES, opens the best ten runs (UP / DOWN walk them, B goes back). On the VICTORY screen (wave 10 cleared): A goes on into ENDLESS, B finishes and leaves.
+
+# DISCOGRAPHY controls
+
+MAIN MENU > DISCOGRAPHY (README "DISCOGRAPHY"; a Halo: DCE extra, DEPARTURE, not in OpenCE). Menu level only: the same keys as every menu.
+- The list (PLAY ALL, then the albums) and an album's tracks: D-pad or stick UP / DOWN pick a row, A opens it or plays it, B goes back (B on the list leaves and stops the music).
+- The player: LEFT / RIGHT pick one of BACK, PLAY / PAUSE, NEXT, LOOP 1, LOOP ALL; A presses it; B goes back to the list or the album with the music still playing.
+  BACK restarts the track after 3 seconds, else goes to the previous track. LOOP 1 and LOOP ALL are off at the start and switch each other off.
+- KEYBOARD + MOUSE: Enter is A, Esc is B, the arrow keys move (the footer shows key plates, as on every menu).
 
 # DREAMCAST MAGIC controls
 

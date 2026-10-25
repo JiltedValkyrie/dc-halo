@@ -28,7 +28,8 @@ WEIGHT_TOP = 1_000_000_000   # libisofs: higher = lower block; the padding file 
 BOOT_FILE = "/1ST_READ.BIN"   # not in the folder: mkdcdisc adds the -e executable under this name, before it applies the sort file
 
 ROOT_FILES = ("logo.argb", "fonts.pak", "scene.bin", "back.pcm", "cursor.pcm", "forward.pcm")
-ROOT_STREAMS = ("music.dat", "gallery_night.dcm", "gallery_opening.dcm", "gallery_long.dcm", "gallery_ending.dcm", "gallery_h2theme.dcm", "gallery_h2sky.bin", "gallery.pak", "credits.dcm", "credits_art.pak")   # gallery.pak: DREAMCAST MAGIC slice 2, 25-30 MB on each disc
+ROOT_STREAMS = ("music.dat", "gallery_night.dcm", "gallery_opening.dcm", "gallery_long.dcm", "gallery_ending.dcm", "gallery_h2theme.dcm", "gallery_h2sky.bin", "gallery.pak", "credits.dcm", "credits_art.pak",
+                "dce_svet_sinteze.dcm", "dce_no_god_amongst_men.dcm", "dce_annih8tion.dcm")   # gallery.pak: DREAMCAST MAGIC slice 2, 25-30 MB on each disc
 START_FILES = ("map.bin", "weapons.bin", "bodymesh.bin", "tagindex.bin", "shield.bin", "vehicles.bin", "vehpaths.bin")
 BSP_EXTENSIONS = (".dcb", ".dcv", ".dco", ".dcn", ".dlu", ".dcc", ".dcl", ".dyl", ".dcf", ".dcw", ".att", ".pl", ".dcm")
 PAK_FILES = ("tags.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "bitmaps.pak", "anims.pak", "hud_sprites.pak", "impostors.pak",

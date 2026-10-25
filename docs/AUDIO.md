@@ -1005,6 +1005,16 @@ User request: raise the quality of the in-game sound effects by 50%. Retail effe
 * **Departures, stated honestly:** (1) retail plays every sfx at its tag rate (22050); the port keeps 11025 for every class not in the table and for every step that does not fit (AICA RAM, 2 MB with 192 KB driver and 64 KB dialogue streams). (2) The gate's model of the pinned set is weapons.json + HUD only; the unlisted pinned sounds are covered by the 96 KB margin, not measured: a boot with VERBOSE audio rows on a30 and b40 (the two maps within 5 KB of the line) is the check. (3) On those two maps the LRU cache for on-demand clips can shrink to the 96 KB margin (a30: from about 195 KB at flat rates), and the on-demand clips (impacts) are 50% bigger: more reloads from the disc in a long fight, a clip larger than the free room fails to play. NOT measured, no hardware here. (4) Load time: the preloaded sets grow by the step costs (a30 about +93 KB, b40 +353 KB over flat); GD-ROM time not measured.
 * **Not changed:** the aivox vocals, loops, ambient and vehicle baker rates, the dialogue and cutscene encodings of "Audio quality" above, `src/` (no runtime change).
 
+## DISCOGRAPHY player (2026-10-24, coded, host tested, not booted, not heard)
+
+DEPARTURE, not OpenCE (OpenCE has no music player); menu level only. The player plays one DCM file (`src/musicstream.h`) at a time on the title music's own stream: no second stream, no new
+AICA RAM, the 256 KB read-ahead ring reused. `audio.c audio_player_open` swaps the file like `audio_music_cycle` does; `music_t.once` makes the file play once and then silence (the end is
+read from `audio_player_ended`, so the 0.37 s of the AICA buffer never repeats the start of the track); LOOP 1 leaves `once` off and the stream wraps by itself. Pause stops the stream and keeps the
+payload byte (`music_position`: bytes handed to the AICA minus about 48 KB it still holds, good to about 0.2 s); resuming `music_seek`s to that byte and starts the stream again. Leaving the page
+calls `audio_player_close`, which opens the title theme again from its start. Format of the songs: `tools/import-discography.py`, DCM2 PCM16 stereo 32000 Hz (79.8 MB per disc for the three),
+chosen by the lead 2026-10-24 (44100 Hz would be 110.0 MB, 22050 Hz 55.0 MB). The track list, the albums and FIREFIGHT's (arena, wave) music table are `src/discography.h`. The arena copies
+for FIREFIGHT (the campaign's own sound path plays AICA ADPCM clips from the map's index, not these files) are a later piece.
+
 ## Music streaming for the model viewer (2026-10-22, coded, host tested, not booted, not heard)
 
 User request: the title music keeps looping through the DREAMCAST MAGIC loads ("Don't clear it while loading between models. Let it loop."), later a second song, "Under Cover of Night", at full fidelity. Findings and the census behind it: `C:/halo_recovery/gallery_music/FINDINGS.md` (scratch, not in the repo). Departure: OpenCE has no model viewer and no music change on request; the stream is a port construct (the title music was never an OpenCE sound).
