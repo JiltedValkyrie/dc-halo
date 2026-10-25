@@ -75,6 +75,9 @@ int footstep_vehicle_ready(void);        /* the vehicle foot table is loaded and
 /* After sfx_enter_area: ONE sequential read of the "footsteps" block, pinned until the next sfx_enter_area. Returns the number of
  * resident clips, 0 when the map has no such block for this area, -1 when it does not fit the sound budget. */
 int footstep_preload(void);
+/* FIREFIGHT only (Halo: DCE DEPARTURE): the sounds of the floor materials in material_mask (bit m = material m), `permutations` of each, instead of the whole block; the vehicle blocks as
+ * footstep_preload. Returns the number of sounds made resident. */
+int footstep_preload_surfaces(uint32_t material_mask, uint32_t permutations);
 void footstep_reset(void);               /* clocks, live clips and counters; keeps the loaded tables */
 
 /* Once per rendered frame: the clock of the live-clip ring and the listener (camera position, forward and right axes). */

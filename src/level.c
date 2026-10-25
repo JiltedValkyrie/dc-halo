@@ -1040,6 +1040,7 @@ static int read_at(FILE *f, uint32_t off, void *dst, size_t n) {
 /* FIREFIGHT's material responses keep this many permutations of each sound resident (Halo: DCE DEPARTURE, docs/plans/FIREFIGHT.md "Sound budget"): the run's sound set was 592 KB over the
  * AICA budget on c40 and 417 KB over on d40, the responses alone 668 KB. The same sounds, fewer variations (sfx_play picks among the resident ones); the campaign loads every one. */
 #define FF_RESPONSE_PERMS 2u
+#define FF_FOOT_PERMS 2u   /* FIREFIGHT's footsteps (footstep_preload_surfaces): 2 permutations of the stone (and water) sounds */
 static void preload_sound_n(uint32_t tag, uint32_t permutations);
 static void preload_sound(uint32_t tag) {
     char fallback[32];
@@ -21977,8 +21978,14 @@ resident_fallback:
         /* footsteps (docs/AUDIO.md): the table, then the map's "footsteps" sound block in one sequential read, after the weapons so a
          * map that overfills the sound budget loses its footsteps rather than its gunfire */
         footstep_reset();
-        if (footstep_load(map_file("sfx/footsteps.bin")) == 0 && footstep_preload() < 0)
-            printf("footsteps: the sound block does not fit the AICA budget, feet stay silent\n");
+        if (footstep_load(map_file("sfx/footsteps.bin")) == 0) {
+            if (firefight_mode) {   /* Halo: DCE DEPARTURE: FIREFIGHT's floors read stone, and water where the host has water media (FF_FOOT_PERMS permutations of those sounds, not the whole block) */
+                const uint32_t before = sfx_resident_bytes(), mask = 1u << 2 | (water_set.region_count ? 1u << 28 : 0u);
+                const int tags = footstep_preload_surfaces(mask, FF_FOOT_PERMS);
+                printf("FIREFIGHT footsteps: %d sounds, %lu B (stone%s, %u permutations)\n", tags, (unsigned long)(sfx_resident_bytes() - before), water_set.region_count ? " + water" : "", (unsigned)FF_FOOT_PERMS);
+            } else if (footstep_preload() < 0)
+                printf("footsteps: the sound block does not fit the AICA budget, feet stay silent\n");
+        }
         /* material effects (docs/CAMPAIGN_PRESENTATION.md): the effect half of the foot and tyre tables; no file = no splashes */
         matfx_reset();
         if (matfx_load(map_file("sfx/matfx.bin")) != 0) printf("matfx: no sfx/matfx.bin, no material effects\n");
