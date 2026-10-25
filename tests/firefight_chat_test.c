@@ -97,6 +97,100 @@ int main(int argc, char **argv) {
         CHECK(mask_of("Reef, get close") == 1u && mask_of("quill: cover me") == 4u && mask_of("Sorrel get close") == 4u && mask_of("Dov Reznik hold") == 2u && mask_of("Tamsin Ouko push") == 1u);
         CHECK(mask_of("everyone cover me") == 7u && mask_of("soren get close") == 7u);   /* no bot is named soren any more */
     }
+    {   /* partial names and nicknames: every form per bot, from the bible's names (prefixes of 3+ letters in code) and the nickname table, any case, with the separators around them */
+        static const char *const forms[3][24] = {
+            { "reef", "blue", "tamsin", "ouko", "tam", "tams", "tamsi", "ouk", "ree", "reefy", "tammy", "tami", "REEF", "Tam", "TAMMY", "Ouk", "BLUE", "reeeef", "REEEEEF", "blueee", "tamsiiin", NULL },
+            { "kiln", "red", "dov", "reznik", "rez", "rezn", "rezni", "kil", "dovvy", "dovy", "rezzy", "KILN", "Dov", "REZ", "Kil", "kilnnn", "KILNNNN", "redddd", "dovvvv", "doooov", NULL },
+            { "quill", "white", "sorrel", "aldana", "sor", "sorr", "sorre", "ald", "alda", "aldan", "qui", "quil", "quills", "quilly", "sorrie", "QUILL", "Sor", "ALD", "Quills", "whiiite", "quilll", "sorreeel", NULL },
+        };
+        for (int b = 0; b < 3; b++)
+            for (int n = 0; forms[b][n]; n++) {
+                char line[64];
+                static const char *const shapes[] = { "%s", "%s get close", "get close %s", "hey %s, hold", "%s: hold", "(%s) hold", "...%s!!! cover me" };
+                for (int sh = 0; sh < 7; sh++) {
+                    snprintf(line, sizeof(line), shapes[sh], forms[b][n]);
+                    CHECK(mask_of(line) == 1u << b && !strstr(line, "XX"));
+                    if (mask_of(line) != 1u << b) printf("  line [%s] mask %u want %u\n", line, mask_of(line), 1u << b);
+                }
+            }
+        /* the one-letter nickname only with a comma or colon after it */
+        CHECK(mask_of("q, cover me") == 4u && mask_of("Q: cover me") == 4u && mask_of("hey q, hold") == 4u && mask_of("cover me q:") == 4u);
+        CHECK(mask_of("q cover me") == 7u && mask_of("cover me q") == 7u && mask_of("q? cover me") == 7u && mask_of("squad q.") == 7u);
+        /* words that must not name anybody: whole words only, the longer words are other words */
+        static const char *const nobody[] = { "sorry", "tamper", "oukay", "alder", "prezident", "rezzing", "reference", "referee", "kill", "killed", "kilns", "doves", "dove", "tame",
+            "ouch", "rezoned", "aldo", "reeds", "reefs", "redd", "bluer", "whiter", "quillow", "quite", "quit", "quiet", "sore", "sorrow", "sort", "al", "ta", "ki", "re", "so", "qu", "ou",
+            "do", "to", "tamsin1", "ree", "tamm" };
+        for (int i = 0; i < (int)(sizeof(nobody) / sizeof(nobody[0])); i++) {
+            char line[64];
+            snprintf(line, sizeof(line), "%s get close", nobody[i]);
+            const unsigned m = mask_of(line);
+            /* the prefixes of 3+ letters ARE names: ree, tamm (no: tamm is no prefix of tamsin) */
+            if (!strcmp(nobody[i], "ree")) CHECK(m == 1u);
+            else { CHECK(m == 7u); if (m != 7u) printf("  [%s] mask %u\n", nobody[i], m); }
+        }
+        /* two bots in one line are both named; a word that two bots answer to names neither (synthetic names: the real ones share no prefix) */
+        CHECK(mask_of("tam and rez push") == 3u && mask_of("dov, sorr: hold") == 6u && mask_of("reef, kiln, quill follow") == 7u);
+        {
+            ffc_names_t two[2];
+            memset(two, 0, sizeof(two));
+            snprintf(two[0].call, sizeof(two[0].call), "tamar"); snprintf(two[0].colour, sizeof(two[0].colour), "blue"); snprintf(two[0].first, sizeof(two[0].first), "tamsin"); snprintf(two[0].sur, sizeof(two[0].sur), "ouko"); two[0].nicks = "tammy";
+            snprintf(two[1].call, sizeof(two[1].call), "tango"); snprintf(two[1].colour, sizeof(two[1].colour), "red"); snprintf(two[1].first, sizeof(two[1].first), "tamsen"); snprintf(two[1].sur, sizeof(two[1].sur), "reznik"); two[1].nicks = "t|tammy";
+            CHECK(ffc_named_in("tam get close", two, 2) == 0u);     /* a prefix of both */
+            CHECK(ffc_named_in("tamar get close", two, 2) == 1u);   /* whole callsign: only the first */
+            CHECK(ffc_named_in("tams get close", two, 2) == 0u && ffc_named_in("tamsi get close", two, 2) == 1u && ffc_named_in("tamsin get close", two, 2) == 1u && ffc_named_in("tamsen get close", two, 2) == 2u);
+            CHECK(ffc_named_in("tammy, push", two, 2) == 0u);       /* the same nickname on both */
+            CHECK(ffc_named_in("t: push", two, 2) == 2u && ffc_named_in("t push", two, 2) == 0u);   /* a one-letter nickname with a separator */
+            CHECK(ffc_named_in("tam, ouk push", two, 2) == 1u);     /* the ambiguous word names nobody, the other one names the first */
+            CHECK(ffc_named_in(NULL, two, 2) == 0u && ffc_named_in("", two, 2) == 0u);
+        }
+        /* the squash: a run of 3+ letters equals the word once every run is one letter; a normal double letter does not */
+        CHECK(mask_of("ref get close") == 7u && mask_of("tamsn get close") == 7u && mask_of("reeeef hold") == 1u && mask_of("kilnn hold") == 7u && mask_of("kilnnn hold") == 2u);
+        /* the buffers: 40 characters, a word longer than the word buffer, odd bytes */
+        {
+            char big[200];
+            memset(big, 'a', sizeof(big) - 1); big[sizeof(big) - 1] = 0;
+            CHECK(mask_of(big) == 7u);
+            snprintf(big, sizeof(big), "reef%.60s", "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee");
+            CHECK(mask_of(big) == 7u);   /* longer than the word buffer: no match, no overflow */
+            CHECK(mask_of("\x01\xff\x80 reef\xff") == 1u && mask_of("r'e'e'f hold") == 1u);
+        }
+        /* no false positive: the 21 intent phrases (alone and in a line) name nobody, and neither does any of the 1002 canned lines */
+        for (int r = 0; r < FFC_RULES; r++) {
+            char word[64];
+            for (const char *p = ffc_rules[r].phrases; *p; ) {
+                size_t k = 0;
+                while (*p && *p != '|' && k + 1 < sizeof(word)) word[k++] = *p++;
+                word[k] = 0;
+                if (*p == '|') p++;
+                if (k && ffc_named(word) != 0u) { printf("  phrase [%s] names a bot\n", word); CHECK(0); }
+            }
+        }
+        for (int b = 0; b < FFB_BOTS; b++)
+            for (int sit = 0; sit < FFC_S_COUNT; sit++)
+                for (int v = 0; v < FFB_VARIANTS; v++) {
+                    const char *line = ffb_say[b][sit][v];
+                    /* the bots introduce themselves and say "red team": a line may hold a FULL name form; no word may name a bot through a prefix or a nickname */
+                    if (!line || !line[0]) continue;
+                    ffc_names_t all[FFB_BOTS];
+                    for (int k = 0; k < FFB_BOTS; k++) ffc_names_make(k, &all[k]);
+                    char w[32];
+                    size_t n = 0;
+                    for (const char *q = line; ; q++) {
+                        const char ch = *q;
+                        if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')) { if (n + 1 < sizeof(w)) w[n++] = (char)(ch >= 'A' && ch <= 'Z' ? ch + 32 : ch); }
+                        else if (ch != '\'') {
+                            w[n] = 0;
+                            for (int k = 0; n && k < FFB_BOTS; k++) {
+                                const int named = ffc_word_names(&all[k], w, ch == ',' || ch == ':');
+                                const int full = !strcmp(w, all[k].call) || !strcmp(w, all[k].colour) || !strcmp(w, all[k].first) || !strcmp(w, all[k].sur);
+                                if (named && !full) { printf("  canned [%s]: word [%s] names bot %d\n", line, w, k); CHECK(0); }
+                            }
+                            n = 0;
+                        }
+                        if (!ch) break;
+                    }
+                }
+    }
 
     /* ---- orders and answers ---- */
     ffc_init(&c, 1234, 3);

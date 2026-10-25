@@ -62,7 +62,9 @@ static const ffc_rule_t ffc_rules[] = {
 #define FFC_RULES ((int)(sizeof(ffc_rules) / sizeof(ffc_rules[0])))
 
 /* Who a typed command is for: a bot's name, callsign or armour colour addresses that bot only; these words address everyone. */
-static const char *const ffc_address_names[FFB_BOTS] = { "reef|blue|tamsin|ouko", "kiln|red|dov|reznik", "quill|white|sorrel|aldana" };
+/* The nicknames a player may use for a bot, besides what ffc_names_make takes from the bible (ffb_people: the callsign, the armour colour, the first name and the surname, and every prefix
+ * of 3 letters or more of the callsign, first name and surname: "tam", "ouk", "rez", "sorr"). A nickname of 1 or 2 letters only counts when a comma or colon follows it ("q: cover me"). */
+static const char *const ffc_nicknames[FFB_BOTS] = { "reefy|tammy|tami", "dovvy|dovy|rezzy", "quills|quilly|sorrie|q" };
 static const char *const ffc_address_all = "all|everyone|team|squad|guys|everybody";
 
 /* An unknown line gets a shrug from one bot. A command that the table knows but the vehicle rules cannot act on (no vehicle in the arena) still gets its reply: "get in" with no vehicle
