@@ -4,7 +4,7 @@
  * menu holds gets no input (game/player_control.c:606-621 player_control_port_menu_has_controller, :655-659 csmemset of his input). FIREFIGHT is that multiplayer case (the
  * user, 2026-10-25: with replication later it can never stop the other players), so START opens this overlay over the running game: the world, the enemies, the bots, the
  * waves, the music and the clocks go on; the player's input is zeroed while it is open (level.c), he stands still and can be hurt or downed.
- * Tabs (L / R): CONTROLS, CHAT LOG, WAVE, CARNAGE. Buttons (LEFT / RIGHT, A): RESUME, SETTINGS (the pause menu's pages over the running game), QUIT RUN. B or START closes.
+ * Tabs (L / R): CONTROLS, CHAT LOG, WAVE, ITEMS (what every pickup icon and light colour means: src/ff_pickup_tags.h), CARNAGE. Buttons (LEFT / RIGHT, A): RESUME, SETTINGS (the pause menu's pages over the running game), QUIT RUN. B or START closes.
  * UP / DOWN scroll the tab's list. The state is here; level.c draws it and acts on ffo_input's answer. */
 #ifndef DCE_FIREFIGHT_OVERLAY_H
 #define DCE_FIREFIGHT_OVERLAY_H
@@ -12,7 +12,7 @@
 #include <stdint.h>
 #include "menu.h"   /* INPUT_* (controls_dc_menu_input's bits) */
 
-enum { FFO_TAB_CONTROLS, FFO_TAB_CHAT, FFO_TAB_WAVE, FFO_TAB_CARNAGE, FFO_TABS };
+enum { FFO_TAB_CONTROLS, FFO_TAB_CHAT, FFO_TAB_WAVE, FFO_TAB_ITEMS, FFO_TAB_CARNAGE, FFO_TABS };
 enum { FFO_ROW_RESUME, FFO_ROW_SETTINGS, FFO_ROW_QUIT, FFO_ROWS };
 enum { FFO_ACT_NONE, FFO_ACT_RESUME, FFO_ACT_SETTINGS, FFO_ACT_QUIT, FFO_ACT_MOVE };
 
@@ -23,7 +23,7 @@ typedef struct {
     unsigned previous;    /* the menu input of the last frame: an edge is a press */
 } ffo_t;
 
-static const char *const ffo_tab_names[FFO_TABS] = { "CONTROLS", "CHAT LOG", "WAVE", "CARNAGE" };
+static const char *const ffo_tab_names[FFO_TABS] = { "CONTROLS", "CHAT LOG", "WAVE", "ITEMS", "CARNAGE" };
 static const char *const ffo_row_names[FFO_ROWS] = { "RESUME", "SETTINGS", "QUIT RUN" };
 
 /* Opens on the tab it was left on; the button is RESUME. Every input held now counts as held (a START still down is no press of A). */

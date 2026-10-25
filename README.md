@@ -338,6 +338,11 @@ progress the row is not listed. This build has the arena, the waves and the high
   needler, shotgun, rocket launcher (the Maw's data has no sniper rifle). The Silent Cartographer (host b30, COVENANT on disc 1): pistol, assault rifle, plasma
   pistol, plasma rifle, needler, rocket launcher (the Silent Cartographer's data has no shotgun and no sniper rifle). A weapon
   appears only when the host map's data holds both its model and its first person model.
+- **Pickups, what they are**: every pickup lying in the arena (the ring, the drops of the dead, the wave-end loot) has a tall **light shaft** and, within **28 wu**, a small **icon** floating over it: a red cross
+  for health, a shield for an overshield, a grenade (green frag, blue plasma), the bullets, shells, rocket, battery or needles of the weapon an ammo box feeds, and for a weapon its own silhouette (pistol,
+  assault rifle, plasma pistol, plasma rifle, sniper rifle, shotgun, rocket launcher, needler). Within **8 wu** its name appears under the icon (HEALTH, AR AMMO, ROCKETS, SHELLS, PLASMA CELL, SHOTGUN ...) and
+  fades out between 5 and 8 wu. The shaft's colour tells the type: **green** health, **blue** shield, **orange** grenades, **white** weapons, **yellow** ammo (the same line is on the pause menu's ITEMS tab,
+  with every icon). The small orange flecks that jump off a wall or the floor where a bullet lands are impact sparks, not pickups; in a run they are smaller (60 %) and redder than before.
 - **Music**: through the campaign's sound, at the MUSIC setting. PURGATORY plays "Svet Sinteze" all the way; TERMINUS plays "AnniH8tion (Terminus Arena Song)" for waves 1 to 9 and "No God Amongst Men" from wave 10 (the
   songs the DISCOGRAPHY player lists, carried again on the disc as arena loops). A disc without those loops plays the host map's own looping music instead.
 - **Third person** (departure: Halo has no on-foot third person): the camera sits over the right shoulder, 1.6 wu behind, 0.45 wu beside and 0.22 wu above your eye, and follows
@@ -355,7 +360,7 @@ progress the row is not listed. This build has the arena, the waves and the high
 - **PAUSE**: START does **not** stop the game, as in Halo's multiplayer (departure: Halo pauses a solo game). It opens a menu over the running fight: the enemies,
   your allies, the waves, the clock and the music go on, and you stand still and can be hurt or downed while it is open. **L / R** change the tab: **CONTROLS** (what each
   button does in your control scheme), **CHAT LOG** (the last 24 chat lines), **WAVE** (the wave, enemies alive against the cap, seconds to the next wave, score, kills, time,
-  side, arena, frame rate and your allies), **CARNAGE** (the run so far). **LEFT / RIGHT** and **A**: **RESUME**, **SETTINGS** (the usual settings pages, still over the
+  side, arena, frame rate and your allies), **ITEMS** (every pickup icon, its light colour and the one line legend), **CARNAGE** (the run so far). **LEFT / RIGHT** and **A**: **RESUME**, **SETTINGS** (the usual settings pages, still over the
   running game; what you change is saved after the run, on the main menu), **QUIT RUN** (the run is kept on the list as it stands, then the OUTPOST FIREFIGHT page). **B** or **START** goes back to the fight.
 - **ALLY CHAT**: your allies REEF (blue), KILN (red) and QUILL (white) talk to you in the bottom left: the last 5 lines, each shown for 8 seconds and fading over 1.5 (the pause menu's CHAT LOG
   tab keeps the last 24, the CARNAGE REPORT shows the last 12). They speak about the fight (your kills, headshots and multikills, a new wave, the last wave, big enemies and carriers, a weapon you

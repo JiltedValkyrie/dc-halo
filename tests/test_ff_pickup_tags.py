@@ -1,0 +1,82 @@
+"""FIREFIGHT's readable pickups (Halo: DCE DEPARTURE; src/ff_pickup_tags.h, level.c firefight_pickup_tags_draw, the pause overlay's ITEMS tab, fx.c fx_set_spark_scale; docs/plans/FIREFIGHT.md "Readable pickups").
+The icons, names, choice and legend are host tested in C (tests/ff_pickup_tags_test.c); level.c cannot be built on the host, so its glue is pinned as source text.
+Run: python -m unittest tests.test_ff_pickup_tags"""
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def source(rel):
+    return (ROOT / rel).read_text(encoding="utf8").replace("\r\n", "\n")
+
+
+class Numbers(unittest.TestCase):
+    def test_c_header(self):
+        cc = shutil.which("gcc")
+        if not cc:
+            self.skipTest("no gcc")
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "ff_pickup_tags_test.exe"
+            build = subprocess.run([cc, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include"),
+                                    str(ROOT / "tests/ff_pickup_tags_test.c"), "-lm", "-o", str(exe)], capture_output=True, text=True)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            run = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertIn("ff_pickup_tags_test: ok", run.stdout)
+
+
+class Wiring(unittest.TestCase):
+    level = source("src/level.c")
+    overlay = source("src/firefight_overlay.h")
+    readme = source("README.md")
+    header = source("src/ff_pickup_tags.h")
+
+    def test_drawn_with_the_allies_tags_from_the_loot_list(self):
+        self.assertIn('#include "ff_pickup_tags.h"', self.level)
+        hud = self.level[self.level.index("static void firefight_hud(void) {"):]
+        self.assertLess(hud.index("firefight_tags_draw();"), hud.index("firefight_pickup_tags_draw();"))
+        self.assertLess(hud.index("firefight_pickup_tags_draw();"), hud.index("ffc_draw("))
+        fn = self.level[self.level.index("static void firefight_pickup_tags_draw(void) {"):self.level.index("static void firefight_hud(void) {")]
+        self.assertIn("ff_loot[i].pos", fn)       # the list the sprites and the beams read: no second source of truth
+        self.assertIn("ffp_collect(&v,", fn)
+        self.assertIn("ffp_draw(gallery_mw(), tags, count);", fn)
+        self.assertIn("if (!ff_loot_count) return;", fn)
+
+    def test_overlay_items_tab(self):
+        self.assertIn("enum { FFO_TAB_CONTROLS, FFO_TAB_CHAT, FFO_TAB_WAVE, FFO_TAB_ITEMS, FFO_TAB_CARNAGE, FFO_TABS };", self.overlay)
+        self.assertIn('{ "CONTROLS", "CHAT LOG", "WAVE", "ITEMS", "CARNAGE" }', self.overlay)
+        self.assertIn("if (ff_overlay.tab == FFO_TAB_ITEMS) ffp_items_tab_draw(s, 40, 90, MW_MUTE);", self.level)
+        self.assertIn("    if (ff_overlay.tab != FFO_TAB_CARNAGE) mw_card(s, 40, 90, 560, 316);\n", self.level)   # the ITEMS tab sits in the same card
+
+    def test_sparks_smaller_only_inside_a_run(self):
+        self.assertIn("fx_set_spark_scale(FFP_SPARK_SCALE);", self.level)
+        self.assertIn("    fx_set_spark_scale(1.0f);\n", self.level)   # the run's end: the campaign's sparks are OpenCE's
+        fx = source("src/fx.c")
+        self.assertIn("static float spark_scale = 1.0f;", fx)
+        self.assertIn("0.010f * spark_scale, 0.004f * spark_scale", fx)
+        self.assertIn("else tint(p, 1.0f, 0.78f, 0.38f);", fx)   # OpenCE's colour at scale 1
+        self.assertIn("void fx_set_spark_scale(float scale);", source("src/fx.h"))
+        self.assertEqual(float(re.search(r"#define FFP_SPARK_SCALE ([0-9.]+)f", self.header).group(1)), 0.6)
+
+    def test_readme_names_the_colours_and_the_names(self):
+        i = self.readme.index("- **Pickups, what they are**")
+        text = self.readme[i:self.readme.index("\n- **", i + 10)]
+        for word in ("**green** health", "**blue** shield", "**orange** grenades", "**white** weapons", "**yellow** ammo", "28 wu", "8 wu", "ITEMS", "impact sparks", "AR AMMO", "ROCKETS"):
+            self.assertIn(word, text)
+        self.assertIn("**ITEMS** (every pickup icon, its light colour and the one line legend)", self.readme)
+
+    def test_legend_words_match_the_beam_colours(self):
+        legend = re.findall(r'\{ "([A-Z]+)", "([A-Z]+)", (GP_PICKUP_[A-Z]+) \}', self.header)
+        self.assertEqual([(w, m) for w, m, _ in legend], [("GREEN", "HEALTH"), ("BLUE", "SHIELD"), ("ORANGE", "GRENADES"), ("WHITE", "WEAPONS"), ("YELLOW", "AMMO")])
+        beacon = source("src/ff_beacon.h")
+        for rgb in ("0xff40ff60u", "0xff50a0ffu", "0xffffa040u", "0xffd0f0ffu", "0xffffe060u"):
+            self.assertIn(rgb, beacon)   # the beams keep the colours the legend names
+
+
+if __name__ == "__main__":
+    unittest.main()
