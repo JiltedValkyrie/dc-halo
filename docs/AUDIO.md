@@ -1045,7 +1045,14 @@ read from `audio_player_ended`, so the 0.37 s of the AICA buffer never repeats t
 payload byte (`music_position`: bytes handed to the AICA minus about 48 KB it still holds, good to about 0.2 s); resuming `music_seek`s to that byte and starts the stream again. Leaving the page
 calls `audio_player_close`, which opens the title theme again from its start. Format of the songs: `tools/import-discography.py`, DCM2 PCM16 stereo 32000 Hz (79.8 MB per disc for the three),
 chosen by the lead 2026-10-24 (44100 Hz would be 110.0 MB, 22050 Hz 55.0 MB). The track list, the albums and FIREFIGHT's (arena, wave) music table are `src/discography.h`. The arena copies
-for FIREFIGHT (the campaign's own sound path plays AICA ADPCM clips from the map's index, not these files) are a later piece.
+for FIREFIGHT: the campaign's own sound path (`dialogue.c`) plays AICA ADPCM clips from the map's index, not these files, and its four mono streams cannot coexist with the title stream. So
+`tools/assets/discography_pack.py` (build step `discography-arena` of the FIREFIGHT host maps d40 and b30, after `dialogue` or `audio`) makes each song once more as a mono 32000 Hz ADPCM sound (the L + R
+downmix, wav2adpcm as `convert_audio.py`) appended to the host's `audio/music.bin`, with a looping sound row that `dialogue_music_start(tag)` plays (tags `DISCOG_TAG_*` 0xFFF1 to 0xFFF3 in
+`src/discography.h`; sound rows 0xFFE1 to 0xFFE3; the index needs tags below 65536 and sorted by tag, so they come last). A map with an index (b30: the stitched campaign music) gets the rows merged in
+and the streams appended; a map with none (d40, whose campaign has no dialogue yet) gets an arena-only index and a `music.bin` of just these streams, and `build_map.stage_map` stages only those two
+files for it (no stale `dialog.bin` / `cutscene.bin`). Running it again first removes its own rows and cuts `music.bin` back, so it is idempotent; a map whose pak was rebuilt underneath is refused. About
+3.1 + 3.1 + 3.7 MB on the host's disc (b30 disc 1, d40 disc 2). A track change in the arena is `dialogue_music_stop()` then `dialogue_music_start(next tag)`: a cut, no fade. Whether the arena calls
+`dialogue_init` on d40 (`map_has_dialogue` is false for it) is FIREFIGHT's side (`level.c level_firefight`). Not booted, not heard.
 
 ## Music streaming for the model viewer (2026-10-22, coded, host tested, not booted, not heard)
 
