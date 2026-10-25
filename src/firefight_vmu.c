@@ -36,8 +36,8 @@ int firefight_vmu_save(const ffr_table_t *t) {
     const unsigned n = ffr_pack(t, blob);
     vmu_pkg_t pkg;
     memset(&pkg, 0, sizeof(pkg));
-    strcpy(pkg.desc_short, "Halo FIREFIGHT");
-    strcpy(pkg.desc_long, "Halo DCE high scores");
+    strcpy(pkg.desc_short, "Halo OUTPOST");
+    strcpy(pkg.desc_long, "OUTPOST FIREFIGHT high scores");
     strcpy(pkg.app_id, "HaloDCE");
     pkg.data = blob;
     pkg.data_len = (int)n;
