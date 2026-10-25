@@ -831,19 +831,6 @@ static void page_guide(page_t *p, const menu_t *m) {
     footer(p, back, 1, NULL, 0);
 }
 
-static void page_credits(page_t *p) {
-    const mw_sink_t *s = p->s;
-    begin(p, "CREDITS", 0, 0);
-    s->text(s->user, MW_FONT_ITEM, LIST_X + 4, 174, "HALO: COMBAT EVOLVED", MW_WHITE, 100);
-    s->text(s->user, MW_FONT_SMALL, LIST_X + 4, 200, "Bungie / Microsoft", MW_BODY, 100);
-    s->text(s->user, MW_FONT_ITEM, LIST_X + 4, 244, "Original music", MW_WHITE, 100);
-    s->text(s->user, MW_FONT_SMALL, LIST_X + 4, 270, "Martin O'Donnell", MW_BODY, 100);
-    s->text(s->user, MW_FONT_SMALL, LIST_X + 4, 290, "Michael Salvatori", MW_BODY, 100);
-    s->text(s->user, MW_FONT_SMALL, LIST_X + 4, 336, "Dreamcast homebrew / KallistiOS", MW_MUTE, 100);
-    static const mw_hint_t back[1] = { { MW_BTN_B, "BACK" } };
-    footer(p, back, 1, NULL, 0);
-}
-
 /* PRESS START breathes: 0 .. 80 in steps of 10 (a step a redraw: the page is drawn when something changed, main.c menu_cache.c) */
 static unsigned title_pulse(uint64_t now) {
     const unsigned pulse = (unsigned)((now / 8) % 160), q = pulse > 80 ? 160 - pulse : pulse;
@@ -1226,7 +1213,6 @@ int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *
         case PAGE_SCHEME_ASK: page_scheme_ask(&p, m); return 1;
         case PAGE_SCHEME_WARN: page_scheme_warn(&p, m); return 1;
         case PAGE_GUIDE: page_guide(&p, m); return 1;
-        case PAGE_CREDITS: page_credits(&p); return 1;
         case PAGE_VIDEO: page_video(&p, m); return 1;
         case PAGE_REMAP: page_remap(&p, m); return 1;
         default: return 0;

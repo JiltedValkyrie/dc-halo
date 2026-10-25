@@ -205,7 +205,7 @@ High and Super high only (Fidelity and Xtreme)**; Performance and Balanced keep 
 
 MAIN MENU > DREAMCAST MAGIC shows one model at a time on its own, outside any game. It is an extra, not part of Halo
 (a departure from OpenCE): it changes no setting and writes nothing to the VMU's memory. While a campaign is in progress the
-row is not listed (the main menu over a running game shows RESUME, SETTINGS, VIDEO, CONTROLS and CREDITS only). The title music keeps looping the whole time, through every model load, and is still
+row is not listed (the main menu over a running game shows RESUME, SETTINGS, VIDEO and CONTROLS only: the credits, the real roll, are the title's main menu only). The title music keeps looping the whole time, through every model load, and is still
 playing when you go back to the menu.
 
 - Tabs: HEROES (the Chief, Cortana's Halo 2 model, Keyes, Johnson, 343 Guilty Spark, the Halo ring), HUMANS, ENEMY

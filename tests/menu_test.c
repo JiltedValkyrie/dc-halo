@@ -285,16 +285,16 @@ int main(void) {
         for (int i = 0; i < MAIN_ROWS; i++) assert(menu_main_id(&h, i) == menu_main_order[i]);
         h.main_row = menu_main_row_of(MAIN_VIDEO);
         h.campaign_active = 1;
-        assert(menu_main_rows(&h) == MAIN_ROWS - modes);
-        assert(menu_main_id(&h, 0) == MAIN_CAMPAIGN && menu_main_id(&h, 1) == MAIN_SETTINGS && menu_main_id(&h, 2) == MAIN_VIDEO && menu_main_id(&h, 3) == MAIN_CONTROLS && menu_main_id(&h, 4) == MAIN_CREDITS);
-        assert(menu_main_shown_row_of(&h, MAIN_FIREFIGHT) == -1 && menu_main_shown_row_of(&h, MAIN_GALLERY) == -1 && menu_main_shown_row_of(&h, MAIN_DISCOGRAPHY) == -1 && menu_main_shown_row_of(&h, MAIN_VIDEO) == 2);
+        assert(menu_main_rows(&h) == MAIN_ROWS - modes - 1);   /* the three modes and CREDITS (the real roll is the title's) */
+        assert(menu_main_id(&h, 0) == MAIN_CAMPAIGN && menu_main_id(&h, 1) == MAIN_SETTINGS && menu_main_id(&h, 2) == MAIN_VIDEO && menu_main_id(&h, 3) == MAIN_CONTROLS);
+        assert(menu_main_shown_row_of(&h, MAIN_FIREFIGHT) == -1 && menu_main_shown_row_of(&h, MAIN_GALLERY) == -1 && menu_main_shown_row_of(&h, MAIN_DISCOGRAPHY) == -1 && menu_main_shown_row_of(&h, MAIN_CREDITS) == -1 && menu_main_shown_row_of(&h, MAIN_VIDEO) == 2);
         assert(menu_main_id(&h, 99) == MAIN_CAMPAIGN && menu_main_id(&h, -1) == MAIN_CAMPAIGN);
         tap(&h, 0);
         assert(h.main_row == 2);   /* the cursor stayed on VIDEO when the campaign started */
-        for (int i = 0; i < 3; i++) tap(&h, INPUT_DOWN);
-        assert(h.main_row == 0);   /* five rows: the list wraps after CREDITS (2 + 3 = 5) */
+        for (int i = 0; i < 2; i++) tap(&h, INPUT_DOWN);
+        assert(h.main_row == 0);   /* four rows: the list wraps after CONTROLS (2 + 2 = 4) */
         tap(&h, INPUT_UP);
-        assert(h.main_row == 4 && menu_main_id(&h, h.main_row) == MAIN_CREDITS);
+        assert(h.main_row == 3 && menu_main_id(&h, h.main_row) == MAIN_CONTROLS);
         h.main_row = 0;
         for (int row = 0; row < menu_main_rows(&h); row++) {   /* A on a shown row never reaches a hidden mode */
             h.page = PAGE_MAIN; h.main_row = row; h.launch_level = 0;
@@ -302,10 +302,10 @@ int main(void) {
             assert(h.launch_level != 6 && h.launch_level != 9 && h.page != PAGE_FIREFIGHT && h.page != PAGE_DISCOG);
             h.launch_level = 0;
         }
-        h.page = PAGE_MAIN; h.main_row = 4;   /* the campaign ends with the cursor on CREDITS: it follows to its row of the full list */
+        h.page = PAGE_MAIN; h.main_row = 3;   /* the campaign ends with the cursor on CONTROLS: it follows to its row of the full list */
         h.campaign_active = 0;
         tap(&h, 0);
-        assert(menu_main_rows(&h) == MAIN_ROWS && h.main_row == menu_main_row_of(MAIN_CREDITS));
+        assert(menu_main_rows(&h) == MAIN_ROWS && h.main_row == menu_main_row_of(MAIN_CONTROLS));
         h.main_row = menu_main_row_of(MAIN_GALLERY);   /* a campaign starts with the cursor on a mode that goes away: CAMPAIGN */
         h.campaign_active = 1;
         tap(&h, 0);
@@ -761,9 +761,6 @@ int main(void) {
     tap(&m, INPUT_ACCEPT);
     assert(m.page == PAGE_MAIN && m.launch_level == 7);   /* CREDITS runs the roll (main.c level_credits) ... */
     m.launch_level = 0;
-    m.campaign_active = 1;
-    tap(&m, INPUT_ACCEPT);
-    assert(m.page == PAGE_CREDITS && !m.launch_level);    /* ... except over a campaign in memory: the short page */
     menu_init(&m);
     m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED;   /* a save that has answered the first start's question */
     assert(m.difficulty == 1 && !m.campaign_active);

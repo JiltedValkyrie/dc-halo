@@ -24,7 +24,7 @@ class FirstStart(unittest.TestCase):
 
     def test_guide_shows_only_the_selected_scheme_from_the_live_map(self):
         draw = text("src/menu_draw.c")
-        guide = draw[draw.index("static void page_guide("):draw.index("static void page_credits(")]
+        guide = draw[draw.index("static void page_guide("):draw.index("static void page_title(")]
         self.assertIn("&m->controls.maps[m->controls.scheme]", guide)
         self.assertNotIn("controls_scheme_defaults", guide)
         self.assertNotIn("controls_keyboard_mouse_extra_map", guide)

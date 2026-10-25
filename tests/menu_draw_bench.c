@@ -50,7 +50,7 @@ static const char *scenario(int n, menu_t *m, menu_draw_info_t *info) {
         case 8: m->page = PAGE_VIDEO_CONFIRM; return "confirm";
         case 9: m->page = PAGE_HELP; snprintf(m->help, sizeof(m->help), "%s", help); m->help_scroll = 2; return "help";
         case 10: m->page = PAGE_GUIDE; return "guide";
-        case 11: m->page = PAGE_CREDITS; return "credits";
+        case 11: m->page = PAGE_FIREFIGHT; return "outpost_firefight";
         case 12: case 13: case 14: case 15: case 16:
             m->page = PAGE_VIDEO; video_apply_preset(&m->video, 1); m->video_tab = n - 12; m->video_row = n == 13 ? 1 : 0;
             return n == 12 ? "video_display" : n == 13 ? "video_world" : n == 14 ? "video_objects" : n == 15 ? "video_reflections" : "video_effects";

@@ -116,7 +116,7 @@ int main(int argc, char **argv) {
             case 9: m.page = PAGE_VIDEO_CONFIRM; label = "confirm"; break;
             case 10: m.page = PAGE_HELP; snprintf(m.help, sizeof(m.help), "%s", help); m.help_scroll = 2; label = "help"; break;
             case 11: m.page = PAGE_GUIDE; label = "guide"; break;
-            case 12: m.page = PAGE_CREDITS; label = "credits"; break;
+            case 12: m.page = PAGE_FIREFIGHT; label = "outpost_firefight"; break;
             case 13: m.page = PAGE_MAIN; m.main_row = 0; info.level_paused = 1; info.controller = 0; label = "main_nopad"; break;
             case 14: m.page = PAGE_CAMPAIGN; m.campaign_row = 1; label = "level_start"; break;
             case 15: case 16: case 17: case 18: case 19:   /* VIDEO: one scenario per tab */
