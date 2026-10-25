@@ -396,13 +396,12 @@ static inline void gallery_floor_match(const float colour[3], float out[3]) {
 }
 
 /* ---- SHADOW (the viewer's own OBJECT SHADOWS; the user 2026-10-22: "offer the various shadow options here, separate from settings. Default it to World Series Low") ----
- * The ten values the VIDEO menu offers (menu.c video_shadow_order), as a viewer setting that is never saved. They need the FLOOR (the receiver the shadows fall on;
+ * The seven values the VIDEO menu offers (menu.c video_shadow_order), as a viewer setting that is never saved. They need the FLOOR (the receiver the shadows fall on;
  * the shadow code ray traces a BSP in the game, a plane here); with the floor off the row is greyed. The light is the KEY of LIGHTS: its direction leant to at most
  * 45 degrees from the vertical, as OpenCE's shadow vector is (object_lights.c:2354-2368). KEY + FILL and SUN alike: the shadow follows the key. */
 #define GALLERY_SHADOWS VIDEO_SHADOW_MENU
-#define GALLERY_SHADOW_DEFAULT 7   /* the position of WORLD SERIES (LOW) in video_shadow_order (6 before FOGGY HILL (HIGH), 2026-10-24) */
-static const char *const gallery_shadow_names[GALLERY_SHADOWS] = { "OFF", "ITALIAN", "FAIRY", "FOGGY HILL (LOW)", "FOGGY HILL (HIGH)", "CALIBUR (LOW)", "CALIBUR (HIGH)", "WORLD SERIES (LOW)", "WORLD SERIES (HIGH)",
-                                                                   "WORLD SERIES (COLOUR)" };
+#define GALLERY_SHADOW_DEFAULT 5   /* the position of CALIBUR in video_shadow_order (WORLD SERIES (LOW) at 7 until 2026-10-25, when the menu lost it) */
+static const char *const gallery_shadow_names[GALLERY_SHADOWS] = { "OFF", "ITALIAN", "FAIRY", "FOGGY HILL (LOW)", "FOGGY HILL (HIGH)", "CALIBUR", "WORLD SERIES" };
 /* What a value asks of the viewer: the passes level.c draws for it, a bit each. */
 enum { GALLERY_SH_BLOB = 1, GALLERY_SH_FAIRY = 2, GALLERY_SH_SOFT = 4, GALLERY_SH_LIMBS = 8, GALLERY_SH_MESH = 16, GALLERY_SH_TINT = 32, GALLERY_SH_VOLUMES = 64, GALLERY_SH_VEHICLES = 128 };
 static inline unsigned gallery_shadow_passes(int pos, int floor_on) {
@@ -518,7 +517,7 @@ static inline void gallery_video_profile(video_t *out, const video_t *player) {
     v.object_distance = VIDEO_OBJECT_DISTANCE_FAR;                            /* WORLD: FAR */
     v.object_detail = VIDEO_DETAIL_LEVELS - 1;                                /* OBJECTS: XTREME (Halo's best LOD the paks hold) */
     v.object_lighting = VIDEO_LIGHTING_COUNT - 1;                             /* OBJECTS: ROOM + ALL LAMPS */
-    v.object_shadows = VIDEO_SHADOW_WORLD_SERIES;                             /* OBJECTS: WORLD SERIES (LOW), the SHADOW row's default; the row changes it */
+    v.object_shadows = VIDEO_SHADOW_CALIBUR;                                /* OBJECTS: CALIBUR, the SHADOW row's default; the row changes it */
     v.armour_detail = 1;                                                      /* OBJECTS: ON */
     v.age = player ? player->age : VIDEO_AGE_DEFAULT;                         /* OBJECTS: AGE (CHEST MOTION): the player's saved value; level_gallery scales the amplitude to 10 % (jig_set_viewer_scale) */
     v.frame_rate = VIDEO_FPS_CAP30;                                           /* DISPLAY: the viewer is locked to 30 whatever FRAME RATE says (level_gallery) */

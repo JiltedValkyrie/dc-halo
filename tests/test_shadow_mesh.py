@@ -75,7 +75,7 @@ class WiringTests(unittest.TestCase):
     def test_value_and_tables(self):
         menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
         menu_c = (ROOT / "src/menu.c").read_text(encoding="utf-8")
-        self.assertIn("VIDEO_SHADOW_WORLD_SERIES 11", menu_h)
+        self.assertIn("VIDEO_SHADOW_WORLD_SERIES 12", menu_h)
         self.assertIn("VIDEO_SHADOW_COUNT 15", menu_h)
         self.assertIn("video_shadow_mesh[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 2, 3, 1 }", menu_c)   # 3: CALIBUR, 2: WORLD SERIES (COLOUR)
         self.assertIn("WORLD SERIES", (ROOT / "src/menu_draw.c").read_text(encoding="utf-8"))   # video_row_text, menu_draw.c

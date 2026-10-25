@@ -356,6 +356,30 @@ int dynlight_pick(const dynlight_frame_t *f, const dynlight_set_t *s, const floa
     return count;
 }
 
+int dynlight_reach(const dynlight_frame_light_t *lights, int light_count, const dynlight_set_t *s, const float c[3], float radius, int owner, int *idx, float *intensity, int max) {
+    int count = 0;
+    for (int k = 0; k < light_count && max > 0; k++) {
+        const dynlight_frame_light_t *l = &lights[k];
+        if ((l->flags & DYNLIGHT_F_DONT_LIGHT_OWN) && owner >= 0 && s->placement[l->object] == owner) continue;
+        const shz_vec3_t d = shz_vec3_init(l->pos[0] - c[0], l->pos[1] - c[1], l->pos[2] - c[2]);
+        const float distance = shz_sqrtf(shz_vec3_dot(d, d));
+        if (!(distance < radius + l->radius)) continue;
+        const float value = l->brightness * (1.0f - distance * distance * l->inv_r2);
+        int at;
+        if (count < max) at = count++;
+        else if (intensity[max - 1] < value) at = max - 1;   /* full: the dimmest, the last, goes */
+        else continue;
+        while (at > 0 && intensity[at - 1] < value) {   /* keep the list brightest first (ties keep the frame order) */
+            idx[at] = idx[at - 1];
+            intensity[at] = intensity[at - 1];
+            at--;
+        }
+        idx[at] = k;
+        intensity[at] = value;
+    }
+    return count;
+}
+
 void dynlight_draw_world(const dynlight_set_t *s, const dynlight_frame_light_t *fl, float gain, dynlight_draw_light_t *o) {
     memcpy(o->pos, fl->pos, 12);
     memcpy(o->fwd, fl->fwd, 12);

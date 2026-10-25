@@ -156,6 +156,27 @@ typedef struct {
  * Returns the fade (1 on the plane, 0 at SHADOW_FOOT_LIFT above it), 0 when no quad. */
 float shadow_foot_quad(const shadow_foot_t *f, const float axis_hint[3], const float point[3], const float normal[3], float quad[4][3]);
 
+/* FAIRY's extra layers (user 2026-10-25: "extra cones for multi-directional light, up to 4 extra layers, each pointing in a different light-source direction. Farther
+ * light = brighter and less obvious dark, like real life. Cheap"). A Dreamcast departure on a Dreamcast-only value: OpenCE casts ONE shadow per object, along
+ * distant_lights[0] (object_lights.c build_distant_lights :2354-2368, shadow_vector); the lights it knows are that one, the bounce along the surface normal (distant_lights[1],
+ * no direction across the floor) and the point lights reaching the object (find_point_light_for_object :1994-2056, at most MAXIMUM_RENDERED_POINT_LIGHTS 2 for the model
+ * lighting; the port keeps DYNLIGHT_FRAME_MAX 16 for the frame). The main cone is unchanged (the first of those, as before); each further light reaching the character casts
+ * its own cone from the same heel, SHADOW_FOOT_LAYERS at most, darkness SHADOW_FOOT_LAYER_GAIN x light_attenuation (object_lights.c :1666-1671, 1 - d^2 / r^2) so the
+ * farther the light the fainter the shadow; the room's own light (a distant one, no position) takes SHADOW_FOOT_LAYER_FAR. Lights within SHADOW_FOOT_LAYER_COS of an
+ * earlier cone's direction across the floor are skipped (one cone does for them). SHADOW_FOOT_LAYER_RANGE: only a character this near the camera pays for them
+ * (hardware adaptation: 4 vertices a layer a foot; the cones past it are the single main cone as before). These numbers are the library's
+ * (third_party/sh4dow-dc sh4dow_foot_layer_weight / sh4dow_foot_layer_distinct; tests/sh4dow_foot_parity.c keeps the two equal). */
+#define SHADOW_FOOT_LAYERS 4
+#define SHADOW_FOOT_LAYER_GAIN 0.6f
+#define SHADOW_FOOT_LAYER_FAR 0.35f
+#define SHADOW_FOOT_LAYER_COS 0.9659f
+#define SHADOW_FOOT_LAYER_RANGE 8.0f       /* wu from the camera (x the scope's zoom): full to this less SHADOW_FOOT_LAYER_FADE, nothing at it */
+#define SHADOW_FOOT_LAYER_FADE 2.0f
+#define SHADOW_FOOT_LAYER_FRAME 48u        /* extra cones a frame (192 vertices of the translucent list) */
+float shadow_foot_layer_weight(float distance, float reach);                  /* reach <= 0: a distant light */
+int shadow_foot_layer_distinct(const float away_a[3], const float away_b[3]);  /* z up; 1 when the two cones differ */
+float shadow_foot_layer_range_fade(float dist, float zoom);                   /* 1 .. 0 over the layers' own range */
+
 /* A skeleton's feet, from its bind pose node spheres (model_bounds.h centres / radii, model space, z up, y left): the lowest node, then the lowest on the
  * other side (y of the other sign). A node counts only below SHADOW_FOOT_ZONE of the model's height (lo_z..hi_z): a hovering or legless model has none.
  * out[k] = the node, SHADOW_NO_FOOT none (both none, or only out[1] none for one foot). Returns the count found. */

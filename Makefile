@@ -12,12 +12,12 @@ DC_OUT ?= out
 # SH4ZAM (third_party/sh4zam, built with the KOS toolchain): XMTRX / FIPR math, fast sqrt, sincos, 1/x
 SH4ZAM ?= third_party/sh4zam
 SH4ZAM_LIB = $(SH4ZAM)/build/libsh4zam.a
-# OPTFLAGS: the game's own optimisation flags (KOS adds -O2 -fomit-frame-pointer etc. itself). PERF=1 adds the two KOS-documented speed flags, both are
-# whole-function reordering / points-to only (no LTO: asm clobbers, level.c size, UB risk). docs/plans/DC_GPU_FREE_WINS_AUDIT.md FLAGS C7: no hardware number yet, A/B the images.
-OPTFLAGS ?= -O2
-ifeq ($(PERF),1)
-OPTFLAGS += -fipa-pta -freorder-blocks-algorithm=simple
+# OPTFLAGS: the game's own optimisation flags (KOS adds -O2 -fomit-frame-pointer etc. itself).
+# PERF=1 is BANNED: -fipa-pta -freorder-blocks-algorithm=simple gave a BSP error on real SH-4 hardware (user, 2026-10-25). Never add those flags back.
+ifneq ($(PERF),)
+$(error PERF=$(PERF) is banned: its flags (-fipa-pta -freorder-blocks-algorithm=simple) gave a BSP error on real SH-4 hardware)
 endif
+OPTFLAGS ?= -O2
 MATHFLAGS = -I$(SH4ZAM)/include -ffast-math -ffp-contract=fast -mfsrra -mfsca -fno-math-errno
 NAME    = halo-dce
 TARGET  = $(DC_OUT)/$(NAME).elf
@@ -25,8 +25,8 @@ CDI_OUT ?= $(DC_OUT)/$(NAME).cdi
 CDI_TMP = $(basename $(CDI_OUT)).tmp.cdi
 SRCS    = $(wildcard src/*.c)
 OBJS    = $(patsubst src/%.c,build/%.o,$(SRCS))
-# SH4DOW-DC (sh4dow-dc/, the standalone soft limb self-shadow library): the game is a client, its header on the include path, its one .c built with the game's flags
-SH4DOW_DC = sh4dow-dc
+# SH4DOW-DC (third_party/sh4dow-dc/, the standalone soft limb self-shadow library): the game is a client, its header on the include path, its one .c built with the game's flags
+SH4DOW_DC = third_party/sh4dow-dc
 MATHFLAGS += -I$(SH4DOW_DC)/include
 OBJS    += build/sh4dow_dc.o
 MKDCDISC ?= $(if $(wildcard third_party/mkdcdisc/build/mkdcdisc.exe),third_party/mkdcdisc/build/mkdcdisc.exe,$(if $(wildcard tools/bin/mkdcdisc.exe),tools/bin/mkdcdisc.exe,mkdcdisc))
