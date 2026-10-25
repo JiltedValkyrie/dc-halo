@@ -50,12 +50,32 @@ class ClientTests(unittest.TestCase):
         level = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
         self.assertIn('#include "sh4dow_dc.h"', level)
         self.assertIn("sh4dow_prepare(&head_ss.frame, &head_ss_params", level)
-        self.assertIn("sh4dow_strength(&head_ss.frame, &axes", level)
+        self.assertIn("sh4dow_ball_columns(&head_ss.frame", level)            # the per node lists
+        self.assertIn("sh4dow_strength_list(frame, p.x, p.y, p.z, list, n)", level)   # the fast loop
+        self.assertIn("sh4dow_strength_rel(frame, p.x, p.y, p.z, n0)", level)       # a blended vertex: every column
+        self.assertIn("shz_xmtrx_load_rows_3x4(&r0, &r1, &r2)", level)      # one FTRV per vertex
+        self.assertIn("m->node_r[n] >= 0.0f", level)   # a radius-0 node (all its vertices on one point) still gets its list
+        self.assertIn("m == head_ss.model", level)       # node lists never serve another model
         self.assertNotIn("head_ss_limb_t", level)   # no second copy of the column math
         self.assertNotIn("head_ss_smooth01", level)
         make = (ROOT / "Makefile").read_text(encoding="utf-8")
         self.assertIn("build/sh4dow_dc.o", make)
         self.assertIn("-I$(SH4DOW_DC)/include", make)
+
+    def test_census_on_shipped_models(self):
+        """tests/sh4dow_census.c: on every skinned model of the built models.pak files, the ball-list strength equals the generic one (within float
+        rounding and 1/255 of the colour), and the visit census prints. Skipped without a built pak or a host compiler."""
+        paks = sorted((ROOT / "assets_build" / "disc").glob("*/models.pak"))
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not paks or not cc:
+            raise unittest.SkipTest("no built models.pak or no host gcc")
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "census.exe"
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+                            "-I", str(LIB / "include"), str(ROOT / "tests/sh4dow_census.c"), str(LIB / "src/sh4dow_dc.c"), "-lm", "-o", str(exe)], check=True)
+            out = subprocess.run([str(exe), *[str(p) for p in paks]], capture_output=True, text=True).stdout
+        self.assertIn("TOTAL", out, out)
+        self.assertRegex(out, r"mismatches 0 ", out)
 
     def test_game_numbers_are_the_library_defaults(self):
         """The game's HEAD_SS_* tuning and the library's shipped numbers stay one set."""
