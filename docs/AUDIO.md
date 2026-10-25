@@ -1165,3 +1165,47 @@ loaders, boot pending there too), and how much a refill's time falls; the `AUDIO
 the frame: `fopen` of the pak (the iso9660 path walk reads directory sectors the 2 KB cache may have lost), the sizes, the KOS prefill of both ring halves (16 KB, 32 KB of raw bytes for a stereo clip: with the
 read-ahead one stage read or two), the queue. `start max` on the third AUDIO row is the longest whole start. If it is tens of ms or more on hardware, the next step is to keep each pak open once instead of
 opening it per sound (the streams would share a file position the stage reader already tracks) and to start a loop's next pass before the old one ends; not done, the number first.
+
+
+## OUTPOST voices (2026-10-25, coded, host tested, SH4 syntax checked, not in an image, not booted, not heard)
+
+**Halo: DCE DEPARTURE, not OpenCE.** OpenCE has no Halo 2 and no OUTPOST (docs/plans/OUTPOST.md section 2). The characters' combat lines are the Halo 2 campaign's own marine and sergeant dialogue, imported at build time from the user's disc.
+No OpenCE function is replaced: the campaign's unit vocals (`aivox.c`) are untouched, and nothing here runs outside a FIREFIGHT run that sets a cast.
+
+### Data (`tools/assets/h2snd.py`, build step `outpost-voices` on c40 / d40 / b30, before `sfx`)
+- 8 voices, one per Halo 2 bank (`sound\dialog\combat\<bank>`): male `marine_perez`, `marine_aussie`, `marine_timid`, `marine_cross`, `sgt_gruff`, `sgt_cautious`; female `marine_tough`, `marine_sassy` (found by the `hlmt` references of the male and female marine models, the Halo 2 notes
+  `h2_voices_and_marines`). Never a named character (`miranda`, `cortana`, `masterchief`, `sgt_johnson`, `specops_com`).
+- Format of the source, read off the data: every leaf is 32000 Hz mono Xbox ADPCM (`snd!` rate index 2, encoding 0, compression 1). The tool joins a permutation's gestalt chunks, decodes with `convert_audio.ima_wav` + FFmpeg, resamples to **8000 Hz** and encodes with KOS `wav2adpcm`
+  (4 bit AICA ADPCM, 4,000 B/s). `--rate` changes a host; the departure from the plan's 11 kHz is the measured fit (docs/plans/OUTPOST.md section 2.3).
+- 11 events (`EVENTS`, the twin of `src/outpost_voice.h`): hurt (`20_cry` pain, pain_mdm, pain_mjr), death (`dth*`), surprise (`21_yelp`), sighted (`01_alert`), danger (`02_danger` warn*), kill (`07_exclaim` chr_kllfoe*), taunt (`16_taunt` tnt*), thanks, ok (`12_respond`),
+  vehicle (`14_vehicle` entervcl*), ally down (`07_exclaim` lmnt_deadally). Per event the shortest permutations of at least 0.2 s (`choose_clips`: the shortest of each leaf first, a second clip of a leaf only after every leaf gave one), a few per event in the **full** form (16 clips a
+  voice) and one of each of hurt / death / surprise / sighted in the **trimmed** form. A bank with no leaf of an event has no voice for it (tag 0). **Not mapped on purpose:** jump and reload (Halo 2 has no leaf for them) and the orders (the chat text speaks).
+- Output (`assets_build/<map>/`): `outpost/clips.dat`, `sfx/play_blocks_outpost.json` (read by `sfx_areas.py` with the other exporters' side files), `sfx/outpost_voice.bin` (DCOV: 20 B header, 148 B a voice, two forms of block name, aligned bytes, 11 tags), `outpost/voices.json` (the report). Staged with
+  the other `sfx/*.bin` (`disc_sfx_files`), so `ffmaw` / `ffc40` carry it too.
+- **Two blocks per voice, `bsps: []`.** A block is whole or absent (`sfx_preload_block` fails whole), so the trimmed form is its own block with its own tags. An empty area list keeps the 16 blocks out of `sfx_areas.py`'s per-BSP residency report, which counts a `bsps: null` block in every area and would add
+  about 430 KB to each BSP of the host's campaign (a failed build or a lower sound quality step) for sounds only a FIREFIGHT run loads. The runtime does not ask `sfx_block_in_area`: a FIREFIGHT run's area matches no index area.
+- No Halo 2 map (the `h2map.require_maps` rule), or `--census` run read-only: the exporter prints the extract command, removes its stale outputs, and the characters are silent; nothing else changes.
+
+### Size (8000 Hz, `outpost/voices.json`)
+| voice | full block | trimmed block |
+|---|---|---|
+| marine_perez / aussie / timid / cross | 44,928 / 39,200 / 50,592 / 52,896 B | 7,968 / 6,688 / 7,520 / 6,656 B |
+| sgt_gruff / sgt_cautious | 55,904 / 50,912 B | 6,784 / 7,872 B |
+| marine_tough / sassy (female) | 48,160 / 45,952 B | 6,688 / 6,688 B |
+Disc: `sfx_play.bin` grows by about 433 KB a host (both forms of all 8 voices). AICA: a run holds at most four voices.
+
+### Runtime (`src/outpost_voice.c`, hooks in `level.c`)
+- `ov_load` reads the DCOV table, `ov_set_cast` (called by the OUTPOST roster / profile code, not by `level.c`) names the voice of each of the four characters (0 the player, 1..3 the bots), `ov_prepare` loads them. **No table or no cast = nothing loads and nothing speaks.**
+- **The voices give way to the vehicle** (the 1:1 rule): `ov_prepare` runs at the END of the FIREFIGHT sound load, after the weapons, the vehicle loops (which load first in FIREFIGHT), the footsteps and the vehicle sound. Per character in order (player first, then slots 1, 2, 3) it loads the full block when
+  `sfx_budget_bytes() - sfx_resident_bytes() >= bytes + 16 KB`, else the trimmed block under the same rule, else the voice stays silent; a block that `sfx_preload_block` refuses falls through the same way. Two characters with one voice share it. So the highest slot's voice is dropped first, a voice loses its
+  taunts, cheers and answers before its pain, death, yelp and alert, and the player's own voice is the last to be touched. The serial line `OUTPOST voices: N of M loaded, X KB free` reports it.
+- Measured against the free AICA RAM after the engine loops and the footsteps (host replay of the FIREFIGHT preload, docs/plans/FIREFIGHT.md "Sound budget"): c40 47,842 B: four trimmed voices (about 28 KB, 19 KB left); d40 / `ffmaw` 248,889 B: all 70 possible four voice casts load four full voices; b30 305,039 B (stone) and 229,957 B
+  (the beach arena's water footsteps): the same, 19.6 KB left in the worst cast. The real number is the VERBOSE audio row of one boot.
+- Speaking: `ov_say(character, event, tick)` returns the sfx tag or 0 and keeps the rules in one place: a per-event cooldown (hurt 45 ticks, sighted 150, taunt 300, ...), and a character that is still speaking is cut off only by a more important event (death over pain over the rest). `level.c ff_say` plays it
+  (`sfx_play` for the player, `world_sound` at the bot's position for a bot).
+- Events wired (FIREFIGHT only): a bot hurt / sighting / scream and the player hurt (`combat_event`), and the allies' events (`firefight_ally_event`: a downed bot or player cries out and a living mate calls it down, death, revived = thanks, a bot's kill = a cheer). Not wired yet (no event exists to hang them on):
+  taunt, ok, vehicle entry, danger; the table and clips are there.
+
+### Not verified (needs the dev image, the user's ears)
+Nothing here was heard or booted. The by-ear check that the two female banks sound female and the six male banks male is hers: `python tools/assets/h2snd.py --census --listen <folder>` writes one WAV per sampled leaf at the source rate. The 8 kHz clips' quality is unheard. The resident cost per host is
+predicted from a replay, not read from a boot.

@@ -41,6 +41,7 @@
 #include "sfx.h"
 #include "weapon_audio.h"
 #include "footstep.h"
+#include "outpost_voice.h"   /* OUTPOST voices (Halo 2 banks, Halo: DCE DEPARTURE) */
 #include "aim_screen.h"   /* the biped aiming screen (aim_layer) */
 #include "matfx.h"
 #include "ff_bullets.h"
@@ -18393,8 +18394,26 @@ static void firefight_report_open(int victory, int a_held, int b_held) {
 
 /* ---- FIREFIGHT allies (src/firefight_allies_drive.h; docs: D:/tmp/patches/d2_allies_plan.md). Halo: DCE DEPARTURE, not OpenCE. ---- */
 /* The allies' events: the CARNAGE REPORT's counters (src/firefight_report.h: kills by bot, how often each player went down). 83's chat chains its own handler here. */
+/* OUTPOST voices (outpost_voice.h; a no-op while no cast is set): character 0 is the player (centre), 1..3 the bots (at the bot, like every world sound) */
+static void ff_say(unsigned who, unsigned what) {
+    const uint32_t tag = ov_say(who, what, gameplay.tick);
+    if (!tag) return;
+    if (who == 0) sfx_play(tag, 230, 128);
+    else if (who - 1u < FFA_BOTS) world_sound(ff_allies.bot[who - 1u].pos, tag, 220);
+}
+_Static_assert(OV_FFA_BOT_DOWN == FFA_E_BOT_DOWN && OV_FFA_BOT_REVIVED == FFA_E_BOT_REVIVED && OV_FFA_REVIVING == FFA_E_REVIVING && OV_FFA_BOT_KILL == FFA_E_BOT_KILL &&
+               OV_FFA_FRIENDLY_FIRE == FFA_E_FRIENDLY_FIRE && OV_FFA_PLAYER_DOWN == FFA_E_PLAYER_DOWN && OV_FFA_PLAYER_REVIVED == FFA_E_PLAYER_REVIVED &&
+               OV_FFA_PLAYER_DEAD == FFA_E_PLAYER_DEAD && OV_FFA_BOT_DEAD == FFA_E_BOT_DEAD, "outpost_voice.h OV_FFA_* must follow firefight_allies.h FFA_E_*");
+static void ff_voice_ally(unsigned kind, int slot) {
+    int other = 0;
+    for (unsigned i = 0; i < FFA_BOTS; i++) if ((int)i + 1 != slot && ff_allies.bot[i].state == FFA_ALIVE) { other = (int)i + 1; break; }
+    unsigned who[2], what[2];
+    const unsigned n = ov_from_ally_event(kind, slot, other, who, what);
+    for (unsigned i = 0; i < n; i++) ff_say(who[i], what[i]);
+}
 static void firefight_ally_event(void *user, unsigned kind, int slot, float arg) {
     (void)user; (void)arg;
+    ff_voice_ally(kind, slot);
     if (kind == FFA_E_BOT_KILL && slot >= 1 && slot <= FFA_BOTS) ffrep_on_bot_kill(&ff.rep, (unsigned)slot - 1u);
     else if (kind == FFA_E_BOT_DOWN || kind == FFA_E_PLAYER_DOWN) ffrep_on_down(&ff.rep, (unsigned)slot);
     /* 83's chat: what the bots say about it (a bot is chat bot slot - 1) */
@@ -19107,6 +19126,12 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         return;
     }
     if(kind&(GP_EVENT_ACTOR_HURT|GP_EVENT_ACTOR_SIGHTED|GP_EVENT_ACTOR_SCREAM|GP_EVENT_ACTOR_DEAD)) voice_event(kind,id,target);
+    if(firefight_mode) {   /* OUTPOST voices: a bot hurt, sighting or scream, the player hurt (a bot's down and death are the allies' events, firefight_ally_event) */
+        if(ff_is_bot_id(id) && kind==GP_EVENT_ACTOR_HURT) ff_say((unsigned)(id-FF_BOT_ROW0)+1u,OV_HURT);
+        else if(ff_is_bot_id(id) && kind==GP_EVENT_ACTOR_SIGHTED) ff_say((unsigned)(id-FF_BOT_ROW0)+1u,OV_SIGHTED);
+        else if(ff_is_bot_id(id) && kind==GP_EVENT_ACTOR_SCREAM) ff_say((unsigned)(id-FF_BOT_ROW0)+1u,OV_SURPRISE);
+        else if(kind==GP_EVENT_PLAYER_HURT) ff_say(0,OV_HURT);
+    }
     if(firefight_mode && kind==GP_EVENT_ACTOR_HURT && target[2]>0.5f) {
         if(ff_is_bot_id(id)) { if(ff_allies_ready) ffa_event(&ff_allies,FFA_E_FRIENDLY_FIRE,(int)(id-FF_BOT_ROW0)+1,target[1]*100.0f); }   /* a friend: the bot answers (FFC_S_FRIENDLY_FIRE has its own 5 s cooldown); not a SHOT HIT */
         else ffrep_on_hit(&ff.rep);
@@ -22091,6 +22116,10 @@ resident_fallback:
             if (firefight_mode) printf("FIREFIGHT vehicle sound: %s, %lu B of loop and impulse clips (AICA %lu of %lu B resident)\n", vs_ok == 0 ? "loaded" : "none",
                                        (unsigned long)vehsound_loaded_bytes(), (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());   /* FFVEH4: no vehicles.bin */
         }
+        /* Halo: DCE DEPARTURE (OUTPOST, docs/plans/OUTPOST.md 2.3): the characters' voices come LAST, after the weapons, the vehicle loops and the footsteps: a voice loads only when its
+         * block plus 16 KB still fits the AICA budget left, so a voice that does not fit is dropped and never the engine loop or the tyre sounds. No table (no Halo 2 import) or no cast
+         * (the OUTPOST layer sets one with ov_set_cast before the load) = nothing loads and nothing speaks; FIREFIGHT outside OUTPOST is unchanged. */
+        if (firefight_mode && ov_load(map_file("sfx/outpost_voice.bin")) == 0) ov_prepare();
     }
     load_phase("sounds");
     resident_reload = 0;

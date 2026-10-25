@@ -159,6 +159,11 @@ def steps(name):
         table["dialogue"] = [T + "build_dialogue.py", "--audio", f"assets_build/{name}/audio"]
         order[at:at] = ["stitch-music", "dialogue"]
         table = {k: table[k] for k in order}
+    if name in FIREFIGHT_HOSTS:   # OUTPOST voices (Halo: DCE DEPARTURE, h2snd.py): the Halo 2 marine and sergeant banks as sfx/outpost_voice.bin + play blocks with no area; before sfx (which merges the blocks into the index); no Halo 2 map = no voices
+        order = list(table)
+        order.insert(order.index("sfx"), "outpost-voices")
+        table["outpost-voices"] = [T + "h2snd.py", "--map", name]
+        table = {k: table[k] for k in order}
     if name in FIREFIGHT_HOSTS:   # DISCOGRAPHY: the arena songs as looping ADPCM sounds in the host's campaign sound files (discography_pack.py; a map with no dialogue gets an arena-only index); does nothing when the songs were not imported
         order = list(table)
         after = "dialogue" if "dialogue" in table else "audio"
