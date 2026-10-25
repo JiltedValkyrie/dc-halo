@@ -18439,11 +18439,38 @@ static void firefight_mission_record(void) {
     if (outpost_store() < 0) printf("OUTPOST: no VMU, the progress stays in this session\n");
 }
 
+/* OUTPOST O7 (d2 wires 83's outpost_affinity.h; Halo: DCE DEPARTURE): how well each seated bot knows the player. The tier of HALOPOST's byte feeds the bot's capped perks when the run starts (ff_bot_affinity -> ffs_row_t.affinity);
+ * the run earns trust: +1 for every wave cleared together, +2 for a revive either way (the bot revived or the bot reviving), x1.5 with a shared interest, +8 at most a bot; the byte moves once, at the end of the run
+ * (COMMS multiplies the gain, outpost_base.h obase_comms_gain_pm). The chat adds its own topics on the TALK page. The tag-team points are not counted yet. */
+static oaf_run_t ff_oaf;
+static int ff_oaf_id(int bot) { return OUTPOST_RELEASE && bot >= 0 && bot < FFA_BOTS && ffa_slot_callsign[bot] && ffa_slot_id[bot] >= 0 ? (int)ffa_slot_id[bot] : -1; }
+static void firefight_oaf_begin(void) {
+    uint16_t interests[OAF_BOTS];
+    for (unsigned b = 0; b < OAF_BOTS; b++) interests[b] = b < OPR_COUNT ? opr_rows[b].interests : 0u;
+    oaf_run_begin(&ff_oaf, outpost.interests, interests);
+    for (unsigned i = 0; i < FFA_BOTS; i++) { const int id = ff_oaf_id((int)i); ff_bot_affinity[i] = id >= 0 ? (uint8_t)oaf_tier(outpost.bot[id].affinity) : 0u; }
+}
+static void firefight_oaf_revive(int reviver, int revived) {   /* match slots 1..3 are the bots, 0 the player (-1: nobody) */
+    if (revived >= 1) { const int id = ff_oaf_id(revived - 1); if (id >= 0) oaf_revived(&ff_oaf, id); }
+    if (reviver >= 1) { const int id = ff_oaf_id(reviver - 1); if (id >= 0) oaf_revived(&ff_oaf, id); }
+}
+/* The run ends: each seated bot's byte takes what the run earned. */
+static void firefight_oaf_commit(void) {
+    for (unsigned i = 0; i < FFA_BOTS; i++) {
+        const int id = ff_oaf_id((int)i);
+        if (id < 0) continue;
+        const unsigned before = outpost.bot[id].affinity, after = orun_trust(before, oaf_commit(&ff_oaf, id, before, 0), obase_comms_gain_pm(ff_base));
+        outpost.bot[id].affinity = (uint8_t)after;
+        if (after != before) printf("OUTPOST trust: %s %u -> %u%s%s\n", opr_rows[id].callsign, before, after, oaf_tier_up(before, after) >= 0 ? ", now " : "", oaf_tier_up(before, after) >= 0 ? oaf_tier_name[oaf_tier(after)] : "");
+    }
+}
+
 /* OUTPOST O2 (d2, Halo: DCE DEPARTURE; outpost_run.h): the end of a run pays SUPPLY and EARNED (score / 100, +10 for the wave 10 clear, +25 for a contract's first clear) and the first clear unlocks what the roster table says
  * (a bot, the BASE, a facility slot). Called once per run from firefight_record_run, before firefight_mission_record writes HALOPOST; main.c shows ARMOUR UP when EARNED crossed a tier. */
 static void firefight_outpost_award(uint32_t score, int won) {
 #if OUTPOST_RELEASE
     orun_result_t r;
+    firefight_oaf_commit();   /* the trust the run earned, before the runs of the seated bots are counted */
     const unsigned contract = ff.mission >= 0 ? opr_contract((unsigned)ff.mission, (unsigned)ff.side) : 0u;
     orun_award(&outpost, score, (unsigned)ff.dir.wave, won, 0u, ff.mission >= 0 && ff.mission_first, contract, &r);
     printf("OUTPOST RUN: +%lu SUPPLY (balance %lu, earned %lu)%s%s%s\n", (unsigned long)r.supply, (unsigned long)outpost.supply, (unsigned long)outpost.earned,
@@ -18467,6 +18494,7 @@ static void firefight_wave_end(int wave, int by_timer) {
     snprintf(t, sizeof(t), by_timer ? "WAVE %d OVER  +%d" : "WAVE %d CLEARED  +%d  RESUPPLY", wave, gained);
     firefight_say(t);
     ffc_event(&ff.chat, FFC_S_WAVE_CLEAR, FFC_NO_BOT);
+    if (OUTPOST_RELEASE) { uint32_t together = 0; for (unsigned i = 0; i < ff.bots && i < FFA_BOTS; i++) { const int id = ff_oaf_id((int)i); if (id >= 0) together |= 1u << id; } oaf_wave_won(&ff_oaf, together); }   /* O7: +1 trust each */
     printf("FIREFIGHT wave %d end (%s): %u kills, style %u (+%u), health %.0f, +%d, score %d, %u alive, %.0f s\n", wave, by_timer ? "timer" : "beaten", kills, style_before,
            ff.wave.style - style_before, (double)health, gained, ff.score, ff.live, (double)ff.dir.clock);
 }
@@ -18556,7 +18584,7 @@ static void firefight_ally_event(void *user, unsigned kind, int slot, float arg)
     const int bot = slot - 1;
     switch (kind) {
     case FFA_E_BOT_DOWN: ffc_event(&ff.chat, FFC_S_BOT_DOWN, bot); ffc_set_bot_down(&ff.chat, bot, 1); break;   /* its cry first, then it is quiet */
-    case FFA_E_BOT_REVIVED: ffc_set_bot_down(&ff.chat, bot, 0); ffc_event(&ff.chat, FFC_S_BOT_REVIVED, bot); break;
+    case FFA_E_BOT_REVIVED: ffc_set_bot_down(&ff.chat, bot, 0); ffc_event(&ff.chat, FFC_S_BOT_REVIVED, bot); firefight_oaf_revive(ff_allies.reviving[slot] >= 1 && ff_allies.reviving[slot] <= FFA_BOTS ? (int)ff_allies.reviving[slot] : -1, slot); break;
     case FFA_E_BOT_DEAD: ffc_set_bot_down(&ff.chat, bot, 1); break;
     case FFA_E_REVIVING: {   /* slot: who is being revived; the reviver is ff_allies.reviving[slot] (1..3 a bot, 0 the player) */
         if (slot != 0) break;   /* only a friend reviving the player is said (a bot's own revive is not) */
@@ -18568,7 +18596,7 @@ static void firefight_ally_event(void *user, unsigned kind, int slot, float arg)
     }
     case FFA_E_FRIENDLY_FIRE: ffc_event(&ff.chat, FFC_S_FRIENDLY_FIRE, bot); break;
     case FFA_E_PLAYER_DOWN: ffc_event(&ff.chat, FFC_S_PLAYER_DOWN, FFC_NO_BOT); break;
-    case FFA_E_PLAYER_REVIVED: ffc_event(&ff.chat, FFC_S_GOT_REVIVED, FFC_NO_BOT); break;
+    case FFA_E_PLAYER_REVIVED: ffc_event(&ff.chat, FFC_S_GOT_REVIVED, FFC_NO_BOT); firefight_oaf_revive(ff_allies.reviving[0] >= 1 && ff_allies.reviving[0] <= FFA_BOTS ? (int)ff_allies.reviving[0] : -1, -1); break;
     default: break;
     }
 }
@@ -26474,6 +26502,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         if (bsp_arena) { memcpy(start.pos, bsp_arena->starts[0], sizeof(start.pos)); start.yaw = bsp_arena->starts[0][3]; }
         if (campaign_synth(&campaign, &start, FF_SPAWN_ROWS) < 0) { snprintf(campaign_error, sizeof(campaign_error), "%s", campaign.error); break; }
         ff_base_medbay = (uint8_t)obase_medbay(ff_base);   /* O9: before the bots' skills (firefight_resolve_bots) and the allies' start read it */
+        firefight_oaf_begin();   /* O7: the trust each seated bot starts with feeds its perks; the run counts what it earns */
         firefight_resolve_bots();
         for (uint32_t row = 0; row < FF_SPAWN_ROWS; row++) {   /* every roster unit is in some row, so load_models makes its model (and its gun) resident: the waves retarget the rows */
             const unsigned r = row % ff_ros.count;

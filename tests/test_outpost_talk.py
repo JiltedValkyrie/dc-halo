@@ -69,6 +69,17 @@ class OutpostTalk(unittest.TestCase):
         self.assertIn("**STORY** (the hub", read("README.md"))
         self.assertIn("**CODEX** (the hub's fourth row)", read("README.md"))
 
+    def test_trust_wiring(self):
+        """O7: the run counts trust (waves together, revives), the byte moves once at the end through COMMS, the tier feeds the perks at the start."""
+        level = read("src/level.c")
+        for needle in ("static void firefight_oaf_begin(void)", "oaf_run_begin(&ff_oaf, outpost.interests, interests);", "ff_bot_affinity[i] = id >= 0 ? (uint8_t)oaf_tier(outpost.bot[id].affinity) : 0u;",
+                       "oaf_wave_won(&ff_oaf, together);", "oaf_revived(&ff_oaf, id);", "orun_trust(before, oaf_commit(&ff_oaf, id, before, 0), obase_comms_gain_pm(ff_base))",
+                       "firefight_oaf_begin();   /* O7"):
+            self.assertIn(needle, level, needle)
+        award = level[level.index("static void firefight_outpost_award("):][:600]
+        self.assertLess(award.index("firefight_oaf_commit();"), award.index("orun_award("))
+        self.assertIn("static inline unsigned orun_trust(", read("src/outpost_run.h"))
+
 
 if __name__ == "__main__":
     unittest.main()
