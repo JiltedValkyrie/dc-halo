@@ -8,6 +8,7 @@
 #include "outpost_armour.h"          /* the ARMOUR UP page: tiers, the SERVICE bar */
 #include "outpost_caps.h"            /* ... and the bonuses it lists */
 #include "outpost_missions.h"        /* the ARENA row's contract briefings */
+#include "outpost_base.h"            /* the BASE page */
 #include "map.h"
 #include "video_costs.h"
 #include <stdio.h>
@@ -556,10 +557,11 @@ static void page_firefight(page_t *p, const menu_t *m) {
 
 /* The OUTPOST hub (docs/plans/OUTPOST.md O1, a Halo: DCE DEPARTURE): one row per screen. The values read the save (HALOPOST, outpost_save.h). */
 static void page_outpost(page_t *p, const menu_t *m) {
-    static const char *const names[OP_ROWS] = { "MISSIONS", "ROSTER", "YOU", "CODEX" };
+    static const char *const names[OP_ROWS] = { "MISSIONS", "ROSTER", "BASE", "YOU", "CODEX" };
     static const char *const notes[OP_ROWS] = {
         "Pick an arena and an enemy, take your squad and hold the site for ten waves. A first clear opens the next arena and brings a new recruit.",
         "The people of the outpost: who is unlocked, who you recruited, who flies with you. A first clear brings a new one.",
+        "The base the outpost grows into: spend SUPPLY on the armoury, barracks, motor pool, med bay, comms and the shooting range. It opens at the first clear of KESTREL YARD.",
         "Your Spartan: your tag, armour colour, background and what you like. Your squad uses them when it talks.",
         "Who fights beside you: their armour colours, names and backstories."
     };
@@ -568,10 +570,12 @@ static void page_outpost(page_t *p, const menu_t *m) {
     unsigned done = 0;
     for (unsigned a = 0; a < OPS_ARENAS; a++) for (unsigned s = 0; s < OPS_SIDES; s++) done += (unsigned)ops_contract_done(&m->op, a, s);
     snprintf(cleared, sizeof(cleared), "%u OF %u CLEARED", done, (unsigned)OPS_CONTRACTS);
-    char roster_count[16];
+    char roster_count[16], base_value[24];
+    if (ops_base_open(&m->op)) snprintf(base_value, sizeof(base_value), "%lu SUPPLY", (unsigned long)m->op.supply);
+    else snprintf(base_value, sizeof(base_value), "CLOSED");
     snprintf(roster_count, sizeof(roster_count), "%u OF %u", ops_recruited(&m->op), (unsigned)OPR_RECRUITABLE);
     begin(p, "OUTPOST", 0, 0);
-    for (int i = 0; i < OP_ROWS; i++) list_row(p, i, names[i], i == OP_ROW_MISSIONS ? cleared : i == OP_ROW_ROSTER ? roster_count : i == OP_ROW_YOU ? m->op.tag : NULL, i == row);
+    for (int i = 0; i < OP_ROWS; i++) list_row(p, i, names[i], i == OP_ROW_MISSIONS ? cleared : i == OP_ROW_ROSTER ? roster_count : i == OP_ROW_BASE ? base_value : i == OP_ROW_YOU ? m->op.tag : NULL, i == row);
     card_t c = { 0 };
     c.name = names[row];
     c.note = notes[row];
@@ -667,6 +671,54 @@ static void page_op_roster(page_t *p, const menu_t *m) {
     card_draw(p, &c);
     if (st != OPS_BOT_LOCKED && (r->flags & OPR_F_FIXED_COLOUR)) p->s->rect(p->s->user, CARD_R - 44, p->card_top + 8, 44, 22, r->argb);   /* the armour colour of a companion */
     static const mw_hint_t hints[2] = { { MW_BTN_A, "RECRUIT / SEAT" }, { MW_BTN_B, "BACK" } };
+    footer(p, hints, 2, NULL, 0);
+}
+
+/* BASE (OUTPOST O9, a Halo: DCE DEPARTURE; docs/plans/OUTPOST_BASE.md): six facilities at levels 0 to 3 bought with SUPPLY, and PRACTICE (the SHOOTING RANGE run). The card: the level, the price of the next one, what the level does and what
+ * the next adds (outpost_base.h obase_rows), the ARMOURY's second weapon as chips from level 2, and the last answer. Closed until KESTREL YARD is cleared once. */
+static void page_op_base(page_t *p, const menu_t *m) {
+    const ops_t *o = &m->op;
+    const int row = m->base_row >= 0 && m->base_row < BASE_ROWS ? m->base_row : 0, open = ops_base_open(o);
+    list_item_t items[BASE_ROWS];
+    char levels[BASE_ROWS][16];
+    memset(items, 0, sizeof(items));
+    for (int f = 0; f < OPS_FACILITIES; f++) {
+        const unsigned l = obase_level(o->base, (unsigned)f);
+        if (l >= OBA_LEVELS) snprintf(levels[f], sizeof(levels[f]), "MAX"); else snprintf(levels[f], sizeof(levels[f]), "LEVEL %u", l);
+        items[f] = (list_item_t){ obase_rows[f].name, levels[f], 0, !open };
+    }
+    snprintf(levels[BASE_ROW_PRACTICE], sizeof(levels[BASE_ROW_PRACTICE]), "%s", obase_range(o->base).open ? "OPEN" : "CLOSED");
+    items[BASE_ROW_PRACTICE] = (list_item_t){ "PRACTICE", levels[BASE_ROW_PRACTICE], 0, !open || !obase_range(o->base).open };
+    begin(p, "BASE", 0, 0);
+    list_rows(p, items, BASE_ROWS, row);
+    static const char *const messages[6] = { "", "BOUGHT.", "NOT ENOUGH SUPPLY.", "ALREADY AT THE TOP LEVEL.", "CLEAR KESTREL YARD TO OPEN THE BASE.", "BUY THE SHOOTING RANGE FIRST." };
+    char value[48], note[300], status[64];
+    card_t c = { 0 };
+    const char *pick_names[4];
+    snprintf(status, sizeof(status), "%lu SUPPLY%s%s", (unsigned long)o->supply, m->base_msg ? "   " : "", messages[m->base_msg % 6]);
+    c.status = status;
+    if (!open) {
+        c.name = "BASE CLOSED"; c.note = "The detachment holds no base yet. Clear KESTREL YARD once, on any side, and the outpost moves in.";
+    } else if (row == BASE_ROW_PRACTICE) {
+        c.name = "PRACTICE";
+        c.note = obase_range(o->base).open ? "A starts a practice run on the shooting range: target dummies, no waves, no score. Your saved records stay as they are." : "The shooting range is closed. Buy it first (SHOOTING RANGE).";
+    } else {
+        const unsigned f = (unsigned)row, l = obase_level(o->base, f);
+        int engineer = 0;
+        for (unsigned i = 0; i < OPS_ROSTER && i < OPR_COUNT; i++) if (o->bot[i].state == OPS_BOT_RECRUITED && opr_rows[i].skill == OPR_SKILL_ENGINEER) engineer = 1;
+        const uint32_t price = obase_cost(o->base, f, engineer);
+        if (price) snprintf(value, sizeof(value), "LEVEL %u   NEXT %lu", l, (unsigned long)price); else snprintf(value, sizeof(value), "LEVEL %u   MAX", l);
+        snprintf(note, sizeof(note), "%s.%s%s", obase_rows[f].line[l], price ? " NEXT: " : "", price ? obase_rows[f].line[l + 1] : "");
+        c.name = obase_rows[f].name; c.value = value; c.note = note;
+        if (f == OBA_ARMOURY && l >= 2) {   /* the second weapon: LEFT / RIGHT */
+            uint8_t picks[4];
+            const unsigned n = obase_armoury_picks(l, picks);
+            for (unsigned i = 0; i < n; i++) pick_names[i] = opr_weapon_names[picks[i] % 8];
+            c.adjustable = 1; c.options = pick_names; c.option_count = (int)n; c.option_current = o->armoury_pick < n ? o->armoury_pick : 0;
+        }
+    }
+    card_draw(p, &c);
+    static const mw_hint_t hints[2] = { { MW_BTN_A, "BUY / START" }, { MW_BTN_B, "BACK" } };
     footer(p, hints, 2, NULL, 0);
 }
 
@@ -1409,6 +1461,7 @@ int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *
         case PAGE_OP_YOU: page_op_you(&p, m); return 1;
         case PAGE_OP_ROSTER: page_op_roster(&p, m); return 1;
         case PAGE_OP_ARMOUR_UP: page_op_armour_up(&p, m); return 1;
+        case PAGE_OP_BASE: page_op_base(&p, m); return 1;
         case PAGE_OP_INTERESTS: page_op_interests(&p, m); return 1;
         case PAGE_FIREFIGHT: page_firefight(&p, m); return 1;
         case PAGE_FF_SCORES: page_ff_scores(&p, m); return 1;

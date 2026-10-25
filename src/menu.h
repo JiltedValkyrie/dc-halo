@@ -11,7 +11,7 @@
 typedef enum { PAGE_TITLE, PAGE_MAIN, PAGE_CAMPAIGN, PAGE_SETTINGS,
                PAGE_CONTROLS, PAGE_GUIDE, PAGE_VIDEO, PAGE_PAUSE, PAGE_REMAP,
                PAGE_HELP, PAGE_VIDEO_CONFIRM, PAGE_VMU, PAGE_WIDE_TEST,
-               PAGE_SCHEME_ASK, PAGE_SCHEME_WARN, PAGE_FIREFIGHT, PAGE_FF_SCORES, PAGE_DISCOG, PAGE_FF_CODEX, PAGE_OUTPOST, PAGE_OP_YOU, PAGE_OP_INTERESTS, PAGE_OP_ROSTER, PAGE_OP_ARMOUR_UP } menu_page_t;   /* PAGE_OUTPOST (OUTPOST_RELEASE): the hub that FIREFIGHT's main row opens: MISSIONS (PAGE_FIREFIGHT), CODEX; the roster, YOU and BASE rows join it with their pages */   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
+               PAGE_SCHEME_ASK, PAGE_SCHEME_WARN, PAGE_FIREFIGHT, PAGE_FF_SCORES, PAGE_DISCOG, PAGE_FF_CODEX, PAGE_OUTPOST, PAGE_OP_YOU, PAGE_OP_INTERESTS, PAGE_OP_ROSTER, PAGE_OP_ARMOUR_UP, PAGE_OP_BASE } menu_page_t;   /* PAGE_OUTPOST (OUTPOST_RELEASE): the hub that FIREFIGHT's main row opens: MISSIONS (PAGE_FIREFIGHT), CODEX; the roster, YOU and BASE rows join it with their pages */   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
 enum { INPUT_UP=1, INPUT_DOWN=2, INPUT_LEFT=4, INPUT_RIGHT=8,
        INPUT_ACCEPT=16, INPUT_BACK=32,
        INPUT_TAB_PREV=64, INPUT_TAB_NEXT=128 };   /* the L and R triggers (PAGE_VIDEO's tabs) */
@@ -71,7 +71,11 @@ typedef struct {
 #define MENU_FF_ROW_SCORES 5
 #define MENU_FF_ROW_CODEX 6   /* the CODEX of the bots (PAGE_FF_CODEX, src/firefight_bots.h) */
 /* PAGE_OUTPOST (the hub): one row per OUTPOST screen, in this order; a piece that adds a screen adds its row here and in menu.c / menu_draw.c (op_*) */
-enum { OP_ROW_MISSIONS, OP_ROW_ROSTER, OP_ROW_YOU, OP_ROW_CODEX, OP_ROWS };
+enum { OP_ROW_MISSIONS, OP_ROW_ROSTER, OP_ROW_BASE, OP_ROW_YOU, OP_ROW_CODEX, OP_ROWS };
+/* PAGE_OP_BASE (docs/plans/OUTPOST_BASE.md): the six facilities (outpost_base.h OBA_*, the order of HALOPOST base[]), then PRACTICE (the SHOOTING RANGE run, launch 10) */
+#define BASE_ROW_PRACTICE OPS_FACILITIES
+#define BASE_ROWS (OPS_FACILITIES + 1)
+enum { BASE_MSG_NONE, BASE_MSG_BOUGHT, BASE_MSG_SHORT, BASE_MSG_MAX, BASE_MSG_CLOSED, BASE_MSG_NOT_YET };   /* the card's status line after A */
 /* PAGE_OP_YOU (your Spartan, O4): TAG, COLOUR, GENDER, INTERESTS (PAGE_OP_INTERESTS), the five backstory picks, ROMANCE FLAVOUR, DONE */
 enum { YOU_TAG, YOU_COLOUR, YOU_GENDER, YOU_INTERESTS, YOU_FIELD0, YOU_ROMANCE = YOU_FIELD0 + OPS_BACKSTORY, YOU_DONE, YOU_ROWS };
 /* DISCOGRAPHY (src/discography.h, discog_player.h; main.c discog_host): the music player of the main menu, after FIREFIGHT. A Halo: DCE DEPARTURE, not OpenCE. Kill switch: 0 hides the row. */
@@ -311,6 +315,7 @@ typedef struct {
     ops_t op;                  /* OUTPOST: the session copy of the save (HALOPOST); main.c loads it at start (menu.op = outpost) and writes it back when op_dirty is set and the player has left the editing pages, and around a run */
     int op_dirty, you_row, you_edit, you_pos, int_row;   /* op changed; PAGE_OP_YOU: the highlighted row (YOU_*), the TAG being edited and its letter; PAGE_OP_INTERESTS: the highlighted interest (session only) */
     int au_old, au_new;        /* PAGE_OP_ARMOUR_UP: the tier before the run and the one it reached (outpost_armour.h OA_*); main.c sets them with the page after a run */
+    int base_row, base_msg;    /* PAGE_OP_BASE: the highlighted row (a facility or BASE_ROW_PRACTICE) and the last answer (BASE_MSG_*; session only) */
     int rost_row;              /* PAGE_OP_ROSTER: the highlighted roster row (0..OPS_ROSTER - 1; session only) */
     int op_row, op_codex_hub;  /* PAGE_OUTPOST: the highlighted row (OP_ROW_*); op_codex_hub: the CODEX page was opened from the hub, so B goes back to the hub (session only) */
     ffr_table_t ff_table;      /* PAGE_FF_SCORES: the best sixteen runs (firefight_record.h), read from HALOFIRE at start by main.c, updated by level_firefight, saved by main.c */

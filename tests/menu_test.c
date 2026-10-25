@@ -206,6 +206,41 @@ int main(void) {
                 assert(m.page == PAGE_OUTPOST && m.op_row == OP_ROW_ROSTER);
             }
             tap(&m, INPUT_DOWN);
+            assert(m.op_row == OP_ROW_BASE);
+            {   /* BASE: closed until KESTREL YARD is cleared; then A buys the next level with SUPPLY (an ENGINEER takes 10 % off the MOTOR POOL), LEFT / RIGHT pick the ARMOURY weapon, PRACTICE launches the range */
+                assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_BASE && m.base_row == 0);
+                m.op.supply = 1000;
+                assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.base_msg == BASE_MSG_CLOSED && m.op.base[OPS_FAC_ARMOURY] == 0 && m.op.supply == 1000);   /* closed */
+                ops_contract_clear(&m.op, 2, 0);   /* KESTREL YARD cleared */
+                assert(ops_base_open(&m.op));
+                assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.base_msg == BASE_MSG_BOUGHT && m.op.base[OPS_FAC_ARMOURY] == 1 && m.op.supply == 900 && m.op_dirty);
+                m.op.supply = 50;
+                assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.base_msg == BASE_MSG_SHORT && m.op.base[OPS_FAC_ARMOURY] == 1);   /* 250 for level 2 */
+                m.op.supply = 1000;
+                tap(&m, INPUT_ACCEPT);
+                assert(m.op.base[OPS_FAC_ARMOURY] == 2 && m.op.supply == 750);
+                assert(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.op.armoury_pick == 1);   /* RIFLE -> PLASMA RIFLE */
+                assert(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.op.armoury_pick == 0);   /* two picks at level 2: wraps */
+                tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN);
+                assert(m.base_row == OPS_FAC_MOTOR_POOL && tap(&m, INPUT_LEFT) == MENU_SILENT);   /* no pick on this one */
+                ops_bot_unlock(&m.op, 10); ops_bot_recruit(&m.op, 10);   /* TALLOW, ENGINEER */
+                m.op.supply = 1000;
+                tap(&m, INPUT_ACCEPT);
+                assert(m.op.base[OPS_FAC_MOTOR_POOL] == 1 && m.op.supply == 910);   /* 90 % of 100 */
+                m.base_row = OPS_FAC_MED_BAY;
+                for (int i = 0; i < 3; i++) tap(&m, INPUT_ACCEPT);
+                m.op.supply = 5000;
+                for (int i = 0; i < 3; i++) tap(&m, INPUT_ACCEPT);
+                assert(m.op.base[OPS_FAC_MED_BAY] == 3 && tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.base_msg == BASE_MSG_MAX);
+                tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN);
+                assert(m.base_row == BASE_ROW_PRACTICE && tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.base_msg == BASE_MSG_NOT_YET && m.launch_level == 0);
+                m.op.base[OPS_FAC_RANGE] = 1;
+                assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.launch_level == 10);
+                m.launch_level = 0;
+                tap(&m, INPUT_BACK);
+                assert(m.page == PAGE_OUTPOST && m.op_row == OP_ROW_BASE);
+            }
+            tap(&m, INPUT_DOWN);
             assert(m.op_row == OP_ROW_YOU);
             tap(&m, INPUT_DOWN);
             assert(m.op_row == OP_ROW_CODEX);
@@ -217,6 +252,7 @@ int main(void) {
             assert(m.op_row == OP_ROW_MISSIONS);   /* wraps */
             tap(&m, INPUT_UP);
             assert(m.op_row == OP_ROW_CODEX);
+            tap(&m, INPUT_UP);
             tap(&m, INPUT_UP);
             tap(&m, INPUT_UP);
             tap(&m, INPUT_UP);

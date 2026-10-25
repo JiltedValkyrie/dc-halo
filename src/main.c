@@ -258,6 +258,7 @@ static int om_of_page(const menu_t *m) {
         case PAGE_OUTPOST: return OM_HUB;
         case PAGE_FIREFIGHT: case PAGE_FF_SCORES: return OM_MISSIONS;
         case PAGE_OP_ROSTER: return OM_ROSTER;
+        case PAGE_OP_BASE: return OM_BASE;
         case PAGE_OP_YOU: case PAGE_OP_INTERESTS: return OM_PROFILE;
         case PAGE_FF_CODEX: return m->op_codex_hub ? OM_CODEX : OM_MISSIONS;
         case PAGE_OP_ARMOUR_UP: return OM_ARMOUR_UP;
@@ -336,7 +337,7 @@ int main(int argc, char **argv) {
             saved_ok = settings_save(&menu) == 0;
             menu.dirty = 0;
         }
-        if (menu.op_dirty && menu.page != PAGE_OP_YOU && menu.page != PAGE_OP_INTERESTS && menu.page != PAGE_OP_ROSTER) {   /* OUTPOST: your Spartan changed; written once the player has left the editing pages (a VMU write stalls) */
+        if (menu.op_dirty && menu.page != PAGE_OP_YOU && menu.page != PAGE_OP_INTERESTS && menu.page != PAGE_OP_ROSTER && menu.page != PAGE_OP_BASE) {   /* OUTPOST: your Spartan changed; written once the player has left the editing pages (a VMU write stalls) */
             outpost = menu.op;
             outpost_store();
             menu.op_dirty = 0;
@@ -391,6 +392,14 @@ int main(int argc, char **argv) {
                     const int up=OUTPOST_RELEASE ? oa_armour_up(earned_before,outpost.earned,level_outpost_mark_vi_available()) : -1;
                     if(up>=0) { menu.au_old=(int)oa_shown_tier(oa_tier_for(earned_before),level_outpost_mark_vi_available()); menu.au_new=up; menu.page=PAGE_OP_ARMOUR_UP; }
                 }
+            } else if(action==10) {   /* OUTPOST SHOOTING RANGE (69, outpost_base.h): a practice run on the flat arena, solo, no waves, no score; back to the BASE page */
+                outpost = menu.op;
+                ot_clear();
+                ffa_team_cap = 0;   /* alone */
+                outpost_run_setup(&outpost);
+                level_outpost_range(&menu.controls,&menu.video,menu.music_enabled?menu.music_volume*255/10:0,menu.ff_side,&menu.ff_table);
+                ot_clear();
+                menu.page=PAGE_OP_BASE;
             } else if(action==7) {   /* CREDITS (src/credits.h): the roll with its music at the music setting, then the main menu */
                 if(keep_audio) level_outpost_intro(&menu.video,menu.music_enabled?menu.music_volume*255/10:0,"DBG",menu.debug_info==2);   /* DEBUG INFO on and god mode on: the OUTPOST opening instead (no creation screen exists yet; male, VERBOSE: female) */
                 else level_credits(&menu.video,menu.music_enabled?menu.music_volume*255/10:0);

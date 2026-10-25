@@ -98,6 +98,20 @@ class OutpostSave(unittest.TestCase):
         self.assertIn("obase_run_supply(score, won, medals, first_clear)", read("src/outpost_run.h"))
         self.assertIn("b[13] = o.armoury_pick;", read("src/outpost_save.h"))
 
+    def test_base_page(self):
+        """O9: the BASE page buys with obase_buy, picks the ARMOURY weapon into HALOPOST, launches the range through main.c (launch 10); the hub row and the page song exist."""
+        menu, draw, header, main = read("src/menu.c"), read("src/menu_draw.c"), read("src/menu.h"), read("src/main.c")
+        self.assertIn("OP_ROW_BASE", header)
+        self.assertIn("PAGE_OP_BASE", header)
+        self.assertIn("static void page_op_base(", draw)
+        self.assertIn("obase_buy(m->op.base, &m->op.supply, (unsigned)m->base_row, engineer)", menu)
+        self.assertIn("m->launch_level = 10;", menu)
+        self.assertIn("else if(action==10)", main)
+        self.assertIn("level_outpost_range(&menu.controls,&menu.video", main)
+        self.assertIn("case PAGE_OP_BASE: return OM_BASE;", main)
+        self.assertIn("BASE (O9", read("docs/MENU_LAYOUT.md"))
+        self.assertIn("**BASE** (the hub", read("README.md"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -550,6 +550,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->page == PAGE_PAUSE) { m->launch_level=2; return MENU_ACCEPT; }
         if (m->page == PAGE_MAIN && m->campaign_active) { m->page=PAGE_PAUSE; return MENU_BACK; }
         if (m->page == PAGE_OP_YOU && !(m->op.flags & OPS_F_PROFILE)) { m->op.flags |= OPS_F_PROFILE; m->op_dirty = 1; }   /* seen once: the first visit does not ask again */
+        if (m->page == PAGE_OP_BASE) { m->page = PAGE_OUTPOST; return MENU_BACK; }
         if (m->page == PAGE_OP_ARMOUR_UP) { m->page = PAGE_FIREFIGHT; return MENU_BACK; }   /* B or A: on to the MISSIONS page, as after any run */
         if (m->page == PAGE_OP_ROSTER) { m->page = PAGE_OUTPOST; return MENU_BACK; }
         if (m->page == PAGE_OP_YOU || m->page == PAGE_OP_INTERESTS) { m->page = m->page == PAGE_OP_YOU ? PAGE_OUTPOST : PAGE_OP_YOU; return MENU_BACK; }
@@ -667,9 +668,38 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         if (m->op_row == OP_ROW_MISSIONS) { m->page = PAGE_FIREFIGHT; m->ff_row = 0; return MENU_ACCEPT; }
         if (m->op_row == OP_ROW_ROSTER) { m->page = PAGE_OP_ROSTER; m->rost_row = 0; return MENU_ACCEPT; }
+        if (m->op_row == OP_ROW_BASE) { m->page = PAGE_OP_BASE; m->base_row = 0; m->base_msg = BASE_MSG_NONE; return MENU_ACCEPT; }
         if (m->op_row == OP_ROW_YOU) { m->page = PAGE_OP_YOU; m->you_row = 0; m->you_edit = 0; return MENU_ACCEPT; }
         if (m->op_row == OP_ROW_CODEX) { m->page = PAGE_FF_CODEX; m->op_codex_hub = 1; m->ff_codex_row = 0; m->ff_codex_scroll = 0; return MENU_ACCEPT; }
         return MENU_SILENT;
+    }
+    if (m->page == PAGE_OP_BASE) {   /* BASE (docs/plans/OUTPOST_BASE.md O9): UP / DOWN pick a facility; A buys its next level with SUPPLY; LEFT / RIGHT pick the ARMOURY's second weapon; PRACTICE starts the SHOOTING RANGE; B goes back (above) */
+        m->base_row = clamp(m->base_row, 0, BASE_ROWS - 1);
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->base_row = (m->base_row + ((movement & INPUT_DOWN) ? 1 : BASE_ROWS - 1)) % BASE_ROWS; m->base_msg = BASE_MSG_NONE; return MENU_MOVE; }
+        const int accept = (pressed & INPUT_ACCEPT) != 0, horizontal = (movement & (INPUT_LEFT|INPUT_RIGHT)) != 0;
+        if (!accept && !horizontal) return MENU_SILENT;
+        if (!ops_base_open(&m->op)) { m->base_msg = BASE_MSG_CLOSED; return MENU_SILENT; }   /* the first clear of KESTREL YARD opens it */
+        if (horizontal && !accept) {   /* the ARMOURY's second weapon, among the picks its level offers */
+            if (m->base_row != OBA_ARMOURY) return MENU_SILENT;
+            const unsigned n = obase_armoury_picks(obase_level(m->op.base, OBA_ARMOURY), NULL);
+            if (n < 2) return MENU_SILENT;
+            m->op.armoury_pick = (uint8_t)((m->op.armoury_pick + ((movement & INPUT_RIGHT) ? 1u : n - 1u)) % n);
+            m->op_dirty = 1;
+            return MENU_MOVE;
+        }
+        if (m->base_row == BASE_ROW_PRACTICE) {
+            if (!obase_range(m->op.base).open) { m->base_msg = BASE_MSG_NOT_YET; return MENU_SILENT; }
+            m->launch_level = 10;   /* main.c level_outpost_range */
+            return MENU_ACCEPT;
+        }
+        int engineer = 0;   /* an ENGINEER in the team's roster takes 10 % off the MOTOR POOL (plan 3.1) */
+        for (unsigned i = 0; i < OPS_ROSTER && i < OPR_COUNT; i++) if (m->op.bot[i].state == OPS_BOT_RECRUITED && opr_rows[i].skill == OPR_SKILL_ENGINEER) engineer = 1;
+        const int result = obase_buy(m->op.base, &m->op.supply, (unsigned)m->base_row, engineer);
+        m->base_msg = result == OBA_BUY_OK ? BASE_MSG_BOUGHT : result == OBA_BUY_SHORT ? BASE_MSG_SHORT : BASE_MSG_MAX;
+        if (result != OBA_BUY_OK) return MENU_SILENT;
+        if (m->base_row == OBA_ARMOURY && m->op.armoury_pick >= obase_armoury_picks(obase_level(m->op.base, OBA_ARMOURY), NULL)) m->op.armoury_pick = 0;
+        m->op_dirty = 1;
+        return MENU_ACCEPT;
     }
     if (m->page == PAGE_OP_ARMOUR_UP) {   /* ARMOUR UP: A continues (B too, above) */
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
