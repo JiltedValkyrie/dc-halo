@@ -19,7 +19,7 @@ class Cover(unittest.TestCase):
         self.assertIn("#define FF_LIVE_TRIS 3000", h)      # the live budget is unchanged (her "too many polygons")
         post = h[h.index("static inline unsigned ff_cover_place(ff_world_t *w) {"):]
         post = post[:post.index("\n}\n")]
-        self.assertIn("if (!w->kind[k].valid || !w->kind[k].cover) continue;", post)   # cover kinds only (70's flag)
+        self.assertIn("if (!w->kind[k].valid || !w->kind[k].cover || !ff_cover_wt(w, k)) continue;", post)   # cover kinds only (70's flag), none an OUTPOST profile weighs 0
         self.assertIn("!ff_prop_spot_ok(w, &p) || ff_prop_clashes(w, &p)", post)
 
 

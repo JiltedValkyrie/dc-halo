@@ -283,7 +283,7 @@ int main(void) {
     }
     /* the arena table: TERMINUS is smaller and darker, half gravity, mayhem; PURGATORY is the old arena */
     {
-        CHECK(FF_ARENAS == 2 && ff_arenas[0].radius == FF_RADIUS && ff_arenas[0].gravity_scale == 1.0f && !ff_arenas[0].mayhem);
+        CHECK(FF_ARENAS == 8 && ff_arenas[0].radius == FF_RADIUS && ff_arenas[0].gravity_scale == 1.0f && !ff_arenas[0].mayhem);
         CHECK(ff_arenas[1].radius == 14.0f && ff_arenas[1].gravity_scale == 0.5f && ff_arenas[1].mayhem && ff_arenas[1].ring_r == 4.0f);
         for (int a = 0; a < FF_ARENAS; a++) {
             const ff_arena_t *ar = &ff_arenas[a];

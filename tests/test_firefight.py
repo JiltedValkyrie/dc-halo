@@ -185,7 +185,7 @@ class FirefightPins(unittest.TestCase):
     def test_arena_wiring(self):
         level = read("src/level.c")
         for needle in ("ff_world.arena = &ff_arenas[arena];", "int side, int arena, ffr_table_t *record", "ff_ring_spot(&ff_world, i, pos)", "(ff.side | ff.pick << 4)",
-                       '_Static_assert(MENU_FF_ARENAS == FF_PICKS'):
+                       '_Static_assert(MENU_FF_ARENAS <= FF_PICKS'):
             self.assertIn(needle, level, needle)
         self.assertIn("{ \"TERMINUS\", 14.0f", read("src/firefight.h"))
         self.assertIn("menu.ff_side,menu.ff_arena,&menu.ff_table", read("src/main.c"))
@@ -214,7 +214,7 @@ class FirefightPins(unittest.TestCase):
 
     def test_music_wiring(self):
         level = read("src/level.c")
-        for needle in ("static void firefight_music(int arena, int wave)", "discog_campaign_tag(discog_arena_track(arena, wave < 1 ? 1 : wave))", "firefight_music(ff.arena, ff.dir.wave);", "firefight_music(arena, 1);",
+        for needle in ("static void firefight_music(int arena, int wave)", "discog_campaign_tag(discog_arena_track(arena, wave < 1 ? 1 : wave))", "firefight_music(ff_arena_music(ff.arena), ff.dir.wave);", "firefight_music(ff_arena_music(arena), 1);",
                        "dialogue_music_stop();", "#include \"discography.h\""):
             self.assertIn(needle, level, needle)
         self.assertIn("discog_arena_track", read("src/discography.h"))
@@ -350,6 +350,27 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("if (ff_ros.kind[ri] == GP_SENTINEL_K) { ffs_init(&ff.fly[row], ff.dir.seed, row); at[2] += ff.fly[row].alt; }", level)
         self.assertIn("static int hovers(unsigned kind) { return kind == GP_SENTINEL_K || kind == GP_MONITOR; }", read("src/gameplay.c"))   # the campaign is unchanged
         self.assertIn("**FORERUNNER** (the sentinels", read("README.md"))
+
+    def test_outpost_missions(self):
+        """O6: the 8 mission arenas (6 new flat rows), the open graph, the picks and the briefings; the wave 10 victory clears the contract, the run's end writes HALOPOST once."""
+        if sh4zam_include() is None:
+            self.skipTest("needs third_party/sh4zam")
+        self.assertIn("outpost_missions_test: ok", FirefightHost.run_c(self, ["tests/outpost_missions_test.c"]))
+        level = read("src/level.c")
+        victory = level[level.index("    if (events & FF_EV_VICTORY) {"):][:400]
+        self.assertIn("firefight_mission_clear();", victory)
+        record = level[level.index("static void firefight_record_run(void) {"):][:300]
+        self.assertIn("firefight_mission_record();", record)
+        for needle in ("ff.mission = (int8_t)(OUTPOST_RELEASE ? opm_of_pick(run_pick) : -1);",
+                       "if (ff.mission >= 0 && !opm_open(outpost.contracts, (unsigned)ff.mission)) ff.mission = -1;",
+                       "ff.mission_first = (uint8_t)ops_contract_clear(&outpost, (unsigned)ff.mission, (unsigned)ff.side);",
+                       "if (picks >> opm_arenas[OPM_LANDFALL].bsp_pick & 1u) picks &= ~(1u << ff_row_pick(FF_ARENA_LANDFALL));",
+                       "if (OUTPOST_RELEASE) for (int row = FF_ARENA_LANDFALL; row < FF_ARENAS; row++) picks |= 1u << ff_row_pick(row);",
+                       "const int run_pick = bsp_arena ? pick : ff_row_pick(arena);",
+                       "firefight_music(ff_arena_music(ff.arena), ff.dir.wave);"):
+            self.assertIn(needle, level, needle)
+        self.assertNotIn("outpost_store()", victory)   # no VMU write in the middle of the fight
+        self.assertIn("SALT PAN", read("README.md"))
 
     def test_wave_mix_wiring(self):
         """The composer picks every unit (kind and weapon by the wave); the weapon override is applied every tick; the shot's sound follows the actor's own trigger."""

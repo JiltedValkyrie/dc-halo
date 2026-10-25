@@ -124,6 +124,8 @@
 #include "firefight_waves.h"
 #include "firefight_sentinel.h"   /* OUTPOST O10: the FORERUNNER side's sentinels fly (FIREFIGHT only) */
 #include "outpost.h"              /* OUTPOST_RELEASE */
+#include "outpost_save.h"         /* HALOPOST: the contracts a mission clear marks (d2's O1) */
+#include "outpost_missions.h"     /* OUTPOST O6: the missions, the open graph, the briefings */
 #include "firefight_record.h"
 #include "firefight_gameover.h"   /* the all-dead screen: RETRY and MAIN MENU under the CARNAGE REPORT */
 #include "firefight_vehicles.h"
@@ -841,6 +843,8 @@ static struct {
     float bsp_recent[FF_SPAWN_RECENT][2]; unsigned bsp_recent_n, bsp_recent_at;   /* SPREAD on a BSP arena: the baked spots the last units took */
     float hunt_left;                          /* HUNT: seconds to the next refresh of the survivors' knowledge of the player */
     ffs_t fly[FF_SPAWN_ROWS];                 /* O10: a sentinel row's flight (firefight_sentinel.h) */
+    int8_t mission;                           /* O6: the run's mission (outpost_missions.h OPM_*), -1 none (set at the run's start) */
+    uint8_t mission_cleared, mission_first;   /* O6: the wave 10 victory cleared it this run; it was the contract's first clear */
     float fly_clock;                          /* O10: the seconds not yet flown (the flight steps whole ticks) */
 } ff;
 /* The score of the wave in progress that is not in ff.score yet: 0 once firefight_wave_end has closed it (BREAK, FINISH). */
@@ -1676,7 +1680,7 @@ static void space_backdrop_load(void) {
 static int load_assets_firefight(const char *name);
 /* 69 ARENA (Halo: DCE DEPARTURE): FIREFIGHT on a piece of a real level. The arena's row of firefight_arenas.h for the host map, when FIREFIGHT_BSP_ARENA is on and the disc has its BSP. */
 static const ff_bsp_arena_t *firefight_bsp_arena_find(int pick) {
-    if (!FIREFIGHT_BSP_ARENA || pick < FF_ARENAS) return NULL;   /* PURGATORY and TERMINUS are the flat ones */
+    if (!FIREFIGHT_BSP_ARENA || ff_pick_flat_row(pick) >= 0) return NULL;   /* PURGATORY, TERMINUS and O6's rows are the flat ones */
     const char *id = map_info(map_current())->id;
     for (unsigned i = 0; i < FF_BSP_ARENA_COUNT; i++) {
         const ff_bsp_arena_t *a = &ff_bsp_arenas[i];
@@ -18379,6 +18383,29 @@ static int firefight_spawn(const ff_order_t *o) {
     return (int)row;
 }
 
+/* OUTPOST O6 (Halo: DCE DEPARTURE): the mission clear event. The wave 10 victory of a run whose pick plays a mission (outpost_missions.h opm_of_pick) clears the contract (arena, side) in HALOPOST's RAM copy
+ * (outpost_save.h ops_contract_clear: the first clear says so), with the win, the best wave and the last result; firefight_record_run writes the file when the run ends (no VMU write in the middle of
+ * the fight). d2's hub grants a first clear's unlock (outpost_roster_data.h opr_contract_unlock) and its SUPPLY here, from ff.mission and ff.mission_first. */
+static void firefight_mission_clear(void) {
+    if (ff.mission < 0 || ff.mission_cleared) return;
+    ff.mission_cleared = 1;
+    ff.mission_first = (uint8_t)ops_contract_clear(&outpost, (unsigned)ff.mission, (unsigned)ff.side);
+    ops_note_wave(&outpost, (unsigned)ff.mission, FF_WAVES);
+    if (outpost.wins < UINT16_MAX) outpost.wins++;
+    outpost.last_arena = (uint8_t)ff.mission; outpost.last_side = (uint8_t)ff.side; outpost.last_result = OPS_RESULT_CLEARED;
+    const opm_arena_t *m = &opm_arenas[ff.mission];
+    printf("OUTPOST contract %s / %s cleared%s (%u of %u): %s%s%s\n", m->name, ff_side_names[ff.side], ff.mission_first ? " for the first time" : "", opm_cleared_count(outpost.contracts), (unsigned)OPM_CONTRACTS,
+           m->debrief[0], m->debrief[1] ? " " : "", m->debrief[1] ? m->debrief[1] : "");
+}
+/* O6: the end of a mission run (a death, the finish after the victory, a quit in a wave): the waves it reached, the run and a loss into HALOPOST, and the file written once. */
+static void firefight_mission_record(void) {
+    if (ff.mission < 0) return;
+    ops_note_wave(&outpost, (unsigned)ff.mission, ff.dir.wave > 0 ? (unsigned)ff.dir.wave : 0u);
+    if (outpost.runs < UINT16_MAX) outpost.runs++;
+    if (!ff.mission_cleared) { outpost.last_arena = (uint8_t)ff.mission; outpost.last_side = (uint8_t)ff.side; outpost.last_result = OPS_RESULT_LOST; }
+    if (outpost_store() < 0) printf("OUTPOST: no VMU, the progress stays in this session\n");
+}
+
 static void firefight_wave_end(int wave, int by_timer) {
     const float health = (gameplay.player.health + gameplay.player.shield) * 0.5f;
     unsigned callouts = 0;
@@ -18416,6 +18443,7 @@ static ffr_table_t *ff_record_to;
 static void firefight_record_run(void) {
     if (ff.recorded || !ff_record_to || ff.dir.wave < 1 || ff_range.on) return;   /* O9: the SHOOTING RANGE keeps no record */
     ff.recorded = 1;
+    firefight_mission_record();   /* O6: HALOPOST, once per run like the record */
     int score = ff.score;
     if (!ff.over && ff.dir.state != FF_DIR_VICTORY) score += ff_open_wave_score(ff.dir.wave, (gameplay.player.health + gameplay.player.shield) * 0.5f);
     ffr_entry_t e;
@@ -19262,7 +19290,7 @@ static void firefight_tick(float dt, int accept, int back) {
         ff.wave.damaged = 0;
         ff.wave_closed = 0;
         firefight_rearm_ring();
-        firefight_music(ff.arena, ff.dir.wave);   /* TERMINUS: wave 10's song */
+        firefight_music(ff_arena_music(ff.arena), ff.dir.wave);   /* TERMINUS: wave 10's song; O6's rows PURGATORY's */
         ffc_event(&ff.chat, ff.dir.wave == FF_WAVES ? FFC_S_WAVE_10 : FFC_S_WAVE_START, FFC_NO_BOT);
         if (ff.chat_hint_n < 3 && ff.chat.bots_present) { ff.chat_hint_n++; ff.chat_hint_left = 8.0f; }   /* the chat hint: the first three waves, 8 s each */
         char t[48];
@@ -19274,6 +19302,7 @@ static void firefight_tick(float dt, int accept, int back) {
     if (events & FF_EV_VICTORY) {
         firefight_say("VICTORY");
         ffc_event(&ff.chat, FFC_S_VICTORY, FFC_NO_BOT);
+        firefight_mission_clear();   /* O6: the contract is cleared */
         printf("FIREFIGHT VICTORY: score %d, %u kills, %.0f s\n", ff.score, ff.kills, (double)ff.dir.clock);
     }
 }
@@ -26168,7 +26197,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
 
 _Static_assert(GP_GRUNT == 2 && GP_JACKAL == 3 && GP_ELITE == 4 && GP_HUNTER == 5 && GP_FLOODCOMBAT == 6 && GP_INFECTION == 7 && GP_CARRIER == 8 && GP_SENTINEL_K == 9, "firefight_waves.h roster kinds");
 _Static_assert(GP_COVENANT == 2 && GP_FLOOD == 3 && GP_SENTINEL == 4, "firefight_waves.h roster factions");
-_Static_assert(MENU_FF_ARENAS == FF_PICKS, "menu.h ff_arena is firefight.h's ARENA row (FF_PICKS)");
+_Static_assert(MENU_FF_ARENAS <= FF_PICKS, "menu.h ff_arena is firefight.h's ARENA row (FF_PICKS; O6's flat picks join it with d2's MISSIONS page)");
 _Static_assert(MENU_FF_SIDES <= FF_SIDES && FF_SIDE_FLOOD == 0 && FF_SIDE_COVENANT == 1 && FF_SIDE_FORERUNNER == 2, "menu.h ff_side is firefight_waves.h FF_SIDE_* (d2's O1 menu offers FORERUNNER, MENU_FF_SIDES 3)");
 
 /* The map whose tables host a side's arena: one models.pak holds the Chief's guns, the enemies, the sky. ff_hosts[]: per side, the hosts tried in order; the first on this
@@ -26223,6 +26252,7 @@ static int firefight_host(int side, const char **folder) {
  * is on this disc (/cd/<id or folder>/bsp/<name>.dcb). */
 unsigned level_firefight_arenas(int side) {
     unsigned picks = (1u << FF_ARENA_PURGATORY) | (1u << FF_ARENA_TERMINUS);
+    if (OUTPOST_RELEASE) for (int row = FF_ARENA_LANDFALL; row < FF_ARENAS; row++) picks |= 1u << ff_row_pick(row);   /* O6: the missions' flat arenas */
     const char *folder;
     const int host = firefight_host(side, &folder);
     if (!FIREFIGHT_BSP_ARENA || host < 0) return picks;
@@ -26235,6 +26265,7 @@ unsigned level_firefight_arenas(int side) {
         FILE *f = fopen(path, "rb");
         if (f) { fclose(f); picks |= 1u << a->pick; }
     }
+    if (picks >> opm_arenas[OPM_LANDFALL].bsp_pick & 1u) picks &= ~(1u << ff_row_pick(FF_ARENA_LANDFALL));   /* O6: LANDFALL is the real beach where the host has it (one LANDFALL in the row) */
     return picks;
 }
 /* The sides this disc can host, one bit each (FF_SIDE_*): the menu's FIGHT row offers these. */
@@ -26316,7 +26347,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     ff_record_to = record;
     if (side < 0 || side >= FF_SIDES) side = FF_SIDE_COVENANT;
     const int pick = arena >= 0 && arena < FF_PICKS ? arena : FF_ARENA_PURGATORY;   /* the ARENA row's choice; `arena` becomes its rules below, once the host's folder is set */
-    arena = pick < FF_ARENAS ? pick : FF_ARENA_PURGATORY;
+    arena = ff_pick_flat_row(pick) >= 0 ? ff_pick_flat_row(pick) : FF_ARENA_PURGATORY;
     const char *host_folder = NULL;
     const int host = firefight_host(side, &host_folder);
     if (host < 0) { printf("FIREFIGHT: no host map for %s on this disc\n", ff_side_names[side]); return -1; }
@@ -26353,9 +26384,9 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     int result = -1;
     level_set_map_folder((unsigned)host, host_folder);   /* disc 1's Flood: the Maw from /cd/ffmaw; leaving puts the menu's map and its folder back (level_set_map below) */
     const ff_bsp_arena_t *bsp_arena = firefight_bsp_arena_find(pick);   /* 69 ARENA: a real-level arena of this host (LANDFALL, HIGH GROUND, ICEFALL, WHITEOUT) */
-    if (pick >= FF_ARENAS && !bsp_arena) printf("FIREFIGHT arena: %s is not on this host, PURGATORY instead\n", ff_pick_names[pick]);
+    if (ff_pick_flat_row(pick) < 0 && !bsp_arena) printf("FIREFIGHT arena: %s is not on this host, PURGATORY instead\n", ff_pick_names[pick]);
     if (bsp_arena) arena = bsp_arena->arena;   /* its rules: the base arena's (ring, spawn circle, MAYHEM, music) */
-    const int run_pick = bsp_arena ? pick : arena;
+    const int run_pick = bsp_arena ? pick : ff_row_pick(arena);
     firefight_gravity(bsp_arena ? 1.0f : ff_arenas[arena].gravity_scale);   /* a real level keeps Halo's gravity (TERMINUS's small moon is the flat one's) */
     fx_set_spark_scale(FFP_SPARK_SCALE);   /* her playtest 2: the yellow flecks were bullet impact sparks, which read as pickups; smaller and redder in a run */
     level_set_start_section(0);
@@ -26419,6 +26450,8 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         ff.side = side;
         ff.arena = arena;
         ff.pick = run_pick;
+        ff.mission = (int8_t)(OUTPOST_RELEASE ? opm_of_pick(run_pick) : -1);   /* O6: the contract this run plays (none for a real-level arena no mission uses) ... */
+        if (ff.mission >= 0 && !opm_open(outpost.contracts, (unsigned)ff.mission)) ff.mission = -1;   /* ... and only an open one counts (a locked arena played from the plain ARENA row is free play) */
         ff.humans = (uint8_t)ff_match_humans; ff.bots = (uint8_t)ff_match_bots;
         ff_dir_init(&ff.dir, ff_world.seed ^ 0xa5a55a5au, ff_ros.count, ff_arenas[arena].spawn_r, ff_arenas[arena].mayhem);
         ff_wave_reset(&ff.wave);
@@ -26434,7 +26467,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         if (!asset_tag_count()) asset_tagindex_open(map_file("tagindex.bin"));   /* a run after a death: the level's unload may have closed it */
         campaign_music_volume = 255;
         ff_music_cur = CAMPAIGN_NONE; ff_music_want = UINT32_MAX;
-        firefight_music(arena, 1);   /* wave 1's song (the pre-wave plays it too) */
+        firefight_music(ff_arena_music(arena), 1);   /* wave 1's song (the pre-wave plays it too) */
         if (bsp_arena) printf("FIREFIGHT arena: %s %s, centre (%.2f, %.2f, %.2f), radius %.1f, %u spawn spots\n", bsp_arena->map, bsp_arena->bsp, (double)bsp_arena->centre[0],
                               (double)bsp_arena->centre[1], (double)bsp_arena->centre[2], (double)bsp_arena->radius, (unsigned)bsp_arena->spawn_count);
         const int status = level_view(bsp_arena ? bsp_arena->bsp : "ff", controls, run_video, 1);
