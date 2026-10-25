@@ -1251,7 +1251,7 @@ A target more than 30 deg off a gun that cannot turn there (the Ghost, the Wrait
 **Departures.**
 * The AI's ballistic aim never lobs: the actv `super ballistic range` (30 wu on the Wraith and the Scorpion pilot) is not exported. Its mortar reaches 31 wu at most, so only 30..31 wu differ.
 * The aim is solved from the shot's origin, not from the gunner's estimated gun position (`actor_combat.c:2250-2275`).
-* The AI pilot of a fighter (the Banshee) does not go through actor_aim_projectile: its bolts still leave along the hull. In OpenCE they go at the target within 30 deg of the hull's forward. That is a more accurate Banshee, so the lead decides.
+* The AI pilot of a fighter (the Banshee): since 9c BANSHEE_AIM as OpenCE ("The Banshee pilot's aim (9c BANSHEE_AIM)" below).
 * No player autoaim.
 
 **Cost.**
@@ -1298,3 +1298,30 @@ A target more than 30 deg off a gun that cannot turn there (the Ghost, the Wrait
 **The finding (CONFIRMED, retail tags read with halotags):** the Scorpion's `vehicles\scorpion\tank shell` and the Wraith's `vehicles\wraith\wraith mortar` projectile tags have **no model** and no light: OpenCE draws them through their attachments only. The shell has one attachment, `cont:vehicles\scorpion\shell` (a contrail) and a fly-by sound (`scorpion_projectile`); the mortar has an effect (`vehicles\wraith\effects\wraith mortar`), a looping sound (`lsnd:sound\sfx\vehicles\wraith_projectile`) and a light volume widget (`mgs2:vehicles\wraith\wraith mortar`). `export_weapons.py` called both render class 0 (a bullet: not drawn at all), so both were invisible in flight. (The Banshee's fuel rod has a model and three attachments; the Ghost's, Warthog's and turret's bolts have a light.)
 **The fix, a labelled DEPARTURE:** `export_weapons.py` gives an explosive projectile (detonation effect with area damage) that has no model and no light but draws itself through attachments (a contrail, an effect, a particle system, a light, a widget) **render class 4, `WPN_RENDER_TRACER`** (an existing byte of the record: no size or version change; the Scorpion's and Warthog's machine-gun bullets have no area damage and stay class 0). On the retail maps that is exactly the two projectiles. level.c draws a glowing streak: the shell (a contrail) a hot white-yellow streak 0.07 wu wide with a tail of up to 0.9 wu at its 100 wu/s, the mortar a large orange glow (0.14 wu) with a short tail and the rocket's smoke trail (one `fx_trail` puff every other tick). Not done: the contrail ribbon, the light volume, the mortar's particle effect, and its looping flight sound and the shell's fly-by (the port plays a projectile's impact sounds, not these).
 Tests: `tests/test_vehfx_tracer.py` (the class value, the export rule needs area damage, the level.c branch, and on a built b40: shell and mortar class 4, the bullets class 0). Restage a map with these projectiles (b40, c40): `build_map.py --map <m> --only weapons`; an older weapons.bin keeps the shell invisible and breaks nothing. **Boot check:** fire the Scorpion's cannon: a bright streak leaves the barrel and ends at the explosion; an AI Wraith's mortar arcs as an orange glow with a smoke trail.
+
+## The Banshee pilot's aim (9c BANSHEE_AIM, 2026-10-25, coded, host tested, SH4 compiled `level.o vehweapon.o`, not booted)
+
+The lead's decision: the AI pilot aims its shots like OpenCE.
+
+**OpenCE trace.**
+* The pilot is the Banshee's gunner actor (its driver seat has the gunner flag). So `items/weapons.c:2477 trigger_create_projectiles` replaces the shot's direction with `ai/actor_combat.c:1093 actor_aim_projectile`.
+* The new direction runs from the trigger marker at the target (`items/projectiles.c:2061 projectile_aim`). The bolt and the fuel rod are linear: their projectiles have no ballistic aim flag.
+* It is held within 30 deg (`:233`, `:1145-1181`) of the weapon vector. For the Banshee (`ai weapon cannot rotate`) that is the hull's forward (`:418-428`).
+
+**Port.** `level.c vehicle_guns_frame`, the pilot branch, now hands the flight's target (`vehicle_fighter_wants_fire`) to the shot (`vehweapon_frame_t.ai`), the same AI path as the gunners (9c AIM_barrel). The burst schedule and the 0.97 alignment gate (`actor_combat.c:2013-2030`) are unchanged.
+
+**Where the bolts land.** Misses in wu at 10 / 25 / 50 wu, with the target 3 wu up and the line to it 0 / 6 / 12 deg off the nose (`tests/vehicle_banshee_aim_test.c`, b40):
+
+| | Bolts | Fuel rod |
+|---|---|---|
+| Now | 0.00 everywhere | 0.27 at 10, 2.2 at 25, 16 at 50 |
+| Before (along the hull) | 2.7 to 3.5 at 10, 2.7 to 6.0 at 25, 2.7 to 10.9 at 50 | 2.9 to 19.6 |
+
+* The fuel rod's remaining miss is OpenCE's own: a linear aim at a decelerating rod with 0.6 gravity.
+* The 0.97 gate keeps the nose within 14 deg of the target, so the 30 deg clip only applies inside 1.5 wu. A target 60 deg off would get the bolt 30 deg off the nose.
+
+**Player pilot (b40 / c40 Banshees are enterable).** The bolts still go along the marker's forward (`weapons.c:2440-2445`). The Banshee has no aiming screen, so that is the bind pose marker. Tested.
+
+**Effect on play.** The AI Banshee's bolts now hit what it aims at, as in OpenCE. Its burst duty (1.0 to 1.25 s on, 0.6 to 0.8 s off) and the burst error are unchanged.
+
+**Tests.** `tests/test_vehicle_banshee_aim.py` (b40, c40, plain and fast-math flags; the wiring).

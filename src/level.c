@@ -19799,7 +19799,7 @@ static void vehicle_combat_register(void) {
 /* ---- CE fidelity G / V1: the vehicle weapons (src/vehweapon.c, weapons.bin v6; docs/WEAPON_AUDIT.md "Vehicle weapons", docs/VEHICLES.md "Vehicle weapons") ----
  * OpenCE units.c :5570-5600: the vehicle takes the aiming vector and trigger of its gunner (the seated player: his facing and fire button; an AI gunner:
  * gameplay.c gunner_attack, the combat fire model with the vehicle weapon's firing variant), then its weapon fires (weapons.c). A fighter's pilot does not
- * go through the gunner path: its guns follow the AI flight (vehicle_fighter_wants_fire, phase F) with OpenCE's alignment rule (actor_combat.c:2013-2030:
+ * go through the gunner path: its guns follow the AI flight (vehicle_fighter_wants_fire, phase F; since 9c BANSHEE_AIM its shots go at the target by actor_aim_projectile) with OpenCE's alignment rule (actor_combat.c:2013-2030:
  * the burst starts once weapon . aim >= 0.97). Not checkpointed (vehweapon.h). */
 #define VEHICLE_GUN_ALIGNED 0.97f   /* actor_combat.c:2018 alignment_threshold beyond 1.5 wu */
 #define VEHICLE_GUN_REST_DOT 0.99999f   /* 9c AIM: an empty gun this close to the hull's forward (0.26 degrees) is at rest and stops costing a tick */
@@ -20025,6 +20025,12 @@ static void vehicle_guns_frame(float dt) {
                     }
                     if (strafe && p && p->special_fire_mode == WPN_SPECIAL_SECONDARY_TRIGGER) held |= 2;   /* actor_combat.c:334 the strafing special fire: the fuel rod */
                 } else vehicle_pilot_burst[vi] = 0;   /* target lost or not aligned: the burst ends (the gap, once started, still runs out) */
+                /* 9c BANSHEE_AIM: the pilot is the vehicle's gunner actor, so its shots go through weapons.c:2477 -> ai/actor_combat.c:1093 actor_aim_projectile like a gunner's
+                 * (vehweapon.c ai_direction): from the trigger marker straight at the target (the bolt and the fuel rod are not ballistic: projectiles.c:2061 linear), held
+                 * within 30 degrees of the weapon vector, which for the Banshee (`ai weapon cannot rotate`, actor_combat.c:418-428) is the hull's forward. It was the marker's
+                 * forward along the hull. The target is the flight's (vehicle_fighter_wants_fire): the port's pilot has no burst geometry (as before). */
+                f.ai = held != 0;
+                if (held) { memcpy(f.ai_target, target, 12); f.gravity_scale = vehicle_gravity_scale(); }
             }
             vehweapon_aim(w, m, &f, want);
             if (held) vehicle_gun_posed(vi, &f);   /* 9c AIM: the shots leave the turned barrel; AIM_barrel: posed every tick a trigger is held, so they go along it */
