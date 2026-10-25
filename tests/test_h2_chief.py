@@ -122,11 +122,12 @@ class Entry(unittest.TestCase):
 
         def tris(first, count):
             return sum(p[5] for p in parts[first:first + count]) // 3
-        self.assertAlmostEqual(tris(*g[0]), 3086 - 44 + 2 * 690, delta=8)   # HIGH: 4422 (+ the few triangles convert_models.orient doubles to fix a winding)
-        self.assertAlmostEqual(tris(*g[1]), 2124 + 2 * 494, delta=8)        # MEDIUM: 3112, 70 % of HIGH
+        self.assertAlmostEqual(tris(*g[0]), 3086 - 44 + 2 * 690, delta=24)  # HIGH: 4422 (+ the triangles convert_models.orient doubles to fix a winding:
+                                                                             # 20 since the fingers are baked into the grip, folded fingertips)
+        self.assertAlmostEqual(tris(*g[1]), 2124 + 2 * 494, delta=24)       # MEDIUM: 3112, 70 % of HIGH (+17 orient doubles of the gripped fingers)
         self.assertLess(tris(*g[1]), 0.71 * tris(*g[0]))
-        self.assertAlmostEqual(self.items[0][4]["triangles"], tris(*g[0]), delta=8)
-        self.assertAlmostEqual(self.items[0][4]["medium_triangles"], tris(*g[1]), delta=8)
+        self.assertAlmostEqual(self.items[0][4]["triangles"], tris(*g[0]), delta=24)
+        self.assertAlmostEqual(self.items[0][4]["medium_triangles"], tris(*g[1]), delta=24)
         for first, _count in g:   # each geometry's visor links its own 4x and 16x alternatives, which live after the geometries
             alt1, alt2 = parts[first + 1][9], parts[first + 1][10]
             self.assertTrue(8 < alt1 <= 12 and 8 < alt2 <= 12 and alt1 != alt2, (alt1, alt2))

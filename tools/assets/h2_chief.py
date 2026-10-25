@@ -15,6 +15,10 @@ OpenCE has no Halo 2: this is an asset source for a user request, like the H2 Co
   - Guns: the Halo 2 SMG (objects\\weapons\\rifle\\smg\\smg, top level 690 / 767), one mesh rigid on l_hand and one on r_hand, at the grip she posed.
   - Poses: no animation. Three ONE-FRAME clips of the entry's own graph: ICONIC (the Halo 2 key art, posed by her in Blender and read back), POSTER,
     AIM (h2_chief_poses.json: each node's posed world frame). The viewer's ANIMATION list shows them; the row flag START_FIRST opens ICONIC.
+    POSTER and AIM re-posed by her in Blender and read back (2026-10-24).
+  - Hands (her review 2026-10-24, h2_chief_hands.py): the fingers are baked into the AIM grip at CURL 0.75 and every finger bone folds into its hand, on
+    every geometry (Halo 2's one ring chain carries the middle, ring and pinky fingers and tore the pinky when posed). The poses' finger frames no longer move
+    any vertex: all three poses show the same grip.
   - Maps: his 512 px diffuse (DXT3; stored raw 565 since 2026-10-23, CHIEF_DIFFUSE_RAW) with the colour-change mask baked to the H2 olive, metal_dirty detail, the armour and visor cube maps baked to the
     port's sphere maps, and the bump map decoded from its P8 palette by structure (h2map.p8_bump_normals) as PVR S/R texels (row flag BUMP).
   - Look, tuned by eye with her (the cache keeps the shader numbers but not their names; tex_bump_env pixel constants read as: env weight 0.8 facing /
@@ -36,6 +40,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import h2map  # noqa: E402
+import h2_chief_hands as hands  # noqa: E402
 
 B = chr(92)
 NEEDED = ("single_player_shared.map", "mainmenu.map")
@@ -50,6 +55,8 @@ ARMOR_CUBE, VISOR_CUBE = "objects\\bitmaps\\reflection_maps\\masterchief_armor",
 FP_ARMS_DIFFUSE = "objects\\characters\\masterchief\\fp\\bitmaps\\fp_arms"
 SMG_DIFFUSE, SMG_BUMP, SMG_CUBE = "objects\\weapons\\rifle\\smg\\bitmaps\\smg", "objects\\weapons\\rifle\\smg\\bitmaps\\smg_bump", "shaders\\default_bitmaps\\bitmaps\\monochrome_gunmetal"
 POSES_FILE = HERE / "h2_chief_poses.json"
+CUTS_FILE = HERE / "h2_chief_cuts.json"   # her Blender geometry: the Balanced cut and the low tier's visor backing (2026-10-24)
+GRIP_POSE = "AIM"                         # the pose whose finger angles are baked into the hands
 MODEL_TAG = "characters\\masterchief_h2\\masterchief_h2"     # the visible row (src/gallery.h, the hidden last catalog row)
 EMBLEM_MATERIAL = 3
 TOP = 5                                                       # permutation section slot of the best level (L5 = L6)
@@ -485,8 +492,9 @@ def build_items(mp: h2map.H2Map | None = None, poses: dict | None = None):
         raise H2ChiefError("the poses name other nodes than the model has")
     parents = [nd["parent"] for nd in nodes]
     W = bind_worlds(nodes)
-    top = chief["levels"][-1]
-    mid = chief["levels"][MEDIUM_CHIEF]
+    A = pose_frames(next(p for p in poses["poses"] if p["name"] == GRIP_POSE))
+    top = hands.grip(chief["levels"][-1], names, W, A)
+    mid = hands.grip(chief["levels"][MEDIUM_CHIEF], names, W, A)
     keep = top["materials"] != EMBLEM_MATERIAL
     keep_mid = mid["materials"] != EMBLEM_MATERIAL
     # the SMG in each hand, in the bind pose: hand bind x the grip she posed (h2_chief_poses.json) x the SMG's own vertices (the top level, and level 2 for MEDIUM)
@@ -584,6 +592,93 @@ def build_items(mp: h2map.H2Map | None = None, poses: dict | None = None):
         own = {ID_FP_ARMS: (ID_FP_ARMS,) + encode_vq_small(cbm, mp.bitmap(FP_ARMS_DIFFUSE).convert("RGB")) + (None,)} if label.endswith("FP ARMS") else {}
         items.append(hidden_item(cm, er, bg, label, tag_path, src, lvl, MODEL_IDS + 1 + k, src is smg, own))
     return items
+
+
+# ------------------------------------------------------------------------------------------------ playing as him (patch A: the geometry; B: the rig and loader)
+BACKING_MATERIAL = 4   # the low tier's black visor backing (no Halo 2 material uses 4 on the Chief)
+PLAY_TIERS = ("performance", "balanced", "fidelity", "far")
+
+
+def load_cuts(path: Path = CUTS_FILE) -> dict:
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def corner_level(cut: dict, skin_from: dict) -> dict:
+    """A Blender cut (positions per vertex, uv and normal per corner) as a model_levels() level: split vertices per distinct (position, uv, normal), the skin of
+    the skin_from level's vertex at the same position (the cut keeps Halo's own positions: every one is a top-level vertex, within 1e-6 wu)."""
+    P = np.asarray(cut["positions"], float)
+    src = np.asarray(skin_from["positions"], float)
+    near = np.array([int(np.argmin(((src - p) ** 2).sum(1))) for p in P])
+    key, pos, uvs, nrm, idx = {}, [], [], [], []
+    for t, tu, tn in zip(cut["triangles"], cut["uvs"], cut["normals"]):
+        row = []
+        for v, u, n in zip(t, tu, tn):
+            k = (v, round(u[0], 5), round(u[1], 5), round(n[0], 2), round(n[1], 2), round(n[2], 2))
+            if k not in key:
+                key[k] = len(pos)
+                pos.append(v)
+                uvs.append(u)
+                nrm.append(n)
+            row.append(key[k])
+        idx.append(row)
+    pos = np.array(pos)
+    return dict(positions=P[pos], uvs=np.array(uvs, float), normals=np.array(nrm, float), bones=np.asarray(skin_from["bones"])[near[pos]],
+                weights=np.asarray(skin_from["weights"], float)[near[pos]], triangles=np.array(idx), materials=np.asarray(cut["materials"]))
+
+
+def low_with_visor(low: dict, top: dict, backing: dict) -> dict:
+    """Halo 2's level 3 with its 6 triangle visor replaced by the top level's 66 (her ask: 'the visor needs to be put on low as well') and the black backing behind
+    it (her ask: 'add some simple geometry behind and make it black'; 27 triangles, BACKING_MATERIAL), skinned like the top level's head."""
+    head = [i for i, t in enumerate(top["triangles"]) if top["materials"][i] == 2]
+    used = np.unique(np.asarray(top["triangles"])[head])
+    remap = -np.ones(len(top["positions"]), np.int64)
+    remap[used] = np.arange(len(used))
+    visor = dict(positions=np.asarray(top["positions"])[used], normals=np.asarray(top["normals"])[used], uvs=np.asarray(top["uvs"])[used],
+                 bones=np.asarray(top["bones"])[used], weights=np.asarray(top["weights"], float)[used], triangles=remap[np.asarray(top["triangles"])[head]],
+                 materials=np.full(len(head), 2))
+    back = corner_level(backing, top)
+    back["materials"] = np.full(len(back["triangles"]), BACKING_MATERIAL)
+    keep = np.asarray(low["materials"]) != 2
+    parts = [dict(low, triangles=np.asarray(low["triangles"])[keep], materials=np.asarray(low["materials"])[keep]), visor, back]
+    out, base, tris = {}, 0, []
+    for key in ("positions", "normals", "uvs", "bones", "weights"):
+        out[key] = np.concatenate([np.asarray(p[key]) for p in parts])
+    for p in parts:
+        tris.append(np.asarray(p["triangles"]) + base)
+        base += len(p["positions"])
+    out["triangles"] = np.concatenate(tris)
+    out["materials"] = np.concatenate([np.asarray(p["materials"]) for p in parts])
+    return out
+
+
+def play_tiers(mp: h2map.H2Map | None = None, poses: dict | None = None, cuts: dict | None = None) -> dict:
+    """The geometry of playing as him, per OBJECT DETAIL (her picks 2026-10-24), each a model_levels() level in the H2 bind with the grip baked and the finger
+    bones folded into the hands (the emblem left out):
+      performance (also the seated rider and the death body, 6e086f4): Halo 2's level 3 + the top level's visor + the black backing   819 triangles
+      balanced:  her Blender cut of the top level (1500) with level 4's hands ('medium hand good')                                        1680
+      fidelity (and xtreme): Halo 2's level 4, whole                                                                                        2124
+      far: Halo 2's level 2                                                                                                                  378
+    Patch B binds these to the Halo 1 skeleton (the rig) and writes chief_h2.pak."""
+    mp = mp or open_maps()
+    poses = poses or load_poses()
+    cuts = cuts or load_cuts()
+    chief = model_levels(mp, CHIEF)
+    names = [nd["name"] for nd in chief["nodes"]]
+    W = bind_worlds(chief["nodes"])
+    A = pose_frames(next(p for p in poses["poses"] if p["name"] == GRIP_POSE))
+
+    def no_emblem(level):
+        keep = np.asarray(level["materials"]) != EMBLEM_MATERIAL
+        used, tris = subset(level, keep)
+        return dict(positions=level["positions"][used], normals=level["normals"][used], uvs=level["uvs"][used], bones=level["bones"][used],
+                    weights=level["weights"][used], triangles=tris, materials=level["materials"][keep])
+    lv = [no_emblem(level) for level in chief["levels"]]   # L1, L2, L3, L4, top
+    top, l4, l3, l2 = lv[-1], lv[MEDIUM_CHIEF], lv[MEDIUM_CHIEF - 1], lv[1]
+    g4 = hands.grip(l4, names, W, A)
+    out = dict(performance=hands.grip(low_with_visor(l3, top, cuts["visor_backing"]), names, W, A),
+               balanced=hands.transplant_hands(hands.grip(corner_level(cuts["balanced"], top), names, W, A), g4, names),
+               fidelity=g4, far=hands.grip(l2, names, W, A))
+    return out
 
 
 def hidden_item(cm, er, bg, label, tag_path, src, lvl, model_id, is_smg, own_maps=None):
