@@ -45,13 +45,19 @@ int main(void) {
     CHECK(fabsf(v.progress - 0.1f) < 0.02f, "decay (%f)", v.progress);
     run(&v, 20.0f, 0, 0, &when);
     CHECK(v.progress == 0.0f, "never below zero");
-    /* the countdown keeps running while a friend works: begun at 24 s a revive (5 s, a little slack for the float sum) makes it; begun at 26 s it does not */
+    /* the countdown is paused while a friend works (her playtest 2): begun at 24 s a revive makes it; begun at 26 s it makes it too, the clock held at 4 s; with nobody in the circle it runs on */
     ffv_start(&v, body);
     run(&v, 24.0f, 0, 0, &when);
     CHECK(run(&v, 5.2f, 1, 1, &when) == FFV_EV_REVIVED, "begun at 24 s it makes it (progress %f)", v.progress);
     ffv_start(&v, body);
     run(&v, 26.0f, 0, 0, &when);
-    CHECK(run(&v, 5.2f, 1, 1, &when) == FFV_EV_EXPIRED && v.progress > 0.7f && v.progress < 0.85f, "begun at 26 s it is too late (progress %f)", v.progress);
+    run(&v, 2.0f, 1, 1, &when);
+    CHECK(fabsf(v.downed_left - 4.0f) < 0.05f && v.progress > 0.35f, "reviving: the countdown is held at 4 s (%f, progress %f)", v.downed_left, v.progress);
+    CHECK(run(&v, 3.4f, 1, 1, &when) == FFV_EV_REVIVED, "begun at 26 s it still makes it (progress %f)", v.progress);
+    ffv_start(&v, body);
+    run(&v, 26.0f, 0, 0, &when);
+    run(&v, 1.0f, 1, 1, &when);
+    CHECK(run(&v, 4.5f, 0, 0, &when) == FFV_EV_EXPIRED, "the friend leaves: the clock runs on and it ends");
     /* nothing happens to an idle record, bad dt */
     ffv_reset(&v);
     CHECK(ffv_step(&v, DT, 1, 1) == FFV_EV_NONE && v.state == FFV_NONE, "idle");

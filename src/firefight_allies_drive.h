@@ -54,19 +54,23 @@ static inline void ffa_steer(gameplay_actor_t *b, const ffa_bot_plan_t *plan, un
     if (plan->crouch || plan->cover_crouch) b->dcrouch |= (uint8_t)(GP_DCROUCH_HELD | GP_DCROUCH_DOWN); else b->dcrouch &= (uint8_t)~(GP_DCROUCH_HELD | GP_DCROUCH_DOWN);
 }
 
-/* B4 (Halo: DCE DEPARTURE; OpenCE actors take no packs). A calm, hurt bot (FFA_PICKUP_FIT, no enemy within FFA_PICKUP_CALM_WU) walks to the nearest health pack (when its health is short) or shield pack
+/* B4 (Halo: DCE DEPARTURE; OpenCE actors take no packs). A hurt bot (health or shield under FFA_PICKUP_HEALTH / SHIELD) with no enemy within FFA_PICKUP_CALM_WU (or a pack at its feet) walks to the nearest health pack (when its health is short) or shield pack
  * (when its shield is) within FFA_PICKUP_SEEK_WU that is also within the leash of the player, and takes it at FFA_PICKUP_TAKE_WU (gameplay_actor_take_pickup). The player's own pickup loop shares the packs:
  * whoever reaches one first. Turns a plain FOLLOW plan into PICKUP. */
 static inline void ffa_bot_pickup(gameplay_t *g, const ffa_t *a, unsigned slot, gameplay_actor_t *act, const ffa_bot_view_t *v, ffa_bot_plan_t *plan) {
-    if (plan->want != FFA_WANT_FOLLOW || v->fit >= FFA_PICKUP_FIT || v->enemy_distance <= FFA_PICKUP_CALM_WU) return;
+    if (plan->want != FFA_WANT_FOLLOW) return;
+    const int want_health = act->max_body > 0.0f && act->health < act->max_body * FFA_PICKUP_HEALTH;
+    const int want_shield = act->max_shield > 0.0f && act->shield < act->max_shield * FFA_PICKUP_SHIELD;
+    if (!want_health && !want_shield) return;
     const float leash = plan->follow_wu + FFA_LEASH_EXTRA_WU;
     int best = -1;
     float best_d = FFA_PICKUP_SEEK_WU;
     for (int k = 0; k < GP_MAX_PICKUPS; k++) {
         const gameplay_pickup_t *p = &g->pickups[k];
         if (!p->occupied) continue;
-        if (p->kind == GP_PICKUP_HEALTH ? !(act->health < act->max_body * 0.95f) : p->kind == GP_PICKUP_SHIELD ? !(act->max_shield > 0.0f && act->shield < act->max_shield * 0.95f) : 1) continue;
+        if (p->kind == GP_PICKUP_HEALTH ? !want_health : p->kind == GP_PICKUP_SHIELD ? !want_shield : 1) continue;
         const float d = ffa_dist2d(p->pos, act->pos);
+        if (!(v->enemy_distance > FFA_PICKUP_CALM_WU || (d < FFA_PICKUP_NEAR_WU && v->enemy_distance > FFA_PICKUP_CLOSE_ENEMY_WU))) continue;   /* calm, or the pack is at its feet */
         if (d < best_d && ffa_dist2d(p->pos, a->player_pos) <= leash) { best = k; best_d = d; }
     }
     (void)slot;
@@ -153,8 +157,8 @@ static inline void ffa_frame(gameplay_t *g, ffa_t *a, float dt, float clock, int
         view.clock = clock;
         ffa_bot_plan_t plan;
         ffa_bot_decide(a, i + 1, &view, reviver, &plan);
+        ffa_bot_pickup(g, a, i + 1, act, &view, &plan);   /* before the tactics: a pack in the middle of a fight turns the plan into PICKUP, which the tactics then leave alone */
         ffa_bot_tactics(a, i + 1, &view, dt, &a->tac[i], &plan);
-        ffa_bot_pickup(g, a, i + 1, act, &view, &plan);
         ffa_steer(act, &plan, a->orders[i].stance, g->player_pos);
         ffa_route_goal(a, &a->tac[i], act, dt);
         b->crouched = (uint8_t)plan.crouch;   /* it is in the circle and held crouched this tick */
