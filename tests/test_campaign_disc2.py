@@ -210,6 +210,24 @@ class RealC40Tests(_MapCase, unittest.TestCase):
         "rasterizer_model_ambient_reflection_tint": 2, "unit_get_health": 2, "unit_set_enterable_by_player": 6, "unit_stop_custom_animation": 1, "vehicle_test_seat_list": 9,
     }
 
+    def test_p3_vehicle_ai_ops_compile_once_the_palette_is_simulated(self):
+        """9c P3: with VEHICLES False the 12 ai_vehicle_encounter, 11 enterable_distance and 9 enterable_actor_type calls stay skipped (EXPECTED_SKIPS); with the palette simulated
+        (P5) every one compiles: the turrets get radius 7 and the grunt type (port kind 2)."""
+        import types
+        m = campaign_maps.load("c40")
+        p = types.SimpleNamespace(**{k: getattr(m, k) for k in dir(m) if not k.startswith("__")})
+        p.SIMULATED_VEHICLES = ("ghost", "wraith", "banshee", "c gun turret", "warthog")
+        report = {}
+        cc.package(self.dir, None, p, dry_run=True, report=report)
+        comp = report["compiler"]
+        ops = {v: k for k, v in cc.VEH_OPS.items()}
+        rows = [(ops[int(i[3]) & 255], int(i[2]), i[4]) for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["vehicle"] and 21 <= (int(i[3]) & 255) <= 26]
+        count = {}
+        for op, _, _ in rows: count[op] = count.get(op, 0) + 1
+        self.assertEqual({"ai_encounter": 12, "enterable_distance": 11, "enterable_type": 9}, count)
+        self.assertEqual({7.0}, {v for op, _, v in rows if op == "enterable_distance"})
+        self.assertEqual({2}, {a for op, a, _ in rows if op == "enterable_type"})
+
     def test_the_opening_is_a_skippable_baked_scene(self):
         """mission_c40: (if (cinematic_skip_start) (cutscene_insertion)) (cinematic_skip_stop). The window opens (CAMP_CAMERA_SKIP 1), the save is asked, the movie of scene 0
         plays, the window closes; cinematics.bin holds the one scene, skippable (no CINEMATIC_SCENE_LOCKED), first BSP c40_c (2), about 229 s, with the monitor's flights."""
@@ -382,7 +400,10 @@ class D40Warthog(unittest.TestCase):
         comp = report["compiler"]
         self.assertEqual(14, sum(1 for p in comp.pred if p[0] == cc.PRED["veh_seat_test"]))
         logged = [k for k in comp.skips if "does not simulate" in str(k["reason"])]
-        self.assertEqual({"ai_go_to_vehicle", "recording_play", "recording_time", "vehicle_hover"}, {k["op"] for k in logged})
+        # 9c P3: ai_vehicle_encounter is a real op now; d40's two (trench_banshee1 / 2_thread: the trench Banshees into squad 0 of encounter 54) name a Banshee, which d40 does
+        # not simulate, so they stay skipped, with this reason
+        self.assertEqual({"ai_go_to_vehicle", "ai_vehicle_encounter", "recording_play", "recording_time", "vehicle_hover"}, {k["op"] for k in logged})
+        self.assertEqual(2, sum(1 for k in logged if k["op"] == "ai_vehicle_encounter"))
 
 
 class FreeActors(unittest.TestCase):

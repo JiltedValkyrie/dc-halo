@@ -75,6 +75,7 @@ void save_world_capture_vehicles(save_t *s, const vehicles_t *vs, const int32_t 
     for (int r = 0; r < VEHICLE_BOARD_MAX; r++) {
         const vehicle_board_t *e = &vs->board[r];
         if (!e->spawn || e->vehicle < 0 || e->vehicle >= VEHICLE_MAX || !kept[e->vehicle] || e->seat < 0 || e->seat >= VEHICLE_MAX_SEATS) continue;
+        if (e->impromptu) continue;   /* 9c P3: an impromptu walk (no script waits on it) would come back as a scripted one, without its distance rule; the file has no field for it */
         s->board[s->board_count++] = (save_board_t){ e->spawn, (uint8_t)e->vehicle, (uint8_t)e->seat };
     }
 }

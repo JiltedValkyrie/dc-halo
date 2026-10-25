@@ -50,7 +50,13 @@ VEH_OPS = {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 
            "go_to": 15,                                                                                               # work item E: ai_go_to_vehicle (CAMP_VEH_GO_TO)
            "door": 16, "collideable": 17,                                                                             # work item F: unit_open / unit_close (CAMP_VEH_DOOR), object_set_collideable (CAMP_VEH_COLLIDEABLE)
            "first_person": 18, "aim": 19,                                                                             # A2: camera_set_first_person / recording_play of a CAMERA_UNITS biped (CAMP_VEH_FIRST_PERSON, CAMP_VEH_AIM)
-           "ai_exit": 20}                                                                                             # 9c P1: ai_exit_vehicle (CAMP_VEH_AI_EXIT)
+           "ai_exit": 20,                                                                                             # 9c P1: ai_exit_vehicle (CAMP_VEH_AI_EXIT)
+           "ai_encounter": 21, "enterable_distance": 22, "enterable_team": 23, "enterable_type": 24,                 # 9c P3: ai_vehicle_encounter, ai_vehicle_enterable_* (CAMP_VEH_AI_ENCOUNTER ..)
+           "enterable_actors": 25, "enterable_disable": 26}
+# 9c P3: hs `actor_type` (OpenCE ai/actor_types.h :13-31, the enum order of the script constant) -> the port kind (gameplay.h GP_*); a type with no port kind -> VEH_NO_KIND
+ACTOR_TYPE_KINDS = {0: actor_kinds.GP_ELITE, 1: actor_kinds.GP_JACKAL, 2: actor_kinds.GP_GRUNT, 3: actor_kinds.GP_HUNTER, 7: actor_kinds.GP_MARINE, 8: actor_kinds.GP_CREW,
+                    9: actor_kinds.GP_FLOODCOMBAT, 10: actor_kinds.GP_INFECTION, 11: actor_kinds.GP_CARRIER, 12: actor_kinds.GP_MONITOR, 13: actor_kinds.GP_SENTINEL_K}
+VEH_NO_KIND = 255   # CAMP_VEH_ENTERABLE_TEAM / _TYPE arg: an OpenCE team / actor type the port has no faction / kind for (engineer, assassin, player, none, mounted weapon; default, unused7..9)
 CAMP_AI_NAMED = 0xC0000000   # src/campaign.h: an ai reference of a named biped (kind 3 | the scenario object name)
 SPAWN_NAMED_SHIFT = 8        # src/campaign.h CAMPAIGN_SPAWN_NAMED_SHIFT: the object name + 1 of a named biped in the spawn row flags
 BANSHEE_RECORDING_BASE = 900   # P-C4: the "recording" of a Banshee flight = this + the scenario command list index (a30's real recordings are 0..62); the path is baked from the command list, not from a recording
@@ -1510,6 +1516,29 @@ class Compiler:
             if self.nodes[args[1]]["data"] != self.named_bipeds[index]["ref"]:
                 raise ValueError(f"{self.owner}: ai_attach of {self.named_bipeds[index]['object']} to a squad other than the module's NAMED_BIPEDS squad at {datum}")
             self.note(datum, f"ai_attach of the named biped {self.named_bipeds[index]['object']}: its spawn row already belongs to the squad")
+        elif name in ("ai_vehicle_encounter", "ai_vehicle_enterable_distance", "ai_vehicle_enterable_team", "ai_vehicle_enterable_actor_type", "ai_vehicle_enterable_actors",
+                      "ai_vehicle_enterable_disable"):
+            # 9c P3, ai/ai_script.c ai_scripting_vehicle_encounter :3063 (the vehicle's fake encounter / squad: its riders move into it) and ai_scripting_vehicle_enterable_* :1733-1915
+            # (the slot of ai_globals->enterable_vehicles an actor in certain combat may board on its own, actions.c :3875). Only a vehicle the runtime simulates has a slot or riders.
+            vname = self.sim_vehicle(args[0])
+            if vname is None: raise MapSkip(f"{self.owner}: {name} of a vehicle the runtime does not simulate at {datum}")
+            if name in ("ai_vehicle_encounter", "ai_vehicle_enterable_actors"):
+                ref = self.nodes[args[1]]["data"] & 0xffffffff
+                if not self.nodes[args[1]]["flags"] & 1 or (ref != 0xffffffff and ref >> 30 > 2): raise ValueError(f"{self.owner}: {name} of something other than an ai reference at {datum}")
+                self.veh_event("ai_encounter" if name == "ai_vehicle_encounter" else "enterable_actors", vname, ref)
+            elif name == "ai_vehicle_enterable_distance":
+                radius = float(self.constant(args[1]))
+                if not 0.0 <= radius < 16777216.0: raise ValueError(f"{self.owner}: {name} radius {radius} out of the event's range at {datum}")
+                self.veh_event("enterable_distance", vname, 0, radius)
+            elif name == "ai_vehicle_enterable_team":
+                team = actor_kinds.team_name(int(self.constant(args[1])))   # hs `team`: game.h _game_team_* order
+                faction = actor_kinds.FACTION_OF_TEAM.get(team)
+                self.veh_event("enterable_team", vname, VEH_NO_KIND if faction is None else faction)
+                if team == "player": self.note(datum, "ai_vehicle_enterable_team player: the port has no player team apart from the marines' (GP_HUMAN), so the bit admits the human faction")
+            elif name == "ai_vehicle_enterable_actor_type":
+                self.veh_event("enterable_type", vname, ACTOR_TYPE_KINDS.get(int(self.constant(args[1])), VEH_NO_KIND))
+            else:
+                self.veh_event("enterable_disable", vname)
         elif name == "ai_exit_vehicle":
             # 9c P1: ai/ai_script.c:3840 ai_scripting_exit_vehicle: every actor of the reference that sits in a vehicle calls unit_try_and_exit_seat. It names no vehicle, so it is
             # real on every map (where nothing is seated, as on b40 whose palette is not simulated, it does nothing at run time, as OpenCE's iterator finds no rider there).

@@ -82,6 +82,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import anim_lib as al  # noqa: E402
 import convert_anims as ca  # noqa: E402
 import halotags as ht  # noqa: E402
+import actor_kinds  # noqa: E402
 
 NONE = 0xFFFFFFFF
 VERSION = 3              # v3 (VEHICLES P4): the AI driver table after the spheres; src/vehicle.c still reads a v2 file (no driver table)
@@ -95,7 +96,7 @@ PHYSICS = struct.Struct("<38f")
 POINT = struct.Struct("<bbHf9ffB3x2f")
 POWERED = struct.Struct("<I6f")
 SUSPENSION = struct.Struct("<hhff")
-SEAT = struct.Struct("<32s32s32shhI2f5fhhI3f")
+SEAT = struct.Struct("<32s32s32shhI2f5fhHI3f")   # the H after camera_track: ai_kinds (9c P3; a zero pad before)
 PLACEMENT = struct.Struct("<HHhHhh3f3ffHH")
 CAMERA_TRACK = struct.Struct("<27f")
 MATERIAL = struct.Struct("<5f")
@@ -235,7 +236,7 @@ def _susp_row(s):
 def _seat_row(s):
     return (cstr(s["label"], "seat label"), cstr(s["marker"], "seat marker"), cstr(s["camera_marker"], "seat camera marker"), s["marker_index"], s.get("icon_text", 0),
             s["flags"], s["yaw_rate"], s["pitch_rate"], s["pitch_autolevel"], s["pitch_min"], s["pitch_max"], s["yaw_min"], s["yaw_max"],
-            s["camera_track"], 0, s["weapon_tag"], *fpad(s["enter_offset"], 3))
+            s["camera_track"], s.get("ai_kinds", 0), s["weapon_tag"], *fpad(s["enter_offset"], 3))
 
 
 def _placement_row(p):
@@ -332,7 +333,7 @@ def _seat_from(r):
     s = {"label": r[0].rstrip(b"\0").decode("latin-1"), "marker": r[1].rstrip(b"\0").decode("latin-1"),
          "camera_marker": r[2].rstrip(b"\0").decode("latin-1"), "marker_index": r[3], "icon_text": r[4], "flags": r[5]}
     s.update(zip(("yaw_rate", "pitch_rate", "pitch_autolevel", "pitch_min", "pitch_max", "yaw_min", "yaw_max"), r[6:13]))
-    s["camera_track"], s["weapon_tag"], s["enter_offset"] = r[13], r[15], tuple(r[16:19])
+    s["camera_track"], s["ai_kinds"], s["weapon_tag"], s["enter_offset"] = r[13], r[14], r[15], tuple(r[16:19])
     return s
 
 
@@ -345,6 +346,25 @@ def _placement_from(r):
 
 # ---------------------------------------------------------------------------------------------------------------------------------------
 # collecting the data from the tags
+
+
+def actor_seat_kinds(m):
+    """9c P3: {lower case seat label: bit mask of the port actor kinds (actor_kinds.unit_kind, gameplay.h GP_*)} whose actor biped can enter a seat of that label: OpenCE
+    units/units.c:2953 unit_has_animation_to_enter_seat -> unit_set_or_test_seat_and_weapon_label (:8151) asks the unit's animation graph for a `units` entry of the seat's label (_stricmp).
+    The bipeds are the `unit` of the map's actor variants (actv), the ones campaign spawns are made of; a kind is set when ANY of its bipeds has the label (the port keys the rule by kind)."""
+    masks = {}
+    for t in m.tags:
+        if t.cls != "actv" or not t.node["unit"]:
+            continue
+        unit = t.node["unit"].tag
+        if unit.cls != "bipd" or not unit.node["animation graph"]:
+            continue
+        kind = actor_kinds.unit_kind(unit.path)
+        for entry in unit.node["animation graph"].tag.node["units"]:
+            label = (entry["label"] or "").lower()
+            if label:
+                masks[label] = masks.get(label, 0) | 1 << kind
+    return masks
 
 
 def dcmd_tables(models_pak, model_tag):
@@ -521,6 +541,7 @@ def collect(m, root):
     chief_index = ca.usable_index(chief_anims)
     chief_seats = {(s["label"] or "").lower(): s for s in chief_antr.node["units"]}
 
+    seat_kinds = actor_seat_kinds(m)   # 9c P3: which actor kinds have each seat's enter animation (dcvh_seat_t.ai_kinds)
     types, physics, points, powered, susp, seats = [], [], [], [], [], []
     spheres = []   # DCVH v2: the hull spheres of every type (damage_and_ai)
     tracks, track_of = [], {}
@@ -568,7 +589,8 @@ def collect(m, root):
                    "marker_index": marker_index(names, s["marker name"]), "icon_text": int(s["hud text message index"]), "flags": int(s["flags"]),
                    "yaw_rate": s["yaw rate"] * DEG / TICKS, "pitch_rate": s["pitch rate"] * DEG / TICKS, "pitch_autolevel": s["pitch auto level"],
                    "pitch_min": s["pitch range"][0], "pitch_max": s["pitch range"][1], "yaw_min": s["yaw minimum"], "yaw_max": s["yaw maximum"],
-                   "camera_track": -1, "weapon_tag": weapon if int(s["flags"]) & SEAT_GUNNER else NONE, "enter_offset": (0.0, 0.0, 0.0)}
+                   "camera_track": -1, "weapon_tag": weapon if int(s["flags"]) & SEAT_GUNNER else NONE, "enter_offset": (0.0, 0.0, 0.0),
+                   "ai_kinds": seat_kinds.get(label.lower(), 0)}
             if len(s["camera tracks"]):
                 trak = s["camera tracks"][0]["track"].tag   # camera/following_camera.c: MIN(0, count - 1), the first track only
                 if trak.index not in track_of:

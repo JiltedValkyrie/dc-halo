@@ -51,6 +51,14 @@ class VehicleSolverTests(unittest.TestCase):
         self.assertIn("0 failures", run.stdout, run.stdout)
         return run.stdout
 
+    def test_ai_impromptu_entry_9c_p3(self):
+        """9c P3 (tests/vehicle_impromptu_test.c): the ai_vehicle_enterable_* slots (radius 8, masks, six ai indices, the swap on disable, the cap), the fake encounter and migrated rows, the
+        impromptu pick (nearest, radius, team / type / ai index filters, ignored vehicles), the seat weights (10 / (d + 1), + 3.5 gunner or passenger preference, the enter animation of
+        the chosen seat only), and the impromptu walk (attempt distance, 5 path failures) on the Warthog fixture, on both DC flag sets."""
+        for name, flags in (("vehicle_impromptu_test.exe", []), ("vehicle_impromptu_test_fast.exe", ["-Werror", "-ffast-math", "-ffp-contract=fast", "-fno-math-errno"])):
+            exe = build(self.directory.name, name, ["tests/vehicle_impromptu_test.c"], ["-Werror", *flags])
+            self.run_exe(exe, self.blob)
+
     def test_compiles_warning_free_on_the_dc_flags(self):
         """The DC build uses -O2 -Wall -Wextra and -ffast-math -ffp-contract=fast -fno-math-errno; vehicle.c must be clean on both."""
         for flags in ([], ["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"]):

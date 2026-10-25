@@ -16,7 +16,8 @@
 
 #define VEHICLE_MAX 36                 /* CE fidelity G0 (docs/VEHICLES.md "Caps"): the most vehicle placements one structure BSP holds, b40_a 35 (14 turrets, 10 ghosts, 3 wraiths, 2 hogs, 2 banshees,
                                         * 2 dropships, scorpion, pelican), plus 1; OpenCE keeps every created object alive, so no shipped BSP evicts. Was 10 (P-A1: a30 peak 8 + 2) */
-#define VEHICLES_T_MAX_BYTES 12288     /* vehicles_t is copied whole into every checkpoint (SPEC D11): RAM, two copies (live + checkpoint); was 4 KB at VEHICLE_MAX 10 */
+#define VEHICLES_T_MAX_BYTES 13312     /* vehicles_t is copied whole into every checkpoint (SPEC D11): RAM, two copies (live + checkpoint); was 4 KB at VEHICLE_MAX 10, 12 KB until 9c P3
+                                        * (vehicle_ai_t, 996 B: 11,980 -> 12,976 B with 9c P1's ignore rows and the Ghost's hover_level already in) */
 #define VEHICLE_MAX_POINTS 32          /* OpenCE MAXIMUM_MASS_POINTS_PER_PHYSICS */
 #define VEHICLE_MAX_SEATS 16           /* P-B1: Pelican 12 seats, c_dropship 14 */
 #define VEHICLE_MAX_SUSPENSION 8       /* units/vehicles.c update_suspension keeps the first 8 */
@@ -106,7 +107,10 @@ typedef struct {
     int16_t marker_index, icon_text;                    /* icon_text: the seat's `hud text message index` ("drive", "ride", "man the gun" in the enter prompt), -1 none */
     uint32_t flags;
     float yaw_rate, pitch_rate, pitch_autolevel, pitch_min, pitch_max, yaw_min, yaw_max;
-    int16_t camera_track, pad1;
+    int16_t camera_track;
+    uint16_t ai_kinds;                                  /* 9c P3: bit k = an actor biped of campaign kind k (gameplay.h GP_*) has this seat's label in its animation graph's units block
+                                                         * (units.c:2953 unit_has_animation_to_enter_seat -> unit_set_or_test_seat_and_weapon_label :8151); was a zero pad, so an older
+                                                         * vehicles.bin reads 0: no actor enters any seat on its own (scripted boarding does not read it) */
     uint32_t weapon_tag;
     float enter_offset[3];
 } dcvh_seat_t;                                          /* 152 */
@@ -265,12 +269,47 @@ typedef struct {
     int8_t vehicle, seat;                               /* the table slot of the vehicle and the seat index within its type */
     uint16_t age;                                       /* ticks since the order (a Dreamcast backstop, VEHICLE_BOARD_MAX_TICKS) */
     uint16_t window;                                    /* ticks since the stuck window began (state_data->stuck_detection_time, 150 ticks) */
-    uint8_t stuck, failures;                            /* stuck_detection_counter (8 ends the walk), pathfinding_failures (50 ends it) */
-    uint16_t pad;
+    uint8_t stuck, failures;                            /* stuck_detection_counter (8 ends the walk), pathfinding_failures (50 ends it; impromptu: 5) */
+    uint16_t attempt_q;                                 /* 9c P3, an impromptu walk (vehicle_board_impromptu): state_data->attempt_distance in 1/8 wu, VEHICLE_ATTEMPT_UNLIMITED none; was a zero pad */
     float point[2];                                     /* stuck_detection_point */
     float dest[3];                                      /* where it walks to: the floor under the seat marker, valid when has_dest */
-    uint8_t has_dest, pad2[3];
+    uint8_t has_dest, impromptu, pad2[2];               /* impromptu: state_data->impromptu (9c P3, action_vehicle_setup_impromptu); 0 a scripted walk (ai_go_to_vehicle) */
 } vehicle_board_t;                                      /* 36 */
+#define VEHICLE_ATTEMPT_UNLIMITED 0xFFFFu
+
+/* ---- 9c P3: the AI's own vehicle state (OpenCE ai/ai_globals.h struct ai_globals.enterable_vehicles, units/unit_definitions.h unit.fake_encounter_index / fake_squad_index,
+ * ai/actors.h actor.meta.prevehicle_encounter_index / _squad_index / stored_prevehicle_encounter; docs/VEHICLES.md "AI boarding vehicles on their own (9c P3)").
+ * Keyed by the PLACEMENT (dcvh_placement_t index), not the table slot: OpenCE's object keeps its fake encounter and its enterable slot while it exists, and the port destroys and
+ * recreates a vehicle with its BSP; an entry outlives its vehicle as OpenCE's does (vehicle_try_and_get then fails and the slot is skipped). */
+#define VEHICLE_ENTERABLE_MAX 16       /* DREAMCAST ADAPTATION (RAM, two copies): OpenCE MAXIMUM_AI_ENTERABLE_VEHICLES is 32 (ai_globals.h :69); the shipped scripts hold at most 13 at once
+                                        * (b40: 10 Ghosts + 3 turrets; c40 11 turrets; d20 2). A slot past the cap is refused as OpenCE refuses its 33rd (ai_script.c :1755 error, nothing set) */
+#define VEHICLE_ENTERABLE_ACTORS 6     /* ai_globals.h :42 ai_indices[6], MAXIMUM_AI_INDICES_PER_ENTERABLE_VEHICLE */
+#define VEHICLE_ENTERABLE_RADIUS 8.0f  /* ai_script.c :1765: a new slot's radius */
+#define VEHICLE_ENTERABLE_NONE_KIND 0x8000u   /* kinds: a type the script named that has no port kind (engineer, assassin, player, none, mounted weapon): the mask is set and matches nobody */
+#define VEHICLE_ENTERABLE_NONE_FACTION 0x80u  /* factions: likewise a team with no port faction */
+typedef struct {
+    uint16_t placement1;                                /* placement + 1, 0 a free row (rows 0 .. enterable_count - 1 are used, in OpenCE's slot order) */
+    uint16_t kinds;                                     /* actor_type_bitmask as port kinds: bit GP_* | VEHICLE_ENTERABLE_NONE_KIND (0: any type) */
+    uint8_t factions, count;                            /* team_bitmask as port factions: bit GP_HUMAN .. (0: any team); ai_indices_count */
+    uint16_t pad;
+    float radius;                                       /* wu; the actor's body within radius of the vehicle origin may board, the walk ends past radius + 3 */
+    uint32_t ai[VEHICLE_ENTERABLE_ACTORS];              /* ai references (campaign.h encoding: kind << 30 | child << 16 | encounter) */
+} vehicle_enterable_t;                                  /* 36 */
+#define VEHICLE_FAKE_MAX 40            /* DREAMCAST ADAPTATION (RAM): fake encounters held at once, one per vehicle that has one (OpenCE: a field of every unit). b40 names 31 vehicles in its
+                                        * 43 ai_vehicle_encounter calls, c40 12, d40 2. A call past the cap does nothing (counted in fake_refused) */
+typedef struct { uint16_t placement1, encounter; uint8_t squad, pad; } vehicle_fake_t;   /* 6: unit.fake_encounter_index / fake_squad_index of one placement */
+#define VEHICLE_MIGRATED_MAX 24        /* riders whose encounter a fake encounter replaced (actor.meta.stored_prevehicle_encounter): the most AI riders seated at once in the shipped scripts is
+                                        * below this (b40: 31 single seat vehicles, never all resident); a rider past the cap is not migrated (counted in fake_refused) */
+typedef struct { uint16_t spawn1, encounter; uint8_t squad, pad; } vehicle_migrated_t;   /* 6: spawn id + 1 (0 free), prevehicle_encounter_index / prevehicle_squad_index */
+#define VEHICLE_AI_SLOTS 32            /* == gameplay.h GP_MAX_ACTORS (level.c asserts it): per actor slot state of the impromptu entry */
+typedef struct {
+    vehicle_enterable_t enterable[VEHICLE_ENTERABLE_MAX];
+    vehicle_fake_t fake[VEHICLE_FAKE_MAX];
+    vehicle_migrated_t migrated[VEHICLE_MIGRATED_MAX];
+    uint8_t certain[VEHICLE_AI_SLOTS];                  /* actor->state.certain_combat_timer per actor slot, saturating at 255 (only >= 60 is read, actions.c :3875) */
+    uint16_t enterable_count;                           /* ai_globals->enterable_vehicle_count */
+    uint16_t fake_refused;                              /* diagnostics: fake encounter / migration rows refused by the caps */
+} vehicle_ai_t;                                         /* 996 */
 typedef struct { int16_t spawn, slot; } vehicle_lost_t; /* spawn id + 1 (0 none) and actor slot + 1 (0 none) of a unit that rode a vehicle that was deleted */
 /* 9c P1: ai/actions.c:4232-4233 actor->emotions.vehicle_ignore_index / vehicle_ignore_time = game_time + 180 after an AI exit; actor_action_allowed_to_enter_vehicle (:3771) refuses that
  * vehicle until then. OpenCE keeps one pair per actor; the port keys the row by the unit's spawn id (actor slots are reused) and names the vehicle by its creation serial (a table slot is
@@ -293,6 +332,7 @@ typedef struct {
     vehicle_board_t board[VEHICLE_BOARD_MAX];           /* work item E: units walking to a seat (the checkpoint keeps them with the table) */
     vehicle_lost_t lost[VEHICLE_LOST_MAX];              /* work item E: the riders of a vehicle object_delete removed (objects.c object_delete_recursive deletes the children too) */
     vehicle_ignore_t ignore[VEHICLE_IGNORE_MAX];        /* 9c P1: units that got out and will not board that vehicle again for 180 ticks (RAM checkpoint; the disk save does not write it) */
+    vehicle_ai_t ai;                                    /* 9c P3: enterable slots, fake encounters, migrated riders (RAM checkpoint; the disk save does not write it, as it writes no ai_migrate) */
 } vehicles_t;
 typedef char vehicles_t_must_fit_checkpoint[(sizeof(vehicles_t) <= VEHICLES_T_MAX_BYTES) ? 1 : -1];
 
@@ -672,6 +712,64 @@ int vehicle_ride_reserve(vehicles_t *vs, const vehicle_defs_t *defs, int vi, uns
 int vehicle_delete(vehicles_t *vs, int vi);
 /* The next unit that rode a deleted vehicle (out->spawn / out->slot hold id + 1, 0 none), 0 when the queue is empty. */
 int vehicle_pop_lost(vehicles_t *vs, vehicle_lost_t *out);
+
+/* ---- 9c P3: ai_vehicle_enterable_*, ai_vehicle_encounter and the impromptu entry (docs/VEHICLES.md "AI boarding vehicles on their own (9c P3)") ----
+ * OpenCE: ai/ai_script.c ai_scripting_find_vehicle_enterable :1733 (a new slot: radius 8, no masks), _vehicle_enterable_distance :1774 (radius =), _team :1797 (team bit |=),
+ * _actor_type :1821 (type bit |=), _actors :1845 (one more ai index, 6 at most), _disable :1889 (the slot goes, the last one takes its place); "the default state for newly placed
+ * vehicles" is no slot at all. A placement < 0 or past the table is ignored (hs NONE). */
+void vehicle_enterable_distance(vehicles_t *vs, int placement, float radius);
+void vehicle_enterable_faction(vehicles_t *vs, int placement, int faction);   /* a port faction 0..5 (GP_NEUTRAL .. GP_UNUSED6), or < 0: a team with no port faction (VEHICLE_ENTERABLE_NONE_FACTION) */
+void vehicle_enterable_kind(vehicles_t *vs, int placement, int kind);         /* a port kind 0..10 (GP_CREW .. GP_MONITOR), or < 0: an actor type with no port kind (VEHICLE_ENTERABLE_NONE_KIND) */
+void vehicle_enterable_actors(vehicles_t *vs, int placement, uint32_t ref);
+void vehicle_enterable_disable(vehicles_t *vs, int placement);
+const vehicle_enterable_t *vehicle_enterable_find(const vehicles_t *vs, int placement);   /* the slot of a placement, NULL none */
+/* ai_scripting_vehicle_encounter :3063: the placement's fake encounter / squad (the caller resolved the reference: encounter < 0 = NONE, which clears it). Returns the PREVIOUS
+ * fake encounter (-1 none): the caller moves the riders of this vehicle that are in it into the new one (:3146-3164). */
+int vehicle_fake_set(vehicles_t *vs, int placement, int encounter, int squad);
+/* unit.fake_encounter_index of a placement: 1 and *encounter / *squad, 0 none */
+int vehicle_fake_get(const vehicles_t *vs, int placement, unsigned *encounter, unsigned *squad);
+/* actor.meta.stored_prevehicle_encounter: store (once) the encounter and squad a rider had before its vehicle's fake encounter took it (actors.c :1678-1689); 0 when the table is full */
+int vehicle_migrated_store(vehicles_t *vs, unsigned spawn, unsigned encounter, unsigned squad);
+/* the stored row of a spawn: 1 and its prevehicle encounter / squad, 0 none; _clear forgets it */
+int vehicle_migrated_get(const vehicles_t *vs, unsigned spawn, unsigned *encounter, unsigned *squad);
+void vehicle_migrated_clear(vehicles_t *vs, unsigned spawn);
+/* whether a unit (by spawn) holds a seat of any vehicle, reserved or bound */
+int vehicle_unit_rides(const vehicles_t *vs, unsigned spawn);
+
+/* One actor asking actor_action_handle_vehicle_entry (ai/actions.c :3787) the enterable branch (:3875-3975). The level fills it from the resident actor. */
+typedef struct {
+    uint16_t spawn;                                     /* campaign spawn id */
+    uint8_t kind, faction;                              /* GP_* kind and faction */
+    uint16_t encounter;                                 /* actor->meta.encounter_index / squad_index / platoon_index now (migration included) */
+    uint8_t squad, platoon;
+    uint8_t prefers_passenger;                          /* actv _actor_variant_definition_prefer_passenger_seat_bit (actor_definitions.h :72) */
+    uint8_t pad[3];
+    float pos[3];                                       /* actor->input.position.body_position (the port's feet point); no facing: the port's boarding has no facing test */
+} vehicle_ai_actor_t;
+/* actor_action_allowed_to_enter_vehicle (:3771): NULL = always allowed; the level passes 9c P1's vehicle_ignored (emotions.vehicle_ignore_index / _time, the 180 ticks after an exit). */
+typedef int (*vehicle_ignored_fn)(const vehicles_t *vs, unsigned spawn, int vi);
+/* The best enterable vehicle for the actor (:3875-3975): its slot (or -1), and the attempt / continue distances (radius + 3 / + 6, or unlimited for an unlimited radius). The caller has
+ * already applied the actor rules (helps players first, the 45 tick check, the 60 ticks of certain combat, not obeying a command list, not fleeing in panic). Slots in OpenCE order; a slot's
+ * vehicle must exist (vehicle_try_and_get), be allowed (ignored NULL or 0), be nearer than the best so far and within its radius (squared, 3D, from the vehicle origin); team, actor type
+ * and ai index filters as :3913-3966. */
+int vehicle_impromptu_pick(const vehicles_t *vs, const vehicle_ai_actor_t *a, vehicle_ignored_fn ignored, float *attempt, float *cont);
+/* action_vehicle_setup_impromptu (ai/action_vehicle.c :942) for that vehicle: action_vehicle_desirable (:211, not dead :224, origin within the continue distance, |v|^2 <= 1/3600 wu^2/tick^2,
+ * up.k >= 0.5), action_vehicle_find_impromptu_seat (:643, the best action_vehicle_evaluate_seat weight :261: 10 / (d + 1), + 3.5 for a gunner seat, or for a non-gunner seat when the
+ * variant prefers passenger seats; d = the 2D distance to the seat marker), then unit_has_animation_to_enter_seat of THAT seat only (the kind bit of dcvh_seat_t.ai_kinds): no second
+ * choice. A seat that is filled (unit_seat_filled) or that another unit already walks to is not a candidate (DREAMCAST ADAPTATION: the port reserves a seat for one walker; OpenCE lets a
+ * farther friendly walk to a seat a nearer one heads for and lets the first to arrive take it, :331-366). Returns the seat or -1. */
+int vehicle_impromptu_seat(const vehicles_t *vs, const vehicle_defs_t *defs, int vi, const vehicle_ai_actor_t *a, float cont);
+/* The walk of an impromptu entry: a board row (state_data->impromptu, attempt distance) the boarding step runs like ai_go_to_vehicle's, with the impromptu rules of action_vehicle_perform
+ * (:775): the vehicle origin must stay within the ATTEMPT distance of the unit (desirable with already_attempting_entry TRUE reads attempt_start_distance, :234), more than 5 path
+ * failures end it. Returns the row or -1 (the unit already walks or rides, the seat is taken, the table is full). */
+int vehicle_board_impromptu(vehicles_t *vs, const vehicle_defs_t *defs, int vi, int seat, unsigned spawn, float attempt);
+/* actor->state.certain_combat_timer (actor_perception.c :1601-1608): +1 a tick while the slot's actor is engaged (combat_status >= certain; the port: a target perceived now), else 0 */
+void vehicle_ai_certain_tick(vehicles_t *vs, int slot, int engaged);
+int vehicle_ai_certain(const vehicles_t *vs, int slot);
+#define VEHICLE_IMPROMPTU_PERIOD 46    /* actions.c :3813: a check is skipped while last_vehicle_check_time + 45 >= now, so one runs every 46 ticks */
+#define VEHICLE_IMPROMPTU_COMBAT 60    /* actions.c :3875: certain_combat_timer < 60 returns */
+#define VEHICLE_IMPROMPTU_FAILURES 5   /* action_vehicle.c :908: pathfinding failures of an impromptu walk */
+#define VEHICLE_IMPROMPTU_STILL2 (1.0f / 3600.0f)   /* action_vehicle.c :244 */
 
 /* unit_set_enterable_by_player */
 void vehicle_set_enterable(vehicles_t *vs, int vi, int enterable);

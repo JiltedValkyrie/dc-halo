@@ -1438,6 +1438,52 @@ void ai_set_boarding(ai_state_t *s, uint32_t spawn, int on) {
     if (on) s->unit[spawn].flags |= AI_U_BOARD; else s->unit[spawn].flags &= (uint8_t)~AI_U_BOARD;
 }
 
+/* ---- 9c P3: vehicle encounters (ai_script.c :3063 ai_scripting_vehicle_encounter, actors.c :1638-1717 actor_input_update) ---- */
+int ai_vehicle_target(const ai_data_t *d, uint32_t ref, int *encounter, int *squad) {
+    *encounter = *squad = -1;
+    if (!d || ref == CAMPAIGN_NONE) return 0;                     /* :3085 ai_reference != NONE */
+    const uint32_t enc = ref & 0xffffu, kind = ref >> 30, child = (ref >> 16) & 255u;
+    if (enc >= d->encounter_count) return 0;                      /* :3090 VALID_INDEX(encounter_index, ai_encounters.count) */
+    const ai_encounter_t *e = &d->encounters[enc];
+    uint32_t q = 0;                                               /* :3096: an encounter reference means squad 0 */
+    if (kind == 1u) {                                             /* :3102-3126: a platoon reference: its first squad, else squad 0 */
+        for (q = 0; q < e->squad_count; q++) if (d->squads[e->first_squad + q].platoon == (int16_t)child) break;
+        if (q >= e->squad_count) q = 0;
+    } else if (kind == 2u) q = child;                             /* :3127 */
+    else if (kind != 0u) return 0;                                /* :3131 unreachable in OpenCE; a named biped's reference here */
+    if (q >= e->squad_count) return 0;                            /* :3135 VALID_INDEX(squad_index, squads.count) */
+    *encounter = (int)enc; *squad = (int)q;
+    return 1;
+}
+
+int ai_unit_group(const ai_state_t *s, uint32_t spawn, unsigned *encounter, unsigned *squad, unsigned *platoon) {
+    if (!s || spawn >= s->rows) return 0;
+    const ai_unit_t *u = &s->unit[spawn];
+    if (encounter) *encounter = u->encounter;
+    if (squad) *squad = u->squad;
+    if (platoon) *platoon = u->platoon;
+    return 1;
+}
+
+int ai_vehicle_should_migrate(const ai_state_t *s, const ai_data_t *d, uint32_t spawn, unsigned encounter, unsigned squad) {
+    if (!s || !d || spawn >= s->rows) return 0;
+    const ai_unit_t *u = &s->unit[spawn];
+    if (u->encounter != encounter) return 1;                      /* :1642-1647 */
+    if (u->squad == squad) return 0;                              /* :1649 fake_squad_index != NONE (always set with the encounter here) && squad differs */
+    if (encounter < CAMPAIGN_MAX_ENCOUNTERS && encounter < d->encounter_count && s->encounter[encounter].follow) {   /* :1655 encounter->follow_target_type > 0 */
+        const ai_encounter_t *e = &d->encounters[encounter];
+        if (u->squad < e->squad_count && squad < e->squad_count &&
+            squad_auto_target(s, &d->squads[e->first_squad + u->squad], encounter, u->squad) && squad_auto_target(s, &d->squads[e->first_squad + squad], encounter, squad))
+            return 0;                                             /* :1667-1671 both squads are automatic migration targets */
+    }
+    return 1;
+}
+
+void ai_change_encounter(ai_state_t *s, const ai_data_t *d, gameplay_t *g, uint32_t spawn, unsigned encounter, unsigned squad) {
+    if (!s || !d || spawn >= s->rows || encounter > 0xffffu || squad > 255u) return;
+    migrate_unit(s, d, g ? actor_of(g, spawn) : NULL, spawn, 0x80000000u | (uint32_t)squad << 16 | encounter);   /* actor_change_encounter: the squad of that encounter */
+}
+
 int ai_walk_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const float dest[3]) { return steer(w, a, slot, dest); }
 
 void ai_apply_actor(const ai_state_t *s, uint32_t spawn, gameplay_actor_t *a) {

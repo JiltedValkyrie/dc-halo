@@ -1968,6 +1968,10 @@ void vehicle_board_step(vehicles_t *vs, const vehicle_defs_t *defs, const vehicl
                 else { e->stuck = 0; e->point[0] = pos[0]; e->point[1] = pos[1]; }
             }
             if (e->stuck >= VEHICLE_BOARD_STUCK_LIMIT) fail = 1;
+            if (e->impromptu) {                                                                                  /* 9c P3: action_vehicle_desirable of an impromptu walk (:222, :234-237) */
+                const float att = e->attempt_q == VEHICLE_ATTEMPT_UNLIMITED ? 3.4e38f : (float)e->attempt_q * 0.125f;
+                if ((v->flags & VEH_F_DEAD) || (att < 3.4e38f && !(shz_vec3_distance_sqr(vget(pos), vget(v->com)) < att * att))) fail = 1;
+            }
         } else if (!fail && e->age < 0xffffu) e->age++;                                                         /* not resident: the backstop still counts */
         if (!fail && resident > 0) {
             float seat_w[3];
@@ -1985,7 +1989,7 @@ void vehicle_board_step(vehicles_t *vs, const vehicle_defs_t *defs, const vehicl
                 /* ai.c steer keys its path and its stuck strikes on the exact destination: a seat marker that drifts (a Pelican that is still landing) would replan every tick and never strike */
                 if (!e->has_dest || ex * ex + ey * ey + ez * ez >= VEHICLE_BOARD_DEST_SLACK * VEHICLE_BOARD_DEST_SLACK) memcpy(e->dest, dest, 12);
                 e->has_dest = 1; e->failures = 0;
-            } else if (++e->failures > VEHICLE_BOARD_FAILURE_LIMIT) fail = 1;                                  /* pathfinding_failures */
+            } else if (++e->failures > (e->impromptu ? VEHICLE_IMPROMPTU_FAILURES : VEHICLE_BOARD_FAILURE_LIMIT)) fail = 1;   /* pathfinding_failures (:908-915) */
         }
         if (fail) {
             memset(e, 0, sizeof(*e));
@@ -2034,6 +2038,212 @@ int vehicle_pop_lost(vehicles_t *vs, vehicle_lost_t *out) {
 
 void vehicle_set_enterable(vehicles_t *vs, int vi, int enterable) {
     if (vi >= 0 && vi < VEHICLE_MAX && vs->v[vi].created) vs->v[vi].enterable = enterable != 0;
+}
+
+/* ---- 9c P3: enterable slots, fake encounters, impromptu entry ---- */
+static int placement_ok(int placement) { return placement >= 0 && placement < 0xffff; }
+
+/* ai_scripting_find_vehicle_enterable (ai_script.c :1733): the slot of the vehicle, or a new one (zeroed, radius 8); NULL when the table is full */
+static vehicle_enterable_t *enterable_slot(vehicles_t *vs, int placement) {
+    if (!placement_ok(placement)) return NULL;
+    vehicle_ai_t *ai = &vs->ai;
+    unsigned k = 0;
+    for (; k < ai->enterable_count; k++) if (ai->enterable[k].placement1 == (uint16_t)(placement + 1)) return &ai->enterable[k];
+    if (k >= VEHICLE_ENTERABLE_MAX) return NULL;                    /* :1755 "too many enterable vehicles": nothing is set */
+    vehicle_enterable_t *e = &ai->enterable[k];
+    memset(e, 0, sizeof(*e));
+    e->placement1 = (uint16_t)(placement + 1);
+    e->radius = VEHICLE_ENTERABLE_RADIUS;
+    ai->enterable_count++;
+    return e;
+}
+
+const vehicle_enterable_t *vehicle_enterable_find(const vehicles_t *vs, int placement) {
+    if (!placement_ok(placement)) return NULL;
+    for (unsigned k = 0; k < vs->ai.enterable_count; k++) if (vs->ai.enterable[k].placement1 == (uint16_t)(placement + 1)) return &vs->ai.enterable[k];
+    return NULL;
+}
+
+void vehicle_enterable_distance(vehicles_t *vs, int placement, float radius) {
+    vehicle_enterable_t *e = enterable_slot(vs, placement);
+    if (e) e->radius = radius;                                      /* :1791 */
+}
+
+void vehicle_enterable_faction(vehicles_t *vs, int placement, int faction) {
+    vehicle_enterable_t *e = enterable_slot(vs, placement);
+    if (e) e->factions |= (uint8_t)(faction >= 0 && faction < 7 ? 1u << faction : VEHICLE_ENTERABLE_NONE_FACTION);   /* :1815 team_bitmask |= 1 << team_index */
+}
+
+void vehicle_enterable_kind(vehicles_t *vs, int placement, int kind) {
+    vehicle_enterable_t *e = enterable_slot(vs, placement);
+    if (e) e->kinds |= (uint16_t)(kind >= 0 && kind < 15 ? 1u << kind : VEHICLE_ENTERABLE_NONE_KIND);   /* :1839 actor_type_bitmask |= 1 << actor_type */
+}
+
+void vehicle_enterable_actors(vehicles_t *vs, int placement, uint32_t ref) {
+    if (ref == 0xffffffffu) return;                                 /* :1871 ai_reference != NONE */
+    vehicle_enterable_t *e = enterable_slot(vs, placement);
+    if (e && e->count < VEHICLE_ENTERABLE_ACTORS) e->ai[e->count++] = ref;   /* :1874; a seventh is refused (:1880 error) */
+}
+
+void vehicle_enterable_disable(vehicles_t *vs, int placement) {
+    if (!placement_ok(placement)) return;
+    vehicle_ai_t *ai = &vs->ai;
+    for (unsigned k = 0; k < ai->enterable_count; k++) {
+        if (ai->enterable[k].placement1 != (uint16_t)(placement + 1)) continue;
+        ai->enterable_count--;                                      /* :1910-1915: the last slot takes this one's place */
+        if (k < ai->enterable_count) ai->enterable[k] = ai->enterable[ai->enterable_count];
+        memset(&ai->enterable[ai->enterable_count], 0, sizeof(ai->enterable[0]));
+        return;
+    }
+}
+
+int vehicle_fake_set(vehicles_t *vs, int placement, int encounter, int squad) {
+    if (!placement_ok(placement)) return -1;
+    vehicle_ai_t *ai = &vs->ai;
+    int row = -1, free_row = -1, previous = -1;
+    for (int k = 0; k < VEHICLE_FAKE_MAX; k++) {
+        if (ai->fake[k].placement1 == (uint16_t)(placement + 1)) { row = k; break; }
+        if (!ai->fake[k].placement1 && free_row < 0) free_row = k;
+    }
+    if (row >= 0) previous = ai->fake[row].encounter;
+    if (encounter < 0 || squad < 0) {                               /* :3168 fake_encounter_index = NONE */
+        if (row >= 0) memset(&ai->fake[row], 0, sizeof(ai->fake[row]));
+        return previous;
+    }
+    if (row < 0) row = free_row;
+    if (row < 0) { if (ai->fake_refused < 0xffffu) ai->fake_refused++; return previous; }
+    ai->fake[row].placement1 = (uint16_t)(placement + 1);
+    ai->fake[row].encounter = (uint16_t)encounter;
+    ai->fake[row].squad = (uint8_t)squad;
+    return previous;
+}
+
+int vehicle_fake_get(const vehicles_t *vs, int placement, unsigned *encounter, unsigned *squad) {
+    if (!placement_ok(placement)) return 0;
+    for (int k = 0; k < VEHICLE_FAKE_MAX; k++) {
+        const vehicle_fake_t *f = &vs->ai.fake[k];
+        if (f->placement1 != (uint16_t)(placement + 1)) continue;
+        if (encounter) *encounter = f->encounter;
+        if (squad) *squad = f->squad;
+        return 1;
+    }
+    return 0;
+}
+
+int vehicle_migrated_get(const vehicles_t *vs, unsigned spawn, unsigned *encounter, unsigned *squad) {
+    for (int k = 0; k < VEHICLE_MIGRATED_MAX; k++) {
+        const vehicle_migrated_t *m = &vs->ai.migrated[k];
+        if (m->spawn1 != spawn + 1u) continue;
+        if (encounter) *encounter = m->encounter;
+        if (squad) *squad = m->squad;
+        return 1;
+    }
+    return 0;
+}
+
+int vehicle_migrated_store(vehicles_t *vs, unsigned spawn, unsigned encounter, unsigned squad) {
+    if (spawn >= 0xffffu) return 0;
+    if (vehicle_migrated_get(vs, spawn, NULL, NULL)) return 1;      /* actors.c :1678: only when nothing is stored yet */
+    for (int k = 0; k < VEHICLE_MIGRATED_MAX; k++) {
+        vehicle_migrated_t *m = &vs->ai.migrated[k];
+        if (m->spawn1) continue;
+        m->spawn1 = (uint16_t)(spawn + 1u); m->encounter = (uint16_t)encounter; m->squad = (uint8_t)squad;
+        return 1;
+    }
+    if (vs->ai.fake_refused < 0xffffu) vs->ai.fake_refused++;
+    return 0;
+}
+
+void vehicle_migrated_clear(vehicles_t *vs, unsigned spawn) {
+    for (int k = 0; k < VEHICLE_MIGRATED_MAX; k++) if (vs->ai.migrated[k].spawn1 == spawn + 1u) memset(&vs->ai.migrated[k], 0, sizeof(vs->ai.migrated[k]));
+}
+
+int vehicle_unit_rides(const vehicles_t *vs, unsigned spawn) { return unit_rides(vs, spawn); }
+
+void vehicle_ai_certain_tick(vehicles_t *vs, int slot, int engaged) {
+    if (slot < 0 || slot >= VEHICLE_AI_SLOTS) return;
+    uint8_t *c = &vs->ai.certain[slot];
+    if (!engaged) *c = 0; else if (*c < 255u) (*c)++;
+}
+
+int vehicle_ai_certain(const vehicles_t *vs, int slot) { return slot >= 0 && slot < VEHICLE_AI_SLOTS ? vs->ai.certain[slot] : 0; }
+
+/* actions.c :3928-3966: the actor matches one of the slot's ai indices (the encounter, then the platoon or squad of a platoon / squad reference) */
+static int enterable_actor_matches(const vehicle_enterable_t *e, const vehicle_ai_actor_t *a) {
+    for (unsigned k = 0; k < e->count && k < VEHICLE_ENTERABLE_ACTORS; k++) {
+        const uint32_t ref = e->ai[k];
+        if (ref == 0xffffffffu || ((a->encounter ^ ref) & 0xffffu)) continue;
+        const uint32_t scope = ref >> 30, child = (ref >> 16) & 255u;
+        if (scope == 1u && a->platoon != child) continue;            /* _ai_index_platoon */
+        if (scope == 2u && a->squad != child) continue;              /* _ai_index_squad */
+        if (scope == 3u) continue;                                   /* a named biped (port encoding, CAMP_AI_NAMED): no encounter index to match */
+        return 1;
+    }
+    return 0;
+}
+
+int vehicle_impromptu_pick(const vehicles_t *vs, const vehicle_ai_actor_t *a, vehicle_ignored_fn ignored, float *attempt, float *cont) {
+    float best = 3.4e38f;                                           /* REAL_MAX */
+    int best_vi = -1;
+    if (!vs || !a) return -1;
+    const shz_vec3_t body = vget(a->pos);
+    for (unsigned k = 0; k < vs->ai.enterable_count && k < VEHICLE_ENTERABLE_MAX; k++) {
+        const vehicle_enterable_t *e = &vs->ai.enterable[k];
+        const int vi = vehicle_find_placement(vs, (int)e->placement1 - 1);
+        if (vi < 0 || (ignored && ignored(vs, a->spawn, vi))) continue;   /* vehicle_try_and_get, actor_action_allowed_to_enter_vehicle */
+        const float d2 = shz_vec3_distance_sqr(vget(vs->v[vi].com), body);   /* object_get_origin: object.position is the centre of mass in the port */
+        if (!(d2 < best) || (e->radius < 3.4e38f && d2 > e->radius * e->radius)) continue;
+        if (e->factions && (a->faction >= 7 || !(e->factions >> a->faction & 1u))) continue;   /* :3913-3919 */
+        if (e->kinds && (a->kind >= 15 || !(e->kinds >> a->kind & 1u))) continue;            /* :3921-3926 */
+        if (e->count && !enterable_actor_matches(e, a)) continue;
+        best_vi = vi; best = d2;
+        if (attempt) *attempt = e->radius < 3.4e38f ? e->radius + 3.0f : 3.4e38f;           /* :3971-3972 */
+        if (cont) *cont = e->radius < 3.4e38f ? e->radius + 6.0f : 3.4e38f;
+    }
+    return best_vi;
+}
+
+int vehicle_impromptu_seat(const vehicles_t *vs, const vehicle_defs_t *defs, int vi, const vehicle_ai_actor_t *a, float cont) {
+    if (!vs || vi < 0 || vi >= VEHICLE_MAX || !vs->v[vi].created || !defs || !a) return -1;
+    const vehicle_t *v = &vs->v[vi];
+    if (v->type >= defs->type_count || (v->flags & VEH_F_DEAD) || v->up[2] < 0.5f) return -1;   /* action_vehicle_desirable :224, :253 */
+    if (unit_rides(vs, a->spawn) || vehicle_board_find(vs, a->spawn) >= 0) return -1;            /* :960-962 input.vehicle_index NONE, action != vehicle */
+    if (cont < 3.4e38f && !(shz_vec3_distance_sqr(vget(a->pos), vget(v->com)) < cont * cont)) return -1;   /* :234-237 (already_attempting FALSE: the continue distance) */
+    if (shz_vec3_magnitude_sqr(vget(v->vel)) > VEHICLE_IMPROMPTU_STILL2) return -1;                    /* :244-246 */
+    const dcvh_type_t *t = &defs->types[v->type];
+    int best_seat = -1;
+    float best_weight = 0.0f;
+    for (unsigned s = 0; s < t->seat_count && s < VEHICLE_MAX_SEATS; s++) {   /* action_vehicle_find_impromptu_seat :658 */
+        const dcvh_seat_t *row = &defs->seats[t->first_seat + s];
+        if (row->label[0] == 0 || !seat_is_free(v, row, (int)s) || board_seat_taken(vs, vi, (int)s, -1)) continue;   /* unit_seat_filled; one walker per seat (vehicle.h) */
+        float seat_w[3];
+        seat_world(defs, v, (int)s, seat_w);
+        const float d = shz_vec2_distance(shz_vec2_init(a->pos[0], a->pos[1]), shz_vec2_init(seat_w[0], seat_w[1]));   /* :314 distance2d to the seat (the port's walk ends at the marker) */
+        float weight = 10.0f / (d + 1.0f);                         /* :391 */
+        const int gunner = (row->flags & DCVH_SEAT_GUNNER) != 0;
+        if (a->prefers_passenger ? !gunner : gunner) weight += 3.5f;   /* :393-404 */
+        if (weight > best_weight) { best_weight = weight; best_seat = (int)s; }
+    }
+    if (best_seat < 0) return -1;
+    if (a->kind >= 16 || !(defs->seats[t->first_seat + (unsigned)best_seat].ai_kinds >> a->kind & 1u)) return -1;   /* :986 unit_has_animation_to_enter_seat of that seat */
+    return best_seat;
+}
+
+int vehicle_board_impromptu(vehicles_t *vs, const vehicle_defs_t *defs, int vi, int seat, unsigned spawn, float attempt) {
+    if (!vs || vi < 0 || vi >= VEHICLE_MAX || !vs->v[vi].created || !defs || seat < 0 || seat >= VEHICLE_MAX_SEATS) return -1;
+    const vehicle_t *v = &vs->v[vi];
+    const dcvh_seat_t *row = seat_row(defs, v, seat);
+    if (!row || !seat_is_free(v, row, seat) || board_seat_taken(vs, vi, seat, -1) || vehicle_board_find(vs, spawn) >= 0 || unit_rides(vs, spawn)) return -1;
+    for (int r = 0; r < VEHICLE_BOARD_MAX; r++) {
+        if (vs->board[r].spawn) continue;
+        vehicle_board_t *e = &vs->board[r];
+        memset(e, 0, sizeof(*e));
+        e->spawn = (uint16_t)(spawn + 1u); e->vehicle = (int8_t)vi; e->seat = (int8_t)seat;
+        e->impromptu = 1;                                            /* :985 state_data->impromptu = TRUE */
+        e->attempt_q = attempt >= 8191.0f ? (uint16_t)VEHICLE_ATTEMPT_UNLIMITED : (uint16_t)(attempt * 8.0f + 0.5f);
+        return r;
+    }
+    return -1;
 }
 
 void vehicle_teleport(vehicles_t *vs, int vi, const float pos[3], float yaw, float pitch) {

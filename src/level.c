@@ -17854,6 +17854,95 @@ static void vehicle_help_player_tick(void) {
         if(vehicle_board_find(&vehicles,cands[k].spawn)>=0) { ai_set_boarding(&ai_state,cands[k].spawn,1);help_board[cands[k].spawn>>3]|=(uint8_t)(1u<<(cands[k].spawn&7)); }
 }
 
+/* ---- 9c P3: AI boarding vehicles on their own, and the vehicle's fake encounter (docs/VEHICLES.md "AI boarding vehicles on their own (9c P3)") ---- */
+_Static_assert(GP_MAX_ACTORS == VEHICLE_AI_SLOTS, "vehicle.h VEHICLE_AI_SLOTS must equal GP_MAX_ACTORS");
+/* The spawn id of the unit in seat s of a vehicle (a reserved squad unit, or the unit of a bound actor slot); -1 none */
+static int vehicle_seat_spawn(const vehicle_t *v, int s) {
+    if (v->rider[s] != 2) return -1;
+    if (v->rider_spawn[s]) return (int)v->rider_spawn[s] - 1;
+    if (v->rider_actor[s] && v->rider_actor[s] <= GP_MAX_ACTORS && gameplay.actors[v->rider_actor[s] - 1].occupied) return (int)gameplay.actors[v->rider_actor[s] - 1].id;
+    return -1;
+}
+/* CAMP_VEH_AI_ENCOUNTER, CAMP_VEH_ENTERABLE_* (ai/ai_script.c :3063, :1733-1915). A vehicle that does not exist swallows the op (hs NONE, as every vehicle op here). */
+static void vehicle_ai_script(unsigned op, int vi, const campaign_event_t *e) {
+    if (vi < 0) return;
+    const int placement = vehicles.v[vi].placement;
+    switch (op) {
+    case CAMP_VEH_ENTERABLE_DISTANCE: vehicle_enterable_distance(&vehicles, placement, e->value); return;
+    case CAMP_VEH_ENTERABLE_TEAM: vehicle_enterable_faction(&vehicles, placement, e->arg == 255u ? -1 : (int)e->arg); return;
+    case CAMP_VEH_ENTERABLE_TYPE: vehicle_enterable_kind(&vehicles, placement, e->arg == 255u ? -1 : (int)e->arg); return;
+    case CAMP_VEH_ENTERABLE_ACTORS: vehicle_enterable_actors(&vehicles, placement, e->arg); return;
+    case CAMP_VEH_ENTERABLE_DISABLE: vehicle_enterable_disable(&vehicles, placement); return;
+    case CAMP_VEH_AI_ENCOUNTER: {
+        if (!ai_data.storage) return;
+        int enc, squad;
+        ai_vehicle_target(&ai_data, e->arg, &enc, &squad);
+        const int previous = vehicle_fake_set(&vehicles, placement, enc, squad);
+        if (previous < 0 || enc < 0) return;                        /* :3143-3147: the riders move only from a previous fake encounter into a valid new one */
+        const vehicle_t *v = &vehicles.v[vi];
+        for (int s = 0; s < VEHICLE_MAX_SEATS; s++) {              /* :3150-3163 the actors of the previous encounter sitting in this vehicle */
+            const int spawn = vehicle_seat_spawn(v, s);
+            unsigned ue;
+            if (spawn >= 0 && ai_unit_group(&ai_state, (uint32_t)spawn, &ue, NULL, NULL) && ue == (unsigned)previous)
+                ai_change_encounter(&ai_state, &ai_data, &gameplay, (uint32_t)spawn, (unsigned)enc, (unsigned)squad);
+        }
+        return;
+    }
+    default: return;
+    }
+}
+/* actor_input_update (ai/actors.c :1638-1717), the vehicle part, every AI tick: a rider of a vehicle with a fake encounter moves into it (its own encounter and squad are stored once:
+ * stored_prevehicle_encounter), and a unit that no longer rides goes back to the stored ones. */
+static void vehicle_rider_encounters(void) {
+    if (!ai_data.storage) return;
+    for (int vi = 0; vi < VEHICLE_MAX; vi++) {
+        const vehicle_t *v = &vehicles.v[vi];
+        unsigned enc, squad;
+        if (!v->created || !vehicle_fake_get(&vehicles, v->placement, &enc, &squad)) continue;
+        for (int s = 0; s < VEHICLE_MAX_SEATS; s++) {
+            const int spawn = vehicle_seat_spawn(v, s);
+            unsigned ue, us;
+            if (spawn < 0 || !campaign_spawn_alive(&campaign, (uint32_t)spawn) || !ai_unit_group(&ai_state, (uint32_t)spawn, &ue, &us, NULL)) continue;
+            if (!ai_vehicle_should_migrate(&ai_state, &ai_data, (uint32_t)spawn, enc, squad)) continue;
+            if (vehicle_migrated_store(&vehicles, (unsigned)spawn, ue, us)) ai_change_encounter(&ai_state, &ai_data, &gameplay, (uint32_t)spawn, enc, squad);   /* :1678-1696 */
+        }
+    }
+    for (int k = 0; k < VEHICLE_MIGRATED_MAX; k++) {               /* :1703-1716 the vehicle is gone: back to the stored encounter */
+        const vehicle_migrated_t m = vehicles.ai.migrated[k];
+        if (!m.spawn1 || vehicle_unit_rides(&vehicles, m.spawn1 - 1u)) continue;
+        if (campaign_spawn_alive(&campaign, m.spawn1 - 1u)) ai_change_encounter(&ai_state, &ai_data, &gameplay, m.spawn1 - 1u, m.encounter, m.squad);
+        vehicle_migrated_clear(&vehicles, m.spawn1 - 1u);
+    }
+}
+/* actor_action_handle_vehicle_entry (ai/actions.c :3787), the enterable branch (:3875-3975), for the actor types whose update calls it (actor_type_marine.c :74, elite :79, grunt :73,
+ * jackal :74). Every AI tick: the certain combat timer of each slot; every 46th tick per slot (staggered by slot as last_vehicle_check_time spreads the actors): the rules of :3802-3815 and
+ * actor_action_deny_transition (:1334: the squad delay), then the nearest enterable vehicle, its best seat and the walk. Port: dormant actors make no checks (actors.c :4217). The variant's
+ * prefer_passenger_seat bit is not in the port's data yet (weapons.bin carries no actv flags): 0 for every actor, so the marine sniper variants (b40, flags bit 7) weigh like riflemen. */
+static void vehicle_impromptu_tick(void) {
+    const int any = vehicles.ai.enterable_count > 0 && ai_data.storage;
+    for (int k = 0; k < GP_MAX_ACTORS; k++) {
+        const gameplay_actor_t *a = &gameplay.actors[k];
+        const int live = a->occupied && a->state != GP_DEAD;
+        vehicle_ai_certain_tick(&vehicles, k, live && a->target != -2 && a->last_seen > 0.0f);   /* combat_status >= certain: a target perceived now (as gameplay.c berserk_update) */
+        if (!any || !live || (uint32_t)(ai_state.tick + k) % VEHICLE_IMPROMPTU_PERIOD) continue;
+        if (a->kind != GP_MARINE && a->kind != GP_ELITE && a->kind != GP_GRUNT && a->kind != GP_JACKAL) continue;
+        if (a->dormant || (a->ai_flags & (GP_AI_SEATED | GP_AI_OBEY | GP_AI_BRAINDEAD)) || ai_state.panic[k].type) continue;   /* :3802 panic flee, :3807 obeying a command list */
+        if (a->id >= campaign.spawn_count || a->id >= ai_state.rows || !campaign_spawn_alive(&campaign, a->id) || ai_unit_held(&ai_state, a->id)) continue;
+        if (vehicle_board_find(&vehicles, a->id) >= 0 || vehicle_ai_certain(&vehicles, k) < VEHICLE_IMPROMPTU_COMBAT) continue;   /* :3875 */
+        vehicle_ai_actor_t q;
+        memset(&q, 0, sizeof(q));
+        unsigned enc = 0, squad = 0, platoon = 0;
+        ai_unit_group(&ai_state, a->id, &enc, &squad, &platoon);
+        q.spawn = (uint16_t)a->id; q.kind = a->kind; q.faction = a->faction; q.encounter = (uint16_t)enc; q.squad = (uint8_t)squad; q.platoon = (uint8_t)platoon;
+        memcpy(q.pos, a->pos, 12);
+        float attempt = 0.0f, cont = 0.0f;
+        const int vi = vehicle_impromptu_pick(&vehicles, &q, vehicle_ignored   /* 9c P1: the 180 tick window after an exit (actions.c :3771) */, &attempt, &cont);
+        if (vi < 0) continue;
+        const int seat = vehicle_impromptu_seat(&vehicles, &vehicle_defs, vi, &q, cont);
+        if (seat >= 0 && vehicle_board_impromptu(&vehicles, &vehicle_defs, vi, seat, a->id, attempt) >= 0) ai_set_boarding(&ai_state, a->id, 1);
+    }
+}
+
 static void vehicle_riders_tick(void);   /* 9c P1: below, with vehicle_actor_leave */
 /* One 30 Hz tick of action_vehicle_perform for every unit that was sent to a seat (before the AI tick that steers it). The riders' exit decisions and the upside down ejection run
  * first (9c P1), so a unit that got out this tick is not boarded again by the help rule (its ignore window is set). */
@@ -17862,7 +17951,9 @@ static void vehicle_boarding_tick(void) {
     if(!vehicle_ready) return;
     vehicle_riders_tick();
     vehicle_help_player_tick();
+    vehicle_impromptu_tick();   /* 9c P3: after the helps-players branch, as actions.c :3866 tries it first */
     vehicle_board_step(&vehicles,&vehicle_defs,&ops,NULL);
+    vehicle_rider_encounters();   /* 9c P3: the riders' fake encounter (actor_input_update) */
 }
 
 static void ai_nav_build(void) {
@@ -19324,6 +19415,7 @@ static void vehicle_script_event(const campaign_event_t *e) {
     const unsigned op = e->aux & 255u, name = e->aux >> 8;
     vehicles_reconcile();   /* an object_create acked a moment ago in the same budget: the vehicle exists now, not at the next frame */
     int vi = name == CAMP_VEH_ANY ? -1 : vehicle_slot_of_name(name);
+    if (op >= CAMP_VEH_AI_ENCOUNTER && op <= CAMP_VEH_ENTERABLE_DISABLE) { vehicle_ai_script(op, vi, e); return; }   /* 9c P3 */
     if (op == CAMP_VEH_ENTERABLE) { vehicle_set_enterable(&vehicles, vi, e->arg != 0); return; }
     if (op == CAMP_VEH_CAMERA) { script_camera_set_relative(e->arg, name); return; }   /* camera_set_relative (P-C5) */
     if (op == CAMP_VEH_FIRST_PERSON) { script_camera_set_first_person(name, e->arg); return; }   /* camera_set_first_person of a unit seated in an invisible seat (A2) */

@@ -1324,8 +1324,14 @@ static void test_vehicle_events_are_validated(void) {
         { 0, CAMP_VEH_FREE_RIDERS|12u<<8, 0.0f, 1 },
         { 0, CAMP_VEH_ENTER|CAMPAIGN_MAX_OBJECTS<<8, 0.0f, 0 },                                               /* an object name beyond the table */
         { 0, CAMP_VEH_ENTER|CAMP_VEH_ANY<<8, 0.0f, 0 },                                                       /* ANY is for EXIT only */
-        { 0, 6u|12u<<8, 0.0f, 0 }, { 0, 21u|12u<<8, 0.0f, 0 },                                                /* 6 and 21 are unknown (18 / 19: A2 FIRST_PERSON / AIM; 20: 9c P1 AI_EXIT) */
+        { 0, 6u|12u<<8, 0.0f, 0 }, { 0, 27u|12u<<8, 0.0f, 0 },                                                /* 6 and 27 are unknown (18 / 19: A2 FIRST_PERSON / AIM; 20 9c P1 AI_EXIT; 21-26: 9c P3) */
         { 0x80010001u, CAMP_VEH_AI_EXIT|CAMP_VEH_ANY<<8, 0.0f, 1 }, { 0x80010001u, CAMP_VEH_AI_EXIT|12u<<8, 0.0f, 0 },   /* 9c P1 ai_exit_vehicle names no vehicle */
+        { 0x80010001u, CAMP_VEH_AI_ENCOUNTER|12u<<8, 0.0f, 1 }, { CAMPAIGN_NONE, CAMP_VEH_AI_ENCOUNTER|12u<<8, 0.0f, 1 },   /* 9c P3 ai_vehicle_encounter: a squad, or NONE (cleared) */
+        { CAMP_AI_NAMED | 13u, CAMP_VEH_AI_ENCOUNTER|12u<<8, 0.0f, 0 }, { 1u, CAMP_VEH_AI_ENCOUNTER|12u<<8, 1.0f, 0 },      /* not a named biped; no value */
+        { 0, CAMP_VEH_ENTERABLE_DISTANCE|12u<<8, 7.0f, 1 }, { 1, CAMP_VEH_ENTERABLE_DISTANCE|12u<<8, 7.0f, 0 },             /* the radius is the value, arg 0 */
+        { 2, CAMP_VEH_ENTERABLE_TEAM|12u<<8, 0.0f, 1 }, { 255, CAMP_VEH_ENTERABLE_TEAM|12u<<8, 0.0f, 1 }, { 16, CAMP_VEH_ENTERABLE_TEAM|12u<<8, 0.0f, 0 },   /* a faction, or none */
+        { 2, CAMP_VEH_ENTERABLE_TYPE|12u<<8, 0.0f, 1 }, { 255, CAMP_VEH_ENTERABLE_TYPE|12u<<8, 0.0f, 1 }, { 2, CAMP_VEH_ENTERABLE_TYPE|12u<<8, 1.0f, 0 },    /* a kind, or none */
+        { 0x40000003u, CAMP_VEH_ENTERABLE_ACTORS|12u<<8, 0.0f, 1 }, { 0, CAMP_VEH_ENTERABLE_DISABLE|12u<<8, 0.0f, 1 }, { 0, CAMP_VEH_ENTERABLE_DISABLE|12u<<8, 1.0f, 0 },
         { 0, CAMP_VEH_DOOR|12u<<8, 0.0f, 1 }, { 1, CAMP_VEH_DOOR|12u<<8, 0.0f, 1 }, { 2, CAMP_VEH_DOOR|12u<<8, 0.0f, 0 }, { 1, CAMP_VEH_DOOR|12u<<8, 1.0f, 0 },   /* work item F: unit_open / unit_close, arg 0 / 1 */
         { 0, CAMP_VEH_COLLIDEABLE|12u<<8, 0.0f, 1 }, { 1, CAMP_VEH_COLLIDEABLE|12u<<8, 0.0f, 1 }, { 2, CAMP_VEH_COLLIDEABLE|12u<<8, 0.0f, 0 },   /* object_set_collideable, arg 0 / 1 */
         { 0x80010001u, CAMP_VEH_GO_TO|12u<<8, 6.0f, 1 }, { 1u, CAMP_VEH_GO_TO|12u<<8, 510.0f, 1 },             /* work item E: ai_go_to_vehicle, a squad / an encounter, a seat mask */
