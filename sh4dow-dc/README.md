@@ -159,16 +159,26 @@ The limbs shade the body, including each other. An arm column darkens the chest,
 
 ## Cost
 
-`sh4dow_prepare` sorts the columns by where they start along the light. Per vertex:
+`sh4dow_prepare` sorts the columns by where they start along the light and builds the fast path tables (one 32 byte row per column). Two per-vertex loops exist.
+
+**Simple loop** (`sh4dow_strength`, `sh4dow_shade`). Per vertex:
 
 1. One dot product puts the vertex on the light axis. A vertex before the first column's start, or past the last column's end, is in no column. It stops there.
 2. Otherwise two more dot products (one SH4ZAM `dot2`) put it across the light.
 3. The columns run in order. The first one that starts at or past the vertex ends the search, because every later one starts further along. So a vertex only visits the columns above it.
 4. Most of those reject on the length or on the squared radius. A survivor takes the square root only in the feather ring, and the end smoothstep only past the hold. The fade widths are reciprocals computed once per column, not once per vertex.
 
-The sort and the early stop do not change the result. The darkest column still wins over the same columns. On a 14-column humanoid with straight-down light, the columns a vertex visits went from 8.3 to 3.0 on average, and 14% of the vertices (the top of the head) stop at step 1.
+**Ball lists** (`sh4dow_ball_columns`, `sh4dow_capsule_columns`, `sh4dow_strength_list`). Skinned vertices come in groups that share a bone, and a game usually knows a sphere that holds every vertex of a bone (its posed node sphere). Once per bone per frame, `sh4dow_ball_columns` keeps only the columns that ball can touch: the columns whose disc the ball reaches, within its span along the light, less the bone's own column. A column whose full-strength span (past the fade-in, before the end fade) holds the whole ball is flagged FULL: for those the disc alone decides, no fade math per vertex. A vertex blended between two bones lies between its two bone images, inside the hull of the two balls: `sh4dow_capsule_columns` lists for that hull. Per vertex:
 
-Fourteen columns on one character is the original budget. The original also shades at most six characters a frame, nearest first. Halo: Dreamcast Evolved also fades a character's shade out with distance: full to 3 units from the camera, nothing at 5, and only five columns past 4. Those are frame budgets, not part of the shade math. The library leaves them to you: pass fewer limbs, or scale the strength yourself.
+1. `frame->rows` puts the vertex on the light axis and the two side axes, relative to the frame's origin. On the Dreamcast that is the 3x4 in XMTRX: three loads and one FTRV.
+2. Each listed column costs one 4-wide dot (FIPR) and one compare: the row c = (-2 lu', -2 lw', 1, lu'^2 + lw'^2 - outer^2) against (vu', vw', vu'^2 + vw'^2, 1) is perp^2 - outer^2. At or above 0: outside, next. At or below inner^2 - outer^2: the solid core, strength 1, and a FULL entry ends the search.
+3. The feather ring recovers perp^2 with one add and takes the square root (FSRRA) and the cubic. A non-FULL entry adds the start test, the fade-in and the end fade, as the simple loop.
+
+The list drops only columns that cannot touch the ball, so the darkest column is the same one. The two loops measure the distance to the axis differently (two products, or one expanded dot product relative to the frame's origin), so their strengths agree to float rounding, not to the bit: over the 1,063,664 skinned vertices of the client's shipped models, the largest difference is 0.000063, and a packed colour moves by one step on about one vertex in 75,000. The SH-4 FIPR rounds its own way, within the same margin. The expanded square does lose precision for a column much thinner than its distance from the mean joint (about one colour step at 1:100, wrong near 1:3000): keep tiny limbs out of the list loop.
+
+Measured by the client, Halo: Dreamcast Evolved, on the Dreamcast, with the simple loop over every column, unsorted: 14.70 ms for 84 columns over 5406 vertices of six characters, 544 SH-4 cycles a vertex. The sorted loop and the ball lists are not measured on hardware yet. A cycle model fitted to that one number puts them near half and a fifth of it; the model counts instructions and leaves out the cache misses on the vertex stream, which the list loop still pays, so expect the hardware figure above the model's.
+
+Fourteen columns on one character is the original budget. The original also shades at most six characters a frame, nearest first, and fades a character's shade out with distance: full to 3 units from the camera, nothing at 5, and only five columns past 4. Those are frame budgets, not part of the shade math. The library leaves them to you: pass fewer limbs, or scale the strength yourself.
 
 ## Adjust it
 
@@ -208,15 +218,23 @@ int  sh4dow_prepare(sh4dow_frame_t *frame, const sh4dow_params_t *params,   /* p
 void sh4dow_shade(const sh4dow_frame_t *frame, const float *xyz, size_t xyz_stride,
                   const uint8_t *bone0, size_t bone_stride, float *rgb, size_t rgb_stride, unsigned count);
 
-/* inline, for your own vertex loop */
+/* inline, for your own vertex loop: the simple loop */
 sh4dow_axes_t sh4dow_axes(const sh4dow_frame_t *frame);
 float sh4dow_strength(const sh4dow_frame_t *frame, const sh4dow_axes_t *axes, float x, float y, float z, unsigned own);
+
+/* the ball lists: once per bone (or bone pair) per frame, then the fast loop per vertex */
+void     sh4dow_project(const sh4dow_frame_t *frame, float x, float y, float z, float out[3]);   /* or frame->rows through XMTRX */
+unsigned sh4dow_ball_columns(const sh4dow_frame_t *frame, float ct, float cu, float cw, float r, unsigned own, uint8_t out[SH4DOW_COLUMN_MAX]);
+unsigned sh4dow_capsule_columns(const sh4dow_frame_t *frame, const float a[3], float ra, const float b[3], float rb, unsigned own, uint8_t out[SH4DOW_COLUMN_MAX]);
+float    sh4dow_strength_list(const sh4dow_frame_t *frame, float vt, float vu, float vw, const uint8_t *list, unsigned n);
+float    sh4dow_strength_rel(const sh4dow_frame_t *frame, float vt, float vu, float vw, unsigned own);   /* every column, from the projection */
 ```
 
 - `sh4dow_prepare` once per character per frame. It returns the number of columns stored (0: nothing to shade, skip the character).
 - `sh4dow_shade` multiplies float `rgb` triples by `1 - dark * strength`. Use it when your lit colours are floats.
 - `sh4dow_axes` plus `sh4dow_strength` when you pack colours yourself or tint the shadow. Call `sh4dow_axes` once before the loop, then `sh4dow_strength` per vertex. It returns 0..1 and is inline, so there is no call per vertex. `own` is the vertex's first bone, or `SH4DOW_BONE_NONE`.
-- `sh4dow_frame_t` is about 1.8 KB (32 columns). One per character you are drawing, or one you reuse.
+- The ball lists when your vertices come grouped by bone and you know a sphere that holds every vertex of a bone (grow it by anything that moves vertices after skinning). `sh4dow_project` the sphere's centre, `sh4dow_ball_columns` once per bone per frame (the list is at most `frame->count` bytes), then per vertex `sh4dow_project` (or `frame->rows` in XMTRX) and `sh4dow_strength_list`. A vertex blended between two bones takes `sh4dow_capsule_columns` of its two spheres, or `sh4dow_strength_rel`. Pass the ball a radius that really holds the vertices: the list is exact for points inside the ball and says nothing about points outside.
+- `sh4dow_frame_t` is about 3 KB (32 columns and their fast path rows). One per character you are drawing, or one you reuse.
 
 ## Build
 
@@ -246,7 +264,7 @@ The chin stays lit (the head column starts at the neck). The chest and belly sit
 
 ## Tests
 
-`test/shade_test.c` (in `make test`): the core, the feather, the end fade, the lit side, the first-bone skip, a grid against the plain per-vertex formula, and 50 random 14-limb frames x 200 random vertices against the unsorted maximum over every column.
+`test/shade_test.c` (in `make test`): one column's core, feather, fade-out, lit side and own-bone skip; a grid and 50 random 14-limb frames against the formula above (every column, no early outs); ball lists (60 frames x 40 balls x 25 points inside each, some frames 10 units from the origin) and capsule lists (40 x 40 x 25 blended points) against `sh4dow_strength`, with a shrunk ball and a shrunk capsule that must be caught; and a hand-made figure under a straight-down and a leaning light: the shade falls away from the light, the chin stays lit, a mirrored figure mirrors.
 
 ## License
 
