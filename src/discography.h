@@ -15,6 +15,7 @@ typedef struct {
     const char *artist;
     const char *path;        /* "/cd/<file>": a DCM file (musicstream.h) */
     uint32_t campaign_tag;   /* the tag of its arena copy in the host map's dialogue index (dialogue_music_start), 0: no arena copy */
+    uint32_t unlock;         /* 0: always listed; else a menu.unlocks bit the track needs (a locked track is not listed at all: no row, no placeholder) */
 } discog_track_t;
 
 typedef struct {
@@ -28,7 +29,7 @@ typedef struct {
 
 /* Flat track numbers (album by album, in table order): the order of the arrays below. */
 enum {
-    DISCOG_T_TITLE, DISCOG_T_OPENING, DISCOG_T_NIGHT, DISCOG_T_MAW, DISCOG_T_ENDING, DISCOG_T_CREDITS,   /* HALO */
+    DISCOG_T_TITLE, DISCOG_T_OPENING, DISCOG_T_NIGHT, DISCOG_T_MAW, DISCOG_T_ENDING, DISCOG_T_CREDITS, DISCOG_T_H2_THEME,   /* HALO */
     DISCOG_T_SVET, DISCOG_T_NO_GOD, DISCOG_T_ANNIH8TION,                                                 /* DC EVOLVED */
     DISCOG_TRACKS
 };
@@ -38,19 +39,22 @@ _Static_assert(DISCOG_TRACKS <= DISCOG_MAX_TRACKS, "DISCOG_MAX_TRACKS");
 #define DISCOG_TAG_SVET 0xFFF1u
 #define DISCOG_TAG_NO_GOD 0xFFF2u
 #define DISCOG_TAG_ANNIH8TION 0xFFF3u
+/* The unlock bit of the Halo 2 theme: menu.h MENU_UNLOCK_H2_CHIEF (main.c asserts they are the same). */
+#define DISCOG_UNLOCK_H2_CHIEF 1u
 
 static const discog_track_t discog_halo_tracks[] = {
-    { "TITLE THEME", "", "Marty O'Donnell", "/cd/music.dat", 0 },
-    { "PILLAR OF AUTUMN OPENING", "", "Marty O'Donnell", "/cd/gallery_opening.dcm", 0 },
-    { "UNDER COVER OF NIGHT", "", "Marty O'Donnell", "/cd/gallery_night.dcm", 0 },
-    { "THE MAW: LONG ENCOUNTER", "", "Marty O'Donnell", "/cd/gallery_long.dcm", 0 },
-    { "ENDING", "", "Marty O'Donnell", "/cd/gallery_ending.dcm", 0 },
-    { "CREDITS", "", "Marty O'Donnell", "/cd/credits.dcm", 0 },
+    { "TITLE THEME", "", "Marty O'Donnell", "/cd/music.dat", 0, 0 },
+    { "PILLAR OF AUTUMN OPENING", "", "Marty O'Donnell", "/cd/gallery_opening.dcm", 0, 0 },
+    { "UNDER COVER OF NIGHT", "", "Marty O'Donnell", "/cd/gallery_night.dcm", 0, 0 },
+    { "THE MAW: LONG ENCOUNTER", "", "Marty O'Donnell", "/cd/gallery_long.dcm", 0, 0 },
+    { "ENDING", "", "Marty O'Donnell", "/cd/gallery_ending.dcm", 0, 0 },
+    { "CREDITS", "", "Marty O'Donnell", "/cd/credits.dcm", 0, 0 },
+    { "HALO 2 THEME", "", "", "/cd/gallery_h2theme.dcm", 0, DISCOG_UNLOCK_H2_CHIEF },   /* the viewer's file (tools/extract-h2-music.py): one copy on the disc */
 };
 static const discog_track_t discog_evolved_tracks[] = {
-    { "Svet Sinteze", "", "Jilted Valkyrie", "/cd/dce_svet_sinteze.dcm", DISCOG_TAG_SVET },
-    { "No God Amongst Men", "", "X@GrimfelOfficial", "/cd/dce_no_god_amongst_men.dcm", DISCOG_TAG_NO_GOD },
-    { "AnniH8tion", "(Terminus Arena Song)", "X@GrimfelOfficial", "/cd/dce_annih8tion.dcm", DISCOG_TAG_ANNIH8TION },
+    { "Svet Sinteze", "", "Jilted Valkyrie", "/cd/dce_svet_sinteze.dcm", DISCOG_TAG_SVET, 0 },
+    { "No God Amongst Men", "", "X@GrimfelOfficial", "/cd/dce_no_god_amongst_men.dcm", DISCOG_TAG_NO_GOD, 0 },
+    { "AnniH8tion", "(Terminus Arena Song)", "X@GrimfelOfficial", "/cd/dce_annih8tion.dcm", DISCOG_TAG_ANNIH8TION, 0 },
 };
 static const discog_album_t discog_albums[DISCOG_ALBUMS] = {
     { "HALO", "Marty O'Donnell", discog_halo_tracks, (int)(sizeof(discog_halo_tracks) / sizeof(discog_halo_tracks[0])) },
@@ -103,6 +107,11 @@ static inline int discog_arena_track(int arena, int wave) {
     if (wave < 1) wave = 1;
     if (wave > DISCOG_ARENA_WAVES) wave = DISCOG_ARENA_WAVES;
     return discog_arena_table[arena][wave - 1];
+}
+/* 1 when the track may be listed with these menu.unlocks: it needs no unlock, or the player has it. */
+static inline int discog_unlocked(int flat, int unlocks) {
+    const discog_track_t *t = discog_track(flat);
+    return t && (!t->unlock || (unlocks & (int)t->unlock) != 0);
 }
 /* The tag of a track's arena copy (dialogue_music_start), 0 when the track has none. */
 static inline uint32_t discog_campaign_tag(int flat) {

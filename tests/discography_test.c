@@ -15,7 +15,7 @@ int main(void) {
 
     /* the table: two albums, nine tracks, exact spellings */
     CHECK(DISCOG_ALBUMS == 2 && discog_total() == DISCOG_TRACKS);
-    CHECK(strcmp(discog_albums[0].name, "HALO") == 0 && strcmp(discog_albums[0].artist, "Marty O'Donnell") == 0 && discog_albums[0].count == 6);
+    CHECK(strcmp(discog_albums[0].name, "HALO") == 0 && strcmp(discog_albums[0].artist, "Marty O'Donnell") == 0 && discog_albums[0].count == 7);
     CHECK(strcmp(discog_albums[1].name, "DC EVOLVED") == 0 && discog_albums[1].count == 3);
     CHECK(strcmp(discog_track(DISCOG_T_SVET)->title, "Svet Sinteze") == 0 && strcmp(discog_artist(DISCOG_T_SVET), "Jilted Valkyrie") == 0);
     CHECK(strcmp(discog_track(DISCOG_T_NO_GOD)->title, "No God Amongst Men") == 0 && strcmp(discog_artist(DISCOG_T_NO_GOD), "X@GrimfelOfficial") == 0);
@@ -28,7 +28,7 @@ int main(void) {
         CHECK(discog_track(f)->title[0] && discog_track(f)->path[0] == '/' && discog_track(f)->path[1] == 'c');
         for (int g = f + 1; g < discog_total(); g++) CHECK(strcmp(discog_track(f)->path, discog_track(g)->path) != 0);
     }
-    CHECK(discog_flat(0, 6) == -1 && discog_flat(2, 0) == -1 && discog_flat(-1, 0) == -1 && discog_track(discog_total()) == 0 && discog_track(-1) == 0);
+    CHECK(discog_flat(0, 7) == -1 && discog_flat(2, 0) == -1 && discog_flat(-1, 0) == -1 && discog_track(discog_total()) == 0 && discog_track(-1) == 0);
     CHECK(discog_campaign_tag(DISCOG_T_SVET) == DISCOG_TAG_SVET && discog_campaign_tag(DISCOG_T_ANNIH8TION) == DISCOG_TAG_ANNIH8TION
           && discog_campaign_tag(DISCOG_T_NO_GOD) == DISCOG_TAG_NO_GOD && discog_campaign_tag(DISCOG_T_TITLE) == 0 && discog_campaign_tag(99) == 0);
 
@@ -90,8 +90,21 @@ int main(void) {
     p.loop = DP_LOOP_ALL;
     CHECK(discog_next(&p, present) == DISCOG_T_SVET);   /* wraps inside the album, not to HALO */
     p.loop = DP_LOOP_OFF;
+    discog_play(&p, present, 0, DISCOG_T_H2_THEME);
+    CHECK(discog_next(&p, present) == -1);   /* the HALO album ends at its last track, the next flat number is another album's */
+    present[DISCOG_T_H2_THEME] = 0;   /* locked: not probed, so not present */
     discog_play(&p, present, 0, DISCOG_T_CREDITS);
-    CHECK(discog_next(&p, present) == -1);   /* the HALO album ends at CREDITS, the next flat number is another album's */
+    CHECK(discog_next(&p, present) == -1);
+    CHECK(discog_unlocked(DISCOG_T_CREDITS, 0) && !discog_unlocked(DISCOG_T_H2_THEME, 0) && !discog_unlocked(DISCOG_T_H2_THEME, 2 | 4) && discog_unlocked(DISCOG_T_H2_THEME, 1) && discog_unlocked(DISCOG_T_H2_THEME, 1 | 4));
+    CHECK(!discog_unlocked(-1, 1) && !discog_unlocked(DISCOG_TRACKS, 1));
+    {   /* the page's rows with the theme locked: the HALO album lists the six tracks it listed before, and a disc with only the theme file lists no HALO row until it is unlocked */
+        int flats[DISCOG_MAX_TRACKS];
+        CHECK(dp_album_rows(present, 0, flats) == 6 && flats[5] == DISCOG_T_CREDITS);
+        present[DISCOG_T_H2_THEME] = 1;
+        CHECK(dp_album_rows(present, 0, flats) == 7 && flats[6] == DISCOG_T_H2_THEME);
+        present[DISCOG_T_H2_THEME] = 0;
+    }
+    all_present(present);
 
     /* BACK: after 3 s the same track from the start, else the one before; the first restarts; LOOP ALL wraps to the last */
     discog_play(&p, present, -1, DISCOG_T_NIGHT);
