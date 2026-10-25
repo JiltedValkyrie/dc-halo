@@ -49,6 +49,24 @@ class Hooks(unittest.TestCase):
         self.assertIn("firefight_report_fill(&ff.rep);", body("firefight_report_open"))
 
 
+class Discoverable(unittest.TestCase):
+    def test_the_wheel_names_its_input(self):   # her first playtest: she held START, got the menu, never found the wheel
+        level = LEVEL
+        self.assertIn("static void firefight_chat_hint_draw(void) {", level)
+        self.assertIn("ffc_chat_hint_line(hud_controls,", level)
+        self.assertIn("ffc_chat_help_line(map, line, sizeof(line));", level)   # the overlay's first tab: the exact input
+        self.assertIn("ff.chat_hint_n < 3 && ff.chat.bots_present", level)     # the first three waves
+        self.assertIn("ff_chat_hold = in->start && !consumed && c->bots_present", level)   # the hold bar
+        self.assertIn('printf("FIREFIGHT chat: START held', level)             # the serial line for the next boot
+        hud = body("firefight_hud")
+        self.assertLess(hud.index("if (ff.report_on) {"), hud.index("firefight_chat_hint_draw();"))
+        readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+        self.assertIn("a small CHAT WHEEL bar fills for a third of a second", readme)
+        self.assertIn("CHAT WHEEL bar fills over 0.35 s", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
+        threshold = re.search(r"#define FF_WHEEL_HOLD_S ([\d.]+)f", level).group(1)
+        self.assertEqual(threshold, "0.35")   # the text says 0.35 s
+
+
 class Docs(unittest.TestCase):
     def test_the_player_texts_agree(self):
         flat = lambda path: " ".join((ROOT / path).read_text(encoding="utf-8").split())

@@ -547,6 +547,21 @@ static inline void ffc_wheel_hint_text(const controls_map_t *map, char *out, siz
     snprintf(out, size, "HOLD %s", pad == PAD_DUP ? "D-PAD UP" : pad == PAD_DDOWN ? "D-PAD DOWN" : pad == PAD_DLEFT ? "D-PAD LEFT" : pad == PAD_DRIGHT ? "D-PAD RIGHT" : "START");
 }
 
+/* How to chat on this input, for the one line shown the first waves of a run and for the overlay's CONTROLS tab (her first playtest: she HELD START, the quick tap opened the menu, and she never found the
+ * wheel). keyboard_only: the scheme is KEYBOARD + MOUSE (no pad to hold). The wheel input is the live map's (ffc_wheel_pad): a D-pad direction no action uses, else START held. */
+static inline void ffc_chat_hint_line(const controls_map_t *map, int keyboard_only, char *out, size_t size) {
+    if (keyboard_only) { snprintf(out, size, "T OR ENTER: CHAT"); return; }
+    const int pad = ffc_wheel_pad(map);
+    if (pad < 0) { snprintf(out, size, "HOLD START: CHAT WHEEL   (A QUICK TAP: MENU)"); return; }
+    snprintf(out, size, "HOLD %s: CHAT WHEEL   (START: MENU)", pad == PAD_DUP ? "D-PAD UP" : pad == PAD_DDOWN ? "D-PAD DOWN" : pad == PAD_DLEFT ? "D-PAD LEFT" : "D-PAD RIGHT");
+}
+/* The overlay's sentence about the wheel: the exact input, what the stick does, and what a tap of START does. */
+static inline void ffc_chat_help_line(const controls_map_t *map, char *out, size_t size) {
+    const int pad = ffc_wheel_pad(map);
+    if (pad < 0) { snprintf(out, size, "CHAT WHEEL: HOLD START 1/3 S, STICK PICKS, RELEASE SENDS. A TAP OPENS THIS MENU"); return; }
+    snprintf(out, size, "CHAT WHEEL: HOLD %s, STICK PICKS, RELEASE SENDS. START OPENS THIS MENU", pad == PAD_DUP ? "D-PAD UP" : pad == PAD_DDOWN ? "D-PAD DOWN" : pad == PAD_DLEFT ? "D-PAD LEFT" : "D-PAD RIGHT");
+}
+
 /* ---- drawing (flat quads and the menu's text; 640 x 480) ---- */
 #define FFC_PANEL_X 24
 #define FFC_PANEL_W 340

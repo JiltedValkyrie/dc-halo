@@ -418,6 +418,26 @@ int main(int argc, char **argv) {
     controls_scheme_defaults(&map, SCHEME_KEY_MOUSE);
     CHECK(ffc_wheel_pad(&map) == PAD_DUP || ffc_wheel_pad(&map) == -1);   /* the keyboard map has no D-pad bindings: UP is free, the pad beside it plays classic (the caller passes the pad's map) */
 
+    {   /* the hint lines: the exact input of each scheme, and they fit (the first waves' line at 640 wide, the overlay's at 530 px with the 70 % shrink the overlay allows) */
+        char line[96];
+        controls_scheme_defaults(&map, SCHEME_DUAL_STICK);
+        ffc_chat_hint_line(&map, 0, line, sizeof(line)); CHECK(!strcmp(line, "HOLD D-PAD UP: CHAT WHEEL   (START: MENU)"));
+        ffc_chat_help_line(&map, line, sizeof(line)); CHECK(strstr(line, "HOLD D-PAD UP") && strstr(line, "STICK PICKS") && strstr(line, "START OPENS THIS MENU"));
+        CHECK(rec_width(NULL, MW_FONT_SMALL, line, 70) <= 530);
+        controls_scheme_defaults(&map, SCHEME_FACE_MOVE);   /* the default scheme: no free D-pad direction, START held */
+        ffc_chat_hint_line(&map, 0, line, sizeof(line)); CHECK(!strcmp(line, "HOLD START: CHAT WHEEL   (A QUICK TAP: MENU)"));
+        CHECK(rec_width(NULL, MW_FONT_SMALL, line, 100) <= 600);
+        ffc_chat_help_line(&map, line, sizeof(line)); CHECK(strstr(line, "HOLD START 1/3 S") && strstr(line, "A TAP OPENS THIS MENU"));
+        CHECK(rec_width(NULL, MW_FONT_SMALL, line, 70) <= 530);
+        ffc_chat_hint_line(&map, 1, line, sizeof(line)); CHECK(!strcmp(line, "T OR ENTER: CHAT"));
+        controls_scheme_defaults(&map, SCHEME_CLASSIC);
+        ffc_chat_hint_line(&map, 0, line, sizeof(line)); CHECK(strstr(line, "HOLD START"));
+        controls_scheme_defaults(&map, SCHEME_DUAL_STICK);
+        controls_bind(&map, ACT_JUMP, 1, IN_PAD + PAD_DUP);   /* a remap: the next free direction is named, not UP */
+        ffc_chat_hint_line(&map, 0, line, sizeof(line)); CHECK(!strstr(line, "D-PAD UP") && (strstr(line, "D-PAD") || strstr(line, "START")));
+        ffc_chat_hint_line(&map, 0, line, 12); CHECK(strlen(line) == 11);   /* a short buffer is cut */
+    }
+
     /* ---- drawing ---- */
     /* every canned line fits the panel at 100 %, with its name, inside the plate */
     int widest = 0;

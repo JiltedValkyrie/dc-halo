@@ -116,8 +116,7 @@ class ReviewFix2(unittest.TestCase):
 
     def test_the_controls_tab_types_only_with_a_keyboard(self):
         draw = body("static void firefight_overlay_draw(void) {")
-        self.assertIn("if (ff_keyboard_seen || pause_menu->controls.scheme == SCHEME_KEY_MOUSE) snprintf(line, sizeof(line), \"CHAT WHEEL  %s     TYPE  T OR ENTER", draw)
-        self.assertIn('else snprintf(line, sizeof(line), "CHAT WHEEL  %s", hint);', draw)
+        self.assertIn("if (ff_keyboard_seen || pause_menu->controls.scheme == SCHEME_KEY_MOUSE) mw_text_fit(s, MW_FONT_SMALL, 54, 378, \"TYPE: T OR ENTER", draw)
         self.assertIn("ff_keyboard_seen=cin.have_keyboard;", LEVEL)
 
     def test_a_bot_without_an_actor_is_asked_for_again_then_downed(self):

@@ -351,6 +351,8 @@ progress the row is not listed. This build has the arena, the waves and the high
   pad**, HOLD the chat button (the first D-pad direction that your control scheme does not use, or START held for a third of a second; a quick START tap is still the menu), pick one of eight
   orders with the stick (FOLLOW ME, COVER ME, ATTACK, HELP ME, HOLD, GO AWAY, THANKS, NICE), LEFT / RIGHT chooses who gets it, release sends it, **B** cancels. The orders are real: your allies
   stay closer or farther, take cover, hold, push or revive you first. The CONTROLS tab of the pause menu and the BUTTON GUIDE show the chat button for your scheme.
+  The first three waves of a run also show a line low on the screen that names it ("HOLD START: CHAT WHEEL   (A QUICK TAP: MENU)" or "HOLD D-PAD UP: CHAT WHEEL   (START: MENU)"), and while you hold START
+  a small CHAT WHEEL bar fills for a third of a second: let go before it is full and START opens the menu instead.
 - **NAME TAGS**: every ally's name floats over its head in its armour colour (REEF blue, KILN red, QUILL white, another player's 3 letter TAG), with a drop shadow so it reads on any floor. A tag is at full strength up to 18 world
   units, fades out by 30, and is left out when its owner is behind you or off the screen; a downed ally keeps a dim tag, a dead one has none, and your own tag is never shown (in third person it appears only while you
   type). At most 7 tags are drawn, the nearest. Tags are not hidden behind walls. Halo 2 floats names over allies; Halo: CE does not. **TYPING DOTS**: while an ally is typing, or about to answer (its line is queued),
