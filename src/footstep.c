@@ -114,6 +114,16 @@ int footstep_load(const char *path) {
     return 0;
 }
 
+/* the vehicle foot's sounds: its own blocks, only in the BSPs whose floors use its materials. A block that does not fit leaves the
+ * vehicle sounds off and never costs the footsteps their sound (the caller's -1 is about the biped block). */
+static void preload_vehicle_blocks(void) {
+    sfx_block_t b;
+    int index = sfx_block_find(FOOT_VEHICLE_BLOCK, &b);
+    if (T.vehicle_foot >= 0 && index >= 0 && sfx_block_in_area((uint32_t)index) && sfx_preload_block(b.first, b.count) > 0) T.vehicle_ready |= 1;
+    index = sfx_block_find(FOOT_VEHICLE_DIRT_BLOCK, &b);
+    if (T.vehicle_foot >= 0 && index >= 0 && sfx_block_in_area((uint32_t)index) && sfx_preload_block(b.first, b.count) > 0) T.vehicle_ready |= 2;
+}
+
 int footstep_preload(void) {
     if (!T.buf) return 0;
     T.vehicle_ready = 0;
@@ -121,13 +131,35 @@ int footstep_preload(void) {
     int result = 0;
     int index = sfx_block_find(FOOT_BLOCK, &b);
     if (index >= 0 && sfx_block_in_area((uint32_t)index)) result = sfx_preload_block(b.first, b.count);
-    /* the vehicle foot's sounds: its own block, only in the BSPs whose floors use its materials. A block that does not fit leaves the
-     * vehicle sounds off and never costs the footsteps their sound (the caller's -1 is about the biped block). */
-    index = sfx_block_find(FOOT_VEHICLE_BLOCK, &b);
-    if (T.vehicle_foot >= 0 && index >= 0 && sfx_block_in_area((uint32_t)index) && sfx_preload_block(b.first, b.count) > 0) T.vehicle_ready |= 1;
-    index = sfx_block_find(FOOT_VEHICLE_DIRT_BLOCK, &b);
-    if (T.vehicle_foot >= 0 && index >= 0 && sfx_block_in_area((uint32_t)index) && sfx_preload_block(b.first, b.count) > 0) T.vehicle_ready |= 2;
+    preload_vehicle_blocks();
     return result;
+}
+
+/* Halo: DCE DEPARTURE (FIREFIGHT only): the sounds of the listed floor materials alone, `permutations` of each, not the whole block. A FIREFIGHT floor reads one material
+ * (level.c: stone, material 2) and water (28) where the host has water media, so the block of every material the host map's floors use (342 KB on c40, 355 KB on d40) is
+ * mostly never played and did not fit, leaving the feet silent. A sound many feet and events share loads once. Returns the tags made resident. */
+int footstep_preload_surfaces(uint32_t material_mask, uint32_t permutations) {
+    if (!T.buf) return 0;
+    T.vehicle_ready = 0;
+    uint32_t seen[64];
+    unsigned seen_count = 0;
+    int loaded = 0;
+    for (unsigned foot = 0; foot < T.foot_count; foot++)
+        for (unsigned event = 0; event < FOOT_EVENTS; event++)
+            for (unsigned material = 0; material < FOOT_MATERIALS; material++) {
+                if (!(material_mask >> material & 1u)) continue;
+                const uint16_t snd = foot_snd(foot, event, material);
+                if (snd == FOOT_NO_SND) continue;
+                uint32_t tag;
+                memcpy(&tag, T.snds + snd * SND_BYTES, 4);
+                unsigned k = 0;
+                while (k < seen_count && seen[k] != tag) k++;
+                if (k < seen_count) continue;
+                if (seen_count < sizeof(seen) / sizeof(seen[0])) seen[seen_count++] = tag;
+                if (sfx_preload_n(tag, permutations) > 0) loaded++;
+            }
+    preload_vehicle_blocks();
+    return loaded;
 }
 
 int footstep_foot_for_model(uint32_t model_tag) {

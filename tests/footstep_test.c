@@ -44,6 +44,12 @@ int sfx_play(uint32_t tag, int volume, int pan) {
 }
 void sfx_stop(int chan) { if (stop_count < 64) stops[stop_count++] = chan; }
 uint32_t sfx_duration_ms(uint32_t tag) { (void)tag; return (uint32_t)fake_duration; }
+static uint32_t pn_tags[64], pn_perms[64];   /* sfx_preload_n calls (footstep_preload_surfaces) */
+static int pn_count;
+int sfx_preload_n(uint32_t tag, uint32_t permutations) {
+    if (pn_count < 64) { pn_tags[pn_count] = tag; pn_perms[pn_count++] = permutations; }
+    return 1;
+}
 static int block_index = -1, in_area = 1, preload_calls, preload_result = 7;
 static int vdirt_index = -1;   /* the "vehdirt" block: first 70 */
 static int vblock_index = -1, vpreload_result = 4;   /* the "vehfoot" block: first 60, 4 clips */
@@ -134,6 +140,18 @@ static void load_tests(char **argv) {
     preload_result = -1;
     CHECK(footstep_preload() == -1, "an over budget block reports -1");
     preload_result = 7;
+
+    /* FIREFIGHT: only the sounds of the listed materials, a cap of permutations each, no block read; a sound many feet share loads once */
+    preload_calls = 0; pn_count = 0;
+    CHECK(footstep_preload_surfaces(1u << 7, 2) == 6 && pn_count == 6 && preload_calls == 0, "surfaces of material 7: %d tags %d calls %d", 6, pn_count, preload_calls);
+    int found = 0;
+    for (int i = 0; i < pn_count; i++) { CHECK(pn_perms[i] == 2, "cap %u", pn_perms[i]); found += pn_tags[i] == T_WALK || pn_tags[i] == T_RUN || pn_tags[i] == T_SHUFFLE || pn_tags[i] == T_JUMP || pn_tags[i] == T_LAND || pn_tags[i] == T_ALIEN_RUN; }
+    CHECK(found == 6, "the six material 7 sounds, found %d", found);
+    pn_count = 0;
+    CHECK(footstep_preload_surfaces(1u << 0, 3) == 1 && pn_count == 1 && pn_tags[0] == T_DIRT_RUN && pn_perms[0] == 3, "material 0 is the dirt run only");
+    pn_count = 0;
+    CHECK(footstep_preload_surfaces(1u << 28, 2) == 0 && pn_count == 0, "this fixture lists no sound for water");
+    CHECK(footstep_preload_surfaces(0, 2) == 0 && pn_count == 0, "an empty mask loads nothing");
 }
 
 static void cadence_tests(void) {
