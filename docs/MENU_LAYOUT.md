@@ -100,6 +100,18 @@ layout engine; exact coordinates are port choices, not original Halo measurement
 hard breaks handle long words. Only integer text / index layout and a fixed point bilinear glyph resample (no SH4ZAM equivalent: it is not vector or
 matrix math) were added.
 
+## DISCOGRAPHY main menu row (2026-10-24)
+
+The eighth row of the MAIN MENU, after FIREFIGHT (`menu.h` DISCOGRAPHY_MODE, `MAIN_ROWS` 8; `menu_draw.c page_main`; no launch number: nothing is loaded): label DISCOGRAPHY, card note
+"Halo: DCE extra, not in the original game: the music player. Play the albums back to back or one track at a time." Over a campaign in progress A does nothing and the card says "Quit the
+campaign first." A Halo: DCE DEPARTURE, not OpenCE.
+One page, `PAGE_DISCOG` (`menu_draw.c page_discog`, `menu.c discog_page`), three views (`menu_t.dg_view`): the list (PLAY ALL, then an album per row; the card names the album, its artist and
+its track count), an album's tracks (a list row per present track: the title, its length on the right, or a subtitle as the row's second line; the card shows the title and artist), and the player
+(the card: the title as the name, the artist as the value, the five buttons as the chips with the pressed one lit, the note `M:SS / M:SS`, the subtitle, the album, Playing or Paused, the loop).
+The rows come from `src/discography.h` (one table) and only tracks whose file is on the disc are listed (`menu_t.dg_present`, probed by `main.c discog_host` when the page opens). The state is
+`menu_t.dg_player` (`src/discog_player.h`); `discog_host` applies it to the audio stream each frame (`audio.c audio_player_*`). `tests/menu_layout_test.c` draws every view for every track at both
+widths (nothing leaves the card, no title is cut with "...", "AnniH8tion" is drawn exactly).
+
 ## FIREFIGHT main menu row (2026-10-24)
 
 The seventh row of the MAIN MENU, after DREAMCAST MAGIC (`menu.h` FIREFIGHT_MODE, `MAIN_ROWS`; `menu.c` launch 9; `menu_draw.c page_main`): label FIREFIGHT, card note

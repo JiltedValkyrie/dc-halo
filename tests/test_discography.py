@@ -82,6 +82,32 @@ class Pins(unittest.TestCase):
         self.assertEqual(len(re.findall(r"DISCOG_T_NO_GOD \},", table)), 1)   # TERMINUS wave 10 is No God Amongst Men
 
 
+class DiscAndDocs(unittest.TestCase):
+    def test_the_songs_are_laid_out_in_the_disc_root(self):
+        sort = read("tools/disc_sort.py")
+        for name in ("dce_svet_sinteze.dcm", "dce_no_god_amongst_men.dcm", "dce_annih8tion.dcm"):
+            self.assertIn(f'"{name}"', sort)
+
+    def test_credits_name_both_artists(self):
+        text = read("src/credits_text.c")
+        self.assertIn('H("Music"), N("Jilted Valkyrie"), N("X@GrimfelOfficial"), B,', text)
+
+    def test_docs_and_menu_agree(self):
+        readme, controls, layout = read("README.md"), read("docs/CONTROLS.md"), read("docs/MENU_LAYOUT.md")
+        for text in (readme, controls, layout):
+            self.assertIn("DISCOGRAPHY", text)
+        self.assertIn("79.8 MB on each disc", readme)
+        for word in ("PLAY ALL", "LOOP 1", "LOOP ALL", "Marty O'Donnell", "AnniH8tion (Terminus Arena Song)", "X@GrimfelOfficial", "Jilted Valkyrie"):
+            self.assertIn(word, readme)
+        draw = read("src/menu_draw.c")
+        for word in ("PLAY ALL", "LOOP 1", "LOOP ALL", "PLAY / PAUSE", "BACK", "NEXT"):
+            self.assertIn(f'"{word}"', draw)
+        self.assertIn("`MAIN_ROWS` 8", layout)
+        self.assertNotIn("more to come", readme.lower())
+        for secret in ("Itagaki", "jiggle", "Halo 2 Chief"):
+            self.assertNotIn(secret, readme)   # her ruling 2026-10-24: the secrets stay out of the README
+
+
 @unittest.skipUnless(FFMPEG, "no ffmpeg")
 class Importer(unittest.TestCase):
     def make_wav(self, path, rate, seconds, channels=2):
