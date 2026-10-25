@@ -953,6 +953,89 @@ static void test_examine_preconditions(void) {
     CHECK(!vehicle_action_offer(&a, VEH_ACT_SWAP_WEAPON, 11, -1, 0.1f) && a.result == VEH_ACT_ENTER_VEHICLE, "vehicle first, then the weapon: the vehicle stays");
 }
 
+/* 9c P1, riders get out: units.c:5132 unit_find_nearby_seat (an occupied seat whose AI occupant ai_try_vehicle_eviction accepts is _unit_nearby_seat_occupied), units.c:2984
+ * unit_can_enter_seat (an enemy rider refuses the player every seat), players.c :4117-4155 (EVICT_VEHICLE 9 outranks ENTER_VEHICLE 8), players.c:1953 / ai.c:896 the stimulus,
+ * units/bipeds.c:4252 rider_ejection, ai/actions.c:4232 / :3778 the 180 tick ignore window. */
+static void test_eviction(void) {
+    fresh();
+    vehicle_marker_t mk[VEHICLE_MAX_SEATS];
+    test_markers(mk);
+    int vi = spawn(10.0f, 5.0f, 0.7f), vj = spawn_p(1, 30.0f, 5.0f, 0.0f);
+    vehicle_t *v = &vs.v[vi];
+    settle(vi, 600);
+    const float *eo = defs.seats[defs.types[v->type].first_seat].enter_offset;
+    float c[3];
+    to_world(v, eo[0], 0.35f + eo[1] + 0.5f, 0.45f + eo[2], c);   /* beside the driver door */
+    int s = -1;
+    float d = 0.0f;
+    CHECK(vehicle_enter_actor(&vs, &defs, vi, 0, 4) && v->driver == 5, "a marine drives (actor slot 4)");
+    const vehicle_entrant_t none = { 0, 0 }, friendly = { 1u, 0 }, enemy = { 0, 1 };
+    CHECK(vehicle_find_seat(&defs, v, mk, c, &s, NULL) != VEHICLE_SEAT_OCCUPIED && s != 0, "no entrant rule: the driver's seat is not offered (%d)", s);
+    CHECK(vehicle_find_seat_for(&defs, v, mk, c, &none, &s, NULL) != VEHICLE_SEAT_OCCUPIED && s != 0, "an occupant that ai_try_vehicle_eviction refuses: not offered");
+    CHECK(vehicle_find_seat_for(&defs, v, mk, c, &friendly, &s, &d) == VEHICLE_SEAT_OCCUPIED && s == 0 && d < 1.0f, "a friendly AI driver: the driver's seat is _occupied (%d %f)", s, d);
+    vehicle_action_t a;
+    vehicle_action_reset(&a);
+    CHECK(vehicle_examine_player_for(&defs, v, vi, mk, c, 0.0f, &friendly, &a) && a.result == VEH_ACT_EVICT_VEHICLE && a.object == vi && a.seat == 0, "the offer is EVICT_VEHICLE for that seat");
+    vehicle_action_reset(&a);
+    vehicle_action_offer(&a, VEH_ACT_ENTER_VEHICLE, vj, 1, 0.1f);
+    CHECK(vehicle_examine_player_for(&defs, v, vi, mk, c, 0.0f, &friendly, &a) && a.result == VEH_ACT_EVICT_VEHICLE, "evict (9) outranks a nearer enter (8) of another vehicle");
+    CHECK(vehicle_seat_state(&defs, v, 0, &friendly) == VEHICLE_SEAT_OCCUPIED && vehicle_seat_state(&defs, v, 1, &friendly) == VEHICLE_SEAT_AVAILABLE, "seat states");
+    /* the press: the stimulus, no swap; a seat with no actor (empty, reserved squad unit, the player) takes none */
+    CHECK(vehicle_evict_request(&vs, vi, 0) && v->evict == 1u && v->rider[0] == 2, "the press gives the driver the stimulus; it still sits");
+    CHECK(!vehicle_evict_request(&vs, vi, 1) && !vehicle_evict_request(&vs, vi, 99) && v->evict == 1u, "an empty seat has nobody to evict");
+    vehicle_exit_actor(&vs, vi, 0);
+    CHECK(v->evict == 0 && v->driver == -1 && vehicle_seat_state(&defs, v, 0, &friendly) == VEHICLE_SEAT_AVAILABLE, "the rider got out: the seat is free, the stimulus gone with it");
+    /* OpenCE's `||`: a nearer occupied passenger seat wins over a farther free driver seat; a farther occupied one does not */
+    {
+        float c0[3];
+        to_world(v, 3.0f, 0.0f, 0.5f, c0);
+        test_markers(mk);
+        mk[0].pos[0] = 3.0f + 0.6f; mk[0].pos[1] = 0.0f; mk[0].pos[2] = 0.5f;   /* the free driver seat, 0.6 */
+        mk[1].pos[0] = 3.0f - 0.3f; mk[1].pos[1] = 0.0f; mk[1].pos[2] = 0.5f;   /* the passenger, 0.3: 0.3 * 1.5 < 0.6 */
+        mk[2].pos[0] = 50.0f;
+        CHECK(vehicle_enter_actor(&vs, &defs, vi, 1, 6), "a marine in the passenger seat");
+        const vehicle_entrant_t p1 = { 2u, 0 };
+        CHECK(vehicle_find_seat_for(&defs, v, mk, c0, &p1, &s, NULL) == VEHICLE_SEAT_OCCUPIED && s == 1, "the nearer occupied seat (%d)", s);
+        mk[1].pos[0] = 3.0f - 0.5f;   /* 0.5 * 1.5 > 0.6: the free driver seat stays */
+        CHECK(vehicle_find_seat_for(&defs, v, mk, c0, &p1, &s, NULL) == VEHICLE_SEAT_AVAILABLE && s == 0, "the farther occupied seat loses to the free one (%d)", s);
+        vehicle_exit_actor(&vs, vi, 1);
+        test_markers(mk);
+    }
+    /* unit_can_enter_seat: an enemy rider refuses the player every free seat; a friendly AI rider's seat may still be evicted (the occupant is reported) */
+    CHECK(vehicle_find_seat_for(&defs, v, mk, c, &enemy, &s, NULL) == VEHICLE_SEAT_NONE && s == -1, "an enemy aboard: nothing is offered");
+    CHECK(vehicle_seat_state(&defs, v, 0, &enemy) == VEHICLE_SEAT_NONE && vehicle_seat_state(&defs, v, 1, &enemy) == VEHICLE_SEAT_NONE, "every free seat refused");
+    CHECK(vehicle_enter_actor(&vs, &defs, vi, 0, 4), "the friendly driver again");
+    const vehicle_entrant_t both = { 1u, 1 };
+    CHECK(vehicle_seat_state(&defs, v, 0, &both) == VEHICLE_SEAT_OCCUPIED, "an enemy aboard does not hide the friendly occupant (units.c :5205 occupant_unit_index)");
+    vehicle_exit_actor(&vs, vi, 0);
+    /* rider_ejection: upside down AND on the ground */
+    float up0[3];
+    memcpy(up0, v->up, 12);
+    const uint8_t g0 = v->ground_points;
+    CHECK(!vehicle_ejects_riders(v), "upright: nobody is thrown out");
+    v->up[0] = v->up[1] = 0.0f; v->up[2] = -1.0f;
+    v->ground_points = 0;
+    CHECK(!vehicle_ejects_riders(v), "upside down in the air: not yet");
+    v->ground_points = 1;
+    CHECK(vehicle_ejects_riders(v), "upside down on the ground: the riders leave");
+    v->up[2] = 0.0f;
+    CHECK(!vehicle_ejects_riders(v), "on its side (up.k 0): not thrown out (the test is up.k < 0)");
+    memcpy(v->up, up0, 12); v->ground_points = g0;
+    /* the ignore window: 180 ticks, that vehicle only, that unit only; a vehicle made later in the same slot is another vehicle */
+    vehicle_ignore_set(&vs, 7, vi);
+    CHECK(vehicle_ignored(&vs, 7, vi) && !vehicle_ignored(&vs, 7, vj) && !vehicle_ignored(&vs, 8, vi), "unit 7 ignores vehicle %d only", vi);
+    vs.tick += VEHICLE_IGNORE_TICKS - 1;
+    CHECK(vehicle_ignored(&vs, 7, vi), "tick 179: still");
+    vs.tick += 1;
+    CHECK(!vehicle_ignored(&vs, 7, vi), "tick 180: game_time < vehicle_ignore_time is false");
+    vehicle_ignore_set(&vs, 7, vi);
+    vs.v[vi].serial += 1000;
+    CHECK(!vehicle_ignored(&vs, 7, vi), "another vehicle in the slot is not ignored");
+    vs.v[vi].serial -= 1000;
+    for (unsigned k = 0; k < VEHICLE_IGNORE_MAX + 4; k++) { vs.tick++; vehicle_ignore_set(&vs, 100 + k, vi); }
+    CHECK(vehicle_ignored(&vs, 100 + VEHICLE_IGNORE_MAX + 3, vi) && !vehicle_ignored(&vs, 100, vi), "a full table drops the row that ends first");
+}
+
 static void test_enter_exit_state(void) {
     fresh();
     int vi = spawn(10.0f, 5.0f, 0.7f), vj = spawn_p(1, 30.0f, 5.0f, 0.0f);
@@ -1639,6 +1722,7 @@ int main(int argc, char **argv) {
     test_action_priority();
     test_seat_selection();
     test_examine_preconditions();
+    test_eviction();
     test_enter_exit_state();
     test_exit_position();
     test_camera();

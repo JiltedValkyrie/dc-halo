@@ -17557,7 +17557,8 @@ static int level_board_dest(void *user,uint32_t spawn,float dest[3]) {
  * state); the gunner seat goes to the nearest marine, the other free seats to the next (the weight's seat distance term is dropped: the seats of one hog are within 2 wu);
  * the walk is the scripted boarding walk (vehicle_board_step), dropped when the vehicle gets more than 8 wu from the unit (action_vehicle_perform :801: desirable with
  * already_attempting_entry uses attempt_start_distance). Seated, the gunner fires through gameplay.c gunner_attack; nothing makes it leave when the player gets out (OpenCE
- * actor_action_handle_vehicle_exit :4185 exits only for an enemy player in the vehicle, eviction or a stuck grenade). */
+ * actor_action_handle_vehicle_exit :4185 exits only for an enemy player in the vehicle, eviction or a stuck grenade: vehicle_riders_tick, 9c P1). A unit that got out ignores
+ * that vehicle for 180 ticks (actor_action_allowed_to_enter_vehicle :3771 at :3841; vehicle_ignored), so an evicted marine does not hop straight back in. */
 static void vehicle_help_player_tick(void) {
     enum { HELP_VEHICLE_PERIOD = 45 };                    /* :3815 last_vehicle_check_time + 45 */
     const float HELP_VEHICLE_START2 = 100.0f, HELP_VEHICLE_ATTEMPT = 8.0f;   /* :3851 distance_squared < 100; :3858 attempt_distance */
@@ -17586,6 +17587,7 @@ static void vehicle_help_player_tick(void) {
         const gameplay_actor_t *a=&gameplay.actors[k];
         if(!a->occupied || a->state==GP_DEAD || a->kind!=GP_MARINE || a->id>=campaign.spawn_count || a->id>=CAMPAIGN_MAX_SPAWNS || !campaign_spawn_alive(&campaign,a->id) ||
            (a->ai_flags&(GP_AI_SEATED|GP_AI_OBEY|GP_AI_BRAINDEAD)) || gameplay_factions_hostile(&gameplay,a->faction,GP_HUMAN) || vehicle_board_find(&vehicles,a->id)>=0) continue;
+        if(vehicle_ignored(&vehicles,a->id,vi)) continue;   /* :3841 actor_action_allowed_to_enter_vehicle */
         const float d2=shz_vec3_magnitude_sqr(shz_vec3_sub(shz_vec3_deref(v->com),shz_vec3_deref(a->pos)));
         if(d2>=HELP_VEHICLE_START2) continue;
         cands[n].spawn=(uint16_t)a->id;cands[n].dist2=d2;n++;
@@ -17604,10 +17606,13 @@ static void vehicle_help_player_tick(void) {
         if(vehicle_board_find(&vehicles,cands[k].spawn)>=0) { ai_set_boarding(&ai_state,cands[k].spawn,1);help_board[cands[k].spawn>>3]|=(uint8_t)(1u<<(cands[k].spawn&7)); }
 }
 
-/* One 30 Hz tick of action_vehicle_perform for every unit that was sent to a seat (before the AI tick that steers it). */
+static void vehicle_riders_tick(void);   /* 9c P1: below, with vehicle_actor_leave */
+/* One 30 Hz tick of action_vehicle_perform for every unit that was sent to a seat (before the AI tick that steers it). The riders' exit decisions and the upside down ejection run
+ * first (9c P1), so a unit that got out this tick is not boarded again by the help rule (its ignore window is set). */
 static void vehicle_boarding_tick(void) {
     static const vehicle_board_ops_t ops={board_actor,board_floor,board_done};
     if(!vehicle_ready) return;
+    vehicle_riders_tick();
     vehicle_help_player_tick();
     vehicle_board_step(&vehicles,&vehicle_defs,&ops,NULL);
 }
@@ -18137,7 +18142,22 @@ static void vehicle_body_centre(float centre[3]) {
     centre[2] = cam[2] - coll_eye_offset(player_head) + 0.5f * player_head;
 }
 
-/* player_examine_nearby_objects for the vehicles, once a frame on foot: the ENTER_VEHICLE proposal and its prompt. It outranks every weapon action
+/* 9c P1: the riders of vehicle vi as the player's seat test sees them (vehicle.h vehicle_entrant_t). evictable: ai/ai.c:876 ai_try_vehicle_eviction(occupant, player, FALSE) = the
+ * entrant is a player and not an enemy of the actor's team (the player's team is GP_HUMAN, players.c:1258). enemy_aboard: units.c:2984 unit_can_enter_seat, a child unit of a team
+ * hostile to the player. Only the resident actors are known: a reserved squad seat whose unit is not resident (vehicle_ride_bind) is neither (it is far from the player). */
+static void vehicle_player_rule(int vi, vehicle_entrant_t *rule) {
+    memset(rule, 0, sizeof(*rule));
+    const vehicle_t *v = &vehicles.v[vi];
+    for (int s = 0; s < VEHICLE_MAX_SEATS; s++) {
+        if (v->rider[s] != 2 || !v->rider_actor[s] || v->rider_actor[s] > GP_MAX_ACTORS) continue;
+        const gameplay_actor_t *a = &gameplay.actors[v->rider_actor[s] - 1];
+        if (!a->occupied || a->state == GP_DEAD) continue;
+        if (gameplay_factions_hostile(&gameplay, a->faction, GP_HUMAN)) rule->enemy_aboard = 1;
+        else rule->evictable |= 1u << s;
+    }
+}
+
+/* player_examine_nearby_objects for the vehicles, once a frame on foot: the ENTER_VEHICLE or EVICT_VEHICLE proposal and its prompt. It outranks every weapon action
  * (enum order), so while it is up update_weapon_swap stands down and the action button does not reload. */
 static void vehicle_offer_update(float dt, const float feet[3]) {
     vehicle_action_reset(&vehicle_offer);
@@ -18161,9 +18181,11 @@ static void vehicle_offer_update(float dt, const float feet[3]) {
         if (!v->created || v->type >= VEHICLE_TYPES_MAX || vehicle_model[v->type] < 0 || v->parent) continue;
         if (shz_vec3_distance_sqr(shz_vec3_init(centre[0], centre[1], centre[2]), shz_vec3_init(v->com[0], v->com[1], v->com[2])) >
             VEHICLE_OFFER_RADIUS * VEHICLE_OFFER_RADIUS) continue;
-        vehicle_examine_player(&vehicle_defs, v, i, vehicle_seat_marker[v->type], centre, speed2, &vehicle_offer);
+        vehicle_entrant_t rule;
+        vehicle_player_rule(i, &rule);
+        vehicle_examine_player_for(&vehicle_defs, v, i, vehicle_seat_marker[v->type], centre, speed2, &rule, &vehicle_offer);
     }
-    if (vehicle_offer.result == VEH_ACT_ENTER_VEHICLE) {
+    if (vehicle_offer.result == VEH_ACT_ENTER_VEHICLE || vehicle_offer.result == VEH_ACT_EVICT_VEHICLE) {   /* hud.c:557: one message (_hud_message_enter_vehicle, seat + vehicle) for both */
         const vehicle_t *v = &vehicles.v[vehicle_offer.object];
         const dcvh_type_t *ty = &vehicle_defs.types[v->type];
         hud_game_swap_prompt(-1);
@@ -18218,6 +18240,18 @@ static void vehicle_player_enter(int vi, int seat) {
     aim_yaw_held = aim_pitch_held = 0.0f;
     throttle_forward = throttle_left = 0.0f;
     printf("Vehicle: entered %s seat %d (slot %d)\n", vehicle_defs.seats[vehicle_defs.types[v->type].first_seat + seat].label, seat, vi);
+}
+
+/* 9c P1, players.c:1932-1959 player_handle_action, _enter_vehicle and _evict_from_vehicle alike: unit_can_enter_seat -> unit_enter_seat; else an occupant that is an actor gets
+ * ai_try_vehicle_eviction(.., TRUE) (the stimulus; the rider gets out on its next decision, vehicle_riders_tick). No swap: the seat is free for the NEXT press. Any seat, the driver's too. */
+static void vehicle_player_action(void) {
+    const int vi = vehicle_offer.object, seat = vehicle_offer.seat;
+    if (vi < 0 || vi >= VEHICLE_MAX || !vehicles.v[vi].created) return;
+    vehicle_entrant_t rule;
+    vehicle_player_rule(vi, &rule);
+    const int state = vehicle_seat_state(&vehicle_defs, &vehicles.v[vi], seat, &rule);
+    if (state == VEHICLE_SEAT_AVAILABLE) { vehicle_player_enter(vi, seat); return; }
+    if (state == VEHICLE_SEAT_OCCUPIED && vehicle_evict_request(&vehicles, vi, seat)) printf("Vehicle: evict seat %d (slot %d)\n", seat, vi);
 }
 
 /* units.c unit_exit_seat_end: the root of the exit clip's last frame in the seat marker's frame (the node matrix the unit is detached at), or none. */
@@ -18576,6 +18610,51 @@ static void vehicle_actor_leave(int slot) {
         break;
     }
     a->ai_flags &= (uint16_t)~GP_AI_SEATED;
+}
+
+/* 9c P1, riders get out. One 30 Hz tick (vehicle_boarding_tick, before the AI tick), for every resident AI rider:
+ * - units/bipeds.c:4252-4256 biped_update: rider_ejection (TRUE) and the vehicle upside down (up.k < 0) on the ground: unit_exit_seat_end at once, any biped (vehicle_ejects_riders).
+ *   The seated player too: the seat phase ends (VEHICLE_PHASE_EXIT_DONE) and vehicle_player_frame puts him beside the vehicle this frame, as the end of an exit clip does.
+ * - ai/actions.c:4185 actor_action_handle_vehicle_exit, run by the decision of the marine, grunt, jackal and elite types (actor_type_*.c :74-80; not braindead: actor_braindead
+ *   :3444 stops the decision loop): want_exit for an acknowledged enemy PLAYER prop in the same vehicle (forced), the eviction stimulus (vehicle_t.evict), or a passenger (not the
+ *   AI driver of a vehicle it can fly, actors.c:1631: the Banshee pilot) with a delayed attached projectile (actors.c:1792, gameplay_actor_attached_delayed: a stuck grenade or
+ *   super-detonating needles; forced). unit_try_and_exit_seat then ignores that vehicle for 180 ticks (:4232, vehicle_ignore_set). The stimulus is cleared every call (:4241).
+ * Dreamcast adaptations: the decision runs every tick for every resident rider (OpenCE: every actor update tick, the same rate); the enemy player prop is the seated player of a
+ * hostile faction (the port's props are not tracked per actor; the campaign's player is never hostile to a rider, so the rule is generic only); the marines and covenant have no
+ * seat exit clip (docs/VEHICLES.md), so unit_try_and_exit_seat ends at once (unit_exit_seat_end) and the unit stands at the seat's exit spot (vehicle_actor_place_at_seat);
+ * ai_handle_exit_vehicle's _ai_communication_vehicle_exit line is not spoken (aivox has no vehicle exit event). */
+static void vehicle_riders_tick(void) {
+    if(!vehicle_ready) return;
+    for(int vi=0;vi<VEHICLE_MAX;vi++) {
+        vehicle_t *v=&vehicles.v[vi];
+        if(!v->created) continue;
+        const int eject=vehicle_ejects_riders(v);
+        const unsigned evict=v->evict;
+        v->evict=0;   /* :4241 actor->stimuli.vehicle_eviction = FALSE, every call (a seat emptied another way keeps no stale bit) */
+        if(eject && player_vehicle==vi && vehicle_player_seat(v)>=0 && v->seat_phase!=VEHICLE_PHASE_EXIT_DONE) { v->seat_phase=VEHICLE_PHASE_EXIT_DONE;v->seat_ticks=0; }
+        for(int s=0;s<VEHICLE_MAX_SEATS;s++) {
+            if(v->rider[s]!=2 || !v->rider_actor[s] || v->rider_actor[s]>GP_MAX_ACTORS) continue;
+            const int slot=v->rider_actor[s]-1;
+            gameplay_actor_t *a=&gameplay.actors[slot];
+            const int stimulus=(evict>>s)&1u;
+            if(!a->occupied || a->state==GP_DEAD || !(a->ai_flags&GP_AI_SEATED)) continue;   /* vehicle_riders_frame lets the dead go */
+            if(eject) {
+                vehicle_actor_place_at_seat(vi,s,a,1);
+                vehicle_exit_actor(&vehicles,vi,s);
+                a->ai_flags&=(uint16_t)~GP_AI_SEATED;
+                printf("Vehicle: rider %u thrown out of slot %d (upside down)\n",(unsigned)a->id,vi);
+                continue;
+            }
+            if((a->ai_flags&GP_AI_BRAINDEAD) || (a->kind!=GP_MARINE && a->kind!=GP_GRUNT && a->kind!=GP_JACKAL && a->kind!=GP_ELITE)) continue;
+            const int passenger=!(v->pilot==VEH_PILOT_SEATED && v->pilot_seat==s);
+            const int enemy_player=player_vehicle==vi && vehicle_player_seat(v)>=0 && !gameplay.player.dead && gameplay_factions_hostile(&gameplay,a->faction,GP_HUMAN);
+            if(!(enemy_player || stimulus || (passenger && gameplay_actor_attached_delayed(&gameplay,slot)))) continue;
+            const unsigned id=a->id;
+            vehicle_actor_leave(slot);   /* unit_try_and_exit_seat: no exit clip for the actors, unit_exit_seat_end now */
+            vehicle_ignore_set(&vehicles,id,vi);
+            printf("Vehicle: rider %u got out of slot %d (%s)\n",id,vi,stimulus ? "evicted" : enemy_player ? "enemy player" : "stuck grenade");
+        }
+    }
 }
 
 /* P-C3: the actor slot of a squad unit that holds a reserved seat, for vehicle_ride_bind: its slot while resident, -1 while it is not (populate_actors keeps it so), -2 once it is gone */
@@ -19082,6 +19161,14 @@ static void vehicle_script_event(const campaign_event_t *e) {
             if (gameplay.actors[slot].ai_flags & GP_AI_SEATED) vehicle_actor_leave(slot);
             int seat = vehicle_script_seat(&vehicle_defs, &vehicles.v[vi], hash, 0);
             if (seat >= 0 && vehicle_enter_actor(&vehicles, &vehicle_defs, vi, seat, slot)) gameplay.actors[slot].ai_flags |= GP_AI_SEATED;
+        }
+        return;
+    }
+    if (op == CAMP_VEH_AI_EXIT) {   /* 9c P1, ai_script.c:3840 ai_scripting_exit_vehicle: each actor of the reference in a vehicle -> unit_try_and_exit_seat (no actor exit clip: at once) */
+        for (int k = 0; k < GP_MAX_ACTORS; k++) {
+            const gameplay_actor_t *a = &gameplay.actors[k];
+            if (!a->occupied || a->state == GP_DEAD || !(a->ai_flags & GP_AI_SEATED) || a->id >= campaign.spawn_count || !campaign_spawn_matches(&campaign.spawns[a->id], e->arg)) continue;
+            vehicle_actor_leave(k);
         }
         return;
     }
@@ -19934,8 +20021,8 @@ resident_fallback:
             if(!((co.held>>ACT_RELOAD)&1)) control_latch=0;
             if(campaign_mode && campaign_armed && player_vehicle<0 && !gameplay.player.dead && control_offer>=0 && ((co.pressed>>ACT_RELOAD)&1)) control_player_touch();   /* players.c player_handle_action: touch_device */
             int entered_now=0;
-            if(campaign_mode && player_vehicle<0 && !gameplay.player.dead && control_offer<0 && vehicle_offer.result==VEH_ACT_ENTER_VEHICLE && ((co.pressed>>ACT_RELOAD)&1)) {
-                vehicle_player_enter(vehicle_offer.object,vehicle_offer.seat);   /* players.c player_handle_action: enter_vehicle -> unit_enter_seat */
+            if(campaign_mode && player_vehicle<0 && !gameplay.player.dead && control_offer<0 && (vehicle_offer.result==VEH_ACT_ENTER_VEHICLE || vehicle_offer.result==VEH_ACT_EVICT_VEHICLE) && ((co.pressed>>ACT_RELOAD)&1)) {
+                vehicle_player_action();   /* players.c player_handle_action: enter_vehicle / evict_from_vehicle -> unit_enter_seat, or the occupant's eviction (9c P1) */
                 entered_now=player_vehicle>=0;
             }
             if(campaign_mode && player_vehicle<0 && !gameplay.player.dead && control_offer<0 && vehicle_offer.result==VEH_ACT_FLIP_VEHICLE && ((co.pressed>>ACT_RELOAD)&1))

@@ -1155,9 +1155,25 @@ int vehicle_seat_points(const vehicle_defs_t *defs, const vehicle_t *v, int seat
     return 1;
 }
 
-/* units.c unit_find_nearby_seat.  The comparison keeps OpenCE's `||` (a closer seat replaces the best one even when its state is lower; with no
- * occupied state offered here the two conditions only differ in the 1.5 scale). */
+/* units.c:2984 unit_can_enter_seat (filled: a unit holds the seat, or the port's driver / gunner slot of that seat is taken; a player is refused at every seat while an
+ * enemy rides), then units.c:5196-5216: a seat it cannot enter whose occupant is an AI actor ai_try_vehicle_eviction accepts is OCCUPIED. */
+int vehicle_seat_state(const vehicle_defs_t *defs, const vehicle_t *v, int seat, const vehicle_entrant_t *entrant) {
+    const dcvh_seat_t *row = seat_row(defs, v, seat);
+    if (!row || seat < 0 || seat >= VEHICLE_MAX_SEATS) return VEHICLE_SEAT_NONE;
+    const int filled = v->rider[seat] || ((row->flags & DCVH_SEAT_DRIVER) && v->driver >= 0) || ((row->flags & DCVH_SEAT_GUNNER) && v->gunner >= 0);
+    if (!filled && !(entrant && entrant->enemy_aboard)) return VEHICLE_SEAT_AVAILABLE;
+    if (v->rider[seat] == 2 && v->rider_actor[seat] && entrant && (entrant->evictable >> seat & 1u)) return VEHICLE_SEAT_OCCUPIED;   /* occupant->unit.actor_index != NONE */
+    return VEHICLE_SEAT_NONE;
+}
+
 int vehicle_find_seat(const vehicle_defs_t *defs, const vehicle_t *v, const vehicle_marker_t markers[], const float centre[3], int *seat, float *distance) {
+    return vehicle_find_seat_for(defs, v, markers, centre, NULL, seat, distance);
+}
+
+/* units.c:5132 unit_find_nearby_seat.  The comparison keeps OpenCE's `||` (:5228: a closer seat replaces the best one even when its state is lower, so a nearer
+ * occupied seat wins over a farther free one; the 1.5 scale applies once the best so far is a driver seat). */
+int vehicle_find_seat_for(const vehicle_defs_t *defs, const vehicle_t *v, const vehicle_marker_t markers[], const float centre[3], const vehicle_entrant_t *entrant,
+                          int *seat, float *distance) {
     const dcvh_type_t *t = &defs->types[v->type];
     int best_state = VEHICLE_SEAT_NONE, best_seat = -1, best_driver = 0;
     float best_distance = 1.0e30f, best_raw = 0.0f;
@@ -1175,8 +1191,8 @@ int vehicle_find_seat(const vehicle_defs_t *defs, const vehicle_t *v, const vehi
         if ((row->flags & DCVH_SEAT_REQUIRES_DRIVER) && v->driver < 0) continue;
         if (row->label[0] == 0) continue;
         int driver = (row->flags & DCVH_SEAT_DRIVER) != 0;
-        if (v->rider[s] || (driver && v->driver >= 0) || ((row->flags & DCVH_SEAT_GUNNER) && v->gunner >= 0)) continue;   /* no eviction: see the header */
-        int state = VEHICLE_SEAT_AVAILABLE;
+        int state = vehicle_seat_state(defs, v, s, entrant);
+        if (state == VEHICLE_SEAT_NONE) continue;
         float scale = best_driver && !driver ? VEHICLE_ENTER_FAR_SCALE : 1.0f;
         if (best_seat < 0 || state > best_state || d * scale < best_distance) {
             best_state = state; best_seat = s; best_driver = driver; best_distance = d; best_raw = d;
@@ -1187,10 +1203,15 @@ int vehicle_find_seat(const vehicle_defs_t *defs, const vehicle_t *v, const vehi
     return best_state;
 }
 
-/* players.c player_examine_nearby_vehicle.  `centre` is the player's bounding sphere centre; the distance of the offer is to the vehicle's position
- * (object.position, the centre of mass) as player_set_action_result measures it. */
 int vehicle_examine_player(const vehicle_defs_t *defs, const vehicle_t *v, int object, const vehicle_marker_t markers[], const float centre[3],
                            float player_speed2, vehicle_action_t *action) {
+    return vehicle_examine_player_for(defs, v, object, markers, centre, player_speed2, NULL, action);
+}
+
+/* players.c player_examine_nearby_vehicle.  `centre` is the player's bounding sphere centre; the distance of the offer is to the vehicle's position
+ * (object.position, the centre of mass) as player_set_action_result measures it. */
+int vehicle_examine_player_for(const vehicle_defs_t *defs, const vehicle_t *v, int object, const vehicle_marker_t markers[], const float centre[3],
+                               float player_speed2, const vehicle_entrant_t *entrant, vehicle_action_t *action) {
     if (!v->created || (v->flags & VEH_F_DEAD)) return 0;          /* players.c :4094: nothing for a dead vehicle */
     if (!(v->up[2] > VEHICLE_FLIP_MIN_UP_Z)) {                     /* players.c :4161-4168 (G / V2): not upright, not upending, no driver: flip it */
         const dcvh_type_t *t = &defs->types[v->type];
@@ -1206,8 +1227,45 @@ int vehicle_examine_player(const vehicle_defs_t *defs, const vehicle_t *v, int o
     if (!(player_speed2 < VEHICLE_EXAMINE_SPEED2)) return 0;
     if (!(shz_vec3_magnitude_sqr(vget(v->ang)) < VEHICLE_EXAMINE_SPEED2)) return 0;
     int seat;
-    if (vehicle_find_seat(defs, v, markers, centre, &seat, NULL) != VEHICLE_SEAT_AVAILABLE) return 0;
-    return vehicle_action_offer(action, VEH_ACT_ENTER_VEHICLE, object, seat, shz_sqrtf(shz_vec3_distance_sqr(vget(v->com), vget(centre))));
+    const int state = vehicle_find_seat_for(defs, v, markers, centre, entrant, &seat, NULL);
+    if (state == VEHICLE_SEAT_NONE) return 0;
+    return vehicle_action_offer(action, state == VEHICLE_SEAT_OCCUPIED ? VEH_ACT_EVICT_VEHICLE : VEH_ACT_ENTER_VEHICLE, object, seat,   /* players.c :4120 / :4140 */
+                                shz_sqrtf(shz_vec3_distance_sqr(vget(v->com), vget(centre))));
+}
+
+int vehicle_evict_request(vehicles_t *vs, int vi, int seat) {   /* ai/ai.c:896 actor_stimulus_vehicle_eviction */
+    if (!vs || vi < 0 || vi >= VEHICLE_MAX || seat < 0 || seat >= VEHICLE_MAX_SEATS) return 0;
+    vehicle_t *v = &vs->v[vi];
+    if (!v->created || v->rider[seat] != 2 || !v->rider_actor[seat]) return 0;
+    v->evict |= (uint16_t)(1u << seat);
+    return 1;
+}
+
+int vehicle_ejects_riders(const vehicle_t *v) {   /* units/bipeds.c:4252-4256: rider_ejection && vehicle->object.up.k < 0 && _object_on_ground_bit */
+    return v && v->created && v->up[2] < 0.0f && v->ground_points > 0;
+}
+
+void vehicle_ignore_set(vehicles_t *vs, unsigned spawn, int vi) {   /* ai/actions.c:4232-4233 */
+    if (!vs || vi < 0 || vi >= VEHICLE_MAX || spawn >= 0xffffu || !vs->v[vi].created) return;
+    int row = -1;
+    for (int i = 0; i < VEHICLE_IGNORE_MAX && row < 0; i++) if (vs->ignore[i].spawn == spawn + 1) row = i;   /* one pair per unit: the new exit replaces it */
+    for (int i = 0; i < VEHICLE_IGNORE_MAX && row < 0; i++) if (!vs->ignore[i].spawn || (int32_t)(vs->tick - vs->ignore[i].until) >= 0) row = i;   /* a free or an ended row */
+    if (row < 0) {   /* full: the row that ends first goes */
+        row = 0;
+        for (int i = 1; i < VEHICLE_IGNORE_MAX; i++) if ((int32_t)(vs->ignore[i].until - vs->ignore[row].until) < 0) row = i;
+    }
+    vs->ignore[row].spawn = (uint16_t)(spawn + 1); vs->ignore[row].pad = 0;
+    vs->ignore[row].serial = vs->v[vi].serial;
+    vs->ignore[row].until = vs->tick + VEHICLE_IGNORE_TICKS;
+}
+
+int vehicle_ignored(const vehicles_t *vs, unsigned spawn, int vi) {   /* ai/actions.c:3778: vehicle == vehicle_ignore_index && game_time < vehicle_ignore_time */
+    if (!vs || vi < 0 || vi >= VEHICLE_MAX || !vs->v[vi].created) return 0;
+    for (int i = 0; i < VEHICLE_IGNORE_MAX; i++) {
+        const vehicle_ignore_t *r = &vs->ignore[i];
+        if (r->spawn == spawn + 1 && r->serial == vs->v[vi].serial && (int32_t)(vs->tick - r->until) < 0) return 1;
+    }
+    return 0;
 }
 
 int vehicle_flip(vehicles_t *vs, const vehicle_defs_t *defs, int vi, const float player_origin[3]) {   /* players.c :1962-1991 */
@@ -1484,6 +1542,7 @@ int vehicle_enter_actor(vehicles_t *vs, const vehicle_defs_t *defs, int vi, int 
     for (int i = 0; i < VEHICLE_MAX; i++) if (vehicle_actor_seat(&vs->v[i], actor_slot) >= 0) return 0;   /* one seat per unit */
     v->rider[seat] = 2;
     v->rider_actor[seat] = (uint8_t)(actor_slot + 1);
+    v->evict &= (uint16_t)~(1u << seat);                 /* 9c P1: a new rider has no eviction stimulus */
     if (row->flags & DCVH_SEAT_DRIVER) { v->driver = (int8_t)(actor_slot + 1); v->driver_seat = (uint8_t)(seat + 1); }
     if (row->flags & DCVH_SEAT_GUNNER) { v->gunner = (int8_t)(actor_slot + 1); v->gunner_seat = (uint8_t)(seat + 1); }
     v->at_rest = 0; v->air_ticks = 0;
@@ -1502,6 +1561,7 @@ void vehicle_exit_actor(vehicles_t *vs, int vi, int seat) {
     if (v->rider[seat] != 2) return;
     int slot = v->rider_actor[seat];
     v->rider[seat] = 0; v->rider_actor[seat] = 0; v->rider_spawn[seat] = 0;
+    v->evict &= (uint16_t)~(1u << seat);                 /* 9c P1: the stimulus belonged to the unit that left */
     if (v->pilot == VEH_PILOT_SEATED && v->pilot_seat == seat) {   /* P-C4: the pilot of a fighter is gone; no power, no path */
         v->pilot = VEH_PILOT_LOST;
         v->path_state = VEH_PATH_NONE; v->path_index = 0; v->flags &= ~(VEH_F_HOVER | VEH_F_FLY_LIST);

@@ -127,9 +127,9 @@ class RealB40Tests(unittest.TestCase):
         self.assertEqual(9, len(comp.pruned_globals))
         self.assertLessEqual(comp.global_count, cc.SHAKE_TEMP)
 
-    # 332 skipped nodes in 37 ops (333 until CAMP_CAMERA_NEAR_CLIP). The vehicle ops of the palette that is not simulated (VEHICLES False) are the bulk; the rest is cutscene, presentation and animation leftovers.
+    # 306 skipped nodes in 37 ops (333 until CAMP_CAMERA_NEAR_CLIP; 332 until ai_exit_vehicle became the real op CAMP_VEH_AI_EXIT, 9c P1). The vehicle ops of the palette that is not simulated (VEHICLES False) are the bulk; the rest is cutscene, presentation and animation leftovers.
     EXPECTED_SKIPS = {
-        "ai_allegiance": 2, "ai_exit_vehicle": 26, "ai_follow_target_ai": 4, "ai_go_to_vehicle": 47, "ai_teleport_to_starting_location": 1,
+        "ai_allegiance": 2, "ai_follow_target_ai": 4, "ai_go_to_vehicle": 47, "ai_teleport_to_starting_location": 1,
         "ai_vehicle_encounter": 42, "ai_vehicle_enterable_actor_type": 3, "ai_vehicle_enterable_disable": 15, "ai_vehicle_enterable_distance": 13,
         "cinematic_set_title": 3, "custom_animation": 24, "device_one_sided_set": 4, "device_set_never_appears_locked": 4, "effect_new_on_object_marker": 1, "game_difficulty_get_real": 1,
         "object_create_containing": 13, "object_destroy_containing": 13, "object_pvs_activate": 3, "object_set_scale": 4, "object_teleport": 8, "objects_attach": 2,
@@ -143,7 +143,7 @@ class RealB40Tests(unittest.TestCase):
         for row in self.report["audit"]["skipped"]:
             folded[row["op"]] = folded.get(row["op"], 0) + row["count"]
         self.assertEqual(self.EXPECTED_SKIPS, folded)
-        self.assertEqual(332, sum(folded.values()))   # cinematic_set_near_clip_distance is real since CE fidelity A5
+        self.assertEqual(306, sum(folded.values()))   # cinematic_set_near_clip_distance is real since CE fidelity A5; ai_exit_vehicle since 9c P1
 
     def test_no_wait_can_deadlock(self):
         """7 waits are made only of skipped predicates; every one passes with the proceed value of its call site: 0 deadlock risks."""

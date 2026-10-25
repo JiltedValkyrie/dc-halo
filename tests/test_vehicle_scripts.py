@@ -109,7 +109,8 @@ class CompilerTests(unittest.TestCase):
             self.assertIn(f"CAMP_VEH_{name} = {value}" if name != "FREE_RIDERS" else f"CAMP_VEH_{name} = {value}", header)
         self.assertEqual(cc.VEH_OPS, {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 10, "load_magic": 7, "hover": 8, "recording": 9, "cargo": 11,
                                       "load_squad": 12, "unload": 13, "camera": 14, "go_to": 15, "door": 16, "collideable": 17,
-                                      "first_person": 18, "aim": 19})   # P-C2 added the first four of the second row, P-C3 the squads, P-C5 the relative camera, work item E go_to, work item F door and collideable, CE fidelity A2 the Chief's first person camera and aim
+                                      "first_person": 18, "aim": 19, "ai_exit": 20})   # P-C2 added the first four of the second row, P-C3 the squads, P-C5 the relative camera, work item E go_to, work item F door and collideable, CE fidelity A2 the Chief's first person camera and aim, 9c P1 ai_exit_vehicle
+        self.assertIn("CAMP_VEH_AI_EXIT = 20", header)
         self.assertEqual(pnames.index("CAMP_P_VEH_GOING"), cc.PRED["veh_going"])
         self.assertIn("CAMP_VEH_GO_TO = 15", header)
         self.assertIn("CAMP_VQ_GOING", header)
@@ -364,12 +365,16 @@ PREFIX += "static void script_camera_set_first_person(uint32_t name, uint32_t se
 PREFIX += "static void script_camera_aim_recording(uint32_t name, uint32_t recording) { (void)name; (void)recording; }\n"
 
 SCRIPT_FUNCTIONS = ("vehicle_slot_of_name", "vehicle_campaign_query", "vehicle_moving_near_player", "vehicle_script_actor", "vehicle_seat_exit_spot",
-                    "vehicle_actor_place_at_seat", "vehicle_actor_leave", "vehicle_ride_slot", "vehicle_pilot_die", "vehicle_lost_riders", "vehicle_riders_frame", "vehicle_script_event",
+                    "vehicle_actor_place_at_seat", "vehicle_actor_leave", "vehicle_riders_tick", "vehicle_player_rule", "vehicle_ride_slot", "vehicle_pilot_die", "vehicle_lost_riders", "vehicle_riders_frame", "vehicle_script_event",
                     "board_actor", "board_floor", "board_done", "level_board_dest", "vehicle_help_player_tick", "vehicle_boarding_tick")   # work item E: the boarding glue is level.c copied, too
 
 HARNESS = PREFIX.replace("static void vehicle_riders_frame(void) {}   /* P-B5: tests/test_vehicle_scripts.py runs the real one against real actors */\n"
                          "static void vehicle_lost_riders(void) {}    /* work item E: the units of a deleted vehicle (vehicles_reconcile ends with it); tests/test_vehicle_scripts.py runs the real one */\n",
                          "static void vehicle_riders_frame(void);\nstatic void vehicle_lost_riders(void);\n") \
+    .replace("static void vehicle_player_rule(int vi, vehicle_entrant_t *rule) { (void)vi; memset(rule, 0, sizeof(*rule)); }   /* 9c P1: no actors here; tests/test_vehicle_scripts.py runs the real one */\n",
+             "static void vehicle_player_rule(int vi, vehicle_entrant_t *rule);\n") \
+    + "static int stuck_slot = -1;   /* 9c P1: the actor slot with a delayed attached projectile (gameplay.c is not linked) */\n" \
+    + "__attribute__((weak)) int gameplay_actor_attached_delayed(const gameplay_t *g, int slot) { (void)g; return slot == stuck_slot; }\n" \
     + "#define BOARD_FLOOR_LIFT 3.0f   /* level.c: the same value */\n" \
     + "static unsigned forgotten[16]; static int forgotten_count;\n" \
     + "__attribute__((weak)) void gameplay_forget_actor(gameplay_t *g, uint32_t id) { (void)g; if (forgotten_count < 16) forgotten[forgotten_count++] = id; }   /* gameplay.c is not linked */\n" \
@@ -719,6 +724,130 @@ int main(int argc, char **argv) {
     assert(campaign_spawn_alive(&campaign, 0) && campaign_spawn_alive(&campaign, 2));     /* the others are untouched */
     assert(forgotten_count == 2 && forgotten[0] + forgotten[1] == 4);
     assert(!(ai_state.unit[1].flags & AI_U_BOARD) && !(ai_state.unit[3].flags & AI_U_BOARD));
+    /* 11. 9c P1, riders get out (units.c:5132 unit_find_nearby_seat, players.c:1932-1959 player_handle_action, ai/actions.c:4185 actor_action_handle_vehicle_exit, units/bipeds.c:4252
+     * biped_update rider_ejection, ai/ai_script.c:3840 ai_exit_vehicle). The player is offered the marine's driver seat (EVICT_VEHICLE), the press gives the rider the stimulus (no
+     * swap), its next decision takes it out beside the hog and it ignores the hog for 180 ticks; the next press enters. */
+    reset();
+    create_object(12, 1);
+    vehicles_reconcile();
+    slot = vehicle_find_placement(&vehicles, jeep);
+    ai_data.storage = (void *)&ai_data;
+    vehicle_defs.seat_markers = &vehicle_seat_marker[0][0];
+    {
+        float focus[3] = { 30.0f, -8.0f, g_floor_z };
+        for (int i = 0; i < 120; i++) { gameplay.tick++; vehicles_frame(1.0f / 30.0f, focus); }
+    }
+    vehicle_t *hv = &vehicles.v[slot];
+    memset(board_spawns, 0, sizeof(board_spawns));
+    for (int k = 0; k < 4; k++) { board_spawns[k].id = (uint32_t)k; board_spawns[k].encounter = 1; }
+    campaign.spawn_count = 4; campaign.spawns = board_spawns;
+    campaign.state.spawn_active[0] = 0x3;
+    for (int k = 0; k < 2; k++) {
+        gameplay_actor_t *a = &gameplay.actors[10 + k];
+        memset(a, 0, sizeof(*a));
+        a->occupied = 1; a->id = (uint32_t)k; a->state = GP_IDLE; a->kind = GP_MARINE; a->faction = GP_HUMAN;
+        a->pos[0] = hv->com[0] + 3.0f + (float)k; a->pos[1] = hv->com[1]; a->pos[2] = g_floor_z;
+    }
+    vehicle_op(CAMP_VEH_ENTER, 12, 1u, (float)(hash("w-driver") | 1u << 16));            /* the first unit of encounter 1 drives */
+    assert(hv->rider[0] == 2 && hv->rider_actor[0] == 11 && hv->driver == 11 && (gameplay.actors[10].ai_flags & GP_AI_SEATED));
+    { float focus[3] = { 30.0f, -8.0f, g_floor_z }; gameplay.tick++; vehicles_frame(1.0f / 30.0f, focus); }
+    {
+        const float *eo = vehicle_defs.seats[vehicle_defs.types[0].first_seat].enter_offset;
+        float local[3] = { eo[0], 0.35f + eo[1] + 0.5f, 0.45f + eo[2] }, centre[3];
+        vehicle_model_to_world(&vehicle_defs, hv, local, centre);
+        cam[0] = centre[0]; cam[1] = centre[1]; cam[2] = centre[2] + coll_eye_offset(player_head) - 0.5f * player_head;
+    }
+    float pfeet[3] = { cam[0], cam[1], cam[2] - coll_eye_offset(player_head) - COLL_RADIUS };
+    const float pcam[3] = { cam[0], cam[1], cam[2] };
+    vehicle_offer_update(1.0f / 30.0f, pfeet);
+    vehicle_offer_update(1.0f / 30.0f, pfeet);
+    assert(vehicle_offer.result == VEH_ACT_EVICT_VEHICLE && vehicle_offer.object == slot && vehicle_offer.seat == 0);   /* the driver's seat too */
+    assert(last_prompt_kind == 1 && last_prompt_a0 == vehicle_defs.seats[vehicle_defs.types[0].first_seat].icon_text);   /* hud.c:557: the enter message for both */
+    {
+        vehicle_entrant_t rule;
+        vehicle_player_rule(slot, &rule);
+        assert(rule.evictable == 1u && !rule.enemy_aboard);
+        assert(vehicle_seat_state(&vehicle_defs, hv, 0, &rule) == VEHICLE_SEAT_OCCUPIED && vehicle_seat_state(&vehicle_defs, hv, 0, NULL) == VEHICLE_SEAT_NONE);
+    }
+    vehicle_player_action();                                                              /* the press: ai_try_vehicle_eviction(.., TRUE) */
+    assert(player_vehicle == -1 && hv->rider[0] == 2 && hv->evict == 1u);                 /* no swap: the rider gets the stimulus only */
+    vehicle_boarding_tick();                                                              /* its next decision */
+    assert(hv->rider[0] == 0 && hv->driver == -1 && hv->evict == 0 && !(gameplay.actors[10].ai_flags & GP_AI_SEATED));
+    assert(vehicle_ignored(&vehicles, 0, slot) && !vehicle_ignored(&vehicles, 1, slot));
+    {
+        const float dx = gameplay.actors[10].pos[0] - hv->com[0], dy = gameplay.actors[10].pos[1] - hv->com[1];
+        assert(dx * dx + dy * dy < 9.0f && fabsf(gameplay.actors[10].pos[2] - g_floor_z) < 0.6f);   /* it stands beside the hog (the seat's exit spot) */
+    }
+    vehicle_offer_update(1.0f / 30.0f, pfeet);
+    assert(vehicle_offer.result == VEH_ACT_ENTER_VEHICLE && vehicle_offer.seat == 0);
+    vehicle_player_action();                                                              /* the next press enters */
+    assert(player_vehicle == slot && hv->rider[0] == 1 && hv->driver == 0);
+    /* actor_action_allowed_to_enter_vehicle: the help rule (every 45 ticks, the player drives) sends the other marine, not the one that just got out */
+    for (int i = 0; i < 46; i++) { float focus[3] = { hv->com[0], hv->com[1], g_floor_z }; gameplay.tick++; vehicles_frame(1.0f / 30.0f, focus); vehicle_boarding_tick(); }
+    assert(vehicle_board_find(&vehicles, 1) >= 0 && vehicle_board_find(&vehicles, 0) < 0 && vehicle_ignored(&vehicles, 0, slot));
+    for (int i = 0; i < 180; i++) { float focus[3] = { hv->com[0], hv->com[1], g_floor_z }; gameplay.tick++; vehicles_frame(1.0f / 30.0f, focus); vehicle_boarding_tick(); }
+    assert(!vehicle_ignored(&vehicles, 0, slot));
+    assert(vehicle_board_find(&vehicles, 0) >= 0 || vehicle_actor_seat(hv, 10) >= 0);     /* the window is over: it may board again */
+    vehicle_board_cancel(&vehicles, 0); vehicle_board_cancel(&vehicles, 1);
+    for (int s = 1; s < 3; s++) if (hv->rider[s] == 2) vehicle_exit_actor(&vehicles, slot, s);
+    gameplay.actors[10].ai_flags = gameplay.actors[11].ai_flags = 0;
+    /* rider_ejection: upside down on the ground throws the riders out, the player too (his seat phase ends); upside down in the air does not */
+    assert(vehicle_enter_actor(&vehicles, &vehicle_defs, slot, 2, 11)); gameplay.actors[11].ai_flags |= GP_AI_SEATED;
+    float up0[3], fwd0[3];
+    memcpy(up0, hv->up, 12); memcpy(fwd0, hv->forward, 12);
+    hv->up[0] = hv->up[1] = 0.0f; hv->up[2] = -1.0f;
+    const uint8_t ground0 = hv->ground_points;
+    hv->ground_points = 0;
+    vehicle_boarding_tick();
+    assert(hv->rider[2] == 2 && hv->seat_phase == VEHICLE_PHASE_SEATED);                 /* airborne: nobody leaves */
+    hv->ground_points = 2;
+    vehicle_boarding_tick();
+    assert(hv->rider[2] == 0 && hv->gunner == -1 && !(gameplay.actors[11].ai_flags & GP_AI_SEATED) && !vehicle_ignored(&vehicles, 1, slot));   /* unit_exit_seat_end, no ignore */
+    assert(hv->seat_phase == VEHICLE_PHASE_EXIT_DONE);
+    vehicle_player_frame(pfeet);
+    assert(player_vehicle == -1 && hv->rider[0] == 0 && hv->driver == -1);
+    memcpy(hv->up, up0, 12); memcpy(hv->forward, fwd0, 12); hv->ground_points = ground0;
+    /* unit_can_enter_seat: an enemy rider refuses the player every seat (its own seat is no eviction either); a friendly one does not */
+    memcpy(cam, pcam, 12);
+    gameplay.actors[11].faction = GP_COVENANT;
+    assert(vehicle_enter_actor(&vehicles, &vehicle_defs, slot, 1, 11)); gameplay.actors[11].ai_flags |= GP_AI_SEATED;
+    vehicle_offer_update(1.0f / 30.0f, pfeet);
+    vehicle_offer_update(1.0f / 30.0f, pfeet);
+    assert(vehicle_offer.result == VEH_ACT_RELOAD);
+    {
+        vehicle_entrant_t rule;
+        vehicle_player_rule(slot, &rule);
+        assert(rule.enemy_aboard && rule.evictable == 0 && vehicle_seat_state(&vehicle_defs, hv, 0, &rule) == VEHICLE_SEAT_NONE && vehicle_seat_state(&vehicle_defs, hv, 1, &rule) == VEHICLE_SEAT_NONE);
+    }
+    /* actor_action_handle_vehicle_exit: an enemy player in the same vehicle (a script seat bypasses the refusal) makes the rider get out */
+    vehicle_player_enter(slot, 0);
+    assert(player_vehicle == slot);
+    vehicle_boarding_tick();
+    assert(hv->rider[1] == 0 && vehicle_ignored(&vehicles, 1, slot));
+    vehicle_player_request_exit(); vehicle_player_frame(pfeet);
+    assert(player_vehicle == -1);
+    gameplay.actors[11].faction = GP_HUMAN;
+    vehicle_offer_update(1.0f / 30.0f, pfeet);
+    assert(vehicle_offer.result == VEH_ACT_ENTER_VEHICLE);
+    /* a passenger with a stuck grenade (actors.c:1792 delayed_attached_projectile) gets out; a braindead one does not decide */
+    assert(vehicle_enter_actor(&vehicles, &vehicle_defs, slot, 1, 11)); gameplay.actors[11].ai_flags |= GP_AI_SEATED;
+    stuck_slot = 11;
+    gameplay.actors[11].ai_flags |= GP_AI_BRAINDEAD;
+    vehicle_boarding_tick();
+    assert(hv->rider[1] == 2);
+    gameplay.actors[11].ai_flags &= (uint16_t)~GP_AI_BRAINDEAD;
+    vehicle_boarding_tick();
+    assert(hv->rider[1] == 0 && !(gameplay.actors[11].ai_flags & GP_AI_SEATED));
+    stuck_slot = -1;
+    /* ai_exit_vehicle: every rider of the reference gets out at once, no ignore window */
+    memset(vehicles.ignore, 0, sizeof(vehicles.ignore));
+    assert(vehicle_enter_actor(&vehicles, &vehicle_defs, slot, 0, 10)); gameplay.actors[10].ai_flags |= GP_AI_SEATED;
+    assert(vehicle_enter_actor(&vehicles, &vehicle_defs, slot, 2, 11)); gameplay.actors[11].ai_flags |= GP_AI_SEATED;
+    vehicle_op(CAMP_VEH_AI_EXIT, CAMP_VEH_ANY, 2u, 0);                                    /* another encounter: nobody moves */
+    assert(hv->rider[0] == 2 && hv->rider[2] == 2);
+    vehicle_op(CAMP_VEH_AI_EXIT, CAMP_VEH_ANY, 1u, 0);
+    assert(hv->rider[0] == 0 && hv->rider[2] == 0 && hv->driver == -1 && hv->gunner == -1 && !vehicle_ignored(&vehicles, 0, slot));
+    assert(!(gameplay.actors[10].ai_flags & GP_AI_SEATED) && !(gameplay.actors[11].ai_flags & GP_AI_SEATED));
 
     printf("0 failures\n");
     return 0;
