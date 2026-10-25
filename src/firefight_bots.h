@@ -59,7 +59,7 @@ static const ffb_person_t ffb_people[FFB_BOTS] = {
         "Master Sergeant grade. Veteran gunner: the squad's anvil.", "Varga Station, a refinery ring.",
         "Divorced from Mirela. A daughter, Anja, 12, lives with her mother; he writes every week.", "Drives if nobody else will; would rather ride the gun.",
         "Pressure is the point.", "Takes orders literally and finishes them; short hot bursts at close range; stays on the front line.",
-        "Eighteen years a Marine gunnery sergeant, then the Spartan program took him as a veteran mentor, an adult in a unit of young ones. He did not want to retire. He counts rounds aloud, chews mints and carries a lopsided clay charm Anja fired at school, which he taps before every wave. He fears being the slow one and fears cracks in his kit. He calls the Chief Chief and means it.",
+        "Eighteen years a Marine gunnery sergeant, on the ring when it fell, then the Spartan program took him as a veteran mentor, an adult in a unit of young ones. He did not want to retire. He counts rounds aloud, chews mints and carries a lopsided clay charm Anja fired at school, which he taps before every wave. He fears being the slow one and fears cracks in his kit. He calls the Chief Chief and means it.",
         "Kilns are where clay is turned into something hard by fire. Potters used to set a little clay figure by the kiln and ask the kiln gods to keep the work from cracking; the old forge gods, Hephaestus and Vulcan, were smiths who made servants of metal; in Jewish folklore a golem of clay obeys the word written into it. So KILN is tempered by pressure, superstitious about breakage, and does exactly what he is told.",
     },
     {   /* bot 4, White */
