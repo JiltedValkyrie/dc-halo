@@ -104,7 +104,9 @@ Compatible second stick needs adapter exposing Maple second-stick axes.
 MAIN MENU > FIREFIGHT (README "FIREFIGHT"; a Halo: DCE extra, DEPARTURE, not in OpenCE). The game controls are the campaign's own, the scheme you chose
 (move, look, fire, reload / pick up and swap, melee, grenade, zoom, crouch, jump, switch weapon). Walking into a weapon takes it; the swap prompt and
 the hold-to-swap rule are the campaign's. START opens the pause menu: RESUME, SETTINGS, DEBUG INFO, QUIT TO TITLE (QUIT leaves FIREFIGHT to the main
-menu; nothing is saved). The barrier at 18 wu stops you and glows blue near it. No new button.
+menu; nothing is saved). The barrier at 18 wu stops you and glows blue near it. No new button in the game.
+The start page (MAIN MENU > FIREFIGHT): UP / DOWN between FIGHT and START, LEFT / RIGHT on FIGHT pick FLOOD or COVENANT among the sides the disc can host, A on START begins,
+B goes back. On the VICTORY screen (wave 10 cleared): A goes on into ENDLESS, B finishes and leaves.
 
 # DREAMCAST MAGIC controls
 

@@ -6,7 +6,7 @@
 typedef enum { PAGE_TITLE, PAGE_MAIN, PAGE_CAMPAIGN, PAGE_SETTINGS,
                PAGE_CONTROLS, PAGE_CREDITS, PAGE_GUIDE, PAGE_VIDEO, PAGE_PAUSE, PAGE_REMAP,
                PAGE_HELP, PAGE_VIDEO_CONFIRM, PAGE_VMU, PAGE_WIDE_TEST,
-               PAGE_SCHEME_ASK, PAGE_SCHEME_WARN } menu_page_t;   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
+               PAGE_SCHEME_ASK, PAGE_SCHEME_WARN, PAGE_FIREFIGHT } menu_page_t;   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
 enum { INPUT_UP=1, INPUT_DOWN=2, INPUT_LEFT=4, INPUT_RIGHT=8,
        INPUT_ACCEPT=16, INPUT_BACK=32,
        INPUT_TAB_PREV=64, INPUT_TAB_NEXT=128 };   /* the L and R triggers (PAGE_VIDEO's tabs) */
@@ -54,6 +54,7 @@ typedef struct {
 #define GALLERY_MODE 1
 /* FIREFIGHT (src/firefight.h, level.c level_firefight): the wave mode of the main menu, after DREAMCAST MAGIC. A Halo: DCE DEPARTURE, not OpenCE. Kill switch: 0 hides the row. */
 #define FIREFIGHT_MODE 1
+#define MENU_FF_SIDES 2   /* firefight_waves.h FF_SIDES (level.c asserts it) */
 #define MAIN_ROWS (5 + GALLERY_MODE + FIREFIGHT_MODE)    /* campaign, settings, video, controls, credits, DREAMCAST MAGIC, FIREFIGHT */
 #define SETTINGS_ROWS 7 /* music, volume, menu sounds, debug info, god mode, vmu screens, defaults */
 /* VMU SCREENS page (from SETTINGS): what each controller VMU LCD shows while a level plays (vmu.c draws them). VMU 1..4 are the
@@ -254,6 +255,8 @@ typedef struct {
     int scheme_row;            /* PAGE_SCHEME_ASK: the highlighted scheme (CONTROLS_SCHEMES rows), session only */
     int scheme_warn_choice;    /* PAGE_SCHEME_WARN: 0 KEEP DUAL STICK, 1 CHOOSE ANOTHER, session only */
     int music_enabled, music_volume, effects_enabled;
+    int ff_side, ff_row;       /* PAGE_FIREFIGHT: the side the waves are made of (firefight_waves.h FF_SIDE_*: 0 FLOOD, 1 COVENANT), and the row (0 FIGHT, 1 START); session only */
+    unsigned ff_sides;         /* the sides this disc can host, one bit each (main.c sets it from level_firefight_sides) */
     int launch_level;          /* 1 new, 2 resume, 3 checkpoint, 4 abandon, 5 continue the VMU save, 6 DREAMCAST MAGIC (main.c level_gallery), 7 CREDITS (main.c level_credits), 9 FIREFIGHT (main.c level_firefight),
                                  * 8 SAVE, then abandon: XTREME picked in a running game (the host saves; saved -> it runs 4, not saved -> menu_save_failed and the game goes on) */
     int save_present, save_map, save_difficulty, save_won;   /* a campaign save on the VMU (main.c reads its header): the CAMPAIGN page then offers CONTINUE */

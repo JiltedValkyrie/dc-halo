@@ -497,6 +497,23 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->remap_capture = 1;
         return MENU_ACCEPT;
     }
+    if (m->page == PAGE_FIREFIGHT) {   /* FIGHT: LEFT / RIGHT pick the side among those the disc can host; START (A) begins (B goes back, above) */
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->ff_row ^= 1; return MENU_MOVE; }
+        if (m->ff_row == 0) {
+            if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
+                const int step = (movement & INPUT_RIGHT) ? 1 : MENU_FF_SIDES - 1;
+                for (int k = 1; k < MENU_FF_SIDES; k++) {
+                    const int side = (m->ff_side + step * k) % MENU_FF_SIDES;
+                    if (m->ff_sides >> side & 1u) { m->ff_side = side; return MENU_MOVE; }
+                }
+            }
+            return MENU_SILENT;
+        }
+        if (!(pressed & INPUT_ACCEPT) || !(m->ff_sides >> m->ff_side & 1u)) return MENU_SILENT;
+        m->launch_level = 9;
+        m->page = PAGE_MAIN;
+        return MENU_ACCEPT;
+    }
     if (m->page == PAGE_VMU) {
         m->vmu_row = clamp(m->vmu_row, 0, VMU_ROWS - 1);
         if (movement & (INPUT_UP|INPUT_DOWN)) {
@@ -540,9 +557,11 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             m->launch_level = 6;
             return MENU_ACCEPT;
         }
-        if (FIREFIGHT_MODE && *row == 6) {   /* FIREFIGHT (DEPARTURE, not OpenCE): main.c runs level_firefight; not over a campaign in progress (it would drop that map's tables) */
+        if (FIREFIGHT_MODE && *row == 6) {   /* FIREFIGHT (DEPARTURE, not OpenCE): its start page (FIGHT, START), then main.c runs level_firefight; not over a campaign in progress (it would drop that map's tables) */
             if (m->campaign_active) return MENU_SILENT;
-            m->launch_level = 9;
+            m->page = PAGE_FIREFIGHT;
+            m->ff_row = 0;
+            for (int k = 0; k < MENU_FF_SIDES && !(m->ff_sides >> m->ff_side & 1u); k++) m->ff_side = (m->ff_side + 1) % MENU_FF_SIDES;   /* the first side this disc can host */
             return MENU_ACCEPT;
         }
         if (*row == 4 && !m->campaign_active) {   /* CREDITS: the full roll (main.c level_credits); with a campaign in memory the short page, as DREAMCAST MAGIC cannot drop its tables */

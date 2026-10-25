@@ -99,6 +99,7 @@
 #include "secondary_motion.h"
 #include "body_motion.h"
 #include "firefight.h"
+#include "firefight_waves.h"
 #include "sh4dow_dc.h"   /* sh4dow-dc/include: the soft limb self-shadow library (head_ss_*) */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
@@ -696,6 +697,30 @@ static int firefight_extra_trace(const float a[3], const float b[3], float radiu
     t->material = WPN_MAT_STONE;   /* the floor, the props and the barrier: footsteps, impacts and decals read stone (OpenCE material type 2) */
     return 1;
 }
+/* FIREFIGHT piece B: the run. The resolved roster (the side's units the host map really has) is fixed for the visit; ff is the run's state, cleared at each run. */
+#define FF_CALL_MAX 4
+static struct {
+    unsigned count;
+    uint32_t model_tag[FF_ROSTER_MAX], variant_tag[FF_ROSTER_MAX];
+    uint8_t kind[FF_ROSTER_MAX], faction[FF_ROSTER_MAX], heavy[FF_ROSTER_MAX];
+    const char *label[FF_ROSTER_MAX];
+} ff_ros;
+static struct {
+    int side;
+    ff_dir_t dir;
+    ff_wave_t wave;
+    uint32_t next_row;
+    int score;                      /* the closed waves' scores */
+    unsigned kills;
+    unsigned shots[WPN_TYPES], kill_with[WPN_TYPES];
+    uint8_t looted[WPN_TYPES];      /* the weapon in the player's hand now came from an enemy */
+    int over, leave;
+    uint32_t hit_serial;
+    unsigned live;
+    struct { char text[28]; float age; } call[FF_CALL_MAX];
+    char banner[48];
+    float banner_age, over_age;
+} ff;
 /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): the viewer has no BSP and no light grid. These stand in for them: the floor's plane is the ray's receiver (gallery_ground_trace), the key
  * light is the room's lighting (shadow_lighting), and shadow_in_cutscene is true so every character gets the volume and soft passes a cutscene does. */
 static float gallery_floor_z;                      /* world z of the floor plane */
@@ -13913,6 +13938,51 @@ static void firefight_draw(int translucent) {
     draw_alpha = was_alpha;
 }
 
+/* FIREFIGHT's screen text: the wave and the clock, the enemies and the score, the style callouts, the banner, the end. 640x480, centred; no texture beyond the HUD font. */
+static void ff_center(float y, const char *text, float scale, uint32_t argb) {
+    hud_text(320.0f - hud_text_width(text, scale) * 0.5f, y, text, scale, 100, argb);
+}
+static uint32_t ff_fade(uint32_t rgb, float alpha) {
+    if (alpha < 0.0f) alpha = 0.0f;
+    if (alpha > 1.0f) alpha = 1.0f;
+    return (uint32_t)(alpha * 255.0f) << 24 | (rgb & 0xffffffu);
+}
+static void firefight_hud(void) {
+    if (!firefight_mode || !hud_text_ready()) return;
+    char line[96];
+    const ff_dir_t *d = &ff.dir;
+    if (d->state == FF_DIR_PRE) {
+        snprintf(line, sizeof(line), "WAVE 1 IN %d", (int)(d->pre_left + 0.99f));
+        ff_center(34.0f, line, 0.8f, 0xffe8f6ff);
+    } else {
+        snprintf(line, sizeof(line), "WAVE %d%s", d->wave, d->endless ? "  ENDLESS" : "");
+        ff_center(34.0f, line, 0.8f, 0xffe8f6ff);
+    }
+    {
+        const unsigned left = ff.live + d->to_spawn;
+        const float health = (gameplay.player.health + gameplay.player.shield) * 0.5f;
+        const int now_score = ff.score + (d->wave > 0 && !ff.over ? ff_wave_score(d->wave, ff.wave.kills, health, ff.wave.style) : 0);
+        snprintf(line, sizeof(line), "ENEMIES %u    SCORE %d    KILLS %u", left, now_score, ff.kills);
+        hud_small_text(320.0f - 4.0f * (float)strlen(line), 66.0f, line, 0xffc8dcea);
+    }
+    if (ff.banner[0] && ff.banner_age < 3.5f) ff_center(96.0f, ff.banner, 0.7f, ff_fade(0xffd796, 3.5f - ff.banner_age));
+    for (int i = 0; i < FF_CALL_MAX; i++) {
+        if (!ff.call[i].text[0] || ff.call[i].age > 1.6f) continue;
+        const float a = 1.6f - ff.call[i].age;
+        ff_center(310.0f - ff.call[i].age * 14.0f + (float)i * 4.0f, ff.call[i].text, 0.6f, ff_fade(0xffe27a, a * 1.4f));
+    }
+    if (ff.over) {
+        ff_center(150.0f, "GAME OVER", 1.2f, 0xffff6040);
+        snprintf(line, sizeof(line), "WAVE %d    SCORE %d    KILLS %u", d->wave, ff.score, ff.kills);
+        ff_center(215.0f, line, 0.6f, 0xffffffff);
+    } else if (d->state == FF_DIR_VICTORY) {
+        ff_center(140.0f, "VICTORY", 1.3f, 0xff9fe870);
+        snprintf(line, sizeof(line), "SCORE %d    KILLS %u", ff.score, ff.kills);
+        ff_center(210.0f, line, 0.6f, 0xffffffff);
+        ff_center(270.0f, "A  ENDLESS        B  FINISH", 0.6f, 0xffe8f6ff);
+    }
+}
+
 static void render_world(void) {
     frame_profile_enter(&frame_profile, FP_VISIBILITY, timer_us_gettime64());
     frame_far_z = cinema_mode ? (space_exterior ? 8192.0f : 2048.0f) : far_gameplay;   /* every a10_space shot, not only x10's: x20's lifepod and Autumn hull shots stand farther than 2048 wu from the camera and were clipped away, leaving only the sky (sky_depth.h's band tops out under 1/8192) */
@@ -13993,6 +14063,7 @@ static void render_world(void) {
     if(pause_active) flash_last_ms=0;   /* the light power does not advance while paused (OpenCE ticks only in play): the first frame back has dt 0 */
     if(!pause_active) {
     PROFILE_JOB(FP_FX, FX_TIMED(3, draw_weapon_effects()));
+    firefight_hud();   /* FIREFIGHT: the wave, the score, the callouts */
     if(campaign_mode && !cinema_mode) {
         /* M4: no red flash and no "YOU DIED - RETRYING" while dead (neither is in OpenCE; player_effect_update wipes the flash of the killing blow) */
         if(gameplay.player.damage_flash>0 && !gameplay.player.dead) rect(0,0,640,480,0x30ff1000);
@@ -15916,6 +15987,193 @@ static void carrier_burst_flush(void) {
         }
 }
 
+/* ---- FIREFIGHT piece B (firefight_waves.h, docs/plans/FIREFIGHT.md): the waves made real. The units are campaign rows (campaign_synth_unit) that populate_actors turns into the
+ * campaign's own actors, fought, killed and looted by the campaign's own code; this is only the director's side: orders to rows, the wave ledger, the style callouts, the loot
+ * ledger. DEPARTURE, not OpenCE. ---- */
+static void firefight_say(const char *text) {
+    snprintf(ff.banner, sizeof(ff.banner), "%s", text);
+    ff.banner_age = 0.0f;
+}
+static void firefight_callout(const char *text) {
+    int slot = 0;
+    for (int i = 0; i < FF_CALL_MAX; i++) {   /* a free (or the oldest) slot */
+        if (!ff.call[i].text[0] || ff.call[i].age > 1.6f) { slot = i; break; }
+        if (ff.call[i].age > ff.call[slot].age) slot = i;
+    }
+    snprintf(ff.call[slot].text, sizeof(ff.call[slot].text), "%s", text);
+    ff.call[slot].age = 0.0f;
+}
+static void firefight_callouts(unsigned bits) {
+    if (bits & FF_C_HEADSHOT) { char t[28]; snprintf(t, sizeof(t), "HEADSHOT +%u", FF_STYLE_HEADSHOT); firefight_callout(t); }
+    if (bits & FF_C_MELEE) { char t[28]; snprintf(t, sizeof(t), "MELEE +%u", FF_STYLE_MELEE); firefight_callout(t); }
+    if (bits & FF_C_GRENADE) { char t[28]; snprintf(t, sizeof(t), "GRENADE +%u", FF_STYLE_GRENADE); firefight_callout(t); }
+    if (bits & FF_C_ROADKILL) { char t[28]; snprintf(t, sizeof(t), "ROADKILL +%u", FF_STYLE_ROADKILL); firefight_callout(t); }
+    if (bits & FF_C_AIRBORNE) { char t[28]; snprintf(t, sizeof(t), "AIRBORNE +%u", FF_STYLE_AIRBORNE); firefight_callout(t); }
+    if (bits & FF_C_LOOTED) { char t[28]; snprintf(t, sizeof(t), "LOOTED +%u", FF_STYLE_LOOTED); firefight_callout(t); }
+    if (bits & FF_C_MULTIKILL) { char t[28]; snprintf(t, sizeof(t), "MULTIKILL +%u", FF_STYLE_MULTI); firefight_callout(t); }
+    if (bits & FF_C_NO_DAMAGE) { char t[28]; snprintf(t, sizeof(t), "NO DAMAGE +%u", FF_STYLE_NO_DAMAGE); firefight_callout(t); }
+}
+
+/* GP_EVENT_ACTOR_DEAD (combat_event, before the row is marked dead): the kill record is on the actor. The player's kills earn style: a headshot (the part of the killing hit),
+ * a melee blow, an explosion that was not a rocket (a grenade; HYPOTHESIS: a plasma or frag grenade is the only other explosion the player makes), the player or the enemy off
+ * the ground, a weapon he took from an enemy. The kill counts for the wave whoever made it. */
+static void firefight_kill(uint32_t id) {
+    if (!firefight_mode || ff.over) return;
+    const gameplay_actor_t *dead = NULL;
+    for (int i = 0; i < GP_MAX_ACTORS; i++) if (gameplay.actors[i].occupied && gameplay.actors[i].id == id) { dead = &gameplay.actors[i]; break; }
+    unsigned flags = 0, callouts = 0;
+    if (dead && dead->death_source == -1) {
+        flags = FF_K_PLAIN;
+        if (dead->death_part == GP_PART_HEAD) flags |= FF_K_HEADSHOT;
+        if (dead->death_kind == GP_HIT_MELEE) flags |= FF_K_MELEE;
+        if (dead->death_kind == GP_HIT_EXPLOSION && weapon.kind != WPN_ROCKET) flags |= FF_K_GRENADE;
+        if (!player_grounded || fabsf(dead->vel[2]) > 0.02f) flags |= FF_K_AIRBORNE;
+        if (weapon.kind < WPN_TYPES && ff.looted[weapon.kind]) flags |= FF_K_LOOTED;
+        if (weapon.kind < WPN_TYPES) ff.kill_with[weapon.kind]++;
+    }
+    ff_wave_kill(&ff.wave, ff.dir.clock, flags, &callouts);
+    ff.kills++;
+    firefight_callouts(callouts);
+}
+
+/* The loot ledger. Enemy drops are procedural pickups (model tag 0, id 0x10000 + row): the state remembers them in gameplay.pickup_save, oldest first. Collected ones are
+ * forgotten (a row's next unit must be able to drop again), and no more than FF_DROPS_MAX lie uncollected: the oldest goes. */
+#define FF_DROPS_MAX 8
+static void firefight_forget_drop(uint32_t id) {
+    for (int i = 0; i < GP_MAX_PICKUPS; i++) if (gameplay.pickups[i].occupied && gameplay.pickups[i].id == id) { gameplay.pickups[i].occupied = 0; gameplay.pickups[i].amount = 0; }
+    for (unsigned k = 0; k < gameplay.pickup_save_count; k++)
+        if (gameplay.pickup_save[k].id == id) { memmove(&gameplay.pickup_save[k], &gameplay.pickup_save[k + 1], (size_t)(gameplay.pickup_save_count - k - 1) * sizeof(gameplay.pickup_save[0])); gameplay.pickup_save_count--; break; }
+}
+static void firefight_drops_trim(void) {
+    unsigned alive = 0;
+    for (unsigned k = 0; k < gameplay.pickup_save_count; ) {
+        const gameplay_pickup_save_t *p = &gameplay.pickup_save[k];
+        if (!p->model_tag && !p->remaining) { firefight_forget_drop(p->id); continue; }   /* taken: forget it (the list shifts, k stays) */
+        if (!p->model_tag) alive++;
+        k++;
+    }
+    while (alive > FF_DROPS_MAX) {
+        int removed = 0;
+        for (unsigned k = 0; k < gameplay.pickup_save_count && !removed; k++)
+            if (!gameplay.pickup_save[k].model_tag && gameplay.pickup_save[k].remaining) { firefight_forget_drop(gameplay.pickup_save[k].id); alive--; removed = 1; }
+        if (!removed) break;   /* the count and the table disagree: never loop on it */
+    }
+}
+/* A new wave: the ring is full again (the weapons, grenades and health the player took lie where they did). Only the TAKEN records go (remaining 0): one still lying keeps
+ * its record, else taking it would leave no mark and populate_pickups would put it down again at once. */
+static void firefight_rearm_ring(void) {
+    for (unsigned k = 0; k < gameplay.pickup_save_count; ) {
+        if (gameplay.pickup_save[k].model_tag && !gameplay.pickup_save[k].remaining) { memmove(&gameplay.pickup_save[k], &gameplay.pickup_save[k + 1], (size_t)(gameplay.pickup_save_count - k - 1) * sizeof(gameplay.pickup_save[0])); gameplay.pickup_save_count--; }
+        else k++;
+    }
+    for (uint32_t i = 0; i < static_placement_count; i++) if (placements[i].kind == 3 || placements[i].kind == 4) placements[i].hidden = 0;
+}
+
+/* One order of the director made real: a free package row (round robin: the oldest dead unit's), the unit written into it, the row's past cleared (the old record, the old
+ * body, the old drop), the unit placed. A Hunter beyond FF_HEAVY_LIVE_MAX alive is made the unit before it in the roster. Returns the row, or -1 when none is free. */
+static int firefight_spawn(const ff_order_t *o) {
+    const uint32_t pkg = campaign_package_spawns(&campaign);
+    if (!pkg || !ff_ros.count) return -1;
+    uint32_t row = UINT32_MAX;
+    for (uint32_t k = 0; k < pkg; k++) { const uint32_t r = (ff.next_row + k) % pkg; if (!campaign_spawn_alive(&campaign, r)) { row = r; break; } }
+    if (row == UINT32_MAX) return -1;
+    ff.next_row = (row + 1u) % pkg;
+    unsigned ri = o->roster_index < ff_ros.count ? o->roster_index : ff_ros.count - 1u;
+    if (ff_ros.heavy[ri]) {
+        unsigned heavy = 0;
+        for (uint32_t r = 0; r < campaign.spawn_count; r++) if (campaign_spawn_alive(&campaign, r) && campaign.spawns[r].kind == ff_ros.kind[ri]) heavy++;
+        if (heavy >= FF_HEAVY_LIVE_MAX) while (ri > 0 && ff_ros.heavy[ri]) ri--;
+    }
+    gameplay_forget_actor(&gameplay, row);
+    const int cs = corpse_find_by_actor(&corpse_pool, row);
+    if (cs >= 0) { corpse_remove(&corpse_pool, cs); corpse_vis[cs].valid = 0; }
+    firefight_forget_drop(0x10000u + row);
+    const float at[3] = { o->x, o->y, 0.0f };
+    campaign_synth_unit(&campaign, row, ff_ros.model_tag[ri], ff_ros.variant_tag[ri], ff_ros.kind[ri], ff_ros.faction[ri], at, o->yaw, 1);
+    return (int)row;
+}
+
+static void firefight_wave_end(int wave, int by_timer) {
+    const float health = (gameplay.player.health + gameplay.player.shield) * 0.5f;
+    unsigned callouts = 0;
+    const unsigned kills = ff.wave.kills, style_before = ff.wave.style;
+    const int gained = ff_wave_close(&ff.wave, wave, health, &callouts);
+    ff.score += gained;
+    firefight_callouts(callouts);
+    char t[48];
+    snprintf(t, sizeof(t), "WAVE %d CLEARED  +%d", wave, gained);
+    firefight_say(t);
+    printf("FIREFIGHT wave %d end (%s): %u kills, style %u (+%u), health %.0f, +%d, score %d, %u alive, %.0f s\n", wave, by_timer ? "timer" : "beaten", kills, style_before,
+           ff.wave.style - style_before, (double)health, gained, ff.score, ff.live, (double)ff.dir.clock);
+}
+
+/* The player died: the wave he was in counts its kills (the health at its end is 0), the run is over, the campaign's death clock then starts a fresh run. */
+static void firefight_over(void) {
+    ff.over = 1;
+    ff.over_age = 0.0f;
+    if (ff.dir.wave > 0) ff.score += ff_wave_score(ff.dir.wave, ff.wave.kills, 0.0f, ff.wave.style);
+    unsigned fav = 0;
+    for (unsigned k = 1; k < WPN_TYPES; k++) if (ff.shots[k] >= ff.shots[fav]) fav = k;
+    printf("FIREFIGHT RUN OVER: wave %d, %u kills, score %d, %.0f s, favourite weapon kind %u (%u shots)\n", ff.dir.wave, ff.kills, ff.score, (double)ff.dir.clock, fav, ff.shots[fav]);
+}
+
+/* Once a frame, after the campaign step. accept / back: A and B (or Enter, Esc) held now, for the victory screen. */
+static void firefight_tick(float dt, int accept, int back) {
+    if (!firefight_mode) return;
+    for (int i = 0; i < FF_CALL_MAX; i++) if (ff.call[i].text[0]) ff.call[i].age += dt;
+    ff.banner_age += dt;
+    if (gameplay.player.dead) {
+        if (!ff.over) firefight_over();
+        ff.over_age += dt;
+        return;
+    }
+    if (gameplay.player.hit_serial != ff.hit_serial) { ff.hit_serial = gameplay.player.hit_serial; ff.wave.damaged = 1; }
+    unsigned live = 0;
+    for (uint32_t i = 0; i < campaign.spawn_count; i++) if (campaign_spawn_alive(&campaign, i)) live++;
+    ff.live = live;
+    static uint8_t prev_accept, prev_back;
+    const int accept_edge = accept && !prev_accept, back_edge = back && !prev_back;
+    prev_accept = (uint8_t)accept; prev_back = (uint8_t)back;
+    if (ff.dir.state == FF_DIR_VICTORY) {
+        if (accept_edge) { ff_dir_go_endless(&ff.dir); firefight_say("ENDLESS"); }
+        else if (back_edge) ff.leave = 1;
+        return;
+    }
+    firefight_drops_trim();
+    ff_order_t orders[FF_LIVE_CAP];
+    unsigned events = 0;
+    const float where[2] = { gameplay.player_pos[0], gameplay.player_pos[1] };
+    unsigned n = ff_dir_step(&ff.dir, dt, live, where, orders, FF_LIVE_CAP, &events);
+    int rows[FF_LIVE_CAP], made = 0;
+    for (unsigned i = 0; i < n; i++) { const int r = firefight_spawn(&orders[i]); if (r >= 0) rows[made++] = r; }
+    if (made) {
+        populate_actors();   /* the new units are resident at once (the 8 tick refresh would wait up to 0.27 s) */
+        for (int k = 0; k < made; k++)
+            for (int i = 0; i < GP_MAX_ACTORS; i++) {
+                gameplay_actor_t *a = &gameplay.actors[i];
+                if (!a->occupied || a->id != (uint32_t)rows[k] || a->state == GP_DEAD) continue;
+                a->target = -1; a->last_seen = 2.0f;   /* they know where he is: no encounter AI sends them (actor_default_state_alert, as a carrier's forms) */
+                memcpy(a->last_target, gameplay.player_pos, sizeof(a->last_target));
+                break;
+            }
+    }
+    if (events & FF_EV_WAVE_END) firefight_wave_end(ff.dir.ended_wave, ff.dir.ended_by_timer);
+    if (events & FF_EV_WAVE_START) {
+        ff_wave_reset(&ff.wave);
+        ff.wave.damaged = 0;
+        firefight_rearm_ring();
+        char t[48];
+        snprintf(t, sizeof(t), "WAVE %d", ff.dir.wave);
+        firefight_say(t);
+        printf("FIREFIGHT wave %d begins at %.0f s: %u to make, %u alive, roster reach %u of %u\n", ff.dir.wave, (double)ff.dir.clock, ff.dir.to_spawn, live,
+               ff_roster_reach(ff.dir.roster, ff.dir.wave), ff.dir.roster);
+    }
+    if (events & FF_EV_VICTORY) {
+        firefight_say("VICTORY");
+        printf("FIREFIGHT VICTORY: score %d, %u kills, %.0f s\n", ff.score, ff.kills, (double)ff.dir.clock);
+    }
+}
+
 static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
     (void)user;
     if(kind==GP_EVENT_SOUND) { world_sound(pos,id,200);return; }   /* a thrown grenade's bounce, armed and explosion sounds (gameplay.c collide / detonate) */
@@ -15927,6 +16185,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
     }
     if(kind&(GP_EVENT_ACTOR_HURT|GP_EVENT_ACTOR_SIGHTED|GP_EVENT_ACTOR_SCREAM|GP_EVENT_ACTOR_DEAD)) voice_event(kind,id,target);
     if(kind==GP_EVENT_ACTOR_DEAD) {
+        if(firefight_mode) firefight_kill(id);   /* FIREFIGHT: the wave's kill ledger and the style (before the row is marked dead) */
         campaign_set_dead(&campaign,id);
         /* Drops use the same persistent ID after reload/revisit. actors.c:2440 actor_customize_unit gives the variant's drop values: the
          * weapon (a player kind: dropped as that weapon with a random share of its magazine or battery and spare rounds), otherwise
@@ -16476,6 +16735,7 @@ static void populate_pickups(void) {
 static void fire_player_shot(const float aim[3]) {
     const wpn_trigger_def_t *t=weapon_trigger(weapon.kind,weapon.last_trigger);
     if(!t) return;
+    if(firefight_mode && weapon.kind<WPN_TYPES) ff.shots[weapon.kind]++;   /* FIREFIGHT: the favourite weapon is the one fired most */
     float dirs[16][3];
     int n=weapon_shot_directions(&weapon,aim,zoom_level>=0,dirs,16);
     for(int i=0;i<n;i++) {
@@ -16524,6 +16784,7 @@ static int reload_command(int held,float dt) {
 static void take_weapon_pickup(const gameplay_collected_t *c) {
     unsigned kind=c->kind-GP_PICKUP_WEAPON;
     if(kind>=WPN_TYPES) return;
+    if(firefight_mode) ff.looted[kind]=c->id>=0x10000u && c->id<0x10000u+CAMPAIGN_MAX_SPAWNS;   /* FIREFIGHT: a weapon an enemy dropped earns +1 style on its kills */
     const wpn_def_t *d=weapon_def(kind);
     unsigned loaded=c->loaded==GP_LOADED_FULL ? (unsigned)(d->rounds_loaded_maximum>0 ? d->rounds_loaded_maximum : 0) : c->loaded;
     if(weapon_take(&weapon,kind,(int)loaded,(int)c->amount,(float)c->age_q/255.0f)) { viewmodel_init();zoom_level=-1; }
@@ -18656,6 +18917,12 @@ after_input:
              * the AI go on. The old port skipped them (a departure, removed). Autosave stays blocked: game_safe_to_save is false while any
              * player is dead (game.c:533, players.c:965 any_player_is_dead). */
             PROFILE_JOB(FP_SCRIPT, campaign_step(dt,cam));
+            if(firefight_mode) {   /* FIREFIGHT: the director's frame; B / Esc on the victory screen leaves */
+                const int ff_accept=(int)((cin.pad>>PAD_A)&1u)|(int)((cin.keys[KEY_ENTER>>3]>>(KEY_ENTER&7))&1u);
+                const int ff_back=(int)((cin.pad>>PAD_B)&1u)|(int)((cin.keys[KEY_ESCAPE>>3]>>(KEY_ESCAPE&7))&1u);
+                PROFILE_JOB(FP_SCRIPT, firefight_tick(dt,ff_accept,ff_back));
+                if(ff.leave) { paused=6;break; }
+            }
             int transition;PROFILE_JOB(FP_SCRIPT, transition=campaign_events(dt));
             if(!gameplay.player.dead) autosave_frame(dt);
             fall_speed=player_fall;grounded=player_grounded;
@@ -21518,22 +21785,43 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
     return 0;
 }
 
-/* ---- FIREFIGHT (src/firefight.h, docs/plans/FIREFIGHT.md): the wave mode of the main menu. DEPARTURE, not OpenCE: OpenCE has no Firefight. Piece A, the arena:
- * PURGATORY, a bounded, endless, seeded arena (firefight.h), the host map's sky, a white floor, a ring of the weapons the host map really has, the campaign's own
- * player, weapons, HUD and pickups. It runs INSIDE level_view as a campaign with a package built in memory (campaign_synth: no script, no BSP, FF_SPAWN_ROWS unit
- * rows the waves of piece B will fill). Nothing of a campaign save is read or written: no CONTINUE, no checkpoint file, the pause menu's quit just leaves. ---- */
-#define FF_SPAWN_ROWS 64   /* the unit rows of the in-memory package: a multiple of 32 (the spawn bit arrays); piece B's wave slots */
+/* ---- FIREFIGHT (src/firefight.h, src/firefight_waves.h, docs/plans/FIREFIGHT.md): the wave mode of the main menu. DEPARTURE, not OpenCE: OpenCE has no Firefight.
+ * Piece A: PURGATORY, a bounded, endless, seeded arena (firefight.h), the host map's sky, a white floor, a ring of the weapons the host map really has, the campaign's own
+ * player, weapons, HUD and pickups. Piece B: the waves (firefight_waves.h): the side the player picks (FLOOD or COVENANT) is a roster of the real campaign units the host map
+ * has, made into rows of the in-memory package and fought, killed and looted by the campaign's own code. It runs INSIDE level_view as a campaign with a package built in memory
+ * (campaign_synth: no script, no BSP, FF_SPAWN_ROWS unit rows). Nothing of a campaign save is read or written: no CONTINUE, no checkpoint file, the pause menu's quit just leaves. ---- */
+#define FF_SPAWN_ROWS 64   /* the unit rows of the in-memory package: a multiple of 32 (the spawn bit arrays); the waves' slots, used round robin (12 alive at most) */
 
-/* The map whose tables host the arena: one models.pak holds the Chief's guns, the enemies, the sky. Disc 2: d40 (the Maw: its sky, Flood and Covenant); disc 1: b30
- * (the Silent Cartographer: its sky and the Covenant). The first of the list that is on this disc; -1 none. The weapons the host's pak lacks are not on the floor
- * (firefight_ring_rows): d40 has no sniper, b30 no shotgun and no sniper until the extras are built (docs/plans/c5_firefight_plan_B.md B3 / B4). */
-static int firefight_host(void) {
-    static const char *const prefer[] = { "d40", "b30" };
-    const uint16_t disc = gallery_disc_maps();
-    for (unsigned i = 0; i < sizeof(prefer) / sizeof(prefer[0]); i++)
-        for (unsigned m = 0; m < MAP_COUNT; m++)
-            if ((disc >> m & 1u) && !strcmp(map_info(m)->id, prefer[i])) return (int)m;
+_Static_assert(GP_GRUNT == 2 && GP_JACKAL == 3 && GP_ELITE == 4 && GP_HUNTER == 5 && GP_FLOODCOMBAT == 6 && GP_INFECTION == 7 && GP_CARRIER == 8, "firefight_waves.h roster kinds");
+_Static_assert(GP_COVENANT == 2 && GP_FLOOD == 3, "firefight_waves.h roster factions");
+_Static_assert(MENU_FF_SIDES == FF_SIDES && FF_SIDE_FLOOD == 0 && FF_SIDE_COVENANT == 1, "menu.h ff_side is firefight_waves.h FF_SIDE_*");
+
+/* The map whose tables host a side's arena: one models.pak holds the Chief's guns, the enemies, the sky. FLOOD: d40 (the Maw: its sky, music and Flood; disc 2 only).
+ * COVENANT: d40 on disc 2 (the Maw's sky), b30 on disc 1 (the Silent Cartographer's sky and its Covenant). The map must be on this disc; -1 none. The weapons the host's pak
+ * lacks are not on the floor (firefight_ring_rows): d40 has no sniper, b30 no shotgun and no sniper (the maps' own tags: their weapon palettes do not name them, so weapons.bin
+ * has no such weapon there; adding one is a cross-map import of its tags, not a build list edit: docs/plans/FIREFIGHT.md). FIREFIGHT_ALL_WEAPONS 1 (make EXTRA_CFLAGS=-DFIREFIGHT_ALL_WEAPONS=1)
+ * puts d20 (Keyes) first on disc 2 instead: it has all eight weapons, the Flood (infection, human and elite forms, carrier) and the Covenant (minor and major grunts, minor and specops
+ * elites, hunter), but Keyes' sky, not the Maw's. */
+#ifndef FIREFIGHT_ALL_WEAPONS
+#define FIREFIGHT_ALL_WEAPONS 0
+#endif
+static int firefight_map_index(const char *id, uint16_t disc) {
+    for (unsigned m = 0; m < MAP_COUNT; m++) if ((disc >> m & 1u) && !strcmp(map_info(m)->id, id)) return (int)m;
     return -1;
+}
+static int firefight_host(int side) {
+    const uint16_t disc = gallery_disc_maps();
+    const int d20 = FIREFIGHT_ALL_WEAPONS ? firefight_map_index("d20", disc) : -1;
+    const int d40 = firefight_map_index("d40", disc);
+    if (d20 >= 0) return d20;
+    if (side == FF_SIDE_FLOOD) return d40;
+    return d40 >= 0 ? d40 : firefight_map_index("b30", disc);
+}
+/* The sides this disc can host, one bit each (FF_SIDE_*): the menu's FIGHT row offers these. */
+unsigned level_firefight_sides(void) {
+    unsigned sides = 0;
+    for (int side = 0; side < FF_SIDES; side++) if (firefight_host(side) >= 0) sides |= 1u << side;
+    return sides;
 }
 
 /* The host map's own music: the first looping sound ("dnsl", lsnd reversed) of the tag index whose name holds "music". The model viewer's songs (audio.c) are a
@@ -21547,11 +21835,54 @@ static uint32_t firefight_music_tag(void) {
     return UINT32_MAX;
 }
 
-int level_firefight(const controls_t *controls, const video_t *video, int music_volume) {
+/* The side's roster, resolved on the host: an entry stays when its character model and its actor variant are in the tag index and the model is in the host's models.pak
+ * (read here: the index only). A carrier stays only with an infection form, whose rows it bursts into. The result is ff_ros, weakest first; the count is returned. */
+static unsigned firefight_resolve(int side) {
+    unsigned defs;
+    const ff_unit_def_t *list = ff_roster_table(side, &defs);
+    uint32_t *table = NULL, mcount = 0;
+    FILE *f = fopen(map_file("models.pak"), "rb");
+    uint32_t head[2];
+    if (f && read_at(f, 0, head, 8) && !memcmp(head, "DCMP", 4) && head[1] <= 1024 && head[1]) {
+        mcount = head[1];
+        table = malloc((size_t)mcount * 12 + 4);
+        if (table && !read_at(f, 8, table, (size_t)mcount * 12)) { free(table); table = NULL; }
+    }
+    if (f) fclose(f);
+    memset(&ff_ros, 0, sizeof(ff_ros));
+    int infection = 0;
+    for (unsigned i = 0; table && i < defs && ff_ros.count < FF_ROSTER_MAX; i++) {
+        const uint32_t model = named_tag("edom", list[i].model), variant = named_tag("vtca", list[i].variant);
+        int in_pak = 0;
+        for (uint32_t k = 0; k < mcount && model != UINT32_MAX; k++) if (table[k * 3] == model) { in_pak = 1; break; }
+        if (!in_pak || variant == UINT32_MAX) continue;
+        const unsigned at = ff_ros.count++;
+        ff_ros.model_tag[at] = model; ff_ros.variant_tag[at] = variant;
+        ff_ros.kind[at] = list[i].kind; ff_ros.faction[at] = list[i].faction; ff_ros.heavy[at] = list[i].heavy;
+        ff_ros.label[at] = list[i].variant;
+        infection |= list[i].kind == GP_INFECTION;
+    }
+    free(table);
+    for (unsigned i = 0; i < ff_ros.count; ) {   /* a carrier without an infection form is dropped */
+        if (ff_ros.kind[i] == GP_CARRIER && !infection) {
+            for (unsigned k = i + 1; k < ff_ros.count; k++) {
+                ff_ros.model_tag[k - 1] = ff_ros.model_tag[k]; ff_ros.variant_tag[k - 1] = ff_ros.variant_tag[k];
+                ff_ros.kind[k - 1] = ff_ros.kind[k]; ff_ros.faction[k - 1] = ff_ros.faction[k]; ff_ros.heavy[k - 1] = ff_ros.heavy[k]; ff_ros.label[k - 1] = ff_ros.label[k];
+            }
+            ff_ros.count--;
+        } else i++;
+    }
+    printf("FIREFIGHT roster %s on %s: %u of %u units\n", ff_side_names[side], map_info(map_current())->id, ff_ros.count, defs);
+    for (unsigned i = 0; i < ff_ros.count; i++) printf("FIREFIGHT   %u: %s (kind %u)\n", i, ff_ros.label[i], (unsigned)ff_ros.kind[i]);
+    return ff_ros.count;
+}
+
+int level_firefight(const controls_t *controls, const video_t *video, int music_volume, int side) {
     if (!FIREFIGHT_MODE) return 0;
-    const int host = firefight_host();
-    if (host < 0) { printf("FIREFIGHT: no host map (d40, b30) on this disc\n"); return -1; }
-    printf("FIREFIGHT enter: host %s, %lu KB RAM free, %lu KB VRAM free\n", map_info((unsigned)host)->id, (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
+    if (side < 0 || side >= FF_SIDES) side = FF_SIDE_COVENANT;
+    const int host = firefight_host(side);
+    if (host < 0) { printf("FIREFIGHT: no host map for %s on this disc\n", ff_side_names[side]); return -1; }
+    printf("FIREFIGHT enter: %s on %s, %lu KB RAM free, %lu KB VRAM free\n", ff_side_names[side], map_info((unsigned)host)->id, (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
     const unsigned entry_map = map_current();
     campaign_error[0] = 0;
     loading_error = 0;
@@ -21561,7 +21892,9 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     level_set_map((unsigned)host);
     level_set_start_section(0);
     section_volume = NULL;
-    for (;;) {   /* one pass = one run: a death (status 5) is a fresh run in a fresh arena, not a revert */
+    if (!asset_tag_count() && asset_tagindex_open(map_file("tagindex.bin")) < 0) snprintf(campaign_error, sizeof(campaign_error), "FIREFIGHT: no tag index on %s", map_info((unsigned)host)->id);
+    else if (!firefight_resolve(side)) snprintf(campaign_error, sizeof(campaign_error), "FIREFIGHT: no %s unit on %s", ff_side_names[side], map_info((unsigned)host)->id);
+    else for (;;) {   /* one pass = one run: a death (status 5) is a fresh run in a fresh arena, not a revert */
         campaign_free(&campaign);
         campaign_valid = checkpoint_valid = 0;
         gameplay_release(&gameplay); gameplay_release(&checkpoint.combat); ai_state_release(&ai_state); ai_state_release(&checkpoint.ai); spawn_tables_reserve(0);
@@ -21569,6 +21902,11 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         campaign_point_t start;
         memset(&start, 0, sizeof(start));   /* the floor is z 0, the player stands at the centre facing +x */
         if (campaign_synth(&campaign, &start, FF_SPAWN_ROWS) < 0) { snprintf(campaign_error, sizeof(campaign_error), "%s", campaign.error); break; }
+        for (uint32_t row = 0; row < FF_SPAWN_ROWS; row++) {   /* every roster unit is in some row, so load_models makes its model (and its gun) resident: the waves retarget the rows */
+            const unsigned r = row % ff_ros.count;
+            campaign_synth_unit(&campaign, row, ff_ros.model_tag[r], ff_ros.variant_tag[r], ff_ros.kind[r], ff_ros.faction[r], NULL, 0.0f, 0);
+        }
+        campaign_dynamic_enable(&campaign);   /* a carrier and an infection form in the rows: spare rows for the forms a carrier bursts into */
         ai_free(&ai_data);   /* no ai.bin: the units do what gameplay.c does (docs/CAMPAIGN_RUNTIME.md, "missing: the actors only do what gameplay.c does") */
         if (campaign_begin_state(1) < 0) { campaign_fail("FIREFIGHT start state failed (actor tables)"); break; }
         campaign_valid = 1;
@@ -21577,15 +21915,22 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         campaign_armed = 1;
         gameplay.player.grenades = 2;
         gameplay.player.plasma_grenades = 0;
+        loading_bsp = 0;
         memset(&ff_world, 0, sizeof(ff_world));
         ff_world.seed = (uint32_t)timer_ms_gettime64() * 2654435761u + 0x1f123bb5u;
-        printf("FIREFIGHT PURGATORY seed %08lx\n", (unsigned long)ff_world.seed);
+        memset(&ff, 0, sizeof(ff));
+        ff.side = side;
+        ff_dir_init(&ff.dir, ff_world.seed ^ 0xa5a55a5au, ff_ros.count);
+        ff_wave_reset(&ff.wave);
+        ff.hit_serial = gameplay.player.hit_serial;
+        firefight_say("GET READY");
+        printf("FIREFIGHT PURGATORY seed %08lx, %s, %u rows, %u runtime rows\n", (unsigned long)ff_world.seed, ff_side_names[side], (unsigned)campaign_package_spawns(&campaign), (unsigned)campaign.dynamic_count);
         if (map_has_dialogue(map_current())) {   /* the campaign's sound: the dialogue streams carry the music (level_campaign does the same before its first BSP) */
             loading_show("Loading music", "dialogue_index.bin");
             if (dialogue_init(NULL) == 0) loading_set_tick(dialogue_poll);
         }
         dialogue_set_volumes(255, music_volume);
-        if (!asset_tag_count()) asset_tagindex_open(map_file("tagindex.bin"));
+        if (!asset_tag_count()) asset_tagindex_open(map_file("tagindex.bin"));   /* a run after a death: the level's unload may have closed it */
         campaign_music = firefight_music_tag();
         campaign_music_volume = 255;
         if (campaign_music != CAMPAIGN_NONE && campaign_music != UINT32_MAX) {

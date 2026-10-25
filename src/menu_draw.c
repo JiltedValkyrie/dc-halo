@@ -415,6 +415,37 @@ static void page_main(page_t *p, const menu_t *m) {
     footer(p, hints_select, 2, NULL, 0);
 }
 
+/* FIREFIGHT's start page (a Halo: DCE extra, not in the original game): FIGHT picks what the waves are made of, START begins. */
+static void page_firefight(page_t *p, const menu_t *m) {
+    static const char *const sides[MENU_FF_SIDES] = { "FLOOD", "COVENANT" };
+    static const char *const side_notes[MENU_FF_SIDES] = {
+        "The Flood: infection forms, combat forms with the guns they carry, carriers. Their guns drop for you. The Maw (disc 2 only).",
+        "Grunts, jackals, elites and hunters; the weapons they carry drop for you. The Maw on disc 2, the Silent Cartographer on disc 1."
+    };
+    const int side = m->ff_side >= 0 && m->ff_side < MENU_FF_SIDES ? m->ff_side : 0;
+    const int ok = (m->ff_sides >> side & 1u) != 0;
+    char value[24];
+    snprintf(value, sizeof(value), ok ? "< %s >" : "NOT ON THIS DISC", sides[side]);
+    begin(p, "FIREFIGHT", 0, 0);
+    list_row(p, 0, "FIGHT", value, m->ff_row == 0);
+    list_row(p, 1, "START", NULL, m->ff_row == 1);
+    card_t c = { 0 };
+    if (m->ff_row == 0) {
+        c.name = "FIGHT";
+        c.value = value;
+        c.adjustable = ok;
+        c.options = sides;
+        c.option_count = MENU_FF_SIDES;
+        c.option_current = side;
+        c.note = side_notes[side];
+    } else {
+        c.name = "START";
+        c.note = ok ? "Halo: DCE extra, not in the original game. Wave 1 comes 30 seconds in; 10 waves, then endless." : "This disc has no map to host that side.";
+    }
+    card_draw(p, &c);
+    footer(p, hints_adjust, 2, NULL, 0);
+}
+
 static void page_pause(page_t *p, const menu_t *m) {
     static const char *const labels[5] = { "RESUME GAME", "RESTART CHECKPOINT", "SETTINGS / MAIN MENU", "DEBUG INFO", "QUIT TO TITLE" };
     static const char *const notes[5] = { "Back to the level.", "Reload the last checkpoint.", "Open the main menu: settings, video, controls.",
@@ -899,6 +930,7 @@ int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *
         case PAGE_TITLE: page_title(&p); return 1;
         case PAGE_MAIN: page_main(&p, m); return 1;
         case PAGE_PAUSE: page_pause(&p, m); return 1;
+        case PAGE_FIREFIGHT: page_firefight(&p, m); return 1;
         case PAGE_SETTINGS: page_settings(&p, m); return 1;
         case PAGE_VMU: page_vmu(&p, m); return 1;
         case PAGE_CONTROLS: page_controls(&p, m); return 1;

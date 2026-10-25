@@ -139,13 +139,34 @@ int main(void) {
         tap(&m, INPUT_DOWN);
         assert(m.main_row == (FIREFIGHT_MODE ? 6 : 0));
     }
-    if (FIREFIGHT_MODE) {   /* FIREFIGHT: A asks main.c for the arena (launch 9); never over a campaign in progress */
+    if (FIREFIGHT_MODE) {   /* FIREFIGHT: A opens its page (FIGHT, START); never over a campaign in progress; START asks main.c for the arena (launch 9) */
+        m.ff_sides = 3u;   /* both sides on this disc */
+        m.campaign_active = 1;
+        assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MAIN && m.launch_level == 0);
+        m.campaign_active = 0;
+        tap(&m, INPUT_ACCEPT);
+        assert(m.page == PAGE_FIREFIGHT && m.ff_row == 0 && m.ff_side == 0 && m.launch_level == 0);
+        tap(&m, INPUT_RIGHT);
+        assert(m.ff_side == 1);   /* COVENANT */
+        tap(&m, INPUT_RIGHT);
+        assert(m.ff_side == 0);   /* wraps */
+        m.ff_sides = 2u;   /* a disc 1: COVENANT only */
+        tap(&m, INPUT_RIGHT);
+        assert(m.ff_side == 1);
+        tap(&m, INPUT_LEFT);
+        assert(m.ff_side == 1);   /* nothing else to pick */
+        tap(&m, INPUT_DOWN);
+        assert(m.ff_row == 1);
+        m.ff_sides = 0u;   /* no host: START does nothing */
+        assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_FIREFIGHT && m.launch_level == 0);
+        m.ff_sides = 2u;
         tap(&m, INPUT_ACCEPT);
         assert(m.launch_level == 9 && m.page == PAGE_MAIN);
         m.launch_level = 0;
-        m.campaign_active = 1;
-        assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.launch_level == 0);
-        m.campaign_active = 0;
+        tap(&m, INPUT_ACCEPT);   /* the page again: B goes back to the main menu */
+        assert(m.page == PAGE_FIREFIGHT);
+        tap(&m, INPUT_BACK);
+        assert(m.page == PAGE_MAIN && m.main_row == 6);
         tap(&m, INPUT_DOWN);
         assert(m.main_row == 0);
     }

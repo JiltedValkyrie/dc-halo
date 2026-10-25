@@ -1,0 +1,277 @@
+/* FIREFIGHT, the wave side (docs/plans/FIREFIGHT.md; piece B). Portable (no KOS), host tested by tests/firefight_waves_test.c; level.c level_firefight runs it.
+ *
+ * DEPARTURE, not OpenCE: OpenCE has no Firefight. Nothing here has an OpenCE counterpart; what the waves SPAWN is the real game's units (the actors the campaigns place,
+ * by their own character and variant tags), and how they fight, die and drop their weapons is the campaign's own code.
+ *
+ * The director is a pure state machine: it is told how long a frame took, how many enemies live and where the player stands, and it answers with spawn orders
+ * (which roster entry, where, facing). The roster is the side's list of units from weakest to strongest as the HOST map really has them (level.c resolves the names
+ * against the host's tag index and models.pak; an entry the host lacks is dropped), and a wave draws from a growing prefix of it, so the enemies get stronger, and
+ * what they carry and drop gets better, as the waves go on.
+ *
+ * Timing (user 2026-10-24): 30 s before wave 1, then wave w makes 6 + 3 w units, a burst every max(0.8, 3.0 - 0.25 w) s (two units a burst from wave 6), never more
+ * than 12 alive at once. The next wave comes when this one has made all its units and 3 or fewer live, or 40 s after this one began, whichever is first (the waves
+ * overlap when the player is slow: hectic on purpose). A wave that ended with nobody alive gives 4 s of breathing. Wave 10 cleared is VICTORY; the player may then
+ * go on (ENDLESS: wave 11 and up, the same rules, 6 + 3 w units). */
+#ifndef DCE_FIREFIGHT_WAVES_H
+#define DCE_FIREFIGHT_WAVES_H
+
+#include <stdint.h>
+#include <stddef.h>
+#include <math.h>
+#include "firefight.h"
+
+#define FF_PRE_WAVE_S 30.0f
+#define FF_WAVES 10
+#define FF_LIVE_CAP 12
+#define FF_WAVE_MAX_S 40.0f
+#define FF_CLEAR_LIVE 3
+#define FF_BREAK_S 4.0f
+#define FF_SPAWN_R 14.0f        /* units appear on this circle (the barrier is 18) ... */
+#define FF_SPAWN_MIN_DIST 10.0f /* ... at least this far from the player when the circle allows it */
+#define FF_ROSTER_MAX 20
+#define FF_HEAVY_LIVE_MAX 2     /* a Hunter is heavy: two at a time */
+
+enum { FF_SIDE_FLOOD, FF_SIDE_COVENANT, FF_SIDES };
+static const char *const ff_side_names[FF_SIDES] = { "FLOOD", "COVENANT" };
+
+/* One unit the waves can make: the character's model and the actor variant, by tag name (class "mode" and "vtca"), the port's actor kind and faction (gameplay.h
+ * GP_*: kind GRUNT 2, JACKAL 3, ELITE 4, HUNTER 5, FLOODCOMBAT 6, INFECTION 7, CARRIER 8; faction COVENANT 2, FLOOD 3; level.c asserts them). */
+typedef struct { const char *model, *variant; uint8_t kind, faction, heavy; } ff_unit_def_t;
+
+/* From weakest to strongest. FLOOD: the infection forms, the human and elite combat forms with the guns the campaign hands them (the guns they drop are what the
+ * player finds: pistol, plasma pistol, assault rifle, needler, plasma rifle, shotgun, rocket launcher), the carrier (it bursts into infection forms). The names are
+ * d40's (the Maw hosts disc 2). */
+#define FF_FL_INF  "characters\\flood_infection\\flood_infection"
+#define FF_FL_CAR  "characters\\floodcarrier\\floodcarrier"
+#define FF_FL_HUM  "characters\\floodcombat_human\\floodcombat_human"
+#define FF_FL_ELI  "characters\\floodcombat elite\\floodcombat elite"
+static const ff_unit_def_t ff_roster_flood[] = {
+    { FF_FL_INF, FF_FL_INF, 7, 3, 0 },
+    { FF_FL_HUM, FF_FL_HUM " unarmed", 6, 3, 0 },
+    { FF_FL_CAR, FF_FL_CAR, 8, 3, 0 },
+    { FF_FL_HUM, FF_FL_HUM " pistol", 6, 3, 0 },
+    { FF_FL_HUM, FF_FL_HUM " plasma pistol", 6, 3, 0 },
+    { FF_FL_HUM, FF_FL_HUM " assault rifle", 6, 3, 0 },
+    { FF_FL_ELI, FF_FL_ELI " unarmed", 6, 3, 0 },
+    { FF_FL_HUM, FF_FL_HUM " needler", 6, 3, 0 },
+    { FF_FL_HUM, FF_FL_HUM " plasma rifle", 6, 3, 0 },
+    { FF_FL_ELI, FF_FL_ELI " pistol", 6, 3, 0 },
+    { FF_FL_ELI, FF_FL_ELI " assault rifle", 6, 3, 0 },
+    { FF_FL_HUM, FF_FL_HUM " shotgun", 6, 3, 0 },
+    { FF_FL_ELI, FF_FL_ELI " needler", 6, 3, 0 },
+    { FF_FL_ELI, FF_FL_ELI " plasma pistol", 6, 3, 0 },
+    { FF_FL_ELI, FF_FL_ELI " plasma rifle", 6, 3, 0 },
+    { FF_FL_ELI, FF_FL_ELI " shotgun", 6, 3, 0 },
+    { FF_FL_ELI, FF_FL_ELI " rocket launcher", 6, 3, 0 },
+};
+#define FF_ROSTER_FLOOD_COUNT (sizeof(ff_roster_flood) / sizeof(ff_roster_flood[0]))
+
+/* COVENANT: the grunts, jackals and elites, the hunter last. d40 has the specops grunts and elites, b30 the minor ones and the commander: each name is tried on
+ * the host and only the ones it has stay (d40: 5 units, b30: 8, d20: 9). */
+static const ff_unit_def_t ff_roster_covenant[] = {
+    { "characters\\grunt\\grunt", "characters\\grunt\\grunt minor plasma pistol", 2, 2, 0 },
+    { "characters\\grunt\\grunt", "characters\\grunt\\grunt minor needler", 2, 2, 0 },
+    { "characters\\grunt\\grunt", "characters\\grunt\\grunt major plasma pistol", 2, 2, 0 },
+    { "characters\\grunt\\grunt", "characters\\grunt\\grunt specops needler", 2, 2, 0 },
+    { "characters\\jackal\\jackal", "characters\\jackal\\jackal minor plasma pistol", 3, 2, 0 },
+    { "characters\\elite\\elite", "characters\\elite\\elite minor\\elite minor needler", 4, 2, 0 },
+    { "characters\\elite\\elite", "characters\\elite\\elite minor\\elite minor plasma rifle", 4, 2, 0 },
+    { "characters\\elite\\elite_special\\elite_special", "characters\\elite\\elite specops\\elite specops needler", 4, 2, 0 },
+    { "characters\\grunt\\grunt", "characters\\grunt\\grunt specops fuel rod", 2, 2, 0 },
+    { "characters\\elite\\elite_special\\elite_special", "characters\\elite\\elite specops\\elite specops plasma rifle", 4, 2, 0 },
+    { "characters\\elite\\elite_special\\elite_special", "characters\\elite\\elite stealth\\stealth elite plasma rifle", 4, 2, 0 },
+    { "characters\\elite\\elite_special\\elite_special", "characters\\elite\\elite commander\\elite commander energy sword", 4, 2, 0 },
+    { "characters\\hunter\\hunter", "characters\\hunter\\hunter", 5, 2, 1 },
+};
+#define FF_ROSTER_COVENANT_COUNT (sizeof(ff_roster_covenant) / sizeof(ff_roster_covenant[0]))
+
+static inline const ff_unit_def_t *ff_roster_table(int side, unsigned *count) {
+    if (side == FF_SIDE_FLOOD) { *count = (unsigned)FF_ROSTER_FLOOD_COUNT; return ff_roster_flood; }
+    *count = (unsigned)FF_ROSTER_COVENANT_COUNT;
+    return ff_roster_covenant;
+}
+
+/* ---- the numbers of a wave ---- */
+static inline unsigned ff_wave_units(int wave) { return 6u + 3u * (unsigned)(wave > 0 ? wave : 0); }
+static inline float ff_wave_interval(int wave) { const float s = 3.0f - 0.25f * (float)wave; return s < 0.8f ? 0.8f : s; }
+static inline unsigned ff_wave_burst(int wave) { return wave >= 6 ? 2u : 1u; }
+/* How many roster entries (from the weakest) wave `wave` may draw: all of them by wave 10, at least one, growing evenly. */
+static inline unsigned ff_roster_reach(unsigned roster, int wave) {
+    if (!roster) return 0;
+    const unsigned w = wave < 1 ? 1u : wave > FF_WAVES ? (unsigned)FF_WAVES : (unsigned)wave;
+    const unsigned r = (roster * w + FF_WAVES - 1u) / FF_WAVES;
+    return r < 1u ? 1u : r > roster ? roster : r;
+}
+/* One unit of a wave: an index into the first `reach` entries, the newest weighted most (entry j weighs j + 1), from (seed, wave, n). */
+static inline unsigned ff_roster_pick(uint32_t seed, int wave, unsigned n, unsigned reach) {
+    if (reach <= 1u) return 0;
+    const unsigned total = reach * (reach + 1u) / 2u;
+    unsigned u = ff_hash(seed ^ 0x51ed270bu, wave, (int32_t)n) % total, j = 0;
+    while (u > j) { u -= j + 1u; j++; }
+    return j < reach ? j : reach - 1u;
+}
+
+/* ---- the director ---- */
+enum { FF_DIR_PRE, FF_DIR_WAVE, FF_DIR_BREAK, FF_DIR_FINISH, FF_DIR_VICTORY };
+enum { FF_EV_WAVE_START = 1, FF_EV_WAVE_END = 2, FF_EV_VICTORY = 4 };
+typedef struct {
+    uint32_t seed;
+    unsigned roster;        /* resolved roster entries */
+    int state, wave;        /* wave 0: before the first */
+    int endless;
+    float clock;            /* seconds since the run began */
+    float pre_left;         /* PRE: seconds to wave 1 */
+    float wave_t;           /* seconds since this wave began */
+    float next_spawn;       /* seconds to the next burst */
+    float break_left;
+    unsigned to_spawn, made; /* this wave's units still to make, made so far */
+    int ended_wave;         /* the wave a FF_EV_WAVE_END is about (valid with the event) */
+    int ended_by_timer;     /* ... it ended because 40 s passed, not because it was beaten */
+} ff_dir_t;
+
+typedef struct { unsigned roster_index; float x, y, yaw; } ff_order_t;
+
+static inline void ff_dir_init(ff_dir_t *d, uint32_t seed, unsigned roster) {
+    d->seed = seed; d->roster = roster; d->state = FF_DIR_PRE; d->wave = 0; d->endless = 0; d->clock = 0.0f;
+    d->pre_left = FF_PRE_WAVE_S; d->wave_t = 0.0f; d->next_spawn = 0.0f; d->break_left = 0.0f; d->to_spawn = d->made = 0; d->ended_wave = 0; d->ended_by_timer = 0;
+}
+
+/* Where unit n of wave w appears: on the spawn circle, away from the player; of 8 spots round a hashed start the first that is FF_SPAWN_MIN_DIST away, else the farthest. */
+static inline void ff_spawn_point(uint32_t seed, int wave, unsigned n, const float player[2], float out[3]) {
+    const float start = (float)(ff_hash(seed, wave * 131 + 7, (int32_t)n) & 0xffffu) * (6.2831853f / 65536.0f);
+    float best = -1.0f, bx = FF_SPAWN_R, by = 0.0f;
+    for (int k = 0; k < 8; k++) {
+        const float a = start + (float)k * (6.2831853f / 8.0f), x = FF_SPAWN_R * cosf(a), y = FF_SPAWN_R * sinf(a);
+        const float dx = x - player[0], dy = y - player[1], d = sqrtf(dx * dx + dy * dy);
+        if (d >= FF_SPAWN_MIN_DIST) { best = d; bx = x; by = y; break; }
+        if (d > best) { best = d; bx = x; by = y; }
+    }
+    out[0] = bx; out[1] = by;
+    out[2] = atan2f(player[1] - by, player[0] - bx);   /* the yaw: facing the player */
+}
+
+static inline void ff_dir_begin_wave(ff_dir_t *d, int wave, unsigned *events) {
+    d->wave = wave; d->wave_t = 0.0f; d->next_spawn = 0.5f; d->made = 0;
+    d->to_spawn += ff_wave_units(wave);   /* units the 40 s timer left unmade are carried into the next wave */
+    d->state = FF_DIR_WAVE;
+    *events |= FF_EV_WAVE_START;
+}
+
+/* One frame. live: enemies alive now (every unit made and not yet dead). Orders are appended to out (at most cap); returns their count; *events gets FF_EV_*. */
+static inline unsigned ff_dir_step(ff_dir_t *d, float dt, unsigned live, const float player[2], ff_order_t *out, unsigned cap, unsigned *events) {
+    unsigned n = 0;
+    *events = 0;
+    if (dt < 0.0f) dt = 0.0f;
+    d->clock += dt;
+    if (d->state == FF_DIR_PRE) {
+        d->pre_left -= dt;
+        if (d->pre_left <= 0.0f) ff_dir_begin_wave(d, 1, events);
+        return 0;
+    }
+    if (d->state == FF_DIR_BREAK) {
+        d->break_left -= dt;
+        if (d->break_left <= 0.0f) ff_dir_begin_wave(d, d->wave + 1, events);
+        return 0;
+    }
+    if (d->state == FF_DIR_FINISH) {   /* wave 10 is over and it was the last: the rest must die */
+        if (live == 0) { d->state = FF_DIR_VICTORY; *events |= FF_EV_VICTORY; }
+        return 0;
+    }
+    if (d->state != FF_DIR_WAVE) return 0;
+    d->wave_t += dt;
+    d->next_spawn -= dt;
+    const unsigned reach = ff_roster_reach(d->roster, d->wave);
+    while (d->next_spawn <= 0.0f && d->to_spawn > 0 && n < cap) {
+        unsigned burst = ff_wave_burst(d->wave), made_now = 0;
+        while (burst-- && d->to_spawn > 0 && n < cap && live + n < FF_LIVE_CAP) {
+            ff_order_t *o = &out[n++];
+            float p[3];
+            o->roster_index = ff_roster_pick(d->seed, d->wave, d->made, reach);
+            ff_spawn_point(d->seed, d->wave, d->made, player, p);
+            o->x = p[0]; o->y = p[1]; o->yaw = p[2];
+            d->made++; d->to_spawn--; made_now++;
+        }
+        if (!made_now) { d->next_spawn = 0.0f; break; }   /* the live cap holds the queue: try again next frame */
+        d->next_spawn += ff_wave_interval(d->wave);
+    }
+    const unsigned alive = live + n;
+    const int beaten = d->to_spawn == 0 && alive <= FF_CLEAR_LIVE;
+    const int timed = d->wave_t >= FF_WAVE_MAX_S;
+    if (beaten || timed) {
+        d->ended_wave = d->wave;
+        d->ended_by_timer = !beaten;
+        *events |= FF_EV_WAVE_END;
+        if (d->wave >= FF_WAVES && !d->endless) d->state = FF_DIR_FINISH;
+        else if (alive == 0 && d->to_spawn == 0) { d->state = FF_DIR_BREAK; d->break_left = FF_BREAK_S; }
+        else ff_dir_begin_wave(d, d->wave + 1, events);
+    }
+    return n;
+}
+
+/* After the victory screen: wave 11 and on, with a breather. */
+static inline void ff_dir_go_endless(ff_dir_t *d) {
+    d->endless = 1;
+    d->state = FF_DIR_BREAK;
+    d->break_left = FF_BREAK_S;
+}
+
+/* ---- style and score (user 2026-10-24) ----
+ * wave score = wave * kills in the wave + health at the end of the wave (0..100) * style points of the wave * 0.14, rounded; the run's score is the sum of the waves'.
+ * Style per kill: headshot 3, melee 2, grenade 2, roadkill 4, airborne 2, a weapon taken from an enemy +1; a multikill (a kill within 3 s of the last) +1 each kill after
+ * the first of the run of kills; a wave with no damage taken +10 at its end. */
+#define FF_STYLE_HEADSHOT 3u
+#define FF_STYLE_MELEE 2u
+#define FF_STYLE_GRENADE 2u
+#define FF_STYLE_ROADKILL 4u
+#define FF_STYLE_AIRBORNE 2u
+#define FF_STYLE_LOOTED 1u
+#define FF_STYLE_MULTI 1u
+#define FF_STYLE_NO_DAMAGE 10u
+#define FF_MULTI_WINDOW_S 3.0f
+enum { FF_K_HEADSHOT = 1, FF_K_MELEE = 2, FF_K_GRENADE = 4, FF_K_ROADKILL = 8, FF_K_AIRBORNE = 16, FF_K_LOOTED = 32,
+       FF_K_PLAIN = 64 };   /* FF_K_PLAIN: the player made the kill, whatever else it was: the caller always sets it for his kills, so a plain bullet chains a multikill too */
+/* the callouts a kill earns, as a bit set for the screen text */
+enum { FF_C_HEADSHOT = 1, FF_C_MELEE = 2, FF_C_GRENADE = 4, FF_C_ROADKILL = 8, FF_C_AIRBORNE = 16, FF_C_LOOTED = 32, FF_C_MULTIKILL = 64, FF_C_NO_DAMAGE = 128 };
+
+typedef struct {
+    unsigned kills, style;
+    unsigned run;           /* kills in the current multikill run */
+    float last_kill;        /* clock of the last kill, negative: none */
+    int damaged;
+} ff_wave_t;
+
+static inline void ff_wave_reset(ff_wave_t *w) { w->kills = w->style = w->run = 0; w->last_kill = -100.0f; w->damaged = 0; }
+
+/* A kill at clock `now`. flags: FF_K_*, 0 when the player did not make it (it still counts as a kill of the wave, with no style). Returns the style points earned
+ * and sets *callouts (FF_C_* bits). */
+static inline unsigned ff_wave_kill(ff_wave_t *w, float now, unsigned flags, unsigned *callouts) {
+    unsigned pts = 0, c = 0;
+    w->kills++;
+    if (flags & FF_K_HEADSHOT) { pts += FF_STYLE_HEADSHOT; c |= FF_C_HEADSHOT; }
+    if (flags & FF_K_MELEE) { pts += FF_STYLE_MELEE; c |= FF_C_MELEE; }
+    if (flags & FF_K_GRENADE) { pts += FF_STYLE_GRENADE; c |= FF_C_GRENADE; }
+    if (flags & FF_K_ROADKILL) { pts += FF_STYLE_ROADKILL; c |= FF_C_ROADKILL; }
+    if (flags & FF_K_AIRBORNE) { pts += FF_STYLE_AIRBORNE; c |= FF_C_AIRBORNE; }
+    if (flags & FF_K_LOOTED) { pts += FF_STYLE_LOOTED; c |= FF_C_LOOTED; }
+    if (flags) {   /* the multikill chain is the player's: a run of his kills each within 3 s of the one before */
+        if (now - w->last_kill <= FF_MULTI_WINDOW_S) w->run++; else w->run = 1;
+        w->last_kill = now;
+        if (w->run >= 2) { pts += FF_STYLE_MULTI; c |= FF_C_MULTIKILL; }
+    }
+    w->style += pts;
+    *callouts = c;
+    return pts;
+}
+static inline int ff_wave_score(int wave, unsigned kills, float health_end, unsigned style) {
+    if (health_end < 0.0f) health_end = 0.0f;
+    if (health_end > 100.0f) health_end = 100.0f;
+    return (int)((float)wave * (float)kills + health_end * (float)style * 0.14f + 0.5f);
+}
+/* The end of a wave: the no damage bonus joins the style, the wave's score is returned (and *callouts says NO DAMAGE). */
+static inline int ff_wave_close(ff_wave_t *w, int wave, float health_end, unsigned *callouts) {
+    *callouts = 0;
+    if (!w->damaged) { w->style += FF_STYLE_NO_DAMAGE; *callouts = FF_C_NO_DAMAGE; }
+    return ff_wave_score(wave, w->kills, health_end, w->style);
+}
+
+#endif

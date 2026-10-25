@@ -1,9 +1,39 @@
 # FIREFIGHT (c5): a wave arena for Halo: DCE
 
 **DEPARTURE, not OpenCE.** OpenCE has no Firefight (it is a Halo 3: ODST mode). The user asked for it (2026-10-24); the lead approved it as an extras mode of the
-MAIN MENU, the row after DREAMCAST MAGIC. It never reads or writes a campaign save and changes no setting. Dreamcast only. Status: **piece A (the arena) coded,
-compiled, host tested; boot pending.** B (waves, enemies, drops), C (score, HALOFIRE VMU file, HIGH SCORE screen), D (menu rows MODE / FIGHT / ARENA, docs), F (TEST DRIVE
-DUMMY) follow; the full plan and her changes are in the session plan files (c5_firefight_plan.md, _plan_B.md: score formula, PURGATORY, drops, waves, Dummy).
+MAIN MENU, the row after DREAMCAST MAGIC. It never reads or writes a campaign save and changes no setting. Dreamcast only. Status: **pieces A (the arena) and B (the
+waves, the units, the drops, the style and score, the FIGHT page) coded, compiled, host tested; boot pending.** C (the HALOFIRE VMU file and the HIGH SCORE screen), D (menu rows MODE
+/ ARENA, more docs), F (TEST DRIVE DUMMY) follow; the full plan and her changes are in the session plan files (c5_firefight_plan.md, _plan_B.md: score formula, PURGATORY, drops,
+waves, Dummy).
+
+## Piece B: the waves (`src/firefight_waves.h`, host tested by `tests/firefight_waves_test.c`)
+
+- **Director**: a pure state machine (`ff_dir_step`): told the frame's seconds, how many enemies live and where the player stands, it answers with spawn orders (roster entry,
+  spot on the 14 wu circle at least 10 wu from the player, yaw facing him). 30 s (`FF_PRE_WAVE_S`) before wave 1; wave w makes 6 + 3w units, a burst every max(0.8, 3.0 - 0.25w) s,
+  two a burst from wave 6, `FF_LIVE_CAP` 12 alive at once (the cap holds the queue, nothing is lost); a wave ends when its units are all made and 3 or fewer live, or 40 s after it
+  began (units the timer left unmade carry into the next wave); 4 s of quiet after a wave with nobody left; wave 10 over and the rest dead is VICTORY; ENDLESS goes on with 11 and up.
+- **Roster**: the side's units from weakest to strongest, by tag NAME (`ff_roster_flood`: infection, combat forms with the guns the campaign gives them, carrier; `ff_roster_covenant`:
+  grunts, jackals, elites, the Hunter last). `firefight_resolve` keeps an entry only when the host's tag index has its model and its actor variant and the model is in the host's
+  models.pak (read as an index): d40 gives the Flood 17 units and the Covenant 5 (specops grunts and elites, hunter), b30 the Covenant 8 (minor grunts, jackal, minor elites, stealth
+  elite, commander, hunter) and no Flood. A wave draws from a growing prefix of the roster (`ff_roster_reach`), the newest weighted most (`ff_roster_pick`), so the enemies, and the
+  guns they carry and drop, get stronger with the wave. A Hunter is heavy: two alive at most.
+- **Units are campaign rows**: the in-memory package has 64 unit rows (`FF_SPAWN_ROWS`); every roster unit is written into some row at load so `load_models` makes its model and its gun
+  resident; a spawn retargets the oldest dead row (`campaign_synth_unit`: model, variant, kind, faction, spot, alive as a CAMP_SPAWN does), clears the row's old record, body and
+  drop, and `populate_actors` makes the actor: the campaign's own fight, death, ping, body and weapon drop code runs unchanged. With a carrier and an infection form in the rows
+  `campaign_dynamic_enable` adds the 24 runtime rows a carrier's burst uses (`synth` leaves `groups` at the end of the storage so it can). No `ai.bin`: the units do what `gameplay.c`
+  does, and each new one is told where the player is (`target`, `last_target`, as a carrier's forms are).
+- **Loot** (the campaign's drop code: the variant's weapon, a share of its magazine): enemy drops are procedural pickups the state remembers in `pickup_save`, oldest first;
+  `firefight_drops_trim` forgets the taken ones (a row's next unit must be able to drop) and keeps at most `FF_DROPS_MAX` 8 lying; the ring's records for taken items go at each wave
+  start (`firefight_rearm_ring`), which is the health, ammo and grenade resupply. Random pickups of the plan (health / ammo by chance) are not made: a pickup spawned at run time has no model
+  but a weapon card, so the ring's refill stands in for them.
+- **Style and score** (`ff_wave_kill`, `ff_wave_close`, `ff_wave_score`): the user's formula, wave score = wave x kills + health at the end (0..100, the mean of the health and shield
+  percents) x style x 0.14, the run the sum; style per kill: headshot 3 (the part of the killing blow), melee 2, grenade 2 (an explosion of the player's that is not a rocket: a
+  HYPOTHESIS), airborne 2 (the player off the ground or the enemy's vertical speed), a weapon taken from an enemy +1 (a pickup id of an enemy drop), multikill +1 each kill after the first
+  of a run within 3 s, no damage in the wave +10 (`hit_serial`); roadkill 4 stays in the table and cannot score (no vehicle here). Callouts (`HEADSHOT +3` ...) rise on the screen,
+  `firefight_hud` draws the wave, the clock, the enemies, the score and the end screens.
+- **The FIGHT page** (`PAGE_FIREFIGHT`): FIGHT picks FLOOD or COVENANT among `level_firefight_sides` (FLOOD needs d40, so disc 2; COVENANT needs d40 or b30); START is launch 9 with the side.
+- **Not done in B**: the run's record (C: the table, the VMU file `HALOFIRE`, the favourite weapon's screen: the shots per weapon are counted and printed on the serial line `RUN OVER`);
+  encounter AI (cover, retreat, flanking: the units rush); carriers' forms and the Hunter's weight on the frame are unmeasured; ENDLESS waves past 10 repeat the last roster. **Boot pending.**
 
 ## How the arena is built with no new map
 
@@ -29,8 +59,11 @@ DUMMY) follow; the full plan and her changes are in the session plan files (c5_f
 One host map's tables are all there is (its models.pak, weapons.bin, tag index, sky). Census of the built paks (first person gun models): d40 has pistol, assault rifle, plasma
 pistol, plasma rifle, needler, shotgun, rocket launcher, **no sniper**; b30 has pistol, assault rifle, plasma pistol, plasma rifle, needler, rocket launcher, **no shotgun, no
 sniper**; c40 and d20 have all eight. Default: **disc 2 d40** (the Maw's sky and music, Flood and Covenant), **disc 1 b30** (sky, Covenant). The ring offers a weapon only when the
-host pak has both its world model and its first person model (`firefight_ring_rows`), so adding the sniper to d40 and the shotgun and sniper to b30 (about 0.24 MB and 0.42 MB
-plus sounds; no campaign RAM, see the plan files) is a build change and nothing else: they appear on their own. Flood models exist on disc 2 only.
+host pak has both its world model and its first person model (`firefight_ring_rows`). The sniper is NOT in d40's data and the shotgun and sniper are NOT in b30's: those maps' weapon
+palettes do not name them, so their `weapons.json` has no such weapon (`fp_model` None) and `weapons.bin` has no definition, no projectile, no sounds, no hands for it. Adding one to
+a host is therefore a cross-map import of its tags from a map that has it (c40 or d20: sniper 243 KB, shotgun 181 KB, plus the projectile and damage tables, its sounds and the
+hands graph), a new tool of the `build_gallery.py` kind, not a build list edit. `make EXTRA_CFLAGS=-DFIREFIGHT_ALL_WEAPONS=1` hosts disc 2 on d20 (Keyes) instead: all eight weapons,
+the Flood and a richer Covenant, but Keyes' sky, not the Maw's. Flood models exist on disc 2 only.
 
 ## Budgets (numbers)
 
@@ -48,9 +81,9 @@ player starts with, here replaced: the pistol and two frag grenades, a FIREFIGHT
 ## Not done in A (open, said plainly)
 
 Third person camera and the Chief's body on foot (the `chase_cam` path exists for the vehicle seat; the on-foot body needs a walking pose); the shield flash on touching the barrier
-(only the glow today); enemies, waves, drops, score (B, C); the viewer's own Maw song `gallery_long.dcm` (it is the title music stream, which cannot run beside the campaign's sound;
-the host map's own looping music plays instead); `ai.bin` (no encounter AI: the units will do what `gameplay.c` does until B decides); a Flood carrier's infection forms need
-`campaign_dynamic_enable` rows (B). Ramps (non-flat analytic ground) are not in A. **Boot pending: the whole hosted path is compiled and host tested only.**
+(only the glow today); the score record (C); the viewer's own Maw song `gallery_long.dcm` (it is the title music stream, which cannot run beside the campaign's sound;
+the host map's own looping music plays instead); `ai.bin` (no encounter AI: the units do what `gameplay.c` does). Ramps (non-flat analytic ground) are not in A.
+**Boot pending: the whole hosted path is compiled and host tested only.**
 
 ## Test plan
 
@@ -58,3 +91,9 @@ Host: `tests/firefight_test.c` (props deterministic, budget, clear zones, floor,
 `tests/menu_test.c` (the row, launch 9), `tests/test_firefight.py` (source pins). Boot checklist for A: the loading screen; the serial lines `FIREFIGHT enter`, `ring: N of 12`, `arena
 built`, `seed`; the sky and the white floor; walk to the barrier (blue glow, stopped, no sinking through the floor); props solid from every side; take a weapon from the ring and fire
 it; the pause menu QUIT returns to the main menu with the title music back; die and see a fresh run; nothing written to the VMU.
+Piece B (`tests/firefight_waves_test.c`: the numbers of a wave, the roster reach and pick, the spawn spot, a perfect run's timeline to victory at about 258 s, a standing player's 40 s
+waves and the 12 cap, ENDLESS, the cap holding the queue, her score example 176 and every style rule; `tests/campaign_synth_test.c` the unit rows and the runtime rows; `menu_test.c` the
+page; `menu_draw_test.c` the page in every state). Boot checklist for B: the FIGHT page (FLOOD greyed on disc 1); the serial lines `FIREFIGHT roster ... N of M units` (the names that resolved),
+`wave 1 begins at 30 s`, `wave N end (...)`, `RUN OVER`; the clock then wave 1 enemies arriving at the rim and rushing; kills dropping weapons that can be taken (and +1 style looted);
+the callouts; at most 12 alive and the frame rate at wave 5 to 10 with 12 alive (the unmeasured cost); the ring full again each wave; the death screen then a fresh run; victory at wave 10
+(A goes on, B leaves).
