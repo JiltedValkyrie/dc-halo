@@ -88,11 +88,51 @@ static inline int fftp_turn_step(fftp_turn_t *t, float yaw, int moving, float dt
 }
 
 /* The directional move clip of the stick (forward, strafe right, in -1..1) against the body that faces the aim: -1 front, 0 back, 1 left, 2 right (level.c's stance_dir order); dead zone 0.2. -2: standing. */
-static inline int fftp_move_slot(float fwd, float right) {
+static inline int fftp_move_slot_dz(float fwd, float right, float dead) {
     const float af = fwd < 0.0f ? -fwd : fwd, ar = right < 0.0f ? -right : right;
-    if (af < 0.2f && ar < 0.2f) return -2;
+    if (af < dead && ar < dead) return -2;
     if (af >= ar) return fwd >= 0.0f ? -1 : 0;
     return right > 0.0f ? 2 : 1;
+}
+static inline int fftp_move_slot(float fwd, float right) { return fftp_move_slot_dz(fwd, right, 0.2f); }
+
+/* ---- the pose: which clip the third person Chief plays. OpenCE (the choice is OpenCE's, the mode is a Halo: DCE DEPARTURE): bipeds.c biped_update_turning / moving / airborne / landing (:4329-4346) each overwrite
+ * animation->state_desired in that order, so an airborne body is airborne whatever the throttle and a landing beats both; biped_update_moving (:3601-3634) picks the move state from the THROTTLE alone (any non
+ * zero throttle: front when |i| >= |j| and i >= 0, back when i < 0, else left or right): there is no walk clip, a gentle push plays the same clip as a hard one; units.c unit_animation_set_state
+ * (:10225-10620) takes the clip from the unit's base seat (crouch while crouching, else stand) and the weapon class slot of the state (moving_front.., airborne, land_soft, land_hard). A clip the graph lacks:
+ * a crouching body with no crouch move clip keeps its crouch idle (the pose stays low), a standing one with no direction clip plays the front move, a body with no airborne clip keeps its idle (never the run). ---- */
+#define FFTP_STICK_DEAD 0.05f   /* the pad's own dead zone is already out of the value: any push is a throttle */
+enum { FFTP_LAND_NONE, FFTP_LAND_SOFT, FFTP_LAND_HARD };
+typedef struct { int16_t idle, front, back, left, right, turn_left, turn_right, air, land_soft, land_hard; } fftp_seat_t;   /* one seat's clips for the weapon class, -1: the graph has none */
+typedef struct { const fftp_seat_t *stand, *crouch; int crouched, grounded, landing, turn; float fwd, right; } fftp_pose_in_t;   /* landing: FFTP_LAND_*; turn: +1 left, -1 right, 0 */
+/* Returns the clip (-1 none). *one_shot is set for a landing: the caller times it from the touchdown and holds its last frame; every other pose loops. */
+static inline int fftp_pose(const fftp_pose_in_t *in, int *one_shot) {
+    *one_shot = 0;
+    const fftp_seat_t *st = in->stand, *cr = in->crouch;
+    const int crouching = in->crouched && cr && cr->idle >= 0;
+    const fftp_seat_t *seat = crouching ? cr : st;
+    int clip = seat->idle >= 0 ? seat->idle : st->idle;
+    const int idle = clip;
+    const int slot = fftp_move_slot_dz(in->fwd, in->right, FFTP_STICK_DEAD);
+    if (slot != -2) {
+        int c = slot == -1 ? seat->front : slot == 0 ? seat->back : slot == 1 ? seat->left : seat->right;
+        if (c < 0 && !crouching) c = st->front;
+        if (c >= 0) clip = c;
+    } else if (in->turn) {
+        int c = in->turn > 0 ? seat->turn_left : seat->turn_right;
+        if (c < 0) c = in->turn > 0 ? st->turn_left : st->turn_right;
+        if (c < 0 && !crouching) c = st->front;   /* the lead's fallback: the walk steps the turn */
+        if (c >= 0) clip = c;
+    }
+    if (!in->grounded) {
+        const int c = seat->air >= 0 ? seat->air : st->air;
+        clip = c >= 0 ? c : idle;
+    } else if (in->landing != FFTP_LAND_NONE) {
+        int c = in->landing == FFTP_LAND_HARD ? seat->land_hard : seat->land_soft;
+        if (c < 0) c = in->landing == FFTP_LAND_HARD ? st->land_hard : st->land_soft;
+        if (c >= 0) { clip = c; *one_shot = 1; }
+    }
+    return clip;
 }
 
 #endif

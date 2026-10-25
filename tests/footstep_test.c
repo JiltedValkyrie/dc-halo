@@ -267,6 +267,28 @@ static void shuffle_jump_land_tests(void) {
     CHECK(count_tag(T_LAND) == 2, "landing both feet after two ticks: %d", count_tag(T_LAND));
     run_ticks(&p, 10);
     CHECK(count_tag(T_LAND) == 2, "landing repeated");
+    /* the landing state the third person body reads: soft 2.0 = 2 recovery ticks, hard 6.0 = 30, none under the minimum */
+    {
+        int left = -1;
+        restart();
+        CHECK(footstep_player_landing(&left) == 0 && left == 0, "no landing before a touchdown");
+        footstep_player_land(1.4f, feet);
+        CHECK(footstep_player_landing(&left) == 0, "under the minimum soft landing velocity: none");
+        footstep_player_land(2.0f, feet);
+        CHECK(footstep_player_landing(&left) == 1 && left == 2, "soft landing, 2 ticks: %d %d", footstep_player_landing(&left), left);
+        p = walker(0, 0);
+        run_ticks(&p, 1);
+        CHECK(footstep_player_landing(&left) == 1 && left == 1, "one tick left: %d", left);
+        run_ticks(&p, 1);
+        CHECK(footstep_player_landing(&left) == 0, "the recovery is over");
+        restart();
+        footstep_player_land(6.0f, feet);
+        CHECK(footstep_player_landing(&left) == 2 && left == 30, "hard landing, 30 ticks: %d", left);
+        p.grounded = 0;
+        run_ticks(&p, 1);
+        CHECK(footstep_player_landing(NULL) == 0, "airborne again: not a landing state");
+        p.grounded = 1;
+    }
     /* 1.55: recovery 0 ticks -> the first update sounds it */
     restart();
     footstep_player_land(1.55f, feet);

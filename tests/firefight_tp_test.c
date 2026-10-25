@@ -67,6 +67,41 @@ int main(void) {
     }
     /* the directional clip of the stick */
     CHECK(fftp_move_slot(0.0f, 0.1f) == -2 && fftp_move_slot(1.0f, 0.3f) == -1 && fftp_move_slot(-0.8f, 0.0f) == 0 && fftp_move_slot(0.2f, -0.9f) == 1 && fftp_move_slot(0.0f, 0.5f) == 2);
+    {   /* the pose (OpenCE biped_update_* order): the stick alone moves, a crouch keeps its seat, the air and the landing beat the legs */
+        const fftp_seat_t stand = { 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 }, crouch = { 20, 21, 22, 23, 24, 25, 26, -1, -1, -1 };
+        const fftp_seat_t bare_crouch = { 20, -1, -1, -1, -1, -1, -1, -1, -1, -1 }, bare_stand = { 10, 11, -1, -1, -1, -1, -1, -1, -1, -1 };
+        int shot;
+        fftp_pose_in_t in = { &stand, &crouch, 0, 1, FFTP_LAND_NONE, 0, 0.0f, 0.0f };
+        CHECK(fftp_pose(&in, &shot) == 10 && !shot);                                    /* standing still: idle */
+        in.fwd = 1.0f; CHECK(fftp_pose(&in, &shot) == 11);                              /* the front move */
+        in.fwd = -0.3f; CHECK(fftp_pose(&in, &shot) == 12);
+        in.fwd = 0.0f; in.right = 0.1f; CHECK(fftp_pose(&in, &shot) == 14);             /* a slow strafe right: the move clip, not nothing (the 0.2 dead zone of the bots is not this one) */
+        in.right = -0.08f; CHECK(fftp_pose(&in, &shot) == 13);
+        in.right = 0.03f; CHECK(fftp_pose(&in, &shot) == 10);                           /* under the dead zone: idle */
+        in.right = 0.0f; in.turn = 1; CHECK(fftp_pose(&in, &shot) == 15);
+        in.turn = -1; CHECK(fftp_pose(&in, &shot) == 16);
+        in.fwd = 1.0f; CHECK(fftp_pose(&in, &shot) == 11);                              /* moving: never a turn step */
+        in.fwd = 0.0f; in.turn = 0;
+        in.crouched = 1; CHECK(fftp_pose(&in, &shot) == 20);                            /* crouched and still: the crouch idle */
+        in.fwd = 1.0f; CHECK(fftp_pose(&in, &shot) == 21);                              /* crouched move front */
+        in.fwd = 0.0f; in.right = -1.0f; CHECK(fftp_pose(&in, &shot) == 23);
+        in.crouch = &bare_crouch; in.right = 0.0f; in.fwd = 1.0f;
+        CHECK(fftp_pose(&in, &shot) == 20);                                             /* no crouch move clip: the pose stays low, the run does not stand him up */
+        in.crouch = NULL; CHECK(fftp_pose(&in, &shot) == 11);                           /* no crouch seat at all: standing */
+        in.crouch = &crouch; in.crouched = 0; in.fwd = 1.0f; in.grounded = 0;
+        CHECK(fftp_pose(&in, &shot) == 17 && !shot);                                    /* a jump while running: airborne, not the run */
+        in.fwd = 0.0f; CHECK(fftp_pose(&in, &shot) == 17);
+        in.stand = &bare_stand; in.fwd = 1.0f; CHECK(fftp_pose(&in, &shot) == 10);      /* no airborne clip: idle, never the run */
+        in.stand = &stand; in.grounded = 1; in.landing = FFTP_LAND_SOFT; in.fwd = 1.0f;
+        CHECK(fftp_pose(&in, &shot) == 18 && shot);                                     /* the landing beats the legs, a one shot */
+        in.landing = FFTP_LAND_HARD; CHECK(fftp_pose(&in, &shot) == 19 && shot);
+        in.crouched = 1; CHECK(fftp_pose(&in, &shot) == 19 && shot);                    /* the crouch seat has none: the stand's */
+        in.stand = &bare_stand; CHECK(fftp_pose(&in, &shot) == 21 && !shot);            /* no landing clip anywhere: the legs go on */
+        in.stand = &stand; in.crouched = 0; in.landing = FFTP_LAND_NONE; in.grounded = 1;
+        in.turn = 1; in.fwd = 0.0f;
+        const fftp_seat_t no_turn = { 10, 11, 12, 13, 14, -1, -1, 17, 18, 19 };
+        in.stand = &no_turn; CHECK(fftp_pose(&in, &shot) == 11);                        /* no turn clip: the walk steps it (the lead's fallback) */
+    }
     printf(failures ? "firefight_tp_test: %d FAILED\n" : "firefight_tp_test: ok\n", failures);
     return failures != 0;
 }

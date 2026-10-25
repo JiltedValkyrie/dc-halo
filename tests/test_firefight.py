@@ -167,7 +167,7 @@ class FirefightPins(unittest.TestCase):
                        "const int tp_aim = ff_tp_aim(fire_dir, tp_hit);", "if(!ff_tp_aim(dir,NULL)) memcpy(dir,fwd_axis,sizeof(dir));",
                        "ff_tp_action_start(FF_TP_ACT_MELEE);", "ff_tp_action_start(FF_TP_ACT_THROW);", "gthrow_step(&player_throw,gameplay.tick)==GTHROW_EV_RELEASE",
                        'anim_find(&m->graph->set, "stand rifle throw-grenade")', 'snprintf(act, sizeof(act), "%.4s melee", d->label);',
-                       'ff_tp_turn.dir > 0 ? "turn-left" : "turn-right"', "const int slot = fftp_move_slot(ff_tp_stick[0], ff_tp_stick[1]);",
+                       '"turn-left"', '"turn-right"', "fftp_pose_in_t pose_in = {", "int clip = fftp_pose(&pose_in, &one_shot), looping = !one_shot;",   # the pose is firefight_tp.h's (tests/test_firefight_tp_pose.py)
                        "units.c:10319-10324", "bipeds.c:4373", "ff_tp_reset();"):
             self.assertIn(needle, level, needle)
         body = level[level.index("static void firefight_player_body(void) {"):]
