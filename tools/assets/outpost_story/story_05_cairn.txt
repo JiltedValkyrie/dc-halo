@@ -1,0 +1,123 @@
+# OUTPOST story, arena 5: LOW CAIRN. A small mining town cut into the rock: boulders, ore sheds, a patched infirmary. Quill grew up here. 2554, strict canon.
+
+@brief LOW CAIRN
+L A MINING TOWN CUT INTO THE ROCK.
+L THE INFIRMARY STILL HAS PATIENTS.
+L KEEP THE ROAD OPEN AND THE LIGHTS ON.
+
+@debrief LOW CAIRN FLOOD
+L SHE KNEW EVERY STONE OF HER TOWN.
+L A SCOUT WROTE IT ALL DOWN.
+
+@debrief LOW CAIRN COVENANT
+L THE LAST BOXES WERE FILED.
+L A MEDIC WITH THREE NOTEBOOKS JOINED.
+
+@debrief LOW CAIRN FORERUNNER
+L THE INFIRMARY STAYED LIT ALL NIGHT.
+L A NURSE'S DAUGHTER CAME OUT OF IT.
+
+@doc 13 MISSION REPORT
+@unlock 12
+H LOW CAIRN / FLOOD
+N SITE: LOW CAIRN, A MINING TOWN.
+N FOE: THE FLOOD, UP THE MINE
+N SHAFT AND ACROSS THE ROOFS.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: ONE OF OUR OWN GREW UP
+N HERE. SHE KNEW EVERY STONE.
+-
+H DIARY OF QUILL
+N Log, wave one. Eight infection
+N forms, two combat forms. All
+N down. No casualties. I wrote
+N it in the book. Uh, sorry.
+-
+N Log, wave four. They came over
+N the ore sheds. I used to hide
+N in those sheds when I was nine.
+N I whistled. Nobody noticed.
+-
+N Log, wave seven. {TAG} covered the
+N east steps. I covered the west.
+N Kiln called us the two stones
+N in his shoe. I think it was
+N praise.
+-
+N Log, wave ten. We held. I found
+N my old chalk mark on the school
+N wall. It says QUILL WAS HERE.
+N It still is.
+-
+N Pilar, I will write more soon.
+N The town is smaller than I
+N remembered. I loved it more.
+-
+@doc 14 MISSION REPORT
+@unlock 13
+H LOW CAIRN / COVENANT
+N SITE: LOW CAIRN, A MINING TOWN.
+N FOE: A COVENANT REMNANT, ON
+N THE ORE ROAD.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: THE INFIRMARY RECORDS ARE
+N SAFE. SO IS THE CLERK.
+-
+H DIARY OF PAPER
+N Entry one. Rosalind Teague-Ng,
+N medic, arrived by the ore road
+N under fire. Observed: fire.
+-
+N Entry two. The remnant came
+N down the road in two columns.
+N Counted: nineteen. Wounded on
+N our side: four. Died: none.
+-
+N Entry three. {TAG} carried a
+N stretcher. They did not drop it.
+N I wrote that down twice.
+-
+N Entry four. Filed the infirmary
+N boxes before the shelling. They
+N were the only records the town
+N had. The sergeant carried them.
+-
+N Entry five. I have three
+N notebooks. This is the fourth.
+N The best medicine is a record.
+-
+@doc 15 MISSION REPORT
+@unlock 14
+H LOW CAIRN / FORERUNNER
+N SITE: LOW CAIRN, A MINING TOWN.
+N FOE: SENTINELS, FROM THE
+N DEEPEST SHAFT.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: THE INFIRMARY STAYED LIT.
+N A NIGHT NURSE CAME WITH IT.
+-
+H DIARY OF SALVE
+N I worked nights at the Low
+N Cairn infirmary for the miners
+N who had no other doctor. I
+N did not expect company.
+-
+N The floaters came out of the
+N shaft and drifted over the
+N roofs. The miners hid in the
+N cellar. I kept the lamp lit
+N and the bandages boiled.
+-
+N {TAG} and the sergeant held the
+N stairs. I treated three burns.
+N I gave out four boiled sweets.
+N It is what I do.
+-
+N I do not speak of the ring. I
+N treated people from it. They
+N did not complain. I did not
+N ask. That is my whole story.
+-
+N Mother, I am safe. The clinic
+N sends its best. Eat something.
+-

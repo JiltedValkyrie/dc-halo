@@ -106,7 +106,11 @@ int outpost_intro_play(const char tag[4], int female, int music_volume) {
  * read to the end. The video setup is the caller's. The backdrop and the stars run on the wall clock; no music of its own (the menu's keeps playing). */
 int outpost_reader_play(unsigned doc, const char tag[4], int female) {
     if (doc >= outpost_doc_count) return 0;
-    const oi_doc_t *d = &outpost_docs[doc];
+    return outpost_reader_play_doc(&outpost_docs[doc], tag, female);
+}
+/* The same page for any oi_doc_t, such as a report or the ending loaded from outpost_story.bin (src/outpost_story.h ost_load_doc): the document must stay valid until the call returns. */
+int outpost_reader_play_doc(const oi_doc_t *d, const char tag[4], int female) {
+    if (!d) return 0;
     pvr_poly_cxt_t ctx;
     pvr_poly_cxt_col(&ctx, PVR_LIST_TR_POLY);
     ctx.gen.culling = PVR_CULLING_NONE;

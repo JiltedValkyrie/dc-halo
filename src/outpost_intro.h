@@ -20,7 +20,7 @@ extern const unsigned outpost_intro_line_count;
 /* A document the scroll shows: the opening, and the diaries and mission reports OUTPOST adds (docs/plans/OUTPOST.md; one per mission, unlocked by clearing it). The same layout draws them all;
  * the opening runs on its own timeline (below), the others in outpost_reader.h's free reader. unlock_bit: the bit of the 24 bit cleared mask (8 arenas x 3 sides) that opens it, OI_ALWAYS none. */
 #define OI_ALWAYS 0xFFu
-typedef struct { const char *title; const oi_line_t *lines; unsigned count; uint8_t unlock_bit; } oi_doc_t;
+typedef struct oi_doc { const char *title; const oi_line_t *lines; unsigned count; uint8_t unlock_bit; } oi_doc_t;   /* tagged so level.h can name it without this header */
 extern const oi_doc_t outpost_docs[];
 extern const unsigned outpost_doc_count;   /* document 0 is the opening */
 static inline int outpost_doc_unlocked(const oi_doc_t *d, uint32_t cleared_mask) { return d->unlock_bit == OI_ALWAYS || (d->unlock_bit < 24u && (cleared_mask >> d->unlock_bit & 1u)); }
@@ -148,5 +148,7 @@ static inline void outpost_intro_draw(const credits_sink_t *sink, float t, const
 int outpost_intro_play(const char tag[4], int female, int music_volume);
 /* The free reader for a diary or a mission report (outpost_reader.h): returns 1 when the player read to the end (the caller then gives the first-read points), 0 when they left early. */
 int outpost_reader_play(unsigned doc, const char tag[4], int female);
+/* The same for a document that is not in outpost_docs[] (outpost_story.h loads the reports and the ending from outpost_story.bin into an ost_doc_t whose .doc is such a document). */
+int outpost_reader_play_doc(const oi_doc_t *d, const char tag[4], int female);
 
 #endif

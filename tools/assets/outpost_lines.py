@@ -24,6 +24,8 @@ import sys
 from pathlib import Path
 
 LINE_MAX = 38
+BIN_NAME = "outpost_lines.bin"
+DEFAULT_DIR = Path(__file__).resolve().parent / "outpost_lines"
 
 CALLSIGNS = ["REEF", "KILN", "QUILL", "FLINT", "SALVE", "TORQUE", "SLOE", "HASP", "LANTERN", "BRIGAND", "TALLOW", "GANTRY", "BISCUIT", "HOLLER", "SPUD", "MOTHBALL", "NAILS", "PAPER",
              "JUNEBUG", "CINDER", "CHIEF (SIM)"]
@@ -181,6 +183,11 @@ def pack(rows):
     head = struct.pack("<4sHHI", b"OLN1", len(rows), 0, 12 + 8 * len(rows))
     body = b"".join(struct.pack("<BBBBB", r[0], r[1], r[2], r[3], r[4]) + offs[r[5]].to_bytes(3, "little") for r in rows)
     return head + body + bytes(pool)
+
+
+def lines_bytes():
+    """the image of the repo's lines (what the build stages beside the FIREFIGHT hosts)"""
+    return pack(load(DEFAULT_DIR))
 
 
 def stats(rows):

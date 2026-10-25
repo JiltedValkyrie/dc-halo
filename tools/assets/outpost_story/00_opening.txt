@@ -1,0 +1,148 @@
+# OUTPOST story: the opening (document 0). The same text as src/outpost_intro_text.c, which tests/test_outpost_story.py pins line by line; this file is where it is edited from now on.
+@doc 0 OUTPOST
+H OUTPOST
+-
+H BASIS, 2554
+N The war is over.
+N It ended on a ring older
+N than humanity, and cost more
+N than anyone will say aloud.
+-
+N The first ring broke in the sky
+N above Threshold. What was left
+N still circles the gas giant
+N and falls on Basis like rain.
+-
+N The Master Chief is listed
+N missing in action.
+N Some at Command do not believe
+N it. They say so quietly.
+-
+H THE PEACE IS NOT QUIET
+N The Covenant broke into pieces.
+N Some pieces want peace.
+N Some want the old war back.
+N All of them want ships,
+N and anything the ring left.
+-
+N The ring left more than rubble.
+N Some of the Flood survived it.
+N Command wants every fragment
+N counted, watched and held.
+-
+H WHO CAN GO
+N The Spartans of the war are few.
+N So a new program takes volunteers.
+N Adults. Marines, medics, riggers,
+N pilots. People who already know
+N what the job costs.
+-
+N Rumour says the Office holds
+N the woman who built the first
+N Spartans. The program runs on.
+-
+N Palmer was of its first class.
+N Others follow where she went.
+-
+N No childhood training. Adults
+N who volunteered, and a course
+N that is longer for every suit.
+-
+N Each volunteer is asked
+N one question: will you go on?
+N Most answer before it is
+N finished being asked.
+-
+H THE VOLUNTEERS
+N They do not get a legend.
+N They get a bunk, a rifle
+N and a chance to prove
+N they were worth the trouble.
+-
+N No one is handed a suit.
+N Armour is earned, mission by
+N mission, and so is the training
+N that goes with each new suit.
+-
+N They get each other.
+N That is meant to make up
+N the difference.
+-
+H THE LEGEND
+N Some of them were at the ring.
+N They saw one man walk into
+N the dark, and the dark blink.
+N Others only heard it told,
+N and told again, in mess halls.
+-
+N They did not volunteer for rank.
+N The Spartans are not many,
+N and he is not here to copy.
+N So they will be the next ones.
+-
+H FORWARD OUTPOST
+N A refit platform at the edge
+N of the debris, dead since the war.
+N Its hull is open to the vacuum
+N in three places and sealed
+N in one. That one is enough.
+-
+N Crews weld the doors shut.
+N Someone paints a number on a
+N bulkhead. Someone hangs a flag
+N where the lights come back on.
+-
+N An outpost does not win
+N anything. It holds a place,
+N watches, and calls for help
+N when there is something to call.
+-
+N The trained go at the front.
+N Marines bring hands, wheels
+N and guns. Each learns the
+N other's trade. That is the plan.
+-
+H THE NEW RECRUIT
+N Your transport docks at the dark
+N end of the platform.
+N The air tastes of metal.
+-
+N A sergeant meets you at the lock.
+N Tern Landing accent, rigger's
+N hands, a dent in the helmet.
+N "Sergeant Ouko. Everyone says
+N Reef. Welcome aboard, {SIR}."
+-
+N She looks you over once.
+N Not unkind. Measuring.
+N "You are the new volunteer.
+N Good. We are short."
+-
+H A NAME FOR THE CHANNEL
+N Every volunteer needs a call sign.
+N The old ones are spoken for
+N or lost. The rule here is plain:
+N three letters, yours to choose.
+-
+N You chose {TAG}.
+N Reef types it into the roster
+N and says it once aloud,
+N to see how it sounds on the net.
+-
+N "{TAG}. Fine."
+N "Then the net knows who you are."
+-
+H WHAT COMES NEXT
+N The platform is quiet now.
+N Quiet does not last
+N at the edge of the debris.
+-
+N Hold the door. Hold the line.
+N Whoever holds earns the suit.
+-
+N Everything else gets decided
+N in the fighting.
+-
+N Welcome to the outpost, {TAG}.
+-
+H OUTPOST
