@@ -270,8 +270,8 @@ progress the row is not listed. This build has the arena, the waves and the high
   **MAYHEM**: from wave 10 on (TERMINUS only) the wave goes wild: **48 enemies** instead of 36, one every 0.4 s in bursts of three, up to **16 alive** (12 in every other wave); about a fifth of them are
   **giants** (the side's smallest unit at 2.4 to 5 times its size, slow, four times the health, at most 4 at a time), up to 4 are carriers, the rest are a little bigger or smaller than usual. The screen says MAYHEM!
   Scoring is unchanged. High scores remember the arena.
-- **FIGHT / START**: the row opens a page. FIGHT (LEFT / RIGHT) picks what the waves are made of: **FLOOD** (both discs) or
-  **COVENANT**; a side the inserted disc cannot host says NOT ON THIS DISC. START begins. The **host map** (its sky, floor, props, enemies, weapons, music): on disc 2 both sides fight on
+- **FIGHT / START**: the row opens a page. FIGHT (LEFT / RIGHT) picks what the waves are made of: **FLOOD** (both discs),
+  **COVENANT** or **FORERUNNER** (the sentinels; both discs, on Two Betrayals, else the Maw); a side the inserted disc cannot host says NOT ON THIS DISC. START begins. The **host map** (its sky, floor, props, enemies, weapons, music): on disc 2 both sides fight on
   Two Betrayals (c40); on disc 1 FLOOD fights on Two Betrayals too (disc 1 carries only the Two Betrayals data OUTPOST FIREFIGHT reads; it is still a disc 2 campaign map) and COVENANT on the
   Silent Cartographer.
 - **FRAME RATE**: **60** (the default) or **30** (departure: Halo runs at 30). **60**: for that run only, every video option is the **PERFORMANCE**
@@ -295,7 +295,9 @@ progress the row is not listed. This build has the arena, the waves and the high
   rate). What they carry drops
   for you (at most **8** drops lie on the ground; the oldest goes). Flood: infection forms, combat forms with the guns the
   campaign gives them (pistol, plasma pistol, assault rifle, needler, plasma rifle, shotgun, rocket launcher), carriers.
-  Covenant: grunts, jackals, elites, hunters (two at a time at most). The ring of pickups is full again at the start of every wave.
+  Covenant: grunts, jackals, elites, hunters (two at a time at most). Forerunner: sentinels (80 health), major sentinels (120) from wave 4, shielded sentinels (60 to 80 health and as much shield) from wave 6. They **fly**:
+  each holds its own height, **1.2 to 2.6 wu** over the floor (higher over you when you stand on something), keeps **5 to 8 wu** from what it is shooting and slides **2 wu** left and right between bursts,
+  at up to **2.25 wu/s**; their beam reaches **12 wu**. One that lost you flies to where it last saw you. They drop nothing. The ring of pickups is full again at the start of every wave.
 - **Score**: each wave scores **wave x kills in the wave + health at its end (0 to 100) x style points x 0.14**, and the run is
   the sum. Style: headshot 3, melee 2, grenade kill 2, airborne 2 (you or the enemy off the ground), a weapon taken from an
   enemy +1, a multikill (a kill within 3 s of the last) +1 each kill after the first, a wave with no damage taken +10 (the

@@ -108,7 +108,7 @@ class FirefightPins(unittest.TestCase):
                        "named_tag(\"edom\", list[i].model)", "named_tag(\"vtca\", list[i].variant)", "loading_bsp = 0;", "ff_dir_init(&ff.dir,",
                        "if(ff.leave) { paused=6;break; }", "firefight_drops_trim();", "firefight_rearm_ring();"):
             self.assertIn(needle, level, needle)
-        self.assertIn("_Static_assert(MENU_FF_SIDES == FF_SIDES", level)
+        self.assertIn("_Static_assert(MENU_FF_SIDES <= FF_SIDES", level)   # O10: the menu offers FORERUNNER once d2's O1 raises MENU_FF_SIDES to 3
         self.assertIn("unsigned level_firefight_sides(void)", level)
         self.assertIn("menu.ff_sides = level_firefight_sides();", read("src/main.c"))
         self.assertIn("case PAGE_FIREFIGHT: page_firefight(&p, m); return 1;", read("src/menu_draw.c"))
@@ -332,6 +332,21 @@ class FirefightPins(unittest.TestCase):
         if inc is None:
             self.skipTest("needs third_party/sh4zam")
         self.assertIn("firefight_mix_test: ok", FirefightHost.run_c(self, ["tests/firefight_mix_test.c"], ["-I", str(inc)]))
+
+    def test_forerunner_sentinels(self):
+        """O10: the FORERUNNER side (the sentinel roster, its wave kinds, the OpenCE flying biped's flight) and its wiring: FIREFIGHT only, the campaign's sentinel still hovers."""
+        if sh4zam_include() is None:
+            self.skipTest("needs third_party/sh4zam")
+        self.assertIn("firefight_sentinel_test: ok", FirefightHost.run_c(self, ["tests/firefight_sentinel_test.c"]))
+        level = read("src/level.c")
+        self.assertIn('#include "outpost.h"', level)
+        self.assertIn('[FF_SIDE_FORERUNNER] = { { "c40", NULL }, { "d40", NULL }, { "c40", FF_C40_FOLDER }, { "d40", FF_MAW_FOLDER } },', level)
+        self.assertIn("if (side == FF_SIDE_FORERUNNER && !OUTPOST_RELEASE) continue;", level)
+        self.assertIn("if (ff.side == FF_SIDE_FORERUNNER) firefight_sentinels_tick(dt);", level)
+        self.assertIn("if(firefight_mode && a->kind==GP_SENTINEL_K) return 0;", level)   # no gravity on a flying sentinel
+        self.assertIn("if (ff_ros.kind[ri] == GP_SENTINEL_K) { ffs_init(&ff.fly[row], ff.dir.seed, row); at[2] += ff.fly[row].alt; }", level)
+        self.assertIn("static int hovers(unsigned kind) { return kind == GP_SENTINEL_K || kind == GP_MONITOR; }", read("src/gameplay.c"))   # the campaign is unchanged
+        self.assertIn("**FORERUNNER** (the sentinels", read("README.md"))
 
     def test_wave_mix_wiring(self):
         """The composer picks every unit (kind and weapon by the wave); the weapon override is applied every tick; the shot's sound follows the actor's own trigger."""

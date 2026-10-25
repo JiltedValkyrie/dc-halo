@@ -119,6 +119,8 @@
 #include "firefight.h"
 #include "firefight_arenas.h"   /* 69 ARENA: the BSP arenas (tools/assets/arena_bake.py) */
 #include "firefight_waves.h"
+#include "firefight_sentinel.h"   /* OUTPOST O10: the FORERUNNER side's sentinels fly (FIREFIGHT only) */
+#include "outpost.h"              /* OUTPOST_RELEASE */
 #include "firefight_record.h"
 #include "firefight_gameover.h"   /* the all-dead screen: RETRY and MAIN MENU under the CARNAGE REPORT */
 #include "firefight_vehicles.h"
@@ -841,6 +843,8 @@ static struct {
     float chat_pos[2]; unsigned chat_shots; uint8_t chat_low, chat_dry;   /* what firefight_tick compared last tick: the player's place, the shots, low health and no ammo edges */
     float bsp_recent[FF_SPAWN_RECENT][2]; unsigned bsp_recent_n, bsp_recent_at;   /* SPREAD on a BSP arena: the baked spots the last units took */
     float hunt_left;                          /* HUNT: seconds to the next refresh of the survivors' knowledge of the player */
+    ffs_t fly[FF_SPAWN_ROWS];                 /* O10: a sentinel row's flight (firefight_sentinel.h) */
+    float fly_clock;                          /* O10: the seconds not yet flown (the flight steps whole ticks) */
 } ff;
 /* The score of the wave in progress that is not in ff.score yet: 0 once firefight_wave_end has closed it (BREAK, FINISH). */
 static int ff_open_wave_score(int wave, float health) { return ff.wave_closed || wave <= 0 ? 0 : ff_wave_score(wave, ff.wave.kills, health, ff.wave.style); }
@@ -17218,6 +17222,7 @@ static int settle_slot_of(void *user,unsigned body,amove_slot_t *out) {
     if(body>=GP_MAX_ACTORS) return 0;   /* a corpse only slides with its clip (corpse_tick) */
     gameplay_actor_t *a=&gameplay.actors[body];
     if(!a->occupied || a->state==GP_DEAD || a->dormant || (a->ai_flags&GP_AI_SEATED)) return 0;
+    if(firefight_mode && a->kind==GP_SENTINEL_K) return 0;   /* O10: FIREFIGHT's sentinels fly (firefight_sentinels_tick: OpenCE's flying biped has no gravity) */
     out->pos=a->pos;out->who=actor_who(a);
     return 1;
 }
@@ -18306,7 +18311,8 @@ static int firefight_spawn(const ff_order_t *o) {
     ff.row_fresh[row] = (uint8_t)(ff.row_wish[row] != FF_WISH_NORMAL);
     if (ff.row_fresh[row] && wish == FF_WISH_GIANT) ff.row_scale[row] = ff_ros.kind[ri] == GP_INFECTION ? 5.0f : 2.4f;   /* known now so the draw never shows it small */
     else if (ff.row_fresh[row]) ff.row_scale[row] = wish == FF_WISH_BIG ? 1.3f : 0.7f;
-    const float at[3] = { o->x, o->y, firefight_bsp_spot_z(o->x, o->y) };   /* z 0 on the plane; a BSP arena's spot's floor */
+    float at[3] = { o->x, o->y, firefight_bsp_spot_z(o->x, o->y) };   /* z 0 on the plane; a BSP arena's spot's floor */
+    if (ff_ros.kind[ri] == GP_SENTINEL_K) { ffs_init(&ff.fly[row], ff.dir.seed, row); at[2] += ff.fly[row].alt; }   /* O10: a sentinel comes in at its own altitude */
     campaign_synth_unit(&campaign, row, ff_ros.model_tag[ri], ff_ros.variant_tag[ri], ff_ros.kind[ri], ff_ros.faction[ri], at, o->yaw, 1);
     if (ff_ros.kind[ri] == GP_CARRIER) ffc_event(&ff.chat, FFC_S_CARRIER, FFC_NO_BOT);   /* 83: the bots call out a carrier and a big unit as it comes */
     else if (ff_ros.heavy[ri] || wish == FF_WISH_GIANT) ffc_event(&ff.chat, FFC_S_BIG_ENEMY, FFC_NO_BOT);
@@ -18824,6 +18830,65 @@ static void firefight_hog_seats(void) {
 }
 
 static void firefight_routes_tick(float dt);   /* 69 ARENA A2: below, with the AI's navigation glue */
+/* O10 (OUTPOST FORERUNNER; Halo: DCE DEPARTURE for the mode, OpenCE's flying biped for the motion): every live sentinel of the waves flies one tick at a time (firefight_sentinel.h): its goal is its target while
+ * it perceives it, else where the target was (a hit, a wave 3+ spawn, the HUNT), else the arena's centre; the floor under it is a coll_trace down; the move is swept by coll_trace (the level, the props, the
+ * analytic floor) and the barrier, and a hit takes the velocity's part into the wall. Its facing is gameplay.c's while it perceives the target (move_actor's hover branch, face_target); else it turns
+ * toward where it flies at its bipd's moving turning speed. a->vel is the flight's (the lead of a shot at it). The campaign's sentinels are not touched (gameplay.c hovers()). */
+static void firefight_sentinels_tick(float dt) {
+    ff.fly_clock += dt;
+    int steps = 0;
+    while (ff.fly_clock >= FFS_TICK && steps < 4) { ff.fly_clock -= FFS_TICK; steps++; }
+    if (ff.fly_clock > FFS_TICK) ff.fly_clock = 0.0f;   /* a long frame: the rest is dropped, not flown at once */
+    if (!steps) return;
+    const float centre[2] = { ff_origin_x(&ff_world), ff_origin_y(&ff_world) };
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        gameplay_actor_t *a = &gameplay.actors[i];
+        if (!a->occupied || a->state == GP_DEAD || a->kind != GP_SENTINEL_K || a->id >= FF_SPAWN_ROWS || (a->ai_flags & GP_AI_SEATED)) continue;
+        ffs_t *s = &ff.fly[a->id];
+        if (!s->ready) ffs_init(s, ff.dir.seed, a->id);
+        float goal[3] = { 0.0f, 0.0f, 0.0f };
+        int kind = FFS_GOAL_NONE;
+        if (a->target != -2 && a->last_seen > 0.0f) {
+            const int seen = gameplay_actor_sees_target(a);
+            if (seen && a->target == -1) memcpy(goal, gameplay.player_pos, sizeof(goal));
+            else if (seen && a->target >= 0 && a->target < GP_MAX_ACTORS && gameplay.actors[a->target].occupied) memcpy(goal, gameplay.actors[a->target].pos, sizeof(goal));
+            else memcpy(goal, a->last_target, sizeof(goal));
+            kind = seen ? FFS_GOAL_SEEN : FFS_GOAL_KNOWN;
+        }
+        for (int k = 0; k < steps; k++) {
+            float floor_z = a->pos[2] - s->alt;
+            {
+                const float down[3] = { a->pos[0], a->pos[1], a->pos[2] - (FFS_ALT_MAX + 4.0f) };
+                coll_trace_t g;
+                if (coll_trace(a->pos, down, 0.05f, &g)) floor_z = a->pos[2] + (down[2] - a->pos[2]) * g.fraction;
+            }
+            float thr[3], fwd[2], delta[3];
+            ffs_throttle(s, a->pos, kind, goal, centre, floor_z, a->yaw, thr, fwd);
+            ffs_step(s, thr, fwd, delta);
+            const float to[3] = { a->pos[0] + delta[0], a->pos[1] + delta[1], a->pos[2] + delta[2] };
+            coll_trace_t h;
+            float f = 1.0f, n[3] = { 0.0f, 0.0f, 1.0f };
+            if (coll_trace(a->pos, to, FFS_RADIUS, &h) && h.fraction < f) { f = h.fraction; memcpy(n, h.normal, sizeof(n)); }
+            {
+                float bn[3];
+                const float b = ff_barrier_trace(&ff_world, a->pos, to, FFS_RADIUS, bn);
+                if (b < f) { f = b; memcpy(n, bn, sizeof(n)); }
+            }
+            if (f < 1.0f) { f = f > 0.02f ? f - 0.02f : 0.0f; ffs_hit(s, n); }
+            for (int c = 0; c < 3; c++) a->pos[c] += delta[c] * f;
+            if (kind != FFS_GOAL_SEEN) {   /* bipds moving turning speed (gameplay.c kind_defs: 5.236 rad/s) toward where it flies */
+                const float want = shz_atan2f(fwd[1], fwd[0]);
+                float d = want - a->yaw;
+                while (d > 3.14159265f) d -= 6.2831853f;
+                while (d < -3.14159265f) d += 6.2831853f;
+                const float step = 5.236f * FFS_TICK;
+                a->yaw += d > step ? step : d < -step ? -step : d;
+            }
+        }
+        for (int c = 0; c < 3; c++) a->vel[c] = s->vel[c] * FFS_TICK;   /* wu per tick, as gameplay.c keeps it */
+        a->moving = 2;
+    }
+}
 /* HUNT (her second playtest item 3; Halo: DCE DEPARTURE, FIREFIGHT has no encounter AI to send them): the wave's last FF_HUNT_LIVE units, nothing left to make, are given the player's position as their last
  * known target every FF_HUNT_PERIOD (the same knowledge a hit or a wave 3+ spawn gives: target -1, last_target), so gameplay.c's chase (and a BSP arena's portal routes) brings them to him. last_seen is held at
  * 1 s, under the sense pass's "seen now" value, so it is no sighting: a unit still shoots only through a clear sight ray (gameplay.c attack, sight_clear). One that sees what it fights (a bot) keeps it; a seated
@@ -18923,6 +18988,7 @@ static void firefight_tick(float dt, int accept, int back) {
     }
     firefight_drops_trim();
     firefight_hunt_tick(dt, live);   /* the wave's last few close in (before the routes, which steer whoever chases) */
+    if (ff.side == FF_SIDE_FORERUNNER) firefight_sentinels_tick(dt);   /* O10: the sentinels fly */
     firefight_routes_tick(dt);   /* a BSP arena: the chasing units walk the level's portals round its walls (A2) */
     ff_order_t orders[FF_MAYHEM_LIVE_CAP];
     unsigned events = 0;
@@ -25809,10 +25875,10 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
  * has, made into rows of the in-memory package and fought, killed and looted by the campaign's own code. It runs INSIDE level_view as a campaign with a package built in memory
  * (campaign_synth: no script, no BSP, FF_SPAWN_ROWS unit rows). Nothing of a campaign save is read or written: no CONTINUE, no checkpoint file, the pause menu's quit just leaves. ---- */
 
-_Static_assert(GP_GRUNT == 2 && GP_JACKAL == 3 && GP_ELITE == 4 && GP_HUNTER == 5 && GP_FLOODCOMBAT == 6 && GP_INFECTION == 7 && GP_CARRIER == 8, "firefight_waves.h roster kinds");
-_Static_assert(GP_COVENANT == 2 && GP_FLOOD == 3, "firefight_waves.h roster factions");
+_Static_assert(GP_GRUNT == 2 && GP_JACKAL == 3 && GP_ELITE == 4 && GP_HUNTER == 5 && GP_FLOODCOMBAT == 6 && GP_INFECTION == 7 && GP_CARRIER == 8 && GP_SENTINEL_K == 9, "firefight_waves.h roster kinds");
+_Static_assert(GP_COVENANT == 2 && GP_FLOOD == 3 && GP_SENTINEL == 4, "firefight_waves.h roster factions");
 _Static_assert(MENU_FF_ARENAS == FF_PICKS, "menu.h ff_arena is firefight.h's ARENA row (FF_PICKS)");
-_Static_assert(MENU_FF_SIDES == FF_SIDES && FF_SIDE_FLOOD == 0 && FF_SIDE_COVENANT == 1, "menu.h ff_side is firefight_waves.h FF_SIDE_*");
+_Static_assert(MENU_FF_SIDES <= FF_SIDES && FF_SIDE_FLOOD == 0 && FF_SIDE_COVENANT == 1 && FF_SIDE_FORERUNNER == 2, "menu.h ff_side is firefight_waves.h FF_SIDE_* (d2's O1 menu offers FORERUNNER, MENU_FF_SIDES 3)");
 
 /* The map whose tables host a side's arena: one models.pak holds the Chief's guns, the enemies, the sky. ff_hosts[]: per side, the hosts tried in order; the first on this
  * disc wins. Disc 2: c40 (Two Betrayals: its sky, music, all 8 weapons, all 17 Flood and 9 of the 13 Covenant units; the lead's pick 2026-10-25, it was d40), d40 next for a disc 2 image
@@ -25832,6 +25898,7 @@ typedef struct { const char *map, *folder; } ff_host_t;   /* folder NULL: the ma
 static const ff_host_t ff_hosts[FF_SIDES][FF_HOSTS_MAX] = {
     [FF_SIDE_FLOOD]    = { { "c40", NULL }, { "d40", NULL }, { "c40", FF_C40_FOLDER }, { "d40", FF_MAW_FOLDER } },
     [FF_SIDE_COVENANT] = { { "c40", NULL }, { "d40", NULL }, { "b30", NULL }, { "d40", FF_MAW_FOLDER } },
+    [FF_SIDE_FORERUNNER] = { { "c40", NULL }, { "d40", NULL }, { "c40", FF_C40_FOLDER }, { "d40", FF_MAW_FOLDER } },   /* O10: the maps that carry the sentinel (c20 does too, it hosts nothing) */
 };
 static int firefight_map_index(const char *id, uint16_t disc) {
     for (unsigned m = 0; m < MAP_COUNT; m++) if ((disc >> m & 1u) && !strcmp(map_info(m)->id, id)) return (int)m;
@@ -25882,7 +25949,11 @@ unsigned level_firefight_arenas(int side) {
 /* The sides this disc can host, one bit each (FF_SIDE_*): the menu's FIGHT row offers these. */
 unsigned level_firefight_sides(void) {
     unsigned sides = 0;
-    for (int side = 0; side < FF_SIDES; side++) { const char *folder; if (firefight_host(side, &folder) >= 0) sides |= 1u << side; }
+    for (int side = 0; side < FF_SIDES; side++) {
+        if (side == FF_SIDE_FORERUNNER && !OUTPOST_RELEASE) continue;   /* O10: the third side is OUTPOST's */
+        const char *folder;
+        if (firefight_host(side, &folder) >= 0) sides |= 1u << side;
+    }
     return sides;
 }
 

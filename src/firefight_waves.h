@@ -52,11 +52,12 @@
 #define FF_ROSTER_MAX 20
 #define FF_HEAVY_LIVE_MAX 2     /* a Hunter is heavy: two at a time */
 
-enum { FF_SIDE_FLOOD, FF_SIDE_COVENANT, FF_SIDES };
-static const char *const ff_side_names[FF_SIDES] = { "FLOOD", "COVENANT" };
+/* FORERUNNER (OUTPOST O10, Halo: DCE DEPARTURE for the mode): the sentinels, flying (firefight_sentinel.h); offered only with OUTPOST_RELEASE (level.c level_firefight_sides). */
+enum { FF_SIDE_FLOOD, FF_SIDE_COVENANT, FF_SIDE_FORERUNNER, FF_SIDES };
+static const char *const ff_side_names[FF_SIDES] = { "FLOOD", "COVENANT", "FORERUNNER" };
 
 /* One unit the waves can make: the character's model and the actor variant, by tag name (class "mode" and "vtca"), the port's actor kind and faction (gameplay.h
- * GP_*: kind GRUNT 2, JACKAL 3, ELITE 4, HUNTER 5, FLOODCOMBAT 6, INFECTION 7, CARRIER 8; faction COVENANT 2, FLOOD 3; level.c asserts them). */
+ * GP_*: kind GRUNT 2, JACKAL 3, ELITE 4, HUNTER 5, FLOODCOMBAT 6, INFECTION 7, CARRIER 8, SENTINEL_K 9; faction COVENANT 2, FLOOD 3, SENTINEL 4; level.c asserts them). */
 typedef struct { const char *model, *variant; uint8_t kind, faction, heavy; } ff_unit_def_t;
 
 /* From weakest to strongest. FLOOD: the infection forms, the human and elite combat forms with the guns the campaign hands them (the guns they drop are what the
@@ -106,8 +107,21 @@ static const ff_unit_def_t ff_roster_covenant[] = {
 };
 #define FF_ROSTER_COVENANT_COUNT (sizeof(ff_roster_covenant) / sizeof(ff_roster_covenant[0]))
 
+/* FORERUNNER: the sentinel's variants, weakest first (actv body / shield vitality: sentinel and sentinel_defensive 80 / 0, shielded 60 / 60, major 120 / 0, shielded major 80 / 80; all fire the
+ * beam, 12 wu). c40 has sentinel, sentinel_defensive, major and shielded major; d40 (and ffmaw, its copy) sentinel_defensive, shielded, major and shielded major; c20 hosts no FIREFIGHT. */
+#define FF_SE "characters\\sentinel\\sentinel"
+static const ff_unit_def_t ff_roster_forerunner[] = {
+    { FF_SE, FF_SE, 9, 4, 0 },
+    { FF_SE, FF_SE "_defensive", 9, 4, 0 },
+    { FF_SE, FF_SE "_shielded", 9, 4, 0 },
+    { FF_SE, FF_SE " major", 9, 4, 0 },
+    { FF_SE, FF_SE "_shielded major", 9, 4, 0 },
+};
+#define FF_ROSTER_FORERUNNER_COUNT (sizeof(ff_roster_forerunner) / sizeof(ff_roster_forerunner[0]))
+
 static inline const ff_unit_def_t *ff_roster_table(int side, unsigned *count) {
     if (side == FF_SIDE_FLOOD) { *count = (unsigned)FF_ROSTER_FLOOD_COUNT; return ff_roster_flood; }
+    if (side == FF_SIDE_FORERUNNER) { *count = (unsigned)FF_ROSTER_FORERUNNER_COUNT; return ff_roster_forerunner; }
     *count = (unsigned)FF_ROSTER_COVENANT_COUNT;
     return ff_roster_covenant;
 }
