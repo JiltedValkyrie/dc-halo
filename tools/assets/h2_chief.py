@@ -72,7 +72,8 @@ MEDIUM_SMG = 1          # the SMG's level 2 (levels: L1 86, L2 494, top 690)
 # (the Halo 2 cache's own size), so the loss is the VQ's 2x2 codebook (256 codes shared by every mip). The SMG map stays VQ and the bump texels keep their
 # size: Chief 683 + SMG 23 + detail and two sphere maps 126 + bump 160 = 994 KB, under build_gallery.RAW_BUDGET_DEFAULT (1100 KB) and the viewer's ~1.24 MB pool (lead's numbers, 2026-10-22: raw Chief AND
 # raw SMG made 1141 KB without the bump, 1301 KB with it, which did not fit). Set False to go back to the 87 KB VQ map.
-CHIEF_DIFFUSE_RAW = True
+# 2026-10-25: back to VQ (her order: "Chief 2 is a slideshow" in the viewer; the 683 KB raw map crowds the viewer's ~1.24 MB pool). Raw 565 had been her fix for "looks low resolution".
+CHIEF_DIFFUSE_RAW = False
 OLIVE = np.array([0.36, 0.40, 0.20], np.float32)              # the H2 Chief's primary colour (her pick: the shipped olive)
 SECONDARY = np.array([0.55, 0.45, 0.15], np.float32)
 DETAIL_SCALE = 9.0                                            # masterchief shader vertex constant 0 (9, 9): read as the detail uv scale (inferred)
