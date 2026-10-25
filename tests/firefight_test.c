@@ -109,6 +109,74 @@ int main(void) {
         CHECK(ff_trace(&w, ra, rb, 0.2f, &h) && NEAR(ra[0] + (rb[0] - ra[0]) * h.fraction, 6.0f - 0.5f - 0.2f));   /* a body stops at its box */
         CHECK(ff_trace(&w, wa, wb, 0.0f, &h) && NEAR(wa[1] + (wb[1] - wa[1]) * h.fraction, 6.0f - 0.5f));   /* the wreck: the ray hits the box */
     }
+    /* a body inside a prop is never trapped (her 2nd playtest: stuck in a prop): its two spheres agree on the way out, it can walk out, it is stopped only going deeper, and ff_unstick walks it out in a few ticks */
+    {
+        static const float shapes[4][3] = { { 0.30f, 0.28f, 0.88f }, { 0.62f, 0.63f, 0.87f }, { 1.30f, 0.30f, 0.60f }, { 0.50f, 1.20f, 0.90f } };
+        unsigned bodies = 0, walked_out = 0, unstuck = 0, ticks_worst = 0;
+        for (int s = 0; s < 4; s++)
+            for (int yk = 0; yk < 3; yk++) {
+                ff_world_t w;
+                memset(&w, 0, sizeof(w));
+                w.arena = &ff_arenas[0];
+                w.kind[1] = (ff_kind_t){ 1, 0, 1, 100, shapes[s][0], shapes[s][1], shapes[s][2], 0.0f, 0.0f, 0.0f, 0.0f, 0, 0 };
+                const float yaw = 0.4f + 1.1f * (float)yk;
+                w.prop[0] = (ff_prop_t){ 1, 1, -1, 5.0f, 2.0f, yaw, shapes[s][0], shapes[s][1], shapes[s][2] };
+                w.count = 1; w.live_count = 1;
+                const shz_sincos_t sc = shz_sincosf(yaw);
+                for (int i = -4; i <= 4; i++)
+                    for (int j = -4; j <= 4; j++) {
+                        const float lx = (float)i * (shapes[s][0] + 0.2f) * 0.22f, ly = (float)j * (shapes[s][1] + 0.2f) * 0.22f;   /* inside the grown box */
+                        const float sx = 5.0f + sc.cos * lx - sc.sin * ly, sy = 2.0f + sc.sin * lx + sc.cos * ly;
+                        bodies++;
+                        /* (1) walking radially out with the two spheres (feet 0.2, head 0.5), the sweep alone */
+                        float pos[3] = { sx, sy, 0.2f };
+                        float dx = sc.cos * lx - sc.sin * ly, dy = sc.sin * lx + sc.cos * ly;
+                        float dl = sqrtf(dx * dx + dy * dy);
+                        if (dl < 1e-4f) { dx = 1.0f; dy = 0.0f; dl = 1.0f; }
+                        dx /= dl; dy /= dl;
+                        int out = 0;
+                        for (int tick = 0; tick < 90 && !out; tick++) {
+                            float rem[2] = { dx * 0.07f, dy * 0.07f };
+                            for (int it = 0; it < 3; it++) {
+                                float b0[3] = { pos[0] + rem[0], pos[1] + rem[1], 0.2f }, b1[3] = { b0[0], b0[1], 0.5f }, a1[3] = { pos[0], pos[1], 0.5f };
+                                ff_hit_t h0, h1;
+                                const int f0 = ff_trace(&w, pos, b0, 0.2f, &h0), f1 = ff_trace(&w, a1, b1, 0.2f, &h1);
+                                if (!f0 && !f1) { pos[0] = b0[0]; pos[1] = b0[1]; break; }
+                                const ff_hit_t *h = (f0 && (!f1 || h0.fraction <= h1.fraction)) ? &h0 : &h1;
+                                pos[0] += rem[0] * h->fraction; pos[1] += rem[1] * h->fraction;
+                                const float dot = rem[0] * h->normal[0] + rem[1] * h->normal[1], left = 1.0f - h->fraction;
+                                rem[0] = (rem[0] - h->normal[0] * dot) * left; rem[1] = (rem[1] - h->normal[1] * dot) * left;
+                            }
+                            float tmp[2];
+                            const float c[3] = { pos[0], pos[1], 0.2f };
+                            out = !ff_unstick(&w, c, 0.2f, 1.0f, tmp);
+                        }
+                        walked_out += (unsigned)out;
+                        /* (2) standing still: ff_unstick alone, a tick at a time (0.12 wu), gets it out */
+                        float p2[3] = { sx, sy, 0.2f };
+                        int t2 = 0;
+                        float mv[2];
+                        while (t2 < 60 && ff_unstick(&w, p2, 0.2f, 0.12f, mv)) { p2[0] += mv[0]; p2[1] += mv[1]; t2++; }
+                        unstuck += t2 < 60;
+                        if ((unsigned)t2 > ticks_worst) ticks_worst = (unsigned)t2;
+                    }
+            }
+        printf("unstick: %u bodies inside a prop, %u walked out, %u unstuck by ff_unstick, at most %u ticks\n", bodies, walked_out, unstuck, ticks_worst);
+        CHECK(walked_out == bodies && unstuck == bodies && ticks_worst <= 12);
+        /* a body above the top, or outside, is not touched */
+        ff_world_t w;
+        memset(&w, 0, sizeof(w));
+        w.arena = &ff_arenas[0];
+        w.kind[1] = (ff_kind_t){ 1, 0, 1, 100, 0.6f, 0.6f, 0.8f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0 };
+        w.prop[0] = (ff_prop_t){ 1, 1, -1, 5.0f, 2.0f, 0.0f, 0.6f, 0.6f, 0.8f };
+        w.count = 1; w.live_count = 1;
+        float mv[2];
+        const float above[3] = { 5.0f, 2.0f, 1.0f }, beside[3] = { 6.2f, 2.0f, 0.2f };
+        CHECK(!ff_unstick(&w, above, 0.2f, 0.12f, mv) && !ff_unstick(&w, beside, 0.2f, 0.12f, mv));
+        w.prop[0].live = 0;
+        const float inside[3] = { 5.0f, 2.0f, 0.2f };
+        CHECK(!ff_unstick(&w, inside, 0.2f, 0.12f, mv));   /* a prop that is not live is not there */
+    }
     /* cover kinds: low and cheap and standing, never heavy or a vehicle */
     {
         CHECK(ff_kind_is_cover(216, 0, 0, 0.88f) && ff_kind_is_cover(356, 0, 0, 0.87f) && ff_kind_is_cover(31, 0, 0, 0.73f));   /* barricades, a boulder */
