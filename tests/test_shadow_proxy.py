@@ -216,7 +216,7 @@ class WiringTests(unittest.TestCase):
             (src / "shadow_proxy.pak").write_bytes(b"NOPE" + pak[4:])
             self.assertEqual(campaign_floor.proxy_rows(src), {})                       # a bad pak: nothing
         text = (ROOT / "tools/assets/campaign_floor.py").read_text(encoding="utf-8")
-        self.assertIn("vehcoll + proxy)", text)                                          # the floor includes the BSP's rows
+        self.assertIn("vehcoll + vehbin + proxy)", text)                                          # the floor includes the BSP's rows
 
     def test_the_loader_and_the_capture(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
