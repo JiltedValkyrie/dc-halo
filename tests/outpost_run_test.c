@@ -41,7 +41,7 @@ int main(void) {
         CHECK(od_list(&d, list) == 0 && !od_open(&d, 0) && od_new(&d) == 0 && !od_open(&d, 1) && !od_open(&d, OD_ENDING));   /* nothing listed before the opening has played */
         d.flags |= OPS_F_INTRO_SEEN;
         CHECK(od_list(&d, list) == 1 && list[0] == 0 && od_new(&d) == 1);
-        od_locked_hint(1, title, sizeof(title) < 5 ? 0 : sizeof(title)); od_locked_hint(7, title, sizeof(title)); CHECK(strstr(title, "SALT PAN") == NULL && strstr(title, "KESTREL") != NULL && strstr(title, "FLOOD") != NULL);
+        { char hint[96]; od_locked_hint(7, hint, sizeof(hint)); CHECK(strstr(hint, "SALT PAN") == NULL && strstr(hint, "KESTREL") != NULL && strstr(hint, "FLOOD") != NULL); od_locked_hint(0, hint, sizeof(hint)); CHECK(strstr(hint, "YOUR SPARTAN") != NULL); od_locked_hint(OD_ENDING, hint, sizeof(hint)); CHECK(strstr(hint, "TERMINUS") != NULL); }
         ops_contract_clear(&d, 1, 2);   /* SALT PAN / FORERUNNER */
         CHECK(od_open(&d, 1 + 1 * 3 + 2) && od_list(&d, list) == 2 && list[1] == 6);
         od_title(6, title, sizeof(title)); CHECK(!strcmp(title, "SALT PAN / FORERUNNER"));
@@ -90,17 +90,17 @@ int main(void) {
 
     /* the team: recruited bots in seats, packed to the front; an unrecruited or empty seat is skipped; the cap follows */
     ops_default(&o);
-    CHECK(ot_apply(&o) == 1 && !strcmp(ffa_name(1), "REEF") && ffa_slot_id[0] == 0 && ffa_team_cap == 1 && ffa_slot_argb[0] == 0xff4f8cffu);
+    CHECK(ot_apply(&o) == 1 && !strcmp(ffa_name(1), "REEF") && ffa_slot_id[0] == 0 && ffa_team_cap_get() == 1 && ffa_slot_argb[0] == 0xff4f8cffu);
     CHECK(ffa_slot_callsign[1] == NULL && !strcmp(ffa_name(2), "KILN"));   /* a seat nobody holds keeps today's name */
     ops_bot_unlock(&o, 5); ops_bot_recruit(&o, 5);   /* TORQUE */
     ops_slot_clear(&o, 0);
     ops_slot_assign(&o, 2, 5);
-    CHECK(ot_apply(&o) == 1 && !strcmp(ffa_name(1), "TORQUE") && ffa_slot_id[0] == 5 && ffa_team_cap == 1);
+    CHECK(ot_apply(&o) == 1 && !strcmp(ffa_name(1), "TORQUE") && ffa_slot_id[0] == 5 && ffa_team_cap_get() == 1);
     CHECK(ffa_slot_argb[0] == 0 && ffa_argb(1) == 0xff4f8cffu);   /* a seeded recruit takes its body's colour at the squad prepare (level.c), until then the slot's */
     ffa_slot_argb[0] = 0xff112233u;
     CHECK(ffa_argb(1) == 0xff112233u && ffa_argb(2) == 0xffe05050u && ffa_argb(0) == 0xff6b7a3cu);
     ops_slot_assign(&o, 0, 0);
-    CHECK(ot_apply(&o) == 2 && !strcmp(ffa_name(1), "REEF") && !strcmp(ffa_name(2), "TORQUE") && ffa_team_cap == 2);
+    CHECK(ot_apply(&o) == 2 && !strcmp(ffa_name(1), "REEF") && !strcmp(ffa_name(2), "TORQUE") && ffa_team_cap_get() == 2);
     o.bot[5].state = OPS_BOT_UNLOCKED;   /* a bot that is not recruited cannot fly */
     CHECK(ot_apply(&o) == 1);
     /* the chat follows the seats: a companion keeps its own lines in any seat, a roster bot speaks through the hook, the names she types follow */
@@ -140,7 +140,7 @@ int main(void) {
         CHECK(!strcmp(ffc_who_name(1), "REEF") && !strcmp(ffc_who_name(2), "KILN") && ffc_persona(1) == 1);
     }
     ot_clear();
-    CHECK(ffa_team_cap == -1 && !strcmp(ffa_name(1), "REEF") && !strcmp(ffa_name(2), "KILN") && !strcmp(ffa_name(3), "QUILL") && ffa_argb(3) == 0xfff0f0f0u && !strcmp(ffa_name(0), "YOU"));
+    CHECK(ffa_team_cap_get() == -1 && !strcmp(ffa_name(1), "REEF") && !strcmp(ffa_name(2), "KILN") && !strcmp(ffa_name(3), "QUILL") && ffa_argb(3) == 0xfff0f0f0u && !strcmp(ffa_name(0), "YOU"));
     if (failures) { printf("outpost_run_test: %d failures\n", failures); return 1; }
     printf("outpost_run_test: ok\n");
     return 0;

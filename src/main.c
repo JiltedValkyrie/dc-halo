@@ -434,7 +434,7 @@ int main(int argc, char **argv) {
             } else if(action==10) {   /* OUTPOST SHOOTING RANGE (69, outpost_base.h): a practice run on the flat arena, solo, no waves, no score; back to the BASE page */
                 outpost = menu.op;
                 ot_clear();
-                ffa_team_cap = 0;   /* alone */
+                ffa_team_cap_set(0);   /* alone */
                 outpost_run_setup(&outpost);
                 level_outpost_range(&menu.controls,&menu.video,menu.music_enabled?menu.music_volume*255/10:0,menu.ff_side,&menu.ff_table);
                 ot_clear();
