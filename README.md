@@ -269,7 +269,7 @@ progress the row says "Quit the campaign first." This build has the arena, the w
   **COVENANT**; a side the inserted disc cannot host says NOT ON THIS DISC. START begins.
 - **FRAME RATE**: **60** (the default) or **30** (departure: Halo runs at 30). **60**: for that run only, every video option is the **PERFORMANCE**
   preset's (resolution 640x480, 50 % draw distance, anti-aliasing off, and the rest of the Performance column of Presets in Video settings) and a frame is drawn every
-  screen refresh, up to **60 fps**; screen shape, HUD margin and AGE stay yours. Changes made in the pause menu's VIDEO pages during that run last for the run
+  screen refresh, up to **60 fps**; screen shape and HUD margin stay yours. Changes made in the pause menu's VIDEO pages during that run last for the run
   only. Your saved settings are not changed and nothing is written to HALOCFG for it. 60 is the most it can show, not a promise: a frame that takes longer than
   a refresh shows at 30, and crowded waves (12 alive, 16 in MAYHEM) will run below 60. The game itself still ticks 30 times a second, so 60 smooths the camera,
   aim, weapon and particles, not the enemies. **30**: your own video settings and FRAME RATE setting, as in the campaign. The choice is remembered in HALOFIRE.
