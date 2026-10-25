@@ -21,6 +21,8 @@ float vehicle_gravity_scale(void) { return gravity_scale; }
 _Static_assert(sizeof(dcvh_header_t) == 56, "DCVH header (v2)");
 _Static_assert(sizeof(dcvh_header_v3_t) == 60, "DCVH header (v3)");
 _Static_assert(sizeof(dcvh_driver_t) == 24, "DCVH driver row (v3)");
+_Static_assert(sizeof(dcvh_header_v4_t) == 64, "DCVH header (v4)");
+_Static_assert(sizeof(dcvh_aim_t) == 24, "DCVH aim row (v4)");
 _Static_assert(sizeof(dcvh_type_t) == 244, "DCVH type row (v2)");
 _Static_assert(sizeof(dcvh_sphere_t) == 16, "DCVH hull sphere row (v2)");
 _Static_assert(sizeof(dcvh_physics_t) == 152, "DCVH physics row");
@@ -98,21 +100,22 @@ int vehicles_load(vehicle_defs_t *d, const void *blob, size_t size) {
     const dcvh_header_t *h = (const dcvh_header_t *)blob;
     if (memcmp(h->magic, "DCVH", 4) != 0) return VEHICLE_LOAD_MAGIC;
     if (h->version < DCVH_VERSION_MIN || h->version > DCVH_VERSION) return VEHICLE_LOAD_VERSION;
-    const int tables = h->version >= 3 ? 12 : 11;          /* v3 appends the driver table (VEHICLES P4) */
-    const uint32_t header = h->version >= 3 ? (uint32_t)sizeof(dcvh_header_v3_t) : (uint32_t)sizeof(dcvh_header_t);
+    const int tables = h->version >= 4 ? 13 : h->version >= 3 ? 12 : 11;   /* v3 appends the driver table (VEHICLES P4), v4 the aim table (9c AIM) */
+    const uint32_t header = h->version >= 4 ? (uint32_t)sizeof(dcvh_header_v4_t) : h->version >= 3 ? (uint32_t)sizeof(dcvh_header_v3_t) : (uint32_t)sizeof(dcvh_header_t);
     if (size < header) return VEHICLE_LOAD_TRUNCATED;
-    const uint32_t off[12] = { h->off_types, h->off_physics, h->off_points, h->off_powered, h->off_suspension, h->off_seats, h->off_placements,
+    const uint32_t off[13] = { h->off_types, h->off_physics, h->off_points, h->off_powered, h->off_suspension, h->off_seats, h->off_placements,
                                h->off_strings, h->off_camera_tracks, h->off_materials, h->off_spheres,
-                               tables == 12 ? ((const dcvh_header_v3_t *)blob)->off_driver : 0u };
+                               tables >= 12 ? ((const dcvh_header_v3_t *)blob)->off_driver : 0u,
+                               tables >= 13 ? ((const dcvh_header_v4_t *)blob)->off_aim : 0u };
     for (int i = 0; i < tables; i++) {
         if ((off[i] & 3u) != 0 || off[i] < header || off[i] > size) return VEHICLE_LOAD_OFFSETS;
         if (i && off[i] < off[i - 1]) return VEHICLE_LOAD_OFFSETS;
     }
-    /* each table is the gap to the next offset; the strings table has no row size, the last table (v2: the hull spheres, v3: the drivers) ends the file */
-    static const uint32_t row[12] = { sizeof(dcvh_type_t), sizeof(dcvh_physics_t), sizeof(dcvh_point_t), sizeof(dcvh_powered_t), sizeof(dcvh_susp_t),
+    /* each table is the gap to the next offset; the strings table has no row size, the last table (v2: the hull spheres, v3: the drivers, v4: the aims) ends the file */
+    static const uint32_t row[13] = { sizeof(dcvh_type_t), sizeof(dcvh_physics_t), sizeof(dcvh_point_t), sizeof(dcvh_powered_t), sizeof(dcvh_susp_t),
                                       sizeof(dcvh_seat_t), sizeof(dcvh_placement_t), 0, 27 * sizeof(float), sizeof(dcvh_material_t), sizeof(dcvh_sphere_t),
-                                      sizeof(dcvh_driver_t) };
-    uint32_t count[12] = { 0 };
+                                      sizeof(dcvh_driver_t), sizeof(dcvh_aim_t) };
+    uint32_t count[13] = { 0 };
     for (int i = 0; i < tables; i++) {
         if (!row[i]) { count[i] = 0; continue; }
         uint32_t end = i == tables - 1 ? (uint32_t)size : off[i + 1];
@@ -122,7 +125,8 @@ int vehicles_load(vehicle_defs_t *d, const void *blob, size_t size) {
         count[i] = bytes / row[i];
     }
     if (count[0] != h->type_count || count[1] != h->type_count || count[6] != h->placement_count) return VEHICLE_LOAD_TABLES;
-    if (tables == 12 && count[11] != h->type_count) return VEHICLE_LOAD_TABLES;
+    if (tables >= 12 && count[11] != h->type_count) return VEHICLE_LOAD_TABLES;
+    if (tables >= 13 && count[12] != h->type_count) return VEHICLE_LOAD_TABLES;
     const uint8_t *b = (const uint8_t *)blob;
     d->blob = b; d->size = size;
     d->types = (const dcvh_type_t *)(b + off[0]);
@@ -136,7 +140,8 @@ int vehicles_load(vehicle_defs_t *d, const void *blob, size_t size) {
     d->materials = (const dcvh_material_t *)(b + off[9]);
     d->spheres = (const dcvh_sphere_t *)(b + off[10]);
     d->sphere_total = count[10];
-    d->drivers = tables == 12 ? (const dcvh_driver_t *)(b + off[11]) : NULL;
+    d->drivers = tables >= 12 ? (const dcvh_driver_t *)(b + off[11]) : NULL;
+    d->aims = tables >= 13 ? (const dcvh_aim_t *)(b + off[12]) : NULL;
     d->type_count = h->type_count; d->placement_count = h->placement_count; d->material_count = h->material_count;
     d->camera_track_count = (uint16_t)count[8];
     d->point_total = count[2]; d->powered_total = count[3]; d->susp_total = count[4]; d->seat_total = count[5];
@@ -1222,6 +1227,7 @@ void vehicle_node_pose(const vehicle_defs_t *defs, const vehicle_t *v, vehicle_p
     memset(out, 0, sizeof(*out));
     out->steer_clip = out->speed_clip = -1;
     out->door_clip = out->door_prev_clip = -1; out->door_blend = 1.0f;
+    out->aim_clip = -1;
     shz_mat3x3_t F = frame_of(vget(v->forward), vget(v->up));
     /* object_compute_node_matrices: position * rotation * translation(-center_of_mass); the model origin is com - F * com_local */
     vput(out->origin, shz_vec3_sub(vget(v->com), shz_mat3x3_transform_vec3(&F, vget(ph->com))));
@@ -1258,6 +1264,42 @@ void vehicle_node_pose(const vehicle_defs_t *defs, const vehicle_t *v, vehicle_p
             out->door_prev_frame = (float)v->door_prev_tick;
         }
     }
+}
+
+/* 9c AIM: models/model_animations.c:1756-1866 aiming_screen_apply, the cell part (the four quaternion nlerps are anim.c anim_orient_overlay_grid). fmod(x, 1) of
+ * :1810 / :1838 is x - trunc(x) for the |x| this sees (a few frames); a fraction below 0 moves to the cell before (:1811-1815). */
+static void aim_axis(float angle, float neg_delta, float pos_delta, int neg, int pos, int *index, float *fraction) {
+    const float delta = angle < 0.0f ? neg_delta : pos_delta;
+    const float frame = delta == 0.0f ? 0.0f : angle * shz_invf(delta);
+    int i = (int)frame;                                 /* (short) truncates toward zero */
+    float f = frame - (float)i;
+    if (f < 0.0f) { f += 1.0f; i--; }
+    if (i >= pos) { i = pos - 1; f = 1.0f; }            /* :1816-1820 */
+    if (i < -neg) { i = -neg; f = 0.0f; }               /* :1821-1825 */
+    *index = i + neg;
+    *fraction = f;
+}
+
+int vehicle_aim_pose(const vehicle_defs_t *defs, const vehicle_t *v, float yaw, float pitch, vehicle_pose_t *out) {
+    out->aim_clip = -1;
+    if (!defs->aims || v->type >= defs->type_count) return 0;
+    const dcvh_aim_t *a = &defs->aims[v->type];
+    if (a->clip < 0) return 0;
+    const int width = a->yaw_neg + a->yaw_pos + 1, height = a->pitch_neg + a->pitch_pos + 1;
+    int yi, pi;
+    float yf, pf;
+    aim_axis(yaw, a->yaw_neg_delta, a->yaw_pos_delta, a->yaw_neg, a->yaw_pos, &yi, &yf);
+    aim_axis(pitch, a->pitch_neg_delta, a->pitch_pos_delta, a->pitch_neg, a->pitch_pos, &pi, &pf);
+    if (pi < 0 || pi >= height || yi < 0 || yi >= width) return 0;   /* :1849-1853 */
+    const int ny = yi + 1 == width ? yi : yi + 1, np = pi + 1 == height ? pi : pi + 1;   /* :1855-1856 */
+    out->aim_frame[0] = (int16_t)(yi + pi * width);
+    out->aim_frame[1] = (int16_t)(ny + pi * width);
+    out->aim_frame[2] = (int16_t)(yi + np * width);
+    out->aim_frame[3] = (int16_t)(ny + np * width);
+    out->aim_yaw_fraction = yf;
+    out->aim_pitch_fraction = pf;
+    out->aim_clip = a->clip;
+    return 1;
 }
 
 int vehicle_lod(const dcvh_type_t *t, float pixels, int occupied, int pressure) {

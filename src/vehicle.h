@@ -48,10 +48,25 @@ typedef struct {
     dcvh_header_t v2;
     uint32_t off_driver;                                /* v3 (VEHICLES P4): the AI driver numbers, one dcvh_driver_t per type, the last table */
 } dcvh_header_v3_t;                                     /* 60 */
-#define DCVH_VERSION 3
-#define DCVH_VERSION_MIN 2                              /* a v2 file still loads: it has no driver table (defs->drivers NULL, every AI driver number 0, OpenCE's "unset") */
+typedef struct {
+    dcvh_header_v3_t v3;
+    uint32_t off_aim;                                   /* v4 (9c AIM): the aiming screen of each type, one dcvh_aim_t per type, the last table */
+} dcvh_header_v4_t;                                     /* 64 */
+#define DCVH_VERSION 4
+#define DCVH_VERSION_MIN 2                              /* a v2 file still loads: it has no driver table (defs->drivers NULL, every AI driver number 0, OpenCE's "unset");
+                                                         * a v2 or v3 file has no aim table (defs->aims NULL: no gun turns, as before 9c AIM) */
 /* v3: the vehi fields OpenCE's ground driver reads (ai/actor_moving.c actor_move_update :3184-3248, actor_path_input_new :543-552); radians and wu as the tag */
 typedef struct { float sideslip, steering_max, throttle_max, oversteer_lo, oversteer_hi, pathfinding_radius; } dcvh_driver_t;   /* 24 */
+/* v4 (9c AIM): the vehicle's own aiming screen, the gun turret overlay (tools/assets/convert_anims.py vehicle_aim). OpenCE units.c:2628 unit_new sets the `stand` seat and,
+ * with a NULL weapon label, the LAST weapon class that has a weapon type (units.c:8151 unit_set_or_test_seat_and_weapon_label); the idle states' aiming screen is that
+ * class' animations[25] (units.c:10051 / :10772-10800); units.c:11481-11556 applies it with models/model_animations.c:1756 aiming_screen_apply at the aiming vector relative
+ * to the object. The counts and deltas are the class' animation_aiming_screen_bounds (model_animation_definitions.h:115: negative = right yaw, down pitch). */
+typedef struct {
+    int16_t clip;                                       /* DCN2 clip of the aim-still overlay in the baked vehicle graph, -1 none */
+    uint8_t yaw_neg, yaw_pos, pitch_neg, pitch_pos;     /* frame counts: grid width yaw_neg + yaw_pos + 1, height pitch_neg + pitch_pos + 1 */
+    uint8_t pad[2];
+    float yaw_neg_delta, yaw_pos_delta, pitch_neg_delta, pitch_pos_delta;   /* radians per frame */
+} dcvh_aim_t;                                           /* 24 */
 typedef struct {
     uint32_t vehi_tag, model_tag, antr_tag, phys_tag, coll_tag;
     uint8_t vehicle_type, type_flags;                   /* type_flags bit 0: physics radius > 0 (the plane path of phase C) */
@@ -158,6 +173,7 @@ typedef struct {
     const dcvh_material_t *materials;
     const dcvh_sphere_t *spheres;                       /* v2: the hull spheres (dcvh_type_t.first_sphere / sphere_count) */
     const dcvh_driver_t *drivers;                       /* v3: one row per type (vehicle_ai.c); NULL for a v2 file */
+    const dcvh_aim_t *aims;                             /* v4 (9c AIM): one row per type; NULL for a v2 / v3 file */
     uint32_t sphere_total;
     uint16_t type_count, placement_count, material_count, camera_track_count;
     uint32_t point_total, powered_total, susp_total, seat_total;
@@ -407,8 +423,16 @@ typedef struct {
     uint8_t susp_count;
     int16_t susp_clip[VEHICLE_MAX_SUSPENSION];
     float susp_value[VEHICLE_MAX_SUSPENSION];           /* 0..1, 0xff = 1 as OpenCE: the overlay frame is value * (frame_count - 1) */
+    /* 9c AIM: the gun turret's aiming screen cell (vehicle_aim_pose; vehicle_node_pose leaves aim_clip -1): the four grid frames and the two fractions of aiming_screen_apply */
+    int16_t aim_clip;
+    int16_t aim_frame[4];                               /* frame_index00, 10, 01, 11 (models/model_animations.c:1862-1865) */
+    float aim_yaw_fraction, aim_pitch_fraction;
 } vehicle_pose_t;
 void vehicle_node_pose(const vehicle_defs_t *defs, const vehicle_t *v, vehicle_pose_t *out);
+/* 9c AIM: models/model_animations.c:1756-1866 aiming_screen_apply's cell for the type's aiming screen (defs->aims) at yaw / pitch, the aiming vector relative to the vehicle
+ * (radians: yaw left positive, pitch up positive; units.c:11505-11524 matrix4x3_inverse_transform_normal + euler_angles2d_from_vector3d). Writes aim_clip (-1 when the type
+ * has no aiming screen, or the grid would be skipped) and the cell into out; the rest of out is untouched. Returns 1 when an overlay is to be applied. */
+int vehicle_aim_pose(const vehicle_defs_t *defs, const vehicle_t *v, float yaw, float pitch, vehicle_pose_t *out);
 
 /* The mesh the pose is drawn with: the vehicle models carry two geometries (near = the Halo-64 policy slot `low`, far). */
 enum { VEHICLE_LOD_NONE, VEHICLE_LOD_NEAR, VEHICLE_LOD_FAR };

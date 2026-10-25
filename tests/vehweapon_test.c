@@ -15,7 +15,7 @@ static int failures, checks;
 #define NEAR(a, b, e) (fabsf((float)(a) - (float)(b)) < (e))
 #define DEG(d) ((float)(d) * 3.14159265f / 180.0f)
 
-static const vehweapon_frame_t ident = { { 10, 20, 0 }, { 1, 0, 0, 0, 1, 0, 0, 0, 1 } };   /* model axes = world axes, origin (10, 20, 0) */
+static const vehweapon_frame_t ident = { .origin = { 10, 20, 0 }, .r = { 1, 0, 0, 0, 1, 0, 0, 0, 1 } };   /* model axes = world axes, origin (10, 20, 0); the bind pose markers */
 
 static const wpn_mount_t *mount_of(uint32_t vehi) { return wpn_mount_for_vehi(vehi); }
 
@@ -71,6 +71,16 @@ static void warthog(void) {
     CHECK(n == 1 && s[0].hitscan && s[0].projectile_def != WPN_NO_PROJECTILE && s[0].fire_sound != WPN_NONE, "one hitscan bullet with its fire sound");
     CHECK(n == 1 && NEAR(s[0].origin[0], 10.0f + m->marker[0][0][0], 1e-4f) && NEAR(s[0].origin[2], m->marker[0][0][2], 1e-4f), "from the primary trigger marker");
     CHECK(n == 1 && s[0].dir[0] > cosf(DEG(3)), "along the aim, inside the error cone");
+    /* 9c AIM: with the barrel posed (the trigger node's skin matrix: a quarter turn left about the model z axis through the origin) the shot leaves the turned marker */
+    vehweapon_frame_t posed = ident;
+    posed.posed_ok[0] = 1;
+    static const float quarter[12] = { 0, -1, 0, 0,  1, 0, 0, 0,  0, 0, 1, 0 };   /* row major 3x4: x -> y */
+    memcpy(posed.posed[0], quarter, sizeof(quarter));
+    vehweapon_reset(&w, 7, m->weapon, fwd);
+    n = vehweapon_tick(&w, m, &posed, 1, -1.0f, s, VEHWEAPON_MAX_SHOTS);
+    CHECK(n == 1 && NEAR(s[0].origin[0], 10.0f - m->marker[0][0][1], 1e-4f) && NEAR(s[0].origin[1], 20.0f + m->marker[0][0][0], 1e-4f) &&
+          NEAR(s[0].origin[2], m->marker[0][0][2], 1e-4f), "from the posed primary trigger marker (%.3f %.3f %.3f)", n ? s[0].origin[0] : 0.0f, n ? s[0].origin[1] : 0.0f,
+          n ? s[0].origin[2] : 0.0f);
 }
 
 static void banshee(void) {

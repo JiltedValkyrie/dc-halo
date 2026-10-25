@@ -567,7 +567,7 @@ class WiringSourceRules(unittest.TestCase):
         draw = function("draw_models")
         self.assertIn("vehicle_lod(&vehicle_defs.types[vv->type], pixels, occupied, lod_pressure)", draw)
         self.assertIn("2.0f * size * shz_inv_sqrtf(dist2)", draw)                         # the projected diameter in pixels of a 640 wide frame
-        self.assertIn("vehicle_node_pose(&vehicle_defs, &vehicles.v[pl->vehicle - 1], &vp)", draw)
+        self.assertIn("vehicle_pose_with_aim(pl->vehicle - 1, &vp)", draw)                  # 9c AIM: vehicle_node_pose plus the turret's aiming screen cell
         self.assertIn("pose_vehicle(m, &vp, skin)", draw)
         self.assertIn("pl->corpse || pl->seated ||", draw)                                  # the seated Chief is posed at any range, never the bind pose
         self.assertIn("} else mode = impostor_choose(&choice);", draw)                      # every other placement keeps the card / mesh policy

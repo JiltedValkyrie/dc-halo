@@ -16,8 +16,9 @@ are Invader's (halotags).
 Output: assets_build/<map>/vehicles.bin (staged to the disc) and vehicles.json (PC only: every table decoded, the budget report).
 
 vehicles.bin (little endian, NONE = 0xFFFFFFFF, every table 4-byte aligned, offsets from the file start):
-  header 56   'DCVH', version u16 (2), material_count u16, type_count u16, placement_count u16, then 11 u32 offsets: types, physics, points,
-              powered, suspension, seats, placements, strings, camera_tracks, materials, spheres (v2, CE fidelity F)
+  header 64   'DCVH', version u16 (4), material_count u16, type_count u16, placement_count u16, then 13 u32 offsets: types, physics, points,
+              powered, suspension, seats, placements, strings, camera_tracks, materials, spheres (v2, CE fidelity F), drivers (v3), aims (v4);
+              a v2 header is 56 bytes (11 offsets), a v3 one 60 (12)
   type 184    one per distinct vehicle palette entry in palette order (a placement's `type` is the palette index): vehi_tag, model_tag, antr_tag,
               phys_tag, coll_tag u32; vehicle_type u8 (Invader order 0 tank, 1 jeep, 2 boat, 3 plane, 4 alien scout, 5 alien fighter, 6 turret),
               type_flags u8 (bit 0 VEH_PHYS_OLD: physics radius > 0, the plane / lifepod path of phase C; the v1 runtime refuses to simulate it), 2 pad;
@@ -64,6 +65,11 @@ vehicles.bin (little endian, NONE = 0xFFFFFFFF, every table 4-byte aligned, offs
               camera_track_splut uses the position only)
   material 20  ground friction, normal k1, normal k0, depth, damp fraction scale f32, one row per matg material index = OpenCE material type
               (coll_trace_t.material); a scale <= 0 means "no scale" exactly as physics/physics.c physics_compute_new
+  driver 24   (v3, VEHICLES P4) one per type: the AI driver numbers (dcvh_driver_t)
+  aim 24      (v4, 9c AIM) one per type: clip s16 (DCN2 index of the `stand` seat's last armed weapon class' aim-still overlay in the baked vehicle graph, -1 none),
+              yaw_neg, yaw_pos, pitch_neg, pitch_pos u8 (the class' right / left / down / up frame counts), 2 pad, yaw_neg_delta, yaw_pos_delta, pitch_neg_delta,
+              pitch_pos_delta f32 (radians per frame). OpenCE units.c:2628 + :8151 (the class), :10772-10800 (animations[25] is the idle states' aiming screen),
+              :11481-11556 + models/model_animations.c:1756 aiming_screen_apply (the grid). convert_anims.vehicle_aim
   sphere 16   (v2) pos[3] f32 in the vehicle MODEL frame at the bind pose, radius f32: the coll tag's `pathfinding spheres` (node-relative centre
               composed with the model node's bind matrix; coll node index = model node index, as export_weapons.bind_triangles). The runtime's hull
               hit volume (src/vehicle.c vehicle_hull_ray): a DREAMCAST ADAPTATION of collision_test_vector against the coll BSP (CPU), the spheres
@@ -85,11 +91,16 @@ import halotags as ht  # noqa: E402
 import actor_kinds  # noqa: E402
 
 NONE = 0xFFFFFFFF
-VERSION = 3              # v3 (VEHICLES P4): the AI driver table after the spheres; src/vehicle.c still reads a v2 file (no driver table)
+VERSION = 4              # v4 (9c AIM): the aiming screen table after the drivers; v3 (VEHICLES P4): the AI driver table after the spheres; src/vehicle.c still reads v2 and v3
 MAGIC = b"DCVH"
-HEADER = struct.Struct("<4sHHHH12I")
+HEADER = struct.Struct("<4sHHHH13I")
+HEADER_V3 = struct.Struct("<4sHHHH12I")
 HEADER_V2 = struct.Struct("<4sHHHH11I")
 DRIVER = struct.Struct("<6f")   # dcvh_driver_t: sideslip, steering max, throttle max, oversteer lower / upper bound, pathfinding radius
+AIM = struct.Struct("<h4B2x4f")  # dcvh_aim_t (v4): DCN2 clip (-1 none), yaw_neg, yaw_pos, pitch_neg, pitch_pos frame counts, 2 pad, the four deltas (radians per frame)
+AIM_KEYS = ("aim_clip", "aim_yaw_neg", "aim_yaw_pos", "aim_pitch_neg", "aim_pitch_pos", "aim_yaw_neg_delta", "aim_yaw_pos_delta", "aim_pitch_neg_delta",
+            "aim_pitch_pos_delta")
+AIM_DEFAULT = (-1, 0, 0, 0, 0, 0.0, 0.0, 0.0, 0.0)
 TYPE = struct.Struct("<5IBBBB2I4f2ffff4f2ff3f3f2f8H2hf2H4h5f" "3fIf4H8f")   # v2 tail: body, destroyed, child, coll flags, hull mult, 4 u16, 8 AI floats
 SPHERE = struct.Struct("<4f")
 PHYSICS = struct.Struct("<38f")
@@ -100,7 +111,7 @@ SEAT = struct.Struct("<32s32s32shhI2f5fhHI3f")   # the H after camera_track: ai_
 PLACEMENT = struct.Struct("<HHhHhh3f3ffHH")
 CAMERA_TRACK = struct.Struct("<27f")
 MATERIAL = struct.Struct("<5f")
-SIZES = {"HEADER": (HEADER, 60), "DRIVER": (DRIVER, 24), "TYPE": (TYPE, 244), "PHYSICS": (PHYSICS, 152), "POINT": (POINT, 60), "POWERED": (POWERED, 28),
+SIZES = {"HEADER": (HEADER, 64), "HEADER_V3": (HEADER_V3, 60), "DRIVER": (DRIVER, 24), "AIM": (AIM, 24), "TYPE": (TYPE, 244), "PHYSICS": (PHYSICS, 152), "POINT": (POINT, 60), "POWERED": (POWERED, 28),
          "SUSPENSION": (SUSPENSION, 12), "SEAT": (SEAT, 152), "PLACEMENT": (PLACEMENT, 44), "CAMERA_TRACK": (CAMERA_TRACK, 108),
          "MATERIAL": (MATERIAL, 20), "SPHERE": (SPHERE, 16)}
 for _name, (_struct, _size) in SIZES.items():
@@ -192,6 +203,7 @@ def pack(model):
     table(((*m,) for m in model["materials"]), MATERIAL)
     table(((*fpad(s["pos"], 3), s["radius"]) for s in model.get("spheres", [])), SPHERE)
     table((tuple(t.get(k, 0.0) for k in DRIVER_KEYS) for t in types), DRIVER)
+    table((tuple(t.get(k, d) for k, d in zip(AIM_KEYS, AIM_DEFAULT)) for t in types), AIM)
     out[:HEADER.size] = HEADER.pack(MAGIC, VERSION, len(model["materials"]), len(types), len(model["placements"]), *offsets)
     return bytes(out)
 
@@ -250,11 +262,11 @@ def unpack(blob):
     if len(blob) < HEADER_V2.size:
         raise ValueError("vehicles.bin: truncated header")
     version = struct.unpack_from("<H", blob, 4)[0]
-    head = HEADER if version >= 3 else HEADER_V2
-    if blob[:4] != MAGIC or version not in (2, VERSION) or len(blob) < head.size:
+    head = HEADER if version >= 4 else HEADER_V3 if version == 3 else HEADER_V2
+    if blob[:4] != MAGIC or version not in (2, 3, VERSION) or len(blob) < head.size:
         raise ValueError(f"vehicles.bin: bad magic or version {blob[:4]!r} {version}")
     magic, version, material_count, type_count, placement_count, *offsets = head.unpack_from(blob, 0)
-    names = ("types", "physics", "points", "powered", "suspension", "seats", "placements", "strings", "camera_tracks", "materials", "spheres", "drivers")
+    names = ("types", "physics", "points", "powered", "suspension", "seats", "placements", "strings", "camera_tracks", "materials", "spheres", "drivers", "aims")
     off = dict(zip(names, offsets))
     if any(o < head.size or o > len(blob) or o % 4 for o in offsets) or offsets != sorted(offsets):
         raise ValueError("vehicles.bin: table offsets out of order or outside the file")
@@ -269,6 +281,9 @@ def unpack(blob):
     if "drivers" in off:
         for t, r in zip(types, rows("drivers", DRIVER, type_count)):
             t.update(zip(DRIVER_KEYS, r))
+    if "aims" in off:
+        for t, r in zip(types, rows("aims", AIM, type_count)):
+            t.update(zip(AIM_KEYS, r))
     physics = [_physics_from(r) for r in rows("physics", PHYSICS, type_count)]
     npoints = max([t["first_point"] + t["point_count"] for t in types] + [0])
     npowered = max([t["first_powered"] + t["powered_count"] for t in types] + [0])
@@ -563,6 +578,8 @@ def collect(m, root):
         _, anims = al.load_antr(pak[antr.index][1], model_nodes=model.node["nodes"])
         index = ca.usable_index(anims)
         _, vinfo = ca.bake_vehicle(antr.node, anims, index)
+        aim = ca.vehicle_aim(antr.node, anims, index)   # 9c AIM: the turret's aiming screen (DCVH v4)
+        vinfo["aim"] = aim
         sus = vinfo["suspensions"]
         # attachments: the light markers the engine blinks (vehicle functions headlights / taillights) and the engine sound's marker
         headlight = taillight = engine = -1
@@ -634,6 +651,7 @@ def collect(m, root):
             "door_open": vinfo["door_open"], "door_close": vinfo["door_close"],   # unit_open / unit_close clips (DCN2 index + 1, 0 none), work item F
             "steer_frames": vinfo["steering_frames"], "speed_frames": vinfo["ground_speed_frames"], "marker_engine": engine,
             "marker_headlight": headlight, "marker_taillight": taillight, "icon_text": int(v["hud text message index"]), "lod_cutoff": tuple(cutoffs),
+            **{k: aim[k[4:] if k != "aim_clip" else "clip"] for k in AIM_KEYS},
             **damage_and_ai(v, coll, model, spheres)})
         physics.append(p)
         points.extend(pts)

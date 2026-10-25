@@ -13,10 +13,9 @@
  *     overheat cycle, :2373 trigger_create_projectiles (an invisible vehicle weapon fires from the VEHICLE's `primary trigger` / `secondary trigger`
  *     markers, :1885; one projectile set per marker when the trigger has `uses weapon origin`, else the first; a gunner's direction is the
  *     marker forward, use_aiming_vector FALSE).
- * Dreamcast adaptations and what is not there (docs/WEAPON_AUDIT.md "Vehicle weapons"): the gun nodes are not posed by the aiming overlay
- * (aiming_screen_apply): the shot direction is the clipped aiming vector where the weapon class has an aiming screen (what the posed barrel's
- * marker forward points along) and the marker's bind pose forward where it has none (Banshee), and the origin is the marker's BIND POSE position
- * (the swing of the barrel tip around its pivot is not applied); no player autoaim (player_aim_projectile); the projectile does not inherit the
+ * Dreamcast adaptations and what is not there (docs/WEAPON_AUDIT.md "Vehicle weapons"): the shot direction is the clipped aiming vector where the weapon class has
+ * an aiming screen (what the posed barrel's marker forward points along) and the marker's bind pose forward where it has none (Banshee); the origin is the marker on
+ * the node the aiming screen posed (9c AIM: vehweapon_frame_t.posed, filled by the level while a trigger is held) and the BIND POSE position otherwise; no player autoaim (player_aim_projectile); the projectile does not inherit the
  * vehicle's velocity (unit_adjust_projectile_ray :5007); the state is not checkpointed (a revert gives a fresh, loaded weapon).
  */
 #ifndef HALO_VEHWEAPON_H
@@ -52,8 +51,11 @@ typedef struct {
     uint32_t fire_sound;                   /* the trigger's first firing effect's sound (one per trigger pull, the first shot carries it), WPN_NONE */
 } vehweapon_shot_t;
 
-/* The model frame of the vehicle this tick: model origin and the row major model -> world rotation (columns forward, left, up), vehicle_pose_t. */
-typedef struct { float origin[3], r[9]; } vehweapon_frame_t;
+/* The model frame of the vehicle this tick: model origin and the row major model -> world rotation (columns forward, left, up), vehicle_pose_t.
+ * 9c AIM: posed_ok[t] = the trigger's markers ride a node the aiming screen moved; posed[t] is that node's posed-over-bind transform in the model frame (row major 3x4:
+ * the skin matrix of level.c pose_vehicle), applied to the markers' bind positions so the shot leaves the turned barrel (objects.c object_get_marker_by_name reads the
+ * posed node). Zero (as an initializer that names only origin and r leaves it): the bind pose markers, as before. */
+typedef struct { float origin[3], r[9]; uint8_t posed_ok[2], pad[2]; float posed[2][12]; } vehweapon_frame_t;
 
 /* A fresh weapon (weapon_new): loaded magazine, aim along forward. kind WPN_TYPES.. (weapon_def_any), anything else: no weapon. */
 void vehweapon_reset(vehweapon_t *w, uint32_t serial, unsigned kind, const float forward[3]);

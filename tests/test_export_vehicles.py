@@ -52,7 +52,7 @@ class FormatTests(unittest.TestCase):
     def test_struct_sizes_are_the_spec_constants(self):
         """SPEC D5: HEADER 52, TYPE 184, PHYSICS 152, POINT 60, POWERED 28, SUSPENSION 12, SEAT 152, PLACEMENT 44, CAMERA_TRACK 108, MATERIAL 20"""
         self.assertEqual({k: s.size for k, (s, _) in ev.SIZES.items()},
-                         dict(HEADER=60, DRIVER=24, TYPE=244, PHYSICS=152, POINT=60, POWERED=28, SUSPENSION=12, SEAT=152, PLACEMENT=44, CAMERA_TRACK=108, MATERIAL=20,
+                         dict(HEADER=64, HEADER_V3=60, DRIVER=24, AIM=24, TYPE=244, PHYSICS=152, POINT=60, POWERED=28, SUSPENSION=12, SEAT=152, PLACEMENT=44, CAMERA_TRACK=108, MATERIAL=20,
                               SPHERE=16))   # v2 (CE fidelity F): header + off_spheres, type row + body / AI tail, the hull spheres
         self.assertEqual((ca.VEHICLE_HEAD.size, ca.VEHICLE_SUSPENSION.size, ca.RIDER_HEAD.size, ca.RIDER_ROW.size), (24, 4, 12, 48))
 
@@ -73,11 +73,30 @@ class FormatTests(unittest.TestCase):
 
     def test_tables_are_four_byte_aligned_and_in_order(self):
         blob = ev.pack(sample_model())
-        offsets = struct.unpack_from("<12I", blob, 12)
+        offsets = struct.unpack_from("<13I", blob, 12)
         self.assertTrue(all(o % 4 == 0 for o in offsets), offsets)
         self.assertEqual(list(offsets), sorted(offsets))
-        self.assertEqual(offsets[0], 60)                                     # v3 (VEHICLES P4): the header carries the driver table's offset
-        self.assertEqual(len(blob) - offsets[11], 24 * 2)                     # one 24 byte driver row per type, the last table
+        self.assertEqual(offsets[0], 64)                                     # v4 (9c AIM): the header carries the driver and the aim tables' offsets
+        self.assertEqual(offsets[12] - offsets[11], 24 * 2)                   # one 24 byte driver row per type
+        self.assertEqual(len(blob) - offsets[12], 24 * 2)                     # one 24 byte aim row per type, the last table
+
+    def test_aim_rows_round_trip_and_default_to_none(self):
+        model = sample_model()
+        model["types"][0].update(aim_clip=7, aim_yaw_neg=2, aim_yaw_pos=2, aim_pitch_neg=1, aim_pitch_pos=1, aim_yaw_neg_delta=1.5, aim_yaw_pos_delta=1.5,
+                                 aim_pitch_neg_delta=0.25, aim_pitch_pos_delta=0.5)
+        back = ev.unpack(ev.pack(model))
+        self.assertEqual([back["types"][0][k] for k in ev.AIM_KEYS], [7, 2, 2, 1, 1, 1.5, 1.5, 0.25, 0.5])
+        self.assertEqual(tuple(back["types"][1][k] for k in ev.AIM_KEYS), ev.AIM_DEFAULT)   # a type without a turret: no clip
+
+    def test_a_v3_file_still_reads(self):
+        """9c AIM: a vehicles.bin built before v4 (no aim table) still unpacks, every type without an aiming screen"""
+        blob = ev.pack(sample_model())
+        offsets = list(struct.unpack_from("<13I", blob, 12))
+        body = blob[ev.HEADER.size:offsets[12]]                             # drop the aim table and the last header word
+        v3 = bytearray(ev.HEADER_V3.pack(blob[:4], 3, *struct.unpack_from("<HHH", blob, 6), *[o - 4 for o in offsets[:12]])) + body
+        back = ev.unpack(bytes(v3))
+        self.assertNotIn("aim_clip", back["types"][0])
+        self.assertEqual(back["seats"][0]["label"], "W-driver")
 
     def test_the_reader_refuses_what_it_cannot_read(self):
         blob = ev.pack(sample_model())
@@ -203,7 +222,7 @@ class A30Tests(unittest.TestCase):
 
     def test_header_and_counts(self):
         magic, version, nmat, ntype, nplace, *offsets = struct.unpack_from("<4sHHHH10I", self.blob, 0)
-        self.assertEqual((magic, version, ntype, nplace), (b"DCVH", 2, 6, 31))
+        self.assertEqual((magic, version, ntype, nplace), (b"DCVH", ev.VERSION, 6, 31))   # was a stale 2 (a v3 build already failed it)
         self.assertEqual(nmat, 32)                                   # one row per matg material = OpenCE material type
         self.assertLess(len(self.blob), 64 * 1024)
         self.assertEqual(ev.pack(self.v), self.blob)

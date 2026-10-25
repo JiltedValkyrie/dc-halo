@@ -674,6 +674,49 @@ def bake_vehicle(antr, anims, index):
     return blob, info
 
 
+def vehicle_aim(antr, anims, index):
+    """9c AIM: the vehicle's own aiming screen (the gun turret overlay) from the antr node, its anim_lib.load_antr clips and usable_index -> dict(clip (DCN2, -1 none),
+    yaw_neg, yaw_pos, pitch_neg, pitch_pos (frame counts), yaw_neg_delta, yaw_pos_delta, pitch_neg_delta, pitch_pos_delta (radians per frame), note).
+
+    OpenCE: units.c:2628 unit_new -> unit_set_or_test_seat_and_weapon_label(unit, "stand", NULL, TRUE) (:8151): every weapon class of the `stand` seat that has a weapon
+    type matches a NULL label and the LAST match sets animation.seat_index / weapon_index (the loop does not stop); units.c:10772-10800 unit_animation_set_state: the
+    idle states' aiming screen is the class' animations[25] (_unit_weapon_class_animation_aiming_still, :10051); units.c:11481-11556 unit_preprocess_node_orientations
+    applies it with aiming_screen_apply (models/model_animations.c:1756) at the aiming vector relative to the object, with the class' aiming screen bounds
+    (model_animation_definitions.h:115: negative = right yaw / down pitch).  aiming_screen_apply does nothing for a clip that is not an overlay or has fewer frames than
+    the grid (:1797), so such a clip is dropped here with a note."""
+    out = {"clip": -1, "yaw_neg": 0, "yaw_pos": 0, "pitch_neg": 0, "pitch_pos": 0, "yaw_neg_delta": 0.0, "yaw_pos_delta": 0.0, "pitch_neg_delta": 0.0,
+           "pitch_pos_delta": 0.0, "note": None}
+    try:
+        seats = antr["units"]
+    except (KeyError, TypeError):   # a synthetic graph of the tests has no unit seats
+        return out
+    cls = None
+    for seat in seats:
+        if (seat["label"] or "").lower() != "stand":
+            continue
+        for c in seat["weapons"]:
+            if len(c["weapon types"]):
+                cls = c
+    if cls is None:
+        return out
+    slots = [x["animation"] for x in cls["animations"]]
+    a = slots[SEAT_CLASS_AIMING_STILL] if len(slots) > SEAT_CLASS_AIMING_STILL and slots[SEAT_CLASS_AIMING_STILL] is not None else -1
+    out.update(yaw_neg=int(cls["right frame count"]), yaw_pos=int(cls["left frame count"]), pitch_neg=int(cls["down pitch frame count"]),
+               pitch_pos=int(cls["up pitch frame count"]), yaw_neg_delta=float(cls["right yaw per frame"]), yaw_pos_delta=float(cls["left yaw per frame"]),
+               pitch_neg_delta=float(cls["down pitch per frame"]), pitch_pos_delta=float(cls["up pitch per frame"]))
+    if a < 0:
+        return out
+    if a not in index:
+        out["note"] = f"aim clip {anims[a].name if a < len(anims) else a} not baked"
+        return out
+    cells = (out["yaw_neg"] + out["yaw_pos"] + 1) * (out["pitch_neg"] + out["pitch_pos"] + 1)
+    if anims[a].type != 1 or anims[a].frames < cells or max(out["yaw_neg"], out["yaw_pos"], out["pitch_neg"], out["pitch_pos"]) > 255:
+        out["note"] = f"aim clip {anims[a].name}: type {anims[a].type}, {anims[a].frames} frames for a {cells} cell grid (aiming_screen_apply would skip it)"
+        return out
+    out["clip"] = index[a]
+    return out
+
+
 def read_vehicle(blob):
     """'DCVS' kind 0 -> dict(steering, ground_speed, steering_frames, ground_speed_frames, yaw_bound, suspensions[(mass point, clip)])"""
     magic, version, kind, steering, speed, count, _, sf, gf, bound = VEHICLE_HEAD.unpack_from(blob, 0)

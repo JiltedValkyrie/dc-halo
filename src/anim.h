@@ -313,6 +313,9 @@ void anim_orient_overlay_mapped(const anim_set_t *set, int anim, int frame, floa
 /* The same at a fractional frame (OpenCE overlay_animation_apply_continuous): frame i = (int)frame blends into i + 1, the last frame
  * into frame 0, frame >= frame count clamps to the last frame with fraction 1.  Machines (devices.c device_preprocess_node_orientations). */
 void anim_orient_overlay_continuous(const anim_set_t *set, int anim, float frame, float scale, anim_orient_t io[]);
+/* 9c AIM: an aiming screen overlay (OpenCE models/model_animations.c:1756 aiming_screen_apply) at the grid cell frame[4] = frame_index00, 10, 01, 11 with the yaw and pitch
+ * fractions in [0, 1] (src/vehicle.c vehicle_aim_pose computes them): the four frames blended bilinearly, multiplied / added onto io. A bad frame or fraction: nothing. */
+void anim_orient_overlay_grid(const anim_set_t *set, int anim, const int16_t frame[4], float yaw_fraction, float pitch_fraction, anim_orient_t io[]);
 /* Model default node orientations (OpenCE object_compute_node_matrices without a base animation): a device pose starts here.
  * model_nodes: DCMD nodes as rig_init. */
 void anim_orient_bind(const uint8_t *model_nodes, int count, anim_orient_t out[]);

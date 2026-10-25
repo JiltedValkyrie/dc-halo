@@ -6042,7 +6042,19 @@ static int vehicle_posable(const model_t *m) {
 
 /* OpenCE vehicle_preprocess_node_orientations: the default node orientations (vehicles have no base animation), then the steering grid cell, the
  * ground-speed overlay and the suspension overlays in that order, each a continuous overlay at full weight; then the graph matrices and the
- * skin as for a machine. The values come from vehicle_node_pose (src/vehicle.c, host tested). */
+ * skin as for a machine. The values come from vehicle_node_pose (src/vehicle.c, host tested).
+ * 9c AIM: before them the gun turret's aiming screen (units.c:11481-11556 unit_preprocess_node_orientations runs before vehicle_preprocess_node_orientations,
+ * objects/object_types.c:874-886 walks the unit part first): the cell vehicle_aim_pose chose (vehicle_pose_with_aim). */
+static int vehicle_gun_angles(int vi, const vehicle_pose_t *vp, float *yaw, float *pitch);
+/* vehicle_node_pose plus the turret's aiming screen cell at the gun's aiming vector (9c AIM) */
+static void vehicle_pose_with_aim(int vi, vehicle_pose_t *vp) {
+    const vehicle_t *v = &vehicles.v[vi];
+    vehicle_node_pose(&vehicle_defs, v, vp);
+    float yaw = 0.0f, pitch = 0.0f;
+    if (!vehicle_defs.aims || v->type >= vehicle_defs.type_count || vehicle_defs.aims[v->type].clip < 0) return;
+    vehicle_gun_angles(vi, vp, &yaw, &pitch);
+    vehicle_aim_pose(&vehicle_defs, v, yaw, pitch, vp);
+}
 static void pose_vehicle(const model_t *m, const vehicle_pose_t *vp, anim_mat_t skin[]) {
     anim_orient_t o[ANIM_MAX_NODES];
     anim_mat_t world[ANIM_MAX_NODES], root;
@@ -6050,6 +6062,7 @@ static void pose_vehicle(const model_t *m, const vehicle_pose_t *vp, anim_mat_t 
     anim_orient_bind(m->data + m->off[0], m->nodes, o);
     /* unit_open / unit_close (work item F): the state's base clip replaces the default orientations, blended in from the pose before it */
     if (vp->door_clip >= 0) anim_orient_state(set, vp->door_clip, vp->door_frame, vp->door_prev_clip, vp->door_prev_frame, vp->door_blend, o);
+    if (vp->aim_clip >= 0 && vp->aim_clip < set->anim_count) anim_orient_overlay_grid(set, vp->aim_clip, vp->aim_frame, vp->aim_yaw_fraction, vp->aim_pitch_fraction, o);
     if (vp->steer_clip >= 0 && vp->steer_clip < set->anim_count) anim_orient_overlay_continuous(set, vp->steer_clip, vp->steer_frame, 1.0f, o);
     if (vp->speed_clip >= 0 && vp->speed_clip < set->anim_count) {
         int n = anim_frame_count(set, vp->speed_clip);
@@ -6214,7 +6227,7 @@ static void sync_vehicle_placements(void) {
         p->model = (uint16_t)vehicle_model[v->type]; p->actor = -1; p->device = -1; p->scale = 1.0f;
         p->vehicle = (uint8_t)(slot + 1); p->representation = 1; p->anim.anim = -1;
         vehicle_pose_t vp;
-        vehicle_node_pose(&vehicle_defs, v, &vp);
+        vehicle_pose_with_aim(slot, &vp);   /* 9c AIM: the gunner's seat marker rides the posed turret */
         memcpy(p->pos, vp.origin, 12);
         memcpy(p->r, vp.r, sizeof(p->r));
         placement_visibility(p);
@@ -10444,7 +10457,7 @@ static void draw_models(int translucent) {
             memcpy(skin, matcap_skin[mc_mark - 1], (m->nodes < ANIM_MAX_NODES ? m->nodes : ANIM_MAX_NODES) * sizeof(anim_mat_t));   /* the opaque pass's pose, not a second one */
         else if (posed_vehicle) {
             vehicle_pose_t vp;
-            vehicle_node_pose(&vehicle_defs, &vehicles.v[pl->vehicle - 1], &vp);
+            vehicle_pose_with_aim(pl->vehicle - 1, &vp);
             PROFILE_JOB(FP_ANIMATION, pose_vehicle(m, &vp, skin));
         } else if (posed_device)
             PROFILE_JOB(FP_ANIMATION, pose_device(m, &devices.dev[pl->device], skin));
@@ -19271,6 +19284,7 @@ static void vehicle_combat_register(void) {
  * go through the gunner path: its guns follow the AI flight (vehicle_fighter_wants_fire, phase F) with OpenCE's alignment rule (actor_combat.c:2013-2030:
  * the burst starts once weapon . aim >= 0.97). Not checkpointed (vehweapon.h). */
 #define VEHICLE_GUN_ALIGNED 0.97f   /* actor_combat.c:2018 alignment_threshold beyond 1.5 wu */
+#define VEHICLE_GUN_REST_DOT 0.99999f   /* 9c AIM: an empty gun this close to the hull's forward (0.26 degrees) is at rest and stops costing a tick */
 static vehweapon_t vehicle_gun[VEHICLE_MAX];
 static float vehicle_gun_accum;
 static uint8_t vehicle_gun_pulls[VEHICLE_MAX];        /* AI gunner trigger pulls (gunner_attack) waiting for the next weapon tick */
@@ -19287,8 +19301,35 @@ static const wpn_mount_t *vehicle_mount(const vehicle_t *v) {
 static void vehicle_gun_frame(const vehicle_t *v, vehweapon_frame_t *f) {
     vehicle_pose_t vp;
     vehicle_node_pose(&vehicle_defs, v, &vp);
+    memset(f, 0, sizeof(*f));
     memcpy(f->origin, vp.origin, 12);
     memcpy(f->r, vp.r, sizeof(f->r));
+}
+
+/* 9c AIM: the trigger markers on the turned barrel. weapons.c:1885 trigger_create_projectiles takes the marker of the posed object (objects.c object_get_marker_by_name
+ * reads the node matrices the aiming screen moved), so a shot leaves the barrel where it points, not the barrel's rest position. The vehicle is posed once (pose_vehicle,
+ * the draw's own sequence) and each trigger takes the skin matrix (posed x inverse bind) of its marker's node. Only while a trigger is held on a vehicle with an aiming
+ * screen: about one vehicle pose (~20 nodes of anim_world) per firing frame. */
+static void vehicle_gun_posed(int vi, vehweapon_frame_t *f) {
+    const vehicle_t *v = &vehicles.v[vi];
+    if (v->type >= VEHICLE_TYPES_MAX || vehicle_model[v->type] < 0 || !vehicle_defs.aims || vehicle_defs.aims[v->type].clip < 0) return;
+    const model_t *m = &models[vehicle_model[v->type]];
+    if (!vehicle_posable(m)) return;
+    static anim_mat_t skin[ANIM_MAX_NODES];   /* static: 64 matrices are too many for the Dreamcast stack next to the frame's callers */
+    vehicle_pose_t vp;
+    vehicle_pose_with_aim(vi, &vp);
+    pose_vehicle(m, &vp, skin);
+    static const char *const names[2] = { "primary trigger", "secondary trigger" };
+    for (int t = 0; t < 2; t++) {
+        unsigned node;
+        anim_mat_t local;
+        if (!vehicle_marker_named(m, names[t], &node, &local) || node >= m->nodes) continue;
+        const float *e = skin[node].elem;   /* column major 3x3, then the translation */
+        for (int r = 0; r < 3; r++) {
+            f->posed[t][r * 4 + 0] = e[0 + r]; f->posed[t][r * 4 + 1] = e[3 + r]; f->posed[t][r * 4 + 2] = e[6 + r]; f->posed[t][r * 4 + 3] = e[9 + r];
+        }
+        f->posed_ok[t] = 1;
+    }
 }
 
 /* The actor slot that guns vehicle v through gameplay.c gunner_attack, -1 none: the unit in the gunner slot (units.c unit_update_driver_and_gunner); a
@@ -19297,6 +19338,19 @@ static int vehicle_ai_gunner(const vehicle_t *v) {
     if (!v->created || v->gunner < 1 || v->gunner == VEHICLE_RESERVED_SLOT || v->gunner > GP_MAX_ACTORS) return -1;
     if (v->type < vehicle_defs.type_count && vehicle_defs.types[v->type].vehicle_type == 5) return -1;
     return v->gunner - 1;
+}
+
+/* 9c AIM: the gun's aiming vector relative to the vehicle (units.c:11505-11524), for the turret overlay. A gun nobody used yet (another serial) is at rest along forward.
+ * Returns 0 for a vehicle without a weapon (yaw / pitch 0: the aiming screen's rest cell, as OpenCE's aiming_vector = forward). */
+static int vehicle_gun_angles(int vi, const vehicle_pose_t *vp, float *yaw, float *pitch) {
+    const vehicle_t *v = &vehicles.v[vi];
+    *yaw = *pitch = 0.0f;
+    if (!wpn_mount_count() || !vehicle_mount(v) || vehicle_gun[vi].serial != v->serial) return 0;
+    vehweapon_frame_t f;
+    memcpy(f.origin, vp->origin, 12);
+    memcpy(f.r, vp->r, sizeof(f.r));
+    vehweapon_local_angles(&f, vehicle_gun[vi].aim, yaw, pitch);
+    return 1;
 }
 
 /* the state of slot vi for its vehicle: a new vehicle in the slot (another serial) gets a fresh, loaded weapon */
@@ -19385,10 +19439,23 @@ static void vehicle_guns_frame(float dt) {
         float target[3], aim_dot = 0.0f;
         if (!player && ai < 0 && vehicle_defs.types[v->type].vehicle_type == 5 && (pilot = vehicle_driver_actor(v)) >= 0)
             wants = vehicle_fighter_wants_fire(&vehicles, &vehicle_defs, vi, target, &aim_dot), strafe = v->fly_mode == VEH_FLY_STRAFE;
-        if (!player && ai < 0 && pilot < 0) continue;   /* nobody at the gun: its state holds */
+        if (!player && ai < 0 && pilot < 0) {
+            /* 9c AIM, nobody at the gun: OpenCE units.c:5514-5517 sets a unit that is not actively controlled to desired_aiming_vector = object.forward every tick, and a
+             * vehicle never is (units.c:8313-8331 unit_set_actively_controlled: the bit follows an actor or a player of the unit itself); only a gunner's copy (:5578-5592)
+             * overrides it. So an empty turret swings back to the hull's forward at its aiming limits (:5833-5876) and then follows the hull. The weapon's triggers do not
+             * tick here (the port's earlier rule: the state holds). Settled (the aim along forward): nothing to do, no cost. */
+            if (!(m->flags & WPN_MOUNT_AIM_SCREEN) || (m->flags & WPN_MOUNT_NO_AIMING)) continue;
+            vehweapon_t *w = vehicle_gun_state(vi, m);
+            if (shz_vec3_dot(shz_vec3_init(w->aim[0], w->aim[1], w->aim[2]), shz_vec3_init(v->forward[0], v->forward[1], v->forward[2])) >= VEHICLE_GUN_REST_DOT) { memcpy(w->aim, v->forward, 12); w->aim_vel[0] = w->aim_vel[1] = 0.0f; continue; }
+            vehweapon_frame_t f;
+            vehicle_gun_frame(v, &f);
+            for (int k = 0; k < ticks; k++) vehweapon_aim(w, m, &f, v->forward);
+            continue;
+        }
         vehweapon_t *w = vehicle_gun_state(vi, m);
         vehweapon_frame_t f;
         vehicle_gun_frame(v, &f);
+        int posed = 0;
         for (int k = 0; k < ticks; k++) {
             unsigned held = 0;
             float desired[3], error = -1.0f;
@@ -19435,6 +19502,7 @@ static void vehicle_guns_frame(float dt) {
                 } else vehicle_pilot_burst[vi] = 0;   /* target lost or not aligned: the burst ends (the gap, once started, still runs out) */
             }
             vehweapon_aim(w, m, &f, want);
+            if (held && !posed) { vehicle_gun_posed(vi, &f); posed = 1; }   /* 9c AIM: the shots leave the turned barrel */
             vehweapon_shot_t shots[VEHWEAPON_MAX_SHOTS];
             int n = vehweapon_tick(w, m, &f, held, error, shots, VEHWEAPON_MAX_SHOTS);
             vehicle_gun_shots(shots, n, owner, GP_TARGET_NONE);
