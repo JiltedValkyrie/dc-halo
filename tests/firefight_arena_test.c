@@ -78,8 +78,8 @@ static void test_world(const ff_bsp_arena_t *a) {
         CHECK(r[0] == a->ring[i][0] && r[1] == a->ring[i][1] && r[2] == a->ring[i][2]);
     }
     /* the props: round the centre, inside the barrier, none on the ledge's edge or over the hole */
-    w.kind[1] = (ff_kind_t){ 1, 0, 30, 216, 0.30f, 0.28f, 0.88f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0 };
-    w.kind[2] = (ff_kind_t){ 1, 0, 22, 356, 0.62f, 0.63f, 0.87f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0 };
+    w.kind[1] = (ff_kind_t){ 1, 0, 30, 216, 0.30f, 0.28f, 0.88f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0 };
+    w.kind[2] = (ff_kind_t){ 1, 0, 22, 356, 0.62f, 0.63f, 0.87f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0 };
     ff_props_place(&w);
     CHECK(w.count > 10);
     for (unsigned i = 0; i < w.count; i++) {

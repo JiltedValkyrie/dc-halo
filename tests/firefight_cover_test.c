@@ -11,12 +11,12 @@ static int failures;
 
 /* d40's kinds as 70's loader sets them (P70 sizes): barricades small / visor / large / gap and the oxy tank are cover, the field generator is heavy, a computer bank too tall here */
 static void kinds(ff_world_t *w) {
-    w->kind[1] = (ff_kind_t){ 1, 0, 30, 216, 0.30f, 0.28f, 0.88f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 1 };
-    w->kind[2] = (ff_kind_t){ 1, 0, 14, 252, 0.30f, 0.28f, 0.87f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 1 };
-    w->kind[3] = (ff_kind_t){ 1, 0, 22, 356, 0.62f, 0.20f, 0.87f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 1 };
-    w->kind[4] = (ff_kind_t){ 1, 0, 14, 335, 0.51f, 0.51f, 1.83f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0 };
-    w->kind[5] = (ff_kind_t){ 1, 0, 10, 124, 0.25f, 0.24f, 0.95f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 1 };
-    w->kind[6] = (ff_kind_t){ 1, 1, 4, 1004, 0.40f, 0.16f, 0.83f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0 };
+    w->kind[1] = (ff_kind_t){ 1, 0, 30, 216, 0.30f, 0.28f, 0.88f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 1, 0 };
+    w->kind[2] = (ff_kind_t){ 1, 0, 14, 252, 0.30f, 0.28f, 0.87f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 1, 0 };
+    w->kind[3] = (ff_kind_t){ 1, 0, 22, 356, 0.62f, 0.20f, 0.87f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 1, 0 };
+    w->kind[4] = (ff_kind_t){ 1, 0, 14, 335, 0.51f, 0.51f, 1.83f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0 };
+    w->kind[5] = (ff_kind_t){ 1, 0, 10, 124, 0.25f, 0.24f, 0.95f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 1, 0 };
+    w->kind[6] = (ff_kind_t){ 1, 1, 4, 1004, 0.40f, 0.16f, 0.83f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0 };
 }
 
 static float cover_ground(float x, float y, float *nz);

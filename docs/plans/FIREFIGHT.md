@@ -248,6 +248,14 @@ A real-level arena takes its base arena's rules (`ff_bsp_arena_t.arena`: the rin
 
 - `tests/firefight_cover_test.c`: 600 worlds plus the 4 BSP arenas checked. Every middle prop of a 3-prop wall hides a body 0.6 wu behind it from the centre (3637 of 3637).
 
+### OUTPOST arena prop profiles (70, docs/plans/OUTPOST.md 3.4; Halo: DCE DEPARTURE, FIREFIGHT only, not OpenCE)
+`src/outpost_props.h`: the six new OUTPOST arenas (LANDFALL, SALT PAN, KESTREL YARD, VARGA RING, LOW CAIRN, DEAD LIGHT) change only the MIX of the existing prop path. No new model, no new asset, no RAM. An arena's profile is found by its name (`outpost_props_profile`, so the row order of `ff_arenas` does not matter; PURGATORY, TERMINUS and the BSP names have none and keep the FIREFIGHT mix, pinned by the same props and cover counts as before: 791 / 381 on d40's table over 20 seeds).
+- A profile sets the scatter share (of 256 cells, FIREFIGHT's is 80), the number of cover posts (up to 12, FIREFIGHT's is 8), and a weight multiple (x/16) per class of kind. The class is read from the model's name at load (`outpost_prop_class`): CRATE, WALL (barricades, wide metal, gun rack), PILLAR (tall metal, oxygen tank, small metal), ROCK (boulders), NATURE (trunks, stumps, bushes, pines), TECH (computers, generators, the uplink).
+- A host that has none of the profile's classes keeps its own weights (the share and the posts still apply), and the cover posts fall back to the host's weights when the profile would leave them no cover kind, so no arena is ever empty.
+- Measured over 40 seeds on the three hosts' tables (props including the cover posts, FIREFIGHT mix 33 to 39): LANDFALL 22 to 25, SALT PAN 7 to 9, KESTREL YARD 54, VARGA RING 36 to 47, LOW CAIRN 32 to 39, DEAD LIGHT 31 to 37. LOW CAIRN on b30 is 74 % rocks, KESTREL YARD on d40 is 90 % barricades, VARGA RING on c40 is 56 % pillars.
+- `prop_tint` in the profile is what the arena row's `prop_tint` should read (DEAD LIGHT 0.35: the props go near black with the floor and barrier). The row is 77's.
+- `tests/outpost_props_test.c` + `tests/test_outpost_props.py`.
+
 ## Piece B: the waves (`src/firefight_waves.h`, host tested by `tests/firefight_waves_test.c`)
 
 - **Director**: a pure state machine (`ff_dir_step`): told the frame's seconds, how many enemies live and where the player stands, it answers with spawn orders (roster entry,
