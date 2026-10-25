@@ -143,7 +143,12 @@ class LevelWiringTest(unittest.TestCase):
         self.assertIn("o[3] = planarfog_density_view(&pfog_frame, p.x, p.y, p.z);", text)
 
     def test_only_the_approved_maps_export(self):
-        self.assertEqual(epf.ENABLED_MAPS, ("a10",))
+        self.assertEqual(epf.ENABLED_MAPS, ())   # her ruling 2026-10-25: no planar fog on any map
+
+    def test_the_pass_is_off_at_run_time(self):
+        text = (ROOT / "src/level.c").read_text(encoding="utf8")
+        self.assertIn("#define PLANAR_FOG_ENABLED 0", text)
+        self.assertIn("const int has = PLANAR_FOG_ENABLED && sky_cluster >= 0", text)   # pfog_on stays 0: no fog pass, no model fog queue
 
 
 class ExportTest(unittest.TestCase):

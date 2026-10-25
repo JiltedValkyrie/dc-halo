@@ -658,7 +658,9 @@ per-object set-up, never a new per-vertex pass on the SH4 (the CPU is the limit,
 * Not done: the indoor fog screen, the far clip clamp to the opaque distance when density is 1 (`render.c` :473-487; the draw distance option
   keeps the clip). Planar fog: see below.
 
-### Planar fog (2026-10-21, a10 only)
+### Planar fog (2026-10-21, a10 only; REMOVED 2026-10-25)
+
+**Halo: DCE DEPARTURE, her ruling 2026-10-25 (a10 Autumn, every mode, campaign too): the planar fog is off.** The smoke in the deep corners where the Covenant appear is gone; `level.c PLANAR_FOG_ENABLED` is 0 (no fog pass, no model fog queue), `export_planar_fog.py ENABLED_MAPS` is empty (no .dcf is written), the OBJECT DETAIL gate below no longer matters. The dark area lighting (lightmap layer, lamps) is unchanged. OpenCE does draw this fog; the code below stays for a later return (set both back). What follows is how it worked.
 
 OpenCE (CONFIRMED, citations in `src/planarfog.h`): one planar fog per window, the CAMERA cluster's (`render.c:457-464`, `structures.c:937-1104`:
 designator NONE / bit 15 a fog plane / a region alone = fully fogged); world surfaces get a separate pass (`rasterizer_xbox_environment_fog.c:573-738`,

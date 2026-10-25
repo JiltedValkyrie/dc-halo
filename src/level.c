@@ -166,6 +166,7 @@ static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L);
 static planarfog_set_t pfog_set;
 static uint32_t *pfog_data;          /* the .dcf (pfog_set points into it) */
 static planarfog_frame_t pfog_frame;
+#define PLANAR_FOG_ENABLED 0   /* her ruling 2026-10-25: no planar fog in any mode (see the gate in render_world's fog block) */
 static int pfog_on, pfog_mode;
 /* The models in the fog (OpenCE fogs them in the model shader, rasterizer_xbox_models.c:689-705): the opaque model pass queues each one drawn whole
  * that the fog can reach, with its pose (Dreamcast budget: PFOG_MODEL_MAX nearest, PFOG_SKIN_SLOTS posed), for draw_planar_fog's second pass. */
@@ -15701,7 +15702,11 @@ static void render_world(void) {
     {   /* planar fog (planarfog.h): the camera cluster's (render.c:457-464); indoors its opaque distance stays within the atmospheric one (:466-471) */
         /* OBJECT DETAIL Fidelity and Xtreme only (user 2026-10-23, after the Covenant decks of a10a looked bad and cost frame time on Performance and
          * Balanced; the same gate as the lightmap layer, lm_layer_on). */
-        const int has = sky_cluster >= 0 && (uint32_t)sky_cluster < counts[1] && pfog_set.fog_count && hero_tier >= MODEL_TIER_FIDELITY;
+        /* Halo: DCE DEPARTURE (her ruling 2026-10-25, a10 Autumn: the smoke in the deep corners where the Covenant appear is still there; every mode, campaign too): the planar
+         * fog pass and the models' fog are off. OpenCE draws it (render.c:457-464, rasterizer_xbox_environment_fog.c:573-738); the Dreamcast reason is the pass's cost (it
+         * re-draws every opaque chunk and up to PFOG_MODEL_MAX models) and its look at per vertex density on the decks. The dark area lighting (lightmap, lamps) stays.
+         * PLANAR_FOG_ENABLED 1 brings the whole pass back (the exporter's ENABLED_MAPS must list the map for a .dcf to exist). */
+        const int has = PLANAR_FOG_ENABLED && sky_cluster >= 0 && (uint32_t)sky_cluster < counts[1] && pfog_set.fog_count && hero_tier >= MODEL_TIER_FIDELITY;
         pfog_on = has && planarfog_select(&pfog_set, clusters[sky_cluster].fog, cam, fog_on ? fog_state.cur.start : 0.0f,
                                           fog_on ? fog_state.cur.opaque : 0.0f, fog_on ? fog_state.cur.max_density : 0.0f, &pfog_frame);
         if (pfog_on && sky_index < 0 && fog_on && fog_state.cur.opaque > 0.0f && pfog_frame.inv_distance < 1.0f / fog_state.cur.opaque)
