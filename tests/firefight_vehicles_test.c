@@ -90,6 +90,21 @@ int main(void) {
             }
         }
     printf("  firing positions: %.1f of %d on average\n", (double)total / (double)runs, FFVH_POSITIONS);
+    {   /* WARTHOG INBOUND: the clock hour from the view (12 ahead, 3 right, 6 behind, 9 left), any yaw, wrapped yaws included */
+        const float yaws[] = { 0.0f, 1.0f, -2.5f, 3.14159265f, 7.5f, -13.0f };
+        for (unsigned k = 0; k < sizeof(yaws) / sizeof(yaws[0]); k++) {
+            const shz_sincos_t f = shz_sincosf(yaws[k]);
+            const float fx = f.cos, fy = f.sin, rx = f.sin, ry = -f.cos;   /* forward, right (level.c set_camera) */
+            CHECK(ffvh_clock(10.0f * fx, 10.0f * fy, yaws[k]) == 12, "ahead is 12 (yaw %f)", (double)yaws[k]);
+            CHECK(ffvh_clock(10.0f * rx, 10.0f * ry, yaws[k]) == 3, "right is 3 (yaw %f)", (double)yaws[k]);
+            CHECK(ffvh_clock(-10.0f * fx, -10.0f * fy, yaws[k]) == 6, "behind is 6 (yaw %f)", (double)yaws[k]);
+            CHECK(ffvh_clock(-10.0f * rx, -10.0f * ry, yaws[k]) == 9, "left is 9 (yaw %f)", (double)yaws[k]);
+            for (int h = 1; h <= 12; h++) {   /* every hour, at its own angle (clockwise from ahead) */
+                const shz_sincos_t a = shz_sincosf(yaws[k] - (float)h * (6.2831853f / 12.0f));
+                CHECK(ffvh_clock(5.0f * a.cos, 5.0f * a.sin, yaws[k]) == h, "hour %d (yaw %f)", h, (double)yaws[k]);
+            }
+        }
+    }
     printf("firefight_vehicles_test: %d checks, %d failures\n", checks, failures);
     if (!failures) printf("firefight_vehicles_test: ok\n");
     return failures ? 1 : 0;

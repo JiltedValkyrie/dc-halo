@@ -728,9 +728,12 @@ static struct {
     int16_t ghost_type;    /* FFVEH3: the Ghost's palette type on a COVENANT run whose host has it (b30), -1 none (d40, ffmaw, the FLOOD side) */
     uint32_t ghost_serial[2];   /* the Ghosts of the run (FFVH_CAP: the Warthog and two Ghosts), 0 none */
     uint8_t ghost_wave[2];      /* the wave each came with */
-} ff_veh = { -1, 0, 0, 0, { 0, 0, 0 }, { 0, 0, 0 }, 0, { 0, 0, 0 }, -1, { 0, 0 }, { 0, 0 } };
+    uint8_t notice;             /* the WARTHOG HUD line: 0 none, 1 WARTHOG INBOUND (it was made), 2 the reminder (waves 2 .. FFVH_REMIND_LAST_WAVE, nobody aboard) */
+    float notice_age;           /* seconds the line has shown (FFVH_NOTICE_S) */
+} ff_veh = { -1, 0, 0, 0, { 0, 0, 0 }, { 0, 0, 0 }, 0, { 0, 0, 0 }, -1, { 0, 0 }, { 0, 0 }, 0, 0.0f };
 static void firefight_vehicles_load(void);
 static const vehicle_fighter_ops_t *firefight_vehicle_ops(void);   /* FFVEH2: the drivers' view of the arena (after vehicle_fighter_glue) */
+static int firefight_vehicle_find(uint32_t serial);   /* the WARTHOG HUD line (firefight_draw) reads it before its definition */
 static int vehicle_seat_exit_spot(int vi, int seat, const float hint[3], float feet[3]);
 static int vehicle_actor_try_exit(int slot);
 /* FIREFIGHT's FRAME RATE row (HALOFIRE flags, FFR_FLAG_FPS30 clear = 60; Halo: DCE DEPARTURE, not OpenCE: the Xbox game is 30 fps). ff_fps60: this run is on
@@ -15104,6 +15107,15 @@ static void firefight_hud(void) {
         hud_small_text(320.0f - 4.0f * (float)strlen(line), 80.0f, line, 0xffffe8a0);
     }
     if (ff.banner[0] && ff.banner_age < 3.5f) ff_center(96.0f, ff.banner, 0.7f, ff_fade(0xffd796, 3.5f - ff.banner_age));
+    if (ff_veh.notice && ff_veh.notice_age < FFVH_NOTICE_S) {   /* WARTHOG INBOUND: where it stands from the view, live (it may be driven off meanwhile) */
+        const int hv = firefight_vehicle_find(ff_veh.hog_serial);
+        if (hv >= 0) {
+            const float dx = vehicles.v[hv].com[0] - gameplay.player_pos[0], dy = vehicles.v[hv].com[1] - gameplay.player_pos[1];
+            const int metres = (int)(shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy))) * 3.048f + 0.5f);   /* 1 wu = 10 ft */
+            snprintf(line, sizeof(line), "%s  %d O'CLOCK  %d M", ff_veh.notice == 1 ? "WARTHOG INBOUND" : "WARTHOG", ffvh_clock(dx, dy, yaw), metres);
+            ff_center(122.0f, line, 0.7f, ff_fade(0x9cff9c, FFVH_NOTICE_S - ff_veh.notice_age));
+        }
+    }
     for (int i = 0; i < FF_CALL_MAX; i++) {
         if (!ff.call[i].text[0] || ff.call[i].age > 1.6f) continue;
         const float a = 1.6f - ff.call[i].age;
@@ -17826,8 +17838,12 @@ static void firefight_vehicles_tick(unsigned events) {
     if (!FIREFIGHT_VEHICLES || !vehicle_ready || ff_veh.hog_type < 0) return;
     if (!ff_veh.started) {
         const int vi = firefight_vehicle_spawn(ff_veh.hog_type, FFVH_PLAYER_WU, 1);
-        if (vi >= 0) { ff_veh.hog_serial = vehicles.v[vi].serial; ff_veh.started = 1; }
+        if (vi >= 0) { ff_veh.hog_serial = vehicles.v[vi].serial; ff_veh.started = 1; ff_veh.notice = 1; ff_veh.notice_age = 0.0f; }
         return;   /* no clear point yet: the next tick tries again */
+    }
+    if ((events & FF_EV_WAVE_START) && ff.dir.wave >= 2 && ff.dir.wave <= FFVH_REMIND_LAST_WAVE) {   /* the reminder while it stands empty */
+        const int hv = firefight_vehicle_find(ff_veh.hog_serial);
+        if (hv >= 0 && !vehicle_occupied(&vehicles.v[hv])) { ff_veh.notice = 2; ff_veh.notice_age = 0.0f; }
     }
     if (events & FF_EV_WAVE_END) firefight_ghosts_wave_end(ff.dir.ended_wave);
     if (events & FF_EV_WAVE_START) firefight_ghost_wave_start();
@@ -17844,6 +17860,7 @@ static void firefight_vehicles_tick(unsigned events) {
     else if (vi >= 0) return;
     const int ni = firefight_vehicle_spawn(ff_veh.hog_type, FFVH_PLAYER_WU, 1);
     ff_veh.hog_serial = ni >= 0 ? vehicles.v[ni].serial : 0;
+    if (ni >= 0) { ff_veh.notice = 1; ff_veh.notice_age = 0.0f; }
     if (ni < 0) ff_veh.started = 0;   /* no point now: the next tick tries again */
 }
 
@@ -17976,6 +17993,7 @@ static void firefight_tick(float dt, int accept, int back) {
     if (!firefight_mode) return;
     for (int i = 0; i < FF_CALL_MAX; i++) if (ff.call[i].text[0]) ff.call[i].age += dt;
     ff.banner_age += dt;
+    if (ff_veh.notice) ff_veh.notice_age += dt;
     if (ff_allies_ready) ffc_tick(&ff.chat, dt);   /* 83: the bots keep talking under the report and the overlay too */
     if (ff.report_on && ff.gameover_buttons) {   /* the death report: RETRY (a fresh run, same side, arena and PLAYERS) or MAIN MENU */
         ff.report_age += dt;
@@ -24907,7 +24925,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         ff_world.arena = &ff_arenas[arena];   /* before level_view: the ring rows and the first props read it */
         ff_world.seed = (uint32_t)timer_ms_gettime64() * 2654435761u + 0x1f123bb5u;
         memset(&ff, 0, sizeof(ff));
-        ff_veh.started = 0; ff_veh.hog_serial = 0; ff_veh.spawns = 0; ff_veh.seat_timer = 0;   /* FFVEH: the run's Warthog is made on its first tick (the table is emptied by the load) */
+        ff_veh.started = 0; ff_veh.hog_serial = 0; ff_veh.spawns = 0; ff_veh.seat_timer = 0; ff_veh.notice = 0;   /* FFVEH: the run's Warthog is made on its first tick (the table is emptied by the load) */
         memset(ff_veh.board, 0, sizeof(ff_veh.board)); memset(ff_veh.board_vi, 0, sizeof(ff_veh.board_vi));
         memset(ff_veh.ghost_serial, 0, sizeof(ff_veh.ghost_serial)); memset(ff_veh.ghost_wave, 0, sizeof(ff_veh.ghost_wave));
         memset(&ff_overlay, 0, sizeof(ff_overlay));   /* a fresh run starts with the overlay closed */
