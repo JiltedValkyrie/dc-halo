@@ -90,10 +90,10 @@ int main(void) {
     CHECK(opp_colour_argb(0) != opp_colour_argb(85) && opp_colour_argb(85) != opp_colour_argb(170) && opp_colour_argb(0) == opp_colour_argb(256));
     for (int f = 0; f < OPP_FIELDS; f++) {
         CHECK(opp_field_names[f] && opp_field_notes[f]);
-        for (int c = 0; c < OPS_BACKSTORY_CHOICES; c++) { CHECK(opp_choices[f][c] && strlen(opp_choices[f][c]) <= 20); for (int d = 0; d < c; d++) CHECK(strcmp(opp_choices[f][c], opp_choices[f][d]) != 0); }
+        for (int c = 0; c < OPS_BACKSTORY_CHOICES; c++) { CHECK(opp_choices[f][c] && strlen(opp_choices[f][c]) <= 30); for (int d = 0; d < c; d++) CHECK(strcmp(opp_choices[f][c], opp_choices[f][d]) != 0); }
     }
     for (int i = 0; i < OPS_INTEREST_BITS; i++) CHECK(opp_interest_names[i] && strlen(opp_interest_names[i]) <= 16);
-    CHECK(OPP_FIELDS == OPS_BACKSTORY);
+    CHECK(OPP_FIELDS == OPS_BACKSTORY && OPX_BACKSTORY == OPS_BACKSTORY && OPX_B_OPTIONS == OPS_BACKSTORY_CHOICES && OPX_INTERESTS == OPS_INTEREST_BITS);
 
     /* no card on the host: the load gives the default and the store reports -1 */
     CHECK(outpost_load() == -1 && outpost.bot[0].state == OPS_BOT_RECRUITED && outpost_store() == -1);

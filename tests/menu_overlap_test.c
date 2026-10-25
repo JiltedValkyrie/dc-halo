@@ -114,19 +114,22 @@ int main(int argc, char **argv) {
                         m.page = PAGE_FIREFIGHT; m.ff_row = row; m.ff_side = side; m.ff_arena = arena;
                         m.ff_sides = (v & 1) ? 7u : (v & 2) ? 3u : 0u;
                         for (int s = 0; s < MENU_FF_SIDES; s++) m.ff_arenas[s] = arena_masks[(v + s) & 3];
+                        m.op.contracts = (v & 1) ? 0xFFFFFFu : (v & 2) ? 0x49u : 0u;   /* the ARENA row's contract status line, cleared and not */
                         m.ff_table.flags = (uint8_t)((v & 4) ? FFR_FLAG_FPS30 : 0);
                         m.ff_table.flags = (uint8_t)ffa_flags_with_players(m.ff_table.flags, (unsigned)(v % 4) + 1u);
                         snprintf(what, sizeof(what), "FIREFIGHT wide %d row %d side %d arena %d v %d", wide, row, side, arena, v);
                         check_page(&m, wide);
                     }
         /* every other page, every row and a few states of each */
-        for (int page = 0; page <= PAGE_OP_INTERESTS; page++)
+        for (int page = 0; page <= PAGE_OP_ARMOUR_UP; page++)
             for (int row = 0; row < 24; row++)
                 for (int v = 0; v < 4; v++) {
                     menu_init(&m);
                     if (wide) m.video.res_index = VIDEO_RES_WIDE;
                     m.page = (menu_page_t)page;
                     m.main_row = row % 6; m.settings_row = row % SETTINGS_ROWS; m.controls_row = row % CONTROLS_ROWS; m.campaign_row = row % 3; m.pause_row = row % 5; m.vmu_row = row % (VMU_SLOTS + 1); m.remap_row = row % REMAP_ROWS;
+                    m.rost_row = row % OPS_ROSTER; m.au_old = row % 2; m.au_new = row % 2 + 1; m.op.earned = (uint32_t)(row * 400);
+                    for (int q = 0; q < OPS_ROSTER; q++) { m.op.bot[q].state = (uint8_t)((q + v) % 3); m.op.bot[q].affinity = (uint8_t)(q * 5); }
                     m.op_row = row % OP_ROWS; m.you_row = row % YOU_ROWS; m.int_row = row % OPS_INTEREST_BITS; m.you_edit = v & 1; m.you_pos = v % OPS_TAG_LEN;
                     m.ff_codex_row = row % FFB_BOTS; m.ff_score_row = row % 10; m.ff_table.count = (uint8_t)(v * 5); m.ff_saved = v & 1;
                     for (int q = 0; q < FFR_MAX; q++) { m.ff_table.e[q].score = 999999u - (unsigned)q; m.ff_table.e[q].wave = 99; m.ff_table.e[q].side = (uint8_t)((q % 3) | (q % MENU_FF_ARENAS) << 4); m.ff_table.e[q].seconds = 5999; m.ff_table.e[q].kills = 9999; m.ff_table.e[q].humans = 4; m.ff_table.e[q].bots = 3; m.ff_table.e[q].shots[q % 8] = 9; }

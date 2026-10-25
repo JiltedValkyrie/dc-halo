@@ -51,6 +51,41 @@ class OutpostSave(unittest.TestCase):
         self.assertIn("a Halo: DCE DEPARTURE", draw)
         self.assertIn("OUTPOST hub (O1", read("docs/MENU_LAYOUT.md"))
 
+    def test_run_team_host(self):
+        """O2: what a run earns, the first clear's unlock, the team's seats into the match's slots (host)."""
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        inc = next((c for c in (ROOT / "third_party/sh4zam/include", Path(os.environ.get("SH4ZAM", "")) / "include") if (c / "sh4zam/shz_sh4zam.h").exists()), None)
+        if not cc or inc is None:
+            self.skipTest("needs a compiler and third_party/sh4zam")
+        with tempfile.TemporaryDirectory() as directory:
+            exe = Path(directory) / "t.exe"
+            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/outpost_run_test.c"), str(ROOT / "src/outpost_vmu.c"), "-lm", "-o", str(exe)], check=True)
+            result = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("outpost_run_test: ok", result.stdout)
+
+    def test_roster_arena_armour_wiring(self):
+        """O2 / O6 / O12: the ROSTER page, the 12 arena picks and the ARMOUR UP page are wired, the run pays before HALOPOST is written, the team reaches the slots."""
+        level, main, draw, menu, header = read("src/level.c"), read("src/main.c"), read("src/menu_draw.c"), read("src/menu.c"), read("src/menu.h")
+        self.assertIn("#define MENU_FF_ARENAS 12", header)
+        self.assertIn("PAGE_OP_ROSTER", header)
+        self.assertIn("PAGE_OP_ARMOUR_UP", header)
+        self.assertIn("static void page_op_roster(", draw)
+        self.assertIn("static void page_op_armour_up(", draw)
+        self.assertIn("ops_bot_recruit(&m->op, id)", menu)
+        record = level[level.index("static void firefight_record_run(void) {"):][:2200]
+        self.assertLess(record.index("firefight_outpost_award(e.score, e.won);"), record.index("firefight_mission_record();"))   # SUPPLY first, then the file
+        self.assertIn("ffa_team_cap >= 0 && ff_match_bots > ffa_team_cap", level)
+        self.assertIn("ffa_slot_callsign[k]", level)
+        self.assertIn("ot_apply(&outpost)", main)
+        self.assertIn("ot_clear();", main)
+        self.assertIn("static void ff_arenas_refresh(menu_t *m)", main)
+        self.assertIn("oa_armour_up(earned_before,outpost.earned,1)", main)
+        allies = read("src/firefight_allies.h")
+        self.assertIn("ffa_slot_callsign[slot - 1]", allies)
+        self.assertIn("ROSTER (O2", read("docs/MENU_LAYOUT.md"))
+        self.assertIn("**ROSTER** lists 21 people", read("README.md"))
+
 
 if __name__ == "__main__":
     unittest.main()

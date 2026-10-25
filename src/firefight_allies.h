@@ -102,9 +102,19 @@ typedef struct {
     float player_revive_time;        /* OUTPOST O9: the player's revive time factor (MED BAY), 0 = 1 */
 } ffa_t;
 
-static inline const char *ffa_name(int slot) { static const char *const n[4] = { "YOU", "REEF", "KILN", "QUILL" }; return slot >= 0 && slot <= 3 ? n[slot] : "?"; }
+/* OUTPOST (Halo: DCE DEPARTURE, docs/plans/OUTPOST.md 3.1): match slot k (bot k + 1) holds a roster bot of the player's team. outpost_team.h ot_apply fills these before a run; NULL / 0 / -1 is today's three companions.
+ * Weak, so the header-only users (level.c, the host tests) share one copy and need no definition. ffa_slot_id is the roster row (outpost_save.h numbering, REEF 0), ffa_team_cap the bots the team has (-1: PLAYERS decides). */
+extern const char *ffa_slot_callsign[3];
+extern uint32_t ffa_slot_argb[3];
+extern int8_t ffa_slot_id[3];
+extern int ffa_team_cap;
+const char *ffa_slot_callsign[3] __attribute__((weak));
+uint32_t ffa_slot_argb[3] __attribute__((weak));
+int8_t ffa_slot_id[3] __attribute__((weak));
+int ffa_team_cap __attribute__((weak)) = -1;
+static inline const char *ffa_name(int slot) { static const char *const n[4] = { "YOU", "REEF", "KILN", "QUILL" }; if (slot >= 1 && slot <= 3 && ffa_slot_callsign[slot - 1]) return ffa_slot_callsign[slot - 1]; return slot >= 0 && slot <= 3 ? n[slot] : "?"; }
 /* the armour colour, ARGB (the names in the chat use the same) and the RGB 0..1 a change colour takes */
-static inline uint32_t ffa_argb(int slot) { static const uint32_t c[4] = { 0xff6b7a3cu, 0xff4f8cffu, 0xffe05050u, 0xfff0f0f0u }; return slot >= 0 && slot <= 3 ? c[slot] : 0xffffffffu; }
+static inline uint32_t ffa_argb(int slot) { static const uint32_t c[4] = { 0xff6b7a3cu, 0xff4f8cffu, 0xffe05050u, 0xfff0f0f0u }; if (slot >= 1 && slot <= 3 && ffa_slot_callsign[slot - 1] && ffa_slot_argb[slot - 1]) return ffa_slot_argb[slot - 1]; return slot >= 0 && slot <= 3 ? c[slot] : 0xffffffffu; }
 static inline void ffa_rgb(int slot, float out[3]) { const uint32_t c = ffa_argb(slot); out[0] = (float)((c >> 16) & 0xff) / 255.0f; out[1] = (float)((c >> 8) & 0xff) / 255.0f; out[2] = (float)(c & 0xff) / 255.0f; }
 
 static inline void ffa_event(ffa_t *a, unsigned kind, int slot, float arg) { if (a->event) a->event(a->user, kind, slot, arg); }

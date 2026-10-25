@@ -7,26 +7,18 @@
 #include <stdint.h>
 #include "outpost_save.h"
 
-/* the 16 interests (a bit each in ops_t.interests, three at most); each bot has 3 to 4 (83) */
-static const char *const opp_interest_names[OPS_INTEREST_BITS] = {
-    "VEHICLES", "SNIPING", "SHOTGUNS", "ROCKETS", "RUNNING", "TURRETS", "MUSIC", "COOKING",
-    "MECHANICS", "THE SEA", "STARS", "BOOKS", "BOARD GAMES", "DOGS", "OLD WAR STORIES", "QUIET"
-};
+#include "outpost_persona.h"   /* 83's texts: the chat lines read them ("from %s", "worked as %s", "lost %s") */
+/* the 16 interests and the five backstory picks: the texts are outpost_persona.h's, so the YOU page and the lines say the same words */
+#define opp_interest_names opx_interest_name
 enum { OPP_HOMETOWN, OPP_JOB, OPP_SERVICE, OPP_WHY, OPP_LOSS, OPP_FIELDS };   /* ops_t.backstory[] index */
-static const char *const opp_field_names[OPP_FIELDS] = { "HOMETOWN", "CIVILIAN JOB", "SERVICE BEFORE", "WHY I JOINED", "DEFINING LOSS" };
+#define opp_field_names opx_backstory_title
+#define opp_choices opx_backstory_option
 static const char *const opp_field_notes[OPP_FIELDS] = {
     "Where you grew up. Your squad will ask.",
     "What you did before the program took adult volunteers.",
     "Any service before the SPARTAN-IV program.",
     "Why you put your name down.",
     "The thing the war cost you. Your squad will remember it."
-};
-static const char *const opp_choices[OPP_FIELDS][OPS_BACKSTORY_CHOICES] = {
-    { "A FARM WORLD", "A MINING TOWN", "A SHIPYARD CITY", "A SPACE STATION", "A SEA COLONY", "A FRONTIER STEAD" },
-    { "HULL RIGGER", "FIELD MEDIC", "TEACHER", "FARMER", "MECHANIC", "SUPPLY CLERK" },
-    { "NONE, CIVILIAN", "UNSC MARINES", "UNSC NAVY", "COLONIAL MILITIA", "MEDICAL CORPS", "ENGINEERS" },
-    { "TO PAY A DEBT", "TO PROTECT HOME", "FOR THE PAY", "FOR A LOST FRIEND", "TO SEE THE STARS", "NOTHING LEFT AT HOME" },
-    { "A LOST HOME", "A LOST FRIEND", "A LOST SHIP", "A LOST YEAR", "A BROKEN PROMISE", "NOTHING YET" }
 };
 
 /* The armour colour from the slider (0..255 = the hue circle), as 0xffRRGGBB: a strong, fairly bright colour so it reads on the armour. Integer only; 6 sectors of 43 (255 / 6 = 42.5). */

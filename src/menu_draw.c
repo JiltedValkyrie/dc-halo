@@ -2,6 +2,12 @@
 #include "firefight_chat.h"   /* BUTTON GUIDE: the FIREFIGHT chat wheel line (ffc_wheel_hint_text) */
 #include "firefight_players.h"   /* PLAYERS: ffa_players_from_flags */
 #include "outpost_profile.h"    /* OUTPOST: your Spartan's picklists and colour */
+#include "outpost_roster_data.h"   /* the ROSTER page */
+#include "outpost_codex.h"         /* ... and the cards it reads */
+#include "outpost_affinity.h"
+#include "outpost_armour.h"          /* the ARMOUR UP page: tiers, the SERVICE bar */
+#include "outpost_caps.h"            /* ... and the bonuses it lists */
+#include "outpost_missions.h"        /* the ARENA row's contract briefings */
 #include "map.h"
 #include "video_costs.h"
 #include <stdio.h>
@@ -430,7 +436,7 @@ static void page_main(page_t *p, const menu_t *m) {
 
 /* A HIGH SCORES entry's arena (the high nibble of its side byte, firefight.h FF_PICKS): nothing for PURGATORY (old entries are PURGATORY), ", NAME" for the others. */
 static const char *arena_suffix(unsigned pick) {
-    static const char *const names[MENU_FF_ARENAS] = { "", ", TERMINUS", ", LANDFALL", ", HIGH GROUND", ", ICEFALL", ", WHITEOUT" };
+    static const char *const names[MENU_FF_ARENAS] = { "", ", TERMINUS", ", LANDFALL", ", HIGH GROUND", ", ICEFALL", ", WHITEOUT", ", LANDFALL", ", SALT PAN", ", KESTREL YARD", ", VARGA RING", ", LOW CAIRN", ", DEAD LIGHT" };
     return pick < MENU_FF_ARENAS ? names[pick] : "";
 }
 
@@ -444,14 +450,20 @@ static void page_firefight(page_t *p, const menu_t *m) {
     };
     const int side = m->ff_side >= 0 && m->ff_side < MENU_FF_SIDES ? m->ff_side : 0;
     const int ok = menu_ff_side_ok(m, side);
-    static const char *const arenas[MENU_FF_ARENAS] = { "PURGATORY", "TERMINUS", "LANDFALL", "HIGH GROUND", "ICEFALL", "WHITEOUT" };   /* firefight.h ff_pick_names */
+    static const char *const arenas[MENU_FF_ARENAS] = { "PURGATORY", "TERMINUS", "LANDFALL", "HIGH GROUND", "ICEFALL", "WHITEOUT", "LANDFALL", "SALT PAN", "KESTREL YARD", "VARGA RING", "LOW CAIRN", "DEAD LIGHT" };   /* firefight.h ff_pick_names */
     static const char *const arena_notes[MENU_FF_ARENAS] = {
         "PURGATORY: a flat floor, the barrier 18 wu out, the host map's sky and music.",
         "TERMINUS: a darker, tighter flat ruin, the barrier 14 wu out, half gravity (another small moon), and a wave 10 gone wild.",
         "LANDFALL: the Silent Cartographer's landing beach, under the Forerunner pylons, its stairs and decks. Barrier 22 wu out.",
         "HIGH GROUND: the Silent Cartographer's plateau, its Forerunner structure and the slopes to the shore. Barrier 22 wu out, a wave 10 gone wild.",
         "ICEFALL: the snow canyon of Two Betrayals, cliffs for walls, rock terraces. Barrier 22 wu out.",
-        "WHITEOUT: the open snow bowl of Two Betrayals and its Forerunner door. Barrier 22 wu out, a wave 10 gone wild."
+        "WHITEOUT: the open snow bowl of Two Betrayals and its Forerunner door. Barrier 22 wu out, a wave 10 gone wild.",
+        "LANDFALL: a small field under the drop zone. Barrier 13 wu out.",
+        "SALT PAN: a wide dry flat, long sight lines, little cover. Barrier 18 wu out.",
+        "KESTREL YARD: an old shipyard, walls and crates in short lanes. Barrier 15 wu out.",
+        "VARGA RING: a dead refinery of pillars in dark rust, narrow lanes. Barrier 16 wu out.",
+        "LOW CAIRN: a rock field by the old dig site. Barrier 16 wu out.",
+        "DEAD LIGHT: a night arena, the floor and the barrier near black. Bring the flashlight. Barrier 16 wu out."
     };
     const int arena = m->ff_arena >= 0 && m->ff_arena < MENU_FF_ARENAS ? m->ff_arena : 0;
     const unsigned arena_mask = menu_ff_arena_mask(m);   /* the card lists only the arenas this side's host offers (4 on a host with real-level arenas) */
@@ -465,7 +477,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
         "30: your own video settings, as in the campaign."
     };
     const int rate = (m->ff_table.flags & FFR_FLAG_FPS30) ? 1 : 0;
-    char value[24], arena_value[24], rate_value[12];
+    char value[24], arena_value[24], rate_value[12], arena_note[360];
     snprintf(value, sizeof(value), ok ? "< %s >" : "NOT ON THIS DISC", sides[side]);
     begin(p, OUTPOST_RELEASE ? "MISSIONS" : "OUTPOST FIREFIGHT", 0, 0);
     list_row(p, 0, "FIGHT", value, m->ff_row == 0);
@@ -498,6 +510,14 @@ static void page_firefight(page_t *p, const menu_t *m) {
         c.option_count = arena_count;
         c.option_current = arena_at;
         c.note = arena_notes[arena];
+        if (OUTPOST_RELEASE && opm_of_pick(arena) >= 0) {   /* OUTPOST: a mission pick shows its contract: the briefing (the arena's two lines and the side's), and whether it is cleared on this side */
+            const int mission = opm_of_pick(arena);
+            const char *brief[3];
+            opm_briefing((unsigned)mission, (unsigned)side, brief);
+            snprintf(arena_note, sizeof(arena_note), "%s %s %s %s", arena_notes[arena], brief[0] ? brief[0] : "", brief[1] ? brief[1] : "", brief[2] ? brief[2] : "");
+            c.note = arena_note;
+            c.status = opm_done(m->op.contracts, (unsigned)mission, (unsigned)side) ? "CONTRACT CLEARED" : "CONTRACT NOT CLEARED YET";
+        }
     } else if (m->ff_row == MENU_FF_ROW_FPS) {
         c.name = "FRAME RATE";
         c.value = rate_value;
@@ -536,9 +556,10 @@ static void page_firefight(page_t *p, const menu_t *m) {
 
 /* The OUTPOST hub (docs/plans/OUTPOST.md O1, a Halo: DCE DEPARTURE): one row per screen. The values read the save (HALOPOST, outpost_save.h). */
 static void page_outpost(page_t *p, const menu_t *m) {
-    static const char *const names[OP_ROWS] = { "MISSIONS", "YOU", "CODEX" };
+    static const char *const names[OP_ROWS] = { "MISSIONS", "ROSTER", "YOU", "CODEX" };
     static const char *const notes[OP_ROWS] = {
         "Pick an arena and an enemy, take your squad and hold the site for ten waves. A first clear opens the next arena and brings a new recruit.",
+        "The people of the outpost: who is unlocked, who you recruited, who flies with you. A first clear brings a new one.",
         "Your Spartan: your tag, armour colour, background and what you like. Your squad uses them when it talks.",
         "Who fights beside you: their armour colours, names and backstories."
     };
@@ -547,8 +568,10 @@ static void page_outpost(page_t *p, const menu_t *m) {
     unsigned done = 0;
     for (unsigned a = 0; a < OPS_ARENAS; a++) for (unsigned s = 0; s < OPS_SIDES; s++) done += (unsigned)ops_contract_done(&m->op, a, s);
     snprintf(cleared, sizeof(cleared), "%u OF %u CLEARED", done, (unsigned)OPS_CONTRACTS);
+    char roster_count[16];
+    snprintf(roster_count, sizeof(roster_count), "%u OF %u", ops_recruited(&m->op), (unsigned)OPR_RECRUITABLE);
     begin(p, "OUTPOST", 0, 0);
-    for (int i = 0; i < OP_ROWS; i++) list_row(p, i, names[i], i == OP_ROW_MISSIONS ? cleared : i == OP_ROW_YOU ? m->op.tag : NULL, i == row);
+    for (int i = 0; i < OP_ROWS; i++) list_row(p, i, names[i], i == OP_ROW_MISSIONS ? cleared : i == OP_ROW_ROSTER ? roster_count : i == OP_ROW_YOU ? m->op.tag : NULL, i == row);
     card_t c = { 0 };
     c.name = names[row];
     c.note = notes[row];
@@ -603,6 +626,77 @@ static void page_op_you(page_t *p, const menu_t *m) {
     card_draw(p, &c);
     if (row == YOU_COLOUR) p->s->rect(p->s->user, CARD_R - 44, p->card_top + 8, 44, 22, opp_colour_argb(o->colour));   /* the swatch, by the tag line */
     footer(p, m->you_edit ? hints_adjust : hints_select, 2, NULL, 0);
+}
+
+/* ROSTER (OUTPOST O2, a Halo: DCE DEPARTURE; docs/plans/OUTPOST.md 3.1): the 21 people. A locked one is a silhouette with the clear that brings it; an unlocked one is recruited with A (free, BARRACKS caps how
+ * many are kept); a recruited one walks through team seats 1, 2, 3 and out with A. The card: rank and role, skill, weapon, driving, how close you are. The seats are what flies with you (outpost_team.h). */
+static void page_op_roster(page_t *p, const menu_t *m) {
+    const ops_t *o = &m->op;
+    const int row = m->rost_row >= 0 && m->rost_row < OPS_ROSTER ? m->rost_row : 0;
+    list_item_t items[OPS_ROSTER];
+    char seats[OPS_ROSTER][16];
+    memset(items, 0, sizeof(items));
+    for (int i = 0; i < OPS_ROSTER; i++) {
+        const int st = o->bot[i].state, seat = ops_slot_of(o, (unsigned)i);
+        seats[i][0] = 0;
+        if (st == OPS_BOT_RECRUITED) { if (seat >= 0) snprintf(seats[i], sizeof(seats[i]), "SEAT %d", seat % 3 + 1); else snprintf(seats[i], sizeof(seats[i]), "IN RESERVE"); }
+        else if (st == OPS_BOT_UNLOCKED) snprintf(seats[i], sizeof(seats[i]), "NEW");
+        items[i] = (list_item_t){ st == OPS_BOT_LOCKED ? "? ? ?" : opr_rows[i].callsign, seats[i], 0, st == OPS_BOT_LOCKED };
+    }
+    begin(p, "ROSTER", 0, 0);
+    list_rows(p, items, OPS_ROSTER, row);
+    const opr_row_t *r = &opr_rows[row];
+    const int st = o->bot[row].state;
+    char name[24], value[40], note[260];
+    ocx_card_t card;
+    const int have = ocx_card(row, &card);
+    note[0] = 0;
+    if (st == OPS_BOT_LOCKED) {
+        snprintf(name, sizeof(name), "LOCKED");
+        value[0] = 0;
+        if (r->flags & OPR_F_REWARD) snprintf(note, sizeof(note), "%s", OCX_SIM_LOCKED_HINT);
+        else if (r->unlock_arena < OPS_ARENAS) snprintf(note, sizeof(note), "Clear %s against %s to bring this person to the outpost.", opr_arena_names[r->unlock_arena], opr_side_names[r->unlock_side < OPS_SIDES ? r->unlock_side : 0]);
+    } else {
+        snprintf(name, sizeof(name), "%s", r->callsign);
+        snprintf(value, sizeof(value), "%s", st == OPS_BOT_UNLOCKED ? "A: RECRUIT" : seats[row][0] ? seats[row] : "");
+        snprintf(note, sizeof(note), "%s %s. %s. %s. Trust: %s.", have && card.rank_role ? card.rank_role : "", opr_skill_names[r->skill % OPR_SKILLS], opr_weapon_names[r->pref_weapon % 8], opr_drive_names[r->drive_pref % 3],
+                 oaf_tier_name[ops_affinity_tier(o, (unsigned)row)]);
+    }
+    card_t c = { 0 };
+    c.name = name; c.value = value; c.note = note;
+    card_draw(p, &c);
+    if (st != OPS_BOT_LOCKED && (r->flags & OPR_F_FIXED_COLOUR)) p->s->rect(p->s->user, CARD_R - 44, p->card_top + 8, 44, 22, r->argb);   /* the armour colour of a companion */
+    static const mw_hint_t hints[2] = { { MW_BTN_A, "RECRUIT / SEAT" }, { MW_BTN_B, "BACK" } };
+    footer(p, hints, 2, NULL, 0);
+}
+
+/* ARMOUR UP (OUTPOST O12, a Halo: DCE DEPARTURE; docs/plans/OUTPOST.md 3.7): shown after the debrief when a run took EARNED across a tier. Flat quads and text: the old and the new name, the SERVICE bar, the colour chip and
+ * the bonuses of the new tier (outpost_caps.h, which replace the last tier's, they do not add). A continues. The new body is seen in the next mission's third person view; the first person arms stay the same. */
+static void page_op_armour_up(page_t *p, const menu_t *m) {
+    static const char *const stats[3] = { "SHIELD RECHARGE DELAY", "MOVEMENT SPEED", "MELEE DAMAGE" };   /* oc_stat_t OC_SHIELD_DELAY, OC_MOVE_SPEED, OC_MELEE_DAMAGE */
+    const unsigned now = (unsigned)(m->au_new < 0 ? 0 : m->au_new >= OA_TIERS ? OA_TIERS - 1 : m->au_new), was = (unsigned)(m->au_old < 0 ? 0 : m->au_old >= OA_TIERS ? OA_TIERS - 1 : m->au_old);
+    char name[40], value[40], note[240];
+    snprintf(name, sizeof(name), "%s > %s", oa_name[was], oa_name[now]);
+    const unsigned next = oa_next_at(m->op.earned);
+    if (next) snprintf(value, sizeof(value), "SERVICE %lu / %u", (unsigned long)m->op.earned, next);
+    else snprintf(value, sizeof(value), "SERVICE %lu", (unsigned long)m->op.earned);
+    oc_levels_t lv = { (uint8_t)now, 0, 0, 0 };
+    int n = snprintf(note, sizeof(note), "You earned a new armour. Bonuses: ");
+    for (int s = 0; s < 3 && n > 0 && n < (int)sizeof(note) - 50; s++) {
+        const int amount = oc_source_amount(s, OC_SRC_ARMOUR, OC_WHO_PLAYER, &lv);
+        if (amount) n += snprintf(note + n, sizeof(note) - (size_t)n, "%s%s %c%d.%d%%", n > 34 ? ", " : "", stats[s], oc_shortens(s) ? '-' : '+', amount / 10, amount % 10);
+    }
+    snprintf(note + n, sizeof(note) - (size_t)n, ". They replace the last tier's.");
+    begin(p, "ARMOUR UP", 0, 0);
+    list_row(p, 0, "FROM", oa_name[was], 0);
+    list_row(p, 1, "TO", oa_name[now], 1);
+    card_t c = { 0 };
+    c.name = name; c.value = value; c.slider_max = 100; c.slider_value = (int)oa_service_percent(m->op.earned);
+    c.note = note;
+    card_draw(p, &c);
+    p->s->rect(p->s->user, CARD_R - 44, p->card_top + 8, 44, 22, opp_colour_argb(m->op.colour));   /* the colour chip: your armour takes it */
+    static const mw_hint_t hints[1] = { { MW_BTN_A, "CONTINUE" } };
+    footer(p, hints, 1, NULL, 0);
 }
 
 /* The 16 interests: a list, A toggles the highlighted one, three at most. */
@@ -1313,6 +1407,8 @@ int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *
         case PAGE_PAUSE: page_pause(&p, m); return 1;
         case PAGE_OUTPOST: page_outpost(&p, m); return 1;
         case PAGE_OP_YOU: page_op_you(&p, m); return 1;
+        case PAGE_OP_ROSTER: page_op_roster(&p, m); return 1;
+        case PAGE_OP_ARMOUR_UP: page_op_armour_up(&p, m); return 1;
         case PAGE_OP_INTERESTS: page_op_interests(&p, m); return 1;
         case PAGE_FIREFIGHT: page_firefight(&p, m); return 1;
         case PAGE_FF_SCORES: page_ff_scores(&p, m); return 1;
