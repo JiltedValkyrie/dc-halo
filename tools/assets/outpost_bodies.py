@@ -15,7 +15,9 @@ Bodies (src/outpost_bodies.h OB_*; her picks by eye, 2026-10-25):
        helmet, packs) carries a vertex change colour mask: a bot of a colour is drawn darkened toward it (REEF blue: a multiply cannot lighten).
   6    female Spartan "v4": the Halo 1 Chief's low geometry reshaped in place (narrower waist, slimmer limbs and shoulders, a flat chest plate a little
        forward), same vertices, UVs and skin (612 tris drawn: the low's 644 without the 32 light shield triangles, an effect shader). The cyborg base map
-       untinted, with the three bot colour copies (data index 0xC0 + 45..47, the Chief bots' rows) baked as convert_bitmaps bakes them.
+       untinted, with the three bot colour copies (data index 0xC0 + 45..47, the Chief bots' rows) baked as convert_bitmaps bakes them. Its visor
+       carries KILN's reflection record (the visor soso's env_reflect entry, its cube baked to a 128 px sphere map of the row, the per vertex mask
+       and the 4x / 16x alternatives), drawn under ARMOUR REFLECTIONS like the Chief's; the visor texels of the base map alone are near black.
 Every body is bent from its own bind into the cyborg bind and each limb is stretched along its bone so the joints meet: the clips carry the cyborg's
 node translations (src/anim.c bakes the defaults into every clip), so a body takes the Chief's bone lengths (her approval 2026-10-25, "Chief-sized").
 """
@@ -215,7 +217,8 @@ def marine_m(src, head):
             raise BodyError(f"marine shader {key} has no base map")
         if key not in maps:
             maps[key] = h1_bitmap(src, bm)
-        parts.append((key, dict(positions=bent, uvs=np.array(p["uvs"]), triangles=np.array(p["tris"]), n0=to_cyb[B[:, 0]], n1=to_cyb[B[:, 1]],
+        # the json keeps Halo 1's clockwise-front order: counter-clockwise here, as spartan_f (else the row is wound inside out)
+        parts.append((key, dict(positions=bent, uvs=np.array(p["uvs"]), triangles=np.array(p["tris"])[:, [0, 2, 1]], n0=to_cyb[B[:, 0]], n1=to_cyb[B[:, 1]],
                                 w=np.array(p["w"]), mask=None)))
     return parts, maps, dict(uniform_scale=round(s, 4))
 
@@ -427,6 +430,7 @@ def spartan_f(src):
     """The Chief's low geometry reshaped (SPARTAN_V4), its own skin; one map: the cyborg base map untinted + the bot colour copies."""
     import convert_models as cm
     import convert_bsp as cb
+    import env_reflect as er
     m = src.h1()
     tag = h1_tag(src, CYBORG)
     n = tag.node
@@ -472,7 +476,7 @@ def spartan_f(src):
         out[:, 0] += front * (ch["amp"] * gz * gy + ch["under"] * uz * np.exp(-(v[:, 1] / 0.05) ** 2))
         return out
 
-    parts, base_map = [], None
+    parts, base_map, env = [], None, {}
     for pi, p in enumerate(n["geometries"][g]["parts"]):
         if not p["vertex count"] or not p["triangle count"]:
             continue
@@ -496,8 +500,16 @@ def spartan_f(src):
         base_map = base_map or bm
         if bm != base_map:
             raise BodyError("the Chief low's parts name more than one base map")
-        parts.append(("armor" if key == "armor" else key, dict(positions=Q, uvs=uv, triangles=np.array(tris).reshape(-1, 3), n0=n0, n1=n1, w=w, mask=None)))
-    return parts, {"armor": h1_bitmap(src, base_map), "visor": None}, dict(base_map=base_map)
+        # Halo 1's strips are Direct3D clockwise-front (convert_models.strip_to_list keeps that order; convert_models.orient then winds them by the tag's
+        # vertex normals). build_body takes the normals from the winding (vertex_normals: (b-a)x(c-a) out), so the triangles turn counter-clockwise
+        # here; kept as read, every normal pointed in and Model.part's orient wound the whole body inside out (her playtest, build 513).
+        T = np.array(tris).reshape(-1, 3)[:, [0, 2, 1]]
+        if key == "visor":   # the Chief's visor reflection, as convert_models gives KILN (env_reflect ENV_SPECS[VISOR]): its soso and cube
+            env[key] = er.shader_env_source(sh)
+            if env[key] is None:
+                raise BodyError("the Chief's visor shader has no readable reflection cube")
+        parts.append((key, dict(positions=Q, uvs=uv, triangles=T, n0=n0, n1=n1, w=w, mask=None)))
+    return parts, {"armor": h1_bitmap(src, base_map)}, dict(base_map=base_map, env=env)
 
 
 def spartan_copies(src, base_map, img):
@@ -542,11 +554,20 @@ def build_body(src, body, F=None):
             continue
         ids[key] = 0x7D3000 + len(ids)
         maps[ids[key]] = (ids[key],) + hc.encode_vq_small(cbm, small(img)) + (None,)
+    env = info.pop("env", {})   # (soso, cube tag) per shader key: tags, not row stats
+    for key, (soso, cube) in env.items():   # the reflection's sphere map, baked as convert_bitmaps bakes the game's (raw 565, SPHERE_SIDE)
+        ids["sphere " + key] = 0x7D3000 + len(ids)
+        maps[ids["sphere " + key]] = (ids["sphere " + key],) + hc.encode_raw(cbm, er.sphere_for_tag(src.h1(), cube)) + (None,)
+    tess = []
     for key, p in parts:
         tid = ids.get(key, ids.get("armor"))
         sh = next((i for i, s in enumerate(model.shaders) if s[0] == tid and flags[i][0] == key), None)
         if sh is None:
-            sh = model.shader(tid)
+            rec = None
+            if key in env:   # KILN's record (convert_models: er.env_entry of the visor's soso), the sphere map the row's own
+                rec = list(er.env_entry(env[key][0], env[key][1], er.ENV_SPECS[er.VISOR]))
+                rec[0] = ids["sphere " + key]
+            sh = model.shader(tid, None, tuple(rec) if rec else None)
             fl = 0
             if p["mask"] is not None and p["mask"].any():
                 fl = SHADER_CC
@@ -558,8 +579,18 @@ def build_body(src, body, F=None):
                     np.clip(np.rint(p["w"] * 32767), 0, 32767).astype(np.uint16), us, vs)
         if p["mask"] is not None:
             v["pad"] = p["mask"]
-        model.part(sh, v, p["triangles"])
-    blob = bytearray(model.blob(len(model.parts), markers=src.markers))
+        if key in env:   # the reflection mask in the pad byte, and the 4x / 16x alternatives (convert_models emit_part / tessellate)
+            def mask_fn(v2, t2, soso=env[key][0]):
+                return er.part_vertex_mask(src.h1(), soso, v2, [int(i) for i in np.asarray(t2).reshape(-1)], us, vs)
+            v["pad"] = mask_fn(v, p["triangles"])
+            tess.append((model.part(sh, v, p["triangles"]), mask_fn))
+        else:
+            model.part(sh, v, p["triangles"])
+    geometry_parts = len(model.parts)
+    for (index, v, tris), mask_fn in tess:
+        if er.ENV_SPECS[er.VISOR].tess:
+            model.tessellate(index, v, np.asarray(tris), mask_fn)
+    blob = bytearray(model.blob(geometry_parts, markers=src.markers))
     sh_off = struct.unpack_from("<9I", blob, 36)[4]
     for i, (_key, fl) in enumerate(flags):
         struct.pack_into("<I", blob, sh_off + i * 16 + 12, fl)
