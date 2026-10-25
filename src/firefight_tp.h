@@ -13,6 +13,28 @@
 
 typedef struct { float pos[3], vel[3]; int valid; } fftp_spring_t;
 
+/* The camera's constants, one block (her playtest: "extreme camera lag"; reference: Mass Effect 3's over-the-shoulder camera. BioWare published no numbers, these are ours). Offsets are in the aim's own
+ * right / up / back frame. The camera = a PIVOT that trails the eye on a critically damped spring (FF_TP_LAG) + the shoulder offset, RIGID in the aim's frame, so the yaw and the pitch move the view
+ * at once and only the eye's travel lags. Response at 30 and 60 fps (tests/firefight_tp_test.c pins it; scratch sim of the old rule for comparison):
+ *   turn (180 degrees in 0.25 or 0.5 s): the camera stays on the shoulder spot, 0 wu off, 0 s lag (the old rule, the whole position on the spring, sat 0.6 wu off it, at its clamp, for every turn and took
+ *   0.23-0.25 s to come back after the turn);
+ *   standing still: no drift (the pivot is the eye);
+ *   running: it trails the eye by the speed x FF_TP_LAG: 0.23-0.25 wu at 2.25 wu/s, 0.30-0.33 wu at 3 wu/s, never more than FF_TP_LAG_MAX (the old rule's 0.06 s lookahead cancelled most of the trail: 0.09-0.15 wu);
+ *   stopping: back within 0.03 wu in 0.17-0.20 s, no overshoot (critically damped). */
+#define FF_TP_BACK 1.6f            /* explore: wu behind the eye ... */
+#define FF_TP_RIGHT 0.45f          /* ... beside it, over the right shoulder (the left one when that side is blocked) ... */
+#define FF_TP_UP 0.22f             /* ... and above it */
+#define FF_TP_AIM_BACK 0.95f       /* aim (a zoom level on, the ZOOM action): closer ... */
+#define FF_TP_AIM_RIGHT 0.50f
+#define FF_TP_AIM_UP 0.15f
+#define FF_TP_MODE_S 0.15f         /* seconds to blend explore <-> aim and one shoulder to the other */
+#define FF_TP_LAG 0.12f            /* the pivot's critically damped lag behind the eye, seconds (the yaw and pitch never lag) */
+#define FF_TP_LAG_MAX 0.6f         /* wu the pivot may trail the eye at most (a run trails about 0.3) */
+#define FF_TP_RADIUS 0.12f         /* the pull-in sphere (coll_trace: the arena and its props) */
+#define FF_TP_SWAP_BLOCK 0.5f      /* the shoulder swaps when its side is blocked within this share of the offset and the other side is clearer */
+#define FF_TP_MIN_AHEAD 0.6f       /* aim: a reticle point less than this ahead of the eye fires along the eye's forward */
+#define FF_TP_BEND_COS 0.906f      /* ... and the shot bends at most 25 degrees from it */
+
 #define FFTP_SPRING_STEP (1.0f / 120.0f)   /* the integrator's longest step: stable for a lag down to 0.04 s */
 
 /* One frame: pos follows target with the lag `lag` seconds (w = 2 / lag: critically damped, no overshoot, about 90 % there after 2 lags). The first call (or lag <= 0) snaps. */
@@ -40,6 +62,13 @@ static inline void fftp_spring_clamp(fftp_spring_t *s, const float target[3], fl
     if (l2 <= max * max || l2 <= 0.0f) return;
     const float k = max * shz_inv_sqrtf(l2);
     for (int i = 0; i < 3; i++) s->pos[i] = target[i] + d[i] * k;
+}
+
+/* The camera of one frame: the pivot follows the eye (FF_TP_LAG, at most FF_TP_LAG_MAX behind), out = pivot + offset (the shoulder offset in the aim's frame of THIS frame, rigid). */
+static inline void fftp_cam_follow(fftp_spring_t *pivot, const float eye[3], const float offset[3], float dt, float out[3]) {
+    fftp_spring_step(pivot, eye, FF_TP_LAG, dt);
+    fftp_spring_clamp(pivot, eye, FF_TP_LAG_MAX);
+    for (int i = 0; i < 3; i++) out[i] = pivot->pos[i] + offset[i];
 }
 
 /* The fire direction from the eye toward p (the camera ray's hit, or its far point). fwd: the eye's unit forward. A p less than min_ahead along fwd (or behind the eye) gives fwd; the angle to fwd is at most

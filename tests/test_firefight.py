@@ -159,10 +159,13 @@ class FirefightPins(unittest.TestCase):
         """TP2 (FIREFIGHT third person): the Mass Effect style camera constants in one block, the spring, the aim through the reticle for shots, the melee and the grenade, the legs, the
         melee / throw clips, the throw released at the clip's key frame; first person and the campaign keep the eye ray."""
         level = read("src/level.c")
-        block = level[level.index("#define FF_TP_BACK"):level.index("#define FF_TP_BEND_COS") + 80]
-        for name in ("FF_TP_RIGHT", "FF_TP_UP", "FF_TP_AIM_BACK", "FF_TP_LAG", "FF_TP_LAG_MAX", "FF_TP_LOOKAHEAD", "FF_TP_SWAP_BLOCK", "FF_TP_MIN_AHEAD", "FF_TP_BEND_COS"):
+        tp = read("src/firefight_tp.h")   # the camera's constants are one block there (tests/firefight_tp_test.c pins the response times)
+        block = tp[tp.index("#define FF_TP_BACK"):tp.index("#define FF_TP_BEND_COS") + 80]
+        for name in ("FF_TP_RIGHT", "FF_TP_UP", "FF_TP_AIM_BACK", "FF_TP_LAG", "FF_TP_LAG_MAX", "FF_TP_SWAP_BLOCK", "FF_TP_MIN_AHEAD", "FF_TP_BEND_COS"):
             self.assertIn("#define " + name + " ", block, name)
-        for needle in ("fftp_spring_step(&ff_tp_cam, want, FF_TP_LAG, dt);", "fftp_spring_clamp(&ff_tp_cam, want, FF_TP_LAG_MAX);",
+        self.assertNotIn("#define FF_TP_", level)
+        self.assertNotIn("FF_TP_LOOKAHEAD", level + tp)   # the old lookahead cancelled the run's trail
+        for needle in ("fftp_cam_follow(&ff_tp_cam, cam, offset, dt, pos);", "if (coll_trace(cam, pos, FF_TP_RADIUS, &t) && t.fraction < 1.0f) {",
                        "reach = gameplay_ray_actors(&gameplay, o, fwd_axis, reach);", "fftp_converge(cam, fwd_axis, p, FF_TP_MIN_AHEAD, FF_TP_BEND_COS, out);",
                        "const int tp_aim = ff_tp_aim(fire_dir, tp_hit);", "if(!ff_tp_aim(dir,NULL)) memcpy(dir,fwd_axis,sizeof(dir));",
                        "ff_tp_action_start(FF_TP_ACT_MELEE);", "ff_tp_action_start(FF_TP_ACT_THROW);", "gthrow_step(&player_throw,gameplay.tick)==GTHROW_EV_RELEASE",

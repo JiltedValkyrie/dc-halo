@@ -19,8 +19,9 @@ waves, Dummy).
 
 ## TP2, third person polish (77, 2026-10-25; plan D:/tmp/patches/77_tp2_plan.md)
 
-TP2a (code): `src/firefight_tp.h` (spring, convergence, turn machine, move slot; `tests/firefight_tp_test.c`). Camera: `FF_TP_*` in one block (explore 1.6 back / 0.45 right / 0.22 up, aim 0.95 / 0.50 / 0.15 while a zoom level is on,
-0.15 s blends, 0.12 s critically damped position lag clamped to 0.6 wu, 0.06 s look-ahead, sphere 0.12 pull-in at once, auto shoulder swap when the side is blocked within half the offset; `ff_tp_swap_shoulder` for a
+TP2a (code): `src/firefight_tp.h` (spring, convergence, turn machine, move slot; `tests/firefight_tp_test.c`). Camera: `FF_TP_*` in one block in `firefight_tp.h` (explore 1.6 back / 0.45 right / 0.22 up, aim 0.95 / 0.50 / 0.15 while a zoom level is on,
+0.15 s blends; 77_tp_camera (her playtest, "extreme camera lag"): only the PIVOT (the eye) trails on the 0.12 s critically damped spring, clamped to 0.6 wu, and the shoulder offset is rigid in the aim's frame, so a turn
+moves the view at once (the old rule sprang the whole position: 0.6 wu off the shoulder spot in every turn, 0.23-0.25 s to recover); a 3 wu/s run trails 0.30-0.33 wu, a stop settles in 0.20 s; the 0.06 s look-ahead is gone; sphere 0.12 pull-in at once, auto shoulder swap when the side is blocked within half the offset; `ff_tp_swap_shoulder` for a
 future binding). Aim: `ff_tp_aim` traces the camera ray (world + `gameplay_ray_actors`) to P and fires from the eye toward it (`fftp_converge`); `aim_find_c` runs on the camera ray (the red reticle), shots, melee and the
 grenade use the converged direction; first person and the campaign keep the eye ray. Body (`firefight_player_body`, gated by `ff_tp_active`, no frame of lag): weapon class stance clips, directional moves by the stick,
 turn-left / turn-right on a standing turn faster than 1.2 rad/s (fallback the walk clip), one-shot melee (`stand <class> <label> melee`, cosmetic, OpenCE bipeds.c:4373) and throw (`stand rifle throw-grenade`); the grenade leaves at

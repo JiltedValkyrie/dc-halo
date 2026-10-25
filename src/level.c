@@ -762,22 +762,7 @@ static int ff_match_humans = 1, ff_match_bots;
  * a character's low version past ACTOR_LOW_DISTANCE, the far mesh of bots and enemies only past 12.2 wu, ACTOR_TRIS_ON, OBJECT_VERTEX_BUDGET and the LOD pressure. Halo: DCE DEPARTURE. */
 #define FF_OBJECT_REACH 40.0f   /* her second playtest (items 11 and 22): further than the arena is wide (28-36 wu), so the far side shows; every object fades in over the last 15% (6 wu) of it, enemies, bots and vehicles included */
 #define FF_DRAW_SCALE 0.30f     /* ... and the world's DRAW DISTANCE is fixed at 30% (the menu's lowest step, video_draw_scale[0]) whatever the quality: the world is cheap to leave short, the objects carry the arena */
-/* TP2, the third person camera (Halo: DCE DEPARTURE; firefight_tp.h): over the shoulder after Mass Effect 1-3 (an explore camera and a tighter aim camera, offsets in the aim's own right / up / back
- * frame; BioWare published no numbers, these are ours). All of its constants: */
-#define FF_TP_BACK 1.6f            /* explore: wu behind the eye ... */
-#define FF_TP_RIGHT 0.45f          /* ... beside it, over the right shoulder (the left one when that side is blocked) ... */
-#define FF_TP_UP 0.22f             /* ... and above it */
-#define FF_TP_AIM_BACK 0.95f       /* aim (a zoom level on, the ZOOM action): closer ... */
-#define FF_TP_AIM_RIGHT 0.50f
-#define FF_TP_AIM_UP 0.15f
-#define FF_TP_MODE_S 0.15f         /* seconds to blend explore <-> aim and one shoulder to the other */
-#define FF_TP_LAG 0.12f            /* the position's critically damped lag, seconds (the yaw and pitch never lag) */
-#define FF_TP_LAG_MAX 0.6f         /* wu the lag may leave it from where it wants to be */
-#define FF_TP_LOOKAHEAD 0.06f      /* seconds of the planar velocity the camera leads by */
-#define FF_TP_RADIUS 0.12f         /* the pull-in sphere (coll_trace: the arena and its props) */
-#define FF_TP_SWAP_BLOCK 0.5f      /* the shoulder swaps when its side is blocked within this share of the offset and the other side is clearer */
-#define FF_TP_MIN_AHEAD 0.6f       /* aim: a reticle point less than this ahead of the eye fires along the eye's forward */
-#define FF_TP_BEND_COS 0.906f      /* ... and the shot bends at most 25 degrees from it */
+/* TP2, the third person camera: its constants are firefight_tp.h's FF_TP_* block (host tested: tests/firefight_tp_test.c pins the response times). */
 static ff_world_t ff_world;
 static void firefight_props_collide(void);   /* below, with the prop loader */
 static void firefight_props_sync(void);
@@ -20591,7 +20576,7 @@ static void chase_camera_frame(float dt) {
         ff_tp_cam.valid = 0;          /* FIREFIGHT's spring starts again from where it wants to be */
         return;
     }
-    if (ff_tp_active()) {   /* FIREFIGHT, TP2: over the shoulder (FF_TP_* above), the position on a critically damped spring, pulled in by the arena (firefight.h) and whatever else coll_trace knows */
+    if (ff_tp_active()) {   /* FIREFIGHT, TP2: over the shoulder (firefight_tp.h FF_TP_*), the eye's trailing pivot plus the rigid shoulder offset, pulled in by the arena (firefight.h) and whatever else coll_trace knows */
         const shz_sincos_t y = shz_sincosf(yaw), p = shz_sincosf(pitch);
         const float f[3] = { p.cos * y.cos, p.cos * y.sin, p.sin };
         const float r[3] = { y.sin, -y.cos, 0.0f };   /* set_camera's right_axis */
@@ -20607,18 +20592,15 @@ static void chase_camera_frame(float dt) {
             if (fa < FF_TP_SWAP_BLOCK) { const float fb = coll_trace(cam, b, FF_TP_RADIUS, &t) ? t.fraction : 1.0f; if (fb > fa) want_side = -want_side; }
         }
         ff_tp_side += shz_clampf((float)want_side - ff_tp_side, -2.0f * step, 2.0f * step);
-        float vel[2] = { 0.0f, 0.0f };
-        if (ff_tp_cam.valid && dt > 0.0f) { const float inv = shz_invf(dt); vel[0] = (cam[0] - ff_tp_prev_eye[0]) * inv; vel[1] = (cam[1] - ff_tp_prev_eye[1]) * inv; }
         memcpy(ff_tp_prev_eye, cam, sizeof(ff_tp_prev_eye));
-        float want[3];
-        for (int i = 0; i < 3; i++) want[i] = cam[i] + r[i] * ff_tp_side * side - f[i] * back + (i == 2 ? up : vel[i] * FF_TP_LOOKAHEAD);
-        fftp_spring_step(&ff_tp_cam, want, FF_TP_LAG, dt);
-        fftp_spring_clamp(&ff_tp_cam, want, FF_TP_LAG_MAX);
-        if (coll_trace(cam, ff_tp_cam.pos, FF_TP_RADIUS, &t) && t.fraction < 1.0f) {   /* in at once; out again through the spring */
+        float offset[3], pos[3];   /* the shoulder offset in the aim's frame: rigid, so a turn never lags; only the eye it hangs from trails (fftp_cam_follow) */
+        for (int i = 0; i < 3; i++) offset[i] = r[i] * ff_tp_side * side - f[i] * back + (i == 2 ? up : 0.0f);
+        fftp_cam_follow(&ff_tp_cam, cam, offset, dt, pos);
+        if (coll_trace(cam, pos, FF_TP_RADIUS, &t) && t.fraction < 1.0f) {   /* pulled in at once by a wall (the eye is the trace's start, never the trailing pivot) */
             const float k = t.fraction * 0.92f;
-            for (int i = 0; i < 3; i++) { ff_tp_cam.pos[i] = cam[i] + (ff_tp_cam.pos[i] - cam[i]) * k; ff_tp_cam.vel[i] = 0.0f; }
+            for (int i = 0; i < 3; i++) pos[i] = cam[i] + (pos[i] - cam[i]) * k;
         }
-        memcpy(chase_view_pos, ff_tp_cam.pos, sizeof(chase_view_pos));
+        memcpy(chase_view_pos, pos, sizeof(chase_view_pos));
         fftp_turn_step(&ff_tp_turn, yaw, fftp_move_slot_dz(ff_tp_stick[0], ff_tp_stick[1], FFTP_STICK_DEAD) != -2, dt);   /* the legs: a fast standing turn steps (the body reads it next sync) */
         chase_view_on = 1;
         chase_view_seated = 0;
