@@ -40,6 +40,7 @@
 #include "weapon_audio.h"
 #include "footstep.h"
 #include "matfx.h"
+#include "ff_bullets.h"
 #include "vehfx.h"
 #include "ambient.h"
 #include "vehsound.h"
@@ -11513,6 +11514,7 @@ static __attribute__((unused)) void draw_flashlight_aim(void) {
 }
 
 /* One streak quad from head to tail (world points), half width `size` at the head, in sheet `sheet`. argb carries the fade. */
+static float streak_min_px = 0.6f;   /* the least half width of a streak in output pixels (FIREFIGHT raises it for bullets: src/ff_bullets.h) */
 static void draw_streak(unsigned sheet, int add, const float head[3], const float tail[3], float size, uint32_t argb) {
     if (verts_left <= 12 || !fx_sheet_ready(sheet)) return;
     float h[3], t[3];
@@ -11528,8 +11530,8 @@ static void draw_streak(unsigned sheet, int add, const float head[3], const floa
     if (len < 0.5f) { dx = 1.0f; dy = 0.0f; len = 1.0f; }
     float nx = -dy / len, ny = dx / len;
     float wh = size * focal * ih * rscale, wt = size * focal * it * rscale;
-    if (wh < 0.6f) wh = 0.6f;
-    if (wt < 0.4f) wt = 0.4f;
+    if (wh < streak_min_px) wh = streak_min_px;
+    if (wt < streak_min_px * (0.4f / 0.6f)) wt = streak_min_px * (0.4f / 0.6f);
     float uv[4];
     fx_sprite_uv(sheet, 0, uv);
     pvr_prim(&fx_hdr[sheet][add], sizeof(fx_hdr[0][0]));
@@ -11581,7 +11583,15 @@ static int draw_grenade_card(const gameplay_projectile_t *p, int slot, const flo
     return 0;
 }
 
+/* FIREFIGHT only (Halo: DCE DEPARTURE, src/ff_bullets.h): a projectile streak is FFB_SIZE_K wider with a thin white core while the frame has vertices to spare. */
+static void draw_proj_streak(unsigned sheet, int add, const float head[3], const float tail[3], float size, uint32_t argb) {
+    if (!firefight_mode) { draw_streak(sheet, add, head, tail, size, argb); return; }
+    draw_streak(sheet, add, head, tail, ffb_size(size), argb);
+    if (verts_left > FFB_CORE_VERTS) draw_streak(FX_SHEET_FLASH, 1, head, tail, ffb_core_size(size), FFB_CORE_RGB);
+}
+
 static void draw_projectiles(void) {
+    streak_min_px = firefight_mode ? FFB_MIN_PX : 0.6f;   /* reset at the end of this function (the tracers below use it too) */
     if (!walk_mode || cinema_mode || !campaign_mode) return;
     if (viewmodel && campaign_armed && !gameplay.player.dead && player_vehicle < 0 && !cinematic_on && !(scam.on && scam.have) &&
         weapon.kind == WPN_PLASMA_PISTOL &&
@@ -11597,18 +11607,20 @@ static void draw_projectiles(void) {
     for (int i = 0; i < GP_MAX_PROJECTILES; i++) {
         const gameplay_projectile_t *p = &gameplay.projectiles[i];
         const wpn_projectile_def_t *d = p->active ? weapon_projectile(p->def) : NULL;
-        if (!d || d->render_class == WPN_RENDER_BULLET) continue;
+        if (!d || (d->render_class == WPN_RENDER_BULLET && !firefight_mode)) continue;   /* FIREFIGHT draws an actor's bullet too (a bullet is not drawn at all in the campaign) */
         float head[3], tail[3];
         for (int k = 0; k < 3; k++) head[k] = p->prev[k] + (p->pos[k] - p->prev[k]) * frac;
         float speed = sqrtf(p->vel[0] * p->vel[0] + p->vel[1] * p->vel[1] + p->vel[2] * p->vel[2]);
-        float tail_length = speed > 1.0e-4f ? fminf(speed * 0.6f, 0.9f) / speed : 0.0f;   /* up to a bit under one world unit of streak */
+        float tail_length = speed > 1.0e-4f ? (firefight_mode ? ffb_tail_scale(ffb_campaign_tail(speed)) : ffb_campaign_tail(speed)) / speed : 0.0f;   /* up to a bit under one world unit of streak (FIREFIGHT: twice that) */
         for (int k = 0; k < 3; k++) tail[k] = head[k] - p->vel[k] * tail_length;
         uint32_t argb;
         float size;
-        if (d->render_class == WPN_RENDER_BOLT) {   /* plasma bolts: the exported light colour, the charged bolt larger */
+        if (d->render_class == WPN_RENDER_BULLET) {   /* FIREFIGHT: an actor's plain bullet, orange-red when it is an enemy's, yellow when a friend's */
+            draw_proj_streak(FX_SHEET_FLASH, 1, head, tail, 0.012f, ffb_color(gameplay_factions_hostile(&gameplay, GP_HUMAN, p->faction)));
+        } else if (d->render_class == WPN_RENDER_BOLT) {   /* plasma bolts: the exported light colour, the charged bolt larger */
             size = d->guided_rad_per_tick > 0.0f ? 0.07f : d->vf < d->v0 ? 0.035f : 0.028f;
             argb = 0xff000000u | rgb565_to_rgb(d->light_rgb565, 1.0f);
-            draw_streak(FX_SHEET_FLASH, 1, head, tail, size, argb);
+            draw_proj_streak(FX_SHEET_FLASH, 1, head, tail, size, argb);
         } else if (d->render_class == WPN_RENDER_GRENADE) {
             if (draw_grenade_card(p, i, head)) continue;
             if (d->flags & 4u) {   /* the plasma grenade glows blue */
@@ -11622,21 +11634,21 @@ static void draw_projectiles(void) {
              * an effect (vehicles\wraith\effects\wraith mortar), a looping sound and a light volume (mgs2). Contrails, light volumes and the mortar's particle effect are not in the port: a
              * glowing streak stands for each (the shell: a hot white-yellow streak, 0.9 wu long at its 100 wu/s; the mortar: a large orange glow and a short tail, with a smoke puff
              * trail from the update loop). */
-            if (d->contrail_tag != WPN_NONE) draw_streak(FX_SHEET_FLASH, 1, head, tail, 0.07f, 0xffffe8b0u);
-            else draw_streak(FX_SHEET_FLASH, 1, head, tail, 0.14f, 0xffff9a48u);
+            if (d->contrail_tag != WPN_NONE) draw_proj_streak(FX_SHEET_FLASH, 1, head, tail, 0.07f, 0xffffe8b0u);
+            else draw_proj_streak(FX_SHEET_FLASH, 1, head, tail, 0.14f, 0xffff9a48u);
         } else if (d->area_cutoff <= 0.0f && fx_sheet_ready(FX_SHEET_NEEDLE)) {
             /* A needle. OpenCE draws its model (weapons\needler\projectile, shader `needler luminous`, the `needler needles` map) and the
              * `needler contrail` contrail, both additive with WHITE vertex colour: the pink is the maps' own. Dreamcast: one additive quad of
              * the contrail map, 0.04 wu wide (the contrail's width); a stuck needle keeps a steady glow (OpenCE has no pulse). */
-            draw_streak(FX_SHEET_NEEDLE, 1, head, (p->flags & GP_PF_ATTACHED) ? head : tail, 0.04f, 0xffffffffu);
+            draw_proj_streak(FX_SHEET_NEEDLE, 1, head, (p->flags & GP_PF_ATTACHED) ? head : tail, 0.04f, 0xffffffffu);
         } else if (p->flags & GP_PF_ATTACHED) {   /* needles stuck in a body (fallback without the contrail map): a pulse */
             float pulse = 0.55f + 0.45f * sinf((float)(gameplay.tick * 2 + i) * 0.7f);
             argb = 0xff000000u | ((uint32_t)(220.0f * pulse) << 16) | ((uint32_t)(60.0f * pulse) << 8) | (uint32_t)(255.0f * pulse);
             draw_streak(FX_SHEET_FLASH, 1, head, head, 0.016f, argb);
         } else if (d->area_cutoff > 0.0f) {   /* the rocket: a bright head (its smoke trail is particles, spawned each tick) */
-            draw_streak(FX_SHEET_FLASH, 1, head, tail, 0.03f, 0xffffc880u);
+            draw_proj_streak(FX_SHEET_FLASH, 1, head, tail, 0.03f, 0xffffc880u);
         } else {   /* a needle in flight: a short magenta streak */
-            draw_streak(FX_SHEET_FLASH, 1, head, tail, 0.012f, 0xffe040ffu);
+            draw_proj_streak(FX_SHEET_FLASH, 1, head, tail, 0.012f, 0xffe040ffu);
         }
     }
     for (int i = 0; i < MAX_TRACERS; i++) {
@@ -11647,12 +11659,17 @@ static void draw_projectiles(void) {
         float dx = t->b[0] - t->a[0], dy = t->b[1] - t->a[1], dz = t->b[2] - t->a[2];
         float len = sqrtf(dx * dx + dy * dy + dz * dz);
         if (len < 0.01f) continue;
-        float at = len * (t->age / t->life), tail_at = fmaxf(at - 1.2f, 0.0f);
+        float at = len * (t->age / t->life), tail_at = fmaxf(at - (firefight_mode ? FFB_TRACER_SEG : 1.2f), 0.0f);   /* FIREFIGHT: 2.4 wu */
         float head[3] = { t->a[0] + dx * (at / len), t->a[1] + dy * (at / len), t->a[2] + dz * (at / len) };
         tail[0] = t->a[0] + dx * (tail_at / len); tail[1] = t->a[1] + dy * (tail_at / len); tail[2] = t->a[2] + dz * (tail_at / len);
         uint32_t r = (t->rgb >> 16 & 255u), g = (t->rgb >> 8 & 255u), b = (t->rgb & 255u);
         draw_streak(t->sheet, 1, head, tail, t->size, 0xff000000u | (uint32_t)(r * fade) << 16 | (uint32_t)(g * fade) << 8 | (uint32_t)(b * fade));
+        if (firefight_mode && verts_left > FFB_CORE_VERTS) {   /* the white core (src/ff_bullets.h) */
+            const uint32_t w = (uint32_t)(255.0f * fade);
+            draw_streak(t->sheet, 1, head, tail, t->size * FFB_CORE_K, 0xff000000u | w << 16 | w << 8 | w);
+        }
     }
+    streak_min_px = 0.6f;
 }
 
 static void update_tracers(float dt) {
@@ -19029,14 +19046,15 @@ static void fire_player_shot(const float aim[3]) {
             gameplay_hitscan_def(&gameplay,t->projectile_def,cam,dirs[i],-1,&combat_world,&shot);
             if(shot.hit_world) fx_impact_ex(&fx_pool,shot.point,shot.normal,!fx_on_vehicle_hull(shot.point));
             const wpn_projectile_def_t *pd=weapon_projectile(t->projectile_def);
-            if(pd && pd->contrail_tag!=WPN_NONE) {   /* the assault rifle and the sniper leave a streak (projectile contrail, W7) */
+            if(pd && (pd->contrail_tag!=WPN_NONE || firefight_mode)) {   /* the assault rifle and the sniper leave a streak (projectile contrail, W7); FIREFIGHT: every hitscan shot does (src/ff_bullets.h) */
                 float range=pd->max_range>0 ? pd->max_range : 60.0f,end[3];
                 if(shot.hit_world || shot.bodies) memcpy(end,shot.point,12);
                 else for(int k=0;k<3;k++) end[k]=cam[k]+dirs[i][k]*range;
                 const float m_up=ff_tp_active()?0.30f:0.06f,m_right=ff_tp_active()?0.16f:0.10f;   /* TP2: from the third person Chief's hands */
                 float start[3]={cam[0]+fwd_axis[0]*0.5f+right_axis[0]*m_right-up_axis[0]*m_up,cam[1]+fwd_axis[1]*0.5f+right_axis[1]*m_right-up_axis[1]*m_up,
                                 cam[2]+fwd_axis[2]*0.5f+right_axis[2]*m_right-up_axis[2]*m_up};
-                add_tracer(start,end,0.07f,0.012f,0xffffe0a0u);
+                if(firefight_mode) add_tracer(start,end,FFB_TRACER_LIFE,FFB_TRACER_SIZE,FFB_FRIEND_RGB);
+                else add_tracer(start,end,0.07f,0.012f,0xffffe0a0u);
             }
         } else {
             float origin[3]={cam[0]+dirs[i][0]*0.3f,cam[1]+dirs[i][1]*0.3f,cam[2]+dirs[i][2]*0.3f};
@@ -19968,11 +19986,13 @@ static void vehicle_gun_shots(const vehweapon_shot_t *s, int n, int owner, int t
             gameplay_hitscan_def(&gameplay, s[i].projectile_def, s[i].origin, s[i].dir, owner, &combat_world, &shot);
             if (shot.hit_world) fx_impact_ex(&fx_pool, shot.point, shot.normal, !fx_on_vehicle_hull(shot.point));
             const wpn_projectile_def_t *pd = weapon_projectile(s[i].projectile_def);
-            if (pd && pd->contrail_tag != WPN_NONE) {
+            if (pd && (pd->contrail_tag != WPN_NONE || firefight_mode)) {   /* FIREFIGHT: every hitscan round of a vehicle gun leaves a tracer */
                 float range = pd->max_range > 0 ? pd->max_range : 60.0f, end[3];
                 if (shot.hit_world || shot.bodies) memcpy(end, shot.point, 12);
                 else for (int k = 0; k < 3; k++) end[k] = s[i].origin[k] + s[i].dir[k] * range;
-                add_tracer(s[i].origin, end, 0.07f, 0.012f, 0xffffe0a0u);
+                if (firefight_mode) add_tracer(s[i].origin, end, FFB_TRACER_LIFE, FFB_TRACER_SIZE,
+                                               ffb_color(owner >= 0 && owner < GP_MAX_ACTORS && gameplay_factions_hostile(&gameplay, GP_HUMAN, gameplay.actors[owner].faction)));
+                else add_tracer(s[i].origin, end, 0.07f, 0.012f, 0xffffe0a0u);
             }
         } else gameplay_fire_projectile(&gameplay, s[i].projectile_def, s[i].origin, s[i].dir, owner, target);
     }
