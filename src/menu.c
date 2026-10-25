@@ -382,6 +382,9 @@ static menu_sound_t discog_page(menu_t *m, unsigned pressed, unsigned movement) 
     return MENU_ACCEPT;
 }
 
+/* PAGE_FF_CODEX: how far the profile can scroll (lines past the window); menu_draw.c page_ff_codex measures the wrapped text and sets it every frame. 0 until it has drawn. */
+int menu_codex_max_scroll;
+
 /* the display order of the MAIN MENU (menu.h main_id_t): CAMPAIGN, FIREFIGHT (play modes), DREAMCAST MAGIC, DISCOGRAPHY (extras), SETTINGS, VIDEO, CONTROLS (options), CREDITS */
 const uint8_t menu_main_order[MAIN_ROWS] = {
     MAIN_CAMPAIGN,
@@ -493,7 +496,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->page == PAGE_PAUSE) { m->launch_level=2; return MENU_ACCEPT; }
         if (m->page == PAGE_MAIN && m->campaign_active) { m->page=PAGE_PAUSE; return MENU_BACK; }
         m->page = m->page == PAGE_MAIN ? PAGE_TITLE : (m->page == PAGE_GUIDE || m->page == PAGE_REMAP) ? PAGE_CONTROLS :
-                  m->page == PAGE_VMU ? PAGE_SETTINGS : m->page == PAGE_FF_SCORES ? PAGE_FIREFIGHT : PAGE_MAIN;
+                  m->page == PAGE_VMU ? PAGE_SETTINGS : (m->page == PAGE_FF_SCORES || m->page == PAGE_FF_CODEX) ? PAGE_FIREFIGHT : PAGE_MAIN;
         return MENU_BACK;
     }
     if (m->page == PAGE_VIDEO) {   /* L / R: the next tab, wrapping; the cursor starts at that tab's first setting. */
@@ -590,6 +593,15 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->remap_capture = 1;
         return MENU_ACCEPT;
     }
+    if (m->page == PAGE_FF_CODEX) {   /* CODEX: UP / DOWN pick a bot, LEFT / RIGHT scroll its profile a line (L / R a page), B goes back (above) */
+        m->ff_codex_row = clamp(m->ff_codex_row, 0, FFB_BOTS - 1);
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->ff_codex_row = (m->ff_codex_row + ((movement & INPUT_DOWN) ? 1 : FFB_BOTS - 1)) % FFB_BOTS; m->ff_codex_scroll = 0; return MENU_MOVE; }
+        int step = (movement & INPUT_LEFT) ? -1 : (movement & INPUT_RIGHT) ? 1 : (pressed & INPUT_TAB_PREV) ? -6 : (pressed & INPUT_TAB_NEXT) ? 6 : 0;
+        if (!step) return MENU_SILENT;
+        const int was = m->ff_codex_scroll;
+        m->ff_codex_scroll = clamp(m->ff_codex_scroll + step, 0, menu_codex_max_scroll);   /* menu_draw.c measures the profile and sets the limit each frame */
+        return m->ff_codex_scroll != was ? MENU_MOVE : MENU_SILENT;
+    }
     if (m->page == PAGE_FF_SCORES) {   /* HIGH SCORES: UP / DOWN walk the runs, B goes back (above) */
         const int rows = m->ff_table.count ? m->ff_table.count : 1;
         m->ff_score_row = clamp(m->ff_score_row, 0, rows - 1);
@@ -618,6 +630,13 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->ff_row == MENU_FF_ROW_FPS) {   /* FRAME RATE: 60 / 30, remembered in HALOFIRE (main.c writes it with the table) */
             if (movement & (INPUT_LEFT|INPUT_RIGHT)) { m->ff_table.flags ^= FFR_FLAG_FPS30; return MENU_MOVE; }
             return MENU_SILENT;
+        }
+        if (m->ff_row == MENU_FF_ROW_CODEX) {   /* CODEX: the three bots, their profiles (docs/plans/FIREFIGHT_BOTS.md) */
+            if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+            m->page = PAGE_FF_CODEX;
+            m->ff_codex_row = 0;
+            m->ff_codex_scroll = 0;
+            return MENU_ACCEPT;
         }
         if (m->ff_row == MENU_FF_ROW_SCORES) {   /* HIGH SCORES */
             if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
