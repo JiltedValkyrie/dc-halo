@@ -1093,7 +1093,7 @@ static void page_discog(page_t *p, const menu_t *m) {
 }
 
 /* FIREFIGHT's CODEX (a Halo: DCE extra): the three bots of src/firefight_bots.h (the text is the data table, docs/plans/FIREFIGHT_BOTS.md is the same). The list names each bot with its armour colour chip;
- * the card shows the highlighted bot: name, full name, pronouns, age, then the fields and the backstory, wrapped, scrolled by LEFT / RIGHT (L / R a page) with a scrollbar. Flat quads and the menu font only.
+ * the card shows the highlighted bot: name, full name, age, then the fields and the backstory, wrapped, scrolled by LEFT / RIGHT (L / R a page) with a scrollbar. Flat quads and the menu font only.
  * The wrap is measured here (the font's widths), so the limit of the scroll is set for menu.c (menu_codex_max_scroll) each frame. */
 #define CODEX_LINES_MAX 120
 typedef struct { const char *text; int length; uint8_t kind; } codex_line_t;   /* kind 0 body, 1 field title */
@@ -1139,7 +1139,7 @@ static void page_ff_codex(page_t *p, const menu_t *m) {
     s->rect(s->user, x, top + 14, 14, 14, who->argb);
     mw_text_fit(s, MW_FONT_HEADER, x + 22, top + 30, who->name, MW_HEAD, CARD_W - 120, 100, 80, 0);
     char head[96];
-    snprintf(head, sizeof(head), "%s   %s   AGE %d", who->full, who->pronouns, who->age);
+    snprintf(head, sizeof(head), "%s   AGE %d", who->full, who->age);
     mw_text_fit(s, MW_FONT_SMALL, x, top + 52, head, MW_BODY, CARD_W, 100, 70, 0);
     s->rect(s->user, x, top + 60, CARD_W, 1, MW_RULE);
 

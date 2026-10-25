@@ -4,13 +4,12 @@ Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight, no bots and no chat. T
 They are the new Spartans: **recruited adults**, not raised for it like the Chief, up and coming in the Halo 4 era. Each keeps one slot, one name and one voice for good.
 
 **One place.** The text below is `src/firefight_bots.h` (`ffb_people[]`, the CODEX page reads it), and the lines the bots say are in the same file (`ffb_say[bot][situation][variant]`). A rename or an edit is made there; this file is the reading copy.
-The pin `tests/test_firefight_bots.py` checks the names, ages, pronouns and colours here against the header.
+The pin `tests/test_firefight_bots.py` checks the names, ages and colours here against the header.
 
 | | REEF | KILN | QUILL |
 | --- | --- | --- | --- |
 | Slot / armour | bot 2, BLUE | bot 3, RED | bot 4, WHITE |
 | Full name | Tamsin Ouko | Dov Reznik | Sorrel Aldana |
-| Pronouns | she / her | he / him | she / her |
 | Age | 34 | 41 | 24 |
 | Rank and role | Sergeant grade. Anchor: holds a point for the squad. | Master Sergeant grade. Veteran gunner: the squad's anvil. | Private grade. Scout and scribe: keeps the squad's log. |
 | Hometown | Tern Landing, a tidal colony | Varga Station, a refinery ring | Low Cairn, a mining town |
@@ -59,3 +58,12 @@ The intents the bots understand (typed text and the pad wheel) are the table in 
 ## The CODEX page
 
 MAIN MENU > FIREFIGHT > CODEX (README "FIREFIGHT"): the three bots with their armour colour chips, and for the highlighted one a scrolling card with the fields above and the backstory and namesake text. It reads `ffb_people[]`.
+
+## The chat engine (2026-10-24, written and host tested; wired into the game by the hook patch that follows the allies patch)
+
+`src/firefight_chat.h` (portable, no heap, no file, no network; about 1.7 KB of static state, `sizeof(ffc_t)`, and about 35 KB of rodata for the 1002 lines; nothing per frame while nobody speaks).
+- **They talk.** `ffc_event(&c, FFC_S_*, bot)` from the places things happen. An event is dropped inside its cooldown (the table in `firefight_chat_data.h`: KILL 14 s and a 35 % chance, HEADSHOT 7 s, MULTIKILL 8 s, BIG_ENEMY and CARRIER 10 s, PLAYER_LOW 10 s, IDLE 25 s ... wave and rescue lines have none), by its chance, and when no bot is up; two event lines are at least 1.2 s apart (the urgent ones, a downed player or bot, a wave, a rescue, the end, skip that gap). Who speaks: the bot named for its own cries (down, revived, friendly fire, reviving, "I'll drive", "no way I'm driving", a crash), else a talkativeness-weighted pick among the bots that are up (REEF 4, QUILL 3, KILN 2). A line is picked at random and never equals that bot's last line in that situation. The idle line fires once after 20 s of no movement or fire. Vehicle talk only when a vehicle is in the arena.
+- **The panel.** The last five lines bottom left, `NAME: text` with the name in the armour colour (BLUE, RED, WHITE; the player is CHIEF in light yellow), a faint plate, each line shown 8 s and faded over 1.5 s; a 24 line log for the pause menu's chat log (`ffc_log_count`, `ffc_log_get`). Flat quads and the menu font, every canned line measured at most 287 px of the 328 px available.
+- **Typing.** Enter or T opens a one line box under the panel (only when the caller allows it: not over the report or the pause menu), Enter sends, Esc cancels, Backspace deletes with a repeat, 40 characters at most, printable ASCII only (the keyboard reports HID usages; the US layout with Shift: a-z, 0-9, space and - = [ ] \ ; ' ` , . /). While it is open the caller zeroes the game's keys.
+- **They understand.** Text is lower-cased, punctuation dropped, matched as whole words against the table (`ffc_rules`: 21 rules, one place to extend); the longest phrase wins; a bot's name, callsign or armour colour in the text addresses that bot ("reef get close", "red cover me"), "all / everyone / team" or no name addresses all. Orders (`ffb_orders_t`: follow LOOSE / NORMAL / TIGHT about 3 wu / FAR about 14 wu, stance NORMAL / COVER / HOLD / PUSH, a vehicle order DRIVE / PICK_UP / GUNNER / STOP / GET_OUT, `revive_first_until` = the clock + 20 s) are set on the bots addressed and read by the bots' AI (`firefight_allies.h`); the answer is in character, from the addressed bot or from the two most talkative bots up. Unknown text: one shrug.
+- **The wheel (pad).** HOLD the wheel input: the first D-pad direction no action is bound to in the live map (DUAL STICK: up), else START (a tap is still the pause). Eight wedges clockwise from the top: FOLLOW ME, COVER ME, ATTACK, HELP ME, HOLD, GO AWAY, THANKS, NICE (the last two become PICK ME UP and DRIVE while a vehicle is in the arena); the stick picks one (dead zone 30 %), release sends it, release in the middle or B cancels; D-pad LEFT / RIGHT cycles who gets it: ALL, REEF, KILN, QUILL. The world keeps running; the caller zeroes the sticks and the D-pad while it is open. The command shows as the player's line and the bots answer.

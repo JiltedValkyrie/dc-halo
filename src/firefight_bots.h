@@ -34,8 +34,7 @@ typedef struct {
     uint8_t talk;            /* how often this bot speaks up: 1 (rarely) .. 4 (always first) */
     uint8_t drive_pref;      /* FFB_DRIVE_*: read by the bot AI when a vehicle is near */
     uint8_t age;
-    /* the codex card (docs/plans/FIREFIGHT_BOTS.md is the same text): short fields, then the backstory, then the namesake */
-    const char *pronouns;    /* "she / her", "he / him" */
+    /* the codex card (docs/plans/FIREFIGHT_BOTS.md is the same text): short fields, then the backstory, then the namesake. Gender is not a field: it shows in the backstory and the lines. */
     const char *rank_role;
     const char *hometown;
     const char *relationship;
@@ -49,7 +48,7 @@ typedef struct {
 static const ffb_person_t ffb_people[FFB_BOTS] = {
     {   /* bot 2, Blue */
         "REEF", "Tamsin Ouko", 0xff4f8cffu, "BLUE", 4, FFB_PREF_LOVES, 34,
-        "she / her", "Sergeant grade. Anchor: holds a point for the squad.", "Tern Landing, a tidal colony.",
+        "Sergeant grade. Anchor: holds a point for the squad.", "Tern Landing, a tidal colony.",
         "Engaged to Bram Teague, a tug pilot, who taught her to drive.", "Loves to drive. Takes the wheel first.",
         "Slow water wins.", "Picks a spot and holds it; calls out the hidden and the flanking enemy; lets the fight come to her.",
         "Eleven years as a hull rigger at Kestrel Yard, then three in the fleet and one as a Spartan. The yard shut when the war budget moved and the fleet wanted riggers who could work under fire, so she signed for the pay and the rank. A recruited adult, not raised for this. She hums old sea songs on the comm, names her rifles after ships, jokes when she is frightened and fears silence on the line. She thinks the Chief is the man the rest of them are practising for.",
@@ -57,7 +56,7 @@ static const ffb_person_t ffb_people[FFB_BOTS] = {
     },
     {   /* bot 3, Red */
         "KILN", "Dov Reznik", 0xffe05050u, "RED", 2, FFB_PREF_IF_NOBODY, 41,
-        "he / him", "Master Sergeant grade. Veteran gunner: the squad's anvil.", "Varga Station, a refinery ring.",
+        "Master Sergeant grade. Veteran gunner: the squad's anvil.", "Varga Station, a refinery ring.",
         "Divorced from Mirela. A daughter, Anja, 12, lives with her mother; he writes every week.", "Drives if nobody else will; would rather ride the gun.",
         "Pressure is the point.", "Takes orders literally and finishes them; short hot bursts at close range; stays on the front line.",
         "Eighteen years a Marine gunnery sergeant, then the Spartan program took him as a veteran mentor, an adult in a unit of young ones. He did not want to retire. He counts rounds aloud, chews mints and carries a lopsided clay charm Anja fired at school, which he taps before every wave. He fears being the slow one and fears cracks in his kit. He calls the Chief Chief and means it.",
@@ -65,7 +64,7 @@ static const ffb_person_t ffb_people[FFB_BOTS] = {
     },
     {   /* bot 4, White */
         "QUILL", "Sorrel Aldana", 0xfff0f0f0u, "WHITE", 3, FFB_PREF_REFUSES, 24,
-        "she / her", "Private grade. Scout and scribe: keeps the squad's log.", "Low Cairn, a mining town.",
+        "Private grade. Scout and scribe: keeps the squad's log.", "Low Cairn, a mining town.",
         "Girlfriend Pilar Voss, a med tech on Pellam Dock; they write letters.", "Refuses to drive. Rides the gun and is happy there.",
         "I write it down so it happened.", "Keeps close to the squad and hits whatever comes near; never the first to start a long range fight.",
         "A logistics clerk and half a medical degree before the aptitude tests found her; the fleet recruited her and she took it to pay for Pilar's last year. A recruited adult, the newest of the three. She keeps a paper logbook of every wave, quotes numbers, says uh and sorry, whistles when scared and is afraid of falling behind and of deep water. She thinks the Chief is a hero and has said so too often.",
