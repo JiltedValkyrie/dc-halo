@@ -17,7 +17,10 @@
  *   - a seated bot keeps its seat (no musical chairs); it gets out on GET_OUT, when it is the chosen reviver of the downed player (the revive needs a new
  *     plan, not ffa_steer), when the vehicle is dead or upside down, when the player takes its seat, or when the player has left and no DRIVE / PICK_UP
  *     order keeps it at the wheel;
- *   - STOP: the bot driver holds where it is (driver_hold). */
+ *   - STOP: the bot driver holds where it is (driver_hold).
+ * Death in a seat (FFVEH0): level.c vehicle_riders_frame frees the seat of a GP_DEAD rider, bot rows included (combat_event skips bots). A bot or the
+ * player downed in a vehicle keeps the revive circle where it died: ffa_bot_died / ffa_player_died copy the position once, so the body is revivable
+ * there only, not where the vehicle goes on to (accepted for v1). */
 #ifndef DCE_FIREFIGHT_HOG_H
 #define DCE_FIREFIGHT_HOG_H
 
