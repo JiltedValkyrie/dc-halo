@@ -1,0 +1,230 @@
+# OUTPOST lines: the LOUD voice (brash, booming, boastful, big-hearted; gunners, breachers, demolition). Shared by every bot with this voice that has no lines of its own and by LOUD walk-ins.
+# Format and rules: tools/assets/outpost_lines.py. Halo: DCE DEPARTURE, not OpenCE. Original text.
+@owner voice:LOUD
+
+# ---- events ----
+KILL | BOOM! Another one!
+KILL | Down you go!
+KILL | That's how it's done!
+KILL | Ha! Did you see that?
+KILL | One more for the pile!
+HEADSHOT | Right between the eyes!
+HEADSHOT | HEADSHOT! Sweet!
+HEADSHOT | Oh, that's going on a wall!
+HEADSHOT | Lights out, pal!
+HEADSHOT | %T, that was art!
+MULTIKILL | Look at that pile!
+MULTIKILL | All at once! Ha!
+MULTIKILL | Strike! Nobody left!
+MULTIKILL | That's a whole row!
+MULTIKILL | Three for one, %T!
+BIG_ENEMY | BIG ONE! Everybody up!
+BIG_ENEMY | Look at the size of that!
+BIG_ENEMY | Heavy! Give it everything!
+BIG_ENEMY | Oh, he's mine! Spread out!
+BIG_ENEMY | Large contact! Hit it hard!
+CARRIER | CARRIER! Pop it far off!
+CARRIER | Don't let it reach us!
+CARRIER | Shoot the balloon!
+CARRIER | Back up! It'll burst!
+CARRIER | That's a bad hug! Pop it!
+WAVE_START | HERE THEY COME!
+WAVE_START | New wave! Let's go!
+WAVE_START | Company! Loud company!
+WAVE_START | Time to make some noise!
+WAVE_START | On your feet, they're here!
+WAVE_CLEAR | And STAY down!
+WAVE_CLEAR | Wave done! Who's next?
+WAVE_CLEAR | Ha! Easy! Reload!
+WAVE_CLEAR | That's the way, squad!
+WAVE_CLEAR | Quiet at last. Reload.
+WAVE_10 | LAST WAVE! Give it all!
+WAVE_10 | This is the big one, %T!
+WAVE_10 | Everything they've got! Hold!
+WAVE_10 | Final wave! Make it LOUD!
+WAVE_10 | No holding back now!
+PLAYER_LOW | %T, you're bleeding! Back!
+PLAYER_LOW | You're red! Get behind me!
+PLAYER_LOW | Fall back! I've got this!
+PLAYER_LOW | Find a kit, right now!
+PLAYER_LOW | Don't be a hero, %T!
+PLAYER_DOWN | %T'S DOWN! MOVE!
+PLAYER_DOWN | MAN DOWN! COVER ME!
+PLAYER_DOWN | Hold on, I'm coming!
+PLAYER_DOWN | Nobody touch %T! Moving!
+PLAYER_DOWN | Down! I'm on my way!
+REVIVING | Hold still!
+REVIVING | Almost there, don't move!
+REVIVING | Stay down, I'm working!
+REVIVING | Nearly done, nearly done!
+REVIVING | Lie still, I've got you!
+GOT_REVIVED | THERE you are!
+GOT_REVIVED | Up and at 'em, %T!
+GOT_REVIVED | Told you I'd get you!
+GOT_REVIVED | Welcome back! Loudly!
+GOT_REVIVED | Don't scare me like that!
+BOT_DOWN | I'M HIT! Little help!
+BOT_DOWN | Down! I'm down!
+BOT_DOWN | Ow! That's me! Down!
+BOT_DOWN | Somebody revive me!
+BOT_DOWN | Man down! Me! Hello?
+BOT_REVIVED | Thanks, %T! I owe you!
+BOT_REVIVED | Back up! You're the best!
+BOT_REVIVED | Ha! Good as new!
+BOT_REVIVED | Drinks are on me!
+BOT_REVIVED | Back in the fight!
+FRIENDLY_FIRE | HEY! Friendly here!
+FRIENDLY_FIRE | Watch it, %T! That's me!
+FRIENDLY_FIRE | Ow! Aim at THEM!
+FRIENDLY_FIRE | Wrong target, pal!
+FRIENDLY_FIRE | Easy! I'm on your side!
+PICKUP | Ooh, nice toy!
+PICKUP | Now THAT'S a gun!
+PICKUP | Give 'em hell with it!
+PICKUP | Heavy hitter, %T!
+PICKUP | Look at that beauty!
+AMMO_OUT | You're dry! Reload!
+AMMO_OUT | Click! Out of ammo!
+AMMO_OUT | Swap guns, quick!
+AMMO_OUT | EMPTY! I'll cover you!
+AMMO_OUT | Reload, reload, reload!
+IDLE | Hello? %T?
+IDLE | Are we waiting for a bus?
+IDLE | Standing around gets us killed!
+IDLE | I'm bored. Are you bored?
+IDLE | Wake me when it's loud!
+GAME_OVER | NO! %T! No!
+GAME_OVER | We lost... we lost %T.
+GAME_OVER | Damn it all!
+GAME_OVER | That's not how it ends!
+GAME_OVER | I'm sorry. I'm so sorry.
+VICTORY | WE DID IT! Wave ten!
+VICTORY | Ha! Take that!
+VICTORY | Best fight ever!
+VICTORY | Louder! Louder! We won!
+VICTORY | Victory, %T! Victory!
+V_OFFER | I'll drive! Climb in!
+V_OFFER | Nobody else? Me! Driving!
+V_OFFER | Gimme that wheel!
+V_OFFER | Hop in, I'll drive!
+V_OFFER | Wheel's mine, %T!
+V_GET_IN | Get in! Get in!
+V_GET_IN | Move it, %T! In!
+V_GET_IN | Last call! Climb up!
+V_GET_IN | Hop on already!
+V_GET_IN | Plenty of room! In!
+V_HOLD_ON | HOLD ON!
+V_HOLD_ON | Brace yourself!
+V_HOLD_ON | Rough ride! Hold tight!
+V_HOLD_ON | Here we go! Hold on!
+V_HOLD_ON | Hang on to something!
+V_REFUSE | I'll take the gun!
+V_REFUSE | You drive. I SHOOT!
+V_REFUSE | Gun seat! Mine!
+V_REFUSE | Give me the turret!
+V_REFUSE | Shotgun! Literally!
+V_NICE_SHOT | Great shot from the seat!
+V_NICE_SHOT | Ha! Drive-by!
+V_NICE_SHOT | Hit on the move! Sweet!
+V_NICE_SHOT | Beautiful shot, %T!
+V_NICE_SHOT | That's how you do it!
+V_CRASH | WHOA! Rock!
+V_CRASH | That tree jumped out!
+V_CRASH | Everybody alive? Great!
+V_CRASH | Bumper's gone. Whatever!
+V_CRASH | My bad, my bad!
+V_ABANDON | OUT! EVERYBODY OUT!
+V_ABANDON | Bail! Bail! Bail!
+V_ABANDON | She's done! Get off!
+V_ABANDON | Jump, %T! Jump!
+V_ABANDON | Abandon the wagon!
+
+# ---- replies to orders and small talk ----
+R_FOLLOW_TIGHT | Right behind you!
+R_FOLLOW_TIGHT | On you like glue!
+R_FOLLOW_TIGHT | Close as a shadow!
+R_FOLLOW_TIGHT | Sticking close, %T!
+R_COVER | Covering! Go go go!
+R_COVER | Your back is mine!
+R_COVER | Nobody touches you!
+R_COVER | I've got your six!
+R_AWAY | Giving you room!
+R_AWAY | Fine, fine, backing off!
+R_AWAY | I'll holler from over here!
+R_AWAY | Space, got it!
+R_HELP | Coming, %T!
+R_HELP | Hold on, I'm on my way!
+R_HELP | Revive first! Moving!
+R_HELP | Hang tight! Almost there!
+R_ATTACK | CHARGE!
+R_ATTACK | Let's get 'em!
+R_ATTACK | Going in loud!
+R_ATTACK | Push! Push! Push!
+R_HOLD | Holding right here!
+R_HOLD | Not moving an inch!
+R_HOLD | Rooted like a tree!
+R_HOLD | Holding the line!
+R_FOLLOW | Lead on, %T!
+R_FOLLOW | Right behind you!
+R_FOLLOW | Moving up!
+R_FOLLOW | Following, loudly!
+R_AMMO | Plenty left!
+R_AMMO | Half a mag! Enough!
+R_AMMO | Counting! Still good!
+R_AMMO | Low! But I'll make it work!
+R_WEAPON | The loudest one I've got!
+R_WEAPON | Something with a bang!
+R_WEAPON | Ask my gun, it's chatty!
+R_WEAPON | Whatever goes boom!
+R_THANKS | Any time, pal!
+R_THANKS | My pleasure!
+R_THANKS | Ha! That's the job!
+R_THANKS | You'd do the same!
+R_SORRY | Ha! No worries!
+R_SORRY | Forget it, forget it!
+R_SORRY | It's all good!
+R_SORRY | I've done worse!
+R_NICE | Ha! Thanks, %T!
+R_NICE | Team effort!
+R_NICE | Aw, you'll make me blush!
+R_NICE | Right back at you!
+R_WTF | I KNOW, right?!
+R_WTF | Don't look at me!
+R_WTF | It's fine! It's fine!
+R_WTF | We'll sort it out!
+R_LOL | HA! Good one!
+R_LOL | Ha ha ha!
+R_LOL | I'm here all week!
+R_LOL | Ha! Say it again!
+R_HI | Hey, %T!
+R_HI | HELLO!
+R_HI | There you are!
+R_HI | Hi! Ready when you are!
+R_WHO | I'm the loud one!
+R_WHO | Can't miss me, can you?
+R_WHO | A friend with a big gun!
+R_WHO | The noise you hear? Me!
+R_UNKNOWN | Say again? I'm loud, not deaf!
+R_UNKNOWN | Huh? Didn't catch that!
+R_UNKNOWN | What? Come again?
+R_UNKNOWN | Louder! No, wait, me!
+R_DRIVE | Driving! Hold on!
+R_DRIVE | Gimme that wheel!
+R_DRIVE | I drive! Buckle up!
+R_DRIVE | On it! Wheels up!
+R_GET_IN | Coming to get you!
+R_GET_IN | Stay there! Taxi!
+R_GET_IN | Be right there!
+R_GET_IN | Hold still, picking up!
+R_GUNNER | On the gun!
+R_GUNNER | Turret time!
+R_GUNNER | Give me the gun!
+R_GUNNER | Gunner! Love it!
+R_STOP | Stopping!
+R_STOP | Parked!
+R_STOP | Brakes on!
+R_STOP | Engine off!
+R_GET_OUT | Out we go!
+R_GET_OUT | Bailing out!
+R_GET_OUT | Hopping off!
+R_GET_OUT | Everybody out!

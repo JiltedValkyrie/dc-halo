@@ -1,0 +1,230 @@
+# OUTPOST lines: the WIRED voice (quick, jumpy, fond of flares and speed; runners, flankers, the ones who cannot sit still). Shared by every bot with this voice that has no lines of its own and by WIRED walk-ins.
+# Format and rules: tools/assets/outpost_lines.py. Halo: DCE DEPARTURE, not OpenCE. Original text.
+@owner voice:WIRED
+
+# ---- events ----
+KILL | Down! Next!
+KILL | Got one!
+KILL | Too slow!
+KILL | Ha! Gone!
+KILL | One! Two next!
+HEADSHOT | Pop! Right in the head!
+HEADSHOT | Whoa! Nice, %T!
+HEADSHOT | Boom! Gone!
+HEADSHOT | Lucky! Or good!
+HEADSHOT | Tell me you saw that!
+MULTIKILL | They're falling everywhere!
+MULTIKILL | Three! Four! Keep going!
+MULTIKILL | Wow wow wow!
+MULTIKILL | Look at that pile, %T!
+MULTIKILL | Chain reaction!
+BIG_ENEMY | Big one! Move move!
+BIG_ENEMY | Large! Flank it!
+BIG_ENEMY | Don't stand still!
+BIG_ENEMY | I'll get behind it!
+BIG_ENEMY | Heads up! Large!
+CARRIER | Carrier! Pop it! Far!
+CARRIER | Back up! Back up!
+CARRIER | Shoot it from here!
+CARRIER | Don't touch that one!
+CARRIER | Pop it and run!
+WAVE_START | Here they come!
+WAVE_START | New wave! Let's move!
+WAVE_START | Contact, contact!
+WAVE_START | Finally! I was bored!
+WAVE_START | Go go go!
+WAVE_CLEAR | Clear! Already?
+WAVE_CLEAR | Done! What's next?
+WAVE_CLEAR | Reload, reload!
+WAVE_CLEAR | That was fast!
+WAVE_CLEAR | Quick breath, then go.
+WAVE_10 | Last wave! Everything!
+WAVE_10 | This is it, %T!
+WAVE_10 | All of them! Hold on!
+WAVE_10 | Final wave! Don't stop!
+WAVE_10 | Make it a good one!
+PLAYER_LOW | %T, you're hurt! Move!
+PLAYER_LOW | Health's low! Behind me!
+PLAYER_LOW | Fall back! Fall back!
+PLAYER_LOW | Find a kit, quick!
+PLAYER_LOW | You're red! Go!
+PLAYER_DOWN | %T's down! Moving!
+PLAYER_DOWN | Down! I'm coming!
+PLAYER_DOWN | Hold on! Hold on!
+PLAYER_DOWN | Cover me, going in!
+PLAYER_DOWN | On my way, %T!
+REVIVING | Hold still, hold still!
+REVIVING | Almost! Almost!
+REVIVING | Quick, quick, quick...
+REVIVING | Stay down! Working!
+REVIVING | There! Nearly!
+GOT_REVIVED | Up! Up! There you are!
+GOT_REVIVED | Back on your feet, %T!
+GOT_REVIVED | Told you I'd be fast!
+GOT_REVIVED | Don't do that again!
+GOT_REVIVED | Move, move, welcome back!
+BOT_DOWN | I'm hit! Down!
+BOT_DOWN | Ow ow ow! Down!
+BOT_DOWN | Man down! Me!
+BOT_DOWN | Quick! Revive me!
+BOT_DOWN | Down! Help!
+BOT_REVIVED | Thanks, %T! Moving!
+BOT_REVIVED | Up! You're quick!
+BOT_REVIVED | Owe you one!
+BOT_REVIVED | Back in!
+BOT_REVIVED | Good as new! Go!
+FRIENDLY_FIRE | Hey! That's me!
+FRIENDLY_FIRE | Friendly, friendly!
+FRIENDLY_FIRE | Watch it, %T!
+FRIENDLY_FIRE | Aim at them!
+FRIENDLY_FIRE | Whoa! Careful!
+PICKUP | Ooh! Give me that!
+PICKUP | Nice pickup!
+PICKUP | Is it loaded? Good!
+PICKUP | Shiny!
+PICKUP | Use it, use it!
+AMMO_OUT | Dry! Reload!
+AMMO_OUT | Out of ammo, %T!
+AMMO_OUT | Swap! Quick!
+AMMO_OUT | Click! Switch weapons!
+AMMO_OUT | Empty! I'll cover!
+IDLE | %T? Why are we standing?
+IDLE | Let's move!
+IDLE | I can't stay still!
+IDLE | Come on, come on...
+IDLE | Standing is for statues!
+GAME_OVER | No! No no no!
+GAME_OVER | %T! Get up! Please!
+GAME_OVER | It can't be over.
+GAME_OVER | Damn it!
+GAME_OVER | I'm sorry...
+VICTORY | WE WON! Run a lap!
+VICTORY | Yes! Yes! Yes!
+VICTORY | Best run ever!
+VICTORY | Victory, %T!
+VICTORY | Ha! Take that!
+V_OFFER | I'll drive! Fast!
+V_OFFER | Nobody else? Me!
+V_OFFER | Get in, I'll drive!
+V_OFFER | Wheel's mine, %T!
+V_OFFER | Hold on, I drive fast!
+V_GET_IN | Get in! Go go!
+V_GET_IN | In, quick, quick!
+V_GET_IN | Move, %T! In!
+V_GET_IN | Climb up! We're off!
+V_GET_IN | Last chance, hop in!
+V_HOLD_ON | Hold on!
+V_HOLD_ON | Hold on tight!
+V_HOLD_ON | Here we go!
+V_HOLD_ON | Brace! Brace!
+V_HOLD_ON | Fast turn! Hold on!
+V_REFUSE | I'll take the gun!
+V_REFUSE | You drive, I shoot!
+V_REFUSE | Gun seat for me!
+V_REFUSE | Not driving. Gun!
+V_REFUSE | Turret! Please!
+V_NICE_SHOT | Whoa! On the move!
+V_NICE_SHOT | Nice shot, %T!
+V_NICE_SHOT | Drive-by! Ha!
+V_NICE_SHOT | That's fast shooting!
+V_NICE_SHOT | Lovely shot!
+V_CRASH | WHOA! Rock!
+V_CRASH | Oops! Sorry!
+V_CRASH | Everyone alive?
+V_CRASH | Hit something. Keep going!
+V_CRASH | Not my fault. Mostly.
+V_ABANDON | Out! Out! Out!
+V_ABANDON | Bail! Now!
+V_ABANDON | She's done! Run!
+V_ABANDON | Jump, %T!
+V_ABANDON | Get clear!
+
+# ---- replies to orders and small talk ----
+R_FOLLOW_TIGHT | On you!
+R_FOLLOW_TIGHT | Right behind you!
+R_FOLLOW_TIGHT | Close! Got it!
+R_FOLLOW_TIGHT | Sticking close, %T!
+R_COVER | Covering! Go!
+R_COVER | I've got you!
+R_COVER | Got your six!
+R_COVER | Go go, I'm here!
+R_AWAY | Giving you room!
+R_AWAY | Okay, okay. Backing off.
+R_AWAY | I'll circle wide!
+R_AWAY | Space. Got it.
+R_HELP | Coming, %T!
+R_HELP | On my way!
+R_HELP | Hold on! Fast!
+R_HELP | Reviving first!
+R_ATTACK | Going in!
+R_ATTACK | Finally! Charging!
+R_ATTACK | Push, push!
+R_ATTACK | On it! Moving up!
+R_HOLD | Holding! Ugh. Okay.
+R_HOLD | Not moving. Barely.
+R_HOLD | Holding the line!
+R_HOLD | Fine, standing still.
+R_FOLLOW | Following!
+R_FOLLOW | Lead on, %T!
+R_FOLLOW | Right behind you!
+R_FOLLOW | Moving up!
+R_AMMO | Plenty!
+R_AMMO | Half a mag!
+R_AMMO | Counting! Still fine!
+R_AMMO | Low! I'll make it work!
+R_WEAPON | Whatever's fast!
+R_WEAPON | The short one, mostly!
+R_WEAPON | Something light!
+R_WEAPON | SMG! Always!
+R_THANKS | Any time!
+R_THANKS | Sure thing!
+R_THANKS | No problem, %T!
+R_THANKS | Easy!
+R_SORRY | No worries!
+R_SORRY | Forget it!
+R_SORRY | All good!
+R_SORRY | Already forgotten!
+R_NICE | Thanks, %T!
+R_NICE | Aw, you!
+R_NICE | Team effort!
+R_NICE | Right back at you!
+R_WTF | I know, right?
+R_WTF | Weird, weird!
+R_WTF | It's fine! Moving on!
+R_WTF | We'll sort it!
+R_LOL | Ha! Good one!
+R_LOL | Hee hee!
+R_LOL | Ha ha, yes!
+R_LOL | That's funny!
+R_HI | Hey, %T!
+R_HI | Hi! Ready!
+R_HI | Hello! Let's go!
+R_HI | Hey hey!
+R_WHO | The fast one!
+R_WHO | Look for the blur!
+R_WHO | A friend. Moving!
+R_WHO | Call me anything. Quickly.
+R_UNKNOWN | Huh? Say again?
+R_UNKNOWN | What? Too fast for me!
+R_UNKNOWN | Didn't catch it!
+R_UNKNOWN | Sorry, lost me!
+R_DRIVE | Driving! Hold on!
+R_DRIVE | The wheel's mine!
+R_DRIVE | On it! Fast!
+R_DRIVE | Driving, driving!
+R_GET_IN | On my way!
+R_GET_IN | Coming to get you!
+R_GET_IN | Be right there!
+R_GET_IN | Stay put, quick pickup!
+R_GUNNER | On the gun!
+R_GUNNER | Turret, yes!
+R_GUNNER | Gunner! Moving!
+R_GUNNER | Taking the gun!
+R_STOP | Stopping!
+R_STOP | Brakes!
+R_STOP | Parked!
+R_STOP | Engine off!
+R_GET_OUT | Out!
+R_GET_OUT | Hopping out!
+R_GET_OUT | Bailing out!
+R_GET_OUT | On foot!
