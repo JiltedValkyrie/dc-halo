@@ -46,6 +46,11 @@ typedef struct {
 } animator_t;
 
 int anim_set_init(anim_set_t *set, const void *blob, size_t size);   /* 0 ok */
+/* FIREFIGHT's extra clips of a graph (TP2b, ffbody.bin; Halo: DCE DEPARTURE): `extra` is a DCN2 of the SAME node tree holding only clips the base lacks. anim_set_append_size: the bytes of base + extra as one DCN2,
+ * 0 when they do not fit together (another node count or parents, a malformed blob). anim_set_append writes it into out (that many bytes): the base clips keep their indices, the extra ones follow (their `next` rebased,
+ * the base's slots kept); returns 0, -1 on a mismatch. */
+size_t anim_set_append_size(const uint8_t *base, size_t base_size, const uint8_t *extra, size_t extra_size);
+int anim_set_append(const uint8_t *base, size_t base_size, const uint8_t *extra, size_t extra_size, uint8_t *out, size_t out_size);
 int anim_find(const anim_set_t *set, const char *name);              /* -1 if missing */
 int anim_slot(const anim_set_t *set, int slot);                      /* the graph's animation for a weapon slot, -1 */
 int anim_find_idle(const anim_set_t *set);                           /* best standing idle for a biped */

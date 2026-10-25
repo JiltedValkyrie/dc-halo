@@ -329,8 +329,8 @@ progress the row says "Quit the campaign first." This build has the arena, the w
   0.95 wu behind and 0.5 wu beside. It goes to the left shoulder by itself when a wall or prop is close on the right, and is pulled in by the arena and its props. Your shots, grenades
   and melee go to what is under the reticle (the red reticle means that target), never bending more than 25 degrees from where you face. You see the Chief, not his hands: he faces
   where you aim, walks forward, back and sideways with the stick (when the map's data has those clips), steps when you turn fast standing still, and plays the grenade throw (the
-  grenade leaves 0.27 s after the button, at the throw's release frame, as in Halo) and the melee swing when the data has them (the melee and turning clips come with a later data
-  update). The zoom view of the sniper and the scope overlays are off in this view. START does not pause (see PAUSE below).
+  grenade leaves 0.27 s after the button, at the throw's release frame, as in Halo) and the melee swing when the data has them (the melee and turning clips are a small FIREFIGHT-only file, about 30 KB per host map,
+  read only in FIREFIGHT). The zoom view of the sniper and the scope overlays are off in this view. START does not pause (see PAUSE below).
 
 - **PAUSE**: START does **not** stop the game, as in Halo's multiplayer (departure: Halo pauses a solo game). It opens a menu over the running fight: the enemies,
   your allies, the waves, the clock and the music go on, and you stand still and can be hurt or downed while it is open. **L / R** change the tab: **CONTROLS** (what each

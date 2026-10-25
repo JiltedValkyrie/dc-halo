@@ -25,7 +25,10 @@ future binding). Aim: `ff_tp_aim` traces the camera ray (world + `gameplay_ray_a
 grenade use the converged direction; first person and the campaign keep the eye ray. Body (`firefight_player_body`, gated by `ff_tp_active`, no frame of lag): weapon class stance clips, directional moves by the stick,
 turn-left / turn-right on a standing turn faster than 1.2 rad/s (fallback the walk clip), one-shot melee (`stand <class> <label> melee`, cosmetic, OpenCE bipeds.c:4373) and throw (`stand rifle throw-grenade`); the grenade leaves at
 `FF_TP_GRENADE_KEY` 8 ticks (OpenCE units.c:10319-10324). Hands: the muzzle flash and the tracer start 0.30 below and 0.16 right of the eye. OPEN (lead): the campaign's instant throw vs OpenCE's key frame release.
-TP2b (data): the melee and turn clips in a FIREFIGHT-only pak (the lead's decision 1).
+TP2b (data): `tools/assets/convert_anims.py firefight_body_extra` bakes the Chief's clips the lean body graph leaves out (melee "stand <class> <label> melee" for the map's weapon labels, "stand rifle|pistol|missile
+turn-left|right") into `assets_build/<map>/ffbody.bin` ('DCFB' | antr | DCN2 of the same tree) for d40 and b30 (FIREFIGHT_BODY_MAPS); `stage_map` and ffmaw (FIREFIGHT_HOST_FILES) stage it. `level.c ff_body_merge`
+appends it to his graph at FIREFIGHT load (`anim.c anim_set_append`, base clips keep their indices; `tests/anim_append_test.c`). The campaign never reads it: its headroom is unchanged. Census: +31.3 KB d40, +27.8 KB b30 (disc only).
+Data to rebuild: `convert_anims.py --map d40` / `--map b30` (anims step), then restage d40, b30 and disc 1's ffmaw.
 
 ## START overlay (77, 2026-10-25; plan D:/tmp/patches/77_ff_pause_plan.md)
 
