@@ -2912,7 +2912,8 @@ __attribute__((noinline)) static void detonate(gameplay_t *g, gameplay_projectil
 }
 
 /* projectile_collision :1501 for one hit. Updates the velocity and flags; may set the action. */
-__attribute__((noinline)) static void collide(gameplay_t *g, gameplay_projectile_t *p, const wpn_projectile_def_t *d, const hit_t *hit, shz_vec3_t *velocity,
+/* SH4ZAM 0.10 force-inlines more (shz_acosf and friends): at -O2 GCC 15 (SH4) dies in reload (ICE gen_reg_rtx) inside collide(). -O1 for this one cold function. */
+__attribute__((noinline, optimize("O1"))) static void collide(gameplay_t *g, gameplay_projectile_t *p, const wpn_projectile_def_t *d, const hit_t *hit, shz_vec3_t *velocity,
                     const gameplay_world_t *world) {
     shz_vec3_t normal = shz_vec3_init(hit->normal[0], hit->normal[1], hit->normal[2]);
     float speed = vec3_length(*velocity), damage_scale = 1.0f;
