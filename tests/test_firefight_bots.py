@@ -32,14 +32,15 @@ class Data(unittest.TestCase):
         bible = read("docs/plans/FIREFIGHT_BOTS.md")
         rows = [l.split("|") for l in self.out.stdout.splitlines() if re.match(r"^\d\|", l)]
         self.assertEqual(len(rows), 3)
-        for _, name, full, age, pronouns, colour in rows:
+        for _, name, full, age, colour in rows:
             self.assertIn(f"**{name} ({full}).**", bible, name)
             self.assertIn(full, bible)
             self.assertIn(f"| {age} |", bible)
-            self.assertIn(pronouns, bible)
-            self.assertIn(f"bot {rows.index([_, name, full, age, pronouns, colour]) + 2}, {colour}", bible)
+            self.assertIn(f"bot {rows.index([_, name, full, age, colour]) + 2}, {colour}", bible)
         self.assertNotIn("Soren", bible)
-        self.assertIn("| she / her | he / him | she / her |", bible)   # REEF she, KILN he, QUILL she
+        self.assertNotIn("ronoun", bible)   # no pronouns field (her ruling 2026-10-24): the genders are in the backstory text
+        self.assertNotIn("she / her", bible)
+        self.assertNotIn("he / him", bible)
 
 
 class Pages(unittest.TestCase):
