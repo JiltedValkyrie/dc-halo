@@ -130,6 +130,16 @@ static float random_unit(vehweapon_t *w) {   /* xorshift32, as weapon.c */
 
 static void marker_world(const wpn_mount_t *m, const vehweapon_frame_t *f, int trigger, int k, float pos[3], float fwd[3]) {
     const float *mk = m->marker[trigger][k];
+    float posed[6];
+    if (f->posed_ok[trigger]) {   /* 9c AIM: the marker on its posed node (model frame), then to the world */
+        const float *q = f->posed[trigger];
+        for (int r = 0; r < 3; r++) {
+            const shz_vec3_t row = shz_vec3_init(q[r * 4], q[r * 4 + 1], q[r * 4 + 2]);
+            posed[r] = shz_vec3_dot(row, shz_vec3_init(mk[0], mk[1], mk[2])) + q[r * 4 + 3];
+            posed[3 + r] = shz_vec3_dot(row, shz_vec3_init(mk[3], mk[4], mk[5]));
+        }
+        mk = posed;
+    }
     shz_vec3_t p = to_world(f, mk), d = to_world(f, mk + 3);
     pos[0] = f->origin[0] + p.x; pos[1] = f->origin[1] + p.y; pos[2] = f->origin[2] + p.z;
     fwd[0] = d.x; fwd[1] = d.y; fwd[2] = d.z;

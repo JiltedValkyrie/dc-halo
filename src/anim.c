@@ -471,6 +471,47 @@ void anim_orient_overlay_continuous(const anim_set_t *set, int anim, float frame
     overlay_nodes(set, &d, d.frames + (size_t)i * d.stride, d.frames + (size_t)next * d.stride, f, scale, io);
 }
 
+static shz_quat_t q16_of(const uint8_t *p) {
+    int16_t q[4];
+    memcpy(q, p, 8);
+    return shz_quat_init(q[3] * (1.0f / 32767.0f), q[0] * (1.0f / 32767.0f), q[1] * (1.0f / 32767.0f), q[2] * (1.0f / 32767.0f));
+}
+
+/* 9c AIM: models/model_animations.c:1756 aiming_screen_apply, the node part (:1883-1958): per rotated node the four cell quaternions interpolated and normalised along yaw,
+ * then the two results along pitch, multiplied onto the orientation; per translated node the bilinear blend of the four translations added. The cell (frames, fractions)
+ * comes from vehicle.c vehicle_aim_pose. */
+void anim_orient_overlay_grid(const anim_set_t *set, int anim, const int16_t frame[4], float yaw_fraction, float pitch_fraction, anim_orient_t io[]) {
+    if (!anim_is_overlay(set, anim) || !frame)
+        return;
+    const entry_t *e = entry(set, anim);
+    for (int k = 0; k < 4; k++)
+        if (frame[k] < 0 || frame[k] >= e->frames) return;   /* :1869-1875 animation_frame_valid */
+    if (!(yaw_fraction >= 0.0f && yaw_fraction <= 1.0f && pitch_fraction >= 0.0f && pitch_fraction <= 1.0f)) return;   /* also NaN */
+    adata_t d = adata(set, e);
+    const uint8_t *p[4];
+    for (int k = 0; k < 4; k++) p[k] = d.frames + (size_t)frame[k] * d.stride;
+    const float iy = 1.0f - yaw_fraction, ip = 1.0f - pitch_fraction;
+    for (int n = 0; n < set->node_count; n++) {
+        anim_orient_t *o = &io[n];
+        if (d.flags[n] & 1) {
+            shz_quat_t r0 = shz_quat_nlerp(q16_of(p[0]), q16_of(p[1]), yaw_fraction);
+            shz_quat_t r1 = shz_quat_nlerp(q16_of(p[2]), q16_of(p[3]), yaw_fraction);
+            shz_quat_t r = shz_quat_nlerp(r0, r1, pitch_fraction);
+            float q[4] = { r.x, r.y, r.z, r.w };
+            quat_mul(q, o->rot, o->rot);
+            for (int k = 0; k < 4; k++) p[k] += 8;
+        }
+        if (d.flags[n] & 2) {
+            float t[4][3];
+            for (int k = 0; k < 4; k++) { memcpy(t[k], p[k], 12); p[k] += 12; }
+            shz_vec3_t a = shz_vec3_add(shz_vec3_scale(shz_vec3_init(t[0][0], t[0][1], t[0][2]), iy), shz_vec3_scale(shz_vec3_init(t[1][0], t[1][1], t[1][2]), yaw_fraction));
+            shz_vec3_t b = shz_vec3_add(shz_vec3_scale(shz_vec3_init(t[2][0], t[2][1], t[2][2]), iy), shz_vec3_scale(shz_vec3_init(t[3][0], t[3][1], t[3][2]), yaw_fraction));
+            shz_vec3_t s = shz_vec3_add(shz_vec3_add(shz_vec3_init(o->pos[0], o->pos[1], o->pos[2]), shz_vec3_scale(a, ip)), shz_vec3_scale(b, pitch_fraction));
+            o->pos[0] = s.x; o->pos[1] = s.y; o->pos[2] = s.z;
+        }
+    }
+}
+
 void anim_orient_bind(const uint8_t *model_nodes, int count, anim_orient_t out[]) {
     for (int n = 0; n < count; n++) {   /* DCMD node: translation at +8, rotation quat xyzw at +20 (as rig_init) */
         memcpy(out[n].pos, model_nodes + 44 * n + 8, 12);

@@ -885,7 +885,7 @@ Code that grew with it: `vehicle.c select_awake` slot mask is 64 bit, `pick_evic
 The gunner seat fires. Full trace, data layout, departures and tests: [WEAPON_AUDIT.md](WEAPON_AUDIT.md) "Vehicle weapons". What the vehicle side owns:
 
 * **Who guns** (units.c :8348 `unit_update_driver_and_gunner`, :5570-5600): `vehicle_t.gunner` (0 the player, actor slot + 1). The player in a gunner seat (the Warthog's W-gunner, a turret's GT-gunner, the Banshee / Ghost driver seat that also has the gunner flag) aims with his facing and fires with fire (primary) / grenade (secondary). An AI unit in the gunner slot fires through `gameplay.c gunner_attack` (registered by `level.c vehicle_gun_register`), with the vehicle weapon's `actor firing parameters` (a30 Warthog: `warthog gunner`, a50 turret: `c gun turret gunner`). A fighter's AI pilot (phase F) is a rider, not the gunner slot: its bolts follow `vehicle_fighter_wants_fire` and OpenCE's 0.97 alignment, its fuel rod the strafing run.
-* **Where from**: the vehicle model's `primary trigger` / `secondary trigger` markers (weapons.bin v6 mount, bind pose, model frame) through the vehicle's pose (`vehicle_node_pose`). The gun nodes are NOT posed by the aiming overlay (the turret and the hog gun do not visibly turn): departure 1 of WEAPON_AUDIT "Vehicle weapons".
+* **Where from**: the vehicle model's `primary trigger` / `secondary trigger` markers (weapons.bin v6 mount, bind pose, model frame) through the vehicle's pose (`vehicle_node_pose`). Since 9c AIM the gun nodes are posed by the aiming screen and the shots leave the posed barrel while a trigger is held ("Gun turrets turn (9c AIM)" below).
 * **Turrets**: an armed fixed vehicle (`vehicle_defs_t.armed_mask`, set every frame from the weapons.bin mounts) is enterable by the player; an unarmed one stays a squad unit's seat. The turret itself still never moves (departure 3 of "Gun turrets").
 * **Not checkpointed**: the weapon state (`level.c vehicle_gun[]`) is rebuilt from the vehicle's serial; a revert gives a fresh loaded gun.
 
@@ -1130,3 +1130,65 @@ Measured (scratch build `J:/halo_scratch/9c-p5`): main RAM floor (`campaign_floo
 Gaps: the Wraith fires its mortar through the vehicle weapon path (weapons.bin v6 `wraith mortar`, a projectile of the W8 pool), but the AI aims it like a direct fire gun: OpenCE's bombardment (`actor_combat.c` `weapon_bombardment_range`, `actors.c` `vehicle_gunner_bombardment`) is not ported. c_dropship_b's rec 16 (ext_b_b_dropship_b) is baked but no compiled code plays it. Frame time with b40_a's parked Ghosts and turrets in view is not measured (boot).
 
 **P5b (the Scorpion).** OpenCE `units/vehicles.c:1877 update_human_tank_physics` (the two powered points are the treads: left = speed - turn, right = turn + speed, no steering rotation) was already in `vehicle.c make_drive` for the cutscene bake; `vehicle_update :2600-2616` (a tank's turn is a speed: seeked to 0 while it stands, else to PIN(steering_angle x 2 / pi, -1, 1) x the maximum forward speed at twice the rate) is now in `vehicle_tick`, and `vehicle_type_simulated` takes a human tank with two powered points. Size: about 15 lines of runtime code (the solver itself existed). The Scorpion's vehicle flags (bits 0, 4, 6, 7, 11, no 12 / 13) make an AI driver a passenger (`actors.c:1599-1636`): the player drives it, marines ride `scorpionLF/RF/LB/RB` (their graphs have those seats; nobody's graph has `scorpion-driver` but the Chief's). b40's last 8 vehicle skips (the Scorpion's 2 `ai_vehicle_encounter`, 6 `vehicle_test_seat_list`) are real: 141 -> 133 skipped nodes, gated waits 4 -> 1. Gaps: the treads' `left_tread` / `right_tread` texture scroll and the turret / cannon aiming overlay are not drawn (the hull drives, the cannon fires along its aim through vehweapon, the gun model does not turn: as every vehicle gun, WEAPON_AUDIT adaptation 1). Tests: `tests/vehicle_tank_test.c` (run by `tests/test_vehicle.py` on the built b40 `vehicles.bin`).
+
+## Gun turrets turn (9c AIM, 2026-10-25, coded, host tested, SH4 compiled `vehicle.o level.o vehweapon.o anim.o`, not booted)
+
+The user: "100% the turret needs to turn and wraith and scorpion". The aim state already existed (`vehweapon_t.aim`, CE fidelity G / V1); the model now follows it.
+
+**OpenCE trace.**
+* Who sets the vehicle's aim: `units/units.c:5514-5517`: a unit that is not actively controlled takes `desired_aiming_vector = object.forward` every tick. A vehicle never is: `:8313-8331 unit_set_actively_controlled` sets the bit only for a unit with an actor or a player, and its callers are `ai/actors.c`, `game/players.c` and `cutscene/recorded_animations.c`. So only the gunner's copy at `:5578-5592` (`desired_aiming_vector = gunner->desired_aiming_vector`, skipped while an AI gunner is entering or exiting) overrides it. The Ghost / Wraith / Banshee driver seat also has the gunner flag, so the driver guns.
+* The rate limit: `:5833-5876`: `aiming_velocity_maximum / 30` and `aiming_acceleration_maximum / 900` of the unit tag (Warthog pi rad/s and 600 deg/s^2, Scorpion pi/2 and 800, c gun turret and Wraith pi and 400, Ghost 0 / 0 = the aim snaps, `:5839-5845`), inside the aiming screen bounds (`unit_euler_aiming_update`, `:7543 unit_clip_to_aiming_bounds`). This is `vehweapon_aim`, unchanged.
+* Which overlay: `:2628 unit_new` calls `unit_set_or_test_seat_and_weapon_label(unit, "stand", NULL, TRUE)` (`:8151`): every weapon class of the `stand` seat that has a weapon type matches, and the LAST one sets `animation.weapon_index`. `:10772-10800 unit_animation_set_state` makes the idle states' aiming screen that class' `animations[25]` (`_unit_weapon_class_animation_aiming_still`, `:10051`).
+* How it is drawn: `:11481-11556 unit_preprocess_node_orientations` turns the aiming vector into yaw / pitch relative to the object (`matrix4x3_inverse_transform_normal`, `euler_angles2d_from_vector3d`). It then calls `models/model_animations.c:1756 aiming_screen_apply` with the class' `aiming_screen_bounds` (`model_animation_definitions.h:115`: negative = right yaw / down pitch). That is a grid of (neg + pos + 1) yaw x (neg + pos + 1) pitch frames; the four frames around the angle are blended (quaternions nlerped along yaw then pitch, translations bilinear). `objects/object_types.c:874-886` runs the unit part before `units/vehicles.c:1371 vehicle_preprocess_node_orientations` (steering, speed, suspension).
+* Where the shot leaves: `items/weapons.c:2420-2445 trigger_create_projectiles`: with a gunner, `use_aiming_vector = FALSE`, so the origin AND the direction are the posed `primary trigger` / `secondary trigger` marker.
+
+**The data (b40 / c40, `tests/vehicle_aim_test.c` prints it).**
+
+| Vehicle | aim-still | grid | yaw | pitch (screen) | the barrel's pitch drawn |
+|---|---|---|---|---|---|
+| Warthog | 15 frames | 5 x 3 | all round | -15..+35 deg | -15..+35 |
+| Scorpion | 15 | 5 x 3 | all round | -15..+35 | -15..+60 |
+| c gun turret | 15 | 5 x 3 | all round | -25..+45 | -25..+45 |
+| Ghost | 3 | 1 x 3 | none (the Ghost turns) | -45..+20 | -30..+30 |
+| Wraith | 9 | 3 x 3, yaw 0 rad per frame | none (the hull turns) | 0..+90 | 0..+57 |
+| Banshee | none | | fixed guns | | |
+
+Measured on the posed models, the barrel's yaw follows the aim within 0.72 deg everywhere. The animators' pitch rows do not match the screen bounds on three vehicles (last column). OpenCE draws the same frames.
+
+**Port.**
+* Bake: `convert_anims.vehicle_aim` picks the class and clip as above. A clip that is not an overlay, or is shorter than the grid, is dropped, as aiming_screen_apply would skip it. It goes to `vehicles.bin` **DCVH v4**: a 24 B `dcvh_aim_t` per type after the driver table (`export_vehicles.py AIM`, header 64 B).
+* Rebuild: the clips were already in `anims.pak` (the vehicle graph keeps every usable clip), so **only vehicles.bin is re-exported** (`export_vehicles.py --map` for a30, a50, b30, b40, c40, d40). A v2 / v3 file still loads with `defs->aims` NULL: no gun turns, as before.
+* Pose: `vehicle_aim_pose` (vehicle.c) is aiming_screen_apply's cell: the clamps at the grid ends, and a negative fraction moving to the cell before. `anim_orient_overlay_grid` (anim.c) is its node part. `level.c pose_vehicle` applies it after the door state and before the steering grid. `vehicle_pose_with_aim` gives the angles from `vehicle_gun[]` to the draw and to the seated riders, so the Warthog gunner rides the turned gun.
+* Empty gun: `vehicle_guns_frame` aims an unmanned armed vehicle at its own forward at the tag's limits (`units.c:5514-5517`). Within 0.26 deg it copies forward and stops, so a settled gun costs nothing per frame.
+* Shot origin: while a trigger is held, `vehicle_gun_posed` poses the vehicle once that frame. Each trigger gets the skin matrix of its marker's node (`vehweapon_frame_t.posed`), so the shot leaves the turned barrel.
+
+**Departures.**
+1. The shot DIRECTION stays the clipped aiming vector (the earlier port rule), not the posed marker forward that OpenCE uses (`weapons.c:2440-2445`). With the barrel drawn, they differ where the animators' pitch differs from the bounds: the Scorpion up to 25 deg high at full elevation, the Ghost 15 deg at full depression, the Wraith 33 deg at 90. It is not changed here because it changes where shots land; the lead decides. The change is two lines in `vehweapon.c direction`: use the posed marker forward when `posed_ok`.
+2. Not checkpointed (as before): after a revert the gun starts along the hull and slews to the gunner's aim at the tag's rate.
+3. The posed marker uses the node of the FIRST marker of each trigger name for all its instances (the c gun turret's three primary instances; b40: one node).
+4. The vehicle's own idle base animation is still not played (`stand fixed idle`, the Scorpion and the Wraith: weapon class `animations[0]`, the idle state's base). The overlays go onto the bind pose, unchanged from P-B3.
+
+**Cost (SH-4, estimates, not measured).**
+* Draw: per drawn armed vehicle, 2 refined atan2 + 2 sincos (`vehweapon_local_angles`), plus one grid overlay over the nodes the clip flags (4 quaternion reads + 3 nlerps per rotated node; the Warthog clip moves 2 nodes). Before: none.
+* Tick: a settled empty gun costs one 3-term dot product. A swinging one costs the existing `vehweapon_aim` (4 atan2 + 2 sincos).
+* Firing: one extra vehicle pose (~20 nodes of `anim_world`) per firing frame per vehicle.
+* RAM: `vehweapon_frame_t` grows to 148 B on the stack. `vehicles_t` and the checkpoint are unchanged.
+
+**Sound.** No vehicle on b40 / c40 has a turn or servo sound in its data. No vehicle function reads the unit's `aiming change` (`units.c:1154`). The inputs are driver seat power, jump, engine hack, speed absolute, hover and the tread positions; the vehicle weapons export illumination, rate of fire and charge, to lights only. Nothing is wired and no AICA packet is added; OpenCE plays nothing either.
+
+**Scorpion treads (not done).**
+* The data is there: `vehicles\scorpion\shaders\tread_left` / `tread_right` (soso) scroll u by `a out` / `b out` x -1. Those are the vehicle functions 0 / 1, which read `left tread position` / `right tread position` (`units/vehicles.c:716-722`: tread / wheel circumference; the tread distance runs at `:1890-1898`).
+* The port has no per-object shader u-animation. It needs the tread distances in `vehicle_t` (8 B a vehicle, checkpointed), the soso u-animation source / scale in the DCMD shader table (convert_models.py, a models.pak rebuild), and a per-part u offset in the model draw.
+* Medium sized; left for its own patch.
+
+**Tests.**
+* `tests/test_vehicle_aim.py`: the baker on synthetic graphs, `tests/vehicle_aim_test.c` on the built b40 / c40, and the level.c wiring.
+* `tests/test_export_vehicles.py`: the v4 round trip, and a v3 file still reads.
+* `tests/test_weapons.py` (`vehweapon_test.c`): a shot from a posed marker.
+
+**Boot checks (b40).**
+* Sit in the Warthog gun and look round: the gun and the Chief turn with the view. Leave it: it swings back to the front.
+* Drive the Scorpion: the turret and the cannon follow the view. Fire sideways: the shell leaves the barrel.
+* Watch an AI Wraith: its mortar lifts before it fires.
+* Ghosts: the guns tilt with the AI's aim.
+* c40 turrets: they track the player.
