@@ -51,3 +51,9 @@ Always caveman talk. Not use regular talk. We want save token help make code bet
 - Do not pile up files: reuse one scratch folder per task under C:, number patch versions in place only when asked, and when something is superseded say so so the lead can ask the user to recycle it.
 - No junctions or symlinks into shared directories, ever. A temporary copy of the tree is made with `git archive` (or a worktree) and gets REAL copies of the data it needs.
 - Your own scratch folder under C: is exempt.
+
+## Halo 2 address data is kept (Halo 2 is the next port)
+
+- Every Halo 2 address, struct layout, tag field offset, constant or behaviour a session finds (retail `default.xbe` virtual addresses, function names, formats) is recorded THE SAME DAY in the user's offline Halo 2 decomp clone, branch `dce-notes`, folder `docs/dce_notes/` (`D:/Workspace-Claude/game-decomps/xbox/halo2-decompiled`): see its `docs/dce_notes/README.md` for the format (one markdown file per topic, CSV rows `va,name,subsystem,what,confidence,source` under `docs/dce_notes/addresses/`).
+- Scratch notes on J: are not a record: copy them into the clone before the scratch is recycled. Never rewrite another topic's file, never push that clone, and never put Halo 2 addresses only in a commit message or a chat message.
+- Anything a Halo 2 reference was used for in this repo (a departure such as the bot driver) cites its addresses and confidence in the source comment and in the clone.
