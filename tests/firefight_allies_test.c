@@ -100,7 +100,7 @@ int main(void) {
     CHECK(!ffa_all_lost(&a), "one bot with an actor: not lost");
     /* the plan */
     init_linked(&a, 2);
-    ffa_bot_view_t in = { { 12, 0, 0 }, 1.0f, 1.0e9f, 1.0e9f, 100.0f };
+    ffa_bot_view_t in = { .pos = { 12, 0, 0 }, .health_fraction = 1.0f, .fit = 1.0f, .enemy_distance = 1.0e9f, .enemy_near_body = 1.0e9f, .clock = 100.0f };
     ffa_bot_plan_t plan;
     memcpy(a.player_pos, origin, sizeof(origin));
     ffa_bot_decide(&a, 1, &in, -1, &plan);

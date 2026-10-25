@@ -1,5 +1,6 @@
 /* Host: gcc -std=gnu17 -O2 -Wall -Wextra -Werror -ffast-math "-Dmemalign(a,n)=malloc(n)" -Isrc -Ithird_party/sh4zam/include tests/firefight_allies_drive_test.c src/gameplay.c src/weapon.c src/collision.c -lm
  * The bots over the real gameplay.c (src/firefight_allies_drive.h): they follow, stand and shoot, go to a downed player and revive it, go down themselves. An open flat world. */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -187,6 +188,54 @@ int main(void) {
     CHECK(!allies.bot[0].crouched && !(game.actors[b].dcrouch & (GP_DCROUCH_HELD | GP_DCROUCH_DOWN)), "seated: the held crouch is dropped (crouched %u, dcrouch %u)",
           allies.bot[0].crouched, game.actors[b].dcrouch);
     CHECK(allies.player_state == FFA_DOWNED && allies.player_v.progress == 0.0f, "and the seated bot inside the circle does not revive (progress %f)", allies.player_v.progress);
+    /* B1 tactics: an enemy 25 wu out, standing still and armoured. The bot (follow 6 wu, leash 18) walks to the fight, strafes and crouches while it shoots, and never leaves the leash */
+    {
+        float far_x = 0.0f, side_max = 0.0f, near_min = 1.0e9f, away_max = 0.0f;
+        unsigned crouched_ticks = 0, moving_ticks = 0;
+        memset(&r, 0, sizeof(r)); setup(2, origin);
+        b = add_bot(1, 4, 0);
+        const float dummy_at[3] = { 25, 0, 0 };
+        const int dm = gameplay_spawn(&game, 20, 1, 1, GP_GRUNT, GP_COVENANT, dummy_at, 3.14159265f);
+        game.actors[dm].cooldown = 1.0e9f; game.actors[dm].health = game.actors[dm].max_body = 1.0e6f; game.actors[dm].ai_flags |= GP_AI_BRAINDEAD;
+        for (int i = 0; i < 30 * 30; i++) {
+            float before[3]; memcpy(before, game.actors[b].pos, 12);
+            ticks(1, &r, 0, NULL);
+            const float *p2 = game.actors[b].pos;
+            if (ffa_dist2d(before, p2) > 0.001f) moving_ticks++;
+            if (p2[0] > far_x) far_x = p2[0];
+            if (fabsf(p2[1]) > side_max) side_max = fabsf(p2[1]);
+            if (i > 30 * 5) { const float de = ffa_dist2d(p2, dummy_at); if (de < near_min) near_min = de; }
+            const float dp = ffa_dist2d(p2, origin); if (dp > away_max) away_max = dp;
+            crouched_ticks += (game.actors[b].dcrouch & GP_DCROUCH_DOWN) != 0;
+        }
+        CHECK(far_x > 11.0f, "it advances toward the fight (reached x %f)", far_x);
+        CHECK(away_max < 6.0f + FFA_LEASH_EXTRA_WU + 1.5f, "but not past the leash from the player (%f)", away_max);
+        CHECK(near_min > FFA_TOO_CLOSE_WU, "and stays off the enemy (%f)", near_min);
+        CHECK(side_max > 1.0f, "it strafes (sideways %f)", side_max);
+        CHECK(crouched_ticks > 30 && crouched_ticks < 30 * 28, "it shoots crouched part of the time (%u ticks)", crouched_ticks);
+        CHECK(moving_ticks > 60, "and it moves (%u ticks)", moving_ticks);
+        /* HOLD: it stays where it was and shoots, whatever is in sight */
+        memset(&r, 0, sizeof(r)); setup(2, origin);
+        b = add_bot(1, 4, 0);
+        allies.orders[0].stance = FFB_STANCE_HOLD;
+        const int dm2 = gameplay_spawn(&game, 21, 1, 1, GP_GRUNT, GP_COVENANT, dummy_at, 3.14159265f);
+        game.actors[dm2].cooldown = 1.0e9f; game.actors[dm2].health = game.actors[dm2].max_body = 1.0e6f; game.actors[dm2].ai_flags |= GP_AI_BRAINDEAD;
+        ticks(30 * 10, &r, 0, NULL);
+        CHECK(ffa_dist2d(game.actors[b].pos, origin) > 3.5f && fabsf(game.actors[b].pos[0] - 4.0f) < 0.5f, "HOLD: it stays put (x %f)", game.actors[b].pos[0]);
+        /* hurt: it falls back behind the player and crouches, then returns to the fight once healed */
+        memset(&r, 0, sizeof(r)); setup(2, origin);
+        b = add_bot(1, 8, 0);
+        const float near_at[3] = { 16, 0, 0 };
+        const int dm3 = gameplay_spawn(&game, 22, 1, 1, GP_GRUNT, GP_COVENANT, near_at, 3.14159265f);
+        game.actors[dm3].cooldown = 1.0e9f; game.actors[dm3].health = game.actors[dm3].max_body = 1.0e6f; game.actors[dm3].ai_flags |= GP_AI_BRAINDEAD;
+        game.actors[b].health = game.actors[b].max_body * 0.2f; game.actors[b].shield = 0.0f;
+        ticks(30 * 12, &r, 0, NULL);
+        CHECK(allies.tac[0].retreat && ffa_dist2d(game.actors[b].pos, origin) < 4.5f, "hurt: it falls back to the player (%f, retreat %u)", ffa_dist2d(game.actors[b].pos, origin), allies.tac[0].retreat);
+        CHECK(game.actors[b].dcrouch & GP_DCROUCH_DOWN, "and shoots crouched from there");
+        game.actors[b].health = game.actors[b].max_body; game.actors[b].shield = game.actors[b].max_shield;
+        ticks(30 * 12, &r, 0, NULL);
+        CHECK(!allies.tac[0].retreat && ffa_dist2d(game.actors[b].pos, near_at) < FFA_FIGHT_WU + 4.0f, "healed: back to the fight (%f, retreat %u, health %f)", ffa_dist2d(game.actors[b].pos, near_at), allies.tac[0].retreat, allies.bot[0].health);
+    }
     /* alone: nothing to do, no crash */
     memset(&r, 0, sizeof(r)); setup(1, origin);
     game.player.dead = 1;
