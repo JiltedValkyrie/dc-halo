@@ -121,13 +121,15 @@ int main(int argc, char **argv) {
                         check_page(&m, wide);
                     }
         /* every other page, every row and a few states of each */
-        for (int page = 0; page <= PAGE_OP_ARMOUR_UP; page++)
+        for (int page = 0; page <= PAGE_OP_BASE; page++)
             for (int row = 0; row < 24; row++)
                 for (int v = 0; v < 4; v++) {
                     menu_init(&m);
                     if (wide) m.video.res_index = VIDEO_RES_WIDE;
                     m.page = (menu_page_t)page;
                     m.main_row = row % 6; m.settings_row = row % SETTINGS_ROWS; m.controls_row = row % CONTROLS_ROWS; m.campaign_row = row % 3; m.pause_row = row % 5; m.vmu_row = row % (VMU_SLOTS + 1); m.remap_row = row % REMAP_ROWS;
+                    m.base_row = row % BASE_ROWS; m.base_msg = (row + v) % 6; m.op.supply = (uint32_t)(v * 33333); m.op.contracts = v ? 0xFFFFFFu : 0u; m.op.armoury_pick = (uint8_t)(v % 4);
+                    for (int q = 0; q < OPS_FACILITIES; q++) m.op.base[q] = (uint8_t)((q + v + row) % 4);
                     m.rost_row = row % OPS_ROSTER; m.au_old = row % 2; m.au_new = row % 2 + 1; m.op.earned = (uint32_t)(row * 400);
                     for (int q = 0; q < OPS_ROSTER; q++) { m.op.bot[q].state = (uint8_t)((q + v) % 3); m.op.bot[q].affinity = (uint8_t)(q * 5); }
                     m.op_row = row % OP_ROWS; m.you_row = row % YOU_ROWS; m.int_row = row % OPS_INTEREST_BITS; m.you_edit = v & 1; m.you_pos = v % OPS_TAG_LEN;
