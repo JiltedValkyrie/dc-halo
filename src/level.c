@@ -15,7 +15,8 @@
 #include "firefight_report.h"   /* the CARNAGE REPORT: counters and the end of run screen */
 #include "firefight_overlay.h"  /* FIREFIGHT's pause overlay: START opens it over the running game */
 #include "firefight_tp.h"
-#include "grenade_throw.h"      /* the player's grenade throw: wind-up, the hand at frame 2, the release at the clip's key frame (OpenCE units.c) */       /* FIREFIGHT's third person: the camera spring, the aim through the reticle, the legs */
+#include "grenade_throw.h"
+#include "firefight_mix.h"      /* FIREFIGHT's wave composer: each unit's kind and weapon by the wave (the director keeps the count and the timing) */      /* the player's grenade throw: wind-up, the hand at frame 2, the release at the clip's key frame (OpenCE units.c) */       /* FIREFIGHT's third person: the camera spring, the aim through the reticle, the legs */
 #include "outpost_intro.h"   /* the OUTPOST opening and its reader (level_outpost_intro) */
 #include "firefight_tags.h"   /* name tags and typing dots over the allies (firefight_tags_draw) */
 #include "firefight_chat.h"     /* ... its CHAT LOG tab (83's chat lines) */
@@ -11615,6 +11616,13 @@ static void draw_projectiles(void) {
                 draw_streak(FX_SHEET_FLASH, 1, head, head, 0.05f, argb);
             } else
                 draw_streak(FX_SHEET_SMOKE, 0, head, head, 0.022f, 0xff606058u);   /* a frag grenade: a dark ball */
+        } else if (d->render_class == WPN_RENDER_TRACER) {
+            /* 53 VF2, DEPARTURE: OpenCE draws no model for these either, it draws their attachments: the Scorpion's tank shell vehicles\scorpion\shell is a contrail (cont), the Wraith's mortar
+             * an effect (vehicles\wraith\effects\wraith mortar), a looping sound and a light volume (mgs2). Contrails, light volumes and the mortar's particle effect are not in the port: a
+             * glowing streak stands for each (the shell: a hot white-yellow streak, 0.9 wu long at its 100 wu/s; the mortar: a large orange glow and a short tail, with a smoke puff
+             * trail from the update loop). */
+            if (d->contrail_tag != WPN_NONE) draw_streak(FX_SHEET_FLASH, 1, head, tail, 0.07f, 0xffffe8b0u);
+            else draw_streak(FX_SHEET_FLASH, 1, head, tail, 0.14f, 0xffff9a48u);
         } else if (d->area_cutoff <= 0.0f && fx_sheet_ready(FX_SHEET_NEEDLE)) {
             /* A needle. OpenCE draws its model (weapons\needler\projectile, shader `needler luminous`, the `needler needles` map) and the
              * `needler contrail` contrail, both additive with WHITE vertex colour: the pink is the maps' own. Dreamcast: one additive quad of
@@ -17354,6 +17362,55 @@ static void firefight_music(int arena, int wave) {
 
 /* One order of the director made real: a free package row (round robin: the oldest dead unit's), the unit written into it, the row's past cleared (the old record, the old
  * body, the old drop), the unit placed. A Hunter beyond FF_HEAVY_LIVE_MAX alive is made the unit before it in the roster. Returns the row, or -1 when none is free. */
+/* The wave composer (firefight_mix.h; Halo: DCE DEPARTURE). The roster entries as kind + weapon + what the host can give the kind instead: the weapon classes of the kind's graph (its stance columns) whose weapon the host's
+ * weapons.bin has, with the trigger of that weapon (the first variant of the host that carries it). Built once a run, after the models are resident. ff_row_weapon: the WPN_* kind a row's unit was given instead of
+ * its variant's (0xFF none), applied to its actor every tick (a re-spawn after a suspension takes the variant's again): a->weapon (the stance, the held model, the drop) and a->ai_trigger (the shot and its sound);
+ * KNOWN difference: the burst, rate and error numbers stay the variant's (its aifire row). */
+static const uint8_t ff_mix_wpn[FFM_W_COUNT] = { 0xFF, WPN_PISTOL, WPN_PLASMA_PISTOL, WPN_RIFLE, WPN_PLASMA_RIFLE, WPN_NEEDLER, WPN_SHOTGUN, WPN_ROCKET, 0xFF, 0xFF };
+static ffm_entry_t ff_mix_e[FFM_ENTRIES];
+static unsigned ff_mix_n;
+static int ff_mix_ready;
+static ffm_plan_t ff_mix;
+static uint8_t ff_row_weapon[FF_SPAWN_ROWS];
+static uint16_t ff_kind_trigger[WPN_TYPES];
+static void ff_mix_reset(void) { ff_mix_ready = 0; ff_mix_n = 0; memset(&ff_mix, 0, sizeof(ff_mix)); memset(ff_row_weapon, 0xFF, sizeof(ff_row_weapon)); }
+static void ff_mix_prepare(void) {
+    ff_mix_ready = 1;
+    for (unsigned k = 0; k < WPN_TYPES; k++) {
+        ff_kind_trigger[k] = WPN_NO_TRIGGER;
+        for (unsigned v = 0; v < wpn_variant_count(); v++) {
+            const wpn_variant_t *va = wpn_variant_at(v);
+            if (va && va->ai_trigger != WPN_NO_TRIGGER && weapon_kind_for_tag(va->weapon_tag) == (int)k) { ff_kind_trigger[k] = va->ai_trigger; break; }
+        }
+    }
+    ff_mix_n = ff_ros.count < FFM_ENTRIES ? ff_ros.count : FFM_ENTRIES;
+    for (unsigned i = 0; i < ff_mix_n; i++) {
+        ffm_entry_t *e = &ff_mix_e[i];
+        e->kind = (uint8_t)ffm_kind_of(ff_ros.kind[i], ff_ros.label[i]);
+        e->weapon = (uint8_t)ffm_weapon_of(ff_ros.label[i]);
+        e->override_mask = 0;
+        const model_t *m = NULL;
+        for (unsigned j = 0; j < model_count; j++) if (models[j].tag == ff_ros.model_tag[i]) { m = &models[j]; break; }
+        for (int w = 1; m && w < FFM_W_COUNT; w++) {
+            const unsigned k = ff_mix_wpn[w];
+            const wpn_def_t *d = k < WPN_TYPES ? weapon_def(k) : NULL;
+            if (d && d->tag != WPN_NONE && ff_kind_trigger[k] != WPN_NO_TRIGGER && m->stance_idle[k] >= 0) e->override_mask |= (uint16_t)(1u << w);
+        }
+        printf("FIREFIGHT mix %u: %s = %s with %s, may carry %04x\n", i, ff_ros.label[i], ffm_kinds[e->kind].name, ffm_weapon_names[e->weapon], (unsigned)e->override_mask);
+    }
+}
+/* Once a tick: the units given another weapon keep it (firefight_tick). */
+static void ff_mix_apply_weapons(void) {
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        gameplay_actor_t *a = &gameplay.actors[i];
+        if (!a->occupied || a->state == GP_DEAD || a->id >= FF_SPAWN_ROWS || ff_is_bot_id(a->id)) continue;
+        const uint8_t k = ff_row_weapon[a->id];
+        if (k >= WPN_TYPES || a->weapon == k) continue;
+        a->weapon = k;
+        a->ai_trigger = ff_kind_trigger[k];
+    }
+}
+
 static int firefight_spawn(const ff_order_t *o) {
     const uint32_t pkg_all = campaign_package_spawns(&campaign), pkg = pkg_all > FF_BOT_ROWS ? pkg_all - FF_BOT_ROWS : 0;   /* the last rows are the bots' */
     if (!pkg || !ff_ros.count) return -1;
@@ -17362,10 +17419,21 @@ static int firefight_spawn(const ff_order_t *o) {
     if (row == UINT32_MAX) return -1;
     ff.next_row = (row + 1u) % pkg;
     unsigned ri = o->roster_index < ff_ros.count ? o->roster_index : ff_ros.count - 1u;
+    uint8_t row_weapon = 0xFF;
+    {   /* the composer: the wave's kind and weapon for this unit, from the run's seed (firefight_mix.h); the director's own pick stays the fallback */
+        if (!ff_mix_ready) ff_mix_prepare();
+        const int wave = ff.dir.wave < 1 ? 1 : ff.dir.wave;
+        if (ff_mix.wave != wave || !ff_mix.count) ffm_compose(&ff_mix, ff_mix_e, ff_mix_n, wave, ff_wave_units(wave) + (ff_dir_is_mayhem(&ff.dir) ? FF_MAYHEM_EXTRA_UNITS : 0u), ff.dir.seed);
+        const ffm_unit_t *mu = ffm_next(&ff_mix);
+        if (mu && mu->entry < ff_ros.count) {
+            ri = mu->entry;
+            if (mu->weapon != ff_mix_e[ri].weapon) row_weapon = ff_mix_wpn[mu->weapon];
+        }
+    }
     if (ff_ros.heavy[ri]) {
         unsigned heavy = 0;
         for (uint32_t r = 0; r < campaign.spawn_count; r++) if (campaign_spawn_alive(&campaign, r) && campaign.spawns[r].kind == ff_ros.kind[ri]) heavy++;
-        if (heavy >= FF_HEAVY_LIVE_MAX) while (ri > 0 && ff_ros.heavy[ri]) ri--;
+        if (heavy >= FF_HEAVY_LIVE_MAX) { while (ri > 0 && ff_ros.heavy[ri]) ri--; row_weapon = 0xFF; }
     }
     uint8_t wish = o->wish;
     if (wish == FF_WISH_GIANT || wish == FF_WISH_CARRIER) {   /* the caps: giants and carriers alive (a wish over the cap is an ordinary unit) */
@@ -17378,6 +17446,8 @@ static int firefight_spawn(const ff_order_t *o) {
             if (c < ff_ros.count) ri = c; else wish = FF_WISH_NORMAL;
         } else wish = FF_WISH_NORMAL;
     }
+    if (wish == FF_WISH_GIANT || wish == FF_WISH_CARRIER) row_weapon = 0xFF;   /* MAYHEM's giant (the weakest entry) and carrier keep their own */
+    ff_row_weapon[row] = row_weapon;
     gameplay_forget_actor(&gameplay, row);
     const int cs = corpse_find_by_actor(&corpse_pool, row);
     if (cs >= 0) { corpse_remove(&corpse_pool, cs); corpse_vis[cs].valid = 0; }
@@ -17960,6 +18030,7 @@ static void firefight_tick(float dt, int accept, int back) {
                 break;
             }
     }
+    ff_mix_apply_weapons();   /* the composer's weapon on the units it gave one (a new unit at once, a re-spawned one again) */
     if (events & FF_EV_WAVE_END) firefight_wave_end(ff.dir.ended_wave, ff.dir.ended_by_timer);
     firefight_vehicles_tick(events);   /* FFVEH: the Warthog at the run's start and at a wave's end */
     if (events & FF_EV_MAYHEM) {   /* wave 10 of an arena that has one */
@@ -18080,7 +18151,8 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
             const gameplay_actor_t *ga=&gameplay.actors[i];
             /* the variant's own weapon first (an AI-only weapon such as the hunter's fuel rod has no WPN_* kind: it used to fall back to the pistol) */
             const wpn_variant_t *va=ga->vlink==GP_VLINK_LINKED ? wpn_variant_at(ga->variant) : NULL;
-            const wpn_trigger_def_t *t=va ? weapon_trigger_at(va->ai_trigger) : NULL;
+            const wpn_trigger_def_t *t=weapon_trigger_at(ga->ai_trigger);   /* the actor's own trigger: the variant's, or FIREFIGHT's weapon override (ff_mix_apply_weapons) */
+            if(!t) t=va ? weapon_trigger_at(va->ai_trigger) : NULL;
             if(!t || t->effects[0].fire_sound==WPN_NONE) t=ga->weapon<WPN_TYPES ? weapon_trigger(ga->weapon,0) : NULL;
             if(t && t->effects[0].fire_sound!=WPN_NONE) sound=t->effects[0].fire_sound;
             actor_fire_start(i,&gameplay.actors[i]);
@@ -21353,7 +21425,7 @@ after_input:
             PROFILE_JOB(FP_PHYSICS, actor_settle());   /* the actors in the air that did not walk: gravity (OpenCE steps every biped's physics every tick) */
             for(int i=0;i<GP_MAX_PROJECTILES;i++) {   /* a rocket leaves a smoke trail: one puff every other tick (the exhaust contrail, W7) */
                 const gameplay_projectile_t *pr=&gameplay.projectiles[i];const wpn_projectile_def_t *pd=pr->active ? weapon_projectile(pr->def) : NULL;
-                if(pd && pd->render_class==WPN_RENDER_MODEL && pd->area_cutoff>0 && !(pr->flags&GP_PF_ATTACHED) && (gameplay.tick+i)%2==0) fx_trail(&fx_pool,pr->pos);
+                if(pd && (pd->render_class==WPN_RENDER_MODEL || (pd->render_class==WPN_RENDER_TRACER && pd->contrail_tag==WPN_NONE)) && pd->area_cutoff>0 && !(pr->flags&GP_PF_ATTACHED) && (gameplay.tick+i)%2==0) fx_trail(&fx_pool,pr->pos);   /* the mortar leaves a smoke trail like a rocket (53 VF2) */
             }
             /* OpenCE ai_scripting_strength reads encounter body vitality, not
              * just living count. Keep the script ledger current before its
@@ -24774,6 +24846,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         memset(ff_veh.board, 0, sizeof(ff_veh.board)); memset(ff_veh.board_vi, 0, sizeof(ff_veh.board_vi));
         memset(ff_veh.ghost_serial, 0, sizeof(ff_veh.ghost_serial)); memset(ff_veh.ghost_wave, 0, sizeof(ff_veh.ghost_wave));
         memset(&ff_overlay, 0, sizeof(ff_overlay));   /* a fresh run starts with the overlay closed */
+        ff_mix_reset();   /* the wave composer builds its entries again once the run's models are resident */
         ff_tp_reset();   /* ... and the third person camera, legs and pending throw from rest */
         ff_input_reset();   /* ... and the chat's and the director's held-button edges */
         memset(&ff_allies, 0, sizeof(ff_allies)); ff_allies_ready = 0; ff_invuln_left = 0.0f; ff_revive_sound_tick = 0;   /* the allies start with the run's first tick */

@@ -39,8 +39,9 @@ enum { WPN_TRIGGER_IDLE, WPN_TRIGGER_CHARGING, WPN_TRIGGER_CHARGED, WPN_TRIGGER_
 #define WPN_NO_PROJECTILE 0xFFFFu   /* projectile_def: no projectile (also the built-in hitscan fallback: flat damage) */
 #define WPN_NO_TRIGGER 0xFFFFu      /* wpn_variant_t.ai_trigger: the actor is unarmed or its weapon has no trigger */
 #define WPN_MATERIALS 33           /* material responses per projectile (the shipped tags: up to 33) */
-/* projectile_def.render_class */
-enum { WPN_RENDER_BULLET, WPN_RENDER_BOLT, WPN_RENDER_MODEL, WPN_RENDER_GRENADE };
+/* projectile_def.render_class. TRACER (53 VF2): an explosive projectile with no model and no light that its tag draws through attachments only (the Scorpion's tank shell: a
+ * `cont` contrail; the Wraith's mortar: an effect, a looping sound, a light volume): the port draws a glowing streak (level.c); a bullet stays WPN_RENDER_BULLET, invisible. */
+enum { WPN_RENDER_BULLET, WPN_RENDER_BOLT, WPN_RENDER_MODEL, WPN_RENDER_GRENADE, WPN_RENDER_TRACER };
 /* wpn_response_t default / potential actions (items/projectiles.c :1591-1800) */
 enum { WPN_RESP_DISAPPEAR, WPN_RESP_DETONATE, WPN_RESP_REFLECT, WPN_RESP_OVERPENETRATE, WPN_RESP_ATTACH };
 

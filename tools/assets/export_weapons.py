@@ -77,7 +77,7 @@ difficulty + damage data, v3 the weapon expansion, W1; an older file is refused 
       arming_delta, timer_delta_lo, timer_delta_hi (1 / ticks, 0: none), dmg_dist_lo, dmg_dist_hi (air damage range),
       impact{min, lo, hi f32, flags u32}, attached{min, lo, hi}, area{min, lo, hi, falloff, cutoff, core f32, flags u32} (the
       detonation effect's first damaging jpt!: radius = falloff / cutoff), super{min, lo, hi, falloff, cutoff},
-      model_tag, contrail_tag, detonation_sound, started_sound (the detonation started effect) u32, light_rgb565 u16, timer_starts u8, render_class u8 (0 bullet, 1 energy
+      model_tag, contrail_tag, detonation_sound, started_sound (the detonation started effect) u32, light_rgb565 u16, timer_starts u8, render_class u8 (0 bullet, 4 tracer: a model-less explosive shell drawn as a streak (53 VF2), 1 energy
       bolt, 2 model projectile, 3 grenade), response_index u8[33] (into the response block), pad 3
   response 60B (wpn_response_t), deduplicated; one per material response of a projectile (33 materials each):
       default, potential, potential_flags, scale_by, flags u8, pad 3, skip, angle_lo, angle_hi, velocity_lo, velocity_hi,
@@ -547,6 +547,12 @@ class Projectiles:
         model = idx(p["model"])
         # thrown grenades have no initial velocity: the thrower gives it (units.c:11870)
         render = 3 if v0 < 0.01 and model != NONE else 1 if light is not None else 2 if model != NONE else 0
+        # 53 VF2 (render class 4, a tracer): an EXPLOSIVE projectile with no model and no light whose tag draws itself through its attachments only (the Scorpion's tank
+        # shell: a `cont` contrail; the Wraith's mortar: an effect, a looping sound and a light volume widget). Halo draws the contrail / effect / widget; the port
+        # draws a cheap glowing streak (src/level.c). A bullet (no area damage) stays class 0: hitscan-like and invisible, as before.
+        visible = any(a["type"] and a["type"].cls in ("cont", "effe", "pctl", "ligh") for a in p["attachments"]) or len(p["widgets"]) > 0
+        if render == 0 and visible and area[4] > 0.0:
+            render = 4
         responses = [self.response(r) for r in p["projectile material response"]]
         if len(responses) > RESPONSES:
             raise ValueError(f"{dep.tag.path}: {len(responses)} material responses")
