@@ -18024,6 +18024,7 @@ static void firefight_allies_frame(float dt) {
             b->actor = (int16_t)firefight_bot_actor(i);
         } else if (ghost == FFA_GHOST_DOWN) ffa_bot_died(&ff_allies, i + 1, b->pos);   /* a normal down: the chat, the report, the player's revive */
     }
+    for (unsigned i = 0; i < FFA_BOTS; i++) ff_allies.bot[i].boarding = ff_veh.board[i] != 0;   /* walking to a Warthog seat: ffa_frame leaves it to the boarding code below */
     int res[FFA_BOTS + 1];
     ffa_frame(&gameplay, &ff_allies, dt, ff.dir.clock, gameplay.player.crouched, res);
     if (res[0] == FFV_EV_REVIVED) firefight_player_up();   /* before the next ffa_frame sees player.dead with an ALIVE player */

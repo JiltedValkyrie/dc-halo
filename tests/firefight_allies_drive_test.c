@@ -353,6 +353,19 @@ int main(void) {
         ffa_init(&allies, 2);
         CHECK(allies.route == NULL && allies.los == NULL, "ffa_init keeps what the level set (here: nothing)");
     }
+    /* 9c, playtest 2 item 17: a bot walking to a seat (boarding) keeps the goal the level gave it: no follow, tactics, pack or route touches it */
+    {
+        memset(&r, 0, sizeof(r)); setup(2, origin);
+        b = add_bot(1, 20, 0);
+        allies.bot[0].boarding = 1;
+        game.actors[b].goal_valid = 1; game.actors[b].goal[0] = 30.0f; game.actors[b].goal[1] = 30.0f; game.actors[b].goal[2] = 0.0f;
+        game.actors[b].ai_flags &= (uint16_t)~GP_AI_HOLD;
+        ticks(30 * 3, &r, 0, NULL);
+        CHECK(game.actors[b].goal_valid && game.actors[b].goal[0] == 30.0f && game.actors[b].goal[1] == 30.0f && !(game.actors[b].ai_flags & GP_AI_HOLD), "boarding: the level's goal and flags are untouched (goal %f %f)", game.actors[b].goal[0], game.actors[b].goal[1]);
+        allies.bot[0].boarding = 0;
+        ticks(30 * 2, &r, 0, NULL);
+        CHECK(game.actors[b].goal[0] != 30.0f, "and the bot follows again when it is not boarding");
+    }
     /* alone: nothing to do, no crash */
     memset(&r, 0, sizeof(r)); setup(1, origin);
     game.player.dead = 1;

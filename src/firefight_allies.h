@@ -77,6 +77,7 @@ typedef struct {
     uint8_t state;         /* FFA_* */
     int16_t actor;         /* the gameplay actor slot, -1 none */
     uint8_t crouched;      /* the level sets it: the bot is standing in a circle and crouched (gameplay_actor_t dcrouch DOWN) */
+    uint8_t boarding;      /* the level sets it each tick before ffa_frame: the bot is walking to a vehicle seat (ff_veh.board); the foot plans (follow, tactics, packs, route) leave it alone */
     float pos[3];
     float health, shield;  /* 0..100 percent, the level's copy for the HUD and the decisions */
 } ffa_bot_t;
