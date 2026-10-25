@@ -470,10 +470,18 @@ def h2_items(entry, assets=None):
         out = [(dict(first[0], index=entry["index"], label=entry["label"]),) + tuple(first[1:])]
     else:
         posed = (dict(first[0], index=0xFFFF, hidden=True),) + tuple(first[1:4]) + (dict(first[4], row_flags=first[4]["row_flags"] | ROW_HIDDEN),) + tuple(first[5:])
-        view_stats = dict(alt[4], row_flags=ROW_ANIMS, anims=chief_anims(assets), name=entry["tag"])
+        # his OWN look on the play body's mesh (the same Halo 2 UV atlas): his diffuse and its bump texels (her rule: the gallery's one raw map is his bump),
+        # not the ALT row's Mark VI armour map, its 512 twin or the player's swatch copies (FIREFIGHT's). The SMG's bump stays on the posed row: no SMG here.
+        view_maps = {k: v for k, v in alt[5].items() if k not in alt[4].get("hero512_of", {})}
+        for k in (h2_chief.ID_DIFFUSE, h2_chief.ID_BUMP):
+            if k in first[5]:
+                view_maps[k] = first[5][k]
+        bump = {h2_chief.ID_BUMP: h2_chief.ID_DIFFUSE} if h2_chief.ID_BUMP in view_maps else {}
+        view_stats = {k: v for k, v in alt[4].items() if k not in ("hero512_of", "copies")}
+        view_stats.update(row_flags=ROW_ANIMS | (ROW_BUMP if bump else 0), anims=chief_anims(assets), name=entry["tag"], bump_of=bump)
         if cyborg_proxy:
             view_stats["shadow_proxy"] = cyborg_proxy
-        out = [(dict(alt[0], index=entry["index"], label=entry["label"], tag=entry["tag"], hidden=False), alt[1], alt[2] + 1, alt[3], view_stats, alt[5], {}), posed]
+        out = [(dict(alt[0], index=entry["index"], label=entry["label"], tag=entry["tag"], hidden=False), alt[1], alt[2] + 1, alt[3], view_stats, view_maps, {}), posed]
     cat = {e["tag"]: e for e in catalog()}
     views = []
     for tag, body in BODY_VIEWS.items():

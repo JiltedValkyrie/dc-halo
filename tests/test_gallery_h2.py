@@ -22,7 +22,8 @@ class H2Entry(unittest.TestCase):
     def setUpClass(cls):
         import build_gallery as bg
         import h2_chief as hc
-        cls.bg, cls.hc = bg, hc
+        import outpost_bodies as ob
+        cls.bg, cls.hc, cls.ob = bg, hc, ob
         real = bg.catalog
 
         def catalog():
@@ -51,23 +52,35 @@ class H2Entry(unittest.TestCase):
         bg = self.bg
         rows = self.rows()
         self.assertEqual(self.pak, self.disc2)
-        # his row + L1-L4, fp arms, fp body, SMG L1-L2 (8 hidden), the ALT BODY row (9c piece B: SETTINGS > MASTER CHIEF) and the seven OUTPOST / FIREFIGHT
-        # bot bodies (9c bodies: male marine x3 heads, female marine x3 heads, female Spartan; outpost_bodies.py)
-        self.assertEqual(len(rows), 17)
-        self.assertEqual((rows[0][0], rows[0][1]), (self.index, bg.ROW_ANIMS | bg.ROW_START_FIRST | bg.ROW_BUMP | bg.ROW_DETAIL))
+        # 40_gallery_anims (her ask 2026-10-25): his viewer row is his play body on the Halo 1 Chief's gameplay graph (with his own diffuse and bump), then his own
+        # 33 node posed row (hidden, the poses kept), L1-L4, fp arms, fp body, SMG L1-L2 (8 hidden), the ALT BODY row (9c piece B: SETTINGS > MASTER CHIEF), the eight
+        # OUTPOST / FIREFIGHT bot bodies (outpost_bodies.py BODIES) and the three female marines' viewer rows (catalog 59-61, HUMANS)
+        views = [r for r in rows if not r[1] & bg.ROW_HIDDEN]
+        self.assertEqual([r[0] for r in views], [self.index, 59, 60, 61])
+        self.assertEqual(views[0][1], bg.ROW_ANIMS | bg.ROW_BUMP)
+        self.assertTrue(all(r[1] == bg.ROW_ANIMS for r in views[1:]))
+        self.assertEqual(rows[1][0], 0xFFFF)
+        self.assertEqual(rows[1][1], bg.ROW_ANIMS | bg.ROW_START_FIRST | bg.ROW_BUMP | bg.ROW_DETAIL | bg.ROW_HIDDEN)   # his own posed row
         kinds = {}
-        for r in rows[1:]:
+        for r in rows[2:]:   # after his viewer row and his own posed row (both checked above)
+            if not r[1] & bg.ROW_HIDDEN:
+                continue
             self.assertEqual(r[0] & 0xFF00 if r[1] & bg.ROW_BODY else r[0], 0xFE00 if r[1] & bg.ROW_BODY else 0xFFFF)   # a body row: catalog 0xFE00 | body id
             self.assertTrue(r[1] & bg.ROW_HIDDEN)
             self.assertEqual(r[1] & ~(bg.ROW_HIDDEN | bg.ROW_ALT | bg.ROW_BODY), 0)
             kind = "alt" if r[1] & bg.ROW_ALT else "body" if r[1] & bg.ROW_BODY else "hidden"
             kinds[kind] = kinds.get(kind, 0) + 1
-        self.assertEqual(kinds, {"hidden": 8, "alt": 1, "body": 7})
-        self.assertLess(len(self.pak), 3 * 1048576)   # a disc file read row by row (no RAM copy): 2.62 MiB with the ALT BODY row and the seven bot bodies (about 0.73 MiB)
+        self.assertEqual(kinds, {"hidden": 8, "alt": 1, "body": len(self.ob.BODIES)})
+        self.assertLess(len(self.pak), 5 * 1048576)   # a disc file read row by row (no RAM copy): 2.62 MiB with the ALT BODY row and the bot bodies, 4.23 MiB with the viewer rows of 40_gallery_anims (his play body with his maps, the three female marines, the Chief's 432 KB graph stored once)
 
     def test_bump_texels_ride_the_base_maps(self):
+        """His own posed row keeps both bumps (armour, SMG); the viewer row (no SMG) carries the armour's under his diffuse."""
         bg = self.bg
-        row = self.rows()[0]
+        view = self.rows()[0]
+        texs = [bg.TEX.unpack_from(self.pak, view[5] + 32 * i) for i in range(view[6])]
+        self.assertEqual([t[5] for t in texs if t[9] == bg.BUMP_DATA_INDEX], [self.hc.BUMP_SIDE])
+        self.assertFalse([t for t in texs if t[9] == bg.HERO512_DATA_INDEX])   # not the ALT row's Mark VI 512 twin
+        row = self.rows()[1]
         tex_off, tex_count = row[5], row[6]
         texs = [bg.TEX.unpack_from(self.pak, tex_off + 32 * i) for i in range(tex_count)]   # tag, off, size, w, h, side, fmt, flags, mips, di, height
         bumps = [t for t in texs if t[9] == bg.BUMP_DATA_INDEX]
@@ -84,7 +97,11 @@ class H2Entry(unittest.TestCase):
         import shadow_proxy as sp
         self.assertEqual(self.proxies, self.proxies2)
         rows = sp.read_pak(self.proxies)
-        self.assertEqual([tag for tag, _ in rows], [self.index])   # hidden LODs never shadow
+        self.assertEqual([tag for tag, _ in rows], [self.index, 59, 60, 61])   # hidden LODs never shadow; the viewer rows (play bodies on the Halo 1 rig) take the cyborg's shell
+        cyborg = dict(sp.read_pak((self.bg.ROOT / "assets_build" / "a10" / sp.PAK_NAME).read_bytes()))
+        self.assertTrue(all(r == rows[0][1] for _, r in rows))
+        self.assertIn(rows[0][1], cyborg.values())
+        return   # the H2 bone shell below rides the hidden posed row, which no viewer row shadows
         row = rows[0][1]
         nv, nt = sp.ROW_HEADER.unpack_from(row)
         points, bones, triangles = sp.load_proxy()
@@ -100,7 +117,20 @@ class H2Entry(unittest.TestCase):
 
     def test_own_rig_and_pose_graph(self):
         bg = self.bg
-        row = self.rows()[0]
+        clips_of = {}
+        for k, want in ((0, (19, None)), (1, (33, 3))):   # the viewer row: the Chief's gameplay graph; his posed row: his own three poses
+            row = self.rows()[k]
+            model_tag, anim_off, anim_count = row[2], row[7], row[8]
+            table = [struct.unpack_from("<III", self.pak, anim_off + 8 + 12 * i) for i in range(anim_count)]
+            rig = next(t for t in table if t[0] == model_tag)
+            antr = struct.unpack_from("<I", self.pak, rig[1] + 4)[0]
+            graph = next(t for t in table if t[0] == (bg.GRAPH_KEY | antr))
+            nodes, clips = struct.unpack_from("<HH", self.pak, graph[1] + 4)
+            self.assertEqual(nodes, want[0])
+            clips_of[k] = clips
+        self.assertEqual(clips_of[1], 3)
+        self.assertGreater(clips_of[0], 60)   # b30's 95 (the rifle run among them)
+        row = self.rows()[1]
         model_tag, anim_off, anim_count = row[2], row[7], row[8]
         self.assertEqual(self.pak[anim_off:anim_off + 4], b"DCAP")
         table = [struct.unpack_from("<III", self.pak, anim_off + 8 + 12 * i) for i in range(anim_count)]
