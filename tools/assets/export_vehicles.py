@@ -84,9 +84,11 @@ import convert_anims as ca  # noqa: E402
 import halotags as ht  # noqa: E402
 
 NONE = 0xFFFFFFFF
-VERSION = 2
+VERSION = 3              # v3 (VEHICLES P4): the AI driver table after the spheres; src/vehicle.c still reads a v2 file (no driver table)
 MAGIC = b"DCVH"
-HEADER = struct.Struct("<4sHHHH11I")
+HEADER = struct.Struct("<4sHHHH12I")
+HEADER_V2 = struct.Struct("<4sHHHH11I")
+DRIVER = struct.Struct("<6f")   # dcvh_driver_t: sideslip, steering max, throttle max, oversteer lower / upper bound, pathfinding radius
 TYPE = struct.Struct("<5IBBBB2I4f2ffff4f2ff3f3f2f8H2hf2H4h5f" "3fIf4H8f")   # v2 tail: body, destroyed, child, coll flags, hull mult, 4 u16, 8 AI floats
 SPHERE = struct.Struct("<4f")
 PHYSICS = struct.Struct("<38f")
@@ -97,7 +99,7 @@ SEAT = struct.Struct("<32s32s32shhI2f5fhhI3f")
 PLACEMENT = struct.Struct("<HHhHhh3f3ffHH")
 CAMERA_TRACK = struct.Struct("<27f")
 MATERIAL = struct.Struct("<5f")
-SIZES = {"HEADER": (HEADER, 56), "TYPE": (TYPE, 244), "PHYSICS": (PHYSICS, 152), "POINT": (POINT, 60), "POWERED": (POWERED, 28),
+SIZES = {"HEADER": (HEADER, 60), "DRIVER": (DRIVER, 24), "TYPE": (TYPE, 244), "PHYSICS": (PHYSICS, 152), "POINT": (POINT, 60), "POWERED": (POWERED, 28),
          "SUSPENSION": (SUSPENSION, 12), "SEAT": (SEAT, 152), "PLACEMENT": (PLACEMENT, 44), "CAMERA_TRACK": (CAMERA_TRACK, 108),
          "MATERIAL": (MATERIAL, 20), "SPHERE": (SPHERE, 16)}
 for _name, (_struct, _size) in SIZES.items():
@@ -188,6 +190,7 @@ def pack(model):
     table(([c for point in track for c in point] for track in model["camera_tracks"]), CAMERA_TRACK)
     table(((*m,) for m in model["materials"]), MATERIAL)
     table(((*fpad(s["pos"], 3), s["radius"]) for s in model.get("spheres", [])), SPHERE)
+    table((tuple(t.get(k, 0.0) for k in DRIVER_KEYS) for t in types), DRIVER)
     out[:HEADER.size] = HEADER.pack(MAGIC, VERSION, len(model["materials"]), len(types), len(model["placements"]), *offsets)
     return bytes(out)
 
@@ -205,6 +208,7 @@ def _type_row(t):
 
 
 V2_BODY_KEYS = ("body_vitality", "body_destroyed_threshold", "child_damage_fraction")
+DRIVER_KEYS = ("ai_sideslip_distance", "ai_steering_max_angle", "ai_throttle_max", "ai_oversteer_lo", "ai_oversteer_hi", "ai_pathfinding_radius")
 V2_AI_KEYS = ("ai_destination_radius", "ai_avoidance_distance", "ai_strafing_stop_range", "ai_charge_repeat_time", "ai_fire_range", "ai_combat_lo",
               "ai_combat_hi", "ai_melee_range")
 
@@ -242,14 +246,16 @@ def _placement_row(p):
 def unpack(blob):
     """vehicles.bin bytes -> the same dict pack() takes, plus 'path' per type from the string table.  The Python mirror of the runtime reader
     (src/vehicle.c vehicles_load, P-B2): refuses another magic or version and any table outside the file."""
-    if len(blob) < HEADER.size:
+    if len(blob) < HEADER_V2.size:
         raise ValueError("vehicles.bin: truncated header")
-    magic, version, material_count, type_count, placement_count, *offsets = HEADER.unpack_from(blob, 0)
-    if magic != MAGIC or version != VERSION:
-        raise ValueError(f"vehicles.bin: bad magic or version {magic!r} {version}")
-    names = ("types", "physics", "points", "powered", "suspension", "seats", "placements", "strings", "camera_tracks", "materials", "spheres")
+    version = struct.unpack_from("<H", blob, 4)[0]
+    head = HEADER if version >= 3 else HEADER_V2
+    if blob[:4] != MAGIC or version not in (2, VERSION) or len(blob) < head.size:
+        raise ValueError(f"vehicles.bin: bad magic or version {blob[:4]!r} {version}")
+    magic, version, material_count, type_count, placement_count, *offsets = head.unpack_from(blob, 0)
+    names = ("types", "physics", "points", "powered", "suspension", "seats", "placements", "strings", "camera_tracks", "materials", "spheres", "drivers")
     off = dict(zip(names, offsets))
-    if any(o < HEADER.size or o > len(blob) or o % 4 for o in offsets) or offsets != sorted(offsets):
+    if any(o < head.size or o > len(blob) or o % 4 for o in offsets) or offsets != sorted(offsets):
         raise ValueError("vehicles.bin: table offsets out of order or outside the file")
 
     def rows(name, struct_, count):
@@ -259,6 +265,9 @@ def unpack(blob):
         return [struct_.unpack_from(blob, at + struct_.size * i) for i in range(count)]
 
     types = [_type_from(r) for r in rows("types", TYPE, type_count)]
+    if "drivers" in off:
+        for t, r in zip(types, rows("drivers", DRIVER, type_count)):
+            t.update(zip(DRIVER_KEYS, r))
     physics = [_physics_from(r) for r in rows("physics", PHYSICS, type_count)]
     npoints = max([t["first_point"] + t["point_count"] for t in types] + [0])
     npowered = max([t["first_powered"] + t["powered_count"] for t in types] + [0])
@@ -428,13 +437,19 @@ def damage_and_ai(v, coll, model, spheres):
     ai_destination_radius, ai/actor_moving.c :1061 ai_avoidance_distance, ai/actions.c :2378 ai_charge_repeat_time, :2479 ai_strafing_stop_range,
     ai/actor_combat.c :441 the firing variant (the weapon's actor firing parameters)."""
     import collision_parts as cp
-    out = {k: 0.0 for k in V2_BODY_KEYS + V2_AI_KEYS}
+    out = {k: 0.0 for k in V2_BODY_KEYS + V2_AI_KEYS + DRIVER_KEYS}
     out.update(coll_flags=0, hull_body_mult=1.0, hull_material=0xFFFF, first_sphere=len(spheres), sphere_count=0)
     out["child_damage_fraction"] = float(v["rider damage fraction"])
     out["ai_destination_radius"] = float(v["ai destination radius"])
     out["ai_avoidance_distance"] = float(v["ai avoidance distance"])
     out["ai_strafing_stop_range"] = float(v["ai strafing abort range"])
     out["ai_charge_repeat_time"] = float(v["ai charge repeat timeout"])
+    # v3 (VEHICLES P4): the ground driver's numbers (ai/actor_moving.c actor_move_update :3184-3248, actor_path_input_new :543-552)
+    out["ai_sideslip_distance"] = float(v["ai sideslip distance"])
+    out["ai_steering_max_angle"] = float(v["ai steering maximum"])
+    out["ai_throttle_max"] = float(v["ai throttle maximum"])
+    out["ai_oversteer_lo"], out["ai_oversteer_hi"] = (float(x) for x in v["ai oversteering bounds"])
+    out["ai_pathfinding_radius"] = float(v["ai pathfinding radius"])
     weapon = v["weapons"][0]["weapon"] if len(v["weapons"]) else None
     actv = weapon.tag.node["actor firing parameters"] if weapon else None
     if actv:

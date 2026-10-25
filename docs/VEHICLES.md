@@ -1014,3 +1014,42 @@ marker fallback: G2), sound / camera (G3), the gun from the driver seat (G4), b4
 Map effect: every map whose `vehicles.bin` has a Ghost row now treats it as simulated. Today that is b30 only (b40, c40, d20 build no vehicles): b30a's
 script-created Ghosts would be created and drawn once a script names them; `convert_campaign.py sim_vehicle` names only `SIMULATED_VEHICLES` types, so
 the b30 scripts do not create them, but `vehicle_models_load` now attaches the Ghost model on b30a (the floor already counts it, GHOST_DESIGN.md section 4).
+
+## AI ground drivers (VEHICLES P4, 2026-10-24, coded, host tested, SH4 compiled `vehicle.o vehicle_ai.o level.o`, not booted)
+
+An actor in the driver seat of a Ghost or a Wraith drives it: `src/vehicle_ai.c`, called by `level.c vehicles_frame` before the solver, writes
+`vehicle_ctl[vi]` (throttle and facing) exactly where the player's seated input goes. OpenCE: `ai/actors.c` `actor_input_update` :1588-1636 (driver kind
+from the vehi flags, bits named at :356-365: 11 AI driver enable, 12 flying, 13 nondirectional, 14 hovering), `ai/actor_moving.c` `actor_move_update`
+:3015 (:3184-3248 the vehicle block), `actor_move_calculate_movement` :2387, `actor_move_calculate_free` :2931, `actor_get_stopping_distances` :1110,
+`ai/actors.c` `actor_destination_tolerance` :1473, `actor_clear_output` :1421, `actor_unit_control` :4133 -> `units/units.c` `unit_control` :11799 ->
+`unit_update` :5546-5568 (the vehicle takes the driver's throttle and facing), `ai/actor_firing_position.c` :1800 (a driver's positions reach 80 wu),
+:1290 / :1923 (the heading evaluator is for flying drivers only), `ai/actions.c` :2361-2400 (the vehicle charge is for flying drivers only).
+
+| Vehicle | vehi flags | Driver kind | What the AI driver does |
+|---|---|---|---|
+| Warthog | 3281 (bit 11 only) | unknown: a passenger | nothing: OpenCE gives an unknown driver no movement, so a marine at the wheel does not drive (campaign behaviour kept) |
+| Ghost | 10693 (8, 11, 13) | nondirectional ground | drives to its firing position; within ai sideslip distance 6 wu it sidesteps (free movement), facing its target |
+| Wraith | 10437 (11, 13) | nondirectional ground | the same, sideslip 6 wu, destination radius 2.8 wu |
+| Banshee | 8, 11, 12 | directional flying | unchanged: vehicle.c's fighter pilot (Banshee combat above) |
+
+Rules kept: beyond the sideslip distance the throttle is forward only once the facing is within 30 degrees of the movement (`:2641`); the throttle drops
+to 0 inside the current stopping distance (speed^2 / 2 accel on the FORWARD speed); arrival within max(ai destination radius, 0.2); the steering clamp and
+the oversteer hold (Ghost and Wraith tags: 0, so unused, but coded and tested). The Ghost's driver seat has the gunner flag (`units.c` :8348-8395), so
+the driver is its gunner too and fires the ghost gun through the V1 gunner path (`gameplay.c gunner_attack`): no new firing code.
+
+Data: DCVH v3 adds one 24 byte driver row per type (sideslip, steering maximum, throttle maximum, oversteer bounds, pathfinding radius;
+`export_vehicles.py DRIVER_KEYS`). A v2 `vehicles.bin` still loads (no driver row: every number 0, so a Ghost drives but never sidesteps) until the
+map is re-exported.
+
+Departures (Dreamcast): no vehicle pathfinding (a straight line to the destination; a firing position counts as reachable when one ray from the centre of
+mass to 0.6 wu above it is clear), no begin-moving wall test (no pathfinding surface), the driver memory is not checkpointed (the `vehicles_t` cap),
+at most 6 candidates are ray tested per choice. Hypotheses: the actr begin moving angle (30 degrees, as gameplay.c), a driver that knows a target faces it.
+A later opt-in mode (a Firefight bot at a Warthog's wheel) plugs in through `vehicle_ai_set_kind_hook` with a kind from `VAI_DRIVER_DEPARTURE_FIRST`
+up; none exists, the campaign installs no hook.
+Not here: `vehicle_load_magic` still refuses driver seats outside a fighter (`vehicle_ride_load`), so a script-loaded Ghost driver needs that rule
+widened in G5; ground command lists (`ai_command_list` atoms are compiled for Banshee pilots only); hovering ground's jump.
+
+Tests: `tests/test_vehicle_ai.py` (`tests/vehicle_ai_test.c`: kinds, hand computed movement numbers, the Warthog's driver writes nothing, a Ghost drives
+to (25, 12) and stops 0.27 wu from it, a 5 wu sidestep without turning, the kind hook), `tests/test_export_vehicles.py` (v3 sizes).
+Cost: host 0.05 us a driver tick (x25 for the SH4: about 0.001 ms) plus a firing position choice every 3 s (at most 12 rays); a driven Ghost 0.3 us a
+solver tick against the Warthog's 0.8 us, 10 traces against 30.

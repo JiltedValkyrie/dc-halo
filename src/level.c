@@ -93,6 +93,7 @@
 #include "model_bounds.h"
 #include "asset_stats.h"
 #include "vehicle.h"
+#include "vehicle_ai.h"
 #include "gallery.h"
 #include "gallery_anim.h"
 #include "gallery_ui.h"
@@ -5693,6 +5694,7 @@ static int player_vehicle = -1, player_seat = -1;                               
 static vehicle_marker_t vehicle_seat_marker[VEHICLE_TYPES_MAX][VEHICLE_MAX_SEATS];  /* the seats' markers in the model frame, bind pose (vehicle_markers_setup) */
 static vehicle_marker_t vehicle_cam_marker[VEHICLE_TYPES_MAX][VEHICLE_MAX_SEATS];   /* the seats' camera markers, ok = 0 when the seat names none */
 static vehicle_control_t vehicle_ctl[VEHICLE_MAX];                                  /* this frame's driver control, indexed by vehicle slot */
+static const vehicle_fighter_ops_t *vehicle_ai_view;                                 /* VEHICLES P4: the AI drivers' view of the level (the fighter glue, vehicle_combat_register) */
 static unsigned vehicle_gun_player_held;                                            /* CE fidelity G / V1: bit t = the seated player's trigger t this frame (vehicle_seated_input) */
 static float vehicle_gun_player_aim[3];                                             /* his facing, the vehicle's desired aiming vector (units.c :5590) */
 static void vehicle_guns_frame(float dt);                                           /* the vehicle weapons, after the vehicles ran (below, with combat_world) */
@@ -5932,6 +5934,7 @@ static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcou
     for (int i = 0; i < VEHICLE_TYPES_MAX; i++) vehicle_model[i] = -1;
     memset(vehicle_seat_draw, 0, sizeof(vehicle_seat_draw));
     vehicles_init(&vehicles);   /* a BSP load: the vehicles come back from the campaign state at their placements (vehicles_reconcile) */
+    vehicle_ai_reset();         /* VEHICLES P4: the AI drivers' memory goes with the table (not checkpointed: they choose again on their next tick) */
     vehicle_accum = 0.0f;
     memset(vehicle_seat_marker, 0, sizeof(vehicle_seat_marker));
     memset(vehicle_cam_marker, 0, sizeof(vehicle_cam_marker));
@@ -6158,8 +6161,11 @@ static void vehicles_frame(float dt, float focus[3]) {
     vehicles_reconcile();
     int traces = 0;
     vehicle_world_t world = { vehicle_trace, NULL };
+    /* VEHICLES P4: an actor in the driver seat of a Ghost or a Wraith drives it (actor_move_update -> unit_control -> unit_update copies the throttle and
+     * facing, units.c :5546-5568); a Warthog's AI driver is a passenger in OpenCE and writes nothing (vehicle_ai.h) */
+    const int ai_traces = vehicle_ai_frame(&vehicles, &vehicle_defs, vehicle_ai_view, &world, vehicle_ctl);   /* the AI off: vf_target says -1, no input */
     vehicles_advance(&vehicles, &vehicle_defs, &world, vehicle_ctl, focus, dt, &vehicle_accum, &traces);
-    vehicle_traces_frame = (uint32_t)traces;
+    vehicle_traces_frame = (uint32_t)(traces + ai_traces);
     memset(vehicle_ctl, 0, sizeof(vehicle_ctl));   /* the seated input of the next frame fills it again */
     vehicle_player_frame(focus);                   /* focus is the player's feet: they follow the seat, or leave it */
     vehicle_riders_frame();                        /* P-B5: the seated actors follow their seats */
@@ -19039,6 +19045,7 @@ static void vehicle_gun_register(void);
 static void vehicle_combat_register(void) {
     gameplay_set_vehicle_ops(&vehicle_combat_ops);
     vehicle_set_fighter_ops(&vehicle_fighter_glue);
+    vehicle_ai_view = &vehicle_fighter_glue;   /* VEHICLES P4: the ground drivers read the same target, firing positions and sight */
     vehicle_gun_register();   /* CE fidelity G / V1: the seated gunners */
 }
 

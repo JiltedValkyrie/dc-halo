@@ -19,6 +19,8 @@ float vehicle_gravity_scale(void) { return gravity_scale; }
 #include <sh4zam/shz_sh4zam.h>
 
 _Static_assert(sizeof(dcvh_header_t) == 56, "DCVH header (v2)");
+_Static_assert(sizeof(dcvh_header_v3_t) == 60, "DCVH header (v3)");
+_Static_assert(sizeof(dcvh_driver_t) == 24, "DCVH driver row (v3)");
 _Static_assert(sizeof(dcvh_type_t) == 244, "DCVH type row (v2)");
 _Static_assert(sizeof(dcvh_sphere_t) == 16, "DCVH hull sphere row (v2)");
 _Static_assert(sizeof(dcvh_physics_t) == 152, "DCVH physics row");
@@ -93,26 +95,32 @@ int vehicles_load(vehicle_defs_t *d, const void *blob, size_t size) {
     if (size < sizeof(dcvh_header_t)) return VEHICLE_LOAD_TRUNCATED;
     const dcvh_header_t *h = (const dcvh_header_t *)blob;
     if (memcmp(h->magic, "DCVH", 4) != 0) return VEHICLE_LOAD_MAGIC;
-    if (h->version != DCVH_VERSION) return VEHICLE_LOAD_VERSION;
-    const uint32_t off[11] = { h->off_types, h->off_physics, h->off_points, h->off_powered, h->off_suspension, h->off_seats, h->off_placements,
-                               h->off_strings, h->off_camera_tracks, h->off_materials, h->off_spheres };
-    for (int i = 0; i < 11; i++) {
-        if ((off[i] & 3u) != 0 || off[i] < sizeof(dcvh_header_t) || off[i] > size) return VEHICLE_LOAD_OFFSETS;
+    if (h->version < DCVH_VERSION_MIN || h->version > DCVH_VERSION) return VEHICLE_LOAD_VERSION;
+    const int tables = h->version >= 3 ? 12 : 11;          /* v3 appends the driver table (VEHICLES P4) */
+    const uint32_t header = h->version >= 3 ? (uint32_t)sizeof(dcvh_header_v3_t) : (uint32_t)sizeof(dcvh_header_t);
+    if (size < header) return VEHICLE_LOAD_TRUNCATED;
+    const uint32_t off[12] = { h->off_types, h->off_physics, h->off_points, h->off_powered, h->off_suspension, h->off_seats, h->off_placements,
+                               h->off_strings, h->off_camera_tracks, h->off_materials, h->off_spheres,
+                               tables == 12 ? ((const dcvh_header_v3_t *)blob)->off_driver : 0u };
+    for (int i = 0; i < tables; i++) {
+        if ((off[i] & 3u) != 0 || off[i] < header || off[i] > size) return VEHICLE_LOAD_OFFSETS;
         if (i && off[i] < off[i - 1]) return VEHICLE_LOAD_OFFSETS;
     }
-    /* each table is the gap to the next offset; the strings table has no row size, the last table (v2: the hull spheres) ends the file */
-    static const uint32_t row[11] = { sizeof(dcvh_type_t), sizeof(dcvh_physics_t), sizeof(dcvh_point_t), sizeof(dcvh_powered_t), sizeof(dcvh_susp_t),
-                                      sizeof(dcvh_seat_t), sizeof(dcvh_placement_t), 0, 27 * sizeof(float), sizeof(dcvh_material_t), sizeof(dcvh_sphere_t) };
-    uint32_t count[11];
-    for (int i = 0; i < 11; i++) {
+    /* each table is the gap to the next offset; the strings table has no row size, the last table (v2: the hull spheres, v3: the drivers) ends the file */
+    static const uint32_t row[12] = { sizeof(dcvh_type_t), sizeof(dcvh_physics_t), sizeof(dcvh_point_t), sizeof(dcvh_powered_t), sizeof(dcvh_susp_t),
+                                      sizeof(dcvh_seat_t), sizeof(dcvh_placement_t), 0, 27 * sizeof(float), sizeof(dcvh_material_t), sizeof(dcvh_sphere_t),
+                                      sizeof(dcvh_driver_t) };
+    uint32_t count[12] = { 0 };
+    for (int i = 0; i < tables; i++) {
         if (!row[i]) { count[i] = 0; continue; }
-        uint32_t end = i == 10 ? (uint32_t)size : off[i + 1];
+        uint32_t end = i == tables - 1 ? (uint32_t)size : off[i + 1];
         uint32_t bytes = end - off[i];
         if (i == 9) { count[i] = h->material_count; if ((uint64_t)h->material_count * row[i] > bytes) return VEHICLE_LOAD_TABLES; continue; }
         if (bytes % row[i]) return VEHICLE_LOAD_TABLES;
         count[i] = bytes / row[i];
     }
     if (count[0] != h->type_count || count[1] != h->type_count || count[6] != h->placement_count) return VEHICLE_LOAD_TABLES;
+    if (tables == 12 && count[11] != h->type_count) return VEHICLE_LOAD_TABLES;
     const uint8_t *b = (const uint8_t *)blob;
     d->blob = b; d->size = size;
     d->types = (const dcvh_type_t *)(b + off[0]);
@@ -126,6 +134,7 @@ int vehicles_load(vehicle_defs_t *d, const void *blob, size_t size) {
     d->materials = (const dcvh_material_t *)(b + off[9]);
     d->spheres = (const dcvh_sphere_t *)(b + off[10]);
     d->sphere_total = count[10];
+    d->drivers = tables == 12 ? (const dcvh_driver_t *)(b + off[11]) : NULL;
     d->type_count = h->type_count; d->placement_count = h->placement_count; d->material_count = h->material_count;
     d->camera_track_count = (uint16_t)count[8];
     d->point_total = count[2]; d->powered_total = count[3]; d->susp_total = count[4]; d->seat_total = count[5];
