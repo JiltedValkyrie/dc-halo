@@ -77,7 +77,7 @@ def check_h2_bones(names, parents):
 
 BODIES = [("MARINE M MARCUS", "marine_m", "head_marcus"), ("MARINE M CHARLES", "marine_m", "head_charles"), ("MARINE M CAP", "marine_m", "head_marcus_cap"),
           ("MARINE F LAURA", "marine_f", "laura"), ("MARINE F LORRAINE", "marine_f", "lorraine"), ("MARINE F MICHELLE", "marine_f", "michelle"),
-          ("SPARTAN F", "spartan_f", None)]
+          ("SPARTAN F", "spartan_f", None), ("SPARTAN F MARK VI", "mark_vi_f", None)]
 FEMALE_TINTED = {"body", "legs", "helmet", "packs_abdomin", "packs_arms", "packs_chest", "packs_thigh"}   # the vertex change colour mask (255)
 SHADER_CC, SHADER_CC_MAP = 8, 16       # convert_models.py
 CHIEF_BOT_ROW0 = 45                    # convert_bitmaps.py CHIEF_BOT_ROW0 / CHIEF_BOT_COLOURS
@@ -569,6 +569,9 @@ def build_body(src, body, F=None):
     import env_reflect as er
     import h2_chief as hc
     label, kind, head = BODIES[body]
+    if kind == "mark_vi_f":   # the female player's Mark VI (outpost_mark_vi_f.py): the Halo 2 armour reshaped, its own shaders and visor
+        import outpost_mark_vi_f
+        return outpost_mark_vi_f.build_item(src, body)
     copies = {}
     if kind == "marine_m":
         parts, tex, info = marine_m(src, head)
@@ -646,6 +649,12 @@ def build_items(assets: Path | None = None, bodies=None):
             except SystemExit as e:
                 print(f"  outpost body {BODIES[body][0]}: skipped ({e})")
                 continue
+        if BODIES[body][1] == "mark_vi_f":   # needs her Halo 2 disc maps like the female marine
+            try:
+                items.append(build_body(src, body))
+            except SystemExit as e:
+                print(f"  outpost body {BODIES[body][0]}: skipped ({e})")
+            continue
         items.append(build_body(src, body, F))
     return items
 

@@ -28,6 +28,7 @@ void level_credits(const video_t *video, int music_volume);
 void level_outpost_intro(const video_t *video, int music_volume, const char tag[4], int female);   /* the OUTPOST opening (src/outpost_intro.h); the title music's stream must be alive (main.c keeps it for this) */
 int level_outpost_reader(const video_t *video, unsigned doc, const char tag[4], int female);   /* a diary or mission report (outpost_reader.h): 1 when read to the end */
 void level_set_god_mode(int enabled);
+void level_set_outpost_player(int active, unsigned shown_tier, int female, const char tag[3], int swatch);   /* OUTPOST earned armour (outpost_armour.h): the player's body and armour swatch in the next FIREFIGHT load; active 0 = the campaign's rules */
 void level_set_alt_chief(int alternate);   /* SETTINGS > MASTER CHIEF: the alternate model in place of the campaign Chief's (gallery.pak row ROW_ALT), from the next load */
 void level_set_debug_info(int enabled);
 /* CAMPAIGN_SECTIONS index (campaign.h) a new campaign begins at; 0 is the very beginning. Call before level_campaign(1, ...). */

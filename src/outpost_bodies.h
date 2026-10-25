@@ -17,6 +17,7 @@
 #include <stdint.h>
 
 enum { OB_MARINE_M_MARCUS, OB_MARINE_M_CHARLES, OB_MARINE_M_CAP, OB_MARINE_F_LAURA, OB_MARINE_F_LORRAINE, OB_MARINE_F_MICHELLE, OB_SPARTAN_F, OB_SPARTAN_M,
+       OB_SPARTAN_F_MARK_VI,   /* the female player's Mark VI (O12, 03): never drawn by a seed or a squad slot, only by oa_body */
        OB_BODIES };
 enum { OB_CLASS_SPARTAN_M, OB_CLASS_SPARTAN_F, OB_CLASS_MARINE_M, OB_CLASS_MARINE_F, OB_CLASSES };
 #define OB_ROW_CATALOG 0xFE00u   /* gallery.pak row catalog = OB_ROW_CATALOG | row (build_gallery ROW_BODY rows) */
@@ -29,6 +30,7 @@ static const ob_body_t ob_bodies[OB_BODIES] = {
     { "MARINE M MARCUS", OB_CLASS_MARINE_M, 0, 558 }, { "MARINE M CHARLES", OB_CLASS_MARINE_M, 1, 558 }, { "MARINE M CAP", OB_CLASS_MARINE_M, 2, 542 },
     { "MARINE F LAURA", OB_CLASS_MARINE_F, 3, 750 }, { "MARINE F LORRAINE", OB_CLASS_MARINE_F, 4, 802 }, { "MARINE F MICHELLE", OB_CLASS_MARINE_F, 5, 846 },
     { "SPARTAN F", OB_CLASS_SPARTAN_F, 6, 612 }, { "SPARTAN M", OB_CLASS_SPARTAN_M, OB_NO_ROW, 653 },
+    { "SPARTAN F MARK VI", OB_CLASS_SPARTAN_F, 7, 819 },
 };
 /* a class's bodies (its heads): the first body and the count */
 static const uint8_t ob_class_first[OB_CLASSES] = { OB_SPARTAN_M, OB_SPARTAN_F, OB_MARINE_M_MARCUS, OB_MARINE_F_LAURA };
@@ -141,6 +143,11 @@ static inline void ob_squad_looks(const char *const *callsigns, const uint8_t *s
 #define OB_RECRUIT_ROW0 30u
 #define OB_NO_CC_ROW 0xFFu
 _Static_assert(OB_RECRUIT_ROW0 + OB_RECRUIT_COLOURS <= OB_COMPANION_ROW0, "the recruit palette's copy rows run into the companions'");
+/* The player's 8 armour swatches (O12, 03; her pick: a palette of 8, not a free hue): indices into ob_recruit_palette, so the player wears a recruit's baked copy row
+ * (OB_RECRUIT_ROW0 + index) and nothing new is baked. None is the companions' blue, red or white. */
+#define OB_PLAYER_SWATCHES 8u
+static const uint8_t ob_player_swatch[OB_PLAYER_SWATCHES] = { 0, 2, 3, 5, 6, 7, 8, 13 };   /* charcoal, gold, green, purple, cyan, navy, orange, maroon */
+static inline uint8_t ob_player_row(unsigned swatch) { return swatch < OB_PLAYER_SWATCHES ? (uint8_t)(OB_RECRUIT_ROW0 + ob_player_swatch[swatch]) : (uint8_t)OB_NO_CC_ROW; }
 
 /* A squad slot as drawn: its body, its colour copy row (OB_NO_CC_ROW: a marine recruit, the uniform untinted) and its ARGB (the vertex mask's colour, the tag). */
 typedef struct { uint8_t body, row; uint32_t argb; } ob_slot_t;

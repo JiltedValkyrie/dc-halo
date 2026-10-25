@@ -43,6 +43,7 @@ int main(void) {
         }
     }
     for (int b = 0; b < OB_BODIES; b++) {
+        if (b == OB_SPARTAN_F_MARK_VI) { CHECK(heads[b] == 0, "no seed draws the player-only Mark VI"); continue; }
         const unsigned expect = 1000u / ob_class_heads[ob_bodies[b].cls];
         CHECK(heads[b] * 10u >= expect * 7u, "head %s starved: %u of %u", ob_bodies[b].name, heads[b], expect);
         printf("spread %s %u\n", ob_bodies[b].name, heads[b]);

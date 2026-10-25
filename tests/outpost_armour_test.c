@@ -21,13 +21,26 @@ int main(void) {
         const oa_body_t m5 = oa_body(OA_MARK_V, female, "MAY");
         CHECK(m5.body == (female ? OB_SPARTAN_F : OB_SPARTAN_M) && m5.spartan && !m5.alt_body && oa_takes_colour(&m5), "mark v %d", female);
         const oa_body_t m6 = oa_body(OA_MARK_VI, female, "MAY");
-        CHECK(m6.alt_body == !female && m6.body == (female ? OB_SPARTAN_F : OB_SPARTAN_M), "mark vi %d", female);
+        CHECK(m6.alt_body == !female && m6.body == (female ? OB_SPARTAN_F_MARK_VI : OB_SPARTAN_M), "mark vi %d", female);
+        CHECK(!oa_takes_colour(&m6), "the Mark VI keeps its own colour, no swatch");
     }
     CHECK(oa_body(0, 0, "MAY").body == oa_body(0, 0, "MAY").body, "stable");
     int seen[OB_BODIES] = { 0 };
     for (char a = 'A'; a <= 'Z'; a++) { const char t[3] = { a, 'X', '1' }; seen[oa_body(0, 1, t).body] = 1; }
     CHECK(seen[OB_MARINE_F_LAURA] + seen[OB_MARINE_F_LORRAINE] + seen[OB_MARINE_F_MICHELLE] >= 2, "heads vary");
     for (int i = 0; i < OB_BODIES; i++) if (seen[i]) CHECK(ob_bodies[i].cls == OB_CLASS_MARINE_F, "female volunteer only wears a female marine");
+    {   /* the player's 8 swatches: distinct recruit palette entries, never a companion's colour, rows inside the recruit range */
+        unsigned seen = 0;
+        for (unsigned k = 0; k < OB_PLAYER_SWATCHES; k++) {
+            const uint8_t idx = ob_player_swatch[k], row = ob_player_row(k);
+            CHECK(idx < OB_RECRUIT_COLOURS && !(seen & (1u << idx)), "swatch %u", k);
+            seen |= 1u << idx;
+            const uint32_t c = ob_recruit_palette[idx];
+            CHECK(c != OB_BLUE && c != OB_RED && c != OB_WHITE, "swatch %u is a companion's colour", k);
+            CHECK(row == OB_RECRUIT_ROW0 + idx && row < OB_COMPANION_ROW0, "swatch row %u", k);
+        }
+        CHECK(ob_player_row(OB_PLAYER_SWATCHES) == OB_NO_CC_ROW, "no swatch past 8");
+    }
     {   /* the campaign setting: ignored in OUTPOST, read outside it */
         const oa_body_t m6 = oa_body(OA_MARK_VI, 0, "MAY"), m5 = oa_body(OA_MARK_V, 0, "MAY");
         CHECK(oa_alt_chief_wanted(1, 0, &m6) == 1 && oa_alt_chief_wanted(1, 1, &m5) == 0 && oa_alt_chief_wanted(0, 1, &m5) == 1 && oa_alt_chief_wanted(0, 0, &m6) == 0, "setting ignored in OUTPOST");

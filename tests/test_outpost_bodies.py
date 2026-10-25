@@ -53,6 +53,7 @@ class Tables(unittest.TestCase):
         h = read("src/outpost_bodies.h")
         import outpost_bodies as ob
         rows = re.findall(r'\{ "([A-Z ]+)", OB_CLASS_\w+, (\d+|OB_NO_ROW), (\d+) \}', h)
+        rows = [r for r in rows if r[1] != "OB_NO_ROW"]   # the Chief's own body has no row
         self.assertEqual([r[0] for r in rows[:len(ob.BODIES)]], [b[0] for b in ob.BODIES])
         self.assertEqual([int(r[1]) for r in rows[:len(ob.BODIES)]], list(range(len(ob.BODIES))))
         self.assertIn("#define OB_ROW_CATALOG 0xFE00u", h)
@@ -269,7 +270,7 @@ class Budget(unittest.TestCase):
         h = read("src/outpost_bodies.h")
         rows = dict((n, int(t)) for n, t in re.findall(r'\{ "([A-Z ]+)", OB_CLASS_\w+, (?:\d+|OB_NO_ROW), (\d+) \}', h))
         self.assertEqual(rows, {"MARINE M MARCUS": 558, "MARINE M CHARLES": 558, "MARINE M CAP": 542, "MARINE F LAURA": 750, "MARINE F LORRAINE": 802,
-                                "MARINE F MICHELLE": 846, "SPARTAN F": 612, "SPARTAN M": 653})
+                                "MARINE F MICHELLE": 846, "SPARTAN F": 612, "SPARTAN M": 653, "SPARTAN F MARK VI": 819})
         self.assertEqual(4 * max(rows.values()), 3384)
 
 
