@@ -23,6 +23,8 @@
  *    2.0 s fade out and 0.5 s fade back in of sound_inaudible_fade_out_time / _back_in_time (the same constants as ambient.c); gain follows min/d
  *    beyond the minimum distance; pan 0.75 x the horizontal direction against the listener's right (sndmath.h).
  *  - sound_manager.c :3429-3445: while a dialogue line plays the other sounds duck to 0.7 (as ambient.c).
+ *  - actor types (the sentinel's biped, DCVF version 3 rows of vehicle_type VEHSND_VT_ACTOR; src/sentinel_hum.h): the same attachments_new and function chain, the incoming values from
+ *    objects.c :2362 (alive), units.c :1154 (aiming change) and bipeds.c :982 (flying speed), handed over by level.c; they share the voices like the machines.
  * Departures (Dreamcast hardware, or the port having no state for it; none is a source-evidenced behaviour):
  *  - VEHSND_VOICES (2) loop voices in all: the AICA has SFX_MAX_LOOPS 9, ambient.c keeps 6 and the held weapon charge 1. The (vehicle, attachment) pairs with the highest
  *    gain win; a pair that already sounds counts 30% more so two near-equal ones do not swap. OpenCE has no global cap.
@@ -92,12 +94,17 @@ static const vehsnd_loop_t *vs_loops;
 static uint32_t vs_type_rows, vs_att_rows, vs_loop_rows, vs_block_rows;
 static const vehsnd_shot_t *vs_shots;           /* version 2: two rows per type (suspension, crash), NULL in a version 1 file */
 static const vehsnd_mach_t *vs_machs;           /* version 3: the placed machines with a sound */
-static uint32_t vs_mach_rows;
+static uint32_t vs_mach_rows;                   /* the rows of the machine table: machines and controls (vs_mach_n), then actor types (vs_actor_n) */
+static uint32_t vs_mach_n, vs_actor_n;
+static const char *vs_names;                    /* the block names (inside vs_blob): vehsound_preload_actors reads them after the load */
+static int vs_actor_loops;                      /* vehsound_set_actors: the actor loops come after the weapons, best effort (FIREFIGHT) */
 static int vs_old_tiers;                        /* a version 1 or 2 file */
 static uint32_t vs_block_first[64];            /* first sfx entry of a bank block, ~0u not resident */
 static uint32_t vs_type_mask;                   /* FFVEH4: vehsound_set_types; 0 = the area rule */
 static uint32_t vs_loaded_bytes;                /* what the last vehsound_load made resident; 0 after a refused load */
 void vehsound_set_types(uint32_t mask) { vs_type_mask = mask; }
+void vehsound_set_actors(int on) { vs_actor_loops = on != 0; }
+#define MASKED (vs_type_mask || vs_actor_loops)   /* FIREFIGHT: the loops are chosen by type, not by the area ("ff" is in no BSP) */
 uint32_t vehsound_loaded_bytes(void) { return vs_loaded_bytes; }
 static float vs_marker_pos[VEHSND_MAX_TYPES][VEHSND_MAX_ATT][3];
 static vstate_t vs_states[MAX_STATES];
@@ -289,6 +296,10 @@ static void vs_state_tick(vstate_t *st, const vehsnd_type_t *ty, const vehsnd_in
             incoming[i] = vehsound_device_mode_value(ty->modes[i][2], &in);
             continue;
         }
+        if (ty->vehicle_type == VEHSND_VT_ACTOR) {      /* a biped: object, unit and biped modes of incoming value i */
+            incoming[i] = vehsound_actor_mode_value(ty->modes[i], &in);
+            continue;
+        }
         if (ty->modes[i][1] == VEHSND_UNIT_DRIVER_SEAT_POWER) v = in.seat_power[0];
         else if (ty->modes[i][1] == VEHSND_UNIT_GUNNER_SEAT_POWER) v = in.seat_power[1];
         if (ty->modes[i][2]) v = vehsound_mode_value(ty->modes[i][2], &in);
@@ -355,16 +366,30 @@ static void vs_free_tables(void) {
     free(vs_blob);
     vs_blob = NULL;
     vs_types = NULL; vs_atts = NULL; vs_fns = NULL; vs_loops = NULL; vs_shots = NULL; vs_machs = NULL;
-    vs_type_rows = vs_att_rows = vs_loop_rows = vs_block_rows = vs_mach_rows = 0;
+    vs_type_rows = vs_att_rows = vs_loop_rows = vs_block_rows = vs_mach_rows = vs_mach_n = vs_actor_n = 0;
+    vs_names = NULL;
 }
 
-unsigned vehsound_machine_count(void) { return vs_ready ? vs_mach_rows : 0; }
+unsigned vehsound_machine_count(void) { return vs_ready ? vs_mach_n : 0; }
+unsigned vehsound_actor_count(void) { return vs_ready ? vs_actor_n : 0; }
 
-int vehsound_machine_type(uint32_t tag) {
+static int vs_row_type(uint32_t key, uint8_t vehicle_type) {
     if (!vs_ready) return -1;
     for (uint32_t i = 0; i < vs_mach_rows; i++)
-        if (vs_machs[i].object == tag) return vs_machs[i].type;
+        if (vs_machs[i].object == key && vs_types[vs_machs[i].type].vehicle_type == vehicle_type) return vs_machs[i].type;
     return -1;
+}
+int vehsound_machine_type(uint32_t tag) { return vs_row_type(tag, VEHSND_VT_MACHINE); }
+int vehsound_actor_type(uint32_t model_tag) { return vs_row_type(model_tag, VEHSND_VT_ACTOR); }
+
+/* An actor type's incoming value: OpenCE writes the slot from the object function (objects.c :2362 alive), then the unit's (units.c :1154 aiming change), then the biped's (bipeds.c :982 flying
+ * speed); a mode that is `none` leaves it. */
+float vehsound_actor_mode_value(const uint8_t modes[3], const vehsnd_in_t *in) {
+    float r = 0.0f;
+    if (modes[0] == VEHSND_OBJ_ALIVE) r = in->actor_alive;
+    if (modes[1] == VEHSND_UNIT_AIMING_CHANGE) r = in->actor_aim_change;
+    if (modes[2] == VEHSND_BIPED_FLYING_VELOCITY) r = in->actor_fly;
+    return shz_clampf(r, 0.0f, 1.0f);   /* the baker refuses a sound function that reads any other mode */
 }
 
 int vehsound_machine_reach(unsigned type, const float cam[3], const float pos[3]) {
@@ -403,7 +428,7 @@ static uint32_t vs_preload_shots(void) {
     if (!vs_shots) return 0;
     const uint32_t before = sfx_resident_bytes();
     for (uint32_t i = 0; i < 2u * vs_type_rows; i++) {
-        if (vs_type_mask && (i / 2u >= 32u || !(vs_type_mask >> (i / 2u) & 1u))) continue;
+        if (MASKED && (i / 2u >= 32u || !(vs_type_mask >> (i / 2u) & 1u))) continue;   /* actor loops alone (mask 0): no vehicle one-shot at all */
         uint32_t tag = vs_shots[i].tag, earlier = 0;
         for (uint32_t k = 0; k < i; k++) if (vs_shots[k].tag == tag) earlier = 1;
         if (tag != 0xFFFFFFFFu && !earlier) sfx_preload(tag);
@@ -412,8 +437,35 @@ static uint32_t vs_preload_shots(void) {
 }
 
 uint32_t vehsound_preload_shots(void) {
-    if (!vs_ready || !vs_type_mask) return 0;   /* the area rule (mask 0) preloaded them in vehsound_load */
+    if (!vs_ready || !MASKED) return 0;   /* the area rule (mask 0) preloaded them in vehsound_load */
     const uint32_t bytes = vs_preload_shots();
+    vs_loaded_bytes += bytes;
+    return bytes;
+}
+
+/* One loop entry resident (its block's base recorded for vs_loop_entry); 0 when the sfx index does not know it or the AICA budget has no room. */
+static int vs_preload_loop(const char *names, const vehsnd_loop_t *l) {
+    char name[17];
+    memcpy(name, names + 16 * (size_t)l->block, 16);
+    name[16] = 0;
+    sfx_block_t blk;
+    if (sfx_block_find(name, &blk) < 0 || l->entry >= blk.count || sfx_preload_block(blk.first + l->entry, 1) <= 0) return 0;
+    vs_block_first[l->block] = blk.first;   /* the block's base: vs_loop_entry adds the entry; an entry not loaded plays nothing */
+    return 1;
+}
+
+/* The sentinel hum loops of a FIREFIGHT run (vehsound_set_actors), after the weapons and the vehicle clips: each entry only when the AICA budget still has room for it. */
+uint32_t vehsound_preload_actors(void) {
+    if (!vs_ready || !vs_actor_loops || !vs_actor_n || !vs_names) return 0;
+    const uint32_t before = sfx_resident_bytes();
+    for (uint32_t t = 0; t < vs_type_rows; t++) {
+        if (vs_types[t].vehicle_type != VEHSND_VT_ACTOR) continue;
+        for (unsigned a = 0; a < vs_types[t].att_count; a++) {
+            const int loop = vs_atts[vs_types[t].att_first + a].loop;
+            if (loop >= 0) vs_preload_loop(vs_names, &vs_loops[loop]);
+        }
+    }
+    const uint32_t after = sfx_resident_bytes(), bytes = after > before ? after - before : 0;   /* a preload can evict an unpinned clip: never a wrapped difference */
     vs_loaded_bytes += bytes;
     return bytes;
 }
@@ -461,8 +513,13 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
     vs_shots = off_shots ? (const vehsnd_shot_t *)(vs_blob + off_shots) : NULL;
     vs_machs = off_mach ? (const vehsnd_mach_t *)(vs_blob + off_mach) : NULL;
     vs_mach_rows = mach_count;
-    for (uint32_t i = 0; i < mach_count; i++)
-        if (vs_machs[i].type >= h.type_count || ((const vehsnd_type_t *)(vs_blob + h.off_types))[vs_machs[i].type].vehicle_type != VEHSND_VT_MACHINE) goto fail;
+    vs_mach_n = vs_actor_n = 0;
+    for (uint32_t i = 0; i < mach_count; i++) {   /* a row names a machine type or an actor type, never a vehicle's */
+        if (vs_machs[i].type >= h.type_count) goto fail;
+        const uint8_t vt = ((const vehsnd_type_t *)(vs_blob + h.off_types))[vs_machs[i].type].vehicle_type;
+        if (vt != VEHSND_VT_MACHINE && vt != VEHSND_VT_ACTOR) goto fail;
+        if (vt == VEHSND_VT_MACHINE) vs_mach_n++; else vs_actor_n++;
+    }
     vs_type_rows = h.type_count; vs_att_rows = h.att_count; vs_loop_rows = h.loop_count; vs_block_rows = h.block_count;
     for (uint32_t i = 0; i < vs_type_rows; i++) {
         const vehsnd_type_t *t = &vs_types[i];
@@ -484,26 +541,19 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
     for (uint32_t i = 0; i < vs_block_rows; i++) vs_block_first[i] = ~0u;
     /* this BSP's loop blocks: the sfx index names them (vehl<n>); one sequential read each, pinned until the next sfx_enter_area */
     const char *names = (const char *)(vs_blob + h.off_blocks);
+    vs_names = names;
     int resident = 0;
     const uint32_t bytes_before = sfx_resident_bytes();
-    if (vs_type_mask) {   /* FFVEH4: the loop entries of the masked types only, in any area */
+    if (MASKED) {   /* FFVEH4: the loop entries of the masked types only, in any area (the actor loops: vehsound_preload_actors, after the weapons) */
         for (uint32_t t = 0; t < vs_type_rows && t < 32; t++) {
             if (!(vs_type_mask >> t & 1u)) continue;
             for (unsigned a = 0; a < vs_types[t].att_count; a++) {
                 const int loop = vs_atts[vs_types[t].att_first + a].loop;
-                if (loop < 0) continue;
-                const vehsnd_loop_t *l = &vs_loops[loop];
-                char name[17];
-                memcpy(name, names + 16 * (size_t)l->block, 16);
-                name[16] = 0;
-                sfx_block_t blk;
-                if (sfx_block_find(name, &blk) < 0 || l->entry >= blk.count || sfx_preload_block(blk.first + l->entry, 1) <= 0) continue;
-                vs_block_first[l->block] = blk.first;   /* the block's base: vehsound_loop_entry adds the entry; an entry not loaded plays nothing */
-                resident++;
+                if (loop >= 0) resident += vs_preload_loop(names, &vs_loops[loop]);
             }
         }
     }
-    for (uint32_t i = 0; i < vs_block_rows && !vs_type_mask; i++) {
+    for (uint32_t i = 0; i < vs_block_rows && !MASKED; i++) {
         char name[17];
         memcpy(name, names + 16 * (size_t)i, 16);
         name[16] = 0;
@@ -514,8 +564,8 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
             resident++;
         }
     }
-    if (!resident) goto fail;                           /* no vehicle of this BSP has a clip: nothing to play */
-    if (!vs_type_mask) vs_preload_shots();              /* 9c FFVSND: with a mask the loops come first and the one-shots last (vehsound_preload_shots) */
+    if (!resident && !(vs_actor_loops && vs_actor_n)) goto fail;   /* no vehicle of this BSP has a clip: nothing to play (the sentinels' come later, vehsound_preload_actors) */
+    if (!MASKED) vs_preload_shots();                    /* 9c FFVSND: with a mask the loops come first and the one-shots last (vehsound_preload_shots) */
     if (marker_local)
         for (uint32_t i = 0; i < vs_type_rows; i++)
             for (unsigned a = 0; a < vs_types[i].att_count; a++) {
@@ -585,7 +635,7 @@ void vehsound_update(float dt, const ambient_view_t *view, const vehsnd_source_t
         if (s->type >= vs_type_rows) continue;
         const vehsnd_type_t *ty = &vs_types[s->type];
         if (!ty->att_count) continue;
-        if (ty->vehicle_type == VEHSND_VT_MACHINE && !vehsound_machine_reach(s->type, view->cam, s->origin)) continue;   /* out of every loop's reach: no state this frame */
+        if ((ty->vehicle_type == VEHSND_VT_MACHINE || ty->vehicle_type == VEHSND_VT_ACTOR) && !vehsound_machine_reach(s->type, view->cam, s->origin)) continue;   /* out of every loop's reach: no state this frame */
         vstate_t *st = vs_state_for(s->serial);
         if (!st) continue;
         st->used = 1;

@@ -75,6 +75,21 @@ def machine_model():
     return model
 
 
+def actor_model():
+    """machine_model() plus one actor type (the sentinel's biped, vehicle_type 0xFE), type 7, model tag 7777: the real tag's four functions (f0 a in `very early`; f1 b in
+    = unit `aiming change`, turned off with f3; f2 c in = biped `flying velocity`, `does not deactivate below the lower bound`, turned off with f3; f3 d in = object `alive`),
+    the laser loop (clip B, f1, pitch 1 -> 1.5) and the engine loop (clip C, f2, pitch 1 -> 1.3), both 1.4 .. 8 wu, 1 s fades, tier 3."""
+    model = machine_model()
+    base, first_att = len(model["fns"]), len(model["atts"])
+    model["fns"] += [fn(scale_by=1, transition=2), fn(scale_by=2, turn_off=3), fn(flags=4, scale_by=3, turn_off=3), fn(scale_by=4)]
+    model["atts"] += [att(loop=1, function=1, tier=3, gain=0.2, one_pitch=1.5, min_dist=1.4, max_dist=8.0, fade_in=1.0, fade_out=1.0, max_bend=1.006),
+                      att(loop=2, function=2, tier=3, gain=0.2, one_pitch=1.3, min_dist=1.4, max_dist=8.0, fade_in=1.0, fade_out=1.0, max_bend=1.006)]
+    model["types"].append(dict(modes=[[0, 0, 0], [0, va.UNIT_AIMING_CHANGE, 0], [0, 0, va.BIPED_FLYING_VELOCITY], [va.OBJ_ALIVE, 0, 0]], att_first=first_att, att_count=2,
+                               fn_first=base, fn_count=4, vehicle_type=va.ACTOR))
+    model["machines"].append(dict(tag=7777, type=7))
+    return model
+
+
 def clip(tag):
     return dict(tag=tag, data=bytes([tag & 255]) * 64, rate=8000, channels=1, samples=4000, loop=True)
 
@@ -117,6 +132,10 @@ def write_fixture(base):
     broken = bytearray(va.pack(machine_model()))
     struct.pack_into("<H", broken, struct.unpack_from("<I", broken, 40)[0] + 4, 0)   # machine row 0 names type 0, a vehicle: the loader refuses it
     (sfx / "vehsfx_machbad.bin").write_bytes(bytes(broken))
+    (sfx / "vehsfx_actor.bin").write_bytes(va.pack(actor_model()))
+    broken = bytearray(va.pack(actor_model()))
+    struct.pack_into("<H", broken, struct.unpack_from("<I", broken, 40)[0] + 8 * 2 + 4, 0)   # machine row 2 (the actor row) names type 0, a vehicle: the loader refuses it
+    (sfx / "vehsfx_actorbad.bin").write_bytes(bytes(broken))
     return data
 
 
@@ -217,6 +236,22 @@ class FormatTests(unittest.TestCase):
         model["types"] += [dict(model["types"][-1])] * (va.MAX_TYPES - len(model["types"]) + 1)
         with self.assertRaises(ValueError):
             va.pack(model)
+
+    def test_actor_rows_round_trip_beside_the_machines(self):
+        """the sentinel's biped: a type row of vehicle_type 0xFE after the machine types, its machine table row keyed by the unit's model tag, modes [object, unit, biped]."""
+        model = actor_model()
+        data = va.pack(model)
+        again = va.unpack(data)
+        self.assertEqual(again["machines"], model["machines"])
+        self.assertEqual([t["vehicle_type"] for t in again["types"]][-3:], [va.MACHINE, va.MACHINE, va.ACTOR])
+        self.assertEqual(again["types"][-1]["modes"], [[0, 0, 0], [0, 3, 0], [0, 0, 1], [18, 0, 0]])
+        self.assertEqual((va.ACTOR, va.OBJ_ALIVE, va.UNIT_AIMING_CHANGE, va.BIPED_FLYING_VELOCITY), (0xFE, 18, 3, 1))
+        self.assertEqual(va.pack(again), data)
+        self.assertEqual(len(again["shots"]), 2 * len(model["types"]))
+        bad = actor_model()
+        bad["machines"][2]["type"] = 0                                     # a vehicle's row is neither a machine nor an actor type
+        with self.assertRaises(ValueError):
+            va.pack(bad)
 
     def test_the_writer_refuses_over_the_runtime_limits(self):
         model = fixture_model()
@@ -337,6 +372,24 @@ class CensusTests(unittest.TestCase):
             va.check_machine_modes("x", refs, 1, names)                                                    # a in = locked: refused
         with self.assertRaisesRegex(ValueError, "random constant"):
             va.check_machine_modes("x", refs, 2, names)                                                    # b in = the object's random constant: not computed
+
+    def test_actor_modes_follow_the_tag_enums(self):
+        """object / unit / biped modes of incoming value i: only alive, aiming change and flying velocity are computed (a chain that reads another fails the build)."""
+        v = {"a in": "recent shield damage", "b in": "none", "c in": "none", "d in": "alive", "unit a in": "none", "unit b in": "aiming change", "unit c in": "none",
+             "unit d in": "none", "biped a in": "none", "biped b in": "none", "biped c in": "flying velocity", "biped d in": "none"}
+        defs = {"ObjectFunctionIn": {"options": ["none", "body vitality", "shield vitality", "recent body damage", "recent shield damage", "random constant", "umbrella shield vitality",
+                                                 "shield stun", "recent umbrella shield vitality", "umbrella shield stun", "region", "region 1", "region 2", "region 3", "region 4",
+                                                 "region 5", "region 6", "region 7", "alive", "compass"]},
+                "UnitFunctionIn": {"options": ["none", "driver seat power", "gunner seat power", "aiming change", "mouth aperture"]},
+                "BipedFunctionIn": {"options": ["none", "flying velocity"]}}
+        modes, names = va.actor_incoming_modes(v, defs)
+        self.assertEqual(modes, [[4, 0, 0], [0, 3, 0], [0, 0, 1], [18, 0, 0]])
+        refs = [dict(scale_by=1, add=0, scale_result=0, turn_off=-1), dict(scale_by=2, add=0, scale_result=0, turn_off=3), dict(scale_by=3, add=0, scale_result=0, turn_off=3),
+                dict(scale_by=4, add=0, scale_result=0, turn_off=-1)]
+        va.check_actor_modes("x", refs, 1, names)                          # b in = aiming change, off with d in = alive: computed
+        va.check_actor_modes("x", refs, 2, names)                          # c in = flying velocity: computed
+        with self.assertRaisesRegex(ValueError, "recent shield damage"):
+            va.check_actor_modes("x", refs, 0, names)                      # a in = the object's recent shield damage: not computed (the sound chains never read it)
 
     def test_the_tier_is_the_sound_class_priority(self):
         self.assertEqual([va.SOUND_CLASS_PRIORITY[k] for k in ("vehicle engine", "device door", "device machinery", "device computers", "ambient nature")], [3, 2, 1, 1, 1])
