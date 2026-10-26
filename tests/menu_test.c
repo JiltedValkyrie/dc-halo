@@ -89,23 +89,25 @@ int main(void) {
     tap(&m, INPUT_DOWN);
     tap(&m, INPUT_ACCEPT);
     assert(m.page == PAGE_VMU && m.vmu_row == 0);   /* VMU SCREENS: which screen each LCD shows in a level */
-    assert(m.vmu_screen[0] == VMU_SCREEN_FPS && m.vmu_screen[1] == VMU_SCREEN_LOGO && m.vmu_screen[2] == VMU_SCREEN_GEOMETRY && m.vmu_screen[3] == VMU_SCREEN_POSITION);
+    assert(m.vmu_screen[0] == VMU_SCREEN_CORTANA && m.vmu_screen[1] == VMU_SCREEN_FPS && m.vmu_screen[2] == VMU_SCREEN_LOGO && m.vmu_screen[3] == VMU_SCREEN_GEOMETRY);   /* chibi Cortana is VMU 1's default */
     m.dirty = 0;
-    tap(&m, INPUT_RIGHT);   /* VMU 1 takes the logo: VMU 2, which showed it, takes FPS (no screen on two VMUs) */
-    assert(m.vmu_screen[0] == VMU_SCREEN_LOGO && m.vmu_screen[1] == VMU_SCREEN_FPS && m.dirty);
+    tap(&m, INPUT_RIGHT);   /* VMU 1 wraps to FPS, the screen VMU 2 shows: any screen on any VMU, no swap */
+    assert(m.vmu_screen[0] == VMU_SCREEN_FPS && m.vmu_screen[1] == VMU_SCREEN_FPS && m.vmu_screen[2] == VMU_SCREEN_LOGO && m.vmu_screen[3] == VMU_SCREEN_GEOMETRY && m.dirty);
     tap(&m, INPUT_LEFT);
-    assert(m.vmu_screen[0] == VMU_SCREEN_FPS && m.vmu_screen[1] == VMU_SCREEN_LOGO);
-    tap(&m, INPUT_LEFT);   /* wraps to the last screen, the one no VMU shows */
-    assert(m.vmu_screen[0] == VMU_SCREEN_FRAME && m.vmu_screen[1] == VMU_SCREEN_LOGO);
-    for (int i = 0; i < VMU_SCREEN_COUNT; i++) tap(&m, INPUT_ACCEPT);   /* A cycles too: a full circle, each swap passing the old screen on */
+    assert(m.vmu_screen[0] == VMU_SCREEN_CORTANA && m.vmu_screen[1] == VMU_SCREEN_FPS);
+    tap(&m, INPUT_LEFT);   /* steps back to the screen before CORTANA */
+    assert(m.vmu_screen[0] == VMU_SCREEN_FRAME && m.vmu_screen[1] == VMU_SCREEN_FPS);
+    for (int i = 0; i < VMU_SCREEN_COUNT; i++) tap(&m, INPUT_ACCEPT);   /* A cycles too: a full circle, back where it began, the other VMUs untouched */
     assert(m.vmu_screen[0] == VMU_SCREEN_FRAME && m.vmu_screen[1] == VMU_SCREEN_FPS && m.vmu_screen[2] == VMU_SCREEN_LOGO && m.vmu_screen[3] == VMU_SCREEN_GEOMETRY);
+    tap(&m, INPUT_DOWN); tap(&m, INPUT_ACCEPT); tap(&m, INPUT_UP);   /* VMU 2 on to LOGO: the same screen on two VMUs is kept */
+    assert(m.vmu_screen[1] == VMU_SCREEN_LOGO && m.vmu_screen[2] == VMU_SCREEN_LOGO && m.vmu_row == 0);
     tap(&m, INPUT_UP);
     assert(m.vmu_row == VMU_SLOTS);   /* wraps to RESTORE DEFAULTS */
     tap(&m, INPUT_ACCEPT);
-    assert(m.vmu_screen[0] == VMU_SCREEN_FPS && m.vmu_screen[2] == VMU_SCREEN_GEOMETRY);
-    m.vmu_screen[0] = m.vmu_screen[1] = m.vmu_screen[2] = m.vmu_screen[3] = 9;   /* a damaged save: clamped, then no screen twice */
+    assert(m.vmu_screen[0] == VMU_SCREEN_CORTANA && m.vmu_screen[2] == VMU_SCREEN_LOGO);
+    m.vmu_screen[0] = m.vmu_screen[1] = m.vmu_screen[2] = m.vmu_screen[3] = 9;   /* a damaged save: clamped to the last screen, repeats kept */
     menu_sanitize(&m);
-    assert(m.vmu_screen[0] == VMU_SCREEN_FRAME && m.vmu_screen[1] == VMU_SCREEN_FPS && m.vmu_screen[2] == VMU_SCREEN_LOGO && m.vmu_screen[3] == VMU_SCREEN_GEOMETRY);
+    assert(m.vmu_screen[0] == VMU_SCREEN_COUNT - 1 && m.vmu_screen[1] == VMU_SCREEN_COUNT - 1 && m.vmu_screen[2] == VMU_SCREEN_COUNT - 1 && m.vmu_screen[3] == VMU_SCREEN_COUNT - 1);
     tap(&m, INPUT_BACK);
     assert(m.page == PAGE_SETTINGS && m.settings_row == 5);
     tap(&m, INPUT_DOWN);   /* RUMBLE STRENGTH: LEFT / RIGHT step OFF, 25, 50, 75, 100, 125, 150 %, stopping at both ends */
@@ -121,7 +123,7 @@ int main(void) {
     tap(&m, INPUT_ACCEPT);
     assert(m.rumble_strength == RUMBLE_STRENGTH_DEFAULT);   /* RESTORE DEFAULTS: 100 % */
     assert(m.effects_enabled && m.music_enabled && m.music_volume == 8 && m.debug_info == 0 && m.god_mode);
-    assert(m.vmu_screen[0] == VMU_SCREEN_FPS && m.vmu_screen[1] == VMU_SCREEN_LOGO);   /* RESTORE DEFAULTS covers the VMU screens */
+    assert(m.vmu_screen[0] == VMU_SCREEN_CORTANA && m.vmu_screen[1] == VMU_SCREEN_FPS);   /* RESTORE DEFAULTS covers the VMU screens */
     tap(&m, INPUT_BACK);
     const int base_row = menu_main_row_of(MAIN_SETTINGS);
     assert(m.page == PAGE_MAIN && m.main_row == base_row);

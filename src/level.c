@@ -16559,8 +16559,12 @@ static void render_world(void) {
     ta_watch_frame();
     if(campaign_mode && show_stats) sample_resource_peaks();   /* mallinfo walks the free list: only when an overlay shows it (BSP loads sample too) */
     {   /* VMU screens (SETTINGS / VMU SCREENS): twice a second is plenty, maple writes are slow */
-        static uint64_t vmu_next_ms;
+        static uint64_t vmu_next_ms, vmu_anim_ms;
         uint64_t now_ms = timer_ms_gettime64();
+        if (now_ms >= vmu_anim_ms && vmu_screens_animated(pause_menu ? pause_menu->vmu_screen : NULL)) {   /* CORTANA: her frames change faster than the stats */
+            vmu_anim_ms = now_ms + 100;
+            vmu_screens_animate(pause_menu ? pause_menu->vmu_screen : NULL);
+        }
         if (now_ms >= vmu_next_ms) {
             vmu_next_ms = now_ms + 500;
             vmu_stats_t st = { .fps = fps_shown, .tris = frame_triangles, .verts = frame_vertices, .peak_tris = prof_peak_tris,

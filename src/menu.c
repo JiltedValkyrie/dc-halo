@@ -33,12 +33,12 @@ int menu_settings_row_id(const menu_t *m, int row) {
 }
 
 void vmu_screens_defaults(int screens[VMU_SLOTS]) {
-    static const int defaults[VMU_SLOTS] = { VMU_SCREEN_FPS, VMU_SCREEN_LOGO, VMU_SCREEN_GEOMETRY, VMU_SCREEN_POSITION };
+    static const int defaults[VMU_SLOTS] = { VMU_SCREEN_CORTANA, VMU_SCREEN_FPS, VMU_SCREEN_LOGO, VMU_SCREEN_GEOMETRY };
     memcpy(screens, defaults, sizeof(defaults));
 }
 
 const char *vmu_screen_name(int screen) {
-    static const char *const names[VMU_SCREEN_COUNT] = { "FPS", "HALO LOGO", "TRIS / VERTS", "POSITION", "FRAME TIME" };
+    static const char *const names[VMU_SCREEN_COUNT] = { "FPS", "HALO LOGO", "TRIS / VERTS", "POSITION", "FRAME TIME", "CORTANA" };
     return screen >= 0 && screen < VMU_SCREEN_COUNT ? names[screen] : "?";
 }
 
@@ -196,17 +196,7 @@ void menu_sanitize(menu_t *m) {
     m->debug_info = clamp(m->debug_info, 0, DEBUG_INFO_TIERS - 1);   /* OFF, SIMPLE, VERBOSE, ASSETS, FOGGY */
     if (!(m->unlocks & (int)MENU_UNLOCK_H2_CHIEF)) m->unlocks &= ~(int)MENU_FLAG_ALT_CHIEF;   /* the choice needs what it names */
     m->settings_row = clamp(m->settings_row, 0, menu_settings_rows(m) - 1);
-    _Static_assert(VMU_SCREEN_COUNT > VMU_SLOTS, "every VMU needs a screen of its own");
-    for (int i = 0; i < VMU_SLOTS; i++) m->vmu_screen[i] = clamp(m->vmu_screen[i], 0, VMU_SCREEN_COUNT - 1);
-    for (int i = 1; i < VMU_SLOTS; i++) {   /* no screen on two VMUs: a duplicate takes the first screen no earlier VMU shows */
-        int dup = 0;
-        for (int j = 0; j < i; j++) dup |= m->vmu_screen[j] == m->vmu_screen[i];
-        for (int s = 0; dup && s < VMU_SCREEN_COUNT; s++) {
-            int used = 0;
-            for (int j = 0; j < i; j++) used |= m->vmu_screen[j] == s;
-            if (!used) { m->vmu_screen[i] = s; dup = 0; }
-        }
-    }
+    for (int i = 0; i < VMU_SLOTS; i++) m->vmu_screen[i] = clamp(m->vmu_screen[i], 0, VMU_SCREEN_COUNT - 1);   /* any screen on any VMU, repeats allowed */
     m->music_volume = clamp(m->music_volume, 0, 10);
     m->controls.scheme = clamp(m->controls.scheme, 0, CONTROLS_SCHEMES - 1);
     for (int s = 0; s < CONTROLS_SCHEMES; s++) controls_map_sanitize(&m->controls.maps[s]);
@@ -890,11 +880,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             return MENU_ACCEPT;
         }
         if (!(pressed & INPUT_ACCEPT) && !(movement & (INPUT_LEFT|INPUT_RIGHT))) return MENU_SILENT;
-        /* the next screen, wrapping (LEFT steps back); the VMU that showed it takes this one's, so no screen is on two VMUs */
-        int was = m->vmu_screen[m->vmu_row];
-        int next = (was + ((movement & INPUT_LEFT) ? VMU_SCREEN_COUNT - 1 : 1)) % VMU_SCREEN_COUNT;
-        for (int i = 0; i < VMU_SLOTS; i++) if (m->vmu_screen[i] == next) m->vmu_screen[i] = was;
-        m->vmu_screen[m->vmu_row] = next;
+        /* the next screen, wrapping (LEFT steps back); the other VMUs keep theirs */
+        m->vmu_screen[m->vmu_row] = (m->vmu_screen[m->vmu_row] + ((movement & INPUT_LEFT) ? VMU_SCREEN_COUNT - 1 : 1)) % VMU_SCREEN_COUNT;
         return MENU_ACCEPT;
     }
     if (m->page != PAGE_MAIN && m->page != PAGE_SETTINGS && m->page != PAGE_CONTROLS && m->page != PAGE_VIDEO) {   /* campaign, credits, guide: A leaves */
