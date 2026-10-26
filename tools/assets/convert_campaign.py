@@ -1278,7 +1278,10 @@ class Compiler:
             self.event("door", self.nodes[args[0]]["data"] & 0xffff, DEVICE_AUX[name], self.constant(args[1]))
         elif name == "player_add_equipment":
             if self.parse(args[0])[0] == "player0":
-                self.event("equipment", self.nodes[args[1]]["data"] & 0xffff)
+                # players.c:4593 player_add_equipment (unit, profile, reset_equipment): aux 1 = reset_equipment (the unit's weapons and grenades are deleted first)
+                profile = self.nodes[args[1]]["data"] & 0xffff
+                if profile >= MAX_PROFILES: raise ValueError(f"{self.owner}: player_add_equipment profile {profile} past the {MAX_PROFILES} the runtime keeps at {datum}")
+                self.event("equipment", profile, int(len(args) > 2 and self.constant(args[2]) != 0))
         elif name == "ai_conversation":
             conversation_index=self.nodes[args[0]]["data"] & 0xffff
             conversation=self.inv["ai conversations"][conversation_index]
@@ -2140,6 +2143,26 @@ def machine_collides(module, path):
     return "\\doors\\" in path or path in tuple(p.lower() for p in getattr(module, "COLLIDING_MACHINES", ()))
 
 
+PROFILE_ROW = "<IhhIhhBBH"   # primary weapon tag, loaded, reserved, secondary weapon tag, loaded, reserved, frag, plasma, pad: 20 bytes
+MAX_PROFILES = 8
+
+
+def profile_blob(inv):
+    """campaign/profiles.bin ('DCPF' | count u32 | count x PROFILE_ROW): the scenario's starting profiles, so a script's player_add_equipment (players.c:4593) gives the profile it names
+    (c20 easy_start: shotgun 12/48, pistol 12/60, 4 frags; a10 bridge0_profile) and not a fixed pistol. The health / shield modifiers are not carried: 1.0 in the player profiles; a10's bridge profiles are 0.0 (a no-reset call adds 0, so nothing changes), c20 easy_start resets with 1.0."""
+    rows = []
+    for p in inv.get("player starting profile", [])[:MAX_PROFILES]:
+        tag = lambda w: w["tag_index"] if w and w.get("tag_index") not in (None, NONE) else NONE
+        rows.append(struct.pack(PROFILE_ROW, tag(p["primary weapon"]), p["primary rounds loaded"], p["primary rounds reserved"],
+                                tag(p["secondary weapon"]), p["secondary rounds loaded"], p["secondary rounds reserved"],
+                                min(p["starting fragmentation grenade count"], 255), min(p["starting plasma grenade count"], 255), 0))
+    return b"DCPF" + struct.pack("<I", len(rows)) + b"".join(rows)
+
+
+def write_profiles(source, blob):
+    (source / "profiles.bin").write_bytes(blob)
+
+
 def write_devfx(source, blob):
     """devfx.bin beside the package (the sounds of the devices, DCDX); a map without any keeps no (stale) file."""
     target = source / "devfx.bin"
@@ -2561,11 +2584,12 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
     objects, ai_rows, camera_rows = object_table(pack, inv, scn, bool(getattr(module, "PLACED_DEAD_OBJECTS", False))), convert_ai.ai_table(inv, spawn_lists), camera_table(inv)
     controls = control_blob(control_table)
     devfx = devfx_blob(stats["devfx"])
+    profiles = profile_blob(inv)
     if report is not None:   # the bytes that a real run writes, for the golden compare of tests/test_campaign_split.py (no file is touched)
         report.update(compiler=compiler, audit=audit, counts=[len(s) for s in parts],
                       files={f"{module.NAME}.dccp": package, "objects.bin": objects, "ai.bin": ai_rows, "cameras.bin": camera_rows,
                              "runtime_audit.json": (json.dumps(audit, indent=2)+"\n").encode("ascii"),
-                             **({"controls.bin": controls} if controls else {}), **({"devfx.bin": devfx} if devfx else {}), **({"bodies.bin": bodies} if bodies else {})})
+                             **({"controls.bin": controls} if controls else {}), **({"devfx.bin": devfx} if devfx else {}), **({"bodies.bin": bodies} if bodies else {}), "profiles.bin": profiles})
     if not dry_run:
         (source / "runtime_audit.json").write_text(json.dumps(audit, indent=2)+"\n")
         (source / "objects.bin").write_bytes(objects)
@@ -2573,6 +2597,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
         (source / "cameras.bin").write_bytes(camera_rows)
         write_controls(source, controls)
         write_devfx(source, devfx)
+        write_profiles(source, profiles)
         write_bodies(source, bodies, getattr(module, "PLACED_DEAD_OBJECTS", False))
     pack.stream.close()
     return target, [len(s) for s in parts], len(compiler.audit)

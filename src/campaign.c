@@ -569,6 +569,7 @@ static int validate(campaign_t *c) {
                     if (op==CAMP_VEH_CAMERA && (in->b>=65536u || in->value!=0.0f)) return 0;   /* P-C5: a camera point of the cameras file, a jump (no transition) */
                 }
                 if (in->a==CAMP_CHECKPOINT && in->c>3) return 0;
+                if (in->a==CAMP_EQUIPMENT && (in->c>1 || in->b>=8u)) return 0;   /* P2b: aux 1 = reset_equipment, arg a starting profile index (START_PROFILES_MAX 8 in level.c) */
                 if (in->a==CAMP_HELP && (in->c>CAMP_ACTION_RESET || (in->c==CAMP_HELP_TEXT && in->b>255))) return 0;
                 if (in->a==CAMP_ACTOR && (in->c>CAMP_ACTOR_DESTROY || !(in->value>=0.0f) || in->value>1000.0f)) return 0;
                 if ((in->a==CAMP_NAV_ON || in->a==CAMP_NAV_OFF) && (in->b&CAMP_NAV_OBJECT) && (in->b&~CAMP_NAV_OBJECT)>=CAMPAIGN_MAX_OBJECTS) return 0;   /* an object nav point: a scenario object name */

@@ -156,3 +156,12 @@ Every converter patch that writes a new event aux, field or range must keep it g
 The review that found the a50 (`CAMP_PLAYER_FACING`) and titles (arg > 65535) refusals ran exactly this; the Python census tests alone never reach `validate()`.
 
 The gate (`tests/test_campaign_load.py`) was committed as 4ae3cc6; it names the maps it could not check on stderr and FAILS when no package compiled.
+
+## P2b: starting profiles (done)
+
+`player_add_equipment` (players.c:4593) gives the profile the script names: `campaign/profiles.bin` (convert_campaign.py `profile_blob`), `level.c give_start_profile`. c20 Easy: `easy_start` with reset (shotgun 12/48, pistol 12/60, 4 frags).
+a10 `bridge0_profile` (no reset): pistol 6/48 = 54 rounds, no grenades, as OpenCE (it was 60 rounds + 2 grenades). Small departures: `weapon_give` fills the magazine to its cap (6/48 -> 12/42, same total); grenades clamp at `GP_GRENADE_MAX` 4.
+A call with no reset on an unarmed player clears weapon_init's hidden pistol first (keeps grenades); on an armed player it adds ammo and never switches the weapon in hand (OpenCE readies the primary only with reset_equipment).
+a10's equipment event is in `mission_shoot`, after the x20 movie: the old end-of-x20 gift (`weapon_give pistol 60`, `level.c` movie branch) is removed so a watched x20 and a skipped one (cinematic_skip_start save, unarmed) both reach the event unarmed and get the same 54 rounds.
+Further departure: OpenCE's reset also zeroes the unit's shield and body vitality and then adds the profile's modifier (players.c:4618-4620, :4654-4657); the port keeps the player's health and shield (c20 Easy).
+Test: tests/test_start_profiles.py (real level.c block, weapon.c and weapons.bin, a10 and c20 profiles).
