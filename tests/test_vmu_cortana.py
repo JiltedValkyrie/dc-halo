@@ -46,7 +46,7 @@ class CortanaTests(unittest.TestCase):
         vmu, level = read("src/vmu.c"), read("src/level.c")
         self.assertIn("case VMU_SCREEN_CORTANA:", vmu)
         self.assertIn("vmu_screens_animate(", level)
-        self.assertRegex(level, r"vmu_anim_ms = now_ms \+ 100")
+        self.assertRegex(level, r"vmu_anim_ms = now_ms \+ VMU_ANIM_MS")
         self.assertIn("CORTANA", read("docs/CONTROLS.md"))
         self.assertIn("CORTANA", read("docs/PROFILING.md"))
 

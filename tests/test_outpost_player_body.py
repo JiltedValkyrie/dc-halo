@@ -24,7 +24,8 @@ class Wiring(unittest.TestCase):
     def test_only_a_firefight_run_with_the_switch_changes_anything(self):
         self.assertIn("static inline int outpost_player_active(void) { return outpost_pl_on && firefight_mode; }", LEVEL)
         draw = body("static void firefight_player_body(void) {")
-        self.assertIn("ff_player_model >= 0 && outpost_player_active() ? ff_player_model : player_body", draw)
+        self.assertIn("static inline int player_drawn_body(void) { return ff_player_model >= 0 && outpost_player_active() ? ff_player_model : player_body; }", LEVEL)
+        self.assertIn("p->model = (uint16_t)player_drawn_body();", draw)
         self.assertIn("p->outpost_pl = (uint8_t)outpost_player_active();", draw)
 
     def test_the_players_body_row_is_prepared_and_loaded_like_a_bots(self):
@@ -40,6 +41,18 @@ class Wiring(unittest.TestCase):
         self.assertIn("pl->outpost_pl && ff_player_cc_row >= OB_RECRUIT_ROW0 && ff_player_cc_row < OB_RECRUIT_ROW0 + OB_RECRUIT_COLOURS", fn)
         self.assertIn("cc_colour.row[c] = ff_player_cc_row;", fn)
         self.assertLess(fn.index("if (pl->bot) {"), fn.index("pl->outpost_pl"))   # the bots' rule first, the player's next, the actors' after
+
+    def test_every_seat_draws_the_players_own_body(self):
+        """Her boot 2026-10-25: "Player turns into Master Chief when in the driver seat, turret, and probably passenger seat". Every vehicle (Warthog driver / gunner / passenger,
+        Scorpion, Ghost, Banshee, turrets) draws its riders in this one seat loop, with no per-type branch: the player's rider takes the same body and swatch as on foot."""
+        fn = body("static void sync_vehicle_placements(void) {")
+        self.assertEqual(fn.count("placement_t *c = &placements[placement_count++];"), 1)   # one rider placement for every seat of every vehicle type
+        self.assertIn("else { c->model = (uint16_t)player_drawn_body(); c->outpost_pl = (uint8_t)outpost_player_active(); }", fn)
+        self.assertLess(fn.index("if (bot >= 0) { c->model"), fn.index("else { c->model = (uint16_t)player_drawn_body();"))
+        self.assertNotIn("v->type ==", fn)   # no vehicle type is special-cased
+        # the seat clips come from the Chief's graph, which every body row shares (ff_bodies_load: load_anims_graph(m, chief->tag, chief->graph->tag))
+        self.assertIn("const anim_set_t *cset = &models[player_body].graph->set;", fn)
+        self.assertIn("load_anims_graph(m, chief->tag, chief->graph->tag);", body("static void ff_bodies_load(FILE *pakf, const uint32_t *table, uint32_t mcount) {"))
 
     def test_the_campaign_setting_is_ignored_in_outpost(self):
         fn = body("static void alt_chief_prepare(void) {")

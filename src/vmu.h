@@ -5,6 +5,8 @@
 #include <stdint.h>
 #include "menu.h"
 
+#define VMU_ANIM_MS 100   /* level.c ticks vmu_screens_animate this often; every Cortana step lasts at least this long (vmu_cortana.h) */
+
 typedef struct {
     float fps;
     uint32_t tris, verts, peak_tris;   /* submitted world, model and particle geometry this frame; the level's peak triangles */
@@ -18,7 +20,7 @@ typedef struct {
  * VMU_SLOTS; no VMU = no-op. stats NULL = zeros (level start). The logo is written only when that LCD was not already showing
  * it, the live screens on every call: call sparingly, maple traffic is slow. */
 void vmu_screens_show(const int *screens, const vmu_stats_t *stats);
-/* CORTANA animates faster than the stats refresh: vmu_screens_animated says whether any VMU shows her, vmu_screens_animate (call every ~100 ms) writes
+/* CORTANA animates faster than the stats refresh: vmu_screens_animated says whether any VMU shows her, vmu_screens_animate (call every VMU_ANIM_MS) writes
  * only the LCDs showing her whose picture changed, and only after vmu_screens_show has drawn once. */
 int vmu_screens_animated(const int *screens);
 void vmu_screens_animate(const int *screens);

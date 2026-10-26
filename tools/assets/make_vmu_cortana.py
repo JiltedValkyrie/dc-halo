@@ -73,7 +73,7 @@ def interp(pts, t):
 
 # The design (her pick, variant B): a full-body Cortana, head 12 rows, the Halo 2 A-line bob (one hair silhouette, a straight fringe doubled on the left, side
 # curtains long past the chin and ending in sharp tips), big anime eyes with a highlight and a lash flick, a tiny smirk, a hourglass line-art body with soft arms,
-# and the chest ring. Hand-set proportions, drawn as 1-px outline. The first run of the sheet showed too much line work on the torso: the bust arcs and the hip
+# and the chest ring. Hand-set proportions, drawn as 1-px outline. The first run of the sheet showed too much line work on the torso: the chest arcs and the hip
 # lines are gone, the circuit dots stay on the arms and legs only.
 HEAD_HH, TOP = 15, 0
 CURTAIN = 1.3   # the side curtains end at this many head heights from the crown
@@ -174,12 +174,12 @@ def body(c, sway, arm_l, arm_r, ring, hscale=1.0, back=False, settle=0):
             c.poly([P(-5.0, 3.6, s), P(-4.2, 6.6, s), P(-3.0, 8.0, s)])
         else:
             c.poly([P(-5.0, 3.6, s), P(-4.2, 6.6, s), P(-3.4, 8.8, s), P(-4.6, 10.5, s), P(-6.2, 12.2, s), P(-5.8, 14.5, s),
-                    P(-4.6, 17.0, s), P(-3.6, 21.0, s), P(-3.4, 25.0, s), P(-4.8, 26.2, s)])   # the hourglass: bust, waist, hip, thigh, leg, foot
+                    P(-4.6, 17.0, s), P(-3.6, 21.0, s), P(-3.4, 25.0, s), P(-4.8, 26.2, s)])   # the hourglass: chest, waist, hip, thigh, leg, foot
             c.poly([P(-1.4, 13.6, s), P(-1.7, 18.5, s), P(-2.0, 21.5, s), P(-2.0, 25.0, s), P(-2.2, 26.2, s)])   # the inner leg: the thigh gap, open at the top
-            c.poly([(x, y + settle) for x, y in [P(-5.0, 3.4, s), P(-5.0, 4.6, s), P(-4.3, 5.8, s), P(-3.2, 6.6, s), P(-2.0, 6.6, s), P(-1.2, 5.8, s)]])   # the bust (the settle moves it a pixel)
+            c.poly([(x, y + settle) for x, y in [P(-5.0, 3.4, s), P(-5.0, 4.6, s), P(-4.3, 5.8, s), P(-3.2, 6.6, s), P(-2.0, 6.6, s), P(-1.2, 5.8, s)]])   # the upper outline (the settle shifts it 1 px)
         if not back:
             c.line(*P(-3.0, 19.5, s), *P(-2.9, 24.0, s), dotted=True)                          # the glowing circuit dots, on the lower legs only
-    if back:                                                                               # back view: a heart for the rear, a notch at the top centre, a point below
+    if back:                                                                               # back view: a rounded shape with a notch at the top centre, a point below
         mask = ["..##....##..", ".####..####.", "############", "############", ".##########.", "..########..", "...######...", "....####...."]
         def on(x, y):
             return 0 <= y < len(mask) and 0 <= x < 12 and mask[y][x] == "#"
@@ -187,7 +187,7 @@ def body(c, sway, arm_l, arm_r, ring, hscale=1.0, back=False, settle=0):
             for x in range(12):
                 if on(x, y) and not (on(x - 1, y) and on(x + 1, y) and on(x, y - 1) and on(x, y + 1)):
                     c.set(18 + x, 20 + y)
-        for s2 in (-1, 1):                                                                  # the legs, from the point of the heart down to the feet
+        for s2 in (-1, 1):                                                                  # the legs, from the point of that shape down to the feet
             c.poly([(CX + s2 * 2.5, 26), (CX + s2 * 3.5, 28), (CX + s2 * 3.5, 30)])
             c.poly([(CX + s2 * 1.5, 27), (CX + s2 * 1.5, 30)])
             c.line(CX + s2 * 3.5 - (3 if s2 > 0 else -1) + (3 if s2 > 0 else 0), 31, CX + s2 * 1.5 + (0 if s2 > 0 else 0), 31) if False else None
