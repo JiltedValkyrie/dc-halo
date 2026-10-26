@@ -55,7 +55,8 @@ class RuleTests(unittest.TestCase):
         self.assertLess(body.index("draw_tier = drawn_tier;"), body.index("draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);"))
         self.assertIn("q->tier = (uint8_t)drawn_tier;", body)   # the detail layer lies on the same geometry
         # the Chief seated in a gameplay vehicle or dead: Halo's low; cutscenes keep their pick (user ruling 2026-10-24)
-        self.assertIn("const unsigned drawn_tier = model_tier_rider(tier, m->chief && (pl->seated || pl->corpse || pl->bot), cinema_mode || cinematic_on);", body)
+        self.assertIn("const unsigned rider_tier = model_tier_rider(tier, m->chief && (pl->seated || pl->corpse || pl->bot), cinema_mode || cinematic_on);", body)
+        self.assertIn("const unsigned drawn_tier = m->alt_campaign && rider_tier > CHIEF2_TIER_MAX ? CHIEF2_TIER_MAX : rider_tier;", body)   # the campaign's Halo 2 Chief: MEDIUM at most (Chief 2 RAM rule)
         start = LEVEL.index("static void draw_model_detail(")
         self.assertIn("draw_tier = q->tier;", LEVEL[start:LEVEL.index("\n}\n", start)])
         self.assertIn("draw_tier = hero_tier;", LEVEL[LEVEL.index("static void video_apply_options("):])
