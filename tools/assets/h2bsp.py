@@ -288,6 +288,10 @@ class Bsp:
         # 0x1e1500 actor_update_bsp_locations indexes it with the 0x14a280 leaf; data: count = leaves, cluster < cluster count)
         rn, ro = rg.block(sb, 0x2C)
         self.leaf_cluster = np.frombuffer(mp.m, "<i2", rn * 4, ro).reshape(-1, 4)[:, 0].astype(np.int64) if rn else np.zeros(0, np.int64)
+        try:
+            self.light = Lightmap(self) if rg.ltmp is not None else None
+        except H2Error:
+            self.light = None
         pn, po = rg.block(sb, SB_PORTALS[0])
         self.portals = []
         for k in range(pn):
@@ -318,6 +322,124 @@ class Bsp:
         pt = np.array([p["type"] for p in s["parts"]], np.int64)
         mat = np.array([p["material"] for p in s["parts"]], np.int64)
         return pos, s["tris"], mat[s["tri_part"]], pt[s["tri_part"]], label
+
+
+def unswizzle(data: np.ndarray, w: int, h: int) -> np.ndarray:
+    """One byte per texel, Xbox swizzle: x and y bits interleave over the shorter side, the longer side's higher bits run linearly above (CONFIRMED by the
+    lightmap pages of Lockout: the atlas islands come out whole)."""
+    bits = min(w, h).bit_length() - 1
+    x = np.arange(w)[None, :].repeat(h, 0)
+    y = np.arange(h)[:, None].repeat(w, 1)
+    off = np.zeros((h, w), np.int64)
+    for bit in range(bits):
+        off |= ((x >> bit) & 1) << (2 * bit)
+        off |= ((y >> bit) & 1) << (2 * bit + 1)
+    if w > h:
+        off |= (x >> bits) << (2 * bits)
+    elif h > w:
+        off |= (y >> bits) << (2 * bits)
+    return data[off]
+
+
+class Lightmap:
+    """The first lightmap group of a BSP's ltmp (sbsp checksum matched): pages (format 18, P8 + group palettes), the (page, palette) of each cluster and of
+    each instance. Layout in the Halo 2 clone dce_notes h2_mp_bsp.md section 5."""
+
+    def __init__(self, b: "Bsp"):
+        rg, mp = b.rg, b.mp
+        gn, go = rg.block(rg.ltmp, 0x80)
+        if not gn:
+            raise H2Error("ltmp has no lightmap group")
+        gb = go
+        if mp.u32(gb + 4) != b.checksum:
+            raise H2Error("ltmp checksum does not match the sbsp")
+        self.mp = mp
+        pn, po = rg.block(gb, 0x08)
+        self.palettes = np.frombuffer(mp.m, "<u4", 256 * pn, po).reshape(pn, 256)
+        bname = mp.ref_name(mp.u32(gb + 0x1C))
+        o = mp.tag_offset("bitm", bname)
+        self.pages, self.page_base = mp.block(o, 0x44)
+        cn, co = rg.block(gb, 0x28)
+        self.cluster = np.frombuffer(mp.m, "<i2", cn * 2, co).reshape(-1, 2).astype(np.int64) if cn else np.zeros((0, 2), np.int64)
+        inn, io = rg.block(gb, 0x48)
+        self.instance = np.frombuffer(mp.m, "<i2", inn * 2, io).reshape(-1, 2).astype(np.int64) if inn else np.zeros((0, 2), np.int64)
+        self._cache = {}
+        self._b = b
+        self.bucket_count, self.bucket_base = rg.block(gb, 0x40)
+        rn, ro = rg.block(gb, 0x50)
+        self.instance_bucket = np.frombuffer(mp.m, "<u2", rn * 6, ro).reshape(-1, 6)[:, 1].astype(np.int64) if rn else np.zeros(0, np.int64)
+        self._buckets = {}
+        self._offsets = None
+
+    def bucket_rgb(self, k: int):
+        """(n, 3) uint8: the 3 byte per-vertex colour buffer (the second vertex buffer, secondary 1) of geometry bucket k, or None when the bucket has only the
+        4 byte buffer (type 0x30, per-pixel lit geometry). The bucket's raw block is laid out like a render section's. CONFIRMED: the sizes equal the summed vertex
+        counts of the instances that name the bucket on Lockout, Ivory Tower and Zanzibar. The meaning (a vertex RGB light) is LIKELY."""
+        if k not in self._buckets:
+            rg, mp = self._b.rg, self.mp
+            e = self.bucket_base + 0x38 * k
+            loc, size, hs, _ds = struct.unpack_from("<iIII", mp.m, e + 0x0C)
+            out = None
+            if loc != -1 and size:
+                raw = mp.raw(loc, size)
+                base = 8 + hs
+                rn, ro = rg.block(e, 0x1C)
+                for r in range(rn):
+                    kind, _a, _b2, _primary, secondary, rsize, roff = struct.unpack_from("<BBhhhII", mp.m, ro + 16 * r)
+                    if kind == 2 and secondary == 1:
+                        out = np.frombuffer(raw[base + roff:base + roff + rsize], np.uint8).reshape(-1, 3)
+            self._buckets[k] = out
+        return self._buckets[k]
+
+    def instance_rgb(self, k: int):
+        """(n, 3) 0..1 per-vertex light of instance k (n = its definition's vertex count), or None. An instance's run in its bucket starts after the runs of
+        the lower numbered instances that name the same bucket and have no lightmap page, after any slack the bucket has beyond the summed vertex counts (HYPOTHESIS for the order and the leading slack; the totals match exactly on 8 of 9 buckets)."""
+        b = self._b
+        if self._offsets is None:
+            self._offsets, run = {}, {}
+            for i, inst in enumerate(b.instances):
+                if i < len(self.instance) and self.instance[i][0] < 0 and i < len(self.instance_bucket):
+                    bk = int(self.instance_bucket[i])
+                    self._offsets[i] = (bk, run.get(bk, 0))
+                    run[bk] = run.get(bk, 0) + b.defs[inst["definition"]]["vertices"]
+            for i, (bk, off) in list(self._offsets.items()):   # slack (Ivory Tower bucket 0: 7910 vertices for 7904): leading, edge coherence 0.56 at 6 vs 0.85 at 0
+                data = self.bucket_rgb(bk) if 0 <= bk < self.bucket_count else None
+                self._offsets[i] = (bk, off + (max(0, len(data) - run[bk]) if data is not None else 0))
+        if k not in self._offsets:
+            return None
+        bk, off = self._offsets[k]
+        data = self.bucket_rgb(bk) if 0 <= bk < self.bucket_count else None
+        n = b.defs[b.instances[k]["definition"]]["vertices"]
+        if data is None or off + n > len(data):
+            return None
+        return data[off:off + n].astype(np.float64) / 255.0
+
+    def page(self, k: int):
+        """(indices (h, w) uint8, w, h) of page k."""
+        if k not in self._cache:
+            mp = self.mp
+            bb = self.page_base + 0x74 * k
+            w, h = struct.unpack_from("<hh", mp.m, bb + 4)
+            fmt, flags = struct.unpack_from("<HH", mp.m, bb + 0xC)
+            if fmt != 18 or not flags & 8:
+                raise H2Error(f"lightmap page {k}: format {fmt} flags {flags:#x}, not the P8 swizzled page")
+            loc, size = mp.u32(bb + 0x1C), mp.u32(bb + 0x34)
+            self._cache[k] = (unswizzle(np.frombuffer(mp.raw(loc, size), np.uint8), w, h), w, h)
+        return self._cache[k]
+
+    def sample(self, k: int, palette: int, uv) -> np.ndarray:
+        """Linear RGB 0..1 of page k through palette at uv (n, 2) in 0..1 (bilinear over the palette colours; v is NOT flipped: 98 % of Lockout's vertices
+        land on lit texels that way, 72 % flipped)."""
+        idx, w, h = self.page(k)
+        pal = self.palettes[palette]
+        rgb = np.stack([(pal >> 16) & 255, (pal >> 8) & 255, pal & 255], -1).astype(np.float64) / 255.0
+        u = np.clip(np.asarray(uv)[:, 0] * w - 0.5, 0, w - 1)
+        v = np.clip(np.asarray(uv)[:, 1] * h - 0.5, 0, h - 1)
+        x0, y0 = np.floor(u).astype(int), np.floor(v).astype(int)
+        x1, y1 = np.minimum(x0 + 1, w - 1), np.minimum(y0 + 1, h - 1)
+        fx, fy = (u - x0)[:, None], (v - y0)[:, None]
+        c = lambda yy, xx: rgb[idx[yy, xx]]
+        return (c(y0, x0) * (1 - fx) + c(y0, x1) * fx) * (1 - fy) + (c(y1, x0) * (1 - fx) + c(y1, x1) * fx) * fy
 
 
 def open_map(path_or_name) -> H2Map:

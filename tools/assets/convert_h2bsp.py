@@ -7,7 +7,7 @@ Halo: DCE DEPARTURE, no OpenCE counterpart (OpenCE has no Halo 2): the reader is
 clone, branch dce-notes, docs/dce_notes/h2_mp_bsp.md). The output is the SAME file set convert_bsp.py writes for a Halo CE BSP, through that
 module's own back end (strips, cells, cones, owners, pack_dcbs), so the runtime reads it as it reads any level:
   <dir>/<short>.dcb  DCBS v6 geometry; <short>.dco chunk owners; <short>.dcn chunk cones; <short>.h2b.json the per-material H2 shader names
-P2: geometry, vertex colour white. P3a: each H2 shader's base map by template role (h2_shader_roles.py), encoded as <short>.h2bm (DCBM, synthetic tag ids), kind and two_sided from the role; shader tag still none. P3b lightmap bake and P4 .dcc collision are later.
+P2: geometry. P3a: each H2 shader's base map by template role (h2_shader_roles.py), encoded as <short>.h2bm (DCBM, synthetic tag ids), kind and two_sided from the role; shader tag still none. P3b: vertex colour = the lightmap page sampled at the 0x1F uv x LM_GAIN (per-vertex lit instances: their geometry bucket's vertex colours). P4 .dcc collision is later.
 
 What this decides (and how sure):
   * Each cluster's own geometry stays in its cluster (CONFIRMED layout). Each placed instance goes to the cluster that most of its sampled vertices
@@ -37,8 +37,10 @@ import convert_bsp as cb  # noqa: E402
 
 NONE = 0xFFFFFFFF
 TAG_BASE = 50000     # synthetic bitmaps.pak tag ids of the Halo 2 textures (find_entry matches the u32; detail layers keep 16 bits, so under 65536); P5 checks the host's tag count
+LM_GAIN = 1.6   # lightmap -> vertex colour gain, convert_bsp.py's (a Halo 2 value waits for a boot; --lm-gain)
 TEXTURE_LIMIT = cbm.LIMIT["default"]   # the campaign's texture side cap
 INSTANCE_SAMPLES = 24
+LIT_STATS = {"page": 0, "bucket": 0, "fallback": 0}   # instances lit from a lightmap page / from their geometry bucket's vertex colours / from their home cluster's mean
 FALLBACK = []   # instances no sampled vertex of which fell in a leaf (nearest box used)
 INSTANCE_PUSH = 0.1   # wu along the normal before the leaf lookup (a vertex on a surface is in solid or on either side)
 
@@ -81,14 +83,23 @@ def home_cluster(b, pos, nrm):
 
 
 def sources(b):
-    """[(home cluster, label, pos, uv, normals, tris, material per tri, part type per tri)] for every cluster and placed instance."""
+    """[(home cluster, label, pos, uv, normals, tris, material per tri, part type per tri, light rgb 0..1 per vertex)] for every cluster and placed instance.
+    Light: the lightmap page sampled at the vertex's 0x1F uv (clusters and per-pixel instances); a per-vertex lit instance (policy 1, page -1) takes its
+    geometry bucket's 3 byte vertex colours (h2bsp.Lightmap.instance_rgb: sizes CONFIRMED, order and meaning LIKELY); with no bucket the mean light of its
+    home cluster; no lightmap at all: mid grey."""
     out = []
+    lm = b.light
+    means = {}
     for ci, c in enumerate(b.clusters):
         if c["positions"] is None or not len(c["tris"]):
             continue
         pt = np.array([p["type"] for p in c["parts"]], np.int64)[c["tri_part"]]
         mt = np.array([p["material"] for p in c["parts"]], np.int64)[c["tri_part"]]
-        out.append((ci, c["label"], c["positions"], c["uv"], vertex_normals(c["positions"], c["tris"], c["normals"]), c["tris"], mt, pt))
+        lit = None
+        if lm is not None and ci < len(lm.cluster) and lm.cluster[ci][0] >= 0 and c["lmuv"] is not None:
+            lit = lm.sample(int(lm.cluster[ci][0]), int(lm.cluster[ci][1]), c["lmuv"])
+            means[ci] = lit.mean(0)
+        out.append([ci, c["label"], c["positions"], c["uv"], vertex_normals(c["positions"], c["tris"], c["normals"]), c["tris"], mt, pt, lit])
     for k, inst in enumerate(b.instances):
         d = b.defs[inst["definition"]]
         if d["positions"] is None or not len(d["tris"]):
@@ -100,9 +111,21 @@ def sources(b):
         pt = np.array([p["type"] for p in d["parts"]], np.int64)[d["tri_part"]]
         mt = np.array([p["material"] for p in d["parts"]], np.int64)[d["tri_part"]]
         home, voted = home_cluster(b, wp, wn)
-        out.append((home, f"instance {k} of {d['label']}", wp, d["uv"], wn, d["tris"], mt, pt))
+        lit = None
+        if lm is not None and k < len(lm.instance) and lm.instance[k][0] >= 0 and d["lmuv"] is not None:
+            lit = lm.sample(int(lm.instance[k][0]), int(lm.instance[k][1]), d["lmuv"])
+            LIT_STATS["page"] += 1
+        elif lm is not None and (lit := lm.instance_rgb(k)) is not None:   # per-vertex lit: the geometry bucket's RGB buffer
+            LIT_STATS["bucket"] += 1
+        else:
+            LIT_STATS["fallback"] += 1
+        out.append([home, f"instance {k} of {d['label']}", wp, d["uv"], wn, d["tris"], mt, pt, lit])
         if not voted:
             FALLBACK.append(k)
+    flat = np.mean(list(means.values()), 0) if means else np.full(3, 0.5)
+    for src in out:   # no page: the home cluster's mean light
+        if src[8] is None:
+            src[8] = np.tile(means.get(src[0], flat), (len(src[2]), 1))
     return out
 
 
@@ -202,8 +225,9 @@ def _key(mtable, m, part_type):
     return (tag if tag != NONE else -1, kind, int(ts))
 
 
-def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=TAG_BASE):
+def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=TAG_BASE, gain=LM_GAIN):
     FALLBACK.clear()
+    LIT_STATS.update(page=0, bucket=0, fallback=0)
     srcs = sources(b)
     cl_count = len(b.clusters)
     if textures:
@@ -212,13 +236,13 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
         mtable, tex_entries, mrows = {i: (NONE, 0, False) for i in range(len(b.shaders))}, [], {}
     # (cluster, base tag, kind, two sided) -> accumulated arrays
     acc = {}
-    for ci, _label, pos, uv, nrm, tris, mt, pt in srcs:
+    for ci, _label, pos, uv, nrm, tris, mt, pt, lit in srcs:
         keys = np.array([_key(mtable, int(m_), int(p_)) for m_, p_ in zip(mt, pt)], np.int64).reshape(-1, 3)
         for key in sorted({tuple(int(x) for x in k_) for k_ in keys}):
             sel = (keys == np.array(key)).all(1)
             t = tris[sel]
             used, inv = np.unique(t, return_inverse=True)
-            acc.setdefault((ci,) + key, []).append((pos[used], uv[used] if uv is not None else np.zeros((len(used), 2)), nrm[used], inv.reshape(-1, 3)))
+            acc.setdefault((ci,) + key, []).append((pos[used], uv[used] if uv is not None else np.zeros((len(used), 2)), nrm[used], inv.reshape(-1, 3), lit[used]))
     mat_keys = sorted({k[1:] for k in acc})
     mat_index = {k: i for i, k in enumerate(mat_keys)}
     wind = {k: [0, 0, 0] for k in mat_keys}
@@ -230,11 +254,11 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
             parts = acc.get((ci,) + key)
             if not parts:
                 continue
-            base, P, U, N, T = 0, [], [], [], []
-            for p, u, n, t in parts:
-                P.append(p), U.append(u), N.append(n), T.append(t + base)
+            base, P, U, N, T, L = 0, [], [], [], [], []
+            for p, u, n, t, l_ in parts:
+                P.append(p), U.append(u), N.append(n), T.append(t + base), L.append(l_)
                 base += len(p)
-            pos, uv, nrm, idx = np.concatenate(P), np.concatenate(U), np.concatenate(N), np.concatenate(T)
+            pos, uv, nrm, idx, lit = np.concatenate(P), np.concatenate(U), np.concatenate(N), np.concatenate(T), np.concatenate(L)
             idx, *w = cb.orient(pos, idx, nrm, False)
             wind[key] = [a + b_ for a, b_ in zip(wind[key], w)]
             tri_count += len(idx)
@@ -253,7 +277,7 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
                 cv[:, :3] = pos[used]
                 cv[:, 3:5] = uv[used]
                 cv[:, 5:7] = octahedral(cn)
-                cv[:, 7:10] = 1.0   # white until P3 bakes the lightmap
+                cv[:, 7:10] = np.clip(lit[used] * gain, 0.0, 1.0)   # the baked light (convert_bsp.py: base map x vertex colour)
                 stripped, n_strips = cb.strip_indices(cidx)
                 strip_count += n_strips
                 if len(cv) > 65535:
@@ -286,7 +310,8 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
         ch += b"\0" * 4
     vb = np.zeros((len(V), 8), np.float32)
     vb[:, :7] = V[:, :7]
-    vb[:, 7] = np.full(len(V), 0xFFFFFFFF, np.uint32).view(np.float32)
+    rgb = np.clip(np.rint(V[:, 7:10] * 255), 0, 255).astype(np.uint32)
+    vb[:, 7] = ((0xFF << 24) | (rgb[:, 0] << 16) | (rgb[:, 1] << 8) | rgb[:, 2]).astype(np.uint32).view(np.float32)
     pv, pb = [], bytearray()
     for p in b.portals:
         pb += struct.pack("<hhII3f4x", p["front"], p["back"], len(pv), len(p["vertices"]), *p["centre"])
@@ -303,7 +328,7 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
                 h2_materials=list(mrows.values()), textures=len(tex_entries), texture_bytes=sum(len(e[-1]) for e in tex_entries),
                 clusters=cl_count, chunks=len(chunks), vertices=len(V), triangles=tri_count, strips=strip_count, bytes=len(blob),
                 lo=[float(x) for x in lo], hi=[float(x) for x in hi], start=[float(x) for x in start],
-                instance_nearest_box_fallback=len(FALLBACK),
+                instance_nearest_box_fallback=len(FALLBACK), instances_lit=dict(LIT_STATS),
                 instance_homes={s[1]: s[0] for s in srcs if s[1].startswith("instance")})
     obj = None
     if with_obj:
@@ -327,12 +352,13 @@ def main(argv=None):
     ap.add_argument("--obj", action="store_true")
     ap.add_argument("--no-textures", action="store_true", help="geometry only: every material without a bitmap")
     ap.add_argument("--limit", type=int, default=TEXTURE_LIMIT, help="texture side cap in pixels (the campaign's 128)")
+    ap.add_argument("--lm-gain", type=float, default=LM_GAIN, help="lightmap to vertex colour gain")
     ap.add_argument("--tag-base", type=int, default=TAG_BASE, help="first synthetic bitmaps.pak tag id")
     a = ap.parse_args(argv)
     mp = h2bsp.open_map(a.map)
     b = h2bsp.Bsp(mp, a.bsp)
     short = b.name.split("\\")[-1]
-    blob, owners, cones, meta, obj, tex = convert(b, mp, a.obj, not a.no_textures, a.limit, a.tag_base)
+    blob, owners, cones, meta, obj, tex = convert(b, mp, a.obj, not a.no_textures, a.limit, a.tag_base, a.lm_gain)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{short}.dcb").write_bytes(blob)

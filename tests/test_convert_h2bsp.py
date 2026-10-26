@@ -79,6 +79,14 @@ class Lockout(unittest.TestCase):
         self.assertEqual(roles.role(self.mp, self.shader("floor_grate"))["kind"], roles.TEST)
         self.assertFalse(any(r["guessed"] for r in self.meta["h2_materials"]))   # every Lockout template is in the table
 
+    def test_vertex_colour_is_the_baked_light(self):
+        a = np.asarray(self.dcb.vertices["argb"], np.uint32)
+        rgb = np.stack([(a >> 16) & 255, (a >> 8) & 255, a & 255], 1)
+        self.assertTrue((a >> 24 == 255).all())
+        self.assertLess(rgb.mean(), 140)          # not the white of P2
+        self.assertGreater(rgb.std(), 20)         # and it varies
+        self.assertEqual(self.meta["instances_lit"], {"page": 49, "bucket": 26, "fallback": 0})   # every Lockout instance has a light source
+
     def test_leaf_cluster_map_matches_the_render_clusters(self):
         """A vertex pushed 0.05 wu along its stored normal lands in its own cluster in about 60 % of samples (the rest: solid or the next cluster)."""
         ok = tot = 0
