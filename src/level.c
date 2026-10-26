@@ -25533,6 +25533,11 @@ static int campaign_begin_state(unsigned difficulty) {
     }
     const campaign_point_t *p=campaign_start_point(&campaign,0);
     if(!p) return -1;
+    if(start_section==0) {   /* game/players.c:1275 find_best_starting_location_index: with no game engine every location is eligible at rating 1 (game_engine.c:3598), so the single player starts at
+                              * one of the scenario's two with equal chance, and main_reset_map (a death before any save) draws again. Not the campaign seed: scripts keep their own random stream. */
+        const campaign_point_t *alt=campaign_start_alt(&campaign,p->bsp);
+        if(alt && alt->bsp==p->bsp && (((uint32_t)timer_ms_gettime64()*2654435761u)>>31)) p=alt;
+    }
     if(start_section>0 && map_current()!=MAP_A10) {   /* level select on a compiled map: the BSP's own start point, a developer teleport like an Alpha map's (docs/MAPS.md); its scripts run from their beginning */
         const campaign_point_t *q=campaign_start_point(&campaign,map_start_bsp(map_current(),(unsigned)start_section));
         if(q && q->bsp!=CAMPAIGN_NONE) { p=q; campaign.state.bsp=q->bsp; }

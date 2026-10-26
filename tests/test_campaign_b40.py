@@ -157,6 +157,21 @@ class RealB40Tests(unittest.TestCase):
         "unit_set_seat": 2, "unit_stop_custom_animation": 22, "unit_suspended": 1,
     }
 
+    def test_second_starting_location_is_packaged(self):
+        """MAP_STARTS P9. players.c:1275: the scenario's locations are drawn at random; the package carries __startalt_<bsp> = the second location of every BSP that has two."""
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "x.dccp"
+            path.write_bytes(self.report["files"]["b40.dccp"])
+            points = {r[0].split(b"\x00")[0]: r for r in cc.read_package(path)["points"]}
+        inv = json.loads((ROOT / "assets_build/b40/campaign/inventory.json").read_text())
+        starts = [s for s in inv["player starting locations"] if s["bsp index"] == 0]
+        self.assertEqual(2, len(starts))
+        alt = points[b"__startalt_0"]
+        self.assertEqual([round(v, 4) for v in starts[1]["position"]], [round(v, 4) for v in alt[1:4]])
+        self.assertEqual(round(starts[1]["facing"], 4), round(alt[4], 4))
+        self.assertEqual(1, len([n for n in points if n.startswith(b"__startalt_")]))
+
     def test_the_skip_census(self):
         folded = {}
         for row in self.report["audit"]["skipped"]:

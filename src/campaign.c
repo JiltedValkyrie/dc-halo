@@ -1052,13 +1052,17 @@ int campaign_object_alive(const campaign_t *c, uint32_t name, int initially) {
 
 void campaign_note_actions(campaign_t *c, uint32_t bits) { c->state.action_flags|=bits&(CAMP_ACT_PRIMARY|CAMP_ACT_GRENADE|CAMP_ACT_JUMP|CAMP_ACT_ACTION|CAMP_ACT_ZOOM|CAMP_ACT_LOOK_ALL|CAMP_ACT_ACCEPT|CAMP_ACT_BACK); }
 
-const campaign_point_t *campaign_start_point(const campaign_t *c, unsigned bsp) {
+static const campaign_point_t *start_point_named(const campaign_t *c, const char *format, unsigned bsp) {
     uint32_t i;
     char name[32];
-    snprintf(name,sizeof(name),"__start_%u",bsp);
+    snprintf(name,sizeof(name),format,bsp);
     for (i=0;i<c->point_count;++i) if (!strcmp(c->points[i].name,name)) return c->points+i;
     return NULL;
 }
+
+const campaign_point_t *campaign_start_point(const campaign_t *c, unsigned bsp) { return start_point_named(c,"__start_%u",bsp); }
+
+const campaign_point_t *campaign_start_alt(const campaign_t *c, unsigned bsp) { return start_point_named(c,"__startalt_%u",bsp); }
 
 const char *campaign_bsp_name(unsigned map, unsigned bsp) {
     static const char *a10[]={"a10a","a10b","a10c","a10d","a10e","a10f","a10g"};   /* the gameplay sections: a10_space and x10hangar are cutscene sets */

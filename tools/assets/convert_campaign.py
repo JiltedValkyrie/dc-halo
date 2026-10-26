@@ -2486,6 +2486,8 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
             pos=[v["starting corner"][j]+sum(axis[j]*size*0.5 for axis,size in zip((f,left,u),v["ending corner offset"])) for j in range(3)]
             yaw=math.atan2(f[1],f[0])
         points.append(struct.pack("<32s5fI", name32(f"__start_{bsp}"), *pos, yaw, 0.0, bsp))
+        if starts and len(starts) > 1 and module.NAME != "a10":   # players.c:1275: the single player starts at one of the scenario's locations at random; the level draws between this and __start_<bsp>
+            points.append(struct.pack("<32s5fI", name32(f"__startalt_{bsp}"), *starts[1]["position"], starts[1]["facing"], 0.0, bsp))
     for number, (volume_name, flag_name, bsp) in sorted(getattr(module, "SECTION_TRIGGERS", {}).items()):
         points.append(struct.pack("<32s5fI", name32(f"__section_{number}"), *section_start(inv, volume_name, flag_name), bsp))
     compiler.build(start_point)
