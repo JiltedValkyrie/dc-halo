@@ -180,6 +180,20 @@ The flesh gain (1.6 over 1 / BODY) and the tint mix (0.5) are tuning, set by eye
 | B (after her yes) | `tools/assets/h2_cortana.py`: the `cortana2_texture` bake as the package texture, ARGB4444, gameplay and 512 px entries; the glint tile (CE soft flares bitmap 5, 32 px) as a second part-less extra. `tools/assets/custom_models.py` / `apply_preferred_models.py`: a material kind `alpha` for the 4444 entry. Their tests. Then a pak rebuild of a10, b40, c40 and d40. | after her yes |
 | A (after the lead's go) | `Makefile`: OBJS + include for sh4der-core. `src/level.c`: the `CORTANA2` switch; the TR alpha header for her parts instead of `add_full`; the weights at model load and tier change; per placement, a breath tracker fed from its node matrices (pelvis, spine1 + marker `body`); the table once a frame; colour = table[weight] where `cortana_level` is used today (mesh path); the glint quad at marker `body`. `src/credits_text.c` + its test, only if a line is wanted (the SH4DER-DC line covers it). | after the go |
 
+**Revised runtime plan (lead's review, approved 2026-10-26; supersedes the 90-frame tracker and the 64-entry table above for the engine).** Every maths step uses SH4ZAM (AGENTS.md "SH4ZAM first"); the names below are checked against `third_party/sh4zam/include`.
+- **Weights, on the fly in the post pass** (no buffer, no tier-change hook), per vertex from its bind position:
+  - d2 = `shz_mag_sqr3f(x - cx, y - cy, z - cz)`;
+  - x = `shz_saturatef((outer2 - d2) * inv)`, inv = `shz_invf_fsrra(outer2 - inner2)` once per model;
+  - w = x * x * `shz_fmaf(x, -2, 3)` (smoothstep on d²: no square root; not `shz_smoothstepf`).
+- **Colour:** level = `shz_fminf(1, shz_fmaf(k, w, a))`, with a = (0.90 + 0.10 b) x 0.62 and k = (0.60 + 0.40 b) x 0.40 once per frame (b = breath). One fmac and a min per vertex.
+- **Breath:** her own 2-slot table {placement, ema, last}, read straight from her skeleton (`skin[]`), independent of any other per-placement state.
+  - raw = `shz_dot6f(cx - ox, cy - oy, cz - oz, fx, fy, fz)`: the chest marker minus the pelvis origin, dotted with the pelvis forward axis.
+  - ema += (raw - ema) x `shz_fminf(1, shz_divf(dt, 3 s))`, with dt in game time (a pause gives dt 0: frozen).
+  - breath = `shz_saturatef(0.5 + (raw - ema) x (1 / 0.0013))`.
+- **Glint (a later step after the base look):** brightness = 0.4 x `shz_saturatef((depth - 6.5) x (1 / (3 - 6.5)))` x `shz_saturatef(fade)`; billboard corners with `shz_fmaf`.
+- **Rain order:** the rain replay is nudged toward the camera (1/w x (1 + 2^-12)), so the PVR's autosort always draws it after her alpha-blended body (alpha then add does not commute). Needs her real-hardware boot check.
+- Where a square root is still needed it is `shz_sqrtf_fsrra`, behind the core test (`d2 <= inner2` first: FSRRA's root of 0 is NaN).
+
 **HARD RULE: the package and the engine ship together (her rulings 2026-10-26: "she will always have the new look going forward").**
 - `src/level.c` today spots her look by "Cortana and additive". A cortana2 package (alpha material, glint extra) without the engine's CORTANA2 code would lose her code rain and her own glow and be shaded like any solid character.
 - So `tools/assets/apply_preferred_models.py require_cortana2_engine` (the preferred-models build step) refuses:
