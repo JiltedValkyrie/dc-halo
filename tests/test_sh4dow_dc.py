@@ -185,11 +185,16 @@ class ClientTests(unittest.TestCase):
         level = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
         self.assertIn('#include "sh4dow_dc.h"', level)
         self.assertIn("sh4dow_prepare(&head_ss.frame, &head_ss_params", level)
-        self.assertIn("sh4dow_ball_columns(&head_ss.frame", level)            # the per node lists
-        self.assertIn("sh4dow_strength_list(frame, p.x, p.y, p.z, list, n)", level)   # the fast loop
-        self.assertIn("sh4dow_strength_rel(frame, p.x, p.y, p.z, n0)", level)       # a blended vertex: every column
+        # the packed column lists only (her ruling 2026-10-25): the per node pack, the pair's capsule pack, the run call, the per vertex walk
+        self.assertIn("sh4dow_ball_pack(&head_ss.frame, a[0], a[1], a[2], a[3], n, pk)", level)
+        self.assertIn("sh4dow_capsule_pack(&head_ss.frame, a, a[3], b, b[3], n, pk)", level)
+        self.assertIn("sh4dow_strength_packed_n(frame, pk, o, XF_STRIDE * sizeof(float), head_ss_dark, j - i)", level)
+        self.assertIn("sh4dow_strength_packed(pk, p.x, p.y, p.z)", level)
+        for old in ("sh4dow_ball_columns", "sh4dow_capsule_columns", "sh4dow_strength_list", "SH4DOW_LIST_", "head_ss_node_list", "head_ss_pair_list", "HEAD_SS_PAIRS"):
+            self.assertNotIn(old, level)   # no old list path left in the game, not even as a switch
+        self.assertIn("sh4dow_strength_rel(frame, p.x, p.y, p.z, n0)", level)       # an out of range node id: every column (not a list)
         self.assertIn("shz_xmtrx_load_rows_3x4(&r0, &r1, &r2)", level)      # one FTRV per vertex
-        self.assertIn("m->node_r[n] >= 0.0f", level)   # a radius-0 node (all its vertices on one point) still gets its list
+        self.assertIn("m->node_r[n] >= 0.0f", level)   # a radius-0 node (all its vertices on one point) still gets its pack
         self.assertIn("m == head_ss.model", level)       # node lists never serve another model
         self.assertNotIn("head_ss_limb_t", level)   # no second copy of the column math
         self.assertNotIn("head_ss_smooth01", level)
@@ -198,8 +203,9 @@ class ClientTests(unittest.TestCase):
         self.assertIn("-I$(SH4DOW_DC)/include", make)
 
     def test_census_on_shipped_models(self):
-        """tests/sh4dow_census.c: on every skinned model of the built models.pak files, the ball-list strength equals the generic one (within float
-        rounding and 1/255 of the colour), and the visit census prints. Skipped without a built pak or a host compiler."""
+        """tests/sh4dow_census.c: on every skinned model of the built models.pak files, the ball-list strength and the packed strength (the game's path) equal
+        the generic one, and the packed one equals the old list one (old-vs-packed), within float rounding and 1/255 of the colour; the pack holds as many
+        columns as the old list. Skipped without a built pak or a host compiler."""
         paks = sorted((ROOT / "assets_build" / "disc").glob("*/models.pak"))
         cc = shutil.which(os.environ.get("CC", "gcc"))
         if not paks or not cc:
@@ -210,7 +216,8 @@ class ClientTests(unittest.TestCase):
                             "-I", str(LIB / "include"), str(ROOT / "tests/sh4dow_census.c"), str(LIB / "src/sh4dow_dc.c"), str(ROOT / "third_party" / "sh4zam" / "source" / "sw" / "shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
             out = subprocess.run([str(exe), *[str(p) for p in paks]], capture_output=True, text=True).stdout
         self.assertIn("TOTAL", out, out)
-        self.assertRegex(out, r"mismatches 0 ", out)
+        self.assertRegex(out, r"TOTAL .*mismatches 0 ", out)
+        self.assertRegex(out, r"PACKED \d+ packs .*packed mismatches 0 .*old-vs-packed mismatches 0 .*count differs 0", out)
 
     def test_game_numbers_are_the_library_defaults(self):
         """The game's HEAD_SS_* tuning and the library's shipped numbers stay one set."""

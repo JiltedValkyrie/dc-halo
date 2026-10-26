@@ -224,6 +224,7 @@ extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 16 8 
 /* N VOLUME: at most N heroes get the hard limb volumes (user ruling 2026-10-21: 4 / 8 / 16); every other caster keeps the round shadow */
 extern const uint8_t video_shadow_heroes[VIDEO_SHADOW_COUNT];
 extern const uint8_t video_shadow_soft_actors[VIDEO_SHADOW_COUNT];   /* FOGGY HILL (HIGH) 4: the nearest characters' soft limb shade in gameplay too */
+extern const uint8_t video_shadow_layers[VIDEO_SHADOW_COUNT];   /* 1: the foot cones' extra light layers within half the cone range (FAIRY, FOGGY HILL (HIGH), CALIBUR, WORLD SERIES); FOGGY HILL (LOW) 0, one cone a foot */
 /* 1: the Chief also gets a volume while seated in a vehicle (CALIBUR (HIGH), WORLD SERIES (HIGH) / (COLOUR), user 2026-10-23: both his volume and the vehicle's); 0: none while he rides.
  * Volume shadows are cutscenes only otherwise (user ruling 2026-10-21); gameplay keeps the round shadows. */
 extern const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT];
