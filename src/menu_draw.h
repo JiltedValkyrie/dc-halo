@@ -18,12 +18,16 @@ typedef struct {
     uint64_t now;                    /* ms: the selected row's glow */
     const char *version;             /* halo_version_string(), shown on the title and pause pages */
     const char *save_message;        /* level_save_message(): the VMU save's last result, or "" */
-    const char *campaign_error;      /* level_campaign_error(), or "" */
     const char *(*section_name)(unsigned);   /* campaign.h campaign_section_name, a callback so the host renderer needs no campaign.c */
 } menu_draw_info_t;
 
 /* Draws the page m->page. Returns 1 when it is a menu page (every menu_page_t value is). */
 int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info);
+
+/* The failed-load pop-up (menu_t.load_error, drawn over the page by menu_draw_page): a dimmed screen, a centred card, the title COULD NOT LOAD LEVEL in the warning colour, the whole text wrapped
+ * (up to MD_POPUP_LINES lines, a word wider than the line cut hard, never "..."), and the OK button with its chip (A, or ENTER with the keyboard). Public for the host tests. */
+#define MD_POPUP_LINES 8
+void menu_draw_load_error(const mw_sink_t *s, const char *text);
 
 /* What on a page changes with the clock besides the menu's own state: a number that is the same while the page looks the same (the title's PRESS START step,
  * the wide test's seconds left, 0 for every other page: their glow is the PVR's, mw_sink_t.glow). main.c redraws the CPU frame only when menu_t, the info or this

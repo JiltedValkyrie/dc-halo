@@ -474,10 +474,21 @@ int menu_main_id(const menu_t *m, int row) { return main_id_for(m->campaign_acti
 int menu_main_shown_row_of(const menu_t *m, int id) { return main_row_for(m->campaign_active != 0, id); }
 
 #define MENU_SLIDER_FAST_MS 700   /* a number slider (AGE): after this long a held LEFT / RIGHT steps 5 */
+void menu_show_load_error(menu_t *m, const char *text) {
+    snprintf(m->load_error, sizeof(m->load_error), "%s", text ? text : "");
+    m->previous = ~0u;   /* the press that ended the level is not a press on OK: it must be let go first */
+    m->direction = 0;
+}
+
 static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     unsigned pressed = input & ~m->previous;
     unsigned direction = input & (INPUT_UP|INPUT_DOWN|INPUT_LEFT|INPUT_RIGHT);
     m->previous = input;
+    if (m->load_error[0]) {   /* the pop-up has the pad: A / ENTER / START (all INPUT_ACCEPT) or B / ESC dismiss it, nothing else gets through to the page behind */
+        m->direction = 0;
+        if (pressed & (INPUT_ACCEPT | INPUT_BACK)) { m->load_error[0] = 0; return (pressed & INPUT_ACCEPT) ? MENU_ACCEPT : MENU_BACK; }
+        return MENU_SILENT;
+    }
     if (m->main_seen != (uint8_t)(m->campaign_active != 0)) {   /* the campaign started or ended since the MAIN MENU was laid out: the cursor stays on its row (CAMPAIGN if that row is gone) */
         const int id = main_id_for(m->main_seen, m->main_row);
         m->main_seen = (uint8_t)(m->campaign_active != 0);

@@ -18,7 +18,7 @@ int menu_cache_changed(menu_cache_t *cache, const menu_t *menu, const menu_draw_
     if (cache->valid && !memcmp(&cache->menu, menu, sizeof(*menu)) && cache->controller == info->controller && cache->resident == info->resident &&
         cache->level_paused == info->level_paused && cache->saved_ok == info->saved_ok && cache->music_ready == info->music_ready && cache->music_muted == info->music_muted &&
         cache->time_key == key && same_text(cache->version, sizeof(cache->version), info->version) &&
-        same_text(cache->save_message, sizeof(cache->save_message), info->save_message) && same_text(cache->campaign_error, sizeof(cache->campaign_error), info->campaign_error))
+        same_text(cache->save_message, sizeof(cache->save_message), info->save_message))
         return 0;
     memcpy(&cache->menu, menu, sizeof(*menu));
     cache->controller = info->controller; cache->resident = info->resident; cache->level_paused = info->level_paused;
@@ -26,7 +26,6 @@ int menu_cache_changed(menu_cache_t *cache, const menu_t *menu, const menu_draw_
     cache->time_key = key;
     copy_text(cache->version, sizeof(cache->version), info->version);
     copy_text(cache->save_message, sizeof(cache->save_message), info->save_message);
-    copy_text(cache->campaign_error, sizeof(cache->campaign_error), info->campaign_error);
     cache->valid = 1;
     return 1;
 }

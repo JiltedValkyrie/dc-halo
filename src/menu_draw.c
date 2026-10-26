@@ -232,29 +232,16 @@ static void card_draw(const page_t *p, const card_t *c) {
     if (c->status && c->status[0]) mw_text_fit(s, MW_FONT_SMALL, CARD_X, CARD_BOTTOM - 12, c->status, c->status_colour ? c->status_colour : MW_FAINT, CARD_W, 100, 80, 0);
 }
 
-/* help strip: chips and words, one status line under them (campaign error, music state), the version at the right */
+/* help strip: chips and words, one status line under them (music state), the version at the right. A failed level load is not here: it is the pop-up (menu_draw_load_error). */
 static void footer(const page_t *p, const mw_hint_t *hints, int count, const char *plain, int show_version) {
     const mw_sink_t *s = p->s;
     const menu_draw_info_t *info = p->info;
     if (!info->controller) { hints = NULL; count = 0; plain = "CONNECT DREAMCAST CONTROLLER"; }
     mw_help_strip(s, hints, count, LIST_X, CARD_R, 432, STRIP_Y, 640);
-    const int error = info->campaign_error && info->campaign_error[0];
-    const int version_w0 = show_version && info->version ? tw(s, MW_FONT_SMALL, info->version, 100) : 0;
-    /* A load failure names its stage and its numbers ("Level a30_a failed: Out of RAM: render buffers 11 KB free, 280 KB needed"): when that does not fit the one line beside the version it wraps over two lines
-     * across the whole width (the version moves up to the help row), never cut with "..." (her a30_a boot, 2026-10-25: the numbers were the part that was lost). */
-    if (error && mw_wrap_lines(s, MW_FONT_SMALL, info->campaign_error, CARD_R - LIST_X - (version_w0 ? version_w0 + 12 : 0), 100) > 1) {
-        int pct = 100;   /* two lines at most (445 and 456, the action safe line): shrink to 80 % to fit them, and only when even that is not enough stop at the last whole word that fits (never "...") */
-        while (pct > 80 && mw_wrap_lines(s, MW_FONT_SMALL, info->campaign_error, CARD_R - LIST_X, pct) > 2) pct -= 5;
-        mw_wrap(s, MW_FONT_SMALL, LIST_X, 445, info->campaign_error, MW_WARN, CARD_R - LIST_X, 11, 2, pct);
-        if (plain) mw_text_fit(s, MW_FONT_SMALL, LIST_X, 432, plain, MW_BODY, CARD_R - LIST_X - (version_w0 ? version_w0 + 12 : 0), 100, 80, 0);   /* the page's own hint or CONNECT DREAMCAST CONTROLLER stays, left of the version */
-        if (version_w0) mw_text_right(s, MW_FONT_SMALL, CARD_R, 432, info->version, MW_FAINT, 100);
-        return;
-    }
     if (plain) mw_text_fit(s, MW_FONT_SMALL, LIST_X, 432, plain, MW_BODY, CARD_R - LIST_X, 100, 80, 0);
-    const char *status = info->campaign_error && info->campaign_error[0] ? info->campaign_error : !info->music_ready ? "Music unavailable" : info->music_muted ? "Music muted" : NULL;
-    uint32_t colour = info->campaign_error && info->campaign_error[0] ? MW_WARN : MW_FAINT;
+    const char *status = !info->music_ready ? "Music unavailable" : info->music_muted ? "Music muted" : NULL;
     const int version_w = show_version && info->version ? tw(s, MW_FONT_SMALL, info->version, 100) : 0;   /* the status gives the version its place at the right */
-    if (status) mw_text_fit(s, MW_FONT_SMALL, LIST_X, 454, status, colour, CARD_R - LIST_X - (version_w ? version_w + 12 : 0), 100, 80, 0);
+    if (status) mw_text_fit(s, MW_FONT_SMALL, LIST_X, 454, status, MW_FAINT, CARD_R - LIST_X - (version_w ? version_w + 12 : 0), 100, 80, 0);
     if (version_w) mw_text_right(s, MW_FONT_SMALL, CARD_R, 454, info->version, MW_FAINT, 100);
 }
 
@@ -1694,7 +1681,42 @@ static void page_ff_codex(page_t *p, const menu_t *m) {
     footer(p, hints, 3, NULL, 0);
 }
 
-int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info) {
+/* ---- the failed-load pop-up (her order 2026-10-25: the a30_a "Out of RAM" footer line was cut; "make it a pop-up error where OK is displayed to go away"). The page behind is dimmed, the card is
+ * centred on the 640 x 480 menu (the menus always draw at 640, WIDE centres them), the text is wrapped over as many lines as it needs (shrunk to 70 % before the 8th line, then cut at a whole word:
+ * never "..."), and the OK button is lit. */
+#define POPUP_W 440
+#define POPUP_PAD 24
+void menu_draw_load_error(const mw_sink_t *s, const char *text) {
+    if (!text || !text[0]) return;
+    const int x = (640 - POPUP_W) / 2, tx = x + POPUP_PAD, tw_ = POPUP_W - 2 * POPUP_PAD;
+    int pct = 100;
+    while (pct > 70 && mw_wrap_lines(s, MW_FONT_SMALL, text, tw_, pct) > MD_POPUP_LINES) pct -= 5;
+    int lines = mw_wrap_lines(s, MW_FONT_SMALL, text, tw_, pct);
+    if (lines > MD_POPUP_LINES) lines = MD_POPUP_LINES;
+    if (lines < 1) lines = 1;
+    const int lead = 16, title_h = 52, button_h = 30;
+    const int h = title_h + lines * lead + 20 + button_h + 22;
+    const int y = (480 - h) / 2;
+    s->rect(s->user, 0, 0, 640, 480, 0xa0000000u);   /* the page behind stays visible, dimmed */
+    mw_card(s, x, y, POPUP_W, h);
+    s->rect(s->user, x, y + h - 2, POPUP_W, 2, 0xe678cdf5u);
+    mw_text_fit(s, MW_FONT_ITEM, tx, y + 32, "COULD NOT LOAD LEVEL", MW_WARN, tw_, 100, 80, 0);
+    s->rect(s->user, tx, y + 42, tw_, 1, MW_RULE);
+    mw_wrap(s, MW_FONT_SMALL, tx, y + title_h + 14, text, MW_WHITE, tw_, lead, MD_POPUP_LINES, pct);
+    /* OK, lit: the A / ENTER chip and the word, centred in a bright button */
+    const int chip_w = mw_chip_width(s, MW_BTN_A), word_w = tw(s, MW_FONT_ITEM, "OK", 100);
+    const int bw = chip_w + 10 + word_w + 36, bx = x + (POPUP_W - bw) / 2, by = y + h - 22 - button_h;
+    s->rect(s->user, bx, by, bw, button_h, 0x5078cdf5u);
+    s->rect(s->user, bx, by, bw, 2, MW_ACCENT);
+    s->rect(s->user, bx, by + button_h - 2, bw, 2, MW_ACCENT);
+    s->rect(s->user, bx, by, 2, button_h, MW_ACCENT);
+    s->rect(s->user, bx + bw - 2, by, 2, button_h, MW_ACCENT);
+    const int baseline = mw_text_centre_y(MW_FONT_ITEM, 100, by, button_h);
+    mw_chip(s, MW_BTN_A, bx + 18, mw_text_centre_y(MW_FONT_SMALL, 100, by, button_h));
+    s->text(s->user, MW_FONT_ITEM, bx + 18 + chip_w + 10, baseline, "OK", MW_WHITE, 100);
+}
+
+static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info) {
     page_t p = { s, info, 0, ROW_PITCH, 0, 0, 0 };
     mw_set_keyboard_keys(m->controls.scheme == SCHEME_KEY_MOUSE);   /* the chips name the keyboard's keys, the title says PRESS ENTER */
     switch (m->page) {
@@ -1728,4 +1750,10 @@ int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *
         case PAGE_REMAP: page_remap(&p, m); return 1;
         default: return 0;
     }
+}
+
+int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info) {
+    const int drawn = draw_page_body(s, m, info);
+    if (drawn && m->load_error[0]) menu_draw_load_error(s, m->load_error);   /* the pop-up over the page */
+    return drawn;
 }
