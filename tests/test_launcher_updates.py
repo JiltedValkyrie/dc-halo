@@ -258,5 +258,80 @@ class AutoInstallTests(unittest.TestCase):
         self.assertEqual(len(runs), 1)
 
 
+class FollowUpTests(Remote):
+    def test_a_failing_git_status_counts_as_not_clean(self):
+        self.publish("b.txt", "two\n")
+
+        def run(args):
+            if args[0] == "status":
+                return subprocess.CompletedProcess(args, 128, "", "fatal: index locked")
+            return launcher.git_run(args)
+        before = self.head()
+        ok, message = launcher.apply_update(self.url, run=run)
+        self.assertFalse(ok)
+        self.assertIn("could not tell", message)
+        self.assertEqual(self.head(), before)
+
+    def test_badge_only_when_update_can_do_it(self):
+        self.publish("b.txt", "two\n")
+        self.assertEqual(launcher.check_for_update(self.url), 1)
+        git(self.mine, "checkout", "-q", "-b", "feature")
+        self.assertIsNone(launcher.check_for_update(self.url))   # not on main: Update refuses
+        git(self.mine, "checkout", "-q", "main")
+        (self.mine / "mine.txt").write_text("local\n", encoding="utf-8")
+        git(self.mine, "add", "mine.txt")
+        git(self.mine, "commit", "-q", "-m", "local work")
+        self.assertIsNone(launcher.check_for_update(self.url))   # not a fast-forward: Update refuses
+
+    def test_update_runs_without_tk_and_reports_failures(self):
+        import inspect
+        self.assertNotIn("messagebox", inspect.getsource(launcher.run_update))
+        seen = []
+        out = launcher.run_update([{"message": "m", "fix": "f"}], apply=lambda: (True, "Updated: 2 new commit(s)."),
+                                  ask_new=lambda before: seen.append(before) or [{"message": "n", "fix": "g"}])
+        self.assertEqual(out, {"ok": True, "message": "Updated: 2 new commit(s).", "added": [{"message": "n", "fix": "g"}]})
+        self.assertEqual(launcher.run_update([], apply=lambda: (True, "Already up to date."), ask_new=lambda b: self.fail("asked")),
+                         {"ok": True, "message": "Already up to date."})
+        out = launcher.run_update([], apply=lambda: (_ for _ in ()).throw(RuntimeError("boom")))
+        self.assertFalse(out["ok"])
+        self.assertIn("boom", out["message"])
+        import threading
+        box = {}
+        worker = threading.Thread(target=lambda: box.update(launcher.run_update([], apply=lambda: (False, "no"))))
+        worker.start()
+        worker.join(5)
+        self.assertEqual(box, {"ok": False, "message": "no"})
+
+
+class WingetTests(unittest.TestCase):
+    def install(self, code, answer="y"):
+        said = []
+        with patch.object(launcher.shutil, "which", return_value="winget"), patch.object(launcher.subprocess, "call", return_value=code):
+            return launcher.install_build_dep("ffmpeg", {}, lambda q: answer, said.append), "".join(said)
+
+    def test_failed_winget_is_not_called_installed(self):
+        result, said = self.install(1)
+        self.assertIs(result, False)
+        self.assertIn("not installed", said)
+        self.assertNotIn("FFmpeg is installed", said)
+
+    def test_successful_winget_asks_for_a_restart_without_a_contradiction(self):
+        result, said = self.install(0)
+        self.assertEqual(result, "restart")
+        self.assertIn("FFmpeg is installed", said)
+        said = []
+        with patch.object(launcher, "missing_build_deps", return_value=[("ffmpeg", "FFmpeg")]),                 patch.object(launcher.shutil, "which", return_value="winget"), patch.object(launcher.subprocess, "call", return_value=0):
+            fixed = launcher.make_recover({}, lambda q: "y", said.append)("Extract menu audio")
+        self.assertFalse(fixed)   # PATH is stale in this process: no retry
+        self.assertNotIn("Not installed", "".join(said))
+
+    def test_declined_winget_prints_the_fix(self):
+        said = []
+        with patch.object(launcher, "missing_build_deps", return_value=[("ffmpeg", "FFmpeg")]),                 patch.object(launcher.shutil, "which", return_value="winget"), patch.object(launcher.subprocess, "call") as call:
+            self.assertFalse(launcher.make_recover({}, lambda q: "n", said.append)("x"))
+        call.assert_not_called()
+        self.assertIn("Not installed: FFmpeg", "".join(said))
+
+
 if __name__ == "__main__":
     unittest.main()

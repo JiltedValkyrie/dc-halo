@@ -747,7 +747,8 @@ def build_dep_fix(name):
 
 
 def install_build_dep(name, cfg, ask=input, say=print):
-    """Offer to install one missing build dependency with the existing install paths; True when it is there now.
+    """Offer to install one missing build dependency with the existing install paths; True when it is there now, "restart"
+    when it is installed but needs a new launcher process to be seen, False when declined or failed.
     Always a visible question first, never a silent download."""
     if name.startswith("pip:"):
         package = name[4:]
@@ -760,10 +761,14 @@ def install_build_dep(name, cfg, ask=input, say=print):
             return False
         return run_installer("mkdcdisc", cfg, ask) == 0 and mkdcdisc_found()
     if name == "ffmpeg" and shutil.which("winget"):
-        if confirm("A build step needs FFmpeg. Install it with winget (winget install Gyan.FFmpeg)?", ask):
-            subprocess.call(["winget", "install", "Gyan.FFmpeg"])
-            say("FFmpeg is installed. Close and reopen the launcher so it is on PATH, then build again.\n")
-        return False
+        if not confirm("A build step needs FFmpeg. Install it with winget (winget install Gyan.FFmpeg)?", ask):
+            return False
+        code = subprocess.call(["winget", "install", "Gyan.FFmpeg"])
+        if code != 0:
+            say(f"winget stopped with exit code {code}: FFmpeg was not installed.\n")
+            return False
+        say("FFmpeg is installed. Close and reopen the launcher so it is on PATH, then build again.\n")
+        return "restart"   # installed, but this process cannot see it yet: no retry, and no "not installed" line either
     return False
 
 
@@ -776,9 +781,10 @@ def make_recover(cfg, ask=input, say=print):
         say("\nThe step failed and something the build needs is missing: " + ", ".join(why for _, why in missing) + ".\n")
         fixed = False
         for name, why in missing:
-            if install_build_dep(name, cfg, ask, say):
+            done = install_build_dep(name, cfg, ask, say)
+            if done is True:
                 fixed = True
-            else:
+            elif done is False:
                 say(f"Not installed: {why}. Fix by hand: {build_dep_fix(name)}\n")
         return fixed
     return recover
@@ -813,12 +819,17 @@ def remember_update_values(**values):
 
 def check_for_update(url=UPDATE_URL, run=git_run):
     """How many commits the main branch on GitHub has that this checkout lacks, or None when anything is odd (no network,
-    not a git checkout, a timeout): the badge stays off and nothing is said. The only network call is a fetch of main."""
+    not a git checkout, a timeout, not on main, history that is not a fast-forward of GitHub's main): the badge stays off and nothing is said. The only network call is a fetch of main."""
     try:
         if run(["rev-parse", "--is-inside-work-tree"]).returncode != 0:
             return None
         if run(["fetch", "--quiet", "--no-tags", url, UPDATE_BRANCH]).returncode != 0:
             return None
+        branch = run(["rev-parse", "--abbrev-ref", "HEAD"])
+        if branch.returncode != 0 or branch.stdout.strip() != UPDATE_BRANCH:
+            return None   # Update only works on main
+        if run(["merge-base", "--is-ancestor", "HEAD", "FETCH_HEAD"]).returncode != 0:
+            return None   # not a fast-forward: Update would refuse, so no badge
         counted = run(["rev-list", "--count", "HEAD..FETCH_HEAD"])
         return int(counted.stdout.strip()) if counted.returncode == 0 else None
     except (OSError, ValueError, subprocess.SubprocessError):
@@ -835,7 +846,10 @@ def apply_update(url=UPDATE_URL, run=git_run):
         if branch.stdout.strip() != UPDATE_BRANCH:
             return False, (f"You are on the branch '{branch.stdout.strip()}'. The launcher only updates '{UPDATE_BRANCH}'. "
                            f"Switch with: git switch {UPDATE_BRANCH}   Nothing was changed.")
-        dirty = run(["status", "--porcelain", "--untracked-files=no"]).stdout.strip()
+        state = run(["status", "--porcelain", "--untracked-files=no"])
+        if state.returncode != 0:
+            return False, "git could not tell whether you have changes that are not committed, so nothing was changed. Run 'git status' to see why."
+        dirty = state.stdout.strip()
         if dirty:
             return False, ("You have changes that are not committed (" + dirty.splitlines()[0].strip() + (", ..." if len(dirty.splitlines()) > 1 else "")
                            + "). The launcher never overwrites them. Commit them, or move them aside, then press Update again. Nothing was changed.")
@@ -855,6 +869,18 @@ def apply_update(url=UPDATE_URL, run=git_run):
         return True, f"Updated: {count} new commit(s) ({old[:7]} to {new[:7]})."
     except (OSError, subprocess.SubprocessError) as exc:
         return False, f"git could not run: {exc}. Nothing was changed."
+
+
+def run_update(before, apply=None, ask_new=None):
+    """The whole Update, with no Tk in it (the window runs it on a worker thread): {ok, message, added}."""
+    try:
+        ok, message = (apply or apply_update)()
+        out = {"ok": ok, "message": message}
+        if ok and not message.startswith("Already"):
+            out["added"] = (ask_new or new_requirements)(before)
+        return out
+    except Exception as exc:   # never leave the window waiting
+        return {"ok": False, "message": f"The update failed: {exc}. Nothing was changed by the launcher."}
 
 
 def failing_requirements(cfg):
@@ -1294,6 +1320,9 @@ def cmd_gui(_):
             return
         if building["on"]:
             return
+        if updating["on"]:
+            messagebox.showinfo("Halo: DCE", "An update is running. Build after it finishes.")
+            return
         building["on"] = True
         stop.update(on=False, proc=None, thread=None)
         tabs.select(start)
@@ -1349,6 +1378,9 @@ def cmd_gui(_):
             stop_build_now(stop, 0.5)
 
     def on_close():
+        if updating["on"]:
+            messagebox.showinfo("Halo: DCE", "An update is running: wait for it to finish, then close the window.")
+            return
         if building["on"]:
             if not messagebox.askyesno("A build is running", "A build is still running. Stop it and close the window?\nFiles it is writing may be incomplete: build again before you play."):
                 return
@@ -1440,7 +1472,8 @@ def cmd_gui(_):
     update_bar.grid(row=5, column=1, columnspan=2, sticky="e", pady=(8, 0))
     badge_label = ttk.Label(update_bar, textvariable=badge, foreground="#b45309", font=("TkDefaultFont", 10, "bold"))
     badge_label.pack(side="left", padx=8)
-    ttk.Button(update_bar, text="Update now", command=lambda: update_now()).pack(side="left")
+    update_button = ttk.Button(update_bar, text="Update now", command=lambda: update_now())
+    update_button.pack(side="left")
     checking = {"on": False}
     auto_var = tk.BooleanVar(value=update_choice(file_cfg) is True)
 
@@ -1491,7 +1524,12 @@ def cmd_gui(_):
         auto_var.set(yes)
         set_auto_update()
 
+    updating = {"on": False}
+
     def update_now():
+        """git and the requirement question run on a worker thread; only this (window) thread touches Tk."""
+        if updating["on"]:
+            return
         if building["on"]:
             messagebox.showinfo("Halo: DCE", "A build is running. Update after it finishes.")
             return
@@ -1499,18 +1537,38 @@ def cmd_gui(_):
                                    "Only a clean fast-forward is done; your changes are never touched."):
             return
         before = failing_requirements(current())
-        status.set("Updating ...")
-        root.update_idletasks()
-        ok, message = apply_update()
+        updating["on"] = True
+        update_button.state(["disabled"])   # an update cannot be stopped half way: the button and Build wait until it ends
+        status.set("Updating ... (this can take a minute; the window stays open)")
+        refresh()
+        result = {}
+
+        def work():
+            result.update(run_update(before))
+            result["done"] = True
+        threading.Thread(target=work, daemon=True).start()
+
+        def poll():
+            if not result.get("done"):
+                root.after(300, poll)
+                return
+            updating["on"] = False
+            update_button.state(["!disabled"])
+            refresh()
+            finish_update(result)
+        poll()
+
+    def finish_update(result):
+        message = result["message"]
         status.set(message)
-        if not ok:
+        if not result["ok"]:
             messagebox.showwarning("Update", message)
             return
         show_badge(0)
         if message.startswith("Already"):
             messagebox.showinfo("Update", message)
             return
-        added = new_requirements(before)
+        added = result.get("added")
         text = message + "\n\n"
         if added is None:
             text += "The new version could not be asked what it needs; Check everything after the restart."
