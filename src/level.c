@@ -4169,6 +4169,7 @@ typedef struct {
     uint8_t held_card;          /* gameplay: an armed actor of this BSP holds this weapon model (its atlas is made resident) */
     uint8_t hand_ok, hand_node; /* an actor variant's hand marker resolved on this model: its node and bind[node] * marker */
     anim_mat_t hand_local;
+    uint8_t hand_tried;         /* the hand marker of a body that no spawn variant resolved (an OUTPOST / FIREFIGHT bot's Chief body) was looked up once (model_hand_lazy) */
     uint8_t trig_state;         /* a weapon model's `primary trigger` marker: 0 not looked up, 1 found (trig_local = bind[node] * marker), 2 none (held_muzzle.h) */
     anim_mat_t trig_local;
     int16_t stance_idle[WPN_TYPES + 1], stance_move[WPN_TYPES + 1];   /* per weapon kind, [WPN_TYPES] unarmed; -1: idle/move */
@@ -10881,17 +10882,52 @@ static const anim_mat_t *weapon_muzzle_local(model_t *wm) {
     return wm->trig_state == 1 ? &wm->trig_local : NULL;
 }
 
+/* Held weapons piece a: what a frame's armed bodies did (VERBOSE console row, once per second when it changes): armed and alive in a drawn body, the ones whose weapon was captured
+ * (a card or its mesh goes to the hand), and why the others were not: no hand marker on the model, no weapon model resident in this BSP. */
+static uint32_t held_armed, held_captured, held_no_hand, held_no_model, held_bots, held_diag_last[5], held_diag_tick;
+static void held_diag_frame(void) {
+    const uint32_t row[5] = { held_armed, held_captured, held_no_hand, held_no_model, held_bots };
+    if (show_stats >= 2 && gameplay.tick - held_diag_tick >= 30u && (held_armed || held_bots) && memcmp(row, held_diag_last, sizeof(row))) {
+        printf("HELD armed bodies drawn %lu, weapon at the hand %lu (bots %lu), no hand marker %lu, no weapon model %lu\n", (unsigned long)held_armed, (unsigned long)held_captured,
+               (unsigned long)held_bots, (unsigned long)held_no_hand, (unsigned long)held_no_model);
+        memcpy(held_diag_last, row, sizeof(row));
+        held_diag_tick = gameplay.tick;
+    }
+    held_armed = held_captured = held_no_hand = held_no_model = held_bots = 0;
+}
+
+/* The hand marker of a body no spawn variant resolved it on (hold_weapon does that for the actors of a BSP): the OUTPOST / FIREFIGHT bots wear the Chief's rig. OpenCE objects.c:3969
+ * object_attach_to_marker with the weapon class's hand marker name; the Chief's class is `right hand` as the marines'. Looked up once; 0: the model has none (the weapon is not drawn). */
+static int model_hand_lazy(model_t *m, const char *name) {
+    if (!m->hand_ok && !m->hand_tried) {
+        unsigned node;
+        anim_mat_t marker, bind;
+        m->hand_tried = 1;
+        if (m->data && model_marker(m, name, 0, &node, &marker)) {
+            model_node_bind(m, node, &bind);
+            anim_mat_mul(&bind, &marker, &m->hand_local);
+            m->hand_node = (uint8_t)node;
+            m->hand_ok = 1;
+        } else
+            printf("Hand marker %s missing on model %lu\n", name, (unsigned long)m->tag);
+    }
+    return m->hand_ok;
+}
+
 /* The weapon an armed actor holds, at its hand: world = place * skin[hand] * bind[hand] * marker (bind pose when not posed).
  * The weapon origin is the grip (grip marker "" in every a10 weapon class, objects.c:3969). */
 static void capture_held(const model_t *m, const placement_t *pl, const anim_mat_t *skin) {
     const gameplay_actor_t *a = &gameplay.actors[pl->actor];
-    if (a->weapon >= WPN_TYPES || a->state == GP_DEAD || !m->hand_ok || held_count >= GP_MAX_ACTORS) return;
+    if (a->weapon >= WPN_TYPES || a->state == GP_DEAD || held_count >= GP_MAX_ACTORS) return;
+    held_armed++;
+    if (!m->hand_ok) { held_no_hand++; return; }
     if (a->ai_flags & GP_AI_SEATED) {   /* 9c P2: a seat that cannot use the weapon has it put away (units.c:3105-3127); a graph with no row for the seat keeps it in hand */
         const vehicle_rider_row_t *r = actor_seat_row(a, NULL, NULL);
         if (r && !actor_seat_armed(a, r)) return;
     }
     int w = held_models[a->weapon];
-    if (w < 0) return;   /* no model of it in this BSP; its card, or failing that its mesh, is chosen when drawn (draw_held_cards) */
+    if (w < 0) { held_no_model++; return; }   /* no model of it in this BSP; its card, or failing that its mesh, is chosen when drawn (draw_held_cards) */
+    held_captured++;
     anim_mat_t place, local, world;
     placement_matrix(pl, &place);
     if (skin) anim_mat_mul(&skin[m->hand_node], &m->hand_local, &local);
@@ -10924,6 +10960,39 @@ static void capture_player_seat_held(const model_t *m, const placement_t *pl, co
     h->model = (uint16_t)w;
     memcpy(h->pos, world.elem + 9, 12);
     shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)h->r);   /* column-major -> row-major */
+}
+
+/* Held weapons piece a, OUTPOST / FIREFIGHT bots (Halo: DCE DEPARTURE, OpenCE has no bots): the bot's body is the Chief's rig (firefight_bot_bodies, placement_t.bot), its logic actor carries the weapon.
+ * OpenCE gives every armed unit its weapon at the class hand marker (units.c:7639 unit_ready_desired_weapon -> objects.c:3969 object_attach_to_marker); the bots drew none ("the third person Chief
+ * has none either"). Same composition as capture_held (place * skin[hand] * bind[hand] * marker), the same card (draw_held_cards; FIREFIGHT draws the actors' as sprites), the muzzle to the bot's
+ * logic actor so its shots start there (held_muzzle.h). A downed or dead bot holds nothing, a seated one is drawn by sync_vehicle_placements. */
+static void capture_bot_held(model_t *m, const placement_t *pl, const anim_mat_t *skin) {
+    if (!firefight_mode || pl->bot == 0 || pl->bot > FFA_BOTS || held_count >= GP_MAX_ACTORS) return;
+    const ffa_bot_t *b = &ff_allies.bot[pl->bot - 1];
+    if (b->state != FFA_ALIVE || b->actor < 0 || b->actor >= GP_MAX_ACTORS) return;
+    const gameplay_actor_t *a = &gameplay.actors[b->actor];
+    if (!a->occupied || a->id != FF_BOT_ROW0 + (unsigned)pl->bot - 1u || a->state == GP_DEAD || (a->ai_flags & GP_AI_SEATED) || a->weapon >= WPN_TYPES) return;
+    held_armed++;
+    held_bots++;
+    if (!model_hand_lazy(m, "right hand")) { held_no_hand++; return; }
+    const int w = held_models[a->weapon];
+    if (w < 0) { held_no_model++; return; }
+    held_captured++;
+    anim_mat_t place, local, world;
+    placement_matrix(pl, &place);
+    if (skin) anim_mat_mul(&skin[m->hand_node], &m->hand_local, &local);
+    else local = m->hand_local;
+    anim_mat_mul(&place, &local, &world);
+    held_card_t *h = &held_cards[held_count++];
+    h->model = (uint16_t)w;
+    memcpy(h->pos, world.elem + 9, 12);
+    shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)h->r);   /* column-major -> row-major */
+    const anim_mat_t *trigger = weapon_muzzle_local(&models[w]);
+    if (trigger) {
+        float muzzle[3];
+        held_muzzle_world(&world, trigger, muzzle);
+        gameplay_set_actor_muzzle(&gameplay, b->actor, muzzle, a->weapon);
+    }
 }
 
 /* An armed actor drawn as its own card (or whose pose is the bind pose, far away): the weapon still goes to the hand of the bind pose. */
@@ -10996,6 +11065,7 @@ static void draw_models(int translucent) {
         occl_frame++;
         door_stamp++;   /* the door gate asks the previous pass's stamp of door_drawn */
         card_count = 0;
+        held_diag_frame();   /* last frame's armed bodies (the console row), then count again */
         held_count = 0;
         vehicle_tris_frame = 0;
         model_detail_count = 0;
@@ -11255,6 +11325,7 @@ static void draw_models(int translucent) {
             card_queue[card_count++] = placement_order[k].i;
             placement_card[placement_order[k].i] = 1;
             if (!translucent && pl->actor >= 0 && !cinema_mode) capture_held_card(m, pl);   /* the card has no gun in its hand: the weapon's card goes there */
+            else if (!translucent && pl->bot && !cinema_mode) capture_bot_held(&models[pl->model], pl, NULL);
             continue;
         }
         if (mode == IMPOSTOR_DRAW_NONE) {
@@ -11409,6 +11480,7 @@ static void draw_models(int translucent) {
             }
         }
         if (!translucent && pl->actor >= 0 && !cinema_mode) capture_held(m, pl, posed ? skin : NULL);
+        else if (!translucent && pl->bot && !cinema_mode) capture_bot_held(&models[pl->model], pl, posed ? skin : NULL);
         else if (!translucent && pl->seated && (int)placement_order[k].i == player_seat_placement && !cinema_mode) capture_player_seat_held(m, pl, posed ? skin : NULL);   /* 9c_hog_passenger_fire */
 #if DETAIL_PASS
         /* Object detail: only a placement drawn whole (verts_left never fell to draw_part's stop, else the layer would land on
