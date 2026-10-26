@@ -143,8 +143,12 @@ class Real(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<3h", blob, tier_off + 20), (2, 3, 3))
         self.assertEqual(stats["alt_triangles"], dict(performance=819, balanced=1680, fidelity=2124, far=378))
         self.assertEqual(maps[hc.ID_DIFFUSE][3], hc.ALT_SIDE)                     # 256 in gameplay
-        self.assertEqual(stats["hero512_of"], {hc.ID_DIFFUSE | 0x100: hc.ID_DIFFUSE})   # its 512 twin, for the cutscenes
-        self.assertEqual(maps[hc.ID_DIFFUSE | 0x100][3], 512)
+        self.assertEqual(stats["hero512_of"], {})   # her rule 2026-10-25: no 512 twin, no detail map on the play row (test_chief2_tex256.py)
+        self.assertNotIn(hc.ID_DETAIL, maps)
+        _e, _m, _i, vblob, vstats, vmaps, _u = hc.alt_item(self.mp, self.poses, cyborg=cyborg, viewer=True)   # the gallery's row keeps both
+        self.assertEqual(vstats["hero512_of"], {hc.ID_DIFFUSE | 0x100: hc.ID_DIFFUSE})
+        self.assertEqual(vmaps[hc.ID_DIFFUSE | 0x100][3], 512)
+        self.assertIn(hc.ID_DETAIL, vmaps)
         vcount = struct.unpack_from("<I", blob, 20)[0]
         bones = np.frombuffer(blob, np.uint8, vcount * 24, offs[7]).reshape(vcount, 24)[:, 20:22]   # VOUT n0, n1
         self.assertLess(int(bones.max()), 19)                                     # every vertex on a Halo 1 node
