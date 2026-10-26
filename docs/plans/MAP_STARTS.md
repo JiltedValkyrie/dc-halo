@@ -173,5 +173,7 @@ the difficulty predicates and `profiles.bin` (every map, a10 included) reach all
 - **b40**: thread wake events (P1) and thread parks (P4: 24 `(sleep -1 <script>)`, `PARK_THREADS`).
 - **c10**: placed-dead bodies (`bodies.bin`, 67 rows). **c20**: the skippable intro (P3). **d40**: `unit_suspended` (P8) and placed-dead bodies (`bodies.bin`, 32 rows; asspain_9 / asspain_10 / nipple_flood_* are Flood bodies placed dead, P8b).
 - **a50**: `object_set_facing` (P7), the general_save wakes. **d20**: the enc1_1_exploration wake.
+- **models.pak, all ten** (`build_map.py --map <m> --only models`, then restage): the first person assault rifle is the 920 triangle hand cut from
+  `import/3d/[<map>/]weapons/assault_rifle_fp/` (one model for every OBJECT DETAIL, Halo's own map; `tests/test_fp_weapon_cut.py` checks the built rows).
 
 P8b done: `d40.py PLACED_DEAD_OBJECTS = True`; the 32 dead bipeds of d40 (all 'automatic' ones too) now lie where the scenario puts them. `nipple_grunt` (alive, a Grunt Specops) is not matched by the script's `nipple_flood` substring and stays as before.
