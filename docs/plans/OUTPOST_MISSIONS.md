@@ -56,7 +56,7 @@ Order = the Halo CE campaign order, split by disc, with a Halo 2 simulation pair
 | 2 | THE PILLAR OF AUTUMN | LIFEBOAT BAY | COVENANT | 1 |
 | 3 | HALO (1) | CRASH SITE | COVENANT | 1 |
 | 4 | HALO | THE CLIFFSIDE | COVENANT | 1 |
-| 5 | HALO | LIFEBOAT RIDGE | COVENANT | 2 |
+| 5 | HALO | THE RUBBLE | COVENANT | 2 |
 | 6 | SIM: a Halo 2 multiplayer map (1) | WAR GAMES 1 | COVENANT | 2 |
 | 7 | THE TRUTH AND RECONCILIATION (1) | GRAV LIFT FIELD | COVENANT | 2 |
 | 8 | THE TRUTH AND RECONCILIATION | SHUTTLE BAY | COVENANT | 2 |
@@ -246,7 +246,7 @@ Spots (centre in wu, radius; the verify pass moved 22 and 26 and widened 24):
 | 2 | LIFEBOAT BAY | a10e | (-68.7, 33.7, 2.0) | 12 | `lifepod_1_*`; small (76 cells) |
 | 3 | CRASH SITE | a30_a | (24.0, -58.3) | 22 | `lz_*` |
 | 4 | THE CLIFFSIDE | a30_b | (-523.9, 54.3) | 22 | `cliff_wave` |
-| 5 | LIFEBOAT RIDGE | a30_b | (-382.9, 174.1) | 22 | no "ridge" in the level; the story team may rename it |
+| 5 | THE RUBBLE | a30_b | (-382.9, 174.1) | 22 | no "ridge" in the level; the story team may rename it |
 | 7 | GRAV LIFT FIELD | a50_exterior | (25.9, 20.4) | 22 | no spawn out of sight; backup in area 2 has 32 |
 | 8 | SHUTTLE BAY | a50_hangar | (37.3, -40.1, -26.8) | 14 | `hangar_cov_*` |
 | 11 | SECURITY CENTRE | b30b | (13.9, -19.3, -13.4) | 12 | small; needs the collision-floor path |
@@ -287,7 +287,7 @@ Spots (centre in wu, radius; the verify pass moved 22 and 26 and widened 24):
 | 2 | LIFEBOAT BAY | off | 10.0 | 5.0 | reach 30 wu; ring spots up to 5.6 wu off their places (a long thin bay) |
 | 3 | CRASH SITE | on | 9.7 | 4.8 | |
 | 4 | THE CLIFFSIDE | on | 10.0 | 5.0 | |
-| 5 | LIFEBOAT RIDGE | on | 10.0 | 5.0 | the start sits by a drop: ring spots up to 9.2 wu off their places |
+| 5 | THE RUBBLE | on | 10.0 | 5.0 | the start sits by a drop: ring spots up to 9.2 wu off their places |
 | 7 | GRAV LIFT FIELD | on | 10.0 | 5.0 | no spawn out of the start's sight (as the census found) |
 | 8 | SHUTTLE BAY | off | 7.8 | 2.9 | |
 | 11 | SECURITY CENTRE | off | 5.1 | 2.5 | collision floors, 107 cells |
@@ -311,10 +311,10 @@ Spots (centre in wu, radius; the verify pass moved 22 and 26 and widened 24):
 
 * **The chain table** `src/outpost_chain.h` (`opc_contract_t`, 27 rows): level, place, host map, bsp, side (COVENANT, FLOOD, QUARANTINE: her order, section 11), stars, disc, the ARENA pick (the four free-play pieces and the SIM contracts) or `FF_PICK_CONTRACT` (a file piece), what a first clear unlocks. The linear rule (`opc_open`: contract n opens when n - 1 is cleared; `opc_playable`: also on its own disc), `opc_next`, `opc_of_pick`. The host test checks every non-SIM row against the baked piece (the resident rows and the arenas files: map, bsp, pick, name, contract number), her sides, the stars (never more than one down from the neighbour) and the unlocks. The old 8 x 3 table (`outpost_missions.h`) is untouched until the page that uses it is rewritten (the OUTPOST menu is being reworked by another session).
 * **QUARANTINE has no waves side yet:** `opc_ff_side` maps it to the sentinel side's slot (a labelled stand-in); the random per-wave mix and the sentinel cap of section 11 are the waves code's.
-* **The four SIM contracts** take picks 12 to 15 (LOCKOUT, ZANZIBAR, MIDSHIP, IVORY TOWER) in the table's order as a first assignment (WAR GAMES 1 and 2 on the b30 host, 3 and 4 on c40); which map is which, and a SIM contract's piece of the host, belong to the Halo 2 stand-in work.
-* **Unlocks by contract:** the old table's order (20 people, the BASE, the facility slot) spread over the 22 contracts that are neither a SIM nor the last: the BASE at 10 (HIGH GROUND), the facility slot at 24, CHIEF (SIM) at 27, ENGINE ROOM (26) none. The numbers are a proposal and one column of the table. The roster file still carries the old arena x side keys; the table here is the chain's.
+* **The four SIM contracts** are the story's (M4): WAR GAMES 1 is MIDSHIP (pick 14), 2 ZANZIBAR (13), 3 LOCKOUT (12), 4 IVORY TOWER (15); WAR GAMES 1 and 2 on the b30 host, 3 and 4 on c40. A SIM contract's piece of the host belongs to the Halo 2 stand-in work.
+* **Unlocks by contract** are the story's table (M4, [OUTPOST_STORY_M4.md](OUTPOST_STORY_M4.md) section 2): 19 people one a contract, the BASE at 5 (THE RUBBLE), the facility slot at 14 (WAR GAMES 2), CHIEF (SIM) at 27; the SIM contracts and 24 to 26 unlock nothing. One column of the table. The roster file still carries the old arena x side keys; the table here is the chain's.
 * **Save:** `HALOPOST` body 400..538: the cleared mask (27 bits), the best score of each contract and the step it was made at (`ops_chain_clear`: a first clear is told once, the higher score keeps its step). A file with 272 or 400 bytes used reads with an empty chain; a hostile value is clamped. The old 24 bit mask stays where it is (her Q5: not carried).
 * **A fatal fall respawns the player dead (her ruling 2026-10-26).** `firefight_kill_volumes` puts the player back on his last safe ground (`okz_place`, as the kill floor does) and kills him there, so a friend can revive him; with no safe ground, or on a no-go cell, he is dead for good. Only INDEX VAULT has a kill volume today.
-* **Proposed defaults, easy to change** (she is asked when she boots; each is one column of `opc_contracts`): QUARANTINE plays as the sentinel side's slot until the waves code has its own side; the SIM contracts take the Halo 2 picks in the order LOCKOUT, ZANZIBAR, MIDSHIP, IVORY TOWER (WAR GAMES 1 and 2 on b30, 3 and 4 on c40); the unlocks spread the old table's order over the chain (the BASE at 10, the facility slot at 24, CHIEF (SIM) at 27).
-* **Hosting (M3 part 2):** `level_firefight_contract(controls, video, music, contract, level, record)` plays a contract on its own level with the chain's side, piece and step `ff_step_of(stars, level)`; the clear, the best score with its step, SUPPLY / EARNED and the unlock are written at the run's end (`ops_chain_clear`, `orun_award_unlock`); `ops_base_open` is also true once contract 10 is cleared. The calling surface for the menu is [OUTPOST_CHAIN_API.md](OUTPOST_CHAIN_API.md). `level.o` text + rodata +2.9 KB for it (the 27 row table about 2 KB).
+* **Proposed defaults, easy to change** (she is asked when she boots; each is one column of `opc_contracts`): QUARANTINE plays as the sentinel side's slot until the waves code has its own side (and as COVENANT where the level has no sentinel).
+* **Hosting (M3 part 2):** `level_firefight_contract(controls, video, music, contract, level, record)` plays a contract on its own level with the chain's side, piece and step `ff_step_of(stars, level)`; the clear, the best score with its step, SUPPLY / EARNED and the unlock are written at the run's end (`ops_chain_clear`, `orun_award_unlock`); `ops_base_open` is also true once contract 5 (THE RUBBLE) is cleared. The calling surface for the menu is [OUTPOST_CHAIN_API.md](OUTPOST_CHAIN_API.md). `level.o` text + rodata +2.9 KB for it (the 27 row table about 2 KB).
 * **Not in this patch:** the MISSIONS/STORY list and card and the HIGH SCORES words (the menu rework), the per-contract story ids and texts (M4), the carnage report's contract line.

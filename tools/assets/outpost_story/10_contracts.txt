@@ -1,0 +1,53 @@
+# OUTPOST M4 story: THE CONTRACTS: the tie-in after the opening (document 28).
+# Source: docs/plans/OUTPOST_STORY_M4.md (the lore-checked draft). Format: tools/assets/outpost_story.py.
+
+@doc 28 THE CONTRACTS
+@unlock
+H THE CONTRACTS
+-
+N Reef walks you down the spine
+N of the platform to a board
+N with a map pinned to it.
+-
+N "There is a treaty," she says.
+N "Nobody lands on what is left
+N of the ring. Not us. Not the
+N Sangheili who signed it."
+-
+N "The remnants did not sign.
+N They land where they like.
+N So we get contracts."
+-
+H THE RULE
+N A contract is one place.
+N Go where they landed. Push them
+N off. Seal it. Leave it as it
+N was. Take nothing of the ring.
+N Counted from the edge. Held by
+N keeping everyone else off.
+-
+N Some pieces still hold air and
+N weight. The old machines keep
+N them, and nobody knows for how
+N long. Those are the pieces the
+N remnants want.
+-
+H THE FIRST ONE
+N The first contract is not on
+N the ring at all. It is ours.
+-
+N The Pillar of Autumn's own
+N reactors broke the ring. They
+N broke her too. Her bow was
+N thrown clear and drifts at the
+N edge of the field. Something
+N is aboard.
+-
+N "We start where he started,"
+N Reef says. "Seems right."
+-
+N The board has a name for every
+N place. Most are chalked in red.
+N A held place is chalked white.
+-
+H OUTPOST

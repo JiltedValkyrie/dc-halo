@@ -1,0 +1,656 @@
+# OUTPOST M4 story: Disc 1 contracts 1 to 14: briefings, debriefs, reports and diary pages.
+# Source: docs/plans/OUTPOST_STORY_M4.md (the lore-checked draft). Format: tools/assets/outpost_story.py.
+
+@brief 1
+L SCAVENGERS BOARDED THE AUTUMN'S BOW.
+L CLEAR THE MESS HALL. TAKE NOTHING.
+
+@debrief 1
+L THE MESS HALL IS OURS AGAIN.
+L A GUNNER WHO ATE HERE CAME ALONG.
+
+@doc 1 MISSION REPORT
+@unlock 0
+H MESS HALL / COVENANT
+N SITE: THE PILLAR OF AUTUMN, THE
+N BOW SECTION. THE CREW MESS.
+N FOE: A REMNANT SALVAGE CREW,
+N SMALL ONES AND THEIR ELITES.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: THE TABLES ARE STILL
+N BOLTED DOWN. THE TRAYS ARE NOT.
+N NOTHING LEFT THE SHIP.
+-
+H DIARY OF KILN
+N Dov Reznik. I ate here. Third
+N table from the hatch, the one
+N with the cracked bench. 2552,
+N the week before the ring.
+-
+N The scavengers had pulled the
+N galley apart for wire. They
+N fought like men who had come a
+N long way for wire. Grunts in
+N front, two Elites behind.
+-
+N {TAG} held the serving line and
+N never looked at the walls. I
+N looked. Somebody's name is
+N still scratched by the hatch.
+N I knew him. I said it aloud.
+-
+N I tapped Anja's charm before
+N the first wave. It did not
+N crack. The bench did. Again.
+-
+N The sergeant asked if I wanted
+N to stay on. I said I never
+N got off.
+-
+
+@brief 2
+L THE FIRST LIFEBOAT BAY. THE PODS ARE
+L GONE. THE CRADLES ARE NOT. HOLD IT.
+
+@debrief 2
+L THE BAY HELD. EVERY CRADLE IS LOGGED.
+L A SCOUT WITH A NOTEBOOK SIGNED ON.
+
+@doc 2 MISSION REPORT
+@unlock 1
+H LIFEBOAT BAY / COVENANT
+N SITE: THE AUTUMN'S FIRST ESCAPE
+N POD BAY, BOW SECTION.
+N FOE: THE SALVAGE CREW'S SECOND
+N PARTY, CUTTING AT THE CRADLES.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: THE PODS LAUNCHED IN 2552
+N AND CAME DOWN ON THE RING.
+N THE NEXT CONTRACT IS WHERE
+N ONE OF THE AUTUMN'S BOATS LIES.
+-
+H DIARY OF QUILL
+N Log, the bay. Sorrel Aldana,
+N private, scout. Uh. New here.
+-
+N The pod cradles are empty,
+N every one. They went. The
+N crew got off this ship. I
+N wrote that first, before the
+N fighting, so it would be true
+N first.
+-
+N Wave four, Elites behind the
+N cradles. Wave seven, the
+N small ones with the grenades.
+N Sorry. I count when I am
+N scared. {TAG} said count
+N louder, it helps the aim.
+-
+N Sergeant Ouko read my log
+N after and fixed one spelling.
+N She did not fix the rest.
+-
+N Pilar, they keep the pages.
+N I asked.
+-
+
+@brief 3
+L FIRST LANDING ON THE RING ITSELF.
+L HOLD THE LEDGE BY THE LIFEBOAT WRECK.
+
+@debrief 3
+L THE LEDGE HELD. THE WRECK IS SEALED.
+L AN ENGINEER MADE ITS BEACON TALK.
+
+@doc 3 MISSION REPORT
+@unlock 2
+H CRASH SITE / COVENANT
+N SITE: A LARGE PIECE OF THE RING,
+N STILL HOLDING AIR. THE LEDGE BY
+N A LIFEBOAT THAT CAME DOWN HARD.
+N FOE: A REMNANT LANDING PARTY,
+N JACKALS ON THE ROCKS.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: ONE MAN WALKED AWAY FROM
+N THIS WRECK IN 2552. THE OTHERS
+N ARE NAMED ON ITS HULL NOW.
+-
+H DIARY OF TALLOW
+N Nessa Ferreira-Boyd, engineer,
+N first time on the ring. The
+N ground is too even. The sky
+N bends the wrong way. I hate it.
+-
+N The lifeboat's beacon still
+N had a trickle in it. Two years
+N of trickle. I sat in the wreck
+N with my kit open while the
+N others held the ledge.
+-
+N The remnant came down the rocks
+N with their shields up. {TAG}
+N kept them off my back for ten
+N waves. I kept talking to the
+N beacon. It answered on wave
+N nine. Just a click. Enough.
+-
+N The cell stays. Its crew are
+N named on the hull now, and a
+N grave keeps its own lights.
+N The next boat we find, I take
+N its cells. The platform has a
+N dead room that wants one.
+-
+
+@brief 4
+L MARINES WERE PINNED ON THIS CLIFF
+L IN 2552. NOW IT IS OUR TURN. HOLD.
+
+@debrief 4
+L THE CLIFF HELD, BOTH FORTS STANDING.
+L AN OLD SNIPER CAME BACK TO SEE IT.
+
+@doc 4 MISSION REPORT
+@unlock 3
+H THE CLIFFSIDE / COVENANT
+N SITE: THE CLIFF BETWEEN TWO OLD
+N FORERUNNER FORTS, SAME PIECE.
+N FOE: THE REMNANT, DOWN THE
+N SLOPES IN LONG WAVES.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: THE FORTS ARE STILL
+N WARM INSIDE. NOBODY WENT IN
+N FARTHER THAN THE DOOR.
+-
+H DIARY OF MOTHBALL
+N I was on this cliff once. I
+N said I do not talk about it.
+N I am writing, which is not
+N talking.
+-
+N In 2552 we sat in the left
+N fort and waited to die, and
+N a man in green came instead.
+N That is all I will put down.
+-
+N This time I took the right
+N fort and the long rifle, and
+N {TAG} brought me water and
+N did not ask why my hands
+N shook before the first wave.
+N They did not shake after.
+-
+N Slow is smooth. I fired when
+N I was sure. I was sure a lot.
+-
+N I left the photo on the fort
+N step for an hour. Then I took
+N it back. It is not done yet.
+-
+
+@brief 5
+L A LIFEBOAT CAME DOWN IN THE RUBBLE.
+L HOLD WHILE THE CREWS CUT IT LOOSE.
+
+@debrief 5
+L THE LIFEBOAT CAME HOME IN PIECES.
+L THE PLATFORM HAS PARTS FOR A BASE.
+
+@doc 5 MISSION REPORT
+@unlock 4
+H THE RUBBLE / COVENANT
+N SITE: THE RUBBLE PAST THE
+N CLIFF, WHERE A LIFEBOAT CAME
+N DOWN AMONG FALLEN STONE.
+N FOE: A REMNANT BAND WHO WANTED
+N THE WRECK BEFORE WE GOT IT.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: UNSC PROPERTY, RECOVERED.
+N NOTHING OF THE RING TAKEN.
+N THE BASE OPENS ON THE PLATFORM.
+-
+H DIARY OF REEF
+N Tamsin Ouko, sergeant. Today
+N I was a rigger again.
+-
+N A lifeboat is a good little
+N hull. This one hit the stone
+N at a bad angle and still kept
+N its seats in. Somebody walked
+N out of it. I hope.
+-
+N We cut it while the line held.
+N Ten waves of Elites and their
+N little ones, and the saws never
+N stopped. {TAG} stood on the
+N rise and called every flank
+N before I did. I said so.
+-
+N Back aboard, we bolted its
+N seats in the dead bay and its
+N cells in the wall. Tallow put
+N one in the dead training room
+N and made the lights come on.
+N Somebody said: it is a base now.
+-
+N Bram, I built a room today.
+N It has a door. It shuts.
+-
+
+@brief 6
+L SIMULATOR RUN. A COVENANT SHIP'S DECK,
+L REBUILT FROM RECORDS. THE HITS STING.
+
+@debrief 6
+L RUN COMPLETE. THE CORE LOGGED IT ALL.
+L NEXT: A REAL COVENANT HULL.
+
+@doc 6 SIMULATION REPORT
+@unlock 5
+H WAR GAMES 1 / COVENANT
+N SITE: THE PLATFORM'S TRAINING
+N CORE. A COVENANT WARSHIP'S
+N DECK, REBUILT FROM THE NAVY'S
+N SCANS OF A SHIP SEEN ABOVE
+N EARTH IN THE WAR.
+N FOE: SIMULATED COVENANT.
+N RESULT: TEN WAVES. NO LOSSES.
+N NOTE: THE CORE RUNS ON A
+N LIFEBOAT CELL. IT WILL DO.
+-
+H DIARY OF {TAG}
+N They told me to write one. So.
+-
+N The core sits in a room that
+N was dead a week ago. Tallow
+N fed it the lifeboat's cell and
+N it woke up humming. The range
+N AI is the survey AI with a
+N second job. It has no name.
+-
+N Purple walls. Curved, like the
+N inside of a shell. A ship I
+N have never been on, from a
+N record somebody made in the
+N war. The Elites in it are not
+N real. The plasma still stings.
+-
+N Kiln said the real ones smell.
+N Quill wrote down every wave.
+N Reef said: "Again." We did.
+-
+N Tomorrow the hull is real.
+-
+
+@brief 7
+L A REMNANT SHIP HANGS OVER THE FIELD
+L AND LIFTS TROOPS DOWN. CUT THEM OFF.
+
+@debrief 7
+L THE LIFT WENT DARK. THE SHIP LEFT.
+L A GREEN DRIVER WANTS THE WHEEL.
+
+@doc 7 MISSION REPORT
+@unlock 6
+H GRAV LIFT FIELD / COVENANT
+N SITE: THE OPEN FIELD WHERE THE
+N TRUTH AND RECONCILIATION HUNG
+N AND DROPPED ITS LIFT IN 2552.
+N FOE: A REMNANT LANDING, SOME
+N ELITES IN ACTIVE CAMOUFLAGE.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: THE CRUISER'S WRECK LIES
+N PAST THE FIELD. THAT IS WHERE
+N THE REMNANT WAS GOING.
+-
+H DIARY OF SPUD
+N Wendell Pruitt, private. I
+N came down with the second
+N wave of ours, not theirs.
+-
+N The ship was huge and quiet.
+N It hung there like a cloud
+N that had made up its mind,
+N and a purple light came out
+N of its belly with soldiers
+N in it. Mum, I am not joking.
+-
+N I asked {TAG} what I could
+N drive. Nothing, it turns out.
+N So I ran, and shot, and kept
+N up, mostly. Kiln says I ran
+N into one rock twice. It was
+N one rock. Twice.
+-
+N When the light went out the
+N ship just left. Nobody fired
+N at it. We are not allowed.
+N Tell Crumb I was brave.
+-
+
+@brief 8
+L INTO THE CRUISER'S WRECK. THE HANGAR
+L IS FULL OF SALVAGERS. HOLD THE DECK.
+
+@debrief 8
+L THE HANGAR HELD. INNER DOORS WELDED.
+L A LOUD GUNNER ASKED TO COME ALONG.
+
+@doc 8 MISSION REPORT
+@unlock 7
+H SHUTTLE BAY / COVENANT
+N SITE: THE TRUTH AND
+N RECONCILIATION, CRASHED ON THE
+N RING IN 2552. ITS HANGAR DECK.
+N FOE: A REMNANT SALVAGE TEAM,
+N HUNTERS WITH THEM.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: THE INNER DOORS ARE
+N WELDED SHUT. ON THE OTHER SIDE
+N SOMETHING KNOCKED. LOGGED,
+N NOT ANSWERED.
+-
+H DIARY OF HOLLER
+N HUNTERS! That is what I said.
+N Loud. In a hangar that big you
+N hear yourself three times.
+-
+N I came out with the transport
+N crew to fix their gun and
+N stayed for the shooting. The
+N sergeant said, you shout well.
+N I said I know.
+-
+N The salvagers had a dropship
+N half cut loose. They wanted
+N it flying. They did not get
+N it flying. {TAG} took the top
+N deck, I took the rail, and I
+N called every one. EVERY ONE.
+-
+N After, the welders went to
+N the inner doors. Then it got
+N quiet. Then something on the
+N other side knocked. Twice.
+-
+N I did not shout. First time.
+-
+
+@brief 9
+L AN ISLAND OUT IN THE RING'S OLD SEA.
+L THE REMNANT HAS THE BEACH. TAKE IT.
+
+@debrief 9
+L THE BEACH IS OURS. THEY PULLED BACK.
+L A SNIPER CAME ASHORE BEHIND US.
+
+@doc 9 MISSION REPORT
+@unlock 8
+H LANDFALL / COVENANT
+N SITE: THE ISLAND OF THE OLD MAP
+N ROOM. THE BEACH WHERE THE
+N MARINES CAME ASHORE IN 2552.
+N FOE: THE REMNANT'S BEACHHEAD.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: THEY CAME FOR THE MAP
+N ROOM UNDER THE ISLAND. IT SHOWS
+N WHERE THE RING KEPT ITS THINGS.
+-
+H DIARY OF FLINT
+N Flint. Rifle. I do not write
+N much, but the beach was long
+N and the sea was still and I
+N had time between shots.
+-
+N The ring's sea is wrong. No
+N wind on it. It lies flat as
+N a plate out to the haze. Over
+N the haze, where the ring should
+N go on, there are only stars.
+-
+N They held the dunes. I held
+N the rocks. {TAG} ran the
+N waterline and pulled them out
+N into the open where I could
+N see them. Good. That is the
+N whole job, done right.
+-
+N I counted them aloud. Quill
+N counted with me. We agreed.
+-
+N The island goes down a long
+N way. We did not go in. Yet.
+-
+
+@brief 10
+L THE HIGH GROUND OVER THE BEACH.
+L WHOEVER HOLDS IT HOLDS THE ISLAND.
+
+@debrief 10
+L THE HIGH GROUND IS OURS. THE DOOR
+L DOWN IS IN SIGHT. A RUNNER JOINED.
+
+@doc 10 MISSION REPORT
+@unlock 9
+H HIGH GROUND / COVENANT
+N SITE: THE ROCK SHELF ABOVE THE
+N BEACH, BY THE SECURITY
+N BUILDING'S OUTER DOOR.
+N FOE: THE REMNANT'S LINE, PULLED
+N BACK FROM THE SAND.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: THEY HAD CUT THE OUTER
+N DOOR. THE SHAFT GOES DOWN.
+N THE LOCK BELOW HAS SET ITSELF
+N AGAIN SINCE THE WAR.
+-
+H DIARY OF SLOE
+N I ran the shelf before the
+N first wave, edge to edge, to
+N learn it. Then the remnant
+N came up the path and I ran it
+N again, faster, for better
+N reasons.
+-
+N The instructors of Palmer's
+N year have one rule: never
+N stand still where they can
+N see you. I did not, once.
+-
+N {TAG} held the middle. I took
+N the flanks, both of them,
+N back and forth. Somebody
+N called me a rumour. I liked
+N that.
+-
+N From the top you can see the
+N whole island and the flat sea
+N and the bend of what is left.
+N I stood still for that. Once.
+-
+
+@brief 11
+L DOWN THE SHAFT TO THE SECURITY ROOM.
+L A SURVEY TEAM IS TRAPPED. HOLD IT.
+
+@debrief 11
+L THE ROOM HELD. THE LOCK STAYS ON.
+L THE SURVEY TEAM'S MEDIC STAYED.
+
+@doc 11 MISSION REPORT
+@unlock 10
+H SECURITY CENTRE / COVENANT
+N SITE: THE OVERRIDE ROOM UNDER
+N THE ISLAND, WHERE THE MAP
+N ROOM'S LOCK IS SET.
+N FOE: REMNANT TEAMS TRYING TO
+N LIFT THE LOCK, CAMO ELITES AND
+N HUNTERS AMONG THEM.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: A SURVEY TEAM WAS INSIDE.
+N NOBODY SAYS WHO SENT IT. THE
+N LOCK IS ON. IT STAYS ON.
+-
+H DIARY OF PAPER
+N Entry one. Medic. I write
+N everything down, so here it
+N is, written down.
+-
+N Our team came in on a quiet
+N ship to count what is under
+N the island. Count, not take.
+N I was told that. Then the
+N remnant came down the shaft
+N and we were counted instead.
+-
+N Four days in the override
+N room. Then the door opened
+N and it was {TAG}, and a
+N sergeant humming, and the
+N noise of ten waves.
+-
+N I patched three of ours and
+N two of theirs. Theirs meaning
+N the detachment's. I am not
+N sure which is mine now.
+-
+N My team flew home. I did not.
+-
+
+@brief 12
+L THE SNOW CANYONS UNDER THE BRIDGES.
+L THE REMNANT IS MOVING ON THE TOWER.
+
+@debrief 12
+L THE CANYON HELD UNDER THE BRIDGES.
+L A DRIVER WHO CALLS CRASHES BUMPS.
+
+@doc 12 MISSION REPORT
+@unlock 11
+H BRIDGE CANYON / COVENANT
+N SITE: THE SNOW CANYONS UNDER
+N THE BRIDGES, ON THE ROAD TO
+N THE RING'S CONTROL ROOM.
+N FOE: A REMNANT COLUMN, HUNTERS
+N AT ITS HEAD.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: THE LIGHTS ON THE BRIDGES
+N STILL BURN. NOBODY KNOWS FROM
+N WHERE. NOBODY WENT TO LOOK.
+-
+H DIARY OF TORQUE
+N Torque. Driver. I came in on
+N the transport and asked where
+N the vehicles were. They said
+N none on this contract. I said
+N then I will run.
+-
+N The canyon is cold and white
+N and the bridges hang over it
+N like somebody drew them with
+N a ruler. The remnant came
+N under them in a long line.
+-
+N {TAG} took the bridge end, I
+N took the snow, and when my
+N boots went out from under me
+N on the ice I called it a
+N bump. It was a bump. A big one.
+-
+N Next time give me wheels.
+N I will bring them home. Mostly.
+-
+
+@brief 13
+L THE LAST CANYON BELOW THE CONTROL
+L ROOM. NOBODY GOES UP THE RAMPS.
+
+@debrief 13
+L THE APPROACH HELD. THE DOOR IS SEALED.
+L AN ODST WHO DOES NOT RETREAT STAYED.
+
+@doc 13 MISSION REPORT
+@unlock 12
+H CONTROL ROOM APPROACH / COVENANT
+N SITE: THE CANYON UNDER THE
+N CONTROL ROOM, WHERE THE RAMPS
+N CLIMB TO ITS DOOR.
+N FOE: THE REMNANT'S MAIN BODY ON
+N THIS PIECE, ALL OF IT AT ONCE.
+N RESULT: HELD FOR TEN WAVES.
+N NOTE: THEY WANTED THE ROOM AT
+N THE TOP. THE RING ANSWERED TO
+N IT ONCE. THE DOOR IS WELDED.
+N THE PLACE IS CHALKED WHITE.
+-
+H DIARY OF NAILS
+N Nails. Sergeant. Drop trooper.
+N Write, they said.
+-
+N They came down the ramps and
+N up the canyon and under the
+N bridge, and we did not move.
+N That is all there is to it.
+-
+N {TAG} held beside me the whole
+N time. Did not step back once.
+N I noticed. I do not notice
+N much. I noticed.
+-
+N At the end the sergeant asked
+N if anybody wanted to go up and
+N look in the room. Nobody did.
+N Some doors you leave shut.
+-
+
+@brief 14
+L SIMULATOR RUN. AN OLD WIND STATION ON
+L EARTH, FROM TRAINING RECORDS. HOLD IT.
+
+@debrief 14
+L RUN COMPLETE. THE CORE FREED POWER
+L FOR ONE MORE ROOM ON THE PLATFORM.
+
+@doc 14 SIMULATION REPORT
+@unlock 13
+H WAR GAMES 2 / COVENANT
+N SITE: THE TRAINING CORE. WIND
+N POWER STATION 7, ON ZANZIBAR,
+N EARTH: SHUT DOWN LONG AGO AND
+N USED FOR TRAINING SINCE. THE
+N CORE HAS ITS RECORDS.
+N FOE: SIMULATED COVENANT.
+N RESULT: TEN WAVES. NO LOSSES.
+N NOTE: THE CORE RUNS LEANER NOW.
+N THE SPARE POWER GOES TO THE
+N BASE: ONE MORE FACILITY.
+-
+H DIARY OF QUILL
+N Log. The sim. Uh, sorry, the
+N simulation. The range AI does
+N not like the short word.
+-
+N Earth. I have never been. It
+N has a sea that moves and a
+N wheel that turns in the wind,
+N and the sky is the right way
+N up. I stood on the sand too
+N long and got shot. Fake shot.
+N It still stung.
+-
+N Wave six, Elites on the wall.
+N Wave ten, everything. {TAG}
+N went in first. I wrote it
+N down so it happened.
+-
+N After, the sergeant pinned a
+N new order to the board. Next
+N piece: a swamp, where the old
+N things woke up in the war.
+N She did not chalk it. She
+N looked at it a long time.
+-
+N Pilar, if I do not write for
+N a while, it is the swamp.
+-

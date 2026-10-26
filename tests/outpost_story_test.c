@@ -1,6 +1,6 @@
 /* tests/outpost_story_test <fonts.pak> <fixture.bin> <story.bin>: src/outpost_story.h (OUTPOST's packed story texts and their loader).
  * fixture.bin: a small hand written file (tests/test_outpost_story.py packs it): the loader, the unlock rules, the short texts, bad files.
- * story.bin: the real texts (the text files under tools/assets/outpost_story): the opening equals the one in outpost_intro_text.c, the 24 reports and the ending exist and open with the right bits,
+ * story.bin: the real texts (the text files under tools/assets/outpost_story): the opening equals the one in outpost_intro_text.c, the 27 reports, the tie-in, the ending and the bridge exist and open with the right bits,
  * every line fits the reader's column (with {TAG} as WWW) and every short text the chat panel, with the real fonts. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,30 +35,33 @@ int main(int argc, char **argv) {
     /* ---- the loader on the fixture ---- */
     ost_img_t fx;
     static ost_doc_t doc;
-    CHECK(ost_open(&fx, fb, fn) && fx.entries == 5);
+    CHECK(ost_open(&fx, fb, fn) && fx.entries == 6);
     CHECK(ost_load_doc(&fx, 0, &doc) && !strcmp(doc.doc.title, "OPENING") && doc.doc.count == 3 && doc.doc.unlock_bit == OI_ALWAYS && doc.unlock_mask == 0);
     CHECK(doc.doc.lines[0].kind == OI_HEADER && !strcmp(doc.doc.lines[0].text, "THE FIRST") && doc.doc.lines[1].kind == OI_BLANK && doc.doc.lines[2].kind == OI_TEXT && !strcmp(doc.doc.lines[2].text, "Hello, {TAG}."));
     char line[64];
     outpost_doc_line(&doc.doc, 2, "ab7", 1, line, sizeof(line));
     CHECK(!strcmp(line, "Hello, AB7."));   /* the reader's placeholders work on a loaded document */
-    CHECK(ost_load_doc(&fx, OST_DOC_REPORT(1, 2), &doc) && doc.unlock_mask == 1u << 5 && doc.doc.unlock_bit == 5 && !strcmp(doc.doc.title, "SALT PAN / FORERUNNER"));
+    CHECK(ost_load_doc(&fx, OST_DOC_REPORT(6), &doc) && doc.unlock_mask == 1u << 5 && doc.doc.unlock_bit == 5 && !strcmp(doc.doc.title, "SIMULATION REPORT"));
     CHECK(ost_doc_unlocked(&doc, 1u << 5) && !ost_doc_unlocked(&doc, 1u << 4) && !ost_doc_unlocked(&doc, 0));
-    CHECK(ost_load_doc(&fx, OST_DOC_ENDING, &doc) && doc.unlock_mask == OST_TERMINUS_MASK && doc.doc.unlock_bit == 21);
-    CHECK(ost_doc_unlocked(&doc, 1u << 22) && ost_doc_unlocked(&doc, 1u << 23) && ost_doc_unlocked(&doc, 1u << 21) && !ost_doc_unlocked(&doc, 0x1fffffu));
-    CHECK(!ost_load_doc(&fx, 7, &doc) && !ost_load_doc(&fx, 31, &doc));
+    CHECK(ost_load_doc(&fx, OST_DOC_TIE_IN, &doc) && doc.unlock_mask == 0 && doc.doc.unlock_bit == OI_ALWAYS && ost_doc_unlocked(&doc, 0));   /* no bit: always readable */
+    CHECK(ost_load_doc(&fx, OST_DOC_ENDING, &doc) && doc.unlock_mask == 1u << 26 && doc.doc.unlock_bit == 26);
+    CHECK(ost_doc_unlocked(&doc, 1u << 26) && !ost_doc_unlocked(&doc, 0x3ffffffu) && !ost_doc_unlocked(&doc, 0));
+    CHECK(!ost_load_doc(&fx, 7, &doc) && !ost_load_doc(&fx, 31, &doc) && !ost_load_doc(&fx, OST_DOC_BRIDGE, &doc));
     const char *s[3];
-    CHECK(ost_brief(&fx, 0, s) == 3 && !strcmp(s[0], "OUTPOST CALLING.") && !strcmp(s[2], "TEN WAVES."));
-    CHECK(ost_brief(&fx, 1, s) == 0 && ost_brief(&fx, 8, s) == 0);
-    CHECK(ost_debrief(&fx, 0, 1, s) == 2 && !strcmp(s[1], "MOVE ON."));
-    CHECK(ost_debrief(&fx, 0, 0, s) == 0 && ost_debrief(&fx, 0, 3, s) == 0 && ost_debrief(&fx, 9, 0, s) == 0);
-    /* the document that a first clear opens */
+    CHECK(ost_brief(&fx, 1, s) == 2 && !strcmp(s[0], "OUTPOST CALLING.") && !strcmp(s[1], "TEN WAVES."));
+    CHECK(ost_brief(&fx, 0, s) == 0 && ost_brief(&fx, 2, s) == 0 && ost_brief(&fx, 28, s) == 0);
+    CHECK(ost_debrief(&fx, 1, s) == 2 && !strcmp(s[1], "MOVE ON."));
+    CHECK(ost_debrief(&fx, 0, s) == 0 && ost_debrief(&fx, 2, s) == 0 && ost_debrief(&fx, 28, s) == 0);
+    /* the documents that a first clear opens (the chain mask: contract n = bit n - 1) */
     unsigned ids[2];
     CHECK(ost_opened_by(0, 1u << 4, ids) == 1 && ids[0] == 5);
     CHECK(ost_opened_by(1u << 4, 1u << 4, ids) == 0);
-    CHECK(ost_opened_by(0, 1u << 21, ids) == 2 && ids[0] == 22 && ids[1] == OST_DOC_ENDING);
-    CHECK(ost_opened_by(1u << 21, (1u << 21) | (1u << 22), ids) == 1 && ids[0] == 23);   /* the ending only once */
-    CHECK(ost_opened_by(0, 1u << 23, ids) == 2 && ids[0] == 24 && ids[1] == OST_DOC_ENDING);
-    CHECK(OST_DOC_REPORT(0, 0) == 1 && OST_DOC_REPORT(7, 2) == 24);
+    CHECK(ost_opened_by(0, 1u << 13, ids) == 2 && ids[0] == 14 && ids[1] == OST_DOC_BRIDGE);   /* contract 14 opens the bridge page too */
+    CHECK(ost_opened_by(1u << 13, (1u << 13) | (1u << 14), ids) == 1 && ids[0] == 15);          /* the bridge only once */
+    CHECK(ost_opened_by(0, 1u << 26, ids) == 2 && ids[0] == 27 && ids[1] == OST_DOC_ENDING);
+    CHECK(ost_opened_by(1u << 26, 0x7ffffffu, ids) == 2 && ids[0] == 1 && ids[1] == OST_DOC_BRIDGE);   /* the ending only once; the rest of the mask opens its reports one at a time (the first and the bridge page here) */
+    CHECK(ost_opened_by(0, 0xf8000000u, ids) == 0);         /* bits past the 27 open nothing */
+    CHECK(OST_DOC_REPORT(1) == 1 && OST_DOC_REPORT(27) == 27 && OST_DOC_TIE_IN == 28 && OST_DOC_ENDING == 29 && OST_DOC_BRIDGE == 30);
     /* bad files */
     ost_img_t bad;
     CHECK(!ost_open(&bad, fb, 8) && !ost_open(&bad, NULL, 100));
@@ -89,10 +92,11 @@ int main(int argc, char **argv) {
         int widest = 0, total_lines = 0;
         for (unsigned id = 0; id < 32; id++) {
             if (!ost_load_doc(&st, id, &d)) continue;
-            const int report = id >= 1 && id <= 24;
+            const int report = id >= 1 && id <= OST_CONTRACTS;
             if (report) CHECK(d.unlock_mask == 1u << (id - 1));
-            if (id == OST_DOC_ENDING) CHECK(d.unlock_mask == OST_TERMINUS_MASK);
-            if (id == OST_DOC_OPENING) CHECK(d.unlock_mask == 0);
+            if (id == OST_DOC_ENDING) CHECK(d.unlock_mask == 1u << 26);
+            if (id == OST_DOC_BRIDGE) CHECK(d.unlock_mask == 1u << 13);
+            if (id == OST_DOC_OPENING || id == OST_DOC_TIE_IN) CHECK(d.unlock_mask == 0);
             CHECK(d.doc.count >= 1 && d.doc.count <= OST_MAX_LINES);
             CHECK(px(d.doc.title) <= 300);
             for (unsigned i = 0; i < d.doc.count; i++) {
@@ -113,38 +117,27 @@ int main(int argc, char **argv) {
             }
         }
         printf("  story: %d document lines, widest %d px of %d\n", total_lines, widest, CREDITS_COLUMN_W);
-        /* every contract has its report, its debrief and (per arena) its briefing */
-        const int full = ost_find(&st, OST_K_DOC, 1) >= 0;   /* the reports are written all at once or not yet */
-        for (unsigned a = 0; full && a < 8; a++) {
-            const char *b[3];
-            CHECK(ost_brief(&st, a, b) == 3);
-            for (int i = 0; i < 3; i++) CHECK(strlen(b[i]) <= FFB_LINE_MAX && px(b[i]) <= FFC_PANEL_W - 12);
-            for (unsigned side = 0; side < 3; side++) {
-                CHECK(ost_load_doc(&st, OST_DOC_REPORT(a, side), &d) && d.unlock_mask == 1u << (a * 3 + side) && d.doc.count >= 20);
-                const char *s2[3];
-                CHECK(ost_debrief(&st, a, side, s2) == 2);
-                for (int i = 0; i < 2; i++) CHECK(strlen(s2[i]) <= FFB_LINE_MAX && px(s2[i]) <= FFC_PANEL_W - 12);
+        /* every contract has its report, its debrief and its briefing; the other documents exist */
+        for (unsigned n = 1; n <= OST_CONTRACTS; n++) {
+            const char *b[3], *s2[3];
+            CHECK(ost_brief(&st, n, b) == 2 && ost_debrief(&st, n, s2) == 2);
+            for (int i = 0; i < 2; i++) CHECK(strlen(b[i]) <= FFB_LINE_MAX && px(b[i]) <= FFC_PANEL_W - 12 && strlen(s2[i]) <= FFB_LINE_MAX && px(s2[i]) <= FFC_PANEL_W - 12);
+            CHECK(ost_load_doc(&st, OST_DOC_REPORT(n), &d) && d.unlock_mask == 1u << (n - 1) && d.doc.count >= 20 && d.doc.lines[0].kind == OI_HEADER);
+        }
+        CHECK(ost_load_doc(&st, OST_DOC_TIE_IN, &d) && d.doc.count >= 20);
+        CHECK(ost_load_doc(&st, OST_DOC_ENDING, &d) && d.doc.count >= 40);
+        CHECK(ost_load_doc(&st, OST_DOC_BRIDGE, &d) && d.doc.count >= 8);
+        /* no two reports are the same text */
+        for (unsigned n = 2; n <= OST_CONTRACTS; n++) {
+            ost_doc_t r, q;
+            ost_load_doc(&st, n, &r);
+            for (unsigned o = 1; o < n; o++) {
+                ost_load_doc(&st, o, &q);
+                int same = q.doc.count == r.doc.count;
+                for (unsigned i = 0; same && i < q.doc.count; i++) same = !strcmp(q.doc.lines[i].text, r.doc.lines[i].text);
+                CHECK(!same);
             }
         }
-        if (full) CHECK(ost_load_doc(&st, OST_DOC_ENDING, &d) && d.doc.count >= 40);
-        /* opening and every report differ; each report names its own arena and side */
-        static const char *const arenas[8] = { "LANDFALL", "SALT PAN", "KESTREL YARD", "VARGA RING", "LOW CAIRN", "DEAD LIGHT", "PURGATORY", "TERMINUS" };
-        static const char *const sides[3] = { "FLOOD", "COVENANT", "FORERUNNER" };
-        for (unsigned a = 0; full && a < 8; a++)
-            for (unsigned side = 0; side < 3; side++) {
-                ost_doc_t r;
-                ost_load_doc(&st, OST_DOC_REPORT(a, side), &r);
-                char want[48];
-                snprintf(want, sizeof(want), "%s / %s", arenas[a], sides[side]);
-                CHECK(!strcmp(r.doc.title, "MISSION REPORT") && r.doc.lines[0].kind == OI_HEADER && !strcmp(r.doc.lines[0].text, want));
-                for (unsigned o = 0; o < a * 3 + side; o++) {
-                    ost_doc_t q;
-                    ost_load_doc(&st, 1 + o, &q);
-                    int same = q.doc.count == r.doc.count;
-                    for (unsigned i = 0; same && i < q.doc.count; i++) same = !strcmp(q.doc.lines[i].text, r.doc.lines[i].text);
-                    CHECK(!same);
-                }
-            }
     }
 
     free(fb);

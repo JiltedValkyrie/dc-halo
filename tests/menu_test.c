@@ -285,17 +285,18 @@ int main(void) {
             }
             tap(&m, INPUT_DOWN);
             assert(m.op_row == OP_ROW_STORY);
-            {   /* STORY: the hub row is a shortcut to the CODEX's STORY section: all 26 entries, the opening (played above) and the report of KESTREL YARD / FLOOD (cleared above) open, the rest ??? */
+            {   /* STORY: the hub row is a shortcut to the CODEX's STORY section: all 31 entries, the opening and the tie-in (played above) and the report of contract 7 (cleared above) open, the rest ??? */
                 assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_OP_CODEX && m.cdx_tab == 1 && m.story_row == 0);
-                assert(od_open(&m.op, 0) && od_open(&m.op, 7) && !od_open(&m.op, 1) && !od_open(&m.op, OD_ENDING));
+                ops_chain_clear(&m.op, 7, 1000, 3);   /* contract 7 cleared (the chain mask, M3/M4) */
+                assert(od_open(&m.op, 0) && od_open(&m.op, 7) && od_open(&m.op, OD_TIE_IN) && !od_open(&m.op, 1) && !od_open(&m.op, OD_ENDING));
                 assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.launch_level == 11 && m.story_doc == 0);   /* the opening, again */
                 m.launch_level = 0;
                 assert(tap(&m, INPUT_DOWN) == MENU_MOVE && m.story_row == 1 && tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.launch_level == 0);   /* a locked entry reads ??? and does not open */
                 m.story_row = 7;
-                assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.launch_level == 11 && m.story_doc == 7);   /* the report of arena 3, side FLOOD */
+                assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.launch_level == 11 && m.story_doc == 7);   /* the report of contract 7 */
                 m.launch_level = 0;
                 m.story_row = OD_DOCS - 1;
-                assert(tap(&m, INPUT_DOWN) == MENU_MOVE && m.story_row == 0);   /* wraps over the 26 */
+                assert(tap(&m, INPUT_DOWN) == MENU_MOVE && m.story_row == 0);   /* wraps over the 31 */
                 assert(tap(&m, INPUT_TAB_NEXT) == MENU_MOVE && m.cdx_tab == 0 && tap(&m, INPUT_TAB_PREV) == MENU_MOVE && m.cdx_tab == 1);   /* L / R: the two sections */
                 tap(&m, INPUT_TAB_NEXT);
                 tap(&m, INPUT_BACK);

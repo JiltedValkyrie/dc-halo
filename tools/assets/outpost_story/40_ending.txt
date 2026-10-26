@@ -1,0 +1,120 @@
+# OUTPOST M4 story: The ending (document 29).
+# Source: docs/plans/OUTPOST_STORY_M4.md (the lore-checked draft). Format: tools/assets/outpost_story.py.
+
+@doc 29 THE LONG WATCH
+@unlock 26
+H THE LONG WATCH
+-
+N The Maw is sealed.
+N Nobody cheered for long.
+N Cheering takes breath, and the
+N wreck still tasted of smoke.
+-
+H WHAT HELD
+N The survey crews went back to
+N every site you held. The bow.
+N The ledges. The beach. The
+N marsh. The tower. The canyons.
+N The cruiser. The stern.
+-
+N They walked them with lamps and
+N tapes and counted what was
+N left. The number was smaller
+N than the one in the first
+N briefing.
+-
+N The sergeant chalked the last
+N name on the board white. Then
+N she put the chalk in her pocket
+N and kept it.
+-
+H WHAT CHANGED
+N The sites are quiet. Not safe.
+N Quiet. There is a difference,
+N and the veterans will tell you
+N what it is.
+-
+N The remnant has fewer ships to
+N dream about. The Flood has
+N fewer doors. Some of the ring's
+N old guards sleep where they
+N were shut down.
+-
+N Command sent a short note. It
+N thanked the detachment, named
+N no one, and asked for the next
+N report in a month. That is how
+N a war ends in paperwork.
+-
+N The sergeant read it aloud
+N in the mess. Then she folded
+N it very small and put it
+N where she keeps the good ones.
+-
+H THE CORE
+N The packet from the program
+N office held the Navy's records
+N of one man's war, sealed until
+N the work was done.
+-
+N From them the range AI finished
+N its last module: a combat
+N simulation of the Chief's
+N recorded engagements, for the
+N program, to train with.
+-
+N It is a record, not the man.
+N The Chief is still listed
+N missing. Some at Command still
+N do not believe it, and still
+N say so quietly. The core
+N keeps out of it.
+-
+N It does not speak. It walks
+N beside you on the range and
+N does the job, the way the
+N records say he did it.
+-
+N Some of you stood in front of
+N it. Some of you saluted. The
+N AI wrote that down too, and
+N did not say what it thought.
+-
+H THE VOLUNTEERS
+N They did not become legends.
+N That was never the job.
+N They became the ones who held
+N the door while the others slept.
+-
+N {TAG} has a bunk with a number
+N painted on it, and a name on
+N the roster. It is a good name.
+N The net knows it.
+-
+N Every suit earned is one more
+N set of hands on the line.
+N Every course finished is one
+N more reason to trust the next.
+-
+H THE NEXT DOOR
+N A new transport is on the
+N pad. A new volunteer is on it.
+N The sergeant is already at the
+N lock with her measuring look.
+-
+N Somewhere beyond the debris a
+N tug pilot waits for a signal
+N to come home. A girl of twelve
+N writes to her father and asks
+N when. A med tech on a dock
+N reads a letter twice.
+-
+N An outpost does not win
+N anything. It holds a place,
+N watches, and calls for help
+N when there is something to call.
+-
+N Hold the door. Hold the line.
+N The rest is the long watch.
+-
+H OUTPOST

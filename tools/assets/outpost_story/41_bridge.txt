@@ -1,0 +1,19 @@
+# OUTPOST M4 story: The disc 2 bridge (document 30).
+# Source: docs/plans/OUTPOST_STORY_M4.md (the lore-checked draft). Format: tools/assets/outpost_story.py.
+
+@doc 30 THE DEEPER DEBRIS
+@unlock 13
+H THE DEEPER DEBRIS
+N The first sites are held and
+N chalked white. The remnant
+N knows the detachment's call
+N signs now, and says them on its
+N own channels.
+-
+N The survey goes deeper into the
+N debris, where the ring kept its
+N worst things behind doors.
+-
+N Doors do not last forever.
+N Someone always wants to know
+N what is on the other side.

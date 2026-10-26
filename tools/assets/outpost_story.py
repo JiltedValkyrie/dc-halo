@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""OUTPOST's story texts: the opening, the 24 mission reports (a debrief and a diary page for each of the 8 arenas x 3 sides), the ending, the 8 briefings and the 24 short debriefs
-(docs/plans/OUTPOST.md 3.4; the bible and its canon check in D:/tmp/patches/83_story_opening_draft.md). Halo: DCE DEPARTURE, not OpenCE: OpenCE has no OUTPOST layer. Original text, 2554,
-strict canon, no canon person on stage. The sources are tools/assets/outpost_story/*.txt; this tool checks them and packs outpost_story.bin, which src/outpost_story.h reads.
+"""OUTPOST's story texts: the opening, the tie-in, the 27 contracts' reports (a debrief and a diary page each), the ending, the bridge, and the 27 briefings and 27 short debriefs
+(docs/plans/OUTPOST_MISSIONS.md 2.1 and 12.3, docs/plans/OUTPOST_STORY_M4.md; the bible and its canon check in D:/tmp/patches/83_story_opening_draft.md). Halo: DCE DEPARTURE, not OpenCE: OpenCE has
+no OUTPOST layer. Original text, 2554, strict canon, no canon person on stage. The sources are tools/assets/outpost_story/*.txt; this tool checks them and packs outpost_story.bin, which
+src/outpost_story.h reads.
 
 A source file is a list of lines. `#` starts a comment, a blank line is ignored.
-    @doc ID TITLE        a document of the reader (src/outpost_reader.h): ID 0 the opening, 1 + arena * 3 + side the report of a contract, 25 the ending; TITLE the page's header (<= 24 chars)
-    @unlock BIT [BIT..]  the bits of the 24 bit cleared mask (arena * 3 + side) any of which opens it (none: always)
+    @doc ID TITLE        a document of the reader (src/outpost_reader.h): ID 0 the opening, 1 to 27 the report of contract ID, 28 THE CONTRACTS (the tie-in), 29 the ending, 30 the disc 2 bridge;
+                         TITLE the page's header (<= 24 chars)
+    @unlock BIT [BIT..]  the bits of the 27 bit chain mask (contract n = bit n - 1) any of which opens it (none: always readable)
     H text   a heading   N text   a line of text   -   a blank line      (the reader's layout: the credits column, 34 characters at most, {TAG} and {SIR} filled when drawn)
-    @brief ARENA         the briefing of an arena (3 lines, 38 characters like the chat) then   L text   lines
-    @debrief ARENA SIDE  the short debrief shown when a contract is first cleared (2 lines)
-ARENA is LANDFALL, SALT PAN, KESTREL YARD, VARGA RING, LOW CAIRN, DEAD LIGHT, PURGATORY, TERMINUS; SIDE is FLOOD, COVENANT or FORERUNNER.
+    @brief N             the briefing of contract N (1..27): 2 lines, 38 characters like the chat, then   L text   lines
+    @debrief N           the short debrief shown when contract N is first cleared (2 lines)
 
     outpost_story.py [-o outpost_story.bin] [--stats] [dir]
 
-Image (little endian): "OST1", u16 entries, u16 lines, u32 pool offset; then the entries (16 bytes: kind u8 (0 doc, 1 briefing, 2 debrief), id u8, first line u16, line count u16, u16 0,
+Image (little endian): "OST2", u16 entries, u16 lines, u32 pool offset; then the entries (16 bytes: kind u8 (0 doc, 1 briefing, 2 debrief), id u8, first line u16, line count u16, u16 0,
 unlock mask u32, title offset u32), sorted by (kind, id); then the lines (4 bytes: kind u8 (0 blank, 1 heading, 2 text), text offset u24); then the pool of NUL terminated strings."""
 import argparse
 import re
@@ -26,24 +27,19 @@ DEFAULT_DIR = Path(__file__).resolve().parent / "outpost_story"
 DOC_MAX_LINES = 160           # the reader's buffer (src/outpost_story.h OST_MAX_LINES)
 DOC_WIDTH = 34                # characters in the reader's column
 SHORT_WIDTH = 38              # the chat's width
-ARENAS = ["LANDFALL", "SALT PAN", "KESTREL YARD", "VARGA RING", "LOW CAIRN", "DEAD LIGHT", "PURGATORY", "TERMINUS"]
-SIDES = ["FLOOD", "COVENANT", "FORERUNNER"]
+CONTRACTS = 27               # outpost_chain.h OPC_CONTRACTS
 DOC_OPENING = 0
-DOC_ENDING = 25
+DOC_TIE_IN = 28
+DOC_ENDING = 29
+DOC_BRIDGE = 30
+DOC_MAX_ID = 30
+MASK_BITS = CONTRACTS        # the chain mask
 K_DOC, K_BRIEF, K_DEBRIEF = 0, 1, 2
 L_BLANK, L_HEADING, L_TEXT = 0, 1, 2
 
 
 class StoryError(Exception):
     pass
-
-
-def contract_bit(arena, side):
-    return ARENAS.index(arena) * 3 + SIDES.index(side)
-
-
-def report_id(arena, side):
-    return 1 + contract_bit(arena, side)
 
 
 def filled_len(text):
@@ -62,7 +58,7 @@ def check_text(text, width):
             raise StoryError("unknown placeholder %s in %r" % (tok, text))
     if filled_len(text) > width:
         raise StoryError("%d characters (max %d): %r" % (filled_len(text), width, text))
-    if re.search(r"\bchief\b", text, re.I) and not re.search(r"\b(the|master) chief\b", text, re.I) and not re.search(r"\bchief['s]", text, re.I):
+    if re.search(r"\bchief\b", text, re.I) and not re.search(r"\b(the|master) chief\b", text, re.I) and not re.search(r"\bchief['s]", text, re.I) and "CHIEF (SIM)" not in text:   # CHIEF (SIM) is the roster entry's name (the reward)
         raise StoryError("\"Chief\" only as the legend: %r" % text)
 
 
@@ -82,30 +78,30 @@ def load(directory):
                     if not m:
                         raise StoryError("bad @doc")
                     doc = int(m.group(1))
-                    if doc > 31 or len(m.group(2)) > 24:
+                    if doc > DOC_MAX_ID or len(m.group(2)) > 24:
                         raise StoryError("doc id / title")
                     check_text(m.group(2), 24)
                     cur = {"kind": K_DOC, "id": doc, "title": m.group(2), "mask": 0, "lines": []}
                     key = (K_DOC, doc)
-                elif s.startswith("@unlock "):
+                elif s == "@unlock" or s.startswith("@unlock "):
                     if cur is None or cur["kind"] != K_DOC:
                         raise StoryError("@unlock outside a @doc")
                     for b in s[8:].split():
-                        if not b.isdigit() or int(b) > 23:
+                        if not b.isdigit() or int(b) >= MASK_BITS:
                             raise StoryError("bad unlock bit %r" % b)
                         cur["mask"] |= 1 << int(b)
                     continue
                 elif s.startswith("@brief "):
                     a = s[7:].strip()
-                    if a not in ARENAS:
-                        raise StoryError("unknown arena %r" % a)
-                    cur = {"kind": K_BRIEF, "id": ARENAS.index(a), "title": "", "mask": 0, "lines": []}
+                    if not a.isdigit() or not 1 <= int(a) <= CONTRACTS:
+                        raise StoryError("@brief needs a contract number 1..%d, got %r" % (CONTRACTS, a))
+                    cur = {"kind": K_BRIEF, "id": int(a), "title": "", "mask": 0, "lines": []}
                     key = (K_BRIEF, cur["id"])
                 elif s.startswith("@debrief "):
-                    m = re.match(r"@debrief (.+) (FLOOD|COVENANT|FORERUNNER)$", s)
-                    if not m or m.group(1) not in ARENAS:
-                        raise StoryError("bad @debrief")
-                    cur = {"kind": K_DEBRIEF, "id": contract_bit(m.group(1), m.group(2)), "title": "", "mask": 0, "lines": []}
+                    a = s[9:].strip()
+                    if not a.isdigit() or not 1 <= int(a) <= CONTRACTS:
+                        raise StoryError("@debrief needs a contract number 1..%d, got %r" % (CONTRACTS, a))
+                    cur = {"kind": K_DEBRIEF, "id": int(a), "title": "", "mask": 0, "lines": []}
                     key = (K_DEBRIEF, cur["id"])
                 else:
                     if cur is None:
@@ -132,11 +128,27 @@ def load(directory):
     for e in entries.values():
         if e["kind"] == K_DOC and not 1 <= len(e["lines"]) <= DOC_MAX_LINES:
             raise StoryError("document %d has %d lines (1..%d)" % (e["id"], len(e["lines"]), DOC_MAX_LINES))
-        if e["kind"] == K_BRIEF and len(e["lines"]) != 3:
-            raise StoryError("briefing %s needs 3 lines" % ARENAS[e["id"]])
+        if e["kind"] == K_BRIEF and len(e["lines"]) != 2:
+            raise StoryError("briefing %d needs 2 lines" % e["id"])
         if e["kind"] == K_DEBRIEF and len(e["lines"]) != 2:
             raise StoryError("debrief %d needs 2 lines" % e["id"])
     return [entries[k] for k in sorted(entries)]
+
+
+def check_complete(entries):
+    """The repo's sources: contracts 1..27 each have a briefing, a debrief and a report (document n, unlocked by bit n - 1) exactly once; documents 0 and 28 to 30 exist."""
+    have = {(e["kind"], e["id"]): e for e in entries}
+    for n in range(1, CONTRACTS + 1):
+        for kind, what in ((K_BRIEF, "briefing"), (K_DEBRIEF, "debrief"), (K_DOC, "report")):
+            if (kind, n) not in have:
+                raise StoryError("contract %d has no %s" % (n, what))
+        if have[(K_DOC, n)]["mask"] != 1 << (n - 1):
+            raise StoryError("report %d must unlock with bit %d only" % (n, n - 1))
+    for doc, mask in ((DOC_OPENING, 0), (DOC_TIE_IN, 0), (DOC_ENDING, 1 << (CONTRACTS - 1)), (DOC_BRIDGE, 1 << 13)):
+        if (K_DOC, doc) not in have:
+            raise StoryError("document %d is missing" % doc)
+        if have[(K_DOC, doc)]["mask"] != mask:
+            raise StoryError("document %d unlock mask %#x, expected %#x" % (doc, have[(K_DOC, doc)]["mask"], mask))
 
 
 def pack(entries):
@@ -158,14 +170,16 @@ def pack(entries):
     if len(pool) >= 1 << 24 or len(lines) >= 1 << 16:
         raise StoryError("too large")
     head_len = 12 + 16 * len(entries) + 4 * len(lines)
-    out = struct.pack("<4sHHI", b"OST1", len(entries), len(lines), head_len) + bytes(ent)
+    out = struct.pack("<4sHHI", b"OST2", len(entries), len(lines), head_len) + bytes(ent)
     out += b"".join(struct.pack("<B", k) + o.to_bytes(3, "little") for k, o in lines)
     return out + bytes(pool)
 
 
 def story_bytes():
     """the image of the repo's story texts (what the build stages beside the FIREFIGHT hosts)"""
-    return pack(load(DEFAULT_DIR))
+    entries = load(DEFAULT_DIR)
+    check_complete(entries)
+    return pack(entries)
 
 
 def main(argv=None):
@@ -175,6 +189,8 @@ def main(argv=None):
     ap.add_argument("--stats", action="store_true")
     a = ap.parse_args(argv)
     entries = load(a.dir)
+    if Path(a.dir).resolve() == DEFAULT_DIR.resolve():
+        check_complete(entries)   # the repo's sources are the whole story; a test fixture directory is not
     blob = pack(entries)
     if a.out:
         Path(a.out).write_bytes(blob)

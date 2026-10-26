@@ -32,30 +32,35 @@ int main(void) {
         oaf_revived(&run, 5);
         CHECK(orun_trust(0, oaf_commit(&run, 0, 0, 0), 1000) == 3 && orun_trust(0, oaf_commit(&run, 5, 0, 0), 1000) == 8 && orun_trust(0, oaf_commit(&run, 5, 0, 0), 1300) == 10);   /* 3 waves = 3; with the shared interest 3 x 1.5 + 2 x 1.5 = 7.5 points, +8 after rounding; COMMS 3: 10 */
     }
-    /* the documents: the opening always, a report once its contract is cleared, the ending after TERMINUS; read bits in global_hi */
+    /* the documents: the opening and the tie-in once the opening has played, a report once its contract is cleared (the chain mask), the bridge after contract 14, the ending after contract 27; read bits in global_hi */
     {
         ops_t d;
         uint8_t list[OD_DOCS];
         char title[40];
         ops_default(&d);
-        CHECK(od_list(&d, list) == 0 && !od_open(&d, 0) && od_new(&d) == 0 && !od_open(&d, 1) && !od_open(&d, OD_ENDING));   /* nothing listed before the opening has played */
+        CHECK(OD_DOCS == 31 && OD_ENDING == 29 && OD_TIE_IN == 28 && OD_BRIDGE == 30);
+        CHECK(od_list(&d, list) == 0 && !od_open(&d, 0) && !od_open(&d, OD_TIE_IN) && od_new(&d) == 0 && !od_open(&d, 1) && !od_open(&d, OD_ENDING));   /* nothing listed before the opening has played */
         d.flags |= OPS_F_INTRO_SEEN;
-        CHECK(od_list(&d, list) == 1 && list[0] == 0 && od_new(&d) == 1);
-        { char hint[96]; od_locked_hint(7, hint, sizeof(hint)); CHECK(strstr(hint, "SALT PAN") == NULL && strstr(hint, "KESTREL") != NULL && strstr(hint, "FLOOD") != NULL); od_locked_hint(0, hint, sizeof(hint)); CHECK(strstr(hint, "YOUR SPARTAN") != NULL); od_locked_hint(OD_ENDING, hint, sizeof(hint)); CHECK(strstr(hint, "TERMINUS") != NULL); }
-        ops_contract_clear(&d, 1, 2);   /* SALT PAN / FORERUNNER */
-        CHECK(od_open(&d, 1 + 1 * 3 + 2) && od_list(&d, list) == 2 && list[1] == 6);
-        od_title(6, title, sizeof(title)); CHECK(!strcmp(title, "SALT PAN / FORERUNNER"));
+        CHECK(od_list(&d, list) == 2 && list[0] == 0 && list[1] == OD_TIE_IN && od_new(&d) == 2);
+        { char hint[96]; od_locked_hint(7, hint, sizeof(hint)); CHECK(strstr(hint, "contract 7") != NULL && strstr(hint, "GRAV LIFT FIELD") != NULL); od_locked_hint(0, hint, sizeof(hint)); CHECK(strstr(hint, "YOUR SPARTAN") != NULL); od_locked_hint(OD_ENDING, hint, sizeof(hint)); CHECK(strstr(hint, "THE LAST RUN") != NULL); od_locked_hint(OD_BRIDGE, hint, sizeof(hint)); CHECK(strstr(hint, "contract 14") != NULL); }
+        ops_chain_clear(&d, 7, 100, 3);
+        CHECK(od_open(&d, 7) && !od_open(&d, 6) && od_list(&d, list) == 3 && list[1] == 7 && list[2] == OD_TIE_IN);   /* in id order */
+        od_title(7, title, sizeof(title)); CHECK(!strcmp(title, "7 GRAV LIFT FIELD"));
         od_title(0, title, sizeof(title)); CHECK(!strcmp(title, "OPENING"));
-        od_title(OD_ENDING, title, sizeof(title)); CHECK(!strcmp(title, "THE ENDING"));
-        ops_contract_clear(&d, 7, 1);   /* TERMINUS / COVENANT */
-        CHECK(od_open(&d, OD_ENDING) && od_open(&d, 1 + 7 * 3 + 1) && od_list(&d, list) == 4);
-        CHECK(!od_read(&d, 0) && od_new(&d) == 4);
+        od_title(OD_TIE_IN, title, sizeof(title)); CHECK(!strcmp(title, "THE CONTRACTS"));
+        od_title(OD_ENDING, title, sizeof(title)); CHECK(!strcmp(title, "THE LONG WATCH"));
+        od_title(OD_BRIDGE, title, sizeof(title)); CHECK(!strcmp(title, "THE DEEPER DEBRIS"));
+        ops_chain_clear(&d, 14, 100, 3);
+        CHECK(od_open(&d, OD_BRIDGE) && !od_open(&d, OD_ENDING));
+        ops_chain_clear(&d, 27, 100, 3);
+        CHECK(od_open(&d, OD_ENDING) && od_open(&d, 27) && od_list(&d, list) == 7);
+        CHECK(!od_read(&d, 0) && od_new(&d) == 7);
         od_mark_read(&d, 0); od_mark_read(&d, OD_ENDING);
-        CHECK(od_read(&d, 0) && od_read(&d, OD_ENDING) && !od_read(&d, 6) && od_new(&d) == 2 && (d.global_hi & 1u) && !(d.global_lo & 1u));
+        CHECK(od_read(&d, 0) && od_read(&d, OD_ENDING) && !od_read(&d, 6) && od_new(&d) == 5 && (d.global_hi & 1u) && !(d.global_lo & 1u));
         ops_t r2;
         uint8_t file[OPS_FILE_BYTES];
         ops_pack(&d, file);
-        CHECK(ops_unpack(&r2, file, OPS_FILE_BYTES) == 0 && od_read(&r2, OD_ENDING) && od_new(&r2) == 2);   /* kept in HALOPOST */
+        CHECK(ops_unpack(&r2, file, OPS_FILE_BYTES) == 0 && od_read(&r2, OD_ENDING) && od_new(&r2) == 5);   /* kept in HALOPOST */
     }
     /* a lost run: supply and earned, runs of the bots in the seats, nothing unlocked */
     ops_default(&o);

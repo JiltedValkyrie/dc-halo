@@ -10,10 +10,9 @@
 
 #include <stdint.h>
 #include <string.h>
-#include "firefight_waves.h"   /* FF_SIDE_* */
-#include "firefight.h"         /* FF_PICK_CONTRACT, the ARENA row's picks */
 
 #define OPC_CONTRACTS 27
+#define OPC_PICK_FILE 0xFFu        /* a file piece has no ARENA pick: firefight.h OPC_PICK_FILE (this header includes no firefight header, so the menu code can include it on the host without SH4ZAM; the test pins it) */
 #define OPC_DISC1_LAST 14
 #define OPC_LINE 38
 #define OPC_ALL ((1u << OPC_CONTRACTS) - 1u)
@@ -25,7 +24,8 @@
  * side's slot until it does (a stand-in, labelled; the table below is read with the right names already). */
 enum { OPC_COVENANT, OPC_FLOOD, OPC_QUARANTINE, OPC_SIDES };
 static const char *const opc_side_names[OPC_SIDES] = { "COVENANT", "FLOOD", "QUARANTINE" };
-static inline int opc_ff_side(unsigned side) { return side == OPC_COVENANT ? FF_SIDE_COVENANT : side == OPC_FLOOD ? FF_SIDE_FLOOD : FF_SIDE_FORERUNNER; }
+enum { OPC_FF_FLOOD, OPC_FF_COVENANT, OPC_FF_FORERUNNER };   /* firefight_waves.h FF_SIDE_* in this order (the test pins it) */
+static inline int opc_ff_side(unsigned side) { return side == OPC_COVENANT ? OPC_FF_COVENANT : side == OPC_FLOOD ? OPC_FF_FLOOD : OPC_FF_FORERUNNER; }
 
 enum { OPC_F_SIM = 1, OPC_F_MAYHEM = 2, OPC_F_REWARD = 4 };   /* SIM: a Halo 2 map; MAYHEM: the last wave runs MAYHEM; REWARD: the first clear brings the TERMINUS reward (CHIEF (SIM)) */
 
@@ -35,41 +35,40 @@ typedef struct {
     const char *map;       /* the host map id on its disc (the piece's own map; SIM: the host the Halo 2 arena is staged beside) */
     const char *bsp;       /* the piece's BSP (arena_bake.py), NULL for a SIM contract */
     uint8_t side, stars, disc, flags;
-    uint8_t pick;          /* the ARENA row's pick for a free-play piece (2..5) and a SIM contract (firefight.h FF_PICK_H2 ..), else FF_PICK_CONTRACT: a file piece */
+    uint8_t pick;          /* the ARENA row's pick for a free-play piece (2..5) and a SIM contract (firefight.h FF_PICK_H2 ..), else OPC_PICK_FILE: a file piece */
     uint8_t unlock;        /* what a first clear unlocks: a roster id (1..21), OPC_UNLOCK_BASE, OPC_UNLOCK_UPGRADE or none */
 } opc_contract_t;
 
-/* Index n - 1 is contract n. SIM picks follow firefight.h's order (LOCKOUT 12, ZANZIBAR 13, MIDSHIP 14, IVORY TOWER 15); which map is WAR GAMES 1..4 is the story team's and the H2 lead's (section 10, Q3):
- * the picks here are a first assignment and the host test only pins that each is a Halo 2 pick, used once. The unlocks are the old table's order (outpost_roster_data.h opr_contract_unlock, first clears
- * of the old arenas) spread over the 22 contracts that are neither a SIM nor the last: the BASE comes at contract 10, the facility slot at 24, the reward at 27. */
+/* Index n - 1 is contract n. The SIM contracts are the story's (docs/plans/OUTPOST_STORY_M4.md): WAR GAMES 1 is MIDSHIP (pick 14), 2 ZANZIBAR (13), 3 LOCKOUT (12), 4 IVORY TOWER (15); the host test pins that each is a
+ * Halo 2 pick used once. The unlocks are the story's table (one a contract, each granted once): 19 people, the BASE at 5, the facility slot at 14, CHIEF (SIM) at 27; a SIM contract and 24 to 26 unlock nothing. */
 static const opc_contract_t opc_contracts[OPC_CONTRACTS] = {
-    { "THE PILLAR OF AUTUMN", "MESS HALL", "a10", "a10b", OPC_COVENANT, 1, 1, 0, FF_PICK_CONTRACT, 2 },
-    { "THE PILLAR OF AUTUMN", "LIFEBOAT BAY", "a10", "a10e", OPC_COVENANT, 1, 1, 0, FF_PICK_CONTRACT, 11 },
-    { "HALO", "CRASH SITE", "a30", "a30_a", OPC_COVENANT, 1, 1, 0, FF_PICK_CONTRACT, 15 },
-    { "HALO", "THE CLIFFSIDE", "a30", "a30_b", OPC_COVENANT, 1, 1, 0, FF_PICK_CONTRACT, 4 },
-    { "HALO", "LIFEBOAT RIDGE", "a30", "a30_b", OPC_COVENANT, 2, 1, 0, FF_PICK_CONTRACT, 16 },
-    { "THE SIMULATOR", "WAR GAMES 1", "b30", NULL, OPC_COVENANT, 2, 1, OPC_F_SIM, 12, OPC_UNLOCK_NONE },
-    { "THE TRUTH AND RECONCILIATION", "GRAV LIFT FIELD", "a50", "a50_exterior", OPC_COVENANT, 2, 1, 0, FF_PICK_CONTRACT, 7 },
-    { "THE TRUTH AND RECONCILIATION", "SHUTTLE BAY", "a50", "a50_hangar", OPC_COVENANT, 2, 1, 0, FF_PICK_CONTRACT, 6 },
-    { "THE SILENT CARTOGRAPHER", "LANDFALL", "b30", "b30a", OPC_COVENANT, 2, 1, 0, 2, 14 },
-    { "THE SILENT CARTOGRAPHER", "HIGH GROUND", "b30", "b30a", OPC_COVENANT, 2, 1, 0, 3, OPC_UNLOCK_BASE },
-    { "THE SILENT CARTOGRAPHER", "SECURITY CENTRE", "b30", "b30b", OPC_COVENANT, 3, 1, 0, FF_PICK_CONTRACT, 8 },
-    { "ASSAULT ON THE CONTROL ROOM", "BRIDGE CANYON", "b40", "b40_b", OPC_COVENANT, 3, 1, 0, FF_PICK_CONTRACT, 17 },
-    { "ASSAULT ON THE CONTROL ROOM", "CONTROL ROOM APPROACH", "b40", "b40_c", OPC_COVENANT, 3, 1, 0, FF_PICK_CONTRACT, 13 },
-    { "THE SIMULATOR", "WAR GAMES 2", "b30", NULL, OPC_COVENANT, 3, 1, OPC_F_SIM, 13, OPC_UNLOCK_NONE },
-    { "343 GUILTY SPARK", "THE SWAMP", "c10", "c10_exteriora", OPC_FLOOD, 2, 2, 0, FF_PICK_CONTRACT, 3 },
-    { "343 GUILTY SPARK", "THE FACILITY YARD", "c10", "c10_exteriorb", OPC_FLOOD, 3, 2, 0, FF_PICK_CONTRACT, 18 },
-    { "THE LIBRARY", "THE STACKS", "c20", "c20_2", OPC_FLOOD, 3, 2, 0, FF_PICK_CONTRACT, 5 },
-    { "THE LIBRARY", "INDEX VAULT", "c20", "c20_4", OPC_FLOOD, 3, 2, 0, FF_PICK_CONTRACT, 9 },
-    { "THE SIMULATOR", "WAR GAMES 3", "c40", NULL, OPC_FLOOD, 3, 2, OPC_F_SIM, 14, OPC_UNLOCK_NONE },
-    { "TWO BETRAYALS", "ICEFALL", "c40", "c40_a", OPC_QUARANTINE, 3, 2, 0, 4, 20 },
-    { "TWO BETRAYALS", "WHITEOUT", "c40", "c40_a", OPC_QUARANTINE, 3, 2, 0, 5, 19 },
-    { "TWO BETRAYALS", "THE GENERATOR", "c40", "c40_a3", OPC_QUARANTINE, 4, 2, 0, FF_PICK_CONTRACT, 10 },
-    { "KEYES", "SHUTTLE BAY, FLOODED", "d20", "d20_hangar", OPC_QUARANTINE, 4, 2, 0, FF_PICK_CONTRACT, 12 },
-    { "KEYES", "THE CONTROL DECK", "d20", "d20_control", OPC_QUARANTINE, 4, 2, 0, FF_PICK_CONTRACT, OPC_UNLOCK_UPGRADE },
+    { "THE PILLAR OF AUTUMN", "MESS HALL", "a10", "a10b", OPC_COVENANT, 1, 1, 0, OPC_PICK_FILE, 2 },
+    { "THE PILLAR OF AUTUMN", "LIFEBOAT BAY", "a10", "a10e", OPC_COVENANT, 1, 1, 0, OPC_PICK_FILE, 3 },
+    { "HALO", "CRASH SITE", "a30", "a30_a", OPC_COVENANT, 1, 1, 0, OPC_PICK_FILE, 11 },
+    { "HALO", "THE CLIFFSIDE", "a30", "a30_b", OPC_COVENANT, 1, 1, 0, OPC_PICK_FILE, 16 },
+    { "HALO", "THE RUBBLE", "a30", "a30_b", OPC_COVENANT, 2, 1, 0, OPC_PICK_FILE, OPC_UNLOCK_BASE },
+    { "THE SIMULATOR", "WAR GAMES 1", "b30", NULL, OPC_COVENANT, 2, 1, OPC_F_SIM, 14, OPC_UNLOCK_NONE },
+    { "THE TRUTH AND RECONCILIATION", "GRAV LIFT FIELD", "a50", "a50_exterior", OPC_COVENANT, 2, 1, 0, OPC_PICK_FILE, 15 },
+    { "THE TRUTH AND RECONCILIATION", "SHUTTLE BAY", "a50", "a50_hangar", OPC_COVENANT, 2, 1, 0, OPC_PICK_FILE, 14 },
+    { "THE SILENT CARTOGRAPHER", "LANDFALL", "b30", "b30a", OPC_COVENANT, 2, 1, 0, 2, 4 },
+    { "THE SILENT CARTOGRAPHER", "HIGH GROUND", "b30", "b30a", OPC_COVENANT, 2, 1, 0, 3, 7 },
+    { "THE SILENT CARTOGRAPHER", "SECURITY CENTRE", "b30", "b30b", OPC_COVENANT, 3, 1, 0, OPC_PICK_FILE, 18 },
+    { "ASSAULT ON THE CONTROL ROOM", "BRIDGE CANYON", "b40", "b40_b", OPC_COVENANT, 3, 1, 0, OPC_PICK_FILE, 6 },
+    { "ASSAULT ON THE CONTROL ROOM", "CONTROL ROOM APPROACH", "b40", "b40_c", OPC_COVENANT, 3, 1, 0, OPC_PICK_FILE, 17 },
+    { "THE SIMULATOR", "WAR GAMES 2", "b30", NULL, OPC_COVENANT, 3, 1, OPC_F_SIM, 13, OPC_UNLOCK_UPGRADE },
+    { "343 GUILTY SPARK", "THE SWAMP", "c10", "c10_exteriora", OPC_FLOOD, 2, 2, 0, OPC_PICK_FILE, 8 },
+    { "343 GUILTY SPARK", "THE FACILITY YARD", "c10", "c10_exteriorb", OPC_FLOOD, 3, 2, 0, OPC_PICK_FILE, 13 },
+    { "THE LIBRARY", "THE STACKS", "c20", "c20_2", OPC_FLOOD, 3, 2, 0, OPC_PICK_FILE, 9 },
+    { "THE LIBRARY", "INDEX VAULT", "c20", "c20_4", OPC_FLOOD, 3, 2, 0, OPC_PICK_FILE, 5 },
+    { "THE SIMULATOR", "WAR GAMES 3", "c40", NULL, OPC_FLOOD, 3, 2, OPC_F_SIM, 12, OPC_UNLOCK_NONE },
+    { "TWO BETRAYALS", "ICEFALL", "c40", "c40_a", OPC_QUARANTINE, 3, 2, 0, 4, 19 },
+    { "TWO BETRAYALS", "WHITEOUT", "c40", "c40_a", OPC_QUARANTINE, 3, 2, 0, 5, 20 },
+    { "TWO BETRAYALS", "THE GENERATOR", "c40", "c40_a3", OPC_QUARANTINE, 4, 2, 0, OPC_PICK_FILE, 10 },
+    { "KEYES", "SHUTTLE BAY, FLOODED", "d20", "d20_hangar", OPC_QUARANTINE, 4, 2, 0, OPC_PICK_FILE, 12 },
+    { "KEYES", "THE CONTROL DECK", "d20", "d20_control", OPC_QUARANTINE, 4, 2, 0, OPC_PICK_FILE, OPC_UNLOCK_NONE },
     { "THE SIMULATOR", "WAR GAMES 4", "c40", NULL, OPC_QUARANTINE, 4, 2, OPC_F_SIM, 15, OPC_UNLOCK_NONE },
-    { "THE MAW", "ENGINE ROOM", "d40", "d40e", OPC_QUARANTINE, 4, 2, 0, FF_PICK_CONTRACT, OPC_UNLOCK_NONE },
-    { "THE MAW", "THE LAST RUN", "d40", "d40h", OPC_QUARANTINE, 4, 2, OPC_F_MAYHEM | OPC_F_REWARD, FF_PICK_CONTRACT, 21 },
+    { "THE MAW", "ENGINE ROOM", "d40", "d40e", OPC_QUARANTINE, 4, 2, 0, OPC_PICK_FILE, OPC_UNLOCK_NONE },
+    { "THE MAW", "THE LAST RUN", "d40", "d40h", OPC_QUARANTINE, 4, 2, OPC_F_MAYHEM | OPC_F_REWARD, OPC_PICK_FILE, 21 },
 };
 
 static inline const opc_contract_t *opc_get(unsigned n) { return n >= 1u && n <= OPC_CONTRACTS ? &opc_contracts[n - 1u] : (const opc_contract_t *)0; }
@@ -82,19 +81,19 @@ static inline int opc_playable(uint32_t cleared, unsigned n, unsigned disc) { co
 static inline unsigned opc_cleared_count(uint32_t cleared) { unsigned k = 0; for (unsigned n = 1; n <= OPC_CONTRACTS; n++) k += opc_done(cleared, n); return k; }
 /* The first contract not yet cleared (1..27), 0 when all are: where the list's cursor starts. */
 static inline unsigned opc_next(uint32_t cleared) { for (unsigned n = 1; n <= OPC_CONTRACTS; n++) if (!opc_done(cleared, n)) return n; return 0u; }
-/* The contract a run's host map id and ARENA pick play (a free-play piece or a SIM contract: the rows whose pick is not FF_PICK_CONTRACT), 0 for none. A file piece is found by the contract number
+/* The contract a run's host map id and ARENA pick play (a free-play piece or a SIM contract: the rows whose pick is not OPC_PICK_FILE), 0 for none. A file piece is found by the contract number
  * its arena carries (ff_bsp_arena_t.contract, level_firefight_contract_arena), never by name: several contracts share a bsp (a30_b, b30a, c40_a). */
 static inline unsigned opc_of_pick(const char *map, unsigned pick) {
     for (unsigned n = 1; n <= OPC_CONTRACTS; n++) {
         const opc_contract_t *c = &opc_contracts[n - 1u];
-        if (c->pick != FF_PICK_CONTRACT && c->pick == pick && !strcmp(c->map, map)) return n;
+        if (c->pick != OPC_PICK_FILE && c->pick == pick && !strcmp(c->map, map)) return n;
     }
     return 0u;
 }
 /* The FIREFIGHT ARENA row (free play, custom runs only) must not offer a pick that a contract plays: LANDFALL / HIGH GROUND / ICEFALL / WHITEOUT (b30a, c40_a) and the SIM contracts' Halo 2 picks (12..15) are
  * contract arenas. 1 for such a pick. The menu's ARENA mask drops these (menu_ff_arena_mask); level_firefight_arenas still reports what the host has, so the old MISSIONS page keeps working until the rework. */
 static inline int opc_pick_is_contract(unsigned pick) {
-    if (pick == FF_PICK_CONTRACT) return 0;
+    if (pick == OPC_PICK_FILE) return 0;
     for (unsigned n = 1; n <= OPC_CONTRACTS; n++) if (opc_contracts[n - 1u].pick == pick) return 1;
     return 0;
 }
