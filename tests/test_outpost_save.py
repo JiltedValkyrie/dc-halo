@@ -65,9 +65,9 @@ class OutpostSave(unittest.TestCase):
             self.assertIn("outpost_run_test: ok", result.stdout)
 
     def test_roster_arena_armour_wiring(self):
-        """O2 / O6 / O12: the ROSTER page, the 14 arena picks and the ARMOUR UP page are wired, the run pays before HALOPOST is written, the team reaches the slots."""
+        """O2 / O6 / O12: the ROSTER page, the 15 arena picks and the ARMOUR UP page are wired, the run pays before HALOPOST is written, the team reaches the slots."""
         level, main, draw, menu, header = read("src/level.c"), read("src/main.c"), read("src/menu_draw.c"), read("src/menu.c"), read("src/menu.h")
-        self.assertIn("#define MENU_FF_ARENAS 14", header)
+        self.assertIn("#define MENU_FF_ARENAS 15", header)
         self.assertIn("PAGE_OP_ROSTER", header)
         self.assertIn("PAGE_OP_ARMOUR_UP", header)
         self.assertIn("static void page_op_roster(", draw)

@@ -27,7 +27,7 @@ int main(void) {
         CHECK(ff_arena_music(row) == (row == FF_ARENA_TERMINUS ? FF_ARENA_TERMINUS : FF_ARENA_PURGATORY), "%s music", a->name);
     }
     for (int pick = 2; pick < FF_PICK_FLAT2; pick++) CHECK(ff_pick_flat_row(pick) < 0, "real-level pick %d", pick);
-    CHECK(!strcmp(ff_pick_names[2], "LANDFALL") && !strcmp(ff_pick_names[5], "WHITEOUT") && FF_PICKS == FF_PICK_FLAT2 + FF_ARENAS - 2 + 2 && FF_PICK_H2 == FF_PICK_FLAT2 + FF_ARENAS - 2 && !strcmp(ff_pick_names[FF_PICK_H2], "LOCKOUT") && !strcmp(ff_pick_names[FF_PICK_H2 + 1], "ZANZIBAR"), "the real-level picks keep their numbers, the Halo 2 war game follows the flat ones");
+    CHECK(!strcmp(ff_pick_names[2], "LANDFALL") && !strcmp(ff_pick_names[5], "WHITEOUT") && FF_PICKS == FF_PICK_FLAT2 + FF_ARENAS - 2 + 3 && FF_PICK_H2 == FF_PICK_FLAT2 + FF_ARENAS - 2 && !strcmp(ff_pick_names[FF_PICK_H2], "LOCKOUT") && !strcmp(ff_pick_names[FF_PICK_H2 + 1], "ZANZIBAR"), "the real-level picks keep their numbers, the Halo 2 war game follows the flat ones");
     CHECK(ff_arenas[FF_ARENA_LANDFALL].radius == 13.0f && ff_arenas[FF_ARENA_SALT_PAN].radius == 18.0f, "plan 3.4 sizes");
     CHECK(ff_arenas[FF_ARENA_DEAD_LIGHT].floor_rgb[0] < 0.1f && ff_arenas[FF_ARENA_DEAD_LIGHT].floor_rgb[2] < 0.1f, "DEAD LIGHT is night");
 
