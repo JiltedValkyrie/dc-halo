@@ -103,6 +103,8 @@ CONTINUE loads it ([SAVEGAME.md](SAVEGAME.md)). Settings VMU save remains separa
 The a10 campaign uses in-engine opening, bridge and escape cinematic sequences. Skip and
 watched paths keep same mission handoff. Hardware input/timing checks still needed.
 
+The reader (the STORY page, the diaries and the mission reports): the text scrolls by itself, a line about every 1.4 seconds. UP / DOWN scroll by hand with the D-pad or the stick (arrow keys on a keyboard), and on a DUAL STICK pad the right stick too, from where it rests: nothing inside the menus' dead zone, then faster the further it is pushed; holding repeats, the text stops at both ends and does not wrap. Scrolling by hand pauses the automatic scroll and it does not start again by itself: A (Space on a keyboard) pauses and resumes it, B, START or Esc leaves. The footer shows SCROLL, PAUSE / PLAY and BACK. The opening keeps its own timing (it is cut to the song).
+
 Skipping a cutscene: a30's opening can be skipped with A (pad), Enter or Space (keyboard) once the game has saved its first checkpoint (a second or two into it); the button must be pressed, not held from the title screen. OpenCE's accept button (`player_control.c` :1804) reverts to the save the cutscene's script made; the Dreamcast reloads the BSP for it, so there is a loading screen. The three ending cutscenes of a30 cannot be skipped yet. START still pauses.
 
 Compatible second stick needs adapter exposing Maple second-stick axes.

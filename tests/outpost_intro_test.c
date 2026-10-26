@@ -133,9 +133,6 @@ int main(int argc, char **argv) {
         in = none();
         outpost_reader_update(&r, 1.0f, &in);
         CHECK(r.y == held && !r.auto_on);   /* paused: it stays */
-        in.move = 0.2f;   /* inside the dead zone: nothing */
-        outpost_reader_update(&r, 1.0f, &in);
-        CHECK(r.y == held && !r.auto_on);
         in = none(); in.move = -1.0f;   /* up by hand */
         outpost_reader_update(&r, 0.1f, &in);
         CHECK(fabsf(r.y - (held - OI_MANUAL_SPEED * 0.1f)) < 0.01f);
@@ -229,7 +226,31 @@ int main(int argc, char **argv) {
         a.pad = 1u << PAD_DUP; outpost_reader_input(&a, &b, &in); CHECK(in.move == -1.0f);
         memset(&a, 0, sizeof(a)); a.ly = -128; outpost_reader_input(&a, &b, &in); CHECK(in.move <= -0.99f);   /* the stick: up is negative */
         a.ly = 127; outpost_reader_input(&a, &b, &in); CHECK(in.move >= 0.99f);
-        a.ly = 20; outpost_reader_input(&a, &b, &in); CHECK(in.move < OI_STICK_DEAD);
+        a.ly = 20; outpost_reader_input(&a, &b, &in); CHECK(in.move == 0.0f);   /* inside the menus' dead zone (48 of 127): nothing */
+        a.ly = 48; outpost_reader_input(&a, &b, &in); CHECK(in.move == 0.0f);
+        a.ly = 49; outpost_reader_input(&a, &b, &in); CHECK(in.move > 0.0f && in.move < 0.02f);   /* past it the speed grows from 0, no jump */
+        a.ly = 88; outpost_reader_input(&a, &b, &in); CHECK(fabsf(in.move - 40.0f / 79.0f) < 1e-5f);   /* proportional: half way between the dead zone and full */
+        a.ly = -88; outpost_reader_input(&a, &b, &in); CHECK(fabsf(in.move + 40.0f / 79.0f) < 1e-5f);
+        CHECK(OI_STICK_DEAD_RAW == 48 && OI_READ_SPEED == 15.0f && OI_MANUAL_SPEED == 150.0f);   /* 12 px/s * 1.25 = 15; the dead zone is menu.c MENU_STICK_DEAD */
+        /* the right stick: only on a pad that has a second stick, measured from where it rests; the larger deflection of the two wins */
+        memset(&a, 0, sizeof(a)); a.ry = 127; outpost_reader_input(&a, &b, &in); CHECK(in.move == 0.0f);   /* a one-stick pad: its ry is nothing */
+        a.second_stick = 1; outpost_reader_input(&a, &b, &in); CHECK(in.move >= 0.99f);
+        a.ry = -128; outpost_reader_input(&a, &b, &in); CHECK(in.move <= -0.99f);
+        a.ry = 10; a.ry_rest = 10; outpost_reader_input(&a, &b, &in); CHECK(in.move == 0.0f);   /* at rest */
+        a.ry = 127; a.ry_rest = 127; outpost_reader_input(&a, &b, &in); CHECK(in.move == 0.0f);   /* an axis that rests at an edge never scrolls (menu_pad_input's rule) */
+        a.ry = 100; a.ry_rest = 0; a.ly = -128; outpost_reader_input(&a, &b, &in); CHECK(in.move <= -0.99f);   /* both: the larger wins */
+        a.ly = 0; a.ry = 108; outpost_reader_input(&a, &b, &in); CHECK(fabsf(in.move - 60.0f / 79.0f) < 1e-5f);
+        a.pad = 1u << PAD_DUP; outpost_reader_input(&a, &b, &in); CHECK(in.move == -1.0f);   /* the D-pad is full speed, on every scheme */
+        /* hold = repeat: the same held direction moves every frame at a fixed speed, and the auto-scroll stays off until A */
+        {
+            oi_reader_t rr; oi_reader_in_t held = { 1.0f, 0, 0 }, none = { 0, 0, 0 }, press = { 0, 1, 0 };
+            outpost_reader_init(&rr, &outpost_docs[0]);
+            for (int i = 0; i < 30; i++) outpost_reader_update(&rr, 1.0f / 60.0f, &held);
+            CHECK(!rr.auto_on && fabsf(rr.y - (OI_READ_START + OI_MANUAL_SPEED * 0.5f)) < 0.01f);
+            outpost_reader_update(&rr, 1.0f, &none); CHECK(fabsf(rr.y - (OI_READ_START + OI_MANUAL_SPEED * 0.5f)) < 0.01f);   /* released: it stays paused */
+            outpost_reader_update(&rr, 0.0f, &press); CHECK(rr.auto_on);
+            const float y0 = rr.y; outpost_reader_update(&rr, 2.0f, &none); CHECK(fabsf(rr.y - (y0 + 2.0f * OI_READ_SPEED)) < 0.001f);
+        }
         memset(&a, 0, sizeof(a)); a.keys[0x52 >> 3] |= (uint8_t)(1u << (0x52 & 7)); outpost_reader_input(&a, &b, &in); CHECK(in.move == -1.0f);
         memset(&a, 0, sizeof(a)); a.keys[0x51 >> 3] |= (uint8_t)(1u << (0x51 & 7)); outpost_reader_input(&a, &b, &in); CHECK(in.move == 1.0f);
         memset(&a, 0, sizeof(a)); a.pad = 1u << PAD_A; outpost_reader_input(&a, &b, &in); CHECK(in.toggle && !in.close);

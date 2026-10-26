@@ -784,7 +784,7 @@ static void page_op_codex_story(page_t *p, const menu_t *m) {
     if (open) {
         c.name = titles[row]; c.value = od_read(o, (unsigned)row) ? "READ" : "NEW";
         snprintf(note, sizeof(note), "%s", row == 0 ? "The opening: how the detachment came to the platform. A reads it again." : row == OD_ENDING ? "The ending of the outpost's first chapter. A reads it." :
-                 "The report of this contract and a page from a diary. UP and DOWN scroll while it reads, A pauses.");
+                 "The report of this contract and a page from a diary. UP and DOWN (D-pad or a stick) scroll while it reads, A pauses.");
         if (!od_read(o, (unsigned)row)) c.status = "READ IT TO THE END ONCE FOR 25 EARNED";
     } else {
         c.name = "LOCKED";

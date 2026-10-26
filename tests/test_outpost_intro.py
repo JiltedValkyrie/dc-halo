@@ -112,5 +112,25 @@ class Hook(unittest.TestCase):
         self.assertIn("else level_credits(", main_c)
 
 
+class ReaderControls(unittest.TestCase):
+    """The reader's speed and controls (her request 2026-10-26: the diaries scroll 25 % faster; up / down by hand, A pauses and resumes, the right stick of a DUAL STICK pad too)."""
+    def test_speed_deadzone_and_footer(self):
+        reader = read("src/outpost_reader.h")
+        self.assertRegex(reader, r"#define OI_READ_SPEED 15\.0f ")                      # 12 px/s * 1.25
+        self.assertRegex(reader, r"#define OI_MANUAL_SPEED 150\.0f ")
+        dead = re.search(r"#define OI_STICK_DEAD_RAW (\d+)", reader).group(1)
+        self.assertEqual(dead, re.search(r"#define MENU_STICK_DEAD (\d+)", read("src/menu.c")).group(1))   # the menus' dead zone
+        self.assertIn("cur->ry - cur->ry_rest", reader)                                  # the right stick, from where it rests, as menu_pad_input
+        self.assertIn("if (cur->second_stick) {", reader)
+        play = read("src/outpost_intro_play.c")
+        self.assertIn('{ MW_BTN_UPDOWN, "SCROLL" }, { MW_BTN_A, r.auto_on ? "PAUSE" : "PLAY" }, { MW_BTN_B, "BACK" }', play)
+        self.assertIn("tag, female, hints, 3);", play)
+        self.assertIn("UP and DOWN (D-pad or a stick) scroll while it reads, A pauses.", read("src/menu_draw.c"))
+        guide = read("docs/GAME_GUIDE.md")
+        self.assertIn("a line about every 1.4 seconds", guide)
+        self.assertIn("on a DUAL STICK pad the right stick", guide)
+        self.assertIn("The reader (the STORY page, the diaries and the mission reports)", read("docs/CONTROLS.md"))
+
+
 if __name__ == "__main__":
     unittest.main()
