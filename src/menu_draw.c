@@ -245,9 +245,9 @@ static void footer(const page_t *p, const mw_hint_t *hints, int count, const cha
     if (version_w) mw_text_right(s, MW_FONT_SMALL, CARD_R, 454, info->version, MW_FAINT, 100);
 }
 
-static const char *debug_name(int v) { return v == DEBUG_INFO_FOGGY ? "FOGGY" : v == 3 ? "ASSETS" : v == 2 ? "VERBOSE" : v ? "SIMPLE" : "OFF"; }
+static const char *debug_name(int v) { return v == DEBUG_INFO_KOS ? "KOS" : v == DEBUG_INFO_FOGGY ? "FOGGY" : v == 3 ? "ASSETS" : v == 2 ? "VERBOSE" : v ? "SIMPLE" : "OFF"; }
 static const char *const on_off[2] = { "OFF", "ON" };
-static const char *const debug_options[DEBUG_INFO_TIERS] = { "OFF", "SIMPLE", "VERBOSE", "ASSETS", "FOGGY" };
+static const char *const debug_options[DEBUG_INFO_TIERS] = { "OFF", "SIMPLE", "VERBOSE", "ASSETS", "FOGGY", "KOS" };
 static const char *const difficulty_names[4] = { "EASY", "NORMAL", "HEROIC", "LEGENDARY" };
 static const mw_hint_t hints_select[2] = { { MW_BTN_A, "SELECT" }, { MW_BTN_B, "BACK" } };
 static const mw_hint_t hints_adjust[2] = { { MW_BTN_LEFTRIGHT, "ADJUST" }, { MW_BTN_B, "BACK" } };
@@ -1084,7 +1084,7 @@ static void page_settings(page_t *p, const menu_t *m) {
                                                            "MASTER CHIEF" };
     static const char *const notes[SETTINGS_ROWS_MAX] = {
         "Menu and level music.", "How loud the music plays, 0 to 100 percent.", "The cursor and button sounds.",
-        "SIMPLE: frame rate. VERBOSE: where the frame time goes, memory and CPU counters. ASSETS: a list of the models in view. FOGGY: Foggy Hill shadow times only.",
+        "SIMPLE: frame rate. VERBOSE: timing rows and what slows the world. ASSETS: a list of the models in view. FOGGY: Foggy Hill shadow times only. KOS: CPU counters.",
         "The Chief takes no damage. Not saved: it resets when you quit.", "What each controller's VMU shows during a level.",
         "How hard the controller rumble kicks. 100% is the standard strength.",
         "Music, sounds, debug info, VMU screens and rumble strength.",

@@ -281,13 +281,14 @@ void video_apply_preset(video_t *video, int preset);
 void video_firefight_profile(const video_t *saved, int rate60, video_t *out);
 
 #define DEBUG_INFO_FOGGY 4   /* the Foggy Hill shadow screen: tubes and times, nothing else */
-#define DEBUG_INFO_TIERS 5   /* OFF, SIMPLE, VERBOSE, ASSETS, FOGGY */
+#define DEBUG_INFO_KOS 5     /* the KOS panel: Pie, Memory and the SH4 performance counters (level.c perf overlay); after FOGGY so a saved 0..4 keeps its meaning */
+#define DEBUG_INFO_TIERS 6   /* OFF, SIMPLE, VERBOSE, ASSETS, FOGGY, KOS */
 
 typedef struct {
     menu_page_t page;
     uint8_t main_seen;   /* the campaign_active the MAIN MENU's rows were last laid out for (menu_main_rows): the cursor follows its row when it changes */
     int main_row, settings_row, controls_row, video_row, video_tab, campaign_row;   /* video_row: the row within the video_tab */
-    int pause_row, debug_info, god_mode; /* diagnostics persistent; god mode is session-only. debug_info: 0 off, 1 simple, 2 verbose, 3 assets, 4 Foggy Hill */
+    int pause_row, debug_info, god_mode; /* diagnostics persistent; god mode is session-only. debug_info: 0 off, 1 simple, 2 verbose, 3 assets, 4 Foggy Hill, 5 KOS */
     int vmu_screen[VMU_SLOTS], vmu_row;  /* VMU SCREENS: the screens persistent, the cursor session only */
     int remap_row, remap_slot;      /* REMAP page cursor */
     int remap_capture;              /* 1: waiting for the next input to bind (main.c / level.c read the devices) */

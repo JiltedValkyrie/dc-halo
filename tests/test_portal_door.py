@@ -104,8 +104,16 @@ class LevelWiring(unittest.TestCase):
             self.assertIn(needle, guard)
         self.assertIn("door_stamp++", models[:models.index("for (uint32_t k = 0; k < placement_count; k++)")], "one stamp per opaque pass")
 
-    def test_vis_row_left_with_the_old_verbose_rows(self):
-        self.assertIsNone(re.search(r'snprintf\(line,sizeof\(line\),"(VIS home[^"]*)"', self.src))   # the KOS panel replaced the rows; the gate counters still count
+    def test_verbose_vis_row_shows_the_gates_and_fits(self):
+        row = re.search(r'snprintf\(line,sizeof\(line\),"(VIS home[^"]*)"', self.src)
+        self.assertIsNotNone(row)
+        text = row.group(1)
+        self.assertIn("clu ", text)       # clusters left by the portal rectangles: not "portals", which sit beside the gate counts
+        self.assertIn("doors ", text)
+        self.assertIn("leak ", text)
+        self.assertNotIn("portals", text)
+        shown = re.sub(r"%l?u|%d", "000", text)   # three digits each: a busy BSP
+        self.assertLessEqual(len(shown), 96, shown)
 
 
 # ---------------------------------------------------------------- real a10 data

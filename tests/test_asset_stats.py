@@ -57,11 +57,11 @@ class WiringTests(unittest.TestCase):
             self.assertTrue("asset_stats_part(" in text or "asset_stats_instance(" in text or "asset_stats_clear(" in text or "static asset_stats_t asset_stats" in text,
                             f"level.c:{line}: {text.strip()}")
 
-    def test_assets_and_foggy_share_the_rows_without_mixing(self):
-        self.assertNotIn("draw_verbose(", LEVEL)   # VERBOSE is the perf panel (Pie, Memory, KOS); ASSETS and FOGGY keep the text rows
-        self.assertIn("if(show_stats==STATS_ASSETS) draw_assets(", LEVEL)
+    def test_verbose_and_assets_share_the_rows_without_mixing(self):
+        self.assertIn("if(show_stats==2) draw_verbose(", LEVEL)
+        self.assertIn("else if(show_stats==STATS_ASSETS) draw_assets(", LEVEL)
+        self.assertIn("vb_owner!=2", LEVEL)
         self.assertIn("vb_owner!=STATS_ASSETS", LEVEL)
-        self.assertIn("vb_owner != STATS_FOGGY", LEVEL)
 
     def test_the_list_fits_the_row_table(self):
         rows = int(re.search(r"#define ASSET_LIST_ROWS (\d+)", LEVEL).group(1))

@@ -1,6 +1,7 @@
 """The VERBOSE perf overlay's rolling windows (src/perf_window.h: ring wrap, 120 frame avg / p95 / max / min, the 480..600 frame long window, 10 us units, budget classes) and its layout
 (src/perf_layout.h: regions inside the panel, none overlapping, every frame_profile job in one table row but the overlay's own, column widths against the real small font when the fonts pack is built),
-plus the wiring of level.c: the chord, the excluded overlay bucket, the KOS counters on only while their view is up. tests/perf_window_test.c does the C part with the host gcc."""
+plus the wiring of level.c: the two tiers (VERBOSE: Frame, BSP, Pie, Memory, Report; KOS: Pie, Memory, KOS), the chord, the excluded overlay bucket, the KOS counters
+on only while their view is up, the BSP view's timers only on its tab. tests/perf_window_test.c, tests/kos_perf_test.c and tests/bsp_spike_test.c do the C parts with the host gcc."""
 import os
 import re
 import shutil
@@ -44,24 +45,61 @@ class Wiring(unittest.TestCase):
     def test_feed_costs_nothing_with_the_overlay_off(self):
         level = text("src/level.c")
         feed = level[level.index("static void perf_feed(void) {"):level.index("static int perf_pad_poll(")]
-        self.assertLess(feed.index("if (show_stats != 2)"), feed.index("pw_push("))
+        self.assertLess(feed.index("if (perf_tier() < 0)"), feed.index("pw_push("))
         self.assertIn("return;", feed.split("pw_push(")[0])
 
-    def test_views_are_pie_memory_kos(self):
+    def test_verbose_and_kos_tiers(self):
         level = text("src/level.c")
-        self.assertIn("enum { PERF_VIEW_PIE, PERF_VIEW_MEMORY, PERF_VIEW_KOS };", level)
-        self.assertIn("if (show_stats == 2) { draw_perf_overlay(); return; }", level)
-        for gone in ("PERF_VIEW_REPORT", "PERF_VIEW_FRAME", "draw_verbose(", "verbose_build(", "perf_draw_frame("):
-            self.assertNotIn(gone, level, gone)
-        self.assertIn('"Pie", "Memory", "KOS"', level)
-        self.assertIn("#define PL_VIEWS 3", text("src/perf_layout.h"))
+        self.assertIn("enum { PERF_VIEW_FRAME, PERF_VIEW_BSP, PERF_VIEW_PIE, PERF_VIEW_MEMORY, PERF_VIEW_REPORT, PERF_VIEW_KOS };", level)
+        self.assertIn("{ { PERF_VIEW_FRAME, PERF_VIEW_BSP, PERF_VIEW_PIE, PERF_VIEW_MEMORY, PERF_VIEW_REPORT },", level)   # VERBOSE: the old views and BSP
+        self.assertIn("{ PERF_VIEW_PIE, PERF_VIEW_MEMORY, PERF_VIEW_KOS } };", level)                                          # KOS: its own DEBUG INFO value
+        self.assertIn("static const uint8_t perf_tier_count[2] = { 5, 3 };", level)
+        self.assertIn("static int perf_tier(void) { return show_stats == 2 ? 0 : show_stats == STATS_KOS ? 1 : -1; }", level)
+        self.assertIn("if (show_stats == STATS_KOS || (show_stats == 2 && perf_view != PERF_VIEW_REPORT)) { draw_perf_overlay(); return; }", level)
+        self.assertIn("if(show_stats==2) draw_verbose(", level)   # Report: the old VERBOSE rows
+        for back in ("static void verbose_build(float y) {", "static void perf_draw_frame(void) {", '"DETAIL store failed %u  (pool %s)"'):
+            self.assertIn(back, level, back)
+        self.assertIn("#define PL_VIEWS 5", text("src/perf_layout.h"))
+        menu = text("src/menu.h")
+        self.assertIn("#define DEBUG_INFO_KOS 5", menu)
+        self.assertIn("#define DEBUG_INFO_TIERS 6", menu)   # appended after FOGGY: a saved 0..4 keeps its meaning, no settings version change
+        self.assertIn('"OFF", "SIMPLE", "VERBOSE", "ASSETS", "FOGGY", "KOS" };', text("src/menu_draw.c"))
+
+    def test_bsp_view_timers_only_on_its_tab(self):
+        level = text("src/level.c")
+        self.assertIn("bsd_on = show_stats == 2 && perf_view == PERF_VIEW_BSP && !perf_frozen && !pause_active;", level)
+        chunk = level[level.index("static void draw_chunk(const bsp_chunk *c) {"):]
+        chunk = chunk[:chunk.index("\n}\n")]
+        self.assertIn("if (bsd_list) { bsd_t0 = timer_us_gettime64(); bsd_dst_chunk = 0; }", chunk)   # every other caller (detail passes) is untimed
+        self.assertEqual(chunk.count("if (bsd_list) bsd_chunk_end();"), 2)   # both exits: the strips and the triangle loop
+        self.assertEqual(level.count("bsd_list = bsd_on;"), 1)
+        self.assertLess(level.index("bsd_list = bsd_on;"), level.index("bsd_list = 0;\n    frame_profile_enter(&frame_profile, bsp_job"))
+        self.assertIn("if (bsd_list) bsd_mid = timer_us_gettime64();", level)
+        feed = level[level.index("static void bsd_feed(int crossed) {"):]
+        feed = feed[:feed.index("\n}\n")]
+        self.assertIn("if (!bsd_on || !frame_profile.last_total) return;", feed)
+        self.assertIn("if (bs_wants_heap(&bsd, &f)) f.heap_kb", feed)   # one mallinfo, only for a kept frame
+        self.assertIn("bsd_feed(camdiag_frame(frame_profile.last_total));", level)
+        self.assertIn('{ camdiag_print("SLOW", frame_us); crossed = 1; }', level)
+        self.assertIn("bs_reset(&bsd);", level[level.index("static void perf_close(void) {"):level.index("static int perf_pad_poll(")])
+
+    def test_bsp_spike_host_test(self):
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host gcc unavailable")
+        with tempfile.TemporaryDirectory() as directory:
+            exe = Path(directory) / "bsp_spike_test.exe"
+            subprocess.run([cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/bsp_spike_test.c"), "-o", str(exe)], check=True)
+            result = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("bsp_spike_test: ok", result.stdout)
 
     def test_kos_counters_run_only_on_their_view(self):
         level = text("src/level.c")
         feed = level[level.index("static void perf_feed(void) {"):level.index("static int perf_pad_poll(")]
-        self.assertIn("show_stats == 2 && perf_view == PERF_VIEW_KOS && !pause_active && !perf_frozen", feed)
+        self.assertIn("perf_tier() == 1 && perf_view == PERF_VIEW_KOS && !pause_active && !perf_frozen", feed)   # the KOS tier's KOS view only
         self.assertIn("if (!kos) kp_end(&perf_kp);", feed)
-        self.assertLess(feed.index("kp_end(&perf_kp)"), feed.index("if (show_stats != 2)"))   # DEBUG INFO changed away: the counters stop before anything else
+        self.assertLess(feed.index("kp_end(&perf_kp)"), feed.index("if (perf_tier() < 0)"))   # DEBUG INFO changed away: the counters stop before anything else
         self.assertIn("kp_frame(&perf_kp, now)", feed)
         self.assertIn("kp_resume(&perf_kp, now)", feed)
 
@@ -107,11 +145,14 @@ class Wiring(unittest.TestCase):
 
     def test_no_float_printing_in_the_per_frame_path(self):
         level = text("src/level.c")
-        draw = level[level.index("static void perf_draw_pie(void) {"):level.index("/* Pie, Memory and KOS: called by draw_stats")]
+        draw = level[level.index("static void perf_draw_frame(void) {"):level.index("/* The panel views: called by draw_stats")]
         self.assertNotIn("snprintf", draw)
         build = level[level.index("static void perf_build_kos(void) {"):level.index("static void perf_build(void) {")]
         self.assertNotIn("%f", build)
         self.assertNotIn("%g", build)
+        spike = text("src/bsp_spike.h")
+        self.assertNotIn("%f", spike)   # the BSP view: integers in 0.1 ms (bs_ms)
+        self.assertNotIn("%g", spike)
 
     def test_kos_core_host_test(self):
         cc = shutil.which(os.environ.get("CC", "gcc"))

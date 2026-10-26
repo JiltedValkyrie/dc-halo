@@ -3,6 +3,16 @@
 Running log for [plans/PERF_PLAN.md](plans/PERF_PLAN.md). One entry per boot or decision: what landed, what the user reported, what moved,
 what did not. Numbers are the user's Demul/hardware reports; the agent never boots the emulator.
 
+## VERBOSE back, KOS its own value, the BSP view (2026-10-26)
+
+Her order after the KOS panel build: the old VERBOSE comes back whole (Frame table and graph, Pie, Memory, Report rows), the KOS panel stays as its own DEBUG INFO value KOS (after FOGGY:
+value 5, no HALOCFG version step), and VERBOSE gains a BSP view that says what a slow frame spent ([PROFILING.md](PROFILING.md) "VERBOSE: the BSP view"). The BSP view's timers run only on its
+tab; the KOS counters only on the KOS value's KOS view.
+
+**Boot checks.** (1) DEBUG INFO VERBOSE: Frame opens first; X cycles Frame, BSP, Pie, Memory, Report; Report shows the old rows (DETAIL store failed on the last). (2) DEBUG INFO KOS: Pie, Memory, KOS
+as before. (3) a30_a and d20 on the BSP tab: walk into the slow spot; the LAST SLOW block names the cause (a BSP part or a phase) with the detail store, heap, uploads and packs of that frame;
+a `CAMDIAG SLOW` serial line marks the same frame (CAMDIAG on its first line). (4) Frame tab FPS with the BSP tab never opened is the same as before (its timers are off).
+
 ## VERBOSE becomes the KOS panel (2026-10-25)
 
 Her order: deprecate our VERBOSE and use the KallistiOS debug system. KOS facilities checked in `third_party/KallistiOS` (what applies on a real Dreamcast): `dbglog` (`include/kos/dbglog.h`; dead in
