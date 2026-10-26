@@ -23355,6 +23355,45 @@ static void scripted_effect(const float pos[3],uint32_t sound,float radius) {
     sfx_play(sound,(int)(120.0f*near),128+(int)(side*90.0f));
 }
 
+typedef struct { uint32_t primary; int16_t primary_loaded, primary_reserved; uint32_t secondary; int16_t secondary_loaded, secondary_reserved; uint8_t frag, plasma; uint16_t pad; } start_profile_t;
+_Static_assert(sizeof(start_profile_t) == 20, "profiles.bin row (tools/assets/convert_campaign.py PROFILE_ROW)");
+#define START_PROFILES_MAX 8
+static start_profile_t start_profiles[START_PROFILES_MAX];   /* campaign/profiles.bin: the scenario's starting profiles (players.c:4593 player_add_equipment names one) */
+static unsigned start_profile_count;
+static void start_profiles_load(const char *path) {
+    uint32_t head[2];
+    FILE *f = fopen(path, "rb");
+    start_profile_count = 0;
+    if (!f) return;   /* missing: CAMP_EQUIPMENT keeps its old fixed gift */
+    if (fread(head, 4, 2, f) == 2 && !memcmp(head, "DCPF", 4) && head[1] <= START_PROFILES_MAX &&
+        fread(start_profiles, sizeof(start_profile_t), head[1], f) == head[1]) start_profile_count = head[1];
+    fclose(f);
+}
+
+/* players.c:4593 player_add_equipment: reset_equipment deletes the weapons and grenades first, then the profile's primary and secondary weapon and grenades are added. */
+static void give_start_profile(const start_profile_t *p, int reset, int armed) {
+    int first = -1;
+    /* A reset deletes the weapons and grenades first (players.c:4619-4624). A player who is not armed yet holds only weapon_init's hidden pistol, no real weapon: the slots are cleared like a reset, the grenades are kept.
+     * Otherwise (a profile added to a live inventory) the weapon in hand stays in hand with its ammo: OpenCE readies the primary only with reset_equipment (players.c:4632). */
+    const int clear = reset || !armed;
+    if (clear) {
+        for (unsigned k = 0; k < WPN_TYPES; k++) weapon.slots[k].owned = 0;
+        weapon.mag = weapon.reserve = 0;
+    }
+    if (reset) gameplay.player.grenades = gameplay.player.plasma_grenades = 0;
+    const struct { uint32_t tag; int loaded, reserved; } slot[2] = {
+        { p->primary, p->primary_loaded, p->primary_reserved }, { p->secondary, p->secondary_loaded, p->secondary_reserved } };
+    for (int i = 0; i < 2; i++) {
+        int k = slot[i].tag == WPN_NONE ? -1 : weapon_kind_for_tag(slot[i].tag);
+        if (k < 0) continue;
+        if (first < 0) { first = k; if (clear) weapon.kind = (unsigned)k; }
+        weapon_give(&weapon, (unsigned)k, (unsigned)(slot[i].loaded + slot[i].reserved));   /* DEPARTURE: weapon_give fills the magazine to its cap (a10 bridge0 pistol 6/48 -> 12/42, the same 54 rounds) */
+    }
+    unsigned g = gameplay.player.grenades + p->frag, pg = gameplay.player.plasma_grenades + p->plasma;
+    gameplay.player.grenades = g > GP_GRENADE_MAX ? GP_GRENADE_MAX : g;
+    gameplay.player.plasma_grenades = pg > GP_GRENADE_MAX ? GP_GRENADE_MAX : pg;
+}
+
 /* Return to the outer owner for asset transitions. Keep pending event unacked
  * until its new assets/scene have completed successfully. */
 /* ai_spawn_actor (ai_script.c:3013 -> encounters.c:1846 encounter_spawn_actor): one more unit of the squad, at once, as a runtime row cloned from one of the squad's rows (campaign.h
@@ -23400,9 +23439,13 @@ static int campaign_events(float dt) {
             else if(e.aux==CAMP_DOOR_GROUP_IMMEDIATE) devices_group_set_immediate(&devices,e.arg,e.value);
             else devices_set_desired_position(&devices,e.arg,e.value);
         } else if(e.type==CAMP_EQUIPMENT) {
+            const int was_armed=campaign_armed;
             campaign_armed=1;
-            weapon_give(&weapon,WPN_PISTOL,60);
-            gameplay.player.grenades=2;
+            if(e.arg<start_profile_count) give_start_profile(&start_profiles[e.arg],e.aux!=0,was_armed);   /* players.c:4593 player_add_equipment (unit, profile, reset_equipment): the profile the script names (c20 easy_start, a10 bridge0_profile) */
+            else {   /* no profiles.bin (an old package): the old fixed gift */
+                weapon_give(&weapon,WPN_PISTOL,60);
+                gameplay.player.grenades=2;
+            }
         } else if(e.type==CAMP_SCREEN) {
             int now=(int)(timer_ms_gettime64()*30/1000);
             if(e.aux==CAMP_SCREEN_FADE_OUT) cryo_choreo_stop_exits();
@@ -25672,7 +25715,8 @@ static int campaign_begin_state(unsigned difficulty) {
     }
     if(map_data()->primary!=WPN_NONE || map_data()->secondary!=WPN_NONE) {
         /* players.c:1491 player_add_equipment: a single player spawns with the scenario's starting profile. a10's is empty (its pistol comes from the
-         * cryo script, CAMP_EQUIPMENT); a30's is the assault rifle and the pistol, and no a30 script hands out weapons, so the player starts armed. */
+         * cryo script's player_add_equipment, CAMP_EQUIPMENT: since MAP_STARTS P2b the scenario's bridge0_profile (mission_shoot, after the x20 scene: the old gift at the end of x20 is gone, so a watched x20 and a skipped one reach the event in the same unarmed state), pistol 6/48 = 54 rounds and no grenades, as OpenCE; before it 60 rounds and 2 grenades;
+         * weapon_give fills the magazine to the cap, so the player holds 12/42; the grenade count clamps at GP_GRENADE_MAX 4: two small departures); a30's is the assault rifle and the pistol, and no a30 script hands out weapons, so the player starts armed. */
         campaign_armed=1;
         give_starting_profile();
     }
@@ -25742,6 +25786,7 @@ begin_map:
         /* objcoll.pak missing: scenery is walk-through, as before. objfeat.pak (the parts' OpenCE collision features, the OpenCE mover's props) missing or stale: the mover is declined at the BSP load (the old mover and objcoll_trace keep the props) */
         bipmove_set_objects(objcoll_features_loaded() || door_feat_count ? level_objects_gather : NULL,NULL);   /* after objcoll_load_features (it registers objcoll_gather alone) */
         scripted_objects_load(map_file("campaign/objects.bin"));
+        start_profiles_load(map_file("campaign/profiles.bin"));   /* missing: CAMP_EQUIPMENT keeps its old fixed gift */
         placed_bodies_load(map_file("campaign/bodies.bin"));   /* missing: the map places no body dead (a10, the Alpha maps) */
         controls_load(map_file("campaign/controls.bin"));   /* missing: the map has no control */
         devfx_load(map_file("campaign/devfx.bin"));   /* missing: the machines are silent */
@@ -25808,7 +25853,6 @@ begin_map:
              * (player_control.c:1804, main.c:2013) reverts to the save cinematic_skip_start made, and the script resumes with game_reverted true, so the body's
              * campaign statements after the scene do not run either. The revert is the death revert's (status 5); a10's movies open no window and go on. */
             if(scene_skipped && skip_window && skip_saved && checkpoint_valid) { forced_status=5;goto revert; }
-            if(map_current()==MAP_A10 && scene==1) { campaign_armed=1;weapon_give(&weapon,WPN_PISTOL,60); }
             if(campaign_ack(&campaign,event_id)<0) { campaign_fail("Campaign movie event not acknowledged");goto done; }
             continue;
         }

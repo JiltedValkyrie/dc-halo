@@ -115,6 +115,10 @@ static float autosave_acc;
 static ai_data_t ai_data;
 static ai_state_t ai_state;
 static void apply_scripted_objects(void) {}
+static unsigned start_profile_count;   /* level.c: campaign/profiles.bin (MAP_STARTS P2b); the fixture has none, so CAMP_EQUIPMENT takes the old fixed gift */
+static struct { int unused; } start_profiles[1];
+static void give_start_profile(const void *profile, int reset, int armed) { (void)profile; (void)reset; (void)armed; }
+static void start_profiles_load(const char *path) { (void)path; }
 static void placed_bodies_reset(void) {}
 static void placed_bodies_sync(int now) { (void)now; }
 static void placed_bodies_tick(void) {}   /* level.c: the placed-dead bodies get their one try again after the corpse pool was emptied */

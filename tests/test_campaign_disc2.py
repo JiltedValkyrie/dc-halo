@@ -406,6 +406,23 @@ class RealC20Tests(_MapCase, unittest.TestCase):
     UNITS = {"characters\\flood_infection\\flood_infection": 396, "characters\\floodcarrier\\floodcarrier": 178, "characters\\floodcombat elite\\floodcombat elite": 128, "characters\\floodcombat_human\\floodcombat_human": 113, "characters\\monitor\\monitor": 4, "characters\\sentinel\\sentinel": 35}
     EXPECTED_SKIPS = {"ai_attach_free": 2, "ai_command_list_by_unit": 3, "ai_follow_distance": 1, "ai_maneuver": 3, "custom_animation": 3, "damage_object": 10, "effect_new_on_object_marker": 1, "object_cannot_take_damage": 1, "object_pvs_activate": 2, "object_pvs_set_camera": 1, "object_set_permutation": 2, "object_set_scale": 5, "object_teleport": 4, "objects_attach": 3, "scenery_animation_start": 1, "sound_class_set_gain": 6, "time_code_show": 1, "time_code_start": 1, "unit_get_custom_animation_time": 1}
 
+    def test_easy_start_is_a_profile_the_equipment_event_names(self):
+        """MAP_STARTS P2b. diff_control: (if (= easy (game_difficulty_get_real)) ... (player_add_equipment (player0) easy_start true)): OpenCE players.c:4593 deletes the unit's weapons and
+        grenades (reset_equipment) and gives profile 2: shotgun 12/48, pistol 12/60, 4 frags. campaign/profiles.bin carries the three scenario profiles; the event names index 2, aux 1 = reset."""
+        import struct
+        comp = self.report["compiler"]
+        events = [(i[2], i[3]) for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["equipment"]]
+        self.assertEqual([(2, 1)], events)
+        blob = self.report["files"]["profiles.bin"]
+        self.assertEqual(b"DCPF", blob[:4])
+        count = struct.unpack_from("<I", blob, 4)[0]
+        self.assertEqual((3, 8 + 20 * 3), (count, len(blob)))
+        row = struct.unpack_from(cc.PROFILE_ROW, blob, 8 + 20 * 2)
+        inv = json.loads((ROOT / "assets_build/c20/campaign/inventory.json").read_text())
+        easy = inv["player starting profile"][2]
+        self.assertEqual("easy_start", easy["name"])
+        self.assertEqual((easy["primary weapon"]["tag_index"], 12, 48, easy["secondary weapon"]["tag_index"], 12, 60, 4, 0, 0), row)
+
     def test_the_intro_is_a_skip_window_with_the_tick_0_save(self):
         """MAP_STARTS P3. mission: (if (cinematic_skip_start) (begin (set cinematic_ran true) (wake intro_cutscene_aux) (cinematic_intro))): the window opens, the unsafe save is written
         at tick 0 (cinematics.c:163, main.c:2013), the VM waits for it and tests game_reverted; the close is cinematic_skip_stop."""
