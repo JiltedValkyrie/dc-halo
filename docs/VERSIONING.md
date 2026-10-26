@@ -2,65 +2,57 @@
 
 How the version shown on the title screen and the pause page is made, who changes it, and what a tester build must be.
 Code: `src/version.h` (the hand-set numbers), `src/version.c` (`halo_version_string`, `halo_version_long`), the Makefile
-stamp `build/version_stamp.h`. Sessions defer to this file; do not invent another scheme.
+stamp `build/version_stamp.h`, `tools/build_number.py` and the record `docs/BUILDS.md`. Sessions defer to this file; do not invent another scheme.
+
+Set by the user's ruling 2026-10-26: the version is the campaign progress in percent, and a build is one image made at that version, not a commit.
 
 ## The string
 
-    v0.9.0 build 68 d68b288            title screen and pause page
-    v0.9.0 build 68 d68b288-dirty      same, built from a tree with uncommitted tracked changes
-    Halo: DCE 0.9.0+68.d68b288         log / serial form (SemVer 2.0 with build metadata)
+    v0.3.8 Build 12 (d68b288)            title screen and pause page
+    v0.3.8 Build 12 (d68b288-dirty)      same, built from a tree with uncommitted tracked changes
+    Halo: DCE 0.3.8+12.d68b288           log / serial form (SemVer 2.0 with build metadata)
 
-Three parts, three owners:
+| Part | What it means | Where it comes from | Who changes it |
+|---|---|---|---|
+| `v0.M.P` | the campaign is `10*M + P` percent finished: `v0.3.1` is 31 %, `v0.3.5` is 35 %, `v0.9.9` is 99 % | constants in `src/version.h` | a human decision only (the user says when), never an agent on its own |
+| `Build N` | images made at this exact version: the highest row for it in `docs/BUILDS.md` plus one | `tools/build_number.py next` (read by the Makefile); `tools/build-game.ps1` adds the row after an image was made | nobody types it |
+| `(d68b288)` | the commit | `git rev-parse --short=7 HEAD`; `-dirty` when `git diff --quiet HEAD` fails (`docs/BUILDS.md` itself is ignored by that test, since its row is added after the image) | nobody |
 
-| Part | Where it comes from | Who changes it |
-|---|---|---|
-| `MAJOR.MINOR.PATCH` | constants in `src/version.h` | a human decision only (the user says when), never an agent on its own |
-| `build N` | `git rev-list --count HEAD`, written by the Makefile | nobody: it rises by one per commit |
-| `d68b288[-dirty]` | `git rev-parse --short=7 HEAD`; `-dirty` when `git diff --quiet HEAD` fails | nobody |
+`v0` means the campaign is not finished. `v1.0.0` is the whole campaign playable from beginning to end, the user's call. Her example: 35 % is `v0.3.5 Build 1` on
+its first image; if the progress does not change and more images are made it becomes `v0.3.5 Build 12`, and so on. When the version ticks up, the build number
+starts again at 1 for the new version (no row exists for it yet).
 
-If git is missing the stamp falls back to build `0` and hash `nogit`. Nothing here is ever typed by hand except the three
-version numbers.
+A commit, a failed build, a test run or a build that makes no new image never moves the build number. Only a successful image does, by one. If git is missing
+the hash is `nogit`; if `docs/BUILDS.md` cannot be read the build is `0`.
 
-## When MAJOR / MINOR / PATCH change (pre-1.0 port)
+## When the version changes
 
-The version tracks how far the port is from the full game (the user's ruling 2026-10-21: "go by how far you think we are to having a full game").
+- **Who:** the user decides; the lead may propose the number with its working. A bump is its own commit (`Version 0.3.8`) made before the image build, with a
+  one-line progress estimate in the message. It never goes backwards.
+- **How progress is measured:** against `docs/ROADMAP.md` and the blocks of `docs/plans/FULL_GAME_PLAN.md`, by what is finished and what is left, not by the plan's
+  week estimates (far too slow: the user, 2026-10-26, the project started 2026-10-14 and her date for the whole campaign is 2026-12-24 at the latest). Work counts in full
+  when it is coded and the user has booted it, and at half when it is only coded.
+- **Assessment 2026-10-26 (rough, lead):** about 30 % coded and booted, plus about 15 % coded and not yet booted at half weight, so about 38 %: `v0.3.8`.
+  Done or mostly done: M0-M9, ten maps compiled as campaigns on two discs, cutscenes in engine, audio, the OpenCE biped mover, Warthog core, enemy behaviour
+  (Jackal, Elite, Grunt), FIREFIGHT, the OUTPOST base. Left: Hunter / Flood / Sentinel behaviour, AI vocals on disc 2, the other vehicles, multiplayer, a measured stable
+  frame rate on the big maps, the OUTPOST missions, and the booting of most of it.
 
-- **MAJOR** stays `0` until the whole game in `docs/plans/FULL_GAME_PLAN.md` is playable (the ten campaign maps on two discs, saves,
-  vehicles, multiplayer). `1.0.0` is the user's call, nobody else's.
-- **MINOR** is the tenths of the way to the full game: `0.3` is about 30 %. It is assessed against `docs/ROADMAP.md` and the plan's
-  effort table (about 40 weeks of work in total; work counted as done when it is coded and the user has booted it, not merely coded),
-  when the user asks or when a milestone closes. It never goes backwards. A MINOR bump resets PATCH to `0`.
-  Assessment 2026-10-22 (rough, lead): about 35 %, so still `0.3.x` (`0.3.1`): all ten maps compile as campaigns, cutscenes baked in engine, audio pooled and
-  higher quality, character LOD pipeline and Jackal behaviour under way, but nearly all of the disc 2 work is unbooted and multiplayer, Hunter / Flood / Sentinel
-  behaviour, AI vocals on disc 2 and a measured stable 30 fps are not done.
-  Assessment 2026-10-21: about 30 %, so `0.3.0`. Done or mostly done: M0-M7 (a10 mission, weapons, death, saves, ten maps), the Warthog core,
-  the OpenCE biped mover, the CE fidelity work, the campaign compiler. Not done: AI vocals and pathfinding, new actor types, dropships,
-  the other vehicles, multiplayer, eight of the ten campaign maps, a boot-verified stable 30 fps.
-- **PATCH** moves for everything else that ships in a tester build: fixes, tuning, performance work, asset rebuilds, UI text.
-  Most releases are PATCH.
-- **Delegation (the user, 2026-10-22):** the project lead (dc-halo-3d) may bump PATCH after commits when a batch is worth a new number,
-  and MINOR when a rough progress check says a tenth has been crossed ("don't need to be thorough, as you see fit"). MAJOR stays hers.
-  Every bump is its own commit (`Version X.Y.Z`) made before the image build, with a one-line progress estimate in the message.
-
-A change that breaks old saves or settings does not by itself move MINOR; it bumps the format `VERSION` integer in `src/settings.c` /
+A change that breaks old saves or settings does not by itself move the version; it bumps the format `VERSION` integer in `src/settings.c` /
 the save code, which is independent of this version and must not be derived from it.
 
-Between bumps the version does not move; the build number is what tells two images apart. Two images with the same `vX.Y.Z` and a
-different `build` are different code.
+Between bumps the version does not move; the build number tells two images apart. Two images with the same `vX.Y.Z` and a different `Build` are different code.
 
 ## CDI file names
 
-Every image is named `halo-dce-build<N>.cdi`, `N` the build number on the title screen
-(for example `halo-dce-build333.cdi`). Never `batch##`: batch is not a release identity. The hash
-stays on the title screen and in the release notes when two branches could share a build number.
+Every image is named `halo-dce-v<MAJOR.MINOR.PATCH>-b<N>.cdi` (for example `halo-dce-v0.3.8-b3.cdi`), the version and build on the title screen. Never `batch##`:
+batch is not a release identity. The hash stays on the title screen, in `docs/BUILDS.md` and in the release notes.
 
 ## Build number rules
 
-- It is a plain decimal, no leading zeros, no separators: `68`, `412`, `1034`.
-- It counts commits reachable from `HEAD`, so it is per branch and per worktree. A worktree on an older commit shows an
-  older number. Two different branches can show the same number; the hash tells them apart.
-- It stays meaningful only while history is not rewritten. Do not rebase, squash or amend commits that a shared image
-  was built from; the numbers would shift and old screenshots/bug reports would point at the wrong code.
+- It is a plain decimal, no leading zeros, no separators: `1`, `12`, `103`.
+- It is per exact version, from `docs/BUILDS.md`, which is committed: the lead commits the new row after the image (`Build log v0.3.8 b3`). The row carries the number
+  and hash the image was stamped with (`build/version_stamp.h`), so the record matches the title screen, `-dirty` included.
+- Two images never share a row; the tool refuses to write a second row for the same version and build.
 - The hash is the proof. When a number and a hash disagree, trust the hash.
 
 ## What a tester build must be
@@ -68,27 +60,27 @@ stays on the title screen and in the release notes when two branches could share
 1. Clean tree: no `-dirty` in the string. A dirty image is a development build and is not given out.
 2. Built from a commit that is on `main` (or the branch the user named) and whose tests pass or whose failures are
    written down.
-3. Built to the dev image first (`out/halo-dce-dev.cdi`). Promoting it to `out/halo-dce.cdi` needs the user's explicit
+3. Built to the dev image first (`out/halo-dce-dev*.cdi`). Promoting it to `out/halo-dce.cdi` needs the user's explicit
    OK (see `AGENTS.md`, Dev image first). The build string on the title screen is how the user and tester agree on which
    image they are talking about; bug reports quote it.
-4. If the version numbers changed for this build, the bump is its own commit (`Version 0.9.1`) made before the build,
-   so the image carries the new number and the commit is easy to find.
+4. If the version changed for this build, the bump is its own commit (`Version 0.3.9`) made before the build, so the image carries the new number.
+5. Built in a fresh `git archive` copy with no reused `.o` files, so no old compile flags can linger in the objects.
 
 ## Tags
 
-- Tag a tester release with an annotated tag `vMAJOR.MINOR.PATCH` on the commit that carries that version
-  (`git tag -a v0.9.1 -m "Halo: DCE 0.9.1 build 71"`). The tag is the release; the build number is only for ordering.
+- Tag a tester release with an annotated tag `vMAJOR.MINOR.PATCH-bN` on the commit that was built
+  (`git tag -a v0.3.8-b3 -m "Halo: DCE 0.3.8 build 3"`). The tag is the release; the row in `docs/BUILDS.md` is the record.
 - Create tags locally when cutting the build. Pushing tags (or anything else) to GitHub happens only when the user says
   so in their own words.
-- Never move or delete a tag that a tester has been given. If a release is wrong, bump PATCH and tag the fix.
+- Never move or delete a tag that a tester has been given. If a release is wrong, build again; the next build number is the fix.
 
 ## Cutting a tester build (checklist)
 
-1. `git status` is clean (everything committed, by owner file lists; see the hunk-split method in the memory notes if a
-   file is shared).
+1. `git status` is clean (everything committed, by owner file lists).
 2. User says which version (or "same version, new build").
 3. If the version changes: edit `src/version.h`, commit `Version X.Y.Z`.
 4. `python tools/assets/build_a10.py --stage-only`, then the dev build (`tools/build-game.ps1`, CDI to
-   `out/halo-dce-dev.cdi`; if the emulator holds the file, build to `out/halo-dce-dev.tmp.cdi` and rename later).
-5. Check the title screen string: right version, right build number, no `-dirty`.
-6. Tag (local), tell the user the string, the image path and the commit hash. Promote and push only on their word.
+   `out/halo-dce-v<X.Y.Z>-b<N>.cdi` or `out/halo-dce-dev*.cdi`; if the emulator holds the file, build to a new name).
+5. `tools/build-game.ps1` adds the row to `docs/BUILDS.md` after the image exists (only for a make that exited 0 and wrote a new image). Commit that row.
+6. Check the title screen string: right version, right build number, no `-dirty`.
+7. Tell the user the string, the image path, the sha256 and the commit hash. Promote and push only on their word.

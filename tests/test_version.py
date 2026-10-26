@@ -29,24 +29,25 @@ def core():
 
 class VersionTests(unittest.TestCase):
     def test_format(self):
-        short, long = run(["-DHALO_BUILD_NUMBER=68", '-DHALO_BUILD_HASH="d68b288"'])
-        self.assertEqual(short, "v%s build 68 d68b288" % core())
-        self.assertEqual(long, "Halo: DCE %s+68.d68b288" % core())
-        self.assertRegex(short, r"^v\d+\.\d+\.\d+ build [1-9]\d* [0-9a-f]{7}$")
+        short, long = run(["-DHALO_BUILD_NUMBER=12", '-DHALO_BUILD_HASH="d68b288"'])
+        self.assertEqual(short, "v%s Build 12 (d68b288)" % core())   # her style 2026-10-26: v0.3.5 Build 12 (hash)
+        self.assertEqual(long, "Halo: DCE %s+12.d68b288" % core())
+        self.assertRegex(short, r"^v\d+\.\d\.\d Build [1-9]\d* \([0-9a-f]{7}\)$")
 
     def test_dirty(self):
         short, long = run(["-DHALO_BUILD_NUMBER=412", '-DHALO_BUILD_HASH="d68b288-dirty"'])
-        self.assertTrue(short.endswith(" build 412 d68b288-dirty"))
+        self.assertTrue(short.endswith(" Build 412 (d68b288-dirty)"))
         self.assertTrue(long.endswith("+412.d68b288-dirty"))
 
     def test_no_git_fallback(self):
         short, long = run([])
-        self.assertEqual(short, "v%s build 0 nogit" % core())
+        self.assertEqual(short, "v%s Build 0 (nogit)" % core())
         self.assertEqual(long, "Halo: DCE %s+0.nogit" % core())
 
     def test_makefile_stamps_version_o_only(self):
         mk = (ROOT / "Makefile").read_text(encoding="utf-8")
-        self.assertIn("git rev-list --count HEAD", mk)
+        self.assertIn("tools/build_number.py next", mk)
+        self.assertNotIn("rev-list --count", mk)   # a commit is not a build (user 2026-10-26)
         self.assertIn("git rev-parse --short=7 HEAD", mk)
         self.assertIn("build/version.o: EXTRA_CFLAGS += -include $(VERSION_STAMP)", mk)
         compiles = re.findall(r"kos-cc \$\(OPTFLAGS\)[^\n]*", mk)   # the object rules (c8ea6d3: OPTFLAGS replaced the literal -O2)
@@ -62,6 +63,56 @@ class VersionTests(unittest.TestCase):
         self.assertIn('footer(p, NULL, 0, "HALO: DREAMCAST EVOLVED", 1);', draw)       # the title page asks for it
         self.assertIn("footer(p, hints_pause, 2, NULL, 1);", draw)                     # the pause page asks for it
         self.assertEqual(len(re.findall(r"footer\(p, [^;]*, 1\);", draw)), 2)          # no other page does
+
+    def test_version_is_campaign_percent(self):
+        """v0.M.P = 10*M + P percent of the campaign (her ruling 2026-10-26): one digit each, v0.3.5 is 35 %."""
+        h = (ROOT / "src/version.h").read_text(encoding="utf-8")
+        major, minor, patch = (int(re.search(r"#define HALO_VERSION_%s (\d+)" % k, h).group(1)) for k in ("MAJOR", "MINOR", "PATCH"))
+        self.assertEqual(major, 0)   # 1.0.0 is the whole campaign
+        self.assertTrue(0 <= minor <= 9 and 0 <= patch <= 9)
+
+
+class BuildNumberTests(unittest.TestCase):
+    """A build is one image made: docs/BUILDS.md rows, highest for this version + 1, fresh at 1 when the version changes."""
+
+    def setUp(self):
+        import sys
+        sys.path.insert(0, str(ROOT / "tools"))
+        import build_number
+        self.bn = build_number
+
+    def test_next_counts_images_per_version(self):
+        text = """| Version | Build |
+|---|---|
+| 0.3.5 | 1 | a | x.cdi | s | d |
+| 0.3.5 | 2 | b | y.cdi | s | d |
+| 0.3.4 | 9 | c | z.cdi | s | d |
+"""
+        self.assertEqual(self.bn.next_build("0.3.5", text), 3)
+        self.assertEqual(self.bn.next_build("0.3.6", text), 1)   # a new version starts fresh
+        self.assertEqual(self.bn.next_build("0.3.4", text), 10)
+        self.assertEqual(self.bn.next_build("0.3.5", ""), 1)
+
+    def test_record_appends_one_row_and_the_next_moves(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            builds = Path(tmp) / "BUILDS.md"
+            builds.write_text(self.bn.HEADER, encoding="utf-8")
+            cdi = Path(tmp) / "img.cdi"
+            cdi.write_bytes(b"halo")
+            old, old_stamp = self.bn.BUILDS, self.bn.stamped
+            self.bn.BUILDS, self.bn.stamped = builds, lambda: (None, None)   # no real build/version_stamp.h in the test
+            try:
+                n1 = self.bn.record(cdi, "abc1234", "0.3.5", "2026-10-26")
+                n2 = self.bn.record(cdi, "abc1235", "0.3.5", "2026-10-26")
+                self.assertEqual((n1, n2, self.bn.next_build("0.3.5")), (1, 2, 3))
+            finally:
+                self.bn.BUILDS, self.bn.stamped = old, old_stamp
+            rows = [l for l in builds.read_text(encoding="utf-8").splitlines() if l.startswith("| 0.3.5 |")]
+            self.assertEqual(len(rows), 2)
+            self.assertIn("img.cdi", rows[0])
+
+    def test_checked_in_record_has_the_header(self):
+        self.assertIn("| Version | Build | Commit | Image | sha256 | Date |", (ROOT / "docs/BUILDS.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

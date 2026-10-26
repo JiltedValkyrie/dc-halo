@@ -41,10 +41,10 @@ DISC_SORT_FILE = $(basename $(CDI_OUT)).sort.txt
 
 all: h2-map $(TARGET)
 
-# The version's build metadata (src/version.h): build number and short hash from git, into src/version.c only. The stamp is rewritten only when it
+# The version's build metadata (src/version.h): the build number (images made at this exact MAJOR.MINOR.PATCH, docs/BUILDS.md via tools/build_number.py; a commit does not move it) and short hash from git, into src/version.c only. The stamp is rewritten only when it
 # changes, so only version.o recompiles (a commit or a dirty tree changes it). No git: build 0, hash "nogit".
-BUILD_NUMBER := $(shell git rev-list --count HEAD 2>/dev/null || echo 0)
-BUILD_HASH := $(shell h=$$(git rev-parse --short=7 HEAD 2>/dev/null) || h=nogit; [ "$$h" = nogit ] || git diff --quiet HEAD 2>/dev/null || h="$$h-dirty"; echo "$$h")
+BUILD_NUMBER := $(shell "$(if $(PYTHON),$(PYTHON),python)" tools/build_number.py next 2>/dev/null || echo 0)
+BUILD_HASH := $(shell h=$$(git rev-parse --short=7 HEAD 2>/dev/null) || h=nogit; [ "$$h" = nogit ] || git diff --quiet HEAD -- . ':(exclude)docs/BUILDS.md' 2>/dev/null || h="$$h-dirty"; echo "$$h")
 VERSION_STAMP = build/version_stamp.h
 $(VERSION_STAMP): FORCE
 	@mkdir -p build

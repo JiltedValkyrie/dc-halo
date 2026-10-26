@@ -91,8 +91,22 @@ elseif ($BakeOnly) { Write-Host "Nothing to bake: no dce-map-editor project at $
 $env:PROFILE_BAKED = "1"
 if ($BakeOnly) { exit 0 }
 if ($DryRun) { Write-Host "[dry run] make $($MakeArgs -join ' ') with CDI_OUT=$(if ($env:CDI_OUT) { $env:CDI_OUT } else { "$(if ($env:DC_OUT) { $env:DC_OUT } else { 'out' })/halo-dce-dev.cdi" })"; exit 0 }
+$buildStart = Get-Date
 $bash = Join-Path $msys "usr\bin\bash.exe"
 $env:MSYSTEM = "MINGW64"; $env:CHERE_INVOKING = "1"; $env:LANG = "C"
 $script = (& $bash -lc "cygpath -u '$PSScriptRoot\build-game.sh'")
 & $bash -lc "bash '$script' $($MakeArgs -join ' ') </dev/null"
-exit $LASTEXITCODE
+$buildExit = $LASTEXITCODE
+# One row in docs/BUILDS.md per image made (the build number counts images, not commits): only when make succeeded AND wrote an image newer than this run's start
+# (so `all`, `test`, `clean` or an up-to-date image never add a row). A CDI_OUT=... make argument names the image like the environment does.
+if ($buildExit -eq 0) {
+    $cdi = $null
+    foreach ($a in $MakeArgs) { if ($a -match '^CDI_OUT=(.+)$') { $cdi = $Matches[1] } }
+    if (-not $cdi) { $cdi = if ($env:CDI_OUT) { $env:CDI_OUT } else { Join-Path $(if ($env:DC_OUT) { $env:DC_OUT } else { "out" }) "halo-dce-dev.cdi" } }
+    if (-not [System.IO.Path]::IsPathRooted($cdi)) { $cdi = Join-Path (Split-Path $PSScriptRoot -Parent) $cdi }
+    if ((Test-Path $cdi) -and ((Get-Item $cdi).LastWriteTime -ge $buildStart)) {
+        & $(if ($py) { $py } else { "python" }) "$PSScriptRoot/build_number.py" record $cdi
+        if ($LASTEXITCODE -ne 0) { Write-Host "WARNING: the image was made but docs/BUILDS.md has no row for it (exit $LASTEXITCODE): add it by hand"; exit 1 }
+    } else { Write-Host "No new image at $cdi: no row in docs/BUILDS.md" }
+}
+exit $buildExit

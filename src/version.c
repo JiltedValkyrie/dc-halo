@@ -13,7 +13,7 @@
 #define VERSION_CORE STR(HALO_VERSION_MAJOR) "." STR(HALO_VERSION_MINOR) "." STR(HALO_VERSION_PATCH)
 
 const char *halo_version_string(void) {
-    return "v" VERSION_CORE " build " STR(HALO_BUILD_NUMBER) " " HALO_BUILD_HASH;
+    return "v" VERSION_CORE " Build " STR(HALO_BUILD_NUMBER) " (" HALO_BUILD_HASH ")";
 }
 
 const char *halo_version_long(void) {
