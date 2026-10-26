@@ -80,7 +80,8 @@ free-play ARENA rows like HIGH GROUND: no OUTPOST contract names it yet (`opm_of
 * **Staging.** `build_map.py stage_h2_arenas(host, dst)` runs at the end of `stage_map` (campaign map folders c40, b30) and of `stage_firefight_host` (`ffc40` on disc 1): `stage_h2_arena.stage()`
   puts `bsp/lockout.*` beside the host's own BSPs, splices the host's biped rows into the `.dcm`, and merges the Halo 2 textures into the host's `bitmaps.pak`. Without `assets_build/h2/lockout`
   nothing is staged and `level.c firefight_bsp_arena_find` (it opens `bsp/<name>.dcb`) simply does not offer the arena.
-* **Tag ids.** The Halo 2 texture ids are synthetic (default 50000); `stage_h2_arena.py` refuses an id below the host's tag count or at 65,536 and over.
+* **Tag ids.** The Halo 2 texture ids are synthetic, one block of 1000 per arena (`convert_h2bsp.py TAG_BASES`: Lockout 50000, Zanzibar 51000, Midship 52000, Ivory Tower 53000;
+  all four merge into the same host `bitmaps.pak`, so one shared default made every map after the first a clash); `stage_h2_arena.py` refuses an id below the host's tag count, a clash, or 65,536 and over.
 * **Rules.** The arena plays by PURGATORY's rules (`arena` 0: music, ring, spawn circle), Halo's own gravity (`level.c`, every BSP arena), the barrier 22 wu out like the other pieces. The row has 4 starts, 20 ring spots and 23
   spawn spots (`tests/firefight_arena_test.c` allows a Halo 2 row fewer than 24: `level.c` walks `spawn_count`).
 
@@ -115,6 +116,11 @@ Then `python -m unittest tests.test_h2bsp tests.test_convert_h2bsp tests.test_h2
 `lockout.*`, `zanzibar.*`, `midship.*`, `cyclotron.*` and their `bitmaps.pak` grew by the maps' textures (about 0.8 MB together). A log line `Halo 2 arena <name> not staged into ...` means the host had
 no biped rows (no `.dcm` in its `bsp/`) or the tag ids clash: read it, do not ship. Sizes to expect per host (plain): Lockout 0.88 MB dcb + 0.36 MB collision, Zanzibar 1.6 + 0.86, Midship 0.62 + 0.47,
 Ivory Tower 1.99 + 0.50 (all plus their textures); the four together are about 8.1 MB per host that carries them (textures included), so about 16 MB on disc 1 (b30 and ffc40) and 8 MB on disc 2 (c40): **check the disc size budget before the image**.
+Measured by staging into copies of the staged c40 and b30 (2026-10-26): BSP files 1.31 + 2.60 + 1.15 + 2.64 MB (Lockout, Zanzibar, Midship, Ivory Tower) and `bitmaps.pak` +0.85 MB, 8.5 MB per host.
+
+**Main RAM outside FIREFIGHT too.** The host's `bitmaps.pak` index is resident in the campaign (`level.c`: `entries` 32 B + `textures` 208 B + `hud_keep` 1 B per entry, about 241 B),
+and the four maps add 118 entries (20 + 34 + 23 + 41): about 28 KB more on every c40 and b30 campaign load, not only in FIREFIGHT. c40's campaign headroom is about 29 KB: read its `LOADRAM` before shipping.
+In FIREFIGHT only the arena's BSP is loaded: the largest Halo 2 one (Ivory Tower, 2.6 MB of files) is smaller than c40's own c40_b (3.6 MB).
 
 **Boot checks (hers), every map.** FIREFIGHT, FIGHT row either side, ARENA row lists the four war games after the host's own; START each with the DEBUG INFO panel on:
 

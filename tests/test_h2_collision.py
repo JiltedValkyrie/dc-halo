@@ -126,17 +126,17 @@ class Lockout(unittest.TestCase):
         import arena_bake
         with tempfile.TemporaryDirectory() as tmp:
             c2.main(["lockout.map", "--out", tmp, "--no-textures"])
-            results, picks = arena_bake.h2_rows(tmp, ["c40"], 12)
+            results = arena_bake.h2_rows(tmp, ["c40"], 12)
             (row, r), = results
-            self.assertEqual((row[0], row[2], picks["lockout (Halo 2)"]), ("c40", "lockout", (12, "LOCKOUT")))
+            self.assertEqual((row["map"], row["bsp"], row["pick"], row["name"]), ("c40", "lockout", 12, "LOCKOUT"))
             self.assertEqual(len(r["starts"][:arena_bake.STARTS]), arena_bake.STARTS)
             self.assertGreater(len(r["spawns"]), 10)
             coll = arena_bake.Coll(Path(tmp) / "lockout.dcc")
             for x, y, z, *_ in r["starts"] + r["spawns"]:
                 self.assertFalse(coll.solid((x, y, z + 0.3)))     # standing room
                 self.assertTrue(coll.solid((x, y, z - 0.05)))     # and a floor under it
-            text = arena_bake.emit(results, picks)
-            self.assertIn('"c40", 0, "lockout"', text)
+            text = arena_bake.emit(results)
+            self.assertIn('"lockout", {', text)
             self.assertIn('"LOCKOUT", 12,', text)
 
 
