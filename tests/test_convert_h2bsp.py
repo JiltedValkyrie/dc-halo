@@ -99,6 +99,89 @@ class Lockout(unittest.TestCase):
         self.assertGreater(ok / tot, 0.55)
 
 
+import h2_objects as h2o  # noqa: E402
+
+
+class ObjectOrientation(unittest.TestCase):
+    def test_yaw_turns_forward_about_up(self):
+        R = h2o.euler_rotation(np.pi / 2, 0.0, 0.0)   # OpenCE: yaw positive to the left
+        np.testing.assert_allclose(R[0], [0, 1, 0], atol=1e-9)    # forward -> +y
+        np.testing.assert_allclose(R[1], [-1, 0, 0], atol=1e-9)   # left -> -x
+        np.testing.assert_allclose(R[2], [0, 0, 1], atol=1e-9)
+
+    def test_rows_stay_orthonormal(self):
+        R = h2o.euler_rotation(0.7, -0.4, 1.1)
+        np.testing.assert_allclose(R @ R.T, np.eye(3), atol=1e-9)
+        self.assertAlmostEqual(float(np.linalg.det(R)), 1.0)
+
+    def test_pitch_up_lifts_the_nose(self):
+        self.assertGreater(h2o.euler_rotation(0.0, 0.5, 0.0)[0][2], 0.0)
+
+
+@unittest.skipUnless(LOCKOUT, "no lockout.map")
+class LockoutObjects(unittest.TestCase):
+    def test_placements_and_meshes(self):
+        mp = h2bsp.open_map("lockout.map")
+        pl = h2o.placements(mp)
+        self.assertEqual({k: sum(1 for p in pl if p["kind"] == k) for k in ("scenery", "machine", "crate")}, {"scenery": 5, "machine": 0, "crate": 15})
+        for p in pl:
+            name = h2o.model_name(mp, p["tag"])
+            self.assertTrue(name, p["tag"])
+            try:
+                m = h2o.model_mesh(mp, name)
+            except h2o.h2map.H2Error:
+                continue   # the lift tube's vertex format is not read (reported by the converter, not fatal)
+            self.assertTrue(len(m["tris"]) and int(m["tris"].max()) < len(m["positions"]))
+
+    def test_objects_join_the_dcb(self):
+        mp = h2bsp.open_map("lockout.map")
+        b = h2bsp.Bsp(mp, 0)
+        plain = c2.convert(b, mp)[3]
+        withobj = c2.convert(b, mp, objects=True)[3]
+        self.assertGreater(withobj["triangles"], plain["triangles"])
+        self.assertEqual(withobj["objects"]["placed"].get("crate"), 14)   # the 15th, the lift tube, has a vertex format that is not read
+        self.assertEqual(len(withobj["objects"]["unreadable"]), 1)
+        self.assertEqual(plain["triangles"], 14463)
+
+
+ZANZIBAR = h2bsp.h2map.find_map("zanzibar.map")
+
+
+@unittest.skipUnless(ZANZIBAR, "no zanzibar.map")
+class ZanzibarObjects(unittest.TestCase):
+    def test_every_placement_resolves_and_the_machines_read(self):
+        mp = h2bsp.open_map("zanzibar.map")
+        pl = h2o.placements(mp)
+        self.assertEqual({k: sum(1 for p in pl if p["kind"] == k) for k in ("scenery", "machine", "crate")}, {"scenery": 36, "machine": 6, "crate": 61})
+        names = {p["tag"]: h2o.model_name(mp, p["tag"]) for p in pl}
+        self.assertTrue(all(names.values()))
+        wheel = next(n for n in names.values() if n.endswith("big_wheel" + chr(92) + "big_wheel"))
+        self.assertEqual(len(h2o.model_mesh(mp, wheel)["tris"]), 552)   # a triangle-list model (part flag 8): the strip reading missed it
+
+    def test_objects_rest_on_the_floor(self):
+        import h2_collision as hc
+        mp = h2bsp.open_map("zanzibar.map")
+        b = h2bsp.Bsp(mp, 0)
+        level = hc.level_tables(b)
+        near, total = 0, 0
+        for p in h2o.placements(mp)[:40]:
+            m = h2o.model_mesh(mp, h2o.model_name(mp, p["tag"]))
+            if not len(m["tris"]):
+                continue
+            low = (p["position"] + p["scale"] * (m["positions"] @ p["R"]))[:, 2].min()
+            x, y, z = p["position"]
+            zz, prev = z + 1.0, hc.solid(level, (x, y, z + 1.0))
+            floor = None
+            while zz > z - 8 and floor is None:
+                zz -= 0.05
+                s = hc.solid(level, (x, y, zz))
+                floor, prev = (zz if s and not prev else None), s
+            if floor is not None:
+                total += 1
+                near += abs(low - floor) < 0.3
+        self.assertGreater(near / total, 0.6)   # 76 of 101 on the full set; the rest hang or are mounted
+
+
 if __name__ == "__main__":
     unittest.main()
 

@@ -32,7 +32,7 @@ The converters reuse the Halo CE back end unchanged: `convert_bsp.py` (strips, c
 | Lockout | 14,463 | 0.88 MB | 20, 0.14 MB | 190 + 171 KB | 75 / 75 |
 | Midship | 11,080 | 0.62 MB | 23, 0.16 MB | 298 + 169 KB | 14 / 12 |
 | Ivory Tower | 31,323 | 1.99 MB | 41, 0.28 MB | 277 + 220 KB | 187 / 81 |
-| Zanzibar | 23,397 | 1.60 MB | 34, 0.23 MB | 548 + 314 KB | 62 / 62 |
+| Zanzibar | 23,397 (39,795 with its objects) | 1.60 MB (2.48 MB) | 34, 0.23 MB (56, 0.36 MB) | 548 + 314 KB | 62 / 62 |
 
 A Halo CE level for scale: b30a is 42.0k triangles, 2.04 MB `.dcb`, 0.75 MB `.dcc`. Every Halo 2 map is smaller than that.
 
@@ -56,7 +56,13 @@ A Halo CE level for scale: b30a is 42.0k triangles, 2.04 MB `.dcb`, 0.75 MB `.dc
 * **Arena rule.** The render census misses most Halo 2 floors, so `arena_bake.py --h2` reads the floors from the collision, one level band round the starts' height, on
   a 0.5 wu grid. **Lockout is small**: about 40 wu^2 of floor joined to the start at Halo CE's clearances (corridors and stairs, 4 starts, 20 ring spots, 23 spawn spots, no vehicle
   ground). It is an interior arena, not an open one.
-* Scenery, crates, machines (Zanzibar's wheel and gate), the sky tag and the Halo 2 audio are not part of the BSP files and not converted (static stand-ins later; no animation).
+* **Objects (H2b P7, `h2_objects.py`).** The scenario's scenery, machines and crates (palms, bushes, concrete chunks, crates, barrels, Zanzibar's big wheel, house gate, flywheels and
+  blades) are scenario placements, not BSP: each model is read as stored (the bind pose: the wheel and gate stay as the model has them, "static stand-ins"), permutation 0 of every region,
+  the third of its six detail levels, and joins the DCBS as chunks of its home cluster, lit like that cluster, textured by the same shader roles. A weapon placed as scenery is left out.
+  `--no-objects` leaves all of it out. **No collision for objects**: the player walks through a crate or a palm (the models' collision tags are the next piece). The orientation is OpenCE's
+  Halo 1 euler routine assumed for Halo 2: checked by resting (the model's lowest point is within 0.3 wu of the floor under it for 76 of the 101 placements, the rest are mounted or hung
+  things). One crate model of Lockout (the lift tube) has a vertex format that is not read and is reported, not placed.
+* The sky tag and the Halo 2 audio are not converted.
 
 ## 4. Wired (H2b P6) and what is left
 

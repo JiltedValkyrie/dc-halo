@@ -209,8 +209,8 @@ class H2Map:
         parts = []
         elem, data = blocks[0]
         for k in range(len(data) // elem):
-            _type, _flags, material, start, length = struct.unpack_from("<hhhHH", data, elem * k)
-            parts.append(dict(material=material, start=start, length=length))
+            _type, flags, material, start, length = struct.unpack_from("<hhhHH", data, elem * k)
+            parts.append(dict(material=material, start=start, length=length, flags=flags))
         strip = np.frombuffer(blocks[32][1], "<u2")
         descs = blocks[56][1]
         node_map = list(blocks[100][1]) if 100 in blocks else []
@@ -243,6 +243,11 @@ class H2Map:
         tris, mats = [], []
         for p in parts:
             s = strip[p["start"]:p["start"] + p["length"]]
+            if p["flags"] & 8:   # 'override triangle list' (CONFIRMED on every BSP part, and on static models: big_wheel, flywheel, main_crane): 3 indices a triangle, no strip
+                for i in range(0, len(s) - 2, 3):
+                    tris.append((int(s[i]), int(s[i + 1]), int(s[i + 2])))
+                    mats.append(p["material"])
+                continue
             for i in range(len(s) - 2):
                 a, b, c = (int(s[i]), int(s[i + 1]), int(s[i + 2])) if i % 2 == 0 else (int(s[i + 1]), int(s[i]), int(s[i + 2]))
                 if a != b and b != c and a != c:
