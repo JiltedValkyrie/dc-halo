@@ -1,0 +1,189 @@
+# SH4DER-CORTANA: cortana2, a steady hologram with a light in her chest that follows her breathing
+
+Status 2026-10-26: design + storyboard v2 (after her answers below) + host-tested library (lane B). **Not committed: on hold until she approves the storyboard.** No engine file touched; lane A waits for the lead's go.
+
+Her request: use the energy sword's concept to make Cortana glow, with a light inside her (chest, centre of her mass). Keep the Xbox's opaque and translucent sections. She must NOT flicker or distort; she stays filled like that permanently. The glow may oscillate, but not flicker like the sword. Colour like the Xbox: violet-blue, bright cyan-white matrix strokes, dark opaque trim bands, translucent flesh. It is a `cortana2` switch.
+
+**Her answers (2026-10-26):**
+1. A build switch only, no menu row.
+2. No timer: "Cortana's anim graph has breathing. Use that to determine brightness. Breath in max = brighter. Never off."
+3. Keep the code rain.
+4. The glint: "show me and I will decide" (storyboard top row, third panel); after seeing it: **"glint on"**.
+5. The storyboard colour values for now.
+6. **One Cortana everywhere**: this look replaces the current one on every map she is in (a10, b40, c40, d40: the Halo 2 package on both Halo 1 model names). Her other features stay as they are.
+
+Storyboard: [docs/images/sh4der_cortana_storyboard.png](../images/sh4der_cortana_storyboard.png), made by [tools/sh4der_cortana_storyboard.py](../../tools/sh4der_cortana_storyboard.py) from her real Balanced mesh posed by her own idle clip. Its `core_weight` / `Breath` / `core_ref` are the reference maths the host tests pin.
+
+## 0. What the sources say
+
+### `cortana2` today
+
+There is no `cortana2` in `src/`, `tools/` or `docs/` (grep, 2026-10-26). The switch is new: a compile-time kill switch `CORTANA2` (1 on) in `src/level.c` beside her other Cortana code, for every Cortana (`is_cortana_model_name`). No menu row (her answer 1).
+
+### OpenCE / Halo 1 (`halo_enhanced`, b40 tags read with `tools/assets/halotags.py`)
+
+| Thing | Value | Source |
+| --- | --- | --- |
+| Shaders | `cortana_he_hair`, `cortana_teeth`, `cortana_he_body`: all `sotr` transparent_generic, framebuffer blend **add**. Halo 1 has no opaque part on her. | mode tag 477 |
+| `cortana_he_body` stages | Stage 0: code streams (`particle_stream` x5 / x4, sliding) masked by the body alpha; constant alpha **cosine 1.0 to 0.85, period 0.1 s**, times the sliding noise mask. Stage 1: + body map x white 1.0..0.867. Stage 2: x scratch alpha, scale x4. Stage 3: x colour cosine, **period 2 s**, between (0.20, 0.30, 0.25) and (0.20, 0.016, 0.50), scale x4: a teal-to-violet hue swing. | sotr tag |
+| The flicker she dislikes | Stage 0's 0.1 s alpha cosine (10 Hz) and the sliding noise mask. The port today adds its own: `cortana_level` = 0.72 x (0.93 + 0.05 sin 2.3t + 0.025 sin 8.7t) (`src/level.c update_glow_time`). | |
+| Light `he light` | Attached at marker **`body`**: node 6 `bip01 spine1`, offset (0.0098, 0.0010, 0), bind position (-0.0064, 0, 0.1348). She is 0.18 wu tall, so this is her chest. Radius 1.25, colour white (1, 1, 1), **flags 0 (not dynamic)**, lens flare `he lense flare`. | b40 `attachments.json`; ligh tag 488 |
+| What that light does | `light_new` makes a light only for the dynamic bit or a lens flare; only the dynamic bit lights things. So in CE it **lights nothing**: it carries a lens flare. | OpenCE `objects/object_lights.c:851-918` (`light_new`), `:1143` |
+| The lens flare | Reflection 0 is a quad of radius 0.025 wu x the flare's corona scale (4, 6): **0.20 x 0.30 wu, bigger than she is**. Soft flares bitmap 5 (32 px), tint (0.21, 0.48, 0.36) x brightness 0.4, added. Full brightness within 3 wu of the camera, gone past 6.5 wu; occlusion tested (radius 0.0075). | OpenCE `rasterizer/rasterizer_lights.c:983-990`, `:1054-1140`; lens tag |
+| Draw order | `cortana_hack`: when the scenario flag is set and the model's node checksum is Cortana's, her transparent groups sort after every other transparent group and are never presorted. | OpenCE `models/models.c:981-989`, `rasterizer/rasterizer_transparent_geometry.c:492-500`, `rasterizer_xbox_transparent_geometry.c:3607`, `:3649` |
+
+So her request "a light inside her, at her chest" is **the OpenCE spot**: Halo 1's own Cortana light sits on that marker.
+
+### Her breathing (CONFIRMED from the tags; `tools/sh4der_cortana_storyboard.py idle_pose`, b40 `anims.pak`)
+
+- Her Halo 1 graph `characters\cortana\cortana` (antr, the same in every map) has no breathing clip of its own. The breath is in her base idle `stand unarmed idle%1`: 90 frames (3.0 s), a loop in which only the spine moves.
+  - `bip01 spine1` arches 8.5 degrees and back.
+  - Marker `body` (her chest) moves 0.0013 wu forward of the pelvis and back.
+  - Clavicles and neck stay still.
+  - Chest forward = breath in; the peak is clip frame 35 (1.17 s).
+- Her cutscene clips (b40 clip00..12, x20 and the rest) carry acting, not a clean breath: the spine leans with gestures, up to 30 degrees.
+- Halo node quaternions are the inverse rotation: the matrix is the transpose of the usual one (the pose comes out upright only that way).
+
+### Halo 2 (the model we draw; `01b_spacestation.map`, recorded in the decomp clone `docs/dce_notes/h2_cortana_shader.md`)
+
+- All six materials use the template `shaders\shader_templates\transparent\cortana` (CONFIRMED).
+- `cortana_alpha` alpha (CONFIRMED):
+  - **1 = flesh** (mean 0.22, 0.23, 0.48).
+  - **0 = the circuit trim bands** (dark, 0.05, 0.05, 0.10), with the `trace_a` code in them.
+  - On the Xbox the bands read dark and opaque with bright strokes, and the flesh reads translucent (her shots). How the template turns alpha into opacity is not read (HYPOTHESIS).
+- A colour constant **(0.41, 0.06, 1.00)** in `cortana_body`'s postprocess block: violet-blue, LIKELY her tint (the cache drops parameter names).
+- No light on her in Halo 2.
+
+### Port today
+
+One additive pass, ONE + ONE, no depth write (`level.c` `add_full`). Black adds nothing, so the dark trim bands are **holes**: the room shows through every band, and nothing on her is opaque. Her level shimmers (`cortana_level` above). That is the "Xbox vs ours" difference she pointed at (storyboard, top left).
+
+## (a) Design
+
+### The look: one alpha-blended pass instead of one additive pass
+
+- **Texture (build time, `cortana2_texture`).** Made from Halo 2's `cortana_alpha` and `trace_a`:
+  - **Trim** (H2 alpha 0): its dark colour + the code strokes x 1.35 in cyan-white (0.55, 0.75, 1.0). **Alpha 1.00, opaque.**
+  - **Flesh** (H2 alpha 1): its colour x 2.58 (1 / BODY x 1.6) x a half mix of white and the H2 constant. **Alpha 0.55, translucent.**
+  - In between, the two blend by the H2 alpha.
+  - Stored **ARGB4444** (VQ, the same size as today's VQ entry), with a 4x4 ordered dither against 4-bit banding. The 512 px cutscene entry gets the same bake.
+- **Draw.** The TR list with SRCALPHA / INVSRCALPHA, texture MODULATEALPHA, instead of `add_full`. The PVR's autosort sorts her pixels against each other and the scene. So the opaque bands hide what is behind them, her own far side included, and the flesh shows 45 % of it.
+- **No flicker.** The vertex alpha is constant (the fade only). `cortana_level`'s shimmer and CE's 0.1 s alpha cosine are not used.
+- **No vertex distortion.** The effect writes colour only; positions are untouched.
+- **Code rain** (`rain_replay`, Balanced and up) stays as it is (her answer 3).
+
+### The chest core and the breath: `third_party/sh4der-core`
+
+The sword's library is built on tubes and blockers that move. Cortana needs neither: she needs one still light whose strength follows her breathing. So the core is a small sibling library, `third_party/sh4der-core`, in its own folder (`third_party/sh4der-dc` is the sword session's). It uses the same falloff, SH4DOW-DC's column feather.
+
+- **Load time, per vertex.** weight = round(63 x falloff(|bind position - chest|, 0.010, 0.055)), one byte.
+  - The chest is marker `body`'s bind position (-0.00642, 0, 0.13477).
+  - Her chest vertices ride node 6 like the marker, so the bind distance holds when she moves.
+- **Per frame: the breath.** It is read from the pose the game already skins her with.
+  - raw = (marker `body` - pelvis origin) . pelvis forward axis. This is `sh4der_breath_raw`: one dot product; the pelvis's local y is her forward.
+  - `sh4der_breath_push` remembers the last 90 frames (one idle loop) and returns breath = (raw - their middle) / their range + 0.5, clamped to 0..1.
+  - The range is at least 0.0013 wu (the idle's travel), so standing still is not read as a deep breath.
+  - In the idle loop the breath is exactly 0 at breath out and 1 at breath in.
+  - In a cutscene, a lean reads as a breath and settles within 3 s of holding the pose.
+  - No clock anywhere. With no pose (a frame drawn in the bind pose), breath = 0.5.
+- **Per frame: the table.** 64 entries: level(w) = min(1, (0.90 + 0.10 breath) x 0.62 + (0.60 + 0.40 breath) x 0.40 x w / 63), in grey; alpha = the fade.
+- **Per vertex.** colour = table[weight]: one load, in place of today's flat `brightness x cortana_level`.
+
+**The numbers** (storyboard curves):
+
+| | breath out | breath in |
+| --- | --- | --- |
+| body away from the core | 0.558 | 0.620 (+-5 % around 0.589) |
+| chest centre | 0.798 | 1.000 |
+| alpha | 1.00 | 1.00 (constant) |
+
+- **Never off.** At breath out the core keeps 0.60 of its strength, and the chest is still 0.80.
+- The texture is baked 1 / 0.62 brighter, so at breath in the body shows the texture as painted.
+- The core adds white (the CE `he light` colour); the violet comes from the texture.
+
+### The light on the world
+
+- **OpenCE: none.** `he light` is not dynamic, so CE lights nothing with it. cortana2 keeps that: the light is inside her.
+- **CE's glint** (the lens flare, table above) is OpenCE behaviour that the port does not draw: there is no lens-flare renderer for objects.
+  - It is a faint teal haze over her and the room behind her. The storyboard's third top panel shows breath in, without (top) and with (bottom) it.
+  - **On (her answer 4).** One additive quad at marker `body`: half size 0.10 x 0.15 wu, CE's soft flares bitmap 5 tinted (0.21, 0.48, 0.36), brightness `sh4der_glint(depth, fade)` = 0.4 within 3 wu, fading to 0 at 6.5 wu. 4 vertices, 2 KB of VRAM (32 px ARGB4444).
+  - **Dreamcast adaptation (occlusion).** CE tests the flare's visibility with a GPU pixel-count query on a small quad (radius 0.0075), then fades the whole flare. The PVR has no occlusion query. Smallest change: the quad is drawn 0.0075 wu toward the viewer (CE's own occlusion offset), depth tested against the world, no depth write. A wall in front hides the glint per pixel instead of fading all of it. Her own body does not hide it (she writes no depth), as in CE, where the test quad sits in front of the marker.
+  - Billboard: the quad faces the camera, upright in screen space. CE rotates it by the corona rotation function (`none` in this tag, so 0) plus a 30 degree rotation offset (reflection 0). The port keeps the 30 degrees.
+- Not proposed: lighting the room from her. That would be a departure; CE does not do it.
+
+### The colour against the Xbox
+
+The storyboard's top-right panel holds the swatches:
+- The H2 flesh mean (0.22, 0.23, 0.48) is a dim lavender.
+- The H2 constant (0.41, 0.06, 1.00) is the violet-blue.
+
+The flesh gain (1.6 over 1 / BODY) and the tint mix (0.5) are tuning, set by eye against her Xbox description. They are build-time constants in the texture bake, not engine code.
+
+## (b) Storyboard
+
+![storyboard](../images/sh4der_cortana_storyboard.png)
+
+- **Top row**, left to right:
+  1. The port today: additive, the trim bands are holes, and the grid shows through all of her.
+  2. The fill classes: orange = trim (opaque), blue = flesh (translucent), and the chest core with its inner / outer circles at marker `body`.
+  3. The glint: breath in, without (top) and with (bottom) CE's lens flare.
+  4. Colour swatches: the H2 texture, the H2 constant, the cortana2 flesh at breath out and in, the trim, the strokes, CE's light and glint.
+- **8 frames** across her idle clip (frames 0, 11, 22, 34, 45, 56, 68, 79 of 90). Her real Balanced mesh (1738 triangles, 1719 vertices) is posed by the clip, over a lit grid.
+  - The opaque bands hide the grid; the flesh shows it.
+  - The chest brightens as she breathes in and dims as she breathes out.
+  - The labels give the breath and the chest / body levels.
+- **Curves** over the clip:
+  - the chest's forward offset (0.0013 wu travel)
+  - the breath (0..1)
+  - the chest level (0.80..1.00)
+  - the body level (0.558..0.620)
+  - the alpha (flat 1.00: no flicker)
+  - today's `cortana_level` (dropped)
+
+## (c) Budget (per Cortana on screen; she is one at a time in every scene today)
+
+| Item | Cost |
+| --- | --- |
+| Polygons, PVR | The same triangles in one TR pass, alpha blend instead of add: no change in polygon count or fill. The code rain is unchanged. |
+| VRAM | ARGB4444 VQ is the same size as today's VQ entry (128 px gameplay, 512 px cutscene): 0 B. The glint: +2 KB. |
+| Glint | One quad (4 vertices, 2 triangles) in the TR list, additive; one marker transform and `sh4der_glint` a frame. |
+| CPU per vertex | One table load replaces the flat colour multiply: about 2-3 cycles, under 6k cycles (30 µs) for Fidelity's 1877 vertices. |
+| CPU per frame | The breath: one marker transform, a dot product and the tracker's 90 compares. The table: 64 multiply-adds. Under 2 µs. |
+| CPU at load | The weights: one distance test a vertex, about 40 cycles. 1877 vertices = 0.4 ms, once, and again on an OBJECT DETAIL tier change. |
+| RAM | Weights: one byte a vertex for the tier drawn (1877 B at Fidelity; 5129 B if all three tiers are kept). The frame table: 272 B. The breath tracker: 364 B per Cortana placement. The library allocates nothing and has no globals. |
+| models.pak | The texture entry changes format, not size. No new record field. |
+
+## (d) Tests, lanes, integration
+
+**Host tests (lane B, now).**
+- `third_party/sh4der-core/test/sh4der_core_test.c` checks:
+  - the storyboard's weights and table entries at fixed points and breaths
+  - the breath tracker over a breathing chest that then leans
+  - that the table never gets darker with more weight or more breath
+  - the fade: alpha only, clamped, NaN
+  - bad params
+  - the loop
+  - It runs on plain C and on the SH4ZAM path. FSRRA's square root of 0 is guarded: the core test comes before the root.
+- `tests/test_sh4der_core.py` checks:
+  - both builds
+  - C against Python `core_ref` / `core_weight` / `Breath`: 61 breaths x 64 entries, 1728 grid weights within one step, 400 tracker frames
+  - the real idle clip's breath: peak at frame 35, 0.0013 wu of travel (skipped without a built b40)
+  - the header against the storyboard constants
+  - the README: its table, its prototypes compile, no secret words
+  - standalone includes
+
+**Lanes.**
+
+| Lane | Files | When |
+| --- | --- | --- |
+| B (now, not committed: her hold) | `third_party/sh4der-core/**`, `tests/test_sh4der_core.py`, `tools/sh4der_cortana_storyboard.py`, `docs/images/sh4der_cortana_storyboard.png`, this doc | done |
+| B (after her yes) | `tools/assets/h2_cortana.py`: the `cortana2_texture` bake as the package texture, ARGB4444, gameplay and 512 px entries; the glint tile (CE soft flares bitmap 5, 32 px) as a second part-less extra. `tools/assets/custom_models.py` / `apply_preferred_models.py`: a material kind `alpha` for the 4444 entry. Their tests. Then a pak rebuild of a10, b40, c40 and d40. | after her yes |
+| A (after the lead's go) | `Makefile`: OBJS + include for sh4der-core. `src/level.c`: the `CORTANA2` switch; the TR alpha header for her parts instead of `add_full`; the weights at model load and tier change; per placement, a breath tracker fed from its node matrices (pelvis, spine1 + marker `body`); the table once a frame; colour = table[weight] where `cortana_level` is used today (mesh path); the glint quad at marker `body`. `src/credits_text.c` + its test, only if a line is wanted (the SH4DER-DC line covers it). | after the go |
+
+**Credits.** `SH4DER-DC Copyright (c) 2026 Jilted Valkyrie`, as for the sword.
+
+## Open for her / the lead
+
+1. Her yes to commit (her hold).
+2. The lead: the lane A go, and the pak rebuild of a10 / b40 / c40 / d40 after her yes.
+3. Tuning after the first dev image: flesh gain 1.6, tint mix 0.5, flesh alpha 0.55, the breath's body swing (+-5 %) and core swing (0.60..1.00).
