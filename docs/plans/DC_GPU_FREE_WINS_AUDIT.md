@@ -465,7 +465,7 @@ Merges LQ4 and LQ7. Replace the constant `water_sky` (`level.c:2332-2339`) with 
 - **Lazy-transform facing pre-pass (LAZY1):** net about 0 after the xfp_loop rewrite. Per-pixel claim of 3 ms used the pre-rewrite 1.7 us.
 - **PROPCOL colour cache:** the state hazards (float `o[5..7]` for clip, dyn/head_ss/texanim post-passes) outweigh a roughly 1% gain.
 - **MOD2 as written:** matcap/glass/env do not use the generic loop; the detail loop is already light; the real cost is per-triangle `emit`, unmeasured.
-- **`-O3`/LTO (FLAGS, C7):** no source gives an -O2 to -O3 speed number (SH4ZAM tips are about code size vs -Os); host tests cannot validate SH4 codegen; icache 8 KB. KOS's `-fipa-pta -freorder-blocks-algorithm=simple` were tried (PERF=1) and gave a BSP error on real SH-4 hardware: BANNED. `-fipa-pta` cannot remove the asm memory clobber.
+- **`-O3`/LTO (FLAGS, C7):** no source gives an -O2 to -O3 speed number (SH4ZAM tips are about code size vs -Os); host tests cannot validate SH4 codegen; icache 8 KB.
 - **Frame governor (PACE-7) as a far-clip trim:** fog regime jumps, no effect in cutscenes, pipelined T model wrong; OpenCE has no 4-in-15 rule for quality.
 - **768x480 modes, field rendering, triple buffering, temporal jitter:** rejected in the video review.
 - **UI1 step B, MOD1 triangle-loop change, C3 SQ vertex copies, F7 as a standalone win, SORT coherence:** save under about 1 ms or add risk.
