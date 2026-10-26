@@ -415,8 +415,9 @@ def definition_tables(b, k):
     return read_tables(b, b.rg.block(b.rg.sbsp, h2bsp.SB_DEFS[0])[1] + 0xC8 * k + h2bsp.DEF_COLL)
 
 
-def merged_tables(b, instances=True):
-    """(tables, stats) of the level collision with every placed instance merged in."""
+def merged_tables(b, instances=True, extra=()):
+    """(tables, stats) of the level collision with every placed instance merged in, then `extra`: (tables, scale, R, position) of more solids (the scenario's scenery and crates,
+    h2_objects.collision_tables)."""
     sys.setrecursionlimit(20000)
     m = Merge(level_tables(b))
     if instances:
@@ -426,4 +427,6 @@ def merged_tables(b, instances=True):
             if k not in defs:
                 defs[k] = definition_tables(b, k)
             m.add(defs[k], inst["scale"], inst["R"], inst["position"])
+    for tables, scale, R, position in extra:
+        m.add(tables, scale, R, position)
     return m.finish(), m.stats
