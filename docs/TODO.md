@@ -20,5 +20,5 @@ Until then: decide whether `import/` gets a private backup (a private repo or a 
 - Cortana glint quad at the chest light: a separate step after the base Cortana look has been booted ([plans/SH4DER_CORTANA.md](plans/SH4DER_CORTANA.md)).
 - Script parking (`PARK_THREADS`) on c10 and c40 after b40 has been booted ([plans/MAP_STARTS_NOTES.md](plans/MAP_STARTS_NOTES.md)).
 - c10 Pelican scope (MAP_STARTS P5b): needs a retail-map bake and a boot.
-- First-person pistol, shotgun, sniper, rocket launcher, plasma pistol and rifle, needler and flamethrower are still machine-decimated (a 600-tri budget); hand cuts like the assault rifle's are her call, weapon by weapon.
+- Weapons other than the assault rifle: the machine-decimated near and first-person models are fine (her ruling 2026-10-26); the far tier and the OUTPOST / FIREFIGHT lowest tier are Halo's own super-low. No more hand cuts planned.
 - After the tester build: the transparent-layer audit (sky bake), the plasma and needler single-player changes, the plasma pistol overheat sound.
