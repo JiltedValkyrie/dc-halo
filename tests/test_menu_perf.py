@@ -76,7 +76,7 @@ class MenuSpeedTests(unittest.TestCase):
 
     def test_the_scene_holds_the_frame_and_puts_the_logo_on_top(self):
         scene = (ROOT / "src/scene.c").read_text(encoding="utf-8")
-        self.assertIn("if (!(ui_hold && ui_uploaded)) {", scene)
+        self.assertIn("if (upload && !(ui_hold && ui_uploaded)) {", scene)      # a008d35: the upload buffer (F1) is allocated, and an unchanged frame is not copied and uploaded again
         self.assertIn("ui_uploaded=0;", scene)
         self.assertEqual(scene.count("ui_uploaded=0;"), 2)                        # scene_init and scene_shutdown: a new texture is uploaded
         self.assertIn("1,1,1100);", scene)                                         # the logo quad: above the frame quad (z 1000), never dimmed by the scrim
