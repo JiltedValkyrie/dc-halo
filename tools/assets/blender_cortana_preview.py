@@ -16,7 +16,8 @@ import bpy
 import numpy as np
 from mathutils import Matrix
 
-REPO = os.environ.get("DC_HALO_ROOT", r"D:\Workspace-Claude\dc-homebrew\dc-halo")
+# the dc-halo checkout: DC_HALO_ROOT, else two folders up from this file (Blender --python sets __file__; an exec() over MCP passes it or sets DC_HALO_ROOT)
+REPO = os.environ.get("DC_HALO_ROOT") or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(globals().get("__file__") or os.sys.exit("set DC_HALO_ROOT to the dc-halo checkout")))))
 DATA = os.path.join(REPO, "export", "h2", "cortana")
 COLLECTION = "Cortana Retarget"
 OFFSET = 0.12

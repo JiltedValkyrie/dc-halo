@@ -1,5 +1,6 @@
 """DISCOGRAPHY (src/discography.h, discog_player.h, the menu pages, audio.c audio_player_*, tools/import-discography.py). A Halo: DCE DEPARTURE, not OpenCE.
 The AICA, the CD and the ear are not tested here: only a boot shows the player. Run: python tests/test_discography.py"""
+import getpass
 import importlib.util
 import math
 import os
@@ -59,7 +60,7 @@ class Pins(unittest.TestCase):
             self.assertRegex(example, rf"(?m)^{key}=$")
         for path in ("tools/import-discography.py", "src/discography.h", "config/paths.example.cfg"):
             text = read(path)
-            for forbidden in ("Downloads", "AlfaTester", "Creative", "jilte", "C:/Users", "J:/", "J:\\"):
+            for forbidden in ("Downloads", "AlfaTester", "Creative", getpass.getuser(), "C:/Users", "J:/", "J:\\"):
                 self.assertNotIn(forbidden, text, f"{path} names a private path ({forbidden})")
 
     def test_main_row_and_wiring(self):

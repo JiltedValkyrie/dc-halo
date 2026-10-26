@@ -155,7 +155,7 @@ Display only: a row of 1..4 filled star quads (white, outlined like the menu's o
 
 **How it plays:** on a Halo CE host map of this disc (the side's `ff_hosts` row, as the flat rooms do today). The enemies, weapons and bots are the host's Halo CE tags; only the place is Halo 2. Halo 2 multiplayer maps place no AI, so nothing of Halo 2's AI is needed.
 
-**Sources (her pointer, 2026-10-25):** the Halo 2 decomp clone `D:/Workspace-Claude/game-decomps/xbox/halo2-decompiled` (branch `dce-notes`):
+**Sources (her pointer, 2026-10-25):** the Halo 2 decomp clone `<Halo 2 decomp checkout>` (branch `dce-notes`):
 * `tools/xiso_extract.py` pulls the multiplayer `.map` files from her disc image (the `HALO2_XISO` path that `h2_cortana.py` already uses). Today only `01b_spacestation`, `03a_oldmombasa`, `mainmenu`, `shared` and `single_player_shared` are in `export/h2/maps`; no multiplayer map is extracted yet.
 * The decomp's own view of the structure BSP is the layout reference: `include/globals.h` `s_structure_bsp_globals` (`g_4e0344`: count at +0x80, array at +0x84), with the geometry blocks read in `unknown_16e290.cpp` and the locations in `scenery.cpp`. It is work in progress: no tag-layout note for `sbsp` / collision is in `docs/dce_notes` yet.
 * The new topic file is `docs/dce_notes/h2_mp_bsp.md` + `addresses/h2_mp_bsp.csv` in the clone. Every offset H2a reads off the data or the code goes there the same day, with its confidence.
@@ -187,7 +187,7 @@ Display only: a row of 1..4 filled star quads (white, outlined like the menu's o
 
 ## 7. Story texts (after she approves section 2.1)
 
-A workflow, her request: **writer agents** draft per disc (the briefing, 2 lines of at most 38 characters; the debrief, 2 lines; the diary page for each contract; the SIM framing). A **lore lead agent** checks every text against the story bible (`D:/tmp/patches/83_story_opening_draft.md`) and public canon (2554, the SPARTAN-IV volunteers, no canon person on stage, the liberties labelled) and returns the problems with fixes. She approves the whole set before anything is staged.
+A workflow, her request: **writer agents** draft per disc (the briefing, 2 lines of at most 38 characters; the debrief, 2 lines; the diary page for each contract; the SIM framing). A **lore lead agent** checks every text against the story bible (`<patches>/83_story_opening_draft.md`) and public canon (2554, the SPARTAN-IV volunteers, no canon person on stage, the liberties labelled) and returns the problems with fixes. She approves the whole set before anything is staged.
 
 ## 8. Tests
 
@@ -236,7 +236,7 @@ This replaces the sides in section 2.1 (the table there now shows them) and the 
 
 ## 12. The spot census and her answers (2026-10-25)
 
-The census ran read-only over the staged levels (`J:/halo_scratch/outpost_census/CENSUS.md`, with a verify pass appended). Every one of the 23 Halo CE contracts has a spot with 4 starts. The 4 existing pieces re-bake byte for byte. Every contract's side exists in its level's tags (checked the way `level.c firefight_resolve` resolves them). None of a10, a30, a50, b40, c10, c20 or d20 is a FIREFIGHT host today, so running a contract on its own level is M3 code. Thin rosters: a10 resolves 3 Covenant units and d40 resolves 5.
+The census ran read-only over the staged levels (`<scratch>/outpost_census/CENSUS.md`, with a verify pass appended). Every one of the 23 Halo CE contracts has a spot with 4 starts. The 4 existing pieces re-bake byte for byte. Every contract's side exists in its level's tags (checked the way `level.c firefight_resolve` resolves them). None of a10, a30, a50, b40, c10, c20 or d20 is a FIREFIGHT host today, so running a contract on its own level is M3 code. Thin rosters: a10 resolves 3 Covenant units and d40 resolves 5.
 
 Spots (centre in wu, radius; the verify pass moved 22 and 26 and widened 24):
 

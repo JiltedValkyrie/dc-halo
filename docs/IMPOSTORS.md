@@ -101,7 +101,7 @@ adaptation: OpenCE has no impostors.
 
 ## Scripted limb/root bakes
 
-Source trace, checked against `D:/Workspace-Claude/game-decomps/xbox/OpenCE`:
+Source trace, checked against `<OpenCE checkout>`:
 
 - `source/hs/hs.c` `unit_custom_animation_at_frame_evaluate` calls `unit_custom_animation_at_frame`.
 - `source/units/units.c` `unit_custom_animation_at_frame` starts the named animation through

@@ -1,5 +1,5 @@
 /* FIREFIGHT, the allies: the state of the match's players (the human, up to three Chief bots), who is downed, who revives whom, and what a bot wants to do this frame
- * (docs: D:/tmp/patches/d2_allies_plan.md). Portable (no KOS), host tested by tests/firefight_allies_test.c. DEPARTURE, not OpenCE: OpenCE has no Firefight, no downed state, no bots.
+ * (docs: <patches>/d2_allies_plan.md). Portable (no KOS), host tested by tests/firefight_allies_test.c. DEPARTURE, not OpenCE: OpenCE has no Firefight, no downed state, no bots.
  * The level owns the actors and the world: it fills the inputs (positions, health, who is crouched), calls ffa_step once a frame, and acts on the answers (spawn the revived body, send a
  * bot to a goal, play the sounds). Slot 1..3 = players 2..4: REEF (Blue), KILN (Red), QUILL (White); array index slot - 1 (src/firefight_bots.h has their names, colours and lines). */
 #ifndef DCE_FIREFIGHT_ALLIES_H

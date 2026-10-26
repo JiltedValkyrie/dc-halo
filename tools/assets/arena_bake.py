@@ -84,7 +84,7 @@ ARENAS = [
     row("c40", 0, "c40_a", 46.84, -42.34, 22.0, "c40_a canyon", "ICEFALL", 4, contract=20),
     row("c40", 1, "c40_a", 162.84, -114.84, 22.0, "c40_a snow bowl", "WHITEOUT", 5, contract=21),
 ]
-# OUTPOST M2: the 19 new Halo CE pieces of the chain (OUTPOST_MISSIONS.md 2.1; spots: J:/halo_scratch/outpost_census CENSUS.md, the verify pass's corrected primary
+# OUTPOST M2: the 19 new Halo CE pieces of the chain (OUTPOST_MISSIONS.md 2.1; spots: <scratch>/outpost_census CENSUS.md, the verify pass's corrected primary
 # table: 22 moved to (175.8, -45.3), 24 widened to r 14, 26 moved to the engine_room trigger's centre). Contract-only: no ARENA row until M3. Exteriors keep the barrier
 # (open ground), the rooms do without (their walls contain the fight); cz is the start floor's height (the census' z) for the coll floors and the room's seed.
 NEW = dict(pick=PICK_CONTRACT, near=AUTO, ring_r=AUTO)

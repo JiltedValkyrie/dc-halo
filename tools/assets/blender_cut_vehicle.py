@@ -35,7 +35,8 @@ import os
 import sys
 from pathlib import Path
 
-ROOT = Path(os.environ.get("DC_HALO_ROOT", r"D:\Workspace-Claude\dc-homebrew\dc-halo"))
+# the dc-halo checkout: DC_HALO_ROOT, else two folders up from this file (Blender --python sets __file__; an exec() over MCP passes it or sets DC_HALO_ROOT)
+ROOT = Path(os.environ.get("DC_HALO_ROOT") or Path(globals().get("__file__") or os.sys.exit("set DC_HALO_ROOT to the dc-halo checkout")).resolve().parents[2])
 # (KEY, LOD) -> the cut. parts: the parts collapsed (the others whole); ratio: target share of their triangles; maxerr: quadric stop (wu);
 # uv_tol: how far a moved corner's UV may leave its chart (texture units; the far cut is under 100 / 60 px, a smear there is invisible).
 VEHICLE_CUTS = {

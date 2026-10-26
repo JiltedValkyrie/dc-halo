@@ -1,6 +1,6 @@
 /* OpenCE aim assist, look curve and zoom (portable, no KOS).
  *
- * D:/Workspace-Claude/game-decomps/xbox/OpenCE/source/
+ * <OpenCE checkout>/source/
  *   game/aim_assist.c   compute_attenuation :142, unit_get_aim_assist_parameters :170, compare_targets :205,
  *                       object_compute_autoaim_target :274, aim_assist_compute_target :330, aim_assist :500,
  *                       player_aim_projectile :542, local_player_aim_assist :640

@@ -203,10 +203,10 @@ conditions. Use `events.json` plus full syntax graph for nested predicates/timeo
 - Local Invader `scenario.json`: ScenarioScript, ScenarioGlobal, ScenarioScriptNode,
   ScenarioScriptNodeTable, trigger and encounter layouts.
 - `tools/assets/export_tags.py`: DCTG/DCTI layout and pointer/tag rebasing rules.
-- Local `D:/Workspace-Claude/game-decomps/n64/halo-64/source/hs/hs_scenario_definitions.h`
+- Local `<Halo 64 checkout>/source/hs/hs_scenario_definitions.h`
   and `hs_runtime.c`: syntax child/next links, flags, script scheduling semantics.
 - Same clone `source/ai/actions.c`: AI scope/sub-index encoding.
-- OpenCE available at `D:/Workspace-Claude/game-decomps/xbox/OpenCE`; inspect matching
+- OpenCE available at `<OpenCE checkout>`; inspect matching
   HS/cinematic/AI functions during runtime implementation. No OpenCE code copied here.
 
 ## Verification and next Claude task

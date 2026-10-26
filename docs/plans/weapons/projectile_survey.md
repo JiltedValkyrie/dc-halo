@@ -1,6 +1,6 @@
 # Projectile pool spec for Halo DCE: all player weapons, AI weapons and grenades share one pool
 
-I did not edit or build anything. All tag values below come from `halotags.load_map` on a50 (pistol, AR, sniper, needler, plasma pistol, plasma rifle, matg grenades), c40 (rocket launcher, shotgun) and a10 (matg, bipeds). OpenCE paths are relative to `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`.
+I did not edit or build anything. All tag values below come from `halotags.load_map` on a50 (pistol, AR, sniper, needler, plasma pistol, plasma rifle, matg grenades), c40 (rocket launcher, shotgun) and a10 (matg, bipeds). OpenCE paths are relative to `<OpenCE checkout>/source`.
 
 ## 1. OpenCE reference (functions and lines)
 

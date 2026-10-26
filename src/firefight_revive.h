@@ -1,4 +1,4 @@
-/* FIREFIGHT, the downed state and the revive circle (docs: D:/tmp/patches/d2_allies_plan.md piece R). Portable (no KOS), host tested by tests/firefight_revive_test.c.
+/* FIREFIGHT, the downed state and the revive circle (docs: <patches>/d2_allies_plan.md piece R). Portable (no KOS), host tested by tests/firefight_revive_test.c.
  * DEPARTURE, not OpenCE: OpenCE has no Firefight and no downed state. A player (or a bot) who dies while a friend is alive is DOWNED for 30 s; a friend who stands inside the circle on the
  * ground around the body and is CROUCHED for 5 s revives it. The circle is flat primitives (an orange-white ring and a pulsing fill, progress = an arc of the ring that fills), drawn additive by
  * the level, no texture, no VRAM. Sounds are OpenCE's own and already in the host paks: sound\sfx\ui\shield_charge (the unit HUD's shield recharge, hud_unit.c:435-468 -> hud_sounds.c:55) while

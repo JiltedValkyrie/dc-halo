@@ -9,7 +9,7 @@ Only a map whose campaign module declares VEHICLES = True has gameplay vehicles 
 ships are cutscene cards) gets only the loops of its machines and controls, and a map with neither is left alone: any earlier output of this tool
 is removed.  A machine type is a machine or control tag with an `lsnd` attachment that the scenario places: the loops share the vehicles' voices.
 
-What OpenCE does and what is baked (D:/Workspace-Claude/game-decomps/xbox/OpenCE/source):
+What OpenCE does and what is baked (<OpenCE checkout>/source):
   objects/objects.c attachments_new :3272-3370   every `lsnd` attachment of an object tag becomes a game_looping_sound with the attachment's
         marker and its primary scale function (function reference - 1, NONE = always audible at scale 1)
   sound/game_sound.c game_looping_sound_new :357-395, update_potentially_audible_looping_sound :1183-1300   the sound is serviced while its

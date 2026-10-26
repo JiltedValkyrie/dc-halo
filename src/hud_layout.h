@@ -4,7 +4,7 @@
  * original Xbox struct bytes, tag_block {count, offset-from-blob-start, 0}, tag_reference {class, 0, 0, tag index}) and walks
  * them exactly as OpenCE does, handing every bitmap draw to a sink. hud.c is the PVR sink.
  *
- * Source of truth, D:/Workspace-Claude/game-decomps/xbox/OpenCE/source/interface/ (see docs/HUD.md):
+ * Source of truth, <OpenCE checkout>/source/interface/ (see docs/HUD.md):
  *   hud_draw.c   hud_calculate_point :1004, get_flash_color :1124, hud_draw_static_element :1427, hud_draw_bitmap_internal :1548,
  *                hud_calculate_bitmap_bounds :1740, hud_draw_meter :1863, hud_draw_numbers :1985, hud_draw_weapon_overlays :1227
  *   hud_weapon.c hud_update_weapon_local_player :690, crosshairs_draw :960, render_weapon_hud :1356, render_grenade_hud :553

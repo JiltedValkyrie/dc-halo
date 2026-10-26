@@ -1,7 +1,7 @@
 /* Vehicle weapons (CE fidelity G / V1, docs/WEAPON_AUDIT.md "Vehicle weapons", docs/VEHICLES.md "Vehicle weapons").
  *
  * Portable: no KOS, no PVR, no level state. The data is weapons.bin v6 (weapon.h: the vehicle weapon records WPN_TYPES.., wpn_mount_t).
- * OpenCE (D:/Workspace-Claude/game-decomps/xbox/OpenCE/source) is authoritative:
+ * OpenCE (<OpenCE checkout>/source) is authoritative:
  *   units/units.c :5570-5600 unit_update: the vehicle copies its gunner's desired_aiming_vector and trigger control (a seat with the gunner
  *     flag; a driver seat that also has it, Banshee / Ghost / Scorpion, drives AND guns); :5833-5880 the aiming update (aiming_velocity_maximum,
  *     aiming_acceleration_maximum, unit_euler_aiming_update :9699 inside the aiming screen bounds :11539, snap when both limits are 0 :5840);

@@ -1,5 +1,6 @@
 """DISCOGRAPHY arena copies (tools/assets/discography_pack.py): the songs as looping AICA ADPCM sounds in the host map's campaign index, so FIREFIGHT can play them through
 dialogue_music_start (src/dialogue.c). The index checks below mirror dialogue_init's. Run: python tests/test_discography_pack.py"""
+import getpass
 import importlib.util
 import os
 import shutil
@@ -117,7 +118,7 @@ class Wiring(unittest.TestCase):
 
     def test_no_private_path_in_the_tool(self):
         text = (ROOT / "tools/assets/discography_pack.py").read_text(encoding="utf-8")
-        for forbidden in ("Downloads", "AlfaTester", "Creative", "jilte", "C:/Users", "J:/"):
+        for forbidden in ("Downloads", "AlfaTester", "Creative", getpass.getuser(), "C:/Users", "J:/"):
             self.assertNotIn(forbidden, text)
 
 

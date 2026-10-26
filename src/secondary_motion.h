@@ -1,6 +1,6 @@
 /* Cortana's chest secondary motion ("CHEST MOTION", driven by the AGE setting 0..99, 0 = OFF): two independent damped springs, the left and the right breast, driven by the
  * posed chest's own acceleration. Portable (no KOS / PVR), host tested by tests/secondary_motion_test.c; the design curves come from the same model
- * (C:\halo_recovery\cortana_jiggle\v2\jig2_sim.py, jig2_curves.png). level.c owns the states (one per Cortana placement), calls jig_update once per frame
+ * (<scratch>\cortana_jiggle\v2\jig2_sim.py, jig2_curves.png). level.c owns the states (one per Cortana placement), calls jig_update once per frame
  * per placement with the posed chest and adds jig_offset_model() of the vertex's side to the vertices her mesh weighted for it (the vertex pad byte,
  * tools/assets/jiggle_weights.py; the side is the sign of the vertex's bind y, +y her left).
  *

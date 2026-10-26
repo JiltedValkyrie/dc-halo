@@ -198,8 +198,8 @@ The checkpoint is copied in RAM by value (`level.c:3831-3846`). Pickup kinds are
 - First-person rigs are resident per BSP, with a fallback of no viewmodel.
 
 ### Critical Files for Implementation
-- d:/Workspace-Claude/dc-homebrew/dc-halo/tools/assets/export_weapons.py
-- d:/Workspace-Claude/dc-homebrew/dc-halo/src/weapon.c (and weapon.h)
-- d:/Workspace-Claude/dc-homebrew/dc-halo/src/gameplay.c (and gameplay.h)
-- d:/Workspace-Claude/dc-homebrew/dc-halo/src/level.c
-- d:/Workspace-Claude/dc-homebrew/dc-halo/tools/assets/build_a10.py (with convert_anims.py and fp_weapon.c)
+- <repo>/tools/assets/export_weapons.py
+- <repo>/src/weapon.c (and weapon.h)
+- <repo>/src/gameplay.c (and gameplay.h)
+- <repo>/src/level.c
+- <repo>/tools/assets/build_a10.py (with convert_anims.py and fp_weapon.c)

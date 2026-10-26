@@ -7,7 +7,7 @@ changes no campaign behaviour. Status: **plan only; revision 5 (2026-10-25; rev 
 Pitch (hers): Peace Walker's Outer Ops (a base you grow, soldiers you recruit and place by skill) + Firefight (the wave battle) + Spartan Ops (a story told in short
 co-op missions after the campaign).
 
-**Setting (strict canon, from the story bible D:/tmp/patches/83_story_opening_draft.md, which holds the Halopedia sources):** 2554, after the war. The player is an adult volunteer of the SPARTAN-IV program (canon: the first class was
+**Setting (strict canon, from the story bible <patches>/83_story_opening_draft.md, which holds the Halopedia sources):** 2554, after the war. The player is an adult volunteer of the SPARTAN-IV program (canon: the first class was
 selected in January 2553). The site is the debris of Alpha Halo at Basis; the enemies are Covenant remnants, surviving Flood and (third side) the Forerunner sentinels. The Chief is missing in action in 2554. The OUTPOST is a provisional
 detachment of Spartans and marines that holds one derelict platform at a time; each held site becomes a recruiting stop and a depot, so the roster grows map by map. Original text only; no canon person is a character.
 **Revision 3 in one paragraph:** armour tiers give small capped bonuses (not cosmetic only); no cap on marine bots, instead hand-cut LOW bodies (male marine, female marine, female Spartan) with a triangle budget per body; every voice (male and female) is imported from Halo 2 at 11 kHz, no crispness required; the reward is the WAR GAMES-style simulation `CHIEF (SIM)`.
@@ -33,7 +33,7 @@ The existing FIREFIGHT main row is not renamed until the OUTPOST hub exists (pie
 ## 2. Voice census (census 2 added for her Halo 2 answer; nothing invented)
 
 Sources: Halo CE: `assets_build/*/audio/audio_manifest.json` (class 19 "unit dialog", pak `aivox`) and OpenCE `units/dialogue_definitions.c`. Halo 2 (her own disc, read-only through the existing tools): `export/h2/maps/*.map` read with
-`tools/assets/h2map.py` (`H2Map.tags`: group, name, size of every tag; `render_model`; the maps are the ones the Cortana build already requires), read 2026-10-25. Scratch scripts: `J:\halo_scratch\scrub53\h2voice*.py` (not in the repo).
+`tools/assets/h2map.py` (`H2Map.tags`: group, name, size of every tag; `render_model`; the maps are the ones the Cortana build already requires), read 2026-10-25. Scratch scripts: `<scratch>\scrub53\h2voice*.py` (not in the repo).
 
 ### 2.1 Halo CE banks (the male voices already in the port)
 

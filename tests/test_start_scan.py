@@ -21,7 +21,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-OPENCE = Path(os.environ.get("OPENCE_SOURCE", "D:/Workspace-Claude/game-decomps/xbox/OpenCE/source"))
+from opence_path import UNAVAILABLE, opence_source  # noqa: E402
+
+OPENCE = opence_source()   # None: OPENCE_SOURCE unset or missing
 # every BSP of the four maps that have an objfeat.pak and scenery rows
 LEGAL_CASES = (("a10", "a10a"), ("a10", "a10b"), ("a10", "a10c"), ("a10", "a10d"), ("a10", "a10e"), ("a10", "a10f"), ("a10", "a10g"), ("a10", "x10hangar"), ("a30", "a30_a"), ("a30", "a30_b"),
                ("a50", "a50_exterior"), ("a50", "a50_hangar"), ("a50", "a50_muster"), ("b30", "b30a"), ("b30", "b30b"))
@@ -166,9 +168,9 @@ class FidelityChecks(unittest.TestCase):
     """The fudge vectors and the loop are OpenCE's (bipeds.c:554 fudge_vectors, :1115 biped_fix_position)."""
 
     def test_fudge_vector_table_is_opence_first_18(self):
+        if OPENCE is None or not (OPENCE / "units/bipeds.c").exists():
+            self.skipTest(UNAVAILABLE)
         src = OPENCE / "units/bipeds.c"
-        if not src.exists():
-            self.skipTest("OpenCE source missing")
         ours = (ROOT / "src/actor_mover.c").read_text(encoding="utf-8", errors="replace")
         theirs = src.read_text(encoding="utf-8", errors="replace")
         def numbers(text):

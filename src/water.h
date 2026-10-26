@@ -2,7 +2,7 @@
  * (src/footstep.c, material_effect_new_from_point). The pure part shared by level.c and the host test (tests/water_test.c). No KOS, no PVR.
  * File: bsp/<name>.dcw (tools/assets/export_water.py); the clusters' designators are in the .dcb (bsp_cluster.fog).
  *
- * CONFIRMED (OpenCE source, D:/Workspace-Claude/game-decomps/xbox/OpenCE/source):
+ * CONFIRMED (OpenCE source, <OpenCE checkout>/source):
  *   scenario/scenario.c:587-644  scenario_get_fog_region_index: the cluster's fog_reference NONE -> no region; bit 15 a fog plane (a plane the BSP
  *                                does not have: none): the plane's region when plane_distance(P) + (the fog's `distance to water plane` when its
  *                                flag bit 0 is set, else 0) < 0; else the reference is a region alone; a region the BSP does not have: none

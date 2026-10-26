@@ -2,7 +2,7 @@
 
 The player HUD is OpenCE's own: the HUD tags in `tags.pak` (hudg, unhi, wphi, grhi, hud#, hmt, ustr) are walked by the same
 logic OpenCE runs, and the bitmaps come from `bitmaps.pak`. Aim assist, the look curve, autocenter and zoom are OpenCE's too.
-OpenCE source: `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source/` (paths below relative to it).
+OpenCE source: `<OpenCE checkout>/source/` (paths below relative to it).
 
 Before this change the port had no crosshair at all (shots left the exact screen centre and nothing marked it), flat
 rectangle bars for shield/health, a seven-segment grenade digit, 12 pips for any magazine, no autoaim, and pitch only from

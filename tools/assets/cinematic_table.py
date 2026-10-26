@@ -31,7 +31,10 @@ import build_cinematics as bc  # noqa: E402
 import campaign_maps  # noqa: E402
 from inspect_campaign import expression_text  # noqa: E402
 
-OPENCE = Path("D:/Workspace-Claude/game-decomps/xbox/OpenCE/source")
+sys.path.append(str(ROOT / "tests"))
+from opence_path import UNAVAILABLE, opence_source  # noqa: E402   OPENCE_SOURCE (environment or config/config.local)
+
+OPENCE = opence_source()   # None when OPENCE_SOURCE is not set or not on this machine
 OP_NAMES = {v: k for k, v in vars(bc).items() if k.isupper() and isinstance(v, int) and 1 <= v <= 40 and k not in ("MAX_PATHS", "PATH_NAME", "MAX_VPATHS")}
 STRUCTURE = {"begin", "begin_random", "if", "set", "=", "!=", ">", "<", ">=", "<=", "+", "-", "*", "/", "and", "or", "not"}
 PREDICATES = {"camera_time", "sound_impulse_time", "unit_get_custom_animation_time", "recording_time", "game_difficulty_get_real", "scenery_get_animation_time", "ai_command_list_status",
@@ -97,6 +100,8 @@ APPROXIMATED = {   # approximation counters of a statement that did emit rows ->
 class OpenCE:
     """hs function name -> 'hs/hs.c:<line> <evaluator> -> <impl> <file>:<line>' from the OpenCE source."""
     def __init__(self):
+        if OPENCE is None:
+            raise SystemExit(UNAVAILABLE)
         self.hs = (OPENCE / "hs" / "hs.c").read_text(encoding="latin-1").split("\n")
         self.cache, self.defs = {}, None
 

@@ -15,7 +15,7 @@ What is compiled (all text comes from the OpenCE tree, nothing is retyped):
 Stubbed in opence_oracle_main.c: object clusters and the object feature pass (the oracle is the level BSP only, like src/bipmove.c), logging, asserts, the
 biped definition accessors.
 
-The OpenCE tree is outside this repository: OPENCE_SOURCE (default D:/Workspace-Claude/game-decomps/xbox/OpenCE/source). Without it, or without a gcc
+The OpenCE tree is outside this repository: OPENCE_SOURCE (environment or config/config.local, read by tests/opence_path.py; no default). Without it, or without a gcc
 that targets a 32 bit `long` (MinGW-w64 does; use `gcc -m32` on Linux, which needs the 32 bit glibc), tests skip.
 Status: UNTESTED on Linux; built and run with MinGW-w64 gcc 16.2 on Windows 11 (the machine of the stage 3 work).
 """
@@ -29,7 +29,10 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-OPENCE = Path(os.environ.get("OPENCE_SOURCE", "D:/Workspace-Claude/game-decomps/xbox/OpenCE/source"))
+sys.path.insert(0, str(HERE.parent))
+from opence_path import UNAVAILABLE, opence_source  # noqa: E402
+
+OPENCE = opence_source()   # None when OPENCE_SOURCE is not set or not on this machine
 
 PREFIX = r'''/* force-included: OpenCE's cseries.h is written for MSVC / a 32 bit target; this lets it compile with MinGW-w64 gcc (long stays 4 bytes there). */
 #include <limits.h>
@@ -208,6 +211,8 @@ def find_gcc():
 
 def build(out=None, quiet=False):
     """Compile and return the executable path; raises RuntimeError when the OpenCE tree or a compiler is missing."""
+    if OPENCE is None:
+        raise RuntimeError(UNAVAILABLE)
     if not (OPENCE / "physics/collision_features.c").exists():
         raise RuntimeError(f"OpenCE source not found at {OPENCE} (set OPENCE_SOURCE)")
     gcc = find_gcc()

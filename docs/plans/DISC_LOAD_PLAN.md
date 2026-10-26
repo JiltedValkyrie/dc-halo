@@ -2,7 +2,7 @@
 
 Status: research done 2026-10-22 (session dc-halo-47), reviewed by the lead (dc-halo-3d). D0 + D1 coded 2026-10-22 (host tested, KOS built, NOT booted; the speed gain is UNVERIFIED until the user's LOADTIME rows). D2 (load-order sort file) coded 2026-10-22, host tested, NOT booted, same caveat. D3 waits for those rows; D6's dead files can go any time.
 
-## What OpenCE does (source: `D:/Workspace-Claude/game-decomps/xbox/OpenCE`)
+## What OpenCE does (source: `<OpenCE checkout>`)
 
 Only four `cache_file_read` call sites read a map at runtime:
 

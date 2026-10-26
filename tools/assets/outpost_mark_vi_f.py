@@ -106,7 +106,7 @@ def swatch_colours(argb):
 def relief_gain(side=512):
     """The bump relief as a gain map (float, side x side): I = 1 + 1.25 * min(D, 0) + 0.5 * max(D, 0), D = dot(n_bump, L) - dot(n_geom, L), L = (0.55, -0.45, 0.70), s = 1.0
     (memory bump-bake-keylight, her approved armour split gains), baked from 9c's Cycles EMIT bakes of the H2 Chief bind (bake_bump / bake_flat, 2048 px) by
-    J:/halo_scratch/dc-halo-03/mk6_relief.py into h2_chief_relief_512.png (L, I / 2). The Dreamcast has no runtime bump for a model that is not the viewer's."""
+    <scratch>/dc-halo-03/mk6_relief.py into h2_chief_relief_512.png (L, I / 2). The Dreamcast has no runtime bump for a model that is not the viewer's."""
     from PIL import Image
     img = Image.open(RELIEF).convert("L")
     if img.size != (side, side):

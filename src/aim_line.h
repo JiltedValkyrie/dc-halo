@@ -1,6 +1,6 @@
 /* The player's shot goes where the reticle is: OpenCE's player_aim_projectile camera trace, portable (no KOS), host tested by tests/aim_line_test.c.
  *
- * OpenCE (D:/Workspace-Claude/game-decomps/xbox/OpenCE/source), CONFIRMED by reading the source 2026-10-25:
+ * OpenCE (<OpenCE checkout>/source), CONFIRMED by reading the source 2026-10-25:
  *   items/weapons.c trigger_create_projectiles :2405-2481: the shot starts at the weapon's `primary trigger` marker with its forward; a unit with
  *     `fires from camera` (the cyborg: unit flags 0x448008, bit 3) moves that origin onto the camera line (units.c unit_adjust_projectile_ray :4974-5002:
  *     origin = camera + direction x ((origin - camera) . direction), camera = unit_get_camera_position :7377: the eye on foot, the seat's camera marker

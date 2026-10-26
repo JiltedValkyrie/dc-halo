@@ -17,6 +17,7 @@ BUILD = ROOT / "assets_build"
 ASSETS = BUILD / "a10"
 sys.path.insert(0, str(ROOT / "tools/assets"))
 import convert_anims as ca  # noqa: E402
+from opence_path import UNAVAILABLE, opence_file  # noqa: E402
 
 MARINE, ELITE, GRUNT, CYBORG = 239, 2438, 2664, 1393   # the a10 antr tags
 SLOT_NAMES = ("fire-1", "fire-2", "charged-1", "charged-2", "chamber-1", "chamber-2")   # weapon_type_animation_list slots 4 5 6 7 2 3, in overlay_action order
@@ -365,12 +366,10 @@ class OverlayLawTests(unittest.TestCase):
     """the pure timing helpers of src/anim.c, mirrored here from the OpenCE source text so a change to either side is noticed.  The C side is
     exercised by tests/anim_test.c (HostTests below)."""
 
-    OPENCE = Path("D:/Workspace-Claude/game-decomps/xbox/OpenCE/source/units/units.c")
-
     def source(self):
-        if not self.OPENCE.exists():
-            self.skipTest("OpenCE source not on this machine")
-        return self.OPENCE.read_text(encoding="utf-8", errors="replace")
+        if opence_file("units/units.c") is None or opence_file("units/units.h") is None:
+            self.skipTest(UNAVAILABLE)
+        return opence_file("units/units.c").read_text(encoding="utf-8", errors="replace")
 
     def test_the_refused_state_list_is_the_opence_one(self):
         text = self.source()
@@ -388,7 +387,7 @@ class OverlayLawTests(unittest.TestCase):
         loops = loops[:loops.index("return result;")]
         self.assertIn("animation->state>=_unit_state_turn_right", loops)
         self.assertIn("animation->state<=_unit_state_move_front", loops)
-        units_h = Path("D:/Workspace-Claude/game-decomps/xbox/OpenCE/source/units/units.h").read_text(encoding="utf-8", errors="replace")
+        units_h = opence_file("units/units.h").read_text(encoding="utf-8", errors="replace")
         states = units_h[units_h.index("_unit_state_idle = 0,"):]
         states = states[:states.index("NUMBER_OF_UNIT_STATES")]
         opence = [m.upper() for m in re.findall(r"_unit_state_(\w+)", states)]
@@ -400,7 +399,7 @@ class OverlayLawTests(unittest.TestCase):
     def test_the_overlay_action_slots_are_the_opence_ones(self):
         text = self.source()
         body = text[text.index("static void unit_animation_start_overlay_action("):text.index("void unit_handle_weapon_state_change(")]
-        units_h = Path("D:/Workspace-Claude/game-decomps/xbox/OpenCE/source/units/units.h").read_text(encoding="utf-8", errors="replace")
+        units_h = opence_file("units/units.h").read_text(encoding="utf-8", errors="replace")
         units_h = units_h[units_h.index("_unit_weapon_class_animation_idle = 0,"):]
         classes = re.findall(r"_unit_weapon_class_animation_(\w+)", units_h[:units_h.index("}")])
         mapped = dict(re.findall(r"case (\d): anim_slot = _unit_weapon_class_animation_(\w+);", body))

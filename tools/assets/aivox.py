@@ -16,7 +16,7 @@ copies the few clips the port can raise into the play group. A dialog.bin conver
 split_dialog() moves them out (after proving no script, conversation or cutscene line uses a class 19 sound) and rebuilds
 dialogue_index.bin.
 
-OpenCE source this follows (D:/Workspace-Claude/game-decomps/xbox/OpenCE/source/):
+OpenCE source this follows (<OpenCE checkout>/source/):
   units/unit_dialogue.c       unit_find_dialogue_variant :1120, unit_dialogue_setup :1190  unit -> udlg
   units/dialogue_definitions.c dialogue_vocalization_lookup :830  fallback chain, resolved here so the runtime never loops
   ai/actors.c / actor.json     actor definition 'noncombat/combat idle speech time' -> idle chatter bounds

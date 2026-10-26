@@ -1,7 +1,7 @@
 # H2b: Halo 2 multiplayer maps as OUTPOST arenas (WAR GAMES)
 
 **Halo: DCE DEPARTURE, port-only extra, not OpenCE.** OpenCE has no Halo 2. What each Halo 2 layout is, how sure we are, and which `default.xbe` function or which data
-check says so is kept in the Halo 2 decomp clone (`D:/Workspace-Claude/game-decomps/xbox/halo2-decompiled`, branch `dce-notes`, `docs/dce_notes/h2_mp_bsp.md` and
+check says so is kept in the Halo 2 decomp clone (`<Halo 2 decomp checkout>`, branch `dce-notes`, `docs/dce_notes/h2_mp_bsp.md` and
 `addresses/h2_mp_bsp.csv`). This file is the pipeline, the numbers and the list of what no boot has proven. The plan it serves: [OUTPOST_MISSIONS.md](OUTPOST_MISSIONS.md) section 5.
 
 ## 1. Pipeline (all PC side; nothing here runs on the Dreamcast)
@@ -94,7 +94,7 @@ free-play ARENA rows like HIGH GROUND: no OUTPOST contract names it yet (`opm_of
 ## 6. Boot-prep checklist (the build session, then her boot)
 
 **Inputs.** Her four maps (`lockout.map`, `zanzibar.map`, `midship.map`, `cyclotron.map` = Ivory Tower) in `export/h2/maps` (git-ignored; `shared.map` must be there too) or in a folder named by
-`DCE_H2_MAPS`. A copy of the four already extracted from her disc image sits in `J:\halo_scratch\outpost_h2bsp\maps`.
+`DCE_H2_MAPS`. A copy of the four already extracted from her disc image sits in `<scratch>\outpost_h2bsp\maps`.
 
 **Convert (PC only, once per map; 15 to 40 s each, any order, before staging).** From the repo root, with a Python that has numpy and Pillow:
 

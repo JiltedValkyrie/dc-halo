@@ -281,7 +281,7 @@ these changes (CONFIRMED by reading `level.c`; coded and host tested, not booted
 Status (2026-10-16): coded, host tests green except one pre-existing editor texture-pak test (unrelated), Dreamcast compile of `devices.c`, `level.c`, `anim.c` and `campaign.c` clean. Dev
 image `out/halo-dce-dev.cdi` built, not booted. Spec and OpenCE evidence table: [plans/doors/SPEC.md](plans/doors/SPEC.md).
 
-OpenCE (confirmed in source, `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source/`):
+OpenCE (confirmed in source, `<OpenCE checkout>/source/`):
 
 - `devices/devices.c` `device_group_change` (:756-801) and `device_group_set_actual_value` (:592-628): a group has one value.
   The "desired" path stores it (false if unchanged or change-once already used) and members ease toward it; the "actual" path
@@ -364,7 +364,7 @@ snap, one-sided, biped cap, live `to_node` trace), `tests/campaign_test.c` (the 
 Status: coded, host tested, built into `out/halo-dce-dev.cdi` (the KOS build of `level.c`, `hud_game.c`, `devices.c` is clean), **not booted**. It exists because a30's `mission_cave` waits for
 `device_group_get bridge_control_position` and the port had no way to set that group (Definition of done item 6, [VEHICLES.md](VEHICLES.md)).
 
-OpenCE (read in `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source/`):
+OpenCE (read in `<OpenCE checkout>/source/`):
 
 - `devices/device_controls.c` `control_place` (:120-135): the placement's control flag 0 becomes the control's flag 0 (usable from both sides), `custom_name_index = scenario value - 1`
   (0 is NONE). `control_touched` (:137-148) toggles when the tag's `triggers_when` is 0 (touched by player); `control_destroyed` (:150-161) when it is 1. `control_toggle` (:164-221) on the
@@ -985,7 +985,7 @@ Tests: `tests/campaign_test.c`, `tests/test_vehicle_scripts.py`, `tests/vehicle_
 
 User report: Xbox versus Dreamcast differences in the a10 opening and mission. Each row: what OpenCE does, what the port did, what changed. Nothing here is booted.
 
-| Item | OpenCE (`D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`) | Port before | Change |
+| Item | OpenCE (`<OpenCE checkout>/source`) | Port before | Change |
 | --- | --- | --- | --- |
 | Doors and blast doors missing after the cryo room | `mission_a10` wakes `x10_post` after the cinematic; its 49 `object_create` calls make the not automatic doors and props (`objects/objects.c:3926-3932 object_new_from_scenario` skips them at load) | `dc_opening` (`campaign_maps/a10.py`) never woke `x10_post`; 36 not automatic doors were never created, hidden since `apply_scripted_objects` (4f209d0) | `dc_opening` wakes `x10_post` right after the movie; `campaign_begin_at` (level select) wakes it too (`wake_track`); an absent door is not solid (`devices_set_absent`); tests `test_real_a10_not_automatic_doors_are_created`, `test_real_sections` |
 | Level select starts past the trigger | in single player OpenCE has no mid-mission entry but a saved game (`saved games/game_state.c:322,351 game_state_revert`); BSP switch volumes do not move the player (`game/players.c:5072-5114`); player start `game/players.c:1275 find_best_starting_location_index` | the sections used the scenario's developer `cheat_*` flags, 4.5 to 23 wu past the first trigger of each segment | each section starts at the middle of the first volume its mission thread waits on (`a10.py SECTION_TRIGGERS`: `bridge_trigger_1`, `bsp1,2`, `lifepod_1_trigger_1`, `tunnel_trigger_close`, `bsp5,6`) in a BSP that has floor there (the tunnel's is a10e, not a10f); `level.c settle_in_volume` puts the feet on the nearest floor with the body clear once the BSP's collision is loaded. Departure: the level select is a Dreamcast debug entry; earlier mission scripts do not rerun. `game_load_level` / `hs_startup` were not traced |

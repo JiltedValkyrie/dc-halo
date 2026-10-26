@@ -79,7 +79,7 @@ code serves the other nine maps (same converter).
 
 ## OpenCE evidence (record in the change description)
 
-All under `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source/`.
+All under `<OpenCE checkout>/source/`.
 
 | Source | Establishes |
 |---|---|

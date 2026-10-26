@@ -1,7 +1,7 @@
 # Menu layout, list + card (2026-10-22; first layout 2026-10-19)
 
 The user's complaint (2026-10-22): every menu text was one big size, so headers, notes and help text got lost on what to choose. Mock-ups
-(`C:\halo_recovery\menu_mockups\`, sheet_C2_43.png) were shown; she picked direction C: a left list and a card.
+(`<scratch>\menu_mockups\`, sheet_C2_43.png) were shown; she picked direction C: a left list and a card.
 
 ## Why it read "all large"
 
@@ -87,7 +87,7 @@ the cache, the glow, the time key, a loose redraw budget and the wiring (main.c 
 
 ## OpenCE trace (unchanged)
 
-Root `D:/Workspace-Claude/game-decomps/xbox/OpenCE`:
+Root `<OpenCE checkout>`:
 
 - `source/interface/ui_widget.c`: `widget_event_function_list_widget_goto_next_item` advances focus and wraps selection;
   `widget_instance_render_text_box`, called by widget rendering, uses definition bounds and clip rectangle.

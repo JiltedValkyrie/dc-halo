@@ -7,10 +7,10 @@ cause: wholly rearward portals inherited full-screen bounds on projection failur
 
 Source trace:
 
-- `D:/Workspace-Claude/game-decomps/n64/halo-64/port/n64/game/n64_render_game.c`:
+- `<Halo 64 checkout>/port/n64/game/n64_render_game.c`:
   render view calls `scenario_location_from_point`, then
   `structure_bsp_get_cluster_pvs` for that one camera cluster.
-- `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source/structures/structure_visibility.c`:
+- `<OpenCE checkout>/source/structures/structure_visibility.c`:
   `structure_visibility_find_camera` calls `bsp3d_test_point`, maps collision
   leaf through `structure->leaves` to cluster. `structure_visibility_compute`
   calls `structure_visibility_find_clusters`; traversal starts from camera

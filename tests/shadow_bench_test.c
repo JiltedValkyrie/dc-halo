@@ -1,4 +1,4 @@
-/* The shadow bench's cost model (D:/tmp/patches/69_shadow_bench_plan.md): the floor area of one ITALIAN blob and one FAIRY cone from the production
+/* The shadow bench's cost model (<patches>/69_shadow_bench_plan.md): the floor area of one ITALIAN blob and one FAIRY cone from the production
  * shadow_quad / shadow_foot_quad, for the a10 bipeds' measured sizes (blob rho 0.146 wu, foot radius 0.061 wu), light overhead and at 45 degrees. */
 #include <assert.h>
 #include <math.h>

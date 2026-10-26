@@ -1,7 +1,7 @@
 /* The Chief's shield flare on the first person arms: the unit's modifier shader, a shader_transparent_plasma (spla), as one additive pass over the hands.
  * Data: shield.bin (tools/assets/plasma_shield.py, which lists the OpenCE traces); level.c draw_shield_arms draws it.
  *
- * OpenCE (D:/Workspace-Claude/game-decomps/xbox/OpenCE/source), CONFIRMED:
+ * OpenCE (<OpenCE checkout>/source), CONFIRMED:
  *   - objects/objects.c:5154-5289 / math/periodic_functions.c:375-380: the cyborg's B out = (recent shield damage) ^ 0.25 (`map to very early`);
  *     the damage is 1.0 after a shield hit and loses 1/60 a tick (damage.c:988, :2149-2167; gameplay_player_t.shield_damage).
  *   - rasterizer_xbox_plasma_energy.c:200-317: intensity = B ^ intensity_exponent; offset = B ^ offset_exponent * offset_amount; the colour is

@@ -15,7 +15,9 @@ BUILD = ROOT / "assets_build"
 sys.path.insert(0, str(ROOT / "tools/assets"))
 import convert_anims as ca  # noqa: E402
 
-UNITS_H = Path("D:/Workspace-Claude/game-decomps/xbox/OpenCE/source/units/units.h")
+from opence_path import UNAVAILABLE, opence_file  # noqa: E402
+
+UNITS_H = opence_file("units/units.h")   # None: OPENCE_SOURCE unset or missing
 
 
 class Clip:
@@ -49,8 +51,8 @@ def bake(node, clips, weights=None, keys=None):
 class BakeTests(unittest.TestCase):
     def test_the_slot_is_the_opence_melee_attack_entry(self):
         """units.h: the weapon class animation list; unit_animation_set_state (units.c:10611) reads _unit_weapon_class_animation_melee_attack"""
-        if not UNITS_H.exists():
-            self.skipTest("OpenCE checkout missing")
+        if UNITS_H is None:
+            self.skipTest(UNAVAILABLE)
         text = UNITS_H.read_text(encoding="utf-8", errors="replace")
         text = text[text.index("_unit_weapon_class_animation_idle = 0,"):]
         classes = re.findall(r"_unit_weapon_class_animation_(\w+)", text[:text.index("}")])

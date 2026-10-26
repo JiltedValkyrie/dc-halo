@@ -4,7 +4,8 @@ Always caveman talk. Not use regular talk. We want save token help make code bet
 
 ## OpenCE is the holy bible
 
-- OpenCE is authoritative for Halo behavior. Source: `D:/Workspace-Claude/game-decomps/xbox/OpenCE`. Use OpenCE, not halo-re, memory, guesses, or invented substitutes.
+- OpenCE is authoritative for Halo behavior. Source: the OpenCE checkout named by OPENCE_SOURCE in config\config.local. Use OpenCE, not halo-re, memory, guesses, or invented substitutes.
+- Never write a local drive path, user name or scratch path into committed text (code, comments, docs, commit messages, patches): refer to config keys (OPENCE_SOURCE, HALO2_XISO ...) or placeholders such as <OpenCE checkout>; tests/test_no_local_paths.py enforces it.
 - Before implementing or changing gameplay, UI, pause/resume, audio, animation, or resource lifecycle: trace relevant OpenCE functions and callers. Record source paths/functions and what they establish in project documentation or the change description.
 - Preserve OpenCE behavior. Allow departures only when necessary for Dreamcast correctness, hardware/resource limits, or performance. Explain the concrete platform constraint, smallest necessary adaptation, and any remaining behavior difference. Convenience alone is not a reason.
 - Push back on human requests outside OpenCE scope unless they meet that Dreamcast exception. Explain the conflict and propose the OpenCE-compatible approach before implementing a departure. Do not silently invent features or treat an unsupported request as source evidence.
@@ -54,6 +55,6 @@ Always caveman talk. Not use regular talk. We want save token help make code bet
 
 ## Halo 2 address data is kept (Halo 2 is the next port)
 
-- Every Halo 2 address, struct layout, tag field offset, constant or behaviour a session finds (retail `default.xbe` virtual addresses, function names, formats) is recorded THE SAME DAY in the user's offline Halo 2 decomp clone, branch `dce-notes`, folder `docs/dce_notes/` (`D:/Workspace-Claude/game-decomps/xbox/halo2-decompiled`): see its `docs/dce_notes/README.md` for the format (one markdown file per topic, CSV rows `va,name,subsystem,what,confidence,source` under `docs/dce_notes/addresses/`).
+- Every Halo 2 address, struct layout, tag field offset, constant or behaviour a session finds (retail `default.xbe` virtual addresses, function names, formats) is recorded THE SAME DAY in the user's Halo 2 decomp clone (HALO2_DECOMP in config\config.local), branch `dce-notes`, folder `docs/dce_notes/`: see its `docs/dce_notes/README.md` for the format (one markdown file per topic, CSV rows `va,name,subsystem,what,confidence,source` under `docs/dce_notes/addresses/`).
 - Scratch notes on J: are not a record: copy them into the clone before the scratch is recycled. Never rewrite another topic's file, never push that clone, and never put Halo 2 addresses only in a commit message or a chat message.
 - Anything a Halo 2 reference was used for in this repo (a departure such as the bot driver) cites its addresses and confidence in the source comment and in the clone.

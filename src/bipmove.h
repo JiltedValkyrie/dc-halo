@@ -1,7 +1,7 @@
 /* OpenCE's biped movement as portable C (no KOS, no PVR): collision_move_pill over the exact collision features of the level's collision
  * BSP, plus the part of biped_update_physics that turns the hits into a ground plane and a support surface.
  *
- *   OpenCE (D:/Workspace-Claude/game-decomps/xbox/OpenCE/source)
+ *   OpenCE (<OpenCE checkout>/source)
  *     units/bipeds.c           biped_get_physics_pill :664, biped_find_nearby_support_surface :2307, biped_update_physics :2371
  *                              (collision_move_pill call :2633, stick surface :2659, support rule :2842), biped_update_moving :3534
  *     physics/collisions.c     collision_get_features_in_sphere :875, collision_fix_pill :986, collision_move_point :1273,

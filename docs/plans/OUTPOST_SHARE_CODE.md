@@ -169,7 +169,7 @@ Every decoded field is clamped or the code is rejected (never trusted): version,
 
 Her words: "Designate a bot imported from a player with an icon that is a crude pixel art of a silhouette being human imported, or whatever." **Only imported player bots show it.** Built-in recruits, the three companions, walk-ins and CHIEF (SIM) never do.
 
-**The art:** hand-pixelled on a 10 x 10 grid: a head-and-shoulders silhouette with a small mark at its right. Preview (scaled x16, on the pickup plate style): `D:/tmp/outpost_import_icon_preview_v2.png`. It is made by `J:/halo_scratch/outpostshare_answers/icon_preview.py` from the same rect list the game will draw. No auto-convert, no texture. `D:/tmp/outpost_import_icon_preview.png` (v1) is superseded.
+**The art:** hand-pixelled on a 10 x 10 grid: a head-and-shoulders silhouette with a small mark at its right. Preview (scaled x16, on the pickup plate style): `<scratch>/outpost_import_icon_preview_v2.png`. It is made by `<scratch>/outpostshare_answers/icon_preview.py` from the same rect list the game will draw. No auto-convert, no texture. `<scratch>/outpost_import_icon_preview.png` (v1) is superseded.
 
 ```
 ..###.....

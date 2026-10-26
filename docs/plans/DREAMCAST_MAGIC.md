@@ -45,7 +45,7 @@ User rulings, 2026-10-22:
 | G4 | backdrops: a10 `draw_space_*`; a30/b30/a50 `gsky_draw` with `sky_index` set by the viewer; grey ramp | G2 |
 | G5 | main menu restyle, its own patch, last. An ASCII layout mock goes to the user before any code | user OK on the mock |
 
-Each piece goes to the lead as `D:/tmp/patches/40_<piece>.patch`, verified in a clean copy.
+Each piece goes to the lead as `<patches>/40_<piece>.patch`, verified in a clean copy.
 
 ## Hardware limits that shape it
 

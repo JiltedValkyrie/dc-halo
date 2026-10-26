@@ -65,7 +65,7 @@ stated as behaviour. **MISSING** = not read; a phase must read it before coding.
 
 ## OpenCE evidence (record in the change description)
 
-All under `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source/`. Function names are authoritative.
+All under `<OpenCE checkout>/source/`. Function names are authoritative.
 
 | Source | Establishes |
 |---|---|
@@ -110,7 +110,7 @@ All under `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source/`. Function names
 | `units/vehicles.c` `vehicle_preprocess_node_orientations` (:1370-1495), `models/model_animations.c` `aiming_screen_apply` | CONFIRMED (read for P-B3). Order of the pose: the default node orientations, slot 0 `steering` through the aiming grid at `vehicle.turn`, slots 1-3 (roll, throttle, velocity) and 4 (braking, a lookup only), slot 5 `ground-speed` at `wheel / wheel_circumference * frame_count`, then each suspension overlay at `byte / 255 * (frame_count - 1)` (0xff = 1.0), every one a continuous overlay at full weight. The Warthog's slots 1-4 hold -1 (dumped from its `vehicles` block: 0 = 10, 5 = 9), so steering, ground-speed and the four suspensions are the whole pose. |
 | `units/units.c` `unit_enter_seat` / `objects/objects.c` `object_attach_to_marker` (already CONFIRMED above), port `src/level.c` `capture_held` | The seated Chief is placed like an attached object: `vehicle placement * skin[marker node] * bind[node] * marker`, orientation of the marker; his root clip supplies the sitting offset. Applied in P-B3 for a rider flagged 1 (player); the enter animation and the hand IK stay out (adaptation 2). |
 
-Halo-64 (`D:/Workspace-Claude/game-decomps/n64/halo-64`), optimisation only, never behaviour:
+Halo-64 (`<Halo 64 checkout>`), optimisation only, never behaviour:
 
 | Source | Establishes |
 |---|---|

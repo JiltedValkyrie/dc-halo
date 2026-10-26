@@ -1,4 +1,4 @@
-"""FIREFIGHT / OUTPOST vehicles (FFVEH, Halo: DCE DEPARTURE; plan D:/tmp/patches/9c_ffveh_plan.md): the pure rules (src/firefight_vehicles.h,
+"""FIREFIGHT / OUTPOST vehicles (FFVEH, Halo: DCE DEPARTURE; plan <patches>/9c_ffveh_plan.md): the pure rules (src/firefight_vehicles.h,
 tests/firefight_vehicles_test.c) and the level glue pins: the host's vehicles.bin is loaded for the run, FIREFIGHT owns its vehicles, the Warthog's model
 is loaded without a BSP placement, the switch, the arena gravity reaching the vehicles, ffmaw carrying the three files."""
 import os

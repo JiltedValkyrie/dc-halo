@@ -1,6 +1,6 @@
 /* The AI ground driver of a vehicle (VEHICLES P4, docs/VEHICLES.md "AI ground drivers"): an actor in the driver seat of a Ghost or a Wraith drives it.
  *
- * OpenCE (D:/Workspace-Claude/game-decomps/xbox/OpenCE/source) is authoritative:
+ * OpenCE (<OpenCE checkout>/source) is authoritative:
  *   ai/actors.c :1588-1636 actor_input_update: the driver type from the vehi flags (bit 11 ai driver enable, 12 flying, 13 nondirectional, 14 hovering;
  *     the bits are named at ai/actors.c :356-365); a driver without bit 11, or with bit 11 and neither 12 nor 13 (the Warthog, flags 3281), is
  *     `unknown`: a passenger (:1632 vehicle_passenger = type <= unknown) whose actor_move_update gives no movement (actor_moving.c :3266-3275).

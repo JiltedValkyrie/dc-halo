@@ -38,7 +38,7 @@ Project paths, current checkout:
 - `tools/assets/convert_bitmaps.py` `convert_tag`, `vq_encode`, `pack_pak`: existing conversion/format pipeline.
 - `docs/PERF_NOTES.md:681-712`: reflection costs, BASIC slowdown and cache response. `:756` onward: FSAA pending validation; test combinations, do not assume old GPU headroom survives every setting.
 
-Installed KOS root: `D:/Workspace-Claude/dc-homebrew/KallistiOS`.
+Installed KOS root: `<KallistiOS>`.
 
 - `kernel/arch/dreamcast/hardware/video.c` `vid_set_mode_ex`, `vid_set_dithering`: dither default above.
 - `kernel/arch/dreamcast/include/dc/pvr.h:91-106`: mip bias encodings. `hardware/pvr/pvr_prim.c:182`: normal default; `:79`: header packing.
@@ -47,7 +47,7 @@ Installed KOS root: `D:/Workspace-Claude/dc-homebrew/KallistiOS`.
 
 Public cross-check: [KOS header source](https://kos-docs.dreamcast.wiki/pvr__header_8h_source.html), [KOS texture context](https://kos-docs.dreamcast.wiki/group__pvr__ctx__texture.html). Installed source governs actual build.
 
-OpenCE root: `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`.
+OpenCE root: `<OpenCE checkout>/source`.
 
 - `interface/interface.c:668-717` passes tag/script/zoom/flashlight-controlled screen-effect parameters through `rasterizer_screen_effect`; `rasterizer/rasterizer.c:1007` forwards to `_rasterizer_screen_effect`; `rasterizer/xbox/rasterizer_xbox_screen_effect.c:462-490` gates convolution, enhancement, desaturation and video effects. This does NOT establish Grok's fixed tungsten/sun/purple sky palette. Proposed grade deliberately invented, user-authorized.
 - `structures/structure_lens_flares.c` `structure_lens_flares_place` -> `build_structure_lens_flares` (`:142-165`); `:235-270` selects shader-authored flare references and spacing, skips absent references. `render/render.c:414` invokes `rasterizer_lens_flares_draw` after screen fog. Confirms authored flare sources, not eight nearest arbitrary lights. Runtime occlusion/size/fade trace still required before claiming source-faithful flare implementation.

@@ -3,7 +3,7 @@
 **Read this before touching perf, render, AI, collision, anim or culling code.** This is the approved plan for the M8 perf gate;
 implementation is queued for a separate run (Sonnet Ultracode). It is self-contained: audit evidence with file:line refs is in the
 appendix, OpenCE citations are inline, and the user's pre-authorized decisions are recorded below. Rules from [../../AGENTS.md](../../AGENTS.md)
-apply throughout: OpenCE (`D:/Workspace-Claude/game-decomps/xbox/OpenCE`) is authoritative for behavior, SH4ZAM first for math,
+apply throughout: OpenCE (`<OpenCE checkout>`) is authoritative for behavior, SH4ZAM first for math,
 build to `out/halo-dce-dev.cdi`, the user boots Demul (never the agent), promote only on the user's word.
 
 ## Baseline and goal
@@ -182,7 +182,7 @@ every bucket vs Boot A; DRAW transformed should drop only from P4's diet; visual
 
 ## Phase 6 — OpenCE fidelity A: stop paying for traces OpenCE never does [F; one D] (M) → Boot C
 
-One commit per item; re-trace each OCE citation in `D:/Workspace-Claude/game-decomps/xbox/OpenCE` before coding and record the
+One commit per item; re-trace each OCE citation in `<OpenCE checkout>` before coding and record the
 trace in the change description (AGENTS.md).
 
 1. **PVS gate before sight traces** [F — OCE `ai/ai.c:2314` rejects AI sight by cluster PVS before any raycast]:

@@ -1,7 +1,7 @@
 /* The gameplay actors AND the player on OpenCE's own biped mover (src/bipmove.c): the glue between level.c / gameplay.c and collision_move_pill. The player is amove_player_step
  * below (K2: bipeds.c biped_get_physics_pill :664 gives the player a pill, :3775-3864 is the player branch of biped_update_moving; the port's own velocity model is kept).
  *
- *   OpenCE (D:/Workspace-Claude/game-decomps/xbox/OpenCE/source)
+ *   OpenCE (<OpenCE checkout>/source)
  *     units/bipeds.c   biped_new :4174 (ground_plane = depths_of_hell, biped_find_nearby_support_surface :4183 for climbs_anything only), biped_get_physics_pill :664
  *                      (an AI biped is ONE sphere: height 0, width = collision radius; only a player has the pill height), biped_update_moving :3534-3800
  *                      (an AI biped that is neither slipping nor airborne takes its animation's dx, dy as the velocity: acceleration_maximum = REAL_MAX :3772;

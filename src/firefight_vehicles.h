@@ -1,4 +1,4 @@
-/* FIREFIGHT / OUTPOST vehicles (FFVEH, docs: D:/tmp/patches/9c_ffveh_plan.md). Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight; the campaign is untouched.
+/* FIREFIGHT / OUTPOST vehicles (FFVEH, docs: <patches>/9c_ffveh_plan.md). Halo: DCE DEPARTURE, not OpenCE: OpenCE has no Firefight; the campaign is untouched.
  * Her decision (2026-10-25, via the lead):
  *   - the friendly Warthog spawns near the player at the start of every run, and again at a wave BREAK if it was destroyed or abandoned (so it is always there);
  *   - COVENANT side only, waves 4 and 8: one Ghost, driven by an elite or a jackal (P4's ground driver); after its driver dies it is a prize anyone may board.
