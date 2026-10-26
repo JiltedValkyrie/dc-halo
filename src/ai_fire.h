@@ -24,6 +24,7 @@
 #ifndef AI_FIRE_H
 #define AI_FIRE_H
 
+#include <math.h>
 #include <stdint.h>
 #include "weapon.h"
 
@@ -209,7 +210,7 @@ static inline int ai_fire_step(ai_fire_t *f, const ai_fire_in_t *in, uint32_t *r
         float rate = p->rate_of_fire * in->rows.rate_of_fire;
         const wpn_ai_pattern_t *pat = aif_pattern(f, p);
         if (pat && pat->rate_of_fire > 0.0f) rate *= pat->rate_of_fire;
-        unsigned delay = rate > 0.0f ? (unsigned)(AIF_TICKS / rate) : 255u;   /* (short)fast_ftol(TICKS / rate) truncates */
+        unsigned delay = rate > 0.0f ? (unsigned)lrintf(AIF_TICKS / rate) : 255u;   /* (short)fast_ftol(TICKS / rate): fast_ftol is rint, cseries.h:335-343 (FISTP, round to nearest), not a truncation */
         if (delay < 2u) delay = 2u;
         if (delay > interval) interval = delay;
     }

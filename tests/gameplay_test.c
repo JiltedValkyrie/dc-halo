@@ -1752,6 +1752,16 @@ static void fire_machine(void) {
     memset(&f, 0, sizeof(f)); n = 0;
     for (int t = 0; t < 60; t++) if (ai_fire_step(&f, &in, &rng, lof_cb, &lof, aim)) pulls[n++] = t;
     CHECK(n >= 3 && pulls[2] - pulls[1] == 2, "never faster than every 2 ticks");
+    /* (short)fast_ftol(30 / rate) rounds to nearest (cseries.h:335-343): rate 4 = 7.5 -> 8 ticks, 4.4 = 6.82 -> 7 (a truncation gave 7 and 6) */
+    in.rows.rate_of_fire = 1.0f; p.rate_of_fire = 4.0f;
+    memset(&f, 0, sizeof(f)); rng = 99u; n = 0;
+    for (int t = 0; t < 60; t++) if (ai_fire_step(&f, &in, &rng, lof_cb, &lof, aim)) pulls[n++] = t;
+    CHECK(n >= 3 && pulls[2] - pulls[1] == 8, "rate 4: rint(7.5) = a pull every 8 ticks (%d)", n >= 3 ? pulls[2] - pulls[1] : -1);
+    p.rate_of_fire = 4.4f;
+    memset(&f, 0, sizeof(f)); rng = 99u; n = 0;
+    for (int t = 0; t < 60; t++) if (ai_fire_step(&f, &in, &rng, lof_cb, &lof, aim)) pulls[n++] = t;
+    CHECK(n >= 3 && pulls[2] - pulls[1] == 7, "rate 4.4: rint(6.82) = a pull every 7 ticks (%d)", n >= 3 ? pulls[2] - pulls[1] : -1);
+    p.rate_of_fire = 5.0f;
     in.rows.rate_of_fire = 1.0f;
     /* the weapon's own limit */
     in.min_interval = 9;
