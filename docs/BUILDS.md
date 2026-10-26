@@ -5,3 +5,4 @@ One row per image made (the build number is images made for that version, not co
 
 | Version | Build | Commit | Image | sha256 | Date |
 |---|---|---|---|---|---|
+| 0.3.8 | 1 | 8b09a38 | halo-dce-v0.3.8-b1.cdi | 1e566ef5b781c33c29c36f050f67df148abd1b7d414d5a3e5a16f9f35471b989 | 2026-10-26 |
