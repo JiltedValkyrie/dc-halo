@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FORBIDDEN = re.compile(r"(?i)\bvram\b|video memory|texture memory|\bram\b|\bmemory\b|\bcpu\b|\bgpu\b|graphics chip|\bcosts?\b|\bcheap(?:er|est)\b|\bexpensive\b")
-CREDIT = "SH4DOW-DC (c) 2026 Jilted Valkyrie"
+CREDIT = "SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie"
 
 
 def read(path):
@@ -65,9 +65,11 @@ class MenuText(unittest.TestCase):
 
     def test_foggy_hill_credit(self):
         draw = read("src/menu_draw.c")
-        self.assertEqual(draw.count(CREDIT), 2)   # FOGGY HILL (LOW) and (HIGH), 2026-10-24
-        i = draw.index(CREDIT)
-        self.assertIn("the soft limb shade", draw[i - 300:i])   # FOGGY HILL (HIGH)'s note (stored value 9 comes first)
+        self.assertEqual(draw.count(CREDIT), 3)   # FAIRY, FOGGY HILL (LOW) and (HIGH): every SH4DOW-DC shadow says whose it is (2026-10-25, her order)
+        f = draw.index(CREDIT)
+        self.assertIn("up to 8 cones a character.", draw[f - 300:f])   # FAIRY's note (stored value 4 comes first)
+        i = draw.index(CREDIT, f + 1)
+        self.assertIn("the soft limb shade", draw[i - 300:i])   # FOGGY HILL (HIGH)'s note (stored value 9 comes next)
         j = draw.index(CREDIT, i + 1)
         self.assertIn("Soft limb shade in cutscenes", draw[j - 300:j])   # FOGGY HILL (LOW)'s note
         row = next(line for line in read("README.md").splitlines() if line.startswith("| Object shadows | off,"))
