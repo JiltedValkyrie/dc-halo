@@ -441,7 +441,7 @@ static void page_main(page_t *p, const menu_t *m) {
 
 /* A HIGH SCORES entry's arena (the high nibble of its side byte, firefight.h FF_PICKS): nothing for PURGATORY (old entries are PURGATORY), ", NAME" for the others. */
 static const char *arena_suffix(unsigned pick) {
-    static const char *const names[MENU_FF_ARENAS] = { "", ", TERMINUS", ", LANDFALL", ", HIGH GROUND", ", ICEFALL", ", WHITEOUT", ", LANDFALL", ", SALT PAN", ", KESTREL YARD", ", VARGA RING", ", LOW CAIRN", ", DEAD LIGHT", ", LOCKOUT", ", ZANZIBAR", ", MIDSHIP" };
+    static const char *const names[MENU_FF_ARENAS] = { "", ", TERMINUS", ", LANDFALL", ", HIGH GROUND", ", ICEFALL", ", WHITEOUT", ", LANDFALL", ", SALT PAN", ", KESTREL YARD", ", VARGA RING", ", LOW CAIRN", ", DEAD LIGHT", ", LOCKOUT", ", ZANZIBAR", ", MIDSHIP", ", IVORY TOWER" };
     return pick < MENU_FF_ARENAS ? names[pick] : "";
 }
 
@@ -455,7 +455,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
     };
     const int side = m->ff_side >= 0 && m->ff_side < MENU_FF_SIDES ? m->ff_side : 0;
     const int ok = menu_ff_side_ok(m, side);
-    static const char *const arenas[MENU_FF_ARENAS] = { "PURGATORY", "TERMINUS", "LANDFALL", "HIGH GROUND", "ICEFALL", "WHITEOUT", "LANDFALL", "SALT PAN", "KESTREL YARD", "VARGA RING", "LOW CAIRN", "DEAD LIGHT", "LOCKOUT", "ZANZIBAR", "MIDSHIP" };   /* firefight.h ff_pick_names */
+    static const char *const arenas[MENU_FF_ARENAS] = { "PURGATORY", "TERMINUS", "LANDFALL", "HIGH GROUND", "ICEFALL", "WHITEOUT", "LANDFALL", "SALT PAN", "KESTREL YARD", "VARGA RING", "LOW CAIRN", "DEAD LIGHT", "LOCKOUT", "ZANZIBAR", "MIDSHIP", "IVORY TOWER" };   /* firefight.h ff_pick_names */
     static const char *const arena_notes[MENU_FF_ARENAS] = {
         "PURGATORY: a flat floor, the barrier 55 m out, the host map's sky and music.",
         "TERMINUS: a darker, tighter flat ruin, the barrier 43 m out, half gravity (another small moon), and a wave 10 gone wild.",
@@ -471,7 +471,8 @@ static void page_firefight(page_t *p, const menu_t *m) {
         "DEAD LIGHT: a night arena, the floor and the barrier near black. Bring the flashlight. Barrier 49 m out.",
         "LOCKOUT: a Halo 2 war game: a tight structure of stairs, decks and narrow lanes under the snow. Barrier 67 m out.",
         "ZANZIBAR: a Halo 2 war game on a sunlit beach: a seawall, a big wheel, a gate and a crane. Barrier 67 m out.",
-        "MIDSHIP: a Halo 2 war game in a small covenant-style hall: a central pillar, ramps, glass and light panels. Barrier 67 m out."
+        "MIDSHIP: a Halo 2 war game in a small covenant-style hall: a central pillar, ramps, glass and light panels. Barrier 67 m out.",
+        "IVORY TOWER: a Halo 2 war game in a park of concrete blocks, a pool and glass. Barrier 67 m out."
     };
     const int arena = m->ff_arena >= 0 && m->ff_arena < MENU_FF_ARENAS ? m->ff_arena : 0;
     const unsigned arena_mask = menu_ff_arena_mask(m);   /* the card lists only the arenas this side's host offers (4 on a host with real-level arenas) */

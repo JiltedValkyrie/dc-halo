@@ -90,14 +90,14 @@ class ArenaWiring(unittest.TestCase):
         import re
         names = ["PURGATORY", "TERMINUS", "LANDFALL", "HIGH GROUND", "ICEFALL", "WHITEOUT"]
         o6 = ["LANDFALL", "SALT PAN", "KESTREL YARD", "VARGA RING", "LOW CAIRN", "DEAD LIGHT"]   # OUTPOST O6: the missions' flat arenas, picks 6..11
-        h2 = ["LOCKOUT", "ZANZIBAR", "MIDSHIP"]   # H2b: the Halo 2 war games, picks 12 to 14
+        h2 = ["LOCKOUT", "ZANZIBAR", "MIDSHIP", "IVORY TOWER"]   # H2b: the Halo 2 war games, picks 12 to 15
         quoted = ", ".join(f'"{n}"' for n in names + o6 + h2)
         self.assertIn("static const char *const ff_pick_names[FF_PICKS] = { " + quoted + " };", read("src/firefight.h"))
         menu_n = int(re.search(r"#define MENU_FF_ARENAS (\d+)", read("src/menu.h")).group(1))
-        self.assertIn(menu_n, (6, 12, 13, 14, 15))   # 12 once d2's MISSIONS page offers O6's arenas, 13 and 14 with the Halo 2 war games
+        self.assertIn(menu_n, (6, 12, 13, 14, 15, 16))   # 12 once d2's MISSIONS page offers O6's arenas, 13 and 14 with the Halo 2 war games
         self.assertIn("static const char *const arenas[MENU_FF_ARENAS] = { " + ", ".join(f'"{n}"' for n in (names + o6 + h2)[:menu_n]) + " };", read("src/menu_draw.c"))
         table = read("src/firefight_arenas.h")
-        self.assertEqual(re.findall(r'"([A-Z ]+)", (\d+),\n    \}', table), [("LANDFALL", "2"), ("HIGH GROUND", "3"), ("ICEFALL", "4"), ("WHITEOUT", "5"), ("LOCKOUT", "12"), ("LOCKOUT", "12"), ("ZANZIBAR", "13"), ("ZANZIBAR", "13"), ("MIDSHIP", "14"), ("MIDSHIP", "14")])   # the last four: the Halo 2 war games on c40 and b30
+        self.assertEqual(re.findall(r'"([A-Z ]+)", (\d+),\n    \}', table), [("LANDFALL", "2"), ("HIGH GROUND", "3"), ("ICEFALL", "4"), ("WHITEOUT", "5"), ("LOCKOUT", "12"), ("LOCKOUT", "12"), ("ZANZIBAR", "13"), ("ZANZIBAR", "13"), ("MIDSHIP", "14"), ("MIDSHIP", "14"), ("IVORY TOWER", "15"), ("IVORY TOWER", "15")])   # the last four: the Halo 2 war games on c40 and b30
         level = read("src/level.c")
         self.assertIn("unsigned level_firefight_arenas(int side) {", level)
         self.assertIn("if (!FIREFIGHT_BSP_ARENA || ff_pick_flat_row(pick) >= 0) return NULL;", level)

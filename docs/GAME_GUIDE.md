@@ -201,6 +201,8 @@ progress the row is not listed. This build has the arena, the waves and the high
   67 m out, PURGATORY's music, Halo's own gravity. Its big wheel, gate and crane are not in yet.
   **MIDSHIP** (departure, from Halo 2): the war game on the Halo 2 map of that name, converted the same way: a small hall round a central pillar, with ramps, panels of glass and light; the barrier 67 m out,
   PURGATORY's music, Halo's own gravity. A tight map: expect close fights.
+  **IVORY TOWER** (departure, from Halo 2): the war game on the Halo 2 map of that name, converted the same way: a park of concrete blocks, a pool and glass; the barrier 67 m out,
+  PURGATORY's music, Halo's own gravity. The biggest and heaviest of the war games: a lower frame rate than the others is likely, FRAME RATE 60 helps.
   **OUTPOST missions** (departure): six more flat arenas, all with normal gravity and PURGATORY's music: **LANDFALL** (barrier 40 m, enemies 30 m out; on the Silent Cartographer
   LANDFALL is the real beach instead), **SALT PAN** (55 m, a bare white flat), **KESTREL YARD** (46 m, walls and crates), **VARGA RING** (49 m, pillars, dark rust), **LOW CAIRN** (49 m, rocks) and
   **DEAD LIGHT** (49 m, a floor near black at night). With PURGATORY and TERMINUS they are the eight missions, in that order: one fought against FLOOD, COVENANT or FORERUNNER is a contract (24 in all),
