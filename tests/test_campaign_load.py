@@ -49,6 +49,8 @@ class CampaignLoad(unittest.TestCase):
                 path = tmp / f"{name}.dccp"
                 path.write_bytes(report["files"][f"{name}.dccp"])
                 paths.append(str(path))
+            if not paths:
+                self.fail("NOTHING CHECKED: no package compiled (absent or unreadable: %s)" % ", ".join(absent))
             exe = tmp / "campaign_load_test.exe"
             inc = ROOT / "third_party/sh4zam/include"
             cmd = [gcc, "-std=gnu17", "-Wall", "-Wextra", "-I", str(ROOT / "src"), "-Dmemalign(a,n)=malloc(n)"]
