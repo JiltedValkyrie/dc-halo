@@ -250,6 +250,25 @@ int main(void) {
         for (float r = FF_RADIUS - FF_BARRIER_FADE; r <= FF_RADIUS; r += 0.1f) { const float v = ff_barrier_alpha(&ff_arenas[0], r); CHECK(v >= last); last = v; }
         CHECK(ff_barrier_alpha(&ff_arenas[0], FF_RADIUS) == 1.0f && ff_barrier_alpha(&ff_arenas[0], FF_RADIUS + 5.0f) == 1.0f);
     }
+    /* the wall fades in per stretch of wall by its distance from the camera (her request 2026-10-26): none at 10 wu, smooth in to full strength at 5, brighter again to the touch */
+    {
+        CHECK(ff_barrier_alpha_d(10.0f) == 0.0f && ff_barrier_alpha_d(12.0f) == 0.0f && ff_barrier_alpha_d(100.0f) == 0.0f);          /* nothing from 10 wu out: the segment is skipped */
+        CHECK(fabsf(ff_barrier_alpha_d(7.5f) - 0.275f) < 1e-4f);                                                                      /* 7.5 wu: smoothstep 0.5 x 0.55 */
+        CHECK(fabsf(ff_barrier_alpha_d(5.0f) - 0.55f) < 1e-4f);                                                                       /* 5 wu: fully faded in, 0.55 */
+        CHECK(fabsf(ff_barrier_alpha_d(2.0f) - 0.82f) < 1e-4f);                                                                       /* 2 wu: 0.55 + 0.45 x 0.6 */
+        CHECK(ff_barrier_alpha_d(0.0f) == 1.0f && ff_barrier_alpha_d(-1.0f) == 1.0f);                                                 /* at the touch: 1 */
+        float last = 0.0f;
+        for (float d = 10.0f; d >= 0.0f; d -= 0.05f) { const float v = ff_barrier_alpha_d(d); CHECK(v >= last - 1e-6f); last = v; }   /* monotone towards the wall */
+        const float a[3] = { 0, 0, 0 }, b[3] = { 4, 0, 0 };
+        CHECK(fabsf(ff_segment_distance(2.0f, 3.0f, a, b) - 3.0f) < 1e-5f && fabsf(ff_segment_distance(-3.0f, 4.0f, a, b) - 5.0f) < 1e-5f && fabsf(ff_segment_distance(7.0f, 4.0f, a, b) - 5.0f) < 1e-5f);   /* beside, past either end */
+        int shown = 0;   /* a camera 3 wu from the wall of a 22 wu ring: the 48 segments within 10 wu, not the whole ring */
+        for (int i = 0; i < 48; i++) {
+            const float a0 = (float)i * (6.2831853f / 48.0f), a1 = (float)(i + 1) * (6.2831853f / 48.0f);
+            const float p0[3] = { 22.0f * cosf(a0), 22.0f * sinf(a0), 0.0f }, p1[3] = { 22.0f * cosf(a1), 22.0f * sinf(a1), 0.0f };
+            shown += ff_barrier_alpha_d(ff_segment_distance(19.0f, 0.0f, p0, p1)) > 0.0f;
+        }
+        CHECK(shown >= 8 && shown <= 16);
+    }
     /* a walk: a body pushed at the barrier from many directions never gets a step that ends outside it */
     {
         ff_world_t w = world(31u, 0, 0);

@@ -25,7 +25,8 @@
 #define FF_RING_INNER 12        /* the inner ring: 8 weapons, frag, plasma grenade, 2 health */
 #define FF_RING_OUTER 8         /* the outer ring: one ammo box per weapon kind that has a magazine (ammo for the guns on the inner ring) */
 #define FF_RING_ITEMS (FF_RING_INNER + FF_RING_OUTER)
-#define FF_BARRIER_FADE 3.0f    /* the barrier shows within this of its edge */
+#define FF_BARRIER_FADE 10.0f   /* the barrier's wall shows within this of the camera (her request 2026-10-26: "only needs to be visible within 5-10 wu of the camera"), per stretch of wall */
+#define FF_BARRIER_FULL 5.0f    /* ... and is at full strength this close */
 
 /* The arenas (user 2026-10-25): one table, the FIREFIGHT page's ARENA row. PURGATORY is the first arena (white floor, R 18); TERMINUS the second (a smaller, darker ruin). Everything an arena changes is here:
  * the barrier radius, the weapon ring and spawn circle radii, the prop mix (the cumulative thresholds out of 255 of crate, pillar, wall, the rest slab) and colours, the floor, rim and barrier tints, the gravity scale
@@ -629,13 +630,28 @@ static inline float ff_floor_at(const ff_world_t *w, float x, float y) {
     return z == FF_NO_GROUND ? w->bsp->centre[2] : z;
 }
 
-/* The barrier's opacity 0..1 for a point at radius r from the axis: nothing beyond FF_BARRIER_FADE of the edge, quadratic towards it (the draw scales it). */
-static inline float ff_barrier_alpha(const ff_arena_t *arena, float r) {
-    const float d = arena->radius - r;
-    if (d >= FF_BARRIER_FADE) return 0.0f;
-    if (d <= 0.0f) return 1.0f;
-    const float k = 1.0f - d * (1.0f / FF_BARRIER_FADE);
-    return k * k;
+/* Horizontal distance from the point (px, py) to the wall segment a -> b (their x, y). */
+static inline float ff_segment_distance(float px, float py, const float a[3], const float b[3]) {
+    const shz_vec2_t ab = shz_vec2_init(b[0] - a[0], b[1] - a[1]), ap = shz_vec2_init(px - a[0], py - a[1]);
+    const float l2 = shz_vec2_magnitude_sqr(ab);
+    float t = l2 > 1.0e-9f ? shz_vec2_dot(ap, ab) / l2 : 0.0f;
+    if (t < 0.0f) t = 0.0f;
+    if (t > 1.0f) t = 1.0f;
+    return shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(ap.x - ab.x * t, ap.y - ab.y * t)));
 }
+/* The barrier wall's opacity 0..1 for a stretch of wall at horizontal distance d from the camera: nothing from FF_BARRIER_FADE out, smoothly in to FF_BARRIER_FULL, then brighter again
+ * towards the touch (0.55 at FF_BARRIER_FULL, 1 at the wall); level.c draws each segment with its own d and skips the ones beyond FF_BARRIER_FADE. */
+static inline float ff_barrier_alpha_d(float d) {
+    if (d >= FF_BARRIER_FADE) return 0.0f;
+    if (d < 0.0f) d = 0.0f;
+    const float span = FF_BARRIER_FADE - FF_BARRIER_FULL;
+    float k = (FF_BARRIER_FADE - d) * (1.0f / span);
+    if (k > 1.0f) k = 1.0f;
+    const float smooth = k * k * (3.0f - 2.0f * k);
+    const float touch = d >= FF_BARRIER_FULL ? 0.0f : 1.0f - d * (1.0f / FF_BARRIER_FULL);
+    return smooth * (0.55f + 0.45f * touch);
+}
+/* The same for a point at radius r from the axis: its distance to the edge is the distance to the wall (the edge test and the old callers). */
+static inline float ff_barrier_alpha(const ff_arena_t *arena, float r) { return ff_barrier_alpha_d(arena->radius - r); }
 
 #endif
