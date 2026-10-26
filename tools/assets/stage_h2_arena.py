@@ -80,25 +80,28 @@ def host_phys(host: Path) -> bytes:
     raise ValueError(f"{host}/bsp has no .dcm with biped rows: stage the host map first")
 
 
-def stage(src: Path, host: Path, name: str, force: bool = False) -> dict:
+def stage(src: Path, host: Path, name: str, force: bool = False, objects: bool = False) -> dict:
+    """Stage `name` from the converter output `src` into the host folder. objects: the variant with the placed scenery, machines and crates (<name>.objects.{dcb,dco,dcn,h2bm}, convert_h2bsp.py
+    --objects) instead of the plain level; the collision files are the same either way. The staged files are named <name>.* in both cases."""
     src, host = Path(src), Path(host)
     out = {}
+    stem = name + (".objects" if objects else "")
     if not force and (host / "bsp" / (name + ".dcb")).exists():
         raise FileExistsError(f"{host}/bsp/{name}.dcb exists: --force to stage the arena again")
     phys = host_phys(host)
-    check_tag_ids(host, src / f"{name}.h2bm")
+    check_tag_ids(host, src / f"{stem}.h2bm")
     merged = None
-    if (src / f"{name}.h2bm").exists():
+    if (src / f"{stem}.h2bm").exists():
         pak = host / "bitmaps.pak"
         if not pak.exists():
             raise FileNotFoundError(f"{pak}: the host has no bitmaps.pak")
-        merged = merge_bitmaps(pak.read_bytes(), (src / f"{name}.h2bm").read_bytes()) if not force or not _already(pak, src, name) else None
-    missing = [name + s for s in BSP_SUFFIXES + (".dcm",) if not (src / (name + s)).exists()]
+        merged = merge_bitmaps(pak.read_bytes(), (src / f"{stem}.h2bm").read_bytes()) if not force or not _already(pak, src / f"{stem}.h2bm") else None
+    missing = [(stem if s in (".dcb", ".dco", ".dcn") else name) + s for s in BSP_SUFFIXES + (".dcm",) if not (src / ((stem if s in (".dcb", ".dco", ".dcn") else name) + s)).exists()]
     if missing:   # nothing is written unless every file is there: the host offers an arena on its .dcb alone, so a lone .dcb would be a load failure
         raise FileNotFoundError(f"{src}: converter output incomplete, missing {', '.join(missing)}")
     (host / "bsp").mkdir(parents=True, exist_ok=True)
     for s in BSP_SUFFIXES:
-        shutil.copyfile(src / (name + s), host / "bsp" / (name + s))
+        shutil.copyfile(src / ((stem if s in (".dcb", ".dco", ".dcn") else name) + s), host / "bsp" / (name + s))
         out[name + s] = (host / "bsp" / (name + s)).stat().st_size
     dcm = splice_phys((src / f"{name}.dcm").read_bytes(), phys)
     (host / "bsp" / f"{name}.dcm").write_bytes(dcm)
@@ -119,10 +122,10 @@ def check_tag_ids(host: Path, h2bm: Path):
         raise ValueError(f"Halo 2 tag ids {min(ids)}..{max(ids)} against the host's {count} tags: convert again with --tag-base {count + 1000}")
 
 
-def _already(pak: Path, src: Path, name: str) -> bool:
+def _already(pak: Path, h2bm: Path) -> bool:
     """A re-stage: the host's pak already holds this arena's tag ids (same set), so it is left as it is."""
     have = {e[0] for e in read_pak(pak.read_bytes())}
-    new = {e[0] for e in read_pak((src / f"{name}.h2bm").read_bytes())}
+    new = {e[0] for e in read_pak(h2bm.read_bytes())}
     return new <= have
 
 
@@ -132,10 +135,11 @@ def main(argv=None):
     ap.add_argument("host", help="the host's staged folder (disc/c40, disc/ffc40, ...)")
     ap.add_argument("--bsp", default=None, help="the arena's name (default: the only <name>.dcb in src)")
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--objects", action="store_true", help="the variant with the placed scenery, machines and crates (convert_h2bsp.py --objects)")
     a = ap.parse_args(argv)
     src = Path(a.src)
     name = a.bsp or next(p.stem for p in src.glob("*.dcb"))
-    for k, v in stage(src, Path(a.host), name, a.force).items():
+    for k, v in stage(src, Path(a.host), name, a.force, a.objects).items():
         print(f"  {k}: {v / 1024:.0f} KB")
 
 

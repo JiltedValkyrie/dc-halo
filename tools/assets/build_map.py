@@ -331,10 +331,14 @@ def stage_h2_arenas(host, dst):
     import stage_h2_arena
     from arena_bake import H2_ARENAS
     done = []
+    objects = os.environ.get("H2_OBJECTS") == "1"   # the variant with the placed scenery, machines and crates (convert_h2bsp.py --objects): off unless asked, the hosts are tight on RAM
     for name, (hosts, _pick, _label) in H2_ARENAS.items():
         if host in hosts and (B / "h2" / name / f"{name}.dcb").exists() and Path(dst).exists():
+            variant = objects and (B / "h2" / name / f"{name}.objects.dcb").exists()
+            if objects and not variant:
+                print(f"Halo 2 arena {name}: H2_OBJECTS=1 but no {name}.objects.dcb (convert with --objects); staging the plain level")
             try:
-                stage_h2_arena.stage(B / "h2" / name, Path(dst), name, force=True)
+                stage_h2_arena.stage(B / "h2" / name, Path(dst), name, force=True, objects=variant)
                 done.append(name)
             except (ValueError, FileNotFoundError) as exc:
                 print(f"Halo 2 arena {name} not staged into {dst}: {exc}")
