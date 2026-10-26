@@ -27,6 +27,7 @@
 #include "firefight_hits.h"   /* hit direction arrows (firefight_hits_draw) */
 #include "firefight_chat.h"     /* ... its CHAT LOG tab (83's chat lines) */
 #include "outpost_killz.h"   /* the kill floor of a real-level arena (OpenCE: a unit outside the map is killed / erased) */
+#include "outpost_lanes.h"   /* the spawn lanes beyond the barrier and the outside timers (her request 2026-10-26) */
 #include "firefight_allies.h"   /* ... its WAVE tab (the bots and their states) */
 #include "vmu_bio.h"
 #include "gallery_bios.h"   /* the VMU bios (vmu_bio_set) */
@@ -1785,7 +1786,10 @@ static float firefight_bsp_ground(float x, float y, float *normal_z) {
     return a[2] + (b[2] - a[2]) * t.fraction;
 }
 /* The floor of a spawn spot (exact: the order carries the spot's x, y), else the level's floor under the point; 0 on the plane. */
+static ffsr_lanes_t ff_lanes;   /* the run's spawn lanes beyond the barrier (outpost_lanes.h; firefight_lanes_ensure), count 0: the old inside spots */
 static float firefight_bsp_spot_z(float x, float y) {
+    const int lane = ffsr_lane_at(&ff_lanes, x, y);
+    if (lane >= 0) return ff_lanes.p[lane][2];   /* a lane's own ground (its x, y is the point the picker chose) */
     const ff_bsp_arena_t *a = ff_world.bsp;
     if (!a) return 0.0f;
     for (unsigned i = 0; i < a->spawn_count; i++) if (a->spawns[i][0] == x && a->spawns[i][1] == y) return a->spawns[i][2];
@@ -20290,12 +20294,16 @@ static int firefight_spawn_sight(void *user, const float eye[3], const float spo
     coll_trace_t t;
     return !coll_trace_vision(eye, spot, &t);
 }
+static void firefight_lanes_ensure(void);   /* below, before firefight_tick */
 static void firefight_spawn_spot(ff_order_t *o, const float player[2]) {
+    firefight_lanes_ensure();
     float spot[FFSP_MAX_SPOTS][3];
     unsigned n = 0;
     float scale = 1.0f;
     const ff_bsp_arena_t *a = ff_world.bsp;
-    if (a && a->spawn_count) {
+    if (ff_lanes.count) {   /* the lanes beyond the barrier: the enemies come in from outside (outpost_lanes.h); the same out-of-sight / not-near / not-recent rules choose */
+        for (; n < ff_lanes.count && n < FFSP_MAX_SPOTS; n++) memcpy(spot[n], ff_lanes.p[n], sizeof(spot[n]));
+    } else if (a && a->spawn_count) {
         for (; n < a->spawn_count && n < FFSP_MAX_SPOTS; n++) memcpy(spot[n], a->spawns[n], sizeof(spot[n]));
         scale = ff_bsp_spawn_scale(a);   /* OUTPOST M2: the piece's spawn minimum over FFSP_NEAR_WU (the bake's; exactly 1 for the free-play four, 10 wu); a room keeps tier 0 reachable */
     } else {   /* the plane: the arena's spawn circle, as the director's points were */
@@ -20386,10 +20394,50 @@ static void firefight_killz_player_to(const float feet[3]) {   /* the player's l
 }
 static void firefight_killz(void);   /* below, with combat_world and actor_fall_kills */
 
+static float ffsr_ground(void *user, float x, float y, float zc) {   /* the first BSP surface under (x, y), 40 wu down from 25 over the arena's height */
+    (void)user;
+    const float a[3] = { x, y, zc + 25.0f }, b[3] = { x, y, zc - 40.0f };
+    coll_trace_t t;
+    if (!coll_trace_vision(a, b, &t) || t.fraction <= 0.0f) return FFSR_NO_GROUND;
+    return a[2] + (b[2] - a[2]) * t.fraction;
+}
+static int ffsr_sweep(void *user, const float a[3], const float b[3]) {   /* the body sphere along the way in; the barrier lets a body in */
+    (void)user;
+    coll_trace_t t;
+    return !(coll_trace(a, b, FFSR_SWEEP_R, &t) && t.fraction < 1.0f);
+}
+/* The spawn lanes, built ONCE PER RUN on the first tick that needs them (firefight_lanes_ensure): level_firefight sets the run up before level_view has loaded the arena's .dcc, and the unload
+ * of the last run left the collision empty, so a build there would find no ground at all (every lane NO_GROUND, none in use). A BSP arena plans them with ffsr_plan (outpost_lanes.h: a room
+ * has none, a lane must join the play area, fewer than FFSR_MIN_LANES keeps the old baked spots), the plane has its ring. ff_lanes.count is the number IN USE (0: the old inside spots and no
+ * outside rules). */
+static int ff_lanes_ready;
+static void firefight_lanes_ensure(void) {
+    if (ff_lanes_ready) return;
+    const ff_bsp_arena_t *a = ff_world.bsp;
+    if (a && !coll_loaded()) return;   /* the arena's collision is not in yet: ask again next tick */
+    ff_lanes_ready = 1;
+    float c[FFSR_ANGLES], sn[FFSR_ANGLES];
+    for (unsigned k = 0; k < FFSR_ANGLES; k++) { const shz_sincos_t sc = shz_sincosf((float)k * (6.2831853f / (float)FFSR_ANGLES)); c[k] = sc.cos; sn[k] = sc.sin; }
+    static const char *const why_text[4] = { "lanes", "a room: no barrier", "no memory or too wide for the grid", "too few lanes" };
+    int why = 0;
+    if (a) {
+        const int n = a->barrier && a->radius <= FFSR_GRID_MAX_RADIUS ? ffsr_grid_n(a->radius) : 0;
+        int16_t *zc = n ? (int16_t *)malloc((size_t)n * (size_t)n * sizeof(int16_t)) : NULL;
+        uint8_t *reach = n ? (uint8_t *)malloc((size_t)n * (size_t)n) : NULL;
+        ffsr_plan(&ff_lanes, a->centre[0], a->centre[1], a->centre[2], a->radius, a->barrier, a->starts, a->start_count, ffsr_ground, ffsr_sweep, NULL, c, sn, zc, reach, &why);
+        free(zc); free(reach);
+    } else ffsr_build_flat(&ff_lanes, ff_origin_x(&ff_world), ff_origin_y(&ff_world), 0.0f, ff_radius(&ff_world), c, sn);
+    printf("FIREFIGHT lanes: %s: %u of %u spawn lanes beyond the barrier", a ? (a->name ? a->name : a->bsp) : ff_arenas[ff.arena].name, (unsigned)ff_lanes.count, (unsigned)FFSR_ANGLES);
+    if (!ff_lanes.count) printf(" (the old inside spawn spots: %s)", why_text[why]);
+    printf("\n");
+}
+static void firefight_outside_tick(float dt);   /* below, with combat_world (the death event) */
+
 static void firefight_tick(float dt, int accept, int back) {
     if (!firefight_mode) return;
     firefight_unstick();
     firefight_killz();
+    firefight_outside_tick(dt);
     for (int i = 0; i < FF_CALL_MAX; i++) if (ff.call[i].text[0]) ff.call[i].age += dt;
     ff.banner_age += dt;
     if (ff_veh.notice) ff_veh.notice_age += dt;
@@ -20740,6 +20788,57 @@ static void firefight_killz(void) {
     }
     if (ff_allies.player_state == FFA_DOWNED && okz_below(ff_allies.player_v.pos[2], floor_z) && okz_player.valid) {
         memcpy(ff_allies.player_v.pos, okz_player.pos, 12);
+    }
+}
+
+/* The spawn lanes' rules each tick (outpost_lanes.h): an enemy outside the barrier walks to the lane's inside end until it is in (gameplay.c walks a->goal before it chases), and dies when its
+ * outside clock runs out (FFSR_WALKIN_S never inside, FFSR_OUT_S inside once); the player and the Chief bots outside for FFSR_PLAYER_BACK_S are put back on their last ground inside. The
+ * kill is the normal death event (the wave counts it); an outside enemy is a living actor until then, so the wave cannot end early. */
+static okz_safe_t ffsr_player_safe, ffsr_bot_safe[FFA_BOTS];
+static float ffsr_player_out, ffsr_bot_out[FFA_BOTS];
+static ffsr_timer_t ffsr_timer[GP_MAX_ACTORS];
+static uint8_t ffsr_walking[GP_MAX_ACTORS];   /* this tick's goal is the lane's */
+static void firefight_outside_tick(float dt) {
+    firefight_lanes_ensure();
+    if (ff.over || !ff_lanes.count) return;
+    const float ox = ff_origin_x(&ff_world), oy = ff_origin_y(&ff_world), R = ff_radius(&ff_world), out2 = (R + 0.25f) * (R + 0.25f), in_r = R - FFSR_INSIDE_WU;
+    if (!gameplay.player.dead && player_vehicle < 0) {
+        const float feet[3] = { cam[0], cam[1], cam[2] - coll_eye_offset(player_head) };
+        const int outside = shz_vec2_distance_sqr(shz_vec2_init(feet[0], feet[1]), shz_vec2_init(ox, oy)) > out2;
+        if (!outside) okz_note(&ffsr_player_safe, feet, -OKZ_NONE, player_grounded);
+        if (ffsr_friend_step(&ffsr_player_out, outside, dt)) {
+            float to[3];
+            if (okz_place(&ffsr_player_safe, NULL, to)) firefight_killz_player_to(to);
+        }
+    } else ffsr_player_out = 0.0f;
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        gameplay_actor_t *a = &gameplay.actors[i];
+        if (!a->occupied || a->state == GP_DEAD || (a->ai_flags & GP_AI_SEATED)) { ffsr_timer[i].live = 0; ffsr_walking[i] = 0; continue; }
+        const int bot = ff_is_bot_id(a->id) ? (int)(a->id - FF_BOT_ROW0) : -1;
+        const float d2 = shz_vec2_distance_sqr(shz_vec2_init(a->pos[0], a->pos[1]), shz_vec2_init(ox, oy));
+        const int outside = d2 > out2;
+        if (bot >= 0 && bot < FFA_BOTS) {
+            if (!outside) okz_note(&ffsr_bot_safe[bot], a->pos, -OKZ_NONE, 1);
+            if (ffsr_friend_step(&ffsr_bot_out[bot], outside, dt)) {
+                float to[3];
+                if (okz_place(&ffsr_bot_safe[bot], &ffsr_player_safe, to)) { memcpy(a->pos, to, 12); a->vel[0] = a->vel[1] = a->vel[2] = 0.0f; }
+            }
+            continue;
+        }
+        if (!ffa_enemy_faction(a->faction)) continue;   /* a marine or another friend: not on the clock */
+        const int flyer = a->kind == GP_SENTINEL_K;
+        if (ffsr_enemy_step(&ffsr_timer[i], a->id, outside, flyer, dt)) {
+            a->flags &= (uint8_t)~GP_ACTOR_INVULNERABLE;
+            gameplay_damage_actor(&gameplay, i, 1.0e6f, &combat_world);
+            continue;
+        }
+        if (flyer) continue;
+        if (outside && !ffsr_timer[i].entered) {   /* the walk in: the lane's inside end, on this body's radial */
+            const float len = shz_sqrtf(d2), k = len > 1e-3f ? in_r / len : 0.0f;
+            a->goal[0] = ox + (a->pos[0] - ox) * k; a->goal[1] = oy + (a->pos[1] - oy) * k; a->goal[2] = a->pos[2];
+            a->goal_valid = 1; ffsr_walking[i] = 1;
+            a->ai_flags |= GP_AI_FORCE_ACTIVE;   /* gameplay.c tick_dormancy puts a unit the player's PVS cannot see to sleep after 2 s: an outside walker must keep walking */
+        } else if (ffsr_walking[i]) { a->goal_valid = 0; a->ai_flags &= (uint16_t)~GP_AI_FORCE_ACTIVE; ffsr_walking[i] = 0; }   /* in: the AI's own again */
     }
 }
 
@@ -27992,6 +28091,8 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         if (ff.mission >= 0 && !opm_open(outpost.contracts, (unsigned)ff.mission)) ff.mission = -1;   /* ... and only an open one counts (a locked arena played from the plain ARENA row is free play) */
         ff.humans = (uint8_t)ff_match_humans; ff.bots = (uint8_t)ff_match_bots;
         ff_dir_init(&ff.dir, ff_world.seed ^ 0xa5a55a5au, ff_ros.count, ff_arenas[arena].spawn_r, ff_arenas[arena].mayhem);
+        ff_lanes_ready = 0; memset(&ff_lanes, 0, sizeof(ff_lanes));   /* the spawn lanes are built on the first tick, once the arena's collision is in (firefight_lanes_ensure) */
+        memset(ffsr_timer, 0, sizeof(ffsr_timer)); memset(ffsr_walking, 0, sizeof(ffsr_walking)); memset(&ffsr_player_safe, 0, sizeof(ffsr_player_safe)); memset(ffsr_bot_safe, 0, sizeof(ffsr_bot_safe)); ffsr_player_out = 0.0f; memset(ffsr_bot_out, 0, sizeof(ffsr_bot_out));
         if (cc && (cc->flags & OPC_F_MAYHEM)) ff.dir.mayhem = 1;   /* M3: THE LAST RUN runs MAYHEM on its own piece */
         /* DIFFICULTY: the run's step (NORMAL: 3, today's waves). An OUTPOST contract plays step 3 until M3 gives it ff_step_of(stars, level): the row must not move a contract's SUPPLY, EARNED or clear before the MISSIONS page says what it does */
         ff_dir_set_step(&ff.dir, cc ? ff_step_of(cc->stars, contract_diff) : ff.mission >= 0 ? (unsigned)FF_STEP_TODAY : ff_match_step);   /* M3: a chain contract plays stars + the player's offset, clamped (ff_step_of) */
