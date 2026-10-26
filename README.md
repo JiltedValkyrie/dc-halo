@@ -60,12 +60,12 @@ selectable on both, and starting one that is on the other disc shows INSERT DISC
 Details, outputs and host tests: [docs/BUILD.md](docs/BUILD.md). Controls: [docs/CONTROLS.md](docs/CONTROLS.md).
 
 **First start.** With no saved settings the game asks, after PRESS START, which controls you have: CLASSIC, SOUTHPAW, DUAL STICK or KEYBOARD + MOUSE. DUAL STICK warns that it needs two
-sticks, so a PantherDC or a USB4Maple adapter, and lets you keep it or choose another. The answer is saved with the settings (CONTROLS changes it later). With KEYBOARD + MOUSE the menus show
+sticks, so a PantherDC or a USB4Maple adapter, and lets you keep it or choose another. With a second stick, the right stick scrolls the menus up and down like the D-pad (a one-stick pad is unchanged). The answer is saved with the settings (CONTROLS changes it later). With KEYBOARD + MOUSE the menus show
 the keys (ENTER, ESC, Q, E) instead of the pad's buttons and the title says PRESS ENTER. BUTTON GUIDE lists the bindings of the scheme you picked, remaps included.
 
 ## Video settings
 
-Main menu (or pause) > VIDEO. The page has five tabs, switched with the **L and R triggers** (keyboard: Q and E, or
+Main menu (or pause) > VIDEO. The page has five tabs, switched with the **LT and RT triggers** (keyboard: Q and E, or
 PgUp and PgDn): **DISPLAY**, **WORLD**, **OBJECTS**, **REFLECTIONS** and **EFFECTS**. **QUALITY** is in **DISPLAY** only.
 It (Performance, Balanced, Fidelity, Xtreme) sets resolution, anti-aliasing and every performance option on every tab at once. Change any one of those and the label reads **CUSTOM**. Pick a preset again, or **RESTORE DEFAULTS**,
 to set them all. Defaults are **Balanced**. Screen shape and HUD margin are never part of a preset
@@ -213,7 +213,7 @@ playing when you go back to the menu.
   then narrows the lens from 70 to 5 degrees. The near plane follows the nearest surface (down to a few millimetres), so a
   surface in front of the camera is never cut away. The readout shows the lens, the pivot and surface distances.
 - Animation: the model's own animations (the ones the game plays), from the HUD panel (START): a dropdown of every animation the model has
-  (the stand idle first when it has one), PLAY / PAUSE, RESET, and one-frame STEP and SPEED 1x, 0.5x, 0.25x (the panel has five tabs, PLAY, VIEW, LIGHT, MODEL and MORE, switched with L / R, or Q / E on a keyboard, so it stays short). The
+  (the stand idle first when it has one), PLAY / PAUSE, RESET, and one-frame STEP and SPEED 1x, 0.5x, 0.25x (the panel has five tabs, PLAY, VIEW, LIGHT, MODEL and MORE, switched with LT / RT, or Q / E on a keyboard, so it stays short). The
   clip plays IN PLACE: nothing walks off camera (the game's walk, run and turn clips already stay put; vehicle enter / exit, dives
   and machine clips lose their root travel and net turn, keeping their height). A model with none reads NO ANIMATIONS FOR THIS
   MODEL. Orbit, move the pivot and zoom keep working while paused. STICKS: MODEL makes the sticks turn and slide the model
@@ -241,7 +241,7 @@ progress the row is not listed. This build has the arena, the waves and the high
 
 **BASE** (the hub's third row) opens at the first clear of KESTREL YARD. Six facilities go from level 0 to 3 for SUPPLY (100, 250, then 500): the ARMOURY (a grenade more, then you pick your second weapon: rifle or plasma rifle, later shotgun or rocket launcher), the BARRACKS (6, 10, 15, 20 recruits kept), the MOTOR POOL (more vehicles at the start, a gun turret at level 3; an ENGINEER in your roster takes 10% off its price), the MED BAY (reviving 15, 30, 40% faster), COMMS (affinity grows 10, 20, 30% faster) and the SHOOTING RANGE (6, 10, 14 target dummies). PRACTICE starts a solo run on the range: no waves, no score, your records stay as they are.
 
-**CODEX** (the hub's fourth row) has two sections, switched with L and R: ROSTER and STORY. ROSTER shows the card of each of the 21 people (rank and role, hometown, who they are to the others, how they drive, what they say, how they fight, their story). UP / DOWN pick a person, LEFT / RIGHT scroll the card (L / R a page), A talks to someone you have unlocked. **TALK** lists what that person can answer now, new topics first; a topic about someone, something you like or a place asks you to choose which. Their answers depend on how well they know you (the trust tiers STRANGER, ACQUAINTED, TRUSTED, CLOSE, BONDED), on what you told them in YOU and on what happened in your last missions. Talking earns trust, +1 the first time you use a topic with a person in a run, for at most three topics a person; a missing lines file on the disc leaves them speechless. While you fly, your seated team speaks in the chat in their own words.
+**CODEX** (the hub's fourth row) has two sections, switched with LT and RT: ROSTER and STORY. ROSTER shows the card of each of the 21 people (rank and role, hometown, who they are to the others, how they drive, what they say, how they fight, their story). UP / DOWN pick a person, LEFT / RIGHT scroll the card (LT / RT a page), A talks to someone you have unlocked. **TALK** lists what that person can answer now, new topics first; a topic about someone, something you like or a place asks you to choose which. Their answers depend on how well they know you (the trust tiers STRANGER, ACQUAINTED, TRUSTED, CLOSE, BONDED), on what you told them in YOU and on what happened in your last missions. Talking earns trust, +1 the first time you use a topic with a person in a run, for at most three topics a person; a missing lines file on the disc leaves them speechless. While you fly, your seated team speaks in the chat in their own words.
 
 **STORY** (the CODEX's second section, and the hub's last row as a shortcut to it) keeps the outpost's writing for you to read again: the opening (listed once it has played), a report and a diary page for every contract you clear (24), and the ending once TERMINUS is held; an entry you have not earned yet reads ???. A reads one in the reader: it scrolls by itself, UP / DOWN scroll by hand, A pauses, B leaves; reading one to the end the first time earns 25 EARNED, reading it again earns nothing. The opening plays once, right after you finish YOU for the first time. Clearing TERMINUS the first time brings the simulator online and adds CHIEF (SIM) to the ROSTER, announced on a page before the ARMOUR UP page.
 
@@ -302,7 +302,7 @@ progress the row is not listed. This build has the arena, the waves and the high
   enemy +1, a multikill (a kill within 3 s of the last) +1 each kill after the first, a wave with no damage taken +10 (the
   roadkill, 4, needs a vehicle and does not score here). The callouts (HEADSHOT +3, MULTIKILL +1, ...) show on the screen.
   Example: wave 3, 14 kills, 80 health, 12 style = 3 x 14 + 80 x 12 x 0.14 = 176.
-- **CODEX**: the OUTPOST FIREFIGHT page's last row opens a character codex of the three bots that fight beside you (REEF in blue armour, KILN in red, QUILL in white). UP / DOWN pick a bot; the card shows its name, full name and age, then rank and role, hometown, relationship, how it feels about driving, its saying, how it shows in a fight, its backstory and what its callsign means in legend; LEFT / RIGHT scroll the card a line (L / R a page), B goes back. Original characters invented for this port, not from the game.
+- **CODEX**: the OUTPOST FIREFIGHT page's last row opens a character codex of the three bots that fight beside you (REEF in blue armour, KILN in red, QUILL in white). UP / DOWN pick a bot; the card shows its name, full name and age, then rank and role, hometown, relationship, how it feels about driving, its saying, how it shows in a fight, its backstory and what its callsign means in legend; LEFT / RIGHT scroll the card a line (LT / RT a page), B goes back. Original characters invented for this port, not from the game.
 - **HIGH SCORES**: the OUTPOST FIREFIGHT page's last row lists your **best sixteen runs** by score (a tie ranks below the older run; the seventeenth best is dropped, so the list never grows). The list shows the score, the match's
   players (**1H 1B** = 1 human and 1 bot, as the match started), the wave reached (a star: all 10 waves cleared) and the difficulty's first letter (**E**, **N**, **H**, **L**; a run from
   before the DIFFICULTY row reads N); the card shows the side you fought, the difficulty in full, whether it went on into endless, the **time survived**, the kills and the
@@ -358,7 +358,7 @@ progress the row is not listed. This build has the arena, the waves and the high
   is drawn out to at least **122 m** at every quality (an arena is 85 to 110 m across), more when OBJECT DISTANCE asks for more. Every one of them fades in over the last 18 m of that
   distance, and out again, instead of popping (your own vehicle excepted). Your saved settings are not changed.
 - **PAUSE**: START does **not** stop the game, as in Halo's multiplayer (departure: Halo pauses a solo game). It opens a menu over the running fight: the enemies,
-  your allies, the waves, the clock and the music go on, and you stand still and can be hurt or downed while it is open. **L / R** change the tab: **CONTROLS** (what each
+  your allies, the waves, the clock and the music go on, and you stand still and can be hurt or downed while it is open. **LT / RT** change the tab: **CONTROLS** (what each
   button does in your control scheme), **CHAT LOG** (the last 24 chat lines), **WAVE** (the wave, enemies alive against the cap, seconds to the next wave, score, kills, time,
   side, arena, frame rate and your allies), **ITEMS** (every pickup icon, its light colour and the one line legend), **CARNAGE** (the run so far). **LEFT / RIGHT** and **A**: **RESUME**, **SETTINGS** (the usual settings pages, still over the
   running game; what you change is saved after the run, on the main menu), **QUIT RUN** (the run is kept on the list as it stands, then the OUTPOST FIREFIGHT page). **B** or **START** goes back to the fight.
