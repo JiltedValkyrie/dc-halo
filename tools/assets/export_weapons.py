@@ -56,7 +56,8 @@ difficulty + damage data, v3 the weapon expansion, W1; an older file is refused 
       grenade_equipment u32 (NONE: no grenades), grenade_min, grenade_max u16, dont_drop_grenades, drop_loaded_lo,
       drop_loaded_hi f32, drop_ammo_lo, drop_ammo_hi u16, body_vitality, shield_vitality f32, dialogue_count u32,
       dialogue u32[6] (udlg of dialogue variant 0, else every entry; released maps use at most 6, unit_dialogue.c:1124),
-      ai_trigger u16 (first trigger of the variant's weapon, 0xFFFF unarmed), pad 2, unit_grenade_velocity f32 (the unit tag's
+      ai_trigger u16 (first trigger of the variant's weapon, 0xFFFF unarmed), held_model u16 (the weapon's third person model tag
+      when it goes in a hand marker, 0xFFFF none: held_model_of; was pad, so 0 in an older file is none too), unit_grenade_velocity f32 (the unit tag's
       `grenade velocity`, world units per second: units.c:11870 throws at aim * velocity / 30),
       weapon_label char[24], hand_marker char[32] ("" with a weapon: an integrated weapon, hunter / sentinel: no held card)
       (OpenCE actors.c:2388 actor_customize_unit; units.c:7639 unit_ready_desired_weapon -> the hand marker of the `stand`
@@ -217,7 +218,7 @@ WEAPON = "<I4sI4B4hhHHH5f4ff7IhH%dH%dI2I2B2x2fI" % (FP_COUNT, FP_COUNT)   # v6: 
 TRIGGER = "<I4f4h4f3f2H2B3H3fH2xI5fI3fB3x"
 EFFECT = "<7I2H"
 GRENADE = "<2I2BH4f3I5fI2H2I"
-VARIANT = "<6I2H3f2H2fI6IH2xf24s32s"
+VARIANT = "<6I2H3f2H2fI6IHHf24s32s"
 ITEM = "<2I4B2H"
 PROJECTILE = "<2I8f2f3f2f3fI3f6fI5f4I" + "HBB" + "33B3x"
 RESPONSE = "<5B3x10f3I"
@@ -1376,6 +1377,18 @@ class Tints:
         return (model_tag, shader, source, inp, mp, bounds, *lower, *upper, *color1, lo, hi, scale), rec, info
 
 
+def held_model_of(weap, hand):
+    """The third person model tag of the weapon a variant holds in its hand marker (u16, 0xFFFF none): the model the runtime draws at the
+    hand for a weapon that is no weapons.bin kind (the energy sword, the flamethrower, a grunt's fuel rod gun; a kind's model is its
+    weapon record's model_tag). An integrated weapon (hand "": hunter, sentinel) holds nothing."""
+    if not weap or not hand or not weap.tag.node["model"]:
+        return 0xFFFF
+    model = weap.tag.node["model"].tag.index
+    if not 0 < model < 0xFFFF:
+        raise ValueError(f"{weap.tag.path}: model tag {model} does not fit the variant's u16 held_model")
+    return model
+
+
 def variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodies, defenses=None, tints=None, appear=None, palette=None, picks=None):
     ai_first = {}
     scn = m.by_id[m.scenario_id].node
@@ -1415,6 +1428,7 @@ def variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodi
         if len(label) >= 24 or len(hand) >= 32:
             raise ValueError("label or hand marker too long")
         ai_trigger = ai_trigger_index(weap, kind_first, ai_first, triggers, tinfo, reg)
+        held = held_model_of(weap, hand)
         body = bodies.info_of(a["unit"])
         variant_tag = m.tags[tag_index]
         ai_row, ai_info = ai_fire_record(variant_tag, firing.tag if firing else variant_tag, a["unit"].tag.path if a["unit"] else "", body)
@@ -1436,9 +1450,9 @@ def variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodi
                                 float(a["don't drop grenades chance"]), float(loaded[0]), float(loaded[1]),
                                 int(ammo[0]), int(ammo[1]), float(a["body vitality"]), float(a["shield vitality"]),
                                 len(dialogue), *(dialogue + [NONE] * (6 - len(dialogue))),
-                                ai_trigger, float(unit["grenade velocity"]) if unit is not None else 0.0,
+                                ai_trigger, held, float(unit["grenade velocity"]) if unit is not None else 0.0,
                                 label.encode("latin-1"), hand.encode("latin-1")))
-        infos.append(dict(tag=tag_index, path=m.tags[tag_index].path, weapon=idx(weap), ai_trigger=ai_trigger,
+        infos.append(dict(tag=tag_index, path=m.tags[tag_index].path, weapon=idx(weap), ai_trigger=ai_trigger, held_model=held,
                           grenade_velocity=float(unit["grenade velocity"]) if unit is not None else 0.0,
                           label=label, hand=hand, grenade=gtype,
                           grenades=(gmin, gmax), dont_drop=float(a["don't drop grenades chance"]), drop_loaded=loaded,

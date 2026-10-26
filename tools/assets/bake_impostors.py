@@ -449,7 +449,11 @@ def held_weapon_models(out):
     if not path.exists():
         print("weapons.json missing: held weapons keep the small-prop atlas", file=sys.stderr)
         return set()
-    return {w["model"] for w in json.loads(path.read_text(encoding="utf-8"))["weapons"] if "model" in w}   # a missing weapon has no model
+    data = json.loads(path.read_text(encoding="utf-8"))
+    held = {w["model"] for w in data["weapons"] if "model" in w}   # a missing weapon has no model
+    # a weapon that is no weapons.bin kind but goes in an actor's hand (the energy sword, the flamethrower, a grunt's fuel rod gun):
+    # export_weapons.held_model_of, 0xFFFF none (an older weapons.json has no held_model)
+    return held | {v["held_model"] for v in data.get("variants", []) if v.get("held_model", 0xFFFF) not in (0, 0xFFFF)}
 
 
 def main(argv=None):

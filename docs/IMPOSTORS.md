@@ -332,6 +332,21 @@ Actors hold their weapon as a card at the hand.
 8. **64 px cells.** Held weapons get 512 px atlases with 64 px cells (`bake_impostors.py held_weapon_models`, from
    `weapons.json`); other small props keep 256 px atlases with 32 px cells.
 
+**Weapons that are no weapons.bin kind (2026-10-26).** The held weapon code knew only the eight kinds (`weapon.h` WPN_*), so a variant
+whose weapon is none of them held nothing: the sword elites (`elite commander energy sword`, `stealth elite major energy sword`), the
+flamethrower carriers and the grunts' fuel rod guns. OpenCE attaches every variant weapon the same way (`units.c:7639`).
+- `weapons.bin` variant `held_model` (u16, was pad; `export_weapons.py held_model_of`): the weapon's third person model when it goes in a
+  hand marker, 0xFFFF none (an integrated weapon: hunter fuel rod, sentinel beam). Kinds carry it too; their path is unchanged.
+- `bake_impostors.py held_weapon_models` gives those models the held 512 atlas (64 px cells).
+- Carried today (hand marker, not a kind): energy sword on a50, b30, b40, c40 (`right hand elite`); flamethrower on c20, d20 and fuel rod
+  gun on c40, d20, d40 (`right hand`).
+- The energy sword's blade is two additive parts (`es blade top` / `es blade bottom`, kind 2); a card holds only opaque surfaces, so the
+  sword's card is the hilt alone. The runtime is to draw the sword as its mesh (128 triangles near, 46 far; `draw_weapon_mesh`, which draws
+  the additive parts additively); the level.c side of this section is pending. Its dynamic light (`ligh` "energy sword dynamic" at the `flare` marker, the weapon's only attachment) is not
+  drawn: weapon lights are not exported (`export_dynamic_lights.py`).
+- Main RAM per BSP that places such an actor: energy sword model 7.6 KB, fuel rod gun 26 KB, flamethrower 40 KB (models.pak blobs).
+  VRAM: the sword's 128 x 128 base map (mesh); the fuel rod gun and flamethrower each a held atlas (89 KB) like a kind.
+
 **Budget.**
 - VRAM: 4 atlases x about 89 KB = 349 KB, only for the weapon kinds carried in the current BSP.
 - Vertices: 4 per held weapon on the translucent list (at most 32 weapons = 128 vertices).
