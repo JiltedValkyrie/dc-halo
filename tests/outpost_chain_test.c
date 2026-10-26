@@ -1,0 +1,123 @@
+/* Host test of src/outpost_chain.h (OUTPOST M3: the 27 contracts, the linear open rule, the sides and stars, the unlocks by contract) against the baked pieces (arena_bake.py: the resident rows and the arenas files).
+ * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/sh4zam/include tests/outpost_chain_test.c -lm   (DCE_ARENAS_DIR names tools/assets/outpost_arenas) */
+#include <stdio.h>
+#include <string.h>
+#include "outpost_chain.h"
+#include "outpost_roster_data.h"
+#include "outpost_save.h"
+#include "outpost_run.h"
+#include "firefight_arena_set.h"
+
+static int failures;
+#define CHECK(c, ...) do { if (!(c)) { printf("FAIL %s:%d %s: ", __FILE__, __LINE__, #c); printf(__VA_ARGS__); printf("\n"); failures++; } } while (0)
+
+static int text_ok(const char *s) {
+    if (!s || !*s || strlen(s) > OPC_LINE) return 0;
+    for (const char *c = s; *c; c++) if (!((*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9') || strchr(" ,.'-", *c))) return 0;
+    return 1;
+}
+
+int main(void) {
+    CHECK(OPC_CONTRACTS == 27 && OPS_CHAIN == OPC_CONTRACTS && OPC_ALL == 0x7FFFFFFu && OPC_UNLOCK_BASE == OPR_UNLOCK_BASE && OPC_UNLOCK_UPGRADE == OPR_UNLOCK_UPGRADE, "sizes");
+    ffas_init();
+    unsigned sims = 0, seen_unlock[OPR_COUNT + 1] = { 0 }, base = 0, upgrade = 0, h2_used = 0;
+    for (unsigned n = 1; n <= OPC_CONTRACTS; n++) {
+        const opc_contract_t *c = opc_get(n);
+        CHECK(c && text_ok(c->level) && text_ok(c->place) && c->map && c->side < OPC_SIDES && c->stars >= 1 && c->stars <= 4, "row %u", n);
+        CHECK(c->disc == (n <= OPC_DISC1_LAST ? 1u : 2u), "contract %u disc", n);
+        if (n > 1) CHECK(c->stars + 1u >= opc_get(n - 1u)->stars, "contract %u: stars fall by more than one", n);   /* never more than 1 down from the neighbour */
+        if (c->flags & OPC_F_SIM) {   /* a Halo 2 simulation: a Halo 2 pick, no bsp of its own, hosted beside a Halo CE host of its disc */
+            sims++;
+            CHECK(!c->bsp && c->pick >= FF_PICK_H2 && c->pick < FF_PICKS && !(h2_used >> c->pick & 1u), "contract %u SIM pick %u", n, c->pick);
+            h2_used |= 1u << c->pick;
+            CHECK(!strcmp(c->map, c->disc == 1 ? "b30" : "c40"), "contract %u SIM host", n);
+            CHECK(c->unlock == OPC_UNLOCK_NONE, "a SIM contract unlocks nothing");
+            continue;
+        }
+        CHECK(c->bsp != NULL, "contract %u bsp", n);
+        const ff_bsp_arena_t *a = NULL;   /* the baked piece: a file piece by its contract number, a free-play piece by its row */
+        for (unsigned i = 0; i < ffas_n && !a; i++)
+            if (ffas_list[i]->contract == n || (c->pick != FF_PICK_CONTRACT && ffas_list[i]->pick == c->pick && !strcmp(ffas_list[i]->map, c->map) && !strcmp(ffas_list[i]->bsp, c->bsp))) a = ffas_list[i];
+        CHECK(a != NULL, "contract %u (%s) has no baked piece", n, c->place);
+        if (a) {
+            CHECK(!strcmp(a->map, c->map) && !strcmp(a->bsp, c->bsp), "contract %u: %s/%s against %s/%s", n, c->map, c->bsp, a->map, a->bsp);
+            CHECK(c->pick == a->pick, "contract %u pick %u vs %u", n, c->pick, a->pick);
+            if (a->pick == FF_PICK_CONTRACT) CHECK(!strcmp(a->name, c->place), "contract %u: %s against %s", n, c->place, a->name);   /* a free-play row's name is its ARENA row's (LANDFALL ..), the place here */
+            CHECK(a->contract == n, "contract %u: the piece carries %u", n, a->contract);
+        }
+        CHECK(opc_of_pick(c->map, c->pick) == (c->pick == FF_PICK_CONTRACT ? 0u : n), "contract %u opc_of_pick", n);
+    }
+    CHECK(sims == 4, "four SIM contracts (WAR GAMES 1 to 4)");
+    /* the sides of her ruling (section 11): 1 to 14 COVENANT, 343 GUILTY SPARK, THE LIBRARY and WAR GAMES 3 FLOOD, the rest QUARANTINE */
+    for (unsigned n = 1; n <= OPC_CONTRACTS; n++) {
+        const unsigned want = n <= 14 ? OPC_COVENANT : n <= 19 ? OPC_FLOOD : OPC_QUARANTINE;
+        CHECK(opc_get(n)->side == want, "contract %u side", n);
+    }
+    CHECK(opc_get(27)->flags == (OPC_F_MAYHEM | OPC_F_REWARD) && opc_get(27)->stars == 4, "the last run");
+    CHECK(opc_stars(1) == 1 && opc_stars(22) == 4 && opc_stars(0) == 0 && opc_stars(28) == 0, "stars");
+    /* the unlocks: every roster person but REEF (id 1, there from the start) once, the BASE once, a facility slot once; the reward is the last contract's */
+    for (unsigned n = 1; n <= OPC_CONTRACTS; n++) {
+        const unsigned u = opc_get(n)->unlock;
+        if (u == OPC_UNLOCK_NONE) continue;
+        if (u == OPC_UNLOCK_BASE) base++;
+        else if (u == OPC_UNLOCK_UPGRADE) upgrade++;
+        else { CHECK(u >= 2 && u <= OPR_COUNT, "contract %u unlock %u", n, u); if (u >= 1 && u <= OPR_COUNT) seen_unlock[u]++; }
+    }
+    for (unsigned id = 2; id <= OPR_COUNT; id++) CHECK(seen_unlock[id] == 1, "roster id %u unlocked %u times", id, seen_unlock[id]);
+    CHECK(base == 1 && upgrade == 1 && seen_unlock[1] == 0 && opc_get(27)->unlock == 21 && (opr_rows[20].flags & OPR_F_REWARD), "base %u upgrade %u", base, upgrade);
+    for (unsigned c = 0; c < OPR_CONTRACTS; c++) {   /* the old table (arena x side) unlocks the same set */
+        const unsigned u = opr_contract_unlock[c];
+        if (u >= 2 && u <= OPR_COUNT) CHECK(seen_unlock[u] >= 1, "old unlock %u is not on the chain", u);
+    }
+    /* linear: contract n opens when n - 1 is cleared, and only then; the disc 2 chain needs disc 1's clears from the same mask */
+    CHECK(opc_open(0, 1) && !opc_open(0, 2) && !opc_open(0, 15) && !opc_open(0, 0) && !opc_open(OPC_ALL, 28), "open from nothing");
+    uint32_t m = 0;
+    for (unsigned n = 1; n <= OPC_CONTRACTS; n++) {
+        CHECK(opc_next(m) == n && opc_open(m, n) && (n == OPC_CONTRACTS || !opc_open(m, n + 1u)), "step %u", n);
+        CHECK(opc_playable(m, n, opc_get(n)->disc) && !opc_playable(m, n, 3u - opc_get(n)->disc), "contract %u is playable on its own disc only", n);
+        m |= opc_bit(n);
+        CHECK(opc_cleared_count(m) == n && opc_done(m, n) && (n == OPC_CONTRACTS || opc_open(m, n + 1u)), "cleared %u", n);
+    }
+    CHECK(m == OPC_ALL && opc_next(m) == 0, "all cleared");
+    CHECK(!opc_open(1u << 4, 2) && opc_open(1u << 4, 6) && !opc_open(1u << 4, 7), "only n - 1 opens n (5 alone opens 6)");
+    CHECK(opc_bit(0) == 0 && opc_bit(28) == 0 && opc_bit(1) == 1u && opc_bit(27) == 1u << 26, "bits");
+    {   /* the list states: nothing cleared, disc 1: 1 is AVAILABLE, 2 .. 14 LOCKED, the whole disc 2 OTHER_DISC; after 14 the disc 2 chain opens at 15 (disc 2) and disc 1's clears show CLEARED on either disc */
+        for (unsigned n = 1; n <= OPC_CONTRACTS; n++) {
+            const int want1 = n == 1 ? OPC_ST_AVAILABLE : n <= 14 ? OPC_ST_LOCKED : OPC_ST_OTHER_DISC, want2 = n <= 14 ? OPC_ST_OTHER_DISC : n == 15 ? OPC_ST_LOCKED : OPC_ST_LOCKED;
+            CHECK(opc_state(0, n, 1) == want1 && opc_state(0, n, 2) == want2, "state %u", n);
+        }
+        const uint32_t d1 = (1u << 14) - 1u;
+        CHECK(opc_state(d1, 15, 2) == OPC_ST_AVAILABLE && opc_state(d1, 15, 1) == OPC_ST_OTHER_DISC && opc_state(d1, 14, 1) == OPC_ST_CLEARED && opc_state(d1, 14, 2) == OPC_ST_CLEARED && opc_state(d1, 16, 2) == OPC_ST_LOCKED, "disc 2 opens after disc 1");
+        CHECK(opc_state(0, 0, 1) == OPC_ST_LOCKED && opc_state(0, 28, 1) == OPC_ST_LOCKED, "out of range");
+    }
+    for (unsigned pick = 0; pick < FF_PICKS; pick++) {   /* the ARENA row keeps the flat rooms (0, 1, 6..11); the real-level picks 2..5 and the Halo 2 picks 12..15 are contract arenas */
+        const int want = (pick >= 2 && pick <= 5) || (pick >= FF_PICK_H2 && pick < FF_PICK_H2 + 4);
+        CHECK(opc_pick_is_contract(pick) == want, "pick %u", pick);
+    }
+    CHECK(!opc_pick_is_contract(FF_PICK_CONTRACT) && !opc_pick_is_contract(200), "file pieces are not picks");
+    CHECK(opc_get(OPS_CHAIN_BASE)->unlock == OPC_UNLOCK_BASE, "OPS_CHAIN_BASE is the BASE's contract");
+    { ops_t b; ops_default(&b); CHECK(!ops_base_open(&b), "closed"); ops_chain_clear(&b, OPS_CHAIN_BASE - 1, 1, 3); CHECK(!ops_base_open(&b), "9 does not open it"); ops_chain_clear(&b, OPS_CHAIN_BASE, 1, 3); CHECK(ops_base_open(&b), "contract 10 opens the BASE"); }
+    CHECK(opc_ff_side(OPC_COVENANT) == FF_SIDE_COVENANT && opc_ff_side(OPC_FLOOD) == FF_SIDE_FLOOD, "ff sides");
+    /* the award by unlock id is the old award by arena x side, number for number; a chain contract's first clear unlocks its own row once */
+    {
+        ops_t o1, o2; orun_result_t r1, r2;
+        for (unsigned k = 0; k < OPR_CONTRACTS; k++) {
+            ops_default(&o1); ops_default(&o2);
+            orun_award(&o1, 12345, 10, 1, 0, 1, k, &r1);
+            orun_award_unlock(&o2, 12345, 10, 1, 0, 1, opr_unlock_of(k), &r2);
+            CHECK(!memcmp(&r1, &r2, sizeof(r1)) && !memcmp(&o1, &o2, sizeof(o1)), "award %u", k);
+        }
+        ops_default(&o1);
+        orun_award_unlock(&o1, 5000, 10, 1, 0, 1, opc_get(2)->unlock, &r1);   /* contract 2 unlocks roster id 11 (row 10) */
+        CHECK(r1.unlocked == 10 && o1.bot[10].state == OPS_BOT_UNLOCKED && !r1.base_opened, "contract 2 unlock");
+        orun_award_unlock(&o1, 5000, 10, 1, 0, 0, opc_get(3)->unlock, &r1);   /* not a first clear: nothing */
+        CHECK(r1.unlocked == -1 && o1.bot[14].state == OPS_BOT_LOCKED, "no unlock on a replay");
+        orun_award_unlock(&o1, 5000, 10, 1, 0, 1, opc_get(10)->unlock, &r1);
+        CHECK(r1.base_opened == 1 && r1.unlocked == -1, "contract 10 opens the BASE");
+        orun_award_unlock(&o1, 5000, 10, 1, 0, 1, opc_get(24)->unlock, &r1);
+        CHECK(r1.upgrade_slot == 1, "contract 24 gives the facility slot");
+    }
+    if (failures) { printf("outpost_chain_test: %d failures\n", failures); return 1; }
+    printf("outpost_chain_test: ok\n");
+    return 0;
+}

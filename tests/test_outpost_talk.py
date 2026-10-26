@@ -78,8 +78,8 @@ class OutpostTalk(unittest.TestCase):
                        "oaf_wave_won(&ff_oaf, together);", "oaf_revived(&ff_oaf, id);", "orun_trust(before, oaf_commit(&ff_oaf, id, before, 0), obase_comms_gain_pm(ff_base))",
                        "firefight_oaf_begin();   /* O7"):
             self.assertIn(needle, level, needle)
-        award = level[level.index("static void firefight_outpost_award("):][:600]
-        self.assertLess(award.index("firefight_oaf_commit();"), award.index("orun_award("))
+        award = level[level.index("static void firefight_outpost_award("):][:1600]
+        self.assertLess(award.index("firefight_oaf_commit();"), award.index("orun_award_unlock("))
         self.assertIn("static inline unsigned orun_trust(", read("src/outpost_run.h"))
 
     def test_seated_bot_drives_by_its_own_trait(self):

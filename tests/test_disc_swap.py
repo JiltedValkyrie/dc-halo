@@ -68,7 +68,7 @@ class Staging(unittest.TestCase):
             stage_discs.stage(src, Path(tmp) / "out")
             ff = Path(tmp) / "out/disc1" / build_map.FIREFIGHT_HOST_FOLDER
             got = sorted(p.relative_to(ff).as_posix() for p in ff.rglob("*") if p.is_file())
-            self.assertEqual(got, sorted(list(build_map.FIREFIGHT_HOST_FILES) + ["sfx/sfx_index.bin", "sfx/sfx_common.bin"]))
+            self.assertEqual(got, sorted(list(build_map.FIREFIGHT_HOST_FILES) + ["sfx/sfx_index.bin", "sfx/sfx_common.bin", "arenas.bin"]))   # OUTPOST M2: the host's contract pieces file (tools/assets/outpost_arenas/d40.bin) comes from the repo
             self.assertNotIn(b"SBSP", (ff / "tags.pak").read_bytes())   # sbsp stripped, as stage_map does
             self.assertIn(b"WEAP", (ff / "tags.pak").read_bytes())
             self.assertFalse((Path(tmp) / "out/disc1/d40").exists())   # no d40 folder on disc 1: the campaign list and the disc prompt stay as they are

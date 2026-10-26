@@ -37,8 +37,8 @@ typedef struct {
     uint32_t earned_before;
 } orun_result_t;
 
-/* Applies a finished run: SUPPLY and EARNED, the tier, and (first_clear, contract = arena * 3 + side) the unlock. A run that never reached wave 1 earns nothing. */
-static inline void orun_award(ops_t *o, uint32_t score, unsigned wave, int won, unsigned medals, int first_clear, unsigned contract, orun_result_t *out) {
+/* Applies a finished run: SUPPLY and EARNED, the tier, and (first_clear, `unlock` = a roster id 1..21, OPR_UNLOCK_BASE, OPR_UNLOCK_UPGRADE or 0) the unlock. A run that never reached wave 1 earns nothing. */
+static inline void orun_award_unlock(ops_t *o, uint32_t score, unsigned wave, int won, unsigned medals, int first_clear, unsigned unlock, orun_result_t *out) {
     orun_result_t r;
     r.supply = 0; r.unlocked = -1; r.base_opened = r.upgrade_slot = 0; r.earned_before = o->earned;
     if (wave >= 1) {
@@ -47,7 +47,7 @@ static inline void orun_award(ops_t *o, uint32_t score, unsigned wave, int won, 
         ops_add_earned(o, r.supply);
         o->tier = (uint8_t)oa_tier_for(o->earned);
         if (first_clear) {
-            const unsigned u = opr_unlock_of(contract);
+            const unsigned u = unlock;
             if (u == OPR_UNLOCK_BASE) r.base_opened = 1;
             else if (u == OPR_UNLOCK_UPGRADE) r.upgrade_slot = 1;
             else if (u >= 1 && u <= OPS_ROSTER && ops_bot_unlock(o, u - 1u)) r.unlocked = (int)u - 1;
@@ -58,6 +58,10 @@ static inline void orun_award(ops_t *o, uint32_t score, unsigned wave, int won, 
         }
     }
     *out = r;
+}
+/* The old arena x side keys (contract = arena * 3 + side, outpost_roster_data.h opr_contract_unlock). */
+static inline void orun_award(ops_t *o, uint32_t score, unsigned wave, int won, unsigned medals, int first_clear, unsigned contract, orun_result_t *out) {
+    orun_award_unlock(o, score, wave, won, medals, first_clear, opr_unlock_of(contract), out);
 }
 
 #endif
