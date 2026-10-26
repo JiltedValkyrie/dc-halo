@@ -81,8 +81,8 @@ typedef struct {
  * (barrier, ring, spawn circle, MAYHEM, music) of a BSP arena are its base arena's (ff_bsp_arena_t.arena), its gravity Halo's own (level.c). */
 #define FF_PICK_FLAT2 6   /* O6: the picks of flat rows 2..7 (LANDFALL .. DEAD LIGHT) */
 #define FF_PICK_H2 12     /* H2b (Halo: DCE DEPARTURE, docs/plans/H2B_WAR_GAMES.md): the Halo 2 war game arenas follow the flat picks; LOCKOUT is the first (a BSP of the host's folder, tools/assets/stage_h2_arena.py) */
-#define FF_PICKS 14
-static const char *const ff_pick_names[FF_PICKS] = { "PURGATORY", "TERMINUS", "LANDFALL", "HIGH GROUND", "ICEFALL", "WHITEOUT", "LANDFALL", "SALT PAN", "KESTREL YARD", "VARGA RING", "LOW CAIRN", "DEAD LIGHT", "LOCKOUT", "ZANZIBAR" };
+#define FF_PICKS 15
+static const char *const ff_pick_names[FF_PICKS] = { "PURGATORY", "TERMINUS", "LANDFALL", "HIGH GROUND", "ICEFALL", "WHITEOUT", "LANDFALL", "SALT PAN", "KESTREL YARD", "VARGA RING", "LOW CAIRN", "DEAD LIGHT", "LOCKOUT", "ZANZIBAR", "MIDSHIP" };
 /* A pick's flat arena row, -1 for a real-level pick; and a flat row's pick. */
 static inline int ff_pick_flat_row(int pick) { return pick == FF_ARENA_PURGATORY || pick == FF_ARENA_TERMINUS ? pick : pick >= FF_PICK_FLAT2 && pick < FF_PICK_FLAT2 + FF_ARENAS - 2 ? pick - FF_PICK_FLAT2 + 2 : -1; }
 static inline int ff_row_pick(int row) { return row < 2 ? row : row < FF_ARENAS ? row - 2 + FF_PICK_FLAT2 : FF_ARENA_PURGATORY; }
