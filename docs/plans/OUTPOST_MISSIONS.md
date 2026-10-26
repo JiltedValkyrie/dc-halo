@@ -1,0 +1,221 @@
+# OUTPOST missions: a linear contract chain on real levels, and mission difficulty (plan, no code yet)
+
+**Halo: DCE DEPARTURE, port-only extra, not OpenCE.** OpenCE has no Firefight, no OUTPOST and no story after the campaign, so there is no OpenCE behaviour to trace or keep for the mission list, the stars or the score multiplier. What a contract **spawns and how it fights** stays the campaign's own code, as in FIREFIGHT today (`src/firefight_waves.h` header). The Halo 2 multiplayer geometry (section 5) is a labelled departure. Any Halo 2 address or tag layout found while building it is recorded the same day in her Halo 2 decomp clone (`docs/dce_notes/`, branch `dce-notes`), per AGENTS.md.
+
+Base: HEAD b5ca922. Owner: dc-halo-88. Items 1 and 5 of her post-boot OUTPOST feedback (2026-10-25). Items 2, 3 and 4 belong to d2 and 9c.
+
+## 0. What she said, and her answers
+
+Her feedback, item 1: "The maps aren't named after the missions; they scream FIREFIGHT free-play. We should have a MISSION LIST in the game to select from."
+
+Her feedback, item 5: "FIREFIGHT free-play difficulty is fine, but it should ramp up by difficulty on the story missions. Show a star for difficulty 1/2/3/4 (fixed per mission, not changed by the player's armour upgrades, though better armour makes it easier in practice). Let the user set FIREFIGHT MISSION difficulty too. Earn fewer points for easier missions."
+
+Answers she gave in this session, 2026-10-25:
+
+| question | her answer |
+|---|---|
+| The current list | "Current list makes no sense. Missions let you pick the level... but missions should be specific! It currently plays like free-play, but it should be specific to levels. Include some Halo 2 maps for contracts and firefight. Figure out how to make the levels fit the contract mission story. The missions should be linear and tell the story." |
+| Contracts per level | **2 or 3 contracts on each Halo CE level, in one linear chain** (contract n needs n - 1) |
+| Halo 2 maps | **required now**: **Halo 2 multiplayer maps** (arena-sized), for contracts and for FIREFIGHT |
+| Player difficulty | **EASY / NORMAL / HEROIC / LEGENDARY** (the campaign's four words) |
+| Points and HIGH SCORES | **a score multiplier and one list**; each row shows its difficulty |
+| Free play | **also gets the difficulty row**; NORMAL is exactly today's tuning |
+| Story text | **several writer agents and a lead agent that checks lore and canon**, run **after she approves the contract list** |
+
+## 1. What is there today (read 2026-10-25)
+
+* `src/outpost_missions.h`: 8 invented arenas (LANDFALL .. TERMINUS) x 3 sides = 24 contracts. The side is the player's pick. The open graph: arena n + 1 opens when arena n is cleared on any side. A contract is cleared at the wave 10 victory.
+* Arenas are either flat rooms (`ff_arenas`, any host) or real-level pieces (`src/firefight_arenas.h`, baked by `tools/assets/arena_bake.py` against the level's own collision BSP). There are four pieces: b30 beach (LANDFALL), b30 plateau (HIGH GROUND), c40 canyon (ICEFALL) and c40 snow bowl (WHITEOUT). A piece needs its own map as the host (`level_firefight_arenas`: the BSP must be the side's host map on this disc).
+* Host per side: `firefight_host(side)` takes the first map of `ff_hosts[side]` on this disc. The roster of a side is resolved against that host's tags, so **a contract on level X with side S needs S's characters in X's tags**.
+* Save: `HALOPOST` keeps the contract mask (u32, 24 bits), `best_wave[8]` and the story read mask. The story texts (`outpost_story.h`) number documents by arena * 3 + side (26 documents).
+* Waves (`firefight_waves.h`): `ff_wave_units` 2 + 2w, `ff_wave_interval` 4.25 - 0.3w (at least 1 s), `ff_wave_burst` (2 from wave 6), `ff_wave_damage_scale` 0.40 .. 1.0, `ff_roster_reach` (the share of the side's roster a wave may draw), `FF_LIVE_CAP` 12, MAYHEM on TERMINUS wave 10. There is no difficulty today. `level.c` already scales the health of single spawns (a giant has 4x health), so a health factor per spawn has a path.
+* Score: `ff_wave_score` = wave x kills + health x style x 0.14. `HALOFIRE` keeps 16 runs of 30 bytes each, with no spare byte (bytes 0..29 all used). Flags byte 5 bit 0 = FRAME RATE 30.
+* Font: the Halo UI fonts are Latin-1 only, with no star glyph. HIGH SCORES uses `*` for "won" today.
+* Halo 2: `tools/assets/h2map.py` reads Halo 2 **models, bitmaps and sounds** (Cortana, voices). There is **no reader for Halo 2 level geometry or collision** (`scenario_structure_bsp`). Halo 2 multiplayer maps place no AI characters.
+
+## 2. The new shape
+
+**MISSIONS** is the first row of the OUTPOST hub: a linear chain of about 27 contracts. Each contract has a fixed place (a real piece of a level), a fixed enemy side, a fixed star rating 1..4 and its own story texts. The player no longer picks the arena or the side for a contract. **FIREFIGHT** (free play) is its own entry: today's page (side, arena, players, frame rate) plus a DIFFICULTY row. Every arena piece baked for a contract, Halo 2 ones included, also joins free play's ARENA row.
+
+```
+OUTPOST
+ > MISSIONS        the story, contract by contract
+   FIREFIGHT       free play: any arena, any side
+   ROSTER
+   BASE
+   CODEX
+```
+
+### 2.1 The chain (proposal for her approval; places checked by the census and bake)
+
+Order = the Halo CE campaign order, split by disc, with a Halo 2 simulation pair inside each disc. The places are named by what they are in the level. **Every spot is a proposal**: `tools/assets/arena_census.py` + `arena_bake.py` must find standable ground, 4 starts, spawns out of sight and (where marked) Warthog ground before a spot is kept. A spot that fails is replaced by its level's next candidate. The side must exist in that level's tags (Covenant on every level; Flood from 343 GUILTY SPARK on; sentinels on THE LIBRARY, TWO BETRAYALS and THE MAW).
+
+| # | level (disc) | contract (place) | side | stars |
+|---|---|---|---|---|
+| 1 | THE PILLAR OF AUTUMN (1) | MESS HALL | COVENANT | 1 |
+| 2 | THE PILLAR OF AUTUMN | LIFEBOAT BAY | COVENANT | 1 |
+| 3 | HALO (1) | CRASH SITE | COVENANT | 1 |
+| 4 | HALO | THE CLIFFSIDE | COVENANT | 1 |
+| 5 | HALO | LIFEBOAT RIDGE | COVENANT | 2 |
+| 6 | SIM: a Halo 2 multiplayer map (1) | WAR GAMES 1 | COVENANT | 2 |
+| 7 | THE TRUTH AND RECONCILIATION (1) | GRAV LIFT FIELD | COVENANT | 2 |
+| 8 | THE TRUTH AND RECONCILIATION | SHUTTLE BAY | COVENANT | 2 |
+| 9 | THE SILENT CARTOGRAPHER (1) | LANDFALL (b30 beach, exists) | COVENANT | 2 |
+| 10 | THE SILENT CARTOGRAPHER | HIGH GROUND (b30 plateau, exists) | COVENANT | 2 |
+| 11 | THE SILENT CARTOGRAPHER | SECURITY CENTRE | COVENANT | 3 |
+| 12 | ASSAULT ON THE CONTROL ROOM (1) | BRIDGE CANYON | COVENANT | 3 |
+| 13 | ASSAULT ON THE CONTROL ROOM | CONTROL ROOM APPROACH | COVENANT | 3 |
+| 14 | SIM: a Halo 2 multiplayer map (1) | WAR GAMES 2 | COVENANT | 3 |
+| 15 | 343 GUILTY SPARK (2) | THE SWAMP | FLOOD | 2 |
+| 16 | 343 GUILTY SPARK | THE FACILITY YARD | FLOOD | 3 |
+| 17 | THE LIBRARY (2) | THE STACKS | FLOOD | 3 |
+| 18 | THE LIBRARY | INDEX VAULT | FORERUNNER | 3 |
+| 19 | SIM: a Halo 2 multiplayer map (2) | WAR GAMES 3 | FORERUNNER | 3 |
+| 20 | TWO BETRAYALS (2) | ICEFALL (c40 canyon, exists) | COVENANT | 3 |
+| 21 | TWO BETRAYALS | WHITEOUT (c40 snow bowl, exists) | FLOOD | 3 |
+| 22 | TWO BETRAYALS | THE GENERATOR | FORERUNNER | 4 |
+| 23 | KEYES (2) | SHUTTLE BAY, FLOODED | FLOOD | 4 |
+| 24 | KEYES | THE CONTROL DECK | FLOOD | 4 |
+| 25 | SIM: a Halo 2 multiplayer map (2) | WAR GAMES 4 | COVENANT | 4 |
+| 26 | THE MAW (2) | ENGINE ROOM | FLOOD | 4 |
+| 27 | THE MAW | THE LAST RUN (gives the TERMINUS reward, CHIEF (SIM)) | COVENANT + MAYHEM | 4 |
+
+* **Linear:** contract n opens when n - 1 is cleared. The disc 2 chain needs disc 1's clears, read from the same HALOPOST. A disc shows its own contracts and greys out the other disc's ("ON DISC 2").
+* **The SIM contracts** use the platform's crew-training simulator. It already exists in the story bible (liberty 9, and the reward's WAR GAMES framing; War Games simulations are canon in later Halo). So a Halo 2 multiplayer map can sit in the 2554 Alpha Halo story without moving the detachment. The lore lead (section 7) confirms or replaces this.
+* **The roster unlocks** (`opr_contract_unlock`: 19 bots, the BASE, a facility slot, the reward) move from arena x side to contract number. The roster file keeps 21 rows, and a host test still lists each unlock once.
+* **The old 8 x 3 contracts** stop being a list. The flat rooms (PURGATORY, TERMINUS and the others) stay as free-play arenas.
+
+### 2.2 What the list shows
+
+```
+MISSIONS                                       DISC 1
+  1  THE PILLAR OF AUTUMN   MESS HALL       *     12,480  CLEARED
+  2  THE PILLAR OF AUTUMN   LIFEBOAT BAY    *      9,310  CLEARED
+  3  HALO                   CRASH SITE      *          -
+  4  HALO                   THE CLIFFSIDE   *          LOCKED
+ ...
+ ------------------------------------------------------------------
+  HALO  CRASH SITE                       DIFFICULTY  < NORMAL >
+  The lifeboat came down hard. Hold until the drop.
+  ENEMY  COVENANT     BEST  -     WAVES  10
+  [A] START   [B] BACK   LEFT / RIGHT  DIFFICULTY
+```
+
+* Row: number, level name, place, **stars** (1..4 filled stars drawn as small quads beside the text: the fonts have no star glyph; `*` above stands for one star), best score at any difficulty, and CLEARED / LOCKED / blank.
+* Card: level and place, the two-line briefing (what-only, written by the story team), enemy side, best score with the difficulty it was made at, waves, and the DIFFICULTY row.
+* Text rules: what-only wording, metres not wu, no triangle or vertex counts, upper-case ASCII, at most 38 characters a briefing line.
+
+## 3. Difficulty
+
+### 3.1 One ramp, seven steps
+
+Free play and missions use **one table of 7 steps, 0..6. Step 3 is exactly today's tuning**, so free play at NORMAL does not change (a host test pins it to today's functions, number for number).
+
+* Free play: `step = 3 + offset`.
+* A contract: `step = stars - 1 + offset`. So a 3 star contract at NORMAL plays like today's free play, and 1 star at NORMAL is two steps easier.
+* Offset: EASY -1, NORMAL 0, HEROIC +1, LEGENDARY +2. The step is clamped to 0..6.
+* The armour tier, the base facilities and affinity perks never change the step. They make the player stronger, never the stars smaller (her rule).
+
+| step | units a wave | burst gap | player damage taken | enemy health | roster reach | live cap | score x |
+|---|---|---|---|---|---|---|---|
+| 0 | 0.6 x | 1.3 x | table - 0.15 | 0.8 x | 2 waves later | 8 | 0.50 |
+| 1 | 0.75 x | 1.2 x | table - 0.10 | 0.9 x | 1 wave later | 10 | 0.65 |
+| 2 | 0.9 x | 1.1 x | table - 0.05 | 1.0 x | as today | 12 | 0.80 |
+| **3** | **today** | **today** | **today** | **1.0** | **today** | **12** | **1.00** |
+| 4 | 1.15 x | 0.9 x | table + 0.05 | 1.1 x | 1 wave sooner | 12 | 1.15 |
+| 5 | 1.3 x | 0.8 x | table + 0.10 | 1.25 x | 2 waves sooner | 14 | 1.30 |
+| 6 | 1.5 x | 0.7 x | table + 0.15, capped at 1.0 | 1.4 x | 3 waves sooner | 16 | 1.50 |
+
+The numbers are a first proposal, tuned after a boot. The live cap above 12 has a frame-rate risk: steps 5 and 6 reuse the MAYHEM cap constant (16), which the lead already lowers if the frame rate asks.
+
+* **Code:** a new `ffd_step_t` table in `firefight_waves.h`. `ff_dir_t` gains `step`. `ff_wave_units`, `ff_wave_interval`, `ff_wave_damage_scale`, `ff_roster_reach` and `ff_dir_live_cap` take the step. The enemy health factor goes through the spawn's existing health scale path in `level.c`.
+* **Score:** a wave's points are multiplied by `score x` at `ff_wave_close`. HIGH SCORES stays one table of 16 rows; each row shows its difficulty word (EASY ... LEGENDARY) and, for a contract, its number.
+
+### 3.2 Stars
+
+Display only: a row of 1..4 filled star quads (white, outlined like the menu's other marks). They show in the list, on the card, in the briefing and in the carnage report. They never change in play.
+
+## 4. Saves (no version step)
+
+| what | where | how old files read |
+|---|---|---|
+| player's MISSION DIFFICULTY | HALOPOST body byte 14 (profile pad), 0..3 | 0 means EASY, so store `level + 1`: 0 reads as NORMAL |
+| free-play DIFFICULTY | HALOFIRE flags byte 5, bits 1-2 as `level + 1` | 0 reads as NORMAL |
+| contract chain cleared | HALOPOST tail: u32 mask (27 bits used) | old file: nothing cleared on the chain (the old 24 bit mask stays where it is and is no longer read for the list) |
+| best score and difficulty per contract | HALOPOST tail: 27 x (u32 score + u8 step) | old file: none |
+| a HIGH SCORES row's difficulty and contract | HALOFIRE entry byte 7 (`endless`, 0/1 today): bits 1-3 = `step + 1`. Byte 5 (`side`, 0..2 today): bits 2-7 = `contract + 1` | old rows read 0: step 3 and free play (exactly what they were) |
+
+* **HALOPOST tail:** 4 + 27 x 5 = 139 B. The tail allocation is written into `docs/plans/OUTPOST_GLUE.md`: the share-code plan reserves 272..399 for its 8 import slots, so the missions block takes **400..539** (`used` 540, file still 896 B). Whichever lands first sets `used`. `ops_unpack` already accepts a longer `used` and `ops_sanitize` clamps every new field.
+* **HALOCFG is not touched** (byte 321 is full).
+* An older build that writes HALOPOST drops the tail (it writes 272): a tester must not mix images. Say so in the change notes.
+
+## 5. Halo 2 multiplayer maps (required now, her answer)
+
+**What is missing:** a reader and converter for a Halo 2 multiplayer map's level (`scenario_structure_bsp`: render geometry, collision, lightmap, shaders) into the port's own level files (`bsp/<name>.dcb` render, `.dcc` collision, textures), so the existing arena path can play it.
+
+**How it plays:** on a Halo CE host map of this disc (the side's `ff_hosts` row, as the flat rooms do today). The enemies, weapons and bots are the host's Halo CE tags; only the place is Halo 2. Halo 2 multiplayer maps place no AI, so nothing of Halo 2's AI is needed.
+
+**Sources (her pointer, 2026-10-25):** the Halo 2 decomp clone `D:/Workspace-Claude/game-decomps/xbox/halo2-decompiled` (branch `dce-notes`):
+* `tools/xiso_extract.py` pulls the multiplayer `.map` files from her disc image (the `HALO2_XISO` path that `h2_cortana.py` already uses). Today only `01b_spacestation`, `03a_oldmombasa`, `mainmenu`, `shared` and `single_player_shared` are in `export/h2/maps`; no multiplayer map is extracted yet.
+* The decomp's own view of the structure BSP is the layout reference: `include/globals.h` `s_structure_bsp_globals` (`g_4e0344`: count at +0x80, array at +0x84), with the geometry blocks read in `unknown_16e290.cpp` and the locations in `scenery.cpp`. It is work in progress: no tag-layout note for `sbsp` / collision is in `docs/dce_notes` yet.
+* The new topic file is `docs/dce_notes/h2_mp_bsp.md` + `addresses/h2_mp_bsp.csv` in the clone. Every offset H2a reads off the data or the code goes there the same day, with its confidence.
+
+**Phases:**
+
+| phase | work | gate |
+|---|---|---|
+| H2a | `tools/assets/h2bsp.py`: read one map's structure BSP. Census the first candidates (her four: Lockout, Midship, Ivory Tower, a piece of Zanzibar), measure triangles, materials, lightmaps and texture memory | tell her the sizes; record every layout in the Halo 2 clone |
+| H2b | convert one map to `.dcb` / `.dcc` + VQ textures (reuse the Halo CE level converter's back end), bake its arena with `arena_bake.py`, stage it beside a host | a dev image she boots: memory headroom and frame rate. If it does not fit, cut the map to an arena-sized piece (the census' radius) |
+| H2c | the other three maps; they join MISSIONS (WAR GAMES 1..4) and the free-play ARENA row | |
+
+**Risks, stated plainly:** Halo 2 BSPs use different shaders (no direct Dreamcast equivalent), lightmaps and portal data. The converter is new code of unknown size; a full Halo 2 map may not fit next to a host's tags in 16 MB. H2a measures before H2b promises. If a map is too big, it is played as a piece, not dropped, unless she says so.
+
+## 6. Code map
+
+| file | change |
+|---|---|
+| `src/outpost_missions.h` | replaced by the chain table (`opm_contract_t`: level map id, piece, side, stars, story ids) and the linear open rule; host tested |
+| `src/firefight_arenas.h` / `tools/assets/arena_bake.py` | the new pieces of the CE levels, then the Halo 2 ones |
+| `src/firefight_waves.h` | the 7 step table and the step-taking functions; step 3 equals today |
+| `src/firefight_record.h` | the step and contract bits in the row; one list |
+| `src/outpost_save.h` | the tail block, byte 14 |
+| `src/outpost_roster_data.h` / `tools/assets/outpost_roster.py` | unlocks keyed by contract number |
+| `src/outpost_story.h` / `tools/assets/outpost_story.py` | documents keyed by contract (the opening, one report per contract, the ending) |
+| `src/menu.c`, `src/menu_draw.c`, `src/menu.h` | MISSIONS list and card, the FIREFIGHT free-play page with DIFFICULTY, stars as quads, HIGH SCORES words |
+| `src/level.c` | host selection per contract (the level's own map), difficulty into the director and spawns, score multiplier at the report |
+| `README.md`, `docs/CONTROLS.md`, `docs/plans/OUTPOST.md`, `OUTPOST_GLUE.md` | what the rows do, in player words |
+
+## 7. Story texts (after she approves section 2.1)
+
+A workflow, her request: **writer agents** draft per disc (the briefing, 2 lines of at most 38 characters; the debrief, 2 lines; the diary page for each contract; the SIM framing). A **lore lead agent** checks every text against the story bible (`D:/tmp/patches/83_story_opening_draft.md`) and public canon (2554, the SPARTAN-IV volunteers, no canon person on stage, the liberties labelled) and returns the problems with fixes. She approves the whole set before anything is staged.
+
+## 8. Tests
+
+* `tests/outpost_missions_test.c`: the chain is linear; every contract's side exists in its level's tags (the census list); stars are 1..4 and never fall more than 1 between neighbours; each unlock is granted once.
+* `tests/firefight_waves_test.c`: step 3 equals today's functions for waves 1..30; steps are monotonic; clamps hold at 0 and 6.
+* `tests/firefight_record_test.c`: an old row reads as step 3, free play; new bits round trip; the score multiplier is applied once.
+* `tests/outpost_save_test.c`: the tail round trips; a 272 byte or 400 byte file loads with an empty chain; byte 14 0 reads NORMAL.
+* `tests/test_outpost_missions.py`: menu text (no wu, no counts, line lengths), README and CONTROLS pins.
+* Halo 2: `tests/test_h2bsp.py` on a fixture, skipped without the map.
+
+## 9. Phases and effort
+
+| phase | work | days (estimate) |
+|---|---|---|
+| M0 | this plan, her approval of 2.1 | - |
+| M1 | difficulty: the step table, free-play DIFFICULTY row, score multiplier, HIGH SCORES words (independent of the chain, can land first) | 2 |
+| M2 | census and bake of the Halo CE spots (about 19 new pieces), drop the failures with her | 3 |
+| M3 | the chain: table, linear open, save tail, unlocks and story ids by contract, MISSIONS list and card, stars | 3 |
+| M4 | story workflow (writers and lore lead), her approval, staging | 2 (+ her review) |
+| H2a / b / c | Halo 2 multiplayer maps | 3 + 5 + 4, uncertain |
+| total | | **about 22 days**, Halo 2 the largest unknown |
+
+One patch per phase, an agent review before the lead commits.
+
+## 10. Her answers to the open questions (2026-10-25)
+
+* **Q1. The chain in 2.1: approved as drafted.** The census and bake check each spot. A spot that fails is swapped for the next candidate on the same level, and the swap is shown to her.
+* **Q2. The Halo 2 multiplayer maps are WAR GAMES simulations** run by the platform's crew-training simulator. The detachment never leaves the site.
+* **Q3. The four WAR GAMES maps are Lockout, Midship, Ivory Tower and a piece of Zanzibar** (base or beach; the census picks the piece). The WAR GAMES 1..4 rows of 2.1 take these four; the order is the story team's.
+* **Q4. The difficulty shape in 3.1 is approved:** 7 steps, step 3 = today, 0.5x .. 1.5x score. The numbers are tuned after a boot.
+* **Q5. Start fresh.** The old 24 bit contract mask is not carried into the chain. Roster unlocks, supply, base and armour stay.
