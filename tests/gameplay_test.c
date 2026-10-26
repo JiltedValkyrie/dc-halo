@@ -14,7 +14,7 @@ static int failures;
 static gameplay_t game;
 static const float player[3] = {0, 0, 0}, enemy[3] = {3, 0, 0};
 static const float eye[3] = {0, 0, .35f}, direction[3] = {1, 0, 0};
-typedef struct { int blocked, traces, moves, shots, deaths, low_cover, melees; } fixture_t;
+typedef struct { int blocked, traces, moves, shots, deaths, low_cover, melees, beams; float beam_from[3], beam_to[3]; uint32_t beam_id; } fixture_t;
 
 static float world_trace(void *user, const float from[3], const float to[3], float radius) {
     fixture_t *f = user;
@@ -30,7 +30,8 @@ static int world_move(void *user, float pos[3], const float delta[3]) {
 }
 static void event(void *user, unsigned kind, uint32_t id, const float pos[3], const float to[3]) {
     fixture_t *f = user;
-    (void)id; (void)pos; (void)to;
+    (void)id;
+    if (kind == GP_EVENT_ACTOR_BEAM) { f->beams++; f->beam_id = id; for (int k = 0; k < 3; k++) { f->beam_from[k] = pos[k]; f->beam_to[k] = to[k]; } }
     f->shots += kind == GP_EVENT_ACTOR_SHOT;
     f->deaths += kind == GP_EVENT_PLAYER_DEAD;
     f->melees += kind == GP_EVENT_ACTOR_MELEE;
@@ -2723,6 +2724,15 @@ static void flood_c40(void) {
     ticks(300, &sw1);
     CHECK(s1.shots > 0 && flood_loss() > 0.0f, "the sentinel's beam hurts the player (%d shots, loss %f)", s1.shots, flood_loss());
     CHECK(s1.moves == 0 && game.actors[snt].pos[0] == hover[0] && game.actors[snt].pos[2] == hover[2], "from where it hovers (%d moves)", s1.moves);
+    /* its beam (OpenCE characters\sentineleam: a hitscan whose contrail is the visible ribbon): every shot raises one beam event from the muzzle to where the shot ended, never longer than the
+     * projectile's 30 wu range, and by the actor that fired it */
+    CHECK(s1.beams > 0 && s1.beams == s1.shots, "one beam a shot (%d beams, %d shots)", s1.beams, s1.shots);
+    {
+        float dx = s1.beam_to[0] - s1.beam_from[0], dy = s1.beam_to[1] - s1.beam_from[1], dz = s1.beam_to[2] - s1.beam_from[2];
+        const float length = sqrtf(dx * dx + dy * dy + dz * dz);
+        CHECK(length > 1.0f && length <= 30.01f && s1.beam_id == game.actors[snt].id, "the beam runs %f wu from the sentinel (id %lu)", length, (unsigned long)s1.beam_id);
+        CHECK(fabsf(s1.beam_from[0] - hover[0]) < 1.0f && fabsf(s1.beam_from[2] - hover[2]) < 1.0f, "from the muzzle, at the sentinel (%f %f %f)", s1.beam_from[0], s1.beam_from[1], s1.beam_from[2]);
+    }
 }
 
 /* ---- the melee attack permutation (model_animations.c:692 animation_choose_random_permutation_internal, units.c:10753), the charge rule and the pops ---- */

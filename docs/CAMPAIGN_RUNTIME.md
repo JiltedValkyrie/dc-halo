@@ -1839,3 +1839,29 @@ per actor, not the model's regions); the posed-mesh material test (`gameplay_set
 capsule's radius (0.16 grunt, 0.18 jackal and elite) leaves the tip of an elite's forward-leaning head (0.24 ahead of the origin) outside, the head's middle (0.15 ahead) inside.
 Evidence tool `tools/assets/probe_head_volumes.py`; `tests/test_head_volume.py` pins the table to the tags and runs the pistol round at the first, middle and last of the head band
 for every kind, a round 0.02 under the model's top (hits) and 0.12 over it (misses).
+
+## Sentinel beam and its sound (53, 2026-10-25, coded, host tested, not in an image, not booted, not seen, not heard)
+
+**Symptom.** A sentinel (campaign and FIREFIGHT, they share `actor_shoot`) shot with no visible beam, and every shot played the PISTOL's gunshot (the `GP_EVENT_ACTOR_SHOT` fallback to the weapon kind's fire sound) and, in FIREFIGHT, an enemy muzzle flash, 30 times a second.
+
+**What OpenCE has (confirmed from the tags of c40 and d40, tag indices of c40; `tests/test_sentinel_beam.py` reads them).**
+
+| tag | what it establishes |
+| --- | --- |
+| `weap characters\sentinel\sentinel` (145) | one trigger, maximum rate of fire 30 / s, projectile `characters\sentinel\beam`, **no firing effect and no firing sound** (the sentinel makes no muzzle sound; the actor fires it from `actor_type_sentinel.c` `sentinel_decide_action`) |
+| `proj characters\sentinel\beam` (146) | initial = final velocity 40 wu / tick, maximum range 30 wu (past its range inside one tick: a hitscan, as the port already treats a velocity at or past `HITSCAN_VELOCITY`), impact damage `jpt! characters\sentinel\beam` (149, 1 per round), material responses `disappear` with the effects `characters\sentinel\effects\impact dirt / grunt / hunter / elite / human` (each one `sound\sfx\vehicles\sent_laser_impact`), ONE attachment: the contrail |
+| `cont characters\sentinel\beam` (147) | `viewer facing`, additive, bitmap `characters\sentinel\bitmaps\sentinel contrail` (32 x 32, an orange body with a white-hot core line), 1500 points a second, two point states: 0.095 wu wide and white, narrowing to 0.002 wu and fading to black over 0.2 s |
+| `bipd` attachments (82) | `lsnd sound\sfx\vehicles\sent_laser` (loop `snd!` 142, function input `b out`, pitch 1.5, 1 s fade in and out, maximum distance 8 wu), `lsnd sent_engine` (loop `snd!` 144, `c out`, pitch 1.3), plus eye / side / gun lights |
+
+A hitscan that crosses its whole range in one tick leaves a point at the muzzle and one at the impact, both of one age: a straight additive ribbon from the muzzle to the hit, narrowing and fading over 0.2 s; at 30 shots a second a burst is a steady beam that dies 0.2 s after the last shot.
+
+**What the port does now.**
+
+* `gameplay.c actor_shoot`: the hitscan branch asks `gameplay_hitscan_def` for the shot (it used to pass NULL, so no endpoint reached the level) and, for a sentinel only, emits `GP_EVENT_ACTOR_BEAM` (id = the actor, pos = the muzzle, target = the first wall or body, else the projectile's range). The damage, the response impact sounds (already `GP_EVENT_SOUND`, gated by `impact_sound_ok`) and the sentinel's tuning (`firefight_sentinel.h`, the wave composition) are unchanged.
+* `level.c combat_event`: the beam event keeps the LATEST beam of each actor slot (`src/sentinel_beam.h`, one ribbon a sentinel instead of one per shot: a burst's shots are the same line to a pixel); the `GP_EVENT_ACTOR_SHOT` handler returns for a sentinel after starting its fire animation: no pistol sound, no enemy flash (the OpenCE trigger has none).
+* `level.c draw_sentinel_beams` (after the loot beacons): every live beam as two additive streaks of the flash sprite, the orange body at the contrail's width (0.095 wu narrowing to 0.002) and a white-hot core 0.35 of that, both fading to black over 6 ticks (0.2 s); a far beam keeps a 1.6 px minimum. **Vertices: 8 a live beam** (2 streaks x 4), so 8 N for N sentinels firing at once, 16 with the MIXED cap of 2 sentinels alive (`docs/plans/OUTPOST_MISSIONS.md` section 11), at most 8 x 32 = 256 with every actor slot a sentinel. Drawn only while more than `SBM_VERTS` (400) vertices are left in the frame's list (the world and the fights come first), not in cutscenes.
+* Campaign sentinels: the same path, so they lacked the beam and had the pistol sound too; both are fixed for them with the same change.
+
+**Halo: DCE DEPARTURE (Dreamcast reason: VRAM and a texture slot).** OpenCE textures the ribbon its contrail points make with the 32 x 32 contrail map. The port draws the ribbon from the flash sprite that is already resident (additive, as the contrail is) and does not upload the contrail map: a map of its own would cost VRAM and a texture slot in every host for a beam that is a few pixels wide. The body and core colours are read off the map (its mean over the lit rows, its hot core line), not sampled per pixel, so the shape across the beam is a two-step approximation of the map's falloff. The ribbon's ends (muzzle, hit or range), its starting width, its end width and its 0.2 s fade are OpenCE's numbers. Not compared side by side with OpenCE: nothing was booted.
+
+**Not done (open, same OpenCE evidence).** The two hum loops the sentinel carries (`sent_laser` driven by the unit's aiming change, `sent_engine` driven by its flying velocity, heard within 8 wu; `units.c` :1154 / :5883 and `bipeds.c` :982 give the inputs) have no port equivalent: the port has no loop on a biped. `vehsound.c` / `vehicle_audio.py` carry vehicle loops (2 voices shared with `SFX_MAX_LOOPS`) and could take sentinel rows; that is a separate piece with its own voice budget, not in this change.

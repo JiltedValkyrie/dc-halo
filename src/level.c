@@ -48,6 +48,7 @@
 #include "sfx.h"
 #include "weapon_audio.h"
 #include "footstep.h"
+#include "sentinel_beam.h"   /* the sentinel's beam: a ribbon from the muzzle to the hit, 0.2 s (OpenCE characters\sentinel\beam contrail) */
 #include "vehicle_fx_density.h"   /* VEHICLE PARTICLES: one density for every vehicle emitter */
 #include "outpost_voice.h"   /* OUTPOST voices (Halo 2 banks, Halo: DCE DEPARTURE) */
 #include "aim_screen.h"   /* the biped aiming screen (aim_layer) */
@@ -12398,6 +12399,27 @@ static void ff_draw_held_sprites(uint32_t n) {
     }
 }
 
+/* The sentinels' beams (src/sentinel_beam.h; OpenCE's `characters\sentinel\beam` contrail): every sentinel's latest beam as two additive streaks of the flash sprite from the muzzle to where the shot ended, 0.095 wu wide
+ * (the contrail's first point state) narrowing to 0.002 and fading to black over 0.2 s, the white-hot core a third as wide: 8 vertices a live beam, only while more than SBM_VERTS are left in the frame's list. */
+static sbm_pool_t sentinel_beams;
+_Static_assert(SBM_SLOTS >= GP_MAX_ACTORS, "one beam an actor slot: combat_event indexes the pool by the actor's slot");
+static void draw_sentinel_beams(void) {
+    if (verts_left <= SBM_VERTS || !walk_mode || cinema_mode) return;
+    float frac = gameplay.accumulator * 30.0f;
+    if (frac > 1.0f) frac = 1.0f;
+    const float old_min = streak_min_px;
+    streak_min_px = SBM_MIN_PX;
+    for (int i = 0; i < SBM_SLOTS && verts_left > SBM_VERTS; i++) {
+        const int age = sbm_age(&sentinel_beams, i, gameplay.tick);
+        if (age < 0) continue;
+        const sbm_beam_t *b = &sentinel_beams.b[i];
+        const float progress = sbm_progress(age, frac), half = 0.5f * sbm_width(progress), strength = sbm_strength(progress);
+        draw_streak(FX_SHEET_FLASH, 1, b->from, b->to, half, sbm_scale_rgb(SBM_BODY_RGB, strength));
+        draw_streak(FX_SHEET_FLASH, 1, b->from, b->to, half * SBM_CORE_SHARE, sbm_scale_rgb(SBM_CORE_RGB, strength));
+    }
+    streak_min_px = old_min;
+}
+
 /* One flat glow on the floor: a square of `half` wu either side of `pos` lying FFL_FLOOR_LIFT above it, the flash sprite (a soft round glow) additive. Four vertices, projected like draw_streak's
  * (a corner behind the near plane, or past the far one, skips it: the pickup is under the camera or far away). */
 static void draw_floor_glow(const float pos[3], float half, uint32_t argb) {
@@ -14104,6 +14126,7 @@ static void draw_list(int translucent) {
         PROFILE_JOB(FP_FX, FX_TIMED(1, draw_decals()));
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_projectiles()));
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_loot_beacons()));   /* FIREFIGHT: the loot's light shafts */
+        PROFILE_JOB(FP_FX, FX_TIMED(2, draw_sentinel_beams()));   /* the sentinels' beams (the campaign's too) */
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_plasma_floor()));
 #if DETAIL_PASS
         PROFILE_JOB(FP_DETAIL, draw_detail());   /* last: the rest of the list keeps its budget */
@@ -19956,6 +19979,10 @@ static void projectile_impact_fx(uint32_t id,const float pos[3],const float norm
 }
 static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
     (void)user;
+    if(kind==GP_EVENT_ACTOR_BEAM) {   /* a sentinel's beam: the latest of its burst, drawn for 0.2 s (draw_sentinel_beams) */
+        for(int i=0;i<GP_MAX_ACTORS;i++) if(gameplay.actors[i].occupied && gameplay.actors[i].id==id) { sbm_add(&sentinel_beams,i,pos,target,gameplay.tick);break; }
+        return;
+    }
     if(kind==GP_EVENT_VEHICLE_DEATH) { vehicle_death_fx((int)id,pos);return; }
     if(kind==GP_EVENT_PROJECTILE_IMPACT) { projectile_impact_fx(id,pos,target);return; }
     if(kind==GP_EVENT_PROJECTILE_WATER) { projectile_water_fx(id,pos,target);return; }
@@ -20040,6 +20067,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         uint32_t sound=weapon_trigger(WPN_PISTOL,0) ? weapon_trigger(WPN_PISTOL,0)->effects[0].fire_sound : WPN_NONE;
         for(int i=0;i<GP_MAX_ACTORS;i++) if(gameplay.actors[i].occupied && gameplay.actors[i].id==id) {
             const gameplay_actor_t *ga=&gameplay.actors[i];
+            if(ga->kind==GP_SENTINEL_K) { actor_fire_start(i,&gameplay.actors[i]);return; }   /* OpenCE: the sentinel's weapon trigger has NO firing effect (weap characters\sentinel\sentinel: `firing effect none`), so a beam shot makes no muzzle sound and no flash; its sounds are the lsnd loops on the unit and the impact effects. It used to fall back to the pistol's fire sound and, in FIREFIGHT, an enemy flash 30 times a second. */
             /* the variant's own weapon first (an AI-only weapon such as the hunter's fuel rod has no WPN_* kind: it used to fall back to the pistol) */
             const wpn_variant_t *va=ga->vlink==GP_VLINK_LINKED ? wpn_variant_at(ga->variant) : NULL;
             const wpn_trigger_def_t *t=weapon_trigger_at(ga->ai_trigger);   /* the actor's own trigger: the variant's, or FIREFIGHT's weapon override (ff_mix_apply_weapons) */
@@ -23047,6 +23075,7 @@ resident_fallback:
     if(!campaign_mode && !resume) weapon_init(&weapon);
     viewmodel_init();
     fx_init(&fx_pool);
+    sbm_clear(&sentinel_beams);   /* no beam of an earlier run */
     plasma_floor_tick = UINT32_MAX;
     fx_set_cap(&fx_pool, particle_cap);   /* fx_init restores the whole pool */
     fx_set_decal_quality(&fx_pool, decal_quality);
