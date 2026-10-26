@@ -243,7 +243,10 @@ static void footer(const page_t *p, const mw_hint_t *hints, int count, const cha
     /* A load failure names its stage and its numbers ("Level a30_a failed: Out of RAM: render buffers 11 KB free, 280 KB needed"): when that does not fit the one line beside the version it wraps over two lines
      * across the whole width (the version moves up to the help row), never cut with "..." (her a30_a boot, 2026-10-25: the numbers were the part that was lost). */
     if (error && mw_wrap_lines(s, MW_FONT_SMALL, info->campaign_error, CARD_R - LIST_X - (version_w0 ? version_w0 + 12 : 0), 100) > 1) {
-        mw_wrap_fit(s, MW_FONT_SMALL, LIST_X, 445, info->campaign_error, MW_WARN, CARD_R - LIST_X, 11, 456, 100, 80);
+        int pct = 100;   /* two lines at most (445 and 456, the action safe line): shrink to 80 % to fit them, and only when even that is not enough stop at the last whole word that fits (never "...") */
+        while (pct > 80 && mw_wrap_lines(s, MW_FONT_SMALL, info->campaign_error, CARD_R - LIST_X, pct) > 2) pct -= 5;
+        mw_wrap(s, MW_FONT_SMALL, LIST_X, 445, info->campaign_error, MW_WARN, CARD_R - LIST_X, 11, 2, pct);
+        if (plain) mw_text_fit(s, MW_FONT_SMALL, LIST_X, 432, plain, MW_BODY, CARD_R - LIST_X - (version_w0 ? version_w0 + 12 : 0), 100, 80, 0);   /* the page's own hint or CONNECT DREAMCAST CONTROLLER stays, left of the version */
         if (version_w0) mw_text_right(s, MW_FONT_SMALL, CARD_R, 432, info->version, MW_FAINT, 100);
         return;
     }

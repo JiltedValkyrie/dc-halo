@@ -470,6 +470,43 @@ int main(int argc, char **argv) {
             }
         fprintf(stderr, "menu_layout: %d SETTINGS full-list states above the card's bottom\n", states);
     }
+    /* --- the footer under a load failure (her a30_a boot): a long error wraps over two lines at most inside the action safe line (456), in the warning colour; the version moves to the help row and the
+     *     chips or the page's own line (HALO: DREAMCAST EVOLVED, CONNECT DREAMCAST CONTROLLER with no pad) end left of it; at 640 and WIDE, on every page that has a footer */
+    {
+        static const menu_page_t pages[] = { PAGE_TITLE, PAGE_MAIN, PAGE_PAUSE, PAGE_CAMPAIGN, PAGE_SETTINGS, PAGE_VMU };
+        static const char *const errors[2] = { "Level a30_a failed: Out of RAM: render buffers 11 KB free, 283 KB needed",
+            "Level b30a failed: Out of RAM: render buffers 11 KB free, 283 KB needed after the shadow proxies, the cards and the texture copies took the heap of this map and then some more words" };
+        int states = 0;
+        for (int wide = 0; wide < 2; wide++)
+            for (unsigned pg = 0; pg < sizeof(pages) / sizeof(pages[0]); pg++)
+                for (int pad = 0; pad < 2; pad++)
+                    for (int e = 0; e < 2; e++) {
+                        menu_init(&m);
+                        m.page = pages[pg];
+                        if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                        menu_draw_info_t info = { pad, 0, 0, 1, 1, 0, 1000, "v0.3.11 build 598 37f61ba-sh4dow-review", "", errors[e], section_name };
+                        rect_count = text_count = glow_on = 0;
+                        menu_draw_page(&sink, &m, &info);
+                        snprintf(g_what, sizeof(g_what), "error footer page %d wide %d pad %d error %d", (int)pages[pg], wide, pad, e);
+                        int error_lines = 0, version_x = -1, plain_right = 0, plain = 0, connect = 0;
+                        for (int i = 0; i < text_count; i++) {
+                            if (texts[i].base < 430 || texts[i].x + texts[i].width > 640) continue;
+                            if (strstr(texts[i].text, "CONNECT DREAMCAST CONTROLLER")) connect = 1;
+                            if (texts[i].argb == MW_WARN) { error_lines++; CHECK(texts[i].base <= 456 && !strstr(texts[i].text, "...")); }
+                            else if (strstr(texts[i].text, "v0.3.11")) version_x = texts[i].x;
+                            else if (texts[i].base == 432) { plain = 1; if (texts[i].x + texts[i].width > plain_right) plain_right = texts[i].x + texts[i].width; }
+                        }
+                        if (error_lines == 0) continue;   /* a page with no footer (the pause menu, in game, draws its own) */
+                        CHECK(error_lines <= 2);
+                        CHECK(pad || connect);   /* no pad: CONNECT DREAMCAST CONTROLLER stays under a wrapped error */
+                        if (error_lines == 2 || version_x >= 0) {
+                            if (version_x >= 0 && plain) CHECK(plain_right < version_x);   /* chips, hint and version side by side */
+                        }
+                        (void)plain;
+                        states++;
+                    }
+        fprintf(stderr, "menu_layout: %d error footer states, two lines at most, version clear of the hint\n", states);
+    }
     puts("menu_layout_test: ok");
     return 0;
 }
