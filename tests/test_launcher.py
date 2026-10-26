@@ -193,6 +193,22 @@ class InstallOfferTests(unittest.TestCase):
         self.assertFalse(dest.exists())
         self.assertIn("The download is kept in", out.getvalue())   # a failed install still says where the zip is
 
+    def test_a_network_failure_is_a_clear_message(self):
+        def offline(_url):
+            raise launcher.urllib.error.URLError("no route")
+        with self.assertRaisesRegex(ValueError, "Could not read the Flycast release list.*internet"):
+            launcher.install_flycast_release(self.root / "f", lambda _: "y", offline, self.download)
+
+        def broken(url, dest):
+            raise launcher.urllib.error.URLError("reset")
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, "download failed"):
+            launcher.install_flycast_release(self.root / "f", lambda _: "y", self.fetch, broken)
+
+    def test_a_truncated_download_is_a_clear_message(self):
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, "not a valid zip"):
+            launcher.install_flycast_release(self.root / "f", lambda _: "y", self.fetch, lambda url, dest: Path(dest).write_bytes(b"PK\x03\x04 cut"))
+        self.assertFalse((self.root / "f").exists())
+
     def test_release_install_never_overwrites(self):
         dest = self.root / "flycast"
         dest.mkdir()
