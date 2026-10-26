@@ -161,6 +161,26 @@ class _MapCase:
         if self.DIFFICULTY_PREDS is not None:
             self.assertEqual(self.DIFFICULTY_PREDS, sum(1 for p in comp.pred if p[0] == cc.PRED["difficulty"]))
 
+    def test_second_starting_location_is_packaged(self):
+        """MAP_STARTS P9. players.c:1275: the scenario's locations are drawn at random; the package carries __startalt_<bsp> = the second location of every BSP that has two (never a10)."""
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "x.dccp"
+            path.write_bytes(self.report["files"]["%s.dccp" % self.NAME])
+            points = {r[0].split(b"\0")[0]: r for r in cc.read_package(path)["points"]}
+        inv = json.loads((ROOT / "assets_build" / self.NAME / "campaign" / "inventory.json").read_text())
+        for bsp in sorted({s["bsp index"] for s in inv["player starting locations"]}):
+            starts = [s for s in inv["player starting locations"] if s["bsp index"] == bsp]
+            alt = points.get(("__startalt_%d" % bsp).encode())
+            if len(starts) > 1:
+                self.assertIsNotNone(alt, bsp)
+                self.assertEqual([round(v, 4) for v in starts[1]["position"]], [round(v, 4) for v in alt[1:4]])
+                self.assertEqual(round(starts[1]["facing"], 4), round(alt[4], 4))
+                self.assertEqual(bsp, alt[6])
+            else:
+                self.assertIsNone(alt, bsp)
+        self.assertEqual(len([n for n in points if n.startswith(b"__startalt_")]), len([b for b in {s["bsp index"] for s in inv["player starting locations"]} if sum(1 for s in inv["player starting locations"] if s["bsp index"] == b) > 1]))
+
     def test_the_skip_census(self):
         folded = {}
         for row in self.report["audit"]["skipped"]:

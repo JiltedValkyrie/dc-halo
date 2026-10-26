@@ -449,6 +449,10 @@ int campaign_spawn_placed(const campaign_t *c, uint32_t spawn_id);   /* ai_place
 void campaign_save(const campaign_t *c, campaign_snapshot_t *out);
 int campaign_restore(campaign_t *c, const campaign_snapshot_t *saved);
 const campaign_point_t *campaign_start_point(const campaign_t *c, unsigned bsp);
+/* The scenario's second player starting location of that BSP (the package's __startalt_<bsp>), NULL if it has none. OpenCE game/players.c:1275 find_best_starting_location_index rates
+ * every location and keeps the best of rating * sqrt(random): with no game engine every location is eligible (game_engine.c:3598 match_game_type) at rating 1, so a single player
+ * starts at one of them with equal chance. The level draws between campaign_start_point and this. */
+const campaign_point_t *campaign_start_alt(const campaign_t *c, unsigned bsp);
 /* The level reports the actions the player took this frame (CAMP_ACT_* bits); they stay latched until a player_action_test_reset. */
 void campaign_note_actions(campaign_t *c, uint32_t bits);
 /* Whether the named scenario object exists: a script's object_create / object_destroy decides, else `initially` (an automatic placement). */

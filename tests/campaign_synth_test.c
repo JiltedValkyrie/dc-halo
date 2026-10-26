@@ -18,6 +18,10 @@ int main(void) {
     CHECK(camp.state.status == CAMP_PLAYING && camp.state.difficulty == 1);
     CHECK(!strcmp(camp.points[0].name, "__start_0") && camp.points[0].yaw == 1.5f);
     CHECK(campaign_start_point(&camp, 0) != NULL);
+    CHECK(campaign_start_alt(&camp, 0) == NULL);
+    snprintf(camp.points[0].name, sizeof(camp.points[0].name), "__startalt_0");   /* MAP_STARTS P9: the second starting location is found by its own name */
+    CHECK(campaign_start_alt(&camp, 0) == camp.points && campaign_start_point(&camp, 0) == NULL);
+    snprintf(camp.points[0].name, sizeof(camp.points[0].name), "__start_0");
     for (uint32_t i = 0; i < 48; i++) { CHECK(camp.spawns[i].id == i); CHECK(!campaign_spawn_alive(&camp, i)); }
     /* a script that has finished: update runs, makes no event, takes no time */
     const float player[3] = { 0, 0, 0.5f };
