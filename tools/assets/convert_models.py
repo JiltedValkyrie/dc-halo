@@ -1418,7 +1418,9 @@ def main(argv):
                 del OVERRIDE[key]   # CUT_REJECTS: Halo's own geometry
             if t.path in VEHICLE_FAR_CUTS:
                 FAR_OVERRIDE.update(i3.model_overrides(m, t, names, name, far=True))
-        if DECIMATE is None and t.path.startswith("weapons\\") and "\\fp\\" in t.path:
+        # A first person weapon with a hand cut in import/3d (every part replaced: the assault rifle's 920 triangle cut, her ruling 2026-10-26: one
+        # model for every OBJECT DETAIL, Halo's own map and UVs) is drawn as cut: no budget pass over it, no second tier.
+        if DECIMATE is None and t.path.startswith("weapons\\") and "\\fp\\" in t.path and not OVERRIDE:
             _, plain, _ = convert(m, t)
             if plain["triangles"] > FP_WEAPON_BUDGET:
                 DECIMATE = (FP_WEAPON_BUDGET / plain["triangles"], -FP_DEVIATION)
