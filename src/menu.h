@@ -93,9 +93,9 @@ extern int menu_codex_max_scroll;   /* see menu.c */
 int menu_main_row_of(int id);   /* the display row of an id in the full list (no campaign running), -1 when that mode is switched off */
 enum { DG_VIEW_LIST, DG_VIEW_ALBUM, DG_VIEW_PLAYER };   /* PAGE_DISCOG: PLAY ALL + albums, an album's tracks, the player */
 enum { DG_BUTTON_BACK, DG_BUTTON_PAUSE, DG_BUTTON_NEXT, DG_BUTTON_LOOP_ONE, DG_BUTTON_LOOP_ALL, DG_BUTTONS };
-#define SETTINGS_ROWS 7 /* music, volume, menu sounds, debug info, god mode, vmu screens, defaults */
+#define SETTINGS_ROWS 8 /* music, volume, menu sounds, debug info, god mode, vmu screens, rumble strength, defaults */
 #define SETTINGS_ROWS_MAX (SETTINGS_ROWS + 1)   /* + MASTER CHIEF before RESTORE DEFAULTS, only when MENU_UNLOCK_H2_CHIEF is set */
-enum { SROW_MUSIC, SROW_VOLUME, SROW_SOUNDS, SROW_DEBUG, SROW_GOD, SROW_VMU, SROW_DEFAULTS, SROW_CHIEF };   /* the SETTINGS rows by id */
+enum { SROW_MUSIC, SROW_VOLUME, SROW_SOUNDS, SROW_DEBUG, SROW_GOD, SROW_VMU, SROW_RUMBLE, SROW_DEFAULTS, SROW_CHIEF };   /* the SETTINGS rows by id */
 /* VMU SCREENS page (from SETTINGS): what each controller VMU LCD shows while a level plays (vmu.c draws them). VMU 1..4 are the
  * LCDs in Maple enumeration order, port A first. No screen shows on two VMUs: picking one another VMU shows swaps the two. */
 enum { VMU_SCREEN_FPS, VMU_SCREEN_LOGO, VMU_SCREEN_GEOMETRY, VMU_SCREEN_POSITION, VMU_SCREEN_FRAME, VMU_SCREEN_COUNT };
@@ -309,6 +309,7 @@ typedef struct {
     int scheme_row;            /* PAGE_SCHEME_ASK: the highlighted scheme (CONTROLS_SCHEMES rows), session only */
     int scheme_warn_choice;    /* PAGE_SCHEME_WARN: 0 KEEP DUAL STICK, 1 CHOOSE ANOTHER, session only */
     int music_enabled, music_volume, effects_enabled;
+    int rumble_strength;       /* RUMBLE STRENGTH: an index into menu_rumble_percent, 0..RUMBLE_STRENGTH_STEPS - 1 (OFF, 25, 50, 75, 100, 125, 150 %); HALOCFG byte 321 bits 5-7 (settings.c) */
     int ff_side, ff_row, ff_arena;   /* PAGE_FIREFIGHT: the side the waves are made of (firefight_waves.h FF_SIDE_*: 0 FLOOD, 1 COVENANT), the arena (firefight.h FF_ARENA_*: 0 PURGATORY, 1 TERMINUS) and the row (0 FIGHT, 1 ARENA, 2 FRAME RATE, 3 START, 4 HIGH SCORES); session only.
                                       * FRAME RATE (30 / 60) is ff_table.flags FFR_FLAG_FPS30, kept in HALOFIRE (not HALOCFG) */
     int dg_view, dg_row, dg_album, dg_button;   /* PAGE_DISCOG: the view (DG_VIEW_*), the highlighted row of the list / album, the album being browsed, the player's button; session only */
@@ -395,6 +396,11 @@ int menu_map_unlocked(unsigned map);
 /* Performance's DRAW DISTANCE went from 50% to 30% (2026-10-25: Performance must be lower than Balanced's 40%): a save that was exactly Performance with 50% takes 30% once
  * (settings_unpack); this bit of byte 321 records that it ran, no version step. */
 #define MENU_FLAG_DRAW30 16u
+#define MENU_UNLOCK_MASK 31u    /* byte 321 bits 0-4: the unlocks and flags above; bits 5-7 hold RUMBLE STRENGTH (settings.c) */
+#define MENU_RUMBLE_SHIFT 5
+#define RUMBLE_STRENGTH_STEPS 7
+#define RUMBLE_STRENGTH_DEFAULT 4   /* 100 %: the tuned subtle level */
+int menu_rumble_percent(int index);                   /* 0 OFF, 25, 50, 75, 100, 125, 150; an index out of range reads 100 */
 int menu_settings_rows(const menu_t *m);              /* SETTINGS_ROWS, or SETTINGS_ROWS_MAX when the MASTER CHIEF row is offered */
 int menu_settings_row_id(const menu_t *m, int row);   /* the SROW_* id of a SETTINGS row */
 int menu_help_lines(const char *text);

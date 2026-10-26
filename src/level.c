@@ -997,6 +997,13 @@ static int flash_models = 1;         /* lights actors and scenery; the first-per
  * option (OpenCE lights every object in the cone); 1, the default, is the behaviour before it. */
 static int flash_objects = 1;
 static menu_t *pause_menu;
+static void rumble_apply_strength(void) {   /* SETTINGS > RUMBLE STRENGTH, read from the menu: every game frame (rumble_tick) and every frame of a pause menu, so a change there holds on resume */
+    rumble_set_strength(menu_rumble_percent(pause_menu ? pause_menu->rumble_strength : RUMBLE_STRENGTH_DEFAULT));
+}
+static void rumble_tick(float dt) {
+    rumble_apply_strength();
+    rumble_update(dt);
+}
 static void (*pause_draw)(const menu_t *, int, uint64_t);
 static int pause_active;
 void level_set_pause_menu(menu_t *menu, void (*draw)(const menu_t *, int, uint64_t)) {
@@ -16990,12 +16997,14 @@ static int resident_pause(void) {
     aivox_silence(&aivox);   /* a unit's line is short; paused, it does not play on over the menu */
     weapon_audio_silence(); ambient_set_paused(1);   /* the ambient loops keep their phase, silent, and ramp back on resume */
     vehsound_set_paused(1);  /* so do the vehicles' */
+    rumble_clear();   /* the pack stops with the game: rumble_update does not run while paused, a kick caught mid way would buzz for the whole pause */
     while(!pause_menu->launch_level) {
         int have_input=0;
         unsigned input=controls_dc_menu_input(&have_input);
         controls_dc_service_capture(pause_menu,&input);
         controller_missing=!have_input;
         menu_update(pause_menu,input,timer_ms_gettime64());
+        rumble_apply_strength();   /* RUMBLE STRENGTH changed here holds on resume; no motor output while paused */
         {   /* diagnostic (DEBUG INFO VERBOSE or ASSETS): L + R together swap the sky's depth band between safe and legacy, to compare on the console (SKY row) */
             static int sky_chord;
             const int chord=(input&(INPUT_TAB_PREV|INPUT_TAB_NEXT))==(INPUT_TAB_PREV|INPUT_TAB_NEXT);
@@ -17061,6 +17070,7 @@ static void resident_help_screen(int index) {
     hud_game_silence();
     weapon_audio_silence(); ambient_set_paused(1);
     vehsound_set_paused(1);
+    rumble_clear();   /* as resident_pause: no motor output while paused */
     while(!pause_menu->launch_level) {
         int have_input=0;
         unsigned input=controls_dc_menu_input(&have_input);
@@ -21890,8 +21900,8 @@ static void vehicle_guns_frame(float dt) {
             vehweapon_shot_t shots[VEHWEAPON_MAX_SHOTS];
             int n = vehweapon_tick(w, m, &f, held, error, shots, VEHWEAPON_MAX_SHOTS);
             vehicle_gun_shots(shots, n, owner, GP_TARGET_NONE);
-            if (player)   /* the gunner feels each round (rumble_fire.h; OpenCE weapons.c :2790-2805, Halo 2's envelopes in FIREFIGHT: a DEPARTURE) */
-                for (int s = 0; s < n; s++) if (shots[s].projectile_def != WPN_NO_PROJECTILE) rumble_fire_vehicle(vehicle_defs.types[v->type].vehicle_type, shots[s].trigger, firefight_mode);
+            if (player)   /* the gunner feels each round (rumble_fire.h; OpenCE weapons.c :2790-2805 is the original, Halo 2's envelopes play in the campaign and FIREFIGHT: Halo: DCE DEPARTURE, user-approved 2026-10-25) */
+                for (int s = 0; s < n; s++) if (shots[s].projectile_def != WPN_NO_PROJECTILE) rumble_fire_vehicle(vehicle_defs.types[v->type].vehicle_type, shots[s].trigger);
         }
     }
     vehicle_gun_player_held = 0;
@@ -23252,7 +23262,7 @@ after_input:
             if (melee_ev & WPN_MELEE_HIT) player_melee_blow();
             if (ev & (WPN_EV_FIRE | WPN_EV_FIRE2)) {
                 if (weapon_fire_sound(&weapon)!=WPN_NONE) sfx_play(weapon_fire_sound(&weapon),220,128);
-                rumble_fire_weapon(weapon.kind, (ev & WPN_EV_FIRE2) != 0, firefight_mode);   /* a subtle kick per round: OpenCE's trigger effect, Halo 2's in FIREFIGHT (src/rumble_fire.h, docs/RUMBLE.md) */
+                rumble_fire_weapon(weapon.kind, (ev & WPN_EV_FIRE2) != 0);   /* a subtle kick per round: Halo 2's trigger envelope, campaign and FIREFIGHT (Halo: DCE DEPARTURE, src/rumble_fire.h, docs/RUMBLE.md) */
                 float muzzle[3];   /* barrel tip of the first-person gun (TP2: the third person Chief's hands, ahead of the chest; seated: the seat pose's hand, weapons.c:2440-2445) */
                 const float m_up = ff_tp_active() ? 0.30f : 0.06f, m_right = ff_tp_active() ? 0.16f : 0.10f;
                 for (int k = 0; k < 3; k++)
@@ -23293,7 +23303,7 @@ after_input:
         PROFILE_JOB(FP_FX, FX_TIMED(4, att_update(dt)));   /* attachment emitters (CE fidelity plan B1): new particles, then the pool moves */
         PROFILE_JOB(FP_FX, FX_TIMED(0, fx_update(&fx_pool, dt)));
         update_tracers(dt);
-        rumble_update(dt);
+        rumble_tick(dt);
         was_walking = walk_mode;
         airborne = walk_mode && !grounded;
         air_time = airborne ? air_time + dt : 0.0f;
@@ -24224,7 +24234,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         {   /* player_effect_get_camera_effect_matrix: the ramp runs on game time (the scene clock, held through a BSP load) */
             float step=frame->elapsed-effect_elapsed;
             effect_elapsed=frame->elapsed;
-            rumble_update(step>0.0f ? step : 0.0f);
+            rumble_tick(step>0.0f ? step : 0.0f);
             if(cinema_devices) {   /* the machines run on the scene clock as in play: devices_update, the poses, and the sounds devices.c queued (device_effect_new) */
                 devices_update(&devices,step>0.0f ? step : 0.0f,NULL,0);
                 devices_refresh_poses(0);

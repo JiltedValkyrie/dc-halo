@@ -1,6 +1,6 @@
 #ifndef RUMBLE_FIRE_H
 #define RUMBLE_FIRE_H
-/* Gunfire rumble (Halo: DCE DEPARTURE in FIREFIGHT only; docs/RUMBLE.md). Portable C (host tested, tests/rumble_fire_test.c): no KOS, no floats beyond the curves.
+/* Gunfire rumble (Halo: DCE DEPARTURE, campaign and FIREFIGHT, user-approved 2026-10-25; docs/RUMBLE.md). Portable C (host tested, tests/rumble_fire_test.c): no KOS, no floats beyond the curves.
  *
  * OpenCE (the authority) rumbles on a shot already: items/weapons.c :2790-2805 (weapon_trigger_fire) makes a damage_data of the trigger's firing damage effect
  * on the shooter, object_cause_damage -> damage.c :1656 player_effect_start -> effects/player_effects.c :1273 rumble_player_impulse(&definition->vibrate): a
@@ -11,8 +11,8 @@
  * transition: lerp(p0, p1, curve(x))). Of 1,252 rumble motors in her five maps, 1,243 are transitions, 8 exponents and 1 a spline (the carrier flyby): none
  * is periodic. The "chatter" of an automatic weapon is the shot cadence: one 34 ms kick per round, 10 rounds a second.
  *
- * So there is no oscillation to copy. This file holds both games' per class kicks: RF_H2 (what FIREFIGHT plays, the short envelopes she asked to hear) and
- * RF_CE (OpenCE's own trigger effects, kept for the campaign if she wants it: the call sites gate on RUMBLE_FIRE_CAMPAIGN).
+ * So there is no oscillation to copy. This file holds both games' per class kicks: RF_H2 (what both modes play, the short envelopes she asked to hear) and
+ * RF_CE (OpenCE's own trigger effects, the original: documented and pinned, no longer played).
  *
  * Dreamcast mapping (one Jump Pack motor, 7 power steps, a frequency preset, no independent low / high motor): the two motors are summed and clamped to 1
  * (what rumble.c did for OpenCE's damage impulses); RF_SCALE keeps a shot subtle; the level is the pack's power step (rumble.c send_level: round(level * 7), at
@@ -123,5 +123,12 @@ static inline unsigned rf_power_step(float level) {
     if (level > 1.0f) level = 1.0f;
     const unsigned p = (unsigned)(level * 7.0f + 0.5f);
     return p ? p : 1u;
+}
+
+/* RUMBLE STRENGTH (SETTINGS): the summed level times the player's percent (0 OFF .. 150), then the same steps; 100 is exactly rf_power_step(level). The one place every rumble
+ * (guns, melee, damage, scripted shakes) passes on its way to the pack, so the row covers them all. */
+static inline unsigned rf_power_step_scaled(float level, int percent) {
+    if (percent <= 0) return 0;
+    return rf_power_step(level * (float)percent * 0.01f);
 }
 #endif

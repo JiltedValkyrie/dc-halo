@@ -1,4 +1,4 @@
-"""Gunfire rumble (Halo: DCE DEPARTURE in FIREFIGHT only; docs/RUMBLE.md): src/rumble_fire.h, src/rumble.c, the call sites in src/level.c. Halo 2 and OpenCE both play a short envelope per
+"""Gunfire rumble (Halo: DCE DEPARTURE, campaign and FIREFIGHT; docs/RUMBLE.md): src/rumble_fire.h, src/rumble.c, the call sites in src/level.c. Halo 2 and OpenCE both play a short envelope per
 trigger pull (no oscillation anywhere: this test also checks that in her disc's maps when they are there); OpenCE's own call chain (items/weapons.c -> damage.c -> player_effect_start ->
 rumble_player_impulse) was missing from the port."""
 import os
@@ -33,12 +33,13 @@ class Host(unittest.TestCase):
 
 
 class Wiring(unittest.TestCase):
-    def test_both_modes_call_it_with_their_profile(self):
+    def test_both_modes_call_it_with_halo_2(self):
         level = read("src/level.c")
-        self.assertIn("rumble_fire_weapon(weapon.kind, (ev & WPN_EV_FIRE2) != 0, firefight_mode);", level)
+        self.assertIn("rumble_fire_weapon(weapon.kind, (ev & WPN_EV_FIRE2) != 0);", level)
         self.assertIn("if (player)   /* the gunner feels each round", level)
-        self.assertIn("shots[s].trigger, firefight_mode);", level)
-        self.assertNotIn("if (firefight_mode) rumble_fire_weapon", level)   # the campaign rumbles too (her answer): OpenCE's own table
+        self.assertIn("shots[s].trigger);", level)
+        self.assertNotIn("shots[s].trigger, firefight_mode", level)   # one path: Halo 2's envelopes in the campaign and FIREFIGHT (user-approved 2026-10-25)
+        self.assertNotIn("if (firefight_mode) rumble_fire_weapon", level)
         self.assertEqual(level.count("rumble_fire_weapon("), 1)
         self.assertEqual(level.count("rumble_fire_vehicle("), 1)
 
@@ -47,9 +48,34 @@ class Wiring(unittest.TestCase):
         self.assertIn("#define RF_SQRTF(x) shz_sqrtf(x)", c)
         self.assertIn("shz_sincosf", c)
         self.assertIn('#include "rumble_fire.h"', c)
-        self.assertIn("(firefight ? rf_h2 : rf_ce)[cls]", c)   # FIREFIGHT: Halo 2's table, the campaign: OpenCE's
-        self.assertIn("rf_motor_value(motor->h2 == 1 ? RF_H2 : RF_CE,", c)
-        self.assertIn("static void fire_kick(int cls, int firefight) {", c)
+        self.assertIn("&rf_h2[cls]", c)   # Halo 2's table in both modes; rf_ce stays tabled as OpenCE's original
+        self.assertNotIn("rf_ce)[cls]", c)
+        self.assertIn("rf_motor_value(RF_H2,", c)
+        self.assertIn("static void fire_kick(int cls) {", c)
+        self.assertIn("rf_power_step_scaled(level, strength_percent)", c)   # RUMBLE STRENGTH: the one point everything passes to the pack
+        self.assertEqual(c.count("purupuru_rumble("), 1)
+
+    def test_pause_stops_the_motor(self):
+        level = read("src/level.c")
+        for fn in ("static int resident_pause(void) {", "static void resident_help_screen(int index) {"):
+            body = level[level.index(fn):]
+            body = body[:body.index("while(!pause_menu->launch_level) {")]
+            self.assertIn("rumble_clear();", body, fn)   # the pack stops when the pause starts: rumble_update does not run while paused
+        pause = level[level.index("static int resident_pause(void) {"):]
+        pause = pause[:pause.index("int action=pause_menu->launch_level;")]
+        self.assertIn("rumble_apply_strength();", pause)   # a RUMBLE STRENGTH change in the paused menu holds on resume
+        self.assertEqual(level.count("rumble_set_strength("), 1)   # only rumble_apply_strength
+
+    def test_rumble_strength_wiring(self):
+        level = read("src/level.c")
+        self.assertIn("rumble_set_strength(menu_rumble_percent(pause_menu ? pause_menu->rumble_strength : RUMBLE_STRENGTH_DEFAULT));", level)
+        self.assertEqual(level.count("rumble_update("), 1)   # only rumble_tick calls it
+        self.assertEqual(level.count("rumble_tick("), 3)
+        d = read("docs/RUMBLE.md")
+        for needle in ("RUMBLE STRENGTH", "byte 321", "OFF, 25"):
+            self.assertIn(needle, d)
+        for path in ("docs/CONTROLS.md",):   # README has no SETTINGS section (Video settings only)
+            self.assertIn("RUMBLE STRENGTH", read(path))
 
     def test_weapon_kinds_map_to_classes(self):
         c = read("src/rumble.c")

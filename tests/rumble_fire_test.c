@@ -66,6 +66,18 @@ int main(void) {
     CHECK(rf_power_step((rf_h2[RF_RIFLE].low.start + rf_h2[RF_RIFLE].high.start) * RF_SCALE) == 2, "a rifle round is step 2");
     CHECK(rf_power_step(0.0f) == 0 && rf_power_step(0.01f) == 1 && rf_power_step(5.0f) == 7 && rf_power_step(0.5f) == 4, "power steps");
 
+    /* RUMBLE STRENGTH: 100 % is exactly the tuned steps, OFF is silent, 25 / 50 / 75 / 125 / 150 % scale the summed level then step, never past 7, never 0 for a live level above OFF */
+    for (int i = 0; i <= 200; i++) {
+        const float level = (float)i / 200.0f;
+        CHECK(rf_power_step_scaled(level, 100) == rf_power_step(level), "100%% is the tuned level at %d", i);
+        CHECK(rf_power_step_scaled(level, 0) == 0 && rf_power_step_scaled(level, -5) == 0, "OFF is silent at %d", i);
+        CHECK(rf_power_step_scaled(level, 150) >= rf_power_step_scaled(level, 125) && rf_power_step_scaled(level, 125) >= rf_power_step_scaled(level, 100) &&
+              rf_power_step_scaled(level, 100) >= rf_power_step_scaled(level, 75) && rf_power_step_scaled(level, 75) >= rf_power_step_scaled(level, 50) &&
+              rf_power_step_scaled(level, 50) >= rf_power_step_scaled(level, 25), "steps never fall as the strength rises at %d", i);
+        CHECK(rf_power_step_scaled(level, 150) <= 7 && (level <= 0.0f || rf_power_step_scaled(level, 25) >= 1), "bounds at %d", i);
+    }
+    CHECK(rf_power_step_scaled(0.30f, 100) == 2 && rf_power_step_scaled(0.30f, 50) == 1 && rf_power_step_scaled(0.30f, 150) == 3 && rf_power_step_scaled(1.0f, 125) == 7, "pinned steps");
+
     /* vehicle guns */
     CHECK(rf_vehicle_class(1, 0) == RF_HOG_GUN && rf_vehicle_class(0, 0) == RF_TANK_GUN && rf_vehicle_class(4, 0) == RF_GHOST, "vehicle classes");
     CHECK(rf_vehicle_class(5, 0) == RF_BANSHEE && rf_vehicle_class(5, 1) == RF_BANSHEE_FUEL_ROD && rf_vehicle_class(6, 0) == -1 && rf_vehicle_class(3, 0) == -1, "banshee and none");

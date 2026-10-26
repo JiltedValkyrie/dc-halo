@@ -14,9 +14,15 @@ static void defaults(menu_t *m) {
     m->music_enabled = 1;
     m->music_volume = 8;
     m->effects_enabled = 1;
+    m->rumble_strength = RUMBLE_STRENGTH_DEFAULT;
     m->debug_info = 0;
     m->unlocks &= ~(int)MENU_FLAG_ALT_CHIEF;   /* MASTER CHIEF back to the first model; what was found stays found */
     vmu_screens_defaults(m->vmu_screen);
+}
+
+int menu_rumble_percent(int index) {
+    static const int percent[RUMBLE_STRENGTH_STEPS] = { 0, 25, 50, 75, 100, 125, 150 };
+    return index >= 0 && index < RUMBLE_STRENGTH_STEPS ? percent[index] : 100;
 }
 
 int menu_settings_rows(const menu_t *m) { return m->unlocks & (int)MENU_UNLOCK_H2_CHIEF ? SETTINGS_ROWS_MAX : SETTINGS_ROWS; }
@@ -186,6 +192,7 @@ static int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; 
 void menu_sanitize(menu_t *m) {
     m->music_enabled = m->music_enabled != 0;
     m->effects_enabled = m->effects_enabled != 0;
+    if (m->rumble_strength < 0 || m->rumble_strength >= RUMBLE_STRENGTH_STEPS) m->rumble_strength = RUMBLE_STRENGTH_DEFAULT;   /* out of range: 100 %, never OFF */
     m->debug_info = clamp(m->debug_info, 0, DEBUG_INFO_TIERS - 1);   /* OFF, SIMPLE, VERBOSE, ASSETS, FOGGY */
     if (!(m->unlocks & (int)MENU_UNLOCK_H2_CHIEF)) m->unlocks &= ~(int)MENU_FLAG_ALT_CHIEF;   /* the choice needs what it names */
     m->settings_row = clamp(m->settings_row, 0, menu_settings_rows(m) - 1);
@@ -330,12 +337,12 @@ int menu_help_lines(const char *p) {
 
 /* Persistent options and session GOD MODE use the existing dirty/save boundary. */
 menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
-    struct { int a, b, c, d, e, f; controls_t controls; video_t video; int vmu[VMU_SLOTS]; } before = {
-        m->music_enabled, m->music_volume, m->effects_enabled, m->debug_info, m->god_mode, m->unlocks, m->controls, m->video,
+    struct { int a, b, c, d, e, f, g; controls_t controls; video_t video; int vmu[VMU_SLOTS]; } before = {
+        m->music_enabled, m->music_volume, m->effects_enabled, m->debug_info, m->god_mode, m->unlocks, m->rumble_strength, m->controls, m->video,
         { m->vmu_screen[0], m->vmu_screen[1], m->vmu_screen[2], m->vmu_screen[3] }
     };
     menu_sound_t sound = update(m, input, now);
-    if (before.a != m->music_enabled || before.b != m->music_volume || before.c != m->effects_enabled || before.d != m->debug_info || before.e != m->god_mode || before.f != m->unlocks ||   /* f: SETTINGS > MASTER CHIEF (byte 321) */
+    if (before.a != m->music_enabled || before.b != m->music_volume || before.c != m->effects_enabled || before.d != m->debug_info || before.e != m->god_mode || before.f != m->unlocks || before.g != m->rumble_strength ||   /* f: SETTINGS > MASTER CHIEF (byte 321) */
        
         memcmp(&before.controls, &m->controls, sizeof(controls_t)) || memcmp(&before.video, &m->video, sizeof(video_t)) ||
         memcmp(before.vmu, m->vmu_screen, sizeof(before.vmu)))
@@ -1111,6 +1118,13 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         case SROW_GOD:
             m->god_mode ^= 1;
             break;
+        case SROW_RUMBLE: {   /* OFF .. 150 %, LEFT / RIGHT step, no wrap */
+            if (!horizontal) return MENU_SILENT;
+            int strength = m->rumble_strength + ((movement & INPUT_RIGHT) ? 1 : -1);
+            if (strength < 0 || strength >= RUMBLE_STRENGTH_STEPS) return MENU_SILENT;
+            m->rumble_strength = strength;
+            break;
+        }
         case SROW_VMU:
             if (!accept) return MENU_SILENT;
             m->page = PAGE_VMU;

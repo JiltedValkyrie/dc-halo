@@ -451,6 +451,25 @@ int main(int argc, char **argv) {
                 }
         fprintf(stderr, "menu_layout: %d card states kept inside the card\n", states);
     }
+    /* SETTINGS with the extra row offered (SETTINGS_ROWS_MAX rows, test only): every row selected; the list's bars and rows end above the card's bottom (CARD_BOTTOM 400) */
+    {
+        int states = 0;
+        for (int wide = 0; wide < 2; wide++)
+            for (int row = 0; row < SETTINGS_ROWS_MAX; row++) {
+                menu_init(&m);
+                m.page = PAGE_SETTINGS; m.unlocks |= (int)MENU_UNLOCK_H2_CHIEF; m.unlocks |= (row & 1) ? (int)MENU_FLAG_ALT_CHIEF : 0; m.settings_row = row;
+                if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                CHECK(menu_settings_rows(&m) == SETTINGS_ROWS_MAX);
+                snprintf(g_what, sizeof(g_what), "settings full list row %d wide %d", row, wide);
+                draw(&m);
+                for (int i = 0; i < rect_count; i++)
+                    if (rects[i].x < MD_CARD_X - 10 && rects[i].h < 100 && rects[i].y < 400) CHECK(rects[i].y + rects[i].h <= 400);
+                for (int i = 0; i < text_count; i++)
+                    if (texts[i].x < MD_CARD_X - 10 && texts[i].base > 140 && texts[i].base < 420) CHECK(texts[i].base < 400);
+                states++;
+            }
+        fprintf(stderr, "menu_layout: %d SETTINGS full-list states above the card's bottom\n", states);
+    }
     puts("menu_layout_test: ok");
     return 0;
 }

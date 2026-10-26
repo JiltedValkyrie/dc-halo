@@ -1032,21 +1032,25 @@ static void page_pause(page_t *p, const menu_t *m) {
 }
 
 static void page_settings(page_t *p, const menu_t *m) {
-    static const char *const labels[SETTINGS_ROWS_MAX] = { "MUSIC", "MUSIC VOLUME", "MENU SOUNDS", "DEBUG INFO", "GOD MODE", "VMU SCREENS", "RESTORE DEFAULTS",
+    static const char *const labels[SETTINGS_ROWS_MAX] = { "MUSIC", "MUSIC VOLUME", "MENU SOUNDS", "DEBUG INFO", "GOD MODE", "VMU SCREENS", "RUMBLE STRENGTH", "RESTORE DEFAULTS",
                                                            "MASTER CHIEF" };
     static const char *const notes[SETTINGS_ROWS_MAX] = {
         "Menu and level music.", "How loud the music plays, 0 to 100 percent.", "The cursor and button sounds.",
         "SIMPLE: frame rate. VERBOSE: timing rows. ASSETS: a list of the models in view. FOGGY: Foggy Hill shadow times only.",
         "The Chief takes no damage. Not saved: it resets when you quit.", "What each controller's VMU shows during a level.",
-        "Music, sounds, debug info and VMU screens.",
+        "How hard the controller rumble kicks. 100% is the standard strength.",
+        "Music, sounds, debug info, VMU screens and rumble strength.",
         "Which Master Chief you see in the campaign: in vehicles, cutscenes and when he falls. Applies when the next level loads. "
         "HALO 2 needs its file on this disc, else HALO 1 is shown."
     };
     static const char *const chiefs[2] = { "HALO 1", "HALO 2" };
     char volume[16];
     snprintf(volume, sizeof(volume), "%d%%", m->music_volume * 10);
+    char rumble[16];
+    if (menu_rumble_percent(m->rumble_strength)) snprintf(rumble, sizeof(rumble), "%d%%", menu_rumble_percent(m->rumble_strength));
+    else snprintf(rumble, sizeof(rumble), "OFF");
     const int alt = (m->unlocks & (int)MENU_FLAG_ALT_CHIEF) != 0;
-    const char *values[SETTINGS_ROWS_MAX] = { on_off[!!m->music_enabled], volume, on_off[!!m->effects_enabled], debug_name(m->debug_info), on_off[!!m->god_mode], NULL, NULL,
+    const char *values[SETTINGS_ROWS_MAX] = { on_off[!!m->music_enabled], volume, on_off[!!m->effects_enabled], debug_name(m->debug_info), on_off[!!m->god_mode], NULL, rumble, NULL,
                                               chiefs[alt] };
     const int rows = menu_settings_rows(m);
     begin(p, "SETTINGS", 0, 0);
