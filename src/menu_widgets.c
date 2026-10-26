@@ -188,20 +188,44 @@ void mw_help_strip(const mw_sink_t *s, const mw_hint_t *hints, int count, int x0
 
 /* ---- text */
 static int wrap(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_w, int lead, int max_lines, int scale_pct, int draw) {
-    char line[160];
+    /* line and trial are 160 bytes; nothing is ever written past either: a word is taken in pieces of at most 158 bytes, a line only grows while it still has room for ' ' + the word + NUL, and a word that is
+     * wider than the whole line (or longer than a piece) is broken hard at the width, never left to run past the box. NULL and empty text draw nothing. */
+    char line[160], trial[160];
     int lines = 0, n = 0;
     line[0] = 0;
+    if (!text) return 0;
     while (*text && lines < max_lines) {
         while (*text == ' ') text++;
         if (!*text) break;
         const char *end = text;
         while (*end && *end != ' ') end++;
         size_t len = (size_t)(end - text);
-        if (len > sizeof(line) - 2) len = sizeof(line) - 2;
-        char trial[160];
-        if (n) { memcpy(trial, line, (size_t)n); trial[n] = ' '; memcpy(trial + n + 1, text, len); trial[n + 1 + (int)len] = 0; }
-        else { memcpy(trial, text, len); trial[len] = 0; }
-        if (n && text_w(s, font, trial, scale_pct) > max_w) {   /* the word does not fit: flush the line, retry the word on the next */
+        int piece = 0;   /* the word is longer than one buffer piece */
+        if (len > sizeof(line) - 2) { len = sizeof(line) - 2; piece = 1; }
+        memcpy(trial, text, len);
+        trial[len] = 0;
+        if (piece || text_w(s, font, trial, scale_pct) > max_w) {   /* wider than a whole line: it starts a line of its own and is cut at the width */
+            if (n) {   /* the open line ends first */
+                if (draw) s->text(s->user, font, x, baseline + lines * lead, line, argb, scale_pct);
+                lines++; n = 0; line[0] = 0;
+                continue;
+            }
+            size_t k = len;
+            while (k > 1) {
+                trial[k] = 0;
+                if (text_w(s, font, trial, scale_pct) <= max_w) break;
+                k--;
+            }
+            trial[k] = 0;
+            if (draw && lines < max_lines) s->text(s->user, font, x, baseline + lines * lead, trial, argb, scale_pct);
+            lines++;
+            text += k;
+            continue;
+        }
+        if (n && (size_t)n + 1 + len <= sizeof(line) - 1) {
+            memcpy(trial, line, (size_t)n); trial[n] = ' '; memcpy(trial + n + 1, text, len); trial[n + 1 + (int)len] = 0;
+        }
+        if (n && ((size_t)n + 1 + len > sizeof(line) - 1 || text_w(s, font, trial, scale_pct) > max_w)) {   /* the word does not fit (or the buffer is full): flush the line, retry the word on the next */
             if (draw) s->text(s->user, font, x, baseline + lines * lead, line, argb, scale_pct);
             lines++; n = 0; line[0] = 0;
             continue;
