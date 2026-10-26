@@ -3,6 +3,7 @@
 #include <string.h>
 #define AI_FIRE_IMPLEMENTATION   /* src/ai_fire.h: the burst state machine is compiled into this file */
 #include <sh4zam/shz_sh4zam.h>
+#include "held_muzzle.h"
 #include "gameplay.h"
 
 static float actor_speed_scale[GP_MAX_ACTORS];   /* per actor slot (gameplay_set_speed_scale); 0 reads as 1: a zeroed table is the old behaviour */
@@ -1317,6 +1318,13 @@ static float crouched_height(const gameplay_actor_t *a) {
 /* The body height now: the unit's standing height, or the crouching height of its collision body while it crouches (the capsule the shots test,
  * the eye the sight and the shots start from; bipeds.c's pill follows the unit's crouch). */
 static float actor_height_now(const gameplay_actor_t *a) { return (a->dcrouch & GP_DCROUCH_DOWN) ? crouched_height(a) : a->height; }
+void gameplay_set_actor_muzzle(gameplay_t *g, int slot, const float pos[3], unsigned weapon) {
+    if (slot < 0 || slot >= GP_MAX_ACTORS) return;
+    memcpy(g->actor_muzzle[slot], pos, sizeof(g->actor_muzzle[slot]));
+    g->actor_muzzle_tick[slot] = g->tick;
+    g->actor_muzzle_weapon[slot] = (uint8_t)weapon;
+}
+
 float gameplay_actor_crouch_eye(const gameplay_actor_t *a) { return crouched_height(a) * 0.7f; }   /* the eye of sense() / attack() while crouched */
 
 /* _actor_threat_visible_facing_me for the unit's target (actor_perception.c:1625-1690): a fully visible enemy whose quantized facing is <= 2 (:3956-3988):
@@ -1978,7 +1986,11 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_
     float aim[3];
     if (ai_fire_step(&a->fire, &in, &g->rng, fire_line_clear, &line, aim)) {
         if (seated) gameplay_seat_clip_aim(&seat, from, aim);   /* 9c P2: units.c:5844 the aiming vector is clipped to the seat's aiming screen; the shot goes where the unit can aim */
-        actor_shoot(g, a, slot, from, aim, t, world);
+        float muzzle[3];   /* weapons.c:2395: the shot starts at the weapon's `primary trigger` marker, the aim point stays the burst target's */
+        const int at_muzzle = !seated && slot >= 0 && slot < GP_MAX_ACTORS &&
+            held_muzzle_usable(g->tick, g->actor_muzzle_tick[slot], g->actor_muzzle_weapon[slot], a->weapon, g->actor_muzzle[slot], from);
+        if (at_muzzle) memcpy(muzzle, g->actor_muzzle[slot], sizeof(muzzle));
+        actor_shoot(g, a, slot, at_muzzle ? muzzle : from, aim, t, world);
     }
 }
 

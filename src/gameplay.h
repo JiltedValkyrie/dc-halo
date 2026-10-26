@@ -453,6 +453,11 @@ typedef struct {
     float player_pos[3], accumulator;
     float player_vel[3];   /* per tick, clamped: the lead of shots at the player */
     float player_aim[3];   /* J2a: the player's aiming vector (unit, level.c sets it from the view each update): the facing of the player's prop (actor_perception.c:3956) */
+    /* held weapons piece b: the muzzle of the weapon a DRAWN armed actor held last (level.c capture_held; held_muzzle.h). Transient render data: never saved, a stale or
+     * far one is ignored (held_muzzle_usable), so a body that is not drawn fires from the old point. */
+    float actor_muzzle[GP_MAX_ACTORS][3];
+    uint32_t actor_muzzle_tick[GP_MAX_ACTORS];
+    uint8_t actor_muzzle_weapon[GP_MAX_ACTORS];
     uint32_t rng, tick, events, dropped_ticks, projectile_serial;
     uint16_t persistent_count, pickup_save_count, persistent_cap;
     float pickup_pack_range;   /* FIREFIGHT (Halo: DCE DEPARTURE): health and shield packs stay resident this far from the player (0: the same range as every pickup), so the bots can see them (level.c) */
@@ -567,6 +572,7 @@ float gameplay_actor_berserk_range(const gameplay_actor_t *actor);   /* the bers
 const wpn_defense_t *gameplay_actor_defense(const gameplay_actor_t *actor);
 int gameplay_actor_sees_target(const gameplay_actor_t *actor);
 float gameplay_actor_crouch_eye(const gameplay_actor_t *actor);
+void gameplay_set_actor_muzzle(gameplay_t *g, int slot, const float pos[3], unsigned weapon);   /* the muzzle of the weapon the drawn actor holds now (held_muzzle.h) */
 /* J2c (src/ai.c panic): whether the unit's target faces it (J2a's `visible facing me` quantized facing, actor_perception.c:3956-3988), and whether a delayed
  * projectile hangs on the actor in `slot` (actors.c:1792-1804: a stuck grenade, or needles that will super-detonate). */
 int gameplay_actor_threat_facing(const gameplay_t *g, const gameplay_actor_t *actor);

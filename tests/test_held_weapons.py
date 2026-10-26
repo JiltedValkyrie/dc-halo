@@ -306,7 +306,8 @@ class CutsceneHeldWeaponTests(unittest.TestCase):
     (level.c capture_cine_held -> held_cards -> draw_held_cards). The gameplay functions are pinned: a later change to them is a decision, not a side effect."""
 
     # capture_held: 9c P2 (b6d2c20) added the seated-rider guard (a seat that cannot use the weapon puts it away, units.c:3105-3127); gameplay riders only, no cutscene change
-    GAMEPLAY = {"capture_held": "99787672be2ea3b1", "capture_held_card": "d541028585941c5a", "draw_held_cards": "83b673abf81fc6c0",
+    # held weapons piece b: capture_held also hands the weapon's `primary trigger` muzzle to gameplay (tests/test_held_muzzle.py); the card, its matrix and the cutscene path are unchanged
+    GAMEPLAY = {"capture_held": "cf773e3d771e71c8", "capture_held_card": "d541028585941c5a", "draw_held_cards": "83b673abf81fc6c0",
                 "hold_weapon": "66625bf0fc5726a5", "draw_weapon_mesh": "b89cda30f72a5e58"}
 
     def test_the_gameplay_held_weapon_code_is_unchanged(self):
