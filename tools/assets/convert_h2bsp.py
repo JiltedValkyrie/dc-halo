@@ -1,0 +1,268 @@
+#!/usr/bin/env python3
+"""Halo 2 multiplayer structure BSP -> Dreamcast render chunks ('DCBS'), OUTPOST WAR GAMES (docs/plans/OUTPOST_MISSIONS.md section 5, H2b P2).
+
+  python tools/assets/convert_h2bsp.py lockout.map --out <dir> [--bsp 0] [--obj]
+
+Halo: DCE DEPARTURE, no OpenCE counterpart (OpenCE has no Halo 2): the reader is tools/assets/h2bsp.py (layouts and confidence in the Halo 2 decomp
+clone, branch dce-notes, docs/dce_notes/h2_mp_bsp.md). The output is the SAME file set convert_bsp.py writes for a Halo CE BSP, through that
+module's own back end (strips, cells, cones, owners, pack_dcbs), so the runtime reads it as it reads any level:
+  <dir>/<short>.dcb  DCBS v6 geometry; <short>.dco chunk owners; <short>.dcn chunk cones; <short>.h2b.json the per-material H2 shader names
+P2 is geometry only: vertex colour white, no shader/bitmap tag (0xFFFFFFFF; P3 maps the H2 shaders and bakes the lightmap), no .dcc collision (P4).
+
+What this decides (and how sure):
+  * Each cluster's own geometry stays in its cluster (CONFIRMED layout). Each placed instance goes to the cluster that most of its sampled vertices
+    (pushed 0.1 wu along the stored normal) fall in, by the collision leaf -> surface range -> cluster map (CONFIRMED chain, decomp 0x1e1500/0x14a280);
+    solid samples vote nothing; an instance with no vote goes to the cluster whose box is nearest. The home cluster is the only owner bit (H2's PVS,
+    sbsp +0x54, is not decoded, so no .dcv: the runtime then draws by portals/frustum).
+  * World = position + scale * (x forward + y left + up) (CONFIRMED, retail 0x10cf80).
+  * Part type 4 (transparent) is material kind 1 (alpha); everything else kind 0 (LIKELY: Assembly part types).
+  * Winding: H2 triangles are counter-clockwise about the stored normal on 99.94 to 100 % (CONFIRMED); orient() still runs on the stored normals.
+  * Cells: H2 clusters have no subclusters, so split_large_cells cuts each (cluster, material) at the median on its longest axis (32 wu) and
+    normal_buckets splits by facing, as the CE back end does: Dreamcast culling granularity only, every triangle stays.
+"""
+import argparse
+import json
+import math
+import struct
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import h2bsp  # noqa: E402
+import convert_bsp as cb  # noqa: E402
+
+NONE = 0xFFFFFFFF
+INSTANCE_SAMPLES = 24
+FALLBACK = []   # instances no sampled vertex of which fell in a leaf (nearest box used)
+INSTANCE_PUSH = 0.1   # wu along the normal before the leaf lookup (a vertex on a surface is in solid or on either side)
+
+
+def vertex_normals(pos, tris, normals):
+    """The stored normals, or area-weighted face normals when the section has no 0x1B buffer."""
+    if normals is not None:
+        return np.asarray(normals, np.float64)
+    n = np.zeros_like(pos)
+    f = np.cross(pos[tris[:, 1]] - pos[tris[:, 0]], pos[tris[:, 2]] - pos[tris[:, 0]])
+    for k in range(3):
+        np.add.at(n, tris[:, k], f)
+    ln = np.linalg.norm(n, axis=1, keepdims=True)
+    return n / np.maximum(ln, 1e-12)
+
+
+def nearest_cluster(b, pts):
+    """The cluster whose vertex box is nearest the points' centre (an instance wholly in solid)."""
+    c = pts.mean(0)
+    best, bd = 0, 1e30
+    for ci, cl in enumerate(b.clusters):
+        if cl["positions"] is None:
+            continue
+        lo, hi = cl["positions"].min(0), cl["positions"].max(0)
+        d = float(np.linalg.norm(np.maximum(0.0, np.maximum(lo - c, c - hi))))
+        if d < bd:
+            best, bd = ci, d
+    return best
+
+
+def home_cluster(b, pos, nrm):
+    """(cluster, voted): the majority cluster of INSTANCE_SAMPLES vertices pushed along their normals (solid votes nothing), else the nearest box."""
+    sel = np.linspace(0, len(pos) - 1, min(INSTANCE_SAMPLES, len(pos))).astype(int)
+    votes = {}
+    for i in sel:
+        k = h2bsp.point_cluster(b, pos[i] + INSTANCE_PUSH * nrm[i])
+        if k >= 0:
+            votes[k] = votes.get(k, 0) + 1
+    return (max(votes, key=votes.get), True) if votes else (nearest_cluster(b, pos[sel]), False)
+
+
+def sources(b):
+    """[(home cluster, label, pos, uv, normals, tris, material per tri, part type per tri)] for every cluster and placed instance."""
+    out = []
+    for ci, c in enumerate(b.clusters):
+        if c["positions"] is None or not len(c["tris"]):
+            continue
+        pt = np.array([p["type"] for p in c["parts"]], np.int64)[c["tri_part"]]
+        mt = np.array([p["material"] for p in c["parts"]], np.int64)[c["tri_part"]]
+        out.append((ci, c["label"], c["positions"], c["uv"], vertex_normals(c["positions"], c["tris"], c["normals"]), c["tris"], mt, pt))
+    for k, inst in enumerate(b.instances):
+        d = b.defs[inst["definition"]]
+        if d["positions"] is None or not len(d["tris"]):
+            continue
+        R, s, P = inst["R"], inst["scale"], inst["position"]
+        wp = P + s * (d["positions"] @ R)
+        wn = vertex_normals(d["positions"], d["tris"], d["normals"]) @ R
+        wn /= np.maximum(np.linalg.norm(wn, axis=1, keepdims=True), 1e-12)
+        pt = np.array([p["type"] for p in d["parts"]], np.int64)[d["tri_part"]]
+        mt = np.array([p["material"] for p in d["parts"]], np.int64)[d["tri_part"]]
+        home, voted = home_cluster(b, wp, wn)
+        out.append((home, f"instance {k} of {d['label']}", wp, d["uv"], wn, d["tris"], mt, pt))
+        if not voted:
+            FALLBACK.append(k)
+    return out
+
+
+def octahedral(cn):
+    denom = np.maximum(np.abs(cn).sum(axis=1), 1e-12)
+    octn = cn[:, :2] / denom[:, None]
+    below = cn[:, 2] < 0.0
+    if below.any():
+        xy = octn[below].copy()
+        sign = np.where(xy >= 0.0, 1.0, -1.0)
+        octn[below] = (1.0 - np.abs(xy[:, ::-1])) * sign
+    return octn
+
+
+def kind_of(part_type):
+    return 1 if part_type == 4 else 0   # 1 alpha, 0 opaque (convert_bsp.py material kinds)
+
+
+def start_of(mp, lo, hi):
+    """(x, y, z, yaw): the scenario's first player start (scnr +0x100, 0x34: point3 +0, facing +0x0C radians: LIKELY) raised 0.6 wu, as convert_bsp."""
+    so = mp.off(next(t for t in mp.tags if t[0] == "scnr")[2])
+    n, o = mp.block(so, 0x100)
+    for i in range(n):
+        x, y, z, yaw = struct.unpack_from("<4f", mp.m, o + 0x34 * i)
+        if all(lo[a] - 0.5 <= v <= hi[a] + 0.5 for a, v in enumerate((x, y, z))):
+            return (x, y, z + 0.6, yaw)
+    c = (lo + hi) / 2
+    return (float(c[0]), float(c[1]), float(c[2]), 0.0)
+
+
+def convert(b, mp, with_obj=False):
+    FALLBACK.clear()
+    srcs = sources(b)
+    cl_count = len(b.clusters)
+    # (cluster, h2 material, kind) -> accumulated arrays
+    acc = {}
+    for ci, _label, pos, uv, nrm, tris, mt, pt in srcs:
+        kd = np.where(pt == 4, 1, 0)
+        for key in sorted({(int(m_), int(k_)) for m_, k_ in zip(mt, kd)}):
+            sel = (mt == key[0]) & (kd == key[1])
+            t = tris[sel]
+            used, inv = np.unique(t, return_inverse=True)
+            acc.setdefault((ci,) + key, []).append((pos[used], uv[used] if uv is not None else np.zeros((len(used), 2)), nrm[used], inv.reshape(-1, 3)))
+    mat_keys = sorted({(m_, k_) for (_c, m_, k_) in acc})
+    mat_index = {k: i for i, k in enumerate(mat_keys)}
+    wind = {k: [0, 0, 0] for k in mat_keys}
+    out_verts, out_idx, chunks, cones, owners = [], [], [], [], []
+    cluster_first, group_next, vbase, ibase, tri_count, strip_count = [], 0, 0, 0, 0, 0
+    for ci in range(cl_count):
+        cluster_first.append(len(chunks))
+        for key in mat_keys:
+            parts = acc.get((ci,) + key)
+            if not parts:
+                continue
+            base, P, U, N, T = 0, [], [], [], []
+            for p, u, n, t in parts:
+                P.append(p), U.append(u), N.append(n), T.append(t + base)
+                base += len(p)
+            pos, uv, nrm, idx = np.concatenate(P), np.concatenate(U), np.concatenate(N), np.concatenate(T)
+            idx, *w = cb.orient(pos, idx, nrm, False)
+            wind[key] = [a + b_ for a, b_ in zip(wind[key], w)]
+            tri_count += len(idx)
+            cells = cb.split_large_cells(pos, idx, [np.arange(len(idx))])
+            split = [(g, cell[bk]) for g, cell in enumerate(cells) for bk in cb.normal_buckets(pos, idx[cell])]
+            cell_group = [group_next + g for g, _ in split]
+            group_next += max((g for g, _ in split), default=-1) + 1
+            for (g0, sel_t), group in zip(split, cell_group):
+                cidx = idx[sel_t]
+                used = np.unique(cidx)
+                remap = np.zeros(len(pos), np.int64)
+                remap[used] = np.arange(len(used))
+                cidx = remap[cidx]
+                cn = nrm[used]
+                cv = np.zeros((len(used), 10), np.float32)   # x y z u v octx octy r g b
+                cv[:, :3] = pos[used]
+                cv[:, 3:5] = uv[used]
+                cv[:, 5:7] = octahedral(cn)
+                cv[:, 7:10] = 1.0   # white until P3 bakes the lightmap
+                stripped, n_strips = cb.strip_indices(cidx)
+                strip_count += n_strips
+                if len(cv) > 65535:
+                    raise ValueError("chunk exceeds 16-bit vertex range")
+                cone = cb.chunk_cone(cv[:, :3], cidx, False) + (float(group),)
+                chunks.append(dict(cluster=ci, material=mat_index[key], first_index=ibase, index_count=stripped.size, first_vertex=vbase,
+                                   vertex_count=len(cv), lo=cv[:, :3].min(0), hi=cv[:, :3].max(0)))
+                cones.append(cone)
+                owners.append(1 << ci)
+                out_verts.append(cv)
+                out_idx.append(stripped.reshape(-1))
+                vbase += len(cv)
+                ibase += stripped.size
+    V = np.concatenate(out_verts) if out_verts else np.zeros((0, 10), np.float32)
+    I = np.concatenate(out_idx) if out_idx else np.zeros(0, np.uint16)
+    lo, hi = V[:, :3].min(0), V[:, :3].max(0)
+    mats = bytearray()
+    for key in mat_keys:
+        good, flipped, weak = wind[key]
+        two_sided = weak > 0.25 * max(1, good + flipped)
+        mats += struct.pack("<IhHIHH", NONE, -1, 0, NONE, key[1], int(two_sided))
+    ports = {ci: sum(1 for p in b.portals if ci in (p["front"], p["back"])) for ci in range(cl_count)}
+    cl = bytearray()
+    for ci in range(cl_count):
+        nxt = cluster_first[ci + 1] if ci + 1 < cl_count else len(chunks)
+        cl += struct.pack("<IIIIhhhh8x", cluster_first[ci], nxt - cluster_first[ci], 0, ports[ci], 0, -1, -1, -1)   # sky 0: the host map's first sky (P5 decides)
+    ch = bytearray()
+    for c in chunks:
+        ch += struct.pack("<HHIIII6f", c["cluster"], c["material"], c["first_index"], c["index_count"], c["first_vertex"], c["vertex_count"], *c["lo"], *c["hi"])
+        ch += b"\0" * 4
+    vb = np.zeros((len(V), 8), np.float32)
+    vb[:, :7] = V[:, :7]
+    vb[:, 7] = np.full(len(V), 0xFFFFFFFF, np.uint32).view(np.float32)
+    pv, pb = [], bytearray()
+    for p in b.portals:
+        pb += struct.pack("<hhII3f4x", p["front"], p["back"], len(pv), len(p["vertices"]), *p["centre"])
+        pv.extend(tuple(float(x) for x in v) for v in p["vertices"])
+    blobs = dict(materials=bytes(mats), clusters=bytes(cl), chunks=bytes(ch), vertices=vb.tobytes(), indices=I.astype("<u2").tobytes(),
+                 portals=bytes(pb), portal_verts=b"".join(struct.pack("<3f", *p) for p in pv),
+                 detail_layers=b"".join(cb.DETAIL_LAYER.pack(*cb.DETAIL_NONE) for _ in mat_keys for _ in range(2)),
+                 world_env=b"".join(cb.WORLD_ENV.pack(cb.WORLD_ENV_NONE, 0, 0, 0, 0, 0, 0, 0, 0, 0) for _ in mat_keys))
+    counts = [len(mat_keys), cl_count, len(chunks), len(V), len(I), len(b.portals), len(pv)]
+    start = start_of(mp, lo, hi)
+    blob = bytes(cb.pack_dcbs(blobs, counts, lo, hi, NONE, start))
+    meta = dict(bsp=b.name, materials=[dict(index=i, h2_material=k[0], kind=k[1], shader=b.shaders[k[0]] if k[0] < len(b.shaders) else "",
+                                            wind=wind[k]) for i, k in enumerate(mat_keys)],
+                clusters=cl_count, chunks=len(chunks), vertices=len(V), triangles=tri_count, strips=strip_count, bytes=len(blob),
+                lo=[float(x) for x in lo], hi=[float(x) for x in hi], start=[float(x) for x in start],
+                instance_nearest_box_fallback=len(FALLBACK),
+                instance_homes={s[1]: s[0] for s in srcs if s[1].startswith("instance")})
+    obj = None
+    if with_obj:
+        lines, base = [], 1
+        for c in chunks:
+            lines.append(f"o c{c['cluster']}_m{c['material']}")
+            vs = V[c["first_vertex"]:c["first_vertex"] + c["vertex_count"]]
+            lines += [f"v {x:.3f} {y:.3f} {z:.3f}" for x, y, z in vs[:, :3]]
+            for a, b_, c_ in cb.strip_triangles(I[c["first_index"]:c["first_index"] + c["index_count"]]):
+                lines.append(f"f {a + base} {b_ + base} {c_ + base}")
+            base += c["vertex_count"]
+        obj = "\n".join(lines)
+    return blob, owners, cones, meta, obj
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("map")
+    ap.add_argument("--bsp", type=int, default=0)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--obj", action="store_true")
+    a = ap.parse_args(argv)
+    mp = h2bsp.open_map(a.map)
+    b = h2bsp.Bsp(mp, a.bsp)
+    short = b.name.split("\\")[-1]
+    blob, owners, cones, meta, obj = convert(b, mp, a.obj)
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"{short}.dcb").write_bytes(blob)
+    (out / f"{short}.dco").write_bytes(cb.pack_owners(owners))
+    (out / f"{short}.dcn").write_bytes(cb.pack_cones(cones))
+    (out / f"{short}.h2b.json").write_text(json.dumps(meta, indent=1))
+    if obj:
+        (out / f"{short}.obj").write_text(obj)
+    print(f"{short}: {meta['triangles']} tris, {meta['vertices']} verts, {meta['chunks']} chunks, {meta['clusters']} clusters, "
+          f"{meta['materials'].__len__()} materials, {len(blob) / 1048576:.2f} MB")
+
+
+if __name__ == "__main__":
+    main()
