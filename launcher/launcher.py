@@ -5,12 +5,13 @@ All paths come from env vars or config/config.local (git-ignored).
 Nothing in repo hardcodes a user path.
 
 Usage:
-  python launcher/launcher.py           # GUI with browse buttons (default)
-  python launcher/launcher.py setup    # ask/detect paths, write config/config.local
-  python launcher/launcher.py repos    # fetch public build/reference source repos
-  python launcher/launcher.py install  # offer to fetch/build missing emulators and tools (asks first)
-  python launcher/launcher.py doctor    # report what is missing
-  python launcher/launcher.py build     # make with config as env
+  python launcher/launcher.py           # window: Start here (checklist), Play, Settings
+  python launcher/launcher.py status    # the checklist in the terminal: what is done, what is next
+  python launcher/launcher.py setup     # choose your discs; detect the rest; write config/config.local
+  python launcher/launcher.py repos     # fetch public build/reference source repos
+  python launcher/launcher.py install   # offer to fetch/build missing emulators and tools (asks first)
+  python launcher/launcher.py doctor    # every check, with a fix for each failure
+  python launcher/launcher.py build     # menu assets, then compile and write the disc image
   python launcher/launcher.py run       # start emulator on built image (Flycast first, or --emu demul)
 """
 import os
@@ -36,24 +37,64 @@ KEYS = {
     "HALO_XISO": "YOUR OWN Halo CE Xbox disc image (.iso/.xiso) or extracted folder",
     "HALO2_XISO": "YOUR OWN Halo 2 Xbox disc image (.iso/.xiso) or extracted folder",
     "HALO_DECOMP": "OpenCE decomp checkout (OpenCommunityEdition/OpenCE) used as source",
-    "EMU": "emulator to launch: flycast (default) or demul",
+    "PLAY_MODE": "how you play: emulator, gdemu or gdrom (see the 'How to play' step)",
+    "EMU": "emulator Play starts: flycast (default), demul, or ask (asks each time)",
     "FLYCAST_EXE": "Flycast executable (portable install: emu.cfg and data/ beside it)",
     "DC_EMU": "Demul executable (optional)",
     "DC_BIOS_DIR": "Dreamcast BIOS directory (optional)",
     "DC_OUT": "output directory for assets + disc image",
 }
-OPTIONAL = {"DC_BIOS_DIR", "HALO_DECOMP", "EMU", "FLYCAST_EXE", "DC_EMU"}
+OPTIONAL = {"DC_BIOS_DIR", "HALO_DECOMP", "EMU", "FLYCAST_EXE", "DC_EMU", "PLAY_MODE"}
+# Plain-language names for the settings screen and setup; the KEY stays visible in small print for config.local readers.
+LABELS = {
+    "HALO_XISO": "Halo CE disc",
+    "HALO2_XISO": "Halo 2 disc",
+    "KOS_BASE": "KallistiOS folder",
+    "KOS_CC_BASE": "sh-elf compiler folder",
+    "HALO_DECOMP": "OpenCE source folder",
+    "PLAY_MODE": "How to play",
+    "EMU": "Emulator",
+    "FLYCAST_EXE": "Flycast program",
+    "DC_EMU": "Demul program",
+    "DC_BIOS_DIR": "Dreamcast BIOS folder",
+    "DC_OUT": "Output folder",
+}
+L = "python launcher/launcher.py"   # how the steps are typed in the terminal (dc-halo.bat <step> does the same)
+# What to do about each failed doctor line: the same words in the terminal and in the window.
+FIX = {
+    "HALO_XISO": f"run '{L} setup' and pick your own Halo CE Xbox disc image (.iso/.xiso) or its extracted folder",
+    "HALO2_XISO": f"run '{L} setup' and pick your own Halo 2 Xbox disc image (.iso/.xiso) or its extracted folder (both discs are required)",
+    "KOS_BASE": f"run '{L} install kos' (clones and builds KallistiOS), or '{L} setup' if you already have it",
+    "KOS_CC_BASE": f"run '{L} install kos' (builds the sh-elf compiler), or '{L} setup' if you already have it",
+    "libkallisti": f"KallistiOS is not built yet: run '{L} install kos'",
+    "sh-elf-gcc": f"the compiler is not built yet: run '{L} install kos'",
+    "make": "install MSYS2 (https://www.msys2.org), then 'pacman -S make git' in an MSYS2 shell",
+    "mkdcdisc": f"run '{L} install mkdcdisc'",
+    "ffmpeg": "install FFmpeg and put it on PATH (for example: winget install Gyan.FFmpeg)",
+    "invader": f"run '{L} repos' (public source repos only, no game files)",
+    "emulator": f"run '{L} install flycast' (asks before it downloads anything)",
+    "path": f"the saved path does not exist: run '{L} setup' and pick it again",
+}
 EMULATORS = ("flycast", "demul")   # Flycast first: it is the default pick
+EMU_CHOICES = (*EMULATORS, "ask")   # EMU in config.local; "ask" asks which one at every Play
+# How the player runs the game: what the build makes for each (the words are the user's own).
+MODES = ("emulator", "gdemu", "gdrom")
+MODE_NAMES = {"emulator": "Emulator", "gdemu": "GDemu", "gdrom": "GD-ROM (CD-R)"}
+MODE_TEXT = {"emulator": "creates a single image, no disc swap",
+             "gdemu": "creates a single image, no disc swap",
+             "gdrom": "creates two disc images, the game is split between them, disc swapping"}
 FLYCAST_API = "https://api.github.com/repos/flyinghead/flycast/releases/latest"
 FLYCAST_REPO = "https://github.com/flyinghead/flycast"
 DEMUL_URL = "https://demul.emulation64.com/"
 FLYCAST_BIOS = ("dc_boot.bin", "dc_bios.bin")   # the names Flycast looks for in its data/ folder
 HALO_MCC_URL = "https://www.halowaypoint.com/halo-the-master-chief-collection"
+STEAM_MCC_URL = "https://store.steampowered.com/app/976730/Halo_The_Master_Chief_Collection/"
 HALO2_REQUIRED = ("HALO2_XISO is required: set it to your own Halo 2 Xbox XISO or extracted disc folder; "
                   "DCE needs maps/01b_spacestation.map for Cortana.")
 
 
-def load():
+def load_file():
+    """Only what config/config.local says: what setup and the window save back (an env var is never written to the file)."""
     cfg = {}
     if CFG.exists():
         for line in CFG.read_text(encoding="utf-8").splitlines():
@@ -61,9 +102,18 @@ def load():
             if line and not line.startswith("#") and "=" in line:
                 k, v = line.split("=", 1)
                 cfg[k.strip()] = v.strip()
-    for k in (*KEYS, "DC_IMAGE"):  # env wins over file
-        if os.environ.get(k):
-            cfg[k] = os.environ[k]
+    return cfg
+
+
+def env_overrides(file_cfg=None):
+    """{key: value} for every setting an environment variable currently overrides."""
+    return {k: os.environ[k] for k in (*KEYS, "DC_IMAGE") if os.environ.get(k)
+            and (file_cfg is None or file_cfg.get(k) != os.environ[k])}
+
+
+def load():
+    cfg = load_file()
+    cfg.update(env_overrides())  # env wins over file
     return cfg
 
 
@@ -107,79 +157,248 @@ def guess(cfg):
     return g
 
 
+def _ask(prompt):
+    """input() that turns a closed stdin (a double-click, a pipe) into a plain message instead of a traceback."""
+    try:
+        return input(prompt)
+    except EOFError:
+        raise SystemExit("\nNo keyboard to ask: run this step in a terminal, or use the window (dc-halo.bat).")
+
+
+def play_mode(cfg):
+    """PLAY_MODE from the settings; anything else (not chosen yet, a typo) is the emulator."""
+    value = (cfg.get("PLAY_MODE") or "").strip().lower()
+    return value if value in MODES else "emulator"
+
+
+def mode_menu():
+    return "\n".join(f"  {i}) {MODE_NAMES[m]}: {MODE_TEXT[m]}" for i, m in enumerate(MODES, 1))
+
+
+def choose_mode(cfg, ask=input):
+    """The 'How do you want to play?' question; Enter keeps the saved choice (Emulator the first time)."""
+    default = play_mode(cfg)
+    answer = ask(f"How do you want to play?\n{mode_menu()}\n  [{MODES.index(default) + 1}]: ").strip().lower()
+    if answer in MODES:
+        return answer
+    if answer.isdigit() and 1 <= int(answer) <= len(MODES):
+        return MODES[int(answer) - 1]
+    return default
+
+
+def choose_emu_setting(cfg, ask=input):
+    """Both emulators found: which one Play starts (1 Flycast, 2 Demul, 3 ask each time). Enter keeps the saved choice."""
+    saved = (cfg.get("EMU") or "").lower()
+    default = saved if saved in EMU_CHOICES else EMULATORS[0]
+    names = ("Flycast", "Demul", "Ask me each time")
+    answer = ask("Both emulators are set up. Which one should Play start?  "
+                 + "  ".join(f"{i}) {n}" for i, n in enumerate(names, 1)) + f"  [{EMU_CHOICES.index(default) + 1}]: ").strip().lower()
+    if answer in EMU_CHOICES:
+        return answer
+    if answer.isdigit() and 1 <= int(answer) <= len(EMU_CHOICES):
+        return EMU_CHOICES[int(answer) - 1]
+    return default
+
+
 def cmd_setup(_):
-    cfg = load()
+    """Ask only what is needed: the two discs, then anything not detected. Advanced settings stay behind one question."""
+    file_cfg = load_file()
+    cfg = dict(file_cfg)
     g = guess(cfg)
-    print("dc-halo setup. Enter to keep [value]. We ship NO game files: give your own disc.")
-    for k, desc in KEYS.items():
+    print("Halo: DCE setup. Press Enter to keep the value in [brackets]. Nothing is downloaded or changed here;\n"
+          "answers go to config/config.local (private, git-ignored). We ship NO game files: give your own discs.\n")
+    for k in env_overrides(file_cfg):
+        print(f"Note: the environment variable {k} is set and overrides the saved value; it is not written to the file.")
+
+    def ask_key(k):
         cur = cfg.get(k) or g.get(k, "")
-        ans = input(f"{k} - {desc}\n  [{cur}]: ").strip().strip('"')
+        ans = _ask(f"{LABELS[k]}  ({k})\n  {KEYS[k]}\n  [{cur}]: ").strip().strip('"')
         cfg[k] = ans or cur
-    if cfg.get("EMU", "").lower() not in EMULATORS:
+    for k in ("HALO_XISO", "HALO2_XISO"):
+        ask_key(k)
+    for k in ("KOS_BASE", "KOS_CC_BASE"):
+        if k in env_overrides(file_cfg) or (cfg.get(k) and Path(cfg[k]).exists()):
+            continue   # set by the environment, or saved already and still there: no question
+        if g.get(k):
+            cfg[k] = g[k]   # found automatically: shown in the status below, changeable under the advanced question
+            continue
+        ask_key(k)
+    cfg["DC_OUT"] = cfg.get("DC_OUT") or g["DC_OUT"]
+    for k in ("FLYCAST_EXE", "DC_EMU"):
+        cfg[k] = cfg.get(k) or g.get(k, "")
+    if "PLAY_MODE" in env_overrides(file_cfg):
+        print("Note: the environment variable PLAY_MODE is set and overrides the saved value; it is not written to the file.")
+    else:
+        cfg["PLAY_MODE"] = choose_mode(cfg, _ask)
+    if play_mode(cfg) == "emulator" and all(emulator_exe(cfg, e) for e in EMULATORS) and "EMU" not in env_overrides(file_cfg):
+        cfg["EMU"] = choose_emu_setting(cfg, _ask)
+    if _ask("\nChange emulator, BIOS, OpenCE, compiler or output folder settings? [y/N] ").strip().lower() in ("y", "yes"):
+        for k in ("EMU", "FLYCAST_EXE", "DC_EMU", "DC_BIOS_DIR", "HALO_DECOMP", "KOS_BASE", "KOS_CC_BASE", "DC_OUT"):
+            ask_key(k)
+    if cfg.get("EMU", "").lower() not in EMU_CHOICES:
         cfg["EMU"] = ""   # unset: Flycast first, Demul when it is the only one found
     else:
         cfg["EMU"] = cfg["EMU"].lower()
     save(cfg)
-    print(f"saved {CFG.relative_to(ROOT)}")
-    code = cmd_doctor(None)
+    print(f"\nSaved {CFG}.\n")
+    code = cmd_status(None)
     if sys.stdin.isatty():
         offer_missing(load())
     return code
 
 
-def cmd_doctor(_):
-    cfg = load()
-    bad = 0
+def run_checks(cfg):
+    """[(level, message, fix, group)] for every doctor line; level is ok, FAIL or info, fix is set on a FAIL."""
+    out = []
 
-    def chk(ok, msg):
-        nonlocal bad
-        print(("[ok]   " if ok else "[FAIL] ") + msg)
-        bad += 0 if ok else 1
+    def add(level, msg, fix=None, group="tools"):
+        out.append((level, msg, fix, group))
 
+    def chk(ok, msg, fix, group="tools"):
+        add("ok" if ok else "FAIL", msg, None if ok else fix, group)
+
+    groups = {"HALO_XISO": "disc_ce", "HALO2_XISO": "disc_h2", "EMU": "emulator", "FLYCAST_EXE": "emulator",
+              "DC_EMU": "emulator", "DC_BIOS_DIR": "emulator", "PLAY_MODE": "mode"}
     for k in KEYS:
         v = cfg.get(k, "")
+        group = groups.get(k, "tools")
+        name = f"{LABELS[k]} ({k})"
         if k == "HALO_DECOMP":
-            print(f"[info] {k} not required for menu build")
+            add("info", f"{name} is not required for the menu build")
+            continue
+        if k == "PLAY_MODE":
+            chk(not v or v.lower() in MODES, f"{name} is emulator, gdemu or gdrom (or empty: emulator)",
+                f"run '{L} setup' and answer the 'How do you want to play?' question", group)
             continue
         if k == "EMU":
-            chk(not v or v.lower() in EMULATORS, "EMU is flycast or demul (or empty: Flycast first)")
+            chk(not v or v.lower() in EMU_CHOICES, "EMU is flycast, demul or ask (or empty: Flycast first)",
+                f"run '{L} setup' and choose which emulator Play starts, or leave it empty", group)
             continue
         if not v and k in ("FLYCAST_EXE", "DC_EMU"):
             continue   # judged together below: one emulator is enough
         if not v:
-            chk(k in OPTIONAL, f"{k} not set")
+            if k == "DC_OUT":
+                add("ok", f"{name} not set: defaults to the out/ folder of this repo", group=group)
+            elif k in OPTIONAL:
+                add("ok", f"{name} not set (optional)", group=group)
+            else:
+                chk(False, f"{name} not set", FIX.get(k, f"run '{L} setup'"), group)
         else:
-            chk(Path(v).exists() or k == "DC_OUT", f"{k} exists")
+            chk(Path(v).exists() or k == "DC_OUT", f"{name} found: {v}", FIX["path"], group)
     found = [e for e in EMULATORS if emulator_exe(cfg, e)]
-    chk(bool(found), "an emulator is set up (" + (", ".join(found) or "none") + "); Flycast or Demul")
-    if not found:
-        print("       -> python launcher/launcher.py install flycast   (asks before it fetches anything)")
+    if play_mode(cfg) == "emulator":
+        chk(bool(found), "an emulator is set up (" + (", ".join(found) or "none") + "); Flycast or Demul", FIX["emulator"], "emulator")
+        want = (cfg.get("EMU") or "").lower()
+        if want in EMULATORS and not emulator_exe(cfg, want):
+            chk(False, f"Play is set to {want.capitalize()} but its program was not found",
+                f"run '{L} setup' and pick the {want.capitalize()} program (Settings tab), or choose the other emulator", "emulator")
+    else:
+        add("info", f"no emulator needed: you chose {MODE_NAMES[play_mode(cfg)]} in 'How to play'", group="emulator")
     fly = emulator_exe(cfg, "flycast")
-    if fly:
+    if fly and play_mode(cfg) == "emulator":
         bios = flycast_bios(fly)
-        print(f"[info] Flycast BIOS: {bios.name} in {bios.parent.name}/" if bios else
-              "[info] Flycast has no dc_boot.bin in its data/ folder: it falls back to its built-in HLE BIOS (less accurate)")
+        add("info", f"Flycast BIOS: {bios.name} in {bios.parent.name}/" if bios else
+            "Flycast has no dc_boot.bin in its data/ folder: it falls back to its built-in HLE BIOS (less accurate). "
+            "Your own BIOS file goes in that folder; the launcher never downloads one.", group="emulator")
     kb, cc = cfg.get("KOS_BASE", ""), cfg.get("KOS_CC_BASE", "")
     if kb:
         chk((Path(kb) / "lib" / "dreamcast" / "libkallisti.a").exists(),
-            "KallistiOS built (lib/dreamcast/libkallisti.a)")
+            "KallistiOS built (lib/dreamcast/libkallisti.a)", FIX["libkallisti"])
     if cc:
         exe = Path(cc) / "bin" / ("sh-elf-gcc.exe" if os.name == "nt" else "sh-elf-gcc")
-        chk(exe.exists(), "sh-elf-gcc found")
-    chk(shutil.which("make") is not None or (Path(os.environ.get("MSYS2_ROOT") or "C:/msys64") / "usr" / "bin" / "make.exe").exists(), "make available (PATH or MSYS2)")
+        chk(exe.exists(), "sh-elf-gcc found", FIX["sh-elf-gcc"])
+    chk(shutil.which("make") is not None or (Path(os.environ.get("MSYS2_ROOT") or "C:/msys64") / "usr" / "bin" / "make.exe").exists(),
+        "make available (PATH or MSYS2)", FIX["make"])
     bundled_packer = ROOT / "third_party" / "mkdcdisc" / "build" / "mkdcdisc.exe"
     legacy_packer = ROOT / "tools" / "bin" / "mkdcdisc.exe"
     packer = os.environ.get("MKDCDISC") or str(bundled_packer if bundled_packer.is_file() else legacy_packer)
     chk(Path(packer).is_file() or shutil.which("mkdcdisc") is not None,
-        "mkdcdisc available (third_party build/, legacy tools/bin/, MKDCDISC or PATH)")
-    chk(shutil.which("ffmpeg") is not None, "FFmpeg available for Xbox menu audio decoding")
+        "mkdcdisc available (third_party build/, legacy tools/bin/, MKDCDISC or PATH)", FIX["mkdcdisc"])
+    chk(shutil.which("ffmpeg") is not None, "FFmpeg available for Xbox menu audio decoding", FIX["ffmpeg"])
     invader = ROOT / "third_party" / "invader" / "src" / "tag" / "hek" / "definition"
-    chk(invader.is_dir(), "Invader tag definitions available (run 'repos' if missing)")
-    if bad:
-        for name, why in missing_tools(cfg):
-            print(f"       -> python launcher/launcher.py install {name}   ({why})")
-    print("doctor: all good" if not bad else f"doctor: {bad} problem(s). See docs/BUILD.md")
+    chk(invader.is_dir(), "Invader tag definitions available", FIX["invader"])
+    return out
+
+
+def cmd_doctor(_):
+    cfg = load()
+    bad = 0
+    for k in env_overrides(load_file()):
+        print(f"[info] {k} comes from the environment and overrides config.local")
+    for level, msg, fix, _group in run_checks(cfg):
+        print(f"[{level}]".ljust(7) + msg)
+        if fix:
+            print(f"       -> {fix}")
+        bad += level == "FAIL"
+    print("doctor: all good" if not bad else f"doctor: {bad} problem(s). Each '->' line says what to do; more in docs/BUILD.md")
     return 1 if bad else 0
+
+
+def checklist(cfg):
+    """The steps in the order a new player does them: [{id, title, ok, detail, fix, command}]."""
+    checks = run_checks(cfg)
+
+    def failed(name):
+        return [c for c in checks if c[3] == name and c[0] == "FAIL"]
+
+    steps = []
+    for sid, title, key in (("disc_ce", "Halo CE disc", "HALO_XISO"), ("disc_h2", "Halo 2 disc", "HALO2_XISO")):
+        bad = failed(sid)
+        steps.append({"id": sid, "title": title, "ok": not bad, "detail": cfg.get(key) or "not chosen yet",
+                      "fix": bad[0][2] if bad else None, "command": "setup"})
+    bad = failed("tools")
+    steps.append({"id": "tools", "title": "Build tools", "ok": not bad,
+                  "detail": bad[0][1] if bad else "KallistiOS, compiler, make, mkdcdisc, FFmpeg, Invader found",
+                  "fix": bad[0][2] if bad else None, "command": "install"})
+    mode = play_mode(cfg)
+    chosen = (cfg.get("PLAY_MODE") or "").strip().lower() in MODES
+    steps.append({"id": "mode", "title": "How to play", "ok": chosen,
+                  "detail": f"{MODE_NAMES[mode]}: {MODE_TEXT[mode]}" if chosen else "\n".join(f"{MODE_NAMES[m]}: {MODE_TEXT[m]}" for m in MODES),
+                  "fix": None if chosen else f"run '{L} setup' and answer 'How do you want to play?'", "command": "setup"})
+    if mode == "emulator":   # GDemu and GD-ROM need no emulator
+        bad = failed("emulator")
+        which = [e for e in EMULATORS if emulator_exe(cfg, e)]
+        pick = (cfg.get("EMU") or "").lower()
+        starts = {"ask": "Play asks which", "demul": "Play starts Demul", "flycast": "Play starts Flycast"}.get(pick, "Play starts the first found")
+        steps.append({"id": "emulator", "title": "Emulator", "ok": not bad and bool(which),
+                      "detail": (", ".join(e.capitalize() for e in which) + f" found; {starts}") if which else "none found",
+                      "fix": bad[0][2] if bad else None, "command": "install flycast"})
+    images = built_images(cfg)
+    have = all(i.is_file() for i in images)
+    if have:
+        detail = ", ".join(i.name for i in images) + ": " + image_built(images[0])
+    elif mode == "gdrom":
+        detail = "no disc images yet (two images; the build takes a while)"
+    else:
+        detail = "no game image yet (the build takes a while)"
+    steps.append({"id": "build", "title": "Build the game", "ok": have, "detail": detail, "fix": None, "command": "build"})
+    ready = have and all(s["ok"] for s in steps)
+    final = {"emulator": ("Play", "ready: start it in the emulator"),
+             "gdemu": ("Copy to GDemu", f"ready: copy {images[0].name} to your GDemu"),
+             "gdrom": ("Burn the discs", "ready: burn both images to CD-R; swap discs when the game asks")}[mode]
+    steps.append({"id": "play", "title": final[0], "ok": False, "ready": ready, "fix": None, "command": "run",
+                  "detail": final[1] if ready else "needs the steps above"})
+    return steps
+
+
+def next_step(steps):
+    """The first step still open (Play counts only when everything before it is done), else None."""
+    return next((s for s in steps if not s["ok"] and (s["id"] != "play" or s["ready"])), None)
+
+
+def cmd_status(_):
+    """Where am I: the checklist, and the one next command."""
+    steps = checklist(load())
+    print("Halo: DCE - where you are\n")
+    for n, s in enumerate(steps, 1):
+        mark = "[x]" if s["ok"] else ("[>]" if s["id"] == "play" and s["ready"] else "[ ]")
+        print(f" {mark} {n}. {s['title']:<15} " + s["detail"].replace("\n", "\n" + " " * 24))
+        if s["fix"] and not s["ok"]:
+            print(f"        -> {s['fix']}")
+    nxt = next_step(steps)
+    print()
+    print(f"Next: {nxt['title']}:  {L} {nxt['command']}" if nxt else "Everything is ready.")
+    return 0
 
 
 def emulator_exe(cfg, which):
@@ -266,27 +485,31 @@ def install_flycast_release(dest, ask=input, fetch_json=_fetch_json, download=_d
     if not asset:
         raise ValueError("No Windows zip in the latest Flycast release. Get one from " + FLYCAST_REPO + "/releases")
     work = Path(tempfile.mkdtemp(prefix="flycast-dl-"))
-    archive = work / asset["name"]
-    print(f"Downloading {release.get('tag_name', '?')}: {asset['browser_download_url']}")
-    download(asset["browser_download_url"], archive)
-    print("sha256", hashlib.sha256(archive.read_bytes()).hexdigest(), "(not signed by the project; compare with the release page)")
-    with zipfile.ZipFile(archive) as z:
-        names = safe_members([i.filename for i in z.infolist() if not i.is_dir()])
-        exe_name = next((n for n in names if Path(n).name.lower() == "flycast.exe"), None)
-        if not exe_name:
-            raise ValueError("The archive has no flycast.exe.")
-        dest = Path(dest)
-        clash = [n for n in names if (dest / n).exists()]
-        if clash:
-            raise ValueError(f"{dest} already has {', '.join(clash[:3])}: not overwriting. Choose another folder.")
-        print("Contents:", ", ".join(names))
-        if not confirm(f"Extract into {dest}?", ask):
-            raise ValueError("Cancelled; nothing installed.")
-        dest.mkdir(parents=True, exist_ok=True)
-        for n in names:
-            z.extract(n, dest)
-    print(f"Archive kept in {work} (recycle it by hand when you like).")
-    return dest / exe_name
+    try:
+        archive = work / asset["name"]
+        print(f"Downloading {release.get('tag_name', '?')}: {asset['browser_download_url']}")
+        download(asset["browser_download_url"], archive)
+        print("sha256", hashlib.sha256(archive.read_bytes()).hexdigest(), "(not signed by the project; compare with the release page)")
+        with zipfile.ZipFile(archive) as z:
+            names = safe_members([i.filename for i in z.infolist() if not i.is_dir()])
+            exe_name = next((n for n in names if Path(n).name.lower() == "flycast.exe"), None)
+            if not exe_name:
+                raise ValueError("The archive has no flycast.exe.")
+            dest = Path(dest)
+            clash = [n for n in names if (dest / n).exists()]
+            if clash:
+                raise ValueError(f"{dest} already has {', '.join(clash[:3])}: not overwriting. Choose another folder.")
+            print("Contents:", ", ".join(names))
+            if not confirm(f"Extract into {dest}?", ask):
+                raise ValueError("Cancelled; nothing installed.")
+            dest.mkdir(parents=True, exist_ok=True)
+            for n in names:
+                z.extract(n, dest)
+        print(f"Archive kept in {work} (recycle it by hand when you like).")
+        return dest / exe_name
+    except ValueError:
+        print(f"The download is kept in {work} (recycle it by hand when you like).")
+        raise
 
 
 def install_flycast_build(dest, ask=input, run=subprocess.call):
@@ -412,7 +635,7 @@ def install_flycast(cfg, ask=input):
         exe = install_flycast_build(dest, ask)
     if exe:
         cfg["FLYCAST_EXE"] = str(exe)
-        save({**load(), "FLYCAST_EXE": str(exe)})
+        save({**load_file(), "FLYCAST_EXE": str(exe)})
         offer_flycast_bios(exe, cfg, ask)
     return exe
 
@@ -429,7 +652,7 @@ def run_installer(name, cfg, ask=input):
     if isinstance(result, dict):   # KOS: remember the paths it found
         found = {k: v for k, v in result.items() if k in ("KOS_BASE", "KOS_CC_BASE")}
         cfg.update(found)
-        save({**load(), **found})
+        save({**load_file(), **found})
     return 0
 
 
@@ -468,14 +691,14 @@ def cmd_install(args):
 
 
 
-def cmd_repos(_):
-    """Fetch public source dependencies only; game images and BIOS stay user supplied."""
+def cmd_repos(_, ask=None):
+    """Fetch public source dependencies only; game images and BIOS stay user supplied. `ask` replaces input() (the window passes its dialogs)."""
     script = ROOT / "tools" / "setup-repos.ps1"
     code = subprocess.call(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
                             "-File", str(script)])
-    if code == 0 and sys.stdin.isatty():
+    if code == 0 and (ask or sys.stdin.isatty()):
         print("\nThe libraries are cloned. The launcher can also build them and fetch an emulator; it asks before every step.")
-        offer_missing(load())
+        offer_missing(load(), ask or input)
     return code
 
 
@@ -485,29 +708,78 @@ def kos_env(cfg):
     return env
 
 
+def build_problem(cfg):
+    """Why a build cannot start (plain words and the fix), or None. Checked before any long step runs."""
+    if not cfg.get("HALO2_XISO"):
+        return HALO2_REQUIRED
+    if not cfg.get("HALO_XISO"):
+        return f"HALO_XISO is required: choose your own original Halo CE Xbox disc image. Run: {L} setup"
+    for k in ("HALO_XISO", "HALO2_XISO"):
+        if not Path(cfg[k]).exists():
+            return f"{LABELS[k]} not found at {cfg[k]}. Run: {L} setup"
+    if not cfg.get("KOS_BASE"):
+        return f"KallistiOS is not set up yet. Run: {L} setup (or {L} install kos), then {L} doctor"
+    if not (Path(cfg["KOS_BASE"]) / "lib" / "dreamcast" / "libkallisti.a").exists():
+        return f"KallistiOS at {cfg['KOS_BASE']} is not built yet. Run: {L} install kos"
+    if play_mode(cfg) == "gdrom":
+        if not (ROOT / "assets_build" / "disc" / "a10" / "map.bin").is_file():
+            return ("GD-ROM splits the staged campaign maps between two discs, and assets_build/disc/a10/map.bin is not there: "
+                    "python tools/assets/build_map.py --all, then python tools/assets/build_a10.py (docs/BUILD.md, step 7).")
+        discs = ROOT / "assets_build" / "discs"
+        old = [d for d in (discs / "disc1", discs / "disc2") if d.exists()]
+        if old:
+            return (f"{', '.join(str(d) for d in old)} already exist from an earlier two-disc build, and the launcher never deletes or overwrites. "
+                    "Move that folder away (Recycle Bin), then build again.")
+        images = built_images(cfg)
+        have = [i for i in images if i.exists()]
+        if have:
+            return (f"{', '.join(str(i) for i in have)} already exist, and the launcher never overwrites an image. "
+                    "Rename or move them (for example add -old to the name), then build again.")
+        spaced = [str(x) for x in (discs, *images) if " " in str(x)]
+        if spaced:   # these paths go into make's command line, which build-game.ps1 does not quote
+            return (f"The two-disc build cannot use a path with a space in it ({spaced[0]}). "
+                    "Choose an output folder without spaces in Settings (Output folder); a repo folder with spaces has to move.")
+    return None
+
+
+def build_steps(cfg):
+    """[(label, argv)] of one build, in order. Emulator and GDemu write one image; GD-ROM then splits it into two discs."""
+    py = sys.executable
+    script = ROOT / "tools" / "build-game.ps1"
+    steps = [("Prepare the Halo 2 map for Cortana", [py, str(ROOT / "tools" / "assets" / "h2_cortana.py"), "--prepare-map"]),
+             ("Extract menu audio", [py, str(ROOT / "tools" / "extract-menu-audio.py")]),
+             ("Extract menu graphics", [py, str(ROOT / "tools" / "extract-menu-graphics.py")]),
+             ("Compile the game and write the disc image",
+              ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)])]
+    if play_mode(cfg) == "gdrom":
+        # -File cannot pass a list to -MakeArgs, so the disc builds go through -Command (docs/BUILD.md "The two release discs").
+        discs = ROOT / "assets_build" / "discs"
+        steps.append(("Split the game into disc 1 and disc 2", [py, str(ROOT / "tools" / "stage_discs.py")]))
+        quote = lambda text: "'" + text.replace("'", "''") + "'"
+        for n, image in enumerate(built_images(cfg), 1):
+            make_args = ",".join(quote(a) for a in ("disc", f"DISC_ASSETS={(discs / f'disc{n}').as_posix()}", f"CDI_OUT={image.as_posix()}"))
+            command = f"& {quote(str(script))} -SkipProfileBake -MakeArgs @({make_args}); exit $LASTEXITCODE"
+            steps.append((f"Write the disc {n} image", ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command]))
+    return steps
+
+
 def cmd_build(_):
     cfg = load()
-    if not cfg.get("HALO2_XISO"):
-        sys.exit(HALO2_REQUIRED)
-    if not cfg.get("HALO_XISO"):
-        sys.exit("HALO_XISO is required; run setup and choose your original Halo CE Xbox game image")
-    if not cfg.get("KOS_BASE"):
-        sys.exit("run setup first")
-    result = subprocess.call([sys.executable, str(ROOT / "tools" / "assets" / "h2_cortana.py"), "--prepare-map"],
-                             env=kos_env(cfg))
-    if result:
-        return result
-    result = subprocess.call([sys.executable, str(ROOT / "tools" / "extract-menu-audio.py")],
-                             env=kos_env(cfg))
-    if result:
-        return result
-    result = subprocess.call([sys.executable, str(ROOT / "tools" / "extract-menu-graphics.py")],
-                             env=kos_env(cfg))
-    if result:
-        return result
-    ps = ROOT / "tools" / "build-game.ps1"
-    return subprocess.call(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                            "-File", str(ps)], env=kos_env(cfg))
+    problem = build_problem(cfg)
+    if problem:
+        print(f"Cannot build yet. '{L} status' shows what is left; '{L} setup' sets the paths.", file=sys.stderr)
+        sys.exit(problem)
+    steps = build_steps(cfg)
+    for n, (label, argv) in enumerate(steps, 1):
+        print(f"\n== Build step {n} of {len(steps)}: {label} ==", flush=True)
+        result = subprocess.call(argv, env=kos_env(cfg))
+        if result:
+            print(f"\nBuild stopped in step {n} ({label}), exit code {result}. Read the lines above for the reason; "
+                  f"'{L} doctor' checks your setup.", file=sys.stderr)
+            return result
+    shown = ", ".join(str(i) for i in built_images(cfg))
+    print(f"\nBuild finished. Image: {shown}\n" + (f"Start it with: {L} run" if play_mode(cfg) == "emulator" else f"Next: {L} status"))
+    return 0
 
 
 def built_image(cfg):
@@ -517,6 +789,14 @@ def built_image(cfg):
     if dev.is_file() and (not promoted.is_file() or dev.stat().st_mtime > promoted.stat().st_mtime):
         return dev
     return promoted
+
+
+def built_images(cfg):
+    """The image file(s) the chosen way of playing needs: one for Emulator and GDemu, disc 1 and disc 2 for GD-ROM."""
+    if play_mode(cfg) == "gdrom":
+        out = Path(cfg.get("DC_OUT") or ROOT / "out")
+        return [out / "halo-dce-disc1.cdi", out / "halo-dce-disc2.cdi"]
+    return [built_image(cfg)]
 
 
 def image_built(path, now=None):
@@ -546,10 +826,10 @@ def launch_image(cfg, image_path=None, emulator=None):
     image = Path(image_path or cfg.get("DC_IMAGE") or built_image(cfg)).resolve()
     if not emu.is_file():
         if which == "flycast":
-            raise ValueError("Flycast not found. Set FLYCAST_EXE in the Image tab, or run: python launcher/launcher.py install flycast")
-        raise ValueError("Choose your Demul executable in the Image tab (or run: python launcher/launcher.py install demul).")
+            raise ValueError("Flycast not found. Pick it on the Play tab, or run: python launcher/launcher.py install flycast")
+        raise ValueError("Choose your Demul executable on the Play tab (Demul cannot be downloaded for you: python launcher/launcher.py install demul says where to get it).")
     if not image.is_file():
-        raise ValueError(f"Image missing: {image}\nChoose a CDI/GDI or build the game first.")
+        raise ValueError(f"Image missing: {image}\nChoose a CDI/GDI image, or build the game first: {L} build")
     if image.suffix.lower() not in {".cdi", ".gdi"}:
         raise ValueError("Choose a bootable Dreamcast CDI or GDI image.")
     emu = emu.resolve()
@@ -576,6 +856,7 @@ def launch_image(cfg, image_path=None, emulator=None):
         if not backup.exists():
             backup.write_bytes(raw)
         ini.write_bytes(updated.encode("latin1"))
+        print(f"Demul: set its GD-ROM plugin to gdrImage.dll in {ini} (the original is kept as {backup.name}).")
     return subprocess.Popen([str(emu), "-run=dc", f"-image={image}"], cwd=str(emu.parent))
 
 
@@ -592,7 +873,11 @@ def cmd_run(args):
         del args[i:i + 2]
     try:
         cfg = load()
-        if emulator is None and not cfg.get("EMU") and sys.stdin.isatty():
+        if play_mode(cfg) != "emulator" and emulator is None and not args:
+            print(f"You chose {MODE_NAMES[play_mode(cfg)]}, which needs no emulator. Your image(s): "
+                  + ", ".join(str(i) for i in built_images(cfg)) + f"\nTo try one in an emulator anyway: {L} run --emu flycast <image>")
+            return 0
+        if emulator is None and cfg.get("EMU", "") in ("", "ask") and sys.stdin.isatty():
             emulator = choose_emulator(cfg)
         launch_image(cfg, args[0] if args else None, emulator)
         return 0
@@ -601,75 +886,335 @@ def cmd_run(args):
         return 1
 
 
-FILE_KEYS = {"HALO_XISO", "HALO2_XISO", "DC_EMU", "FLYCAST_EXE"}  # Halo images may also be folders
+STOPPED = 130
+
+
+def stop_tree(proc):
+    """End a running build step and everything it started (make, python, mkdcdisc): taskkill /T on Windows."""
+    if proc is None or proc.poll() is not None:
+        return
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        proc.terminate()
+
+
+def run_streaming(steps, env, emit, popen=subprocess.Popen, on_proc=None, stopped=lambda: False):
+    """Run [(label, argv)] one after another, sending every output line to emit(text). Returns 0, the first failing exit
+    code, or STOPPED when `stopped()` turned true (on_proc(proc) hands the running process to whoever may stop it)."""
+    for n, (label, argv) in enumerate(steps, 1):
+        if stopped():
+            break
+        emit(f"\n== Build step {n} of {len(steps)}: {label} ==\n")
+        proc = popen(argv, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+        if on_proc:
+            on_proc(proc)
+        if stopped():   # Stop landed between two steps: the new process was not registered yet
+            stop_tree(proc)
+        for line in proc.stdout:
+            emit(line)
+        code = proc.wait()
+        if stopped():
+            break
+        if code:
+            emit(f"\nBuild stopped in step {n} ({label}), exit code {code}. Read the lines above for the reason.\n")
+            return code
+    else:
+        emit("\nBuild finished.\n")
+        return 0
+    emit("\nBuild stopped by you. Files it was writing may be incomplete: build again before you play.\n")
+    return STOPPED
+
+
+FILE_KEYS = {"DC_EMU", "FLYCAST_EXE"}
+
+
+def installed_values(file_cfg, fields):
+    """The saved values the window's empty fields should now show (an installer wrote them to config.local behind the window)."""
+    return {k: v for k, v in file_cfg.items() if k in KEYS and v and not fields.get(k, "").strip()}
+
+
+def gui_config_to_save(file_cfg, fields, image_text, newest):
+    """What the window writes to config.local: the file's values plus the edited fields.
+
+    An environment variable the user did not change is not copied into the file, and DC_IMAGE is kept only when it is a
+    different image from the newest build (otherwise every later build would be ignored in favour of a stale path)."""
+    cfg = dict(file_cfg)
+    env = env_overrides()
+    for k, v in fields.items():
+        v = v.strip().strip('"')
+        if k in env and v == env[k]:
+            continue
+        if not v and cfg.get(k):
+            continue   # an empty field (an installer wrote the file after the window filled it) never erases a saved value
+        cfg[k] = v
+    image = image_text.strip().strip('"')
+    if image and Path(image) != Path(newest):
+        cfg["DC_IMAGE"] = image
+    else:
+        cfg.pop("DC_IMAGE", None)
+    return cfg
 
 
 def cmd_gui(_):
+    import contextlib
+    import io
+    import queue
+    import threading
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
 
+    file_cfg = load_file()
     cfg = load()
     for k, v in guess(cfg).items():
-        cfg.setdefault(k, v) if not cfg.get(k) else None
+        if not cfg.get(k):
+            cfg[k] = v
     root = tk.Tk()
     root.title("Halo: DCE launcher")
+    if os.name == "nt":   # the default font of a Japanese Windows draws a backslash as a yen sign in paths
+        import tkinter.font
+        for name in ("TkDefaultFont", "TkTextFont", "TkHeadingFont"):
+            tkinter.font.nametofont(name).configure(family="Segoe UI")
+    root.minsize(1000, 600)
     tabs = ttk.Notebook(root)
     tabs.pack(fill="both", expand=True, padx=10, pady=10)
-    images = ttk.Frame(tabs, padding=12)
+    start = ttk.Frame(tabs, padding=12)
+    play = ttk.Frame(tabs, padding=12)
     settings = ttk.Frame(tabs, padding=12)
-    tabs.add(images, text="Image")
-    tabs.add(settings, text="Build / Setup")
-    images.columnconfigure(1, weight=1)
-    image_var = tk.StringVar(value=cfg.get("DC_IMAGE") or str(built_image(cfg)))
-    status = tk.StringVar(value="Choose image and emulator (Flycast first), then Launch game. Close any running emulator game first.")
-    vars_ = {}
+    tabs.add(start, text="Start here")
+    tabs.add(play, text="Play")
+    tabs.add(settings, text="Settings")
+    vars_ = {k: tk.StringVar(value=cfg.get(k, "")) for k in KEYS}
+    if vars_["EMU"].get() not in EMU_CHOICES:
+        vars_["EMU"].set("")   # empty = the first emulator found (Flycast first); only a click on a choice saves one
+    image_var = tk.StringVar(value=file_cfg.get("DC_IMAGE") or str(built_image(cfg)))
+    status = tk.StringVar(value="Pick your image and emulator, then Play. Close any running emulator game first.")
+    building = {"on": False}
+    stop = {"on": False, "proc": None}   # the Stop button / closing the window ends the running build step and its children
+    emulator = {"proc": None}            # the emulator this window started: one at a time
 
-    def browse(k):
-        cur = vars_[k].get() or str(ROOT)
-        if k in {"HALO_XISO", "HALO2_XISO"}:
-            p = filedialog.askopenfilename(
-                title=f"Your {'Halo CE' if k == 'HALO_XISO' else 'Halo 2'} Xbox disc image (Cancel = pick folder)",
-                filetypes=[("Disc image", "*.iso *.xiso"), ("All", "*.*")])
-            p = p or filedialog.askdirectory(title="Extracted Halo folder", initialdir=cur)
-        elif k in FILE_KEYS:
-            p = filedialog.askopenfilename(initialdir=cur)
-        else:
-            p = filedialog.askdirectory(initialdir=cur)
-        if p:
-            vars_[k].set(p)
+    def playing():
+        return emulator["proc"] is not None and emulator["proc"].poll() is None
 
-    for i, (k, desc) in enumerate(KEYS.items()):
-        tk.Label(settings, text=f"{k}\n{desc}", justify="left", anchor="w").grid(
-            row=i, column=0, sticky="w", padx=6, pady=3)
-        vars_[k] = tk.StringVar(value=cfg.get(k, ""))
-        tk.Entry(settings, textvariable=vars_[k], width=60).grid(row=i, column=1, padx=6)
-        if k != "EMU":   # a name, not a path: the Image tab has its chooser
-            tk.Button(settings, text="Browse", command=lambda k=k: browse(k)).grid(row=i, column=2, padx=6)
+    def fields():
+        return {k: v.get() for k, v in vars_.items()}
+
+    def current():   # what the fields say right now, without writing anything
+        return {**load(), **{k: v for k, v in fields().items() if v.strip()}}
 
     def grab():
-        c = dict(cfg)
-        c.update({k: v.get().strip().strip('"') for k, v in vars_.items()})
-        c["DC_IMAGE"] = image_var.get().strip().strip('"')
+        nonlocal file_cfg
+        c = gui_config_to_save(file_cfg, fields(), image_var.get(), built_image({**cfg, **{k: v for k, v in fields().items() if v.strip()}}))
         save(c)
-        return c
+        file_cfg = load_file()
+        return load()
+
+    # ---- Start here: the checklist, one button per step -------------------------------------------------------------
+    ttk.Label(start, text="Get Halo: DCE running, one step at a time", font=("TkDefaultFont", 13, "bold")).grid(row=0, column=0, columnspan=3, sticky="w")
+    ttk.Label(start, text="You need your own Xbox Halo CE and Halo 2 discs. Nothing is downloaded without asking first.",
+              wraplength=560).grid(row=1, column=0, columnspan=2, sticky="w", pady=(0, 8))
+    ttk.Button(start, text="Purchase Master Chief Collection (Steam)", command=lambda: webbrowser.open(STEAM_MCC_URL)).grid(row=1, column=2, sticky="e", pady=(0, 8))
+    start.columnconfigure(1, weight=1)
+    rows = ttk.Frame(start)
+    rows.grid(row=2, column=0, columnspan=3, sticky="ew")
+    rows.columnconfigure(1, weight=1)
+    next_var = tk.StringVar()
+    ttk.Label(start, textvariable=next_var, font=("TkDefaultFont", 10, "bold")).grid(row=3, column=0, columnspan=3, sticky="w", pady=8)
+    log = tk.Text(start, height=8, wrap="word", state="disabled")
+    log.grid(row=4, column=0, columnspan=3, sticky="nsew")
+    start.rowconfigure(4, weight=1)
+
+    def say(text):   # (the log starts with the hint below)
+        log.configure(state="normal")
+        log.insert("end", text)
+        log.see("end")
+        log.configure(state="disabled")
+
+    def hint():
+        say("Build and check output shows here. The black console window shows the progress of downloads.\n")
+
+    def clear_log():
+        log.configure(state="normal")
+        log.delete("1.0", "end")
+        log.configure(state="disabled")
+
+    def choose(k, folder=False):
+        cur = vars_[k].get() or str(ROOT)
+        name = "Halo CE" if k == "HALO_XISO" else "Halo 2"
+        if folder:
+            p = filedialog.askdirectory(title=f"Extracted {name} disc folder", initialdir=cur if Path(cur).is_dir() else str(ROOT))
+        else:
+            p = filedialog.askopenfilename(title=f"Your {name} Xbox disc image", filetypes=[("Disc image", "*.iso *.xiso"), ("All files", "*.*")])
+        if p:
+            vars_[k].set(p)
+            refresh()
 
     def gui_ask(prompt):   # the console prompts of the install actions become dialogs
         if prompt.startswith("Install Flycast"):
             return "1" if messagebox.askyesno("Install Flycast", "Download the official Flycast release zip? (No: build from source, which is long)") else "2"
         return "y" if messagebox.askyesno("Halo: DCE", prompt.replace(" [y/N] ", "")) else "n"
 
-    def install_from_gui():
-        grab()
-        offer_missing(load(), gui_ask)
+    def reload_after_install():
+        """Installers write config.local themselves: take their values into the window before anything saves again."""
+        nonlocal file_cfg
+        file_cfg = load_file()
+        for k, v in installed_values(file_cfg, fields()).items():
+            vars_[k].set(v)
+        refresh()
 
-    def do(fn, msg=None):
+    def get_tools():
         try:
-            grab()
-            rc = fn(None)
-            if msg:
-                messagebox.showinfo("Halo: DCE", msg if not rc else "Failed; see console.")
-        except (OSError, ValueError, SystemExit) as exc:
-            messagebox.showerror("Halo: DCE", str(exc))
+            offer_missing(grab(), gui_ask)
+        finally:
+            reload_after_install()
+
+    def get_flycast():
+        c = grab()
+        try:
+            if run_installer("flycast", c, gui_ask):
+                messagebox.showerror("Halo: DCE", "Flycast was not installed; the reason is in the black console window.")
+        finally:
+            reload_after_install()
+
+    def build():
+        c = grab()
+        problem = build_problem(c)
+        if problem:
+            messagebox.showerror("Cannot build yet", problem)
+            return
+        if building["on"]:
+            return
+        building["on"] = True
+        stop.update(on=False, proc=None)
+        tabs.select(start)
+        clear_log()
+        lines = queue.Queue()
+
+        def work():
+            code = 1
+            try:
+                code = run_streaming(build_steps(c), kos_env(c), lambda t: lines.put(("text", t)),
+                                     on_proc=lambda p: stop.update(proc=p), stopped=lambda: stop["on"])
+            except Exception as exc:   # a missing powershell or a bad path must not leave the window stuck in "building"
+                lines.put(("text", f"\nThe build could not run: {exc}\n"))
+            finally:
+                lines.put(("done", code))
+        threading.Thread(target=work, daemon=True).start()
+        refresh()
+
+        def pump():
+            try:
+                while True:
+                    kind, value = lines.get_nowait()
+                    if kind == "text":
+                        say(value)
+                    else:
+                        building["on"] = False
+                        status.set("Build finished." if value == 0 else "Build stopped." if value == STOPPED
+                                   else f"Build failed (exit {value}); see the log on Start here.")
+                        if value == 0:
+                            use_build()
+                        refresh()
+                        return
+            except queue.Empty:
+                pass
+            root.after(200, pump)
+        pump()
+
+    def stop_build():
+        if building["on"] and messagebox.askyesno("Stop the build?", "Stop now? Files it is writing may be incomplete: build again before you play."):
+            stop["on"] = True
+            stop_tree(stop["proc"])
+
+    def on_close():
+        if building["on"]:
+            if not messagebox.askyesno("A build is running", "A build is still running. Stop it and close the window?\nFiles it is writing may be incomplete: build again before you play."):
+                return
+            stop["on"] = True
+            stop_tree(stop["proc"])
+        root.destroy()
+    root.protocol("WM_DELETE_WINDOW", on_close)
+
+    def set_setting(key, value):
+        vars_[key].set(value)
+        grab()
+        refresh()
+
+    def run_check(fn):
+        grab()
+        clear_log()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            try:
+                fn(None)
+            except SystemExit as exc:
+                print(exc)
+        say(out.getvalue())
+        tabs.select(start)
+        refresh()
+
+    def fetch_repos():
+        grab()
+        if messagebox.askyesno("Halo: DCE", "Clone the public source repos (KallistiOS, SH4ZAM, Invader, OpenCE, mkdcdisc) into third_party/?\nNo BIOS or game files are involved."):
+            try:
+                cmd_repos(None, gui_ask)
+            finally:
+                reload_after_install()
+
+    def open_output():
+        folder = Path(vars_["DC_OUT"].get().strip() or ROOT / "out")
+        if folder.is_dir() and hasattr(os, "startfile"):
+            os.startfile(folder)
+        else:
+            messagebox.showinfo("Halo: DCE", f"Your images are in {folder}")
+
+    def actions_for(step, mode):
+        sid = step["id"]
+        if sid in ("disc_ce", "disc_h2"):
+            key = "HALO_XISO" if sid == "disc_ce" else "HALO2_XISO"
+            # Xbox discs are the only input. MCC (PC) installs are not build input (docs/BUILD.md): shown, never wired in.
+            return (("Xbox ISO...", lambda: choose(key)), ("Xbox folder...", lambda: choose(key, True)),
+                    ("MCC (PC): not supported yet", None))
+        if sid == "tools":
+            return (("Get missing tools", get_tools),)
+        if sid == "mode":
+            return tuple((MODE_NAMES[m] + (" *" if step["ok"] and m == mode else ""), lambda m=m: set_setting("PLAY_MODE", m)) for m in MODES)
+        if sid == "emulator":
+            return (("Get Flycast", get_flycast),) + tuple(
+                (name + (" *" if vars_["EMU"].get() == key else ""), lambda key=key: set_setting("EMU", key))
+                for name, key in (("Flycast", "flycast"), ("Demul", "demul"), ("Ask me", "ask")))
+        if sid == "build":
+            return (("Stop build", stop_build),) if building["on"] else (("Build game", build),)
+        return (("Play", lambda: launch()),) if mode == "emulator" else (("Open output folder", open_output),)
+
+    def refresh():
+        c = current()
+        steps = checklist(c)
+        mode = play_mode(c)
+        for w in rows.winfo_children():
+            w.destroy()
+        nxt = next_step(steps)
+        for n, s in enumerate(steps):
+            mark = "OK" if s["ok"] else (">>" if s is nxt else "..")
+            ttk.Label(rows, text=f"{mark}  {n + 1}. {s['title']}", width=24).grid(row=n, column=0, sticky="nw", pady=3)
+            ttk.Label(rows, text=s["detail"], wraplength=300, justify="left").grid(row=n, column=1, sticky="w", padx=6)
+            bar = ttk.Frame(rows)
+            bar.grid(row=n, column=2, sticky="ne")
+            for label, fn in actions_for(s, mode):
+                b = ttk.Button(bar, text=label, command=fn)
+                if fn is None:
+                    b.state(["disabled"])
+                if (building["on"] and s["id"] == "play") or (playing() and s["id"] == "play" and mode == "emulator"):
+                    b.state(["disabled"])
+                b.pack(side="left", padx=2)
+        play_button.configure(state="disabled" if building["on"] or playing() else "normal")
+        next_var.set(f"Next: {nxt['title']}" if nxt else "Everything is ready.")
+        update_built()
+
+    ttk.Button(start, text="Check everything", command=lambda: run_check(cmd_doctor)).grid(row=5, column=0, sticky="w", pady=(8, 0))
+
+    # ---- Play ------------------------------------------------------------------------------------------------------
+    play.columnconfigure(1, weight=1)
 
     def browse_image():
         current = Path(image_var.get())
@@ -678,90 +1223,149 @@ def cmd_gui(_):
             filetypes=[("Dreamcast images", "*.cdi *.gdi"), ("All files", "*.*")])
         if selected:
             image_var.set(selected)
-            status.set("Image selected. Ready to launch.")
+            status.set("Image selected. Ready to play.")
+            update_built()
+
+    def browse_exe(k):
+        p = filedialog.askopenfilename(title="Emulator program", initialdir=str(Path(vars_[k].get()).parent) if vars_[k].get() else str(ROOT.parent))
+        if p:
+            vars_[k].set(p)
+            refresh()
 
     def use_build():
-        latest = built_image({k: v.get() for k, v in vars_.items()})
+        latest = built_image({**cfg, "DC_OUT": vars_["DC_OUT"].get() or cfg.get("DC_OUT", "")})
         if Path(latest).is_file():
             image_var.set(str(latest))
-            status.set("Refreshed: latest build selected.")
+            status.set("Newest build selected.")
         else:
-            status.set("No built CDI found; image unchanged. Use Build / Setup.")
+            status.set("No built image found; image unchanged. Use Start here, step \"Build the game\".")
         update_built()
 
     def launch():
+        if playing() or building["on"]:
+            return   # one emulator at a time (Demul.ini is rewritten at every start); not while a build writes the image
         try:
             c = grab()
-            name = pick_emulator(c).capitalize()
-            process = launch_image(c)
-            status.set(f"Game launched in {name}.")
-            launch_button.configure(state="disabled")
+            which = None
+            if c.get("EMU") == "ask" and all(emulator_exe(c, e) for e in EMULATORS):
+                answer = messagebox.askyesnocancel("Which emulator?", "Yes: Flycast\nNo: Demul\n\n(Settings, Emulator step: choose one to stop being asked.)")
+                if answer is None:
+                    return
+                which = EMULATORS[0] if answer else EMULATORS[1]
+            name = (which or pick_emulator(c)).capitalize()
+            process = launch_image(c, None, which)
+            emulator["proc"] = process
+            status.set(f"Game started in {name}.")
+            refresh()
+
             def poll():
                 result = process.poll()
                 if result is None:
                     root.after(500, poll)
                 else:
-                    launch_button.configure(state="normal")
-                    status.set(f"{name} closed. Ready to launch." if result == 0 else f"{name} exited ({result}). Check its BIOS/plugin settings.")
+                    refresh()
+                    status.set(f"{name} closed. Ready to play." if result == 0 else f"{name} exited ({result}). Check its BIOS/plugin settings.")
             root.after(500, poll)
         except (OSError, ValueError) as exc:
-            status.set("Launch failed.")
-            messagebox.showerror("Cannot launch game", str(exc))
-            if "not found" in str(exc) and messagebox.askyesno("Halo: DCE", "Offer to fetch the missing emulator now? (It asks again before every download.)"):
-                install_from_gui()
+            status.set("Could not start the game.")
+            messagebox.showerror("Cannot start the game", str(exc))
+            if "not found" in str(exc) and messagebox.askyesno("Halo: DCE", "Get the missing emulator now? (It asks again before every download.)"):
+                get_tools()
 
-    ttk.Label(images, text="Dreamcast game image").grid(row=0, column=0, sticky="w", pady=8)
-    ttk.Entry(images, textvariable=image_var, width=70).grid(row=0, column=1, sticky="ew", padx=8)
-    ttk.Button(images, text="Browse...", command=browse_image).grid(row=0, column=2)
-    ttk.Label(images, text="Emulator").grid(row=1, column=0, sticky="w", pady=8)
-    if vars_["EMU"].get() not in EMULATORS:
-        vars_["EMU"].set(EMULATORS[0])   # Flycast first
-    ttk.Combobox(images, textvariable=vars_["EMU"], values=EMULATORS, state="readonly", width=12).grid(row=1, column=1, sticky="w", padx=8)
-    for row, (key, text) in enumerate((("FLYCAST_EXE", "Flycast executable"), ("DC_EMU", "Demul executable")), start=2):
-        ttk.Label(images, text=text).grid(row=row, column=0, sticky="w", pady=8)
-        ttk.Entry(images, textvariable=vars_[key]).grid(row=row, column=1, sticky="ew", padx=8)
-        ttk.Button(images, text="Browse...", command=lambda key=key: browse(key)).grid(row=row, column=2)
-    ttk.Button(images, text="Refresh", command=use_build).grid(row=4, column=0, pady=20)
-    launch_button = ttk.Button(images, text="Launch game", command=launch)
-    launch_button.grid(row=4, column=1, sticky="w", padx=8, pady=20)
-    ttk.Label(images, textvariable=status, wraplength=700).grid(row=5, column=0, columnspan=3, sticky="w")
+    ttk.Label(play, text="Game image").grid(row=0, column=0, sticky="w", pady=8)
+    ttk.Entry(play, textvariable=image_var, width=70).grid(row=0, column=1, sticky="ew", padx=8)
+    ttk.Button(play, text="Browse...", command=browse_image).grid(row=0, column=2)
+    ttk.Label(play, text="Emulator").grid(row=1, column=0, sticky="w", pady=8)
+    ttk.Combobox(play, textvariable=vars_["EMU"], values=EMU_CHOICES, state="readonly", width=12).grid(row=1, column=1, sticky="w", padx=8)
+    for row, (key, text) in enumerate((("FLYCAST_EXE", "Flycast program"), ("DC_EMU", "Demul program (optional)")), start=2):
+        ttk.Label(play, text=text).grid(row=row, column=0, sticky="w", pady=8)
+        ttk.Entry(play, textvariable=vars_[key]).grid(row=row, column=1, sticky="ew", padx=8)
+        ttk.Button(play, text="Browse...", command=lambda key=key: browse_exe(key)).grid(row=row, column=2)
+    ttk.Button(play, text="Use newest build", command=use_build).grid(row=4, column=0, pady=20)
+    play_button = ttk.Button(play, text="Play", command=launch)
+    play_button.grid(row=4, column=1, sticky="w", padx=8, pady=20)
+    ttk.Label(play, textvariable=status, wraplength=700).grid(row=5, column=0, columnspan=3, sticky="w")
     built_var = tk.StringVar()
-    ttk.Label(images, textvariable=built_var).grid(row=6, column=0, columnspan=3, sticky="w", pady=(10, 0))
+    ttk.Label(play, textvariable=built_var).grid(row=6, column=0, columnspan=3, sticky="w", pady=(10, 0))
 
-    def update_built():   # the file is the truth: a build finishing, or Demul holding the old image, shows here
+    def update_built():   # the file is the truth: a build finishing, or the emulator holding the old image, shows here
         built_var.set("Image " + image_built(image_var.get().strip().strip('"')))
 
-    def refresh_built():
+    def tick():
         update_built()
-        root.after(2000, refresh_built)
-    refresh_built()
+        root.after(2000, tick)
 
-    bar = tk.Frame(settings)
+    # ---- Settings: every path, in plain words (the config.local key in small print) ----------------------------------
+    def browse(k):
+        cur = vars_[k].get() or str(ROOT)
+        if k in {"HALO_XISO", "HALO2_XISO"}:
+            p = filedialog.askopenfilename(title=f"Your {LABELS[k]}", filetypes=[("Disc image", "*.iso *.xiso"), ("All files", "*.*")])
+        elif k in FILE_KEYS:
+            p = filedialog.askopenfilename(initialdir=cur)
+        else:
+            p = filedialog.askdirectory(initialdir=cur)
+        if p:
+            vars_[k].set(p)
+
+    for i, (k, desc) in enumerate(KEYS.items()):
+        label = ttk.Frame(settings)
+        label.grid(row=i, column=0, sticky="w", padx=6, pady=3)
+        ttk.Label(label, text=LABELS[k]).pack(anchor="w")
+        ttk.Label(label, text=f"{k}: {desc}", foreground="#777777", font=("TkDefaultFont", 8), wraplength=330, justify="left").pack(anchor="w")
+        if k in ("EMU", "PLAY_MODE"):
+            ttk.Combobox(settings, textvariable=vars_[k], values=EMU_CHOICES if k == "EMU" else MODES, state="readonly", width=12).grid(row=i, column=1, sticky="w", padx=6)
+            continue
+        ttk.Entry(settings, textvariable=vars_[k], width=56).grid(row=i, column=1, padx=6)
+        ttk.Button(settings, text="Browse...", command=lambda k=k: browse(k)).grid(row=i, column=2, padx=6)
+    bar = ttk.Frame(settings)
     bar.grid(row=len(KEYS), column=0, columnspan=3, pady=8)
-    for label, fn in (("Save", lambda: (grab(), messagebox.showinfo("Halo: DCE", "Saved (private, git-ignored)"))),
-                      ("Check", lambda: do(cmd_doctor, "All good")),
-                      ("Fetch source repos", lambda: do(cmd_repos, "Source repo fetch done")),
-                      ("Get missing tools", install_from_gui),
-                      ("Build", lambda: do(cmd_build, "Build done")),
-                      ("Image tab", lambda: tabs.select(images))):
-        tk.Button(bar, text=label, command=fn, width=14).pack(side="left", padx=4)
-    links = tk.Frame(settings)
+    for label, fn in (("Save", lambda: (grab(), refresh(), messagebox.showinfo("Halo: DCE", "Saved to config/config.local (private, git-ignored)"))),
+                      ("Check everything", lambda: run_check(cmd_doctor)),
+                      ("Fetch source repos", fetch_repos),
+                      ("Get missing tools", get_tools)):
+        ttk.Button(bar, text=label, command=fn).pack(side="left", padx=4)
+    links = ttk.Frame(settings)
     links.grid(row=len(KEYS) + 1, column=0, columnspan=3, pady=(0, 8))
-    tk.Label(links, text="DCE needs original Xbox XISO/cache files; it never downloads or ships game images.").pack(side="left", padx=4)
-    tk.Button(links, text="Halo CE official info (not build input)", command=lambda: webbrowser.open(HALO_MCC_URL)).pack(side="left", padx=4)
-    tk.Button(links, text="Halo 2 official info (not build input)", command=lambda: webbrowser.open(HALO_MCC_URL)).pack(side="left", padx=4)
+    ttk.Label(links, text="DCE needs your own Xbox disc images; it never downloads or ships game files.").pack(side="left", padx=4)
+    ttk.Button(links, text="Halo official info (not build input)", command=lambda: webbrowser.open(HALO_MCC_URL)).pack(side="left", padx=4)
+
+    hint()
+    refresh()
+    tick()
+    nxt = next_step(checklist(current()))
+    if not nxt or nxt["id"] == "play":
+        tabs.select(play)   # everything is set up: open on the Play tab
     root.mainloop()
     return 0
 
 
+HELP = f"""Halo: DCE launcher. First time? Run 'setup', then follow the line that says Next.
+
+  {L}             open the window (Start here / Play / Settings)
+  {L} status      the checklist: what is done, what is next
+  {L} setup       choose your Halo CE and Halo 2 discs (asks; saves to config/config.local)
+  {L} install     fetch Flycast and the build tools, one question at a time
+  {L} repos       clone the public source repos (no BIOS, no game files)
+  {L} doctor      every check, with a fix for each failure
+  {L} build       build the game image
+  {L} run         start the game in the emulator ([--emu flycast|demul] [image])
+"""
+
+
 def main():
-    cmds = {"gui": cmd_gui, "setup": cmd_setup, "doctor": cmd_doctor, "repos": cmd_repos,
+    cmds = {"gui": cmd_gui, "setup": cmd_setup, "doctor": cmd_doctor, "status": cmd_status, "repos": cmd_repos,
             "install": cmd_install, "build": cmd_build, "run": cmd_run}
     if len(sys.argv) < 2:
+        try:
+            import tkinter  # noqa: F401
+        except ImportError:
+            print("This Python has no tkinter, so there is no window. The terminal steps work the same:\n")
+            print(HELP)
+            return cmd_status(None)
         return cmd_gui(None)
     if sys.argv[1] not in cmds:
-        print(__doc__)
-        return 2
+        print(HELP, file=sys.stderr if sys.argv[1] not in ("help", "-h", "--help") else sys.stdout)
+        return 0 if sys.argv[1] in ("help", "-h", "--help") else 2
     return cmds[sys.argv[1]](sys.argv[2:])
 
 

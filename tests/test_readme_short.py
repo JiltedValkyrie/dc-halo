@@ -11,7 +11,7 @@ class ReadmeShort(unittest.TestCase):
         text = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertLess(len(text.splitlines()), 100)
         heads = re.findall(r"^## (.+)$", text, re.M)
-        self.assertEqual(heads, ["Build", "dce-map-editor", "Legal", "Credits and third-party code", "Approach"])
+        self.assertEqual(heads, ["Build", "Launcher", "dce-map-editor", "Legal", "Credits and third-party code", "Approach"])
 
     def test_no_menu_detail_in_readme(self):
         text = (ROOT / "README.md").read_text(encoding="utf-8")

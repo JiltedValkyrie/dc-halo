@@ -7,7 +7,7 @@ Halo 2 original Xbox disc images, and Flycast or Demul (or real DC).
 1. Fetch public source/reference repos: double-click `setup-repos.bat` or run `python launcher/launcher.py repos`. It clones KallistiOS, SH4ZAM, Invader (build-time schema reference), OpenCE, and mkdcdisc into ignored `third_party/` folders. It never downloads a BIOS, Halo image, game data, or build output. Existing folders are left untouched.
 2. Build toolchain: KallistiOS `utils/dc-chain` (see KOS README), then build KOS (`make` in KOS root
    after sourcing `environ.sh`).
-3. `python launcher/launcher.py setup` then `doctor`. Set `HALO_XISO` and `HALO2_XISO` to your own original Xbox Halo CE and Halo 2 discs (XISOs or extracted disc folders). Both discs are required; you supply both. No game files are included, downloaded, or linked for download. MCC installed assets are not build input. The launcher has official Halo CE/Halo 2 information links to the [Master Chief Collection page](https://www.halowaypoint.com/halo-the-master-chief-collection), never ISO-download links.
+3. `python launcher/launcher.py status` shows the steps in order (discs, build tools, how to play, emulator, build, play) and the one command to run next; the launcher window's **Start here** tab is the same checklist with a button per step. `setup` asks only for the two discs and for anything it cannot detect (emulator, BIOS, OpenCE and output folder sit behind one "change more settings?" question); it writes `config/config.local` and never copies an environment variable into it. `doctor` prints every check and, under each failure, what to do about it. Set `HALO_XISO` and `HALO2_XISO` to your own original Xbox Halo CE and Halo 2 discs (XISOs or extracted disc folders). Both discs are required; you supply both. No game files are included, downloaded, or linked for download. MCC installed assets are not build input. The launcher has official Halo CE/Halo 2 information links to the [Master Chief Collection page](https://www.halowaypoint.com/halo-the-master-chief-collection), never ISO-download links.
 4. Build/install [mkdcdisc](https://gitlab.com/simulant/mkdcdisc) following its
    BUILDING.md. The bootstrap puts its source at `third_party/mkdcdisc`; put its native Windows executable at `third_party/mkdcdisc/build/mkdcdisc.exe`, or
    put `mkdcdisc` on MSYS2 PATH. `MKDCDISC` can override the executable path.
@@ -19,14 +19,19 @@ Halo 2 original Xbox disc images, and Flycast or Demul (or real DC).
 
    This extracts/converts menu audio and graphics before compiling. Set `HALO_XISO` to your Halo CE Xbox XISO or extracted disc.
    Install Pillow with `python -m pip install 'Pillow>=12.3'` if needed.
-6. Double-click `dc-halo.bat` (also `halo-dc.bat`). On the **Image** tab, choose
-   **Use latest build**, then **Launch game**. Browse also accepts another CDI/GDI.
-   Image selection is remembered; emulator launch does not block the window.
-   Pick the **Emulator** on the Image tab: **flycast** (the default) or **demul**. The launcher runs `flycast.exe <image.cdi>` for Flycast
+6. Double-click `dc-halo.bat` (it finds Python through `py -3` or `python`, and says so when neither exists). Build from the **Start here** tab (the build runs in
+   the window, step by step, and stops at the first failing step with its exit code); on the **Play** tab, **Use newest build**, then **Play**.
+   Browse also accepts another CDI/GDI; only an image you chose yourself is remembered, so a later build is never ignored in favour of a stale path.
+   The **Settings** tab lists every path in plain words with its `config.local` key in small print.
+   Pick the **Emulator** on the Play tab: **flycast** (the default) or **demul**. The launcher runs `flycast.exe <image.cdi>` for Flycast
    (portable: `emu.cfg` and `data/` beside the exe, your own `dc_boot.bin` in `data/`) and keeps Demul exactly as before:
    it selects Demul's `gdrImage` plugin automatically, backing up changed
-   settings to `Demul.ini.launcher-backup`. Close an existing emulator game first.
+   settings to `Demul.ini.launcher-backup` (it prints a line when it changes that file). Close an existing emulator game first.
    Configure a controller in the emulator's own input settings.
+   **How to play** (saved as `PLAY_MODE` in `config.local`; `setup` asks it too): **Emulator** and **GDemu** build one image (`halo-dce-dev.cdi`, no disc swap; for GDemu copy the image); **GD-ROM (CD-R)** builds two images
+   (`halo-dce-disc1.cdi`, `halo-dce-disc2.cdi`: the build, then `tools/stage_discs.py`, then `make disc` per disc, as in "The two release discs" below) and the game asks you to swap discs. It needs the converted campaign maps
+   and no `assets_build/discs/` from an earlier run (the launcher never deletes or overwrites). The **Emulator** step appears only for Emulator; keep Flycast and Demul both set up and choose which one Play starts (`EMU`: flycast, demul or ask).
+   Halo discs: only Xbox ISOs/folders are build input. **MCC (PC)** is shown greyed out ("not supported yet"); **Purchase Master Chief Collection (Steam)** (one button, top of Start here) opens the Steam store page in your browser (nothing is downloaded).
    CLI: `python launcher/launcher.py run` (asks Flycast or Demul when both are found and `EMU` is not saved), `run --emu demul`, or `run "path/to/game.cdi"`.
    Config keys: `EMU=flycast|demul`, `FLYCAST_EXE`, `DC_EMU` (Demul); `setup` finds sibling `flycast*` and `demul*` folders.
    **Missing tools:** `python launcher/launcher.py install` (or the **Get missing tools** button, or `doctor`'s hints) offers, one question at a time and
@@ -39,7 +44,7 @@ Halo 2 original Xbox disc images, and Flycast or Demul (or real DC).
    Then `.\tools\build-game.ps1` (PowerShell) bakes the pinned dce-map-editor version and builds the dev image.
 
 Outputs: `out/halo-dce.elf` and the dev image **`out/halo-dce-dev.cdi`** (or configured DC_OUT). `out/halo-dce.cdi` is the
-promoted image: copy the dev image over it by hand once it looks good. The launcher's **Use latest build** picks the newer of
+promoted image: copy the dev image over it by hand once it looks good. The launcher's **Use newest build** picks the newer of
 the two.
 The CDI contains a self-boot MIL-CD layout, bootstrap and scrambled 1ST_READ.BIN.
 Old `halo-dce.iso` files are obsolete; a plain ISO is not the self-boot artifact.
