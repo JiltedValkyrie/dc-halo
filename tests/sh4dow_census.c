@@ -6,7 +6,13 @@
  *     (sh4dow_strength) within 2e-4 and within 1/255 of the colour (a two-bone blended vertex takes the generic path, as level.c does);
  *   - the census: how many columns the old loop visited (every column), the sorted loop (the columns above the vertex), the list loop (its
  *     iterations), how many vertices have an empty list, the blended share, the darkened share, and the SH-4 cycle model of docs/PERF_NOTES.md.
- * Usage: sh4dow_census <models.pak> [...]. No pak: exit 0 with a note (the Python test skips). Any mismatch: exit 1. */
+ *   - the packed lists the game uses since 2026-10-25 (sh4dow_ball_pack / sh4dow_capsule_pack, sh4dow_strength_packed, sh4dow_strength_packed_n): against the
+ *     generic strength (the same 2e-4 / 1/255 bound) AND against the old list loop it replaced (old-vs-packed: the same bound), the pack's count against the
+ *     old list's, empty and solid packs counted;
+ *   - with --bench first: host timings of the old list loop, the packed per-vertex loop and the packed run loop over the rigid vertices (the lists and packs
+ *     built before the clock starts; a PC, not an SH-4: only the ratio means anything, and the SH-4 one is the VERBOSE FOGGY row's).
+ * Usage: sh4dow_census [--bench] <models.pak> [...]. No pak: exit 0 with a note (the Python test skips). Any mismatch: exit 1. */
+#include <time.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -94,7 +100,67 @@ typedef struct {
     unsigned verts, blended, empty, darkened, mismatch;
     double v_old, v_sorted, v_list, listed, worst;
     double cyc_old, cyc_sorted, cyc_new;
+    unsigned pk_mismatch, ovp_mismatch, pk_count_off, pk_empty, pk_solid, pk_built;
+    double pk_worst, ovp_worst;
+    double t_list, t_packed, t_packed_n;   /* --bench: seconds */
 } census_t;
+static int bench;
+
+static double now_s(void) { return (double)clock() / (double)CLOCKS_PER_SEC; }
+
+/* --bench: the rigid vertices of the model, each node's old list and its pack built first, then each loop timed over all of them, repeated */
+#define BENCH_REPS 40
+static void bench_model(const uint8_t *d, const uint32_t *off, unsigned parts, unsigned nodes, uint32_t vcount, const float *node_c, const float *node_r,
+                        const sh4dow_frame_t *frame, census_t *c) {
+    static uint8_t list[MODEL_BOUNDS_MAX_NODES][SH4DOW_COLUMN_MAX];
+    static unsigned nlist[MODEL_BOUNDS_MAX_NODES];
+    static sh4dow_packed_t pk[MODEL_BOUNDS_MAX_NODES];
+    float *pos = malloc((size_t)vcount * 12), *q = malloc((size_t)vcount * 12), *out = malloc((size_t)vcount * 4);
+    uint8_t *node = malloc(vcount);
+    unsigned n, rv = 0, rep;
+    uint32_t p, v;
+    volatile float sink = 0.0f;
+    double t;
+    for (n = 0; n < nodes; n++) {
+        float cp[3];
+        const float r = node_r[n] * MODEL_BOUNDS_REL + MODEL_BOUNDS_EPS + 2.0f * MODEL_BOUNDS_EPS_MAG * (fabsf(node_c[n * 3]) + fabsf(node_c[n * 3 + 1]) + fabsf(node_c[n * 3 + 2]));
+        sh4dow_project(frame, node_c[n * 3], node_c[n * 3 + 1], node_c[n * 3 + 2], cp);
+        nlist[n] = sh4dow_ball_columns(frame, cp[0], cp[1], cp[2], r, n, list[n]);
+        sh4dow_ball_pack(frame, cp[0], cp[1], cp[2], r, n, &pk[n]);
+    }
+    for (p = 0; p < parts; p++) {   /* the rigid vertices in part order (grouped by node as the game draws them) */
+        const uint32_t first = rd32(d + off[6] + p * 40 + 4), count = rd32(d + off[6] + p * 40 + 8);
+        if (first > vcount || count > vcount - first) continue;
+        for (v = first; v < first + count; v++) {
+            const uint8_t *vb = d + off[7] + (size_t)v * 24;
+            const unsigned n0 = vb[20], n1 = vb[21];
+            if (n0 >= nodes || (n1 != n0 && n1 < nodes && rd16(vb + 22) < 32735u)) continue;
+            memcpy(&pos[rv * 3], vb, 12);
+            sh4dow_project(frame, pos[rv * 3], pos[rv * 3 + 1], pos[rv * 3 + 2], &q[rv * 3]);
+            node[rv++] = (uint8_t)n0;
+        }
+    }
+    t = now_s();
+    for (rep = 0; rep < BENCH_REPS; rep++)
+        for (v = 0; v < rv; v++) if (nlist[node[v]]) sink += sh4dow_strength_list(frame, q[v * 3], q[v * 3 + 1], q[v * 3 + 2], list[node[v]], nlist[node[v]]);
+    c->t_list += now_s() - t;
+    t = now_s();
+    for (rep = 0; rep < BENCH_REPS; rep++)
+        for (v = 0; v < rv; v++) if (pk[node[v]].count) sink += sh4dow_strength_packed(&pk[node[v]], q[v * 3], q[v * 3 + 1], q[v * 3 + 2]);
+    c->t_packed += now_s() - t;
+    t = now_s();
+    for (rep = 0; rep < BENCH_REPS; rep++)
+        for (v = 0; v < rv;) {   /* runs of one node, as level.c head_ss_part_vertices (the projection is inside the call here) */
+            uint32_t j = v + 1;
+            while (j < rv && node[j] == node[v] && j - v < 64) j++;
+            sh4dow_strength_packed_n(frame, &pk[node[v]], &pos[v * 3], 12, &out[v], j - v);
+            sink += out[v];
+            v = j;
+        }
+    c->t_packed_n += now_s() - t;
+    (void)sink;
+    free(pos); free(q); free(out); free(node);
+}
 
 /* SH-4 cycle model (docs/PERF_NOTES.md "FOGGY HILL fast path", estimate): the per vertex fixed cost and the per visited column cost of each loop. */
 #define CYC_OLD_FIXED 152.0      /* the measured 544 cycles a vertex at 14 visits, less 14 x 28 */
@@ -145,7 +211,9 @@ static int census_model(const uint8_t *d, uint32_t size, int index, const float 
         const uint32_t first = rd32(d + off[6] + p * 40 + 4), count = rd32(d + off[6] + p * 40 + 8);
         unsigned cur = 0xFFFFu, nlist = 0;
         uint8_t list[SH4DOW_COLUMN_MAX];
+        sh4dow_packed_t pk;
         uint32_t v;
+        pk.count = pk.full = pk.solid = 0;
         if (first > vcount || count > vcount - first) continue;
         for (v = first; v < first + count; v++) {
             const uint8_t *vb = d + off[7] + (size_t)v * 24;
@@ -174,6 +242,8 @@ static int census_model(const uint8_t *d, uint32_t size, int index, const float 
                 sh4dow_project(&frame, node_c[n0 * 3], node_c[n0 * 3 + 1], node_c[n0 * 3 + 2], ca0);
                 sh4dow_project(&frame, node_c[n1 * 3], node_c[n1 * 3 + 1], node_c[n1 * 3 + 2], cb1);
                 nlist = sh4dow_capsule_columns(&frame, ca0, r0, cb1, r1, n0, list);
+                sh4dow_capsule_pack(&frame, ca0, r0, cb1, r1, n0, &pk);   /* level.c: the pair's capsule pack */
+                c.pk_built++;
                 cur = 0xFFFFu;   /* the rigid list is rebuilt on the next rigid vertex (level.c keeps both; the count here is of visits, not builds) */
                 c.blended++;
                 c.cyc_new += 10.0;   /* the pair lookup */
@@ -184,6 +254,23 @@ static int census_model(const uint8_t *d, uint32_t size, int index, const float 
                 cur = n0;
                 sh4dow_project(&frame, node_c[n0 * 3], node_c[n0 * 3 + 1], node_c[n0 * 3 + 2], cp);
                 nlist = sh4dow_ball_columns(&frame, cp[0], cp[1], cp[2], r, n0, list);
+                sh4dow_ball_pack(&frame, cp[0], cp[1], cp[2], r, n0, &pk);   /* level.c: the node's pack */
+                c.pk_built++;
+                if (!pk.count) c.pk_empty++;
+                if (pk.solid) c.pk_solid++;
+            }
+            if (pk.count != nlist) c.pk_count_off++;
+            {   /* the packed strength (per vertex, and through the run call for a rigid vertex) against the generic one and the old list's */
+                float pa = pk.count ? sh4dow_strength_packed(&pk, q[0], q[1], q[2]) : 0.0f, pn = pa, oldb, cpa, cg, cob;
+                if (!blended) sh4dow_strength_packed_n(&frame, &pk, pos, 12, &pn, 1);
+                oldb = nlist ? sh4dow_strength_list(&frame, q[0], q[1], q[2], list, nlist) : 0.0f;
+                cpa = floorf((1.0f - frame.dark * pa) * 255.0f + 0.5f);
+                cg = floorf((1.0f - frame.dark * a) * 255.0f + 0.5f);
+                cob = floorf((1.0f - frame.dark * oldb) * 255.0f + 0.5f);
+                if (fabs(pa - a) > c.pk_worst) c.pk_worst = fabs(pa - a);
+                if (fabs(pa - oldb) > c.ovp_worst) c.ovp_worst = fabs(pa - oldb);
+                if (fabsf(pa - a) > 2e-4f || fabsf(cpa - cg) > 1.0f || fabsf(pn - pa) > 1e-6f) c.pk_mismatch++;
+                if (fabsf(pa - oldb) > 2e-4f || fabsf(cpa - cob) > 1.0f) c.ovp_mismatch++;
             }
             c.listed += nlist;
             if (!nlist) { c.empty++; c.cyc_new += CYC_NEW_EMPTY; if (a > 0.0f) { c.mismatch++; } continue; }
@@ -200,6 +287,7 @@ static int census_model(const uint8_t *d, uint32_t size, int index, const float 
             if (fabsf(a - b) > 2e-4f || fabsf(ca - cb) > 1.0f) c.mismatch++;
         }
     }
+    if (bench) bench_model(d, off, parts, nodes, vcount, node_c, node_r, &frame, &c);
     if (verbose)
         printf("model %4d nodes %2u cols %2u verts %6u %s: blended %4.1f%% empty-list %4.1f%% dark %4.1f%% | visits old %5.2f sorted %5.2f list %5.2f (listed %4.2f) | "
                "cycles/vertex old %5.0f sorted %5.0f new %5.0f (%.1fx vs sorted) | mismatches %u worst %.6f\n",
@@ -209,6 +297,10 @@ static int census_model(const uint8_t *d, uint32_t size, int index, const float 
     tot->verts += c.verts; tot->blended += c.blended; tot->empty += c.empty; tot->darkened += c.darkened; tot->mismatch += c.mismatch;
     tot->v_old += c.v_old; tot->v_sorted += c.v_sorted; tot->v_list += c.v_list; tot->listed += c.listed;
     tot->cyc_old += c.cyc_old; tot->cyc_sorted += c.cyc_sorted; tot->cyc_new += c.cyc_new;
+    tot->pk_mismatch += c.pk_mismatch; tot->ovp_mismatch += c.ovp_mismatch; tot->pk_count_off += c.pk_count_off; tot->pk_empty += c.pk_empty; tot->pk_solid += c.pk_solid; tot->pk_built += c.pk_built;
+    if (c.pk_worst > tot->pk_worst) tot->pk_worst = c.pk_worst;
+    if (c.ovp_worst > tot->ovp_worst) tot->ovp_worst = c.ovp_worst;
+    tot->t_list += c.t_list; tot->t_packed += c.t_packed; tot->t_packed_n += c.t_packed_n;
     if (c.worst > tot->worst) tot->worst = c.worst;
     free(node_c); free(node_r); free(part_nodes);
     (void)n;
@@ -221,6 +313,7 @@ int main(int argc, char **argv) {
     census_t tot;
     int a, models = 0;
     memset(&tot, 0, sizeof tot);
+    if (argc > 1 && !strcmp(argv[1], "--bench")) { bench = 1; argv++; argc--; }
     if (argc < 2) { printf("sh4dow_census: no models.pak given\n"); return 0; }
     for (a = 1; a < argc; a++) {
         FILE *f = fopen(argv[a], "rb");
@@ -247,5 +340,10 @@ int main(int argc, char **argv) {
            models, tot.verts, 100.0 * tot.blended / tot.verts, 100.0 * tot.empty / tot.verts, 100.0 * tot.darkened / tot.verts,
            tot.v_old / tot.verts, tot.v_sorted / tot.verts, tot.v_list / tot.verts, tot.cyc_old / tot.verts, tot.cyc_sorted / tot.verts, tot.cyc_new / tot.verts,
            tot.mismatch, tot.worst);
-    return tot.mismatch ? 1 : 0;
+    printf("PACKED %u packs (%u empty, %u solid): packed mismatches %u worst %.6f | old-vs-packed mismatches %u worst %.6f | count differs %u\n",
+           tot.pk_built, tot.pk_empty, tot.pk_solid, tot.pk_mismatch, tot.pk_worst, tot.ovp_mismatch, tot.ovp_worst, tot.pk_count_off);
+    if (bench)
+        printf("BENCH host, rigid vertices x %d: list %.1f ms  packed %.1f ms (%.2fx)  packed_n %.1f ms (%.2fx, its projection included)\n", BENCH_REPS,
+               tot.t_list * 1e3, tot.t_packed * 1e3, tot.t_list / (tot.t_packed > 0 ? tot.t_packed : 1), tot.t_packed_n * 1e3, tot.t_list / (tot.t_packed_n > 0 ? tot.t_packed_n : 1));
+    return tot.mismatch || tot.pk_mismatch || tot.ovp_mismatch || tot.pk_count_off ? 1 : 0;
 }

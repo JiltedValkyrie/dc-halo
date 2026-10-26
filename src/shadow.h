@@ -166,13 +166,18 @@ float shadow_foot_quad(const shadow_foot_t *f, const float axis_hint[3], const f
  * earlier cone's direction across the floor are skipped (one cone does for them). SHADOW_FOOT_LAYER_RANGE: only a character this near the camera pays for them
  * (hardware adaptation: 4 vertices a layer a foot; the cones past it are the single main cone as before). These numbers are the library's
  * (third_party/sh4dow-dc sh4dow_foot_layer_weight / sh4dow_foot_layer_distinct; tests/sh4dow_foot_parity.c keeps the two equal). */
-#define SHADOW_FOOT_LAYERS 4
+/* The tiers (her ruling 2026-10-25): "Each character gets one cone per foot bone, so all bipeds get 2 cones on FAIRY. FAIRY high gives them up to 8 because of up to 4
+ * lights": cones = feet x lights. FOGGY HILL (LOW): one cone a foot (the main light), to SHADOW_FAIRY_RANGE. FAIRY, FOGGY HILL (HIGH), and CALIBUR / WORLD SERIES for the
+ * characters past their volume range (they take FAIRY's behaviour): within SHADOW_FOOT_LAYER_RANGE, half of SHADOW_FAIRY_RANGE, up to SHADOW_FOOT_LIGHTS lights a foot,
+ * the main one included (8 cones for a biped); past it to the full range one cone a foot ("too far to tell much in 480p"). menu.c video_shadow_layers says which values. */
+#define SHADOW_FOOT_LIGHTS 4               /* lights a foot at most, the main cone's included: SHADOW_FOOT_LIGHTS - 1 extra layers */
+#define SHADOW_FOOT_LAYERS 4               /* the capture's candidates a character (the library's SH4DOW_FOOT_LAYERS): the 15 degree merge may drop some, the draw keeps SHADOW_FOOT_LIGHTS - 1 */
 #define SHADOW_FOOT_LAYER_GAIN 0.6f
 #define SHADOW_FOOT_LAYER_FAR 0.35f
 #define SHADOW_FOOT_LAYER_COS 0.9659f
-#define SHADOW_FOOT_LAYER_RANGE 8.0f       /* wu from the camera (x the scope's zoom): full to this less SHADOW_FOOT_LAYER_FADE, nothing at it */
+#define SHADOW_FOOT_LAYER_RANGE 10.0f      /* wu from the camera (x the scope's zoom), half of SHADOW_FAIRY_RANGE: full to this less SHADOW_FOOT_LAYER_FADE, nothing at it (8 before 2026-10-25) */
 #define SHADOW_FOOT_LAYER_FADE 2.0f
-#define SHADOW_FOOT_LAYER_FRAME 48u        /* extra cones a frame (192 vertices of the translucent list) */
+#define SHADOW_FOOT_LAYER_FRAME 192u       /* extra cones a frame (her cap 2026-10-25; 768 vertices of the translucent list at most, inside verts_left); 48 before */
 float shadow_foot_layer_weight(float distance, float reach);                  /* reach <= 0: a distant light */
 int shadow_foot_layer_distinct(const float away_a[3], const float away_b[3]);  /* z up; 1 when the two cones differ */
 float shadow_foot_layer_range_fade(float dist, float zoom);                   /* 1 .. 0 over the layers' own range */

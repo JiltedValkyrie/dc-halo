@@ -52,11 +52,11 @@ class FairyWiringTests(unittest.TestCase):
         shadow_c = (ROOT / "src/shadow.c").read_text(encoding="utf-8")
         self.assertIn("int shadow_fairy_choice(int mode, unsigned rank, int has_feet)", shadow_c)
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
-        self.assertIn("every character in view up to 61 m stands in a foot cone like Fairy. SH4DOW-DC (c) 2026 Jilted Valkyrie", draw)
-        self.assertIn("in play the 4 nearest characters, enemies too, get the soft limb shade. SH4DOW-DC (c) 2026 Jilted Valkyrie", draw)
+        self.assertIn("every character in view up to 61 m gets one cone under each foot, pointing away from the nearest light: 2 cones a character. SH4DOW-DC (c) 2026 Jilted Valkyrie", draw)   # LOW: one cone a foot (her tiers 2026-10-25)
+        self.assertIn("in play the 4 nearest characters, enemies too, get the soft limb shade. Within 30 m, up to 3 more lights add a fainter cone each under each foot: up to 8 cones a character. SH4DOW-DC (c) 2026 Jilted Valkyrie", draw)
         self.assertIn("Every character in view up to 61 m gets a cone under each foot", draw)   # FAIRY's own text says something else
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("**Foggy Hill (low)** (Balanced): Fairy's two foot cones under every character in view up to 61 m", readme)
+        self.assertIn("**Foggy Hill (low)** (Balanced): one cone under each foot (2 for a person, no extra light cones) under every character in view up to 61 m", readme)
         self.assertIn("**Foggy Hill (high)** (Fidelity, Xtreme)", readme)
         self.assertIn("| Object shadows | Fairy | Foggy Hill (low) | Foggy Hill (high) | Foggy Hill (high) |", readme)
         controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
@@ -65,13 +65,14 @@ class FairyWiringTests(unittest.TestCase):
 
 
 class FairyLayerTests(unittest.TestCase):
-    """FAIRY's extra cones (user 2026-10-25): up to 4 more per foot, one per further light, the farther the fainter; FAIRY and both FOGGY HILL values draw them."""
+    """FAIRY's extra cones (user 2026-10-25): one per further light, the farther the fainter. Her tiers (2026-10-25): cones = feet x lights; up to 4 lights a foot
+    (8 cones a biped) within half the cone range on FAIRY, FOGGY HILL (HIGH), CALIBUR and WORLD SERIES; FOGGY HILL (LOW) one cone a foot."""
 
     def test_wiring(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         shadow_h = (ROOT / "src/shadow.h").read_text(encoding="utf-8")
         for text in ("#define SHADOW_FOOT_LAYERS 4", "#define SHADOW_FOOT_LAYER_GAIN 0.6f", "#define SHADOW_FOOT_LAYER_FAR 0.35f", "#define SHADOW_FOOT_LAYER_COS 0.9659f",
-                     "#define SHADOW_FOOT_LAYER_RANGE 8.0f", "#define SHADOW_FOOT_LAYER_FRAME 48u", "object_lights.c build_distant_lights :2354-2368", "find_point_light_for_object :1994-2056"):
+                     "#define SHADOW_FOOT_LAYER_RANGE 10.0f", "#define SHADOW_FOOT_LAYER_FRAME 192u", "#define SHADOW_FOOT_LIGHTS 4", "object_lights.c build_distant_lights :2354-2368", "find_point_light_for_object :1994-2056"):
             self.assertIn(text, shadow_h)
         capture = level[level.index("static void fairy_capture("):]
         capture = capture[:capture.index("\n}\n")]
@@ -80,22 +81,54 @@ class FairyLayerTests(unittest.TestCase):
             self.assertIn(text, capture)
         layers = level[level.index("static unsigned fairy_layers("):]
         layers = layers[:layers.index("\n}\n")]
-        for text in ("shadow_foot_layer_distinct(away, kept[k])", "shadow_foot_layer_weight(0.0f, 0.0f)", "f->lit"):
+        for text in ("shadow_foot_layer_distinct(away, kept[k])", "shadow_foot_layer_weight(0.0f, 0.0f)", "f->lit", "n < SHADOW_FOOT_LIGHTS - 1"):
             self.assertIn(text, layers)
         draw = level[level.index("static void draw_shadows(void) {"):]
         draw = draw[:draw.index("\n}\n")]
-        for text in ("fairy_layers(fig_f, L->shadow_dir, lay)", "shadow_foot_layer_range_fade(", "fairy_extra_quads < SHADOW_FOOT_LAYER_FRAME", "intensity * lay[li].w * ext * fade"):
+        for text in ("fairy_layers(fig_f, L->shadow_dir, lay)", "shadow_foot_layer_range_fade(", "fairy_extra_quads < SHADOW_FOOT_LAYER_FRAME", "intensity * lay[li].w * ext * fade",
+                     "shadow_cone_layers && (fig_f->extra || fig_f->lit)"):
             self.assertIn(text, draw)
         self.assertIn("int dynlight_reach(", (ROOT / "src/dynlight.h").read_text(encoding="utf-8"))
 
     def test_documented(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        for text in ("Within 24 m, each further light adds fainter cones", "up to 4 more a foot"):
+        for text in ("Within 30 m (half that range), up to 3 further lights add a fainter cone each under each foot", "up to 8 cones a character", "one cone under each foot (2 for a person, no extra light cones)"):
             self.assertIn(text, readme)
         controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
         for text in ("EXTRA LAYERS", "fairy_layers", "dynlight_reach", "shadow_foot_layer_weight"):
             self.assertIn(text, controls)
-        self.assertIn("Within 24 m, more lights add fainter cones of their own.", (ROOT / "src/menu_draw.c").read_text(encoding="utf-8"))
+        menu_draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
+        self.assertIn("Within 30 m, up to 3 more lights add a fainter cone each under each foot: up to 8 cones a character.", menu_draw)   # FAIRY and FOGGY HILL (HIGH)
+        self.assertEqual(menu_draw.count("up to 8 cones a character"), 2)
+        self.assertIn("gets one cone under each foot, pointing away from the nearest light: 2 cones a character.", menu_draw)   # FOGGY HILL (LOW)
+        self.assertIn("video_shadow_layers", controls)
+
+    def test_tiers(self):
+        """Which value draws the extra light cones: FAIRY, FOGGY HILL (HIGH), CALIBUR, WORLD SERIES yes; FOGGY HILL (LOW), ITALIAN, OFF no; a deprecated value as the
+        value it loads as; the capture skips the lights when the value has no layers."""
+        import re
+        menu_c = (ROOT / "src/menu.c").read_text(encoding="utf-8")
+        menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
+        row = [int(x) for x in re.search(r"video_shadow_layers\[VIDEO_SHADOW_COUNT\] = \{ ([0-9, ]+) \}", menu_c).group(1).split(",")]
+        kept = [x.strip() for x in re.search(r"video_shadow_kept\[VIDEO_SHADOW_COUNT\] = \{ ([^}]+)\}", menu_c).group(1).split(",")]
+        self.assertEqual(len(row), 15)
+        idx = {name: int(re.search(r"#define VIDEO_SHADOW_" + name + r" ([0-9]+)", menu_h).group(1)) for name in ("CAST", "SOFT_LIGHT", "SOFT_FULL", "CALIBUR", "WORLD_SERIES", "ITALIAN")}
+        self.assertEqual(row[idx["CAST"]], 1)          # FAIRY
+        self.assertEqual(row[idx["SOFT_FULL"]], 1)     # FOGGY HILL (HIGH)
+        self.assertEqual(row[idx["SOFT_LIGHT"]], 0)    # FOGGY HILL (LOW)
+        self.assertEqual(row[idx["CALIBUR"]], 1)
+        self.assertEqual(row[idx["WORLD_SERIES"]], 1)
+        self.assertEqual(row[idx["ITALIAN"]], 0)
+        self.assertEqual(row[0], 0)
+        self.assertEqual(row[8], row[idx["SOFT_LIGHT"]])   # 16 + SOFT LIMBS loads as FOGGY HILL (LOW)
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("shadow_cone_layers = video_shadow_layers[s];", level)
+        self.assertIn("if (shadow_cone_layers && f->feet && lamps && lamp_count > 0 && dist2 < layer_range * layer_range) {", level)
+        shadow_h = (ROOT / "src/shadow.h").read_text(encoding="utf-8")
+        half = float(re.search(r"#define SHADOW_FOOT_LAYER_RANGE ([0-9.]+)f", shadow_h).group(1))
+        full = float(re.search(r"#define SHADOW_FAIRY_RANGE ([0-9.]+)f", shadow_h).group(1))
+        self.assertEqual(half, 0.5 * full)   # half the cone range
+        self.assertIn('cones %u (extra %u of %u)', level)   # the VERBOSE FOGGY row
 
 
 class CaliburTests(unittest.TestCase):
