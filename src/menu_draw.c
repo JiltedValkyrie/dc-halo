@@ -238,6 +238,15 @@ static void footer(const page_t *p, const mw_hint_t *hints, int count, const cha
     const menu_draw_info_t *info = p->info;
     if (!info->controller) { hints = NULL; count = 0; plain = "CONNECT DREAMCAST CONTROLLER"; }
     mw_help_strip(s, hints, count, LIST_X, CARD_R, 432, STRIP_Y, 640);
+    const int error = info->campaign_error && info->campaign_error[0];
+    const int version_w0 = show_version && info->version ? tw(s, MW_FONT_SMALL, info->version, 100) : 0;
+    /* A load failure names its stage and its numbers ("Level a30_a failed: Out of RAM: render buffers 11 KB free, 280 KB needed"): when that does not fit the one line beside the version it wraps over two lines
+     * across the whole width (the version moves up to the help row), never cut with "..." (her a30_a boot, 2026-10-25: the numbers were the part that was lost). */
+    if (error && mw_wrap_lines(s, MW_FONT_SMALL, info->campaign_error, CARD_R - LIST_X - (version_w0 ? version_w0 + 12 : 0), 100) > 1) {
+        mw_wrap_fit(s, MW_FONT_SMALL, LIST_X, 445, info->campaign_error, MW_WARN, CARD_R - LIST_X, 11, 456, 100, 80);
+        if (version_w0) mw_text_right(s, MW_FONT_SMALL, CARD_R, 432, info->version, MW_FAINT, 100);
+        return;
+    }
     if (plain) mw_text_fit(s, MW_FONT_SMALL, LIST_X, 432, plain, MW_BODY, CARD_R - LIST_X, 100, 80, 0);
     const char *status = info->campaign_error && info->campaign_error[0] ? info->campaign_error : !info->music_ready ? "Music unavailable" : info->music_muted ? "Music muted" : NULL;
     uint32_t colour = info->campaign_error && info->campaign_error[0] ? MW_WARN : MW_FAINT;
@@ -1056,8 +1065,7 @@ static void page_settings(page_t *p, const menu_t *m) {
         "The Chief takes no damage. Not saved: it resets when you quit.", "What each controller's VMU shows during a level.",
         "How hard the controller rumble kicks. 100% is the standard strength.",
         "Music, sounds, debug info, VMU screens and rumble strength.",
-        "Which Master Chief you see in the campaign: in vehicles, cutscenes and when he falls. Applies when the next level loads. "
-        "HALO 2 needs its file on this disc, else HALO 1 is shown."
+        "Which Master Chief the campaign shows. Applies from the next level load."
     };
     static const char *const chiefs[2] = { "HALO 1", "HALO 2" };
     char volume[16];

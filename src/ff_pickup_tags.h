@@ -147,7 +147,9 @@ static inline float ffp_plate_alpha(float distance) { return ffp_label_alpha(dis
 
 /* The height of an item's top above its position, from its model's upper bound `hi_z` (wu, model space; a negative value: the model is not at hand): clamped to FFP_TOP_MIN..FFP_TOP_MAX. */
 static inline float ffp_item_top(float hi_z) {
-    if (!(hi_z == hi_z) || hi_z == FFP_TOP_UNKNOWN) return FFP_TOP_DEFAULT;   /* NaN fails every compare below: it is "not known" too; the one sentinel is exactly FFP_TOP_UNKNOWN */
+    uint32_t bits;   /* NaN by its bits: the game builds with -ffast-math (-ffinite-math-only), under which `x != x` folds away and a NaN would pass every compare below as itself */
+    memcpy(&bits, &hi_z, sizeof(bits));
+    if ((bits & 0x7fffffffu) > 0x7f800000u || hi_z == FFP_TOP_UNKNOWN) return FFP_TOP_DEFAULT;   /* NaN is "not known" too; the one sentinel is exactly FFP_TOP_UNKNOWN */
     return hi_z < FFP_TOP_MIN ? FFP_TOP_MIN : hi_z > FFP_TOP_MAX ? FFP_TOP_MAX : hi_z;   /* any other negative bound (and -inf) is a flat item: the least, +inf the most */
 }
 
