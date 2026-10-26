@@ -913,6 +913,8 @@ static FILE *gallery_pak_file;   /* gallery.pak, open while the viewer is: the t
  * tier head), so every Halo 1 clip, seat and death plays on it unchanged; its maps (the 256 px base, its 512 hero twin, detail, sphere maps) are appended
  * to the map's texture entries. No row, a short read or no file: the Halo 1 Chief, logged. Cosmetic only (not OpenCE: a Halo 2 asset, her choice). */
 static int alt_chief_want;                 /* level_set_alt_chief */
+static int alt_chief_block;                /* a load with the Halo 2 Chief failed (load_assets_chief2): the Halo 1 Chief until the next level_set_alt_chief (the next launch) */
+#define CHIEF2_TIER_MAX MODEL_TIER_BALANCED   /* her rule 2026-10-25: the campaign's Halo 2 Chief never above OBJECT DETAIL MEDIUM (1680 triangles, h2_chief play tier "balanced") */
 static const pak_texture *alt_chief_owner; /* the entries array the alternate maps were appended to (NULL none); a new array asks again */
 static uint32_t alt_chief_tag = UINT32_MAX, alt_chief_off, alt_chief_size;   /* the cyborg's tag and the blob's place in gallery.pak; size 0: off */
 static void alt_chief_prepare(void);   /* after the gallery code */
@@ -2327,6 +2329,19 @@ static void unload_bsp(void) {
     space_threshold = space_basis = -1;
     space_engine_shader = UINT32_MAX;
     space_engine_ready = 0;
+}
+
+static void unload_assets(void);
+/* load_assets, and when it fails with the Halo 2 Chief in it (SETTINGS > MASTER CHIEF = HALO 2; the campaign only), once more with the Halo 1 Chief: a level never
+ * fails or ends on a title error for the cosmetic model (her rule 2026-10-25). The Halo 1 Chief stays until the next launch (level_set_alt_chief). */
+static int load_assets_chief2(const char *name) {
+    if (load_assets(name) == 0) return 0;
+    if (!alt_chief_size || firefight_mode || resident_reload) return -1;   /* the quick retry keeps its own full reload (resident_fallback) */
+    printf("MASTER CHIEF: %s did not load with the Halo 2 Chief (%s %s): the Halo 1 Chief for this level\n", name, loading_last_stage(), loading_last_asset());
+    unload_assets();
+    alt_chief_block = 1;
+    loading_show("Loading again", "with the Halo 1 Chief");
+    return load_assets(name);
 }
 
 static void unload_assets(void) {
@@ -4035,6 +4050,7 @@ typedef struct {
     uint32_t screen_glass;      /* bit per shader (the first 32): a glass shader over a screen (named monitor / screen / display): screen_feather */
     uint8_t hero;               /* one of HERO_MODELS: keeps its near version under LOD pressure */
     uint8_t chief;              /* characters\\cyborg\\cyborg: Performance cutscenes use the far mesh only past 12 wu */
+    uint8_t alt_campaign;       /* the campaign's Halo 2 Chief (SETTINGS > MASTER CHIEF = HALO 2, the gallery.pak ALT row): drawn at MEDIUM at most (CHIEF2_TIER_MAX) */
     uint8_t distant;            /* Halo: space-scale geometry, no port distance cutoff */
     uint8_t euler_ce;           /* cinematics\scenery\planets\*: a cutscene actor of it is oriented by OpenCE's matrix4x3_rotation_from_angles (rotation_ce), not the port's yaw / pitch / roll */
     uint8_t enemy_ship;         /* ENEMY_SHIP_MODELS (Banshee, Ghost, Wraith, c_dropship): as a gameplay vehicle, seen out to the map's fog distance */
@@ -5174,8 +5190,20 @@ static void hold_weapon(FILE *pakf, const uint32_t *table, uint32_t mcount, int1
 static int load_model_slot(model_t *m, FILE *pakf, const uint32_t *table, uint32_t slot) {
     model_row_t row;
     model_row(pakf, table, slot, 0, &row);
-    if (load_model(m, &row) == 0)
+    const int alt = alt_chief_size && table[slot * 3] == alt_chief_tag && row.file == gallery_pak_file;
+    if (load_model(m, &row) == 0) {
+        m->alt_campaign = (uint8_t)(alt && !firefight_mode);
         return 0;
+    }
+    if (alt && !firefight_mode) {   /* the campaign's Halo 2 Chief blob did not load (RAM): the Halo 1 Chief's own row, never a failed level (FIREFIGHT / OUTPOST as before) */
+        printf("MASTER CHIEF: the Halo 2 model did not load: the Halo 1 Chief\n");
+        free_model(m);
+        memset(m, 0, sizeof(*m));
+        alt_chief_size = 0;
+        model_row(pakf, table, slot, 0, &row);
+        if (load_model(m, &row) == 0)
+            return 0;
+    }
     /* A tier pak is optional quality data.  Never reject an entire BSP because
      * its Balanced/Fidelity character blob cannot be read or allocated: the
      * base models.pak row is complete and is the Performance representation.
@@ -11240,7 +11268,8 @@ static void draw_models(int translucent) {
             : hero_tier;
         /* the Chief seated in a gameplay vehicle or the player's death body: Halo's low (model_tier_rider, user ruling 2026-10-24); cutscenes keep the pick above. FIREFIGHT's Chief bots
          * (placement_t.bot) are always Halo's low, whatever OBJECT DETAIL says (her rule 2026-10-25: all bots use low models only; the player's own body keeps its tier) */
-        const unsigned drawn_tier = model_tier_rider(tier, m->chief && (pl->seated || pl->corpse || pl->bot), cinema_mode || cinematic_on);
+        const unsigned rider_tier = model_tier_rider(tier, m->chief && (pl->seated || pl->corpse || pl->bot), cinema_mode || cinematic_on);
+        const unsigned drawn_tier = m->alt_campaign && rider_tier > CHIEF2_TIER_MAX ? CHIEF2_TIER_MAX : rider_tier;   /* the campaign's Halo 2 Chief: MEDIUM at most */
         draw_tier = drawn_tier;
         /* a WORLD SERIES hero's own opaque parts do NOT receive its volumes (the user's boot: hard triangular holes across Keyes' face and chest: the coarse far mesh's
          * columns shading the near mesh it was cut from); they receive nothing, the soft limb shade is the self shadow. The HEDGEHOG limb prisms keep receiving (7b). */
@@ -12322,9 +12351,9 @@ static void ff_sprite(const float a[3], const float b[3], float half, uint32_t r
     draw_solid_streak(ta, tb, half * FFS_TOP_WIDTH, ffs_scale(top_rgb, bright));
 }
 
-/* the weapons the armed actors hold (capture_held, held_cards[0 .. n): an actor whose weapon has no model in this host's pak is not captured and holds nothing) as sprites along the weapon's own axis (its x, forward) from the grip: the model's bounds, else the kind's table */
 /* A dropped weapon whose world model is not in this host's pak (b30 has no sniper rifle or shotgun, d40 no sniper rifle: weapon_world_model gives -1, so draw_held_cards has nothing to draw) is the old flat default sprite lying on the
- * floor (ffs_default_len of its kind, along its yaw), for that case only: no pickup is empty. The ring never needs it (it only offers what the host's pak holds). */
+ * floor (ffs_default_len of its kind, along its yaw), for that case only: no pickup is empty. The ring never needs it (it only offers what the host's pak holds). It also draws the
+ * non-weapon drops that have no model of their own (model_tag 0: the dead actor's fallback ammo box when its variant has no weapon, weapon_variant NULL): draw_held_cards only draws weapons. */
 static void ff_draw_missing_sprites(void) {
     for (unsigned i = 0; i < ff_loot_count && verts_left > FFS_VERTS; i++) {
         const ff_loot_t *e = &ff_loot[i];
@@ -12341,6 +12370,7 @@ static void ff_draw_missing_sprites(void) {
     }
 }
 
+/* the weapons the armed actors hold (capture_held, held_cards[0 .. n): an actor whose weapon has no model in this host's pak is not captured and holds nothing) as sprites along the weapon's own axis (its x, forward) from the grip: the model's bounds, else the kind's table */
 static void ff_draw_held_sprites(uint32_t n) {
     for (uint32_t k = 0; k < n && verts_left > FFS_VERTS; k++) {
         const held_card_t *h = &held_cards[k];
@@ -22797,7 +22827,7 @@ reload_scene:   /* level_resident_revert comes back here: the PVR, the video opt
     fall_speed=campaign_mode?player_fall:0;grounded=campaign_mode?player_grounded:0;
     controls_state_reset(&cstate);previous_start=1;
     zoom_level=-1;aim_has=0;aim_tracker_reset(&aim_track);aim_yaw_accel=aim_pitch_held=aim_yaw_held=aim_autolevel_held=0;aim_mouse_last=0;hud_game_reset();flashlight_reset(&flash);flash_last_ms=flash_aim_next_ms=0;flash_aim.hit=0;last_hit_serial=gameplay.player.hit_serial;
-    if (load_assets(name) < 0) {
+    if (load_assets_chief2(name) < 0) {
         if (resident_reload) { resident_why = "the quick retry could not load the level"; goto resident_fallback; }   /* the full load tries: it is what a death did before */
         if (campaign_mode) {
             char text[96];
@@ -24336,7 +24366,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
             pvr_poly_cxt_t ctx;pvr_poly_cxt_col(&ctx,PVR_LIST_TR_POLY);ctx.gen.culling=PVR_CULLING_NONE;
             ctx.depth.write=PVR_DEPTHWRITE_DISABLE;pvr_poly_compile(&flat_header,&ctx);
             loading_bsp=(int)frame->bsp;loaded=1;
-            if(load_assets(bsp_name)<0) {
+            if(load_assets_chief2(bsp_name)<0) {
                 char text[96];
                 snprintf(text, sizeof(text), "Cutscene %u (%s) failed: %.30s %.28s", scene, bsp_name,
                          loading_last_stage(), loading_last_asset());
@@ -24601,7 +24631,7 @@ int level_outpost_reader(const video_t *video, unsigned doc, const char tag[4], 
 }
 
 int level_campaign_active(void) { return campaign_valid; }
-void level_set_alt_chief(int alternate) { alt_chief_want = alternate != 0; }
+void level_set_alt_chief(int alternate) { alt_chief_want = alternate != 0; alt_chief_block = 0; }
 /* OUTPOST (Halo: DCE DEPARTURE): the player's earned armour for the next FIREFIGHT load. active 0: the campaign's rules (the Chief and SETTINGS > MASTER CHIEF). shown_tier: oa_shown_tier of the
  * EARNED total; tag: the three characters (a volunteer's head); swatch 0..7: the armour colour (ob_player_swatch), -1 none; a Mark VI and a marine have no swatch. */
 void level_set_outpost_player(int active, unsigned shown_tier, int female, const char tag[3], int swatch) {
@@ -25106,7 +25136,7 @@ void gallery_reopen(void) { if (gallery_pak_file) { fclose(gallery_pak_file); ga
  * appends its maps (pad[1] GALLERY_PAK_MARK: upload_texture reads them from gallery.pak); model_row then serves the cyborg tag from it. Not in the
  * viewer (gallery_on: it owns gallery.pak and the entries). */
 static void alt_chief_prepare(void) {
-    if (!(outpost_player_active() ? outpost_pl_body.alt_body : alt_chief_want) || gallery_on || !entries || alt_chief_owner == entries) return;
+    if (!(outpost_player_active() ? outpost_pl_body.alt_body : alt_chief_want && !alt_chief_block) || gallery_on || !entries || alt_chief_owner == entries) return;
     alt_chief_owner = entries;   /* asked once per entries array, found or not */
     alt_chief_size = 0;
     alt_chief_tag = named_tag("edom", CHIEF_MODEL_NAME);
@@ -25126,13 +25156,22 @@ static void alt_chief_prepare(void) {
         printf("MASTER CHIEF: its maps did not read: the Halo 1 Chief\n");
         return;
     }
+    uint32_t kept = n;
+    if (!firefight_mode) {   /* the campaign (her rule 2026-10-25): no 512 px map (the hero512 twin, 89,430 B VQ: VRAM in cutscenes and its RAM copy), no OUTPOST swatch copies */
+        kept = 0;
+        for (uint32_t i = 0; i < n; i++) {
+            const uint8_t di = entries[entry_count + i].data_index;
+            if (di == HERO512_DATA_INDEX || (di >= 0xC0u && di <= 0xEFu)) continue;
+            entries[entry_count + kept++] = entries[entry_count + i];
+        }
+    }
     memset(textures + entry_count, 0, (n + 1) * sizeof(gpu_texture));
-    for (uint32_t i = 0; i < n; i++) entries[entry_count + i].pad[1] = GALLERY_PAK_MARK;
-    entry_count += n;
+    for (uint32_t i = 0; i < kept; i++) entries[entry_count + i].pad[1] = GALLERY_PAK_MARK;
+    entry_count += kept;
     entry_epoch++;   /* find_entry's cache describes the old array */
     alt_chief_off = row->model_off;
     alt_chief_size = row->model_size;
-    printf("MASTER CHIEF: Halo 2 (%lu KB model, %lu maps)\n", (unsigned long)(alt_chief_size / 1024), (unsigned long)n);
+    printf("MASTER CHIEF: Halo 2 (%lu KB model, %lu of %lu maps)\n", (unsigned long)(alt_chief_size / 1024), (unsigned long)kept, (unsigned long)n);
 }
 
 /* FIREFIGHT: the bot slots' body rows (the match's bots only: ff_match_bots). Their maps go after the map's entries as the alternate Chief's do
