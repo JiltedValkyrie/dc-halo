@@ -1,0 +1,344 @@
+#!/usr/bin/env python3
+"""Halo 2 Xbox (cache version 8) multiplayer structure BSP reader for OUTPOST's WAR GAMES maps (docs/plans/OUTPOST_MISSIONS.md section 5, H2b).
+
+  python tools/assets/h2bsp.py <map.map> [...]        (prints one summary per BSP; DCE_H2_MAPS / export/h2/maps as h2map.find_map)
+
+Halo: DCE DEPARTURE, no OpenCE counterpart: OpenCE has no Halo 2. Every layout below is recorded, with its confidence, in the Halo 2 decomp
+clone (branch dce-notes) docs/dce_notes/h2_mp_bsp.md + addresses/h2_mp_bsp.csv (clone commit f1dfc173). CONFIRMED = a matched decomp function or the
+retail default.xbe disassembly AND the data of 10 BSPs (her Lockout, Midship, Ivory Tower, Zanzibar and 01b_spacestation); LIKELY = the data is
+consistent; HYPOTHESIS = guess. Read only: this never writes a map.
+
+  scnr +0x210 'structure bsps' (0x44): +0 file offset, +4 size, +8 region base, +0x10 sbsp ref, +0x18 ltmp ref      CONFIRMED
+  region: 0x10 header {size, sbsp address, ltmp address, 'sbsp'}; address -> file_off + address - base             CONFIRMED
+  sbsp +0x0C coll materials (0x14), +0x14 collision bsp (0x40), +0x2C surface ranges (8), +0x4C triangle refs (8), +0x5C cluster portals (0x24),
+       +0x9C clusters (0xB0), +0xA4 materials (0x20, shad ref +0x08), +0x138 instance definitions (0xC8), +0x140 instances (0x58)   CONFIRMED
+  geometry head (cluster and definition): u16 vertices, triangles, parts; +0x28 block info; +0x38 resource block (0x10)  CONFIRMED
+  part flag 0x8: the indices are a triangle LIST (3 per triangle), not a strip                                         CONFIRMED
+  vertex buffers 0x01 float3 position, 0x18 float2 texcoord, 0x1B tangent space (11:11:10 normal)                      CONFIRMED
+                 0x1F lightmap texcoord u16x2 / 32767 (LIKELY), 0x02 / 0x19 int16 compressed position / texcoord (LIKELY, bounds order), 0x30 unknown
+  collision 3d node child: bytes 2-4 = BACK, bytes 5-7 = FRONT, 24 bit signed, bit 23 leaf, 0xFFFFFF = NONE (solid). distance = n . p - d;
+       distance >= 0 takes the SECOND (bytes 5-7) child: REVERSE of Halo CE (decomp 0x14a280 matched)                CONFIRMED
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import struct
+import sys
+from pathlib import Path
+
+import numpy as np
+
+_HERE = Path(__file__).resolve().parent
+if "h2map" in sys.modules:
+    h2map = sys.modules["h2map"]
+else:
+    _spec = importlib.util.spec_from_file_location("h2map", _HERE / "h2map.py")
+    h2map = importlib.util.module_from_spec(_spec)
+    sys.modules["h2map"] = h2map
+    _spec.loader.exec_module(h2map)
+H2Map, H2Error = h2map.H2Map, h2map.H2Error
+
+SCNR_BSPS, SCNR_BSP_ELEM = 0x210, 0x44
+# sbsp block offsets (rel, element size)
+SB_COLL_MATERIALS, SB_COLLISION, SB_PORTALS, SB_CLUSTERS, SB_MATERIALS = (0x0C, 0x14), (0x14, 0x40), (0x5C, 0x24), (0x9C, 0xB0), (0xA4, 0x20)
+SB_DEFS, SB_INSTANCES = (0x138, 0xC8), (0x140, 0x58)
+COLL = [("nodes3d", 0x00, 8), ("planes", 0x08, 16), ("leaves", 0x10, 4), ("bsp2d_refs", 0x18, 4), ("bsp2d_nodes", 0x20, 16),
+        ("surfaces", 0x28, 8), ("edges", 0x30, 12), ("vertices", 0x38, 16)]
+DEF_COLL = 0x70   # an instance definition carries its own collision bsp (same 8 blocks) here
+PART_OPAQUE, PART_TRANSPARENT = (1, 2, 3), (4,)   # part types: 0 not drawn, 1 opaque shadow only, 2 opaque shadow casting, 3 opaque nonshadowing, 4 transparent, 5 lightmap only (LIKELY, Assembly)
+
+
+class Region:
+    """One structure BSP's memory region (sbsp + ltmp tag data)."""
+
+    def __init__(self, mp: H2Map, index: int):
+        self.mp, self.m = mp, mp.m
+        so = mp.off(next(t for t in mp.tags if t[0] == "scnr")[2])
+        n, b = mp.block(so, SCNR_BSPS)
+        if not 0 <= index < n:
+            raise H2Error(f"bsp {index} of {n}")
+        self.count = n
+        e = b + SCNR_BSP_ELEM * index
+        self.file_off, self.size, self.base = struct.unpack_from("<3I", self.m, e)
+        self.sbsp_name = mp.ref_name(struct.unpack_from("<I", self.m, e + 0x14)[0])
+        self.ltmp_name = mp.ref_name(struct.unpack_from("<I", self.m, e + 0x1C)[0])
+        hsize, sbsp_addr, ltmp_addr, magic = struct.unpack_from("<iIIi", self.m, self.file_off)
+        if struct.pack(">i", magic) != b"sbsp":
+            raise H2Error(f"bsp {index}: region header magic {magic:#x}")
+        self.sbsp = self.off(sbsp_addr)
+        self.ltmp = self.off(ltmp_addr) if ltmp_addr else None
+
+    def off(self, addr: int) -> int:
+        o = self.file_off + addr - self.base
+        if not self.file_off <= o < self.file_off + self.size:
+            raise H2Error(f"address {addr:#x} outside the bsp region")
+        return o
+
+    def block(self, base: int, rel: int):
+        """(count, file offset of the first element) of the block at base + rel; (0, 0) when empty."""
+        n, a = struct.unpack_from("<iI", self.m, base + rel)
+        return (n, self.off(a)) if n > 0 else (0, 0)
+
+
+def section(rg: Region, sb: int, label: str) -> dict:
+    """A geometry section (a cluster at sbsp+0x9C or an instance definition at +0x138) -> vertex arrays, triangles and parts.
+    Keys: positions (n,3) float64, uv (n,2) or None, lmuv (n,2) in 0..1 or None, normals (n,3) or None, tris (m,3) int64, tri_part (m,) part index,
+    parts [{type, flags, material, start, length}], counts as the section declares them. An empty section has positions None."""
+    m, mp = rg.m, rg.mp
+    nverts, ntris, nparts = struct.unpack_from("<3H", m, sb)
+    klass = struct.unpack_from("<H", m, sb + 0x14)[0]
+    lflags = struct.unpack_from("<H", m, sb + 0x26)[0]
+    cn, co = rg.block(sb, 0x18)
+    bounds = np.array(struct.unpack_from("<14f", m, co), np.float64) if cn else None
+    locator, raw_size, header_size, _data = struct.unpack_from("<iIII", m, sb + 0x28)
+    out = dict(label=label, vertices=nverts, triangles=ntris, part_count=nparts, classification=klass, lighting_flags=lflags,
+               positions=None, uv=None, lmuv=None, normals=None, tris=np.zeros((0, 3), np.int64), tri_part=np.zeros(0, np.int64), parts=[],
+               vb_types=[])
+    if raw_size == 0 or locator == -1 or nverts == 0:
+        return out   # an empty cluster points at one shared 80 B stub ('blkh' + 'blkf', no 'rsrc')
+    raw = mp.raw(locator, raw_size)
+    if raw[:4] != b"hklb" or raw[8 + header_size:12 + header_size] != b"crsr":
+        raise H2Error(f"{label}: raw block markers missing")
+    base = 8 + header_size
+    rn, ro = rg.block(sb, 0x38)
+    blocks, buffers = {}, []
+    for k in range(rn):
+        kind, _u8, _u16, primary, secondary, size, off = struct.unpack_from("<BBhhhII", m, ro + 16 * k)
+        data = raw[base + off:base + off + size]
+        if kind == 0:
+            blocks[primary] = (secondary, data)
+        elif kind == 2:
+            buffers.append(data)
+    descs = blocks.get(0x38, (32, b""))[1]
+    vb = {}
+    for k in range(len(descs) // 32):
+        vtype, stride = descs[32 * k], descs[32 * k + 1]
+        if k < len(buffers):
+            vb[vtype] = np.frombuffer(buffers[k], np.uint8).reshape(-1, stride)
+    for t, a in vb.items():
+        if a.shape[0] != nverts:
+            raise H2Error(f"{label}: vertex buffer {t:#x} has {a.shape[0]} rows, the section says {nverts}")
+    out["vb_types"] = sorted(vb)
+
+    def ranged(p16, lo_hi):
+        return np.stack([lo_hi[2 * a] + (p16[:, a] + 32768.0) / 65535.0 * (lo_hi[2 * a + 1] - lo_hi[2 * a]) for a in range(p16.shape[1])], -1)
+
+    if 0x01 in vb:
+        pos = vb[0x01].copy().view("<f4").reshape(-1, 3).astype(np.float64)
+    elif 0x02 in vb and bounds is not None:   # int16 x3 in the bounds block's position ranges (bounds[0:6]): LIKELY
+        pos = ranged(vb[0x02][:, :6].copy().view("<i2").reshape(-1, 3), bounds[0:6])
+    else:
+        raise H2Error(f"{label}: no position buffer ({sorted(vb)})")
+    out["positions"] = pos
+    if 0x18 in vb:
+        out["uv"] = vb[0x18][:, :8].copy().view("<f4").reshape(-1, 2).astype(np.float64)
+    elif 0x19 in vb and bounds is not None:   # int16 x2 in the uv ranges (bounds[6:10]): LIKELY
+        out["uv"] = ranged(vb[0x19][:, :4].copy().view("<i2").reshape(-1, 2), bounds[6:10])
+    if 0x1B in vb:
+        out["normals"] = h2map.unpack_normal(vb[0x1B][:, :4].copy().view("<u4").reshape(-1))
+    if 0x1F in vb:
+        out["lmuv"] = vb[0x1F][:, :4].copy().view("<u2").reshape(-1, 2).astype(np.float64) / 32767.0
+    pe, pdata = blocks[0]
+    idx = np.frombuffer(blocks[0x20][1], "<u2")
+    tris, tri_part = [], []
+    for k in range(len(pdata) // pe):
+        ptype, pflags, material, start, length = struct.unpack_from("<hhhHH", pdata, pe * k)
+        out["parts"].append(dict(type=ptype, flags=pflags, material=material, start=start, length=length))
+        s = idx[start:start + length]
+        if pflags & 8:   # triangle list (CONFIRMED on every BSP part of 10 BSPs)
+            for i in range(0, len(s) - 2, 3):
+                tris.append((int(s[i]), int(s[i + 1]), int(s[i + 2])))
+                tri_part.append(k)
+            continue
+        for i in range(len(s) - 2):   # a strip (not seen in a BSP; kept for completeness)
+            a, b, c = (int(s[i]), int(s[i + 1]), int(s[i + 2])) if i % 2 == 0 else (int(s[i + 1]), int(s[i]), int(s[i + 2]))
+            if a != b and b != c and a != c:
+                tris.append((a, b, c))
+                tri_part.append(k)
+    out["tris"] = np.array(tris, np.int64).reshape(-1, 3)
+    out["tri_part"] = np.array(tri_part, np.int64)
+    if len(tris) != ntris:
+        raise H2Error(f"{label}: decoded {len(tris)} triangles, the section says {ntris}")
+    return out
+
+
+def collision(rg: Region, cb: int) -> dict:
+    """A collision bsp element (sbsp+0x14, or a definition's +0x70) -> its 8 blocks as numpy arrays (see the module doc for the node order)."""
+    m = rg.m
+    out = {}
+    for name, rel, es in COLL:
+        n, o = rg.block(cb, rel)
+        out[name] = (n, o)
+    n, o = out["nodes3d"]
+    nb = np.frombuffer(m, np.uint8, n * 8, o).reshape(-1, 8) if n else np.zeros((0, 8), np.uint8)
+    plane = nb[:, 0:2].copy().view("<i2").reshape(-1).astype(np.int64)
+
+    def child(b):   # 24 bit signed little endian
+        v = b[:, 0].astype(np.int64) | (b[:, 1].astype(np.int64) << 8) | (b[:, 2].astype(np.int64) << 16)
+        return np.where(v & 0x800000, v - 0x1000000, v)
+    back, front = child(nb[:, 2:5]), child(nb[:, 5:8])
+    pn, po = out["planes"]
+    planes = np.frombuffer(m, "<f4", pn * 4, po).reshape(-1, 4).astype(np.float64) if pn else np.zeros((0, 4))
+    vn, vo = out["vertices"]
+    verts = np.frombuffer(m, "<f4", vn * 4, vo).reshape(-1, 4)[:, :3].astype(np.float64) if vn else np.zeros((0, 3))
+    en, eo = out["edges"]
+    edges = np.frombuffer(m, "<i2", en * 6, eo).reshape(-1, 6).astype(np.int64) if en else np.zeros((0, 6), np.int64)
+    sn, so = out["surfaces"]
+    surf = np.frombuffer(m, "<i2", sn * 4, so).reshape(-1, 4).astype(np.int64) if sn else np.zeros((0, 4), np.int64)
+    return dict(node_plane=plane, node_back=back, node_front=front, planes=planes, verts=verts, edges=edges, surfaces=surf,
+                counts={k: v[0] for k, v in out.items()})
+
+
+def surface_loops(col: dict):
+    """Each collision surface as (vertex index loop, plane vector, surface flags, collision material); an open loop is skipped and counted."""
+    edges, surf, planes = col["edges"], col["surfaces"], col["planes"]
+    loops, bad = [], 0
+    for s in range(len(surf)):
+        first = int(surf[s, 1])
+        loop, e, guard = [], first, 0
+        while True:
+            st, en, fw, rv, left, _right = (int(x) for x in edges[e])
+            if left == s:
+                loop.append(st)
+                e = fw
+            else:
+                loop.append(en)
+                e = rv
+            guard += 1
+            if e == first or guard > 64 or e < 0:
+                break
+        if e != first:
+            bad += 1
+            continue
+        pi = int(surf[s, 0])
+        flip = bool(pi & 0x8000)
+        a, b, c, d = planes[pi & 0x7FFF]
+        plane = np.array([-a, -b, -c, -d]) if flip else np.array([a, b, c, d])
+        loops.append((loop, plane, int(surf[s, 2]) & 0xFF, int(surf[s, 3])))
+    return loops, bad
+
+
+def point_leaf(col: dict, p) -> int:
+    """The bsp3d leaf index holding p, or -1 for NONE (solid / outside). Matched decomp 0x14a280: distance = n . p - d, >= 0 takes bytes 5-7."""
+    node = 0
+    planes = col["planes"]
+    for _ in range(4096):
+        pl = planes[col["node_plane"][node] & 0x7FFF]
+        dist = pl[0] * p[0] + pl[1] * p[1] + pl[2] * p[2] - pl[3]
+        c = int(col["node_front"][node] if dist >= 0 else col["node_back"][node])
+        if c == -1:
+            return -1
+        if c < 0:
+            return (c & 0x7FFFFF)
+        node = c
+    raise H2Error("bsp3d walk did not end")
+
+
+def instance_transform(m: bytes, off: int):
+    """(scale, R rows = forward, left, up, position) of an instance (transform4x3f). world = position + scale * (x forward + y left + z up)
+    (CONFIRMED: retail 0x10cf80 and orthonormal rotations on 10 BSPs)."""
+    scale = struct.unpack_from("<f", m, off)[0]
+    f = np.array(struct.unpack_from("<3f", m, off + 4))
+    l = np.array(struct.unpack_from("<3f", m, off + 0x10))
+    u = np.array(struct.unpack_from("<3f", m, off + 0x1C))
+    p = np.array(struct.unpack_from("<3f", m, off + 0x28))
+    return scale, np.stack([f, l, u]), p
+
+
+class Bsp:
+    """One structure BSP, decoded: clusters, instance definitions and placements, materials, collision, lightmap group."""
+
+    def __init__(self, mp: H2Map, index: int = 0):
+        self.mp = mp
+        rg = self.rg = Region(mp, index)
+        sb = rg.sbsp
+        self.name = rg.sbsp_name
+        self.checksum = mp.u32(sb + 8)
+        n, o = rg.block(sb, SB_MATERIALS[0])
+        self.shaders = [mp.ref_name(struct.unpack_from("<I", mp.m, o + 0x20 * k + 0xC)[0]) for k in range(n)]   # +0x08 tagref: group u32 then datum
+        n, o = rg.block(sb, SB_COLL_MATERIALS[0])
+        self.coll_shaders = [mp.ref_name(struct.unpack_from("<I", mp.m, o + 0x14 * k + 0x10)[0]) for k in range(n)]
+        cn, co = rg.block(sb, SB_COLLISION[0])
+        self.collision = collision(rg, co) if cn else None
+        n, o = rg.block(sb, SB_CLUSTERS[0])
+        self.clusters = [section(rg, o + 0xB0 * k, f"cluster {k}") for k in range(n)]
+        dn, do = rg.block(sb, SB_DEFS[0])
+        self.defs = [section(rg, do + 0xC8 * k, f"definition {k}") for k in range(dn)]
+        self.def_collision = []
+        for k in range(dn):
+            # the definition's collision element is the inline 0x40 struct at +0x70
+            self.def_collision.append(collision(rg, do + 0xC8 * k + DEF_COLL))
+        inn, io = rg.block(sb, SB_INSTANCES[0])
+        self.instances = []
+        for k in range(inn):
+            ib = io + 0x58 * k
+            di = struct.unpack_from("<h", mp.m, ib + 0x34)[0]
+            if not 0 <= di < dn:
+                raise H2Error(f"instance {k}: definition {di} of {dn}")
+            scale, R, P = instance_transform(mp.m, ib)
+            self.instances.append(dict(definition=di, scale=scale, R=R, position=P, lightmap_policy=struct.unpack_from("<H", mp.m, ib + 0x56)[0]))
+        pn, po = rg.block(sb, SB_PORTALS[0])
+        self.portals = []
+        for k in range(pn):
+            b = po + 0x24 * k
+            front, back, plane = struct.unpack_from("<hhi", mp.m, b)
+            centre = struct.unpack_from("<3f", mp.m, b + 8)
+            radius = struct.unpack_from("<f", mp.m, b + 0x14)[0]
+            vn, vo = rg.block(b, 0x1C)
+            verts = np.frombuffer(mp.m, "<f4", vn * 3, vo).reshape(-1, 3).astype(np.float64) if vn else np.zeros((0, 3))
+            self.portals.append(dict(front=front, back=back, plane=plane, centre=centre, radius=radius, vertices=verts))
+
+    def world_triangles(self):
+        """Every drawn triangle in world space: yields (positions, tris, material per triangle, part type per triangle, source label) for each
+        cluster and each placed instance."""
+        for c in self.clusters:
+            if c["positions"] is None:
+                continue
+            yield self._pack(c, c["positions"], c["label"])
+        for i, inst in enumerate(self.instances):
+            d = self.defs[inst["definition"]]
+            if d["positions"] is None:
+                continue
+            wp = inst["position"] + inst["scale"] * (d["positions"] @ inst["R"])
+            yield self._pack(d, wp, f"instance {i} of {d['label']}")
+
+    @staticmethod
+    def _pack(s, pos, label):
+        pt = np.array([p["type"] for p in s["parts"]], np.int64)
+        mat = np.array([p["material"] for p in s["parts"]], np.int64)
+        return pos, s["tris"], mat[s["tri_part"]], pt[s["tri_part"]], label
+
+
+def open_map(path_or_name) -> H2Map:
+    p = Path(path_or_name)
+    if not p.exists():
+        f = h2map.find_map(str(path_or_name))
+        if f is None:
+            raise H2Error(f"{path_or_name}: not found (export/h2/maps or DCE_H2_MAPS)")
+        p = f
+    return H2Map(p)
+
+
+def summary(b: Bsp) -> dict:
+    tris = sum(len(t[1]) for t in b.world_triangles())
+    allp = [t[0] for t in b.world_triangles()]
+    P = np.concatenate(allp)
+    return dict(name=b.name, clusters=len(b.clusters), definitions=len(b.defs), instances=len(b.instances), materials=len(b.shaders),
+                triangles=tris, lo=P.min(0).round(2).tolist(), hi=P.max(0).round(2).tolist(), collision=b.collision["counts"] if b.collision else None,
+                portals=len(b.portals))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("maps", nargs="+")
+    a = ap.parse_args(argv)
+    for name in a.maps:
+        mp = open_map(name)
+        n = Region(mp, 0).count
+        for i in range(n):
+            print(Path(name).name, i, summary(Bsp(mp, i)))
+
+
+if __name__ == "__main__":
+    main()
