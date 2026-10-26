@@ -1,0 +1,78 @@
+# H2b: Halo 2 multiplayer maps as OUTPOST arenas (WAR GAMES)
+
+**Halo: DCE DEPARTURE, port-only extra, not OpenCE.** OpenCE has no Halo 2. What each Halo 2 layout is, how sure we are, and which `default.xbe` function or which data
+check says so is kept in the Halo 2 decomp clone (`D:/Workspace-Claude/game-decomps/xbox/halo2-decompiled`, branch `dce-notes`, `docs/dce_notes/h2_mp_bsp.md` and
+`addresses/h2_mp_bsp.csv`). This file is the pipeline, the numbers and the list of what no boot has proven. The plan it serves: [OUTPOST_MISSIONS.md](OUTPOST_MISSIONS.md) section 5.
+
+## 1. Pipeline (all PC side; nothing here runs on the Dreamcast)
+
+Her four maps (read only, from her Halo 2 disc image through `tools/audio/xiso.py`): `lockout.map`, `midship.map`, `cyclotron.map` (Ivory Tower), `zanzibar.map`.
+Put them in `export/h2/maps` (git-ignored) or name the folder in `DCE_H2_MAPS` (`os.pathsep` separated; `shared.map` is read from `export/h2/maps`).
+
+```
+python tools/assets/convert_h2bsp.py lockout.map --out <dir>          # geometry, textures, lightmap, collision
+python tools/assets/arena_bake.py --h2 <dir> --h2-hosts c40,b30 --h2-pick 12 --out <header>   # the arena's starts, ring, spawns
+python tools/assets/stage_h2_arena.py <dir> <staged host folder>      # into disc/c40 (or ffc40): bsp files, bitmaps.pak, mover rows
+```
+
+| step | tool | writes |
+|---|---|---|
+| read | `tools/assets/h2bsp.py` | nothing (the reader: clusters, instances, collision, portals, materials, lightmap pages, geometry buckets) |
+| convert | `tools/assets/convert_h2bsp.py` (+ `h2_shader_roles.py`, `h2_collision.py`) | `<n>.dcb` DCBS v6, `.dco`, `.dcn`, `.h2bm` (DCBM pak of the base maps), `.dcc` DCCB v4, `.dcm` DCMF, `.h2b.json` (report, PC only) |
+| bake | `tools/assets/arena_bake.py --h2` | a header with the `ff_bsp_arena_t` rows (one per host) |
+| stage | `tools/assets/stage_h2_arena.py` | `<host>/bsp/<n>.{dcb,dco,dcn,dcc,dcm}`, merged `<host>/bitmaps.pak` |
+
+The converters reuse the Halo CE back end unchanged: `convert_bsp.py` (strips, cells, cones, owners, `pack_dcbs`), `convert_bitmaps.py` (VQ, mips, `pack_pak`),
+`convert_collision.py` (`.dcc`) and `collision_features.py` (`.dcm`). Halo 2 is read into what they already take.
+
+## 2. What was measured (her four maps, 2026-10-26)
+
+| map | triangles | .dcb | base textures (128 px cap) | .dcc + .dcm | instances placed / merged into the collision |
+|---|---|---|---|---|---|
+| Lockout | 14,463 | 0.88 MB | 20, 0.14 MB | 190 + 171 KB | 75 / 75 |
+| Midship | 11,080 | 0.62 MB | 23, 0.16 MB | 298 + 169 KB | 14 / 12 |
+| Ivory Tower | 31,323 | 1.99 MB | 41, 0.28 MB | 277 + 220 KB | 187 / 81 |
+| Zanzibar | 23,397 | 1.60 MB | 34, 0.23 MB | 548 + 314 KB | 62 / 62 |
+
+A Halo CE level for scale: b30a is 42.0k triangles, 2.04 MB `.dcb`, 0.75 MB `.dcc`. Every Halo 2 map is smaller than that.
+
+## 3. Decisions and departures (each says what Halo CE does and what is different)
+
+* **Instances are part of the collision tree.** Halo 2 places crates, railings, pillars as instances of small object-space collision trees. They are sunk into the
+  level's tree (`h2_collision.py Merge`: into the empty leaves they touch, clipped by convex cells, the instance's surfaces listed in the new leaves) because
+  OpenCE's mover (`.dcm`) and the plane stack read one tree. The cheaper route (80 B two-sided sheets) is 571 KB for Lockout and the mover would never see them.
+  Checked: the merged tree equals the union of level and instances on 15,000 sample points of Lockout (4 boundary points differ) and 31,000 of the other three (0).
+* **Breakable surfaces are plain solid** (flag 8 dropped): a glass pane does not break. **Footstep material is NONE** on every surface: the Halo 2 collision
+  materials are shader references and a name map to the Halo CE material types is not written (silent footsteps until it is).
+* **Textures: the base map only.** Per shader template the base bitmap is a known position (`h2_shader_roles.py`, 26 templates over the four maps, none guessed):
+  no bump, detail, illumination, reflection or water shader. A light panel (base black) uses its illumination map as the picture. Alpha-tested templates are
+  material kind 3, glass kind 1, plasma kind 2. Three materials have no texture (a sky dome, two water shaders).
+* **Lightmap baked into vertex colour** as Halo CE does (`convert_bsp.py`): the page (P8 through the group palette) sampled at the vertex's second uv, times
+  `LM_GAIN` 1.6 (Halo CE's; the Halo 2 value waits for a boot, `--lm-gain`). Instances that are lit per vertex take the 3 byte RGB of their geometry bucket (sizes
+  match the instances exactly on three maps; the order inside a bucket and the Ivory Tower leading slack are hypotheses). No lightmap-edge triangle splitting
+  (Halo CE splits where the lightmap changes), so large floors are lit at their corners only.
+* **No PVS** (`.dcv`): the Halo 2 visibility data (`sbsp +0x54`) is not decoded; the runtime draws by portals and the frustum. **Sky**: every cluster says sky 0, the
+  host map's first sky; the host's own sky draws (her order: "host CE sky first").
+* **Arena rule.** The render census misses most Halo 2 floors, so `arena_bake.py --h2` reads the floors from the collision, one level band round the starts' height, on
+  a 0.5 wu grid. **Lockout is small**: about 40 wu^2 of floor joined to the start at Halo CE's clearances (corridors and stairs, 4 starts, 20 ring spots, 23 spawn spots, no vehicle
+  ground). It is an interior arena, not an open one.
+* Scenery, crates, machines (Zanzibar's wheel and gate), the sky tag and the Halo 2 audio are not part of the BSP files and not converted (static stand-ins later; no animation).
+
+## 4. What the lead has to wire (not in the H2b patches)
+
+1. `src/firefight.h`: `FF_PICKS` and `ff_pick_names` get the new row(s) (the baked header says `pick 12` for the first Halo 2 map), the menu's ARENA row and OUTPOST's `opm_arenas`
+   (the WAR GAMES contracts) name it. The generated header defines `ff_bsp_arenas[]` as the Halo CE one does: the rows are meant to be appended to that table (or the bake's
+   rows pasted into `firefight_arenas.h` through `arena_bake.py`), then `tests/test_firefight_arena.py` pins them.
+2. `tools/assets/build_map.py`: after `stage_firefight_host(...)` call `stage_h2_arena.stage(<h2 out>, <host folder>, "lockout")` for each host that offers it
+   (`level.c ff_hosts`: c40 / d40 / b30, `ffc40` on disc 1). `stage_firefight_host` copies the arena's BSP files only for names in `FIREFIGHT_FLOOD_BSPS`; `stage_h2_arena.py` is the Halo 2 one.
+   The host's `.dcm` carries the biped physics rows the mover needs: **`--phys-from <host .dcm>` on `convert_h2bsp.py`, or `stage_h2_arena.stage()`, which splices the host's rows
+   into the arena's `.dcm`** (it reads them from any `<host>/bsp/*.dcm`). Without them the mover rejects the actors.
+3. `--tag-base`: the Halo 2 texture ids are synthetic (default 50000). `stage_h2_arena.py` refuses an id below the host's tag count or at 65,536 and over; `level.c find_entry` matches the
+   u32 against the pak's entries.
+
+## 5. What no boot has proven (the dev image she boots)
+
+* That `level.c` loads the staged BSP as an arena at all (`firefight_bsp_arena_find`), and the frame rate (Lockout 204 chunks, 14.5k triangles).
+* The mover on the merged collision (`.dcm`): walking on stairs and ramps, crates and railings solid, no snagging at the instance seams; the old mover is the fallback if the `.dcm` is refused.
+* Texture VRAM (0.14 MB VQ for Lockout, about 20 textures), the lightmap gain, vertex light of the per-vertex lit instances, the sky of cluster 0, the alpha of glass and light panels.
+* Footstep sound (silent by design), `.dcv` missing (draw cost), the arena's start / spawn spots by eye.
