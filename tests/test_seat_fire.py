@@ -120,12 +120,12 @@ class LevelWiring(unittest.TestCase):
         sync = function("sync_vehicle_placements")
         self.assertIn("player_seat_placement = (int)(placement_count - 1);", sync)
         self.assertIn("firefight_mode && player_seat_fire && player_vehicle == slot ? player_seat_armed_idle() : -1", sync)
-        held = function("capture_player_seat_held")
-        self.assertIn("if (!firefight_mode || !player_seat_fire", held)                                              # FIREFIGHT third person only
-        self.assertIn("capture_player_seat_held(m, pl, posed ? skin : NULL);", LEVEL)
+        held = function("capture_player_held")   # was capture_player_seat_held: since 2026-10-26 also the third person player on foot (seated = 0)
+        self.assertIn("if (!firefight_mode || (seated && !player_seat_fire)", held)                                  # FIREFIGHT third person only; a seat only while it allows fire
+        self.assertIn("capture_player_held(&models[pl->model], pl, posed ? skin : NULL, 1);", LEVEL)
 
     def test_math_is_sh4zam(self):
-        for name in ("seat_fire_frame", "player_seat_fire_update", "player_seat_switch", "capture_player_seat_held", "fire_player_shot"):
+        for name in ("seat_fire_frame", "player_seat_fire_update", "player_seat_switch", "capture_player_held", "fire_player_shot"):
             self.assertIsNone(re.search(r"\b(sinf|cosf|sqrtf|atan2f|asinf|fmodf|powf|fabsf)\(", function(name)), name)
         header = (ROOT / "src/seat_fire.h").read_text(encoding="utf-8")
         self.assertIsNone(re.search(r"\b(sinf|cosf|sqrtf|atan2f|asinf|fmodf|powf|fabsf)\(", header))

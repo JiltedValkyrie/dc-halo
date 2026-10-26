@@ -33,6 +33,29 @@ class BotHeldWeapon(unittest.TestCase):
         self.assertIn("model_marker(m, name, 0, &node, &marker)", body)
         self.assertIn("Hand marker %s missing", body)
 
+    def test_a_body_without_the_marker_borrows_the_chief_rig_hand(self):
+        # her boot 2026-10-26 ("if there is no socket for the weapon, make one in the hand"): Dreamcast port fallback, the cyborg's own marker on a body of the same rig, no invented offset
+        body = function("model_hand_lazy")
+        self.assertIn("models[player_body].nodes == m->nodes && !memcmp(models[player_body].data + models[player_body].off[0], m->data + m->off[0], (size_t)m->nodes * 44u)", body)   # the same rig: node table bytes, not only the count
+        self.assertIn("model_marker(&models[player_body], name, 0, &node, &marker)", body)
+        self.assertIn("Halo: DCE DEPARTURE / Dreamcast port fallback", body)
+        self.assertIn("outpost_bodies.py", body)
+        self.assertIn("&models[player_body] != m", body)
+        self.assertIn("units.c:7639", body)
+        self.assertIn("the Chief rig's marker is used", body)
+
+    def test_the_third_person_player_holds_his_weapon(self):
+        # the OUTPOST / FIREFIGHT player's body on foot (firefight_player_body) holds weapon.kind as the bots and the seat do
+        body = function("capture_player_held")
+        self.assertIn('model_hand_lazy(m, "right hand")', body)
+        self.assertIn("held_models[weapon.kind]", body)
+        self.assertIn("anim_mat_mul(&skin[m->hand_node], &m->hand_local, &local)", body)
+        tp = function("firefight_player_body")
+        self.assertIn("player_foot_placement = -1;", tp.splitlines()[1])   # reset before any early return
+        self.assertIn("if (!gameplay.player.dead) player_foot_placement = (int)(placement_count - 1);", tp)
+        self.assertEqual(LEVEL.count("placement_count = 0; player_foot_placement = -1;"), 3)   # no stale index after a BSP load
+        self.assertIn("capture_player_held(&models[pl->model], pl, posed ? skin : NULL, 0);", LEVEL)
+
     def test_both_draw_paths_capture_the_bot(self):
         self.assertEqual(len(re.findall(r"capture_bot_held\(&models\[pl->model\], pl, ", LEVEL)), 2)   # the card path (bind pose) and the posed mesh path
         self.assertIn("capture_bot_held(&models[pl->model], pl, posed ? skin : NULL)", LEVEL)

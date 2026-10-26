@@ -4407,6 +4407,7 @@ static int16_t grenade_models[2] = { -1, -1 };
 typedef struct { uint16_t model; int16_t actor; float pos[3], r[9]; } held_card_t;   /* actor: the holder's gameplay actor, -1 none (a drop, the player's seat, a cutscene hand) */
 static held_card_t held_cards[GP_MAX_ACTORS + GP_MAX_PICKUPS];   /* the actors' weapons, then the dropped ones (draw_held_cards) */
 static uint32_t held_count;
+static int player_foot_placement = -1;   /* FIREFIGHT third person: the player's own body on foot this frame (firefight_player_body), -1 none: it holds his weapon (capture_player_held) */
 #define SWORD_LIGHTS_MAX 8
 static dynlight_frame_light_t sword_lights[SWORD_LIGHTS_MAX];   /* the held energy swords' lights this frame (sword_lights_update) */
 static int sword_light_count;
@@ -4780,7 +4781,7 @@ static void unload_models(void) {
     card_count = 0;
     model_detail_count = model_detail_skin_used = 0;
     fp_arms_detail = 0;
-    lod_pressure = lod_calm_frames = 0; viewmodel = armsmodel = NULL; model_count = placement_count = 0;
+    lod_pressure = lod_calm_frames = 0; viewmodel = armsmodel = NULL; model_count = placement_count = 0; player_foot_placement = -1;
     memset(gun_models,0,sizeof(gun_models)); memset(hand_models,0,sizeof(hand_models));
     for(unsigned k=0;k<WPN_TYPES;k++) held_models[k]=-1;
     held_extra_count=0;
@@ -4804,7 +4805,7 @@ static void unload_models_resident(void) {
     model_detail_count = model_detail_skin_used = 0;
     fp_arms_detail = 0;
     lod_pressure = lod_calm_frames = 0;
-    placement_count = static_placement_count = 0;
+    placement_count = static_placement_count = 0; player_foot_placement = -1;
     placement_capacity = 0;
 }
 
@@ -7232,7 +7233,7 @@ static int load_models(const char *name) {
     if (firefight_mode) pcount = ff_scenery + firefight_ring_rows(table, mcount, rows + (size_t)ff_scenery * 32);
     free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_floor_far); free(placement_matcap); free(placement_light);
     placement_light = NULL;
-    placement_count = static_placement_count = 0;
+    placement_count = static_placement_count = 0; player_foot_placement = -1;
     card_count = 0;
     for (uint32_t j = 0; j < model_count; j++)
         models[j].placement_card = models[j].placement_mesh = models[j].held_card = models[j].held_mesh = 0;
@@ -11298,6 +11299,18 @@ static int model_hand_lazy(model_t *m, const char *name) {
             anim_mat_mul(&bind, &marker, &m->hand_local);
             m->hand_node = (uint8_t)node;
             m->hand_ok = 1;
+        } else if (m->data && player_body >= 0 && (unsigned)player_body < model_count && &models[player_body] != m && models[player_body].data &&
+                   models[player_body].nodes == m->nodes && !memcmp(models[player_body].data + models[player_body].off[0], m->data + m->off[0], (size_t)m->nodes * 44u) &&
+                   model_marker(&models[player_body], name, 0, &node, &marker)) {
+            /* Halo: DCE DEPARTURE / Dreamcast port fallback (her boot 2026-10-26: "if there is no socket for the weapon, make one in the hand"): a body on the Chief's rig whose mesh carries no
+             * such marker borrows the cyborg's own marker, its node and local matrix, posed by this body's bind. Valid because tools/assets/outpost_bodies.py copies the cyborg's node table and
+             * marker records into the OUTPOST bodies (the same node table bytes are checked here, nodes x 44), so in practice it fires only for a body that lost the marker. OpenCE attaches the
+             * weapon at the class hand marker (units.c:7639 unit_ready_desired_weapon, objects.c:3969 object_attach_to_marker); no invented offset. */
+            model_node_bind(m, node, &bind);
+            anim_mat_mul(&bind, &marker, &m->hand_local);
+            m->hand_node = (uint8_t)node;
+            m->hand_ok = 1;
+            printf("Hand marker %s missing on model %lu: the Chief rig's marker is used\n", name, (unsigned long)m->tag);
         } else
             printf("Hand marker %s missing on model %lu\n", name, (unsigned long)m->tag);
     }
@@ -11336,10 +11349,12 @@ static void capture_held(const model_t *m, const placement_t *pl, const anim_mat
     }
 }
 
-/* 9c_hog_passenger_fire, FIREFIGHT third person only: the seated Chief holds the weapon his seat lets him fire (units.c:3105-3127: a seat that cannot use it has it put away), at his hand as
- * capture_held composes it (FIREFIGHT draws it as its sprite, ff_draw_held_sprites). The campaign's seated Chief keeps the seat idle with the weapon away, as before (chase camera, reticle only). */
-static void capture_player_seat_held(const model_t *m, const placement_t *pl, const anim_mat_t *skin) {
-    if (!firefight_mode || !player_seat_fire || weapon.kind >= WPN_TYPES || !m->hand_ok || held_count >= GP_MAX_ACTORS) return;
+/* FIREFIGHT / OUTPOST third person only: the player's body holds the weapon he carries (weapon.kind) at its hand as capture_held composes it, the same card or mesh as an actor's
+ * (draw_held_cards; a far one with no card resident is a sprite, ff_draw_far_held_sprites). OpenCE units.c:7639 / objects.c:3969: the weapon at the class hand marker
+ * (model_hand_lazy: an OUTPOST body without it borrows the Chief rig's). 9c_hog_passenger_fire: seated, only the weapon his seat lets him fire (units.c:3105-3127: a seat that cannot use
+ * it has it put away); the campaign's seated Chief keeps the seat idle with the weapon away, as before (chase camera, reticle only). */
+static void capture_player_held(model_t *m, const placement_t *pl, const anim_mat_t *skin, int seated) {
+    if (!firefight_mode || (seated && !player_seat_fire) || weapon.kind >= WPN_TYPES || held_count >= GP_MAX_ACTORS || !model_hand_lazy(m, "right hand")) return;
     const int w = held_models[weapon.kind];
     if (w < 0) return;   /* no model of it in this host's pak: nothing in the hand (as an actor's) */
     anim_mat_t place, local, world;
@@ -11356,7 +11371,7 @@ static void capture_player_seat_held(const model_t *m, const placement_t *pl, co
 
 /* Held weapons piece a, OUTPOST / FIREFIGHT bots (Halo: DCE DEPARTURE, OpenCE has no bots): the bot's body is the Chief's rig (firefight_bot_bodies, placement_t.bot), its logic actor carries the weapon.
  * OpenCE gives every armed unit its weapon at the class hand marker (units.c:7639 unit_ready_desired_weapon -> objects.c:3969 object_attach_to_marker); the bots drew none ("the third person Chief
- * has none either"). Same composition as capture_held (place * skin[hand] * bind[hand] * marker), the same card (draw_held_cards; FIREFIGHT draws the actors' as sprites), the muzzle to the bot's
+ * has none either"). Same composition as capture_held (place * skin[hand] * bind[hand] * marker), the same card or mesh (draw_held_cards; FIREFIGHT: a far one with no card is a sprite, ff_draw_far_held_sprites), the muzzle to the bot's
  * logic actor so its shots start there (held_muzzle.h). A downed or dead bot holds nothing, a seated one is drawn by sync_vehicle_placements. */
 static void capture_bot_held(model_t *m, const placement_t *pl, const anim_mat_t *skin) {
     if (!firefight_mode || pl->bot == 0 || pl->bot > FFA_BOTS || held_count >= GP_MAX_ACTORS) return;
@@ -11888,7 +11903,8 @@ static void draw_models(int translucent) {
         }
         if (!translucent && pl->actor >= 0 && !cinema_mode) capture_held(m, pl, posed ? skin : NULL);
         else if (!translucent && pl->bot && !cinema_mode) capture_bot_held(&models[pl->model], pl, posed ? skin : NULL);
-        else if (!translucent && pl->seated && (int)placement_order[k].i == player_seat_placement && !cinema_mode) capture_player_seat_held(m, pl, posed ? skin : NULL);   /* 9c_hog_passenger_fire */
+        else if (!translucent && pl->seated && (int)placement_order[k].i == player_seat_placement && !cinema_mode) capture_player_held(&models[pl->model], pl, posed ? skin : NULL, 1);   /* 9c_hog_passenger_fire */
+        else if (!translucent && (int)placement_order[k].i == player_foot_placement && !pl->corpse && !cinema_mode) capture_player_held(&models[pl->model], pl, posed ? skin : NULL, 0);   /* the third person player on foot */
 #if DETAIL_PASS
         /* Object detail: only a placement drawn whole (verts_left never fell to draw_part's stop, else the layer would land on
          * whatever lies behind a missing triangle), opaque (not fading) and unposed (draw_detail rebuilds the bind-pose draw_ctx: same z),
@@ -12060,7 +12076,8 @@ static void draw_held_cards(uint32_t argb) {
     held_count = actor_cards;   /* the dropped weapons are captured again next frame */
 }
 
-static void ff_draw_held_sprites(uint32_t n);
+static uint32_t ff_draw_far_held_sprites(uint32_t n);
+static held_card_t ff_far_held[GP_MAX_ACTORS];
 static void ff_draw_missing_sprites(void);
 static void ff_loot_collect(void);
 static void draw_cards(void) {
@@ -12116,14 +12133,17 @@ static void draw_cards(void) {
         ship_vfog_card = ship_vfog = 0;
         ship_fog_oargb = 0;
     }
-    if (firefight_mode) {   /* Halo: DCE DEPARTURE: the weapons the ARMED ACTORS hold are flat sprites (src/ff_sprites.h, her playtest 2); every pickup lying on the ground is drawn as in the campaign (her boot feedback
-                             * 2026-10-25): the ring's by draw_models (its card or its model), the drops of the dead and of the player by draw_held_cards' dropped-weapon loop, which is run with no actor card in
-                             * the list so it draws those and only those. The loot list below feeds the floor glow and the light shaft that stays until the pickup is taken (draw_loot_beacons); a dropped weapon whose model is not in this host's pak (ff_loot model -1) is a flat default sprite, so no pickup is empty. */
+    if (firefight_mode) {   /* the weapons the actors, the bots and the third person player hold are the campaign's: their card, else their mesh (draw_held_cards; her boot 2026-10-26 on b2: "still don't see
+                             * the gun, ally/enemy use a weird sprite"); only a far one with no card resident is the flat sprite (ff_draw_far_held_sprites, Halo: DCE DEPARTURE: the mesh's cost past
+                             * WEAPON_MESH_NEAR). Every pickup lying on the ground is drawn as in the campaign (her boot feedback 2026-10-25): the ring's by draw_models (its card or its model), the drops of the
+                             * dead and of the player by draw_held_cards' dropped-weapon loop. The loot list below feeds the floor glow and the light shaft that stays until the pickup is taken (draw_loot_beacons);
+                             * a dropped weapon whose model is not in this host's pak (ff_loot model -1) is a flat default sprite, so no pickup is empty. */
         ff_loot_collect();
-        ff_draw_held_sprites(held_count);
         const uint32_t actor_cards = held_count;
-        held_count = 0;
-        draw_held_cards(argb);
+        const uint32_t near = ff_draw_far_held_sprites(actor_cards);   /* the far ones drawn, kept in ff_far_held; held_cards[0 .. near) the ones drawn as cards or meshes */
+        held_count = near;
+        draw_held_cards(argb);   /* its drops go after them; it puts held_count back to near */
+        memcpy(&held_cards[near], ff_far_held, (actor_cards - near) * sizeof(held_card_t));   /* the whole list again for sword_lights_update (one frame behind) */
         held_count = actor_cards;
         ff_draw_missing_sprites();
         return;
@@ -12956,15 +12976,22 @@ static void ff_draw_missing_sprites(void) {
     }
 }
 
-/* the weapons the armed actors hold (capture_held, held_cards[0 .. n): an actor whose weapon has no model in this host's pak is not captured and holds nothing) as sprites along the weapon's own axis (its x, forward) from the grip: the model's bounds, else the kind's table */
-static void ff_draw_held_sprites(uint32_t n) {
-    for (uint32_t k = 0; k < n && verts_left > FFS_VERTS; k++) {
+/* Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST: a held weapon (held_cards[0 .. n): the actors', the bots', the third person player's) with no card resident (VRAM, or a held_mesh sword) is its mesh
+ * within WEAPON_MESH_NEAR (draw_held_cards -> draw_weapon_mesh); past it, rather than a far mesh for every armed unit of a wave, it is a flat sprite along the weapon's own axis (its x, forward)
+ * from the grip, FFS_REACH at most: the model's bounds, else the kind's table. A card costs 4 vertices at any distance and a sprite 8, so a resident card is always the card.
+ * Returns how many are left for draw_held_cards, moved to the front; the sprites' entries are kept in ff_far_held (draw_cards puts them back for sword_lights_update). */
+static uint32_t ff_draw_far_held_sprites(uint32_t n) {
+    if (n > GP_MAX_ACTORS) n = GP_MAX_ACTORS;   /* ff_far_held holds GP_MAX_ACTORS */
+    uint32_t near = 0, far = 0;
+    for (uint32_t k = 0; k < n; k++) {
         const held_card_t *h = &held_cards[k];
-        const float dx = h->pos[0] - cam[0], dy = h->pos[1] - cam[1], dz = h->pos[2] - cam[2];
-        if (dx * dx + dy * dy + dz * dz > FFS_REACH * FFS_REACH) continue;
+        const model_t *m = &models[h->model];
+        const float dx = h->pos[0] - cam[0], dy = h->pos[1] - cam[1], dz = h->pos[2] - cam[2], d2 = dx * dx + dy * dy + dz * dz;
+        if ((m->card && m->card_mem && !m->held_mesh) || d2 <= WEAPON_MESH_NEAR * WEAPON_MESH_NEAR) { held_cards[near++] = *h; continue; }
+        ff_far_held[far++] = *h;
+        if (d2 > FFS_REACH * FFS_REACH || verts_left <= FFS_VERTS) continue;
         unsigned wk = WPN_RIFLE;   /* the kind of the weapon whose model this is */
         for (unsigned j = 0; j < WPN_TYPES; j++) if (held_models[j] == (int16_t)h->model) { wk = j; break; }
-        const model_t *m = &models[h->model];
         float x0, x1, yc = 0.0f, zc = 0.0f, half;
         if (m->hi[0] - m->lo[0] > 0.04f) {   /* the model's own bounds: x its length (forward), z its height */
             x0 = m->lo[0]; x1 = m->hi[0]; yc = (m->lo[1] + m->hi[1]) * 0.5f; zc = (m->lo[2] + m->hi[2]) * 0.5f;
@@ -12982,6 +13009,7 @@ static void ff_draw_held_sprites(uint32_t n) {
         const uint32_t rgb = ffs_weapon_rgb(wk);
         ff_sprite(a, b, half, rgb, ffs_top_rgb(rgb));
     }
+    return near;
 }
 
 /* The sentinels' beams (src/sentinel_beam.h; OpenCE's `characters\sentinel\beam` contrail): every sentinel's latest beam as two additive streaks of the flash sprite from the muzzle to where the shot ended, 0.095 wu wide
@@ -21846,6 +21874,7 @@ static const fftp_seat_t *ff_tp_seat_get(const model_t *m, int k, int crouch) {
 }
 
 static void firefight_player_body(void) {
+    player_foot_placement = -1;
     if (!ff_tp_active() || player_body < 0 || (unsigned)player_body >= model_count || placement_count >= placement_capacity) return;
     const model_t *m = &models[player_body];
     if (!m->graph || !m->rig) return;
@@ -21899,6 +21928,7 @@ static void firefight_player_body(void) {
         }
     }
     placement_visibility(p);
+    if (!gameplay.player.dead) player_foot_placement = (int)(placement_count - 1);
 }
 
 /* FIREFIGHT's Chief bots (DEPARTURE, not OpenCE): each living bot is the player_body model (the Chief and its graph, loaded with the campaign) as a placement at its actor's feet facing the actor's
