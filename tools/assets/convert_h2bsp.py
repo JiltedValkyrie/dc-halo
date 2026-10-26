@@ -7,7 +7,7 @@ Halo: DCE DEPARTURE, no OpenCE counterpart (OpenCE has no Halo 2): the reader is
 clone, branch dce-notes, docs/dce_notes/h2_mp_bsp.md). The output is the SAME file set convert_bsp.py writes for a Halo CE BSP, through that
 module's own back end (strips, cells, cones, owners, pack_dcbs), so the runtime reads it as it reads any level:
   <dir>/<short>.dcb  DCBS v6 geometry; <short>.dco chunk owners; <short>.dcn chunk cones; <short>.h2b.json the per-material H2 shader names
-P2 is geometry only: vertex colour white, no shader/bitmap tag (0xFFFFFFFF; P3 maps the H2 shaders and bakes the lightmap), no .dcc collision (P4).
+P2: geometry, vertex colour white. P3a: each H2 shader's base map by template role (h2_shader_roles.py), encoded as <short>.h2bm (DCBM, synthetic tag ids), kind and two_sided from the role; shader tag still none. P3b lightmap bake and P4 .dcc collision are later.
 
 What this decides (and how sure):
   * Each cluster's own geometry stays in its cluster (CONFIRMED layout). Each placed instance goes to the cluster that most of its sampled vertices
@@ -31,9 +31,13 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import h2bsp  # noqa: E402
+import h2_shader_roles as roles  # noqa: E402
+import convert_bitmaps as cbm  # noqa: E402
 import convert_bsp as cb  # noqa: E402
 
 NONE = 0xFFFFFFFF
+TAG_BASE = 50000     # synthetic bitmaps.pak tag ids of the Halo 2 textures (find_entry matches the u32; detail layers keep 16 bits, so under 65536); P5 checks the host's tag count
+TEXTURE_LIMIT = cbm.LIMIT["default"]   # the campaign's texture side cap
 INSTANCE_SAMPLES = 24
 FALLBACK = []   # instances no sampled vertex of which fell in a leaf (nearest box used)
 INSTANCE_PUSH = 0.1   # wu along the normal before the leaf lookup (a vertex on a surface is in solid or on either side)
@@ -129,20 +133,93 @@ def start_of(mp, lo, hi):
     return (float(c[0]), float(c[1]), float(c[2]), 0.0)
 
 
-def convert(b, mp, with_obj=False):
+def texture_entry(mp, name, kind, limit):
+    """One Halo 2 bitmap as a bitmaps.pak entry (convert_bitmaps.py's own encoder: square side <= limit, mips, VQ from 32 x 32 up, colour format by alpha).
+    -> (orig w, orig h, side, fmt, flags, mips, blob), or None when the bitmap cannot be decoded."""
+    try:
+        img = mp.bitmap(name).convert("RGBA")
+    except Exception:
+        return None
+    a = np.asarray(img)[..., 3]
+    if kind in (cbm_opaque(), 2):
+        img.putalpha(255)   # an opaque or additive material ignores the alpha (H2 keeps a specular / mask there)
+        fmt = cbm.FMT_565
+    elif a.min() >= 250:
+        fmt = cbm.FMT_565
+    elif ((a < 8) | (a > 247)).mean() > 0.98:
+        fmt = cbm.FMT_1555
+    else:
+        fmt = cbm.FMT_4444
+    side = cbm.side_for(img.width, img.height, limit)
+    levels = cbm.mip_chain(img, side)
+    px = [cbm.pack_pixels(np.asarray(l), fmt) for l in levels]
+    flags = cbm.F_TWIDDLE | cbm.F_MIPS
+    if side * side >= 32 * 32:
+        blob, flags = cbm.vq_encode(px, fmt, None, cbm.VQ_KMEANS_ITERS), flags | cbm.F_VQ
+    else:
+        blob = cbm.raw_encode(px)
+    return img.width, img.height, side, fmt, flags, len(levels), blob
+
+
+def cbm_opaque():
+    return 0
+
+
+def material_table(b, mp, limit, tag_base):
+    """h2 material index -> (base tag id or NONE, kind, two_sided role), the texture entries and the per-material report. A bitmap shared by shaders is encoded once."""
+    tags, entries, rows, table = {}, [], {}, {}
+    for i, sh in enumerate(b.shaders):
+        r = roles.role(mp, sh) if sh else dict(template="", bitmaps=[], base=None, kind=0, two_sided=False, guessed=True)
+        tag = NONE
+        if r["base"]:
+            if r["base"] not in tags:
+                e = texture_entry(mp, r["base"], r["kind"], limit)
+                tags[r["base"]] = None if e is None else tag_base + len(entries)
+                if e:
+                    entries.append((tags[r["base"]],) + e)
+            tag = tags[r["base"]] if tags[r["base"]] is not None else NONE
+        table[i] = (tag, r["kind"], r["two_sided"])
+        rows[i] = dict(h2_material=i, shader=sh, template=r["template"], base=r["base"], tag=None if tag == NONE else tag, kind=r["kind"], guessed=r["guessed"])
+    return table, entries, rows
+
+
+def pack_textures(entries):
+    """The Halo 2 textures as a DCBM pak (convert_bitmaps.pack_pak): tag id, data index 0."""
+    rows, blobs = [], bytearray()
+    for tag, ow, oh, side, fmt, flags, mips, blob in entries:
+        while len(blobs) % 32:
+            blobs.append(0)
+        rows.append((tag, 0, len(blobs), len(blob), ow, oh, side, 0, fmt, flags, mips))
+        blobs += blob
+    return bytes(cbm.pack_pak(rows, bytes(blobs)))
+
+
+def _key(mtable, m, part_type):
+    """(base tag id or -1, kind, two_sided) of one triangle: its shader's role; a transparent part of an opaque shader is alpha (LIKELY, Assembly part types)."""
+    tag, kind, ts = mtable.get(m, (NONE, 0, False))
+    if kind == 0 and part_type == 4:
+        kind = 1
+    return (tag if tag != NONE else -1, kind, int(ts))
+
+
+def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=TAG_BASE):
     FALLBACK.clear()
     srcs = sources(b)
     cl_count = len(b.clusters)
-    # (cluster, h2 material, kind) -> accumulated arrays
+    if textures:
+        mtable, tex_entries, mrows = material_table(b, mp, limit, tag_base)
+    else:
+        mtable, tex_entries, mrows = {i: (NONE, 0, False) for i in range(len(b.shaders))}, [], {}
+    # (cluster, base tag, kind, two sided) -> accumulated arrays
     acc = {}
     for ci, _label, pos, uv, nrm, tris, mt, pt in srcs:
-        kd = np.where(pt == 4, 1, 0)
-        for key in sorted({(int(m_), int(k_)) for m_, k_ in zip(mt, kd)}):
-            sel = (mt == key[0]) & (kd == key[1])
+        keys = np.array([_key(mtable, int(m_), int(p_)) for m_, p_ in zip(mt, pt)], np.int64).reshape(-1, 3)
+        for key in sorted({tuple(int(x) for x in k_) for k_ in keys}):
+            sel = (keys == np.array(key)).all(1)
             t = tris[sel]
             used, inv = np.unique(t, return_inverse=True)
             acc.setdefault((ci,) + key, []).append((pos[used], uv[used] if uv is not None else np.zeros((len(used), 2)), nrm[used], inv.reshape(-1, 3)))
-    mat_keys = sorted({(m_, k_) for (_c, m_, k_) in acc})
+    mat_keys = sorted({k[1:] for k in acc})
     mat_index = {k: i for i, k in enumerate(mat_keys)}
     wind = {k: [0, 0, 0] for k in mat_keys}
     out_verts, out_idx, chunks, cones, owners = [], [], [], [], []
@@ -196,8 +273,8 @@ def convert(b, mp, with_obj=False):
     mats = bytearray()
     for key in mat_keys:
         good, flipped, weak = wind[key]
-        two_sided = weak > 0.25 * max(1, good + flipped)
-        mats += struct.pack("<IhHIHH", NONE, -1, 0, NONE, key[1], int(two_sided))
+        two_sided = bool(key[2]) or weak > 0.25 * max(1, good + flipped)
+        mats += struct.pack("<IhHIHH", NONE, -1, 0, NONE if key[0] < 0 else key[0], key[1], int(two_sided))
     ports = {ci: sum(1 for p in b.portals if ci in (p["front"], p["back"])) for ci in range(cl_count)}
     cl = bytearray()
     for ci in range(cl_count):
@@ -221,8 +298,9 @@ def convert(b, mp, with_obj=False):
     counts = [len(mat_keys), cl_count, len(chunks), len(V), len(I), len(b.portals), len(pv)]
     start = start_of(mp, lo, hi)
     blob = bytes(cb.pack_dcbs(blobs, counts, lo, hi, NONE, start))
-    meta = dict(bsp=b.name, materials=[dict(index=i, h2_material=k[0], kind=k[1], shader=b.shaders[k[0]] if k[0] < len(b.shaders) else "",
-                                            wind=wind[k]) for i, k in enumerate(mat_keys)],
+    meta = dict(bsp=b.name, materials=[dict(index=i, tag=None if k[0] < 0 else k[0], kind=k[1], role_two_sided=bool(k[2]), wind=wind[k])
+                                       for i, k in enumerate(mat_keys)],
+                h2_materials=list(mrows.values()), textures=len(tex_entries), texture_bytes=sum(len(e[-1]) for e in tex_entries),
                 clusters=cl_count, chunks=len(chunks), vertices=len(V), triangles=tri_count, strips=strip_count, bytes=len(blob),
                 lo=[float(x) for x in lo], hi=[float(x) for x in hi], start=[float(x) for x in start],
                 instance_nearest_box_fallback=len(FALLBACK),
@@ -238,7 +316,7 @@ def convert(b, mp, with_obj=False):
                 lines.append(f"f {a + base} {b_ + base} {c_ + base}")
             base += c["vertex_count"]
         obj = "\n".join(lines)
-    return blob, owners, cones, meta, obj
+    return blob, owners, cones, meta, obj, pack_textures(tex_entries) if tex_entries else b""
 
 
 def main(argv=None):
@@ -247,21 +325,26 @@ def main(argv=None):
     ap.add_argument("--bsp", type=int, default=0)
     ap.add_argument("--out", required=True)
     ap.add_argument("--obj", action="store_true")
+    ap.add_argument("--no-textures", action="store_true", help="geometry only: every material without a bitmap")
+    ap.add_argument("--limit", type=int, default=TEXTURE_LIMIT, help="texture side cap in pixels (the campaign's 128)")
+    ap.add_argument("--tag-base", type=int, default=TAG_BASE, help="first synthetic bitmaps.pak tag id")
     a = ap.parse_args(argv)
     mp = h2bsp.open_map(a.map)
     b = h2bsp.Bsp(mp, a.bsp)
     short = b.name.split("\\")[-1]
-    blob, owners, cones, meta, obj = convert(b, mp, a.obj)
+    blob, owners, cones, meta, obj, tex = convert(b, mp, a.obj, not a.no_textures, a.limit, a.tag_base)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{short}.dcb").write_bytes(blob)
     (out / f"{short}.dco").write_bytes(cb.pack_owners(owners))
     (out / f"{short}.dcn").write_bytes(cb.pack_cones(cones))
+    if tex:
+        (out / f"{short}.h2bm").write_bytes(tex)   # DCBM pak of the Halo 2 textures only (tag ids from --tag-base); P5 merges it into the host's bitmaps.pak
     (out / f"{short}.h2b.json").write_text(json.dumps(meta, indent=1))
     if obj:
         (out / f"{short}.obj").write_text(obj)
     print(f"{short}: {meta['triangles']} tris, {meta['vertices']} verts, {meta['chunks']} chunks, {meta['clusters']} clusters, "
-          f"{meta['materials'].__len__()} materials, {len(blob) / 1048576:.2f} MB")
+          f"{len(meta['materials'])} materials, {meta['textures']} textures {meta['texture_bytes'] / 1048576:.2f} MB, {len(blob) / 1048576:.2f} MB dcb")
 
 
 if __name__ == "__main__":
