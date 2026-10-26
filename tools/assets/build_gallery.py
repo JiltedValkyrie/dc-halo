@@ -466,6 +466,11 @@ def h2_items(entry, assets=None):
     anims_json = assets / "a10" / "anims.json"   # no built a10 (the host test's empty assets dir): no cyborg proxy, as before
     cyborg_proxy = item_shadow_proxy({}, assets, "a10", json.loads(anims_json.read_text(encoding="utf-8"))[CYBORG]["model_tag"]) if anims_json.is_file() else None
     alt = next((it for it in items if it[4].get("row_flags", 0) & ROW_ALT), None)
+    if alt is not None:   # the PLAY row is capped (no detail, no 512 twin: her rule 2026-10-25); the viewer's row keeps both
+        try:
+            alt = h2_chief.alt_item(h2_chief.open_maps(), h2_chief.load_poses(), cyborg=h2_chief.cyborg_blob(assets), viewer=True)
+        except (OSError, h2_chief.H2ChiefError):
+            pass
     if alt is None:   # no built a10 models.pak: his own row as before
         out = [(dict(first[0], index=entry["index"], label=entry["label"]),) + tuple(first[1:])]
     else:

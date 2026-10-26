@@ -188,13 +188,12 @@ def build_item(src=None, body=ROW, mp=None, poses=None, cuts=None):
     red = hc.armour_mask(alpha, diffuse)
     small = diffuse.resize((hc.ALT_SIDE, hc.ALT_SIDE), Image.LANCZOS)
     maps = {hc.ID_DIFFUSE: (hc.ID_DIFFUSE,) + hc.encode_vq_small(cbm, small) + (None,),
-            hc.ID_DETAIL: (hc.ID_DETAIL,) + hc.encode_raw(cbm, mp.bitmap(hc.DETAIL)) + (None,),
             hc.ID_ARMOR_SPHERE: (hc.ID_ARMOR_SPHERE,) + hc.encode_raw(cbm, hc.sphere_map(er, mp, hc.ARMOR_CUBE)) + (None,),
             hc.ID_VISOR_SPHERE: (hc.ID_VISOR_SPHERE,) + hc.encode_raw(cbm, hc.sphere_map(er, mp, hc.VISOR_CUBE)) + (None,),
             hc.ID_BLACK: (hc.ID_BLACK,) + hc.encode_raw(cbm, Image.new("RGB", (8, 8), (0, 0, 0))) + (None,)}
     import convert_bsp as cb
     model = hc.Model(cm, er, node_bytes, count, us, vs)
-    detail = (hc.ID_DETAIL, hc.DETAIL_SCALE, hc.DETAIL_SCALE, cb.DETAIL_FAR_UNLIMITED, cb.DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY, 0, cm.DETAIL_ELIGIBLE)
+    detail = None   # her rule 2026-10-25: no detail layer on the Halo 2 body (every map here is at most 256 px)
     sh_armour = model.shader(hc.ID_DIFFUSE, detail, hc.env_row(er, hc.ID_ARMOR_SPHERE, hc.ARMOR_ENV, hc.ENV_LEVEL_ARMOR))
     sh_visor = model.shader(hc.ID_DIFFUSE, None, hc.env_row(er, hc.ID_VISOR_SPHERE, hc.VISOR_ENV, hc.ENV_LEVEL_VISOR))
     sh_black = model.shader(hc.ID_BLACK)

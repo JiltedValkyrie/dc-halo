@@ -778,10 +778,13 @@ def to_cyborg(level: dict, names, W2: np.ndarray, W1: np.ndarray) -> dict:
     return out
 
 
-def alt_item(mp: h2map.H2Map, poses: dict, cuts: dict | None = None, cyborg: bytes | None = None):
+def alt_item(mp: h2map.H2Map, poses: dict, cuts: dict | None = None, cyborg: bytes | None = None, viewer: bool = False):
     """The ALT BODY row (hidden, flag ROW_ALT; the game swaps it in for the Halo 1 Chief's model row when the player picks it): play_tiers on the cyborg
     skeleton, its markers and tier head, lod0 = performance, lod1 = far, tiers (balanced, fidelity, fidelity). Maps: the base at ALT_SIDE (VQ) with its
-    512 twin, the detail map, the two sphere maps, the backing's black."""
+    512 twin, the detail map, the two sphere maps, the backing's black.
+    PLAY (viewer False, her rule 2026-10-25 "no bump on Chief 2 or any texture above 256 for him"): every map at most 256 px (the base, the 128 px sphere maps, the
+    8 px black), no 512 twin, no detail layer (no metal_dirty map, the armour shader's detail entry empty), no bump. VIEWER True: the gallery's own row keeps the
+    detail layer and the 512 twin (build_gallery.h2_items), never loaded by the game."""
     import convert_models as cm
     import convert_bsp as cb
     import convert_bitmaps as cbm
@@ -804,13 +807,14 @@ def alt_item(mp: h2map.H2Map, poses: dict, cuts: dict | None = None, cyborg: byt
     red = armour_mask(alpha, diffuse)
     small = diffuse.resize((ALT_SIDE, ALT_SIDE), Image.LANCZOS)
     maps = {ID_DIFFUSE: (ID_DIFFUSE,) + encode_vq_small(cbm, small) + (None,),
-            ID_DIFFUSE | 0x100: (ID_DIFFUSE | 0x100,) + encode_vq(cbm, diffuse) + (None,),
-            ID_DETAIL: (ID_DETAIL,) + encode_raw(cbm, mp.bitmap(DETAIL)) + (None,),
             ID_ARMOR_SPHERE: (ID_ARMOR_SPHERE,) + encode_raw(cbm, sphere_map(er, mp, ARMOR_CUBE)) + (None,),
             ID_VISOR_SPHERE: (ID_VISOR_SPHERE,) + encode_raw(cbm, sphere_map(er, mp, VISOR_CUBE)) + (None,),
             ID_BLACK: (ID_BLACK,) + encode_raw(cbm, Image.new("RGB", (8, 8), (0, 0, 0))) + (None,)}
+    if viewer:
+        maps[ID_DIFFUSE | 0x100] = (ID_DIFFUSE | 0x100,) + encode_vq(cbm, diffuse) + (None,)
+        maps[ID_DETAIL] = (ID_DETAIL,) + encode_raw(cbm, mp.bitmap(DETAIL)) + (None,)
     model = Model(cm, er, node_bytes, count, us, vs)
-    detail = (ID_DETAIL, DETAIL_SCALE, DETAIL_SCALE, cb.DETAIL_FAR_UNLIMITED, cb.DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY, 0, cm.DETAIL_ELIGIBLE)
+    detail = None if not viewer else (ID_DETAIL, DETAIL_SCALE, DETAIL_SCALE, cb.DETAIL_FAR_UNLIMITED, cb.DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY, 0, cm.DETAIL_ELIGIBLE)
     sh_armour = model.shader(ID_DIFFUSE, detail, env_row(er, ID_ARMOR_SPHERE, ARMOR_ENV, ENV_LEVEL_ARMOR))
     sh_visor = model.shader(ID_DIFFUSE, None, env_row(er, ID_VISOR_SPHERE, VISOR_ENV, ENV_LEVEL_VISOR))
     sh_black = model.shader(ID_BLACK)
@@ -850,8 +854,8 @@ def alt_item(mp: h2map.H2Map, poses: dict, cuts: dict | None = None, cyborg: byt
         model.tessellate(*vis, full)
     blob = mk6.mark_shader_flags(model.blob(geoms, tiers=[(2, 3, 3)], lods=(0, 1), markers=markers, tier_head=head))
     stats = dict(triangles=len(tiers["fidelity"]["triangles"]), vertices=len(tiers["fidelity"]["positions"]), row_flags=bg.ROW_HIDDEN | ROW_ALT,
-                 anims=[], name=ALT_TAG, hero512_of={ID_DIFFUSE | 0x100: ID_DIFFUSE},
-                 alt_triangles={k: len(v["triangles"]) for k, v in tiers.items()}, copies=mk6.swatch_copies(mp, ID_DIFFUSE, visor_uvs, ALT_SIDE))
+                 anims=[], name=ALT_TAG, hero512_of={ID_DIFFUSE | 0x100: ID_DIFFUSE} if viewer else {},
+                 alt_triangles={k: len(v["triangles"]) for k, v in tiers.items()}, copies=mk6.swatch_copies(mp, ID_DIFFUSE, visor_uvs, ALT_SIDE))   # copies: 256 px swatches
     entry = dict(index=0xFFFF, tab="HEROES", sub=0, label="H2 CHIEF ALT", tag=ALT_TAG, alt=None, maps=0, h2=True, hidden=True)
     return (entry, "a10", MODEL_IDS + 0x80, blob, stats, maps, {})
 
