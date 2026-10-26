@@ -46,7 +46,7 @@ enum { CAMP_MOVIE, CAMP_SPAWN, CAMP_ERASE, CAMP_CHECKPOINT, CAMP_OBJECTIVE,
        CAMP_SHAKE,                    /* player_effect_set_max_translation (aux 0) / _rotation (aux 1): arg the first of three consecutive globals */
        CAMP_PLAYER,                   /* the player's unit and controls: aux CAMP_PLAYER_*, arg and value as listed there */
        CAMP_CAMERA,                   /* scripted camera and cinematic mode: aux CAMP_CAMERA_* */
-       CAMP_WAKE,                     /* wake a dormant HSC track */
+       CAMP_WAKE,                     /* wake a dormant HSC track; aux 1 = PARK it: (sleep -1 <script>) (hs_runtime.c hs_evaluate_sleep :2570-2645) puts the thread to sleep until a wake = its dormant bit again */
        CAMP_CHOREO,                   /* a10 cryotube's render-only unit animation state */
        CAMP_VEHICLE,                  /* a script op on a gameplay vehicle (vehicles spec P-B5): aux = CAMP_VEH_* | vehicle object name << 8, see below */
        CAMP_ALLEGIANCE,               /* ai_allegiance (value 1) / ai_allegiance_remove (value 0): arg and aux the two OpenCE game teams, see below */
@@ -311,6 +311,7 @@ typedef struct {
 typedef struct {
     void *storage;
     uint32_t volume_count, switch_count, point_count, spawn_count, door_count, group_count;
+    uint32_t parkable[CAMPAIGN_MAX_TRACKS / 32];   /* a bit per track some CAMP_WAKE aux 1 (park) names: only those may be saved asleep without being a dormant script (campaign_load computes it, not saved) */
     uint32_t track_count, instruction_count, predicate_count, global_count;
     uint32_t package_id;
     uint32_t flags;               /* CAMPAIGN_FLAG_*, from the package header */

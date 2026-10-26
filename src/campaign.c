@@ -531,7 +531,7 @@ static int validate(campaign_t *c) {
                 if (in->a==CAMP_HUD_TIMER && (in->c>CAMP_TIMER_PAUSE || ((in->c==CAMP_TIMER_SET || in->c==CAMP_TIMER_WARNING) && in->b+1u>=c->global_count) ||
                                               ((in->c==CAMP_TIMER_SHOW || in->c==CAMP_TIMER_PAUSE) && in->value!=0.0f && in->value!=1.0f))) return 0;
                 if (in->a==CAMP_ALLEGIANCE && (in->b>=CAMPAIGN_GAME_TEAMS || in->c>=CAMPAIGN_GAME_TEAMS || (in->value!=0.0f && in->value!=1.0f))) return 0;   /* two game teams, create or remove */
-                if (in->a==CAMP_WAKE && in->b>=c->track_count) return 0;
+                if (in->a==CAMP_WAKE && (in->b>=c->track_count || in->c>1)) return 0;   /* aux 1: park */
                 if (in->a==CAMP_BSP && in->b>=CAMPAIGN_MAX_BSPS) return 0;   /* a script's switch_bsp */
                 if (in->a==CAMP_PLAYER && (in->c>CAMP_PLAYER_SUSPENDED || (in->c==CAMP_PLAYER_SUSPENDED && in->b>1) || (in->c==CAMP_PLAYER_FACING && in->b>=c->point_count) || ((in->c==CAMP_PLAYER_HUD_SHOW || in->c==CAMP_PLAYER_HUD_BLINK) && in->b>CAMP_HUD_MOTION) ||
                                            !(in->value>=0.0f) || in->value>65535.0f)) return 0;
@@ -636,6 +636,11 @@ int campaign_load(campaign_t *c, const char *path) {
     c->groups=(campaign_group_t *)cursor; c->group_count=groups; cursor+=groups*sizeof(campaign_group_t);
     c->waypoints=h.reserved[1] ? (const float (*)[3])cursor : NULL; c->waypoint_point_count=h.reserved[1]; cursor+=h.reserved[1]*sizeof(float[3]);
     if (!validate(c)) { campaign_free(c); return failure(c,"Campaign invalid instruction or geometry"); }
+    memset(c->parkable,0,sizeof(c->parkable));   /* the tracks a CAMP_WAKE aux 1 parks (validate checked their index) */
+    for (i=0;i<c->instruction_count;++i) {
+        const campaign_instruction_t *in=c->instructions+i;
+        if (in->op==CAMP_OP_EVENT && in->a==CAMP_WAKE && in->c==1 && in->b<c->track_count) bit_set(c->parkable,in->b,1);
+    }
     campaign_start(c,1);
     return 0;
 }
@@ -906,7 +911,11 @@ int campaign_ack(campaign_t *c, uint32_t id) {
          * (running, or finished: sleep_until NONE) is left alone, and a wake is never queued, so a wake that finds nothing asleep is lost. A track
          * waiting on an instruction (WAIT = sleep_until, DELAY = sleep) is asleep; one at an event or past its END is not. */
         uint32_t t=event->arg;
-        if (t<c->track_count) {
+        if (event->aux==1) {   /* PARK: (sleep -1 <script>) of another thread: it sleeps until a wake, the dormant bit the snapshot and the VMU save already carry (MAP_STARTS P4) */
+            if (t<c->track_count) bit_set(c->state.dormant,t,1);
+        } else if (t<c->track_count) {
+            /* hs_wake (:1468-1509): a parked thread (_hs_thread_sleeping_bit, set by the sleep of another thread, which keeps previous_sleep_until) gets its previous sleep back and the flag cleared: it does NOT
+             * end the sleep it was in (b40 general_save, parked at its (sleep -1), swallows the first wake). The port's dormant bit is that flag for a parked thread and the start gate for a dormant script. */
             if (bit_get(c->state.dormant,t)) bit_set(c->state.dormant,t,0);
             else if (track_runs(c,t)) {
                 const campaign_instruction_t *in=c->instructions+c->state.pc[t];
@@ -1018,8 +1027,8 @@ int campaign_restore(campaign_t *c, const campaign_snapshot_t *saved) {
     for (i=0;i<c->track_count;++i)
         if (saved->pc[i]<c->tracks[i].start || saved->pc[i]>=c->tracks[i].start+c->tracks[i].count ||
             !finite_float(saved->wait[i]) || saved->wait[i]<0 || !finite_float(saved->delay_target[i]) || saved->delay_target[i]<-1) return -1;
-    for (i=0;i<c->track_count;++i)   /* only a dormant script can be asleep in this way */
-        if (bit_get(saved->dormant,i) && !(c->tracks[i].gate&CAMPAIGN_TRACK_DORMANT)) return -1;
+    for (i=0;i<c->track_count;++i)   /* only a dormant script, or a thread some script parks (CAMP_WAKE aux 1), can be asleep in this way */
+        if (bit_get(saved->dormant,i) && !(c->tracks[i].gate&CAMPAIGN_TRACK_DORMANT) && !bit_get(c->parkable,i)) return -1;
     for (i=c->track_count;i<CAMPAIGN_MAX_TRACKS;++i) if (bit_get(saved->dormant,i)) return -1;
     for (i=0;i<c->global_count;++i) if (!finite_float(saved->globals[i])) return -1;
     for (i=0;i<32;++i) if (!finite_float(saved->sound_remaining[i]) || saved->sound_remaining[i]<0) return -1;

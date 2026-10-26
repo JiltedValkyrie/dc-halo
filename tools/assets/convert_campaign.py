@@ -423,6 +423,7 @@ class Compiler:
         self.tag_paths = tag_paths   # tag index -> path (the build has the tag index; the census has none, so weapon_readied stays skipped there)
         self.npc_real = 0   # inside an `or` / `not`: a volume test over units is evaluated for real, else it is an arrival wait
         self.dormant_names = []   # dormant scripts a `wake` starts: each becomes a dormant track (CAMP_WAKE, spec D2), in the order they were first woken
+        self.park_patches = []    # [code index, script]: a (sleep -1 <script>) of a thread, patched to the script's track in build() (PARK_THREADS maps)
         self.wake_patches = []    # [code index, script]: the track index of a CAMP_WAKE's script is only known once every track exists
         self.volumes = {v["name"]: i for i, v in enumerate(inventory["trigger volumes"])}
         self.dropship_rows = []      # P-A5: one row per vehicle_load_magic of an ai squad into a c_dropship {script, vehicle, ref, label, flag, unloads, landed}
@@ -844,7 +845,7 @@ class Compiler:
             return self._statement(datum)
         code_len, pred_len, audit_len = len(self.code), len(self.pred), len(self.audit)
         npc, gate, stack = self.npc_real, self.gate, len(self.inline_stack)
-        wakes, dormant = len(self.wake_patches), len(self.dormant_names)
+        wakes, dormant, parks = len(self.wake_patches), len(self.dormant_names), len(self.park_patches)
         try:
             self._statement(datum)
         except SKIP_ERRORS as error:
@@ -853,7 +854,7 @@ class Compiler:
             del self.audit[audit_len:]
             del self.inline_stack[stack:]
             self.npc_real, self.gate = npc, gate
-            del self.wake_patches[wakes:], self.dormant_names[dormant:]   # a rolled back wake leaves no event and no track behind
+            del self.wake_patches[wakes:], self.dormant_names[dormant:], self.park_patches[parks:]   # a rolled back wake leaves no event and no track behind
             self.skip("action", datum, error, "emits nothing", "none")
 
     def skip(self, kind, datum, error, behaviour, polarity):
@@ -1254,6 +1255,15 @@ class Compiler:
                                        "passes": bool(value), "deadlock_risk": not value and timeout < 0})
         elif name == "sleep":
             if len(args) > 1:
+                # (sleep N <script>): hs_evaluate_sleep (hs_runtime.c:2570-2645) puts ANOTHER thread to sleep. Only -1 (until woken) has users (b40's kill_all_continuous and dialog_*_clear): a map whose module sets
+                # PARK_THREADS gets a CAMP_WAKE aux 1 = the target's dormant bit (a later wake clears it, as hs_wake ends the sleep). Every other map keeps the bridge adaptation (the cancellation is skipped).
+                try: forever = self.constant(args[0]) == -1
+                except ValueError: forever = False   # a non-constant argument keeps the bridge adaptation (a note), it does not roll the operation back
+                if getattr(self.map, "PARK_THREADS", False) and forever:
+                    script = self.inv["scripts"][self.nodes[args[1]]["data"] & 0xffff]["name"]
+                    self.park_patches.append((self.event("wake", NONE, 1), script))
+                    self.note(datum, f"(sleep -1 {script}): the thread is parked until a wake (CAMP_WAKE aux 1)")
+                    return
                 self.note(datum, "Original thread cancellation unnecessary after bridge adaptation")
                 return
             try: forever = self.constant(args[0]) == -1
@@ -1960,6 +1970,9 @@ class Compiler:
         index = {track[3]: i for i, track in enumerate(self.tracks)}
         for at, script in self.wake_patches:
             self.code[at][2] = index[script]
+        for at, script in self.park_patches:   # a target with no track (a dormant script nothing wakes) is not running: the park is a no-op jump
+            if script in index: self.code[at][2] = index[script]
+            else: self.code[at] = [OPS["jump"], at + 1, 0, 0, 0.0]
         if len(self.tracks) > MAX_TRACKS:
             if self.strict:
                 raise ValueError("too many campaign tracks")

@@ -37,3 +37,25 @@ Not started because it cannot be verified without the retail map bake and a boot
 `mission` runs `object_create_containing "asspain"` and the startup script `food_nipple_test` creates `nipple_flood`: scenario bipeds outside every encounter. UNKNOWN what they are
 (names suggest dev test props). First step: read the two bipeds' palette entries and positions in `inventory.json`; if they are Flood test props off the playable path, label them
 a skipped dev leftover; if they stand in the player's route, give them FREE_ACTORS rows (the model is `campaign_maps/c10.py` FREE_ACTORS + `convert_campaign.py named_biped`).
+
+**P4 implemented 2026-10-26 (b40 only, opt-in `PARK_THREADS` in the map module):** `(sleep -1 <script>)` compiles to `CAMP_WAKE` aux 1 (`campaign.c` sets the dormant bit; validate: aux <= 1). OpenCE (checked by the P4 review, `hs_runtime.c`): `hs_evaluate_sleep` (:2570-2650) on ANOTHER thread sets `_hs_thread_sleeping_bit`, keeps `previous_sleep_until` (only if the flag was not set) and sets `sleep_until = NONE-1`; `hs_wake` (:1468-1509) of a flagged thread RESTORES `previous_sleep_until` and clears the flag: it does not end the sleep the thread was in. Only an unflagged thread gets `sleep_until = 0`. So a wake after a park puts the thread back where it was (b40 `general_save`, parked inside its `(sleep -1)`, swallows the first wake; a thread parked inside a `sleep_until` goes back to polling). The port: the wake clears the dormant bit and does NOT advance the track (the old wake code); a running track at a WAIT/DELAY (never parked) still advances. The checkpoint restore accepts a dormant bit on a non-dormant track only when some park names it (`campaign_t.parkable`, computed at load, not saved).
+Departures (labelled): (1) a park of a dormant script that never started needs TWO wakes in OpenCE (the flag restore leaves it dormant), one in the port; (2) b40 `ext_a_migration` is parked by `kill_all_continuous` and woken once: if the park comes first OpenCE would need two wakes, the port one; (3) a WAIT/DELAY clock does not accrue while parked (OpenCE sleeps on an absolute game time); (4) a timed park of another thread (N > 0, d40 `enc6_6_1` 850) stays unsupported.
+Other maps keep the old bridge adaptation (the cancellation is skipped) until each is reviewed: a10, a30, a50, b30, c10, c20, c40, d20, d40 also have `(sleep N <script>)` calls (count them with `events.json`); turning `PARK_THREADS` on there changes booted behaviour and needs a boot check. Tests: tests/campaign_park_test.c (real campaign.c), b40 pin of the 24 parks.
+
+## PARK_THREADS review of the other nine maps (read-only, 2026-10-26)
+
+Counted from `assets_build/<map>/campaign/events.json` (every `(sleep N <script>)` of another thread). All are `-1` (park until woken) except one `850` in d40 `enc6_6_1` (timed sleep of another thread: stays unsupported, a noted no-op).
+
+| map | parks | callers | verdict |
+|---|---|---|---|
+| b30 | 0 | none | nothing to do |
+| a30 | 3 | `mission_killer` | small, one script: safe to enable after the b40 boot shows parked scripts behave; a booted map, so boot-check the extraction cutscenes |
+| a10 | 3 | `mission_bridge`, `bridge_kill_kill_kill` | booted a lot, hand-built opening; the three kills end the bridge's loops. Enable only with a boot of the bridge fight |
+| c10 | 11 | `kill_all_continuous`, `kill_tysons_crap` | same `kill_all_continuous` pattern as b40: SAFE to enable together with b40's boot result |
+| c40 | 7 | `kill_all_cont`, `e53_a`, `e66_a` | same pattern, small: SAFE to enable together with b40's boot result |
+| a50 | 46 | `kill_all_continuous`, `dialog_*`, `mig_marines_*`, `game_win_script`, `game_lost_script` | many dialogue / migration cleanups: needs a script-by-script check and a boot (the park of a dialogue thread that is mid-line stops the line) |
+| c20 | 58 | `enc*` cleanups (`enc2_1`, `enc7_10` ...) | encounter scripts end themselves by parking the spawners: a faithful park changes the wave flow; boot needed (enc1/enc4 first) |
+| d20 | 41 | `enc3_*` cleanups | same as c20; boot needed |
+| d40 | 51 (+1 timed) | `enc*_cleaner`, `enc1_4`, `enc3_5` ... | same as c20; boot needed; the timed 850 stays a no-op |
+
+Order to enable: b40 (done, rebake + boot) then c10 and c40 (one line each: `PARK_THREADS = True` in the map module, rebake, boot-check `kill_all_continuous` at tick 0), then a30, then the enc-cleanup maps one at a time. A park changes the package (new events), so saves of that map go stale.
