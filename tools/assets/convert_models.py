@@ -624,7 +624,8 @@ def prop_census(infos):
 
 def sh4der_effect(shader):
     """The SH4DER-DC effect id (1..15) of a shader by its tag name, 0 none."""
-    return SH4DER_SHADERS.get(shader.tag.path, 0) if shader is not None and getattr(shader, "tag", None) else 0
+    tag = getattr(shader, "tag", None) if shader is not None else None
+    return SH4DER_SHADERS.get(getattr(tag, "path", None), 0) if tag is not None else 0   # a tag without a path (a test stand-in) is no group
 
 
 def sh4der_colour(m, shader, Va, Ia, parts, i, uscale, vscale):

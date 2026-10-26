@@ -28,6 +28,11 @@ SH4DOW_DC = third_party/sh4dow-dc
 SH4DOW_COLUMNS = 16
 MATHFLAGS += -I$(SH4DOW_DC)/include -DSH4DOW_COLUMN_MAX=$(SH4DOW_COLUMNS)
 OBJS    += build/sh4dow_dc.o
+# SH4DER-DC (third_party/sh4der-dc/, the standalone tube / blocker glow of a material group: the energy sword's blades, docs/plans/SH4DER_DC.md): the same
+# client arrangement, no size macro shared with level.c
+SH4DER_DC = third_party/sh4der-dc
+MATHFLAGS += -I$(SH4DER_DC)/include
+OBJS    += build/sh4der_dc.o
 MKDCDISC ?= $(if $(wildcard third_party/mkdcdisc/build/mkdcdisc.exe),third_party/mkdcdisc/build/mkdcdisc.exe,$(if $(wildcard tools/bin/mkdcdisc.exe),tools/bin/mkdcdisc.exe,mkdcdisc))
 MENU_ASSETS ?= assets_build/menu
 # python tools/assets/build_a10.py stages menu files + a10/ (+ every built Alpha map) here; the disc uses it when present
@@ -89,6 +94,10 @@ build/%.o: src/%.c
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
 
 build/sh4dow_dc.o: $(SH4DOW_DC)/src/sh4dow_dc.c
+	@mkdir -p build
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) -MMD -MP -c $< -o $@
+
+build/sh4der_dc.o: $(SH4DER_DC)/src/sh4der_dc.c
 	@mkdir -p build
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) -MMD -MP -c $< -o $@
 

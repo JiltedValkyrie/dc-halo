@@ -251,8 +251,38 @@ static int loops(void) {
     return 0;
 }
 
+/* A vertex exactly on a tube's line or at a blocker's centre (d2 == 0): FSRRA's square root of 0 is NaN on the SH4ZAM path, so the
+   core must answer before the root. Also a zero core radius. */
+static int centres(void) {
+    sh4der_params_t p;
+    sh4der_frame_t f;
+    uint32_t t;
+    int k;
+
+    for (k = 0; k < 2; k++) {
+        sh4der_params_default(&p);
+        if (k) {
+            p.tube[0].inner = p.tube[1].inner = p.blocker[0].inner = 0.0f;
+        }
+        for (t = 0; t < SH4DER_PERIOD; t += 5) {
+            float a, b, c;
+
+            sh4der_prepare(&f, &p, t, 1.0f);
+            a = sh4der_intensity(&f, 0.2f, f.tube_y[0], f.tube_z[0]);
+            b = sh4der_intensity(&f, 0.2f, f.tube_y[1], f.tube_z[1]);
+            c = sh4der_intensity(&f, f.blk_x[0], f.blk_y[0], f.blk_z[0]);
+            if (!(a >= 0.0f && a <= 1.0f) || !(b >= 0.0f && b <= 1.0f) || !(c >= 0.0f && c <= 1.0f))
+                return fail("NaN or range at a centre");
+            if (!near(a, reference(&p, t, 1.0f, 0.2f, f.tube_y[0], f.tube_z[0]), 2.0f * TOL) ||
+                !near(c, reference(&p, t, 1.0f, f.blk_x[0], f.blk_y[0], f.blk_z[0]), 2.0f * TOL))
+                return fail("centre against the reference");
+        }
+    }
+    return 0;
+}
+
 int main(void) {
-    if (shipped() || against_reference() || period_and_fade() || bad_params() || loops())
+    if (shipped() || against_reference() || period_and_fade() || bad_params() || loops() || centres())
         return 1;
     printf("sh4der_test: ok\n");
     return 0;

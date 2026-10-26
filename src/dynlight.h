@@ -61,6 +61,9 @@
 /* ligh flags (object_lights.c :193-201) */
 enum { DYNLIGHT_F_DYNAMIC = 1, DYNLIGHT_F_NO_SPECULAR = 2, DYNLIGHT_F_DONT_LIGHT_OWN = 4, DYNLIGHT_F_SUPERSIZE_FP = 8, DYNLIGHT_F_FP_FLASHLIGHT = 16,
        DYNLIGHT_F_DONT_FADE_CAMO = 32 };
+/* Port only (above the ligh flags): a held weapon's light that is no placement (level.c sword_lights_push, the energy sword's): object -1, gel -1.
+ * FAIRY takes no cone from it (it is in the holder's hand). */
+#define DYNLIGHT_F_PORT_HELD 0x10000u
 /* incoming function sources of an object row: 0 the constant, 1..6 the device modes (objfunc.h OBJFUNC_DEVICE_*) */
 
 typedef struct {
@@ -169,6 +172,9 @@ void dynlight_frame(const dynlight_set_t *s, dynlight_frame_t *f, const float ca
  * light (level.c lamp_bake). 0 when it is not placed, not dynamic or submits nothing. Presence is the caller's (the bake runs before the first
  * frame fills `present`). */
 int dynlight_full(const dynlight_set_t *s, uint32_t i, dynlight_frame_light_t *out);
+/* A light that is no placement (DYNLIGHT_F_PORT_HELD) into this frame, as dynlight_frame keeps them: appended while there is room, else in place of
+ * the farthest from cam when nearer. 1 when kept. */
+int dynlight_frame_push(dynlight_frame_t *f, const dynlight_frame_light_t *light, const float cam[3]);
 /* The light's colour and radius at an intensity (lights_preprocess_scene :1046-1083 with the change colour cc, NULL = white). 0 when it
  * submits nothing. */
 int dynlight_colour(const dynlight_light_def_t *L, float intensity, const float *cc, float colour[3], float *radius);

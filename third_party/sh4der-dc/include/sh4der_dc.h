@@ -162,10 +162,14 @@ static inline float sh4der_sqrt_(float x) {
 }
 
 /* sh4dow-dc's column feather: 1 inside the core, smoothstep down to 0 at the
-   outer radius. Called only with d2 < outer2. */
+   outer radius. Called only with d2 < outer2. Inside the core it returns
+   before the square root: FSRRA's 1 / sqrt(0) makes shz_sqrtf_fsrra(0) NaN. */
 static inline float sh4der_falloff_(float d2, float inner, float inv_feather) {
-    float x = (sh4der_sqrt_(d2) - inner) * inv_feather;
+    float x;
 
+    if (d2 <= inner * inner)
+        return 1.0f;
+    x = (sh4der_sqrt_(d2) - inner) * inv_feather;
     if (x <= 0.0f)
         return 1.0f;
     return 1.0f - x * x * (3.0f - 2.0f * x);

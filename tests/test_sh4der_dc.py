@@ -1,5 +1,6 @@
 """SH4DER-DC (third_party/sh4der-dc/): the standalone tube / blocker glow library (the energy sword's blades), and the storyboard's reference maths
 (tools/sh4der_storyboard.py sh4der_ref, docs/plans/SH4DER_DC.md) that it must equal."""
+import hashlib
 import importlib.util
 import os
 import re
@@ -12,6 +13,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LIB = ROOT / "third_party" / "sh4der-dc"
 SHZ = ROOT / "third_party" / "sh4zam"
+# The secret feature names, as tests/test_sh4der_core.py keeps them: SHA-256 digests, so the names are not written in the source
+SECRET_WORDS = {"6a66adc36ceeb4100f1cd6a97795f5e6d0fc79252d4a6c4098f5904d2cacf4c2",
+                "ab864bbd60c5c26b560d20e36107bf5c61e7eeb7c08c1fa751ad92eb210bc0c9"}
 
 
 def host_cc():
@@ -143,8 +147,10 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(set(table), set(macros))
         for name, value in macros.items():
             self.assertEqual(float(table[name]), float(value), name)
-        for word in ("Halo 2", "jiggle", "Cortana", "AGE"):
+        for word in ("Halo 2", "Cortana"):
             self.assertIsNone(re.search(r"\b" + re.escape(word) + r"\b", readme), word)
+        words = {hashlib.sha256(w.encode()).hexdigest() for w in re.findall(r"\w+", readme)}   # whole words, exact case
+        self.assertFalse(words & SECRET_WORDS, "a secret feature name in the README")
 
     def test_standalone(self):
         """No game header, path or data: only the library's own header, the C library and SH4ZAM."""
@@ -257,6 +263,95 @@ class ConverterTests(unittest.TestCase):
                     self.assertGreaterEqual(min(entry[1:4]), 0.0)
         if not seen:
             self.skipTest("no models.pak rebuilt with SHADER_SH4DER yet")
+
+
+
+PUSH_C = r"""
+#include <stdio.h>
+#include <string.h>
+#include "dynlight.h"
+int main(void) {
+    dynlight_frame_t f;
+    dynlight_frame_light_t l;
+    const float cam[3] = { 0, 0, 0 };
+    memset(&f, 0, sizeof(f));
+    memset(&l, 0, sizeof(l));
+    for (int k = 0; k < DYNLIGHT_FRAME_MAX; k++) {   /* room: appended in order */
+        l.pos[0] = 1.0f + k;
+        if (!dynlight_frame_push(&f, &l, cam) || f.count != k + 1) { puts("FAIL append"); return 1; }
+    }
+    l.pos[0] = 100.0f;   /* full, farther than every light: not kept */
+    if (dynlight_frame_push(&f, &l, cam) || f.count != DYNLIGHT_FRAME_MAX) { puts("FAIL far"); return 1; }
+    l.pos[0] = 0.5f; l.flags = DYNLIGHT_F_PORT_HELD;   /* nearer: in place of the farthest (x 16) */
+    if (!dynlight_frame_push(&f, &l, cam) || f.count != DYNLIGHT_FRAME_MAX) { puts("FAIL near"); return 1; }
+    for (int k = 0; k < f.count; k++)
+        if (f.l[k].pos[0] == (float)DYNLIGHT_FRAME_MAX) { puts("FAIL farthest kept"); return 1; }
+    if (f.l[DYNLIGHT_FRAME_MAX - 1].pos[0] != 0.5f || !(f.l[DYNLIGHT_FRAME_MAX - 1].flags & DYNLIGHT_F_PORT_HELD)) { puts("FAIL slot"); return 1; }
+    puts("push ok");
+    return 0;
+}
+"""
+
+
+class ClientTests(unittest.TestCase):
+    """The game as the library's client (docs/plans/SH4DER_DC.md (e)): the build, the material group, the draw, the sword's light."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.level = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
+        cls.make = (ROOT / "Makefile").read_text(encoding="utf-8")
+
+    def test_makefile_builds_the_library(self):
+        self.assertIn("SH4DER_DC = third_party/sh4der-dc", self.make)
+        self.assertIn("MATHFLAGS += -I$(SH4DER_DC)/include", self.make)
+        self.assertIn("OBJS    += build/sh4der_dc.o", self.make)
+        self.assertIn("build/sh4der_dc.o: $(SH4DER_DC)/src/sh4der_dc.c", self.make)
+        self.assertIn('#include "sh4der_dc.h"', self.level)
+
+    def test_flag_is_the_converters(self):
+        cm = convert_models()
+        self.assertEqual(int(re.search(r"#define MODEL_SHADER_SH4DER (\d+)u", self.level).group(1)), cm.SHADER_SH4DER)
+        self.assertIn("if ((flags & MODEL_SHADER_SH4DER) && kind == 2 && i < 32) m->sh4der_mask |= 1u << i;", self.level)
+        self.assertIn("load_model_sh4der(m, d, size, h[7]);", self.level)
+
+    def test_draw(self):
+        """An additive group in the mask: the untextured ONE / ONE header, one prepare per part at the game tick + the holder's phase, the hook after the
+        base pass (the colour it writes replaces the lit one); fade 1 (the port has no active camouflage)."""
+        self.assertIn("pvr_poly_compile(&sh4der_header, &c);", self.level)
+        self.assertIn("sh4der_params_default(&sh4der_params);", self.level)
+        self.assertIn("const pvr_poly_hdr_t *header = sh4 ? &sh4der_header : !t ? &glass_header :", self.level)
+        self.assertIn("sh4der_prepare(&sh4der_fr, &sh4der_params, sh4der_tick() + sh4der_phase, 1.0f);", self.level)
+        self.assertIn("if (draw_sh4der) sh4der_part_vertices(m, src, vertex_count);", self.level)
+        self.assertIn("sh4der_phase = h->actor >= 0 ? 57u * (uint32_t)h->actor : 0u;", self.level)
+        self.assertEqual(self.level.count("h->actor = "), 5)   # capture_held, the seat, the bot, the cutscene hand, a drop
+
+    def test_light(self):
+        """OpenCE's ligh 'energy sword dynamic' (radius 0.875, cyan), at her spot above the grip, breathing with frame.light; a frame light at LIGHTS,
+        the ambient at LIGHTMAP; FAIRY casts no cone from it."""
+        self.assertIn("#define SWORD_LIGHT_RADIUS 0.875f", self.level)
+        self.assertIn("sword_light_at[3] = { 0.04f, 0.0f, 0.008f }", self.level)
+        self.assertIn("sword_light_rgb[3] = { 0.0f, 1.0f, 1.0f }", self.level)
+        self.assertIn("l->colour[a] = sword_light_rgb[a] * f.light;", self.level)
+        self.assertIn("for (int k = 0; k < sword_light_count; k++) dynlight_frame_push(&dyn_frame, &sword_lights[k], cam);", self.level)
+        self.assertIn("if (object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP) sword_glow_object(c, r, L);", self.level)
+        self.assertIn("if (l->flags & DYNLIGHT_F_PORT_HELD) continue;", self.level)
+        self.assertIn("view_to_world(dyn_obj.l[dyn_obj_shadow].pos, f->light);", self.level)
+
+    def test_dynlight_frame_push(self):
+        cc = host_cc()
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "push.c"
+            src.write_text(PUSH_C, encoding="utf-8")
+            exe = Path(tmp) / "push.exe"
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(SHZ / "include"), str(src),
+                            str(ROOT / "src" / "dynlight.c"), str(ROOT / "src" / "objfunc.c"), str(SHZ / "source" / "sw" / "shz_xmtrx_sw.c"), "-lm", "-o", str(exe)],
+                           check=True)
+            self.assertIn("push ok", subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout)
+
+    def test_credit(self):
+        text = (ROOT / "src" / "credits_text.c").read_text(encoding="utf-8")
+        self.assertIn('N("SH4DER-DC"), N("(Energy sword glow)"), N("Copyright (c) 2026 Jilted Valkyrie"), B,', text)
+        self.assertLess(text.index('N("SH4DOW-DC")'), text.index('N("SH4DER-DC")'))
 
 
 if __name__ == "__main__":
