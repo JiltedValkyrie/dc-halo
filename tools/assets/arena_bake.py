@@ -308,7 +308,7 @@ H2_GRID = 0.5
 # WAR GAMES (Halo: DCE departure, docs/plans/H2B_WAR_GAMES.md): the Halo 2 arenas baked into src/firefight_arenas.h beside the Halo CE ones. short name -> (host map ids that
 # offer it, its ARENA row pick (firefight.h FF_PICK_H2 ..), the row's name). The converted files are read from assets_build/h2/<short> (convert_h2bsp.py --out), the same
 # folder tools/assets/build_map.py stages from; without that folder the table keeps its committed Halo 2 rows (see main).
-H2_ARENAS = {"lockout": (("c40", "b30"), 12, "LOCKOUT"), "zanzibar": (("c40", "b30"), 13, "ZANZIBAR"), "midship": (("c40", "b30"), 14, "MIDSHIP")}
+H2_ARENAS = {"lockout": (("c40", "b30"), 12, "LOCKOUT"), "zanzibar": (("c40", "b30"), 13, "ZANZIBAR"), "midship": (("c40", "b30"), 14, "MIDSHIP"), "cyclotron": (("c40", "b30"), 15, "IVORY TOWER")}
 H2_SRC = ROOT / "assets_build" / "h2"
 
 
