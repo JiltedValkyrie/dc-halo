@@ -1063,7 +1063,9 @@ class Compiler:
             else:
                 self.token("volume", self.nodes[args[0]]["data"] & 0xffff)
         elif name == "structure_bsp_index": self.token("bsp")
-        elif name == "game_difficulty_get": self.token("difficulty")
+        elif name == "game_difficulty_get_real": self.token("difficulty")   # hs.c:9448 game_difficulty_level_get_evaluate: the actual setting, easy included
+        elif name == "game_difficulty_get":   # hs.c:9433 game_difficulty_level_get_ignore_easy_evaluate: "lies to you and will never return easy, instead returning normal"
+            self.token("difficulty"); self.token("const", value=1); self.token("max")
         elif name == "ai_living_count": self.token("living", self.nodes[args[0]]["data"])
         elif name == "hud_get_timer_ticks": self.token("hud_timer")   # hud_messaging.c:808 scripted_hud_get_timer_ticks (CAMP_P_HUD_TIMER)
         elif name == "ai_nonswarm_count": self.token("nonswarm", self.nodes[args[0]]["data"])   # ai_script.c:2014: the living units that are not infection forms (CAMP_P_NONSWARM)
