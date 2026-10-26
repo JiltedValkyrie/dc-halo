@@ -5,7 +5,7 @@ Halo: DCE DEPARTURE, no OpenCE counterpart. A cache-built Halo 2 `shad` keeps it
 of its postprocess definition in the template's parameter order, but not the parameter NAMES (h2map.H2Map.shader_bitmaps). So the base map is found
 by the template and a position. Every row below was read off the four of her multiplayer maps (Lockout, Midship, Ivory Tower, Zanzibar): in each,
 the bitmap at `base` is the one named like the shader or its `_dif` / `_diffuse` (or, for the lights, the illumination map). CONFIRMED by name
-agreement on 30 templates over 4 maps; the DIRECTION of the bitmaps (position = role) of a template not listed here is a guess and `role()` says so.
+agreement on 26 templates over 4 maps; the DIRECTION of the bitmaps (position = role) of a template not listed here is a guess and `role()` says so.
 Template -> (base index, kind, two_sided, note). kind: convert_bsp.py material kinds (0 opaque, 1 alpha blend, 2 additive, 3 alpha test)."""
 import struct
 

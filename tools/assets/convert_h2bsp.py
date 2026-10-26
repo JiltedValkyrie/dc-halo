@@ -147,6 +147,13 @@ def kind_of(part_type):
     return 1 if part_type == 4 else 0   # 1 alpha, 0 opaque (convert_bsp.py material kinds)
 
 
+def player_starts(mp):
+    """[(x, y, z, yaw)] of the scenario's player starts (scnr +0x100, 0x34 each)."""
+    so = mp.off(next(t for t in mp.tags if t[0] == "scnr")[2])
+    n, o = mp.block(so, 0x100)
+    return [struct.unpack_from("<4f", mp.m, o + 0x34 * i) for i in range(n)]
+
+
 def start_of(mp, lo, hi):
     """(x, y, z, yaw): the scenario's first player start (scnr +0x100, 0x34: point3 +0, facing +0x0C radians: LIKELY) raised 0.6 wu, as convert_bsp."""
     so = mp.off(next(t for t in mp.tags if t[0] == "scnr")[2])
@@ -331,6 +338,8 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
                 h2_materials=list(mrows.values()), textures=len(tex_entries), texture_bytes=sum(len(e[-1]) for e in tex_entries),
                 clusters=cl_count, chunks=len(chunks), vertices=len(V), triangles=tri_count, strips=strip_count, bytes=len(blob),
                 lo=[float(x) for x in lo], hi=[float(x) for x in hi], start=[float(x) for x in start],
+                player_starts=len(player_starts(mp)), start_z=float(np.median([p[2] for p in player_starts(mp)])) if player_starts(mp) else 0.0,
+                centre=[float(np.mean([p[0] for p in player_starts(mp)])), float(np.mean([p[1] for p in player_starts(mp)]))] if player_starts(mp) else [0.0, 0.0],
                 instance_nearest_box_fallback=len(FALLBACK), instances_lit=dict(LIT_STATS),
                 instance_homes={s[1]: s[0] for s in srcs if s[1].startswith("instance")})
     obj = None
