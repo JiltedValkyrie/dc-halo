@@ -325,6 +325,23 @@ void dynlight_frame(const dynlight_set_t *s, dynlight_frame_t *f, const float ca
     }
 }
 
+int dynlight_frame_push(dynlight_frame_t *f, const dynlight_frame_light_t *light, const float cam[3]) {
+    const float dx = light->pos[0] - cam[0], dy = light->pos[1] - cam[1], dz = light->pos[2] - cam[2], dd = dx * dx + dy * dy + dz * dz;
+    if (f->count < DYNLIGHT_FRAME_MAX) {
+        f->l[f->count++] = *light;
+        return 1;
+    }
+    int far = -1;
+    float far_dd = dd;
+    for (int k = 0; k < f->count; k++) {
+        const float ex = f->l[k].pos[0] - cam[0], ey = f->l[k].pos[1] - cam[1], ez = f->l[k].pos[2] - cam[2], e = ex * ex + ey * ey + ez * ez;
+        if (e > far_dd) { far_dd = e; far = k; }
+    }
+    if (far < 0) return 0;
+    f->l[far] = *light;
+    return 1;
+}
+
 int dynlight_full(const dynlight_set_t *s, uint32_t i, dynlight_frame_light_t *out) {
     if (i >= s->light_count || !s->placed[i] || !(s->lights[i].flags & DYNLIGHT_F_DYNAMIC)) return 0;
     return light_eval(s, i, 1.0f, 0.0f, out);

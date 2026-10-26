@@ -30,14 +30,14 @@ int main(void) {
     port_end = coffee;
     assert(coffee > 0 && project_lead > coffee && project_lead - port_end == 4);   /* three blank lines between the port and the movie */
     /* the movie's own roll ends on its last name, then two blank lines and the port's closing notices (where the movie put its middleware line: the SH4ZAM and World Series copyright notices) */
-    const unsigned last = credits_line_count - 1, wallace = last - 13;
+    const unsigned last = credits_line_count - 1, wallace = last - 17;
     assert(!strcmp(credits_lines[wallace].text, "B. Wallace - Milo, Castle Argh"));
     assert(credits_lines[wallace + 1].kind == CREDITS_BLANK && credits_lines[wallace + 2].kind == CREDITS_BLANK);
-    assert(!strcmp(credits_lines[wallace + 3].text, "SH4ZAM (c) 2025, 2026") && !strcmp(credits_lines[wallace + 6].text, "SH4DOW-DC") && !strcmp(credits_lines[wallace + 7].text, "(Foggy Hill/Fairy Shadows)") && !strcmp(credits_lines[wallace + 8].text, "Implementation: Jilted Valkyrie") && !strcmp(credits_lines[wallace + 9].text, "Collaborator: cypressru") && !strcmp(credits_lines[last].text, "Used with permission by John Brooks"));
+    assert(!strcmp(credits_lines[wallace + 3].text, "SH4ZAM (c) 2025, 2026") && !strcmp(credits_lines[wallace + 6].text, "SH4DOW-DC") && !strcmp(credits_lines[wallace + 7].text, "(Foggy Hill/Fairy Shadows)") && !strcmp(credits_lines[wallace + 8].text, "Implementation: Jilted Valkyrie") && !strcmp(credits_lines[wallace + 9].text, "Collaborator: cypressru") && !strcmp(credits_lines[wallace + 11].text, "SH4DER-DC") && !strcmp(credits_lines[wallace + 12].text, "(Energy sword glow)") && !strcmp(credits_lines[wallace + 13].text, "Copyright (c) 2026 Jilted Valkyrie") && credits_lines[wallace + 14].kind == CREDITS_BLANK && !strcmp(credits_lines[last].text, "Used with permission by John Brooks"));
 
     /* the scroll: the movie's 37.5 px a second, a little faster for the port's lines */
     float v = credits_speed();
-    assert(v > 37.5f && v < 50.0f);   /* the port's credits and closing notices are about 46 px/s (the music timeline is fixed, so more lines mean faster) */
+    assert(v > 37.5f && v < 50.0f);   /* the port's credits and closing notices are about 48 px/s (the music timeline is fixed, so more lines mean faster) */
     assert(near(credits_line_y(0, CREDITS_TEXT_IN), CREDITS_BOTTOM, 0.01f));            /* the first line enters at the bottom at 2.55 s */
     assert(near(credits_line_y(credits_line_count - 1, CREDITS_TEXT_OUT), CREDITS_TOP - CREDITS_PITCH, 0.05f));   /* the last leaves the top at 151 s */
     assert(credits_line_y(5, 50.0f) < credits_line_y(5, 49.0f));

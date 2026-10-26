@@ -421,7 +421,8 @@ class CutsceneHeldWeaponTests(unittest.TestCase):
     # held weapons pieces a + b: capture_held counts the armed bodies (the HELD console row) and also hands the weapon's `primary trigger` muzzle to gameplay (tests/test_held_muzzle.py); the card, its matrix and the cutscene path are unchanged
     # held weapons that are no kind (the energy sword, 2026-10-26): hold_weapon loads the variant's held_model, capture_held takes it through
     # actor_held_model, draw_held_cards draws a held_mesh model (an additive blade) as its mesh; the kinds' path and the cutscene path are unchanged
-    GAMEPLAY = {"capture_held": "ac24c618c2e294ab", "capture_held_card": "d541028585941c5a", "draw_held_cards": "a62b079789aa05f1",
+    # 2026-10-26 SH4DER-DC (docs/plans/SH4DER_DC.md (e)): capture_held records the holder (held_card_t.actor), draw_held_cards hands its phase to the sword's glow
+    GAMEPLAY = {"capture_held": "fc973e2904cef1a5", "capture_held_card": "d541028585941c5a", "draw_held_cards": "9ce92706cbe235f4",
                 "hold_weapon": "e9564e35d7957750", "draw_weapon_mesh": "b89cda30f72a5e58"}
 
     def test_the_gameplay_held_weapon_code_is_unchanged(self):

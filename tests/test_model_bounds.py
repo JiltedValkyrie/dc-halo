@@ -128,7 +128,7 @@ class LevelWiring(unittest.TestCase):
     def test_parts_are_tested_before_the_work_they_save(self):
         regions = function("draw_regions")
         cull = regions.index("if (pose_part_culled(m, part)) continue;")
-        self.assertLess(regions.index("if (!t && kind != 4) { draw_part_missing = 1; continue; }"), cull)   # the texture lookup keeps its side effects
+        self.assertLess(regions.index("if (!t && kind != 4 && !sh4) { draw_part_missing = 1; continue; }"), cull)   # the texture lookup keeps its side effects (a SH4DER-DC group has none: untextured)
         self.assertLess(cull, regions.index("prim_world(header)"))
         self.assertLess(cull, regions.index("draw_part(m, part, use_lighting"))
         env = function("draw_env_part")

@@ -159,6 +159,7 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #include "pilot_fire.h"   /* the AI fighter pilot's fire-state machine (tests/banshee_pilot_fire_test.c) */
 #include "sh4dow_dc.h"   /* third_party/sh4dow-dc/include: the soft limb self-shadow library (head_ss_*) */
 #include "head_ss_cache.h"   /* head_ss_*'s pack cache and vertex runs (tests/head_ss_cache_test.c) */
+#include "sh4der_dc.h"   /* third_party/sh4der-dc/include: the tube / blocker glow of a material group (the energy sword's blades, sh4der_*) */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
 
 #define NEAR_Z_WORLD 0.0625f   /* rasterizer_global_defaults.near_clip_distance */
@@ -195,6 +196,7 @@ static void lamp_bake_apply(void);
 static void lamp_bake_revert(void);
 static void lamp_bake_drop(void);
 static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L);
+static int sword_reaches(const float c[3], float r);
 /* Planar fog (src/planarfog.h: OpenCE's BSP fog planes, the a10a smoke): bsp/<name>.dcf, the camera cluster's fog each frame (pfog_frame, render_world),
  * drawn by draw_planar_fog over the opaque world through draw_chunk's detail path (pfog_fill: the density rides in the unused u, pack_color). */
 static planarfog_set_t pfog_set;
@@ -574,6 +576,11 @@ static pvr_poly_hdr_t glass_header;
  * vertex colour. glass_rgb: XF_GLASS's and the model glass base pass's colour (the record's tint; the old invented wash without a record). */
 static pvr_poly_hdr_t glass_tint_header;
 static float glass_rgb[3] = { .68f, .78f, .88f };
+/* SH4DER-DC (third_party/sh4der-dc, docs/plans/SH4DER_DC.md): the energy sword's blades are drawn untextured and additive (sh4der_header), each
+ * vertex coloured by the library's moving tubes, blocker and pulse (sh4der_part_vertices). A Dreamcast stand-in for the sword's two glw! widgets
+ * (OpenCE objects/widgets/glow.c: 64 particles each turning round the blade at 1 rad/s), which the port does not render. */
+static pvr_poly_hdr_t sh4der_header;
+static sh4der_params_t sh4der_params;
 static int glass_tint_on;   /* draw_chunk: the chunk is being drawn as the glass tint pass (XF_GLASS whatever its kind) */
 static uint8_t draw_alpha = 255;
 static uint8_t draw_kind;
@@ -1229,6 +1236,15 @@ static void make_glass_header(void) {
     c.blend.src = PVR_BLEND_DESTCOLOR;   /* glass tint: frame x vertex colour */
     c.blend.dst = PVR_BLEND_ZERO;
     pvr_poly_compile(&glass_tint_header, &c);
+    /* SH4DER-DC: a group drawn untextured and additive (src alpha / one, as the textured add header), its vertex colour alone (her ruling: not the sword's own texture) */
+    pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
+    c.gen.culling = PVR_CULLING_NONE;
+    c.gen.alpha = PVR_ALPHA_ENABLE;
+    c.depth.write = PVR_DEPTHWRITE_DISABLE;
+    c.blend.src = PVR_BLEND_SRCALPHA;   /* the vertex alpha is draw_alpha: a fading weapon (draw_fade) fades its blades too */
+    c.blend.dst = PVR_BLEND_ONE;
+    pvr_poly_compile(&sh4der_header, &c);
+    sh4der_params_default(&sh4der_params);   /* the shipped sword (SH4DER_* in sh4der_dc.h; her rulings 2026-10-26) */
 }
 
 /* A linear scan of every texture of the pak. The HUD asks twice per sprite every frame (level_hud_texture, level_hud_size: about 100 asks,
@@ -4116,6 +4132,7 @@ typedef struct motion_card {
 #define MODEL_SHADER_METER 32u      /* convert_models.py SHADER_METER (GALLERY): a gauge shader drawn as an additive map whose brightness breathes (meter_tint) */
 #define MODEL_SHADER_CC 8u          /* convert_models.py SHADER_CC: the vertex pad carries the change colour mask, the change colour index in bits 16..17 */
 #define MODEL_SHADER_CC_MAP 16u     /* convert_models.py SHADER_CC_MAP: the base map has tinted copies per palette row (step 2), the index in bits 16..17 */
+#define MODEL_SHADER_SH4DER 64u     /* convert_models.py SHADER_SH4DER: a SH4DER-DC material group (the sword's blades), its colour in the detail entry */
 #define MODEL_CC_MAP 0x10u          /* model_t.cc: a step 2 shader (low nibble 1 + the change colour index) */
 #define MODEL_DETAIL_ENTRY 20          /* "<I3fBBH": tag, su, sv, far_sq, func, mask, flags */
 #define MODEL_DETAIL_ELIGIBLE 1        /* flags bit 0 */
@@ -4145,6 +4162,8 @@ typedef struct {
                                  * of a step 2 shader (tinted base map copies, MODEL_SHADER_CC_MAP), 0 none */
     uint8_t has_cc;             /* some shader has either */
     uint32_t meter_mask;        /* bit per shader (first 32): a MODEL_SHADER_METER gauge */
+    uint32_t sh4der_mask;       /* bit per shader (first 32): a MODEL_SHADER_SH4DER group, drawn untextured with the sh4der glow (sh4der_part_vertices) */
+    float sh4der_rgb[3];        /* that group's colour: its base map's average, brightest channel 1 (load_model_sh4der) */
     uint8_t *num_digit;         /* per shader: its digit position (the shader permutation) */
     uint32_t *num_base;         /* per shader: the digit bitmap tag, one bitmap per digit */
     uint8_t *num_frames;        /* per shader: the bitmaps of num_base (load time scan; the pak lists them contiguous, in data index order) */
@@ -4377,9 +4396,12 @@ static struct { uint16_t tag; int16_t model; } held_extra[HELD_EXTRA_MAX];
 static unsigned held_extra_count;
 /* A thrown grenade is a card of its equipment model (weapon_grenade()->model, docs/IMPOSTORS.md grenades), -1 none: the old dark ball / blue glow stays. */
 static int16_t grenade_models[2] = { -1, -1 };
-typedef struct { uint16_t model; float pos[3], r[9]; } held_card_t;
+typedef struct { uint16_t model; int16_t actor; float pos[3], r[9]; } held_card_t;   /* actor: the holder's gameplay actor, -1 none (a drop, the player's seat, a cutscene hand) */
 static held_card_t held_cards[GP_MAX_ACTORS + GP_MAX_PICKUPS];   /* the actors' weapons, then the dropped ones (draw_held_cards) */
 static uint32_t held_count;
+#define SWORD_LIGHTS_MAX 8
+static dynlight_frame_light_t sword_lights[SWORD_LIGHTS_MAX];   /* the held energy swords' lights this frame (sword_lights_update) */
+static int sword_light_count;
 static uint32_t model_count;
 /* The pause menu changed OBJECT SHADOWS (video_apply_options already moved shadow_mesh_mode): onto WORLD SERIES / CALIBUR the loaded characters take their rows (the same heap check;
  * a model searched already is not searched again), off it every row goes back to the heap. No level reload. */
@@ -4437,6 +4459,7 @@ typedef struct {
     uint32_t frame, tick;
     float ray_centre[3], ray_dir[3], hit[3], normal[3], fraction;
     uint8_t ray_valid, ray_hit;
+    uint8_t sword;   /* OBJECT LIGHTING ROOM LIGHT: a held sword's light reached it at the last query (sword_reaches): queried again every frame until none does */
 } placement_light_t;
 static placement_light_t gallery_ground_light;   /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): the one placement's ray result against the floor (shadow_prepare) */
 static placement_light_t *placement_light;
@@ -4768,6 +4791,8 @@ static void unload_models_resident(void) {
     free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_floor_far); free(placement_matcap); free(placement_light);
     placements = NULL; placement_order = NULL; card_queue = NULL; placement_card = NULL; placement_drew = NULL; placement_floor_far = NULL; placement_matcap = NULL; placement_light = NULL;
     card_count = 0;
+    held_count = 0;   /* last frame's held weapons belong to the old models (sword_lights_update reads them) */
+    sword_light_count = 0;
     model_detail_count = model_detail_skin_used = 0;
     fp_arms_detail = 0;
     lod_pressure = lod_calm_frames = 0;
@@ -5036,6 +5061,29 @@ static model_detail_t *load_model_detail(const uint8_t *d, uint32_t size, uint16
     return dt;
 }
 
+/* SH4DER-DC (docs/plans/SH4DER_DC.md): the colour of the model's SH4DER group, which convert_models.py sh4der_colour wrote into its shader's
+ * (never eligible) detail entry su, sv, far_sq; the sword light's tag colour (0, 1, 1) when it is missing or not a colour. */
+static void load_model_sh4der(model_t *m, const uint8_t *d, uint32_t size, uint16_t version) {
+    static const float fallback[3] = { 0.0f, 1.0f, 1.0f };
+    memcpy(m->sh4der_rgb, fallback, sizeof(fallback));
+    if (!m->sh4der_mask) return;
+    uint32_t detail_off = 0, detail_count = 0;
+    if (version >= 2 && size >= 80) {
+        memcpy(&detail_off, d + 72, 4);
+        memcpy(&detail_count, d + 76, 4);
+    }
+    const unsigned i = (unsigned)__builtin_ctz(m->sh4der_mask);
+    if (detail_count != m->shaders || i >= detail_count || detail_off < 80 || detail_off > size || (size - detail_off) / MODEL_DETAIL_ENTRY <= i)
+        return;
+    float rgb[3];
+    uint32_t bits[3];
+    memcpy(rgb, d + detail_off + i * MODEL_DETAIL_ENTRY + 4, sizeof(rgb));
+    memcpy(bits, rgb, sizeof(bits));
+    for (int k = 0; k < 3; k++)   /* a bit test: -ffast-math folds a NaN compare away */
+        if ((bits[k] & 0x7f800000u) == 0x7f800000u || rgb[k] < 0.0f || rgb[k] > 1.0f) return;
+    if (rgb[0] + rgb[1] + rgb[2] > 0.0f) memcpy(m->sh4der_rgb, rgb, sizeof(rgb));
+}
+
 /* DCMD env table: @80 env_off, @84 env_count (= shaders), ENV_ENTRY_BYTES each (zero in every blob built before it: the old header padding, so an old
  * pak loads as it did). -> the per shader reflections with their pak entries, or NULL (no table, one that does not fit, nothing eligible). Checked
  * again here: an opaque shader (kind 0) with a base map, the sphere mapping, the eligible bit, and a sphere map the pak holds. */
@@ -5250,12 +5298,14 @@ static int load_model(model_t *m, const model_row_t *row) {
         else if (flags & MODEL_SHADER_CC_MAP) { m->cc[i] = (uint8_t)(MODEL_CC_MAP | (1u + ((flags >> 16) & 3u))); m->has_cc = 1; }
         if ((flags & MODEL_SHADER_RAIN) && base != 0xFFFFFFFFu) rain_shader = find_entry(base, 0);
         if ((flags & MODEL_SHADER_METER) && i < 32) m->meter_mask |= 1u << i;
+        if ((flags & MODEL_SHADER_SH4DER) && kind == 2 && i < 32) m->sh4der_mask |= 1u << i;
         m->cull[i] = h[7] >= 1 && !(flags & 1);   /* version 1: wound for back-face culling, bit 0 two sided */
         if (kind) m->has_translucent = 1; else m->has_opaque = 1;
         m->tex[i] = base == 0xFFFFFFFFu ? -1 : find_entry(base, 0);
     }
     m->rain_tex = rain_shader;
     m->detail = load_model_detail(d, size, h[7], m->shaders, m->kind);
+    load_model_sh4der(m, d, size, h[7]);
     m->env = load_model_env(d, size, h[7], m->shaders, m->kind, m->tex);
     m->tier = model_tier_table(d, size, m->perms);
     load_model_texanim(m, d, size, h[7]);
@@ -8324,6 +8374,27 @@ static __attribute__((noinline)) void texanim_part_apply(const texanim_xf_t *t, 
         }
     }
 }
+/* SH4DER-DC: the part being drawn is a MODEL_SHADER_SH4DER group (draw_regions sets it with sh4der_fr prepared for this instance). */
+static int draw_sh4der;
+static sh4der_frame_t sh4der_fr;
+static uint32_t sh4der_phase;          /* draw_weapon_mesh: 57 x the holder's actor index (OpenCE object_compute_function_values' per object phase), 0 otherwise */
+/* The game's tick for the glow: the gameplay tick in a live campaign (the effect stops with the game), else the wall clock at 30 Hz (dyn_frame_update's). */
+static uint32_t sh4der_tick(void) {
+    return campaign_mode && !cinema_mode ? gameplay.tick : (uint32_t)(timer_ms_gettime64() * 30 / 1000);
+}
+/* After the base pass wrote xf: every vertex of the group takes the group's colour x its sh4der intensity (the vertex record's x y z: bind model
+ * space, the sword's blade node space). The base pass's lighting / tint is replaced; the packed copy of an unclipped vertex as well. */
+static __attribute__((noinline)) void sh4der_part_vertices(const model_t *m, const uint8_t *src, uint32_t vertex_count) {
+    const uint32_t alpha = (uint32_t)draw_alpha << 24;
+    const float r = m->sh4der_rgb[0] * brightness, g = m->sh4der_rgb[1] * brightness, b = m->sh4der_rgb[2] * brightness;
+    for (uint32_t i = 0; i < vertex_count; i++) {
+        const float *v = (const float *)(src + i * 24);
+        const float k = sh4der_intensity(&sh4der_fr, v[0], v[1], v[2]);
+        float *o = &xf[i * XF_STRIDE];
+        o[5] = r * k; o[6] = g * k; o[7] = b * k;
+        if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD))) xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
+    }
+}
 /* Detail mode: OpenCE's detail uv is the ANIMATED base uv x the detail scale (rasterizer_xbox_models.c:2107-2141, oT1 = t x c[-84]), less the
  * first vertex's whole texels as draw_part does. */
 static __attribute__((noinline)) void texanim_detail_uv(const texanim_xf_t *t, const uint8_t *src, uint32_t vertex_count, float us, float vs_) {
@@ -8600,6 +8671,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         if (dyn_obj.count && mode != PV_FLAT) dyn_part_vertices(m, src, vertex_count);   /* OBJECT LIGHTING value 2: the object's dynamic lights */
         if (draw_cc && mode != PV_FLAT) cc_part_vertices(src, vertex_count, draw_cc);   /* step 1: the change colour over the lit colour */
         if (head_ss.on && mode != PV_FLAT) head_ss_part_vertices(m, src, vertex_count);   /* experimental soft head self-shadow of a volume hero */
+        if (draw_sh4der) sh4der_part_vertices(m, src, vertex_count);   /* SH4DER-DC: the sword blade's glow replaces the colour */
         texanim_xf_t ta_xf;
         const texanim_rec_t *ta_rec = m->ta ? texanim_part(m, part, &ta_xf) : NULL;
         if (ta_rec) texanim_part_apply(&ta_xf, vertex_count, (ta_rec->flags & TEXANIM_UV) != 0);
@@ -9150,6 +9222,7 @@ static const objlight_lighting_t *placement_lighting(uint32_t index, const model
     float r = object_sphere(m, pl, c);
     shz_vec3_t moved = shz_vec3_sub(shz_vec3_init(c[0], c[1], c[2]), shz_vec3_init(L->centre[0], L->centre[1], L->centre[2]));
     float moved2 = shz_vec3_dot(moved, moved);
+    const int sword = sword_reaches(c, r);   /* a moving sword's light: the query follows it, not only the object's own movement */
     if (!L->st.primed || moved2 > LIGHT_JUMP * LIGHT_JUMP) {
         objlight_object(&light_grid, c, r, 0, &L->desired);
         lamp_glow_object(c, r, &L->desired);   /* ROOM LIGHT: the baked lamps (lamp_bake) */
@@ -9157,7 +9230,7 @@ static const objlight_lighting_t *placement_lighting(uint32_t index, const model
         objlight_state_update(&L->st, &L->desired, 1);
         memcpy(L->centre, c, sizeof(c));
     } else {
-        if (moved2 > LIGHT_REQUERY * LIGHT_REQUERY) {
+        if (moved2 > LIGHT_REQUERY * LIGHT_REQUERY || sword || L->sword) {   /* L->sword: once more after the sword left, so its tint goes */
             objlight_object(&light_grid, c, r, 0, &L->desired);
             lamp_glow_object(c, r, &L->desired);
             memcpy(L->centre, c, sizeof(c));
@@ -9165,6 +9238,7 @@ static const objlight_lighting_t *placement_lighting(uint32_t index, const model
         uint32_t ticks = gameplay.tick - L->tick;
         objlight_state_update(&L->st, &L->desired, ticks < 1 ? 1 : ticks > 30 ? 30 : ticks);
     }
+    L->sword = (uint8_t)sword;
     L->frame = light_frame;
     L->tick = gameplay.tick;
     return &L->st.lighting;
@@ -9255,13 +9329,56 @@ static int dyn_cluster_visible(int cluster, void *user) {
     return cluster >= 0 && cluster < (int)counts[1] && cluster < 256 && visible[cluster];
 }
 
+/* The held energy sword's light (SH4DER-DC, docs/plans/SH4DER_DC.md (c)): OpenCE attaches ligh 'energy sword dynamic' to the weapon (objects.c:3295-3340
+ * attachments_new -> object_lights.c:851 light_new): omni, radius 0.875, cyan (0, 1, 1), dynamic, no specular, constant (weapon A out = ready = 1). The port
+ * exports no weapon light (export_dynamic_lights.py), so each sword held last frame (held_cards: captured while drawing, one frame behind) makes one here.
+ * Her rulings 2026-10-26 (departures): it sits just above the grip, not at the marker 'flare' (0.30, 0, 0.0006), and breathes with the blade's pulse
+ * (sh4der frame.light, 0.85..1.00). OBJECT LIGHTING LIGHTS and up: a frame light (dynlight_frame_push), so the holder, nearby objects and the walls in its
+ * radius take it per vertex; LIGHTMAP: into the ambient of the objects it reaches (sword_glow_object), as the baked lamps. */
+#define SWORD_LIGHT_RADIUS 0.875f
+static const float sword_light_at[3] = { 0.04f, 0.0f, 0.008f };   /* the weapon model's space: just above the grip, on the blades' axis */
+static const float sword_light_rgb[3] = { 0.0f, 1.0f, 1.0f };      /* the ligh's colour bounds (both the same) */
+static void sword_lights_update(void) {
+    sword_light_count = 0;
+    if (object_lighting_mode < VIDEO_LIGHTING_LIGHTMAP) return;
+    for (uint32_t k = 0; k < held_count && k < GP_MAX_ACTORS && sword_light_count < SWORD_LIGHTS_MAX; k++) {
+        const held_card_t *h = &held_cards[k];
+        if (h->model >= model_count || !models[h->model].sh4der_mask) continue;
+        sh4der_frame_t f;
+        if (!sh4der_prepare(&f, &sh4der_params, sh4der_tick() + (h->actor >= 0 ? 57u * (uint32_t)h->actor : 0u), 1.0f)) continue;
+        dynlight_frame_light_t *l = &sword_lights[sword_light_count++];
+        memset(l, 0, sizeof(*l));
+        for (int a = 0; a < 3; a++) {   /* h->r is row-major: world = pos + r x at */
+            l->pos[a] = h->pos[a] + h->r[a * 3] * sword_light_at[0] + h->r[a * 3 + 1] * sword_light_at[1] + h->r[a * 3 + 2] * sword_light_at[2];
+            l->colour[a] = sword_light_rgb[a] * f.light;
+        }
+        l->fwd[0] = 1.0f;
+        l->radius = SWORD_LIGHT_RADIUS;
+        l->inv_r2 = 1.0f / (SWORD_LIGHT_RADIUS * SWORD_LIGHT_RADIUS);
+        l->brightness = l->colour[0] * 0.299f + l->colour[1] * 0.587f + l->colour[2] * 0.114f;   /* dynlight.c light_eval's */
+        l->fscale = 0.0f;   /* omni */
+        l->foffset = 1.0f;
+        l->object = -1;
+        l->gel = -1;
+        l->flags = DYNLIGHT_F_DYNAMIC | DYNLIGHT_F_NO_SPECULAR | DYNLIGHT_F_PORT_HELD;
+    }
+}
+/* The frame's end: the swords' lights after the placed ones (OBJECT LIGHTING LIGHTS and up), then the frame's gates. */
+static void dyn_frame_finish(void) {
+    for (int k = 0; k < sword_light_count; k++) dynlight_frame_push(&dyn_frame, &sword_lights[k], cam);
+    dyn_lights_on = dyn_frame.count > 0;
+    dyn_world_left = object_lighting_mode >= VIDEO_LIGHTING_LIGHTS_FULL ? UINT32_MAX : DYN_WORLD_BUDGET;
+}
+
 /* Once a frame (render_world): the objects' incoming values (the device function modes, devices.c:273-350, else the exported constant), their
  * object functions at this game time, then this frame's lights (lights_preprocess_scene). Nothing unless OBJECT LIGHTING is value 2. */
 static void dyn_frame_update(void) {
     dyn_lights_on = 0;
     dyn_frame.count = 0;
     dyn_obj.count = 0;
-    if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS || !dyn_set.light_count) return;
+    sword_lights_update();
+    if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS) return;
+    if (!dyn_set.light_count) { dyn_frame_finish(); return; }   /* a BSP without placed lights: the swords' alone */
     const int live = campaign_mode && !cinema_mode;
     const uint32_t ticks = live ? gameplay.tick : (uint32_t)(timer_ms_gettime64() * 30 / 1000);
     for (uint32_t i = 0; i < dyn_set.object_count; i++) {
@@ -9290,8 +9407,7 @@ static void dyn_frame_update(void) {
     }
     dynlight_update_functions(&dyn_set, ticks);
     dynlight_frame(&dyn_set, &dyn_frame, cam, (float)ticks * (1.0f / 30.0f), dyn_cluster_visible, NULL);
-    dyn_lights_on = dyn_frame.count > 0;
-    dyn_world_left = object_lighting_mode >= VIDEO_LIGHTING_LIGHTS_FULL ? UINT32_MAX : DYN_WORLD_BUDGET;
+    dyn_frame_finish();
 }
 
 /* ---- the lamp glow bake (the user's rulings 2026-10-21; a Dreamcast departure: OpenCE lights walls and objects with these lamps only live) ----
@@ -9381,7 +9497,34 @@ static void lamp_bake_drop(void) {
 
 /* ROOM LIGHT: find_point_light_for_object's two brightest baked lamps (object_lights.c :1994-2056: reach when distance < r_object + r_light,
  * attenuation 1 - d^2 / r^2, brightness x attenuation ranks) into the ambient, at half (the mean of N.L over the lit side: no direction here). */
+/* OBJECT LIGHTING LIGHTMAP: the held swords' lights (sword_lights_update) into the ambient of an object they reach, with the baked lamps' weight
+ * (0.5 x colour x (1 - d^2 / r^2), lamp_glow_object); no direction. Taken when the object's lighting is queried (it moved), as the lamps. */
+/* 1 when OBJECT LIGHTING is ROOM LIGHT and a held sword's light reaches the sphere (sword_glow_object's test): placement_lighting queries again. */
+static int sword_reaches(const float c[3], float r) {
+    if (object_lighting_mode != VIDEO_LIGHTING_LIGHTMAP) return 0;
+    for (int k = 0; k < sword_light_count; k++) {
+        const dynlight_frame_light_t *fl = &sword_lights[k];
+        const shz_vec3_t d = shz_vec3_init(fl->pos[0] - c[0], fl->pos[1] - c[1], fl->pos[2] - c[2]);
+        const float reach = r + fl->radius;
+        if (shz_vec3_dot(d, d) < reach * reach) return 1;
+    }
+    return 0;
+}
+
+static void sword_glow_object(const float c[3], float r, objlight_lighting_t *L) {
+    for (int k = 0; k < sword_light_count; k++) {
+        const dynlight_frame_light_t *fl = &sword_lights[k];
+        const shz_vec3_t d = shz_vec3_init(fl->pos[0] - c[0], fl->pos[1] - c[1], fl->pos[2] - c[2]);
+        const float dd = shz_vec3_dot(d, d), reach = r + fl->radius;
+        if (dd >= reach * reach) continue;
+        const float a = 1.0f - dd * fl->inv_r2;
+        if (a <= 0.0f) continue;
+        for (int j = 0; j < 3; j++) L->ambient[j] += 0.5f * fl->colour[j] * a;
+    }
+}
+
 static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L) {
+    if (object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP) sword_glow_object(c, r, L);   /* the swords: also on a BSP without lamps */
     if (object_lighting_mode != VIDEO_LIGHTING_LIGHTMAP || !lamp_bake.light_count) return;
     float rank[DYNLIGHT_PER_OBJECT] = { 0.0f, 0.0f }, att[DYNLIGHT_PER_OBJECT] = { 0.0f, 0.0f };
     int pick[DYNLIGHT_PER_OBJECT] = { -1, -1 };
@@ -9406,16 +9549,19 @@ static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L) 
 
 /* find_point_lights_for_object (object_lights.c :1994-2056): the object's two brightest reaching lights, into view space for part_vertices'
  * pass (dyn_part_vertices). Called after build_ctx; dyn_obj.count goes back to 0 after the placement is drawn. */
-static int dyn_obj_main = -1;   /* the frame index of dyn_obj.l[0] (FAIRY's main cone: fairy_capture's extra layers skip it) */
+static int dyn_obj_main = -1;   /* the frame index of dyn_obj.l[dyn_obj_shadow] (FAIRY's main cone: fairy_capture's extra layers skip it) */
+static int dyn_obj_shadow = -1; /* the brightest of dyn_obj.l that is no held weapon's light (DYNLIGHT_F_PORT_HELD: the sword in the hand casts no cone), -1 none */
 static void dyn_object_prepare(const model_t *m, const placement_t *pl, uint32_t index) {
     dyn_obj.count = 0;
     dyn_obj_main = -1;
+    dyn_obj_shadow = -1;
     if (!dyn_lights_on) return;
     float c[3];
     const float r = object_sphere(m, pl, c);
     int idx[DYNLIGHT_PER_OBJECT];
     const int n = dynlight_pick(&dyn_frame, &dyn_set, c, r, (int)index, idx);
-    if (n > 0) dyn_obj_main = idx[0];
+    for (int k = 0; k < n; k++)
+        if (!(dyn_frame.l[idx[k]].flags & DYNLIGHT_F_PORT_HELD)) { dyn_obj_main = idx[k]; dyn_obj_shadow = k; break; }
     const float *ve = view_mat.elem;   /* column major: element 3 k + j is world axis k's j-th view coordinate, translation at 9..11 */
     for (int k = 0; k < n; k++) {
         dynlight_draw_light_t *d = &dyn_obj.l[dyn_obj.count++];
@@ -9468,8 +9614,8 @@ static void fairy_capture(const model_t *m, const placement_t *pl, uint32_t plac
         f->radius[k] = r < FAIRY_FOOT_MIN ? FAIRY_FOOT_MIN : r > FAIRY_FOOT_MAX ? FAIRY_FOOT_MAX : r;
         f->feet++;
     }
-    if (dyn_obj.count > 0) {   /* dynlight_pick's first: the brightest light reaching the object (view space after dyn_object_prepare) */
-        view_to_world(dyn_obj.l[0].pos, f->light);
+    if (dyn_obj_shadow >= 0) {   /* dynlight_pick's brightest light reaching the object that is no held weapon's (view space after dyn_object_prepare) */
+        view_to_world(dyn_obj.l[dyn_obj_shadow].pos, f->light);
         f->lit = 1;
     }
     f->extra = 0;
@@ -9488,6 +9634,7 @@ static void fairy_capture(const model_t *m, const placement_t *pl, uint32_t plac
         for (int i = 0; i < n && f->extra < SHADOW_FOOT_LAYERS; i++) {
             if (dyn_lights_on && idx[i] == dyn_obj_main) continue;
             const dynlight_frame_light_t *l = &lamps[idx[i]];
+            if (l->flags & DYNLIGHT_F_PORT_HELD) continue;   /* a sword in a hand casts no cone */
             const float dx = l->pos[0] - c[0], dy = l->pos[1] - c[1], dz = l->pos[2] - c[2];
             const float w = shadow_foot_layer_weight(shz_sqrtf(dx * dx + dy * dy + dz * dz), l->radius);   /* the farther the light, the fainter */
             if (!(w > 0.0f)) continue;
@@ -9989,15 +10136,16 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 continue;
             }
             uint8_t kind = m->kind[shader];
+            const int sh4 = translucent && kind == 2 && shader < 32 && (m->sh4der_mask >> shader & 1u);   /* SH4DER-DC: untextured, its map is never looked up */
             int tex_scope = m->character ? TEXCAP_SCOPE_ACTOR : TEXCAP_SCOPE_NONE;   /* the performance cap reaches actors only */
-            gpu_texture *t = texture_for_scope(m->num_limit[shader] ? numeric_entry(m, (unsigned)shader) : m->tex[shader], tex_scope);
+            gpu_texture *t = sh4 ? NULL : texture_for_scope(m->num_limit[shader] ? numeric_entry(m, (unsigned)shader) : m->tex[shader], tex_scope);
             if (!t && m->num_limit[shader]) t = texture_for_scope(m->tex[shader], tex_scope);   /* digit upload failed: the static bitmap, not a blank part */
             if (hero512_on && t && !m->num_limit[shader]) t = hero512_pick(m->tex[shader], t);   /* a character's 512 px map while it is resident (cutscenes) */
             if (t && (m->cc[shader] & MODEL_CC_MAP) && cc_colour.m == m && (kind == 0 || kind == 3)) {   /* step 2: the actor's tinted copy, guard allowing */
                 gpu_texture *ct = cc_copy_texture(m->tex[shader], cc_colour.row[(m->cc[shader] & 15u) - 1], tex_scope);
                 if (ct) t = ct;
             }
-            if (!t && kind != 4) { draw_part_missing = 1; continue; }
+            if (!t && kind != 4 && !sh4) { draw_part_missing = 1; continue; }
             if (pose_part_culled(m, part)) continue;   /* beyond one plane with every node it moves: the triangle loop would reject all of it */
             /* glass (ENV_LEVEL_GLASS, docs "Glass"): OpenCE's tint pass, the base (diffuse / frost) pass if it has a map, the reflection (draw_glass_part) */
             const model_env_t *glass = translucent && m->has_glass && m->env[shader].glass && draw_fade <= 0.0f ? &m->env[shader] : NULL;
@@ -10026,7 +10174,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             if (draw_fade > 0.0f) draw_alpha = (uint8_t)(draw_alpha * draw_fade);
             pvr_poly_hdr_t mul;
             if (t && kind == KIND_MULTIPLY) mul = multiply_header(&t->tr);
-            const pvr_poly_hdr_t *header = !t ? &glass_header :
+            const pvr_poly_hdr_t *header = sh4 ? &sh4der_header : !t ? &glass_header :
                 !translucent ? &t->op : kind == 2 || screen ? (m->cortana ? &t->add_full : &t->add) : kind == KIND_MULTIPLY ? &mul : &t->tr;
             if (screen)   /* the additive glow: the glass tint x SCREEN_GLASS_GAIN (draw_part's draw_kind 4 flat colour), feathered */
                 for (int k = 0; k < 3; k++) glass_rgb[k] *= SCREEN_GLASS_GAIN;
@@ -10042,7 +10190,12 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             draw_unlit = use_lighting && kind != 0 && kind != 4 && kind != KIND_MULTIPLY && shader_unlit_screen(m, shader);   /* B3: an unlit screen */
             draw_tint = kind == 2 ? (shader < 32 && (m->meter_mask >> shader & 1u) ? meter_tint : actor_tint_of(m, (unsigned)shader)) : NULL;   /* P2: the actor's tinted additive shader; a viewer gauge breathes */
             draw_cc = (kind == 0 || kind == 3) && m->cc[shader] && !(m->cc[shader] & MODEL_CC_MAP) && cc_colour.m == m ? cc_colour.rgb[(m->cc[shader] & 15u) - 1] : NULL;   /* step 1 */
+            if (sh4) {   /* this instance's tubes, blocker and pulse (a few FSCA), its phase from draw_weapon_mesh */
+                sh4der_prepare(&sh4der_fr, &sh4der_params, sh4der_tick() + sh4der_phase, 1.0f);   /* fade 1: the port has no active camouflage */
+                draw_sh4der = 1;
+            }
             draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL);
+            draw_sh4der = 0;
             draw_unlit = 0;
             draw_tint = NULL;
             draw_cc = NULL;
@@ -11101,6 +11254,7 @@ static void capture_held(const model_t *m, const placement_t *pl, const anim_mat
     anim_mat_mul(&place, &local, &world);
     held_card_t *h = &held_cards[held_count++];
     h->model = (uint16_t)w;
+    h->actor = pl->actor;
     memcpy(h->pos, world.elem + 9, 12);
     shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)h->r);   /* column-major -> row-major */
     const anim_mat_t *trigger = weapon_muzzle_local(&models[w]);
@@ -11124,6 +11278,7 @@ static void capture_player_seat_held(const model_t *m, const placement_t *pl, co
     anim_mat_mul(&place, &local, &world);
     held_card_t *h = &held_cards[held_count++];
     h->model = (uint16_t)w;
+    h->actor = -1;
     memcpy(h->pos, world.elem + 9, 12);
     shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)h->r);   /* column-major -> row-major */
 }
@@ -11151,6 +11306,7 @@ static void capture_bot_held(model_t *m, const placement_t *pl, const anim_mat_t
     anim_mat_mul(&place, &local, &world);
     held_card_t *h = &held_cards[held_count++];
     h->model = (uint16_t)w;
+    h->actor = b->actor;
     memcpy(h->pos, world.elem + 9, 12);
     shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)h->r);   /* column-major -> row-major */
     const anim_mat_t *trigger = weapon_muzzle_local(&models[w]);
@@ -11173,6 +11329,7 @@ static void capture_cine_held(const placement_t *pl) {
     if (held_count >= GP_MAX_ACTORS) return;
     held_card_t *h = &held_cards[held_count++];
     h->model = pl->model;
+    h->actor = -1;
     memcpy(h->pos, pl->pos, sizeof(h->pos));
     memcpy(h->r, pl->r, sizeof(h->r));
 }
@@ -11807,6 +11964,7 @@ static void draw_held_cards(uint32_t argb) {
         held_card_t *h = &held_cards[held_count++];
         static const float flat[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
         h->model = (uint16_t)w;
+        h->actor = -1;
         memcpy(h->r, flat, sizeof(flat));
         h->pos[0] = p->pos[0]; h->pos[1] = p->pos[1]; h->pos[2] = p->pos[2] + 0.08f;
     }
@@ -11815,7 +11973,9 @@ static void draw_held_cards(uint32_t argb) {
         const model_t *m = &models[h->model];
         const impostor_t *im = m->card;
         if (!im || !m->card_mem || m->held_mesh) {   /* the atlas is not resident (VRAM), or the card lacks its additive blade (held_mesh): the weapon is its mesh */
+            sh4der_phase = h->actor >= 0 ? 57u * (uint32_t)h->actor : 0u;   /* SH4DER-DC: each holder's sword out of step with the squad's */
             draw_weapon_mesh(h->model, h->pos, h->r);
+            sh4der_phase = 0;
             continue;
         }
         const shz_mat3x3_t *rot = (const shz_mat3x3_t *)h->r;   /* row-major read column-major: _transpose is r * v */

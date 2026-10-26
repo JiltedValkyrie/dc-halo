@@ -67,6 +67,7 @@ typedef struct motion_card { struct motion_card *next; unsigned clip; struct { s
 typedef struct { int distant,hero,has_opaque,card_only,character; void *card_mem; motion_card_t *motion_cards; int machine; struct motion_card *motion_slot_owner; } model_t;
 typedef struct { int cinema_anim,movie_star,non_speaking,representation; struct { int anim; float t; } anim; unsigned cull; int actor; int kind; int vehicle; } placement_t;
 static float far_gameplay = 90.0f;   /* level.c: map_far x draw_scale */
+static int firefight_mode;   /* level.c: OUTPOST / FIREFIGHT run (the copied choice's list_full reads it, abdcc61); 0: the campaign */
 static int placement_shooter(const placement_t *pl) { (void)pl; return 0; }
 static int placement_enemy(const placement_t *pl) { (void)pl; return 0; }
 static int far_scenery(const placement_t *pl) { (void)pl; return 0; }

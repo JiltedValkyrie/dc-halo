@@ -286,7 +286,7 @@ static const char *const armour_notes[] = { "No shine on the Chief's visor.",
 static const char *const lighting[] = { "< FIXED SUN >", "< ROOM LIGHT >", "< ROOM + LAMPS >", "< ROOM + ALL LAMPS >" };
 static const char *const lighting_notes[] = { "One grey sun in every room.",
                                               "Models take the light under them, as Halo.",
-                                              "Also alarm lights, fires and screens light models and nearest walls.",
+                                              "Also alarm lights, fires, screens and swords light models and nearest walls.",
                                               "Lamps light every wall they reach, as Halo." };
 
 static const char *const video_shape_names[VIDEO_SHAPE_COUNT] = { "4:3", "16:10", "16:9" };
