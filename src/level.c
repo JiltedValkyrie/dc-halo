@@ -3872,7 +3872,7 @@ static void set_camera(void) {
     shz_vec3_t vr = shz_vec3_init(right_axis[0], right_axis[1], right_axis[2]);
     shz_vec3_t vu = shz_vec3_init(up_axis[0], up_axis[1], up_axis[2]);
     shz_vec3_t vf = shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]);
-    float shake = rumble_scripted_scale();
+    float shake = pause_active ? 0.0f : rumble_scripted_scale();   /* a paused frame is still: the scripted effect is kept for the resume (rumble_pause), not drawn */
     shake_eye = 0.0f;
     if(shake > 0.0f) {
         uint32_t seed = (uint32_t)(timer_ms_gettime64() * 30 / 1000) * 0x9E3779B1u;   /* one shake a tick, as on the Xbox */

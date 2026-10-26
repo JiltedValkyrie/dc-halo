@@ -82,6 +82,7 @@ class Wiring(unittest.TestCase):
         pause = pause[:pause.index("int action=pause_menu->launch_level;")]
         self.assertIn("rumble_apply_strength();", pause)   # a RUMBLE STRENGTH change in the paused menu holds on resume
         self.assertEqual(level.count("rumble_set_strength("), 1)   # only rumble_apply_strength
+        self.assertIn("float shake = pause_active ? 0.0f : rumble_scripted_scale();", level)   # a paused frame does not jitter behind the menu
 
     def test_rumble_strength_wiring(self):
         level = read("src/level.c")
