@@ -341,6 +341,19 @@ typedef struct {
 } menu_t;
 /* FIGHT row: a side is offered when the disc can host it; FORERUNNER (side 2) only with OUTPOST_RELEASE */
 static inline int menu_ff_side_ok(const menu_t *m, int side) { return side >= 0 && side < MENU_FF_SIDES && (m->ff_sides >> side & 1u) && (OUTPOST_RELEASE || side < 2); }
+/* FIREFIGHT's PLAYERS row (OUTPOST_RELEASE): a match seats the recruited bots of the ROSTER seats, in seat order (outpost_team.h ot_apply's rule), so the row offers 1 + that many players and no more.
+ * ids[] gets the seated roster rows (up to three); without OUTPOST_RELEASE the three companions are always there. The stored choice (HALOFIRE) is kept as it is; what the page shows and steps is the choice clamped. */
+static inline unsigned menu_ff_bots_seated(const menu_t *m, uint8_t ids[OPS_SLOTS]) {
+    unsigned n = 0;
+    if (!OUTPOST_RELEASE) return OPS_SLOTS;
+    for (unsigned s = 0; s < OPS_SLOTS; s++) {
+        const unsigned id = m->op.slot[s];
+        if (id < OPS_ROSTER && m->op.bot[id].state == OPS_BOT_RECRUITED) { if (ids) ids[n] = (uint8_t)id; n++; }
+    }
+    return n;
+}
+static inline unsigned menu_ff_players_max(const menu_t *m) { return 1u + menu_ff_bots_seated(m, NULL); }
+static inline unsigned menu_ff_players_of(const menu_t *m, unsigned stored) { const unsigned top = menu_ff_players_max(m); return stored > top ? top : stored; }
 /* FIREFIGHT's ARENA row: the picks the chosen side's host offers (one bit each, MENU_FF_ARENAS; none known: the flat PURGATORY and TERMINUS), and a choice kept inside them. */
 static inline unsigned menu_ff_arena_mask(const menu_t *m) {
     const unsigned mask = m->ff_side >= 0 && m->ff_side < MENU_FF_SIDES ? m->ff_arenas[m->ff_side] : 0u;
