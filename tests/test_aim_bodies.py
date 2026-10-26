@@ -17,7 +17,7 @@ class Wiring(unittest.TestCase):
     def test_the_placement_carries_the_aim_and_the_draw_uses_it(self):
         self.assertIn("animator_t anim; uint8_t aim_on, aim_moving; int16_t aim_idle; float aim[3], aim_yaw; uint8_t outpost_pl; } placement_t;", LEVEL)
         fn = body("static void pose_aim_placement(")
-        self.assertIn("pose_layers_t l = { pl->anim.anim, pl->anim.t, -1, 0, -1, 0, -1, 0.0f, 1.0f };", fn)
+        self.assertIn("pose_layers_t l = { pl->anim.anim, pl->anim.t, -1, 0, -1, 0, -1, 0.0f, 1.0f, .aim_on = 0 };", fn)
         self.assertIn("aim_layer(m, pl->aim_idle, pl->aim_moving, pl->aim_yaw, pl->aim, &l);", fn)
         self.assertIn("else if (posed && pl->aim_on && !cinema_mode)\n            PROFILE_JOB(FP_ANIMATION, pose_aim_placement(m, pl, skin));", LEVEL)
         self.assertLess(LEVEL.index("pose_aim_placement(m, pl, skin));"), LEVEL.index("pose_placement(m, &pl->anim, pl->cinema_anim, pl->mouth_aperture, skin));", LEVEL.index("pose_aim_placement(m, pl, skin));")))   # before the plain pose
