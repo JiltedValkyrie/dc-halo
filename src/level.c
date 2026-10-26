@@ -11444,6 +11444,7 @@ static void draw_held_cards(uint32_t argb) {
 }
 
 static void ff_draw_held_sprites(uint32_t n);
+static void ff_draw_missing_sprites(void);
 static void ff_loot_collect(void);
 static void draw_cards(void) {
     frame_cards = 0;
@@ -11500,13 +11501,14 @@ static void draw_cards(void) {
     }
     if (firefight_mode) {   /* Halo: DCE DEPARTURE: the weapons the ARMED ACTORS hold are flat sprites (src/ff_sprites.h, her playtest 2); every pickup lying on the ground is drawn as in the campaign (her boot feedback
                              * 2026-10-25): the ring's by draw_models (its card or its model), the drops of the dead and of the player by draw_held_cards' dropped-weapon loop, which is run with no actor card in
-                             * the list so it draws those and only those. The loot list below feeds the floor glow and the first seconds' light shaft (draw_loot_beacons). */
+                             * the list so it draws those and only those. The loot list below feeds the floor glow and the light shaft that stays until the pickup is taken (draw_loot_beacons); a dropped weapon whose model is not in this host's pak (ff_loot model -1) is a flat default sprite, so no pickup is empty. */
         ff_loot_collect();
         ff_draw_held_sprites(held_count);
         const uint32_t actor_cards = held_count;
         held_count = 0;
         draw_held_cards(argb);
         held_count = actor_cards;
+        ff_draw_missing_sprites();
         return;
     }
     draw_held_cards(argb);
@@ -12319,6 +12321,24 @@ static void ff_sprite(const float a[3], const float b[3], float half, uint32_t r
 }
 
 /* the weapons the armed actors hold (capture_held, held_cards[0 .. n): an actor whose weapon has no model in this host's pak is not captured and holds nothing) as sprites along the weapon's own axis (its x, forward) from the grip: the model's bounds, else the kind's table */
+/* A dropped weapon whose world model is not in this host's pak (b30 has no sniper rifle or shotgun, d40 no sniper rifle: weapon_world_model gives -1, so draw_held_cards has nothing to draw) is the old flat default sprite lying on the
+ * floor (ffs_default_len of its kind, along its yaw), for that case only: no pickup is empty. The ring never needs it (it only offers what the host's pak holds). */
+static void ff_draw_missing_sprites(void) {
+    for (unsigned i = 0; i < ff_loot_count && verts_left > FFS_VERTS; i++) {
+        const ff_loot_t *e = &ff_loot[i];
+        if (e->model >= 0) continue;
+        const float dx = e->pos[0] - cam[0], dy = e->pos[1] - cam[1], dz = e->pos[2] - cam[2];
+        if (dx * dx + dy * dy + dz * dz > FFS_REACH * FFS_REACH) continue;
+        float len = ffs_default_len(e->kind) * FFS_GROW;
+        const float half = ffs_half_from_len(ffs_default_len(e->kind)) * FFS_GROW;
+        const shz_sincos_t sc = shz_sincosf(e->yaw);
+        const float a[3] = { e->pos[0] - sc.cos * len * 0.5f, e->pos[1] - sc.sin * len * 0.5f, e->pos[2] + half };
+        const float b[3] = { e->pos[0] + sc.cos * len * 0.5f, e->pos[1] + sc.sin * len * 0.5f, e->pos[2] + half };
+        const uint32_t rgb = ffs_rgb(e->kind);
+        ff_sprite(a, b, half, rgb, e->kind == GP_PICKUP_HEALTH ? 0xffd02020u : ffs_top_rgb(rgb));
+    }
+}
+
 static void ff_draw_held_sprites(uint32_t n) {
     for (uint32_t k = 0; k < n && verts_left > FFS_VERTS; k++) {
         const held_card_t *h = &held_cards[k];
@@ -16326,7 +16346,7 @@ static void firefight_pickup_tags_draw(void) {
     for (unsigned i = 0; i < ff_loot_count; i++) {
         memcpy(pos[i], ff_loot[i].pos, sizeof(pos[i])); kinds[i] = ff_loot[i].kind;
         const int mi = ff_loot[i].model;   /* the real item's model: its upper bound is where the tag starts (a rocket launcher and an ammo box each get their own gap) */
-        top[i] = ffp_item_top(mi >= 0 && (uint32_t)mi < model_count ? models[mi].hi[2] : -1.0f);
+        top[i] = ffp_item_top(mi >= 0 && (uint32_t)mi < model_count ? models[mi].hi[2] : FFP_TOP_UNKNOWN);
     }
     fft_view_t v;
     memcpy(v.cam, cam, sizeof(v.cam)); memcpy(v.right, right_axis, sizeof(v.right)); memcpy(v.up, up_axis, sizeof(v.up)); memcpy(v.fwd, fwd_axis, sizeof(v.fwd));

@@ -50,7 +50,7 @@ class Wiring(unittest.TestCase):
         self.assertNotIn("FFP_FLOATING_TAGS 0", self.header)   # no settings row: the switch is a source constant
         self.assertIn("ffp_collect(&v, feet, (const float (*)[3])pos, top, kinds, (int)ff_loot_count, tags);", fn)
         self.assertIn("ff_tp_prev_eye[0] : cam[0]", fn)   # the third person view measures from the player, not the camera   # anchored on the real item's top, not on a stand-in
-        self.assertIn("top[i] = ffp_item_top(mi >= 0 && (uint32_t)mi < model_count ? models[mi].hi[2] : -1.0f);", fn)
+        self.assertIn("top[i] = ffp_item_top(mi >= 0 && (uint32_t)mi < model_count ? models[mi].hi[2] : FFP_TOP_UNKNOWN);", fn)
         self.assertIn("p.y -= (float)FFP_CLEAR_PX;", self.header)   # the name ends above the model
         self.assertIn("if (p.y > (float)FFP_BOTTOM_PX) p.y = (float)FFP_BOTTOM_PX;", self.header)   # an item below the screen keeps its tag on the bottom edge
 

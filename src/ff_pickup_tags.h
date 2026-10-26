@@ -35,6 +35,7 @@
 #define FFP_LIFT 0.55f          /* wu above the pickup's position where the plate's bottom edge is anchored when the item's own height is not known */
 #define FFP_TOP_MIN 0.08f       /* wu: the least height of an item's top above its position (a flat box still gets a gap) */
 #define FFP_TOP_MAX 1.20f       /* ... and the most (a bad model bound never lifts a tag off the screen) */
+#define FFP_TOP_UNKNOWN -1.0f   /* the caller's "no model at hand" (ffp_item_top's argument); a real bound is never exactly this */
 #define FFP_TOP_DEFAULT 0.25f   /* the height of an item whose model is not at hand */
 #define FFP_BOTTOM_PX 450       /* layout px: the lowest the tag's anchor sits (the name, 12 px under it, stays on the screen) */
 #define FFP_CLEAR_PX 16         /* layout px the tag is lifted over the projected top of the item: the name (12 px under the anchor) then ends just above the model, not on it */
@@ -146,8 +147,8 @@ static inline float ffp_plate_alpha(float distance) { return ffp_label_alpha(dis
 
 /* The height of an item's top above its position, from its model's upper bound `hi_z` (wu, model space; a negative value: the model is not at hand): clamped to FFP_TOP_MIN..FFP_TOP_MAX. */
 static inline float ffp_item_top(float hi_z) {
-    if (hi_z < 0.0f) return FFP_TOP_DEFAULT;
-    return hi_z < FFP_TOP_MIN ? FFP_TOP_MIN : hi_z > FFP_TOP_MAX ? FFP_TOP_MAX : hi_z;
+    if (!(hi_z == hi_z) || hi_z == FFP_TOP_UNKNOWN) return FFP_TOP_DEFAULT;   /* NaN fails every compare below: it is "not known" too; the one sentinel is exactly FFP_TOP_UNKNOWN */
+    return hi_z < FFP_TOP_MIN ? FFP_TOP_MIN : hi_z > FFP_TOP_MAX ? FFP_TOP_MAX : hi_z;   /* any other negative bound (and -inf) is a flat item: the least, +inf the most */
 }
 
 /* pos[i] / kinds[i]: the pickups (GP_PICKUP_*), n of them. top[i] (wu above pos[i]) is the item's own top (ffp_item_top): the tag is anchored there and lifted FFP_CLEAR_PX pixels so it clears the
