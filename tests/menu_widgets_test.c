@@ -129,7 +129,9 @@ int main(void) {
     CHECK(mw_wrap_lines(&sink, MW_FONT_SMALL, "Halo's high models while the budget lasts. More CPU. Marines: next load.", 200, 100) == n);
     reset();
     n = mw_wrap(&sink, MW_FONT_SMALL, 0, 0, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA B", MW_BODY, 100, 16, 5, 100);
-    CHECK(n == 2 && strlen(texts[0]) == 36);
+    /* a word wider than the line is broken hard at the width (7238bd8): 36 x 8 px at 100 px = 12 bytes a line, nothing lost, then the next word */
+    CHECK(n == 4 && n == text_count && strlen(texts[0]) == 12 && strlen(texts[1]) == 12 && strlen(texts[2]) == 12 && !strcmp(texts[3], "B"));
+    for (int i = 0; i < text_count; i++) CHECK(8 * (int)strlen(texts[i]) <= 100);
     reset();
     CHECK(mw_wrap(&sink, MW_FONT_SMALL, 0, 0, "one two three four five six seven eight nine ten", MW_BODY, 80, 16, 2, 100) == 2);
     CHECK(mw_wrap_lines(&sink, MW_FONT_SMALL, "", 100, 100) == 0);
