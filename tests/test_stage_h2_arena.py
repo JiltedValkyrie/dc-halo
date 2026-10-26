@@ -84,6 +84,34 @@ class Lockout(unittest.TestCase):
             st.stage(src, host, "lockout", force=True)                                            # a re-stage keeps the pak as it is
             self.assertEqual((host / "bitmaps.pak").read_bytes(), pak)
 
+    def test_the_objects_variant_is_staged_on_request_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            src = tmp / "h2"
+            c2.main(["lockout.map", "--out", str(src), "--objects"])
+            self.assertTrue((src / "lockout.objects.dcb").exists() and (src / "lockout.dcb").exists())
+            self.assertGreater((src / "lockout.objects.dcb").stat().st_size, (src / "lockout.dcb").stat().st_size)   # the crates and scenery
+            for objects in (False, True):
+                host = tmp / ("with" if objects else "plain")
+                (host / "bsp").mkdir(parents=True)
+                (host / "bitmaps.pak").write_bytes(fake_pak([1, 2, 3], 10)[0])
+                (host / "tagindex.bin").write_bytes(b"DCTI" + struct.pack("<I", 3000) + bytes(16))
+                (host / "bsp" / "c40_a.dcm").write_bytes(st.splice_phys((src / "lockout.dcm").read_bytes(), bytes(range(64))))
+                st.stage(src, host, "lockout", objects=objects)
+                stem = "lockout.objects" if objects else "lockout"
+                self.assertEqual((host / "bsp" / "lockout.dcb").read_bytes(), (src / f"{stem}.dcb").read_bytes())
+                self.assertEqual((host / "bsp" / "lockout.dco").read_bytes(), (src / f"{stem}.dco").read_bytes())
+                self.assertEqual(len(st.read_pak((host / "bitmaps.pak").read_bytes())), 3 + len(st.read_pak((src / f"{stem}.h2bm").read_bytes())))
+            self.assertFalse((src / "lockout.objects.dcc").exists())   # the collision is shared: no objects variant of it (yet)
+            (src / "lockout.objects.dcb").unlink()
+            host = tmp / "again"
+            (host / "bsp").mkdir(parents=True)
+            (host / "bitmaps.pak").write_bytes(fake_pak([1], 1)[0])
+            (host / "bsp" / "c40_a.dcm").write_bytes(st.splice_phys((src / "lockout.dcm").read_bytes(), bytes(range(64))))
+            with self.assertRaises(FileNotFoundError):   # asked for, not converted: nothing is written
+                st.stage(src, host, "lockout", objects=True)
+            self.assertFalse((host / "bsp" / "lockout.dcb").exists())
+
     def test_low_tag_ids_are_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)

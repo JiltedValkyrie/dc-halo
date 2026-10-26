@@ -62,7 +62,7 @@ typedef struct {
 #define GALLERY_MODE 1
 /* FIREFIGHT (src/firefight.h, level.c level_firefight): the wave mode of the main menu, after DREAMCAST MAGIC. A Halo: DCE DEPARTURE, not OpenCE. Kill switch: 0 hides the row. */
 #define FIREFIGHT_MODE 1
-#define MENU_FF_ARENAS 13   /* firefight.h FF_PICKS (level.c asserts it): PURGATORY, TERMINUS, the real-level LANDFALL, HIGH GROUND (b30), ICEFALL, WHITEOUT (c40), then OUTPOST's six flat missions LANDFALL, SALT PAN, KESTREL YARD, VARGA RING, LOW CAIRN, DEAD LIGHT, then the Halo 2 war game LOCKOUT */
+#define MENU_FF_ARENAS 14   /* firefight.h FF_PICKS (level.c asserts it): PURGATORY, TERMINUS, the real-level LANDFALL, HIGH GROUND (b30), ICEFALL, WHITEOUT (c40), then OUTPOST's six flat missions LANDFALL, SALT PAN, KESTREL YARD, VARGA RING, LOW CAIRN, DEAD LIGHT, then the Halo 2 war games LOCKOUT, ZANZIBAR */
 #define MENU_FF_SIDES 3   /* FLOOD, COVENANT, FORERUNNER (OUTPOST O10: the side is offered only with OUTPOST_RELEASE and only when level_firefight_sides has its bit); firefight_waves.h FF_SIDES may be smaller until the sentinels land (level.c asserts >=) */
 #define MENU_FF_ROWS 8    /* PAGE_FIREFIGHT: FIGHT, ARENA, DIFFICULTY, FRAME RATE, PLAYERS, START, HIGH SCORES, CODEX */
 #define MENU_FF_ROW_DIFF 2   /* EASY / NORMAL / HEROIC / LEGENDARY (src/firefight_difficulty.h, docs/plans/OUTPOST_MISSIONS.md 3.1), default NORMAL = today's waves, kept in HALOFIRE (ffd_level_from_flags) */

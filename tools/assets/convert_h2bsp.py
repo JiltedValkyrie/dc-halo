@@ -432,7 +432,7 @@ def main(argv=None):
     ap.add_argument("--no-textures", action="store_true", help="geometry only: every material without a bitmap")
     ap.add_argument("--limit", type=int, default=TEXTURE_LIMIT, help="texture side cap in pixels (the campaign's 128)")
     ap.add_argument("--lm-gain", type=float, default=LM_GAIN, help="lightmap to vertex colour gain")
-    ap.add_argument("--no-objects", action="store_true", help="leave the scenario's scenery, machines and crates out (h2_objects.py)")
+    ap.add_argument("--objects", action="store_true", help="ALSO write the variant with the scenario's scenery, machines and crates (h2_objects.py): <short>.objects.{dcb,dco,dcn,h2bm}; the plain files stay")
     ap.add_argument("--no-collision", action="store_true", help="skip <short>.dcc / <short>.dcm")
     ap.add_argument("--no-instances", action="store_true", help="level collision only, the placed instances left out")
     ap.add_argument("--phys-from", help="a host map's .dcm whose biped physics section the new .dcm carries")
@@ -441,7 +441,7 @@ def main(argv=None):
     mp = h2bsp.open_map(a.map)
     b = h2bsp.Bsp(mp, a.bsp)
     short = b.name.split("\\")[-1]
-    blob, owners, cones, meta, obj, tex = convert(b, mp, a.obj, not a.no_textures, a.limit, a.tag_base, a.lm_gain, not a.no_objects)
+    blob, owners, cones, meta, obj, tex = convert(b, mp, a.obj, not a.no_textures, a.limit, a.tag_base, a.lm_gain, False)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{short}.dcb").write_bytes(blob)
@@ -449,6 +449,16 @@ def main(argv=None):
     (out / f"{short}.dcn").write_bytes(cb.pack_cones(cones))
     if tex:
         (out / f"{short}.h2bm").write_bytes(tex)   # DCBM pak of the Halo 2 textures only (tag ids from --tag-base); P5 merges it into the host's bitmaps.pak
+    if a.objects:   # the variant a build stages with H2_OBJECTS=1 (build_map.py stage_h2_arenas): the same level plus its placed objects, its own texture pak
+        blob2, owners2, cones2, meta2, _o2, tex2 = convert(b, mp, False, not a.no_textures, a.limit, a.tag_base, a.lm_gain, True)
+        (out / f"{short}.objects.dcb").write_bytes(blob2)
+        (out / f"{short}.objects.dco").write_bytes(cb.pack_owners(owners2))
+        (out / f"{short}.objects.dcn").write_bytes(cb.pack_cones(cones2))
+        if tex2:
+            (out / f"{short}.objects.h2bm").write_bytes(tex2)
+        meta["with_objects"] = dict(triangles=meta2["triangles"], vertices=meta2["vertices"], chunks=meta2["chunks"], bytes=len(blob2), textures=meta2["textures"],
+                                    texture_bytes=meta2["texture_bytes"], objects=meta2["objects"])
+        print(f"  objects variant: {meta2['triangles']} tris, {len(blob2) / 1048576:.2f} MB dcb, {meta2['textures']} textures {meta2['texture_bytes'] / 1048576:.2f} MB, placed {meta2['objects']['placed']}")
     if not a.no_collision:
         dcc, dcm, rep_ = collision_files(b, not a.no_instances, host_phys(a.phys_from) if a.phys_from else b"")
         (out / f"{short}.dcc").write_bytes(dcc)

@@ -90,14 +90,14 @@ class ArenaWiring(unittest.TestCase):
         import re
         names = ["PURGATORY", "TERMINUS", "LANDFALL", "HIGH GROUND", "ICEFALL", "WHITEOUT"]
         o6 = ["LANDFALL", "SALT PAN", "KESTREL YARD", "VARGA RING", "LOW CAIRN", "DEAD LIGHT"]   # OUTPOST O6: the missions' flat arenas, picks 6..11
-        h2 = ["LOCKOUT"]   # H2b: the Halo 2 war games, pick 12 on
+        h2 = ["LOCKOUT", "ZANZIBAR"]   # H2b: the Halo 2 war games, picks 12 and 13
         quoted = ", ".join(f'"{n}"' for n in names + o6 + h2)
         self.assertIn("static const char *const ff_pick_names[FF_PICKS] = { " + quoted + " };", read("src/firefight.h"))
         menu_n = int(re.search(r"#define MENU_FF_ARENAS (\d+)", read("src/menu.h")).group(1))
-        self.assertIn(menu_n, (6, 12, 13))   # 12 once d2's MISSIONS page offers O6's arenas, 13 with the Halo 2 war game
+        self.assertIn(menu_n, (6, 12, 13, 14))   # 12 once d2's MISSIONS page offers O6's arenas, 13 and 14 with the Halo 2 war games
         self.assertIn("static const char *const arenas[MENU_FF_ARENAS] = { " + ", ".join(f'"{n}"' for n in (names + o6 + h2)[:menu_n]) + " };", read("src/menu_draw.c"))
         table = read("src/firefight_arenas.h")
-        self.assertEqual(re.findall(r'"([A-Z ]+)", (\d+),\n    \}', table), [("LANDFALL", "2"), ("HIGH GROUND", "3"), ("ICEFALL", "4"), ("WHITEOUT", "5"), ("LOCKOUT", "12"), ("LOCKOUT", "12")])   # the last two: the Halo 2 war game on c40 and b30
+        self.assertEqual(re.findall(r'"([A-Z ]+)", (\d+),\n    \}', table), [("LANDFALL", "2"), ("HIGH GROUND", "3"), ("ICEFALL", "4"), ("WHITEOUT", "5"), ("LOCKOUT", "12"), ("LOCKOUT", "12"), ("ZANZIBAR", "13"), ("ZANZIBAR", "13")])   # the last four: the Halo 2 war games on c40 and b30
         level = read("src/level.c")
         self.assertIn("unsigned level_firefight_arenas(int side) {", level)
         self.assertIn("if (!FIREFIGHT_BSP_ARENA || ff_pick_flat_row(pick) >= 0) return NULL;", level)
@@ -113,13 +113,18 @@ class ArenaHalo2(unittest.TestCase):
 
     def test_pick_and_hosts_agree(self):
         import arena_bake
-        hosts, pick, name = arena_bake.H2_ARENAS["lockout"]
-        self.assertEqual(hosts, ("c40", "b30"))
-        self.assertIn(f"#define FF_PICK_H2 {pick}", read("src/firefight.h"))
-        self.assertIn('"' + name + '" };', read("src/firefight.h").split("ff_pick_names[FF_PICKS]")[1].splitlines()[0])
+        import re
+        header = read("src/firefight.h")
+        first = int(re.search(r"#define FF_PICK_H2 (\d+)", header).group(1))
+        names = re.search(r"ff_pick_names\[FF_PICKS\] = \{ (.*?) \};", header).group(1).replace('"', "").split(", ")
         table = read("src/firefight_arenas.h")
-        for h in hosts:
-            self.assertIn(f'"{h}", 0, "lockout"', table)
+        for k, (short, (hosts, pick, name)) in enumerate(arena_bake.H2_ARENAS.items()):
+            self.assertEqual(pick, first + k)             # the Halo 2 picks follow each other
+            self.assertEqual(names[pick], name)
+            self.assertEqual(hosts, ("c40", "b30"))
+            for h in hosts:
+                self.assertIn('"' + h + '", 0, "' + short + '"', table)
+        self.assertEqual(len(names), first + len(arena_bake.H2_ARENAS))
         self.assertEqual(arena_bake.strip_h2(table).count("(Halo 2)"), 0)
 
     def test_table_without_the_h2_rows_is_the_ce_table(self):
@@ -140,7 +145,7 @@ class ArenaHalo2(unittest.TestCase):
             build_map.B = Path(tmp)
             (Path(tmp) / "h2" / "lockout").mkdir(parents=True)
             (Path(tmp) / "h2" / "lockout" / "lockout.dcb").write_bytes(b"x")
-            stage_h2_arena.stage = lambda src, host, name, force=False: calls.append((Path(host).name, name, force))
+            stage_h2_arena.stage = lambda src, host, name, force=False, objects=False: calls.append((Path(host).name, name, force, objects))
             try:
                 dst = Path(tmp) / "disc" / "c40"
                 dst.mkdir(parents=True)
@@ -151,7 +156,24 @@ class ArenaHalo2(unittest.TestCase):
                 self.assertEqual(build_map.stage_h2_arenas("c40", dst), [])            # nothing converted: nothing staged
             finally:
                 build_map.B, stage_h2_arena.stage = saved_b, saved_stage
-        self.assertEqual(calls, [("c40", "lockout", True)])
+        self.assertEqual(calls, [("c40", "lockout", True, False)])   # the plain level unless H2_OBJECTS=1 and the objects variant was converted
+        with tempfile.TemporaryDirectory() as tmp:
+            build_map.B = Path(tmp)
+            (Path(tmp) / "h2" / "lockout").mkdir(parents=True)
+            (Path(tmp) / "h2" / "lockout" / "lockout.dcb").write_bytes(b"x")
+            dst = Path(tmp) / "c40"
+            dst.mkdir()
+            stage_h2_arena.stage = lambda src, host, name, force=False, objects=False: calls.append((Path(host).name, name, force, objects))
+            os.environ["H2_OBJECTS"] = "1"
+            try:
+                calls.clear()
+                build_map.stage_h2_arenas("c40", dst)                                    # asked for, not converted: the plain level, said on the log
+                (Path(tmp) / "h2" / "lockout" / "lockout.objects.dcb").write_bytes(b"x")
+                build_map.stage_h2_arenas("c40", dst)                                    # converted: the variant
+            finally:
+                del os.environ["H2_OBJECTS"]
+                build_map.B, stage_h2_arena.stage = saved_b, saved_stage
+        self.assertEqual(calls, [("c40", "lockout", True, False), ("c40", "lockout", True, True)])
 
 
 class ArenaDisc(unittest.TestCase):

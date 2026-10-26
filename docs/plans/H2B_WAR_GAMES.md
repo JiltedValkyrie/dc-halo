@@ -59,19 +59,20 @@ A Halo CE level for scale: b30a is 42.0k triangles, 2.04 MB `.dcb`, 0.75 MB `.dc
 * **Objects (H2b P7, `h2_objects.py`).** The scenario's scenery, machines and crates (palms, bushes, concrete chunks, crates, barrels, Zanzibar's big wheel, house gate, flywheels and
   blades) are scenario placements, not BSP: each model is read as stored (the bind pose: the wheel and gate stay as the model has them, "static stand-ins"), permutation 0 of every region,
   the third of its six detail levels, and joins the DCBS as chunks of its home cluster, lit like that cluster, textured by the same shader roles. A weapon placed as scenery is left out.
-  `--no-objects` leaves all of it out. **No collision for objects**: the player walks through a crate or a palm (the models' collision tags are the next piece). The orientation is OpenCE's
+  **Off by default**: the hosts are tight on RAM (Zanzibar is 1.60 MB without its objects, 2.48 MB with). `convert_h2bsp.py --objects` ALSO writes the variant `<name>.objects.{dcb,dco,dcn,h2bm}`;
+  a build stages it with `H2_OBJECTS=1` (`build_map.py stage_h2_arenas`; `stage_h2_arena.py --objects`), the plain level otherwise. **No collision for objects**: the player walks through a crate or a palm (the models' collision tags are the next piece). The orientation is OpenCE's
   Halo 1 euler routine assumed for Halo 2: checked by resting (the model's lowest point is within 0.3 wu of the floor under it for 76 of the 101 placements, the rest are mounted or hung
   things). One crate model of Lockout (the lift tube) has a vertex format that is not read and is reported, not placed.
 * The sky tag and the Halo 2 audio are not converted.
 
-## 4. Wired (H2b P6) and what is left
+## 4. Wired (H2b P6, P8) and what is left
 
-LOCKOUT is ARENA pick 12 (`firefight.h FF_PICK_H2`, `FF_PICKS` 13, `ff_pick_names`; `menu.h MENU_FF_ARENAS` 13, `menu_draw.c` names, card note and HIGH SCORES suffix). It is a
-free-play ARENA row like HIGH GROUND: no OUTPOST contract names it yet (`opm_of_pick(12)` is -1; `opm_arenas` is not touched, the linear MISSIONS chain of
+LOCKOUT is ARENA pick 12 and ZANZIBAR pick 13 (`firefight.h FF_PICK_H2`, `FF_PICKS` 14, `ff_pick_names`; `menu.h MENU_FF_ARENAS` 14, `menu_draw.c` names, card notes and HIGH SCORES suffix). They are
+free-play ARENA rows like HIGH GROUND: no OUTPOST contract names it yet (`opm_of_pick(12)` and `(13)` are -1; `opm_arenas` is not touched, the linear MISSIONS chain of
 [OUTPOST_MISSIONS.md](OUTPOST_MISSIONS.md) section 2 gives a WAR GAMES contract its `bsp_pick` 12).
 
-* **Rows.** `src/firefight_arenas.h` holds two Halo 2 rows (hosts c40 and b30), baked by `arena_bake.py` from `assets_build/h2/lockout` (`python tools/assets/convert_h2bsp.py lockout.map --out assets_build/h2/lockout`,
-  needs her `lockout.map`). `arena_bake.py --check` compares the whole table when that folder exists and the Halo CE part alone when it does not; a rewrite without the folder is refused
+* **Rows.** `src/firefight_arenas.h` holds four Halo 2 rows (hosts c40 and b30 for each map), baked by `arena_bake.py` from `assets_build/h2/<name>` (`python tools/assets/convert_h2bsp.py lockout.map --out assets_build/h2/lockout`,
+  the same for `zanzibar.map`; needs her maps; add `--objects` for the objects variant). Zanzibar's row has 4 starts, 20 ring spots, 24 spawn spots, 6 vehicle spots and 12 drive points. `arena_bake.py --check` compares the whole table when that folder exists and the Halo CE part alone when it does not; a rewrite without the folder is refused
   (it would drop the Halo 2 rows).
 * **Staging.** `build_map.py stage_h2_arenas(host, dst)` runs at the end of `stage_map` (campaign map folders c40, b30) and of `stage_firefight_host` (`ffc40` on disc 1): `stage_h2_arena.stage()`
   puts `bsp/lockout.*` beside the host's own BSPs, splices the host's biped rows into the `.dcm`, and merges the Halo 2 textures into the host's `bitmaps.pak`. Without `assets_build/h2/lockout`
