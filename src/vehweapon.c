@@ -221,7 +221,11 @@ static void direction(const vehweapon_t *w, const wpn_mount_t *m, const vehweapo
     const shz_vec3_t n = shz_vec3_scale(d, shz_inv_sqrtf(l2));
     out[0] = n.x; out[1] = n.y; out[2] = n.z;
     /* weapons.c:2476 -> aim_assist.c:542 player_aim_projectile: the gunner is a player, the barrel's direction bends toward what is under the reticle */
-    if (!f->ai && f->player) aim_line_converge(origin, out, f->player_point, f->player_has_target ? f->player_target : NULL, f->player_level, f->player_deviation, out);
+    if (!f->ai && f->player) {
+        vehweapon_player_aim_t *a = f->player;
+        if (!a->asked) { a->asked = 1; a->ok = (uint8_t)(a->resolve && a->resolve(a) != 0); }   /* the first round that fires: the level traces the camera ray now */
+        if (a->ok) aim_line_converge(origin, out, a->point, a->has_target ? a->target : NULL, a->level, a->deviation, out);
+    }
 }
 
 void vehweapon_muzzle(const vehweapon_t *w, const wpn_mount_t *m, const vehweapon_frame_t *f, float origin[3], float dir[3]) {

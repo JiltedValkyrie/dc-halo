@@ -22,8 +22,10 @@
  *       when zoomed`) is not bent at all (:563).
  * The b40 tags (the weap aim assist block, aim.c aim_weapon_from_tag 0x3e4-0x3f4): assault rifle autoaim 6 deg, deviation 0 -> cone 6 deg; Warthog gun autoaim 6, deviation 10
  * -> 10 deg; Scorpion cannon 20; Ghost and Banshee guns 45; c gun turret 10; rocket launcher 0 (its shot never bends).
- * Dreamcast adaptation (the port's vehicle hulls are solid spheres, OpenCE's are collision model surfaces): the trace also skips the player's own vehicle, as the shot
- * itself does (items/projectiles.c :541: a projectile ignores the ultimate parent of its owner), so the point is never on a hull the shot cannot strike. */
+ * Dreamcast adaptation (the port's vehicle hulls are solid spheres, OpenCE's are collision model surfaces): the trace also skips the player's own vehicle and the units
+ * seated in it, as the shot itself does (items/projectiles.c :541: a projectile ignores the ultimate parent of its owner; physics/collisions.c object_test_vector :1686-1768
+ * skips that parent's children with it), so the point is never on a hull or a rider the shot cannot strike.
+ * The trace's start is measured to the unit's object.position (level.c player_unit_origin: the biped's sole, the seat marker, a gunner's vehicle centre of mass). */
 #ifndef DCE_AIM_LINE_H
 #define DCE_AIM_LINE_H
 

@@ -165,6 +165,14 @@ static void passenger(void) {
 }
 
 /* ---- 3. the Warthog gunner through vehweapon.c (the real b40 mount and weapon) ---- */
+static float resolve_point[3];
+static int resolve_calls;
+static int resolve_aim(vehweapon_player_aim_t *a) {   /* the level's vehicle_gun_player_converge stand-in: the point, the Warthog gun's cone (max(10 deviation, 6 autoaim)) */
+    resolve_calls++;
+    memcpy(a->point, resolve_point, sizeof(a->point));
+    a->has_target = 0; a->level = 0.0f; a->deviation = DEG(10);
+    return 1;
+}
 static void gunner(void) {
     const wpn_mount_t *m = wpn_mount_for_vehi(2251);   /* vehicles\warthog\warthog */
     if (!m || !weapon_def_any(m->weapon)) { printf("gunner: skipped (no b40 weapons.bin)\n"); return; }
@@ -188,16 +196,21 @@ static void gunner(void) {
         float p[3];
         plane_point(cam, dir, com, ranges[i] + 3.2f, p);
         vehweapon_shot_t s[VEHWEAPON_MAX_SHOTS];
-        f.player = 0;
+        f.player = NULL;
         int n = vehweapon_tick(&w, m, &f, 1u, 0.0f, s, VEHWEAPON_MAX_SHOTS);   /* error 0: the cone of error is not the question here */
         CHECK(n >= 1, "gunner: a shot");
         const float before = n ? ray_miss(s[0].origin, s[0].dir, p) : 0.0f;
         if (before > worst_before) worst_before = before;
         vehweapon_reset(&w, 3, m->weapon, dir);
         for (int t = 0; t < 120; t++) vehweapon_aim(&w, m, &f, dir);
-        f.player = 1; f.player_has_target = 0; f.player_level = 0.0f; f.player_deviation = DEG(10);   /* the Warthog gun: max(10 deviation, 6 autoaim) */
-        memcpy(f.player_point, p, sizeof(p));
+        vehweapon_player_aim_t aim;
+        memset(&aim, 0, sizeof(aim));
+        aim.resolve = resolve_aim;
+        memcpy(resolve_point, p, sizeof(p));
+        f.player = &aim;
+        resolve_calls = 0;
         n = vehweapon_tick(&w, m, &f, 1u, 0.0f, s, VEHWEAPON_MAX_SHOTS);
+        CHECK(resolve_calls == 1 && aim.asked && aim.ok, "gunner: the round that fires asks for the point once (%d)", resolve_calls);
         CHECK(n >= 1, "gunner: a shot");
         if (!n) continue;
         float v[3] = { p[0] - s[0].origin[0], p[1] - s[0].origin[1], p[2] - s[0].origin[2] };
@@ -211,6 +224,41 @@ static void gunner(void) {
         printf("gunner %5.1f wu: along the barrel %.3f wu off the reticle, now %.4f\n", ranges[i], before, miss);
     }
     CHECK(worst_before > 0.3f, "gunner: the old rule (along the barrel) was off by the barrel's offset from the camera ray (%.3f)", worst_before);
+
+    /* a held trigger: the trace is asked for only on frames where a round fires (one aim struct per frame, as level.c vehicle_guns_frame), never while the gun cannot fire */
+    float dir[3];
+    forward_of(yaw, 0.0f, dir);
+    vehweapon_t w;
+    vehweapon_reset(&w, 4, m->weapon, dir);
+    for (int t = 0; t < 120; t++) vehweapon_aim(&w, m, &f, dir);
+    int frames_fired = 0, rounds = 0;
+    resolve_calls = 0;
+    for (int frame = 0; frame < 60; frame++) {   /* two seconds at 30 frames a second, one tick a frame */
+        vehweapon_player_aim_t aim;
+        memset(&aim, 0, sizeof(aim));
+        aim.resolve = resolve_aim;
+        f.player = &aim;
+        vehweapon_shot_t s[VEHWEAPON_MAX_SHOTS];
+        const int n = vehweapon_tick(&w, m, &f, 1u, 0.0f, s, VEHWEAPON_MAX_SHOTS);
+        rounds += n;
+        frames_fired += n > 0;
+        CHECK(aim.asked == (n > 0), "gunner frame %d: the point is asked for exactly when a round fires (%d rounds, asked %d)", frame, n, aim.asked);
+    }
+    CHECK(resolve_calls == frames_fired && rounds > 10 && frames_fired < 60, "gunner: %d traces for %d rounds in 60 frames (the gun's own rate)", resolve_calls, rounds);
+    printf("gunner, trigger held 2 s: %d rounds, %d camera traces (was 60, one a frame)\n", rounds, resolve_calls);
+    /* four ticks in one frame (a slow frame): one trace */
+    {
+        vehweapon_player_aim_t aim;
+        memset(&aim, 0, sizeof(aim));
+        aim.resolve = resolve_aim;
+        f.player = &aim;
+        resolve_calls = 0;
+        int n = 0;
+        for (int t = 0; t < 8; t++) { vehweapon_shot_t s[VEHWEAPON_MAX_SHOTS]; n += vehweapon_tick(&w, m, &f, 1u, 0.0f, s, VEHWEAPON_MAX_SHOTS); }
+        CHECK(n >= 2 && resolve_calls == 1, "gunner: several rounds in one frame share one trace (%d rounds, %d traces)", n, resolve_calls);
+    }
+    /* a weapon without aim assist (resolve answers 0): the barrel's direction */
+    f.player = NULL;
 }
 
 /* ---- 4. gameplay_player_aim_point: what one of the player's shots would strike, his own vehicle skipped ---- */
@@ -220,17 +268,17 @@ static float wall_trace(void *user, const float a[3], const float b[3], float ra
     if (!((a[0] < wall_x) && (b[0] >= wall_x))) return 1.0f;
     return (wall_x - a[0]) / (b[0] - a[0]);
 }
-static int own_vehicle = -1, seat_of_calls;
+static int own_vehicle = -1, seat_of_calls, rider_slot = -1, hull_on = 1;
 static int v_ray(void *user, const float from[3], const float dir[3], float max_dist, float radius, int skip, float *dist, float normal[3]) {
     (void)user; (void)from; (void)dir; (void)radius;
-    if (skip == 0 || max_dist <= 0.0f) return -1;
+    if (!hull_on || skip == 0 || max_dist <= 0.0f) return -1;
     *dist = 0.0f;   /* the start is inside vehicle 0's hull sphere: vehicle_hull_ray's ray_sphere answers 0 */
     normal[0] = -1.0f; normal[1] = normal[2] = 0.0f;
     return 0;
 }
 static int v_info(void *user, int vehicle, gameplay_vehicle_info_t *out) { (void)user; memset(out, 0, sizeof(*out)); out->material = 0xFFFF; out->driver = -1; return vehicle == 0; }
 static int v_damage(void *user, int vehicle, float fraction) { (void)user; (void)vehicle; (void)fraction; return 0; }
-static int v_seat_of(void *user, int slot) { (void)user; seat_of_calls++; return slot == -1 ? own_vehicle : -1; }
+static int v_seat_of(void *user, int slot) { (void)user; seat_of_calls++; return slot == -1 ? own_vehicle : slot == rider_slot && slot >= 0 ? 0 : -1; }
 static float v_distance(void *user, int vehicle, const float point[3]) { (void)user; (void)vehicle; (void)point; return -1.0f; }
 static const gameplay_vehicle_ops_t vops = { v_ray, v_info, v_damage, v_seat_of, v_distance, 1, NULL };
 static gameplay_t game;
@@ -265,6 +313,42 @@ static void aim_point(void) {
     seat_of_calls = 0;
     gameplay_player_aim_point(&game, start, end, &world, p);
     CHECK(fabsf(p[0] - 20.0f) < 1e-3f && seat_of_calls > 0, "seated in it: his own vehicle is skipped (%.3f)", p[0]);
+    /* a marine seated in the player's vehicle, on the ray: skipped with the vehicle (collisions.c object_test_vector :1686-1768 tests the children inside the object's own
+     * test, so the ignored ultimate parent takes its riders with it); a marine seated in another vehicle is struck */
+    hull_on = 0;
+    const float rpos[3] = { 6.0f, 0.0f, 0.0f };
+    rider_slot = gameplay_spawn(&game, 2, 0, 0, GP_MARINE, GP_HUMAN, rpos, 0.0f);
+    CHECK(rider_slot >= 0, "a marine");
+    game.actors[rider_slot].ai_flags |= GP_AI_SEATED;
+    own_vehicle = 0;
+    gameplay_player_aim_point(&game, start, end, &world, p);
+    CHECK(fabsf(p[0] - 20.0f) < 1e-3f, "a rider of his own vehicle is not the aim point (%.3f)", p[0]);
+    own_vehicle = 3;   /* he sits in another vehicle: the marine's (0) is not his */
+    gameplay_player_aim_point(&game, start, end, &world, p);
+    CHECK(p[0] > 5.0f && p[0] < 6.0f, "a rider of another vehicle is struck (%.3f)", p[0]);
+    game.actors[rider_slot].ai_flags &= (uint16_t)~GP_AI_SEATED;
+    own_vehicle = 0;
+    gameplay_player_aim_point(&game, start, end, &world, p);
+    CHECK(p[0] > 5.0f && p[0] < 6.0f, "the same marine on foot is struck (%.3f)", p[0]);
+    /* a projectile keeps the vehicle its shooter sat in when it was made (projectiles.c:540-541), not the seat of a later tick */
+    {
+        static wpn_projectile_def_t one;   /* a plain projectile definition: only that it exists matters here */
+        memset(&one, 0, sizeof(one));
+        one.v0 = 1.0f;
+        gameplay_set_projectile_defs(&one, 1, NULL, 0);
+        own_vehicle = 0;
+        const float o[3] = { 0.0f, 0.0f, 0.6f }, d[3] = { 1.0f, 0.0f, 0.0f };
+        const int sl = gameplay_fire_projectile_from(&game, 0, o, d, -1, GP_TARGET_NONE, &world);
+        CHECK(sl >= 0 && game.projectiles[sl].skip_vehicle == 1 && (game.projectiles[sl].flags & GP_PF_SKIP_SET), "the projectile holds his vehicle from its creation");
+        own_vehicle = -1;   /* he got out: the projectile still skips it */
+        CHECK(sl >= 0 && game.projectiles[sl].skip_vehicle == 1, "a later seat change does not move it");
+        const int s2 = gameplay_fire_projectile(&game, 0, o, d, -1, GP_TARGET_NONE);
+        CHECK(s2 >= 0 && !(game.projectiles[s2].flags & GP_PF_SKIP_SET), "made without the world: taken at its first step");
+        if (sl >= 0) game.projectiles[sl].active = 0;
+        if (s2 >= 0) game.projectiles[s2].active = 0;
+        gameplay_set_projectile_defs(NULL, 0, NULL, 0);
+    }
+    hull_on = 1; rider_slot = -1;
     gameplay_set_vehicle_ops(NULL);
     wall_x = 1e9f;
 }

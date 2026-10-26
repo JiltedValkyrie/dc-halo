@@ -353,21 +353,35 @@ b40 aim assist cones (weap 0x3e4-0x3f4): assault rifle 6 deg, pistol 3, plasma r
 **Port.**
 * `aim_line.h` (portable, SH4ZAM): `aim_line_segment` (:600-607), `aim_line_origin_on_camera` (units.c:4992-5002), `aim_line_converge` (:611-625; `aim.c
   aim_projectile` now calls it, one implementation). `gameplay.c gameplay_player_aim_point`: what one of the player's shots would strike on that segment
-  (`find_hit`: world and doors, water, living bodies, hulls; the player and his vehicle skipped). `aim_tags.c` also loads the vehicle guns' weap tags.
+  (`find_hit`: world and doors, water, living bodies, hulls; the player, his vehicle and the units seated in it skipped). `aim_tags.c` also loads the vehicle
+  guns' weap tags.
 * `level.c player_view_ray`: where the reticle's ray starts this frame. Seated: `vehicle_view_position` (the unsmoothed chase camera = OpenCE's deterministic
   camera; the drawn one is on its ray once the observer settles). FIREFIGHT third person: the last pivot plus THIS frame's shoulder offset, scaled by last
   frame's wall pull. Else the eye.
-* Gunner: `vehicle_gun_player_converge`, once a frame while he holds a trigger: the trace point, the autoaim target from the camera, the weapon's cone;
-  `vehweapon.c direction` turns each round from its own marker toward the point (`vehweapon_frame_t.player`).
+* Gunner: `vehicle_gun_player_converge` (the trace point, the autoaim target from the camera, the weapon's cone) is `vehweapon_player_aim_t.resolve`:
+  `vehweapon.c direction` calls it on the first round that fires in a frame and turns each round from its own marker toward the point. A trigger held
+  through a cooldown, a chamber or an overheat traces nothing (v2, lead review item 4).
 * Passenger: the hand's origin moves onto the seat camera marker's line (`player_seat_camera`), then always toward the point within the weapon's cone; the
   tracer still leaves the hand (`fire_player_shot`'s third argument).
-* FIREFIGHT third person: `ff_tp_aim` traces `player_view_ray` from abreast of the eye (`aim_line_segment` with the eye as the unit) through
-  `gameplay_player_aim_point`; the bend rule is TP2's (`fftp_converge`, 25 deg). The red reticle's target search uses the same ray.
-* `gameplay.c find_hit` / `level.c vc_seat_of(-1)`: a player-owned hitscan or projectile skips his own vehicle (projectiles.c:541).
+* FIREFIGHT third person: `ff_tp_aim` traces `player_view_ray` from abreast of the body through `gameplay_player_aim_point`; the bend rule is TP2's
+  (`fftp_converge`, 25 deg). The red reticle's target search uses the same ray.
+* The trace's start (aim_assist.c:600-606: the camera-to-unit distance, to `unit->object.position`): `level.c player_unit_origin`. On foot the biped's origin,
+  the sole (bipeds.c `biped_get_sight_position` :1013-1064: eye = origin + the standing / crouching camera height; the port's eye is the sole + 0.62 wu standing,
+  0.35 crouched, `COLL_EYE_STAND` / `COLL_EYE_CROUCH`); seated the seat marker (the eye minus `VEHICLE_SEAT_EYE` 0.30 wu along the vehicle's up); a gunner
+  the vehicle's `com` (physics.c `physics_instance_new` :562-571: object.position is the centre of mass). v1 measured from the eye: the start sat 0.62 /
+  0.35 / 0.30 wu nearer the camera along the ray (the gunner was already right). Seated, `cam` is last frame's seat eye (vehicle_player_frame runs after the
+  shot), so the start lags the vehicle's travel of one frame along the ray; the trace's point does not move with it.
+* `gameplay.c find_hit(.., skip_vehicle, ..)` / `level.c vc_seat_of(-1)`: a player-owned (or an actor's) hitscan or projectile skips the shooter's vehicle
+  (projectiles.c:541: `ignore_object_index = object_get_ultimate_parent(owner)`) and the units seated in it (physics/collisions.c `object_test_vector`
+  :1686-1768 tests an object's children inside the test of the object itself, so the ignored parent takes its riders with it). A projectile keeps the vehicle
+  from its creation (projectiles.c:540-541 sets it once): `gameplay_fire_projectile_from` stores it in `gameplay_projectile_t.skip_vehicle` (the old pad
+  byte, no layout change); one made by `gameplay_fire_projectile` (no world: the grenade, an AI's bolt) takes it at its first step, the next tick, before it has moved. v1 read the
+  seat live at every step, and its body test could strike the shooter's own riders (a Warthog gunner's round aimed low ahead crosses the driver's seat; not seen on a boot).
 
 **Departures.**
-* The trace skips the player's own vehicle (OpenCE's camera trace ignores only his biped): the port's hulls are solid spheres a ray starting inside strikes at
-  0 wu, OpenCE's are collision model surfaces; the shot itself skips that vehicle in both (projectiles.c:541), so a point on it could never be hit.
+* The camera trace skips the player's own vehicle and its riders (OpenCE's ignores only his biped, aim_assist.c:609): the port's hulls are solid spheres a
+  ray starting inside strikes at 0 wu, OpenCE's are collision model surfaces; the shot itself skips that vehicle and its riders in both (projectiles.c:541),
+  so a point on them could never be hit, and the converge would bend the round onto a friend it then passes.
 * FIREFIGHT third person (no OpenCE counterpart): its own camera, and its 25 deg bend instead of the weapon's cone (a rocket's 0 deg cone would leave
   every rocket 0.45 wu beside the reticle, the shoulder offset).
 * The first person origin stays the eye: `first_person_weapon_offset` (weapons.c:2460-2474) is not exported. The point and the direction are the same,
@@ -379,7 +393,11 @@ sword never bend. The sniper unzoomed is not bent (aim assists only when zoomed)
 cone covers it within 10 deg.
 
 **Cost.** One `find_hit` (one world trace, the bodies and hulls) per frame a shot is taken seated or in FIREFIGHT third person (third person traced every
-frame before too), plus one chase camera trace for a seated shot; counted in the VERBOSE TRACE `proj` column. First person on foot: no new trace.
+frame before too), plus one chase camera trace for a seated shot; counted in the VERBOSE TRACE `proj` column. First person on foot: no new trace. The gunner
+(v2): one camera ray trace + one chase camera trace + one autoaim search per frame in which a round fires, never on a frame without one: the Warthog gun held
+2 s fires 25 rounds on 25 frames, 25 traces (v1: 60, one every frame at 30 fps, 120 at 60 fps). At most the gun's rate (15 rounds a second at full spin),
+however many ticks a slow frame runs (several rounds in one frame share one trace). The rider skip costs one `seat_of` call per seated actor per trace, only
+when the shooter is seated.
 
 **Not verified (needs a Dreamcast boot to feel).** The Warthog gunner: rounds and tracers meet the reticle from about 4 m out, at a target and against a
 wall; the Ghost and Banshee bolts (45 deg cone) follow the reticle when the nose points away; a player Banshee's bolts no longer burst at its nose;
