@@ -64,12 +64,39 @@ HIRES_BITMAPS = {
     "levels\\a10\\bitmaps\\tech rack plate",
 }
 
-# Cutscene-only 512 px base maps of the Chief and Cortana (user rulings 2026-10-22, src/hero512.h). The 256 px (Chief) / 128 px (Cortana) gameplay entries above and in
-# custom_models.encode_image stay byte for byte what they were; the 512 px map is a SECOND entry of the same tag at HERO512_DATA_INDEX with its own VQ codebook, which
-# only level.c hero512_pick selects, in a cutscene, Balanced and up, while the character is within 1 wu of the camera. Full mip chain, ~89 KB.
+# Cutscene-only better base maps of every character (user rulings 2026-10-22 and 2026-10-25, src/hero512.h). The gameplay entries above and in
+# custom_models.encode_image stay byte for byte what they were; the better map is a SECOND entry of the same tag at HERO512_DATA_INDEX with its own VQ codebook, which
+# only level.c hero512_pick selects, in a cutscene, Balanced and up, for as long as the scene's pool holds it. Full mip chain. Its square side is hero512_twin_side(w, h)
+# (src/hero512.h): the largest power of two, at most 512, whose square holds no more pixels than the original, so nothing is upscaled (512x512 -> 512, 89430 B; 512x256 and
+# 256x512 -> 256, 23894 B), and it is only made when it is larger than the gameplay map of the same tag.
 HERO512_DATA_INDEX = 0xB0   # src/hero512.h HERO512_DATA_INDEX (0x80+ sky composites, 0x90 ripple, 0xA0 self-illum, 0xF0 sheen)
 HERO512_SIDE = 512
-HERO512_BITMAPS = {"characters\\cyborg\\bitmaps\\cyborg"}   # Cortana's H2 map is baked by apply_preferred_models.py (HERO512_PREFERRED) from her package
+# the character base (diffuse) maps: every bitmap under characters and cinematics/johnson, but the control, environment and effect maps named here. Cortana's H2 map is baked by
+# apply_preferred_models.py (HERO512_PREFERRED) from her package, the first-person hands are 512 already, and the Halo 2 Chief has none (chief2_tex256).
+HERO512_PREFIXES = ("characters\\", "cinematics\\johnson\\")
+HERO512_SKIP_PREFIXES = ("characters\\cortana\\", "characters\\cyborg\\fp\\")
+HERO512_SKIP_WORDS = ("multi", "mutipurpose", "reflection", "cubemap", "cube map", "detail", "spotlight", "noise", "mask", "offset", "tentacles", "contrail", "flare", "hud",
+                      "emblem", "shield", "particle", "scanlines", "teeth", "decal", "eyes", "projection", "face_")
+
+
+def hero512_twin_side(w, h):
+    """src/hero512.h hero512_twin_side: the largest power of two (16..512) whose square holds no more pixels than w x h; 0 when under 16."""
+    side = 0
+    s = 16
+    while s <= HERO512_SIDE:
+        if s * s <= w * h:
+            side = s
+        s <<= 1
+    return side
+
+
+def hero512_candidate(path):
+    """Whether the bitmap tag is a character base map that may get a cutscene-only better entry (the name rules above)."""
+    p = path.lower()
+    if not p.startswith(HERO512_PREFIXES) or p.startswith(HERO512_SKIP_PREFIXES):
+        return False
+    leaf = p.rsplit("\\", 1)[-1]
+    return not any(w in leaf for w in HERO512_SKIP_WORDS)
 
 # `panel strip` is a 4:1 Xbox wall trim (1024 x 256), not a square material.  Square-resampling it to 256 x 256 threw away
 # three quarters of the horizontal panel detail and changed its aspect.  The PVR supports a twiddled rectangle as a row of
@@ -926,13 +953,13 @@ def convert_tag(m, tag, cc=None):
     return info, entries
 
 
-def encode_hero512(img):
-    """A PIL RGBA image of at least 512 px as the cutscene-only 512 px entry: square, full mip chain, VQ with its own codebook, the colour format the gameplay
-    entries choose by alpha. -> dict(ow, oh, side, fmt, flags, mips, blob), or None when the source is under 512 px (nothing to add)."""
+def encode_hero512(img, floor_side=0):
+    """A PIL RGBA image as the cutscene-only better entry: square (hero512_twin_side), full mip chain, VQ with its own codebook, the colour format the gameplay
+    entries choose by alpha. -> dict(ow, oh, side, fmt, flags, mips, blob), or None when the side is not larger than floor_side (the gameplay map's: nothing to add)."""
     img = img.convert("RGBA")
-    if min(img.width, img.height) < HERO512_SIDE:
+    side = hero512_twin_side(img.width, img.height)
+    if side == 0 or side <= floor_side:
         return None
-    side = side_for(img.width, img.height, HERO512_SIDE)
     a = np.asarray(img)[..., 3]
     if a.min() >= 250:
         fmt = FMT_565
@@ -945,9 +972,9 @@ def encode_hero512(img):
     return dict(ow=img.width, oh=img.height, side=side, fmt=fmt, flags=F_TWIDDLE | F_MIPS | F_VQ, mips=len(levels), blob=blob)
 
 
-def hero512_entry(m, tag):
-    """The Chief's cutscene-only 512 px base map: the same image the gameplay entry is made from (decoded, the import override, the change colour tint), at 512.
-    -> (ow, oh, side, height, fmt, flags, mips, blob) or None."""
+def hero512_entry(m, tag, floor_side=0):
+    """A character's cutscene-only better base map: the same image the gameplay entry is made from (decoded, the import override, the change colour tint), at its twin side.
+    floor_side: the gameplay entry's side. -> (ow, oh, side, height, fmt, flags, mips, blob) or None."""
     bd = tag.node["bitmap data"][0]
     img = decode(m, bd)
     if img is None:
@@ -956,7 +983,7 @@ def hero512_entry(m, tag):
         img = apply_texture_override(tag, img)
     if tag.index in TINT:
         img = apply_tint(m, img, TINT[tag.index])
-    e = encode_hero512(img)
+    e = encode_hero512(img, floor_side)
     if e is None:
         return None
     return e["ow"], e["oh"], e["side"], 0, e["fmt"], e["flags"], e["mips"], e["blob"]
@@ -1206,8 +1233,8 @@ def main(argv):
                 rows.append((t.index, SELF_ILLUM_DATA_INDEX, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
                 blobs += blob
                 info["self_illum"] = {"data index": SELF_ILLUM_DATA_INDEX, "side": side, "bytes": len(blob)}
-        if t.path.lower() in HERO512_BITMAPS:
-            e = hero512_entry(m, t)
+        if hero512_candidate(t.path) and ents and ents[0] is not None:
+            e = hero512_entry(m, t, ents[0][3])
             if e is not None:
                 ow, oh, side, height, fmt, flags, mips, blob = e
                 while len(blobs) % 32:

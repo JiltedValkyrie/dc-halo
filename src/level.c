@@ -1577,7 +1577,7 @@ static int16_t *leaf_clusters;
 static uint32_t leaf_cluster_count;
 static void reset_fx_headers(void);
 static void trim_scene_textures(void);
-static void hero512_forget(void);   /* unload_assets: the cutscene-only 512 px maps' RAM copies (below) */
+static void hero512_forget(void);   /* unload_assets: the cutscene-only 512 px maps' list (below) */
 static void lm_layer_load(const char *name);   /* per-pixel lightmap layer (src/lmlayer.h), defined with draw_chunk */
 static void lm_layer_upload(void);
 static void lm_layer_free(void);
@@ -9498,127 +9498,133 @@ static void draw_glass_part(const model_t *m, const uint8_t *part, const model_e
     draw_alpha = alpha;
 }
 
-/* ---- the Chief's and Cortana's cutscene-only 512 px base maps (src/hero512.h has the rulings, the trace and the policy) ----
+/* ---- the cutscene-only 512 px base maps of every character (src/hero512.h has the rulings, the trace and the policy) ----
  * A second bitmaps.pak entry of the same tag (HERO512_DATA_INDEX, convert_bitmaps.py / apply_preferred_models.py), never reached by texture_for_scope or texcap: the
- * gameplay entries and every other texture are untouched. hero512_prepare reads the entry into RAM while a cutscene loads (preload_model_textures, cinematic_on),
- * hero512_frame (render_world, once a frame) decides from last frame's nearest surface distance (hero512_step) whether the map is in VRAM and copies it in or frees it
- * (render_drain first: the TA may still read it), hero512_pick (draw_regions) hands a part the resident map instead of its base map. Outside a cutscene, or in the
- * Performance preset (tex_cap_on), hero512_frame drops everything: VRAM, RAM, slots, so a cutscene leaves the pool as it found it. A map without the entry
- * (not rebuilt yet) finds none and nothing changes. HERO512_SLOTS: the Chief's and Cortana's map, two spare. */
-#define HERO512_SLOTS 4
-static struct { uint8_t used; int hi; uint8_t *ram; uint32_t bytes; hero512_t st; float min_d; } hero512_slot[HERO512_SLOTS];
-static int hero512_on;       /* draw_models: the placement being drawn is a Chief or Cortana near mesh in a cutscene that takes the 512 px map */
-static float hero512_dist;   /* ... its camera to surface distance: the distance to its centre less its bounding radius */
-static inline int hero512_cutscene(void) { return hero512_scope(tex_cap_on, cinema_mode || cinematic_on); }
+ * gameplay entries and every other texture are untouched. hero512_plan lists the base maps of the scene's characters that have such an entry (a baked scene: right after its
+ * textures load, preload_scene_models; an in-level cutscene: its first frame, hero512_frame), orders them (hero512_rank_key: the Chief and Cortana, then Keyes and Johnson, then
+ * the rest, the larger first) and takes each into the pool only if it fits (hero512_fits), as outpost_voice.c ov_prepare does for voices; the rest stay on their gameplay map.
+ * hero512_pick (draw_regions) hands a part the resident map instead of its base map. When the cutscene is over, or in the Performance preset, hero512_frame frees the lot, so a
+ * cutscene leaves the pool as it found it. No RAM copy is kept: a map is read into a temporary buffer and copied to the pool. A map without the entry (not rebuilt yet) finds
+ * none and nothing changes. */
+#define HERO512_SLOTS 48
+static struct { int base, hi; uint32_t bytes, key; uint8_t resident; } hero512_slot[HERO512_SLOTS];
+static unsigned hero512_count, hero512_resident_n;
+static int hero512_planned;
+static int hero512_on;            /* draw_models: the placement being drawn is a character in a cutscene whose scene has maps in the pool */
+static int hero512_ladder_step;   /* hero512.h hero_base_tex_size: the RAM ladder's step for this map (0 roomy); the ladder sets it before the cutscene loads */
+__attribute__((unused)) static void hero512_set_ladder_step(int step) { hero512_ladder_step = step; }   /* the RAM ladder's hook: nothing calls it until the ladder does */
+static inline int hero512_cutscene(void) { return hero512_scope(hero_base_tex_size(HERO_OTHER, tex_cap_on, hero512_ladder_step) == 0, cinema_mode || cinematic_on); }
 
-/* The slot of the base entry's 512 px map, made when there is one in the pak; -1 when the tag has none. */
-static int hero512_slot_of(int base) {
-    if (base < 0) return -1;
+/* The base entry `base` of a character model joins the list when its tag has a twin entry and the character may take it (hero_base_tex_size). */
+static void hero512_add(const model_t *m, int base, unsigned tier) {
+    if (base < 0) return;
     const int hi = find_entry(entries[base].tag, HERO512_DATA_INDEX);
-    if (hi < 0 || hi == base) return -1;
-    int free_slot = -1;
-    for (int i = 0; i < HERO512_SLOTS; i++) {
-        if (hero512_slot[i].used && hero512_slot[i].hi == hi) return i;
-        if (!hero512_slot[i].used && free_slot < 0) free_slot = i;
+    if (hi < 0 || hi == base) return;
+    const int kind = m->alt_campaign ? HERO_CHIEF2 : m->chief ? HERO_CHIEF1 : m->cortana ? HERO_CORTANA : HERO_OTHER;
+    if (!hero_base_tex_size(kind, tex_cap_on, hero512_ladder_step)) return;
+    const uint32_t key = hero512_rank_key(tier, m->radius);
+    for (unsigned i = 0; i < hero512_count; i++)
+        if (hero512_slot[i].hi == hi) { if (key < hero512_slot[i].key) hero512_slot[i].key = key; return; }
+    unsigned at = hero512_count;
+    if (hero512_count >= HERO512_SLOTS) {   /* the table is full: the lowest priority in it makes room for a higher one, else this map keeps its gameplay map */
+        unsigned worst = 0;
+        for (unsigned i = 1; i < hero512_count; i++) if (hero512_slot[i].key > hero512_slot[worst].key) worst = i;
+        if (key >= hero512_slot[worst].key) return;
+        at = worst;
+    } else {
+        hero512_count++;
     }
-    if (free_slot < 0) return -1;
-    memset(&hero512_slot[free_slot], 0, sizeof(hero512_slot[free_slot]));
-    hero512_slot[free_slot].used = 1;
-    hero512_slot[free_slot].hi = hi;
-    hero512_slot[free_slot].bytes = (entries[hi].size + 31) & ~31u;
-    hero512_slot[free_slot].min_d = -1.0f;
-    return free_slot;
+    hero512_slot[at] = (typeof(hero512_slot[0])){ base, hi, (entries[hi].size + 31) & ~31u, key, 0 };
 }
 
-/* The map's bytes into RAM (a disc read: while a cutscene loads). 1: held. */
-static int hero512_load(int s) {
-    if (hero512_slot[s].ram) return 1;
+/* The twin of slot s into the pool (a disc read through a temporary buffer: a loading screen's, or one frame's of an in-level cutscene). 1: resident. */
+static int hero512_upload(unsigned s) {
+    gpu_texture *t = &textures[hero512_slot[s].hi];
+    if (t->mem) { hero512_slot[s].resident = 1; return 1; }
     const pak_texture *e = &entries[hero512_slot[s].hi];
     uint8_t *buf = memalign(32, hero512_slot[s].bytes);
     if (!buf) return 0;
     memset(buf, 0, hero512_slot[s].bytes);
     if (!(loading_textures ? loading_read(pak, e->offset, buf, e->size) : read_at(pak, e->offset, buf, e->size))) { free(buf); return 0; }
-    hero512_slot[s].ram = buf;
+    pvr_ptr_t mem = pvr_mem_malloc(hero512_slot[s].bytes);
+    if (!mem) { free(buf); return 0; }   /* the pool is full after all: the base map stays */
+    pvr_txr_load(buf, mem, hero512_slot[s].bytes);
+    free(buf);
+    t->mem = mem;
+    t->tried = 1;
+    make_headers(t, e);
+    pvr_free_valid = 0;
+    hero512_slot[s].resident = 1;
     return 1;
 }
 
-static void hero512_prepare(int base) {
-    if (!hero512_cutscene()) return;
-    const int s = hero512_slot_of(base);
-    if (s >= 0) hero512_load(s);
-}
-
-static void hero512_upload(int s) {
-    gpu_texture *t = &textures[hero512_slot[s].hi];
-    if (t->mem) return;
-    pvr_ptr_t mem = pvr_mem_malloc(hero512_slot[s].bytes);
-    if (!mem) { hero512_slot[s].st.resident = 0; return; }   /* the pool is full after all: the base map stays */
-    pvr_txr_load(hero512_slot[s].ram, mem, hero512_slot[s].bytes);
-    t->mem = mem;
-    t->tried = 1;
-    make_headers(t, &entries[hero512_slot[s].hi]);
-    pvr_free_valid = 0;
-}
-
-static void hero512_free_vram(int s) {
-    gpu_texture *t = &textures[hero512_slot[s].hi];
-    if (!t->mem) return;
-    render_drain();
-    pvr_mem_free(t->mem);
-    memset(t, 0, sizeof(*t));
-    pvr_free_valid = 0;
-}
-
-static void hero512_forget(void) {
-    for (int i = 0; i < HERO512_SLOTS; i++) {
-        free(hero512_slot[i].ram);
-        memset(&hero512_slot[i], 0, sizeof(hero512_slot[i]));
+/* Every twin out of the pool (render_drain first: the TA may still read it), the list empty. */
+static void hero512_release(void) {
+    for (unsigned i = 0; i < hero512_count; i++) {
+        gpu_texture *t = &textures[hero512_slot[i].hi];
+        if (hero512_slot[i].resident && t->mem) {
+            render_drain();
+            pvr_mem_free(t->mem);
+            memset(t, 0, sizeof(*t));
+            pvr_free_valid = 0;
+        }
     }
+    memset(hero512_slot, 0, sizeof(hero512_slot));
+    hero512_count = hero512_resident_n = 0;
+    hero512_planned = 0;
     hero512_on = 0;
 }
 
-/* Every Chief and Cortana model of the BSP: their maps' bytes into RAM (the first frame of an in-level cutscene; a baked one did it while it loaded). */
-static void hero512_prepare_models(void) {
-    for (uint32_t i = 0; i < model_count; i++)
-        if (models[i].chief || models[i].cortana)
-            for (unsigned k = 0; k < models[i].shaders; k++)
-                hero512_prepare(models[i].tex[k]);
+static void hero512_forget(void) {   /* unload_assets: the entries array and the pool go with the level; only the list is cleared */
+    memset(hero512_slot, 0, sizeof(hero512_slot));
+    hero512_count = hero512_resident_n = 0;
+    hero512_planned = 0;
+    hero512_on = 0;
 }
 
-/* Once a frame, before anything draws: last frame's nearest distance decides each map. */
-static void hero512_frame(void) {
-    static int was_cutscene;
-    const int cut = hero512_cutscene();
-    if (cut && !was_cutscene) hero512_prepare_models();   /* the cutscene's first frame (cinematic_on is set by an event before this): its bytes now, not in the middle of the scene */
-    was_cutscene = cut;
-    for (int i = 0; i < HERO512_SLOTS; i++) {
-        if (!hero512_slot[i].used) continue;
-        if (!cut) {   /* the cutscene is over (or the preset is Performance): the pool and RAM as they were */
-            hero512_free_vram(i);
-            free(hero512_slot[i].ram);
-            memset(&hero512_slot[i], 0, sizeof(hero512_slot[i]));
-            continue;
-        }
-        const float d = hero512_slot[i].min_d;
-        hero512_slot[i].min_d = -1.0f;
-        const int was = hero512_slot[i].st.resident;
-        const size_t reserve = cinema_mode ? HERO512_RESERVE_CINEMA : HERO512_RESERVE_LEVEL;
-        const size_t room = textures[hero512_slot[i].hi].mem ? ~(size_t)0 : vram_free_now();   /* already in the pool: nothing more to find */
-        const int want = hero512_step(&hero512_slot[i].st, d, room, hero512_slot[i].bytes, reserve);
-        if (want && !textures[hero512_slot[i].hi].mem) {   /* going near, or the map was trimmed away */
-            if (hero512_load(i)) hero512_upload(i);
-            else hero512_slot[i].st.resident = 0;
-        } else if (!want && was)
-            hero512_free_vram(i);   /* the RAM copy stays for the rest of the cutscene: coming back is one copy */
+static int model_card_requested(const model_t *m);   /* defined with the cinematic card requests below */
+static int model_mesh_requested(const model_t *m);
+/* The scene's characters' base maps, in priority order, each taken only if it fits the free pool; one serial line, like OUTPOST voices. */
+static void hero512_plan(void) {
+    if (!hero512_cutscene()) return;
+    hero512_release();
+    hero512_planned = 1;
+    for (uint32_t i = 0; i < model_count; i++) {
+        const model_t *m = &models[i];
+        if (!(m->character || m->chief || m->cortana)) continue;
+        if (cinema_mode && (m->cinema_invisible || !(m->scene_actor_model || m->movie_star_model || m->hero || m->chief || m->cortana))) continue;   /* a baked scene: its own actors */
+        if (cinema_mode && model_card_requested(m) && !model_mesh_requested(m)) continue;   /* drawn as a card in this scene: its mesh textures are never seen */
+        const unsigned tier = (m->chief || m->cortana) ? 0u : m->shadow_hero ? 1u : 2u;
+        for (unsigned k = 0; k < m->shaders; k++)
+            if (!(m->cc && (m->cc[k] & MODEL_CC_MAP)))   /* a tinted copy of the base map is drawn over it (draw_regions): a twin would never show */
+                hero512_add(m, m->tex[k], tier);
     }
+    for (unsigned i = 1; i < hero512_count; i++) {   /* insertion sort by key: few entries */
+        const typeof(hero512_slot[0]) x = hero512_slot[i];
+        unsigned j = i;
+        for (; j > 0 && hero512_slot[j - 1].key > x.key; j--) hero512_slot[j] = hero512_slot[j - 1];
+        hero512_slot[j] = x;
+    }
+    hero512_budget_t b = { vram_free_now(), cinema_mode ? HERO512_RESERVE_CINEMA : HERO512_RESERVE_LEVEL, hero512_count, 0 };
+    for (unsigned i = 0; i < hero512_count; i++)
+        if (hero512_fits(&b, hero512_slot[i].bytes) && hero512_upload(i)) {
+            hero512_admit(&b, hero512_slot[i].bytes);
+            hero512_resident_n++;
+        }
+    if (b.wanted) printf("CUTSCENE 512: %u of %u at 512, %lu KB free\n", b.loaded, b.wanted, (unsigned long)(vram_free_now() / 1024u));
 }
 
-/* draw_regions: the base map `t` of the entry, or its 512 px map while that is resident. Notes the distance for next frame. */
+/* Once a frame, before anything draws: an in-level cutscene's first frame plans; a finished one (or the Performance preset) gives everything back. */
+static void hero512_frame(void) {
+    const int cut = hero512_cutscene();
+    if (cut && !hero512_planned) hero512_plan();
+    else if (!cut && hero512_planned) hero512_release();
+}
+
+/* draw_regions: the base map `t` of the entry, or its twin while that is resident. */
 static gpu_texture *hero512_pick(int base, gpu_texture *t) {
-    const int s = hero512_slot_of(base);
-    if (s < 0) return t;
-    if (hero512_slot[s].min_d < 0.0f || hero512_dist < hero512_slot[s].min_d) hero512_slot[s].min_d = hero512_dist < 0.0f ? 0.0f : hero512_dist;
-    if (hero512_slot[s].st.resident && textures[hero512_slot[s].hi].mem) return &textures[hero512_slot[s].hi];
+    for (unsigned i = 0; i < hero512_count; i++)
+        if (hero512_slot[i].base == base) return hero512_slot[i].resident && textures[hero512_slot[i].hi].mem ? &textures[hero512_slot[i].hi] : t;
     return t;
 }
 
@@ -9768,7 +9774,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             int tex_scope = m->character ? TEXCAP_SCOPE_ACTOR : TEXCAP_SCOPE_NONE;   /* the performance cap reaches actors only */
             gpu_texture *t = texture_for_scope(m->num_limit[shader] ? numeric_entry(m, (unsigned)shader) : m->tex[shader], tex_scope);
             if (!t && m->num_limit[shader]) t = texture_for_scope(m->tex[shader], tex_scope);   /* digit upload failed: the static bitmap, not a blank part */
-            if (hero512_on && t && !m->num_limit[shader]) t = hero512_pick(m->tex[shader], t);   /* the Chief's / Cortana's 512 px map while it is resident (cutscenes) */
+            if (hero512_on && t && !m->num_limit[shader]) t = hero512_pick(m->tex[shader], t);   /* a character's 512 px map while it is resident (cutscenes) */
             if (t && (m->cc[shader] & MODEL_CC_MAP) && cc_colour.m == m && (kind == 0 || kind == 3)) {   /* step 2: the actor's tinted copy, guard allowing */
                 gpu_texture *ct = cc_copy_texture(m->tex[shader], cc_colour.row[(m->cc[shader] & 15u) - 1], tex_scope);
                 if (ct) t = ct;
@@ -11294,8 +11300,7 @@ static void draw_models(int translucent) {
          * turns it off). CALIBUR never does: it is flat on the floor. HYPOTHESIS for the boot: the shadow mesh is a coarse proxy, not the drawn mesh
          * as in Brooks' game, so where it is fatter than the body it may darken patches of it. */
         prim_mod_cmd = sv_hero && (!shadow_mesh_mode || (WS_SELF_CAST && shadow_mesh_mode != MESH_CALIBUR)) ? shadow_mod_cmd : 0;
-        hero512_on = (m->chief || m->cortana) && mode != IMPOSTOR_DRAW_FAR && hero512_cutscene();
-        if (hero512_on) hero512_dist = shz_sqrtf(dist2) - m->radius * shz_fabsf(pl->scale);
+        hero512_on = hero512_resident_n && (m->character || m->chief || m->cortana) && mode != IMPOSTOR_DRAW_FAR && hero512_cutscene();
         draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);
         hero512_on = 0;
         ship_fog_oargb = 0;
@@ -24246,7 +24251,6 @@ static void preload_model_textures(int heroes_only) {
         int entry=slot<models[i].shaders ? models[i].tex[shader] :
                   slot<2u*models[i].shaders ? (models[i].detail ? models[i].detail[shader].tex : -1) :
                   models[i].env ? env_texture(&models[i].env[shader], env_resident_level()) : -1;
-        if(slot<models[i].shaders && cinema_mode && (models[i].chief || models[i].cortana)) hero512_prepare(entry);   /* the cutscene-only 512 px map's bytes, while this loads */
         if(entry<0 || textures[entry].tried) continue;
         char fallback[32];
         const char *name=asset_tag_name(entries[entry].tag);
@@ -24316,6 +24320,7 @@ static int preload_scene_models(unsigned scene,unsigned bsp) {
                (unsigned long)(card_vram / 1024), (unsigned long)(pvr_mem_available() / 1024));
     }
     preload_model_textures(0);
+    hero512_plan();   /* the scene's characters' 512 px maps, priority order, each only if it fits what the pool has left (a no-op outside a cutscene or in Performance) */
     if (!cinema_mode) { load_cards(); resolve_card_requests(); }
     loading_textures=0;
     return 0;

@@ -43,7 +43,7 @@ typedef struct {
     uint32_t tag;
     uint8_t character, hero, distant, movie_star_model, scene_actor_model, card_tried, card_only,
             cinematic_card_requested, cinematic_mesh_requested, placement_card, placement_mesh, card_fail, card_degraded,
-            motion_tried, held_card, machine, cinema_invisible, chief, cortana;   /* chief / cortana: hero512_prepare_models (454c026) */
+            motion_tried, held_card, machine, cinema_invisible, chief, cortana;   /* chief / cortana: the first tier of hero512_plan */
     void *card_mem; uint32_t card_bytes; impostor_t *card; motion_card_t *motion_cards;
     void *motion_slot; uint32_t motion_slot_bytes; struct motion_card *motion_slot_owner;
     uint8_t *cinema_blob; struct { unsigned anim_count; } cinema_set;
@@ -51,7 +51,7 @@ typedef struct {
     struct { int tex; } *detail;   /* level.c model_detail_t: DCMD v2 object detail layers, none here */
     struct { int tex; unsigned char min_level; } *env;   /* level.c model_env_t: the Chief's reflection sphere maps, none here */
 } model_t;
-static void hero512_prepare(int base) { (void)base; }   /* level.c (454c026): the cutscene-only 512 px hero map's RAM copy, none here */
+static void hero512_plan(void) {}   /* level.c: the scene's characters' cutscene-only 512 px maps (priority order, each if the pool holds it), none here */
 static int cine_held_card_test(uint32_t child, uint32_t parent) { (void)child; (void)parent; return 0; }   /* level.c: a weapon in a non-hero's hand is a card, no weapon here */
 static inline int env_texture(const void *ev, unsigned level) { (void)ev; (void)level; return -1; }   /* level.c env_texture / env_resident_level (src/env_levels.h): no model here has a reflection */
 static unsigned env_resident_level(void) { return 3; }
@@ -248,7 +248,7 @@ static unsigned env_resident_level(void) { return 3; }
 static unsigned map_current(void) { return MAP_A10; }   /* map.h: the a10 space backdrop textures are kept */
 static int gsky_uses(int entry) { (void)entry; return 0; }   /* no other map's sky model resident here */
 static void gsky_free(void) {}
-static void hero512_forget(void) {}   /* level.c (454c026): unload_assets drops the hero 512 px RAM copies, none here */
+static void hero512_forget(void) {}   /* level.c: unload_assets clears the cutscene 512 px list, none here */
 static int16_t *leaf_clusters;
 static uint32_t leaf_cluster_count;
 static int cinema_mode,loading_bsp;
