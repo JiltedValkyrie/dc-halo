@@ -253,6 +253,55 @@ int main(int argc, char **argv) {
             self.assertIn(v["hand"].lower(), markers(model), v["path"])
 
 
+class HeldModelTests(unittest.TestCase):
+    """A weapon that is no weapons.bin kind still goes in the hand (the lead's go 2026-10-26, her report that the sword elites hold nothing):
+    the variant record carries the weapon's third person model (wpn_variant_t.held_model, was pad), OpenCE units.c:7639
+    unit_ready_desired_weapon attaching every variant weapon at its hand marker. b30's elite commander holds the energy sword."""
+
+    def test_the_variant_record_carries_the_held_model(self):
+        import export_weapons as ew
+        self.assertEqual(ew.VARIANT, "<6I2H3f2H2fI6IHHf24s32s")
+        self.assertEqual(struct.calcsize(ew.VARIANT), 144)
+        self.assertEqual(struct.calcsize(ew.VARIANT[:ew.VARIANT.index("HHf") + 1]), 82)   # held_model at +82, after ai_trigger
+
+    def test_held_model_rule(self):
+        import export_weapons as ew
+
+        class Tag:
+            def __init__(self, index, node=None, path="t"):
+                self.index, self.node, self.path = index, node or {}, path
+
+        class Dep:
+            def __init__(self, tag):
+                self.tag = tag
+        sword = Dep(Tag(2829, {"model": Dep(Tag(2830))}))
+        self.assertEqual(ew.held_model_of(sword, "right hand elite"), 2830)
+        self.assertEqual(ew.held_model_of(sword, ""), 0xFFFF)          # an integrated weapon (hunter, sentinel): nothing in a hand
+        self.assertEqual(ew.held_model_of(None, "right hand"), 0xFFFF)  # unarmed
+        self.assertEqual(ew.held_model_of(Dep(Tag(1, {"model": None})), "right hand"), 0xFFFF)
+
+    def test_the_baker_gives_variant_held_models_the_held_atlas(self):
+        import bake_impostors as bi
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "weapons.json").write_text(json.dumps({"weapons": [{"model": 171}, {}],
+                                                             "variants": [{"held_model": 2830}, {"held_model": 0xFFFF}, {"held_model": 171}, {}]}))
+            self.assertEqual(bi.held_weapon_models(Path(tmp)), {171, 2830})
+
+    def test_b30_sword_elite_holds_the_sword(self):
+        path = ROOT / "assets_build/b30/weapons.json"
+        if not path.exists():
+            self.skipTest("b30 not built")
+        info = json.loads(path.read_text(encoding="utf-8"))
+        if "held_model" not in info["variants"][0]:
+            self.skipTest("b30 weapons.json predates held_model (export_weapons.py --map b30)")
+        kinds = {w["tag"] for w in info["weapons"] if "tag" in w}
+        sword = next(v for v in info["variants"] if v["path"].endswith("elite commander energy sword"))
+        self.assertNotIn(sword["weapon"], kinds)   # no weapons.bin kind: the held_model path
+        self.assertEqual((sword["weapon"], sword["held_model"], sword["hand"]), (2829, 2830, "right hand elite"))
+        for v in info["variants"]:   # every variant with a hand marker and a weapon holds a model; an integrated weapon none
+            self.assertEqual(v["held_model"] != 0xFFFF, bool(v["hand"]) and v["weapon"] != 0xFFFFFFFF, v["path"])
+
+
 @unittest.skipUnless((ASSETS / "impostors.json").exists(), "impostors.json not built")
 class HeldAtlasTests(unittest.TestCase):
     def test_held_weapons_get_64px_cells(self):

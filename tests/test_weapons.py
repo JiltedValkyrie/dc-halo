@@ -299,7 +299,8 @@ class WeaponsBinTests(unittest.TestCase):
     def test_actor_weapons(self):
         b = self.bin
         elite = b.variants[2412]   # elite minor plasma rifle
-        self.assertEqual((elite[22], elite[23]), (4, 15.0))                # ai_trigger = the plasma rifle's trigger, 15 wu/s
+        self.assertEqual((elite[22], elite[24]), (4, 15.0))                # ai_trigger = the plasma rifle's trigger, 15 wu/s
+        self.assertIn(elite[23], (0, 2513))                                # held_model: the plasma rifle's model (0: exported before held_model)
         self.assertEqual(b.variants[2648][22], 2)                          # grunt plasma pistol
         self.assertEqual(b.variants[2406][22], 0)                          # crewman pistol
         self.assertEqual(b.variants[1745][22], 0xFFFF)                     # captain: unarmed
@@ -656,7 +657,8 @@ class C40WeaponsBinTests(unittest.TestCase):
         b = self.bin
         sentinel = [v for v in b.variants.values() if v[22] == 9]
         self.assertTrue(sentinel)                                          # the sentinel beam: trigger 9, after the player's
-        self.assertEqual(sentinel[0][23], 5.0)
+        self.assertEqual(sentinel[0][24], 5.0)
+        self.assertIn(sentinel[0][23], (0, 0xFFFF))                        # an integrated beam: no held model
         fuel = [v for v in b.variants.values() if v[22] in (10, 11)]
         self.assertTrue(fuel)
         head = struct.unpack_from(ex.TRIGGER, b.triggers[10], 0)
