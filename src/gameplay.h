@@ -291,7 +291,8 @@ typedef struct {
 
 /* items/projectiles.c projectile_datum: flags (GP_PF_*), the arming / detonation / deceleration timers (0..1), the odometer. */
 enum { GP_PF_COLLIDED_ONCE = 1, GP_PF_STOPPED = 2, GP_PF_COUNTING = 4, GP_PF_ATTACHED = 8, GP_PF_AT_REST = 16,
-       GP_PF_SUPER_DONE = 32, GP_PF_WILL_SUPER = 64 };
+       GP_PF_SUPER_DONE = 32, GP_PF_WILL_SUPER = 64,
+       GP_PF_SKIP_SET = 128 };   /* skip_vehicle holds the shooter's vehicle, read once (projectiles.c:540-541 sets ignore_object_index at creation) */
 enum { GP_PA_NONE, GP_PA_DETONATE, GP_PA_DISAPPEAR };
 #define GP_TARGET_NONE (-2)        /* target / ignore / owner / attached: no one */
 typedef struct {
@@ -302,7 +303,8 @@ typedef struct {
     int16_t attached;                /* the parent when GP_PF_ATTACHED: -1 the player, an actor slot, GP_TARGET_NONE the world */
     int16_t ignore, owner;           /* not hit by this body (the shooter, a body already passed through); who shot it */
     uint8_t active, def, flags, action, faction, deferred;
-    uint8_t hit_material, pad;       /* projectile hit_material_type + 1 (projectiles.c, the last surface it struck), 0: none yet */
+    uint8_t hit_material;            /* projectile hit_material_type + 1 (projectiles.c, the last surface it struck), 0: none yet */
+    uint8_t skip_vehicle;            /* the vehicle the shooter sat in when it was fired + 1, 0 none (projectiles.c:541: the owner's ultimate parent is ignored, its riders with it) */
     uint32_t serial;                 /* spawn counter: the wander phase (projectiles.c:790) */
 } gameplay_projectile_t;
 
@@ -596,7 +598,7 @@ int gameplay_projectiles_near_player(const gameplay_t *g);   /* a projectile in 
 float gameplay_ray_actors(const gameplay_t *g, const float origin[3], const float dir[3], float limit);
 /* The point the player's camera ray strikes (src/aim_line.h; OpenCE aim_assist.c:600-615 player_aim_projectile: collision_test_vector with the projectile flags,
  * ignoring the player's unit): the nearest of the world (structure + doors), water, the living actors' bodies and the vehicle hulls on start -> end, as one of the
- * player's own shots would find them (the player's body and his vehicle are skipped); end when nothing is struck. */
+ * player's own shots would find them (the player's body, his vehicle and the units seated in it are skipped); end when nothing is struck. */
 void gameplay_player_aim_point(gameplay_t *g, const float start[3], const float end[3], const gameplay_world_t *world, float out[3]);
 /* Unit or non-unit dir accepted. Returns nearest actor slot, -1 for miss/wall.
  * Allies block shots; damage follows g->friendly_fire (off by default). */
@@ -646,6 +648,9 @@ void gameplay_set_grenade_defs(unsigned frag, unsigned plasma);
  * slot, GP_TARGET_NONE nobody. target: the homing target (-1 the player, an actor slot, GP_TARGET_NONE). Returns the pool slot, -1
  * when the pool is full and nothing could be evicted, -2 for a bad definition or vector. */
 int gameplay_fire_projectile(gameplay_t *g, unsigned def, const float origin[3], const float dir[3], int owner, int target);
+/* The same with the world: the shooter's vehicle (the hull and its riders the projectile never strikes) is taken now, at creation (projectiles.c:540-541).
+ * gameplay_fire_projectile takes it at the projectile's first step instead (the tick it was made, before it moves). */
+int gameplay_fire_projectile_from(gameplay_t *g, unsigned def, const float origin[3], const float dir[3], int owner, int target, const gameplay_world_t *world);
 /* Shoots a hitscan projectile (a bullet, a shotgun pellet): the damage falls with distance per the definition's damage range and the
  * ray passes through up to three bodies where the material response says overpenetrate. Returns the first actor hit or -1. */
 typedef struct { float point[3], normal[3]; int hit_world; int bodies; } gameplay_shot_t;

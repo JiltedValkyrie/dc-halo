@@ -20158,15 +20158,17 @@ static int player_seat_camera(float out[3]) {
     memcpy(out, cmd.focus, 3 * sizeof(float));
     return 1;
 }
-/* What is under the reticle is what is hit: the camera ray (player_view_ray along fwd_axis) is traced from abreast of the eye (aim_line_segment: the camera-to-eye distance along it,
- * aim_assist.c:600-606, so nothing between the camera and the body counts) for 128 wu to P through what one of his shots would strike (gameplay_player_aim_point: the world, water, the
- * bodies, the hulls), and the shot leaves the EYE toward P (fftp_converge: a P under FF_TP_MIN_AHEAD ahead of the eye keeps the eye's forward, the bend is at most 25 degrees).
- * 0: first person (the eye ray, unchanged). hit: P. */
+static void player_unit_origin(float out[3]);   /* the player's unit position (OpenCE object.position), below with the seat's eye */
+/* What is under the reticle is what is hit: the camera ray (player_view_ray along fwd_axis) is traced from abreast of the body (aim_line_segment: the camera-to-unit distance along it,
+ * aim_assist.c:600-606, the unit's object.position = player_unit_origin, so nothing between the camera and the body counts) for 128 wu to P through what one of his shots would strike
+ * (gameplay_player_aim_point: the world, water, the bodies, the hulls), and the shot leaves the EYE toward P (fftp_converge: a P under FF_TP_MIN_AHEAD ahead of the eye keeps the eye's
+ * forward, the bend is at most 25 degrees). 0: first person (the eye ray, unchanged). hit: P. */
 static int ff_tp_aim(float out[3], float hit[3]) {
     if (!ff_tp_active() || !chase_view_on) return 0;
-    float o[3], start[3], end[3], p[3];
+    float o[3], start[3], end[3], p[3], unit[3];
     player_view_ray(o);
-    aim_line_segment(o, fwd_axis, cam, start, end);
+    player_unit_origin(unit);
+    aim_line_segment(o, fwd_axis, unit, start, end);
     gameplay_player_aim_point(&gameplay, start, end, &combat_world, p);
     if (hit) memcpy(hit, p, sizeof(p));
     fftp_converge(cam, fwd_axis, p, FF_TP_MIN_AHEAD, FF_TP_BEND_COS, out);
@@ -21052,7 +21054,7 @@ static void fire_player_shot(const float aim[3], const float *origin_in, const f
         } else {
             float origin[3]={cam[0]+dirs[i][0]*0.3f,cam[1]+dirs[i][1]*0.3f,cam[2]+dirs[i][2]*0.3f};
             if(origin_in) memcpy(origin,origin_in,sizeof(origin));
-            gameplay_fire_projectile(&gameplay,t->projectile_def,origin,dirs[i],-1,aim_has ? aim_cur.actor : GP_TARGET_NONE);
+            gameplay_fire_projectile_from(&gameplay,t->projectile_def,origin,dirs[i],-1,aim_has ? aim_cur.actor : GP_TARGET_NONE,&combat_world);   /* his vehicle taken now (projectiles.c:540-541) */
         }
     }
 }
@@ -21125,6 +21127,21 @@ static void update_weapon_swap(const float feet[3]) {
  * (the enter_vehicle / exit_vehicle state messages). The port keeps the player's body at the seat (cam is the body's eye: AI, volumes and saves see
  * a seated player) and only the picture is the chase camera (render()). */
 #define VEHICLE_SEAT_EYE 0.30f   /* wu above the seat marker: the seated Chief's eye. HYPOTHESIS (not read), only the AI's and the volumes' view of him */
+
+/* aim_line.h: the player's unit position, OpenCE unit->object.position, which aim_assist.c:600-606 measures the trace's start from. On foot the biped's origin: bipeds.c
+ * biped_get_sight_position :1013-1064 puts the eye at the origin + the standing (crouching) camera height, and the port's eye is the sole + coll_eye_offset + COLL_RADIUS (0.62 wu
+ * standing, 0.35 crouched, COLL_EYE_STAND / COLL_EYE_CROUCH), so the origin is the sole (gameplay.player_pos, taken here from this frame's eye). Seated: the unit is attached at its
+ * seat marker (units.c unit_enter_seat), the port's eye is that marker + VEHICLE_SEAT_EYE x the vehicle's up (vehicle_player_frame). A gunner aims with the vehicle instead
+ * (units.c:4026), whose object.position is the centre of mass (physics.c physics_instance_new :562-571 moves object.position back by the centre of mass to the model origin): v->com. */
+static void player_unit_origin(float out[3]) {
+    memcpy(out, cam, 3 * sizeof(float));
+    if (player_vehicle >= 0 && player_vehicle < VEHICLE_MAX && vehicles.v[player_vehicle].created) {
+        const vehicle_t *v = &vehicles.v[player_vehicle];
+        for (int k = 0; k < 3; k++) out[k] = cam[k] - v->up[k] * VEHICLE_SEAT_EYE;
+        return;
+    }
+    out[2] = cam[2] - coll_eye_offset(campaign_mode ? player_head : COLL_HEAD) - COLL_RADIUS;
+}
 #define VEHICLE_OFFER_RADIUS 10.0f   /* players.c / the spec's search radius; the 1.0 wu seat test inside it decides */
 
 /* The Chief's clip length in ticks (the clips are 30 fps data): 0 when the clip or his graph is missing, which makes the transition instant. */
@@ -21999,33 +22016,38 @@ static void vehicle_gun_shots(const vehweapon_shot_t *s, int n, int owner, int t
                                                ffb_color(owner >= 0 && owner < GP_MAX_ACTORS && gameplay_factions_hostile(&gameplay, GP_HUMAN, gameplay.actors[owner].faction)));
                 else add_tracer(s[i].origin, end, 0.07f, 0.012f, 0xffffe0a0u);
             }
-        } else gameplay_fire_projectile(&gameplay, s[i].projectile_def, s[i].origin, s[i].dir, owner, target);
+        } else gameplay_fire_projectile_from(&gameplay, s[i].projectile_def, s[i].origin, s[i].dir, owner, target, &combat_world);   /* the shooter's vehicle taken now (projectiles.c:540-541) */
     }
 }
 
-/* aim_line.h: the player gunner's shots go where the reticle is (weapons.c:2445-2476: the barrel's direction, then aim_assist.c:542-638 player_aim_projectile). Once a frame while he
- * holds a trigger: the camera is the seat's chase camera of this frame (player_view_ray -> vehicle_view_position: OpenCE following_camera_deterministic), the trace starts at the
+/* aim_line.h: the player gunner's shots go where the reticle is (weapons.c:2445-2476: the barrel's direction, then aim_assist.c:542-638 player_aim_projectile). vehweapon_tick calls
+ * this on the first round that fires in a frame (vehweapon_player_aim_t: a trigger held through a cooldown, a chamber or an overheat costs nothing; at most once a frame, so up to the
+ * gun's own rate: the Warthog gun's 8 -> 15 rounds a second); the camera is the seat's chase camera of this frame (player_view_ray -> vehicle_view_position: OpenCE
+ * following_camera_deterministic), the trace starts at the
  * camera-to-vehicle distance along the ray (units.c:4026 unit_get_aiming_unit_index: a gunner seat aims with the vehicle), the aim assist parameters are the vehicle weapon's
  * (unit_get_aim_assist_parameters of the aiming unit; b40 tags: the Warthog gun's cone is max(10 deviation, 6 autoaim) = 10 degrees, Scorpion 20, Ghost / Banshee 45). Each shot then
  * leaves its own marker toward that point within the cone (vehweapon.c direction). Before, the shot went along the barrel, which points along the camera's direction but sits below and
  * ahead of the camera: parallel to the reticle's ray, it struck below the reticle by the barrel's offset (the Warthog aim issue). A weapon without aim assist keeps the barrel (:563). */
-static void vehicle_gun_player_converge(const vehicle_t *v, const wpn_mount_t *m, vehweapon_frame_t *f) {
-    f->player = 0;
-    if (aim_tags_load() != 0) return;
+static uint32_t vehicle_gun_aim_traces;   /* VERBOSE / tests: how many times the gunner's camera ray was traced (once per frame a round fired) */
+static int vehicle_gun_player_converge(vehweapon_player_aim_t *a) {
+    const vehicle_t *v = (const vehicle_t *)a->user;
+    const wpn_mount_t *m = v ? vehicle_mount(v) : NULL;
+    if (!m || aim_tags_load() != 0) return 0;
     const aim_weapon_t *aw = aim_tags_weapon(m->weapon);
     aim_params_t ap;
-    if (!aw || !aim_parameters(aw, -1, &ap)) return;   /* a vehicle weapon has no zoom here */
+    if (!aw || !aim_parameters(aw, -1, &ap)) return 0;   /* a vehicle weapon has no zoom here */
     const float *dir = vehicle_gun_player_aim;
     float view[3], start[3], end[3];
     player_view_ray(view);
-    aim_line_segment(view, dir, v->com, start, end);
-    gameplay_player_aim_point(&gameplay, start, end, &combat_world, f->player_point);
+    aim_line_segment(view, dir, v->com, start, end);   /* the aiming unit is the vehicle: its object.position is the centre of mass (player_unit_origin) */
+    gameplay_player_aim_point(&gameplay, start, end, &combat_world, a->point);
+    vehicle_gun_aim_traces++;
     aim_target_t t;
-    f->player_has_target = (uint8_t)(aim_find_c(&gameplay, aim_tags_control(), &ap, view, dir, &combat_world, &t) != 0);   /* aim_assist.c:578 from the camera */
-    if (f->player_has_target) { memcpy(f->player_target, t.position, sizeof(f->player_target)); f->player_level = t.autoaim; }
-    else f->player_level = 0.0f;
-    f->player_deviation = ap.deviation_angle;
-    f->player = 1;
+    a->has_target = (uint8_t)(aim_find_c(&gameplay, aim_tags_control(), &ap, view, dir, &combat_world, &t) != 0);   /* aim_assist.c:578 from the camera */
+    if (a->has_target) { memcpy(a->target, t.position, sizeof(a->target)); a->level = t.autoaim; }
+    else a->level = 0.0f;
+    a->deviation = ap.deviation_angle;
+    return 1;
 }
 
 /* One frame of the vehicle weapons: 30 Hz ticks (4 at most) for every armed vehicle somebody guns. */
@@ -22061,7 +22083,8 @@ static void vehicle_guns_frame(float dt) {
         vehweapon_t *w = vehicle_gun_state(vi, m);
         vehweapon_frame_t f;
         vehicle_gun_frame(v, &f);
-        if (player && vehicle_gun_player_held) vehicle_gun_player_converge(v, m, &f);   /* aim_line.h: toward what is under the reticle (once a frame: the camera is the frame's) */
+        vehweapon_player_aim_t gun_aim;   /* aim_line.h: toward what is under the reticle, traced by the first round that fires this frame (the camera is the frame's) */
+        if (player) { memset(&gun_aim, 0, sizeof(gun_aim)); gun_aim.resolve = vehicle_gun_player_converge; gun_aim.user = v; f.player = &gun_aim; }
         for (int k = 0; k < ticks; k++) {
             unsigned held = 0;
             float desired[3], error = -1.0f;
@@ -23478,8 +23501,9 @@ after_input:
                     aim_has = aim_find_c(&gameplay, aim_tags_control(), &ap, view, fwd_axis, &combat_world, &aim_cur);
                     if (seated_fire) {   /* aim_line.h, player_aim_projectile from the seat: the chase camera's ray traced from abreast of the body, the shot from its origin toward that point, bent to the
                                           * target, within the weapon's cone around the clipped aim (it was the clipped aim alone without a target: parallel to the ray, off by the camera's offset) */
-                        float start[3], end[3], point[3];
-                        aim_line_segment(view, fwd_axis, cam, start, end);
+                        float start[3], end[3], point[3], unit[3];
+                        player_unit_origin(unit);   /* the seated biped's position: the seat marker */
+                        aim_line_segment(view, fwd_axis, unit, start, end);
                         gameplay_player_aim_point(&gameplay, start, end, &combat_world, point);
                         aim_projectile(&ap, aim_has ? &aim_cur : NULL, seat_origin, aim_base, point, fire_dir);
                     } else if (aim_has && tp_aim) {   /* TP2: the target found along the camera ray, the bend from the eye's converged direction */

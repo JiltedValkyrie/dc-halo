@@ -24,7 +24,8 @@
  * the AI's ballistic aim never lobs (the actv `super ballistic range` is not exported: the Wraith lobs past 30 wu in OpenCE, :1882; its mortar reaches 31 wu at most,
  * so only 30..31 wu differ) and is taken from the shot's origin, not from the gunner's estimated gun position (:2250-2275); the AI pilot of a fighter (the Banshee)
  * goes through actor_aim_projectile too since 9c BANSHEE_AIM (the weapon vector is the hull's forward: `ai weapon cannot rotate`); a player gunner's shot goes through
- * player_aim_projectile (aim_line.h, vehweapon_frame_t.player: toward the point under the reticle, within the weapon's deviation cone); the projectile does not inherit the
+ * player_aim_projectile (aim_line.h, vehweapon_frame_t.player: toward the point under the reticle, within the weapon's deviation cone; the level's camera trace runs only when a
+ * round fires, once a frame at most); the projectile does not inherit the
  * vehicle's velocity (unit_adjust_projectile_ray :5007); the state is not checkpointed (a revert gives a fresh, loaded weapon).
  */
 #ifndef HALO_VEHWEAPON_H
@@ -64,6 +65,16 @@ typedef struct {
  * 9c AIM: posed_ok[t] = the trigger's markers ride a node the aiming screen moved; posed[t] is that node's posed-over-bind transform in the model frame (row major 3x4:
  * the skin matrix of level.c pose_vehicle), applied to the markers' bind positions so the shot leaves the turned barrel (objects.c object_get_marker_by_name reads the
  * posed node). Zero (as an initializer that names only origin and r leaves it): the bind pose markers, as before. */
+/* aim_line.h (player_aim_projectile, game/aim_assist.c:542-638) for a player gunner: each round leaves its marker toward `point` (the camera ray's trace point), bent toward
+ * `target` by `level` (has_target), pinned within `deviation` radians of the barrel's own direction. resolve fills them (1) or says the weapon has no aim assist (0: the barrel's
+ * direction, aim_assist.c:563); vehweapon_tick calls it on the first round that fires (asked), so a held trigger that cannot fire (cooldown, chamber, overheat) costs no trace. */
+typedef struct vehweapon_player_aim {
+    int (*resolve)(struct vehweapon_player_aim *a);
+    const void *user;
+    uint8_t asked, ok, has_target, pad;
+    float point[3], target[3], level, deviation;
+} vehweapon_player_aim_t;
+
 typedef struct {
     float origin[3], r[9];
     uint8_t posed_ok[2], ai, pad;
@@ -71,10 +82,7 @@ typedef struct {
     /* 9c AIM_barrel: ai = an AI gunner pulls the trigger: the shot goes at ai_target (its burst target) by actor_aim_projectile (above); gravity_scale = the level's gravity
      * (vehicle_gravity_scale, FIREFIGHT TERMINUS; 0 reads as 1) for the ballistic solution */
     float ai_target[3], gravity_scale;
-    /* aim_line.h (player_aim_projectile, game/aim_assist.c:542-638): player = a player guns (f->ai 0): each shot leaves its marker toward player_point (the camera ray's trace
-     * point), bent toward player_target by player_level (has_target), pinned within player_deviation radians of the barrel's own direction. 0: the barrel's direction, as before. */
-    uint8_t player, player_has_target, pad2[2];
-    float player_point[3], player_target[3], player_level, player_deviation;
+    vehweapon_player_aim_t *player;          /* a player guns (f->ai 0): his rounds go through player_aim_projectile (above); NULL: the barrel's direction */
 } vehweapon_frame_t;
 
 /* A fresh weapon (weapon_new): loaded magazine, aim along forward. kind WPN_TYPES.. (weapon_def_any), anything else: no weapon. */

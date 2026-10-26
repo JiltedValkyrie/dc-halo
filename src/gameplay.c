@@ -2427,9 +2427,16 @@ enum { HIT_NONE, HIT_WORLD, HIT_BODY, HIT_VEHICLE, HIT_MEDIA };   /* HIT_MEDIA: 
  * the world's material trace (gameplay_world_t.trace_m) when it has one; every other hit's effect row is its response row. */
 static unsigned hit_surface(const hit_t *h) { return h->kind == HIT_WORLD ? h->surface : h->material; }
 
+/* The vehicle the shooter sits in (the player is -1), -1 none: OpenCE items/projectiles.c:541 ignore_object_index = object_get_ultimate_parent(owner). */
+static int shooter_vehicle(const gameplay_world_t *world, int owner) {
+    if (!vehicle_ops || !vehicle_ops->seat_of || !world || !(owner == -1 || (owner >= 0 && owner < GP_MAX_ACTORS))) return -1;
+    return vehicle_ops->seat_of(world->user, owner);
+}
+
 /* The nearest thing on the segment from -> to: the world (one swept trace) and the bodies (the player is -1), skipping the owner and
- * the body to ignore. */
-__attribute__((noinline)) static void find_hit(gameplay_t *g, int owner, int ignore, const float from[3], const float to[3], float radius,
+ * the body to ignore. skip_vehicle (-1 none): the shooter's vehicle, which is not struck, nor are the units seated in it: physics/collisions.c
+ * object_test_vector :1686-1768 tests an object's children only inside the test of the object itself, so the ignored ultimate parent takes its riders with it. */
+__attribute__((noinline)) static void find_hit(gameplay_t *g, int owner, int ignore, int skip_vehicle, const float from[3], const float to[3], float radius,
                      const gameplay_world_t *world, int world_trace, int media, hit_t *hit) {
     float seg[3] = { to[0] - from[0], to[1] - from[1], to[2] - from[2] };
     float len2 = length2(seg);
@@ -2472,6 +2479,7 @@ __attribute__((noinline)) static void find_hit(gameplay_t *g, int owner, int ign
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         const gameplay_actor_t *a = &g->actors[i];
         if (!a->occupied || a->state == GP_DEAD || i == owner || i == ignore) continue;
+        if (skip_vehicle >= 0 && (a->ai_flags & GP_AI_SEATED) && vehicle_ops && vehicle_ops->seat_of && world && vehicle_ops->seat_of(world->user, i) == skip_vehicle) continue;   /* a rider of the shooter's vehicle */
         int sphere = 0;
         volume_t v = body_volume(a);
         float d = body_hit(from, dir, v.feet, v.height, v.radius + radius, hit->dist, &sphere);
@@ -2487,9 +2495,8 @@ __attribute__((noinline)) static void find_hit(gameplay_t *g, int owner, int ign
     if (vehicle_ops && vehicle_ops->ray && world) {   /* CE fidelity F: the hulls (vehicle.c vehicle_hull_ray); the shooter's own vehicle is not tested */
         /* the player's (owner -1) too: OpenCE items/projectiles.c:541, a projectile ignores the ultimate parent of its owner (a gunner's or passenger's vehicle).
          * Without it a shot from inside a hull sphere hit its own vehicle at 0 wu (the player Banshee's bolt markers sit 0.04 wu inside its sphere 10) */
-        const int skip = (owner == -1 || (owner >= 0 && owner < GP_MAX_ACTORS)) && vehicle_ops->seat_of ? vehicle_ops->seat_of(world->user, owner) : -1;
         float d = hit->dist, n[3];
-        const int vid = vehicle_ops->ray(world->user, from, dir, hit->dist, radius, skip, &d, n);
+        const int vid = vehicle_ops->ray(world->user, from, dir, hit->dist, radius, skip_vehicle, &d, n);
         if (vid >= 0 && d < hit->dist) {
             gameplay_vehicle_info_t vi;
             hit->dist = d; hit->kind = HIT_VEHICLE; hit->body = vid;
@@ -2515,7 +2522,8 @@ void gameplay_player_aim_point(gameplay_t *g, const float start[3], const float 
     gameplay_world_t w;
     if (world) { w = *world; w.trace_m = NULL; }   /* the struck surface's material is an impact's, not the aim's: no second trace */
     hit_t hit;
-    find_hit(g, -1, GP_TARGET_NONE, start, end, 0.0f, world ? &w : NULL, 1, 1, &hit);   /* the player's shot: the player and his vehicle are skipped (counted in TRACE proj) */
+    /* the player's shot: the player, his vehicle and its riders are skipped (counted in TRACE proj) */
+    find_hit(g, -1, GP_TARGET_NONE, shooter_vehicle(world ? &w : NULL, -1), start, end, 0.0f, world ? &w : NULL, 1, 1, &hit);
     if (hit.dist > 0.0f || hit.kind != HIT_NONE) memcpy(out, hit.point, sizeof(hit.point));
 }
 
@@ -2555,10 +2563,11 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
     float from[3] = { origin[0], origin[1], origin[2] };
     float travelled = 0.0f;
     int first = -1, got = 0, ignore = owner;
+    const int skip_vehicle = shooter_vehicle(world, owner);   /* once per round, at its creation (projectiles.c:540-541) */
     for (int pass = 0; pass < 3; pass++) {   /* at most three bodies per shot */
         float to[3] = { from[0] + dir[0] * (range - travelled), from[1] + dir[1] * (range - travelled), from[2] + dir[2] * (range - travelled) };
         hit_t hit;
-        find_hit(g, owner, ignore, from, to, 0.0f, world, 1, 0, &hit);
+        find_hit(g, owner, ignore, skip_vehicle, from, to, 0.0f, world, 1, 0, &hit);
         if (hit.kind == HIT_NONE) break;
         float at = travelled + hit.dist;
         if (hit.kind == HIT_WORLD) {
@@ -2655,6 +2664,17 @@ int gameplay_fire_projectile(gameplay_t *g, unsigned def, const float origin[3],
     float ticks = (d->flags & 4u) ? lo_ticks : lo_ticks + (hi_ticks - lo_ticks) * frand(g);
     p->timer_delta = ticks >= 1.0f ? 1.0f / ticks : 0.0f;
     p->decel_timer = d->decel_timer_delta > 0.0f ? 0.0f : 1.0f;   /* projectile_calculate_deceleration :1210 */
+    return slot;
+}
+
+int gameplay_fire_projectile_from(gameplay_t *g, unsigned def, const float origin[3], const float direction[3], int owner, int target, const gameplay_world_t *world) {
+    const int slot = gameplay_fire_projectile(g, def, origin, direction, owner, target);
+    if (slot >= 0 && world) {   /* projectiles.c:540-541: ignore_object_index is set once, here; a later seat change does not move it */
+        gameplay_projectile_t *p = &g->projectiles[slot];
+        const int sv = shooter_vehicle(world, owner);
+        p->skip_vehicle = (uint8_t)(sv >= 0 && sv < 255 ? sv + 1 : 0);
+        p->flags |= GP_PF_SKIP_SET;
+    }
     return slot;
 }
 
@@ -3280,7 +3300,12 @@ __attribute__((noinline)) static void update_projectile(gameplay_t *g, gameplay_
         int collided = 0;
         if (p->action != GP_PA_DISAPPEAR) {
             if (!traced) { traced = 1; (*budget)--; }
-            find_hit(g, p->owner, p->ignore, p->pos, step.to, d->collision_radius, world, 1, 1, &hit);
+            if (!(p->flags & GP_PF_SKIP_SET)) {   /* made without the world (gameplay_fire_projectile): taken at its first step, before it has moved */
+                const int sv = shooter_vehicle(world, p->owner);
+                p->skip_vehicle = (uint8_t)(sv >= 0 && sv < 255 ? sv + 1 : 0);
+                p->flags |= GP_PF_SKIP_SET;
+            }
+            find_hit(g, p->owner, p->ignore, (int)p->skip_vehicle - 1, p->pos, step.to, d->collision_radius, world, 1, 1, &hit);
             collided = hit.kind != HIT_NONE;
         }
         float seg = shz_sqrtf(distance2(p->pos, step.to));

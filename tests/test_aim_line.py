@@ -93,19 +93,38 @@ class WiringTests(unittest.TestCase):
     def test_the_gunner(self):
         conv = function("vehicle_gun_player_converge")
         for needle in ("aim_parameters(aw, -1, &ap)", "player_view_ray(view);", "aim_line_segment(view, dir, v->com, start, end);",
-                       "gameplay_player_aim_point(&gameplay, start, end, &combat_world, f->player_point);", "f->player_deviation = ap.deviation_angle;"):
+                       "gameplay_player_aim_point(&gameplay, start, end, &combat_world, a->point);", "a->deviation = ap.deviation_angle;"):
             self.assertIn(needle, conv, needle)
-        self.assertIn("if (player && vehicle_gun_player_held) vehicle_gun_player_converge(v, m, &f);", function("vehicle_guns_frame"))
+        frame = function("vehicle_guns_frame")
+        self.assertIn("if (player) { memset(&gun_aim, 0, sizeof(gun_aim)); gun_aim.resolve = vehicle_gun_player_converge; gun_aim.user = v; f.player = &gun_aim; }", frame)
+        self.assertNotIn("vehicle_gun_player_converge(v, m, &f)", frame)   # no trace on a frame where no round fires (lead review item 4)
         vw = read("src/vehweapon.c")
-        self.assertIn("if (!f->ai && f->player) aim_line_converge(origin, out, f->player_point, f->player_has_target ? f->player_target : NULL, f->player_level, f->player_deviation, out);", vw)
+        self.assertIn("if (!a->asked) { a->asked = 1; a->ok = (uint8_t)(a->resolve && a->resolve(a) != 0); }", vw)
+        self.assertIn("if (a->ok) aim_line_converge(origin, out, a->point, a->has_target ? a->target : NULL, a->level, a->deviation, out);", vw)
         tags = read("src/aim_tags.c")
         self.assertIn("weapon_def_any(WPN_TYPES + k)", tags)   # the vehicle guns' weap tags: their aim assist block (the Warthog gun's 10 degree cone)
 
+    def test_the_unit_origin(self):
+        """aim_assist.c:600-606 measures the trace's start from the unit's object.position: the biped's origin (the sole), the seat marker, the vehicle's centre of mass."""
+        unit = function("player_unit_origin")
+        self.assertIn("out[k] = cam[k] - v->up[k] * VEHICLE_SEAT_EYE;", unit)
+        self.assertIn("out[2] = cam[2] - coll_eye_offset(campaign_mode ? player_head : COLL_HEAD) - COLL_RADIUS;", unit)
+        self.assertIn("aim_line_segment(o, fwd_axis, unit, start, end);", function("ff_tp_aim"))
+        self.assertNotIn("aim_line_segment(view, fwd_axis, cam, start, end);", LEVEL)   # the eye is not the unit
+        self.assertIn("aim_line_segment(view, fwd_axis, unit, start, end);", LEVEL)    # the seated passenger
+
     def test_the_seat_and_the_own_vehicle(self):
         self.assertIn("if (slot == -1) return player_vehicle >= 0 && player_vehicle < VEHICLE_MAX ? player_vehicle : -1;", function("vc_seat_of"))
-        self.assertIn("(owner == -1 || (owner >= 0 && owner < GP_MAX_ACTORS)) && vehicle_ops->seat_of ? vehicle_ops->seat_of(world->user, owner) : -1;", read("src/gameplay.c"))
+        g = read("src/gameplay.c")
+        self.assertIn("return vehicle_ops->seat_of(world->user, owner);", function("shooter_vehicle", g))
+        hit = function("find_hit", g)
+        self.assertIn("vehicle_ops->seat_of(world->user, i) == skip_vehicle) continue;   /* a rider of the shooter's vehicle */", hit)   # collisions.c:1686-1768
+        self.assertIn("vehicle_ops->ray(world->user, from, dir, hit->dist, radius, skip_vehicle, &d, n);", hit)
+        self.assertIn("find_hit(g, p->owner, p->ignore, (int)p->skip_vehicle - 1, p->pos, step.to, d->collision_radius, world, 1, 1, &hit);", g)   # projectiles.c:540-541: kept
+        self.assertIn("const int skip_vehicle = shooter_vehicle(world, owner);   /* once per round, at its creation (projectiles.c:540-541) */", g)
+        self.assertIn("gameplay_fire_projectile_from(&gameplay,t->projectile_def,origin,dirs[i],-1,", function("fire_player_shot"))
+        self.assertIn("gameplay_fire_projectile_from(&gameplay, s[i].projectile_def, s[i].origin, s[i].dir, owner, target, &combat_world);", function("vehicle_gun_shots"))
         self.assertIn("vehicle_camera_command(&vehicle_defs, v, player_seat, &vehicle_cam_marker[v->type][player_seat], pitch, &cmd);", function("player_seat_camera"))
-
 
 if __name__ == "__main__":
     unittest.main()
