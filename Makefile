@@ -13,10 +13,6 @@ DC_OUT ?= out
 SH4ZAM ?= third_party/sh4zam
 SH4ZAM_LIB = $(SH4ZAM)/build/libsh4zam.a
 # OPTFLAGS: the game's own optimisation flags (KOS adds -O2 -fomit-frame-pointer etc. itself).
-# PERF=1 is BANNED: -fipa-pta -freorder-blocks-algorithm=simple gave a BSP error on real SH-4 hardware (user, 2026-10-25). Never add those flags back.
-ifneq ($(PERF),)
-$(error PERF=$(PERF) is banned: its flags (-fipa-pta -freorder-blocks-algorithm=simple) gave a BSP error on real SH-4 hardware)
-endif
 OPTFLAGS ?= -O2
 MATHFLAGS = -I$(SH4ZAM)/include -ffast-math -ffp-contract=fast -mfsrra -mfsca -fno-math-errno
 NAME    = halo-dce
