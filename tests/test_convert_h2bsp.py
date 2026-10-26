@@ -1,5 +1,6 @@
 """tools/assets/convert_h2bsp.py (H2b P2): a Halo 2 multiplayer BSP into DCBS render chunks through convert_bsp.py's back end. Halo: DCE departure.
 Skips without her lockout.map (export/h2/maps or DCE_H2_MAPS)."""
+import struct
 import sys
 import tempfile
 import unittest
@@ -12,6 +13,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools/assets"))
 import h2bsp  # noqa: E402
 import convert_h2bsp as c2  # noqa: E402
+import h2_shader_roles as roles  # noqa: E402
 from tools.mapeditor.formats import read_dcb, dcb_triangles  # noqa: E402
 
 LOCKOUT = h2bsp.h2map.find_map("lockout.map")
@@ -23,7 +25,7 @@ class Lockout(unittest.TestCase):
     def setUpClass(cls):
         cls.mp = h2bsp.open_map("lockout.map")
         cls.b = h2bsp.Bsp(cls.mp, 0)
-        cls.blob, cls.owners, cls.cones, cls.meta, _ = c2.convert(cls.b, cls.mp)
+        cls.blob, cls.owners, cls.cones, cls.meta, _, cls.tex = c2.convert(cls.b, cls.mp)
         cls.tmp = tempfile.TemporaryDirectory()
         cls.path = Path(cls.tmp.name) / "lockout.dcb"
         cls.path.write_bytes(cls.blob)
@@ -56,6 +58,27 @@ class Lockout(unittest.TestCase):
         self.assertTrue(all(0 <= c < 16 for c in homes.values()))
         self.assertLess(self.meta["instance_nearest_box_fallback"], 10)
 
+    def test_textures_are_in_the_pak_the_materials_name(self):
+        pak = self.tex
+        self.assertEqual(pak[:4], b"DCBM")
+        count = struct.unpack_from("<I", pak, 4)[0]
+        self.assertEqual(count, self.meta["textures"])
+        ids = {struct.unpack_from("<I", pak, 8 + 32 * i)[0] for i in range(count)}
+        for i in range(count):
+            tag, off, size = struct.unpack_from("<III", pak, 8 + 32 * i)
+            self.assertLessEqual(off + size, len(pak))
+        used = {m["tag"] for m in self.meta["materials"] if m["tag"] is not None}
+        self.assertTrue(used and used <= ids)
+        self.assertTrue(all(c["base"] is None or c["tag"] is not None for c in self.meta["h2_materials"]))   # every base bitmap decoded
+
+    def shader(self, short):
+        return next(s for s in self.b.shaders if s.split(chr(92))[-1] == short)
+
+    def test_roles_find_the_base_map(self):
+        self.assertEqual(roles.role(self.mp, self.shader("tech_panels"))["base"].split(chr(92))[-1], "tech_panels")
+        self.assertEqual(roles.role(self.mp, self.shader("floor_grate"))["kind"], roles.TEST)
+        self.assertFalse(any(r["guessed"] for r in self.meta["h2_materials"]))   # every Lockout template is in the table
+
     def test_leaf_cluster_map_matches_the_render_clusters(self):
         """A vertex pushed 0.05 wu along its stored normal lands in its own cluster in about 60 % of samples (the rest: solid or the next cluster)."""
         ok = tot = 0
@@ -70,3 +93,14 @@ class Lockout(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RoleTable(unittest.TestCase):
+    def test_guess_skips_stock_bumps_and_masks(self):
+        self.assertEqual(roles.guess_base(["default_vector", "foo_bump", "linear_corner_fade", "rock_dif", "x_mask"]), 3)
+        self.assertIsNone(roles.guess_base(["default_2d", "color_black", "smooth"]))
+
+    def test_table_rows_are_well_formed(self):
+        for tpl, row in roles.ROLES.items():
+            self.assertIn(row.get("kind", 0), (0, 1, 2, 3), tpl)
+            self.assertTrue(row["base"] is None or row["base"] >= 0, tpl)
