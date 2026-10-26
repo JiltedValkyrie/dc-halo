@@ -1,7 +1,7 @@
 # halo-64 (N64 port) notes
 
 Source: https://github.com/JackTulli/halo-64 (CC0 code, needs own Xbox maps).
-Local clone: `D:\Workspace-Claude\game-decomps\n64\halo-64` (sibling of `oot/`).
+Local clone: `<Halo 64 checkout>` (sibling of `oot/`).
 
 ## Verdict
 Geometry is NOT hand-made low-poly. BSP triangles kept as-is (Wizard: 2,972 tris,

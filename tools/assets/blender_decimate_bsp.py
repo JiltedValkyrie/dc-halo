@@ -30,7 +30,8 @@ RATIO = globals().get("RATIO", 0.5)
 MAXERR = globals().get("MAXERR", 0.25)
 SLIVER = globals().get("SLIVER", 0.02)   # removed faces under this area (wu^2) may shift texture
 MODE = globals().get("MODE", "preview")
-ROOT = Path(os.environ.get("DC_HALO_ROOT", r"D:\Workspace-Claude\dc-homebrew\dc-halo"))
+# the dc-halo checkout: DC_HALO_ROOT, else two folders up from this file (Blender --python sets __file__; an exec() over MCP passes it or sets DC_HALO_ROOT)
+ROOT = Path(os.environ.get("DC_HALO_ROOT") or Path(globals().get("__file__") or os.sys.exit("set DC_HALO_ROOT to the dc-halo checkout")).resolve().parents[2])
 SRC = ROOT / "export" / "3d" / MAP / "level" / BSP / f"{BSP}.obj"
 DST = ROOT / "import" / "3d" / MAP / "level" / BSP / f"{BSP}.obj"
 METAL = re.compile(r"metal|tubes|panels|strips|plate|bridgeramp", re.I)

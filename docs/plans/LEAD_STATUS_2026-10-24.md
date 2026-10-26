@@ -4,7 +4,7 @@ Written by the project lead session (dc-halo-3d/da) at an account switch. HEAD `
 
 ## Image state
 
-- KOS kernel banner leak fixed with an equal length byte patch of `libkallisti.a` (original kept outside the repo). Check `out/halo-dce.elf` (not the CDI) for `jilte`, `StargateCommand`, `C:/Users`: 0 matches now.
+- KOS kernel banner leak fixed with an equal length byte patch of `libkallisti.a` (original kept outside the repo). Check `out/halo-dce.elf` (not the CDI) for the build machine's user name, the old workspace names and `C:/Users`: 0 matches now.
 - The tree is dirty (other sessions' uncommitted work, shared docs). A `-dirty` image never goes to a tester. Next image needs: the open patches committed, then restage.
 - Restage list for the next image: preferred-model rebuild for a10 b40 c40 d40; b30 bsp rebuild (water subdivide); water export for b30 c10 d20 (`tools/assets/export_water.py`); bitmaps rebuild per map (UI art dropped/stubbed); gallery rebuild. Then `tools\build-game.ps1 -ExecutionPolicy Bypass`, image to the release folder as `halo-dce-build<N>.cdi`.
 - Push to GitHub only on her word (last push 281ba47).

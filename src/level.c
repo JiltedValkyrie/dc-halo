@@ -148,7 +148,7 @@
 #include "firefight_gameover.h"   /* the all-dead screen: RETRY and MAIN MENU under the CARNAGE REPORT */
 #include "firefight_vehicles.h"
 #include "firefight_hog.h"   /* HOGDRV / FFVEH2: the bots' seats in the Warthog (ffh_assign) */   /* FFVEH: FIREFIGHT's Warthog (and, on the COVENANT side, the Ghost waves): the spawn point and the BREAK rules */
-#include "firefight_allies_drive.h"   /* FIREFIGHT allies: the Chief bots, the downed state and the revive circle (docs: D:/tmp/patches/d2_allies_plan.md) */
+#include "firefight_allies_drive.h"   /* FIREFIGHT allies: the Chief bots, the downed state and the revive circle (docs: <patches>/d2_allies_plan.md) */
 #include "outpost_armour.h"   /* the player's earned armour: the body by tier (OUTPOST 3.7) */
 #include "outpost_roster_data.h"   /* OUTPOST O3: a slot's skill, weapon and driving come from its roster row */
 #include "outpost_base.h"          /* OUTPOST O9: the base's facilities (ARMOURY loadout, MED BAY) */
@@ -765,7 +765,7 @@ static int gallery_on;
  * cluster that carries the host map's sky (load_assets_firefight), load_models takes its placements (the weapon ring) from firefight_ring_rows, and the world
  * the player and the actors touch is ff_world through collision.c's extra hook (firefight_extra_trace). */
 static int firefight_mode;
-/* FFVEH (Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only; docs: D:/tmp/patches/9c_ffveh_plan.md): the host's vehicles.bin is loaded for the run and FIREFIGHT owns its
+/* FFVEH (Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only; docs: <patches>/9c_ffveh_plan.md): the host's vehicles.bin is loaded for the run and FIREFIGHT owns its
  * vehicles (vehicles_reconcile leaves them alone): the friendly Warthog near the player at the start, again at a wave's end when it is gone or abandoned
  * (firefight_vehicles.h). FIREFIGHT_VEHICLES 0 (make EXTRA_CFLAGS=-DFIREFIGHT_VEHICLES=0) turns the whole piece off: no vehicles.bin, no vehicle, as before. */
 #ifndef FIREFIGHT_VEHICLES
@@ -19927,7 +19927,7 @@ static void firefight_report_open(int victory, int a_held, int b_held) {
     if (ff.gameover_buttons) ffgo_open(&ff_gameover, a_held, b_held, ff_nav);
 }
 
-/* ---- FIREFIGHT allies (src/firefight_allies_drive.h; docs: D:/tmp/patches/d2_allies_plan.md). Halo: DCE DEPARTURE, not OpenCE. ---- */
+/* ---- FIREFIGHT allies (src/firefight_allies_drive.h; docs: <patches>/d2_allies_plan.md). Halo: DCE DEPARTURE, not OpenCE. ---- */
 /* The allies' events: the CARNAGE REPORT's counters (src/firefight_report.h: kills by bot, how often each player went down). 83's chat chains its own handler here. */
 /* OUTPOST voices (outpost_voice.h; a no-op while no cast is set): character 0 is the player (centre), 1..3 the bots (at the bot, like every world sound) */
 static void ff_say(unsigned who, unsigned what) {

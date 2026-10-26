@@ -1,6 +1,6 @@
 /* Scenario AI orders for the campaign: command lists, scripted stances, squads, platoons and firing positions.
  *
- * Source of truth (D:/Workspace-Claude/game-decomps/xbox/OpenCE/source/ai/): action_obey.c (the command list executor: begin :1674,
+ * Source of truth (<OpenCE checkout>/source/ai/): action_obey.c (the command list executor: begin :1674,
  * perform :2502, end :1325, individual_perform :2802), ai_script.c (the hs functions: ai_migrate :2558, ai_defend :1204, ai_command_list
  * :3923, ai_magically_see_encounter :3689, ai_command_list_status :4354), encounters.c (squad migration, platoon rules and maneuvers,
  * follow), actor_firing_position.c (firing groups). The port keeps the shape of these and drops what it has no use for (vehicles, swarms,

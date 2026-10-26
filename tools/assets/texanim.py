@@ -4,7 +4,7 @@
 
   python tools/assets/texanim.py census [--map a10 ...]     every animated shader of the maps and what the port draws of it
 
-CONFIRMED (OpenCE, D:/Workspace-Claude/game-decomps/xbox/OpenCE/source):
+CONFIRMED (OpenCE, <OpenCE checkout>/source):
   shaders/shaders.c:563-697 shader_texture_animation_evaluate (u / v / r function, period, phase, scale, source; r_center; map scale, offset,
     rotation), :699-731 shader_environment_texture_animation_evaluate (senv: u / v function, period, scale, no phase, no source).
   rasterizer_xbox_models.c:2129-2141: a soso's u_scale = base map scale x map u scale (the port's uv already holds the base map scale).

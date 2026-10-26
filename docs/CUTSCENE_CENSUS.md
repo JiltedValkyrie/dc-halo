@@ -1,7 +1,7 @@
 # Cutscene census: a10 and a30 (2026-10-22)
 
 Every cutscene of the two story maps, ranked by how many players see it and for how long. Facts come from the compiled scripts (`assets_build/<map>/campaign/scripts.json` read with
-`inspect_campaign.expression_text`), `cinematics_report.json`, `runtime_audit.json` and the sources named in the last column. OpenCE (`D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`)
+`inspect_campaign.expression_text`), `cinematics_report.json`, `runtime_audit.json` and the sources named in the last column. OpenCE (`<OpenCE checkout>/source`)
 is the rule; every difference below is a gap to close or a named Dreamcast departure. Nothing here was booted.
 
 Per-statement tables of every baked scene (script statement, tick, OpenCE source, port rows, CONFIRMED / DEPARTURE / HYPOTHESIS / MISSING, boot checklist): [cutscenes/](cutscenes/) (`tools/assets/cinematic_table.py`). Audio of the scenes: [AUDIO.md](AUDIO.md) "Cutscene audio" and the generated per-event tables in [CUTSCENE_AUDIO.md](CUTSCENE_AUDIO.md).

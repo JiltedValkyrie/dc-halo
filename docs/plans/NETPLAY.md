@@ -8,7 +8,7 @@ This is a departure: OpenCE's netgame is system link / Xbox Live, and Firefight 
 
 Sources are cited inline:
 - `KOS/` = `third_party/KallistiOS/`
-- `OCE/` = `D:/Workspace-Claude/game-decomps/xbox/OpenCE/`
+- `OCE/` = `<OpenCE checkout>/`
 - `src/` = this repo
 
 ## 0. Verdict

@@ -3,7 +3,7 @@
  * Portable and pointer-free in its state: no KOS, no PVR, the world comes in through a callback.  The data is vehicles.bin `DCVH` v1
  * (tools/assets/export_vehicles.py); vehicles_load only validates it and points the row tables into the caller's buffer.
  *
- * OpenCE (D:/Workspace-Claude/game-decomps/xbox/OpenCE/source) is authoritative: units/vehicles.c vehicle_update, update_human_jeep_physics,
+ * OpenCE (<OpenCE checkout>/source) is authoritative: units/vehicles.c vehicle_update, update_human_jeep_physics,
  * slowly_stop_vehicle, update_suspension, compute_airborne_ticks, vehicle_new; physics/physics.c physics_update, physics_compute_new,
  * physics_update_new, compute_ground_plane, friction_evaluate; physics/physics_variables.c physics_variable_speed_update(_seek),
  * physics_variable_position_update(_seek).  Every place that departs from them says so and gives the Dreamcast reason next to the code.

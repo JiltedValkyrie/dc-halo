@@ -343,7 +343,7 @@ User report (from X): the Jackals' shields never break or regenerate. Gameplay a
 does (`gameplay.c cause_damage`, `tick_actor_vitality`). J0 swapped only the collision. The draw always showed `base00`, the raised
 shield: in models.pak `~shield_off` carries flag 1 (cannot be chosen randomly), so `region_permutation` never picks it.
 
-Full trace: `C:\halo_recovery\jackal_shield\FINDINGS.md` (47). The grey colour and the hit flash are P2.
+Full trace: `<scratch>\jackal_shield\FINDINGS.md` (47). The grey colour and the hit flash are P2.
 
 **OpenCE** (CONFIRMED):
 - `objects/damage.c:2644-2672 object_permutation_shield_regions` sets `object->region_permutations[region] = !active` for every
@@ -500,7 +500,7 @@ User report (from X): the Jackals' shields look grey.
 
 ## Change colours, step 1 (2026-10-22): Jackal skin, Flood, marine faces, crewmen (vertex mask)
 
-Lead decision on the P4 design (`C:\halo_recovery\jackal_shield\P4_CHANGE_COLOURS.md`, user's standing rule: hue matters, fidelity
+Lead decision on the P4 design (`<scratch>\jackal_shield\P4_CHANGE_COLOURS.md`, user's standing rule: hue matters, fidelity
 first, CPU is the limit): option C here, option A (tinted bitmap copies behind a VRAM guard) for the Elite / Grunt armour in step 2.
 
 **OpenCE** (CONFIRMED unless marked):

@@ -11,7 +11,7 @@ Port already has almost everything (DCVH rows carry antigrav numbers, ghost gun 
 solver, `hover` state, two small level.c fixes (strafe sign + unit-length throttle, camera marker fallback). Ghost lives on b40 (16 placed at load),
 which still has `VEHICLES = False`: turning b40 on costs about 30 KB (up to 85 KB with ship hulls) of the 176 KB b40_a has left under the 11.0 MiB tripwire.
 
-All OpenCE paths are under `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source/`. Tag numbers are read with `tools/assets/halotags.py` (b40 map, and the
+All OpenCE paths are under `<OpenCE checkout>/source/`. Tag numbers are read with `tools/assets/halotags.py` (b40 map, and the
 b30 build's `assets_build/b30/vehicles.json`, which already carries the Ghost row; the two maps hold the same `vehicles\ghost\ghost` tag values).
 
 ## Contradictions in the request (tell the lead)

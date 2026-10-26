@@ -3,7 +3,7 @@
 
   python tools/assets/export_attachments.py --map a10
 
-OpenCE (D:/Workspace-Claude/game-decomps/xbox/OpenCE/source):
+OpenCE (<OpenCE checkout>/source):
   objects/objects.c attachments_new :3272-3370   every object makes, per entry of its tag's `attachments` block: a light (ligh, light_new), a
         looping sound (lsnd, game_looping_sound_new), a looping effect (effe, effect_new_looping), a contrail (cont) or an attached particle
         system (pctl, particle_system_new_attached), on the attachment's marker, gated and scaled by its primary scale function

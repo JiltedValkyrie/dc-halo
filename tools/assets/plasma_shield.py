@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Chief's shield flare (the unit's modifier shader) as shield.bin, next to map.bin (export_map_info.py writes it; src/plasma_shield.h reads it).
 
-OpenCE facts this exports (D:/Workspace-Claude/game-decomps/xbox/OpenCE/source):
+OpenCE facts this exports (<OpenCE checkout>/source):
   render/render_objects.c:530-545    the unit tag's `modifier shader` (a shader_transparent_plasma, spla) is drawn over the model; its values are the
                                      object's outgoing function values (a function block output per slot: A out = function 0, B out = function 1 ...).
   objects/objects.c:5154-5289        object_compute_function_values: value = periodic(function) * scale_function_by input, then the transition

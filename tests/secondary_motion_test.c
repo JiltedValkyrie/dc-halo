@@ -1,5 +1,5 @@
 /* Host test of src/secondary_motion.h (CHEST MOTION: two springs driven by the AGE slider 1..99, 0 = OFF; AGE 30 is the v2 NORMAL amplitude and the default, AGE 50 the v1 amount, AGE 99 the v2 HIGH). Built by tests/test_secondary_motion.py. The scenarios are the
- * design's (C:\halo_recovery\cortana_jiggle\v2\jig2_sim.py): a 240 deg/s turn with a 50 ms snap stop, a walk, a landing. */
+ * design's (<scratch>\cortana_jiggle\v2\jig2_sim.py): a 240 deg/s turn with a 50 ms snap stop, a walk, a landing. */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>

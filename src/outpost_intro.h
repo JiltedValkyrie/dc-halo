@@ -1,5 +1,5 @@
 /* The OUTPOST opening (Halo: DCE DEPARTURE, not OpenCE: OpenCE has no OUTPOST layer and no story after the campaign; docs/plans/OUTPOST.md, the story bible and its canon check in
- * D:/tmp/patches/83_story_opening_draft.md). It plays right after the player creates their Spartan: scrolling text in the credits' own layout (the menu style column, the same fonts and
+ * <patches>/83_story_opening_draft.md). It plays right after the player creates their Spartan: scrolling text in the credits' own layout (the menu style column, the same fonts and
  * the same fade at the top and bottom, src/credits_draw.h constants) over a backdrop of flat quads, with the Halo 2 theme (/cd/gallery_h2theme.dcm: the file the viewer and the
  * DISCOGRAPHY already use, no second copy) as the music. No picture, no texture, no disc file of its own.
  * This header is portable (no KOS): the text table (outpost_intro_text.c), the placeholder fill, the timeline and the layout through a credits_sink_t (host tested by

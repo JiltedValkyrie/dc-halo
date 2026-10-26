@@ -24,7 +24,8 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = Path(os.environ.get("DC_HALO_ROOT", r"D:\Workspace-Claude\dc-homebrew\dc-halo"))
+# the dc-halo checkout: DC_HALO_ROOT, else two folders up from this file (Blender --python sets __file__; an exec() over MCP passes it or sets DC_HALO_ROOT)
+ROOT = Path(os.environ.get("DC_HALO_ROOT") or Path(globals().get("__file__") or os.sys.exit("set DC_HALO_ROOT to the dc-halo checkout")).resolve().parents[2])
 SLOTS = ("low", "medium", "high")
 HALO_SLOT = {"far": "super low"}   # the far mesh (> 10 wu) is cut from Halo's super low (the user: "Maximum 100-250", "they just look like crap")
 # per character and slot: ratio = target share of the slot's triangles; maxerr = quadric stop (wu; a marine is 0.7 wu tall); uv_tol / area_tol /

@@ -1,4 +1,5 @@
 """SH4DOW-DC (third_party/sh4dow-dc/): the standalone soft limb self-shadow and foot cone library, and the game as its client."""
+import getpass
 import os
 import re
 import shutil
@@ -131,7 +132,7 @@ class LibraryTests(unittest.TestCase):
                 for inc in re.findall(r'#include\s+[<"]([^>"]+)[>"]', text):
                     self.assertTrue(inc in {"sh4dow_dc.h", "stddef.h", "stdint.h", "math.h", "stdio.h", "string.h", "sh4zam/shz_sh4zam.h"}
                                     or inc.endswith("sh4dow_dc.h"), f"{path.name} includes {inc}")
-            self.assertNotRegex(text, r"(?<![A-Za-z])[A-Za-z]:[\\/]|/home/|\\Users\\|jilte", path.name)
+            self.assertNotRegex(text, r"(?<![A-Za-z])[A-Za-z]:[\\/]|/home/|\\Users\\|" + re.escape(getpass.getuser()), path.name)
         self.assertTrue((LIB / "LICENSE").is_file())
 
 

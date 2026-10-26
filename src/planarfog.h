@@ -1,7 +1,7 @@
 /* Planar fog (OpenCE's BSP fog planes: the a10a smoke), the pure part shared by level.c draw_planar_fog and the host test (tests/planarfog_test.c).
  * File: bsp/<name>.dcf (tools/assets/export_planar_fog.py); the clusters' designators are in the .dcb (bsp_cluster.fog). No KOS, no PVR.
  *
- * CONFIRMED (OpenCE source, D:/Workspace-Claude/game-decomps/xbox/OpenCE/source):
+ * CONFIRMED (OpenCE source, <OpenCE checkout>/source):
  *   render/render.c:457-464                    one planar fog per window, from the CAMERA cluster: structure_get_planar_fog(render.cluster_index)
  *   structures/structures.c:937-1104           cluster fog designator: NONE no fog; bit 15 a fog plane (its region); else a region alone, the
  *                                              'fully fogged' mode; region -> fog palette -> fog tag (colour, maximum density, opaque distance,

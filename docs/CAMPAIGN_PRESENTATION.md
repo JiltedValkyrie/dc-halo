@@ -519,7 +519,7 @@ Status 2026-10-19: coded and host tested, **not booted, no asset rebuilt** (the 
 the Chief reflection's constant lighting tint (0.5, 1, 1, 1) by the tint OpenCE derives from the lightmap under the object. Without a `bsp/<name>.dcl` the game
 draws exactly as before.
 
-## What OpenCE does (CONFIRMED from source, `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`)
+## What OpenCE does (CONFIRMED from source, `<OpenCE checkout>/source`)
 
 | Step | Source | What it establishes |
 |---|---|---|
@@ -773,7 +773,7 @@ heroes and the round prisms. Presets: Balanced 4 VOLUME, Fidelity 8 VOLUME, Xtre
 
 User ruling 2 (`docs/plans/CE_FIDELITY_PLAN.md`): PVR modifier volumes reopened for ground shadows and hero self-shadow (overrides `DC_VISUAL_WINS_PLAN.md` "shadow volumes deferred", recorded there). Code: `src/shadow_volume.c/.h` (portable), `src/level.c` `draw_shadow_volumes`, `sv_send`, `shadow_prepare`, `shadow_hero_of`, `shadow_hero_capture`, `level_pvr_start`, `prim_world`.
 
-**OpenCE (CONFIRMED, `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`).**
+**OpenCE (CONFIRMED, `<OpenCE checkout>/source`).**
 - `render/render_objects.c:819-892 render_object_shadow_end`: the shadow is applied inside a box along the shadow vector (`shadow_matrix.up`), from 0.5 r above the centre to 4 r below, r wide on the two other axes, handed to `structure_render_shadow` (`structures/structure_render.c:1085`): only the BSP receives. Objects never receive object shadows.
 - `render/render_objects.c:642-655`: the shadow pass draws the model at 0.3 x its level-of-detail pixels (a lower LOD). The port has no silhouette pass; the limb prisms come from the node spheres (`model_bounds.h`), which need no LOD.
 - `devices/devices.c:268`: devices are shadowless (`shadow_caster` already skips machines).
@@ -1174,7 +1174,7 @@ shields, the Warthog's speedometer needle and velocity decal, marines' eyes, the
 `tests/texanim_test.c`), `tools/assets/texanim.py` (records; `python tools/assets/texanim.py census a10` lists them), hooks in `src/level.c`
 (`draw_chunk`, `draw_part`, `gsky_draw`), periodic and object functions from `src/objfunc.c` (phase B2, shared).
 
-## What OpenCE does (CONFIRMED, `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`)
+## What OpenCE does (CONFIRMED, `<OpenCE checkout>/source`)
 
 - `shaders/shaders.c:563-697 shader_texture_animation_evaluate`: per axis u, v, r: `periodic_function_evaluate(function, (phase + time) / period)`
   x scale x input (period 0 reads 1; input 1 without a render animation or for source 0, else the object's function value `values[source - 1]`).
@@ -1251,7 +1251,7 @@ and C, `tests/objfunc_test.c`), `tools/assets/export_dynamic_lights.py` (build s
 `tools/assets/object_functions.py` (the 64 B object function record), `convert_bitmaps.py self_illum_entry` (data index 0xA0), `level.c` (`dyn_bind`,
 `dyn_frame_update`, `dyn_object_prepare`, `dyn_part_vertices`, `dyn_chunk`, `shader_unlit_screen`, `draw_self_illum`). Tests: `tests/test_dynlight.py`.
 
-## What OpenCE does (CONFIRMED, `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`)
+## What OpenCE does (CONFIRMED, `<OpenCE checkout>/source`)
 
 - `objects.c attachments_new :3300-3340`: every ligh attachment of an object makes a light (`light_new`, `object_lights.c:851-918`) with the attachment's
   primary scale function - 1 and change colour - 1; only a ligh with flags bit 0 (dynamic) lights anything (the others exist for a lens flare).
@@ -1336,7 +1336,7 @@ Steam, fire, smoke, sparks and spray that Halo's own objects carry: the `pctl` (
 placed object's `attachments` block. Before this phase the port exported placements as model + transform only, so the emitter scenery
 (burning_flame, steam jets, smoldering_debris, ...) was an invisible marker mesh and `fx.c` had one-shot particles only.
 
-## What OpenCE does (CONFIRMED, `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`)
+## What OpenCE does (CONFIRMED, `<OpenCE checkout>/source`)
 
 - `objects/objects.c attachments_new :3272-3370`: per attachment row of the object tag, `ligh` -> `light_new`, `lsnd` -> `game_looping_sound_new`,
   `effe` -> `effect_new_looping` (primary and secondary scale function = reference - 1, change colour), `cont` -> `contrail_new`, `pctl` ->

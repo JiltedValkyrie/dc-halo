@@ -357,7 +357,7 @@ float fx_size(const fx_particle_t *p) {
     return p->size0 + (p->size1 - p->size0) * (t > 1.0f ? 1.0f : t);
 }
 
-/* ---- Attachment emitters (CE fidelity plan Phase B1). OpenCE sources under D:/Workspace-Claude/game-decomps/xbox/OpenCE/source:
+/* ---- Attachment emitters (CE fidelity plan Phase B1). OpenCE sources under <OpenCE checkout>/source:
  *   effects/particle_systems.c   particle_system_new_attached :441-517 (attached lighting white :500), particle_system_initialize :546-610,
  *                                particle_system_new_particles :659-826, creation default / explosion / jet :637-647 :949-1047,
  *                                particle_system_update :1085-1425

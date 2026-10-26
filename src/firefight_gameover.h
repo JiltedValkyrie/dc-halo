@@ -1,4 +1,4 @@
-/* FIREFIGHT's all-dead screen: the CARNAGE REPORT with two buttons under it, RETRY and MAIN MENU (docs: D:/tmp/patches/d2_allies_plan.md piece G). Portable (no KOS), host tested by
+/* FIREFIGHT's all-dead screen: the CARNAGE REPORT with two buttons under it, RETRY and MAIN MENU (docs: <patches>/d2_allies_plan.md piece G). Portable (no KOS), host tested by
  * tests/firefight_gameover_test.c. DEPARTURE, not OpenCE (OpenCE has no Firefight). RETRY is a fresh run with the same side, arena and PLAYERS (level.c: the existing status-5 fresh run of
  * level_firefight), MAIN MENU leaves to the FIREFIGHT page as the old "A or B continues" did. A press only counts after half a second and a held button is no press, as on the report. */
 #ifndef DCE_FIREFIGHT_GAMEOVER_H

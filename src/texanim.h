@@ -2,7 +2,7 @@
  * one texture the Dreamcast draws per shader. Portable (no KOS, no PVR), host tested by tests/texanim_test.c (tests/test_texanim.py). Data:
  * tools/assets/texanim.py (DCMD v3 texanim section, DCBS v7 texanim table); docs/CAMPAIGN_PRESENTATION.md "Texture animation".
  *
- * CONFIRMED (OpenCE source, D:/Workspace-Claude/game-decomps/xbox/OpenCE/source):
+ * CONFIRMED (OpenCE source, <OpenCE checkout>/source):
  *   shaders/shaders.c:563-697 shader_texture_animation_evaluate: per axis u, v, r: input = 1 without a render animation, else 1 for source 0,
  *     else the object's function value[source - 1]; value = periodic_function_evaluate(function, (phase + time) / period) x scale x input
  *     (period 0 reads as 1). u = (u_offset - r_center.x) + u value, v likewise, angle = r value + r_offset degrees; the rows are

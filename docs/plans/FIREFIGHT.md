@@ -21,7 +21,7 @@ waves, Dummy).
   as 0 / 0, so a NORMAL free-play row is byte for byte an old row. KNOWN downgrade gap: an older build (which reads bytes 6 and 7 whole) shows every other new row as endless, and a contract row as won.
 - **Not recorded**: names (no keyboard: the list is by rank), the seed.
 
-## TP2, third person polish (77, 2026-10-25; plan D:/tmp/patches/77_tp2_plan.md)
+## TP2, third person polish (77, 2026-10-25; plan <patches>/77_tp2_plan.md)
 
 TP2a (code): `src/firefight_tp.h` (spring, convergence, turn machine, move slot; `tests/firefight_tp_test.c`). Camera: `FF_TP_*` in one block in `firefight_tp.h` (explore 1.6 back / 0.45 right / 0.22 up, aim 0.95 / 0.50 / 0.15 while a zoom level is on,
 0.15 s blends; 77_tp_camera (her playtest, "extreme camera lag"): only the PIVOT (the eye) trails on the 0.12 s critically damped spring, clamped to 0.6 wu, and the shoulder offset is rigid in the aim's frame, so a turn
@@ -59,7 +59,7 @@ stair edge is not a jump) shows the class's airborne clip, no clip -> the idle, 
 recovery ticks) and plays the land clip as a one-shot from the touchdown, its last frame held, when the graph has it. A melee or throw one-shot still replaces the pose to its end. The Chief bots keep their own selection
 (`firefight_bot_bodies`: the displacement of the actor, their crouch idle) and are not changed here.
 
-## START overlay (77, 2026-10-25; plan D:/tmp/patches/77_ff_pause_plan.md)
+## START overlay (77, 2026-10-25; plan <patches>/77_ff_pause_plan.md)
 
 START no longer runs `resident_pause` in FIREFIGHT: `firefight_overlay_start` toggles `ff_overlay` (`src/firefight_overlay.h`). OpenCE's solo pause stops the game (`ui_widget.c:3809-3819` game_time_set_paused + sound_pause,
 `game_time.c:379-384`); its multiplayer pause widgets pause nothing (`ui_widget.c:3758-3759`, `8268-8293`) and the menu's player gets zeroed input (`player_control.c:606-621`, `655-659`): FIREFIGHT follows the multiplayer rule
@@ -69,7 +69,7 @@ off stops drawing, its textures stay to the run's end); the dirty flag is saved 
 `ff_overlay_chat` (83's `level_firefight_chat`), `ff_overlay_report` (83's `level_firefight_report_now`): NULL / 0 until those land. Host test `tests/firefight_overlay_test.c`; boot checks: START mid-wave, enemies keep
 coming and hitting you, the music and HUD clock go on, no stall opening or closing, SETTINGS changes apply and are saved only on the main menu, QUIT RUN records the run.
 
-## The Maw on disc 1 (77, 2026-10-25; plan D:/tmp/patches/77_ff_maw_disc1_plan.md)
+## The Maw on disc 1 (77, 2026-10-25; plan <patches>/77_ff_maw_disc1_plan.md)
 
 Disc 1 hosts FLOOD on `ffmaw`, a FIREFIGHT-only copy of d40's runtime files (`build_map.py` `FIREFIGHT_HOST_FILES` / `stage_firefight_host`, called by `stage_discs.py` for disc 1 and by
 `build_map.py --stage --disc 1`): tagindex, map.bin, models (+ tier paks), bitmaps, weapons, bodymesh, anims, impostors, shadow_proxy, hud_sprites, tags (sbsp stripped), shield, sfx/, audio/dialogue_index.bin +
@@ -79,7 +79,7 @@ About 41 MB, 51 MB with the arena songs (staged sizes of 2026-10-25). The folder
 `map_select_folder` (map.c) points map_root() at `/cd/ffmaw`; `level_set_map(entry_map)` on the way out puts the menu's map and folder back. Disc 2 and the dev image: unchanged (d40 itself).
 Still disc 2 only: the Flood models of DREAMCAST MAGIC (gallery.h map masks of disc 2 maps).
 
-## FRAME RATE 30 / 60 (77, 2026-10-25; plan D:/tmp/patches/c5_firefight_60fps.md)
+## FRAME RATE 30 / 60 (77, 2026-10-25; plan <patches>/c5_firefight_60fps.md)
 
 **DEPARTURE, not OpenCE.** OpenCE ticks at 30 (`TICKS_PER_SECOND`, `main.c:2054`) and throttles the frame to a vblank interval of 60 / 30 = 2 (`main.c:2500-2506`, wait `main.c:2735-2770`);
 it has no 60 mode. The row: page rows FIGHT, ARENA, FRAME RATE, START, HIGH SCORES (`MENU_FF_ROWS` 5). **60** (default: no HALOFIRE, an old or bad file): `video_firefight_profile` (menu.c, pure) = the saved
@@ -172,7 +172,7 @@ has no BSP textures in it; the serial line `FIREFIGHT floor: NAME (WxH, fmt), VR
 found or no VRAM: the flat colour of before.
 
 ### Props (P70, user 2026-10-25: "walk through props", "one type of prop", "primitives all over the place"; Halo: DCE DEPARTURE, not OpenCE)
-Every prop is a real model of the host map, solid, in several kinds; there is no flat box left. Plan: `D:/tmp/patches/70_props_plan.md`.
+Every prop is a real model of the host map, solid, in several kinds; there is no flat box left. Plan: `<patches>/70_props_plan.md`.
 - **Kinds** (`firefight_load_prop_models`, a table per host, models by name, loaded like the held weapons are; weight = share of a cell's pick, triangles from models.json): **d40** (also disc 1's `ffmaw` copy): `h_barricade_small` 30 / 216, `h_barricade_small_visor` 14 / 252,
   `h_barricade_large` 22 / 356, `h_barricade_large_gap` 10 / 372, `h oxy tank` 14 / 335, `h computer bank` 10 / 124, `h computer bank burnt` 6 / 124, `h gun rack` 8 / 198, `c_field_generator` 4 / 1004 (heavy). **b30**: `c_storage` 22 / 208,
   `tree_leafy_fallentrunk_short` 12 / 96, `fallentrunk` 8 / 104, `tree_leafy_stump` 10 / 104, `stump_crouch` 10 / 120, `boulder` 14 / 31, `boulder_crouch` 10 / 84, `boulder_doublewide` 8 / 98, `c_uplink` 4 / 993 (heavy), `c_field_generator` 3 / 1004 (heavy).
@@ -206,7 +206,7 @@ Its floor, ramps, decks and walls are the level's own meshes. The analytic world
 
 `coll_trace` sweeps the BSP first and then `firefight_extra_trace` (collision.c), so every caller sees all three.
 
-**Where.** The census (`tools/assets/arena_census.py`; `D:/tmp/patches/69_arena_census.md`) picked one outdoor spot per host that the Warthog can use:
+**Where.** The census (`tools/assets/arena_census.py`; `<patches>/69_arena_census.md`) picked one outdoor spot per host that the Warthog can use:
 
 | Arena | Map / BSP | Spot | Centre (x, y) | Radius |
 |---|---|---|---|---|

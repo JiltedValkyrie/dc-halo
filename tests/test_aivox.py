@@ -17,7 +17,9 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
 sys.path.insert(0, str(ROOT / "tools" / "audio"))
-OPENCE = Path("D:/Workspace-Claude/game-decomps/xbox/OpenCE/source/units/dialogue_definitions.c")
+from opence_path import UNAVAILABLE, opence_file  # noqa: E402
+
+OPENCE = opence_file("units/dialogue_definitions.c")   # None: OPENCE_SOURCE unset or missing
 
 
 def load(name, folder="assets"):
@@ -64,8 +66,8 @@ def sounds_and_entries(src, sizes=(900, 500, 700, 300)):
 
 class Lookup(unittest.TestCase):
     def test_table_matches_opence(self):
-        if not OPENCE.exists():
-            self.skipTest("OpenCE source not on this box")
+        if OPENCE is None:
+            self.skipTest(UNAVAILABLE)
         text = OPENCE.read_text(encoding="utf-8", errors="replace")
         body = text[text.index("dialogue_vocalization_lookup[NUMBER_OF_DIALOGUE_VOCALIZATION_TYPES]"):]
         body = body[body.index("{"):body.index("};")]

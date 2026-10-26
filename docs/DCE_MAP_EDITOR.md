@@ -380,7 +380,7 @@ from the pinned version (actors, placements **and spawns**). Load and Reset are 
 
 ## OpenCE trace (AGENTS.md)
 
-What is authoritative for what the editor shows. Confirmed in source (`D:/Workspace-Claude/game-decomps/xbox/OpenCE`):
+What is authoritative for what the editor shows. Confirmed in source (`<OpenCE checkout>`):
 
 | Path / function | What it establishes |
 |---|---|

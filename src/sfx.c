@@ -10,7 +10,7 @@
 
 /* Hardware seam. The Dreamcast build drives KallistiOS' sfx manager and the AICA driver; the host test (tests/sfx_test.c)
  * defines SFX_HW_EXTERNAL and supplies sfxhnd_t, SFXHND_INVALID and the hw_* functions below before including this file.
- * KOS references (D:/Workspace-Claude/dc-homebrew/KallistiOS/kernel/arch/dreamcast):
+ * KOS references (<KallistiOS>/kernel/arch/dreamcast):
  *   snd_sfxmgr.c snd_sfx_play_ex (explicit chn, loop, loopstart, loopend, freq; length clamped to 65534), snd_sfx_chn_alloc,
  *   snd_sfx_chn_free, snd_sfx_stop (snd_sfx_stop_all skips chn_alloc'd channels); aica_comm.h AICA_CH_CMD_UPDATE with
  *   AICA_CH_UPDATE_SET_VOL / _SET_PAN, handled in sound/arm/main.c; snd_sh4_to_aica queues the packet. */

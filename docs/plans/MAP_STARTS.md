@@ -1,8 +1,8 @@
 # MAP_STARTS: campaign map starts and checkpoints vs OpenCE
 
-Base: HEAD 3c59fa3. Evidence (host scratch, per map, with file:line and numbers): `D:/dc-halo-tmp/missionstarts/evidence/<map>.md`
+Base: HEAD 3c59fa3. Evidence (host scratch, per map, with file:line and numbers): `<scratch>/missionstarts/evidence/<map>.md`
 (b40 c10 c20 c40 d20 d40 a30 a50 b30). Labels: C = confirmed (decoded data or read source), H = hypothesis (needs boot or trace).
-OpenCE root: `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`. Boots are the user's; no prompt below boots anything.
+OpenCE root: `<OpenCE checkout>/source`. Boots are the user's; no prompt below boots anything.
 
 ## Step 1 summary
 
@@ -42,9 +42,9 @@ Stale docs: `docs/CHECKPOINT_AUDIT.md:30-37` (says all three save modes are one 
 | P9 | Random start pick (her answer: match OpenCE) | all but a10 | mapstart_randstart | committed ff6db32 |
 | P10 | Doc fixes | docs | mapstart_docs | patch sent |
 
-Common constraints for every prompt: work in a `git archive` of the lead's base under D:\dc-halo-tmp\<session>\ (TEMP/TMP there), never the shared tree,
+Common constraints for every prompt: work in a `git archive` of the lead's base under <scratch>\<session>\ (TEMP/TMP there), never the shared tree,
 never commit, never delete; trace OpenCE first and cite function + file:line in the code comment and the .msg.txt; departures only for Dreamcast limits and labelled;
-SH4ZAM first for math; no wu or triangle counts in player text; deliver `D:/tmp/patches/mapstart_<x>.patch` + `.base` `.files` `.msg.txt`, `git apply --check` on a fresh
+SH4ZAM first for math; no wu or triangle counts in player text; deliver `<patches>/mapstart_<x>.patch` + `.base` `.files` `.msg.txt`, `git apply --check` on a fresh
 archive, host tests green; say tested vs unproven (boots are hers). Map package changes alter the package id: saves of that map become stale (state it in the msg).
 
 ---

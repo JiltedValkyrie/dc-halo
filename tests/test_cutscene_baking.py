@@ -551,10 +551,10 @@ class BuildScriptTests(unittest.TestCase):
 
     def test_dev_image_default_lives_in_dc_out_and_cdi_out_overrides(self):
         self.assertEqual(self.run_build_sh(), "CDI_OUT=out/halo-dce-dev.cdi")
-        out = self.run_build_sh(DC_OUT="E:/dc-out")
-        self.assertTrue(out.endswith("/dc-out/halo-dce-dev.cdi"), out)
+        out = self.run_build_sh(DC_OUT="Z:/example-out")
+        self.assertTrue(out.endswith("/example-out/halo-dce-dev.cdi"), out)
         self.assertNotIn("\\", out)
-        self.assertEqual(self.run_build_sh(DC_OUT="E:/dc-out", CDI_OUT="out/halo-dce-small.cdi"), "CDI_OUT=out/halo-dce-small.cdi")
+        self.assertEqual(self.run_build_sh(DC_OUT="Z:/example-out", CDI_OUT="out/halo-dce-small.cdi"), "CDI_OUT=out/halo-dce-small.cdi")
 
 
 if __name__ == "__main__":

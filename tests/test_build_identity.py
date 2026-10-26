@@ -39,13 +39,13 @@ class ScrubTests(unittest.TestCase):
         self.assertEqual(sbi.leaks(out), [])
 
     def test_windows_user_paths_and_workspace_paths_are_leaks(self):
-        for text in (rb"C:\Users\someone\x", b"D:/Workspace-Claude/dc-homebrew/",b"/d/Workspace-Claude/dc-homebrew/KallistiOS"):
+        for text in (rb"C:\Users\someone\x", b"E:/Workspace-Example/dc-homebrew/", b"/c/Workspace-Example/dc-homebrew/KallistiOS"):   # synthetic samples
             self.assertTrue(sbi.leaks(b"..." + text + b"..."), text)
 
     def test_the_gate_reads_the_loadable_part_only(self):
         loadable = tiny_elf(b"fine data\n")
         self.assertEqual([x for x in sbi.leaks(loadable) if not sbi._in_debug_tail(loadable, x[0])], [])
-        with_tail = loadable + b"D:/Workspace-Claude/dc-homebrew/KallistiOS/include"
+        with_tail = loadable + b"E:/Workspace-Example/dc-homebrew/KallistiOS/include"
         hits = sbi.leaks(with_tail)
         self.assertTrue(hits)
         self.assertTrue(all(sbi._in_debug_tail(with_tail, o) for o, _ in hits))   # debug strings past the program data are not on the disc

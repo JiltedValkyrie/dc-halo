@@ -2,7 +2,7 @@
 
 Status 2026-10-18: **P-B1 (export), P-B2 (the Warthog solver, `src/vehicle.c`), P-B3 (placement and drawing), P-B4 (driver mode), P-B5 (scripts) and P-B6 (checkpoint, save, perf) done.** The data a driver needs is baked and measured, a Warthog drives on the host, the game creates,
 simulates and draws the Warthogs of a30 as meshes, and the player can walk up to one, board it, drive it with the chase camera and get out and the a30 scripts see it (seat tests, volume tests, enter / exit, rider freeing, the save rule: "Scripts"; checkpoint, save and the trace budget: "Checkpoint, save and performance"). A dev image with a Warthog beside the player's start exists (see "Driver mode"); the agent never boots it. Plan, evidence and review log: [plans/vehicles/SPEC.md](plans/vehicles/SPEC.md). OpenCE
-(`D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`) is authoritative; every departure below has its Dreamcast constraint. Roadmap: [ROADMAP.md](ROADMAP.md) "Vehicles and a30".
+(`<OpenCE checkout>/source`) is authoritative; every departure below has its Dreamcast constraint. Roadmap: [ROADMAP.md](ROADMAP.md) "Vehicles and a30".
 
 User rulings (2026-10-18): a gameplay vehicle is a textured mesh of about 600 triangles with a far version, never a card (Halo-64 policy); the first Warthog is created at its
 scenario placement and physics settles it; enter and exit reuse the action / reload button; the driver is drawn seated (his clips are baked, RAM measured).
@@ -76,7 +76,7 @@ Portable and pointer-free (no KOS, no PVR); the world comes in through `vehicle_
 simulated type without mass or ground depth). `vehicles_update` is one 30 Hz tick of every created vehicle; `vehicles_advance` is the fixed-step wrapper (4 ticks at most). `vehicle_t` is 188 B, `vehicles_t` 1,920 B (limit 4 KB, static assert).
 Only a jeep with the new mass point physics is simulated (the Warthog); the Banshee, Pelican, c_dropship and lifepod_entry types are created and tracked and move by baked paths since phase C (Pelican P-C2, c_dropship P-C3, Banshee P-C4, lifepod_entry P-C5).
 
-OpenCE traced for it (read again from `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`; SPEC "OpenCE evidence" has the rows):
+OpenCE traced for it (read again from `<OpenCE checkout>/source`; SPEC "OpenCE evidence" has the rows):
 
 | Port function | OpenCE source |
 |---|---|
@@ -185,7 +185,7 @@ Walk up to a Warthog, press the action button, drive, press it again to get out.
 camera), `src/level.c` the glue (`vehicle_offer_update`, `vehicle_player_enter`, `vehicle_seated_input`, `vehicle_player_frame`, `vehicle_player_leave`, `vehicle_view_position`, the `render()` branch),
 `src/controls.c` `controls_vehicle_map` the action map, `src/hud_game.c` `hud_game_vehicle_prompt` the prompts.
 
-| Port | OpenCE (`D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`, re-read for this phase) |
+| Port | OpenCE (`<OpenCE checkout>/source`, re-read for this phase) |
 |---|---|
 | `vehicle_examine_player` (`vehicle_offer_update` calls it once a frame for every vehicle within 10 wu of a player who is on foot) | `game/players.c player_examine_nearby_objects` (only a unit with no parent object examines anything) -> `player_examine_nearby_vehicle`: not dead, `up.k > cos(pi/2 - minimum_vehicle_flipping_angle)` (matg player control of a30: 45 degrees, so 0.7071), `!unit_overcharged` (`weapon_overcharged`: the primary trigger charging or charged), the unit's speed^2 < 0.01 and the vehicle's angular speed^2 < 0.01, then `unit_find_nearby_seat` |
 | `vehicle_find_seat`, `vehicle_seat_points` | `units/units.c unit_find_nearby_seat` (the seat's `min(|entry - sphere centre|, |seat marker - sphere centre|) < 1.0`, the `requires_driver` bit 9, an empty label, `unit_can_enter_seat`, the x1.5 distance scale for a non-driver seat after a driver seat, the comparison `state > best_state || distance * scale < best_distance`) and `unit_get_seat_entrance_point` (entry = seat marker x the root matrix of the enter clip, frame 0: baked `enter_offset`) |
@@ -1150,7 +1150,7 @@ What turns on (compiled package, `runtime_audit.json`): b40 skipped nodes 306 ->
 
 Build fixes the enable needed: `vehicle_audio.py` evaluates only the functions a sound chain reads, as for machines (the Wraith's function 3 is a periodic `jitter` no sound reads; the census refused the whole tag); `campaign_floor.py` counts `vehicles.bin` + `vehpaths.bin` (resident per map).
 
-Measured (scratch build `J:/halo_scratch/9c-p5`): main RAM floor (`campaign_floor.py`, 11.0 MiB): b40_a +146,658 B (vehicle anims 33 KB, hulls 53 KB, vehicles.bin + vehpaths.bin 54 KB) -> headroom 412,370 B; c40_b +74,926 B -> headroom 396,390 B. Both keep more than enable + the 64 KB margin: `ram_ladder.json` stays empty, no addition is shed. AICA: b40's vehicle loops pushed b40_a to 1,749 of 1,728 KB at the old sfx class rates; the sfx quality gate (ladder L6, our +50% rate upgrades) now applies 15 of 22 steps (weapon reload, weapon overheat, projectile impact back to 11,025 Hz; the four S steps of weapon fire, projectile detonation, first person damage, footsteps not taken): worst BSP 1,628 KB under the 1,632 KB line. c40 keeps all 22 steps (worst 1,628 KB of 1,696). Vehicle VRAM (`export_vehicles.budget`): b40 474,470 B in b40_a, c40 339,980 B in c40_b (limit 1 MB per BSP). `vehicles.bin` b40 26,456 B, c40 14,676 B; `vehpaths.bin` b40 27,682 B (9 paths).
+Measured (scratch build `<scratch>/9c-p5`): main RAM floor (`campaign_floor.py`, 11.0 MiB): b40_a +146,658 B (vehicle anims 33 KB, hulls 53 KB, vehicles.bin + vehpaths.bin 54 KB) -> headroom 412,370 B; c40_b +74,926 B -> headroom 396,390 B. Both keep more than enable + the 64 KB margin: `ram_ladder.json` stays empty, no addition is shed. AICA: b40's vehicle loops pushed b40_a to 1,749 of 1,728 KB at the old sfx class rates; the sfx quality gate (ladder L6, our +50% rate upgrades) now applies 15 of 22 steps (weapon reload, weapon overheat, projectile impact back to 11,025 Hz; the four S steps of weapon fire, projectile detonation, first person damage, footsteps not taken): worst BSP 1,628 KB under the 1,632 KB line. c40 keeps all 22 steps (worst 1,628 KB of 1,696). Vehicle VRAM (`export_vehicles.budget`): b40 474,470 B in b40_a, c40 339,980 B in c40_b (limit 1 MB per BSP). `vehicles.bin` b40 26,456 B, c40 14,676 B; `vehpaths.bin` b40 27,682 B (9 paths).
 
 Gaps: the Wraith fires its mortar through the vehicle weapon path (weapons.bin v6 `wraith mortar`, a projectile of the W8 pool), but the AI aims it like a direct fire gun: OpenCE's bombardment (`actor_combat.c` `weapon_bombardment_range`, `actors.c` `vehicle_gunner_bombardment`) is not ported. c_dropship_b's rec 16 (ext_b_b_dropship_b) is baked but no compiled code plays it. Frame time with b40_a's parked Ghosts and turrets in view is not measured (boot).
 

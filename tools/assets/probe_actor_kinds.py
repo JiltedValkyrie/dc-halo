@@ -40,7 +40,10 @@ import halotags as ht  # noqa: E402
 import anim_lib as al  # noqa: E402
 import convert_collision as cc  # noqa: E402
 
-OPENCE = Path("D:/Workspace-Claude/game-decomps/xbox/OpenCE/source")
+sys.path.append(str(ROOT / "tests"))
+from opence_path import opence_source  # noqa: E402   OPENCE_SOURCE (environment or config/config.local)
+
+OPENCE = opence_source()   # None when OPENCE_SOURCE is not set or not on this machine
 UNITS = {   # name -> bipd tag path (a probe of one map reads the units its palette has)
     "floodcombat_elite": "characters\\floodcombat elite\\floodcombat elite",
     "floodcombat_human": "characters\\floodcombat_human\\floodcombat_human",
@@ -72,6 +75,8 @@ def weapon_class_slots():
 
 def verify_slots():
     """Compare SLOTS with OpenCE units/units.h; False when the source is not on this machine."""
+    if OPENCE is None:
+        return False
     path = OPENCE / "units" / "units.h"
     if not path.exists():
         return False

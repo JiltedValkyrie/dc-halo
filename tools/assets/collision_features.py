@@ -3,7 +3,7 @@
 
   bsp/<name>.dcm   written by tools/assets/convert_collision.py next to bsp/<name>.dcc (same BSP, same leaf and plane index space)
 
-OpenCE sources this replaces the raw tables of (D:/Workspace-Claude/game-decomps/xbox/OpenCE/source):
+OpenCE sources this replaces the raw tables of (<OpenCE checkout>/source):
   physics/collision_bsp.c        bsp3d_test_sphere_recursive (plane stack), bsp2d_test_sphere_recursive, collision_surface_test_sphere
   physics/collision_features.c   collision_features_from_vertex / _edge / _surface (what a vertex, an edge and a surface must provide)
   physics/collisions.c           collision_get_features_in_sphere (radius + 0.0625), collision_move_pill, collision_move_point

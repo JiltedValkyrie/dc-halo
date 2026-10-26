@@ -76,7 +76,7 @@ pick up the first four kinds (`WPN_PLAYABLE` in `level.c`; lifted in W7 once the
   - per trigger a `projectile_def` index (was the tag index), per grenade the same, per actor variant an `ai_trigger` (the first
     trigger of its weapon; the triggers of weapons that are not player kinds, such as the fuel rod and the sentinel beam, are
     appended after the player ones) and the unit's `grenade_velocity`.
-- **OpenCE evidence** (source `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`; checked against the `halotags` view of c40,
+- **OpenCE evidence** (source `<OpenCE checkout>/source`; checked against the `halotags` view of c40,
   d20 and a10 tag values):
   - `items/projectiles.c projectile_new` :521-562: the detonation timer is `1 / (seconds * 30)` ticks (the lower bound alone with
     "max time if attached"), 0 under one tick; the arming delta is `1 / (arming * 30)`, 0 under one tick. Exported as
@@ -115,7 +115,7 @@ pick up the first four kinds (`WPN_PLAYABLE` in `level.c`; lifted in W7 once the
 
 Everything below is coded, host tested (`tests/weapon_test.c`, `tests/gameplay_test.c`, `tests/test_weapons.py`) and in the dev image
 `out/halo-dce-dev.cdi`. **None of it has been booted by the user**: the game-side behaviour (swap prompt, drawing, feel) is untested
-on hardware. OpenCE sources are under `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`.
+on hardware. OpenCE sources are under `<OpenCE checkout>/source`.
 
 ### W2 Two weapons (`weapon.c`, `weapon.h`)
 

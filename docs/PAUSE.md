@@ -2,7 +2,7 @@
 
 ## OpenCE evidence
 
-Authoritative checkout: `D:/Workspace-Claude/game-decomps/xbox/OpenCE`.
+Authoritative checkout: `<OpenCE checkout>`.
 
 - `source/interface/ui_widget.c`: widget creation checks `pause_game_time`, increments
   `widget_globals.pause_game_time_count`, calls `game_time_set_paused(TRUE)` and

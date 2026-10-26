@@ -116,9 +116,10 @@ int main(void) {
     def test_the_slot_is_the_opence_airborne_entry(self):
         """units.h weapon class list and units.c unit_animation_set_state: _unit_state_airborne reads slot _unit_weapon_class_animation_airborne"""
         import convert_anims as ca
-        units_h = Path("D:/Workspace-Claude/game-decomps/xbox/OpenCE/source/units/units.h")
-        if not units_h.exists():
-            self.skipTest("OpenCE checkout missing")
+        from opence_path import UNAVAILABLE, opence_file
+        units_h = opence_file("units/units.h")
+        if units_h is None:
+            self.skipTest(UNAVAILABLE)
         text = units_h.read_text(encoding="utf-8", errors="replace")
         text = text[text.index("_unit_weapon_class_animation_idle = 0,"):]
         classes = re.findall(r"_unit_weapon_class_animation_(\w+)", text[:text.index("}")])

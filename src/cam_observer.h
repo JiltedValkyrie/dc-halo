@@ -3,7 +3,7 @@
  * rest. Portable C (no KOS / PVR), host tested by tests/cam_observer_test.c. Used by the baked cutscenes (level.c), the in-level scripted cameras
  * (level.c script_camera_*) and the title screen (scene.c).
  *
- *   OpenCE (D:/Workspace-Claude/game-decomps/xbox/OpenCE/source)
+ *   OpenCE (<OpenCE checkout>/source)
  *     camera/observer.c   observer_set_camera :488-516 (the first command jumps), observer_update_command :712-759 (a parameter timer below the last
  *                         one keeps min(last, 2) unless forced), observer_pass_time :1274-1302 (displacements, polynomial, accelerations, velocities,
  *                         positions, timers), observer_update_accelerations :518-583 (over the parameter's maximum acceleration the parameter, and

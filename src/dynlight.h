@@ -2,7 +2,7 @@
  * Portable C (no KOS / PVR), host tested by tests/dynlight_test.c (tests/test_dynlight.py); the vector maths is SH4ZAM.
  * File: bsp/<name>.dyl, tools/assets/export_dynamic_lights.py. Docs: docs/CAMPAIGN_PRESENTATION.md "Dynamic lights".
  *
- * CONFIRMED (OpenCE source, D:/Workspace-Claude/game-decomps/xbox/OpenCE/source):
+ * CONFIRMED (OpenCE source, <OpenCE checkout>/source):
  *   objects.c attachments_new :3300-3340          a ligh attachment -> light_new(definition, object, attachment, primary scale fn - 1, change colour - 1)
  *   object_lights.c light_new :851-918             only a ligh with the dynamic bit (or a lens flare) makes a light; the dynamic bit lights things
  *   object_lights.c light_reconnect_to_map :1927  the light's position / forward / up = the marker's matrix when it (re)connects. Scenery and

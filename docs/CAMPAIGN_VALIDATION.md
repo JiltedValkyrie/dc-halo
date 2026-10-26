@@ -258,7 +258,7 @@ compare original vs converted hangar chunks before assigning cause.
 Next diagnosis: first isolate hangar geometry corruption, then shared actor/root
 placement and camera intersection, then timing/performance. Before any behavior
 fix, trace relevant functions/callers in authoritative
-`D:/Workspace-Claude/game-decomps/xbox/OpenCE`; record evidence and smallest
+`<OpenCE checkout>`; record evidence and smallest
 necessary Dreamcast adaptation. No OpenCE fidelity claim made by this visual
 inventory. Halo-64 cannot establish intended behavior.
 

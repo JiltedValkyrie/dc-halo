@@ -2,7 +2,7 @@
 
 ## Source trace and findings
 
-OpenCE root: `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`.
+OpenCE root: `<OpenCE checkout>/source`.
 
 - `items/weapons.c`, `weapon_build_weapon_interface_state` (~1260) exports heat, age, overheated, actual magazine count. `interface/hud_weapon.c`, `render_weapon_hud` reads remaining battery. Both plasma HUD tags inherit the three-digit age counter in `ui\hud\master plasma`. Port HUD bridge discarded all three fields and assumed one magazine. Fixed; zero-magazine weapons use battery for can-fire. Empty numeric values also previously drew no digits unless leading zeros were enabled.
 - `weapons.c`, `weapon_trigger_get_charged_fraction` (~1838), `weapon_export_function_values` (~1049): charge rises while charging and stays 1 while held. `objects/objects.c`, `attachments_new` -> `sound/game_sound.c`, `game_looping_sound_new` -> `sound/sound_manager.c`, `update_channel_for_looping_sound`: start then loop. Actual pistol attachment: function d, primary charged, `sound\sfx\weapons\plasma rifle\charging`: start `startcharge`, loop `charge`, no end, fade-out 0.1 s. Prior runtime explicitly skipped loop.

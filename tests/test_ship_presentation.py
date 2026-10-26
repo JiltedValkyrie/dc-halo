@@ -67,8 +67,9 @@ class BakeTests(unittest.TestCase):
 
     def test_the_unit_seat_slots_27_and_28_are_the_door_clips(self):
         """units/units.h _unit_seat_animation_opening = 27 and _closing = 28; units.c :10656-:10661 picks them for the opening / closing state."""
-        header = Path("D:/Workspace-Claude/game-decomps/xbox/OpenCE/source/units/units.h")
-        if header.exists():
+        from opence_path import opence_file
+        header = opence_file("units/units.h")   # None: OPENCE_SOURCE unset or missing (the constants below are still checked)
+        if header is not None:
             text = header.read_text(encoding="latin-1")
             body = re.search(r"_unit_seat_animation_airborne_dead = 0,(.*?)NUMBER_OF_UNIT_SEAT_ANIMATIONS", text, re.S).group(1)
             names = ["_unit_seat_animation_airborne_dead"] + [n.strip().rstrip(",") for n in body.split("\n") if n.strip().startswith("_unit_seat_animation")]

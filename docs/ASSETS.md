@@ -424,4 +424,4 @@ Her pick (option 2 of `69_flood_F2_STOP.md`): the combat forms have one body sha
 | `characters\floodcombat_human\floodcombat_human` | 202 | torso 15 / 85, shoulders 0 / 26 | +626 B (112,092 -> 112,718) |
 | `characters\floodcombat elite\floodcombat elite` | 88 | torso 3 / 13, shoulder hump 2 / 32, head-region hump 0 / 10 | +284 B (74,460 -> 74,744) |
 
-Strong = weight 0.6 .. 1 (protruding growth), light = under 0.6 (flat growth skin), none = host anatomy and the joins. Vertex, index and pad bytes unchanged (`tests/test_body_motion.py FloodGrowth`). The preview stills for her approval: `J:\halo_scratch\dc-halo-69\flood\f2_mask_*.png` (scratch, not shipped). Rebuild: models.pak of c10 c20 c40 d20 d40.
+Strong = weight 0.6 .. 1 (protruding growth), light = under 0.6 (flat growth skin), none = host anatomy and the joins. Vertex, index and pad bytes unchanged (`tests/test_body_motion.py FloodGrowth`). The preview stills for her approval: `<scratch>\dc-halo-69\flood\f2_mask_*.png` (scratch, not shipped). Rebuild: models.pak of c10 c20 c40 d20 d40.

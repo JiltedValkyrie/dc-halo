@@ -145,7 +145,7 @@ duplicated area groups, 52 to 264 KB each), `sfx_play.bin` absent.
 * KOS: `snd_sfxmgr.c:752-800` `snd_sfx_play_ex` (explicit channel, loop, loopstart, loopend, freq; the length is clamped to 65534),
   `aica_comm.h:128-149` `AICA_CH_CMD_UPDATE` with `SET_FREQ 0x1000`, `SET_VOL 0x2000`, `SET_PAN 0x4000`, `arm/main.c:88-107`,
   `arm/aica.c:148-149` (loop registers are 16 bit, hence 65534 samples). Verified against the sources under
-  `D:/Workspace-Claude/dc-homebrew/KallistiOS`; the packet build copies `snd_sfx_stop`'s with the update bits. Not verified on
+  `<KallistiOS>`; the packet build copies `snd_sfx_stop`'s with the update bits. Not verified on
   hardware: whether a volume update to 0 followed by key off is silent on every sample (a listening test on the dev image).
 * Dreamcast adaptations in this layer (none changes a gameplay rule): one volume/pan update per tick instead of OpenCE's
   per-tick retarget of every sound (`sound_manager.c`), quantised and packet-capped for the AICA queue; the budget and group
@@ -246,7 +246,7 @@ build when a BSP is over (`tests.test_ambient` asserts under 400 KB per BSP).
 
 ### OpenCE trace
 
-| What | Source (D:/Workspace-Claude/game-decomps/xbox/OpenCE/source) | Established |
+| What | Source (<OpenCE checkout>/source) | Established |
 |---|---|---|
 | Cluster, palette, environment | `structures/structure_bsp_definitions.h` (cluster +0x04 bg index, +0x06 env index; palette entries) and `convert_bsp.py:811` | the DCBS cluster record already carries `bg_sound` / `sound_env`; `level.c` passes them to `ambient_update` |
 | Bed selection | `sound/game_sound.c` `game_sound_update` :820-927 (called per tick, `game/game.c:969`) | bg lsnd NONE stops the loop; a different lsnd (compared by definition, not palette index) stops the old and starts the new at scale 1.0; the same does nothing |
@@ -319,7 +319,7 @@ notes also had the first detail firing at once; it fires one period after the lo
 Pelican, both dropships, the Banshees and the lifepods of a30 were silent. Host tests: `tests/vehsound_test.c` (the runtime on top of the real `sfx.c` and
 `vehicle.c`, hardware seam faked), `tests/test_vehicle_audio.py` (format, census, the built a30 bank), `tests/sfx_test.c` (loop pitch).
 
-### OpenCE trace (D:/Workspace-Claude/game-decomps/xbox/OpenCE/source; read from the functions, the numbers from the a30 tags)
+### OpenCE trace (<OpenCE checkout>/source; read from the functions, the numbers from the a30 tags)
 
 | What | Source | Established |
 |---|---|---|
@@ -414,7 +414,7 @@ material choice need the user's ears on the dev image. The player's footsteps wo
 with AI actors, docs/MAPS.md). Tests: `tests/test_footsteps.py` (builder, DCCB v4, DCN2 bytes, `tests/footstep_test.c` over
 `src/footstep.c`, `tests/collision_test.c` material cases).
 
-### OpenCE trace (confirmed from source, `D:/Workspace-Claude/game-decomps/xbox/OpenCE/source`)
+### OpenCE trace (confirmed from source, `<OpenCE checkout>/source`)
 
 | Where | What it establishes |
 | --- | --- |
@@ -805,7 +805,7 @@ No code changed in `aivox.c` / `gameplay.c`: both are map independent (the DCAV 
 
 ### OpenCE citations used for the stream behaviour (all already implemented for a10; nothing new was invented for a30)
 
-| What | Source (D:/Workspace-Claude/game-decomps/xbox/OpenCE/source) | Established |
+| What | Source (<OpenCE checkout>/source) | Established |
 |---|---|---|
 | Scripted line | `sound/game_sound.c` `scripted_sound_new`, `hs/hs.c` `scripted_sound_new_evaluate`; this file, "Source behavior" | the script waits the tag's `longest_permutation_length`; the port plays the line on the voice channel |
 | Music loop | `sound/sound_manager.c` :3003-3070, :3037; this file, "Not a loop" | chain then a random version; lsnd flag 2 plays once (a30: `a30_06` and the eight cutscene foley / music loops) |
@@ -896,7 +896,7 @@ device not in the loaded BSP is silent. The machines' looping sounds (`lsnd` att
 Gap after "Machine and control sounds: device effects": the looping sounds OpenCE attaches to machines, controls and light fixtures (airlock and blast doors, klaxons, the shield generator, a30's bridge and beam emitters, the holo displays and controls) are silent.
 The vehicle player already does the same for vehicles (`vehsound.c`, section "Vehicle sound"), so this is that player extended to a second kind of source, not a new player.
 
-### OpenCE (D:/Workspace-Claude/game-decomps/xbox/OpenCE/source)
+### OpenCE (<OpenCE checkout>/source)
 
 | What | Source | Established |
 |---|---|---|
@@ -944,7 +944,7 @@ and its tick is the one the compiler reached from the script's own sleeps (`hs_r
 exactly the audio rows of the shipped `campaign/cinematics.bin` (one extra: x20's last foley ends 46 ticks after the scene and the scene's end drops its stop row). Ticks are **CONFIRMED by construction** as far as the compiler follows the
 script; they are **HYPOTHESIS** where the script waits on something the compiler approximates (`cinematics_report.json` `approximations`: x10 29, x20 15, x30 12, mostly async cosmetic threads) and nobody has timed a running OpenCE against them.
 
-### What OpenCE does (read from the functions; D:/Workspace-Claude/game-decomps/xbox/OpenCE/source)
+### What OpenCE does (read from the functions; <OpenCE checkout>/source)
 
 | # | Rule | Source | Established |
 |---|---|---|---|
@@ -1060,7 +1060,7 @@ files for it (no stale `dialog.bin` / `cutscene.bin`). Running it again first re
 
 ## Music streaming for the model viewer (2026-10-22, coded, host tested, not booted, not heard)
 
-User request: the title music keeps looping through the DREAMCAST MAGIC loads ("Don't clear it while loading between models. Let it loop."), later a second song, "Under Cover of Night", at full fidelity. Findings and the census behind it: `C:/halo_recovery/gallery_music/FINDINGS.md` (scratch, not in the repo). Departure: OpenCE has no model viewer and no music change on request; the stream is a port construct (the title music was never an OpenCE sound).
+User request: the title music keeps looping through the DREAMCAST MAGIC loads ("Don't clear it while loading between models. Let it loop."), later a second song, "Under Cover of Night", at full fidelity. Findings and the census behind it: `<scratch>/gallery_music/FINDINGS.md` (scratch, not in the repo). Departure: OpenCE has no model viewer and no music change on request; the stream is a port construct (the title music was never an OpenCE sound).
 
 **What changed (`src/musicstream.[ch]` new, `src/audio.[ch]`, `src/credits_play.c`, `src/assets.c`, `src/loading.c`, `src/main.c`).**
 
