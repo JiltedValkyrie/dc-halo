@@ -80,9 +80,11 @@ int main(void) {
     tap(&m, INPUT_RIGHT);
     assert(m.debug_info == DEBUG_INFO_FOGGY);   /* FOGGY: Foggy Hill tubes and times only */
     tap(&m, INPUT_RIGHT);
+    assert(m.debug_info == DEBUG_INFO_KOS);   /* KOS: the SH-4 counter panel, the last value */
+    tap(&m, INPUT_RIGHT);
     assert(m.debug_info == 0);
     tap(&m, INPUT_LEFT);
-    assert(m.debug_info == DEBUG_INFO_FOGGY);
+    assert(m.debug_info == DEBUG_INFO_KOS);
     tap(&m, INPUT_DOWN);
     tap(&m, INPUT_ACCEPT);
     assert(m.god_mode && m.dirty);          /* session GOD MODE toggle */

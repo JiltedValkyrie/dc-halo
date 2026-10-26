@@ -197,7 +197,7 @@ void menu_sanitize(menu_t *m) {
     m->music_enabled = m->music_enabled != 0;
     m->effects_enabled = m->effects_enabled != 0;
     if (m->rumble_strength < 0 || m->rumble_strength >= RUMBLE_STRENGTH_STEPS) m->rumble_strength = RUMBLE_STRENGTH_DEFAULT;   /* out of range: 100 %, never OFF */
-    m->debug_info = clamp(m->debug_info, 0, DEBUG_INFO_TIERS - 1);   /* OFF, SIMPLE, VERBOSE, ASSETS, FOGGY */
+    m->debug_info = clamp(m->debug_info, 0, DEBUG_INFO_TIERS - 1);   /* OFF, SIMPLE, VERBOSE, ASSETS, FOGGY, KOS */
     if (!(m->unlocks & (int)MENU_UNLOCK_H2_CHIEF)) m->unlocks &= ~(int)MENU_FLAG_ALT_CHIEF;   /* the choice needs what it names */
     m->settings_row = clamp(m->settings_row, 0, menu_settings_rows(m) - 1);
     for (int i = 0; i < VMU_SLOTS; i++) m->vmu_screen[i] = clamp(m->vmu_screen[i], 0, VMU_SCREEN_COUNT - 1);   /* any screen on any VMU, repeats allowed */

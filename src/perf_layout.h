@@ -6,14 +6,33 @@
 #include <stdint.h>
 #include "frame_profile.h"
 
-#define PL_PHASES 19          /* rows of the Pie's phase table */
-#define PL_VIEWS 3            /* Pie, Memory, KOS */
+#define PL_PHASES 19          /* rows of the Frame table */
+#define PL_VIEWS 5            /* tab slots: VERBOSE uses five (Frame, BSP, Pie, Memory, Report), KOS three (Pie, Memory, KOS) */
 #define PL_ROW_H 13.0f        /* the small font's ink is about 13 px tall */
 
 #define PL_PANEL_X 16.0f
 #define PL_PANEL_Y 6.0f
 #define PL_PANEL_W 608.0f
 #define PL_PANEL_H 468.0f
+
+/* The Frame table's columns: the phase name from PL_X_NAME, numbers right aligned at these edges, the bar between PL_BAR_X and PL_BAR_X + PL_BAR_W. */
+#define PL_X_SWATCH 26.0f
+#define PL_X_NAME 40.0f
+#define PL_R_AVG120 238.0f
+#define PL_R_AVG600 306.0f
+#define PL_R_P95 366.0f
+#define PL_R_MAX 426.0f
+#define PL_BAR_X 438.0f
+#define PL_BAR_W 118.0f
+#define PL_R_PCT 612.0f
+#define PL_NOTE_X 432.0f      /* the overlay note on the Frame row */
+
+/* The graph: PL_GRAPH_W / PW_GRAPH px a frame, PL_GRAPH_MS at the top. */
+#define PL_GRAPH_X 64.0f
+#define PL_GRAPH_W 480.0f
+#define PL_GRAPH_Y 350.0f
+#define PL_GRAPH_H 66.0f
+#define PL_GRAPH_MS 66.7f
 
 /* The Pie view's legend, from the body's left edge: the swatch, the phase name, the numbers right aligned at these offsets. */
 #define PL_PIE_LEGEND_X 290.0f
@@ -26,23 +45,33 @@
 #define PL_KOS_R_VAL 360.0f
 #define PL_KOS_R_SHARE 470.0f
 
+/* The BSP view: text lines from the body's top, PL_BSP_LINE_H apart, PL_BSP_LINES of them at most. */
+#define PL_BSP_LINE_H 16.0f
+#define PL_BSP_LINES 22
+
 typedef struct { float x, y, w, h; } pl_rect_t;
 
-enum { PL_TITLE, PL_SYS, PL_FPS, PL_TAB0, PL_FOOTER = PL_TAB0 + PL_VIEWS, PL_REGIONS };
+enum { PL_TITLE, PL_SYS, PL_FPS, PL_WINDOW, PL_HEADS, PL_ROW0, PL_FRAME = PL_ROW0 + PL_PHASES, PL_GRAPH, PL_CAPTION, PL_TAB0, PL_FOOTER = PL_TAB0 + PL_VIEWS, PL_REGIONS };
 
 static inline pl_rect_t pl_region(int id) {
     const float x = 24.0f, w = 588.0f;
     if (id == PL_TITLE) return (pl_rect_t){ x, 9.0f, w, PL_ROW_H };
     if (id == PL_SYS) return (pl_rect_t){ x, 23.0f, w, PL_ROW_H };
     if (id == PL_FPS) return (pl_rect_t){ x, 37.0f, w, PL_ROW_H };
+    if (id == PL_WINDOW) return (pl_rect_t){ x, 51.0f, w, PL_ROW_H };
+    if (id == PL_HEADS) return (pl_rect_t){ x, 65.0f, w, PL_ROW_H };
+    if (id >= PL_ROW0 && id < PL_FRAME) return (pl_rect_t){ x, 80.0f + PL_ROW_H * (float)(id - PL_ROW0), w, PL_ROW_H };
+    if (id == PL_FRAME) return (pl_rect_t){ x, 80.0f + PL_ROW_H * (float)PL_PHASES + 2.0f, w, PL_ROW_H };
+    if (id == PL_GRAPH) return (pl_rect_t){ 20.0f, PL_GRAPH_Y, PL_GRAPH_X + PL_GRAPH_W - 20.0f, PL_GRAPH_H };
+    if (id == PL_CAPTION) return (pl_rect_t){ x, PL_GRAPH_Y + PL_GRAPH_H + 3.0f, w, PL_ROW_H };
     if (id >= PL_TAB0 && id < PL_FOOTER) return (pl_rect_t){ x + 104.0f * (float)(id - PL_TAB0), 438.0f, 96.0f, 15.0f };
     if (id == PL_FOOTER) return (pl_rect_t){ x, 456.0f, w, PL_ROW_H };
     return (pl_rect_t){ 0, 0, 0, 0 };
 }
-/* The area the Pie, Memory and KOS views use between the system line and the tab strip. */
+/* The area the Pie, Memory, BSP and KOS views use between the system line and the tab strip. */
 static inline pl_rect_t pl_body(void) { return (pl_rect_t){ 24.0f, 51.0f, 588.0f, 383.0f }; }
 
-/* The Pie's phases and the frame_profile.h jobs each sums (exclusive buckets, so the rows add up to the frame without the overlay). Every FP_ job but
+/* The Frame table's phases and the frame_profile.h jobs each sums (exclusive buckets, so the rows add up to the frame without the overlay). Every FP_ job but
  * FP_OVERLAY is in exactly one row (tests/perf_window_test.c checks it). Our frame, not another engine's: the names follow what level.c really runs. */
 typedef struct { const char *name; uint32_t argb; uint8_t jobs; uint8_t job[3]; } pl_phase_t;
 static const pl_phase_t pl_phases[PL_PHASES] = {
@@ -66,5 +95,7 @@ static const pl_phase_t pl_phases[PL_PHASES] = {
     { "Update (rest)",       0xffe8a050, 1, { FP_UPDATE } },
     { "Other",               0xffb890c8, 1, { FP_OTHER } },
 };
+#define PL_PHASE_BSP 8        /* "World draw (BSP)": the BSP view cuts it in parts (src/bsp_spike.h) */
+#define PL_PHASE_VBLANK 16    /* "Vblank wait": the idle out to the FRAME RATE cap, never a slow frame's cause */
 
 #endif

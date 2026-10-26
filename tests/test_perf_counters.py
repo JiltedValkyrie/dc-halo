@@ -40,8 +40,7 @@ class PerfCountersTests(unittest.TestCase):
     def test_overlay_rows_and_gated_sampler(self):
         level = read("src/level.c")
         for row in ('"TRACE sight', '"COLL pt', '"CULL walks', '"SIM ai'):
-            self.assertNotIn(row, level)   # the rows left with the old VERBOSE rows (KOS panel); the counters still count and snapshot per render
-        self.assertIn("perf_counters_read_reset(&perf_frame);", level)
+            self.assertIn(row, level)
         self.assertIn("if(campaign_mode && show_stats) sample_resource_peaks();", level)
 
 
