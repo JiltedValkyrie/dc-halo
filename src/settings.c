@@ -231,7 +231,9 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[VIDEO_MORE_AT + 14] = (uint8_t)m->video.object_distance;
     out[VIDEO_MORE_AT + 15] = (uint8_t)((m->video.armour_detail != 0) | ((m->video.vehicle_particles >= 0 && m->video.vehicle_particles < VIDEO_VEHICLE_PARTICLE_COUNT ? m->video.vehicle_particles + 1 : 0) & 15) << 3 | (m->video.frame_rate != 0) << 7);   /* bits 3-6: VEHICLE PARTICLES + 1 */
     out[SETTINGS_SIZE_V35] = (uint8_t)(m->video.age < 0 ? 0 : m->video.age > VIDEO_AGE_MAX ? VIDEO_AGE_MAX : m->video.age);   /* v38: AGE */
-    out[SETTINGS_SIZE_V38] = (uint8_t)m->unlocks;   /* the unlocks (MENU_UNLOCK_* and MENU_FLAG_SCHEME_ASKED, the first start's control scheme question), byte 321, no version step */   /* bit 0 ARMOUR DETAIL, bits 1-2 CHEST MOTION (v35; bit 1 on / off in v30-34), bit 7 FRAME RATE UNCAPPED (v34) */
+    /* Byte 321 (no version step; a 321 byte v38 save lacks it and loads as no unlocks, 100 % rumble): bits 0-4 the unlocks and flags (menu.h MENU_UNLOCK_* / MENU_FLAG_*: 1 H2 CHIEF found,
+     * 2 control scheme asked, 4 MASTER CHIEF choice, 8 shadow presets ran, 16 DRAW30 ran; MENU_UNLOCK_MASK), bits 5-7 RUMBLE STRENGTH index + 1 (MENU_RUMBLE_SHIFT; 0 never set = 100 %). */
+    out[SETTINGS_SIZE_V38] = (uint8_t)((m->unlocks & MENU_UNLOCK_MASK) | (m->rumble_strength >= 0 && m->rumble_strength < RUMBLE_STRENGTH_STEPS ? m->rumble_strength + 1 : 0) << MENU_RUMBLE_SHIFT);
 }
 
 int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
@@ -239,7 +241,11 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         return -1;
     int version = data[4];
     if (version >= 2 && size < (version >= 38 ? (size_t)SETTINGS_SIZE_V38 : (size_t)SETTINGS_SIZE_V35)) return -1;   /* versions 2 to 4 share the 320 byte blob */
-    m->unlocks = size >= SETTINGS_SIZE ? data[SETTINGS_SIZE_V38] : 0;   /* a save from before the byte: nothing found yet */
+    m->unlocks = size >= SETTINGS_SIZE ? data[SETTINGS_SIZE_V38] & MENU_UNLOCK_MASK : 0;
+    {   /* RUMBLE STRENGTH (2026-10-25, no version step): byte 321 bits 5-7 hold index + 1; a save without them (0, or a shorter blob) is the default 100 % */
+        const int stored = size >= SETTINGS_SIZE ? (data[SETTINGS_SIZE_V38] >> MENU_RUMBLE_SHIFT) & 7 : 0;
+        m->rumble_strength = stored >= 1 && stored <= RUMBLE_STRENGTH_STEPS ? stored - 1 : RUMBLE_STRENGTH_DEFAULT;
+    }   /* a save from before the byte: nothing found yet */
     m->music_enabled = data[5];
     m->music_volume = data[6];
     m->effects_enabled = data[7];

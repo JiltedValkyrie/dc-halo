@@ -108,8 +108,18 @@ int main(void) {
     assert(m.vmu_screen[0] == VMU_SCREEN_FRAME && m.vmu_screen[1] == VMU_SCREEN_FPS && m.vmu_screen[2] == VMU_SCREEN_LOGO && m.vmu_screen[3] == VMU_SCREEN_GEOMETRY);
     tap(&m, INPUT_BACK);
     assert(m.page == PAGE_SETTINGS && m.settings_row == 5);
-    tap(&m, INPUT_DOWN);
+    tap(&m, INPUT_DOWN);   /* RUMBLE STRENGTH: LEFT / RIGHT step OFF, 25, 50, 75, 100, 125, 150 %, stopping at both ends */
+    assert(m.settings_row == SROW_RUMBLE && m.rumble_strength == RUMBLE_STRENGTH_DEFAULT && menu_rumble_percent(m.rumble_strength) == 100);
+    tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);
+    assert(m.rumble_strength == RUMBLE_STRENGTH_STEPS - 1 && menu_rumble_percent(m.rumble_strength) == 150 && m.dirty);
+    for (int i = 0; i < RUMBLE_STRENGTH_STEPS + 2; i++) tap(&m, INPUT_LEFT);
+    assert(m.rumble_strength == 0 && menu_rumble_percent(0) == 0);   /* OFF */
     tap(&m, INPUT_ACCEPT);
+    assert(m.rumble_strength == 0);   /* A does not step it */
+    tap(&m, INPUT_DOWN);
+    assert(menu_settings_row_id(&m, m.settings_row) == SROW_DEFAULTS);
+    tap(&m, INPUT_ACCEPT);
+    assert(m.rumble_strength == RUMBLE_STRENGTH_DEFAULT);   /* RESTORE DEFAULTS: 100 % */
     assert(m.effects_enabled && m.music_enabled && m.music_volume == 8 && m.debug_info == 0 && m.god_mode);
     assert(m.vmu_screen[0] == VMU_SCREEN_FPS && m.vmu_screen[1] == VMU_SCREEN_LOGO);   /* RESTORE DEFAULTS covers the VMU screens */
     tap(&m, INPUT_BACK);
@@ -1293,7 +1303,7 @@ int main(void) {
         tap(&c, INPUT_ACCEPT);   /* RESTORE DEFAULTS */
         assert(!(c.unlocks & (int)MENU_FLAG_ALT_CHIEF) && (c.unlocks & (int)MENU_UNLOCK_H2_CHIEF) && (c.unlocks & (int)MENU_FLAG_SCHEME_ASKED));
         tap(&c, INPUT_DOWN);
-        assert(c.settings_row == 0);   /* eight rows wrap */
+        assert(menu_settings_rows(&c) == SETTINGS_ROWS_MAX && c.settings_row == 0);   /* the full list (SETTINGS_ROWS_MAX rows, one more than SETTINGS_ROWS) wraps */
         c.unlocks = (int)MENU_FLAG_ALT_CHIEF; c.settings_row = SETTINGS_ROWS;   /* HALO 2 without the find (a damaged save) */
         menu_sanitize(&c);
         assert(!(c.unlocks & (int)MENU_FLAG_ALT_CHIEF) && c.settings_row == SETTINGS_ROWS - 1);

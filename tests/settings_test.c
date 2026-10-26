@@ -20,9 +20,9 @@ int main(void) {
     assert(!b.music_enabled && b.music_volume == 3 && !b.effects_enabled);
     assert(b.controls.scheme == SCHEME_FACE_MOVE && b.controls.invert_y && b.controls.look_sens == 9 && b.video.hud_margin == 3);
     assert(!memcmp(&a.controls, &b.controls, sizeof(a.controls)));   /* every binding, chord modifiers included, survives */
-    assert(!(b.unlocks & (int)MENU_FLAG_SCHEME_ASKED) && blob[SETTINGS_SIZE_V38] == MENU_FLAGS_NEW);   /* a fresh install has not been asked which controls it has (it has the 2026-10-24 shadow presets) */
+    assert(!(b.unlocks & (int)MENU_FLAG_SCHEME_ASKED) && (blob[SETTINGS_SIZE_V38] & MENU_UNLOCK_MASK) == MENU_FLAGS_NEW);   /* a fresh install has not been asked which controls it has (it has the 2026-10-24 shadow presets) */
     a.unlocks = MENU_UNLOCK_H2_CHIEF | (int)MENU_FLAG_SCHEME_ASKED; settings_pack(&a, blob);   /* the answer shares byte 321 with the unlocks, no version step */
-    assert(blob[SETTINGS_SIZE_V38] == 3 && blob[4] == 38 && settings_unpack(&b, blob, sizeof(blob)) == 0 && (b.unlocks & ~(int)MENU_FLAGS_NEW) == 3);
+    assert((blob[SETTINGS_SIZE_V38] & MENU_UNLOCK_MASK) == 3 && blob[4] == 38 && settings_unpack(&b, blob, sizeof(blob)) == 0 && (b.unlocks & ~(int)MENU_FLAGS_NEW) == 3);
     a.unlocks = 0; settings_pack(&a, blob); settings_unpack(&b, blob, sizeof(blob));
     assert(b.controls.maps[SCHEME_FACE_MOVE].slot[ACT_JUMP][1].input == IN_KEY + KEY_SPACE);
     assert(b.controls.maps[SCHEME_FACE_MOVE].slot[ACT_GRENADE][0].modifier == IN_PAD + PAD_DRIGHT);
@@ -624,7 +624,7 @@ int main(void) {
         assert(a.unlocks == (int)MENU_FLAGS_NEW);   /* a new profile: the 2026-10-24 shadow presets need no move */
         a.unlocks = MENU_UNLOCK_H2_CHIEF;
         settings_pack(&a, blob);
-        assert(blob[4] == 38 && blob[321] == MENU_UNLOCK_H2_CHIEF);
+        assert(blob[4] == 38 && (blob[321] & MENU_UNLOCK_MASK) == MENU_UNLOCK_H2_CHIEF);
         menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && (b.unlocks & ~(int)MENU_FLAGS_NEW) == MENU_UNLOCK_H2_CHIEF);
         b.unlocks = 7;
@@ -632,7 +632,7 @@ int main(void) {
         a.unlocks = (int)(MENU_UNLOCK_H2_CHIEF | MENU_FLAG_SCHEME_ASKED | MENU_FLAG_ALT_CHIEF);   /* SETTINGS > MASTER CHIEF = HALO 2: bit 2, no version step */
         settings_pack(&a, blob);
         menu_init(&b);
-        assert(blob[4] == 38 && blob[321] == 7 && settings_unpack(&b, blob, sizeof(blob)) == 0 && (b.unlocks & ~(int)MENU_FLAGS_NEW) == 7);
+        assert(blob[4] == 38 && (blob[321] & MENU_UNLOCK_MASK) == 7 && settings_unpack(&b, blob, sizeof(blob)) == 0 && (b.unlocks & ~(int)MENU_FLAGS_NEW) == 7);
         menu_sanitize(&b);
         assert((b.unlocks & ~(int)MENU_FLAGS_NEW) == 7);   /* found and chosen: kept */
         a.unlocks = (int)MENU_FLAG_ALT_CHIEF;   /* chosen but never found: the first model */
@@ -954,6 +954,35 @@ int main(void) {
         a.video.vehicle_particles = -4;
         menu_sanitize(&a);
         assert(a.video.vehicle_particles == 0);
+    }
+    /* RUMBLE STRENGTH (2026-10-25, no version step): byte 321 bits 5-7 hold index + 1, the unlocks and flags keep bits 0-4. Older saves (bits clear, or a 321 byte blob) read 100 %, never OFF. */
+    {
+        static const int percent[RUMBLE_STRENGTH_STEPS] = { 0, 25, 50, 75, 100, 125, 150 };
+        menu_init(&a);
+        assert(a.rumble_strength == RUMBLE_STRENGTH_DEFAULT && menu_rumble_percent(a.rumble_strength) == 100);
+        settings_pack(&a, blob);
+        assert(blob[4] == 38 && blob[321] == (MENU_FLAGS_NEW | (RUMBLE_STRENGTH_DEFAULT + 1) << MENU_RUMBLE_SHIFT) && blob[320] == a.video.age);   /* no other byte moved */
+        for (int i = 0; i < RUMBLE_STRENGTH_STEPS; i++) {
+            menu_init(&a);
+            a.rumble_strength = i; a.unlocks = (int)(MENU_UNLOCK_H2_CHIEF | MENU_FLAG_ALT_CHIEF);
+            settings_pack(&a, blob);
+            menu_init(&b);
+            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.rumble_strength == i && menu_rumble_percent(b.rumble_strength) == percent[i] && (b.unlocks & ~(int)MENU_FLAGS_NEW) == a.unlocks);
+        }
+        assert(menu_rumble_percent(-1) == 100 && menu_rumble_percent(RUMBLE_STRENGTH_STEPS) == 100);
+        menu_init(&a); a.rumble_strength = 0; settings_pack(&a, blob);   /* OFF is stored (1), not the same as never set (0) */
+        assert((blob[321] >> MENU_RUMBLE_SHIFT) == 1);
+        blob[321] &= MENU_UNLOCK_MASK;   /* a save from before the row: the bits are clear */
+        menu_init(&b); b.rumble_strength = 2;
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.rumble_strength == RUMBLE_STRENGTH_DEFAULT);
+        menu_init(&b); b.rumble_strength = 2;
+        assert(settings_unpack(&b, blob, SETTINGS_SIZE_V38) == 0 && b.rumble_strength == RUMBLE_STRENGTH_DEFAULT);   /* a 321 byte v38 save */
+        blob[321] |= 7 << MENU_RUMBLE_SHIFT;   /* index 6 + 1 is the top; the bits cannot hold more */
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.rumble_strength == RUMBLE_STRENGTH_STEPS - 1);
+        b.rumble_strength = 99; menu_sanitize(&b);
+        assert(b.rumble_strength == RUMBLE_STRENGTH_DEFAULT);
+        b.rumble_strength = -3; menu_sanitize(&b);
+        assert(b.rumble_strength == RUMBLE_STRENGTH_DEFAULT);
     }
     puts("Settings pack/unpack, clamping and rejection: PASS");
     return 0;

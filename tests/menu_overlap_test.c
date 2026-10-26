@@ -157,6 +157,14 @@ int main(int argc, char **argv) {
                     check_page(&m, wide);
                 }
     }
+    for (int wide = 0; wide < 2; wide++)   /* SETTINGS with the extra row offered (test only): every row of the full list selected */
+        for (int row = 0; row < SETTINGS_ROWS_MAX; row++) {
+            menu_init(&m);
+            if (wide) m.video.res_index = VIDEO_RES_WIDE;
+            m.page = PAGE_SETTINGS; m.unlocks |= (int)MENU_UNLOCK_H2_CHIEF; m.unlocks |= (row & 1) ? (int)MENU_FLAG_ALT_CHIEF : 0; m.settings_row = row;
+            snprintf(what, sizeof(what), "settings full list wide %d row %d", wide, row);
+            check_page(&m, wide);
+        }
     fprintf(stderr, "menu_overlap: %d page states, %d problems\n", states, failures);
     if (failures) return 2;
     puts("menu_overlap_test: ok");

@@ -121,6 +121,13 @@ int main(int argc, char **argv) {
                     if (level == 0 && variant == 0) CHECK(draw(&m, 0) == 0);   /* no pad: the strip says so */
                 }
             }
+    for (int row = 0; row < SETTINGS_ROWS_MAX; row++) {   /* SETTINGS with the extra row offered (test only): the full list draws */
+        menu_init(&m);
+        m.page = PAGE_SETTINGS; m.unlocks |= (int)MENU_UNLOCK_H2_CHIEF; m.unlocks |= (row & 1) ? (int)MENU_FLAG_ALT_CHIEF : 0; m.settings_row = row;
+        g_page = (int)m.page; g_row = row;
+        CHECK(menu_settings_rows(&m) == SETTINGS_ROWS_MAX);
+        CHECK(draw(&m, 1) == 0);
+    }
     /* VIDEO: every row of every tab at every preset (the value words and notes change with the preset) */
     for (int preset = 0; preset <= VIDEO_PRESETS; preset++)
         for (int tab = 0; tab < VIDEO_TABS; tab++)

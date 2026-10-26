@@ -5,14 +5,15 @@
 #include <stdint.h>
 
 void rumble_init(void);
+void rumble_set_strength(int percent);   /* SETTINGS > RUMBLE STRENGTH: 0 (OFF) to 150, applied to everything sent to the pack */
 void rumble_impulse(float low_scale, float low_duration, short low_transition,
                     float high_scale, float high_duration, short high_transition);
 /* Source is an actor-variant tag index, or GP_DAMAGE_SOURCE_FRAG_GRENADE. */
 void rumble_player_damage(uint32_t source, float effect_scale);
 /* Gunfire kicks (rumble_fire.h): the player's weapon (a WPN_ kind) fired, secondary = the charged plasma pistol shot; a vehicle gun the player works fired (vehicle_type, trigger).
- * firefight: Halo 2's short envelopes (Halo: DCE DEPARTURE); 0: OpenCE's own trigger effects (the campaign). */
-void rumble_fire_weapon(unsigned wpn_kind, int secondary, int firefight);
-void rumble_fire_vehicle(int vehicle_type, int trigger, int firefight);
+ * Halo 2's short envelopes, campaign and FIREFIGHT (Halo: DCE DEPARTURE, user-approved 2026-10-25); OpenCE's own trigger effects stay tabled in rumble_fire.h. */
+void rumble_fire_weapon(unsigned wpn_kind, int secondary);
+void rumble_fire_vehicle(int vehicle_type, int trigger);
 void rumble_scripted_values(float low_motor, float high_motor);
 void rumble_scripted_start(float maximum_intensity, float attack_time);
 void rumble_scripted_stop(float duration);

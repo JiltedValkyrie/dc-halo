@@ -56,7 +56,7 @@ either do not rumble in OpenCE or are not modeled by this campaign runtime.
 This does not claim support for every Halo mode or map. Missing Jump Packs and
 missing source tags are ignored. Level/map cleanup sends stop.
 
-## Gunfire kicks (03, 2026-10-25; Halo: DCE DEPARTURE in FIREFIGHT only)
+## Gunfire kicks (03, 2026-10-25; Halo: DCE DEPARTURE, campaign and FIREFIGHT, user-approved 2026-10-25)
 
 What the campaign lacked (the correction above) and what both modes play now. The question was whether Halo 2 rumbles with oscillations for gunplay, and if so to copy that.
 
@@ -68,12 +68,18 @@ What the campaign lacked (the correction above) and what both modes play now. Th
   periodic (tests/test_rumble_fire.py checks it when her maps are there). A trigger pull is one short envelope: smg 34 ms (0.5 -> 0.2 low, 0.6 -> 0.2 high), magnum 67 ms, shotgun and
   sniper 100 ms, gauss 65 / 90 ms, Ghost and Banshee bolt 67 ms. The "chatter" of an automatic weapon is the cadence: one 34 ms kick per round, ten rounds a second.
 - Halo 2's kicks are shorter (34 to 100 ms) and start lower than OpenCE's trigger effects (0.1 to 0.4 s, the rocket 1 s); both are tabled in `src/rumble_fire.h` (`rf_h2`, `rf_ce`).
-- **FIREFIGHT plays `rf_h2`, the campaign plays `rf_ce`** (her answer, 2026-10-25: the campaign gets OpenCE's gun rumble too): each round the player fires (his weapon, a passenger's, or the
-  vehicle gun he works: Warthog chaingun, tank, Ghost, Banshee bolt and fuel rod) plays the kick of its class. The call sites in `src/level.c` pass `firefight_mode` and `src/rumble.c` picks the table
-  (`rf_ce` is OpenCE's own trigger effect, so in the campaign it is the authority's behaviour; `rf_h2` in FIREFIGHT is the DEPARTURE). The CE tank has no trigger effect (a zero row). Hits taken, grenades and
-  explosions already rumble through `rumble_player_damage`; they are not changed.
+- **Both modes play `rf_h2`** (her ruling, 2026-10-25: the campaign gets the Halo 2 envelopes too; one path, no mode split): each round the player fires (his weapon, a passenger's, or the
+  vehicle gun he works: Warthog chaingun, tank, Ghost, Banshee bolt and fuel rod) plays the kick of its class. The call sites in `src/level.c` call `rumble_fire_weapon` / `rumble_fire_vehicle`
+  and `src/rumble.c fire_kick` reads `rf_h2`. **Halo: DCE DEPARTURE**: OpenCE's own trigger effect (`rf_ce`, `items/weapons.c` :2790-2805 above) is the original; it stays tabled in `src/rumble_fire.h`,
+  pinned by `tests/rumble_fire_test.c`, and no longer plays. The remaining difference from OpenCE: kicks are 34 to 100 ms where OpenCE's are 0.1 to 0.4 s (the rocket 1 s), and the Scorpion's cannon kicks
+  (Halo 2's `scorpion_cannon_trigger`) where the CE cannon has no trigger effect. Hits taken, grenades and explosions already rumble through `rumble_player_damage`; they are not changed.
+- **RUMBLE STRENGTH** (SETTINGS row, 2026-10-25, Halo: DCE DEPARTURE; OpenCE has no such option): OFF, 25, 50, 75, 100, 125, 150 %, default 100 % (the tuned level below). `rumble.c send_level`, the
+  single point where anything reaches the pack, multiplies the summed level by the percent (`rf_power_step_scaled`), then takes the same 0..7 power step (at least 1 unless OFF, never above 7), so it covers gun kicks,
+  melee, damage taken, explosions and cutscene shakes. 100 % is bit for bit the old output. `level.c rumble_tick` reads `menu_t.rumble_strength` each frame (the pause menu changes it mid level).
+  Saved in HALOCFG byte 321 bits 5-7 as index + 1, no version step; an older save reads 100 %, never OFF (docs/CONTROLS.md).
+  A pause (the pause menu and the help screen) stops the pack at once (`rumble_clear` on entry, no `rumble_update` while paused) and the paused menu hands a changed strength on (`rumble_apply_strength`).
 - **Dreamcast mapping** (one motor, 7 power steps, frequency preset 26 unchanged): the two motors are summed and clamped as before; `RF_SCALE` 0.30 keeps a shot subtle (a rifle round is
   power step 2 of 7, the loudest class, the shotgun, step 4); a kick lasts at least `RF_MIN_SECONDS` 0.08 s because a Jump Pack's motor needs about that long to be felt (an ESTIMATE,
   no boot yet) and its envelope is stretched with it. Halo 2's ranged functions and the `scale_floor` are not used (the triggers have neither).
-- No setting row exists for rumble in the menus, so none was added; the pack either is plugged in or not.
+- The only rumble setting is RUMBLE STRENGTH above; the pack either is plugged in or not.
 - Tests: `tests/rumble_fire_test.c` (curves, every envelope monotone, pinned numbers, subtlety, power steps), `tests/test_rumble_fire.py` (wiring; with her maps: the table against the tags).
