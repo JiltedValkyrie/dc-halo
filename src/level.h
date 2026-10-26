@@ -3,6 +3,7 @@
 #define HALO_LEVEL_H
 
 #include "firefight_record.h"
+#include "firefight.h"   /* ff_bsp_arena_t: level_firefight_contract_arena */
 #include <kos.h>
 #include "menu.h"
 
@@ -22,6 +23,8 @@ int level_campaign(int action, unsigned difficulty, const controls_t *controls, 
  * set-up, every texture and model freed and the settings untouched; the current map may be another one (level_set_map). Returns 0. */
 void ff_tp_swap_shoulder(void);   /* FIREFIGHT third person: the camera to the other shoulder (no button of its own yet: the chat wheel holds the free D-pad direction) */
 int level_firefight(const controls_t *controls, const video_t *video, int music_volume, int side, int arena, ffr_table_t *record);   /* FIREFIGHT (firefight.h, firefight_waves.h): side = FF_SIDE_FLOOD / FF_SIDE_COVENANT; 0 the run ended, -1 it did not start */
+const ff_bsp_arena_t *level_firefight_contract_arena(int contract);   /* OUTPOST M2: a contract's arena piece (a resident free-play row, else read from <map>/arenas.bin into a heap block), NULL none; level_firefight frees the block at its exit */
+void level_firefight_contract_free(void);
 unsigned level_firefight_sides(void);
 unsigned level_firefight_arenas(int side);   /* the ARENA row's picks a side's host offers, one bit each (firefight.h FF_PICKS) */   /* the sides this disc can host, one bit each (FF_SIDE_*): the FIREFIGHT page's FIGHT row */
 int level_gallery(const controls_t *controls, const video_t *video, int *unlocks);   /* unlocks: menu_t.unlocks (MENU_UNLOCK_*), the viewer may set bits */

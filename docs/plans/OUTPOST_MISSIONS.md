@@ -273,3 +273,36 @@ Spots (centre in wu, radius; the verify pass moved 22 and 26 and widened 24):
   * The bake takes floor heights from the collision BSP inside buildings (b30b, c40_a3, d20_control, d40e: the render census misses floors there).
 * **INDEX VAULT: a fall into the shaft kills, as in the campaign.** The bots must keep off the edge; their move and cover picks get the arena's no-go cells.
 * **Halo 2 content in OUTPOST is not a secret** (her words: "Only Master Chief 2 and Cortana jiggles are easter eggs. Having Halo 2 content in Outpost is not."). The WAR GAMES maps, the Halo 2 converter and its notes are named openly in docs, README and commits.
+
+### 12.1 What M2 built (2026-10-25, agent-reviewed)
+
+* **The arena model** (`docs/plans/FIREFIGHT.md`, "The arena model and the contract pieces"). Each piece has its own radius and a `barrier` flag. The barrier is on for open ground and off for rooms. The floors come from the render census, or from the collision BSP for b30b, c40_a3, d20_control and d40e. The play area is the floor a flood fill reaches from the start, through doors and halls, up to 700 cells and 26 wu (30 wu for LIFEBOAT BAY, SHUTTLE BAY FLOODED and THE CONTROL DECK, whose floor ran a little past 26). Spawns, the weapon ring and the vehicle and drive spots all come from that area. A barrier-off piece must be closed in by its walls: the bake fails if joined floor goes on past the reach or the cell budget.
+* **Runtime (level.c).** The spawn minimum is now per piece (`near_dm`, 4 to 10 wu, scaled from the area). The ring is baked to the area: it is smaller in small rooms, and no ring spot lies outside the area. The barrier exists only where the flag is on. A rooms piece keeps its props inside its play area. The hunt and the spawn rotation already work on the baked spots, so they need no circle.
+* **INDEX VAULT.** c20's `fall_killer3` comes into the arena as a kill volume. The player dies in it, as the level's script kills him in the campaign. No wall is added. The bots' move and cover picks keep off the no-go cells over the shaft, and every walk (a follow, a revive walk, PUSH's chase) goes round the shaft's edge by side steps instead of over it. INDEX VAULT has no Warthog or drive spot (the vehicle code has no no-go test). The OpenCE fall rules (`biped_falling_damage`; the script's `damage_object`) and the campaign path are unchanged. A body that falls in is dead for good, not downed, so no bot goes down the shaft to revive it. That is a hypothesis for M3: a contract may want a respawn instead.
+* **The 19 pieces are baked as contract-only** (`FF_PICK_CONTRACT`) **and are not resident rows**: `arena_bake.py` writes them to `tools/assets/outpost_arenas/<map>.bin` (repo data, 10 files, about 17 KB in all), `build_map.py stage_map` stages each as `<map>/arenas.bin`, and `level_firefight_contract_arena(n)` reads ONE piece into a 5.4 KB heap block that `level_firefight` frees at its exit (`src/firefight_arena_file.h`, host test `tests/firefight_arena_file_test.c`). Only the free-play four stay rows of `firefight_arenas.h`. The ARENA row and free play are unchanged. The four existing pieces re-bake to the same numbers. README unchanged: no free-play behaviour changes.
+
+| # | contract | barrier | spawn min (wu) | ring (wu) | note |
+|---|---|---|---|---|---|
+| 1 | MESS HALL | off | 8.5 | 3.2 | |
+| 2 | LIFEBOAT BAY | off | 10.0 | 5.0 | reach 30 wu; ring spots up to 5.6 wu off their places (a long thin bay) |
+| 3 | CRASH SITE | on | 9.7 | 4.8 | |
+| 4 | THE CLIFFSIDE | on | 10.0 | 5.0 | |
+| 5 | LIFEBOAT RIDGE | on | 10.0 | 5.0 | the start sits by a drop: ring spots up to 9.2 wu off their places |
+| 7 | GRAV LIFT FIELD | on | 10.0 | 5.0 | no spawn out of the start's sight (as the census found) |
+| 8 | SHUTTLE BAY | off | 7.8 | 2.9 | |
+| 11 | SECURITY CENTRE | off | 5.1 | 2.5 | collision floors, 107 cells |
+| 12 | BRIDGE CANYON | on | 10.0 | 5.0 | |
+| 13 | CONTROL ROOM APPROACH | on | 10.0 | 5.0 | |
+| 15 | THE SWAMP | on | 10.0 | 5.0 | |
+| 16 | THE FACILITY YARD | on | 8.2 | 4.1 | |
+| 17 | THE STACKS | on (27.5 wu) | 10.0 | 5.0 | the library floor runs on to 44 wu: contained |
+| 18 | INDEX VAULT | on (27.5 wu) | 10.0 | 5.0 | kill volume fall_killer3, 1039 no-go cells (844 holes); the Index ledge ring runs on past 60 wu: contained; no vehicles |
+| 22 | THE GENERATOR | off | 5.9 | 3.0 | collision floors |
+| 23 | SHUTTLE BAY, FLOODED | off | 10.0 | 5.0 | reach 30 wu |
+| 24 | THE CONTROL DECK | off | 9.3 | 4.7 | collision floors, reach 30 wu |
+| 26 | ENGINE ROOM | off | 9.9 | 5.0 | collision floors; the floor trace hits the cell's own deck on 86 % of cells (accepted, see FIREFIGHT.md) |
+| 27 | THE LAST RUN | on | 8.5 | 4.2 | |
+
+* **A barrier fix** came out of the walk test: a body on the barrier could round through it (CRASH SITE). `ff_barrier_trace` stops that step at the wall on the contract pieces only; free play keeps today's arithmetic byte for byte. Open for the lead: the same fix for the free-play four.
+* **Memory (lead's ruling 2026-10-26: no resident contract rows).** The first M2 patch (88) held the 19 rows in `.rodata`: +17,675 bytes for the whole session. Now only the free-play rows are resident: `ff_bsp_arenas` is 10,560 bytes on HEAD 8c79b0d (12 rows of 880 bytes: the 4 Halo CE rows and the 8 Halo 2 rows of H2b) against 10,512 before (+48: `ff_bsp_arena_t` 876 -> 880 bytes, the new fields sit in the old padding). The 19 contract pieces are the disc files (15.8 KB in all); a run holds one piece (5.4 KB of heap, `ffaf_piece_t`) only while it plays. `ffa_t` 832 -> 848 bytes. Measured with `kos-cc -O2 -Wall -Wextra` on `src/level.c` (exit code 0, 0 warnings) and `sh-elf-size` / `sh-elf-nm -S` on `level.o`, HEAD 8c79b0d against the patch: text + rodata 777,092 -> 783,635 (+6,543 bytes), data 3,909 unchanged, bss +20. Why the code grew: the arena model's runtime (the bots' steering round a kill volume inlined into `ffa_frame`, +1,496, and `ff_nogo_blocks`, +936; cover and unstick for the barrier-off rooms, +about 700; the barrier, spawn scale and ground trace paths), the piece reader (`ffaf_load` and its cursor, about 2.1 KB, kept out of line in float runs so the parser is not pasted at every field: that took it from 3.0 to 2.1 KB) and `level_firefight_contract_arena` (428). M3 hosts the contracts: its host staging (`ffmaw`, `ffc40`) has to copy `arenas.bin` of the host map the way `stage_map` does for the campaign maps.
+* **Review fixes (2026-10-26):** the open-frontier check (THE STACKS and INDEX VAULT got the barrier, three rooms a 30 wu reach), the shaft walk-round, the lip-to-far-side hole, no vehicles in INDEX VAULT, the FIREFIGHT RAM rows' header parser (`campaign_floor.firefight_arena_circles`), the floor trace's 90 % floor.

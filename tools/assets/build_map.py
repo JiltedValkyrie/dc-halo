@@ -274,6 +274,9 @@ def stage_map(name, disc):
         dst.mkdir(parents=True, exist_ok=True)
         for f, make in OUTPOST_REPO_FILES.items():
             (dst / f).write_bytes((src / f).read_bytes() if (src / f).exists() else make())
+    arenas = ROOT / "tools" / "assets" / "outpost_arenas" / f"{name}.bin"   # OUTPOST M2: this map's contract pieces (arena_bake.py, repo data): read one piece at a time on a run's entry, never resident (src/firefight_arena_file.h)
+    if arenas.exists():
+        copy(arenas, dst / "arenas.bin")
     import ram_ladder   # docs/plans/RAM_DEGRADE_LADDER.md: a tight BSP leaves out the files its ladder steps name (tools/assets/ram_ladder.json), by data
     ladder = ram_ladder.load()
     for f in (src / "bsp").glob("*"):
@@ -372,6 +375,9 @@ def stage_firefight_host(disc, src=None, host=FIREFIGHT_HOST, folder=FIREFIGHT_H
     if (src / "sfx").is_dir():
         for f in disc_sfx_files(src / "sfx"):
             copy(f, dst / "sfx" / f.name)
+    arenas = ROOT / "tools" / "assets" / "outpost_arenas" / f"{host}.bin"   # OUTPOST M2: the host map's contract pieces (stage_map does the same for the campaign folder)
+    if arenas.exists():
+        copy(arenas, dst / "arenas.bin")
     for b in bsps:
         for suffix in FIREFIGHT_BSP_SUFFIXES:
             if (src / "bsp" / (b + suffix)).exists():

@@ -135,6 +135,7 @@
 #include "body_motion.h"
 #include "firefight.h"
 #include "firefight_arenas.h"   /* 69 ARENA: the BSP arenas (tools/assets/arena_bake.py) */
+#include "firefight_arena_file.h"   /* OUTPOST M2: the contract pieces, read one at a time from <map>/arenas.bin */
 #include "firefight_waves.h"
 #include "firefight_spawn.h"   /* SPAWN ROTATION: where a wave's unit appears (her boot 2026-10-25, item 3) */
 #include "firefight_sentinel.h"   /* OUTPOST O10: the FORERUNNER side's sentinels fly (FIREFIGHT only) */
@@ -1728,13 +1729,39 @@ static void space_backdrop_load(void) {
 }
 
 static int load_assets_firefight(const char *name);
+/* OUTPOST M2, the contract pieces are not resident rows (docs/plans/RAM_DEGRADE_LADDER.md; src/firefight_arena_file.h): level_firefight_contract_arena reads a contract's piece from the current
+ * map's arenas.bin into one heap block (ffaf_piece_t, about 5.4 KB) and level_firefight_contract_free gives it back; level_firefight calls the free on every way out, so nothing of a piece is
+ * held between runs. The free-play four are rows of firefight_arenas.h and answer from there (contracts 9, 10, 20, 21: no read). NULL when the piece is not on this disc, the file is odd or
+ * the heap is short (the caller plays the plane / PURGATORY, as a missing BSP does). M3 hosts the contracts and calls this; until then nothing does. */
+static ffaf_piece_t *ff_contract_piece;
+void level_firefight_contract_free(void) {
+    free(ff_contract_piece);
+    ff_contract_piece = NULL;
+}
+const ff_bsp_arena_t *level_firefight_contract_arena(int contract) {
+    level_firefight_contract_free();
+    for (unsigned i = 0; i < FF_BSP_ARENA_COUNT; i++) {
+        const ff_bsp_arena_t *a = &ff_bsp_arenas[i];
+        if ((int)a->contract == contract && !strcmp(a->map, map_info(map_current())->id)) return a;
+    }
+    ff_contract_piece = (ffaf_piece_t *)malloc(sizeof(*ff_contract_piece));
+    if (!ff_contract_piece) { printf("FIREFIGHT contract %d: no heap for the piece (%lu B)\n", contract, (unsigned long)sizeof(ffaf_piece_t)); return NULL; }
+    const int rc = ffaf_load(map_file("arenas.bin"), contract, ff_contract_piece);
+    if (rc != FFAF_OK) {
+        printf("FIREFIGHT contract %d: no piece on %s (arenas.bin %d)\n", contract, map_info(map_current())->id, rc);
+        level_firefight_contract_free();
+        return NULL;
+    }
+    printf("FIREFIGHT contract %d: %s, %s (%lu B, freed at the run's exit)\n", contract, ff_contract_piece->name, ff_contract_piece->bsp, (unsigned long)sizeof(ffaf_piece_t));
+    return &ff_contract_piece->arena;
+}
 /* 69 ARENA (Halo: DCE DEPARTURE): FIREFIGHT on a piece of a real level. The arena's row of firefight_arenas.h for the host map, when FIREFIGHT_BSP_ARENA is on and the disc has its BSP. */
 static const ff_bsp_arena_t *firefight_bsp_arena_find(int pick) {
     if (!FIREFIGHT_BSP_ARENA || ff_pick_flat_row(pick) >= 0) return NULL;   /* PURGATORY, TERMINUS and O6's rows are the flat ones */
     const char *id = map_info(map_current())->id;
     for (unsigned i = 0; i < FF_BSP_ARENA_COUNT; i++) {
         const ff_bsp_arena_t *a = &ff_bsp_arenas[i];
-        if ((int)a->pick != pick || strcmp(a->map, id)) continue;
+        if (!ff_bsp_arena_free_play(a) || (int)a->pick != pick || strcmp(a->map, id)) continue;   /* OUTPOST M2: a contract-only piece is never an ARENA row pick */
         char path[96];
         snprintf(path, sizeof(path), "%s/bsp/%s.dcb", map_root(), a->bsp);
         FILE *f = fopen(path, "rb");
@@ -1744,10 +1771,12 @@ static const ff_bsp_arena_t *firefight_bsp_arena_find(int pick) {
     }
     return NULL;
 }
-/* The level's floor under (x, y) for the arena (ff_world.ground): a point trace down the BSP alone (no barrier, no props) from 25 wu over the centre's height. */
+/* The level's floor under (x, y) for the arena (ff_world.ground): a point trace down the BSP alone (no barrier, no props) from up_dm (250: 25 wu) over the centre's height. OUTPOST M2: a barrier-off
+ * piece (rooms) starts up_dm over the nearest baked spot's floor instead (firefight.h ff_ground_ref; arena_bake.py picks the height): from over the centre a room's roof would be the floor. */
 static float firefight_bsp_ground(float x, float y, float *normal_z) {
-    const float z0 = ff_world.bsp ? ff_world.bsp->centre[2] : 0.0f;
-    const float a[3] = { x, y, z0 + 25.0f }, b[3] = { x, y, z0 - 25.0f };
+    const ff_bsp_arena_t *ar = ff_world.bsp;
+    const float z0 = !ar ? 0.0f : ar->barrier ? ar->centre[2] : ff_ground_ref(ar, x, y), up = ar ? ff_bsp_ground_up(ar) : 25.0f;
+    const float a[3] = { x, y, z0 + up }, b[3] = { x, y, z0 - 25.0f };
     coll_trace_t t;
     if (!coll_trace_vision(a, b, &t) || t.fraction <= 0.0f) { if (normal_z) *normal_z = 0.0f; return FF_NO_GROUND; }
     if (normal_z) *normal_z = t.normal[2];
@@ -16337,7 +16366,7 @@ static void firefight_draw(int translucent) {
         const float ox = ff_origin_x(&ff_world), oy = ff_origin_y(&ff_world), radius = ff_radius(&ff_world);
         const float ex = cam[0] - ox, ey = cam[1] - oy;
         const float near_edge = ff_barrier_alpha(arena, sqrtf(ex * ex + ey * ey) + (arena->radius - radius));   /* the fade by the distance to this world's edge */
-        if (near_edge > 0.01f) {   /* the barrier: a ring wall that only shows near it, brightest at the touch */
+        if (near_edge > 0.01f && ff_barrier_on(&ff_world)) {   /* the barrier: a ring wall that only shows near it, brightest at the touch (OUTPOST M2: a rooms piece has none) */
             enum { SEG = 16 };
             const float base = ff_world.bsp ? cam[2] - 3.0f : 0.0f, height = ff_world.bsp ? cam[2] + 3.0f : 2.4f;   /* a BSP arena's ground rises and falls: a band round the eye */
             draw_alpha = (uint8_t)(255.0f * (0.15f + 0.55f * near_edge));
@@ -18210,6 +18239,7 @@ static int settle_slot_of(void *user,unsigned body,amove_slot_t *out) {
     return 1;
 }
 static void actor_fall_kills(void);   /* below, with combat_world */
+static void firefight_kill_volumes(void);   /* OUTPOST M2: below, with combat_world */
 static void actor_settle(void) {
     if(!amove_on()) return;
     uint64_t t0=timer_us_gettime64();
@@ -19648,6 +19678,7 @@ static void firefight_allies_start(void) {
     ff_allies.event = firefight_ally_event; ff_allies.user = NULL;   /* ffa_init keeps what was set; the run start cleared it */
     gameplay.pickup_pack_range = FFA_PACK_RESIDENT_WU;   /* the bots can see the health and shield packs round the arena, not only the ones at the player's feet */
     ffa_set_env(&ff_allies, firefight_route, ff_bot_los, NULL);   /* B3: the COVER stance and a hurt bot look for a hidden spot; the route: the BSP arena's portals (A2; 0 on the plane: straight) */
+    ffa_set_nogo(&ff_allies, ff_world.bsp ? ff_world.bsp->nogo : NULL);   /* OUTPOST M2: the bots' picks keep off the no-go cells over the kill volumes */
     unsigned made = 0;
     for (unsigned i = 0; i < FFA_BOTS; i++) {
         ffa_bot_t *b = &ff_allies.bot[i];
@@ -20245,6 +20276,7 @@ static void firefight_spawn_spot(ff_order_t *o, const float player[2]) {
     const ff_bsp_arena_t *a = ff_world.bsp;
     if (a && a->spawn_count) {
         for (; n < a->spawn_count && n < FFSP_MAX_SPOTS; n++) memcpy(spot[n], a->spawns[n], sizeof(spot[n]));
+        scale = ff_bsp_spawn_scale(a);   /* OUTPOST M2: the piece's spawn minimum over FFSP_NEAR_WU (the bake's; exactly 1 for the free-play four, 10 wu); a room keeps tier 0 reachable */
     } else {   /* the plane: the arena's spawn circle, as the director's points were */
         scale = ff.dir.spawn_r * (1.0f / FF_SPAWN_R);
         n = ffsp_ring(ff_origin_x(&ff_world), ff_origin_y(&ff_world), ff.dir.spawn_r, ff.dir.seed, ff.spawn_n, spot);
@@ -20357,6 +20389,7 @@ static void firefight_tick(float dt, int accept, int back) {
         if (ff.report_age > 0.5f && (ea || eb)) ff.leave = 1;
         return;
     }
+    firefight_kill_volumes();     /* OUTPOST M2: the level's kill volumes (INDEX VAULT's shaft): the player's fall is his death, as the level's script makes it */
     firefight_allies_frame(dt);   /* the bots, the downed records */
     firefight_hog_seats();        /* FFVEH2: after the allies' foot plans: the bots board, ride and leave the Warthog */
     if (gameplay.player.dead && ff_allies.player_state != FFA_DOWNED) {   /* dead for good (a downed player waits for a friend: the run goes on) */
@@ -20621,6 +20654,23 @@ static void actor_fall_kills(void) {
         if(!amove_fell((unsigned)i)) continue;
         gameplay_actor_t *a=&gameplay.actors[i];
         if(a->occupied && a->state!=GP_DEAD) gameplay_damage_actor(&gameplay,i,10000,&combat_world);
+    }
+}
+/* OUTPOST M2, INDEX VAULT (her answer: "Fall = death, like the campaign"; Halo: DCE DEPARTURE for the mode, the level's own rule for the death). How a fall kills in the campaign, from OpenCE:
+ *   - units/bipeds.c biped_falling_damage (:837-850): a biped that falls faster than the globals' maximum falling velocity takes the maximum distance damage; the port's actor_fall_kills above
+ *     (amove_fell) is that branch for every actor, so an enemy or a bot that drops into a shaft dies as before (unchanged here);
+ *   - the level's script: c20's continuous fall_killerz tests (volume_test_object fall_killer1..5 (list_get (players) 0)) and damage_objects the player (hs_library_external.c hs_damage_object ->
+ *     objects/damage.c object_cause_damage), b30's shafta_killer does the same in shafta_killer_trigger. A FIREFIGHT run has no level script, so the arena carries those volumes (arena_bake.py
+ *     kill_volumes) and this tests them: the player's point the campaign tests volumes with (cam, campaign_step), the open box of campaign_contains, a dead player is in no volume (hs_players).
+ *     The damage is a kill (10000, gameplay_damage_player: no friend rows, as a falling damage), and the player is dead for good (ffa_player_lost: FIREFIGHT's downed state is the
+ *     port's, a revive down the shaft would only send a bot after him; a bot that falls in is lost the same way, firefight_allies_drive.h). HYPOTHESIS: the scripts' damage effect tag is not resolved (convert_campaign.py skips c20's
+ *     (list_get (players) 0) form), the kill is what the level shows. Nothing else changes: no wall is added, the campaign's own scripts and volumes are untouched. */
+static void firefight_kill_volumes(void) {
+    const ff_bsp_arena_t *a = ff_world.bsp;
+    if (!a || !a->nogo || gameplay.player.dead) return;
+    if (ff_nogo_kills(a->nogo, cam)) { printf("FIREFIGHT kill volume: the player fell at (%.1f, %.1f, %.1f)\n", (double)cam[0], (double)cam[1], (double)cam[2]);
+        if (ff_allies_ready) ffa_player_lost(&ff_allies);   /* dead for good, not downed: no friend walks into the shaft for him (the run ends as a death does with no bot left) */
+        gameplay_damage_player(&gameplay, 10000, &combat_world);
     }
 }
 
@@ -27684,7 +27734,7 @@ unsigned level_firefight_arenas(int side) {
     const char *id = map_info((unsigned)host)->id;
     for (unsigned i = 0; i < FF_BSP_ARENA_COUNT; i++) {
         const ff_bsp_arena_t *a = &ff_bsp_arenas[i];
-        if (strcmp(a->map, id) || a->pick >= FF_PICKS) continue;
+        if (strcmp(a->map, id) || !ff_bsp_arena_free_play(a)) continue;   /* OUTPOST M2: the contract-only pieces wait for M3's hosts */
         char path[64];
         snprintf(path, sizeof(path), "/cd/%s/bsp/%s.dcb", folder ? folder : id, a->bsp);
         FILE *f = fopen(path, "rb");
@@ -27935,6 +27985,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     ff_veh.hog_type = ff_veh.ghost_type = -1;
     campaign_free(&campaign);
     campaign_valid = checkpoint_valid = 0;
+    level_firefight_contract_free();   /* OUTPOST M2: a contract's piece (heap) goes with the run */
     if (result < 0) printf("FIREFIGHT: %s\n", campaign_error[0] ? campaign_error : "the arena did not load");
     level_set_map(entry_map);   /* the menu's map again; the host's tables go, as a level select drops them */
     asset_tagindex_close();     /* reopened by the next load */

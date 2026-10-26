@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "firefight_vehicles.h"
-#include "firefight_arenas.h"
+#include "firefight_arena_set.h"
 
 static int failures, checks;
 #define CHECK(c, ...) do { checks++; if (!(c)) { failures++; printf("FAIL %d: ", __LINE__); printf(__VA_ARGS__); puts(""); } } while (0)
@@ -19,6 +19,7 @@ static void world_for(ff_world_t *w, int arena, uint32_t seed) {
 }
 
 int main(void) {
+    ffas_init();
     ff_world_t w;
     const float origin[2] = { 0, 0 };
     float p[3];
@@ -115,14 +116,17 @@ int main(void) {
         }
     }
     /* 69 ARENA: on a piece of a real level the vehicles use the arena's baked spots and drive positions (firefight_arenas.h), every arena of the table */
-    for (unsigned ai = 0; ai < FF_BSP_ARENA_COUNT; ai++) {
-        const ff_bsp_arena_t *a = &ff_bsp_arenas[ai];
-        if (a->vehicle_count == 0) continue;   /* the Halo 2 interiors (Lockout, Midship, Ivory Tower) have no Warthog ground: no vehicle spots to check (H2b P6, P10, P11) */
+    for (unsigned ai = 0; ai < ffas_n; ai++) {
+        const ff_bsp_arena_t *a = ffas_list[ai];
         ff_world_t w;
         memset(&w, 0, sizeof(w)); w.arena = &ff_arenas[a->arena]; w.bsp = a; w.seed = 77u + ai;
-        CHECK(a->vehicle_count >= 1 && a->drive_count >= 6, "%s arena %d: %d vehicle spots, %d drive positions", a->map, a->arena, a->vehicle_count, a->drive_count);
         const float player[2] = { a->starts[0][0], a->starts[0][1] };
         float at[3];
+        if (ff_bsp_arena_free_play(a) && a->pick < FF_PICK_H2) CHECK(a->vehicle_count >= 1 && a->drive_count >= 6, "%s arena %d: %d vehicle spots, %d drive positions", a->map, a->arena, a->vehicle_count, a->drive_count);
+        if (!a->vehicle_count) {   /* OUTPOST M2: a piece with no Warthog ground (a contract piece of rooms, an H2b war game): no vehicle, ever */
+            CHECK(!ffvh_spawn_point(&w, 1, player, FFVH_PLAYER_WU, NULL, 0, 1, at), "%s %s: no spots, no Warthog", a->map, a->name);
+            continue;
+        }
         for (uint32_t salt = 1; salt <= 20; salt++) {   /* the Warthog: a baked spot, the nearest clear one at least FFVH_PLAYER_WU from the player, the baked yaw */
             CHECK(ffvh_spawn_point(&w, salt, player, FFVH_PLAYER_WU, NULL, 0, 1, at), "%s: a Warthog spot", a->map);
             int on = -1;

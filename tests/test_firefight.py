@@ -33,7 +33,7 @@ class FirefightHost(unittest.TestCase):
             if inc and str(inc) not in extra:
                 extra = ("-I", str(inc), *extra)
             subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), *extra, *[str(ROOT / s) for s in sources], "-lm", "-o", str(exe)], check=True)
-            result = subprocess.run([str(exe)], capture_output=True, text=True)
+            result = subprocess.run([str(exe)], capture_output=True, text=True, env=dict(os.environ, DCE_ARENAS_DIR=str(ROOT / "tools/assets/outpost_arenas"), TEMP=directory, TMP=directory))   # OUTPOST M2: the arena tests read the contract pieces' files
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             return result.stdout
 

@@ -4,7 +4,7 @@
  * gcc -std=c11 -Wall -Wextra -Werror -I src -I third_party/sh4zam/include tests/firefight_cover_test.c -lm */
 #include <stdio.h>
 #include <string.h>
-#include "firefight_arenas.h"
+#include "firefight_arena_set.h"
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
@@ -20,6 +20,7 @@ static void kinds(ff_world_t *w) {
 }
 
 static float cover_ground(float x, float y, float *nz);
+static const ff_bsp_arena_t *cur;
 
 static float d2(float ax, float ay, float bx, float by) { return (ax - bx) * (ax - bx) + (ay - by) * (ay - by); }
 
@@ -43,6 +44,7 @@ static void check_world(const ff_world_t *w, unsigned *posts_total) {
 }
 
 int main(void) {
+    ffas_init();
     unsigned total = 0, worlds = 0, hidden = 0, middles = 0, min_posts = 1000;
     for (uint32_t seed = 1; seed <= 300; seed++) {
         for (int arena = 0; arena < FF_ARENAS; arena++) {
@@ -78,18 +80,20 @@ int main(void) {
         }
     }
     /* a BSP arena: the posts round its centre, on the floor test (the same ledge and hole as firefight_arena_test.c) */
-    for (unsigned i = 0; i < FF_BSP_ARENA_COUNT; i++) {
+    for (unsigned i = 0; i < ffas_n; i++) {
         ff_world_t w;
         memset(&w, 0, sizeof(w));
         w.seed = 77u;
-        w.bsp = &ff_bsp_arenas[i];
+        w.bsp = ffas_list[i];
         w.arena = &ff_arenas[w.bsp->arena];
         w.ground = cover_ground;
+        cur = w.bsp;
         kinds(&w);
         ff_props_place(&w);
         unsigned dummy = 0;
         check_world(&w, &dummy);
-        CHECK(w.cover_count >= 8);
+        CHECK(w.cover_count >= (w.bsp->barrier ? 8u : 0u));   /* OUTPOST M2: a rooms piece keeps its posts in its play area (ff_bsp_near_spot): fewer, or none */
+        for (unsigned k = 0; !w.bsp->barrier && k < w.count; k++) CHECK(ff_bsp_near_spot(w.bsp, w.prop[k].x, w.prop[k].y, FF_ROOM_PROP_WU));
         for (unsigned k = 0; k < w.cover_count; k++) CHECK(!(w.prop[k].x - w.prop[k].hx <= w.bsp->centre[0] + 6.0f && w.prop[k].x + w.prop[k].hx > w.bsp->centre[0] + 6.0f));
     }
     CHECK(min_posts >= 8);                     /* at least 8 cover props in every arena of every seed (8 posts of 2 or 3, some cut by the ring or the start) */
@@ -99,12 +103,8 @@ int main(void) {
     return 0;
 }
 
-static const ff_bsp_arena_t *cur;
 static float cover_ground(float x, float y, float *nz) {
-    for (unsigned i = 0; i < FF_BSP_ARENA_COUNT; i++) {
-        const ff_bsp_arena_t *a = &ff_bsp_arenas[i];
-        if ((x - a->centre[0]) * (x - a->centre[0]) + (y - a->centre[1]) * (y - a->centre[1]) < 40.0f * 40.0f) cur = a;
-    }
+    (void)y;   /* the arena under test (main sets cur: OUTPOST M2's pieces lie 40 wu or less from another level's, b30a plateau and b30b) */
     *nz = 1.0f;
     return cur ? cur->centre[2] + (x > cur->centre[0] + 6.0f ? 2.0f : 0.0f) : 0.0f;
 }
