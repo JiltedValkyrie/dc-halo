@@ -483,7 +483,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
         "30: your own video settings, as in the campaign."
     };
     const int rate = (m->ff_table.flags & FFR_FLAG_FPS30) ? 1 : 0;
-    char value[24], arena_value[24], rate_value[12], arena_note[360];
+    char value[24], arena_value[24], rate_value[12], arena_note[360], players_note[200];   /* the card points at these after the row blocks close: function scope */
     snprintf(value, sizeof(value), ok ? "< %s >" : "NOT ON THIS DISC", sides[side]);
     begin(p, OUTPOST_RELEASE ? "MISSIONS" : "OUTPOST FIREFIGHT", 0, 0);
     list_row(p, 0, "FIGHT", value, m->ff_row == 0);
@@ -491,7 +491,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
     list_row(p, 1, "ARENA", arena_value, m->ff_row == 1);
     snprintf(rate_value, sizeof(rate_value), "< %s >", rates[rate]);
     list_row(p, MENU_FF_ROW_FPS, "FRAME RATE", rate_value, m->ff_row == MENU_FF_ROW_FPS);
-    const unsigned players = ffa_players_from_flags(m->ff_table.flags);
+    const unsigned players = menu_ff_players_of(m, ffa_players_from_flags(m->ff_table.flags));
     static const char *const players_options[4] = { "1", "2", "3", "4" };
     char players_value[12];
     snprintf(players_value, sizeof(players_value), "< %u >", players);
@@ -539,13 +539,29 @@ static void page_firefight(page_t *p, const menu_t *m) {
             "3: you, REEF (Blue) and KILN (Red).",
             "4: you, REEF (Blue), KILN (Red) and QUILL (White)."
         };
+        const unsigned top = menu_ff_players_max(m);
         c.name = "PLAYERS";
         c.value = players_value;
-        c.adjustable = 1;
+        c.adjustable = top > 1u;
         c.options = players_options;
-        c.option_count = 4;
+        c.option_count = (int)top;
         c.option_current = (int)players - 1;
         c.note = players_notes[players - 1];
+        if (OUTPOST_RELEASE) {   /* OUTPOST: only the bots she has recruited and seated are named, and offered */
+            uint8_t ids[OPS_SLOTS];
+            const unsigned seated = menu_ff_bots_seated(m, ids), bots = players - 1u;
+            size_t n = (size_t)snprintf(players_note, sizeof(players_note), "%u: ", players);
+            if (!bots) n += (size_t)snprintf(players_note + n, sizeof(players_note) - n, "alone. A death ends the run.");
+            else {
+                n += (size_t)snprintf(players_note + n, sizeof(players_note) - n, "you and %u bot%s: ", bots, bots == 1u ? "" : "s");
+                for (unsigned i = 0; i < bots; i++)
+                    n += (size_t)snprintf(players_note + n, sizeof(players_note) - n, "%s%.8s", i == 0 ? "" : i + 1u == bots ? " and " : ", ", opr_rows[ids[i]].callsign);
+                n += (size_t)snprintf(players_note + n, sizeof(players_note) - n, ".");
+            }
+            if (seated < OPS_SLOTS && n < sizeof(players_note))
+                snprintf(players_note + n, sizeof(players_note) - n, ops_recruited(&m->op) > seated ? " Seat more bots on ROSTER." : " Recruit more bots on ROSTER.");
+            c.note = players_note;
+        }
     } else if (m->ff_row == MENU_FF_ROW_CODEX) {
         c.name = "CODEX";
         c.note = "Who fights beside you: the three bots, their armour colours, names and backstories.";
