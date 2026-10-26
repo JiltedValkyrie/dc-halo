@@ -97,12 +97,12 @@ enum { DG_BUTTON_BACK, DG_BUTTON_PAUSE, DG_BUTTON_NEXT, DG_BUTTON_LOOP_ONE, DG_B
 #define SETTINGS_ROWS_MAX (SETTINGS_ROWS + 1)   /* + MASTER CHIEF before RESTORE DEFAULTS, only when MENU_UNLOCK_H2_CHIEF is set */
 enum { SROW_MUSIC, SROW_VOLUME, SROW_SOUNDS, SROW_DEBUG, SROW_GOD, SROW_VMU, SROW_RUMBLE, SROW_DEFAULTS, SROW_CHIEF };   /* the SETTINGS rows by id */
 /* VMU SCREENS page (from SETTINGS): what each controller VMU LCD shows while a level plays (vmu.c draws them). VMU 1..4 are the
- * LCDs in Maple enumeration order, port A first. No screen shows on two VMUs: picking one another VMU shows swaps the two. */
-enum { VMU_SCREEN_FPS, VMU_SCREEN_LOGO, VMU_SCREEN_GEOMETRY, VMU_SCREEN_POSITION, VMU_SCREEN_FRAME, VMU_SCREEN_COUNT };
+ * LCDs in Maple enumeration order, port A first. Each VMU picks any screen on its own; the same screen may show on several VMUs. */
+enum { VMU_SCREEN_FPS, VMU_SCREEN_LOGO, VMU_SCREEN_GEOMETRY, VMU_SCREEN_POSITION, VMU_SCREEN_FRAME, VMU_SCREEN_CORTANA, VMU_SCREEN_COUNT };   /* saved as the id (a nibble): append only */
 #define VMU_SLOTS 4
 #define VMU_ROWS (VMU_SLOTS + 1)   /* the four VMUs, then restore defaults */
-const char *vmu_screen_name(int screen);               /* the menu label: FPS, HALO LOGO, TRIS / VERTS, POSITION, FRAME TIME */
-void vmu_screens_defaults(int screens[VMU_SLOTS]);    /* FPS, HALO LOGO, TRIS / VERTS, POSITION */
+const char *vmu_screen_name(int screen);               /* the menu label: FPS, HALO LOGO, TRIS / VERTS, POSITION, FRAME TIME, CORTANA */
+void vmu_screens_defaults(int screens[VMU_SLOTS]);    /* CORTANA, FPS, HALO LOGO, TRIS / VERTS */
 /* The VIDEO page is tabs (L / R switch, wrapping), at most VIDEO_TAB_MAX_ROWS rows each, so a tab never scrolls. QUALITY is only DISPLAY's first
  * row; any change below reads CUSTOM. video_tab_rows names each tab's rows (menu.c handles a row by its id,
  * main.c draws it by the same table). */

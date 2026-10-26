@@ -1081,7 +1081,7 @@ static void page_vmu(page_t *p, const menu_t *m) {
     card_t c = { 0 };
     if (m->vmu_row < VMU_SLOTS) { c.name = label[m->vmu_row]; c.value = value[m->vmu_row]; c.adjustable = 1; }
     else c.name = "RESTORE DEFAULTS";
-    c.note = "VMU 1 is the first LCD found, port A first. No screen shows on two VMUs.";
+    c.note = "VMU 1 is the first LCD found, port A first. Any screen on any VMU.";
     card_draw(p, &c);
     footer(p, hints_adjust, 2, NULL, 0);
 }

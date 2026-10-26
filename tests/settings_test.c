@@ -41,8 +41,10 @@ int main(void) {
     settings_pack(&a, blob);   /* v18: the VMU screens, a nibble each in bytes 313-314 */
     assert(blob[313] == (VMU_SCREEN_POSITION | VMU_SCREEN_FRAME << 4) && blob[314] == (VMU_SCREEN_FPS | VMU_SCREEN_LOGO << 4));
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && !memcmp(a.vmu_screen, b.vmu_screen, sizeof(a.vmu_screen)));
-    blob[313] = 0; blob[314] = 0;   /* damaged: every VMU FPS; sanitize gives each its own screen */
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.vmu_screen[0] == VMU_SCREEN_FPS && b.vmu_screen[1] == VMU_SCREEN_LOGO && b.vmu_screen[2] == VMU_SCREEN_GEOMETRY && b.vmu_screen[3] == VMU_SCREEN_POSITION);
+    blob[313] = 0; blob[314] = 0;   /* every VMU FPS: kept, a screen may show on several VMUs */
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.vmu_screen[0] == VMU_SCREEN_FPS && b.vmu_screen[1] == VMU_SCREEN_FPS && b.vmu_screen[2] == VMU_SCREEN_FPS && b.vmu_screen[3] == VMU_SCREEN_FPS);
+    blob[313] = VMU_SCREEN_CORTANA | VMU_SCREEN_CORTANA << 4; blob[314] = VMU_SCREEN_LOGO | VMU_SCREEN_CORTANA << 4;   /* an older save's picks, and the new screen, load as they are (no version step) */
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.vmu_screen[0] == VMU_SCREEN_CORTANA && b.vmu_screen[1] == VMU_SCREEN_CORTANA && b.vmu_screen[2] == VMU_SCREEN_LOGO && b.vmu_screen[3] == VMU_SCREEN_CORTANA);
     settings_pack(&a, blob);
     blob[4] = 17;   /* a version 17 save: bytes 313-314 are ignored, the screens stay as they are (the defaults at start-up) */
     b.vmu_screen[0] = VMU_SCREEN_FRAME; b.vmu_screen[1] = VMU_SCREEN_FPS;
@@ -123,7 +125,7 @@ int main(void) {
     settings_pack(&a, blob);
     assert(blob[4] == 38 && blob[318] == 4 && blob[319] == (VIDEO_VEH_DEFAULT + 1) << 3 && blob[320] == VIDEO_AGE_DEFAULT &&   /* AGE has its own byte (v38), byte 319 holds armour detail 0, VEHICLE PARTICLES + 1 in bits 3-6 (Balanced's 70 %) and frame rate 0 */
            blob[304] == 30 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
-           blob[310] == VIDEO_REFL_BASIC && blob[311] == VIDEO_REFL_OFF && blob[312] == VIDEO_REFL_FULL && blob[313] == 0x10 && blob[314] == 0x32 &&   /* the default VMU screens, a nibble each */
+           blob[310] == VIDEO_REFL_BASIC && blob[311] == VIDEO_REFL_OFF && blob[312] == VIDEO_REFL_FULL && blob[313] == (VMU_SCREEN_CORTANA | VMU_SCREEN_FPS << 4) && blob[314] == (VMU_SCREEN_LOGO | VMU_SCREEN_GEOMETRY << 4) &&   /* the default VMU screens, a nibble each */
            blob[315] == VIDEO_LIGHTING_SIMPLE && blob[316] == 3 && blob[317] == 5);
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0);

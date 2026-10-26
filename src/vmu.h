@@ -18,6 +18,10 @@ typedef struct {
  * VMU_SLOTS; no VMU = no-op. stats NULL = zeros (level start). The logo is written only when that LCD was not already showing
  * it, the live screens on every call: call sparingly, maple traffic is slow. */
 void vmu_screens_show(const int *screens, const vmu_stats_t *stats);
+/* CORTANA animates faster than the stats refresh: vmu_screens_animated says whether any VMU shows her, vmu_screens_animate (call every ~100 ms) writes
+ * only the LCDs showing her whose picture changed, and only after vmu_screens_show has drawn once. */
+int vmu_screens_animated(const int *screens);
+void vmu_screens_animate(const int *screens);
 void vmu_screens_clear(void);   /* blank every LCD (level exit) */
 /* DREAMCAST MAGIC: centred text lines (the 3x5 font's letters) on the first VMU, the Halo screen on every other, then the screens they replaced put back. */
 void vmu_gallery_show(const char *const *lines, int count);
