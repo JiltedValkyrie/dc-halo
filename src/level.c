@@ -26,6 +26,7 @@
 #include "firefight_wavehud.h"   /* the always-on WAVE plate and the last enemies' markers (firefight_wave_plate_draw) */
 #include "firefight_hits.h"   /* hit direction arrows (firefight_hits_draw) */
 #include "firefight_chat.h"     /* ... its CHAT LOG tab (83's chat lines) */
+#include "outpost_killz.h"   /* the kill floor of a real-level arena (OpenCE: a unit outside the map is killed / erased) */
 #include "firefight_allies.h"   /* ... its WAVE tab (the bots and their states) */
 #include "vmu_bio.h"
 #include "gallery_bios.h"   /* the VMU bios (vmu_bio_set) */
@@ -20266,9 +20267,51 @@ static void firefight_spawn_spot(ff_order_t *o, const float player[2]) {
     o->yaw = shz_atan2f(player[1] - o->y, player[0] - o->x);   /* facing the player */
 }
 
+/* OUTPOST kill floor (outpost_killz.h): a body below the arena's lowest ground minus the margin is out of the world. Enemies and other units are killed where they are (the wave counts it);
+ * the player and the Chief bots are put back on the last ground they stood on and killed there, so the downed / revive path has a body a friend can reach; a vehicle under the floor kills
+ * what rides in it (an enemy in a sunken Ghost, the player: put out on his last ground first). Real-level arenas only. */
+static okz_safe_t okz_player, okz_bot[FFA_BOTS];
+static float okz_key[3], okz_floor_z = -OKZ_NONE;   /* the arena (centre, radius) the cached floor was measured for */
+static int okz_key_ok;
+static void vehicle_riders_die(int vi);
+static float okz_ground_probe(void *user, float x, float y) {   /* the first surface under (x, y): the BSP alone, as firefight_bsp_ground, but 400 wu deep */
+    (void)user;
+    const float z0 = ff_world.bsp ? ff_world.bsp->centre[2] : 0.0f, a[3] = { x, y, z0 + 25.0f }, b[3] = { x, y, z0 - 400.0f };
+    coll_trace_t t;
+    if (!coll_trace_vision(a, b, &t) || t.fraction <= 0.0f) return OKZ_NONE;
+    return a[2] + (b[2] - a[2]) * t.fraction;
+}
+/* The arena's floor, measured once per arena (the key is its centre and radius): the lowest of the BSP ground probed under the circle every 2 wu and of the arena's baked cells (starts,
+ * ring, spawns, vehicles, drive positions: tools/assets/arena_bake.py, standable cells), minus the margin; the level's chunk boxes touching the circle only when neither exists. */
+static float firefight_killz_floor(void) {
+    const float ox = ff_origin_x(&ff_world), oy = ff_origin_y(&ff_world), r = ff_radius(&ff_world);
+    if (!okz_key_ok || okz_key[0] != ox || okz_key[1] != oy || okz_key[2] != r) {
+        float lowest = okz_probe_circle(ox, oy, r, 2.0f, okz_ground_probe, NULL);
+        const ff_bsp_arena_t *ar = ff_world.bsp;
+        for (unsigned i = 0; ar && i < ar->start_count; i++) if (ar->starts[i][2] < lowest) lowest = ar->starts[i][2];
+        for (unsigned i = 0; ar && i < ar->spawn_count; i++) if (ar->spawns[i][2] < lowest) lowest = ar->spawns[i][2];
+        for (unsigned i = 0; ar && i < ar->vehicle_count; i++) if (ar->vehicles[i][2] < lowest) lowest = ar->vehicles[i][2];
+        for (unsigned i = 0; ar && i < ar->drive_count; i++) if (ar->drive[i][2] < lowest) lowest = ar->drive[i][2];
+        for (unsigned i = 0; ar && i < FF_RING_ITEMS; i++) if (ar->ring[i][2] < lowest) lowest = ar->ring[i][2];
+        if (lowest >= OKZ_NONE * 0.5f && chunks && counts[2])
+            lowest = okz_lowest_circle(chunks, sizeof(bsp_chunk), offsetof(bsp_chunk, lo), offsetof(bsp_chunk, hi), counts[2], ox, oy, r);
+        okz_floor_z = okz_floor(lowest);
+        okz_key[0] = ox; okz_key[1] = oy; okz_key[2] = r; okz_key_ok = 1;
+        memset(&okz_player, 0, sizeof(okz_player)); memset(okz_bot, 0, sizeof(okz_bot));
+    }
+    return okz_floor_z;
+}
+static void firefight_killz_player_to(const float feet[3]) {   /* the player's last ground (feet): the camera, the body and the revive circle all use it */
+    cam[0] = feet[0]; cam[1] = feet[1]; cam[2] = feet[2] + coll_eye_offset(player_head);
+    memcpy(gameplay.player_pos, feet, 12);
+    player_fall = 0.0f;
+}
+static void firefight_killz(void);   /* below, with combat_world and actor_fall_kills */
+
 static void firefight_tick(float dt, int accept, int back) {
     if (!firefight_mode) return;
     firefight_unstick();
+    firefight_killz();
     for (int i = 0; i < FF_CALL_MAX; i++) if (ff.call[i].text[0]) ff.call[i].age += dt;
     ff.banner_age += dt;
     if (ff_veh.notice) ff_veh.notice_age += dt;
@@ -20553,6 +20596,51 @@ static void actor_fall_kills(void) {
         if(!amove_fell((unsigned)i)) continue;
         gameplay_actor_t *a=&gameplay.actors[i];
         if(a->occupied && a->state!=GP_DEAD) gameplay_damage_actor(&gameplay,i,10000,&combat_world);
+    }
+}
+
+static void firefight_killz(void) {
+    if (!ff_world.bsp || ff.over) return;
+    const float floor_z = firefight_killz_floor();
+    if (floor_z <= -OKZ_NONE * 0.5f) return;
+    if (!gameplay.player.dead && player_vehicle < 0) {
+        const float feet[3] = { cam[0], cam[1], cam[2] - coll_eye_offset(player_head) };   /* okz_player holds feet positions */
+        okz_note(&okz_player, feet, floor_z, player_grounded);
+        if (okz_below(feet[2], floor_z)) {
+            float to[3];
+            if (okz_place(&okz_player, NULL, to)) firefight_killz_player_to(to);
+            gameplay_damage_player(&gameplay, 10000.0f, &combat_world);
+        }
+    }
+    for (int vi = 0; vi < VEHICLE_MAX && vehicle_ready; vi++) {   /* a sunken vehicle: whoever rides it dies (vehicle_riders_die: the seated actors and the player) */
+        const vehicle_t *v = &vehicles.v[vi];
+        if (!v->created || !okz_below(v->com[2], floor_z)) continue;
+        float to[3];
+        if (player_vehicle == vi && okz_place(&okz_player, NULL, to)) firefight_killz_player_to(to);
+        vehicle_riders_die(vi);
+    }
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        gameplay_actor_t *a = &gameplay.actors[i];
+        if (!a->occupied || a->state == GP_DEAD || (a->ai_flags & GP_AI_SEATED)) continue;
+        const int bot = ff_is_bot_id(a->id) ? (int)(a->id - FF_BOT_ROW0) : -1;
+        if (bot >= 0 && bot < FFA_BOTS) okz_note(&okz_bot[bot], a->pos, floor_z, amove_on() && !amove_airborne((unsigned)i));   /* the OpenCE mover's own airborne state (0 with the fallback mover: then no point counts as ground), not the velocity */
+        if (!okz_below(a->pos[2], floor_z)) continue;
+        if (bot >= 0 && bot < FFA_BOTS) {
+            float to[3];
+            if (okz_place(&okz_bot[bot], &okz_player, to)) { memcpy(a->pos, to, 12); a->vel[0] = a->vel[1] = a->vel[2] = 0.0f; }
+        }
+        a->flags &= (uint8_t)~GP_ACTOR_INVULNERABLE;
+        gameplay_damage_actor(&gameplay, i, 1.0e6f, &combat_world);
+    }
+    /* a body that went down BEFORE this tick saw it under the floor (the fall kill of actor_fall_kills killed the bot in the void): the revive circle moves to the last ground */
+    for (unsigned b = 0; b < FFA_BOTS; b++) {
+        float to[3];
+        if (ff_allies.bot[b].state == FFA_DOWNED && okz_below(ff_allies.bot[b].pos[2], floor_z) && okz_place(&okz_bot[b], &okz_player, to)) {
+            memcpy(ff_allies.bot[b].pos, to, 12); memcpy(ff_allies.bot_v[b].pos, to, 12);
+        }
+    }
+    if (ff_allies.player_state == FFA_DOWNED && okz_below(ff_allies.player_v.pos[2], floor_z) && okz_player.valid) {
+        memcpy(ff_allies.player_v.pos, okz_player.pos, 12);
     }
 }
 
