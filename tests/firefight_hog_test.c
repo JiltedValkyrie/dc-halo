@@ -115,6 +115,12 @@ int main(void) {
     ffh_assign(&in, h, &o);
     CHECK(o.bot[2].role == FFH_ROLE_GUNNER, "without the skill: QUILL guns, as before");
 
+    /* a rider does not leave a rolling Warthog (physics.c:1141: over 0.0667 wu a tick = 2 wu a second hurts a biped); an unusable vehicle lets it go; never longer than 5 s */
+    CHECK(ffh_exit_ok(1, 0.0f, 0) && ffh_exit_ok(1, 2.0f, 0), "stopped or crawling at 2 wu/s: it may get out");
+    CHECK(!ffh_exit_ok(1, 2.01f, 0) && !ffh_exit_ok(1, 12.0f, 10) && !ffh_exit_ok(1, 20.0f, 149), "rolling faster than 2 wu/s: it stays in, up to 149 ticks");
+    CHECK(ffh_exit_ok(1, 20.0f, FFH_EXIT_FORCE_TICKS) && ffh_exit_ok(1, 20.0f, 4000), "after 150 ticks (5 s) it gets out whatever the speed");
+    CHECK(ffh_exit_ok(0, 20.0f, 0), "a destroyed or flipped vehicle: the rider is out whatever the speed");
+
     printf("firefight_hog_test: %d checks, %d failures\n", checks, failures);
     if (!failures) printf("firefight_hog_test: ok\n");
     return failures ? 1 : 0;

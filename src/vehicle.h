@@ -338,6 +338,11 @@ typedef struct { int16_t spawn, slot; } vehicle_lost_t; /* spawn id + 1 (0 none)
 #define VEHICLE_IGNORE_MAX 16
 #define VEHICLE_IGNORE_TICKS 180
 typedef struct { uint16_t spawn, pad; uint32_t serial, until; } vehicle_ignore_t;   /* spawn id + 1 (0 a free row), the vehicle's serial, vs->tick it ends at */
+/* physics.c:1136-1139 for every unit, not only the player: the units that left a vehicle in the last 90 ticks (units.c:3233-3234 last_vehicle_index / game_time_at_last_vehicle_exit), keyed by the
+ * unit's spawn id and the vehicle's SERIAL (a reused table slot is another vehicle), with the tick the grace ends. In vehicles_t, so vehicles_init clears it and the checkpoint copies it:
+ * 6 rows of 6 B = 36 of the 40 B VEHICLES_T_MAX_BYTES had left (13,272 -> 13,308 of 13,312). */
+#define VEHICLE_EXIT_MAX 6
+typedef struct { uint16_t spawn, serial, until; } vehicle_exit_t;   /* spawn id + 1 (0 a free row), the low 16 bits of the vehicle's serial, the low 16 bits of the tick the grace ends (a signed 16 bit compare: the window is 90 ticks) */
 typedef struct {
     vehicle_t v[VEHICLE_MAX];
     uint32_t tick, serial_next;
@@ -354,6 +359,7 @@ typedef struct {
     vehicle_board_t board[VEHICLE_BOARD_MAX];           /* work item E: units walking to a seat (the checkpoint keeps them with the table) */
     vehicle_lost_t lost[VEHICLE_LOST_MAX];              /* work item E: the riders of a vehicle object_delete removed (objects.c object_delete_recursive deletes the children too) */
     vehicle_ignore_t ignore[VEHICLE_IGNORE_MAX];        /* 9c P1: units that got out and will not board that vehicle again for 180 ticks (RAM checkpoint; the disk save does not write it) */
+    vehicle_exit_t exited[VEHICLE_EXIT_MAX];            /* the run-over grace of the units that left a vehicle (RAM checkpoint; the disk save does not write it) */
     vehicle_ai_t ai;                                    /* 9c P3: enterable slots, fake encounters, migrated riders (RAM checkpoint; the disk save does not write it, as it writes no ai_migrate) */
 } vehicles_t;
 typedef char vehicles_t_must_fit_checkpoint[(sizeof(vehicles_t) <= VEHICLES_T_MAX_BYTES) ? 1 : -1];
@@ -521,6 +527,9 @@ int vehicle_ejects_riders(const vehicle_t *v);
 /* actor_action_handle_vehicle_exit (ai/actions.c:4185) is the level's (it knows the props); this is its bookkeeping: the unit `spawn` left vehicle vi, it ignores it for
  * VEHICLE_IGNORE_TICKS (:4232). vehicle_ignored: actor_action_allowed_to_enter_vehicle (:3771), 1 while that window runs. */
 void vehicle_ignore_set(vehicles_t *vs, unsigned spawn, int vi);
+void vehicle_exit_note(vehicles_t *vs, unsigned spawn, int vi);                    /* a unit left vehicle vi now: 90 ticks of grace from its run-over damage (physics.c:1136-1139) */
+int vehicle_exit_graced(const vehicles_t *vs, unsigned spawn, int vi);              /* 1 inside that grace for vehicle vi (the same vehicle, by serial) */
+void vehicle_exit_expire(vehicles_t *vs);                                                     /* frees the rows whose window ended (vehicles_update_budget, every tick) */
 int vehicle_ignored(const vehicles_t *vs, unsigned spawn, int vi);
 /* CE fidelity G / V2 un-flip (game/players.c :4161-4168 the FLIP_VEHICLE offer, :1962-1991 the action, units/vehicles.c :2500-2561 the upending torque):
  * a vehicle that is not upright (up.z <= VEHICLE_FLIP_MIN_UP_Z), not upending, not dead and has no driver is offered to the player whose bounding sphere

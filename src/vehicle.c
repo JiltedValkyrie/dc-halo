@@ -1070,6 +1070,7 @@ int vehicles_update_budget(vehicles_t *vs, const vehicle_defs_t *defs, const veh
                            int *budget) {
     sim_t sim = { world, 0 };
     vs->tick++;
+    vehicle_exit_expire(vs);                             /* the run-over grace rows whose 90 ticks ended (units.c:3233-3234 / physics.c:1136-1139) */
     if (focus) { memcpy(vs->focus, focus, 12); vs->has_focus = 1; }
     kinematic_pass(vs, defs, world);                     /* P-C2: the ships' baked paths first, then the cargo on their seats */
     uint64_t awake = select_awake(vs, defs);
@@ -1480,6 +1481,35 @@ int vehicle_evict_request(vehicles_t *vs, int vi, int seat) {   /* ai/ai.c:896 a
 
 int vehicle_ejects_riders(const vehicle_t *v) {   /* units/bipeds.c:4252-4256: rider_ejection && vehicle->object.up.k < 0 && _object_on_ground_bit */
     return v && v->created && v->up[2] < 0.0f && v->ground_points > 0;
+}
+
+/* Once per vehicle tick (vehicles_update_budget, right after vs->tick++): a row whose window has ended is freed. The rows hold 16 bit ticks, so a row left standing would read as
+ * graced again 32768 ticks (18 min) after it ended; freeing it the tick after its window (90 ticks) makes the signed compare exact for every row that is still held. */
+void vehicle_exit_expire(vehicles_t *vs) {
+    for (int i = 0; i < VEHICLE_EXIT_MAX; i++)
+        if (vs->exited[i].spawn && (int16_t)(uint16_t)((uint16_t)vs->tick - vs->exited[i].until) > 0) vs->exited[i].spawn = 0;
+}
+
+void vehicle_exit_note(vehicles_t *vs, unsigned spawn, int vi) {   /* units.c:3233-3234 */
+    if (!vs || vi < 0 || vi >= VEHICLE_MAX || spawn >= 0xffffu || !vs->v[vi].created) return;
+    const uint16_t now = (uint16_t)vs->tick;
+    int row = -1;
+    for (int i = 0; i < VEHICLE_EXIT_MAX && row < 0; i++) if (vs->exited[i].spawn == spawn + 1) row = i;   /* one pair per unit */
+    for (int i = 0; i < VEHICLE_EXIT_MAX && row < 0; i++) if (!vs->exited[i].spawn || (int16_t)(uint16_t)(now - vs->exited[i].until) > 0) row = i;   /* a free or an ended row */
+    if (row < 0) {   /* full: the row that ends first goes */
+        row = 0;
+        for (int i = 1; i < VEHICLE_EXIT_MAX; i++) if ((int16_t)(uint16_t)(vs->exited[i].until - vs->exited[row].until) < 0) row = i;
+    }
+    vs->exited[row].spawn = (uint16_t)(spawn + 1);
+    vs->exited[row].serial = (uint16_t)vs->v[vi].serial;
+    vs->exited[row].until = (uint16_t)(now + VEHICLE_RUNOVER_GRACE);
+}
+
+int vehicle_exit_graced(const vehicles_t *vs, unsigned spawn, int vi) {   /* physics.c:1136-1139: damage only when game_time > exit + 90 or another vehicle */
+    if (!vs || vi < 0 || vi >= VEHICLE_MAX || spawn >= 0xffffu || !vs->v[vi].created) return 0;
+    for (int i = 0; i < VEHICLE_EXIT_MAX; i++)
+        if (vs->exited[i].spawn == spawn + 1 && vs->exited[i].serial == (uint16_t)vs->v[vi].serial) return (int16_t)(uint16_t)(vs->exited[i].until - (uint16_t)vs->tick) >= 0;
+    return 0;
 }
 
 void vehicle_ignore_set(vehicles_t *vs, unsigned spawn, int vi) {   /* ai/actions.c:4232-4233 */
