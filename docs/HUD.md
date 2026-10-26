@@ -16,7 +16,8 @@ the D-pad at one fixed speed. All of that is replaced.
 | `src/hud_sensor.c,h` | Portable. Motion sensor history ring and blip placement. |
 | `src/hud_game.c,h` | PVR sink: sprite lookup, meters, messages, item log, motion tracker and damage drawing, per-frame update. |
 | `src/aim.c,h` | Portable. Autoaim/magnetism target selection, projectile bend, look function, yaw acceleration, autocenter, zoom, tag readers. |
-| `src/aim_tags.c,h` | Loads the `weap` tag of every `weapons.bin` weapon (by tag index; pistol and rifle required) and the globals player control from the current map's `tags.pak` (`map_root()`); `aim_tags_reset` on a map change. |
+| `src/aim_tags.c,h` | Loads the `weap` tag of every `weapons.bin` weapon (by tag index; pistol and rifle required), the vehicle guns' too, and the globals player control from the current map's `tags.pak` (`map_root()`); `aim_tags_reset` on a map change. |
+| `src/aim_line.h` | Portable. The reticle's line trace and the shot's turn toward its point (`player_aim_projectile`), "Where the shot goes" below. |
 | `tools/assets/export_hud_sprites.py` | `hud_sprites.pak`: sprite rectangles and meter pip tables (see Adaptations). |
 | `tests/hud_test.c`, `tests/aim_test.c`, `tests/test_hud.py` | Host tests against the real a10 tags. `build/hud_test --dump pistol` prints a frame's draws for compositing a preview. |
 
@@ -311,6 +312,79 @@ Each is the smallest change a Dreamcast constraint forces; what still differs fr
   the pistol. The scope lines, ticks and zoom caption are the weapon's own HUD elements, unchanged.
 * Not done: the blur, the sniper's desaturation, split screen (the split masks `_sm` / `split`). The night vision green follows the port's definition
   (zoomed with the sniper), there is no toggle control. The first sniper version put the ring inside the black box; it now sits outside it, as in the mask.
+
+## Where the shot goes: the reticle's line trace (aim_line, 2026-10-25, coded, host tested, SH-4 compiled, not booted)
+
+Her order (2026-10-25): shots must land where the screen-centre cursor is, on foot and in vehicles (the Warthog aim issue). `src/aim_line.h` is OpenCE's
+`player_aim_projectile` camera trace; `tests/aim_line_test.c` / `tests/test_aim_line.py`.
+
+**OpenCE trace (confirmed by reading the source).**
+
+| Source | Establishes |
+| --- | --- |
+| `items/weapons.c` `trigger_create_projectiles` :2405-2481 | The shot starts at the weapon's `primary trigger` marker with its forward. A gunner seat's vehicle weapon keeps the marker's forward, the posed barrel (`use_aiming_vector` FALSE, :2440-2443); otherwise the unit's aiming vector. A player's shot then goes through `player_aim_projectile` (:2476). |
+| `units/units.c` `unit_adjust_projectile_ray` :4974-5012, `unit_get_camera_position` :7377 | A unit with `fires from camera` (the cyborg: unit flags 0x448008, bit 3, read from the b40 bipd) moves the origin onto the line through its camera position along the aim: the eye on foot, the seat's camera marker seated. |
+| `game/aim_assist.c` `player_aim_projectile` :542-638 | The camera is `director_camera_deterministic`; the trace starts on its ray at the camera-to-aiming-unit distance (:600-606; `units.c:4026` `unit_get_aiming_unit_index`: the vehicle for a gunner seat), runs 128 wu (:607) with the projectile flags (structure, media, objects) ignoring the player's unit; nothing struck: the far end (`physics/collisions.c` :692-697). The shot turns from its origin toward that point (:611-615), toward the autoaim target by its autoaim level (`fast_normals_interpolate`), pinned inside the deviation cone around the weapon's own direction (`pin_normal_to_cone3d`). The cone is max(deviation, autoaim angle) / zoom (`unit_get_aim_assist_parameters` :170-203); a weapon with no aim assist at this zoom is not bent (:563). |
+| `camera/director.c` :1071, `camera/following_camera.c` `following_camera_deterministic` :152-189, `camera/observer.c` `observer_postcheck` :1183-1200 | On foot the camera is the eye along the aim; in a third person seat the seat's camera marker plus the camera track offset at the aim's pitch. The drawn camera sits on that same ray (focus - forward x distance; the wall pull moves it along the ray). |
+| `interface/hud_weapon.c` `crosshairs_draw` :1018, `interface/hud_draw.c` `hud_calculate_bitmap_bounds` | The reticle is centre anchored at its tag offset, the sprite centred on the point. Every aim crosshair in the b40 wphi tags has offset (0, 0) (the Warthog gun's too). |
+| `items/projectiles.c` :541 | A projectile ignores the ultimate parent of its owner: a gunner's or passenger's shot never strikes his own vehicle. |
+
+b40 aim assist cones (weap 0x3e4-0x3f4): assault rifle 6 deg, pistol 3, plasma rifle / pistol 5, needler 6, rocket launcher 0 (never bent), sniper only zoomed
+(1 deg / zoom); Warthog gun max(10, 6) = 10 deg, Scorpion cannon 20, c gun turret 10, Ghost and Banshee guns 45.
+
+**What caused the mismatch (trace log).**
+1. Warthog (and every player gunner): `vehweapon.c direction` fired along the posed barrel and stopped there; `player_aim_projectile` was not ported
+   (docs/VEHICLES.md "Where the shots go" said so). The barrel aims along the camera's direction (`level.c vehicle_seated_input`: the desired aim is
+   `fwd_axis`, `units.c:5590`) but hangs below and ahead of the chase camera, so its line runs parallel to the reticle's ray and lands below it by that
+   offset at every range. CONFIRMED in code; the size, 1.04 wu in the host test's camera, is the test's geometry (the b40 track: 2.75 wu back, 0.68 up
+   from the camera marker; where that marker sits is a HYPOTHESIS in the test).
+2. Warthog passenger with his own weapon: the shot left the seat pose's hand along the clipped aim, bent only when an autoaim target was found: parallel to
+   the ray, off by the hand's offset from the chase camera (0.84 wu at most in the test). CONFIRMED in code.
+3. FIREFIGHT third person: the shot already left the eye toward what the reticle's ray struck (TP2), but the ray started at `chase_view_pos`, LAST frame's
+   camera, whose shoulder offset still pointed the old way while turning (0.17 wu at 0.1 rad a frame); the trace started at the camera, so something
+   between the camera and the body could be the point; the world trace skipped water and vehicle hulls. CONFIRMED in code.
+4. On foot in first person nothing was wrong in the code: the shot leaves the eye along `fwd_axis`, the reticle's ray (the projection centre `scr_mid` /
+   `240 * rscale` is the HUD centre in every mode, `tests/aim_line_test.c` section 1). The first person tracer starts at the gun's barrel tip
+   (0.1 wu right, 0.06 down) and meets the hit point. If first person still looks off on the console it is not this code: a boot must say.
+5. The player's own vehicle: a player-owned shot (owner -1) tested its own hull spheres (`gameplay.c find_hit` skipped only an actor shooter's vehicle).
+   The player Banshee's bolt markers sit 0.04 wu inside its hull sphere 10 (b40 vehicles.json), so its bolts struck it at 0 wu. CONFIRMED by the data,
+   not booted.
+
+**Port.**
+* `aim_line.h` (portable, SH4ZAM): `aim_line_segment` (:600-607), `aim_line_origin_on_camera` (units.c:4992-5002), `aim_line_converge` (:611-625; `aim.c
+  aim_projectile` now calls it, one implementation). `gameplay.c gameplay_player_aim_point`: what one of the player's shots would strike on that segment
+  (`find_hit`: world and doors, water, living bodies, hulls; the player and his vehicle skipped). `aim_tags.c` also loads the vehicle guns' weap tags.
+* `level.c player_view_ray`: where the reticle's ray starts this frame. Seated: `vehicle_view_position` (the unsmoothed chase camera = OpenCE's deterministic
+  camera; the drawn one is on its ray once the observer settles). FIREFIGHT third person: the last pivot plus THIS frame's shoulder offset, scaled by last
+  frame's wall pull. Else the eye.
+* Gunner: `vehicle_gun_player_converge`, once a frame while he holds a trigger: the trace point, the autoaim target from the camera, the weapon's cone;
+  `vehweapon.c direction` turns each round from its own marker toward the point (`vehweapon_frame_t.player`).
+* Passenger: the hand's origin moves onto the seat camera marker's line (`player_seat_camera`), then always toward the point within the weapon's cone; the
+  tracer still leaves the hand (`fire_player_shot`'s third argument).
+* FIREFIGHT third person: `ff_tp_aim` traces `player_view_ray` from abreast of the eye (`aim_line_segment` with the eye as the unit) through
+  `gameplay_player_aim_point`; the bend rule is TP2's (`fftp_converge`, 25 deg). The red reticle's target search uses the same ray.
+* `gameplay.c find_hit` / `level.c vc_seat_of(-1)`: a player-owned hitscan or projectile skips his own vehicle (projectiles.c:541).
+
+**Departures.**
+* The trace skips the player's own vehicle (OpenCE's camera trace ignores only his biped): the port's hulls are solid spheres a ray starting inside strikes at
+  0 wu, OpenCE's are collision model surfaces; the shot itself skips that vehicle in both (projectiles.c:541), so a point on it could never be hit.
+* FIREFIGHT third person (no OpenCE counterpart): its own camera, and its 25 deg bend instead of the weapon's cone (a rocket's 0 deg cone would leave
+  every rocket 0.45 wu beside the reticle, the shoulder offset).
+* The first person origin stays the eye: `first_person_weapon_offset` (weapons.c:2460-2474) is not exported. The point and the direction are the same,
+  only a projectile's first frame starts at the eye.
+
+**What stays as OpenCE (expected, not bugs).** A point closer than the cone allows is not reached: the assault rifle's 6 deg from a Warthog passenger, the
+Warthog gun's 10 deg at the hood (test: 0.81 wu off at 1.5 wu past the camera ray's start, 0.03 at 6 wu, 0 from 12 wu). The rocket launcher and the energy
+sword never bend. The sniper unzoomed is not bent (aim assists only when zoomed). The barrel's own turn speed (pi rad/s) still lags a fast swing; the
+cone covers it within 10 deg.
+
+**Cost.** One `find_hit` (one world trace, the bodies and hulls) per frame a shot is taken seated or in FIREFIGHT third person (third person traced every
+frame before too), plus one chase camera trace for a seated shot; counted in the VERBOSE TRACE `proj` column. First person on foot: no new trace.
+
+**Not verified (needs a Dreamcast boot to feel).** The Warthog gunner: rounds and tracers meet the reticle from about 4 m out, at a target and against a
+wall; the Ghost and Banshee bolts (45 deg cone) follow the reticle when the nose points away; a player Banshee's bolts no longer burst at its nose;
+a Warthog passenger's rifle on the reticle; FIREFIGHT third person while turning fast and with a wall behind; the boarding second (the drawn camera eases,
+the ray is already the settled one).
 
 ## Checking
 

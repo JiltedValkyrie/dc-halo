@@ -56,7 +56,7 @@ static inline void ffa_steer(gameplay_actor_t *b, const ffa_bot_plan_t *plan, un
 
 /* B4 (Halo: DCE DEPARTURE; OpenCE actors take no packs, players.c:4494): the walk to a health or shield pack, by firefight_heal.h ffhl_foot (her boot 2026-10-25: the old rule went only with no enemy
  * within 15 wu, so in a wave it almost never did, and it re-decided every frame). The level's packs as ffhl rows; the bot's state in a->heal (committed walk, cooldowns, a walk out of a seat).
- * A FOLLOW or RETREAT plan becomes PICKUP; a revive and a HOLD order win (the walk's clock still runs, so it times out). Taken at FFHL_TAKE_WU (gameplay_actor_take_pickup); the player's
+ * A FOLLOW or RETREAT plan becomes PICKUP; a revive or a HOLD order neither starts nor keeps a walk (ffhl_foot ends it at once, so a bot out of a seat boards again). Taken at FFHL_TAKE_WU (gameplay_actor_take_pickup); the player's
  * own pickup loop shares the packs: whoever reaches one first. */
 static inline void ffa_bot_packs(const gameplay_t *g, ffhl_pack_t packs[GP_MAX_PICKUPS]) {
     for (int k = 0; k < GP_MAX_PICKUPS; k++) {
@@ -76,8 +76,9 @@ static inline void ffa_bot_pickup(gameplay_t *g, ffa_t *a, unsigned slot, gamepl
     ffa_bot_packs(g, packs);
     ffhl_bot_t hb;
     ffa_heal_bot(act, v->enemy_distance, &hb);
-    const int k = ffhl_foot(&a->heal[slot - 1], &hb, packs, GP_MAX_PICKUPS, a->player_pos, plan->follow_wu + FFA_LEASH_EXTRA_WU, dt);
-    if (k < 0 || (plan->want != FFA_WANT_FOLLOW && plan->want != FFA_WANT_RETREAT)) return;
+    const int can_walk = plan->want == FFA_WANT_FOLLOW || plan->want == FFA_WANT_RETREAT;   /* a HOLD order or a revive neither starts nor keeps a walk (ffhl_foot ends it) */
+    const int k = ffhl_foot(&a->heal[slot - 1], &hb, packs, GP_MAX_PICKUPS, a->player_pos, plan->follow_wu + FFA_LEASH_EXTRA_WU, can_walk, dt);
+    if (k < 0) return;
     if (ffa_dist2d(g->pickups[k].pos, act->pos) < FFHL_TAKE_WU) { gameplay_actor_take_pickup(g, (int)(act - g->actors), k); return; }
     plan->want = FFA_WANT_PICKUP;
     plan->goal[0] = g->pickups[k].pos[0]; plan->goal[1] = g->pickups[k].pos[1]; plan->goal[2] = g->pickups[k].pos[2];

@@ -52,8 +52,9 @@ class Wiring(unittest.TestCase):
     def test_walk(self):
         drive = read("src/firefight_allies_drive.h")
         fn = body(drive, "static inline void ffa_bot_pickup(gameplay_t *g, ffa_t *a, unsigned slot, gameplay_actor_t *act, const ffa_bot_view_t *v, ffa_bot_plan_t *plan, float dt) {")
-        self.assertIn("ffhl_foot(&a->heal[slot - 1], &hb, packs, GP_MAX_PICKUPS, a->player_pos, plan->follow_wu + FFA_LEASH_EXTRA_WU, dt);", fn)
-        self.assertIn("if (k < 0 || (plan->want != FFA_WANT_FOLLOW && plan->want != FFA_WANT_RETREAT)) return;", fn)
+        self.assertIn("const int can_walk = plan->want == FFA_WANT_FOLLOW || plan->want == FFA_WANT_RETREAT;", fn)
+        self.assertIn("ffhl_foot(&a->heal[slot - 1], &hb, packs, GP_MAX_PICKUPS, a->player_pos, plan->follow_wu + FFA_LEASH_EXTRA_WU, can_walk, dt);", fn)
+        self.assertLess(fn.index("const int can_walk"), fn.index("ffhl_foot("))   # the plan is read before the walk is decided (v2)
         self.assertIn("ffa_bot_pickup(g, a, i + 1, act, &view, &plan, dt);", drive)
         allies = read("src/firefight_allies.h")
         self.assertIn("ffhl_t heal[FFA_BOTS];", allies)
@@ -64,7 +65,8 @@ class Wiring(unittest.TestCase):
         self.assertIn("b->order == FFB_DRIVE_GET_OUT || b->reviver || b->heal ||", hog)
         self.assertIn("b->reviver || b->heal || out->bot[i].act == FFH_BOARD", hog)
         level = read("src/level.c")
-        self.assertIn("o->heal = (uint8_t)ffhl_seat(&ff_allies.heal[i], &hb, packs, GP_MAX_PICKUPS, v->com, hog_speed, heal_dt);", level)
+        self.assertIn("const int may_leave = ff_allies.orders[i].stance != FFB_STANCE_HOLD && reviver != (int)i;", level)
+        self.assertIn("o->heal = (uint8_t)ffhl_seat(&ff_allies.heal[i], &hb, packs, GP_MAX_PICKUPS, v->com, hog_speed, may_leave, heal_dt);", level)
         self.assertIn("|| reviver == (int)i || ff_allies.heal[i].from_seat) continue;", level)   # the prize Ghost does not take a bot walking to its pack
         self.assertIn("} else o->heal = ff_allies.heal[i].from_seat;", level)
 

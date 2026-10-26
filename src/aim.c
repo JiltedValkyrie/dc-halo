@@ -3,6 +3,7 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "aim.h"
+#include "aim_line.h"
 
 #define PI_F 3.14159265f
 #define MAX_CANDIDATES 32
@@ -199,37 +200,8 @@ int aim_find(const gameplay_t *g, const aim_params_t *p, const float eye[3], con
 }
 
 void aim_projectile(const aim_params_t *p, const aim_target_t *target, const float origin[3], const float dir[3],
-                    const float collision_point[3], float out[3]) {   /* aim_assist.c:542 */
-    shz_vec3_t direction = v3(dir);
-    shz_vec3_t target_dir = direction;
-    float level = 0.0f;
-    if (target) {
-        shz_vec3_t d = shz_vec3_sub(v3(target->position), v3(origin));
-        float m2 = shz_vec3_dot(d, d);
-        if (m2 > 0.0f) { target_dir = shz_vec3_scale(d, shz_inv_sqrtf(m2)); level = target->autoaim; }
-    }
-    shz_vec3_t collision_dir = direction;
-    {
-        shz_vec3_t d = shz_vec3_sub(v3(collision_point), v3(origin));
-        float m2 = shz_vec3_dot(d, d);
-        if (m2 > 0.0f) collision_dir = shz_vec3_scale(d, shz_inv_sqrtf(m2));
-    }
-    shz_vec3_t desired = shz_vec3_add(shz_vec3_scale(target_dir, level), shz_vec3_scale(collision_dir, 1.0f - level));
-    float m2 = shz_vec3_dot(desired, desired);
-    desired = m2 > 0.0f ? shz_vec3_scale(desired, shz_inv_sqrtf(m2)) : direction;
-    /* pin_normal_to_cone3d(desired, dir, sin dev, cos dev) */
-    shz_sincos_t dev = shz_sincosf(p->deviation_angle);
-    float sn = dev.sin, cs = dev.cos;
-    if (shz_vec3_dot(desired, direction) >= cs) { put(out, desired); return; }
-    shz_vec3_t axis = shz_vec3_cross(direction, desired);
-    float a2 = shz_vec3_dot(axis, axis);
-    if (a2 <= 0.0f) {   /* straight behind: any perpendicular */
-        axis = fabsf(dir[0]) < 0.9f ? shz_vec3_cross(direction, shz_vec3_init(1, 0, 0)) : shz_vec3_cross(direction, shz_vec3_init(0, 1, 0));
-        a2 = shz_vec3_dot(axis, axis);
-    }
-    axis = shz_vec3_scale(axis, shz_inv_sqrtf(a2));
-    /* rotate dir about axis by the deviation angle: dir cos + (axis x dir) sin (axis is perpendicular to dir) */
-    put(out, shz_vec3_add(shz_vec3_scale(direction, cs), shz_vec3_scale(shz_vec3_cross(axis, direction), sn)));
+                    const float collision_point[3], float out[3]) {   /* aim_assist.c:542; the maths is aim_line.h aim_line_converge (:611-625) */
+    aim_line_converge(origin, dir, collision_point, target ? target->position : NULL, target ? target->autoaim : 0.0f, p->deviation_angle, out);
 }
 
 int numeric_counter(int limit, float value, int digit, int frames) {

@@ -1244,7 +1244,7 @@ The lead's decision: fire along the posed barrel, as OpenCE.
 **OpenCE trace.**
 * `items/weapons.c:2408-2445 trigger_create_projectiles`: the origin and forward are the posed `primary trigger` / `secondary trigger` marker of the vehicle; with a gunner, `use_aiming_vector = FALSE`, so `units.c:4975 unit_adjust_projectile_ray` keeps the marker's forward.
 * `weapons.c:2477`: an AI gunner's direction is then replaced by `ai/actor_combat.c:1093 actor_aim_projectile`: its burst aim vector (`:1891-1900 weapon_aim -> items/projectiles.c:2061 projectile_aim`: `:1878 projectile_aim_ballistic` for a projectile with the `AI must use ballistic aiming` flag and gravity, the Wraith mortar; else `:2022 projectile_aim_linear`, the line to the burst target), turned back to within 30 deg (`GRENADE_AIMING_ANGLE`, `:233`) of the weapon vector (`:402 actor_get_weapon_vector`: the vehicle's clipped aiming vector, its forward when `ai weapon cannot rotate`).
-* A player gunner's forward goes through `game/aim_assist.c:542 player_aim_projectile` (not ported, as before).
+* A player gunner's forward goes through `game/aim_assist.c:542 player_aim_projectile`: since aim_line (2026-10-25, docs/HUD.md "Where the shot goes") toward what is under the reticle, within the weapon's cone (Warthog gun 10 deg).
 
 **Port.**
 * `vehweapon.c direction`: an AI shot uses `ai_direction` (the above); a shot with a posed barrel (`vehweapon_frame_t.posed_ok`) uses the posed marker's forward; without one, the clipped aim / bind marker as before.
@@ -1277,7 +1277,7 @@ A target more than 30 deg off a gun that cannot turn there (the Ghost, the Wrait
 * The AI's ballistic aim never lobs: the actv `super ballistic range` (30 wu on the Wraith and the Scorpion pilot) is not exported. Its mortar reaches 31 wu at most, so only 30..31 wu differ.
 * The aim is solved from the shot's origin, not from the gunner's estimated gun position (`actor_combat.c:2250-2275`).
 * The AI pilot of a fighter (the Banshee): since 9c BANSHEE_AIM as OpenCE ("The Banshee pilot's aim (9c BANSHEE_AIM)" below).
-* No player autoaim.
+* Player autoaim: since aim_line (docs/HUD.md "Where the shot goes"), `vehicle_gun_player_converge`.
 
 **Cost.**
 * One extra vehicle pose per tick with a trigger held (was once a frame).
@@ -1345,7 +1345,7 @@ The lead's decision: the AI pilot aims its shots like OpenCE.
 * The fuel rod's remaining miss is OpenCE's own: a linear aim at a decelerating rod with 0.6 gravity.
 * The 0.97 gate keeps the nose within 14 deg of the target, so the 30 deg clip only applies inside 1.5 wu. A target 60 deg off would get the bolt 30 deg off the nose.
 
-**Player pilot (b40 / c40 Banshees are enterable).** The bolts still go along the marker's forward (`weapons.c:2440-2445`). The Banshee has no aiming screen, so that is the bind pose marker. Tested.
+**Player pilot (b40 / c40 Banshees are enterable).** The bolts start along the marker's forward (`weapons.c:2440-2445`; the Banshee has no aiming screen, so that is the bind pose marker), then since aim_line (2026-10-25) `player_aim_projectile` turns them toward what is under the reticle, up to the Banshee gun's 45 deg cone (docs/HUD.md "Where the shot goes"). They also no longer strike the player's own Banshee: the bolt markers sit 0.04 wu inside its hull sphere 10, and a player-owned shot now skips his vehicle (projectiles.c:541). Tested on the host, not booted.
 
 **Effect on play.** The AI Banshee's bolts now hit what it aims at, as in OpenCE. Its burst duty (1.0 to 1.25 s on, 0.6 to 0.8 s off) and the burst error are unchanged.
 
