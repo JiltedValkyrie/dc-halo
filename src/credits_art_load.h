@@ -8,7 +8,7 @@
  * one; the next is read in 64 KB chunks, one chunk every CREDITS_ART_CHUNK_GAP ms while the current one shows, so a read never queues behind the music
  * stream's refills for long (a VQ picture is two chunks, a raw 565 one eight). The roll never waits for a picture: one that is not resident is not drawn.
  * Timing is logged to the serial line: every picture's chunks, total and worst chunk read, and a summary when the roll ends. */
-#define CREDITS_ART_CHUNK (64 * 1024)
+#define CREDITS_ART_CHUNK (64 * 1024)   /* also the size of the staging chunk in main RAM: taken when the roll starts (credits_art_open), freed when it ends (credits_art_close) */
 #define CREDITS_ART_CHUNK_GAP 120   /* ms between the chunks of a picture that is not on the screen yet */
 
 /* Opens /cd/credits_art.pak (or `path`), validates it and takes two video memory slots. Fills `motion` (CREDITS_ART_MAX entries) and returns the picture count,
@@ -20,7 +20,9 @@ int credits_art_load_now(unsigned index);
 void credits_art_pump(unsigned current);
 /* The polygon header of a resident picture, or NULL when it is not (yet) resident. */
 const pvr_poly_hdr_t *credits_art_header(unsigned index);
-/* Frees the slots and the file, and logs the summary. */
+/* Frees the slots, the file and the staging chunk, and logs the summary. */
 void credits_art_close(void);
+/* The same, returning the main RAM bytes of the staging chunk it freed (0 when the roll holds nothing): for release_menu_buffers (level.c). */
+size_t credits_art_release(void);
 
 #endif

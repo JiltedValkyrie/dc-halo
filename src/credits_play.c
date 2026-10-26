@@ -4,6 +4,7 @@
 #include <dc/sound/stream.h>
 #include <stdio.h>
 #include <string.h>
+#include <malloc.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "credits.h"
 #include "credits_art_load.h"
@@ -13,16 +14,23 @@
 #include "hud.h"
 #include "menu_sink_hud.h"
 #include "musicstream.h"
+#include "menu_buffers.h"
 
 /* ---- music: a DCM file (src/musicstream.h; tools/assets/export_credits_audio.py writes DCM1 at 22050 Hz, or 44100 Hz with --rate 44100): stereo signed 16-bit PCM, played once ---- */
 #define CREDITS_BUFFER (64 * 1024)
-static int16_t pcm[CREDITS_BUFFER] __attribute__((aligned(32)));
+#define CREDITS_PCM_BYTES (CREDITS_BUFFER * sizeof(int16_t))   /* 131,072 B, the size the static array had; the stream asks for at most CREDITS_BUFFER bytes */
+/* The music's fill buffer: taken in music_start when the roll begins, freed in music_stop when it ends (a level and the menu never carry it: it was a static in .bss,
+ * docs/plans/RAM_DEGRADE_LADDER.md F2). */
+static mb_slot_t pcm_slot;
+static void *alloc32(size_t bytes) { return memalign(32, bytes); }
 static FILE *music;
 static uint32_t payload, played;
 static uint32_t music_refills, music_worst_ms;   /* the music's own disc reads, logged with the carousel's (credits_art_load.c) */
 static void *fill(snd_stream_hnd_t handle, int requested, int *received) {
     (void)handle;
-    size_t want = requested < 0 ? 0 : (size_t)requested > sizeof(pcm) ? sizeof(pcm) : (size_t)requested, got = 0;
+    int16_t *pcm = pcm_slot.p;
+    if (!pcm) { *received = 0; return NULL; }   /* released (or never taken): silence, no read */
+    size_t want = requested < 0 ? 0 : (size_t)requested > CREDITS_PCM_BYTES ? CREDITS_PCM_BYTES : (size_t)requested, got = 0;
     if (music && played < payload) {
         size_t left = payload - played;
         const uint64_t t0 = timer_ms_gettime64();
@@ -42,9 +50,14 @@ static snd_stream_hnd_t music_start(const char *path, int volume) {
     if (!music) return SND_STREAM_INVALID;
     if (music_probe(music, &info) != DCM_OK || fseek(music, (long)info.data_offset, SEEK_SET)) { fclose(music); music = NULL; return SND_STREAM_INVALID; }
     payload = info.payload_bytes; played = 0; music_refills = music_worst_ms = 0;
-    if (snd_stream_init_ex(2, CREDITS_BUFFER) < 0) { fclose(music); music = NULL; return SND_STREAM_INVALID; }
+    if (!mb_slot_acquire(&pcm_slot, CREDITS_PCM_BYTES, alloc32)) {   /* no main RAM for the buffer: a silent roll, as a missing music file */
+        printf("CREDITS: no main RAM for the %u KB music buffer, silent roll\n", (unsigned)(CREDITS_PCM_BYTES / 1024));
+        fclose(music); music = NULL;
+        return SND_STREAM_INVALID;
+    }
+    if (snd_stream_init_ex(2, CREDITS_BUFFER) < 0) { mb_slot_release(&pcm_slot); fclose(music); music = NULL; return SND_STREAM_INVALID; }
     snd_stream_hnd_t s = snd_stream_alloc(fill, CREDITS_BUFFER);
-    if (s == SND_STREAM_INVALID) { snd_stream_shutdown(); fclose(music); music = NULL; return s; }
+    if (s == SND_STREAM_INVALID) { snd_stream_shutdown(); mb_slot_release(&pcm_slot); fclose(music); music = NULL; return s; }
     snd_stream_start(s, info.rate, 1);   /* the file's rate: 64 KB per channel is bytes, 0.37 s at 44100 Hz, 0.74 s at 22050 Hz; nothing else reads the disc during the roll */
     snd_stream_volume(s, volume);
     return s;
@@ -52,6 +65,14 @@ static snd_stream_hnd_t music_start(const char *path, int volume) {
 static void music_stop(snd_stream_hnd_t s) {
     if (s != SND_STREAM_INVALID) { snd_stream_stop(s); snd_stream_destroy(s); snd_stream_shutdown(); }
     if (music) { fclose(music); music = NULL; }
+    mb_slot_release(&pcm_slot);   /* the stream is destroyed above: nothing polls fill any more */
+}
+
+/* Everything the roll holds in main RAM (the music buffer, the carousel's chunk), freed; the bytes. Nothing is held outside credits_roll, so release_menu_buffers (level.c)
+ * finds this empty and the call is idempotent. A roll in progress (the music file open) keeps its buffers. */
+size_t credits_release_buffers(void) {
+    if (music) return 0;
+    return credits_art_release() + mb_slot_release(&pcm_slot);
 }
 
 /* ---- drawing ---- */

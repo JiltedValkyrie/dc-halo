@@ -81,6 +81,8 @@
 #include "dialogue.h"
 #include "hud.h"
 #include "credits.h"
+#include "menu_buffers.h"
+#include "alloc_guard.h"
 #include "settings.h"
 #include "cinematic.h"
 #include "cam_observer.h"
@@ -490,6 +492,8 @@ typedef struct { float x, y, z; uint32_t out; } detail_pos_t;
 static detail_pos_t *detail_pool;
 static int32_t *detail_pool_slot;
 static uint32_t *detail_pool_stamp, detail_pool_used;
+static alloc_guard_t detail_guard;   /* a failed pool malloc is retried only after free RAM grew by its size (alloc_guard.h); reset by unload_bsp */
+static uint32_t detail_guard_frame;   /* light_frame of the last free-RAM look: at most one mallinfo a frame */
 static bsp_portal *portals;
 static float cluster_lo[256][3], cluster_hi[256][3];
 
@@ -1596,6 +1600,20 @@ static size_t sys_free_ram(void) {
     size_t heap_top=_arch_mem_top-THD_KERNEL_STACK_SIZE;
     return mi.fordblks+(heap_end<heap_top?heap_top-heap_end:0);
 }
+/* The menu and credits buffers that live only while their screen is up (src/menu_buffers.h; docs/plans/RAM_DEGRADE_LADDER.md F1-F4). F1 (scene.c) has none left: its frame goes to
+ * the texture row by row. Called at the START of every load path (level_view, level_campaign, level_firefight, level_outpost_range, level_gallery, level_credits, level_outpost_intro,
+ * level_outpost_reader_doc, level_outpost_reader) and by main.c's launch before the menu is torn down; a second call frees nothing. sys_free_ram() is the LOADRAM rows' number. */
+size_t release_menu_buffers(void) {
+    static const mb_owner_t owners[] = {
+        { "audio fill buffer", audio_release_buffers },
+        { "credits music buffer + picture chunk", credits_release_buffers },
+    };
+    const mb_report_t r = mb_release_all(owners, sizeof(owners) / sizeof(owners[0]), sys_free_ram);
+    char row[128];
+    mb_format_row(row, sizeof(row), &r);
+    printf("%s\n", row);
+    return r.released;
+}
 /* One serial row per load stage (loading_set_stage_hook): the free RAM when the stage STARTS, i.e. after the stage before it, so one boot gives every number the RAM ladder
  * (docs/plans/RAM_DEGRADE_LADDER.md) needs: LOADRAM <free KB>, arena free <KB>, <stage>: <asset>. */
 static void load_ram_row(const char *stage,const char *asset) {
@@ -2305,6 +2323,7 @@ static void unload_models(void);
 static void actor_death_reset(int drops);
 
 static void unload_bsp(void) {
+    alloc_guard_reset(&detail_guard);
     lm_layer_free();
     free(bump_basis); bump_basis = NULL;
     free(detail_pool); free(detail_pool_slot); free(detail_pool_stamp); detail_pool = NULL; detail_pool_slot = NULL; detail_pool_stamp = NULL; detail_pool_used = 0;
@@ -3260,14 +3279,24 @@ static void detail_store(const bsp_chunk *c) {
     const uint32_t ci = (uint32_t)(c - chunks), n = c->vertex_count;
     if (material_detail_texture[c->material][0] < 0 && material_detail_texture[c->material][1] < 0) return;
     if (!detail_pool) {
-        detail_pool = malloc(DETAIL_POOL_VERTICES * sizeof(*detail_pool));
+        const size_t request = DETAIL_POOL_VERTICES * sizeof(*detail_pool);
+        if (detail_guard.request) {
+            if (detail_guard_frame == light_frame) return;
+            detail_guard_frame = light_frame;
+            if (alloc_guard_blocked(&detail_guard, sys_free_ram())) return;
+        }
+        detail_pool = malloc(request);
         detail_pool_slot = malloc(counts[2] * sizeof(*detail_pool_slot));
         detail_pool_stamp = calloc(counts[2], sizeof(*detail_pool_stamp));
         if (!detail_pool || !detail_pool_slot || !detail_pool_stamp) {
             free(detail_pool); free(detail_pool_slot); free(detail_pool_stamp);
             detail_pool = NULL; detail_pool_slot = NULL; detail_pool_stamp = NULL;
+            alloc_guard_fail(&detail_guard, request, sys_free_ram());
+            detail_guard_frame = light_frame;
+            printf("DETAIL store failed %u: %lu B wanted, %lu KB free\n", detail_guard.failures, (unsigned long)request, (unsigned long)(detail_guard.free_at_fail / 1024));
             return;
         }
+        alloc_guard_ok(&detail_guard);
         detail_pool_used = 0;
     }
     if (detail_pool_used + n > DETAIL_POOL_VERTICES) return;
@@ -14450,13 +14479,15 @@ static void verbose_build(float y) {
             snprintf(line,sizeof(line),"TYRE snd: %s  slip events %lu  played %lu  dropped %lu  culled %lu  silent %lu",footstep_vehicle_ready() ? "block resident" : "no block",
                      (unsigned long)fs->vehicle_events,(unsigned long)fs->vehicle_played,(unsigned long)fs->vehicle_dropped,(unsigned long)fs->vehicle_culled,(unsigned long)fs->vehicle_silent);
             vb_row(y+238,line);
+            snprintf(line,sizeof(line),"DETAIL store failed %u  (pool %s)",detail_guard.failures,detail_pool ? "held" : "none");
+            vb_row(y+252,line);
         }
     }
 }
 
 /* VERBOSE text is rebuilt twice a second (about 45 doubles through newlib dtoa cost ~3.9 ms a frame when rebuilt every frame) and
  * only drawn on the other frames. The timing numbers are 0.5 s averages already. */
-#define VB_ROWS 40   /* the audio rows (dialogue_diag_line, sfx_diag_line) took the last of 32 on a busy gameplay screen */
+#define VB_ROWS 42   /* the audio rows (dialogue_diag_line, sfx_diag_line) took the last of 32 on a busy gameplay screen */
 static char vb_text[VB_ROWS][160];
 static float vb_y[VB_ROWS];
 static int vb_n;
@@ -22971,6 +23002,7 @@ static void look_diag(const controls_out_t *raw, const controls_input_t *cin, in
 }
 
 int level_view(const char *name, const controls_t *controls, const video_t *video, int resume) {
+    release_menu_buffers();   /* F1-F4: no menu or credits buffer survives into a level */
     static float saved_cam[3], saved_yaw, saved_pitch;
     int paused = 0;
     memset(&player_throw, 0, sizeof(player_throw));   /* no throw carries over a load, a revert or a new BSP */
@@ -23238,6 +23270,10 @@ resident_fallback:
     fx_set_decal_quality(&fx_pool, decal_quality);
     load_phase("viewmodel/fx");
     load_files_report();
+    {   /* HEAP row: what the heap has left now the level is loaded (the RAM ladder's number; LOADRAM rows are the stages before it) */
+        struct mallinfo mi=mallinfo();
+        printf("HEAP after load: free %lu KB, arena free %lu KB\n",(unsigned long)(sys_free_ram()/1024),(unsigned long)(mi.fordblks/1024));
+    }
     float fps_acc = 0;
     int fps_frames = 0;
     for (;;) {
@@ -24752,6 +24788,7 @@ static void campaign_credits(int music_volume) {
 /* The main menu's CREDITS (main.c, launch code 7): the same roll, from the title with no campaign in memory. START, B, A, X, Y or a trigger leaves it
  * (credits_roll, OpenCE bink_playback.c:998). DEPARTURE: OpenCE plays the credits only after the last map; the user asked for them in the menu. */
 void level_credits(const video_t *video, int music_volume) {
+    release_menu_buffers();   /* the title music's fill buffer goes before the roll takes its own (credits_play.c music_start) */
     wide_forced_off=1;   /* the roll runs at 640x480 */
     level_pvr_start(video);
     video_setup(video);
@@ -24778,6 +24815,7 @@ void level_outpost_base(const uint8_t levels[6], unsigned armoury_pick) {
 /* OUTPOST O9 SHOOTING RANGE: a practice run on PURGATORY's flat arena against the side's units as targets (firefight_range_tick): no waves, no score, no record
  * (the HALOFIRE table is read for its flags, never written), solo. The facility must be bought (level_outpost_base). Returns level_firefight's result, -1 when the range is closed. */
 int level_outpost_range(const controls_t *controls, const video_t *video, int music_volume, int side, ffr_table_t *record) {
+    release_menu_buffers();
     const oba_range_t cfg = obase_range(ff_base);
     if (!OUTPOST_RELEASE || !cfg.open) return -1;
     memset(&ff_range, 0, sizeof(ff_range));
@@ -24788,6 +24826,7 @@ int level_outpost_range(const controls_t *controls, const video_t *video, int mu
 }
 
 void level_outpost_intro(const video_t *video, int music_volume, const char tag[4], int female) {
+    release_menu_buffers();   /* the title music's stream is alive here: its fill buffer stays (audio_release_buffers), everything else goes */
     wide_forced_off=1;   /* the scene runs at 640x480 */
     level_pvr_start(video);
     video_setup(video);
@@ -24797,6 +24836,7 @@ void level_outpost_intro(const video_t *video, int music_volume, const char tag[
     menu_pvr_start();
 }
 int level_outpost_reader_doc(const video_t *video, const struct oi_doc *doc, const char tag[4], int female, int music_volume) {
+    release_menu_buffers();
     wide_forced_off=1;
     level_pvr_start(video);
     video_setup(video);
@@ -24807,6 +24847,7 @@ int level_outpost_reader_doc(const video_t *video, const struct oi_doc *doc, con
     return finished;
 }
 int level_outpost_reader(const video_t *video, unsigned doc, const char tag[4], int female, int music_volume) {
+    release_menu_buffers();
     wide_forced_off=1;
     level_pvr_start(video);
     video_setup(video);
@@ -24974,6 +25015,7 @@ static int campaign_begin_state(unsigned difficulty) {
 }
 
 int level_campaign(int action,unsigned difficulty,const controls_t *controls,const video_t *video,int music_volume) {
+    release_menu_buffers();   /* F1-F4 */
     campaign_error[0]=0;
     loading_error=0;
     if(action==4) { if(!quit_saved) save_write(0);quit_saved=0;campaign_free(&campaign);campaign_valid=checkpoint_valid=0;return 0; }
@@ -26778,6 +26820,7 @@ static uint16_t gallery_disc_maps(void) {
 
 int level_gallery(const controls_t *controls, const video_t *video, int *unlocks) {
     if (!GALLERY_MODE) return 0;
+    release_menu_buffers();   /* the viewer keeps the title music's stream, so its fill buffer stays; the rest goes */
     printf("GALLERY enter: %lu KB RAM free (the music's 256 KB read-ahead ring is already taken from it), %lu KB VRAM free\n", (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
     audio_music_stats_reset("GALLERY");
     static controls_t default_controls;
@@ -27234,6 +27277,7 @@ static void firefight_gravity(float scale) {
 int level_firefight(const controls_t *controls, const video_t *video, int music_volume, int side, int arena, ffr_table_t *record) {
     campaign_error[0] = 0;   /* first: no older campaign failure may survive an early exit below for main.c's pop-up */
     if (!FIREFIGHT_MODE) return 0;
+    release_menu_buffers();   /* F1-F4 */
     ff_record_to = record;
     if (side < 0 || side >= FF_SIDES) side = FF_SIDE_COVENANT;
     const int pick = arena >= 0 && arena < FF_PICKS ? arena : FF_ARENA_PURGATORY;   /* the ARENA row's choice; `arena` becomes its rules below, once the host's folder is set */

@@ -8,6 +8,7 @@
 #ifndef DCE_CREDITS_H
 #define DCE_CREDITS_H
 #include <stdint.h>
+#include <stddef.h>
 
 enum { CREDITS_BLANK, CREDITS_HEADER, CREDITS_NAME };
 typedef struct { uint8_t kind; const char *text; } credits_line_t;
@@ -40,4 +41,7 @@ void credits_frame(float t, credits_frame_t *out);
 /* Runs the whole roll (Dreamcast only): draws with hud_text and untextured polygons (no texture is loaded but the HUD font hud_init made), streams
  * `audio_path` when it exists at `volume` (0..255); a press of START, A, B, X, Y or a trigger on any pad skips it (bink_playback.c:998). */
 void credits_roll(const char *audio_path, int volume);
+/* The roll's main RAM buffers (the 128 KB music buffer, the carousel's 64 KB chunk) are taken when the roll starts and freed when it ends; this frees them if a roll was cut
+ * short, and returns the bytes (0 when nothing is held, which is the normal case). Called by release_menu_buffers (level.c). Dreamcast only. */
+size_t credits_release_buffers(void);
 #endif
