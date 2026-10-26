@@ -33,12 +33,9 @@ class DiagTests(unittest.TestCase):
         self.assertIn("if (c->dg.keyed) adiag_refill(&diag, &c->dg, read_start, (uint32_t)(now - read_start));", DIALOGUE)
         self.assertIn("adiag_stream_fed(&c->dg, (uint32_t)bytes);", DIALOGUE)
         self.assertIn("diag_note_play(id);", SFX)
-        verbose = LEVEL[LEVEL.index("static void verbose_build("):LEVEL.index("static char vb_text[")]
-        self.assertEqual(verbose.count("dialogue_diag_line(0,line,sizeof(line))"), 2)         # the cutscene branch and the gameplay branch
-        self.assertEqual(verbose.count("dialogue_diag_line(2,line,sizeof(line))"), 2)
         self.assertIn("#define VB_ROWS 40", LEVEL)
-        self.assertEqual(verbose.count("sfx_diag_line(line,sizeof(line))"), 2)
-
+        for gone in ("dialogue_diag_line(", "sfx_diag_line("):   # the screen rows left with the old VERBOSE rows (KOS panel); the serial lines stay
+            self.assertNotIn(gone, LEVEL, gone)
 
 class PollTwiceTests(unittest.TestCase):
     def test_a_second_poll_follows_every_drawn_frame(self):

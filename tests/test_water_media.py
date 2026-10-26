@@ -112,7 +112,7 @@ class WiringTest(unittest.TestCase):
         self.assertIn("if(kind==GP_EVENT_PROJECTILE_WATER) { projectile_water_fx(id,pos,target);return; }", text)
         self.assertIn("matfx_vehicle(foot,(int)GP_WATER_WHICH(id),WATER_MATERIAL,pos,normal,GP_WATER_SCALE(id),(int)GP_WATER_MINE(id));", text)
         self.assertIn("free(water_data); water_data = NULL;", text)
-        self.assertIn('"WATER fx: under=%lu of %lu  mat28 override=%lu', text)
+        self.assertNotIn('"WATER fx: under=%lu of %lu  mat28 override=%lu', text)   # the WATER row left with the old VERBOSE rows (KOS panel)
 
     def test_foot_material_is_28_under_water(self):
         text = (ROOT / "src/footstep.c").read_text(encoding="utf8")

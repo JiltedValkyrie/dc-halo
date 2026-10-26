@@ -1084,7 +1084,7 @@ static void page_settings(page_t *p, const menu_t *m) {
                                                            "MASTER CHIEF" };
     static const char *const notes[SETTINGS_ROWS_MAX] = {
         "Menu and level music.", "How loud the music plays, 0 to 100 percent.", "The cursor and button sounds.",
-        "SIMPLE: frame rate. VERBOSE: timing rows. ASSETS: a list of the models in view. FOGGY: Foggy Hill shadow times only.",
+        "SIMPLE: frame rate. VERBOSE: where the frame time goes, memory and CPU counters. ASSETS: a list of the models in view. FOGGY: Foggy Hill shadow times only.",
         "The Chief takes no damage. Not saved: it resets when you quit.", "What each controller's VMU shows during a level.",
         "How hard the controller rumble kicks. 100% is the standard strength.",
         "Music, sounds, debug info, VMU screens and rumble strength.",

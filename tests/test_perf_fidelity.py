@@ -60,8 +60,8 @@ class LevelWiringTests(unittest.TestCase):
         self.assertIn("GP_MAX_STEPS", frame)
         self.assertNotRegex(frame, r"for\(ai_acc\+=dt;ai_acc>=GP_STEP;")
 
-    def test_sim_row_shows_dormant_actors(self):
-        self.assertIn('"SIM ai %lu gp %lu drop %lu dorm %u  MOVE %s', self.level)   # the OpenCE mover's counters share the row (tests/test_actor_mover.py)
+    def test_sim_row_left_with_the_old_verbose_rows(self):
+        self.assertNotIn('"SIM ai %lu gp %lu drop %lu dorm %u', self.level)   # the KOS panel replaced the rows; dormancy itself is pinned by its own tests
 
     def test_shared_cap_is_two(self):
         header = (ROOT / "src/gameplay.h").read_text(encoding="utf8")

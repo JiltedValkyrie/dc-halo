@@ -667,7 +667,7 @@ static void diag_note_play(uint32_t id) {
     adiag_rate_add(&sdiag.plays, now, 1);
 }
 
-/* The VERBOSE row of the sound effects (level.c verbose_build). */
+/* The sound effects row (not drawn since the old VERBOSE rows went with the KOS panel, docs/PROFILING.md; the serial lines stay). */
 size_t sfx_diag_line(char *out, size_t size) {
     if (!out || !size) return 0;
     int n = snprintf(out, size, "SFX %u plays %u/s (pk %u)  voices pk %u of %u free  steals %u  loops %u  pkts %u/s (pk %u)", (unsigned)sdiag.plays_total,

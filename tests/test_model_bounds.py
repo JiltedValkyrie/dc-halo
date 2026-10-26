@@ -149,11 +149,8 @@ class LevelWiring(unittest.TestCase):
         self.assertIn("model_bounds_build(d + m->off[7], vcount, d + m->off[6], m->parts, m->nodes, m->node_c, m->node_r, m->part_nodes)", load)
         self.assertIn("free(m->node_c); free(m->node_r); free(m->part_nodes);", function("free_model"))
 
-    def test_verbose_pose_row_in_both_branches(self):
-        verbose = function("verbose_build")
-        self.assertIn('"POSE cull %lu/%lu  parts %lu verts %lu  inside %lu  cine %lu"', verbose)
-        self.assertEqual(verbose.count("vb_row(y+56,pose_line);"), 1)    # the cutscene branch
-        self.assertEqual(verbose.count("vb_row(y+140,pose_line);"), 1)   # gameplay: y reaches 464, no row is left under it
+    def test_pose_cull_counters_reset_each_frame(self):
+        self.assertNotIn("verbose_build", SOURCE)   # the POSE row went with the old VERBOSE rows; the counters still reset with the frame
         self.assertIn("memcpy(pcull_f, prof_pcull, sizeof(pcull_f));memset(prof_pcull, 0, sizeof(prof_pcull));", function("frame_counters_reset"))
 
 
