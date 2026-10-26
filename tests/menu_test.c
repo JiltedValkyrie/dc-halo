@@ -1325,6 +1325,24 @@ int main(void) {
         menu_sanitize(&c);
         assert(!(c.unlocks & (int)MENU_FLAG_ALT_CHIEF) && c.settings_row == SETTINGS_ROWS - 1);
     }
+    {   /* the second stick's rest starts again for another pad, other capability bits, or an absent poll between (KOS keeps one device pointer per slot across an unplug) */
+        controls_stick2_t st;
+        memset(&st, 0, sizeof(st));
+        int8_t rrx, rry;
+        const int dev_a = 0, dev_b = 0;
+        assert(controls_stick2_poll(&st, &dev_a, 1u, 0, -128, &rrx, &rry) == 0 && rry == -128);   /* a plain pad parking the axis at the edge: rest -128 */
+        assert(controls_stick2_poll(&st, &dev_a, 1u, 0, -128, &rrx, &rry) == 0 && rry == -128);
+        assert(controls_stick2_poll(&st, &dev_a, 1u, 0, -60, &rrx, &rry) == 1);   /* moved 68: seen, and it stays */
+        assert(controls_stick2_poll(&st, &dev_a, 1u, 0, -128, &rrx, &rry) == 1 && rry == -128);
+        controls_stick2_absent(&st);   /* unplugged, the same pointer after the replug: forgotten */
+        assert(controls_stick2_poll(&st, &dev_a, 1u, 0, 0, &rrx, &rry) == 0 && rry == 0);   /* a stick resting centred this time: its own rest */
+        assert(controls_stick2_poll(&st, &dev_a, 1u, 0, 10, &rrx, &rry) == 0 && rry == 0);
+        assert(controls_stick2_poll(&st, &dev_a, 1u, 0, 100, &rrx, &rry) == 1);
+        assert(controls_stick2_poll(&st, &dev_a, 3u, 0, 100, &rrx, &rry) == 0 && rry == 100);   /* other capability bits (a second stick appeared): fresh */
+        assert(controls_stick2_poll(&st, &dev_b + 0, 3u, 0, 100, &rrx, &rry) == 0);   /* same pointer, same bits, no gap: unchanged */
+        static int other;
+        assert(controls_stick2_poll(&st, &other, 3u, 0, -128, &rrx, &rry) == 0 && rry == -128);   /* another device: fresh */
+    }
     {   /* the right stick scrolls the menus on a pad with a second stick (menu_pad_input); a one-stick pad is unchanged */
         controls_input_t in;
         memset(&in, 0, sizeof(in));

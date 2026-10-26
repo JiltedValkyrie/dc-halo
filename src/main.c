@@ -442,7 +442,7 @@ int main(int argc, char **argv) {
                 ot_clear();
                 menu.page=PAGE_OP_BASE;
             } else if(action==7) {   /* CREDITS (src/credits.h): the roll with its music at the music setting, then the main menu */
-                if(keep_audio) level_outpost_intro(&menu.video,menu.music_enabled?menu.music_volume*255/10:0,"DBG",menu.debug_info==2);   /* DEBUG INFO on and god mode on: the OUTPOST opening instead (no creation screen exists yet; male, VERBOSE: female) */
+                if(keep_audio) { level_outpost_intro(&menu.video,menu.music_enabled?menu.music_volume*255/10:0,"DBG",menu.debug_info==2); om_last=-1; }   /* DEBUG INFO on and god mode on: the OUTPOST opening instead (no creation screen exists yet; male, VERBOSE: female) */
                 else level_credits(&menu.video,menu.music_enabled?menu.music_volume*255/10:0);
                 menu.page=PAGE_MAIN;
             } else {
