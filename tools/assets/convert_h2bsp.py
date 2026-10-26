@@ -37,6 +37,7 @@ import convert_bsp as cb  # noqa: E402
 import convert_collision as cc  # noqa: E402
 import collision_features as cf  # noqa: E402
 import h2_collision as h2c  # noqa: E402
+import h2_objects as h2o  # noqa: E402
 
 NONE = 0xFFFFFFFF
 TAG_BASE = 50000     # synthetic bitmaps.pak tag ids of the Halo 2 textures (find_entry matches the u32; detail layers keep 16 bits, so under 65536); P5 checks the host's tag count
@@ -85,11 +86,11 @@ def home_cluster(b, pos, nrm):
     return (max(votes, key=votes.get), True) if votes else (nearest_cluster(b, pos[sel]), False)
 
 
-def sources(b):
+def sources(b, objects=()):
     """[(home cluster, label, pos, uv, normals, tris, material per tri, part type per tri, light rgb 0..1 per vertex)] for every cluster and placed instance.
     Light: the lightmap page sampled at the vertex's 0x1F uv (clusters and per-pixel instances); a per-vertex lit instance (policy 1, page -1) takes its
     geometry bucket's 3 byte vertex colours (h2bsp.Lightmap.instance_rgb: sizes CONFIRMED, order and meaning LIKELY); with no bucket the mean light of its
-    home cluster; no lightmap at all: mid grey."""
+    home cluster; no lightmap at all: mid grey. `objects` (object_sources): placed scenery, machines and crates, lit as their home cluster is."""
     out = []
     lm = b.light
     means = {}
@@ -125,11 +126,55 @@ def sources(b):
         out.append([home, f"instance {k} of {d['label']}", wp, d["uv"], wn, d["tris"], mt, pt, lit])
         if not voted:
             FALLBACK.append(k)
+    for ob in objects:
+        out.append([ob["home"], ob["label"], ob["pos"], ob["uv"], ob["nrm"], ob["tris"], ob["mt"], ob["pt"], None])
     flat = np.mean(list(means.values()), 0) if means else np.full(3, 0.5)
     for src in out:   # no page: the home cluster's mean light
         if src[8] is None:
             src[8] = np.tile(means.get(src[0], flat), (len(src[2]), 1))
     return out
+
+
+def object_sources(b, mp, shaders):
+    """The scenario's placed scenery, machines and crates (h2_objects.py) as dicts for sources(): each model's static mesh posed at its placement, its triangles' materials
+    as indices into `shaders` (b.shaders, then the model shaders this appends), the home cluster the way an instance finds it. Objects whose model fails to read are skipped and
+    named in REPORT_OBJECTS."""
+    out, cache, index = [], {}, {s: i for i, s in reversed(list(enumerate(shaders)))}
+    for pl in h2o.placements(mp):
+        name = h2o.model_name(mp, pl["tag"])
+        if not name:
+            REPORT_OBJECTS["no_model"].append(pl["tag"])
+            continue
+        if name.startswith("objects" + chr(92) + "weapons" + chr(92)):   # a weapon lying or displayed as scenery: the port's weapons are Halo CE's, a Halo 2 gun model is no prop here
+            REPORT_OBJECTS["skipped_weapons"] += 1
+            continue
+        if name not in cache:
+            try:
+                cache[name] = h2o.model_mesh(mp, name)
+            except h2o.h2map.H2Error as exc:
+                cache[name] = None
+                REPORT_OBJECTS["unreadable"].append(f"{name.split(chr(92))[-1]}: {exc}")
+        m = cache[name]
+        if m is None or not len(m["tris"]):
+            continue
+        wp = pl["position"] + pl["scale"] * (m["positions"] @ pl["R"])
+        nrm = vertex_normals(m["positions"], m["tris"], m["normals"]) @ pl["R"]
+        nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-12)
+        mt = []
+        for s in m["shaders"]:
+            if s not in index:
+                index[s] = len(shaders)
+                shaders.append(s)
+            mt.append(index[s])
+        home, _voted = home_cluster(b, wp, nrm)
+        out.append(dict(home=home, label=f"{pl['kind']} {pl['index']} {name.split(chr(92))[-1]}", pos=wp, uv=m["uv"], nrm=nrm, tris=m["tris"], mt=np.array(mt, np.int64),
+                        pt=np.zeros(len(mt), np.int64)))
+        REPORT_OBJECTS["placed"][pl["kind"]] = REPORT_OBJECTS["placed"].get(pl["kind"], 0) + 1
+        REPORT_OBJECTS["triangles"] += len(m["tris"])
+    return out
+
+
+REPORT_OBJECTS = dict(placed={}, triangles=0, no_model=[], unreadable=[], skipped_weapons=0)
 
 
 def octahedral(cn):
@@ -198,10 +243,10 @@ def cbm_opaque():
     return 0
 
 
-def material_table(b, mp, limit, tag_base):
+def material_table(b, mp, limit, tag_base, shaders=None):
     """h2 material index -> (base tag id or NONE, kind, two_sided role), the texture entries and the per-material report. A bitmap shared by shaders is encoded once."""
     tags, entries, rows, table = {}, [], {}, {}
-    for i, sh in enumerate(b.shaders):
+    for i, sh in enumerate(b.shaders if shaders is None else shaders):
         r = roles.role(mp, sh) if sh else dict(template="", bitmaps=[], base=None, kind=0, two_sided=False, guessed=True)
         tag = NONE
         if r["base"]:
@@ -235,15 +280,17 @@ def _key(mtable, m, part_type):
     return (tag if tag != NONE else -1, kind, int(ts))
 
 
-def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=TAG_BASE, gain=LM_GAIN):
+def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=TAG_BASE, gain=LM_GAIN, objects=False):
     FALLBACK.clear()
     LIT_STATS.update(page=0, bucket=0, fallback=0)
-    srcs = sources(b)
+    REPORT_OBJECTS.update(placed={}, triangles=0, no_model=[], unreadable=[], skipped_weapons=0)
+    shaders = list(b.shaders)
+    srcs = sources(b, object_sources(b, mp, shaders) if objects else ())
     cl_count = len(b.clusters)
     if textures:
-        mtable, tex_entries, mrows = material_table(b, mp, limit, tag_base)
+        mtable, tex_entries, mrows = material_table(b, mp, limit, tag_base, shaders)
     else:
-        mtable, tex_entries, mrows = {i: (NONE, 0, False) for i in range(len(b.shaders))}, [], {}
+        mtable, tex_entries, mrows = {i: (NONE, 0, False) for i in range(len(shaders))}, [], {}
     # (cluster, base tag, kind, two sided) -> accumulated arrays
     acc = {}
     for ci, _label, pos, uv, nrm, tris, mt, pt, lit in srcs:
@@ -340,7 +387,7 @@ def convert(b, mp, with_obj=False, textures=True, limit=TEXTURE_LIMIT, tag_base=
                 lo=[float(x) for x in lo], hi=[float(x) for x in hi], start=[float(x) for x in start],
                 player_starts=len(player_starts(mp)), start_z=float(np.median([p[2] for p in player_starts(mp)])) if player_starts(mp) else 0.0,
                 centre=[float(np.mean([p[0] for p in player_starts(mp)])), float(np.mean([p[1] for p in player_starts(mp)]))] if player_starts(mp) else [0.0, 0.0],
-                instance_nearest_box_fallback=len(FALLBACK), instances_lit=dict(LIT_STATS),
+                objects=dict(REPORT_OBJECTS) if objects else None, instance_nearest_box_fallback=len(FALLBACK), instances_lit=dict(LIT_STATS),
                 instance_homes={s[1]: s[0] for s in srcs if s[1].startswith("instance")})
     obj = None
     if with_obj:
@@ -385,6 +432,7 @@ def main(argv=None):
     ap.add_argument("--no-textures", action="store_true", help="geometry only: every material without a bitmap")
     ap.add_argument("--limit", type=int, default=TEXTURE_LIMIT, help="texture side cap in pixels (the campaign's 128)")
     ap.add_argument("--lm-gain", type=float, default=LM_GAIN, help="lightmap to vertex colour gain")
+    ap.add_argument("--no-objects", action="store_true", help="leave the scenario's scenery, machines and crates out (h2_objects.py)")
     ap.add_argument("--no-collision", action="store_true", help="skip <short>.dcc / <short>.dcm")
     ap.add_argument("--no-instances", action="store_true", help="level collision only, the placed instances left out")
     ap.add_argument("--phys-from", help="a host map's .dcm whose biped physics section the new .dcm carries")
@@ -393,7 +441,7 @@ def main(argv=None):
     mp = h2bsp.open_map(a.map)
     b = h2bsp.Bsp(mp, a.bsp)
     short = b.name.split("\\")[-1]
-    blob, owners, cones, meta, obj, tex = convert(b, mp, a.obj, not a.no_textures, a.limit, a.tag_base, a.lm_gain)
+    blob, owners, cones, meta, obj, tex = convert(b, mp, a.obj, not a.no_textures, a.limit, a.tag_base, a.lm_gain, not a.no_objects)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{short}.dcb").write_bytes(blob)
