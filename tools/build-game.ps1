@@ -107,6 +107,6 @@ if ($buildExit -eq 0) {
     if ((Test-Path $cdi) -and ((Get-Item $cdi).LastWriteTime -ge $buildStart)) {
         & $(if ($py) { $py } else { "python" }) "$PSScriptRoot/build_number.py" record $cdi
         if ($LASTEXITCODE -ne 0) { Write-Host "WARNING: the image was made but docs/BUILDS.md has no row for it (exit $LASTEXITCODE): add it by hand"; exit 1 }
-    } else { Write-Host "No new image at $cdi: no row in docs/BUILDS.md" }
+    } else { Write-Host "No new image at ${cdi}: no row in docs/BUILDS.md" }
 }
 exit $buildExit
