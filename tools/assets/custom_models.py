@@ -52,6 +52,8 @@ CUSTOM_MARK = "\\custom\\"
 PACKAGE_FORMAT = 1
 MAX_SIDE = 128
 SHADER_RAIN = 4   # shader flags bit 2 (src/level.c MODEL_SHADER_RAIN); bits 0 / 1: two sided / numeric digits
+SHADER_GLINT = 128   # shader flags bit 7 (src/level.c MODEL_SHADER_GLINT): a part-less glint tile drawn as one quad at marker 'body'
+EXTRA_ROLES = {"rain": SHADER_RAIN, "glint": SHADER_GLINT}   # actor.json extras "role" (default rain) -> the shader flag
 KINDS = {"opaque": 0, "alpha": 1, "additive": 2, "alpha_tested": 3, "glass": 4, "multiply": 5}
 
 
@@ -396,9 +398,11 @@ def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict
     bone distance instead of copying the nearest donor vertex. `skin` (read_skin): the package's own bones per OBJ vertex, used as is.
     `tiers` {"performance": (groups, skin), "balanced": (groups, skin)}: OBJECT DETAIL versions (src/level.c hero_tier). The model then
     has three geometries: Performance (near and far, lod0 / lod1), Balanced and Fidelity (`groups`) through the tier table at header @88
-    (convert_models.py layout: per permutation s16 balanced, s16 fidelity). `extras` [(bitmap tag, kind)]: part-less shaders after the
-    others, flagged SHADER_RAIN (shader flags bit 2): the runtime's code rain tile (src/level.c MODEL_SHADER_RAIN). `jiggle`: write the chest weights
-    (jiggle_weights.chest_weights, CHEST MOTION) into the vertex pad byte; only for additive parts (the pad byte is the reflection / detail mask elsewhere),
+    (convert_models.py layout: per permutation s16 balanced, s16 fidelity). `extras` [(bitmap tag, kind[, role])]: part-less shaders after
+    the others, flagged by role (EXTRA_ROLES, default "rain"): SHADER_RAIN (bit 2) the runtime's code rain tile (src/level.c MODEL_SHADER_RAIN),
+    SHADER_GLINT (bit 7) the glint tile. `jiggle`: write the chest weights
+    (jiggle_weights.chest_weights, CHEST MOTION) into the vertex pad byte; only for additive or alpha (cortana2) parts (the pad byte is the reflection /
+    detail mask elsewhere),
     and stats["jiggle"] lists the weighted vertices per geometry. `body_motion` adds a separate sparse hip/hair channel
     at part +36 (PART_BODY_MOTION); existing vertex/pad/index bytes are unchanged. Signed by body_weights.VERSION."""
     donor = donor_parts(donor_blob)
@@ -455,8 +459,8 @@ def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict
             mat = materials.get(name, {})
             if jiggle:
                 weights = jw.chest_weights(pos, out["n0"])
-                if weights.any() and mat.get("kind") != "additive":
-                    raise CustomModelError(f"material {name!r} has chest weights but is not additive: its vertex pad byte would be read as a mask")
+                if weights.any() and mat.get("kind") not in ("additive", "alpha"):   # alpha: the cortana2 hologram (docs/plans/SH4DER_CORTANA.md)
+                    raise CustomModelError(f"material {name!r} has chest weights but is not additive or alpha: its vertex pad byte would be read as a mask")
                 out["pad"] = weights
                 jig_here += int((weights > 0).sum())
             two = bool(mat.get("two_sided"))
@@ -479,8 +483,11 @@ def build_blob(donor_blob: bytes, groups: dict, materials: dict, bitmap_of: dict
         geoms.append((first_part, len(parts) - first_part))
         tier_stats.append(dict(tier=tier, triangles=(icount - first_index) // 3, vertices=vcount - first_vertex))
         jig_counts.append(dict(tier=tier, vertices=jig_here))
-    for tag, kind in extras or []:
-        shaders.append((NO_BITMAP, 0, KINDS[kind] if isinstance(kind, str) else int(kind), tag, SHADER_RAIN))
+    for extra in extras or []:
+        tag, kind, role = (*extra, "rain")[:3]
+        if role not in EXTRA_ROLES:
+            raise CustomModelError(f"extra texture role {role!r} is not one of {sorted(EXTRA_ROLES)}")
+        shaders.append((NO_BITMAP, 0, KINDS[kind] if isinstance(kind, str) else int(kind), tag, EXTRA_ROLES[role]))
     Va, Ia = np.concatenate(V), np.concatenate(I)
     if len(Va) > 1 << 20:
         raise CustomModelError("model is too large")

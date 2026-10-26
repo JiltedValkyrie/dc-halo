@@ -525,9 +525,60 @@ def rain_texture(mp) -> "Image.Image":
     return Image.fromarray((np.clip(code, 0, 1) * 255 + 0.5).astype(np.uint8), "RGB").convert("RGBA")
 
 
-def texture(mp) -> "Image.Image":
-    """H2 cortana_alpha colour with its alpha baked for one additive pass: colour where opaque, trace_a code rain where clear (faint: STATIC_CODE)."""
+# cortana2 (docs/plans/SH4DER_CORTANA.md, her approval 2026-10-26): one alpha-blended pass instead of one additive pass. Kill switch: the same
+# as src/level.c CORTANA2; the texture, the material kind and the glint extra must change together with the engine.
+CORTANA2 = True
+C2_BODY = 0.62              # sh4der_core.h SH4DER_CORE_BODY: the vertex level away from the core; the flesh is baked 1 / this brighter
+C2_FLESH_GAIN = 1.0 / C2_BODY * 1.6   # Halo 2 flesh is dim (mean 0.23, 0.23, 0.48); lifted so BODY x it reads like the Xbox
+C2_H2_TINT = (0.41, 0.06, 1.0)        # Halo 2 shad cortana_body colour constant (LIKELY her tint; dce_notes h2_cortana_shader)
+C2_TINT_MIX = 0.5           # flesh x (white mixed half way to the tint): violet-blue
+C2_FLESH_ALPHA = 0.55       # translucent flesh: 55 % her
+C2_TRIM_ALPHA = 1.0         # the circuit trim bands (H2 alpha 0): opaque
+C2_STROKE = (0.55, 0.75, 1.0)   # the code strokes in the bands (RAIN_TINT)
+C2_STROKE_GAIN = 1.35
+# CE's glint: lens flare 'he lense flare' of ligh 'characters\cortana\halo_enhanced\he light' (OpenCE rasterizer_lights.c:1054-1140):
+# reflection 0, bitmap 5 of effects\particles\lens flare\bitmaps\soft flares (32 px), tint (rgb of its ARGB). The brightness (0.4, by
+# camera depth) is the runtime's vertex colour (sh4der_core.h sh4der_glint), so the tile holds the tinted bitmap at full.
+GLINT_BITMAP = "effects\\particles\\lens flare\\bitmaps\\soft flares"
+GLINT_INDEX = 5
+GLINT_TINT = (0.208, 0.475, 0.361)
+
+
+def cortana2_texture(mp) -> "Image.Image":
+    """cortana2: Halo 2 cortana_alpha + trace_a -> RGBA for one alpha-blended pass (custom_models.encode_image makes it ARGB4444 VQ, both entries).
+    Halo 2 alpha 0 (the circuit trim bands): their dark colour + the code strokes, alpha 1.0 (opaque). Alpha 1 (flesh): its colour x the gain x
+    the tint, alpha 0.55 (translucent). Between them the two blend by the Halo 2 alpha. The storyboard's cortana2_texture is this plus its own
+    4444 dither (tools/sh4der_cortana_storyboard.py)."""
     from PIL import Image
+    base = np.asarray(mp.bitmap(H2_TEXTURE)).astype(np.float64) / 255.0
+    trace = np.asarray(mp.bitmap(H2_TRACE).convert("L")).astype(np.float64) / 255.0
+    reps = (base.shape[0] // trace.shape[0] or 1, base.shape[1] // trace.shape[1] or 1)
+    t = np.tile(trace, reps)[:base.shape[0], :base.shape[1], None]
+    a, rgb = base[..., 3:4], base[..., :3]
+    tint = 1.0 + C2_TINT_MIX * (np.array(C2_H2_TINT) - 1.0)
+    flesh = np.clip(rgb * C2_FLESH_GAIN * tint, 0, 1)
+    trim = np.clip(rgb + C2_STROKE_GAIN * t * np.array(C2_STROKE), 0, 1)
+    out = np.concatenate([a * flesh + (1 - a) * trim, a * C2_FLESH_ALPHA + (1 - a) * C2_TRIM_ALPHA], axis=-1)
+    return Image.fromarray((np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA")
+
+
+def glint_texture(map_id: str = "a10") -> "Image.Image":
+    """CE's glint tile: soft flares bitmap 5 of the built map's tags, x the reflection's tint, opaque (drawn additive: black adds nothing)."""
+    from PIL import Image
+    import convert_bitmaps as cbm
+    import halotags as ht
+    m = ht.load_map(map_id)
+    tag = next(t for t in m.tags if t.cls == "bitm" and t.path == GLINT_BITMAP)
+    img = np.asarray(cbm.decode(m, tag.node["bitmap data"][GLINT_INDEX]).convert("RGB")).astype(np.float64) / 255.0
+    return Image.fromarray((np.clip(img * np.array(GLINT_TINT), 0, 1) * 255 + 0.5).astype(np.uint8), "RGB").convert("RGBA")
+
+
+def texture(mp) -> "Image.Image":
+    """Her texture: the cortana2 bake (CORTANA2), else the H2 cortana_alpha colour with its alpha baked for one additive pass: colour where
+    opaque, trace_a code rain where clear (faint: STATIC_CODE)."""
+    from PIL import Image
+    if CORTANA2:
+        return cortana2_texture(mp)
     base = np.asarray(mp.bitmap(H2_TEXTURE)).astype(np.float64) / 255.0
     trace = np.asarray(mp.bitmap(H2_TRACE).convert("L")).astype(np.float64) / 255.0
     reps = (base.shape[0] // trace.shape[0] or 1, base.shape[1] // trace.shape[1] or 1)
@@ -557,18 +608,22 @@ def skin_json(mesh: dict, h1: dict) -> str:
     return json.dumps({"format": 1, "nodes": h1["names"], "vertices": rows}, separators=(",", ":")) + "\n"
 
 
-def package(tiers: dict, h1: dict, tex, rain, out: Path = OUTPUT) -> Path:
-    """model.obj + skin.json = Fidelity; the Performance and Balanced tiers as their own OBJ + skin (actor.json "tiers")."""
+def package(tiers: dict, h1: dict, tex, rain, out: Path = OUTPUT, glint=None) -> Path:
+    """model.obj + skin.json = Fidelity; the Performance and Balanced tiers as their own OBJ + skin (actor.json "tiers"). `glint`: CE's glint
+    tile (glint_texture), shipped with CORTANA2 as a second part-less extra."""
+    extras = {"cortana_rain": {"texture": "textures/cortana_rain.png", "kind": "additive"}}
+    if glint is not None:
+        extras["cortana_glint"] = {"texture": "textures/cortana_glint.png", "kind": "additive", "role": "glint"}
     meta = {
         "format": 1,
         "name": "H2_Cortana",
         "origin": "Halo 2 (Xbox) objects\\characters\\cortana\\cortana, hollywood LOD, from the user's own disc (tools/assets/h2_cortana.py)",
         "donor": H1_MODEL,
         "skin": "explicit",
-        # H2 shader pass: transparent one sided; the DC draws her additive (add_full)
-        "materials": {"cortana": {"texture": "textures/cortana.png", "kind": "additive", "two_sided": False}},
-        # part-less texture: the scrolling code rain tile (custom_models.build_blob extras, src/level.c MODEL_SHADER_RAIN)
-        "extras": {"cortana_rain": {"texture": "textures/cortana_rain.png", "kind": "additive"}},
+        # H2 shader pass: transparent one sided; the DC draws her alpha blended (cortana2, the TR header) or additive (add_full)
+        "materials": {"cortana": {"texture": "textures/cortana.png", "kind": "alpha" if glint is not None else "additive", "two_sided": False}},
+        # part-less textures: the scrolling code rain tile and the glint (custom_models.build_blob extras, src/level.c MODEL_SHADER_RAIN / _GLINT)
+        "extras": extras,
         "tiers": {t: {"obj": f"model_{t}.obj", "skin": f"skin_{t}.json"} for t in ("performance", "balanced")},
     }
     png = io.BytesIO()
@@ -586,6 +641,10 @@ def package(tiers: dict, h1: dict, tex, rain, out: Path = OUTPUT) -> Path:
         rain_png = io.BytesIO()
         rain.save(rain_png, "PNG")
         z.writestr("textures/cortana_rain.png", rain_png.getvalue())
+        if glint is not None:
+            glint_png = io.BytesIO()
+            glint.save(glint_png, "PNG")
+            z.writestr("textures/cortana_glint.png", glint_png.getvalue())
     tmp.replace(out)
     return out
 
@@ -673,7 +732,7 @@ def main(argv=None):
     tiers = tier_meshes(h1)
     for t, mesh in tiers.items():
         print(f"  {t:12} {len(mesh['triangles']):5} triangles {len(mesh['positions']):5} vertices  (Halo 2 section slot L{TIER_LODS[t] + 1})")
-    print(f"wrote {package(tiers, h1, tex, rain_texture(h2['map']))}")
+    print(f"wrote {package(tiers, h1, tex, rain_texture(h2['map']), glint=glint_texture() if CORTANA2 else None)}")
     if not ns.no_preview:
         shown = {t: m for t, m in tiers.items() if t != "fidelity"}
         path, clips = write_preview(r, h2, h1, tex, shown)
