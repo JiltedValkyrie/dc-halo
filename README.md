@@ -53,6 +53,10 @@ Double-click `dc-halo.bat` (or run `python launcher/launcher.py`) for a small wi
 ![Launcher with everything ready: Play is next](docs/images/launcher-start-ready.png)
 
 The same steps work in a terminal: `status` shows the checklist and the next command, `doctor` puts a fix under every problem, and `setup`, `install`, `repos`, `build`, `run` do the rest.
+**Updates** are opt-in: the first start asks once whether to check automatically. It only looks at the `main` branch on GitHub (a fetch, once a day and at start) and shows a badge; **Update now** pulls only a clean fast-forward and never overwrites your changes, then tells you what the new version needs and restarts.
+
+![Launcher: the update badge](docs/images/launcher-update-badge.png)
+
 Your paths go to `config/config.local` (git-ignored). The launcher never touches files outside this repository without saying so; running with Demul changes one line in `Demul.ini` and keeps a backup.
 
 ## dce-map-editor

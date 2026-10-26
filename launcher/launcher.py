@@ -17,6 +17,7 @@ Usage:
 import os
 import re
 import hashlib
+import importlib.util
 import json
 import shutil
 import subprocess
@@ -74,7 +75,15 @@ FIX = {
     "invader": f"run '{L} repos' (public source repos only, no game files)",
     "emulator": f"run '{L} install flycast' (asks before it downloads anything)",
     "path": f"the saved path does not exist: run '{L} setup' and pick it again",
+    "python-package": "python -m pip install {pkg}   (the launcher offers this when a build step needs it)",
 }
+# The Python packages the asset tools import: the one list the doctor, the build recovery and an update read.
+PY_REQUIREMENTS = (("numpy", "numpy"), ("PIL", "Pillow"))
+# Updates (the user, 2026-10-26): opt-in, a plain `git fetch` of main only, a badge, and an Update that never discards anything.
+UPDATE_URL = "https://github.com/JiltedValkyrie/dc-halo.git"
+UPDATE_BRANCH = "main"
+UPDATE_EVERY = 24 * 60 * 60   # seconds between two automatic checks (a launcher start always checks once)
+UPDATE_KEYS = ("UPDATE_CHECK", "UPDATE_LAST")   # in config.local, not in KEYS: not paths, no settings row, no doctor line
 EMULATORS = ("flycast", "demul")   # Flycast first: it is the default pick
 EMU_CHOICES = (*EMULATORS, "ask")   # EMU in config.local; "ask" asks which one at every Play
 # How the player runs the game: what the build makes for each (the words are the user's own).
@@ -247,6 +256,13 @@ def cmd_setup(_):
     return code
 
 
+def mkdcdisc_found():
+    bundled_packer = ROOT / "third_party" / "mkdcdisc" / "build" / "mkdcdisc.exe"
+    legacy_packer = ROOT / "tools" / "bin" / "mkdcdisc.exe"
+    packer = os.environ.get("MKDCDISC") or str(bundled_packer if bundled_packer.is_file() else legacy_packer)
+    return Path(packer).is_file() or shutil.which("mkdcdisc") is not None
+
+
 def run_checks(cfg):
     """[(level, message, fix, group)] for every doctor line; level is ok, FAIL or info, fix is set on a FAIL."""
     out = []
@@ -309,11 +325,10 @@ def run_checks(cfg):
         chk(exe.exists(), "sh-elf-gcc found", FIX["sh-elf-gcc"])
     chk(shutil.which("make") is not None or (Path(os.environ.get("MSYS2_ROOT") or "C:/msys64") / "usr" / "bin" / "make.exe").exists(),
         "make available (PATH or MSYS2)", FIX["make"])
-    bundled_packer = ROOT / "third_party" / "mkdcdisc" / "build" / "mkdcdisc.exe"
-    legacy_packer = ROOT / "tools" / "bin" / "mkdcdisc.exe"
-    packer = os.environ.get("MKDCDISC") or str(bundled_packer if bundled_packer.is_file() else legacy_packer)
-    chk(Path(packer).is_file() or shutil.which("mkdcdisc") is not None,
-        "mkdcdisc available (third_party build/, legacy tools/bin/, MKDCDISC or PATH)", FIX["mkdcdisc"])
+    chk(mkdcdisc_found(), "mkdcdisc available (third_party build/, legacy tools/bin/, MKDCDISC or PATH)", FIX["mkdcdisc"])
+    for module, package in PY_REQUIREMENTS:
+        chk(importlib.util.find_spec(module) is not None, f"Python package {package} available (asset tools)",
+            FIX["python-package"].format(pkg=package))
     chk(shutil.which("ffmpeg") is not None, "FFmpeg available for Xbox menu audio decoding", FIX["ffmpeg"])
     invader = ROOT / "third_party" / "invader" / "src" / "tag" / "hek" / "definition"
     chk(invader.is_dir(), "Invader tag definitions available", FIX["invader"])
@@ -713,6 +728,158 @@ def cmd_repos(_, ask=None):
     return code
 
 
+def missing_build_deps(cfg):
+    """[(install name, why)] of what a build step needs and this machine lacks: Python packages, FFmpeg, mkdcdisc.
+    The names are `pip:<package>`, `ffmpeg` or an INSTALLERS key."""
+    out = [(f"pip:{package}", f"Python package {package}") for module, package in PY_REQUIREMENTS
+           if importlib.util.find_spec(module) is None]
+    if not shutil.which("ffmpeg"):
+        out.append(("ffmpeg", "FFmpeg"))
+    if not mkdcdisc_found():
+        out.append(("mkdcdisc", "mkdcdisc (disc image builder)"))
+    return out
+
+
+def build_dep_fix(name):
+    if name.startswith("pip:"):
+        return FIX["python-package"].format(pkg=name[4:])
+    return FIX[name]
+
+
+def install_build_dep(name, cfg, ask=input, say=print):
+    """Offer to install one missing build dependency with the existing install paths; True when it is there now.
+    Always a visible question first, never a silent download."""
+    if name.startswith("pip:"):
+        package = name[4:]
+        if not confirm(f"A build step needs the Python package {package}. Install it with pip now?", ask):
+            return False
+        say(f"Installing {package} ...\n")
+        return subprocess.call([sys.executable, "-m", "pip", "install", package]) == 0
+    if name == "mkdcdisc":
+        if not confirm("A build step needs mkdcdisc. Set it up now (clone and build)?", ask):
+            return False
+        return run_installer("mkdcdisc", cfg, ask) == 0 and mkdcdisc_found()
+    if name == "ffmpeg" and shutil.which("winget"):
+        if confirm("A build step needs FFmpeg. Install it with winget (winget install Gyan.FFmpeg)?", ask):
+            subprocess.call(["winget", "install", "Gyan.FFmpeg"])
+            say("FFmpeg is installed. Close and reopen the launcher so it is on PATH, then build again.\n")
+        return False
+    return False
+
+
+def make_recover(cfg, ask=input, say=print):
+    """The `recover(label)` hook of run_streaming: after a failed step, offer what is missing; True when something was installed."""
+    def recover(_label):
+        missing = missing_build_deps(cfg)
+        if not missing:
+            return False
+        say("\nThe step failed and something the build needs is missing: " + ", ".join(why for _, why in missing) + ".\n")
+        fixed = False
+        for name, why in missing:
+            if install_build_dep(name, cfg, ask, say):
+                fixed = True
+            else:
+                say(f"Not installed: {why}. Fix by hand: {build_dep_fix(name)}\n")
+        return fixed
+    return recover
+
+
+def git_run(args, run=subprocess.run, timeout=90):
+    """git in this checkout; never prompts for a password. Raises OSError / TimeoutExpired like subprocess does."""
+    return run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, timeout=timeout,
+               env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+
+
+def update_choice(file_cfg):
+    """True / False once she answered the first-run question, None while it was never asked (nothing is checked then)."""
+    return {"yes": True, "no": False}.get((file_cfg.get("UPDATE_CHECK") or "").strip().lower())
+
+
+def update_check_due(file_cfg, now, boot=False):
+    """An automatic check runs only after a yes, at a launcher start, or once a day after the last one."""
+    if update_choice(file_cfg) is not True:
+        return False
+    try:
+        last = float(file_cfg.get("UPDATE_LAST") or 0)
+    except ValueError:
+        last = 0
+    return boot or now - last >= UPDATE_EVERY or last > now
+
+
+def remember_update_values(**values):
+    """Write UPDATE_CHECK / UPDATE_LAST into config.local without touching any other line."""
+    save({**load_file(), **{k: str(v) for k, v in values.items() if k in UPDATE_KEYS}})
+
+
+def check_for_update(url=UPDATE_URL, run=git_run):
+    """How many commits the main branch on GitHub has that this checkout lacks, or None when anything is odd (no network,
+    not a git checkout, a timeout): the badge stays off and nothing is said. The only network call is a fetch of main."""
+    try:
+        if run(["rev-parse", "--is-inside-work-tree"]).returncode != 0:
+            return None
+        if run(["fetch", "--quiet", "--no-tags", url, UPDATE_BRANCH]).returncode != 0:
+            return None
+        counted = run(["rev-list", "--count", "HEAD..FETCH_HEAD"])
+        return int(counted.stdout.strip()) if counted.returncode == 0 else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def apply_update(url=UPDATE_URL, run=git_run):
+    """Pull main by fast-forward only. Returns (ok, plain message). A changed file, another branch or a history that does not
+    line up is refused with what to do; nothing is ever discarded, overwritten or reset."""
+    try:
+        branch = run(["rev-parse", "--abbrev-ref", "HEAD"])
+        if branch.returncode != 0:
+            return False, "This folder is not a git checkout (a downloaded zip?), so it cannot update itself. Clone the project to get updates."
+        if branch.stdout.strip() != UPDATE_BRANCH:
+            return False, (f"You are on the branch '{branch.stdout.strip()}'. The launcher only updates '{UPDATE_BRANCH}'. "
+                           f"Switch with: git switch {UPDATE_BRANCH}   Nothing was changed.")
+        dirty = run(["status", "--porcelain", "--untracked-files=no"]).stdout.strip()
+        if dirty:
+            return False, ("You have changes that are not committed (" + dirty.splitlines()[0].strip() + (", ..." if len(dirty.splitlines()) > 1 else "")
+                           + "). The launcher never overwrites them. Commit them, or move them aside, then press Update again. Nothing was changed.")
+        if run(["fetch", "--quiet", "--no-tags", url, UPDATE_BRANCH]).returncode != 0:
+            return False, "Could not reach GitHub. Nothing was changed; try again when you are online."
+        old = run(["rev-parse", "HEAD"]).stdout.strip()
+        if run(["merge-base", "--is-ancestor", "FETCH_HEAD", "HEAD"]).returncode == 0:
+            return True, "Already up to date."
+        if run(["merge-base", "--is-ancestor", "HEAD", "FETCH_HEAD"]).returncode != 0:
+            return False, ("Your main has commits that GitHub's main does not, so it cannot be brought up to date by a plain pull "
+                           "(it is not a fast-forward). Nothing was changed. Merge or rebase by hand with git.")
+        merged = run(["merge", "--ff-only", "--quiet", "FETCH_HEAD"])
+        if merged.returncode != 0:
+            return False, "git could not update: " + (merged.stderr.strip().splitlines() or ["unknown reason"])[0] + " Nothing was changed."
+        new = run(["rev-parse", "HEAD"]).stdout.strip()
+        count = run(["rev-list", "--count", f"{old}..{new}"]).stdout.strip()
+        return True, f"Updated: {count} new commit(s) ({old[:7]} to {new[:7]})."
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, f"git could not run: {exc}. Nothing was changed."
+
+
+def failing_requirements(cfg):
+    """[{message, fix}] for every doctor FAIL: the one list an update compares before and after."""
+    return [{"message": m, "fix": f} for level, m, f, _g in run_checks(cfg) if level == "FAIL"]
+
+
+def cmd_requirements(_):
+    """Print the failing doctor checks as JSON (the launcher runs this in the NEW code after an update)."""
+    print(json.dumps(failing_requirements(load())))
+    return 0
+
+
+def new_requirements(before, run=subprocess.run):
+    """What the updated code needs that was not already a problem: asks the new launcher.py on disk (this process still holds
+    the old code). Returns [{message, fix}], or None when the new code cannot be asked."""
+    try:
+        done = run([sys.executable, str(ROOT / "launcher" / "launcher.py"), "requirements"], capture_output=True, text=True, timeout=120)
+        after = json.loads(done.stdout.strip().splitlines()[-1])
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return None
+    known = {b["message"] for b in before}
+    return [a for a in after if a["message"] not in known]
+
+
 def kos_env(cfg):
     env = dict(os.environ)
     env.update({k: v for k, v in cfg.items() if v})
@@ -784,6 +951,9 @@ def cmd_build(_):
     for n, (label, argv) in enumerate(steps, 1):
         print(f"\n== Build step {n} of {len(steps)}: {label} ==", flush=True)
         result = subprocess.call(argv, env=kos_env(cfg))
+        if result and sys.stdin.isatty() and make_recover(cfg, input, print)(label):
+            print(f"\n== Build step {n} of {len(steps)}: {label} (second try) ==", flush=True)
+            result = subprocess.call(argv, env=kos_env(cfg))
         if result:
             print(f"\nBuild stopped in step {n} ({label}), exit code {result}. Read the lines above for the reason; "
                   f"'{L} doctor' checks your setup.", file=sys.stderr)
@@ -920,21 +1090,30 @@ def stop_build_now(state, wait=3.0):
     stop_tree(state.get("proc"))
 
 
-def run_streaming(steps, env, emit, popen=subprocess.Popen, on_proc=None, stopped=lambda: False):
+def _run_step(argv, env, emit, popen, on_proc, stopped):
+    """One build step: its lines go to emit; returns the exit code."""
+    proc = popen(argv, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+    if on_proc:
+        on_proc(proc)
+    if stopped():   # Stop landed between two steps: the new process was not registered yet
+        stop_tree(proc)
+    for line in proc.stdout:
+        emit(line)
+    return proc.wait()
+
+
+def run_streaming(steps, env, emit, popen=subprocess.Popen, on_proc=None, stopped=lambda: False, recover=None):
     """Run [(label, argv)] one after another, sending every output line to emit(text). Returns 0, the first failing exit
-    code, or STOPPED when `stopped()` turned true (on_proc(proc) hands the running process to whoever may stop it)."""
+    code, or STOPPED when `stopped()` turned true (on_proc(proc) hands the running process to whoever may stop it).
+    A failing step asks recover(label) once; when that fixed something (an installed package) the step runs again, once."""
     for n, (label, argv) in enumerate(steps, 1):
         if stopped():
             break
         emit(f"\n== Build step {n} of {len(steps)}: {label} ==\n")
-        proc = popen(argv, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
-        if on_proc:
-            on_proc(proc)
-        if stopped():   # Stop landed between two steps: the new process was not registered yet
-            stop_tree(proc)
-        for line in proc.stdout:
-            emit(line)
-        code = proc.wait()
+        code = _run_step(argv, env, emit, popen, on_proc, stopped)
+        if code and not stopped() and recover is not None and recover(label):
+            emit(f"\n== Build step {n} of {len(steps)}: {label} (second try) ==\n")
+            code = _run_step(argv, env, emit, popen, on_proc, stopped)
         if stopped():
             break
         if code:
@@ -1033,6 +1212,7 @@ def cmd_gui(_):
         now = fields()
         c = gui_config_to_save(file_cfg, now, image_var.get(), built_image({**cfg, **{k: v for k, v in now.items() if v.strip()}}),
                                edited={k for k, v in now.items() if v != shown.get(k)})
+        c.update({k: v for k, v in load_file().items() if k in UPDATE_KEYS})   # the update check writes these behind the window
         save(c)
         file_cfg = load_file()
         shown.update(now)
@@ -1120,11 +1300,20 @@ def cmd_gui(_):
         clear_log()
         lines = queue.Queue()
 
+        def ask_from_worker(prompt):   # a dialog must open on the window thread: the pump below shows it and wakes the worker
+            box = {"answer": "n", "done": threading.Event()}
+            lines.put(("ask", prompt, box))
+            while not box["done"].wait(0.2):
+                if stop["on"]:
+                    return "n"
+            return box["answer"]
+
         def work():
             code = 1
             try:
                 code = run_streaming(build_steps(c), kos_env(c), lambda t: lines.put(("text", t)),
-                                     on_proc=lambda p: stop.update(proc=p), stopped=lambda: stop["on"])
+                                     on_proc=lambda p: stop.update(proc=p), stopped=lambda: stop["on"],
+                                     recover=make_recover(c, ask_from_worker, lambda t: lines.put(("text", t))))
             except Exception as exc:   # a missing powershell or a bad path must not leave the window stuck in "building"
                 lines.put(("text", f"\nThe build could not run: {exc}\n"))
             finally:
@@ -1136,8 +1325,11 @@ def cmd_gui(_):
         def pump():
             try:
                 while True:
-                    kind, value = lines.get_nowait()
-                    if kind == "text":
+                    kind, value, *extra = lines.get_nowait()
+                    if kind == "ask":
+                        extra[0]["answer"] = gui_ask(value)
+                        extra[0]["done"].set()
+                    elif kind == "text":
                         say(value)
                     else:
                         building["on"] = False
@@ -1241,6 +1433,98 @@ def cmd_gui(_):
         update_built()
 
     ttk.Button(start, text="Check everything", command=lambda: run_check(cmd_doctor)).grid(row=5, column=0, sticky="w", pady=(8, 0))
+
+    # ---- Updates: opt-in check of the main branch on GitHub, a badge, and an Update that never discards anything ------
+    badge = tk.StringVar()
+    update_bar = ttk.Frame(start)
+    update_bar.grid(row=5, column=1, columnspan=2, sticky="e", pady=(8, 0))
+    badge_label = ttk.Label(update_bar, textvariable=badge, foreground="#b45309", font=("TkDefaultFont", 10, "bold"))
+    badge_label.pack(side="left", padx=8)
+    ttk.Button(update_bar, text="Update now", command=lambda: update_now()).pack(side="left")
+    checking = {"on": False}
+    auto_var = tk.BooleanVar(value=update_choice(file_cfg) is True)
+
+    def show_badge(behind):
+        badge.set(f"Update available: {behind} new change{'s' if behind != 1 else ''}" if behind else "")
+        root.title("Halo: DCE launcher" + (" - update available" if behind else ""))
+
+    def check_now(boot=False):
+        """Fetch main in the background and set the badge; nothing is shown when it cannot reach GitHub."""
+        if checking["on"] or not update_check_due(load_file(), time.time(), boot):
+            return
+        checking["on"] = True
+        remember_update_values(UPDATE_LAST=int(time.time()))
+        result = {}
+
+        def work():
+            result["behind"] = check_for_update()
+            result["done"] = True
+        threading.Thread(target=work, daemon=True).start()
+
+        def poll():
+            if not result.get("done"):
+                root.after(300, poll)
+                return
+            checking["on"] = False
+            if result["behind"] is not None:
+                show_badge(result["behind"])
+        poll()
+
+    def set_auto_update():
+        nonlocal file_cfg
+        remember_update_values(UPDATE_CHECK="yes" if auto_var.get() else "no")
+        file_cfg = load_file()
+        shown.update(fields())
+        if auto_var.get():
+            check_now(True)
+        else:
+            show_badge(0)
+
+    def ask_auto_update_once():
+        nonlocal file_cfg
+        if update_choice(file_cfg) is not None:
+            return
+        yes = messagebox.askyesno("Halo: DCE", "Check for Halo: Dreamcast Evolved updates automatically?\n\n"
+                                  "Once a day, and when the launcher starts, it asks GitHub whether a newer version exists "
+                                  "(it only looks at the main branch). It never changes anything unless you press Update now.\n"
+                                  "You can change this in Settings. Update now always works.")
+        auto_var.set(yes)
+        set_auto_update()
+
+    def update_now():
+        if building["on"]:
+            messagebox.showinfo("Halo: DCE", "A build is running. Update after it finishes.")
+            return
+        if not messagebox.askyesno("Update now", "Bring this folder up to date with the main branch on GitHub?\n"
+                                   "Only a clean fast-forward is done; your changes are never touched."):
+            return
+        before = failing_requirements(current())
+        status.set("Updating ...")
+        root.update_idletasks()
+        ok, message = apply_update()
+        status.set(message)
+        if not ok:
+            messagebox.showwarning("Update", message)
+            return
+        show_badge(0)
+        if message.startswith("Already"):
+            messagebox.showinfo("Update", message)
+            return
+        added = new_requirements(before)
+        text = message + "\n\n"
+        if added is None:
+            text += "The new version could not be asked what it needs; Check everything after the restart."
+        elif added:
+            text += "The new version also needs:\n" + "\n".join(f"- {a['message']}\n    {a['fix']}" for a in added)
+        else:
+            text += "The new version needs nothing you do not already have."
+        if messagebox.askyesno("Update", text + "\n\nRestart the launcher now?"):
+            subprocess.Popen([sys.executable, str(Path(__file__).resolve())])
+            root.destroy()
+
+    def update_tick():
+        check_now()
+        root.after(3600 * 1000, update_tick)
 
     # ---- Play ------------------------------------------------------------------------------------------------------
     play.columnconfigure(1, weight=1)
@@ -1358,9 +1642,12 @@ def cmd_gui(_):
     ttk.Label(links, text="DCE needs your own Xbox disc images; it never downloads or ships game files.").pack(side="left", padx=4)
     ttk.Button(links, text="Halo official info (not build input)", command=lambda: webbrowser.open(HALO_MCC_URL)).pack(side="left", padx=4)
 
+    ttk.Checkbutton(links, text="Check for updates automatically (daily and at start)", variable=auto_var, command=set_auto_update).pack(side="left", padx=12)
+
     hint()
     refresh()
     tick()
+    root.after(200, lambda: (ask_auto_update_once(), check_now(True), root.after(3600 * 1000, update_tick)))
     nxt = next_step(checklist(current()))
     if not nxt or nxt["id"] == "play":
         tabs.select(play)   # everything is set up: open on the Play tab
@@ -1383,7 +1670,7 @@ HELP = f"""Halo: DCE launcher. First time? Run 'setup', then follow the line tha
 
 def main():
     cmds = {"gui": cmd_gui, "setup": cmd_setup, "doctor": cmd_doctor, "status": cmd_status, "repos": cmd_repos,
-            "install": cmd_install, "build": cmd_build, "run": cmd_run}
+            "install": cmd_install, "build": cmd_build, "run": cmd_run, "requirements": cmd_requirements}
     if len(sys.argv) < 2:
         try:
             import tkinter  # noqa: F401

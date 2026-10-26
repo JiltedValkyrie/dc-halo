@@ -146,6 +146,7 @@ class BuildTests(Sandbox):
     def test_build_stops_at_the_first_failing_step_and_says_which(self):
         calls = []
         with patch.object(launcher, "load", return_value={}), patch.object(launcher, "build_problem", return_value=None), \
+                patch.object(launcher, "missing_build_deps", return_value=[]), \
                 patch.object(launcher.subprocess, "call", side_effect=lambda argv, env=None: calls.append(argv) or (3 if len(calls) == 2 else 0)):
             code, text = run(launcher.cmd_build, None)
         self.assertEqual(code, 3)
