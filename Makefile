@@ -23,7 +23,10 @@ SRCS    = $(wildcard src/*.c)
 OBJS    = $(patsubst src/%.c,build/%.o,$(SRCS))
 # SH4DOW-DC (third_party/sh4dow-dc/, the standalone soft limb self-shadow library): the game is a client, its header on the include path, its one .c built with the game's flags
 SH4DOW_DC = third_party/sh4dow-dc
-MATHFLAGS += -I$(SH4DOW_DC)/include
+# SH4DOW_COLUMN_MAX 16 (the library's default is 32): a character takes at most 14 columns (level.c HEAD_SS_MAX), so a pack is 528 B, not 1,040; level.c and sh4dow_dc.o agree
+# through MATHFLAGS, and COLUMNS_STAMP rebuilds both when the value changes (the struct sizes must match)
+SH4DOW_COLUMNS = 16
+MATHFLAGS += -I$(SH4DOW_DC)/include -DSH4DOW_COLUMN_MAX=$(SH4DOW_COLUMNS)
 OBJS    += build/sh4dow_dc.o
 MKDCDISC ?= $(if $(wildcard third_party/mkdcdisc/build/mkdcdisc.exe),third_party/mkdcdisc/build/mkdcdisc.exe,$(if $(wildcard tools/bin/mkdcdisc.exe),tools/bin/mkdcdisc.exe,mkdcdisc))
 MENU_ASSETS ?= assets_build/menu
@@ -60,6 +63,14 @@ $(BENCH_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/level.o: $(BENCH_STAMP)
 build/level.o: EXTRA_CFLAGS += -DSHADOW_BENCH=$(SHADOW_BENCH)
+
+# SH4DOW_COLUMNS (above): level.o and sh4dow_dc.o rebuild together whenever it changes
+COLUMNS_STAMP = build/sh4dow_columns_stamp.txt
+$(COLUMNS_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(SH4DOW_COLUMNS)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/level.o build/sh4dow_dc.o: $(COLUMNS_STAMP)
 
 # FIREFIGHT_BSP_ARENA (make argument or environment): 1, the default since her arena image boot (2026-10-25), adds the host's real-level arenas (level.c, src/firefight_arenas.h;
 # 69 ARENA) to OUTPOST FIREFIGHT's ARENA row after the flat PURGATORY and TERMINUS; 0 offers the flat two only. The stamp rebuilds level.o whenever the value changes.
