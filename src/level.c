@@ -41,6 +41,7 @@
 #include "controls_dc.h"
 #include "frame_profile.h"
 #include "perf_window.h"
+#include "kos_perf_core.h"   /* the KOS tab: SH4 performance counters through KOS perf_cntr_* (src/kos_perf.c) */
 #include "perf_layout.h"
 #include "audio.h"
 #include "collision.h"
@@ -14293,201 +14294,14 @@ static void diag_track(uint64_t frame_us) {
     if(cinema_mode && frame_us>50000) diag_cut_late_total++;
 }
 
-/* VERBOSE rows: only what is needed to place a fault. Cutscene: timeline vs
- * wall clock (missed cues), camera and the actor nearest to it (camera inside
- * a head), actor ground height (sunk models). Gameplay: position/ground,
- * tutorial and script gate, voice/music, actors, frame spikes. */
+/* One row of the ASSETS and FOGGY lists: a shadow under the text. (The old VERBOSE text rows went with the KOS panel: docs/PROFILING.md.) */
 static void verbose_row(float y,const char *line) {
     hud_small_text(19,y+1,line,0xe0000000);
     hud_small_text(18,y,line,0xffffe8a0);
 }
 
-static void vb_row(float y,const char *line);
-static void verbose_build(float y) {
-    char line[160];
-    if(frame_profile.valid) {
-        const double *m=frame_profile.mean;
-        double busy=100.0*(frame_profile.frame_ms-m[FP_WAIT])/frame_profile.frame_ms;
-        snprintf(line,sizeof(line),"FRAME %.1fms busy %.1f%% worst %.1fms hitches %u (0.5s avg)",frame_profile.frame_ms,busy,frame_profile.worst_ms,frame_profile.hitches);
-        vb_row(y,line);
-        snprintf(line,sizeof(line),"ms update %.1f vis %.1f BSP %.1f models %.1f anim %.1f input %.1f",m[FP_UPDATE],m[FP_VISIBILITY],m[FP_BSP],m[FP_MODELS],m[FP_ANIMATION],m[FP_INPUT]);
-        vb_row(y+14,line);
-        snprintf(line,sizeof(line),"ms audio %.1f upload %.1f wait %.1f present %.1f HUD %.1f other %.1f shadow %.1f vblank %.1f",m[FP_AUDIO],m[FP_UPLOAD],m[FP_WAIT],m[FP_PRESENT],m[FP_HUD],m[FP_OTHER],m[FP_SHADOW],m[FP_VBLANK]);
-        vb_row(y+28,line);
-        snprintf(line,sizeof(line),"ms AI %.1f physics %.1f script %.1f actors %.1f FX %.1f detail %.1f refl %.1f soft %.2f (mc %u wall %u obj)",m[FP_AI],m[FP_PHYSICS],m[FP_SCRIPT],m[FP_ACTORS],m[FP_FX],m[FP_DETAIL],refl_us_f*0.001f,soft_us_f*0.001f,(unsigned)mc_wall_f,(unsigned)mc_obj_f);
-        vb_row(y+42,line);
-    } else vb_row(y,"FRAME timing warming up");
-    snprintf(line,sizeof(line),"DRAW chunks %lu detail %lu chief %lu transformed %lu submitted %lu list-full %lu",(unsigned long)frame_chunks,
-             (unsigned long)frame_detail_chunks,(unsigned long)hero_detail_f,(unsigned long)frame_transforms,(unsigned long)frame_vertices,(unsigned long)(prof_budget_hits-frame_budget_start));
-    vb_row(y+56,line);
-    /* VTX: the largest frame's TA vertex buffer use since pvr_init (KOS pvr_misc.c reads PVR_TA_VERTBUF_POS at every render
-     * start), against the 2 MiB level_pvr.vertex_buf_size: the measured headroom before that size is cut (both banks shrink). */
-    pvr_stats_t vstat;
-    unsigned long vtx_max_kb=pvr_get_stats(&vstat)==0?(unsigned long)(vstat.vtx_buffer_used_max/1024):0;
-    snprintf(line,sizeof(line),"PEAK RAM %lu KB  VRAM %lu KB  VTX %lu/%lu KB  AICA %lu KB",
-             (unsigned long)(resource_peak_ram/1024),(unsigned long)(resource_peak_vram/1024),
-             vtx_max_kb,(unsigned long)(level_pvr.vertex_buf_size/1024),(unsigned long)(resource_peak_audio/1024));
-    vb_row(y+70,line);
-    {   /* VOL: the shadow volumes (draw_shadow_volumes): the modifier bins' VRAM, volumes / modifier triangles / heroes sent, the cheap-shadow factor.
-         * Demul check: volumes counted here but no darkening on screen = the emulator ignores the modifier list. "reload": the option needs a level load. */
-        char vol[112]="";   /* m2 (WORLD SERIES (HIGH)): 64 B two-volume vertices last frame, each two units of the list budget (the VTX row's peak KB is the TA buffer's) */
-        if(shadow_mod_on && shadow_tint) snprintf(vol,sizeof(vol),"  VOL %luKB %lu vol %lu tri %lu hero %lu mesh %.2fms m2 %lu",(unsigned long)shadow_mod_kb,(unsigned long)sv_frame_volumes,
-                                   (unsigned long)sv_frame_tris,(unsigned long)sv_frame_heroes,(unsigned long)sv_frame_mesh,ws_us_f*0.001f,(unsigned long)prof_mod2_vertices);
-        else if(shadow_mod_on) snprintf(vol,sizeof(vol),"  VOL %luKB %lu vol %lu tri %lu hero %lu mesh %.2fms sc %.2f",(unsigned long)shadow_mod_kb,(unsigned long)sv_frame_volumes,
-                                   (unsigned long)sv_frame_tris,(unsigned long)sv_frame_heroes,(unsigned long)sv_frame_mesh,ws_us_f*0.001f,sv_scale);
-        else if(shadow_volume_mode) snprintf(vol,sizeof(vol),"  VOL reload");
-        snprintf(line,sizeof(line),"GPU screen %.1fms (%s%s direct)%s",stats_present_ns*1e-6,screen_low?"320x240":screen_wide?"768x480":"640x480",screen_fsaa?" AA 2X":"",vol);
-    }
-    vb_row(y+84,line);
-    { unsigned body_tested, body_capped;   /* BODY: last tick's hits tested on the posed mesh / left to the bands by GP_BODY_TESTS_PER_TICK */
-      gameplay_body_test_stats(&body_tested, &body_capped);
-      snprintf(line,sizeof(line),"TRACE sight %lu fire %lu steer %lu pick %lu move %lu proj %lu plyr %lu body %u+%u",(unsigned long)perf_frame.trace_sight,
-               (unsigned long)perf_frame.trace_fire,(unsigned long)perf_frame.trace_steer,(unsigned long)perf_frame.trace_pick,
-               (unsigned long)perf_frame.trace_move,(unsigned long)perf_frame.trace_proj,(unsigned long)perf_frame.trace_player,body_tested,body_capped); }
-    vb_row(y+98,line);
-    snprintf(line,sizeof(line),"COLL pt %lu boxT %lu faceT %lu  PRED %lu",(unsigned long)coll_frame.point_traces,
-             (unsigned long)coll_frame.sheet_boxtests,(unsigned long)coll_frame.sheet_facetests,(unsigned long)perf_frame.script_preds);
-    vb_row(y+112,line);
-    snprintf(line,sizeof(line),"CULL walks %lu ovf %lu rej %lu byp %lu clip %lu face %lu box %lu wall %lu",(unsigned long)cull_walks_f,(unsigned long)cull_ovf_f,
-             (unsigned long)cull_rej_f,(unsigned long)cull_byp_f,(unsigned long)cull_clip_f,(unsigned long)cone_skipped_f,(unsigned long)box_skipped_f,(unsigned long)occluded_f);
-    vb_row(y+126,line);
-    unsigned dormant_actors=0;   /* PERF_PLAN phase 7: living resident actors asleep outside the player's PVS */
-    for(int i=0;i<GP_MAX_ACTORS;i++) dormant_actors+=gameplay.actors[i].occupied && gameplay.actors[i].state!=GP_DEAD && gameplay.actors[i].dormant;
-    snprintf(line,sizeof(line),"SIM ai %lu gp %lu drop %lu dorm %u  MOVE %s %lu+%u mv %lu pr %luus rst %lu/%lu",(unsigned long)sim_ai_f,(unsigned long)sim_gp_f,(unsigned long)gameplay.dropped_ticks,dormant_actors,
-             amove_mode(),(unsigned long)(amove_f.moves+amove_f.settles-amove_f.player_steps),amove_f.player_steps>99u ? 99u : (unsigned)amove_f.player_steps,(unsigned long)amove_f.probes,(unsigned long)amove_f.us,(unsigned long)amove_f.resets,(unsigned long)amove_f.fallback_rows);   /* OpenCE mover (src/actor_mover.c) for the actors AND the player: mode (bip = OpenCE mover, old = the trace mover: no .dcm, a stale one or a short heap), actor steps this frame (+ gravity settles) + the player's steps (1 per frame while it walks on the mover), stateless probes, microseconds in it, state resets / rows that fell back to the GP kind */
-    vb_row(y+140,line);
-    snprintf(line,sizeof(line),"FXSPLIT update %.1f fx %.1f proj %.1f hud %.1f emit %.1f ms (last render)",fx_us_f[0]*.001f,fx_us_f[1]*.001f,fx_us_f[2]*.001f,fx_us_f[3]*.001f,fx_us_f[4]*.001f);
-    vb_row(y+154,line);
-    snprintf(line,sizeof(line),"MODSPLIT ms rig %.1f op %.1f tr %.1f  verts rig %lu op %lu tr %lu",mod_us_f[0]*.001f,mod_us_f[1]*.001f,mod_us_f[2]*.001f,
-             (unsigned long)mod_vtx_f[0],(unsigned long)mod_vtx_f[1],(unsigned long)mod_vtx_f[2]);
-    vb_row(y+168,line);
-    snprintf(line,sizeof(line),"PARTS vtx loop %.1f tri loop %.1f ms  parts %lu tris %lu  frame tris %lu",part_f[0]*.001f,part_f[1]*.001f,
-             (unsigned long)part_f[2],(unsigned long)part_f[3],(unsigned long)frame_triangles);
-    vb_row(y+182,line);
-    snprintf(line,sizeof(line),"HUDSPLIT upd %.1f wpn %.1f unit %.1f sens %.1f nav %.1f msg %.1f scr %.1f  pips %.1f ms %lu",
-             hud_prof_f[0]*.001f,hud_prof_f[1]*.001f,hud_prof_f[2]*.001f,hud_prof_f[3]*.001f,hud_prof_f[4]*.001f,hud_prof_f[5]*.001f,
-             hud_prof_f[6]*.001f,hud_prof_f[7]*.001f,(unsigned long)hud_pips_f);
-    vb_row(y+196,line);
-    /* CHARS: the non-hero characters of the last opaque pass (draw_models character_floor): near / far / card, near kept by the floor, their list vertices */
-    snprintf(line,sizeof(line),"CHARS near %lu far %lu card %lu  floor kept %lu  verts %lu  latch %d",(unsigned long)char_near,(unsigned long)char_far,
-             (unsigned long)char_card,(unsigned long)char_kept,(unsigned long)char_verts,actor_tris_low);
-    vb_row(y+210,line);
-    /* SKY: the sky of the last frame (sky_depth.h). depth safe = the 1/w band above the background plane, legacy = the old 1e-12 .. 1e-9 and KOS zclip 0.0001
-     * (L + R in the pause menu swaps them live). parts = sky headers sent first in the OP list and again in the TR list, tris / verts / quads what they sent,
-     * z the smallest and largest 1/w written (the world's smallest is 1/far clip), skip = parts whose texture did not upload (no part = nothing to see). */
-    snprintf(line,sizeof(line),"SKY %s zclip %g parts %lu tris %lu verts %lu quads %lu z %.1e..%.1e skip %u idx %d",sky_depth_legacy?"legacy":"safe",(double)sky_zclip(sky_depth_legacy),
-             (unsigned long)sky_last.parts,(unsigned long)sky_last.tris,(unsigned long)sky_last.verts,(unsigned long)sky_last.quads,
-             (double)(sky_last.zmin>sky_last.zmax?0.0f:sky_last.zmin),(double)sky_last.zmax,(unsigned)sky_skipped,sky_index);
-    vb_row(y+224,line);
-    y+=238;
-    unsigned long worst=prof_worst_ms;
-    /* POSE: the posed node-sphere cull (pose_cull_setup) of the render before. cull = placements skipped whole / tested, parts skipped and the vertices in them
-     * (not in DRAW transformed), inside = tested placements wholly inside the view (vertex loop without outcodes would apply; counted at VERBOSE only), cine = cutscene clip placements
-     * that reached the draw (with or without the skip). Both passes of the render add. */
-    char pose_line[160];
-    snprintf(pose_line,sizeof(pose_line),"POSE cull %lu/%lu  parts %lu verts %lu  inside %lu  cine %lu",(unsigned long)pcull_f[PCULL_SKIPPED],
-             (unsigned long)pcull_f[PCULL_TESTED],(unsigned long)pcull_f[PCULL_PARTS],(unsigned long)pcull_f[PCULL_VERTS],
-             (unsigned long)pcull_f[PCULL_INSIDE],(unsigned long)pcull_f[PCULL_CINEMA]);
-    if(cinema_mode) {
-        const cinematic_frame_t *f=cinematic_frame();
-        if(!f) return;
-        float wall=(timer_ms_gettime64()-diag_cut_start_ms)*.001f;
-        snprintf(line,sizeof(line),"SYNC wall %.1fs  timeline %.1fs  drift %+.1fs  late %lu  worst %lums  dlg %s",
-                 wall,f->elapsed,wall-f->elapsed,(unsigned long)diag_cut_late_total,worst,dialogue_busy()?"playing":"idle");
-        vb_row(y,line);
-        snprintf(line,sizeof(line),"CAM %.2f %.2f %.2f  yaw %.2f pit %.2f  fov %.2f  bsp %u",
-                 cam[0],cam[1],cam[2],yaw,pitch,f->fov,(unsigned)f->bsp);
-        vb_row(y+14,line);
-        int best=-1;float best_d=1e30f;
-        for(uint32_t i=0;i<f->actor_count;i++) {
-            const float *p=f->actors[i].position;
-            float dx=p[0]-cam[0],dy=p[1]-cam[1],dz=p[2]-cam[2],d=dx*dx+dy*dy+dz*dz;
-            if(d<best_d) { best_d=d;best=(int)i; }
-        }
-        if(best>=0) {
-            const cinematic_actor_t *a=&f->actors[best];
-        snprintf(line,sizeof(line),"NEAR obj %lu tag %lu  dist %.2f  at %.2f %.2f %.2f  anim %ld  actors %lu",
-                     (unsigned long)a->object_index,(unsigned long)a->model_tag,shz_sqrtf(best_d),a->position[0],a->position[1],a->position[2],
-                     (long)a->animation_index,(unsigned long)f->actor_count);
-        } else snprintf(line,sizeof(line),"NEAR none  actors 0");
-        vb_row(y+28,line);
-        snprintf(line,sizeof(line),"CARDS %lu drawn  %lu missing extras  %lu KB atlas",
-                 (unsigned long)frame_cards,(unsigned long)frame_card_missing,(unsigned long)(card_vram/1024));
-        vb_row(y+42,line);
-        vb_row(y+56,pose_line);
-        dialogue_diag_line(0,line,sizeof(line));vb_row(y+70,line);   /* the stream margins and the sound effect voices (audio_diag.h): real hardware */
-        dialogue_diag_line(1,line,sizeof(line));vb_row(y+84,line);
-        dialogue_diag_line(2,line,sizeof(line));vb_row(y+98,line);
-        sfx_diag_line(line,sizeof(line));vb_row(y+112,line);
-    } else {
-        int live=0;
-        float near_d=1e30f;
-        for(int i=0;i<GP_MAX_ACTORS;i++) if(gameplay.actors[i].occupied) {
-            live++;
-            const float *p=gameplay.actors[i].pos;
-            float dx=p[0]-cam[0],dy=p[1]-cam[1],dz=p[2]-cam[2],d=dx*dx+dy*dy+dz*dz;
-            if(d<near_d) near_d=d;
-        }
-        snprintf(line,sizeof(line),"POS %.2f %.2f %.2f  yaw %.2f pit %.2f  ground %d  hp %.0f sh %.0f",
-                 cam[0],cam[1],cam[2],yaw,pitch,player_grounded,gameplay.player.health,gameplay.player.shield);
-        vb_row(y,line);
-        snprintf(line,sizeof(line),"SCRIPT stage %u  armed %d  event %s  voiceq %u  dlg %s  music %ld",
-                 (unsigned)campaign.state.stage,campaign_armed,campaign.pending_valid?"WAITING":"none",voice_write-voice_read,
-                 dialogue_busy()?"playing":"idle",(long)campaign_music);
-        vb_row(y+14,line);
-        if(live) snprintf(line,sizeof(line),"ACTORS %d live  nearest %.1f  fps %.0f  worst %lums",live,shz_sqrtf(near_d),fps_shown,worst);
-        else snprintf(line,sizeof(line),"ACTORS none live  fps %.0f  worst %lums",fps_shown,worst);
-        vb_row(y+28,line);
-        unsigned carded=0;
-        for(uint32_t i=0;i<model_count;i++) carded+=models[i].card_mem!=NULL || models[i].motion_cards!=NULL;
-        snprintf(line,sizeof(line),"CARDS %lu drawn  %u models  %lu KB  pressure %d",
-                 (unsigned long)frame_cards,carded,(unsigned long)(card_vram/1024),lod_pressure);
-        vb_row(y+42,line);
-        if(vehicle_ready) {
-            int live_vehicles=0,seated=0;
-            for(int i=0;i<VEHICLE_MAX;i++) if(vehicles.v[i].created) { live_vehicles++;seated+=vehicle_occupied(&vehicles.v[i]); }
-            snprintf(line,sizeof(line),"VEHICLES %d live  %d seated  %lu tris drawn  %lu traces  evict %lu refused %lu  verts left %lu",live_vehicles,seated,
-                     (unsigned long)vehicle_tris_frame,(unsigned long)vehicle_traces_frame,(unsigned long)vehicles.evictions,(unsigned long)vehicles.create_refused,(unsigned long)verts_left);
-            vb_row(y+56,line);
-        }
-        char vrows[6][96];
-        int nv=vram_rows(vrows);
-        for(int i=0;i<nv;i++) vb_row(y+70+14*i,vrows[i]);
-        snprintf(line,sizeof(line),"VIS home %d  PVS %lu  clu %lu of %lu  chunks %lu  walks %lu  doors %lu of %lu  leak %lu",vis_home_f,(unsigned long)vis_pvs_f,
-                 (unsigned long)vis_portal_f,(unsigned long)counts[1],(unsigned long)chunk_order_count,(unsigned long)portal_walks,
-                 (unsigned long)portal_door_skips,(unsigned long)portal_door_covered,(unsigned long)door_leak_chunks);   /* clu: clusters left after the portal rectangles; doors: gated this frame of the BSP's covered portals; leak: chunks kept only by the leak rule */
-        vb_row(y+98,line);
-        for(int i=0;i<2;i++) if(hot_model[i].tris) {
-            const char *hn=asset_tag_name(hot_model[i].tag);
-            snprintf(line,sizeof(line),"HOT %lu tris %.1f wu cluster %d %.46s",(unsigned long)hot_model[i].tris,hot_model[i].dist,hot_model[i].cluster,hn?hn:"?");
-            vb_row(y+112+14*i,line);
-        }
-        vb_row(y+140,pose_line);
-        hud_game_diag_row(line,sizeof(line));   /* MSGDIAG */
-        vb_row(y+154,line);
-        dialogue_diag_line(0,line,sizeof(line));vb_row(y+168,line);   /* the stream margins and the sound effect voices (audio_diag.h): real hardware */
-        dialogue_diag_line(1,line,sizeof(line));vb_row(y+182,line);
-        dialogue_diag_line(2,line,sizeof(line));vb_row(y+196,line);
-        sfx_diag_line(line,sizeof(line));vb_row(y+210,line);
-        {   /* WATER fx: which case a boot hit (no .dcw = tests 0; mat28 override = a foot on a floor that is not material 28 but under water) */
-            const matfx_stats_t *mw=matfx_stats();
-            snprintf(line,sizeof(line),"WATER fx: under=%lu of %lu  mat28 override=%lu  rows air-skip %lu water-skip %lu  tier %d  planes %lu  shots %lu/%lu",(unsigned long)mw->under,
-                     (unsigned long)mw->water_tests,(unsigned long)mw->mat28,(unsigned long)mw->env_air,(unsigned long)mw->env_water,matfx_tier(),(unsigned long)water_set.plane_count,
-                     (unsigned long)water_shots_fx,(unsigned long)water_shots);
-            vb_row(y+224,line);
-            const footstep_stats_t *fs=footstep_stats();   /* the vehicle foot's sounds (footstep.h footstep_vehicle) */
-            snprintf(line,sizeof(line),"TYRE snd: %s  slip events %lu  played %lu  dropped %lu  culled %lu  silent %lu",footstep_vehicle_ready() ? "block resident" : "no block",
-                     (unsigned long)fs->vehicle_events,(unsigned long)fs->vehicle_played,(unsigned long)fs->vehicle_dropped,(unsigned long)fs->vehicle_culled,(unsigned long)fs->vehicle_silent);
-            vb_row(y+238,line);
-            snprintf(line,sizeof(line),"DETAIL store failed %u  (pool %s)",detail_guard.failures,detail_pool ? "held" : "none");
-            vb_row(y+252,line);
-        }
-    }
-}
-
-/* VERBOSE text is rebuilt twice a second (about 45 doubles through newlib dtoa cost ~3.9 ms a frame when rebuilt every frame) and
- * only drawn on the other frames. The timing numbers are 0.5 s averages already. */
-#define VB_ROWS 42   /* the audio rows (dialogue_diag_line, sfx_diag_line) took the last of 32 on a busy gameplay screen */
+/* ASSETS and FOGGY text is rebuilt twice a second and only drawn on the other frames. */
+#define VB_ROWS 40   /* the audio rows (dialogue_diag_line, sfx_diag_line) took the last of 32 on a busy gameplay screen */
 static char vb_text[VB_ROWS][160];
 static float vb_y[VB_ROWS];
 static int vb_n;
@@ -14498,20 +14312,7 @@ static void vb_row(float y,const char *line) {
     vb_n++;
 }
 
-static int vb_owner;   /* which tier built vb_text: VERBOSE (2) and ASSETS (3) share the rows */
-
-static void draw_verbose(float y) {
-    static unsigned age=999;
-    static float built_y=-1.0f;
-    static int built_cinema=-1;
-    if(age>=15 || built_y!=y || built_cinema!=cinema_mode || vb_owner!=2) {
-        age=0;built_y=y;built_cinema=cinema_mode;vb_owner=2;
-        vb_n=0;
-        verbose_build(y);
-    }
-    age++;
-    for(int i=0;i<vb_n;i++) verbose_row(vb_y[i],vb_text[i]);
-}
+static int vb_owner;   /* which tier built vb_text: ASSETS (3) or FOGGY (4) */
 
 /* The ASSETS tier (asset_stats.h, docs/PROFILING.md "ASSETS"): a header, then the models drawn this frame by triangles, two to a row, and a tail for the ones the
  * table or the rows left out. Rebuilt twice a second like VERBOSE. Diagnostics only: it reads the counters and changes nothing the game does. */
@@ -14589,32 +14390,40 @@ static void draw_foggy(float y) {
 }
 
 static void ff_tri(const float x[3], const float y[3], uint32_t argb);   /* the flat triangle of the HIT DIRECTION arrows, below */
-/* ---- the VERBOSE perf overlay (DEBUG INFO VERBOSE, the first view = Frame) ----
- * A per phase frame table, share of frame bars, a 240 frame graph with the 60 / 30 / 15 fps guides, then Pie, Memory and Report (the old VERBOSE rows, kept whole in
- * verbose_build). Diagnostic only: it reads frame_profile's exclusive buckets (src/frame_profile.h) and the rolling windows (src/perf_window.h) and changes nothing
+/* ---- the VERBOSE perf overlay (DEBUG INFO VERBOSE, the first view = Pie) ----
+ * Three views: Pie (the frame's phases as a donut and a table), Memory, and KOS (the SH4 performance counters read through KOS perf_cntr_*, src/kos_perf_core.h and
+ * src/kos_perf.c). Diagnostic only: it reads frame_profile's exclusive buckets (src/frame_profile.h) and the rolling windows (src/perf_window.h) and changes nothing
  * the game does. Its own CPU time is its own bucket (FP_OVERLAY) and is left out of every number it shows, in the overlay's "overlay N ms (excluded)" note. What
  * it cannot measure is the PVR's time to render its polygons (the translucent panel and about 1000 quads): that lands in the GPU row of the frame, not in the note.
  * Switch views with the pad: hold L + R, then X = next view, Y = freeze or resume the numbers (perf_pad_poll; the game gets no input while L + R are held).
- * Text is built twice a second; formatting a millisecond value goes through integers (newlib's float printing cost ~3.9 ms for the 45 numbers of the old rows). */
-enum { PERF_VIEW_FRAME, PERF_VIEW_PIE, PERF_VIEW_MEMORY, PERF_VIEW_REPORT };
-static int perf_view;                 /* PERF_VIEW_*, not saved: VERBOSE always opens on Frame after a boot */
+ * The SH4 counters run only while the KOS view is up (and not frozen or paused): the two KOS counters are PRFC0 and PRFC1, PRFC0 is KOS's own nanosecond timer, so
+ * kp_hw_stop gives it back the moment the view is left. Text is built twice a second; formatting a millisecond value goes through integers. */
+enum { PERF_VIEW_PIE, PERF_VIEW_MEMORY, PERF_VIEW_KOS };
+static int perf_view;                 /* PERF_VIEW_*, not saved: VERBOSE always opens on Pie after a boot */
 static int perf_frozen;               /* Y: the windows stop taking frames and the text stops being rebuilt */
 static perf_window_t perf_win;
+static kp_t perf_kp;                  /* the KOS view's counter pairs (kos_perf_core.h) */
 static int perf_fed_prev;             /* the last render fed the windows: a gap (overlay off, other tier) starts them again */
 static float perf_overlay_ms;         /* the overlay's own CPU cost, smoothed over about 20 frames */
 
-typedef struct { char a120[8], a600[8], p95[8], mx[8], pct[6]; float share; unsigned mx_class; } perf_row_t;
+typedef struct { char a120[8], pct[6]; float share; } perf_row_t;
 static struct {
     int valid;
     unsigned age, view;
-    perf_row_t row[PL_PHASES], frame;
-    char sys[120], fps[40], fps_r[64], win[120], note[48], mem[10][120];
+    perf_row_t row[PL_PHASES];
+    char sys[120], fps[40], fps_r[64], note[48], mem[10][120];
     int mem_n;
     unsigned frame_class;
     uint8_t order[PL_PHASES];         /* phases by share, largest first (the pie's legend) */
+    struct { char val[20], share[8]; uint8_t valid; } kos[KP_PAIRS * 2];   /* the KOS view: a row per counter event, pair by pair */
+    char kos_status[96];
+    uint8_t kos_dead;                 /* every measured pair read zero on both counters */
 } perf_ui;
 
 static void perf_feed(void) {
+    /* The counters: on only on the KOS view, not frozen, not paused. Anything else hands PRFC0 back to the KOS timer (kp_end does nothing when they are off). */
+    const int kos = show_stats == 2 && perf_view == PERF_VIEW_KOS && !pause_active && !perf_frozen;
+    if (!kos) kp_end(&perf_kp);
     if (show_stats != 2) { perf_fed_prev = 0; perf_frozen = 0; return; }
     if (pause_active || perf_frozen || !frame_profile.last_total) return;
     if (!perf_fed_prev) { pw_reset(&perf_win); perf_overlay_ms = 0.0f; perf_ui.valid = 0; }
@@ -14629,6 +14438,21 @@ static void perf_feed(void) {
     pw_push(&perf_win, ph, PL_PHASES, total);
     const float ovl = (float)frame_profile.last_us[FP_OVERLAY] * 0.001f;
     perf_overlay_ms = perf_overlay_ms > 0.0f ? perf_overlay_ms + (ovl - perf_overlay_ms) * 0.05f : ovl;
+    if (kos) {
+        const uint64_t now = timer_ns_gettime64();
+        if (perf_kp.running) kp_frame(&perf_kp, now);
+        else kp_resume(&perf_kp, now);   /* the first frame after the view opened, or after a freeze or pause: the stored pair results stay */
+    }
+}
+
+/* A level (level_view's cleanup, its load failure) or a cutscene (play_campaign_scene) is left: perf_feed runs only from render_world, so a mode that stops rendering
+ * would leave PRFC0 / PRFC1 counting. The counters stop here (kp_end does nothing when they are off) and the next level starts with fresh windows and no freeze.
+ * perf_view stays (the tab she picked); the counters start again from kp_resume on the next level's first KOS frame. */
+static void perf_close(void) {
+    kp_end(&perf_kp);
+    perf_frozen = 0;
+    perf_fed_prev = 0;
+    perf_ui.valid = 0;
 }
 
 /* L + R held on the pad, then X / Y (the chord of the profiler this one follows: hold L+R, X next view, Y action). Called once a frame by the gameplay and cutscene loops with
@@ -14675,20 +14499,46 @@ static void pf_pct(char out[6], float share) {
     *o = 0;
 }
 
-static void perf_fill_row(perf_row_t *r, pw_stat_t s, float avg_long, float frame_avg) {
-    pf_ms(r->a120, s.avg); pf_ms(r->a600, avg_long); pf_ms(r->p95, s.p95); pf_ms(r->mx, s.max);
+static void perf_fill_row(perf_row_t *r, pw_stat_t s, float frame_avg) {
+    pf_ms(r->a120, s.avg);
     r->share = frame_avg > 0.0f ? s.avg / frame_avg : 0.0f;
     if (r->share > 1.0f) r->share = 1.0f;
     pf_pct(r->pct, r->share);
-    r->mx_class = pw_budget_class(s.max);
+}
+
+static void pf_u(char *out, uint32_t v) { *pf_put(out, v, 1) = 0; }
+
+static void perf_build_kos(void) {   /* a row a counter event: events a frame, or ms a frame and its share of the wall time for the stall (cycle) events */
+    unsigned valid = 0, dead = 0;
+    for (unsigned p = 0; p < KP_PAIRS; p++) {
+        const kp_result_t *r = &perf_kp.res[p];
+        valid += r->valid;
+        dead += kp_dead(r);
+        for (unsigned i = 0; i < 2; i++) {
+            char *val = perf_ui.kos[p * 2 + i].val, *sh = perf_ui.kos[p * 2 + i].share;
+            perf_ui.kos[p * 2 + i].valid = r->valid;
+            sh[0] = 0;
+            if (!r->valid) { snprintf(val, sizeof(perf_ui.kos[0].val), "--"); continue; }
+            if (kp_pairs[p].cycles[i]) {
+                char ms[8];
+                pf_ms(ms, (float)kp_per_frame_x100(r, i, 1) * 0.01f);
+                snprintf(val, sizeof(perf_ui.kos[0].val), "%s ms", ms);
+                char *o = pf_put(sh, kp_share_pct(r, i), 1);
+                *o++ = '%'; *o = 0;
+            } else pf_u(val, kp_per_frame_x100(r, i, 0) / 100u);
+        }
+    }
+    perf_ui.kos_dead = valid && dead == valid;
+    if (perf_kp.running) snprintf(perf_ui.kos_status, sizeof(perf_ui.kos_status), "measuring: %s + %s, frame %u of %u", kp_pairs[perf_kp.cur].name[0], kp_pairs[perf_kp.cur].name[1],
+                                  (unsigned)perf_kp.frames, (unsigned)KP_PAIR_FRAMES);
+    else snprintf(perf_ui.kos_status, sizeof(perf_ui.kos_status), "counters stopped (%s)", perf_frozen ? "frozen" : "paused");
 }
 
 static void perf_build(void) {
     char a[8], b[8], c[8], d[8];
     perf_ui.valid = 1; perf_ui.age = 0; perf_ui.view = (unsigned)perf_view;
-    const pw_stat_t ts = pw_total_window(&perf_win, PW_SHORT), tl = pw_total_window(&perf_win, PW_LONG);
-    for (unsigned i = 0; i < PL_PHASES; i++) perf_fill_row(&perf_ui.row[i], pw_phase_short(&perf_win, i), pw_phase_long_avg(&perf_win, i), ts.avg);
-    perf_fill_row(&perf_ui.frame, ts, tl.avg, ts.avg);
+    const pw_stat_t ts = pw_total_window(&perf_win, PW_SHORT);
+    for (unsigned i = 0; i < PL_PHASES; i++) perf_fill_row(&perf_ui.row[i], pw_phase_short(&perf_win, i), ts.avg);
     perf_ui.frame_class = pw_budget_class(ts.avg);
     for (unsigned i = 0; i < PL_PHASES; i++) perf_ui.order[i] = (uint8_t)i;
     for (unsigned i = 1; i < PL_PHASES; i++) {   /* insertion sort by share, ties in table order */
@@ -14707,10 +14557,9 @@ static void perf_build(void) {
     snprintf(perf_ui.fps, sizeof(perf_ui.fps), "%s FPS  %s ms%s", a, b, perf_frozen ? "  FROZEN" : "");
     pf_ms1(a, ts.p95); pf_ms1(b, ts.max); pf_ms1(c, ts.min);
     snprintf(perf_ui.fps_r, sizeof(perf_ui.fps_r), "p95 %s  max %s  min %s ms", a, b, c);
-    pf_ms1(a, tl.avg); pf_ms1(b, tl.p95); pf_ms1(c, tl.max);
-    snprintf(perf_ui.win, sizeof(perf_ui.win), "last %u frames   long window %u frames: avg %s  p95 %s  max %s", ts.n, tl.n, a, b, c);
     pf_ms(d, perf_overlay_ms);
     snprintf(perf_ui.note, sizeof(perf_ui.note), "overlay %s ms (excluded)", d);
+    if (perf_view == PERF_VIEW_KOS) perf_build_kos();
     if (perf_view == PERF_VIEW_MEMORY) {   /* the numbers of sys_usage_now, the peaks of the PEAK row and the texture pool rows; the LOADRAM rows go to the serial log */
         const size_t free_ram = sys_free_ram(), vram_total = vram_pool ? vram_pool : 8u * 1024 * 1024, free_vram = pvr_mem_available();
         pvr_stats_t vs;
@@ -14754,7 +14603,7 @@ static void perf_chrome(const char *title, const char *footer) {
     perf_text_c(r.x + r.w * 0.5f, r.y, title, PERF_HEAD);
     r = pl_region(PL_SYS);
     perf_text(r.x, r.y, perf_ui.sys, PERF_DIM);
-    static const char *const tabs[PL_VIEWS] = { "Frame", "Pie", "Memory", "Report" };
+    static const char *const tabs[PL_VIEWS] = { "Pie", "Memory", "KOS" };
     for (int i = 0; i < PL_VIEWS; i++) {
         r = pl_region(PL_TAB0 + i);
         rect(r.x, r.y, r.w, r.h, i == perf_view ? 0xff2c5a80 : 0xff12202e);
@@ -14763,61 +14612,6 @@ static void perf_chrome(const char *title, const char *footer) {
     }
     r = pl_region(PL_FOOTER);
     perf_text(r.x, r.y, footer, PERF_DIM);
-}
-
-static void perf_draw_frame(void) {
-    perf_chrome("Performance - Frame", "pad: hold LT+RT, X next view, Y freeze / resume");
-    pl_rect_t r = pl_region(PL_FPS);
-    perf_text(r.x, r.y, perf_ui.fps, perf_class_argb(perf_ui.frame_class));
-    perf_text_r(r.x + r.w, r.y, perf_ui.fps_r, PERF_TEXT);
-    r = pl_region(PL_WINDOW);
-    perf_text(r.x, r.y, perf_ui.win, PERF_DIM);
-    r = pl_region(PL_HEADS);
-    perf_text(PL_X_NAME, r.y, "Phase", PERF_HEAD);
-    perf_text_r(PL_R_AVG120, r.y, "avg 120", PERF_HEAD); perf_text_r(PL_R_AVG600, r.y, "avg 600", PERF_HEAD);
-    perf_text_r(PL_R_P95, r.y, "p95", PERF_HEAD); perf_text_r(PL_R_MAX, r.y, "max", PERF_HEAD);
-    perf_text(PL_BAR_X, r.y, "share of frame", PERF_HEAD);
-    rect(r.x, r.y + PL_ROW_H, r.w, 1, 0xff4a7894);
-    for (unsigned i = 0; i < PL_PHASES; i++) {
-        const perf_row_t *w = &perf_ui.row[i];
-        r = pl_region(PL_ROW0 + (int)i);
-        rect(PL_X_SWATCH, r.y + 3, 8, 8, pl_phases[i].argb);
-        const uint32_t name = w->share >= 0.25f ? 0xffffffff : PERF_TEXT;
-        perf_text(PL_X_NAME, r.y, pl_phases[i].name, name);
-        perf_text_r(PL_R_AVG120, r.y, w->a120, name); perf_text_r(PL_R_AVG600, r.y, w->a600, PERF_TEXT);
-        perf_text_r(PL_R_P95, r.y, w->p95, PERF_TEXT); perf_text_r(PL_R_MAX, r.y, w->mx, w->mx_class >= 2 ? perf_class_argb(w->mx_class) : PERF_TEXT);
-        if (w->share > 0.004f) rect(PL_BAR_X, r.y + 3, w->share * PL_BAR_W, 8, pl_phases[i].argb);
-        perf_text_r(PL_R_PCT, r.y, w->pct, name);
-    }
-    r = pl_region(PL_FRAME);
-    rect(r.x, r.y - 2, r.w, 1, 0xff4a7894);
-    const uint32_t fc = perf_class_argb(perf_ui.frame_class);
-    perf_text(PL_X_NAME, r.y, "Frame", fc);
-    perf_text_r(PL_R_AVG120, r.y, perf_ui.frame.a120, fc); perf_text_r(PL_R_AVG600, r.y, perf_ui.frame.a600, fc);
-    perf_text_r(PL_R_P95, r.y, perf_ui.frame.p95, fc); perf_text_r(PL_R_MAX, r.y, perf_ui.frame.mx, perf_class_argb(perf_ui.frame.mx_class));
-    perf_text(PL_NOTE_X, r.y, perf_ui.note, PERF_DIM);
-    /* the graph: the newest frame on the right, two px a frame, bars coloured by the budget they fit; the guides at 16.7 / 33.3 / 66.7 ms */
-    r = pl_region(PL_GRAPH);
-    rect(PL_GRAPH_X, r.y, PL_GRAPH_W, r.h, 0xff020608);
-    const unsigned held = perf_win.frames < PW_GRAPH ? perf_win.frames : PW_GRAPH;
-    const float px = PL_GRAPH_W / (float)PW_GRAPH;
-    for (unsigned k = 0; k < held; k++) {
-        const float ms = pw_ms(pw_total_at(&perf_win, k));
-        float h = ms * (PL_GRAPH_H / PL_GRAPH_MS);
-        if (h > PL_GRAPH_H) h = PL_GRAPH_H;
-        if (h < 1.0f) h = 1.0f;
-        rect(PL_GRAPH_X + PL_GRAPH_W - px * (float)(k + 1), r.y + PL_GRAPH_H - h, px, h, perf_class_argb(pw_budget_class(ms)));
-    }
-    static const float guide[3] = { 16.7f, 33.3f, 66.7f };
-    static const char *const guide_text[3] = { "16.7", "33.3", "66.7" };
-    static const uint32_t guide_col[3] = { 0xff48e070, 0xffe8dc50, 0xffff4868 };
-    for (int g = 0; g < 3; g++) {
-        const float gy = r.y + PL_GRAPH_H - guide[g] * (PL_GRAPH_H / PL_GRAPH_MS);
-        rect(PL_GRAPH_X, gy < r.y ? r.y : gy, PL_GRAPH_W, 1, guide_col[g]);
-        perf_text_r(PL_GRAPH_X - 4, (gy < r.y ? r.y : gy) - 7, guide_text[g], guide_col[g]);
-    }
-    r = pl_region(PL_CAPTION);
-    perf_text(PL_GRAPH_X, r.y, "frame time, last 240 frames (ms)", PERF_DIM);
 }
 
 static void perf_draw_pie(void) {
@@ -14844,17 +14638,17 @@ static void perf_draw_pie(void) {
         }
         a0 = a1;
     }
-    const float lx = body.x + 290.0f;
-    perf_text(lx + 14, body.y + 20, "Phase", PERF_HEAD);
-    perf_text_r(lx + 250, body.y + 20, "avg 120", PERF_HEAD);
-    perf_text_r(lx + 296, body.y + 20, "share", PERF_HEAD);
+    const float lx = body.x + PL_PIE_LEGEND_X;
+    perf_text(lx + PL_PIE_NAME_X, body.y + 20, "Phase", PERF_HEAD);
+    perf_text_r(lx + PL_PIE_R_MS, body.y + 20, "avg 120", PERF_HEAD);
+    perf_text_r(lx + PL_PIE_R_PCT, body.y + 20, "share", PERF_HEAD);
     for (unsigned k = 0; k < PL_PHASES; k++) {
         const unsigned i = perf_ui.order[k];
         const float y = body.y + 36.0f + PL_ROW_H * (float)k;
         rect(lx, y + 3, 8, 8, pl_phases[i].argb);
-        perf_text(lx + 14, y, pl_phases[i].name, PERF_TEXT);
-        perf_text_r(lx + 250, y, perf_ui.row[i].a120, PERF_TEXT);
-        perf_text_r(lx + 296, y, perf_ui.row[i].pct, PERF_TEXT);
+        perf_text(lx + PL_PIE_NAME_X, y, pl_phases[i].name, PERF_TEXT);
+        perf_text_r(lx + PL_PIE_R_MS, y, perf_ui.row[i].a120, PERF_TEXT);
+        perf_text_r(lx + PL_PIE_R_PCT, y, perf_ui.row[i].pct, PERF_TEXT);
     }
     perf_text(lx, body.y + 36.0f + PL_ROW_H * (float)PL_PHASES + 6, perf_ui.note, PERF_DIM);
 }
@@ -14865,12 +14659,38 @@ static void perf_draw_memory(void) {
     for (int i = 0; i < perf_ui.mem_n; i++) perf_text(body.x, body.y + 16.0f + 16.0f * (float)i, perf_ui.mem[i], i < 5 ? PERF_TEXT : PERF_DIM);
 }
 
-/* Frame, Pie and Memory: called by draw_stats for the VERBOSE tier. Report is the old rows (draw_verbose). */
+static void perf_draw_kos(void) {
+    perf_chrome("Performance - KOS counters", "pad: hold LT+RT, X next view, Y freeze / resume (the counters stop)");
+    const pl_rect_t body = pl_body();
+    const float rx = body.x + PL_KOS_R_VAL, sx = body.x + PL_KOS_R_SHARE;
+    perf_text(body.x, body.y + 4, "SH4 performance counters (KOS perf_cntr), two events at a time", PERF_DIM);
+    perf_text(body.x, body.y + 20, "Event", PERF_HEAD);
+    perf_text_r(rx, body.y + 20, "per frame", PERF_HEAD);
+    perf_text_r(sx, body.y + 20, "of wall time", PERF_HEAD);
+    rect(body.x, body.y + 20 + PL_ROW_H, body.w, 1, 0xff4a7894);
+    for (unsigned p = 0; p < KP_PAIRS; p++) {
+        for (unsigned i = 0; i < 2; i++) {
+            const unsigned row = p * 2 + i;
+            const float y = body.y + 38.0f + 16.0f * (float)row + (p ? 4.0f * (float)p : 0.0f);
+            const uint32_t col = perf_ui.kos[row].valid && !perf_ui.kos_dead ? PERF_TEXT : PERF_DIM;
+            perf_text(body.x + PL_KOS_NAME_X, y, kp_pairs[p].name[i], col);
+            perf_text_r(rx, y, perf_ui.kos[row].val, col);
+            perf_text_r(sx, y, perf_ui.kos[row].share, col);
+        }
+    }
+    const float ny = body.y + 38.0f + 16.0f * (float)(KP_PAIRS * 2) + 4.0f * (float)KP_PAIRS + 8.0f;
+    perf_text(body.x, ny, perf_ui.kos_status, PERF_TEXT);
+    perf_text(body.x, ny + 16, "Each pair is measured for 30 frames, then the next: a value is the last full pair.", PERF_DIM);
+    perf_text(body.x, ny + 32, "Stall rows are cycles the CPU spent waiting; they only tick while it is awake.", PERF_DIM);
+    if (perf_ui.kos_dead) perf_text(body.x, ny + 48, "Every counter read 0: this machine or emulator does not count them.", 0xffff9440);
+}
+
+/* Pie, Memory and KOS: called by draw_stats for the VERBOSE tier. */
 static void draw_perf_overlay(void) {
     if (!perf_ui.valid || perf_ui.view != (unsigned)perf_view || (!perf_frozen && ++perf_ui.age >= 15)) perf_build();
-    if (perf_view == PERF_VIEW_PIE) perf_draw_pie();
-    else if (perf_view == PERF_VIEW_MEMORY) perf_draw_memory();
-    else perf_draw_frame();
+    if (perf_view == PERF_VIEW_MEMORY) perf_draw_memory();
+    else if (perf_view == PERF_VIEW_KOS) perf_draw_kos();
+    else perf_draw_pie();
 }
 
 static void draw_stats(void) {
@@ -14883,8 +14703,7 @@ static void draw_stats(void) {
     /* Under the objective in gameplay; inside the top letterbox in cutscenes. */
     float y=cinema_mode?2:94;
     if (show_stats == STATS_FOGGY) { draw_foggy(y); return; }
-    if (show_stats == 2 && perf_view != PERF_VIEW_REPORT) { draw_perf_overlay(); return; }   /* VERBOSE: Frame (the default), Pie, Memory; Report = the rows below */
-    if (show_stats == 2) snprintf(line + strlen(line), sizeof(line) - strlen(line), "  | Report: hold LT+RT, X next view");
+    if (show_stats == 2) { draw_perf_overlay(); return; }   /* VERBOSE: Pie (the default), Memory, KOS */
     hud_small_text(19,y+1,line,0xe0000000);
     hud_small_text(18,y,line,0xffd0e8ff);
     if(cinema_mode) {
@@ -14896,8 +14715,7 @@ static void draw_stats(void) {
             hud_small_text(18,y+20,line,0xffd0e8ff);
         }
     }
-    if(show_stats==2) draw_verbose(y+(cinema_mode?44:20));
-    else if(show_stats==STATS_ASSETS) draw_assets(y+(cinema_mode?44:20));
+    if(show_stats==STATS_ASSETS) draw_assets(y+(cinema_mode?44:20));
 }
 
 /* Highest surface below zmax under (x, y) among the visible chunks, or -1e30. Fallback floor when no collision BSP loaded. */
@@ -16620,7 +16438,7 @@ static void render_world(void) {
     flashlight_aim_update();
     screen_consts();
     gsky_xf_frame = 0;
-    sky_last = sky_stat;   /* the SKY row (verbose_build) shows the last whole frame */
+    sky_last = sky_stat;   /* the last whole frame's sky counters (the old SKY row went with the KOS panel) */
     sky_stat = (sky_stat_t){ .zmin = 1e30f };
     fp_skin_ready = 0;
     compute_visibility();
@@ -23055,6 +22873,7 @@ reload_scene:   /* level_resident_revert comes back here: the PVR, the video opt
         unload_assets();
         hud_shutdown();
         menu_pvr_start();
+        perf_close();
         return -1;
     }
     if (screen_wide && !resident_reload && (prof_upload_fails > 0 || fit_short)) {
@@ -23879,6 +23698,7 @@ resident_revert:   /* the checkpoint comes back in place (level_resident_ok said
     if(level_resident_revert()==0) { paused=0;goto reload_scene; }
     paused=5;   /* the restore refused (a state that did not belong to this campaign) or the restored script leaves this BSP: the driver's status 5 does it all, the full cleanup below frees what is left */
 cleanup:
+    perf_close();   /* the VERBOSE KOS counters stop with the level (every way out comes through here) */
     resident_reload=0;
     load_phase(NULL);
     player_death_reset();   /* M4: the level is left (a revert, a BSP change, the menu): no dead camera or revert clock carries over */
@@ -24764,6 +24584,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     world_near_z=near_z=NEAR_Z_WORLD;   /* cinematics.c:257 cinematic_stop: rasterizer_set_near_clip_distance(0) */
     cinema_mode=0;camera_roll=0;focal=320.0f/.70020753821f;
     memcpy(cam,saved,12);yaw=saved_yaw;pitch=saved_pitch;
+    perf_close();   /* the VERBOSE KOS counters stop with the scene */
     return result;
 }
 

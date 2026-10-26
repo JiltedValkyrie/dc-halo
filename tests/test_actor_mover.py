@@ -313,13 +313,8 @@ class LevelGlueTests(unittest.TestCase):
         settle = settle[:settle.index("\n}\n")]
         self.assertIn("actor_fall_kills();", settle)
 
-    def test_verbose_move_row_merged_into_the_sim_row_and_short(self):
-        sim = re.search(r'snprintf\(line,sizeof\(line\),"(SIM ai [^"]*MOVE[^"]*)"', LEVEL)
-        self.assertIsNotNone(sim, "the MOVE counters live on the SIM row (the gameplay branch has no spare row)")
-        fmt = sim.group(1)
-        self.assertIn("MOVE %s", fmt)
-        filled = fmt.replace("%lu", "99999").replace("%u", "99").replace("%s", "bip")
-        self.assertLess(len(filled), 96, filled)                  # every VERBOSE row under 96 characters, with 5 digit counters
+    def test_move_row_left_with_the_old_verbose_rows(self):
+        self.assertIsNone(re.search(r'snprintf\(line,sizeof\(line\),"(SIM ai [^"]*MOVE[^"]*)"', LEVEL))   # the KOS panel replaced the rows; the counters still reset each frame
         self.assertIn("amove_frame_read_reset(&amove_f);", LEVEL)
 
     def test_nothing_else_moves_a_gameplay_actor_by_the_old_mover(self):

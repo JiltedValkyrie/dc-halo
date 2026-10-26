@@ -701,7 +701,7 @@ static int poll_stream(channel_t *c) {
     return result;
 }
 
-/* The VERBOSE rows of the streams, row 0 and 1 (level.c verbose_build). */
+/* The stream rows 0 and 1 (adiag_format). level.c no longer draws them (the old VERBOSE rows went with the KOS panel, docs/PROFILING.md); the serial lines stay. */
 size_t dialogue_diag_line(int row, char *out, size_t size) { return adiag_format(&diag, initialized ? live_streams() : 0, row, out, size); }
 
 void dialogue_poll(void) {

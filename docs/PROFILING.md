@@ -1,6 +1,11 @@
 # On-screen profiling
 
-Press START during gameplay to open PAUSED. Set DEBUG INFO to SIMPLE, VERBOSE or ASSETS (the per model list below), then
+> 2026-10-25: DEBUG INFO VERBOSE is the KOS panel (Pie, Memory, KOS views: see "VERBOSE: the KOS panel" below). The old VERBOSE text rows (FRAME, DRAW, TRACE, COLL, CULL, SIM, FXSPLIT,
+> MODSPLIT, PARTS, HUDSPLIT, CHARS, SKY, POS, SCRIPT, ACTORS, CARDS, VEHICLES, TEX, VIS, HOT, POSE, the audio rows, WATER, TYRE, and the cutscene SYNC, CAM, NEAR rows) and the Frame table
+> are gone from the screen. Older sections below that name those rows describe what they showed when they existed; the counters behind most of them still count and nothing draws them.
+> The hitch lines and the LOADRAM, STUCK and GRENADE LOST lines stay on the serial console.
+
+Press START during gameplay to open PAUSED. Set DEBUG INFO to SIMPLE, VERBOSE (the KOS panel below) or ASSETS (the per model list below), then
 RESUME GAME (or B). Pause/resume keeps the loaded level, models, textures and sound resources
 resident; simulation does not advance while the menu is open. The setting also applies to
 subsequent cutscenes, is in SETTINGS too, and is saved with the settings on the VMU. SETTINGS /
@@ -71,30 +76,36 @@ simulation unchanged. SH4ZAM `SHZ_RAD_TO_DEG` and `shz_fmodf` handle yaw convers
 Check a10a, a10f and a10g at spawn, in a long corridor, and in the biggest room.
 Emulator host CPU usage is not Dreamcast CPU load; compare on hardware when possible.
 
-## VERBOSE perf overlay (2026-10-25): the new VERBOSE
+## VERBOSE: the KOS panel (2026-10-25)
 
-DEBUG INFO VERBOSE opens on a profiler panel instead of the long text rows (shape taken from the in-game profiler of a Dreamcast game developer, cypressru: a phase table, share of frame bars,
-a frame time graph, tabs). Diagnostic only, no gameplay change: it reads `frame_profile.h`'s exclusive buckets and `perf_window.h`'s rolling windows. Code: `level.c perf_*` (data and drawing),
-`src/perf_window.h` (rings, percentiles, budget classes), `src/perf_layout.h` (regions and the phase table); host test `tests/perf_window_test.c`.
+DEBUG INFO VERBOSE opens a profiler panel (shape taken from the in-game profiler of a Dreamcast game developer, cypressru: a donut of the frame's phases, a phase table, tabs). Diagnostic only, no
+gameplay change; OpenCE has no equivalent (`render_debug.c` only prints the camera). It reads `frame_profile.h`'s exclusive buckets and `perf_window.h`'s rolling windows, and the SH4 counters through
+KOS. Code: `level.c perf_*` (data and drawing), `src/perf_window.h` (rings, percentiles, budget classes), `src/perf_layout.h` (regions and the phase table), `src/kos_perf_core.h` (the counter pairs
+and their per frame values, pure) and `src/kos_perf.c` (the three hardware calls); host tests `tests/perf_window_test.c`, `tests/kos_perf_test.c`.
 
-- Views (tab strip along the bottom): **Frame** (default), **Pie**, **Memory**, **Report**. Hold LT + RT, press X for the next, Y to freeze or resume the numbers (the windows stop and the text stops
-  being rebuilt, FROZEN shows in the FPS line). While LT + RT are held the gameplay loop drops the frame's input. There is no Functions, Hotspots or Experiments view: the port has no sampling profiler
-  or experiment switches to feed them, and a tab with no data would be invented.
-- **Frame**: FPS and frame ms, p95 / max / min over the last 120 frames; the long window (480 to 600 frames, five blocks of 120: the oldest block is dropped whole, the line says how many frames it
-  holds); a row per phase with avg over 120, avg over the long window, p95, max (coloured from 33 ms) and a share of frame bar (share = avg 120 over the frame's avg 120); the Frame row; "overlay N ms
-  (excluded)"; a graph of the last 240 frames (2 px a frame, newest right) with guides at 16.7 / 33.3 / 66.7 ms (60, 30, 15 fps), bars green / yellow / orange / red by the budget they fit.
-- Phases (ours, each sums frame_profile jobs, exclusive so the rows add up to the frame): Audio, Input (controls_dc_poll + controls_eval), AI + gameplay (ai_frame, gameplay_update, carrier burst),
-  Script + actors (campaign / firefight / cinematic scripts, populate and sync of actors), Collision + physics (player move, devices, vehicles, actor settle), Animation + skin (every pose_*,
-  viewmodel_update), Texture upload, Pre-draw (cull) (set_camera, compute_visibility, chunk order: everything in render_world before the first wait), World draw (BSP: the chunk loop of draw_list),
-  Detail passes (lightmap layer, scenery and BSP detail, reflections, self illumination, planar fog), Model draw (first person rig, draw_models opaque and translucent), Particles + FX (fx_update,
-  draw_fx, projectiles, decals, weapon effects, attachments), Shadows (draw_shadows, draw_shadow_volumes: were inside FX), HUD / UI build (hud_game and the frame's HUD calls), PVR submit
-  (pvr_scene_begin / finish), PVR wait (pvr_wait_ready and the list begin waits), Vblank wait (frame_pace_wait: the idle out to the FRAME RATE cap; before 2026-10-25 it sat in Other), Update (rest)
-  and Other (what no job claims). The overlay's own build and draw is the FP_OVERLAY bucket, left out of all of them.
-- The overlay's cost: CPU only, measured (the note), about 100 text calls and 300 rects, text rebuilt twice a second with integer formatting. Its PVR render cost (a translucent panel over the
-  screen, about 1000 quads) is NOT in the note: it lands in the GPU row. With the overlay off the only cost is the extra timer reads of the new jobs (about a dozen a frame, a few microseconds).
-- **Memory** shows RAM / texture pool / TA vertex buffer / AICA used, free and peak, and the TEX rows. LOADRAM, STUCK and GRENADE LOST stay serial log lines. **Report** is the old VERBOSE
-  rows, unchanged (FRAME, DRAW, TRACE, COLL, CULL, SIM with MOVE bip|old, FXSPLIT, MODSPLIT, PARTS, HUDSPLIT, CHARS, SKY, POS, SCRIPT, ACTORS, CARDS, VEHICLES, TEX / VRAM, VIS, HOT, POSE, audio
-  rows, WATER, TYRE; in cutscenes SYNC, CAM, NEAR, CARDS), with the new Input / Shadow / Vblank buckets added to the ms rows.
+- Views (tab strip along the bottom): **Pie** (default), **Memory**, **KOS**. Hold LT + RT, press X for the next view, Y to freeze or resume (the windows stop, the text stops being rebuilt, FROZEN
+  shows in the FPS line, and the SH4 counters stop). While LT + RT are held the gameplay loop drops the frame's input. There is no Functions, Hotspots or Experiments view: the port has no sampling
+  profiler or experiment switches to feed them, and a tab with no data would be invented.
+- **Pie**: FPS and frame ms, p95 / max / min over the last 120 frames; a donut of the phases' share of the frame and the table beside it (average ms over 120 frames and share), largest first.
+  Phases (ours, each sums frame_profile jobs, exclusive so the rows add up to the frame): Audio, Input, AI + gameplay, Script + actors, Collision + physics, Animation + skin, Texture upload, Pre-draw
+  (cull), World draw (BSP), Detail passes, Model draw, Particles + FX, Shadows, HUD / UI build, PVR submit, PVR wait, Vblank wait (the idle out to the FRAME RATE cap), Update (rest) and Other. The
+  overlay's own build and draw is the FP_OVERLAY bucket, left out of all of them ("overlay N ms (excluded)").
+- **Memory**: RAM, texture pool, TA vertex buffer and AICA used, free and peak, and the TEX rows. LOADRAM, STUCK and GRENADE LOST stay serial log lines.
+- **KOS**: the two SH4 performance counters (KOS `kernel/arch/dreamcast/include/dc/perfctr.h`: `perf_cntr_start/stop/count` on PRFC0 and PRFC1), two events at a time. Each pair is measured for 30
+  frames, then the next; a row is the last full pair's value per frame. Pairs: instructions issued + FPU instructions issued, instruction cache misses + operand cache misses, branches issued +
+  branches taken, stall cycles by instruction cache + by operand cache, stall cycles by the FPU + by branches. Stall events are cycles: the row shows milliseconds a frame and its share of the wall time
+  (the counters tick only while the CPU is awake, so a frame that sleeps in the vblank wait reads lower than its wall time). If every measured pair reads zero on both counters the panel says so
+  (this machine or emulator does not count them: it is not an error of the panel).
+  - PRFC0 is KOS's own nanosecond timer (`perf_cntr_timer_enable` in `kernel/arch/dreamcast/kernel/init.c`). Starting an event on it takes it over; leaving the KOS view, a freeze, a pause or
+    DEBUG INFO changing away calls `perf_cntr_timer_enable` again (the way KOS `perf_monitor_exit` does). The game reads time with `timer_ns_gettime64` (TMU), not that timer. With the overlay
+    off, or on Pie / Memory, no counter runs and none is read. Leaving a level or a cutscene stops them too (`perf_close` in `level_view`'s cleanup and at the end of
+    `play_campaign_scene`); the next level opens on the same tab with fresh windows. The game's clocks (`timer_ms/us/ns_gettime64`) read TMU2, not PRFC0
+    (`timer_gettimespec` -> `__dreamcast_get_ticks`): only `perf_cntr_timer_ns` reads PRFC0 and nothing in `src/` calls it.
+  - `dbglog` is compiled out of our KOS (`-DNDEBUG -DDBGLOG_DISABLED`, PERF_PLAN decision 1), so none of this uses it; the game's own `printf` lines are the serial log.
+- What the panel costs: CPU only, measured (the note), about 100 text calls and 300 rects, text rebuilt twice a second with integer formatting. Its PVR render cost (a translucent panel over the
+  screen, about 1000 quads) is NOT in the note: it lands in the GPU row. With the overlay off the only cost is the extra timer reads of the jobs (about a dozen a frame, a few microseconds).
+- Removed with this change (her yes, 2026-10-25): the Report view (all the old rows named at the top of this file) and the Frame table and graph (avg 600, p95, max columns, the 240 frame graph).
+  Kept: SIMPLE, ASSETS and FOGGY, the VMU screens, the hitch and LOADRAM / STUCK / GRENADE LOST serial lines. The audio hypothesis lines (`audio_diag.h`) still print to the serial port.
 
 ## Deferred investigation: quiet scene CPU reading (2026-10-14)
 

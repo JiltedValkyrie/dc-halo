@@ -6,7 +6,7 @@
  *     margin = (samples handed to the AICA) / rate  -  (now - key-on)
  * is the audio still buffered, exact whatever the cause of a late refill (a long frame, a slow disc read, a stalled DMA). A negative margin is an
  * underrun; a margin that is large when KOS asks for more data means KOS read a play position that was too far ahead (a bogus AICA position register).
- * The counters are shown on the VERBOSE rows (level.c verbose_build) and printed on the serial port, so a real-hardware boot says which hypothesis was
+ * The counters were shown on the old VERBOSE rows (gone with the KOS panel, docs/PROFILING.md) and are printed on the serial port, so a real-hardware boot says which hypothesis was
  * right without a debugger. */
 #ifndef DCE_AUDIO_DIAG_H
 #define DCE_AUDIO_DIAG_H
@@ -131,7 +131,7 @@ static inline void adiag_volume(adiag_t *d, uint64_t now_ms, int written) {
     if (written) adiag_rate_add(&d->vol, now_ms, 1); else d->vol_skipped++;
 }
 
-/* The three VERBOSE rows of the streams (level.c verbose_build; about 95 characters is what a row holds). row 0: the ring margins; row 1: the times and the writes; row 2: the disc. */
+/* The three rows of the streams (about 95 characters is what a row holds; level.c no longer draws them). row 0: the ring margins; row 1: the times and the writes; row 2: the disc. */
 static inline size_t adiag_format(const adiag_t *d, unsigned live, int row, char *out, size_t size) {
     if (!out || !size) return 0;
     int n;

@@ -3,6 +3,20 @@
 Running log for [plans/PERF_PLAN.md](plans/PERF_PLAN.md). One entry per boot or decision: what landed, what the user reported, what moved,
 what did not. Numbers are the user's Demul/hardware reports; the agent never boots the emulator.
 
+## VERBOSE becomes the KOS panel (2026-10-25)
+
+Her order: deprecate our VERBOSE and use the KallistiOS debug system. KOS facilities checked in `third_party/KallistiOS` (what applies on a real Dreamcast): `dbglog` (`include/kos/dbglog.h`; dead in
+our build, `opts.h:50` `DBGLOG_DISABLED` sets the support level to -1), `dbgio` and dcload console (`include/kos/dbgio.h`, `dc/dcload.h`, `dc/fs_dcload.h`; needs a cable or an adapter and a host), the
+GDB stub (`arch/gdb.h` `gdb_init`, `gdb_breakpoint`; serial or dcload link), `arch_stk_trace` (`arch/stack.h`), the SH4 counters `perf_cntr_*` (`dc/perfctr.h`) and `perf_monitor`
+(`dc/perf_monitor.h`), gprof (`addons/libgprof`, `-pg`, a gmon.out file through dcload: not used), `timer_ns_gettime64`, `pvr_get_stats`, `mallinfo`. The old VERBOSE used `pvr_get_stats`,
+`mallinfo` and `timer_ns_gettime64` already; it used none of the others. Chosen (her answers): keep the Pie / Memory panel, add a KOS view of the SH4 counters (on only while it is shown), remove the
+Report rows and the Frame table. Not done, offered: `gdb_init` plus `arch_stk_trace` in a debug build flag, a dcload console stream. Details: [PROFILING.md](PROFILING.md) "VERBOSE: the KOS panel".
+
+**Boot checks.** (1) DEBUG INFO VERBOSE: Pie opens first; X cycles Pie, Memory, KOS; Y freezes. (2) KOS tab for about 5 seconds: all five pairs fill in; on hardware the numbers are non-zero
+(an emulator may read zeros: the panel says so). (3) Leave the KOS tab, FPS the same as SIMPLE within the overlay note. (4) Nothing else reads PRFC0 as a clock: `timer_ns_gettime64` (TMU) is
+unchanged, check the frame pacing and the hitch log are as before after a visit to the KOS tab.
+Open: START closing the overlay (the photo's footer shows it) is not implemented: START opens PAUSED, where DEBUG INFO is set.
+
 ## VERBOSE perf overlay (2026-10-25)
 
 DEBUG INFO VERBOSE is now a profiler panel (Frame / Pie / Memory / Report), see [PROFILING.md](PROFILING.md) "VERBOSE perf overlay". Diagnostic only: the OpenCE rule does not apply (no gameplay,
