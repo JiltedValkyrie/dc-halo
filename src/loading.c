@@ -129,14 +129,24 @@ static void progress_draw(size_t done,size_t total,int known) {
     /* The text sheet: the pool is what the level's textures leave, and a failed malloc used to drop the whole screen (the early return). A failure steps the choice down
      * for the rest of the session and says so on the serial line. */
     pvr_ptr_t texture=NULL;
-    while(text_rows && !(texture=pvr_mem_malloc(512*(unsigned)text_rows*2))) {
-        printf("LOADING: text sheet %d rows did not fit (VRAM free %lu KB)\n",text_rows,free_kb);
-        text_rows=text_rows>64?64:0;
+    uint16_t *pixels=NULL;
+    /* Both halves of the sheet must exist: the VRAM texture and the main RAM staging buffer the glyphs are drawn into (512 x rows x 2 B: 128 KB at 4 lines). A level that has
+     * eaten the heap (a30_a failing on its render buffers with 11 KB free, 2026-10-25) left the staging memalign to fail and the text was blank with no line on the serial
+     * log. A failure of either now steps the choice down 128 -> 64 -> 32 (the stage line only) -> 0 rows for the rest of the session and says so. */
+    while(text_rows) {
+        const size_t sheet=512*(unsigned)text_rows*2;
+        texture=pvr_mem_malloc(sheet);
+        if(texture) {
+            pixels=memalign(32,sheet);
+            if(pixels) break;
+            pvr_mem_free(texture);texture=NULL;
+            printf("LOADING: text staging %d rows did not fit (RAM free %lu KB)\n",text_rows,(unsigned long)(mallinfo().fordblks/1024));
+        } else
+            printf("LOADING: text sheet %d rows did not fit (VRAM free %lu KB)\n",text_rows,free_kb);
+        text_rows=text_rows>64?64:text_rows>32?32:0;
     }
     if(texture) {
-        uint16_t *pixels=memalign(32,512*(unsigned)text_rows*2);
-        if(!pixels) { pvr_mem_free(texture);texture=NULL; }
-        else {
+        {
             memset(pixels,0,512*(unsigned)text_rows*2);
             line(pixels,0,current_stage,FONT_LARGE);
             char status[64];
@@ -149,7 +159,8 @@ static void progress_draw(size_t done,size_t total,int known) {
                 snprintf(status,sizeof(status),"Reserving Dreamcast RAM...");
             else
                 status[0]=0;
-            if(text_rows>=128) {
+            if(text_rows<64) {   /* 32 rows: the stage line alone */
+            } else if(text_rows>=128) {
                 line(pixels,32,current_asset,FONT_SMALL);
                 line(pixels,64,status,FONT_SMALL);
                 if(banner[0]) line(pixels,96,banner,FONT_SMALL);

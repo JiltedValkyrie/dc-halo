@@ -1752,6 +1752,11 @@ static void firefight_bsp_arena_after_models(void) {
     firefight_props_collide();   /* every prop an objcoll instance (hidden until it is live) */
     coll_set_extra(firefight_extra_trace);   /* the barrier and the props over the level's own collision (coll_trace sweeps the BSP first) */
 }
+/* The failed render-buffer load gives back the buffers that did fit, so the "Out of RAM" screen can draw its text (2026-10-25 a30_a: 11 KB free, blank text). */
+static void free_render_buffers(void) {
+    free(xf); free(xf_out); free(xf_argb); free(xf_scr); free(chunk_order);
+    xf = NULL; xf_out = NULL; xf_argb = NULL; xf_scr = NULL; chunk_order = NULL;
+}
 static int load_assets(const char *name) {
     char path[96];
     if (firefight_mode && !ff_world.bsp) return load_assets_firefight(name);   /* FIREFIGHT: no BSP files, see below (a BSP arena loads its level here, as a campaign BSP) */
@@ -2131,6 +2136,7 @@ static int load_assets(const char *name) {
         char need[40];
         snprintf(need, sizeof(need), "%lu KB free, %lu KB needed", (unsigned long)(sys_free_ram() / 1024), (unsigned long)(render_buffer_bytes() / 1024));
         printf("LOAD FAILED: %s: render buffers (%lu verts): %s\n", name, (unsigned long)max_chunk_vertices, need);
+        free_render_buffers();   /* the ones that did fit: the failure screen needs main RAM for its text sheet (loading.c) and unload_assets frees NULLs */
         loading_show("Out of RAM: render buffers", need);
         return -1;
     }
@@ -2283,6 +2289,7 @@ static int load_assets_firefight(const char *name) {
         char need[40];
         snprintf(need, sizeof(need), "%lu KB free, %lu KB needed", (unsigned long)(sys_free_ram() / 1024), (unsigned long)(render_buffer_bytes() / 1024));
         printf("LOAD FAILED: %s: render buffers (%lu verts): %s\n", name, (unsigned long)max_chunk_vertices, need);
+        free_render_buffers();   /* the ones that did fit: the failure screen needs main RAM for its text sheet (loading.c) and unload_assets frees NULLs */
         loading_show("Out of RAM: render buffers", need);
         return -1;
     }
