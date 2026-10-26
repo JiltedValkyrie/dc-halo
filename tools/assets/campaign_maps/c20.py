@@ -14,6 +14,10 @@ FLAGS = 0
 OPENCE_ZERO_COUNT = True
 INLINE_DORMANT = ()
 MOVIES = ()
+# The opening intro is skippable: mission runs `(if (cinematic_skip_start) (begin (set cinematic_ran true) (wake intro_cutscene_aux) (cinematic_intro)))` then `(cinematic_skip_stop)`.
+# OpenCE cinematic_skip_start (cutscene/cinematics.c:163) opens the skip window and saves at tick 0 (game_save_totally_unsafe); accept in the window reverts to that save
+# (player_control.c:1804, main.c:2013 main_skip_cinematic -> game_state_revert) and the body does not run (game_reverted). Same compile as a30 cutscene_intro / c40 cutscene_insertion.
+SKIPPABLE_BODIES = ("cinematic_intro",)
 # No dialogue stream is built for c20 (as a50, b30, b40): ai_conversation lines are timed from the snd! source length, only the voice is missing.
 SILENT_CONVERSATIONS = True
 SKIPPED_STATICS = {}

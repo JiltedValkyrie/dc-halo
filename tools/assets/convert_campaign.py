@@ -1185,9 +1185,13 @@ class Compiler:
             raise ValueError(f"{self.owner}: unsupported REQUIRED predicate {name} at {datum}")
 
     def skippable_body(self, args):
-        """`(if (cinematic_skip_start) (body))` of a map whose module lists the body in SKIPPABLE_BODIES (a30: cutscene_intro). Every other use keeps the approximated-true predicate."""
+        """`(if (cinematic_skip_start) (body))` of a map whose module lists the body in SKIPPABLE_BODIES (a30: cutscene_intro; c20: cinematic_intro as a step of a begin). Every other use keeps the approximated-true predicate."""
         bodies = getattr(self.map, "SKIPPABLE_BODIES", ())
-        return bool(bodies) and len(args) == 2 and self.parse(args[0])[0] == "cinematic_skip_start" and self.parse(args[1])[0] in bodies
+        if not bodies or len(args) != 2 or self.parse(args[0])[0] != "cinematic_skip_start":
+            return False
+        body, children, _ = self.parse(args[1])
+        # c20 mission: (if (cinematic_skip_start) (begin (set cinematic_ran true) (wake intro_cutscene_aux) (cinematic_intro))): the listed script is one step of a begin
+        return body in bodies or (body == "begin" and any(self.parse(a)[0] in bodies for a in children))
 
     def expr_range(self, datum):
         start = len(self.pred)
