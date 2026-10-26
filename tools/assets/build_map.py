@@ -298,6 +298,7 @@ def stage_map(name, disc):
         # runtime creates the Warthogs of each BSP at load (src/level.c vehicle_preview). Written only on request, and every restage removes it.
         dst.mkdir(parents=True, exist_ok=True)
         (dst / PREVIEW_MARKER).write_bytes(b"1")
+    stage_h2_arenas(name, dst)
     return sum(p.stat().st_size for p in dst.rglob("*") if p.is_file())
 
 
@@ -318,6 +319,26 @@ FIREFIGHT_FLOOD_HOST = "c40"
 FIREFIGHT_FLOOD_FOLDER = "ffc40"
 FIREFIGHT_FLOOD_BSPS = ("c40_a",)
 FIREFIGHT_BSP_SUFFIXES = (".dcb", ".dcv", ".dco", ".dcn", ".dlu", ".dcc", ".dcl", ".dyl", ".dcf", ".dcw", ".att", ".pl", ".dcm")   # what level.c load_assets opens of a BSP (tools/disc_sort.py BSP_EXTENSIONS)
+
+
+# H2b (Halo: DCE DEPARTURE, docs/plans/H2B_WAR_GAMES.md): the Halo 2 war game arenas, assets_build/h2/<name> (tools/assets/convert_h2bsp.py --out), staged into the FIREFIGHT hosts
+# that offer them (arena_bake.py H2_ARENAS: the hosts of its rows): bsp/<name>.* beside the host's own BSPs, the host's biped rows in the .dcm, the textures in the host's bitmaps.pak.
+
+
+def stage_h2_arenas(host, dst):
+    """Every Halo 2 arena that `host` offers into the staged folder dst; the names staged. Nothing when assets_build/h2/<name> was not converted (the table's Halo 2 rows then
+    point at a BSP the disc lacks and level.c offers no such arena: firefight_bsp_arena_find). A host without biped rows yet is a warning, not a failed disc."""
+    import stage_h2_arena
+    from arena_bake import H2_ARENAS
+    done = []
+    for name, (hosts, _pick, _label) in H2_ARENAS.items():
+        if host in hosts and (B / "h2" / name / f"{name}.dcb").exists() and Path(dst).exists():
+            try:
+                stage_h2_arena.stage(B / "h2" / name, Path(dst), name, force=True)
+                done.append(name)
+            except (ValueError, FileNotFoundError) as exc:
+                print(f"Halo 2 arena {name} not staged into {dst}: {exc}")
+    return done
 
 
 def stage_firefight_host(disc, src=None, host=FIREFIGHT_HOST, folder=FIREFIGHT_HOST_FOLDER, bsps=()):
@@ -351,6 +372,7 @@ def stage_firefight_host(disc, src=None, host=FIREFIGHT_HOST, folder=FIREFIGHT_H
         for suffix in FIREFIGHT_BSP_SUFFIXES:
             if (src / "bsp" / (b + suffix)).exists():
                 copy(src / "bsp" / (b + suffix), dst / "bsp" / (b + suffix))
+    stage_h2_arenas(host, dst)
     return sum(p.stat().st_size for p in dst.rglob("*") if p.is_file())
 
 

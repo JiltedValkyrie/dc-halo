@@ -194,7 +194,9 @@ progress the row is not listed. This build has the arena, the waves and the high
   lighting, the barrier **67 m** out round them and Halo's own gravity. On the Silent Cartographer (COVENANT on disc 1): **LANDFALL**, the landing beach under the Forerunner pylons
   and their stairs and decks, and **HIGH GROUND**, the plateau with its structure and slopes down to the shore. On Two Betrayals (disc 2, and FLOOD on disc 1): **ICEFALL**, the snow
   canyon with its cliffs and rock terraces, and **WHITEOUT**, the open snow bowl by a Forerunner door. LANDFALL and ICEFALL play like PURGATORY (its music), HIGH GROUND and
-  WHITEOUT like TERMINUS (its music and MAYHEM wave 10, without the half gravity). The Warthog and the Ghost drive on their open ground. So a host offers four arenas, and the mission arenas below.
+  WHITEOUT like TERMINUS (its music and MAYHEM wave 10, without the half gravity). The Warthog and the Ghost drive on their open ground. So a host offers four arenas, **LOCKOUT** (below), and the mission arenas.
+  **LOCKOUT** (departure, from Halo 2): a war game on the Halo 2 multiplayer map of that name, converted for the port: a tight structure of stairs, decks and narrow lanes under the snow, the barrier 67 m out,
+  PURGATORY's music and Halo's own gravity. Both discs offer it on the host that carries it. It shows the map's base colours and its lighting only, and its footsteps make no sound yet.
   **OUTPOST missions** (departure): six more flat arenas, all with normal gravity and PURGATORY's music: **LANDFALL** (barrier 40 m, enemies 30 m out; on the Silent Cartographer
   LANDFALL is the real beach instead), **SALT PAN** (55 m, a bare white flat), **KESTREL YARD** (46 m, walls and crates), **VARGA RING** (49 m, pillars, dark rust), **LOW CAIRN** (49 m, rocks) and
   **DEAD LIGHT** (49 m, a floor near black at night). With PURGATORY and TERMINUS they are the eight missions, in that order: one fought against FLOOD, COVENANT or FORERUNNER is a contract (24 in all),

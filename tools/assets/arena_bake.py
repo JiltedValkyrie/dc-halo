@@ -239,7 +239,7 @@ def bake_arena(m, bsp, cx, cy, radius, ras, coll=None, hints_fn=None):
         while len(drive) < DRIVE and len(drive) < len(roomy):
             drive.append(max(roomy, key=lambda p: min(math.hypot(p[0] - q[0], p[1] - q[1]) for q in drive)))
     return dict(starts=starts, yaw=yaw, ring=ring, spawns=spawns, vehicles=veh, drive=drive, valid=len(good), hog=len(hog),
-                hidden=len(hidden), z=s0[2], decks=sum(1 for k in reach if k[2] == 1))
+                hidden=len(hidden), z=s0[2], decks=sum(1 for k in reach if k[2] == 1), grid=GRID)
 
 
 def f(v):
@@ -262,7 +262,7 @@ def emit(results, picks=None):
                 else:
                     s.append(f"{{ {f(p[0])}, {f(p[1])}, {f(p[2])} }}")
             return "{ " + ", ".join(s) + " }" if s else "{ { 0 } }"
-        out.append(f"    {{   /* {label}: {r['valid']} standable 1 wu cells joined to the start, {r['hog']} on Warthog ground, {r['hidden']} spawn cells out of the start's sight */")
+        out.append(f"    {{   /* {label}: {r['valid']} standable {r['grid']:g} wu cells joined to the start, {r['hog']} on Warthog ground, {r['hidden']} spawn cells out of the start's sight */")
         out.append(f'        "{m}", {arena}, "{bsp}", {{ {f(cx)}, {f(cy)}, {f(r["z"])} }}, {f(radius)},')
         out.append(f"        {len(r['starts'][:STARTS])}, {len(r['ring'][:RING])}, {len(r['spawns'][:SPAWNS])}, {len(r['vehicles'][:VEHICLES])}, {len(r['drive'][:DRIVE])},")
         out.append(f"        {rows(r['starts'], STARTS, True)},")
@@ -303,45 +303,63 @@ def collision_hints(coll, z0, window=2.5, step=0.2):
     return hints
 
 
-def h2_rows(directory, hosts, pick, name_of=None):
-    """WAR GAMES (Halo: DCE departure, OUTPOST_MISSIONS.md section 5): the arena rows of the Halo 2 maps converted by tools/assets/convert_h2bsp.py into `directory`
-    (<short>.dcb, <short>.dcc, <short>.h2b.json), one per host map id: the same bake as a Halo CE piece, over the map's own collision. The centre is the mean of the
-    scenario's player starts (the json's `centre`), the radius the CE arenas' 22 wu. -> [(row, result)] and the picks table for emit()."""
+H2_RADIUS = 22.0
+H2_GRID = 0.5
+# WAR GAMES (Halo: DCE departure, docs/plans/H2B_WAR_GAMES.md): the Halo 2 arenas baked into src/firefight_arenas.h beside the Halo CE ones. short name -> (host map ids that
+# offer it, its ARENA row pick (firefight.h FF_PICK_H2 ..), the row's name). The converted files are read from assets_build/h2/<short> (convert_h2bsp.py --out), the same
+# folder tools/assets/build_map.py stages from; without that folder the table keeps its committed Halo 2 rows (see main).
+H2_ARENAS = {"lockout": (("c40", "b30"), 12, "LOCKOUT")}
+H2_SRC = ROOT / "assets_build" / "h2"
+
+
+def bake_h2(directory, short, hosts, pick, name):
+    """One Halo 2 arena, baked for each host: [(row, result)] and the picks table for emit(). `directory` holds <short>.dcc and <short>.h2b.json (convert_h2bsp.py). The centre is the
+    mean of the scenario's player starts (the json's `centre`), the radius the CE arenas' 22 wu; floors come from the collision (collision_hints), on a 0.5 wu grid."""
     import json
     global GRID
-    GRID = H2_GRID   # Halo 2 walkways are narrow: half the cell of the Halo CE arenas
+    meta = json.loads((Path(directory) / f"{short}.h2b.json").read_text())
+    cx, cy = meta["centre"]
+    ras = dict(x0=0.0, y0=0.0, top=np.zeros((1, 1)), bottom=np.zeros((1, 1)), roofed=None)   # unused: the collision gives the floors
+    coll = Coll(Path(directory) / f"{short}.dcc")
+    label = f"{short} (Halo 2)"
+    GRID, saved = H2_GRID, GRID   # Halo 2 walkways are narrow: half the cell of the Halo CE arenas
+    try:
+        results = [((host, 0, short, cx, cy, H2_RADIUS, label), bake_arena(host, short, cx, cy, H2_RADIUS, ras, coll, collision_hints(coll, meta["start_z"]))) for host in hosts]
+    finally:
+        GRID = saved
+    return results, {label: (pick, name)}
+
+
+def h2_rows(directory, hosts, pick):
+    """Every <short>.h2b.json of `directory` baked for `hosts`, picks counting up from `pick` (the --h2 command line)."""
     results, picks = [], {}
     for jf in sorted(Path(directory).glob("*.h2b.json")):
         short = jf.name[:-len(".h2b.json")]
-        meta = json.loads(jf.read_text())
-        cx, cy = meta["centre"]
-        radius = H2_RADIUS
-        ras = dict(x0=0.0, y0=0.0, top=np.zeros((1, 1)), bottom=np.zeros((1, 1)), roofed=None)   # unused: the collision gives the floors
-        coll = Coll(Path(directory) / f"{short}.dcc")
-        label = f"{short} (Halo 2)"
-        picks[label] = (pick, meta.get("arena_name", short.upper()))
-        for host in hosts:
-            r = bake_arena(host, short, cx, cy, radius, ras, coll, collision_hints(coll, meta["start_z"]))
-            results.append(((host, 0, short, cx, cy, radius, label), r))
+        r, p = bake_h2(directory, short, hosts, pick, short.upper())
+        results += r
+        picks.update(p)
         pick += 1
     return results, picks
 
 
-H2_RADIUS = 22.0
-H2_GRID = 0.5
+def strip_h2(text):
+    """The table text without its Halo 2 rows (a row's comment names `(Halo 2)`): what a machine without assets_build/h2 can regenerate and compare."""
+    import re
+    return re.sub(r"    \{   /\* [a-z0-9_]+ \(Halo 2\):.*?\n    \},\n", "", text, flags=re.S)
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--h2", help="a folder of convert_h2bsp.py output: bake the Halo 2 arenas in it (needs --out; never writes src/firefight_arenas.h)")
-    ap.add_argument("--h2-hosts", default="c40", help="host map ids the Halo 2 arenas are baked for, comma separated")
-    ap.add_argument("--h2-pick", type=int, default=12, help="the ARENA row index of the first Halo 2 arena (firefight.h FF_PICKS)")
+    ap.add_argument("--h2", help="a folder of convert_h2bsp.py output: bake the Halo 2 arenas in it to --out only (never src/firefight_arenas.h; the table takes them from assets_build/h2)")
+    ap.add_argument("--h2-hosts", default="c40", help="with --h2: host map ids the arenas are baked for, comma separated")
+    ap.add_argument("--h2-pick", type=int, default=12, help="with --h2: the ARENA row index of the first Halo 2 arena (firefight.h FF_PICKS)")
+    ap.add_argument("--h2-src", default=str(H2_SRC), help="the converted Halo 2 folders the table's Halo 2 rows are baked from (default assets_build/h2)")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--out", default=str(ROOT / "src" / "firefight_arenas.h"))
     a = ap.parse_args(argv)
     if a.h2:
         if a.out == str(ROOT / "src" / "firefight_arenas.h"):
-            raise SystemExit("--h2 needs an --out of its own: the Halo CE table is src/firefight_arenas.h")
+            raise SystemExit("--h2 needs an --out of its own: the table in src/firefight_arenas.h takes its Halo 2 rows from assets_build/h2")
         results, picks = h2_rows(a.h2, a.h2_hosts.split(","), a.h2_pick)
         for (row, r) in results:
             print(f"{row[0]} {row[2]}: start ({r['starts'][0][0]:.2f}, {r['starts'][0][1]:.2f}, {r['z']:.2f}), {r['valid']} cells, ring {len(r['ring'])}, spawns {len(r['spawns'])} "
@@ -358,12 +376,28 @@ def main(argv=None):
         print(f"{label}: start ({r['starts'][0][0]:.2f}, {r['starts'][0][1]:.2f}, {r['z']:.2f}), {r['valid']} cells, ring {len(r['ring'])}, spawns {len(r['spawns'])} "
               f"({r['hidden']} hidden), decks {r['decks']}, vehicles {len(r['vehicles'])}, drive {len(r['drive'])}")
         results.append((row, r))
-    text = emit(results)
+    picks, have_h2 = dict(PICKS), True
+    for short, (hosts, pick, name) in H2_ARENAS.items():
+        folder = Path(a.h2_src) / short
+        if not (folder / f"{short}.dcc").exists():
+            have_h2 = False
+            print(f"{short} (Halo 2): no {folder}: its rows are left as they are")
+            continue
+        r, p = bake_h2(folder, short, hosts, pick, name)
+        for (row, res) in r:
+            print(f"{row[2]} on {row[0]} (Halo 2): start ({res['starts'][0][0]:.2f}, {res['starts'][0][1]:.2f}, {res['z']:.2f}), {res['valid']} cells, ring {len(res['ring'])}, spawns {len(res['spawns'])} "
+                  f"({res['hidden']} hidden), vehicles {len(res['vehicles'])}, drive {len(res['drive'])}")
+        results += r
+        picks.update(p)
+    text = emit(results, picks)
     path = Path(a.out)
+    committed = path.read_text(encoding="utf-8") if path.exists() else None
     if a.check:
-        same = path.exists() and path.read_text(encoding="utf-8") == text
+        same = committed is not None and (committed == text if have_h2 else strip_h2(committed) == text)   # no Halo 2 files here: compare the Halo CE part alone
         print("current" if same else "STALE")
         return 0 if same else 1
+    if not have_h2 and committed and committed != strip_h2(committed):
+        raise SystemExit("the table holds Halo 2 rows and assets_build/h2 is missing: convert them (tools/assets/convert_h2bsp.py <map> --out assets_build/h2/<name>) or pass --h2-src")
     path.write_text(text, encoding="utf-8", newline="\n")
     print("wrote", path)
     return 0

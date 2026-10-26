@@ -93,6 +93,9 @@ def stage(src: Path, host: Path, name: str, force: bool = False) -> dict:
         if not pak.exists():
             raise FileNotFoundError(f"{pak}: the host has no bitmaps.pak")
         merged = merge_bitmaps(pak.read_bytes(), (src / f"{name}.h2bm").read_bytes()) if not force or not _already(pak, src, name) else None
+    missing = [name + s for s in BSP_SUFFIXES + (".dcm",) if not (src / (name + s)).exists()]
+    if missing:   # nothing is written unless every file is there: the host offers an arena on its .dcb alone, so a lone .dcb would be a load failure
+        raise FileNotFoundError(f"{src}: converter output incomplete, missing {', '.join(missing)}")
     (host / "bsp").mkdir(parents=True, exist_ok=True)
     for s in BSP_SUFFIXES:
         shutil.copyfile(src / (name + s), host / "bsp" / (name + s))

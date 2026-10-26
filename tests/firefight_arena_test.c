@@ -24,10 +24,10 @@ static void test_table(void) {
     for (unsigned i = 0; i < FF_BSP_ARENA_COUNT; i++) {
         const ff_bsp_arena_t *a = &ff_bsp_arenas[i];
         CHECK(a->arena < FF_ARENAS);
-        if (!strcmp(a->map, "b30")) seen[0][a->arena]++;
-        if (!strcmp(a->map, "c40")) seen[1][a->arena]++;
+        if (a->pick < FF_PICK_H2 && !strcmp(a->map, "b30")) seen[0][a->arena]++;   /* the Halo CE pieces; H2b's war games follow */
+        if (a->pick < FF_PICK_H2 && !strcmp(a->map, "c40")) seen[1][a->arena]++;
         CHECK(a->radius >= 14.0f && a->radius <= 30.0f);
-        CHECK(a->start_count == FFAR_STARTS && a->ring_count == FF_RING_ITEMS && a->spawn_count == FFAR_SPAWNS);
+        CHECK(a->start_count == FFAR_STARTS && a->ring_count == FF_RING_ITEMS && a->spawn_count <= FFAR_SPAWNS && (a->pick >= FF_PICK_H2 ? a->spawn_count >= 8 : a->spawn_count == FFAR_SPAWNS));   /* a Halo 2 war game is small: fewer spawn spots (level.c walks spawn_count) */
         const float r2 = a->radius * a->radius;
         for (unsigned k = 0; k < a->start_count; k++) CHECK(d2(a->starts[k], a->centre) < r2);
         for (unsigned k = 0; k < a->ring_count; k++) CHECK(d2(a->ring[k], a->centre) < r2);
