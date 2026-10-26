@@ -157,6 +157,11 @@ class RealA50Tests(unittest.TestCase):
         self.assertEqual(round(starts[1]["facing"], 4), round(alt[4], 4))
         self.assertEqual(1, len([n for n in points if n.startswith(b"__startalt_")]))
 
+    def test_chapter_titles_are_screen_events(self):
+        comp = self.report["compiler"]
+        rows = [(i[2], (int(i[4]) >> 12) & 1, int(i[4]) & 4095) for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["screen"] and i[3] == 2]
+        self.assertEqual([(0, 0, 120), (1, 0, 120)], rows)   # MAP_STARTS P6: shadow alpha 255 (a50 titles keep the shadow)
+
     def test_the_skip_census(self):
         folded = {}
         for row in self.report["audit"]["skipped"]:

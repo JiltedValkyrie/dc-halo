@@ -147,6 +147,7 @@ class _MapCase:
         self.assertLessEqual(comp.global_count, cc.SHAKE_TEMP)
 
     THREAD_WAKES = {}          # MAP_STARTS P1: the threads a (wake) parks-and-wakes, name -> CAMP_WAKE events
+    TITLES = None              # MAP_STARTS P6: the chapter titles as (string index, no shadow, up_time ticks) in script order
     DIFFICULTY_PREDS = None    # MAP_STARTS P2: the difficulty predicates (game_difficulty_get_real and game_difficulty_get)
 
     def test_thread_wakes_and_difficulty_predicates_are_pinned(self):
@@ -180,6 +181,11 @@ class _MapCase:
             else:
                 self.assertIsNone(alt, bsp)
         self.assertEqual(len([n for n in points if n.startswith(b"__startalt_")]), len([b for b in {s["bsp index"] for s in inv["player starting locations"]} if sum(1 for s in inv["player starting locations"] if s["bsp index"] == b) > 1]))
+
+    def test_chapter_titles_are_screen_events(self):
+        comp = self.report["compiler"]
+        rows = [(i[2], (int(i[4]) >> 12) & 1, int(i[4]) & 4095) for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["screen"] and i[3] == 2]
+        self.assertEqual(self.TITLES, rows)
 
     def test_the_skip_census(self):
         folded = {}
@@ -231,6 +237,7 @@ class _MapCase:
 
 @needs("c40")
 class RealC40Tests(_MapCase, unittest.TestCase):
+    TITLES = [(0, 1, 120), (1, 1, 120), (2, 1, 120), (3, 1, 120)]
     NAME, MAP_INDEX = "c40", 7
     TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 93, 5, 87, 781, 33, 8, 0, 26   # 9c P5a: the 5 gated waits were on vehicle predicates, real now
     SPAWN_ACTOR, NONSWARM, DIV = 2, 5, 0
@@ -294,6 +301,7 @@ class RealC40Tests(_MapCase, unittest.TestCase):
 
 @needs("d20")
 class RealD20Tests(_MapCase, unittest.TestCase):
+    TITLES = [(0, 1, 120), (1, 1, 120), (2, 1, 120)]
     THREAD_WAKES = {"enc1_1_exploration": 1}
     NAME, MAP_INDEX = "d20", 8
     TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 83, 20, 62, 607, 50, 8, 2, 24
@@ -303,7 +311,7 @@ class RealD20Tests(_MapCase, unittest.TestCase):
     STARTS = (0, 2, 3, 4)   # the exterior (1) has no player start and no switch volume leads to it: a script switches there
     UNITS = {"characters\\elite\\elite": 36, "characters\\elite\\elite special": 19, "characters\\flood_infection\\flood_infection": 242, "characters\\floodcarrier\\floodcarrier": 55, "characters\\floodcombat elite\\floodcombat elite": 81, "characters\\floodcombat_human\\floodcombat_human": 77, "characters\\grunt\\grunt": 60, "characters\\grunt\\grunt specops": 33, "characters\\hunter\\hunter": 4}
     # the four cutscenes are baked scenes (CINEMATIC_SCENES): their camera, custom animation, attach and effect ops are no longer skipped in the level
-    EXPECTED_SKIPS = {"ai_go_to_vehicle": 1, "ai_link_activation": 7, "ai_maneuver": 3, "ai_vehicle_enterable_distance": 2, "cinematic_set_title": 3, "garbage_collect_now": 5,
+    EXPECTED_SKIPS = {"ai_go_to_vehicle": 1, "ai_link_activation": 7, "ai_maneuver": 3, "ai_vehicle_enterable_distance": 2, "garbage_collect_now": 5,
                       "object_can_take_damage": 1, "object_cannot_take_damage": 4, "object_create_containing": 2, "object_destroy_containing": 3,
                       "object_set_melee_attack_inhibited": 1, "object_set_permutation": 9, "object_teleport": 10, "recording_play": 5, "recording_play_and_hover": 3,
                       "recording_time": 9, "sound_class_set_gain": 1, "vehicle_hover": 1, "vehicle_test_seat_list": 3, "vehicle_unload": 6, "volume_test_objects": 2}
@@ -325,6 +333,7 @@ class RealD20Tests(_MapCase, unittest.TestCase):
 
 @needs("c10")
 class RealC10Tests(_MapCase, unittest.TestCase):
+    TITLES = [(8, 0, 120), (9, 0, 120), (10, 0, 120)]
     DIFFICULTY_PREDS = 7
     NAME, MAP_INDEX = "c10", 5
     TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 96, 15, 80, 1249, 25, 45, 0, 17   # x50 and the extraction are baked scenes: their dormant helpers and lines are the scenes'
@@ -334,7 +343,7 @@ class RealC10Tests(_MapCase, unittest.TestCase):
     STARTS = (0, 1, 2, 3, 4, 5)
     UNITS = {"characters\\flood_infection\\flood_infection": 63, "characters\\flood_infection\\flood_infection nopop": 802, "characters\\floodcombat elite\\floodcombat elite": 217, "characters\\floodcombat_human\\floodcombat_human": 35, "characters\\grunt\\grunt": 60, "characters\\jackal\\jackal": 43, "characters\\jackal\\jackal major": 1, "characters\\marine\\marine": 22, "characters\\monitor\\monitor": 2, "characters\\sentinel\\sentinel": 4}
     # x50 (Jenkins' helmet camera) and cutscene_extraction are baked scenes: their camera, animation, recording and attach ops are no longer skipped in the level
-    EXPECTED_SKIPS = {"ai_allegiance": 1, "ai_attach": 1, "ai_disregard": 3, "ai_maneuver": 2, "cinematic_set_title": 5, "device_set_position": 1, "garbage_collect_now": 7, "object_create_anew_containing": 5, "object_destroy_containing": 8, "object_teleport": 1, "recording_play_and_delete": 1,
+    EXPECTED_SKIPS = {"ai_allegiance": 1, "ai_attach": 1, "ai_disregard": 3, "ai_maneuver": 2, "cinematic_set_title": 2, "device_set_position": 1, "garbage_collect_now": 7, "object_create_anew_containing": 5, "object_destroy_containing": 8, "object_teleport": 1, "recording_play_and_delete": 1,
                       "recording_play_and_hover": 1, "recording_time": 1, "set": 2, "unit_get_health": 1, "unit_impervious": 6, "unit_set_current_vitality": 1,
                       "unit_set_enterable_by_player": 1, "unit_set_maximum_vitality": 1, "vehicle_hover": 1}
 
@@ -360,6 +369,7 @@ class RealC10Tests(_MapCase, unittest.TestCase):
 
 @needs("c20")
 class RealC20Tests(_MapCase, unittest.TestCase):
+    TITLES = [(0, 0, 120), (5, 0, 120), (1, 0, 120), (2, 0, 150), (3, 0, 120), (4, 0, 90)]
     DIFFICULTY_PREDS = 5   # diff_control: game_difficulty_get_real is read as the real setting (easy is easy)
     NAME, MAP_INDEX = "c20", 6
     # c20 has 357 machines: a save with every one changed AND every track asleep AND every spawn placed does not fit 14,208 B even with no unit (save_pack refuses it, the save
@@ -371,7 +381,7 @@ class RealC20Tests(_MapCase, unittest.TestCase):
     BSPS = ('c20_1', 'c20_2', 'c20_3', 'c20_4')
     STARTS = (0, 1, 2, 3)
     UNITS = {"characters\\flood_infection\\flood_infection": 396, "characters\\floodcarrier\\floodcarrier": 178, "characters\\floodcombat elite\\floodcombat elite": 128, "characters\\floodcombat_human\\floodcombat_human": 113, "characters\\monitor\\monitor": 4, "characters\\sentinel\\sentinel": 35}
-    EXPECTED_SKIPS = {"ai_attach_free": 2, "ai_command_list_by_unit": 3, "ai_follow_distance": 1, "ai_maneuver": 3, "cinematic_set_title": 6, "custom_animation": 3, "damage_object": 10, "effect_new_on_object_marker": 1, "object_cannot_take_damage": 1, "object_pvs_activate": 2, "object_pvs_set_camera": 1, "object_set_permutation": 2, "object_set_scale": 5, "object_teleport": 4, "objects_attach": 3, "scenery_animation_start": 1, "sound_class_set_gain": 6, "time_code_show": 1, "time_code_start": 1, "unit_get_custom_animation_time": 1}
+    EXPECTED_SKIPS = {"ai_attach_free": 2, "ai_command_list_by_unit": 3, "ai_follow_distance": 1, "ai_maneuver": 3, "custom_animation": 3, "damage_object": 10, "effect_new_on_object_marker": 1, "object_cannot_take_damage": 1, "object_pvs_activate": 2, "object_pvs_set_camera": 1, "object_set_permutation": 2, "object_set_scale": 5, "object_teleport": 4, "objects_attach": 3, "scenery_animation_start": 1, "sound_class_set_gain": 6, "time_code_show": 1, "time_code_start": 1, "unit_get_custom_animation_time": 1}
 
     def test_the_intro_is_a_skip_window_with_the_tick_0_save(self):
         """MAP_STARTS P3. mission: (if (cinematic_skip_start) (begin (set cinematic_ran true) (wake intro_cutscene_aux) (cinematic_intro))): the window opens, the unsafe save is written
@@ -393,6 +403,7 @@ class RealC20Tests(_MapCase, unittest.TestCase):
 
 @needs("d40")
 class RealD40Tests(_MapCase, unittest.TestCase):
+    TITLES = [(1, 1, 210), (2, 1, 120), (3, 1, 120), (0, 1, 120)]
     DIFFICULTY_PREDS = 14
     NAME, MAP_INDEX = "d40", 9
     UNRESOLVED = [("enc2_2_cov", "squad2")]   # actor type -1 (OpenCE encounter_place_actor :3235 places nothing)
@@ -402,7 +413,7 @@ class RealD40Tests(_MapCase, unittest.TestCase):
     BSPS = ('d40a', 'd40b', 'd40c', 'd40d', 'd40e', 'd40f', 'd40g', 'd40h', 'd40_terrain', 'd40_space')
     STARTS = (0, 1, 2, 3, 4, 5, 6, 7)
     UNITS = {"characters\\elite\\elite special": 23, "characters\\flood_infection\\flood_infection": 617, "characters\\floodcarrier\\floodcarrier": 23, "characters\\floodcombat elite\\floodcombat elite": 100, "characters\\floodcombat_human\\floodcombat_human": 82, "characters\\grunt\\grunt specops": 59, "characters\\hunter\\hunter": 8, "characters\\monitor\\monitor": 1, "characters\\monitor\\monitor_no_light": 1, "characters\\sentinel\\sentinel": 77}
-    EXPECTED_SKIPS = {"ai_detach": 1, "ai_go_to_vehicle": 1, "ai_link_activation": 6, "ai_maneuver": 1, "ai_vehicle_encounter": 2, "breakable_surfaces_enable": 3, "breakable_surfaces_reset": 2, "cinematic_set_title": 4, "custom_animation": 24, "damage_object": 10, "device_get_power": 8, "effect_new": 15, "effect_new_on_object_marker": 2, "numeric_countdown_timer_set": 1, "numeric_countdown_timer_stop": 1, "object_can_take_damage": 4, "object_cannot_take_damage": 4, "object_create_anew_containing": 1, "object_create_containing": 1, "object_destroy_all": 1, "object_pvs_activate": 6, "object_set_permutation": 4, "object_set_ranged_attack_inhibited": 1, "object_teleport": 12, "objects_attach": 2, "objects_detach": 2, "recording_kill": 2, "recording_play": 6, "recording_time": 4, "scenery_animation_start": 1, "sound_class_set_gain": 2, "unit_custom_animation_at_frame": 2, "unit_get_custom_animation_time": 4, "unit_get_health": 8, "unit_set_emotion": 11, "unit_set_seat": 1, "unit_stop_custom_animation": 6, "unit_suspended": 11, "vehicle_hover": 1}   # x70_finale is no skip: its call is the movie of the difficulty (CINEMATIC_SCENES)
+    EXPECTED_SKIPS = {"ai_detach": 1, "ai_go_to_vehicle": 1, "ai_link_activation": 6, "ai_maneuver": 1, "ai_vehicle_encounter": 2, "breakable_surfaces_enable": 3, "breakable_surfaces_reset": 2, "custom_animation": 24, "damage_object": 10, "device_get_power": 8, "effect_new": 15, "effect_new_on_object_marker": 2, "numeric_countdown_timer_set": 1, "numeric_countdown_timer_stop": 1, "object_can_take_damage": 4, "object_cannot_take_damage": 4, "object_create_anew_containing": 1, "object_create_containing": 1, "object_destroy_all": 1, "object_pvs_activate": 6, "object_set_permutation": 4, "object_set_ranged_attack_inhibited": 1, "object_teleport": 12, "objects_attach": 2, "objects_detach": 2, "recording_kill": 2, "recording_play": 6, "recording_time": 4, "scenery_animation_start": 1, "sound_class_set_gain": 2, "unit_custom_animation_at_frame": 2, "unit_get_custom_animation_time": 4, "unit_get_health": 8, "unit_set_emotion": 11, "unit_set_seat": 1, "unit_stop_custom_animation": 6, "unit_suspended": 11, "vehicle_hover": 1}   # x70_finale is no skip: its call is the movie of the difficulty (CINEMATIC_SCENES)
 
     def test_the_reactor_explosions_name_their_effect_through_globals(self):
         """d40's run: effect_new takes a global of type effect ($explosion_large_no ...), hs_runtime evaluates it to its initialization expression since no script sets it:

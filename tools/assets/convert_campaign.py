@@ -1699,12 +1699,15 @@ class Compiler:
         elif name == "show_hud":
             self.event("screen", int(self.constant(args[0]) != 0), 1)
         elif name == "cinematic_set_title":
-            # scenario cutscene_chapter_titles: the string of the title in the help text; all three a10 titles share one layout
+            # scenario cutscene_chapter_titles: the string of the title in the help text. cutscene/cinematics.c:395-486 cinematic_render: the title is drawn in its bounds (top 425, right 597 for
+            # every campaign title; the bottom edge only differs 444..450), plain, white clamped to 0.8, fade in over fade_in_time, full until up_time, fade out over fade_out_time, gone at
+            # up_time + fade_out_time; the shadow alpha is the title's shadow colour alpha (0: no shadow, a30's two titles). The HUD draws that layout: arg = the string, value = up_time | no_shadow << 12 (campaign.c validate: arg <= 65535, value < 8192).
             index = self.nodes[args[0]]["data"] & 0xffff
             title = self.inv["cutscene titles"][index]
-            if (title["text bounds"], title["justification"], title["fade in time"], title["up time"], title["fade out time"]) != ([425, 0, 446, 597], "right", 30.0, 120.0, 30.0):
+            b = title["text bounds"]
+            if not (b[0] == 425 and b[1] == 0 and b[3] == 597 and b[2] > b[0]) or (title["justification"], title["text style"], title["fade in time"], title["fade out time"]) != ("right", "plain", 30.0, 30.0)                     or not 0 < title["up time"] < 600 or title["text color"][:3] != [255, 255, 255]:
                 raise ValueError(f"{self.owner}: chapter title {index} does not have the layout the HUD draws")
-            self.event("screen", title["string index"], 2)
+            self.event("screen", title["string index"], 2, float(int(round(title["up time"])) | (4096 if title["shadow color"][3] == 0 else 0)))
         elif name in ("fade_in", "fade_out"):
             rgb = [int(round(max(0.0, min(1.0, self.constant(a))) * 255)) for a in args[:3]]
             self.event("screen", int(self.constant(args[3])), 3 if name == "fade_in" else 4, rgb[0] << 16 | rgb[1] << 8 | rgb[2])
