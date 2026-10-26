@@ -3086,8 +3086,8 @@ int vehicle_fighter_wants_fire(const vehicles_t *vs, const vehicle_defs_t *defs,
     const dcvh_type_t *t = &defs->types[v->type];
     const shz_vec3_t to = shz_vec3_sub(vget(tpos), vget(v->com));
     const float dist = shz_sqrtf(shz_vec3_magnitude_sqr(to));
+    if (target) memcpy(target, tpos, 12);   /* also out of range: a burst under way keeps shooting at it (actor_combat.c:1976-1979) */
     if (t->ai_fire_range > 0.0f && dist > t->ai_fire_range) return 0;
-    if (target) memcpy(target, tpos, 12);
     if (aim_dot) *aim_dot = dist > 1.0e-4f ? shz_vec3_dot(vget(v->forward), shz_vec3_scale(to, 1.0f / dist)) : 1.0f;
     return 1;
 }

@@ -51,28 +51,22 @@ class TagNumbers(unittest.TestCase):
         self.assertEqual(float(pilot["special fire chance"]), 1.0)
         self.assertEqual(str(pilot["special fire situation"]), "strafing")
         self.assertEqual(str(pilot["special fire mode"]), "secondary trigger")
-        self.assertIn("#define VEHICLE_PILOT_SPECIAL_DELAY 10.0f", source())
+        self.assertIn("10.0f + 1.5f", (ROOT / "src/pilot_fire.h").read_text())
 
 
 CC = shutil.which(os.environ.get("CC", "gcc"))
 
 
-@unittest.skipUnless(CC and (ROOT / "third_party/sh4zam/include").exists(), "host compiler or SH4ZAM unavailable")
+@unittest.skipUnless(CC, "host compiler unavailable")
 class Harness(unittest.TestCase):
-    """tests/banshee_pilot_fire_test.c runs the REAL vehicle_pilot_fire (copied out of level.c) tick by tick: pulses of 8 ticks, rods only at a vehicle target and one burst per
-    delay + 3 strafing charges, the delay running with no target, the patterns, the reset."""
+    """tests/banshee_pilot_fire_test.c runs the REAL src/pilot_fire.h tick by tick: bursts spaced lastfire + 1 + pause, a burst that outlives range and alignment, the rod roll without
+    strafe or alignment, the new target clock, pulses of 8 ticks, the reset."""
 
     def test_pilot_trigger(self):
-        level = source()
-        a, a2 = level.index("static int16_t vehicle_pilot_burst[VEHICLE_MAX]"), level.index("static const wpn_mount_t *vehicle_mount")
-        b = level.index("/* actor_combat.c:1051-1090 actor_combat_allow_special_fire_situation")
-        tail = "    return held;" + chr(10) + "}" + chr(10)
-        b2 = level.index(tail, b) + len(tail)
         with tempfile.TemporaryDirectory() as directory:
-            (Path(directory) / "pilot_code.inc").write_text(level[a:a2] + chr(10) + level[b:b2])
             exe = Path(directory) / "t.exe"
-            subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", '-DPILOT_CODE="pilot_code.inc"', "-I", str(ROOT / "src"), "-I", directory,
-                            "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/banshee_pilot_fire_test.c"), "-lm", "-o", str(exe)], check=True, capture_output=True, text=True)
+            subprocess.run([CC, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
+                            str(ROOT / "tests/banshee_pilot_fire_test.c"), "-lm", "-o", str(exe)], check=True, capture_output=True, text=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout)
         self.assertIn("0 failures", run.stdout)
@@ -82,66 +76,53 @@ class Wiring(unittest.TestCase):
     def setUp(self):
         self.level = source()
         self.fire = function(self.level, "static int vehicle_pilot_fire(")
+        self.header = (ROOT / "src/pilot_fire.h").read_text()
 
     def test_m1_damage_modifier_comes_from_the_firing_block(self):
-        self.assertIn("p->weapon_damage_modifier", self.fire)
-        self.assertIn("p->special_damage_modifier", self.fire)
-        self.assertIn("gameplay.actors[pilot].fire.damage_mod = dm;", self.fire)
+        self.assertIn("p->weapon_damage_modifier", self.header)
+        self.assertIn("p->special_damage_modifier", self.header)
+        self.assertIn("gameplay.actors[pilot].fire.damage_mod = s->damage_mod;", self.fire)
 
     def test_m2_the_primary_is_pulsed_with_the_team_row_and_pattern(self):
         self.assertIn("wpn_difficulty_team(WPN_DIFF_RATE_OF_FIRE, gameplay.difficulty, enemy)", self.fire)
-        self.assertIn("pat->rate_of_fire > 0.0f", self.fire)
-        self.assertIn("delay < 2 ? 2 : delay", self.fire)
+        self.assertIn("pat->rate_of_fire > 0.0f", self.header)
+        self.assertIn("delay < 2 ? 2 : delay", self.header)
+        self.assertIn("(int)lrintf(30.0f / rof)", self.header)   # fast_ftol rounds to nearest: 8 ticks at rate 4
 
     def test_m3_special_burst_is_timed_and_secondary_only(self):
-        self.assertIn("VEHICLE_PILOT_SPECIAL_DELAY + 1.5f", self.fire)
-        self.assertIn("if (vehicle_pilot_sec[vi]) held = 2;", self.fire)
+        self.assertIn("10.0f + 1.5f", self.header)
+        self.assertIn("if (s->sec) return 2;", self.header)
         self.assertNotIn("held |= 2", self.level[self.level.index("static void vehicle_guns_frame(float dt) {"):])
 
-    def test_clocks_tick_before_any_target_test(self):
-        head = self.fire[:self.fire.index("if (!fire)")]
-        for clock in ("special", "pulse", "gap"):
-            self.assertIn(f"if (vehicle_pilot_{clock}[vi] > 0) vehicle_pilot_{clock}[vi]--;", head)
+    def test_the_roll_needs_no_strafe_and_no_alignment(self):
+        roll = self.header[self.header.index("if (p->special_fire_mode"):]
+        roll = roll[:roll.index(chr(10))]
+        self.assertIn("has_target", roll)
+        self.assertNotIn("strafe", roll)
+        self.assertNotIn("aligned", roll)
+        self.assertNotIn("strafe", self.header[self.header.index("actor_start_burst */"):self.header.index("s->sec = s->next_sec")])   # :1207-1212 has no strafe term
 
     def test_patterns_and_truncation(self):
+        self.assertIn("&p->new_target", self.header)
+        self.assertIn("&p->moving", self.header)
+        self.assertIn("shz_vec3_magnitude_sqr(shz_vec3_init(v->vel[0], v->vel[1], v->vel[2])) > 1.0f", self.fire)   # :1226-1227 in wu per tick
+        self.assertIn("(int16_t)(seconds * 30.0f)", self.header)
+        self.assertIn("pat->separation", self.header)
         self.assertIn("WPN_DIFF_NEW_TARGET_DELAY", self.fire)
-        self.assertIn("&p->new_target", self.fire)
-        self.assertIn("&p->moving", self.fire)
-        self.assertIn("moving > 1.0f", self.fire)   # actor_combat.c:1226-1227: |velocity|^2 > 1 in wu per tick (vehicle_t.vel is wu/tick)
-        self.assertIn("shz_vec3_magnitude_sqr(shz_vec3_init(v->vel[0], v->vel[1], v->vel[2]))", self.fire)
-        self.assertIn("(int16_t)(duration * 30.0f)", self.fire)
-        self.assertIn("(int16_t)(sep * 30.0f)", self.fire)
-        self.assertIn("pat->separation", self.fire)
-        self.assertNotIn("+ 0.5f", self.fire)
+        self.assertIn("WPN_DIFF_BURST_SEPARATION", self.fire)
 
-    def test_trigger_delay_rounds_like_fast_ftol(self):
-        self.assertIn("(int)lrintf(30.0f / rof)", self.fire)
-
-    def test_new_target_timer_follows_the_target_not_the_alignment(self):
-        head = self.fire[:self.fire.index("if (!fire)")]
-        self.assertIn("vehicle_pilot_tgt[vi] != pa->target", head)   # :1696-1701 reset only when the target changes
-        self.assertIn("vehicle_pilot_target[vi]++", head)            # :1657-1660 every tick a fire target exists
-        self.assertNotIn("vehicle_pilot_target[vi] = 0; return", self.fire)
-
-    def test_special_fire_allow_and_deny(self):
-        allow = function(self.level, "static int vehicle_pilot_allow_special(int pilot)")
-        self.assertIn("return player_vehicle >= 0;", allow)            # the player: only in a vehicle (:1051-1090)
-        self.assertIn("GP_AI_SEATED) return 1;", allow)                # a unit in a vehicle: a vehicle prop
-        self.assertIn("threats >= 3", allow)
-        self.assertIn("6.0f * 6.0f", allow)
-        self.assertIn("threats += player_vehicle >= 0 ? 15 : 10;", allow)
-        self.assertIn("vehicle_pilot_deny[vi] = 3;", self.fire)      # :1820
-        self.assertIn("vehicle_pilot_deny[vi] == 0", self.fire)      # :1767
-        self.assertIn("vehicle_pilot_deny[vi]--;", self.fire)        # action_charge.c:146-150 per strafing charge
-        self.assertIn("vehicle_pilot_next_sec[vi] = 0;   /* :1207-1212", self.fire)   # the allow rule again at the burst
-        # the delay is spent whether or not the allow rule passes (:1807-1811 before :1812)
-        spent = self.fire.index("vehicle_pilot_special[vi] = (int16_t)")
-        self.assertLess(spent, self.fire.index("if (vehicle_pilot_allow_special(pilot))"))
+    def test_state_machine_follows_actor_combat(self):
+        h = self.header
+        self.assertIn("else if (s->state == PF_BURSTING) fire = 1;", h)   # :1976-1979 range and alignment are not asked again
+        self.assertIn("hold = fire && !in->aligned;", h)                    # :2025-2028
+        self.assertIn("case PF_BURSTING: if (s->timer == 0) next = PF_PAUSING; break;", h)   # the tick the timer is 0: no shot, then the pause
+        self.assertIn("if (!hold && s->timer == 0) next = PF_BURSTING;", h)
+        self.assertIn("if (s->state != PF_BURSTING) {   /* :1662-1701 */", h)   # the target is re-read only while not bursting
+        # the clock increments before the target test resets it
+        self.assertLess(h.index("s->clock++"), h.index("if (target != s->target) s->clock = 0;"))
 
     def test_state_is_reset(self):
-        reset = function(self.level, "static void vehicle_pilot_reset(int vi)")
-        for name in ("burst", "gap", "pulse", "special", "target", "sec", "next_sec", "pat", "deny", "was_strafe", "tgt"):
-            self.assertIn(f"vehicle_pilot_{name}[vi]", reset)
+        self.assertIn("pilot_fire_reset(&vehicle_pilot[vi])", function(self.level, "static void vehicle_pilot_reset(int vi)"))
         state = function(self.level, "static vehweapon_t *vehicle_gun_state(")
         self.assertIn("vehicle_pilot_reset(vi);", state)
         frame = function(self.level, "static void vehicle_guns_frame(float dt) {")
@@ -149,9 +130,17 @@ class Wiring(unittest.TestCase):
         self.assertIn("vehicle_pilot_reset_all();", function(self.level, "static void vehicle_checkpoint_restore(void) {"))
         self.assertIn("vehicle_pilot_reset_all();", function(self.level, "static void vehicle_defs_free(void)"))
 
+    def test_special_fire_allow(self):
+        allow = function(self.level, "static int vehicle_pilot_allow_special(int pilot)")
+        self.assertIn("return player_vehicle >= 0;", allow)
+        self.assertIn("GP_AI_SEATED) return 1;", allow)
+        self.assertIn("threats >= 3", allow)
+        self.assertIn("6.0f * 6.0f", allow)
+        self.assertIn("threats += player_vehicle >= 0 ? 15 : 10;", allow)
+
     def test_the_pilot_hands_the_result_to_the_gun(self):
         frame = function(self.level, "static void vehicle_guns_frame(float dt) {")
-        self.assertIn("held = vehicle_pilot_fire(vi, v, pilot, wpn_vehicle_ai_fire(m->weapon), wants && aim_dot >= VEHICLE_GUN_ALIGNED, strafe);", frame)
+        self.assertIn("held = vehicle_pilot_fire(vi, v, pilot, wpn_vehicle_ai_fire(m->weapon), wants, aim_dot >= VEHICLE_GUN_ALIGNED, strafe);", frame)
 
 
 if __name__ == "__main__":

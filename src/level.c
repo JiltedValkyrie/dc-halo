@@ -156,6 +156,7 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
                "firefight_allies_skills.h weapon kinds follow weapon.h");
 #include "outpost_bodies.h"   /* the bots' bodies (REEF, KILN, QUILL) and the stable seed of a callsign (OUTPOST 8.1) */
 #include "discography.h"
+#include "pilot_fire.h"   /* the AI fighter pilot's fire-state machine (tests/banshee_pilot_fire_test.c) */
 #include "sh4dow_dc.h"   /* third_party/sh4dow-dc/include: the soft limb self-shadow library (head_ss_*) */
 #include "head_ss_cache.h"   /* head_ss_*'s pack cache and vertex runs (tests/head_ss_cache_test.c) */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/plans/DISC_LOAD_PLAN.md D1) */
@@ -22636,17 +22637,11 @@ static uint8_t vehicle_gun_pulls[VEHICLE_MAX];        /* AI gunner trigger pulls
 static uint8_t vehicle_gun_has_aim[VEHICLE_MAX];
 static float vehicle_gun_aim[VEHICLE_MAX][3];         /* the AI gunner's burst aim point, world */
 static float vehicle_gun_error[VEHICLE_MAX];          /* its burst error, < 0 the trigger's own */
-static int16_t vehicle_pilot_burst[VEHICLE_MAX], vehicle_pilot_gap[VEHICLE_MAX], vehicle_pilot_pulse[VEHICLE_MAX], vehicle_pilot_special[VEHICLE_MAX], vehicle_pilot_target[VEHICLE_MAX], vehicle_pilot_tgt[VEHICLE_MAX];
-static uint8_t vehicle_pilot_sec[VEHICLE_MAX], vehicle_pilot_next_sec[VEHICLE_MAX], vehicle_pilot_pat[VEHICLE_MAX], vehicle_pilot_deny[VEHICLE_MAX], vehicle_pilot_was_strafe[VEHICLE_MAX];   /* the burst in progress / the next one is a special (secondary trigger) burst; the pattern the burst began with (0 none, 1 new target, 2 moving); special_fire_deny_attempts; strafe state of the last tick */
+static pilot_fire_t vehicle_pilot[VEHICLE_MAX];
 /* A fighter pilot's fire state lives outside gameplay_copy (the checkpoint copies the actor's fire.damage_mod but not these): it is cleared when a slot gets another vehicle (vehicle_gun_state),
  * when nobody pilots the slot, at a level start and on a checkpoint revert (vehicle_pilot_reset_all), so a stale burst never carries into a new Banshee. */
-static void vehicle_pilot_reset(int vi) {
-    vehicle_pilot_burst[vi] = vehicle_pilot_gap[vi] = vehicle_pilot_pulse[vi] = vehicle_pilot_special[vi] = vehicle_pilot_target[vi] = 0;
-    vehicle_pilot_sec[vi] = vehicle_pilot_next_sec[vi] = vehicle_pilot_pat[vi] = vehicle_pilot_deny[vi] = vehicle_pilot_was_strafe[vi] = 0;
-    vehicle_pilot_tgt[vi] = -3;
-}
+static void vehicle_pilot_reset(int vi) { pilot_fire_reset(&vehicle_pilot[vi]); }
 static void vehicle_pilot_reset_all(void) { for (int vi = 0; vi < VEHICLE_MAX; vi++) vehicle_pilot_reset(vi); }
-#define VEHICLE_PILOT_SPECIAL_DELAY 10.0f   /* banshee pilot actv `special fire delay` (s), halotags a30; the burst / gap / pulse / special clocks are ticks (vehicle_guns_frame) */
 
 static const wpn_mount_t *vehicle_mount(const vehicle_t *v) {
     if (!v->created || v->type >= vehicle_defs.type_count) return NULL;
@@ -22835,68 +22830,26 @@ static int vehicle_pilot_allow_special(int pilot) {
     return threats >= 3;
 }
 
-/* The trigger of an AI fighter pilot for one 30 Hz tick: OpenCE ai/actor_combat.c, whose clocks tick every tick whether or not the pilot has a target (:1645-1656 trigger_delay_timer,
- * special_fire_delay; :177 the burst timer). `fire` = a target in range and aligned with the weapon vector (:2013-2030). Returns the triggers held (bit 0 primary, bit 1 secondary).
- * Burst (:1196-1471 actor_start_burst): duration x the pattern's (new target while current_fire_target_timer < new_target_pattern_time x the difficulty's new target delay: the timer
- * counts every tick a fire target exists, :1657-1660, and restarts when the target changes, :1696-1701; else moving while |the vehicle's translational velocity|^2 > 1 in wu per tick,
- * :1226-1227; ai_fire.h aif_pattern order), truncated to ticks; the burst damage modifier (:1285-1345, ai.c:636); the pause (:586 actor_start_pause) x the difficulty's burst separation
- * row (the pilot's team) x the pattern's. The primary trigger is pulsed (:2371-2404), delay (short)fast_ftol(30 / rof) = rounded to nearest (cseries.h:335-343 rint). */
-static int vehicle_pilot_fire(int vi, const vehicle_t *v, int pilot, const wpn_ai_fire_t *p, int fire, int strafe) {
-    if (!p) return fire ? 1 : 0;
+static float vehicle_pilot_random(void *user) { (void)user; return gameplay_random_unit(&gameplay); }
+static int vehicle_pilot_allow(void *user) { return vehicle_pilot_allow_special((int)(intptr_t)user); }
+
+/* The trigger of an AI fighter pilot for one 30 Hz tick: pilot_fire.h (OpenCE ai/actor_combat.c's fire-state machine; it explains the clocks, the burst / pause cycle, the special fire roll and
+ * the pulse). Here: the pilot's inputs. A fire target exists (:1645-1660 current_fire_target_type > none: vf_target's test); in range = within the type's ai fire range (vehicle_fighter_wants_fire);
+ * aligned = the hull's forward within 0.97 of the aim (:2018, the Banshee's weapon vector is the hull's forward); strafing = the fly mode (action_charge.c deny attempts only); moving =
+ * |the vehicle's translational velocity|^2 > 1 in wu per tick (:1226-1227). The team rows are the pilot's (game_difficulty_get_team_value). Returns the triggers held (bit 0 primary, bit 1
+ * secondary); the burst damage modifier of a burst that began this tick goes to the pilot (ai.c:636; cause_damage reads it from the owner). */
+static int vehicle_pilot_fire(int vi, const vehicle_t *v, int pilot, const wpn_ai_fire_t *p, int in_range, int aligned, int strafe) {
+    if (!p) return in_range && aligned ? 1 : 0;
     const gameplay_actor_t *pa = &gameplay.actors[pilot];
     const int enemy = gameplay_factions_hostile(&gameplay, GP_HUMAN, pa->faction);
-    const int exists = pa->target != -2 && pa->last_seen > 0.0f;   /* current_fire_target_type > none (vf_target's test) */
-    if (vehicle_pilot_special[vi] > 0) vehicle_pilot_special[vi]--;
-    if (vehicle_pilot_pulse[vi] > 0) vehicle_pilot_pulse[vi]--;
-    if (vehicle_pilot_gap[vi] > 0) vehicle_pilot_gap[vi]--;
-    if (!vehicle_pilot_was_strafe[vi] && strafe && vehicle_pilot_deny[vi] > 0) vehicle_pilot_deny[vi]--;   /* action_charge.c:146-150: every strafing charge that begins */
-    vehicle_pilot_was_strafe[vi] = (uint8_t)(strafe != 0);
-    if (!exists) vehicle_pilot_tgt[vi] = -3;
-    else {
-        if (vehicle_pilot_tgt[vi] != pa->target) { vehicle_pilot_tgt[vi] = pa->target; vehicle_pilot_target[vi] = 0; }   /* :1696-1701 target_changed */
-        if (vehicle_pilot_target[vi] < 32000) vehicle_pilot_target[vi]++;                                              /* :1657-1660 */
-    }
-    if (!fire) { vehicle_pilot_burst[vi] = 0; return 0; }   /* target lost or not aligned: the burst ends (the pause, once started, still runs out) */
-    /* :1763-1832: not bursting, delay and deny attempts elapsed, the strafing situation (:334: a vehicle gunner on a clear target): the delay restarts at once, special fire delay 10 s +
-     * random 0..1.5 s; special_fire_chance (1.0 on the banshee pilot) and the allow rule (above) make the NEXT burst secondary and set the deny attempts to 3. The delay / chance /
-     * situation are tag values of the banshee pilot actv (halotags, a30: 10.0 / 1.0 / strafing) that weapons.bin does not carry: Dreamcast adaptation, no weapons.bin bump. */
-    if (strafe && p->special_fire_mode == WPN_SPECIAL_SECONDARY_TRIGGER && vehicle_pilot_burst[vi] <= 0 && vehicle_pilot_special[vi] <= 0 && vehicle_pilot_deny[vi] == 0) {
-        vehicle_pilot_special[vi] = (int16_t)((VEHICLE_PILOT_SPECIAL_DELAY + 1.5f * gameplay_random_unit(&gameplay)) * 30.0f);
-        if (vehicle_pilot_allow_special(pilot)) { vehicle_pilot_deny[vi] = 3; vehicle_pilot_next_sec[vi] = 1; }
-    }
-    if (vehicle_pilot_gap[vi] > 0) return 0;
-    if (vehicle_pilot_burst[vi] <= 0) {   /* actor_start_burst */
-        if (vehicle_pilot_next_sec[vi] && !(strafe && vehicle_pilot_allow_special(pilot))) vehicle_pilot_next_sec[vi] = 0;   /* :1207-1212 the allow rule again at the burst */
-        const float moving = shz_vec3_magnitude_sqr(shz_vec3_init(v->vel[0], v->vel[1], v->vel[2]));   /* wu per tick, squared */
-        const float new_target_time = p->new_target_pattern_time * wpn_difficulty_team(WPN_DIFF_NEW_TARGET_DELAY, gameplay.difficulty, enemy);
-        vehicle_pilot_pat[vi] = (uint8_t)((float)vehicle_pilot_target[vi] < new_target_time * 30.0f ? 1 : moving > 1.0f ? 2 : 0);
-        const wpn_ai_pattern_t *pat = vehicle_pilot_pat[vi] == 1 ? &p->new_target : vehicle_pilot_pat[vi] == 2 ? &p->moving : NULL;
-        float duration = p->burst_duration_lo + (p->burst_duration_hi - p->burst_duration_lo) * gameplay_random_unit(&gameplay);
-        if (pat && pat->duration != 0.0f) duration *= pat->duration;
-        vehicle_pilot_burst[vi] = (int16_t)(duration * 30.0f);   /* (short)(x * TICKS_PER_SECOND) truncates (:1250) */
-        if (vehicle_pilot_burst[vi] < 1) vehicle_pilot_burst[vi] = 1;
-        vehicle_pilot_sec[vi] = vehicle_pilot_next_sec[vi]; vehicle_pilot_next_sec[vi] = 0;
-        float dm = p->weapon_damage_modifier > 0.0f ? p->weapon_damage_modifier : 0.0f;
-        if (vehicle_pilot_sec[vi] && p->special_damage_modifier > 0.0f) dm *= p->special_damage_modifier;
-        gameplay.actors[pilot].fire.damage_mod = dm;   /* ai.c:636 gameplay.c cause_damage reads it from the owner */
-    }
-    int held = 0;
-    if (vehicle_pilot_sec[vi]) held = 2;   /* :2328 a secondary burst fires only the secondary (the weapon inhibits its primary), no trigger delay (:2407) */
-    else if (vehicle_pilot_pulse[vi] <= 0) {
-        const wpn_ai_pattern_t *pat = vehicle_pilot_pat[vi] == 1 ? &p->new_target : vehicle_pilot_pat[vi] == 2 ? &p->moving : NULL;
-        float rof = p->rate_of_fire * wpn_difficulty_team(WPN_DIFF_RATE_OF_FIRE, gameplay.difficulty, enemy);
-        if (pat && pat->rate_of_fire > 0.0f) rof *= pat->rate_of_fire;   /* :2398 */
-        const int delay = rof > 0.0f ? (int)lrintf(30.0f / rof) : 0;
-        held = 1;
-        vehicle_pilot_pulse[vi] = (int16_t)(p->rate_of_fire > 0.0f ? (delay < 2 ? 2 : delay) : 0);
-    }
-    if (--vehicle_pilot_burst[vi] <= 0) {
-        const wpn_ai_pattern_t *pat = vehicle_pilot_pat[vi] == 1 ? &p->new_target : vehicle_pilot_pat[vi] == 2 ? &p->moving : NULL;
-        float sep = (p->burst_separation_lo + (p->burst_separation_hi - p->burst_separation_lo) * gameplay_random_unit(&gameplay)) *
-                    wpn_difficulty_team(WPN_DIFF_BURST_SEPARATION, gameplay.difficulty, enemy);
-        if (pat && pat->separation != 0.0f) sep *= pat->separation;   /* :607-610 */
-        vehicle_pilot_gap[vi] = (int16_t)(sep * 30.0f);
-    }
+    pf_in_t in = { p, pa->target != -2 && pa->last_seen > 0.0f, pa->target, in_range, aligned, strafe,
+                   shz_vec3_magnitude_sqr(shz_vec3_init(v->vel[0], v->vel[1], v->vel[2])) > 1.0f,   /* wu per tick, squared */
+                   wpn_difficulty_team(WPN_DIFF_RATE_OF_FIRE, gameplay.difficulty, enemy), wpn_difficulty_team(WPN_DIFF_BURST_SEPARATION, gameplay.difficulty, enemy),
+                   wpn_difficulty_team(WPN_DIFF_NEW_TARGET_DELAY, gameplay.difficulty, enemy) };
+    const pf_ops_t ops = { vehicle_pilot_random, vehicle_pilot_allow, (void *)(intptr_t)pilot };
+    pilot_fire_t *s = &vehicle_pilot[vi];
+    const int held = pilot_fire_step(s, &in, &ops);
+    if (s->started) gameplay.actors[pilot].fire.damage_mod = s->damage_mod;
     return held;
 }
 
@@ -22914,7 +22867,7 @@ static void vehicle_guns_frame(float dt) {
         const int player = v->gunner == 0 && vehicle_player_seat(v) >= 0;
         const int ai = vehicle_ai_gunner(v);
         int pilot = -1, wants = 0, strafe = 0;
-        float target[3], aim_dot = 0.0f;
+        float target[3] = { v->com[0] + 30.0f * v->forward[0], v->com[1] + 30.0f * v->forward[1], v->com[2] + 30.0f * v->forward[2] }, aim_dot = 0.0f;   /* a burst that outlives the target or its range (actor_combat.c:1976-1979) shoots at the target when there is one (vehicle_fighter_wants_fire), else ahead */
         if (!player && ai < 0 && vehicle_defs.types[v->type].vehicle_type == 5 && (pilot = vehicle_driver_actor(v)) >= 0)
             wants = vehicle_fighter_wants_fire(&vehicles, &vehicle_defs, vi, target, &aim_dot), strafe = v->fly_mode == VEH_FLY_STRAFE;
         if (!player && ai < 0 && pilot < 0) {
@@ -22966,7 +22919,7 @@ static void vehicle_guns_frame(float dt) {
                 error = vehicle_gun_error[vi];
             } else {   /* the AI pilot of a fighter: fixed guns along the hull, fired when the target is in range and aligned */
                 owner = pilot;
-                held = vehicle_pilot_fire(vi, v, pilot, wpn_vehicle_ai_fire(m->weapon), wants && aim_dot >= VEHICLE_GUN_ALIGNED, strafe);
+                held = vehicle_pilot_fire(vi, v, pilot, wpn_vehicle_ai_fire(m->weapon), wants, aim_dot >= VEHICLE_GUN_ALIGNED, strafe);
                 /* 9c BANSHEE_AIM: the pilot is the vehicle's gunner actor, so its shots go through weapons.c:2477 -> ai/actor_combat.c:1093 actor_aim_projectile like a gunner's
                  * (vehweapon.c ai_direction): from the trigger marker straight at the target (the bolt and the fuel rod are not ballistic: projectiles.c:2061 linear), held
                  * within 30 degrees of the weapon vector, which for the Banshee (`ai weapon cannot rotate`, actor_combat.c:418-428) is the hull's forward. It was the marker's

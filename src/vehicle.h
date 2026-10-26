@@ -885,7 +885,7 @@ void vehicle_set_fighter_ops(const vehicle_fighter_ops_t *ops);
  * flight is not a translated path). Returns 1 when it started (ops set, a fighter with a seated pilot, the list has an atom), 0 else (the caller plays the baked path). */
 int vehicle_fighter_command(vehicles_t *vs, const vehicle_defs_t *defs, int vi, int list);
 /* G's firing glue (phase G, weapons.bin v6 vehicle weapons): 1 while the AI pilot of fighter vi has a combat target within the firing variant's maximum firing distance
- * (dcvh_type_t.ai_fire_range, the banshee pilot actv: 35 wu); target = the target's centre, *aim_dot = forward . unit(target - com) (the guns are fixed: the caller decides the
+ * (dcvh_type_t.ai_fire_range, the banshee pilot actv: 35 wu); target = the target's centre (also written out of range, 0 returned: a burst under way keeps shooting at it), *aim_dot = forward . unit(target - com) (the guns are fixed: the caller decides the
  * cone). 0 when not AI flown, no target, out of range, dead. A strafing run (VEH_FLY_STRAFE) is actions.c's _actor_special_fire_situation_strafing (action_charge.c:111). */
 int vehicle_fighter_wants_fire(const vehicles_t *vs, const vehicle_defs_t *defs, int vi, float target[3], float *aim_dot);
 
