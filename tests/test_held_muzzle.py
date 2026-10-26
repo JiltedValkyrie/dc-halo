@@ -69,7 +69,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("gameplay_set_actor_muzzle(&gameplay, pl->actor, muzzle, a->weapon)", m.group())
         marker = re.search(r"^static const anim_mat_t \*weapon_muzzle_local\(.*?^\}", level, re.M | re.S).group()
         self.assertIn('"primary trigger"', marker)   # OpenCE weapons.c:2395 trigger_marker_names[0]
-        seat = re.search(r"^static void capture_player_seat_held\(.*?^\}", level, re.M | re.S).group()
+        seat = re.search(r"^static void capture_player_held\(.*?^\}", level, re.M | re.S).group()   # renamed 2026-10-26: the seat and the third person player on foot
         self.assertNotIn("muzzle", seat)   # the seated Chief and the vehicle paths are unchanged
 
     def test_muzzle_is_transient_not_saved(self):
