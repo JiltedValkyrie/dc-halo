@@ -27,6 +27,8 @@ static int sky_depth_legacy;   /* the sky depth switch of the VERBOSE pause menu
 static void pvr_set_zclip(float z) { (void)z; }
 static float sky_zclip(int legacy) { return legacy ? 0.0001f : 1e-9f; }
 static void shadow_proxy_sync(void) {}   /* the shadow proxy rows follow the shadow option on resume (level.c; f2): stubbed */
+static void rumble_pause(int on) { (void)on; }   /* rumble.h: the pause silences the motor (2ca15e2, 72b3a8e): stubbed */
+static void rumble_apply_strength(void) {}   /* level.c: RUMBLE STRENGTH read every pause frame: stubbed */
 static int ff_profile_held;   /* FIREFIGHT FRAME RATE 60 holds its video profile in the menu: the resume does not save then (level.c; 77): 0 here */
 #define PROFILE_JOB(job, statement) do { statement; } while(0)
 #define MAPLE_FUNC_CONTROLLER 1
