@@ -2475,7 +2475,9 @@ __attribute__((noinline)) static void find_hit(gameplay_t *g, int owner, int ign
         }
     }
     if (vehicle_ops && vehicle_ops->ray && world) {   /* CE fidelity F: the hulls (vehicle.c vehicle_hull_ray); the shooter's own vehicle is not tested */
-        const int skip = owner >= 0 && owner < GP_MAX_ACTORS && vehicle_ops->seat_of ? vehicle_ops->seat_of(world->user, owner) : -1;
+        /* the player's (owner -1) too: OpenCE items/projectiles.c:541, a projectile ignores the ultimate parent of its owner (a gunner's or passenger's vehicle).
+         * Without it a shot from inside a hull sphere hit its own vehicle at 0 wu (the player Banshee's bolt markers sit 0.04 wu inside its sphere 10) */
+        const int skip = (owner == -1 || (owner >= 0 && owner < GP_MAX_ACTORS)) && vehicle_ops->seat_of ? vehicle_ops->seat_of(world->user, owner) : -1;
         float d = hit->dist, n[3];
         const int vid = vehicle_ops->ray(world->user, from, dir, hit->dist, radius, skip, &d, n);
         if (vid >= 0 && d < hit->dist) {
@@ -2495,6 +2497,16 @@ __attribute__((noinline)) static void find_hit(gameplay_t *g, int owner, int ign
         else for (int k = 0; k < 3; k++) hit->normal[k] = -dir[k];
         hit->part = hit->body < 0 ? GP_PART_UNKNOWN : body_part(hit->point[2], feet, h);
     }
+}
+
+void gameplay_player_aim_point(gameplay_t *g, const float start[3], const float end[3], const gameplay_world_t *world, float out[3]) {
+    memcpy(out, end, 3 * sizeof(float));
+    if (!valid_pos(start) || !valid_pos(end)) return;
+    gameplay_world_t w;
+    if (world) { w = *world; w.trace_m = NULL; }   /* the struck surface's material is an impact's, not the aim's: no second trace */
+    hit_t hit;
+    find_hit(g, -1, GP_TARGET_NONE, start, end, 0.0f, world ? &w : NULL, 1, 1, &hit);   /* the player's shot: the player and his vehicle are skipped (counted in TRACE proj) */
+    if (hit.dist > 0.0f || hit.kind != HIT_NONE) memcpy(out, hit.point, sizeof(hit.point));
 }
 
 static int body_faction(const gameplay_t *g, int body) { return body < 0 ? GP_HUMAN : g->actors[body].faction; }

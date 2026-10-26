@@ -32,6 +32,7 @@
 #include "frame_pace.h"
 #include "hero512.h"
 #include "aim_tags.h"
+#include "aim_line.h"   /* the player's shot goes where the reticle is: player_aim_projectile's camera trace */
 #include "ai.h"
 #include "autosave.h"
 #include "ta_watch.h"
@@ -6060,6 +6061,7 @@ static gthrow_t player_throw;   /* the player's grenade throw under way (grenade
 static fftp_spring_t ff_tp_cam;
 static fftp_turn_t ff_tp_turn;
 static float ff_tp_aim_k, ff_tp_side = 1.0f, ff_tp_stick[2], ff_tp_prev_eye[3];
+static float ff_tp_pull = 1.0f;   /* the share of the shoulder offset the wall left the camera last frame (chase_camera_frame), for the reticle's ray (player_view_ray) */
 static int ff_tp_side_manual = 1;   /* +1 right, -1 left: ff_tp_swap_shoulder (no button of its own: every pad scheme's free D-pad direction is the chat wheel's) */
 enum { FF_TP_ACT_MELEE, FF_TP_ACT_THROW };
 static int ff_tp_action_clip = -1;
@@ -19506,7 +19508,8 @@ static void firefight_hog_seats(void) {
         if (o->alive && (gameplay.actors[b->actor].ai_flags & GP_AI_SEATED) && vehicle_actor_seat(v, b->actor) >= 0) {   /* a bot in this vehicle: get out for a pack? */
             ffhl_bot_t hb;
             ffa_heal_bot(&gameplay.actors[b->actor], ffa_nearest_enemy(&gameplay, b->pos), &hb);
-            o->heal = (uint8_t)ffhl_seat(&ff_allies.heal[i], &hb, packs, GP_MAX_PICKUPS, v->com, hog_speed, heal_dt);
+            const int may_leave = ff_allies.orders[i].stance != FFB_STANCE_HOLD && reviver != (int)i;   /* a HOLD order keeps its seat; a reviver gets out for the body, not a pack */
+            o->heal = (uint8_t)ffhl_seat(&ff_allies.heal[i], &hb, packs, GP_MAX_PICKUPS, v->com, hog_speed, may_leave, heal_dt);
         } else o->heal = ff_allies.heal[i].from_seat;   /* on foot, walking to the pack it got out for: not boarded until it is done */
         o->dist = o->alive ? shz_sqrtf(shz_vec2_distance_sqr(shz_vec2_init(b->pos[0], b->pos[1]), shz_vec2_init(v->com[0], v->com[1]))) : 1.0e9f;
         if (o->alive) o->role = (int8_t)firefight_hog_seat_role(v, vehicle_actor_seat(v, b->actor));
@@ -20061,16 +20064,52 @@ static void ff_tp_reset(void) {
 }
 /* The other shoulder (for a binding: 83's chat wheel holds every free D-pad direction, so none is free today). */
 void ff_tp_swap_shoulder(void) { ff_tp_side_manual = -ff_tp_side_manual; }
-/* What is under the reticle is what is hit: the camera ray (chase_view_pos along fwd_axis) is traced through the world and the actors' bodies to P (128 wu out when nothing), and the shot leaves the
- * EYE toward P (fftp_converge: a P under FF_TP_MIN_AHEAD ahead of the eye keeps the eye's forward, the bend is at most 25 degrees). 0: first person (the eye ray, unchanged). hit: P. */
+/* TP2: the shoulder offset of the aim's frame this frame (yaw / pitch now, the shoulder and the aim blend of the last camera frame): right x side - forward x back + up. */
+static void ff_tp_offset(float offset[3]) {
+    const shz_sincos_t y = shz_sincosf(yaw), p = shz_sincosf(pitch);
+    const float f[3] = { p.cos * y.cos, p.cos * y.sin, p.sin }, r[3] = { y.sin, -y.cos, 0.0f };   /* set_camera's forward and right_axis */
+    const float back = shz_lerpf(FF_TP_BACK, FF_TP_AIM_BACK, ff_tp_aim_k), side = shz_lerpf(FF_TP_RIGHT, FF_TP_AIM_RIGHT, ff_tp_aim_k), up = shz_lerpf(FF_TP_UP, FF_TP_AIM_UP, ff_tp_aim_k);
+    for (int i = 0; i < 3; i++) offset[i] = r[i] * ff_tp_side * side - f[i] * back + (i == 2 ? up : 0.0f);
+}
+/* aim_line.h: where the reticle's ray starts this frame; it runs along fwd_axis (the reticle is the middle of the picture: hud_layout.c crosshairs at HUD_ANCHOR_CENTER, offset 0, 0 in the
+ * tags; the picture is projected about scr_mid / 240, the same centre). Seated: the seat's chase camera unsmoothed (vehicle_view_position: OpenCE director_camera_deterministic ->
+ * following_camera_deterministic, then observer_postcheck's wall pull, which keeps the ray; the drawn camera is on it once the observer has settled, the 1 s ease on boarding aside).
+ * FIREFIGHT third person (Halo: DCE DEPARTURE, no OpenCE counterpart): the shoulder camera with THIS frame's aim, the last pivot and the last wall pull; chase_view_pos is the last
+ * frame's camera, whose shoulder offset still points the old way while turning (0.17 wu off at 0.1 rad a frame), and the shot shows in the picture drawn with this frame's aim.
+ * Otherwise the eye (first_person_camera_deterministic): returns 0. */
+static int player_view_ray(float pos[3]) {
+    if (ff_tp_active() && chase_view_on) {
+        if (!ff_tp_cam.valid) { memcpy(pos, chase_view_pos, 3 * sizeof(float)); return 1; }
+        float offset[3];
+        ff_tp_offset(offset);
+        for (int i = 0; i < 3; i++) pos[i] = cam[i] + (ff_tp_cam.pos[i] + offset[i] - cam[i]) * ff_tp_pull;
+        return 1;
+    }
+    if (player_vehicle >= 0 && vehicle_view_position(pos)) return 1;
+    memcpy(pos, cam, 3 * sizeof(float));
+    return 0;
+}
+/* units.c unit_get_camera_position :7404-7419: a seated unit's camera position is its seat's camera marker (the vehicle's position when the seat names none) = the focus of the seat's
+ * camera command. 0 on foot. */
+static int player_seat_camera(float out[3]) {
+    if (player_vehicle < 0) return 0;
+    const vehicle_t *v = &vehicles.v[player_vehicle];
+    if (!v->created || vehicle_player_seat(v) != player_seat || v->type >= VEHICLE_TYPES_MAX || player_seat < 0 || player_seat >= VEHICLE_MAX_SEATS) return 0;
+    chasecam_cmd_t cmd;
+    vehicle_camera_command(&vehicle_defs, v, player_seat, &vehicle_cam_marker[v->type][player_seat], pitch, &cmd);
+    memcpy(out, cmd.focus, 3 * sizeof(float));
+    return 1;
+}
+/* What is under the reticle is what is hit: the camera ray (player_view_ray along fwd_axis) is traced from abreast of the eye (aim_line_segment: the camera-to-eye distance along it,
+ * aim_assist.c:600-606, so nothing between the camera and the body counts) for 128 wu to P through what one of his shots would strike (gameplay_player_aim_point: the world, water, the
+ * bodies, the hulls), and the shot leaves the EYE toward P (fftp_converge: a P under FF_TP_MIN_AHEAD ahead of the eye keeps the eye's forward, the bend is at most 25 degrees).
+ * 0: first person (the eye ray, unchanged). hit: P. */
 static int ff_tp_aim(float out[3], float hit[3]) {
     if (!ff_tp_active() || !chase_view_on) return 0;
-    const float *o = chase_view_pos;
-    const float end[3] = { o[0] + fwd_axis[0] * 128.0f, o[1] + fwd_axis[1] * 128.0f, o[2] + fwd_axis[2] * 128.0f };
-    float reach = 128.0f * world_trace(NULL, o, end, 0.0f);
-    reach = gameplay_ray_actors(&gameplay, o, fwd_axis, reach);
-    float p[3];
-    for (int k = 0; k < 3; k++) p[k] = o[k] + fwd_axis[k] * reach;
+    float o[3], start[3], end[3], p[3];
+    player_view_ray(o);
+    aim_line_segment(o, fwd_axis, cam, start, end);
+    gameplay_player_aim_point(&gameplay, start, end, &combat_world, p);
     if (hit) memcpy(hit, p, sizeof(p));
     fftp_converge(cam, fwd_axis, p, FF_TP_MIN_AHEAD, FF_TP_BEND_COS, out);
     return 1;
@@ -20924,10 +20963,11 @@ static void populate_pickups(void) {
 /* The shot just fired by the player (weapons.c:2373 trigger_create_projectiles): one hitscan or projectile per
  * projectiles_per_shot, each turned by the trigger's error. Hitscan projectiles are traced now with the distance damage scale and
  * the overpenetration of their response table; the others enter the pool with the aim assist target to home on. */
-/* muzzle: NULL on foot (the shot leaves the eye); 9c_hog_passenger_fire: a seated player's leaves the seat pose's hand (weapons.c:2440-2445) */
-static void fire_player_shot(const float aim[3], const float *muzzle) {
+/* origin: NULL on foot (the shot leaves the eye); 9c_hog_passenger_fire: a seated player's leaves the seat pose's hand moved onto the seat camera's line (weapons.c:2405-2445,
+ * units.c:4992-5002). muzzle: where its tracer starts (the hand), NULL the first person gun's barrel tip. */
+static void fire_player_shot(const float aim[3], const float *origin_in, const float *muzzle) {
     const wpn_trigger_def_t *t=weapon_trigger(weapon.kind,weapon.last_trigger);
-    const float *from=muzzle ? muzzle : cam;
+    const float *from=origin_in ? origin_in : cam;
     if(!t) return;
     if(firefight_mode && weapon.kind<WPN_TYPES) ff.shots[weapon.kind]++;   /* FIREFIGHT: the favourite weapon is the one fired most */
     float dirs[16][3];
@@ -20953,7 +20993,7 @@ static void fire_player_shot(const float aim[3], const float *muzzle) {
             }
         } else {
             float origin[3]={cam[0]+dirs[i][0]*0.3f,cam[1]+dirs[i][1]*0.3f,cam[2]+dirs[i][2]*0.3f};
-            if(muzzle) memcpy(origin,muzzle,sizeof(origin));
+            if(origin_in) memcpy(origin,origin_in,sizeof(origin));
             gameplay_fire_projectile(&gameplay,t->projectile_def,origin,dirs[i],-1,aim_has ? aim_cur.actor : GP_TARGET_NONE);
         }
     }
@@ -21389,12 +21429,11 @@ static void chase_camera_frame(float dt) {
         return;
     }
     if (ff_tp_active()) {   /* FIREFIGHT, TP2: over the shoulder (firefight_tp.h FF_TP_*), the eye's trailing pivot plus the rigid shoulder offset, pulled in by the arena (firefight.h) and whatever else coll_trace knows */
-        const shz_sincos_t y = shz_sincosf(yaw), p = shz_sincosf(pitch);
-        const float f[3] = { p.cos * y.cos, p.cos * y.sin, p.sin };
+        const shz_sincos_t y = shz_sincosf(yaw);
         const float r[3] = { y.sin, -y.cos, 0.0f };   /* set_camera's right_axis */
         const float step = dt > 0.0f ? dt * shz_invf(FF_TP_MODE_S) : 0.0f;
         ff_tp_aim_k = shz_clampf(ff_tp_aim_k + (zoom_level >= 0 ? step : -step), 0.0f, 1.0f);   /* the aim camera while a zoom level is on */
-        const float back = shz_lerpf(FF_TP_BACK, FF_TP_AIM_BACK, ff_tp_aim_k), side = shz_lerpf(FF_TP_RIGHT, FF_TP_AIM_RIGHT, ff_tp_aim_k), up = shz_lerpf(FF_TP_UP, FF_TP_AIM_UP, ff_tp_aim_k);
+        const float side = shz_lerpf(FF_TP_RIGHT, FF_TP_AIM_RIGHT, ff_tp_aim_k);
         coll_trace_t t;
         int want_side = ff_tp_side_manual;
         {   /* the chosen shoulder, unless its side is blocked close and the other is clearer */
@@ -21406,11 +21445,13 @@ static void chase_camera_frame(float dt) {
         ff_tp_side += shz_clampf((float)want_side - ff_tp_side, -2.0f * step, 2.0f * step);
         memcpy(ff_tp_prev_eye, cam, sizeof(ff_tp_prev_eye));
         float offset[3], pos[3];   /* the shoulder offset in the aim's frame: rigid, so a turn never lags; only the eye it hangs from trails (fftp_cam_follow) */
-        for (int i = 0; i < 3; i++) offset[i] = r[i] * ff_tp_side * side - f[i] * back + (i == 2 ? up : 0.0f);
+        ff_tp_offset(offset);
         fftp_cam_follow(&ff_tp_cam, cam, offset, dt, pos);
+        ff_tp_pull = 1.0f;
         if (coll_trace(cam, pos, FF_TP_RADIUS, &t) && t.fraction < 1.0f) {   /* pulled in at once by a wall (the eye is the trace's start, never the trailing pivot) */
             const float k = t.fraction * 0.92f;
             for (int i = 0; i < 3; i++) pos[i] = cam[i] + (pos[i] - cam[i]) * k;
+            ff_tp_pull = k;
         }
         memcpy(chase_view_pos, pos, sizeof(chase_view_pos));
         fftp_turn_step(&ff_tp_turn, yaw, fftp_move_slot_dz(ff_tp_stick[0], ff_tp_stick[1], FFTP_STICK_DEAD) != -2, dt);   /* the legs: a fast standing turn steps (the body reads it next sync) */
@@ -21658,7 +21699,11 @@ static int vc_death(void *user, int vi, gameplay_vehicle_blast_t *out) {
     out->flags = e.blast.flags;
     return 1;
 }
-static int vc_seat_of(void *user, int slot) { (void)user; return slot >= 0 && slot < GP_MAX_ACTORS && actor_vehicle[slot] ? actor_vehicle[slot] - 1 : -1; }
+static int vc_seat_of(void *user, int slot) {   /* slot -1: the player (his shots skip his own vehicle, projectiles.c:541) */
+    (void)user;
+    if (slot == -1) return player_vehicle >= 0 && player_vehicle < VEHICLE_MAX ? player_vehicle : -1;
+    return slot >= 0 && slot < GP_MAX_ACTORS && actor_vehicle[slot] ? actor_vehicle[slot] - 1 : -1;
+}
 static float vc_distance(void *user, int vi, const float point[3]) { (void)user; return vehicle_ready ? vehicle_hull_distance(&vehicles, &vehicle_defs, vi, point) : -1.0f; }
 static const gameplay_vehicle_ops_t vehicle_combat_ops = { vc_ray, vc_info, vc_damage, vc_seat_of, vc_distance, VEHICLE_MAX, vc_death };
 
@@ -21900,6 +21945,31 @@ static void vehicle_gun_shots(const vehweapon_shot_t *s, int n, int owner, int t
     }
 }
 
+/* aim_line.h: the player gunner's shots go where the reticle is (weapons.c:2445-2476: the barrel's direction, then aim_assist.c:542-638 player_aim_projectile). Once a frame while he
+ * holds a trigger: the camera is the seat's chase camera of this frame (player_view_ray -> vehicle_view_position: OpenCE following_camera_deterministic), the trace starts at the
+ * camera-to-vehicle distance along the ray (units.c:4026 unit_get_aiming_unit_index: a gunner seat aims with the vehicle), the aim assist parameters are the vehicle weapon's
+ * (unit_get_aim_assist_parameters of the aiming unit; b40 tags: the Warthog gun's cone is max(10 deviation, 6 autoaim) = 10 degrees, Scorpion 20, Ghost / Banshee 45). Each shot then
+ * leaves its own marker toward that point within the cone (vehweapon.c direction). Before, the shot went along the barrel, which points along the camera's direction but sits below and
+ * ahead of the camera: parallel to the reticle's ray, it struck below the reticle by the barrel's offset (the Warthog aim issue). A weapon without aim assist keeps the barrel (:563). */
+static void vehicle_gun_player_converge(const vehicle_t *v, const wpn_mount_t *m, vehweapon_frame_t *f) {
+    f->player = 0;
+    if (aim_tags_load() != 0) return;
+    const aim_weapon_t *aw = aim_tags_weapon(m->weapon);
+    aim_params_t ap;
+    if (!aw || !aim_parameters(aw, -1, &ap)) return;   /* a vehicle weapon has no zoom here */
+    const float *dir = vehicle_gun_player_aim;
+    float view[3], start[3], end[3];
+    player_view_ray(view);
+    aim_line_segment(view, dir, v->com, start, end);
+    gameplay_player_aim_point(&gameplay, start, end, &combat_world, f->player_point);
+    aim_target_t t;
+    f->player_has_target = (uint8_t)(aim_find_c(&gameplay, aim_tags_control(), &ap, view, dir, &combat_world, &t) != 0);   /* aim_assist.c:578 from the camera */
+    if (f->player_has_target) { memcpy(f->player_target, t.position, sizeof(f->player_target)); f->player_level = t.autoaim; }
+    else f->player_level = 0.0f;
+    f->player_deviation = ap.deviation_angle;
+    f->player = 1;
+}
+
 /* One frame of the vehicle weapons: 30 Hz ticks (4 at most) for every armed vehicle somebody guns. */
 static void vehicle_guns_frame(float dt) {
     if (!vehicle_ready || !wpn_mount_count()) { vehicle_gun_player_held = 0; return; }
@@ -21933,6 +22003,7 @@ static void vehicle_guns_frame(float dt) {
         vehweapon_t *w = vehicle_gun_state(vi, m);
         vehweapon_frame_t f;
         vehicle_gun_frame(v, &f);
+        if (player && vehicle_gun_player_held) vehicle_gun_player_converge(v, m, &f);   /* aim_line.h: toward what is under the reticle (once a frame: the camera is the frame's) */
         for (int k = 0; k < ticks; k++) {
             unsigned held = 0;
             float desired[3], error = -1.0f;
@@ -23197,7 +23268,8 @@ resident_fallback:
                 if (campaign_mode && campaign_armed && !gameplay.player.dead) {
                     aim_params_t ap;
                     set_camera();
-                    const float *aim_from = ff_tp_active() && chase_view_on ? chase_view_pos : cam;   /* TP2: the reticle's ray is the camera's in FIREFIGHT third person (the red reticle shows what that ray finds) */
+                    float aim_from[3];   /* TP2: the reticle's ray is the camera's in FIREFIGHT third person (the red reticle shows what that ray finds), this frame's (player_view_ray); else the eye */
+                    if (player_vehicle >= 0) memcpy(aim_from, cam, sizeof(aim_from)); else player_view_ray(aim_from);
                     if (aw && aim_parameters(aw, zoom_level, &ap)) aim_has = aim_find_c(&gameplay, ac, &ap, aim_from, fwd_axis, &combat_world, &aim_cur);
                     float moved[2] = { look[0], look[1] };
                     aim_magnetism(ac, &aim_track, aim_has ? &aim_cur : NULL, cam, moved, dt);
@@ -23323,19 +23395,35 @@ after_input:
             /* player_aim_projectile (aim_assist.c:542): the shot bends toward the autoaim target, within the deviation cone */
             float fire_dir[3] = { fwd_axis[0], fwd_axis[1], fwd_axis[2] }, tp_hit[3];
             const int tp_aim = ff_tp_aim(fire_dir, tp_hit);   /* TP2: from the eye toward what is under the reticle (FIREFIGHT third person); first person: the eye's forward */
+            float view[3];   /* aim_line.h: where the reticle's ray starts (the eye on foot, the shoulder camera); it runs along fwd_axis. Seated, the reticle's target of every frame uses the last
+                              * drawn camera (no trace); a shot takes the seat's chase camera of this frame (player_view_ray, one camera trace) below */
+            if (seated_fire) memcpy(view, chase_view_on ? chase_view_pos : cam, sizeof(view)); else player_view_ray(view);
+            float seat_origin[3] = { cam[0], cam[1], cam[2] };   /* seated: where the shot starts (below: on the seat camera's line, units.c:4992-5002) */
             if (seated_fire) {   /* units.c:7543: the aiming vector clipped to the seat's aiming screen; the reticle's target is looked for every frame, as on foot (aim_find_c) */
                 seat_fire_clip_dir(&player_seat_aim, fire_dir);
+                memcpy(seat_origin, player_seat_aim.muzzle, sizeof(seat_origin));
                 const aim_weapon_t *aw = aim_tags_load() == 0 ? aim_tags_weapon(weapon.kind) : NULL;
                 aim_params_t ap;
-                aim_has = aw && aim_parameters(aw, zoom_level, &ap) ? aim_find_c(&gameplay, aim_tags_control(), &ap, cam, fwd_axis, &combat_world, &aim_cur) : 0;
+                aim_has = aw && aim_parameters(aw, zoom_level, &ap) ? aim_find_c(&gameplay, aim_tags_control(), &ap, view, fwd_axis, &combat_world, &aim_cur) : 0;
             }
             const float aim_base[3] = { fire_dir[0], fire_dir[1], fire_dir[2] };   /* first person: the eye's forward, as before; seated: the clipped aim */
             if (campaign_mode && fire_held && weapon.cooldown <= 0 && (weapon.mag > 0 || weapon_mag_capacity(&weapon) == 0) && weapon.reload_t <= 0 && aim_tags_load() == 0) {
                 const aim_weapon_t *aw = aim_tags_weapon(weapon.kind);
                 aim_params_t ap;
+                if (seated_fire) {   /* the cyborg `fires from camera` (unit flags bit 3): the hand's origin moves onto the line of the seat's camera marker along the aim (units.c:4992-5002) */
+                    float marker[3];
+                    player_view_ray(view);
+                    if (player_seat_camera(marker)) aim_line_origin_on_camera(marker, aim_base, player_seat_aim.muzzle, seat_origin);
+                }
                 if (aw && aim_parameters(aw, zoom_level, &ap)) {
-                    aim_has = aim_find_c(&gameplay, aim_tags_control(), &ap, tp_aim ? chase_view_pos : cam, fwd_axis, &combat_world, &aim_cur);
-                    if (aim_has && tp_aim) {   /* TP2: the target found along the camera ray, the bend from the eye's converged direction */
+                    aim_has = aim_find_c(&gameplay, aim_tags_control(), &ap, view, fwd_axis, &combat_world, &aim_cur);
+                    if (seated_fire) {   /* aim_line.h, player_aim_projectile from the seat: the chase camera's ray traced from abreast of the body, the shot from its origin toward that point, bent to the
+                                          * target, within the weapon's cone around the clipped aim (it was the clipped aim alone without a target: parallel to the ray, off by the camera's offset) */
+                        float start[3], end[3], point[3];
+                        aim_line_segment(view, fwd_axis, cam, start, end);
+                        gameplay_player_aim_point(&gameplay, start, end, &combat_world, point);
+                        aim_projectile(&ap, aim_has ? &aim_cur : NULL, seat_origin, aim_base, point, fire_dir);
+                    } else if (aim_has && tp_aim) {   /* TP2: the target found along the camera ray, the bend from the eye's converged direction */
                         const float base[3] = { fire_dir[0], fire_dir[1], fire_dir[2] };
                         aim_projectile(&ap, &aim_cur, cam, base, tp_hit, fire_dir);
                     } else if (aim_has) {
@@ -23365,7 +23453,7 @@ after_input:
                 for (int k = 0; k < 3; k++)
                     muzzle[k] = seated_fire ? player_seat_aim.muzzle[k] : cam[k] + fwd_axis[k] * 0.5f + right_axis[k] * m_right - up_axis[k] * m_up;
                 fx_muzzle(&fx_pool, muzzle, !weapon_hitscan(&weapon));
-                if(campaign_mode) fire_player_shot(fire_dir, seated_fire ? player_seat_aim.muzzle : NULL);
+                if(campaign_mode) fire_player_shot(fire_dir, seated_fire ? seat_origin : NULL, seated_fire ? player_seat_aim.muzzle : NULL);
                 else if (ev & WPN_EV_HIT) {
                     const wpn_impact *im = &weapon.impacts[(weapon.next_impact + WPN_IMPACTS - 1) % WPN_IMPACTS];
                     fx_impact(&fx_pool, im->pos, im->normal);

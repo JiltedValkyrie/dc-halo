@@ -2,6 +2,7 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "vehweapon.h"
+#include "aim_line.h"
 
 #define PI_F 3.14159265f
 #define TWO_PI_F 6.28318531f
@@ -219,6 +220,8 @@ static void direction(const vehweapon_t *w, const wpn_mount_t *m, const vehweapo
     if (l2 < 1.0e-12f) { out[0] = f->r[0]; out[1] = f->r[3]; out[2] = f->r[6]; return; }
     const shz_vec3_t n = shz_vec3_scale(d, shz_inv_sqrtf(l2));
     out[0] = n.x; out[1] = n.y; out[2] = n.z;
+    /* weapons.c:2476 -> aim_assist.c:542 player_aim_projectile: the gunner is a player, the barrel's direction bends toward what is under the reticle */
+    if (!f->ai && f->player) aim_line_converge(origin, out, f->player_point, f->player_has_target ? f->player_target : NULL, f->player_level, f->player_deviation, out);
 }
 
 void vehweapon_muzzle(const vehweapon_t *w, const wpn_mount_t *m, const vehweapon_frame_t *f, float origin[3], float dir[3]) {

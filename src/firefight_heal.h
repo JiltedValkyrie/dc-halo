@@ -56,10 +56,12 @@ static inline void ffhl_end(ffhl_t *s, int given_up) {
 }
 
 /* On foot, once a frame for a living bot not in a seat. -> the pack index to walk to (and take at FFHL_TAKE_WU), -1 none. leash: how far from the player a pack may lie (its follow
- * distance and the leash's extra), ignored for a bot that got out of a seat for that pack. */
-static inline int ffhl_foot(ffhl_t *s, const ffhl_bot_t *b, const ffhl_pack_t *packs, unsigned n, const float player[3], float leash, float dt) {
+ * distance and the leash's extra), ignored for a bot that got out of a seat for that pack. can_walk: its plan this frame may become the walk (FOLLOW, RETREAT); 0 for a HOLD order or a
+ * revive: no walk starts, and one under way ends at once with no cooldown (a bot out of a seat for it is then free to board again, not left standing for FFHL_SEAT_MAX_S). */
+static inline int ffhl_foot(ffhl_t *s, const ffhl_bot_t *b, const ffhl_pack_t *packs, unsigned n, const float player[3], float leash, int can_walk, float dt) {
     if (s->cool > 0.0f) s->cool -= dt;
     if (s->seat_cool > 0.0f) s->seat_cool -= dt;
+    if (!can_walk) { if (s->pack >= 0) ffhl_end(s, 0); return -1; }
     if (s->pack >= 0) {   /* committed */
         s->t += dt;
         const unsigned k = (unsigned)s->pack;
@@ -83,9 +85,11 @@ static inline int ffhl_foot(ffhl_t *s, const ffhl_bot_t *b, const ffhl_pack_t *p
     return best;
 }
 
-/* In a seat, at each seat check (dt: the seconds since the last). -> 1: the bot gets out (and does not board) for a pack, 0: it keeps its seat. veh: the vehicle's centre; speed in wu a second. */
-static inline int ffhl_seat(ffhl_t *s, const ffhl_bot_t *b, const ffhl_pack_t *packs, unsigned n, const float veh[3], float speed, float dt) {
+/* In a seat, at each seat check (dt: the seconds since the last). -> 1: the bot gets out (and does not board) for a pack, 0: it keeps its seat. veh: the vehicle's centre; speed in wu a second.
+ * allowed: 0 for a bot held by a HOLD order or chosen to revive: it never leaves its seat for a pack, and a pending exit for one is dropped (no cooldown). */
+static inline int ffhl_seat(ffhl_t *s, const ffhl_bot_t *b, const ffhl_pack_t *packs, unsigned n, const float veh[3], float speed, int allowed, float dt) {
     if (s->seat_cool > 0.0f) s->seat_cool -= dt;
+    if (!allowed) { if (s->from_seat) ffhl_end(s, 0); return 0; }
     if (s->from_seat) {   /* already leaving for its pack: still out unless the exit never happened in time */
         s->t += dt;
         const unsigned k = (unsigned)s->pack;

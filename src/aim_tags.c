@@ -8,6 +8,9 @@
 
 static aim_weapon_t weapons[WPN_TYPES];
 static unsigned weapons_loaded;   /* bit per WPN_* kind */
+#define AIM_TAGS_VEHICLE_WEAPONS 16
+static aim_weapon_t vehicle_weapons[AIM_TAGS_VEHICLE_WEAPONS];   /* the vehicle weapon records WPN_TYPES.. (b40 has 6) */
+static uint32_t vehicle_loaded;   /* bit per record past WPN_TYPES */
 static aim_control_t control;
 static int state;   /* 0 untried, 1 ready, 2 failed */
 
@@ -49,6 +52,11 @@ int aim_tags_load(void) {
         uint32_t tag = weapon_def(k)->tag;
         if (tag != WPN_NONE && load_index(&pak, tag, parse_weapon, &weapons[k])) weapons_loaded |= 1u << k;
     }
+    vehicle_loaded = 0;   /* the vehicle guns (a map without vehicles has none: the getter returns NULL, the shot is not bent, as a weapon without aim assist) */
+    for (unsigned k = 0; k < wpn_vehicle_weapon_count() && k < AIM_TAGS_VEHICLE_WEAPONS; k++) {
+        const wpn_def_t *d = weapon_def_any(WPN_TYPES + k);
+        if (d && d->tag != WPN_NONE && load_index(&pak, d->tag, parse_weapon, &vehicle_weapons[k])) vehicle_loaded |= 1u << k;
+    }
     int ok = (weapons_loaded & 3u) == 3u && load_one(&pak, "gtam", "globals\\globals", parse_control, &control);
     asset_pak_close(&pak);
     if (ok) state = 1;
@@ -56,7 +64,9 @@ int aim_tags_load(void) {
 }
 
 const aim_weapon_t *aim_tags_weapon(unsigned kind) {
-    return state == 1 && kind < WPN_TYPES && (weapons_loaded >> kind & 1u) ? &weapons[kind] : NULL;
+    if (state != 1) return NULL;
+    if (kind >= WPN_TYPES) return kind - WPN_TYPES < AIM_TAGS_VEHICLE_WEAPONS && (vehicle_loaded >> (kind - WPN_TYPES) & 1u) ? &vehicle_weapons[kind - WPN_TYPES] : NULL;
+    return (weapons_loaded >> kind & 1u) ? &weapons[kind] : NULL;
 }
 const aim_control_t *aim_tags_control(void) { return state == 1 ? &control : NULL; }
-void aim_tags_reset(void) { state = 0; weapons_loaded = 0; }
+void aim_tags_reset(void) { state = 0; weapons_loaded = 0; vehicle_loaded = 0; }

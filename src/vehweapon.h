@@ -23,7 +23,8 @@
  * the marker on the node the aiming screen posed (9c AIM: vehweapon_frame_t.posed, filled by the level while a trigger is held) and the BIND POSE position otherwise;
  * the AI's ballistic aim never lobs (the actv `super ballistic range` is not exported: the Wraith lobs past 30 wu in OpenCE, :1882; its mortar reaches 31 wu at most,
  * so only 30..31 wu differ) and is taken from the shot's origin, not from the gunner's estimated gun position (:2250-2275); the AI pilot of a fighter (the Banshee)
- * goes through actor_aim_projectile too since 9c BANSHEE_AIM (the weapon vector is the hull's forward: `ai weapon cannot rotate`); no player autoaim (player_aim_projectile); the projectile does not inherit the
+ * goes through actor_aim_projectile too since 9c BANSHEE_AIM (the weapon vector is the hull's forward: `ai weapon cannot rotate`); a player gunner's shot goes through
+ * player_aim_projectile (aim_line.h, vehweapon_frame_t.player: toward the point under the reticle, within the weapon's deviation cone); the projectile does not inherit the
  * vehicle's velocity (unit_adjust_projectile_ray :5007); the state is not checkpointed (a revert gives a fresh, loaded weapon).
  */
 #ifndef HALO_VEHWEAPON_H
@@ -70,6 +71,10 @@ typedef struct {
     /* 9c AIM_barrel: ai = an AI gunner pulls the trigger: the shot goes at ai_target (its burst target) by actor_aim_projectile (above); gravity_scale = the level's gravity
      * (vehicle_gravity_scale, FIREFIGHT TERMINUS; 0 reads as 1) for the ballistic solution */
     float ai_target[3], gravity_scale;
+    /* aim_line.h (player_aim_projectile, game/aim_assist.c:542-638): player = a player guns (f->ai 0): each shot leaves its marker toward player_point (the camera ray's trace
+     * point), bent toward player_target by player_level (has_target), pinned within player_deviation radians of the barrel's own direction. 0: the barrel's direction, as before. */
+    uint8_t player, player_has_target, pad2[2];
+    float player_point[3], player_target[3], player_level, player_deviation;
 } vehweapon_frame_t;
 
 /* A fresh weapon (weapon_new): loaded magazine, aim along forward. kind WPN_TYPES.. (weapon_def_any), anything else: no weapon. */

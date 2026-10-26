@@ -593,6 +593,10 @@ int gameplay_danger_near_player(const gameplay_t *g);        /* a projectile in 
 int gameplay_projectiles_near_player(const gameplay_t *g);   /* a projectile in flight (game_safe_to_speak) */
 /* How far along the ray (unit dir) the nearest living actor's shot volume is (the hitscan's body test), limit when none. No side effect: FIREFIGHT's third person reticle trace (level.c ff_tp_aim). */
 float gameplay_ray_actors(const gameplay_t *g, const float origin[3], const float dir[3], float limit);
+/* The point the player's camera ray strikes (src/aim_line.h; OpenCE aim_assist.c:600-615 player_aim_projectile: collision_test_vector with the projectile flags,
+ * ignoring the player's unit): the nearest of the world (structure + doors), water, the living actors' bodies and the vehicle hulls on start -> end, as one of the
+ * player's own shots would find them (the player's body and his vehicle are skipped); end when nothing is struck. */
+void gameplay_player_aim_point(gameplay_t *g, const float start[3], const float end[3], const gameplay_world_t *world, float out[3]);
 /* Unit or non-unit dir accepted. Returns nearest actor slot, -1 for miss/wall.
  * Allies block shots; damage follows g->friendly_fire (off by default). */
 int gameplay_hitscan(gameplay_t *g, const float origin[3], const float dir[3],

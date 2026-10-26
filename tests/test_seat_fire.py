@@ -104,12 +104,16 @@ class LevelWiring(unittest.TestCase):
         self.assertIn("aim_projectile(&ap, &aim_cur, cam, aim_base, hit, fire_dir);", block)                      # the autoaim bends the clipped aim
         self.assertIn("!control_latch && !seated_fire, dt)", block)                                               # players.c:4858-4866: seated, the action press is the exit
         self.assertIn("seated_fire ? player_seat_aim.muzzle : cam, fire_dir)", block)
-        self.assertIn("fire_player_shot(fire_dir, seated_fire ? player_seat_aim.muzzle : NULL);", block)           # weapons.c:2440-2445: the shot leaves the hand
+        # weapons.c:2405-2445 + units.c:4992-5002: the shot leaves the hand moved onto the seat camera's line (the cyborg fires from camera), its tracer the hand
+        self.assertIn("fire_player_shot(fire_dir, seated_fire ? seat_origin : NULL, seated_fire ? player_seat_aim.muzzle : NULL);", block)
+        self.assertIn("aim_line_origin_on_camera(marker, aim_base, player_seat_aim.muzzle, seat_origin);", block)
+        self.assertIn("aim_projectile(&ap, aim_has ? &aim_cur : NULL, seat_origin, aim_base, point, fire_dir);", block)   # aim_line.h: always toward the reticle's point
         self.assertIn("if (seat_fire_unlimited(firefight_mode, seated_fire)) seat_fire_keep_ammo(&ammo_before, &weapon.mag, &weapon.reserve, &weapon.age);", block)
         self.assertIn("if (!seated_fire) PROFILE_JOB(FP_ANIMATION, viewmodel_update(", block)
         shot = function("fire_player_shot")
-        self.assertIn("const float *from=muzzle ? muzzle : cam;", shot)
-        self.assertIn("if(muzzle) memcpy(origin,muzzle,sizeof(origin));", shot)
+        self.assertIn("const float *from=origin_in ? origin_in : cam;", shot)
+        self.assertIn("if(origin_in) memcpy(origin,origin_in,sizeof(origin));", shot)
+        self.assertIn("if(muzzle) memcpy(start,muzzle,sizeof(start));", shot)   # the tracer from the hand
 
     def test_the_hud_and_the_held_weapon(self):
         self.assertIn("(!campaign_armed || player_vehicle >= 0) && !player_seat_fire ? -1", function("draw_weapon_effects"))   # the weapon HUD and reticle while the seat allows fire
