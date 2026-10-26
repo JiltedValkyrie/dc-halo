@@ -69,16 +69,16 @@ Order = the Halo CE campaign order, split by disc, with a Halo 2 simulation pair
 | 15 | 343 GUILTY SPARK (2) | THE SWAMP | FLOOD | 2 |
 | 16 | 343 GUILTY SPARK | THE FACILITY YARD | FLOOD | 3 |
 | 17 | THE LIBRARY (2) | THE STACKS | FLOOD | 3 |
-| 18 | THE LIBRARY | INDEX VAULT | FORERUNNER | 3 |
-| 19 | SIM: a Halo 2 multiplayer map (2) | WAR GAMES 3 | FORERUNNER | 3 |
-| 20 | TWO BETRAYALS (2) | ICEFALL (c40 canyon, exists) | COVENANT | 3 |
-| 21 | TWO BETRAYALS | WHITEOUT (c40 snow bowl, exists) | FLOOD | 3 |
-| 22 | TWO BETRAYALS | THE GENERATOR | FORERUNNER | 4 |
-| 23 | KEYES (2) | SHUTTLE BAY, FLOODED | FLOOD | 4 |
-| 24 | KEYES | THE CONTROL DECK | FLOOD | 4 |
-| 25 | SIM: a Halo 2 multiplayer map (2) | WAR GAMES 4 | COVENANT | 4 |
-| 26 | THE MAW (2) | ENGINE ROOM | FLOOD | 4 |
-| 27 | THE MAW | THE LAST RUN (gives the TERMINUS reward, CHIEF (SIM)) | COVENANT + MAYHEM | 4 |
+| 18 | THE LIBRARY | INDEX VAULT | FLOOD | 3 |
+| 19 | SIM: a Halo 2 multiplayer map (2) | WAR GAMES 3 | FLOOD | 3 |
+| 20 | TWO BETRAYALS (2) | ICEFALL (c40 canyon, exists) | QUARANTINE | 3 |
+| 21 | TWO BETRAYALS | WHITEOUT (c40 snow bowl, exists) | QUARANTINE | 3 |
+| 22 | TWO BETRAYALS | THE GENERATOR | QUARANTINE | 4 |
+| 23 | KEYES (2) | SHUTTLE BAY, FLOODED | QUARANTINE | 4 |
+| 24 | KEYES | THE CONTROL DECK | QUARANTINE | 4 |
+| 25 | SIM: a Halo 2 multiplayer map (2) | WAR GAMES 4 | QUARANTINE | 4 |
+| 26 | THE MAW (2) | ENGINE ROOM | QUARANTINE | 4 |
+| 27 | THE MAW | THE LAST RUN (gives the TERMINUS reward, CHIEF (SIM)) | QUARANTINE + MAYHEM | 4 |
 
 * **Linear:** contract n opens when n - 1 is cleared. The disc 2 chain needs disc 1's clears, read from the same HALOPOST. A disc shows its own contracts and greys out the other disc's ("ON DISC 2").
 * **The SIM contracts** use the platform's crew-training simulator. It already exists in the story bible (liberty 9, and the reward's WAR GAMES framing; War Games simulations are canon in later Halo). So a Halo 2 multiplayer map can sit in the 2554 Alpha Halo story without moving the detachment. The lore lead (section 7) confirms or replaces this.
@@ -219,3 +219,17 @@ One patch per phase, an agent review before the lead commits.
 * **Q3. The four WAR GAMES maps are Lockout, Midship, Ivory Tower and a piece of Zanzibar** (base or beach; the census picks the piece). The WAR GAMES 1..4 rows of 2.1 take these four; the order is the story team's.
 * **Q4. The difficulty shape in 3.1 is approved:** 7 steps, step 3 = today, 0.5x .. 1.5x score. The numbers are tuned after a boot.
 * **Q5. Start fresh.** The old 24 bit contract mask is not carried into the chain. Roster unlocks, supply, base and armour stay.
+
+## 11. Sides, her correction (2026-10-25, after the answers above)
+
+Her words: "Unless we have Halo 2 forerunner enemies added... only sentinels is wild... Should be (in this order): Covenant, Flood, ??? (mix of covenant, flood, and a few sentinels here and there... sentinels are VERY hard to kill and their beam doesn't even show yet in Halo: DCE--needs to be added and SFX for it fixed--and should be fewer of them/more points)." Asked for a name for the mix, she answered: "Randomise the wave unless it's a contract where it's set."
+
+This replaces the sides in section 2.1 (the table there now shows them) and the free-play FIGHT row:
+
+* **Three sides, in this order: COVENANT, FLOOD, QUARANTINE.** The sentinel-only FORERUNNER side is gone from contracts and from free play. **Her name for it: QUARANTINE** (2026-10-25, via the lead), used everywhere: this plan, the FIGHT row, the contracts, tests and code. The FIGHT row note (what-only): "Covenant, Flood and rare Forerunner sentinels fight together. Sentinels are worth triple points." A QUARANTINE wave draws Covenant and Flood units and **a few sentinels**, the sentinels only where the host map has them.
+* **Free play, QUARANTINE:** each wave's make-up (the Covenant / Flood / sentinel shares) is **randomised per wave** from the run's seed (stable for a seed, different wave to wave).
+* **Contracts, QUARANTINE:** the make-up is **fixed per contract**, a row of the chain table.
+* **Sentinels in a QUARANTINE wave:** a small cap on how many are alive at once (proposal: 2) and **more points per kill** (her note: triple points, 3x a unit of the same roster weight). Both are numbers in the waves table, tuned after a boot.
+* **Chain sides (her yes):** contracts 1 to 14 (disc 1) COVENANT. 343 GUILTY SPARK, THE LIBRARY and WAR GAMES 3 FLOOD. TWO BETRAYALS, KEYES, WAR GAMES 4 and THE MAW QUARANTINE. KEYES has no sentinels, so its mix is Covenant and Flood. The table in 2.1 is read with these sides.
+* **Save:** the old 24 bit mask is not read (Q5), so the side order needs no migration. The HIGH SCORES row's 2 side bits keep their numbers for old rows; new rows store the new order. The side code of a row is mapped once in `ffr_unpack` with a test.
+* **Not this plan's work:** the sentinel beam is not drawn and its sound is wrong today. That fix needs an OpenCE trace of the sentinel beam weapon, its effect and its sound. It is sent to the lead to assign (her answer: "Lead assigns owner"). QUARANTINE waves can ship with sentinels at the low cap before that fix lands; their numbers are tuned after the beam shows.
