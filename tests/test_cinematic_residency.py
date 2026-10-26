@@ -43,7 +43,7 @@ typedef struct {
     uint32_t tag;
     uint8_t character, hero, distant, movie_star_model, scene_actor_model, card_tried, card_only,
             cinematic_card_requested, cinematic_mesh_requested, placement_card, placement_mesh, card_fail, card_degraded,
-            motion_tried, held_card, machine, cinema_invisible, chief, cortana;   /* chief / cortana: the first tier of hero512_plan */
+            motion_tried, held_card, held_mesh, machine, cinema_invisible, chief, cortana;   /* chief / cortana: the first tier of hero512_plan */
     void *card_mem; uint32_t card_bytes; impostor_t *card; motion_card_t *motion_cards;
     void *motion_slot; uint32_t motion_slot_bytes; struct motion_card *motion_slot_owner;
     uint8_t *cinema_blob; struct { unsigned anim_count; } cinema_set;
@@ -394,7 +394,7 @@ typedef struct { unsigned anim_count; } anim_set_t;
 typedef struct {
     uint32_t tag;
     uint8_t hero, distant, card_tried, card_only, cinematic_card_requested, cinematic_mesh_requested,
-            placement_card, placement_mesh, card_fail, scene_actor_model, motion_tried, held_card, machine, far_card, cortana, enemy_ship;
+            placement_card, placement_mesh, card_fail, scene_actor_model, motion_tried, held_card, held_mesh, machine, far_card, cortana, enemy_ship;
     uint8_t *cinema_blob; uint32_t cinema_crc, model_crc; anim_set_t cinema_set;
     impostor_t *card; pvr_ptr_t card_mem; uint32_t card_bytes; pvr_poly_hdr_t card_hdr; motion_card_t *motion_cards;
     pvr_ptr_t motion_slot; uint32_t motion_slot_bytes; struct motion_card *motion_slot_owner;

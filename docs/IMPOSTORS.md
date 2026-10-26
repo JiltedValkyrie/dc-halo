@@ -345,7 +345,8 @@ flamethrower carriers and the grunts' fuel rod guns. OpenCE attaches every varia
   the additive parts additively).
 - Runtime (`level.c`): `hold_weapon` loads the variant's `held_model` for a weapon that is no kind into `held_extra` (4 entries per BSP,
   by tag; `held_extra_add` marks a model with an additive shader `held_mesh`); `capture_held` takes the model through `actor_held_model`
-  (the kind's `held_models` entry, else the linked variant's `held_extra`); `draw_held_cards` draws a `held_mesh` model as its mesh. The
+  (the kind's `held_models` entry, else the linked variant's `held_extra`); `draw_held_cards` draws a `held_mesh` model as its mesh. A `held_mesh` model gets no atlas (`load_cards` skips it: the hilt-only
+  card would cost 89 KB of VRAM for nothing) and its mesh textures preload with the BSP (`preload_model_textures`, no first-sight hitch). The
   actor's gameplay weapon stays GP_WEAPON_UNKNOWN (the sword elites stay melee only, `gameplay.c` melee_only_weapon). Its dynamic light (`ligh` "energy sword dynamic" at the `flare` marker, the weapon's only attachment) is not
   drawn: weapon lights are not exported (`export_dynamic_lights.py`).
 - Main RAM per BSP that places such an actor: energy sword model 7.6 KB, fuel rod gun 26 KB, flamethrower 40 KB (models.pak blobs).
