@@ -46,11 +46,37 @@ class Pins(unittest.TestCase):
 
     def test_the_music_is_the_one_file_on_the_one_stream(self):
         play = read("src/outpost_intro_play.c")
-        self.assertIn('#define OI_MUSIC_PATH "/cd/gallery_h2theme.dcm"', play)
-        for call in ("audio_player_open(OI_MUSIC_PATH, 1, 0)", "audio_poll()", "audio_player_close()"):
+        header = read("src/outpost_intro.h")
+        self.assertIn('#define OI_MUSIC_PATH "/cd/gallery_h2theme.dcm"', header)
+        self.assertIn("#define OI_INTRO_MUSIC_ONCE 1", header)    # the opening plays the song once, timed to it
+        self.assertIn("#define OI_READER_MUSIC_ONCE 0", header)   # the reader loops it while the page is open
+        for call in ("audio_player_open(OI_MUSIC_PATH, OI_INTRO_MUSIC_ONCE, 0)", "audio_player_open(OI_MUSIC_PATH, OI_READER_MUSIC_ONCE, 0)", "oi_music_frame(", "audio_player_close()"):
             self.assertIn(call, play)
         self.assertNotIn("snd_stream_init", play)   # no second stream
         self.assertEqual(len(re.findall(r"gallery_h2theme\.dcm", read("tools/disc_sort.py"))), 1)   # and no second copy on the disc
+
+    def test_the_reader_pumps_the_stream_and_plays_the_theme(self):
+        """Her boot report: reading a story entry looped one second of the title music. The reader's loop never called audio_poll, so nothing refilled the stream."""
+        play = read("src/outpost_intro_play.c")
+        reader = play[play.index("int outpost_reader_play_doc("):]
+        self.assertIn("audio_player_open(OI_MUSIC_PATH, OI_READER_MUSIC_ONCE, 0)", reader)
+        loop = reader[reader.index("for (;;) {"):reader.index("pvr_wait_ready(); pvr_scene_begin();")]
+        self.assertIn("oi_music_frame(audio_music_ready(), music, music_volume, audio_poll, audio_music_set_volume);", loop)   # once every frame, inside the page's own loop, whether or not the theme opened
+        self.assertNotIn("if (music) audio_poll", play)   # never gated on the theme: a failed audio_player_open leaves the page's song on the stream, and nothing would refill it
+        self.assertIn("oi_music_frame(audio_music_ready(), music, outpost_intro_volume(t, music_volume), audio_poll, audio_music_set_volume);", play)   # the opening too
+        self.assertLess(reader.index("oi_music_frame("), reader.index("audio_player_close();"))
+        self.assertIn("audio_music_set_volume(music_volume)", reader)
+        main_c, level, header = read("src/main.c"), read("src/level.c"), read("src/level.h")
+        self.assertIn("int music_volume);", header.split("level_outpost_reader_doc(")[1].split(chr(10))[0])
+        self.assertIn("outpost_reader_play_doc(doc, tag, female, music_volume);", level)
+        self.assertIn("menu.music_enabled?menu.music_volume*255/10:0);" + chr(10) + "                    om_last=-1;", main_c)   # the page's own song is asked for again
+
+    def test_the_reader_starts_inside_the_text_band(self):
+        """Her boot report: an empty body. The first line started below the band's fade, so the page showed the title and the stars for 3.3 s."""
+        reader = read("src/outpost_reader.h")
+        self.assertIn("#define OI_READ_START (OI_BAND_BOTTOM + 16.0f - (float)(CREDITS_TEXT_TOP + 24))", reader)
+        self.assertIn("r->y = OI_READ_START;", reader)
+        self.assertIn("if (r->y < OI_READ_START) r->y = OI_READ_START;", reader)
 
     def test_skip_and_reader_keys(self):
         play = read("src/outpost_intro_play.c")
@@ -76,9 +102,9 @@ class Hook(unittest.TestCase):
     def test_the_tiny_hook(self):
         level, header, main_c = read("src/level.c"), read("src/level.h"), read("src/main.c")
         self.assertIn("void level_outpost_intro(const video_t *video, int music_volume, const char tag[4], int female)", header)
-        self.assertIn("int level_outpost_reader(const video_t *video, unsigned doc, const char tag[4], int female)", header)
+        self.assertIn("int level_outpost_reader(const video_t *video, unsigned doc, const char tag[4], int female, int music_volume)", header)
         self.assertIn("outpost_intro_play(tag, female, music_volume);", level)
-        self.assertIn("outpost_reader_play(doc, tag, female)", level)
+        self.assertIn("outpost_reader_play(doc, tag, female, music_volume)", level)
         # the DEBUG way in: CREDITS with DEBUG INFO and god mode on plays the opening on the kept title stream; otherwise the credits are untouched
         self.assertIn("(action==7 && menu.debug_info && menu.god_mode)", main_c)
         self.assertIn("if(!keep_audio) audio_shutdown();", main_c)

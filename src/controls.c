@@ -349,7 +349,7 @@ const char *controls_action_name(int a) { return a >= 0 && a < ACT_COUNT ? actio
 const char *controls_scheme_name(int s) { return s >= 0 && s < CONTROLS_SCHEMES ? scheme_names[s] : "?"; }
 
 static const char *const pad_names[PAD_INPUTS] = {
-    "A", "B", "X", "Y", "D-PAD UP", "D-PAD DOWN", "D-PAD LEFT", "D-PAD RIGHT", "L TRIGGER", "R TRIGGER",
+    "A", "B", "X", "Y", "D-PAD UP", "D-PAD DOWN", "D-PAD LEFT", "D-PAD RIGHT", "LT", "RT",
     "STICK UP", "STICK DOWN", "STICK LEFT", "STICK RIGHT", "2ND STICK UP", "2ND STICK DOWN", "2ND STICK LEFT", "2ND STICK RIGHT"
 };
 static const char *const mouse_names[MOUSE_INPUTS] = {

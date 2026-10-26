@@ -517,8 +517,8 @@ static const char *button_label(int icon) {
     case 1: return "[B]";
     case 2: return "[X]";
     case 3: return "[Y]";
-    case 6: return "[L]";
-    case 7: return "[R]";
+    case 6: return "[LT]";
+    case 7: return "[RT]";
     case 12: return "[START]";
     }
     return NULL;

@@ -412,7 +412,8 @@ int main(int argc, char **argv) {
                 static ost_img_t story_img;
                 static ost_doc_t story_doc;
                 if(story_data && ost_open(&story_img,story_data,story_n) && ost_load_doc(&story_img,(unsigned)menu.story_doc,&story_doc)) {
-                    const int finished=level_outpost_reader_doc(&menu.video,&story_doc.doc,menu.op.tag,menu.op.gender==OPS_GENDER_FEMALE);
+                    const int finished=level_outpost_reader_doc(&menu.video,&story_doc.doc,menu.op.tag,menu.op.gender==OPS_GENDER_FEMALE,menu.music_enabled?menu.music_volume*255/10:0);
+                    om_last=-1;   /* the reader gave the stream back at the title theme: the page asks for its song again */
                     if(finished && !od_read(&menu.op,(unsigned)menu.story_doc)) {
                         const uint32_t before=menu.op.earned;
                         od_mark_read(&menu.op,(unsigned)menu.story_doc);
@@ -427,6 +428,7 @@ int main(int argc, char **argv) {
                 if(menu.page!=PAGE_OP_ARMOUR_UP) menu.page=PAGE_OP_CODEX;   /* back to the CODEX's STORY section */
             } else if(action==12) {   /* OUTPOST opening: after YOUR SPARTAN was made, once (the tag and gender are hers) */
                 level_outpost_intro(&menu.video,menu.music_enabled?menu.music_volume*255/10:0,menu.op.tag,menu.op.gender==OPS_GENDER_FEMALE);
+                om_last=-1;   /* same: the stream is back at the title theme */
                 menu.op.flags|=OPS_F_INTRO_SEEN;
                 od_mark_read(&menu.op,0);   /* the opening was watched: re-reading it from the CODEX earns nothing */
                 menu.op_dirty=1;

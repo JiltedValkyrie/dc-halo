@@ -1325,5 +1325,40 @@ int main(void) {
         menu_sanitize(&c);
         assert(!(c.unlocks & (int)MENU_FLAG_ALT_CHIEF) && c.settings_row == SETTINGS_ROWS - 1);
     }
+    {   /* the right stick scrolls the menus on a pad with a second stick (menu_pad_input); a one-stick pad is unchanged */
+        controls_input_t in;
+        memset(&in, 0, sizeof(in));
+        in.have_pad = 1;
+        in.ry = -100;   /* a plain pad: no second stick, whatever the axis says (an emulator may park it at an edge) */
+        assert(menu_pad_input(&in) == 0);
+        in.second_stick = 1;
+        in.ry_rest = 0;
+        assert(menu_pad_input(&in) == INPUT_UP);
+        in.ry = 100;
+        assert(menu_pad_input(&in) == INPUT_DOWN);
+        in.ry = 48; assert(menu_pad_input(&in) == 0);      /* the dead zone: the left stick's 48 of 127 */
+        in.ry = -48; assert(menu_pad_input(&in) == 0);
+        in.ry = 49; assert(menu_pad_input(&in) == INPUT_DOWN);
+        in.ry = 0; in.rx = 127; assert(menu_pad_input(&in) == 0);   /* right stick left / right does nothing */
+        in.rx = 0; in.ry_rest = -128; in.ry = -128; assert(menu_pad_input(&in) == 0);   /* an axis resting at the edge never scrolls */
+        in.ry = -100; assert(menu_pad_input(&in) == 0);   /* 28 from where it rests: inside the dead zone */
+        in.ry = -128 + 60; assert(menu_pad_input(&in) == INPUT_DOWN);
+        in.ry_rest = 0; in.ry = 100; in.pad = 1u << PAD_DDOWN;   /* D-pad and stick together: one DOWN bit */
+        assert(menu_pad_input(&in) == INPUT_DOWN);
+        in.pad = 0; in.ly = -100; in.ry = 100; assert(menu_pad_input(&in) == (INPUT_UP | INPUT_DOWN));   /* opposite directions cancel in menu_update */
+        in.ly = 0; in.ry = 0; in.pad = (1u << PAD_A) | (1u << PAD_L); assert(menu_pad_input(&in) == (INPUT_ACCEPT | INPUT_TAB_PREV));
+        menu_t m;   /* no double fire: the stick and the D-pad down at once move one row, with the one repeat clock */
+        menu_init(&m);
+        m.page = PAGE_SETTINGS;
+        m.settings_row = 0;
+        uint64_t t = 1000;
+        in.pad = 1u << PAD_DDOWN; in.ry = 100; in.ly = 0;
+        assert(menu_update(&m, menu_pad_input(&in), t) == MENU_MOVE && m.settings_row == 1);
+        assert(menu_update(&m, menu_pad_input(&in), t += 16) == MENU_SILENT && m.settings_row == 1);   /* held: no second step before the repeat delay */
+        in.pad = 0; assert(menu_update(&m, menu_pad_input(&in), t += 16) == MENU_SILENT && m.settings_row == 1);   /* the stick alone keeps the same hold */
+        assert(menu_update(&m, menu_pad_input(&in), t += 400) == MENU_MOVE && m.settings_row == 2);   /* the repeat */
+        in.ry = 0; menu_update(&m, menu_pad_input(&in), t += 16);
+        in.ry = -100; assert(menu_update(&m, menu_pad_input(&in), t += 16) == MENU_MOVE && m.settings_row == 1);   /* up with the right stick */
+    }
     puts("Menu navigation, repeat, volume bounds, toggles and reset: PASS");
 }

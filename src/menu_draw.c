@@ -1165,7 +1165,7 @@ static void page_controls(page_t *p, const menu_t *m) {
     c.name = labels[m->controls_row];
     c.value = values[m->controls_row];
     c.adjustable = c.value != NULL;
-    c.note = m->controls_row == 0 && m->controls.scheme == SCHEME_DUAL_STICK ? "Needs a 2nd stick; the D-pad looks without one." : notes[m->controls_row];   /* real-hardware report 2026-10-23: the look was dead on a one-stick pad */
+    c.note = m->controls_row == 0 && m->controls.scheme == SCHEME_DUAL_STICK ? "Needs a 2nd stick; the D-pad looks without one. In menus the right stick scrolls." : notes[m->controls_row];   /* real-hardware report 2026-10-23: the look was dead on a one-stick pad */
     if (m->controls_row == 1) { c.options = on_off; c.option_count = 2; c.option_current = !!m->controls.invert_y; }
     card_draw(p, &c);
     footer(p, hints_adjust, 2, NULL, 0);
@@ -1277,7 +1277,7 @@ static void page_scheme_ask(page_t *p, const menu_t *m) {
     static const char *const notes[CONTROLS_SCHEMES] = {
         "The stick moves, the D-pad looks, the face buttons act. One stick is enough.",
         "The face buttons move, the stick looks, the D-pad acts. One stick is enough. The default.",
-        "The left stick moves and the second stick looks. Needs a PantherDC or a USB4Maple adapter.",
+        "The left stick moves and the second stick looks. In menus the right stick scrolls. Needs a PantherDC or a USB4Maple adapter.",
         "A keyboard and a mouse."
     };
     begin(p, "CONTROLS", 0, 0);
@@ -1303,7 +1303,7 @@ static void page_scheme_warn(page_t *p, const menu_t *m) {
     c.name = m->scheme_warn_choice ? "CHOOSE ANOTHER" : "KEEP DUAL STICK";
     c.note = m->scheme_warn_choice ? "Back to the list of controls." : "You have the adapter. DUAL STICK is kept.";
     c.extra_title = "NEEDS A PANTHERDC OR A USB4MAPLE ADAPTER";
-    c.extra = "DUAL STICK looks with a second analog stick. A standard Dreamcast pad has one, so it needs a PantherDC or a USB4Maple adapter to work.";
+    c.extra = "DUAL STICK looks with a second analog stick (in menus it scrolls). A standard Dreamcast pad has one, so it needs a PantherDC or a USB4Maple adapter to work.";
     card_draw(p, &c);
     footer(p, hints_choose, 3, NULL, 0);
 }

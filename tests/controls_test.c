@@ -266,9 +266,9 @@ static void test_remap(void) {
     frame(0.033f);
     assert(HELD(ACT_JUMP));
     controls_binding_text(&map, ACT_GRENADE, text, sizeof(text));
-    assert(!strcmp(text, "L TRIGGER + B"));
+    assert(!strcmp(text, "LT + B"));
     controls_binding_text(&map, ACT_SWITCH_GRENADE, text, sizeof(text));
-    assert(!strcmp(text, "R TRIGGER + B"));
+    assert(!strcmp(text, "RT + B"));
     controls_bind(&map, ACT_GRENADE, 0, 0);
     controls_bind(&map, ACT_GRENADE, 1, 0);
     controls_binding_text(&map, ACT_GRENADE, text, sizeof(text));

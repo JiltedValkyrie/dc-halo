@@ -36,6 +36,19 @@ static inline int outpost_doc_unlocked(const oi_doc_t *d, uint32_t cleared_mask)
 #define OI_PITCH 21.5f
 #define OI_MAX_SPEED 50.0f       /* the bound her credits roll keeps under (px/s) */
 #define OI_TAG_MAX 3
+/* The music: the Halo 2 theme, on the title music's one stream (audio_player_open). The opening plays it once (it is timed to the song); the free reader loops it for as long as the page is
+ * open. Either loop pumps the stream every frame (audio_poll): the stream is only fed while somebody pumps it, and a page that does not leaves the AICA replaying the one buffer it holds. */
+#define OI_MUSIC_PATH "/cd/gallery_h2theme.dcm"
+#define OI_INTRO_MUSIC_ONCE 1
+#define OI_READER_MUSIC_ONCE 0
+/* One frame of the music of either page. stream_ready: the title music's stream is alive (audio_music_ready); theme_playing: the Halo 2 theme took it (audio_player_open returned 0).
+ * The stream is pumped whenever it is alive, whichever song is on it: gallery_h2theme.dcm is extracted from her Halo 2 disc and may be missing, and then audio_player_open fails with the page's own
+ * song still on the stream; a loop that polled only for the theme would leave that song replaying the one second the AICA holds (the report this header's reader fix answers). The volume is the
+ * scene's only while its own theme plays. */
+static inline void oi_music_frame(int stream_ready, int theme_playing, int volume, void (*poll)(void), void (*set_volume)(int)) {
+    if (stream_ready) poll();
+    if (theme_playing) set_volume(volume);
+}
 
 /* ---- the player's words ({TAG} {SIR}): the TAG as ffc_set_player takes it (A-Z 0-9, upper case, 3 at most), sir / ma'am as the chat swaps it ---- */
 static inline void outpost_intro_tag(const char *tag, char out[OI_TAG_MAX + 1]) {
@@ -147,8 +160,9 @@ static inline void outpost_intro_draw(const credits_sink_t *sink, float t, const
  * leaves at once. Returns 1 when the scene ran to its end, 0 when it was skipped. The caller owns the video setup (level.c level_outpost_intro). */
 int outpost_intro_play(const char tag[4], int female, int music_volume);
 /* The free reader for a diary or a mission report (outpost_reader.h): returns 1 when the player read to the end (the caller then gives the first-read points), 0 when they left early. */
-int outpost_reader_play(unsigned doc, const char tag[4], int female);
-/* The same for a document that is not in outpost_docs[] (outpost_story.h loads the reports and the ending from outpost_story.bin into an ost_doc_t whose .doc is such a document). */
-int outpost_reader_play_doc(const oi_doc_t *d, const char tag[4], int female);
+int outpost_reader_play(unsigned doc, const char tag[4], int female, int music_volume);
+/* The same for a document that is not in outpost_docs[] (outpost_story.h loads the reports and the ending from outpost_story.bin into an ost_doc_t whose .doc is such a document).
+ * music_volume 0..255 (the music setting, 0 off): the Halo 2 theme plays while the page is open, then the title music again. */
+int outpost_reader_play_doc(const oi_doc_t *d, const char tag[4], int female, int music_volume);
 
 #endif
