@@ -99,6 +99,8 @@ class RealB40Tests(unittest.TestCase):
         body = comp.code[gs[0]:gs[0] + gs[1]]
         self.assertEqual(1, sum(1 for i in body if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["checkpoint"]))   # woken once = one save
         self.assertEqual(170, len(comp.tracks))   # no new track: the thread's own track is woken
+        self.assertEqual(12, sum(1 for p in comp.pred if p[0] == cc.PRED["difficulty"]))   # P2: 11 game_difficulty_get (clamped to normal, hs.c:9433) + 1 game_difficulty_get_real
+        self.assertEqual(11, sum(1 for p in comp.pred if p[0] == cc.PRED["max"]))
 
     def test_a_dry_run_writes_nothing(self):
         self.assertEqual(self.before, {p.name: p.stat().st_mtime_ns for p in SOURCE.iterdir()})
@@ -145,11 +147,11 @@ class RealB40Tests(unittest.TestCase):
         self.assertEqual(9, len(comp.pruned_globals))
         self.assertLessEqual(comp.global_count, cc.SHAKE_TEMP)
 
-    # 133 skipped nodes in 26 ops (306 with VEHICLES False, 9c P1; 9c P5a made 165 vehicle ops real, 9c P5b the Scorpion's 8). The vehicle ops left are the recordings of units and of
+    # 132 skipped nodes in 25 ops (133 / 26 before MAP_STARTS P2) (306 with VEHICLES False, 9c P1; 9c P5a made 165 vehicle ops real, 9c P5b the Scorpion's 8). The vehicle ops left are the recordings of units and of
     # the game_win cutscene; the rest is cutscene, presentation and animation leftovers.
     EXPECTED_SKIPS = {
         "ai_allegiance": 2, "ai_follow_target_ai": 4, "ai_teleport_to_starting_location": 1, "cinematic_set_title": 3, "custom_animation": 24,
-        "device_one_sided_set": 4, "device_set_never_appears_locked": 4, "effect_new_on_object_marker": 1, "game_difficulty_get_real": 1, "object_create_containing": 13,
+        "device_one_sided_set": 4, "device_set_never_appears_locked": 4, "effect_new_on_object_marker": 1, "object_create_containing": 13,
         "object_destroy_containing": 13, "object_pvs_activate": 3, "object_set_scale": 4, "object_teleport": 4, "objects_attach": 2, "rasterizer_model_ambient_reflection_tint": 2,
         "recording_kill": 2, "recording_play": 3, "recording_time": 1, "sound_class_set_gain": 2, "unit_get_custom_animation_time": 2, "unit_get_health": 4, "unit_set_emotion": 9,
         "unit_set_seat": 2, "unit_stop_custom_animation": 22, "unit_suspended": 1,
@@ -160,7 +162,7 @@ class RealB40Tests(unittest.TestCase):
         for row in self.report["audit"]["skipped"]:
             folded[row["op"]] = folded.get(row["op"], 0) + row["count"]
         self.assertEqual(self.EXPECTED_SKIPS, folded)
-        self.assertEqual(133, sum(folded.values()))   # cinematic_set_near_clip_distance is real since CE fidelity A5; ai_exit_vehicle since 9c P1; the palette since 9c P5a / P5b
+        self.assertEqual(132, sum(folded.values()))   # 133 before MAP_STARTS P2 (game_difficulty_get_real is a predicate now: insertion_turrets wakes on Legendary only); cinematic_set_near_clip_distance is real since CE fidelity A5; ai_exit_vehicle since 9c P1; the palette since 9c P5a / P5b
 
     def test_p3_vehicle_ai_ops_are_real_with_the_palette_simulated(self):
         """9c P3 ops on the simulated palette (9c P5a / P5b): 42 ai_vehicle_encounter, 13 radii (Ghosts 10 / 15 / 20 wu, turrets), 3 turret

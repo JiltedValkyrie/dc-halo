@@ -121,6 +121,19 @@ class RealA50Tests(unittest.TestCase):
         "object_create_anew_containing": 1, "objects_attach": 1, "players_unzoom_all": 1, "recording_kill": 1, "recording_play": 1, "unit_get_health": 1,
     }
 
+    def test_general_save_is_woken_and_difficulty_is_read(self):
+        """MAP_STARTS P1 / P2: the 24 wakes of general_save (parked by (sleep -1)) are events; the 40 game_difficulty_get reads are difficulty clamped to normal (hs.c:9433)."""
+        comp = self.report["compiler"]
+        names = [t[3] for t in comp.tracks]
+        threads = {n for n, _ in comp.threads}
+        woken = {}
+        for ins in comp.code:
+            if ins[0] == cc.OPS["event"] and ins[1] == cc.EVENT["wake"] and names[ins[2]] in threads:
+                woken[names[ins[2]]] = woken.get(names[ins[2]], 0) + 1
+        self.assertEqual({"general_save": 24}, woken)
+        self.assertEqual(40, sum(1 for p in comp.pred if p[0] == cc.PRED["difficulty"]))
+        self.assertEqual(40, sum(1 for p in comp.pred if p[0] == cc.PRED["max"]))
+
     def test_the_skip_census(self):
         folded = {}
         for row in self.report["audit"]["skipped"]:
