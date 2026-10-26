@@ -1,3 +1,5 @@
+import contextlib
+import io
 import importlib.util
 from pathlib import Path
 import tempfile
@@ -161,8 +163,12 @@ class InstallOfferTests(unittest.TestCase):
             {"name": "flycast-x86_64.AppImage", "browser_download_url": "https://example.invalid/a"},
             {"name": "flycast-win64-9.9.zip", "browser_download_url": "https://example.invalid/w"}]}
         self.urls = []
+        (self.root / "tmp").mkdir()
+        self.temp = patch.object(tempfile, "tempdir", str(self.root / "tmp"))   # the kept download folder lands here, not in the real TEMP
+        self.temp.start()
 
     def tearDown(self):
+        self.temp.stop()
         self.tmp.cleanup()
 
     def fetch(self, _url):
@@ -181,9 +187,11 @@ class InstallOfferTests(unittest.TestCase):
 
     def test_release_install_declined_extracts_nothing(self):
         dest = self.root / "flycast"
-        with self.assertRaisesRegex(ValueError, "Cancelled"):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaisesRegex(ValueError, "Cancelled"):
             launcher.install_flycast_release(dest, lambda _: "n", self.fetch, self.download)
         self.assertFalse(dest.exists())
+        self.assertIn("The download is kept in", out.getvalue())   # a failed install still says where the zip is
 
     def test_release_install_never_overwrites(self):
         dest = self.root / "flycast"

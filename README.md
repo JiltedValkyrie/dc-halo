@@ -15,10 +15,11 @@ You supply your own original Xbox Halo CE and Halo 2 discs (XISOs or extracted f
 - MSYS2 (make, git), FFmpeg
 - KallistiOS with the sh-elf toolchain built (`utils/dc-chain`, then `make` in the KOS root); in an MSYS2 shell, source KOS `environ.sh` first so `kos-cc` is found
 - [mkdcdisc](https://gitlab.com/simulant/mkdcdisc) 0.0.4: source in `third_party/mkdcdisc/`; put its Windows executable in `third_party/mkdcdisc/build/` or on your MSYS2 PATH
-- Demul, or a real Dreamcast, to run it
+- Flycast (the launcher can fetch it for you), or Demul, or a real Dreamcast, to run it
 
 **Build and run**
 ```
+python launcher/launcher.py status    # where you are, and the one command to run next
 python launcher/launcher.py repos     # fetch public build/reference repos only; no BIOS or game files
 python launcher/launcher.py setup     # find and save your paths (private, git-ignored)
 python launcher/launcher.py doctor    # shows what is missing
@@ -35,6 +36,24 @@ python tools/assets/build_a10.py         # converts a10 (models, textures, level
 ```
 The output is `out/halo-dce-dev.cdi`; copy it over `out/halo-dce.cdi` by hand once it looks good. Burn the CDI for a real console or open it in Demul. The release is two discs
 (a10-b40, c10-d40); the development image holds all ten maps. More: [docs/BUILD.md](docs/BUILD.md) (outputs, host tests), [docs/VERSIONING.md](docs/VERSIONING.md) (version and image names).
+
+## Launcher
+
+Double-click `dc-halo.bat` (or run `python launcher/launcher.py`) for a small window that takes the steps in order. Each row has one button; nothing is downloaded without a question.
+
+![Launcher, first start: the first step open](docs/images/launcher-start.png)
+
+1. **Halo CE disc** and **Halo 2 disc**: pick your own Xbox images (or extracted folders). MCC (PC) is greyed out for now; **Purchase Master Chief Collection (Steam)** opens its store page.
+2. **Build tools**: finds KallistiOS, the compiler, make, mkdcdisc and FFmpeg, and can fetch what is missing.
+3. **How to play**: Emulator or GDemu (one image, no disc swap), or GD-ROM (CD-R: two images, disc swapping).
+4. **Emulator** (Emulator only): Flycast and Demul can both stay set up; choose which one Play starts, or ask each time.
+5. **Build the game**: runs in the window, can be stopped, and stops at the first failing step.
+6. **Play**: starts the newest image in the emulator.
+
+![Launcher with everything ready: Play is next](docs/images/launcher-start-ready.png)
+
+The same steps work in a terminal: `status` shows the checklist and the next command, `doctor` puts a fix under every problem, and `setup`, `install`, `repos`, `build`, `run` do the rest.
+Your paths go to `config/config.local` (git-ignored). The launcher never touches files outside this repository without saying so; running with Demul changes one line in `Demul.ini` and keeps a backup.
 
 ## dce-map-editor
 
