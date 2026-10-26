@@ -342,6 +342,23 @@ class InstallConfigTests(Sandbox):
 
 
 class StopTests(unittest.TestCase):
+    def test_closing_waits_for_the_worker_and_ends_a_step_it_started_meanwhile(self):
+        import threading
+        late = StopTests.Proc([])
+        state = {"on": False, "proc": StopTests.Proc([])}
+
+        def worker():   # the worker registers the next step after Stop was pressed
+            while not state["on"]:
+                pass
+            state["proc"] = late
+        state["thread"] = threading.Thread(target=worker)
+        state["thread"].start()
+        killed = []
+        with patch.object(launcher, "stop_tree", side_effect=killed.append):
+            launcher.stop_build_now(state)
+        self.assertIs(killed[-1], late)
+        self.assertFalse(state["thread"].is_alive())
+
     class Proc:
         def __init__(self, lines, code=0):
             self.stdout, self._code, self.pid = iter(lines), code, 1
@@ -406,10 +423,16 @@ class WindowSaveTests(Sandbox):
         cfg = launcher.gui_config_to_save({"FLYCAST_EXE": "/fly", "KOS_BASE": "/kos"}, {"FLYCAST_EXE": "", "KOS_BASE": " "}, "", self.root)
         self.assertEqual((cfg["FLYCAST_EXE"], cfg["KOS_BASE"]), ("/fly", "/kos"))
 
-    def test_values_an_installer_saved_fill_the_empty_fields_only(self):
-        pushed = launcher.installed_values({"FLYCAST_EXE": "/fly", "KOS_BASE": "/kos", "OTHER": "x", "DC_OUT": ""},
-                                           {"FLYCAST_EXE": "", "KOS_BASE": "/mine", "DC_OUT": ""})
-        self.assertEqual(pushed, {"FLYCAST_EXE": "/fly"})
+    def test_values_an_installer_saved_replace_empty_and_stale_fields_only(self):
+        pushed = launcher.installed_values({"KOS_BASE": "/old", "FLYCAST_EXE": "", "DC_OUT": "/o"},
+                                           {"FLYCAST_EXE": "/fly", "KOS_BASE": "/new", "OTHER": "x", "DC_OUT": "/o"},
+                                           {"FLYCAST_EXE": "", "KOS_BASE": "/old", "DC_OUT": "/o"})
+        self.assertEqual(pushed, {"FLYCAST_EXE": "/fly", "KOS_BASE": "/new"})   # DC_OUT did not change
+
+    def test_a_field_the_user_emptied_clears_the_saved_value_but_an_untouched_one_does_not(self):
+        saved = {"DC_EMU": "/demul", "FLYCAST_EXE": "/fly"}
+        cfg = launcher.gui_config_to_save(saved, {"DC_EMU": "", "FLYCAST_EXE": ""}, "", self.root, edited={"DC_EMU"})
+        self.assertEqual((cfg["DC_EMU"], cfg["FLYCAST_EXE"]), ("", "/fly"))
 
     def test_a_demul_only_user_keeps_an_empty_emulator_choice(self):
         demul = self.root / "demul.exe"

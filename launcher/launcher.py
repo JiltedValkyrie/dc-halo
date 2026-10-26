@@ -480,7 +480,11 @@ def install_flycast_release(dest, ask=input, fetch_json=_fetch_json, download=_d
 
     The zip is fetched into a new temp folder, listed and hashed, and only extracted after a yes; a file that already
     exists in `dest` stops the extraction (nothing is overwritten)."""
-    release = fetch_json(FLYCAST_API)
+    try:
+        release = fetch_json(FLYCAST_API)
+    except (urllib.error.URLError, OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Could not read the Flycast release list ({exc}). Check your internet connection, "
+                         f"or download Flycast yourself from {FLYCAST_REPO}/releases and pick it in Settings.") from exc
     asset = next((a for a in release.get("assets", []) if re.search(r"win64.*\.zip$", a["name"], re.I)), None)
     if not asset:
         raise ValueError("No Windows zip in the latest Flycast release. Get one from " + FLYCAST_REPO + "/releases")
@@ -488,9 +492,16 @@ def install_flycast_release(dest, ask=input, fetch_json=_fetch_json, download=_d
     try:
         archive = work / asset["name"]
         print(f"Downloading {release.get('tag_name', '?')}: {asset['browser_download_url']}")
-        download(asset["browser_download_url"], archive)
+        try:
+            download(asset["browser_download_url"], archive)
+        except (urllib.error.URLError, OSError) as exc:
+            raise ValueError(f"The Flycast download failed ({exc}). Check your internet connection and try again.") from exc
         print("sha256", hashlib.sha256(archive.read_bytes()).hexdigest(), "(not signed by the project; compare with the release page)")
-        with zipfile.ZipFile(archive) as z:
+        try:
+            archive_file = zipfile.ZipFile(archive)
+        except zipfile.BadZipFile as exc:
+            raise ValueError("The downloaded file is not a valid zip (an incomplete download?). Try again.") from exc
+        with archive_file as z:
             names = safe_members([i.filename for i in z.infolist() if not i.is_dir()])
             exe_name = next((n for n in names if Path(n).name.lower() == "flycast.exe"), None)
             if not exe_name:
@@ -899,6 +910,16 @@ def stop_tree(proc):
         proc.terminate()
 
 
+def stop_build_now(state, wait=3.0):
+    """Stop flag, end the running step's tree, give the worker a moment, and end a step it started in the meantime."""
+    state["on"] = True
+    stop_tree(state.get("proc"))
+    worker = state.get("thread")
+    if worker is not None:
+        worker.join(wait)
+    stop_tree(state.get("proc"))
+
+
 def run_streaming(steps, env, emit, popen=subprocess.Popen, on_proc=None, stopped=lambda: False):
     """Run [(label, argv)] one after another, sending every output line to emit(text). Returns 0, the first failing exit
     code, or STOPPED when `stopped()` turned true (on_proc(proc) hands the running process to whoever may stop it)."""
@@ -929,14 +950,17 @@ def run_streaming(steps, env, emit, popen=subprocess.Popen, on_proc=None, stoppe
 FILE_KEYS = {"DC_EMU", "FLYCAST_EXE"}
 
 
-def installed_values(file_cfg, fields):
-    """The saved values the window's empty fields should now show (an installer wrote them to config.local behind the window)."""
-    return {k: v for k, v in file_cfg.items() if k in KEYS and v and not fields.get(k, "").strip()}
+def installed_values(old_file, new_file, fields):
+    """The saved values the window's fields should now show: an installer wrote config.local behind the window, so a field
+    that is empty, or that still shows what the file held before and the file has changed since, takes the new value."""
+    return {k: v for k, v in new_file.items() if k in KEYS and v and fields.get(k, "").strip() != v
+            and (not fields.get(k, "").strip() or old_file.get(k) != v)}
 
 
-def gui_config_to_save(file_cfg, fields, image_text, newest):
+def gui_config_to_save(file_cfg, fields, image_text, newest, edited=None):
     """What the window writes to config.local: the file's values plus the edited fields.
 
+    `edited` names the fields the user changed since they were shown: only those may be emptied to clear a saved value.
     An environment variable the user did not change is not copied into the file, and DC_IMAGE is kept only when it is a
     different image from the newest build (otherwise every later build would be ignored in favour of a stale path)."""
     cfg = dict(file_cfg)
@@ -945,8 +969,8 @@ def gui_config_to_save(file_cfg, fields, image_text, newest):
         v = v.strip().strip('"')
         if k in env and v == env[k]:
             continue
-        if not v and cfg.get(k):
-            continue   # an empty field (an installer wrote the file after the window filled it) never erases a saved value
+        if not v and cfg.get(k) and (edited is None or k not in edited):
+            continue   # a field the user did not empty (an installer wrote the file after the window filled it) never erases a saved value
         cfg[k] = v
     image = image_text.strip().strip('"')
     if image and Path(image) != Path(newest):
@@ -1002,11 +1026,16 @@ def cmd_gui(_):
     def current():   # what the fields say right now, without writing anything
         return {**load(), **{k: v for k, v in fields().items() if v.strip()}}
 
+    shown = fields()   # what each field showed when it was last filled or saved: a field that differs was edited by the user
+
     def grab():
         nonlocal file_cfg
-        c = gui_config_to_save(file_cfg, fields(), image_var.get(), built_image({**cfg, **{k: v for k, v in fields().items() if v.strip()}}))
+        now = fields()
+        c = gui_config_to_save(file_cfg, now, image_var.get(), built_image({**cfg, **{k: v for k, v in now.items() if v.strip()}}),
+                               edited={k for k, v in now.items() if v != shown.get(k)})
         save(c)
         file_cfg = load_file()
+        shown.update(now)
         return load()
 
     # ---- Start here: the checklist, one button per step -------------------------------------------------------------
@@ -1057,9 +1086,10 @@ def cmd_gui(_):
     def reload_after_install():
         """Installers write config.local themselves: take their values into the window before anything saves again."""
         nonlocal file_cfg
-        file_cfg = load_file()
-        for k, v in installed_values(file_cfg, fields()).items():
+        old, file_cfg = file_cfg, load_file()
+        for k, v in installed_values(old, file_cfg, fields()).items():
             vars_[k].set(v)
+        shown.update(fields())
         refresh()
 
     def get_tools():
@@ -1085,7 +1115,7 @@ def cmd_gui(_):
         if building["on"]:
             return
         building["on"] = True
-        stop.update(on=False, proc=None)
+        stop.update(on=False, proc=None, thread=None)
         tabs.select(start)
         clear_log()
         lines = queue.Queue()
@@ -1099,7 +1129,8 @@ def cmd_gui(_):
                 lines.put(("text", f"\nThe build could not run: {exc}\n"))
             finally:
                 lines.put(("done", code))
-        threading.Thread(target=work, daemon=True).start()
+        stop["thread"] = threading.Thread(target=work, daemon=True)
+        stop["thread"].start()
         refresh()
 
         def pump():
@@ -1123,15 +1154,13 @@ def cmd_gui(_):
 
     def stop_build():
         if building["on"] and messagebox.askyesno("Stop the build?", "Stop now? Files it is writing may be incomplete: build again before you play."):
-            stop["on"] = True
-            stop_tree(stop["proc"])
+            stop_build_now(stop, 0.5)
 
     def on_close():
         if building["on"]:
             if not messagebox.askyesno("A build is running", "A build is still running. Stop it and close the window?\nFiles it is writing may be incomplete: build again before you play."):
                 return
-            stop["on"] = True
-            stop_tree(stop["proc"])
+            stop_build_now(stop)
         root.destroy()
     root.protocol("WM_DELETE_WINDOW", on_close)
 
