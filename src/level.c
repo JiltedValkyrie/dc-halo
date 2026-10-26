@@ -16523,6 +16523,61 @@ static void firefight_hud(void) {
     }
 }
 
+/* CAMDIAG (diagnostic only, no gameplay change): serial lines "CAMDIAG ..." with the view matrix and the first projected vertex, to tell a broken
+ * (NaN / Inf / denormal) camera from a slow draw. Printed once when a level or cutscene starts drawing, every 120 frames while DEBUG INFO is VERBOSE or
+ * higher (or the image is built with -DCAMDIAG=1), and once when a frame passes 200 ms after one under 60 ms. Called once a frame from the end of
+ * render_world, outside every draw loop; with the overlay off the per-frame cost is a few compares. Bit tests only: -ffast-math folds float compares. */
+#ifndef CAMDIAG
+#define CAMDIAG 0
+#endif
+static int camdiag_bad(const float *f, unsigned n, unsigned *first) {   /* counts NaN/Inf (exponent 255) and denormals (exponent 0, mantissa != 0) */
+    int bad = 0;
+    for (unsigned i = 0; i < n; i++) {
+        uint32_t u;
+        memcpy(&u, &f[i], 4);
+        const uint32_t e = (u >> 23) & 255u;
+        if (e == 255u || (e == 0u && (u & 0x7fffffu))) { if (!bad) *first = i; bad++; }
+    }
+    return bad;
+}
+static void camdiag_print(const char *why, uint64_t frame_us) {
+    unsigned f1 = 0, f2 = 0, f3 = 0;
+    const float *e = view_mat.elem;
+    const float cv[7] = { cam[0], cam[1], cam[2], yaw, pitch, camera_roll, focal }, fr[2] = { frustum_x, frustum_y };
+    const int bad_m = camdiag_bad(e, 12, &f1), bad_c = camdiag_bad(cv, 7, &f2), bad_f = camdiag_bad(fr, 2, &f3);
+    float pv[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    unsigned pbad = 0, pf = 0;
+    if (chunks && chunk_order && chunk_order_count && vertices) {   /* the nearest chunk's first vertex, projected here with plain arithmetic */
+        const bsp_vertex *v = &vertices[chunks[chunk_order[0].i].first_vertex];
+        pv[0] = e[0] * v->x + e[3] * v->y + e[6] * v->z + e[9];
+        pv[1] = e[1] * v->x + e[4] * v->y + e[7] * v->z + e[10];
+        pv[2] = e[2] * v->x + e[5] * v->y + e[8] * v->z + e[11];
+        pv[3] = v->x;
+        pbad = (unsigned)camdiag_bad(pv, 3, &pf);
+    }
+    printf("CAMDIAG %s map %d cinema %d campaign %d frame %lu ms: cam %.3f %.3f %.3f yaw %.4f pitch %.4f roll %.4f focal %.2f frustum %.4f %.4f\n", why,
+           (int)map_current(), cinema_mode, campaign_mode, (unsigned long)(frame_us / 1000), cv[0], cv[1], cv[2], cv[3], cv[4], cv[5], cv[6], fr[0], fr[1]);
+    printf("CAMDIAG view %.4f %.4f %.4f | %.4f %.4f %.4f | %.4f %.4f %.4f | %.4f %.4f %.4f  bad: matrix %d (first %u) camera %d (first %u) frustum %d (first %u)\n",
+           e[0], e[1], e[2], e[3], e[4], e[5], e[6], e[7], e[8], e[9], e[10], e[11], bad_m, f1, bad_c, f2, bad_f, f3);
+    printf("CAMDIAG draw: chunks %lu ordered %lu detail %lu transformed %lu submitted %lu tris %lu list-full %lu; first chunk vertex0 world x %.3f view %.3f %.3f %.3f bad %u\n",
+           (unsigned long)frame_chunks, (unsigned long)chunk_order_count, (unsigned long)frame_detail_chunks, (unsigned long)frame_transforms,
+           (unsigned long)frame_vertices, (unsigned long)frame_triangles, (unsigned long)(prof_budget_hits - frame_budget_start), pv[3], pv[0], pv[1], pv[2], pbad);
+}
+static void camdiag_frame(uint64_t frame_us) {
+    static const void *seen_chunks;
+    static int seen_cinema = -1, start_pending;
+    static unsigned since_start, every;
+    static uint64_t prev_us = 1000000;
+    if ((const void *)chunks != seen_chunks || cinema_mode != seen_cinema) {   /* a level or a cutscene began drawing */
+        seen_chunks = chunks; seen_cinema = cinema_mode; start_pending = 1; since_start = 0; every = 0;
+    }
+    since_start++;
+    if (start_pending && (frame_chunks || since_start >= 5)) { start_pending = 0; camdiag_print("start", frame_us); }
+    else if (frame_us > 200000 && prev_us < 60000) camdiag_print("SLOW", frame_us);   /* fast to slow crossing */
+    else if ((CAMDIAG || show_stats >= 2) && ++every >= 120) { every = 0; camdiag_print("tick", frame_us); }
+    prev_us = frame_us;
+}
+
 static void render_world(void) {
     frame_profile_enter(&frame_profile, FP_VISIBILITY, timer_us_gettime64());
     frame_far_z = cinema_mode ? (space_exterior ? 8192.0f : 2048.0f) : far_gameplay;   /* every a10_space shot, not only x10's: x20's lifepod and Autumn hull shots stand farther than 2048 wu from the camera and were clipped away, leaving only the sky (sky_depth.h's band tops out under 1/8192) */
@@ -16676,6 +16731,7 @@ static void render_world(void) {
     stats_previous_end=end;
     frame_profile_finish(&frame_profile,end);
     perf_feed();   /* the VERBOSE perf windows take the frame just closed (zero cost with the overlay off) */
+    camdiag_frame(frame_profile.last_total);
     if(frame_profile.hitch_new) {   /* Vita beta.3 style hitch log: which buckets ate a >100 ms frame. Capped so the console cannot become the hitch. */
         static const char *const names[FP_JOBS]={"update","vis","bsp","models","anim","audio","upload","wait","present","hud","other","ai","physics","script","actors","fx","detail","input","shadow","vblank","overlay"};
         char buf[200];int n=snprintf(buf,sizeof(buf),"Hitch #%u %lums:",frame_profile.hitches,(unsigned long)(frame_profile.hitch_total/1000));
