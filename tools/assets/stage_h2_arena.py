@@ -96,14 +96,15 @@ def stage(src: Path, host: Path, name: str, force: bool = False, objects: bool =
         if not pak.exists():
             raise FileNotFoundError(f"{pak}: the host has no bitmaps.pak")
         merged = merge_bitmaps(pak.read_bytes(), (src / f"{stem}.h2bm").read_bytes()) if not force or not _already(pak, src / f"{stem}.h2bm") else None
-    missing = [(stem if s in (".dcb", ".dco", ".dcn") else name) + s for s in BSP_SUFFIXES + (".dcm",) if not (src / ((stem if s in (".dcb", ".dco", ".dcn") else name) + s)).exists()]
+    own = lambda s: stem if s in (".dcb", ".dco", ".dcn") or (objects and (src / f"{stem}{s}").exists()) else name   # the objects variant brings its own .dcc / .dcm when it has them (convert_h2bsp.py --objects)
+    missing = [own(s) + s for s in BSP_SUFFIXES + (".dcm",) if not (src / (own(s) + s)).exists()]
     if missing:   # nothing is written unless every file is there: the host offers an arena on its .dcb alone, so a lone .dcb would be a load failure
         raise FileNotFoundError(f"{src}: converter output incomplete, missing {', '.join(missing)}")
     (host / "bsp").mkdir(parents=True, exist_ok=True)
     for s in BSP_SUFFIXES:
-        shutil.copyfile(src / ((stem if s in (".dcb", ".dco", ".dcn") else name) + s), host / "bsp" / (name + s))
+        shutil.copyfile(src / (own(s) + s), host / "bsp" / (name + s))
         out[name + s] = (host / "bsp" / (name + s)).stat().st_size
-    dcm = splice_phys((src / f"{name}.dcm").read_bytes(), phys)
+    dcm = splice_phys((src / f"{own('.dcm')}.dcm").read_bytes(), phys)
     (host / "bsp" / f"{name}.dcm").write_bytes(dcm)
     out[f"{name}.dcm"] = len(dcm)
     if merged is not None:

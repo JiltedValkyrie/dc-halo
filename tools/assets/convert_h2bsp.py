@@ -410,17 +410,37 @@ def host_phys(path):
     return d.data[d.h["off_phys"]:d.h["off_phys"] + d.h["phys_bytes"]]
 
 
-def collision_files(b, instances=True, phys=b""):
+def object_collision(mp, kinds=("scenery", "crate")):
+    """[(tables, scale, R, position)] of the placed scenery and crates that have a collision model and a single node (a model with moving parts, nodes > 1, is posed in the
+    bind pose for drawing but its parts' collision is in their own nodes: machines and multi-node crates are left out), for collision_files(extra=)."""
+    out, names, tabs = [], {}, {}
+    for pl in h2o.placements(mp):
+        if pl["kind"] not in kinds:
+            continue
+        name = names.setdefault(pl["tag"], h2o.model_name(mp, pl["tag"]))
+        if not name or name.startswith("objects" + chr(92) + "weapons" + chr(92)):
+            continue
+        if name not in tabs:
+            try:
+                single = h2o.model_mesh(mp, name)["nodes"] <= 1
+            except h2o.h2map.H2Error:
+                single = False
+            tabs[name] = h2o.collision_tables(mp, pl["tag"]) if single else []
+        out += [(t, pl["scale"], pl["R"], pl["position"]) for t in tabs[name]]
+    return out
+
+
+def collision_files(b, instances=True, phys=b"", extra=()):
     """(.dcc bytes, .dcm bytes, report): the level collision with the placed instances merged in (h2_collision.py), through convert_collision.py's DCCB v4
     writer (two-sided sheets, plane materials all NONE) and collision_features.py's DCMF writer. Footstep material types are NONE (the H2 collision
     materials are shader references; a name map is later work)."""
-    t, stats = h2c.merged_tables(b, instances)
+    t, stats = h2c.merged_tables(b, instances, extra)
     blob = h2c.pack(t)
     dcc, nodes, planes = cc.convert_bsp(blob, 0, [cc.MATERIAL_NONE] * max(1, len(b.coll_shaders)), {})
     bsp = cf.Bsp(blob, 0)
     dcm, info = cf.encode(cf.build_model(bsp), len(bsp.n3), len(bsp.pl), phys)
     return dcc, dcm, dict(merge=stats, nodes=nodes, planes=planes, surfaces=len(t["surf"]), leaves=len(t["leaf"]), dcc_bytes=len(dcc), dcm_bytes=len(dcm),
-                          dcm_sizes=info["sizes"], instances_merged=instances)
+                          dcm_sizes=info["sizes"], instances_merged=instances, objects_merged=len(extra))
 
 
 def main(argv=None):
@@ -458,6 +478,12 @@ def main(argv=None):
             (out / f"{short}.objects.h2bm").write_bytes(tex2)
         meta["with_objects"] = dict(triangles=meta2["triangles"], vertices=meta2["vertices"], chunks=meta2["chunks"], bytes=len(blob2), textures=meta2["textures"],
                                     texture_bytes=meta2["texture_bytes"], objects=meta2["objects"])
+        if not a.no_collision:   # the variant's collision: the same level plus the solids of its scenery and crates
+            dcc2, dcm2, rep2 = collision_files(b, not a.no_instances, host_phys(a.phys_from) if a.phys_from else b"", object_collision(mp))
+            (out / f"{short}.objects.dcc").write_bytes(dcc2)
+            (out / f"{short}.objects.dcm").write_bytes(dcm2)
+            meta["with_objects"]["collision"] = rep2
+            print(f"  objects collision: .dcc {len(dcc2) / 1024:.0f} KB, .dcm {len(dcm2) / 1024:.0f} KB, {rep2['objects_merged']} object solids merged")
         print(f"  objects variant: {meta2['triangles']} tris, {len(blob2) / 1048576:.2f} MB dcb, {meta2['textures']} textures {meta2['texture_bytes'] / 1048576:.2f} MB, placed {meta2['objects']['placed']}")
     if not a.no_collision:
         dcc, dcm, rep_ = collision_files(b, not a.no_instances, host_phys(a.phys_from) if a.phys_from else b"")

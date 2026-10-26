@@ -102,7 +102,8 @@ class Lockout(unittest.TestCase):
                 self.assertEqual((host / "bsp" / "lockout.dcb").read_bytes(), (src / f"{stem}.dcb").read_bytes())
                 self.assertEqual((host / "bsp" / "lockout.dco").read_bytes(), (src / f"{stem}.dco").read_bytes())
                 self.assertEqual(len(st.read_pak((host / "bitmaps.pak").read_bytes())), 3 + len(st.read_pak((src / f"{stem}.h2bm").read_bytes())))
-            self.assertFalse((src / "lockout.objects.dcc").exists())   # the collision is shared: no objects variant of it (yet)
+                self.assertEqual((host / "bsp" / "lockout.dcc").read_bytes(), (src / f"{stem}.dcc").read_bytes())   # the variant brings its own collision (the objects' solids)
+            self.assertNotEqual((src / "lockout.objects.dcc").read_bytes(), (src / "lockout.dcc").read_bytes())
             (src / "lockout.objects.dcb").unlink()
             host = tmp / "again"
             (host / "bsp").mkdir(parents=True)

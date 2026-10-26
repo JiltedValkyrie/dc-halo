@@ -60,7 +60,10 @@ A Halo CE level for scale: b30a is 42.0k triangles, 2.04 MB `.dcb`, 0.75 MB `.dc
   blades) are scenario placements, not BSP: each model is read as stored (the bind pose: the wheel and gate stay as the model has them, "static stand-ins"), permutation 0 of every region,
   the third of its six detail levels, and joins the DCBS as chunks of its home cluster, lit like that cluster, textured by the same shader roles. A weapon placed as scenery is left out.
   **Off by default**: the hosts are tight on RAM (Zanzibar is 1.60 MB without its objects, 2.48 MB with). `convert_h2bsp.py --objects` ALSO writes the variant `<name>.objects.{dcb,dco,dcn,h2bm}`;
-  a build stages it with `H2_OBJECTS=1` (`build_map.py stage_h2_arenas`; `stage_h2_arena.py --objects`), the plain level otherwise. **No collision for objects**: the player walks through a crate or a palm (the models' collision tags are the next piece). The orientation is OpenCE's
+  a build stages it with `H2_OBJECTS=1` (`build_map.py stage_h2_arenas`; `stage_h2_arena.py --objects`), the plain level otherwise. **Collision (H2b P9)**: the variant also writes its own `<name>.objects.dcc` / `.dcm` with the
+  solids of the placed scenery and crates (each model's collision tag, `hlmt +0x0C` `coll`, read through `h2_objects.collision_tables` and merged into the level tree like the instances: Zanzibar 79 solids, +52 KB `.dcc`, +45 KB `.dcm`);
+  a staged variant brings them. **Machines have none** (the wheel, gate, flywheels, blades and the crane are drawn static and walked through: their collision sits in their own nodes) and a model with moving parts
+  (more than one node) is left out of the crates' too. The orientation is OpenCE's
   Halo 1 euler routine assumed for Halo 2: checked by resting (the model's lowest point is within 0.3 wu of the floor under it for 76 of the 101 placements, the rest are mounted or hung
   things). One crate model of Lockout (the lift tube) has a vertex format that is not read and is reported, not placed.
 * The sky tag and the Halo 2 audio are not converted.

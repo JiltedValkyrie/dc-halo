@@ -21,6 +21,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import h2map  # noqa: E402
+import h2_collision as h2c  # noqa: E402
 
 BS = chr(92)
 KINDS = (("scenery", 0x50, 0x5C, 0x58), ("machine", 0xA8, 0x48, 0xB0), ("crate", 0x328, 0x4C, 0x330))
@@ -71,6 +72,40 @@ def model_name(mp, tag: str):
     return None
 
 
+class _Tag:
+    """The two attributes h2_collision.read_tables wants of a BSP: `rg.block(base, rel)` and `mp.m` (a tag's blocks resolve through the map itself)."""
+    def __init__(self, mp):
+        self.rg = self.mp = mp
+
+
+def collision_tables(mp, tag: str) -> list:
+    """The collision bsps of an object tag's collision model (hlmt +0x0C -> coll) as Halo CE layout tables (h2_collision.read_tables), permutation 0 of every region; [] when it has none.
+    coll +0x1C regions (12 B: sid, permutations block at +4), permutation (20 B: sid, bsps block at +4), bsp element 0x44 with the eight tables from +4. CONFIRMED on Zanzibar
+    (concrete chunk, palm, big wheel, house gate, crane: every bsp passes collision_features.Bsp.check; a chunk's centre is solid, a point 50 wu off is not)."""
+    for g in OBJECT_GROUPS:
+        try:
+            o = mp.tag_offset(g, tag)
+        except h2map.H2Error:
+            continue
+        cname = mp.ref_name(mp.u32(mp.tag_offset("hlmt", mp.ref_name(mp.u32(o + 0x38))) + 0x0C))
+        if not cname:
+            return []
+        co = mp.tag_offset("coll", cname)
+        out = []
+        rn, ro = mp.block(co, 0x1C)
+        for r in range(rn):
+            pn, po = mp.block(ro + 12 * r, 4)
+            if not pn:
+                continue
+            bn, bo = mp.block(po, 4)
+            for k in range(bn):
+                t = h2c.read_tables(_Tag(mp), bo + 0x44 * k + 4)
+                if t["n3"] and t["surf"]:
+                    out.append(t)
+        return out
+    return []
+
+
 def model_mesh(mp, name: str, lod: int = DEFAULT_LOD) -> dict:
     """The static mesh of a render model: positions (n, 3), uv (n, 2), normals (n, 3) or None, tris (m, 3), material per triangle as a SHADER NAME. Permutation 0 of each
     region, its section at `lod` (the nearest listed one when that is missing)."""
@@ -94,7 +129,7 @@ def model_mesh(mp, name: str, lod: int = DEFAULT_LOD) -> dict:
         mats += [r["materials"][m] if 0 <= m < len(r["materials"]) else "" for m in s["materials"]]
         base += len(s["positions"])
     if not pos:
-        return dict(positions=np.zeros((0, 3)), uv=np.zeros((0, 2)), normals=None, tris=np.zeros((0, 3), np.int64), shaders=[])
+        return dict(positions=np.zeros((0, 3)), uv=np.zeros((0, 2)), normals=None, tris=np.zeros((0, 3), np.int64), shaders=[], nodes=len(r["nodes"]))
     nrm = np.concatenate(nrm)
     return dict(positions=np.concatenate(pos), uv=np.concatenate(uv), normals=nrm if np.linalg.norm(nrm, axis=1).min() > 0.5 else None,
-                tris=np.concatenate(tris), shaders=mats)
+                tris=np.concatenate(tris), shaders=mats, nodes=len(r["nodes"]))

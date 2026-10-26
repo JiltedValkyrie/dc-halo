@@ -140,5 +140,60 @@ class Lockout(unittest.TestCase):
             self.assertIn('"LOCKOUT", 12,', text)
 
 
+ZANZIBAR = h2bsp.h2map.find_map("zanzibar.map")
+
+
+@unittest.skipUnless(ZANZIBAR, "no zanzibar.map")
+class ZanzibarObjectCollision(unittest.TestCase):
+    """H2b P9: the placed scenery and crates' own collision models, merged into the level tree like the instances."""
+    @classmethod
+    def setUpClass(cls):
+        cls.mp = h2bsp.open_map("zanzibar.map")
+        cls.b = h2bsp.Bsp(cls.mp, 0)
+        cls.extra = c2.object_collision(cls.mp)
+        cls.level = hc.level_tables(cls.b)
+        cls.merged, cls.stats = hc.merged_tables(cls.b, False, cls.extra)
+
+    def test_solids_found(self):
+        self.assertGreater(len(self.extra), 60)                       # 79 of the 36 + 61 placements (some models have several bsps, some none)
+        self.assertEqual(sum(1 for t, *_ in self.extra if not t["n3"]), 0)
+
+    def test_machines_are_left_out(self):
+        placed = {p["tag"] for p in c2.h2o.placements(self.mp) if p["kind"] == "machine"}
+        self.assertTrue(placed)
+        self.assertEqual(len(c2.object_collision(self.mp)), len(self.extra))   # the default kinds are scenery and crates; a machine's parts have collision in their own nodes
+        tags = {p["tag"] for p in c2.h2o.placements(self.mp) if p["kind"] in ("scenery", "crate")}
+        self.assertFalse(placed & tags)
+
+    def test_merged_tree_is_the_union_of_level_and_objects(self):
+        rng = np.random.default_rng(9)
+        bad = tot = 0
+        boxes = []
+        for tables, scale, R, P in self.extra:
+            V = np.array([v[:3] for v in tables["vert"]])
+            W = P + scale * (V @ R)
+            boxes.append((W.min(0) - 0.2, W.max(0) + 0.2, tables, scale, R, P))
+
+        def expected(pw):
+            if hc.solid(self.level, pw):
+                return True
+            for lo, hi, tables, scale, R, P in boxes:
+                if (pw >= lo).all() and (pw <= hi).all() and hc.solid(tables, ((pw - P) / scale) @ R.T):
+                    return True
+            return False
+        for lo, hi, *_ in boxes[::2]:
+            for _ in range(60):
+                pw = rng.uniform(lo, hi)
+                tot += 1
+                bad += expected(pw) != hc.solid(self.merged, pw)
+        self.assertLess(bad / tot, 0.02)
+
+    def test_files_encode(self):
+        dcc, dcm, rep = c2.collision_files(self.b, False, b"", self.extra)
+        self.assertEqual(rep["objects_merged"], len(self.extra))
+        self.assertEqual(dcc[:4], b"DCCB")
+        self.assertEqual(cf.Dcm(dcm).nl, rep["leaves"])
+
+
 if __name__ == "__main__":
     unittest.main()
