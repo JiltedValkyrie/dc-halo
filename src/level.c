@@ -3928,6 +3928,9 @@ static void apply_player_event(const campaign_event_t *e) {
         break;
     case CAMP_PLAYER_INVERT_PITCH: look_invert_script=e->arg!=0;break;
     case CAMP_PLAYER_DAMAGE: player_script_damage(e->arg,e->value);break;
+    case CAMP_PLAYER_FACING:   /* hs_library_external.c hs_object_orient (:948) with set_facing only: player_control_set_facing to the flag's facing, the position is not moved */
+        if(e->arg<campaign.point_count) { yaw=campaign.points[e->arg].yaw;pitch=campaign.points[e->arg].pitch; }
+        break;
     case CAMP_PLAYER_RUMBLE: {
         float seconds=(float)(e->arg&0xffffu)*(1.0f/30.0f);
         if(e->arg>>16) rumble_impulse(0.0f,0.0f,0,e->value,seconds,0); else rumble_impulse(e->value,seconds,0,0.0f,0.0f,0);
