@@ -353,6 +353,23 @@ class RealC20Tests(_MapCase, unittest.TestCase):
     UNITS = {"characters\\flood_infection\\flood_infection": 396, "characters\\floodcarrier\\floodcarrier": 178, "characters\\floodcombat elite\\floodcombat elite": 128, "characters\\floodcombat_human\\floodcombat_human": 113, "characters\\monitor\\monitor": 4, "characters\\sentinel\\sentinel": 35}
     EXPECTED_SKIPS = {"ai_attach_free": 2, "ai_command_list_by_unit": 3, "ai_follow_distance": 1, "ai_maneuver": 3, "cinematic_set_title": 6, "custom_animation": 3, "damage_object": 10, "effect_new_on_object_marker": 1, "object_cannot_take_damage": 1, "object_pvs_activate": 2, "object_pvs_set_camera": 1, "object_set_permutation": 2, "object_set_scale": 5, "object_teleport": 4, "objects_attach": 3, "scenery_animation_start": 1, "sound_class_set_gain": 6, "time_code_show": 1, "time_code_start": 1, "unit_get_custom_animation_time": 1}
 
+    def test_the_intro_is_a_skip_window_with_the_tick_0_save(self):
+        """MAP_STARTS P3. mission: (if (cinematic_skip_start) (begin (set cinematic_ran true) (wake intro_cutscene_aux) (cinematic_intro))): the window opens, the unsafe save is written
+        at tick 0 (cinematics.c:163, main.c:2013), the VM waits for it and tests game_reverted; the close is cinematic_skip_stop."""
+        comp = self.report["compiler"]
+        track = next(t for t in comp.tracks if t[3] == "mission")
+        code = comp.code[track[0]:track[0] + track[1]]
+        E = cc.OPS["event"]
+        opens = [k for k, i in enumerate(code) if i[0] == E and i[1] == cc.EVENT["camera"] and i[2] == 1 and i[3] == cc.CAMERA_AUX["skip"]]
+        closes = [k for k, i in enumerate(code) if i[0] == E and i[1] == cc.EVENT["camera"] and i[2] == 0 and i[3] == cc.CAMERA_AUX["skip"]]
+        self.assertEqual(1, len(opens))
+        self.assertEqual(1, len(closes))
+        save = code[opens[0] + 1]
+        self.assertEqual((E, cc.EVENT["checkpoint"], cc.SAVE_AUX["game_save_totally_unsafe"]), (save[0], save[1], save[3]))
+        self.assertLess(opens[0], closes[0])
+        self.assertEqual(150, len(comp.tracks))
+
+
 
 @needs("d40")
 class RealD40Tests(_MapCase, unittest.TestCase):
