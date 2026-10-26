@@ -13,6 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LIB = ROOT / "third_party" / "sh4der-dc"
 SHZ = ROOT / "third_party" / "sh4zam"
+SH4DOW = ROOT / "third_party" / "sh4dow-dc"   # required: the column feather is its sh4dow_feather_in_
 # The secret feature names, as tests/test_sh4der_core.py keeps them: SHA-256 digests, so the names are not written in the source
 SECRET_WORDS = {"6a66adc36ceeb4100f1cd6a97795f5e6d0fc79252d4a6c4098f5904d2cacf4c2",
                 "ab864bbd60c5c26b560d20e36107bf5c61e7eeb7c08c1fa751ad92eb210bc0c9"}
@@ -34,7 +35,7 @@ def build_and_run(sources, shz=False, defines=(), extra=()):
         srcs = [str(s if Path(s).is_absolute() else LIB / s) for s in sources]
         if shz:
             srcs.append(str(SHZ / "source" / "sw" / "shz_xmtrx_sw.c"))
-        subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *mode, *defines, "-I", str(LIB / "include"), *srcs, "-lm",
+        subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *mode, *defines, "-I", str(LIB / "include"), "-I", str(SH4DOW / "include"), *srcs, "-lm",
                         "-o", str(exe)], check=True)
         return subprocess.run([str(exe), *extra], capture_output=True, text=True, check=True).stdout
 
@@ -135,7 +136,7 @@ class LibraryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / "protos.c"
             src.write_text('#include "sh4der_dc.h"\n' + others[0], encoding="utf-8")
-            subprocess.run([cc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", "-DSH4DER_DC_NO_SH4ZAM", "-I", str(LIB / "include"), str(src)],
+            subprocess.run([cc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", "-DSH4DER_DC_NO_SH4ZAM", "-I", str(LIB / "include"), "-I", str(SH4DOW / "include"), str(src)],
                            check=True)
 
     def test_readme_tuning_table_matches_header(self):
@@ -156,8 +157,12 @@ class LibraryTests(unittest.TestCase):
         """No game header, path or data: only the library's own header, the C library and SH4ZAM."""
         for p in [*LIB.rglob("*.c"), *LIB.rglob("*.h")]:
             for inc in re.findall(r'#include\s+[<"]([^>"]+)[>"]', p.read_text(encoding="utf-8")):
-                self.assertTrue(inc in ("sh4der_dc.h", "../include/sh4der_dc.h", "stddef.h", "stdint.h", "math.h", "stdio.h", "sh4zam/shz_sh4zam.h"),
+                self.assertTrue(inc in ("sh4der_dc.h", "../include/sh4der_dc.h", "sh4dow_dc.h", "stddef.h", "stdint.h", "math.h", "stdio.h", "sh4zam/shz_sh4zam.h"),
                                 f"{p.name}: {inc}")
+        header = (LIB / "include" / "sh4der_dc.h").read_text(encoding="utf-8")
+        self.assertIn('#include "sh4dow_dc.h"', header)                     # SH4DOW-DC is required, referenced, never copied in
+        self.assertIn("return sh4dow_feather_in_(d2, inner, inv_feather);", header)
+        self.assertFalse([p for p in LIB.rglob("*") if p.name.startswith("sh4dow")])
         for name in ("LICENSE", "README.md", "AGENTS.md", "Makefile"):
             self.assertTrue((LIB / name).is_file(), name)
         self.assertIn("SH4DER-DC Copyright (c) 2026 Jilted Valkyrie", (LIB / "README.md").read_text(encoding="utf-8"))
@@ -350,8 +355,8 @@ class ClientTests(unittest.TestCase):
 
     def test_credit(self):
         text = (ROOT / "src" / "credits_text.c").read_text(encoding="utf-8")
-        self.assertIn('N("SH4DER-DC"), N("(Energy sword glow)"), N("Copyright (c) 2026 Jilted Valkyrie"), B,', text)
-        self.assertLess(text.index('N("SH4DOW-DC")'), text.index('N("SH4DER-DC")'))
+        self.assertIn('N("SH4DER-CORE"), N("(Energy Sword/Hologram Glow)"), N("Copyright (c) 2026 Jilted Valkyrie"), B,', text)   # one library (her ruling)
+        self.assertLess(text.index('N("SH4DOW-DC")'), text.index('N("SH4DER-CORE")'))
 
 
 if __name__ == "__main__":

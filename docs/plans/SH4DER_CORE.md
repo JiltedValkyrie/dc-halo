@@ -1,6 +1,8 @@
 # SH4DER-CORE: one effect library (merge plan)
 
-**Status:** plan only, 2026-10-26. Nothing below is started.
+**Status, 2026-10-26:** approved by her, the plan and the 4 `git rm` items.
+- **Done before the moves** (the lane B part, in sh4der-dc's own files, which `git mv` keeps): SH4ZAM items 1, 2, 3 and 6; the sh4dow-dc dependency, made real; dynlight item 4; the credits line SH4DER-CORE; the tests.
+- **Waiting for 4b's done and the lead's go:** the moves, the renames, item 5 (level.c), the level.c and Makefile pass, and the module split with 4b.
 
 **Her ruling:** sh4der-dc and sh4der-core become one top-level library, `third_party/sh4der-core`. It is built for several effects and packaged later for other games. It REQUIRES sh4dow-dc, which stays untouched and is referenced, not copied.
 
@@ -186,3 +188,34 @@ One README:
 - The test suites: sh4der_core, sh4dow_dc, credits, held_weapons, dynlight.
 - Diff scan.
 - Dev image only.
+
+## SH4ZAM audit (the lead's, 2026-10-26)
+
+**When:** done as part of the merge, so nothing moves twice. The merge commit message says so.
+
+**Builds:**
+- The SH-4 build defines neither `SH4DER_CORE_NO_SH4ZAM` nor `SH4DOW_DC_NO_SH4ZAM`.
+- The plain C mirror stays for the host tests.
+
+| # | Where now | Becomes |
+| --- | --- | --- |
+| 1 | Blocker distance² per vertex, `sh4der_dc.h` (the hot path, first) | `shz_mag_sqr3f(x - blk_x, y - blk_y, z - blk_z)` |
+| 2 | Falloff smoothstep, `sh4der_dc.h`, 4b's `sh4der_core.c` | `1 - x·x·shz_fmaf(x, -2, 3)` (the `sh4dow_smooth01` pattern; not `shz_smoothstepf`, which redoes 1/diff each call) |
+| 3 | Tube distance² | `shz_vec2_magnitude_sqr(shz_vec2_init(dy, dz))` (style only) |
+| 3 | Mask clamp | `shz_fminf` / `shz_saturatef` |
+| 4 | `dynlight.c` `dynlight_frame_push` distance² | `shz_mag_sqr3f`, with `dd` computed after the room-left early return, in `dynlight_pick`'s style |
+| 5 | `level.c` `sword_lights_update`: r × at | `shz_dot6f` per row |
+| 5 | `level.c` `sword_lights_update`: luma | `shz_dot6f(c0, c1, c2, 0.299f, 0.587f, 0.114f)` |
+| 6 | Per-frame scalars: `wrap01` | `shz_fractf` (x − floor x, also right for the negative tube B phase) |
+| 6 | Per-frame scalars: blocker lerp | `shz_lerpf` |
+| 6 | Per-frame scalars: u = tick / period | `shz_divf` (or `shz_invf_fsrra` × tick) |
+| 6 | Per-frame scalars: fade clamp | `shz_saturatef` (NaN still caught by the bit test first) |
+
+**The sh4dow-dc dependency.** The audit found no sh4dow-dc call in today's sh4der code. The claim in this plan describes the merged library, not the code now. The merge makes it real: the shared `sh4der_falloff_` is `d2 <= inner²` returns 1, otherwise `sh4dow_feather_in_(d2, inner, inv_feather)` from `sh4dow_dc.h`.
+- That call carries item 2's smoothstep for the inner < d < outer case, so sh4dow-dc does it and no copy remains here.
+- Without sh4dow-dc on the include path, the library does not build.
+- `core_test` checks `sh4der_falloff_` against `sh4dow_feather_` over a grid.
+
+**Checks after the replacements:**
+- The pinned numbers (the blade and holo tests, the C-vs-Python grids) must still pass at the current tolerances on both paths.
+- kos-cc with the game's flags: exit code and .o check.

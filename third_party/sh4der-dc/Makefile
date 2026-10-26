@@ -15,7 +15,8 @@ SRC      = src/sh4der_dc.c
 KOS_CC  ?= kos-cc
 KOS_AR  ?= kos-ar
 SH4ZAM  ?=
-DC_FLAGS = -O2 -Wall -Wextra -Iinclude -I$(SH4ZAM)/include -ffast-math -ffp-contract=fast -mfsrra -mfsca -fno-math-errno
+SH4DOW  ?= ../sh4dow-dc   # required: SH4DOW-DC's include directory (the column feather)
+DC_FLAGS = -O2 -Wall -Wextra -Iinclude -I$(SH4DOW)/include -I$(SH4ZAM)/include -ffast-math -ffp-contract=fast -mfsrra -mfsca -fno-math-errno
 
 .PHONY: test test-shz dc test-dc clean
 
@@ -25,7 +26,7 @@ test: $(BUILD)/sh4der_test $(BUILD)/example
 
 $(BUILD)/%: $(SRC) include/sh4der_dc.h
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(WARN) -DSH4DER_DC_NO_SH4ZAM -Iinclude $(filter %.c,$^) -lm -o $@
+	$(CC) $(CFLAGS) $(WARN) -DSH4DER_DC_NO_SH4ZAM -Iinclude -I$(SH4DOW)/include $(filter %.c,$^) -lm -o $@
 
 $(BUILD)/sh4der_test: test/sh4der_test.c
 $(BUILD)/example: example/example.c
@@ -36,7 +37,7 @@ test-shz: $(BUILD)/shz/sh4der_test
 $(BUILD)/shz/%: test/%.c $(SRC) include/sh4der_dc.h
 	@test -n "$(SH4ZAM)" || { echo "set SH4ZAM to your SH4ZAM checkout"; exit 1; }
 	@mkdir -p $(BUILD)/shz
-	$(CC) $(CFLAGS) -std=gnu11 -Wall -Wextra -DSH4DER_TEST_TOL=0.0005f -Iinclude -I$(SH4ZAM)/include $(filter %.c,$^) $(SH4ZAM)/source/sw/shz_xmtrx_sw.c -lm -o $@
+	$(CC) $(CFLAGS) -std=gnu11 -Wall -Wextra -DSH4DER_TEST_TOL=0.0005f -Iinclude -I$(SH4DOW)/include -I$(SH4ZAM)/include $(filter %.c,$^) $(SH4ZAM)/source/sw/shz_xmtrx_sw.c -lm -o $@
 
 dc: $(BUILD)/libsh4der_dc.a
 

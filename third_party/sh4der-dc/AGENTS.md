@@ -1,6 +1,6 @@
 # SH4DER-DC: how to call it
 
-This folder is the whole library. It stands alone: no game header, no game data. Halo: Dreamcast Evolved is one client: it calls `sh4der_prepare` once per sword and `sh4der_argb` over the blade parts it chose by material group. Tune the game in the game, and change the maths here, once.
+This folder is the whole library, with one dependency: SH4DOW-DC (`../sh4dow-dc`, its `include` on the path), whose column feather every tube and blocker uses. No game header, no game data. Halo: Dreamcast Evolved is one client: it calls `sh4der_prepare` once per sword and `sh4der_argb` over the blade parts it chose by material group. Tune the game in the game, and change the maths here, once.
 
 ## Files
 

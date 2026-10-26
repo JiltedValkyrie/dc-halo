@@ -28,8 +28,10 @@
     Which parts get the effect is the client's choice, by material group
     (shader): this library sees only the vertices it is given.
 
-    The square roots, sines and cosines are SH4ZAM. Define
-    SH4DER_DC_NO_SH4ZAM to build the same steps in plain C.
+    The square roots, sines, cosines, distances and clamps are SH4ZAM; the
+    feather is SH4DOW-DC's (sh4dow_dc.h is required). Define
+    SH4DER_DC_NO_SH4ZAM to build the same steps in plain C (it also sets
+    SH4DOW_DC_NO_SH4ZAM).
 
     uthor Jilted Valkyrie
 */
@@ -44,7 +46,13 @@
 #include <sh4zam/shz_sh4zam.h>
 #else
 #include <math.h>
+#ifndef SH4DOW_DC_NO_SH4ZAM
+#define SH4DOW_DC_NO_SH4ZAM   /* the two libraries take the same path */
 #endif
+#endif
+/* REQUIRED: SH4DOW-DC (its include directory on the path). The column feather every tube and blocker uses is SH4DOW-DC's own
+   (sh4dow_feather_in_): this library does not build without it. */
+#include "sh4dow_dc.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -153,26 +161,23 @@ void sh4der_argb(const sh4der_frame_t *frame, const float rgb[3], uint8_t a, con
 
 /* ------------------------------------------------------------------------ */
 
-static inline float sh4der_sqrt_(float x) {
 #ifndef SH4DER_DC_NO_SH4ZAM
-    return shz_sqrtf_fsrra(x);
+static inline float sh4der_len2_(float a, float b) { return shz_vec2_magnitude_sqr(shz_vec2_init(a, b)); }
+static inline float sh4der_len3_(float a, float b, float c) { return shz_mag_sqr3f(a, b, c); }
+static inline float sh4der_min1_(float x) { return shz_fminf(x, 1.0f); }
 #else
-    return sqrtf(x);
+static inline float sh4der_len2_(float a, float b) { return a * a + b * b; }
+static inline float sh4der_len3_(float a, float b, float c) { return a * a + b * b + c * c; }
+static inline float sh4der_min1_(float x) { return x > 1.0f ? 1.0f : x; }
 #endif
-}
 
-/* sh4dow-dc's column feather: 1 inside the core, smoothstep down to 0 at the
-   outer radius. Called only with d2 < outer2. Inside the core it returns
-   before the square root: FSRRA's 1 / sqrt(0) makes shz_sqrtf_fsrra(0) NaN. */
+/* SH4DOW-DC's column feather: 1 inside the core, smoothstep down to 0 at the outer radius. Called only with d2 < outer2.
+   Inside the core it answers before any root (FSRRA's 1 / sqrt(0) would make the root of 0 NaN); between the core and the
+   outer radius it is sh4dow_feather_in_ itself, whose contract (inner2 < d2 < outer2) the two tests guarantee. */
 static inline float sh4der_falloff_(float d2, float inner, float inv_feather) {
-    float x;
-
     if (d2 <= inner * inner)
         return 1.0f;
-    x = (sh4der_sqrt_(d2) - inner) * inv_feather;
-    if (x <= 0.0f)
-        return 1.0f;
-    return 1.0f - x * x * (3.0f - 2.0f * x);
+    return sh4dow_feather_in_(d2, inner, inv_feather);
 }
 
 /** \brief Intensity 0..1 of one vertex, fade applied. */
@@ -181,8 +186,7 @@ static inline float sh4der_intensity(const sh4der_frame_t *f, float x, float y, 
     int i;
 
     for (i = 0; i < f->tube_count; i++) {
-        float dy = y - f->tube_y[i], dz = z - f->tube_z[i];
-        float d2 = dy * dy + dz * dz;
+        const float d2 = sh4der_len2_(y - f->tube_y[i], z - f->tube_z[i]);
 
         if (d2 < f->tube_outer2[i]) {
             float s = f->tube_weight[i] * sh4der_falloff_(d2, f->tube_inner[i], f->tube_inv_feather[i]);
@@ -192,15 +196,12 @@ static inline float sh4der_intensity(const sh4der_frame_t *f, float x, float y, 
         }
     }
     for (i = 0; i < f->blocker_count; i++) {
-        float dx = x - f->blk_x[i], dy = y - f->blk_y[i], dz = z - f->blk_z[i];
-        float d2 = dx * dx + dy * dy + dz * dz;
+        const float d2 = sh4der_len3_(x - f->blk_x[i], y - f->blk_y[i], z - f->blk_z[i]);
 
         if (d2 < f->blk_outer2[i])
             mask *= 1.0f - f->blk_depth[i] * sh4der_falloff_(d2, f->blk_inner[i], f->blk_inv_feather[i]);
     }
-    v = (f->lo + f->hi * tube) * mask;
-    if (v > 1.0f)
-        v = 1.0f;
+    v = sh4der_min1_((f->lo + f->hi * tube) * mask);
     return v * f->fade;
 }
 

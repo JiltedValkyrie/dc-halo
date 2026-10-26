@@ -81,7 +81,7 @@ const credits_line_t credits_lines[] = {
     /* the port's own closing notices: the Xbox movie ends on its middleware line (Bink, left out above), so ours go last too */
     N("SH4ZAM (c) 2025, 2026"), N("Falco Girgis, MIT License"), B,
     N("SH4DOW-DC"), N("(Foggy Hill/Fairy Shadows)"), N("Implementation: Jilted Valkyrie"), N("Collaborator: cypressru"), B,
-    N("SH4DER-DC"), N("(Energy sword glow)"), N("Copyright (c) 2026 Jilted Valkyrie"), B,
+    N("SH4DER-CORE"), N("(Energy Sword/Hologram Glow)"), N("Copyright (c) 2026 Jilted Valkyrie"), B,
     N("World Series 2K2 renderer"), N("(c) 2000 Blue Shift, Inc."), N("Used with permission by John Brooks"),
 };
 const unsigned credits_line_count = sizeof(credits_lines) / sizeof(credits_lines[0]);
