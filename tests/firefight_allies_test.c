@@ -155,6 +155,41 @@ int main(void) {
     float rgb[3];
     ffa_rgb(1, rgb);
     CHECK(rgb[2] > rgb[0] && rgb[2] > 0.9f, "REEF is blue");
+    {   /* OUTPOST M2 (INDEX VAULT's shaft): a bot whose ADVANCE would cross a no-go cell fights crouched where it stands; the same pick with no cells walks; off the height gate it walks */
+        static ffa_t t;
+        uint8_t bits[13] = { 0 };   /* a 10 x 10 grid from (4, -5): columns 3..6 set (x 7..11), a band across the way to the enemy */
+        for (unsigned j = 0; j < 10; j++)
+            for (unsigned i = 3; i <= 6; i++) { const unsigned n = j * 10 + i; bits[n >> 3] |= (uint8_t)(1u << (n & 7u)); }
+        const ff_nogo_t g = { 0, 10, 10, { { 0 } }, 40, -50, -10, 20, bits, NULL };
+        for (int mode = 0; mode < 3; mode++) {
+            memset(&t, 0, sizeof(t));
+            ffa_init(&t, 2);
+            if (mode) ffa_set_nogo(&t, &g);
+            ffa_bot_view_t v;
+            memset(&v, 0, sizeof(v));
+            v.pos[0] = 1.0f; v.pos[2] = mode == 2 ? 10.0f : 0.0f; v.health_fraction = v.fit = 1.0f;
+            v.enemy_pos[0] = 21.0f; v.enemy_distance = 20.0f; v.enemy_near_body = 1e9f;
+            for (int i = 0; i < FFA_BOTS; i++) v.enemy_near_bots[i] = 1e9f;
+            ffa_bot_plan_t pl;
+            ffa_bot_decide(&t, 1, &v, -1, &pl);
+            ffa_bot_tactics(&t, 1, &v, DT, &t.tac[0], &pl);
+            if (mode == 1) CHECK(pl.want == FFA_WANT_FIGHT && pl.cover_crouch && t.tac[0].phase == FFA_PH_STAND, "M2: the advance over the no-go band is not walked (want %d)", pl.want);
+            else CHECK(pl.want == FFA_WANT_ADVANCE, "M2: %s: the advance is walked (want %d)", mode ? "off the height gate" : "no cells", pl.want);
+        }
+        {   /* a kill volume (8..12, -5..5, -20..-1): a bot whose actor died down it is lost (dead, no downed body), one on the floor beside it is downed as before */
+            const ff_nogo_t k = { 1, 10, 10, { { 80, -50, -200, 120, 50, -10 } }, 40, -50, -10, 20, bits, NULL };
+            const float down[3] = { 10.0f, 0.0f, -15.0f }, beside[3] = { 2.0f, 0.0f, 0.0f };
+            memset(&t, 0, sizeof(t));
+            ffa_init(&t, 3);   /* two bots */
+            ffa_set_nogo(&t, &k);
+            CHECK(ffa_fell_lost(&t, down) && !ffa_fell_lost(&t, beside), "M2: down the shaft is lost, beside it is not");
+            ffa_bot_lost(&t, 1, down);
+            CHECK(t.bot[0].state == FFA_DEAD, "M2: the bot down the shaft is dead (state %d)", t.bot[0].state);
+            CHECK(ffa_bot_died(&t, 2, beside) == 1 && t.bot[1].state == FFA_DOWNED, "M2: the bot beside it is downed");
+            ffa_player_lost(&t);
+            CHECK(t.player_state == FFA_DEAD, "M2: the player down the shaft is dead for good");
+        }
+    }
     printf("firefight_allies_test: %s\n", failures ? "FAILED" : "ok");
     return failures != 0;
 }

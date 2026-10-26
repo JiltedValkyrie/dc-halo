@@ -15,6 +15,7 @@
 #include <math.h>
 #include "sh4zam/shz_sh4zam.h"
 #include "outpost_props.h"
+#include "firefight_nogo.h"   /* OUTPOST M2: a BSP arena's kill volumes and no-go cells */
 
 #define FF_RADIUS 18.0f         /* PURGATORY's barrier: nobody leaves this circle (about 55 m, ten seconds of running); the arena table below has each arena's */
 #define FF_CELL 3.0f            /* the prop grid */
@@ -63,25 +64,70 @@ static inline int ff_arena_music(int row) { return row == FF_ARENA_TERMINUS ? FF
 #define FFAR_SPAWNS 24
 #define FFAR_VEHICLES 6
 #define FFAR_DRIVE 12
+/* OUTPOST M2 (her answer 2026-10-25: "Keep rooms. let there be multiple rooms for some maps. Arena can be a variety of sizes. Arena is mostly useful for open maps where we want to contain
+ * players. If a map is really small already, no need to contain."). A row is an arena model of any size: `barrier` 1 for open ground (the four free-play arenas, the exteriors), 0 where the rooms'
+ * walls contain the fight (radius is then the reach of the baked play area: every spot lies inside it, nothing stops a body there); `near_dm` the spawn minimum in decimetres ffsp_pick scales its
+ * distances by (100 = FFSP_NEAR_WU 10 for the free-play four: scale exactly 1); `up_dm` where the floor trace starts, decimetres (barrier on: over the centre's floor, today's 25 wu; off: over the
+ * nearest baked spot's floor, so a room's roof is no floor); `nogo` the level's own kill volumes in the area and the no-go cells over them (firefight_nogo.h; INDEX VAULT's shaft, c20 fall_killer3: "Fall = death,
+ * like the campaign"): the player dies in one as the level's script kills him there (level.c firefight_kill_volumes), the bots keep their picks off the cells (ffa_set_nogo), no wall is added.
+ * `contract` the OUTPOST MISSIONS contract the piece is baked for; pick FF_PICK_CONTRACT: no ARENA row (level_firefight_arenas and firefight_bsp_arena_find skip it until M3 hosts the contracts).
+ * Memory: the new fields sit in the old padding after `arena` and the counts; the nogo pointer is the only new word (4 bytes a row on the SH-4). */
+#define FF_PICK_CONTRACT 0xFF
 typedef struct {
     const char *map;                     /* the host map's id (map_info()->id): "b30", "c40" */
     uint8_t arena;                       /* FF_ARENA_PURGATORY / FF_ARENA_TERMINUS */
+    uint8_t barrier;                     /* OUTPOST M2: 1 the barrier stands on radius, 0 none (the rooms' walls) */
+    uint8_t near_dm;                     /* decimetres: no unit appears nearer a watcher (ffsp_pick's scale = near_dm / 100) */
+    uint8_t up_dm;                       /* decimetres: the floor trace's start over its reference (see above) */
     const char *bsp;                     /* bsp/<name>.dcb */
     float centre[3], radius;             /* the barrier's axis (z: the start's floor) and radius */
     uint8_t start_count, ring_count, spawn_count, vehicle_count, drive_count;
+    uint8_t contract;                    /* the OUTPOST MISSIONS contract (1 .. 27), 0 none */
     float starts[FFAR_STARTS][4];        /* x y z yaw */
     float ring[FF_RING_ITEMS][3];
     float spawns[FFAR_SPAWNS][3];
     float vehicles[FFAR_VEHICLES][4];    /* x y z yaw (towards the centre) */
     float drive[FFAR_DRIVE][3];
-    const char *name;                    /* the ARENA row's name (LANDFALL, HIGH GROUND, ICEFALL, WHITEOUT) */
-    uint8_t pick;                        /* its index in the ARENA row (FF_PICKS) */
+    const char *name;                    /* the ARENA row's name (LANDFALL, HIGH GROUND, ICEFALL, WHITEOUT), a contract piece's place (MESS HALL ...) */
+    uint8_t pick;                        /* its index in the ARENA row (FF_PICKS), FF_PICK_CONTRACT: none (contract-only) */
+    const ff_nogo_t *nogo;               /* the kill volumes and no-go cells (firefight_nogo.h), NULL none */
 } ff_bsp_arena_t;
+/* The spawn scale (1 exactly for near_dm 100) and the floor trace's lift in wu. */
+static inline float ff_bsp_spawn_scale(const ff_bsp_arena_t *a) { return (float)a->near_dm / 100.0f; }
+static inline float ff_bsp_ground_up(const ff_bsp_arena_t *a) { return (float)a->up_dm / 10.0f; }
+/* A barrier-off piece's floor reference at (x, y): the floor of the nearest baked spot (the starts, then the ring, then the spawns; the first of equals), what arena_bake.py ground_ref assumes. */
+static inline float ff_ground_ref(const ff_bsp_arena_t *a, float x, float y) {
+    float best = 1e30f, z = a->centre[2];
+    for (unsigned set = 0; set < 3; set++) {
+        const unsigned n = set == 0 ? a->start_count : set == 1 ? a->ring_count : a->spawn_count;
+        for (unsigned i = 0; i < n; i++) {
+            const float *q = set == 0 ? a->starts[i] : set == 1 ? a->ring[i] : a->spawns[i];
+            const float d = shz_vec2_distance_sqr(shz_vec2_init(q[0], q[1]), shz_vec2_init(x, y));
+            if (d < best) { best = d; z = q[2]; }
+        }
+    }
+    return z;
+}
+/* A barrier-off piece's play area at run time (OUTPOST M2): the bake's area cells are not kept (RAM), so a point counts as in the area when it lies within `reach` of a baked spot (the starts,
+ * the ring, the spawns, the drive points: every one an area cell, the spawns spread over all of it). The props of a rooms piece stand only there (ff_prop_spot_ok, FF_ROOM_PROP_WU), not in
+ * the next room or behind a wall inside the reach circle. */
+#define FF_ROOM_PROP_WU 3.0f
+static inline int ff_bsp_near_spot(const ff_bsp_arena_t *a, float x, float y, float reach) {
+    const float r2 = reach * reach;
+    const shz_vec2_t p = shz_vec2_init(x, y);
+    for (unsigned i = 0; i < a->start_count; i++) if (shz_vec2_distance_sqr(shz_vec2_init(a->starts[i][0], a->starts[i][1]), p) <= r2) return 1;
+    for (unsigned i = 0; i < a->ring_count; i++) if (shz_vec2_distance_sqr(shz_vec2_init(a->ring[i][0], a->ring[i][1]), p) <= r2) return 1;
+    for (unsigned i = 0; i < a->spawn_count; i++) if (shz_vec2_distance_sqr(shz_vec2_init(a->spawns[i][0], a->spawns[i][1]), p) <= r2) return 1;
+    for (unsigned i = 0; i < a->drive_count; i++) if (shz_vec2_distance_sqr(shz_vec2_init(a->drive[i][0], a->drive[i][1]), p) <= r2) return 1;
+    return 0;
+}
 /* The ARENA row (menu.h MENU_FF_ARENAS, her 2nd playtest addendum 3 A): the two flat arenas, then the real-level ones; a host offers the flat two and its own BSP arenas. The rules
  * (barrier, ring, spawn circle, MAYHEM, music) of a BSP arena are its base arena's (ff_bsp_arena_t.arena), its gravity Halo's own (level.c). */
 #define FF_PICK_FLAT2 6   /* O6: the picks of flat rows 2..7 (LANDFALL .. DEAD LIGHT) */
 #define FF_PICK_H2 12     /* H2b (Halo: DCE DEPARTURE, docs/plans/H2B_WAR_GAMES.md): the Halo 2 war game arenas follow the flat picks; LOCKOUT is the first (a BSP of the host's folder, tools/assets/stage_h2_arena.py) */
 #define FF_PICKS 16
+/* A row of the ARENA row (free play), not a contract-only piece (OUTPOST M2). */
+static inline int ff_bsp_arena_free_play(const ff_bsp_arena_t *a) { return a->pick < FF_PICKS && a->pick != FF_PICK_CONTRACT; }
 static const char *const ff_pick_names[FF_PICKS] = { "PURGATORY", "TERMINUS", "LANDFALL", "HIGH GROUND", "ICEFALL", "WHITEOUT", "LANDFALL", "SALT PAN", "KESTREL YARD", "VARGA RING", "LOW CAIRN", "DEAD LIGHT", "LOCKOUT", "ZANZIBAR", "MIDSHIP", "IVORY TOWER" };
 /* A pick's flat arena row, -1 for a real-level pick; and a flat row's pick. */
 static inline int ff_pick_flat_row(int pick) { return pick == FF_ARENA_PURGATORY || pick == FF_ARENA_TERMINUS ? pick : pick >= FF_PICK_FLAT2 && pick < FF_PICK_FLAT2 + FF_ARENAS - 2 ? pick - FF_PICK_FLAT2 + 2 : -1; }
@@ -154,8 +200,9 @@ typedef struct {
     ff_ground_fn ground;            /* with bsp: the level's floor (level.c, a down trace) */
 } ff_world_t;
 static inline const ff_arena_t *ff_arena_of(const ff_world_t *w) { return w->arena ? w->arena : &ff_arenas[FF_ARENA_PURGATORY]; }
-/* The barrier's axis and radius: a BSP arena's own, else the origin and the arena table's. */
+/* The barrier's axis and radius: a BSP arena's own, else the origin and the arena table's. A barrier-off piece (OUTPOST M2) keeps its radius as the reach of its play area, with no wall on it. */
 static inline float ff_radius(const ff_world_t *w) { return w->bsp ? w->bsp->radius : ff_arena_of(w)->radius; }
+static inline int ff_barrier_on(const ff_world_t *w) { return !w->bsp || w->bsp->barrier; }
 static inline float ff_origin_x(const ff_world_t *w) { return w->bsp ? w->bsp->centre[0] : 0.0f; }
 static inline float ff_origin_y(const ff_world_t *w) { return w->bsp ? w->bsp->centre[1] : 0.0f; }
 
@@ -242,6 +289,7 @@ static inline int ff_prop_spot_ok(const ff_world_t *w, ff_prop_t *pp) {
     }
     const float edge = ff_radius(w) - 1.0f - (p.hx > p.hy ? p.hx : p.hy);   /* the whole footprint inside the barrier, a metre to spare */
     if (edge < 0.0f || shz_vec2_distance_sqr(shz_vec2_init(p.x, p.y), shz_vec2_init(ff_origin_x(w), ff_origin_y(w))) > edge * edge) return 0;
+    if (w->bsp && !w->bsp->barrier && !ff_bsp_near_spot(w->bsp, p.x, p.y, FF_ROOM_PROP_WU)) return 0;   /* OUTPOST M2: a rooms piece keeps its props in the play area */
     if (w->bsp && w->ground) {   /* a BSP arena: the footprint's floor must be there, walkable (normal z 0.8, about 37 degrees) and flat to 0.35 wu (no prop on a ramp, a ledge or a deck's edge) */
         float lo = 1e30f, hi = -1e30f;
         for (int k = 0; k < 5; k++) {
@@ -543,6 +591,7 @@ static inline int ff_trace(const ff_world_t *w, const float a[3], const float b[
  * (player_clip / bip_world_clip), which does not go through coll_trace (her second playtest, addendum 3 G: "she can walk through the barrier" on a BSP arena). */
 static inline float ff_barrier_trace(const ff_world_t *w, const float a[3], const float b[3], float radius, float normal[3]) {
     float fraction = 1.0f;
+    if (!ff_barrier_on(w)) return fraction;   /* OUTPOST M2: a room's walls contain the fight, no barrier */
     {
         const float lim = ff_radius(w) - radius, lim2 = lim * lim, ox = ff_origin_x(w), oy = ff_origin_y(w);
         const float dx = b[0] - a[0], dy = b[1] - a[1];
@@ -554,7 +603,13 @@ static inline float ff_barrier_trace(const ff_world_t *w, const float a[3], cons
             if (c >= 0.0f) {                                /* already outside: stop when going further out (the slide pushes along the wall); coming back in is free */
                 if (qb <= 0.0f) return 1.0f;
                 t = 0.0f;
-            } else if (disc > 0.0f) t = (-qb + shz_sqrtf(disc)) / (2.0f * qa);
+            } else if (disc > 0.0f) {
+                t = (-qb + shz_sqrtf(disc)) / (2.0f * qa);
+                /* inside now (c < 0), past the wall at b: the root lies in [0, 1]. A body on the wall (c a few 1e-5 under 0) can round it just under 0 (OUTPOST M2's walk test at
+                 * CRASH SITE, (24, -58.3): t -1.6e-5, a 0.12 wu step through). A contract piece stops such a step at the wall (t 0). The free-play rows keep today's arithmetic
+                 * byte for byte (the M2 rule; the same fix for them is the lead's call). */
+                if (t < 0.0f && w->bsp && w->bsp->pick == FF_PICK_CONTRACT) t = 0.0f;
+            }
             if (t < fraction && t >= 0.0f && t < 1.0f) {
                 const float px = a[0] - ox + dx * t, py = a[1] - oy + dy * t, len = shz_sqrtf(shz_vec2_magnitude_sqr(shz_vec2_init(px, py)));   /* shz_sqrtf: 0 stays 0 */
                 fraction = t;

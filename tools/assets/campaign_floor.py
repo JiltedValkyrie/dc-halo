@@ -196,11 +196,21 @@ def firefight_floors(name, root=None):
     return out
 
 
-def firefight_scenery_models(pl, name, bsp, reach=40.0):
-    """Model tags of the .pl rows a BSP arena keeps (level.c firefight_bsp_scenery): kind 0 or 7 within any of the BSP's arenas' radius + reach."""
+ARENA_ROW = r'"(\w+)", \d+, \d+, \d+, \d+, "(\w+)", \{ (-?[\d.]+)f, (-?[\d.]+)f, -?[\d.]+f \}, ([\d.]+)f,.*?\n        "[A-Z ,]+", (\d+), (?:NULL|&\w+),\n    \},'
+
+
+def firefight_arena_circles(header=None):
+    """The free-play rows of src/firefight_arenas.h as (map, bsp, centre x, y, radius): the ARENA row's pieces a FIREFIGHT host loads (OUTPOST M2's contract-only rows,
+    pick 255 = firefight.h FF_PICK_CONTRACT, are not hosted until M3 and are left out). The row layout: map, arena, barrier, near_dm, up_dm, bsp, { centre }, radius, ... name, pick, nogo."""
     import re
-    header = (ROOT / "src" / "firefight_arenas.h").read_text(encoding="utf-8")
-    circles = [(float(x), float(y), float(r)) for m, b, x, y, r in re.findall(r'"(\w+)", \d+, "(\w+)", \{ (-?[\d.]+)f, (-?[\d.]+)f, -?[\d.]+f \}, ([\d.]+)f', header) if m == name and b == bsp]
+    if header is None:
+        header = (ROOT / "src" / "firefight_arenas.h").read_text(encoding="utf-8")
+    return [(m, b, float(x), float(y), float(r)) for m, b, x, y, r, pick in re.findall(ARENA_ROW, header, re.S) if int(pick) != 255]
+
+
+def firefight_scenery_models(pl, name, bsp, reach=40.0):
+    """Model tags of the .pl rows a BSP arena keeps (level.c firefight_bsp_scenery): kind 0 or 7 within any of the BSP's free-play arenas' radius + reach."""
+    circles = [(x, y, r) for m, b, x, y, r in firefight_arena_circles() if m == name and b == bsp]
     data = pl.read_bytes()
     count, = struct.unpack_from("<I", data, 4)
     tags = set()

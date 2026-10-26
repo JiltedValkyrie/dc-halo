@@ -1,6 +1,7 @@
 """69 ARENA (Halo: DCE DEPARTURE): FIREFIGHT's BSP arenas. The baked table (tools/assets/arena_bake.py -> src/firefight_arenas.h) and the world's BSP parts (tests/firefight_arena_test.c),
 that the table is current against the staged collision BSPs, and the level.c wiring behind FIREFIGHT_BSP_ARENA (off until a boot proves it)."""
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -15,14 +16,18 @@ ROOT = Path(__file__).resolve().parents[1]
 class ArenaHost(unittest.TestCase):
     run_c = test_firefight.FirefightHost.run_c   # the base class itself is not imported here (its tests would run twice)
 
+    def test_arena_file(self):
+        self.assertIn("firefight_arena_file_test: ok", self.run_c(["tests/firefight_arena_file_test.c"]))
+
     def test_table_and_world(self):
         self.assertIn("firefight_arena_test: ok", self.run_c(["tests/firefight_arena_test.c"]))
 
     def test_table_is_current(self):
-        need = [ROOT / "assets_build/disc" / m / "bsp" / f"{b}.{e}" for m, b in (("b30", "b30a"), ("c40", "c40_a")) for e in ("dcb", "dcc")]
+        assets = Path(os.environ.get("DCE_ASSETS_BUILD", ROOT / "assets_build"))   # a scratch tree bakes against the shared staging (arena_bake.py --assets)
+        need = [assets / "disc" / m / "bsp" / f"{b}.{e}" for m, b in (("b30", "b30a"), ("c40", "c40_a"), ("c20", "c20_4"), ("d40", "d40e")) for e in ("dcb", "dcc")]
         if not all(p.exists() for p in need):
-            self.skipTest("needs the staged b30a and c40_a BSPs")
-        r = subprocess.run([sys.executable, str(ROOT / "tools/assets/arena_bake.py"), "--check"], capture_output=True, text=True, env=dict(os.environ, OPENBLAS_NUM_THREADS="1"))
+            self.skipTest("needs the staged BSPs (b30a, c40_a and the OUTPOST M2 pieces')")
+        r = subprocess.run([sys.executable, str(ROOT / "tools/assets/arena_bake.py"), "--check", "--assets", str(assets)], capture_output=True, text=True, env=dict(os.environ, OPENBLAS_NUM_THREADS="1"))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 
@@ -94,16 +99,123 @@ class ArenaWiring(unittest.TestCase):
         quoted = ", ".join(f'"{n}"' for n in names + o6 + h2)
         self.assertIn("static const char *const ff_pick_names[FF_PICKS] = { " + quoted + " };", read("src/firefight.h"))
         menu_n = int(re.search(r"#define MENU_FF_ARENAS (\d+)", read("src/menu.h")).group(1))
-        self.assertIn(menu_n, (6, 12, 13, 14, 15, 16))   # 12 once d2's MISSIONS page offers O6's arenas, 13 and 14 with the Halo 2 war games
+        self.assertIn(menu_n, (6, 12, 13, 14, 15, 16))   # 12 once d2's MISSIONS page offers O6's arenas, 13 to 15 with the Halo 2 war games
         self.assertIn("static const char *const arenas[MENU_FF_ARENAS] = { " + ", ".join(f'"{n}"' for n in (names + o6 + h2)[:menu_n]) + " };", read("src/menu_draw.c"))
         table = read("src/firefight_arenas.h")
-        self.assertEqual(re.findall(r'"([A-Z ]+)", (\d+),\n    \}', table), [("LANDFALL", "2"), ("HIGH GROUND", "3"), ("ICEFALL", "4"), ("WHITEOUT", "5"), ("LOCKOUT", "12"), ("LOCKOUT", "12"), ("ZANZIBAR", "13"), ("ZANZIBAR", "13"), ("MIDSHIP", "14"), ("MIDSHIP", "14"), ("IVORY TOWER", "15"), ("IVORY TOWER", "15")])   # the last four: the Halo 2 war games on c40 and b30
+        rows = re.findall(r'"([A-Z ,]+)", (\d+), (NULL|&\w+),\n    \}', table)
+        self.assertEqual(rows[:4], [("LANDFALL", "2", "NULL"), ("HIGH GROUND", "3", "NULL"), ("ICEFALL", "4", "NULL"), ("WHITEOUT", "5", "NULL")])
+        self.assertEqual([r[:2] for r in rows[4:]], [("LOCKOUT", "12")] * 2 + [("ZANZIBAR", "13")] * 2 + [("MIDSHIP", "14")] * 2 + [("IVORY TOWER", "15")] * 2)   # the last eight: the Halo 2 war games on c40 and b30
+        self.assertEqual(len(rows), 12)   # OUTPOST M2: the contract pieces (FF_PICK_CONTRACT, no ARENA row) are files, not rows (ArenaFiles)
         level = read("src/level.c")
         self.assertIn("unsigned level_firefight_arenas(int side) {", level)
         self.assertIn("if (!FIREFIGHT_BSP_ARENA || ff_pick_flat_row(pick) >= 0) return NULL;", level)
         self.assertIn("firefight_gravity(bsp_arena ? 1.0f : ff_arenas[arena].gravity_scale);", level)
         self.assertIn("for (int s = 0; s < MENU_FF_SIDES; s++) {", read("src/main.c"))
         self.assertIn("const unsigned host = level_firefight_arenas(s);", read("src/main.c"))   # 569eb82: ff_arenas_refresh asks every side, then drops the locked OUTPOST missions   # every side, FORERUNNER included (d2's O1)
+
+
+class ArenaModelM2(unittest.TestCase):
+    """OUTPOST M2 (her answers 2026-10-25, OUTPOST_MISSIONS.md section 12): the barrier per piece, the spawn minimum and floor trace per piece in level.c, the contract-only pieces kept out of
+    the ARENA row, INDEX VAULT's kill volume (the player's fall is a death as the level's script makes it; no wall) and the bots' no-go cells."""
+    def test_level_wiring(self):
+        level = read("src/level.c")
+        self.assertIn("if (!ff_bsp_arena_free_play(a) || (int)a->pick != pick || strcmp(a->map, id)) continue;", level)
+        self.assertIn("if (strcmp(a->map, id) || !ff_bsp_arena_free_play(a)) continue;", level)
+        self.assertIn("scale = ff_bsp_spawn_scale(a);", level)
+        self.assertIn("up = ar ? ff_bsp_ground_up(ar) : 25.0f;", level)
+        self.assertIn("const float z0 = !ar ? 0.0f : ar->barrier ? ar->centre[2] : ff_ground_ref(ar, x, y)", level)
+        self.assertIn("if (near_edge > 0.01f && ff_barrier_on(&ff_world)) {", level)
+        self.assertIn("ffa_set_nogo(&ff_allies, ff_world.bsp ? ff_world.bsp->nogo : NULL);", level)
+        tick = level[level.index("static void firefight_tick(float dt, int accept, int back) {"):]
+        self.assertIn("    firefight_kill_volumes();", tick[:tick.index("\n}\n")])
+        fn = level[level.index("static void firefight_kill_volumes(void) {"):]
+        fn = fn[:fn.index("\n}\n")]
+        self.assertIn("if (ff_nogo_kills(a->nogo, cam))", fn)
+        self.assertIn("gameplay_damage_player(&gameplay, 10000, &combat_world);", fn)
+        self.assertIn("if (ff_allies_ready) ffa_player_lost(&ff_allies);", fn)   # dead for good: no revive walk into the shaft
+        note = level[level.index("/* OUTPOST M2, INDEX VAULT"):level.index("static void firefight_kill_volumes(void) {")]
+        for cite in ("units/bipeds.c biped_falling_damage", "hs_library_external.c hs_damage_object", "objects/damage.c object_cause_damage", "Halo: DCE DEPARTURE"):
+            self.assertIn(cite, note)
+        actor = level[level.index("static void actor_fall_kills(void) {"):]
+        self.assertNotIn("nogo", actor[:actor.index("\n}\n")])   # the campaign's own fall rule is untouched
+
+    def test_headers(self):
+        h = read("src/firefight.h")
+        self.assertIn("if (!ff_barrier_on(w)) return fraction;", h)
+        self.assertIn("if (w->bsp && !w->bsp->barrier && !ff_bsp_near_spot(w->bsp, p.x, p.y, FF_ROOM_PROP_WU)) return 0;", h)
+        allies = read("src/firefight_allies.h")
+        self.assertIn("if (ffa_nogo_blocks(a, B, c[0], c[1])) continue;", allies)
+        self.assertIn("ffa_bot_tactics_pick(a, slot, in, dt, t, out);", allies)
+        drive = read("src/firefight_allies_drive.h")
+        self.assertIn("        ffa_nogo_walk(a, &a->tac[i], act, plan.want == FFA_WANT_GO_REVIVE);", drive)   # every walk (goal, PUSH's chase, revive) goes round the shaft (ff_nogo_steer)
+        fn = drive[drive.index("static inline void ffa_nogo_walk("):]
+        fn = fn[:fn.index("\n}\n")]
+        self.assertIn("ff_nogo_steer(a->nogo, act->pos, goal, to_body && was_goal, &t->nogo_side)", fn)
+        self.assertIn("act->last_target", fn)
+        self.assertIn("if (ffa_fell_lost(a, at)) ffa_bot_lost(a, i + 1, at);", drive)   # a bot down the shaft is lost, not downed
+        nogo = read("src/firefight_nogo.h")
+        import re
+        self.assertEqual(re.findall(r"#include (\S+)", nogo), ["<math.h>", "<stdint.h>", "<sh4zam/shz_sh4zam.h>"])   # portable: no level code (the allies' AI and the host tests use it)
+
+    def test_bake_rows(self):
+        sys.path.insert(0, str(ROOT / "tools" / "assets"))
+        import arena_bake
+        rows = arena_bake.ARENAS
+        self.assertEqual(len(rows), 23)
+        for r in rows[:4]:   # the free-play four: today's model
+            self.assertEqual((r["barrier"], r["floor"], r["near"], r["ring_r"], r["ground_up"]), (1, "raster", 10.0, 5.0, 25.0), r["label"])
+        new = rows[4:]
+        self.assertTrue(all(r["pick"] == arena_bake.PICK_CONTRACT for r in new))
+        self.assertEqual(sorted(r["contract"] for r in new), [1, 2, 3, 4, 5, 7, 8, 11, 12, 13, 15, 16, 17, 18, 22, 23, 24, 26, 27])
+        coll = {r["name"] for r in new if r["floor"] == "coll"}
+        self.assertEqual(coll, {"SECURITY CENTRE", "THE GENERATOR", "THE CONTROL DECK", "ENGINE ROOM"})   # b30b, c40_a3, d20_control, d40e (the census verify pass)
+        by = {r["name"]: r for r in new}
+        self.assertEqual((by["THE GENERATOR"]["cx"], by["THE GENERATOR"]["cy"]), (175.8, -45.3))   # the verify pass's moves and widening
+        self.assertEqual((by["ENGINE ROOM"]["cx"], by["ENGINE ROOM"]["cy"]), (-93.0, -1.3))
+        self.assertEqual(by["THE CONTROL DECK"]["radius"], 14.0)
+        self.assertEqual((by["INDEX VAULT"]["barrier"], by["THE STACKS"]["barrier"]), (1, 1))   # their floor runs on past the reach: the barrier contains them
+        self.assertTrue(all(r["flood"] for r in new if r["barrier"] == 0 or r["name"] in ("INDEX VAULT", "THE STACKS")))
+        self.assertEqual(sorted(r["name"] for r in new if r["barrier"] == 0), ["ENGINE ROOM", "LIFEBOAT BAY", "MESS HALL", "SECURITY CENTRE", "SHUTTLE BAY", "SHUTTLE BAY, FLOODED",
+                                                                             "THE CONTROL DECK", "THE GENERATOR"])
+
+
+class ArenaFiles(unittest.TestCase):
+    """OUTPOST M2, the lead's ruling (2026-10-26): the contract pieces are not resident rows. They are repo data files (arena_bake.py), staged as <map>/arenas.bin, read one at a time into a heap block
+    on a run's entry (level.c level_firefight_contract_arena) and freed at its exit."""
+    def test_header_holds_the_free_play_four_only(self):
+        header = read("src/firefight_arenas.h")
+        self.assertEqual(header.count("FF_PICK_CONTRACT"), 0)
+        self.assertEqual(len(re.findall(r"^    \{   /\* ", header, re.M)), 12)   # the CE four and H2b's war games on c40 and b30; the contract pieces are files
+        self.assertNotIn("static const uint8_t ff_nogo_", header)   # the kill volume's cells are in INDEX VAULT's file
+
+    def test_files_are_committed_and_staged(self):
+        files = sorted(p.name for p in (ROOT / "tools/assets/outpost_arenas").glob("*.bin"))
+        self.assertEqual(files, [f"{m}.bin" for m in ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")])
+        for name in files:
+            data = (ROOT / "tools/assets/outpost_arenas" / name).read_bytes()
+            self.assertEqual(data[:4], b"DFAR")
+            self.assertLess(len(data), 4096)
+        self.assertLess(sum(len(p.read_bytes()) for p in (ROOT / "tools/assets/outpost_arenas").glob("*.bin")), 20_000)   # about 16 KB on the disc, none of it in RAM
+        self.assertIn("!tools/assets/outpost_arenas/*.bin", read(".gitignore"))   # *.bin is ignored as build output; these are repo data
+        build = read("tools/assets/build_map.py")
+        self.assertIn('arenas = ROOT / "tools" / "assets" / "outpost_arenas" / f"{name}.bin"', build)
+        self.assertIn('copy(arenas, dst / "arenas.bin")', build)
+
+    def test_level_loads_one_and_frees_it(self):
+        level = read("src/level.c")
+        self.assertIn('#include "firefight_arena_file.h"', level)
+        self.assertIn('ffaf_load(map_file("arenas.bin"), contract, ff_contract_piece)', level)
+        run = level[level.index("int level_firefight(const controls_t *controls"):]
+        run = run[:run.index("\n}\n")]
+        self.assertIn("level_firefight_contract_free();", run)   # every way out of a run
+        self.assertLess(run.index("level_firefight_contract_free();"), run.index("level_set_map(entry_map);"))
+        self.assertIn("level_firefight_contract_arena", read("src/level.h"))
+
+    def test_loader_is_pure_and_bounded(self):
+        head = read("src/firefight_arena_file.h")
+        for needle in ("FFAF_MAX_PIECES", "FFAF_REC_MAX", "FFAF_NOGO_BYTES", "if (c.bad || c.left != 0) goto bad;", "memset(out, 0, sizeof(*out));"):
+            self.assertIn(needle, head)
+        self.assertNotIn("kos.h", head)
 
 
 class ArenaHalo2(unittest.TestCase):
@@ -123,7 +235,7 @@ class ArenaHalo2(unittest.TestCase):
             self.assertEqual(names[pick], name)
             self.assertEqual(hosts, ("c40", "b30"))
             for h in hosts:
-                self.assertIn('"' + h + '", 0, "' + short + '"', table)
+                self.assertRegex(table, '"' + h + r'", 0, [01], \d+, \d+, "' + short + '"')
         self.assertEqual(len(names), first + len(arena_bake.H2_ARENAS))
         self.assertEqual(arena_bake.strip_h2(table).count("(Halo 2)"), 0)
 
@@ -195,7 +307,7 @@ class ArenaDisc(unittest.TestCase):
             folder, n = build_map.stage_firefight_disc1(disc, src)
             self.assertEqual(folder, build_map.FIREFIGHT_FLOOD_FOLDER)
             got = sorted(p.relative_to(disc / folder).as_posix() for p in (disc / folder).rglob("*") if p.is_file())
-            self.assertEqual(got, ["bsp/c40_a.dcb", "bsp/c40_a.dcc", "bsp/c40_a.dcm", "bsp/c40_a.pl", "campaign/objcoll.pak", "map.bin", "models.pak", "outpost_lines.bin", "outpost_roster.bin", "outpost_story.bin", "weapons.bin"])   # one BSP, no json, no campaign package; OUTPOST's roster, lines and story are repo data the staging always writes
+            self.assertEqual(got, ["arenas.bin", "bsp/c40_a.dcb", "bsp/c40_a.dcc", "bsp/c40_a.dcm", "bsp/c40_a.pl", "campaign/objcoll.pak", "map.bin", "models.pak", "outpost_lines.bin", "outpost_roster.bin", "outpost_story.bin", "weapons.bin"])   # arenas.bin: the host map's contract pieces (repo data, M2); one BSP, no json, no campaign package; OUTPOST's roster, lines and story are repo data the staging always writes
             self.assertFalse((disc / build_map.FIREFIGHT_HOST_FOLDER).exists())
             (src / "c40/models.pak").unlink()   # no c40: the Maw's copy, as before
             disc2 = Path(tmp) / "disc1b"
@@ -208,6 +320,16 @@ class ArenaDisc(unittest.TestCase):
         mk = read("Makefile")
         for needle in ("FIREFIGHT_BSP_ARENA ?= 1", "build/level.o: $(ARENA_STAMP)", "build/level.o: EXTRA_CFLAGS += -DFIREFIGHT_BSP_ARENA=$(FIREFIGHT_BSP_ARENA)"):
             self.assertIn(needle, mk)
+
+    def test_ram_rows_read_the_arena_table(self):
+        # the FIREFIGHT RAM rows find the free-play circles in the checked-in header (OUTPOST M2 put barrier, near_dm and up_dm before the bsp name; the contract-only rows are not hosted)
+        sys.path.insert(0, str(ROOT / "tools" / "assets"))
+        import re
+        import campaign_floor
+        circles = campaign_floor.firefight_arena_circles()
+        self.assertEqual(circles[:4], [("b30", "b30a", -61.75, -13.75, 22.0), ("b30", "b30a", 28.75, -15.75, 22.0),
+                                       ("c40", "c40_a", 46.84, -42.34, 22.0), ("c40", "c40_a", 162.84, -114.84, 22.0)])   # then H2b's war games, whose bsp names the CE scenery never matches
+        self.assertEqual(len(re.findall(campaign_floor.ARENA_ROW, read("src/firefight_arenas.h"), re.S)), 12)   # every row parses (the contract pieces are files, not rows)
 
     def test_firefight_ram_rows(self):
         if not all((ROOT / "assets_build" / m / "campaign/runtime_audit.json").exists() for m in ("b30", "c40")):

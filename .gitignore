@@ -32,3 +32,6 @@ export/
 import/
 assets_editable/cutscene-editor/
 assets_editable/dce-map-editor/
+
+# OUTPOST M2: the baked contract pieces are repo data (tools/assets/arena_bake.py), not build output
+!tools/assets/outpost_arenas/*.bin

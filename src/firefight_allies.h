@@ -12,6 +12,7 @@
 #include "firefight_revive.h"
 #include "firefight_players.h"   /* PLAYERS: ffa_bots_for, the HALOFIRE flag helpers (portable, no SH4ZAM) */
 #include "firefight_heal.h"   /* the bots and the packs: their walk and their getting out of a seat for one (Halo: DCE DEPARTURE) */
+#include "firefight_nogo.h"   /* OUTPOST M2: the arena's no-go cells (ffa_set_nogo) */
 #include "firefight_allies_skills.h"   /* OUTPOST O3: ffa_t.skill, all zero = today's bot */
 
 /* the orders (src/firefight_chat_data.h defines the real ones; this is the same layout for a build without that header) */
@@ -67,7 +68,7 @@ typedef int (*ffa_los_fn)(void *user, const float from[3], const float to[3]);
 #define FFA_REPATH_S 0.5f         /* a bot asks the route at most this often, and when its goal moved FFA_REPATH_WU */
 #define FFA_REPATH_WU 2.0f
 #define FFA_WAYPOINT_WU 1.0f      /* a waypoint is reached this near */
-typedef struct { float timer; float goal[3]; int8_t side; uint8_t retreat, phase, peek_ok, cover_ok, path_n, path_i; uint16_t count; float peek[3], path[FFA_PATH_MAX][3], path_goal[2], repath; } ffa_tac_t;   /* one bot: the reposition timer, the strafe goal, the side, retreating, strafe (0), crouched stand (1) or walking to the fight (2) */
+typedef struct { float timer; float goal[3]; int8_t side; uint8_t retreat, phase, peek_ok, cover_ok, path_n, path_i; uint16_t count; float peek[3], path[FFA_PATH_MAX][3], path_goal[2], repath; int8_t nogo_side; } ffa_tac_t;   /* one bot: the reposition timer, the strafe goal, the side, retreating, strafe (0), crouched stand (1) or walking to the fight (2); OUTPOST M2: the side it goes round a shaft (ff_nogo_steer) */
 #define FFA_REVIVE_FALLBACK_S 12.0f /* the player has been downed this long (FFV_DOWNED_SECONDS - downed_left) with an enemy still at the body: the picked bot goes anyway (a wave 10 swarm on the corpse) */
 
 enum { FFA_ABSENT, FFA_ALIVE, FFA_DOWNED, FFA_DEAD };   /* a bot's state; the player's is ffa_t.player_state (ALIVE, DOWNED, DEAD) */
@@ -96,6 +97,7 @@ typedef struct {
     ffa_tac_t tac[FFA_BOTS];         /* the bots' tactics (ffa_bot_tactics) */
     ffhl_t heal[FFA_BOTS];           /* the bots and the packs (firefight_heal.h: ffa_bot_pickup on foot, the seat plan in a vehicle) */
     ffa_route_fn route;              /* the level's route through the portals, NULL none (ffa_set_env) */
+    const ff_nogo_t *nogo;           /* OUTPOST M2: the arena's no-go cells (firefight_nogo.h; ffa_set_nogo after ffa_init), the bots' picks keep off them; NULL none */
     ffa_los_fn los;                  /* the level's line of sight, NULL none */
     void *env_user;
     ffa_event_fn event;
@@ -274,6 +276,24 @@ static inline float ffa_hash01(unsigned slot, unsigned n) {
 
 /* The level's route and line of sight (see the typedefs). Kept across ffa_init. */
 static inline void ffa_set_env(ffa_t *a, ffa_route_fn route, ffa_los_fn los, void *user) { a->route = route; a->los = los; a->env_user = user; }
+/* OUTPOST M2 (INDEX VAULT: "Fall = death, like the campaign"; Halo: DCE DEPARTURE, the bots are the port's): the arena's no-go cells (NULL: none). Cleared by ffa_init: set it after. */
+static inline void ffa_set_nogo(ffa_t *a, const ff_nogo_t *n) { a->nogo = n; }
+static inline int ffa_nogo_blocks(const ffa_t *a, const float from[3], float tx, float ty) { return ff_nogo_blocks(a->nogo, from, tx, ty); }
+/* A body that died down a kill volume's shaft (ff_nogo_fell) is dead for good: no downed body is left down there for a friend's revive walk (which ignores the no-go cells) to go after. */
+static inline int ffa_fell_lost(const ffa_t *a, const float p[3]) { return ff_nogo_fell(a->nogo, p); }
+static inline void ffa_bot_lost(ffa_t *a, unsigned slot, const float pos[3]) {
+    if (slot < 1 || slot > FFA_BOTS || a->bot[slot - 1].state != FFA_ALIVE) return;
+    ffa_bot_t *b = &a->bot[slot - 1];
+    memcpy(b->pos, pos, sizeof(b->pos));
+    b->crouched = 0;
+    b->state = FFA_DEAD;
+    ffa_event(a, FFA_E_BOT_DEAD, (int)slot, 0.0f);
+}
+static inline void ffa_player_lost(ffa_t *a) {
+    if (a->player_state != FFA_ALIVE) return;
+    a->player_state = FFA_DEAD;
+    ffa_event(a, FFA_E_PLAYER_DEAD, 0, 0.0f);
+}
 
 /* B3. A spot hidden from the enemy: sampled round the bot at 3 and 5 wu in 8 directions, inside the leash of the player, walkable from the bot in a straight line, and with no line of sight to the enemy at
  * crouch height. The nearest wins. 1 found (out = the spot), 0 none (no los callback, or nothing hides). Up to 32 traces, asked once per hide, not per tick. */
@@ -288,6 +308,7 @@ static inline int ffa_find_cover(const ffa_t *a, const float B[3], const float E
         for (int k = 0; k < 8; k++) {
             const float c[3] = { B[0] + dir[k][0] * r, B[1] + dir[k][1] * r, B[2] + lift };
             if (shz_vec2_distance_sqr(shz_vec2_init(c[0], c[1]), P) > leash * leash) continue;
+            if (ffa_nogo_blocks(a, B, c[0], c[1])) continue;   /* OUTPOST M2: never a hide spot over a kill volume */
             if (!a->los(a->env_user, from, c)) continue;      /* not reachable in a straight line */
             if (a->los(a->env_user, c, foe)) continue;         /* the enemy sees it */
             best = k;
@@ -303,7 +324,7 @@ static inline int ffa_find_cover(const ffa_t *a, const float B[3], const float E
  * and shoots (Halo: DCE DEPARTURE; the unit that leaves cover to attack is OpenCE's ai/action_uncover.c, HYPOTHESIS for the timings). A hurt bot hides the same way if it can, else falls back behind the player.
  * Cheap: a handful of 2D vector operations per bot per tick, on the nearest-enemy scan the frame already made. HOLD, the revive plans and a bot with no enemy within FFA_ENGAGE_WU are left alone (FOLLOW:
  * the old behaviour). PUSH advances far and then chases by itself (gameplay.c move_actor, the sensed target), never stands. */
-static inline void ffa_bot_tactics(const ffa_t *a, unsigned slot, const ffa_bot_view_t *in, float dt, ffa_tac_t *t, ffa_bot_plan_t *out) {
+static inline void ffa_bot_tactics_pick(const ffa_t *a, unsigned slot, const ffa_bot_view_t *in, float dt, ffa_tac_t *t, ffa_bot_plan_t *out) {
     const ffb_orders_t *o = &a->orders[slot - 1];
     const int engaged = in->enemy_distance <= FFA_ENGAGE_WU;
     if (out->want != FFA_WANT_FOLLOW || o->stance == FFB_STANCE_HOLD || !engaged) { t->retreat = 0; t->timer = 0.0f; t->phase = 0; t->peek_ok = t->cover_ok = 0; return; }
@@ -372,6 +393,15 @@ static inline void ffa_bot_tactics(const ffa_t *a, unsigned slot, const ffa_bot_
     }
     if (t->phase == FFA_PH_STRAFE) { out->want = FFA_WANT_STRAFE; out->goal[0] = t->goal[0]; out->goal[1] = t->goal[1]; }
     else { out->want = FFA_WANT_FIGHT; out->cover_crouch = 1; }
+}
+
+/* ffa_bot_tactics_pick, then OUTPOST M2's rule: a move (ADVANCE, STRAFE, RETREAT) whose goal or straight line meets a kill volume (ffa_nogo_blocks) is not walked: the bot fights from where it stands,
+ * crouched, and a strafe or advance picks again next time (the phase back to the crouched stand). Nothing changes without a kill volume (every free-play arena). */
+static inline void ffa_bot_tactics(const ffa_t *a, unsigned slot, const ffa_bot_view_t *in, float dt, ffa_tac_t *t, ffa_bot_plan_t *out) {
+    ffa_bot_tactics_pick(a, slot, in, dt, t, out);
+    if (!a->nogo || (out->want != FFA_WANT_ADVANCE && out->want != FFA_WANT_STRAFE && out->want != FFA_WANT_RETREAT) || !ffa_nogo_blocks(a, in->pos, out->goal[0], out->goal[1])) return;
+    out->want = FFA_WANT_FIGHT; out->cover_crouch = 1;
+    if (t->phase == FFA_PH_STRAFE || t->phase == FFA_PH_ADVANCE) { t->phase = FFA_PH_STAND; t->timer = 0.0f; }
 }
 
 #endif

@@ -249,6 +249,51 @@ It picks:
 
 The plane stays the default until a boot proves that this path loads and that the player can walk and shoot while the waves spawn.
 
+### The arena model and the contract pieces (OUTPOST M2, 2026-10-25; Halo: DCE DEPARTURE)
+Her words: "Keep rooms. let there be multiple rooms for some maps. Arena can be a variety of sizes. Arena is mostly useful for open maps where we want to contain players. If a map is really small already, no need to contain." For INDEX VAULT: "Fall = death, like the campaign". The plan is `docs/plans/OUTPOST_MISSIONS.md` section 12.
+
+Each row of `firefight_arenas.h` is now an arena model:
+
+| Field | What it does | The free-play four |
+|---|---|---|
+| `barrier` | 1: the barrier stands on `radius` (open ground). 0: no barrier, no barrier band drawn; the rooms' walls contain the fight, and `radius` is only the reach of the play area | 1 |
+| floor source (bake only) | `raster`: the render census' floors, as before. `coll`: the collision BSP's own floors, followed cell to cell (b30b, c40_a3, d20_control, d40e) | raster |
+| play area (bake only) | barrier on + raster: the largest joined piece in the circle, as before. Otherwise a flood fill from the start, nearest cells first, through doors and halls, at most 700 cells, within the reach (26 or 30 wu, barrier off) or the circle (barrier on). A barrier-off piece must be closed in by walls: the bake fails when joined floor goes on past the reach or the budget (its open frontier must be 0) | as before |
+| `near_dm` | the spawn minimum (decimetres). `level.c firefight_spawn_spot` scales `ffsp_pick` by `near_dm / 100` (before, a BSP arena always used 10 wu) | 100: scale exactly 1 |
+| ring (bake only) | 5 x near / 10 wu, at least 2, shrunk in 0.5 wu steps while a spot lands more than 1.5 wu from its place; every ring spot is an area cell | 5 wu, as before |
+| `up_dm` | where `firefight_bsp_ground` starts its down trace: over the centre's floor (barrier on), or over the nearest baked spot's floor (barrier off, `ff_ground_ref`), so a room's roof is not its floor. A new rooms piece's lift (0.8 to 3 wu) is the one that lands on the most cells' own floor; the bake fails under 90 % (ENGINE ROOM: 85 %, see below) | 250: 25 wu |
+| `nogo` | the level's kill volumes in the area and the no-go cells over them (`src/firefight_nogo.h`), NULL none | NULL |
+| `contract`, `pick` | the OUTPOST MISSIONS contract; `FF_PICK_CONTRACT` (255): no ARENA row | 9, 10, 20, 21; picks 2..5 |
+
+The four free-play rows re-bake to the same numbers (every float of the four is unchanged); their new fields reproduce today.
+
+**The 19 contract pieces.** Baked at the section 12 spots (22 and 26 moved, 24 widened by the verify pass). They are contract-only and NOT resident: they are files (`tools/assets/outpost_arenas/<map>.bin`, staged as `<map>/arenas.bin`, `src/firefight_arena_file.h`), read one at a time into a heap block on a run's entry and freed at its exit (`level_firefight_contract_arena` / `level_firefight_contract_free`), so the ARENA row and free play do not change and RAM holds nothing of them between runs. M3 hosts them. Eight are rooms (barrier off, closed in by their walls): MESS HALL, LIFEBOAT BAY, SHUTTLE BAY, SECURITY CENTRE, THE GENERATOR, SHUTTLE BAY FLOODED, THE CONTROL DECK, ENGINE ROOM. THE STACKS and INDEX VAULT are flood-filled like rooms, but their floor runs on past the reach (the library floor to 44 wu, the Index ledge ring past 60 wu), so the barrier stands on a 27.5 wu circle. The other nine keep the barrier on the old circle. The bake prints each piece's spawn minimum, ring, floor trace and kill volumes.
+
+**Rooms at run time.**
+- No barrier: `ff_barrier_trace` returns 1, and the draw shows no band.
+- The props and cover posts of a rooms piece stand only within 3 wu (`FF_ROOM_PROP_WU`) of a baked spot (`ff_bsp_near_spot`). This keeps them in the play area, not in the next room or behind a wall inside the reach circle.
+- The spawns, the hunt and the spawn rotation already work on the baked spots, not on a circle. Only the plane uses the director's circle.
+- A piece with no Warthog ground has no vehicle spot, so no vehicle spawns. A piece with a kill volume (INDEX VAULT) gets no vehicle or drive spot either: the vehicle code has no no-go test.
+- ENGINE ROOM (29 deck cells): its floor trace lands on the cell's own floor for 86 % of the cells. On the rest it lands on another real floor of the room (a deck top over the cell, or the floor under a deck), so a prop or a downed body's glow there can sit one deck off. Accepted for M2 (`share_min` 0.85 in its row); a per-cell layer mask would cost RAM.
+
+**Falls (INDEX VAULT).** The campaign kills a fall in two ways (OpenCE):
+- `units/bipeds.c biped_falling_damage`: the port's `actor_fall_kills` already does this, unchanged.
+- The level's script: c20 `fall_killerz` tests `fall_killer1..5` and runs `damage_object` on the player.
+
+A FIREFIGHT run has no level script. So the bake takes the kill volumes of every small script that only tests players in volumes and damages them, and `level.c firefight_kill_volumes` kills the player in one (the open box of `campaign_contains`). No wall is added. The bots keep off the shaft: the no-go cells are the cells over a volume with open air down into it (the holes, 844 cells in INDEX VAULT), grown by one cell for the lip (1039 cells). Both layers are baked, 191 bytes each. Several checks use them:
+- `ffa_find_cover` and the tactics' ADVANCE, STRAFE and RETREAT (`ffa_bot_tactics`): a blocked pick fights crouched where the bot stands.
+- `ffa_frame` -> `ffa_nogo_walk` -> `ff_nogo_steer`, every tick, for every walk the actor makes: a goal (follow, route waypoint, pack, revive walk to a body) and PUSH's own chase (`gameplay.c move_actor` closing on `last_target`). A goal on the lip is pulled back to clear floor (a downed body on the lip is walked to when the line meets no hole: the revive circle is 1.4 wu). A straight line over the shaft becomes a side step: 3 wu (then 2) at the smallest turn (30 to 120 degrees) whose own line is clear, the same side as last tick, so the bot goes round the shaft's edge. Only when nothing is clear does it stand and shoot. The portal route cannot do this: inside one chamber it is a straight line.
+- `ff_nogo_blocks`: a bot already on the lip may walk out over lip cells, never across a hole.
+- The bake puts no start, ring spot or spawn on a no-go cell.
+
+A body that falls into a kill volume is dead for good, not downed (`ffa_player_lost`, `ffa_bot_lost`; `ff_nogo_fell`: inside the box's xy and under its top). FIREFIGHT's downed state is the port's own, and a revive down the shaft would only send a bot in after it. A player who falls in ends the run, as a death with no bot left does. That is a HYPOTHESIS for the contract rules: M3 may give a contract a respawn instead.
+
+**Barrier fix found by the M2 walk test.** A body standing on the barrier could round the crossing root just under 0, and that step went through the barrier. CRASH SITE showed it: a 0.12 wu step out. `ff_barrier_trace` stops such a step at the wall (root 0) on the contract pieces only. The free-play four keep today's arithmetic byte for byte; giving them the same fix is the lead's call.
+
+**RAM** (measured with `kos-cc -O2` and `sh-elf-size` / `sh-elf-nm -S` on `level.o`, HEAD 8c79b0d against the patch). The contract pieces are disc files, not rows (the design above): the resident table is the free-play rows only, 12 rows of 880 bytes = 10,560 bytes (the 4 Halo CE rows and H2b's 8 Halo 2 rows; 10,512 before, `ff_bsp_arena_t` grew from 876 to 880 bytes: the new fields sit in the old padding, and the `nogo` pointer is new). A first design held all 19 contract rows in `.rodata` (23 rows, 20,240 bytes at the time, +17,675 bytes for the whole session); it was dropped, the file reader costs about 2.1 KB of code and a run's 5.4 KB heap block (`ffaf_piece_t`, freed at its exit). INDEX VAULT's two grids and its `ff_nogo_t` (426 bytes) live in `c20.bin`. `ffa_t` grows from 832 to 848 bytes (the `nogo` pointer, and each bot's side round a shaft). `level.o` text + rodata grows by 6,543 bytes in all (777,092 -> 783,635): the arena model's runtime (steering round a kill volume, cover and unstick in rooms, the barrier-off paths) and the piece reader.
+
+Tests: `tests/firefight_arena_test.c` (the model, the free-play four's exact values, the rooms' props, the no-go cells and kill volumes, the scaled `ffsp_pick`), `tests/firefight_allies_test.c` (a blocked advance), `tests/firefight_allies_drive_test.c` (over the real gameplay.c: the follow and a revive walk go round a shaft, never over a hole; PUSH's chase becomes a side step), the arena test's `ff_nogo_steer` walks (a round shaft; every barred pair of INDEX VAULT's baked spots), `tests/firefight_cover_test.c`, `tests/firefight_vehicles_test.c`, `tests/test_firefight_arena.py` (`ArenaModelM2`, the header is current; `DCE_ASSETS_BUILD` names another staging; `campaign_floor.firefight_arena_circles` reads the 4 free-play circles from the new row layout for the FIREFIGHT RAM rows).
+
 ### The ARENA row: flat and real-level arenas (69, her 2nd playtest addendum 3 A, after she booted the arena image and liked it)
 `FIREFIGHT_BSP_ARENA` is 1 by default (Makefile and level.c). ARENA (`MENU_FF_ARENAS` 6 = `FF_PICKS`) lists PURGATORY and TERMINUS on every host, then the side's host's real-level arenas from
 `firefight_arenas.h` whose BSP is on the disc (`level_firefight_arenas`, one bit each per side in `menu_t.ff_arenas`). The names are LANDFALL (b30a beach), HIGH GROUND (b30a plateau), ICEFALL (c40_a canyon)

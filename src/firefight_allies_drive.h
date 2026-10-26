@@ -119,6 +119,25 @@ static inline void ffa_route_goal(const ffa_t *a, ffa_tac_t *t, gameplay_actor_t
     if (t->path_i < t->path_n) { act->goal[0] = t->path[t->path_i][0]; act->goal[1] = t->path[t->path_i][1]; act->goal[2] = act->pos[2]; }
 }
 
+/* OUTPOST M2 (INDEX VAULT: "Fall = death, like the campaign"; Halo: DCE DEPARTURE, the bots are the port's). After the plan and the route: every walk the actor will make this tick goes through
+ * ff_nogo_steer: its goal (the follow, a route's waypoint, a pack, a tactics point, a revive walk to a body) or, with no goal and no HOLD (PUSH's chase), gameplay.c move_actor's own chase to
+ * last_target (it closes on it beyond 4 wu). A goal on the lip is pulled back to clear floor, a line over the shaft becomes a side step round it (the side kept per bot), and only when nothing
+ * is clear does the bot stand and shoot (HOLD). Nothing happens without no-go cells (every free-play arena). */
+#define FFA_CHASE_WU 4.0f   /* gameplay.c move_actor: a chase closes on last_target beyond this */
+static inline void ffa_nogo_walk(const ffa_t *a, ffa_tac_t *t, gameplay_actor_t *act, int to_body) {
+    if (!a->nogo) return;
+    float goal[2];
+    if (act->goal_valid) { goal[0] = act->goal[0]; goal[1] = act->goal[1]; }
+    else if (!(act->ai_flags & GP_AI_HOLD) && ffa_dist2d(act->pos, act->last_target) > FFA_CHASE_WU) { goal[0] = act->last_target[0]; goal[1] = act->last_target[1]; }
+    else { t->nogo_side = 0; return; }
+    const int was_goal = act->goal_valid;
+    const int how = ff_nogo_steer(a->nogo, act->pos, goal, to_body && was_goal, &t->nogo_side);
+    if (how == FFNG_HOLD) { act->goal_valid = 0; act->ai_flags |= GP_AI_HOLD; return; }
+    if (how == FFNG_STRAIGHT && !was_goal && goal[0] == act->last_target[0] && goal[1] == act->last_target[1]) return;   /* the chase is clear: gameplay.c's own */
+    act->goal_valid = 1; act->goal[0] = goal[0]; act->goal[1] = goal[1]; act->goal[2] = act->pos[2];
+    act->ai_flags &= (uint16_t)~GP_AI_HOLD;
+}
+
 /* One tick. results[0..3] as ffa_step. player_alive: the human can be a reviver (not downed, not dead); player_crouched: the crouch control is held. */
 static inline void ffa_frame(gameplay_t *g, ffa_t *a, float dt, float clock, int player_crouched, int results[FFA_BOTS + 1]) {
     memcpy(a->player_pos, g->player_pos, sizeof(a->player_pos));
@@ -129,7 +148,12 @@ static inline void ffa_frame(gameplay_t *g, ffa_t *a, float dt, float clock, int
         if (b->state == FFA_ABSENT || b->actor < 0 || b->actor >= GP_MAX_ACTORS) continue;
         const gameplay_actor_t *act = &g->actors[b->actor];
         if (b->state == FFA_ALIVE) {
-            if (!act->occupied || act->state == GP_DEAD) { ffa_bot_died(a, i + 1, act->occupied ? act->pos : b->pos); continue; }
+            if (!act->occupied || act->state == GP_DEAD) {
+                const float *at = act->occupied ? act->pos : b->pos;
+                if (ffa_fell_lost(a, at)) ffa_bot_lost(a, i + 1, at);   /* OUTPOST M2: fell into a kill volume's shaft: dead, no downed body down there for a friend to walk in after */
+                else ffa_bot_died(a, i + 1, at);
+                continue;
+            }
             memcpy(b->pos, act->pos, sizeof(b->pos));
             b->health = act->max_body > 0.0f ? act->health * 100.0f / act->max_body : 100.0f;
             b->shield = act->max_shield > 0.0f ? act->shield * 100.0f / act->max_shield : 0.0f;
@@ -171,6 +195,7 @@ static inline void ffa_frame(gameplay_t *g, ffa_t *a, float dt, float clock, int
         ffa_bot_tactics(a, i + 1, &view, dt, &a->tac[i], &plan);
         ffa_steer(act, &plan, a->orders[i].stance, g->player_pos);
         ffa_route_goal(a, &a->tac[i], act, dt);
+        ffa_nogo_walk(a, &a->tac[i], act, plan.want == FFA_WANT_GO_REVIVE);   /* OUTPOST M2: round INDEX VAULT's shaft, never over it */
         b->crouched = (uint8_t)plan.crouch;   /* it is in the circle and held crouched this tick */
     }
     ffa_step(a, dt, results);

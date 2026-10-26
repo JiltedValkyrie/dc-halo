@@ -366,6 +366,53 @@ int main(void) {
         ticks(30 * 2, &r, 0, NULL);
         CHECK(game.actors[b].goal[0] != 30.0f, "and the bot follows again when it is not boarding");
     }
+    /* OUTPOST M2 (INDEX VAULT's shaft): a round shaft of holes within 4 wu of (10, 0) with a lip cell round it lies between the bot at (20, 0) and the player at the origin. The follow goes round
+     * it, a revive walk goes round it, PUSH's own chase is turned into a side step, and the bot never stands on a hole cell */
+    {
+        static uint8_t bits[50], holes[50];   /* a 20 x 20 grid from (0, -10) */
+        memset(bits, 0, sizeof(bits)); memset(holes, 0, sizeof(holes));
+        for (int j = 0; j < 20; j++)
+            for (int i = 0; i < 20; i++) {
+                const float dx = (float)i + 0.5f - 10.0f, dy = (float)j - 10.0f + 0.5f;
+                if (dx * dx + dy * dy > 16.0f) continue;
+                const unsigned c = (unsigned)(j * 20 + i);
+                holes[c >> 3] |= (uint8_t)(1u << (c & 7u));
+                for (int dj = -1; dj <= 1; dj++)
+                    for (int di = -1; di <= 1; di++) {
+                        const int ii = i + di, jj = j + dj;
+                        if (ii >= 0 && jj >= 0 && ii < 20 && jj < 20) { const unsigned m = (unsigned)(jj * 20 + ii); bits[m >> 3] |= (uint8_t)(1u << (m & 7u)); }
+                    }
+            }
+        static const ff_nogo_t shaft = { 0, 20, 20, { { 0 } }, 0, -100, -10, 10, bits, holes };
+        for (int revive = 0; revive < 2; revive++) {
+            memset(&r, 0, sizeof(r)); setup(2, origin);
+            ffa_set_nogo(&allies, &shaft);
+            b = add_bot(1, 20, 0);
+            if (revive) game.player.dead = 1;
+            unsigned on_hole = 0;
+            for (unsigned t = 0; t < 30 * 60 && !(revive && allies.player_state == FFA_ALIVE && saw(FFA_E_PLAYER_REVIVED, 0)); t++) {
+                ticks(1, &r, 0, NULL);
+                on_hole += (unsigned)ff_nogo_hole(&shaft, game.actors[b].pos[0], game.actors[b].pos[1]);
+            }
+            if (revive) CHECK(saw(FFA_E_PLAYER_REVIVED, 0), "M2: the revive walk goes round the shaft (bot at %f %f)", game.actors[b].pos[0], game.actors[b].pos[1]);
+            else CHECK(ffa_dist2d(game.actors[b].pos, origin) < 7.5f, "M2: the follow goes round the shaft (%f)", ffa_dist2d(game.actors[b].pos, origin));
+            CHECK(on_hole == 0, "M2: %s: never over a hole (%u ticks)", revive ? "revive" : "follow", on_hole);
+        }
+        /* PUSH's chase (no goal, no HOLD): gameplay.c would close on last_target in a straight line over the shaft; it becomes a side step off that line */
+        memset(&r, 0, sizeof(r)); setup(2, origin);
+        ffa_set_nogo(&allies, &shaft);
+        b = add_bot(1, 20, 0);
+        gameplay_actor_t *act = &game.actors[b];
+        act->goal_valid = 0; act->ai_flags &= (uint16_t)~GP_AI_HOLD;
+        act->last_target[0] = 0.0f; act->last_target[1] = 0.0f; act->last_target[2] = 0.0f;
+        ffa_nogo_walk(&allies, &allies.tac[0], act, 0);
+        CHECK(act->goal_valid && !(act->ai_flags & GP_AI_HOLD) && !ff_nogo_blocks(&shaft, act->pos, act->goal[0], act->goal[1]) && fabsf(act->goal[1]) > 0.5f,
+              "M2: the chase over the shaft is a side step (goal %f %f)", act->goal[0], act->goal[1]);
+        act->goal_valid = 0; act->last_target[1] = 9.5f; act->last_target[0] = 20.0f - 6.0f;   /* a clear chase is gameplay.c's own */
+        ffa_nogo_walk(&allies, &allies.tac[0], act, 0);
+        CHECK(!act->goal_valid, "M2: a clear chase is left to gameplay.c");
+        ffa_set_nogo(&allies, NULL);
+    }
     /* alone: nothing to do, no crash */
     memset(&r, 0, sizeof(r)); setup(1, origin);
     game.player.dead = 1;
