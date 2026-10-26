@@ -35,14 +35,18 @@ class Wiring(unittest.TestCase):
         head, rest = body.split("    if (firefight_mode) {", 1)
         sprites, tail = rest.split("        return;\n    }\n", 1)
         self.assertIn("ff_loot_collect();", sprites)
-        self.assertIn("ff_draw_loot_sprites();", sprites)
+        self.assertNotIn("ff_draw_loot_sprites", self.level)   # her boot feedback 2026-10-25: the loot on the ground is the campaign's own cards and models, no sprite
         self.assertIn("ff_draw_held_sprites(held_count);", sprites)
+        # the drops go through the campaign's dropped-weapon loop: draw_held_cards with no actor card in the list (the pinned functions are not edited)
+        self.assertLess(sprites.index("ff_draw_held_sprites(held_count);"), sprites.index("held_count = 0;"))
+        self.assertLess(sprites.index("held_count = 0;"), sprites.index("draw_held_cards(argb);"))
+        self.assertLess(sprites.index("draw_held_cards(argb);"), sprites.index("held_count = actor_cards;"))
         self.assertIn("    draw_held_cards(argb);\n}", tail)   # outside FIREFIGHT the cards and the mesh fallback are drawn as before
         capture = self.level[self.level.index("static void capture_held(const model_t"):self.level.index("static void capture_held_card(")]
         self.assertIn("if (w < 0) return;", capture)
 
-    def test_ring_placements_are_not_drawn_as_models(self):
-        self.assertIn("if(firefight_mode && (pl->kind == 3 || pl->kind == 4)) continue;", self.level)
+    def test_ring_placements_are_drawn_as_models_like_the_campaign(self):
+        self.assertNotIn("if(firefight_mode && (pl->kind == 3 || pl->kind == 4)) continue;", self.level)   # the ring is drawn by draw_models, its card or its model
 
     def test_loot_list_covers_the_far_ring_and_the_drops(self):
         body = self.level[self.level.index("static void ff_loot_collect(void) {"):self.level.index("static void draw_solid_streak(")]
@@ -57,8 +61,8 @@ class Wiring(unittest.TestCase):
         self.assertIn("ff_loot[i]", body)
         self.assertNotIn("gameplay.pickups", body)
 
-    def test_held_weapon_atlases_are_skipped_in_firefight(self):
-        self.assertIn("if (firefight_mode && ff_held_weapon_model(i)) continue;", self.level)
+    def test_held_weapon_atlases_load_as_in_the_campaign(self):
+        self.assertNotIn("ff_held_weapon_model", self.level)   # the pickups of those weapons are their cards: no FIREFIGHT skip in load_cards
 
     def test_solid_streak_is_budgeted(self):
         body = self.level[self.level.index("static void draw_solid_streak("):self.level.index("static void ff_sprite(")]

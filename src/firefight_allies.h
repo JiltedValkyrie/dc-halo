@@ -11,6 +11,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "firefight_revive.h"
 #include "firefight_players.h"   /* PLAYERS: ffa_bots_for, the HALOFIRE flag helpers (portable, no SH4ZAM) */
+#include "firefight_heal.h"   /* the bots and the packs: their walk and their getting out of a seat for one (Halo: DCE DEPARTURE) */
 #include "firefight_allies_skills.h"   /* OUTPOST O3: ffa_t.skill, all zero = today's bot */
 
 /* the orders (src/firefight_chat_data.h defines the real ones; this is the same layout for a build without that header) */
@@ -93,6 +94,7 @@ typedef struct {
     ffv_t player_v, bot_v[FFA_BOTS]; /* the downed records (the circle on the ground around each body) */
     uint8_t reviving[FFA_BOTS + 1];  /* who is reviving whom this frame: index 0 the player's body, 1..3 the bots'; the value is the reviver (0 the player, 1..3 a bot), 0xFF nobody */
     ffa_tac_t tac[FFA_BOTS];         /* the bots' tactics (ffa_bot_tactics) */
+    ffhl_t heal[FFA_BOTS];           /* the bots and the packs (firefight_heal.h: ffa_bot_pickup on foot, the seat plan in a vehicle) */
     ffa_route_fn route;              /* the level's route through the portals, NULL none (ffa_set_env) */
     ffa_los_fn los;                  /* the level's line of sight, NULL none */
     void *env_user;
@@ -118,6 +120,7 @@ static inline void ffa_init(ffa_t *a, unsigned players) {
     memset(a, 0, sizeof(*a));
     a->event = ev; a->user = user; a->route = route; a->los = los; a->env_user = env_user;
     a->players = (uint8_t)(players < 1 ? 1 : players > 4 ? 4 : players);
+    for (unsigned i = 0; i < FFA_BOTS; i++) ffhl_init(&a->heal[i]);
     a->player_state = FFA_ALIVE;
     for (unsigned i = 0; i < FFA_BOTS; i++) { a->bot[i].actor = -1; a->bot[i].state = i < ffa_bots_for(a->players) ? FFA_ALIVE : FFA_ABSENT; a->bot[i].health = a->bot[i].shield = 100.0f; a->orders[i].follow = FFB_FOLLOW_NORMAL; a->orders[i].stance = FFB_STANCE_NORMAL; }
     memset(a->reviving, 0xFF, sizeof(a->reviving));

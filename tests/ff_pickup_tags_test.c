@@ -94,38 +94,80 @@ int main(void) {
         else if (!strcmp(ffp_legend[i].word, "YELLOW")) CHECK(r > 200 && g > 200 && b < 140);
     }
 
-    /* the distance rules */
-    CHECK(ffp_scale(3.0f) == 1.0f && fabsf(ffp_scale(FFP_ICON_REACH) - FFP_FAR_SCALE) < 1e-5f && ffp_scale(15.0f) < 1.0f && ffp_scale(15.0f) > FFP_FAR_SCALE);
-    CHECK(ffp_label_alpha(2.0f) == 1.0f && ffp_label_alpha(FFP_LABEL_FADE) == 1.0f && ffp_label_alpha(FFP_LABEL_REACH) == 0.0f && ffp_label_alpha(20.0f) == 0.0f);
-    CHECK(fabsf(ffp_label_alpha(6.5f) - 0.5f) < 1e-4f);   /* halfway between 5 and 8 wu */
-    CHECK(ffp_plate_alpha(3.0f) == 1.0f && fabsf(ffp_plate_alpha(FFP_ICON_REACH) - FFP_FAR_ALPHA) < 1e-5f);
+    /* the distance rules (her amendment: icon and name only within 3 wu of the pickup, fading in over the last half wu) */
+    CHECK(FFP_ICON_REACH == 3.0f && FFP_LABEL_REACH == FFP_ICON_REACH && FFP_LABEL_FADE == 2.5f);
+    CHECK(ffp_scale(0.0f) == 1.0f && ffp_scale(2.9f) == 1.0f);
+    CHECK(ffp_label_alpha(0.0f) == 1.0f && ffp_label_alpha(2.0f) == 1.0f && ffp_label_alpha(FFP_LABEL_FADE) == 1.0f && ffp_label_alpha(FFP_LABEL_REACH) == 0.0f && ffp_label_alpha(20.0f) == 0.0f);
+    CHECK(fabsf(ffp_label_alpha(2.75f) - 0.5f) < 1e-4f);   /* halfway through the last half wu */
+    CHECK(ffp_plate_alpha(2.0f) == 1.0f && ffp_plate_alpha(FFP_ICON_REACH) == 0.0f && fabsf(ffp_plate_alpha(2.75f) - 0.5f) < 1e-4f);   /* the icon fades in with the name, no popping */
+    for (float d = 0.05f; d < 3.0f; d += 0.05f) CHECK(ffp_label_alpha(d) >= ffp_label_alpha(d + 0.05f) - 1e-6f);   /* never brightens with distance */
 
-    /* the choice: the reach, behind the camera, off screen, the cap, nearest first */
+    /* the choice: the reach (on the floor plan), behind the camera, off screen, the cap, nearest first */
     const fft_view_t v = view();
     float pos[24][3];
     uint16_t kinds[24];
     ffp_tag_t out[FFP_MAX];
     int n = 0;
-    pos[n][0] = 6.0f; pos[n][1] = 0.0f; pos[n][2] = 0.0f; kinds[n++] = GP_PICKUP_HEALTH;                    /* ahead, 6 wu */
-    pos[n][0] = 40.0f; pos[n][1] = 0.0f; pos[n][2] = 0.0f; kinds[n++] = GP_PICKUP_HEALTH;                   /* past the reach */
-    pos[n][0] = -5.0f; pos[n][1] = 0.0f; pos[n][2] = 0.0f; kinds[n++] = GP_PICKUP_HEALTH;                   /* behind */
-    pos[n][0] = 6.0f; pos[n][1] = 30.0f; pos[n][2] = 0.0f; kinds[n++] = GP_PICKUP_HEALTH;                   /* far off to the side: off screen */
-    pos[n][0] = 4.0f; pos[n][1] = 0.0f; pos[n][2] = 0.0f; kinds[n++] = GP_PICKUP_KINDS + 3;                  /* an unknown kind */
-    CHECK(ffp_collect(&v, pos, kinds, n, out) == 1 && out[0].kind == GP_PICKUP_HEALTH && fabsf(out[0].distance - 6.0f) < 0.2f);
-    CHECK(fabsf(out[0].x - 320.0f) < 1.0f && out[0].y < 240.0f && out[0].y > 150.0f);   /* the plate is anchored over the pickup (0.55 wu above it) */
+    pos[n][0] = 2.0f; pos[n][1] = 0.0f; pos[n][2] = 0.0f; kinds[n++] = GP_PICKUP_HEALTH;                    /* ahead, 2 wu: shown */
+    pos[n][0] = 4.0f; pos[n][1] = 0.0f; pos[n][2] = 0.0f; kinds[n++] = GP_PICKUP_HEALTH;                    /* past 3 wu: nothing */
+    pos[n][0] = -2.0f; pos[n][1] = 0.0f; pos[n][2] = 0.0f; kinds[n++] = GP_PICKUP_HEALTH;                   /* behind */
+    pos[n][0] = 3.0f; pos[n][1] = 0.0f; pos[n][2] = 0.0f; kinds[n++] = GP_PICKUP_HEALTH;                    /* exactly 3 wu: faded out */
+    pos[n][0] = 1.0f; pos[n][1] = 2.8f; pos[n][2] = 0.0f; kinds[n++] = GP_PICKUP_HEALTH;                    /* inside 3 wu but far off to the side: off screen */
+    pos[n][0] = 1.5f; pos[n][1] = 0.0f; pos[n][2] = 0.0f; kinds[n++] = GP_PICKUP_KINDS + 3;                  /* an unknown kind */
+    CHECK(ffp_collect(&v, NULL, pos, NULL, kinds, n, out) == 1 && out[0].kind == GP_PICKUP_HEALTH && fabsf(out[0].distance - 2.0f) < 1e-4f && out[0].label_alpha == 1.0f && out[0].plate_alpha == 1.0f);
+    CHECK(fabsf(out[0].x - 320.0f) < 1.0f && out[0].y < 240.0f && fabsf(out[0].y - (240.0f - 0.55f / 2.0f * 457.0f)) < 1.0f);   /* the plate is anchored over the pickup (0.55 wu above it without a top) */
+    {   /* the fade-in as the player walks up: 2.6 and 2.9 wu away are partly there, not popping */
+        ffp_tag_t o[FFP_MAX];
+        float edge[2][3] = { { 2.6f, 0.0f, 0.0f }, { 2.9f, 0.0f, 0.0f } };
+        uint16_t k2[2] = { GP_PICKUP_AMMO, GP_PICKUP_AMMO };
+        CHECK(ffp_collect(&v, NULL, edge, NULL, k2, 2, o) == 2 && o[0].label_alpha > 0.7f && o[0].label_alpha < 0.9f && o[1].label_alpha > 0.0f && o[1].label_alpha < 0.3f);   /* fading in, not popping */
+    }
+    {   /* the player's own position (third person: the camera is behind him): the distance is his, not the camera's */
+        float ahead[1][3] = { { 2.0f, 0.0f, 0.0f } };
+        uint16_t k1[1] = { GP_PICKUP_AMMO };
+        float body_far[2] = { -2.0f, 0.0f }, body_near[2] = { 0.5f, 0.0f };   /* the camera (origin) is 2 wu from it; the player is 4 wu (out) or 1.5 wu (in) from it */
+        ffp_tag_t o[FFP_MAX];
+        CHECK(ffp_collect(&v, body_far, ahead, NULL, k1, 1, o) == 0);
+        CHECK(ffp_collect(&v, body_near, ahead, NULL, k1, 1, o) == 1 && fabsf(o[0].distance - 1.5f) < 1e-4f);
+    }
+    {   /* walking up to an item that is low on the screen: the tag stays on the bottom edge instead of vanishing just before the pickup */
+        float low[1][3] = { { 0.6f, 0.0f, -2.0f } };   /* 0.6 wu ahead and far below the eye: the item is under the screen's bottom */
+        uint16_t k1[1] = { GP_PICKUP_AMMO };
+        float top[1] = { 0.10f };
+        ffp_tag_t o[FFP_MAX];
+        CHECK(ffp_collect(&v, NULL, low, top, k1, 1, o) == 1 && o[0].y == (float)FFP_BOTTOM_PX && o[0].y + 12.0f < 480.0f);
+        CHECK(ffp_collect(&v, NULL, low, NULL, k1, 1, o) == 0);   /* the old anchor still drops what is off the screen */
+    }
     n = 0;
-    for (int i = 0; i < 12; i++) { pos[n][0] = 3.0f + (float)i; pos[n][1] = (float)(i % 3) - 1.0f; pos[n][2] = 0.0f; kinds[n++] = (uint16_t)(GP_PICKUP_WEAPON + i % WPN_TYPES); }
-    const int got = ffp_collect(&v, pos, kinds, n, out);
+    for (int i = 0; i < 12; i++) { pos[n][0] = 1.2f + 0.14f * (float)i; pos[n][1] = (float)(i % 3 - 1) * 0.3f; pos[n][2] = 0.0f; kinds[n++] = (uint16_t)(GP_PICKUP_WEAPON + i % WPN_TYPES); }
+    const int got = ffp_collect(&v, NULL, pos, NULL, kinds, n, out);
     CHECK(got == FFP_MAX);
     for (int i = 1; i < got; i++) CHECK(out[i - 1].distance <= out[i].distance);
-    CHECK(out[got - 1].distance < 3.0f + 8.5f);   /* the eight nearest of twelve */
-    for (int i = 11; i >= 0; i--) { pos[11 - i][0] = 3.0f + (float)i; pos[11 - i][1] = (float)(i % 3) - 1.0f; pos[11 - i][2] = 0.0f; kinds[11 - i] = GP_PICKUP_AMMO; }   /* reversed order: the same eight */
-    CHECK(ffp_collect(&v, pos, kinds, 12, out) == FFP_MAX && out[FFP_MAX - 1].distance < 3.0f + 8.5f);
-    CHECK(ffp_collect(&v, pos, kinds, 0, out) == 0);
+    CHECK(out[got - 1].distance < 1.2f + 0.14f * 8.0f);   /* the eight nearest of twelve */
+    for (int i = 11; i >= 0; i--) { pos[11 - i][0] = 1.2f + 0.14f * (float)i; pos[11 - i][1] = (float)(i % 3 - 1) * 0.3f; pos[11 - i][2] = 0.0f; kinds[11 - i] = GP_PICKUP_AMMO; }   /* reversed order: the same eight */
+    CHECK(ffp_collect(&v, NULL, pos, NULL, kinds, 12, out) == FFP_MAX && out[FFP_MAX - 1].distance < 1.2f + 0.14f * 8.0f);
+    CHECK(ffp_collect(&v, NULL, pos, NULL, kinds, 0, out) == 0);
 
-    /* drawing: a pickup at 3 wu has its plate (border, plate, shape) and its name; at 12 wu only the plate; every rectangle is at least 1 px */
+    /* anchored on the real item: the tag starts at the item's own top, lifted FFP_CLEAR_PX over it so the name ends above the model */
+    CHECK(ffp_item_top(-1.0f) == FFP_TOP_DEFAULT && ffp_item_top(0.0f) == FFP_TOP_MIN && ffp_item_top(0.30f) == 0.30f && ffp_item_top(9.0f) == FFP_TOP_MAX);
+    {
+        float one[1][3] = { { 2.0f, 0.0f, 0.0f } };
+        uint16_t k1[1] = { GP_PICKUP_WEAPON + WPN_ROCKET };
+        float tall[1] = { 0.60f }, flat[1] = { 0.10f };
+        ffp_tag_t a[FFP_MAX], b[FFP_MAX], c[FFP_MAX];
+        CHECK(ffp_collect(&v, NULL, one, NULL, k1, 1, a) == 1 && ffp_collect(&v, NULL, one, flat, k1, 1, b) == 1 && ffp_collect(&v, NULL, one, tall, k1, 1, c) == 1);
+        CHECK(c[0].y < b[0].y);   /* a taller item carries its tag higher */
+        /* the model's top on the screen (the item's own height, no lift): the name's baseline is above it, its glyphs end 2 px above it */
+        fft_point_t top_px;
+        const float top3[3] = { 2.0f, 0.0f, 0.10f };
+        CHECK(fft_project(&v, top3, &top_px));
+        CHECK(b[0].y + 12.0f <= top_px.y - 2.0f + 0.01f);
+        CHECK(fabsf(b[0].x - a[0].x) < 0.01f && b[0].kind == a[0].kind && b[0].scale == a[0].scale && b[0].plate_alpha == a[0].plate_alpha && b[0].label_alpha == a[0].label_alpha && b[0].distance == a[0].distance);
+    }
+
+    /* drawing: a pickup within reach has its plate (border, plate, shape) and its name; mid-fade the colours are fainter; every rectangle is at least 1 px */
     clear();
-    ffp_tag_t t = { 320.0f, 200.0f, 3.0f, 1.0f, 1.0f, 1.0f, GP_PICKUP_AMMO + WPN_SHOTGUN };
+    ffp_tag_t t = { 320.0f, 200.0f, 2.0f, 1.0f, 1.0f, 1.0f, GP_PICKUP_AMMO + WPN_SHOTGUN };
     ffp_draw(&sink, &t, 1);
     CHECK(rect_count >= 2 + 6 && text_count == 2 && !strcmp(texts[1].text, "SHELLS") && texts[1].argb == fft_argb(ffl_rgb(t.kind), 1.0f));   /* the name in the beam's colour over its shadow */
     CHECK(rects[0].argb == fft_argb(ffl_rgb(t.kind), 1.0f) && rects[0].w == 28 && rects[0].h == 20);   /* the border is the beam's colour, the plate 28 x 20 at scale 1 */
@@ -133,16 +175,19 @@ int main(void) {
     CHECK(texts[0].argb >> 24 == 0xbf || (texts[0].argb >> 24) > 0x80);   /* the shadow */
     for (int i = 0; i < rect_count; i++) CHECK(rects[i].w >= 1 && rects[i].h >= 1);
     clear();
-    t.distance = 12.0f; t.scale = ffp_scale(12.0f); t.plate_alpha = ffp_plate_alpha(12.0f); t.label_alpha = ffp_label_alpha(12.0f);
+    t.distance = 2.75f; t.scale = ffp_scale(2.75f); t.plate_alpha = ffp_plate_alpha(2.75f); t.label_alpha = ffp_label_alpha(2.75f);
     ffp_draw(&sink, &t, 1);
-    CHECK(text_count == 0 && rect_count >= 8);
-    CHECK(rects[0].w < 28 && rects[0].w >= 14);   /* smaller, still readable */
+    CHECK(text_count == 2 && rect_count >= 8 && (rects[0].argb >> 24) < 0xff && (rects[0].argb >> 24) > 0x60 && (texts[1].argb >> 24) < 0xff && (texts[1].argb >> 24) > 0x60);   /* half there: half the alpha, still drawn */
+    clear();
+    t.plate_alpha = 0.0f; t.label_alpha = 0.0f;
+    ffp_draw(&sink, &t, 1);
+    CHECK(text_count == 0);   /* a name with no strength is not written */
     clear();
     ffp_draw(&sink, out, 0);
     CHECK(rect_count == 0 && text_count == 0);
     /* the farthest drawn first: with two tags, the second in the array (the farther) is drawn before the first */
     clear();
-    ffp_tag_t two[2] = { { 200.0f, 200.0f, 2.0f, 1.0f, 1.0f, 1.0f, GP_PICKUP_HEALTH }, { 400.0f, 200.0f, 7.0f, 1.0f, 1.0f, 1.0f, GP_PICKUP_SHIELD } };
+    ffp_tag_t two[2] = { { 200.0f, 200.0f, 1.0f, 1.0f, 1.0f, 1.0f, GP_PICKUP_HEALTH }, { 400.0f, 200.0f, 2.5f, 1.0f, 1.0f, 1.0f, GP_PICKUP_SHIELD } };
     ffp_draw(&sink, two, 2);
     CHECK(rects[0].x > 300);   /* the far one's border first */
 
@@ -163,7 +208,8 @@ int main(void) {
         CHECK(rects[i].x >= 40 && rects[i].x + rects[i].w <= 600 && rects[i].y >= 90 && rects[i].y + rects[i].h <= 406);
     }
     CHECK(plates == 1 + 1 + 2 + 8 + 6);
-    CHECK(text_count == 5 * 2 + 1 + 10);   /* each row's word and meaning, the caption, the legend's five pairs */
+    CHECK(text_count == 5 * 2 + 2 + 10);   /* each row's word and meaning, the two caption lines, the legend's five pairs */
+    for (int i = 0; i < text_count; i++) CHECK(texts[i].x >= 40 && texts[i].x + (int)strlen(texts[i].text) * 8 <= 600);   /* no line runs off the card (8 px a letter, wider than the font) */
     CHECK(!strcmp(texts[0].text, "GREEN") && texts[0].argb == 0xff40ff60u && !strcmp(texts[1].text, "HEALTH"));
     for (int i = 0; i < text_count; i++) CHECK(texts[i].base > 90 && texts[i].base < 406);
     for (int i = 0; i < 5; i++) {   /* every row's icons are what its colour word says: the border of every plate in the row is that beam colour */

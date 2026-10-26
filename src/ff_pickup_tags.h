@@ -1,7 +1,7 @@
 /* FIREFIGHT's readable pickups (Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only; her playtest 2: "Idk what these are..."). OpenCE draws a pickup as the item's own model and labels
  * nothing (items/items.c item_new; the weapon pickup prompt of hud.c names a weapon only when the player stands on it). The arena is a flat fan with grey bars, boxes and light shafts
  * on the floor, and she could not tell a health kit from a weapon. What this adds, all flat HUD shapes through the menu sink (no texture, no VRAM, no model):
- *   1. an ICON floating over every pickup within FFP_ICON_REACH: a small plate with a border in the pickup's beam colour and a shape that says what it is - a red cross (health), a
+ *   1. an ICON floating over every pickup when the player is within FFP_ICON_REACH of it: a small plate with a border in the pickup's beam colour and a shape that says what it is - a red cross (health), a
  *      shield (overshield), a grenade (frag green, plasma blue), the bullets / shells / rocket / battery / needles of the weapon an ammo box feeds, and for a weapon its silhouette
  *      (pistol, assault rifle, plasma pistol, plasma rifle, sniper rifle, shotgun, rocket launcher, needler);
  *   2. a one or two word NAME under the icon (HEALTH, AR AMMO, ROCKETS, GRENADES ...) within FFP_LABEL_REACH, in the HUD font with a drop shadow, fading in from FFP_LABEL_FADE;
@@ -21,14 +21,23 @@
 #include "ff_sprites.h"       /* ffs_weapon_rgb, ffs_top_rgb: a weapon's own colour */
 #include "firefight_tags.h"   /* fft_view_t, fft_project, fft_argb, the sink */
 
-#define FFP_ICON_REACH 28.0f    /* wu from the camera: farther pickups have only the beam */
-#define FFP_LABEL_REACH 8.0f    /* wu: the name tag is gone past here ... */
-#define FFP_LABEL_FADE 5.0f     /* ... full strength up to here, linear between */
-#define FFP_FULL_REACH 6.0f     /* wu: the icon is full size up to here, FFP_FAR_SCALE at FFP_ICON_REACH */
-#define FFP_FAR_SCALE 0.55f
-#define FFP_FAR_ALPHA 0.55f     /* the plate's strength at FFP_ICON_REACH (it is 1 up to FFP_FULL_REACH) */
+/* 2026-10-25 (her ruling after the boot: she loves the floating text and the icons; amended: only when you are close): the icon and the name float over a pickup again, the same shapes and colours as before, but they
+ * appear only when the player is within FFP_ICON_REACH (3 wu, about 9 m) of the pickup, fading in over the last FFP_LABEL_FADE..FFP_LABEL_REACH (half a wu) so nothing pops. They are anchored just above the real
+ * item lying on the ground (the campaign's own card or model, level.c ff_loot_collect / draw_models / draw_held_cards): the anchor is the TOP of the item's model (its bounds), so a rocket launcher and an ammo box
+ * each get a sensible gap, and the tag is lifted FFP_CLEAR_PX pixels more so it sits above the model instead of over it. The icon is not the item's stand-in. The light shaft of src/ff_beacon.h stays up on every
+ * pickup until it is taken. 0 hides the tags (level.c firefight_pickup_tags_draw); no settings row. */
+#define FFP_FLOATING_TAGS 1
+
+#define FFP_ICON_REACH 3.0f     /* wu from the player's feet to the pickup (about 9 m): the icon and the name are there only inside this, the same distance for both (the tag is gone at 3.0) */
+#define FFP_LABEL_REACH 3.0f    /* wu: gone at this distance ... */
+#define FFP_LABEL_FADE 2.5f     /* ... full strength up to here, linear between: they fade in over the last half wu as you walk up */
 #define FFP_MAX 8               /* icons a frame: the nearest */
-#define FFP_LIFT 0.55f          /* wu above the pickup's position where the plate's bottom edge is anchored */
+#define FFP_LIFT 0.55f          /* wu above the pickup's position where the plate's bottom edge is anchored when the item's own height is not known */
+#define FFP_TOP_MIN 0.08f       /* wu: the least height of an item's top above its position (a flat box still gets a gap) */
+#define FFP_TOP_MAX 1.20f       /* ... and the most (a bad model bound never lifts a tag off the screen) */
+#define FFP_TOP_DEFAULT 0.25f   /* the height of an item whose model is not at hand */
+#define FFP_BOTTOM_PX 450       /* layout px: the lowest the tag's anchor sits (the name, 12 px under it, stays on the screen) */
+#define FFP_CLEAR_PX 16         /* layout px the tag is lifted over the projected top of the item: the name (12 px under the anchor) then ends just above the model, not on it */
 #define FFP_GRID_W 24           /* the icon grid, layout px at scale 1 */
 #define FFP_GRID_H 16
 #define FFP_PLATE_PAD 2         /* px of plate round the grid */
@@ -127,37 +136,44 @@ static inline void ffp_palette(int icon, uint32_t out[3]) {
 /* ---- the choice: the nearest FFP_MAX pickups in front of the camera ---- */
 typedef struct { float x, y, distance, scale, plate_alpha, label_alpha; unsigned kind; } ffp_tag_t;
 
-static inline float ffp_scale(float distance) {
-    if (distance <= FFP_FULL_REACH) return 1.0f;
-    if (distance >= FFP_ICON_REACH) return FFP_FAR_SCALE;
-    return 1.0f + (FFP_FAR_SCALE - 1.0f) * (distance - FFP_FULL_REACH) / (FFP_ICON_REACH - FFP_FULL_REACH);
-}
-static inline float ffp_plate_alpha(float distance) {
-    if (distance <= FFP_FULL_REACH) return 1.0f;
-    if (distance >= FFP_ICON_REACH) return FFP_FAR_ALPHA;
-    return 1.0f + (FFP_FAR_ALPHA - 1.0f) * (distance - FFP_FULL_REACH) / (FFP_ICON_REACH - FFP_FULL_REACH);
-}
-static inline float ffp_label_alpha(float distance) {
+static inline float ffp_scale(float distance) { (void)distance; return 1.0f; }   /* inside 3 wu the icon is always full size */
+static inline float ffp_label_alpha(float distance) {   /* the fade-in of the icon and the name, both: 1 up to FFP_LABEL_FADE, 0 at FFP_LABEL_REACH */
     if (distance <= FFP_LABEL_FADE) return 1.0f;
     if (distance >= FFP_LABEL_REACH) return 0.0f;
     return (FFP_LABEL_REACH - distance) / (FFP_LABEL_REACH - FFP_LABEL_FADE);
 }
+static inline float ffp_plate_alpha(float distance) { return ffp_label_alpha(distance); }
 
-/* pos[i] / kinds[i]: the pickups (GP_PICKUP_*), n of them. Fills out[] nearest first, returns the count (0 .. FFP_MAX). */
-static inline int ffp_collect(const fft_view_t *v, const float (*pos)[3], const uint16_t *kinds, int n, ffp_tag_t out[FFP_MAX]) {
+/* The height of an item's top above its position, from its model's upper bound `hi_z` (wu, model space; a negative value: the model is not at hand): clamped to FFP_TOP_MIN..FFP_TOP_MAX. */
+static inline float ffp_item_top(float hi_z) {
+    if (hi_z < 0.0f) return FFP_TOP_DEFAULT;
+    return hi_z < FFP_TOP_MIN ? FFP_TOP_MIN : hi_z > FFP_TOP_MAX ? FFP_TOP_MAX : hi_z;
+}
+
+/* pos[i] / kinds[i]: the pickups (GP_PICKUP_*), n of them. top[i] (wu above pos[i]) is the item's own top (ffp_item_top): the tag is anchored there and lifted FFP_CLEAR_PX pixels so it clears the
+ * model; NULL top: the old anchor FFP_LIFT over the position, no lift. Fills out[] nearest first, returns the count (0 .. FFP_MAX). */
+static inline int ffp_collect(const fft_view_t *v, const float player[2], const float (*pos)[3], const float *top, const uint16_t *kinds, int n, ffp_tag_t out[FFP_MAX]) {
+    const float px = player ? player[0] : v->cam[0], py = player ? player[1] : v->cam[1];   /* the player's feet on the floor plan: the camera in first person, his body in the third person view */
     int count = 0;
     for (int i = 0; i < n; i++) {
         if (ffp_icon(kinds[i]) < 0) continue;
-        const float anchor[3] = { pos[i][0], pos[i][1], pos[i][2] + FFP_LIFT };
+        const float dx = pos[i][0] - px, dy = pos[i][1] - py;
+        const float reach = shz_sqrtf(dx * dx + dy * dy);   /* the player's distance to the pickup on the floor plan */
+        if (reach >= FFP_ICON_REACH) continue;
+        const float anchor[3] = { pos[i][0], pos[i][1], pos[i][2] + (top ? top[i] : FFP_LIFT) };
         fft_point_t p;
-        if (!fft_project(v, anchor, &p) || p.distance > FFP_ICON_REACH) continue;
-        if (p.x < FFP_MARGIN || p.x > 640.0f - FFP_MARGIN || p.y < FFP_MARGIN || p.y > 480.0f - FFP_MARGIN) continue;
-        ffp_tag_t t = { p.x, p.y, p.distance, ffp_scale(p.distance), ffp_plate_alpha(p.distance), ffp_label_alpha(p.distance), kinds[i] };
+        if (!fft_project(v, anchor, &p)) continue;
+        if (top) {   /* over the model, not on it; an item that has slid below the bottom of the screen as he walks up to it keeps its tag on the bottom edge (it is about to be picked up) */
+            p.y -= (float)FFP_CLEAR_PX;
+            if (p.y > (float)FFP_BOTTOM_PX) p.y = (float)FFP_BOTTOM_PX;
+        }
+        if (p.x < FFP_MARGIN || p.x > 640.0f - FFP_MARGIN || p.y < FFP_MARGIN || (!top && p.y > 480.0f - FFP_MARGIN)) continue;
+        ffp_tag_t t = { p.x, p.y, reach, ffp_scale(reach), ffp_plate_alpha(reach), ffp_label_alpha(reach), kinds[i] };
         int at = count;
         if (count == FFP_MAX) {   /* full: the farthest held one makes way for a nearer one */
             int far_i = 0;
             for (int k = 1; k < FFP_MAX; k++) if (out[k].distance > out[far_i].distance) far_i = k;
-            if (out[far_i].distance <= p.distance) continue;
+            if (out[far_i].distance <= reach) continue;
             at = far_i;
         } else count++;
         out[at] = t;
@@ -249,7 +265,7 @@ static const ffp_item_row_t ffp_item_rows[5] = {
     { { GP_PICKUP_AMMO + WPN_RIFLE, GP_PICKUP_AMMO + WPN_SNIPER, GP_PICKUP_AMMO + WPN_SHOTGUN, GP_PICKUP_AMMO + WPN_ROCKET, GP_PICKUP_AMMO + WPN_PLASMA_PISTOL,
         GP_PICKUP_AMMO + WPN_NEEDLER }, 6, 4 },
 };
-#define FFP_ITEMS_ROW_PITCH 52
+#define FFP_ITEMS_ROW_PITCH 50
 #define FFP_ITEMS_ICON_STEP 36
 /* The tab's body inside a card at (x, top) 560 wide: a row per colour (the colour word in its beam colour, its meaning, then the icons that colour marks), a caption and the legend line. */
 static inline void ffp_items_tab_draw(const mw_sink_t *s, int x, int top, uint32_t mute_argb) {
@@ -262,8 +278,9 @@ static inline void ffp_items_tab_draw(const mw_sink_t *s, int x, int top, uint32
         for (int i = 0; i < row->count; i++)
             ffp_draw_icon(s, ffp_icon(row->kinds[i]), row->kinds[i], (float)(x + 200 + i * FFP_ITEMS_ICON_STEP), (float)(y + 34), 1.0f, 1.0f);
     }
-    s->text(s->user, MW_FONT_SMALL, x + 14, top + 10 + 5 * FFP_ITEMS_ROW_PITCH + 6, "A NAME SHOWS WITHIN 8 WU. THE LIGHT SHAFT HAS THE ICON'S COLOUR.", mute_argb, 100);
-    ffp_legend_draw(s, x + 14, top + 10 + 5 * FFP_ITEMS_ROW_PITCH + 28, 532, mute_argb);
+    s->text(s->user, MW_FONT_SMALL, x + 14, top + 10 + 5 * FFP_ITEMS_ROW_PITCH + 6, "THE GLOW ON THE FLOOR UNDER A PICKUP HAS ITS COLOUR.", mute_argb, 100);
+    s->text(s->user, MW_FONT_SMALL, x + 14, top + 10 + 5 * FFP_ITEMS_ROW_PITCH + 22, "A LIGHT SHAFT STANDS OVER IT UNTIL YOU TAKE IT.", mute_argb, 100);
+    ffp_legend_draw(s, x + 14, top + 10 + 5 * FFP_ITEMS_ROW_PITCH + 42, 532, mute_argb);
 }
 
 #endif

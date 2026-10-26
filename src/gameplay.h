@@ -662,6 +662,8 @@ int gameplay_variant_index(uint32_t variant_tag);
  * the actor keeps the old kind numbers). */
 int gameplay_set_actor_variant(gameplay_t *g, int actor, int variant_index);
 int gameplay_set_actor_variant_tag(gameplay_t *g, int actor, uint32_t variant_tag);
+/* FIREFIGHT / OUTPOST (Halo: DCE DEPARTURE): fn(actor) != 0 makes that actor's resistance (maxima, shield stun and recharge, materials) the player's cyborg body; NULL for none. */
+void gameplay_set_spartan_actors(int (*fn)(const gameplay_actor_t *a));
 /* unit_set_maximum_vitality on the player (the a10 tutorial: body 100, shield 75): the absolute tag maxima, scaled by the friend rows when
  * damage lands. A shield maximum of 0 takes the shield away (shield_off). health / shield stay percentages and are NOT touched: the
  * caller refills them (level.c apply_player_event). Default without a call: the cyborg of weapons.bin (75 / 75), else 100 / 100; (-1, -1)

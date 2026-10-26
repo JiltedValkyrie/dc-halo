@@ -24,6 +24,11 @@ int main(void) {
     /* sane numbers: a shaft taller than the pickup is wide, a bounded count, a vertex use well under the 30000 list: 12 beacons x 3 quads x 4 vertices = 144 */
     CHECK(FFL_SHAFT_HEIGHT > 1.0f && FFL_SHAFT_WIDTH < 0.2f && FFL_MAX * 3 * 4 < 300 && FFL_VERTS > 12 && FFL_REACH > 20.0f, "numbers");
     CHECK(FFL_MAX <= GP_MAX_PICKUPS, "no more beacons than pickups");
+    /* the floor glow (her boot feedback 2026-10-25): one flat quad, 4 vertices, a bounded count; the shaft is exactly as before (every pickup, until it is taken: no clock) */
+    CHECK(FFL_FLOOR_MAX * 4 <= 128 && FFL_FLOOR_HALF > 0.2f && FFL_FLOOR_HALF < 1.0f && FFL_FLOOR_LIFT > 0.0f && FFL_FLOOR_LIFT < 0.1f && FFL_FLOOR_LEVEL > 0.0f && FFL_FLOOR_LEVEL <= 1.0f, "floor glow numbers");
+    CHECK(FFL_MAX == 12 && FFL_GLOW_SIZE > 0.0f, "the shaft's own numbers are as before");
+    /* the worst case of the beacons: 12 shafts of 3 streaks (4 vertices each) and 32 floor glows of 4 */
+    CHECK(FFL_MAX * 3 * 4 + FFL_FLOOR_MAX * 4 == 272, "worst case %d vertices", FFL_MAX * 3 * 4 + FFL_FLOOR_MAX * 4);
     printf(failures ? "FAILED (%d)\n" : "ff_beacon_test: ok\n", failures);
     return failures != 0;
 }

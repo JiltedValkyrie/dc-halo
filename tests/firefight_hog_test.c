@@ -15,7 +15,7 @@ static ffh_in_t hog(int player_role) {
     in.usable = 1;
     return in;
 }
-static ffh_bot_t bot(int pref, float dist) { ffh_bot_t b = { 1, -1, (uint8_t)pref, FFB_DRIVE_NONE, 0, dist, 0, 0 }; return b; }
+static ffh_bot_t bot(int pref, float dist) { ffh_bot_t b = { 1, -1, (uint8_t)pref, FFB_DRIVE_NONE, 0, dist, 0, 0, 0 }; return b; }
 
 int main(void) {
     ffh_out_t o;

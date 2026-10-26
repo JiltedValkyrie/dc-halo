@@ -14,6 +14,7 @@
  *   - the gunner seat, if the player does not hold it: an ordered GUNNER bot first, then REFUSES (rides the gun and is happy), then IF_NOBODY, then LOVES;
  *   - then the passenger seat (9c P2: a passenger fires its own weapon) for the nearest bot left;
  *   - ties: the nearer bot (9c P3's seat weight 10 / (d + 1) orders them the same way); only bots within FFH_BOARD_WU board;
+ *   - a hurt bot gets out for a health or shield pack near the stopped vehicle and boards again after (heal, firefight_heal.h ffhl_seat);
  *   - a seated bot keeps its seat (no musical chairs); it gets out on GET_OUT, when it is the chosen reviver of the downed player (the revive needs a new
  *     plan, not ffa_steer), when the vehicle is dead or upside down, when the player takes its seat, or when the player has left and no DRIVE / PICK_UP
  *     order keeps it at the wheel;
@@ -41,6 +42,7 @@ typedef struct {
     float dist;             /* wu to the vehicle */
     uint8_t drive_skill;    /* OUTPOST O3 (ffs_bot_t): 0..3, the higher takes the wheel when two bots have the same rank; 0 for both = the nearer, as before */
     uint8_t turret_first;   /* OUTPOST O3 GUNNER (FFS_F_TURRET_FIRST): the gunner seat ranks it with a REFUSES bot, and first of those */
+    uint8_t heal;           /* firefight_heal.h ffhl_seat: it gets out (or stays out) for a health or shield pack; boards again when it is done */
 } ffh_bot_t;
 typedef struct {
     int8_t player_role;     /* the player's role in this vehicle, -1 not in it */
@@ -81,7 +83,7 @@ static inline void ffh_assign(const ffh_in_t *in, const ffh_bot_t bot[FFA_BOTS],
         const ffh_bot_t *b = &bot[i];
         if (!b->alive || b->role < 0 || b->role >= FFH_ROLES) continue;
         const int wheel_kept = b->role == FFH_ROLE_DRIVER && (b->order == FFB_DRIVE_DRIVE || b->order == FFB_DRIVE_PICK_UP);
-        if (b->order == FFB_DRIVE_GET_OUT || b->reviver || !in->usable || in->player_role == b->role || (!player_in && !wheel_kept)) {
+        if (b->order == FFB_DRIVE_GET_OUT || b->reviver || b->heal || !in->usable || in->player_role == b->role || (!player_in && !wheel_kept)) {
             out->bot[i].act = FFH_EXIT;
             held[b->role] = 1;                                            /* still in it this check: the seat frees on the next */
             continue;
@@ -99,7 +101,7 @@ static inline void ffh_assign(const ffh_in_t *in, const ffh_bot_t bot[FFA_BOTS],
         unsigned best_rank = 255;
         for (unsigned i = 0; i < FFA_BOTS; i++) {
             const ffh_bot_t *b = &bot[i];
-            if (!b->alive || b->role >= 0 || b->reviver || out->bot[i].act == FFH_BOARD || b->dist > FFH_BOARD_WU) continue;
+            if (!b->alive || b->role >= 0 || b->reviver || b->heal || out->bot[i].act == FFH_BOARD || b->dist > FFH_BOARD_WU) continue;
             if (b->order == FFB_DRIVE_GET_OUT || b->order == FFB_DRIVE_STOP) continue;
             if (!player_in && b->order != FFB_DRIVE_DRIVE && b->order != FFB_DRIVE_PICK_UP) continue;
             const unsigned r = ffh_rank(b, role);

@@ -16,6 +16,10 @@
 #define FFL_MIN_PX 1.4f          /* the least half width on the screen, in output pixels */
 #define FFL_GLOW_SIZE 0.22f      /* wu: the glow at the base, pulsing 75 to 100 % */
 #define FFL_SPARK_SIZE 0.06f     /* wu: the spark that rises along the shaft (one rise a second and a half) */
+#define FFL_FLOOR_HALF 0.36f     /* wu: the floor glow is one flat square this wide on every side of the pickup (the glow sprite is round inside it) */
+#define FFL_FLOOR_LIFT 0.02f     /* wu above the floor: clear of the world's own depth */
+#define FFL_FLOOR_LEVEL 0.6f     /* the glow's strength (the beam colour x this, additive) */
+#define FFL_FLOOR_MAX 32         /* floor glows a frame: 4 vertices each, 128 of the frame's list */
 #define FFL_VERTS 300            /* beacons are drawn while more than this many vertices are left in the frame's list (the world and the fights come first) */
 
 /* The colour of a pickup by its kind (gameplay.h GP_PICKUP_*): a health kit green, a shield (overshield) blue, a grenade orange, a weapon white-cyan, an ammo box yellow. Opaque, additive
