@@ -36,7 +36,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("SAVES and goes to the MAIN MENU", draw)
 
     def test_docs_say_it(self):
-        self.assertIn("RESOLUTION cannot be changed at all", self.text("README.md"))
+        self.assertIn("RESOLUTION cannot be changed at all", self.text("docs/GAME_GUIDE.md"))
         self.assertIn("launch code 8", self.text("docs/CONTROLS.md"))
 
 

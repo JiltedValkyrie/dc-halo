@@ -60,7 +60,7 @@ class Discoverable(unittest.TestCase):
         self.assertIn('printf("FIREFIGHT chat: START held', level)             # the serial line for the next boot
         hud = body("firefight_hud")
         self.assertLess(hud.index("if (ff.report_on) {"), hud.index("firefight_chat_hint_draw();"))
-        readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+        readme = " ".join((ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8").split())
         self.assertIn("a small CHAT WHEEL bar fills for a third of a second", readme)
         self.assertIn("CHAT WHEEL bar fills over 0.35 s", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
         threshold = re.search(r"#define FF_WHEEL_HOLD_S ([\d.]+)f", level).group(1)
@@ -70,7 +70,7 @@ class Discoverable(unittest.TestCase):
 class Docs(unittest.TestCase):
     def test_the_player_texts_agree(self):
         flat = lambda path: " ".join((ROOT / path).read_text(encoding="utf-8").split())
-        readme, controls, layout = flat("README.md"), flat("docs/CONTROLS.md"), flat("docs/MENU_LAYOUT.md")
+        readme, controls, layout = flat("docs/GAME_GUIDE.md"), flat("docs/CONTROLS.md"), flat("docs/MENU_LAYOUT.md")
         for word in ("ALLY CHAT", "40 characters", "Enter", "eight orders"):
             self.assertIn(word, readme, word)
         for word in ("Ally chat", "40 characters", "Enter", "eight orders", "0.35 s"):

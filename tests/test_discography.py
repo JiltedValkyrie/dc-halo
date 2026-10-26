@@ -99,11 +99,11 @@ class DiscAndDocs(unittest.TestCase):
         self.assertIn("DISCOG_UNLOCK_H2_CHIEF == MENU_UNLOCK_H2_CHIEF", main_c)
         self.assertEqual(len(re.findall(r"gallery_h2theme\.dcm", read("tools/disc_sort.py"))), 1)   # no second copy in the disc layout
         secret = re.compile(r"halo 2 theme|h2[ _-]?theme|gallery_h2theme", re.I)
-        for path in ("README.md", "docs/CONTROLS.md", "docs/MENU_LAYOUT.md", "docs/AUDIO.md", "src/credits_text.c", "src/menu_draw.c", "src/menu.c"):
+        for path in ("docs/GAME_GUIDE.md", "docs/CONTROLS.md", "docs/MENU_LAYOUT.md", "docs/AUDIO.md", "src/credits_text.c", "src/menu_draw.c", "src/menu.c"):
             self.assertIsNone(secret.search(read(path)), path)   # no document, credit or help text announces it
 
     def test_docs_and_menu_agree(self):
-        readme, controls, layout = read("README.md"), read("docs/CONTROLS.md"), read("docs/MENU_LAYOUT.md")
+        readme, controls, layout = read("docs/GAME_GUIDE.md"), read("docs/CONTROLS.md"), read("docs/MENU_LAYOUT.md")
         for text in (readme, controls, layout):
             self.assertIn("DISCOGRAPHY", text)
         self.assertIn("79.8 MB on each disc", readme)

@@ -21,7 +21,7 @@ class SkyDepthPins(unittest.TestCase):
         self.assertIn("#define PLANAR_FOG_ENABLED 0", LEVEL)
 
     def test_docs_say_it(self):
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         controls = (ROOT / "docs" / "CONTROLS.md").read_text(encoding="utf-8")
         self.assertIn("High and Super high only (Fidelity and Xtreme)", readme)
         self.assertIn("planar fog", controls)

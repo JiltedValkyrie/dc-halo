@@ -53,7 +53,7 @@ class Pins(unittest.TestCase):
         fade_from = re.search(r"#define FFT_FADE_FROM ([\d.]+)f", header).group(1)
         far = re.search(r"#define FFT_FAR ([\d.]+)f", header).group(1)
         cap = re.search(r"#define FFT_MAX_TAGS (\d+)", header).group(1)
-        readme, layout = " ".join(read("README.md").split()), " ".join(read("docs/MENU_LAYOUT.md").split())
+        readme, layout = " ".join(read("docs/GAME_GUIDE.md").split()), " ".join(read("docs/MENU_LAYOUT.md").split())
         self.assertIn("NAME TAGS", readme)
         self.assertIn("TYPING DOTS", readme)
         self.assertIn("up to %d world units" % int(float(fade_from)), readme)

@@ -168,7 +168,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn("m->model_crc = row->tier ? row->crc : impostor_crc32(d, size);", body("static int load_model(model_t *m, const model_row_t *row) {"))
 
     def test_docs(self):
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         self.assertIn("change **at each load**", readme)
         self.assertIn("reaches them at the next load (the next area of the map, the next map or a new game)", (ROOT / "docs" / "CONTROLS.md").read_text(encoding="utf-8"))
         self.assertEqual((ROOT / "src" / "menu_draw.c").read_text(encoding="utf-8").count("other characters on the next load."), 4)   # the four level notes of video_row_text

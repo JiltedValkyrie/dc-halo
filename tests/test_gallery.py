@@ -415,7 +415,7 @@ class WordingTests(unittest.TestCase):
         for word in ("GRAPH", "DCN2", "RIG ", "ANTR"):
             self.assertNotIn(word, hud, word)
         self.assertIn("NO ANIMATIONS FOR THIS MODEL", hud)
-        for doc in ("README.md", "docs/CONTROLS.md"):
+        for doc in ("docs/GAME_GUIDE.md", "docs/CONTROLS.md"):
             text = (ROOT / doc).read_text(encoding="utf-8")
             start = text.index("DREAMCAST MAGIC")
             self.assertNotIn("animation graph", text[start:start + 6000], doc)
@@ -602,13 +602,13 @@ class PanelTabs(unittest.TestCase):
         hud = function("gallery_hud_draw")
         self.assertIn("gallery_ui_tab_names[t]", hud)
         self.assertIn("the tab strip, then the current tab's rows (at most 5)", hud)
-        for doc in ("README.md", "docs/CONTROLS.md"):
-            self.assertIn("PLAY, VIEW, LIGHT, MODEL" if doc == "README.md" else "PLAY: ANIMATION", (ROOT / doc).read_text(encoding="utf-8"))
+        for doc in ("docs/GAME_GUIDE.md", "docs/CONTROLS.md"):
+            self.assertIn("PLAY, VIEW, LIGHT, MODEL" if doc == "docs/GAME_GUIDE.md" else "PLAY: ANIMATION", (ROOT / doc).read_text(encoding="utf-8"))
 
 
 class DocsTests(unittest.TestCase):
     def test_docs_say_it(self):
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         self.assertIn("DREAMCAST MAGIC", readme)
         controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
         self.assertIn("DREAMCAST MAGIC", controls)

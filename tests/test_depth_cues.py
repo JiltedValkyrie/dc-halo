@@ -190,7 +190,7 @@ class LevelWiringTests(unittest.TestCase):
 
 class DocsTests(unittest.TestCase):
     def test_readme_lists_the_new_rows(self):
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         for text in ("Object lighting", "Object shadows"):
             self.assertIn(text, readme)
         controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")

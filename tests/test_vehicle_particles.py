@@ -69,7 +69,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("v.vehicle_particles = VIDEO_VEHICLE_PARTICLE_COUNT - 1;", source("src/gallery.h"))   # the extras viewer: everything on
 
     def test_readme_and_controls_say_the_same_table(self):
-        readme, controls = source("README.md"), source("docs/CONTROLS.md")
+        readme, controls = source("docs/GAME_GUIDE.md"), source("docs/CONTROLS.md")
         self.assertIn("| Vehicle particles (the vehicles' own dust, spray, smoke, fire and exhaust, as a share of Halo's count) | 50% | 70% | 80% | 100% |", readme)
         self.assertIn("| EFFECTS | Particles, Vehicle particles, Flashlight on objects, Anti-aliasing |", readme)
         self.assertIn("| Vehicle particles | 25, 40, 50, 60, 70, 80, 90, 100 % |", readme)

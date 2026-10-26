@@ -107,7 +107,7 @@ class WiringTests(unittest.TestCase):
         header = (ROOT / "src/shadow_mesh.h").read_text(encoding="utf-8")
         for text in ("#define SM_FLAT_TOP 0.12f", "unsigned sm_flatten(", "Calibur just takes the shadow and puts it flat over the ground"):
             self.assertIn(text, header)
-        for doc, text in (("README.md", "laid FLAT on the floor"), ("docs/CONTROLS.md", "FLATTENED"), ("docs/PERF_NOTES.md", "CALIBUR flat")):
+        for doc, text in (("docs/GAME_GUIDE.md", "laid FLAT on the floor"), ("docs/CONTROLS.md", "FLATTENED"), ("docs/PERF_NOTES.md", "CALIBUR flat")):
             self.assertIn(text, (ROOT / doc).read_text(encoding="utf-8"), doc)
 
     def test_credit_and_the_measured_reason_for_the_extrusion(self):

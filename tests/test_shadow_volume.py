@@ -43,7 +43,7 @@ class WiringTests(unittest.TestCase):
 
 class SettingsTextTests(unittest.TestCase):
     def test_docs_name_the_value(self):
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
         self.assertIn("**Calibur**", readme)   # HALOCFG v31 value names, HEDGEHOG (HIGH) became CALIBUR (user 2026-10-23); the one CALIBUR since 2026-10-25
         self.assertIn("CALIBUR's body (index 7 until 2026-10-25, was HEDGEHOG (HIGH) = 16 VOLUME", controls)

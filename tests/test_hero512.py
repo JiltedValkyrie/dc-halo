@@ -154,7 +154,7 @@ class WiringTests(unittest.TestCase):
 
 class DocsTests(unittest.TestCase):
     def test_docs_say_it(self):
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         self.assertIn("512", readme[readme.index("Object detail"):])
         self.assertIn("hero512", (ROOT / "docs/PERF_NOTES.md").read_text(encoding="utf-8"))
         self.assertIn("512", (ROOT / "docs/ASSETS.md").read_text(encoding="utf-8")[(ROOT / "docs/ASSETS.md").read_text(encoding="utf-8").index("Texture width limit"):])

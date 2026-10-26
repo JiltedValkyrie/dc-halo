@@ -68,8 +68,8 @@ class OutpostTalk(unittest.TestCase):
         self.assertIn("static void page_op_codex_story(", draw)
         self.assertIn("if (m->cdx_tab) { page_op_codex_story(p, m); return; }", draw)
         self.assertIn("static void page_op_reward(", draw)
-        self.assertIn("**STORY** (the CODEX", read("README.md"))
-        self.assertIn("**CODEX** (the hub's fourth row)", read("README.md"))
+        self.assertIn("**STORY** (the CODEX", read("docs/GAME_GUIDE.md"))
+        self.assertIn("**CODEX** (the hub's fourth row)", read("docs/GAME_GUIDE.md"))
 
     def test_trust_wiring(self):
         """O7: the run counts trust (waves together, revives), the byte moves once at the end through COMMS, the tier feeds the perks at the start."""
